@@ -1,4 +1,4 @@
-# rock3.rrm - a round crystal asteroid (docs/plans/REGULUS-PROPS.md).
+# rock3.rrm - a round crystal asteroid (docs/plans/completed/REGULUS-PROPS.md).
 # prop: rock BELT none | asteroid: a squat round rock with violet crystal faces
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as a boulder: round and squat, grey and dark faces with violet

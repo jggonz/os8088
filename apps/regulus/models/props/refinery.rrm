@@ -1,4 +1,4 @@
-# refinery.rrm - the refinery: an industrial station (docs/plans/REGULUS-PROPS.md).
+# refinery.rrm - the refinery: an industrial station (docs/plans/completed/REGULUS-PROPS.md).
 # prop: station STATION industrial | refinery platform: a deck, a round tank, a flare stack
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as a working platform: a long flat green deck carrying a big

@@ -1,4 +1,4 @@
-# rock2.rrm - a long dark asteroid (docs/plans/REGULUS-PROPS.md).
+# rock2.rrm - a long dark asteroid (docs/plans/completed/REGULUS-PROPS.md).
 # prop: rock BELT none | asteroid: a long dark shard with green ore faces
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as a shard: an elongated dark rock, longer than it is wide from

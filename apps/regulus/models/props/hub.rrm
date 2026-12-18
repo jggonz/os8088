@@ -1,4 +1,4 @@
-# hub.rrm - the trade hub: a civil station (docs/plans/REGULUS-PROPS.md).
+# hub.rrm - the trade hub: a civil station (docs/plans/completed/REGULUS-PROPS.md).
 # prop: station STATION civil | trade hub: a faceted ball with a docking slot
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as a faceted ball from every side: six red diamonds between eight

@@ -163,7 +163,7 @@ piece, and amends 20.5 and 23.8 at the same time.
   TAILINGS 3, LASTPORT 4, WAYMARK 5, SPALL 6.
 
 **Free keys**
-- U, V, K, O and L are free on the screens ([REGULUS-KEYMAP.md](REGULUS-KEYMAP.md)).
+- U, V, K, O and L are free on the screens ([REGULUS-KEYMAP.md](completed/REGULUS-KEYMAP.md)).
 
 **Slot idle bytes (MEASURED, `make regulus`, rrbudget):**
 
@@ -1002,7 +1002,7 @@ on Hercules)**
 - The run's end test today is `sh_runtk`'s KEYSTONE test.
 - That test becomes "slot 6 DONE": `RRRN_MFLAGS` bit 1, set by its
   `mstep done`.
-- The hook in [REGULUS-SYSTEM-PLAN.md](REGULUS-SYSTEM-PLAN.md) 8 is this
+- The hook in [REGULUS-SYSTEM-PLAN.md](completed/REGULUS-SYSTEM-PLAN.md) 8 is this
   one.
 
 **What the pilot's set may do**

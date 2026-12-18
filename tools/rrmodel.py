@@ -787,7 +787,7 @@ def model_bytes(m):
 # apps/regulus/models/props/, compiled and proved like a built-in, packed
 # into ONE part with a directory in front, which the spine reads at the door
 # into MODELS at RRP_OFF. R3D copies one blob at a time into its GUEST SLOT
-# and converts it there. The ids are docs/plans/REGULUS-PROPS.md's
+# and converts it there. The ids are docs/plans/completed/REGULUS-PROPS.md's
 # catalogue and are FIXED: a system record names a prop by id.
 PROP_FIRST = 16
 PROP_IDS = {16: "rock1", 17: "lanegate", 18: "beacon", 19: "rock2", 20: "rock3",
@@ -933,7 +933,7 @@ BUMP_RADIUS = {"rock3": 13, "atlas": 20, "jerrycan": 16}
 def prop_bump(radius):
     """The suggested sphere bump, hu: LOCAL_BUMP's station value (300) scaled
     by the model's lattice radius against the built-in station's (17) - all
-    meet the size curve's ceiling at 150 m (docs/plans/REGULUS-PROPS.md)."""
+    meet the size curve's ceiling at 150 m (docs/plans/completed/REGULUS-PROPS.md)."""
     return int(300 * radius / 17 / 10 + 0.5) * 10
 
 
@@ -1172,7 +1172,7 @@ f red w1 w3 w2
     check_order(near, "<tet>")
     # the shipped models and the props (NAV-PLAN 9.5), if present, and the
     # ship art not yet wired into anything (ships/, ships/sketch/:
-    # docs/plans/REGULUS-SHIPS-ART.md)
+    # docs/plans/completed/REGULUS-SHIPS-ART.md)
     here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "apps", "regulus", "models")
     n = 0
     for d in (here, os.path.join(here, "props"), os.path.join(here, "ships"),

@@ -1,4 +1,4 @@
-# dfreight.rrm - a derelict freighter (docs/plans/REGULUS-PROPS.md, REGULUS-SPEC 17.1.2).
+# dfreight.rrm - a derelict freighter (docs/plans/completed/REGULUS-PROPS.md, REGULUS-SPEC 17.1.2).
 # prop: rock DERELICT none | derelict freighter: a container block broken from its cab, a loose container
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as a hauler that came apart: the big steel container block of the

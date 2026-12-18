@@ -1,4 +1,4 @@
-# rock1.rrm - a grey asteroid: planet-like up close (docs/plans/REGULUS-PROPS.md).
+# rock1.rrm - a grey asteroid: planet-like up close (docs/plans/completed/REGULUS-PROPS.md).
 # prop: rock BELT none | asteroid: a lumpy grey rock with rust-red faces
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as a rock: an irregular faceted lump, grey faces of two shades

@@ -1,7 +1,9 @@
 # Regulus Run ship art: the flyable hulls, the enemy hulls and the hold outlines
 
+*Moved to completed/ 2026-12-18; what it leaves open - the player livery (Q62) - is carried in [REGULUS-OUTSTANDING.md](../REGULUS-OUTSTANDING.md)'s* Known NOT built.
+
 Status: **models authored and proved, and WIRED** (authored 2026-12-07,
-wave H-art of [REGULUS-SHIPS-PLAN](REGULUS-SHIPS-PLAN.md), story H-S27;
+wave H-art of [REGULUS-SHIPS-PLAN](../REGULUS-SHIPS-PLAN.md), story H-S27;
 wired the same day, `RR_ABI` 58 / `RR_SIMVER` 26: PROPS ids 30-37 in
 `rrmodel.PROP_IDS`, REGULUS-SPEC 11.6.1 and 19.9.1). The `.rrm` sources are
 in `apps/regulus/models/ships/`; the five new classes fly their own hulls,
@@ -23,7 +25,7 @@ into flyable hulls in a second pass (section 1.1), with masks proved; all
 eight are `rrshipart.CLASSES` since H2 gave ids 6 and 7 their stats (the
 separate `LATER` list is gone). Still open for this art: a player livery
 (KITE and CORSAIR wear the pirates' colours;
-[REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md) Q62).
+[REGULUS-OPEN-QUESTIONS.md](../REGULUS-OPEN-QUESTIONS.md) Q62).
 
 ## 1. The hulls
 

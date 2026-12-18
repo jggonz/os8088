@@ -1,4 +1,4 @@
-# beacon.rrm - the nav beacon: a buoy (docs/plans/REGULUS-PROPS.md).
+# beacon.rrm - the nav beacon: a buoy (docs/plans/completed/REGULUS-PROPS.md).
 # prop: small BEACON civil | nav beacon: a spindle with two vanes and a lamp
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15, SMALL on it
 # (20 tall): a beacon is a fraction of a station's size.

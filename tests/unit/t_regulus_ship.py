@@ -276,7 +276,7 @@ def cross_check():
     standing, variation, HAGGLER and the tanker finds no sale at or above
     the cheapest buy, and the dearest sale is at most 96% of it; RED ARM:
     the old rule (75% of the station's own price, no floor) crosses - the
-    +72% of docs/plans/REGULUS-WEAPON-PRICES-PLAN.md section 6"""
+    +72% of docs/plans/completed/REGULUS-WEAPON-PRICES-PLAN.md section 6"""
     rows, bad = R.price_cross()
     eq(bad, [], "no equipment item sells for its cheapest buy or more")
     worst = max(sl / by for it, by, sl in rows if R.ITEMS[it]['value'])

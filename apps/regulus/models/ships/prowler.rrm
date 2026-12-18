@@ -1,4 +1,4 @@
-# prowler.rrm - PROWLER: the LANE GUARD's patrol interceptor (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# prowler.rrm - PROWLER: the LANE GUARD's patrol interceptor (REGULUS-SPEC 11.6.2; docs/plans/completed/REGULUS-FACTION-SHIPS.md).
 # ship: enemy PROWLER | patrol interceptor: a low violet wedge under a red-and-cyan beacon bar
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the highway patrol car, in space - the toll cops' pursuit

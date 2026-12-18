@@ -1,4 +1,4 @@
-# dropvan.rrm - DROPVAN: THE ORG's civilian delivery van (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md).
+# dropvan.rrm - DROPVAN: THE ORG's civilian delivery van (REGULUS-SPEC 11.6.2; docs/plans/completed/REGULUS-FACTION-SHIPS.md).
 # ship: civil DROPVAN | courier: a steel box, a sloped glass cab, a red-and-yellow sensor mast on the roof
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the collective's last-mile courier - a box van with the

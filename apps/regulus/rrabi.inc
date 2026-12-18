@@ -1555,7 +1555,7 @@ RRPD_RADIUS     equ 5           ;   db its lattice radius
 RRPD_BUMP       equ 6           ;   dw the simulation's bump (rrsim.MODEL_BUMP,
                                 ;   a copy: the tick reads NAV's own table)
 RRPD_SIZE       equ 8
-RRPC_STATION    equ 0           ; the classes (docs/plans/REGULUS-PROPS.md)
+RRPC_STATION    equ 0           ; the classes (docs/plans/completed/REGULUS-PROPS.md)
 RRPC_GATE       equ 1
 RRPC_ROCK       equ 2
 RRPC_SHIP       equ 3

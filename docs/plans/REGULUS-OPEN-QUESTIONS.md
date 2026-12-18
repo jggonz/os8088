@@ -1,5 +1,13 @@
 # Regulus Run: the open questions for the owner
 
+**HISTORICAL (marked 2026-12-18).** This list was last re-synced on
+2026-12-08 (`RR_ABI` 111); many of its *Open now* entries have since been
+built round, answered in later plans, or left as built while the owner
+played (two full runs by 2026-12-18, balance judged workable). It is kept
+as the record of what was asked and answered. **What is still owed before
+the release is [REGULUS-OUTSTANDING.md](REGULUS-OUTSTANDING.md)'s top
+part**; a new question goes there, or to the live plan it belongs to.
+
 **Re-synced 2026-12-08 at `7bd0f1d6f` (`RR_ABI` 111, `RR_SIMVER` 48,
 REGULUS.SAV v8, `GENVER` 7, `GALVER` 3).** First compiled 2026-12-07 at
 `9fba4e30b` (`RR_ABI` 81) for the owner's play test - *"Started testing
@@ -1027,7 +1035,7 @@ from building it:
 ## The keymap (2026-12-08)
 
 The owner's *"start the keymap"*: WASD and X-for-scan are built (REGULUS-SPEC
-19.12.1); the rest was a proposal in `docs/plans/REGULUS-KEYMAP.md`, and
+19.12.1); the rest was a proposal in `docs/plans/completed/REGULUS-KEYMAP.md`, and
 these were its hard choices. **All ten ANSWERED AND BUILT (the owner,
 2026-12-08; REGULUS-SPEC 19.12.2, `RR_ABI` 111).**
 

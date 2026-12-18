@@ -1,4 +1,4 @@
-# pod.rrm - the cargo pod: towable salvage (docs/plans/REGULUS-PROPS.md; REGULUS-SPEC 12.10.7).
+# pod.rrm - the cargo pod: towable salvage (docs/plans/completed/REGULUS-PROPS.md; REGULUS-SPEC 12.10.7).
 # prop: small - civil | cargo pod: a small box with a hazard band
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15, but SMALL on
 # it (12 long): drawn at a ship's scale a pod is a fifth of a ship's size.

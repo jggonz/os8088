@@ -6,7 +6,7 @@
     python3 tools/rrbackdrops.py calib                 the cost model's calibration
     python3 tools/rrbackdrops.py --selfcheck
 
-docs/plans/REGULUS-BACKDROPS.md is the pick list this tool feeds. NOTHING the
+docs/plans/completed/REGULUS-BACKDROPS.md is the pick list this tool feeds. NOTHING the
 game builds reads this file: it imports tools/rrrender.py's compose target,
 palette, dithers, disc N-gons, planet halves, polygon() and line() and draws
 CANDIDATE kinds with them, so a picture here is what R3D's existing cores

@@ -1,4 +1,108 @@
-# Regulus Run: everything still outstanding, and what it costs
+# Regulus Run: what is still outstanding before the first release
+
+**Re-synced 2026-12-18 to the tree at `f31787c08` and this round's fixes
+(`RR_ABI` 196, `RR_SIMVER` 83, REGULUS.SAV v22).** This top part is the
+CURRENT pre-release list; the survey of 2026-12-09 that this file used to
+be is kept below it, unchanged, as the HISTORICAL record of how the work
+was sized (its "now" is `RR_ABI` 115, and nearly every MUST it lists has
+since been built: missions (REGULUS-SPEC 24), encounters (23), trade and
+contraband (28), fuel in units (27), perks and the Crown Store (15.10),
+the pilots' end missions (25), the END fights (26.18), standing (24.10)).
+The open questions' file ([REGULUS-OPEN-QUESTIONS.md](REGULUS-OPEN-QUESTIONS.md))
+and the overall plan's status ([REGULUS-PLAN.md](REGULUS-PLAN.md)) were last
+re-synced on 2026-12-08 and are historical in the same way; where they
+and this list differ, this list and REGULUS-SPEC are right.
+
+## Where it stands (MEASURED, 2026-12-18)
+
+| | now | limit |
+|---|---:|---:|
+| RAM: REGULUS NEEDS (`t_regulus_budget`) | **447 KB** (the carve 428 + the spine 19) | 454 KB ceiling |
+| Disk: `regulus360.img` (`REGULUS.O88` 339,657 bytes) | **335 clusters** | 354 |
+| the topic store | 14,736 bytes, 7 topics | 65,536 |
+| THE MISSION SEGMENT | 47,051 of 55,296 bytes | - |
+
+## The pre-release list
+
+**Owner-directed, in flight or last:**
+
+- [ ] **THE WATCHDOG** (`RRWATCH`, REGULUS-SPEC 19.10.10, docs/FIELD-NOTES.md
+      entry 74): ON while the Regulus freeze is open. Switch the Makefile's
+      default to `RRWATCH=0` when the freeze is found or before the release,
+      whichever comes first - **the LAST item before the release** (the
+      owner, 2026-12-18: not yet reproduced with it in).
+- [ ] **The behaviour audit** (the owner, 2026-12-18): every weapon,
+      utility, pilot bonus, ship ability and mission outcome checked to do
+      in the game what its words say - running as its own agent; its
+      findings land as fixes or as rows here.
+- [x] **Own SHIELD and HULL on a slow frame rate** (the owner, on
+      Hercules): THE OWN WELL out of turn - SHD and HUL looked at in every
+      pass their values moved (REGULUS-SPEC 13.3, `85101046a`). Owed: the
+      owner's look on the 5150.
+- [x] **This round's pre-release fixes** (2026-12-18): a release build
+      ignores REGULUS.CFG's debug byte (19.7's note on `RRO_DEBUG`; `regulus-save-exact`);
+      the HUD's target tier shows `TS` for the END tier (13.3,
+      `regulus-tier`); `rrship --selfcheck` no longer drops its own
+      failures (four stale expectations corrected); `rrecon --selfcheck`'s
+      salvage attribution (a fight's breach loss inside a site booked as
+      LOST, not as negative salvage); `t_regulus_play` accepts a death in
+      the home system as a played run; the END skirmish kept on its flag
+      (`RRDBG_ENDSKIRM`, off by default, the shipped SHL and NAV
+      byte-identical with its blocks removed).
+
+**The release itself** (CLAUDE.md, the `release-os8088` skill):
+
+- [ ] `make budget-check`: every budgeted kernel EXACTLY in budget (the
+      branch's `KERN_GRACE` ends at the release).
+- [ ] The final pass, once: the deduplicated union of the Regulus soak rows
+      this branch's work reaches - including the pilots plan's owed rows
+      (`regulussys`, `regulus-newrun`, `regulustitle`,
+      `regulus-mission-site`, `regulus-mission-flown`, `regulusdockface`,
+      `regulusgatehail`, `regulus-system`, `regulus-run-save`,
+      `regulus-enc-exact`), kern_mega's (`regulusmega`) - then `test-full`.
+      The whole soak tier only if the owner asks for it.
+- [ ] The installer, the release inventory and the manual: `regulus360.img`
+      is in `$(SHIPIMGS)`; the Install manual, Imager's entries and the
+      release archive name it; the guide page (`REGULUS_O88`) re-stamped
+      2026-12-18.
+- [ ] A run on the owner's 5150 (docs/FIELD-MACHINES.md) with the release
+      candidate: the start's read time is still MODELLED (the mission
+      region's two reads and ~30 sectors more, ~+1.3 s DERIVED, from the
+      mission-split plan) and has not been measured on the glass.
+
+**Balance - workable, the owner's (2026-12-18: two runs played):** not a
+release blocker. The open knobs are the credits plan's R3.6 and R4 (the
+re-balance against the honest player, the fuel-scarcity pass, TRADE toward
+15%, ENCOUNTERS toward 20%), the economy plan's final rebalance, the
+encounters plan's balance line, and the END fights' tuning - for which the
+END skirmish stays on its flag (`make regulusendskirm`) for a balancing
+round before the second release.
+
+**Known NOT built, and not release blockers** (kept so nobody re-discovers
+them; the plans that recorded them are in `completed/`):
+
+- CIVIL TRAFFIC: the civil hull rows have no traffic hook and the freighter
+  prop flies nowhere (completed/REGULUS-FACTION-SHIPS.md,
+  completed/REGULUS-PROPS.md); the WASP's kill spawning two pickets is a
+  "later".
+- THE UPGRADE KIT as loot (12.7.5's "a looted kit installs for 10% of its
+  value"): no kit item exists; and the deferred PERK UPGRADE (a perk's
+  rank of its own) has no reserved row (completed/REGULUS-PERKS-UPGRADES.md).
+- A PLAYER LIVERY (KITE and CORSAIR wear the pirates' colours; Q62,
+  completed/REGULUS-SHIPS-ART.md).
+- THE MISSION POOL is a byte (~28 indices free; the lift is a header index
+  space of the mission segment's own, 23.20.8) and `RRE_MSEG` can rise
+  toward 65,536 (~21 more missions) - headroom for content, not work
+  (completed/REGULUS-MSN-SPLIT-PLAN.md).
+- Out of "finished" by the owner's own words: the first-person mode, Tier
+  B, moons as places, the demo inside the title's view, the joystick,
+  locked playback.
+
+---
+
+# HISTORICAL: the survey of 2026-12-09
+
+## Regulus Run: everything still outstanding, and what it costs (2026-12-09)
 
 **A survey and cost estimate, not a contract.** Taken 2026-12-09 on the
 Regulus branch at `3dcb0b3cb` (`RR_ABI` 115, REGULUS.SAV v11, `GENVER` 8),

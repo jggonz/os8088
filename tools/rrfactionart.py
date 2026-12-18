@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """rrfactionart.py - Regulus Run's FACTION SHIP PROTOTYPES: the hulls of
 apps/regulus/models/proto/, proved, costed and pictured beside the existing
-ships (docs/plans/REGULUS-FACTION-SHIPS.md).
+ships (docs/plans/completed/REGULUS-FACTION-SHIPS.md).
 
     python3 tools/rrfactionart.py --selfcheck          proofs, limits, guest slot, cost bar
     python3 tools/rrfactionart.py report [NAME ...]    counts, bytes, cost (rrshipart's table)

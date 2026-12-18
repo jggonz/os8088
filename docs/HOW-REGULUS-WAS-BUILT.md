@@ -2105,7 +2105,7 @@ committed.
 ## 2026-12-06 - The props built in: KESTREL's belt, gate, beacon and refinery (`RR_ABI` 23, `RR_SIMVER` 13)
 
 Until today a POI whose model was a prop drew as R3D's station: the
-fourteen props of docs/plans/REGULUS-PROPS.md were authored and proved but
+fourteen props of docs/plans/completed/REGULUS-PROPS.md were authored and proved but
 not shipped. Wave N7's half that remained was the pipeline, and it is three
 pieces (REGULUS-SPEC 11.6, 12.11).
 
@@ -5657,7 +5657,7 @@ and one on the tree before the panel for OUTFIT's old page.
 
 ## Eleven new things in the sky (`RR_ABI` 100, `GENVER` 5, 2026-12-08)
 
-The owner picked from the prototype list (docs/plans/REGULUS-BACKDROPS.md):
+The owner picked from the prototype list (docs/plans/completed/REGULUS-BACKDROPS.md):
 *"Ringed giant, moon system, binary star, pulsar, black hole, comet (with
 model when you jump there), spiral galaxy (prop only; not an in system
 destination), rockfield (with model when you jump to it), shattered
@@ -6196,7 +6196,7 @@ up; D then W, the setting ended and the speed held at 2112; X in SYSTEM put
 HIGHDOCK's scan up with `X:FULL SCAN  ESC:CLOSE` on its foot; a typed S no
 longer scans; a Skirmish's X opened and closed the enemy's scan.
 
-**The rest is a proposal**, `docs/plans/REGULUS-KEYMAP.md`: every key the
+**The rest is a proposal**, `docs/plans/completed/REGULUS-KEYMAP.md`: every key the
 code reads, by screen, with where it is handled and whether the player is
 told; a key-by-mode cross-table; a whole map grouped by hand and function
 (F1 help, the options F2-F5, 1/2/3 for the utilities and the routing, one
@@ -7701,7 +7701,7 @@ this work. It uses the dyson sphere. You can have it replace kestral, and
 take out the other skirmish systems other than the generated one (which
 does need a rename, not System 1234)."*
 
-**The design first** (docs/plans/REGULUS-SYSTEM-PLAN.md, then REGULUS-SPEC
+**The design first** (docs/plans/completed/REGULUS-SYSTEM-PLAN.md, then REGULUS-SPEC
 18.26 written before any guest line). The question that shaped it was
 where an AUTHORED system lives in a game whose every other system is a
 seed. KESTREL had been a packed record riding in NAV's image; the galaxy's
@@ -7969,7 +7969,7 @@ header anyway. Taking the steps out of the pool (way B) lets a run load
 all 78 missions and 119 encounters with ~30 indices to spare, in two disk
 reads instead of six. The choice between the ways, the sizes and three
 sets versus four is the owner's; nothing was built past the contract
-(docs/plans/REGULUS-MSN-SPLIT-PLAN.md).
+(docs/plans/completed/REGULUS-MSN-SPLIT-PLAN.md).
 
 The owner chose the next morning, and simplified it further than the plan
 had: *"If we can fit every mission, then that can become one read - one

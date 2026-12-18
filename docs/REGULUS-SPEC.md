@@ -1017,7 +1017,8 @@ frame nothing.
 | 3 `RRO_MUSIC` | the songs | 0 off, 1 on | SND (`sn_optap`) |
 | 4 `RRO_NOFACE` | the portraits' animation and the comms (13.5) | 0 ON (an older file's byte: its 0 changes nothing), 1 off | VID, VP (`vid_optap`) |
 | 5 `RRO_FACET` | FAST BACKDROPS (`RR_ABI` 100; `FAST NEBULA` before it): a NEBULA's blobs with fewer sides, an N-gon of 8/12/16 sides from ry 24/48 rather than 10/24 (`DISC_NRY_FACET`), and every TEMPLATE kind (11.7) drawn from its FAST ops rather than its FULL ones; a planet and a sun never (their limbs are the look) | 0 off (an older file's byte: its 0 changes nothing), 1 on | FLT (`fl_optap`: `RRSF_FACET` in the packet's flags), NAV (`nv_pkflg`: the JUMP's and the LANE's packets, which NAV writes whole - until 2026-12-08 they carried `RRSF_ILACE` and not `RRSF_FACET`, so a jump's destination disc was drawn FULL on an 8088; `nv_full`: the SUBJECT's backdrop - the arrived body, a jump's destination - out of contact is FULL whatever the option, 11.7.2), R3D (`r3_bddrawil`: patches `r3_dverts`'s two limits round the disc of a kind `r3_fckind` opts in; `r3_tpl` picks the op mask `TPL_FAST` for `TPL_FULL`), SHL's options page and in flight its F4 (`FAST BACKDROPS`, `sh_otab`) |
-| 6..7 | room for more options | 0 | - |
+| 6 `RRO_SLOT` | the selected save slot less one (19.7) | 0..8 (a file's value past 8 reads as 0) | the spine, SHL's front screen |
+| 7 `RRO_DEBUG` | debug mode (19.12, Wave H5) | 0 off, 1 on (a debug package's Shift+F10); **a RELEASE package never reads it off the file** (19.7's note) | SCR (`nv_khelp`: H, the tutorial, in contact too), SHL's NEW RUN (typed seeds, locked classes) |
 | 8 `RRO_GEN` | bumped by every `RRSV_OPTSET` and `RRMB_OPT` | | a host, to see a change land |
 | 9 `RRO_DIRTY` | changed since the file was read or written | | the spine, after the bracket |
 | 10 `RRO_DEFS` | no file was read: the door sets the adapter's defaults | | the door |
@@ -2025,7 +2026,7 @@ different slice of the same flight.
   SHATTERED PLANET and DERELICT 2 (1.2-1.35x on CGA and VGA, 1.03-1.12x
   on Hercules), nor the BLACK HOLE on CGA and VGA (1.17x; under on
   Hercules).
-- The prediction (docs/plans/REGULUS-BACKDROPS.md section 4) had the
+- The prediction (docs/plans/completed/REGULUS-BACKDROPS.md section 4) had the
   ringed giant, black hole, galaxy and shattered planet over at FULL and
   "every candidate's FAST under the nebula". The first half holds and
   more kinds are over than it said; the second does not hold for the six
@@ -5316,7 +5317,7 @@ row empty; red arms: the part with the pod's blob back, a rule set naming
 
 ### 11.6.1 The ship hulls (`RR_ABI` 58, `RR_SIMVER` 26, 2026-12-07)
 
-The eight hulls of [REGULUS-SHIPS-ART](plans/REGULUS-SHIPS-ART.md)
+The eight hulls of [REGULUS-SHIPS-ART](plans/completed/REGULUS-SHIPS-ART.md)
 (`apps/regulus/models/ships/`) are PROPS: ids **30 to 37**, after the
 fourteen of 11.6, in `rrmodel.PROP_IDS` - `wren` 30, `pilgrim` 31, `atlas`
 32, `lantern` 33, `magpie` 34 (the player classes' own hulls), `cutter`
@@ -5361,7 +5362,7 @@ model id). A civil hull has no scan entry: S on one answers NO REPLY.
 
 ### 11.6.2 The faction hulls (`RR_ABI` 99, 2026-12-08)
 
-Eleven of [REGULUS-FACTION-SHIPS](plans/REGULUS-FACTION-SHIPS.md)'s twelve
+Eleven of [REGULUS-FACTION-SHIPS](plans/completed/REGULUS-FACTION-SHIPS.md)'s twelve
 prototypes leave `models/proto/` for `models/ships/` and become props
 **38 to 48** (`rrmodel.PROP_IDS`), after the eight of 11.6.1; `wasp`
 stays a prototype, not wired. The `# ship:` line says what each is for:
@@ -5672,7 +5673,7 @@ headroom); `REGULUS.O88` 341,295 -> 335,647 bytes.
 
 ### 11.7 The TEMPLATE backdrop kinds (`RR_ABI` 100, 2026-12-08)
 
-The owner's pick from docs/plans/REGULUS-BACKDROPS.md (*"Ringed giant,
+The owner's pick from docs/plans/completed/REGULUS-BACKDROPS.md (*"Ringed giant,
 moon system, binary star, pulsar, black hole, comet, spiral galaxy (prop
 only), rockfield, shattered planet, derelict (maybe 3 of these total,
 types), dyson (will be in regulus itself)"*; the tone straight, no comedy
@@ -7337,7 +7338,7 @@ grade 5).
 
 #### 12.7.5.4 THE WEAPONS UP TO THE FLINT's CURVE (`RR_SIMVER` 81, 2026-12-16; the owner; normative: `rrship.WEAPONS`' rows and `pstep`, `weapon_rec`, `up_fits`; `rrsim.NOVA_SH`; STN's `rd_wup` and `rd_pstep`; FLT's `.nova`)
 
-docs/plans/REGULUS-WEAPON-PRICES-PLAN.md measured each weapon's worth to a
+docs/plans/completed/REGULUS-WEAPON-PRICES-PLAN.md measured each weapon's worth to a
 PERSON and found an upgraded FLINT as good as any bought beam (its B1: the
 minimum step makes POWER +50% a grade on FLINT's 2 damage, +7.5% on
 LONGSHANKS' 18). The owner, 2026-12-16: *"where the flint currently is is
@@ -10315,7 +10316,7 @@ the home off the claim, at +32KB of disk).
 |---|---|
 | `IT_HBAR` | a horizontal bar: length = value x len / maximum, the FILL pattern left of it, the TRACK right |
 | `IT_VBAR` | a vertical gauge filling from the bottom: byte aligned on VID; on VP a span a row like a bar's, its width in pixels (`RPI_AUX`) |
-| `IT_TEXT` | a field: `TS_RANGE` ("1.23KM" below 10 km, "12.3KM" above), `TS_NAME`, `TS_MSG` (centred, 20 cells), `TS_FPS` ("nn.n", frames in the last 73 ticks x 5), `TS_TIER` ("T0".."T7" with a ship targeted, 13.5.1) |
+| `IT_TEXT` | a field: `TS_RANGE` ("1.23KM" below 10 km, "12.3KM" above), `TS_NAME`, `TS_MSG` (centred, 20 cells), `TS_FPS` ("nn.n", frames in the last 73 ticks x 5), `TS_TIER` ("T0".."T7", "TS" for the END tier, with a ship targeted, 13.5.1) |
 | `IT_SCAN` | the scanner: the enemy's unit direction (x, y) scaled to the disc, Elite's compass; a solid dot ahead, a ring behind |
 
 Wave 7's instruments (`tools/rrpanel.py`):
@@ -11185,7 +11186,8 @@ block - not done here, FLT being another wave's.
   is from its left; the name at + 84 ends at + 148), the 320-wide layout at
   the well's x + 88 on CGA and mode 0Dh alike (4 px in; byte aligned at 4
   and 8 px a byte), a cell clear of a ship's 7-cell class. It shows
-  `T0`..`T7` only while a SHIP is the target (`vid_tgt`); a station's or a
+  `T0`..`T7` - and `TS` for the END tier, `FS_etier` 8 (26.18; +4 bytes in
+  each VID build, 2026-12-18) - only while a SHIP is the target (`vid_tgt`); a station's or a
   planet's name, `DEBRIS` and `POD` (8 cells) show none. **The source is
   no new ABI**: FLT's `FS_etier` in STATE's sim block (`rrsimeq.inc`), read
   through `rr_ctx`'s `RRC_STATE` exactly as NAV's scan (`nv_sarm`) reads it -
@@ -13399,7 +13401,7 @@ saturation, the write). Costs: SHL's image **+83 bytes** (28,752 ->
 shared with `nr_leave`), bss +2 inside NEW RUN's block (no byte of SHL's
 total bss); slot M1 unchanged at 40,320, its slack 95 -> **12 bytes**.
 
-#### 15.10.2 THE REAL PERKS AND UPGRADES: the run's record (BUILT 2026-12-13, `RR_ABI` 183, `RRRS_V` 21; the owner's decisions of 2026-12-12 and 2026-12-13, docs/plans/REGULUS-PERKS-UPGRADES.md)
+#### 15.10.2 THE REAL PERKS AND UPGRADES: the run's record (BUILT 2026-12-13, `RR_ABI` 183, `RRRS_V` 21; the owner's decisions of 2026-12-12 and 2026-12-13, docs/plans/completed/REGULUS-PERKS-UPGRADES.md)
 
 Nothing had shipped, so nothing is kept for an old save: `perks_owned`'s
 bits and `run_perks` were re-meant and the slot record's version moved
@@ -13958,7 +13960,7 @@ body is: an area candidate drawn as its template, under the one rule.**
 | WRECK 8 | DERELICT (`RRBD_DERELICT` 13), variant v 0..2 | the derelict hulk v: `dwarship` 50, `dfreight` 51, `dsection` 52 (`rrgal.DERELICT_MODEL`) | - | `DERELICT_R` 40 su |
 | **COMET 9** (new, `CL_LOCAL`, `IA_SCAN`) | COMET (`RRBD_COMET` 11), always | the nucleus, `comet` 49 | - | `COMET_R` 120 su |
 
-**The models are PROPS 49-52** (`RR_ABI` 100; docs/plans/REGULUS-PROPS.md
+**The models are PROPS 49-52** (`RR_ABI` 100; docs/plans/completed/REGULUS-PROPS.md
 rows), past the ship hulls (`rrmodel.SHIP_END` 49: 30-48 are hulls, and a
 hull is never a local object). NAV draws a POI's model when it is 16-29
 or 49-52 and the station otherwise (`nv_lmdl`, `rrnav.local_model`;
@@ -14665,7 +14667,7 @@ row `regulus-fuel` (MartyPC, three adapters).
 
 ### 17.8.2 Out of subspace fuel: the drop-out, the roll and its four events (the fuel wave F2, `RR_SIMVER` 51, `RR_ABI` 128; normative: `rrnav.sub_engage`, `sub_dry`, `fuel_roll`, `fuel_area`, `TANKER_SVC`; the odds `rrship.FUEL`)
 
-*Amended by 27.12 (PLANNED, not built): a GAS GIANT is SKIMMED for SUB fuel with R - a third source beside REFUEL and a fuel pod; this section's roll and events are unchanged.*
+*Amended by 27.12 (BUILT 2026-12-12, 27.13): a GAS GIANT is SKIMMED for SUB fuel with R - a third source beside REFUEL and a fuel pod; this section's roll and events are unchanged.*
 
 The owner's design (the weapons plan 12.0 item 2 and 12.2; the owner,
 2026-12-09: *"The 'you can make it to a station and other places are
@@ -21224,7 +21226,7 @@ no gates.
 ### 18.26 THE REGULUS SYSTEM: the authored body and the node's gates (`GENVER` 9; normative: `rrnav.REGULUS_BODY`, `rrgal.attempt`'s Regulus arm, `rrgal.regulus_context`)
 
 The design and its PROPOSED inventions are
-docs/plans/REGULUS-SYSTEM-PLAN.md. **Supersedes** 17.1.1's *"`FORM_DYSON`
+docs/plans/completed/REGULUS-SYSTEM-PLAN.md. **Supersedes** 17.1.1's *"`FORM_DYSON`
 is never generated"* (it is generated for the Regulus context alone),
 18.10's row values, and 18.22's *"arriving there is a WIN"* (18.26.4).
 KESTREL leaves the game: it is a HOST FIXTURE of `rrnav.py` only (never
@@ -21592,7 +21594,7 @@ LSH and wraps to STOCK; a class change resets it).
 change and at INIT); SHL's bss unchanged (11,369). Slot M1 40,176 ->
 40,400 (idle 11). REGULUS NEEDS unchanged (445 KB of 454).
 
-**DEBUG BUILD ONLY - QUICK SKIRMISH's END FIGHT (2026-12-14, TEMPORARY).**
+**DEBUG BUILD ONLY - QUICK SKIRMISH's END FIGHT (2026-12-14; kept on its flag for balancing rounds - the owner, 2026-12-18: *"The end skirmish could be useful for balancing in a later round before the second release so keep it on a flag"*).**
 The owner: *"Can you make a temporary, DEBUG-BUILD-ONLY addition to quick
 skirmish that sets up the exact END fights?"* - the six pilots' end
 missions (25.6, 25.8) had never been reached in play, and the playbot's
@@ -21640,10 +21642,15 @@ debug package into a tree of its own, `build/rrendsk/regulus360.img` (and
   fight's WON, any loss, escape or lost contact is the skirmish's RESULT
   as ever.
 - Costs, the debug build only: SHL +323 bytes, NAV +90; REGULUS NEEDS
-  443 KB of 454. Delete the knob's blocks (`%ifdef RRDBG_ENDSKIRM` in
-  `rrshl.asm` and `rrnav.asm`, the Makefile's `RRDBG_ENDSKIRM` lines,
-  `rrenc.py`'s `endskirm`, `rrnav.py`'s `EndSkirm` / `endskirm_*` and its
-  selfcheck group 20) when the end fights are tuned.
+  443 KB of 454. **Kept on its flag** (the owner, 2026-12-18), OFF by
+  default: `RRDBG_ENDSKIRM ?=` is empty, so `make` and every shipped image
+  assemble none of it - SHL and NAV byte for byte as with the knob's
+  blocks emptied (the proof is to assemble both with `rrdbgend.inc` and
+  every `%ifdef RRDBG_ENDSKIRM` block removed and `cmp`). If it is ever
+  retired, the pieces are the knob's blocks (`%ifdef RRDBG_ENDSKIRM` in
+  `rrshl.asm` and `rrnav.asm`), the Makefile's `RRDBG_ENDSKIRM` lines,
+  `rrenc.py`'s `endskirm`, and `rrnav.py`'s `EndSkirm` / `endskirm_*` with
+  its selfcheck group 20.
 - **Replaying one** (2026-12-14, [REGULUS-END-FIGHTS-PLAN.md](plans/REGULUS-END-FIGHTS-PLAN.md)
   1): `rrnav.play_system` DIVERGES in ticks 0..255 on every debug END FIGHT
   - not a lockstep fault: the arm moves the simulation where the `.RRC`
@@ -21739,7 +21746,7 @@ reserved PIERCE (19.2.1).** Each subsection's *As built (H2)* line says
 what differs from the contract written in H0.
 Every number here not marked measured is PROPOSED for balance, and each
 lives in one place in `rrship.py` or `rrsim.py`. The ship art (hulls,
-outlines, masks) is [REGULUS-SHIPS-ART](plans/REGULUS-SHIPS-ART.md) and
+outlines, masks) is [REGULUS-SHIPS-ART](plans/completed/REGULUS-SHIPS-ART.md) and
 `tools/rrshipart.py`.
 
 ### 19.1 The classes
@@ -21971,7 +21978,7 @@ whose flags hold `ITF_GOODS`** (SCRAP, ORE, FOOD, MEDICINE, MACHINES,
 LUXURIES, ROCK and the five), never an id range: EFFECTS and CRATE are not
 goods (`rrship.is_goods`).
 
-*Amended by 28.11 (PLANNED, not built): `ITF_CONTRA` means BANNED BY A
+*Amended by 28.11 (BUILT 2026-12-12, 28.15): `ITF_CONTRA` means BANNED BY A
 FACTION - BOOTLEG and three goods appended at 53-55 carry it - and a
 contraband good's `part` byte is its BAN MASK (bit f, faction f); with a
 PRIESTHOLE fitted the class's last base cell is HIDDEN (28.11.9).*
@@ -22072,7 +22079,7 @@ them. A breached PANNIER cell is unusable like any other (19.5).
 
 ### 19.5 Hull breach and repair
 
-*Amended by 28.11.9 (PLANNED, not built): with a PRIESTHOLE fitted the
+*Amended by 28.11.9 (BUILT 2026-12-12, 28.15 - `nv_breach`): with a PRIESTHOLE fitted the
 breach chooses among the usable unbroken cells LESS the hidden cell.*
 
 **Breach** (`rrship.breach_*`). `BREACH_AT` = (171, 85) /256: each time the
@@ -22333,7 +22340,14 @@ zero it (its META and unlocks with it). A run's end - death, REGULUS, or
 bss) at `RR_RUN_OFF`, replacing the 174-byte record; read ONCE in the entry
 proc, outside every bracket (one `od_read`). The selected slot is
 `RRO_SLOT` and debug mode `RRO_DEBUG` (two of the options record's spare
-bytes).
+bytes). **A RELEASE package never reads `RRO_DEBUG` off REGULUS.CFG** (5.3)
+(2026-12-18): `rr_oload` without `RR_DEBUG` copies one byte fewer (the
+debug byte is the record's last option byte, asserted at assembly), so a
+CFG a debug package wrote with debug mode on loads with it OFF - no H
+anywhere, no typed seed, no locked class - and, nothing else in a release
+package setting it, `rr_osave` never writes it set. 0 bytes (an
+immediate); `regulus-save-exact` (`t_regulus_save`'s `spine_opts`, red
+arm: the eight-byte read loads debug mode).
 
 **`RRSV_RUN`** keeps AL 0-2 (SAVE, END, CONT) on the SELECTED slot and
 adds AL 3 `RRRQ_SEL` (DL the slot: selected, no write), AL 4 `RRRQ_DEL`
@@ -22761,7 +22775,7 @@ the station.
 
 ### 19.9 The enemy table and the danger tier
 
-*Amended by 26 (PLANNED, not built): `TIER_SCALE` replaces the tier rule's formula, and the AI TIER TABLE (`AIT`) gives each tier its resolve, commitment, turn-back and answer to a parked player.*
+*Amended by 26 (BUILT, waves A0-A2, `RR_SIMVER` 62): `TIER_SCALE` replaces the tier rule's formula, and the AI TIER TABLE (`AIT`) gives each tier its resolve, commitment, turn-back and answer to a parked player.*
 
 **The ENEMY table** (`rrship.ENEMIES`, `RRSN_ENEMY` order) is its own and
 will be the larger: its first rows are today's enemy fighter, gunship and
@@ -24365,7 +24379,7 @@ place in every screen of a run, the station's docked.)*
 The owner (2026-12-08): *"WASD - W increase throttle, S decrease throttle.
 A 0 throttle. D max throttle for a start"*, and *"X is likely for scan"*.
 The first step of the keyboard rework; the whole proposal is
-`docs/plans/REGULUS-KEYMAP.md`, and nothing else moves until the owner has
+`docs/plans/completed/REGULUS-KEYMAP.md`, and nothing else moves until the owner has
 read it.
 
 | key | was | is | whose |
@@ -24413,7 +24427,7 @@ block, less `rr_keys`' X row of 4) and +2 of bss; FLT, NAV, SCR, SHL and STN
 
 #### 19.12.2 The keymap, as answered (Q160-Q169; 2026-12-08, `RR_ABI` 111)
 
-The owner answered the keymap's ten questions (`docs/plans/REGULUS-KEYMAP.md`,
+The owner answered the keymap's ten questions (`docs/plans/completed/REGULUS-KEYMAP.md`,
 REGULUS-OPEN-QUESTIONS Q160-Q169). This is the map as built; 19.12 and
 19.12.1 stand where this does not amend them. `RR_SIMVER` does not move: no
 simulation bit, no recorded event and no tick changed (a paused frame runs
@@ -26379,7 +26393,7 @@ the worn hull). The contract, as built:
 
 #### 19.18.7 The market: BUY and SELL
 
-*Amended by 28 (PLANNED, not built): a TRADE GOOD is priced by its ROLE at the station (PRODUCES, RESELLS, TRADES, DEMANDS), with a stock, a cap and a NEED kept in `run_trade`; everything else keeps the flat 75%.*
+*Amended by 28 (BUILT 2026-12-12, 28.14 - and its roles re-cut by distance and producer in 28.17-28.19): a TRADE GOOD is priced by its ROLE at the station (PRODUCES, RESELLS, TRADES, DEMANDS), with a stock, a cap and a NEED kept in `run_trade`; everything else keeps the flat 75%.*
 
 No supply or demand (the owner's "keep the model small"): an item's price
 at a station is its VALUE (the item table's, 19.4) at the station's level
@@ -27079,7 +27093,7 @@ one read with 17,263 to a second. STC, TLK and the flight half: nothing.
 
 #### 19.18.16 FIVE GOODS MORE, and a trade good is a FLAG (`RR_ABI` 141, 2026-12-09)
 
-*Amended by 28.3 (PLANNED, not built): `g2bias` retires - the made-at and wanted-at sets become the ROLES' station kinds and the factions' MAKES and WANTS. Amended by 28.11 (PLANNED): BOOTLEG becomes CONTRABAND (`ITF_CONTRA`, banned by THE FEDS, MERIDIAN and THE KLANG) beside three goods more.*
+*Amended by 28.3 (BUILT, 28.14; `g2bias` retired): `g2bias` retires - the made-at and wanted-at sets become the ROLES' station kinds and the factions' MAKES and WANTS. Amended by 28.11 (BUILT, 28.15): BOOTLEG becomes CONTRABAND (`ITF_CONTRA`, banned by THE FEDS, MERIDIAN and THE KLANG) beside three goods more.*
 
 The owner: *"Maybe a few more trade goods so the 'items in the game' is set
 before we start [authoring encounters]. So, first add another ~5 trade good
@@ -27184,7 +27198,7 @@ and a seed sweep (a red arm: `sell` at 100 fails it 31,100 times).
 
 #### 19.18.16.2 Buy and sell never cross, anywhere (the owner, 2026-12-16; no ABI change)
 
-The owner, on R1 of docs/plans/REGULUS-WEAPON-PRICES-PLAN.md (a weapon
+The owner, on R1 of docs/plans/completed/REGULUS-WEAPON-PRICES-PLAN.md (a weapon
 bought cheap and sold dear selling for +72%): *"How is that happening?
 Faction friendliness is supposed to decrease prices/increase sale prices,
 but they should never 'cross'. Aka, at the top friendliness level what you
@@ -27400,7 +27414,7 @@ greyed by a requirement also says why IN ITS ROW: `FEED THEM (NEED 3 FOOD)`.
 
 ### 20.5 The ops (normative: `rrtalk.OPS`, `cond`, `act`)
 
-*Amended by 28.11.7 (PLANNED, not built): `ifcontra` 16h, `iflaw` 17h,
+*Amended by 28.11.7 (BUILT 2026-12-12, 28.15): `ifcontra` 16h, `iflaw` 17h,
 `ifback` 18h, `iflot` 19h, `scan` 45h and `backroom` 46h; `takecargo`, `ifcargo`, `pinch` and `lose` skip the
 PRIESTHOLE's hidden cell (28.11.9).*
 
@@ -29940,7 +29954,7 @@ say it on), a kind or place it does not know, and `near` outside 1..7.
 
 #### 21.15.4 TRADE PRICES: what varies, and the MARKET KEY
 
-*Amended by 28.6 and 28.7 (PLANNED, not built): the key gains the stations' KINDS (`run_mkind`) and `key_prices` becomes `role_prices`, the base prices by role for all ten goods.*
+*Amended by 28.6 and 28.7 (BUILT, 28.14; `role_prices`): the key gains the stations' KINDS (`run_mkind`) and `key_prices` becomes `role_prices`, the base prices by role for all ten goods.*
 
 **What a market's prices are** (19.18.1, 19.18.7): an item's ask at a
 station is its value x (the LEVEL of the system's tier, 100..130%, + the
@@ -31423,7 +31437,7 @@ first arrival: a STATION (dock), a GATE (the lane), a BELT or a WRECK (the
 salvage key), ~~a BEACON (its read, 21.15)~~ (**AMENDED 23.5.1.1**: a
 beacon is NOTHING TO DO), any SITE (its payload).
 **NOTHING TO DO**: a SUN, a PLANET, a NEBULA, a COMET, a BEACON (a scan is
-had from anywhere) - `PCM_NOTHING`. *Amended by 28.12.7 (PLANNED, not built): a
+had from anywhere) - `PCM_NOTHING`. *Amended by 28.12.7 (BUILT 2026-12-12, 28.15): a
 SETTLED planet and a GAS GIANT are SOMETHING TO DO; every other planet
 stays NOTHING TO DO.* The odds, in 256ths:
 
@@ -34085,7 +34099,7 @@ spine is unchanged (0 bytes). New RED ARM: each set moved one byte short
 (`cld` -> `dec cx` in the move) parts THE RUN'S RAM from ram_load's - a
 set's own last byte is not masked.
 
-### 23.20 THE SPLIT: a MISSION segment and an ENCOUNTER segment (`RR_ABI` 189, BUILT 2026-12-14; normative `tools/rrenc.py` `split_groups`, `ram_load`, `pool_rec`, `msn_dir`; docs/plans/REGULUS-MSN-SPLIT-PLAN.md)
+### 23.20 THE SPLIT: a MISSION segment and an ENCOUNTER segment (`RR_ABI` 189, BUILT 2026-12-14; normative `tools/rrenc.py` `split_groups`, `ram_load`, `pool_rec`, `msn_dir`; docs/plans/completed/REGULUS-MSN-SPLIT-PLAN.md)
 
 The owner (2026-12-13), the design: *THE RUN'S RAM (23.19.12) becomes TWO
 SEGMENTS - missions and encounters - paid for out of the launch claim's
@@ -36516,7 +36530,7 @@ both there - so neither `RRRS_V` nor the galaxy's `GENVER` moves). **`RR_SIMVER`
 fire is an encounter's fire (23.5.7: a run-block edit that marks the
 segment LOST) and nothing in the tick reads the log.
 
-## 25. THE PILOTS: six backgrounds, their faces and their END MISSIONS (`RR_ABI` 155; normative `tools/rrship.py` BACKGROUNDS/PILOTS, `tools/rrenc.py` the pilot sets, `tools/rrmsn.py` `check_end`; docs/plans/REGULUS-PILOTS-PLAN.md)
+## 25. THE PILOTS: six backgrounds, their faces and their END MISSIONS (`RR_ABI` 155; normative `tools/rrship.py` BACKGROUNDS/PILOTS, `tools/rrenc.py` the pilot sets, `tools/rrmsn.py` `check_end`; docs/plans/completed/REGULUS-PILOTS-PLAN.md)
 
 The six player pilots of docs/plans/REGULUS-FACTIONS-PLAN.md 4 were
 playable as one: VANCE was the only background, and the five met through
@@ -39070,7 +39084,7 @@ non-instant weapons - more like 30-50%. I can see when I need to shoot
 center, or when I need to slightly lead (though large leads usually
 miss)."* 26.17's PERSON never led a target: it aimed at the ship's middle,
 and landed **20.8%** of its SAKER bolts and **19.2%** of its SERPENTINE's
-(docs/plans/REGULUS-WEAPON-PRICES-PLAN.md B2) - the owner's own share by
+(docs/plans/completed/REGULUS-WEAPON-PRICES-PLAN.md B2) - the owner's own share by
 eye is half again to twice that.
 
 **The model.** With a bolt mounted and the ship drawn, the PERSON's AIM
@@ -39213,9 +39227,10 @@ into the spawn record as it is - **no NAV code**, and the debug END FIGHT
   end of a grade-2 WREN's fight with one (5 of 8 escaped);
 - its kill pod's tier reads as 7 (`LOOT_KILL`'s three bits);
 - the scan's THREAT reads the late band (NAV's `nv_sarm` no longer masks
-  the tier to three bits: -3 bytes in SCR); the HUD's target tier, `Tn`,
-  is blank at 8 (VID's `cmp al, 8`: no byte spent - "S" is the owner's to
-  ask for).
+  the tier to three bits: -3 bytes in SCR); the HUD's target tier reads
+  **`TS`** at 8 (the owner asked for the S, 2026-12-18: VID's format arm,
+  +4 bytes of image in VIDH, VIDC and VP; until then it was blank there).
+  Past 8 it stays blank.
 
 **The S row** (`TS_HULL_END` must be one of the tier rows' hull scales -
 the minimum step's ranks stay the tiers', so `fl_tsv`'s closed form over
@@ -39756,7 +39771,7 @@ TAKES c JUMP FUEL OF YOUR n.` (c the gate's lane's cost; today `10`).
 (`rrgal.MAP_GLYPH`) - ~63,000 cycles, **~13 ms** of a map open; a step +2
 cells.
 
-### 27.5 THE TANK, THE START, THE STOCK AND THE PRICE (PLANNED)
+### 27.5 THE TANK, THE START, THE STOCK AND THE PRICE (BUILT 2026-12-12 - 27.13 is the as-built; the tanks amended by 15.10.4)
 
 - **Units, one byte**: `jfuel` and `jcap` (the NAV block's bytes 121-127,
   17.7) and `RRSH_JFUEL` (the ship record's byte 19) hold UNITS of the new
@@ -39801,7 +39816,7 @@ cells.
   place and changes meaning: GEN writes 255 for a fuel node's FIRST
   station's draw (always) and `jstock2` for the rest; 0 elsewhere (never).
 
-### 27.6 THE GUARANTEE: the generator's fuel nodes and its REPAIR (PLANNED; `GALVER` +1, `GENVER` +1)
+### 27.6 THE GUARANTEE: the generator's fuel nodes and its REPAIR (BUILT 2026-12-12 - 27.13; `GALVER` +1, `GENVER` +1)
 
 **The rules** (G-F1 to G-F3), each a property of the GALAXY alone, so the
 guest decides it at NEW RUN from the node cache (no system is generated
@@ -39908,7 +39923,7 @@ flight from the start station to the nearest selling station averages
 **5.5 subspace units** (10,234 su; worst 10 units). RED ARM (the
 start station selling `jhome`, the old rule): every galaxy fails.
 
-### 27.7 STRANDING, precisely (PLANNED; amends 18.20.1)
+### 27.7 STRANDING, precisely (BUILT 2026-12-12 - 27.13, `strand_facts`, `nv_watch`; amends 18.20.1)
 
 **The owner's rule** (27.1.7, restated 2026-12-11): with the tank short of
 every lane out, the run is STRANDED when *there is no fuel for sale and no
@@ -39965,7 +39980,7 @@ slot state STRANDED (6), paid as a death; the DARK GATE scene (18.22.2).
 holds and (S) does: `BUY FUEL HERE: TANK LOW` (19 cells at most,
 `RF_TEXT_MAX`).
 
-### 27.8 THE HOST CHECKS (PLANNED; `rrgal.py fuelcheck`)
+### 27.8 THE HOST CHECKS (BUILT 2026-12-12 - 27.13; `rrgal.py fuelcheck`)
 
 - **Structural (must be 100%)**: over galaxies 1-5,000, `fuel_repair`'s
   path walked by `fuel_walk` with only guaranteed units, a WREN from
@@ -40436,7 +40451,7 @@ page's MAKES / NEEDS / WANTS). Waves C0-C2 of
   bits, VALID (21.15.4) - so no system is generated to price one, and no
   station MODEL is known there.
 
-### 28.3 THE ROLES: from the node to the station (PLANNED)
+### 28.3 THE ROLES: from the node to the station (BUILT - 28.13, 28.14; re-cut by distance in 28.17 and by producer in 28.18)
 
 *Amended by 28.18 (2026-12-12): the node's PRODUCES draw below is RETIRED -
 each market station and each settled planet makes ITS OWN good (a station
@@ -40477,7 +40492,7 @@ rule 3 (28.4). **19.18.16's
 `g2bias` retires into this** (its made-at and wanted-at sets become the
 KIND fits and `FAC_MAKES`/`FAC_WANTS`).
 
-### 28.4 THE PRICES BY ROLE (PLANNED; `ROLE_PCT`)
+### 28.4 THE PRICES BY ROLE (BUILT - 28.14; `ROLE_PCT`, retuned in 28.19)
 
 *(15.10.3: with the perk HAGGLER a DOCKED market's ask % x 90/100 and bid % x 110/100 - `rrship.hag_pct`, SCR's `tr_hag`; the market KEY's list prices (28.7) unchanged.)*
 
@@ -40513,7 +40528,7 @@ actual prices, the level included (a system has one tier, so one level).
 is 55 points at one level, more where the far system's tier is higher
 (its level up to 130%) - paid for with jump fuel (27).
 
-### 28.5 QUANTITIES and the NEED (PLANNED; the state)
+### 28.5 QUANTITIES and the NEED (BUILT - 28.14; the state, `run_trade`)
 
 **One signed counter per (station, good) the player has dealt in**:
 `net` > 0 the units SOLD to the station (its NEED spent, the cap's count),
@@ -40550,7 +40565,7 @@ carry, and the DEMANDS cap bounds what one system takes; together they
 keep a trade run's profit per lane a number the owner sets through
 `STOCK`, `CAP` and the hold, not an unbounded loop.
 
-### 28.6 The market key's station KINDS (PLANNED; the save)
+### 28.6 The market key's station KINDS (BUILT - 28.14; the save, `run_mkind`, REGULUS.SAV v17)
 
 *Amended by 28.17.5: `run_mnear`, a byte a node more - which keyed stations
 orbit a settled planet.*
@@ -40563,7 +40578,7 @@ key (`fa_stamp`, 21.15.5: ~30 bytes). *The cheaper alternative*: roles by
 station INDEX alone, no kind - 0 save bytes, and the 19.18.16 flavour (a
 refinery makes ALLOYS) is lost. The proposal keeps the flavour.
 
-### 28.7 LEARNING PRICES, and what the screens say (PLANNED)
+### 28.7 LEARNING PRICES, and what the screens say (BUILT - 28.14, 28.16; the INTEL page amended by 28.18.6)
 
 - **`learn PRICES`** (21.15.3) works as today: it sets the node's
   `IN_PRICES` bit and its key; `key_prices` becomes `role_prices` - the
@@ -40579,7 +40594,7 @@ refinery makes ALLOYS) is lost. The proposal keeps the flavour.
   `BETTER AT <node> <bid>` line is the cheap addition the key already
   makes possible.
 
-### 28.8 THE HOST CHECKS (PLANNED; `rrship.py tradecheck`)
+### 28.8 THE HOST CHECKS (BUILT - 28.13; `rrship.py tradecheck`, amended by 28.17.7 and 28.18.7)
 
 - **Rule 3, exact**: over galaxies 1-2,000, every node with a market,
   every good: `max BID - min ASK` over its stations at most `BID_T - ASK_P
@@ -40645,7 +40660,7 @@ line once learned.
   `role_prices`, `intel_goods` (`rrintel.inc` under `IN_MARKET`).
 - **kern_mega**: nothing of its own; `regulusmega` in the final pass.
 
-### 28.11 CONTRABAND, LAW AND SCANS (PLANNED - the owner's decision of 2026-12-11, option A, and the owner's answers the same day; the model BUILT on the host in C0, 28.13; normative: `tools/rrship.py` `law_level`, `contra_find`, `scan_apply`, `hidden_cell`, `back_room`, `backroom_sale`, `CONTRA`, `FAC_LAW`, `BACKROOM`; `tools/rrtalk.py`'s `scan`, `ifcontra`, `iflaw`, `ifback`, `iflot`, `backroom`)
+### 28.11 CONTRABAND, LAW AND SCANS (BUILT on the guest 2026-12-12, 28.15 and 28.16 - the owner's decision of 2026-12-11, option A, and the owner's answers the same day; the model BUILT on the host in C0, 28.13; normative: `tools/rrship.py` `law_level`, `contra_find`, `scan_apply`, `hidden_cell`, `back_room`, `backroom_sale`, `CONTRA`, `FAC_LAW`, `BACKROOM`; `tools/rrtalk.py`'s `scan`, `ifcontra`, `iflaw`, `ifback`, `iflot`, `backroom`)
 
 **Status: PLANNED (2026-12-11).** Part of the trade work: it lands in
 waves C0-C2 beside 28.1-28.10 (29.2). It amends 19.4 (`ITF_CONTRA`),
@@ -41387,7 +41402,7 @@ the words (panel, popup, INTEL, `LAW` on the scan line), the content
 (28.11.12, the SIDE topic among it) and the balance pass with
 `SMUGGLE_TARGET` and `BR_EV`.
 
-#### 28.11.16 STANDING AS THE LAW'S INPUT (PLANNED; the owner's audit decision)
+#### 28.11.16 STANDING AS THE LAW'S INPUT (BUILT - 28.15's docking scan carries the standing term; the owner's audit decision)
 
 The owner's audit decision (2026-12-11, being built as a separate
 change - docs/reports/REGULUS-UNWIRED-AUDIT-2026-12-11.md item 5):
@@ -41413,7 +41428,7 @@ standing in NAV's pick (~+30 NAV, a new record flag) - the content's
 `ifrep` covers it first. The value is the balance pass's, once the CIVIL
 change has landed and its standing deltas are known.
 
-### 28.12 SURFACE MARKETS: landing on a settled planet (PLANNED - the owner's LAND decision of 2026-12-11; the model BUILT on the host in C0, 28.13; normative: `tools/rrship.py` `settled`, `surface_rec`, `surface_market`; `tools/rrnav.py` `offer_text`; `tools/rrenc.py` `place_class`)
+### 28.12 SURFACE MARKETS: landing on a settled planet (BUILT on the guest 2026-12-12, 28.15 - the owner's LAND decision of 2026-12-11; the model BUILT on the host in C0, 28.13; normative: `tools/rrship.py` `settled`, `surface_rec`, `surface_market`; `tools/rrnav.py` `offer_text`; `tools/rrenc.py` `place_class`)
 
 **Status: PLANNED (2026-12-11).** Part of the trade work, waves C1-C2
 (29.2). It amends 23.5.1 (a planet's place class) and 23.13.5 (the LAND
@@ -42616,7 +42631,7 @@ so no save version; no `RR_ABI` (SCR's own engine, the tables emitted);
 galaxies, meets nodes that want three, and fails with the third want's
 threshold made 255.
 
-## 29. THE THREE TOGETHER: interactions, hooks and the order (PLANNED)
+## 29. THE THREE TOGETHER: interactions, hooks and the order (the design note of 2026-12-11; every wave it orders is BUILT - A0-A2 in 26, B0-B2 in 27.13, C0-C1 in 28.13-28.15, C2's code in 28.16; the balance pass continues)
 
 ### 29.1 Interactions
 
@@ -42691,7 +42706,7 @@ threshold made 255.
 | B1 | the units, the cost, the empty start, the stock, the price, the repair on the guest, STRANDING's (F)(S)(P)(A) | A1 | NAV ~+485, SCR ~+120, STN ~+15, SHL ~+40 | v16 (units) | `RR_SIMVER` +1, `RR_ABI` +1, `GENVER` +1, `GALVER` +1 |
 | B2 | the map's digits, the way line, the content's grants re-read in units; SKIMMING a gas giant (27.12) | A2 | SCR ~+200 +~110, NAV ~+35, FLT ~+25 | - | `RR_ABI` +1 (`RRSL_SKIM`), `RR_SIMVER` +1 (the skim's tick) |
 | C0 | roles, prices, records, `tradecheck` (host); CONTRABAND's model - the goods and bans, law, the find, the BACK ROOM's roll and its sale, the hidden cell, the smuggler policy (28.11); SURFACE MARKETS' `settled`, the market and the place classes (28.12) | after B0 | host only | - | - |
-| C1 | (PART BUILT, 28.14: the engine, the market, the records, `run_mkind`, the goods' tables, the `back` KIND) the engine in SCR, the market page, the records, `run_mkind`; CONTRABAND on the guest - law, the find, the back room's roll and the dock gate in SCR, the six ops and the hidden cell's skips in STN, the MENU's back-room row, the HOLD VIEW's dashed cell, `HID`, `*` and `H`; SURFACE MARKETS - NAV's offer and classes, SCR's landing, STN's surface record and market | after B1 | SCR ~+900 +~360 +~100 (M3 28 -> 29KB), STN ~+340 +~875 +~215 (M4 58 -> 59KB, accepted; 59 -> 60 possible, 28.12.10), NAV ~+30 +~5 +~85 | v17 (+96 bytes; contraband and surface 0) | `RR_ABI` +1 (one, shared) |
+| C1 | (BUILT: 28.14, finished in 28.15: the engine, the market, the records, `run_mkind`, the goods' tables, the `back` KIND) the engine in SCR, the market page, the records, `run_mkind`; CONTRABAND on the guest - law, the find, the back room's roll and the dock gate in SCR, the six ops and the hidden cell's skips in STN, the MENU's back-room row, the HOLD VIEW's dashed cell, `HID`, `*` and `H`; SURFACE MARKETS - NAV's offer and classes, SCR's landing, STN's surface record and market | after B1 | SCR ~+900 +~360 +~100 (M3 28 -> 29KB), STN ~+340 +~875 +~215 (M4 58 -> 59KB, accepted; 59 -> 60 possible, 28.12.10), NAV ~+30 +~5 +~85 | v17 (+96 bytes; contraband and surface 0) | `RR_ABI` +1 (one, shared) |
 | C2 | INTEL on roles, the detail panel's words, the balance pass; contraband's words, `LAW` on the scan line, CUSTOMS, THE SIDE TOPIC's back rooms, the patrols' and smugglers' content; the settlements' greetings and words | - | SCR ~+50 +~40, STN ~+40 (+ the words, in C1's figure); `REGULUS.ENC` ~+2.5 KB +~0.6 KB packed | - | - |
 
 The slots that grow a KB each cost the launch claim that KB of its 26KB

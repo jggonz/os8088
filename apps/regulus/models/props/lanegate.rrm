@@ -1,4 +1,4 @@
-# lanegate.rrm - the lanegate: where system travel ends (docs/plans/REGULUS-PROPS.md).
+# lanegate.rrm - the lanegate: where system travel ends (docs/plans/completed/REGULUS-PROPS.md).
 # prop: gate GATE guard | lanegate: a square frame you fly through
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15. THE WAY
 # THROUGH IS x (Wave N7, 2026-12-06: turned a quarter about y from the

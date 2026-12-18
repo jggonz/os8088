@@ -3,7 +3,7 @@
 **Status (2026-12-14): BUILT - waves 0-3 on one branch, `RR_ABI` 189.**
 REGULUS-SPEC 23.20 is the contract (cited as `SPEC n`); where this plan and
 the SPEC differ, the SPEC is right. The diary entry is in
-[../HOW-REGULUS-WAS-BUILT.md](../HOW-REGULUS-WAS-BUILT.md). What is left
+[../HOW-REGULUS-WAS-BUILT.md](../../HOW-REGULUS-WAS-BUILT.md). What is left
 open is the last section; when the owner signs it off this plan moves to
 `completed/`.
 
@@ -106,6 +106,10 @@ three mission sets with steps in the pool left 68.7 encounters a run (-37%).
   and kern_mega's `regulusmega` (results in the branch's report).
 
 ## Open
+
+*(Moved to completed/ 2026-12-18: the three lines below are carried in
+[REGULUS-OUTSTANDING.md](../REGULUS-OUTSTANDING.md) - the read time in its release
+final pass, the pool and `RRE_MSEG` as headroom.)*
 
 - The start's read time on the glass (MartyPC, 5150): MODELLED at 2 reads
   and ~30 sectors more (~+1.3 s DERIVED); not yet measured.

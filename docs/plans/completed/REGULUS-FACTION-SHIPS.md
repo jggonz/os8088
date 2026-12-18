@@ -1,5 +1,7 @@
 # Regulus Run faction ships: prototype hulls for the owner to pick from
 
+*Moved to completed/ 2026-12-18; what it leaves open - civil traffic (the civil rows' hook) and the WASP's pickets - is carried in [REGULUS-OUTSTANDING.md](../REGULUS-OUTSTANDING.md)'s* Known NOT built.
+
 Status: **WIRED (2026-12-08, `RR_ABI` 99, `RR_SIMVER` 42)** - eleven of
 the hulls are props 38-48 in the PROPS part (SPEC 11.6.2), every hull is
 a row of the enemy table, each faction picks its hulls from a ladder by

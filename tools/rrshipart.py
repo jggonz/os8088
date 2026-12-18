@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """rrshipart.py - Regulus Run's SHIP ART: the flyable hulls, the enemy-only
 hulls, their plan-view OUTLINES and hold-cell MASKS, and their pictures
-(docs/plans/REGULUS-SHIPS-ART.md; REGULUS-SHIPS-PLAN 3.4, 3.5, 4.3, H-S25).
+(docs/plans/completed/REGULUS-SHIPS-ART.md; REGULUS-SHIPS-PLAN 3.4, 3.5, 4.3, H-S25).
 
     python3 tools/rrshipart.py --selfcheck             proofs, costs, outlines, masks
     python3 tools/rrshipart.py report                  counts and predicted draw costs

@@ -1,4 +1,4 @@
-# comet.rrm - a comet's nucleus (docs/plans/REGULUS-PROPS.md, REGULUS-SPEC 17.1.2).
+# comet.rrm - a comet's nucleus (docs/plans/completed/REGULUS-PROPS.md, REGULUS-SPEC 17.1.2).
 # prop: rock COMET none | comet: a dirty ice nucleus, pale and lumpy, dark crust
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as ice, not rock: a rounded lump wider than it is long, most faces

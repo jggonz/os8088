@@ -606,7 +606,7 @@ shipped pack would test the reader, not the generator.
 Local kinds take their model from `KIND_MODEL[kind][variant]`, a 5 x 4
 table that today maps every variant to today's model: a station 3, a belt
 16, a gate 17, a beacon 18, a wreck 19. `MDL_MAX` 3 draws 16 and up as
-the station. When docs/plans/REGULUS-PROPS.md's models arrive, the table's
+the station. When docs/plans/completed/REGULUS-PROPS.md's models arrive, the table's
 numbers change, the code does not, and the variant draw already exists
 (one draw per beacon or wreck). Section 9 is the pipeline.
 

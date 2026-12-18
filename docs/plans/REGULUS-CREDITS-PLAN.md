@@ -688,7 +688,10 @@ eb7b27d81 (its home board shows THE SPARE PUMP alone and, taken, nothing:
 the row wants WANTED: 1 PIRATE there, which round 2's cap of 4 (24.9.4)
 took off that board) - not this change; the row needs re-pointing.
 `rrship.fsold_add` overflows (`poi << 4` past a byte) in 23 of G's 100
-runs - round 2's seed-66 error, a host model bug, open.
+runs - round 2's seed-66 error, a host model bug. *CLOSED (R3.5's
+retune, below): it was a NEGATIVE lane count, not `poi << 4` - `rrship.afford`
+buys nothing with a bank below 0 and `fsold_add` asserts `lanes >= 0`; 100
+no-mission runs, 0 errors.*
 
 ### R3 What next
 

@@ -294,25 +294,32 @@ binding question).
 - [x] C0's stand-ins joined to wave B (`lane_cost`, `FUEL['price_j']`,
       `is_giant`); RESELLS off the galaxy cache (`nb_produces`).
 - **Contraband (28.11), on the guest - the hold view lands WITH the
-  hidden cell:**
-- [ ] SCR: `law_level` and `contra_find` behind the engine's export row
+  hidden cell:** *(ticked 2026-12-18 against the tree: every box below is
+  BUILT - REGULUS-SPEC 28.15 (SCR's `tr_cfind`/`tr_hcell`/`tr_xcon`, the
+  docking scan `nv_dscan` with 28.11.16's standing term, `nv_breach`;
+  STN's `ifcontra`, `iflaw`, `ifback`, `iflot`, `scan`, `backroom`; the
+  surface market's `tr_surf`, NAV's LAND offer, SCR's `nv_dland`, STN's
+  `surface_rec`) and 28.16 (the hold view's dashed frame `st_kdash`,
+  `HID`, `*`, `HIDDEN` / `H:HIDE`); `RR_ABI` 169 then 174, REGULUS.SAV
+  v17 unchanged; the bytes measured in 28.15.)*
+- [x] SCR: `law_level` and `contra_find` behind the engine's export row
       (one copy, STN far-calls); the DOCK GATE in `nv_dstn` before the
       greet test - the draw, `CUSTOMS` through `nv_tkopen` with V0 the
       fine and V1 the units, else `RRSL_SCAN` for STN's `HOLD SCANNED:
       CLEAN`; the breach's skip of the hidden cell (`nv_breach`); the
       roles' contraband rules in the engine.
-- [ ] STN: `ifcontra`, `iflaw`, `scan` (the seizure, the fine, the
+- [x] STN: `ifcontra`, `iflaw`, `scan` (the seizure, the fine, the
       standing floored at `REP_BAR` + 2, the said line, `RRSL_PSTAT` in
       flight); the hidden cell skipped by `takecargo`, `ifcargo`,
       `pinch`, `lose`.
-- [ ] THE HOLD VIEW (28.11.10): the hidden cell's frame DASHED (the hull
+- [x] THE HOLD VIEW (28.11.10): the hidden cell's frame DASHED (the hull
       rows' gap one pixel wider on CGA and Hercules, dashed puts on mode
       0Dh - every pixel once), `HID` when empty, `*` on contraband a
       faction of this system bans, the detail line's `HIDDEN` / `H:HIDE`,
       the `H` swap. **Looked at on the lone Hercules first, then CGA, EGA
       and VGA**, every class's hidden cell, the cursor on it, a breach
       beside it.
-- [ ] THE BACK ROOM on the guest: `back_room` behind SCR's export row;
+- [x] THE BACK ROOM on the guest: `back_room` behind SCR's export row;
       STN's `ifback`, `iflot`, `backroom` (the lot, the draw, the deal,
       the flush, the sting through `scan`'s seizure, `RRFS_LOW`), speaker
       kind 3 and the SIDE topic, the `back` KIND; the station MENU's row -
@@ -322,23 +329,23 @@ binding question).
       `PRH_VALUE` 900 (the owner confirmed; credits the balance pass's).
 - [x] The goods' tables: BOOTLEG contraband, items 53-55, the ban byte,
       `MKT_GOODS` 13, `STOCK_N` 17; the `back` KIND (`RRIN_BACK`).
-- [ ] The docking scan's standing term (`SCAN_STAND`, 28.11.16), once
+- [x] The docking scan's standing term (`SCAN_STAND`, 28.11.16), once
       the CIVIL-kill standing change has landed.
 - **Surface markets (28.12), on the guest:**
-- [ ] NAV: `rrsurf.inc`'s `settled`, the LAND offer only at a settled
+- [x] NAV: `rrsurf.inc`'s `settled`, the LAND offer only at a settled
       planet and not while an encounter's ship holds (`NE_STATE` 3), the
       place classes.
-- [ ] SCR: `nv_dland`, `RRSL_LAND`, no docking scan; the greeting on the
+- [x] SCR: `nv_dland`, `RRSL_LAND`, no docking scan; the greeting on the
       first landing (speaker kind 4, the SIDE topic).
-- [ ] STN: `surface_rec` (MARKET alone), the market selling the node's
+- [x] STN: `surface_rec` (MARKET alone), the market selling the node's
       PRODUCES goods, the SELL tab's one line, `LIFT OFF`, `SURF_WORDS`
       by kind. **Looked at on the lone Hercules first, then CGA, EGA and
       VGA.**
 - [x] The shared-icon fallback (28.11.15): MEDICINE's, MUNITIONS',
       LUXURIES' - 0 bytes of THE TABLES.
-- [ ] `RR_ABI` +1 (with C1's if together); no `RR_SIMVER` - the census
+- [x] `RR_ABI` +1 (with C1's if together); no `RR_SIMVER` - the census
       that no recording flies a PRIESTHOLE; REGULUS.SAV unchanged.
-- [ ] `make regulus`: SCR (~+360 more, ~+100 for the surface), STN
+- [x] `make regulus`: SCR (~+360 more, ~+100 for the surface), STN
       (~+875 more: 58 -> 59 KB, which the owner accepted; the surface's
       ~+215 more may cross 59 -> 60 KB - reported to the owner in bytes,
       with the cuts of 28.12.10, before it is taken), NAV (~+90).

@@ -1,5 +1,7 @@
 # REGULUS: the real list of perks and upgrades (BUILT 2026-12-13)
 
+*Moved to completed/ 2026-12-18; what it leaves open - the UPGRADE KIT loot and the deferred perk upgrade - is carried in [REGULUS-OUTSTANDING.md](../REGULUS-OUTSTANDING.md)'s* Known NOT built.
+
 The owner, 2026-12-12: *"We can start coming up with a 'real list' of perks
 and upgrades. We know at least one final perk: giving them 1, or maybe 2,
 jump fuel when starting. And an upgrade is 'another perk slot'. I think the

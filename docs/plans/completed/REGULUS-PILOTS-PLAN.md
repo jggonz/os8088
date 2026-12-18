@@ -65,7 +65,9 @@ be WON to advance.
 - [x] `rrmsn.check_end` red arms (21), `Run.ship_gone`'s slot-6 retry in
       the selfcheck, `t_regulus_msnmod`'s slot-6 `ne_mgone` against the
       model with its red arm, `regulussys`'s red arm at KEYSTONE.
-- [ ] the final pass's rows (below).
+- (carried) the final pass's rows (below) - moved to completed/ with this
+      one box open: the rows are owed in [REGULUS-OUTSTANDING.md](../REGULUS-OUTSTANDING.md)'s
+      release final pass (2026-12-18).
 
 ### P6 - the guide
 - [x] REGULUS-WRITERS-GUIDE: how to write an end mission (5.7; rewritten

@@ -1,4 +1,4 @@
-# jerrycan.rrm - JERRYCAN: GORSE CO's fuel tanker (REGULUS-SPEC 11.6.2; docs/plans/REGULUS-FACTION-SHIPS.md; WEAPONS-PLAN 12.2).
+# jerrycan.rrm - JERRYCAN: GORSE CO's fuel tanker (REGULUS-SPEC 11.6.2; docs/plans/completed/REGULUS-FACTION-SHIPS.md; WEAPONS-PLAN 12.2).
 # ship: civil JERRYCAN | fuel tanker: one long six-sided tank with red hazard flanks, a stubby cab
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # The knockoff: the road tanker - and the sci-fi hauler that is all tank

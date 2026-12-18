@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """regulussys - THE REGULUS SYSTEM on the emulated 5150 with CGA and
 Hercules and the XT with VGA, the game on its own clock (REGULUS-SPEC 18.26,
-docs/plans/REGULUS-SYSTEM-PLAN.md 7; the row `regulus-system`).
+docs/plans/completed/REGULUS-SYSTEM-PLAN.md 7; the row `regulus-system`).
 
 For each machine: boot, open B:/REGULUS.O88, and from then on keys - with
 one poke where named -

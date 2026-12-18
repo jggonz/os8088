@@ -1,4 +1,4 @@
-# corvette.rrm - the Hammer: a corvette class (docs/plans/REGULUS-PROPS.md).
+# corvette.rrm - the Hammer: a corvette class (docs/plans/completed/REGULUS-PROPS.md).
 # prop: ship - guard | corvette: a long hull, a hammerhead prow, two engine nacelles
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as a T: a long tapered dark hull with a violet back, a wide red

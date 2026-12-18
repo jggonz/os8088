@@ -1,4 +1,4 @@
-# freighter.rrm - the hauler: a trading ship, station-like (docs/plans/REGULUS-PROPS.md).
+# freighter.rrm - the hauler: a trading ship, station-like (docs/plans/completed/REGULUS-PROPS.md).
 # prop: ship - civil | trading ship: two container blocks and a cab, slow and big
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as a stepped brick: a big steel-blue container block, red on top

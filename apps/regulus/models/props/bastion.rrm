@@ -1,4 +1,4 @@
-# bastion.rrm - the bastion: a military station (docs/plans/REGULUS-PROPS.md).
+# bastion.rrm - the bastion: a military station (docs/plans/completed/REGULUS-PROPS.md).
 # prop: station STATION military | guard bastion: a sloped armour wedge with two turret blocks
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as a fortress: a broad low wedge of dark armour, its front sloped

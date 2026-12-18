@@ -1,4 +1,4 @@
-# lancer.rrm - the Lancer: a second fighter class (docs/plans/REGULUS-PROPS.md).
+# lancer.rrm - the Lancer: a second fighter class (docs/plans/completed/REGULUS-PROPS.md).
 # prop: ship - guard | fighter: a flat delta with two canted tail fins
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as an arrowhead: a flat delta wing with a glass hump, two red fins

@@ -5,7 +5,7 @@
     python3 tools/rrbdtpl.py --list            every kind: ops, bytes, extent
 
 THE ONE SOURCE OF TRUTH for the template kinds - the eleven the owner picked
-from docs/plans/REGULUS-BACKDROPS.md (2026-12-08) and the dark JUMP GATE behind
+from docs/plans/completed/REGULUS-BACKDROPS.md (2026-12-08) and the dark JUMP GATE behind
 the STRANDED ending (2026-12-09, REGULUS-SPEC 18.22.2): their OP LISTS are authored
 here, compiled here to bytes, and BOTH readers take those bytes -
 tools/rrrender.py's interpreter (draw_template, normative for the pixels)

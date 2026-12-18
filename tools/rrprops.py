@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """rrprops.py - Regulus Run's PROP models: costs, contact sheets, turntables
-(docs/plans/REGULUS-PROPS.md; NAV-PLAN 9.5).
+(docs/plans/completed/REGULUS-PROPS.md; NAV-PLAN 9.5).
 
     python3 tools/rrprops.py report [NAME ...]            the catalogue's numbers
     python3 tools/rrprops.py sheets --out DIR [NAME ...]  a contact sheet a model an adapter

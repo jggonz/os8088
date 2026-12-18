@@ -1,4 +1,4 @@
-# dsection.rrm - a derelict station section (docs/plans/REGULUS-PROPS.md, REGULUS-SPEC 17.1.2).
+# dsection.rrm - a derelict station section (docs/plans/completed/REGULUS-PROPS.md, REGULUS-SPEC 17.1.2).
 # prop: rock DERELICT none | derelict station section: a torn habitat drum on a truss stub
 # Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
 # Reads as part of something bigger: a six-sided drum, its steel skin

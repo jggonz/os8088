@@ -1,5 +1,7 @@
 # Regulus Run props: the model catalogue
 
+*Moved to completed/ 2026-12-18; what it leaves open - civil traffic (the freighter prop) - is carried in [REGULUS-OUTSTANDING.md](../REGULUS-OUTSTANDING.md)'s* Known NOT built.
+
 Status: **models authored, proved and BUILT into the game (Wave N7,
 2026-12-06; section 7).** This is the content half of REGULUS-NAV-PLAN 9.5
 (props: model ids 16 and up, the `PROPS` lazy part, the MODELS segment,
