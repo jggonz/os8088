@@ -23987,7 +23987,7 @@ of play, so the watchdog is in the NORMAL build, always on.
 
 **The knob, and when it goes** (the owner, 2026-12-16: *"keep it as a
 reminder to me later; and keep it easy to gate back off"*). Every byte below
-is `%if RR_WATCH` in the spine, set by the make variable **`RRWATCH ?= 1`**
+is `%if RR_WATCH` in the spine, set by the make variable **`RRWATCH`** (OFF since 2026-12-18 for the first release, the owner: *"we'll turn it back on if we do another development round"*; it was `?= 1` from 2026-12-16)
 (the Makefile, beside RRCGAD; a generated `rrwatchsw.inc`, stamp-tracked).
 **Turning it off is that one line: `RRWATCH ?= 0`** - and the spine and
 REGULUS.O88 are then the bytes they were before the watchdog: a private

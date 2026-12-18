@@ -4572,7 +4572,7 @@ PicoMEM, the XT-IDE and EMS are not involved. Not yet shown: that
 WordPerfect's and Lotus's `Exit code 000` is that wild return reaching a
 terminate door, which the reporter's run of the fixed build answers.
 
-## 75. Regulus Run: a hard freeze on I just after a pick-up, the AdLib holding one note (OPEN - watchdog shipped to catch it, REGULUS-SPEC 19.10.9, 19.10.10, 19.10.10.1)
+## 75. Regulus Run: a hard freeze on I just after a pick-up, the AdLib holding one note (OPEN - not reproduced; the watchdog OFF for the first release, `RRWATCH ?= 0` since 2026-12-18; REGULUS-SPEC 19.10.9, 19.10.10, 19.10.10.1)
 
 **The machine**: the owner's `pc5150` profile on 86Box (5150, a lone
 Hercules, Sound Blaster 2.0 / AdLib, 640KB), kern_big. About once in two or
@@ -4651,8 +4651,12 @@ corner still blank after 30 s = IRQ0 itself dead - then the 86Box snapshot.
   one `.tar.gz` - registers, PICs, 640K, a single-step trace - that `analyse`
   resolves here.
 
-**THE WATCHDOG MUST BE SWITCHED OFF** - `RRWATCH ?= 0` in the Makefile, one
-line (REGULUS-SPEC 19.10.10) - **when this bug is found, or before a
-release, whichever comes first**; the release-os8088 skill blocks a release
-until the owner has decided.
+**THE WATCHDOG IS OFF** (the owner, 2026-12-18: *"No repro in a bit more
+playing, so since we can't find it, we'll have to go out with it
+unfortunately ... Set the watchdog to off by default (should not be taking
+bytes in the build); we'll turn it back on if we do another development
+round."*): `RRWATCH ?= 0` in the Makefile, so the first release ships
+without it and the bug still OPEN. **Turn it back on (`RRWATCH ?= 1`) at
+the start of the next development round** and keep hunting - a WD / WT / WH
+photo, or the 86Box snapshot, is what this entry waits for.
 
