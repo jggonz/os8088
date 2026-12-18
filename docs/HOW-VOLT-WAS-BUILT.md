@@ -271,3 +271,21 @@ bad gate count, a damaged stream and two valid files with different
 names. Tab skipped the damaged files and cycled both downloads and all
 four built-ins. These runs used local files. Live catalog installation
 and physical display hardware remain untested.
+
+## Racing after dark
+
+Afterhours V8 runs under a freight line between the brick works and the
+loading docks. The elevated track stops at the edge of each driving lane
+so a car is always visible. Amber lamps pick out the doors and forklifts.
+Cyan lamps mark the two curbs and cycle through the four animation inks.
+
+[The course](../apps/volt/art/night.png) uses the same VRC1 band layout.
+The headlights need to follow the car. The host projects the twin beams
+at 16 angles into short horizontal runs. Each guest frame clips these runs
+and brightens pavement under them before painting the cars. The beams
+leave the lane lines, buildings, railings and HUD alone. Cars in flight
+still light the road under them.
+
+The first NIGHT.VRC is 41,098 bytes. All eight cars finished the new route
+in the 8086 simulation. The Trans Am takes the first ramp in this
+[QEMU demonstration](volt/night/night.gif).

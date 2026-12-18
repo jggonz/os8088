@@ -36,6 +36,7 @@ def course(source):
     struct.pack_into('<4s14sH',header,0,b'VRC1',title.ljust(14),len(gates))
     for i,(x,y) in enumerate(gates):
         struct.pack_into('<HH',header,20+i*4,x,y)
+    header[116] = ('standard','headlamps','dust').index(data.get('effect','standard'))
     with Image.open(source.parent/data['grid']) as grid:
         if grid.mode!='L' or grid.size!=(96,64):
             raise ValueError('expected 96x64 tile IDs')

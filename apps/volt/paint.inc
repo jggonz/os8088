@@ -493,6 +493,81 @@ tyre_paint:
     mov [es:di+320],bp
     ret
 
+; Twin headlamp beams, clipped against the viewport before any address
+; calculation. Only raise the asphalt inks, preserving signs and markings.
+night_lights:
+    cmp byte [course],4
+    jne .done
+    cmp byte [scene_effect],1
+    jne .done
+    mov word [obj_idx],6
+.car:
+    mov bx,[obj_idx]
+    mov ax,[render_x+bx]
+    sub ax,[cam_x]
+    mov [obj_x],ax
+    mov ax,[render_y+bx]
+    sub ax,[cam_y]
+    mov [obj_y],ax
+    shr bx,1
+    mov bl,[heading+bx]
+    xor bh,bh
+    shl bx,1
+    mov si,[beams+bx]
+.span:
+    lodsw
+    mov dl,ah
+    cbw
+    add ax,[obj_x]
+    mov bx,ax
+    mov al,dl
+    cbw
+    add ax,[obj_y]
+    mov di,ax
+    lodsw
+    or al,al
+    jz .next
+    cmp di,8
+    jl .span
+    cmp di,200
+    jge .span
+    xor cx,cx
+    mov cl,al
+    or bx,bx
+    jns .right
+    add cx,bx
+    jle .span
+    xor bx,bx
+.right:
+    mov dx,320
+    sub dx,bx
+    jle .span
+    cmp cx,dx
+    jbe .draw
+    mov cx,dx
+.draw:
+    mov dl,ah
+    shl di,1
+    mov di,[vp_rows+di]
+    add di,bx
+.pixel:
+    mov al,[es:di]
+    cmp al,168
+    jb .skip
+    cmp al,dl
+    jae .skip
+    mov [es:di],dl
+.skip:
+    inc di
+    loop .pixel
+    jmp .span
+.next:
+    sub word [obj_idx],2
+    jnc .car
+.done:
+    ret
+%include "volt/art/beams.inc"
+
 ; Rotate the four glint inks without touching the other DAC registers.
 tide_phase db 0
 tide:

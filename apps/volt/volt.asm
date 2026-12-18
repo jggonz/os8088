@@ -542,6 +542,7 @@ present:
 draw_view:
     call follow
 %ifdef PKG_MEGA
+    call night_lights
     call tyre_paint
 %endif
     call paint_sprites

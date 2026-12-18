@@ -81,7 +81,7 @@ rerun without changing any of the four assembled programs.
 
 ## Two more independent courses
 
-- [ ] Build Afterhours V8 first. Check a complete lap through the freight
+- [x] Build Afterhours V8 first. Check a complete lap through the freight
   district, light pools, moving headlights, jumps, turns and rail crossings.
   Ship NIGHT.VRC as a separate Wire archive.
 - [ ] Build Washout Rally on a second route. Follow the dry branch or ford

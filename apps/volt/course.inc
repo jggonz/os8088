@@ -8,6 +8,7 @@ course_end dw 0
     scene_base dw 0
     scene_left dw 0
     scene_pos dw 0
+    scene_effect db 0
     scene_dac times 76*3 db 0
 %else
     VRC_BUFFER equ 8192
@@ -159,6 +160,8 @@ vrc_scan:
     mov cx,40
     rep movsw
 %ifdef PKG_MEGA
+    mov al,[116]
+    mov [es:scene_effect],al
     mov si,128
     mov di,scene_dac
     mov cx,114

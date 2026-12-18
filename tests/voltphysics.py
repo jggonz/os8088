@@ -32,7 +32,10 @@ class Race:
         self.cpu = Uc(UC_ARCH_X86, UC_MODE_16)
         self.cpu.mem_map(0, 131072)
         self.cpu.mem_write(0, code)
-        data = (ROOT / os88build.at('build/ferry.vrc')).read_bytes()
+        self.load('ferry')
+
+    def load(self, name):
+        data = (ROOT / os88build.at(f'build/{name}.vrc')).read_bytes()
         assert data[:4]==b'VRC1'
         count = int.from_bytes(data[18:20],'little')
         self.cpu.mem_write(65536,data)
@@ -203,3 +206,9 @@ if __name__ == '__main__':
     race.put('heading',12)
     race.step(GAS,20)
     assert race.get('sy',size=2)<145, 'steer back from quay'
+
+
+    race.load('night')
+    for model in range(8):
+        race.put('model',model)
+        check_race(race,4)

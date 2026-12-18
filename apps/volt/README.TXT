@@ -18,6 +18,6 @@ Each lap has two ramps. The small map on the title shows their locations.
 Finish a race and press Enter for the next level or R to retry.
 P pauses or resumes. Escape returns to the title, then the desktop.
 
-Add .VRC files such as FERRY.VRC beside the game. Tab cycles them and
+Add FERRY.VRC and NIGHT.VRC beside the game. Tab cycles them and
 the four built-in circuits. In The Wire, add the game and courses to
 the same disk. Each archive uses the VOLT folder.

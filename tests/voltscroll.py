@@ -133,7 +133,30 @@ def check(package):
                 for col,tone in enumerate(frame[base+row*30:base+row*30+30]):
                     if tone != 254:
                         assert actual[col] == tone, (car,row,col)
-        print(package, 'harbor clipped at every edge and both vehicle banks visible')
+        # Angle-dependent lighting can only brighten the pavement. Check
+        # each clipped run against the projected beam, including the HUD.
+        from voltbeams import beam
+        cpu.mem_write(offsets['render_x']+2, b'\0\x03'*3)
+        write('scene_effect',1,1)
+        road = bytes([169])*65536
+        for angle in range(16):
+            spans = list(beam(angle))
+            write('heading',angle,1)
+            for x,y in ((90,100),(10,12),(312,196)):
+                cpu.mem_write(0x20000,road)
+                write('render_x',x)
+                write('render_y',y)
+                run('night_lights')
+                expected = bytearray(road)
+                for i in range(0,len(spans)-4,4):
+                    dx,dy,length,ink = spans[i:i+4]
+                    row = y + (dy if dy<128 else dy-256)
+                    left = x + (dx if dx<128 else dx-256)
+                    if 8 <= row < 200:
+                        for u in range(max(0,left),min(320,left+length)):
+                            expected[row*320+u] = ink
+                assert cpu.mem_read(0x20000,65536) == expected,(x,y,angle)
+        print(package, 'harbor edges, both vehicle banks and all clipped night beams')
         return
     phases = set()
     # Cover the elevated sprite footprint, both scroll directions, the wrap

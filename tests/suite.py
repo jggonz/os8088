@@ -3863,8 +3863,8 @@ SOAK = [
         wants=("build/voltcga.bin", "build/volt640.bin", "build/voltherc.bin", "build/voltmega.bin")),
     Row("voltphysics", "soak", py("tests/voltphysics.py"), 0.32,
         "Volt Rally (§145): steering, braking, collision, rocket damage, ordered "
-        "lap gates, eight cars, ramp launches and all five finishes",
-        needs=("nasm", "unicorn"), wants=("build/ferry.vrc",)),
+        "lap gates, eight cars, ramp launches and all six finishes",
+        needs=("nasm", "unicorn"), wants=("build/ferry.vrc", "build/night.vrc")),
     Row("wireballphysics", "soak", py("tests/wireball.py", "--physics"), 30.0,
         "WireBall 8088 physics: center/end contact, paddle motion, ball extent, "
         "rally acceleration, swept end contact and remaining substep motion (SPEC.md 109)",

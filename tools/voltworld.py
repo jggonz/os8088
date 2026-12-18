@@ -147,12 +147,18 @@ def landscape(level):
 
 def circuit(level):
     scene = np.asarray(landscape(0 if level == 4 else level)).copy()
-    path = COURSES[level]
+    return road(scene, COURSES[level], RAMPS[level])
+
+
+def road(scene, path, ramps, branch=()):
+    """Common grip map for the built-ins and independently authored routes."""
     y,x = np.indices(scene.shape)
     dist = np.full(scene.shape,1000.)
     phase_x = np.zeros_like(scene,dtype=bool)
     straight = phase_x.copy()
-    for (a,b),(u,v) in zip(path,path[1:]+path[:1]):
+    edges = list(zip(path,path[1:]+path[:1]))
+    edges.extend(zip(branch,branch[1:]))
+    for (a,b),(u,v) in edges:
         dx,dy = u-a,v-b
         t = np.clip(((x-a)*dx + (y-b)*dy)/(dx*dx+dy*dy),0,1)
         distance = np.hypot(x-a-t*dx,y-b-t*dy)
@@ -190,7 +196,7 @@ def circuit(level):
             scene[v+1:v+3,u:u+8] = 1
             scene[v+5:v+7,u:u+8] = 1
     launch = set()
-    for u,v,direction in RAMPS[level]:
+    for u,v,direction in ramps:
         slab = np.full((32,32),2,np.uint8)
         for b in range(32):
             for a in range(32):

@@ -2,7 +2,7 @@
 """Volt Rally captures and input smoke test. Run from the checkout after
 make voltdisk build/os8088-360.img build/mega.img and make marty.
 Pass one package stem, e.g. python3 tests/volt.py voltcga. Each package
-shows a different course by default. Override with --course 0..4.
+shows a different course by default. Override with --course 0..5.
 """
 import argparse
 import os
@@ -49,6 +49,14 @@ def save(image, name):
 
 # Every adapter exercises a different circuit in the default capture set.
 COURSES = {'voltcga': 0, 'volt640': 1, 'voltherc': 2, 'voltmega': 4}
+
+
+EXTERNAL = [b'FERRY POINT GT',b'AFTERHOURS V8 ']
+ORDER = list(range(4,4+len(EXTERNAL))) + list(range(4))
+
+
+def selected(level, index, title):
+    return index == level if level < 4 else index == 4 and title == EXTERNAL[level-4]
 
 
 def xt(package, course):
@@ -155,14 +163,17 @@ def xt(package, course):
             M.keystroke(m, 'KeyF')
             M.until(m, lambda _: not val('road_detail'), 'fine scrolling', guest=4)
             M.pace(m, 1)
-        for selection in range((course+1)%5):
+        def on_course(n):
+            return selected(n, val('course'), m.readseg(seg, offsets['course_title'],14))
+
+        for selection in ORDER[1:ORDER.index(course)+1]:
             M.keystroke(m, 'Tab')
-            M.until(m, lambda _: val('course') == selection, 'select track', guest=5)
+            M.until(m, lambda _: on_course(selection), 'select track', guest=8)
             M.pace(m, 1)
         M.keystroke(m, 'KeyD')
         M.until(m, lambda _: val('phase') == 1 and val('steps', 2) >= 2,
                 'demonstration', guest=12, poll=.01)
-        assert val('course') == course and val('demo'), 'selected demo'
+        assert on_course(course) and val('demo'), 'selected demo'
         if package == 'voltcga':
             assert val('road_fine')
         m.pause()
@@ -208,7 +219,7 @@ def xt(package, course):
             M.keystroke(m, 'Enter')
             M.until(m, lambda _: val('phase') == 1 and val('lap') == 1,
                     'advance after finish', guest=8)
-            assert val('course') == (course + 1) % 5, 'next level'
+            assert on_course(ORDER[(ORDER.index(course)+1)%len(ORDER)]), 'next level'
         M.keystroke(m, 'Escape')
         M.until(m, lambda _: val('phase') == 0, 'return from demonstration', guest=4)
         M.pace(m, 1)
@@ -361,19 +372,34 @@ def mega(package, course, replay=False, addons=False):
             m.press('right')
             assert m.value('model') == 0
             m.press('esc')
-            for selection in range((course+1)%5):
+            def on_course(n):
+                return selected(n, m.value('course'), m.readseg(m.seg,m.sy['course_title'],14))
+
+            for selection in ORDER[1:ORDER.index(course)+1]:
                 m.press('tab')
-                assert m.value('course') == selection, 'track selection'
+                assert Q.acted(m,lambda: on_course(selection),secs=18,what='track selection')
+                Q.pace(m,.25)
+            if course >= 5:
+                m.shot('-title')
+                m.press('ret')
+                for i in range(1 if course == 5 else 6):
+                    m.press('right')
+                assert m.value('model') == (1 if course == 5 else 6)
+                m.shot('-garage')
+                m.press('esc')
             m.press('d')
             assert Q.acted(m, lambda: m.value('phase') == 1, what='race')
             assert m.value('canvas',2), 'VGA staging allocation'
             if replay:
-                m.record('voltmega.gif', 125)
-                m.record('quay.gif', 250)
+                if course == 5:
+                    m.record('night.gif', 157)
+                else:
+                    m.record('voltmega.gif', 125)
+                    m.record('quay.gif', 250)
                 return
             first = m.value('frames', 2), m.value('steps', 2)
             x, y = m.value('cam_x', 2), m.value('cam_y', 2)
-            assert m.value('course') == course and m.value('demo'), 'selected demo'
+            assert on_course(course) and m.value('demo'), 'selected demo'
             assert Q.acted(m, lambda: m.value('altitude') >= 12,
                            secs=25, what='ramp takeoff', poll=.01)
             m.shot('-jump')
@@ -399,7 +425,7 @@ def mega(package, course, replay=False, addons=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package', choices=('voltcga', 'volt640', 'voltherc', 'voltmega'))
-    parser.add_argument('--course', type=int, choices=range(5))
+    parser.add_argument('--course', type=int, choices=ORDER)
     parser.add_argument('--addons',action='store_true',help='VGA game alone and with multiple course files')
     parser.add_argument('--replay', action='store_true', help='record a VGA race to build/voltmega.gif')
     args = parser.parse_args()

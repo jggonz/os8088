@@ -20268,7 +20268,7 @@ N1942PARTS = $(addprefix $(BUILD)/,1942V.GFX 1942VX.GFX 1942L.GFX 1942C.GFX 1942
 N1942LIVE := $(BUILD)/1942.o88
 # §145. Include every display edition on the complete media.
 VOLT_PKGS := $(BUILD)/voltcga.o88 $(BUILD)/volt640.o88 $(BUILD)/voltherc.o88 $(BUILD)/voltmega.o88
-VOLT_COURSES := $(BUILD)/ferry.vrc
+VOLT_COURSES := $(BUILD)/ferry.vrc $(BUILD)/night.vrc
 ALLAPPSFILES := $(VOLT_PKGS) $(VOLT_COURSES) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 \
                 $(BUILD)/MIDIRACK.BNK \
                 $(BUILD)/word.o88 $(BUILD)/WELCOME.DOC \
@@ -24798,7 +24798,7 @@ VOLT_SRC := apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/
 $(BUILD)/voltcga.bin: $(VOLT_SRC) apps/volt/road.inc apps/volt/art/cga.inc apps/volt/art/title-cga.inc apps/volt/art/terrain-cga.inc
 $(BUILD)/volt640.bin: $(VOLT_SRC) apps/volt/art/mono.inc apps/volt/art/title-mono.inc apps/volt/art/terrain-mono.inc
 $(BUILD)/voltherc.bin: $(VOLT_SRC) apps/volt/art/herc.inc apps/volt/art/title-herc.inc apps/volt/art/terrain-herc.inc
-$(BUILD)/voltmega.bin: $(VOLT_SRC) apps/volt/art/vga.inc apps/volt/art/title-vga.inc apps/volt/art/terrain-vga.inc apps/volt/art/extra-dac.inc \
+$(BUILD)/voltmega.bin: $(VOLT_SRC) apps/volt/art/vga.inc apps/volt/art/beams.inc apps/volt/art/title-vga.inc apps/volt/art/terrain-vga.inc apps/volt/art/extra-dac.inc \
                        apps/os88parts.inc apps/os88partsbody.inc
 VOLT_ART := $(addprefix $(BUILD)/volt-,cars0.bin cars1.bin garage.bin)
 $(VOLT_ART): $(BUILD)/volt-%.bin: tools/voltpack.py apps/volt/art/cars.png apps/volt/art/garage.png | $(BUILD)
@@ -24809,7 +24809,7 @@ $(BUILD)/voltmega.o88: $(BUILD)/voltmega.bin $(VOLT_ART) tools/os88pkg.py $(PKGZ
 	$(OS88PKG) $< -o $@ $(foreach file,$(VOLT_ART),--part $(file)) --part-compress lz4
 $(filter-out $(BUILD)/voltmega.o88,$(VOLT_PKGS)): %.o88: %.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	$(OS88PKGB) $< -o $@
-$(BUILD)/ferry.vrc: apps/volt/art/ferry.json apps/volt/art/ferry-grid.png apps/volt/art/ferry.png tools/voltpack.py tools/os88lz.py | $(BUILD)
+$(VOLT_COURSES): $(BUILD)/%.vrc: apps/volt/art/%.json apps/volt/art/%-grid.png apps/volt/art/%.png tools/voltpack.py tools/os88lz.py | $(BUILD)
 	python3 tools/voltpack.py $< $@
 # Independent program and course downloads. Both land under VOLT/.
 .PHONY: volt-wire
