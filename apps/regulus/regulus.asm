@@ -3974,7 +3974,8 @@ rr_mcall:
 %endif
     push ds
     push cs
-    push word [rr_mretv]
+    mov bp, rr_mret             ; (an offset: no word of memory read for it)
+    push bp
     mov bp, ax                  ; (the verb's AX)
     mov al, bh
     cbw
@@ -4011,7 +4012,6 @@ rr_mret:
 %endif
     cld
     ret
-rr_mretv:   dw rr_mret
 
 ; =============================================================================
 ; rr_svc - THE SERVICE ENTRY (far; a module's RR_SVC). AH = an RRSV_*, the
