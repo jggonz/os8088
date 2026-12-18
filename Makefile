@@ -24792,8 +24792,14 @@ $(BUILD)/voltcga.bin: VOLT_FLAGS = -DMODE=FSXM_CGA320
 $(BUILD)/volt640.bin: VOLT_FLAGS = -DMODE=FSXM_CGA640
 $(BUILD)/voltherc.bin: VOLT_FLAGS = -DMODE=FSXM_HERC
 $(BUILD)/voltmega.bin: VOLT_FLAGS = -DMODE=FSXM_VGA13 -DPKG_MEGA
-$(VOLT_BINS): apps/volt/volt.asm $(wildcard apps/volt/*.inc apps/volt/art/*.inc) apps/volt/art/roads.bin apps/os88api.inc apps/os88alt.inc apps/os88fsxw.inc | $(BUILD)
-	$(NASM) -f bin -w+error $(STKLST) -I apps/ $(VOLT_FLAGS) -o $@ $<
+VOLT_SRC := apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc \
+            apps/volt/art/roads.bin apps/os88api.inc apps/os88alt.inc apps/os88fsxw.inc
+$(BUILD)/voltcga.bin: $(VOLT_SRC) apps/volt/art/cga.inc apps/volt/art/title-cga.inc
+$(BUILD)/volt640.bin: $(VOLT_SRC) apps/volt/art/mono.inc apps/volt/art/title-mono.inc
+$(BUILD)/voltherc.bin: $(VOLT_SRC) apps/volt/art/herc.inc apps/volt/art/title-herc.inc
+$(BUILD)/voltmega.bin: $(VOLT_SRC) apps/volt/art/vga.inc apps/volt/art/title-vga.inc
+$(VOLT_BINS): | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ $(VOLT_FLAGS) -o $@ apps/volt/volt.asm
 $(VOLT_PKGS): %.o88: %.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	$(OS88PKGB) $< -o $@
 $(BUILD)/volt.img: VOLT_SIZE = 1440
