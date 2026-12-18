@@ -3202,7 +3202,7 @@ def selfcheck():
     NEWS = 1 << TF_NEWS
     labs = [expand(ch[0], ctx_new()) for ch in tn[rh]["choices"]]
     assert "ANY NEWS?" not in labs, "a RE-HAIL asks no news (21.15.7: once a station)"
-    kc = labs.index("BUY CHART") + 1
+    kc = labs.index("BUY CHART, 60 CR") + 1      # (2026-12-18: the price in the label)
     assert [expand(ch[0], ctx_new()) for ch in shown_choices(ctx_new(), tn[cl])] == ["DOCK"], \
         "no news: ANY NEWS? hidden"
     assert page(tn[cl], "lo", ctx_new())[3][0][2] == "> DOCK", "no news: the page's first row DOCK"
@@ -3225,7 +3225,7 @@ def selfcheck():
     assert c["credits"] == 40 and tr[-1][1].startswith("CHART: ") \
         and sum(1 for b in c["intel"] if b & 2) == 1, tr
     c, tr = play(rh, [kc], c, nodes=tn)
-    assert tr[1] == ("grey", kc, "NEED 60 CR"), tr
+    assert tr[1] == ("grey", kc, REASON["ifcr"]), tr
     # (21.15.7) THE ROLL: about one station in three, per station and run
     ss = [rrgal.mix(0x1234 + k, k * 7) for k in range(400)]
     got = sum(station_news(x, p) for x in ss for p in range(16))

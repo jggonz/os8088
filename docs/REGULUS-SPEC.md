@@ -29905,7 +29905,7 @@ line).
 #### 21.15.3 HOW YOU LEARN: the talk ops (normative `rrtalk.OPS`, `cond`, `act`)
 
     choice ANY NEWS? : ifnews; canlearn stats near 1; greet; learn stats near 1 -> NEWS
-    choice BUY CHART : need CR 60; canlearn stats+prices near 2; learn stats+prices near 2 -> CHART
+    choice BUY CHART, 60 CR : ifcr 60; canlearn stats+prices near 2; takecr 60; learn stats+prices near 2 -> CHART
 
 | op | code | operands | does |
 |---|---|---|---|
@@ -30118,8 +30118,9 @@ value) and a column (the goods from cell 7). The widest is 37 cells
   station RE-HAIL, 21.3: C at a greeted station - so a player saw it only
   after leaving a station and hailing it again, and then at nearly every
   station.)
-- **A CHART** - the same RE-HAIL's `BUY CHART : need CR 60; canlearn
-  stats+prices+site near 2; learn stats+prices+site near 2 -> CHART`: a
+- **A CHART** - the same RE-HAIL's `BUY CHART, 60 CR : ifcr 60; canlearn
+  stats+prices+site near 2; takecr 60; learn stats+prices+site near 2 ->
+  CHART` (the price in the label since 2026-12-18, 23.16.9): a
   node within two lanes, its facts, its prices and (22.14, `RR_ABI` 115)
   one hidden SITE there - the first HIGH-VALUE one - for 60 CR; each
   faction's CHART text says the site is marked. (There is no clean
@@ -32737,6 +32738,37 @@ at one with something and at a gate) - the sets change WHAT is picked,
 not how often. `RG.calm` / `enc_weights(0)` now zero EVERY record of the
 pool, and a weight list zeroes every record past it.
 
+#### 23.16.9 THE WORDS AND THE OPS AUDITED (2026-12-18; content only, no `RR_ABI` move)
+
+The owner's audit (24.8.1's quote) read every talk choice's words against
+its ops, by a dump of every mission (offer, steps, their V0 / V1) and every
+encounter record beside its talk, and a scan for the shapes that hide a
+cost or overstate a gift. What moved, all text or values:
+
+- **A scaled amount said as one** (`$0` / `$1` are the record's value x
+  (4 + tier) / 4, so a V of 2 gives 2 to 5): FEDCLAIM's `ONE CRATE OF
+  MUNITIONS` reads `{0} CRATES`; EVCONVOY's gift `CRATES DRIFT OVER`;
+  GORCANTEEN's `TINS FOR LATER`; MERCRATE's `ONE CRATE OF CIRCUITS` gives
+  one (`CIRCUITS 1`, the record's V1 dropped); THE DRY FEAST's offer said
+  `{1} UNITS OF FUEL` (3-5 at tier 2 and up) and the hall gives 2 - it
+  says TWO now and the header's V1 is gone.
+- **A count not said**: `A CRATE OF ROUNDS` that gave two (FEDSURPLUS,
+  ORGBIRTH) say TWO; EVSWAP's `LEAVE ONE, TAKE ONE` took two (`LEAVE TWO`,
+  and the prices said); EVSTALL, KLAFEAST, MG13ICE, PARKLA, EVKEEPER and
+  SITEDIS name the count a `need` takes (a requirement's `(NEED n RES)`
+  shows only when it greys, 20.13).
+- **A price not said**: the six stations' RE-HAIL `BUY CHART` took 60 CR
+  with the price nowhere on the page - `BUY CHART, 60 CR` now (`ifcr 60` ...
+  `takecr 60`, so the label carries the price inside its 23 cells: a
+  `need`'s tag would have taken it past them, 20.13); SITEDIS's `SEND
+  CREDITS` is `SEND 50 CR`.
+- **A gift not said**: SITECON's tip gave 25 CR silently (`HAVE 25 CR FOR
+  LISTENING`); GORQUIZ's `A PLATE THAT SAYS SAFE` read as hull PLATING and
+  gave none (`A BADGE`).
+
+`rrtalk --check` holds the widths; the RE-HAIL's own selfcheck reads the
+new label and its grey (`NOT ENOUGH CREDITS`).
+
 ### 23.17 AS BUILT: THE FIFTY (wave E6 part B, 2026-12-09; `RR_ABI` 139; no new code)
 
 The owner: *"Lets start by building out 50 different standalone
@@ -35137,6 +35169,33 @@ x0.875 to x1.094), then x `BACK_MULT` for a backward placement, at most
 `scale`d at use, as is every V1. `{0}` in an offer or step talk is the
 pay (or the step's own scaled V0).
 
+#### 24.8.1 A PITCH PROMISES THE LEAST PAY (2026-12-18; content and a build check, no `RR_ABI` move)
+
+The owner (2026-12-18): *"double check that each weapon, utility, pilot
+bonus, ship ability, mission outcome etc do what they say they will do in
+the actual game."* A TALK-GIVEN mission's pitch (the twelve `MG*PITCH`
+givers) prints `{0}` BEFORE `mission N`, and an encounter's `{0}` is its
+record's V0 at the place's tier (`ne_scale`, x (4 + tier) / 4); the
+mission then pays `scale(V0) x (PAY_R + r) / 32`, x0.75 to x0.97. With the
+record carrying the mission's own V0 (24.14's 2026-12-16 note: "the round
+number the offer's pay draws under") the pitch promised up to a third more
+than the mission paid - PREFERRED CLIENT's pitch said 500 CR and its pay
+drew 375-484 at tier 0. A board offer never had the fault: its `{0}` IS
+the pay (24.9).
+
+**The rule** (`rrenc.pitch_v0`): a giver record's V0 is the largest V
+whose scale at every tier is at most the mission's pay at the worst draw
+(r = 0) - exactly 3/4 of the V0 for every shipped mission (500 -> 375,
+700 -> 525) - so the pitch's `{0} CR` is a FLOOR the mission keeps;
+CONTRACTOR's x5/4 (15.10.3) and a backward x3 (24.4.1.4) only add to it,
+and SIGNED and the steps read the taken offer's own pay as before.
+`rrenc.pitch_bad` (in `build_set`, beside `given_bad`) refuses a giver
+record whose V0 is not `pitch_v0` of the mission its talk gives;
+`t_regulus_enc` holds the floor at every V0 shipped (and that one more
+overstates it) and carries the red arm (MG5PITCH with the mission's own
+V0, as shipped until this day). No guest code: REGULUS.ENC's twelve
+records' V0 words move.
+
 ### 24.9 THE BOARD (BUILT M4, `RR_ABI` 142; `rrmsn.board`; TLK's `st_bget`)
 
 *(Amended by 24.9.4, 2026-12-14: a system's boards draw at most 4 rows together, each station's share seeded.)*
@@ -36615,9 +36674,10 @@ neighbour (the scan's reach is at least one lane, 21.11). With jump fuel
 the run's driving cost, knowing before the jump whether the next system
 sells it is what the perk buys.
 
-**Against the other cards** (25.2): VANCE +500 credits (DRIFTER); BRAKA a
-QUIVER fitted (+4 flares; it takes the hull's utility slot); ODA +450
-credits; MOREL the jump tank a level up; TALIA a MANTLE fitted (the
+**Against the other cards** (25.2): VANCE 500 credits (DRIFTER, the most,
+and no kit); BRAKA a
+QUIVER fitted (+4 flares; it takes the hull's utility slot); ODA 350
+credits and a GLEANER (25.2.2); MOREL the jump tank a level up; TALIA a MANTLE fitted (the
 slot); ISKRA 350 credits and the map - information, no stat, and no
 utility slot taken. What it does NOT give: a SITE (`IN_SITES` - a talk's
 or a chart's), the back rooms, anything two lanes out (BUY CHART's `near
@@ -36691,6 +36751,19 @@ SMELL, AND / STRIPS IT CLEANER.`).
 takes ODA's byte out of `rrshp_pkit` and must differ. `rrship
 --selfcheck`'s perk cases gain *ODA'S GLEANER* (with her card and
 without: fitted before a perk, the salvage term +64).
+
+#### 25.2.3 What the card and the store SAY (2026-12-18; no version moves)
+
+From 24.8.1's audit: VANCE's card said `STARTS WITH +500 CREDITS`, but
+500 is the whole of his start (DRIFTER's credits; the story's own words,
+*"A BORROWED SHIP, 500 CREDITS AND A RUMOUR"*), not a sum on top of one -
+`rrnewrun.start_words` says `500 CREDITS` (`OP_CREDITS`, the card and the
+hub). And JUMP TANK I-III said `+1 JUMP FUEL IN EVERY SHIP'S TANK`, which
+reads as fuel given, while the level adds CAPACITY (the tank starts EMPTY,
+27.5; RESERVE CAN is the perk that puts fuel in it): they say `EVERY
+SHIP'S JUMP TANK HOLDS ONE MORE UNIT OF FUEL (LEVEL 1 OF 3)` and `THE JUMP
+TANK HOLDS ONE MORE UNIT (LEVEL 2 / 3 OF 3)`. SHL's generated strings
+move; no layout.
 
 ### 25.3 The faces
 
