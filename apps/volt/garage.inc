@@ -1,6 +1,46 @@
 ; Static labels stay on screen while paging through the garage.
 garage_screen:
     call clear_view
+%ifdef PKG_MEGA
+    ; Checker stripe across the lower apron and twin rails behind the car.
+    mov di,177*320
+    mov ax,0202h
+    mov dx,0303h
+    mov bx,12
+.check:
+    mov cx,40
+.square:
+    stosw
+    stosw
+    xchg ax,dx
+    stosw
+    stosw
+    xchg ax,dx
+    loop .square
+    dec bx
+    test bx,3
+    jnz .check
+    xchg ax,dx
+    or bx,bx
+    jnz .check
+    mov di,46*320+16
+    mov ax,0404h
+    mov dx,6
+.rail:
+    mov cx,32
+    rep stosw
+    add di,160
+    mov cx,32
+    rep stosw
+    add di,32
+    add ax,0101h
+    dec dx
+    jnz .rail
+    mov di,141*320+16
+    mov cx,144
+    mov ax,0303h
+    rep stosw
+%endif
     LINE 10*SCALE,2,garage_title,11
     LINE 10*SCALE,32,garage_total,15
     LINE 96*SCALE,6,garage_speed,15
@@ -48,6 +88,35 @@ garage_card:
 ; AL lit cells out of twelve, DX physical scanline, BX car index.
 meter:
     push bx
+%ifdef PKG_MEGA
+    mov bl,al
+    mov ax,320
+    mul dx
+    add ax,21*8
+    mov di,ax
+    mov bh,7
+.row:
+    xor cl,cl
+.bar:
+    mov ax,0202h
+    cmp cl,bl
+    jae .cell
+    mov ax,0b0bh
+    cmp cl,8
+    jb .cell
+    mov ax,0e0eh
+.cell:
+    stosw
+    stosw
+    stosw
+    add di,2
+    inc cl
+    cmp cl,12
+    jb .bar
+    add di,320-96
+    dec bh
+    jnz .row
+%else
     push ds
     pop es
     mov di,garage_bar
@@ -63,6 +132,7 @@ meter:
     mov si,garage_bar
     mov bx,LEFT_PAD+21*CELL
     call write_line
+%endif
     pop bx
     ret
 garage_title db 'VOLT RALLY  /  GARAGE',0

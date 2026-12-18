@@ -6,6 +6,7 @@ shows a different course by default. Override with --course 0..4.
 """
 import argparse
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -97,6 +98,7 @@ def xt(package, course):
         M.until(m, lambda _: m.read(m.sym('fsx_task'), 1) != b'\xff',
                 'fullscreen', guest=8)
         M.pace(m, 2)
+        assert val('course')==4 and val('course_data',2), 'standalone course'
         save(screen(), package + '-title')
         if package == 'voltcga':
             assert val('road_banks', 4) >> 16
@@ -211,11 +213,12 @@ def xt(package, course):
         M.keystroke(m, 'Escape')
         M.until(m, lambda _: m.read(m.sym('fsx_task'), 1) == b'\xff',
                 'desktop restored', guest=5)
+        M.until(m, lambda _: not val('course_data',2), 'release course file', guest=3)
         if package == 'voltcga':
             M.until(m, lambda _: not val('road_banks', 4), 'release course banks', guest=3)
 
 
-def mega(package, course, replay=False):
+def mega(package, course, replay=False, addons=False):
     # Use WireBall's QMP desktop driver and the selector decoder from walink.
     os.environ['OS88_BUILD'] = str(BUILD / 'megak')
     import wireball as W
@@ -261,24 +264,76 @@ def mega(package, course, replay=False):
                            duration=delays, append_images=frames[1:])
             print(name, len(frames), 'QEMU captures',flush=True)
 
+    def check_downloads(directory):
+        # Exercise the same game binary first on its own and then beside
+        # a bad gate, a broken LZ4 stream, and two distinct add-ons.
+        data = (BUILD / 'ferry.vrc').read_bytes()
+        files = [BUILD / 'voltmega.o88']
+        disk = directory / 'addons.img'
+        for installed in (False, True):
+            if installed:
+                for name, offset, value in [('a',18,b'\xff\xff'),('b',100,b'\x02\0'),
+                                            ('c',4,b'FIRST DOWNLOAD'),('d',4,b'SECOND CIRCUIT')]:
+                    file = directory / (name+'.vrc')
+                    file.write_bytes(data[:offset]+value+data[offset+len(value):])
+                    files.append(file)
+            subprocess.run([sys.executable, ROOT/'tools/os88disk.py', '--size','1440',
+                            '-o',disk,*files],check=True)
+            m = Machine(directory,0,app=package,filename='VOLTMEGA.O88',disk=str(disk))
+            try:
+                assert Q.acted(m,lambda: m.value('window',2),secs=20,what='launch')
+                m.press('ret')
+                if installed:
+                    for title in (b'FIRST DOWNLOAD',b'SECOND CIRCUIT'):
+                        assert Q.acted(m,lambda: m.readseg(m.seg,m.sy['course_title'],14)==title,
+                                       secs=20,what=title.decode())
+                        Q.pace(m,.3)
+                        assert m.value('course')==4
+                        m.press('tab')
+                for level in range(4):
+                    assert m.value('course')==level, level
+                    m.press('tab')
+                if installed:
+                    assert Q.acted(m,lambda: m.readseg(m.seg,m.sy['course_title'],14)==b'FIRST DOWNLOAD',
+                                   secs=20,what='rescan')
+                else:
+                    assert m.value('course')==0 and not m.value('course_data',2)
+                m.press('d')
+                assert Q.acted(m,lambda: m.value('steps',2)>12,what='drive')
+                m.press('esc')
+                m.press('esc')
+                assert Q.acted(m,lambda: m.read(W.S('fsx_task'),1)==b'\xff',what='desktop')
+                print('standalone and optional courses',installed,'ok',flush=True)
+            finally:
+                m.cleanup()
+
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
         W.dispapps._map = symbols
+        if addons:
+            return check_downloads(Path(tmp))
         m = Machine(Path(tmp), 0, app=package, filename='VOLTMEGA.O88',
                     disk=str(BUILD / 'volt.img'))
         try:
             assert Q.acted(m, lambda: m.value('window',2) != 0, secs=20,
                            what='artwork and launch window')
+            m.press('ret')
+            assert Q.acted(m, lambda: m.value('course_data',2) and m.value('ferry_seg',2)
+                           and m.readseg(m.seg,m.sy['course_title'],14)==b'FERRY POINT GT',
+                           secs=15,what='load standalone Ferry Point')
+            Q.pace(m,.25)
             for name,count in [('cars_seg',2),('portrait_seg',1),('ferry_seg',8)]:
                 raw = m.readseg(m.seg,m.sy[name],2*count)
                 bases = [m.sel_base(int.from_bytes(raw[i:i+2],'little'))
                          for i in range(0,len(raw),2)]
                 assert min(bases)>=0x100000, (name,bases)
                 print(name, [hex(base) for base in bases],flush=True)
-            m.press('ret')
             m.shot('-title')
             m.press('ret')
             assert m.value('phase') == 4
             m.shot('-garage')
+            colors = m.capture().getcolors(256)
+            assert any(r>200 and g<90 and b<90 for _,(r,g,b) in colors), 'red Fiero paint'
+            assert any(r<15 and g<20 and b<40 for _,(r,g,b) in colors), 'dark sky'
             if replay:
                 cards = []
                 for car in range(8):
@@ -325,7 +380,8 @@ def mega(package, course, replay=False):
             m.press('esc')
             assert Q.acted(m, lambda: m.read(W.S('fsx_task'), 1) == b'\xff',
                            what='desktop restored')
-            assert Q.acted(m, lambda: not m.value('canvas',2), what='release staging allocation')
+            assert Q.acted(m, lambda: not any(m.value(n,2) for n in
+                           ('canvas','course_data','scene_base')), what='release race buffers')
         finally:
             m.cleanup()
 
@@ -334,12 +390,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package', choices=('voltcga', 'volt640', 'voltherc', 'voltmega'))
     parser.add_argument('--course', type=int, choices=range(5))
+    parser.add_argument('--addons',action='store_true',help='VGA game alone and with multiple course files')
     parser.add_argument('--replay', action='store_true', help='record a VGA race to build/voltmega.gif')
     args = parser.parse_args()
     level = COURSES[args.package] if args.course is None else args.course
     if args.package == 'voltmega':
-        mega(args.package, level, args.replay)
-    elif args.replay:
+        mega(args.package, level, args.replay, args.addons)
+    elif args.replay or args.addons:
         parser.error('--replay needs voltmega')
     else:
         xt(args.package, level)

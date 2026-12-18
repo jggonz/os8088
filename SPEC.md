@@ -276602,7 +276602,9 @@ page only when granted. VOLTMEGA requires CPU_F_PM and FSXM_VGA13
 (320×200 indexed color). All use the same 8086 simulation and the offered
 FSI_SEG inside FSX_RUN. No new kernel interface.
 
-Enter opens the title on Ferry Point GT. Tab selects a circuit. Enter
+Enter opens the title on the first valid .VRC course beside the package,
+or Dock Run if none loads. Tab advances through the external files in
+directory order, the four built-ins, then scans again. Enter
 opens the garage (phase 4), Left and Right cycle eight cars and Enter
 starts the race. Escape returns to the title. D demonstrates with the
 current choice. The choice persists until the package closes. Each car
@@ -276610,9 +276612,9 @@ specifies a speed ceiling, acceleration per step and off-road ceiling in
 sixteenths of a pixel per tick. These are game settings.
 Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
 Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
-The five 768×512 courses are Dock Run, Ridge Cut, Pine Pass, Neon
-Bay and Ferry Point GT. After a finish Enter advances to the garage
-for the next circuit and R retries with the same car. At Ferry Point
+The four built-in 768×512 courses are Dock Run, Ridge Cut, Pine Pass and
+Neon Bay. Ferry Point GT ships as FERRY.VRC. After a finish Enter advances to the garage
+for the next circuit and R retries with the same car. On external courses
 the shoulder ends at the harbour rail. A car centre must remain on
 the road or within two cells of it along either grid axis. Hitting
 the rail stops the car and the driver can steer away in place.
@@ -276638,12 +276640,30 @@ CGA keeps a 16 KB mirror in the package. Only the selected map
 is expanded into 6144 bytes. VOLTMEGA requests a temporary movable
 64000-byte staging buffer and releases it on return from FSX. If that
 claim fails, rendering proceeds in the offered framebuffer.
-VGA clips the outer tiles to the exact viewport. For Ferry Point GT
-the 8×8 grid still decides grip, launches and the title map. VGA draws
-the corresponding indexed scenery at pixel resolution. VOLTMEGA uses
-five movable compressed PARTS (§20.12) with two groups of four 64-row bands, two banks
-of four 16-heading cars (30×30) and a garage sheet. Load each into
-high memory where available. The five claims belong to the window. No filesystem access occurs during a race. Emulated CGA without
-native wrap repaints the viewport when it moves. Race exit resets the
-start address before the title or desktop takes over.
+VGA clips the outer tiles to the exact viewport. Three movable compressed
+PARTS (§20.12) hold two banks of four 16-heading cars (30×30) and the
+garage sheet for the window's lifetime. Emulated CGA without native wrap
+repaints the viewport when it moves. Race exit resets the start address.
 See the [delivery plan](docs/plans/VOLT-PLAN.md).
+
+### 145.1 Independent courses (.VRC version 1)
+
+A raw 8.3 file in the game's folder. Little endian, at most 64,512 bytes
+for The Wire (§92). File reads occur only between races (§53.1).
+
+| Offset | Contents |
+|---|---|
+| 0 | Four bytes `VRC1` |
+| 4 | Fourteen printable uppercase ASCII cells, space padded (32..95) |
+| 18 | Word count of ordered gates, 3..20, including finish |
+| 20 | Pairs of words x=16..751 and y=36..495, last (320,112) |
+| 100 | Eight word lengths of the compressed VGA bands in order |
+| 128 | 76 RGB DAC triplets, slots 116..191, six bits per component. The last four animate |
+| 512 | 6,144 tile IDs in row order from the v1 Volt atlas, shared by all adapters |
+| 6656 | Eight consecutive §20.13 LZ4 streams, each exactly 768×64 bytes after expansion |
+
+Writers zero unused header bytes. The XT reads the prefix only. VGA checks
+the stream boundaries and decodes each band into its own 48 KB view of
+one reusable 384 KB claim. Failure skips the file. No course supplies code,
+pointers or executable map tokens. Release the input and scenery claims
+on leaving FSX. The Wire program and data archives share home `VOLT`.

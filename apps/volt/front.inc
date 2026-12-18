@@ -480,7 +480,9 @@ hud_bits times PITCH*8 db 0
 
 %include "volt/garage.inc"
 course_names dw dock_line,ridge_line,pine_line,neon_line,ferry_line
-ferry_line db '05  FERRY POINT GT [TAB]',0
+ferry_line db '+  '
+course_title times 14 db ' '
+    db ' [TAB]',0
 pine_line db '03  PINE PASS   [TAB]',0
 neon_line db '04  NEON BAY    [TAB]',0
 dock_line db '01  DOCK RUN    [TAB]',0
@@ -522,6 +524,14 @@ logo:
 %ifdef PKG_MEGA
 ground db 0
 ferry_hud:
+    push es
+    push ds
+    pop es
+    mov si,course_title
+    mov di,harbor+1
+    mov cx,7
+    rep movsw
+    pop es
     mov al,[lap_digit]
     mov [harbor_lap],al
     mov al,[rank_digit]
@@ -543,7 +553,7 @@ ferry_hud:
     mov cx,160
     rep stosw
     ret
-harbor db ' FERRY POINT GT '
+harbor times 16 db ' '
 harbor_driver db 'P1 L'
 harbor_lap db '1/3 P'
 harbor_rank db '1/4 RKT '

@@ -4,7 +4,7 @@ from random import Random
 import numpy as np
 from PIL import Image, ImageDraw
 from voltgarage import COLORS
-from voltworld import OUT, COURSES, RAMPS, table
+from voltworld import OUT, COURSES, RAMPS
 
 LEVEL = 4
 # 116 seawater, 124 pine, 132 sunlit grasses, 140 wharf, 148 plaster,
@@ -326,5 +326,3 @@ def paint():
 
 if __name__=='__main__':
     paint().save(OUT/'ferry.png')
-    with (OUT/'coast.inc').open('w') as f:
-        table(f,'coast_dac',bytes(c>>2 for c in COAST))

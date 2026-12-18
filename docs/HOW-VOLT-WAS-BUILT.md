@@ -217,14 +217,19 @@ braking at speed writes two marks into a 32-step history, projected
 behind the cars on each presentation. They disappear over a straight
 or during a jump as the history fills with empty entries.
 
-The large image introduced a second constraint. The standard eager
-PARTS loader stages an entire carve in conventional memory. The five
-art parts total 568,320 bytes before rounding, so we fetch them in
-sequence and ask the standard to lift each above 1 MB. Two 192 KB
-halves supply the eight 64-line windows. Each one uses a selector
-granted by SEG_SUB. The other three parts hold the profiles and cars.
-The two halves cost 54,297 bytes packed together on disk. All four
-editions fit on the 360 KB image at 163 of 354 clusters.
+## Delivering the game and tracks separately
 
-The other circuits remain tile-based. The [course recipe](../apps/volt/art/README.md#authoring-a-course)
-describes the route, palette and bank limits for the next scene.
+Initially the two halves of the harbor were embedded PARTS. On QEMU the
+three smaller vehicle parts moved above 1 MB while the scenery remained
+in conventional memory. The request for independent downloads gave us
+a better lifetime for the world. Each .VRC now names its own ordered
+gates and carries its title, mini-map, surface rules via tile IDs, VGA
+palette and eight compressed bands. Only the selected world needs space.
+The VGA edition requests one 384 KB run with MEM_HUGE and eight selector
+views. The XT only reads the prefix. Closing full screen frees the input
+and world buffers. Closing the window releases the three vehicle parts.
+
+The [course recipe](../apps/volt/art/README.md#adding-an-independent-course)
+describes the workflow. FERRY.VRC is 64,323 bytes. Its independent Wire
+archive installs in VOLT beside the chosen game. No website changes are
+part of the build.

@@ -3,7 +3,6 @@
     %include "volt/art/vga.inc"
     %include "volt/art/terrain-vga.inc"
     %include "volt/art/extra-dac.inc"
-    %include "volt/art/coast.inc"
     vp_colors db 14,13,11,10,13
 %elif MODE = FSXM_HERC
     %include "volt/art/herc.inc"
@@ -55,11 +54,23 @@ paint_palette:
     out dx,al
     inc dx
     mov si,vp_dac
-    mov cx,vp_colors-vp_dac
+    mov cx,vp_tiles-vp_dac
 .dac:
     lodsb
     out dx,al
     loop .dac
+    mov si,extra_dac
+    mov cx,dac_end-extra_dac
+.cars:
+    lodsb
+    out dx,al
+    loop .cars
+    mov si,scene_dac
+    mov cx,76*3
+.scene:
+    lodsb
+    out dx,al
+    loop .scene
 %endif
     ret
 
@@ -506,7 +517,7 @@ tide:
     mul ah
     mov si,ax
 %rep 3
-    mov al,[coast_dac+72*3+si]
+    mov al,[scene_dac+72*3+si]
     out dx,al
     inc si
 %endrep

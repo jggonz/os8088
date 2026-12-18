@@ -92,10 +92,11 @@ def check(package):
         assert word('cam_x') == 142
         print(package, 'quarter steps and clipped tile rows match the map')
         from voltpack import part
-        master = bytearray()
+        from PIL import Image
+        with Image.open(ROOT/'apps/volt/art/ferry.png') as im:
+            master = im.tobytes()
         for i in range(8):
-            band = part('ferry'+str(i))
-            master.extend(band)
+            band = master[i*49152:(i+1)*49152]
             segment = 0x3000+i*0x1000
             cpu.mem_write(segment*16, band)
             cpu.mem_write(offsets['ferry_seg']+i*2, segment.to_bytes(2,'little'))
@@ -124,7 +125,7 @@ def check(package):
             write('heading',0,1)
             cpu.reg_write(UC_X86_REG_SI,0)
             run('draw_model')
-            # Sample the sunlit roof in the centre, excluding custom stripes.
+            # Compare every opaque pixel, including the custom stripes.
             frame = part('cars'+str(car//4))
             base = car%4*16*900
             for row in range(4,26):

@@ -20268,7 +20268,8 @@ N1942PARTS = $(addprefix $(BUILD)/,1942V.GFX 1942VX.GFX 1942L.GFX 1942C.GFX 1942
 N1942LIVE := $(BUILD)/1942.o88
 # §145. Include every display edition on the complete media.
 VOLT_PKGS := $(BUILD)/voltcga.o88 $(BUILD)/volt640.o88 $(BUILD)/voltherc.o88 $(BUILD)/voltmega.o88
-ALLAPPSFILES := $(VOLT_PKGS) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 \
+VOLT_COURSES := $(BUILD)/ferry.vrc
+ALLAPPSFILES := $(VOLT_PKGS) $(VOLT_COURSES) $(BUILD)/boratype.o88 $(BUILD)/breadxt.o88 $(BREADXTFILES) $(N1942LIVE) $(APPS) $(CORE_SYSONLY) $(BUILD)/frotz.o88 \
                 $(BUILD)/MIDIRACK.BNK \
                 $(BUILD)/word.o88 $(BUILD)/WELCOME.DOC \
                 $(CWORDDISK) \
@@ -20296,7 +20297,7 @@ ALLAPPSARGS := BORATYPE:$(BUILD)/boratype.o88 \
                $(addprefix APPS:,$(APPS_TOOLS) $(CORE_SYSONLY) \
                                  $(BUILD)/frotz.o88 \
                                  $(BUILD)/MIDIRACK.BNK) \
-               $(addprefix GAMES:,$(APPS_GAMES) $(VOLT_PKGS) $(RDG_SHIP) $(N1942LIVE) \
+               $(addprefix GAMES:,$(APPS_GAMES) $(VOLT_PKGS) $(VOLT_COURSES) $(RDG_SHIP) $(N1942LIVE) \
                                   $(WA_SHIP)) \
                $(addprefix MEDIA:,$(APPS_DATA) $(RDG_DEMO)) \
                $(addprefix WORD:,$(BUILD)/word.o88 $(BUILD)/WELCOME.DOC) \
@@ -24786,21 +24787,21 @@ duke3dfloppies: $(BUILD)/duke3dsrc.zip
 VOLT_BINS := $(VOLT_PKGS:.o88=.bin)
 VOLT_DISKS := $(addprefix $(BUILD)/,volt.img volt360.img volt720.img volt120.img)
 .PHONY: volt voltdisk
-volt: $(VOLT_PKGS)
+volt: $(VOLT_PKGS) $(VOLT_COURSES)
 voltdisk: $(VOLT_DISKS)
 $(BUILD)/voltcga.bin: VOLT_FLAGS = -DMODE=FSXM_CGA320
 $(BUILD)/volt640.bin: VOLT_FLAGS = -DMODE=FSXM_CGA640
 $(BUILD)/voltherc.bin: VOLT_FLAGS = -DMODE=FSXM_HERC
 $(BUILD)/voltmega.bin: VOLT_FLAGS = -DMODE=FSXM_VGA13 -DPKG_MEGA
-VOLT_SRC := apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc apps/volt/garage.inc apps/volt/art/profiles.inc \
+VOLT_SRC := apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc apps/volt/garage.inc apps/volt/course.inc apps/volt/art/profiles.inc \
             apps/volt/art/world.inc apps/volt/scroll.inc apps/os88api.inc apps/os88alt.inc apps/os88fsxw.inc
 $(BUILD)/voltcga.bin: $(VOLT_SRC) apps/volt/road.inc apps/volt/art/cga.inc apps/volt/art/title-cga.inc apps/volt/art/terrain-cga.inc
 $(BUILD)/volt640.bin: $(VOLT_SRC) apps/volt/art/mono.inc apps/volt/art/title-mono.inc apps/volt/art/terrain-mono.inc
 $(BUILD)/voltherc.bin: $(VOLT_SRC) apps/volt/art/herc.inc apps/volt/art/title-herc.inc apps/volt/art/terrain-herc.inc
-$(BUILD)/voltmega.bin: $(VOLT_SRC) apps/volt/art/vga.inc apps/volt/art/title-vga.inc apps/volt/art/terrain-vga.inc apps/volt/art/extra-dac.inc apps/volt/art/coast.inc \
+$(BUILD)/voltmega.bin: $(VOLT_SRC) apps/volt/art/vga.inc apps/volt/art/title-vga.inc apps/volt/art/terrain-vga.inc apps/volt/art/extra-dac.inc \
                        apps/os88parts.inc apps/os88partsbody.inc
-VOLT_ART := $(addprefix $(BUILD)/volt-,cars0.bin cars1.bin garage.bin harbor0.bin harbor1.bin)
-$(VOLT_ART): $(BUILD)/volt-%.bin: tools/voltpack.py apps/volt/art/cars.png apps/volt/art/garage.png apps/volt/art/ferry.png | $(BUILD)
+VOLT_ART := $(addprefix $(BUILD)/volt-,cars0.bin cars1.bin garage.bin)
+$(VOLT_ART): $(BUILD)/volt-%.bin: tools/voltpack.py apps/volt/art/cars.png apps/volt/art/garage.png | $(BUILD)
 	python3 tools/voltpack.py $* $@
 $(VOLT_BINS): | $(BUILD)
 	$(NASM) -f bin -w+error $(STKLST) -I apps/ $(VOLT_FLAGS) -o $@ apps/volt/volt.asm
@@ -24808,9 +24809,15 @@ $(BUILD)/voltmega.o88: $(BUILD)/voltmega.bin $(VOLT_ART) tools/os88pkg.py $(PKGZ
 	$(OS88PKG) $< -o $@ $(foreach file,$(VOLT_ART),--part $(file)) --part-compress lz4
 $(filter-out $(BUILD)/voltmega.o88,$(VOLT_PKGS)): %.o88: %.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	$(OS88PKGB) $< -o $@
+$(BUILD)/ferry.vrc: apps/volt/art/ferry.json apps/volt/art/ferry-grid.png apps/volt/art/ferry.png tools/voltpack.py tools/os88lz.py | $(BUILD)
+	python3 tools/voltpack.py $< $@
+# Independent program and course downloads. Both land under VOLT/.
+.PHONY: volt-wire
+volt-wire: volt
+	python3 tools/voltwire.py $(BUILD) $(VOLT_PKGS) $(VOLT_COURSES)
 $(BUILD)/volt.img: VOLT_SIZE = 1440
 $(BUILD)/volt120.img: VOLT_SIZE = 1200
 $(BUILD)/volt720.img: VOLT_SIZE = 720
 $(BUILD)/volt360.img: VOLT_SIZE = 360
-$(VOLT_DISKS): $(VOLT_PKGS) apps/volt/README.TXT tools/os88disk.py
-	python3 tools/os88disk.py --size $(VOLT_SIZE) -o $@ $(VOLT_PKGS) apps/volt/README.TXT
+$(VOLT_DISKS): $(VOLT_PKGS) $(VOLT_COURSES) apps/volt/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(VOLT_SIZE) -o $@ $(VOLT_PKGS) $(VOLT_COURSES) apps/volt/README.TXT

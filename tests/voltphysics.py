@@ -2,6 +2,7 @@
 """Assemble and step the same Volt Rally race loop used by all four packages."""
 from pathlib import Path
 import struct
+import sys
 import subprocess
 import tempfile
 
@@ -9,8 +10,11 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_16
 from unicorn.x86_const import UC_X86_REG_IP, UC_X86_REG_SP
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'tools'))
+import os88build
+
 SYMBOLS = ('race_init race_tick course controls sx sy heading lap place ammo '
-           'finished vr_next vr_speed vr_stun vr_vx vr_vy altitude model vr_max vr_accel vr_rough').split()
+           'finished vr_next vr_speed vr_stun vr_vx vr_vy altitude model vr_max vr_accel vr_rough course_path course_data').split()
 GAS, BRAKE, LEFT, RIGHT, FIRE, DEMO = 1, 2, 4, 8, 16, 32
 
 
@@ -26,8 +30,14 @@ class Race:
             code = binary.read_bytes()
         self.offset = dict(zip(SYMBOLS, struct.unpack_from('<' + 'H'*len(SYMBOLS), code)))
         self.cpu = Uc(UC_ARCH_X86, UC_MODE_16)
-        self.cpu.mem_map(0, 65536)
+        self.cpu.mem_map(0, 131072)
         self.cpu.mem_write(0, code)
+        data = (ROOT / os88build.at('build/ferry.vrc')).read_bytes()
+        assert data[:4]==b'VRC1'
+        count = int.from_bytes(data[18:20],'little')
+        self.cpu.mem_write(65536,data)
+        self.put('course_data',0x1000,size=2)
+        self.cpu.mem_write(self.offset['course_path'],data[20:20+4*count]+bytes(2))
 
     def call(self, proc):
         self.cpu.reg_write(UC_X86_REG_SP, 0xf000)
@@ -173,9 +183,10 @@ if __name__ == '__main__':
     for model in range(8):
         race.put('model',model)
         race.reset(4)
+        race.put("sx",210,size=2)
         race.step(GAS)
         assert race.get('vr_speed') == race.get('vr_accel')
-        race.step(GAS, 46)
+        race.step(GAS, 48)
         assert race.get('vr_speed') == race.get('vr_max')
         race.reset(4)
         race.put('sy', 64, size=2)

@@ -130,6 +130,9 @@ launch:
 %endif
     mov ax,fullscreen
     call OSAPI_FSX_RUN
+    pushf
+    call vrc_release
+    popf
 %if MODE = FSXM_CGA320
     pushf
     call road_release
@@ -203,6 +206,7 @@ fullscreen:
     mov word [page_flip],8000h
 .single:
 %endif
+    call vrc_first
     jmp title
 .return:
     ret
@@ -306,13 +310,6 @@ quit:
     jne poll
     mov byte [demo],32
     jmp start
-next_course:
-    inc byte [course]
-    cmp byte [course],5
-    jb .done
-    mov byte [course],0
-.done:
-    ret
 choose_car:
     cmp al,13
     je start
@@ -582,6 +579,7 @@ pending db 0
 %include "os88fsxw.inc"
 %include "os88alt.inc"
 %include "volt/race.inc"
+%include "volt/course.inc"
 %include "volt/scroll.inc"
 %include "volt/paint.inc"
 %include "volt/front.inc"
@@ -603,11 +601,10 @@ load_art:
     xor di,di
     mov si,op_table+OP_T_ROWS
 .total:
-    call op_pkx
-    add cx,ax
-    adc di,dx
+    add cx,[si+OP_R_ZKB]
+    adc di,0
     add si,OP_ROW
-    cmp si,op_table+OP_T_ROWS+5*OP_ROW
+    cmp si,op_table+OP_T_ROWS+3*OP_ROW
     jb .total
     mov dx,di
     call OSAPI_FS_OP
@@ -620,33 +617,9 @@ load_art:
     jc .end
     call op_movable
     inc ax
-    cmp ax,5
+    cmp ax,3
     jb .fetch
     call art_moved
-    ; Fixed selectors follow their parent even if it moves (§50.6.11).
-    xor di,di
-.band:
-    mov ax,di
-    mov cl,3
-    shr ax,cl
-    add al,3
-    call op_seg
-    mov dx,ax
-    mov ax,di
-    and ax,6
-    mov cl,9
-    shl ax,cl
-    mov bx,ax
-    shl ax,1
-    add ax,bx                   ; (band % 4) * 3072 paragraphs
-    mov cx,3072
-    mov bl,SEG_SUB
-    call OSAPI_SEG
-    jc .end
-    mov [ferry_seg+di],dx
-    add di,2
-    cmp di,16
-    jb .band
     clc
 .end:
     pop ax
@@ -677,12 +650,9 @@ art_moved:
 cars_seg times 2 dw 0
 portrait_seg dw 0
 ferry_seg times 8 dw 0
-    OS88_PARTS_BEGIN 5
+    OS88_PARTS_BEGIN 3
 %rep 3
     OS88_PART OP_ASSET, OP_LAZY | OP_COMP
-%endrep
-%rep 2
-    OS88_PART OP_ASSET, OP_BIG | OP_LAZY | OP_COMP
 %endrep
     OS88_PARTS_END
     OS88_BSS OP_BSS

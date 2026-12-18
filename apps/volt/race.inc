@@ -33,6 +33,24 @@ race_init:
     mov word [lap+2],0101h
     xor bx,bx
     mov bl,[course]
+    cmp bl,4
+    jne .builtin
+    mov word [vr_path],course_path
+    mov word [vr_map],vr_cells
+    push es
+    push ds
+    pop es
+    push ds
+    mov ds,[course_data]
+    mov si,512
+    mov di,vr_cells
+    mov cx,3072
+    cld
+    rep movsw
+    pop ds
+    pop es
+    ret
+.builtin:
     shl bx,1
     mov ax,[vr_paths+bx]
     mov [vr_path],ax
@@ -539,6 +557,8 @@ vr_spoke db 0,8,0,8,4,4,12,12
          db 2,6,14,10,2,6,14,10
 vr_lane dw -10,10,-4,4
 ; Player tune in slot zero. The opposition retains its pace on all courses.
+course_data dw 0
+course_path times 41 dw 0
 model db 0
 top_speed db 90,95,92,89,93,88,80,82
 pickup    db  3, 2, 3, 4, 3, 4, 4, 3

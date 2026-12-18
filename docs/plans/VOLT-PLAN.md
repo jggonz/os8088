@@ -58,6 +58,9 @@ and [art sources](../../apps/volt/art/README.md).
 - [ ] See the selected model in motion on VGA and follow its tyre
   tracks. Check the viewport against the master across bank boundaries,
   verify cleanup and fit the game on all four disk sizes.
+- [ ] Ship Ferry Point as an optional .VRC beside any edition. Verify a
+  program and a data-only archive with a common VOLT home for The Wire.
+  Test a missing course, invalid input and cycling multiple downloads.
 - [ ] Record gameplay, compare guest frames with the previous build and
   run voltphysics, voltscroll, voltcga, volt640, voltherc and voltmega,
   budget-check and the full gate.
