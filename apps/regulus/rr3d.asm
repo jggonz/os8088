@@ -331,20 +331,28 @@ R3_KSZ      equ K_BUF + R3_KBUF
     jmp .ar%1
  %endif
 %endmacro
+; A ROW'S FIRST THREE BYTES ARE PINNED (R3LE_*: each kind's, as a word and a
+; byte): r3_lace writes a JMP over a phase-1 entry's and puts these back.
+R3LE_TABW   equ 98ACh               ; lodsb / cbw / add ax, dx's first
+R3LE_TABB   equ 01h
+R3LE_CLW    equ 0F089h              ; mov ax, si / mov cx, bx's first
+R3LE_CLB    equ 89h
+R3LE_FRW    equ 0DE39h              ; cmp si, bx / jge's opcode
+R3LE_FRB    equ 7Dh
 %macro R3ROW 3                      ; %1 = phase (row & 1), %2 = clamp, %3 = WHITE
 .p%1:
  %if %2
   %if R3_TABC                       ; a KEPT span (r3_tdisc): x1 then x0, each
     lodsb                           ; less the centre's pixel, which is DX
     cbw                             ; (signed bytes: rx <= 126, r3_ddisc)
-    add ax, dx
+    db 01h, 0D0h                    ; add ax, dx (R3LE_TAB*)
     xchg ax, cx
     lodsb
     cbw
     add ax, dx
   %else
-    mov ax, si
-    mov cx, bx
+    db 89h, 0F0h                    ; mov ax, si (R3LE_CL*)
+    db 89h, 0D9h                    ; mov cx, bx
     or ax, ax
   %endif
     js .fl%1
@@ -373,8 +381,8 @@ R3_KSZ      equ K_BUF + R3_KBUF
     and di, 0FFh                    ; of first bytes by x0, 8.2.1's pass)
     sub cl, al                      ; CL = the middle's bytes: ZF two bytes,
  %else                              ; SF one
-    cmp si, bx                      ; (no clamp: the edges index the tables)
-    jge .s%1
+    db 39h, 0DEh                    ; cmp si, bx (no clamp: the edges index
+    jge .s%1                        ; the tables; R3LE_FR*)
     mov al, [r3_lbB + si]           ; AL = the first byte
     mov cl, [r3_rbB + bx]           ; CL = the last byte less one (CH = 0)
     sub cl, al                      ; CL = the middle's bytes: ZF two bytes,
@@ -4991,7 +4999,7 @@ r3_tgen:
 %if R3_P16
 R3_NSITEB   equ 472                 ; the table's bytes (R3DP's 179 sites: 469)
 %else
-R3_NSITEB   equ 664                 ; (R3DH's and R3DC's 260 sites: 660, R3DK's less)
+R3_NSITEB   equ 676                 ; (R3DH's and R3DC's 271 sites: 673, R3DK's less)
 %endif
 
 ; =============================================================================
@@ -6975,42 +6983,35 @@ r3p_segend:
    %error "r3_skdraw: a core's four slope bytes are 3 apart" 
 %endif
 
-; r3_lace - BX = 2: INTERLACE ON - each core's phase-1 entry (its first four
-; bytes kept in r3_lsv) becomes a JMP to its skip stub (.k1); BX = 4: OFF, the
-; bytes put back. Clobbers AX, CX, SI, DI, BX
+; r3_lace - BX = 2: INTERLACE ON - each core's phase-1 entry becomes a JMP to
+; its skip stub (.k1); BX = 4: OFF, the entry's three bytes as assembled
+; (R3LE_*, which R3ROW pins). Twice a frame with an interlaced backdrop, so
+; straight-line immediate stores (a table walked and the bytes saved and
+; restored was 2,270 cycles a frame; this is about 550). Clobbers nothing
+%macro R3LON 1
+    mov byte [%1.p1], 0E9h
+    mov word [%1.p1 + 1], %1.k1 - (%1.p1 + 3)
+%endmacro
+%macro R3LOFF 3
+    mov word [%1.p1], %2
+    mov byte [%1.p1 + 2], %3
+%endmacro
 r3_lace:
-    mov si, r3_lctab
-    mov di, r3_lsv
-    mov cx, (r3_lctabe - r3_lctab) / 4
-    mov dx, bx
-.l:
-    mov bx, [si]                    ; BX = the entry
-    cmp dl, 2
+    cmp bl, 2
     jne .off
-    mov ax, [bx]
-    mov [di], ax
-    mov ax, [bx + 2]
-    mov [di + 2], ax
-    mov byte [bx], 0E9h
-    mov ax, [si + 2]
-    mov [bx + 1], ax
-    jmp short .n
-.off:
-    mov ax, [di]
-    mov [bx], ax
-    mov ax, [di + 2]
-    mov [bx + 2], ax
-.n:
-    add si, 4
-    add di, 4
-    loop .l
+    R3LON r3c_clip
+    R3LON r3c_free
+    R3LON r3c_cw
+    R3LON r3c_fw
+    R3LON r3c_tab
     ret
-r3_lctab:   dw r3c_clip.p1, r3c_clip.k1 - (r3c_clip.p1 + 3)
-            dw r3c_free.p1, r3c_free.k1 - (r3c_free.p1 + 3)
-            dw r3c_cw.p1, r3c_cw.k1 - (r3c_cw.p1 + 3)
-            dw r3c_fw.p1, r3c_fw.k1 - (r3c_fw.p1 + 3)
-            dw r3c_tab.p1, r3c_tab.k1 - (r3c_tab.p1 + 3)
-r3_lctabe:
+.off:
+    R3LOFF r3c_clip, R3LE_CLW, R3LE_CLB
+    R3LOFF r3c_free, R3LE_FRW, R3LE_FRB
+    R3LOFF r3c_cw, R3LE_CLW, R3LE_CLB
+    R3LOFF r3c_fw, R3LE_FRW, R3LE_FRB
+    R3LOFF r3c_tab, R3LE_TABW, R3LE_TABB
+    ret
 %endif
 
 ; r3_fillbox - SI -> a box (x0 byte, row0, x1 byte, row1) to black, or none
@@ -8966,12 +8967,6 @@ R3VAR r3_ubox, 4                    ; r3_pair: the union (r3_fillil: the box)
 R3VAR r3_nil, 2                     ; r3_put: interlaced rectangles kept...
 R3VAR r3_ilr, 8                     ; ...in these (at most two)
 R3VAR r3_nfull, 1                   ; the list's rectangles before them
-    R3FMT
-%if R3_P16
-R3VARF r3_lsv, 8
-%else
-R3VARF r3_lsv, 20                   ; r3_laceon: the phase-1 entries' bytes
-%endif
 R3VAR r3_ilon, 1                    ; 4: interlace-aware (r3_iltab's patches in)
 R3VAR r3_ilc, 1                     ; this frame's backdrop box is interlaced
 R3VAR r3_hfp, 8 * (RRMDL_OWN + 1)   ; ...and the guest's (11.6)
