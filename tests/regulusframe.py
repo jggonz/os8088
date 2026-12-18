@@ -51,7 +51,11 @@ until TF_SALV clears: its animation running) - and the next frame must have
 NO field record while the thing stands ("an emptied field undrawn") - and
 no contact (the owner: "Remove contact too"): with no enemy every frame's
 RRSI contact equals rrsim.frame_contact ("a field contact" seen before,
-"an emptied field no contact" the frame after).
+"an emptied field no contact" the frame after). So that the FIELD is the
+contact at all, at the first frame that draws the field the kill's pod
+(which comes first) is dropped from both blocks and the dead ship
+despawned (rrsim.despawn: the contact is FLT's with no enemy - a fight's
+result keeps SF_ENEMY), and the field salvaged dry a frame later.
 """
 import os
 import re
@@ -322,7 +326,7 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
     m.breakpoints([{"type": "execseg", "seg": spine, "off": lstoff("rr_mailbox")}])
     f = 0
     try:
-        first, post, emptied = True, None, None
+        first, post, emptied, fpod = True, None, None, None
         while f < FRAMES:
             m.run()
             M.until(m, lambda mm: mm.stopped(), "rr_mailbox (a frame's end)", guest=30.0)
@@ -368,8 +372,11 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
                         th.tkind == S.TK_FIELD and not th.tflags & S.TF_SALV
                         and th.tflags & S.TF_ANIM for th in ref.thing):
                     seen["an emptied field undrawn"] = 1    # (2026-12-18, 12.10.9)
-                if emptied is None and out.get("fields"):
-                    emptied = -f        # (the poke below, after this frame)
+                if fpod is None and out.get("fields"):
+                    fpod = -f           # (the pokes below, after this frame:
+                elif fpod == f - 1 and emptied is None:     # the kill's pod
+                    emptied = -f        # dropped, the field the contact; a
+                                        # frame later, salvaged dry)
                 for k in set(seen) - before:    # ($RFSHOTS: the glass a few
                     if k.startswith(("note", "lamp", "thistle", "a heat", "a lead pip")):
                         shots.append((f + 3, k))                    # after it)
@@ -426,6 +433,16 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
             if weak is not None and f == weak:  # the kill made near: both
                 ref.ehull, ref.eshield = 1, 0   # blocks alike
                 m.write(state << 4, S.pack(ref))
+            if fpod is not None and fpod == -f and f:   # (2026-12-18) the
+                n_ = 0                  # kill's POD dropped, both blocks alike:
+                while n_ < len(ref.thing):  # the FIELD is the contact next frame
+                    if ref.thing[n_].tkind == S.TK_POD:     # (13.5.1: a pod
+                        S.thing_drop(ref, n_)               # comes first)
+                    else:
+                        n_ += 1
+                S.despawn(ref)          # ...and the dead ship's flight dissolved
+                m.write(state << 4, S.pack(ref))    # (a system flight's step 0):
+                fpod = f                # the contact is FLT's with NO enemy
             if emptied is not None and emptied == -f and f:     # (2026-12-18,
                 for n_, th in enumerate(ref.thing):     # 12.10.9) the field DRAWN
                     while th.tkind == S.TK_FIELD and th.tflags & S.TF_SALV:  # this
