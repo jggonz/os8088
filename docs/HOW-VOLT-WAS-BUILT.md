@@ -374,13 +374,13 @@ lists tracker pieces such as Digital Rendezvous and Neon Techno.
 arranges its music in code. We used these as listening and design
 references. All seven Volt Rally scores and instruments are original.
 
-[The score source](../tools/voltscore.py) spells out the melodies in
-scale degrees. Each 24-bar arrangement opens with guitar and fifths.
-The drums build into the verse, the lead stretches out over the chorus
-and the band drops back before the solo. The last lap adds eight beats
-per minute. Sharing the opening guitar pattern across chord changes
-saved 14 patterns, or 224 bytes, leaving room for the VGA package to
-decompress in place.
+[The score source](../tools/voltscore.py) spells out each melody in
+scale degrees. The player might spend just a few seconds in the
+garage, so each song opens with its own synth hook, picked bass and
+guitar rhythm. Stay on the screen to hear all 24 bars, including the
+breakdown, solo and final chorus. The old snare and hi-hat used heavy
+FM feedback that sounded like static. A pitched tom and a quieter rim
+tap now share that voice. The kick has a voice of its own.
 
 | Circuit | Score | BPM |
 |---|---|---:|
@@ -392,18 +392,22 @@ decompress in place.
 | Afterhours V8 | Freight Train | 132 |
 | Washout Rally | Storm Chase | 154 |
 
-[The sequencer](../apps/volt/audio.inc) runs on the physics clock.
-The lead, rhythm guitar, bass and kick each get a voice. The snare
-and hi-hat take turns on a fifth. A sixth plays the upper chords
-between race signals. The engine changes pitch without a new attack,
-drops at two gear changes and revs with the height of a jump. The
-last voice handles contact, braking, gravel, water and the rush of air.
-One step can carry both a launch and a hit. On the speaker the strongest
-cue takes priority over the motor. M and S independently mute music
-and effects.
+[The sequencer](../apps/volt/audio.inc) advances on the 18.2 Hz
+fullscreen clock while the title, garage, pause or results screen
+is up. Changing the course starts a new song. Starting a race or a
+demo saves the position in the bar and releases all six music voices.
+Pause or finish and the song picks up where it left off.
+
+The physics loop drives three effects voices during the race. Each
+of the eight cars has its own FM engine. It stays quiet on the grid,
+drops in pitch at gear changes, eases off when the driver lifts and
+revs over jumps. A second voice carries skids, bumps, gravel, water
+and impacts. The third lets a rocket launch and a hit sound together.
+On the PC speaker a race cue takes priority over the engine. M toggles
+screen music and S toggles effects.
 
 The CGA map bank stores 7,067 bytes in a 7 KB movable claim. The color
-package uses 52,449 bytes plus 10,789 of scratch. Its decoded map and
+package uses 52,441 bytes plus 10,789 of scratch. Its decoded map and
 scroll buffers are still directly addressable. Both the Hercules and
 VGA packages compress in place. `make voltdisk volt-wire` produced 284
 clusters on 360 and 720 KB media and 562 on both larger sizes. All

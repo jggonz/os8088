@@ -7,7 +7,8 @@ The intro, verse, chorus, breakdown, solo and last chorus share patterns.
 from pathlib import Path
 import sys
 
-SNARE, HAT = 55, 91
+TOM, RIM = 52, 66
+PITCHES = 100
 MINOR = (0, 2, 3, 5, 7, 8, 10)
 DORIAN = (0, 2, 3, 5, 7, 9, 10)
 MIXO = (0, 2, 4, 5, 7, 9, 10)
@@ -68,13 +69,25 @@ SONGS = [
 
 # Palm-muted guitar, picked bass, kick and upper chord rhythm.
 GROOVES = [
-    ('0.0. 0.0. 0.0. 0_2.', '0_0_ 0_3_ 0_0_ 0_2_', 'x... ..x. x..x ....', '1.21 2.12 1.21 2.12'),
-    ('0.00 2.0. 0.00 2.0.', '0_00 0_2_ 0_00 0_2_', 'x..x ..x. x.x. ..x.', '1_21 2_21 1_21 2_21'),
-    ('0___ .2_. 0__. .2_.', '0_0_ 2_3_ 0_0_ 2_3_', 'x... ...x x.x. ....', '1__2 3__2 1__2 3__2'),
-    ('0_.. 0.2_ .0.. 2_0.', '0_3_ 0_3_ 0_3_ 0_3_', 'x... x... x... x...', '1.32 1.32 1.32 1.32'),
-    ('0.0. 2__0 .0.0 2__0', '0_0_ 3_0_ 0_0_ 2_0_', 'x... ..x. x..x ..x.', '1.21 3.21 1.21 3.21'),
-    ('0_.0 .0.. 0_.0 .2..', '0__0 .0_0 0__0 .2_0', 'x..x .... x..x ....', '1___ .2__ 1___ .2__'),
-    ('0.0. 0_2. 0.0. 2_0.', '0_0_ 0_2_ 0_0_ 3_2_', 'x.x. ..x. x..x ....', '1.23 .21. 1.23 .21.'),
+    ('0__0 .02_ 0___ 0.2_', '0.0. 0.3_ 0.0. 0.3_', 'x... ..x. x..x ....', '1_2_ 3_2_ 1_2_ 4_3_'),
+    ('0.00 2__0 0.00 2_0.', '0_00 0_2_ 0_00 0_2_', 'x..x ..x. x.x. ..x.', '1___ __2_ 3___ 2_1_'),
+    ('0___ __2_ 0___ .2__', '0_0. 2_3. 0_0. 2_3.', 'x... ...x x.x. ....', '1__2 __3_ 1__2 __3_'),
+    ('0___ __2_ __0_ 2___', '0.3. 0.3. 0.3. 0.3.', 'x... x... x... x...', '1_32 1_32 1_32 1_32'),
+    ('0_0. 2__0 .0_0 2__0', '0.0_ 3.0_ 0.0_ 2.0_', 'x... ..x. x..x ..x.', '1__2 3_2_ 1__2 3_2_'),
+    ('0__0 .0__ 0__0 .2__', '0__0 .3_0 0__0 .3_0', 'x..x .... x..x ....', '1___ __2_ 1___ __3_'),
+    ('0.0_ 0_2_ 0.0_ 2_0_', '0_0. 0_2. 0_0. 3_2.', 'x.x. ..x. x..x ....', '1_23 __1_ 1_23 __1_'),
+]
+
+
+# The opening synth line holds over the shorter guitar strokes.
+RIFFS = [
+    '2___ __3_ ____ 2_0_',
+    '2_2_ 3___ __2_ 0___',
+    '1___ ____ 2___ 3___',
+    '2___ 0_2_ 3___ 4_3_',
+    '3___ __2_ __0_ 2___',
+    '0___ .1__ 2___ .3__',
+    '2_3_ __2_ 1___ 2___',
 ]
 
 
@@ -84,7 +97,7 @@ def compile_score():
     def pattern(line, notes):
         cells = [notes[c] if c in notes else {'.': 0, '_': 1}[c]
                  for c in line.replace(' ', '')]
-        assert len(cells) == 16, line
+        assert len(cells) == 16 and max(cells) < PITCHES, line
         return patterns.setdefault(tuple(cells), len(patterns))
 
     for index, (title, bpm, tonic, scale, roots, tune) in enumerate(SONGS):
@@ -99,43 +112,41 @@ def compile_score():
                 n = start + measure
                 root = int(roots[n])
                 base = tonic + degree(root) - (12 if root >= 5 else 0)
-                assert 24 <= base and base + 26 <= HAT
+                assert 24 <= base and base + 26 < PITCHES
                 chord = {str(i): 2 + degree(root + d) - degree(root)
                          for i, d in enumerate((0, 2, 4, 7, 8))}
                 rhythm, low, pedal, upper = guitar, bass, kick, keys
-                drums = '..h. s.h. ..h. s.h.'
+                drums = '.... t_r. .... t_r.'
                 lead = pattern(tune[n], melody)
                 if section == 0:
-                    # Double the opening riff with fifths. Bring in the
-                    # rhythm section in stages, then the melody on bar 5.
-                    # Slots 2..31 transpose with the chord. Store the riff
-                    # once for every root. The base in the bar includes -2.
-                    lead = pattern(guitar, {'0': 21, '2': 26})
+                    # Chord offsets 2..31 transpose with the bass. Raise
+                    # the lead one octave and keep the guitar underneath.
+                    lead = pattern(RIFFS[index], {k: v + 12 for k, v in chord.items()})
                     if measure == 0:
-                        upper = low = '.... .... .... ....'
-                        pedal = '.... .... x.x. ....'
-                        drums = '.... .... .... ssss'
+                        upper = '1___ ____ 2___ 1___'
+                        pedal = 'x... .... x.x. ....'
+                        drums = '.... t... ..r. t.rt'
                 if section in (2, 5):
-                    rhythm = '0___ __2_ 0_0. 2_0.'
-                    upper = '1_21 3_21 1_21 3_21'
+                    rhythm = '0___ ____ 0__0 2___'
+                    upper = '1___ 3_2_ 1___ 4_3_'
                 if section == 3 and measure < 2:
                     lead = pattern('.... .... .... ....', {})
-                    rhythm = '0___ ____ ..2. 0_..'
+                    rhythm = '0___ ____ ..2_ 0___'
                     upper = '1_23 4_32 1_23 4_32'
                     pedal = 'x... .... ..x. ....'
                 if section == 4:
                     upper = '1___ 2___ 3___ 2___'
                 if measure == 3:
-                    drums = ('..h. s.h. s..s shss' if section % 2
-                             else '..h. s.h. ..hs s.h.')
+                    drums = ('..r. t.r. t..r t.rt' if section % 2
+                             else '..r. t.r. ..rt t.r.')
                 bars.append((base - 2, lead, pattern(rhythm, chord), pattern(low, chord),
-                             pattern(pedal, {'x': 37}), pattern(drums, {'s': SNARE, 'h': HAT}),
+                             pattern(pedal, {'x': 37}), pattern(drums, {'t': TOM, 'r': RIM}),
                              pattern(upper, chord)))
         songs.append((title, bpm, bars))
-    assert len(patterns) <= 256 and len(songs) == len(GROOVES) == 7
-    yield f'SCORE_SNARE equ {SNARE}'
-    yield f'SCORE_HAT equ {HAT}'
-    yield 'score_hz dw ' + ','.join(str(round(440 * 2**((n-69)/12))) for n in range(100))
+    assert len(patterns) <= 256 and len(songs) == len(GROOVES) == len(RIFFS) == 7
+    yield f'SCORE_TOM equ {TOM}'
+    yield f'SCORE_RIM equ {RIM}'
+    yield 'score_hz dw ' + ','.join(str(round(440 * 2**((n-69)/12))) for n in range(PITCHES))
     yield 'score_songs dw ' + ','.join(f'song{i}' for i in range(7))
     for i, (title, bpm, bars) in enumerate(songs):
         yield f'song{i}: db {bpm} ; {title}'

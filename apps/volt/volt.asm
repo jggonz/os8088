@@ -239,6 +239,7 @@ fullscreen:
 .single:
 %endif
     call vrc_first
+    call audio_select
     jmp title
 .return:
     ret
@@ -254,15 +255,18 @@ page_zero:
 .done:
     ret
 title:
-    call audio_close
+    mov byte [phase],0
+    call audio_switch
 .draw:
     call page_zero
-    mov byte [phase],0
     call paint_palette
     call title_screen
 idle:
     mov al,FSXW_TICK
     call OSAPI_FSX_WAIT
+    cmp byte [phase],1
+    je poll
+    call audio_score
 poll:
     call os88alt_edge
     jc quit
@@ -285,18 +289,19 @@ quit:
     cmp dl,'m'
     jne .effects
     xor byte [audio_music],1
-    jnz poll
-    call audio_mute_music
-    jmp poll
+    cmp byte [phase],1
+    je poll
+    jmp .switch
 .effects:
     cmp dl,'s'
     jne .other_key
     xor byte [audio_effects],1
-    jnz poll
-    call audio_mute_fx
-    cmp byte [phase],3
-    jne poll
-    call audio_close
+    cmp byte [phase],1
+    je .switch
+    call audio_stop_tone
+    jmp poll
+.switch:
+    call audio_switch
     jmp poll
 .other_key:
     cmp byte [phase],4
@@ -323,13 +328,7 @@ quit:
     cmp al,'p'
     jne poll
     xor byte [phase],3
-    cmp byte [phase],2
-    jne .resume
-    call audio_close
-    jmp .reset
-.resume:
-    call audio_claim
-.reset:
+    call audio_switch
     call reset_clock
     call present
     jmp idle
@@ -344,13 +343,14 @@ quit:
     cmp ah,'f'
     jne .tab
     xor byte [road_detail],1
-    jmp title
+    jmp title.draw
 .tab:
 %endif
     cmp al,9
     jne .start
     call change_course
-    jmp title.draw                 ; let the selection tone ring out
+    mov byte [phase],0
+    jmp title.draw
 .start:
     mov byte [demo],0
     cmp al,13
@@ -374,6 +374,8 @@ quit:
 change_course:
     call audio_close
     call next_course
+    call audio_select
+    call audio_claim
     mov ax,660
     jmp audio_click
 choose_car:
@@ -426,7 +428,9 @@ start:
 %endif
     call paint_palette
     call present
-    call audio_start
+    mov byte [audio_ground],0
+    mov byte [audio_turn],0
+    call audio_claim
     call reset_clock
     jmp poll
 reset_clock:
@@ -440,11 +444,6 @@ reset_clock:
     ret
 
 simulate:
-    cmp byte [phase],3
-    jne .play
-    call audio_result
-    jmp idle
-.play:
     cmp byte [phase],1
     jne idle
 %ifdef PKG_MEGA
@@ -514,7 +513,13 @@ simulate:
     mov word [fraction],4
 %endif
     mov byte [phase],3
-    call audio_finish
+    call audio_switch
+    mov ax,440
+    cmp byte [place],1
+    jne .finish_tone
+    mov ax,660
+.finish_tone:
+    call audio_click
 .draw:
     call present
     jmp poll
