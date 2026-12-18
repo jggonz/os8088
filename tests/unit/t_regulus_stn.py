@@ -3170,6 +3170,19 @@ def main():
         lambda b: b"\x90" * len(b),
         lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)
                    if RS.CLASSES[c[0]]['dmg_bonus']])
+    # (REGULUS-SPEC 19.18.13.2, the arms audit of 2026-12-18) a weapon AS A
+    # PRESS FLIES IT (rrship.wpanel): the raw record put back (a missile's
+    # RATE 364 / cool, a bolt's unread range, a DRAW's one tick, a NOVA's
+    # DAMAGE 0), a PAIR's DPS one missile, and a DRIVE part's +80 again
+    red(img, lst, "the panel's weapon as a press flies it", r"call st_weff", "st_pwpn",
+        lambda b: b"\x90" * len(b),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    red(img, lst, "a PAIR's DPS one missile", r"shl ax, 1", ".l5x",
+        lambda b: b"\x90" * len(b),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
+    red(img, lst, "a DRIVE part's line as a number", r"call st_dseca", "st_ppart",
+        lambda b: b"\x90" * len(b),
+        lambda s: [outfit(s, c, "lo", random.Random(3 + i)) for i, c in enumerate(cs)])
     red(img, lst, "the popup's put back", r"mov al, 1", "st_popclose",
         lambda b: b[:-1] + bytes([0]), lambda s: [inventory(s, c, "lo") for c in cs[:6]])
     red(img, lst, "the market's window", r"add al, \[st_mofs\]", "st_mline",

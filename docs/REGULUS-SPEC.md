@@ -26890,6 +26890,31 @@ untouched. The market's and the hold's lists are untouched (an item's
 name IS its value there). On Hercules both are lit alike (19.14.4's
 underline was tried and withdrawn). Cost: STN +235 bytes of image.
 
+#### 19.18.13.2 A weapon's numbers as a PRESS flies them (the arms audit, 2026-12-18)
+
+The panel said each weapon's ENGINE RECORD - its `dmg`, 364 / `cool`, its
+`range` - and four kinds of weapon fly something else (the owner's audit:
+*"double check that each weapon ... do what they say they will do"*):
+
+| weapon | the panel said | a press flies (`rrsim.player_fire`) | the panel says now |
+|---|---|---|---|
+| a MISSILE (LURCHER, STARLING, PALL, LODESTONE) | `RATE` 364 / `cool` - LURCHER 1.0/S, DPS 60.6 | a launch holds the mount `max(cool, MSL_COOL)` (12.7.2.1, `RR_SIMVER` 76) | `RATE 0.3/S`, DPS 19.8; a PAIR's DPS counts its two missiles a press (STARLING 9.2) |
+| a BOLT (SAKER, SERPENTINE) | `RANGE` the record's `range` - SAKER 2.5KM | no player shot reads `range` (the enemy's alone): a bolt flies `life` ticks at `speed` | `RANGE` life x speed hu: SAKER 3.5KM, SERPENTINE 1.6KM (VELOCITY moves it) |
+| a DRAW (ARBALEST) | `DAMAGE 6`, `RATE 2.0/S`, `NRG 1/SHOT` | a full draw looses `dmg + lead / 3`, the cycle `cool + lead`, `energy` a drawing tick | `DAMAGE 27`, `RATE 0.4/S`, `NRG 64/SHOT` |
+| the NOVA (CORONA) | `DAMAGE 0`, `DPS 0.0` | `energy >> NOVA_SH` + `dmg`, on at least its `energy` | `DAMAGE 30` (its least shot), DPS 6.0 |
+
+`rrship.wpanel` (NORMATIVE; `wstats` and `wdps` read it, so the design
+guide's tables say the same) and STN's `st_weff`, called after `st_wbon`
+wherever the panel reads `st_wrec` (the weapon's lines and OUTFIT's `NOW`
+comparison); the PAIR's double in STN's DPS line. A HEAT weapon's `RATE`
+and DPS stay the burst's, before the lock: its `OVERHEATS` says the rest.
+STN +142 bytes (50,846 -> 50,988, the DRIVE line below with it;
+`t_regulus_stn` holds every panel line to
+`item_panel`, so the guest is the reference's). The same audit made a DRIVE
+part's line its SPOOL - `DRIVE 2.2S` (`drv_sec`, STN's `st_dseca`): it
+said `DRIVE +80`, and a part SETS the drive (19.3: `drive = n`), it adds
+nothing.
+
 #### 19.18.14 THE INVENTORY'S POPUP: D, what is this? (`RR_ABI` 97, BUILT 2026-12-08)
 
 The owner: *"We probably need a way to view stats in inv mode. Maybe a key
