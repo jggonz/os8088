@@ -1590,7 +1590,8 @@ def flt_ship(img, S, stn, lnk=None):
                     rec[12 + mt] = r.choice([0, R.W_EMPTY, r.randrange(256)] + ok * 3)
                     for j in (0, 1):
                         rec[R.SH_UPG + 2 * mt + j] = r.choice(
-                            [0, r.randrange(256), R.up(r.randrange(1, 13), r.randrange(1, 4))])
+                            [0, r.randrange(256), R.up(r.randrange(1, 13), r.randrange(1, 4)),
+                             R.up(R.UP_RANGE, r.randrange(1, 4))])     # (12.7.5.5: a bolt's life)
                 for slot in range(2, 6):         # parts, the SHIELD's and PLANT's
                     rec[12 + slot] = r.choice([0, 0, r.randrange(8)])  # upgrades,
                 for j in (0, 1):                 # (and the utilities: RR_ABI 72)
@@ -2257,6 +2258,30 @@ def main():
         rb, _ = flt_ship(flimg, SF, bytes(red))             # STN's since 147
         check(bool(rb), "RED ARM: STN's %s made a `ret` (%s ignored) differs from ship_derive"
               % (lab, why), "the derivation did not notice - the row cannot fail")
+    # (REGULUS-SPEC 12.7.5.5, RR_SIMVER 84, the owner's decisions on the arms
+    # audit) RANGE on a BOLT lengthens its life, and a DRIVE part keeps the
+    # QUICKER spool: each rule taken out of STN's rd_derive must differ
+    eqs = dict(re.findall(r"^(FSW_life|FSS_drive) equ (\d+)", open(os.path.join(ROOT, "build", "rrgen",
+                                                                          "rrsimeq.inc")).read(), re.M))
+    j = stimg.index(bytes([0xBB, int(eqs["FSW_life"]), 0x00]), ST["rd_wup"])     # mov bx, FSW_life
+    red = bytearray(stimg)
+    red[j:j + 3] = b"\xC3\x90\x90"                       # ret: life left
+    rb, _ = flt_ship(flimg, SF, bytes(red))
+    check(bool(rb), "RED ARM: STN's rd_wup without RANGE's bolt life (12.7.5.5) differs from "
+          "ship_derive", "RANGE on a bolt is not tested - the row cannot fail")
+    j = stimg.index(bytes([0x26, 0x3A, 0x45, int(eqs["FSS_drive"])]), ST["rd_derive"])  # cmp al, [es:di + FSS_drive]
+    red = bytearray(stimg)
+    red[j:j + 4] = b"\xF9\x90\x90\x90"                  # stc: the part's always
+    rb, _ = flt_ship(flimg, SF, bytes(red))
+    check(bool(rb), "RED ARM: STN's rd_derive taking a DRIVE part's spool over a quicker class's "
+          "(12.7.5.5) differs from ship_derive", "the QUICKER rule is not tested - the row cannot fail")
+    red = bytearray(shimg)                                  # (12.7.5.5) the ALT's
+    at = shimg.find(bytes([0x0C, R.SKIRM_AUPS[0] << 4]), SH["sh_setup.fly"])   # pair the
+    assert SH["sh_setup.fly"] < at < SH["sh_setup.stk"], at   # GUN's RATE again
+    red[at + 1] = R.SKIRM_WUPS[0] << 4
+    rb, _ = shl_ptier(bytes(red), SH, flimg, stimg)
+    check(len(rb) > 0, "RED ARM: SETUP's Enter giving the ALT's missile RATE (refused, 12.7.5.5) "
+          "in place of POWER differs (%d)" % len(rb), "the ALT's pair is not tested - it cannot fail")
     j = stimg.index(bytes([0xB0, R.I_CRATE, 0xEB]), ST["rd_derive"])  # mov al, RD_ICRATE
     red = bytearray(stimg)                                  # (2026-12-13) a
     red[j + 1] = 0                                          # crate read as

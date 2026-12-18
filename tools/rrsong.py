@@ -4,6 +4,8 @@
     python3 tools/rrsong.py emit OUTDIR apps/regulus/music/*.rrs
     python3 tools/rrsong.py wav OUT.wav --song combat [--secs 40] [--spk] FILES...
     python3 tools/rrsong.py wav OUT.wav --sfx boom [--spk] FILES...
+    python3 tools/rrsong.py wav OUT.wav --song system --engine pyopl FILES...
+        (DOSBox's OPL2 core through PyOPL, `pip install PyOPL`: optional)
     python3 tools/rrsong.py wav OUT.wav --seq jump@0,arrive@6,system@6 --secs 16 FILES...
         (a script of songs and stings; --rate 44100, --peak 0.8 for any wav)
     python3 tools/rrsong.py stats FILES...
@@ -1157,13 +1159,24 @@ class Opl:
         return out
 
 
-def render(src, what, name, spk, secs, rate=11025, seq=(), clock=0):
+def render(src, what, name, spk, secs, rate=11025, seq=(), clock=0, engine="approx"):
     """-> (rate, samples). `seq` is a SCRIPT instead of one song: [(secs,
     name)], each a song WANTED from then (the mode's) or a STING started
     then - what SND does at a mode change, e.g. a jump, its arrival and the
     system's song: [(0, "jump"), (6, "arrive"), (6, "system")]. `clock` is
-    SND's clock at the start (16 bits: 0x7E00 renders its turn at 8000h)"""
+    SND's clock at the start (16 bits: 0x7E00 renders its turn at 8000h).
+    `engine` "pyopl": the register writes go to PyOPL (DOSBox's OPL2 core,
+    `pip install PyOPL`, GPL - a HOST audition aid, never a build input)
+    instead of the approximation below"""
     p = Player(src, spk)
+    real = None
+    if engine == "pyopl" and not spk:
+        try:
+            import pyopl
+        except ImportError:
+            raise SongError("--engine pyopl wants `pip install PyOPL`")
+        real = pyopl.opl(rate, 2, 1)
+        real.writeReg(0x01, 0x20)       # waveform select on, as SOUND.DRV's init
     p.now = clock & 0xFFFF
     samples, opl = [], Opl(rate)
     acc, sq_phase, tone_left, tone_hz = 0.0, 0.0, 0, 0
@@ -1205,6 +1218,16 @@ def render(src, what, name, spk, secs, rate=11025, seq=(), clock=0):
                     buf.append(0.0)
             tone_left -= 1
             samples += buf
+        elif real is not None:
+            for r, v in regs:
+                real.writeReg(r, v)
+            left = n
+            while left:                 # (PyOPL fills at most 512 a call)
+                k = min(left, 512)
+                buf = bytearray(2 * k)
+                real.getSamples(buf)
+                samples += [x / 32768.0 for x in struct.unpack("<%dh" % k, bytes(buf))]
+                left -= k
         else:
             for r, v in regs:
                 opl.write(r, v)
@@ -1512,6 +1535,8 @@ def main(argv=None):
     w.add_argument("--seq", default="", help="a script: NAME@SECS,... - a song wanted "
                    "from then, or a sting started then (render's `seq`)")
     w.add_argument("--peak", type=float, default=0.0)
+    w.add_argument("--engine", choices=("approx", "pyopl"), default="approx",
+                   help="pyopl: DOSBox's OPL2 core through PyOPL (pip), not the approximation")
     w.add_argument("--clock", type=lambda x: int(x, 0), default=0,
                    help="SND's clock at the start (e.g. 0x7d00: across its turn at 8000h)")
     w.add_argument("files", nargs="+")
@@ -1548,7 +1573,7 @@ def main(argv=None):
                 pats, order = song_patterns(song)
                 secs = sum(pats[o][0] for o in order) / TICK_HZ
             rate, samples = render(src, "song" if a.song else "sfx", a.song or a.sfx, a.spk, secs,
-                                   a.rate, seq, a.clock)
+                                   a.rate, seq, a.clock, a.engine)
             write_wav(a.out, rate, samples, a.peak)
             print("rrsong: %s, %.1f s" % (a.out, len(samples) / float(rate)))
     except SongError as ex:

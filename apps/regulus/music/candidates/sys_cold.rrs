@@ -1,0 +1,100 @@
+# Regulus Run - CANDIDATE system song "COLD REACH". An original composition
+# for this game; not built (candidates/ is not in RRMUSIC).
+#
+# F minor, 60.7 BPM: a unit is a sixteenth, 9 ticks of 36.41 Hz; a bar is 16
+# units, 3.96 s. 16 bars, 63.3 s, looping from the top.
+#   A (twice, no melody): Fm  Dbmaj7  Bbm  Csus-C
+#   B (the flute):        Fm  Dbmaj7  Bbm  C
+#   B' (the flute, higher): Fm  Dbmaj7  Bbm  C  - its E resolving to the top's F
+# The emptiest of the candidates: a sub bass a bar, two pads that move by
+# slurs, the glass bell twice a bar, and the flute alone in the second half.
+# The far, dark end of a system. On the speaker the flute plays, and the bell
+# where it rests.
+include cpatches.rrs
+
+song sys_cold
+unit 9
+key F-minor f g ab bb c db eb e
+meter 16 4
+channel 0 sub
+channel 1 flute spk
+channel 2 swell
+channel 3 glass spk2
+channel 4 swell
+
+pattern F1
+  0: f2/16
+  2: c4/16
+  3: f4/8 c5/8
+  4: ab3/16
+pattern F2
+  0: db2/16
+  2: -/16
+  3: db4/8 c5/8
+  4: -/16
+pattern F3
+  0: bb1/16
+  2: ~db4/16
+  3: bb3/8 f4/8
+  4: ~f3/16
+pattern F4
+  0: c2/16
+  2: ~c4/16
+  3: g4/8 e4/8
+  4: ~f3/8 ~e3/8
+pattern F5
+  0: f2/16
+  2: ~c4/16
+  3: f4/8 c5/8
+  4: ~ab3/16
+
+pattern G1
+  0: f2/16
+  1: c5/8 ab4/4 g4/4
+  2: ~c4/16
+  3: f4/8 c5/8
+  4: ~ab3/16
+pattern G2
+  0: db2/16
+  1: ab4/6 g4/2 f4/8
+  2: -/16
+  3: db4/8 c5/8
+  4: -/16
+pattern G3
+  0: bb1/16
+  1: db5/8 c5/4 bb4/4
+  2: ~db4/16
+  3: bb3/8 f4/8
+  4: ~f3/16
+pattern G4
+  0: c2/16
+  1: c5/4 bb4/4 g4/8
+  2: ~c4/16
+  3: g4/8 e4/8
+  4: ~e3/16
+pattern H1
+  0: f2/16
+  1: f5/8 eb5/4 db5/4
+  2: ~c4/16
+  3: f4/8 c5/8
+  4: ~ab3/16
+pattern H2
+  0: db2/16
+  1: c5/8 ab4/4 f4/4
+  2: -/16
+  3: db4/8 c5/8
+  4: -/16
+pattern H3
+  0: bb1/16
+  1: bb4/4 db5/4 f5/8
+  2: ~db4/16
+  3: bb3/8 f4/8
+  4: ~f3/16
+pattern H4
+  0: c2/16
+  1: e5/12 r/4
+  2: ~c4/16
+  3: g4/8 e4/8
+  4: ~e3/16
+
+order F1 F2 F3 F4 F5 F2 F3 F4 G1 G2 G3 G4 H1 H2 H3 H4

@@ -731,8 +731,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    points from rrnav.jump_min - max(SEG_TICKS,
                         #    3/8 of the ticks) - and a SHORT's stand-off
                         #    reached before it fires at it (rrenc.stand_fires)
-                        # 84: (another branch's: RATE refused on missiles,
-                        #    RANGE lengthens player bolts, ...)
+                        # 84: the owner's decisions on the arms audit
+                        #    (REGULUS-SPEC 12.7.5.5, 2026-12-18): the ATLAS's
+                        #    armour 90 -> 95, RANGE on a bolt its life too,
+                        #    a DRIVE part the quicker spool; RATE refused on
+                        #    a missile, PIERCING on a DRAW (no tick moved)
                         # 85: THE RARES AS LOOT (REGULUS-SPEC 19.10.3.3, the
                         #    owner 2026-12-18): LODESTONE's round back a jump
                         #    (rrnav.lode_jump, 12.7.11.2) - NAV's lane entry;
