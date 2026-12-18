@@ -1,0 +1,92 @@
+# Regulus Run - CANDIDATE station song for THE MERIDIAN GUILD, "THE GUILD
+# ALWAYS KNOWS". An original composition for this game; not built
+# (candidates/ is not in RRMUSIC).
+#
+# E Phrygian dominant (e f g# a b c d: the half step above the root and the
+# augmented second F-G#, old and ceremonial), 68.3 BPM: a unit is a
+# sixteenth, 8 ticks of 36.41 Hz; a bar is 16 units, 3.52 s. 14 bars, 49.2 s,
+# looping from the top.
+#   intro: E F (the drone, the bells, the drum)
+#   A (the horn): E F Dm E
+#   B (the horn): Am Dm F E
+#   A again
+# A procession in a guild hall: a sub drone on the root, a pad, the glass
+# bells in slow halves, a low drum on one and three (and its echo), the horn
+# leaning on F and G#. "The guild knew you would return. It always knows."
+# On the speaker the horn plays, the bells where it rests.
+include cpatches.rrs
+
+song stn_mer
+unit 8
+key E-phrygian-dominant e f g# a b c d
+meter 16 4
+channel 0 sub
+channel 1 horn spk
+channel 2 swell
+channel 3 glass spk2
+channel 4 thud fixed
+
+def dr e3/4 r/4 e3/2 e3/2 r/4
+
+pattern I1
+  0: e2/16
+  2: b3/16
+  3: e5/8 b4/8
+  4: $dr
+pattern I2
+  0: f2/16
+  2: ~c4/16
+  3: f5/8 c5/8
+  4: $dr
+
+pattern M1
+  0: e2/16
+  1: e4/8 f4/4 g#4/4
+  2: ~b3/16
+  3: e5/8 b4/8
+  4: $dr
+pattern M2
+  0: f2/16
+  1: a4/8 g#4/4 f4/4
+  2: ~c4/16
+  3: f5/8 c5/8
+  4: $dr
+pattern M3
+  0: d2/16
+  1: f4/4 a4/4 d5/8
+  2: ~a3/16
+  3: d5/8 a4/8
+  4: $dr
+pattern M4
+  0: e2/16
+  1: c5/6 b4/2 g#4/4 f4/4
+  2: ~b3/16
+  3: e5/8 b4/8
+  4: $dr
+
+pattern N1
+  0: a1/16
+  1: e5/8 d5/4 c5/4
+  2: ~c4/16
+  3: e5/8 c5/8
+  4: $dr
+pattern N2
+  0: d2/16
+  1: f5/6 e5/2 d5/8
+  2: ~a3/16
+  3: d5/8 a4/8
+  4: $dr
+pattern N3
+  0: f2/16
+  1: a4/6 c5/2 b4/4 a4/4
+  2: ~c4/16
+  3: f5/8 c5/8
+  4: $dr
+pattern N4
+  0: e2/16
+  1: g#4/4 f4/4 e4/8
+  2: ~b3/16
+  3: e5/8 b4/8
+  4: e3/4 r/4 e3/2 e3/2 e3/2 e3/2
+
+order I1 I2 M1 M2 M3 M4 N1 N2 N3 N4 M1 M2 M3 M4

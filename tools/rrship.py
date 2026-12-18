@@ -207,7 +207,7 @@ WEAPONS = [
     _w('LODESTONE', 'LOD', WT_MSL, SZ_M, 4, 0,
        S.W(_M, 50, 48, 0, 40, 26, 254, _TURN | 3, area=S.LOCK_T, fx=FX_TRUE), rack=3, flags=WF_RARE),
     # THISTLE - flak, a UTILITY's numbers (no mount takes an AUTO): 1 to a
-    # ship inside `area` x 16 hu (800), a missile inside `range` x 128 (1 km)
+    # ship inside `area` x 16 hu (800, 400 m), a missile inside `range` x 128 (1,024 hu, 512 m)
     # killed on a draw under `lead`, cool 18, 6 energy (plan 9.2)
     _w('THISTLE', 'THS', WT_AUTO, SZ_L, 3, 800, S.W(S.WK_NONE, 1, 18, 6, 8, lead=208, area=50),
        flags=WF_LARGE),
@@ -302,18 +302,27 @@ def up_fits(wid, stat):
     energy / 4 plus its `dmg`, which POWER grows.)"""
     r = WEAPONS[wid]
     f, fx = r['form'], (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
-    return {UP_RATE: f != WT_AUTO and r['rec']['cool'] > UP_CAP[UP_RATE], UP_POWER: f != WT_AUTO,
+    # (the owner's decisions on the arms audit, 2026-12-18, REGULUS-SPEC
+    # 12.7.5.5) RATE refused on a MISSILE - a launch holds the mount
+    # MSL_COOL (RR_SIMVER 76), so no grade moved a LURCHER, STARLING, PALL
+    # or LODESTONE, and ROOK's grade 5 equalled its 4 - and PIERCING on a
+    # DRAW (ARBALEST: its loosed pierce is min(pierce, draw x 2), and a full
+    # draw's 128 is already its own cap)
+    return {UP_RATE: f not in (WT_AUTO, WT_MSL) and r['rec']['cool'] > UP_CAP[UP_RATE],
+            UP_POWER: f != WT_AUTO,
             UP_SHIELDB: f != WT_AUTO and wid != W_PALL and _sn(r['rec']['split'] >> 4) <= NIB_TOP - 3,
             UP_HULLB: f != WT_AUTO and wid != W_PALL and _sn(r['rec']['split'] & 15) <= NIB_TOP - 3,
             UP_EFFIC: r['rec']['energy'] >= 3 and f != WT_AUTO,
             UP_MAGAZINE: r['rack'] > 0 and r['racks'] > 0,
-            UP_PIERCE: f != WT_AUTO, UP_RANGE: f != WT_AUTO,
+            UP_PIERCE: f != WT_AUTO and not (f == WT_BEAM and fx == FX_DRAW), UP_RANGE: f != WT_AUTO,
             UP_VELOCITY: f in (WT_BOLT, WT_MSL), UP_SEEKER: f == WT_MSL,
             UP_FOCUS: f in (WT_BEAM, WT_GUN, WT_BOLT) and not (f != WT_BOLT and fx in (FX_ARC, FX_BURST, FX_NOVA)),
             UP_COOLANT: f == WT_BEAM and fx == FX_HEAT}[stat]
 
 
 NIB_TOP = 7             # a split nibble's top (signed -8..7)
+DRV_QUICKER = True      # (12.7.5.5) a DRIVE part keeps the quicker spool - False only in a red arm
+RANGE_LIFE = True       # (12.7.5.5, RR_SIMVER 84) RANGE on a bolt its life too - False only in a red arm
 MINSTEP = True          # the owner's MINIMUM STEP (2026-12-12; REGULUS-SPEC
                         # 12.7.5.1) - False only in selfcheck's red arm
 
@@ -418,6 +427,12 @@ def weapon_rec(wid, ups=(0, 0), over=None, rack=None):
             w['pierce'] = min(255, w['pierce'] + 32 * g)
         elif st == UP_RANGE:
             w['range'] = up_more(w['range'], 8 + g, g, 255)
+            if k == S.WK_BOLT and RANGE_LIFE:
+                # (12.7.5.5, RR_SIMVER 84: the owner's decision on the arms
+                # audit) a player BOLT reads no `range` - it flies `life`
+                # ticks at most (rrsim.spawn_bolt) - so RANGE lengthens its
+                # flight: life by the same rule
+                w['life'] = up_more(w['life'], 8 + g, g, 255)
         elif st == UP_VELOCITY:
             w['speed'] = up_more(w['speed'], 8 + g, g, 64 if k == S.WK_BOLT else 127)
         elif st == UP_SEEKER:
@@ -592,7 +607,7 @@ CLASSES = [
          slip=1),
     dict(name='ATLAS', role='HAULER', model=MDL_HULL['ATLAS'],
          speed_max=1800, rev_max=500, accel=18, turn_k=5, turn_rate=128,
-         shield_max=200, shield_delay=140, hull_max=300, armour=90, plant=6,
+         shield_max=200, shield_delay=140, hull_max=300, armour=95, plant=6,   # (95: RR_SIMVER 84, the owner 2026-12-18: "the heaviest armour" true; 90 = the MASTIFF's until then)
          energy_max=360, hit_radius=34, bump=90,
          fit=[_fit(W_WARDEN), None], mounts=(SZ_M, SZ_H), uslots=2, large=1,
          util=[U_THISTLE, 0], dmg_bonus=0, flares=12, drive=145, mass=120, mask=0x7F7F7F7F, unlock=600),
@@ -736,7 +751,7 @@ INTENT = [                      # the ship-select line (placeholder words, the S
     'HEAVY GUNS, HEAVY ARMOUR, A SLOW TURN. IT HITS HARDER THAN ANYTHING.',
     'A MEDIUM HOLD THAT CAN STILL DOGFIGHT, IF NOT AS WELL AS A FIGHTER.',
     'A LARGE HOLD AND HEAVY ARMOUR. SLOW. IT DOES NOT WANT TO DOGFIGHT.',
-    'SEES TROUBLE COMING AND IS GONE BEFORE IT ARRIVES. WEAK GUNS.',
+    'SEES TROUBLE COMING AND IS GONE BEFORE IT ARRIVES. LIGHT WEAPONS ONLY.',
     'A MIDDLING FIGHTER WITH A MEDIUM HOLD THAT GETS MORE OUT OF A WRECK.',
 ]
 
@@ -1634,8 +1649,8 @@ def fitted(cls, parts, upg=(0,) * 8):
         assert p['slot'] == slot, (pid, slot)
         for k in ('plant', 'armour', 'shield_max'):
             d[k] += p.get(k, 0)
-        if 'drive' in p:
-            d['drive'] = p['drive']
+        if 'drive' in p:                # (12.7.5.5, the owner 2026-12-18: the
+            d['drive'] = min(d['drive'], p['drive']) if DRV_QUICKER else p['drive']   # QUICKER)
     # the SHIELD part's and the PLANT part's own upgrades (plan 11.2), after
     # the part: CAPACITY +UPS_CAP_STEP a grade, REGULATOR shield_delay x (8 - g) / 8;
     # OUTPUT + g (+1 at grades 2 and 3 until the minimum step, 2026-12-12),
@@ -1676,6 +1691,46 @@ UP_SAYS = {UP_RATE: (lambda w, r: w['cool'], -1), UP_POWER: (lambda w, r: w['dmg
 UPS_SAYS = {UPS_CAPACITY: ('shield_max', 1), UPS_REGULATOR: ('shield_delay', -1)}
 UPP_SAYS = {UPP_OUTPUT: ('plant', 1), UPP_STORE: ('energy_max', 1)}
 UPD_SAYS = {UPD_TURN: 'turn_rate', UPD_SPEED: 'speed_max'}
+
+
+def effect_problems():
+    """(REGULUS-SPEC 12.7.5.5, the owner's decisions on the arms audit,
+    2026-12-18) what the minimum step's record-field proof could not see -
+    a grade that moves a field the TICK does not read as it is moved ->
+    the failures: every grade of RATE every weapon takes moves the mount's
+    cooldown AS A LAUNCH HOLDS IT (max(cool, MSL_COOL) on a missile); every
+    PIERCING grade moves the pierce a hit lands (a DRAW's min(pierce, full
+    draw x 2)); every RANGE grade on a BOLT moves its reach (life x
+    speed); a DRIVE part never slows a class's spool; the ATLAS's armour
+    the heaviest alone (the SHIPS topic's word)."""
+    bad = []
+    for wid in range(1, W_N):
+        r = WEAPONS[wid]
+        k, fx = r['rec']['kind'] & S.WK_MASK, (r['rec']['kind'] & S.WK_FXMASK) >> S.WK_FXSH
+        for st, says in ((UP_RATE, lambda w: max(w['cool'], S.MSL_COOL) if k == S.WK_MSL else w['cool']),
+                         (UP_PIERCE, lambda w: min(w['pierce'], 2 * w['lead']) if (k == S.WK_BEAM and fx == FX_DRAW)
+                          else w['pierce']),
+                         (UP_RANGE, lambda w: w['life'] * w['speed'] if k == S.WK_BOLT else w['range'])):
+            if not up_fits(wid, st):
+                continue
+            prev = says(weapon_rec(wid))
+            for g in range(1, UP_CAP[st] + 1):
+                v = says(weapon_rec(wid, (up(st, g), 0)))
+                if v == prev:
+                    bad.append('%s %s grade %d: %d -> %d as flown' % (r['name'], UP_NAMES[st], g, prev, v))
+                prev = v
+    for pid in range(1, PART_N):
+        if 'drive' in PARTS[pid]:
+            for c in range(CLASS_N):
+                p = [0] * PART_SLOTS
+                p[PS_DRIVE] = pid
+                if derive_fields(c, p)['drive'] > CLASSES[c]['drive']:
+                    bad.append('%s on a %s: the spool %d -> %d' % (PARTS[pid]['name'], CLASSES[c]['name'],
+                                                                   CLASSES[c]['drive'], derive_fields(c, p)['drive']))
+    if sorted(c['armour'] for c in CLASSES)[-1] == sorted(c['armour'] for c in CLASSES)[-2] \
+            or max(CLASSES, key=lambda c: c['armour'])['name'] != 'ATLAS':
+        bad.append('the ATLAS is not the heaviest armour alone (the SHIPS topic)')
+    return bad
 
 
 def minstep_problems():
@@ -2400,7 +2455,9 @@ def ship_fresh(cls, parts=(0,) * PART_SLOTS):
 # the derived ship's, full), the routing BAL, no reserve (a skirmish has no
 # run to reload from), no utility but the stock.
 SKIRM_TIER_MAX = 5                      # (12.7.5.3: five grades; 3 until 2026-12-14)
-SKIRM_WUPS = (UP_RATE, UP_POWER)        # a mount's two (26.15's ranking)
+SKIRM_WUPS = (UP_RATE, UP_POWER)        # the GUN mount's two (26.15's ranking)
+SKIRM_AUPS = (UP_POWER, UP_SEEKER)      # (12.7.5.5, 2026-12-18) the ALT's - its missile takes no RATE;
+                                        # SEEKER (to 3) the lock, POWER as before
 SKIRM_SUPS = (UPS_CAPACITY, UPS_REGULATOR)
 SKIRM_PUPS = (UPP_OUTPUT, UPP_STORE)
 SKIRM_JINK = 5                          # the grade that adds JINK (the top: 3 until 12.7.5.3)
@@ -2435,7 +2492,8 @@ def skirm_fit(cls, grade, gun=0):
         return None
     assert 0 <= grade <= SKIRM_TIER_MAX and (not gun or gun in skirm_gunsel(cls))
     w = [s << 4 | min(grade, UP_CAP[s]) for s in SKIRM_WUPS]   # (12.7.5.3: a stat
-    upg = w + w + [s << 4 | min(grade, UPS_CAP[s]) for s in SKIRM_SUPS] + \
+    a = [s << 4 | min(grade, UP_CAP[s]) for s in SKIRM_AUPS]
+    upg = w + a + [s << 4 | min(grade, UPS_CAP[s]) for s in SKIRM_SUPS] + \
         [s << 4 | min(grade, UPP_CAP[s]) for s in SKIRM_PUPS]   # at its cap, never past)
     mounts = skirm_guns(cls)
     if gun:
@@ -2471,7 +2529,7 @@ def skirm_problems():
     bad = []
     for k in range(CLASS_N):
         for n, wid in enumerate(skirm_guns(k)):
-            for s in SKIRM_WUPS:
+            for s in (SKIRM_WUPS, SKIRM_AUPS)[n]:
                 if wid and not up_fits(wid, s):
                     bad.append('%s mount %d: %s does not take %s'
                                % (CLASSES[k]['name'], n, WEAPONS[wid]['label'], UP_NAMES[s]))
@@ -3133,8 +3191,13 @@ def inv_panel(v, form='lo'):
     return L + [_line('', '', 'L', w)] * (PANEL_LINES[form] - len(L))
 
 
+def drv_sec(drive):
+    """A drive's spool in seconds, a place of tenths (the guest's st_dsec)."""
+    return '%d.%dS' % divmod((drive * 1000 + 1820) // 3641, 10)
+
+
 def drive_secs(d):
-    return '%d.%dS' % divmod((d['drive'] * 1000 + 1820) // 3641, 10)
+    return drv_sec(d['drive'])
 
 
 def mount_now(v, n):
@@ -4250,12 +4313,23 @@ def up_cap(sl, st):
     return UP_CAP[st]
 
 
+NEVER_HIDE = True       # (12.7.5.6) a never-taken stat reads as none - False only in a red arm
+
+
 def slot_ups(v, sl):
     """A slot's two upgrade bytes (a mount's fit's; the SHIELD's and the
     PLANT's the record's 30..33), () for a slot that takes none."""
     if sl in (SL_GUN, SL_ALT):
         f = mount_now(v, sl)
-        return up_clean(sl, f[1]) if f else ()
+        if not f:
+            return ()
+        # (REGULUS-SPEC 12.7.5.6, the owner 2026-12-18: "we shouldn't show
+        # options they can never pick") a stat the weapon NEVER takes reads
+        # as none - a byte an older save left (RATE on a missile, PIERCING
+        # on the DRAW, RR_SIMVER 84) is no OUTFIT row, no tag, and the
+        # stat's byte is free to buy into; the guest's st_slups .f
+        return tuple(u if not NEVER_HIDE or not u or up_fits(f[0], u >> 4) else 0
+                     for u in up_clean(sl, f[1]))
     if sl == SL_SHIELD:
         return up_clean(sl, v['ship']['upg'][4:6])
     if sl == SL_PLANT:
@@ -4337,9 +4411,12 @@ def slot_pane(v, sl, form='lo'):
             p_ = PARTS[pid]
             L.append('MASS %dT' % p_['mass'])
             for key, lab, f_ in (('plant', 'PLANT +', '%d'), ('armour', 'ARMOUR +', '%d%%'),
-                                 ('shield_max', 'SHIELD +', '%d'), ('drive', 'DRIVE +', '%d')):
-                if p_.get(key, 0):
-                    L.append(lab + f_ % (armour_pct(p_[key]) if key == 'armour' else p_[key]))
+                                 ('shield_max', 'SHIELD +', '%d'), ('drive', 'DRIVE ', '%s')):
+                if p_.get(key, 0):      # (the arms audit, 2026-12-18: a DRIVE part SETS the
+                    L.append(lab + f_ % (armour_pct(p_[key]) if key == 'armour'     # spool - it
+                                         else drv_sec(fit_view(v['cls'], [0, 0] + list(sh['parts'][2:]))
+                                                      [0]['drive']) if key == 'drive'   # said DRIVE +80
+                                         else p_[key]))
         if sl == SL_DRIVE:              # (12.7.5.2) the DRIVE's as flown, unladen:
             d = fit_view(v['cls'], [0, 0] + list(sh['parts'][2:]),  # its TURN and
                          [0] * 8 + [sh.get('dup', 0)])[0]          # SPEED grades
@@ -6267,7 +6344,10 @@ UTIL_DESC = {
     U_HAUBERK: ('HULL +%d' % _ut(U_HAUBERK, 'hull'), 'HEAVY PLATE'),
     U_GOVERNOR: ('POWER ROUTED FURTHER', ''),
     U_COURSER: ('SPEED X%d/%d WHILE HELD' % _ut(U_COURSER, 'speed'), '%d NRG A TICK' % _ut(U_COURSER, 'energy')),
-    U_FETCH: ('A DECOY FOR MISSILES', 'LAUNCHED BY ITSELF'),
+    U_FETCH: ('FLARES NEARLY ALWAYS', 'DECOY AND LAST X%d' % _ut(U_FETCH, 'life')),    # (the arms
+                # audit, 2026-12-18: it said A DECOY FOR MISSILES LAUNCHED BY ITSELF -
+                # nothing launches by itself; your flares decoy on a draw under 255
+                # and live x2, rrsim.decoy, REGULUS-SPEC 12.7.12)
     U_QUIVER: ('FLARES +%d' % _ut(U_QUIVER, 'flares'), ''),
     U_THISTLE: ('FLAK: SHOOTS DOWN', 'MISSILES CLOSE IN'),
     U_TUSK: ('A RAM: %d DAMAGE' % _ut(U_TUSK, 'ram'), 'TO WHAT YOU HIT'),
@@ -6314,21 +6394,56 @@ def wflown(wid, ups=(0, 0), cls=None):
     return w
 
 
+PANEL_RULE = True       # (the arms audit, 2026-12-18: wpanel; False only in a red arm)
+
+
+def wpanel(w):
+    """(REGULUS-SPEC 19.18.13.2, the arms audit of 2026-12-18) A flown
+    record AS THE PANEL SAYS IT - what a press of the key does in the
+    tick (rrsim.player_fire), not the record's raw fields where the two
+    part: a MISSILE's cooldown at least MSL_COOL (RR_SIMVER 76: a launch
+    holds the mount 3 s - the panel said LURCHER 1.0/S); a BOLT's RANGE
+    its reach, life x speed hu (its record's `range` is read by no player
+    shot: the enemy's alone); a DRAW's FULL draw - dmg + lead / 3, the
+    cycle cool + lead, the energy lead x energy; a NOVA's least hit, dmg +
+    its least energy >> NOVA_SH (the panel said DAMAGE 0). The guest's
+    st_weff (STN)."""
+    if not PANEL_RULE:
+        return w
+    w = dict(w)
+    k, fx = w['kind'] & S.WK_MASK, (w['kind'] & S.WK_FXMASK) >> S.WK_FXSH
+    if k == S.WK_MSL:
+        w['cool'] = max(w['cool'], S.MSL_COOL)
+    elif k == S.WK_BOLT:
+        w['range'] = (w['life'] * w['speed']) >> 7
+    elif k == S.WK_BEAM and fx == FX_DRAW:
+        w['dmg'] = min(255, w['dmg'] + w['lead'] // 3)
+        w['cool'] = min(255, w['cool'] + w['lead'])
+        w['energy'] = min(255, w['energy'] * w['lead'])
+    elif k == S.WK_BEAM and fx == FX_NOVA:
+        w['dmg'] = min(255, w['dmg'] + (w['energy'] >> S.NOVA_SH))
+    return w
+
+
 def wstats(wid, ups=(0, 0), cls=None):
     """A weapon's numbers as the panel says them: (damage, rate in tenths a
     second, range in tenths of a km, speed m/s (0 instant), energy a shot)
     - the engine record with its upgrades (wflown: on hull `cls`, as
-    flown), a tick 1/36.41 s, a range unit 128 hu, a hu half a metre."""
-    w = wflown(wid, ups, cls)
+    flown) as a press flies it (wpanel), a tick 1/36.41 s, a range unit
+    128 hu, a hu half a metre."""
+    w = wpanel(wflown(wid, ups, cls))
     return w['dmg'], 364 // w['cool'], w['range'] * 64 // 100, w['speed'] * 3641 // 200, w['energy']
 
 
 def wdps(wid, ups=(0, 0), cls=None):
     """DAMAGE A SECOND in tenths (the owner: "Dps would be nice if there is
-    room"): damage x 364 / cool - a hit's damage at the rate - at most
-    65535 (the guest's word); on hull `cls` as flown (wflown)."""
-    w = wflown(wid, ups, cls)
-    return min(65535, w['dmg'] * 364 // w['cool'])
+    room"): damage x 364 / cool - a hit's damage at the rate, a PAIR's two
+    missiles a press (the arms audit, 2026-12-18) - at most 65535 (the
+    guest's word); on hull `cls` as flown (wflown, wpanel)."""
+    w = wpanel(wflown(wid, ups, cls))
+    pair = (PANEL_RULE and w['kind'] & S.WK_MASK == S.WK_MSL
+            and (w['kind'] & S.WK_FXMASK) >> S.WK_FXSH == FX_PAIR)
+    return min(65535, w['dmg'] * (2 if pair else 1) * 364 // w['cool'])
 
 
 # (2026-12-12) the panel's contexts that say a weapon AS FLOWN on the ship's
@@ -6797,7 +6912,8 @@ def emit_fence(outdir):
     six classes. Constants, then two macros: RRSHP_FENCE (the spine's
     tables) and RRSHP_NAMES (the class names, 8 cells each, for SHL)."""
     import rrsim as SM
-    bad = minstep_problems()        # (the owner's minimum step, 12.7.5.1:
+    bad = minstep_problems() + effect_problems()   # (the owner's minimum step, 12.7.5.1,
+                                    # and its arms as flown, 12.7.5.5:
     if bad:                         # no guest table is written on a failure)
         sys.exit('rrship: the minimum step fails (REGULUS-SPEC 12.7.5.1): %d grades change '
                  'nothing, e.g. %s' % (len(bad), '; '.join(bad[:4])))
@@ -6844,7 +6960,9 @@ def emit_fence(outdir):
     assert all(len(WEAPONS[w]['label']) == 3 for w in range(1, 17)), 'rrshp_slab: 3 letters'
     # (18.26.5.1) sh_ptfit writes each of its four pairs (the two mounts',
     # the SHIELD's, the PLANT's) as ONE word, (s1 << 4 | g) << 8 | s0 << 4 | g
-    assert SKIRM_WUPS == SKIRM_SUPS == SKIRM_PUPS, 'sh_ptfit writes one stat pair four times'
+    assert SKIRM_WUPS == SKIRM_SUPS == SKIRM_PUPS, 'sh_ptfit writes one stat pair three times'
+    assert UP_CAP[SKIRM_AUPS[0]] == SKIRM_TIER_MAX and UP_CAP[SKIRM_AUPS[1]] == 3, \
+        'sh_ptfit: the ALT pair - its first to the tier, its second at most RRSHP_SKC3 (12.7.5.5)'
     # (12.7.5.3) sh_ptfit's grades: the mounts' pair and the SHIELD's first
     # to the tier, the SHIELD's second and the PLANT's pair at most RRSHP_SKC3
     assert [UP_CAP[x] for x in SKIRM_WUPS] == [SKIRM_TIER_MAX] * 2 and \
@@ -6852,6 +6970,7 @@ def emit_fence(outdir):
         [UPP_CAP[x] for x in SKIRM_PUPS] == [3, 3], 'sh_ptfit: the caps it assumes'
     assert SKIRM_TIER_MAX == 5, 'SHL steps the row 0..RRSHP_SKMAX, wrapping (12.7.5.3)'
     L += ['RRSHP_SKUP0 equ %d' % SKIRM_WUPS[0], 'RRSHP_SKUP1 equ %d' % SKIRM_WUPS[1],
+          'RRSHP_SKA0 equ %d' % SKIRM_AUPS[0], 'RRSHP_SKA1 equ %d' % SKIRM_AUPS[1],
           'RRSHP_SKMAX equ %d' % SKIRM_TIER_MAX, 'RRSHP_SKJINK equ %d' % SKIRM_JINK, 'RRSHP_SKC3 equ 3']
     # (RR_ABI 56, Wave H5) NEW RUN's pages and its first save: the unlock
     # costs, and by background its credits and the cargo hold_put leaves in
@@ -9813,6 +9932,34 @@ def selfcheck():
     check(any(x.startswith('FLINT POWER grade 1: 2 -> 2') for x in red)
           and any(x.startswith('WREN plant grade 1') for x in red),
           'red arm: the formula alone was not caught (FLINT POWER, the WREN\'s OUTPUT 1)')
+    # (REGULUS-SPEC 12.7.5.5, the owner's decisions on the arms audit) every
+    # grade does something AS FLOWN - and the red arms: RATE allowed on a
+    # missile and PIERCING on the DRAW (the rule before), RANGE on a bolt
+    # leaving its life, a DRIVE part taking its own spool, the ATLAS at 90
+    ebad = effect_problems()
+    check(not ebad, 'the arms as flown (12.7.5.5): %s' % ebad[:4])
+    sv = globals()['up_fits']
+    globals()['up_fits'] = lambda wid, st: True if st in (UP_RATE, UP_PIERCE) and WEAPONS[wid]['form'] != WT_AUTO \
+        else sv(wid, st)
+    try:
+        red = effect_problems()
+    finally:
+        globals()['up_fits'] = sv
+    check(any(x.startswith('LURCHER RATE grade 1') for x in red)
+          and any(x.startswith('ARBALEST PIERCING grade 1') for x in red),
+          'red arm: RATE on a missile and PIERCING on the DRAW not caught: %s' % red[:4])
+    global RANGE_LIFE, DRV_QUICKER
+    RANGE_LIFE = DRV_QUICKER = False
+    CLASSES[ATLAS]['armour'] -= 5
+    try:
+        red = effect_problems()
+    finally:
+        RANGE_LIFE = DRV_QUICKER = True
+        CLASSES[ATLAS]['armour'] += 5
+    check(any(x.startswith('SAKER RANGE grade 1') for x in red)
+          and any(x.startswith('QUICK DRV on a KITE') for x in red)
+          and any('ATLAS is not the heaviest' in x for x in red),
+          'red arm: RANGE without a bolt\'s life, the DRIVE part\'s own spool, the ATLAS at 90: %s' % red[:6])
     # THE DRIVE's grades (the owner, 2026-12-13; REGULUS-SPEC 12.7.5.2): the
     # worked values (a WREN's TURN 129 -> 136 / 144 / 152, SPEED 2700 -> 2862
     # / 3024 / 3186 - 12.7.5.3's grades 1-3, RR_SIMVER 80's WREN), the byte's nibbles both ways, a hostile nibble none -

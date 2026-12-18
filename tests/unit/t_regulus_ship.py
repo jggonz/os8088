@@ -140,11 +140,18 @@ def _says(rec):
     """The panel's numbers for an engine record (rrsim Rec of a mount):
     DAMAGE, RATE, RANGE, NRG, SPEED, DPS as rrship.item_panel words them."""
     t = lambda x: '%d.%d' % (x // 10, x % 10)
-    out = ['DAMAGE %d' % rec.dmg, 'RATE %s/S' % t(364 // rec.cool),
-           'RANGE %sKM' % t(rec.range * 64 // 100),
-           ('NRG %d/SHOT' % rec.energy) if rec.energy else 'NO NRG',
-           ('SPEED %dM/S' % (rec.speed * 3641 // 200)) if rec.speed else 'INSTANT HIT']
-    return out, 'DPS %s' % t(min(65535, rec.dmg * 364 // rec.cool))
+    # (REGULUS-SPEC 19.18.13.2, the arms audit of 2026-12-18) the record as
+    # a PRESS flies it (rrship.wpanel: a missile's MSL_COOL, a bolt's reach,
+    # a DRAW's full draw, a NOVA's least hit; a PAIR's DPS two missiles)
+    rec = R.wpanel({f: getattr(rec, f) for f in ('kind', 'dmg', 'cool', 'energy', 'range', 'speed',
+                                                 'life', 'lead')})
+    pair = (R.PANEL_RULE and rec['kind'] & S.WK_MASK == S.WK_MSL
+            and (rec['kind'] & S.WK_FXMASK) >> S.WK_FXSH == R.FX_PAIR)
+    out = ['DAMAGE %d' % rec['dmg'], 'RATE %s/S' % t(364 // rec['cool']),
+           'RANGE %sKM' % t(rec['range'] * 64 // 100),
+           ('NRG %d/SHOT' % rec['energy']) if rec['energy'] else 'NO NRG',
+           ('SPEED %dM/S' % (rec['speed'] * 3641 // 200)) if rec['speed'] else 'INSTANT HIT']
+    return out, 'DPS %s' % t(min(65535, rec['dmg'] * (2 if pair else 1) * 364 // rec['cool']))
 
 
 def _missing(want, txt):
@@ -198,12 +205,55 @@ def panel_flown():
                             _, L = R.item_panel(v, None, R.weapon_item(w), form, 'hold', ups, 0, now=now)
                             txt = ' '.join(L)
                             miss = _missing(want, txt)
-                            d = 'DMG %d %d.%d/S' % ((rec.dmg,) + divmod(364 // rec.cool, 10))
+                            pw = R.wpanel({f: getattr(rec, f) for f in ('kind', 'dmg', 'cool', 'energy',
+                                                                        'range', 'speed', 'life', 'lead')})
+                            d = 'DMG %d %d.%d/S' % ((pw['dmg'],) + divmod(364 // pw['cool'], 10))
                             if 'DMG' in L[-1] and d not in L[-1]:
                                 miss.append(d)
                             if miss:
                                 bad.append((R.CLASS_NAMES[k], n, w, ups, form, 'hold', miss))
     return bad
+
+
+def never_rows():
+    """(REGULUS-SPEC 12.7.5.6) -> the OUTFIT rows naming a stat the mount's
+    weapon never takes, over every class, mount, weapon it takes and every
+    never-taken stat sitting OWNED in a byte (an older save's) beside none,
+    or the slot bare; and the stats OUTFIT's upgrade bought onto such a
+    slot writes (it must reuse the dead byte)."""
+    bad = []
+    for k in range(len(R.CLASSES)):
+        for n in (R.PS_GUN, R.PS_ALT):
+            for w in [w for w in range(1, R.W_N) if R.mount_ok(k, n, w)]:
+                for x in [0] + [x for x in range(1, 13) if not R.up_fits(w, x)]:
+                    sh = R.ship_fresh(k)
+                    sh['parts'][n] = w
+                    sh['upg'][2 * n:2 * n + 2] = [x << 4 | 1 if x else 0, 0]
+                    v = dict(ship=sh, cls=k, hold=R.hold_empty(), arm=None, credits=99999)
+                    ups = [d for kd, d in R.outfit_rows(v, None, n) if kd == R.O_UP]
+                    bad += [(R.CLASS_NAMES[k], R.WEAPONS[w]['name'], R.UP_NAMES[d]) for d in ups
+                            if not R.up_fits(w, d)]
+                    try:
+                        tag = R.thing_panel(v, None, n, 'herc')[1][-1]
+                    except AssertionError:      # (the panel refusing it outright)
+                        tag = 'REFUSED ' + R.UP_LABEL[x] + '1'
+                    if x and R.UP_LABEL[x] + '1' in tag:
+                        bad.append((R.CLASS_NAMES[k], R.WEAPONS[w]['name'], 'tag ' + tag.strip()))
+    return bad
+
+
+def never_check():
+    bad = never_rows()
+    check(not bad, "OUTFIT lists or tags no stat a weapon never takes (12.7.5.6): %d" % len(bad), repr(bad[:4]))
+    R.NEVER_HIDE = False
+    try:
+        red = never_rows()
+    finally:
+        R.NEVER_HIDE = True
+    check(any(b[1] == 'LURCHER' and b[2] == 'RATE' for b in red)
+          and any(b[1] == 'ARBALEST' and b[2] == 'PIERCING' for b in red),
+          "red arm: an owned never-taken stat listed (NEVER_HIDE off) is seen on a LURCHER's RATE "
+          "and ARBALEST's PIERCING", repr(red[:4]))
 
 
 def flown_check():
@@ -218,6 +268,27 @@ def flown_check():
         R.wflown = keep
     check(any(b[0] == 'MASTIFF' for b in red),
           "red arm: the panel saying the weapon's base record (no hull bonus) is seen", repr(red[:3]))
+    # (REGULUS-SPEC 19.18.13.2, the arms audit) red arm: the panel saying the
+    # RAW record (wstats and wdps without wpanel - a missile's RATE 364 /
+    # cool, a bolt's unread range) parts from the press's numbers
+    keep = R.wstats, R.wdps
+
+    def raw_stats(wid, ups=(0, 0), cls=None):
+        w = R.wflown(wid, ups, cls)
+        return w['dmg'], 364 // w['cool'], w['range'] * 64 // 100, w['speed'] * 3641 // 200, w['energy']
+
+    def raw_dps(wid, ups=(0, 0), cls=None):
+        w = R.wflown(wid, ups, cls)
+        return min(65535, w['dmg'] * 364 // w['cool'])
+    R.wstats, R.wdps = raw_stats, raw_dps
+    try:
+        red = panel_flown()
+    finally:
+        R.wstats, R.wdps = keep
+    names = {R.WEAPONS[b[2]]['name'] for b in red if b[2]}
+    check({'LURCHER', 'SAKER', 'ARBALEST', 'CORONA', 'STARLING'} <= names,
+          "red arm: the panel saying the raw record (no wpanel) is seen on a missile, a bolt, the DRAW, "
+          "the NOVA and the PAIR", repr(sorted(names)))
 
 
 def size_check():
@@ -339,6 +410,7 @@ def main():
         check(rc == 0 and got2 != got, "red arm: a row changed in the table moves the guest's bytes")
     enemy_table()
     flown_check()
+    never_check()
     size_check()
     cross_check()
     done("t_regulus_ship")

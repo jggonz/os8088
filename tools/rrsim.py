@@ -272,7 +272,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 83          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 84          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -731,6 +731,11 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    points from rrnav.jump_min - max(SEG_TICKS,
                         #    3/8 of the ticks) - and a SHORT's stand-off
                         #    reached before it fires at it (rrenc.stand_fires)
+                        # 84: the owner's decisions on the arms audit
+                        #    (REGULUS-SPEC 12.7.5.5, 2026-12-18): the ATLAS's
+                        #    armour 90 -> 95, RANGE on a bolt its life too,
+                        #    a DRIVE part the quicker spool; RATE refused on
+                        #    a missile, PIERCING on a DRAW (no tick moved)
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does

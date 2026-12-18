@@ -1943,6 +1943,8 @@ st_fit:
     mov al, [si + STNP_DRIVE]
     or al, al
     jz .pn
+    cmp al, [st_fdrv]           ; (12.7.5.5, the owner 2026-12-18: the
+    jae .pn                     ; QUICKER of the part's and the class's)
     mov [st_fdrv], al
 .pn:
     inc bx
@@ -6808,6 +6810,23 @@ st_ppart:
     mov si, [st_pfn + si]
     call st_dcat
     pop ax
+    cmp dx, 4                   ; (the arms audit, 2026-12-18) a DRIVE part
+    jne .w0                     ; SETS the spool: its seconds, st_dsec's -
+    push bx                     ; (12.7.5.5, the owner 2026-12-18) the QUICKER
+    push ax                     ; of it and the class's stock (rd_derive's)
+    mov al, [st_ci]
+    mov ah, FSS_SIZE
+    mul ah
+    xchg bx, ax
+    pop ax
+    cmp al, [RD_STOCK + FSS_drive + bx]
+    jb .wq
+    mov al, [RD_STOCK + FSS_drive + bx]
+.wq:
+    pop bx
+    call st_dseca
+    jmp short .w3
+.w0:
     xor ah, ah
     cmp dx, 2
     jne .w1
@@ -6839,7 +6858,7 @@ st_s_pm equ st_s_fmass ; (size pass 3: its tail)
 st_s_fplant: db 'PLANT +', 0
 st_s_farm:  db 'ARMOUR +', 0
 st_s_fshd:  db 'SHIELD +', 0
-st_s_fdrv:  db 'DRIVE +', 0
+st_s_fdrv:  db 'DRIVE ', 0
 st_s_stock: db 'STOCK', 0
 st_s_nopart: db 'NO PART FITTED', 0
 st_s_dtrn:  db 'TURN ', 0
@@ -7191,6 +7210,7 @@ st_p5:
     call st_dcat
 st_dsec:                        ; the drive's escape in tenths of a second:
     mov al, [st_fdrv]           ; (drive x 1000 + 1820) / 3641
+st_dseca:                       ; (AL a drive: a DRIVE part's, st_ppart)
     xor ah, ah
     mov cx, 1000
     mul cx

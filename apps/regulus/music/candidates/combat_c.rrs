@@ -1,0 +1,136 @@
+# Regulus Run - CANDIDATE combat theme "REDLINE". An original composition for
+# this game; not built (candidates/ is not in RRMUSIC).
+#
+# F minor, 136.5 BPM: a unit is a sixteenth, 4 ticks of 36.41 Hz; a bar is 16
+# units, 1.76 s. 20 bars, 35.2 s, then it loops from the top.
+#   A: Fm Db Eb C (twice, the lead answering itself an octave of ideas up)
+#   B: Bbm Fm Db Eb | Bbm Fm Db C
+#   break: Fm Fm Db C (the lead rests, the reedy counter-line plays the
+#   chord a note a beat, then the lead runs up C-E-G into the top)
+# Distinct from COMBAT's even octave bounce and Gallop's threes: the bass
+# drives 3+3+2 (struck, the octave slurred, struck); the hat and the snare
+# land on the bass's own hits (the hat on 1 and 3, the snare pushed onto the
+# and-of-1 and the and-of-3), and the lead keeps to the same syncopation,
+# so every hit falls in the same services (the batches under COMBAT's). On
+# the speaker the lead plays from the first bar - short notes, nothing held
+# longer than a dotted quarter - and the counter-line in the break.
+include cpatches.rrs
+
+song combat_c
+key F-minor f g ab bb c db eb e d
+meter 16 4
+unit 4
+channel 0 bass
+channel 1 lead spk
+channel 2 pad
+channel 3 sync spk2
+channel 4 noise fixed
+
+def fmb  f1/3 ~f2/3 f1/2 f1/3 ~f2/3 f1/2
+def dbb  db2/3 ~db3/3 db2/2 db2/3 ~db3/3 db2/2
+def ebb  eb2/3 ~eb3/3 eb2/2 eb2/3 ~eb3/3 eb2/2
+def cb   c2/3 ~c3/3 c2/2 c2/3 ~c3/3 c2/2
+def bbmb bb1/3 ~bb2/3 bb1/2 bb1/3 ~bb2/3 bb1/2
+def beat c7/3 c4/5 c7/3 c4/5
+def fill c4/2 c4/2 c4/2 c4/2 c4/2 c4/2 c4/2 c4/2
+
+pattern a1
+  0: $fmb
+  1: c5/3 f5/3 g5/2 ab5/3 g5/3 f5/2
+  2: c4/16
+  4: $beat
+pattern a2
+  0: $dbb
+  1: f5/3 eb5/3 db5/2 c5/6 r/2
+  2: db4/16
+  4: $beat
+pattern a3
+  0: $ebb
+  1: eb5/3 g5/3 f5/2 eb5/3 d5/3 bb4/2
+  2: bb3/16
+  4: $beat
+pattern a4
+  0: $cb
+  1: e5/3 g5/3 e5/2 c5/6 r/2
+  2: c4/16
+  4: $beat
+pattern a5
+  0: $fmb
+  1: c5/3 f5/3 ab5/2 g5/3 f5/3 eb5/2
+  2: c4/16
+  4: $beat
+pattern a6
+  0: $dbb
+  1: f5/3 ab5/3 f5/2 db5/6 r/2
+  2: db4/16
+  4: $beat
+pattern a7
+  0: $ebb
+  1: g5/3 f5/3 eb5/2 f5/3 g5/3 ab5/2
+  2: bb3/16
+  4: $beat
+pattern a8
+  0: $cb
+  1: g5/6 e5/2 c5/6 r/2
+  2: c4/16
+  4: $fill
+
+pattern b1
+  0: $bbmb
+  1: f5/3 db5/3 bb4/2 c5/3 db5/3 f5/2
+  2: db4/16
+  4: $beat
+pattern b2
+  0: $fmb
+  1: ab5/6 g5/2 f5/6 r/2
+  2: c4/16
+  4: $beat
+pattern b3
+  0: $dbb
+  1: ab4/3 db5/3 f5/2 eb5/3 db5/3 c5/2
+  2: db4/16
+  4: $beat
+pattern b4
+  0: $ebb
+  1: bb4/6 c5/2 eb5/6 r/2
+  2: bb3/16
+  4: $beat
+pattern b5
+  0: $bbmb
+  1: db5/3 f5/3 ab5/2 g5/3 f5/3 db5/2
+  2: db4/16
+  4: $beat
+pattern b6
+  0: $fmb
+  1: c5/6 ab4/2 f4/6 r/2
+  2: c4/16
+  4: $beat
+pattern b7
+  0: $dbb
+  1: f5/3 eb5/3 db5/2 eb5/3 f5/3 g5/2
+  2: db4/16
+  4: $beat
+pattern b8
+  0: $cb
+  1: e5/8 g5/6 r/2
+  2: c4/16
+  4: $fill
+
+pattern k1
+  0: $fmb
+  2: c4/16
+  3: f4/4 c5 ab4 c5
+  4: $beat
+pattern k2
+  0: $dbb
+  2: db4/16
+  3: f4/4 db5 ab4 db5
+  4: $beat
+pattern k3
+  0: $cb
+  1: c5/2 e5 g5 c5 e5 g5 e5 g5
+  2: c4/16
+  3: e4/4 g4 c5 g4
+  4: $fill
+
+order a1 a2 a3 a4 a5 a6 a7 a8 b1 b2 b3 b4 b5 b6 b7 b8 k1 k1 k2 k3

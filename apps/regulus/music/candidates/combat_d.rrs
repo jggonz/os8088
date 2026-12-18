@@ -1,0 +1,146 @@
+# Regulus Run - CANDIDATE combat theme "IRON SKY". An original composition for
+# this game; not built (candidates/ is not in RRMUSIC).
+#
+# B minor with the Phrygian C, a heavy half-time at 109.2 BPM: a unit is a
+# sixteenth, 5 ticks of 36.41 Hz; a bar is 16 units, 2.20 s. 16 bars, 35.2 s,
+# then it loops from the top.
+#   A: Bm Bm G A | Bm Bm G F#
+#   B: Em Bm C F# | Em G C F#    (the C a half step over the B: the menace)
+# Heavier and slower than COMBAT: the growling drive bass chugs eighths (the
+# last two of each bar a step up, the octave slurred), the horns hit power
+# fifths on one and the and-of-two, the kick (the noise, low) on one and
+# the and-of-two and the snare on three - a half-time backbeat - and the
+# lead sings over it in quarters. On the speaker the lead plays from the
+# first bar, the horns' short hits where it rests.
+include cpatches.rrs
+
+song combat_d
+key B-minor b c# d e f# g a c a#
+meter 16 4
+unit 5
+channel 0 drive
+channel 1 lead spk
+channel 2 horn spk2
+channel 3 horn
+channel 4 noise fixed
+
+def rBm b1/2 b1 b1 ~b2 b1 b1 c2 ~c3
+def rG  g1/2 g1 g1 ~g2 g1 g1 a1 ~a2
+def rA  a1/2 a1 a1 ~a2 a1 a1 b1 ~b2
+def rF  f#1/2 f#1 f#1 ~f#2 f#1 f#1 g1 ~g2
+def rEm e2/2 e2 e2 ~e3 e2 e2 f#2 ~f#3
+def rC  c2/2 c2 c2 ~c3 c2 c2 b1 ~b2
+def kit c3/6 c3/2 c4/8
+def kf  c3/6 c3/2 c4/4 c4/2 c4/2
+def hBm f#4/4 r/2 f#4/2 r/8
+def lBm b3/4 r/2 b3/2 r/8
+def hG  d4/4 r/2 d4/2 r/8
+def lG  g3/4 r/2 g3/2 r/8
+def hA  e4/4 r/2 e4/2 r/8
+def lA  a3/4 r/2 a3/2 r/8
+def hF  c#4/4 r/2 c#4/2 r/8
+def lF  f#3/4 r/2 f#3/2 r/8
+def hEm b3/4 r/2 b3/2 r/8
+def lEm e3/4 r/2 e3/2 r/8
+def hC  g4/4 r/2 g4/2 r/8
+def lC  c4/4 r/2 c4/2 r/8
+
+pattern A1
+  0: $rBm
+  1: b4/6 c#5/2 d5/4 f#5/4
+  2: $hBm
+  3: $lBm
+  4: $kit
+pattern A2
+  0: $rBm
+  1: e5/4 d5/2 c#5/2 b4/8
+  2: $hBm
+  3: $lBm
+  4: $kit
+pattern A3
+  0: $rG
+  1: d5/6 e5/2 g5/4 f#5/4
+  2: $hG
+  3: $lG
+  4: $kit
+pattern A4
+  0: $rA
+  1: e5/6 c#5/2 a4/8
+  2: $hA
+  3: $lA
+  4: $kf
+pattern A5
+  0: $rBm
+  1: b4/6 c#5/2 d5/4 f#5/4
+  2: $hBm
+  3: $lBm
+  4: $kit
+pattern A6
+  0: $rBm
+  1: a5/6 g5/2 f#5/4 d5/4
+  2: $hBm
+  3: $lBm
+  4: $kit
+pattern A7
+  0: $rG
+  1: g5/4 f#5/4 e5/4 d5/4
+  2: $hG
+  3: $lG
+  4: $kit
+pattern A8
+  0: $rF
+  1: c#5/6 a#4/2 f#4/8
+  2: $hF
+  3: $lF
+  4: $kf
+
+pattern B1
+  0: $rEm
+  1: g5/6 f#5/2 e5/8
+  2: $hEm
+  3: $lEm
+  4: $kit
+pattern B2
+  0: $rBm
+  1: f#5/6 e5/2 d5/8
+  2: $hBm
+  3: $lBm
+  4: $kit
+pattern B3
+  0: $rC
+  1: e5/4 d5/4 c5/8
+  2: $hC
+  3: $lC
+  4: $kit
+pattern B4
+  0: $rF
+  1: c#5/6 e5/2 f#5/8
+  2: $hF
+  3: $lF
+  4: $kf
+pattern B5
+  0: $rEm
+  1: b4/4 e5/4 g5/4 f#5/4
+  2: $hEm
+  3: $lEm
+  4: $kit
+pattern B6
+  0: $rG
+  1: g5/6 a5/2 g5/4 d5/4
+  2: $hG
+  3: $lG
+  4: $kit
+pattern B7
+  0: $rC
+  1: c5/4 e5/4 g5/4 e5/4
+  2: $hC
+  3: $lC
+  4: $kit
+pattern B8
+  0: $rF
+  1: f#5/8 c#5/4 a#4/4
+  2: $hF
+  3: $lF
+  4: $kf
+
+order A1 A2 A3 A4 A5 A6 A7 A8 B1 B2 B3 B4 B5 B6 B7 B8

@@ -1,0 +1,94 @@
+# Regulus Run - CANDIDATE contact song "HAILING FREQUENCIES": what could play
+# when the ship that is there is friendly - a trader, a faction's own
+# traffic, a mission's contact waiting for you. An original composition for
+# this game; not built (candidates/ is not in RRMUSIC).
+#
+# F major, STATION's shuffle at 121.4 BPM (a unit a triplet eighth, 6 ticks;
+# a beat 3 units); a bar is 12 units, 1.98 s. 12 bars, 23.8 s, looping from
+# the top.
+#   intro (no tune): F Bb F C
+#   the tune:        F Bb F C | Dm Bb Gm C   - C7 home to F, or into STATION
+# STATION's voices lighter than STATION: the upright on one and three only,
+# the electric piano's single short stab on two and four, a soft shaker on
+# the swung offbeats (every hit in a service another voice already uses), and the marimba (mallet) tune - a friendly wave rather
+# than a dock. It shares STATION's key, tempo and voices, so a contact that
+# leads to docking is already home; a contact that turns hostile is cut by
+# the standoff or COMBAT as any song is. On the speaker the mallet plays,
+# the stab where it rests (short notes throughout).
+include cpatches.rrs
+
+song contact_hello
+unit 6
+key F-major f g a bb c d e
+meter 12 3
+channel 0 upright
+channel 1 mallet spk
+channel 2 tine spk2
+channel 4 shaker fixed
+channel 3 tine
+
+def sh  r/2 c7/3 c7/3 c7/3 c7/1
+def tF  r/3 a4/2 r/4 a4/2 r/1
+def tBb r/3 bb4/2 r/4 bb4/2 r/1
+def tC  r/3 g4/2 r/4 g4/2 r/1
+def tDm r/3 f4/2 r/4 f4/2 r/1
+
+pattern i1
+  0: f2/6 c3/6
+  2: $tF
+  4: $sh
+pattern i2
+  0: a#1/6 f2/6
+  2: $tBb
+  4: $sh
+pattern i3
+  0: f2/6 a2/6
+  2: $tF
+  4: $sh
+pattern i4
+  0: c2/6 g2/6
+  2: $tC
+  4: $sh
+
+pattern h1
+  0: f2/6 c3/6
+  1: c5/3 f5/2 a5/1 g5/3 f5/3
+  2: $tF
+  4: $sh
+pattern h2
+  0: a#1/6 f2/6
+  1: d5/3 f5/2 d5/1 a#4/6
+  2: $tBb
+  4: $sh
+pattern h3
+  0: f2/6 a2/6
+  1: a4/3 c5/2 f5/1 e5/3 c5/3
+  2: $tF
+  4: $sh
+pattern h4
+  0: c2/6 g2/6
+  1: g4/2 a4/1 a#4/2 c5/1 e5/3 g5/3
+  2: $tC
+  4: $sh
+pattern h5
+  0: d2/6 a2/6
+  1: f5/3 e5/2 d5/1 a4/6
+  2: $tDm
+  4: $sh
+pattern h6
+  0: a#1/6 f2/6
+  1: a#4/3 d5/2 f5/1 d5/6
+  2: $tBb
+  4: $sh
+pattern h7
+  0: g1/6 d2/6
+  1: g4/3 a#4/2 d5/1 c5/3 a#4/3
+  2: $tBb
+  4: $sh
+pattern h8
+  0: c2/6 e2/6
+  1: e5/6 c5/3 r/3
+  2: $tC
+  4: $sh
+
+order i1 i2 i3 i4 h1 h2 h3 h4 h5 h6 h7 h8

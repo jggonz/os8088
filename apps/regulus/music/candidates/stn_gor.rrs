@@ -1,0 +1,152 @@
+# Regulus Run - CANDIDATE station song for GORSE CO, "DAYS WITHOUT AN
+# INCIDENT". An original composition for this game; not built (candidates/ is
+# not in RRMUSIC).
+#
+# A Dorian, a work groove at 109.2 BPM: a unit is a sixteenth, 5 ticks of
+# 36.41 Hz; a bar is 16 units, 2.20 s. 22 bars, 48.3 s, looping from the top.
+#   intro: Am Am (the riff, the anvil, no whistle)
+#   A: Am D Am D | G D Em Am
+#   B: C G D Am | C G D D
+#   A's second half again: G D Em Am
+# A shift on the refinery floor: the growling bass riff (struck, the octave
+# slurred), two reedy stabs on the offbeats, an anvil on two and four, and a
+# worker whistling the tune over the din. "Days without an incident: still
+# 0." On the speaker the whistle plays, the stabs' top voice where it rests.
+include cpatches.rrs
+
+song stn_gor
+unit 5
+key A-dorian a b c d e f# g
+meter 16 4
+channel 0 drive
+channel 1 flute spk
+channel 2 sync spk2
+channel 3 sync
+channel 4 anvil fixed
+
+def rAm a1/3 r/1 a1/2 ~a2/2 r/2 g2/2 ~e2/2 r/2
+def rD  d2/3 r/1 d2/2 ~d3/2 r/2 c3/2 ~a2/2 r/2
+def rG  g1/3 r/1 g1/2 ~g2/2 r/2 f#2/2 ~d2/2 r/2
+def rEm e2/3 r/1 e2/2 ~e3/2 r/2 d3/2 ~b2/2 r/2
+def rC  c2/3 r/1 c2/2 ~c3/2 r/2 b2/2 ~g2/2 r/2
+def an  r/4 c5/4 r/4 c5/4
+def an2 r/4 c5/4 r/4 c5/2 c5/2
+def sAm r/2 e4/2 r/6 e4/2 r/4
+def tAm r/2 c4/2 r/6 c4/2 r/4
+def sD  r/2 f#4/2 r/6 f#4/2 r/4
+def tD  r/2 d4/2 r/6 d4/2 r/4
+def sG  r/2 d4/2 r/6 d4/2 r/4
+def tG  r/2 b3/2 r/6 b3/2 r/4
+def sEm r/2 e4/2 r/6 e4/2 r/4
+def tEm r/2 g3/2 r/6 g3/2 r/4
+
+pattern i1
+  0: $rAm
+  2: $sAm
+  3: $tAm
+  4: $an
+pattern i2
+  0: $rAm
+  2: $sAm
+  3: $tAm
+  4: $an2
+
+pattern A1
+  0: $rAm
+  1: e5/4 e5/2 d5/2 c5/4 a4/4
+  2: $sAm
+  3: $tAm
+  4: $an
+pattern A2
+  0: $rD
+  1: f#4/4 a4/2 d5/2 c5/4 a4/4
+  2: $sD
+  3: $tD
+  4: $an
+pattern A3
+  0: $rAm
+  1: e5/4 g5/2 e5/2 d5/4 c5/4
+  2: $sAm
+  3: $tAm
+  4: $an
+pattern A4
+  0: $rD
+  1: d5/12 r/4
+  2: $sD
+  3: $tD
+  4: $an2
+pattern A5
+  0: $rG
+  1: d5/4 b4/2 d5/2 g5/4 f#5/4
+  2: $sG
+  3: $tG
+  4: $an
+pattern A6
+  0: $rD
+  1: e5/4 d5/2 c5/2 a4/8
+  2: $sD
+  3: $tD
+  4: $an
+pattern A7
+  0: $rEm
+  1: g4/4 b4/2 e5/2 d5/4 b4/4
+  2: $sEm
+  3: $tEm
+  4: $an
+pattern A8
+  0: $rAm
+  1: a4/12 r/4
+  2: $sAm
+  3: $tAm
+  4: $an2
+
+pattern B1
+  0: $rC
+  1: g5/6 e5/2 c5/8
+  2: $sAm
+  3: $tAm
+  4: $an
+pattern B2
+  0: $rG
+  1: d5/6 b4/2 g4/8
+  2: $sG
+  3: $tG
+  4: $an
+pattern B3
+  0: $rD
+  1: a4/4 d5/4 f#5/4 e5/4
+  2: $sD
+  3: $tD
+  4: $an
+pattern B4
+  0: $rAm
+  1: e5/12 r/4
+  2: $sAm
+  3: $tAm
+  4: $an2
+pattern B5
+  0: $rC
+  1: e5/4 g5/4 a5/4 g5/4
+  2: $sAm
+  3: $tAm
+  4: $an
+pattern B6
+  0: $rG
+  1: d5/6 e5/2 f#5/4 g5/4
+  2: $sG
+  3: $tG
+  4: $an
+pattern B7
+  0: $rD
+  1: a5/8 f#5/4 d5/4
+  2: $sD
+  3: $tD
+  4: $an
+pattern B8
+  0: $rD
+  1: e5/4 d5/4 c5/4 b4/4
+  2: $sD
+  3: $tD
+  4: $an2
+
+order i1 i2 A1 A2 A3 A4 A5 A6 A7 A8 B1 B2 B3 B4 B5 B6 B7 B8 A5 A6 A7 A8

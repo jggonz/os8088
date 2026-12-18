@@ -1674,7 +1674,13 @@ sh_setup:
     mov ah, dl
     or ax, RRSHP_SKUP1 << 12 | RRSHP_SKUP0 << 4
     stosw
+    mov al, dl                      ; (12.7.5.5, 2026-12-18) the ALT's missile
+    or al, RRSHP_SKA0 << 4          ; takes no RATE: its POWER g and SEEKER
+    mov ah, bl                      ; at most 3
+    or ah, RRSHP_SKA1 << 4
     stosw
+    mov al, dl                      ; the SHIELD's first g, its second at most 3
+    or al, RRSHP_SKUP0 << 4
     mov ah, bl
     or ah, RRSHP_SKUP1 << 4
     stosw

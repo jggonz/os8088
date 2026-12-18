@@ -1395,11 +1395,35 @@ st_slups:
 .c:
     mov al, dl
     call st_uclean
+    call .f
     mov dl, al
     mov al, dh
     call st_uclean
+    call .f
     mov dh, al
     clc
+    ret
+.f:                             ; (REGULUS-SPEC 12.7.5.6, the owner 2026-12-18)
+    or ah, ah                   ; a mount's stat its weapon NEVER takes
+    jnz .fx                     ; (stn_upfit) reads as none: no OUTFIT row,
+    push bx                     ; no tag, its byte free (rrship.slot_ups)
+    push cx
+    mov ch, al
+    mov cl, 4
+    shr ch, cl
+    mov cl, ch
+    mov bl, [st_mwid]
+    xor bh, bh
+    shl bx, 1
+    mov bx, [stn_upfit + bx]
+    shr bx, cl
+    test bl, 1
+    jnz .fy
+    xor al, al
+.fy:
+    pop cx
+    pop bx
+.fx:
     ret
 
 ; st_thing - AL = a slot: CF=1 nothing fitted (a STOCK part included);
