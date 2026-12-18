@@ -16669,7 +16669,8 @@ SOAK = [
         "Locator's Sticky Apps menu and launches as a WF_DESK widget.",
         needs=("qemu", "mtools", "pil"), timeout=180,
         wants=("build/wireshort.img", "build/thewiredata.img",
-               "build/deskcalc.o88")),
+               "build/deskcalc.o88"),
+        locks=("port:8092",)),
     Row("deskcalcwpk", "soak", py("tests/deskcalc.py", "--leg", "wirewpk"), 22.0,
         "SPEC.md 92.17.3: the DESKCALC.WPK record (--home STIKAPPS) through The "
         "Wire's Add to Disk - wr_stikhome makes the home at the VOLUME's root, "
@@ -16680,7 +16681,8 @@ SOAK = [
         "C:\\MEDIA\\STIKAPPS, the menu cannot launch it and the copy check fails",
         needs=("qemu", "mtools", "pil"), timeout=180,
         wants=("build/wireshort.img", "build/thewiredata.img",
-               "build/DESKCALC.WPK")),
+               "build/DESKCALC.WPK"),
+        locks=("port:8092",)),
     Row("deskcalcmath", "soak", py("tests/deskcalcmath.py"), 0.7,
         "SPEC.md 110.16.3: Desk Calculator's key engine (kamath.inc) run under "
         "Unicorn through ka_act and read back through ka_fmt_val, 29 cases "
@@ -16696,6 +16698,89 @@ SOAK = [
         "162x156 base -> 162x208 with torn paper tape + HEX A-F row).",
         needs=("marty", "mtools", "pil"), timeout=300,
         wants=("build/os8088-360.img", "build/deskcalc.o88")),
+    Row("deskmix", "soak", py("tests/deskmix.py", "--leg", "vga"), 25.0,
+        "SPEC.md 110.17: Mixer Sticky App on VGA + SB16 - WF_DESK widget "
+        "(194x120), smooth Master/Wave drag, Mute/Unmute restoring pre-mute "
+        "levels, Up/Right focus & step, Channel > CD switch, Compact toggle "
+        "(194x46), zero idle redraws over 2.5s, [Mixer ^] launch of MIXER.O88, "
+        "saved DESKMIX.DAT, and NO SOUND MIXER fallback without SOUND.DRV. "
+        "Broken on purpose before fix: BH=0 in dmmix.inc dm_fetch loop reset "
+        "Wave and FM to 0% on every poll",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/os8088.img", "build/apps.img", "build/mixercfg/SYSTEM.CFG",
+               "build/deskmix.o88")),
+    Row("deskmixwire", "soak", py("tests/deskmix.py", "--leg", "wire"), 15.0,
+        "SPEC.md 92.17.3, 110.17: downloading DESKMIX.O88 via The Wire Add to "
+        "Disk lands automatically in C:\\STIKAPPS\\DESKMIX.O88, skips the "
+        "desktop shortcut alert (wr_isstik == 1), and appears in Locator's "
+        "Sticky Apps menu and launches as a WF_DESK widget.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/wireshort.img", "build/thewiredata.img",
+               "build/deskmix.o88"),
+        locks=("port:8092",)),
+    Row("deskmixwpk", "soak", py("tests/deskmix.py", "--leg", "wirewpk"), 15.0,
+        "SPEC.md 92.17.3, 110.17: DESKMIX.WPK (--home STIKAPPS) through The "
+        "Wire Add to Disk lands in C:\\STIKAPPS\\DESKMIX.O88 even with C:\\MEDIA "
+        "selected, skips shortcut alert, and launches from Sticky Apps menu.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/wireshort.img", "build/thewiredata.img",
+               "build/DESKMIX.WPK"),
+        locks=("port:8092",)),
+    Row("deskmixdraw", "soak", py("tests/deskmixdraw.py"), 1.0,
+        "SPEC.md 110.17.2: Mixer Sticky App composer (dmdraw.inc + dmmix.inc "
+        "dm_scale) under Unicorn - 42 stereo-ratio scaling cases, 462 "
+        "layout/state/mode cuts verifying whole-band vs slab-sliced and "
+        "row/button column-clipped redraws are byte-identical in VRAM, plus "
+        "dm_hit/dm_hit_x hit-testing.",
+        needs=("nasm", "unicorn")),
+    Row("deskmixherc", "soak", py("tests/deskmix.py", "--leg", "herc"), 20.0,
+        "SPEC.md 110.17: Mixer Sticky App on a Hercules 5150 with Sound Blaster "
+        "(MID 1bpp 194x101) - ArrowRight step and KeyM Mute/Unmute restoring "
+        "quantized Master level. Broken on purpose before fix: KeyM unmute on "
+        "SB 3-bit mixer restored 80% instead of 5% when dm_hw quantized to 0",
+        needs=("marty", "mtools", "pil"), timeout=300,
+        wants=("build/mixer360.img", "build/deskmix.o88")),
+    Row("deskcd", "soak", py("tests/deskcd.py", "--leg", "vga"), 30.0,
+        "SPEC.md 110.18: Desk CD Sticky App end-to-end (VGA 178x120 TALL, "
+        "TRK 02/04 audio state, Repeat/Amber/Compact toggle, zero idle "
+        "redraws, honest NO CD AUDIO/DATA DISC/NO DISC/NO CD DRIVER states, "
+        "DESKCD.DAT state persistence, and CDRack launch). Broken on purpose "
+        "before fix: calling CDV_STATUS while CDS_IDLE overwrote audio TOC with "
+        "NO CD AUDIO on QEMU ATAPI.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/cdromsim.img", "build/cdromtest.img", "build/cdfix.iso",
+               "build/os8088.img", "build/apps.img", "build/deskcd.o88")),
+    Row("deskcdwire", "soak", py("tests/deskcd.py", "--leg", "wire"), 12.0,
+        "SPEC.md 92.17.3, 110.18: downloading DESKCD.O88 via The Wire Add to "
+        "Disk lands automatically in C:\\STIKAPPS\\DESKCD.O88, skips the "
+        "desktop shortcut alert (wr_isstik == 1), and appears in Locator's "
+        "Sticky Apps menu and launches as a WF_DESK widget.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/wireshort.img", "build/thewiredata.img",
+               "build/deskcd.o88"),
+        locks=("port:8092",)),
+    Row("deskcdwpk", "soak", py("tests/deskcd.py", "--leg", "wirewpk"), 11.0,
+        "SPEC.md 92.17.3, 110.18: DESKCD.WPK (--home STIKAPPS) through The "
+        "Wire Add to Disk lands in C:\\STIKAPPS\\DESKCD.O88 even with C:\\MEDIA "
+        "selected, skips shortcut alert, and launches from Sticky Apps menu.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/wireshort.img", "build/thewiredata.img",
+               "build/DESKCD.WPK"),
+        locks=("port:8092",)),
+    Row("deskcddraw", "soak", py("tests/deskcddraw.py"), 4.0,
+        "SPEC.md 110.18.2: Desk CD Sticky App composer (dkdraw.inc) under "
+        "Unicorn - 1,952 cases across Full/MID/Compact verifying whole-band "
+        "vs slab-sliced and LCD/button/vol incremental redraws are byte-identical "
+        "while preserving ES = KERNEL_SEG, that dk_refresh's narrow MM:SS / bar / "
+        "R rects cover every pixel a change moves, plus dk_hit/dk_vol_x/dk_seek_x.",
+        needs=("nasm", "unicorn")),
+    Row("deskcdherc", "soak", py("tests/deskcd.py", "--leg", "herc"), 10.0,
+        "SPEC.md 110.18: Desk CD Sticky App on a Hercules 5150 (MID 1bpp "
+        "178x104) - honest NO CD DRIVER state, KeyR Repeat toggle, KeyC Compact "
+        "resize (104 -> 70 -> 104). Broken on purpose before fix: ES = KERNEL_SEG "
+        "during W_PAINT caused stosb to corrupt kernel memory.",
+        needs=("marty", "mtools", "pil"), timeout=300,
+        wants=("build/os8088-360.img", "build/deskcd.o88")),
     Row("deskcalgrid", "soak", py("tests/deskcalgrid.py"), 40.0,
         "SPEC.md 110.3: the Desk Calendar's 42-byte grid, read out of the "
         "running guest's bss, is Python calendar's - MONDAY FIRST since v2 "

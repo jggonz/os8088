@@ -8689,6 +8689,75 @@ $(BUILD)/DESKCALC.WPK: $(BUILD)/deskcalc.o88 tools/os88wire.py | $(BUILD)
 		--home STIKAPPS --program DESKCALC.O88
 	python3 tools/os88wire.py --verify $@
 
+# Mixer Sticky App (SPEC.md 110.17): compact desktop hardware mixer widget
+# with Master, Wave (PCM), selectable 3rd channel, Master Mute, Compact mode,
+# and one-click launch of full MIXER.O88, with zero idle redraws.
+# Wire-downloadable (DESKMIX.O88 and DESKMIX.WPK with --home STIKAPPS),
+# omitted from the system floppies.
+.PHONY: deskmix deskmix-wpk
+#> [Applications] deskmix :: Mixer Sticky App (DESKMIX.O88, Wire-downloadable, SPEC.md 110.17)
+deskmix: $(BUILD)/deskmix.o88
+#> [Applications] deskmix-wpk :: Wire archive DESKMIX.WPK (--home STIKAPPS) for Mixer Sticky App
+deskmix-wpk: $(BUILD)/DESKMIX.WPK
+
+$(BUILD)/dmart.inc: tools/os88dmart.py | $(BUILD)
+	python3 tools/os88dmart.py --selfcheck
+	python3 tools/os88dmart.py --out $@
+
+DESKMIXSRC := apps/deskmix/deskmix.asm apps/deskmix/dmmix.inc \
+              apps/deskmix/dmdraw.inc $(BUILD)/dmart.inc \
+              drivers/sound/sndpkg.inc apps/os88stik.inc apps/os88stikc.inc \
+              apps/os88gfx.inc apps/os88api.inc
+$(BUILD)/deskmix.bin: $(DESKMIXSRC) | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I drivers/sound/ -I apps/deskmix/ -I $(BUILD)/ \
+		-o $@ apps/deskmix/deskmix.asm
+	@echo "deskmix: $(call FILESIZE,$@) bytes"
+
+$(BUILD)/deskmix.o88: $(BUILD)/deskmix.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $(BUILD)/deskmix.bin -o $@
+
+$(BUILD)/DESKMIX.WPK: $(BUILD)/deskmix.o88 tools/os88wire.py | $(BUILD)
+	@rm -rf $(BUILD)/deskmix-wpk
+	@mkdir -p $(BUILD)/deskmix-wpk
+	@cp $(BUILD)/deskmix.o88 $(BUILD)/deskmix-wpk/DESKMIX.O88
+	python3 tools/os88wire.py --archive $@ --srcdir $(BUILD)/deskmix-wpk \
+		--home STIKAPPS --program DESKMIX.O88
+	python3 tools/os88wire.py --verify $@
+
+# Desk CD Sticky App (SPEC.md 110.18): pocket desktop CD audio remote widget
+# with LCD strip + seek bar, 5 transport buttons, VOL slider, Compact mode,
+# and Open CDRack launch, zero idle redraws. Wire-downloadable (DESKCD.O88 /
+# DESKCD.WPK with --home STIKAPPS), omitted from system floppies.
+.PHONY: deskcd deskcd-wpk
+#> [Applications] deskcd :: Desk CD Sticky App (DESKCD.O88, Wire-downloadable, SPEC.md 110.18)
+deskcd: $(BUILD)/deskcd.o88
+#> [Applications] deskcd-wpk :: Wire archive DESKCD.WPK (--home STIKAPPS) for Desk CD Sticky App
+deskcd-wpk: $(BUILD)/DESKCD.WPK
+
+$(BUILD)/dkart.inc: tools/os88dkart.py | $(BUILD)
+	python3 tools/os88dkart.py --selfcheck
+	python3 tools/os88dkart.py --out $@
+
+DESKCDSRC := apps/deskcd/deskcd.asm apps/deskcd/dkcd.inc \
+             apps/deskcd/dkdraw.inc $(BUILD)/dkart.inc \
+             drivers/cdrom/cdpkg.inc apps/os88stik.inc apps/os88stikc.inc \
+             apps/os88gfx.inc apps/os88api.inc
+$(BUILD)/deskcd.bin: $(DESKCDSRC) | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I drivers/cdrom/ -I apps/deskcd/ -I $(BUILD)/ \
+		-o $@ apps/deskcd/deskcd.asm
+	@echo "deskcd: $(call FILESIZE,$@) bytes"
+
+$(BUILD)/deskcd.o88: $(BUILD)/deskcd.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $(BUILD)/deskcd.bin -o $@
+
+$(BUILD)/DESKCD.WPK: $(BUILD)/deskcd.o88 tools/os88wire.py | $(BUILD)
+	@rm -rf $(BUILD)/deskcd-wpk
+	@mkdir -p $(BUILD)/deskcd-wpk
+	@cp $(BUILD)/deskcd.o88 $(BUILD)/deskcd-wpk/DESKCD.O88
+	python3 tools/os88wire.py --archive $@ --srcdir $(BUILD)/deskcd-wpk \
+		--home STIKAPPS --program DESKCD.O88
+	python3 tools/os88wire.py --verify $@
+
 # Browser: the text-and-table HTML viewer. Step 1 of
 # that document is the RENDERER, with no network in the machine - it opens a
 # .HTM through the Standard File dialog. tools/htmsim.py is its reference

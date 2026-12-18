@@ -979,6 +979,103 @@ def parse_deskcalc(p):
             "theme": p[DESKCALC_THEME]}
 
 
+# --- Mixer Sticky App payload v1 (SPEC.md 110.17.5) --------------------------
+DESKMIX_PAYLEN = 16
+DESKMIX_PAYVER = 1
+DESKMIX_FLAGS = 0
+DESKMIX_F_COMPACT = 1
+DESKMIX_F_MUTED = 2
+DESKMIX_F_INIT = 0x80
+DESKMIX_CH3 = 1
+DESKMIX_PRE_L = 2
+DESKMIX_PRE_R = 3
+DESKMIX_PRE_LVL = 4
+
+
+def deskmix(compact=False, muted=False, ch3=2, pre_l=80, pre_r=80, pre_lvl=80, init=True):
+    """A Mixer Sticky App payload accepted by dm_check_pay."""
+    if ch3 not in (2, 3, 4, 9):
+        raise DiaError("ch3 %d" % ch3)
+    for nm, v in (("pre_l", pre_l), ("pre_r", pre_r), ("pre_lvl", pre_lvl)):
+        if not (0 <= v <= 100):
+            raise DiaError("%s %d" % (nm, v))
+    p = bytearray(DESKMIX_PAYLEN)
+    p[DESKMIX_FLAGS] = ((DESKMIX_F_COMPACT if compact else 0) |
+                        (DESKMIX_F_MUTED if muted else 0) |
+                        (DESKMIX_F_INIT if init else 0))
+    p[DESKMIX_CH3] = ch3
+    p[DESKMIX_PRE_L] = pre_l
+    p[DESKMIX_PRE_R] = pre_r
+    p[DESKMIX_PRE_LVL] = pre_lvl
+    return bytes(p)
+
+
+def parse_deskmix(p):
+    """Decode Mixer Sticky App payload v1, enforcing dm_check_pay rules."""
+    p = bytes(p)
+    if len(p) != DESKMIX_PAYLEN:
+        raise DiaError("%d bytes, not %d" % (len(p), DESKMIX_PAYLEN))
+    fl = p[DESKMIX_FLAGS]
+    if not (fl & DESKMIX_F_INIT):
+        raise DiaError("no INIT mark")
+    if fl & ~(DESKMIX_F_INIT | DESKMIX_F_COMPACT | DESKMIX_F_MUTED):
+        raise DiaError("unknown flag bits 0x%02X" % fl)
+    if p[DESKMIX_CH3] not in (2, 3, 4, 9):
+        raise DiaError("ch3 %d" % p[DESKMIX_CH3])
+    for nm, idx in (("pre_l", DESKMIX_PRE_L), ("pre_r", DESKMIX_PRE_R),
+                    ("pre_lvl", DESKMIX_PRE_LVL)):
+        if p[idx] > 100:
+            raise DiaError("%s %d" % (nm, p[idx]))
+    return {"compact": bool(fl & DESKMIX_F_COMPACT),
+            "muted": bool(fl & DESKMIX_F_MUTED),
+            "ch3": p[DESKMIX_CH3],
+            "pre_l": p[DESKMIX_PRE_L],
+            "pre_r": p[DESKMIX_PRE_R],
+            "pre_lvl": p[DESKMIX_PRE_LVL]}
+
+
+# --- Desk CD Sticky App payload v1 (SPEC.md 110.18.3) ------------------------
+DESKCD_PAYLEN = 16
+DESKCD_PAYVER = 1
+DESKCD_FLAGS = 0
+DESKCD_F_COMPACT = 1
+DESKCD_F_REPEAT = 2
+DESKCD_F_AMBER = 4
+DESKCD_F_INIT = 0x80
+DESKCD_VOL = 1
+
+
+def deskcd(compact=False, repeat=False, amber=False, vol=78, init=True):
+    """A Desk CD Sticky App payload accepted by dk_check_pay."""
+    if not (0 <= vol <= 100):
+        raise DiaError("vol %d" % vol)
+    p = bytearray(DESKCD_PAYLEN)
+    p[DESKCD_FLAGS] = ((DESKCD_F_COMPACT if compact else 0) |
+                       (DESKCD_F_REPEAT if repeat else 0) |
+                       (DESKCD_F_AMBER if amber else 0) |
+                       (DESKCD_F_INIT if init else 0))
+    p[DESKCD_VOL] = vol
+    return bytes(p)
+
+
+def parse_deskcd(p):
+    """Decode Desk CD Sticky App payload v1, enforcing dk_check_pay rules."""
+    p = bytes(p)
+    if len(p) != DESKCD_PAYLEN:
+        raise DiaError("%d bytes, not %d" % (len(p), DESKCD_PAYLEN))
+    fl = p[DESKCD_FLAGS]
+    if not (fl & DESKCD_F_INIT):
+        raise DiaError("no INIT mark")
+    if fl & ~(DESKCD_F_INIT | DESKCD_F_COMPACT | DESKCD_F_REPEAT | DESKCD_F_AMBER):
+        raise DiaError("unknown flag bits 0x%02X" % fl)
+    if p[DESKCD_VOL] > 100:
+        raise DiaError("vol %d" % p[DESKCD_VOL])
+    return {"compact": bool(fl & DESKCD_F_COMPACT),
+            "repeat": bool(fl & DESKCD_F_REPEAT),
+            "amber": bool(fl & DESKCD_F_AMBER),
+            "vol": p[DESKCD_VOL]}
+
+
 def stiknote_wrap(body, w=STIKNOTE_TW, wb=STIKNOTE_BTW):
     """sntext.inc's WALK, mirrored: the body - its lines, or a str of them -
     cut into visual lines. A paragraph that does not fit breaks after its
@@ -1215,6 +1312,22 @@ def selfcheck():
        == APPT_REMIND | APPT_FIRED | APPT_SNOOZED, "flags bits 2 and 3")
     ok(d2["snooze"] == {"date": [2026, 10, 13], "time": 1265},
        "the slot reads back beside the snoozed appointment")
+
+    dm = deskmix(compact=True, muted=True, ch3=3, pre_l=72, pre_r=64, pre_lvl=72)
+    pm = parse_deskmix(dm)
+    ok(pm["compact"] and pm["muted"] and pm["ch3"] == 3
+       and pm["pre_l"] == 72 and pm["pre_r"] == 64 and pm["pre_lvl"] == 72,
+       "deskmix payload round-trips cleanly")
+    refuses(lambda: parse_deskmix(bytes(16)), "deskmix with no INIT mark")
+    refuses(lambda: parse_deskmix(deskmix(ch3=2)[:1] + bytes([7]) + bytes(14)),
+            "deskmix with invalid ch3")
+
+    dc = deskcd(compact=True, repeat=True, amber=True, vol=64)
+    pc = parse_deskcd(dc)
+    ok(pc["compact"] and pc["repeat"] and pc["amber"] and pc["vol"] == 64,
+       "deskcd payload round-trips cleanly")
+    refuses(lambda: parse_deskcd(bytes(16)), "deskcd with no INIT mark")
+    refuses(lambda: parse_deskcd(bytes([0x80, 101]) + bytes(14)), "deskcd with vol > 100")
 
     # Sticky Note (SPEC.md 110.13): the payload v2 round trip and refusals
     sp = stiknote("NOTE0002.TXT", {"NOTE0002.TXT": 1, "SHOP": 4,

@@ -239242,6 +239242,305 @@ Wire-downloadable (`make deskcalc` -> `build/deskcalc.o88`, `make deskcalc-wpk`
 | `THEWIRE.O88` Sticky App delta (§92.17.3) | 12,269 resident (+116, 19 under 12,288), 1,344 `.modc` (+83), 10,432 packed (+0 clusters) |
 | kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
 
+### 110.17 Desk Mixer (`apps/deskmix/`)
+
+The fifth Sticky App — a compact, single-card hardware mixer widget pinned
+directly to the desktop beside other windows with no dock tile and **zero idle
+redraws**. It ships exclusively as a Wire-downloadable Sticky App (`DESKMIX.O88`
+and `DESKMIX.WPK` with `--home STIKAPPS`, §92.17.3), omitted from the system
+floppies, built on the shared Sticky App library (`STIK_LIB`, `STIK_DESKONLY`,
+`STIK_VARFACE`, §110.15), with state in `SYSTEM\APPDATA\DESKMIX.DAT`. Label
+prefix `dm_` (art include `dmart_`). No CD transport panel or CD/MIX tab strip is
+built. Its program name is `Desk Mixer`, never `Mixer`: that is `MIXER.O88`'s, and
+the program name is what `stik_single` (§110.5.2) and the Sticky Apps menu's
+census match, so a shared one would refuse the widget while the full Mixer runs
+and let the menu close the full Mixer. The window title, card and name tag say
+`Mixer`.
+
+```
+apps/deskmix/deskmix.asm    header, icon, card, payload, bss, entry, menus, keys, drag, wake launch
+apps/deskmix/dmmix.inc      SOUND.DRV polling, stereo ratio scaling, mute/unmute, zero-idle tick
+apps/deskmix/dmdraw.inc     1- or 4-plane RAM composer (BLITP / BLIT1), desktop ground sampler,
+                            Full / Compact layouts, incremental redraws, hit-test
+tools/os88dmart.py          host art generator -> build/dmart.inc (5x7 small caps + northeast arrow)
+```
+
+#### 110.17.1 Layouts, sizes and appearance
+
+ONE card (`STIK_FACE_W` = 192 px, 24 cells; outer frame 194 px, default
+`STIK_RIGHT` = 240). Height changes via `STIK_VARFACE` (`stik_resize`) when
+toggling **Compact** mode on TALL/MID; CGA (`COMPACT`) always shows the
+single-row bar:
+
+| layout | screen class | Full (Master, Wave, 3rd ch + Mute/Mixer) | Compact (Master + `[M]` + track + pct) |
+|---|---|---:|---:|
+| TALL | VGA (>= 400 rows) | 192 x 104 (outer 194 x 120) | 192 x 30 (outer 194 x 46) |
+| MID | EGA / Hercules (300..399) | 192 x 87 (outer 194 x 101) | 192 x 28 (outer 194 x 42) |
+| COMPACT | CGA (< 300 rows) | — (always Compact) | 192 x 27 (outer 194 x 41) |
+
+- **Skeuomorphic hardware face:** bevelled light-grey chassis (`CLGRAY` with
+  `CWHITE` top-left highlight and `CDGRAY` bottom-right shadow, 1px rounded
+  corners sampling the desktop ground; crisp white with black border on 1bpp
+  adapters), recessed horizontal rails with 5 engraved tick marks (0%, 25%, 50%,
+  75%, 100%), 9 px bevelled ridged thumbs, right-aligned percentage labels, and
+  3D bevelled `[ Mute ]` (bright red `CLRED` with `CWHITE` text when muted,
+  inverted black/white on 1bpp) and `[ Mixer ↗ ]` buttons.
+- **Keyboard focus:** in Full mode a 3 px black wedge at `x = 3..5` points at the
+  focused slider's label (`dm_sel`, §110.17.4), so the arrow keys' target is
+  visible on every adapter.
+- **Unavailable state:** when `SOUND.DRV` is absent or reports no hardware mixer
+  (`dm_mask == 0`), the chassis renders `NO SOUND MIXER` / `LOAD SOUND.DRV` with
+  greyed buttons and remains draggable as a desk widget. A greyed button's frame,
+  shadow and caption all take `LC_DIS` (§47 rule 2): `CDGRAY` on colour, the 50%
+  checkerboard on 1bpp (rule 3). The `LOAD SOUND.DRV` hint is an instruction,
+  not a control, and stays solid black on 1bpp (`LC_BSH`'s ink).
+
+#### 110.17.2 Drawing, art generator and zero idle redraws
+
+- **`tools/os88dmart.py`** generates `build/dmart.inc` deterministically from
+  pure Python: 42 5x7 small-caps glyphs (`A`–`Z`, `0`–`9`, space, `%`, `/`, `-`,
+  `.`, and northeast arrow `↗` mapped to `^`). `--selfcheck` verifies 5x7 bounds,
+  uniqueness, and determinism.
+- **Every pixel composed once** (`dmdraw.inc`), inheriting Desk Calculator's
+  XT optimizations (§110.16.2): slabs up to 36 rows composed in `dm_band` (3,456 B
+  for 4 planes x 24 bytes x 36 rows) and committed with ONE `OSAPI_GFX_BLITP`
+  (`DI | 4000h`) or ONE `OSAPI_GFX_BLIT1`. `dm_rect` walks all planes and rows
+  in one call; `dm_mblk` splits a 5x7 glyph across 2 byte columns once before
+  walking planes; `dm_pcard` composes and blits only the byte columns touched by
+  `[stik_dmg]`.
+- **Incremental redraw & zero idle redraws:**
+  - Dragging or stepping a slider redraws ONLY that slider's track + percentage
+    (`x = 48..183` on Full, `69..183` on Compact: 1 narrow card region), and is
+    a complete no-op when the pointer stays within the same integer percentage.
+  - Pressing/releasing a button redraws ONLY that button's columns (1 narrow
+    region).
+  - Moving the keyboard focus (`Up`/`Down`/`Tab`, or pressing another slider)
+    redraws ONLY the wedge + label columns (`x = 0..42`) of the three rows
+    (`dm_focus`: 1 narrow region, 2 blits, what the old and new rows cost
+    apart); an unchanged focus draws nothing.
+  - Toggling Mute on Compact redraws `[M]` + track + pct together in **1 blit**;
+    on Full/MID, Master row + Mute button schedule 2 narrow draws.
+  - `dm_tick` (`STIK_ONTICK`) polls `SOUND.DRV` every ~2 s (`STIK_TICKS`); when
+    nothing changed externally, it returns immediately with **zero drawing
+    calls** (`17,264`–`17,266` cycles = `3.62 ms` on 4.77 MHz XT, **0 blits**).
+    During a slider drag it polls nothing and answers CF = 1, so a save owed
+    to `DESKMIX.DAT` waits for the drag to end rather than freezing the thumb
+    for seconds of disk (§110.6).
+
+#### 110.17.3 Hardware mixer control, mute and full Mixer launch
+
+- **Channels:** Slot 0 = Master (`0`), Slot 1 = Wave / PCM (`1`), Slot 2 = user-
+  selectable (`2` FM default, `3` CD, `4` Line, `9` Aux B, falling back to FM if
+  absent from `SNDV_MIXINFO`'s mask). Smooth 0..100 positions are preserved during
+  drags across quantized hardware steps while preserving stereo L/R ratio from
+  the drag-start baseline (`dm_scale`, §34.15).
+- **Mute:** saves current Master L/R pair and smooth level into `DESKMIX.DAT`
+  (`DMP_PRE_L/R/LVL`), writes `(0, 0)` to Master, and sets `DMF_MUTED`; unmuting
+  restores the exact pre-mute L/R pair. External non-zero writes to Master clear
+  `DMF_MUTED` on the next poll.
+- **Every gesture reads the hardware first.** Mute (button, `M`, menu), a key
+  step (`Left`/`Right`/`-`/`+`/`Home`/`End`) and a slider press run `dm_sync`,
+  `dm_tick`'s poll and its repaint of whatever changed, before acting, so they
+  act on the level as it is now (for instance one just set in `MIXER.O88` or the
+  menu-bar popup), not as the last ~2 s beat saw it. That costs 5 driver calls,
+  about the idle poll's 3.6 ms. Choosing a 3rd channel repaints through the same
+  path: the new channel's row whole, the other rows and Mute from the poll's
+  dirty bits, and the whole card if the mask changed.
+- **Open Full Mixer (`[ Mixer ↗ ]`):** defers via `OSAPI_WM_WAKE` (`dm_wake`)
+  so the gfx lock is free (§21.5), scans fixed disks then removable volumes for
+  `APPS\MIXER.O88` (or root `MIXER.O88`), and starts it with `OSAPI_PKG_START`.
+
+#### 110.17.4 Menus and keys
+
+Menus while the widget owns the bar: **Mixer** (`Mute  M`, `Open Full Mixer...  O`,
+`Close`), **Channel** (`FM / MIDI`, `CD`, `Line`, `Aux B` — greyed when unavailable
+or Compact), **View** (`Compact  C` — greyed on CGA). About is a toast. While no
+mixer answers (`dm_mask == 0`) the `[ Mixer ↗ ]` button is greyed, and so are
+`Mute` and `Open Full Mixer...`; `M`, `O` and `Enter` do nothing (§47).
+
+| key | action |
+|---|---|
+| `Up` / `Down` / `Tab` | cycle focused slider (Full mode; the wedge left of its label moves) |
+| `Left` / `Right` | step focused slider `-5%` / `+5%` |
+| `-` / `+` (`=`) | fine step `-1%` / `+1%` |
+| `Home` / `End` | set focused slider to `0%` / `100%` |
+| `M` | toggle Master Mute |
+| `C` | toggle Compact view (TALL/MID) |
+| `O` / `Enter` | launch full `MIXER.O88` |
+| `Esc` | hand menu bar back to Locator |
+
+#### 110.17.5 State file (`SYSTEM\APPDATA\DESKMIX.DAT`), payload v1
+
+| off | size | field |
+|---|---|---|
+| +0 | 1 | `DMP_FLAGS`: bit 0 `DMF_COMPACT`, bit 1 `DMF_MUTED`, bit 7 `DMF_INIT` |
+| +1 | 1 | `DMP_CH3`: 3rd channel ID (`2` FM, `3` CD, `4` Line, `9` Aux B) |
+| +2 | 1 | `DMP_PRE_L`: saved pre-mute Master left (0..100, default 80) |
+| +3 | 1 | `DMP_PRE_R`: saved pre-mute Master right (0..100, default 80) |
+| +4 | 1 | `DMP_PRE_LVL`: saved pre-mute Master smooth level (0..100, default 80) |
+| +5 | 11 | reserved (0, trimmed on save) |
+
+#### 110.17.6 Where it ships and what it costs
+
+Wire-downloadable (`make deskmix` -> `build/deskmix.o88`, `make deskmix-wpk`
+-> `build/DESKMIX.WPK` with `--home STIKAPPS`). Omitted from system floppies.
+**Zero kernel bytes.** Measured sizes:
+
+| artefact | bytes |
+|---|---:|
+| `deskmix.bin` (unpacked image, incl. 357 B art + 288 B prefix + `STIK_LIB` block) | 8,000 |
+| bss (incl. 3,456 B 4-plane composer band) | 3,776 (11,776 B total: 11.5 KB claim) |
+| `DESKMIX.O88` (LZB+E8 packed on disk: 12 clusters of 512 B) | 5,681 |
+| `DESKMIX.WPK` (Wire archive, `--home STIKAPPS`) | 5,777 |
+| kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
+
+Measured on MartyPC at **4.77 MHz** (`4,772,727 Hz`, cycle-accurate CPU breakpoints
+on `dm_onkey`, `dm_pcard`, `dm_tick` and kernel `OSAPI_GFX_BLIT*`):
+
+| operation | VGA TALL 4bpp (192x104) | Hercules MID 1bpp (192x87) | CGA COMPACT 1bpp (192x27) |
+|---|---:|---:|---:|
+| Slider step reaction (`dm_onkey` total) | 250,088 cyc (52.4 ms) | 143,636 cyc (30.1 ms) | 136,347 cyc (28.6 ms) |
+| Slider step paint (`dm_pcard`) | 202,132 cyc (42.4 ms) | 98,118 cyc (20.6 ms) | 86,754 cyc (18.2 ms) |
+| Mute toggle reaction (`dm_onkey` total) | 478,771 cyc (100.3 ms) | 247,539 cyc (51.9 ms) | 190,247 cyc (39.9 ms) |
+| Full / Compact card paint (`dm_pcard`) | 313.1 ms / 100.9 ms | 128.2 ms / 43.2 ms | — / 42.9 ms |
+| Idle poll (`dm_tick`, **0 blits**) | 17,264 cyc (3.62 ms) | 17,266 cyc (3.62 ms) | 17,266 cyc (3.62 ms) |
+
+Both reaction rows include the gesture's `dm_sync` (§110.17.3), one idle poll
+of about 17,300 cycles. Against the same build without the focus wedge and the
+greyed button frame (§110.17.1), the step and Compact paints are unchanged and
+a Full card paint costs 3,312 cycles (0.7 ms) more on Hercules and 6,912
+(1.4 ms) more on VGA. A timer tick of about 4,200 cycles that lands inside a
+measured window moves a figure by about 0.9 ms between runs: the CGA step and
+mute paints here carry one that the comparison run did not.
+
+### 110.18 Desk CD (`apps/deskcd/`)
+
+Desktop CD audio remote (`DESKCD.O88`, `DESKCD.WPK`), a Wire-downloadable
+`STIK_WIDGET` sibling to CDRack (§119) built on `STIK_LIB` + `STIK_VARFACE`
+(`DESK.DRV` §110.15) with Desk Calculator's XT RAM-composer optimizations
+(§110.16.2). Label prefix `dk_`.
+
+#### 110.18.1 Driver boundary and honest degraded states
+
+All drive access runs in the UI task via `OSAPI_DRV_CALL` (`BH = DRVC_CD`,
+`drivers/cdrom/cdpkg.inc`): `CDV_IDENT`, `CDV_DISC` (cached per media
+generation), `CDV_STATUS`, `CDV_PLAY`, `CDV_PAUSE`, `CDV_RESUME`, `CDV_STOP`,
+`CDV_EJECT`, and `CDV_VOLUME`. Zero port I/O in the package; runs above 1 MB
+with `OS88_HIGH | OS88_HIGHMEM`.
+
+- No `CDROM.DRV` loaded -> LCD shows `NO CD DRIVER`; transport and volume disabled.
+- Empty tray -> `NO DISC`; only Eject stays enabled.
+- Data disc (first track is data and 0 audio tracks) -> `DATA DISC`; only Eject active.
+- Drive reports `CDE_NOAUDIO` (e.g. QEMU ATAPI `cdromsim`) on `CDV_STATUS` when
+  playing/starting -> `NO CD AUDIO`. While `CDS_IDLE`, `dk_poll` still asks
+  `CDV_STATUS`, so a play CDRack started is adopted (track, time, Pause and
+  Stop); a `CDE_NOAUDIO` answer there falls back to `CDV_DISC`'s media
+  generation, so a recognized audio TOC stays visible until Play or a tray
+  change. A `CDS_IDLE` answer during a play (a stop from elsewhere, or a
+  completion another poller read first) clears the time and the play as Desk
+  CD's own, so it does not wrap for Repeat.
+- Drive not ready or not answering -> `DRIVE ERROR`. The probe runs again only
+  every 15th beat (`DK_ERRN`, ~30 s) or at once on Eject: a not-ready drive
+  holds `cd_cmd` ~15 s and a silent one 20 s (`CD_CMD_T`) on the UI task with
+  the gfx lock held, so a probe every 2 s beat would leave the desktop frozen
+  most of the time.
+
+#### 110.18.2 Layout, themes, and incremental redraw
+
+Fixed 176 px client width (`STIK_FACE_W 176`, frame `178` px):
+
+- **TALL (`176x104` client, `vid_h >= 400`)**: top dark LCD bezel (`Green` or
+  `Amber` theme on VGA/EGA; inverted on 1bpp) showing `TRK XX/YY`, `R`, `MM:SS`,
+  7x7 status marker, and clickable progress/seek bar; 5 transport buttons
+  (`Prev`, `Play/Pause`, `Stop`, `Next`, `Eject` — 11x11 icons from
+  `tools/os88dkart.py`); bottom `VOL` slider rail and `XX%`.
+- **MID (`176x90` client, `300 <= vid_h < 400`)**: same LCD + 5 buttons + `VOL`
+  strip sized cleanly for 350/348-line EGA and Hercules.
+- **COMPACT (`176x56` client, `vid_h < 300`; `View -> Compact` gives the same
+  face on TALL at `176x58` and on MID at `176x56`)**:
+  single-row `TRK XX/YY MM:SS` readout + `[R]` Repeat toggle + `[↗]` open
+  `CDRACK.O88` button over 5 compact 9x9 transport buttons (volume adjusted via
+  the `+`/`-` keys only; the `CD` menu has no volume item).
+
+A disabled transport button's frame, shadow and icon all take `LC_DIS` (§47
+rule 2): `CDGRAY` on colour, the 50% checkerboard on 1bpp (rule 3), as Desk
+Mixer's greyed buttons (§110.17.1). `VOL`, its rail and `--%` take it too when
+the drive has no volume control.
+
+`apps/deskcd/dkdraw.inc` composes rectangles (`dk_rect`) and glyphs/icons
+(`dk_mblk`/`dk_mblk16`) into the 3,344 B `dk_band` buffer (`22x38x4`) and
+flushes column-clipped `OSAPI_GFX_BLIT1` slabs (`dk_draw_lcd`, `dk_draw_secs`,
+`dk_draw_btn`, `dk_draw_vol`, `dk_rall`) while preserving `ES = KERNEL_SEG`
+across callbacks. What changed decides the region: `dk_snap` records the face
+before a poll or a transport action and `dk_refresh` compares after it. A
+state or volume-control change repaints the card. A play change repaints the
+LCD (`x = 8..167`, inside the glass's fixed edge columns) plus Play and Stop. A
+volume change repaints the slider row, and a track change repaints the LCD. A
+seconds-only change (`dk_draw_secs`) repaints just the `MM:SS` cells, plus the
+progress fill's columns between the old and new widths when the bar moved (1 px
+or less a second on a track over 150 s). Repeat in Full repaints only the LCD's
+`R` cell. Play, Stop, Prev, Next, Eject and a seek take the same comparison, so
+none of them repaints the whole card unless the state changed.
+
+#### 110.18.3 Idle budget and state persistence (`DESKCD.DAT`)
+
+When `dk_play` is `CDS_IDLE` or `CDS_PAUSED`, `dk_tick` skips redraws (`0 blits`)
+and lets `STIK_LIB` tick at idle cadence; when `CDS_PLAYING`, `stik_nx`
+schedules updates at 18 ticks (~1 s), redrawing the LCD on a track change and
+only the `MM:SS` cells (and the bar's moved columns) on a seconds change
+(§110.18.2). A Play, Resume, track change or seek brings the next beat to 18 ticks
+out at once (`dk_soon`). Every redraw goes through `stik_redrawr`, clipped to
+what shows: an overlapped widget still draws its visible part, so no change is
+lost to a covered corner.
+
+State persists in `SYSTEM/APPDATA/DESKCD.DAT` (`DKP_LEN = 16`, version 1):
+compact flag, repeat flag, amber LCD theme, and saved window position.
+`DKP_VOL` holds the last level Desk CD set, written with the next save for
+another reason; it is not applied, because the drive owns its volume (CDRack
+sets it too), so a volume change marks no save. Opening `CDRACK.O88` (`o` key,
+`[↗]`, or `CD -> Open CDRack...`) posts `OSAPI_WM_WAKE` so `dk_wake` launches
+it via `OSAPI_PKG_START`.
+
+#### 110.18.4 Where it ships and what it costs
+
+Wire-downloadable (`make deskcd` -> `build/deskcd.o88`, `make deskcd-wpk`
+-> `build/DESKCD.WPK` with `--home STIKAPPS`). Omitted from system floppies.
+**Zero kernel bytes.** Measured sizes:
+
+| artefact | bytes |
+|---|---:|
+| `deskcd.bin` (unpacked image, incl. 643 B art + 288 B prefix + `STIK_LIB` block) | 9,152 |
+| bss (incl. 3,344 B 4-plane composer band) | 3,904 (13,056 B total: 13.0 KB claim) |
+| `DESKCD.O88` (LZB+E8 packed on disk: 13 clusters of 512 B) | 6,430 |
+| `DESKCD.WPK` (Wire archive, `--home STIKAPPS`) | 6,526 |
+| kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
+
+Measured on MartyPC at **4.77 MHz** (`4,772,727 Hz`, cycle-accurate CPU breakpoints
+on `dk_onkey`, `dk_pcard`, `dk_tick` and kernel `OSAPI_GFX_BLIT*`):
+
+| operation | VGA TALL 4bpp (176x104) | Hercules MID 1bpp (176x90) | CGA COMPACT 1bpp (176x56) |
+|---|---:|---:|---:|
+| Repeat toggle reaction (`dk_onkey` total) | 171,407 cyc (35.9 ms) | 100,481 cyc (21.1 ms) | 154,487 cyc (32.4 ms) |
+| Repeat toggle paint (`dk_pcard`, Full: the `R` cell only) | 150,252 cyc (31.5 ms, 3 blits) | 81,806 cyc (17.1 ms, 1 blit) | 127,626 cyc (26.7 ms, 1 blit) |
+| Seconds-only update while playing (`dk_tick` total / `dk_pcard`) | 170,835 cyc (35.8 ms) / 32.0 ms (3 blits) | 97,867 cyc (20.5 ms) / 17.3 ms (1 blit) | 113,617 cyc (23.8 ms) / 19.8 ms (1 blit) |
+| Full / Compact card paint (`dk_pcard`) | 343.6 ms (5 blits) / 285.6 ms (4 blits) | 124.5 ms (4 blits) / 119.1 ms (3 blits) | — / 119.8 ms (3 blits) |
+| Idle poll (`dk_tick`, **0 blits**) | 2,426 cyc (0.51 ms) | 2,421 cyc (0.51 ms) | 2,429 cyc (0.51 ms) |
+
+The blit counts are hits on the `OSAPI_GFX_BLIT*` entries. On VGA a one-slab
+paint counts 3: the slab's blit and two fixed hits that every 4bpp paint makes,
+`dk_mode`'s `OSAPI_GFX_BLITP` probe among them. On 1bpp it counts 1.
+
+The seconds row is measured with no CD driver. `dk_secs` is poked, so the
+poll's `dk_disc` makes the change a seconds-only one, and it gets the same
+`MM:SS` rect a playing disc gets while the bar holds. A beat where the bar
+moves adds one more narrow paint, about the same cost again (estimate).
+
+A transport action has no measurement, because MartyPC has no CD drive. These
+figures are estimates from the rows above. Next or Prev repaints the LCD in one
+paint, no more than the old whole-LCD Repeat paint (100.2 ms on VGA).
+Play/Pause adds the Play and Stop buttons, about 170 ms on VGA. Before this
+change every action repainted the whole card (343.6 ms).
+
 ## 111. TIMER — the stopwatch (`apps/timer/timer.asm`)
 
 The kernel's Timer kind (§14) as a package since §14.8: `TIMER.O88`, in
