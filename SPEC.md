@@ -239242,7 +239242,7 @@ Wire-downloadable (`make deskcalc` -> `build/deskcalc.o88`, `make deskcalc-wpk`
 | `THEWIRE.O88` Sticky App delta (§92.17.3) | 12,269 resident (+116, 19 under 12,288), 1,344 `.modc` (+83), 10,432 packed (+0 clusters) |
 | kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
 
-### 110.17 Mixer (`apps/deskmix/`)
+### 110.17 Desk Mixer (`apps/deskmix/`)
 
 The fifth Sticky App — a compact, single-card hardware mixer widget pinned
 directly to the desktop beside other windows with no dock tile and **zero idle
@@ -239251,7 +239251,11 @@ and `DESKMIX.WPK` with `--home STIKAPPS`, §92.17.3), omitted from the system
 floppies, built on the shared Sticky App library (`STIK_LIB`, `STIK_DESKONLY`,
 `STIK_VARFACE`, §110.15), with state in `SYSTEM\APPDATA\DESKMIX.DAT`. Label
 prefix `dm_` (art include `dmart_`). No CD transport panel or CD/MIX tab strip is
-built.
+built. Its program name is `Desk Mixer`, never `Mixer`: that is `MIXER.O88`'s, and
+the program name is what `stik_single` (§110.5.2) and the Sticky Apps menu's
+census match, so a shared one would refuse the widget while the full Mixer runs
+and let the menu close the full Mixer. The window title, card and name tag say
+`Mixer`.
 
 ```
 apps/deskmix/deskmix.asm    header, icon, card, payload, bss, entry, menus, keys, drag, wake launch
@@ -239309,6 +239313,9 @@ single-row bar:
   - `dm_tick` (`STIK_ONTICK`) polls `SOUND.DRV` every ~2 s (`STIK_TICKS`); when
     nothing changed externally, it returns immediately with **zero drawing
     calls** (`17,264`–`17,266` cycles = `3.62 ms` on 4.77 MHz XT, **0 blits**).
+    During a slider drag it polls nothing and answers CF = 1, so a save owed
+    to `DESKMIX.DAT` waits for the drag to end rather than freezing the thumb
+    for seconds of disk (§110.6).
 
 #### 110.17.3 Hardware mixer control, mute and full Mixer launch
 
@@ -239321,6 +239328,14 @@ single-row bar:
   (`DMP_PRE_L/R/LVL`), writes `(0, 0)` to Master, and sets `DMF_MUTED`; unmuting
   restores the exact pre-mute L/R pair. External non-zero writes to Master clear
   `DMF_MUTED` on the next poll.
+- **Every gesture reads the hardware first.** Mute (button, `M`, menu), a key
+  step (`Left`/`Right`/`-`/`+`/`Home`/`End`) and a slider press run `dm_sync`,
+  `dm_tick`'s poll and its repaint of whatever changed, before acting, so they
+  act on the level as it is now (for instance one just set in `MIXER.O88` or the
+  menu-bar popup), not as the last ~2 s beat saw it. That costs 5 driver calls,
+  about the idle poll's 3.6 ms. Choosing a 3rd channel repaints through the same
+  path: the new channel's row whole, the other rows and Mute from the poll's
+  dirty bits, and the whole card if the mask changed.
 - **Open Full Mixer (`[ Mixer ↗ ]`):** defers via `OSAPI_WM_WAKE` (`dm_wake`)
   so the gfx lock is free (§21.5), scans fixed disks then removable volumes for
   `APPS\MIXER.O88` (or root `MIXER.O88`), and starts it with `OSAPI_PKG_START`.
@@ -239329,7 +239344,9 @@ single-row bar:
 
 Menus while the widget owns the bar: **Mixer** (`Mute  M`, `Open Full Mixer...  O`,
 `Close`), **Channel** (`FM / MIDI`, `CD`, `Line`, `Aux B` — greyed when unavailable
-or Compact), **View** (`Compact  C` — greyed on CGA). About is a toast.
+or Compact), **View** (`Compact  C` — greyed on CGA). About is a toast. While no
+mixer answers (`dm_mask == 0`) the `[ Mixer ↗ ]` button is greyed, and so are
+`Mute` and `Open Full Mixer...`; `M`, `O` and `Enter` do nothing (§47).
 
 | key | action |
 |---|---|
@@ -239361,10 +239378,10 @@ Wire-downloadable (`make deskmix` -> `build/deskmix.o88`, `make deskmix-wpk`
 
 | artefact | bytes |
 |---|---:|
-| `deskmix.bin` (unpacked image, incl. 357 B art + 288 B prefix + `STIK_LIB` block) | 7,856 |
-| bss (incl. 3,456 B 4-plane composer band) | 3,776 (11,632 B total: 11.5 KB claim) |
-| `DESKMIX.O88` (LZB+E8 packed on disk: 11 clusters of 512 B) | 5,572 |
-| `DESKMIX.WPK` (Wire archive, `--home STIKAPPS`) | 5,668 |
+| `deskmix.bin` (unpacked image, incl. 357 B art + 288 B prefix + `STIK_LIB` block) | 7,920 |
+| bss (incl. 3,456 B 4-plane composer band) | 3,776 (11,696 B total: 11.5 KB claim) |
+| `DESKMIX.O88` (LZB+E8 packed on disk: 11 clusters of 512 B) | 5,613 |
+| `DESKMIX.WPK` (Wire archive, `--home STIKAPPS`) | 5,709 |
 | kernel (`kern_big`, `kern_small`, `kern_emu`, `kern_mega`) | **+0** |
 
 Measured on MartyPC at **4.77 MHz** (`4,772,727 Hz`, cycle-accurate CPU breakpoints
@@ -239377,6 +239394,10 @@ on `dm_onkey`, `dm_pcard`, `dm_tick` and kernel `OSAPI_GFX_BLIT*`):
 | Mute toggle reaction (`dm_onkey` total) | 461,491 cyc (96.7 ms) | 230,125 cyc (48.2 ms) | 168,615 cyc (35.3 ms) |
 | Full / Compact card paint (`dm_pcard`) | 311.6 ms / 100.1 ms | 127.5 ms / 43.2 ms | — / 42.9 ms |
 | Idle poll (`dm_tick`, **0 blits**) | 17,264 cyc (3.62 ms) | 17,266 cyc (3.62 ms) | 17,266 cyc (3.62 ms) |
+
+The two reaction rows were measured before the gesture's `dm_sync` (§110.17.3).
+It adds one idle poll to each, an estimated ~17,300 cycles (about 3.6 ms), not
+yet remeasured. The paint rows do not change.
 
 ### 110.18 Desk CD (`apps/deskcd/`)
 

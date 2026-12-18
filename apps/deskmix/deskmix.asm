@@ -22,7 +22,9 @@
 %include "os88api.inc"
 %include "sndpkg.inc"
 
-    OS88_HEADER 'Mixer', dm_entry, OS88_F_ICON | OS88_F_DESK | OS88_F_STIK, OS88_HIGH | OS88_HIGHMEM
+; The program name is the singleton's and the Sticky Apps menu's key (SPEC.md
+; 110.5.2): it must not be 'Mixer', which is MIXER.O88's. The face says Mixer.
+    OS88_HEADER 'Desk Mixer', dm_entry, OS88_F_ICON | OS88_F_DESK | OS88_F_STIK, OS88_HIGH | OS88_HIGHMEM
 
 ; 16x16 desktop icon (also STIK_ICON for boot-failure fallback row, 110.4):
 ; compact hardware unit with three horizontal faders.
@@ -298,6 +300,7 @@ dm_oncard:
     cmp al, DM_H_MUTE
     jae .btn
     ; Slider hit (AL = 0..2): verify channel exists in dm_mask
+    call dm_sync                ; the press acts on the level as it is now
     push cx
     mov bx, ax
     xor bh, bh
@@ -382,11 +385,14 @@ dm_oncardup:
 ; Full MIXER.O88 launch via W_ONWAKE (OSAPI_PKG_START requires gfx lock FREE)
 ; =============================================================================
 dm_open_mixer:
+    cmp word [dm_mask], 0
+    je .x                       ; no mixer: the button is greyed, so is this
     push bx
     mov byte [dm_openq], 1
     mov bx, [dm_win]
     call OSAPI_WM_WAKE
     pop bx
+.x:
     ret
 
 dm_wake:
@@ -625,6 +631,7 @@ dm_onkey:
 .k_p1:
     mov cl, 1
 .step:
+    call dm_sync                ; step from the level as it is now
     call dm_cur_slot            ; BL = active slot 0..2
     mov al, [dm_lvl + bx]
     cbw
@@ -643,10 +650,12 @@ dm_onkey:
     call dm_key_apply
     jmp short .out
 .k_home:
+    call dm_sync
     xor dl, dl
     call dm_key_apply
     jmp short .out
 .k_end:
+    call dm_sync
     mov dl, 100
     call dm_key_apply
     jmp short .out
@@ -714,7 +723,14 @@ dm_set_ch3:                     ; AL = channel ID (2, 3, 4, 9)
     mov [KAP + DMP_CH3], al
     call stik_touch
     mov word [dm_hw + 4], 0xFFFF
-    call dm_fetch
+    mov ax, [dm_mask]
+    mov [dm_oldmask], ax
+    call dm_fetch               ; AH = dirty bits, as dm_tick's poll
+    and ah, ~4 & 0FFh           ; slot 2's whole row is redrawn below
+    call dm_poll_ah             ; the other rows, Mute, or a new mask
+    mov ax, [dm_mask]
+    cmp ax, [dm_oldmask]
+    jne .x                      ; the whole card was repainted
     call dm_menulive
     ; Redraw slot 2 row (label + slider + pct)
     mov si, [dm_lp]
@@ -762,11 +778,14 @@ dm_menulive:
 .m_set:
     mov [dm_mi_mute], al
     mov ax, dm_mi_mute
+    mov bx, dm_mi_open
     cmp word [dm_mask], 0
     jne .m_ok
-    mov ax, dm_mi_mute - 1
+    dec ax                      ; MENU_DIS bytes: no mixer, nothing to mute
+    dec bx                      ; or open (110.17.4)
 .m_ok:
     mov [dm_i_mixer + 0], ax
+    mov [dm_i_mixer + 2], bx
     ; --- Menu 1: Channel (FM/CD/Line/Aux B) ---
     mov bx, 0
     mov si, dm_ch_items
@@ -891,6 +910,7 @@ dm_m_view:  db 'View', 0
 dm_i_mixer: dw 0, dm_mi_open, dm_mi_close
             db MENU_DIS
 dm_mi_mute: db '  Mute  M', 0
+            db MENU_DIS
 dm_mi_open: db 'Open Full Mixer...  O', 0
 dm_mi_close: db 'Close', 0
 

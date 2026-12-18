@@ -383,6 +383,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | Desk Calculator | `apps/deskcalc/deskcalc.asm` | §110.16 | no |
 | Desk Calendar | `apps/deskcal/deskcal.asm` | §110.3 | yes |
 | Desk Clock | `apps/deskclok/deskclok.asm` | §110.14 | yes |
+| Desk Mixer | `apps/deskmix/deskmix.asm` | §110.17 | no |
 | Duke3D Setup | `apps/duke3d/dukeinst.asm` |  | no |
 | EXCITEBIKE | `apps/excitebike/excitebike.asm` | §102 | no |
 | FONT VIEWER | `apps/fontview/fontview.asm` | §90 | yes |
@@ -401,7 +402,6 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | MINES | `apps/mines/mines.asm` | §23 | yes |
 | MISSILE | `apps/missile/missile.asm` | §48 | yes |
 | MODPLUG | `apps/modplug/modplug.asm` | §56 | **retired** |
-| Mixer | `apps/deskmix/deskmix.asm` | §34.15 | no |
 | Mixer | `apps/mixer/mixer.asm` | §34.15 | yes |
 | NOTEPAD | `apps/notepad/notepad.asm` | §27 | yes |
 | PACCMAN | `apps/paccman/paccman.asm` | §91 | yes |

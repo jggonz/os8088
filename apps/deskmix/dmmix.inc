@@ -216,6 +216,7 @@ dm_mute_toggle:
     push bx
     push cx
     push dx
+    call dm_sync                ; bank the level as it is now, not 2 s ago
     cmp word [dm_mask], 0
     je .out
     test word [dm_mask], 1
@@ -332,10 +333,16 @@ dm_scale:
 ; =============================================================================
 dm_tick:
     cmp byte [dm_drag], 0FFh
-    jne .idle                   ; active slider drag: do not touch
+    jne dm_poll_ah.busy         ; active slider drag: do not touch
+; dm_poll - re-read SOUND.DRV and repaint only what changed. Clobbers AX, BX.
+; out: CF = 0
+dm_poll:
     mov ax, [dm_mask]
     mov [dm_oldmask], ax
     call dm_fetch               ; AH = dirty bits
+; dm_poll_ah - in: AH = dm_fetch's dirty bits, [dm_oldmask] = the mask before
+; it. Repaints the rows in AH, or the whole card for a new mask. Clobbers AX, BX.
+dm_poll_ah:
     mov bx, [dm_mask]
     cmp bx, [dm_oldmask]
     jne .full                   ; driver loaded/unloaded/changed
@@ -372,4 +379,18 @@ dm_tick:
     call dm_menulive
     call dm_rall
     clc
+    ret
+.busy:
+    stc                         ; a drag is an edit: a save owed waits (110.6)
+    ret
+
+; dm_sync - dm_poll for a gesture: it acts on the hardware as it is NOW, not
+; as the last beat saw it (110.17.3). 5 driver calls, ~3.6 ms on the XT.
+; Preserves all registers.
+dm_sync:
+    push ax
+    push bx
+    call dm_poll
+    pop bx
+    pop ax
     ret

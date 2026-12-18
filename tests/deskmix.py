@@ -638,7 +638,7 @@ def run_perf():
     pcard_off = syms["dm_pcard"]
     pcard_end = syms["dm_compose_slab"] - 1
     tick_off = syms["dm_tick"]
-    tick_end = syms["dm_tick.idle"]
+    tick_end = syms["dm_poll_ah.idle"]  # dm_tick falls into dm_poll, dm_poll_ah
     while tick_end < len(raw) and raw[tick_end] != 0xC3:
         tick_end += 1
     assert raw[onkey_end] == 0xC3, f"dm_onkey end 0x{raw[onkey_end]:02x} != 0xC3"
