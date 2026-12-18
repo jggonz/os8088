@@ -74,7 +74,9 @@ def generate(mode):
                 print('    db '+','.join(map(str,data[i:i+24])),file=f)
         table('rows',b''.join(pack('<H',y%banks*8192+y//banks*stride)
                               for y in range(rows)))
-        angles = [*range(16),*range(16,33,2)]
+        angles = list(range(16,33,2))
+        if mode != "vga":
+            angles = list(range(16)) + angles
         table('cars',b''.join(sprite(a,s,mode) for a in angles
                               for s in ([0] if mode=="vga" or a>=16 else [-2,2])))
 

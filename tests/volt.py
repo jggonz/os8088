@@ -2,10 +2,11 @@
 """Volt Rally captures and input smoke test. Run from the checkout after
 make voltdisk build/os8088-360.img build/mega.img and make marty.
 Pass one package stem, e.g. python3 tests/volt.py voltcga. Each package
-shows a different course by default. Override with --course 0..3.
+shows a different course by default. Override with --course 0..6.
 """
 import argparse
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -16,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tools'))
 import os88build
 BUILD = (ROOT / os88build.at('build/volt.img')).parent
+
+
+CAPTURES = BUILD
 
 
 def symbols(package):
@@ -32,10 +36,12 @@ PALETTES.append({(0, 0, 0), (85, 255, 255), (255, 85, 255), WHITE})
 
 
 def save(image, name):
-    image.save(BUILD / (name + '.png'))
+    image.save(CAPTURES / (name + '.png'))
     colors = image.getcolors(65536)
     assert colors and max(n for n, _ in colors) < image.width * image.height * .99, name
-    if name.startswith('voltcga'):
+    if name == 'voltcga-garage':
+        assert {rgb for _, rgb in colors} == {(0,0,0), GOLD}, 'two-tone garage'
+    elif name.startswith('voltcga'):
         assert {rgb for _, rgb in colors} == PALETTES[0], 'default CGA palette'
     elif name.startswith('voltmega'):
         assert len(colors) > 4, 'VGA palette'
@@ -45,7 +51,15 @@ def save(image, name):
 
 
 # Every adapter exercises a different circuit in the default capture set.
-COURSES = {'voltcga': 0, 'volt640': 1, 'voltherc': 2, 'voltmega': 3}
+COURSES = {'voltcga': 0, 'volt640': 1, 'voltherc': 2, 'voltmega': 4}
+
+
+EXTERNAL = [b'FERRY POINT GT',b'AFTERHOURS V8 ',b'WASHOUT RALLY ']
+ORDER = list(range(4,4+len(EXTERNAL))) + list(range(4))
+
+
+def selected(level, index, title):
+    return index == level if level < 4 else index == 4 and title == EXTERNAL[level-4]
 
 
 def xt(package, course):
@@ -97,12 +111,22 @@ def xt(package, course):
         M.until(m, lambda _: m.read(m.sym('fsx_task'), 1) != b'\xff',
                 'fullscreen', guest=8)
         M.pace(m, 2)
+        assert val('course')==4 and val('course_data',2), 'standalone course'
         save(screen(), package + '-title')
         if package == 'voltcga':
             assert val('road_banks', 4) >> 16
             M.keystroke(m, 'KeyF')
             M.until(m, lambda _: val('road_detail') == 1, 'full detail', guest=4)
             M.pace(m, 1)
+        M.keystroke(m, 'Enter')
+        M.until(m, lambda _: val('phase') == 4, 'garage', guest=4)
+        M.pace(m, 1)
+        M.keystroke(m, 'ArrowLeft')
+        M.until(m, lambda _: val('model') == 7, 'wrap to G-Class', guest=3)
+        M.pace(m, 1)
+        save(screen(), package + '-garage')
+        M.keystroke(m, 'ArrowRight')
+        M.until(m, lambda _: not val('model'), 'back to Fiero', guest=3)
         M.keystroke(m, 'Enter')
         M.until(m, lambda _: val('phase') == 1 and val('frames', 2) >= 4,
                 'race started', guest=8)
@@ -111,9 +135,15 @@ def xt(package, course):
         m.key('ArrowUp', up=False)
         m.advance(cycles=round(M.GUEST_HZ / 3))
         m.key('Space', up=False)
-        m.advance(cycles=round(M.GUEST_HZ / 6))
+        # Release on the first shot. Held fire repeats if an early hit
+        # clears the rocket before the next simulation step.
+        for _ in range(12):
+            m.advance(cycles=round(M.GUEST_HZ / 36))
+            if val('ammo') != 5:
+                break
         m.key('Space', down=False)
-        assert val('ammo') == 4 and val('sx', 2) > initial_x, 'fire and accelerate'
+        assert val('ammo') == 4, ('fire',val('ammo'),val('steps',2))
+        assert val('sx', 2) > initial_x, ('accelerate',initial_x,val('sx',2))
         m.key('ArrowRight', up=False)
         m.advance(cycles=round(M.GUEST_HZ / 6))
         m.key('ArrowRight', down=False)
@@ -142,14 +172,19 @@ def xt(package, course):
             M.keystroke(m, 'KeyF')
             M.until(m, lambda _: not val('road_detail'), 'fine scrolling', guest=4)
             M.pace(m, 1)
-        for selection in range(1, course + 1):
+        def on_course(n):
+            return selected(n, val('course'), m.readseg(seg, offsets['course_title'],14))
+
+        for selection in ORDER[1:ORDER.index(course)+1]:
             M.keystroke(m, 'Tab')
-            M.until(m, lambda _: val('course') == selection, 'select track', guest=5)
+            M.until(m, lambda _: on_course(selection), 'select track', guest=8)
             M.pace(m, 1)
+        if course >= 5:
+            save(screen(), package + '-title')
         M.keystroke(m, 'KeyD')
         M.until(m, lambda _: val('phase') == 1 and val('steps', 2) >= 2,
                 'demonstration', guest=12, poll=.01)
-        assert val('course') == course and val('demo'), 'selected demo'
+        assert on_course(course) and val('demo'), 'selected demo'
         if package == 'voltcga':
             assert val('road_fine')
         m.pause()
@@ -181,6 +216,11 @@ def xt(package, course):
                 landed = True
             if (tick >= 54 and landed and abs(val('cam_x', 2) - x) >= 48
                     and abs(val('cam_y', 2) - y) >= 40):
+                # Compare the same landmark on all displays.
+                if course >= 5 and not 245 <= val('sy',2) <= 265:
+                    continue
+                if course == 6 and val('sx',2) > 300:
+                    continue
                 race_shot('')
                 break
         else:
@@ -191,20 +231,23 @@ def xt(package, course):
             M.until(m, lambda _: val('phase') == 3, 'finish', guest=180)
             assert val('lap') == 3
             M.keystroke(m, 'Enter')
+            M.until(m, lambda _: val('phase') == 4, 'next garage', guest=5)
+            M.keystroke(m, 'Enter')
             M.until(m, lambda _: val('phase') == 1 and val('lap') == 1,
                     'advance after finish', guest=8)
-            assert val('course') == (course + 1) % 4, 'next level'
+            assert on_course(ORDER[(ORDER.index(course)+1)%len(ORDER)]), 'next level'
         M.keystroke(m, 'Escape')
         M.until(m, lambda _: val('phase') == 0, 'return from demonstration', guest=4)
         M.pace(m, 1)
         M.keystroke(m, 'Escape')
         M.until(m, lambda _: m.read(m.sym('fsx_task'), 1) == b'\xff',
                 'desktop restored', guest=5)
+        M.until(m, lambda _: not val('course_data',2), 'release course file', guest=3)
         if package == 'voltcga':
             M.until(m, lambda _: not val('road_banks', 4), 'release course banks', guest=3)
 
 
-def mega(package, course, replay=False):
+def mega(package, course, replay=False, addons=False):
     # Use WireBall's QMP desktop driver and the selector decoder from walink.
     os.environ['OS88_BUILD'] = str(BUILD / 'megak')
     import wireball as W
@@ -232,42 +275,158 @@ def mega(package, course, replay=False):
                 return frame.convert('RGB')
 
         def shot(self, label):
-            save(self.capture(), package + label)
+            frame = self.capture()
+            save(frame, package + label)
+            if course == 4 and label == '-jump':
+                # A displaced DAC upload can still yield 80 distinct colors.
+                colors = frame.getcolors(256)
+                assert any(n > 30000 and 88 <= r < g < b <= 125
+                           for n, (r, g, b) in colors), 'slate asphalt'
+                assert any(n > 7000 and r < 15 and 88 <= g < b <= 115
+                           for n, (r, g, b) in colors), 'teal water'
 
-        def record(self):
-            # Read completed presentations and retain guest tick spacing.
+        def record(self, name, end):
+            # Sample at most every three quarter ticks. Preserve guest pacing
+            # when a capture spans several updates. Shrink doubled VGA pixels.
             frames, times = [], []
-            previous = self.value('frames', 2)
-            while self.value('steps', 2) < 130:
-                assert Q.acted(self, lambda: self.value('frames', 2) != previous,
-                               what='next presentation', poll=.002)
-                previous = self.value('frames', 2)
-                times.append(round(self.value('quarters', 2)*100/72.826))
-                frames.append(self.capture())
-            delays = [max(1,b-a)*10 for a,b in zip(times, times[1:])] + [300]
-            frames[0].save(BUILD / 'voltmega.gif', save_all=True, loop=0,
+            still = {5:110,6:240}.get(course)
+            previous = self.value('quarters', 2)
+            while self.value('steps', 2) < end:
+                assert Q.acted(self, lambda: self.value('quarters', 2)-previous >= 3,
+                               what='next sample', poll=.002)
+                previous = self.value('quarters', 2)
+                times.append(round(previous*100/72.826))
+                full = self.capture()
+                if still and self.value('steps',2) >= still:
+                    save(full,package)
+                    still = None
+                frames.append(full.resize((320,200),Image.Resampling.NEAREST))
+            delays = [max(1,b-a)*10 for a,b in zip(times, times[1:])] + [50]
+            frames[0].save(CAPTURES / name, save_all=True, loop=0,
                            duration=delays, append_images=frames[1:])
-            print(len(frames), 'QEMU captures')
+            print(name, len(frames), 'QEMU captures',flush=True)
+
+    def check_downloads(directory):
+        # Exercise the same game binary first on its own and then beside
+        # a bad gate, a broken stream, an invalid fork and two distinct add-ons.
+        data = (BUILD / 'ferry.vrc').read_bytes()
+        files = [BUILD / 'voltmega.o88']
+        disk = directory / 'addons.img'
+        for installed in (False, True):
+            if installed:
+                for name, offset, value in [('a',18,b'\xff\xff'),('b',100,b'\x02\0'),
+                                            ('badfork',117,b'\xff'),('c',4,b'FIRST DOWNLOAD'),('d',4,b'SECOND CIRCUIT')]:
+                    file = directory / (name+'.vrc')
+                    file.write_bytes(data[:offset]+value+data[offset+len(value):])
+                    files.append(file)
+            subprocess.run([sys.executable, ROOT/'tools/os88disk.py', '--size','1440',
+                            '-o',disk,*files],check=True)
+            m = Machine(directory,0,app=package,filename='VOLTMEGA.O88',disk=str(disk))
+            try:
+                assert Q.acted(m,lambda: m.value('window',2),secs=20,what='launch')
+                m.press('ret')
+                if installed:
+                    for title in (b'FIRST DOWNLOAD',b'SECOND CIRCUIT'):
+                        assert Q.acted(m,lambda: m.readseg(m.seg,m.sy['course_title'],14)==title,
+                                       secs=20,what=title.decode())
+                        Q.pace(m,.3)
+                        assert m.value('course')==4
+                        m.press('tab')
+                for level in range(4):
+                    assert m.value('course')==level, level
+                    m.press('tab')
+                if installed:
+                    assert Q.acted(m,lambda: m.readseg(m.seg,m.sy['course_title'],14)==b'FIRST DOWNLOAD',
+                                   secs=20,what='rescan')
+                else:
+                    assert m.value('course')==0 and not m.value('course_data',2)
+                m.press('d')
+                assert Q.acted(m,lambda: m.value('steps',2)>12,what='drive')
+                m.press('esc')
+                m.press('esc')
+                assert Q.acted(m,lambda: m.read(W.S('fsx_task'),1)==b'\xff',what='desktop')
+                print('standalone and optional courses',installed,'ok',flush=True)
+            finally:
+                m.cleanup()
 
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
         W.dispapps._map = symbols
+        if addons:
+            return check_downloads(Path(tmp))
         m = Machine(Path(tmp), 0, app=package, filename='VOLTMEGA.O88',
                     disk=str(BUILD / 'volt.img'))
         try:
+            assert Q.acted(m, lambda: m.value('window',2) != 0, secs=20,
+                           what='artwork and launch window')
             m.press('ret')
+            assert Q.acted(m, lambda: m.value('course_data',2) and m.value('ferry_seg',2)
+                           and m.readseg(m.seg,m.sy['course_title'],14)==b'FERRY POINT GT',
+                           secs=15,what='load standalone Ferry Point')
+            Q.pace(m,.25)
+            for name,count in [('cars_seg',2),('portrait_seg',1),('ferry_seg',8)]:
+                raw = m.readseg(m.seg,m.sy[name],2*count)
+                bases = [m.sel_base(int.from_bytes(raw[i:i+2],'little'))
+                         for i in range(0,len(raw),2)]
+                assert min(bases)>=0x100000, (name,bases)
+                print(name, [hex(base) for base in bases],flush=True)
             m.shot('-title')
-            for selection in range(1, course + 1):
+            m.press('ret')
+            assert m.value('phase') == 4
+            m.shot('-garage')
+            colors = m.capture().getcolors(256)
+            assert any(r>200 and g<90 and b<90 for _,(r,g,b) in colors), 'red Fiero paint'
+            assert any(r<15 and g<20 and b<40 for _,(r,g,b) in colors), 'dark sky'
+            if replay:
+                cards = []
+                for car in range(8):
+                    assert m.value('model') == car
+                    cards.append(m.capture())
+                    m.press('right')
+                cards[0].save(CAPTURES / 'garage.gif',save_all=True,loop=0,
+                              duration=850,append_images=cards[1:])
+            m.press('left')
+            assert m.value('model') == 7
+            m.press('ret')
+            assert m.value('phase') == 1 and m.value('vr_max') == 82
+            m.press('esc')
+            m.press('ret')
+            m.press('right')
+            assert m.value('model') == 0
+            m.press('esc')
+            def on_course(n):
+                return selected(n, m.value('course'), m.readseg(m.seg,m.sy['course_title'],14))
+
+            for selection in ORDER[1:ORDER.index(course)+1]:
                 m.press('tab')
-                assert m.value('course') == selection, 'track selection'
+                assert Q.acted(m,lambda: on_course(selection),secs=18,what='track selection')
+                Q.pace(m,.25)
+            if course >= 5:
+                m.shot('-title')
+                m.press('ret')
+                for i in range(1 if course == 5 else 6):
+                    m.press('right')
+                assert m.value('model') == (1 if course == 5 else 6)
+                m.shot('-garage')
+                m.press('esc')
             m.press('d')
             assert Q.acted(m, lambda: m.value('phase') == 1, what='race')
             assert m.value('canvas',2), 'VGA staging allocation'
             if replay:
-                m.record()
+                if course >= 5:
+                    assert m.value('scene_effect') == course-4
+                if course == 6:
+                    assert Q.acted(m,lambda: m.value('steps',2)>=142,
+                                   secs=30,what='approach the split')
+                    m.record('washout.gif', 294)
+                elif course == 5:
+                    m.record('night.gif', 157)
+                else:
+                    m.record('voltmega.gif', 125)
+                    m.record('quay.gif', 250)
                 return
             first = m.value('frames', 2), m.value('steps', 2)
             x, y = m.value('cam_x', 2), m.value('cam_y', 2)
-            assert m.value('course') == course and m.value('demo'), 'selected demo'
+            assert on_course(course) and m.value('demo'), 'selected demo'
             assert Q.acted(m, lambda: m.value('altitude') >= 12,
                            secs=25, what='ramp takeoff', poll=.01)
             m.shot('-jump')
@@ -284,7 +443,8 @@ def mega(package, course, replay=False):
             m.press('esc')
             assert Q.acted(m, lambda: m.read(W.S('fsx_task'), 1) == b'\xff',
                            what='desktop restored')
-            assert Q.acted(m, lambda: not m.value('canvas',2), what='release staging allocation')
+            assert Q.acted(m, lambda: not any(m.value(n,2) for n in
+                           ('canvas','course_data','scene_base')), what='release race buffers')
         finally:
             m.cleanup()
 
@@ -292,13 +452,17 @@ def mega(package, course, replay=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package', choices=('voltcga', 'volt640', 'voltherc', 'voltmega'))
-    parser.add_argument('--course', type=int, choices=range(4))
+    parser.add_argument('--course', type=int, choices=ORDER)
+    parser.add_argument('--addons',action='store_true',help='VGA game alone and with multiple course files')
     parser.add_argument('--replay', action='store_true', help='record a VGA race to build/voltmega.gif')
     args = parser.parse_args()
     level = COURSES[args.package] if args.course is None else args.course
+    if level >= 5:
+        CAPTURES = BUILD / ('night' if level==5 else 'washout')
+        CAPTURES.mkdir(exist_ok=True)
     if args.package == 'voltmega':
-        mega(args.package, level, args.replay)
-    elif args.replay:
-        parser.error('--replay needs voltmega')
+        mega(args.package, level, args.replay, args.addons)
+    elif args.replay or args.addons:
+        parser.error('--replay and --addons need voltmega')
     else:
         xt(args.package, level)

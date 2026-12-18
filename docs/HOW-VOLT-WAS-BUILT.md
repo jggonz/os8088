@@ -189,3 +189,158 @@ The XT guest runs exercised manual input, pause and resume, camera travel,
 jumping and desktop return. The color CGA run also finished and advanced a
 level. QEMU verified Neon Bay on kern_mega, including staging allocation
 and cleanup. Physical boards, dual-card Hercules and Bochs remain untested.
+
+## Garage and a fifth course
+
+The [Ferry Point plan](plans/VOLT-PLAN.md#ferry-point-gt-and-the-garage)
+starts from the same ordered gates and two launch strips on all four
+adapters. Driver choice changes three limits in the shared simulation.
+The [side elevations](../apps/volt/art/garage.png) and
+[heading sheet](../apps/volt/art/cars.png) use a common paint ramp.
+
+Color CGA ran out of space with the extra route and garage. The packed
+title now expands into the map buffer before the selected map loads.
+The two stored sprite alignments are four pixels apart. The smooth
+renderer still needs all three intermediate shifts. Testing every
+within-byte position caught the error when I tried to omit one.
+
+## Drawing the harbor
+
+![The indexed Ferry Point world](../apps/volt/art/ferry.png)
+
+A course-wide image gives each bend its own scenery. Reusing the XT
+tile vocabulary for the VGA image left room for just seven more road
+tiles and no more verge tiles. Instead the 256-color edition draws a
+320-pixel slice of the indexed scene per scanline. Water highlights
+cycle four palette entries. The course image stays clean. Turning or
+braking at speed writes two marks into a 32-step history, projected
+behind the cars on each presentation. They disappear over a straight
+or during a jump as the history fills with empty entries.
+
+## Delivering the game and tracks separately
+
+Initially the two halves of the harbor were embedded PARTS. On QEMU the
+three smaller vehicle parts moved above 1 MB while the scenery remained
+in conventional memory. The request for independent downloads gave us
+a better lifetime for the world. Each .VRC now names its own ordered
+gates and carries its title, mini-map, surface rules via tile IDs, VGA
+palette and eight compressed bands. Only the selected world needs space.
+The VGA edition requests one 384 KB run with MEM_HUGE and eight selector
+views. The XT only reads the prefix. Closing full screen frees the input
+and world buffers. Closing the window releases the three vehicle parts.
+
+The [course recipe](../apps/volt/art/README.md#adding-an-independent-course)
+describes the workflow. FERRY.VRC is 64,323 bytes. Its independent Wire
+archive installs in VOLT beside the chosen game. No website changes are
+part of the build.
+
+## Driving Ferry Point
+
+![VGA garage on QEMU](volt/ferry/garage.gif)
+
+The two gameplay clips follow the Fiero in the built-in demonstration
+on kern_mega in QEMU. The first follows the field over the ramp. The
+second follows the quay and the dogleg. The animation uses guest
+quarter ticks to time the frames. Regenerate it with
+`python3 tests/volt.py voltmega --replay`.
+
+![Launch and turn](volt/ferry/start.gif)
+![Quay and dogleg](volt/ferry/quay.gif)
+
+QEMU showed 256 presentations in 64 simulation steps between the
+start and the first turn. The car and portrait selectors and all eight
+views of the scenery resolved above 1 MB. An early capture showed
+orange asphalt. The guest test now checks the colors of the road and
+water at the ramp, since a count of distinct colors missed this error.
+
+MartyPC emulated a 4.77 MHz 5150 for the three XT editions. Each run
+used `python3 tests/volt.py PACKAGE --course 4` and counted the first
+three guest seconds of active racing after the initial frames.
+
+| Display | Presentations | Physics steps | Garage |
+| --- | ---: | ---: | --- |
+| [CGA color](volt/ferry/voltcga.png) | 52 | 55 | [Profile](volt/ferry/voltcga-garage.png) |
+| [CGA mono](volt/ferry/volt640.png) | 54 | 55 | [Profile](volt/ferry/volt640-garage.png) |
+| [Hercules](volt/ferry/voltherc.png) | 48 | 55 | [Profile](volt/ferry/voltherc-garage.png) |
+
+The 360 KB disk uses 204 of 354 clusters. All four geometries contain
+the four programs, README and FERRY.VRC. The five Wire archives pass
+the archive verifier. In QEMU, `python3 tests/volt.py voltmega --addons`
+first booted the program without a course. A second disk contained a
+bad gate count, a damaged stream and two valid files with different
+names. Tab skipped the damaged files and cycled both downloads and all
+four built-ins. These runs used local files. Live catalog installation
+and physical display hardware remain untested.
+
+## Racing after dark
+
+Afterhours V8 runs under a freight line between the brick works and the
+loading docks. The elevated track stops at the edge of each driving lane
+so a car is always visible. Amber lamps pick out the doors and forklifts.
+Cyan lamps mark the two curbs and cycle through the four animation inks.
+
+[The course](../apps/volt/art/night.png) uses the same VRC1 band layout.
+The headlights need to follow the car. The host projects the twin beams
+at 16 angles into short horizontal runs. Each guest frame clips these runs
+and brightens pavement under them before painting the cars. The beams
+leave the lane lines, buildings, railings and HUD alone. Cars in flight
+still light the road under them.
+
+The first NIGHT.VRC is 41,098 bytes. All eight cars finished the new route
+in the 8086 simulation. The Trans Am takes the first ramp in this
+[QEMU demonstration](volt/night/night.gif).
+
+## Following the wash
+
+The [canyon](../apps/volt/art/washout.png) uses a common approach and
+exit. The two intermediate gates at y=320 and y=192 accept either
+x=88 or x=240. A driver can choose the dirt track on one lap and the
+river on another. Two rivals take the western bypass. The remaining
+rival and the demonstration car take the ford.
+
+The river mask feeds the VGA scene and the traction grid. At the
+centre of the crossing the Fiero is limited to 2 pixels per tick. The
+Wrangler holds 3.25. The wake stores the surface under a tire at the
+time of contact, keeping spray in the water as new puffs of dust start
+on dry land. Airborne cars leave a gap in the trail.
+
+The first draft took 74,426 bytes. Drawing cliff edges in two-pixel
+steps and using two pairs of ruts brought WASHOUT.VRC down to 53,385
+bytes. In the game the two intensities of a headlight span fit in one
+bit alongside its length. With shorter bright cores, the VGA loader
+can expand the package in place. The executable went from 81,175 to
+51,655 bytes. The CGA undo log needs nine records for four cars, their
+four shadows and one rocket. The rocket always travels at ground level.
+
+The [authoring guide](../apps/volt/art/README.md#freight-lights-and-a-canyon-fork)
+gives the commands to reproduce both maps. The three course archives
+can each be installed separately with any of the four editions.
+
+![Jeep running the ford in QEMU](volt/washout/washout.gif)
+
+## Comparing the two new circuits
+
+QEMU ran the Trans Am on Afterhours and the Jeep on Washout. Below are
+MartyPC captures from a 4.77 MHz 5150. Both runs counted presentations
+and steps over three guest seconds of active racing. Each linked
+count opens a frame from the run. The XT
+uses its tile atlas for the warehouses, rocks and river ripples.
+
+| Display | Night frames | Steps | Washout frames | Steps |
+| --- | ---: | ---: | ---: | ---: |
+| CGA color | [52](volt/night/voltcga.png) | 55 | [52](volt/washout/voltcga.png) | 55 |
+| CGA mono | [55](volt/night/volt640.png) | 55 | [54](volt/washout/volt640.png) | 55 |
+| Hercules | [49](volt/night/voltherc.png) | 55 | [49](volt/washout/voltherc.png) | 54 |
+| QEMU VGA | [Railway](volt/night/voltmega.png) | | [Ford](volt/washout/voltmega.png) | |
+
+All eight cars completed three laps and six launches on each new track
+in Unicorn. The driving checks also drive through both branches and
+measure wet and dry speed separately. A held fire key can fire again
+after an early hit. The XT capture test now releases it on the first
+ammo change. All six XT captures passed with that input sequence.
+
+The seven scoped checks passed, including heap movement. Reading the
+four editions and three .VRC files back from each of the four disk
+sizes reproduced the original bytes. The 360 KB disk now uses 304
+of 354 clusters. The Wire verifier accepted seven separate archives.
+QEMU skipped an invalid fork, malformed gates and bad compressed data.

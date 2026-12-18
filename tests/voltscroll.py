@@ -17,7 +17,7 @@ def check(package):
     labels, _, constants = os88sym._parse_map(build / (package + '.map'))
     offsets = constants | labels
     cpu = Uc(UC_ARCH_X86, UC_MODE_16)
-    cpu.mem_map(0, 0x50000)
+    cpu.mem_map(0, 0xd0000)
     cpu.mem_write(0, (build / (package + '.bin')).read_bytes())
     cpu.reg_write(UC_X86_REG_SS, 0x1000)
     cpu.reg_write(UC_X86_REG_ES, 0x2000)
@@ -91,6 +91,72 @@ def check(package):
         run('follow')
         assert word('cam_x') == 142
         print(package, 'quarter steps and clipped tile rows match the map')
+        from voltpack import part
+        from PIL import Image
+        with Image.open(ROOT/'apps/volt/art/ferry.png') as im:
+            master = im.tobytes()
+        for i in range(8):
+            band = master[i*49152:(i+1)*49152]
+            segment = 0x3000+i*0x1000
+            cpu.mem_write(segment*16, band)
+            cpu.mem_write(offsets['ferry_seg']+i*2, segment.to_bytes(2,'little'))
+        write('course',4,1)
+        write('fraction',4)
+        for left in (0,199,448):
+            for top in (0,55,56,57,183,184,311,312):
+                write('sx',left+160)
+                write('sy',top+104)
+                run('follow')
+                expected = b''.join(master[row*768+left:row*768+left+320]
+                                    for row in range(top+8,top+200))
+                assert cpu.mem_read(0x20a00,320*192) == expected, (left,top)
+        for bank in range(2):
+            segment = 0xb000+bank*0x1000
+            cpu.mem_write(segment*16, part('cars'+str(bank)))
+            cpu.mem_write(offsets['cars_seg']+bank*2, segment.to_bytes(2,'little'))
+        write('obj_idx',0)
+        write('cam_x',0)
+        write('cam_y',0)
+        write('render_x',160)
+        write('render_y',100)
+        from unicorn.x86_const import UC_X86_REG_SI
+        for car in range(8):
+            write('model',car,1)
+            write('heading',0,1)
+            cpu.reg_write(UC_X86_REG_SI,0)
+            run('draw_model')
+            # Compare every opaque pixel, including the custom stripes.
+            frame = part('cars'+str(car//4))
+            base = car%4*16*900
+            for row in range(4,26):
+                actual = cpu.mem_read(0x20000+(85+row)*320+145,30)
+                for col,tone in enumerate(frame[base+row*30:base+row*30+30]):
+                    if tone != 254:
+                        assert actual[col] == tone, (car,row,col)
+        # Angle-dependent lighting can only brighten the pavement. Check
+        # each clipped run against the projected beam, including the HUD.
+        from voltbeams import beam
+        cpu.mem_write(offsets['render_x']+2, b'\0\x03'*3)
+        write('scene_effect',1,1)
+        road = bytes([169])*65536
+        for angle in range(16):
+            spans = list(beam(angle))
+            write('heading',angle,1)
+            for x,y in ((90,100),(10,12),(312,196)):
+                cpu.mem_write(0x20000,road)
+                write('render_x',x)
+                write('render_y',y)
+                run('night_lights')
+                expected = bytearray(road)
+                for i in range(0,len(spans)-4,4):
+                    dx,dy,length,ink = spans[i:i+4]
+                    row = y + (dy if dy<128 else dy-256)
+                    left = x + (dx if dx<128 else dx-256)
+                    if 8 <= row < 200:
+                        for u in range(max(0,left),min(320,left+length)):
+                            expected[row*320+u] = ink
+                assert cpu.mem_read(0x20000,65536) == expected,(x,y,angle)
+        print(package, 'harbor edges, both vehicle banks and all clipped night beams')
         return
     phases = set()
     # Cover the elevated sprite footprint, both scroll directions, the wrap

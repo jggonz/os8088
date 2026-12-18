@@ -1,6 +1,14 @@
 ; Volt Rally, SPEC §145. One resident package per display.
 %include "os88api.inc"
+%ifdef PKG_MEGA
+    OS88_HEADER 'Volt Rally', entry, OS88_F_PARTS, OS88_HIGH | OS88_HIGHMEM
+    %define OP_ONMOVE art_moved
+    %define OP_WANT_HIFETCH
+    %define OP_NO_LAZYOK
+    %include "os88parts.inc"
+%else
     OS88_HEADER 'Volt Rally', entry, 0, OS88_HIGH | OS88_HIGHMEM
+%endif
 %if MODE = FSXM_HERC
     %define EDITION 'Hercules   /   Wireframe'
     %define ROW_BYTES 80
@@ -26,6 +34,12 @@
 %endif
 
 entry:
+%ifdef PKG_MEGA
+    push es
+    call load_art
+    pop es
+    jc .return
+%endif
     mov si, template
     call OSAPI_WM_CREATE
     jc .return
@@ -116,6 +130,9 @@ launch:
 %endif
     mov ax,fullscreen
     call OSAPI_FSX_RUN
+    pushf
+    call vrc_release
+    popf
 %if MODE = FSXM_CGA320
     pushf
     call road_release
@@ -189,6 +206,7 @@ fullscreen:
     mov word [page_flip],8000h
 .single:
 %endif
+    call vrc_first
     jmp title
 .return:
     ret
@@ -227,6 +245,8 @@ quit:
     call page_zero
     ret
 .command:
+    cmp byte [phase],4
+    je choose_car
 %if MODE = FSXM_CGA320
     mov ah,al
     or ah,20h
@@ -275,21 +295,41 @@ quit:
     cmp al,13
     jne .retry
     cmp byte [phase],3
-    jne start
+    jne garage
     call next_course
-    jmp start
+    jmp garage
 .retry:
     or al,20h
     cmp al,'r'
+    jne .demo
+    cmp byte [phase],3
     je start
+    jmp poll
+.demo:
     cmp al,'d'
     jne poll
     mov byte [demo],32
     jmp start
-next_course:
-    inc byte [course]
-    and byte [course],3
-    ret
+choose_car:
+    cmp al,13
+    je start
+    cmp ah,4bh
+    je .left
+    cmp ah,4dh
+    jne poll
+    inc byte [model]
+    jmp .wrap
+.left:
+    dec byte [model]
+.wrap:
+    and byte [model],7
+    call garage_card
+    jmp idle
+garage:
+    call page_zero
+    mov byte [phase],4
+    call garage_screen
+    jmp idle
 start:
     call race_init
     mov byte [phase],1
@@ -298,6 +338,18 @@ start:
     mov word [page_base],0
     call scroll_reset
 %ifdef PKG_MEGA
+    call trail_reset
+    mov word [track_head],0
+    mov byte [tide_phase],0
+    push es
+    push ds
+    pop es
+    mov di,rubber_x
+    xor ax,ax
+    mov cx,32
+    rep stosw
+    pop es
+    mov byte [last_heading],0
     mov byte [armed],1
     call save_positions
 %endif
@@ -369,6 +421,10 @@ simulate:
     inc word [last_tick]
 %endif
     call race_tick
+%ifdef PKG_MEGA
+    call tyre_sample
+    call trail_sample
+%endif
     inc word [steps]
     cmp byte [finished],0
     jne .finish
@@ -430,6 +486,9 @@ read_controls:
     ret
 
 present:
+%ifdef PKG_MEGA
+    call tide
+%endif
 %if MODE = FSXM_CGA320
     ; On the cached course all composition is in RAM. Use the time
     ; before retrace to finish both halves of each vehicle.
@@ -484,6 +543,11 @@ present:
 
 draw_view:
     call follow
+%ifdef PKG_MEGA
+    call night_lights
+    call tyre_paint
+    call trail_paint
+%endif
     call paint_sprites
 %if MODE = FSXM_CGA320
     cmp byte [road_fine],0
@@ -508,7 +572,7 @@ keys times KEYMAP_BYTES db 0
 page_base dw 0
 page_flip dw 0
 phase db 0
-course db 0
+course db 4
 controls db 0
 demo db 0
 frames dw 0
@@ -519,12 +583,83 @@ pending db 0
 %include "os88fsxw.inc"
 %include "os88alt.inc"
 %include "volt/race.inc"
+%include "volt/course.inc"
 %include "volt/scroll.inc"
 %include "volt/paint.inc"
 %include "volt/front.inc"
 %if MODE = FSXM_CGA320
-    OS88_BSS 640+16*3*360
+    OS88_BSS ROAD_UNDO+16*3*360
 %elif MODE = FSXM_CGA640
     OS88_BSS 16384
+%endif
+%ifdef PKG_MEGA
+    %include "volt/trail.inc"
+; Fetch separately so each conventional staging claim can move above
+; 1 MB before the next read. The optional course loads between races.
+load_art:
+    call OSAPI_CPU_INFO
+    test ah,CPU_F_PM
+    jz .real
+    call op_load
+    jc .out
+    xor cx,cx
+    xor di,di
+    mov si,op_table+OP_T_ROWS
+.total:
+    add cx,[si+OP_R_ZKB]
+    adc di,0
+    add si,OP_ROW
+    cmp si,op_table+OP_T_ROWS+3*OP_ROW
+    jb .total
+    mov dx,di
+    call OSAPI_FS_OP
+    pushf
+    xor ax,ax
+.fetch:
+    push ax
+    call op_fetch
+    pop ax
+    jc .end
+    call op_movable
+    inc ax
+    cmp ax,3
+    jb .fetch
+    call art_moved
+    clc
+.end:
+    pop ax
+    pushf
+    test al,1
+    jnz .kept
+    xor cx,cx
+    xor dx,dx
+    call OSAPI_FS_OP
+.kept:
+    popf
+.out:
+    ret
+.real:
+    clc                         ; launch will explain the required edition
+    ret
+art_moved:
+    xor al,al
+    call op_seg
+    mov [cars_seg],ax
+    mov al,1
+    call op_seg
+    mov [cars_seg+2],ax
+    mov al,2
+    call op_seg
+    mov [portrait_seg],ax
+    ret
+cars_seg times 2 dw 0
+portrait_seg dw 0
+ferry_seg times 8 dw 0
+    OS88_PARTS_BEGIN 3
+%rep 3
+    OS88_PART OP_ASSET, OP_LAZY | OP_COMP
+%endrep
+    OS88_PARTS_END
+    OS88_BSS OP_BSS
 %endif
     OS88_IMAGE_END

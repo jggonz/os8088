@@ -276602,11 +276602,23 @@ page only when granted. VOLTMEGA requires CPU_F_PM and FSXM_VGA13
 (320×200 indexed color). All use the same 8086 simulation and the offered
 FSI_SEG inside FSX_RUN. No new kernel interface.
 
-Enter opens the title. Tab selects a circuit, Enter races, D demonstrates.
+Enter opens the title on the first valid .VRC course beside the package,
+or Dock Run if none loads. Tab advances through the external files in
+directory order, the four built-ins, then scans again. Enter
+opens the garage (phase 4), Left and Right cycle eight cars and Enter
+starts the race. Escape returns to the title. D demonstrates with the
+current choice. The choice persists until the package closes. Each car
+specifies a speed ceiling, acceleration per step and off-road ceiling in
+sixteenths of a pixel per tick. These are game settings.
 Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
 Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
-The four 768×512 courses are Dock Run, Ridge Cut, Pine Pass and Neon
-Bay. Tab cycles courses. After a finish Enter advances and R retries.
+The four built-in 768×512 courses are Dock Run, Ridge Cut, Pine Pass and
+Neon Bay. Ferry Point GT, Afterhours V8 and Washout Rally ship in
+FERRY.VRC, NIGHT.VRC and WASHOUT.VRC respectively. After a finish
+Enter advances to the garage for the next circuit and R retries with
+the same car. On external courses a car centre must remain on the road
+or within two cells of it along either grid axis. Hitting the outside
+edge stops the car and the driver can steer away in place.
 A fast approach to a striped launch pad carries the car above traffic.
 In VOLTCGA, C cycles the display palette on the title or during play,
 including pause. The default uses bright green, red and yellow on black.
@@ -276629,7 +276641,41 @@ CGA keeps a 16 KB mirror in the package. Only the selected map
 is expanded into 6144 bytes. VOLTMEGA requests a temporary movable
 64000-byte staging buffer and releases it on return from FSX. If that
 claim fails, rendering proceeds in the offered framebuffer.
-VGA clips the outer tiles to the exact viewport. Emulated CGA without
-native wrap repaints the viewport when it moves. Race exit resets the
-start address before the title or desktop takes over.
+VGA clips the outer tiles to the exact viewport. Three movable compressed
+PARTS (§20.12) hold two banks of four 16-heading cars (30×30) and the
+garage sheet for the window's lifetime. Emulated CGA without native wrap
+repaints the viewport when it moves. Race exit resets the start address.
 See the [delivery plan](docs/plans/VOLT-PLAN.md).
+
+### 145.1 Independent courses (.VRC version 1)
+
+A raw 8.3 file in the game's folder. Little endian, at most 64,512 bytes
+for The Wire (§92). File reads occur only between races (§53.1).
+
+| Offset | Contents |
+|---|---|
+| 0 | Four bytes `VRC1` |
+| 4 | Fourteen printable uppercase ASCII cells, space padded (32..95) |
+| 18 | Word count of ordered gates, 3..20, including finish |
+| 20 | Pairs of words x=16..751 and y=36..495, last (320,112) |
+| 100 | Eight word lengths of the compressed VGA bands in order |
+| 116 | VGA effect byte. 0 standard, 1 headlamps, 2 dirt and spray |
+| 117 | First of two consecutive fork gates, one-based. Zero disables |
+| 118 | Word alternate x for both fork gates, west of the primary targets |
+| 128 | 76 RGB DAC triplets, slots 116..191, six bits per component. The last four animate |
+| 512 | 6,144 tile IDs in row order from the v1 Volt atlas, shared by all adapters |
+| 6656 | Eight consecutive §20.13 LZ4 streams, each exactly 768×64 bytes after expansion |
+
+Writers zero unused header bytes. VRC1 files with no extensions work
+unchanged. The seven formerly unused road tiles 113..119 are reserved
+for wet surfaces. A ford limits speed to the car's rough-ground ceiling
+plus 16. Standard road is 0..112, jumps 120..127 and verge 128..255.
+A fork starts at gate 2 or later and ends before the finish. Both branches
+visit the same two gate numbers at the same y positions. The driver can
+take either line. Odd-numbered rivals aim for the alternate x. On VGA
+index 165 is the tire ink, 169 is pavement, 170 and 171 light it,
+172 and 179 are the HUD ground and text. The XT reads the prefix only. VGA checks
+the stream boundaries and decodes each band into its own 48 KB view of
+one reusable 384 KB claim. Failure skips the file. No course supplies code,
+pointers or executable map tokens. Release the input and scenery claims
+on leaving FSX. The Wire program and data archives share home `VOLT`.

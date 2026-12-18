@@ -2,6 +2,7 @@
 %if MODE = FSXM_VGA13
     %include "volt/art/vga.inc"
     %include "volt/art/terrain-vga.inc"
+    %include "volt/art/extra-dac.inc"
     vp_colors db 14,13,11,10,13
 %elif MODE = FSXM_HERC
     %include "volt/art/herc.inc"
@@ -53,11 +54,23 @@ paint_palette:
     out dx,al
     inc dx
     mov si,vp_dac
-    mov cx,64*3
+    mov cx,vp_tiles-vp_dac
 .dac:
     lodsb
     out dx,al
     loop .dac
+    mov si,extra_dac
+    mov cx,dac_end-extra_dac
+.cars:
+    lodsb
+    out dx,al
+    loop .cars
+    mov si,scene_dac
+    mov cx,76*3
+.scene:
+    lodsb
+    out dx,al
+    loop .scene
 %endif
     ret
 
@@ -70,6 +83,13 @@ paint_sprites:
     mov si,8
 .object:
     mov [obj_idx],si
+%ifdef PKG_MEGA
+    cmp si,8
+    je .projectile
+    call draw_model
+    jmp .next
+.projectile:
+%endif
     mov ax,[render_x+si]
     sub ax,[sprite_camera]
     sub ax,12
@@ -192,6 +212,7 @@ stamp:
 %endif
     mov di,[obj_x]
 %if MODE = FSXM_VGA13
+    sub ax,16
     mov cx,400
     mul cx
     add ax,vp_cars
@@ -281,3 +302,306 @@ stamp:
 .done:
 %endif
     ret
+
+%ifdef PKG_MEGA
+; 30x30 indexed sprites. Keep the top eight lines for the instruments.
+; SI = twice car number, 0 is the driver's car.
+draw_model:
+    mov ax,[render_x+si]
+    sub ax,[cam_x]
+    sub ax,15
+    cmp ax,290
+    ja .out
+    mov [obj_x],ax
+    mov dx,[render_y+si]
+    sub dx,[cam_y]
+    sub dx,15
+    cmp dx,170
+    ja .out
+    mov [obj_y],dx
+    shr si,1
+    xor bx,bx
+    mov bl,[render_z+si]
+    sub dx,bx
+    cmp dx,8
+    jl .out
+    mov bp,bx
+    ; A grounded contact patch separates the body from the road.
+    add word [obj_x],4
+    add word [obj_y],7
+    mov ax,24
+    call stamp
+    sub word [obj_x],4
+    sub word [obj_y],7
+    sub [obj_y],bp
+    mov si,[obj_idx]
+    shr si,1
+    mov bx,si
+    mov al,[field+bx]
+    add al,[model]
+    and al,7
+    xor bx,bx
+    cmp al,4
+    jb .slot
+    sub al,4
+    mov bl,2
+.slot:
+    mov cl,4
+    shl al,cl
+    add al,[heading+si]
+    xor ah,ah
+    mov cx,900
+    mul cx
+    mov di,ax
+    mov ax,320
+    mul word [obj_y]
+    add ax,[obj_x]
+    mov cl,[vr_stun+si]
+    mov si,di
+    mov di,ax
+    mov ah,cl
+    and ah,2
+    jmp .blit
+.out:
+    ret
+.blit:
+    push ds
+    mov ds,[cars_seg+bx]
+    mov ch,30
+.row:
+    mov cl,30
+.pixel:
+    lodsb
+    cmp al,254
+    je .skip
+    or ah,ah
+    jz .write
+    mov al,15
+.write:
+    mov [es:di],al
+.skip:
+    inc di
+    dec cl
+    jnz .pixel
+    add di,290
+    dec ch
+    jnz .row
+    pop ds
+    cmp word [obj_idx],0
+    jne .out
+    ; High-contrast driver pointer follows the jump without covering the roof.
+    mov ax,[obj_y]
+    mov cx,320
+    mul cx
+    add ax,[obj_x]
+    mov di,ax
+    mov word [es:di+12],0e0eh
+    mov word [es:di+14],0e0eh
+    mov word [es:di+16],0e0eh
+    mov word [es:di+333],0e0eh
+    mov word [es:di+335],0e0eh
+    mov word [es:di+654],0e0eh
+    ret
+field db 0,2,3,7
+%endif
+
+%ifdef PKG_MEGA
+; A braking or steering tyre lays a pair of short marks. Queue in world
+; coordinates once per physics step. Clean road replaces them after 32
+; steps, independent of presentation rate. No writes to the source art.
+track_head dw 0
+last_heading db 0
+rubber_x times 32 dw 0
+rubber_y times 32 dw 0
+rubber_dx times 32 dw 0
+rubber_dy times 32 dw 0
+tyre_sample:
+    mov bx,[track_head]
+    mov word [rubber_x+bx],0
+    add word [track_head],2
+    and word [track_head],62
+    mov al,[heading]
+    xchg al,[last_heading]
+    cmp byte [altitude],0
+    jne .done
+    cmp byte [vr_speed],48
+    jb .done
+    cmp al,[heading]
+    jne .skid
+    test byte [controls],2
+    jz .done
+.skid:
+    mov ax,[sx]
+    mov [rubber_x+bx],ax
+    mov ax,[sy]
+    mov [rubber_y+bx],ax
+    ; Normal to the heading, four pixels either side of the centre.
+    xor di,di
+    mov si,di
+    mov cl,64
+    push bx
+    call vr_vector
+    pop bx
+    mov al,ah
+    cbw
+    mov [rubber_dy+bx],ax
+    mov al,dh
+    cbw
+    neg ax
+    mov [rubber_dx+bx],ax
+.done:
+    ret
+tyre_paint:
+    push bp
+    mov si,62
+    mov bp,0a5a5h
+    cmp byte [course],4
+    je .each
+    mov bp,0101h
+.each:
+    mov ax,[rubber_x+si]
+    sub ax,[cam_x]
+    sub ax,5
+    cmp ax,309
+    ja .next
+    mov bx,ax
+    mov ax,[rubber_y+si]
+    sub ax,[cam_y]
+    sub ax,13
+    cmp ax,181
+    ja .next
+    mov cx,320
+    mul cx
+    add ax,bx
+    add ax,13*320+5
+    mov di,ax
+    mov ax,[rubber_dy+si]
+    imul cx
+    add ax,[rubber_dx+si]
+    add di,ax
+    call .mark
+    sub di,ax
+    sub di,ax
+    call .mark
+.next:
+    sub si,2
+    jnc .each
+    pop bp
+    ret
+.mark:
+    mov [es:di],bp
+    mov [es:di+320],bp
+    ret
+
+; Twin headlamp beams, clipped against the viewport before any address
+; calculation. Only raise the asphalt inks, preserving signs and markings.
+night_lights:
+    cmp byte [course],4
+    jne .done
+    cmp byte [scene_effect],1
+    jne .done
+    mov word [obj_idx],6
+.car:
+    mov bx,[obj_idx]
+    mov ax,[render_x+bx]
+    sub ax,[cam_x]
+    mov [obj_x],ax
+    mov ax,[render_y+bx]
+    sub ax,[cam_y]
+    mov [obj_y],ax
+    shr bx,1
+    mov bl,[heading+bx]
+    xor bh,bh
+    shl bx,1
+    mov si,[beams+bx]
+.span:
+    lodsw
+    mov dl,ah
+    cbw
+    add ax,[obj_x]
+    mov bx,ax
+    mov al,dl
+    cbw
+    add ax,[obj_y]
+    mov di,ax
+    lodsb
+    shr al,1
+    mov ah,170
+    adc ah,0
+    or al,al
+    jz .next
+    cmp di,8
+    jl .span
+    cmp di,200
+    jge .span
+    xor cx,cx
+    mov cl,al
+    or bx,bx
+    jns .right
+    add cx,bx
+    jle .span
+    xor bx,bx
+.right:
+    mov dx,320
+    sub dx,bx
+    jle .span
+    cmp cx,dx
+    jbe .draw
+    mov cx,dx
+.draw:
+    mov dl,ah
+    shl di,1
+    mov di,[vp_rows+di]
+    add di,bx
+.pixel:
+    mov al,[es:di]
+    cmp al,168
+    jb .skip
+    cmp al,dl
+    jae .skip
+    mov [es:di],dl
+.skip:
+    inc di
+    loop .pixel
+    jmp .span
+.next:
+    sub word [obj_idx],2
+    jnc .car
+.done:
+    ret
+%include "volt/art/beams.inc"
+
+; Rotate the four glint inks without touching the other DAC registers.
+tide_phase db 0
+tide:
+    cmp byte [course],4
+    jne .done
+    mov al,[steps]
+    and al,12
+    cmp al,[tide_phase]
+    je .done
+    mov [tide_phase],al
+    mov bl,al
+    mov dx,03c8h
+    mov al,188
+    out dx,al
+    inc dx
+    mov cx,4
+.rgb:
+    mov al,bl
+    shr al,1
+    shr al,1
+    mov ah,3
+    mul ah
+    mov si,ax
+%rep 3
+    mov al,[scene_dac+72*3+si]
+    out dx,al
+    inc si
+%endrep
+    add bl,4
+    and bl,12
+    loop .rgb
+.done:
+    ret
+%endif

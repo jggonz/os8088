@@ -39,3 +39,57 @@
 
 - [x] Match the VGA player and launch-pad colors where possible, and
   verify in-game palette switching and the original colors on MartyPC.
+
+## Ferry Point GT and the garage
+
+Build one complete circuit first. The third supplied image sets the
+palette, viewpoint, ferry, quay and racing line. The [video](https://www.youtube.com/watch?v=iXk3iOZpGK4)
+at 5m54s and 7m05s shows how a painted braking cue, alternating kerbs
+and tyre marks help a driver read a turn. Use original pixel art and
+make the player's own tyres leave marks. See the [diary](../HOW-VOLT-WAS-BUILT.md)
+and [art sources](../../apps/volt/art/README.md).
+
+- [x] Define the garage, fifth circuit and VGA asset contract in §145.
+- [x] Choose a car before a race, see its strengths and keep it on a
+  retry. Check menu transitions on every adapter and drive each tune.
+- [x] Follow the ferry past the dock, jump the main straight, brake
+  into the eastern bend and clear the western dogleg. Check all five
+  routes, launches, AI finishes and map boundaries.
+- [x] See the selected model in motion on VGA and follow its tyre
+  tracks. Check the viewport against the master across bank boundaries,
+  verify cleanup and fit the game on all four disk sizes.
+- [x] Ship Ferry Point as an optional .VRC beside any edition. Verify a
+  program and a data-only archive with a common VOLT home for The Wire.
+  Test a missing course, invalid input and cycling multiple downloads.
+- [x] Record gameplay, compare guest frames with the previous build and
+  run voltphysics, voltscroll, voltcga, volt640, voltherc and voltmega,
+  budget-check and the full gate.
+
+For each later circuit, define the route and its decision points, prove
+the driveable map first, then author a themed scene against the same
+coordinates. Review the moving viewport on each display before starting
+the next course. The next two courses exercise this workflow below.
+
+
+The [guest captures and results](../HOW-VOLT-WAS-BUILT.md#driving-ferry-point)
+include all four adapters. All seven targeted rows and the four kernel
+budgets passed. The full gate had 78 passes, one stack analysis finding
+and five skips for missing C and PageDesk prerequisites. Distinguishing
+the VGA portrait loop from the XT loop by name cleared the finding on
+rerun without changing any of the four assembled programs.
+
+## Two more independent courses
+
+- [x] Build Afterhours V8 first. Check a complete lap through the freight
+  district, light pools, moving headlights, jumps, turns and rail crossings.
+  Ship NIGHT.VRC as a separate Wire archive.
+- [x] Build Washout Rally on a second route. Follow the dry branch or ford
+  the stream between sandstone cliffs. Check shared gates, slower crossings,
+  off-road advantage and tire effects. Ship WASHOUT.VRC separately.
+- [x] Install all three courses, select each and wrap to the four original
+  tracks. Race on all adapters, check 360 KB fit, verify all archives,
+  capture both courses in motion and repeat the affected checks.
+
+
+See the [two-course results](../HOW-VOLT-WAS-BUILT.md#comparing-the-two-new-circuits)
+for replay links, timing and disk checks.

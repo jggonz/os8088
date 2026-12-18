@@ -10,7 +10,7 @@ race_init:
     inc bx
     cmp bx,vr_end
     jb .zero
-    ; The same eastbound grid and finish stripe on all four maps.
+    ; The same eastbound grid and finish stripe on all maps.
     mov word [sx],300
     mov word [sx+2],300
     mov word [sx+4],272
@@ -19,18 +19,45 @@ race_init:
     mov word [sy+2],123
     mov word [sy+4],101
     mov word [sy+6],123
+    xor bx,bx
+    mov bl,[model]
+    mov al,[top_speed+bx]
+    mov [vr_max],al
+    mov al,[pickup+bx]
+    mov [vr_accel],al
+    mov al,[rough+bx]
+    mov [vr_rough],al
     mov byte [place],1
     mov byte [ammo],5
     mov word [lap],0101h
     mov word [lap+2],0101h
     xor bx,bx
     mov bl,[course]
+    cmp bl,4
+    jne .builtin
+    mov word [vr_path],course_path
+    mov word [vr_map],vr_cells
+    push es
+    push ds
+    pop es
+    push ds
+    mov ds,[course_data]
+    mov si,512
+    mov di,vr_cells
+    mov cx,3072
+    cld
+    rep movsw
+    pop ds
+    pop es
+    ret
+.builtin:
     shl bx,1
     mov ax,[vr_paths+bx]
     mov [vr_path],ax
     ; Only one level is live. Its decoded tiles feed the camera and
     ; tyre grip. DS and ES are different on entry, including on mega.
     mov si,[world_maps+bx]
+unpack_cells:
     push es
     push ds
     pop es
@@ -117,6 +144,26 @@ vr_target:
     mov bl,[vr_next+si]
     add bx,[vr_path]
     mov ax,[bx]
+    ; A pair of gates can span two separate paths. Only external gate
+    ; pointers can match this interval. Odd rivals take the western line.
+    mov dx,bx
+    sub dx,[fork_gate]
+    cmp dx,4
+    ja .chosen
+    test si,1
+    jnz .west
+    or si,si
+    jnz .chosen
+    test byte [controls],32
+    jnz .chosen
+    mov dx,ax
+    add dx,[fork_x]
+    shr dx,1
+    cmp [sx],dx
+    jae .chosen
+.west:
+    mov ax,[fork_x]
+.chosen:
     mov dx,[bx+2]
     sub ax,[sx+di]
     sub dx,[sy+di]
@@ -234,7 +281,8 @@ vr_drive:
     mov al,[vr_max+si]
     cmp [vr_speed+si],al
     jae .limit
-    add byte [vr_speed+si],3
+    mov ah,[vr_accel+si]
+    add [vr_speed+si],ah
     cmp [vr_speed+si],al
     jbe .limit
     mov [vr_speed+si],al
@@ -254,8 +302,14 @@ vr_drive:
     shr ax,cl
     add bx,ax
     mov al,[bx]
-    cmp al,120
+    cmp al,113
     jb .move
+    cmp al,120
+    jae .pad
+    mov al,[vr_rough+si]
+    add al,16
+    jmp .cap
+.pad:
     cmp al,128
     jae .verge
     ; 3 px/tick is the minimum takeoff speed. Velocity is in quarters
@@ -272,9 +326,11 @@ vr_drive:
     mov byte [sfx],6
     jmp .move
 .verge:
-    cmp byte [vr_speed+si],16
+    mov al,[vr_rough+si]
+.cap:
+    cmp [vr_speed+si],al
     jbe .move
-    mov byte [vr_speed+si],16
+    mov [vr_speed+si],al
 .move:
     mov cl,[vr_speed+si]
     call vr_vector
@@ -298,6 +354,10 @@ vr_drive:
     call vr_move
     jnc .done
     mov byte [vr_speed+si],0
+    or si,si
+    jnz .done
+    mov word [vr_vx],0
+    mov word [vr_vy],0
 .done:
     ret
 
@@ -343,6 +403,37 @@ vr_move:
     jb .edge
     cmp ax,495
     ja .edge
+    cmp byte [course],4
+    jne .ok
+    cmp si,4
+    je .ok
+    ; The quay is two cells wide. The 16-pixel world inset above
+    ; makes all four lookups safe. Rockets can cross the rail.
+    push ax
+    mov bx,[sx+di]
+    mov cl,3
+    shr bx,cl
+    and ax,-8
+    mov cx,12
+    mul cx
+    add bx,ax
+    add bx,[vr_map]
+    pop ax
+    cmp byte [bx],128
+    jb .ok
+    cmp byte [bx-2],128
+    jb .ok
+    cmp byte [bx+2],128
+    jb .ok
+    cmp byte [bx-192],128
+    jb .ok
+    cmp byte [bx+192],128
+    jb .ok
+    mov ax,[vr_before+di]
+    mov [sx+di],ax
+    stc
+    ret
+.ok:
     mov [sy+di],ax
     clc
     ret
@@ -492,7 +583,18 @@ vr_spoke db 0,8,0,8,4,4,12,12
          db 1,7,15,9,3,5,13,11
          db 2,6,14,10,2,6,14,10
 vr_lane dw -10,10,-4,4
-vr_max db 90,78,74,70
+; Player tune in slot zero. The opposition retains its pace on all courses.
+course_data dw 0
+fork_gate dw 0
+fork_x dw 0
+course_path times 41 dw 0
+model db 0
+top_speed db 90,95,92,89,93,88,80,82
+pickup    db  3, 2, 3, 4, 3, 4, 4, 3
+rough     db 16,12,14,14,12,20,36,34
+vr_max   db 90,78,74,70
+vr_accel db 3,3,3,3
+vr_rough db 16,16,16,16
 %include "volt/art/world.inc"
 
 vr_clear:

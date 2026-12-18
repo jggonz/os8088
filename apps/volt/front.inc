@@ -57,6 +57,7 @@ glyph:
     shl ah,1
     sbb al,al
     and al,[ink]
+    xor al,[ground]
     stosb
     dec cl
     jnz .vga_bit
@@ -108,6 +109,10 @@ glyph:
 %endmacro
 
 title_screen:
+    call clear_view
+    mov si,logo
+    jmp title_logo
+clear_view:
     cld
     xor ax,ax
     xor di,di
@@ -119,13 +124,26 @@ title_screen:
     mov cx,8192
 %endif
     rep stosw
-    mov si,logo
+    ret
+title_logo:
     mov bx,16*SCALE
     xor cx,cx
 .row:
     mov di,[vp_rows+bx]
     add di,LEFT_PAD
     add bx,2
+%if MODE = FSXM_CGA320
+    ; The 5,760-byte packed logo fits in the unused course buffer.
+    call unpack_cells
+    mov si,vr_cells
+.copy:
+    mov di,[vp_rows+bx]
+    mov cx,40
+    rep movsw
+    add bx,2
+    cmp bx,(8+72)*2
+    jb .copy
+%else
     mov dx,ROW_BYTES
 .next:
     lodsb
@@ -149,6 +167,7 @@ title_screen:
     sub dx,cx
     rep stosb
     jmp .next
+%endif
 .menu:
 %if MODE = FSXM_HERC
     %assign TOP 166
@@ -332,6 +351,13 @@ draw_hud:
     xor bx,bx
     xor dx,dx
     mov byte [ink],14
+    cmp si,running
+    jne .standard
+    cmp byte [course],4
+    jne .standard
+    call ferry_hud
+    ret
+.standard:
     mov cx,40
 .char:
     cmp cx,35
@@ -452,12 +478,16 @@ hud_text times PITCH db 0
 hud_bits times PITCH*8 db 0
 %endif
 
-course_names dw dock_line,ridge_line,pine_line,neon_line
+%include "volt/garage.inc"
+course_names dw dock_line,ridge_line,pine_line,neon_line,ferry_line
+ferry_line db '+  '
+course_title times 14 db ' '
+    db ' [TAB]',0
 pine_line db '03  PINE PASS   [TAB]',0
 neon_line db '04  NEON BAY    [TAB]',0
 dock_line db '01  DOCK RUN    [TAB]',0
 ridge_line db '02  RIDGE CUT   [TAB]',0
-play_line db 'ENTER  RACE    D DEMO',0
+play_line db 'ENTER  GARAGE  D DEMO',0
 drive_line db 'ARROWS DRIVE   P PAUSE',0
 fire_line db 'SPACE  FIRE    5 / LAP',0
 %if MODE = FSXM_CGA320
@@ -489,4 +519,46 @@ logo:
     %include "volt/art/title-cga.inc"
 %else
     %include "volt/art/title-vga.inc"
+%endif
+
+%ifdef PKG_MEGA
+ground db 0
+ferry_hud:
+    push es
+    push ds
+    pop es
+    mov si,course_title
+    mov di,harbor+1
+    mov cx,7
+    rep movsw
+    pop es
+    mov al,[lap_digit]
+    mov [harbor_lap],al
+    mov al,[rank_digit]
+    mov [harbor_rank],al
+    mov al,[ammo_digit]
+    mov [harbor_ammo],al
+    mov ax,[flight]
+    mov [harbor_air],ax
+    mov al,[flight+2]
+    mov [harbor_air+2],al
+    mov ax,[running+1]
+    mov [harbor_driver],ax
+    ; The XOR in glyph composes the foreground with the green ground.
+    mov byte [ground],172
+    LINE 0,0,harbor,31
+    mov byte [ground],0
+    mov di,2560
+    mov ax,0b3b3h
+    mov cx,160
+    rep stosw
+    ret
+harbor times 16 db ' '
+harbor_driver db 'P1 L'
+harbor_lap db '1/3 P'
+harbor_rank db '1/4 RKT '
+harbor_ammo db '5 '
+harbor_air db '   '
+    times 40-($-harbor) db ' '
+    db 0
 %endif

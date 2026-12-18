@@ -175,6 +175,8 @@ follow:
     mov ax,312
 .y:
     mov [cam_y],ax
+    cmp byte [course],4
+    je ferry_view
 
 ; Draw exactly 320 pixels per line. The two edges together contribute
 ; one tile. At a tile boundary skip the empty right edge entirely,
@@ -252,6 +254,39 @@ follow:
     jb .row
     ret
 cut dw 0
+
+; One segment per 64 rows. Rebind at band boundaries, including when
+; the viewport begins on the last line. DI never advances past 64000.
+ferry_view:
+    add ax,8
+    mov bx,ax
+    mov cl,6
+    shr bx,cl
+    shl bx,1
+    and ax,63
+    mov cx,768
+    mul cx
+    mov si,ax
+    add si,[cam_x]
+    mov di,8*320
+.band:
+    push ds
+    mov ds,[ferry_seg+bx]
+.line:
+    mov cx,160
+    rep movsw
+    add si,448
+    cmp di,64000
+    je .done
+    cmp si,64*768
+    jb .line
+    pop ds
+    sub si,64*768
+    add bx,2
+    jmp .band
+.done:
+    pop ds
+    ret
 %else
 sprite_camera dw 0
 render_z equ altitude
