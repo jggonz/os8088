@@ -9315,16 +9315,31 @@ pick-up is: SCR took a load the frame the conditions held.
   early, so the block, the recordings and `RR_SIMVER` are unchanged, and
   19.10.8's pick-up rule (`fl_lgone`: a pending `RRSL_PICK` /
   `RRSL_SALV` follows the thing list when a thing drops) is untouched - the
-  drop still happens where it did, at the animation's end. Nothing else
-  that reads the field changes: the radar contact (12.10.8) and the HUD's
-  DEBRIS name stay until the drop, and NAV's offer and SCR's pod list
-  already read an exhausted field as nothing to take. FLT +6 bytes (a
-  `test` and a `jz` before `fl_fdfield`); held by `t_regulus_salv` (FLT's
-  FRAME under unicorn: the field drawn with a load left, no record and its
-  pieces equal `frame_publish`'s the frame after `fl_slink` takes the last;
-  RED ARM the `jz` NOP'd draws it), `rrsim --selfcheck` (each load: drawn
-  before, not after the last) and `regulusframe` (the first field drawn is
-  salvaged dry in both blocks: "an emptied field undrawn").
+  drop still happens where it did, at the animation's end. NAV's offer,
+  the R key's answer (`nv_fsalvq`) and SCR's pod list already read an
+  exhausted field as nothing to take. FLT +6 bytes (a `test` and a `jz`
+  before `fl_fdfield`); held by `t_regulus_salv` (FLT's FRAME under
+  unicorn: the field drawn with a load left, no record and its pieces equal
+  `frame_publish`'s the frame after `fl_slink` takes the last; RED ARM the
+  `jz` NOP'd draws it), `rrsim --selfcheck` (each load: drawn before, not
+  after the last) and `regulusframe` (the first field drawn is salvaged dry
+  in both blocks: "an emptied field undrawn").
+- **...and it is no CONTACT (2026-12-18, the same day).** The owner:
+  *"Remove contact too"*. FLT's instrument block (13.5.1's contact rule,
+  12.10.8's third source) takes the field in thing 0 as the contact only
+  while its `TF_SALV` holds, so from the same frame there is no
+  `RRSIF_FIELD`, `RRSI_RANGE` is 0 and VID shows NO TARGET - no scanner
+  dot, no `DEBRIS` name in the TARGET well (VID reads nothing else of the
+  field: RRSA's second dot is a pod's alone). A pod (first) and the local
+  object (second) are the contact exactly as before. Display only again:
+  the contact is published, never recorded. The reference is the new
+  `rrsim.frame_contact` (pod, local object, a field with a load left;
+  `CONTACT_EMPTY_RULE` its red arm). FLT +7 bytes (`test byte [FS_thing +
+  FST_tflags], FTF_SALV` and a `jz`); held by `t_regulus_salv` (the
+  contact with a load left, none after the last; RED ARMS the `jz` NOP'd
+  and the rule off) and `regulusframe` (every frame with no enemy, the
+  guest's contact equals `frame_contact`; "a field contact" and "an
+  emptied field no contact" must be seen).
 - **The event**: SCR writes the link's `RRSL_SALV` (25: the thing + 1,
   `RRSL_SIZE` 26) and `RRSL_PSTAT` 2; FLT's link takes `RRSL_SALV` after
   `RRSL_PICK` (`fl_slink`): `rrsim.salvage`, `EVT_SALVAGE` (14, one byte:

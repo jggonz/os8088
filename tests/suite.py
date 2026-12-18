@@ -4320,8 +4320,9 @@ SOAK = [
         "a radius-79 planet), nv_lskim against skim_line, FLT's fl_slink against "
         "rrsim.work; red arms: the last pass's RRFS_WORKED nop'd, FLT's skim arm "
         "skipped. 12.10.9 (2026-12-18): FLT's FRAME draws no field the frame after "
-        "fl_slink takes its last load (its pieces frame_publish's); red arm: the "
-        "jz past fl_fdfield NOP'd",
+        "fl_slink takes its last load (its pieces frame_publish's), and no contact "
+        "(rrsim.frame_contact: no dot, no DEBRIS); red arms: the jz past fl_fdfield "
+        "NOP'd, the contact's jz NOP'd, CONTACT_EMPTY_RULE off",
         wants=("build/rrscr.bin", "build/rrflt.bin"), needs=("unicorn",)),
     Row("t_regulus_plink", "soak", py("tests/unit/t_regulus_plink.py"), 1.0,
         "REGULUS-SPEC 19.10.8 (2026-12-16): THE LINK FOLLOWS THE LIST - FLT's "
@@ -4993,7 +4994,8 @@ SOAK = [
         "weakened to a kill, compared past the result); the row fails if "
         "the fights never showed a miss, a hit, a lock, a missile after it, "
         "a decoy, a flash, a debris field, and (12.10.9, 2026-12-18) the first "
-        "field drawn salvaged dry in both blocks and undrawn the next frame",
+        "field drawn salvaged dry in both blocks and undrawn the next frame, with "
+        "no contact - every no-enemy frame's RRSI contact rrsim.frame_contact's",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("reguluscockpit", "soak", py("tests/reguluscockpit.py"), 55.0,

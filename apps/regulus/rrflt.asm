@@ -6841,7 +6841,8 @@ fl_frame:
     rep stosw
     ; THE CONTACT with no enemy (13.5.1): a CARGO POD (RR_ABI 95), else the
     ; area's LOCAL OBJECT (RR_ABI 19), else a debris FIELD, thing 0 (RR_ABI
-    ; 22), in the enemy's units -
+    ; 22) with a load left (2026-12-18), in the enemy's units - rrsim
+    ; frame_contact -
     ; VID's RNG and the scanner's dot read it as they read the enemy's. One
     ; copy off SI: both records keep their range 11 bytes after the place
 %if FS_lrange - FS_L != FST_trange - FST_T
@@ -6862,6 +6863,8 @@ fl_frame:
     mov al, RRSIF_FIELD
     cmp byte [FS_thing + FST_tkind], FTK_FIELD
     jne .tx
+    test byte [FS_thing + FST_tflags], FTF_SALV ; (2026-12-18, 12.10.9) an
+    jz .tx                          ; EMPTY field is no contact: no dot, no DEBRIS
 .lo:
     or [es:RRSI + RRSI_FLAGS], al
     mov ax, [si + FS_lrange - FS_L]

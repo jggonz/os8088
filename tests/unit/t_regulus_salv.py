@@ -23,6 +23,9 @@ without the pieces' drift (the rule before RR_SIMVER 46). (2026-12-18,
 with a load left as frame_publish does and, the frame after fl_slink takes
 its LAST load, no field record at all - its pieces' lines frame_publish's;
 RED ARM: fl_fthings' `jz` past fl_fdfield NOP'd draws the empty field.
+(2026-12-18, the owner: "Remove contact too") and FLT publishes it as the
+contact with a load left, NO contact after the last (rrsim.frame_contact);
+RED ARMS: the contact's `jz .tx` NOP'd, rrsim's CONTACT_EMPTY_RULE off.
 """
 import os
 import re
@@ -441,6 +444,19 @@ def flt_frame(uc, lab_f, lab_ok, sc_size=1024):
     return fl, fd, ln
 
 
+def flt_contact(uc):
+    """FLT's published contact (RRSI, 13.5.1) in rrsim.frame_contact's form:
+    (RRSIF_LOCAL | FIELD | POD of the flags, RANGE, POS) or None - and with
+    none, RANGE 0 (no dot, no name: VID's NO TARGET)"""
+    si = bytes(uc.mem_read((SCENE << 4) + Q["RRSI"], Q["RRSI_POS"] + 6))
+    f = si[Q["RRSI_FLAGS"]] & (Q["RRSIF_LOCAL"] | Q["RRSIF_FIELD"] | Q["RRSIF_POD"])
+    rng = struct.unpack_from("<H", si, Q["RRSI_RANGE"])[0]
+    pos = struct.unpack_from("<3H", si, Q["RRSI_POS"])
+    if not f:
+        return None if rng == 0 else ("no contact but RANGE", rng)
+    return (f, rng, pos)
+
+
 def flt_fempty(img):
     """(2026-12-18, REGULUS-SPEC 12.10.9) THE FIELD UNDRAWN THE TICK IT
     EMPTIES: a gunship's field (three loads) with its last load to take,
@@ -449,13 +465,17 @@ def flt_fempty(img):
     the block equal rrsim.salvage's: TF_SALV clear, the animation running);
     the next FRAME has NO field record and no RRSF_FIELD, frame_publish
     likewise, and its lines - the salvage's pieces among them - equal
-    frame_publish's. -> the misses"""
+    frame_publish's. (2026-12-18, "Remove contact too") THE CONTACT TOO:
+    with a load left FLT publishes the field as the contact (RRSIF_FIELD,
+    its range and place: rrsim.frame_contact); the frame after the last
+    load, NO contact (no RRSIF_FIELD, RANGE 0 - no scanner dot, no DEBRIS
+    name) - frame_contact None. -> the misses"""
     bad = []
     lf, lok, ls = label("fl_frame", FLT_LST), label("fl_ok", FLT_LST), label("fl_slink", FLT_LST)
     hb = struct.unpack_from("<H", img, Q["RRH_BSS"])[0]
     ctx = struct.unpack_from("<H", img, Q["RRH_CTX"])[0]
     st = S.new_system("WREN", 3)
-    st.pspeed = 0
+    st.pspeed, st.lkind = 0, 0      # (no local object: the field the contact)
     th = st.thing[0]
     th.tkind, th.tflags, th.trad, th.tseed, th.tage = S.TK_FIELD, S.TF_SALV | (2 << 3), 12, 0x4000, 60
     th.T, th.trange = [0, 0, 100 << 8], 100
@@ -492,6 +512,9 @@ def flt_fempty(img):
     out = S.frame_publish(st, 0, 0, fs, FG)
     if not fl or len(fd) != 1 or fd != out["fields"]:
         bad.append("a field with a load left: guest RRSF_FIELD %d %r, rrsim %r" % (fl, fd, out["fields"]))
+    gc, wc = flt_contact(uc), S.frame_contact(st)
+    if gc != wc or not wc or wc[0] != S.RRSIF_FIELD:
+        bad.append("a field with a load left: guest contact %r, rrsim.frame_contact %r" % (gc, wc))
     # the last load: FLT's fl_slink (RRSL_SALV = thing 0 + 1), rrsim.salvage
     uc.mem_write((SCENE << 4) + Q["RRSL"] + Q["RRSL_SALV"], b"\x01")
     uc.mem_write((STK << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))
@@ -510,6 +533,15 @@ def flt_fempty(img):
         bad.append("an EMPTY field drawn: guest RRSF_FIELD %d %r, rrsim %r" % (fl, fd, out["fields"]))
     if ln != out["lines"] or len(ln) < S.SALV_NP:
         bad.append("an emptied field's lines (its pieces): guest %r, rrsim %r" % (ln, out["lines"]))
+    gc, wc = flt_contact(uc), S.frame_contact(st)
+    if gc is not None or wc is not None:
+        bad.append("an EMPTY field the contact: guest %r, rrsim.frame_contact %r" % (gc, wc))
+    S.CONTACT_EMPTY_RULE = False    # (rrsim's red arm: the rule before)
+    try:
+        if S.frame_contact(st) is None:
+            bad.append("red arm: rrsim.frame_contact without the empty rule still drops it")
+    finally:
+        S.CONTACT_EMPTY_RULE = True
     return bad
 
 
@@ -696,6 +728,17 @@ def main():
                 hit += 1
     if hit != 1 or not any("EMPTY field drawn" in b for b in flt_fempty(bytes(red))):
         FAILS.append("red arm: an emptied field still drawn must part (%d found)" % hit)
+    red = bytearray(fimg)   # RED ARM: the contact's `jz .tx` NOP'd - DEBRIS stays
+    hit = 0
+    for i, ln in enumerate(lstf):
+        if re.search(r"test byte \[FS_thing \+ FST_tflags\], FTF_SALV\s+; \(2026-12-18", ln):
+            m = re.match(r"\s*\d+ ([0-9A-F]{8}) (74[0-9A-F]{2})\s", lstf[i + 1])
+            if m:
+                o = int(m.group(1), 16)
+                red[o:o + 2] = b"\x90\x90"
+                hit += 1
+    if hit != 1 or not any("EMPTY field the contact" in b for b in flt_fempty(bytes(red))):
+        FAILS.append("red arm: an emptied field still the contact must part (%d found)" % hit)
     for f in FAILS:
         print("t_regulus_salv: FAIL " + f)
     if FAILS:
@@ -707,7 +750,7 @@ def main():
           "the take SPENT and no run record in %d (then NOTHING TO TAKE); a GAS GIANT "
           "skimmed as rrship.skim_take in %d (27.12: FULL, DRY, too fast), its scan line "
           "and FLT's tick; an EMPTIED field undrawn on the tick its last load goes (12.10.9, "
-          "2026-12-18), its pieces still flying; the nine red arms part" % (n, nw, ns, nk))
+          "2026-12-18), its pieces still flying, and no contact (no dot, no DEBRIS); the ten red arms part" % (n, nw, ns, nk))
 
 
 if __name__ == "__main__":

@@ -8499,6 +8499,33 @@ def frame_comm(st, fev, fev2, fs):
     fs.aip, fs.psh, fs.esh = st.ai, int(st.pshield != 0), int(st.eshield != 0)
 
 
+def frame_contact(st):
+    """THE CONTACT with no enemy (13.5.1, 12.10.8; FLT's instrument block):
+    -> (flag, range, (x, y, z)) - a CARGO POD in thing 0 or 1 (RRSIF_FIELD |
+    RRSIF_POD), else the LOCAL OBJECT (RRSIF_LOCAL), else a debris FIELD in
+    thing 0 WITH A LOAD LEFT (RRSIF_FIELD; an EMPTY one, TF_SALV clear, is
+    no contact from the frame its last load is taken: 2026-12-18, 12.10.9);
+    or None (with an enemy, or nothing). Its place is the thing's T >> 8,
+    16 bits a word, as FLT copies it. COSMETIC: nothing in the tick reads it."""
+    def at(c):
+        return tuple((v >> 8) & 0xFFFF for v in c)
+    if st.flags & SF_ENEMY:
+        return None
+    for th in st.thing[:2]:
+        if th.tkind == TK_POD:
+            return (RRSIF_FIELD | RRSIF_POD, th.trange, at(th.T))
+    if st.lkind:
+        return (RRSIF_LOCAL, st.lrange, at(st.L))
+    th = st.thing[0]
+    if th.tkind == TK_FIELD and (th.tflags & TF_SALV or not CONTACT_EMPTY_RULE):
+        return (RRSIF_FIELD, th.trange, at(th.T))
+    return None
+
+
+CONTACT_EMPTY_RULE = True       # (2026-12-18) False: the rule before - a red arm
+RRSIF_LOCAL, RRSIF_FIELD, RRSIF_POD = 4, 8, 16   # rrabi.inc's (frame_contact)
+
+
 def frame_ai(st, fs):
     """(REGULUS-SPEC 13.1.1, 2026-12-13) RRSI_AI as FRAME publishes it after
     frame_comm: 0 with no enemy; AI_CIVIL while a PEACEFUL leave is under way

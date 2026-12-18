@@ -48,7 +48,10 @@ result screen takes the mode or POST frames - "a debris field" must have
 been seen. (2026-12-18, REGULUS-SPEC 12.10.9) After the first frame that
 draws it the field is salvaged to its last load in both blocks (rrsim.salvage
 until TF_SALV clears: its animation running) - and the next frame must have
-NO field record while the thing stands ("an emptied field undrawn").
+NO field record while the thing stands ("an emptied field undrawn") - and
+no contact (the owner: "Remove contact too"): with no enemy every frame's
+RRSI contact equals rrsim.frame_contact ("a field contact" seen before,
+"an emptied field no contact" the frame after).
 """
 import os
 import re
@@ -348,6 +351,17 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
                     check(False, "%s: frame %d (tick %d, fev %04X fev2 %04X): %s"
                           % (what, f, ref.tick, fev, fev2, "; ".join(errs)))
                     return None
+                if not ref.flags & S.SF_ENEMY:  # (2026-12-18, 13.5.1) THE CONTACT
+                    gc = contact(sc)            # with no enemy: rrsim.frame_contact's
+                    wc = S.frame_contact(ref)
+                    if gc != wc:
+                        check(False, "%s: frame %d (tick %d): the contact %r, "
+                              "rrsim.frame_contact %r" % (what, f, ref.tick, gc, wc))
+                        return None
+                    if wc and wc[0] == S.RRSIF_FIELD:
+                        seen["a field contact"] = seen.get("a field contact", 0) + 1
+                    if emptied == f - 1 and gc is None:
+                        seen["an emptied field no contact"] = 1
                 before = set(seen)
                 note(seen, ref, fev, fev2, out, fs)
                 if emptied == f - 1 and not out.get("fields") and any(
@@ -454,6 +468,17 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
     return f
 
 
+def contact(sc):
+    """The guest's contact (RRSI, 13.5.1) as rrsim.frame_contact gives it:
+    (LOCAL | FIELD | POD of the flags, RANGE, POS), or None (RANGE 0)"""
+    i = K["RRSI"]
+    f = sc[i + K["RRSI_FLAGS"]] & (K["RRSIF_LOCAL"] | K["RRSIF_FIELD"] | K["RRSIF_POD"])
+    rng = struct.unpack_from("<H", sc, i + K["RRSI_RANGE"])[0]
+    if not f:
+        return None if rng == 0 else ("no contact, RANGE", rng)
+    return (f, rng, struct.unpack_from("<3H", sc, i + K["RRSI_POS"]))
+
+
 def note(seen, ref, fev, fev2, out, fs):
     """What this frame showed, for the coverage check."""
     sx = out["sx"]
@@ -520,7 +545,8 @@ def note(seen, ref, fev, fev2, out, fs):
 WANT = ("player beam miss", "player beam hit", "player locked",
         "player missile after a lock", "enemy missile", "a missile decoyed",
         "hit flash", "cockpit flash", "missile warning", "a COMM",
-        "a debris field", "an emptied field undrawn", "a routing", "gun dots", "a burst",
+        "a debris field", "an emptied field undrawn", "a field contact",
+        "an emptied field no contact", "a routing", "gun dots", "a burst",
         "gauge DRW", "gauge HOT", "gauge HOT locked",
         "lamp THS", "lamp JAM", "lamp JAM lit", "lamp BRN", "lamp BRN lit", "lamp MNT",
         "note MANTLE UP", "note JAMMER ON", "note THEY TURN TO FIGHT", "thistle spray",
