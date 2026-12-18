@@ -36,7 +36,9 @@ def save(image, name):
     image.save(BUILD / (name + '.png'))
     colors = image.getcolors(65536)
     assert colors and max(n for n, _ in colors) < image.width * image.height * .99, name
-    if name.startswith('voltcga'):
+    if name == 'voltcga-garage':
+        assert {rgb for _, rgb in colors} == {(0,0,0), GOLD}, 'two-tone garage'
+    elif name.startswith('voltcga'):
         assert {rgb for _, rgb in colors} == PALETTES[0], 'default CGA palette'
     elif name.startswith('voltmega'):
         assert len(colors) > 4, 'VGA palette'
@@ -246,7 +248,15 @@ def mega(package, course, replay=False, addons=False):
                 return frame.convert('RGB')
 
         def shot(self, label):
-            save(self.capture(), package + label)
+            frame = self.capture()
+            save(frame, package + label)
+            if course == 4 and label == '-jump':
+                # A displaced DAC upload can still yield 80 distinct colors.
+                colors = frame.getcolors(256)
+                assert any(n > 30000 and 88 <= r < g < b <= 125
+                           for n, (r, g, b) in colors), 'slate asphalt'
+                assert any(n > 7000 and r < 15 and 88 <= g < b <= 115
+                           for n, (r, g, b) in colors), 'teal water'
 
         def record(self, name, end):
             # Sample at most every three quarter ticks. Preserve guest pacing
@@ -397,6 +407,6 @@ if __name__ == '__main__':
     if args.package == 'voltmega':
         mega(args.package, level, args.replay, args.addons)
     elif args.replay or args.addons:
-        parser.error('--replay needs voltmega')
+        parser.error('--replay and --addons need voltmega')
     else:
         xt(args.package, level)

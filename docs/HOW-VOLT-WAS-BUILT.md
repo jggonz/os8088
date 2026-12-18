@@ -200,9 +200,9 @@ The [side elevations](../apps/volt/art/garage.png) and
 
 Color CGA ran out of space with the extra route and garage. The packed
 title now expands into the map buffer before the selected map loads.
-Shifts zero and two were already in the image, so the smooth renderer
-only needs to generate one and three. The full-detail mirror now sets
-the 16 KB scratch requirement.
+The two stored sprite alignments are four pixels apart. The smooth
+renderer still needs all three intermediate shifts. Testing every
+within-byte position caught the error when I tried to omit one.
 
 ## Drawing the harbor
 
@@ -233,3 +233,41 @@ The [course recipe](../apps/volt/art/README.md#adding-an-independent-course)
 describes the workflow. FERRY.VRC is 64,323 bytes. Its independent Wire
 archive installs in VOLT beside the chosen game. No website changes are
 part of the build.
+
+## Driving Ferry Point
+
+![VGA garage on QEMU](volt/ferry/garage.gif)
+
+The two gameplay clips follow the Fiero in the built-in demonstration
+on kern_mega in QEMU. The first follows the field over the ramp. The
+second follows the quay and the dogleg. The animation uses guest
+quarter ticks to time the frames. Regenerate it with
+`python3 tests/volt.py voltmega --replay`.
+
+![Launch and turn](volt/ferry/start.gif)
+![Quay and dogleg](volt/ferry/quay.gif)
+
+QEMU showed 256 presentations in 64 simulation steps between the
+start and the first turn. The car and portrait selectors and all eight
+views of the scenery resolved above 1 MB. An early capture showed
+orange asphalt. The guest test now checks the colors of the road and
+water at the ramp, since a count of distinct colors missed this error.
+
+MartyPC emulated a 4.77 MHz 5150 for the three XT editions. Each run
+used `python3 tests/volt.py PACKAGE --course 4` and counted the first
+three guest seconds of active racing after the initial frames.
+
+| Display | Presentations | Physics steps | Garage |
+| --- | ---: | ---: | --- |
+| [CGA color](volt/ferry/voltcga.png) | 52 | 55 | [Profile](volt/ferry/voltcga-garage.png) |
+| [CGA mono](volt/ferry/volt640.png) | 54 | 55 | [Profile](volt/ferry/volt640-garage.png) |
+| [Hercules](volt/ferry/voltherc.png) | 48 | 55 | [Profile](volt/ferry/voltherc-garage.png) |
+
+The 360 KB disk uses 204 of 354 clusters. All four geometries contain
+the four programs, README and FERRY.VRC. The five Wire archives pass
+the archive verifier. In QEMU, `python3 tests/volt.py voltmega --addons`
+first booted the program without a course. A second disk contained a
+bad gate count, a damaged stream and two valid files with different
+names. Tab skipped the damaged files and cycled both downloads and all
+four built-ins. These runs used local files. Live catalog installation
+and physical display hardware remain untested.

@@ -44,15 +44,20 @@ road_release:
     jnc .next
     ret
 
-; The original stamps cover shifts 0 and 2. Expand each once for
-; shifts 1 and 3. The first 640 bytes of shadow hold at most
+; Expand the leftmost alignment of each angle into the three other
+; positions within a byte. The first 640 bytes of shadow hold at most
 ; ten undo records. The fallback uses the same space as a CGA mirror.
 road_masks equ shadow+640
 road_expand:
     mov si,vp_cars
     mov di,road_masks
-    mov dx,32
+    mov dx,16
 .angle:
+    push si
+    mov cx,3
+.phase:
+    push cx
+    push di
     mov cx,20
 .row:
 %assign K 0
@@ -82,6 +87,12 @@ road_expand:
     add di,18
     dec cx
     jnz .row
+    pop si
+    pop cx
+    dec cx
+    jnz .phase
+    pop si
+    add si,720
     dec dx
     jnz .angle
     ret
@@ -380,14 +391,18 @@ road_stamp:
     and bx,3
     shr di,1
     shr di,1
-    shr bx,1
-    mov si,vp_cars
-    jnc .even_shift
-    mov si,road_masks
-.even_shift:
+    or bx,bx
+    jz .left
+    mov si,ax
     shl ax,1
+    add ax,si
     add ax,bx
+    dec ax
+    mov si,road_masks
     jmp .address
+.left:
+    shl ax,1
+    jmp .original
 .effect:
     add di,4
     shr di,1

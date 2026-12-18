@@ -584,13 +584,13 @@ pending db 0
 %include "volt/paint.inc"
 %include "volt/front.inc"
 %if MODE = FSXM_CGA320
-    OS88_BSS 16384
+    OS88_BSS 640+16*3*360
 %elif MODE = FSXM_CGA640
     OS88_BSS 16384
 %endif
 %ifdef PKG_MEGA
 ; Fetch separately so each conventional staging claim can move above
-; 1 MB before the next read. Never read a disk or claim memory in FSX.
+; 1 MB before the next read. The optional course loads between races.
 load_art:
     call OSAPI_CPU_INFO
     test ah,CPU_F_PM

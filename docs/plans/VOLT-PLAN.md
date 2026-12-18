@@ -50,15 +50,15 @@ make the player's own tyres leave marks. See the [diary](../HOW-VOLT-WAS-BUILT.m
 and [art sources](../../apps/volt/art/README.md).
 
 - [x] Define the garage, fifth circuit and VGA asset contract in §145.
-- [ ] Choose a car before a race, see its strengths and keep it on a
+- [x] Choose a car before a race, see its strengths and keep it on a
   retry. Check menu transitions on every adapter and drive each tune.
-- [ ] Follow the ferry past the dock, jump the main straight, brake
+- [x] Follow the ferry past the dock, jump the main straight, brake
   into the eastern bend and clear the western dogleg. Check all five
   routes, launches, AI finishes and map boundaries.
-- [ ] See the selected model in motion on VGA and follow its tyre
+- [x] See the selected model in motion on VGA and follow its tyre
   tracks. Check the viewport against the master across bank boundaries,
   verify cleanup and fit the game on all four disk sizes.
-- [ ] Ship Ferry Point as an optional .VRC beside any edition. Verify a
+- [x] Ship Ferry Point as an optional .VRC beside any edition. Verify a
   program and a data-only archive with a common VOLT home for The Wire.
   Test a missing course, invalid input and cycling multiple downloads.
 - [ ] Record gameplay, compare guest frames with the previous build and

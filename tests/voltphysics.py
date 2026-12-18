@@ -181,7 +181,9 @@ if __name__ == '__main__':
 
     tunes = set()
     for model in range(8):
-        race.put('model',model)
+        race.put('model', model)
+        if model:  # Fiero already covered by the five-circuit pass.
+            check_race(race, 4)
         race.reset(4)
         race.put("sx",210,size=2)
         race.step(GAS)
