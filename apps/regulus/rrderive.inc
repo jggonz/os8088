@@ -162,6 +162,8 @@ rd_derive:
     mov al, [si + 4]
     or al, al
     jz .pn
+    cmp al, [es:di + FSS_drive] ; (12.7.5.5, the owner 2026-12-18: the
+    jae .pn                     ; QUICKER of the part's and the class's)
     mov [es:di + FSS_drive], al
 .pn:
     inc bx
@@ -657,6 +659,12 @@ rd_wup:
     ret
 .range:
     mov bx, FSW_range
+    call .up8
+    mov al, [es:di + FSW_kind]  ; (12.7.5.5, RR_SIMVER 84) a BOLT reads no
+    and al, FWK_MASK            ; range: RANGE lengthens its flight, its
+    cmp al, FWK_BOLT            ; life by the same rule
+    jne .x
+    mov bx, FSW_life
     jmp short .up8
 .sb:                            ; SPLIT's high nibble + 2g, -8..7
     mov al, [es:di + FSW_split]

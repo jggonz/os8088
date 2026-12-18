@@ -1951,6 +1951,8 @@ st_fit:
     mov al, [si + STNP_DRIVE]
     or al, al
     jz .pn
+    cmp al, [st_fdrv]           ; (12.7.5.5, the owner 2026-12-18: the
+    jae .pn                     ; QUICKER of the part's and the class's)
     mov [st_fdrv], al
 .pn:
     inc bx
@@ -6853,7 +6855,19 @@ st_ppart:
     call st_dcat
     pop ax
     cmp dx, 4                   ; (the arms audit, 2026-12-18) a DRIVE part
-    jne .w0                     ; SETS the spool: its seconds, st_dsec's
+    jne .w0                     ; SETS the spool: its seconds, st_dsec's -
+    push bx                     ; (12.7.5.5, the owner 2026-12-18) the QUICKER
+    push ax                     ; of it and the class's stock (rd_derive's)
+    mov al, [st_ci]
+    mov ah, FSS_SIZE
+    mul ah
+    xchg bx, ax
+    pop ax
+    cmp al, [RD_STOCK + FSS_drive + bx]
+    jb .wq
+    mov al, [RD_STOCK + FSS_drive + bx]
+.wq:
+    pop bx
     call st_dseca
     jmp short .w3
 .w0:
