@@ -39,7 +39,8 @@ sh_newrun:
     jne .on
     cmp byte [sh_dfp], 0            ; (15.4.1) kern_mega: an F9 kept for the
     je .op                          ; exit waits in sh_sbuf, under this
-    RR_SVC RRSV_FLUSH               ; block - THE RETURN DOOR writes it, and
+    mov ah, RRSV_FLUSH              ; block - THE RETURN DOOR writes it, and
+    call sh_svc
     jnc .op                         ; the TITLE it resumes opens these pages
     ret                             ; (sh_cfg 2 survives INIT)
 .op:
@@ -81,7 +82,8 @@ sh_newrun:
     mov [sh_ndbg], al
     or al, al
     jnz .sd                         ; (debug: the seed as it was, typed)
-    RR_SVC RRSV_RAND                ; the seed ROLLED (18.17, 2026-12-13): the
+    mov ah, RRSV_RAND               ; the seed ROLLED (18.17, 2026-12-13): the
+    call sh_svc
     or al, 1                        ; spine's word, stirred by the boot's ticks
     add [sh_rseed], ax              ; and the PIT at this moment, ODD and added
 .sd:                                ; to the last seed - never the last galaxy
@@ -689,7 +691,7 @@ nr_wmeta:
     pop es
     mov di, sh_meta
     mov al, RRRQ_META
-    RR_SVC RRSV_RUN
+    call sh_svrun
     clc
     ret
 
@@ -1386,7 +1388,8 @@ nr_txt:
     mov cx, NRZB_PACKED
 .u:
     mov di, sh_ntxt
-    RR_SVC RRSV_UNLZB               ; (keeps all but AX; DI past the text)
+    mov ah, RRSV_UNLZB              ; (keeps all but AX; DI past the text)
+    call sh_svc
     pop es
     pop di
     pop si

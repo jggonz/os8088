@@ -234,11 +234,13 @@ sh_tick:
     je .tr
     mov bx, 0BAD0h
 .tr:
-    RR_SVC RRSV_TRACE
+    mov ah, RRSV_TRACE
+    call sh_svc
 .zero:
     xor bx, bx
 .set:
-    RR_SVC RRSV_SETINP
+    mov ah, RRSV_SETINP
+    call sh_svc
 .x:
     clc
     retf
@@ -528,7 +530,7 @@ sh_tkey:
     ja .d
     inc dx                          ; (DL + 1: no carry out of it)
     mov al, RRRQ_SEL
-    RR_SVC RRSV_RUN
+    call sh_svrun
     jmp .new
 .d:
     mov dl, al
@@ -553,7 +555,8 @@ sh_tkey:
 .es:
     cmp al, K_ESC
     jne .ud
-    RR_SVC RRSV_QUIT
+    mov ah, RRSV_QUIT
+    call sh_svc
     stc
     ret
 .ud:
@@ -628,7 +631,7 @@ sh_tconf:
     cmp bl, 1
     jne .ab
     mov al, RRRQ_DEL                ; DELETE: the slot zeroed and written
-    RR_SVC RRSV_RUN
+    call sh_svrun
     jc .f
     mov si, sh_s_deled              ; SLOT 3 DELETED
     call sh_tsay
@@ -694,7 +697,7 @@ sh_tload:
     cmp al, RRSW_FILE
     jne .x                          ; (ZF=0)
     mov al, RRRQ_LOAD
-    RR_SVC RRSV_RUN
+    call sh_svrun
     call sh_tbox
     xor ax, ax                      ; (ZF=1)
 .x:
@@ -1404,7 +1407,7 @@ sh_f_pbar:
 ; out RRSV_RUN's CF, AX
 sh_abandon:
     mov al, RRRQ_CONT
-    RR_SVC RRSV_RUN
+    call sh_svrun
     jc .x
     call sh_mload
     mov es, [rr_ctx + RRC_STATE]
@@ -1416,7 +1419,7 @@ sh_abandon:
     pop es
     mov di, sh_meta
     mov al, RRRQ_ABANDON
-    RR_SVC RRSV_RUN
+    call sh_svrun
 .x:
     ret
 
@@ -2270,7 +2273,8 @@ sh_flight:
     jmp short .rsv
 .res:
     xor al, al                      ; N, anything else: the flight on
-    RR_SVC RRSV_PAUSE
+    mov ah, RRSV_PAUSE
+    call sh_svc
     call sh_note0
     jmp .k2
 .k0:
@@ -2326,7 +2330,8 @@ sh_flight:
     mov si, sh_s_paused
 .pz:
     mov al, 1
-    RR_SVC RRSV_PAUSE
+    mov ah, RRSV_PAUSE
+    call sh_svc
     call sh_nhold
     jmp .k2
 .kr:
@@ -2372,7 +2377,8 @@ sh_flight:
     mov es, [rr_ctx + RRC_SCENE]
     mov byte [es:RRSL + RRSL_SSCAN], 1
     mov al, RRM_SCR
-    RR_SVC RRSV_MODREQ
+    mov ah, RRSV_MODREQ
+    call sh_svc
     jmp short .k2
 .kg:
     call sh_fkey                    ; F2-F6: an option (5.3, 19.12.2)
@@ -2583,7 +2589,7 @@ sh_rsave:
     mov di, sh_meta
     mov al, RRRQ_NEW
 .sg:
-    RR_SVC RRSV_RUN
+    call sh_svrun
     call sh_rsmsg
     jmp sh_nhold                    ; (its answer holds the line too)
 
@@ -2668,7 +2674,8 @@ sh_dockgo:
     mov [es:RRSL + RRSL_STN], al
     mov byte [es:RRSL + RRSL_HOLD], 2
     mov al, RRMO_STATION
-    RR_SVC RRSV_MODEREQ
+    mov ah, RRSV_MODEREQ
+    call sh_svc
     clc
     ret
 .no:
@@ -3122,7 +3129,7 @@ sh_rrun:
 .sv:
     mov al, RRRQ_SAVE
 .go:
-    RR_SVC RRSV_RUN
+    call sh_svrun
     call sh_rsmsg                   ; (into sh_nbuf: the message line's)
     mov byte [sh_nfail], 0          ; (no note)
     call sh_rlines                  ; the screen
@@ -3438,7 +3445,8 @@ sh_demo_go:
     mov [sh_idle], ax               ; (refused: try again in 20 s)
     cmp byte [sh_dfp], 0            ; THE RECORDING IS KEPT PACKED (19.11.6):
     je .up                          ; unpacked into the black box's buffer -
-    RR_SVC RRSV_FLUSH               ; whose kept save (kern_mega's F9, 15.4.1)
+    mov ah, RRSV_FLUSH              ; whose kept save (kern_mega's F9, 15.4.1)
+    call sh_svc
     jc .x                           ; is written first: the return door, the
 .up:                                ; demo 20 s on
     push ds
@@ -3451,7 +3459,8 @@ sh_demo_go:
     mov cx, RRDEMO2_PACKED
 .d1:
     mov di, sh_sbuf
-    RR_SVC RRSV_UNLZB
+    mov ah, RRSV_UNLZB
+    call sh_svc
     cmp word [sh_sbuf], 'RR'
     jne .x
     cmp word [sh_sbuf + 2], 'C1'
@@ -3648,7 +3657,8 @@ sh_otog:
     xor al, 1
     mov bl, [si]
     xor bh, bh
-    RR_SVC RRSV_OPTSET
+    mov ah, RRSV_OPTSET
+    call sh_svc
     ret
 ; sh_oval - SI -> an option's row -> DX -> its value's three characters
 sh_oval:
@@ -3728,7 +3738,8 @@ sh_nrprep:
     rep stosb
     mov al, RRK_SHIPS
     xor dl, dl
-    RR_SVC RRSV_TOPIC               ; (a copy out of the store if need be)
+    mov ah, RRSV_TOPIC              ; (a copy out of the store if need be)
+    call sh_svc
     pop ax
     jc .x0
     mov es, [rr_ctx + RRC_MODELS]
@@ -3861,7 +3872,7 @@ sh_dec:
 sh_cont:
     mov byte [sh_dkq], SH_DKWAIT    ; (docked when it was saved docked)
     mov al, RRRQ_CONT
-    RR_SVC RRSV_RUN
+    call sh_svrun
     jc .x
     push ax
     mov byte [sh_tgen], 1           ; GENERATING... over the hint
@@ -3895,11 +3906,22 @@ sh_runset:
     mov byte [es:RRST_SCEN + RRSN_AREA], 0
 sh_rungo:
     mov al, RRQ_UNLOAD | RRS_M2
-    RR_SVC RRSV_MODREQ
+    mov ah, RRSV_MODREQ
+    call sh_svc
     mov al, RRMO_SYSTEM
 sh_mode_go:                         ; AL = a mode: asked for, carried out at
-    RR_SVC RRSV_MODEREQ             ; the frame's end
+    mov ah, RRSV_MODEREQ            ; the frame's end
+; sh_svc - AH = a service: RR_SVC's call, once (size pass; NAV's nv_svc).
+; sh_svrun - RRSV_RUN, AL = its request. DS = ours. The input's RRSV_KEY
+; (sh_skeys, sh_keys: a frame's) keeps the macro
+sh_svc:
+    ; STKBALANCE-OK: RRSV's entry returns with RETF 2, which drops the DS pushed for it (RR_SVC's shape)
+    push word [rr_ctx + RRC_SDS]
+    call far [rr_ctx + RRC_SVC]
     ret
+sh_svrun:
+    mov ah, RRSV_RUN
+    jmp short sh_svc
 
 ; =============================================================================
 ; the note (the cockpit's message slot, VID's: REGULUS-SPEC 15.5)
@@ -4268,7 +4290,8 @@ sh_save:
     mov di, sh_sbuf
     mov cx, [sh_send]
     sub cx, di
-    RR_SVC RRSV_FWRITE
+    mov ah, RRSV_FWRITE
+    call sh_svc
     jnc .ok
     or ax, SV_FAIL
     ret
@@ -4370,7 +4393,8 @@ sh_free:
     mov si, sh_fname
     mov di, sh_pbuf
     mov cx, 16
-    RR_SVC RRSV_FREAD
+    mov ah, RRSV_FREAD
+    call sh_svc
     jnc .there
     cmp ax, FERR_BIG
     jne .free
