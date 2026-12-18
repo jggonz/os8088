@@ -338,7 +338,7 @@ def the_end(m, p, tag, rend_shl):
 
 
 def one(tag, machine):
-    ar_shl = RG.bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], 0 ")
+    ar_shl = RG.bss_off("build/rrshl.lst", r"mov \[sh_ar\], ax ")
     nm_shl = nav_rgnm()               # (the size pass: SHL calls NAV's rg_name)
     rend_shl = RG.bss_off("build/rrshl.lst", r"mov byte \[sh_rend\], 2")
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,

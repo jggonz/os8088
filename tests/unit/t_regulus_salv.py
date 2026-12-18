@@ -507,6 +507,9 @@ def flt_fempty(img):
     uc.mem_write(sb + L["SC_psh"], b"\x01\x01")
     uc.mem_write(sb + L["SC_ckpos"], b"\xFF\xFF")
     uc.mem_write(sb + L["SC_fxdir"], img[L["fx_dir"]:L["fx_dir"] + 64])
+    uc.mem_write(sb + L["SC_npc"], b"\x00\x00")    # (RR_SIMVER 85: no NOVA seen,
+    uc.mem_write(sb + L["SC_ndt"], struct.pack("<H", -L["FEXPL_T"] & 0xFFFF))  # its
+                                    # burst EXPL_T ticks back - INIT's, 12.7.11.3)
     fs = S.FrameState()
     fl, fd, _ = flt_frame(uc, lf, lok)
     out = S.frame_publish(st, 0, 0, fs, FG)

@@ -214,19 +214,44 @@ def same_as_built(tag, what, got, want):
     return d[:12] + (["..."] if len(d) > 12 else [])
 
 
+def shl_templates():
+    """The image offsets of the '?' placeholders in SHL's SETUP hint templates
+    (sh_s_shyou, sh_s_shtier, sh_s_shseed: REGULUS-SPEC 7.4's PIN rule, the
+    note of 2026-12-18) - sh_f_shint writes EVERY one of them before every
+    draw of the bar, so what an EXIT leaves there is never read: INIT on that
+    image gives what it gives on a pristine one. Only those bytes; any other
+    byte of SHL's that differs is still the failure. Read off SHL's listing."""
+    import re
+    out = set()
+    pat = re.compile(r"^\s*\d+ ([0-9A-F]{8}) \S+\s+(sh_s_sh(?:you|tier|seed)): "
+                     r"db '([^']*)'")
+    for ln in open(os88build.at("build/rrshl.lst")):
+        mm = pat.match(ln)
+        if mm:
+            base = int(mm.group(1), 16)
+            out.update(base + i for i, ch in enumerate(mm.group(3)) if ch == "?")
+    if len(out) != 4 + 1 + 4:
+        raise SystemExit("regulusmods: SHL's hint templates' placeholders: %d "
+                         "found in rrshl.lst (want 9)" % len(out))
+    return out
+
+
 def differ(a, b):
     """{slot: [offsets]} where two PIN images differ, the spine's own words
-    (ds_cell, the context block) aside."""
+    (ds_cell, the context block) aside - and SHL's hint templates'
+    placeholders (shl_templates)."""
     out = {}
+    tpl = shl_templates()
     for s, (mid, ia) in a.items():
         if s not in b or b[s][0] != mid or len(b[s][1]) != len(ia):
             out[s] = ["another module"]
             continue
         ib = b[s][1]
         ctx = struct.unpack_from("<H", ia, K["RRH_CTX"])[0]
+        skip = tpl if mid == K["RRM_SHL"] else ()
         d = [i for i in range(len(ia)) if ia[i] != ib[i]
              and not K["RRH_DS"] <= i < K["RRH_DS"] + 2
-             and not ctx <= i < ctx + K["RRC_SIZE"]]
+             and not ctx <= i < ctx + K["RRC_SIZE"] and i not in skip]
         if d:
             out[s] = ["%04X" % i for i in d[:12]] + (["..."] if len(d) > 12
                                                      else [])

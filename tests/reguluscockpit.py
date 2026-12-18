@@ -852,14 +852,21 @@ def threat_leg(m, p, tag, ck, shot):
     if not up("the missile gone"):
         return
     # A HIT (the owner, 2026-12-08: a hit closes it no longer either): an
-    # enemy bolt 60 hu ahead, coming at you, 1 damage - the cockpit's flash
+    # enemy bolt 60 hu ahead, coming at you - the cockpit's flash. (2026-12-19)
+    # 4 points, not 1: an enemy's hit is scaled by its tier (rrsim tier_hit,
+    # 26/64 at tier 0), so 1 point did 0 most of the time - the carry
+    # deciding - and left only the flash to see, two frames long, which a
+    # poll can step over (the row's 1-in-4 "the hit did not happen", the
+    # bolt spent at z = 20 every time). 4 x 26 >> 6 is a point at every tier:
+    # the shield (or the hull) moves and stays moved
     ps = stl + S.offs_of("pshield")
-    sh0 = struct.unpack("<H", bytes(m.read(ps, 2)))[0]
+    ph = stl + S.offs_of("phull")
+    sh0 = bytes(m.read(ps, 2)) + bytes(m.read(ph, 2))
     rec = (bytes(6) + struct.pack("<i", 60 * 256)[:3]
-           + struct.pack("<3hBBBH", 0, 0, -20 * 256, 40, S.FK_ENEMY, 1, 0))
+           + struct.pack("<3hBBBH", 0, 0, -20 * 256, 40, S.FK_ENEMY, 4, 0))
     M.heap_read(m, lambda mm: mm.write(bo, rec), "the enemy's bolt")
     M.until(m, lambda mm: mm.read(sl + K["RRSX"] + K["RRSX_PFLASH"], 1)[0]
-            or struct.unpack("<H", bytes(mm.read(ps, 2)))[0] != sh0,
+            or bytes(mm.read(ps, 2)) + bytes(mm.read(ph, 2)) != sh0,
             "the hit", guest=10.0)
     p.wait_ticks(8)
     if up("a hit"):

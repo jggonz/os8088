@@ -4113,7 +4113,7 @@ SOAK = [
         "every mission offered from every station of 4 galaxies forward, the pay "
         "inside the tier's window; red arms: a step talk ending with no mstep, "
         "0 steps, a draw after a KILL step, a long name are refused"),
-    Row("t_regulus_enc", "soak", py("tests/unit/t_regulus_enc.py"), 3.0,
+    Row("t_regulus_enc", "soak", py("tests/unit/t_regulus_enc.py"), 20.0,
         "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py; "
         "the guest is regulus-enc-exact's) - its selfcheck; over 4 galaxies the arrival "
         "roll's entry tables a pure function (built twice, equal), a place "

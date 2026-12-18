@@ -7897,7 +7897,11 @@ r3_setgeom1:                        ; (r3_nvdoor's entry: r3_sub as it is)
     inc ax
 .pf:
     mov [r3_vga], al
-%endif
+    push si                         ; (2026-12-19) a core set from the first
+    xor ax, ax                      ; frame: r3_sksl is bss, 0 at a load, and
+    call r3_pcore                   ; an edge stored through it before an
+    pop si                          ; object's r3_pcore wrote the HEADER
+%endif                              ; (regulusmega's door 2: RRE_MAGIC)
     mov bx, [si + FR_GEOM]          ; rrgeom.inc: w h stride ox oy fx16 fy16 F7x F7y
     mov ax, [bx]
     cmp ax, [G(RRG_VW)]

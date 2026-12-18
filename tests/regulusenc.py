@@ -404,6 +404,39 @@ def talk_until(m, p, keys, what):
         pass
 
 
+def talk_take(m, p, picks, what):
+    """an open talk walked by STN's own bytes, not by a count of keys: for
+    each choice index in `picks`, the node's text out (Enter skips the
+    typing while st_tdone is 0 - choices that move nothing, so no LEDGER), the
+    cursor (st_tsel) moved there with Up/Down - it STARTS where 20.8.2 and
+    20.8.4 put it (the default, or past a greyed one: ENCTRAD's BUY FUEL
+    greys with too few credits, and the cursor starts on HAGGLE), so a blind
+    Down count lands where the credits say - and Enter; then SYSTEM"""
+    for k in picks:
+        for _ in range(8):
+            if p.block()["mode"] != K["RRMO_HOLD"]:
+                return
+            if not tlk(m, p, "st_tdone"):
+                NK.key(p, "Enter", "%s: the text out" % what)
+            else:
+                break
+            p.wait_ticks(6)
+        for _ in range(8):
+            sel = tlk(m, p, "st_tsel")
+            if sel == k:
+                break
+            NK.key(p, "ArrowDown" if sel < k else "ArrowUp", "%s: to choice %d" % (what, k))
+            p.wait_ticks(2)
+        check(tlk(m, p, "st_tsel") == k, "%s: the cursor on %d, not choice %d"
+              % (what, tlk(m, p, "st_tsel"), k))
+        NK.key(p, "Enter", "%s: choice %d" % (what, k))
+        p.wait_ticks(12)
+    try:
+        p.wait(lambda d: d["mode"] == K["RRMO_SYSTEM"], "SYSTEM after the talk", 20.0)
+    except M.MartyError:
+        pass
+
+
 # THE PAGE C OPENS IS THE TALK (the owner's report, 2026-12-09, CGA: a C on
 # the survey tender's hail opened the TUTORIAL, and after it the flight's
 # dust was never erased). STN's st_pgk the kind it opened (PGK_TALK 2, not
@@ -708,8 +741,7 @@ def leg_hail(m, p, tag, home, ent, red):
           "%s: C at the trader: mode %d, node %d, speaker %d, V %r (want HOLD, RRTK_ENCTRAD "
           "%d, the pilot, rrenc.fire_values %r)" % (tag, p.block()["mode"], node, spk, v,
                                                     tk["RRTK_ENCTRAD"], want_v))
-    talk_until(m, p, ["Enter", "ArrowDown", "ArrowDown", "Enter", "Enter", "Enter"],
-               "ENCTRAD")
+    talk_take(m, p, [2, 0], "ENCTRAD: NO THANKS, CLOSE CHANNEL")
     out = talk_block(m, p)[2]
     check(p.block()["mode"] == K["RRMO_SYSTEM"] and out == K["RRTE_LEAVE"],
           "%s: NO THANKS: mode %d, the outcome %d (want SYSTEM, LEAVE %d)"
@@ -745,8 +777,7 @@ def leg_hail(m, p, tag, home, ent, red):
     if not ship(m, p):
         return
     open_by_c(m, p, tag, "the free trader at the beacon")
-    talk_until(m, p, ["Enter", "ArrowDown", "ArrowDown", "Enter", "Enter", "Enter"],
-               "ENCTRAD")
+    talk_take(m, p, [2, 0], "ENCTRAD at the beacon: NO THANKS, CLOSE CHANNEL")
     esc_to_flight(m, p, tag)
     gone = ship_gone(m, p)
     p.wait_ticks(20)

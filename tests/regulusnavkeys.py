@@ -905,12 +905,20 @@ def setup_hint_cells():
     """The hint line's changed cells between SETUP's YOU row and its ENEMY
     row (RR_ABI 171, REGULUS-SPEC 26.11: the ENEMY row's hint is its TIER and
     the T and L keys), each a cell whose character or slot differs - read out
-    of SHL's own strings and L_FN, not copied, at tier 0 (SETUP's entry)."""
+    of SHL's own strings and L_FN, not copied, at tier 0 (SETUP's entry).
+    The YOU row's hint is sh_s_shyou since 18.26.5.1's GUN (2026-12-16):
+    TIER, the GUN's label - SETUP's entry class's STOCK gun (rrship's
+    skirm_guns, the label rrshp_slab carries) - and the G key."""
+    import rrship as R
     src = open(os.path.join(ROOT, "apps", "regulus", "rrshl.asm")).read()
     txt = {n: re.search(r"^%s: db '([^']*)'" % n, src, re.M).group(1)
-           for n in ("sh_s_shint", "sh_s_shtier")}
+           for n in ("sh_s_shyou", "sh_s_shtier")}
     width = int(re.search(r"^L_FN\s+equ\s+(\d+)", src, re.M).group(1))
-    a = _fbar(txt["sh_s_shint"], width)
+    cls = int(re.search(r"mov word \[sh_pl\], 1 << 8 \| (\d+)", src).group(1))
+    gun = R.WEAPONS[R.skirm_guns(cls)[R.PS_GUN]]["label"]
+    you = txt["sh_s_shyou"]
+    you = you[:5] + "0" + you[6:7] + gun + you[10:]
+    a = _fbar(you, width)
     b = _fbar(txt["sh_s_shtier"].replace("?", "0"), width)
     return sum(x != y for x, y in zip(a, b))
 
@@ -918,8 +926,9 @@ def setup_hint_cells():
 def setup_redraw(m, p, tag):
     """SETUP's Down from YOU to ENEMY (REGULUS-SPEC 15.8): the two menu rows
     (18 glyphs each), the whose-line's nine changed characters (YOUR SHIP ->
-    THE ENEMY) and the hint line's changed cells (the ENEMY row's TIER hint,
-    26.11: setup_hint_cells, 31 today); Up back the same."""
+    THE ENEMY) and the hint line's changed cells (the YOU row's TIER/GUN hint
+    against the ENEMY row's TIER hint, 26.11, 18.26.5.1: setup_hint_cells);
+    Up back the same."""
     hint = setup_hint_cells()
     want = 2 * 18 + 9 + hint
     for k, what in (("ArrowDown", "Down"), ("ArrowUp", "Up")):

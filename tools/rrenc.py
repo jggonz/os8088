@@ -1841,16 +1841,25 @@ def held_fire(spawn, poi, here, lkind, lmodel):
     return bool(spawn & 7) and poi == here and lkind != 0 and lmodel >= RRMDL_OWN
 
 
+_TALKS = {}
+
+
 def set_talks(sd, path=None, drafts=False):
     """a set's talks (rrtalk.load of its file, the LIBRARY's `{@KEY}`, `@KEY`
     choices and `use` pages expanded first - 23.15.4), held to rrtalk's
     check as the store's are (`drafts`: its drafts rules, `mission` and the
     like - a host test's corpus, never a shipped set)"""
+    import copy
     import rrtalk as R
     path = path or os.path.join(ENCDIR, sd['file'])
     lines, uses = expand(path)
-    ts = R.load(path, lines=lines)
-    R.check(ts, quiet=True, drafts=drafts, meet=sd.get('meet', 0))
+    k = (path, tuple(lines), bool(drafts), sd.get('meet', 0))
+    ts = _TALKS.get(k)                      # (memoised on the expanded source:
+    if ts is None:                          # the same set is asked for hundreds
+        ts = R.load(path, lines=lines)      # of times - 2026-12-18; a deep copy
+        R.check(ts, quiet=True, drafts=drafts, meet=sd.get('meet', 0))
+        _TALKS[k] = ts                      # out, so a red arm's doctoring of
+    ts = copy.deepcopy(ts)                  # its talks never reaches the next)
     lib_warn(path, uses)
     if 'talk_keep' in sd:                   # (23.20) a group's MISSION part
         ts = [t for t in ts if t['name'] in sd['talk_keep']]
@@ -2145,9 +2154,18 @@ def chunk_topic(talk_blobs):
                                         if hasattr(X, 'WIDTHS') else 25, 42, 0) + bytes(rows) + bytes(body))
 
 
+_LZB = {}
+
+
 def lzb(b, prefix=b""):
-    import os88lz as L
-    return L.lzb_compress(b, prefix=prefix)
+    """(memoised: a pure function the selfcheck and the rows ask of the same
+    chunks hundreds of times - t_regulus_enc's 72 s, 2026-12-18)"""
+    k = (bytes(b), bytes(prefix))
+    r = _LZB.get(k)
+    if r is None:
+        import os88lz as L
+        r = _LZB[k] = L.lzb_compress(b, prefix=prefix)
+    return r
 
 
 def unlzb(b, n):
@@ -2182,13 +2200,32 @@ def set_bytes(sid, recs, chunks, tlo=0, thi=7, facs=0, weight=16, flags=0, prefi
     return bytes(out)
 
 
-def crc16(b):
-    c = 0xFFFF
-    for x in b:
-        c ^= x << 8
+def _crc_tab():
+    t = []
+    for x in range(256):
+        c = x << 8
         for _ in range(8):
             c = ((c << 1) ^ 0x1021) & 0xFFFF if c & 0x8000 else (c << 1) & 0xFFFF
-    return c
+        t.append(c)
+    return t
+
+
+_CRCT = _crc_tab()
+_CRC = {}
+
+
+def crc16(b):
+    """CRC-16/CCITT-FALSE (poly 1021h, from FFFFh) - table-driven and
+    memoised (the same pack is checked hundreds of times; the bit loop was
+    half of t_regulus_enc's time, 2026-12-18)"""
+    b = bytes(b)
+    r = _CRC.get(b)
+    if r is None:
+        c, t = 0xFFFF, _CRCT
+        for x in b:
+            c = ((c << 8) & 0xFFFF) ^ t[(c >> 8) ^ x]
+        r = _CRC[b] = c
+    return r
 
 
 def pack_build(sets):

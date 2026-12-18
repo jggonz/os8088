@@ -324,7 +324,7 @@ def fly(m, p, tag, seed, cyc, skirm=False):
 
 def one(tag, machine):
     rng_shl = bss_off("build/rrshl.lst", r"mov word \[sh_gseed\], 1234h")
-    ar_shl = bss_off("build/rrshl.lst", r"mov byte \[sh_ar\], 0 ")
+    ar_shl = bss_off("build/rrshl.lst", r"mov \[sh_ar\], ax ")
     with os88ui.boot(RF.SYSIMG, apps=RF.GAMEIMG, machine=machine, quick=True,
                      verbose=False) as ui:
         m = ui.m
@@ -898,7 +898,9 @@ def nr_pages(m, p, what, cls=0):
     title's NEW RUN: SHIPS with the cursor on the slot's class (a fresh
     slot's WREN), `cls` Downs (the cursor is the run's class), Tab to PILOT,
     Tab to the HUB (a fresh slot's walk skips UPGRADES and PERKS: nothing
-    affordable, no perk owned), the cursor on START RUN: the caller's Enter
+    affordable, no perk owned - and a slot whose META can afford one, as a
+    KILLED run's purse can, is Tabbed on past it: rrnewrun.walk_next, SHL's
+    sh_npg read until NP_HUB), the cursor on START RUN: the caller's Enter
     starts the run"""
     sp = p.block()["spine"]
     M.heap_read(m, lambda mm: mm.write((sp << 4) + K["RR_OPT_OFF"] + K["RRO_DEBUG"], b"\x01"),
@@ -907,7 +909,16 @@ def nr_pages(m, p, what, cls=0):
     for _ in range(cls):
         NK.key(p, "ArrowDown", "NEW RUN: the next class")
     NK.key(p, "Tab", "NEW RUN: SHIPS -> PILOT")
-    NK.key(p, "Tab", "NEW RUN: PILOT -> the hub")
+    NK.key(p, "Tab", "NEW RUN: PILOT -> the walk's next page")
+    _, sh = _maps()
+    for _ in range(2):                  # (UPGRADES, PERKS: the walk stops on
+        p.wait_ticks(2)                 # a page with something affordable)
+        if shl_read(m, p, sh["sh_npg"], 1)[0] == 4:     # (NP_HUB)
+            break
+        NK.key(p, "Tab", "NEW RUN: on to the hub")
+    p.wait_ticks(2)
+    pg = shl_read(m, p, sh["sh_npg"], 1)[0]
+    check(pg == 4, "%s: NEW RUN's walk: page %d after Tabs (want the HUB, 4)" % (what, pg))
 
 
 def intro_past(m, p):
@@ -2245,9 +2256,19 @@ def map_one(tag, machine, full=False):
 COSTS = []
 
 
+_MAPS = []
+
+
 def _maps():
     """{label: offset} of the spine and of SHL as built (t_regulus_save's
-    `mapped`: the image re-assembled with a [map], held equal to build/'s)"""
+    `mapped`: the image re-assembled with a [map], held equal to build/'s) -
+    made once a process"""
+    if not _MAPS:
+        _MAPS.append(_maps_make())
+    return _MAPS[0]
+
+
+def _maps_make():
     sys.path.insert(0, os.path.join(HERE, "unit"))
     import t_regulus_save as TS
     sp = TS.mapped("apps/regulus/regulus.asm", ["apps", "apps/regulus", "drivers/sound",

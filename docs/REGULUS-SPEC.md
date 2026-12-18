@@ -2260,7 +2260,12 @@ request, the flags, the counters - and VID's EXIT (`vid_rest`, rrvidhud.inc:
 VID, VIDC and VP) puts back the three sites it patches in its own code (the
 message line's two doors, which its INIT saves "as assembled", the hit
 lamp's `JNE` and the first pass's `CALL`). FLT and SHL needed nothing: FLT's
-INIT applies the options afresh and SHL patches nothing. STN writes no
+INIT applies the options afresh and SHL patches nothing it reads before
+writing: its SETUP hint templates (`sh_s_shyou`, `sh_s_shtier`,
+`sh_s_shseed`) carry `?` placeholders that `sh_f_shint` fills, every one,
+before every draw of the bar (the note of 2026-12-18: `regulusmods` saw
+18.26.5.1's YOU row hint left filled across an EXIT and now passes those
+nine bytes, read off SHL's listing, and no other). STN writes no
 byte of its image either: the run's class row with the CROWNS jump tank
 (`RR_JROW`, 15.10) is made in its bss (`st_jrow`) - `RR_ABI` 93 first kept
 that row in a 48-byte room inside the code, which wrote STN's resident
@@ -4539,7 +4544,16 @@ were weighed and NOT built: neither pays at these spans.
   the operand of `r3p_seg`'s end store - a planar core's end is its own
   `CMP BX, imm16` now, not a word of memory a row - so an edge pays no
   dispatch on the card and the core; `rrsites` reads the sixteen bytes
-  and four ends out of `r3_skslt`.) The
+  and four ends out of `r3_skslt`.) **`[r3_sksl]` is set from the first
+  frame (2026-12-19)**: it is R3D's bss, 0 at every load, and a kept
+  disc's table (`r3_trec`, FULL backdrops - a 286 or later, 5.3) walks
+  `r3_lnext`/`r3_rnext` before any object's `r3_pcore`, so its stores went
+  to image offsets 0 to 9 - R3DP's HEADER - and the next door refused the
+  resident image (`RRE_MAGIC`: `regulusmega`'s second door on Bochs's 386,
+  bisected to the 7.10 commit; by the same path a 286-or-later VGA or EGA
+  machine's next door on any kernel - not run there). The geometry
+  verb, where `[r3_vga]` is set, now runs `r3_pcore` with the clamping
+  core: R3DP +7 image bytes (30,710 -> 30,717). The
   free planar cores index the tables by SI and BP straight.
 
 **Where a clipped face goes** (frame 577, CGA; Hercules and VGA within 2%:
