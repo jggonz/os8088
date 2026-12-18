@@ -4998,7 +4998,7 @@ SOAK = [
         "no contact - every no-enemy frame's RRSI contact rrsim.frame_contact's",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
-    Row("reguluscockpit", "soak", py("tests/reguluscockpit.py"), 55.0,
+    Row("reguluscockpit", "soak", py("tests/reguluscockpit.py"), 95.0,
         "REGULUS-SPEC 5.3, 13.3, 13.5, CGA and a lone Hercules: the readout "
         "complete (VID's vid_fill 0) within 1 and 2 HUD passes of a "
         "flight's first frame; the portraits in their wells; F1, F2, F3 by "
@@ -5008,7 +5008,11 @@ SOAK = [
         "reopen (RRO_DEFS 0) and the next flight applies them; F3 again "
         "brings the faces back; the HIT lamp (rrpanel's layout) dark before "
         "a hit and lit - its `lampon` pattern - on every page within two "
-        "frames of the first RRSX_PFLASH. Card memory read at rrpanel's and "
+        "frames of the first RRSX_PFLASH; THE OWN WELL (2026-12-18): the "
+        "gunship's fire until 4 changes, every page's SHD and HUL cache the "
+        "length the block's shield and hull make within 1 frame on the CGA "
+        "and 2 on the Hercules, and the bound FAILS with VID's `call vid_own` "
+        "NOPed (the red arm). Card memory read at rrpanel's and "
         "rrface's own rectangles",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),

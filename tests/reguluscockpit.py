@@ -328,6 +328,105 @@ def lamp_fight(m, p, tag, lay, card):
     return hit_at, lit
 
 
+def lst_call(path, target):
+    """The offset of the `call <target>` in a listing (E8 rel16): `call` is
+    a macro (os88api.inc), so the bytes are on a line after the source's."""
+    L = open(os88build.at(path), errors="replace").read().split("\n")
+    for i, ln in enumerate(L):
+        if re.search(r"\bcall %s\s*(;|$)" % re.escape(target), ln):
+            for l2 in L[i:i + 40]:
+                mm = re.match(r"\s*\d+ ([0-9A-F]{8}) E8", l2)
+                if mm:
+                    return int(mm.group(1), 16)
+    raise KeyError(target)
+
+
+OWN_BOUND = {"cga": 1, "herc": 2}       # frames: every page's SHD / HUL true
+
+
+def own_fight(m, p, tag, adapter, vidlst, npg, frames=300, least=4):
+    """THE OWN WELL (13.3, 2026-12-18): the host steps the fight on (the
+    gunship firing at the player sitting still) and after every frame each
+    page's cache of OWN's SHD and HUL (RPC_D of RP_OWN and RP_OWN + 2) is
+    held to the length the block's shield and hull make - every page true
+    within OWN_BOUND frames of a change - until `least` changes (at most
+    `frames` frames: the gunship's fire comes in bursts) Then the RED ARM in the same boot:
+    VID's `call vid_own` NOPed in its segment, and the same bound must FAIL
+    (the round robin alone, a lap of the layout's instruments) - else the
+    bound is checked by nothing. -> (changes, worst) of each leg."""
+    _, inst, _ = RP.build(adapter)
+    lens = [inst[RP.RP_OWN]["len"], inst[RP.RP_OWN + 2]["len"]]
+    sets = [lst_imm(vidlst, "vid_ic")] + ([lst_imm(vidlst, "vid_ic2")] if npg > 1 else [])
+    callat = lst_call(vidlst, "vid_own")
+    r = p.command("host", 1)
+    check(r[0] == 0, "%s: RRMB_HOST answered %04X" % (tag, r[0]))
+    b = p.block()
+    spine, scene, state = b["spine"], b["segs"]["SCENE"], b["segs"]["STATE"]
+    vseg = b["slots"]["V"][0]
+    mb = (spine << 4) + K["RR_DBG_OFF"]
+    ph_at = (state << 4) + S.offs_of("phull")
+    so = 0
+    for nm, kind, *n in S.STAT:         # (the stat block's hull_max)
+        if nm == "hull_max":
+            break
+        so += (S._size(kind) if isinstance(kind, list) else S.SIZES[kind]) * (n[0] if n else 1)
+    hmax = struct.unpack("<H", bytes(m.read((state << 4) + S.offs_of("pstat") + so, 2)))[0]
+    orig = bytes(m.read((vseg << 4) + callat, 3))
+    check(orig[0] == 0xE8, "%s: VID's `call vid_own` at %04X reads %s" % (tag, callat, orig.hex()))
+
+    def want(v, mx, ln):
+        return 0 if mx <= 0 or v <= 0 else min(v, mx) * ln // mx
+
+    def leg():
+        runs = [[0] * npg for _ in range(2)]
+        worst, changes, last = 0, 0, None
+        for _ in range(frames):
+            if changes >= least and max(max(r) for r in runs) == 0:
+                break
+            m.write(mb + K["RRMB_ARG0"], struct.pack("<HH", 0, 2))
+            m.write(mb + K["RRMB_CMD"], bytes([K["RRMB_STEP"]]))
+            m.run()
+            M.until(m, lambda mm: mm.stopped(), "rr_mailbox", guest=30.0)
+            sh, shm, hu, hum = struct.unpack("<hhhh", bytes(m.read((scene << 4) + K["RRSI"] + 12, 8)))
+            w = (want(sh, shm, lens[0]), want(hu, hum, lens[1]))
+            if last is not None:
+                changes += sum(a != b_ for a, b_ in zip(w, last))
+            last = w
+            for pg in range(npg):
+                c = bytes(m.read((vseg << 4) + sets[pg], (RP.RP_OWN + 3) * RP_CACHE))
+                for j, k in enumerate((RP.RP_OWN, RP.RP_OWN + 2)):
+                    d = struct.unpack_from("<H", c, k * RP_CACHE + RPC_D)[0]
+                    runs[j][pg] = runs[j][pg] + 1 if d != w[j] else 0
+                    worst = max(worst, runs[j][pg])
+            hp = struct.unpack("<H", bytes(m.read(ph_at, 2)))[0]
+            if hp < hmax // 4:          # (kept alive; the hull still moves)
+                m.write(ph_at, struct.pack("<H", hmax))
+        return changes, worst
+
+    m.breakpoints([{"type": "execseg", "seg": spine,
+                    "off": lst_label("build/regulus.lst", "rr_mailbox")}])
+    try:
+        M.until(m, lambda mm: mm.stopped(), "rr_mailbox", guest=30.0)
+        ok = leg()
+        m.write((vseg << 4) + callat, b"\x90\x90\x90")
+        red = leg()
+        m.write((vseg << 4) + callat, orig)
+    finally:
+        m.breakpoints([])
+        if m.stopped():
+            m.run()
+    bound = OWN_BOUND[adapter]
+    check(ok[0] >= least, "%s: the OWN well: %d frames of the gunship's fire moved SHD / HUL's "
+          "length %d times - a fight that tests nothing" % (tag, frames, ok[0]))
+    check(ok[1] <= bound, "%s: the OWN well: SHD / HUL true on every page within %d frames "
+          "of a change - worst %d (vid_own, 13.3)" % (tag, bound, ok[1]))
+    check(red[0] >= least and red[1] > bound, "%s: RED ARM: `call vid_own` NOPed, the bound of %d "
+          "frames must fail - %d changes, worst %d frames behind" % (tag, bound, red[0], red[1]))
+    p.wait(lambda d: not d["cmd"], "the last step answered", 20.0)
+    p.command("host", 0)
+    return ok, red
+
+
 def out(ui, m, p):
     key(p, "Escape", K["RRMO_SETUP"])
     key(p, "Escape", K["RRMO_TITLE"])
@@ -411,10 +510,13 @@ def one(tag, machine, adapter, vidlst, most):
               "%s: F4 again: RRO_NOFACE %d, the faces back (%s pixels off the dark panel by page)"
               % (tag, b_, faces))
         hit_at, lit = lamp_fight(m, p, tag, lay, card)
+        own, red = own_fight(m, p, tag, adapter, vidlst, npg)
         print("reguluscockpit: %s: readout complete in %d pass(es); F2/F3/F4 "
               "applied, kept by REGULUS.CFG and applied again; the HIT lamp "
-              "lit at the first hit (frame %s), pages %s" % (
-                  tag, passes or -1, hit_at, lit), flush=True)
+              "lit at the first hit (frame %s), pages %s; the OWN well: %d "
+              "changes, every page true within %d frame(s) (red arm: %d changes, "
+              "%d behind)" % (tag, passes or -1, hit_at, lit, own[0], own[1],
+                              red[0], red[1]), flush=True)
         out(ui, m, p)
 
 

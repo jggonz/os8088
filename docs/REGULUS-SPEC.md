@@ -10394,7 +10394,8 @@ Otherwise:
    bytes) - with the copy the last pass took. Unchanged, the
    frame rate unchanged, and every instrument checked since the copy last
    moved: return - **the IDLE pass**;
-2. otherwise looks at the next `VID_CHECKS` (3) instruments in ROUND ROBIN.
+2. otherwise looks at OWN's SHD and HUL if their values moved (THE OWN
+   WELL, below: outside the one redraw), then at the next `VID_CHECKS` (3) instruments in ROUND ROBIN.
    An unchanged raw key costs a compare; a changed one computes the display
    key, and only a changed display key redraws - and **the first redraw
    ends the pass**. At most one instrument a frame, every one looked at
@@ -10470,6 +10471,58 @@ mode set only), so `OWN`, `SPD` and the rest sit inside their panels as on
 CGA. Measured with
 the frame (6.4): **11,400 cycles a frame** on average over the recorded
 fight, against VID's 7,400 on CGA - the second page's redraws.
+
+**THE OWN WELL, out of turn** (2026-12-18, the owner: "when the frame rate
+is low (like on herc) your own shields and hull can take a few seconds to
+update ... can we give just shields and hull a bit higher priority so they
+update within several frames?"). OWN's SHD and HUL gauges waited for the
+round robin like every other instrument: 28 instruments, three looked at a
+pass and the pass ended at its first redraw, so in a fight - the range, the
+scanner, the speed and the shared gauge all moving - a lap was 32-40 frames
+on a lone Hercules (a leader pass every other frame), 30-38 in mode 0Dh and
+11-25 on the CGA, and a hit was not on the glass until the lap came round.
+Now every pass whose shield or hull VALUE (the block's `RRSI_SHIELD`,
+`RRSI_HULL`) moved since the last look (`vid_okey`) looks at those two
+gauges first (`vid_own`, `vid_kown`: the layout's `RP_OWN` and `RP_OWN` + 2,
+past ARM - `rrpanel.blocks_last` asserts the place on every layout, never
+under the compact scan) - OUTSIDE the round robin's one redraw, so the pass
+goes on to the urgent ones, the shared gauge and the round robin as it
+would have, and nothing is starved. ARM is not looked at: a rating that
+does not move in a fight. A gauge still redraws only when its length in
+PIXELS moves, and then only the rows between the old length and the new
+(`vid_kbar`'s delta, unchanged); on two pages the follower replays the look
+from the same copy (`vid_fown`). A hit that takes shield and hull can
+redraw both in one pass beside the pass's own redraw - two short spans of
+rows, a few thousand cycles, in the frame of a hit.
+
+Measured on MartyPC (a host-stepped fight: the gunship FIRING at a CORSAIR
+that turns and fires, rrbench's pose, 300 frames; after each frame every
+page's cache of SHD and HUL against the length the block's values make):
+
+| | lone Hercules | CGA | mode 0Dh |
+|---|---|---|---|
+| frames a second in the fight | 14.6 | 15.1 | 16.7 |
+| round robin's lap, frames | 32-40 (before) / 32-36 (after) | 11-25 / 12-24 | 30-38 / 30-36 |
+| SHD behind on every page, worst | 52-78 frames, **3.6-5.4 s** -> **1 frame** | 23 frames, 1.5 s -> **0** | 74 frames, 4.4 s -> **1** |
+| HUL behind on every page, worst | 33 frames, 2.3 s -> **1** | 12 frames, 0.8 s -> **0** | 37 frames, 2.2 s -> **1** |
+| SHD / HUL behind on some page, worst | 79 / 40 -> **2 / 2** | 23 / 12 -> **0 / 0** | 75 / 38 -> **2 / 2** |
+| cycles a frame, the firing fight (mean) | 327.6k -> 328.0k | 315.9k -> 316.2k | 286.2k -> 287.9k |
+| `V.HUD`, rrbench's planet scene (mean) | 10,969 -> 11,163 | 12,501 -> 12,717 | 13,439 -> 13,733 |
+
+(a frame read at its end, after the HUD: a two-page mode's 1 is a change
+the leader's pass meets a frame later, its follower's page one more).
+The round robin's laps, and so every other instrument's latency, are the
+same; rrbench's frame is noise either way (407.1k -> 407.4k, 368.6k ->
+368.0k, 324.0k -> 324.2k). On the glass, sampled at every displayed frame
+of 160 of those frames (CGA: 801 displayed frames, its one page; Hercules
+729, both pages), every SHD and HUL in card memory is a well-formed gauge -
+TRACK rows over FILL rows, nothing else - and no length went back and forth
+(0 A-B-A). Bytes: VIDH 9,945 -> 10,020 (+75), VIDC 9,424 -> 9,485 (+61: no
+follower), VP 9,884 -> 9,959 (+75); bss +5 each (VIDC's +19: its bss
+starts at VIDH's image end, 7.5.1). `reguluscockpit` holds every page's SHD and HUL
+true within 1 frame on the CGA and 2 on a lone Hercules over 90 frames of
+the gunship's fire, and fails with `call vid_own` NOPed in the guest (the
+red arm).
 
 ### 13.3.1 The shared gauge (`RR_ABI` 45)
 
