@@ -1099,9 +1099,9 @@
   "sources": [
    "apps/regulus"
   ],
-  "stamped": "927886028",
-  "strings": "d7b99051f79a856c",
-  "why": "checked f31787c08..HEAD in apps/regulus (rare loot CORONA/LODESTONE, TS tier label, hidden never-allowed upgrades, the watchdog knob off, the guaranteed meeting, debris and HUD fixes): all below the page's level of detail - stamped unchanged"
+  "stamped": "4039def9a",
+  "strings": "d08a7583c1763889",
+  "why": "apps/regulus since 927886028: comment path fixes from the plan close-out only - stamped unchanged"
  },
  "RLAPPLY_O88": {
   "sources": [
