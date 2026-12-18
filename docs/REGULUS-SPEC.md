@@ -4876,10 +4876,10 @@ ones). Any other frame is drawn in full and recorded again.
 The object's box in the dirty list is the record's vertices' box, moved.
 
 **The record** (`R3_KBUF` 512 bytes a slot, `r3_skr`; 640 until the trim of 2026-12-13): in drawing order,
-a face's two bytes (its TRUE ink, 80h) and each of its segments' 14 - the
-first row and the row after the last, x0 and x1 in whole pixels, their
-1/256, and the two slopes as the cores' four patched bytes. `FFh, 80h`
-ends it. A record that does not fit is no record (the largest met is 489
+a face's two bytes (its TRUE ink, 80h) and each of its segments' 14, in
+the order the replay reads them - the first row and the row after the
+last, the two slopes as the cores' four patched bytes, the edges' 1/256,
+x0 and x1 in whole pixels. `FFh, 80h` ends it. A record that does not fit is no record (the largest met is 489
 bytes, a prowler filling the view). The hit flash is the replay's ink
 (`R3_KFLASH`) and not the record's, so a flash neither ends a record nor
 is kept in one.
@@ -4888,10 +4888,17 @@ is kept in one.
 (`r3_skobjf`): `R3KINK`'s first four bytes (a face: `r3_skface`) and
 `r3p_seg`'s (a segment: `r3_skseg`). **Replaying** (`r3_skdraw`) is the
 segment loop alone: the ink's core chosen as ever (`r3_kink`), the
-segment's end and four slope bytes stored where `R3KP` says the core
-keeps them, and the core entered at its row. A segment the view's top or
-bottom cuts goes through `r3p_seg`, which clips it as it would the
-original. `r3_sktest` stands in for `r3_xform`'s `CALL r3_turn`; on a
+segment's four slope bytes stored where `R3KP` says the core keeps them,
+and `r3p_seg` entered where a segment's end is known (`r3p_segk`: its
+end's store, the row's offset and the core's phase are `r3p_seg`'s own
+code). The move (`K_DX`, `K_DY`) and the view's height are the loop's
+immediates, patched an object; and for the replay each core's exit (its
+`JMP r3p_segend`) is aimed at the loop (`R3KXP`), so a segment's last row
+comes straight back to the next item, and put back at the record's end
+(about 180 cycles a segment less than a call through `r3p_segend` and the
+loop it replaced: REGULUS-PERF-PLAN 7.9). A segment the view's top or
+bottom cuts goes through `r3p_seg` from its top, which clips it as it
+would the original. `r3_sktest` stands in for `r3_xform`'s `CALL r3_turn`; on a
 replay it leaves `r3_xform` for its box, and on a full draw `r3_xform`
 reads the six products it has made rather than multiplying again.
 
@@ -4907,9 +4914,8 @@ ones its cores make: its right edge is BP, so `r3_skseg` borrows BX; a
 face's hook sits on the two instructions after `MOV BL, [r3_core]`; and
 its `r3_skdraw` picks the card's core by the object's `O_NC` as
 `r3_drawob0` does, stores a segment's four slope bytes through
-`r3_skslt` (a core's are 3 apart, as the others'), sets `[r3_bend]` and
-the first row's offset as `r3p_seg` does, and gives a face's ink to
-set/reset (`r3p_patch`). `R3_NSITEB` is 464 there (170 sites).
+`r3_skslt` (a core's are 3 apart, as the others'), and gives a face's ink
+to set/reset (`r3p_patch`). `R3_NSITEB` is 472 there (179 sites).
 
 **Who sets it.** FLT, with FAST BACKDROPS (`RRO_FACET`, F5) while this is
 an experiment: `fl_optap` ors `FL_SHIPKEEP` beside `RRSF_FACET`. The

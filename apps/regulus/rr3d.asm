@@ -4989,9 +4989,9 @@ r3_tgen:
 ; alike (the Makefile; REGULUS-SPEC 7.4). Last in the image: nothing after
 ; it is a site
 %if R3_P16
-R3_NSITEB   equ 464                 ; the table's bytes (R3DP's 170 sites: 445)
+R3_NSITEB   equ 472                 ; the table's bytes (R3DP's 179 sites: 469)
 %else
-R3_NSITEB   equ 656                 ; (R3DH's and R3DC's 250 sites: 632, R3DK's less)
+R3_NSITEB   equ 664                 ; (R3DH's and R3DC's 260 sites: 660, R3DK's less)
 %endif
 
 ; =============================================================================
@@ -5981,7 +5981,8 @@ r3_skface:
 ; r3_skseg - r3p_seg, a segment about to run: AX = its first row, CX = the
 ; row after its last, the edges in their registers and r3_le, r3_re - all
 ; kept. Clobbers DI and BP (planar: BX); then the two instructions its JMP
-; replaced, and back
+; replaced, and back. The record's order is the REPLAY's (r3_skdraw reads it
+; front to back): the rows, the slopes, the 1/256, x0 and x1
 %if R3_P16                          ; (the register free between segments:
  %define R3KT bx                    ; planar's right edge is BP)
 %else
@@ -5993,13 +5994,13 @@ r3_skseg:
     ja .ov
     mov [di], ax
     mov [di + 2], cx
-    mov [di + 4], si
-    mov [di + 6], R3RX
-    mov [di + 8], dx
     mov R3KT, [r3_le + E_DF]        ; (the slope's 1/256 and its whole pixels'
-    mov [di + 10], R3KT             ; low byte)
+    mov [di + 4], R3KT              ; low byte)
     mov R3KT, [r3_re + E_DF]
-    mov [di + 12], R3KT
+    mov [di + 6], R3KT
+    mov [di + 8], dx
+    mov [di + 10], si
+    mov [di + 12], R3RX
     add di, R3_KSSZ
     mov [r3_skq], di
 .b:
@@ -6012,34 +6013,91 @@ r3_skseg:
 
 ; r3_skdraw - a KEPT ship put down: BX -> the object (its box and O_NC are
 ; the moved record's, r3_sktest), DI -> the record. A face: its core by its
-; ink (r3_kink; FLASH_INK in a flash frame); a segment: its rows moved by
-; K_DY and its edges by K_DX, its slopes and end stored where r3_lnext,
-; r3_rnext and r3p_seg store them (the stores' own operands: R3KP's), and
-; the core run. One the view's top or bottom cuts goes through r3p_seg,
-; which steps the rows above and stops at the bottom; one wholly outside is
-; passed. [r3_ylim] is the least row throughout, so r3p_segend returns.
-%if R3_P16
-; THE PLANAR BUILD'S (R3DP): the same record, the card's core by the object's
-; O_NC as r3_drawob0 picks it, its four slope bytes 3 apart (rr3dp.inc's
-; check) from r3_skslt's, a face's ink the card's set/reset (r3p_patch), a
-; segment set up as r3p_seg's .vis does: [r3_bend] the end, BX the first
-; row's offset, BP the right edge
-r3_skslt:   dw r3p_eclip.lf - 1, r3p_efree.lf - 1, r3p_vclip.lf - 1, r3p_vfree.lf - 1
-%macro R3KEDGE 0                    ; SI -> the edges' 1/256: DX; their slopes
-    lodsw                           ; stored, BX the left and AX the right
-    mov dx, ax
-    lodsw
-    mov bx, ax
-    lodsw
-    mov [r3_skq], si
-    mov di, [r3_sksl]
-    mov [di], bl
-    mov [di + 3], bh
+; ink (r3_kink; FLASH_INK in a flash frame; planar: the card's set/reset,
+; r3p_patch). A segment: its rows moved by K_DY and its edges by K_DX - the
+; loop's IMMEDIATES, patched here an object - its slopes stored where
+; r3_lnext and r3_rnext store them (the stores' own operands: R3KP's;
+; planar: r3_skslt's, the card's core by O_NC as r3_drawob0 picks it), and
+; r3p_seg entered where a segment's end is known (r3p_segk), so the end's
+; store, the row's offset and the core's phase are r3p_seg's own. THE CORES'
+; EXITS ARE PATCHED for the replay (R3KXP: each core's JMP r3p_segend aimed
+; at .kx, and put back at the record's end), so a segment's last row comes
+; straight back to the next item - no r3p_segend, no call. One the view's
+; top or bottom cuts goes through r3p_seg from its top, which steps the
+; rows above and stops at the bottom ([r3_ylim]); it never ends without
+; running the core (the row after its last is in the view), so it too comes
+; back at .kx. One wholly outside is passed.
+%macro R3KXP 1                      ; every core's exit (.e's JMP rel16): to %1
+ %if R3_P16
+    mov word [r3p_vclip.e + 1], %1 - (r3p_vclip.e + 3)
+    mov word [r3p_vfree.e + 1], %1 - (r3p_vfree.e + 3)
+    mov word [r3p_eclip.e + 1], %1 - (r3p_eclip.e + 3)
+    mov word [r3p_efree.e + 1], %1 - (r3p_efree.e + 3)
+ %else
+    mov word [r3c_clip.e + 1], %1 - (r3c_clip.e + 3)
+    mov word [r3c_free.e + 1], %1 - (r3c_free.e + 3)
+    mov word [r3c_cw.e + 1], %1 - (r3c_cw.e + 3)
+    mov word [r3c_fw.e + 1], %1 - (r3c_fw.e + 3)
+ %endif
+%endmacro
+%macro R3KLD 1                      ; SI -> a segment's slopes: they are stored,
+    lodsw                           ; DX = the edges' 1/256, SI = x0 and the
+    mov dx, ax                      ; right edge's register x1, both moved,
+    lodsw                           ; AX = the first row (it was BX), the next
+ %if R3_P16                         ; item's address pushed. %1 = 1: the move
+    mov di, [r3_sksl]               ; is the patched immediates
+ %else
+    mov di, [r3_slf0 - 2]           ; (phase 0's four bytes: 3 apart, below)
+ %endif
+    mov [di], dl
+    mov [di + 3], dh
     mov [di + 6], al
     mov [di + 9], ah
+ %if R3_P16 == 0
+    mov di, [r3_slf1 - 2]
+    mov [di], dl
+    mov [di + 3], dh
+    mov [di + 6], al
+    mov [di + 9], ah
+ %endif
+    lodsw
+    xchg ax, dx
+    lodsw
+ %if %1
+    add ax, strict word 0
+.i_x0:
+ %else
+    add ax, [r3_skdx]
+ %endif
+ %if R3_P16
+    xchg ax, di                     ; (x0: DI until SI is free; x1: BP)
+ %else
+    xchg ax, bp                     ; (x0: BP until SI is free; x1: BX)
+ %endif
+    lodsw
+ %if %1
+    add ax, strict word 0
+.i_x1:
+ %else
+    add ax, [r3_skdx]
+ %endif
+ %if R3_P16
+    xchg ax, bp
+    xchg ax, bx
+    push si
+    mov si, di
+ %else
+    xchg ax, bx
+    push si
+    mov si, bp
+ %endif
 %endmacro
+%if R3_P16
+r3_skslt:   dw r3p_eclip.lf - 1, r3p_efree.lf - 1, r3p_vclip.lf - 1, r3p_vfree.lf - 1
+%endif
 r3_skdraw:
     mov al, [bx + O_NC]
+%if R3_P16
     mov [r3_core], al
     xor ah, ah
     mov si, ax
@@ -6054,26 +6112,35 @@ r3_skdraw:
 .eg:
     mov ax, [r3_skslt + si]
     mov [r3_sksl], ax
+%else
+    mov [r3_sknc], al
+%endif
     mov ax, [di + K_DX]
-    mov [r3_skdx], ax
+    mov [r3_skdx], ax               ; (.slow's)
+    mov [.i_x0 - 2], ax
+    mov [.i_x1 - 2], ax
     mov ax, [di + K_DY]
-    mov [r3_skdy], ax
+    mov [.i_y0 - 2], ax
+    mov [.i_y1 - 2], ax
+    mov ax, [r3_h]
+    mov [.i_h0 - 2], ax
+    mov [.i_h1 - 2], ax
+    R3KXP .kx
     lea si, [di + K_BUF]
     mov es, [r3_dseg]
-    mov word [r3_ylim], 8000h
-.item:
-    lodsw                           ; a segment's first row - or a face: AH =
-    cmp ah, 80h                     ; 80h, AL = its ink (0FFh: the end)
-    jne .seg
-    cmp al, 0FFh
-    jne .f1
+    jmp short .item
+.end:
+    R3KXP r3p_segend                ; (the exits as assembled)
     ret
-.f1:
+.face:
+    cmp al, 0FFh
+    je .end
     cmp byte [r3_skfi], 0
     je .tk
     mov al, R3_KFLASH
 .tk:
-    mov [r3_skq], si
+    push si
+%if R3_P16
     mov bl, [r3_core]               ; the colour already this ink? (as
     xor bh, bh                      ; r3_drawob0's face)
     shl bl, 1
@@ -6087,203 +6154,64 @@ r3_skdraw:
     xchg ax, si
     call [R3_PATV + bx]
 .ik:
-    RR_SNDPOLL                      ; (a face: the sound keeps time, 14.2)
-    mov si, [r3_skq]
-    jmp short .item
-.seg:
-    add ax, [r3_skdy]
-    mov bx, ax                      ; BX = its first row
-    lodsw
-    add ax, [r3_skdy]               ; AX = the row after its last
-    jle .skip                       ; above the view
-    mov di, [r3_h]
-    cmp bx, di
-    jge .skip                       ; below it
-    or bx, bx
-    js .slow                        ; cut by its top
-    cmp ax, di
-    jg .slow                        ; ...or by its bottom
-    mov di, ax
-    shl di, 1
-    mov di, [r3_rowtab + di]
-    mov [r3_bend], di               ; the end's offset
-    mov cx, bx
-    and cx, 1
-    shl cx, 1                       ; (the row's phase, x 2)
-    shl bx, 1
-    push word [r3_rowtab + bx]      ; the first row's offset
-    push cx
-    lodsw                           ; x0 and x1, moved
-    add ax, [r3_skdx]
-    push ax
-    lodsw
-    add ax, [r3_skdx]
-    mov bp, ax                      ; BP = x1
-    R3KEDGE
-    pop si                          ; x0
-    pop di
-    pop bx
-    add di, [r3_cvtp]
-    call [di]                       ; (the core: back through r3p_segend)
-.nseg:
-    mov si, [r3_skq]
-    jmp .item
-.skip:
-    add si, R3_KSSZ - 4
-    jmp .item
-.slow:
-    mov [r3_y], bx
-    mov [r3_ly1], ax
-    mov [r3_ry1], ax
-    cmp ax, di
-    jle .sl
-    mov ax, di
-.sl:
-    mov [r3_ylim], ax
-    lodsw
-    add ax, [r3_skdx]
-    push ax
-    lodsw
-    add ax, [r3_skdx]
-    mov bp, ax
-    R3KEDGE
-    mov [r3_re + E_DF], al
-    mov al, ah
-    cbw
-    mov [r3_re + E_DI], ax
-    mov [r3_le + E_DF], bl
-    mov al, bh
-    cbw
-    mov [r3_le + E_DI], ax
-    pop si
-    mov ax, [r3_y]
-    call r3p_seg
-    mov word [r3_ylim], 8000h
-    jmp short .nseg
 %else
-%macro R3KEDGE 0                    ; SI -> the edges' 1/256: DX; their slopes
-    lodsw                           ; stored, BX the left and AX the right
-    mov dx, ax
-    lodsw
-    mov bx, ax
-    lodsw
-    mov [r3_skq], si
-    mov di, [r3_slf0 - 2]           ; (phase 0's four bytes: 3 apart, below)
-    mov [di], bl
-    mov [di + 3], bh
-    mov [di + 6], al
-    mov [di + 9], ah
-    mov di, [r3_slf1 - 2]
-    mov [di], bl
-    mov [di + 3], bh
-    mov [di + 6], al
-    mov [di + 9], ah
-%endmacro
-r3_skdraw:
-    mov al, [bx + O_NC]
-    mov [r3_sknc], al
-    mov ax, [di + K_DX]
-    mov [r3_skdx], ax
-    mov ax, [di + K_DY]
-    mov [r3_skdy], ax
-    lea si, [di + K_BUF]
-    mov es, [r3_dseg]
-    mov word [r3_ylim], 8000h
+    mov ah, [r3_sknc]
+    call r3_kink
+%endif
+    RR_SNDPOLL                      ; (a face: the sound keeps time, 14.2)
+.kx:                                ; (a core's exit, while they are patched;
+    pop si                          ; a face's end)
 .item:
     lodsw                           ; a segment's first row - or a face: AH =
     cmp ah, 80h                     ; 80h, AL = its ink (0FFh: the end)
-    jne .seg
-    cmp al, 0FFh
-    jne .f1
-    ret
-.f1:
-    cmp byte [r3_skfi], 0
-    je .tk
-    mov al, R3_KFLASH
-.tk:
-    mov [r3_skq], si
-    mov ah, [r3_sknc]
-    call r3_kink
-    RR_SNDPOLL                      ; (a face: the sound keeps time, 14.2)
-    mov si, [r3_skq]
-    jmp short .item
-.seg:
-    add ax, [r3_skdy]
-    mov bx, ax                      ; BX = its first row
+    je .face
+    add ax, strict word 0           ; K_DY
+.i_y0:
+    xchg ax, bx                     ; BX = its first row
     lodsw
-    add ax, [r3_skdy]                ; AX = the row after its last
+    add ax, strict word 0           ; AX = the row after its last
+.i_y1:
+    cmp bx, strict word 0           ; the view's h, unsigned: above its top,
+.i_h0:                              ; or below its bottom
+    jae .odd
+    cmp ax, strict word 0
+.i_h1:
+    jg .cut                         ; cut by its bottom
+    xchg ax, cx                     ; CX = the row after its last
+    R3KLD 1
+    jmp r3p_segk                    ; (AX = the first row; back at .kx)
+.odd:
+    or ax, ax
     jle .skip                       ; above the view
-    mov di, [r3_h]
-    cmp bx, di
-    jge .skip                       ; below it
     or bx, bx
-    js .slow                        ; cut by its top
-    cmp ax, di
-    jg .slow                        ; ...or by its bottom
-    mov di, ax
-    shl di, 1
-    mov di, [r3_rowtab + di]        ; DI = the end's offset
-    shl bx, 1
-    mov bp, [r3_rowtab + bx]        ; BP = the first row's
-    mov cl, bl                      ; (the row's phase, its bit 1 here)
- %if R3_HC == 0
-    sub bp, di                      ; ...less the end's (r3p_seg)
- %endif
-    mov bx, [r3_sbe0 - 2]
-    mov [bx], di
-    mov bx, [r3_sbe1 - 2]
-    mov [bx], di
-    lodsw                           ; x0 and x1, moved
-    add ax, [r3_skdx]
-    push ax
-    lodsw
-    add ax, [r3_skdx]
-    push ax
-    R3KEDGE
-    pop bx                          ; x1
-    pop si                          ; x0
-    mov di, [r3_cvtp]
-    and cx, 2
-    add di, cx
-    xor cx, cx
-    call [di]                       ; (the core: back through r3p_segend)
-.nseg:
-    mov si, [r3_skq]
-    jmp .item
+    jns .skip                       ; below it
+.cut:
+    jmp .slow                       ; cut by its top (or its bottom)
 .skip:
     add si, R3_KSSZ - 4
-    jmp .item
-.slow:
-    mov [r3_y], bx
+    jmp short .item
+.slow:                              ; BX = its first row, AX = the row after
+    mov [r3_y], bx                  ; its last: r3p_seg's own segment
     mov [r3_ly1], ax
     mov [r3_ry1], ax
+    mov di, [r3_h]
     cmp ax, di
     jle .sl
     mov ax, di
 .sl:
     mov [r3_ylim], ax
-    lodsw
-    add ax, [r3_skdx]
-    push ax
-    lodsw
-    add ax, [r3_skdx]
-    push ax
-    R3KEDGE
+    mov ax, [si]                    ; the slopes where the rows above the view
+    mov [r3_le + E_DF], al          ; step by them
+    mov al, ah
+    cbw
+    mov [r3_le + E_DI], ax
+    mov ax, [si + 2]
     mov [r3_re + E_DF], al
     mov al, ah
     cbw
     mov [r3_re + E_DI], ax
-    mov [r3_le + E_DF], bl
-    mov al, bh
-    cbw
-    mov [r3_le + E_DI], ax
-    pop bx
-    pop si
-    mov ax, [r3_y]
-    call r3p_seg
-    mov word [r3_ylim], 8000h
-    jmp short .nseg
-%endif
+    R3KLD 0
+    jmp r3p_seg                     ; (AX = the first row; back at .kx)
 
 ; r3_dpoly - one polygon of the disc's vertices (r3_dvb): CX corners, SI ->
 ; their indices (x V_SIZE), AL = the ink. The disc's core (r3_dcore: the
@@ -6969,7 +6897,8 @@ r3p_seg:                            ; AX = y
 .vis:
     add cx, ax                      ; the segment ends at row y + rows
     mov [r3_y], cx
-    mov di, cx
+r3p_segk:                           ; (r3_skdraw's: AX = y, CX = the row after
+    mov di, cx                      ; the segment's last, the edges set)
     shl di, 1
     mov di, [r3_rowtab + di]
 %if R3_P16
@@ -8978,7 +8907,6 @@ R3VARF r3_skov, 1                    ; ...and it does not fit (after r3_skrec)
 R3VARF r3_skfi, 1                    ; the object's flash byte (r3_skobjf)
 R3VARF r3_sknc, 1                    ; r3_skdraw: the object's O_NC
 R3VARF r3_skdx, 2                    ; ...and the move
-R3VARF r3_skdy, 2
 %if R3_P16
 R3VARF r3_sksl, 2                    ; r3_skdraw: the core's slope bytes (r3_skslt)
 %endif
