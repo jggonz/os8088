@@ -4145,9 +4145,11 @@ What it saves is real in all three stages:
   (row & 1, 6.4): while the backdrop is drawn (`r3_lace`, round
   `r3_bddraw` in `r3_bddrawil`) each core's PHASE-1 entry - its first three bytes, which
   `R3ROW` pins (`R3LE_*`) so that `r3_lace` is ten immediate stores each way and saves
-  nothing - is a `JMP` to a skip stub (`.k1`) that steps both edges a row
-  and the row offset a stride and goes to phase 0: an odd row costs some 60
-  cycles where a drawn one is ~430, and the meshes after it run the cores
+  nothing - is a `JMP` to THE ROW'S OWN STEP (`.s1`: both edges by their patched
+  slopes, the row offset a stride, the end test, and on to phase 0; a kept disc's
+  core passes its two table bytes first, `.k1`) - there is no skip stub, which
+  stepped the edges out of memory at some 175 cycles a row: an odd row costs some
+  95 cycles where a drawn one is ~430, and the meshes after it run the cores
   untouched. The planar cores are one row, ending in the `jne .p` back to
   itself that it always had (an EGA's long row: `je` / `jmp .p`); `r3_lace`
   re-aims that jump (`.pj`) at the skip (`.k`, just past the row) and an

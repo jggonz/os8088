@@ -488,26 +488,13 @@ R3LE_FRB    equ 7Dh
     R3ROW 0, %2, %3
     R3ROW 1, %2, %3
     R3ROWOUT 1, %2, %3
-.k1:                                ; INTERLACED (r3_lace): a phase-1 row is
- %if R3_TABC
-    add si, 2                       ; (a kept span's: its two bytes)
- %else
-    add dh, [r3_le + E_DF]          ; stepped past, not drawn - its entry's
-    adc si, [r3_le + E_DI]          ; first three bytes a JMP here while the
-    add dl, [r3_re + E_DF]          ; backdrop is drawn
-    adc bx, [r3_re + E_DI]
- %endif
- %if R3_HC
-    add bp, R3_HBANK                ; (an odd row: R3HSTEP's two cases)
-    jns .k1k
-    sub bp, R3_HWRAP
-.k1k:
-    cmp bp, [.be1 - 2]
- %else
-    add bp, [r3_stride]             ; (zero at the end)
- %endif
-    je .e
-    jmp .p0
+ %if R3_TABC                        ; INTERLACED (r3_lace): a phase-1 row is
+.k1:                                ; stepped past, not drawn - its entry's
+    add si, 2                       ; first three bytes a JMP to THE ROW'S OWN
+    jmp .s1                         ; STEP (.s1: the edges by their patched
+ %endif                             ; slopes, the row, the end test) while the
+                                    ; backdrop is drawn; a kept span's row
+                                    ; passes its two bytes first (.k1)
  %if %3 == 0
 ; %1_patch - SI -> an ink's pattern bytes (rows 0 and 1), into the sites
 %1_patch:
@@ -6960,13 +6947,13 @@ r3p_segend:
 %endif
 
 ; r3_lace - BX = 2: INTERLACE ON - each core's phase-1 entry becomes a JMP to
-; its skip stub (.k1); BX = 4: OFF, the entry's three bytes as assembled
+; its own row's step (.s1; r3c_tab: .k1); BX = 4: OFF, the entry's three bytes as assembled
 ; (R3LE_*, which R3ROW pins). Twice a frame with an interlaced backdrop, so
 ; straight-line immediate stores (a table walked and the bytes saved and
 ; restored was 2,270 cycles a frame; this is about 550). Clobbers nothing
-%macro R3LON 1
+%macro R3LON 2
     mov byte [%1.p1], 0E9h
-    mov word [%1.p1 + 1], %1.k1 - (%1.p1 + 3)
+    mov word [%1.p1 + 1], %2 - (%1.p1 + 3)
 %endmacro
 %macro R3LOFF 3
     mov word [%1.p1], %2
@@ -6975,11 +6962,11 @@ r3p_segend:
 r3_lace:
     cmp bl, 2
     jne .off
-    R3LON r3c_clip
-    R3LON r3c_free
-    R3LON r3c_cw
-    R3LON r3c_fw
-    R3LON r3c_tab
+    R3LON r3c_clip, r3c_clip.s1
+    R3LON r3c_free, r3c_free.s1
+    R3LON r3c_cw, r3c_cw.s1
+    R3LON r3c_fw, r3c_fw.s1
+    R3LON r3c_tab, r3c_tab.k1
     ret
 .off:
     R3LOFF r3c_clip, R3LE_CLW, R3LE_CLB
