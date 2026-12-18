@@ -1099,9 +1099,9 @@
   "sources": [
    "apps/regulus"
   ],
-  "stamped": "f31787c08",
-  "strings": "81e91d86e59ab596",
-  "why": "re-checked 2026-12-18 against the pre-release tree (28 commits since 2f61496d0): the guaranteed pilot meeting, empty debris fields undrawn, the cockpit's gun rounds and reserves, Z routing order, NO ROOM LEAVE IT as a talk default, the watchdog, the HUD's END tier 'TS', a release build ignoring REGULUS.CFG's debug byte - all below the page's level of detail; starting, the front screen's keys, in-flight keys (F1, W/S, arrows, Space, F8/P, F10, Esc LEAVE?), the files and the limits still read true"
+  "stamped": "927886028",
+  "strings": "d7b99051f79a856c",
+  "why": "checked f31787c08..HEAD in apps/regulus (rare loot CORONA/LODESTONE, TS tier label, hidden never-allowed upgrades, the watchdog knob off, the guaranteed meeting, debris and HUD fixes): all below the page's level of detail - stamped unchanged"
  },
  "RLAPPLY_O88": {
   "sources": [
