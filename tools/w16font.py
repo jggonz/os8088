@@ -77,6 +77,17 @@ ZONES13 = ((0, 2), (2, 5), (5, 11), (11, 13))
 DXHEIGHT = {13: 6, 10: 5, 8: 5}
 DPART = {16: 13, 12: 10, 8: 8}          # the System face -> its dialog face
 
+# TERMINAL, OEM_FIXED_FONT (SPEC.md 124.35.2), as VGAOEM.FON and EGAOEM.FON /
+# CGAOEM.FON measure: 8 x 12 with ascent 10 on VGA, 8 x 8 with ascent 7 on
+# EGA, Hercules and CGA, no leading. Drafted from Wine's Fixedsys 15 px strike
+# (8 wide, ascent 12, internal leading 3), its rows kept zone by zone: the
+# leading, the capitals above the x-height, the x-height, the descenders.
+TFACES = {12: (12, 10, 0, 0), 8: (8, 7, 0, 0)}
+TPART = {16: 12, 12: 8, 8: 8}           # the System face -> its Terminal
+ZONESFX = ((0, 3), (3, 5), (5, 12), (12, 15))
+TZONES = {12: ((0, 1), (1, 3), (3, 10), (10, 12)),
+          8: ((0, 0), (0, 2), (2, 7), (7, 8))}
+
 
 # --------------------------------------------------------------------------
 # Wine's SFD bitmap strike
@@ -230,7 +241,7 @@ def fnt(d, p):
 
 # the face header's flag byte (W16F_FLG, the pad after the advances): what
 # tmWeight and tmPitchAndFamily say of a face that is not bold and variable
-FLAGS = {"regular": 1, "fixed": 2}
+FLAGS = {"regular": 1, "fixed": 2, "oem": 4}
 
 
 def write_art(path, rows, asc, glyphs, header, avg=None, flags=""):
@@ -489,20 +500,68 @@ def dlgdraft2(sfd_sans, sfd_cour, outdir):
                       avg=8 if kind == "cou" else 5,
                       flags="regular fixed" if kind == "cou" else "regular")
 
+def trmdraft(sfd, outdir):
+    """Terminal (trm12.txt, trm08.txt; SPEC.md 124.35.2) from Wine's
+    fixedsys.sfd 15 px strike: its rows kept zone by zone into Terminal's
+    12-row and 8-row cells, the advances (8) as they are."""
+    rows, asc, g15 = sfd_strike(sfd, 15)
+    assert (rows, asc) == (15, 12), (rows, asc)
+    for n in (12, 8):
+        nrows, nasc = TFACES[n][:2]
+        tz = TZONES[n]
+        from itertools import combinations
+        cells = [cell for _, cell in g15.values()]
+        plan = []
+        for (s0, s1), (d0, d1) in zip(ZONESFX, tz):
+            want = d1 - d0                  # rowplan's choice, zone by zone:
+            if not want:                    #   the rows losing least ink
+                plan.append(())
+                continue
+            best = min(combinations(range(s0, s1), want),
+                       key=lambda k: _loss(cells, set(k), s0, s1))
+            plan.append(best)
+        g = {}
+        for c, (a, cell) in g15.items():
+            out = []
+            for zi, (keep, (s0, s1)) in enumerate(zip(plan, ZONESFX)):
+                if keep:
+                    out += resample(cell, [keep], [(s0, s1)])
+            assert len(out) == nrows, (c, len(out))
+            g[c] = (a, out)
+        hdr = ["trm%02d.txt - WIN16's Terminal, OEM_FIXED_FONT, for %s (SPEC.md 124.35.2)"
+               % (n, "VGA" if n == 12 else "EGA, Hercules and CGA"), "",
+               "Wine's Fixedsys, fonts/fixedsys.sfd's 15 px strike, at",
+               "wine-mirror/wine 0738d528db522f52d9d75f2aec712688dd31d1d2.",
+               "Copyright (C) 2013 Huw D M Davies, Dmitry Timoshkov, et al.;",
+               "LGPL-2.1-or-later. Its rows resampled to %d with %d above the"
+               % (nrows, nasc),
+               "baseline, Terminal's cell as Windows' OEM fonts measure (source",
+               "rows kept, by zone: %s). Drafted by `tools/w16font.py trmdraft`;" % (plan,),
+               "THE ART IS THE SOURCE from then on. No Microsoft glyph is in this",
+               "file."]
+        write_art(os.path.join(outdir, "trm%02d.txt" % n), nrows, nasc, g, hdr,
+                  avg=8, flags="regular fixed oem")
+
 # --------------------------------------------------------------------------
 # The part
 # --------------------------------------------------------------------------
 
 def face_bytes(path):
-    """One face's bytes, its header as SPEC.md 124.7.1 and 124.34.9 give it:
-    the metrics, the advances, a pad, tmWeight (400 for a `regular` face, else
-    700), tmPitchAndFamily (30h for a `fixed` one, else 21h), a pad, three
-    words for the paragraph offsets of the faces that follow (the System
-    face's; 0 elsewhere), then the glyph offsets and the bitmaps."""
+    """One face's bytes, its header as SPEC.md 124.7.1, 124.34.9 and 124.35.2
+    give it: the metrics, the advances, a pad, tmWeight (400 for a `regular`
+    face, else 700), tmPitchAndFamily (30h for a `fixed` one, else 21h),
+    tmCharSet (255 for an `oem` one, else 0), four words for the paragraph
+    offsets of the faces that follow (the System face's; 0 elsewhere), then
+    the glyph offsets and the bitmaps."""
     rows, asc, g = read_art(path)
     face = FACES.get(rows)
     avg = 7                                                 # Windows' figure, D4
-    if face is None or face[1] != asc:
+    if read_art.flags & 4:                                  # Terminal (124.35.2)
+        face = TFACES.get(rows)
+        if face is None or face[1] != asc:
+            raise SystemExit("%s: a %d-row Terminal with ascent %d is not one of WIN16's"
+                             % (path, rows, asc))
+    elif face is None or face[1] != asc:
         face = DFACES.get(rows)
         avg = DAVG
         if face is None or face[1] != asc:
@@ -516,8 +575,9 @@ def face_bytes(path):
     assert len(body) == W16F_PAD
     body += b"\0"                                           # the pad
     body += struct.pack("<H", 400 if flags & 1 else 700)    # W16F_WGT
-    body += bytes([0x30 if flags & 2 else 0x21, 0])         # W16F_PIT, a pad
-    body += b"\0" * 6                                       # W16F_NXT
+    body += bytes([0x30 if flags & 2 else 0x21,              # W16F_PIT, then
+                   255 if flags & 4 else 0])                # W16F_CHS: OEM or ANSI
+    body += b"\0" * 8                                       # W16F_NXT
     offat = len(body)
     assert offat == W16F_OFF
     body += b"\0" * (2 * COUNT)
@@ -536,13 +596,14 @@ def face_bytes(path):
 
 W16F_PAD = 103          # the byte after the advances (W16F_FLG's old home)
 W16F_NXT = 108
-W16F_OFF = 114
+W16F_OFF = 116
 
 
 def part(path, *more):
     """One display's part: the System face, then each further face (the
-    dialog face, the regular dialog face, Courier: SPEC.md 124.22.17,
-    124.34.9) at the next paragraph. The System face's header says where."""
+    dialog face, the regular dialog face, Courier, Terminal: SPEC.md
+    124.22.17, 124.34.9, 124.35.2) at the next paragraph. The System face's
+    header says where."""
     faces = [bytearray(face_bytes(p)) for p in (path,) + more]
     out = bytearray()
     at = []
@@ -616,6 +677,20 @@ def check(fontdir):
             if kind == "dlr" and a[13] + 1 != dfaces[13][c][0]:
                 print("w16font: char %d: the bold dialog face is not the regular one's advance + 1" % c)
                 bad += 1
+    # Terminal (SPEC.md 124.35.2): 8 wide everywhere, regular fixed oem
+    for n in (12, 8):
+        p = os.path.join(fontdir, "trm%02d.txt" % n)
+        rows, asc, g = read_art(p)
+        if (rows, asc) != TFACES[n][:2]:
+            print("w16font: %s is %d rows ascent %d, not %r" % (p, rows, asc, TFACES[n][:2]))
+            bad += 1
+        if read_art.flags != 7:
+            print("w16font: %s's flags are not regular fixed oem" % p)
+            bad += 1
+        for c in range(FIRST, LAST + 1):
+            if g[c][0] != 8:
+                print("w16font: Terminal's char %d is not 8 wide in %s" % (c, p))
+                bad += 1
     return bad
 
 
@@ -631,6 +706,9 @@ def main(a):
         return 0
     if a[0] == "build" and len(a) >= 3:
         open(a[2], "wb").write(part(a[1], *a[3:]))
+        return 0
+    if a[0] == "trmdraft" and len(a) == 3:
+        trmdraft(a[1], a[2])
         return 0
     if a[0] == "dlgdraft2" and len(a) == 4:
         dlgdraft2(a[1], a[2], a[3])

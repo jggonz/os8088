@@ -2162,8 +2162,7 @@ w16_reidx:
     shl bx, 1
     shl bx, 1                       ; * W16B_SIZE
     mov al, [w16_bind + bx + W16B_ARGB]
-    cbw
-    mov [w16_nargb], ax
+    call w16_argb
     mov byte [w16_rflags], 0
     pop bx
     ret
@@ -2433,15 +2432,12 @@ w16u_beginpaint:
     pop si
     ret
 
-; w16_pkids - BX = a window being painted, [w16_prc] its rcPaint: its
-; children under it invalid, unless it is WS_CLIPCHILDREN - they are drawn
-; after it, so it cannot draw over them (SPEC.md 124.22.6). Keeps every
-; register. w16_pkidsall does it whatever the style: an MDI client is
-; WS_CLIPCHILDREN, and one rectangle cannot have its children's holes
-; (SPEC.md 124.27.3).
+; w16_pkids, w16_pkidsall - BX = a window being painted, [w16_prc] its
+; rcPaint: its children under it invalid, so they are drawn after it
+; (SPEC.md 124.22.6). WS_CLIPCHILDREN or not: the parent's erase is one
+; rectangle, which cannot have its children's holes (SPEC.md 124.27.3,
+; 124.35.1). Keeps every register.
 w16_pkids:
-    test word [bx + W16W_STYLE + 2], WS_CLIPCH_HI
-    jnz w16_pkidsall.ret
 w16_pkidsall:
     push ax
     push cx

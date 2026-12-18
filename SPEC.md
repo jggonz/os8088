@@ -255336,8 +255336,8 @@ need, because it is the first whose keys go to a CHILD:
   `WM_ACTIVATE` with `WA_ACTIVE`, as Windows sent it when the window became
   the active one. Notepad sets the focus to its EDIT there and nowhere else;
   without it its keys went to its main window and were lost.
-- **A parent paints before its children.** A window that is not
-  `WS_CLIPCHILDREN` and is painted - by its own `BeginPaint`, or by
+- **A parent paints before its children.** A window that is painted
+  (`WS_CLIPCHILDREN` or not since §124.35.1) - by its own `BeginPaint`, or by
   `DefWindowProc`'s `WM_PAINT`, which erases - invalidates the children
   under its update rectangle first, so they are painted after it and it
   cannot draw over them. `UpdateWindow` on a child paints it ahead of its
@@ -263434,6 +263434,118 @@ Cost (from 1adfead77): image +0, bss +0; part 3 -2 on kern_mega (64,972 ->
 `win16ctlproc`, `win16megactlproc`, `win16wpctl`, `win16wpmbox`,
 `win16samples`, `win16calc`, `win16mines`, `win16write` and any pin that
 holds a scroll-bar thumb or a question-mark icon.
+
+### 124.35 SkiFree *(WIN16-SKIFREE, docs/plans/WIN16-SKIFREE-PLAN.md)*
+
+What WIN16 does for SkiFree 1.0 (Chris Pirih, Microsoft, 1991), an 88 KB
+real-mode Windows 3.0 program in one code segment that runs on both arms.
+It imports 65 functions, all of which WIN16 exports. It plays from a timer-free
+`PeekMessage` loop and draws every frame through the own DC of its main
+window (§124.25.11), which is `WS_CLIPCHILDREN`, and it shows the time,
+distance, speed and style in a child window in the main window's top right
+corner, in `GetStockObject(OEM_FIXED_FONT)`. No fix below names the program:
+each is something any program can do, with a fixture that does it
+(`tests/win16/skihole.c`, `tests/win16/skioem.c`).
+
+#### 124.35.1 A child inside a `WS_CLIPCHILDREN` parent is a hole in its DC *(WIN16-SKIFREE, wall 1)*
+
+On Windows a `WS_CLIPCHILDREN` window's DC leaves out every visible child.
+WIN16's clip is one rectangle (§124.8), so §124.20.4 cut out only a child
+that spans the clip edge to edge along one side (a status bar, a tool bar),
+and a child inside the clip was drawn over. SkiFree's status window is such
+a child: every frame's `BitBlt` and `PatBlt` on the main window painted over
+it, and only the figures it redraws itself came back, with no labels and no
+frame.
+
+**A drawing call runs once for each band around the child.** An export row
+whose handler draws on the DC it is given carries `W16B_DRAW`: 40h ORed into
+its argument-byte count, which is 0 to 32 or InitTask's -2 (FEh), so a row
+draws when bit 6 is set and bit 7 is not, and `w16_argb` takes the flag off
+wherever a count is read: `PatBlt`, `BitBlt`,
+`StretchBlt`, `SetDIBitsToDevice`, `TextOut`, `ExtTextOut`, `DrawText`,
+`TabbedTextOut`, `FillRect`, `FrameRect`, `InvertRect`, `DrawFocusRect`,
+`DrawIcon`, `Rectangle`, `RoundRect`, `Ellipse`, `Arc`, `Pie`, `Polygon`,
+`Polyline`, `PolyPolygon`, `LineTo`, `SetPixel`, `FillRgn`, `FrameRgn` and
+`InvertRgn`. Not `FloodFill`, `ExtFloodFill` or `ScrollDC`, which read the
+screen, nor `GrayString`, which calls the program back. For such a call
+`w16_dispatch` asks part 9 first (`w16s_holes`, `apps/win16/w16hole.inc`):
+
+1. the call's DC (its last argument) is resolved as its handler would
+   resolve it: an own DC is made the open DC (`w16od_res`). Anything but a
+   window DC, open and visible, is dispatched as before: a memory DC, the
+   shared DC while an own DC is open, a DC with nothing visible;
+2. the DC's window must be `WS_CLIPCHILDREN`. The **hole** is the first
+   visible child of it, in the window table's order, whose window rectangle
+   meets the DC's clip, cut to the clip. With none, the call is dispatched
+   as before;
+3. the handler runs four times, the clip `[w16_cl]..[w16_cb]` each time one
+   band: above the hole (the clip's width), below it, left of it and right
+   of it (the hole's height). An empty band is an empty clip, so the handler
+   draws nothing but still answers. The current position is put back before
+   each run, so `LineTo` and `TA_UPDATECP` text start where the program left
+   them every time and end where one run would. The answer is the last
+   run's. The clip is put back after.
+
+Only the first such child is a hole; a second child inside the same clip is
+drawn over, as before. A child that spans a side is not in the clip any
+more (§124.20.4), so it is never a hole. A window that is not
+`WS_CLIPCHILDREN`, and every call without `W16B_DRAW`, pays one `test` and a
+taken branch in `w16_dispatch`. The parent's own paint (the erase,
+`DefWindowProc`'s `WM_PAINT`) is WIN16's code and not an imported call, so it
+still covers an interior child. §124.22.6's rule therefore invalidates the
+children under a paint whatever the parent's style, as an MDI client's
+always were (§124.27.3), so a child is painted after its parent
+(`w16_pkids`). A child that spans a side is not drawn over, but is painted
+again; that costs one child paint for each parent paint.
+
+Cost and rows: in the plan's round table.
+
+#### 124.35.2 `OEM_FIXED_FONT` is Terminal *(WIN16-SKIFREE, wall 2)*
+
+`GetStockObject(OEM_FIXED_FONT)` (10) answered a handle WIN16 drew in the
+System font, which is proportional. On Windows 3.1 it is **Terminal**, the
+display's OEM font, in the OEM character set and fixed pitch. As
+`VGAOEM.FON`, `EGAOEM.FON` and `CGAOEM.FON` measure (measured, not copied):
+
+| display | cell | ascent | `tmWeight` | `tmPitchAndFamily` | `tmCharSet` |
+|---|---|---|---|---|---|
+| VGA | 8 x 12 | 10 | 400 | 30h (`FF_MODERN`, fixed) | 255 (`OEM_CHARSET`) |
+| EGA, Hercules, CGA | 8 x 8 | 7 | 400 | 30h | 255 |
+
+SkiFree measures its status window by `GetTextMetrics` and `GetTextExtent` in
+that font. In the System font the window came out 16 pixels a line and
+narrower, and its figures were proportional.
+
+**WIN16 has a fifth face, Terminal** (`W16_HFTRM` 3123h), after Courier in
+each display's font part (§124.34.9): `trm12` on VGA, `trm08` on EGA,
+Hercules and CGA. The art is drafted from Wine's `fonts/fixedsys.sfd` 15 px
+strike (Fixedsys, 8 pixels a character; LGPL-2.1-or-later, Huw D M Davies,
+Dmitry Timoshkov et al.) at the commit §124.1 pins, with its rows resampled
+to 12 and to 8 by `tools/w16font.py trmdraft`, then moved one column left
+so a glyph stands in columns 0 to 6 of its cell, as Terminal's do (a
+`Time:` line in SkiFree's status window starts where Windows 3.1's does).
+From then on THE ART IS THE SOURCE. No Microsoft glyph is in either. Glyphs 32 to 126 only, as every
+WIN16 face: the OEM set's line drawing and accented letters above 127 are
+not drawn.
+
+- The face header's pad byte after `tmPitchAndFamily` is now `tmCharSet`
+  (`W16F_CHS`, 107: 0, or Terminal's 255), and `GetTextMetrics` and
+  `GetObject` answer it. The System face's header gains a fourth word for
+  the paragraphs of the faces after it. `W16F_OFF` is 116, and
+  `w16_dface` holds four faces (`w16_tface` the fourth).
+- `GetStockObject(OEM_FIXED_FONT)` answers `W16_HFTRM`. `SelectObject`,
+  `DeleteObject` (TRUE, freeing nothing) and the `W16B_DCF` gate (§124.24.4)
+  take it as they take Courier. `GetObject` fills its `LOGFONT`: the name
+  `Terminal`, `lfCharSet` 255, `lfPitchAndFamily` 31h. `GetTextMetrics`
+  answers the table's row, `GetTextFace` `Terminal`.
+- `CreateFont` and `CreateFontIndirect` map the face name `Terminal` to it
+  (`w16f_fontmap`), ahead of the pitch-and-family rules of §124.34.9. Nothing
+  else does: `lfCharSet` is not read. `EnumFonts` and `EnumFontFamilies` do
+  not list it, as they do not list Windows 3.1's other raster faces.
+- `SYSTEM_FIXED_FONT` (16) is still the System font, and Windows 3.1's is
+  Fixedsys (8 x 15 on VGA). That is open.
+
+Cost: in the plan's round table.
 
 ## 125. PCI network cards for the big builds: ETHER.DRV's RTL8139 backend (`drivers/pciether/`)
 

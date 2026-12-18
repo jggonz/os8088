@@ -1544,9 +1544,9 @@
   "sources": [
    "apps/win16"
   ],
-  "stamped": "e621c88bd",
-  "strings": "349c622ea013a955",
-  "why": "UI parity round (WordPerfect vs Windows 3.1): menus, dialog faces, Courier, EnumFonts; the Fonts paragraph corrected (WIN16 has Courier for programs that ask; the Font dialog still lists two faces); the rest unchanged at the page's detail"
+  "stamped": "06c7864b8",
+  "strings": "61cac43d8ee4bf1f",
+  "why": "SkiFree round: the OEM font is Terminal - one sentence added under Fonts and colours; the hole clip is below the page's detail"
  },
  "WIN16_TXT": {
   "sources": [

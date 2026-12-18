@@ -208,8 +208,7 @@ w16_gate:
     shl bx, 1
     add bx, w16_bind
     mov al, [bx + W16B_ARGB]
-    cbw
-    mov [w16_nargb], ax
+    call w16_argb
     call w16_dispatch               ; AX(:DX) = the result, or [w16_pend]
     mov [w16_rax], ax
     mov [w16_rdx], dx
@@ -232,6 +231,17 @@ w16_gate:
     call w16_dcpark                 ;   (SPEC.md 124.25.5)
     jmp w16_tohost
 
+; w16_argb - AL = a slot's W16B_ARGB byte: AX = [w16_nargb] = its argument
+; bytes, sign-extended (InitTask's -2), W16B_DRAW taken off (SPEC.md 124.35.1)
+w16_argb:
+    cbw                             ; (sets no flag)
+    test al, al
+    js .n
+    and al, ~W16B_DRAW & 0xFF
+.n:
+    mov [w16_nargb], ax
+    ret
+
 ; -----------------------------------------------------------------------------
 ; w16_dispatch - run slot BX's handler (SPEC.md 124.19.2), with AX = the
 ; argument bytes as the gate always gave it. Part 0 is the image's own,
@@ -240,6 +250,14 @@ w16_gate:
 ; handler returns.
 ; -----------------------------------------------------------------------------
 w16_dispatch:
+    mov al, [bx + W16B_ARGB]        ; a call that draws: its DC may have a
+    and al, 0xC0                    ;   child's hole, and part 9 runs it
+    cmp al, W16B_DRAW               ;   once a band (SPEC.md 124.35.1)
+    jne w16_dispatch1
+    SCALL w16s_holes
+    jc w16_dispatch1
+    ret
+w16_dispatch1:
     mov al, [bx + W16B_PART]
     and al, ~W16B_NORET & 0xFF
     cmp al, W16B_MISS               ; (before W16B_MDC: 7Fh has its bit)
@@ -312,9 +330,9 @@ w16_dispatch:
     jmp w16_missed
 .dcf:                               ; a text call (SPEC.md 124.24.4): in the
     push ax                         ;   face of the DC's font when it is one
-    mov ax, [w16_font]              ;   of the three W16_HFDLG, W16_HFDLR,
-    sub ax, W16_HFDLG               ;   W16_HFCOU (124.34.9), whatever face
-    cmp ax, 2                       ;   the DC came with, and then the face
+    mov ax, [w16_font]              ;   of W16_HFDLG, W16_HFDLR, W16_HFCOU
+    sub ax, W16_HFDLG               ;   (124.34.9), W16_HFTRM (124.35.2),
+    cmp ax, 3                       ;   whatever face the DC came with, then the face
     ja .nof                         ;   it had again
     cmp word [w16_dface], 0
     je .nof
@@ -583,8 +601,7 @@ w16_cbdone:
     shl bx, 1
     shl bx, 1                       ; * W16B_SIZE
     mov al, [w16_bind + bx + W16B_ARGB]
-    cbw
-    mov [w16_nargb], ax
+    call w16_argb
     mov ax, KERNEL_SEG
     mov es, ax
     mov ax, [w16_cbax]

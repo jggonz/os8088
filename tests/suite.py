@@ -21409,6 +21409,29 @@ SOAK = [
         needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
         wants=("build/os8088.img", "build/win16.o88",
                "build/win16/DOS.O88")),
+    Row("win16skihole", "soak", py("tests/win16skihole.py"), 60.0,
+        "SPEC.md 124.35.1, WIN16-SKIFREE-PLAN wall 1: SKIHOLE.EXE (`make "
+        "win16fixtures`, tests/win16/skihole.c) shows two WS_CLIPCHILDREN "
+        "windows in turn, one CS_OWNDC and one on the shared DC, each with a white "
+        "child in the middle of its client, then draws each parent over "
+        "through GetDC: PatBlt BLACKNESS, a BitBlt, a TextOut and a LineTo "
+        "across the child. The row reads the screen: each child's inside "
+        "stays white (w16s_holes runs a W16B_DRAW call once a band around "
+        "it) and the client around it is black. The secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
+    Row("win16skioem", "soak", py("tests/win16skioem.py"), 60.0,
+        "SPEC.md 124.35.2, WIN16-SKIFREE-PLAN wall 2: SKIOEM.EXE (`make "
+        "win16fixtures`, tests/win16/skioem.c) selects "
+        "GetStockObject(OEM_FIXED_FONT) and puts tmHeight, tmAveCharWidth, "
+        "tmCharSet, tmPitchAndFamily, an 8-character GetTextExtent and "
+        "GetTextFace in its title. Windows 3.1 on VGA answers 12 8 255 48 "
+        "64 Terminal, and so must WIN16 (the fifth face, w16_tface). The "
+        "secs is an estimate",
+        needs=("qemu", "mtools", "nasm", "win16fixtures"), timeout=600,
+        wants=("build/os8088.img", "build/win16.o88",
+               "build/win16/DOS.O88")),
     Row("win16dgroup", "soak", py("tests/win16dgroup.py"), 60.0,
         "SPEC.md 124.9.2, WIN16-NEXT-PLAN: DGROUP.EXE (`make "
         "win16fixtures`, tests/win16/dgroup.c) asks GlobalHandle(SS), "
