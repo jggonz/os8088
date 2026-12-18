@@ -111,3 +111,14 @@ for replay links, timing and disk checks.
   heapcheck, audio checks, budget-check and test-full.
 - [ ] Record all seven races with sound from the guest. Check audiovisual
   timing, channel release and active XT simulation and presentation rates.
+
+## Optional menu recordings
+
+- [x] Play separate local recordings on the title and in car selection.
+  Keep browsing on the same recording. Leave the course score available
+  on pause, results and when either recording is unavailable.
+- [x] Verify looping, both switches, changing screens, actual driver
+  output and release before a race and on exit. Check the standard disks
+  without recordings. Keep local music and recordings out of the archives.
+
+See [the conversion and playback notes](../HOW-VOLT-WAS-BUILT.md#optional-menu-recordings).

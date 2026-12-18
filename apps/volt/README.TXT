@@ -23,6 +23,9 @@ Choose Sound Blaster or AdLib in Sound for seven FM scores at 128 BPM.
 M toggles music on the title, garage, pause and results screens.
 Races and demos play effects only. S toggles sound effects.
 On the PC speaker you hear the engine and race cues one at a time.
+For custom Sound Blaster music, put TITLE.PCM or GARAGE.PCM beside
+the game. Prepare the recordings with tools/voltpcm.py on the host.
+Use a hard disk for full songs. The built-in scores work without them.
 
 Night racing has moving headlights on VGA. In Washout Rally, take
 the longer dry path on the left or ford the water on the right.

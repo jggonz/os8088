@@ -422,6 +422,47 @@ decompressing their images in place. Every edition already had 6,144
 bytes of zeros for the decoded course. Putting those bytes in BSS lets
 the loader use that space before the game unpacks the selected course.
 The CGA map bank stores 7,067 bytes in a 7 KB movable claim. The color
-package uses 46,710 bytes plus 16,933 of scratch. All four packages
-compress in place. `make voltdisk volt-wire` used 284 clusters on
-360 and 720 KB media and 563 on both larger sizes. All seven archives verified.
+package uses 47,210 bytes plus 16,933 of scratch. All four packages
+compress in place. `make voltdisk volt-wire` used 285 clusters on
+360 and 720 KB media and 566 on both larger sizes. All seven archives verified.
+
+### Optional menu recordings
+
+The title and garage can each use a recording on a Sound Blaster.
+The game checks the folder once on entering fullscreen. A missing
+or invalid file leaves that screen on the selected course's score.
+Changing the car or track keeps a recording playing. Pause and results
+use the built-in score. On starting a race or demo, the game closes
+the stream and releases its buffer before initializing the cars.
+
+[The converter](../tools/voltpcm.py) uses FFmpeg to downmix local
+audio to unsigned 8-bit mono at 22,222 Hz. It applies short ramps to
+the ends and leaves headroom for the mix. It preserves the tempo of
+the recording. The 128 BPM setting belongs to the FM scores.
+
+For a hard disk, omit both timing options and copy the resulting
+`TITLE.PCM` and `GARAGE.PCM` files beside the game. For a private
+1.44 MB floppy, pick short passages. This example keeps all four
+editions and all seven courses. Change the input paths and start
+times to suit the music.
+
+```sh
+make voltdisk
+python3 tools/voltpcm.py title /path/to/intro.mp3 --start 16 --seconds 20
+python3 tools/voltpcm.py garage /path/to/garage.wav --start 8 --seconds 24
+python3 tools/os88disk.py --size 1440 -o build/volt-local/volt.img \
+    build/voltcga.o88 build/volt640.o88 build/voltherc.o88 build/voltmega.o88 \
+    build/ferry.vrc build/night.vrc build/washout.vrc apps/volt/README.TXT \
+    build/volt-local/TITLE.PCM build/volt-local/GARAGE.PCM
+```
+
+The driver consumes a 32 KiB DMA ring in place. Each idle tick can
+replace one 8 KiB block behind the playback cursor. The game publishes
+only complete transfers and rewinds at EOF. Short excerpts round down
+to whole blocks. Full songs get silence up to the next block boundary.
+The floppy and Wire targets never pick up local recordings automatically.
+
+In QEMU with VGA and SB16, a trial floppy held 19.17 and 23.96 seconds
+of audio. Both recordings looped while browsing. A FAT16 disk held
+two full recordings totaling 15,368,192 bytes. In both captures the
+recordings stopped at race entry. The game used FM for the race effects.

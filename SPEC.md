@@ -276695,6 +276695,21 @@ pitched percussion and synth chords. Advance on FSXW_TICK at 18.2 Hz.
 Start the selected course's score at its first bar on entering fullscreen
 or changing course. Keep its position across the other screens.
 
+Two optional files beside the game override the score independently
+on the fullscreen title (`TITLE.PCM`) and car selection (`GARAGE.PCM`).
+Each holds unsigned 8-bit mono samples at 22,222 Hz in whole 8 KiB
+blocks, at least 32 KiB, with no header. Start at byte zero on entering
+that screen and loop at EOF. Browsing cars or circuits keeps the same
+recording playing. Freeze the course score during playback. Pause and
+results always use the course score. M controls both sources.
+
+With SND_CAP_PCM_BG and a selected driver, stream from the foreground
+into a pinned, page-safe 32 KiB external ring (§34.5.3). Publish only
+complete blocks. Close the stream before freeing the ring, including
+on mute, race or demo start, read failure and fullscreen exit. A missing
+file, unsupported stream, unavailable memory or playback failure leaves
+the built-in score available. No recording ships on the standard disks.
+
 During races and demos, freeze the score and play only driving, contact
 and race effects. Channel 4 follows engine speed and gear changes.
 Channel 5 adds exhaust under throttle. Both are silent at rest. Channel 6
