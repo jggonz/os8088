@@ -865,6 +865,23 @@ fl_tick:
 ; Clobbers AX BX CX DX SI DI
 fl_link:
     call fl_reload
+    ; THE QUIET TICK (the frame-rate pass, 2026-12-18): nearly every tick
+    ; finds every request byte below 0, and asking each routine in turn
+    ; cost 1,500 cycles a tick (seven segment loads, seven XCHGs with
+    ; memory). One look at the five words they share; any bit set and the
+    ; routines run as they always did (each takes its own byte)
+%if RRSL_PSTAT != RRSL_ROUTE + 1 || RRSL_PICK != RRSL_POD + 1 || RRSL_TALK != RRSL_UTIL + 1 || RRSL_PODB != RRSL_SALV + 1
+ %error "fl_link's quiet test: the request bytes pair up as words"
+%endif
+    push es
+    mov es, [es:rr_ctx + RRC_SCENE]
+    mov ax, [es:RRSL + RRSL_ROUTE]  ; ROUTE, PSTAT
+    or ax, [es:RRSL + RRSL_POD]     ; POD, PICK
+    or ax, [es:RRSL + RRSL_UTIL]    ; UTIL, TALK
+    or ax, [es:RRSL + RRSL_SALV]    ; SALV, PODB's flag
+    or ax, [es:RRSL + RRSL_HURT]    ; HURT (two bytes)
+    pop es
+    jz .ret0
     call fl_ulink
     call fl_hlink                   ; (RR_SIMVER 55: a talk's hurt, first)
     call fl_tlink
