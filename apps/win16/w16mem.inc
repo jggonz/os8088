@@ -1454,7 +1454,7 @@ w16_dgx:
     mov [w16_sfn], cx
     call w16_scall
     jnc .o
-    jmp w16_dispatch.nolib          ; (AX = DX = 0, the program ended)
+    jmp w16_dispatch1.nolib          ; (AX = DX = 0, the program ended)
 .z:
     xor ax, ax
     cwd

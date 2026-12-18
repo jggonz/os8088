@@ -27,7 +27,8 @@ W16_PAL0    equ 0x3400          ; a made logical palette, W16_PAL0 + 2 * slot
 W16_HFDLG   equ 0x3120          ; the dialog face, as a font (SPEC.md 124.24.4):
                                 ;   one handle, shared like a stock object
 W16_HFDLR   equ 0x3121          ; ...the regular-weight dialog face, and
-W16_HFCOU   equ 0x3122          ;   Courier (124.34.9): the same
+W16_HFCOU   equ 0x3122          ;   Courier (124.34.9): the same, and
+W16_HFTRM   equ 0x3123          ;   Terminal, OEM_FIXED_FONT (124.35.2)
 W16_NOCOL   equ 0xFF            ; a NULL brush or pen, or R2_NOP: draw nothing
 W16_XOR     equ 0xFE            ; ...or invert what is there (w16_ropcol)
 W16_GRAY    equ 0xFD            ; ...or the 50% checker a pattern brush is
@@ -80,9 +81,10 @@ W16F_COUNT  equ 7
 W16F_ADV    equ 8
 W16F_WGT    equ 104             ; tmWeight (a word), after a pad byte (124.34.9)
 W16F_PIT    equ 106             ; tmPitchAndFamily: 21h, Courier's 30h
-W16F_NXT    equ 108             ; the System face's: three words, the paragraphs
+W16F_CHS    equ 107             ; tmCharSet: 0, Terminal's 255 (124.35.2)
+W16F_NXT    equ 108             ; the System face's: four words, the paragraphs
                                 ;   from its start the other faces are at
-W16F_OFF    equ 114             ; 8 + 95 advances, the above, to even
+W16F_OFF    equ 116             ; 8 + 95 advances, the above, to even
 W16F_COUNT_N equ 95             ; the count every face has (tools/w16font.py)
 W16F_DEFCH  equ '?'             ; what a character the face has not is drawn as
 
@@ -1167,9 +1169,10 @@ w16g_stock:
     mov ax, [es:bx]
     cmp ax, STOCK_LAST
     ja .no
-    cmp ax, ANSI_FIXED_FONT         ; Windows' ANSI_FIXED_FONT is Courier and
-    jb .s                           ;   its ANSI_VAR_FONT MS Sans Serif at a
-    cmp ax, ANSI_VAR_FONT           ;   regular weight (SPEC.md 124.34.9)
+    cmp ax, OEM_FIXED_FONT          ; Windows' OEM_FIXED_FONT is Terminal
+    jb .s                           ;   (SPEC.md 124.35.2), ANSI_FIXED_FONT
+    cmp ax, ANSI_VAR_FONT           ;   Courier and ANSI_VAR_FONT MS Sans
+                                    ;   Serif at a regular weight (124.34.9)
     ja .s
     neg ax
     add ax, W16_HFCOU + ANSI_FIXED_FONT
@@ -1307,7 +1310,7 @@ w16g_delobj:
     sub ax, W16_STOCK
     jb .no
     sub ax, W16_HFDLG - W16_STOCK   ; the dialog faces: shared, never freed
-    cmp ax, W16_HFCOU - W16_HFDLG
+    cmp ax, W16_HFTRM - W16_HFDLG
     jbe .yes
     add ax, W16_HFDLG - W16_STOCK
     cmp ax, STOCK_LAST
@@ -1381,7 +1384,7 @@ w16g_select:
     cmp dx, STOCK_LAST
     jbe .swap                       ; 10-16 fonts (and the palette)
     sub dx, W16_HFDLG - W16_STOCK   ; ...and the dialog faces (124.24.4)
-    cmp dx, W16_HFCOU - W16_HFDLG
+    cmp dx, W16_HFTRM - W16_HFDLG
     jbe .swap
 .no:
     xor ax, ax
@@ -2192,7 +2195,7 @@ w16_tmfill:
     mov al, [W16F_MAX]
     stosw                           ; tmMaxCharWidth
     mov bx, [W16F_WGT]
-    mov dl, [W16F_PIT]
+    mov dx, [W16F_PIT]              ; DL the pitch, DH the charset
     pop ds
     mov ax, bx
     stosw                           ; tmWeight: 700, or a regular face's 400
@@ -2205,8 +2208,9 @@ w16_tmfill:
     mov ah, dl
     mov al, 0x20                    ; tmBreakChar, tmPitchAndFamily
     stosw                           ;   (FF_SWISS variable, or Courier's)
+    mov al, dh
+    stosb                           ; tmCharSet: ANSI, Terminal's OEM
     xor ax, ax
-    stosb                           ; tmCharSet: ANSI
     stosw                           ; tmOverhang
     mov al, 96
     stosw                           ; tmDigitizedAspectX

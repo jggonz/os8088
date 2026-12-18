@@ -2218,7 +2218,7 @@ w16g_lfill:
     mov al, [es:W16F_ROWS]
     mov cl, [es:W16F_AVG]
     mov dx, [es:W16F_WGT]
-    mov si, [es:W16F_PIT]           ; (its pad byte after it is 0)
+    mov si, [es:W16F_PIT]           ; (and the charset, W16F_CHS, after it)
     pop es
     mov [es:di], ax                 ; lfHeight
     mov [es:di + 2], cx             ; lfWidth
@@ -2226,6 +2226,7 @@ w16g_lfill:
     mov word [es:di + 14], 0x0201   ; lfOutPrecision OUT_STRING_PRECIS,
     inc si                          ;   lfClipPrecision CLIP_STROKE_PRECIS
     mov ax, si
+    mov [es:di + 13], ah            ; lfCharSet: ANSI, Terminal's OEM
     mov ah, al
     mov al, 1                       ; lfQuality DRAFT, lfPitchAndFamily: the
     mov [es:di + 16], ax            ;   TEXTMETRIC's + 1 (VARIABLE_PITCH |
@@ -2255,6 +2256,8 @@ w16g_fname:
     jz .s
     cmp ax, [w16_cface]
     je .c
+    cmp ax, [w16_tface]
+    je .t
     cmp ax, [w16_dface]
     je .d
     cmp ax, [w16_rface]
@@ -2264,6 +2267,9 @@ w16g_fname:
     jmp short .s
 .c:
     mov si, w16g_courname   ; XSEC-OK: read through cs:
+    jmp short .s
+.t:
+    mov si, w16g_trmname    ; XSEC-OK: read through cs:
 .s:
     pop ax
     ret
@@ -2303,6 +2309,7 @@ W16LIB w16g_textface
 w16g_facename: db 'System', 0
 w16g_dlgname:  db 'MS Sans Serif', 0
 w16g_courname: db 'Courier', 0
+w16g_trmname:  db 'Terminal', 0
 
 ; GetRasterizerCaps (GDI.313) - args: +0 cb, +2 lpraststat: no TrueType -
 ; nSize 6, wFlags 0, nLanguageID 0

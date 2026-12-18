@@ -128,6 +128,7 @@
 # once a load, a WinExec, a dialog or a call, completed by the kernel, or a
 # segment register loaded with a code segment and only READ through
 0 2 apps/win16/w16core.inc  # w16_cbenter's and w16_cbret's ES = KERNEL_SEG, a callback's convention (os88ui and the window records READ through it); nothing stored
+0 1 apps/win16/w16hole.inc  # w16s_holes gives each band's run ES = KERNEL_SEG, as the gate gives a handler (SPEC.md 124.35.1); nothing stored through it
 3 0 apps/win16/w16file.inc  # w16_i21dos's two stack words (once a fetch onto the UI task's stack, one a Program Manager start measured) and w16_xerr, once a DOS error
 0 1 apps/win16/w16i21.inc  # the arm's own: ES = CS for an IRET of ours to stand in for a real-mode vector - an address, never stored through
 5 1 apps/win16/w16load.inc  # the loader part's bind cache (w16l_rowslot, w16l_missslot): one store per import a program binds, 25-180 at a program's load and none after it; and DS = CS to READ the part's bytes for its kept copy
