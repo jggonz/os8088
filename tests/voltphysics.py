@@ -10,7 +10,7 @@ from unicorn.x86_const import UC_X86_REG_IP, UC_X86_REG_SP
 
 ROOT = Path(__file__).resolve().parents[1]
 SYMBOLS = ('race_init race_tick course controls sx sy heading lap place ammo '
-           'finished vr_next vr_speed vr_stun vr_vx vr_vy altitude').split()
+           'finished vr_next vr_speed vr_stun vr_vx vr_vy altitude model vr_max vr_accel vr_rough').split()
 GAS, BRAKE, LEFT, RIGHT, FIRE, DEMO = 1, 2, 4, 8, 16, 32
 
 
@@ -166,5 +166,20 @@ if __name__ == '__main__':
     check_controls(race)
     check_combat(race)
     check_jump(race)
-    for circuit in range(4):
+    for circuit in range(5):
         check_race(race, circuit)
+
+    tunes = set()
+    for model in range(8):
+        race.put('model',model)
+        race.reset(4)
+        race.step(GAS)
+        assert race.get('vr_speed') == race.get('vr_accel')
+        race.step(GAS, 46)
+        assert race.get('vr_speed') == race.get('vr_max')
+        race.reset(4)
+        race.put('sy', 48, size=2)
+        race.step(GAS, 22)
+        assert race.get('vr_speed') == race.get('vr_rough')
+        tunes.add(tuple(race.get(k) for k in ('vr_max','vr_accel','vr_rough')))
+    assert len(tunes) == 8

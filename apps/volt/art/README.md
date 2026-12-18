@@ -10,3 +10,13 @@ regenerate packed title rows. Run `python3 tools/voltart.py` for the vehicle
 rotations and ground shadows. Run `python3 tools/voltworld.py` with Pillow
 and NumPy for the map streams, gates, 8×8 tiles and adapter palettes.
 The four circuits and the car designs are original pixel artwork. The build uses only the checked-in results.
+
+## The garage
+
+The original pixel drawings in `tools/voltgarage.py` are the source.
+Run it with Python, NumPy and Pillow to regenerate the indexed garage
+and car sheets, silhouette masks and extended palette. Each sheet row
+is one car in garage order. The 16 columns face clockwise from east.
+The XT portraits use a separate 1-bit material mask. The XT race keeps
+the high-contrast coupe for all models. No image service or extracted
+vehicle graphics are involved. The game settings are fictional.

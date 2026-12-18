@@ -25,6 +25,9 @@ def convert(name, width, height, bits, inks):
             data.extend([min(count, 255), value])
             count -= min(count, 255)
     data.append(0)
+    if name == 'cga':
+        from voltworld import encode
+        data = encode(bytes(packed))
     with (ART / f'title-{name}.inc').open('w') as out:
         for n in range(0, len(data), 24):
             print('    db ' + ','.join(map(str, data[n:n+24])), file=out)

@@ -8,10 +8,11 @@ full background detail when the extra 104 KB of memory is available.
 C cycles the color CGA palette, even during a race. The first three
 use yellow for your car. The classic cyan and magenta set uses white.
 Press Enter in the window. Tab selects a circuit. D runs a demo.
-Press Enter to race. Up accelerates, Down brakes, Left and Right steer.
-Your car is white on mono and gold on VGA. Hit rivals flash while stopped.
+Enter opens the garage. Left and Right choose a car. Enter starts.
+Up accelerates, Down brakes, Left and Right steer.
+Your car is white on mono with a gold pointer on VGA. Hit rivals flash while stopped.
 Space fires forward. Stay on the road and pass the gates in order.
 Hit a striped ramp at speed to fly over traffic. Look for AIR in the HUD.
 Each lap has two ramps. The small map on the title shows their locations.
-Finish a race and press Enter for the next level or R to race it again.
+Finish a race and press Enter for the next level or R to retry.
 P pauses or resumes. Escape returns to the title, then the desktop.

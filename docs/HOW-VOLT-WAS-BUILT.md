@@ -189,3 +189,17 @@ The XT guest runs exercised manual input, pause and resume, camera travel,
 jumping and desktop return. The color CGA run also finished and advanced a
 level. QEMU verified Neon Bay on kern_mega, including staging allocation
 and cleanup. Physical boards, dual-card Hercules and Bochs remain untested.
+
+## Garage and a fifth course
+
+The [Ferry Point plan](plans/VOLT-PLAN.md#ferry-point-gt-and-the-garage)
+starts from the same ordered gates and two launch strips on all four
+adapters. Driver choice changes three limits in the shared simulation.
+The [side elevations](../apps/volt/art/garage.png) and
+[heading sheet](../apps/volt/art/cars.png) use a common paint ramp.
+
+Color CGA ran out of space with the extra route and garage. The packed
+title now expands into the map buffer before the selected map loads.
+Shifts zero and two were already in the image, so the smooth renderer
+only needs to generate one and three. The full-detail mirror now sets
+the 16 KB scratch requirement.

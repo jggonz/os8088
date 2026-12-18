@@ -108,6 +108,10 @@ glyph:
 %endmacro
 
 title_screen:
+    call clear_view
+    mov si,logo
+    jmp title_logo
+clear_view:
     cld
     xor ax,ax
     xor di,di
@@ -119,13 +123,26 @@ title_screen:
     mov cx,8192
 %endif
     rep stosw
-    mov si,logo
+    ret
+title_logo:
     mov bx,16*SCALE
     xor cx,cx
 .row:
     mov di,[vp_rows+bx]
     add di,LEFT_PAD
     add bx,2
+%if MODE = FSXM_CGA320
+    ; The 5,760-byte packed logo fits in the unused course buffer.
+    call unpack_cells
+    mov si,vr_cells
+.copy:
+    mov di,[vp_rows+bx]
+    mov cx,40
+    rep movsw
+    add bx,2
+    cmp bx,(8+72)*2
+    jb .copy
+%else
     mov dx,ROW_BYTES
 .next:
     lodsb
@@ -149,6 +166,7 @@ title_screen:
     sub dx,cx
     rep stosb
     jmp .next
+%endif
 .menu:
 %if MODE = FSXM_HERC
     %assign TOP 166
@@ -452,12 +470,14 @@ hud_text times PITCH db 0
 hud_bits times PITCH*8 db 0
 %endif
 
-course_names dw dock_line,ridge_line,pine_line,neon_line
+%include "volt/garage.inc"
+course_names dw dock_line,ridge_line,pine_line,neon_line,ferry_line
+ferry_line db '05  FERRY POINT GT [TAB]',0
 pine_line db '03  PINE PASS   [TAB]',0
 neon_line db '04  NEON BAY    [TAB]',0
 dock_line db '01  DOCK RUN    [TAB]',0
 ridge_line db '02  RIDGE CUT   [TAB]',0
-play_line db 'ENTER  RACE    D DEMO',0
+play_line db 'ENTER  GARAGE  D DEMO',0
 drive_line db 'ARROWS DRIVE   P PAUSE',0
 fire_line db 'SPACE  FIRE    5 / LAP',0
 %if MODE = FSXM_CGA320

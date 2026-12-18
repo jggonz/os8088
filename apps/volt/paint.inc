@@ -2,6 +2,7 @@
 %if MODE = FSXM_VGA13
     %include "volt/art/vga.inc"
     %include "volt/art/terrain-vga.inc"
+    %include "volt/art/extra-dac.inc"
     vp_colors db 14,13,11,10,13
 %elif MODE = FSXM_HERC
     %include "volt/art/herc.inc"
@@ -53,7 +54,7 @@ paint_palette:
     out dx,al
     inc dx
     mov si,vp_dac
-    mov cx,64*3
+    mov cx,dac_end-vp_dac
 .dac:
     lodsb
     out dx,al
@@ -70,6 +71,13 @@ paint_sprites:
     mov si,8
 .object:
     mov [obj_idx],si
+%ifdef PKG_MEGA
+    cmp si,8
+    je .projectile
+    call draw_model
+    jmp .next
+.projectile:
+%endif
     mov ax,[render_x+si]
     sub ax,[sprite_camera]
     sub ax,12
@@ -281,3 +289,102 @@ stamp:
 .done:
 %endif
     ret
+
+%ifdef PKG_MEGA
+; 30x30 indexed sprites. Keep the top eight lines for the instruments.
+; SI = twice car number, 0 is the driver's car.
+draw_model:
+    mov ax,[render_x+si]
+    sub ax,[cam_x]
+    sub ax,15
+    cmp ax,290
+    ja .out
+    mov [obj_x],ax
+    mov dx,[render_y+si]
+    sub dx,[cam_y]
+    sub dx,15
+    cmp dx,170
+    ja .out
+    mov [obj_y],dx
+    shr si,1
+    xor bx,bx
+    mov bl,[render_z+si]
+    sub dx,bx
+    cmp dx,8
+    jl .out
+    mov bp,bx
+    ; A grounded contact patch separates the body from the road.
+    mov ax,24
+    call stamp
+    sub [obj_y],bp
+    mov si,[obj_idx]
+    shr si,1
+    mov bx,si
+    mov al,[field+bx]
+    add al,[model]
+    and al,7
+    xor bx,bx
+    cmp al,4
+    jb .slot
+    sub al,4
+    mov bl,2
+.slot:
+    mov cl,4
+    shl al,cl
+    add al,[heading+si]
+    xor ah,ah
+    mov cx,900
+    mul cx
+    mov dx,ax
+    mov ax,320
+    mov di,dx
+    mul word [obj_y]
+    add ax,[obj_x]
+    xchg ax,di
+    mov cx,ax
+    mov ah,[vr_stun+si]
+    and ah,2
+    mov si,cx
+    jmp .blit
+.out:
+    ret
+.blit:
+    push ds
+    mov ds,[cars_seg+bx]
+    mov ch,30
+.row:
+    mov cl,30
+.pixel:
+    lodsb
+    cmp al,254
+    je .skip
+    or ah,ah
+    jz .write
+    mov al,15
+.write:
+    mov [es:di],al
+.skip:
+    inc di
+    dec cl
+    jnz .pixel
+    add di,290
+    dec ch
+    jnz .row
+    pop ds
+    cmp word [obj_idx],0
+    jne .out
+    ; High-contrast driver pointer follows the jump without covering the roof.
+    mov ax,[obj_y]
+    mov cx,320
+    mul cx
+    add ax,[obj_x]
+    mov di,ax
+    mov word [es:di+12],0e0eh
+    mov word [es:di+14],0e0eh
+    mov word [es:di+16],0e0eh
+    mov word [es:di+333],0e0eh
+    mov word [es:di+335],0e0eh
+    mov word [es:di+654],0e0eh
+    ret
+field db 0,2,3,7
+%endif

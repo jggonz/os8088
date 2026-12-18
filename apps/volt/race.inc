@@ -10,7 +10,7 @@ race_init:
     inc bx
     cmp bx,vr_end
     jb .zero
-    ; The same eastbound grid and finish stripe on all four maps.
+    ; The same eastbound grid and finish stripe on all maps.
     mov word [sx],300
     mov word [sx+2],300
     mov word [sx+4],272
@@ -19,6 +19,14 @@ race_init:
     mov word [sy+2],123
     mov word [sy+4],101
     mov word [sy+6],123
+    xor bx,bx
+    mov bl,[model]
+    mov al,[top_speed+bx]
+    mov [vr_max],al
+    mov al,[pickup+bx]
+    mov [vr_accel],al
+    mov al,[rough+bx]
+    mov [vr_rough],al
     mov byte [place],1
     mov byte [ammo],5
     mov word [lap],0101h
@@ -31,6 +39,7 @@ race_init:
     ; Only one level is live. Its decoded tiles feed the camera and
     ; tyre grip. DS and ES are different on entry, including on mega.
     mov si,[world_maps+bx]
+unpack_cells:
     push es
     push ds
     pop es
@@ -234,7 +243,8 @@ vr_drive:
     mov al,[vr_max+si]
     cmp [vr_speed+si],al
     jae .limit
-    add byte [vr_speed+si],3
+    mov ah,[vr_accel+si]
+    add [vr_speed+si],ah
     cmp [vr_speed+si],al
     jbe .limit
     mov [vr_speed+si],al
@@ -272,9 +282,10 @@ vr_drive:
     mov byte [sfx],6
     jmp .move
 .verge:
-    cmp byte [vr_speed+si],16
+    mov al,[vr_rough+si]
+    cmp [vr_speed+si],al
     jbe .move
-    mov byte [vr_speed+si],16
+    mov [vr_speed+si],al
 .move:
     mov cl,[vr_speed+si]
     call vr_vector
@@ -492,7 +503,14 @@ vr_spoke db 0,8,0,8,4,4,12,12
          db 1,7,15,9,3,5,13,11
          db 2,6,14,10,2,6,14,10
 vr_lane dw -10,10,-4,4
-vr_max db 90,78,74,70
+; Player tune in slot zero. The opposition retains its pace on all courses.
+model db 0
+top_speed db 90,95,92,89,93,88,80,82
+pickup    db  3, 2, 3, 4, 3, 4, 4, 3
+rough     db 16,12,14,14,12,20,36,34
+vr_max   db 90,78,74,70
+vr_accel db 3,3,3,3
+vr_rough db 16,16,16,16
 %include "volt/art/world.inc"
 
 vr_clear:

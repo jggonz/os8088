@@ -2,7 +2,7 @@
 """Volt Rally captures and input smoke test. Run from the checkout after
 make voltdisk build/os8088-360.img build/mega.img and make marty.
 Pass one package stem, e.g. python3 tests/volt.py voltcga. Each package
-shows a different course by default. Override with --course 0..3.
+shows a different course by default. Override with --course 0..4.
 """
 import argparse
 import os
@@ -45,7 +45,7 @@ def save(image, name):
 
 
 # Every adapter exercises a different circuit in the default capture set.
-COURSES = {'voltcga': 0, 'volt640': 1, 'voltherc': 2, 'voltmega': 3}
+COURSES = {'voltcga': 0, 'volt640': 1, 'voltherc': 2, 'voltmega': 4}
 
 
 def xt(package, course):
@@ -104,6 +104,15 @@ def xt(package, course):
             M.until(m, lambda _: val('road_detail') == 1, 'full detail', guest=4)
             M.pace(m, 1)
         M.keystroke(m, 'Enter')
+        M.until(m, lambda _: val('phase') == 4, 'garage', guest=4)
+        M.pace(m, 1)
+        M.keystroke(m, 'ArrowLeft')
+        M.until(m, lambda _: val('model') == 7, 'wrap to G-Class', guest=3)
+        M.pace(m, 1)
+        save(screen(), package + '-garage')
+        M.keystroke(m, 'ArrowRight')
+        M.until(m, lambda _: not val('model'), 'back to Fiero', guest=3)
+        M.keystroke(m, 'Enter')
         M.until(m, lambda _: val('phase') == 1 and val('frames', 2) >= 4,
                 'race started', guest=8)
         m.pause()
@@ -142,7 +151,7 @@ def xt(package, course):
             M.keystroke(m, 'KeyF')
             M.until(m, lambda _: not val('road_detail'), 'fine scrolling', guest=4)
             M.pace(m, 1)
-        for selection in range(1, course + 1):
+        for selection in range((course+1)%5):
             M.keystroke(m, 'Tab')
             M.until(m, lambda _: val('course') == selection, 'select track', guest=5)
             M.pace(m, 1)
@@ -191,9 +200,11 @@ def xt(package, course):
             M.until(m, lambda _: val('phase') == 3, 'finish', guest=180)
             assert val('lap') == 3
             M.keystroke(m, 'Enter')
+            M.until(m, lambda _: val('phase') == 4, 'next garage', guest=5)
+            M.keystroke(m, 'Enter')
             M.until(m, lambda _: val('phase') == 1 and val('lap') == 1,
                     'advance after finish', guest=8)
-            assert val('course') == (course + 1) % 4, 'next level'
+            assert val('course') == (course + 1) % 5, 'next level'
         M.keystroke(m, 'Escape')
         M.until(m, lambda _: val('phase') == 0, 'return from demonstration', guest=4)
         M.pace(m, 1)
@@ -256,7 +267,19 @@ def mega(package, course, replay=False):
         try:
             m.press('ret')
             m.shot('-title')
-            for selection in range(1, course + 1):
+            m.press('ret')
+            assert m.value('phase') == 4
+            m.shot('-garage')
+            m.press('left')
+            assert m.value('model') == 7
+            m.press('ret')
+            assert m.value('phase') == 1 and m.value('vr_max') == 82
+            m.press('esc')
+            m.press('ret')
+            m.press('right')
+            assert m.value('model') == 0
+            m.press('esc')
+            for selection in range((course+1)%5):
                 m.press('tab')
                 assert m.value('course') == selection, 'track selection'
             m.press('d')
@@ -292,7 +315,7 @@ def mega(package, course, replay=False):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package', choices=('voltcga', 'volt640', 'voltherc', 'voltmega'))
-    parser.add_argument('--course', type=int, choices=range(4))
+    parser.add_argument('--course', type=int, choices=range(5))
     parser.add_argument('--replay', action='store_true', help='record a VGA race to build/voltmega.gif')
     args = parser.parse_args()
     level = COURSES[args.package] if args.course is None else args.course

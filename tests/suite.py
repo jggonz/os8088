@@ -3854,7 +3854,7 @@ SOAK = [
         "Volt Rally Hercules: wireframe Pine Pass camera, airborne player and desktop return",
         needs=("marty", "pil"), wants=("build/volt360.img", "build/os8088-360.img")),
     Row("voltmega", "soak", py("tests/volt.py", "voltmega"), 27.5,
-        "Volt Rally kern_mega: stage VGA frames, jump on Neon Bay and release the canvas",
+        "Volt Rally kern_mega: select a car, jump on Ferry Point GT and release the canvas",
         needs=("qemu", "pil"), wants=("build/volt.img", "build/mega.img")),
     Row("voltscroll", "soak", py("tests/voltscroll.py"), 0.90,
         "Volt Rally (§145): detect sprite trails, corrupt entering strips and "
@@ -3863,7 +3863,7 @@ SOAK = [
         wants=("build/voltcga.bin", "build/volt640.bin", "build/voltherc.bin", "build/voltmega.bin")),
     Row("voltphysics", "soak", py("tests/voltphysics.py"), 0.32,
         "Volt Rally (§145): steering, braking, collision, rocket damage, ordered "
-        "lap gates, ramp launches and all four finishes",
+        "lap gates, eight cars, ramp launches and all five finishes",
         needs=("nasm", "unicorn")),
     Row("wireballphysics", "soak", py("tests/wireball.py", "--physics"), 30.0,
         "WireBall 8088 physics: center/end contact, paddle motion, ball extent, "

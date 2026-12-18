@@ -1,6 +1,12 @@
 ; Volt Rally, SPEC §145. One resident package per display.
 %include "os88api.inc"
+%ifdef PKG_MEGA
+    OS88_HEADER 'Volt Rally', entry, OS88_F_PARTS, OS88_HIGH | OS88_HIGHMEM
+    %define OP_ONMOVE bind_art
+    %include "os88parts.inc"
+%else
     OS88_HEADER 'Volt Rally', entry, 0, OS88_HIGH | OS88_HIGHMEM
+%endif
 %if MODE = FSXM_HERC
     %define EDITION 'Hercules   /   Wireframe'
     %define ROW_BYTES 80
@@ -26,6 +32,15 @@
 %endif
 
 entry:
+%ifdef PKG_MEGA
+    push es
+    call op_load
+    pop es
+    jc .return
+    call bind_art
+    mov al,OP_CARVE
+    call op_movable
+%endif
     mov si, template
     call OSAPI_WM_CREATE
     jc .return
@@ -227,6 +242,8 @@ quit:
     call page_zero
     ret
 .command:
+    cmp byte [phase],4
+    je choose_car
 %if MODE = FSXM_CGA320
     mov ah,al
     or ah,20h
@@ -275,21 +292,48 @@ quit:
     cmp al,13
     jne .retry
     cmp byte [phase],3
-    jne start
+    jne garage
     call next_course
-    jmp start
+    jmp garage
 .retry:
     or al,20h
     cmp al,'r'
+    jne .demo
+    cmp byte [phase],3
     je start
+    jmp poll
+.demo:
     cmp al,'d'
     jne poll
     mov byte [demo],32
     jmp start
 next_course:
     inc byte [course]
-    and byte [course],3
+    cmp byte [course],5
+    jb .done
+    mov byte [course],0
+.done:
     ret
+choose_car:
+    cmp al,13
+    je start
+    cmp ah,4bh
+    je .left
+    cmp ah,4dh
+    jne poll
+    inc byte [model]
+    jmp .wrap
+.left:
+    dec byte [model]
+.wrap:
+    and byte [model],7
+    call garage_card
+    jmp idle
+garage:
+    call page_zero
+    mov byte [phase],4
+    call garage_screen
+    jmp idle
 start:
     call race_init
     mov byte [phase],1
@@ -508,7 +552,7 @@ keys times KEYMAP_BYTES db 0
 page_base dw 0
 page_flip dw 0
 phase db 0
-course db 0
+course db 4
 controls db 0
 demo db 0
 frames dw 0
@@ -523,8 +567,37 @@ pending db 0
 %include "volt/paint.inc"
 %include "volt/front.inc"
 %if MODE = FSXM_CGA320
-    OS88_BSS 640+16*3*360
+    OS88_BSS 16384
 %elif MODE = FSXM_CGA640
     OS88_BSS 16384
+%endif
+%ifdef PKG_MEGA
+; Cache all selectors before entering FSX. The standard rebinds the
+; carve before calling this hook if a compaction moves our artwork.
+bind_art:
+    push ax
+    push bx
+    xor bx,bx
+.next:
+    mov ax,bx
+    shr ax,1
+    call op_seg
+    mov [assets+bx],ax
+    add bx,2
+    cmp bx,ASSETS*2
+    jb .next
+    pop bx
+    pop ax
+    ret
+ASSETS equ 3
+assets:
+cars_seg times 2 dw 0
+portrait_seg dw 0
+    OS88_PARTS_BEGIN ASSETS
+%rep ASSETS
+    OS88_PART OP_ASSET, OP_COMP
+%endrep
+    OS88_PARTS_END
+    OS88_BSS OP_BSS
 %endif
     OS88_IMAGE_END
