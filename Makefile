@@ -23701,9 +23701,9 @@ wireballtest: wireballdisk $(IMG)
 #> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
 #> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
 #> [Applications] regulusdebug :: Regulus Run's DEBUG package (RRDEBUG=1: DBG in) in its own tree, build/rrdebug/regulus720.img
-#> [Applications] regulusendskirm :: Regulus Run's TEMPORARY END FIGHT debug package (RRDBG_ENDSKIRM=1: QUICK SKIRMISH's E/N keys) in its own tree, build/rrendsk/regulus360.img
+#> [Applications] regulusendskirm :: Regulus Run's END FIGHT debug package, kept on its flag for balancing rounds (RRDBG_ENDSKIRM=1: QUICK SKIRMISH's E/N keys) in its own tree, build/rrendsk/regulus360.img
 #> [Knobs] RRDEBUG=1 :: Regulus Run WITH its debugger DBG (slot X1, Shift+F10) - a debug package, never the shipped one (REGULUS-SPEC 16)
-#> [Knobs] RRDBG_ENDSKIRM=1 :: Regulus Run with QUICK SKIRMISH's END FIGHT (E/N on the ENEMY row: the six pilots' end-mission fights) - TEMPORARY, a debug package, never the shipped one (REGULUS-SPEC 18.26.5.1)
+#> [Knobs] RRDBG_ENDSKIRM=1 :: Regulus Run with QUICK SKIRMISH's END FIGHT (E/N on the ENEMY row: the six pilots' end-mission fights) - kept on its flag for balancing rounds, OFF by default, a debug package, never the shipped one (REGULUS-SPEC 18.26.5.1)
 #> [Knobs] RRGPAD=N :: Regulus Run's everything part padded to N bytes between its table and its streams - a TEST package whose section A passes 64KB, in a private tree (REGULUS-SPEC 7.6.9)
 #> [Knobs] RRZ=lzb|lz4 :: the format of Regulus Run's door streams - THE EVERYTHING PART and THE KITS (REGULUS-SPEC 7.6); lzb by default, forced to the kernel's by COMPRESS=
 #> [Knobs] RRWATCH=0 :: Regulus Run WITHOUT its watchdog (REGULUS-SPEC 19.10.10, docs/FIELD-NOTES.md's Regulus freeze): ON (1) while the freeze is open - switch the DEFAULT to 0 when it is found or before a release, whichever first
@@ -23732,7 +23732,9 @@ regulusdebug:
 # 2026-12-14: "a temporary, DEBUG-BUILD-ONLY addition to quick skirmish that
 # sets up the exact END fights"): RRDBG_ENDSKIRM=1 assembles SHL's E / N
 # keys and NAV's spawn of an END step's ship (rrdbgend.inc, rrenc.py endskirm
-# out of the built REGULUS.ENC). TEMPORARY, and never the shipped package:
+# out of the built REGULUS.ENC). Kept on its flag for balancing rounds (the
+# owner, 2026-12-18: useful for balancing before the second release), OFF by
+# default (RRDBG_ENDSKIRM ?= empty), and never the shipped package:
 # `regulusendskirm` builds it into a tree of its own; off, SHL and NAV are
 # byte for byte the shipped modules. Stamp-tracked like RRDEBUG.
 RRDBG_ENDSKIRM ?=

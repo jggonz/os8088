@@ -88,8 +88,8 @@ checkpoints, up to `ENDSK_DELAY_MAX` 8), `endskirm_find` (which pilot and
 fight), `rrnav.py endskirm FILE`; `rrnav --selfcheck` group 20 records a
 host debug END FIGHT (ODA ALL, a grade-3 KITE, the chain a tick late) and
 replays it, with two RED ARMS: `play_system` diverges in ticks 0..255; no
-delay search diverges after the win. TEMPORARY, deleted with the knob
-(18.26.5.1's list names it).
+delay search diverges after the win. Kept with the knob, on its flag for
+balancing rounds (the owner, 2026-12-18; 18.26.5.1).
 
 ## 2. The owner's three fights (the recordings, replayed)
 

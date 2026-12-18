@@ -188,7 +188,7 @@ KESTREL = dict(
 # record NAV's proofs were written against, never emitted - the game's one
 # authored system is REGULUS.
 #
-# THE REGULUS BODY (REGULUS-SPEC 18.26.1; docs/plans/REGULUS-SYSTEM-PLAN.md
+# THE REGULUS BODY (REGULUS-SPEC 18.26.1; docs/plans/completed/REGULUS-SYSTEM-PLAN.md
 # - the names, places and tables PROPOSED to the owner): the AUTHORED part
 # of the Regulus record - its POIs, zones and tables - which the generator
 # (rrgal.attempt's Regulus arm, NAV's rg_attempt) takes in place of steps
@@ -3916,7 +3916,7 @@ def play_system(data, events=None):
 
 # QUICK SKIRMISH's END FIGHT - THE HOST TWIN OF A DEBUG BUILD'S ARM
 # (REGULUS-SPEC 18.26.5.1's DEBUG note; RRDBG_ENDSKIRM; docs/plans/REGULUS-END-
-# FIGHTS-PLAN.md 1). TEMPORARY: delete it with the knob. A debug build's END
+# FIGHTS-PLAN.md 1). Kept with the knob, on its flag for balancing rounds. A debug build's END
 # FIGHT moves the simulation twice where no recording can see it, so
 # play_system diverges in its first 256 ticks on every one of them:
 #   1 NAV's nv_dend spawns the END step's ship on the first flying tick, off
@@ -4971,7 +4971,7 @@ def selfcheck():
     #     SF_CLOSE's set and clears, and the red arm - intd_proofs
     intd_proofs()
     n += 1
-    # 20. A DEBUG BUILD'S END FIGHT (RRDBG_ENDSKIRM, 18.26.5.1; TEMPORARY with
+    # 20. A DEBUG BUILD'S END FIGHT (RRDBG_ENDSKIRM, 18.26.5.1; kept with
     #     the knob): the host twin replays one, its two red arms - endskirm_check
     nesk = endskirm_check()
     n += 1
