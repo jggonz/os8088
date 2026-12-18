@@ -33,7 +33,39 @@
     %define SCALE 1
 %endif
 
+%if MODE = FSXM_CGA320 || MODE = FSXM_CGA640
+    %define CGA_BUFFER 1
+; Keep the four compressed maps for this window, across FSX entries.
+; Their original file bytes become scratch for the CGA renderer.
+map_bank dw 0
+maps_moved:
+    mov [map_bank],dx
+    ret
+save_maps:
+    mov ax,(MAP_BYTES+15)/16
+    mov bl,MEMP_CLAIM | MEMP_CPU
+    call OSAPI_MEM_P
+    jc .done
+    call maps_moved
+    push es
+    mov es,dx
+    mov si,map0
+    xor di,di
+    mov cx,MAP_BYTES
+    cld
+    rep movsb
+    pop es
+    mov ax,maps_moved
+    call OSAPI_MEM_MOVABLE
+.done:
+    ret
+%endif
+
 entry:
+%ifdef CGA_BUFFER
+    call save_maps
+    jc .return
+%endif
 %ifdef PKG_MEGA
     push es
     call load_art
@@ -587,10 +619,16 @@ pending db 0
 %include "volt/scroll.inc"
 %include "volt/paint.inc"
 %include "volt/front.inc"
+%ifdef CGA_BUFFER
+    ; Keep paths and the offset table. Everything from map0 is reusable.
+    %include "volt/art/world.inc"
+    MAP_BYTES equ $-map0
+    shadow equ map0
 %if MODE = FSXM_CGA320
-    OS88_BSS ROAD_UNDO+16*3*360
-%elif MODE = FSXM_CGA640
-    OS88_BSS 16384
+    OS88_BSS ROAD_UNDO+16*3*360-MAP_BYTES
+%else
+    OS88_BSS 16384-MAP_BYTES
+%endif
 %endif
 %ifdef PKG_MEGA
     %include "volt/trail.inc"

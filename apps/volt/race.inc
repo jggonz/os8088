@@ -57,13 +57,24 @@ race_init:
     ; Only one level is live. Its decoded tiles feed the camera and
     ; tyre grip. DS and ES are different on entry, including on mega.
     mov si,[world_maps+bx]
+%ifdef CGA_BUFFER
+    sub si,map0
+    push es
+    push ds
+    pop es
+    push ds
+    mov ds,[map_bank]
+    jmp unpack_cells.decode
+%endif
 unpack_cells:
     push es
     push ds
     pop es
+    push ds
+.decode:
     cld
     mov di,vr_cells
-    mov [vr_map],di
+    mov [es:vr_map],di
     xor cx,cx
 .token:
     lodsb
@@ -80,10 +91,17 @@ unpack_cells:
     push si
     add ax,vr_cells
     mov si,ax
+    ; Back references always read the decoded prefix, even when the
+    ; input stream is in the CGA map bank.
+    push ds
+    push es
+    pop ds
     rep movsb
+    pop ds
     pop si
     jmp .token
 .ready:
+    pop ds
     pop es
     ret
 
@@ -595,7 +613,9 @@ rough     db 16,12,14,14,12,20,36,34
 vr_max   db 90,78,74,70
 vr_accel db 3,3,3,3
 vr_rough db 16,16,16,16
+%ifndef CGA_BUFFER
 %include "volt/art/world.inc"
+%endif
 
 vr_clear:
 sx times 5 dw 0
