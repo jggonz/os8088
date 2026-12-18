@@ -186,14 +186,14 @@ def background(mode,num,bpp):
 
 def sprite(mode,angle,shift,bpp):
     # W remains bright on monochrome. C is tinted in the blitter.
-    car = ['.WWWWWWWWW.',
-           'WC.KCC.KCCW',
-           'WCKKCCCKCCW',
-           'WCKKCCCKCCW',
-           'WCKKCCCKCCW',
-           'WC.KCC.KCCW',
-           '.WWWWWWWWW.']
-    missile = ['.....','.....','..CWWWC....','.WWWWWWW...','..CWWWC....']
+    car = ['.WWW..WWW..',
+           'WCCWWWWCCW.',
+           'WKKKCCKCCCW',
+           'WCKKCCKKCCW',
+           'WKKKCCKCCCW',
+           'WCCWWWWCCW.',
+           '.WWW..WWW..']
+    missile = ['.....','.....','..C...WW...','.CWWWWWWW..','..C...WW...']
     a = angle*pi/8
     rocket = angle >= 16
     width = 12 if bpp==8 else 16
@@ -213,7 +213,7 @@ def sprite(mode,angle,shift,bpp):
                 else:
                     c = car[v][u]
             # Keep the front brighter than the rear, and a narrow black sill.
-            if not rocket and c=='W' and u<9 and bpp>1:
+            if not rocket and c=='W' and u<9 and bpp>1 and v not in (0,6):
                 c = 'C'
             if c=='.' and abs(dx)<=6 and abs(y)<=5 and 0<=u<11 and 0<=v<7:
                 c = 'K'

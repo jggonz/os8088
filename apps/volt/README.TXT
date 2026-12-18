@@ -5,5 +5,6 @@ VOLTHERC  Hercules 720 x 348 wire      VOLTMEGA   VGA 256, kern_mega
 
 Press Enter in the window. Tab selects a circuit. D runs a demo.
 Press Enter to race. Up accelerates, Down brakes, Left and Right steer.
+Your car is white on XT and gold on VGA. Hit rivals flash while stopped.
 Space fires forward. Stay on the road and pass the gates in order.
 P pauses or resumes. Escape returns to the title, then the desktop.

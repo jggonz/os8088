@@ -132,7 +132,8 @@ erase_sprites:
 paint_sprites:
     push bp
     call vp_cacheptr
-    xor si,si
+    ; Draw the player last so an overtaking rival never obscures steering.
+    mov si,8
 .object:
     push bx
     push si
@@ -185,6 +186,17 @@ paint_sprites:
     shl ax,1
     add ax,vp_cars
     mov dl,[vp_colors+si]
+    ; Flash a stopped rival's body while keeping its silhouette visible.
+    cmp si,4
+    je .tint
+    test byte [vr_stun+si],2
+    jz .tint
+%if MODE = FSXM_VGA13
+    mov dl,15
+%else
+    mov dl,255
+%endif
+.tint:
     mov dh,dl
     mov si,ax
     pop ax
@@ -245,9 +257,8 @@ paint_sprites:
     pop si
     pop bx
     add bx,VP_PATCH
-    add si,2
-    cmp si,10
-    jae .done
+    sub si,2
+    jc .done
     jmp .object
 .done:
     pop bp

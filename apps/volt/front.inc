@@ -184,7 +184,7 @@ draw_hud:
     mov al,[ammo]
     add al,'0'
     mov [ammo_digit],al
-    mov word [running],'GO'
+    mov word [running],'P1'
     cmp byte [demo],0
     je .state
     mov word [running],'AI'
@@ -244,7 +244,7 @@ play_line db '[ENTER]  RACE       [D]  DEMO',0
 drive_line db 'UP  GAS    DOWN  BRAKE    <> TURN',0
 fire_line db 'SPACE  FIRE    5 ROCKETS PER LAP',0
 exit_line db 'P  PAUSE         ESC  EXIT',0
-running db 'GO    LAP '
+running db 'P1    LAP '
 lap_digit db '1/3    POS '
 rank_digit db '1/4    ROCKETS '
 ammo_digit db '5'
