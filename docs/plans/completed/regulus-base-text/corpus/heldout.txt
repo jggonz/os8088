@@ -53,6 +53,7 @@ text ROBBING ANYONE. WE ARE COLLECTING FOR THE STRIKE FUND INSTEAD.
 para
 text GIVE WHAT YOU CAN. {0} CREDITS IS WHAT YOU CAN.
 choice DONATE {0} CR : ifcr $0; takecr $0 -> THANKS
+default
 choice CROSS THE PICKET : fight -> END
 
 node THANKS
@@ -84,6 +85,7 @@ text THIS IS AN ERROR. ERRORS ARE CORRECTED.
 para
 text YOUR CARD COSTS {0} CREDITS. IT IS FREE.
 choice BUY THE CARD, {0} CR : ifcr $0; takecr $0 -> CARD
+default
 choice NO THANK YOU -> NO
 
 node CARD
@@ -96,6 +98,7 @@ who pilot
 text DENIAL IS POINTLESS. RESISTANCE VOIDS THE WARRANTY. YOU HAVE NO
 text WARRANTY.
 choice FINE, BUY IT : ifcr $0; takecr $0 -> CARD
+default
 choice STILL NO : fight -> END
 
 talk XHKLATROPHY

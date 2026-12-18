@@ -64,6 +64,7 @@ text YOUR SHIP COUNTS AS YOUR HEAD.
 para
 text THE FINE IS {0} CREDITS. OR YOU LEAVE THE ZONE. OR {@GOR.INCIDENT}
 choice @PAY0 -> PAID
+default
 choice LEAVE THE ZONE : leave -> END
 choice I'M NOT AFRAID : fight -> END
 
@@ -161,6 +162,7 @@ text MEMBERS' RATE.
 para
 text DUES ARE {0} CREDITS. NON-MEMBERS PAY THE OTHER RATE. IN HULL.
 choice PAY THE DUES, {0} CR : ifcr $0; takecr $0; rep SCALLYWAGS 1 -> JOINED
+default
 choice @FIGHT -> END
 
 node JOINED
@@ -214,6 +216,7 @@ who pilot
 text {@FED.HI} LANE PATROL. YOU WERE DROPPING OUT OF SUBSPACE AT AN
 text UNREGULATED SPEED. THE FINE IS {0} CREDITS.
 choice @PAY0 -> PAID
+default
 choice APPEAL -> APPEAL
 choice @FIGHT -> END
 
@@ -223,6 +226,7 @@ node APPEAL
 who pilot
 text APPEALS ARE HEARD ON THE THIRD TUESDAY OF NEVER. THE FINE IS NOW {1}.
 choice @PAY1 -> PAID
+default
 choice @FIGHT -> END
 
 # ---------------------------------------------------------------- THE ORG
