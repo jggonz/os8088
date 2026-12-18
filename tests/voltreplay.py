@@ -161,3 +161,76 @@ def movie(m, wav, output, level):
         '-af', f'volume={27000/peak},afade=t=out:st={seconds - 1}:d=1',
         '-movflags', '+faststart', dest], check=True)
     print(dest, dest.stat().st_size, 'bytes', flush=True)
+
+
+def check_pcm(machine, directory, build):
+    """Exercise real SB16 DMA with short, distinguishable test recordings."""
+    import sys
+    from pathlib import Path
+    disk = directory / 'music.img'
+    wav = directory / 'pcm.wav'
+    files = [build / 'voltmega.o88']
+    for screen, period in [('title', 64), ('garage', 32)]:
+        file = directory / (screen + '.pcm')
+        cycle = bytes([80] * (period // 2) + [176] * (period // 2))
+        file.write_bytes(cycle * (40960 // period))
+        files.append(file)
+    subprocess.run([sys.executable, Path(__file__).resolve().parents[1] / 'tools/os88disk.py',
+                    '--size', '1440', '-o', disk, *files], check=True)
+    m = machine(directory, 0, app='voltmega', filename='VOLTMEGA.O88', disk=str(disk),
+                extra=('-audiodev', f'wav,id=pcm,path={wav}',
+                       '-device', 'adlib,audiodev=speaker',
+                       '-device', 'sb16,audiodev=pcm,iobase=0x220,irq=7,dma=1'))
+
+    def playing(phase):
+        return (m.value('phase') == phase and m.value('pcm_ring', 2)
+                and not m.value('audio_fm'))
+
+    def stopped():
+        return not m.value('pcm_ring', 2)
+
+    def hear(phase, key, period):
+        assert Q.acted(m, lambda: playing(phase), what='start recording')
+        handle = m.value('pcm_handle')
+        m.press(key)
+        # Both test files last 1.84 s. Sample the card after a full loop
+        # and a counter wrap, beyond the initial 32 KiB DMA allocation.
+        start = wav.stat().st_size
+        assert Q.acted(m, lambda: wav.stat().st_size >= start + 4 * RATE * 3,
+                       secs=10, what='loop recording')
+        assert playing(phase) and m.value('pcm_handle') == handle
+        with wav.open('rb') as f:
+            f.seek(-4 * (RATE // 2), 2)
+            data = array('h', f.read())[::2]
+        rises = sum(a < 0 <= b for a, b in zip(data, data[1:]))
+        print('screen', phase, 'measured', rises * 2, 'Hz')
+        assert abs(2 * rises - 22222 / period) < 6, (phase, rises)
+
+    try:
+        assert Q.acted(m, lambda: m.value('window', 2), secs=20, what='launch')
+        m.press('ret')
+        hear(0, 'tab', 64)
+        m.press('ret')
+        hear(4, 'right', 32)
+        m.press('s')
+        assert playing(4) and not m.value('audio_effects')
+        m.press('m')
+        assert stopped() and not m.value('audio_fm')
+        m.press('s')
+        m.press('m')
+        assert Q.acted(m, lambda: playing(4), what='unmute garage')
+        m.press('ret')
+        assert stopped() and m.value('phase') == 1 and m.value('audio_fm')
+        m.press('p')
+        assert stopped() and m.value('phase') == 2 and m.value('audio_fm')
+        m.press('esc')
+        assert Q.acted(m, lambda: playing(0), what='title after pause')
+        m.press('d')
+        assert stopped() and m.value('phase') == 1 and m.value('demo')
+        m.press('esc')
+        assert Q.acted(m, lambda: playing(0), what='title after demo')
+        m.press('esc')
+        assert Q.acted(m, lambda: stopped() and not m.value('canvas', 2),
+                       what='release ring and canvas')
+    finally:
+        m.cleanup()

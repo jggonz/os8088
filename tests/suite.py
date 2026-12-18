@@ -3850,6 +3850,11 @@ SOAK = [
         "effects and leaked OPL claims on partial refusal, retry and exit",
         needs=("marty", "pil", "nasm"),
         wants=("build/volt360.img", "build/os8088-360.img", "build/sound.bin")),
+    Row("voltpcm", "soak", py("tests/volt.py", "voltmega", "--pcm"), 30.8,
+        "Volt Rally (§145.2) on QEMU SB16: detect swapped, stalled or silent "
+        "menu recordings, restart while browsing, broken mute and leaked DMA "
+        "on race, demo or desktop entry",
+        needs=("qemu", "pil"), wants=("build/voltmega.o88", "build/mega.img")),
     Row("voltcga", "soak", py("tests/volt.py", "voltcga"), 23.3,
         "Volt Rally CGA color: drive, pause, jump, scroll, finish and advance from Dock Run",
         needs=("marty", "pil"), wants=("build/volt360.img", "build/os8088-360.img")),

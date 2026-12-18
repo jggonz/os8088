@@ -252,7 +252,7 @@ def xt(package, course):
             M.until(m, lambda _: not val('road_banks', 4), 'release course banks', guest=3)
 
 
-def mega(package, course, replay=False, addons=False, videos=None):
+def mega(package, course, replay=False, addons=False, videos=None, pcm=False):
     # Use WireBall's QMP desktop driver and the selector decoder from walink.
     os.environ['OS88_BUILD'] = str(BUILD / 'megak')
     import wireball as W
@@ -356,6 +356,9 @@ def mega(package, course, replay=False, addons=False, videos=None):
 
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
         W.dispapps._map = symbols
+        if pcm:
+            import voltreplay
+            return voltreplay.check_pcm(Machine, Path(tmp), BUILD)
         if videos is not None:
             import voltreplay
             return voltreplay.record(Machine, Path(tmp), BUILD, ORDER, selected, videos)
@@ -463,6 +466,7 @@ if __name__ == '__main__':
     parser.add_argument('--course', type=int, choices=ORDER)
     parser.add_argument('--addons',action='store_true',help='VGA game alone and with multiple course files')
     parser.add_argument('--replay', action='store_true', help='record a VGA race to build/voltmega.gif')
+    parser.add_argument('--pcm', action='store_true', help='check optional menu recordings on VGA')
     parser.add_argument('--videos', nargs='*', type=int, choices=ORDER,
                         help='record VGA races with OPL audio (default all seven)')
     args = parser.parse_args()
@@ -471,8 +475,8 @@ if __name__ == '__main__':
         CAPTURES = BUILD / ('night' if level==5 else 'washout')
         CAPTURES.mkdir(exist_ok=True)
     if args.package == 'voltmega':
-        mega(args.package, level, args.replay, args.addons, args.videos)
-    elif args.replay or args.addons or args.videos is not None:
-        parser.error('--replay, --addons and --videos need voltmega')
+        mega(args.package, level, args.replay, args.addons, args.videos, args.pcm)
+    elif args.replay or args.addons or args.pcm or args.videos is not None:
+        parser.error('--replay, --addons, --pcm and --videos need voltmega')
     else:
         xt(args.package, level)
