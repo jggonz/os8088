@@ -45,7 +45,13 @@ NVX_ROW     equ 11
 ;   SCR   sf_settled: call far [nvx_fp + 4 * n]       ; DS = SCR, ES = STATE
 ;                     ret
 ;   NAV   row:        call sf_settled / retf
-%define NVX_SLIST sf_settled, sr_find, sr_make
+; (the release size pass, 2026-12-18) nv_rng3 - rrnavm.inc's range, nv_sq3
+; and nv_isqrt: it reads three words at the CALLER'S DS:SI and nothing
+; else, so a state row serves it with DS either SCR (the generated thunk,
+; DS-relative: nv_texp's band) or STATE (nv_rng3e below, its pointer through
+; ES = SCR: the scan's and the map's ranges). nv_isqrt alone, registers
+; only, is the galaxy map's lane length's (nv_glen: DS = SCR)
+%define NVX_SLIST sf_settled, sr_find, sr_make, nv_isqrt, nv_rng3
 NVX_SROW    equ 4
 ; (size pass, cross-module) THE PEER ROWS, after the state rows: rows for a
 ; module other than SCR, which has no thunk table for them - SHL and STN
@@ -215,6 +221,9 @@ NVX_N       equ nvx_i
     NVX_STHUNKS NVX_SLIST
 NVX_NS      equ nvx_i - NVX_N
 NVX_NT      equ nvx_i           ; nvx_fp's dds
+nv_rng3e:                       ; nv_rng3 with DS = STATE, ES = SCR (the last
+    call far [es:nvx_fp + 4 * (NVX_NT - 1)]     ; state row: NVX_SLIST's order)
+    ret
 
 ; nvx_bind - nvx_fp made afresh if RRC_LNAV's code segment is not the one it
 ; holds (a door, a mode set, a real-mode bracket on kern_mega: rule 4); the

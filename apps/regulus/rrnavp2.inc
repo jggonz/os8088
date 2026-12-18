@@ -563,8 +563,7 @@ nv_rngz:
     sub ax, [NV + NVB_P + 4]
     mov [NP_V + 4], ax
     mov si, NP_V
-    call nv_sq3
-    call nv_isqrt
+    call nv_rng3e               ; (DS = STATE: NAV's, a state row - rrnavx.inc)
     mov [es:nv_rsu], ax         ; (the su: a HERE body's range, 17.12.5)
     xor dx, dx
     mov bx, 10

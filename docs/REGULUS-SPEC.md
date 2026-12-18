@@ -17996,10 +17996,22 @@ so SCR calls NAV's copy of the arithmetic instead of carrying its own.
   `nv_cosq`, `nv_ease`, `nv_jamt`, `nv_jstock`, `nv_nebt`, `nv_rbody`
   (`rrnavm.inc`'s `NVM_SCR` fence, `tools/rrnav.py`'s `NV_NOMATH`, and
   `rrfuel.inc` no longer included by SCR).
-- **Kept twice**, as source: `nv_poi`, `nv_lmdl`, `nv_isqrt`, `nv_sq3`,
-  `nv_sar14`, `nv_sdec` - 167 bytes in all, each a few instructions,
-  pure, and called by SCR with DS and ES as each site has them; a 46 us
-  crossing costs more than it saves.
+- **Kept twice**, as source: `nv_poi`, `nv_lmdl`, `nv_sar14`, `nv_sdec`,
+  `nv_jmin` - 84 bytes in all, each a few instructions, pure, and called
+  by SCR with DS and ES as each site has them; a 46 us crossing costs more
+  than it saves. **`nv_isqrt` and `nv_sq3` were of them (104 bytes) until
+  the release size pass, 2026-12-18**: Newton's square root is ~1.2k
+  cycles a call against a crossing's ~220, and SCR calls it at four sites
+  on screens alone (the scan's range, `nv_texp`'s band, the map's range,
+  the galaxy map's lane length), never in a frame of flight. They are two
+  STATE ROWS now (below): `nv_isqrt`, registers only, and `nv_rng3` (`call
+  nv_sq3`, falling into `nv_isqrt`: three words at the CALLER'S DS:SI).
+  SCR's thunk for `nv_rng3` exists twice, because its sites enter with DS
+  either SCR (`nv_rng3`, the pointer read DS-relative) or STATE
+  (`nv_rng3e`, through ES = SCR). MEASURED, `make regulusdisk` before and
+  after: NAV 34,707 -> 34,718 (+11: two rows and a `call`), SCR 31,899 +
+  2,726 -> 31,802 + 2,734 (-89), THE IMAGE's stream 129,588 -> 129,485,
+  `REGULUS.O88` 339,326 -> 339,214; `rrnavm.inc` held twice 188 -> 84.
 - **NAV's verb 6** (`RRV_NAV_XJT`) is no verb: its word is the jump table,
   `nvx_jt`, one 11-byte row an export: `push es` / `mov es, [es:NVX_CTX +
   RRC_LNAV + 4]` / `call` / `pop es` / `retf`. The caller's ES is the
@@ -18074,7 +18086,9 @@ The Regulus size pass (RAM first; formats free to break). MEASURED
 
 - **THE STATE ROWS** (`rrnavx.inc`): a second class of NAV export for a
   routine that reads and writes STATE alone, through ES, and nothing of
-  NAV's image - `sf_settled`, `sr_find`, `sr_make` (`NVX_SLIST`). The row
+  NAV's image - `sf_settled`, `sr_find`, `sr_make` (`NVX_SLIST`; since the
+  release size pass `nv_isqrt` and `nv_rng3` too, which touch no segment
+  but the caller's DS: 17.21.1's *Kept twice*). The row
   keeps the caller's ES (STATE) and DS and is `call` / `retf` (4 bytes,
   after the jump table's 11-byte rows); SCR's thunk reads its far pointer
   DS-relative (DS = SCR at every call site), 5 bytes. `nvx_bind` and

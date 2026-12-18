@@ -6,8 +6,9 @@
 ; time and risk, a scan's range and danger) far-call NAV's copy through
 ; rrnavx.inc's thunks (REGULUS-SPEC 3 rule 2, 17.21.1, RR_ABI 145) and
 ; assemble here only what a crossing would cost more than (NVM_SCR: nv_poi,
-; nv_lmdl, nv_isqrt, nv_sq3, nv_sar14, nv_sdec, nv_jmin - pure, a few bytes each, and
-; called with DS and ES as each site has them). DS = STATE and ES = the
+; nv_lmdl, nv_sar14, nv_sdec, nv_jmin - pure, a few bytes each, and
+; called with DS and ES as each site has them; nv_isqrt and nv_sq3 were of
+; them until the release size pass - nv_rng3's state row now). DS = STATE and ES = the
 ; module whose tables are read (nv_kclass, nv_cosq, nv_ease: NAV's, inside
 ; NAV or through an export's row) unless a routine says else
 ; =============================================================================
@@ -229,7 +230,16 @@ nv_class:
     pop bx
     ret
 
-%endif
+; nv_rng3 - SI -> 3 dw (the caller's DS) -> AX = floor(sqrt(the sum of their
+; squares)): nv_sq3, then nv_isqrt. Clobbers BX CX DX SI DI. NAV's, and SCR's
+; through a STATE ROW (rrnavx.inc, the release size pass: the two routines
+; were SCR's source too, 104 bytes held twice): it reads the caller's three
+; words and nothing of NAV's. nv_rng3e is SCR's name for its thunk through
+; ES (DS = STATE there); the same routine wherever this file is whole
+nv_rng3e:
+nv_rng3:
+    call nv_sq3
+;   (falls into nv_isqrt)
 ; nv_isqrt - DX:AX = n (u32) -> AX = floor(sqrt(n)). Clobbers BX CX DX SI DI.
 ; NEWTON FROM ABOVE (N8, REGULUS-SPEC 17.9.4): x0 = 2^ceil(bits/2) >= sqrt(n),
 ; then x = (x + n/x) / 2 while it falls - floor(sqrt(n)) exactly, in at most
@@ -302,7 +312,6 @@ nv_sq3:
     adc dx, cx
     ret
 
-%ifndef NVM_SCR                ; (NAV's alone, or its export: 17.21.1)
 ; nv_dot - SI, DI -> 3 dw each -> AX = (a . b) >> 14 (dot14). Clobbers BX
 ; CX DX
 nv_dot:

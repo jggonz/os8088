@@ -1446,8 +1446,7 @@ nv_mcalc:
     cmp si, 6
     jb .d
     mov si, NP_V
-    call nv_sq3
-    call nv_isqrt
+    call nv_rng3e               ; (DS = STATE: NAV's, a state row - rrnavx.inc)
     xor dx, dx
     mov bx, 10
     div bx

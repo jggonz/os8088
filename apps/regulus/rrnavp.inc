@@ -1483,8 +1483,7 @@ nv_texp:
     mov [nv_xv + 2], ax
     mov word [nv_xv + 4], 0
     mov si, nv_xv
-    call nv_sq3
-    call nv_isqrt
+    call nv_rng3                ; (DS = ours: NAV's, a state row - rrnavx.inc)
     xor bx, bx
 .b:
     cmp bl, RRT_NBAND - 1

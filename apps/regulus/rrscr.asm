@@ -314,8 +314,8 @@ sc_frame:
 
 ; --- the arithmetic NAV and the screens share (17.21.1): NAV's exports
 ; far-called through thunks (rrnavx.inc), and rrnavm.inc's few small routines
-; a crossing would cost more than (NVM_SCR: nv_poi, nv_lmdl, nv_isqrt,
-; nv_sq3, nv_sar14, nv_sdec) as source -------------------------------------
+; a crossing would cost more than (NVM_SCR: nv_poi, nv_lmdl, nv_sar14,
+; nv_sdec, nv_jmin) as source ----------------------------------------------
 %include "rrnavx.inc"
 %define NVM_SCR
 %include "rrnavm.inc"
