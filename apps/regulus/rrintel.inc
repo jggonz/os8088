@@ -784,7 +784,6 @@ in_skd:     db 0                ; kind (the foot's word)
 in_s1:      db 0                ; (in_slearn's the one)
 %endif
 %ifdef IN_MARKET
-in_node:    db 0
 in_mkt:     db 0
 in_ask:     times IN_NGOODS dw 0
 in_bid:     times IN_NGOODS dw 0

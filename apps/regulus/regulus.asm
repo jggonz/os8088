@@ -6253,21 +6253,6 @@ rr_mapid:
 .x:
     ret
 
-; rr_mine - SI -> a directory row: ZF=1 when THIS machine loads it - a module
-; with no alternate always, an alternate when it is its slot's rr_alt. What
-; the door's fill reads (rr_cfill). Keeps every register
-rr_mine:
-    test byte [si + 3], RRMC_ALT
-    jz .x
-    push bx
-    mov bl, [si + 1]
-    xor bh, bh
-    mov bl, [rr_alt + bx]
-    cmp bl, [si]
-    pop bx
-.x:
-    ret
-
 ; THE MODULE DIRECTORY: db id, slot, the part's row, its class (RRMC_PIN,
 ; | RRMC_GRP for a module of THE IMAGE - every machine's, REGULUS-SPEC 7.6 -
 ; | RRMC_ALT for one of its slot's alternates, | RRMC_DELTA for an
