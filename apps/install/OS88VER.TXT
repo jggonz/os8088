@@ -1,5 +1,5 @@
-20261210
-* Screen savers: Rain, Wind and Rain,
-  and Digital Rain
-* DOOM and RobotChess on Sound Blaster
-* DOOM and RobotChess run on a 486
+20261218
+* Duke Nukem 3D on 386 and later
+* WordPerfect and SkiFree on WIN16
+* Desk Calculator, Mixer and CD apps
+* Settings backup to a floppy disk
