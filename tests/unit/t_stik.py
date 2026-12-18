@@ -358,6 +358,34 @@ def deskcalc_equs(tmp):
     return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
 
 
+def deskcd_equs(tmp):
+    """deskcd.asm's payload numbers, evaluated by NASM."""
+    names = ["DKP_LEN", "DKP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DKP_FLAGS",
+             "DKF_COMPACT", "DKF_REPEAT", "DKF_AMBER", "DKF_INIT", "DKP_VOL"]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
+                                                     "os88dkart.py"),
+                        "--out", os.path.join(tmp, "dkart.inc")],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    src = open(os.path.join(ROOT, "apps", "deskcd", "deskcd.asm")).read()
+    probe = ("\n    db 'T_STIK_PROBE'\n" +
+             "".join("    dw %s\n" % n for n in names))
+    at = src.rindex("    align 16, db 0")
+    path = os.path.join(tmp, "deskcd_probe.asm")
+    open(path, "w").write(src[:at] + probe + src[at:])
+    out = os.path.join(tmp, "deskcd_probe.bin")
+    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
+                        "-I", "drivers/cdrom/", "-I", "apps/deskcd/",
+                        "-I", tmp + "/", "-o", out, path],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    b = open(out, "rb").read()
+    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
+    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
+
+
 def deskmix_equs(tmp):
     """deskmix.asm's payload numbers, evaluated by NASM - deskcalc_equs' shape."""
     names = ["DMP_LEN", "DMP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DMP_FLAGS",
@@ -387,6 +415,34 @@ def deskmix_equs(tmp):
     return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
 
 
+def deskcd_equs(tmp):
+    """deskcd.asm's payload numbers, evaluated by NASM."""
+    names = ["DKP_LEN", "DKP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DKP_FLAGS",
+             "DKF_COMPACT", "DKF_REPEAT", "DKF_AMBER", "DKF_INIT", "DKP_VOL"]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
+                                                     "os88dkart.py"),
+                        "--out", os.path.join(tmp, "dkart.inc")],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    src = open(os.path.join(ROOT, "apps", "deskcd", "deskcd.asm")).read()
+    probe = ("\n    db 'T_STIK_PROBE'\n" +
+             "".join("    dw %s\n" % n for n in names))
+    at = src.rindex("    align 16, db 0")
+    path = os.path.join(tmp, "deskcd_probe.asm")
+    open(path, "w").write(src[:at] + probe + src[at:])
+    out = os.path.join(tmp, "deskcd_probe.bin")
+    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
+                        "-I", "drivers/cdrom/", "-I", "apps/deskcd/",
+                        "-I", tmp + "/", "-o", out, path],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    b = open(out, "rb").read()
+    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
+    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
+
+
 def probe_equs(tmp, names, defines=("-DDP_DESK",)):
     """tests/stikprob/stikprob.asm's numbers, evaluated by NASM in the build
     `defines` makes - deskcal_equs' marker shape."""
@@ -399,6 +455,34 @@ def probe_equs(tmp, names, defines=("-DDP_DESK",)):
     out = os.path.join(tmp, "stikprob_probe.bin")
     r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/"]
                        + list(defines) + ["-o", out, path],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    b = open(out, "rb").read()
+    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
+    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
+
+
+def deskcd_equs(tmp):
+    """deskcd.asm's payload numbers, evaluated by NASM."""
+    names = ["DKP_LEN", "DKP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DKP_FLAGS",
+             "DKF_COMPACT", "DKF_REPEAT", "DKF_AMBER", "DKF_INIT", "DKP_VOL"]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
+                                                     "os88dkart.py"),
+                        "--out", os.path.join(tmp, "dkart.inc")],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    src = open(os.path.join(ROOT, "apps", "deskcd", "deskcd.asm")).read()
+    probe = ("\n    db 'T_STIK_PROBE'\n" +
+             "".join("    dw %s\n" % n for n in names))
+    at = src.rindex("    align 16, db 0")
+    path = os.path.join(tmp, "deskcd_probe.asm")
+    open(path, "w").write(src[:at] + probe + src[at:])
+    out = os.path.join(tmp, "deskcd_probe.bin")
+    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
+                        "-I", "drivers/cdrom/", "-I", "apps/deskcd/",
+                        "-I", tmp + "/", "-o", out, path],
                        capture_output=True, text=True, cwd=ROOT)
     if r.returncode:
         raise RuntimeError(r.stderr.strip()[-400:])
@@ -427,6 +511,34 @@ def deskmix_equs(tmp):
     out = os.path.join(tmp, "deskmix_probe.bin")
     r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
                         "-I", "drivers/sound/", "-I", "apps/deskmix/",
+                        "-I", tmp + "/", "-o", out, path],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    b = open(out, "rb").read()
+    i = b.index(b"T_STIK_PROBE") + len("T_STIK_PROBE")
+    return dict(zip(names, struct.unpack_from("<%dH" % len(names), b, i)))
+
+
+def deskcd_equs(tmp):
+    """deskcd.asm's payload numbers, evaluated by NASM."""
+    names = ["DKP_LEN", "DKP_VER", "STIK_PAYLEN", "STIK_PAYVER", "DKP_FLAGS",
+             "DKF_COMPACT", "DKF_REPEAT", "DKF_AMBER", "DKF_INIT", "DKP_VOL"]
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "tools",
+                                                     "os88dkart.py"),
+                        "--out", os.path.join(tmp, "dkart.inc")],
+                       capture_output=True, text=True, cwd=ROOT)
+    if r.returncode:
+        raise RuntimeError(r.stderr.strip()[-400:])
+    src = open(os.path.join(ROOT, "apps", "deskcd", "deskcd.asm")).read()
+    probe = ("\n    db 'T_STIK_PROBE'\n" +
+             "".join("    dw %s\n" % n for n in names))
+    at = src.rindex("    align 16, db 0")
+    path = os.path.join(tmp, "deskcd_probe.asm")
+    open(path, "w").write(src[:at] + probe + src[at:])
+    out = os.path.join(tmp, "deskcd_probe.bin")
+    r = subprocess.run([NASM, "-f", "bin", "-w+error", "-I", "apps/",
+                        "-I", "drivers/cdrom/", "-I", "apps/deskcd/",
                         "-I", tmp + "/", "-o", out, path],
                        capture_output=True, text=True, cwd=ROOT)
     if r.returncode:
@@ -875,6 +987,34 @@ def main():
         if os.path.exists(dmbin):
             fl = open(dmbin, "rb").read()[3]
             check(fl & 0xC1 == 0xC1, "deskmix.bin's header carries an icon, "
+                  "OS88_F_DESK and OS88_F_STIK", got=hex(fl), want="0xc1 set")
+
+        # N2: the Desk CD Sticky App (SPEC.md 110.18.3) ----------------------
+        try:
+            dc = deskcd_equs(tmp)
+        except (RuntimeError, ValueError) as ex:
+            dc = {}
+            check(False, "deskcd.asm assembles with the probe", got=str(ex))
+        for name, want in (
+                ("DKP_LEN", os88stik.DESKCD_PAYLEN),
+                ("STIK_PAYLEN", os88stik.DESKCD_PAYLEN),
+                ("DKP_VER", os88stik.DESKCD_PAYVER),
+                ("STIK_PAYVER", os88stik.DESKCD_PAYVER),
+                ("DKP_FLAGS", os88stik.DESKCD_FLAGS),
+                ("DKF_COMPACT", os88stik.DESKCD_F_COMPACT),
+                ("DKF_REPEAT", os88stik.DESKCD_F_REPEAT),
+                ("DKF_AMBER", os88stik.DESKCD_F_AMBER),
+                ("DKF_INIT", os88stik.DESKCD_F_INIT),
+                ("DKP_VOL", os88stik.DESKCD_VOL)):
+            check(dc.get(name) == want, "deskcd.asm's %s is "
+                  "tools/os88stik.py's (%s)" % (name, want),
+                  got=dc.get(name), want=want,
+                  why="tests/deskcd.py writes and reads DESKCD.DAT by "
+                      "these numbers")
+        dcbin = os.path.join(build, "deskcd.bin")
+        if os.path.exists(dcbin):
+            fl = open(dcbin, "rb").read()[3]
+            check(fl & 0xC1 == 0xC1, "deskcd.bin's header carries an icon, "
                   "OS88_F_DESK and OS88_F_STIK", got=hex(fl), want="0xc1 set")
 
         # G ----------------------------------------------------------------

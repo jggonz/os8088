@@ -16736,6 +16736,44 @@ SOAK = [
         "SB 3-bit mixer restored 80% instead of 5% when dm_hw quantized to 0",
         needs=("marty", "mtools", "pil"), timeout=300,
         wants=("build/mixer360.img", "build/deskmix.o88")),
+    Row("deskcd", "soak", py("tests/deskcd.py", "--leg", "vga"), 30.0,
+        "SPEC.md 110.18: Desk CD Sticky App end-to-end (VGA 178x120 TALL, "
+        "TRK 02/04 audio state, Repeat/Amber/Compact toggle, zero idle "
+        "redraws, honest NO CD AUDIO/DATA DISC/NO DISC/NO CD DRIVER states, "
+        "DESKCD.DAT state persistence, and CDRack launch). Broken on purpose "
+        "before fix: calling CDV_STATUS while CDS_IDLE overwrote audio TOC with "
+        "NO CD AUDIO on QEMU ATAPI.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/cdromsim.img", "build/cdromtest.img", "build/cdfix.iso",
+               "build/os8088.img", "build/apps.img", "build/deskcd.o88")),
+    Row("deskcdwire", "soak", py("tests/deskcd.py", "--leg", "wire"), 12.0,
+        "SPEC.md 92.17.3, 110.18: downloading DESKCD.O88 via The Wire Add to "
+        "Disk lands automatically in C:\\STIKAPPS\\DESKCD.O88, skips the "
+        "desktop shortcut alert (wr_isstik == 1), and appears in Locator's "
+        "Sticky Apps menu and launches as a WF_DESK widget.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/wireshort.img", "build/thewiredata.img",
+               "build/deskcd.o88")),
+    Row("deskcdwpk", "soak", py("tests/deskcd.py", "--leg", "wirewpk"), 11.0,
+        "SPEC.md 92.17.3, 110.18: DESKCD.WPK (--home STIKAPPS) through The "
+        "Wire Add to Disk lands in C:\\STIKAPPS\\DESKCD.O88 even with C:\\MEDIA "
+        "selected, skips shortcut alert, and launches from Sticky Apps menu.",
+        needs=("qemu", "mtools", "pil"), timeout=180,
+        wants=("build/wireshort.img", "build/thewiredata.img",
+               "build/DESKCD.WPK")),
+    Row("deskcddraw", "soak", py("tests/deskcddraw.py"), 1.0,
+        "SPEC.md 110.18.2: Desk CD Sticky App composer (dkdraw.inc) under "
+        "Unicorn - 1,802 state cuts across Full/MID/Compact verifying whole-band "
+        "vs slab-sliced and LCD/button/vol incremental redraws are byte-identical "
+        "while preserving ES = KERNEL_SEG, plus dk_hit/dk_vol_x/dk_seek_x.",
+        needs=("nasm", "unicorn")),
+    Row("deskcdherc", "soak", py("tests/deskcd.py", "--leg", "herc"), 10.0,
+        "SPEC.md 110.18: Desk CD Sticky App on a Hercules 5150 (MID 1bpp "
+        "178x104) - honest NO CD DRIVER state, KeyR Repeat toggle, KeyC Compact "
+        "resize (104 -> 70 -> 104). Broken on purpose before fix: ES = KERNEL_SEG "
+        "during W_PAINT caused stosb to corrupt kernel memory.",
+        needs=("marty", "mtools", "pil"), timeout=300,
+        wants=("build/os8088-360.img", "build/deskcd.o88")),
     Row("deskcalgrid", "soak", py("tests/deskcalgrid.py"), 40.0,
         "SPEC.md 110.3: the Desk Calendar's 42-byte grid, read out of the "
         "running guest's bss, is Python calendar's - MONDAY FIRST since v2 "

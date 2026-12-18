@@ -107,3 +107,8 @@ local      deskmix     # SPEC.md 110.17. Mixer Sticky App: distributed via The
                        # -> DESKMIX.WPK with --home STIKAPPS) rather than
                        # pre-installed on the tight system floppies or live
                        # payload.
+local      deskcd      # SPEC.md 110.18. Desk CD Sticky App: distributed via The
+                       # Wire (`make deskcd` -> DESKCD.O88, `make deskcd-wpk` ->
+                       # DESKCD.WPK with --home STIKAPPS) rather than
+                       # pre-installed on the tight system floppies or live
+                       # payload.

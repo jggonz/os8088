@@ -1034,6 +1034,48 @@ def parse_deskmix(p):
             "pre_lvl": p[DESKMIX_PRE_LVL]}
 
 
+# --- Desk CD Sticky App payload v1 (SPEC.md 110.18.3) ------------------------
+DESKCD_PAYLEN = 16
+DESKCD_PAYVER = 1
+DESKCD_FLAGS = 0
+DESKCD_F_COMPACT = 1
+DESKCD_F_REPEAT = 2
+DESKCD_F_AMBER = 4
+DESKCD_F_INIT = 0x80
+DESKCD_VOL = 1
+
+
+def deskcd(compact=False, repeat=False, amber=False, vol=78, init=True):
+    """A Desk CD Sticky App payload accepted by dk_check_pay."""
+    if not (0 <= vol <= 100):
+        raise DiaError("vol %d" % vol)
+    p = bytearray(DESKCD_PAYLEN)
+    p[DESKCD_FLAGS] = ((DESKCD_F_COMPACT if compact else 0) |
+                       (DESKCD_F_REPEAT if repeat else 0) |
+                       (DESKCD_F_AMBER if amber else 0) |
+                       (DESKCD_F_INIT if init else 0))
+    p[DESKCD_VOL] = vol
+    return bytes(p)
+
+
+def parse_deskcd(p):
+    """Decode Desk CD Sticky App payload v1, enforcing dk_check_pay rules."""
+    p = bytes(p)
+    if len(p) != DESKCD_PAYLEN:
+        raise DiaError("%d bytes, not %d" % (len(p), DESKCD_PAYLEN))
+    fl = p[DESKCD_FLAGS]
+    if not (fl & DESKCD_F_INIT):
+        raise DiaError("no INIT mark")
+    if fl & ~(DESKCD_F_INIT | DESKCD_F_COMPACT | DESKCD_F_REPEAT | DESKCD_F_AMBER):
+        raise DiaError("unknown flag bits 0x%02X" % fl)
+    if p[DESKCD_VOL] > 100:
+        raise DiaError("vol %d" % p[DESKCD_VOL])
+    return {"compact": bool(fl & DESKCD_F_COMPACT),
+            "repeat": bool(fl & DESKCD_F_REPEAT),
+            "amber": bool(fl & DESKCD_F_AMBER),
+            "vol": p[DESKCD_VOL]}
+
+
 def stiknote_wrap(body, w=STIKNOTE_TW, wb=STIKNOTE_BTW):
     """sntext.inc's WALK, mirrored: the body - its lines, or a str of them -
     cut into visual lines. A paragraph that does not fit breaks after its
@@ -1279,6 +1321,13 @@ def selfcheck():
     refuses(lambda: parse_deskmix(bytes(16)), "deskmix with no INIT mark")
     refuses(lambda: parse_deskmix(deskmix(ch3=2)[:1] + bytes([7]) + bytes(14)),
             "deskmix with invalid ch3")
+
+    dc = deskcd(compact=True, repeat=True, amber=True, vol=64)
+    pc = parse_deskcd(dc)
+    ok(pc["compact"] and pc["repeat"] and pc["amber"] and pc["vol"] == 64,
+       "deskcd payload round-trips cleanly")
+    refuses(lambda: parse_deskcd(bytes(16)), "deskcd with no INIT mark")
+    refuses(lambda: parse_deskcd(bytes([0x80, 101]) + bytes(14)), "deskcd with vol > 100")
 
     # Sticky Note (SPEC.md 110.13): the payload v2 round trip and refusals
     sp = stiknote("NOTE0002.TXT", {"NOTE0002.TXT": 1, "SHOP": 4,
