@@ -33,7 +33,39 @@
     %define SCALE 1
 %endif
 
+%if MODE = FSXM_CGA320 || MODE = FSXM_CGA640
+    %define CGA_BUFFER 1
+; Keep the four compressed maps for this window, across FSX entries.
+; Their original file bytes become scratch for the CGA renderer.
+map_bank dw 0
+maps_moved:
+    mov [map_bank],dx
+    ret
+save_maps:
+    mov ax,(MAP_BYTES+15)/16
+    mov bl,MEMP_CLAIM | MEMP_CPU
+    call OSAPI_MEM_P
+    jc .done
+    call maps_moved
+    push es
+    mov es,dx
+    mov si,map0
+    xor di,di
+    mov cx,MAP_BYTES
+    cld
+    rep movsb
+    pop es
+    mov ax,maps_moved
+    call OSAPI_MEM_MOVABLE
+.done:
+    ret
+%endif
+
 entry:
+%ifdef CGA_BUFFER
+    call save_maps
+    jc .return
+%endif
 %ifdef PKG_MEGA
     push es
     call load_art
@@ -206,7 +238,9 @@ fullscreen:
     mov word [page_flip],8000h
 .single:
 %endif
+    call pcm_scan
     call vrc_first
+    call audio_select
     jmp title
 .return:
     ret
@@ -222,13 +256,18 @@ page_zero:
 .done:
     ret
 title:
-    call page_zero
     mov byte [phase],0
+    call audio_switch
+.draw:
+    call page_zero
     call paint_palette
     call title_screen
 idle:
     mov al,FSXW_TICK
     call OSAPI_FSX_WAIT
+    cmp byte [phase],1
+    je poll
+    call audio_score
 poll:
     call os88alt_edge
     jc quit
@@ -242,9 +281,30 @@ poll:
     cmp byte [phase],0
     jne title
 quit:
+    call audio_close
     call page_zero
     ret
 .command:
+    mov dl,al
+    or dl,20h
+    cmp dl,'m'
+    jne .effects
+    xor byte [audio_music],1
+    cmp byte [phase],1
+    je poll
+    jmp .switch
+.effects:
+    cmp dl,'s'
+    jne .other_key
+    xor byte [audio_effects],1
+    cmp byte [phase],1
+    je .switch
+    call audio_stop_tone
+    jmp poll
+.switch:
+    call audio_switch
+    jmp poll
+.other_key:
     cmp byte [phase],4
     je choose_car
 %if MODE = FSXM_CGA320
@@ -269,6 +329,7 @@ quit:
     cmp al,'p'
     jne poll
     xor byte [phase],3
+    call audio_switch
     call reset_clock
     call present
     jmp idle
@@ -283,21 +344,23 @@ quit:
     cmp ah,'f'
     jne .tab
     xor byte [road_detail],1
-    jmp title
+    jmp title.draw
 .tab:
 %endif
     cmp al,9
     jne .start
-    call next_course
-    jmp title
+    mov byte [phase],0
+    call change_course
+    jmp title.draw
 .start:
     mov byte [demo],0
     cmp al,13
     jne .retry
     cmp byte [phase],3
     jne garage
-    call next_course
-    jmp garage
+    mov byte [phase],4
+    call change_course
+    jmp garage.draw
 .retry:
     or al,20h
     cmp al,'r'
@@ -310,6 +373,19 @@ quit:
     jne poll
     mov byte [demo],32
     jmp start
+change_course:
+    cmp word [pcm_ring],0
+    jne .change
+    call audio_close
+.change:
+    call next_course
+    call audio_select
+    cmp word [pcm_ring],0
+    jne .click
+    call audio_claim
+.click:
+    mov ax,660
+    jmp audio_click
 choose_car:
     cmp al,13
     je start
@@ -323,14 +399,23 @@ choose_car:
     dec byte [model]
 .wrap:
     and byte [model],7
+    mov al,48
+    mul byte [model]
+    add ax,330
+    call audio_click
     call garage_card
     jmp idle
 garage:
-    call page_zero
     mov byte [phase],4
+    cmp byte [pcm_files],0
+    je .draw
+    call audio_switch
+.draw:
+    call page_zero
     call garage_screen
     jmp idle
 start:
+    call audio_close
     call race_init
     mov byte [phase],1
     mov word [frames],0
@@ -355,6 +440,9 @@ start:
 %endif
     call paint_palette
     call present
+    mov byte [audio_ground],0
+    mov byte [audio_turn],0
+    call audio_claim
     call reset_clock
     jmp poll
 reset_clock:
@@ -428,23 +516,22 @@ simulate:
     inc word [steps]
     cmp byte [finished],0
     jne .finish
+    call audio_tick
     dec byte [pending]
     jnz .advance
-    jmp .sound
+    jmp .draw
 .finish:
 %ifdef PKG_MEGA
     mov word [fraction],4
 %endif
     mov byte [phase],3
-.sound:
-    xor cx,cx
-    mov cl,[sfx]
-    jcxz .draw
-    mov byte [sfx],0
-    mov ax,130
-    mul cx
-    mov dl,40h
-    call OSAPI_SND_TONE
+    call audio_switch
+    mov ax,440
+    cmp byte [place],1
+    jne .finish_tone
+    mov ax,660
+.finish_tone:
+    call audio_click
 .draw:
     call present
     jmp poll
@@ -453,7 +540,7 @@ read_controls:
     mov al,[demo]
     mov [controls],al
     or al,al
-    jnz .done
+    jnz .fire
     mov di,keys
     call OSAPI_KEY_MAP
     jc .legacy
@@ -482,6 +569,7 @@ read_controls:
     HELD KSC_DOWN,2
     HELD KSC_LEFT,4
     HELD KSC_RIGHT,8
+.fire:
     HELD KSC_SPACE,16
     ret
 
@@ -583,16 +671,23 @@ pending db 0
 %include "os88fsxw.inc"
 %include "os88alt.inc"
 %include "volt/race.inc"
+%include "volt/audio.inc"
+%include "volt/pcm.inc"
 %include "volt/course.inc"
 %include "volt/scroll.inc"
 %include "volt/paint.inc"
 %include "volt/front.inc"
+%ifdef CGA_BUFFER
+    ; Keep paths and the offset table. Everything from map0 is reusable.
+    %include "volt/art/world.inc"
+    MAP_BYTES equ $-map0
+    shadow equ map0
 %if MODE = FSXM_CGA320
-    OS88_BSS ROAD_UNDO+16*3*360
-%elif MODE = FSXM_CGA640
-    OS88_BSS 16384
+    VOLT_SCRATCH equ ROAD_UNDO+16*3*360-MAP_BYTES
+%else
+    VOLT_SCRATCH equ 16384-MAP_BYTES
 %endif
-%ifdef PKG_MEGA
+%elifdef PKG_MEGA
     %include "volt/trail.inc"
 ; Fetch separately so each conventional staging claim can move above
 ; 1 MB before the next read. The optional course loads between races.
@@ -660,6 +755,12 @@ ferry_seg times 8 dw 0
     OS88_PART OP_ASSET, OP_LAZY | OP_COMP
 %endrep
     OS88_PARTS_END
-    OS88_BSS OP_BSS
+    VOLT_SCRATCH equ OP_BSS
+%else
+    VOLT_SCRATCH equ 0
 %endif
+    ; The loader can use the empty map buffer to decompress in place.
+    ; Keep it beyond both the CGA mirror and the VGA parts workspace.
+    vr_cells equ os88_image_end + VOLT_SCRATCH
+    OS88_BSS VOLT_SCRATCH + VR_CELLS_BYTES
     OS88_IMAGE_END

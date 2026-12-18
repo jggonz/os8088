@@ -13,9 +13,6 @@
     %define PITCH 80
     %define BANKS 2
     %define CRTC 03d4h
-%if MODE != FSXM_VGA13
-    %define CGA_BUFFER 1
-%endif
 %endif
 %if MODE != FSXM_VGA13
     %define TILE_BYTES (8*BANKS)
@@ -573,7 +570,6 @@ plot_cell:
 %ifdef CGA_BUFFER
 ; A maximum of three columns by five rows per stamp, including its shadow.
 ; Flush after compositing, so cells common to two cars contain both.
-shadow equ os88_image_end
 defer dw 0
 patch_end dw patches
 patches times 5*3*5 dw 0

@@ -8,6 +8,7 @@ full background detail when the extra 104 KB of memory is available.
 C cycles the color CGA palette, even during a race. The first three
 use yellow for your car. The classic cyan and magenta set uses white.
 Press Enter in the window. Tab selects a circuit. D runs a demo.
+You can still fire rockets while the computer drives.
 Enter opens the garage. Left and Right choose a car. Enter starts.
 Up accelerates, Down brakes, Left and Right steer.
 On mono, drive the white car. On VGA, follow the gold pointer.
@@ -17,6 +18,14 @@ Hit a striped ramp at speed to fly over traffic. Look for AIR in the HUD.
 Each lap has two ramps. The small map on the title shows their locations.
 Finish a race and press Enter for the next level or R to retry.
 P pauses or resumes. Escape returns to the title, then the desktop.
+
+Choose Sound Blaster or AdLib in Sound for seven FM scores at 128 BPM.
+M toggles music on the title, garage, pause and results screens.
+Races and demos play effects only. S toggles sound effects.
+On the PC speaker you hear the engine and race cues one at a time.
+For custom Sound Blaster music, put TITLE.PCM or GARAGE.PCM beside
+the game. Prepare the recordings with tools/voltpcm.py on the host.
+Use a hard disk for full songs. The built-in scores work without them.
 
 Night racing has moving headlights on VGA. In Washout Rally, take
 the longer dry path on the left or ford the water on the right.

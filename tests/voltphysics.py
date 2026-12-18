@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import os88build
 
 SYMBOLS = ('race_init race_tick course controls sx sy heading lap place ammo '
-           'finished vr_next vr_speed vr_stun vr_vx vr_vy altitude model vr_max vr_accel vr_rough course_path course_data fork_gate fork_x').split()
+           'finished sfx vr_next vr_speed vr_stun vr_vx vr_vy altitude model vr_max vr_accel vr_rough course_path course_data fork_gate fork_x').split()
 GAS, BRAKE, LEFT, RIGHT, FIRE, DEMO = 1, 2, 4, 8, 16, 32
 
 
@@ -24,7 +24,8 @@ class Race:
             asm = Path(tmp) / 'fixture.asm'
             binary = asm.with_suffix('.bin')
             asm.write_text('cpu 8086\norg 0\ndw ' + ','.join(SYMBOLS) +
-                           '\ncourse db 0\ncontrols db 0\n%include "apps/volt/race.inc"\n')
+                           '\ncourse db 0\ncontrols db 0\n%include "apps/volt/race.inc"\n'
+                           'vr_cells times VR_CELLS_BYTES db 0\n')
             subprocess.run(['nasm', '-f', 'bin', '-w+error', '-I', 'apps/', '-o', binary, asm],
                            cwd=ROOT, check=True)
             code = binary.read_bytes()
@@ -95,7 +96,10 @@ def check_combat(r):
     r.reset()
     r.put('sx', 329, 1, 2)
     r.put('sy', 101, 1, 2)
-    r.step(FIRE, 3)
+    r.step(FIRE)
+    assert r.get('sfx') & 2, 'missing fire cue'
+    r.step(FIRE, 2)
+    assert r.get('sfx') & 8, 'missing impact cue'
     assert r.get('ammo') == 4 and r.get('vr_stun', 1) == 22
     assert r.get('sx', 4, 2) == 0, 'rocket consumed'
     stopped = r.get('sx', 1, 2)
@@ -110,6 +114,12 @@ def check_combat(r):
     r.put('vr_speed', 36)
     r.step(GAS)
     assert r.get('vr_speed') == 8, 'contact slows faster driver'
+    assert r.get('sfx') & 1, 'missing collision cue'
+    r.reset()
+    r.put('sx', 318, 1, 2)
+    r.put('sy', 101, 1, 2)
+    r.step(FIRE)
+    assert r.get('sfx') & 10 == 10, 'same-step launch and impact'
 
 
 def check_jump(r):
@@ -119,6 +129,7 @@ def check_jump(r):
         if r.get('altitude'):
             break
     assert r.get('altitude'), 'full-speed launch'
+    assert r.get('sfx') & 16, 'missing takeoff cue'
     x = r.get('sx', size=2)
     assert 432 <= x < 448
     y = r.get('sy', size=2)
@@ -133,6 +144,7 @@ def check_jump(r):
         assert r.get('heading') == 0
         if r.get('altitude'):
             assert r.get('ammo') == 5 and r.get('vr_speed') == 90
+    assert r.get('sfx') & 32, 'missing landing cue'
     assert not r.get('altitude') and max(arc) == 12 and arc == arc[::-1], arc
     assert r.get('sx', size=2) > x + 60 and r.get('sy', size=2) == y
     r.step(LEFT | FIRE)
@@ -167,6 +179,7 @@ def check_race(r, course):
         if r.get('lap') != laps[-1]:
             assert r.get('ammo') == 5
             assert r.get('vr_next') == 0
+            assert r.get('sfx') & 4, 'missing lap cue'
             laps.append(r.get('lap'))
         if r.get('finished'):
             break

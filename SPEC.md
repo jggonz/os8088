@@ -276638,9 +276638,9 @@ On full-detail native CGA and Hercules the 6845 start address advances within a
 4096-word ring per bank. The renderer restores old sprite footprints
 from the map and writes entering strips, tracking each page separately.
 CGA keeps a 16 KB mirror in the package. Only the selected map
-is expanded into 6144 bytes. VOLTMEGA requests a temporary movable
-64000-byte staging buffer and releases it on return from FSX. If that
-claim fails, rendering proceeds in the offered framebuffer.
+is expanded into a 6144-byte buffer in package BSS. VOLTMEGA requests
+a temporary movable 64000-byte staging buffer and releases it on return
+from FSX. If that claim fails, rendering proceeds in the offered framebuffer.
 VGA clips the outer tiles to the exact viewport. Three movable compressed
 PARTS (§20.12) hold two banks of four 16-heading cars (30×30) and the
 garage sheet for the window's lifetime. Emulated CGA without native wrap
@@ -276679,3 +276679,55 @@ the stream boundaries and decodes each band into its own 48 KB view of
 one reusable 384 KB claim. Failure skips the file. No course supplies code,
 pointers or executable map tokens. Release the input and scenery claims
 on leaving FSX. The Wire program and data archives share home `VOLT`.
+
+### 145.2 Race audio
+
+All editions carry seven original looping scores at 128 BPM. Courses 0..3
+select Dock Run, Ridge Cut, Pine Pass and Neon Bay. A VRC1 file selects by its
+14-byte title, independent of filename and directory order. FERRY POINT GT,
+AFTERHOURS V8 and WASHOUT RALLY have distinct arrangements. Unknown titles
+use the Ferry Point score. VRC1 is unchanged.
+
+On the driver route with SND_CAP_FM, use OSAPI_SND_FM (§34, §51.4)
+from the foreground task. During the fullscreen title, garage, pause
+and results screens, channels 0..5 play lead, rhythm guitar, bass, kick,
+pitched percussion and synth chords. Advance on FSXW_TICK at 18.2 Hz.
+Start the selected course's score at its first bar on entering fullscreen
+or changing course. Keep its position across the other screens.
+
+Two optional files beside the game override the score independently
+on the fullscreen title (`TITLE.PCM`) and car selection (`GARAGE.PCM`).
+Each holds unsigned 8-bit mono samples at 22,222 Hz in whole 8 KiB
+blocks, at least 32 KiB, with no header. Start at byte zero on entering
+that screen and loop at EOF. Browsing cars or circuits keeps the same
+recording playing. Freeze the course score during playback. Pause and
+results always use the course score. M controls both sources.
+
+With SND_CAP_PCM_BG and a selected driver, stream from the foreground
+into a pinned, page-safe 32 KiB external ring (§34.5.3). Publish only
+complete blocks. Close the stream before freeing the ring, including
+on mute, race or demo start, read failure and fullscreen exit. A missing
+file, unsupported stream, unavailable memory or playback failure leaves
+the built-in score available. No recording ships on the standard disks.
+
+During races and demos, freeze the score and play only driving, contact
+and race effects. Channel 4 follows engine speed and gear changes.
+Channel 5 adds exhaust under throttle. Both are silent at rest. Channel 6
+carries surface, skid and impact sounds. Channel 7 carries rockets and
+lap signals so a launch and a hit can sound together. In a demo the
+computer drives and Space still fires.
+Release the previous set before switching modes and release
+all voices on leaving fullscreen. A refused patch releases this instance's
+partial set. Keep channel 8 for the router. Use finite OSAPI_SND_TONE
+effects without FM. No racing disk reads, worker or audio IRQ.
+
+Music and effects default on. M toggles screen music and S toggles
+effects independently. Both switches work throughout fullscreen play
+and settings last until close. Course and car changes give a short cue
+when effects are enabled. Pause stops race effects and resumes the
+course music. Unpausing or retrying stops music before racing.
+
+On both CGA editions the compressed built-in maps initially occupy the
+start of the display scratch region. Copy them to one movable CPU claim
+before the first draw. The claim lasts until the package closes. Keep
+the decoded map and all live rendering buffers in the primary segment.

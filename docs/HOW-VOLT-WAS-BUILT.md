@@ -344,3 +344,177 @@ four editions and three .VRC files back from each of the four disk
 sizes reproduced the original bytes. The 360 KB disk now uses 304
 of 354 clusters. The Wire verifier accepted seven separate archives.
 QEMU skipped an invalid fork, malformed gates and bad compressed data.
+
+## Scoring seven circuits
+
+The original color CGA image used 47,124 bytes plus 17,856 bytes of
+scratch. Only 44 bytes remained under the 65,024-byte package limit.
+The original 360 KB game disk used 304 of 354 clusters. Reusing the
+CGA scratch area for the packed maps at load time leaves room for the
+same sequencer across the four displays.
+
+[BeepBox](https://www.beepbox.co/3_0/) and
+[Abundant Music](https://pernyblom.github.io/abundant-music/index.html)
+were candidates for composing online. The game uses original patterns
+written for the Sound Blaster FM voices. No third-party recording, online
+service or music download is needed to build or run it. Excitebike's
+claim and fallback paths illustrate how to share the sound router.
+
+### Moving from short notes to guitar riffs
+
+The first mix had a rising chime on every jump and a busy lead that
+left little room for percussion. In the
+[Super Cars II menu recording](https://www.youtube.com/watch?v=hAN1ole9WnU)
+the guitar sets the rhythm, a snare fill brings in the band and a long
+lead arrives later. [Supercars 3](https://github.com/jotd666/supercars3/tree/master/music)
+has Amiga modules, including music from other racers.
+[Megacars](https://github.com/Fidreus/megacars/blob/main/public/music/CREDITS.md)
+lists tracker pieces such as Digital Rendezvous and Neon Techno.
+[Turbo Mayhem](https://github.com/pietrorosa77/turbo-mayhem/blob/main/src/core/musicData.ts)
+arranges its music in code. We used these as listening and design
+references. All seven Volt Rally scores and instruments are original.
+
+[The score source](../tools/voltscore.py) spells out each melody in
+scale degrees. The player might spend just a few seconds in the
+garage, so each song opens with its own synth hook, picked bass and
+guitar rhythm. Stay on the screen to hear all 24 bars, including the
+breakdown, solo and final chorus. The old snare and hi-hat used heavy
+FM feedback that sounded like static. A pitched tom and a quieter rim
+tap now share that voice. The kick has a voice of its own.
+
+All seven themes run at 128 BPM. Each 24-bar loop lasts about 45 seconds.
+
+| Circuit | Score |
+|---|---|
+| Dock Run | Redline Pier |
+| Ridge Cut | Fault Line |
+| Pine Pass | Over The Pines |
+| Neon Bay | Night Circuit |
+| Ferry Point GT | Slipstream |
+| Afterhours V8 | Freight Train |
+| Washout Rally | Storm Chase |
+
+[The sequencer](../apps/volt/audio.inc) advances on the 18.2 Hz
+fullscreen clock while the title, garage, pause or results screen
+is up. Changing the course starts a new song. Starting a race or a
+demo saves the position in the bar and releases all six music voices.
+Pause or finish and the song picks up where it left off.
+
+### Giving the engine a second voice
+
+The first version held a single pitch down long straights and squealed
+on every steering correction. Now one FM voice follows engine speed
+through three gears. The pitch eases into each shift, dips under cornering
+load, varies at the rev limit and rises in the air. A second voice adds
+a lower exhaust pulse under throttle. Lift or brake and it drops away.
+All eight models have their own engine tone. Both voices stop at rest.
+
+Two turns within four simulation steps can start a skid at speed. Hard
+braking has its own higher squeal. The road channel also handles gravel,
+water and impacts. A light bump gets a short knock. A faster collision
+gets a crunch, and landing after a jump produces a quieter rebound.
+A fourth voice lets a rocket launch and hit sound together. The PC
+speaker gives race cues priority over the engine. M toggles screen
+music and S toggles effects.
+
+The new effects pushed Hercules and VGA past the room available for
+decompressing their images in place. Every edition already had 6,144
+bytes of zeros for the decoded course. Putting those bytes in BSS lets
+the loader use that space before the game unpacks the selected course.
+The CGA map bank stores 7,067 bytes in a 7 KB movable claim. The color
+package uses 47,210 bytes plus 16,933 of scratch. All four packages
+compress in place. `make voltdisk volt-wire` used 285 clusters on
+360 and 720 KB media and 566 on both larger sizes. All seven archives verified.
+
+### Optional menu recordings
+
+The title and garage can each use a recording on a Sound Blaster.
+The game checks the folder once on entering fullscreen. A missing
+or invalid file leaves that screen on the selected course's score.
+Changing the car or track keeps a recording playing. Pause and results
+use the built-in score. On starting a race or demo, the game closes
+the stream and releases its buffer before initializing the cars.
+
+[The converter](../tools/voltpcm.py) uses FFmpeg to downmix local
+audio to unsigned 8-bit mono at 22,222 Hz. It applies short ramps to
+the ends and leaves headroom for the mix. It preserves the tempo of
+the recording. The 128 BPM setting belongs to the FM scores.
+
+For a hard disk, omit both timing options and copy the resulting
+`TITLE.PCM` and `GARAGE.PCM` files beside the game. For a private
+1.44 MB floppy, pick short passages. This example keeps all four
+editions and all seven courses. Change the input paths and start
+times to suit the music.
+
+```sh
+make voltdisk
+python3 tools/voltpcm.py title /path/to/intro.mp3 --start 16 --seconds 20
+python3 tools/voltpcm.py garage /path/to/garage.wav --start 8 --seconds 24
+python3 tools/os88disk.py --size 1440 -o build/volt-local/volt.img \
+    build/voltcga.o88 build/volt640.o88 build/voltherc.o88 build/voltmega.o88 \
+    build/ferry.vrc build/night.vrc build/washout.vrc apps/volt/README.TXT \
+    build/volt-local/TITLE.PCM build/volt-local/GARAGE.PCM
+```
+
+The driver consumes a 32 KiB DMA ring in place. Each idle tick can
+replace one 8 KiB block behind the playback cursor. The game publishes
+only complete transfers and rewinds at EOF. Short excerpts round down
+to whole blocks. Full songs get silence up to the next block boundary.
+The floppy and Wire targets never pick up local recordings automatically.
+
+In QEMU with VGA and SB16, a trial floppy held 19.17 and 23.96 seconds
+of audio. Both recordings looped while browsing. A FAT16 disk held
+two full recordings totaling 15,368,192 bytes. In both captures the
+recordings stopped at race entry. The game used FM for the race effects.
+
+The `voltpcm` check builds a temporary disk with two generated tones.
+QEMU's SB16 output measured about 347 Hz on the title and 694 Hz
+in the garage after the first loop. Using the garage tone on the title
+made the check fail. The test also checks the stream handle during
+browsing, M and S, pause, race and demo entry, and release on exit.
+
+### Recording the seven races
+
+The [video gallery](https://github.com/jggonz/os8088/pull/500) uses
+the VGA game under QEMU with SB16 and AdLib devices. Each clip opens
+on the title. At three seconds the recorder enters the garage to browse
+the cars. At 14 seconds the race starts and the music stops. The demo
+driver steers while the recorder fires rockets. A four-second pause
+brings the song back. After the third lap it resumes over the results.
+
+The [recorder](../tests/voltreplay.py) timestamps each frame against
+QEMU's OPL sample count. Before launching a race it compares the music
+position with the elapsed audio time. The recorder rejects a take
+more than two sixteenths off tempo. All sound comes from the guest. The encoder
+sets playback level and fades the final second. The seven clips have
+640×400 H.264 video at 30 fps and 44.1 kHz stereo AAC.
+
+Build the game and system disks with `make voltdisk build/mega.img`.
+Run `python3 tests/volt.py voltmega --videos` with FFmpeg, libx264 and
+AAC available. For one track, append its number from 0 to 6. The MP4s
+stay under `build/volt-video/`.
+
+The [audio test](../tests/voltaudio.py) runs the 360 KB disk on
+MartyPC's 4.77 MHz 5150 with Sound Blaster. Each title used all six
+music voices at 128 BPM. A drive down the first straight checked that
+lifting cut the exhaust while the engine kept running, then braking
+keyed the tire sound. The demos held the song position and used
+only the four effects channels. These counts cover active play on color CGA.
+
+| Circuit | Guest seconds | Frames | Simulation steps |
+|---|---:|---:|---:|
+| Dock Run | 3.009 | 51 | 55 |
+| Ridge Cut | 3.008 | 52 | 55 |
+| Pine Pass | 3.009 | 50 | 54 |
+| Neon Bay | 3.007 | 51 | 55 |
+| Ferry Point GT | 3.008 | 51 | 54 |
+| Afterhours V8 | 3.008 | 51 | 54 |
+| Washout Rally | 3.007 | 51 | 55 |
+
+Deliberately expecting the next circuit's score failed on Ferry Point.
+A check for silence on the starting grid also caught a rival bumping the
+parked car at step 13. The test now samples the quiet interval after
+that contact. It checks the independent switches, pause, results,
+retry, partial FM allocation and release on exit. The three XT display
+tests cover speaker fallback. Physical Sound Blaster hardware remains
+untested.

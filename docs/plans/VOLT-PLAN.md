@@ -93,3 +93,39 @@ rerun without changing any of the four assembled programs.
 
 See the [two-course results](../HOW-VOLT-WAS-BUILT.md#comparing-the-two-new-circuits)
 for replay links, timing and disk checks.
+
+## Race audio and replays
+
+- [x] Map the seven course identities and the sound router. Define §145.2
+  and measure the original disk and CGA segment.
+- [x] Play the selected course's score on the title, car selection,
+  pause and results screens. Keep its position through a race or demo.
+- [x] Keep every score at 128 BPM. Give each car its own engine tone
+  and a second voice under throttle. Check power, coasting, braking,
+  impacts and silence at rest. Check M and S separately.
+- [x] Check the 360 KB, 720 KB, 1.2 MB and 1.44 MB images and Wire archives.
+- [x] Compare the seven songs with the Amiga menu reference. Bring the
+  guitar and synth hooks into the opening bars and replace the noisy
+  percussion with pitched drums.
+- [x] Run voltphysics, voltscroll, voltcga, volt640, voltherc, voltmega,
+  heapcheck, audio checks, budget-check and test-full.
+- [x] Record the title, garage, race, pause and results for all seven
+  courses. Check audiovisual timing, channel release and active XT
+  simulation and presentation rates.
+
+The [recordings and measurements](../HOW-VOLT-WAS-BUILT.md#recording-the-seven-races)
+cover all seven circuits. Nine scoped checks passed. The full suite flagged
+an unregistered Sound Blaster DMA ring. Recording the device lifetime
+in `tests/pins.txt` cleared the rerun of `pins`. In total 79 checks passed
+and five skipped for unavailable C and PageDesk prerequisites.
+
+## Optional menu recordings
+
+- [x] Play separate local recordings on the title and in car selection.
+  Keep browsing on the same recording. Leave the course score available
+  on pause, results and when either recording is unavailable.
+- [x] Verify looping, both switches, changing screens, actual driver
+  output and release before a race and on exit. Check the standard disks
+  without recordings. Keep local music and recordings out of the archives.
+
+See [the conversion and playback notes](../HOW-VOLT-WAS-BUILT.md#optional-menu-recordings).

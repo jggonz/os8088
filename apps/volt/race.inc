@@ -2,6 +2,15 @@
 ; DS = package. Entry points preserve BP, DS, ES, SP. No API or video calls.
 ; Objects 0..3 = cars, 4 = rocket. Centers in logical pixels, +x east.
 ; Heading increases clockwise in sixteenths of a turn. Hidden rocket x = 0.
+; Publish simultaneous events without issuing calls from physics.
+FX_BUMP equ 1
+FX_FIRE equ 2
+FX_LAP  equ 4
+FX_HIT  equ 8
+FX_JUMP equ 16
+FX_LAND equ 32
+FX_WALL equ 64
+
 race_init:
     xor ax,ax
     mov bx,vr_clear
@@ -57,13 +66,24 @@ race_init:
     ; Only one level is live. Its decoded tiles feed the camera and
     ; tyre grip. DS and ES are different on entry, including on mega.
     mov si,[world_maps+bx]
+%ifdef CGA_BUFFER
+    sub si,map0
+    push es
+    push ds
+    pop es
+    push ds
+    mov ds,[map_bank]
+    jmp unpack_cells.decode
+%endif
 unpack_cells:
     push es
     push ds
     pop es
+    push ds
+.decode:
     cld
     mov di,vr_cells
-    mov [vr_map],di
+    mov [es:vr_map],di
     xor cx,cx
 .token:
     lodsb
@@ -80,16 +100,24 @@ unpack_cells:
     push si
     add ax,vr_cells
     mov si,ax
+    ; Back references always read the decoded prefix, even when the
+    ; input stream is in the CGA map bank.
+    push ds
+    push es
+    pop ds
     rep movsb
+    pop ds
     pop si
     jmp .token
 .ready:
+    pop ds
     pop es
     ret
 
 race_tick:
     cmp byte [finished],0
     jne .done
+    mov byte [sfx],0
     inc byte [vr_clock]
     xor si,si
     xor di,di
@@ -214,7 +242,7 @@ vr_gate:
     or si,si
     jnz .ret
     mov byte [ammo],5
-    mov byte [sfx],3
+    or byte [sfx],FX_LAP
     ret
 
 vr_drive:
@@ -232,6 +260,10 @@ vr_drive:
     call vr_flight
     or si,si
     jnz .ai_flight
+    cmp byte [altitude],0
+    jne .flying
+    or byte [sfx],FX_LAND
+.flying:
     mov ax,[vr_vx]
     mov dx,[vr_vy]
     jmp .go
@@ -302,6 +334,10 @@ vr_drive:
     shr ax,cl
     add bx,ax
     mov al,[bx]
+    or si,si
+    jnz .surface
+    mov [vr_surface],al
+.surface:
     cmp al,113
     jb .move
     cmp al,120
@@ -323,7 +359,7 @@ vr_drive:
     call vr_flight
     or si,si
     jnz .move
-    mov byte [sfx],6
+    or byte [sfx],FX_JUMP
     jmp .move
 .verge:
     mov al,[vr_rough+si]
@@ -353,9 +389,14 @@ vr_drive:
 .go:
     call vr_move
     jnc .done
+    mov al,[vr_speed+si]
     mov byte [vr_speed+si],0
     or si,si
     jnz .done
+    cmp al,8                     ; ignore pushing against a wall
+    jb .stop
+    or byte [sfx],FX_WALL
+.stop:
     mov word [vr_vx],0
     mov word [vr_vy],0
 .done:
@@ -502,7 +543,7 @@ vr_combat:
     cmp byte [ammo],0
     je .bumper
     dec byte [ammo]
-    mov byte [sfx],2
+    or byte [sfx],FX_FIRE
     mov ax,[sx]
     mov [sx+8],ax
     mov ax,[sy]
@@ -537,7 +578,7 @@ vr_combat:
     mov byte [vr_stun+si],22
     mov byte [vr_speed+si],0
     mov word [sx+8],0
-    mov byte [sfx],5
+    or byte [sfx],FX_HIT
     jmp .next
 .body:
     cmp byte [altitude],0
@@ -548,7 +589,7 @@ vr_combat:
     call vr_touch
     ja .next
     mov byte [vr_bump],16
-    mov byte [sfx],1
+    or byte [sfx],FX_BUMP
     mov al,[vr_speed+si]
     cmp al,[vr_speed]
     ja .slow_ai
@@ -595,7 +636,9 @@ rough     db 16,12,14,14,12,20,36,34
 vr_max   db 90,78,74,70
 vr_accel db 3,3,3,3
 vr_rough db 16,16,16,16
+%ifndef CGA_BUFFER
 %include "volt/art/world.inc"
+%endif
 
 vr_clear:
 sx times 5 dw 0
@@ -606,6 +649,7 @@ place db 0
 ammo db 0
 finished db 0
 sfx db 0
+vr_surface db 0
 vr_clock db 0
 vr_bump db 0
 vr_lock db 0
@@ -625,4 +669,4 @@ vr_map dw 0
 vr_vx dw 0
 vr_vy dw 0
 vr_end:
-vr_cells times 96*64 db 0
+VR_CELLS_BYTES equ 96*64
