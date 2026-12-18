@@ -1664,30 +1664,6 @@ fl_rlen:
     add ax, cx                      ; + (c >> 5)
     ret
 
-; fl_maxabs - max(|AX|, |BX|, |CX|), unsigned -> AX
-fl_maxabs:
-    or ax, ax
-    jns .a
-    neg ax
-.a:
-    or bx, bx
-    jns .b
-    neg bx
-.b:
-    or cx, cx
-    jns .c
-    neg cx
-.c:
-    cmp ax, bx
-    jae .d
-    mov ax, bx
-.d:
-    cmp ax, cx
-    jae .e
-    mov ax, cx
-.e:
-    ret
-
 ; fl_mul14 - rrsim mul14(AX, BX) -> AX = (AX * BX) SAR 14, low word
 fl_mul14:
     imul bx
