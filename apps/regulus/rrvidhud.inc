@@ -545,6 +545,7 @@ vid_hud:
     cmp al, [vid_cown]              ; blocks, or gave them back (N6)
     jne vid_cons
 .pass:
+    call vid_own                    ; THE OWN WELL: SHD and HUL, out of turn
     mov ax, [vid_iv + VIV_X + RRSX_PFLASH]  ; THE URGENT instruments - the HIT
     mov dx, [vid_iv + VIV_X + RRSX_PLOCK]   ; lamp, the missile warning, the
     mov cl, [vid_iv + VIV_X + RRSX_ROUTE]   ; lock, the ROUTING, the UTILITY
@@ -650,6 +651,47 @@ vid_hud:
     mov [vid_fdo], al               ; the one the other page replays (vid_follow)
     clc
     retf
+
+; vid_own - THE OWN WELL (13.3, 2026-12-18, the owner: "your own shields and
+; hull can take a few seconds to update ... give just shields and hull a bit
+; higher priority"): in every pass whose shield or hull value (RRSI) moved
+; since the last look, OWN's SHD and HUL gauges - the layout's RP_OWN and
+; RP_OWN + 2 (rrpanel.py asserts it) - are looked at on this page's caches,
+; OUTSIDE the round robin and its one redraw: a bar redraws only when its
+; length in pixels moved, and then only the rows between the old length and
+; the new. The pass goes on as it would have. vid_fown: the follower owes
+; the look (vid_follow). Clobbers AX BX CX DX SI DI, ES
+vid_own:
+    mov ax, [vid_iv + RRSI_SHIELD]
+    mov dx, [vid_iv + RRSI_HULL]
+    cmp ax, [vid_okey]
+    jne .l
+    cmp dx, [vid_okey + 2]
+    je vid_kown.x
+.l:
+    mov [vid_okey], ax
+    mov [vid_okey + 2], dx
+%ifndef VIDB_CGA
+    mov byte [vid_fown], 1          ; (two pages: the other one's look owed)
+%endif
+    ; (on into vid_kown)
+
+; vid_kown - OWN's SHD and HUL looked at on this page's caches (vid_k1 each)
+vid_kown:
+    mov si, [vid_ib]
+    add si, RP_OWN * RPI_SIZE
+    mov bx, [vid_icb]
+    add bx, RP_OWN * RP_CACHE
+    push si
+    push bx
+    call vid_k1                     ; SHD
+    pop bx
+    pop si
+    add si, 2 * RPI_SIZE
+    add bx, 2 * RP_CACHE
+    jmp vid_k1                      ; HUL (past ARM)
+.x:
+    ret
 
 ; vid_gwait - ZF=0: the shared gauge's word (RRSX_GAUGE / GVAL, AX) moved
 ; since its last look (DX the bits that did), and the blocks are the round
@@ -2887,6 +2929,10 @@ vid_follow:
     test byte [es:RR_DBG_OFF + RRDB_FLAGS], RRDF_DBG
     jnz .x
     call vid_dfl
+    shr byte [vid_fown], 1          ; THE OWN WELL the leader looked at
+    jnc .o                          ; (vid_own), from the same copy
+    call vid_kown
+.o:
     push es                         ; THE COMPACT SCAN put up since the
     mov es, [rr_ctx + RRC_SCENE]    ; leader's pass (NAV's frame, between
     cmp byte [es:RRSI + RRSI_CONS], 0   ; the two): an instrument under it
