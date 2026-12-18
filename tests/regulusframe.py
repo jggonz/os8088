@@ -45,7 +45,10 @@ FRAMES, so at frame WEAKEN of the first the enemy's hull is set to 1 and its
 shields to 0 in the guest's block and the reference's alike; the fight goes
 on past the result (frames of the explosion, then the field) until SHL's
 result screen takes the mode or POST frames - "a debris field" must have
-been seen.
+been seen. (2026-12-18, REGULUS-SPEC 12.10.9) After the first frame that
+draws it the field is salvaged to its last load in both blocks (rrsim.salvage
+until TF_SALV clears: its animation running) - and the next frame must have
+NO field record while the thing stands ("an emptied field undrawn").
 """
 import os
 import re
@@ -316,7 +319,7 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
     m.breakpoints([{"type": "execseg", "seg": spine, "off": lstoff("rr_mailbox")}])
     f = 0
     try:
-        first, post = True, None
+        first, post, emptied = True, None, None
         while f < FRAMES:
             m.run()
             M.until(m, lambda mm: mm.stopped(), "rr_mailbox (a frame's end)", guest=30.0)
@@ -347,6 +350,12 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
                     return None
                 before = set(seen)
                 note(seen, ref, fev, fev2, out, fs)
+                if emptied == f - 1 and not out.get("fields") and any(
+                        th.tkind == S.TK_FIELD and not th.tflags & S.TF_SALV
+                        and th.tflags & S.TF_ANIM for th in ref.thing):
+                    seen["an emptied field undrawn"] = 1    # (2026-12-18, 12.10.9)
+                if emptied is None and out.get("fields"):
+                    emptied = -f        # (the poke below, after this frame)
                 for k in set(seen) - before:    # ($RFSHOTS: the glass a few
                     if k.startswith(("note", "lamp", "thistle", "a heat", "a lead pip")):
                         shots.append((f + 3, k))                    # after it)
@@ -403,6 +412,12 @@ def fight(m, p, tag, pl, en, seed, seen, weak=None, area=0, *mode):
             if weak is not None and f == weak:  # the kill made near: both
                 ref.ehull, ref.eshield = 1, 0   # blocks alike
                 m.write(state << 4, S.pack(ref))
+            if emptied is not None and emptied == -f and f:     # (2026-12-18,
+                for n_, th in enumerate(ref.thing):     # 12.10.9) the field DRAWN
+                    while th.tkind == S.TK_FIELD and th.tflags & S.TF_SALV:  # this
+                        S.salvage(ref, n_)  # frame salvaged to its last load, both
+                m.write(state << 4, S.pack(ref))    # blocks alike: the next FRAME
+                emptied = f                 # draws no field, its pieces fly
             # the PRELUDE: the first frames turn away firing the primary -
             # the beam's misses, drawn to the crosshair; then the bot
             inp = PRELUDE if f < NPRELUDE else bot(ref) | (S.IN_BURN if S.bot_burn(ref) else 0)
@@ -505,7 +520,7 @@ def note(seen, ref, fev, fev2, out, fs):
 WANT = ("player beam miss", "player beam hit", "player locked",
         "player missile after a lock", "enemy missile", "a missile decoyed",
         "hit flash", "cockpit flash", "missile warning", "a COMM",
-        "a debris field", "a routing", "gun dots", "a burst",
+        "a debris field", "an emptied field undrawn", "a routing", "gun dots", "a burst",
         "gauge DRW", "gauge HOT", "gauge HOT locked",
         "lamp THS", "lamp JAM", "lamp JAM lit", "lamp BRN", "lamp BRN lit", "lamp MNT",
         "note MANTLE UP", "note JAMMER ON", "note THEY TURN TO FIGHT", "thistle spray",

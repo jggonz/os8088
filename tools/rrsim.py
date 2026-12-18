@@ -7082,7 +7082,18 @@ def layout_selfcheck(n=1200):
         for k in range(3):
             if not sv.thing[0].tflags & TF_SALV:
                 bad.append('salvage: the field ran out after %d loads' % k)
+            fd0 = []                        # (the ship flies on: put it ahead)
+            sv.thing[0].T, sv.thing[0].trange = [0, 0, 100 << 8], 100
+            frame_things(sv, FrameState(), 0, (160, 100, 100, 100), lambda ln, ink: None, [], fd0)
             salvage(sv, 0)
+            # (2026-12-18, 12.10.9) THE FIELD UNDRAWN THE TICK IT EMPTIES: drawn
+            # before each load, after the last no record - its pieces still fly
+            fd1, sl = [], []
+            frame_things(sv, FrameState(), 0, (160, 100, 100, 100),
+                         lambda ln, ink: sl.append(ln), [], fd1)
+            if len(fd0) != 1 or len(fd1) != (k < 2) or len(sl) != SALV_NP:
+                bad.append('salvage: load %d: the field drawn %d before, %d after (want 1, %d), '
+                           '%d pieces' % (k + 1, len(fd0), len(fd1), k < 2, len(sl)))
             if (sv.thing[0].tflags & TF_LOADS) >> 3 != k + 1 or sv.thing[0].tflags >> 5 != SALV_ANIM:
                 bad.append('salvage: load %d not counted or not animated' % (k + 1))
             for _ in range(8 * SALV_ANIM + 8):
@@ -8163,7 +8174,9 @@ def fx_salv(st, th, g, add):
 
 def frame_things(st, fs, fev, g, add, marks, fields=None):
     """The area things after the beams (RR_SIMVER 10): each live FIELD's
-    explosion (tage < EXPL_T) or the field; then the PLAYER'S OWN DEATH: a
+    explosion (tage < EXPL_T) or the field - not an EMPTY one (TF_SALV clear,
+    its last load taken: 2026-12-18, 12.10.9), which stays a thing only for
+    its salvage animation's pieces; then the PLAYER'S OWN DEATH: a
     burst at (0, 0, PD_Z) - fragments flying past the glass - while the
     result is RES_LOST and (tick - pdt) & 0FFFFh < EXPL_T, pdt the tick a
     FRAME first saw EV_P_DEAD (the seed the burst's: the block's seed).
@@ -8179,8 +8192,8 @@ def frame_things(st, fs, fev, g, add, marks, fields=None):
         c = [th.T[0] >> 8, th.T[1] >> 8, th.T[2] >> 8]
         if th.tage < EXPL_T:
             fx_burst(c, th.tage, th.tseed, g, add, marks)
-        elif fields is not None:
-            fd_field(st, th, c, g, fields)
+        elif fields is not None and th.tflags & TF_SALV:
+            fd_field(st, th, c, g, fields)  # (2026-12-18, 12.10.9) EMPTY: not drawn
         if th.tflags & TF_ANIM:
             fx_salv(st, th, g, add)
     if fev & EV_P_DEAD:
