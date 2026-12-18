@@ -1,0 +1,160 @@
+# Regulus Run - CANDIDATE station song for THE KLANG, "WE SAVED YOU SOME
+# MEAT". An original composition for this game; not built (candidates/ is
+# not in RRMUSIC).
+#
+# C minor, a feasting-hall waltz in 3/4 at 91.0 BPM: a unit is a sixteenth,
+# 6 ticks of 36.41 Hz; a bar is 12 units, 1.98 s. 24 bars, 47.5 s, looping
+# from the top.
+#   A: Cm Cm G G | G G Cm Cm | Fm Cm G Cm     (a singalong, twelve bars)
+#   B: Ab Eb Fm G | Ab Eb G Cm                (the table stands up)
+#   A's last four again: Fm Cm G Cm
+# A drinking song for a clan that bangs the table: the growling bass on one,
+# the horns' oom-PAH-PAH chords on two and three, a stomp and two claps on
+# the noise channel, and the lead roaring the tune everyone knows. "Do not
+# ask what kind." On the speaker the lead plays, the horns' top where it
+# rests.
+include cpatches.rrs
+
+song stn_kla
+unit 6
+key C-minor c d eb f g ab bb b
+meter 12 4
+channel 0 drive
+channel 1 lead spk
+channel 2 horn spk2
+channel 3 horn
+channel 4 noise fixed
+
+def st  c3/4 c6/4 c6/4
+def hCm r/4 eb4/3 r/1 eb4/3 r/1
+def lCm r/4 g3/3 r/1 g3/3 r/1
+def hG  r/4 d4/3 r/1 d4/3 r/1
+def lG  r/4 b3/3 r/1 b3/3 r/1
+def hFm r/4 c4/3 r/1 c4/3 r/1
+def lFm r/4 ab3/3 r/1 ab3/3 r/1
+def hEb r/4 eb4/3 r/1 eb4/3 r/1
+def lEb r/4 bb3/3 r/1 bb3/3 r/1
+
+pattern a1
+  0: c2/4 r/8
+  1: g4/4 c5/4 c5/4
+  2: $hCm
+  3: $lCm
+  4: $st
+pattern a2
+  0: c2/4 r/8
+  1: c5/4 d5/4 eb5/4
+  2: $hCm
+  3: $lCm
+  4: $st
+pattern a3
+  0: g1/4 r/8
+  1: d5/8 b4/4
+  2: $hG
+  3: $lG
+  4: $st
+pattern a4
+  0: g1/4 r/8
+  1: g4/12
+  2: $hG
+  3: $lG
+  4: $st
+pattern a5
+  0: g1/4 r/8
+  1: g4/4 b4/4 d5/4
+  2: $hG
+  3: $lG
+  4: $st
+pattern a6
+  0: g1/4 r/8
+  1: f5/4 eb5/4 d5/4
+  2: $hG
+  3: $lG
+  4: $st
+pattern a7
+  0: c2/4 r/8
+  1: eb5/8 c5/4
+  2: $hCm
+  3: $lCm
+  4: $st
+pattern a8
+  0: c2/4 r/8
+  1: c5/12
+  2: $hCm
+  3: $lCm
+  4: $st
+pattern a9
+  0: f1/4 r/8
+  1: c5/4 f5/4 f5/4
+  2: $hFm
+  3: $lFm
+  4: $st
+pattern a10
+  0: c2/4 r/8
+  1: eb5/4 d5/4 c5/4
+  2: $hCm
+  3: $lCm
+  4: $st
+pattern a11
+  0: g1/4 r/8
+  1: b4/4 d5/4 g5/4
+  2: $hG
+  3: $lG
+  4: $st
+pattern a12
+  0: c2/4 r/8
+  1: c5/8 r/4
+  2: $hCm
+  3: $lCm
+  4: c3/4 c3/2 c3/2 c6/4
+
+pattern b1
+  0: ab1/4 r/8
+  1: c5/4 eb5/4 ab5/4
+  2: $hFm
+  3: $lFm
+  4: $st
+pattern b2
+  0: eb2/4 r/8
+  1: g5/8 eb5/4
+  2: $hEb
+  3: $lEb
+  4: $st
+pattern b3
+  0: f1/4 r/8
+  1: f5/4 ab5/4 f5/4
+  2: $hFm
+  3: $lFm
+  4: $st
+pattern b4
+  0: g1/4 r/8
+  1: d5/8 g4/4
+  2: $hG
+  3: $lG
+  4: $st
+pattern b5
+  0: ab1/4 r/8
+  1: ab4/4 c5/4 eb5/4
+  2: $hFm
+  3: $lFm
+  4: $st
+pattern b6
+  0: eb2/4 r/8
+  1: g5/4 f5/4 eb5/4
+  2: $hEb
+  3: $lEb
+  4: $st
+pattern b7
+  0: g1/4 r/8
+  1: d5/4 b4/4 g4/4
+  2: $hG
+  3: $lG
+  4: $st
+pattern b8
+  0: c2/4 r/8
+  1: c5/8 r/4
+  2: $hCm
+  3: $lCm
+  4: c3/4 c3/2 c3/2 c6/4
+
+order a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 b1 b2 b3 b4 b5 b6 b7 b8 a9 a10 a11 a12

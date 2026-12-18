@@ -1,0 +1,124 @@
+# Regulus Run - CANDIDATE system song "FAR SHORE". An original composition
+# for this game; not built (candidates/ is not in RRMUSIC).
+#
+# B Dorian (minor with a raised sixth, G#: wistful but moving), 91.0 BPM: a
+# unit is a sixteenth, 6 ticks of 36.41 Hz; a bar is 16 units, 2.64 s.
+# 24 bars, 63.3 s, looping from the top.
+#   A (no melody):   Bm  E  Bm  E          - the Dorian i-IV
+#   B (the horn):    Bm  E  A  F#m
+#   C (the horn):    D   A  E  E
+#   B' (the horn):   Bm  E  A  F#m,  C again, then A to the top
+# The most motion of the four: the electric piano's eighth-note ostinato
+# under everything (on the chip only), the bell's half notes, pads, sub.
+# On the speaker the horn plays, the bell where it rests.
+include cpatches.rrs
+
+song sys_dorian
+unit 6
+key B-dorian b c# d e f# g# a
+meter 16 4
+channel 0 sub
+channel 1 horn spk
+channel 2 swell
+channel 3 tine
+channel 4 glass spk2
+
+def oBm b3/2 f#4 c#5 f#4 b3 f#4 d5 f#4
+def oE  b3/2 e4 g#4 e4 b3 e4 c#5 e4
+def oA  a3/2 e4 c#5 e4 a3 e4 b4 e4
+def oFm a3/2 f#4 c#5 f#4 a3 f#4 c#5 f#4
+def oD  f#3/2 d4 a4 d4 f#3 d4 a4 d4
+def oE2 g#3/2 e4 b4 e4 g#3 e4 b4 e4
+
+pattern A1
+  0: b1/16
+  2: d4/16
+  3: $oBm
+  4: f#4/8 d5/8
+pattern A2
+  0: e2/16
+  2: ~c#4/16
+  3: $oE
+  4: g#4/8 c#5/8
+pattern A3
+  0: b1/16
+  2: ~d4/16
+  3: $oBm
+  4: f#4/8 d5/8
+
+pattern B1
+  0: b1/16
+  1: f#4/4 b4/4 c#5/4 d5/4
+  2: ~d4/16
+  3: $oBm
+  4: f#4/8 d5/8
+pattern B2
+  0: e2/16
+  1: e5/6 d5/2 c#5/4 b4/4
+  2: ~c#4/16
+  3: $oE
+  4: g#4/8 c#5/8
+pattern B3
+  0: a1/16
+  1: c#5/8 e5/4 a4/4
+  2: ~c#4/16
+  3: $oA
+  4: e4/8 a4/8
+pattern B4
+  0: f#2/16
+  1: c#5/12 r/4
+  2: ~a3/16
+  3: $oFm
+  4: f#4/8 c#5/8
+
+pattern C1
+  0: d2/16
+  1: d5/4 f#5/4 e5/4 d5/4
+  2: ~a3/16
+  3: $oD
+  4: f#4/8 a4/8
+pattern C2
+  0: a1/16
+  1: c#5/6 b4/2 a4/8
+  2: ~c#4/16
+  3: $oA
+  4: e4/8 a4/8
+pattern C3
+  0: e2/16
+  1: g#4/4 b4/4 e5/8
+  2: ~b3/16
+  3: $oE2
+  4: g#4/8 b4/8
+pattern C4
+  0: -/16
+  1: e5/12 r/4
+  2: -/16
+  3: $oE2
+  4: g#4/8 b4/8
+
+pattern D1
+  0: b1/16
+  1: d5/4 c#5/4 b4/4 f#4/4
+  2: ~d4/16
+  3: $oBm
+  4: f#4/8 d5/8
+pattern D2
+  0: e2/16
+  1: g#4/6 a4/2 b4/8
+  2: ~c#4/16
+  3: $oE
+  4: g#4/8 c#5/8
+pattern D3
+  0: a1/16
+  1: e5/6 d5/2 c#5/4 a4/4
+  2: ~c#4/16
+  3: $oA
+  4: e4/8 a4/8
+pattern D4
+  0: f#2/16
+  1: f#4/12 r/4
+  2: ~a3/16
+  3: $oFm
+  4: f#4/8 c#5/8
+
+order A1 A2 A3 A2 B1 B2 B3 B4 C1 C2 C3 C4 D1 D2 D3 D4 C1 C2 C3 C4 A3 A2 A3 A2

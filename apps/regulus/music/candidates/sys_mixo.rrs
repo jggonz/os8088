@@ -1,0 +1,115 @@
+# Regulus Run - CANDIDATE system song "WAYFARER". An original composition for
+# this game; not built (candidates/ is not in RRMUSIC).
+#
+# G Mixolydian (the flat seventh, F: warm, a traveller's tune), a lilting
+# 12/8 at 72.8 BPM a dotted quarter: a unit is an eighth, 10 ticks of 36.41
+# Hz; a bar is 12 units, 3.30 s. 20 bars, 65.9 s, looping from the top.
+#   intro (no melody): G  F  C  G
+#   A (the flute):     G  F  C  G
+#   B (the flute):     Em F  G  Dm
+#   A again, then the outro (no melody): Am F G G
+# The pluck rocks long-short (a quarter and an eighth) through the chord;
+# the glass bell rings twice a bar; pads slur; the flute's tune leans on F.
+# On the speaker the flute plays, the bell where it rests.
+include cpatches.rrs
+
+song sys_mixo
+unit 10
+key G-mixolydian g a b c d e f
+meter 12 3
+channel 0 sub
+channel 1 flute spk
+channel 2 swell
+channel 3 pluck
+channel 4 glass spk2
+
+def lG  g3/2 d4/1 b3/2 d4/1 g4/2 d4/1 b3/2 d4/1
+def lF  f3/2 c4/1 a3/2 c4/1 f4/2 c4/1 a3/2 c4/1
+def lC  c4/2 g4/1 e4/2 g4/1 c5/2 g4/1 e4/2 g4/1
+def lEm e3/2 b3/1 g3/2 b3/1 e4/2 b3/1 g3/2 b3/1
+def lAm a3/2 e4/1 c4/2 e4/1 a4/2 e4/1 c4/2 e4/1
+def lDm d3/2 a3/1 f3/2 a3/1 d4/2 a3/1 f3/2 a3/1
+
+pattern i1
+  0: g2/12
+  2: b3/12
+  3: $lG
+  4: g4/6 d5/6
+pattern i2
+  0: f2/12
+  2: ~a3/12
+  3: $lF
+  4: f4/6 c5/6
+pattern i3
+  0: c2/12
+  2: ~g3/12
+  3: $lC
+  4: e4/6 c5/6
+pattern i4
+  0: g2/12
+  2: ~b3/12
+  3: $lG
+  4: g4/6 d5/6
+
+pattern a1
+  0: g2/12
+  1: b4/3 d5/3 g5/5 f5/1
+  2: ~b3/12
+  3: $lG
+  4: g4/6 d5/6
+pattern a2
+  0: f2/12
+  1: f5/6 e5/3 c5/3
+  2: ~a3/12
+  3: $lF
+  4: f4/6 c5/6
+pattern a3
+  0: c2/12
+  1: e5/3 d5/3 c5/3 g4/3
+  2: ~g3/12
+  3: $lC
+  4: e4/6 c5/6
+pattern a4
+  0: g2/12
+  1: b4/9 r/3
+  2: ~b3/12
+  3: $lG
+  4: g4/6 d5/6
+
+pattern b1
+  0: e2/12
+  1: g4/3 b4/3 e5/5 d5/1
+  2: ~g3/12
+  3: $lEm
+  4: e4/6 b4/6
+pattern b2
+  0: f2/12
+  1: c5/3 a4/3 f4/3 a4/3
+  2: ~a3/12
+  3: $lF
+  4: f4/6 c5/6
+pattern b3
+  0: g2/12
+  1: b4/3 d5/3 f5/3 e5/3
+  2: ~b3/12
+  3: $lG
+  4: g4/6 d5/6
+pattern b4
+  0: d2/12
+  1: d5/12
+  2: ~a3/12
+  3: $lDm
+  4: d4/6 a4/6
+
+pattern o1
+  0: a2/12
+  2: ~c4/12
+  3: $lAm
+  4: e4/6 a4/6
+pattern o2
+  0: f2/12
+  2: ~a3/12
+  3: $lF
+  4: f4/6 c5/6
+
+order i1 i2 i3 i4 a1 a2 a3 a4 b1 b2 b3 b4 a1 a2 a3 a4 o1 o2 i4 i4
