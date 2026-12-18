@@ -22,6 +22,15 @@ it and, 3 s on, paints breadcrumbs into the screen's top left corner. This row:
      14: sc_frame, slot M3's segment) - the decode tools/rrwatch.py makes.
      A PNG of the glass is left at build/reguluswatch-<adapter>.png.
 
+  C. (19.10.10.1; the owner's THIRD freeze painted nothing in 60 s) on the
+     CGA, from a fork of B's starting machine: the same stop INSIDE a disk
+     transfer's window (the count poked to rr_hush's 8000h) fires `WT...` in
+     19.5-22 s, the breadcrumbs and the IRQ0 frame as B's; and
+  D. the rate hook SILENCED (rr_hookon 0: the frame loop idles in fsx_wait
+     with no period ever counted - the freeze's own shape, music held,
+     nothing drawn) fires `WH...` from the FRAME LOOP in 2.5-4.5 s, the
+     last verb one that had returned. Before 19.10.10.1 neither painted.
+
 RED ARM (`python3 tests/reguluswatch.py red`): the watchdog latched before
 the stop (RRDB_WDOG 1: a watchdog that cannot fire) - B must fail.
 
@@ -69,6 +78,19 @@ def lst_label(lst, name):
                 mm = re.match(r"\s*\d+ ([0-9A-F]{8}) [0-9A-F]", l2)
                 if mm:
                     return int(mm.group(1), 16)
+    raise KeyError(name)
+
+
+def lst_bss(lst, name):
+    """a bss label's offset: an instruction of build/<lst> that addresses it
+    (nasm prints a relocated operand as [lo hi])"""
+    pat = re.compile(r"^\s*\d+ [0-9A-F]{8} [0-9A-F]*\[([0-9A-F]{4})\][0-9A-F]*\s.*\[%s\]"
+                     % re.escape(name))
+    for ln in open(os88build.at("build/" + lst), errors="replace"):
+        mm = pat.match(ln)
+        if mm:
+            h = mm.group(1)
+            return int(h[2:4] + h[0:2], 16)
     raise KeyError(name)
 
 
@@ -121,14 +143,30 @@ def armed_flows(m, p, tag):
     p.wait(lambda d: not d["paused"], "resumed", 10.0)
     print("reguluswatch: %s: PAUSE held %.1f s (%d frames): no fire" % (
         tag, 6.0, p.block()["frames"] - f0), flush=True)
-    m.key(rrprobe.keyname(K["RRKY_SAVE"]))                  # F10: SAVE NOW
     wdc = lambda mm: struct.unpack_from("<H", dbg(mm, p), K["RRDB_WDC"])[0]  # noqa: E731
-    try:                                                    # (HUSH: the write began)
-        M.until(m, lambda mm: wdc(mm) == 0x8000, "SAVE NOW's disk write", guest=4.0,
-                poll=0.002)
-    except M.MartyError:
-        check(False, "%s: F10 began no disk write (the count never 8000h): the save "
-              "flow went unexercised" % tag)
+    hush = (p.block()["spine"] << 4) + lst_label("regulus.lst", "rr_hush")
+    for tries in range(2):              # (a hail's C:ANSWER line - the run's
+        m.bp_exec(hush)                 # meeting - takes no SAVE NOW: F10
+        m.key(rrprobe.keyname(K["RRKY_SAVE"]))   # again once it has gone)
+        st = m.wait_stop(guest=4.0)     # (HUSH: the write begins - a breakpoint,
+        m.bp_exec()                     # since an in-place write's window can
+        if st == "breakpoint":          # be shorter than a poll)
+            m.advance(cycles=4000)
+            w0 = wdc(m)
+            m.run()
+            check(w0 == 0x8000, "%s: F10's HUSH left the count %04Xh (want 8000h)"
+                  % (tag, w0))
+            break
+        m.run()
+        if tries:
+            check(False, "%s: F10 began no disk write (no HUSH): the save flow went "
+                  "unexercised (the line %r)" % (tag, RG.note(m, p)))
+        else:
+            try:
+                M.until(m, lambda mm: b"ANSWER" not in RG.note(mm, p), "the hail gone",
+                        guest=20.0, poll=0.05)
+            except M.MartyError:
+                pass
     try:
         M.until(m, lambda mm: False, "the save", guest=8.0)
     except M.MartyError:
@@ -146,21 +184,43 @@ def armed_flows(m, p, tag):
     # hook counts nothing by construction - REGULUS-SPEC 19.10.10)
 
 
-def stop(m, p, tag, base, banks, stride, gb, red):
-    """B. jmp $ over SCR's sc_frame: the watchdog fires, once, and says so"""
+# kind: (the mark, the seconds it fires in, a guest budget)
+KINDS = {"D": ("D", 2.5, 4.5, 6.0), "T": ("T", 19.5, 22.0, 25.0),
+         "H": ("H", 2.5, 4.5, 6.0)}
+
+
+def stop(m, p, tag, base, banks, stride, gb, red, kind="D"):
+    """B. jmp $ over SCR's sc_frame: the watchdog fires, once, and says so;
+    C. (kind T) the same inside a disk transfer's window; D. (kind H) the
+    rate hook silenced: the frame loop's idle waits fire it"""
+    mark, lo, hi, budget = KINDS[kind]
+    tag = "%s %s" % (tag, mark)
     seg = p.block()["slots"]["M3"][0]
     off = lst_label("rrscr.lst", "sc_frame")
     p.wd_ok = True
     m.pause()
     try:
+        sp = p.block()["spine"] << 4
         if red:
-            sp = p.block()["spine"] << 4
             m.write(sp + K["RR_DBG_OFF"] + K["RRDB_WDOG"], b"\x01")
         tk = m.sym("ticks")
         t0 = struct.unpack("<H", bytes(m.read(tk, 2)))[0]
-        m.write((seg << 4) + off, b"\xEB\xFE")              # jmp $
+        if kind == "H":
+            m.write(sp + lst_bss("regulus.lst", "rr_hookon"), b"\x00")
+        else:
+            m.write((seg << 4) + off, b"\xEB\xFE")          # jmp $
     finally:
         m.run()
+    if kind == "T":                     # stopped inside SCR's FRAME first, then
+        inside = K["RRS_M3"] | (K["RRV_M_FRAME"] << 8)   # the transfer's window
+        M.until(m, lambda mm: struct.unpack_from("<H", dbg(mm, p), K["RRDB_WBC"])[0]
+                == inside, "the stop inside SCR's FRAME", guest=2.0, poll=0.002)
+        m.pause()
+        try:
+            m.write(sp + K["RR_DBG_OFF"] + K["RRDB_WDC"], b"\x00\x80")
+            t0 = struct.unpack("<H", bytes(m.read(tk, 2)))[0]
+        finally:
+            m.run()
     if red:
         try:
             M.until(m, lambda mm: False, "", guest=6.0)
@@ -170,25 +230,33 @@ def stop(m, p, tag, base, banks, stride, gb, red):
         return check(txt[0].startswith("WD"), "%s: RED: nothing painted - row 0 %r"
                      % (tag, txt[0]))
     try:
-        M.until(m, lambda mm: dbg(mm, p)[K["RRDB_WDOG"]] == 1, "the watchdog", guest=6.0,
-                poll=0.02)
+        M.until(m, lambda mm: dbg(mm, p)[K["RRDB_WDOG"]] == 1, "the watchdog",
+                guest=budget, poll=0.02)
     except M.MartyError:
         return check(False, "%s: the foreground stopped and the watchdog did not fire "
-                     "in 6 guest s" % tag)
+                     "in %.0f guest s" % (tag, budget))
     t1 = struct.unpack("<H", bytes(m.read(m.sym("ticks"), 2)))[0]
     secs = ((t1 - t0) & 0xFFFF) / TICK_HZ
-    ok = check(2.5 <= secs <= 4.5, "%s: fired %.2f s after the stop (want 2.5-4.5)"
-               % (tag, secs))
+    ok = check(lo <= secs <= hi, "%s: fired %.2f s after the stop (want %.1f-%.1f)"
+               % (tag, secs, lo, hi))
     b = dbg(m, p)
     wbc = struct.unpack_from("<H", b, K["RRDB_WBC"])[0]
     mode = b[K["RRDB_MODE"]]
-    ok &= check(wbc == K["RRS_M3"] | (K["RRV_M_FRAME"] << 8),
-                "%s: the breadcrumb %04Xh (want SCR's FRAME, inside: %04Xh)"
-                % (tag, wbc, K["RRS_M3"] | (K["RRV_M_FRAME"] << 8)))
+    if kind == "H":
+        ok &= check(wbc & 0x80, "%s: the breadcrumb %04Xh (want a verb that had "
+                    "returned: the frame loop idles)" % (tag, wbc))
+    else:
+        ok &= check(wbc == K["RRS_M3"] | (K["RRV_M_FRAME"] << 8),
+                    "%s: the breadcrumb %04Xh (want SCR's FRAME, inside: %04Xh)"
+                    % (tag, wbc, K["RRS_M3"] | (K["RRV_M_FRAME"] << 8)))
     txt = read_text(m, p, base, banks, stride, gb)
-    want0 = "WD%02X %02X%02X %02X" % (mode, wbc & 0xFF, wbc >> 8, b[K["RRDB_WSV"]])
+    want0 = "W%s%02X %02X%02X %02X" % (mark, mode, wbc & 0xFF, wbc >> 8, b[K["RRDB_WSV"]])
     ok &= check(txt[0].startswith(want0), "%s: row 0 reads %r (want %r...)"
                 % (tag, txt[0], want0))
+    if kind == "H":
+        print("reguluswatch: %s: fired %.2f s after the hook fell silent; %s" % (
+            tag, secs, txt[0].rstrip()), flush=True)
+        return ok
     words = []
     for r in txt[1:5]:
         for w in r.split():
@@ -199,7 +267,7 @@ def stop(m, p, tag, base, banks, stride, gb, red):
     ok &= check(len(words) == 28 and words[13] == off and words[14] == seg,
                 "%s: the stack rows' IRQ0 frame: IP %r CS %r (want sc_frame %04Xh in "
                 "M3's %04Xh); rows %r" % (tag, words[13:14], words[14:15], off, seg, txt[1:]))
-    png = os88build.at("build/reguluswatch-%s.png" % tag)
+    png = os88build.at("build/reguluswatch-%s.png" % tag.replace(" ", "-"))
     w, h, data = m.fbuf()
     M.write_png_rgb(png, w, h, data)
     try:
@@ -235,7 +303,15 @@ def one(tag, machine, base, banks, stride, gb, red):
         if not red:
             armed_flows(m, p, tag)
         p.wait_ticks(8)
-        return stop(m, p, tag, base, banks, stride, gb, red)
+        if red or tag != "cga":
+            return stop(m, p, tag, base, banks, stride, gb, red)
+        ok = True                       # C and D: forks of B's starting machine
+        with M.Forks(m) as fk:
+            for kind in ("D", "T", "H"):
+                with fk.restore() as r:
+                    q = rrprobe.Probe(r, w)
+                    ok &= stop(r, q, tag, base, banks, stride, gb, red, kind)
+        return ok
 
 
 def main():

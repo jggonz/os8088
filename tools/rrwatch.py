@@ -12,7 +12,14 @@ of the tree that built the disk:
         "3ECD F206 2112 9B60 9B60 0978 08E0" \\
         "000E 3B19 0060 9B60 0060 0000 000F"
 
-Row 0: WD, the mode row (RRMO_*), the last verb called (slot, verb; slot |
+Row 0: W and the MARK (REGULUS-SPEC 19.10.10.1) - D: the hook saw 3 s with no
+sign of the foreground; T: 20 s of it over a disk transfer (rr_hush's
+window: the kernel's file call or int 13h never came back); H: the FRAME LOOP
+saw RR_WDP of its own idle waits in a row with no period counted - IRQ0 runs
+and ends fsx_wait, but the rate hook has gone silent (sch_rhook skipping, or
+rr_hookon 0), and rows 1-4 are then the frame loop's own stack, not an IRQ0
+frame. No paint at all after 20 s: IRQ0 itself has stopped (fsx_wait never
+returns) or the machine is in a loop at IF = 0. Then the mode row (RRMO_*), the last verb called (slot, verb; slot |
 80h = it had returned), the last service (RRSV_*, | 80h = returned), the
 frame stage list's place (rr_lp, a spine offset) and the hook's SP.
 Rows 1-4: 28 stack words from that SP, RAW. On kern_big today (sch_rhook
@@ -83,10 +90,16 @@ def main(argv):
         return 0
     rows = [r.split() for r in argv[1:]]
     h = rows[0]
-    if not h or not h[0].upper().startswith("WD"):
-        print("rrwatch: row 0 starts WD (the watchdog's paint)")
+    mark = h[0][1:2].upper() if h else ""
+    if not h or not h[0].upper().startswith("W") or mark not in "DTH":
+        print("rrwatch: row 0 starts WD, WT or WH (the watchdog's paint)")
         return 1
     mode = int(h[0][2:], 16)
+    print("mark       W%s  %s" % (mark, {
+        "D": "the foreground STOPPED (3 s, the rate hook saw it)",
+        "T": "STOPPED INSIDE A DISK TRANSFER (20 s behind rr_hush)",
+        "H": "the frame loop IDLES and the rate hook is SILENT - rows 1-4 "
+             "are the frame loop's stack"}[mark]))
     wbc = int(h[1], 16)
     slot, verb = wbc >> 8, wbc & 0xFF
     svc, lp, sp = int(h[2], 16), int(h[3], 16), int(h[4], 16)
@@ -103,6 +116,9 @@ def main(argv):
     print("stage list rr_lp %04X  (%s)" % (lp, near(sp_tab, lp)))
     print("hook SP    %04X  (the stopped code's IP at SP+26, its own stack from SP+32)"
           % sp)
+    if mark == "H":
+        print("frame loop stack: " + " ".join("%04X" % w for w in words))
+        return 0
     if len(words) >= 16:
         ip, cs, fl = words[13], words[14], words[15]
         print("stopped at %04X:%04X  flags %04X (IF %d)" % (cs, ip, fl, (fl >> 9) & 1))

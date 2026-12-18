@@ -806,11 +806,18 @@ rr_hook:
     add [rr_sdue], ax           ; (the sound's periods owed: rr_sndpt)
     add [rr_clk], ax            ; (the clock's periods: rr_clock)
 %if RR_WATCH
-    test byte [rr_dbg + RRDB_WDC + 1], 80h ; THE WATCHDOG (REGULUS-SPEC
-    jnz .n                      ; 19.10.10): not over a disk transfer, nor
-    add [rr_dbg + RRDB_WDC], ax ; once fired - else the periods with no sign
-    cmp word [rr_dbg + RRDB_WDC], RR_WDP ; of the foreground (.frame and
-    jae rr_wdfire               ; rr_sndpt zero the count)
+    cmp byte [rr_dbg + RRDB_WDOG], 0 ; THE WATCHDOG (REGULUS-SPEC 19.10.10):
+    jne .n                      ; not once fired - else the periods with no
+    add [rr_dbg + RRDB_WDC], ax ; sign of the foreground (.frame and rr_sndpt
+    mov ax, [rr_dbg + RRDB_WDC] ; zero the count) - 3 s of them 'D', and
+    mov bl, 'D'                 ; over a disk transfer (rr_hush's 8000h) a
+    cmp ax, RR_WDP              ; stop of 20 s 'T' (19.10.10.1: the third
+    jb .n                       ; freeze painted nothing in 60 s)
+    or ah, ah
+    jns rr_wdfire
+    mov bl, 'T'
+    cmp ax, 8000h + RR_WDT
+    jae rr_wdfire
 %endif
 .n:
     ret
@@ -830,17 +837,31 @@ rr_hook:
 ;          frame and above it the stopped code's own (decoded on the host:
 ;          tools/rrwatch.py)
 RR_WDP      equ 110             ; rate periods: 110 / 36.41 Hz = 3.0 s
+RR_WDT      equ 728             ; ...over a disk transfer: 20.0 s (19.10.10.1)
 RR_WDW      equ 7               ; stack words a row
 RR_WDX      equ 2               ; the text's first column (a Hercules monitor
                                 ; can hide the first: MartyPC's glass does)
-rr_wdfire:                      ; (from rr_hook: SP its entry SP, DS ours)
-    or byte [rr_dbg + RRDB_WDC + 1], 80h ; (counted no more: one paint)
-    cmp byte [rr_dbg + RRDB_WDOG], 0
+rr_wdidle:                      ; THE FRAME LOOP IDLE with the hook silent
+    pushf                       ; (19.10.10.1): 'H', from the foreground, at
+    cli                         ; IF = 0 so the hook cannot paint across it
+    mov bl, 'H'
+    call rr_wdfire
+    popf
+    ret
+rr_wdfire:                      ; (from rr_hook: SP its entry SP, DS ours;
+    cmp byte [rr_dbg + RRDB_WDOG], 0 ; BL = 'D', 'T' or 'H': row 0's mark)
     jne .x
+    mov byte [rr_dbg + RRDB_WDOG], 2 ; (firing: counted no more, one paint)
+    mov [rr_wdmk], bl
     mov bp, sp
     cld
     cmp byte [rr_geom + RRG_MODE], RRG_NOMODE
-    je .x                       ; (no mode on the card: nothing to paint on)
+    jne .md                     ; no mode on the card: nothing to paint on,
+    xor ax, ax                  ; and the watchdog armed again from zero
+    mov [rr_dbg + RRDB_WDC], ax
+    mov [rr_dbg + RRDB_WDOG], al
+    ret
+.md:
     cmp byte [rr_geom + RRG_FMT], RRF_PLANAR16
     jne .p
     mov dx, 3C4h                ; mode 0Dh: the planar card's RESTING state
@@ -858,7 +879,8 @@ rr_wdfire:                      ; (from rr_hook: SP its entry SP, DS ours)
 .p:
     mov ax, RR_WDX << 8
     mov [rr_wdrc], ax           ; row 0, column RR_WDX
-    mov ax, 'W' | ('D' << 8)
+    mov al, 'W'
+    mov ah, [rr_wdmk]
     call rr_wdp2
     mov al, [rr_dbg + RRDB_MODE]
     call rr_wdh2
@@ -1061,6 +1083,7 @@ rr_main:
     xor ax, ax                  ; THE WATCHDOG (19.10.10): no count, not fired
     mov [rr_dbg + RRDB_WDC], ax
     mov [rr_dbg + RRDB_WDOG], al
+    mov [rr_wdi], ax            ; (no idle wait counted: 19.10.10.1)
 %endif
     mov byte [rr_hookon], 1
     call rr_video               ; VID picks, the kernel sets, VID draws
@@ -1075,10 +1098,20 @@ rr_main:
     xchg ax, [rr_periods]       ; (one instruction: the hook cannot split it)
     or ax, ax
     jnz .have
+%if RR_WATCH
+    inc word [rr_wdi]           ; THE WATCHDOG (19.10.10.1): RR_WDP waits in
+    cmp word [rr_wdi], RR_WDP   ; a row, every one ended by an IRQ0, and the
+    jne .wt                     ; hook counted no period - it has gone
+    call rr_wdidle              ; silent: 'H', once
+.wt:
+%endif
     mov al, FSXW_FRAME          ; nothing owed: sleep to the next rate period
     call OSAPI_FSX_WAIT
     jmp short .frame
 .have:
+%if RR_WATCH
+    mov word [rr_wdi], 0
+%endif
     cmp ax, RR_TICKCAP          ; a slow machine runs slow; it never spirals
     jbe .n
     mov ax, RR_TICKCAP
@@ -6581,6 +6614,8 @@ RRVAR rr_want, 1                ; the module a load inside the bracket missed
 %if RR_WATCH
 RRVAR rr_wdrc, 2                ; THE WATCHDOG's pen: db the text row, db the column
 RRVAR rr_wdgl, 8                ; ...and the glyph it puts (19.10.10)
+RRVAR rr_wdi, 2                 ; idle frame-loop waits in a row (19.10.10.1)
+RRVAR rr_wdmk, 1                ; row 0's mark: 'D', 'T' or 'H'
 %endif
 RRVAR rr_gn, 1                  ; rr_gread (7.6): the entries left,
 RRVAR rr_gph, 1                 ; ...the section ('A', 'I'),

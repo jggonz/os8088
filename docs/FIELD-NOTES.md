@@ -4572,7 +4572,7 @@ PicoMEM, the XT-IDE and EMS are not involved. Not yet shown: that
 WordPerfect's and Lotus's `Exit code 000` is that wild return reaching a
 terminate door, which the reporter's run of the fixed build answers.
 
-## 75. Regulus Run: a hard freeze on I just after a pick-up, the AdLib holding one note (OPEN - watchdog shipped to catch it, REGULUS-SPEC 19.10.9, 19.10.10)
+## 75. Regulus Run: a hard freeze on I just after a pick-up, the AdLib holding one note (OPEN - watchdog shipped to catch it, REGULUS-SPEC 19.10.9, 19.10.10, 19.10.10.1)
 
 **The machine**: the owner's `pc5150` profile on 86Box (5150, a lone
 Hercules, Sound Blaster 2.0 / AdLib, 640KB), kern_big. About once in two or
@@ -4584,6 +4584,18 @@ forward. Pressed R. Debris field collected. It had just disappeared when I
 collect the pod. The pod message showed up. I pressed I. Freeze."* Nothing
 redraws, no key answers, and **the AdLib holds one note forever**. The
 cockpit stood with CARGO TAKEN on the message line.
+
+(3) 2026-12-18, now a CGA-colour cockpit: *"Froze going into inventory
+again ... sitting there playing a single note, unresponsive ... it wasn't
+after a debris loot - it was after buying something at a planet. I bought,
+exited, then quickly pressed 'i'."* The screen: DRATHA, CR 491, CGO 3/12, the
+line `VANERAN PLN 18K`, the flight view (the HOLD never drew) - and **no
+watchdog rows after 60 s**, on a build that had the watchdog: the disk's
+REGULUS.O88 (340,110 bytes) is 518e50fe5's spine byte for byte but for 21
+bytes of its part-size table (a working tree of that afternoon, not a
+commit; no commit 518e50fe5..6ce0d1a47 builds it exactly), `RR_WATCH` 1,
+`rr_wdfire` in it. The disk's REGULUS1.SAV is stamped 14:59 - the save
+written by that LIFT OFF.
 
 **What it means.** Regulus's music is serviced by the FOREGROUND (`rr_sndpt`;
 the rate hook only counts periods), so a held note says the frame loop
@@ -4604,14 +4616,36 @@ AdLib, 180 left). Not reproduced in ~300 pick-up-then-I sweeps on MartyPC and
 drop moved the pod a place under SCR's pick - is fixed (3255ac599, REGULUS-SPEC
 19.10.8, `regulus-hold-race`), and may or may not be the freeze's way in.
 
+**The third report, worked (REGULUS-SPEC 19.10.10.1).** The owner's save
+loads in the current build and CONTINUEs to the very moment (`ENTER: LAND
+VANERAN`, CGO 3/12: FOD 9, EFX 1, MSN 1; the surface market has NOTHING FOR
+SALE left - the owner bought it out). On MartyPC's 5150 CGA with AdLib and SB:
+land, LIFT OFF (its save), I after 0-24 ticks (14 tries) and, from a fork
+snapshot of the landed machine, I at every 250,000 cycles from the Esc to
+1.6 s past it - through the whole save write - 32 tries: the HOLD opened and
+ran every time. **Not reproduced.** What the report did settle is why the
+corner stayed blank, and it narrows the freeze to two places: (a) a stop
+INSIDE that LIFT OFF save's disk transfer window - `rr_hush` had switched
+the watchdog off until the next sign of life - or (b) the frame loop idling
+with the RATE HOOK SILENT (the kernel no longer calling `rr_hook`, or
+`rr_hookon` 0): `fsx_wait` still returns every IRQ0, nothing is drawn, no
+key is read and SND is never serviced, so the last note holds - the owner's
+picture exactly, and the hook that stopped could not paint it. (c) IRQ0 dead
+or an IF = 0 loop paint nothing by nature. Both holes are closed: a stop in a
+transfer paints `WT` after 20 s, a silent hook `WH` after 3 s (from the
+frame loop), and `regulus-watchdog`'s legs C and D prove both (red on
+6ce0d1a47). **The next freeze therefore says which**: `WD`/`WT`/`WH`, or a
+corner still blank after 30 s = IRQ0 itself dead - then the 86Box snapshot.
+
 **What is in place to catch the next one:**
 - **THE WATCHDOG** (REGULUS-SPEC 19.10.10, build knob `RRWATCH`, ON): 3 s of
   a stopped foreground and the game paints five rows of hex starting `WD` in
   the screen's top left corner. **Photograph all five rows sharply and send
   the photo**; `python3 tools/rrwatch.py "<row 0>" ... "<row 4>"` names the
   mode, the verb and service it was in, and the stopped routine with its
-  callers. A blank corner after 5 s is news too (IRQ0 itself stopped, or the
-  hook never ran).
+  callers. The rows start `WD`, `WT` (stopped inside a disk transfer: 20 s
+  to appear) or `WH` (the rate hook silent). A blank corner after 30 s is
+  news too: IRQ0 itself stopped, or a loop with interrupts off.
 - **86Box on Windows with a snapshot** (docs/86BOX.md, *Playing on Windows to
   catch a freeze*): `tools/os88box.py ... snapshot` turns a frozen machine into
   one `.tar.gz` - registers, PICs, 640K, a single-step trace - that `analyse`

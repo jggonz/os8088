@@ -2367,10 +2367,12 @@ RRDB_WBC        equ 55          ; dw THE LAST VERB CALLED: rr_mcall's BX (BL
 RRDB_WSV        equ 57          ; db THE LAST SERVICE: rr_svc's AH, | 80h once
                                 ;    it returned
 RRDB_WDC        equ 58          ; dw the watchdog's count: rate periods with no
-                                ;    sign of the foreground; 8000h a disk
-                                ;    transfer (rr_hush) until the next sign
+                                ;    sign of the foreground; from 8000h over a
+                                ;    disk transfer (rr_hush) until the next
+                                ;    sign - 20 s there fires it ('T', 19.10.10.1)
 RRDB_WDOG       equ 60          ; db 1: THE WATCHDOG FIRED (latched for the
-                                ;    bracket's life; its breadcrumbs painted)
+                                ;    bracket's life; its breadcrumbs painted);
+                                ;    2 while it paints
 RRDB_NMOD       equ 61          ; db rows of the module directory
 RRDB_MB         equ 62          ; the mailbox, RRMB_*
 RRDB_TRACE      equ 72          ; dw RRSV_TRACE's last word

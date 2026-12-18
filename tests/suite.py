@@ -5555,7 +5555,11 @@ SOAK = [
         "breadcrumb SCR's FRAME inside its call, row 0 of the paint read back off "
         "the card against TABLES' glyphs, the raw stack rows' IRQ0 frame naming "
         "sc_frame in slot M3's segment (tools/rrwatch.py's decode); a PNG at "
-        "build/reguluswatch-<adapter>.png. RED ARM (`reguluswatch.py red`): the "
+        "build/reguluswatch-<adapter>.png. 19.10.10.1 (the owner's THIRD freeze painted "
+        "nothing in 60 s), on the CGA from forks of B's machine: C. the stop inside a "
+        "disk transfer's window (the count 8000h) fires WT in 19.5-22 s; D. the rate "
+        "hook silenced (rr_hookon 0: the frame loop idles, the note held) fires WH from "
+        "the frame loop in 2.5-4.5 s - neither painted before. RED ARM (`reguluswatch.py red`): the "
         "watchdog latched before the stop paints nothing and is reported. "
         "SKIPS (needs rrwatch) in a tree built with RRWATCH=0",
         needs=("marty", "nasm", "rrwatch"),

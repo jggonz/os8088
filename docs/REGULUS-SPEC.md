@@ -24083,11 +24083,85 @@ breadcrumb `0705`, row 0 read back off the card, the IRQ0 frame naming
 save, a load, a talk, a pause or the demo checks the exclusions too.
 
 **For the owner - when Regulus freezes**: if the top left corner of the
-screen shows five rows of letters and numbers starting `WD`, photograph them
+screen shows five rows of letters and numbers starting `WD` (or `WT`, `WH`:
+19.10.10.1), photograph them
 as sharply as you can (all five rows, every character - an 8 and a B, a 0 and
 a D matter) and send the photo. The machine stays frozen; a reset is still
-the way out. If the corner shows nothing after five seconds, say so: that is
-news too (IRQ0 itself stopped, or the hook never ran).
+the way out. A stop inside a disk transfer paints after 20 seconds, so wait
+that long; if the corner shows nothing after 30 seconds, say so: that is
+news too (IRQ0 itself stopped, or a loop with interrupts off - 19.10.10.1).
+
+#### 19.10.10.1 The THIRD freeze painted nothing: the two blind spots closed (2026-12-18)
+
+The owner's third freeze (docs/FIELD-NOTES.md 74, now on a CGA-colour
+cockpit): bought at VANERAN's surface market, LIFT OFF, I at once - one note
+held, nothing drawn, no key answered, and **the corner stayed blank for 60
+s** on a build that had the watchdog in it (the disk's REGULUS.O88 is
+518e50fe5's spine to the byte - 21 bytes of part-size table apart - so
+`RR_WATCH` 1 and `rr_wdfire` were there). A blank corner is not "the
+watchdog missed a stop": by construction it means one of four things, and
+two of them were holes the 19.10.10 design left open:
+
+1. **A stop inside a disk transfer's window.** `rr_hush` set the count to
+   8000h - "count nothing until the next sign of life" - so a kernel file
+   call or `int 13h` that never came back, or a loop between a HUSH and the
+   next frame, was invisible for ever. And the LIFT OFF *is* a disk write:
+   the run's save on the way out (the owner's REGULUS1.SAV is stamped with
+   the minute of the freeze). Measured on MartyPC's 5150 CGA from the
+   owner's save: the window stands 1.3-1.6+ s after the Esc, so "I at once"
+   lands inside it.
+2. **The rate hook gone silent.** If `rr_hook` stops being called (the
+   kernel's `sch_rhook` skipping it for ever: `[sch_rbusy]`/`[sch_chbusy]`
+   left raised, `[sch_fast]` no longer `SCH_RATE`) or `rr_hookon` is 0,
+   `rr_periods` never grows; the frame loop idles in `fsx_wait` FSXW_FRAME,
+   which still returns at every IRQ0, and zeroes the count at `.frame` each
+   pass. No stage runs, so no SND SERVICE: **the note last keyed holds,
+   nothing is drawn and no key is read - the owner's picture exactly** - and
+   the hook, being the thing that stopped, cannot be the thing that paints.
+3. IRQ0 itself stopped (masked, in service without an EOI, the PIT halted):
+   `fsx_wait` never returns, no Regulus code runs. Nothing in a package can
+   paint that.
+4. A loop at IF = 0. Likewise.
+
+**What was added** (`%if RR_WATCH`, the knob as 19.10.10):
+
+- **'T' - the transfer limit.** The hook keeps counting over a HUSH (the
+  8000h bit stays a marker, not a stop) and fires at 8000h + `RR_WDT` = 728
+  periods (**20.0 s**): far beyond any transfer the game makes (the LIFT OFF
+  save, the longest seen, under 2 s on a 5150) and well inside the owner's
+  60 s. The latch moved from the count's 80h bit to `RRDB_WDOG` itself: 2
+  while it paints, 1 once painted, the hook skipping while it is non-zero.
+- **'H' - the frame loop's own watch.** `.frame`'s idle branch counts its
+  `fsx_wait`s in a row with no period (`rr_wdi`, 2 bytes of bss; zeroed by a
+  frame that had one and at the bracket); at `RR_WDP` (110: 3.0 s of rate
+  IRQ0s) the FOREGROUND calls `rr_wdidle`, which paints at IF = 0 (so the
+  hook cannot paint across it), once. Normally the count never passes 1:
+  every IRQ0 that ends the wait is a rate period the hook counts.
+- Row 0's second letter is the MARK (`rr_wdmk`): **`WD`** a stop the hook
+  saw (as before), **`WT`** one inside a transfer's window, **`WH`** the hook
+  silent - for `WH` rows 1-4 are the frame loop's stack, not an IRQ0 frame,
+  and the last verb reads as returned. `tools/rrwatch.py` decodes all three.
+- A paint with no mode on the card re-arms from zero instead of latching.
+
+So the corner now partitions the freeze: `WD` (a stopped verb), `WT` (a
+stopped transfer), `WH` (the hook dead, IRQ0 alive - a kernel fault or
+`rr_hookon`), and **blank after 20 s = IRQ0 dead or an IF = 0 loop**, which
+is the 86Box snapshot's (docs/86BOX.md) to say.
+
+**Cost.** The spine 16,770 -> 16,835 bytes (+65: the hook's two limits +11,
+`rr_wdidle` +9, the frame loop's count +20, the mark and the re-arm +25) and
++3 bytes of bss; a frame pays nothing new (the idle branch runs only when the
+loop is waiting anyway). `RRWATCH=0` is still byte-identical to the build
+before the watchdog: REGULUS.O88 339,470 bytes cmp'ed equal to 6ce0d1a47's
+`RRWATCH=0` tree.
+
+**Tests**: `regulus-watchdog` C and D, on the CGA from forks of B's starting
+machine (`os88marty.Forks`): the `jmp $` stop with the count poked to 8000h
+once SCR's FRAME is entered fires `WT05 0705 ...` at 20.05-20.21 s; and
+`rr_hookon` poked to 0 fires `WH05 8305 ...` at 3.08-3.13 s. Red before:
+the same legs on 6ce0d1a47's spine - neither fires (25 and 6 guest s). The
+row's SAVE NOW leg now sees F10's HUSH by an exec breakpoint on `rr_hush`
+(the in-place write's 8000h window had become shorter than the poll).
 
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 
