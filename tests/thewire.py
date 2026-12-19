@@ -29,7 +29,10 @@ TWENTY ASSERTIONS.
    and `wr_nodrv` is 0 - which is the whole stack under it (ARP, a handshake,
    a GET, a windowed drain, a close) plus wr_catck having accepted every field.
 2. THE HOST SAW THE REQUEST IT EXPECTED, `GET /wire/catalog.bin HTTP/1.0` with
-   a Host: header, so the path composition and WIRE.CFG both worked.
+   a Host: header, so the path composition and WIRE.CFG both worked, and
+   `Connection: keep-alive` (92.4). The host plays os8088.com's edge: an
+   answer to a request asking to close is followed by a FIN and, 0.5 s
+   later, a reset, which under slirp drops what the guest had not read.
 3. THE LIST IS THE CATALOG. The scroll block's `total` - which is the machine's
    own `wr_count`, written by the painter - is 5.
 4. THE FILTER FILTERS. Clicking `8088/8086` leaves `wr_filter` = 1 and that
@@ -871,6 +874,7 @@ class Server(threading.Thread):
         threading.Thread.__init__(self, daemon=True)
         self.files = files              # path -> bytes
         self.asked = []
+        self.fuse = 0.5                 # hangup(): the edge's reset, shorter
         self.s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         os88qemu.lease_port(PORT)       # (SOAK-PARALLEL.md 17.3)
@@ -912,10 +916,37 @@ class Server(threading.Thread):
                 c.sendall(b"HTTP/1.0 200 OK\r\n"
                           b"Content-Type: application/octet-stream\r\n"
                           b"Content-Length: %d\r\n\r\n" % len(body) + body)
+                self.hangup(c, req)
         except OSError:
             pass
         finally:
             c.close()
+
+    def hangup(self, c, req):
+        """The END os8088.com gives an answer (SPEC.md 92.4): the Cloudflare
+        edge sends its FIN as soon as the body is out, and RESETS the
+        connection about 8.5 s later if the client has not closed its side.
+        Under QEMU's and 86Box's libslirp that reset drops whatever slirp has
+        not yet handed the guest, so a machine slower than the reset loses
+        an archive's tail. `Connection: keep-alive` is the answer: the edge
+        keeps the socket open and the machine closes it after Content-Length.
+        This does the same, on a shorter fuse so the gate's fast guest is
+        still slower than it. tests/muswire.py's host is the same."""
+        if b"\r\nconnection: keep-alive\r\n" in req.lower():
+            c.settimeout(60)
+            while c.recv(4096):         # the machine closes: then we do
+                pass
+            return
+        c.shutdown(socket.SHUT_WR)
+        c.settimeout(self.fuse)
+        try:
+            while c.recv(4096):
+                pass
+            return                      # it closed in time
+        except socket.timeout:
+            pass
+        c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                     struct.pack("ii", 1, 0))  # the close is a RESET
 
 
 # =============================================================================
@@ -1303,6 +1334,10 @@ def main():
                 no("no Host: header in the request")
             if b"User-Agent: os8088 Wire 1.0" not in first:
                 no("no User-Agent: the Wire identifies itself (SPEC.md 92.4)")
+            if b"\r\nConnection: keep-alive\r\n" not in first:
+                no("the request does not ask to be kept alive (SPEC.md 92.4): "
+                   "os8088.com's edge resets a slow reader ~8.5 s after its "
+                   "FIN, and slirp drops the archive's tail with it")
         # --- 2b: ...then the index, whose 404 changes nothing (92.16.4) ----
         second = srv.asked[1] if len(srv.asked) > 1 else b""
         say("then: %r, wr_xn = %d" % (second.split(b"\r\n")[0], w("wr_xn")))

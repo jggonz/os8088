@@ -118,7 +118,7 @@ wr_s_toobig: db 'That answer is too big', 0
 wr_s_nodrv   equ mw_s_nonet
 wr_s_badpic  equ wr_s_lost              ; WK_PIC is never asked for here
 
-; --- the request (SPEC.md 147.2: 92.4's request but for ONE header) ----------
+; --- the request (SPEC.md 147.2: 92.4's request, The Wire's wrtxt.inc) -------
 ; **`Connection: keep-alive`, NOT `close`.** Asked to close, Cloudflare's edge
 ; sends its FIN the moment the body is out and RESETS the socket ~8.5 s later
 ; if we have not closed ours - and under QEMU's and 86Box's libslirp that reset

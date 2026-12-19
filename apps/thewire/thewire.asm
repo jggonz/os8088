@@ -305,8 +305,8 @@ WJ_ADD      equ 2
 WR_HOSTMAX  equ 48
 WR_PFXMAX   equ 32
 WR_PATHMAX  equ WR_PFXMAX + 16  ; a prefix, then 'pkg/' and an 8.3 name
-WR_REQFIX   equ 96              ; wr_s_get 4 + wr_s_http 17 + wr_s_tail 52 =
-                                ; 73, COUNTED and not guessed, with 23 spare
+WR_REQFIX   equ 96              ; wr_s_get 4 + wr_s_http 17 + wr_s_tail 57 =
+                                ; 78, COUNTED and not guessed, with 18 spare
 WR_REQMAX   equ WR_REQFIX + WR_HOSTMAX + WR_PATHMAX
                                 ; DERIVED FROM THE PIECES, brnet.inc's
                                 ; BR_REQMAX and its reason - and the first
