@@ -300,63 +300,7 @@ vx_ident:
     out dx, al                  ; restore PR0A
     or bh, bh
     jnz .wd_rst
-    ; Matched Paradise/WD! Distinguish PVGA1A vs WD90C11 / 30 / 31 via CR31..37
-    mov bp, VX_CH_PARADISE      ; sub 0: PVGA1A
-    mov dx, [vx_crtp]
-    in al, dx
-    push ax                     ; save CRTC index
-    mov al, 0x29
-    out dx, al
-    inc dx
-    in al, dx
-    push ax                     ; save CR29
-    mov al, 0x85                ; unlock PR10..PR17
-    out dx, al
-    dec dx
-    mov al, 0x31
-    out dx, al
-    inc dx
-    in al, dx
-    cmp al, 'W'
-    jne .wd_cpop
-    dec dx
-    mov al, 0x32
-    out dx, al
-    inc dx
-    in al, dx
-    cmp al, 'D'
-    jne .wd_cpop
-    dec dx
-    mov al, 0x36
-    out dx, al
-    inc dx
-    in al, dx
-    mov bl, al
-    dec dx
-    mov al, 0x37
-    out dx, al
-    inc dx
-    in al, dx
-    mov bh, al                  ; BL:BH = '11', '30', or '31'
-    mov ax, 0x100 | VX_CH_PARADISE
-    cmp bx, '11'                ; sub 1: WD90C11
-    je .wd_sub
-    inc ah
-    cmp bx, '30'                ; sub 2: WD90C30 (little-endian: BL='3')
-    je .wd_sub
-    inc ah
-    cmp bx, '31'                ; sub 3: WD90C31
-    jne .wd_cpop
-.wd_sub:
-    mov bp, ax
-.wd_cpop:
-    mov dx, [vx_crtp]
-    pop ax                      ; saved CR29
-    mov ah, al
-    mov al, 0x29
-    out dx, ax
-    pop ax                      ; saved CRTC index
-    out dx, al
+    call .wd_id                 ; Paradise/WD: which one (BP)
 .wd_rst:
     mov dx, VX_GDC_IX
     mov al, 0x0F
@@ -365,7 +309,7 @@ vx_ident:
     mov al, ch
     out dx, al
     or bp, bp
-    jnz .ret_ok
+    jnz .oak_x                  ; (-> .ret_ok, in two short hops)
 
     ; --- 6. Oak OTI-037C / 067 / 077 (port 3DEh index+ID, 3DEh:11h R/W) ------
     mov dx, 0x03DE
@@ -416,6 +360,7 @@ vx_ident:
     mov al, ch
     out dx, al
     or bp, bp
+.oak_x:
     jnz .ret_ok
 
     ; --- 7. Trident TVGA / TGUI (SR0B chip ID + SR0E bit-1 inversion) --------
@@ -664,6 +609,66 @@ vx_ident:
 %endif
 .out:
     mov [vx_chip], bp           ; [vx_chip] and [vx_sub]
+    ret
+
+.wd_id:                         ; Matched Paradise/WD! Distinguish PVGA1A vs
+                                ; WD90C11 / 30 / 31 via CR31..37 (BP)
+    mov bp, VX_CH_PARADISE      ; sub 0: PVGA1A
+    mov dx, [vx_crtp]
+    in al, dx
+    push ax                     ; save CRTC index
+    mov al, 0x29
+    out dx, al
+    inc dx
+    in al, dx
+    push ax                     ; save CR29
+    mov al, 0x85                ; unlock PR10..PR17
+    out dx, al
+    dec dx
+    mov al, 0x31
+    out dx, al
+    inc dx
+    in al, dx
+    cmp al, 'W'
+    jne .wd_cpop
+    dec dx
+    mov al, 0x32
+    out dx, al
+    inc dx
+    in al, dx
+    cmp al, 'D'
+    jne .wd_cpop
+    dec dx
+    mov al, 0x36
+    out dx, al
+    inc dx
+    in al, dx
+    mov bl, al
+    dec dx
+    mov al, 0x37
+    out dx, al
+    inc dx
+    in al, dx
+    mov bh, al                  ; BL:BH = '11', '30', or '31'
+    mov ax, 0x100 | VX_CH_PARADISE
+    cmp bx, '11'                ; sub 1: WD90C11
+    je .wd_sub
+    inc ah
+    cmp bx, '30'                ; sub 2: WD90C30 (little-endian: BL='3')
+    je .wd_sub
+    inc ah
+    cmp bx, '31'                ; sub 3: WD90C31
+    jne .wd_cpop
+.wd_sub:
+    mov bp, ax
+.wd_cpop:
+    mov dx, [vx_crtp]
+    pop ax                      ; saved CR29
+    mov ah, al
+    mov al, 0x29
+    out dx, ax
+    pop ax                      ; saved CRTC index
+    out dx, al
     ret
 
 .ts_at16:                       ; the Attr flip-flop reset (3DAh/3BAh read),

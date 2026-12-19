@@ -1266,13 +1266,7 @@ vx_bkchk:
     mov dx, VX_GDC_IX
     in al, dx
     push ax
-    mov dx, 0x03CC
-    in al, dx                   ; Miscellaneous Output: bit 0 = colour ports
-    mov word [vx_crtp], 0x03D4
-    test al, 1
-    jnz .col
-    mov byte [vx_crtp], 0xB4
-.col:
+    call vx_get_crtp            ; Miscellaneous Output: bit 0 = colour ports
     mov dx, [vx_crtp]
     in al, dx
     push ax
