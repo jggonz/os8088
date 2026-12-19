@@ -97,6 +97,8 @@ again. When you close Music Wire it deletes its song from the RAM disk, and
 gives the memory back if it set up the RAM disk itself and nothing else is
 on it. Files you put on the RAM disk stay there. Tracker keeps playing the
 song it has already read.
+The Ram Disk driver itself stays on until you turn it off on the Drivers
+page or restart.
 
 On a computer without extended memory the song sits in memory twice, once
 on the RAM disk and once in Tracker, so a large song may not fit. Download...

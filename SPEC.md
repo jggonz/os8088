@@ -277224,7 +277224,11 @@ the second, and the toast says the reason.
 from the store and, when it mounted the store (`[mw_mown]`), `RDPV_UNMOUNT`s
 it - refused, and so left alone, when anyone else has put a file there. A
 store it did not mount keeps everything but Music Wire's own file. Tracker
-keeps playing what it already read.
+keeps playing what it already read. **The driver itself stays**: when step 1
+brought `RAMDISK.DRV` up, it stays loaded after the close, because
+`OSAPI_DRV_USE` has no verb that takes a driver down. Its image (5,417 bytes
+plus its bss) is held until the user unticks it on the Drivers page or the
+machine restarts. Only the store's memory goes back.
 
 **What it costs.** On a machine whose store is conventional memory the song
 is in memory twice while Music Wire is open - the store and Tracker's claim

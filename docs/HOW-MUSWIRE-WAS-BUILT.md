@@ -276,3 +276,18 @@ gives the store back; a 900,000-byte song is refused before any fetch; a
 store holding a user's Download... is refused as full and survives the
 close; without the driver Play refuses and fetches nothing. B: holds only
 the one song step 4 downloaded.
+
+**On kern_mega and every face.** On native 86Box under kern_mega, Play
+loaded song A into the RAM disk byte-identical, and Tracker played it
+(`shots/mega-mem-2-playing.png`). B loaded under the bar, closing gave the
+store back, and both refusals held. The row still counts failures there,
+listed in MUSWIRE-MEMPLAY-PLAN's M7. Two of them, the B: checks and step 16,
+fail the same way on main's own row, because the kern_mega launcher does
+not boot the row's patched disks. The other is a read of Tracker's state
+that comes back wrong while the screen shows the module playing.
+`--video <kind>` now also takes the loading and playing faces, so the
+compact face's Store: chooser is clicked round to Demo Style. CGA, EGA and
+Hercules each loaded B into memory and played it
+(`shots/<kind>-mem-1-loading.png`, `shots/<kind>-mem-2-playing.png`).
+The RAM disk driver itself stays loaded after Music Wire closes, because no
+OS call takes a driver down; the spec and the manual now say so.

@@ -81,15 +81,27 @@ OS memory hand-off or Tracker streaming through HTTPFS.
 - [ ] **M7 XT and kern_mega.** The XT (MartyPC or 86Box) plays a song from
   memory; kern_mega passes the row on 86Box. *Evidence:* timings, the
   kern_mega log.
-  *Open (2026-12-18):* not run. MartyPC has no network card (§72.9), so the
-  XT leg needs 86Box at XT speed with an NE2000; kern_mega's leg needs a
-  native 86Box (`OS88_MEGA=1 OS88_MEGA_EMU=86box`, as §6 of the diary ran
-  the row before this change), and no worktree on this host has one built:
-  the Linux 86Box in Docker would reach the container, not the host's
-  fixture server. The code side is checked: the new Music Wire code never
-  adds to a segment (claims and the driver's segment are used as answered),
-  and the row's new reads go through `readseg`, which is `os88qemu.lin`, a
-  selector's base under kern_mega.
+  *kern_mega (2026-12-18), native arm64 86Box
+  (`OS88_MEGA=1 OS88_MEGA_EMU=86box`): the product works.* Song A was
+  loaded into the RAM disk store and checked byte-identical. Tracker played
+  it, 28 s in, with `MEMPLAY A` on its display
+  (`docs/muswire/shots/mega-mem-2-playing.png`). B loaded under the bar
+  (`Loading 27K of 59K`). Closing Music Wire unmounted the store. The 879K
+  song was refused with `Too big to play from memory`, and a store holding
+  someone else's file got `The RAM disk is full`, with no fetch in either
+  case. *The row still reports 8 failures there, none of them the
+  product's:*
+  - The four "Tracker did not load" lines come from the row reading
+    `trk_modseg` as 0 and the same unreadable title bytes each time, while
+    the screen shows the module playing. Why that read goes wrong under
+    kern_mega isn't known yet; step 7's read of the same symbol passes.
+  - The B: lines (step 7's volume and the host-side `B: holds []`) and step
+    16 fail the same way on origin/main's own row
+    (`~/Repos/os8088-mwdesk`, 135 s, 1 failure). Under kern_mega the
+    86Box launcher does not boot the row's patched RUNDIR disks, so neither
+    the B: image nor the renamed driver is the one the row checks.
+  *XT: not run.* MartyPC has no network card (§72.9), and 86Box cannot be
+  driven with keys or by the row at XT speed.
 
 ## 3. Verification schedule
 

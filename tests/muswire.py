@@ -96,6 +96,8 @@ ROW_RATED = 3                           # Top Rated: an EMPTY page 1 of 2
 TITLE_H = 18
 CH_SAVE, CH_DRIVE = 0, 2
 VOL_B = 1
+MWL_COMPACT = 2                         # muswire.asm's compact layout...
+MW_CBARH, MW_CSTX1, MW_CSTX2 = 14, 264, 441   # ...its band and Store: chooser
 
 
 _T0 = time.time()
@@ -376,7 +378,8 @@ def main():
 
     if not a.video and not a.live:
         os88fixture.need(SYSIMG, "build/muswiredata.img", "build/muswire.o88")
-        boot_imgs()
+    if not a.live:                      # --video too: its Play from memory
+        boot_imgs()                     # shots start with no store
     shutil.copyfile(os88build.at("build/muswiredata.img"), DATIMG)
     sym = mapsyms()
     served, top1, top2, chip, srch, mod, mems = fixture()
@@ -391,7 +394,7 @@ def main():
         sys.exit(1 if fails else 0)
 
     inst = os88qemu.make_test("ETHER=1", "TESTIMG=" + (
-        SYSIMG if a.video or a.live else MEMIMG), "TESTAPPS=" + DATIMG)
+        SYSIMG if a.live else MEMIMG), "TESTAPPS=" + DATIMG)
     thewire.SOCK = inst.sock
     m = thewire.Qemu(inst.sock)
     mo = thewire.Mouse()
@@ -471,6 +474,10 @@ def main():
         if a.video:
             alone(m, mo, ww, settle)
             look(m, a.video, shot, w, b, got_info, srv, settle)
+            ctx = Ctx(m, mo, srv, b, w, press, got_info, idle, lcdmsg,
+                      settle, shot, no, mems)
+            ctx.ww = ww
+            look_mem(ctx, a.video)
             return
         if a.live:
             live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle,
@@ -850,9 +857,21 @@ class Ctx(object):
         self.mo.click((r[0] + r[2]) // 2, (r[1] + r[3]) // 2)
 
     def demo(self):
-        """Demo Style: the five Play-from-memory songs"""
+        """Demo Style: the five Play-from-memory songs - its source row, or
+        on the compact face (CGA, Hercules) the Store: chooser clicked
+        round to it (mw_cycle, one source a click)"""
         m = self.m
-        self.mo.click(*srcrow(m, self.mo, self.w, self.b, ROW_DEMO))
+        if self.b("mw_lay")[0] == MWL_COMPACT:
+            for _ in range(40):
+                if self.b("mw_src")[0] == ROW_DEMO:
+                    break
+                was = self.b("mw_src")[0]
+                self.mo.click(self.w("mw_ox") + (MW_CSTX1 + MW_CSTX2) // 2,
+                              self.w("mw_oy") + MW_CBARH // 2)
+                os88qemu.acted(m, lambda: self.b("mw_src")[0] != was,
+                               secs=5, what="the Store: chooser")
+        else:
+            self.mo.click(*srcrow(m, self.mo, self.w, self.b, ROW_DEMO))
         os88qemu.acted(m, lambda: self.w("mw_n") == 5 and self.got_info(),
                        secs=15, what="Demo Style")
         if self.w("mw_n") != 5:
@@ -1184,6 +1203,23 @@ def look(m, kind, shot, w, b, got_info, srv, settle):
                    and len(srv.asked) > n0, secs=15, what="the search")
     settle(m)
     shot("%s-3-search" % kind)
+
+
+def look_mem(c, kind):
+    """--video: Play from memory's two faces (147.11) - the song loading
+    into the RAM disk, and Tracker playing it from there"""
+    m = c.m
+    c.demo()
+    c.srv.slow.add("/music/v1/get?id=%d" % MEMB)
+    c.select(1)
+    c.play()
+    os88qemu.acted(m, lambda: c.b("mw_mem")[0] == 1 and int.from_bytes(
+        c.b("wr_got", 4), "little") >= 24000, secs=30, what="B loading")
+    c.settle(m)
+    c.shot("%s-mem-1-loading" % kind)
+    if c.tracker("MEMPLAY B"):
+        c.settle(m)
+        c.shot("%s-mem-2-playing" % kind)
 
 
 def live_fetched(m, w, got_info, idle, lcdmsg, settle, what, secs=60):
