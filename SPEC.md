@@ -185669,9 +185669,28 @@ Request, exactly:
 GET /wire/<file> HTTP/1.0\r\n
 Host: <host>\r\n
 User-Agent: os8088 Wire 1.0\r\n
-Connection: close\r\n
+Connection: keep-alive\r\n
 \r\n
 ```
+
+**Why keep-alive.** Asked to close, Cloudflare's edge sends its FIN as soon as
+the body has left it and **resets** the socket about 8.5 s later if the
+client has not closed its side (measured against os8088.com, 2026-12-19:
+`XMASTREE.WPK`, 860 KB, was out in 0.5 s and reset at 9.5 s with 560 KB
+unread; a 348 KB Music Wire module reset at 9.0 s with 188 KB unread). A real
+card never sees the difference - its small window holds the edge back until
+the last bytes - but under QEMU's and 86Box's libslirp the host socket takes
+the whole body at once, and slirp answers the reset by dropping the guest's
+connection and every byte it has not yet passed on. An XT drains an archive
+at a few KB a second, so a big download died with `The Wire stopped
+answering`. Kept alive, the edge sends no FIN and waits: **the machine closes
+the socket itself** once `Content-Length` bytes are in (`wr_finish`), and on
+every failure. The request is still HTTP/1.0, so the answer is never chunked;
+os8088.com answers every Wire path (`catalog.bin`, `wire.idx`, a `.CAT`, a
+`.PIC`, an `.O88`, a `.WPK` and an R2 clip) with a `Content-Length`. A server
+that ignores the header and closes is read exactly as before.
+`tests/thewire.py`'s host plays the edge: an answer to a request asking to
+close is followed by a FIN and, 0.5 s later, a reset.
 
 The reply is read a header LINE at a time into a 32-byte buffer rather than
 through the browser's four-state CR-LF-CR-LF machine (§71): the Wire needs
@@ -185684,7 +185703,8 @@ scan, done once on a complete line.
 - **`Content-Length` is required.** It bounds the body, drives the progress
   figure, and its absence is `The Wire did not answer (0)`. A body longer than
   its claim is truncated and the transfer marked failed.
-- **No chunked decoding, no redirects, no keep-alive.** A 3xx or a 4xx is
+- **No chunked decoding, no redirects, no second request on a socket.**
+  Keep-alive only keeps the server from closing first. A 3xx or a 4xx is
   reported as `The Wire did not answer (NNN)` with the body discarded.
 - One socket at a time. `NETE_BUSY` is an ordinary answer and is retried next
   pass, never a failure (`drivers/net/netpkg.inc`).
@@ -276887,24 +276907,12 @@ is a Wire program (147.10): it is on no OS disk.
 
 ### 147.2 The HTTP profile
 
-§92.4's request (`User-Agent: os8088 Wire 1.0`) **but for one header,
-`Connection: keep-alive` where §92.4 says `close`**, and §92.4's rules for
-the reply: `Content-Length` required, no chunking, no redirect, one socket.
-The machine closes the socket itself once `Content-Length` bytes are in.
-
-**Why keep-alive.** Asked to close, Cloudflare's edge sends its FIN as soon as
-the body has left it and **resets** the socket about 8.5 s later if the
-client has not closed its side (measured against os8088.com, 2026-12-19: a
-348 KB module was out in 0.5 s and reset at 9.0 s with 188 KB still unread).
-A real card never sees the difference - its small window holds the edge back
-until the last bytes - but under QEMU's and 86Box's libslirp the host socket
-takes the whole body at once, and slirp answers the reset by dropping the
-guest's connection and every byte it has not yet passed on. An XT drains a
-module at a few KB a second, so the download died with `Music Wire stopped
-answering`. Kept alive, the edge sends no FIN and waits for the machine.
-The request is still HTTP/1.0, so the answer is still never chunked.
-`tests/muswire.py`'s host plays the edge: an answer to a request asking to
-close is followed by a FIN and, 0.5 s later, a reset.
+§92.4's request (`User-Agent: os8088 Wire 1.0`, `Connection: keep-alive`)
+and §92.4's rules for the reply: `Content-Length` required, no chunking, no
+redirect, one socket. The machine closes the socket itself once
+`Content-Length` bytes are in. Music Wire found the reason first (a module
+cut short on an XT under slirp) and §92.4 gives it. `tests/muswire.py`'s
+host plays the edge the way `tests/thewire.py`'s does.
 
 Three GETs, every parameter ASCII:
 

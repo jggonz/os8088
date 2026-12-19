@@ -1341,9 +1341,9 @@
   "sources": [
    "apps/thewire"
   ],
-  "stamped": "d8cca7ea7",
-  "strings": "691baa84159082ee",
-  "why": "Documented Add to Disk Sticky App placement into STIKAPPS and skipped desktop shortcut prompt (SPEC.md 92.17.3)"
+  "stamped": "25d24d6bc",
+  "strings": "f8d91207c406b7e4",
+  "why": "wrtxt.inc's request header (Connection: keep-alive for close) and comments in wrhttp.inc/thewire.asm: nothing a user reads or does changes; the page says nothing about the HTTP request"
  },
  "THMPAL_DRV": {
   "sources": [

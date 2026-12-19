@@ -163,10 +163,18 @@ wr_abdate:   db 'Catalog: ????????', 0
 WR_ABDATEO   equ 9                              ; where those eight start
 
 ; --- the request, composed by wr_req (SPEC.md 92.4) --------------------------
+; **`Connection: keep-alive`, NOT `close`.** Asked to close, Cloudflare's edge
+; sends its FIN the moment the body is out and RESETS the socket ~8.5 s later
+; if we have not closed ours - and under QEMU's and 86Box's libslirp that reset
+; throws away every byte slirp has not yet handed us. An XT drains an archive
+; at a few KB a second, so a big one lost its tail ('The Wire stopped
+; answering'). Kept alive, the edge waits for US: wr_finish closes the socket
+; at Content-Length, which 92.4 requires of every answer. Still HTTP/1.0, so
+; the body is never chunked. Music Wire's mwtxt.inc says the same (147.2).
 wr_s_get:    db 'GET ', 0
 wr_s_http:   db ' HTTP/1.0', 13, 10, 'Host: ', 0
 wr_s_tail:   db 13, 10, 'User-Agent: os8088 Wire 1.0', 13, 10
-             db 'Connection: close', 13, 10, 13, 10, 0
+             db 'Connection: keep-alive', 13, 10, 13, 10, 0
 wr_s_clen:   db 'content-length:', 0            ; matched case-blind
 wr_p_pkg:    db 'pkg/', 0
 wr_p_pic:    db 'pic/', 0
