@@ -622,3 +622,47 @@ and a right slide. The car crosses the line first on step 301, after
 both jumps, without touching another car, the verge or the rail.
 The 8086 test also checks that a rocket flies along the nose when the
 car is moving diagonally. The old build fails the sideways velocity check.
+
+For the [side-by-side replay](https://github.com/user-attachments/assets/075bcb0b-8969-4da1-9cae-e02a015f3528)
+we drove the first right turn a little deeper than in the lap above.
+Both QEMU runs used the same keys on every step from the grid. Hold
+Up for 57 steps, Down and Right for six, Up and Right for two, then
+Up for two. Correct with Up and Left for four and accelerate out.
+
+At step 65 both Firebirds point south and both speed settings read
+74/16 pixels per step. The angle between the nose and measured velocity
+is 7 degrees on the old build and 40 degrees with the new tyres.
+Four steps later the old line clips the orange car. The sliding car
+clears it and takes the lead on exit.
+
+| Before, QEMU | Brake drifting, QEMU |
+| --- | --- |
+| ![Firebird before turn exit](https://github.com/user-attachments/assets/95b4ee35-49a4-41c0-9539-8b90aee0a334) | ![Firebird carrying speed across the bend](https://github.com/user-attachments/assets/2800b05e-83b2-453c-9c21-8de0706a9da7) |
+
+The [full lap](https://github.com/user-attachments/assets/f6617227-2143-44ed-a978-61d9e5e47d6d)
+and [BMW night drive](https://github.com/user-attachments/assets/9f66021b-3415-49fd-adbf-c3b6b9f1a6c9)
+play at normal speed with guest audio. Watch the headlights as the
+BMW changes direction on Afterhours V8. The lights follow the nose
+while the rear tyres are still sliding.
+
+The first color CGA run showed why the HUD needed a separate check.
+Smooth scrolling could leave the old status on screen through a
+whole slide. The renderer now remembers which of three states it drew
+(grip, DRIFT or AIR) and updates the strip when that changes.
+
+We measured the first bend under keyboard control on MartyPC's
+4.77 MHz 5150. These short samples include the start from rest.
+The physics clock kept running when a display missed a frame.
+
+| Display | Guest seconds | Frames/s | Physics steps/s |
+| --- | ---: | ---: | ---: |
+| Color CGA | 4.256 | 16.92 | 18.33 |
+| Monochrome CGA | 4.298 | 17.91 | 18.15 |
+| Hercules | 4.297 | 15.13 | 18.15 |
+
+Color CGA uses 65,015 bytes including BSS. The 360 KB disk grew from
+299 to 300 of 354 clusters. All four disk sizes and seven Wire archives
+built. All eight Volt checks passed, including a cold boot of color CGA.
+[PR #503](https://github.com/jggonz/os8088/pull/503) has the captures
+from each display and the verification commands. These runs used
+emulators. Physical hardware remains untested.
