@@ -142,3 +142,15 @@ See [the conversion and playback notes](../HOW-VOLT-WAS-BUILT.md#optional-menu-r
 - [x] Measure active XT play, check all four disk sizes and Wire archives,
   run the Volt and heap checks, kernel budgets and full suite. Record
   gameplay with guest PCM and FM together and verify the clips for the pull request.
+
+## Brake drifting
+
+- [x] Map the shared fixed step, key map, tyre marks, sound and HUD.
+  Set the player controls and slide limits in §145.
+- [ ] Brake into a bend, carry speed past turn-in and straighten up or
+  countersteer. Compare the same inputs with the original physics. Check
+  normal grip, impacts, terrain, jumps, rockets and a player-driven lap.
+- [ ] Read the slide on all four displays. Check the HUD and VGA tyre
+  marks, capture keyboard drives with sound, measure XT play, run the
+  Volt rows, disk builds, budgets and full gate. Record the results in
+  the [diary](../HOW-VOLT-WAS-BUILT.md).

@@ -276610,7 +276610,13 @@ starts the race. Escape returns to the title. D demonstrates with the
 current choice. The choice persists until the package closes. Each car
 specifies a speed ceiling, acceleration per step and off-road ceiling in
 sixteenths of a pixel per tick. These are game settings.
-Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
+Up accelerates. Down brakes, including while Up is held. Left and Right
+steer. At 3 pixels per step or faster on dry road, braking into a turn
+lets the rear slide out. The nose turns ahead of the direction of travel
+by up to 45 degrees. Release the turn to regain grip or countersteer
+to catch the slide sooner. Space fires along the nose. P pauses. Escape
+backs out. The HUD shows DRIFT during a slide and AIR during a jump.
+Straight braking, low-speed turns, rivals and the demo retain normal grip.
 Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
 The four built-in 768×512 courses are Dock Run, Ridge Cut, Pine Pass and
 Neon Bay. Ferry Point GT, Afterhours V8 and Washout Rally ship in
