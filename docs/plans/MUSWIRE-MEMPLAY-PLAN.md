@@ -81,6 +81,15 @@ OS memory hand-off or Tracker streaming through HTTPFS.
 - [ ] **M7 XT and kern_mega.** The XT (MartyPC or 86Box) plays a song from
   memory; kern_mega passes the row on 86Box. *Evidence:* timings, the
   kern_mega log.
+  *Open (2026-12-18):* not run. MartyPC has no network card (§72.9), so the
+  XT leg needs 86Box at XT speed with an NE2000; kern_mega's leg needs a
+  native 86Box (`OS88_MEGA=1 OS88_MEGA_EMU=86box`, as §6 of the diary ran
+  the row before this change), and no worktree on this host has one built:
+  the Linux 86Box in Docker would reach the container, not the host's
+  fixture server. The code side is checked: the new Music Wire code never
+  adds to a segment (claims and the driver's segment are used as answered),
+  and the row's new reads go through `readseg`, which is `os88qemu.lin`, a
+  selector's base under kern_mega.
 
 ## 3. Verification schedule
 
