@@ -5741,10 +5741,13 @@ cp_vid_rows:
 ; cp_vid_vxlabel - the VESA row's label, composed: 'Vesa ' then the class the
 ;                  settings file asks for, else the mode running when the
 ;                  display is the VESA one, else 'auto' (SPEC.md 120.6)
-; clobbers: ax, bx, cx, dx (flags); DI, the painter's pane left, is kept
+; clobbers: ax, bx, cx, dx (flags); DI, the painter's pane left, and ES kept
 ; -----------------------------------------------------------------------------
 cp_vid_vxlabel:
     push di
+    push es
+    CP_ESIMG                    ; ES:DI = the label, in the image: every
+    cld                         ; character below is one stosb
     mov di, cp_vvesa_buf + 5    ; past 'Vesa '
     mov cl, [drv_cfg+CFG_VE]
     or cl, cl
@@ -5792,28 +5795,30 @@ cp_vid_vxlabel:
     call .dec                   ; B
     jmp short .end
 .auto:
-    CSDO_ON
-    mov word [CSEG di], 'au'
-    mov word [CSEG di+2], 'to'
-    CSDO_OFF
-    add di, 4
+    mov ax, 'au'
+    stosw
+    mov ax, 'to'
+    stosw
 .end:                           ; ...padded with spaces to the LONGEST label,
-    cmp di, cp_vvesa_buf + 16   ; so a shorter one erases the longer one it
-    jae .nul                    ; replaces on the row (the run draws its
-    CSDO mov byte [CSEG di], ' ' ; ground under a space; it draws nothing
-    inc di                      ; past its NUL)
-    jmp short .end
+    mov al, ' '                 ; so a shorter one erases the longer one it
+.pad:                           ; replaces on the row (the run draws its
+    cmp di, cp_vvesa_buf + 16   ; ground under a space; it draws nothing
+    jae .nul                    ; past its NUL)
+    stosb
+    jmp short .pad
 .nul:
-    CSDO mov byte [CSEG di], 0
+    mov al, 0
+    stosb
+    pop es
     pop di
     ret
-; .decx - .dec and then the 'x' (kern_mega size pass 3: one CSDO for two)
+; .decx - .dec and then the 'x'
 .decx:
     call .dec
-    CSDO mov byte [CSEG di], 'x'
-    inc di
+    mov al, 'x'
+    stosb
     ret
-; .dec - AX in decimal at CS:DI, no leading zeros; DI past it
+; .dec - AX in decimal at ES:DI, no leading zeros; DI past it
 .dec:
     push bx
     push cx
@@ -5830,8 +5835,7 @@ cp_vid_vxlabel:
 .e:
     pop ax
     add al, '0'
-    CSDO mov [CSEG di], al
-    inc di
+    stosb                       ; ES:DI, the image (cp_vid_vxlabel's head)
     loop .e
     pop dx
     pop cx
@@ -6774,7 +6778,7 @@ cp_tick_x:
     jc .out
     mov bx, [di+I_WIN]
     mov bp, wm_clip_set         ; THE PANEL'S CLIP, not wm_obscured's refusal:
-    call KERNEL_SEG:cw_mem_disp ; a live view keeps moving under a window that
+    call sd_disp                ; a live view keeps moving under a window that
     jc .out                     ; overlaps it. CF = 1 hidden, or a saver
     call cp_origin
     add di, CP_RX               ; DI = pane left, BP = pane top
@@ -6792,7 +6796,11 @@ cp_tick_x:
     test byte [bx+W_FLAGS], 2   ; visible?
     jz .out
     mov bp, wm_obscured
+%ifdef KERN_BIG
+    call sd_disp                ; (kern_small's packed file packs the far
+%else                           ; call better: measured +1 for -2 image)
     call KERNEL_SEG:cw_mem_disp
+%endif
     jc .out
     call cp_origin
     add di, CP_RX               ; DI = pane left, BP = pane top
@@ -8543,7 +8551,6 @@ cp_drv_mempar:
 ; (SPEC.md 62.9.10.1), so its row prices the driver and says '+' for the rest.
 ; -----------------------------------------------------------------------------
 cp_drv_memstr:
-    ; STKBALANCE-LOOP: one digit pushed a turn and the second loop pops them; the count is in CX
     call kentm_bp
     mov [cp_dmplus], ah         ; the flag rides bit 15, out of the way of the
     and ah, 0x7F                ; divide below
@@ -8557,21 +8564,11 @@ cp_drv_memstr:
     inc di                      ; the cost and not a reading
     shr ax, 1                   ; ...counted in HALF-KB, because an image is
     sbb si, si                  ; claimed to 512 bytes (50.2.1): SI = -1 for
-    mov bx, 10                  ; a half, which is a '.5' before the 'K'
-    xor cx, cx
-.dv:
-    xor dx, dx
-    div bx                      ; AX = the quotient, DX = one digit
-    push dx
-    inc cx
-    or ax, ax
-    jnz .dv                     ; a zero figure still emits one '0'
-.em:
-    pop ax
-    add al, '0'
-    mov [di], al
-    inc di
-    loop .em
+                                ; a half, which is a '.5' before the 'K'
+    mov bp, fm_utoa             ; the figure in decimal: the KERNEL's
+    call sd_disp                ; formatter (a zero still emits one '0'),
+                                ; DI past it - and on the NUL it leaves, which
+                                ; the tail below writes over. SI kept
     or si, si
     jz .whole
     mov word [di], '.5'
@@ -9729,7 +9726,7 @@ cp_vidnam:  dw cp_s_vvga, cp_s_vherc, cp_s_vcga, cp_s_vega, cp_vvesa_buf
 cp_vvesa_buf: db 'Vesa '         ; ...and the FIFTH is COMPOSED (SPEC.md 120.6):
             times 12 db 0        ; 'Vesa 1024x768x16' at the longest, space-
                                 ; padded to that length, written by
-                                ; cp_vid_vxlabel through CS before the rows
+                                ; cp_vid_vxlabel through ES before the rows
                                 ; are drawn
     VXC_TABLES                  ; vxc_x8tab / vxc_y8tab, the class's four
                                 ; widths and heights (vxabi.inc, one source
