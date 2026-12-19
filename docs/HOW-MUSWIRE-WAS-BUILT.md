@@ -182,3 +182,17 @@ link record took it from 3,572 to 3,697 bytes, 7 to 8 clusters. ETHER.DRV
 clusters. The cable's machines are the XTs that boot the 360KB system disk,
 which shows no icon anyway, so the link is ETHER.DRV's alone (`WZ_MUSIC`),
 and NET.DRV is byte-identical to main again.
+
+## 6. kern_mega
+
+kern_mega runs the same `MUSWIRE.O88` (it is not one of `$(MEGAPKGS)`): the
+package reaches memory only through the segments its claims answer, never
+by adding paragraphs, so a selector is as good as a segment to it. The
+package's own row ran on kern_mega on 86Box (`OS88_MEGA=1
+OS88_MEGA_EMU=86box`, an NE2000 on 86Box's slirp) and passed every assertion
+in 207 s: list, info, a 116,085-byte download byte-identical on B:, Play
+opening Tracker, the library, and the no-network face. The 86Box was a
+native arm64 build of the tree's pinned, patched source (`tools/86box/
+build.sh` with `CMAKE_PREFIX_PATH=/opt/homebrew/opt/qt@5`, Homebrew's Qt 5
+being keg-only); on macOS it lands as an `.app`, so `OS88_86BOX` names the
+binary inside the bundle and its `.patches` record was written beside it.
