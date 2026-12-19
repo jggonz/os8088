@@ -9960,10 +9960,18 @@ $(BUILD)/thewire.mod.bin: $(BUILD)/thewire.o88 ;
 $(BUILD)/mwicon.inc: docs/muswire/design/muswire-icon-16.png tools/os88mwicon.py | $(BUILD)
 	python3 tools/os88mwicon.py $< -o $@
 
+# Every other picture - the stars, the source icons, the transport disks,
+# the magnifier and the strip's 32x32 note - is tools/os88mwart.py's (the
+# retro-face method), checked by its own selfcheck first.
+$(BUILD)/mwart.inc: docs/muswire/design/muswire-icon-32.png tools/os88mwart.py tools/os88cdart.py | $(BUILD)
+	python3 tools/os88mwart.py --selfcheck --icon32 $<
+	python3 tools/os88mwart.py --icon32 $< --out $@
+
 $(BUILD)/muswire.bin: apps/muswire/muswire.asm apps/muswire/mwdraw.inc \
                       apps/muswire/mwact.inc apps/muswire/mwnet.inc \
                       apps/muswire/mwtxt.inc apps/thewire/wrhttp.inc \
-                      $(BUILD)/mwicon.inc apps/os88api.inc apps/os88ui.inc \
+                      $(BUILD)/mwicon.inc $(BUILD)/mwart.inc \
+                      apps/os88api.inc apps/os88ui.inc \
                       apps/os88sock.inc apps/os88wseq.inc \
                       drivers/net/netpkg.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I drivers/net/ -I $(BUILD)/ \

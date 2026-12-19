@@ -84,7 +84,6 @@ MOD = os.path.join(ROOT, "apps", "tracker", "beverly.mod")
 
 WS_DONE, WS_FAIL = 7, 8                 # muswire.asm's WS_*, The Wire's
 MWB_DL, MWB_PLAY, MWB_PREV, MWB_NEXT = 3, 4, 5, 6
-MW_BARH, MW_RP = 44, 10                 # muswire.asm's geometry
 ROW_CHIP, ROW_LIB = 8, 26               # mwtxt.inc's source rows
 DLID = 777001                           # the song the download fetches
 BADID = 500300                          # ...and the one /get answers 415
@@ -266,7 +265,8 @@ def mapsyms(path="build/muswire.map", check=True):
         return out
     for want in ("mw_n", "mw_sel", "mw_page", "mw_lib", "mw_iok", "mw_dl",
                  "mw_nodrv", "mw_grey", "mw_rects", "mw_ox", "mw_oy",
-                 "wr_state", "wr_msg", "mw_stop", "mw_have", "mw_lay"):
+                 "wr_state", "wr_msg", "mw_stop", "mw_have", "mw_lay",
+                 "mw_hy", "mw_rp", "mw_srows", "mw_ssb"):
         if want not in out:
             sys.exit("muswire: %s is not in build/muswire.map" % want)
     return out
@@ -289,7 +289,14 @@ def main():
                          "repointed, live lists, a live download and Play")
     a = ap.parse_args()
     global SYSIMG
-    if a.live:
+    if a.video:
+        knobs = ("VIDEO=" + a.video,) + (("HERCSEG=0x%X" % HERCSEG,)
+                                         if a.video == "herc" else ())
+        t = os88build.tree(*knobs, targets=(
+            "muswire.img", "muswiredata.img", "muswire.o88")).apply()
+        SYSIMG = t.img("muswire.img")
+        say("tree %s" % t)
+    if a.live:                          # (after --video: its tree's disk)
         img = open(os88build.at(SYSIMG), "rb").read()
         was, now = b"10.0.2.2:%d/wire/\n" % PORT, \
             b"10.0.2.2:%d/wire/\n" % a.live
@@ -298,13 +305,6 @@ def main():
                      "disk's WIRE.CFG")
         SYSIMG = os.path.join(os88qemu.RUNDIR, "muswirelive.img")
         open(SYSIMG, "wb").write(img.replace(was, now))
-    if a.video:
-        knobs = ("VIDEO=" + a.video,) + (("HERCSEG=0x%X" % HERCSEG,)
-                                         if a.video == "herc" else ())
-        t = os88build.tree(*knobs, targets=(
-            "muswire.img", "muswiredata.img", "muswire.o88")).apply()
-        SYSIMG = t.img("muswire.img")
-        say("tree %s" % t)
     fails = []
     t0 = time.time()
 
@@ -401,12 +401,17 @@ def main():
                [rect(k) for k in range(7)]))
         if os.environ.get("MUSWIRE_DEBUG"):
             return
+        if a.video and a.live:
+            alone(m, mo, ww, settle)
+            live_look(m, a.video, shot, w, got_info, idle, lcdmsg, settle)
+            return
         if a.video:
+            alone(m, mo, ww, settle)
             look(m, a.video, shot, w, b, got_info, srv, settle)
             return
         if a.live:
             live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle,
-                 no)
+                 no, ww)
             return
         p = srv.paths()
         say("host saw: %s" % p[:3])
@@ -451,9 +456,7 @@ def main():
 
         # --- 3b: an EMPTY page is not the end (146.3) ----------------------
         n0 = len(srv.asked)
-        ox, oy = w("mw_ox"), w("mw_oy")
-        mo.click(ox + 40, oy + MW_BARH + (ROW_RATED - w("mw_stop")) * MW_RP
-                 + 4)
+        mo.click(*srcrow(m, mo, w, b, ROW_RATED))
         os88qemu.acted(m, lambda: idle() and w("mw_pages") == 2
                        and "/music/v1/list?src=topscore&p=1"
                        in srv.paths(n0), secs=15, what="Top Rated page 1")
@@ -476,9 +479,7 @@ def main():
 
         # --- 4: a genre -----------------------------------------------------
         n0 = len(srv.asked)
-        ox, oy = w("mw_ox"), w("mw_oy")
-        y = oy + MW_BARH + (ROW_CHIP - w("mw_stop")) * MW_RP + 4
-        mo.click(ox + 40, y)
+        mo.click(*srcrow(m, mo, w, b, ROW_CHIP))
         os88qemu.acted(m, lambda: w("mw_n") == 7 and got_info(), secs=15,
                        what="Chiptune")
         if "/music/v1/list?src=genre&p=1&q=54" not in srv.paths(n0):
@@ -574,9 +575,7 @@ def main():
 
         # --- 8: LIBRARY > Downloaded ---------------------------------------
         raise_win(m, mo, ww, w)
-        ox, oy = w("mw_ox"), w("mw_oy")
-        y = oy + MW_BARH + (ROW_LIB - w("mw_stop")) * MW_RP + 4
-        mo.click(ox + 40, y)
+        mo.click(*srcrow(m, mo, w, b, ROW_LIB))
         os88qemu.acted(m, lambda: b("mw_lib")[0] == 1 and w("mw_n") >= 1,
                        secs=15, what="the library")
         if b("mw_lib")[0] != 1 or w("mw_n") < 1:
@@ -593,8 +592,7 @@ def main():
         # inside the claim, so it is the LENGTH rule that refuses it --------
         srv.broken.add("/music/v1/list?src=genre&p=1&q=54")
         n0 = len(srv.asked)
-        mo.click(ox + 40, oy + MW_BARH + (ROW_CHIP - w("mw_stop")) * MW_RP
-                 + 4)
+        mo.click(*srcrow(m, mo, w, b, ROW_CHIP))
         os88qemu.acted(m, lambda: idle() and len(srv.asked) > n0
                        and "not understood" in lcdmsg(),
                        secs=15, what="the refusal")
@@ -638,6 +636,24 @@ def main():
     say("muswire: all passed")
 
 
+def srcrow(m, mo, w, b, row):
+    """Where to click source row `row` - scrolled into view first with the
+    source list's own bar when it has one (16-pixel rows on VGA leave 17
+    of the 27 visible)."""
+    for _ in range(40):
+        stop, n = w("mw_stop"), w("mw_srows")
+        if stop <= row < stop + n:
+            break
+        sb = [u16(b("mw_ssb", 8), 2 * i) for i in range(4)]
+        y = sb[3] - 4 if row >= stop + n else sb[1] + 4
+        mo.click((sb[0] + sb[2]) // 2, y)
+        os88qemu.acted(m, lambda: w("mw_stop") != stop, secs=5,
+                       what="the source list scrolling")
+    rp = w("mw_rp")
+    return (w("mw_ox") + 40,
+            w("mw_oy") + w("mw_hy") + (row - w("mw_stop")) * rp + rp // 2)
+
+
 def look(m, kind, shot, w, b, got_info, srv, settle):
     """--video: the faces, for docs/muswire/shots/. No assertion is made
     here that the full run does not make; this only photographs."""
@@ -658,19 +674,42 @@ def look(m, kind, shot, w, b, got_info, srv, settle):
     shot("%s-3-search" % kind)
 
 
-def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no):
+def live_fetched(m, w, got_info, idle, lcdmsg, settle, what, secs=60):
+    """Wait out a live fetch: started, then settled with its first song's
+    MWI1 (or an empty page)."""
+    os88qemu.acted(m, lambda: w("mw_pages") == 0 or not idle(), secs=5,
+                   what=what + " starting")
+    ok = os88qemu.acted(m, lambda: idle() and w("mw_pages") != 0
+                        and (w("mw_n") == 0 or got_info()), secs=secs,
+                        what=what)
+    settle(m)
+    say("%s: %d songs, page %d of %d, LCD %r" % (what, w("mw_n"),
+        w("mw_page"), w("mw_pages"), lcdmsg()))
+    return ok
+
+
+def live_look(m, kind, shot, w, got_info, idle, lcdmsg, settle):
+    """--video KIND --live PORT: the adapter's face on the REAL proxy's
+    answers - the first list, a song, and a search."""
+    shot("%s-1-list" % kind)
+    m.key("down")
+    os88qemu.acted(m, lambda: w("mw_sel") == 1 and got_info(), secs=30,
+                   what="song 2")
+    settle(m)
+    shot("%s-2-song" % kind)
+    m.key("tab")
+    for ch in "space":
+        m.key(ch)
+    m.key("ret")
+    live_fetched(m, w, got_info, idle, lcdmsg, settle, "the search")
+    shot("%s-3-search" % kind)
+
+
+def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no, ww):
     """--live: the real proxy's answers, photographed - and one real
     download, whose MWI1 size is the archive's rounded figure (146.4)."""
     def fetched(what, secs=60):
-        os88qemu.acted(m, lambda: w("mw_pages") == 0 or not idle(), secs=5,
-                       what=what + " starting")
-        ok = os88qemu.acted(m, lambda: idle() and w("mw_pages") != 0
-                            and (w("mw_n") == 0 or got_info()), secs=secs,
-                            what=what)
-        settle(m)
-        say("%s: %d songs, page %d of %d, LCD %r" % (what, w("mw_n"),
-            w("mw_page"), w("mw_pages"), lcdmsg()))
-        return ok
+        return live_fetched(m, w, got_info, idle, lcdmsg, settle, what, secs)
     say("live Top Downloads: %d songs, page %d of %d"
         % (w("mw_n"), w("mw_page"), w("mw_pages")))
     shot("live-1-tophits")
@@ -679,8 +718,7 @@ def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no):
                    what="song 2")
     settle(m)
     shot("live-2-song")
-    ox, oy = w("mw_ox"), w("mw_oy")
-    mo.click(ox + 40, oy + MW_BARH + (ROW_CHIP - w("mw_stop")) * MW_RP + 4)
+    mo.click(*srcrow(m, mo, w, b, ROW_CHIP))
     fetched("Chiptune")
     shot("live-3-chiptune")
     m.key("tab")
@@ -695,6 +733,11 @@ def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no):
     if not save_to_b(m, mo, press, shot, no):
         return
     os88qemu.acted(m, lambda: b("mw_dl")[0] == 1, secs=10, what="the get")
+    os88qemu.acted(m, lambda: b("mw_dl")[0] == 0
+                   or int.from_bytes(b("wr_got", 4), "little") >= 0x8000,
+                   secs=60,
+                   what="the download under way")
+    shot("live-5a-downloading")
     os88qemu.acted(m, lambda: b("mw_dl")[0] == 0 and idle(), secs=240,
                    what="the live download")
     settle(m)
@@ -709,6 +752,17 @@ def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no):
                    secs=30, what="Tracker")
     settle(m)
     shot("live-6-tracker")
+    trs = [s for s in dispcp.win_list(m, S)
+           if thewire.win_title(m, s).startswith("Tracker")]
+    if trs:
+        m.hmp("sendkey esc")
+        close_win(m, mo, trs[0], settle)
+    raise_win(m, mo, ww, w)
+    mo.click(*srcrow(m, mo, w, b, ROW_LIB))
+    os88qemu.acted(m, lambda: b("mw_lib")[0] == 1 and w("mw_n") >= 1,
+                   secs=15, what="the library")
+    settle(m)
+    shot("live-7-library")
 
 
 def launch(m, mo, settle):
@@ -735,6 +789,42 @@ def launch(m, mo, settle):
     return None
 
 
+def alone(m, mo, ww, settle):
+    """Close every window but Music Wire before a face is photographed: the
+    Disk windows it was launched from peek out past its right edge on CGA,
+    where SPEC.md 11.95 opens them as wide as the display. A click on a
+    title bar where Music Wire does not cover it raises WHATEVER window is
+    topmost there, so the one closed is wm_top's answer after the click, not
+    the window aimed at; a window with no such point is left, and said."""
+    mx, my, mw, mh = dispcp.win_rect(m, S, ww)
+    for _ in range(dispcp.MAX_WIN):
+        pt = None
+        for slot in dispcp.win_list(m, S):
+            if slot == ww:
+                continue
+            x, y, wd, h = dispcp.win_rect(m, S, slot)
+            covered = my <= y + 5 < my + mh
+            lo = max(x + 20, mx + mw + 4) if covered else x + 20
+            if lo <= x + wd - 20:
+                pt = ((lo + x + wd - 20) // 2, y + 5)
+                break
+            say("window %d stays: no title-bar point clear of Music Wire"
+                % slot)
+        if pt is None:
+            break
+        mo.click(*pt)
+        os88qemu.ui_done(m, S, cap=1.0)
+        top = (os88geom.top(m, S) - S("wm_wins")) // dispcp.WIN_SIZE
+        if top == ww:
+            say("the click at %r raised Music Wire" % (pt,))
+            break
+        say("alone: window %d raised at %r, closing it" % (top, pt))
+        close_win(m, mo, top, settle)
+    say("alone: windows now %r" % (dispcp.win_list(m, S),))
+    mo.run("to", str(mx + 40), str(my + mh + 10))   # the pointer off the face
+    settle(m)
+
+
 def raise_win(m, mo, slot, w):
     """Click Music Wire's metal bar left of the transport: a raise and
     nothing else"""
@@ -745,7 +835,7 @@ def raise_win(m, mo, slot, w):
 def close_win(m, mo, slot, settle):
     x, y, wd = dispcp.win_rect(m, S, slot)[:3]
     n = len(dispcp.win_list(m, S))
-    mo.click(x + 6, y + 6)              # the close box, top left
+    mo.click(*os88geom.close_xy(x, y))  # the close box's centre
     os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) < n, secs=8,
                    what="the window closing")
     settle(m)
