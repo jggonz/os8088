@@ -2,10 +2,10 @@
 """Host unit tests for VoxelCopter (SPEC.md 146).
 
 Checks:
-  1. build32.fix_486 rewrites bswapl for every GPR; check_386 refuses bswap/
+  1. build32.fix_486 rewrites bswapl for non-stack registers; check_386 refuses bswap/
      cmpxchg/nopl; check_no_x87 refuses fld/fadd.
   2. Built build/voxel32.bin and unwrapped build/megak/apps/voxelcop.o88
-     (when present) pass strict pure-386 and no-x87 checks.
+     pass strict pure-386 and no-x87 checks.
   3. Host C test harness exercising vxc_libc, vxc_world (4 missions, mipmaps,
      helipads, determinism), vxc_sim (physics, objectives, bench), joystick
      mapping, and C reference voxel/sky renderer across all 3 detail tiers.
@@ -34,67 +34,58 @@ def ok(cond, msg):
 
 
 def test_build32_gates():
-    # fix_486 rewrites bswapl for all 8 GPRs
-    regs = ["%eax", "%ebx", "%ecx", "%edx", "%esi", "%edi", "%ebp", "%esp"]
+    # fix_486 rewrites bswapl for general registers, with an explicit stack refusal
+    regs = ["%eax", "%ebx", "%ecx", "%edx", "%esi", "%edi", "%ebp"]
     for r in regs:
         src = "\tbswapl %s\n" % r
         out, n = build32.fix_486(src)
         ok(n == 1 and "bswap" not in out.lower(), "fix_486 rewrites bswapl %s" % r)
 
-    # check_386 rejects 486+ / P6 opcodes
-    with tempfile.TemporaryDirectory() as td:
-        for name, asm_text in [
-            ("bswap", ".text\n\tbswap %eax\n"),
-            ("cmpxchg", ".text\n\tcmpxchg %ebx, %eax\n"),
-            ("xadd", ".text\n\txadd %ebx, %eax\n"),
-        ]:
-            s = os.path.join(td, name + ".S")
-            o = os.path.join(td, name + ".o")
-            with open(s, "w") as f:
-                f.write(asm_text)
-            r = subprocess.run(["clang", "-target", "i386-elf", "-c", s, "-o", o],
-                               capture_output=True, text=True)
-            if r.returncode == 0:
-                bad = False
-                try:
-                    build32.check_386(o)
-                except SystemExit:
-                    bad = True
-                ok(bad, "check_386 refuses %s" % name)
+    try:
+        build32.fix_486("\tbswapl %esp\n")
+    except SystemExit:
+        ok(True, "stack-pointer rewrite refused")
+    else:
+        ok(False, "stack-pointer rewrite refused")
 
-        # check_no_x87 rejects x87 opcodes
-        s = os.path.join(td, "x87.S")
-        o = os.path.join(td, "x87.o")
-        with open(s, "w") as f:
-            f.write(".text\n\tflds (%eax)\n\tfadds (%ebx)\n")
-        r = subprocess.run(["clang", "-target", "i386-elf", "-c", s, "-o", o],
-                           capture_output=True, text=True)
-        if r.returncode == 0:
-            bad = False
+    # A failed compiler or disassembler is not a successful negative test.
+    with tempfile.TemporaryDirectory() as td:
+        for name, insn, gate, expected in [
+            ("bswap", "bswap %eax", build32.check_386, "486+ opcode"),
+            ("cmpxchg", "cmpxchg %ebx, %eax", build32.check_386, "486+ opcode"),
+            ("xadd", "xadd %ebx, %eax", build32.check_386, "486+ opcode"),
+            ("nopl", "nopl (%eax)", build32.check_386, "486+ opcode"),
+            ("x87", "flds (%eax)\n\tfadds (%ebx)", build32.check_no_x87, "x87 code"),
+        ]:
+            obj = os.path.join(td, name + ".o")
+            subprocess.run(["clang", "-target", "i386-elf", "-x", "assembler",
+                            "-c", "-", "-o", obj], input=".text\n\t" + insn + "\n",
+                           text=True, check=True)
             try:
-                build32.check_no_x87(o)
-            except SystemExit:
-                bad = True
-            ok(bad, "check_no_x87 refuses fld/fadd")
+                gate([obj])
+            except SystemExit as err:
+                ok(expected in str(err), "%s refuses %s (%s)" % (gate.__name__, name, err))
+            else:
+                ok(False, "%s accepted %s" % (gate.__name__, name))
 
 
 def test_built_artifacts():
     o88 = os.path.join(ROOT, "build", "megak", "apps", "voxelcop.o88")
     v32 = os.path.join(ROOT, "build", "voxel32.bin")
     objdir = os.path.join(ROOT, "build", "voxel32-obj")
-    if not (os.path.isfile(o88) and os.path.isfile(v32)):
-        print("  skip  artifacts not built yet (build/megak/apps/voxelcop.o88)")
-        return
-    raw = open(o88, "rb").read()
+    with open(o88, "rb") as f:
+        raw = f.read()
+    with open(v32, "rb") as f:
+        engine = f.read()
     img = os88pkg.image_unwrap(raw)
     ok(len(img) > 0, "VOXELCOP.O88 unwraps cleanly (%d bytes)" % len(img))
-    ok(os.path.getsize(v32) > 50000, "voxel32.bin size valid (%d bytes)" % os.path.getsize(v32))
-    if os.path.isdir(objdir):
-        objs = [os.path.join(objdir, f) for f in os.listdir(objdir) if f.endswith(".o")]
-        ok(len(objs) >= 6, "voxel32-obj has %d object(s)" % len(objs))
-        build32.check_386(objs)
-        build32.check_no_x87(objs)
-        ok(True, "all voxel32 objects pass check_386 + check_no_x87")
+    ok(engine.startswith(b"DM32") and engine in raw,
+       "the package contains the exact DM32 engine")
+    objs = [os.path.join(objdir, os.path.splitext(f)[0] + ".o")
+            for f in build32.C_SRCS + build32.ASM_SRCS]
+    build32.check_386(objs)
+    build32.check_no_x87(objs)
+    ok(True, "all %d objects pass check_386 + check_no_x87" % len(objs))
 
 
 def test_host_c():

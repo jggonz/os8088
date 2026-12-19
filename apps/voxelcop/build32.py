@@ -54,6 +54,8 @@ def fix_486(asm):
         t = line.split()
         if len(t) == 2 and t[0] == "bswapl" and t[1].startswith("%e"):
             r = t[1][1:]
+            if r == "esp":
+                raise SystemExit("build32: cannot use the stack to rewrite bswapl %esp")
             out.append(_BSWAP_386.format(r=r, w=r[1:]) + "\n")
             n += 1
         else:
@@ -133,6 +135,9 @@ def main():
         for f in os.listdir(args.app)
         if f.endswith(".h")
     ]
+    hdr_files.extend(os.path.join(args.app, "libc", f)
+                     for f in os.listdir(os.path.join(args.app, "libc"))
+                     if f.endswith(".h"))
     hdr_mtime = max((os.path.getmtime(p) for p in hdr_files), default=0.0)
 
     jobs = []
@@ -151,8 +156,6 @@ def main():
 
     for name in ASM_SRCS:
         src = os.path.join(args.app, name)
-        if not os.path.exists(src):
-            continue
         obj = os.path.join(args.objdir, os.path.splitext(name)[0] + ".o")
         objs.append(obj)
         need = (

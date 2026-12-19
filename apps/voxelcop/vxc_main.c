@@ -20,9 +20,7 @@ static vc_input_t   g_in;
 
 static uint8_t  g_in_fsx;
 static uint8_t  g_want_quit;
-static uint8_t  g_force_win_pal;
 static uint8_t  g_last_mission_id = 0xFFu;
-static uint8_t  g_last_state = 0xFFu;
 
 static uint32_t g_last_pit;
 static uint32_t g_pit_accum;
@@ -39,7 +37,6 @@ static uint32_t g_bench_in_us;
 static uint32_t g_bench_sim_us;
 static uint32_t g_bench_aud_us;
 static uint8_t  g_bench_active;
-static uint8_t  g_bench_logged;
 
 static uint32_t pit_now_fn(void)
 {
@@ -67,7 +64,6 @@ static void bench_reset(uint32_t now_pit)
     g_bench_sim_us = 0;
     g_bench_aud_us = 0;
     g_bench_active = 1u;
-    g_bench_logged = 0;
 }
 
 static void bench_record_frame(uint32_t now_pit, int is_fsx)
@@ -78,8 +74,7 @@ static void bench_record_frame(uint32_t now_pit, int is_fsx)
     g_bench_hud_us     += g_perf.hud_us;
     g_bench_blit_us    += g_perf.blit_us;
 
-    if (g_bench_count >= VXC_BENCH_FRAMES && !g_bench_logged) {
-        g_bench_logged = 1u;
+    if (g_bench_count >= VXC_BENCH_FRAMES) {
         g_bench_active = 0;
 
         uint32_t dt_pit = now_pit - g_bench_start_pit;
@@ -133,6 +128,9 @@ static void bench_record_frame(uint32_t now_pit, int is_fsx)
                      (unsigned)(avg_o / 1000u),
                      (unsigned)(avg_h / 1000u),
                      (unsigned)(avg_b / 1000u));
+        vxc_sim_finish_bench();
+        g_last_pit = pit_now_fn();
+        g_pit_accum = 0;
         vxc_sim_toast(toast, 300u);
     }
 }
@@ -154,10 +152,8 @@ static uint32_t compute_sim_ticks(uint32_t now_pit)
     return ticks;
 }
 
-static void handle_common_input(uint32_t now_pit, uint8_t *force_pal_out,
-                                uint8_t *bench_started_out)
+static void handle_common_input(uint8_t *force_pal_out)
 {
-    (void)now_pit;
     os88_hostcall(HC_POLL_INPUT, (uint32_t)(uintptr_t)&g_in, 0, 0);
 
     if (g_in.flags & VC_IN_QUIT) {
@@ -173,25 +169,11 @@ static void handle_common_input(uint32_t now_pit, uint8_t *force_pal_out,
         *force_pal_out = 1u;
     }
 
-    if (g_in.flags & VC_IN_MISSION_REQ) {
-        vxc_sim_start_mission((int)(g_in.mission_req & 3u));
-        vxc_render_palette_changed();
-        vxc_render_invalidate_cockpit();
-        g_last_mission_id = g_sim.mission_id;
-        *force_pal_out = 1u;
-    }
-
-    if (g_in.flags & VC_IN_BENCH_REQ) {
-        vxc_sim_start_bench();
-        vxc_render_palette_changed();
-        vxc_render_invalidate_cockpit();
-        g_last_mission_id = g_sim.mission_id;
-        *force_pal_out = 1u;
-        *bench_started_out = 1u;
-    }
-
-    if (g_in.flags & VC_IN_PAUSE_TOG) {
-        g_sim.paused ^= 1u;
+    /* KEY_MAP is global. Do not fly or change detail while another
+     * window owns the keyboard. Menu requests remain valid. */
+    if (!(g_in.flags & VC_IN_FOCUSED)) {
+        vxc_memset(g_in.keymap, 0, sizeof(g_in.keymap));
+        g_in.joy_axes = g_in.joy_press = 0;
     }
 }
 
@@ -212,14 +194,15 @@ static void run_one_frame_sim(uint32_t now_pit, uint8_t *force_pal_out,
     vxc_sim_handle_input(&g_in, ticks ? ticks : 1u);
     sync_mission_palette(force_pal_out);
 
-    /* Detect benchmark start triggered from keyboard inside vxc_sim_handle_input */
-    if (g_sim.state == VXC_ST_BENCH && g_last_state != VXC_ST_BENCH) {
-        *bench_started_out = 1u;
-    }
-    g_last_state = g_sim.state;
-
     if (g_sim.state == VXC_ST_BENCH) {
-        /* Actual bench step runs after bench_reset() timestamp is anchored */
+        *bench_started_out = !g_bench_active;
+        return;
+    }
+    if (g_bench_active) {
+        /* Cancellation must stop the profiler as well as the flyover. */
+        g_bench_active = 0;
+        g_last_pit = pit_now_fn();
+        g_pit_accum = 0;
         return;
     } else if (!g_sim.paused) {
         for (uint32_t i = 0; i < ticks; i++) {
@@ -249,9 +232,7 @@ uint32_t vxc_main(uint32_t cmd)
 
         g_in_fsx = g_info.in_fsx;
         g_want_quit = 0;
-        g_force_win_pal = 0;
         g_bench_active = 0;
-        g_bench_logged = 0;
 
         vxc_audio_open();
         vxc_render_init();
@@ -263,13 +244,12 @@ uint32_t vxc_main(uint32_t cmd)
         g_sim.use_asm = 0u;
 #endif
         g_last_mission_id = g_sim.mission_id;
-        g_last_state = g_sim.state;
         g_last_pit = pit_now_fn();
         g_pit_accum = 0;
 
         vxc_render_palette_changed();
         uint32_t t0 = pit_now_fn();
-        vxc_render_frame(pit_now_fn, vxc_audio_poll);
+        vxc_render_frame(pit_now_fn, vxc_audio_poll, g_info.window_h);
         uint32_t t1 = pit_now_fn();
         vxc_render_present_windowed(g_info.vid_kind, g_info.vid_bpp, 1u);
         uint32_t t2 = pit_now_fn();
@@ -280,12 +260,11 @@ uint32_t vxc_main(uint32_t cmd)
     }
 
     if (cmd == VXC_CMD_STEP) {
-        uint8_t force_pal = g_force_win_pal;
+        uint8_t force_pal = 0;
         uint8_t bench_started = 0;
-        g_force_win_pal = 0;
         uint32_t now_pit = pit_now_fn();
 
-        handle_common_input(now_pit, &force_pal, &bench_started);
+        handle_common_input(&force_pal);
         if (g_want_quit) {
             vxc_audio_close();
             return 2u;
@@ -296,17 +275,12 @@ uint32_t vxc_main(uint32_t cmd)
             bench_reset(pit_now_fn());
         }
         if (g_sim.state == VXC_ST_BENCH) {
-            uint32_t bf_before = g_sim.bench_frame;
-            vxc_sim_step_bench(g_bench_count);
-            if (g_sim.bench_frame == bf_before) {
-                g_sim.bench_frame = g_bench_count + 1u;
-            }
-            g_bench_count++;
+            vxc_sim_step_bench(g_bench_count++);
         }
 
         uint32_t (*clk_fn)(void) = (g_bench_active || g_sim.show_perf) ? pit_now_fn : NULL;
         uint32_t t0 = clk_fn ? clk_fn() : 0u;
-        vxc_render_frame(clk_fn, vxc_audio_poll);
+        vxc_render_frame(clk_fn, vxc_audio_poll, g_info.window_h);
         uint32_t t1 = clk_fn ? clk_fn() : 0u;
         vxc_render_present_windowed(g_in.vid_kind, g_in.vid_bpp, force_pal);
         uint32_t t2 = clk_fn ? clk_fn() : 0u;
@@ -337,7 +311,7 @@ uint32_t vxc_main(uint32_t cmd)
         while (g_in_fsx && !g_want_quit) {
             uint8_t bench_started = 0;
             uint32_t now_pit = pit_now_fn();
-            handle_common_input(now_pit, &force_pal, &bench_started);
+            handle_common_input(&force_pal);
             if (!g_in_fsx || g_want_quit) break;
             uint32_t t_in_end = pit_now_fn();
 
@@ -356,17 +330,12 @@ uint32_t vxc_main(uint32_t cmd)
             }
 
             if (g_sim.state == VXC_ST_BENCH) {
-                uint32_t bf_before = g_sim.bench_frame;
-                vxc_sim_step_bench(g_bench_count);
-                if (g_sim.bench_frame == bf_before) {
-                    g_sim.bench_frame = g_bench_count + 1u;
-                }
-                g_bench_count++;
+                vxc_sim_step_bench(g_bench_count++);
             }
 
             uint32_t (*clk_fn)(void) = (g_bench_active || g_sim.show_perf) ? pit_now_fn : NULL;
             uint32_t t0 = clk_fn ? clk_fn() : t_in_end;
-            vxc_render_frame(clk_fn, vxc_audio_poll);
+            vxc_render_frame(clk_fn, vxc_audio_poll, VXC_FB_H);
             uint32_t t1 = clk_fn ? clk_fn() : 0u;
             vxc_render_present_fsx(g_in.fsi_seg, force_pal, 1);
             uint32_t t2 = clk_fn ? clk_fn() : 0u;
@@ -393,7 +362,10 @@ uint32_t vxc_main(uint32_t cmd)
             vxc_audio_close();
             return 2u;
         }
-        g_force_win_pal = 1u;
+        /* FSX restores the desktop before our next timer tick. Stage the
+         * current window pixels and the 8-bit VESA DAC now. HC_PRESENT
+         * defers all desktop drawing until the bracket has unwound. */
+        vxc_render_present_windowed(g_in.vid_kind, g_in.vid_bpp, 1u);
         return 0u;
     }
 

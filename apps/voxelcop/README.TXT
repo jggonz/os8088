@@ -1,45 +1,46 @@
 VoxelCopter for os8088
 ======================
 
-32-bit voxel-terrain helicopter game for kern_mega.
+Use kern_mega on a 386 or later with 2 MB of contiguous extended memory
+plus 128 KB of headroom. The game generates all terrain and sound. Run
+VOXELCOP.O88 from the application disk or the VOXELCOP folder on C:.
 
-Requirements
+First flight
 ------------
-- os8088 kern_mega kernel (protected mode)
-- 386 or newer CPU
-- At least 2 MB contiguous extended RAM (uses up to 4 MB arena)
-- Optional: SOUND.DRV for PCM effects and OPL2/OPL3 music
-- Optional: JOYSTICK.DRV for game-port analog/flight-stick control
+Press Alt+Enter for 320x200 VGA fullscreen. Press 1-4 for a briefing,
+then Enter to launch. Or choose a mission from Game to launch immediately.
+F1 cycles detail. Try Low on a 386SX.
 
-Display Modes
--------------
-- Windowed 320x200 (VESA 8bpp, VGA/EGA 4bpp, or mono 1bpp)
-- Fullscreen VGA Mode 13h (320x200x256) via Alt+Enter or Game > Full Screen
+  1  Emerald Shield       2  Red Canyon
+  3  Frost Fjord          4  Volcano Strike
+
+Start facing a radar target. Destroy every radar and bring all survivors
+home. Fly low and slow over a flare until the winch fills. Lower the
+collective over the helipad to unload, repair, refuel and rearm.
+RDR counts remaining radars and SRV counts people delivered to base.
 
 Controls
 --------
-- Arrow keys: Pitch forward/back, roll or bank left/right
-- W / S or +/-: Collective / throttle up and down
-- A / D or Q / E: Yaw left / right
-- Space / Ctrl: Fire weapon
-- P or Game > Pause: Pause / resume
-- Alt+Enter: Toggle fullscreen Mode 13h
-- Esc or Game > Quit: Quit
+W / S or Up / Down       Fly forward / backward
+A / D or Left / Right    Turn left / right
+Z / X or comma / period  Slide left / right
+Q / E or PgUp / PgDn     Raise / lower collective
+H                        Toggle terrain-following hover assist
+Space or Ctrl            Fire Vulcan cannon
+Tab or Enter             Fire Hydra rockets
+M or Left Shift          Fire a Hellfire missile on target lock
+R                        Change radar range
+P                        Pause / resume
+Esc                      Return to title or cancel benchmark
+Enter                    Launch, retry after a crash or fly next mission
+Alt+Enter                Switch between window and fullscreen VGA
+Game > Quit              Close from the desktop window
 
-Joystick
---------
-When JOYSTICK.DRV is loaded, stick A steers pitch/roll, buttons fire, and
-flight-stick throttle, rudder, and hat switch are mapped automatically.
-Keyboard controls always remain active alongside the joystick.
+In fullscreen, move the mouse sideways to turn and up or down to adjust
+collective. Left fires the cannon and right fires rockets. JOYSTICK.DRV
+adds stick control, buttons and supported flight-stick axes. SOUND.DRV
+adds Sound Blaster effects and FM music. Both drivers are optional.
 
-Missions
---------
-Select a mission from the Game menu:
-- Mission 1: Emerald
-- Mission 2: Canyon
-- Mission 3: Frost
-- Mission 4: Volcano
-
-Benchmark
----------
-Choose Game > Run Benchmark to run the built-in rendering benchmark.
+F2 toggles the cockpit, F3 shows timings and F4 toggles music.
+F8 switches between assembly and C rendering. F9 runs a 120-frame
+flyover and returns to your flight. B starts it at the title.

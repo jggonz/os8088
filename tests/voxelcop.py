@@ -24,10 +24,10 @@ import re
 import shutil
 import socket
 import struct
-import subprocess
-import sys
-import tempfile
 import time
+
+from PIL import Image
+import os88qemu
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -102,10 +102,28 @@ class Qmp:
 
     def key(self, k, hold=180, after=0.35):
         self.hmp("sendkey %s %d" % (k, hold))
-        time.sleep(after)                   # host: let QMP sendkey timer deliver make/break
+        os88qemu.pace(self, after)
+
+    def read(self, linear, n):
+        r = self.hmp("xp /%dbx 0x%x" % (n, linear))["return"]
+        return bytes(int(w, 16) for ln in r.splitlines()
+                     for w in ln.split(":", 1)[1].split())[:n]
 
     def shot(self, ppm):
-        self.call("screendump", filename=ppm)
+        reply = self.call("screendump", filename=ppm)
+        if "error" in reply:
+            raise RuntimeError(reply["error"])
+        with Image.open(ppm) as im:
+            return im.copy()
+
+
+def window_content(frame):
+    # The autostart desktop is 640x480 VGA. A wallpaper, empty window or
+    # blank PPM alone cannot supply the colors of the cockpit and sky.
+    if frame.size != (640, 480):
+        return False
+    content = frame.crop((162, 150, 478, 340))
+    return len(content.getcolors(256) or []) >= 6
 
 
 def e9(path):
@@ -129,13 +147,12 @@ def main():
         raise SystemExit("FAIL: missing %s (run make mega voxelcopauto)" % IMG)
 
     brk = os.environ.get("OS88_VXC_BREAK", "")
-    tmp = tempfile.mkdtemp(prefix="vxc-soak-")
+    tmp = os88qemu.workdir("vxc")
     hd = os.path.join(tmp, "hd.img")
     e9log = os.path.join(tmp, "e9.log")
     fxwav = os.path.join(tmp, "fx.wav")
     fmwav = os.path.join(tmp, "fm.wav")
-    sock = os.path.join(tmp, "qmp.sock")
-    pidf = os.path.join(tmp, "qemu.pid")
+    sock, pidf = os88qemu.paths("vxc")
     shutil.copyfile(IMG, hd)
 
     cmd = [
@@ -159,28 +176,31 @@ def main():
 
     q = None
     try:
-        subprocess.run(cmd, check=True)
+        os88qemu.own(pidf, sock)
+        os88qemu.start(cmd)
         q = Qmp(sock)
 
         ok(wait_for(e9log, "vxc: first frame", 45.0), "first frame logged on port E9h")
         txt = e9(e9log)
         ok(ROUTE in txt, "sound route line (%r)" % ROUTE)
-        time.sleep(1.0)                     # host: let OPL2 music WAV accumulate audio
+        os88qemu.pace(q, 1.0)
         t_first = wav_secs(fmwav)
 
         win_ppm = os.path.join(tmp, "win.ppm")
-        q.shot(win_ppm)
-        ok(os.path.isfile(win_ppm) and os.path.getsize(win_ppm) > 1000,
-           "windowed screenshot captured")
+        ok(window_content(q.shot(win_ppm)), "windowed VGA title contains game pixels")
 
         # Enter Mode 13h fullscreen and run 120-frame benchmark
         q.key("alt-ret", 150, 1.5)
+        fsx = q.shot(os.path.join(tmp, "title.ppm"))
+        ok(fsx.size == (640, 400) and len(fsx.getcolors(256) or []) > 16,
+           "Mode 13h title has a 256-color palette")
         n_b = e9(e9log).count("vxc: bench ")
         q.key("f9", 200, 0.4)
         got_b = wait_for(e9log, "vxc: bench ", 60.0, n_b + 1)
         ok(got_b, "120-frame FSX benchmark completed")
         if got_b:
             blines = [l for l in e9(e9log).splitlines() if l.startswith("vxc: bench ")]
+            ok(blines[-1].startswith("vxc: bench fsx HI ASM "), "fullscreen assembly renderer")
             m = re.search(r"fps=(\d+\.\d+)", blines[-1])
             fps = float(m.group(1)) if m else 0.0
             print("    bench: %s" % blines[-1], flush=True)
@@ -197,9 +217,7 @@ def main():
         # Return to desktop window
         q.key("alt-ret", 150, 1.2)
         after_ppm = os.path.join(tmp, "after.ppm")
-        q.shot(after_ppm)
-        ok(os.path.isfile(after_ppm) and os.path.getsize(after_ppm) > 1000,
-           "returned cleanly to desktop window")
+        ok(window_content(q.shot(after_ppm)), "returned to windowed VGA gameplay")
 
         # Measure OPL2 music & SB16 SFX WAV levels
         fm_lvl = rms(fmwav, max(0.0, t_first - 0.5), wav_secs(fmwav))
@@ -213,12 +231,7 @@ def main():
                 q.call("quit")
             except Exception:
                 pass
-        if os.path.isfile(pidf):
-            try:
-                os.kill(int(open(pidf).read().strip()), 15)
-            except Exception:
-                pass
-        shutil.rmtree(tmp, ignore_errors=True)
+        os88qemu.kill(pidf, sock)
 
     if fails:
         print("FAIL (%d)" % len(fails))

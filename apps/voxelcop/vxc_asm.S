@@ -341,6 +341,9 @@ vxc_sky_fill_320_asm:
 .Lsk320_donec:
     popl    %ecx
 .Lsk320_next:
+    /* Two screen pixels per sky column, with independent terrain clips. */
+    testb   $1, %cl
+    jz      .Lsk320_advance
     movl    4(%esp), %eax
     addl    $SKY_H, %eax
     cmpl    0(%esp), %eax
@@ -348,6 +351,7 @@ vxc_sky_fill_320_asm:
     subl    $SKY_SIZE, %eax
 .Lsk320_nw:
     movl    %eax, 4(%esp)
+.Lsk320_advance:
     incl    %ecx
     cmpl    $320, %ecx
     jl      .Lsk320_col

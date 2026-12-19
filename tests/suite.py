@@ -1240,12 +1240,12 @@ FAST = [
         "report). SOAK: the subject is one on-demand application's sound",
         needs=("qemu", "clang"), wants=("build/duke3dauto.img",)),
     Row("voxelcop-unit", "soak", py("tests/unit/t_voxelcop.py"), 3.0,
-        "SPEC.md 146: VoxelCopter host unit checks - build32 bswap rewrite for "
-        "every GPR, check_386/check_no_x87 negative gates, VOXELCOP.O88/voxel32.bin "
+        "SPEC.md 146: VoxelCopter host unit checks - build32 bswap rewrite and "
+        "stack refusal, check_386/check_no_x87 negative gates, VOXELCOP.O88/voxel32.bin "
         "pure-386 checks, 4 deterministic procedural missions with mipmaps and "
         "flattened helipads, joystick mapping, physics, and C reference voxel/sky "
         "rendering across all three detail tiers",
-        needs=("clang",)),
+        needs=("clang",), wants=("build/megak/apps/voxelcop.o88", "build/voxel32.bin")),
     Row("voxelcop", "soak", py("tests/voxelcop.py"), 20.0,
         "SPEC.md 146: VoxelCopter end-to-end on QEMU (-cpu 486, sb16 + adlib WAVs) "
         "- sound route line, windowed first frame, Alt+Enter Mode 13h, 120-frame "

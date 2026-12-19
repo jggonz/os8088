@@ -91,7 +91,8 @@ typedef struct {
     uint8_t  has_joy;       /* +16: 1 if JOYSTICK.DRV attached */
     uint8_t  joy_type;      /* +17: JOYT_* */
     uint8_t  joy_axes;      /* +18: JOYA_* answering mask at launch */
-    uint8_t  pad[13];       /* +19..31 */
+    uint8_t  window_h;      /* +19: window content rows, 136 or 200 */
+    uint8_t  pad[12];       /* +20..31 */
 } vc_sysinfo_t;             /* 32 bytes */
 
 typedef struct {

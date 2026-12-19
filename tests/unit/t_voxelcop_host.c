@@ -78,6 +78,14 @@ static void test_worlds(void)
             if (g_sky[i] > sky_max) sky_max = g_sky[i];
         }
         check(sky_max > sky_min, "sky has gradient/clouds");
+
+        /* With an open horizon the same yaw must show the same panorama
+         * across detail levels, even when the source wraps through zero. */
+        uint8_t open[VXC_FB_W];
+        memset(open, VXC_SKY_H, sizeof(open));
+        vxc_sky_fill_160_c(g_fb, open, g_sky, 250);
+        vxc_sky_fill_320_c(g_stage_win, open, g_sky, 250);
+        check(!memcmp(g_fb, g_stage_win, VXC_FB_W * VXC_SKY_H), "sky matches across tiers");
     }
     /* All 4 missions must be distinct */
     for (int a = 0; a < 4; a++) {
@@ -147,7 +155,7 @@ static void test_sim_and_render(void)
         g_sim.use_asm = 0;
         g_sim.cockpit_on = 1;
         g_sim.show_perf = 1;
-        vxc_render_frame(NULL, NULL);
+        vxc_render_frame(NULL, NULL, VXC_FB_H);
         uint32_t nz = 0;
         for (uint32_t i = 0; i < VXC_FB_W * VXC_FB_H; i++) {
             if (g_fb[i] != 0) nz++;
@@ -158,12 +166,139 @@ static void test_sim_and_render(void)
         }
     }
 
-    /* Bench determinism */
-    vxc_sim_start_bench();
-    for (uint32_t f = 0; f < VXC_BENCH_FRAMES; f++) {
-        vxc_sim_step_bench(f);
+    /* A long briefing must not move the helicopter or advance enemies. */
+    vc_input_t in = {0};
+    in.keymap[0] = 2;             /* Esc leaves the previous flight */
+    vxc_sim_handle_input(&in, 1);
+    check(g_sim.state == VXC_ST_TITLE, "Escape returns to mission selection");
+    in.keymap[0] = 1u << 3;   /* 2 */
+    vxc_sim_handle_input(&in, 1);
+    check(g_sim.state == VXC_ST_BRIEF && g_sim.mission_id == 1, "Red Canyon briefing");
+    for (int i = 0; i < 180; i++) vxc_sim_step();
+    check(g_sim.sim_tick == 0 && (g_sim.py >> 16) == g_missions[1].base_y,
+          "briefing holds helipad position");
+    in.keymap[0] = 0;
+    in.keymap[3] = 1u << 4;   /* Enter */
+    for (int i = 0; i < 5; ++i) {
+        vxc_sim_handle_input(&in, 1);
+        vxc_sim_step();
     }
-    check(g_sim.state == VXC_ST_PLAY, "bench restores previous state");
+    check(g_sim.state == VXC_ST_PLAY && g_sim.ammo_rockets == 24,
+          "holding Enter to launch does not fire rockets");
+    in.keymap[3] = 0;
+    in.flags = VC_IN_FSX;
+    in.mouse_dx = 8;
+    in.mouse_dy = -5;
+    int32_t yaw = g_sim.yaw;
+    vxc_sim_handle_input(&in, 1);
+    check(g_sim.yaw != yaw && g_sim.collective == 55, "mouse yaw and collective");
+    in.flags = VC_IN_PAUSE_TOG;
+    vxc_sim_handle_input(&in, 1);
+    check(g_sim.paused, "menu pauses flight");
+    g_sim.ammo_gun = 125;
+    g_sim.cockpit_on = 0;
+    static uint16_t original_terrain[VXC_MAP_SIZE * VXC_MAP_SIZE];
+    memcpy(original_terrain, g_terrain, sizeof(g_terrain));
+    static vxc_sim_t before;
+    memcpy(&before, &g_sim, sizeof(before));
+    vxc_sim_start_bench();
+    for (uint32_t f = 0; f < VXC_BENCH_FRAMES; f++) vxc_sim_step_bench(f);
+    check(g_sim.bench_frame == VXC_BENCH_FRAMES, "benchmark reached last frame");
+    vxc_sim_finish_bench();
+    check(!memcmp(&before, &g_sim, sizeof(before)), "benchmark restores entire flight");
+    check(!memcmp(original_terrain, g_terrain, sizeof(g_terrain)),
+          "benchmark restores the whole terrain including survivor sites");
+    vxc_sim_start_bench();
+    vxc_sim_step_bench(0);
+    in.flags = 0;
+    in.keymap[0] = 2;  /* Esc */
+    vxc_sim_handle_input(&in, 1);
+    check(g_sim.paused && g_sim.ammo_gun == 125 && g_sim.mission_id == 1,
+          "Escape cancels flyover and resumes suspended mission");
+    in.keymap[0] = 0;
+    in.flags = VC_IN_PAUSE_TOG;
+    vxc_sim_handle_input(&in, 1);
+    check(!g_sim.paused, "menu resumes flight");
+
+    /* Hiding the panel overwrites the lower 52 rows. Check the bezel
+     * comes back even when no instrument reading has changed. */
+    g_sim.cockpit_on = 1;
+    vxc_render_frame(NULL, NULL, VXC_FB_H);
+    uint8_t bezel[320];
+    memcpy(bezel, g_fb + 320 * VXC_COCKPIT_Y, sizeof(bezel));
+    g_sim.cockpit_on = 0;
+    vxc_render_frame(NULL, NULL, VXC_FB_H);
+    g_sim.cockpit_on = 1;
+    vxc_render_frame(NULL, NULL, VXC_FB_H);
+    check(!memcmp(bezel, g_fb + 320 * VXC_COCKPIT_Y, sizeof(bezel)), "cockpit restored");
+    vxc_render_frame(NULL, NULL, 136);
+    check(!memcmp(g_fb + 320 * (136 - VXC_COCKPIT_H), g_fb + 320 * VXC_COCKPIT_Y,
+                  320 * VXC_COCKPIT_H), "compact window includes the whole cockpit");
+
+    vxc_sim_start_mission(1);
+    memcpy(&before, &g_sim, sizeof(before));
+    g_sim.ents[1].flags = 0;
+    g_sim.surv_saved = 2;
+    g_sim.ammo_gun = 0;
+    g_sim.projs[1].type = PROJ_ROCKET;
+    g_sim.parts[1].type = PART_FLARE;
+    vxc_sim_start_mission(1);
+    check(!memcmp(&before, &g_sim, sizeof(g_sim)), "retry resets objectives and weapons");
+    check(!memcmp(original_terrain, g_terrain, sizeof(g_terrain)), "retry preserves terrain");
+}
+
+/* Exercise the real hit, winch, delivery and victory rules while removing
+ * navigation and incoming fire from the fixture. */
+static void test_objectives(void)
+{
+    vc_input_t in = {0};
+    vxc_sim_init(0, VXC_ST_PLAY);
+    for (int m = 0; m < VXC_NUM_MISSIONS; ++m) {
+        check(g_sim.mission_id == m && g_sim.state == VXC_ST_PLAY, "mission advanced");
+        check(g_sim.radars_left == g_missions[m].target_radars &&
+              g_sim.surv_total == g_missions[m].survivors, "all objectives placed");
+        int shots = 0;
+        for (int i = 0; i < VXC_MAX_ENTS; ++i) {
+            vxc_ent_t *e = &g_sim.ents[i];
+            if (e->type != ENT_RADAR) {
+                if (e->flags & ENTF_HOSTILE) e->flags = 0;
+                continue;
+            }
+            vxc_proj_t *p = &g_sim.projs[shots++];
+            p->type = PROJ_HELLFIRE;
+            p->life = 2;
+            p->target_idx = -1;
+            p->x = e->x;
+            p->y = e->y;
+            p->z = e->z + (3 << 8);
+        }
+        vxc_sim_step();
+        check(!g_sim.radars_left && g_sim.state == VXC_ST_PLAY, "rescue still required");
+        g_sim.collective = 10;
+        for (int i = 0; i < VXC_MAX_ENTS; ++i) {
+            vxc_ent_t *e = &g_sim.ents[i];
+            if (e->type != ENT_SURVIVOR) continue;
+            g_sim.px = e->x;
+            g_sim.py = e->y;
+            g_sim.pz = e->z + (16 << 8);
+            g_sim.vz = 0;
+            for (int t = 0; t < 50; ++t) vxc_sim_step();
+            check(e->flags & ENTF_RESCUED, "winched survivor");
+        }
+        check(g_sim.surv_aboard == g_sim.surv_total && g_sim.state == VXC_ST_PLAY,
+              "winching alone does not finish the mission");
+        g_sim.px = g_sim.ents[0].x;
+        g_sim.py = g_sim.ents[0].y;
+        g_sim.pz = g_sim.ents[0].z + (16 << 8);
+        vxc_sim_step();
+        check(g_sim.surv_saved == g_sim.surv_total && !g_sim.surv_aboard &&
+              g_sim.state == VXC_ST_WIN, "delivering the survivors completes the mission");
+        in.keymap[3] = 1u << 4;  /* Enter */
+        vxc_sim_handle_input(&in, 1);
+        in.keymap[3] = 0;
+        vxc_sim_handle_input(&in, 1);
+    }
+    check(g_sim.mission_id == 0, "final mission wraps to Emerald Shield");
 }
 
 int main(void)
@@ -172,6 +307,7 @@ int main(void)
     test_worlds();
     test_joystick();
     test_sim_and_render();
+    test_objectives();
     if (g_fails) {
         fprintf(stderr, "t_voxelcop_host: %d failure(s)\n", g_fails);
         return 1;

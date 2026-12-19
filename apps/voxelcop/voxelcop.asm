@@ -35,7 +35,8 @@
 
 VC_CONT_W       equ 320
 VC_CONT_H       equ 200
-VC_BANDS        equ 4                   ; vc_blit_window's bands (VC_CONT_H / 4 = 50 rows)
+VC_SHORT_H      equ 136                 ; fits above the dock at 640x200
+VC_BANDS        equ 4
 VC_WIN_W        equ VC_CONT_W + 2
 VC_WIN_H        equ VC_CONT_H + TITLE_H + 1
 
@@ -198,7 +199,12 @@ vc_entry:
     mov [vc_tpl + 0], ax
     mov ax, cx
     sub ax, MBAR_H
-    sub ax, VC_WIN_H
+    cmp ax, VC_WIN_H
+    jae .height_ok
+    mov word [vc_tpl + 6], VC_SHORT_H + TITLE_H + 1
+    mov word [vc_band_h], VC_SHORT_H / VC_BANDS
+.height_ok:
+    sub ax, [vc_tpl + 6]
     jnc .yok
     xor ax, ax
 .yok:
@@ -877,9 +883,11 @@ vc_host_cb:
     mov [vc_sysinfo + 17], al
     mov al, [vc_joy_axes]
     mov [vc_sysinfo + 18], al
-    ; pad[13] at +19..31 = 0
-    mov di, vc_sysinfo + 19
-    mov cx, 13
+    mov ax, [vc_tpl + 6]
+    sub ax, TITLE_H + 1
+    mov [vc_sysinfo + 19], al
+    mov di, vc_sysinfo + 20
+    mov cx, 12
     xor al, al
 .cpad:
     mov [di], al
@@ -1281,18 +1289,19 @@ vc_blit_window:
     xor cx, cx
     mov dx, 240
     call OSAPI_GFX_BLITD
-    mov byte [vc_vesa_pal_dirty], 0
     pop bp
     pop bx
     pop ax
+    jc .out
+    mov byte [vc_vesa_pal_dirty], 0
 
 .bands:
     xor si, si
-    mov di, VC_CONT_H / VC_BANDS
+    mov di, VC_BANDS
 .band:
     mov es, [vc_last_fbsel]
     mov cx, VC_CONT_W
-    mov dx, VC_CONT_H / VC_BANDS
+    mov dx, [vc_band_h]
     push ax
     push bx
     push si
@@ -1302,6 +1311,7 @@ vc_blit_window:
     cmp byte [vc_last_fmt], VC_FMT_MONO1
     je .bd_1
     call OSAPI_GFX_BLIT4
+    clc                                 ; BLIT4 has no carry result
     jmp short .bd_done
 .bd_8:
     call OSAPI_GFX_BLITD
@@ -1313,17 +1323,17 @@ vc_blit_window:
     pop si
     pop bx
     pop ax
-    cmp di, VC_CONT_H
-    jae .out
+    jc .out
+    dec di
+    jz .out
     call vc_mpump
-    add bx, VC_CONT_H / VC_BANDS
+    add bx, [vc_band_h]
     push ax
     mov ax, bp
-    mov dx, VC_CONT_H / VC_BANDS
+    mov dx, [vc_band_h]
     mul dx
     add si, ax
     pop ax
-    add di, VC_CONT_H / VC_BANDS
     jmp short .band
 
 .out:
@@ -1358,7 +1368,8 @@ vc_paint:
     mov bx, dx
     mov cx, ax
     add cx, VC_CONT_W - 1
-    add dx, VC_CONT_H - 1
+    add dx, [vc_tpl + 6]
+    sub dx, TITLE_H + 2
     call OSAPI_GFX_FILL
     mov si, vc_s_loading
     cmp byte [vc_dead], 0
@@ -1383,7 +1394,11 @@ vc_paint:
     add cx, VC_CONT_W / 2
     add cx, ax
     mov dx, bx
-    add dx, 96
+    mov ax, [vc_tpl + 6]
+    sub ax, TITLE_H + 1
+    shr ax, 1
+    add dx, ax
+    sub dx, 4
     mov ax, (CBLACK << 8) | CWHITE
     call OSAPI_FONT_RUN
 .chk_ab:
@@ -1800,6 +1815,7 @@ vc_fsx_proc:
 ; =============================================================================
 ; Window template, class, menus, and static strings
 ; =============================================================================
+vc_band_h: dw VC_CONT_H / VC_BANDS
 vc_tpl:
     dw 160, 100, VC_WIN_W, VC_WIN_H
     dw vc_ttl, vc_cls

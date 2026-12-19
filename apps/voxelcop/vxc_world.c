@@ -734,7 +734,8 @@ static void build_sky(int mission_id)
         int32_t sdx = (int32_t)col - sun_x;
         if (sdx > 128) sdx -= 256;
         if (sdx < -128) sdx += 256;
-        int32_t sdx2 = sdx * sdx;
+        /* Each sky column spans two pixels at all three detail levels. */
+        int32_t sdx2 = 4 * sdx * sdx;
         int32_t sun_lit = (128 - vxc_abs32(sdx)) >> 5;
         uint8_t *dst = g_sky + col * VXC_SKY_H;
 

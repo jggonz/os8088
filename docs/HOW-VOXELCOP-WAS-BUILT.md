@@ -1,25 +1,42 @@
 # How VoxelCopter Was Built
 
-[Contract §146](../SPEC.md#146-voxelcopter--32-bit-voxel-space-helicopter-sim-appsvoxelcop)
+[Contract §146](../SPEC.md#146-voxelcopter--32-bit-voxel-space-helicopter-sim-appsvoxelcop-voxelcopo88)
 · [Delivery plan](plans/VOXELCOP-PLAN.md)
 
-VoxelCopter (`apps/voxelcop/`, `VOXELCOP.O88`) is a 100% original,
-asset-self-contained Comanche-style Voxel Space combat and rescue helicopter
-simulator built as a flagship 32-bit protected-mode application for `kern_mega`
-on 386SX, 386DX, and 486+ machines. It requires no external commercial WADs or
-GRPs, no x87 FPU, and no 486+ opcodes (§41.1), and adds **0 resident bytes** to
-every kernel.
+Fly four combat and rescue missions over islands, canyons, snowfields and
+volcanic ridges. Destroy the radar stations, winch the pilots aboard and
+bring them home. The game generates the scenery, aircraft and music. The
+package needs `kern_mega`, a 386SX or later CPU and 2 MB of contiguous
+extended memory plus 128 KB of headroom. It adds no kernel code.
+
+[Watch all four missions with sound in PR #504](https://github.com/jggonz/os8088/pull/504)
+· [Controls and objectives](../apps/voxelcop/README.TXT)
+
+## First flight
+
+```sh
+make mega voxelcop voxelcopdisk voxelcophdd voxelcopauto
+qemu-system-i386 -cpu 486 -m 16 -vga std -boot c \
+  -drive file=build/voxelcopauto.img,if=ide,format=raw,snapshot=on \
+  -device sb16,iobase=0x220,irq=7,dma=1 -device adlib
+```
+
+Press **Alt+Enter** on VGA, **1** through **4** for a briefing and **Enter**
+to take off. Raise the collective with **Q**, fly forward with **W** and
+steer with **A** and **D**. Use **Space** for the cannon, **Tab** for rockets
+and **M** for a missile when the lock lights up. Slow down over a flare and
+lower the collective with **E** to winch a survivor aboard.
 
 ## Architecture
 
-- **Single self-contained package (`VOXELCOP.O88`, 115,680 B packed).**
-  `apps/voxelcop/voxelcop.asm` (6,086 B image, 1,575 B BSS) embeds the flat
-  32-bit engine `build/voxel32.bin` (110,304 B image, 1,273,584 B BSS) as
+- **Single self-contained package (`VOXELCOP.O88`, 116,480 B packed).**
+  `apps/voxelcop/voxelcop.asm` (6,130 B image, 1,575 B BSS) embeds the flat
+  32-bit engine `build/voxel32.bin` (111,056 B image, 1,272,816 B BSS) as
   Part 0 using `OS88_PARTS` (`OP_ASSET`, `OP_LAZY | OP_SELF | OP_BIG`). No
   sidecar `.BIN` or data archive is needed.
 - **Pure-386 integer toolchain (`apps/voxelcop/build32.py`).**
   Compiles with `clang -target i386-none-elf -m32 -march=i386 -mno-80387
-  -mno-sse -mno-mmx -O2`, rewrites any emitted `bswapl` via `fix_486`,
+  -mno-sse -mno-mmx -O2`, rewrites `bswapl` on general registers, rejects the stack pointer,
   assembles with `-march=i386`, and enforces `check_386` and `check_no_x87` on
   every object file (no exception list).
 - **16↔32-bit ABI (`apps/voxelcop/vxc_host.h`).**
@@ -32,7 +49,7 @@ every kernel.
 - **Procedural theaters (`apps/voxelcop/vxc_world.c`).**
   Generates 512×512 terrain height+color cells, a 256×256 distance mipmap, a
   16-band fog LUT, and a 256×148 column-major panoramic sky with seamless
-  clouds and radial sun halo for four missions: *Emerald Shield*, *Red Canyon*,
+  clouds and radial sun halo for *Emerald Shield*, *Red Canyon*,
   *Frost Fjord*, and *Volcano Strike*.
 - **Simulation, controls, and audio (`vxc_sim.c`, `vxc_audio.c`).**
   Fixed 30 Hz flight physics with hover assist, Vulcan cannon, Hydra rockets,
@@ -46,8 +63,12 @@ every kernel.
   Windowed 320×200 supports `VESA8` (DAC `16..255`), `VGA4` (4×4 Bayer ordered
   dither), and `MONO1` (4×4 Bayer luminance). `Alt+Enter` / `Game > Full
   Screen` enters Mode 13h (`OSAPI_FSX_RUN`, `FSXM_VGA13`) with three runtime
-  detail tiers (`LOW`: 160w/56s, `MED`: 160w/76s, `HIGH`: 320w/88s) and `F8`
-  live toggling between C reference and pure-386 assembly.
+  detail tiers (Low uses 160 columns and 56 slices, Medium uses 160 and 76, High uses 320 and 88) and `F8`
+  live toggling between C reference and pure-386 assembly. On a short desktop,
+  the window uses four 34-line bands. The 84-line flight view leaves room for
+  the entire 52-line panel. Briefings use all 136 lines. On leaving fullscreen
+  the host stages the current image and desktop palette before the window
+  manager repaints. This avoids showing the 6-bit VGA palette in VESA8.
 
 ## Optimization Diary
 
@@ -78,73 +99,116 @@ every kernel.
    `seg_put` to `rep stosl`/`rep movsl`, replaced `pos %= end` with a subtract
    loop in `vxc_audio.c`, added zero-mul sky column stepping, unrolled
    in-bounds `draw_char`, switched radar sweep to zero-mul stepping (8 rows/
-   frame), and added lossless dirty hashes for both the center console and the
+   frame), and added change detection for both the center console and the
    right attitude ball.
 5. **Direct Mode 13h dirty-rect VRAM blit (`vxc_vga13_blit_rect_asm`).**
    Writes straight to `ES = fsi_seg` using `rep movsl` (avoiding the
    `HC_PRESENT` 32→16→32 switch) and skips static cockpit bezels and borders,
    only blitting the center console and right MFD when their dirty flags fire.
+6. **Cache the starting position and entities for the current theater.**
+   The title flyover already built the world. Starting a flight or trying
+   again can reuse it. Restore the original entities and random generator,
+   reset ammunition and effects, and keep the flattened rescue sites. On one
+   QEMU 486 run the time from pressing Enter to the title disappearing went
+   from 115 to 4 BIOS ticks. Selecting Red Canyon again went from 114 to 2
+   ticks. Switching theaters still builds a new map.
+7. **Keep the benchmark separate from the mission.** F9 saves the flight
+   before the scripted flyover. Both completion and Escape restore the
+   aircraft, camera, targets, weapons and pause state. When changing maps
+   the renderer rebuilds the world outside the timed interval.
+8. **Keep one sun in the sky.** A 320-pixel pass had wrapped the 256-column
+   panorama inside a single frame, occasionally showing two suns. All tiers
+   now sample 160 columns with two pixels per column. High still clips each
+   pixel against the terrain. A host test compares the two sky widths at a
+   yaw that crosses the panorama boundary in each theater.
 
-## Measured Performance (Before → After)
+## Measured performance
 
-All measurements use the deterministic 120-frame flyover benchmark (`F9` / `B`).
-No VoxelCopter CPU faults occurred on any target (only `kern_mega`'s documented
-boot-time `mega_strcal.i1`/`.i2` string-restart probes in 86Box stderr).
+Each row is a 120-frame Mode 13h flyover with F3 telemetry on. F1 selects
+detail, F8 switches renderer and F9 starts the run. The stage columns show
+per-frame time for terrain, sky, objects, HUD and blit. The total also
+includes input, simulation and sound. QEMU timing varies with host load.
 
-### QEMU 486 (`-cpu 486 -m 16`, std VGA, SB16 + AdLib)
+### 86Box Am386SX-16, OTI-067 ISA VGA, no 387
 
-| Tier | Mode | FPS | Total (ms / 120f) | Terrain (µs) | Sky (µs) | Sprites (µs) | HUD (µs) | Blit (µs) |
+| Detail | Renderer | FPS | Terrain ms | Sky ms | Objects ms | HUD ms | Blit ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Low | C | 2.2 | 251 | 15 | 14 | 74 | 46 |
+| Low | ASM | 2.9 | 165 | 10 | 14 | 60 | 46 |
+| Medium | C | 1.9 | 338 | 15 | 14 | 57 | 46 |
+| Medium | ASM | 2.6 | 223 | 9 | 14 | 48 | 46 |
+| High | C | 1.1 | 661 | 20 | 14 | 91 | 46 |
+| High | ASM | 1.5 | 435 | 14 | 14 | 71 | 46 |
+
+### 86Box 486DX2-66, Cirrus GD5428 VLB
+
+| Detail | Renderer | FPS | Terrain ms | Sky ms | Objects ms | HUD ms | Blit ms |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Low | C | 56.3 | 9 | 1 | 1 | 1 | 3 |
+| Low | ASM | 70.6 | 6 | 0 | 1 | 1 | 3 |
+| Medium | C | 50.5 | 11 | 1 | 1 | 1 | 3 |
+| Medium | ASM | 63.8 | 8 | 0 | 1 | 1 | 3 |
+| High | C | 32.3 | 22 | 1 | 1 | 1 | 3 |
+| High | ASM | 43.0 | 15 | 0 | 1 | 1 | 3 |
+
+### QEMU 486, standard VGA, SB16 and AdLib
+
+| Detail | Renderer | FPS | Total ms | Terrain µs | Sky µs | Objects µs | HUD µs | Blit µs |
 |---|---|---:|---:|---:|---:|---:|---:|---:|
-| **HIGH** (320w, 88s) | C baseline (`show_perf=1`) | 16.3 | 7,359 | 53,236 | 96 | 1,851 | 4,451 | 244 |
-| **HIGH** (320w, 88s) | ASM pass 1 (`show_perf=1`) | 34.4 | 3,480 | 17,261 | 869 | 2,982 | 6,070 | 221 |
-| **HIGH** (320w, 88s) | ASM final (`show_perf=1`) | **48.5** | **2,472** | **12,290** | 939 | 2,074 | 3,444 | 188 |
-| **HIGH** (320w, 88s) | ASM final (`show_perf=0`, soak) | **62.3–67.0** | **1,789–1,924** | **9,398–10,137** | 505–592 | 1,675–2,100 | 1,753–1,893 | 124–138 |
-| **MED** (160w, 76s) | C baseline (`show_perf=1`) | 29.9 | 4,012 | 25,639 | 245 | 1,652 | 4,332 | 197 |
-| **MED** (160w, 76s) | ASM final (`show_perf=1`) | **75.3** | **1,592** | **6,893** | 283 | 1,825 | 2,840 | 159 |
-| **LOW** (160w, 56s) | C baseline (`show_perf=1`) | 37.1 | 3,226 | 19,223 | 248 | 1,614 | 4,277 | 241 |
-| **LOW** (160w, 56s) | ASM final (`show_perf=1`) | **77.2** | **1,553** | **6,186** | 272 | 1,946 | 2,918 | 168 |
+| Low | C | 30.6 | 3921 | 26416 | 363 | 1827 | 2716 | 139 |
+| Low | ASM | 79.1 | 1516 | 5901 | 367 | 1877 | 2704 | 177 |
+| Medium | C | 24.9 | 4812 | 34481 | 234 | 1737 | 2373 | 134 |
+| Medium | ASM | 84.2 | 1425 | 6424 | 328 | 1612 | 2314 | 134 |
+| High | C | 12.6 | 9485 | 72529 | 171 | 1976 | 2877 | 149 |
+| High | ASM | 64.4 | 1863 | 9635 | 439 | 1684 | 2450 | 185 |
 
-### 86Box Am386SX-16 (`386sx-doom`, no 387, OTI-067 ISA VGA, SB16)
+The 386SX runs the game, but even Low reaches only 2.9 FPS in this test.
+The DX2-66 reaches 43.0 FPS on High. In 86Box the only exceptions logged
+were the kernel's two string-restart probes at boot. The 386SX booted
+`voxelcopauto.img`. The 486 used a private `mega.img` with an autostart
+link to the package on drive B.
 
-| Tier | Mode | Bench FPS | Terrain (ms) | Sky (ms) | Sprites (ms) | HUD (ms) | Blit (ms) |
-|---|---|---:|---:|---:|---:|---:|---:|
-| **HIGH** (320w, 88s) | C baseline | 1.0 | 720 | 20 | 14 | 97 | 57 |
-| **HIGH** (320w, 88s) | ASM final | **1.5** | **436** | 14 | 14 | **71** | **46** |
-| **LOW** (160w, 56s) | ASM final (live view) | **3.3–3.5** | **156–163** | 7–9 | 8–16 | **52–72** | **45** |
+## Gameplay checks
 
-*Note:* On the 16 MHz Am386SX with a 16-bit ISA `OTI-067` VGA card, `B = 45 ms`
-is near the physical ISA bus transfer floor for the active 320×148 viewport plus
-MFDs (~53 KB).
-
-### 86Box 486DX2-66 VLB (`486-vlb`, Cirrus GD5428 VLB, SB16)
-
-| Tier | Mode | Bench FPS | Terrain (ms) | Sky (ms) | Sprites (ms) | HUD (ms) | Blit (ms) |
-|---|---|---:|---:|---:|---:|---:|---:|
-| **HIGH** (320w, 88s) | ASM final | **43.5** | **15** | 0 | 1 | 1 | 3 |
-| **LOW** (160w, 56s) | ASM final | **72.0** | **6** | 0 | 1 | 1 | 3 |
+- **QEMU 486.** Chose Red Canyon from the Game menu, paused and resumed,
+  entered fullscreen, changed heading and collective with the mouse, hid
+  and restored the cockpit, cancelled F9, and quit to the desktop. On a
+  paused frame the top 244 scanout rows matched pixel for pixel between C
+  and assembly at all three detail levels. The comparison excludes the
+  changing status message and instruments.
+- **Display changes.** Three consecutive VESA8 → Mode 13h → VESA8 cycles
+  returned to the same mission with the correct colors. On 86Box, EGA,
+  Hercules and CGA kept the window open and reported “No Mode 13h display”
+  on Alt+Enter. A 3 MB QEMU machine reported “Need 2MB extended RAM”.
+- **Simulation.** A host fixture places projectiles at radars and positions
+  the helicopter over each survivor and the base. It checks winching,
+  delivery, victory and advancement through all four missions, including the
+  return to Emerald Shield. The recordings show live flight and combat.
+- **Audio.** The guest test checks the FM and PCM tracks separately. Omitting
+  the corresponding device deliberately fails each check. The four videos
+  use the combined guest audio as the clock for the captured frames.
+- **Limits.** These runs used emulators. Joystick mapping was checked with
+  simulated input. Physical controllers and a full campaign flown by hand
+  remain untested.
 
 ## Screenshots
 
-### Windowed VGA4 (QEMU 486, `vxc_dither_vga4_asm`)
-![Windowed VGA4](voxelcop/qemu-windowed-vga4.png)
+| Emerald Shield | Red Canyon |
+|---|---|
+| ![Emerald Shield](voxelcop/qemu-fsx-m1-emerald.png) | ![Red Canyon](voxelcop/qemu-fsx-m2-canyon.png) |
+| **Frost Fjord** | **Volcano Strike** |
+| ![Frost Fjord](voxelcop/qemu-fsx-m3-frost.png) | ![Volcano Strike](voxelcop/qemu-fsx-m4-volcano.png) |
 
-### Fullscreen Mode 13h Title (QEMU 486)
-![FSX Title](voxelcop/qemu-fsx-title.png)
+All four flights above were captured in QEMU 486 with VGA Mode 13h on High.
 
-### Mission 1: Emerald Shield (QEMU 486, HIGH 320w)
-![Emerald Shield](voxelcop/qemu-fsx-m1-emerald.png)
-
-### Mission 2: Red Canyon (QEMU 486, HIGH 320w)
-![Red Canyon](voxelcop/qemu-fsx-m2-canyon.png)
-
-### Mission 3: Frost Fjord (QEMU 486, HIGH 320w)
-![Frost Fjord](voxelcop/qemu-fsx-m3-frost.png)
-
-### Mission 4: Volcano Strike (QEMU 486, HIGH 320w)
-![Volcano Strike](voxelcop/qemu-fsx-m4-volcano.png)
-
-### 86Box Am386SX-16 (`386sx-doom`, OTI-067 ISA VGA, no 387)
-![86Box 386SX-16](voxelcop/86box-386sx-fsx.png)
-
-### 86Box 486DX2-66 VLB (`486-vlb`, Cirrus GD5428 VLB)
-![86Box 486DX2-66](voxelcop/86box-486vlb-fsx.png)
+| QEMU title | QEMU benchmark cancellation |
+|---|---|
+| ![Title](voxelcop/qemu-fsx-title.png) | ![Paused flight restored](voxelcop/qemu-cancel.png) |
+| **QEMU VGA4** | **QEMU VESA8 after fullscreen** |
+| ![VGA4](voxelcop/qemu-windowed-vga4.png) | ![VESA8](voxelcop/qemu-vesa8.png) |
+| **86Box 386SX, ISA VGA** | **86Box 486DX2, VLB VGA** |
+| ![386SX](voxelcop/86box-386sx-fsx.png) | ![486DX2](voxelcop/86box-486vlb-fsx.png) |
+| **86Box EGA** | **86Box Hercules** |
+| ![EGA](voxelcop/86box-ega.png) | ![Hercules](voxelcop/86box-hercules.png) |
+| **86Box CGA** | **86Box CGA after Alt+Enter** |
+| ![CGA](voxelcop/86box-cga.png) | ![CGA refuses Mode 13h](voxelcop/86box-cga-refusal.png) |

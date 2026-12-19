@@ -859,7 +859,7 @@ void vxc_sky_fill_320_c(uint8_t *fb, const uint8_t *ybuf,
     for (uint32_t x = 0; x < VXC_FB_W; x++) {
         uint32_t ymax = ybuf[x];
         if (ymax == 0) continue;
-        const uint8_t *col = sky + (((yaw_col + x) & (VXC_SKY_W - 1u)) * VXC_SKY_H);
+        const uint8_t *col = sky + (((yaw_col + (x >> 1)) & (VXC_SKY_W - 1u)) * VXC_SKY_H);
         uint8_t *dst = fb + x;
         uint32_t lim = (ymax <= VXC_SKY_H) ? ymax : VXC_SKY_H;
         for (uint32_t y = 0; y < lim; y++) {
@@ -1348,14 +1348,15 @@ static void draw_hud(void)
         (uint32_t)((g_sim.vx >> 8) * (g_sim.vx >> 8) +
                    (g_sim.vy >> 8) * (g_sim.vy >> 8))));
     int32_t knots = (int32_t)(spd_q >> 2);
+    const int32_t readout_y = vh < 100 ? vh / 2 - 4 : 70;
     vline(28, 34, 114, hg, vh);
     for (int32_t y = 38; y <= 110; y += 12) {
         hline(25, 28, y, hd, vh);
     }
     vxc_snprintf(buf, sizeof(buf), "%dKT", (int)knots);
-    draw_text_shadow(4, 70, buf, hb, PAL_BLACK, vh);
+    draw_text_shadow(4, readout_y, buf, hb, PAL_BLACK, vh);
     vxc_snprintf(buf, sizeof(buf), "C%d%%", (int)g_sim.collective);
-    draw_text_shadow(4, 80, buf, hg, PAL_BLACK, vh);
+    draw_text_shadow(4, readout_y + 10, buf, hg, PAL_BLACK, vh);
 
     /* Right ladder: radar AGL altitude */
     uint8_t ground_h = vxc_terrain_h_fp(g_sim.px, g_sim.py);
@@ -1366,8 +1367,8 @@ static void draw_hud(void)
         hline(291, 294, y, hd, vh);
     }
     vxc_snprintf(buf, sizeof(buf), "%dM", (int)agl);
-    draw_text_shadow(296, 70, buf, hb, PAL_BLACK, vh);
-    draw_text_shadow(296, 80, "AGL", hg, PAL_BLACK, vh);
+    draw_text_shadow(296, readout_y, buf, hb, PAL_BLACK, vh);
+    draw_text_shadow(296, readout_y + 10, "AGL", hg, PAL_BLACK, vh);
 
     /* Center gun reticle */
     int32_t rx = 160, ry = vh / 2;
@@ -1411,8 +1412,9 @@ static void draw_hud(void)
         draw_text_center(160, 30, "SAM LOCK", PAL_HUD_BRRED, PAL_BLACK, vh);
     }
 
-    /* Brief status toast */
-    if (g_sim.toast_timer > 0 && g_sim.toast[0]) {
+    /* The briefing and pause overlay already carry their own titles. */
+    if (g_sim.state != VXC_ST_BRIEF && g_sim.toast_timer > 0 && g_sim.toast[0] &&
+        !(g_sim.paused && vxc_strcmp(g_sim.toast, "PAUSED") == 0)) {
         draw_text_center(160, vh - 16, g_sim.toast, hb, PAL_BLACK, vh);
     }
 
@@ -1427,7 +1429,7 @@ static void draw_hud(void)
         draw_text_2x_center(160, 38, "MISSION CLEAR", hb, PAL_BLACK, vh);
         vxc_snprintf(buf, sizeof(buf), "SCORE %u", (unsigned)g_sim.score);
         draw_text_center(160, 62, buf, PAL_HUD_AMBER, PAL_BLACK, vh);
-        draw_text_center(160, 78, "ENTER NEXT / RETRY", PAL_WHITE, PAL_BLACK, vh);
+        draw_text_center(160, 78, "ENTER NEXT MISSION", PAL_WHITE, PAL_BLACK, vh);
     } else if (g_sim.state == VXC_ST_DEAD) {
         draw_text_2x_center(160, 38, "AIRCRAFT LOST", PAL_HUD_BRRED, PAL_BLACK, vh);
         vxc_snprintf(buf, sizeof(buf), "SCORE %u", (unsigned)g_sim.score);
@@ -1737,14 +1739,17 @@ static void draw_cockpit(void)
 /* Full frame rendering pipeline                                             */
 /* ------------------------------------------------------------------------- */
 
-void vxc_render_frame(uint32_t (*clock_fn)(void), void (*poll_fn)(void))
+void vxc_render_frame(uint32_t (*clock_fn)(void), void (*poll_fn)(void), uint8_t height)
 {
     uint32_t t0 = clock_fn ? clock_fn() : 0u;
     uint32_t t1, t2, t3, t4;
 
-    const int cockpit_on = (g_sim.cockpit_on != 0);
-    g_view_h = cockpit_on ? (int32_t)VXC_COCKPIT_Y : (int32_t)VXC_FB_H;
-    g_horizon = (cockpit_on ? 68 : 92) - (int32_t)g_sim.pitch;
+    /* Leave briefing and title text at full size on a 200-line desktop. */
+    const int compact = height < VXC_FB_H;
+    const int cockpit_on = g_sim.cockpit_on &&
+        (!compact || g_sim.state == VXC_ST_PLAY || g_sim.state == VXC_ST_BENCH);
+    g_view_h = (int32_t)height - (cockpit_on ? (int32_t)VXC_COCKPIT_H : 0);
+    g_horizon = (compact ? g_view_h / 2 - 4 : (cockpit_on ? 68 : 92)) - (int32_t)g_sim.pitch;
     g_horizon = vxc_clamp32(g_horizon, 20, g_view_h - 16);
 
     uint32_t ang = ((uint32_t)g_sim.yaw >> 8) & VXC_ANG_MASK;
@@ -1880,7 +1885,16 @@ void vxc_render_frame(uint32_t (*clock_fn)(void), void (*poll_fn)(void))
 
     /* HUD overlays & optional armored cockpit console */
     draw_hud();
-    if (cockpit_on) draw_cockpit();
+    if (cockpit_on) {
+        draw_cockpit();
+        /* Keep the cache at its Mode 13h address across window switches. */
+        if (compact)
+            vxc_memcpy(g_fb + g_row_off[g_view_h], g_fb + g_row_off[VXC_COCKPIT_Y],
+                       VXC_FB_W * VXC_COCKPIT_H);
+    } else if (!g_cockpit_fb_dirty) {
+        /* The 200-line view just overwrote the cached panel and bezels. */
+        vxc_render_invalidate_cockpit();
+    }
 
     t4 = clock_fn ? clock_fn() : 0u;
 

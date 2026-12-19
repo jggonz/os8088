@@ -50,6 +50,15 @@
 vxc_sim_t g_sim;
 
 static vxc_rng_t s_rng;
+/* Only the resident theater is cached. Terrain is immutable after the
+ * survivor sites have been flattened. Never flatten those slopes twice. */
+static int s_cached_mission = -1;
+static vxc_ent_t s_initial_ents[VXC_MAX_ENTS];
+static uint32_t s_initial_rng;
+static uint8_t s_initial_survivors;
+static vxc_sim_t s_saved_flight;
+static uint32_t  s_saved_rng;
+static uint8_t   s_launch_held;
 static uint8_t   s_prev_keys[16];
 static uint8_t   s_prev_joy_thr;
 static uint8_t   s_joy_thr_valid;
@@ -282,8 +291,6 @@ static void populate_mission_entities(int mission_id)
     int32_t sx = 0, sy = 0;
 
     vxc_memset(g_sim.ents, 0, sizeof(g_sim.ents));
-    vxc_memset(g_sim.projs, 0, sizeof(g_sim.projs));
-    vxc_memset(g_sim.parts, 0, sizeof(g_sim.parts));
 
     /* Base helipad at index 0 */
     add_ent(ENT_BASE_LZ, ENTF_ALIVE, (int32_t)m->base_x, (int32_t)m->base_y,
@@ -339,8 +346,6 @@ static void populate_mission_entities(int mission_id)
         }
     }
     g_sim.surv_total = placed_surv;
-    g_sim.surv_aboard = 0u;
-    g_sim.surv_saved = 0u;
 
     /* Scenic vegetation / rocks for speed sensation and parallax */
     for (int i = 0; i < 36; i++) {
@@ -359,7 +364,27 @@ static void populate_mission_entities(int mission_id)
             add_ent(ptype, ENTF_ALIVE, sx, sy, (int32_t)h, 20, 3u << 8, 0);
         }
     }
+}
 
+static void reset_theater(int mission_id)
+{
+    if (s_cached_mission == mission_id) {
+        vxc_memcpy(g_sim.ents, s_initial_ents, sizeof(s_initial_ents));
+        g_sim.surv_total = s_initial_survivors;
+        s_rng.s = s_initial_rng;
+    } else {
+        vxc_rng_seed(&s_rng, g_missions[mission_id].seed ^ 0xC0DEC0DEu);
+        vxc_world_generate(mission_id);
+        populate_mission_entities(mission_id);
+        vxc_memcpy(s_initial_ents, g_sim.ents, sizeof(s_initial_ents));
+        s_initial_rng = s_rng.s;
+        s_initial_survivors = g_sim.surv_total;
+        s_cached_mission = mission_id;
+    }
+    vxc_memset(g_sim.projs, 0, sizeof(g_sim.projs));
+    vxc_memset(g_sim.parts, 0, sizeof(g_sim.parts));
+    g_sim.surv_aboard = 0u;
+    g_sim.surv_saved = 0u;
     recount_objectives();
 }
 
@@ -369,10 +394,9 @@ void vxc_sim_start_mission(int mission_id)
         mission_id = 0;
     }
     const vxc_mission_desc_t *m = &g_missions[mission_id];
-    vxc_rng_seed(&s_rng, m->seed ^ 0xC0DEC0DEu);
-
-    vxc_world_generate(mission_id);
-    populate_mission_entities(mission_id);
+    reset_theater(mission_id);
+    s_joy_thr_valid = 0u;
+    s_launch_held = 0u;
 
     g_sim.mission_id = (uint8_t)mission_id;
     g_sim.state = VXC_ST_PLAY;
@@ -432,6 +456,7 @@ void vxc_sim_start_mission(int mission_id)
     g_sim.score = 0u;
     g_sim.sim_tick = 0u;
     g_sim.sfx_events = 0u;
+    g_sim.rotor_phase = 0u;
 
     s_in_turn = 0;
     s_in_pitch = 0;
@@ -446,6 +471,7 @@ void vxc_sim_start_mission(int mission_id)
 
 void vxc_sim_init(int mission_id, uint8_t start_state)
 {
+    s_cached_mission = -1;
     vxc_memset(&g_sim, 0, sizeof(g_sim));
     vxc_memset(s_prev_keys, 0, sizeof(s_prev_keys));
     s_prev_joy_thr = 0u;
@@ -469,17 +495,27 @@ void vxc_sim_init(int mission_id, uint8_t start_state)
 
 void vxc_sim_start_bench(void)
 {
-    uint32_t saved = g_sim.state;
-    if (saved == VXC_ST_BENCH) {
-        saved = g_sim.bench_saved_state;
-    }
+    if (g_sim.state == VXC_ST_BENCH) return;
+    vxc_memcpy(&s_saved_flight, &g_sim, sizeof(g_sim));
+    s_saved_rng = s_rng.s;
     vxc_sim_start_mission(0);
-    g_sim.bench_saved_state = saved;
     g_sim.state = VXC_ST_BENCH;
     g_sim.bench_frame = 0u;
     g_sim.paused = 0u;
     g_sim.cockpit_on = 1u;
     vxc_sim_toast("BENCHMARK 120F", 120u);
+}
+
+/* Rebuild terrain and rescue sites on a theater change. The snapshot includes
+ * damage, objectives and the position at which the player left off. */
+void vxc_sim_finish_bench(void)
+{
+    if (g_sim.state != VXC_ST_BENCH) return;
+    if (s_saved_flight.mission_id != g_sim.mission_id) {
+        reset_theater(s_saved_flight.mission_id);
+    }
+    vxc_memcpy(&g_sim, &s_saved_flight, sizeof(g_sim));
+    s_rng.s = s_saved_rng;
 }
 
 static int32_t axis_dz(int8_t v, int32_t dz)
@@ -578,6 +614,14 @@ void vxc_sim_handle_input(const vc_input_t *in, uint32_t dt_ticks)
         vxc_memcpy(s_prev_keys, km, 16u);
         return;
     }
+    if (g_sim.state == VXC_ST_BENCH) {
+        if (key_edge(km, SC_ESC)) {
+            vxc_sim_finish_bench();
+            vxc_sim_toast("BENCH CANCELLED", 45u);
+        }
+        vxc_memcpy(s_prev_keys, km, 16u);
+        return;
+    }
     if (in->flags & VC_IN_BENCH_REQ) {
         vxc_sim_start_bench();
         vxc_memcpy(s_prev_keys, km, 16u);
@@ -639,30 +683,16 @@ void vxc_sim_handle_input(const vc_input_t *in, uint32_t dt_ticks)
 
     if (g_sim.state == VXC_ST_TITLE || g_sim.state == VXC_ST_BRIEF ||
         g_sim.state == VXC_ST_WIN   || g_sim.state == VXC_ST_DEAD) {
-        if (g_sim.state == VXC_ST_BRIEF && key_edge(km, SC_ESC)) {
+        if (key_edge(km, SC_ESC)) {
             g_sim.state = VXC_ST_TITLE;
             g_sim.sfx_events |= SFX_EV_MENU;
             vxc_memcpy(s_prev_keys, km, 16u);
             return;
         }
-        if (key_edge(km, SC_1)) {
-            g_sim.mission_id = 0u;
-            vxc_sim_start_mission(0);
-            g_sim.state = VXC_ST_BRIEF;
-            g_sim.sfx_events |= SFX_EV_MENU;
-        } else if (key_edge(km, SC_2)) {
-            g_sim.mission_id = 1u;
-            vxc_sim_start_mission(1);
-            g_sim.state = VXC_ST_BRIEF;
-            g_sim.sfx_events |= SFX_EV_MENU;
-        } else if (key_edge(km, SC_3)) {
-            g_sim.mission_id = 2u;
-            vxc_sim_start_mission(2);
-            g_sim.state = VXC_ST_BRIEF;
-            g_sim.sfx_events |= SFX_EV_MENU;
-        } else if (key_edge(km, SC_4)) {
-            g_sim.mission_id = 3u;
-            vxc_sim_start_mission(3);
+        uint8_t key;
+        for (key = SC_1; key <= SC_4 && !key_edge(km, key); ++key) {}
+        if (key <= SC_4) {
+            vxc_sim_start_mission(key - SC_1);
             g_sim.state = VXC_ST_BRIEF;
             g_sim.sfx_events |= SFX_EV_MENU;
         } else if (key_edge(km, SC_B)) {
@@ -673,18 +703,12 @@ void vxc_sim_handle_input(const vc_input_t *in, uint32_t dt_ticks)
                 g_sim.state = VXC_ST_PLAY;
                 g_sim.paused = 0u;
             } else {
-                vxc_sim_start_mission((int)g_sim.mission_id);
+                int mission = g_sim.mission_id;
+                if (g_sim.state == VXC_ST_WIN) mission = (mission + 1) % VXC_NUM_MISSIONS;
+                vxc_sim_start_mission(mission);
             }
+            s_launch_held = 1u;
             g_sim.sfx_events |= SFX_EV_MENU;
-        }
-        vxc_memcpy(s_prev_keys, km, 16u);
-        return;
-    }
-
-    if (g_sim.state == VXC_ST_BENCH) {
-        if (key_edge(km, SC_ESC)) {
-            g_sim.state = (uint8_t)g_sim.bench_saved_state;
-            vxc_sim_toast("BENCH CANCELLED", 45u);
         }
         vxc_memcpy(s_prev_keys, km, 16u);
         return;
@@ -714,6 +738,13 @@ void vxc_sim_handle_input(const vc_input_t *in, uint32_t dt_ticks)
         g_sim.sfx_events |= SFX_EV_MENU;
     }
 
+    /* Use each mouse delta once, independent of the number of physics
+     * steps this frame. Up increases the collective. */
+    if (!g_sim.paused && (in->flags & VC_IN_FSX)) {
+        g_sim.yaw = (g_sim.yaw + in->mouse_dx * 128) & (int32_t)YAW_MASK_FP;
+        g_sim.collective = (int16_t)vxc_clamp32(g_sim.collective - in->mouse_dy, 0, 100);
+    }
+
     /* Keyboard axes */
     if (key_down(km, SC_A) || key_down(km, SC_LEFT))  s_in_turn -= 110;
     if (key_down(km, SC_D) || key_down(km, SC_RIGHT)) s_in_turn += 110;
@@ -724,8 +755,11 @@ void vxc_sim_handle_input(const vc_input_t *in, uint32_t dt_ticks)
     if (key_down(km, SC_Q) || key_down(km, SC_PGUP))  s_in_coll_delta += 3;
     if (key_down(km, SC_E) || key_down(km, SC_PGDN))  s_in_coll_delta -= 3;
 
-    if (key_down(km, SC_SPACE) || key_down(km, SC_LCTRL) || (in->mouse_btn & 0x01u)) s_in_gun = 1u;
-    if ((!key_down(km, SC_LALT) && key_down(km, SC_ENTER)) ||
+    if (!key_down(km, SC_SPACE) && !key_down(km, SC_ENTER) && !(in->joy_btn & 1u)) {
+        s_launch_held = 0u;
+    }
+    if ((!s_launch_held && key_down(km, SC_SPACE)) || key_down(km, SC_LCTRL) || (in->mouse_btn & 0x01u)) s_in_gun = 1u;
+    if ((!s_launch_held && !key_down(km, SC_LALT) && key_down(km, SC_ENTER)) ||
         key_down(km, SC_TAB) || (in->mouse_btn & 0x02u)) s_in_rkt = 1u;
     if (key_down(km, SC_M) || key_down(km, SC_LSHIFT)) s_in_hf = 1u;
 
@@ -738,7 +772,7 @@ void vxc_sim_handle_input(const vc_input_t *in, uint32_t dt_ticks)
         s_in_turn   = vxc_clamp32(s_in_turn + jt, -127, 127);
         s_in_pitch  = vxc_clamp32(s_in_pitch + jp, -127, 127);
         s_in_strafe = vxc_clamp32(s_in_strafe + js, -127, 127);
-        if (jgun) s_in_gun = 1u;
+        if (jgun && !s_launch_held) s_in_gun = 1u;
         if (jrkt) s_in_rkt = 1u;
         if (jhf)  s_in_hf = 1u;
         if (jhov) {
@@ -1050,7 +1084,7 @@ static void update_projectiles(void)
                     g_sim.state = VXC_ST_DEAD;
                     spawn_explosion(g_sim.px, g_sim.py, g_sim.pz, 1);
                     g_sim.sfx_events |= SFX_EV_EXPLODE;
-                    vxc_sim_toast("AIRCRAFT DESTROYED - R RETRY", 255u);
+                    vxc_sim_toast("AIRCRAFT DESTROYED - ENTER RETRY", 255u);
                 }
                 hit = 1;
             }
@@ -1280,15 +1314,11 @@ void vxc_sim_step_bench(uint32_t frame_idx)
 
     update_projectiles();
     update_particles();
-
-    if (frame_idx + 1u >= VXC_BENCH_FRAMES) {
-        g_sim.state = (uint8_t)g_sim.bench_saved_state;
-        g_sim.bench_frame = VXC_BENCH_FRAMES;
-    }
 }
 
 void vxc_sim_step(void)
 {
+    if (g_sim.state == VXC_ST_BRIEF || g_sim.paused) return;
     g_sim.sim_tick++;
     g_sim.rotor_phase = (uint16_t)((g_sim.rotor_phase + 11u) & 1023u);
 
@@ -1302,7 +1332,7 @@ void vxc_sim_step(void)
     if (g_sim.rocket_cd > 0) g_sim.rocket_cd--;
     if (g_sim.hellfire_cd > 0) g_sim.hellfire_cd--;
 
-    if (g_sim.state == VXC_ST_TITLE || g_sim.state == VXC_ST_BRIEF) {
+    if (g_sim.state == VXC_ST_TITLE) {
         int32_t ang = (int32_t)((g_sim.sim_tick >> 1) & 1023u);
         int32_t rad = 112 + (vxc_sin(ang * 2) >> 10);
         g_sim.px = wrap_fp((256 << 16) + vxc_cos(ang) * rad * 4);
@@ -1406,7 +1436,7 @@ void vxc_sim_step(void)
                 g_sim.state = VXC_ST_DEAD;
                 spawn_explosion(g_sim.px, g_sim.py, min_z, 1);
                 g_sim.sfx_events |= SFX_EV_EXPLODE;
-                vxc_sim_toast("CRASHED - R RETRY", 255u);
+                vxc_sim_toast("CRASHED - ENTER RETRY", 255u);
             }
         }
         g_sim.pz = min_z;

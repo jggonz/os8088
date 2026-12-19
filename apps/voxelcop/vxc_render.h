@@ -49,7 +49,7 @@ extern vxc_perf_t g_perf;
 void vxc_render_init(void);
 void vxc_render_palette_changed(void);
 void vxc_render_invalidate_cockpit(void);
-void vxc_render_frame(uint32_t (*clock_fn)(void), void (*poll_fn)(void));
+void vxc_render_frame(uint32_t (*clock_fn)(void), void (*poll_fn)(void), uint8_t height);
 
 /* Present g_fb to windowed buffer (VESA8/VGA4/MONO1) or Mode 13h */
 void vxc_render_present_windowed(uint8_t vid_kind, uint8_t vid_bpp,

@@ -24835,19 +24835,19 @@ VOXELCOP_SRC := apps/voxelcop/vxc_host.h apps/voxelcop/vxc_libc.h \
                 apps/voxelcop/vxc_libc.c apps/voxelcop/vxc_world.c \
                 apps/voxelcop/vxc_sim.c apps/voxelcop/vxc_render.c \
                 apps/voxelcop/vxc_audio.c apps/voxelcop/vxc_main.c \
-                $(wildcard apps/voxelcop/vxc_asm.S)
+                apps/voxelcop/vxc_asm.S $(wildcard apps/voxelcop/libc/*.h)
 
 $(MEGAAPPDIR)/voxelcop.bin: apps/voxelcop/voxelcop.asm apps/voxelcop/vcicon.inc \
                             apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc \
                             apps/os88fsxw.inc apps/os88rseq.inc apps/os88alt.inc \
                             apps/os88joy.inc apps/os88ui.inc apps/os88pit.inc \
                             drivers/sound/sndpkg.inc | $(MEGAAPPDIR)
-	nasm -f bin -w+error -DPKG_MEGA -I apps/ -I apps/voxelcop/ -I drivers/sound/ -o $@ $<
+	$(NASM) -f bin -w+error -DPKG_MEGA -I apps/ -I apps/voxelcop/ -I drivers/sound/ -o $@ $<
 
 $(BUILD)/voxel32.bin: $(VOXELCOP_SRC) apps/voxelcop/build32.py tools/elf32flat.py | $(BUILD)
 	python3 apps/voxelcop/build32.py --app apps/voxelcop \
 		--objdir $(BUILD)/voxel32-obj -o $@ --map $(BUILD)/voxel32.map \
-		$(if $(wildcard apps/voxelcop/vxc_asm.S),--define VXC_HAVE_ASM,)
+		--define VXC_HAVE_ASM
 
 $(MEGAAPPDIR)/voxelcop.o88: $(MEGAAPPDIR)/voxelcop.bin $(BUILD)/voxel32.bin tools/os88pkg.py $(PKGZSTAMP)
 	python3 tools/os88pkg.py --compress-if=lz4 $(MEGAAPPDIR)/voxelcop.bin \
@@ -24856,11 +24856,16 @@ $(MEGAAPPDIR)/voxelcop.o88: $(MEGAAPPDIR)/voxelcop.bin $(BUILD)/voxel32.bin tool
 #> [Applications] voxelcop :: 32-bit VoxelCopter for kern_mega on 386+ (VOXELCOP.O88, SPEC.md 146)
 voxelcop: $(MEGAAPPDIR)/voxelcop.o88
 
-$(BUILD)/voxelcop.img: $(MEGAAPPDIR)/voxelcop.o88 apps/voxelcop/README.TXT tools/os88disk.py
-	python3 tools/os88disk.py --size 1440 -o $@ $(MEGAAPPDIR)/voxelcop.o88 apps/voxelcop/README.TXT
+VOXELCOP_DISKS := $(addprefix $(BUILD)/,voxelcop.img voxelcop120.img voxelcop720.img voxelcop360.img)
+$(BUILD)/voxelcop.img: VOXELCOP_SIZE = 1440
+$(BUILD)/voxelcop120.img: VOXELCOP_SIZE = 1200
+$(BUILD)/voxelcop720.img: VOXELCOP_SIZE = 720
+$(BUILD)/voxelcop360.img: VOXELCOP_SIZE = 360
+$(VOXELCOP_DISKS): $(MEGAAPPDIR)/voxelcop.o88 apps/voxelcop/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(VOXELCOP_SIZE) -o $@ $(MEGAAPPDIR)/voxelcop.o88 apps/voxelcop/README.TXT
 
-#> [Applications] voxelcopdisk :: 1.44 MB floppy containing self-contained VOXELCOP.O88
-voxelcopdisk: $(BUILD)/voxelcop.img
+#> [Applications] voxelcopdisk :: VoxelCopter application disks in all four floppy sizes
+voxelcopdisk: $(VOXELCOP_DISKS)
 
 # SYSTEM.CFG wanting SOUND.DRV (bit 0 = 1) and JOYSTICK.DRV (bit 13 = 0x2000)
 $(BUILD)/voxelcopcfg/system.cfg: | $(BUILD)
@@ -24881,7 +24886,7 @@ VOXELCOPHDD_ARGS = --hdd \
 #> [Applications] voxelcophdd :: bootable kern_mega FAT16 hard-disk image with VoxelCopter
 voxelcophdd: $(BUILD)/voxelcophdd.img
 $(BUILD)/voxelcophdd.img: KMODDIR := $(MEGADIR)
-$(BUILD)/voxelcophdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/voxelcop.o88 $(BUILD)/voxelcopcfg/system.cfg tools/os88disk.py
+$(BUILD)/voxelcophdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/voxelcop.o88 $(BUILD)/voxelcopcfg/system.cfg apps/voxelcop/README.TXT tools/os88disk.py
 	python3 tools/os88disk.py -o $@ $(VOXELCOPHDD_ARGS) --folder SYSTEM/APPDATA
 	@python3 tools/os88disk.py --verify-hdd $@
 	@echo "voxelcophdd: $@ - boot with: qemu-system-i386 -m 16 -drive file=$@,format=raw,if=ide -boot c"

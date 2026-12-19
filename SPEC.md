@@ -276751,10 +276751,10 @@ Keep the decoded map and all live rendering buffers in the primary segment.
 
 ## 146. VoxelCopter — 32-bit Voxel Space helicopter sim (`apps/voxelcop/`, `VOXELCOP.O88`)
 
-100% original, asset-self-contained Comanche-style Voxel Space combat and
-rescue helicopter simulator running as 32-bit flat protected-mode i386 code
-under `kern_mega` on 386SX/386DX/486+ machines (pure 386 integer ISA, zero x87
-FPU instructions, zero 486+ opcodes, zero external WAD/GRP assets).
+VoxelCopter runs in 32-bit protected mode on `kern_mega` with a 386SX,
+386DX or later processor. It generates terrain, aircraft, music and sound
+effects at runtime. Each of the four missions requires destroying all radar
+stations and bringing the stranded pilots back to the helipad.
 
 ### 146.1 Packaging, arena, and ISA gates
 
@@ -276762,12 +276762,15 @@ FPU instructions, zero 486+ opcodes, zero external WAD/GRP assets).
   `build/megak/apps/voxelcop.o88` (`OS88_F_ICON | OS88_F_PARTS`,
   `OS88_HIGH | OS88_HIGHMEM`, `-DPKG_MEGA`) with `build/voxel32.bin` embedded
   as Part 0 (`OS88_PART OP_ASSET, OP_LAZY | OP_SELF | OP_BIG`). No sidecar
-  `.BIN` or data file is required.
+  `.BIN` or data file is required. `make voxelcopdisk` packs it with
+  `README.TXT` for 360 KB, 720 KB, 1.2 MB and 1.44 MB. `voxelcophdd` and
+  `voxelcopauto` use the same files on a bootable FAT16 disk. Only the
+  latter starts the game at boot.
 - **CPU and kernel gate.** Refuses non-mega kernels (`CPU_F_PM` clear) and
   CPUs below `CPU_386` (`cmp al, CPU_386; jb`, §41.1).
 - **Pure 386 integer build.** `apps/voxelcop/build32.py` compiles with
   `clang -target i386-none-elf -m32 -march=i386 -mno-80387 -mno-sse -mno-mmx
-  -O2`, rewrites any `bswapl` via `fix_486`, assembles with `-march=i386`, and
+  -O2`, rewrites `bswapl` via `fix_486` except on ESP, which it rejects, assembles with `-march=i386`, and
   enforces `check_386` and `check_no_x87` on **every** object file (no
   exception list).
 - **Arena.** `OSAPI_MEM_HUGE` (`HUGE_NOBRIDGE`), 2,048..4,096 KB contiguous
@@ -276787,17 +276790,27 @@ Uses `SEG_CALL32` synchronous hostcalls at `0x00000900`: `HC_LOG` (1),
 fast clock-only PIT read), `HC_SND_KICK` (17), and `HC_SET_PAL` (18:
 `FSXW_VSYNC` + VGA DAC `0x3C8/0x3C9`).
 
+Byte 19 of the 32-byte `HC_GET_INFO` result is the window content height
+in pixels, either 200 or 136. The four equal bands of `HC_PRESENT` use that
+height in desktop modes. Mode 13h always uses 200 lines.
+
 ### 146.3 Display, input, joystick, and sound
 
 - **Display.** 320×200 content window (`VESA8` DAC `16..255`, `VGA4` 4×4 Bayer
   ordered dither, `MONO1` 4×4 Bayer luminance) and runtime `Alt+Enter` /
   `Game > Full Screen` VGA Mode 13h (`OSAPI_FSX_RUN` with `FSXM_VGA13`,
-  gfx lock held across the bracket per §53.1).
+  gfx lock held across the bracket per §53.1). A short desktop such as CGA
+  uses a 320×136 window with an 84-line flight view above the complete
+  52-line panel. Briefings use the whole compact view. On fullscreen exit,
+  stage the desktop pixels and palette before the first window repaint.
+  All three detail levels sample 160 consecutive sky columns across the
+  viewport, wrapping at 256. High detail clips each pixel independently.
 - **Controls.** Keyboard (WASD/Arrows, Q/E collective, Z/X strafe, H hover,
   Space/Ctrl Vulcan, Enter/Tab Hydra rockets, M/LShift Hellfire, R radar zoom,
-  1/2/3 or F1 detail tier, F2 cockpit toggle, F3 telemetry, F4 music, F8
+  1–4 mission briefing, F1 detail tier, F2 cockpit toggle, F3 telemetry, F4 music, F8
   C/ASM renderer toggle, F9/B 120-frame benchmark, P pause, Esc menu/title),
-  relative mouse in fullscreen (`OSAPI_MOUSE_REL`), and calibrated analog
+  relative mouse in fullscreen (`OSAPI_MOUSE_REL`, horizontal yaw, vertical
+  collective, left gun, right rockets), and calibrated analog
   joystick via `JOYSTICK.DRV` (`apps/os88joy.inc`, §137.4, supporting 2B, 4B,
   and flight-stick throttle/rudder/hat types).
 - **Audio.** Procedural 11,025 Hz 8-bit PCM effects mixed into `SOUND.DRV`'s
@@ -276805,21 +276818,29 @@ fast clock-only PIT read), `HC_SND_KICK` (17), and `HC_SET_PAL` (18:
   tone, winch chime, hit crunch) and procedural OPL2/OPL3 FM synth music over
   the 32 KB timed queue (`vc_musq_t`). Falls back cleanly when no sound card
   is attached.
+- **Mission lifecycle.** A briefing holds the starting position until launch.
+  Enter starts the selected mission, retries after a crash or advances after
+  victory. Game menu mission commands start immediately. Flight controls
+  apply only in the foreground. A retry reuses the terrain and restores the
+  initial entities and generator state, including the rescue landing sites.
+  The benchmark saves the simulation and its random generator in the arena.
+  Completion or Escape restores the flight,
+  including mission, ammunition, camera and pause state. Regenerate a different
+  theater outside the timed interval.
 
 ### 146.4 Measured performance and verification
 
-120-frame deterministic flyover benchmark (`F9` / `B`), pure-386 ASM
-(`apps/voxelcop/vxc_asm.S`, `VXC_HAVE_ASM`):
+The 120-frame flyover (`F9`) runs on a fixed path with the cockpit visible.
+With F3 telemetry enabled, 86Box reported the following frames per second.
+Each pair shows the C reference followed by the 386 assembly renderer.
 
-- **QEMU 486 (`-cpu 486 -m 16`, SB16 + AdLib):** `HI C` 16.3 FPS → `HI ASM`
-  **48.5 FPS** (`show_perf=1`) / **62.3–67.0 FPS** (`show_perf=0`); `MD ASM`
-  **75.3 FPS**; `LO ASM` **77.2 FPS**.
-- **86Box Am386SX-16 (`386sx-doom`, no 387, OTI-067 ISA VGA, SB16):** `HI C`
-  1.0 FPS (`T720 H97 B57 ms`) → `HI ASM` **1.5 FPS** (`T436 H71 B46 ms`);
-  `LO ASM` live **3.3–3.5 FPS** (`T156–163 H52–72 B45 ms`).
-- **86Box 486DX2-66 VLB (`486-vlb`, Cirrus GD5428 VLB, SB16):** `HI ASM`
-  **43.5 FPS** (`T15 S0 O1 H1 B3 ms`); `LO ASM` **72.0 FPS** (`T6 S0 O1 H1 B3 ms`).
-- **Suite coverage:** `voxelcop-unit` (`tests/unit/t_voxelcop.py`, soak, 3 s)
-  and `voxelcop` (`tests/voxelcop.py`, soak, 20 s; deliberate failures proven
-  with `OS88_VXC_BREAK=nosb` and `=nofm`). See
-  [docs/HOW-VOXELCOP-WAS-BUILT.md](docs/HOW-VOXELCOP-WAS-BUILT.md).
+| Machine | Low | Medium | High |
+|---|---:|---:|---:|
+| Am386SX-16, OTI-067 ISA VGA, no 387 | 2.2 → 2.9 | 1.9 → 2.6 | 1.1 → 1.5 |
+| 486DX2-66, Cirrus GD5428 VLB | 56.3 → 70.6 | 50.5 → 63.8 | 32.3 → 43.0 |
+
+The `voxelcop-unit` soak row checks the package, instruction set, simulation
+and renderer. The `voxelcop` row boots QEMU and checks the display transitions,
+benchmark, FM music and PCM effects. `OS88_VXC_BREAK=nosb` and `=nofm`
+deliberately exercise the audio failures. See the
+[build diary](docs/HOW-VOXELCOP-WAS-BUILT.md) for timings and captures.

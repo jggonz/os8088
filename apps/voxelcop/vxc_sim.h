@@ -142,7 +142,6 @@ typedef struct {
     uint32_t score;
     uint32_t sim_tick;
     uint32_t bench_frame;
-    uint32_t bench_saved_state;
 
     /* Status toast inside cockpit/HUD */
     char     toast[40];
@@ -182,6 +181,7 @@ extern vxc_sim_t g_sim;
 void vxc_sim_init(int mission_id, uint8_t start_state);
 void vxc_sim_start_mission(int mission_id);
 void vxc_sim_start_bench(void);
+void vxc_sim_finish_bench(void);
 void vxc_sim_toast(const char *msg, uint16_t ticks);
 void vxc_sim_handle_input(const vc_input_t *in, uint32_t dt_ticks);
 void vxc_sim_step(void);
