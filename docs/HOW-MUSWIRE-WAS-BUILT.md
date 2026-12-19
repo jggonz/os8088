@@ -196,3 +196,18 @@ native arm64 build of the tree's pinned, patched source (`tools/86box/
 build.sh` with `CMAKE_PREFIX_PATH=/opt/homebrew/opt/qt@5`, Homebrew's Qt 5
 being keg-only); on macOS it lands as an `.app`, so `OS88_86BOX` names the
 binary inside the bundle and its `.patches` record was written beside it.
+
+## 7. The faces, against the mockups
+
+The first working package drew the list as text runs with `*....` ratings and
+text transport buttons, far from the mockup. The polish pass put each row,
+source row and the header into one composed 1bpp band with one BLIT1, drew
+the stars, gave the source list its icons and the transport its round disks,
+and opened the window at the mockup's size. The first composer went through
+`os88gfx.inc` and cost 841 ms a full repaint on the VGA XT against the old
+face's 629; a byte-grid composer (glyph rows ANDed straight into the band,
+stars as six pre-inverted strips) brought it to 630 ms with 16-pixel rows,
+stars and icons: the same cost for the mockup's look. A selection change went
+from 98.9 to 116.4 ms, most of it the list's scroll bar thumb, which 16
+visible rows now need where 28 did not. The side-by-sides are
+`docs/muswire/shots/compare-{vga,ega,cga,herc}.png`.

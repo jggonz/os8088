@@ -276863,9 +276863,40 @@ A piece of the strip whose field the song's record leaves empty is dropped
 with its ` - `; nothing is printed as `0` or `?`.
 
 Colour on a 4bpp display (light grey metal, a yellow LCD, white and light-cyan
-stripes, a blue selection); black and white with dithers on a 1bpp one. Every
-text run is one `font_run` over its own ground (§6.6); a selection change
-repaints two rows, a fetch's progress repaints the LCD's bar alone.
+stripes, a blue selection); black and white with dithers on a 1bpp one.
+
+As built (`mw_laytab`):
+
+| | wide | mid | compact |
+|---|---|---|---|
+| row pitch, list and source | 16 | 12 | 10 |
+| column header | 16 | 12 | 10 |
+| detail strip | 56 | 36 | 12 |
+| status line | 20 | 16 | 12 |
+
+- Every list row, source row and the column header is composed into one
+  1bpp band and put down with ONE `OSAPI_GFX_BLIT1` under the row's pen, its
+  ground included, so each pixel is written once. Glyphs are ANDed into the
+  band on the byte grid, and a rating is one of six pre-drawn star strips
+  (0..10 to 0..5 stars, half up; 0xFF draws none). Other text (LCD, strip,
+  status, search field) is one `font_run` over its own ground (§6.6).
+- Each source row has a small icon (magnifier, arrow, star, sparkle, plus,
+  die, a note per genre, a folder); STORE, GENRES and LIBRARY are dark-grey
+  bands with white caps, inverted on 1bpp.
+- The transport is three round `OS88UI_OWN` disks on every layout, drawn as
+  `OSAPI_ICON_DRAW` tiles so the metal around them is never touched; the
+  search field has a magnifier.
+- The strip runs the full width: the 32x32 note (`muswire-icon-32.png`), the
+  title in the selection colour, the detail lines, and `Download...` and
+  `Play in Tracker` (compact: `Download`, `Play`, with `<` `>` on the status
+  line).
+- The window opens at x 8, clear of the desktop's icon column, at the
+  mockup's 562x419 on VGA, clamped to the screen.
+
+A selection change repaints two row bands, the strip, the status line, the
+LCD and only the buttons whose greying changed; a fetch's progress repaints
+the LCD's bar alone. On the VGA XT (MartyPC, 4.77 MHz) a full repaint takes
+630 ms and a selection change 116 ms.
 
 ### 146.7 What each action does
 
