@@ -208,6 +208,12 @@ def check(package):
         run('race_init')
         run('scroll_reset')
         assert cpu.mem_read(offsets['road_fine'], 1) == b'\x01'
+        # In fine mode a fixed HUD bypasses draw_hud until a field changes.
+        # Hold position, lap, rockets and height constant across both edges.
+        for slip, label in ((0, b'     '), (3, b'DRIFT'), (0, b'     ')):
+            write('vr_slip', slip, 1)
+            draw()
+            assert cpu.mem_read(offsets['handling'], 5) == label, 'stale CGA HUD'
         base = cpu.mem_read(0x30000, 49152)
         shifted = cpu.mem_read(0x40000, 49151)
         assert shifted == bytes(((a << 4) & 255) | (b >> 4)
