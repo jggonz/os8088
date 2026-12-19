@@ -188288,6 +188288,11 @@ module that could not be read is no longer a state the package can be in.
 | image + bss (the region) | 16,624 | **16,449** (-175) |
 | first wake | + a 2KB claim and one `OSAPI_FILE_READ_AT` | nothing |
 
+The same pass's smaller rows (each in its commit, none changing an answer)
+took the file to **9,977** and the image to **13,441**, the bss staying
+2,978: on the 512-byte-cluster 360KB system and setup disks that is 21
+clusters to 20.
+
 #### 92.17.2 The test
 
 `tests/wireshort.py` (`make wireshorttest`, soak row `wireshort`) boots a hard
