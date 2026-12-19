@@ -879,6 +879,14 @@
   "strings": null,
   "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
  },
+ "MUSWIRE_O88": {
+  "sources": [
+   "apps/muswire"
+  ],
+  "stamped": "f9482a664",
+  "strings": "cb32aec0dd1780d5",
+  "why": "new page, written from apps/muswire/mwtxt.inc's strings, mwact.inc's keys and menus, and SPEC.md 147.7-147.9"
+ },
  "NET_DRV": {
   "sources": [
    "drivers/net"

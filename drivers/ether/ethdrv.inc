@@ -58,6 +58,7 @@ eth_name:                       ; the sink name and the page name are ONE
 eth_cpname: db 'Ethernet', 0    ; string (kernel size pass 18: nine bytes)
 
 
+%define WZ_MUSIC                ; ...with Music Wire's link (SPEC.md 147.9)
 %define WZ_CLASS DRVC_NET       ; ...and the desktop icon the Wire is reached
 %include "wirezone.inc"         ; by (SPEC.md 26.7). EVERY BYTE OF IT IS OURS:
                                 ; the kernel's zone is generic and carries no

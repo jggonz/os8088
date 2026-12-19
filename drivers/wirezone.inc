@@ -84,10 +84,94 @@ WZ_BUF_SZ   equ 2 + 16 * 4      ; one quadrant's record at its tallest: the
     times WZ_BUF_SZ - ($ - wz_buf) db 0     ; header, 16 mask words and 16
                                 ; data words - exactly what icon_draw_x stages
 
+; --- MUSIC WIRE'S DESKTOP LINK (SPEC.md 147.9) -------------------------------
+; The service zone above is the ONE a driver may register (SPEC.md 26.7), so
+; Music Wire's icon is a PACKAGE LINK this driver adds and removes (wz_mlink,
+; below): a shortcut in every way the user can see, marked 'N' so that
+; CTRL.DRV puts it on the BOOT volume, never writes it to SYSTEM.CFG and
+; refuses it without a word when SYSTEM\MUSWIRE.O88 is not there (the 360KB
+; system disk). It is the package half's 128-byte record, kept intact for the
+; remove, which NAMES the row by it - so it is never scratch, unlike wz_rec.
+; 128 bytes of the driver's image, in RAM only while a network driver is.
+;
+; ETHER.DRV ONLY (WZ_MUSIC): NET.DRV, the parallel link, leaves it off. Its
+; 125 packed bytes took NET.DRV from 7 to 8 of the 360KB setup disk's 512-byte
+; clusters and left that disk 706 of 706; the cable's XT machines boot the
+; 360KB system disk, which has no MUSWIRE.O88 and so no icon to show anyway.
+%ifdef WZ_MUSIC
+wz_mrec:
+    db 0                        ; +0  the volume: CTRL.DRV writes the boot one
+    db 0xFF                     ; +1  the cell: the first free one
+    db 1                        ; +2  a package
+    db 'N'                      ; +3  OSAPI_NET_MARK
+    db 'SYSTEM\MUSWIRE.O88', 0  ; +4  the path below the root
+    times 49 - ($ - wz_mrec) db 0
+    db 'Music Wire', 0          ; +49 the caption
+    times 62 - ($ - wz_mrec) db 0
+    dw 0                        ; +62 the kernel's (the picture's header)
+%if ($ - wz_mrec) != 64
+  %error "wirezone: Music Wire's link record has its picture at +64"
+%endif
+; +64: the 16x16 picture, SPEC.md 25's body form - 16 MASK words (the white
+; underlay, every pixel that is not '.') then 16 DATA words (the black, 'X').
+; Written as the picture it is and packed by the assembler, bit 15 the left.
+; The rows are docs/muswire/design/muswire-icon-16.png's, read off the PNG
+; (magenta '.', black 'X', white 'o') - the mockup's own small icon
+%macro WZ_ROW 2                 ; %1 = 0 mask / 1 data, %2 = 16 characters
+  %assign %%w 0
+  %assign %%i 1
+  %rep 16
+    %substr %%c %2 %%i
+    %if %1
+      %ifidn %%c, 'X'
+        %assign %%w %%w | (0x8000 >> (%%i - 1))
+      %endif
+    %else
+      %ifnidn %%c, '.'
+        %assign %%w %%w | (0x8000 >> (%%i - 1))
+      %endif
+    %endif
+    %assign %%i %%i + 1
+  %endrep
+  dw %%w
+%endmacro
+%macro WZ_PIC 1                 ; both passes over the same sixteen rows
+  %assign %%p 0
+  %rep 2
+    WZ_ROW %%p, '.....oo.........'
+    WZ_ROW %%p, '....oXXoo.......'
+    WZ_ROW %%p, '....oXXXXoo.....'
+    WZ_ROW %%p, '....oXXXXXXo....'
+    WZ_ROW %%p, '....oXXooXXXo...'
+    WZ_ROW %%p, '....oXXo.ooXo...'
+    WZ_ROW %%p, '....oXXo..oXo...'
+    WZ_ROW %%p, '...ooXXo..oXo...'
+    WZ_ROW %%p, '..oXXXXo..oXo...'
+    WZ_ROW %%p, '.oXXXXXoooXXXoo.'
+    WZ_ROW %%p, 'oXXXXXXoXXoooXXo'
+    WZ_ROW %%p, 'oXXXXXooXXXXXXXo'
+    WZ_ROW %%p, '.oXXXo.oXoooooXo'
+    WZ_ROW %%p, '..ooo..oXoXoXoXo'
+    WZ_ROW %%p, '.......oXXXXXXXo'
+    WZ_ROW %%p, '........ooooooo.'
+    %assign %%p %%p + 1
+  %endrep
+%endmacro
+    WZ_PIC 0
+%if ($ - wz_mrec) != 128
+  %error "wirezone: Music Wire's link record is the package half's 128 bytes"
+%endif
+%endif ; WZ_MUSIC
+
 ; -----------------------------------------------------------------------------
 ; wz_register / wz_withdraw - the zone appears and goes away with the driver
 ; in:  nothing; DS = CS = our segment
-; out: nothing (CF is the slot's and nobody here acts on it)
+; out: nothing
+;
+; THE LINK FOLLOWS THE ZONE (SPEC.md 147.9): it is added only when the service
+; registration was TAKEN, and removed only when the withdraw was - so the
+; second network driver, whose registration the kernel refused, neither adds
+; a second link nor takes the first one's away at its detach.
 ; -----------------------------------------------------------------------------
 wz_register:
     push ax
@@ -95,6 +179,11 @@ wz_register:
     mov si, wz_rec              ; ES is the slot's X stub's business: it puts
     mov al, 1                   ; our own DS there, which is where the record
     call OSAPI_DESK_ITEM         ; is
+%ifdef WZ_MUSIC
+    jc .out                     ; not ours: no link either
+    call wz_mlink               ; AL = 1: add
+.out:
+%endif
     pop si
     pop ax
     ret
@@ -103,8 +192,60 @@ wz_withdraw:
     push ax
     xor al, al
     call OSAPI_DESK_ITEM
+%ifdef WZ_MUSIC
+    jc .out                     ; it was never ours
+    call wz_mlink               ; AL = 0: remove
+.out:
+%endif
     pop ax
     ret
+
+%ifdef WZ_MUSIC
+; -----------------------------------------------------------------------------
+; wz_mlink - Music Wire's NETWORK LINK on or off (SPEC.md 147.9)
+; in:  AL = 1 add / 0 remove; DS = CS = our segment
+; out: nothing (a refusal - no MUSWIRE.O88 on the boot volume, no CTRL.DRV -
+;      is the answer); every register but flags kept
+;
+; OSAPI_DESK_ITEM answers a DRIVER with the service item, and it decides who
+; is calling by the segment its X stub was handed - our DS - against the
+; published drivers' (osapi_vol_fence, an identity test). So the record goes
+; through DS ONE PARAGRAPH UP, which is the same bytes and no driver's
+; segment: the door gives the PACKAGE half, a link, and the kernel spends
+; nothing on telling the two apart. The alias is asked of OSAPI_SEG (SEG_SUB),
+; because on kern_mega a segment is a selector and "+1" is not arithmetic;
+; the same window asked again is the same selector, so add and remove hold
+; one between them.
+; -----------------------------------------------------------------------------
+wz_mlink:
+    push bx
+    push cx
+    push dx
+    push si
+    push ds
+    push ax
+    mov dx, ds
+    mov ax, 1                   ; one paragraph up...
+    xor cx, cx                  ; ...to the image's end
+    mov bl, SEG_SUB
+    call OSAPI_SEG              ; DX = the alias
+    pop ax
+    jc .out
+    mov ds, dx
+    mov si, wz_mrec - 16        ; the record, through it
+    call OSAPI_DESK_ITEM
+.out:
+    pop ds
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+%if (wz_mrec - $$) < 16
+  %error "wirezone: the link record must sit a paragraph into the image"
+%endif
+%endif ; WZ_MUSIC
 
 ; -----------------------------------------------------------------------------
 ; wz_paint - THE VERB: draw the zone's icon (SPEC.md 26.7)
