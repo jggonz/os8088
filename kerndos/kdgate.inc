@@ -162,7 +162,9 @@ kd_puts:
     inc si
     mov ah, 0x0E
     mov bx, 0x0007
-    int 0x10
+    push bp                     ; the IBM ROM spends BP when the
+    int 0x10                    ; teletype scrolls (SPEC.md 96.7.5)
+    pop bp
     jmp short .c
 .out:
     pop si
@@ -175,9 +177,13 @@ kd_crlf:
     push bx
     mov ax, 0x0E0D
     mov bx, 0x0007
-    int 0x10
+    push bp                     ; the IBM ROM spends BP when the
+    int 0x10                    ; teletype scrolls (SPEC.md 96.7.5)
+    pop bp
     mov ax, 0x0E0A
-    int 0x10
+    push bp                     ; the IBM ROM spends BP when the
+    int 0x10                    ; teletype scrolls (SPEC.md 96.7.5)
+    pop bp
     pop bx
     pop ax
     ret
@@ -203,7 +209,9 @@ kd_hex16:
 .emit:
     mov ah, 0x0E
     mov bx, 0x0007
-    int 0x10
+    push bp                     ; the IBM ROM spends BP when the
+    int 0x10                    ; teletype scrolls (SPEC.md 96.7.5)
+    pop bp
     loop .n
     pop dx
     pop cx

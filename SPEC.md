@@ -14493,6 +14493,11 @@ should have been in the first place; it is no longer where the time is.
 final slice before the record is freed, and `.pick` will then charge a second
 slice of ~0 cycles to the same freed slot — harmless, once per task death, and
 cheaper than the reasoning needed to remove it safely.
+
+Inside an fsx bracket the WALK itself is skipped as well when the outgoing
+task is the only one §53.2's whitelist could pick (§53.2.4, `KHP_FSXSOLO`,
+not on kern_small):
+the same no-change resume, reached without visiting `[sch_top]` slots first.
 - `sch_cycles` — MAX_TASKS dwords in .bss (lo word first): per-task CPU
   time in PIT cycles (1.19318 MHz), wrapping mod 2^32. Readers snapshot
   under `pushf`/`cli` … `popf` (the ISR writes them). `sch_pit_last`
@@ -14838,6 +14843,14 @@ entered three ways — fall-through from `sch_isr`, the explicit `jmp` from
 three re-arm it, because the counter's meaning is *the budget left before
 the watchdog fires*, spent one tick at a time since the running task last
 reached the switch path, not ticks since the last successful task change.
+**The store comes BEFORE §8.5's SS test**, so a switch that test refuses
+re-arms too: a cooperative task on a stack that is not `LOW_SEG` (a WIN16
+program, §124.2; a DOS program, §96.4.1) has the watchdog tick refused, and
+until this was fixed that refusal left `sch_hold` at 0, the next tick wrapped
+it to 255 and the next attempt came **256 ticks (~14 s) later instead of
+18** — measured on MartyPC as 67,108,866 cycles between attempts, and gated
+by `tests/wdss.py`. `sch_hold` is `.bss`, reached through DS, so the store
+is safe whatever SS holds.
 The only 0 it ever holds is the transient one on the tick that falls
 straight into `sch_switch` and re-arms; `sched_init` arms it **before** it
 installs the int 08h vector, so the ISR never sees `.bss`'s zero (which
@@ -21433,7 +21446,14 @@ machine.
   one and the app's own `int 16h` poll cannot see the key either.
   `apps/os88alt.inc` asks the map instead, which is free in a loop that is
   already polling — and it finds the **edge**, because `OSAPI_KEY_DOWN` is a
-  level read and a hold looks identical on every pass.
+  level read and a hold looks identical on every pass. A bracket that
+  already takes the whole map every pass (`OSAPI_KEY_MAP`, §9.7.3) finds the
+  same edge with two `KEYMAP_TEST`s of its copy and the same `[os88alt_dn]`
+  byte, and says `%define OS88ALT_MAPONLY` before the include so that it
+  carries no `os88alt_edge`: the file's header has the eight instructions.
+  BONANZA's `bz_exitchk` does this (2026-11-28): `os88alt_edge` MEASURED 650
+  clk of every frame there (MartyPC, CGA, KEEP's and MILL's replays), one
+  `OSAPI_KEY_DOWN` far call, and the image is 14 bytes smaller.
 
 **`OS88_ALTENTER_SEED` at the top of a bracket is the part that looks
 optional and is not.** A user holds Alt+Enter a good deal longer than one
@@ -26627,7 +26647,7 @@ clicks on `Environment` landed on the drag handle. DOS.O88 itself was never
 wrong — `dos_click` and `dos_key` re-place first — and the defect was entirely
 in what a *reader* did with the cache, which is the shape to expect.
 
-**Three things refuse it**, and each falls back to exactly what happened before:
+**Four things refuse it**, and each falls back to exactly what happened before:
 
 - **The byte phase.** `gfx_save` lays the buffer out from `x1` rounded DOWN to
   a framebuffer byte, so the pixels can be replayed at another `x` only where
@@ -26651,6 +26671,20 @@ in what a *reader* did with the cache, which is the shape to expect.
   drawn in full anyway.
 - **Anything `wm_su_take` itself refuses** — no heap, a rect over 64KB, a
   degenerate content box — which leaves the slot 0 and is already handled.
+- **A landing on another ADAPTER KIND** (`kern_big`, two displays). The
+  banked pixels were drawn FOR the display the window left, and a window's
+  picture is a fact about its adapter as well as its content: a standard
+  button has 2-pixel sides on a CGA and 1-pixel sides everywhere else
+  (`os88ui_bedge`), a `WC_LIVE_INSET` title is two rows shorter there, and
+  §11.96.13.1's dither phase moves with any odd `dy`. Two 1bpp cards share
+  a depth, so the depth refusal let a Hercules picture be replayed onto a
+  CGA, and it stayed there until something else repainted it - measured on
+  `os8088_5150_both_gla` by `tests/dispcalcx.py`, 700 differing pixels in a
+  Calculator and 684 in a Disk window against a forced `wm_paint_all`. So
+  `ui_drag_size` (EXT_LAND) answers "moved" whenever the kind changed, even
+  if no word of the frame did, and the window draws itself for the card it
+  is on. It is the change of kind that §11.100.4 already tells the window
+  about; a drag that stays on one kind is unaffected.
 
 Measured after, the same drag through both builds (`make DRAGCACHE=0` is the
 A/B), Solitaire on 5150/Hercules, (231,20) → (167,20):
@@ -28868,6 +28902,16 @@ new adapter's preference, then `wm_fit`. So switching a VGA machine to its CGA
 row on the Display page gives every window its CGA size rather than the VGA one
 cut to the band — which is where most people will meet this, most machines
 having one card. The drag is the same code reached from the other side.
+
+**And it banks `W_PKIND`, because it has just sized the window for the new
+kind.** It did not, so a window opened on a CGA primary and switched to its
+Hercules still said "sized for CGA"; dragged onto a CGA secondary it read the
+landing as *no change of kind* and skipped the whole sequence — no landing
+size, no snap, no §11.98 notice — and the drag cache replayed the Hercules
+picture onto the CGA (§11.96.12's fourth refusal). That is §39.16.3.3's
+*"the state it leaves is what makes the NEXT drag do nothing"* reached from
+the adapter switch instead of from a straddle; `tests/dispcalcx.py` is the
+row.
 
 **A preference is a promise, and it is a DIFFERENT promise from
 `wm_reflows`'s** (§39.16.3.1). That routine asks "will you lay yourself out
@@ -49781,6 +49825,11 @@ once**:
   disk layer at private offsets by design (`tests/unit/t_kdfar.py` polices
   those), and a cell newer than the SDK is A4's question and The Wire's cell
   fence's (§92.2).
+  A part that is DATA (no CPU executes it) can spell `9A lo hi <KERNEL_SEG>`
+  by chance; ROLL's course part did (`9A 04 02 60 00`, 2026-11-19).
+  `os88pkg --part-data PART` names such a part (it must also be a `--part`)
+  and the gate passes it over. BONANZA names its course, demo, path, title
+  and kit parts so (`BZ_DATAPARTS`); its code parts stay under the gate.
 
 `tests/unit/t_cellgate.py` (fast) proves the routing and the gate: a probe
 assembles byte-identical to a hand-written twin (`CD 81 <index>` for a door
@@ -51846,6 +51895,11 @@ kernel has already read and already bounds by the time the entry proc runs.
 are the packer's. Flags are §20.12.4's, and a part with no file bytes has
 `off` = `len` = 0.
 
+The count is a byte, 1 - 255, and nothing but `os88pkg.py` bounds it: the
+kernel never reads the table (§20.12.1) and the standard indexes rows by a
+zero-extended byte. The packer refused past 64 until BONANZA's 73 rows
+(bounce-bonanza's 142.60.6) - a cap with no reader behind it.
+
 #### 20.12.4 What the standard offers a package
 
 | | |
@@ -51859,6 +51913,7 @@ are the packer's. Flags are §20.12.4's, and a part with no file bytes has
 | `OP_COMP` | the part is COMPRESSED on the disk and expanded into the carve at load (§20.12.7) |
 | `OP_ZFILL` | on an eager `OP_COMP` row: two streams and the zeros round them FILLED, not shipped or decoded (§20.12.7.5) |
 | `OP_SELF` | on an `OP_LAZY` row only, and **never in the file**: the package reads this part for itself, so the standard carries no fetch code for it (§20.12.9.1) |
+| `OP_ARENA` | on an `OP_LAZY` row the standard fetches: the part goes into the package's ONE arena claim instead of a claim of its own — bit 6, `OP_ZFILL`'s, which `OP_LAZY` tells apart (§20.12.16) |
 
 **Every one of them is package code.** `OP_XMS` is `OSAPI_XMEM_ALLOC` with a
 fallback; `OP_LAZY` is a row `op_size` steps over; `OP_OPT` is a claim the stub
@@ -52402,6 +52457,132 @@ the flag is in the package's own table, read by the package's own copy of the
 standard, and `tools/abilock.py` fingerprints neither. `tools/os88parts.py`'s
 `part_bytes` reads the format for host checks. Refused on a lazy row (it is
 `op_unpack`'s, and `op_fetch` expands a lazy one) and on a plain one (no stream).
+
+##### 20.12.7.6 `--part-deep`: LZB's frontier parse (host only)
+
+`os88pkg.py --part-deep` packs every `OP_COMP` part with a deeper parse of the
+same format. It needs `--part-compress lzb` and is refused with `lz4`. Nothing
+on the guest changes: the stream is LZB's (§20.13), `kernel/lz.inc` reads it as
+it reads any other, `len` and `zkb` mean what they meant, and the part still
+expands in place with no margin (§20.13.7). **Not given, a package's parts are
+packed exactly as before, byte for byte**, so no package but one that asks is
+moved by it. `BONANZA.O88` asks (bounce-bonanza's 142.15.9); no other package does.
+
+**What it changes.** `os88lz.lzb_compress` costs ONE match a position: the
+longest of a 128-step walk of a two-byte hash chain, and that match's shorter
+lengths at the same offset. An LZB offset costs more the farther back it
+reaches (a gamma of its high byte), so a shorter match nearer can be the
+cheaper symbol, and the longest match within 128 steps is not always the
+longest there is. With `deep` the encoder costs the FRONTIER instead: going
+back from the position, every match that is longer than all nearer ones, each
+over the lengths the one before it could not reach. That set holds the cheapest
+offset for every length, so the shortest-path parse over it is the shortest
+there is for the lengths costed (above 34 bytes only a gamma bracket's ends are
+costed, as before).
+
+**How it is found** (`os88lz.Frontier`). There is a chain for each of 23 key
+lengths, 2 to 8 bytes and then steps up to 512: `prev[k][i]` is the nearest
+position before `i` whose first `k` bytes are `i`'s. With `L` the longest match
+so far, where `L + 1` is a key the next frontier entry is `prev[L + 1][pos]`
+itself, with no walk. Above the dense keys the walk follows the chain of the
+longest key at or below `L`, which holds only positions that already match
+that many bytes. `os88lz.LZB_DEEP` (256) bounds those steps, a position, and is
+the one figure every caller uses, so two builders of one package cannot
+disagree.
+
+**Checked the same way.** `compress_part` puts a `--part-deep` stream through
+the reference decoder and the in-place margin check, as it does every stream.
+`tests/unit/t_lzfmt.py` runs the parse over its fixed corpus at three depths
+(1, 256 and unbounded) and holds the unbounded one to no more bytes than the
+parse it replaces; `python3 tools/os88lz.py --selfcheck --deep` is the same
+round trip over the tree's binaries.
+
+**What it costs and buys** is bounce-bonanza's 142.15.9's, where the one package that asks is.
+
+##### 20.12.7.7 `OP_WANT_DICT`: a lazy compressed row packed against a PRESET DICTIONARY (2026-11-29)
+
+A package whose lazy parts share bytes with a part it HOLDS - Bonanza's
+courses and its standard kit (bounce-bonanza's 142.37.16) - can have each such row packed with
+those bytes as an LZ dictionary in front of it: a match may then copy from the
+dictionary as from the row's own output. The stream is LZB's and the decoder
+the kernel's: `OSAPI_DECOMP` takes the dictionary's length in `DI` (§20.13.3).
+
+**The host side.** `os88pkg.py --part-dict ROW=FILE` packs row `ROW` (an
+`OP_COMP` row, `--part-compress lzb`, not `OP_ZFILL`) against `FILE`'s bytes,
+whole: `os88lz.compress(body, LZB, prefix=FILE's bytes)`, every match within
+64KB back of the byte it makes, as any LZB match is - so the far end of a
+row longer than 64KB less the dictionary sees less of it, or none. The row is
+NEVER filtered (§20.13.3), is put through the reference decoder WITH the
+dictionary and through the in-place check, as every stream is (the margin is
+the output's against its own stream, and the dictionary is no part of either),
+and the line `os88pkg` prints says `dict N`. A row with no `--part-dict` is
+packed exactly as before.
+
+**The guest side, opt-in.** `%define OP_WANT_DICT` before `os88parts.inc`
+adds four words, `op_dict` (a far pointer, offset then segment or selector,
+to the dictionary), `op_dpara` (its length in PARAGRAPHS: a dictionary is
+whole paragraphs, so its bytes are `16 x op_dpara`, under 64KB) and `op_dneed`
+(below), and the arm below to `op_fetch`. A package without the define
+assembles to the byte it did. The caller sets them before the `op_fetch` of a
+row packed against them, reads `op_dpara` after (the fetch's answer, below)
+and sets it to 0; while it is 0 the fetch is today's.
+
+**`op_fetch` with `op_dpara` = `D` on a compressed row of its own claim:**
+
+1. The claim is `op_lazyp`'s paragraphs PLUS `D`.
+2. The stream is read `R + D` paragraphs up the claim (§20.12.7.4's `R`).
+3. The dictionary is copied to the claim's base: `D x 8` words from
+   `op_dict` (`lds si`, so a selector on kern_mega is loaded as one, and no
+   arithmetic is done on it).
+4. `OSAPI_DECOMP` with `ES` = the claim and `DI` = `16 D`: the row expands
+   to `ES:16 D`, its stream `R` paragraphs above its first byte as without a
+   dictionary, so the writer never overtakes the reader for the reason it
+   never did (§20.13.7). A row's output past 64KB is the decoder's business,
+   as an `OP_BIG` row's always was (§20.12.15).
+5. **The room is KEPT if the heap can spare it** (2026-11-29, the owner:
+   *"Check if the 23kb ram is available; if it is, then use it. If not, then
+   do the compaction (and spend the extra load time to save the ram)"*).
+   The claim is cut to `D + len` paragraphs (`MEMP_REGROW`, a shrink, always
+   in place: the read's room comes back first), and the heap is ASKED
+   (`MEMP_AVAIL`): when its largest free run is at least `op_dneed`
+   paragraphs - what the caller's next claims need - the row STAYS `D`
+   paragraphs up its claim, no move is made, and `op_dpara` comes back `D`.
+6. **Otherwise the row is moved DOWN** `D` paragraphs onto the claim's base
+   (`op_bmove`, the forward copy the plain arm uses: safe down over the
+   overlap), `op_dpara` comes back 0, and it lies where every fetched row
+   lies.
+7. The shrink to `len` plus whatever `op_dpara` says is kept (§20.12.7.4):
+   moved, the dictionary's room is TRANSIENT, `16 D` bytes more for the length
+   of one fetch; kept, it is held with the row until `op_drop`.
+
+**Either way `op_seg` answers the CLAIM** (what `op_drop` frees); a row kept
+`D` up it is reached through `OSAPI_SEG`'s `SEG_SUB` of the claim with `AX` =
+`D` (a selector on kern_mega, tied to the claim and freed with it; the sum on
+every real-mode kernel), never by arithmetic on the claim. A pinned claim, or
+one whose relocation proc rebases every word derived from it, is unaffected:
+a SEG_SUB selector moves with its claim (§50.6.11). `op_dneed` = 0FFFFh never
+keeps the room.
+
+A refusal at 4 or 6 is a refusal of the fetch (the claim goes, the row is
+re-fetchable), as at every other step. `op_bmove` makes it need `OP_HAS_BIG`,
+and the define without it is refused at assembly. Not on an `OP_ARENA` row,
+whose slot has no room under it, and not on a plain row, which has no stream:
+the caller's to avoid, and a plain row fetched with `op_dpara` set is a
+correct fetch that wasted the room.
+
+**kern_mega.** The claim is `MEMP_CONV`, conventional on every kernel (as
+every lazy fetch's), so its selector has a segment and the decoder's 64KB
+bump works over it as for an `OP_BIG` row; the dictionary is read through
+the caller's own selector and the move-down is `op_bmove`'s windows. Nothing
+is written through CS, and no segment arithmetic is done on a selector.
+**kern_small** needs nothing: the cell is the same cell.
+
+**What it costs.** About 110 bytes of image and 8 of bss in the one package
+that defines it (BONANZA, bounce-bonanza's 142.37.16); at a fetch the copy (`16 D` bytes, a
+`rep movsw` at about 12.5 clocks a byte on an 8088) and two heap calls; then
+EITHER `16 D` bytes held with the row (kept) OR the move-down (`len` bytes at
+the same rate, the larger term for any row longer than the dictionary) and
+`16 D` bytes of transient claim.
 
 #### 20.12.9 The standard takes only what the table asks for
 
@@ -53583,6 +53764,143 @@ build. The row reads each whole part back out of guest memory and compares it
 with the padded module byte for byte, and asserts both rows are past 65,024,
 so a padding that shrank cannot make it pass on rows the old bound allowed.
 
+##### 20.12.16 `OP_ARENA` — one claim for a package's SMALL lazy parts
+
+**A fetched lazy part is a claim of its own** (§20.12.4), and `MEM_OWNER_MAX`
+is 8 claims an owner word (§50): a package whose play holds a course, three
+balls, a sound part, a song and a fanfare is at seven before it has fetched
+anything else (BONANZA, bounce-bonanza's 142.25.4). The arena is the standard's answer, and
+it is ARTFUL's undo arena (§46.6.3) written once: ONE claim, its parts at
+offsets inside it, grown with `MEMP_REGROW` as they arrive and shrunk as they
+go, so a package's small parts cost it one claim however many there are.
+
+**Opt-in, twice.** `%define OP_WANT_ARENA` before `os88parts.inc` gives the
+standard four bss words (`op_arena` the claim, `op_arsz` its paragraphs,
+`op_artop` the paragraph past its highest part, `op_arres` the floor a
+reservation set; `OP_BSS` grows by 8), and a row marked **`OP_ARENA` (bit 6,
+64)** is fetched into it. **Bit 6 is two flags**, told apart by the row's
+`OP_LAZY`: `OP_ZFILL` (§20.12.7.5) on an EAGER row, `OP_ARENA` on a lazy
+one. Each is meaningless on the other kind of row, which is what freed the
+bit to share when `OP_BIG` (§20.12.15) took bit 7, the flags byte's last -
+the two flags were designed side by side on two branches and met at the
+merge. An `OP_ARENA` row may not be `OP_BIG`: a slot is a word of
+paragraphs, and the arena's SUB reads `kind` whole. Only a LAZY row the standard fetches may carry the
+flag - an eager part is in the carve and an `OP_SELF` one is read by the
+package - and `OS88_PART` refuses it otherwise, or without the define;
+`os88pkg.py` refuses it off a lazy row. The code is gated on the ROWS
+(`OP_HAS_ARENA`, §20.12.9), so **a package that marks none assembles byte for
+byte as before**, the define or not.
+
+| verb | what it does |
+|---|---|
+| `op_fetch` on an `OP_ARENA` row | the row's claim is not made: `op_lazyp`'s figure (the read and the expand's room, §20.12.7.4) is asked of the arena past `op_artop`, which is regrown to take it when it does not - to the next `OP_ARQUANT` step (default 64 paragraphs, a power of two), and refused, to the exact need once more (ARTFUL's `at_agrow` rule). The slot is then "the claim" every later step reads - a segment on a real-mode kernel, an `op_at` window on kern_mega - so the read, the in-place expand onto the slot's base, a plain row's move down and every refusal run as they did. The part banks its SEGMENT: the arena plus `op_artop` on a real-mode kernel, and on kern_mega `OSAPI_SEG`'s `SEG_SUB` (`SEG_SUBC`'s pair for an `OP_SEG` row, so `op_cseg`'s code half is `DX - 8` as for any claim) reaching the part's own paragraphs. `op_artop` advances by `paras(len)` and the arena is FITTED (below) |
+| `op_drop` on an `OP_ARENA` row | the row is cleared as any lazy row is (`OP_FETCHED`, the shadow, §20.12.7.4.1); nothing is freed. Any reservation ends, `op_artop` is found again as the highest end of a part still fetched - each one's base through `SEG_REAL`, so the walk is the same arithmetic on every kernel - and the arena is fitted. **A hole stays** until the parts above it go: dropping in reverse order leaves none, and any order ends with the arena freed |
+| `op_areserve AX` | grows the arena AHEAD, to `op_artop + AX` exactly, and makes that its floor until the next drop, so a package that knows what it is about to fetch regrows once (the owner: the program batches). `AX` = 0 fits the arena to its parts, which is how a batch gives back its last fetch's room. CF = 1 refused and nothing changed: each fetch then grows it for itself |
+| `op_arquery` | `AX` = the arena's paragraphs, `BX` = `op_artop`; both 0 with no arena. Opt-in, `%define OP_WANT_ARQUERY` (a call no row sees, `OP_WANT_CSEG`'s reason) |
+
+**Fitted** means regrown down to `op_artop` rounded up to the next step,
+never under the floor - a shrink, which always succeeds in place (§50.3.1) -
+and **FREED** when that is nothing. So between batches an arena holds its
+parts and at most a step past them, and a package that has dropped every
+arena part has no arena.
+
+**Moves.** A regrow extends in place when it can and MOVES the block when it
+must, the kernel carrying the bytes. On a real-mode kernel the claim's base
+changes, and the standard adds the distance to every fetched arena row's
+banked word (`op_arshift`) the moment the regrow answers - the PART segments,
+which is what `op_seg` reads. On kern_mega the regrow answers the same
+selector and `mem_mpmove` rebases every SUB based in the old block (§50.6.11),
+so the distance is 0 and nothing is shifted; the shrink's `mega_mpgap` frees
+the SUBs of a slot the arena gave back. **A package that copies an arena
+part's segment into a variable of its own** re-reads it from `op_seg` after a
+batch of fetches (a drop and a fit never move the arena), or names it to its
+`OP_ONMOVE` hook.
+
+**Movable, when the package says so.** The arena is born PINNED like every
+claim (§66.2). A package that defines `OP_ONMOVE` (§20.12.12) has it declared
+movable at its claim with the standard's proc `op_armv`, which stores the new
+base, shifts every banked word and jumps to the package's hook with `BX`/`DX`
+intact; the arena is pinned across each fetch into it (a read lands through a
+sum or a window aimed at it) and declared again after. `op_movable` refuses an
+arena row - it has no claim of its own. On kern_mega no proc is called at all:
+its compactor tells nobody, every holder holding a selector it rebases.
+
+**kern_mega.** The arena is claimed `MEMP_CONV` - conventional on every
+kernel, as a code part a far call enters must be (§50.2.1) - so its slots are
+reached through `SEG_SUB`/`SEG_SUBC` exactly as the carve's are (`op_sub`). No
+`PKG_MEGA` arm: the selector path is the standard's own, assembled for every
+kernel. Each slot's SUB is asked with the part's own reach, so the same slot
+asked again answers the same selector, and the arena's free or a shrink past
+it takes it (`mega_mpfreef`, `mega_mpgap`).
+
+**What it does not do.** It is not a heap: a part is placed at the TOP and a
+hole is not reused, which is exactly right for a package that fetches a batch
+and drops it (a play), and wrong for one that fetches and drops at random -
+that package keeps a claim a part. `op_lazyok` answers an arena row as it
+answers any (a claim of `op_lazyp`), which is the conservative question. The
+claim is made without §20.12.4's ask-then-claim, as every regrow is: a refused
+step may shed a purgeable cache before the exact need is tried.
+
+**The harness's knob.** `%define OP_ARFORCE <byte>` names a package byte a
+row pokes: while it is non-zero `op_areserve` reserves nothing and the arena
+is claimed from the CEILING (`MEMP_CLAIM_HI`), under the claims stacked
+there, so the batch's next growth cannot extend it in place and MOVES it -
+the move the shifting above exists for, made on demand (BONANZA defined it
+as `bz_arforce` until it was dropped as unreachable, bounce-bonanza's 142.25.13). Without
+the define it is not assembled, and no shipped package defines it now.
+
+**What it costs** (MEASURED, BONANZA, the one table with `OP_ARENA` rows):
+**407 bytes** of the standard - `op_fetch` +99 (357 -> 456), `op_drop` +11
+(72 -> 83) and the arena's own routines 297 (`op_areserve`, `op_argrow`,
+`op_arset`, `op_arshift`, `op_unclaim`/`op_arback`/`op_arfit`, `op_ardrop`,
+`op_arreal`, `op_lenp`; `op_arquery` 8 more with `OP_WANT_ARQUERY`, the
+`OP_ONMOVE` arms not assembled) - and **8 bytes** of bss; BONANZA's own half
+is 97 more (bounce-bonanza's 142.25.4). **Every other package is byte for byte what it
+was**: a full `make` and `make bonanza` with the standard changed and no row
+marked, 278 artefacts compared against the base tree, identical. No kernel
+byte and no ABI: the flag is in the package's own table (`os88pkg.py`
+reads bit 6 as `OP_ARENA` on a lazy row and `OP_ZFILL` on an eager one, and
+`os88parts.py` mirrors it).
+
+##### 20.12.17 Lazy rows may SHARE their bytes (`--part-alias`)
+
+§20.12.2 says each part starts on a paragraph of its own, in table order. A
+package that passes **`os88pkg.py --part-alias`** relaxes that for one case:
+an `OP_LAZY` row whose payload is the same bytes, under the same kind and
+flags, as an EARLIER lazy row's takes that row's paragraphs. Every word of
+the row - `off`, `len`, `zkb` (the packed length, on an `OP_COMP` row) and an
+`OP_BIG` row's high bits in the kind byte - is a copy of the earlier row's,
+and the file carries the bytes once.
+
+**Why it is safe, and the one place it would not be.** Every reader of a
+lazy row reads ITS ROW and nothing else: `op_fetch` claims and reads from
+that row's `off` and lengths, banks the segment in that row's `zkb` and the
+packed length in that row's shadow (§20.12.7.4.1), `op_drop` restores that
+row, `op_seg` answers that row. Two rows naming one span are two parts that
+happen to hold the same bytes, fetched into two claims if both are wanted.
+Nothing walks the offsets in order or sums them over the lazy rows (the
+carve's walk steps over every lazy row, §20.12.4). **A carved row never
+shares**: the carve is ONE contiguous read whose extent is its first row to
+its last, and a row pointing back into it would be read twice or leave a
+hole. The tool refuses nothing new; it simply does not alias a carved row.
+
+**It is opt-in** because a package that did not ask must lay out as it
+always did: without the flag every row has bytes of its own, byte for byte
+the file it was. No kernel byte, no `OP_*` flag and no ABI: the table's
+format is unchanged, only two rows may now hold the same numbers. On
+`kern_mega` nothing differs - `off` is a file position, and each fetch is
+still its own claim, a selector, read from and never added to.
+
+**Its one user is BONANZA**, whose `BZ_CRS_MAX` course rows and demo rows
+past its lists are RESERVED rows of one 8-byte payload (bounce-bonanza's 142.58.36): 22 of
+them took a paragraph each. MEASURED (`make bonanza`, the shipped build):
+**-416 bytes** of `BONANZA.O88` - 21 paragraphs (336), and 80 more from the
+image's LZ4 stream, its 22 rows' `off` words now equal. `tests/unit/t_pkg.py`
+(fast) lays a table with and without the flag: a lazy row of an earlier
+lazy row's bytes and flags takes its words, a carved row, a row of other
+flags and a row of other bytes do not, and without the flag every row is
+its own (the red arm).
+
 #### 20.13.1 What stays in the clear, and why it is the whole design
 
 **The header, the icon and the association block are NOT compressed.** The
@@ -53639,8 +53957,10 @@ to copy `image` bytes to offset 0, which no packed file has.
 
 ```
     DS:SI = the compressed bytes          CX = compressed bytes
-    ES:0  = the destination, DI = 0       BX:DX = the EXACT expected output, 32
-    AL    = 0 LZ4 / 1 LZB                         bits
+    ES:DI = the destination; ES:0..DI-1   BX:DX = the EXACT expected output, 32
+            a PRESET DICTIONARY (DI = 0:          bits, written from ES:DI
+            none, every caller but one)
+    AL    = 0 LZ4 / 1 LZB
             | 0x80: AH is the compressed length's HIGH byte, so AH:CX is 24
             bits; without the bit AH is not read
     out:  CF=0 and ES:DI one past the last byte; CF=1 = refused, and nothing
@@ -53669,11 +53989,38 @@ the caller's — and has nothing of its own to address. Its two locals live in a
 stack frame, which SS addresses whatever DS is doing. `OSAPI_GFX_BLIT4` is the
 precedent for a cell taking a caller's far pointer this way.
 
-**`DI` must be zero.** The offset bound is `cmp bx, di`, which reads "no match
-may reach back further than we have produced" only when production started at
-zero. Every caller in the tree hands over a claim's base, so the precondition
-costs nothing and saves an instruction in the hottest test in the routine. It
-is checked, not assumed.
+**`DI` is the length of a PRESET DICTIONARY, and is 0 for none** (2026-11-29,
+§20.12.7.7; until then it had to be zero and the cell refused any other
+value). The offset bound is `cmp bx, di` against the destination OFFSET, so it
+reads "no match may reach back below `ES:0`": with `DI` = 0 that is "no
+further than we have produced", which is every caller there was, and with `DI`
+= `D` the `D` bytes at `ES:0` are behind the first byte written and a match
+may copy from them. That is an LZ preset dictionary, and the decoder needed no
+new instruction to read one: every bound was already against `DI` (the
+inline ones in `KHP_LZ`'s arms as well as `lz_match`), and the frame's two
+words that `push di` had been zeroing are zeroed by name. What the
+dictionary does NOT change:
+
+- **The output is still `BX:DX` bytes**, written from `ES:DI`; nothing below
+  `ES:DI` is written, and a refusal still writes nothing past the declared
+  length.
+- **Past 64KB of destination** the bound stops being a compare, as it always
+  did (`LZ_F_BUMP`): `DI` wrapped means 64KB lie behind it, dictionary or not.
+- **A FILTERED stream is decoded with `DI` = 0** (§20.13.9): the filter's
+  inverse runs over `ES:0` to the end and would rewrite a dictionary's `E8`s.
+  `os88pkg.py` never filters a dictionary row (§20.12.7.7); a hostile stream
+  that sets the escape anyway rewrites bytes of the caller's own buffer and
+  nothing outside it, which is the bound §20.13.9 already states.
+- **On kern_mega, an output in a pool selector above 1MB** is held to 64KB by
+  `BX:DX`, as before; `DI` + `DX` past 64KB there is the caller's to avoid
+  (a dictionary fetch is always a conventional claim, §20.12.7.7).
+- **An older kernel refuses `DI` != 0** (`CF` = 1), so a stream packed
+  against a dictionary is never misread by one: it is refused, as a corrupt
+  stream is.
+
+It costs the kernel nothing: the precondition's `or di, di` / `jnz` (4 bytes)
+went, and the frame's two zero words take a `xor bp, bp` (2), so `.cold` is 2
+bytes SMALLER on every kernel.
 
 **The cell is in BOTH kernels and is never `%ifdef`'d** (§20.8 rule 4): a slot
 present in one build and absent in another is an ABI that depends on a knob.
@@ -85615,6 +85962,143 @@ fence), so a package that calls it needs a kernel built from this table
 on. The release that first publishes such a package through The Wire cuts
 the next fence row.
 
+##### 39.16.4.4 `CF` = 1: a COLOUR display is spanned as well (2026-12-07)
+
+The restrictive display of §39.16.4.1 is a rule about **size**: it exists so
+that a straddler can be seen at all, and a frame sized for the CGA fits on
+the CGA. The owner's ruling: *"having paint display as 'color' on a crossing
+is fine, as long as that correctly displays - in black/white/single dither -
+on the mono screen"*, and Missile Command did exactly that before the
+extended-desktop audit (§48.27) took its depth from the restrictive display.
+The kernel already draws a colour picture correctly on a one-bit card: every
+drawing slot reduces a colour index to black, white or the 50% dither
+(§39.4), on a straddler's mono fragment as on a mono display.
+
+So `OSAPI_WM_DISPLAY` answers one more fact, in the **carry flag**:
+**CF = 1** when `DH` is 1 **and** the window's frame reaches both displays
+**and** one of them is colour (VGA, EGA or VESA). **CF = 0** otherwise - on
+every one-display machine, kern_small included, and whenever `DH` is not 1.
+`AX`, `BX`, `CX`, `SI`, `DL` and `DH` mean exactly what they meant: the
+size, band, kind and depth stay the restrictive display's.
+
+**Why the carry flag, and not another register or a new cell** (§20.2.0.1's
+written decision):
+
+- The owner refused a new cell: there are already two cells answering
+  "which display is mine" (§39.16.4.3 is the other), and a third would
+  be a third answer to the same question.
+- Every register is an output already, and DI is preserved, because the
+  C SDK's thunk holds its struct pointer there (§39.16.4.3).
+- A bit in `DH` or `DL` changes what they mean. Callers compare `DH`
+  with 1 and 4 and store it as a bit count; they compare `DL` with the
+  `VID_*` kinds. Any bit added to either reads wrong in all of them.
+- CF had no documented meaning, and the census (docs/reports/STRADDLE-COLOUR-STUDY.md)
+  found no caller testing it after this cell. An extension that no existing
+  caller can observe is a clarification: `PKG_FMT` stays 13, and
+  `tools/abi.lock.json` takes the new fingerprint with that reason.
+
+**It is OPT-IN, and that is the point.** About thirty packages read `DH` and
+some would break on a colour answer across the seam: a planar blit that
+ignores `OSAPI_GFX_BLITP`'s refusal there, or a palette that reads pixels
+back. A package asks for colour by testing CF; one that does not keeps the
+restrictive display's depth exactly as before. The study names every
+package, says which are safe, and gives the fix for each one that is not.
+
+**Live geometry, not the landing's latch.** The straddle test is
+`wm_strads` on the frame as it is now. §39.16.4.2's latch keeps the SIZE
+answer fixed across a landing, because the resize can end the straddle. The
+depth answer should follow the pixels: if the resize took the frame off the
+colour display, nothing of it is drawn in colour, and CF = 0 is the truth.
+The frame then stays still until the next drag, so the answer does not change
+under the handler.
+
+**When to ask again** is the §11.98 notification. Entering a straddle and
+leaving one are each a notification, even when the kind does not change
+(§39.16.3.3's straddle bit), so a handler that re-reads this cell sees every
+change of CF.
+
+**Its arm is `EXTD.DRV`'s: `EXT_DISPLAY`, which was already on this
+path.** The question needs the window, and only on the way in is `BX` still
+the window: the slot's own answer overwrites it with the height. So
+`ext_e_display` asks `ext_span` first, then loads the answer for
+**either** display. Before this it returned CF = 1 for display 0 and left
+the caller to load the primary. Now it loads that display itself, with
+`osapi_video`'s four loads, so CF is free to carry the span out. Resident,
+`wm_display` banks that CF across its depth arithmetic, and it clears CF on
+every colour exit and on the one-display arm. On kern_small the cell sets
+CF = 0 before it falls into `osapi_video`.
+
+**An adopter needs a kernel from this build on.** An older kernel leaves CF
+as a by-product of its own compares. On kern_big's Hercules and CGA path
+that by-product is 1, so such a package draws colour on a plain mono card
+through the kernel's reduction: legible, without the pattern tiles. That is
+benign, and it is the reason Paint and Missile Command, which ship with the
+kernel, are the first adopters.
+
+**Cost, as spans** (`tools/os88rdiff.py` against `0a0b2df97`):
+`wm_display` grows from 43 to 50 bytes on kern_big and on kern_mega (+7,
+resident `.text`). On kern_small it grows from 7 to 8 bytes (+1, the
+`clc`; section padding absorbs it in the file, which is not the point).
+`EXTD.DRV` grows by 59 bytes, none of them resident: `ext_e_display` from
+43 to 69, plus `ext_span` (23) and `ext_colour` (10). The adopters cost
+Paint +4 bytes of image (-113 against `pt_strad`) and Missile Command +9.
+
+###### 39.16.4.4.1 `OS88_WM_DISPLAY`, and who takes it (wave 2)
+
+The opt-in is written once, in the SDK: `OS88_WM_DISPLAY`
+(apps/os88api.inc) is `call OSAPI_WM_DISPLAY`, `jnc`, `mov dh, 4` - four
+bytes, and DL, the size and the band left as the cell gave them. A package
+that keys METRICS on the kind (Arkanoid's record, §39.16.4.2's mismatch)
+keeps them right because DL did not move; only Missile Command substitutes
+the kind as well (§48.27.1), because its kind IS a depth question.
+
+**Adopted** (each +4 bytes of image, a site; Tracker +8 and Pixelstein +8,
+being an os88ui includer and two sites): Arkanoid, Pac-Man, TameGram,
+Sticky Note, XTMP3, ModPlug Player, CDRack, WaveRack, Tracker, WireBall's
+front, Cyclone 88, Tank Attack, System Check, Input Check, Arcade's front,
+Gorillas, WireFleet's windowed board, Pixelstein 3D, DrMarco's,
+Excitebike's and 1942's fronts, WireChat, and os88ui's cut button pictures
+(`OS88UI_BIMG`), which gives the Video Player, Pixel and MIDIRack their
+buttons' +4 too. Each was dragged across a VGA | Hercules seam and wholly onto the
+Hercules on MartyPC, and `tests/dispcolseam.py` is the gate (three of them in
+the row, `--all` for the survey).
+
+**A planar blit is refused on the mono half too**, not only on the seam
+(§5.4.3: a 1bpp adapter), so an adopter must already handle BLITP's CF.
+Every adopter above does: Gorillas, WireFleet and DrMarco/1942/Excitebike
+probe or test the refusal and fall back to `OSAPI_GFX_BLIT4`, which the
+kernel cuts at the seam and reduces; WireChat's LEDs fall to their one-bit
+shape; Pixelstein's band to its BLIT4 rows.
+
+**Not adopted, and why** - each is a reason, not a backlog:
+
+- **A face whose captions sit on a grey ring** - MIDIRack's (§105.9.5):
+  reduced, each caption became a black bar.
+- **Colour TEXT on a colour ground** - Telnet, DOS, Frotz and 2BASIC
+  draw cell attributes and story colours. The reduction sends colours 1-6
+  to black, so red text on black would vanish on the mono half. Their
+  1bpp attribute mapping is what keeps them legible there.
+- **A colour face that IS a planar band** - Desk Clock and isoTron decide
+  four planes by a BLITP probe, which refuses on a straddle whatever DH
+  says. Taking CF would change nothing on the glass, and Desk Clock would
+  lose its one-plane wallpaper sample (`dk_dbpp` 4 against `[ck_np]` 1).
+- **The Browser** - and not for the reason first given here. Its image
+  cells went through BLITP with no packed fallback, so a refused cell drew
+  nothing; §71.34.18 gave it one, and its pictures are now colour on the
+  colour half and reduced on the mono half WITHOUT the CF, because the
+  image store follows the primary (`[br_bpp]`) rather than this cell. What
+  the CF would still change is the page's text colours, which are the class
+  above: adopted on 86Box, a lime-on-black page lost its text on the
+  Hercules half (§71.34.18).
+- **C packages** (BreadXT, Byteopoly, Xmastree): `os88_wm_display()` has
+  no field for CF, and no C package asked for colour on a straddle this
+  wave, so the second thunk the study proposes is not added.
+- **WIN16**: its flood fill reads the screen back by DH, and `w16b_pl`
+  sizes device-dependent bitmaps from it; a correct adoption is a
+  four-file GDI change, past the 80 bytes it was allowed.
+- Packages that read only the kind or the size (Solitaire, Task Manager,
+  Bounce, the chart and sticky libraries) have nothing to adopt.
+
 #### 39.16.3.3 The trigger is a change of ADAPTER KIND, and there is one of it
 
 Three separate mechanisms used to decide a dragged window's size and each
@@ -92368,6 +92852,43 @@ table for the rows the window cannot show - under a granule on every
 adapter here. Cost: 37 bytes on either build (`pt_tbpar` 28/25,
 `pt_growmax` +28, `pt_tbset` -19/-16).
 
+#### 42.6.8 On a CGA the claims are sized for the ZOOMED canvas
+
+§11.95 opens a resizable window on a CGA at the standard state, at its
+**first show** - which is after `pt_entry` has returned, so after `pt_geom`
+has claimed. Sized for the window Paint asks for (the default canvas held to
+the band), the zoom's negotiation then grew the canvas, and `pt_resize`'s
+grow claims the new canvas as a SECOND block and frees the first once the
+picture is copied. The table claim sits directly above the first canvas, so
+the second landed above the table and the first left a hole below it.
+Measured on the 128 KB CGA (`smallfrag`'s `onehole`), A:/APPS open, Paint
+launched:
+
+| step | heap |
+|---|---|
+| region | 23.5 KB at 1A20 |
+| canvas | 6.5 KB at 0E40 (448×110 asked for; the caches there moved up) |
+| table | 0.5 KB at 0FE0 |
+| zoom | canvas 8.5 KB claimed at 1000, the one at 0E40 freed |
+| after | **a 6.5 KB hole at 0E40 under two pinned claims** |
+
+kern_small has no compactor (§66.0), so that hole stays until Paint closes.
+**On a CGA `pt_geom` sizes the claims for the zoomed canvas**:
+`[pt_cwmax]` wide and `[pt_chband]` + 3 tall - the zoom's frame runs from
+`MBAR_H` to one row short of the dock (`wm_zoom`), a fresh one from
+`PT_WIN_Y` to the dock. Exactly, because a row more can cross a granule (it
+did: 9 KB against the zoom's own 8.5 KB). The test is the kernel's own -
+`VID_CGA`, out of `pt_screen` in DL - and the starting canvas and the window
+are still the default ones, so the zoom's banked user state is unchanged.
+The zoom's grow is then `pt_resize`'s in-place path: no claim, no copy, no
+free, and the canvas, the table and the region are each the size they were.
+After: canvas 8.5 KB at 0E40, table at 1060, one 38.5 KB free-or-cache run.
+Cost: 17 bytes. A load or a user's resize that outgrows the claim still takes
+the two-block path - that is a picture being replaced or a size being
+chosen, not a fresh open. The other resizable packages on the 128 KB disk
+(Note Pad, TexPad) zoom without claiming anything, and Fractal and Artful do
+not zoom.
+
 ### 42.7 Full Screen — the §53 bracket, and why NOT the §11.2 surface
 
 View ▸ Full Screen, or Ctrl+F. `pt_cmd_fs` calls `OSAPI_FSX_RUN` and nothing
@@ -96531,6 +97052,37 @@ the same mapping. The dropper, flood fill, clipboard and codecs work on
 colour indices. A saved BMP carries its 16-colour palette and packed
 nibbles, and a GIF carries the same indices through its existing encoder.
 On a colour display the picture is drawn with the ordinary colour palette.
+
+**A window across the seam between a colour display and a one-bit one is
+COLOUR** (the owner, 2026-12-07). §39.16.4's restrictive display exists so
+that a straddler can be SEEN at all - it is a rule about SIZE - and Paint
+keeps that display's size facts (`pt_scrw`, `pt_chmax`, the bands) as every
+package does. Only `[pt_mono]` departs from it: `pt_screen` reads
+`OSAPI_WM_DISPLAY`'s CF (§39.16.4.4), and CF = 1 - one bit, but the frame
+also reaches a VGA, EGA or VESA display - is taken as four. The
+canvas is then drawn as colour on both halves: the VGA half in its sixteen
+colours, and the one-bit half by the kernel's own reduction of a colour
+picture to black, white and the 50% dither (§39.4) - the same pixels any
+colour package shows there - rather than the pattern tiles. The swatches are
+colour swatches while it straddles. A canvas born on that straddle is
+indexed (`pt_fmtpick`), and a planar one meets §42.13.1's conversion as it
+always has.
+
+The first build of this (`pt_strad`, 117 bytes) worked the straddle out in
+Paint from `OSAPI_WM_DORIGIN`, `OSAPI_FSX_CAPS` and the primary-at-origin
+layout, and misread one layout: a frame hanging off a CGA primary stacked
+over a VGA of the same width. The kernel already knows the straddle
+(`wm_strads`), so the answer moved there for every package to ask, and
+Paint's half became one test of the carry flag.
+
+**It is re-decided exactly when it can change.** Entering a straddle and
+leaving one each set or clear `W_PKIND`'s straddle bit, so each is an
+§11.98 notification even when the kind is not (§39.16.3.3), and
+`pt_onsize`/`pt_onresize` both re-run `pt_screen` inside the landing's latch
+(§39.16.4.2). A drag that stays across the seam changes nothing and is told
+nothing, which is right: the answer is still true. Cost against the
+build before `pt_strad`: +4 bytes of image, and the same on the
+`APP_SMALL` arm, where CF is always 0.
 
 #### 42.23.1 One is WHITE, and the polarity is worth 36% of every blit
 
@@ -106449,6 +107001,24 @@ Now each question asks the display it is about:
 says the window moved. It now compares both answers and re-runs
 `mc_adapter` when either changed.
 
+#### 48.27.1 …and colour again across a colour seam (2026-12-07)
+
+The audit fixed a real mismatch, but the fix also took away a capability the
+owner wants back: *"Missile Command used to work this way - color on the
+color screen, mono on the mono screen."* Before the audit, the depth came
+from `OSAPI_FSX_CAPS`, which answers the display holding the window's
+CENTRE. So a straddler mostly on the VGA played colour, and the kernel
+reduced its mono half to black, white and the dither.
+
+Now the depth comes from `OSAPI_WM_DISPLAY`'s carry flag (§39.16.4.4).
+`mc_wdisp` reads the answer as a VGA (`DL` = `VID_VGA`, `DH` = 4)
+whenever the frame also reaches a colour display, and `mc_dispck` compares that same answer every frame. The
+rule is the same one Paint follows (§42.23). Wholly on a mono card, the game
+is mono. Across a VGA seam, it is colour on both halves. The frame keeps the
+restrictive display's size, so the playfield fits on both cards. The CPU tier
+still chooses the coarse explosion ramp on an 8088 (§48.8), so the 1bpp half
+is drawn at the speed it was measured at.
+
 ## 49. TameGram — the thirteenth package (apps/tamegram/tamegram.asm)
 
 A four-direction, dual-faction containment matrix, contributed by **Jason
@@ -106550,6 +107120,10 @@ a VGA d1. The HUD
 text itself is `CWHITE` on every adapter — §47's lesson, that a dithered 8x8
 glyph loses the half of each stroke the pattern masks out, so text comes from
 the white class and only a filled *area* may dither.
+
+TameGram takes `OS88_WM_DISPLAY` (§39.16.4.4.1): straddling a colour and a
+mono display it keeps the colour frame and HUD, and the kernel reduces the
+mono half.
 
 The factions straddle the two classes deliberately: `CYELLOW` (white) against
 `CLGREEN` (dither), and `CLBLUE` (dither) against `CLRED` (white) in the
@@ -116167,7 +116741,10 @@ Two questions about a straddling window have two answers, and both are right:
   machine can is it a refusal, and the menu says so.
 - **How the window sizes and draws** is the MORE RESTRICTIVE display
   (`OSAPI_WM_DISPLAY`, §39.16.4.1): one window cannot draw in two modes at
-  once.
+  once. The one exception is the DEPTH of a package that takes
+  `OS88_WM_DISPLAY` (§39.16.4.4.1): across a colour seam it draws its colour
+  face, and the kernel reduces the mono half. Pixelstein, DrMarco,
+  Excitebike and 1942 do.
 
 A package's full-screen mode menu describes the first answer and its
 in-window colour or face describes the second. **Both are asked where they
@@ -116984,6 +117561,119 @@ pool unchanged), `.text` +6
 (the real-mode refusal, `tests/megaseg.txt` 3,754 -> 3,760), resident
 unchanged; kern_big and kern_small byte-identical. `megaparvb` and
 `megaparvp` are the gates (KERN-MEGA-PLAN 14.180 has the measurement).
+
+### 53.2.4 A bracket with ONE eligible task resumes it without the scan (`KHP_FSXSOLO`, every kernel but kern_small)
+
+**What can run inside a bracket** is exactly §53.2's whitelist, and nothing
+else: the exclusive task (task 0, §53.1 refuses any other), **its kept
+worker** when `FSXF_KEEPWORKER` was passed and the instance has one (Tracker,
+Pixel's full-screen viewer, DOS's window, Telnet's text screen), **every
+`TF_SERVICE` driver worker** (a Sound Blaster's refill, a NIC's), and **the
+idle task**, which the fallback picks when task 0 itself is asleep in
+`task_sleep`. Every other task is frozen however ready it is. The Video
+Player and WireBall take `FSXF_RATE` and keep no worker; XTMP3 never opens a
+bracket at all.
+
+**What the tick did with that.** Every IRQ0 in a bracket still reached
+`sch_switch` (every sub-tick under `FSXF_FASTTICK`, every rate period with no
+sample ISR under `FSXF_RATE`, and the tick itself), and the switch walked all
+`[sch_top]` slots - each of them READY or asleep or frozen - to arrive back
+at the task it had interrupted whenever nothing on the whitelist was ready.
+That is the common case: a game with no kept worker and no driver worker has
+one eligible task, and the walk is pure cost. Measured on MartyPC's 4.77 MHz
+8088 (CGA, kern_big, BONANZA's demo 5 in play under `FSXF_FASTTICK`, 54.6
+IRQ0s a second): **`sch_switch` to `sch_resume` was 701 cycles of every
+IRQ0**, about 0.9 IRQ0s per 79.6k-cycle frame.
+
+**The rule.** Every switch `sch_isr` makes - the tick's fall-through and
+the sub-tick's or rate period's jump - now enters `sch_switch` through
+`sch_isr.sw`, which resumes the outgoing task where it stands when **all
+four** of these hold, after reloading the watchdog and checking that task's
+stack canary exactly as the switch would have. `task_yield` and `task_exit`
+still jump to `sch_switch` itself and never pay the test:
+
+1. the outgoing task IS `[fsx_task]` (so a bracket is armed: `[sch_cur]` is
+   never 0xFF, the OFF value);
+2. `[fsx_worker]` is 0xFF - no kept worker (tested FIRST, so a bracket
+   that keeps one pays the least: a load, an `inc` and a taken `jnz`);
+3. `[drv_wcnt]` is 0 - no driver worker exists, and so no `TF_SERVICE` task
+   (the count is raised before the spawn and lowered in the same IF = 0
+   window as the worker's death, §51; a driver worker is the only task the
+   bit is ever set on). A kernel without `OS88_DRIVERS` - `kern_small` - has
+   no driver worker at all, and assembles no test;
+4. the outgoing task's `T_STATE` is 1 (READY). A task 0 that called
+   `task_sleep` arrives with 2 and takes the scan, which picks the idle task
+   exactly as before - the fast path must never resume a sleeper.
+
+Conditions 1 and 4 and the canary are read at task 0's own addresses
+(`[sch_tasks+T_STATE]`, `[ss:STK0_BOT]`, which is `sch_stkbase`'s slot 0):
+`fsx_run` arms `[fsx_task]` with 0 and nothing else, having refused any
+other caller (§53.1), so "the outgoing task is `[fsx_task]`" IS "task 0".
+
+**It is exact, not an approximation.** Under those four the scan's only
+eligible slot is the outgoing one (the idle slot is never task 0, and is
+picked only when the scan finds nothing), so the old path ends at `.pick`
+with `DL` = `[sch_cur]`, skips the charge, and `.same` reloads the SP the
+park had just stored - the task resumed on the frame it came in on, which is
+what `sch_isr.tres` does. `[sch_hold]` is reloaded as the switch reloads it,
+and `[sch_idlewake]`, `sch_account`, `[sch_cur]` end the same. **One thing is
+not done: the park**, so the running task's `T_SP` is stale for the bracket
+- and nothing reads a running task's `T_SP`: `sch_switch` parks it before
+every real switch, and the two walks of the table (`mega_frames_fix`, the
+compaction's worker re-carve, §66) skip `[sch_cur]`. **The canary is still
+checked**, through `sch_stkbase` as the switch checks it; a dead canary
+falls into `sch_switch`, which checks again and stops the machine (§8.8), so
+the stack-overflow panel guards task 0 on every IRQ0 of a bracket as before.
+`sch_switch`'s stack test (§8.5) is not repeated: the fast path's only
+action is the one that test takes on failure, and a foreign SS that makes
+the canary read a wrong word sends the IRQ0 to `sch_switch`, whose test
+resumes.
+
+Any of the four failing takes `sch_switch` unchanged - its body is byte for
+byte what it was - so a kept worker, a Sound Blaster stream, a sleeping
+task 0 and every desktop switch behave as they did, paying only the tests
+that failed.
+
+**Not touched**: everything `sch_isr` does before the switch - the BIOS
+chain, `[ticks]`, `sch_account`, `snd_tick`, the wake scan, the `FSXF_RATE`
+hook and its accumulator, the sub-tick EOIs, `[sch_lock]`/`[sch_coop]`, the
+nested-chain guard - and the whole of `sch_switch`.
+
+**Cost: 40 bytes of `.text` on kern_big, kern_emu and kern_mega, 34 on
+kern_small** (no `[drv_wcnt]` test there), all resident, all in `sch_isr`.
+Even on purpose, so `sch_switch`, its scan loop and every hot routine after
+them keep their parity (`tests/unit/t_hotpar.py`; `tools/os88rdiff.py`
+reports no routine at an odd shift on any of the four, and every one of
+them byte-identical to the base with the knob undefined).
+
+**Measured** (MartyPC, 4.77 MHz 8088, CGA 5150, kern_big, BONANZA's demo 5 in
+play; 40 consecutive IRQ0s single-stepped from `sch_isr` to the `iret`, the
+switch timed from `sch_isr.sw`, which is `sch_switch`'s address before):
+
+| | before | after |
+|---|---|---|
+| the switch (`.sw` to `sch_resume`), one eligible task | 701 cycles (694-712) | 250 (246-254) |
+| ...with a kept worker (`[fsx_worker]` poked to a free slot: the slow path) | 701 | 755 (740-764) |
+| a sub-tick, whole IRQ0 | 1,389 | 945 |
+| a tick, whole IRQ0 (the BIOS chain inside) | 2,847 | 2,408 |
+| mean IRQ0, one eligible task | 1,863 | 1,457 |
+| outside a bracket: an ISR switch's extra (`.sw` to `sch_switch`, idle desktop) | - | 83 (81-88) |
+
+So **~406 cycles an IRQ0 inside a bracket with no kept worker, about 390 a
+BONANZA frame** at its 0.97 IRQ0s a frame (wave 10's profile) - time BONANZA
+spends waiting for the retrace rather than a shorter frame, its frames being
+locked to the 60 Hz refresh. A bracket that keeps a worker pays +54 an IRQ0
+(0.06% of the machine at 54.6 IRQ0s a second), and the desktop +83 on each
+of its 18.2 ISR switches a second (0.03%). The rest of an IRQ0 is the ISR's
+frame and the tick's duties, which a bracket still owes.
+
+It is behind `KHP_FSXSOLO` in `kernel/kernel.asm`'s KHP block, **defined on
+kern_big, kern_emu and kern_mega**; undefined, `sch_switch` assembles to the
+body it replaced, byte for byte. **kern_small leaves it off** (2026-11-18,
+the owner's call at the merge with `elendilon`): its heap rung is LOCKED
+(guard 1b, `HEAP_SEG` <= 0x0E60) and `elendilon` met it exactly, so the
+path's 34 bytes crossed it - and kern_small refuses `FSXF_RATE`, so its
+brackets take the 18.2 Hz tick alone and the path saves the least there.
 
 ### 53.3 Entry silences what it strands (binding)
 
@@ -133165,6 +133855,10 @@ the other.
 `OSAPI_FSX_CAPS` once it is set. It is set before the call that precedes
 the bracket, and cleared before the call that follows it.
 
+Across a colour seam the inks are the colour ones: `cy_pal` takes
+`OS88_WM_DISPLAY` (§39.16.4.4.1), and the mono half is the kernel's
+reduction. Wholly on a mono display it is the white ink as before.
+
 ## 68. Microsoft Word — the word processor (`apps/word/word.asm`)
 
 A faithful native reimplementation of Microsoft Word for Windows 1.1a
@@ -140566,6 +141260,80 @@ the flag in bit 7 and the border capped at 15.
 After the pass 197 bytes were free; with the arm on (§120.24) the image is
 50,570 and **82 are**. `kern_mega` runs the same package bytes (no `PKG_MEGA`
 arm in the Browser).
+
+### 71.34.18 Browser — a refused planar slice goes up packed (the seam, and a 1bpp display)
+
+**A colour picture vanished at a seam.** The image store's format is the
+PRIMARY's (`[br_bpp]`, §71.34.16): on a VGA primary every picture is kept as
+four planes, and `br_imgblits` put each eight-row slice up with one
+`OSAPI_GFX_BLITP` and did not read its carry. BLITP refuses a block that
+straddles two displays and any block on a 1bpp display (§5.4.3), so a
+Browser dragged across a VGA | Hercules seam, or wholly onto the Hercules,
+drew every picture as the empty box 4.1 drew (`.drawn`'s refusal arm) - the
+study's finding (docs/reports/STRADDLE-COLOUR-STUDY.md). The depth copy's
+composer (`.deep`, §120.24) is not a fallback for it: it reads a byte a
+pixel and a palette that a planar copy has not got.
+
+**The refusal now draws the same planes as PACKED rows** through
+`OSAPI_GFX_BLIT4`, which the kernel cuts at a seam (§39.14.7) and reduces on
+the mono half to black, white and the 50% dither (§39.4) - so the colour
+half of a straddle shows the picture in colour and the mono half shows it
+reduced, as every other drawing slot already does there. The transpose is
+Paint's (`pt_topacked`, §42.13.1.2): a byte column's four plane bytes become
+four packed bytes, plane 3 the colour's high bit and the LEFT pixel the high
+nibble. Here it is a loop rather than Paint's unrolled pairs, for the bytes:
+`mov al, 1` is a sentinel that the eighth `rcl` carries out, which ends the
+byte with no counter.
+
+* **A row at a time, at most 192 pixels a call**, into `br_stylebuf`:
+  `BR_MAXCOL` (96) bytes that only `br_paintstyled` uses, inside its own row
+  and before `br_imgblits` is called on it - so the buffer costs no BSS. A
+  slice is eight `OSAPI_GFX_BLIT4` calls for a picture up to 192 pixels wide,
+  sixteen to 384, twenty-four to 576. Rows rather than strips because BLIT4
+  coalesces equal colours along a ROW: a 24-pixel strip would cut every flat
+  run eight times over.
+* **DS is the store and ES ours for the whole fallback**, swapped once.
+  BLIT4 is a plain cell (`OSAPI_SLOT`: it saves the caller's DS and loads
+  its own), so the DS it is called with is nobody's business, and the store
+  segment is the one `br_imgsub`, `br_imgdisk` or `br_imgmap` already
+  answered - on kern_mega a selector, loaded as it is, with no arithmetic on
+  it, so kern_mega runs the same bytes and needs no `PKG_MEGA` arm.
+* **Seen on 86Box, both kernels**: kern_big on an XT and kern_mega on the
+  mr286, each with a VGA, a Hercules and an NE card. A 128x64 GIF cut by the
+  seam is in colour left of it and the 50% dither right of it, and whole on
+  the Hercules once the window is dragged there. That is a look, not a row:
+  no machine MartyPC has carries a NIC, and the gate below is QEMU's.
+* **What it costs on the target is predicted, not measured**: about 750
+  cycles a byte column (~160 us for eight pixels) for the transpose, plus a
+  BLIT4 call (~756 us fixed) a row and its runs (§5.4.1). A 128x64 picture
+  is ~0.16 s of transpose and 64 calls. It is the price of a picture that
+  otherwise does not appear, and it is paid only where BLITP said no -
+  wholly on a VGA nothing changes.
+* **Bytes**: +140 of image, no BSS. Image + BSS went from 64,878 to 65,018
+  of `APP_MAX_SIZE`'s 65,024: **6 bytes are left**, and the next resident
+  addition needs a size pass first.
+
+**The Browser does NOT take `OS88_WM_DISPLAY`'s colour answer** (§39.16.4.4),
+and it does not need it for the pictures: their format is `[br_bpp]`, the
+primary's, whatever `OSAPI_WM_DISPLAY` says, so a VGA-launched Browser across
+the seam already has a planar store and now draws it. What the CF would
+change is the PAGE's colours (`[br_wbpp]`), and a page's colours are the
+§39.16.4.4.1 class that may not adopt - colour text on a colour ground. Seen
+on 86Box (an XT with a VGA, a Hercules and an NE1000, the only place a
+straddling Browser can fetch a picture): adopted, a `<body bgcolor=black
+text=lime>` page lost every word of its text on the Hercules half - lime
+(10) is a dither-class colour, a glyph rounds to black, and the ground is
+black. Not adopted, the page is parsed for the restrictive display (black on
+white, legible on both halves) and only the pictures are in colour, on the
+colour half. The four bytes are not spent.
+
+**The gate is `brcover`'s `noplane` leg**: the same page on a `NOPLANE=1`
+kernel, where `gfx_blitp` is the refusal stub and EVERY slice refuses - the
+one way a single-display QEMU reaches this path (a window cannot be dragged
+off the screen's edge: the drag lands it back on). The page must equal the plain
+VGA leg's pixel for pixel (159,264 pixels; 0 differ). Broken on purpose: the
+fallback taken out (`jmp .drawn` for `jnc`), 116 coloured pixels where there
+were 56,442; planes 1 and 2 swapped in the transpose, 7,764 pixels differ.
 
 ### 71.35 Browser 1.8 — tall headings
 
@@ -155542,10 +156310,11 @@ gate.
 ### 81.3 Formulas — a text grammar, re-parsed on demand
 
 A formula is stored as **text** and parsed each time it is evaluated. There is
-no compiled form and no dependency graph. The grammar is recursive descent:
+no compiled form and no dependency graph. The grammar, loosest first:
 
 ```
-  cmp    := expr (('='|'<'|'>'|'<='|'>='|'<>') expr)?
+  cmp    := cat (('='|'<'|'>'|'<='|'>='|'<>') cat)*   ; left-associative
+  cat    := expr ('&' expr)*
   expr   := term (('+'|'-') term)*
   term   := pow (('*'|'/') pow)*
   pow    := factor ('^' pow)?              ; RIGHT-associative
@@ -155556,7 +156325,21 @@ no compiled form and no dependency graph. The grammar is recursive descent:
 
 `^` is right-associative, so `2^3^2` is 512 and not 64, and it binds tighter
 than `*` and looser than unary minus — Excel's own precedence, in which `-2^2`
-is `-(2^2)`.
+is `(-2)^2`, 4, and `-2^0.5` is `#NUM!`. There is no `%` operator: `=50%` is
+`#VALUE!`.
+
+**The five binary levels are ONE loop, `sh_pops`, by precedence climbing.**
+`sh_pcmp` parses a factor and enters the loop at level 0; the loop takes every
+operator at least as tight as the level it was entered at (0 a comparison, 1
+`&`, 2 `+` `-`, 3 `*` `/`, 4 `^`). An operator's right operand is a factor and
+the loop one level tighter - at its OWN level for `^`, which is what makes it
+right-associative - and the operator banks the level it was taken at so it can
+carry on after. `sh_pcmpcont` resumes the loop with the current value as the
+left operand, which is how `sh_prange` hands back a lone reference that did
+not start a range (`=SUM(A1^2)`, `=SUM(A1*2+1,A2)`). `sh_pcmp`'s contract is
+unchanged - SI in and out, the value in `sh_acc`, BX, CX and DX kept - so its
+82 callers are too. It was five routines calling each other, so every operand,
+`=A1` included, went six calls deep before it was read.
 
 **Cycle detection is the EVALUATING flag, not a graph.** `sh_eval_cell` sets
 bit 1 of `+4` on entry and clears it on exit; a nested evaluation that reaches
@@ -155577,21 +156360,164 @@ folds); past it the parse refuses with `#VALUE!` instead of running SP off the
 stack's floor into `.lowbss`, the same refusal shape too-deep cell recursion
 already has.
 
-**A level is not a size, so the stack is tested in BYTES first.** Measured on
-a 5150 (task 0's water, 0xCC fill): a `(` is 12 bytes, a resident call 55, a
-CHART.OVL door call (`LEN`, `TEXT`, ...) 72, a cold cell 51 to 90, and a
-pending operator up to 44 more that charges nothing - so `=SUM(B2)` five
-cells deep, ten units of twelve, ran task 0 into its canary and
-`sch_stkdie`. `sh_eval_cell` keeps `[sh_pstk0]`, SP at the SHALLOWEST fresh
-evaluation (118 bytes below the top on the paint path), and both it and
-`sh_pnest_enter` refuse - a nested cell as too deep, a recursion point with
-`#VALUE!` - once SP is more than `SH_PSTK_MAX` = 206 bytes below that: a
-check at 324, plus the deepest one-function tail after it (`PROPER`, 132),
-plus IRQ0's 48 on whatever stack it lands, is the 512. It is §26.10.3's
-`LNK_SPMIN` idea inside a package, which cannot name `STK0_BOT`. Three
-nested text functions fit and a fourth refuses; a cold chain of plain
-references refuses at its sixth cell, a chain of `SUM`s at its fourth.
-`SH_PNEST_MAX` stays as the grammar's own cap.
+**A level is not a size, so the stack is tested in BYTES first.** A cold cell
+is 51 to 90 bytes and a pending operator up to 44 that charges nothing, and
+before the lean evaluator below a `(` was 12, a resident call 55 and a door
+into the chart module (`LEN`, `TEXT`, ...) 72 - so `=SUM(B2)` five cells
+deep, ten units of twelve, ran task 0 into its canary and `sch_stkdie`. Both `sh_eval_cell` (a nested cell as too deep) and
+`sh_pnest_enter` (a recursion point) refuse once SP is more than
+`SH_PSTK_MAX` bytes below `[sh_pstk0]`, the stack ANCHOR. It is §26.10.3's
+`LNK_SPMIN` idea inside a package, which cannot name `STK0_BOT`, so the
+anchor stands in for task 0's top and the budget is what the stack has below
+the worst anchor:
+
+| term | bytes | where it comes from |
+|---|---|---|
+| task 0's stack | 512 | `STK0_SIZE` (§2.1) |
+| the deepest one-function tail after a check | 140 | `PROPER`, measured 132 on the 5150 |
+| an interrupt landing on task 0 | 80 | the interrupt floor, the worst real machine's (STACK-SLOTS-PLAN 7.1), 64, and ~16 more for a mounted `SOUND.DRV` (§8.7.5) |
+| the anchor's depth below the top | 44 | SHEET's entry proc: 34 on kern_big, 44 on kern_mega |
+| **`SH_PSTK_MAX`** | **248** | 512 - 140 - 80 - 44: no check runs deeper than 292 below the top |
+
+**The interrupt term carries `SOUND.DRV`, and that is a choice the lean
+evaluator bought.** At the bare machine's 64 the budget was 264, and before
+the evaluator below was lean, 80 fitted none of the depth cases at a paint.
+Now the deepest of them has 10 bytes to spare at the deepest paint there is,
+so the honest reserve is the one a machine with sound needs. The tail term is
+the pre-lean `PROPER` figure, not re-measured: the lean door is 12 bytes
+shorter, so it is an over-estimate. `SH_PSTK_IRQ` is the place to change it.
+
+**The anchor is SP at SHEET's entry proc**, raised (never lowered) by every
+fresh evaluation that starts above it. It used to be the shallowest fresh
+evaluation alone, measured at 118 below the top on the paint path when this
+budget was written - and the tree moved under it: a paint's first evaluation
+sits 150 below the top on kern_big and 160 on kern_mega, whose package calls
+each carry a 10-byte catch frame (`mega_pcin_x`, KERN-MEGA-PLAN 14.42), so a
+budget of 206 from there let a check run 356-366 bytes down against the 324
+it was sized for. The entry proc is dispatched from `ui_task`'s top, so it is
+the one point SHEET always passes that sits a known distance below the top;
+44 is a single figure for both kernels because one SHEET image runs on both.
+The 48-byte interrupt term this replaced predated the interrupt-floor survey.
+
+**A DEPTH REFUSAL IS NEVER A CELL'S VALUE.** The bytes a formula may use
+depend on where it is evaluated, not on the formula: a paint from `ui_task`
+starts ~150 below the top, the same paint dispatched from inside another
+callback - the file dialog's Save destroying its window, which repaints the
+sheet under it - starts 214 (kern_big) or 234 (kern_mega) down, and the
+writer's recalculation ~90-100. A refusal in one of them says nothing about
+the cell, so:
+
+- A byte refusal (either check above; the `SH_PNEST_MAX` level cap and
+  `SH_EVAL_MAXDEPTH` are the grammar's and are not depth refusals) sets
+  `[sh_deeprf]`, cleared with `sh_evalerr` at every fresh evaluation.
+- With it set, `sh_eval_cell` stores NOTHING at any level - not the value, not
+  the tag, not the pass stamp - so the record keeps whatever it held and the
+  next read of it evaluates again. A level that ran after the refusal is
+  skipped too, which costs a re-evaluation and is never wrong.
+- What it PUBLISHES is `#VALUE!`, at every level: the paint draws `#VALUE!`
+  for a formula it could not finish at its own depth, and a formula reading
+  it sees an error. Never the number it got: `=ISERROR(SUM(1))` refused inside
+  its argument answers TRUE, which is the one answer that is certainly wrong.
+- **`sh_recalc_all` is the one context that STORES a depth refusal**
+  (`[sh_rcall]`), and only at the fresh level: a refused top-level cell is
+  stored and stamped as `#VALUE!` there, while a referenced cell refused
+  inside another one's evaluation is left for its own turn in the loop. Every
+  save runs it first (`sh_dowrite`), from the writer's own depth - the
+  shallowest SHEET evaluates at - so **a SYLK, BIFF or Normal save writes the
+  value a formula has at the writer's depth**, and `#VALUE!` only for a
+  formula that does not fit even there. That is how a genuinely too-deep
+  formula ends: an error on screen at every paint, and an error in the record
+  and the file once a recalculation has run, with one evaluation per read and
+  no loop.
+
+**The lean evaluator: what a level costs.** Three changes, all behind
+`sh_pcmp`'s unchanged contract:
+
+- the precedence loop above, so an operand is a factor and one return address
+  rather than six;
+- **a function call's fold state is a RECORD, not eleven words of task 0's
+  stack.** `sh_pfunc` banks BX, CX, DX, DI, `sh_stbusy` and
+  `sh_pfid`..`sh_phave` (24 bytes, `SH_PFREC`) in the evaluator's bank and
+  restores them on the way out, so its stack frame is its return address;
+  `sh_pident` reaches it by a tail jump, keeping nothing either. The bank is
+  the string stack's own area made 72 bytes bigger (`SH_SPOOL`): strings
+  grow up from its bottom and records down from its top, and either refuses
+  with `#VALUE!` where they would meet - a DEPTH refusal for a record, since
+  how full the bank is depends on what called the formula. That is six
+  strings under three live calls, and all `SH_PNEST_MAX` + 1 calls there can
+  be under one string. It shares the string stack's bss because SHEET's
+  63.5KB window (`APP_MAX_SIZE`) had 140 bytes free and thirteen records of
+  their own are 312;
+- **the module door keeps no registers.** `shm_pinfo` and `shm_ptext` -
+  reached only from `sh_pfunc`, which keeps its own - lost their four saves
+  and return far straight out of the module's verb table, and `sh_pdoor`
+  calls the module without `ch_ovcall`'s extra return. 12 bytes a door call.
+
+Measured on both kernels (an instrumented SHEET; MartyPC's 5150 and Bochs),
+from `sh_eval_cell`'s `.depthok` to the deepest `sh_pnest_enter` a formula
+reaches, kern_big and kern_mega alike:
+
+| formula | lean | before | what a level is now |
+|---|---|---|---|
+| `=ISERROR(SUM(1))` | 36 | - | a door call 30 (two parser returns 4, `sh_pfunc`'s call 2, `sh_pinfo`'s BP 2, the far call 4, the module 18 - `sh_pargclass`'s saves and its far call back), `SUM` 4 and its `sh_pnest_enter` 2 |
+| `=ISERROR((SUM(1)))` | 40 | - | a `(` 4 |
+| `=ISERROR(ABS(SUM(1)))` | 42 | 178 | `ABS` 6 (was 48), `SUM` 4 (was 46), `ISERROR` 30 (was 84) |
+| `=ISERROR(SUM(SUM(1)))` | 46 | - | a `SUM` inside a `SUM`'s fold 10 |
+| `=LEN(TEXT(SUM(1),"0"))` | 42 | - | two door calls, the text door by `sh_pstrarg` |
+
+**What fits now, every depth case at every paint.** A paint from `ui_task`
+starts its first evaluation ~160 below task 0's top on both kernels; the
+writer's recalculation ~90-100; and the dialog-close paint - the deepest
+SHEET has - 214 on kern_big and 234 on kern_mega. Against the 248 budget, at
+the dialog-close paint, `=ISERROR(SUM(SUM(1)))` has **20 bytes to spare on
+kern_big and 10 on kern_mega**, and the others more (measured, not derived:
+the deepest check each formula made, below the anchor, over an open and a
+Save As). So **three nested functions fit every paint and the writer, with
+`SOUND.DRV`'s interrupt reserve, on both kernels** - one of them a door into
+the chart module, or two doors and a resident call. A fourth resident level
+(4-10 bytes) fits kern_mega's dialog-close paint at the margin; a fourth that
+is a door does not, and is `#VALUE!` on screen there and its value in the
+saved file, as above. tests/sheeteval.py reads the five depth cases off the
+glass at the open's paint and after Save As's dialog has closed over them.
+
+**It is a stack saving, not a speed one.** One measurement, MartyPC's 5150,
+the time of each `sh_eval_cell` a Save's recalculation makes over 50
+off-screen cells: `=A1+A2*A3-A4/2+A1^2` is 78.6 ms a cell before and 78.7
+after (+0.15%), `=ABS(A1)+SUM(A1,A2)+MAX(A3,ABS(A4))` 49.0 and 49.3
+(+0.7%). The float routines are the cell's time; the loop's re-dispatch after
+each operator and the record's string moves cost a few hundred cycles more
+than the calls and pushes they replaced.
+
+The cost in bytes, by span: SHEET's resident image +88 (55,312 to 55,400:
+the loop +45 over the five routines it replaced and `sh_prange` -12,
+`sh_pfunc`'s record +43, the inline door +6, `sh_pident` +4, `sh_spush` +3),
+bss +74 (the 72 and `sh_pfsp`), leaving 45 bytes of the window. The chart
+module loses the two wrappers and the two routines' saves. A cold chain of plain references refused at its sixth cell and a chain
+of `SUM`s at its fourth before the lean work (against the old anchor; not
+re-measured). `SH_PNEST_MAX` stays as the grammar's own cap.
+
+**A stack of its own was considered and not built.** The owner weighed moving
+the evaluation onto a heap claim of SHEET's own - an SS:SP swap at each fresh
+evaluation, every kernel call hopping back to `LOW_SEG`, a 1,536-byte movable
+claim with its own interrupt reserve - against making the levels lean, and
+chose lean for now. The measurement it was weighed on, task 0's stack at the
+first refusal of `=ISERROR(ABS(SUM(1)))` at a kern_big paint, before:
+
+| frame | bytes | what they were |
+|---|---|---|
+| `ui_task` down to SHEET's anchor | 34 | the entry proc's depth |
+| kernel paint dispatch | 58 | `wm_pkgcall` and the paint walk; kern_mega adds a 10-byte catch frame a callback |
+| `sh_paint` .. `sh_eval_cell` | 60 | SHEET's paint chain |
+| `ISERROR(` | 84 | `sh_eval_cell`'s call 2, the six-call precedence chain 12, `sh_pident` 10, `sh_pfunc` 24, the module door 36 |
+| `ABS(` | 48 | chain 12, `sh_pident` 10, `sh_pfunc` 24, `sh_pabs` 2 |
+| `SUM(` | 46 | chain 12, `sh_pident` 10, `sh_pfunc` 22 + its call to `sh_pnest_enter` 2 |
+
+Half of a level was `sh_pfunc`'s banked globals and a quarter the precedence
+chain, which is what the three changes above took out. The claim would also
+take the formula's depth off task 0 entirely; it costs ~160 resident bytes, a
+kernel-call gate whose missed site is silent corruption, and a lent stack on
+kern_mega, and it stays the answer if formulas ever have to nest deeper than
+this.
 
 **A range folds by walking the RECORD ARRAY, not the rectangle.** The array
 is sorted by (packed row, col) — §81.1 — so `sh_foldrange` binary-searches the
@@ -170901,6 +171827,10 @@ the raster Play would take. They are now asked separately:
 - **The raster** comes from `fsxw_pick` (§53.1.2.1): Mode X, CGA 320 or
   Hercules, on the display the window is mostly on when it can, else the
   first that can. `[tk_fsdisp]` is the bracket's CH.
+
+`[tk_vidk]` is taken through `OS88_WM_DISPLAY` (§39.16.4.4.1), so a window
+straddling a colour and a mono display draws the colour inks; the
+full-screen target is unchanged.
 
 `tk_cmd_play` runs `tk_adapter` again before the bracket. `W_ONRESIZE`
 fires only when the restrictive display changes. A drag from a Hercules
@@ -192311,6 +193241,31 @@ typed first is end of file, as it is under DOS. `CX = 0` reads nothing.
 outlives the program that left them. The cost is 133 bytes of the core's bss
 - the buffer, the two counters - and its code.
 
+
+#### 96.7.5 The IBM ROM's teletype spends BP, and the gate's frame is BP
+
+**On the 5150's and the XT's own ROM, `int 10h AH=0Eh` returns with BP
+changed whenever the character SCROLLS the screen** (FIELD-NOTES 74): the
+teletype calls `AH=06h` through `int 10h`, `VIDEO_IO` saves ES, DS, DX, CX,
+BX, SI, DI and AX and never BP, and the scroll leaves the row length in it -
+measured `BP = 00A0h` on 86Box's `ibmxt` (the 11/08/82 ROM). Ralf Brown's list
+has carried the bug for decades; GLaBIOS (MartyPC), SeaBIOS (QEMU) and every
+later ROM keep BP, which is why nothing here saw it.
+
+`dos_tty` is where the console doors (`AH=02h`, `09h`, `40h` to a device,
+`int 29h`, the echoes) meet the ROM, and every one of them reaches it with
+BP = the INT 21h gate's frame. So the program's first line feed at the foot
+of the screen came back to `.ok` with BP = 00A0h: `mov sp, bp` stood the
+gate on the UI task's stack at offset 00A0h, the pops loaded SS = DS = 0, and
+the machine ran FFh bytes above the RAM with its stack descending through
+the IVT. On the reporter's 5155 that was every DOS program and `FRZPROBE`
+at step 05, the first scroll; in 86Box it is the same step, without
+the diagnostic build and without the PicoMEM.
+
+`dos_tty` saves BP around the call, and so does each of kern_dos's
+teletype helpers (`kd_putc`, `kd_puts`, `kd_dec`, `kd_crlf`, `kd_hex16`). The
+rule it states: **no `int 10h` in this tree may be trusted with BP** - a call
+site whose caller holds a frame in BP saves it.
 #### 96.12.1.1 `AH=4Eh`'s CX is a MASK, and ignoring it answers the wrong question
 
 `AH=4Eh` takes an attribute mask in `CX`, and os8088 DOS ignored it. That is not
@@ -211554,6 +212509,10 @@ under the far calls' kernel depth and the nine indirect `px_cast` /
 `px_compose` / `px_spr_draw` / `px_hud_draw` sites the tool does not
 follow — a figure, not a measured high water.
 
+A window straddling a colour and a mono display reads `px_bpp` = 4 through
+`OS88_WM_DISPLAY` (§39.16.4.4.1). WIN4's planar band is then refused at the
+seam, and the refusal's BLIT4 rows draw it, reduced on the mono half.
+
 **The 8086's price is MEASURED, at every rung a window can be put on**
 (`tests/pxswin.py --price`, MartyPC's XT-VGA, 2026-09-23; wave 5's first
 review: the first cut measured Flat Full alone and quoted 0.4 s). Size 64,
@@ -211625,14 +212584,16 @@ frames). Under the GAMES window with a whole frame forced, it is four
 `OSAPI_GFX_BLIT4`s and no BLITP, and the uncovered glass is still the
 table's pixel for pixel (`tests/pxswin.py` (q3), (q3b)). On MartyPC's
 two-card XT the window wholly on the VGA goes out planar too ((m5),
-`px_nbp`). **The probe's own refusal, and a refusal after the probe said
-yes, are coded but reach no gate.** A window cannot be dragged off the
-screen's side, because the kernel holds it on. A straddling window's
-display is the restrictive card's (§39.16.4.2), which on the one two-card
-pair this tree hosts, a VGA beside a Hercules, is 1bpp. So a straddle is
-WIN1 and BLITP is never asked, and `tests/pxswin.py` (m5b) asserts exactly
-that: no BLIT4 and no BLITP on a forced frame. Both refusals fall into the
-same packed strip code that the covered leg (q3b) drives.
+`px_nbp`). **The probe's refusal now reaches a gate: the straddle.** A
+window cannot be dragged off the screen's side, because the kernel holds it
+on. A straddling window is sized for the restrictive card (§39.16.4.2),
+which on the one two-card pair this tree hosts, a VGA beside a Hercules, is
+1bpp - but since §39.16.4.4.1 Pixelstein reads its depth through
+`OS88_WM_DISPLAY`, so across that seam it is WIN4, BLITP refuses the band,
+and the packed strip code draws it: `tests/pxswin.py` (m5b) asserts WIN4
+with BLIT4s and no BLITP on a forced frame. A refusal after the probe said
+yes is still coded and reaches no gate; it falls into the same strip code
+that (q3b) and (m5b) drive.
 
 **THE WEAPON, ON TWO PAGES** (97.6; wave 4's verifier, present since wave
 3): two defects, one symptom — on Mode X the weapon vanished after a shot
@@ -228807,6 +229768,13 @@ had to carry with black:
   pixel down and right; greyed, the caption grey. The caption is opaque on
   the grey with the grey RINGED round it, so no pixel is written twice.
 
+**Straddling a colour and a mono display it keeps the MONO face**
+(`mru_mode` takes the plain `OSAPI_WM_DISPLAY`, not §39.16.4.4.1's macro).
+Tried on MartyPC: the colour face reduced on the Hercules half turned every
+light-grey caption strip and button caption into a solid black bar - the
+grey ring round each caption reduces to black with the ink. Black on the
+reduced ground is not a face this one can survive.
+
 **The transport's buttons are pictures with the caption inside them** - an
 icon over a label, the mock-up's captions-under-the-buttons folded into the
 button - drawn by `tools/os88midart.py`: the icon a shape (triangle, bar,
@@ -230311,7 +231279,7 @@ image core as wave 2 left it.
 | ...its first rows on the glass | 3.33 s | **2.69 s** | 6.99 s | **4.60 s** |
 | open a 640x480 8-bit BMP, 308 KB | 39.84 s | **35.23 s** | 47.61 s | **41.00 s** |
 | ...its first rows on the glass | 4.20 s | **1.52 s** (never reproduced: 106.18; **1.34 s** since 106.22) | 6.35 s | **4.49 s** (2.95 s since 106.22; 3.36-3.49 s since 106.16.1, the remount's seek in it) |
-| zoom step, the canvas covered | 0.87 s | 0.87 s | 4.31 s | **3.71 s** (4.50 s since 106.21: the canvas taller by the filmstrip's 77 rows, 26 composer bands where it was 22) |
+| zoom step, the canvas covered | 0.87 s | 0.87 s (**1.05 s** since 11.95 opened the window zoomed: 640x178, 23 rows more to compose; 0.88 s restored to 640x155) | 4.31 s | **3.71 s** (4.50 s since 106.21: the canvas taller by the filmstrip's 77 rows, 26 composer bands where it was 22) |
 | Fit, from there | 0.52 s | 0.46 s | 2.41 s | **1.95 s** |
 | pan step, an arrow | 0.29 s | 0.29 s | 0.56 s | 0.49 s |
 
@@ -238404,6 +239372,9 @@ the name (`np_arg`), so Ctrl+S writes back to the note.
   (the extended-desktop audit of 2026-11-27 found it decided once, from
   `OSAPI_VIDEO`).
 
+`sn_monoask` takes `OS88_WM_DISPLAY` (§39.16.4.4.1): a pad straddling a
+colour and a mono display keeps its paper colour and its Color menu.
+
 **A press on the pad** acts only on its controls - `+`, the arrow, `<`, `>`
 and a box; the rest of the card only hands the widget the bar, as the
 calendar's margins do. Keys while the pad owns them: Left/Right turn, Enter
@@ -240248,6 +241219,10 @@ display the menu greys Blue, Green and Amber (§47: it is a fact about the
 display, not a guess) and keeps the choice, so dragging the window onto a
 colour display draws it again.
 
+`[wc_col]` comes through `OS88_WM_DISPLAY` (§39.16.4.4.1), so Wired keeps
+its colour row across a colour seam; an LED's BLITP refused there draws its
+one-bit shape.
+
 **Wired on a colour display adds colour where it says something**, and is
 otherwise the same black on white. It is `wc_themes`' last row, `TH_WIREDC`,
 reached only from Wired (`[wc_tint]` = 1), so the menu still has five:
@@ -240924,6 +241899,10 @@ colour face; every other window - Hercules, windowed CGA, and the CGA
 fullscreen bracket (§114.8) - keeps the face §114.2 describes, unchanged.
 The verdict is taken at each full paint and banked for the incremental
 draws, MIDIRack's rule (§105.9.5).
+
+`[wf_monochrome]` comes through `OS88_WM_DISPLAY` (§39.16.4.4.1): straddling
+a colour and a mono display the board is the colour one, and
+`wf_planarprobe` sends it down the packed BLIT4 path the seam allows.
 
 The face is built from `apps/os88flat.inc` (§20.5.3), the flat vocabulary:
 a title bar (navy, a double-size bold caption composed in one 1bpp band and

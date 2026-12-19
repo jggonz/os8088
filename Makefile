@@ -11331,6 +11331,12 @@ $(BUILD)/msstk.bin: tests/msstk/msstk.asm apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -o $@ tests/msstk/msstk.asm
 $(BUILD)/msstk.o88: $(BUILD)/msstk.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(BUILD)/msstk.bin -o $@
+# SPEC.md 8.2's fixture, for tests/wdss.py: a task that never yields and spins
+# mostly on a stack that is not LOW_SEG, for cooperative mode's watchdog
+$(BUILD)/wdstk.bin: tests/wdstk/wdstk.asm apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -o $@ tests/wdstk/wdstk.asm
+$(BUILD)/wdstk.o88: $(BUILD)/wdstk.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $(BUILD)/wdstk.bin -o $@
 # SPEC.md 5.4.1.5's fixture, for tests/b4walk.py: one window, one OSAPI_GFX_BLIT4
 # of a dithered block in its W_PAINT. The row writes its own scratch disk.
 $(BUILD)/b4walk.bin: tests/b4walk/b4walk.asm apps/os88api.inc | $(BUILD)

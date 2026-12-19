@@ -167,7 +167,7 @@ mppu_layout:
     mov [mppu_cw], cx
     mov [mppu_ch], dx
     mov bx, [mpp_win]               ; DH = bits per pixel, 4 or 1, FOR THE CARD
-    call OSAPI_WM_DISPLAY           ; THIS WINDOW IS ON (SPEC.md 39.16.4) - the
+    OS88_WM_DISPLAY                 ; THIS WINDOW IS ON (SPEC.md 39.16.4) - the
                                     ; two palette words below are adapter
                                     ; questions, and a drag across a seam is
                                     ; when the answer changes. SI is framed by

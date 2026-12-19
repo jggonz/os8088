@@ -354,7 +354,7 @@ tw_track:
 .depth:
     push di
     mov bx, [trk_win]
-    call OSAPI_WM_DISPLAY           ; DH = the bits per pixel of the display
+    OS88_WM_DISPLAY                 ; DH = the bits per pixel of the display
     pop di                          ; THIS WINDOW IS ON (SPEC.md 39.16.4)
     cmp dh, [tw_bpp]
     je .rects

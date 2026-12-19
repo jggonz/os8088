@@ -246,7 +246,7 @@
     mov bx, [os88ui_bwin]           ; ...and THE BUTTON'S WINDOW'S display,
     or bx, bx                       ; not the primary (SPEC.md 13.8.9.1): a
     jz %%prim                       ; window on a mono second monitor beside a
-    call OSAPI_WM_DISPLAY           ; VGA drew its cut picture inverted.
+    OS88_WM_DISPLAY                 ; VGA drew its cut picture inverted.
     jmp short %%ask                 ; A record that never met os88ui_btninit
 %%prim:                             ; has no window: the primary, as before
   %endif                            ; without them (glyphbn) it is the primary

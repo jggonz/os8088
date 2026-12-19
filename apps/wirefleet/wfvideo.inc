@@ -23,7 +23,7 @@ wf_geometry:
     mov word [wf_gridy], 25
     mov word [wf_roststep], 16
 .display:
-    call OSAPI_WM_DISPLAY
+    OS88_WM_DISPLAY
     mov byte [wf_monochrome], 0
     mov word [wf_rowstride], 120
     mov word [wf_tstride], 12

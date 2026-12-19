@@ -728,7 +728,7 @@ ark_onresize:
     push si
     push di
     mov bx, si                      ; **THE CARD THIS WINDOW IS ON** (SPEC.md
-    call OSAPI_WM_DISPLAY           ; 39.16.4), not the primary: this handler
+    OS88_WM_DISPLAY                 ; 39.16.4), not the primary: this handler
                                     ; fires on a DRAG across the seam as well
                                     ; as on Activate Mode, and OSAPI_VIDEO
                                     ; answers about the primary either way.

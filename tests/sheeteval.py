@@ -49,6 +49,24 @@ WHAT IT HOLDS TODAY:
 
   IF with TEXT branches (81.10.10 found it) answered the else-branch's text
   for every condition. Kept here because this is the row it belongs to.
+
+  A DEPTH REFUSAL WAS STORED AS THE VALUE (81.3). Parser depth is tested in
+  bytes against task 0's stack, and the repaint Save As makes while its
+  dialog closes runs inside the dialog's callback, deeper than any other
+  paint: =ISERROR(SUM(1)) answered #VALUE! there on kern_mega, and four
+  cases one level deeper on kern_big, and the writer saved what the paint
+  had stored. Nothing stores a depth refusal now but sh_recalc_all, which
+  every save runs at the writer's own depth.
+
+  ...AND THEY FIT A PAINT NOW (81.3's lean evaluator). The five binary
+  levels are one precedence-climbing loop, a function call's fold state is
+  a record in the evaluator's bank rather than eleven words of task 0's
+  stack, and the module door keeps no registers, so a nested call costs a
+  few bytes where it cost 46. The five depth cases are read OFF THE GLASS
+  at the open's ordinary paint and again after Save As's dialog has closed
+  over them - #VALUE! there before, on both kernels - and the operator
+  pairs below them are every precedence and associativity the loop decides,
+  checked against the values Excel gives.
 """
 import os
 import subprocess
@@ -65,6 +83,7 @@ import dispcp                                                # noqa: E402
 from harness import check, done                              # noqa: E402
 import sheetfmt as SF                                        # noqa: E402
 import sheetfin as FN                                        # noqa: E402
+import glass                                                 # noqa: E402
 
 WORK = "build/sheeteval"                # this row's own paths (WRITING-TESTS 5.5)
 import os88build                                         # noqa: E402
@@ -85,10 +104,28 @@ LATE = (99, 3)
 SUMS = {(100, 3): ('formula', 'SUM(A1:A3)', WRONG),
         (100, 4): ('formula', 'SUM(A1:A2)', WRONG)}
 DIV0, VAL, NAME = ('err', '#DIV/0!'), ('err', '#VALUE!'), ('err', '#NAME?')
+NUMERR = ('err', '#NUM!')
 NA = ('err', '#N/A')
 TR, FA = ('bool', True), ('bool', False)   # not T, F: F is the library
 
 CASES = [
+    # A DEPTH REFUSAL IS NEVER THE VALUE (81.3): Save As's release repaints
+    # the sheet under the closing dialog from inside its own callback, ~64
+    # bytes deeper than a paint from ui_task (74 on kern_mega, whose package
+    # calls carry a catch frame each). These fitted every paint the row made
+    # but that one, which stored #VALUE! and the writer saved it - the first
+    # on kern_mega only, the rest on kern_big too. The writer recalculates
+    # at its own, shallower depth now. FIRST, so that they sit in rows 1-5,
+    # which every adapter's window shows and the dialog covers: a cell off
+    # the glass is never painted, and these passed below it with the bug in
+    ('ISERROR(SUM(1))',                   FA),
+    ('ISERROR((SUM(1)))',                 FA),
+    ('ISERROR(ABS(SUM(1)))',              FA),
+    ('ISERROR(SUM(SUM(1)))',              FA),
+    ('LEN(TEXT(SUM(1),"0"))',             1.0),     # #VALUE! on screen
+                                                    # before 81.3's lean
+                                                    # evaluator: it fitted
+                                                    # the writer, not a paint
     # CHOOSE returns the VALUE it picked (81.49)
     ('CHOOSE(2,1.5,2.5)',                 2.5),
     ('CHOOSE(A1,A2,A3)',                  3.25),    # a fractional cell, picked
@@ -219,8 +256,61 @@ CASES = [
     # IF keeps a text branch (81.10.10)
     ('IF(A1>1,"big","small")',            'big'),
     ('IF(A1>5,"big","small")',            'small'),
+    # LAST, so that D100 and the two SUMs stay below every case that
+    # reaches them first (see LATE)
+    # PRECEDENCE CLIMBING (81.3): one loop decides every pair of operators
+    # now, where five routines each decided one level. Every pair, both
+    # ways round, and each associativity, by the values Excel gives
+    ('2+3*4',                             14.0),
+    ('2*3+4',                             10.0),
+    ('(2+3)*4',                           20.0),
+    ('2-3*4',                             -10.0),
+    ('2+3^2*2',                           20.0),
+    ('4/2^2',                             1.0),
+    ('10-4-3',                            3.0),     # left-associative
+    ('24/4/2',                            3.0),
+    ('10/2*5',                            25.0),
+    ('3-2-1=0',                           TR),
+    ('2^3^2',                             512.0),   # RIGHT-associative
+    ('2*3^2',                             18.0),
+    ('2^3*2',                             16.0),
+    ('-2^2',                              4.0),     # unary minus binds
+    ('-2^0.5',                            NUMERR),  # tighter than ^: (-2)^.5
+    ('2^-1',                              0.5),
+    ('A1^-A1',                            0.25),
+    ('2*-3',                              -6.0),
+    ('--3',                               3.0),
+    ('1--1',                              2.0),
+    ('-A1*2',                             -4.0),
+    ('1+2&3',                             '33'),    # & is looser than +
+    ('"a"&2*3',                           'a6'),
+    ('2&3+1',                             '24'),
+    ('"a"&"b"&"c"',                       'abc'),
+    ('1&2="12"',                          TR),      # ...and tighter than =
+    ('"1"&"2"="12"',                      TR),
+    ('1+1=2',                             TR),
+    ('2*3>5',                             TR),
+    ('1+2<2+2',                           TR),
+    ('3=1+2',                             TR),
+    ('1<>2',                              TR),
+    ('2<=2',                              TR),
+    ('3>=4',                              FA),
+    ('1<2=TRUE',                          TR),
+    ('1/0+1',                             DIV0),
+    # a lone reference that does not start a range resumes the loop with
+    # itself as the left operand, at every level from ^ out (81.22.2)
+    ('SUM(A1^2)',                         4.0),
+    ('SUM(A1*2+1,A2)',                    12.0),
+    ('SUM(A1+A2*2)',                      16.0),
+    # the bank sh_pfunc's records share with the strings (81.3): eight
+    # nested calls, and six banked strings under three live ones
+    ('ABS(ABS(ABS(ABS(ABS(ABS(ABS(ABS(-1))))))))', 1.0),
+    ('SUM(SUM(SUM(SUM(SUM(SUM(1))))))',   1.0),
+    ('LEN(TRIM(LOWER("a"&("b"&("c"&("d"&("e"&("f"&"g"))))))))', 7.0),
 ]
 COL = 2
+DEEP = 5                                # the five depth cases, rows 1-5
+SHOWN = ['FALSE', 'FALSE', 'FALSE', 'FALSE', '1']
 
 
 def build_disk():
@@ -258,8 +348,28 @@ def main():
         M.ui_done(m)                    # SOAK-SPEED 4: no pixel read next
         SF.open_apps(m, mo)
         M.settle(m)
+        table = glass.glyphs(m)
         SF.open_shin(m, mo)
         M.settle(m, limit=180)
+        shown = {}
+
+        def look(tag):
+            """what the five depth cases SHOW (81.3): the pointer off the
+            grid, then C1:C5 read off the glass"""
+            mo.to(634, 180)
+            M.settle(m)
+            w, h, rows = m.vram("cga")
+            M.write_png(os.path.join(WORK, tag + ".png"), w, h, rows)
+            g = glass.grid(w, h, rows)
+            if not g or len(g[0]) <= DEEP or len(g[1]) <= COL + 1:
+                shown[tag] = None
+                return
+            ys, xs = g
+            shown[tag] = [glass.cell_text(rows, (xs[COL], ys[r], xs[COL + 1],
+                                                 ys[r + 1]), table, xs, ys)
+                          for r in range(DEEP)]
+
+        look("1-open")
         SF.menu(m, mo, SF.FILE_MENU[0], SF.FILE_MENU[1], SF.SAVE_AS[0], SF.SAVE_AS[1])
         M.ui_done(m)                    # SOAK-SPEED 4: every step of
         mo.click(*SF.fdlg_xy(m, SF.FMT_ROW['slk']))
@@ -269,6 +379,11 @@ def main():
         mo.click(*SF.save_button(m))
         vol = FN.wait_for(m, 'SHIN.SLK')
         raw = vol.read('SHIN.SLK') if 'SHIN.SLK' in vol.names() else b''
+        look("2-saved")                 # the dialog closed over C1:C5
+    for tag in ("1-open", "2-saved"):
+        check(shown.get(tag) == SHOWN,
+              "the depth cases show their values on the glass (%s)" % tag,
+              "C1:C5 read %r, not %r" % (shown.get(tag), SHOWN))
     check(bool(raw), "SHIN.SLK written back", "no SHIN.SLK after Save As SYLK")
     got = F.read_sylk(raw) if raw else {}
     for i, (expr, want) in enumerate(CASES):

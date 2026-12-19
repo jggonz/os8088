@@ -9365,7 +9365,11 @@ SOAK = [
         "STALE while check 4's repaint differs over 24 rows of the grid; drop "
         "sh_stgseg from it and the row fails at the entry proc ('[sh_stgseg] "
         "= 6140 is not a claim Sheet holds'); sh_reloc a bare ret fails the "
-        "same way on sh_cellseg",
+        "same way on sh_cellseg; Sheet's OSAPI_WM_GROW call removed fails 4 "
+        "and 4a ('MISSING at rest'). 4a's corner clipped off the glass is a "
+        "FAIL, not a skip: on CGA Sheet opens the whole band tall (SPEC.md "
+        "11.95), so the row restores it and shoves it no further than the "
+        "screen's bottom",
         needs=("marty",), serial=True,
         wants=("build/sheetmove360.img",)),
     Row("sheetmove-rt", "soak", py("tests/sheetmove.py", "--leg", "rt"), 45.0,
@@ -14304,6 +14308,21 @@ SOAK = [
         "edge",
         needs=("marty",), serial=True,
         wants=("build/apps360.img", "build/missile.o88")),
+    Row("dispcolseam", "soak", py("tests/dispcolseam.py"), 60.0,
+        "Do the packages that adopted SPEC.md 39.16.4.4 (OS88_WM_DISPLAY) "
+        "draw COLOUR on the VGA half of a VGA + Hercules straddle, a legible "
+        "black-and-white face on the Hercules half, and their own mono face "
+        "wholly on the Hercules? Arkanoid (the kind-keyed metric record, "
+        "ark_bw, must not move with the depth), Gorillas (a planar band "
+        "refused at the seam, its BLIT4 fallback) and Tracker (an os88ui "
+        "includer with its own palette). The facts are each package's depth "
+        "byte, coloured pixels in the VGA part and black and white in the "
+        "Hercules part; with the macro's two lines taken out all three go "
+        "red on the depth byte and Tracker on the pixels too. `--all` is "
+        "the wider survey",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/arkanoid.o88",
+               "build/gorillas.o88", "build/tracker.o88")),
     Row("dispnp", "soak", py("tests/dispnp.py"), 30.0,
         "Does a WIDE straddling Note Pad letter its whole row? (SPEC.md "
         "27.2.1) Since the owner's straddle cap (SPEC.md 39.16.3.6) no "
@@ -23583,6 +23602,17 @@ SOAK = [
         "VERIFIED TO FAIL on the entry before 9.10.1: 16 bytes of the claim "
         "written at evq_buf's offset. 20s is 17 measured",
         needs=("marty",), serial=True, wants=("build/msstk.o88",)),
+    Row("wdss", "soak", py("tests/wdss.py"), 20.0,
+        "SPEC.md 8.2: cooperative mode's watchdog keeps its 18-tick period "
+        "when the tick lands on a stack that is not LOW_SEG (8.5 refuses the "
+        "switch there - WIN16 and DOS programs live on one). tests/wdstk "
+        "spins without yielding, 6 ticks on its own stack and 2 on LOW_SEG; "
+        "a breakpoint at sch_isr.wd reads [ticks] and the cycle counter at "
+        "every attempt. VERIFIED TO FAIL with the re-arm below the SS test: "
+        "gaps of 256 ticks (67,108,866 cycles) and [sch_hold] wrapped to "
+        "252, 4 attempts and 1 real switch in 600 ticks against 33 and 8. "
+        "20s is 15 measured",
+        needs=("marty",), serial=True, wants=("build/wdstk.o88",)),
     Row("b4walk", "soak", py("tests/b4walk.py"), 40.0,
         "SPEC.md 5.4.1.5: a gfx_blit4 a window CUTS walks the region, every "
         "fragment a piece at the fast path's price. A dithered 200x112 block "
@@ -25286,7 +25316,7 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=3600,
         wants=("build/brtest360.img", "build/vesabr.img", "build/vesabr8.img"),
         locks=("port:8090",)),
-    Row("brcover", "soak", py("tests/brcover.py"), 245.0,
+    Row("brcover", "soak", py("tests/brcover.py"), 350.0,
         "SPEC.md 71.11.1: the Browser's pictures survive a covering window "
         "moved off them and a drag of the Browser itself, on a plain VGA "
         "(build/vgabr.img) and at 1024x768x16 (build/vesabr.img), ETHER.DRV "
@@ -25296,7 +25326,13 @@ SOAK = [
         "after the Browser is dragged: each at least 97% of the first. "
         "Broken on purpose (measured, the WFB_1BPP re-statement out of "
         "br_promise): 9,344 of 56,326 after the cover and 0 after the drag, "
-        "both legs - the one-plane cache QA's V1 saw. QEMU by name: the NIC",
+        "both legs - the one-plane cache QA's V1 saw. The `noplane` leg "
+        "(SPEC.md 71.34.18) loads the same page on a NOPLANE=1 kernel in a "
+        "private tree, where gfx_blitp refuses every slice as it does across "
+        "a seam or on a 1bpp display: the page must equal the vga leg's pixel "
+        "for pixel through the packed fallback. Red (measured): fallback out, "
+        "116 coloured pixels for 56,442; planes 1 and 2 swapped in the "
+        "transpose, 7,764 of 159,264 pixels differ. QEMU by name: the NIC",
         needs=("qemu", "nasm"), serial=True, timeout=900,
         wants=("build/brtest360.img", "build/vgabr.img", "build/vesabr.img"),
         locks=("port:8197",)),

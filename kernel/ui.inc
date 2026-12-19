@@ -1902,7 +1902,10 @@ ui_drag:
                                 ; rect's origin and leaves the extents alone,
                                 ; "because a drag does not resize" (SPEC.md
                                 ; 11.96.12). wm_su_ck would refuse the buffer
-                                ; anyway; this saves taking it
+                                ; anyway; this saves taking it. NOR IS ONE THAT
+                                ; LANDS ON ANOTHER ADAPTER KIND, which EXT_LAND
+                                ; answers as moved too: those pixels were drawn
+                                ; for the card the window left
     test byte [bx + W_FLAGS + 1], WF_DESK >> 8
     jnz .nocache                ; ...nor is a DESK window's (SPEC.md 11.103.6):
                                 ; banked off the glass it holds whatever covers

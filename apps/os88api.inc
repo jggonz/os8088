@@ -920,11 +920,13 @@ OSAPI_LZ_BIG equ 0x80            ; ...OR'd in: AH:CX is the length (20.13.3)
                                  ; margin - a source read from exactly
                                  ; output - packed above its destination is
                                  ; never overtaken),
-                                 ; ES:0 = where they go and DI = 0 (the offset
-                                 ; bound is "no match may reach further back
-                                 ; than we have produced", which reads that way
-                                 ; only from zero - every caller hands over a
-                                 ; claim's base), CX = compressed bytes,
+                                 ; ES:DI = where they go, and ES:0 .. DI-1 a
+                                 ; PRESET DICTIONARY a match may copy from
+                                 ; (DI = 0: none, every caller but one; the
+                                 ; offset bound is "no match reaches below
+                                 ; ES:0"; a FILTERED stream takes DI = 0; an
+                                 ; older kernel refuses DI != 0 - SPEC.md
+                                 ; 20.13.3, 20.12.7.7), CX = compressed bytes,
                                  ; BX:DX = the EXACT expected output length,
                                  ; 32 bits, AL = OSAPI_LZ_*.
                                  ; **AL | OSAPI_LZ_BIG** says AH is the
@@ -6892,6 +6894,32 @@ WHEEL_STEPS equ 3                ; LINES of text one wheel notch scrolls
                                  ;
                                  ; Identical to OSAPI_VIDEO on a one-display
                                  ; machine, so there is nothing to test first.
+                                 ;
+                                 ; CF = 1: DH is 1, but your frame ALSO
+                                 ; reaches a colour display (a straddle,
+                                 ; SPEC.md 39.16.4.4). Draw colour if you
+                                 ; can: the kernel reduces the mono half to
+                                 ; black, white and the dither. OPT-IN - DL,
+                                 ; DH and the size are still the restrictive
+                                 ; display's, and a planar blit is refused at
+                                 ; the seam. CF = 0 everywhere else, on every
+                                 ; one-display machine included. Needs a
+                                 ; kernel from this build on.
+
+; OS88_WM_DISPLAY - OSAPI_WM_DISPLAY with that CF folded into DH: a window
+; reaching a colour display reads DH = 4, everything else is the cell's own
+; (DL keeps the restrictive display's KIND, so metrics picked on it stay
+; right; SPEC.md 39.16.4.4). FOR A FACE THAT SURVIVES THE REDUCTION: black,
+; white and one dither on the mono half, so colour TEXT on a colour ground
+; (a console's attributes, a story's @set_colour) can go invisible there and
+; keeps the plain call. A planar blit is refused on the mono half as well as
+; the seam, so handle its CF. Four bytes; flags are not an output
+%macro OS88_WM_DISPLAY 0
+    call OSAPI_WM_DISPLAY
+    jnc %%k
+    mov dh, 4
+%%k:
+%endmacro
 ;
 ; -----------------------------------------------------------------------------
 ; THE DOS HANDOFF's record - OSAPI_DRV_SUSPEND with AL = 2 (SPEC.md 96.40)

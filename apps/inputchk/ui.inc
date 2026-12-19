@@ -34,7 +34,7 @@ mc_layout:
     mov [mc_cw], cx
     mov [mc_ch], dx
     push bx
-    call OSAPI_WM_DISPLAY           ; DH = bits per pixel
+    OS88_WM_DISPLAY                 ; DH = bits per pixel
     mov [mc_bpp], dh
     pop bx
     mov ax, [mc_ch]

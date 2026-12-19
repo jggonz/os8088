@@ -4550,3 +4550,24 @@ interface into the same decoder (SPEC.md 9.9.10). The owner's Model 30: the
 mouse works. `ps2m30` is the row; still not run anywhere is a DOS program
 and back on this machine (`mouse_unhook`'s `C200h` BH=0, `HIBER.DRV`'s
 re-arm).
+
+## 74. IBM 5155 with an XT-IDE and a PicoMEM 2: every DOS program ends at once with `Exit code 000`; the same programs run under a real DOS (OPEN - mechanism found and reproduced, fix landed, SPEC.md 96.7.5; awaiting the reporter's run of it)
+
+Reported 2026-12-06 through the owner: WordPerfect 5.1, Lotus 1-2-3 and every
+other DOS program tried ends under os8088's DOS on the reporter's 5155 (first
+reported as a freeze; corrected to `Exit code 000`), while a real DOS on the
+same machine runs all of them. A diagnostic disk (the `DOSDIAG=1` build and
+`FRZPROBE.COM`, on the `claude/dos-diag` branch) stopped at the first line
+feed at the foot of the screen, after the ROM teletype's own
+`int 10h AH=06h` had returned; its step 03 gave the ROM as **IBM, 11/08/82,
+model FE**.
+
+Under 86Box's `xt-cga` (that ROM, a CGA), the SHIPPED kernel and DOS.O88 and
+no PicoMEM, the probe stops at the same step. Single-stepped: the ROM's
+`AH=0Eh` returns from the scroll with **BP = 00A0h**, and the INT 21h gate's
+`mov sp, bp` then pops SS = DS = 0 and runs the CPU off into empty memory
+with its stack descending through the IVT. SPEC.md 96.7.5 is the account and
+the fix; with it the probe runs to its end on the same machine. The
+PicoMEM, the XT-IDE and EMS are not involved. Not yet shown: that
+WordPerfect's and Lotus's `Exit code 000` is that wild return reaching a
+terminate door, which the reporter's run of the fixed build answers.

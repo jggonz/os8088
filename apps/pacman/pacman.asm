@@ -860,7 +860,7 @@ pm_mark:
 
 pm_track:
     mov bx, [pm_win]
-    call OSAPI_WM_DISPLAY
+    OS88_WM_DISPLAY
     mov [pm_bpp], dh
     mov bx, [pm_win]
     call OSAPI_WM_CONTENT

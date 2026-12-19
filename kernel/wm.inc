@@ -1368,6 +1368,14 @@ wm_nat_take_wh:
                                 ; desktop band, and a fullscreen frame covers
                                 ; the bar and the dock by definition
 .told:
+%ifdef KERN_BIG
+    %2 wm_kind_bank             ; ...SIZED FOR THIS KIND NOW, so say so (SPEC.md
+                                ; 11.100.4): left stale, a window opened on a
+                                ; CGA primary and switched to its Hercules read
+                                ; a later drag onto a CGA secondary as no change
+                                ; of kind - no landing, no notice, and the drag
+                                ; cache replayed the Hercules picture there
+%endif
     WM_SZNOTE %2                ; ...and NOW tell it, unconditionally and while
                                 ; the caller's repaint is still ahead of us. An
                                 ; app that relayouts here is painted correctly
@@ -1947,6 +1955,8 @@ wm_kind_bank:
 wm_display:
 %ifndef KERN_BIG
     mov si, MBAR_H              ; ONE DISPLAY, so this IS OSAPI_VIDEO and the
+    clc                         ; (CF = 0: nothing else is spanned, 39.16.4.4 -
+                                ; osapi_video writes no flag)
     jmp osapi_video             ; band starts under the menu bar. SHARING the
                                 ; body rather than copying it is what makes
                                 ; "identical on a one-display machine" a fact
@@ -1956,32 +1966,37 @@ wm_display:
     cmp byte [vid_ndisp], 1     ; GATED: packages ask this from their own
     jbe .prim                   ; paint and layout paths
     EXTCALL EXT_DISPLAY         ; --- which display is this window's? (39.16.4.1)
-    jnc .bpp                    ; THE SAME ANSWER wm_kind_now uses, so a
+    jmp short .bpp              ; THE SAME ANSWER wm_kind_now uses, so a
                                 ; straddling window is told about the display
-                                ; it was sized for. CF = 0: a SECONDARY's -
-                                ; its own width and height, no dock and no
-                                ; menu bar, its kind - and DI kept
-.prim:                          ; display 0 IS the primary, so this arm is
-    mov si, MBAR_H              ; the two-display answer for a window on the
-    call osapi_video            ; near card too - and OSAPI_VIDEO's own loads,
-.bpp:                           ; as kern_small's arm above: AX/BX/CX/DL are
-                                ; the same four, and the DH it answers is
-                                ; computed again below (kernel size pass 18,
-                                ; -12, for a call on a rare slot)
+                                ; it was sized for: AX/BX/CX/SI/DL for it,
+                                ; either card, and CF = 1 when the frame
+                                ; ALSO reaches a colour display (39.16.4.4) -
+                                ; asked there because only there is BX still
+                                ; the window. DI kept
+.prim:                          ; ONE display: OSAPI_VIDEO's own loads, as
+    mov si, MBAR_H              ; kern_small's arm above (AX/BX/CX/DL; the DH
+    call osapi_video            ; it answers is computed again below - kernel
+    clc                         ; size pass 18), and nothing else is spanned
+.bpp:
+    pushf                       ; (the span answer, for the one-bit exit)
 %ifdef VID_EXT
     cmp dl, VID_VESA
     jne .nvx
     mov dh, [vx_bpp]            ; a packed display: 8 or 16 (SPEC.md 120.4)
-    ret
+    jmp short .col
 .nvx:
 %endif
     mov dh, 4
     or dl, dl
-    jz .r                       ; VID_VGA -> 4 planes
+    jz .col                     ; VID_VGA -> 4 planes
     cmp dl, VID_EGA
-    je .r                       ; VID_EGA -> 4 planes too, mode 10h (39.24)
-    mov dh, 1                    ; HERC / CGA / a secondary's mono kind (39.4)
-.r:
+    je .col                     ; VID_EGA -> 4 planes too, mode 10h (39.24)
+    mov dh, 1                   ; HERC / CGA / a secondary's mono kind (39.4):
+    popf                        ; the ONE exit where CF = 1 means something
+    ret
+.col:
+    popf                        ; a colour display spans nothing richer
+    clc
 %endif
     ret
 

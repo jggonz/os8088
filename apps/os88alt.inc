@@ -59,6 +59,28 @@
 
 section .text
 
+; --- OS88ALT_MAPONLY - the edge off YOUR copy of the map, and no os88alt_edge --
+; A bracket that already takes the whole map every pass (OSAPI_KEY_MAP, SPEC.md
+; 9.7.3) finds the same edge with two `test`s of its copy, where os88alt_edge
+; is a far call (~560 clk of an 8088's frame, MEASURED in BONANZA's: SPEC.md
+; 142.6):
+;
+;       KEYMAP_TEST my_map, KSC_ALT
+;       jz .up
+;       KEYMAP_TEST my_map, KSC_ENTER
+;       jz .up
+;       cmp byte [os88alt_dn], 1    ; CF = 1 exactly when the last pass did not
+;       mov byte [os88alt_dn], 1    ; have them: a PRESS (a MOV keeps the flags)
+;       jmp short .done
+;   .up:
+;       mov byte [os88alt_dn], 0    ; released (CF = 0, the TEST's)
+;   .done:
+;       jc .leavefullscreen
+;
+; The rule and the byte are os88alt_edge's, so OS88_ALTENTER_SEED works
+; unchanged. Such a package says `%define OS88ALT_MAPONLY` before the include
+; and carries no os88alt_edge (43 bytes it would never call).
+%ifndef OS88ALT_MAPONLY
 ; --- os88alt_edge - a FRESH Alt+Enter press, off the key-state map ----------
 ; in:  nothing; out: CF=1 = a fresh press, CF=0 = the same hold, or nothing
 ; clobbers: nothing but the flags
@@ -86,6 +108,7 @@ os88alt_edge:
     pop ax
     clc
     ret
+%endif
 
 ; --- the edge's one byte, and it is IN `.text` ON PURPOSE --------------------
 ; **A PACKAGE-SIDE INCLUDE MAY NOT DECLARE `section .bss`.** Every package in

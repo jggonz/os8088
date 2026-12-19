@@ -618,17 +618,38 @@ SH_PNEST_MAX equ 12                  ; the parser's own nesting budget (81.3):
                                       ; the deepest SH_EVAL_MAXDEPTH chain of
                                       ; folds needs (one call + one depth per
                                       ; level). It is the GRAMMAR's cap: a
-                                      ; level is 2 to 106 bytes of task 0's
-                                      ; 512-byte stack, so the stack has a
-                                      ; test of its own, in bytes, below
-SH_PSTK_MAX  equ 206                 ; 81.3: the bytes a parse may take below
-                                      ; [sh_pstk0], which sits 118 below task
-                                      ; 0's top on a 5150. Measured there: a
-                                      ; check at 118 + 206 = 324, plus the
-                                      ; deepest one-function tail after it
-                                      ; (PROPER, 132; 140 allowed), plus
-                                      ; IRQ0's 48 on whatever stack it lands,
-                                      ; is 512
+                                      ; level is 4 to 30 bytes of task 0's
+                                      ; 512-byte stack (81.3), so the stack
+                                      ; has a test of its own, in bytes, below
+SH_PFREC     equ 24                  ; one live function call's banked state
+                                      ; (81.3): BX CX DX DI, sh_stbusy's word,
+                                      ; then sh_pfid..sh_phave's seven words
+SH_SPOOL     equ SH_SSTK_N * (SH_STR_MAX + 1) + 3 * SH_PFREC
+                                      ; the evaluator's bank (81.3): banked
+                                      ; strings grow UP from sh_sstk and those
+                                      ; records DOWN from its top, and either
+                                      ; refuses with #VALUE! where they would
+                                      ; meet. Six strings under three live
+                                      ; calls, or SH_PNEST_MAX + 1 calls - all
+                                      ; there can be - under one string
+SH_PSTK_TAIL equ 140                 ; 81.3's budget, term by term: the
+SH_PSTK_IRQ  equ 80                  ; deepest one-function tail after a
+SH_PSTK_ANCH equ 44                  ; check (PROPER, 132 measured), an
+                                      ; interrupt on task 0 WITH SOUND.DRV
+                                      ; mounted (the 64-byte floor of
+                                      ; STACK-SLOTS-PLAN 7.1 and ~16 for its
+                                      ; hook, 8.7.5), and the anchor's
+                                      ; depth below task 0's top - SHEET's
+                                      ; entry proc, 34 on kern_big and 44 on
+                                      ; kern_mega, one figure for one image
+SH_PSTK_MAX  equ 512 - SH_PSTK_TAIL - SH_PSTK_IRQ - SH_PSTK_ANCH
+                                      ; = 248: the bytes a parse may take below
+                                      ; [sh_pstk0], so no check runs deeper
+                                      ; than 292 below the top. 80 and not the
+                                      ; bare 64 since the lean evaluator
+                                      ; (81.3): the deepest three-call case
+                                      ; has 10 bytes to spare at the deepest
+                                      ; paint there is, on kern_mega
 
 ; --- stage 1.6: per-cell text formatting -----------------------------------
 ; Packed into the cell record's byte at +5 (previously unused padding, see
@@ -1261,7 +1282,10 @@ sh_modc_ext:
 
 sh_mverb:
     dw sh_m_doread, sh_m_dowrite, sh_m_difbbox, sh_m_pfin
-    dw sh_m_ptext, sh_m_ptrans, sh_m_pinfo          ; 81.62
+    dw shm_ptext, sh_m_ptrans, shm_pinfo            ; 81.62: the two
+                                                    ; a nested call reaches
+                                                    ; most retf themselves
+                                                    ; (81.3)
     dw sh_m_idapply, sh_m_bdapply                   ; 81.94
     dw sh_m_pdatabase                                ; 81.65
     dw sh_m_pcell                                     ; 81.66
@@ -1326,16 +1350,8 @@ sh_m_pfin:
     call shm_pfin
     clc                             ; CF=0 is "the module ran" - the stub
     retf                            ; reads CF=1 as "there is no module"
-sh_m_ptext:                         ; 81.62, the same contract
-    call shm_ptext
-    clc
-    retf
-sh_m_ptrans:
+sh_m_ptrans:                        ; 81.62, the same contract
     call shm_ptrans
-    clc
-    retf
-sh_m_pinfo:
-    call shm_pinfo
     clc
     retf
 sh_m_idapply:                       ; 81.94: the macro module's ways in. The two
@@ -1903,7 +1919,8 @@ sh_recalc_all:
     push di
     push es
     push word [sh_cursheet]
-    xor di, di
+    mov byte [sh_rcall], 1              ; 81.3: the one context a depth
+    xor di, di                          ; refusal is STORED in
     mov cx, [sh_ncells]
     jcxz .done
 .l:
@@ -1922,6 +1939,7 @@ sh_recalc_all:
     add di, SH_C_SZ
     loop .l
 .done:
+    mov byte [sh_rcall], 0
     pop word [sh_cursheet]
     pop es
     pop di
@@ -1985,7 +2003,10 @@ sh_pmatrix:                         ; 81.67: MDETERM...GROWTH
     push bp
     mov bp, SHM_MATRIX
 sh_pdoor:
-    call ch_ovcall
+    call ch_ovneed                    ; ch_ovcall, inline: a formula reaches
+    jc .x                             ; here once a nested call, and its
+    call far [ch_ovfar]               ; return address was two of task 0's
+.x:                                   ; bytes each time (81.3)
     pop bp
     jc .nomod
     ret
@@ -2639,7 +2660,8 @@ sh_ovshims:
     dw sh_x_os88ui_centre                                            ; 75.3.4
 SH_OVSHIMS_N equ ($ - sh_ovshims) / 2  ; ...asserted against SH_NVEC there
 sh_entry:
-    push ax
+    mov [sh_pstk0], sp                  ; 81.3: THE STACK ANCHOR, before any
+    push ax                             ; evaluation can test against it
     push dx
     push si
     push di
@@ -12892,7 +12914,7 @@ sh_docmd_sortcol:
     push cx                           ; CX is this scan's own cell index and
                                        ; sh_getcell2 does NOT preserve it: for
                                        ; a formula cell it reaches sh_eval_cell
-                                       ; -> sh_pcmp -> sh_pterm's own `.div`,
+                                       ; -> sh_pcmp -> sh_pops's own `.div`,  
                                        ; which does `mov cx, ax` to hold the
                                        ; divisor. Without this save, sorting a
                                        ; column containing any formula that
@@ -31331,7 +31353,7 @@ sh_setformula:
 ; one of them is verifiable against a spec section that IS written.
 ;
 ; THE PARSER HERE IS A SECOND ONE, not the evaluator with a mode bolted on.
-; sh_pexpr and friends compute; this walks the same grammar and emits. Two
+; sh_pcmp and sh_pops compute;    this walks the same grammar and emits. Two
 ; parsers can drift - but this one only ever has to answer "can I express
 ; this", and when it cannot the writer falls back to a path that was already
 ; correct. A shared parser with an emit flag would have put a second set of
@@ -31929,7 +31951,7 @@ sh_rpn_skip:                          ; past spaces
     pop si
     ret
 
-; --- the grammar, one level per routine, mirroring sh_pcmp/sh_pexpr/... ------
+; --- the grammar, one level per routine, the levels sh_pops climbs in a loop -
 ; sh_rpn_cmp - the comparison level, lowest precedence
 sh_rpn_cmp:
     push ax
@@ -31991,7 +32013,7 @@ sh_rpn_cmp:
     ret
 
 ; sh_rpn_concat - '&' (81.61), between the comparison and the additive level
-; exactly as sh_pconcat is: looser than '+', tighter than '='. Left-associative
+; exactly as sh_pops's '&' is: looser than '+', tighter than '='. Left-associative
 sh_rpn_concat:
     push ax
     push si
@@ -32090,7 +32112,7 @@ sh_rpn_term:
     pop ax
     ret
 
-; sh_rpn_pow - '^', RIGHT-associative, exactly as sh_ppow is
+; sh_rpn_pow - '^', RIGHT-associative, exactly as sh_pops's is
 sh_rpn_pow:
     push ax
     push si
@@ -32680,7 +32702,7 @@ sh_eval_cell:
                                        ; evaluating this formula may recurse
                                        ; into sh_eval_cell again for a cell
                                        ; it references, and call/ret through
-                                       ; sh_pexpr is stack-neutral either way
+                                       ; sh_pcmp is stack-neutral  either way
     push word [sh_evrow]              ; stage 3.0d: ROW()/COLUMN()'s context,
     push word [sh_evcol]              ; banked for the SAME reason and popped
     mov ax, [es:di]                   ; at .writeback. A referenced cell's own
@@ -32695,18 +32717,21 @@ sh_eval_cell:
     jae .toodeep
     cmp word [sh_evaldepth], 0        ; a FRESH evaluation starts clean; a
     jne .nested                       ; nested one must not, or a referenced
-    mov byte [sh_evalerr], 0          ; cell's error would be wiped on the way
+    mov word [sh_evalerr], 0          ; cell's error would be wiped on the way
+                                      ; (and sh_deeprf, its upper byte, 81.3)
     mov word [sh_sstk_sp], 0          ; back up. The string bank is reset with
     cmp sp, [sh_pstk0]                ; it, so an error path that returned
     jbe .depthok                      ; early cannot leak a level into the
-    mov [sh_pstk0], sp                ; next formula. The SHALLOWEST fresh
-    jmp short .depthok                ; evaluation is the stack's anchor
+    mov [sh_pstk0], sp                ; next formula. A fresh evaluation ABOVE
+    jmp short .depthok                ; the anchor raises it (81.3)
 .nested:
     mov ax, [sh_pstk0]                ; 81.3: and a nested one is tested in
     sub ax, sp                        ; BYTES - a cold cell is 51 to 90 of
     jb .depthok                       ; them, and five SUMs deep ran task 0
     cmp ax, SH_PSTK_MAX               ; into its canary inside SH_PNEST_MAX
-    ja .toodeep
+    jbe .depthok
+    mov byte [sh_deeprf], 1           ; a DEPTH refusal: nothing stores (81.3)
+    jmp short .toodeep
 .depthok:
     mov bx, [sh_evaldepth]
     inc word [sh_evaldepth]
@@ -32754,6 +32779,26 @@ sh_eval_cell:
     and byte [es:di+4], 0xFD          ; EVALUATING = 0 (HASFORMULA untouched)
     call sh_acc_toint                 ; DX = the truncated form, for callers
     mov dx, ax
+    ; A DEPTH REFUSAL IS NEVER A CELL'S VALUE (81.3). The bytes a formula may
+    ; use depend on where it is evaluated - a paint dispatched from inside the
+    ; Save dialog's release runs 64-74 bytes deeper than one from ui_task, so
+    ; once [sh_deeprf] is up nothing below is stored, at any level: no value,
+    ; no tag, no pass stamp, and the next read evaluates again. Every level
+    ; PUBLISHES #VALUE!, never the number it got: ISERROR() of a refused
+    ; argument answers TRUE. sh_recalc_all alone stores it, at the fresh
+    ; level - every save runs it from the writer's own, shallow depth, so a
+    ; file gets the value or, for a formula too deep even there, the error
+    cmp byte [sh_deeprf], 0
+    je .stored
+    mov al, SH_ERR_VALUE
+    mov [sh_evalerr], al
+    mov byte [sh_curtype], SH_T_ERR
+    mov [sh_curaux], al
+    cmp word [sh_evaldepth], 0        ; a referenced cell, refused inside
+    jne .out                          ; another's evaluation: its own turn
+    cmp byte [sh_rcall], 0            ; ...and a paint's, or any reader's
+    je .out                           ; but the recalculation's
+.stored:
     ; CACHING THE DOUBLE IS NOT THE FIRST THING ANY MORE, and it cannot be:
     ; sh_acc_to_cellval writes eight bytes over SH_C_VAL, and a TEXT result's
     ; slot offset lives in that same union (81.22.1). Doing it up front wiped
@@ -32813,14 +32858,21 @@ sh_eval_cell:
     ret
 
 ; =============================================================================
-; Formula parser/evaluator - recursive descent over sh_fbuf (a DS-resident
-; copy of the formula text; see sh_eval_cell). Grammar:
+; Formula parser/evaluator over sh_fbuf (a DS-resident copy of the formula
+; text; see sh_eval_cell). Grammar, loosest first:
+;   cmp    := cat (('='|'<'|'>'|'<='|'>='|'<>') cat)*   ; left-associative
+;   cat    := expr ('&' expr)*
 ;   expr   := term (('+'|'-') term)*
 ;   term   := pow (('*'|'/') pow)*
 ;   pow    := factor ('^' pow)?            ; right-associative (stage 3.0d)
-;   factor := '-' factor | '(' expr ')' | NUMBER | CELLREF | NAME '(' args ')'
+;   factor := '-' factor | '(' cmp ')' | NUMBER | CELLREF | NAME '(' args ')'
 ;   args   := arg (',' arg)*
-;   arg    := CELLREF ':' CELLREF | expr
+;   arg    := CELLREF ':' CELLREF | cmp
+; The five binary levels are ONE loop, sh_pops, by precedence climbing (81.3):
+; a factor is parsed once and the loop takes every operator at least as tight
+; as the level it was entered at. It was five routines calling each other, so
+; every operand - `=A1` included - went six calls deep before it was read, and
+; every nested function paid those twelve bytes of task 0's stack again.
 ; No whitespace skipping: sh_setformula drops every space on the way in
 ; except one between two operands, which is a mistake, and sh_eval_cell makes
 ; whatever the parse leaves over #VALUE! (81.50). This used to say the editor
@@ -32834,23 +32886,200 @@ sh_eval_cell:
 ; the rest are later-stage work.
 ; =============================================================================
 
-; sh_pcmp / sh_pcmpcont - comparison level, the actual top of the grammar
-; (sh_eval_cell enters here, not at sh_pexpr): '=' '<' '>' '<=' '>=' '<>'
-; between two '&'-level operands, answering a LOGICAL (81.51) by Excel's
-; ordering of types (81.53). LEFT-ASSOCIATIVE, as Excel's are: =1<2<3 is
-; (1<2)<3, TRUE against 3, and a logical is above every number - FALSE. It
-; stopped after one comparison, which since 81.50 left "<3" over, #VALUE!.
+; sh_pcmp - the whole expression: a factor, then every operator (81.3).
+; sh_pcmpcont resumes the loop at the loosest level with the current value as
+; the left operand - sh_prange's way back in after a lone reference that turned
+; out not to start a range. Comparisons are LEFT-ASSOCIATIVE, as Excel's are:
+; =1<2<3 is (1<2)<3, TRUE against 3, and a logical is above every number -
+; FALSE. They answer a LOGICAL (81.51) by Excel's ordering of types (81.53).
+; Preserves BX, CX and DX - CHOOSE counts in two of them across an argument.
 sh_pcmp:
-    call sh_pconcat
+    call sh_pfactor
 sh_pcmpcont:
-    mov al, [si]
-    cmp al, '='
+    xor al, al
+; sh_pops - AL = the loosest level this loop may take an operator at: 0 a
+; comparison, 1 '&', 2 '+' '-', 3 '*' '/', 4 '^'. The left operand is the
+; current value. A RIGHT operand is a factor and then this loop one level
+; tighter (the same level for '^', which is what makes it right-associative),
+; and each operator banks the level it was taken at so it can carry on after.
+sh_pops:
+    mov ah, [si]
+    cmp ah, '^'
+    je .pow
+    cmp al, 3
+    ja .out
+    cmp ah, '*'
+    je .mul
+    cmp ah, '/'
+    je .div
+    cmp al, 2
+    ja .out
+    cmp ah, '+'
+    je .add
+    cmp ah, '-'
+    je .sub
+    cmp al, 1
+    ja .out
+    cmp ah, '&'
+    je .cat
+    or al, al
+    jnz .out
+    cmp ah, '='
     je .eq
-    cmp al, '<'
+    cmp ah, '<'
     je .lt
-    cmp al, '>'
+    cmp ah, '>'
     je .gt
+.out:
     ret
+.add:
+    call sh_chktext                   ; the LEFT operand, which sh_curtype
+    inc si                            ; still describes
+    push ax                           ; this loop's level
+    call sh_vpush                     ; the left operand goes on the machine
+    call sh_pfactor                   ; stack: a double does not fit a register
+    mov al, 3                         ; ...and the right, which binds tighter
+    call sh_pops
+    call sh_chktext                   ; ...and now the right
+    call sh_binop_pre                 ; and the parse of the right may recurse
+    call fp_add
+    jmp short .arith
+.sub:
+    call sh_chktext
+    inc si
+    push ax
+    call sh_vpush
+    call sh_pfactor
+    mov al, 3
+    call sh_pops
+    call sh_chktext
+    call sh_binop_pre
+    call fp_sub
+.arith:
+    call sh_acc_store
+.num:
+    mov byte [sh_curtype], SH_T_NUM   ; stage 4.5: the RESULT of arithmetic is
+    pop ax                            ; a NUMBER whatever its operands were
+    jmp sh_pops                       ; tagged. Nothing used to say so, so the
+                                       ; tag left by the last cell an operand
+                                       ; touched still stood - unobservable
+                                       ; until sh_pargclass made a
+                                       ; mid-expression tag answerable
+.mul:
+    call sh_chktext
+    inc si
+    push ax
+    call sh_vpush
+    call sh_pfactor
+    mov al, 4
+    call sh_pops
+    call sh_chktext
+    call sh_binop_pre
+    call fp_mul
+    jmp short .arith
+.div:
+    call sh_chktext
+    inc si
+    push ax
+    call sh_vpush
+    call sh_pfactor
+    mov al, 4
+    call sh_pops
+    call sh_chktext
+    call sh_binop_pre
+    call fp_div                       ; CF=1 means the divisor was zero
+    jnc .arith
+    mov byte [sh_evalerr], SH_ERR_DIV0
+    push ax
+    xor ax, ax                        ; the value is still zero underneath -
+    call sh_acc_int                   ; the flag is what the cell is stored by
+    pop ax
+    jmp short .num
+    ; '^' (stage 3.0d) binds TIGHTER than '*' and looser than unary minus,
+    ; which sh_pfactor takes, so -2^2 is (-2)^2 = 4 - Excel's own precedence.
+    ; RIGHT-associative: its right operand is this loop at ITS OWN level, so
+    ; 2^3^2 is 2^(3^2) = 512, which is what every spreadsheet does
+.pow:
+    call sh_chktext
+    inc si
+    call sh_pnest_enter               ; '^' recurses too (81.3)
+    jc .pownest
+    push ax
+    call sh_vpush                     ; the BASE, banked
+    call sh_pfactor
+    mov al, 4
+    call sh_pops
+    call sh_pnest_leave
+    call sh_chktext
+    mov byte [sh_curtype], SH_T_NUM
+    call sh_acc_load_a                ; THE EXPONENT MAY BE FRACTIONAL NOW.
+    call fp_a_to_b                    ; This banked it through sh_acc_toint
+    pop word [sh_lhs]                 ; and multiplied the base by itself that
+    pop word [sh_lhs+2]               ; many times, with a comment saying "a
+    pop word [sh_lhs+4]               ; fractional power needs logarithms,
+    pop word [sh_lhs+6]               ; which this file does not have" - which
+    push si                           ; stopped being true at 84.10. 2^0.5 is
+    mov si, sh_lhs                    ; 1.414 and not 1
+    call fp_unpack_a
+    pop si
+    call fp_pow
+    jnc .powok
+    mov byte [sh_evalerr], SH_ERR_NUM ; a negative base to a fractional power
+    call fp_azero                     ; has no real value
+.powok:
+    call sh_acc_store
+    pop ax
+    jmp sh_pops
+.pownest:                             ; over the budget: the base is dropped,
+    push ax                           ; and the #VALUE! sh_pnest_enter raised
+    xor ax, ax                        ; stands
+    call sh_acc_int
+    pop ax
+    jmp sh_pops
+    ; '&' (stage 4.5), level 1. Excel binds it LOOSER than '+' and
+    ; TIGHTER than a comparison, so `="a"&"b"="ab"` compares two concatenations
+    ; rather than concatenating a comparison (81.22.2).
+    ;
+    ; Either side may be a number - `=A1&"x"` with A1 holding 12 gives "12x", which
+    ; is what every spreadsheet does - so a numeric operand is formatted into
+    ; sh_sacc first. The left operand is banked in sh_sacc2 across the right one's
+    ; parse, because parsing the right may recurse all the way back through here.
+.cat:
+    inc si
+    push ax                           ; this loop's level
+    call sh_str_want                  ; the LEFT operand, as text, BANKED ON
+    call sh_spush                     ; THE STRING STACK: the right one's parse
+    sbb ax, ax                        ; can reach this loop again, and the
+    push ax                           ; one global it was banked in was
+    call sh_pfactor                   ; overwritten - ="a"&("b"&"c") was "bbc"
+    mov al, 2                         ; (81.53). AX = -1: the bank was full
+    call sh_pops
+    call sh_str_want
+    push si                           ; the RIGHT operand, as text, out of
+    push di                           ; the way...
+    mov si, sh_sacc
+    mov di, sh_sacc2
+    call sh_strcpy
+    pop di
+    pop si
+    pop ax
+    or ax, ax
+    jnz .catnb                        ; #VALUE! is raised already
+    call sh_srestore                  ; ...the left back into sh_sacc...
+.catnb:
+    push si
+    push di
+    mov si, sh_sacc2                  ; ...and the right appended
+    call sh_str_cat
+    pop di
+    pop si
+    mov byte [sh_curtype], SH_T_TEXT
+    xor ax, ax
+    call sh_acc_int
+    pop ax
+    jmp sh_pops
+    ; a COMPARISON: '=' '<' '>' '<=' '>=' '<>', taken at level 0 only, so it
+    ; carries on at level 0 with no level to bank
 .eq:                                  ; AH = the outcomes that answer TRUE:
     inc si                            ; 1 left below, 2 equal, 4 left above
     mov ah, 2
@@ -32896,9 +33125,11 @@ sh_pcmpcont:
 .nobank:                              ; and there is nothing to drop later
     push ax
     call sh_vpush
-    call sh_pconcat                   ; the RIGHT at the '&' level: this was
-    call sh_binop_pre                 ; sh_pexpr, so ="ab"="a"&"b" left the
-    pop dx                            ; &"b" over. DH = outcomes, DL = left
+    call sh_pfactor                   ; the RIGHT at the '&' level: this was
+    mov al, 1                         ; one level too tight once, so
+    call sh_pops                      ; ="ab"="a"&"b" left the &"b" over
+    call sh_binop_pre
+    pop dx                            ; DH = outcomes, DL = left
     mov cl, [sh_curtype]              ; CL = the right's type
     mov bl, dl                        ; BL, CH: the types as COMPARED - a blank
     mov ch, cl                        ; takes the other side's
@@ -32983,92 +33214,6 @@ sh_cmprank:
     mov al, 2
     ret
 
-; sh_pexpr / sh_pexprcont - additive level. sh_pexprcont is a real entry
-; point of its own: sh_prange calls it to resume the +/- loop after folding
-; a lone cell reference that turned out not to start a range.
-sh_pexpr:
-    call sh_pterm
-sh_pexprcont:
-    cmp byte [si], '+'
-    je .add
-    cmp byte [si], '-'
-    je .sub
-    ret
-.add:
-    call sh_chktext                   ; the LEFT operand, which sh_curtype
-    inc si                            ; still describes
-    call sh_vpush                     ; the left operand goes on the machine
-    call sh_pterm                     ; stack: a double does not fit a register
-    call sh_chktext                   ; ...and now the right
-    call sh_binop_pre                 ; and the parse of the right may recurse
-    call fp_add
-    call sh_acc_store
-    mov byte [sh_curtype], SH_T_NUM   ; stage 4.5: the RESULT of arithmetic is
-    jmp sh_pexprcont                  ; a NUMBER whatever its operands were
-                                       ; tagged. Nothing used to say so, so the
-                                       ; tag left by the last cell an operand
-                                       ; touched still stood - unobservable
-                                       ; until sh_pargclass below made a
-                                       ; mid-expression tag answerable
-.sub:
-    call sh_chktext
-    inc si
-    call sh_vpush
-    call sh_pterm
-    call sh_chktext
-    call sh_binop_pre
-    call fp_sub
-    call sh_acc_store
-    mov byte [sh_curtype], SH_T_NUM
-    jmp sh_pexprcont
-
-; -----------------------------------------------------------------------------
-; sh_pconcat (stage 4.5) - the '&' level. Excel binds it LOOSER than '+' and
-; TIGHTER than a comparison, so `="a"&"b"="ab"` compares two concatenations
-; rather than concatenating a comparison (81.22.2).
-;
-; Either side may be a number - `=A1&"x"` with A1 holding 12 gives "12x", which
-; is what every spreadsheet does - so a numeric operand is formatted into
-; sh_sacc first. The left operand is banked in sh_sacc2 across the right one's
-; parse, because parsing the right may recurse all the way back through here.
-; -----------------------------------------------------------------------------
-sh_pconcat:
-    call sh_pexpr
-sh_pconcatcont:
-    cmp byte [si], '&'
-    je .cat
-    ret
-.cat:
-    inc si
-    call sh_str_want                  ; the LEFT operand, as text, BANKED ON
-    call sh_spush                     ; THE STRING STACK: the right one's parse
-    sbb ax, ax                        ; can reach this routine again, and the
-    push ax                           ; one global it was banked in was
-    call sh_pexpr                     ; overwritten - ="a"&("b"&"c") was "bbc"
-    call sh_str_want                  ; (81.53). AX = -1: the bank was full
-    push si                           ; the RIGHT operand, as text, out of
-    push di                           ; the way...
-    mov si, sh_sacc
-    mov di, sh_sacc2
-    call sh_strcpy
-    pop di
-    pop si
-    pop ax
-    or ax, ax
-    jnz .nobank                       ; #VALUE! is raised already
-    call sh_srestore                  ; ...the left back into sh_sacc...
-.nobank:
-    push si
-    push di
-    mov si, sh_sacc2                  ; ...and the right appended
-    call sh_str_cat
-    pop di
-    pop si
-    mov byte [sh_curtype], SH_T_TEXT
-    xor ax, ax
-    call sh_acc_int
-    jmp sh_pconcatcont
-
 ; -----------------------------------------------------------------------------
 ; sh_str_want - make sh_sacc hold the current result AS TEXT, whatever it is.
 ; A number is formatted the way the General format shows it, so `=1.5&"x"` is
@@ -33100,100 +33245,6 @@ sh_str_want:
 .done:
     ret
 
-; sh_pterm / sh_ptermcont - multiplicative level, same reasoning as above.
-sh_pterm:
-    call sh_ppow
-sh_ptermcont:
-    cmp byte [si], '*'
-    je .mul
-    cmp byte [si], '/'
-    je .div
-    ret
-.mul:
-    call sh_chktext
-    inc si
-    call sh_vpush
-    call sh_ppow
-    call sh_chktext
-    call sh_binop_pre
-    call fp_mul
-    call sh_acc_store
-    mov byte [sh_curtype], SH_T_NUM
-    jmp sh_ptermcont
-.div:
-    call sh_chktext
-    inc si
-    call sh_vpush
-    call sh_ppow
-    call sh_chktext
-    call sh_binop_pre
-    call fp_div                       ; CF=1 means the divisor was zero
-    jnc .divok
-    mov byte [sh_evalerr], SH_ERR_DIV0
-    xor ax, ax                        ; the value is still zero underneath -
-    call sh_acc_int                   ; the flag is what the cell is stored by
-    mov byte [sh_curtype], SH_T_NUM
-    jmp sh_ptermcont
-.divok:
-    call sh_acc_store
-    mov byte [sh_curtype], SH_T_NUM
-    jmp sh_ptermcont
-
-; sh_ppow (stage 3.0d) - the '^' level, between multiplication and the
-; factors. RIGHT-associative, so 2^3^2 is 2^(3^2) = 512, which is what every
-; spreadsheet does; the recursion below is what makes it so, where a loop like
-; sh_ptermcont's would have made it left-associative.
-;
-; It binds TIGHTER than '*' and looser than unary minus, so -2^2 is -(2^2).
-; That is Excel's own precedence and it surprises people, but matching it is
-; the point.
-;
-; A negative exponent is a fraction and there is no fraction here, so it
-; yields 0 - the same answer this evaluator already gives for division by
-; zero, and for the same stated reason.
-; sh_ppowcont is a real entry point of its own, like sh_ptermcont's: sh_prange
-; calls it FIRST to resume a lone cell reference that turned out not to start
-; a range - without it, `=SUM(A1^2)` left the '^' for sh_pfunc's argument loop,
-; which can only stop at it.
-sh_ppow:
-    call sh_pfactor
-sh_ppowcont:
-    cmp byte [si], '^'
-    jne .out
-    call sh_chktext
-    inc si
-    call sh_pnest_enter               ; '^' recurses too (81.3)
-    jc .nestfull
-    call sh_vpush                     ; the BASE, banked
-    call sh_ppow                      ; recurse: right-associative
-    call sh_pnest_leave
-    call sh_chktext
-    mov byte [sh_curtype], SH_T_NUM
-    call sh_acc_load_a                ; THE EXPONENT MAY BE FRACTIONAL NOW.
-    call fp_a_to_b                    ; This banked it through sh_acc_toint
-    pop word [sh_lhs]                 ; and multiplied the base by itself that
-    pop word [sh_lhs+2]               ; many times, with a comment saying "a
-    pop word [sh_lhs+4]               ; fractional power needs logarithms,
-    pop word [sh_lhs+6]               ; which this file does not have" - which
-    push si                           ; stopped being true at 84.10. 2^0.5 is
-    mov si, sh_lhs                    ; 1.414 and not 1
-    call fp_unpack_a
-    pop si
-    call fp_pow
-    jnc .powok
-    mov byte [sh_evalerr], SH_ERR_NUM ; a negative base to a fractional power
-    call fp_azero                     ; has no real value
-.powok:
-    call sh_acc_store
-.out:
-    ret
-.nestfull:
-    push ax                           ; over the budget: the base is dropped,
-    xor ax, ax                        ; and the #VALUE! sh_pnest_enter raised
-    call sh_acc_int                   ; stands
-    pop ax
-    ret
-
 ; -----------------------------------------------------------------------------
 ; sh_pnest_enter / sh_pnest_leave - the parser's shared nesting budget (81.3).
 ; SH_EVAL_MAXDEPTH bounds cell-to-cell recursion, but nothing bounded a
@@ -33204,8 +33255,8 @@ sh_ppowcont:
 ; One counter charges every recursion point, with the cell depth folded in;
 ; over SH_PNEST_MAX the parse refuses with #VALUE! - the same refusal shape
 ; sh_eval_cell's .toodeep already has. A LEVEL IS NOT A SIZE, though: a '('
-; is 12 bytes and a the chart module door call 72, and a pending operator charges
-; nothing, so the stack itself is the first test - SP against [sh_pstk0],
+; is 4 bytes, a resident call 4 to 10 and a door into the chart module ~30
+; (81.3), and a pending operator charges nothing, so the stack itself is the first test - SP against [sh_pstk0],
 ; SH_PSTK_MAX bytes down, as the kernel's LNK_SPMIN reads it (26.10).
 ; out: CF=1 refused (sh_evalerr raised, NOTHING charged - do not leave),
 ;      CF=0 charged - pair with exactly one sh_pnest_leave
@@ -33215,8 +33266,8 @@ sh_pnest_enter:
     mov ax, [sh_pstk0]                ; the BYTES first: below the anchor
     sub ax, sp                        ; sh_eval_cell keeps, past SH_PSTK_MAX
     jb .room                          ; is past task 0's stack, whatever the
-    cmp ax, SH_PSTK_MAX               ; levels say (a door call alone is 72)
-    ja .full
+    cmp ax, SH_PSTK_MAX               ; levels say
+    ja .stkfull
 .room:
     mov ax, [sh_pnest]
     inc ax
@@ -33227,7 +33278,9 @@ sh_pnest_enter:
     pop ax
     clc
     ret
-.full:
+.stkfull:
+    mov byte [sh_deeprf], 1           ; the BYTES ran out, not the grammar's
+.full:                                ; levels: a depth refusal (81.3)
     pop ax
     mov byte [sh_evalerr], SH_ERR_VALUE
     stc
@@ -33289,8 +33342,7 @@ sh_pfactor:
     cmp al, 'z'
     ja .maybenum
 .ident:
-    call sh_pident
-    ret
+    jmp sh_pident                     ; a tail call (81.3)
 .maybenum:
     jmp .maybenum2
 .strlit:
@@ -33612,8 +33664,12 @@ sh_pident:
     jmp .out                          ; a zero there for a cell that does not
                                        ; exist yet - exactly as a reference to
                                        ; an empty cell already behaves
-.reallyfunc:
-    call sh_pfunc
+.reallyfunc:                          ; a TAIL call (81.3): sh_pfunc keeps
+    pop di                            ; these four itself, in its record, so
+    pop dx                            ; nothing of this frame need stay on
+    pop cx                            ; task 0's stack under the call
+    pop bx
+    jmp sh_pfunc
 .out:
     pop di
     pop dx
@@ -33650,7 +33706,7 @@ sh_identcol:
 
 ; sh_pcellref - a backtracking probe: does SI start a bare cell reference?
 ; in: SI; out: CF=1 yes (AX=col, BX=row, SI advanced past it),
-;             CF=0 no (SI UNCHANGED - the caller falls back to sh_pexpr)
+;             CF=0 no (SI UNCHANGED - the caller falls back to sh_pcmp) 
 ; Used only to tell a range's "A1:B5" apart from a plain expression that
 ; merely starts with a cell reference, like "A1+5".
 sh_pcellref:
@@ -33764,11 +33820,9 @@ sh_prange:
 .singlecell:
     call sh_getcell2                  ; the value lands in sh_acc either way -
 .havev:                               ; getcell2 puts a zero there for a cell
-    call sh_ppowcont                  ; that does not exist. Tightest binding
-    call sh_ptermcont                 ; first: '^', then '*', then '+', then
-    call sh_pexprcont                 ; '&', then the comparison (81.22.2)
-    call sh_pconcatcont
-    call sh_pcmpcont
+    call sh_pcmpcont                  ; that does not exist - and the value is
+                                       ; the left operand of whatever follows,
+                                       ; at every level from '^' out (81.22.2)
     call sh_foldvalue
     jmp .out
 .plainexpr:
@@ -34488,27 +34542,46 @@ sh_funcfinish:
     ret
 
 ; sh_pfunc - in: SI right after a function NAME (sh_ident holds it),
-; expecting '(' next; out: AX=value, SI advanced past the closing ')'.
-; Saves/restores sh_pfid/sh_pacc/sh_pcnt/sh_phave around itself, so a
-; function call nested inside another's argument list (SUM(A1,MAX(B1:B9)))
-; cannot corrupt the outer accumulator.
+; expecting '(' next; out: AX=value, SI advanced past the closing ')',
+; BX CX DX DI preserved. Saves/restores sh_pfid/sh_pacc/sh_pcnt/sh_phave around
+; itself, so a function call nested inside another's argument list
+; (SUM(A1,MAX(B1:B9))) cannot corrupt the outer accumulator - in a RECORD, one
+; a nesting level, at the top of the evaluator's bank (SH_SPOOL, 81.3), and
+; not on task 0's stack, where those eleven words were 22 bytes of every
+; nested call's 46. Its stack frame is its return address.
 sh_pfunc:
-    push bx
-    push cx
-    push dx
-    push word [sh_pfid]
-    push word [sh_pacc+6]             ; ALL EIGHT bytes: sh_pacc is a packed
-    push word [sh_pacc+4]             ; double (stage 4.0), and banking only
-    push word [sh_pacc+2]             ; its low word handed the outer fold the
-    push word [sh_pacc]               ; inner call's accumulator back
-    push word [sh_pcnt]
-    push word [sh_phave]
-    push word [sh_stbusy]             ; BANKED, not cleared on the way out: an
-                                       ; error path that never reached
-                                       ; sh_funcfinish would otherwise leave a
-                                       ; variance fold marked live for the
-                                       ; rest of the session, and every VAR
-                                       ; after it would refuse (81.34.1)
+    mov al, SH_STR_MAX + 1            ; the bank's two halves: the strings
+    mul byte [sh_sstk_sp]             ; below...
+    add ax, [sh_pfsp]                 ; ...and the records above
+    cmp ax, SH_SPOOL - SH_PFREC
+    jbe .room
+    mov word [sh_evalerr], SH_ERR_VALUE + 256 ; full: a DEPTH refusal
+    xor ax, ax                        ; (sh_deeprf, its upper byte), and
+    ret                               ; nothing stores (81.3)
+.room:
+    push si
+    push es
+    push ds
+    pop es
+    push di
+    add word [sh_pfsp], SH_PFREC
+    mov di, sh_sstk + SH_SPOOL        ; this level's record
+    sub di, [sh_pfsp]
+    mov [di], bx
+    mov [di+2], cx
+    mov [di+4], dx
+    pop word [di+6]
+    add di, 8
+    mov ax, [sh_stbusy]               ; BANKED, not cleared on the way out: an
+    cld                               ; error path that never reached
+    stosw                             ; sh_funcfinish would otherwise leave a
+    mov si, sh_pfid                   ; variance fold marked live for the rest
+    mov cx, 7                         ; of the session, and every VAR after it
+    rep movsw                         ; would refuse (81.34.1). And ALL EIGHT
+    pop es                            ; bytes of sh_pacc, a packed double
+    pop si                            ; (stage 4.0): banking only its low word
+                                       ; handed the outer fold the inner call's
+                                       ; accumulator back
     xor dx, dx                        ; DX = result; 0 covers every bad exit
     mov word [sh_pfid], 0xFFFF        ; THIS call's id, for .done's logical
                                       ; test (81.51); banked above, so a nested
@@ -34764,18 +34837,27 @@ sh_pfunc:
 .notlog:
     call sh_pnest_leave
 .popout:
-    pop word [sh_stbusy]
-    pop word [sh_phave]
-    pop word [sh_pcnt]
-    pop word [sh_pacc]
-    pop word [sh_pacc+2]
-    pop word [sh_pacc+4]
-    pop word [sh_pacc+6]
-    pop word [sh_pfid]
-    mov ax, dx
-    pop dx
-    pop cx
-    pop bx
+    push dx                           ; the result
+    push si
+    push es
+    push ds
+    pop es
+    mov si, sh_sstk + SH_SPOOL + 8
+    sub si, [sh_pfsp]
+    sub word [sh_pfsp], SH_PFREC
+    cld
+    lodsw
+    mov [sh_stbusy], ax
+    mov di, sh_pfid
+    mov cx, 7
+    rep movsw
+    mov bx, [si-SH_PFREC]
+    mov cx, [si-SH_PFREC+2]
+    mov dx, [si-SH_PFREC+4]
+    mov di, [si-SH_PFREC+6]
+    pop es
+    pop si
+    pop ax
     ret
 
 ; =============================================================================
@@ -37400,11 +37482,9 @@ section SH_MODSEC                      ; 81.62: a less-used function, the chart 
 ;
 ; in: AX = the id, SI just past '('. out: AX = the value, SI past ')'.
 ; =============================================================================
-shm_pinfo:
-    push bx
-    push cx
-    push dx
-    push di
+shm_pinfo:                            ; FAR, from the module's verb table, and
+                                      ; keeps no register: sh_pfunc, which
+                                      ; alone reaches it, keeps its own (81.3)
     mov di, ax                        ; DI = the id; sh_pargclass clobbers
     cmp di, 33                        ; everything else. NA() is the one that
     je .na                            ; takes no argument at all
@@ -37526,11 +37606,8 @@ shm_pinfo:
     jne .out
     inc si
 .out:
-    pop di
-    pop dx
-    pop cx
-    pop bx
-    ret
+    clc                               ; the module ran
+    retf
 
 section .text
 ; -----------------------------------------------------------------------------
@@ -37995,14 +38072,14 @@ sh_spush:
     push dx
     push si
     push di
-    mov ax, [sh_sstk_sp]
-    cmp ax, SH_SSTK_N
-    jae .full
-    inc word [sh_sstk_sp]
-    mov dx, SH_STR_MAX + 1
-    mul dx                            ; DX:AX, and SH_SSTK_N * 65 is far
-    add ax, sh_sstk                   ; inside a segment, so DX is zero
+    mov al, SH_STR_MAX + 1
+    mul byte [sh_sstk_sp]             ; AX = the strings' bytes
     mov di, ax
+    add ax, [sh_pfsp]                 ; ...and sh_pfunc's records over them:
+    cmp ax, SH_SPOOL - (SH_STR_MAX + 1)  ; one bank, two ends (81.3)
+    ja .full
+    inc word [sh_sstk_sp]
+    add di, sh_sstk
     mov si, sh_sacc
     call sh_smove
     clc
@@ -38089,11 +38166,8 @@ shm_binop_pre:
 ; sh_sacc; `=LEFT(A1, LEN("abc"))` destroyed A1's text between reading it and
 ; cutting it.
 ; =============================================================================
-shm_ptext:
-    push bx
-    push cx
-    push dx
-    push di
+shm_ptext:                            ; FAR and keeps no register, as
+                                      ; shm_pinfo (81.3)
     mov di, ax
     cmp di, 46
     je .char                          ; CHAR takes a NUMBER, not a string
@@ -38875,11 +38949,8 @@ shm_ptext:
     jne .out
     inc si
 .out:
-    pop di
-    pop dx
-    pop cx
-    pop bx
-    ret
+    clc
+    retf
 
 ; sh_isalpha - in: AL; out: CF=1 if it is a letter (AL untouched)
 sh_isalpha:
@@ -57560,7 +57631,7 @@ section .text                          ; fragment, so nothing lands after this
 ; bss (loader-zeroed, SPEC.md 21 step 5) - small now: the grid itself lives
 ; in claimed heap segments, not here.
 ; =============================================================================
-    OS88_BSS 9503                     ; +4 for os88ui_centre's vector (75.3.4); +1 for 81.120's sh_prom; +4 for SHK keyboard's vector (83.7, os88kbd.inc's HOLD from the chart module); +2 for sh_m2dseg, the macro module as DATA under kern_mega (MC7); +3 for KERN-MEGA-MEMORY-PLAN MC7: OP_BSS grew by op_at's second window and op_seg's verb; +102 for 82.16.12: the parts standard's own OP_BSS, at the chain's head (the two modules are parts of SHEET.O88 now); +48 for 82.16.11: twelve vectors, CHOUT and the SHK kernel slots; +2 for sh_df_dirty, the Data Form's typed-in flag (81.71.5); +2 for sh_pstk0, the parser's stack anchor (81.3); +2 for ch_ovfail, the chart module's failure latch (82.16.5); +38 for 81.118's ask-before-discard (sh_modified, sh_pend and sh_askmsg's OS88UI_AMAX+2); +4 at the 2026-10-20 merge for 13.18's sh_v_os88ui_sbwheel (the Paste list's wheel is in the chart module, so it reaches the resident bar library through a shim); +9 for 81.114.10 (sh_tbl_isres, sh_tbl_idx and the 7-byte DATATABLE-written bitmap); +1 for 81.114.8's re-entrancy guard; +30 for 81.114.7 (the table list, the selection and table rectangles sh_tbl_overlap compares, and sh_prot_blocked's two bytes); +67 for 81.114 Data > Table; +8 at the 2026-10-14 merge for ch_v_dec_s16/ch_v_dec_u16, os88dec.inc being resident here now (20.5.2); 81.111: Find left the vectors, sh_btfix joined; +24 for 81.108's Reference scratch;
+    OS88_BSS 9579                     ; +74 for 81.3's sh_pfsp and three of sh_pfunc's records in SH_SPOOL, its fold state off task 0's stack; +2 for sh_rcall, 81.3's recalculation flag (a word, for alignment); +4 for os88ui_centre's vector (75.3.4); +1 for 81.120's sh_prom; +4 for SHK keyboard's vector (83.7, os88kbd.inc's HOLD from the chart module); +2 for sh_m2dseg, the macro module as DATA under kern_mega (MC7); +3 for KERN-MEGA-MEMORY-PLAN MC7: OP_BSS grew by op_at's second window and op_seg's verb; +102 for 82.16.12: the parts standard's own OP_BSS, at the chain's head (the two modules are parts of SHEET.O88 now); +48 for 82.16.11: twelve vectors, CHOUT and the SHK kernel slots; +2 for sh_df_dirty, the Data Form's typed-in flag (81.71.5); +2 for sh_pstk0, the parser's stack anchor (81.3); +2 for ch_ovfail, the chart module's failure latch (82.16.5); +38 for 81.118's ask-before-discard (sh_modified, sh_pend and sh_askmsg's OS88UI_AMAX+2); +4 at the 2026-10-20 merge for 13.18's sh_v_os88ui_sbwheel (the Paste list's wheel is in the chart module, so it reaches the resident bar library through a shim); +9 for 81.114.10 (sh_tbl_isres, sh_tbl_idx and the 7-byte DATATABLE-written bitmap); +1 for 81.114.8's re-entrancy guard; +30 for 81.114.7 (the table list, the selection and table rectangles sh_tbl_overlap compares, and sh_prot_blocked's two bytes); +67 for 81.114 Data > Table; +8 at the 2026-10-14 merge for ch_v_dec_s16/ch_v_dec_u16, os88dec.inc being resident here now (20.5.2); 81.111: Find left the vectors, sh_btfix joined; +24 for 81.108's Reference scratch;
                                        ; +1 for 81.107's own-RETURN byte;
                                        ; +1 for 81.106's check-box kind;
                                        ; +21 for 81.103's window caption;
@@ -57769,10 +57840,18 @@ sh_evaldepth  equ sh_evalerr + 2             ; sh_eval_cell's recursion depth
 sh_pnest      equ sh_evaldepth + 2           ; live parser recursion points -
                                              ; sh_pnest_enter's counter (81.3),
                                              ; balanced so it needs no reset
-sh_pstk0      equ sh_pnest + 2              ; SP at the SHALLOWEST fresh
-                                             ; sh_eval_cell: the stack anchor
-                                             ; SH_PSTK_MAX is measured from
-sh_fbuf       equ sh_pstk0 + 2              ; SH_EVAL_MAXDEPTH * 64: one
+sh_pstk0      equ sh_pnest + 2              ; the stack anchor SH_PSTK_MAX is
+                                             ; measured from: SP at the entry
+                                             ; proc, raised by any fresh
+                                             ; sh_eval_cell above it (81.3)
+sh_deeprf     equ sh_evalerr + 1            ; byte: a DEPTH refusal happened
+                                             ; in this evaluation - nothing
+                                             ; stores (81.3). sh_evalerr's
+                                             ; upper byte, cleared with it
+sh_rcall      equ sh_pstk0 + 2              ; byte: sh_recalc_all is running,
+                                             ; the one context that stores a
+                                             ; depth refusal (81.3); +1 pad
+sh_fbuf       equ sh_rcall + 2              ; SH_EVAL_MAXDEPTH * 64: one
                                              ; formula-text copy per
                                              ; recursion level (see
                                              ; sh_eval_cell), copied out of
@@ -57836,7 +57915,7 @@ sh_arg2row    equ sh_arg2col + 2            ; folder overwrote its loop bounds
 sh_sstk_sp    equ sh_arg2row + 2            ; the string stack's depth...
 sh_sstk       equ sh_sstk_sp + 2            ; ...and SH_SSTK_N slots of
                                              ; SH_STR_MAX+1 bytes each
-sh_fnd_hb     equ sh_sstk + SH_SSTK_N * (SH_STR_MAX + 1)  ; sh_strfind's two
+sh_fnd_hb     equ sh_sstk + SH_SPOOL        ; sh_strfind's two
 sh_fnd_nd     equ sh_fnd_hb + 2             ; bases: the inner compare needs
                                              ; SI and DI and the outer scan a
                                              ; third pointer, and the 8086
@@ -59048,7 +59127,9 @@ sh_tbl_wdone      equ sh_tbl_idx + 1   ; 81.114.10: one bit a table, "its
 sh_prom           equ sh_tbl_wdone + ((SH_TBL_CAP + 7) / 8) ; byte: WF_SAVEU
                                        ; as the kernel was last told (81.120)
 ch_pie_ry         equ sh_prom + 1    ; vertical radius of the current pie raster
-sh_bss_end        equ ch_pie_ry + 2
+sh_pfsp           equ ch_pie_ry + 2    ; the bytes of sh_pfunc's records at
+                                       ; the top of SH_SPOOL (81.3)
+sh_bss_end        equ sh_pfsp + 2
 
 ; -----------------------------------------------------------------------------
 ; The bss size above is a PLAIN LITERAL and nothing in the toolchain checks it

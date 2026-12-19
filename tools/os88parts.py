@@ -75,6 +75,7 @@ PKG_MIRROR = {
     "OPF_OPT": "OP_OPT",
     "OPF_LAZY": "OP_LAZY",
     "OPF_ZFILL": "OP_ZFILL",
+    "OPF_ARENA": "OP_ARENA",
     "OPF_BIG": "OP_BIG",
     "OP_BIGMAX": "OP_BIGMAX",
     "PK_SEG": "OP_SEG",
@@ -248,7 +249,8 @@ def part_bytes(raw, i):
         return raw[at:at + row["len"]]
     import os88lz
     z = raw[at:at + row["zkb"]]
-    if row["flags"] & EQU["OP_ZFILL"]:
+    if row["flags"] & EQU["OP_ZFILL"] and not row["flags"] & EQU["OP_LAZY"]:
+        # (on a LAZY row the bit is OP_ARENA, SPEC.md 20.12.16)
         # SPEC.md 20.12.7.5: a head S1, P1, B, S2 and two streams, landing at
         # 0 and at B, and every byte of the row they do not write is zero
         s1, p1, b, s2 = (_u16(z, k) for k in (0, 2, 4, 6))

@@ -5,7 +5,7 @@ n_frontgeom:
     call OSAPI_WM_CONTENT
     mov [n_frontx],ax
     mov [n_fronty],dx
-    call OSAPI_WM_DISPLAY
+    OS88_WM_DISPLAY
     mov byte [n_frontwant],1
     cmp dh,1
     ja .size

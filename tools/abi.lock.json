@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "2f9fdc22e0080493ee6c6906246dfb4d61c383336e58ae12f32f80ac80e57052",
+  "fingerprint": "e024ec91613c799863d00ac0569796518ec3a44b8cbadc6f39eaf606fa07f33d",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "bd320b6899ce55adc001d6c827e77bd56cf9c6f79f3b63ff5914553610f16aae",
+  "fingerprint": "95d961fa85f235588ed6ab24c8d7f7a72b6a2f044570383aba42c1867ebb850e",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2710,6 +2710,34 @@
    "to": 14
   },
   {
+   "fingerprint": "ffc9352855bfc92b664aa6cb534789f1ecd6cf46722b82259eb784c4c0b023aa",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_DECOMP takes DI as a preset dictionary's length (SPEC.md 20.13.3, 20.12.7.7): a contract widened, DI = 0 means what it always did, so everything built before still runs; an older kernel refuses DI != 0",
+   "to": 13
+  },
+  {
+   "fingerprint": "e44efa1e550d2010b626de01cdab7d26134a7bf84d9cf2db16124c5f8021051c",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_DECOMP takes DI as a preset dictionary's length (SPEC.md 20.13.3, 20.12.7.7): a contract widened, DI = 0 means what it always did, so everything built before still runs; an older kernel refuses DI != 0",
+   "to": 14
+  },
+  {
+   "fingerprint": "f648f0ba33aa0884315ebbcfddbee0adc3505355b16c0eb7dee39fa2408dbb9d",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3) with elendilon's ZIP and WALL equates (SPEC.md 138, 136.12.4): both no-bump changes, together still nothing built before stops running, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "cdecb987cfd1f13c03de90581dd89f14bf96c500a90f2be4f018ca803f5d899d",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3) with elendilon's ZIP and WALL equates (SPEC.md 138, 136.12.4): both no-bump changes, together still nothing built before stops running, no bump",
+   "to": 14
+  },
+  {
    "fingerprint": "f0a2e7bf50a6d6c36c11beece165c120d8a4b7ce138616bf35bf5001ab9f80e7",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2808,6 +2836,20 @@
    "to": 14
   },
   {
+   "fingerprint": "ee316e654820abb69566711152667c050e40bc7850b74866aa9912a1d512a21d",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge of elendilon (MCGA, the NEC signature, WC_LIVE_INSET, the NET ceilings; each a no-bump change there) into bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3): together still nothing built before stops running, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "bc52dc2ab2405df6ac02e478d60483f91d2fd4096ad7fbfe2254dec4660aaffb",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge of elendilon (MCGA, the NEC signature, WC_LIVE_INSET, the NET ceilings; each a no-bump change there) into bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3): together still nothing built before stops running, no bump",
+   "to": 14
+  },
+  {
    "fingerprint": "ef2d15439a9f3619de4c53755c51c3562572a74a21c5cc89a0784695370f99e7",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2885,6 +2927,34 @@
    "to": 8
   },
   {
+   "fingerprint": "7dda15e6c1a51876333808cac117b7486804c452fdff2025e6074f02d0835e97",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_WM_DISPLAY documents CF out (SPEC.md 39.16.4.4): 1 = the frame also reaches a colour display. An output no caller read before; every register keeps its meaning, so PKG_FMT stays 13",
+   "to": 13
+  },
+  {
+   "fingerprint": "69117730a669f0eca6a0f2fdd5ad94eebbd448dd2d0e43397b4da75cad7a6084",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_WM_DISPLAY documents CF out (SPEC.md 39.16.4.4): 1 = the frame also reaches a colour display. An output no caller read before; every register keeps its meaning, so PKG_FMT stays 13",
+   "to": 14
+  },
+  {
+   "fingerprint": "f3f1a338a32a0d006a49a92325bf2b56facedd542363bb3ae2464c6c8b7faa6d",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OS88_WM_DISPLAY macro added: SPEC.md 39.16.4.4's CF folded into DH, source-only; no cell or record moved",
+   "to": 13
+  },
+  {
+   "fingerprint": "c43ebbaabbba841e47bd7c0a72645ef6a352d70a50786cbfb362bd924930ced3",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OS88_WM_DISPLAY macro added: SPEC.md 39.16.4.4's CF folded into DH, source-only; no cell or record moved",
+   "to": 14
+  },
+  {
    "fingerprint": "e5d42f4ab24a04564df8ae8153ba41f43c7744fd15403a461645ad0eed011da2",
    "from": 13,
    "guard": "PKG_FMT",
@@ -2910,6 +2980,34 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "merge main (#453-#456) into elendilon: SEG_FLAT32/SEG_CALL32 (main's #456) appended after the branch's additive SDK changes; nothing moved, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "fc3831676d158d2b0dfd61d9459f3384157b0833a089a2510d58d08dcca0ce8c",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge elendilon (main #453-#456, SEG_FLAT32/SEG_CALL32) with the branch's OSAPI_WM_DISPLAY CF and OS88_WM_DISPLAY macro: both additive, nothing moved, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "1e9568f115009b6ecaa259123e3be245c1a15045aa76c1051a207a798fc27c9c",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge elendilon (main #453-#456, SEG_FLAT32/SEG_CALL32) with the branch's OSAPI_WM_DISPLAY CF and OS88_WM_DISPLAY macro: both additive, nothing moved, no bump",
+   "to": 14
+  },
+  {
+   "fingerprint": "95d961fa85f235588ed6ab24c8d7f7a72b6a2f044570383aba42c1867ebb850e",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "merge elendilon (FS_FPG, VX_BLITP/VXB_ORG, OSAPI_WM_DISPLAY CF, SEG_FLAT32/SEG_CALL32; each a no-bump change there) into bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3): together still nothing built before stops running, no bump",
+   "to": 13
+  },
+  {
+   "fingerprint": "e024ec91613c799863d00ac0569796518ec3a44b8cbadc6f39eaf606fa07f33d",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "merge elendilon (FS_FPG, VX_BLITP/VXB_ORG, OSAPI_WM_DISPLAY CF, SEG_FLAT32/SEG_CALL32; each a no-bump change there) into bounce-bonanza's OSAPI_DECOMP preset-dictionary contract (SPEC.md 20.13.3): together still nothing built before stops running, no bump",
    "to": 14
   },
   {

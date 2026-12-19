@@ -17,6 +17,19 @@ calibrated against (docs/FIELD-MACHINES.md).
      nothing at all on the right, so `wm_strad_fit` shortens a frame that
      reaches rows only one display has (SPEC.md 39.16.3).
 
+THE MACHINE BOOTS ON ITS CGA (`os8088_5150_both_gla`: [vid_kind] = 2, a
+640x200 primary), and this row used to assume the Hercules: its "adapter
+change" was a Set Primary onto the card already running - a no-op - and only
+the switch BACK did anything. So the order is now stated rather than assumed:
+the Calculator opens on the CGA (made primary first if a machine boots the
+other way), goes to the Hercules, back to the CGA, and to the Hercules again
+for the seam. That last pair is the one that found SPEC.md 11.100.4's stale
+W_PKIND: wm_refit sized every window for the Hercules and left it recorded as
+sized for the CGA, so the drag onto the CGA below read as no change of kind
+and the drag cache replayed a Hercules picture there (SPEC.md 11.96.12's
+fourth refusal) - 700 pixels in the Calculator and 684 in the kernel's own
+Disk window, which this file then mistook for a residue every drag leaves.
+
 Both leave [cal_nvis] - the one thing this app derives once and keeps -
 describing a box it no longer has, and the gfx primitives clip to the SCREEN
 rather than to a window (SPEC.md 11.3), so the surplus history rows would be
@@ -76,7 +89,7 @@ def full_repaint(m):
     m.cmd(cmd="pause")
 
 
-def both_diff(m, what, corner, soft=False):
+def both_diff(m, what, corner):
     """A full repaint, diffed on BOTH cards. The second one is the point:
     a window that draws past its own frame onto the other monitor is the
     exact failure this whole mechanism exists to prevent, and it is invisible
@@ -120,9 +133,8 @@ def both_diff(m, what, corner, soft=False):
             ys = [i // b[0] for i in d]
             print("         bbox x %d..%d y %d..%d"
                   % (min(xs), max(xs), min(ys), max(ys)))
-            if not soft:
-                fails.append("%s: %d pixels on the %s a full repaint "
-                             "disagrees with" % (what, len(d), nm))
+            fails.append("%s: %d pixels on the %s a full repaint "
+                         "disagrees with" % (what, len(d), nm))
     m.cmd(cmd="run")
     os88marty.ui_done(m)
     return out
@@ -154,6 +166,37 @@ def typed(m, text):
     os88marty.ui_done(m)
 
 
+def make_primary(m, mo, avail, kind, what):
+    """Set Primary onto VID_* `kind` and CONFIRM it took: [vid_kind] is the
+    primary's. A Set Primary onto the running card is greyed and does
+    nothing (dispcp.set_primary's note), which is how this row spent its
+    life measuring a no-op."""
+    dispcp.open_panel(m, mo, S, _done)
+    dispcp.set_primary(m, mo, S, _done, dispcp.adapter_row(avail, kind))
+    os88marty.ui_done(m, what)
+    os88marty.ui_done(m)
+    dispcp.close_panel(m, mo, S, _done)
+    os88marty.pace(m, 1)
+    os88marty.ui_done(m)
+    now = m.read(S("vid_kind"), 1)[0]
+    if now != kind:
+        raise SystemExit("dispcalcx: Set Primary asked for kind %d and the "
+                         "primary is kind %d - nothing below would be "
+                         "measuring an adapter change" % (kind, now))
+
+
+def leg(m, mo, avail, seg, cal, slot, kind, what):
+    print("\n-- %s --" % what)
+    make_primary(m, mo, avail, kind, what)
+    cx, cy, cw, ch = check(m, seg, cal, slot, what)
+    dock = u16(m.read(S("vid_dock_y0"), 2))
+    print("      the dock now starts at %d; the window ends at %d"
+          % (dock, cy + ch))
+    if cy + ch > dock:
+        fails.append("%s: the window hangs over the dock" % what)
+    both_diff(m, what, (cx, cy + ch))
+
+
 with os88marty.launch("build/os8088-360.img", apps="build/apps360.img",
                       machine="os8088_5150_both_gla", boot=False) as m:
     m.run()
@@ -162,6 +205,10 @@ with os88marty.launch("build/os8088-360.img", apps="build/apps360.img",
     avail = m.read(S("vid_avail"), 1)[0]      # a BYTE: reading a word
     print("adapters available: %#04x (bit1 = Hercules, bit2 = CGA)"
           % avail)                            # picks up the next field
+    boot = m.read(S("vid_kind"), 1)[0]
+    print("booted on kind %d (1 = Hercules, 2 = CGA)" % boot)
+    if boot != VID_CGA:                 # the Calculator opens on the CGA
+        make_primary(m, mo, avail, VID_CGA, "the CGA primary first")
 
     dispcp.open_drive(m, mo, S, _done, "B")
     w = dispcp.win_list(m, S)
@@ -182,39 +229,16 @@ with os88marty.launch("build/os8088-360.img", apps="build/apps360.img",
     typed(m, "c9/2=")
     typed(m, "h")                           # ...and fold it down
     os88marty.ui_done(m)
-    cx, cy, cw, ch = check(m, seg, cal, slot, "on the primary, folded down")
+    cx, cy, cw, ch = check(m, seg, cal, slot, "on the CGA, folded down")
     both_diff(m, "folded down", (cx, cy + ch))
 
     # --- 1. the ADAPTER changes under it (SPEC.md 39.11.2) --------------------
-    print("\n-- Activate Mode: the same window on the other adapter --")
-    dispcp.open_panel(m, mo, S, _done)
-    row = dispcp.adapter_row(avail, VID_CGA)
-    dispcp.set_primary(m, mo, S, _done, row)
-    os88marty.ui_done(m, "the adapter change")
-    os88marty.ui_done(m)
-    dispcp.close_panel(m, mo, S, _done)
-    os88marty.pace(m, 1)
-    os88marty.ui_done(m)
-    dock = u16(m.read(S("vid_dock_y0"), 2))
-    cx, cy, cw, ch = check(m, seg, cal, slot, "after the adapter changed")
-    print("      the dock now starts at %d; the window ends at %d"
-          % (dock, cy + ch))
-    if cy + ch > dock:
-        fails.append("after the adapter change the window hangs over the dock")
-    both_diff(m, "after the adapter change", (cx, cy + ch))
-
+    leg(m, mo, avail, seg, cal, slot, VID_HERC, "Activate Mode: the Hercules")
     # ...and back, which SPEC.md 39.11.2.1 says restores the size it asked for
-    print("\n-- ...and back again --")
-    dispcp.open_panel(m, mo, S, _done)
-    dispcp.set_primary(m, mo, S, _done,
-                       dispcp.adapter_row(avail, VID_HERC))
-    os88marty.ui_done(m, "the adapter change back")
-    os88marty.ui_done(m)
-    dispcp.close_panel(m, mo, S, _done)
-    os88marty.pace(m, 1)
-    os88marty.ui_done(m)
-    cx, cy, cw, ch = check(m, seg, cal, slot, "back on the tall adapter")
-    both_diff(m, "back on the tall adapter", (cx, cy + ch))
+    leg(m, mo, avail, seg, cal, slot, VID_CGA, "...and back to the CGA")
+    # ...and the Hercules again, the primary the seam below wants - and the
+    # switch that left W_PKIND saying CGA (SPEC.md 11.100.4)
+    leg(m, mo, avail, seg, cal, slot, VID_HERC, "the Hercules again")
 
     # --- 2. EXTENDED, and dragged across the seam (SPEC.md 39.16.3) ----------
     print("\n-- extended right, then dragged onto the short display --")
@@ -234,26 +258,31 @@ with os88marty.launch("build/os8088-360.img", apps="build/apps360.img",
     os88marty.ui_done(m)
     cx, cy, cw, ch = check(m, seg, cal, slot, "dragged onto the CGA")
     if cx < pw:
-        print("      (it did not cross: nothing to judge)")
+        fails.append("the Calculator did not cross the seam (x %d, the seam "
+                     "%d): nothing below would be measuring a seam" % (cx, pw))
     else:
-        # the second display's last row is ITS origin plus its height, read
-        # off its own vid_ctx record: it is placed below the menu bar now
-        # (display 1 at y = 20 on this machine), so 199 - the origin-0 answer
-        # - was twenty rows short of the glass it has
+        # THE SECOND DISPLAY'S ROWS ARE ITS OWN VY.. VY+CH-1, read off
+        # vid_ctx. This said "starts at the virtual origin in y, so its last
+        # row is 199" - and in Right layout display 1 is at VY = 20, so its
+        # last VIRTUAL row is 219 and a frame ending at 209 is on the glass.
+        # The assertion was failing a window that was correctly placed.
         rec = S("vid_ctx") + os88geom.VID_CTX_SZ
-        oy = u16(m.read(rec + os88geom.VID_CTX_VY, 2))
-        last = oy + u16(m.read(rec + os88geom.VID_CTX_CH, 2)) - 1
-        print("      it ends at row %d; the CGA's last row is %d"
+        last = (u16(m.read(rec + os88geom.VID_CTX_VY, 2))
+                + u16(m.read(rec + os88geom.VID_CTX_CH, 2)) - 1)
+        print("      it ends at row %d; the CGA's last virtual row is %d"
               % (cy + ch - 1, last))
         if cy + ch - 1 > last:
             fails.append("dragged onto the CGA the frame ends at row %d, "
                          "past the display's last (%d)" % (cy + ch - 1, last))
-    n = both_diff(m, "dragged onto the CGA", (cx, cy + ch), soft=True)
+    both_diff(m, "dragged onto the CGA", (cx, cy + ch))
 
-    # THE CONTROL, and it is the only thing that can say whose those pixels
-    # are: drag a DISK WINDOW - the kernel's own, with no package in it -
-    # across the same seam and diff the same way. A package cannot produce
-    # what that leaves behind.
+    # THE CONTROL: a DISK WINDOW - the kernel's own, with no package in it -
+    # across the same seam, diffed the same way. It used to be the only
+    # thing this file could compare against, because both left pixels
+    # (684 here, 700 for the Calculator) and the assertion was "no worse than
+    # the kernel". Both were the same defect - a stale W_PKIND letting the
+    # drag cache replay a Hercules picture onto the CGA (SPEC.md 11.96.12,
+    # 11.100.4) - and both are an exact 0 now, like everything else here.
     print("\n-- the control: a kernel window over the same seam --")
     dw = [s for s in dispcp.win_list(m, S) if s != slot][-1]
     dx0, dy0, dw0, dh0 = dispcp.win_rect(m, S, dw)
@@ -264,21 +293,10 @@ with os88marty.launch("build/os8088-360.img", apps="build/apps360.img",
     os88marty.ui_done(m)
     dx1, dy1, dw1, dh1 = dispcp.win_rect(m, S, dw)
     print("   the Disk window is now at (%d,%d) %dx%d" % (dx1, dy1, dw1, dh1))
-    ctl = both_diff(m, "CONTROL: a Disk window dragged over the seam",
-                    (dx1, dy1 + dh1), soft=True)
-    # A DRAG ACROSS THE SEAM LEAVES PIXELS BEHIND, and it is the window
-    # manager's, not the package's: measured here, the kernel's OWN Disk
-    # window - which contains no package at all - leaves MORE of them than
-    # the Calculator does doing the same thing. So the assertion is
-    # comparative rather than zero: a package may not be worse at this than a
-    # window with nothing in it. Everything else in this file is still an
-    # exact 0, on both cards.
-    print("\n   the Calculator left %d, a kernel window left %d"
-          % (n[1], ctl[1]))
-    if n[1] > ctl[1]:
-        fails.append("dragged over the seam the Calculator left %d pixels "
-                     "where a kernel window leaves %d - the residue is the "
-                     "package's, not the window manager's" % (n[1], ctl[1]))
+    if dx1 < pw:
+        fails.append("the Disk window did not cross the seam")
+    both_diff(m, "CONTROL: a Disk window dragged over the seam",
+              (dx1, dy1 + dh1))
 
 print()
 if fails:

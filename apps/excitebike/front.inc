@@ -63,7 +63,7 @@ xb_frontpick:
 
 xb_frontgeom:
     mov bx, [xb_win]
-    call OSAPI_WM_DISPLAY
+    OS88_WM_DISPLAY
     mov byte [xb_frontcolor], 0
     cmp dh, 1
     jbe .mono

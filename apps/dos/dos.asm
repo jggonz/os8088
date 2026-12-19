@@ -6933,13 +6933,17 @@ dos_tty:
     call word [cs:dos_hkv + DHK_TTY]
     jnc .out
 .rom:
-    mov ah, 0x0E                    ; the machine's own screen: inside the
-    mov bx, 0x0007                  ; bracket that is what the program sees,
-    int 0x10                        ; and outside it there is no mode for an
-.out:                               ; int 10h to write to at all
-    pop bx
-    pop ax
-    ret
+    push bp                         ; **THE IBM ROM DESTROYS BP** when the
+    mov ah, 0x0E                    ; teletype SCROLLS (SPEC.md 96.7.5,
+    mov bx, 0x0007                  ; FIELD-NOTES 74): the 5150's and the
+    int 0x10                        ; XT's VIDEO_IO saves every register but
+    pop bp                          ; BP, and AH=06h spends it. Every INT 21h
+.out:                               ; console door reaches here with BP = the
+    pop bx                          ; gate's frame, so the first scroll sent
+    pop ax                          ; `.ok` through garbage. The machine's own
+    ret                             ; screen: inside the bracket that is what
+                                    ; the program sees, and outside it there
+                                    ; is no mode for an int 10h to write to
 %endif                              ; DOS_EXTCORE
 
 ; =============================================================================

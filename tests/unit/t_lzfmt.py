@@ -357,6 +357,94 @@ def mirrors():
     return out
 
 
+def deep_parse(name, data):
+    """SPEC.md 20.12.7.6: LZB's FRONTIER parse (lzb_compress's `deep`, what
+    os88pkg's --part-deep asks for) writes the same format - so the same
+    decoder must give the bytes back, the stream must need no margin, and no
+    match may be one the kernel's decoder cannot count or reach.
+
+    The decoder is the judge: `lzb_decompress` refuses an offset past the
+    output and a length past a word, and it is the reference the kernel
+    copies. Three depths, because a walk cut short and a walk run to the
+    end take different paths through Frontier.at: 1 stops at the first step
+    above the dense keys, LZB_DEEP is the shipped figure, and the last is
+    longer than any chain here."""
+    fails = []
+    for deep in (1, os88lz.LZB_DEEP, 1 << 30):
+        tag = "%s/lzb deep %d" % (name, deep)
+        try:
+            z = os88lz.lzb_compress(data, deep=deep)
+            back = os88lz.lzb_decompress(z, len(data))
+        except Exception as e:                            # noqa: BLE001
+            fails.append("%s: raised %s" % (tag, e))
+            continue
+        if back != data:
+            fails.append("%s: round trip differs (%d -> %d -> %d bytes)"
+                         % (tag, len(data), len(z), len(back)))
+        elif data and os88lz.in_place_margin(data, os88lz.LZB, packed=z):
+            fails.append("%s: the stream needs an in-place margin" % tag)
+    if not fails and len(data) > 64:
+        # ...and the point of it: with the walk unbounded it is never a BIT
+        # worse than the parse it replaces. Bytes can differ by the cut, so
+        # the comparison allows the tail's own granule and no more.
+        a = len(os88lz.lzb_compress(data))
+        b = len(os88lz.lzb_compress(data, deep=1 << 30))
+        if b > a + 2:
+            fails.append("%s: the frontier parse packs %d bytes, the parse "
+                         "it replaces %d" % (name, b, a))
+    return fails
+
+
+def dictionary():
+    """SPEC.md 20.12.7.7, 20.13.3: an LZB stream packed against a PRESET
+    DICTIONARY decodes with it in front and to the same bytes, needs no
+    margin, takes matches out of the dictionary (it packs smaller), and
+    refuses to decode without it (an offset past what was produced: the
+    kernel's refusal) - and a stream packed with NO dictionary decodes the
+    same with one in front, which is why a caller may hold one for any row.
+    A dictionary of 70KB tests the reach: no match goes further back than
+    65,535, so the decoder never refuses one."""
+    fails = []
+    x, d = 77, bytearray()
+    while len(d) < 70000:
+        x = (x * 1103515245 + 12345) & 0x7FFFFFFF
+        d += bytes(((x >> 16) & 0x1F,)) * (1 + (x >> 8) % 3)
+    d = bytes(d)
+    src = d[:3000] + half_text(4000) + d[-5000:] + d[30000:31000]
+    for deep in (0, os88lz.LZB_DEEP):
+        tag = "dictionary/deep %d" % deep
+        try:
+            z = os88lz.compress(src, os88lz.LZB, deep=deep, prefix=d)
+            back = os88lz.decompress(z, os88lz.LZB, len(src), prefix=d)
+        except Exception as e:                            # noqa: BLE001
+            fails.append("%s: raised %s" % (tag, e))
+            continue
+        if back != src:
+            fails.append("%s: round trip differs" % tag)
+        if os88lz.in_place_margin(src, os88lz.LZB, packed=z):
+            fails.append("%s: the stream needs an in-place margin" % tag)
+        z0 = os88lz.compress(src, os88lz.LZB, deep=deep)
+        if len(z) >= len(z0):
+            fails.append("%s: %d bytes against %d without it: no match came "
+                         "out of the dictionary" % (tag, len(z), len(z0)))
+        try:
+            os88lz.lzb_decompress(z, len(src))
+            fails.append("%s: decoded WITHOUT its dictionary" % tag)
+        except ValueError:
+            pass
+        if os88lz.lzb_decompress(z0, len(src), prefix=d) != src:
+            fails.append("%s: a stream with no dictionary decodes otherwise "
+                         "with one in front" % tag)
+    for bad in ({"filt": True}, {"fmt": os88lz.LZ4}):
+        kw = dict({"fmt": os88lz.LZB}, **bad)
+        try:
+            os88lz.compress(src, kw.pop("fmt"), prefix=d, **kw)
+            fails.append("dictionary: compress took %s with a prefix" % bad)
+        except ValueError:
+            pass
+    return fails
+
+
 def main():
     fails = []
     worst = 0
@@ -389,6 +477,7 @@ def main():
                     fails.append("%s/%s: in-place margin %d exceeds the %d "
                                  "the loader reserves"
                                  % (name, os88lz.NAMES[fmt], m, MARGIN_MAX))
+        fails += deep_parse(name, data)
 
     # --- the CZ container, and the file the feature is for -----------------
     beverly = os.path.join(ROOT, "apps", "tracker", "beverly.mod")
@@ -423,6 +512,7 @@ def main():
         fails.append("a refused cz_wrap did not return the input unchanged")
 
     fails += big_lzb()
+    fails += dictionary()
     fails += filtered()
     fails += escape_reserved()
     fails += lengths()

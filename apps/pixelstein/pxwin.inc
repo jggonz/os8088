@@ -228,7 +228,7 @@ px_geom_win:
     mov [px_ch], dx
 .hidden:
     mov bx, [px_win]
-    call OSAPI_WM_DISPLAY           ; ...ABOUT THE DISPLAY WE ARE ON
+    OS88_WM_DISPLAY                 ; ...ABOUT THE DISPLAY WE ARE ON
     mov [px_bpp], dh
     mov ax, [px_cx]
     add ax, 7

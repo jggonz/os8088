@@ -645,8 +645,9 @@ pt_entry:
 ; -----------------------------------------------------------------------------
 ; pt_screen - EVERY FACT THIS PROGRAM TAKES FROM THE ADAPTER, in one place
 ; out: [pt_scrw]/[pt_scrh]/[pt_dockr]/[pt_mono]/[pt_ncol] and the canvas maxima
-;      [pt_cwmax]/[pt_chmax]; AX = pt_cwmax, CX = pt_chmax on the way out, for
-;      pt_geom which carries on from here. Clobbers AX, BX, CX, DX.
+;      [pt_cwmax]/[pt_chmax]; AX = pt_cwmax, CX = pt_chmax and DL = the
+;      adapter's VID_* kind on the way out, for pt_geom which carries on from
+;      here (SPEC.md 42.6.8 reads DL). Clobbers AX, BX, CX, DX.
 ;
 ; **IT IS SPLIT OUT BECAUSE IT HAS TO BE RE-RUNNABLE and the rest of pt_geom
 ; must not be.** Below this point pt_geom claims memory, picks a starting
@@ -670,7 +671,11 @@ pt_screen:
     jz .prim                        ; caller's comes back                        ; no window yet (pt_geom, at launch): the
                                     ; primary is where one is about to be born
     call OSAPI_WM_DISPLAY           ; **THE DISPLAY THIS WINDOW IS ON**, not
-    jmp short .got                  ; the primary (SPEC.md 39.16.4). The two
+    jnc .got                        ; the primary (SPEC.md 39.16.4). The two
+    mov dh, 4                       ; (CF = 1: one bit, but the frame reaches a
+    jmp short .got                  ; colour display too - COLOUR, SPEC.md
+                                    ; 39.16.4.4 and 42.23; the size stays the
+                                    ; restrictive display's)
 .prim:                              ; agree on every one-display machine; they
     call OSAPI_VIDEO                ; part the moment somebody drags us onto
     mov si, MBAR_H                  ; the other card, and this handler fires on
@@ -717,6 +722,7 @@ pt_screen:
     mov [pt_cwmax], ax
     pop bx
     ret
+
 
 ; -----------------------------------------------------------------------------
 ; pt_onresize - OSAPI_WM_ONRESIZE (SPEC.md 11.98): the ADAPTER moved under us
@@ -802,6 +808,25 @@ pt_geom:
     jle .dw_ok
     mov ax, [pt_cwmax]
 .dw_ok:
+    ; --- ...AND ON A CGA THAT IS THE ZOOMED ONE (SPEC.md 42.6.8). The kernel
+    ; opens a resizable window there at the standard state (SPEC.md 11.95),
+    ; at its first show - after this proc has claimed. Sized for the window
+    ; we ask for, the zoom's grow claimed a second canvas ABOVE the table and
+    ; freed the first: a 6.5KB hole under two pinned claims on every fresh
+    ; open of the 128KB CGA machine, which has no compactor. Sized for the
+    ; zoom, the grow is in place. DL is the kind out of pt_screen, kept by
+    ; pt_fmtpick. The zoom's frame runs from MBAR_H to one row short of the
+    ; dock (wm_zoom) where a fresh one runs from PT_WIN_Y to the dock, so its
+    ; canvas is [pt_chband] + 3 - EXACTLY, because one row more can cross a
+    ; granule (it did: 9KB against the zoom's own 8.5KB). No [pt_chmax]
+    ; clamp: the dock is above the screen's bottom, so this is below it
+    cmp dl, VID_CGA                 ; the kernel's own test (wm_show_b)
+    jne .dh_def
+    mov ax, [pt_cwmax]              ; the whole width...
+    mov dx, [pt_chband]
+    add dx, PT_WIN_Y - MBAR_H - 1   ; ...and the whole band
+    jmp short .dh_ok
+.dh_def:
     mov dx, PT_CH_DEF
     cmp dx, [pt_chband]
     jle .dh_ok

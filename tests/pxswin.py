@@ -51,8 +51,9 @@ THREE LEGS ON THREE MACHINES, because no one emulator has all three facts:
       Mode X class) and colour on the glass - and dragged onto the Hercules
       again it is WIN1 with the Hercules set, px_s_colmono greying the item;
       wholly on the VGA it went out PLANAR (px_nbp), and (m5b) dragged to
-      STRADDLE the seam it is the restrictive card's (SPEC.md 39.16.4.2) -
-      WIN1, no BLIT4 and no BLITP on a forced frame.
+      STRADDLE the seam it stays COLOUR (SPEC.md 39.16.4.4.1, OS88_WM_DISPLAY):
+      WIN4, the planar blit refused at the seam and the band out in BLIT4
+      rows, no BLITP, on a forced frame.
       (m1) also counts EVERY string that is or can become a menu item (read
       off the source) against MENU_MAXCH; (m4) holds the UNPOKED 8086 on the
       Hercules to px_s_colmono - the display's fact comes before the price
@@ -716,11 +717,15 @@ def marty_leg(a):
         check(n >= 4 and bad == 0, "(m5) ...the glass is the shadow through the table")
         check(g.word("px_nbp") > 0, "(m5) ...wholly on the VGA and unobscured, it went "
               "out PLANAR (px_nbp %d, OSAPI_GFX_BLITP)" % g.word("px_nbp"))
-        # --- (m5b) STRADDLING the seam: the RESTRICTIVE card's, so WIN1 ---------
-        # SPEC.md 39.16.4.2: a straddling window's display is the restrictive
-        # card's - the Hercules here - so the window is WIN1 and BLITP is never
-        # asked. (BLITP's own straddle refusal is therefore not reachable on
-        # the one two-card pair this tree hosts: a VGA beside a Hercules.)
+        # --- (m5b) STRADDLING the seam: COLOUR, so WIN4 through BLIT4 ---------
+        # The restrictive card (SPEC.md 39.16.4.2) is the Hercules here, and
+        # it still sizes the window - but OSAPI_WM_DISPLAY's CF says the frame
+        # reaches the VGA too (39.16.4.4), and Pixelstein takes it through
+        # OS88_WM_DISPLAY: px_bpp 4 and WIN4. BLITP refuses the band across
+        # the seam (5.4.3), and the refusal's BLIT4 rows draw it - reduced by
+        # the kernel on the Hercules half. Until 39.16.4.4.1 this leg read
+        # WIN1 with no BLIT4 and no BLITP; it is the leg that goes red if the
+        # adoption is taken out.
         drag_to(ui, g, 200, 40)          # the band 200..711: 72 px over
         os88marty.settle(m)
         g.force()
@@ -735,10 +740,10 @@ def marty_leg(a):
         print("   straddling at band x %d: display %d bpp, backend %s, %d BLIT4, %d BLITP "
               "on a forced frame" % (bx, g.byte("px_bpp"), pxslib.PXB.get(g.byte("px_back")),
                                      d4, dp))
-        check(bx < 640 < bx + 512 and g.byte("px_bpp") == 1 and g.byte("px_back") == WIN1
-              and d4 == 0 and dp == 0,
-              "(m5b) a window STRADDLING the seam is the restrictive card's (SPEC.md "
-              "39.16.4.2): WIN1, no BLIT4 and no BLITP")
+        check(bx < 640 < bx + 512 and g.byte("px_bpp") == 4 and g.byte("px_back") == WIN4
+              and d4 > 0 and dp == 0,
+              "(m5b) a window STRADDLING a colour seam stays colour (SPEC.md "
+              "39.16.4.4.1): WIN4, out in BLIT4 rows, no BLITP")
         drag_to(ui, g, 64, 40)           # wholly on the VGA again
         os88marty.settle(m)
         g.force()

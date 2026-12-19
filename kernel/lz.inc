@@ -131,11 +131,13 @@ section .cold
 ; lz_decomp_x - expand one compressed block
 ;
 ; in:  DS:SI = the compressed bytes, T word first
-;      ES:0  = the destination, and DI = 0. **DI MUST BE ZERO**: the offset
-;              bound below reads "no match may reach back further than we have
-;              produced" only when production started at 0. Every caller in the
-;              tree hands over a claim's base, so this costs nothing and saves
-;              an instruction in the hottest test in the routine.
+;      ES:DI = the destination. ES:0 .. DI-1 is a PRESET DICTIONARY (SPEC.md
+;              20.13.3, 20.12.7.7): the offset bound below is against DI, so it
+;              reads "no match may reach back below ES:0" - "no further than we
+;              have produced" when DI = 0, which is every caller but the
+;              dictionary's, and those DI bytes behind the first one written
+;              otherwise. A FILTERED stream is decoded with DI = 0 (the
+;              inverse below runs over ES:0 .. the end).
 ;      CX    = compressed bytes, 1..0xFFFF - and AH:CX, 24 bits, when AL
 ;              bit 7 is set (SPEC.md 20.13.3). Without the bit AH is NOT an
 ;              input: this is the published cell's door, and a caller written
@@ -235,8 +237,6 @@ lz_decomp_big:
     push ds                     ; both segments are the caller's and both come
     push bp                     ; back: the match copies below swap DS to ES
     cld
-    or di, di
-    jnz .early                  ; the precondition, checked rather than assumed
 %ifdef KERN_MEGA
     push ax                     ; kern_mega: an OUTPUT in a pool selector - an
     mov ax, es                  ; OS88_HIGHMEM claim or an OS88_HIGH region,
@@ -296,8 +296,8 @@ lz_decomp_big:
     jb .early                   ; ...or one that begins inside its own T word
 .far:
 %ifdef KHP_LZ
-    push di                     ; LZ_F_D0 = DI = 0, which lz_lz4's lz_arm
-                                ; sets again and lz_lzb never reads
+    push di                     ; LZ_F_D0 = DI, which lz_lz4's lz_arm sets
+                                ; again and lz_lzb never reads
 %endif
     push bx                     ; LZ_F_REMH: the expected output, high...
     push dx                     ; LZ_F_REM: ...and low
@@ -307,8 +307,10 @@ lz_decomp_big:
     shr bp, 1                   ; so a byte), and BP = R, the rest
     push ax                     ; LZ_F_K, in the high byte
     push bp                     ; LZ_F_R
-    push di                     ; LZ_F_BUMP = 0 - nothing has crossed yet
-    push di                     ; LZ_F_TSI = 0, so the first symbol goes
+    xor bp, bp                  ; (BP is spent: R is on the stack, and DI may
+                                ; be a dictionary's length, not 0)
+    push bp                     ; LZ_F_BUMP = 0 - nothing has crossed yet
+    push bp                     ; LZ_F_TSI = 0, so the first symbol goes
     mov bp, sp                  ; straight to lz_at and the checkpoint is armed
                                 ; there. AL is the format, and BP the frame -
                                 ; SS, not DS, which is its point
@@ -697,7 +699,7 @@ lz_tail:
 lz_lz4:
 %ifdef KHP_LZ
     xor cx, cx                  ; CH = 0, the loop's invariant
-    call lz_arm                 ; DX = the budget (D0 = DI = 0)
+    call lz_arm                 ; DX = the budget (D0 = DI)
 .fast:
     mov bp, [bp+LZ_F_TSI]       ; BP = the checkpoint, until a slow path
 %endif
@@ -969,7 +971,7 @@ lz_len:
 %endif
 lz_lzb:
 %ifdef KHP_LZ
-    call lz_arm                 ; the budget (D0 = DI = 0), as lz_lz4 has it -
+    call lz_arm                 ; the budget (D0 = DI), as lz_lz4 has it -
     mov bx, dx                  ; but in BX, because DL is the tag byte
 %endif
     mov dl, 0x80                ; the guard alone: the first read refills
