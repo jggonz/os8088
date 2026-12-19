@@ -883,9 +883,9 @@
   "sources": [
    "apps/muswire"
   ],
-  "stamped": "e75ad2694",
+  "stamped": "51f31f115",
   "strings": "3f6b55cb8d5be806",
-  "why": "Music Wire is a Wire app with its own player (SPEC 147.9-147.11): Getting Music Wire, Playing a song, the transport, Space, the player's LCD and messages rewritten; the RAM disk and Play in Tracker gone"
+  "why": "an XT pauses the song before Download...'s chooser (147.11): one sentence in Playing a song"
  },
  "NET_DRV": {
   "sources": [
