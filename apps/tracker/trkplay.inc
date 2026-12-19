@@ -1034,6 +1034,8 @@ mp_sub:
     pop bx
     ret
 
+%ifndef TRK_STREAM_ONLY             ; the pattern view's, through trkui.inc's
+                                    ; hex digits: not a player-only includer's
 ; =============================================================================
 ; mp_cell2txt - in AL = row 0..63, AH = channel 0..3, DI = pattern number;
 ; fills mp_celltxt with 'C-2 01 A0F' + NUL. CF=1 no module / out of range.
@@ -1135,6 +1137,7 @@ mp_cell2txt:
 .no:
     stc
     ret
+%endif
 
 ; mp_pfind - AX = period -> BX = note index 0..35 (first entry <= period;
 ; nonstandard periods match nearest below, per the ft2 loader)
@@ -2595,3 +2598,41 @@ mpe_song:   db 'Bad song data', 0
     TRKBUF mp_chans, MP_CHSZ * 4    ; the four channel records
     TRKBUF mp_mixbuf, MP_CHUNK * 2  ; 16-bit accumulator
     TRKBUF mp_voltab, MP_VROWS * 256    ; vt[row-1][byte] = (int8)byte * vol >> 6
+
+; =============================================================================
+; MP_REBASE - THE BLOB MOVED BY AX PARAGRAPHS (a real-mode kernel's heap
+; compactor, SPEC.md 66): every word the replayer reads it through is the
+; blob's base plus a constant, so each gets AX added - [mp_blobseg], the 31
+; sample windows, the four channels' playing windows (0 = playing nothing,
+; and left alone) and the eight pattern windows. A MACRO and not a proc so
+; Tracker's trk_reloc, whose body this was, assembles to the same bytes, and
+; a second includer's relocation proc (Music Wire, SPEC.md 147.11) reads the
+; same list. in: AX = the delta; clobbers CX, SI. Under kern_mega's
+; protected mode a move is a rebase and no proc is called at all.
+; =============================================================================
+%macro MP_REBASE 0
+    add [mp_blobseg], ax
+    mov si, mp_smptab
+    mov cx, 31
+%%smp:
+    add [si+MS_SEG], ax
+    add si, MS_SZ
+    loop %%smp
+    mov si, mp_chans
+    mov cx, 4
+%%ch:
+    cmp word [si+MP_SEG], 0     ; 0 = this channel is playing NOTHING, and it
+    je %%chnext                  ; is not a base to be adjusted - adding the
+    add [si+MP_SEG], ax         ; delta to it invents an address out of
+%%chnext:                        ; nowhere. Found by tests/trackmove.py on a
+    add si, MP_CHSZ             ; machine with no sound card, where all four
+    loop %%ch                    ; channels sit at 0 and every one of them came
+                                ; out pointing outside the module
+    mov si, mp_pwin
+    mov cl, 8                   ; (CH = 0: the loop above ran CX out)
+%%pw:
+    add [si], ax                ; all eight, the unused ones too: those are
+    inc si                      ; never read (a pattern is < [mp_npat])
+    inc si
+    loop %%pw
+%endmacro

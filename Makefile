@@ -10230,7 +10230,10 @@ $(BUILD)/recorder.o88: $(BUILD)/recorder.bin tools/os88pkg.py $(PKGZSTAMP)
 # with OSAPI_FILE_READ, whose destination advances by SEGMENT (SPEC.md
 # 18.4.1) - which is the only reason a 116KB module fits in one call. Three
 # sources, one binary.
-$(BUILD)/tracker.bin: apps/tracker/tracker.asm apps/tracker/trkplay.inc \
+# Tracker's ring stream, three includes it shares with Music Wire (SPEC.md
+# 147.11): apps/tracker/trkring.inc's header says who supplies what
+TRKSTRM := apps/tracker/trkring.inc apps/tracker/trkstream.inc apps/tracker/trkfeed.inc
+$(BUILD)/tracker.bin: apps/tracker/tracker.asm apps/tracker/trkplay.inc $(TRKSTRM) \
                       apps/tracker/trkui.inc apps/tracker/trktxt.inc \
                       apps/tracker/trkwin.inc apps/tracker/trklist.inc \
                       apps/tracker/trkspk.inc apps/os88spk.inc \
@@ -10248,7 +10251,7 @@ $(BUILD)/tracker.o88: $(BUILD)/tracker.bin tools/os88pkg.py $(PKGZSTAMP)
 # built with the finer tables it replaced (-DTRK_VSH=1: 33 levels, 8,192
 # bytes; -DTRK_VSH=0: 65, 16,384) and BEVERLY.MOD, so a tester who hears a
 # difference can show it. The two variants' titles say which they are.
-TRKVOL_SRC := apps/tracker/tracker.asm apps/tracker/trkplay.inc \
+TRKVOL_SRC := apps/tracker/tracker.asm apps/tracker/trkplay.inc $(TRKSTRM) \
               apps/tracker/trkui.inc apps/tracker/trktxt.inc \
               apps/tracker/trkwin.inc apps/tracker/trklist.inc \
               apps/tracker/trkspk.inc apps/os88spk.inc apps/os88spkfx.inc \
@@ -15401,7 +15404,7 @@ zscreens: $(BUILD)/stories.stamp
 # The disk carries BEVERLY.MOD because a log of a player with nothing to play
 # is a log of an idle machine. It must NOT be write-protected: W writes
 # TRKLOG.TXT back to it, which is the point (docs/TESTING.md).
-TRKLOGSRC := apps/tracker/tracker.asm apps/tracker/trkplay.inc \
+TRKLOGSRC := apps/tracker/tracker.asm apps/tracker/trkplay.inc $(TRKSTRM) \
              apps/tracker/trkui.inc apps/tracker/trktxt.inc \
              apps/tracker/trkwin.inc apps/tracker/trklist.inc apps/tracker/trkspk.inc \
              apps/os88spk.inc apps/os88spkfx.inc apps/os88spkfx_t.inc apps/os88ui.inc tests/trklog.inc
@@ -15442,7 +15445,7 @@ $(BUILD)/trklog360.img: $(BUILD)/trklog.o88 apps/tracker/beverly.mod tools/os88d
 # than an 8088 to draw the grid at all, which is docs/TESTING.md's first
 # legitimate QEMU case. BEVERLY.MOD rides along because a scroll gate with
 # nothing playing has nothing to scroll.
-TRKSCRLSRC := apps/tracker/tracker.asm apps/tracker/trkplay.inc \
+TRKSCRLSRC := apps/tracker/tracker.asm apps/tracker/trkplay.inc $(TRKSTRM) \
               apps/tracker/trkui.inc apps/tracker/trktxt.inc \
              apps/tracker/trkwin.inc apps/tracker/trklist.inc apps/tracker/trkspk.inc \
              apps/os88spk.inc apps/os88spkfx.inc apps/os88spkfx_t.inc apps/os88ui.inc tests/trkscrl.inc
@@ -17881,7 +17884,7 @@ $(MEGAAPPDIR)/waverack.bin: $(WAVERACK_SRC) apps/os88mega.inc | $(BUILD)
 $(MEGAAPPDIR)/waverack.o88: $(MEGAAPPDIR)/waverack.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(MEGAAPPDIR)/waverack.bin -o $@
 
-$(MEGAAPPDIR)/tracker.bin: apps/tracker/tracker.asm apps/tracker/trkplay.inc \
+$(MEGAAPPDIR)/tracker.bin: apps/tracker/tracker.asm apps/tracker/trkplay.inc $(TRKSTRM) \
                            apps/tracker/trkui.inc apps/tracker/trktxt.inc \
                            apps/tracker/trkwin.inc apps/tracker/trklist.inc \
                            apps/tracker/trkspk.inc apps/os88spk.inc \
