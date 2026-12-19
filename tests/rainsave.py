@@ -87,18 +87,6 @@ def stop(m):
         pass                                    # the next start says so
 
 
-def full_saver(image):
-    """SPEC.md 79.5.15: the 360KB system disks carry the FIVE-mode SAVER.DRV
-    and this row runs all eight, so it boots a scratch copy of the disk with
-    the full build/saver.drv put back (os88fat.swapped_copy)."""
-    import tempfile
-    import os88fat
-    return os88fat.swapped_copy(image, "SAVER.DRV",
-                                os.path.join(os.path.dirname(os.path.abspath(
-                                    __file__)), "..", "build", "saver.drv"),
-                                tempfile.mkdtemp(prefix="fullsaver"))
-
-
 def run(a, machine, card, strip):
     bad = 0
     with os88marty.launch(a.image, apps=a.apps, machine=machine, boot=False,
@@ -147,7 +135,6 @@ def main():
     ap.add_argument("--image", default="build/os8088-360.img")
     ap.add_argument("--apps", default="build/apps360.img")
     a = ap.parse_args()
-    a.image = full_saver(a.image)        # SPEC.md 79.5.15: all eight modes
     os.chdir(ROOT)
     bad = run(a, "os8088_5150_cga_gla", "cga", False)
     bad += run(a, "os8088_5150_herc_gla", "herc", True)

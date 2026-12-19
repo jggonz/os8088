@@ -90,15 +90,8 @@ SS_M_COFFEE equ 16
 SS_M_RAIN   equ 32
 SS_M_WIND   equ 64
 SS_M_MATRIX equ 128
-SS_M_ALL    equ 255             ; kernel/blank.inc's mask and count, mirrored
-SS_NMODE    equ 8               ; (t_mirror)...
-%ifdef SV_NORAIN                ; ...and THIS build's: the 360KB one (SPEC.md
-SV_M_ALL    equ 31              ; 79.5.15) has the five modes before 79.5.13-14.
-SV_NMODE    equ 5               ; A SYSTEM.CFG ticking rain is masked to these
-%else                           ; by sv_pick's `and`, and none ticked falls back
-SV_M_ALL    equ SS_M_ALL        ; to the cube - the kernel's mask stays all
-SV_NMODE    equ SS_NMODE        ; eight, so a disk swap between builds loses no
-%endif                          ; setting
+SS_M_ALL    equ 255
+SS_NMODE    equ 8
 
 ; --- the modes, as an index rather than a bit --------------------------------
 SV_CUBE     equ 0
@@ -231,7 +224,7 @@ sv_do_frame:
     jb .draw
     mov bx, [sv_pub]            ; ONE mode ticked: leave it alone (79.5.3).
     mov al, [es:bx + SS_P_MODES]    ; `Change every` is how often to change to
-    and al, SV_M_ALL            ; a DIFFERENT mode, and with one ticked there
+    and al, SS_M_ALL            ; a DIFFERENT mode, and with one ticked there
     mov ah, al                  ; is none: the pick would land on the same
     dec ah                      ; is none: the pick would land on the same
     test al, ah                 ; mode and re-init it, which clears the screen
@@ -443,7 +436,7 @@ sv_do_stop:
 sv_pick:
     mov bx, [sv_pub]            ; DL = ticked modes, masked to known bits
     mov dl, [es:bx + SS_P_MODES]
-    and dl, SV_M_ALL
+    and dl, SS_M_ALL
     jz .fb
     mov al, [sv_mode]           ; never repeat the running mode when another
     cmp al, SV_NONE             ; is ticked (SPEC.md 79.5)
@@ -477,7 +470,7 @@ sv_pick:
     jmp short .got
 .nx:
     inc al
-    cmp al, SV_NMODE
+    cmp al, SS_NMODE
     jb .walk
 .fb:
     xor al, al
@@ -801,10 +794,8 @@ sv_ry:      db 0
 %include "svshape.inc"
 %include "svfish.inc"
 %include "svcoffee.inc"
-%ifndef SV_NORAIN
 %include "svrain.inc"           ; rain, and wind and rain (79.5.13)
 %include "svmatrix.inc"         ; digital rain (79.5.14)
-%endif
 ; The two shared SOURCE includes (SPEC.md 20.5.1). They come BEFORE svcfg.inc
 ; and not at the end of the file, which is what that file's own header asks
 ; for: the rule there is about a PACKAGE, whose header and OS88_ICON16 block
@@ -844,14 +835,10 @@ sv_ry:      db 0
 ; =============================================================================
 
 sv_initp:   dw sv_cube_init, sv_star_init, sv_shape_init, sv_fish_init, sv_coffee_init
-%ifndef SV_NORAIN
             dw sv_rain_init, sv_wind_init, sv_matrix_init
-%endif
 sv_stepp:   dw sv_cube_step, sv_star_step, sv_shape_step, sv_fish_step, sv_coffee_step
-%ifndef SV_NORAIN
             dw sv_rn_step, sv_rn_step, sv_matrix_step
-%endif
-%if ($ - sv_stepp) / 2 != SV_NMODE || (sv_stepp - sv_initp) / 2 != SV_NMODE
+%if ($ - sv_stepp) / 2 != SS_NMODE || (sv_stepp - sv_initp) / 2 != SS_NMODE
  %error "saver: sv_initp and sv_stepp need one entry a mode"
 %endif
 
@@ -887,7 +874,6 @@ sv_inks:
     db CBLACK, CWHITE,   CLGRAY,    CWHITE
     db CBLACK, CWHITE,   CLCYAN,    CYELLOW     ; coffee: chrome machines, mugs
     db CBLACK, CWHITE,   CWHITE,    CWHITE      ; 1bpp: solid white (no dither on 1px steam)
-%ifndef SV_NORAIN
     db CBLACK, CLCYAN,   CLBLUE,    CWHITE      ; rain: middle, far, near
     db CBLACK, CWHITE,   CWHITE,    CWHITE      ; ...one-pixel streaks: never
                                                 ; a dither (svstars.inc)
@@ -896,8 +882,7 @@ sv_inks:
     db CBLACK, CLGREEN,  CGREEN,    CWHITE      ; digital rain: trail, fade, head
     db CBLACK, CWHITE,   CWHITE,    CWHITE      ; ...the 1bpp head is an INVERTED
                                                 ; cell, in the band (svmatrix.inc)
-%endif
-%if $ - sv_inks != SV_NMODE * 8
+%if $ - sv_inks != SS_NMODE * 8
  %error "saver: sv_inks needs eight bytes a mode"
 %endif
 
@@ -965,9 +950,7 @@ sv_monoff:  db 0                ; 0 or 4: sv_inks' column (SPEC.md 39.4)
 sv_bink:    db 0                ; pen ink for sv_bnd_put
 sv_hlim:    dw 0                ; SPEC.md 79.5.10: one past last column, or 0
 sv_cf_vseg: dw 0                ; SPEC.md 79.5.12: SYSTEM\COFFEE.VGA claim, or 0
-%ifndef SV_NORAIN
 sv_lseed:   dw 0                ; the new modes' own generator (sv_lrn)
-%endif
 sv_mode:    db SV_NONE
 sv_ival:    db SV_FTICK         ; ticks between frames, the mode's to raise
 sv_due:     dw 0                ; ...and the next one's deadline
@@ -1017,14 +1000,12 @@ absolute sv_union
 absolute sv_union
     SV_COFFEE_STATE
     times sv_un_end - $ resb 1
-%ifndef SV_NORAIN
 absolute sv_union
     SV_RAIN_STATE
     times sv_un_end - $ resb 1
 absolute sv_union
     SV_MATRIX_STATE
     times sv_un_end - $ resb 1
-%endif
 
 ; ...and the pairs that are read or written as one (driver size pass 1)
 %if sv_cb - sv_ca != 1 || sv_ccy - sv_ccx != 2 || sv_hcy - sv_hcx != 2

@@ -24,8 +24,8 @@ every system disk carries (SPEC.md 118.2.3).
 
 `--alt PATH` (repeatable) adds ANOTHER build of a file named among the inputs
 - same 8.3 name, other bytes - as an alternate row right after that file's
-own (SPEC.md 118.2.4): the 360KB disks' five-mode SAVER.DRV and the 360KB
-Setup disk's CTRL.DRV without the Backup page. Either set of bytes is this
+own (SPEC.md 118.2.4): the 360KB Setup disk's CTRL.DRV without the Backup
+page. Either set of bytes is this
 release's. An alternate is not a file of its own: it is not counted in
 SC_MANN's walk, SC_MANKB or SC_NDRV.
 """

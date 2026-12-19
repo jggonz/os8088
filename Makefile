@@ -4460,20 +4460,18 @@ DRIVERS360 = $(if $(filter $(BUILD)/cdrom.drv,$(DRIVERS)),,$(error \
     DRIVERS360 filters $(BUILD)/cdrom.drv out of DRIVERS and it is not \
     there - SPEC.md 119.6.7's omission now matches nothing))$(filter-out \
     $(SYS360OMITDRV),$(DRIVERS))
-# THE TWO 360KB BUILDS (the owner's decision of 2026-12-19, when Rain, Wind
-# and Rain and Digital Rain (SPEC.md 79.5.13-14), the Backup page (31.17) and
-# The Wire's catalogs took setup-360.img to 707 clusters of 706): BOTH 360KB
-# system disks carry the five-mode SAVER.DRV (79.5.15), and the Setup disk
-# alone carries a CTRL.DRV without the Backup page (31.17.6), cut by
-# the $(BUILD)/cpnobak/ctrl.drv rule from a kernel the recipe proves is the shipped one byte
-# for byte. Only these two images: $(DRIVERS360) is every 360KB gate disk's
-# set too and stays the release's. System Check knows both as alternate bytes
-# (SPEC.md 118.2.4). kern_small has no Backup page and no CPNOBAK cut.
-SAVER360 := $(BUILD)/sv360/saver.drv
+# THE 360KB SETUP DISK'S CTRL.DRV (the owner's decision of 2026-12-19, when
+# the Backup page (SPEC.md 31.17), the rain savers (79.5.13-14) and The Wire's
+# catalogs took setup-360.img to 707 clusters of 706): that disk alone carries
+# a CTRL.DRV whose Backup page is a stub (31.17.6), cut by the
+# $(BUILD)/cpnobak/ctrl.drv rule from a kernel the recipe proves is the shipped
+# one byte for byte. Only that image: os8088-360.img keeps the page, and
+# $(DRIVERS360) stays every 360KB disk's set. System Check knows the cut as
+# alternate bytes (SPEC.md 118.2.4). kern_small has no Backup page and no
+# CPNOBAK cut.
 CPNOBAK360 := $(if $(KERN_SMALL)$(KERN_MEGA),,$(BUILD)/cpnobak/ctrl.drv)
-DRIVERS360SHIP = $(patsubst $(BUILD)/saver.drv,$(SAVER360),$(DRIVERS360))
-DRIVERS360SETUP = $(if $(CPNOBAK360),$(patsubst $(KMODDIR)/ctrl.drv,$(CPNOBAK360),$(DRIVERS360SHIP)),$(DRIVERS360SHIP))
-DRIVERS360FOR = $(if $(filter $@,$(SETUPIMG360)),$(DRIVERS360SETUP),$(DRIVERS360SHIP))
+DRIVERS360SETUP = $(if $(CPNOBAK360),$(patsubst $(KMODDIR)/ctrl.drv,$(CPNOBAK360),$(DRIVERS360)),$(DRIVERS360))
+DRIVERS360FOR = $(if $(filter $@,$(SETUPIMG360)),$(DRIVERS360SETUP),$(DRIVERS360))
 COREAPPSARGS360 := $(addprefix APPS:,$(CORE_TOOLS360)) \
                    $(addprefix GAMES:,$(CORE_GAMES360))
 # NO FACES at 360KB (SPEC.md 24.3.1.5): office360.img carries SYSTEM/FONTS
@@ -4570,18 +4568,18 @@ SYSWIMPARGS := $(addprefix SYSTEM:,$(SYSWIMP))
 # 360KB disk leaves CDROM.DRV off (SPEC.md 119.6.7). The files it leaves off
 # are still PREREQUISITES: the recipe reads them as --optional rows, so a
 # rebuilt XMEM.DRV or COLDHMA.SYS left the manifest describing the old one.
-# ...and the 360KB disks' OTHER BUILDS of two of them - the five-mode
-# SAVER.DRV and the Setup disk's CTRL.DRV without the Backup page - are
-# --alt rows (SPEC.md 118.2.4): either set of bytes is this release's, so a
-# hard disk installed from 360KB floppies is not called broken.
-$(BUILD)/syscheck_man.inc: $(KERNFILE) $(DRIVERS360) $(SYS360OMITDRV) $(SAVER360) $(CPNOBAK360) \
+# ...and the 360KB Setup disk's OTHER BUILD of one of them - its CTRL.DRV
+# without the Backup page - is an --alt row (SPEC.md 118.2.4): either set of
+# bytes is this release's, so a hard disk installed from it is not called
+# broken.
+$(BUILD)/syscheck_man.inc: $(KERNFILE) $(DRIVERS360) $(SYS360OMITDRV) $(CPNOBAK360) \
                            $(SYSAPPS) $(STIKAPPS) \
                            apps/syscheck/retired.txt tools/os88sysman.py \
                            tools/os88drv.py tools/os88mod.py tools/os88lz.py | $(BUILD)
 	python3 tools/os88sysman.py --kernel $(KERNFILE) \
 	        --retired apps/syscheck/retired.txt -o $@ \
 	        $(addprefix --optional ,$(SYS360OMITDRV)) \
-	        $(addprefix --alt ,$(filter $(SAVER360),$(DRIVERS360SHIP)) $(CPNOBAK360)) \
+	        $(addprefix --alt ,$(CPNOBAK360)) \
 	        $(DRIVERS) $(SYSAPPSARGS) $(STIKARGS)
 
 $(BUILD)/syscheck.bin: apps/syscheck/syscheck.asm apps/syscheck/scan.inc \
@@ -4873,28 +4871,6 @@ $(BUILD)/saver.bin: drivers/saver/saver.asm drivers/saver/svcube.inc \
 
 $(BUILD)/saver.drv: $(BUILD)/saver.bin tools/os88drv.py $(PKGZSTAMP)
 	$(OS88DRV) $(BUILD)/saver.bin -o $@
-
-# THE 360KB SAVER (SPEC.md 79.5.15): the same source with SV_NORAIN, so the
-# five modes before Rain, Wind and Rain and Digital Rain (79.5.13-14) - the
-# owner's decision of 2026-12-19, when those three took the 360KB system and
-# Setup disks past what they hold. Its own folder, because a disk names a
-# file by its basename and both builds are SAVER.DRV; the 360KB disks take
-# it in place of the full one (SYS360DRV below), and System Check's manifest
-# carries it as SAVER.DRV's alternate bytes (SPEC.md 118.2.4).
-$(BUILD)/sv360/saver.bin: drivers/saver/saver.asm drivers/saver/svcube.inc \
-                    drivers/saver/svstars.inc drivers/saver/svshape.inc \
-                    drivers/saver/svfish.inc drivers/saver/svcoffee.inc \
-                    drivers/saver/svcfg.inc \
-                    apps/wire/wiresin.inc drivers/os88drv.inc apps/os88api.inc \
-                    apps/os88ui.inc apps/os88gfx.inc $(BUILD)/saver.bin \
-                    | $(BUILD)
-	@mkdir -p $(dir $@)
-	$(NASM) -f bin -w+error $(SAVDEF) -DSV_NORAIN -I drivers/ -I apps/ \
-		-I drivers/saver/ -I apps/wire/ -o $@ drivers/saver/saver.asm
-	@echo "saver (360KB, five modes): $(call FILESIZE,$@) bytes"
-
-$(BUILD)/sv360/saver.drv: $(BUILD)/sv360/saver.bin tools/os88drv.py $(PKGZSTAMP)
-	$(OS88DRV) $< -o $@
 
 # Flying Coffee's optional 16-colour VGA sprite sheet (SPEC.md 79.5.12).
 # Transparent 'CZ' LZ4 container expanded on read by OSAPI_FILE_READ; rides
@@ -7385,7 +7361,7 @@ $(BUILD)/ftpapps.img: $(FTPDFILES) tools/os88disk.py
 # is what fails if this flag is lost, and autostart360.img below takes it too
 # because it is this disk plus four files.
 SYS360SPC := --spc 1
-$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360SHIP) $(CPNOBAK360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
+$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(CPNOBAK360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
 		$(DRIVERS360FOR) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINSTFOR) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \

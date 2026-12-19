@@ -62292,22 +62292,18 @@ passes `$(SYS360OMITDRV)`). The kernel's own absent-file path is the whole of
 the fallback: the Drivers page reports the missing file like any other driver's
 and a tick loads nothing, so §120.14's attach never runs.
 
-**Two files come off as smaller builds rather than off the disk**, by the
-owner's decision of 2026-12-19. Rain, Wind and Rain and Digital Rain
-(§79.5.13-14), the Backup page (§31.17) and The Wire's catalogs (§92.16) took
-`setup-360.img` to 707 clusters of 706:
-
-- **Both 360KB system disks** carry the five-mode `SAVER.DRV` (§79.5.15).
-- **`setup-360.img`** also carries a `CTRL.DRV` without the Backup page
-  (§31.17.6).
-
-The full builds stay on every other disk. The Makefile's `DRIVERS360SHIP` and
-`DRIVERS360SETUP` make the swap, for those two images alone.
+**One file comes off `setup-360.img` as a smaller build rather than off the
+disk**, by the owner's decision of 2026-12-19. Rain, Wind and Rain and Digital
+Rain (§79.5.13-14), the Backup page (§31.17) and The Wire's catalogs (§92.16)
+took that disk to 707 clusters of 706. It carries a `CTRL.DRV` without the
+Backup page (§31.17.6); every other disk, `os8088-360.img` included, carries the
+full one. The Makefile's `DRIVERS360SETUP` makes the swap, for that image
+alone. Both 360KB disks keep the full `SAVER.DRV`, rain savers included.
 
 | 512-byte clusters | before | after |
 |---|---|---|
-| `os8088-360.img` | 691 of 706, 15 free | **686 of 706, 20 free** (measured) |
-| `setup-360.img` | 707 of 706 (no build) | **700 of 706, 6 free** (measured) |
+| `os8088-360.img` | 691 of 706, 15 free | 691 of 706, 15 free (unchanged) |
+| `setup-360.img` | 707 of 706 (no build) | **705 of 706, 1 free** (measured) |
 
 #### 24.3.1.7 System Check and the DOS tools move to the utilities disk
 
@@ -76988,7 +76984,7 @@ EGA and Hercules show.
 
 **`setup-360.img` carries a `CTRL.DRV` whose Backup page says it is not
 there**, by the owner's decision of 2026-12-19. That disk was at 707 clusters
-of 706 (§79.5.15). Every other disk, `os8088-360.img` included, keeps the page.
+of 706 (§24.3.1.6). Every other disk, `os8088-360.img` included, keeps the page.
 
 **It cannot simply be a shorter module.** The resident kernel holds:
 
@@ -156011,40 +156007,6 @@ hand: the session ANIMATES and the widget still never arms, both transfers
 byte-exact. The negative control is §79.6.2's test jumped over: **both arms
 then read `fpg_on` 1**. The 125 -> 40 KB/s itself is the 286's to re-measure;
 QEMU prices a frame at nothing.
-
-#### 79.5.15 The 360KB build: five modes (`SV_NORAIN`)
-
-**The 360KB system and Setup disks carry the saver without §79.5.13 and
-§79.5.14**, by the owner's decision of 2026-12-19. Rain, Wind and Rain and
-Digital Rain took the packed driver from 6,505 to 8,951 bytes (5 clusters).
-Together with the Backup page (§31.17) and The Wire's catalogs (§92.16), that
-took `setup-360.img` to 707 clusters of its 706.
-
-`-DSV_NORAIN` builds `$(BUILD)/sv360/saver.drv` from the same source:
-
-- The driver's own count and mask, `SV_NMODE` = 5 and `SV_M_ALL` = 31. The
-  kernel's `SS_NMODE` and `SS_M_ALL` (8, 255) are still mirrored as they are.
-- `svrain.inc` and `svmatrix.inc`, their rows in `sv_initp`, `sv_stepp` and
-  `sv_inks`, their union blocks and `sv_lseed` are left out.
-- The settings window (§79.7) is the single column of five it was before
-  §79.5.13: a 150-row frame, the numbers at 74, the buttons at 112, a 220-pixel
-  hit width. The column-splitting instructions are assembled out rather than
-  steered round.
-
-Measured: a 6,535-byte packed file (9,504-byte image).
-
-**The mode bits stay compatible both ways.** The kernel's mask is still all
-eight bits (`kernel/blank.inc`). `sv_pick` and the lone-mode test AND the
-`SYSTEM.CFG` byte with `SV_M_ALL`, so a rain bit set by a full build is ignored
-here. If only rain bits are ticked, the pick falls back to the cube. The
-settings window seeds `sc_modes` with the whole byte, toggles only the five
-boxes it shows, and stores the whole byte back. A rain bit therefore survives a
-visit to a 360KB machine's panel, and the full build finds it again.
-
-The disk rule takes this build through `DRIVERS360SHIP`, on
-`os8088-360.img` and `setup-360.img` only. `$(DRIVERS360)` stays the release's
-set for every 360KB gate disk. System Check knows the file as alternate bytes
-(§118.2.4).
 
 ## 80. Live media — one bootable hard-disk image, a USB stick and a CD
 
@@ -246421,11 +246383,10 @@ for byte.
 
 #### 118.2.4 Alternate bytes
 
-A file can ship in two builds under one name. The 360KB system disks carry
-the five-mode `SAVER.DRV` (§79.5.15), and the 360KB Setup disk carries a
+A file can ship in two builds under one name. The 360KB Setup disk carries a
 `CTRL.DRV` without the Backup page (§31.17.6); every other system disk carries
-the full ones. An install copies the disk it was made from (§117.6), so a hard
-disk installed from 360KB floppies holds the 360KB builds, and both are this
+the full one. An install copies the disk it was made from (§117.6), so a hard
+disk installed from the 360KB Setup disk holds that build, and both are this
 release's bytes.
 
 `tools/os88sysman.py --alt PATH` writes such a build as an **alternate row**:
@@ -246433,7 +246394,7 @@ the same kind, folder and 8.3 name, its own size and sum, `SCF_ALT` (0x40) ORed
 into the folder byte, placed directly after the file's own row (after its
 earlier alternates, if any). The tool refuses an `--alt` whose name is not
 exactly one input, or whose bytes are the input's own. The Makefile passes
-`$(SAVER360)` and `$(CPNOBAK360)`.
+`$(CPNOBAK360)`.
 
 An alternate is not a file of its own:
 
