@@ -263,6 +263,9 @@ def glyph(kind, s):
     bar = [[1, 1] if s != "C" else [1] for _ in range(h)]
     if kind == "play":
         return tri(h, w + 2, True)
+    if kind == "pause":                 # the player's || (SPEC.md 147.11)
+        gap = [[0] * (2 if s != "C" else 1) for _ in range(h)]
+        return hcat(bar, gap, bar)
     if kind == "prev":
         return hcat(bar, tri(h, w, False), tri(h, w, False))
     return hcat(tri(h, w, True), tri(h, w, True), bar)
@@ -302,7 +305,7 @@ def transport():
     for s, (w, h) in DISK.items():
         mask, ring = disk(w, h)
         g = {}
-        for k in ("prev", "play", "next"):
+        for k in ("prev", "play", "next", "pause"):
             nudge = 1 if k == "play" else 0
             g[k] = centre(w, h, glyph(k, s), nudge)
             for y in range(h):          # the glyph inside the disk, always
@@ -440,7 +443,7 @@ def emit(icon32):
             L.append("    db %d, %d, %d" % (tx, ty, len(mw_)))
             L.append(dw(mw_))
             L.append(dw(rw))
-        for k in ("prev", "play", "next"):
+        for k in ("prev", "play", "next", "pause"):
             L.append("mwa_g%s_%s:" % (k, s))
             for (_, _, gw) in tiles(g[k]):
                 L.append(dw(gw))

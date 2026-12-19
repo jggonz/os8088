@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "7acd8b86f417ca56310482bcee071975e0c8935a562cbbb40e2509767e89409b",
+  "fingerprint": "2f9fdc22e0080493ee6c6906246dfb4d61c383336e58ae12f32f80ac80e57052",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "6ddfbe31918f4c340a1161c9b915f933f22f0faf2d94d7e74de34967d1844aa5",
+  "fingerprint": "bd320b6899ce55adc001d6c827e77bd56cf9c6f79f3b63ff5914553610f16aae",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2966,6 +2966,20 @@
    "from": 14,
    "guard": "DRV_VER",
    "reason": "Merge main into Music Wire; OSAPI_NET_MARK's comments now cite SPEC.md 147.9 (VoxelCopter took 146)",
+   "to": 14
+  },
+  {
+   "fingerprint": "bd320b6899ce55adc001d6c827e77bd56cf9c6f79f3b63ff5914553610f16aae",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "Music Wire leaves the OS disks for The Wire (SPEC 147.9/147.10): the desktop NETWORK link and OSAPI_NET_MARK (#505) are withdrawn. No bump: only ETHER.DRV, rebuilt with the kernel, ever set the mark, and a row that still carried 'N' is stored as 0 - an ordinary link.",
+   "to": 13
+  },
+  {
+   "fingerprint": "2f9fdc22e0080493ee6c6906246dfb4d61c383336e58ae12f32f80ac80e57052",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "Music Wire leaves the OS disks for The Wire (SPEC 147.9/147.10): the desktop NETWORK link and OSAPI_NET_MARK (#505) are withdrawn. No bump: only ETHER.DRV, rebuilt with the kernel, ever set the mark, and a row that still carried 'N' is stored as 0 - an ordinary link.",
    "to": 14
   }
  ]

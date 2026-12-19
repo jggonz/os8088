@@ -40,6 +40,7 @@ Each story names its user-visible outcome and the evidence that proves it.
   shows no icon. *Evidence:* QEMU boot with and without the card, screenshots,
   a host read of SYSTEM.CFG after a save.
   *Done:* `muslink` soak row (one live `'N'` row, a stale one dropped at boot, none on the 360KB disk); `docs/muswire/desk/` link/unloaded/360 shots. Not driven by hand: a shortcut save after the link appears (covered by `sc_m_save`'s early return).
+  *Withdrawn 2026-12-19* (`MUSWIRE-PLAYER-PLAN.md` P3): when Music Wire left the OS disks for The Wire, the link, `OSAPI_NET_MARK` and the `muslink` row were taken out; `CTRL.DRV` and `ETHER.DRV` are their pre-#505 bytes again. The shots in `docs/muswire/desk/` record what it looked like.
 - [x] **S4 Window and search.** Double-clicking `Music` opens Music Wire; a
   search lists songs; selecting one fills the detail strip.
   *Evidence:* QEMU row against the fixture server; screenshots per adapter.

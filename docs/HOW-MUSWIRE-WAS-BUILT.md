@@ -211,3 +211,156 @@ stars and icons: the same cost for the mockup's look. A selection change went
 from 98.9 to 116.4 ms, most of it the list's scroll bar thumb, which 16
 visible rows now need where 28 did not. The side-by-sides are
 `docs/muswire/shots/compare-{vga,ega,cga,herc}.png`.
+
+## 8. Play from memory
+
+**The ask (the owner, 2026-12-18):** Music Wire should load a song into
+memory and play it from there by default, and write a disk only when the
+user chooses Download.... Three ways were on the table: a new OS call that
+hands a memory block to Tracker, Tracker streaming the song through HTTPFS,
+and a RAM disk. **The owner chose the RAM disk**: RAMDISK.DRV already makes a
+volume out of memory, Tracker already opens files, and The Wire's
+`wr_ramck` (§92.14) already walks the IDENT, STATE and MOUNTC verbs to put
+a store up for a download. Nothing in the kernel or in Tracker changes.
+
+**What was built, and withdrawn.** Play brought RAMDISK.DRV up when it was
+off, mounted a store sized to the song, fetched the song into it with
+Download's writer and opened it in Tracker; closing Music Wire unmounted the
+store through a new `RDPV_UNMOUNT` verb. It worked on kern_big, on kern_mega
+on 86Box and on every face, but it needed both a RAM disk driver and Tracker
+on the machine, and the song sat in memory twice on a machine without
+extended memory (Tracker reads the whole module into a claim of its own).
+Section 9 replaced it the next day with a player inside Music Wire, before
+the round was merged: `RAMDISK.DRV` went back to main's bytes and the
+route's shots left `docs/muswire/shots/`. One lesson outlived it: the LCD's
+32 cells cannot hold a refusal and its remedy on one line, so the reason
+goes on line 1 and `Download... saves it` on line 2.
+
+**Downloads cut short on the XT.** The owner's first run on an 86Box XT got
+lists and songs, but downloads stopped part way with `Music Wire stopped
+answering`. The live proxy was fine at 2 KB/s with curl, so the next test was
+what the edge does at the END. With `Connection: close` it sends the whole
+348 KB body in half a second, then its FIN, and about 8.5 s later a reset if
+the client has not closed. Through libslirp (QEMU and 86Box both use it) the
+host socket has the whole body long before an XT has read it, and slirp
+answers the reset by dropping the guest's connection with every byte it had
+not yet passed on. Half-closing after the request was tried and fails: the
+edge takes it as a client that gave up and sends nothing. `Connection:
+keep-alive` works: at 5 KB/s the socket stayed established for 72 s and the
+body arrived whole. Music Wire already finishes at `Content-Length`, so the
+request's one header is the whole fix (+2 bytes). The row's host now plays
+the edge: a FIN and a reset 0.5 s later for a request that asks to close.
+Before the fix that host broke the 116 KB download, as on the XT. The
+Wire's own request still asks to close and its archives are bigger. An 860
+KB one was reset 9.5 s in with 560 KB unread.
+
+## 9. A Wire app with its own player (2026-12-19)
+
+**The ask.** The owner, looking at a system disk: "It looks like the disk
+image does not have TRACKER built in. Could we make "Music Wire" a
+downloadable app from "The Wire" instead of baking it into the operating
+system and then upgrade "Music Wire" so that it includes music playback
+built in?" Section 8's RAM disk route depended on both a RAM disk driver
+and Tracker being on the machine, and on the small disks neither is. The
+decisions taken with the owner (SPEC §147.9-147.11,
+`docs/plans/MUSWIRE-PLAYER-PLAN.md`):
+
+1. Music Wire leaves every OS disk and becomes a Wire record.
+2. The desktop network link goes. Without `SYSTEM\MUSWIRE.O88` on the boot
+   volume it names nothing, and The Wire's own shortcut question (§92.17)
+   already makes an icon for a program installed on a hard disk.
+3. Play plays inside Music Wire, with Tracker's replayer.
+4. Section 8's RAM disk route comes out and `RAMDISK.DRV` goes back to
+   main's bytes. The `Connection: keep-alive` fix stays.
+
+**Tracker's code, included rather than copied.** The replayer
+(`trkplay.inc`) was already an include. The ring stream was not: its
+constants, the ring's choice and grant, a half mixed and staged, the close
+with its drain, and the worker's feed pass all lived in `tracker.asm`. They
+were moved, verbatim and in place, into three includes (`trkring.inc`,
+`trkstream.inc`, `trkfeed.inc`). The test was seven builds of Tracker:
+shipped, `PKG_MEGA`, both `TRK_VSH` tables, `TRKLOG`, `TRKDBG` and the
+logging build with every `TTX` switch. Each assembles to the same bytes
+before and after the move. `trk_reloc`'s body became the `MP_REBASE` macro
+for the same reason. `TRK_STREAM_ONLY` leaves out the three routines that
+belong to Tracker's face.
+
+**No speaker.** Tracker's PC-speaker path is the one part that could not
+come along. It plays inside an `FSXF_RATE` bracket that freezes the desktop
+and paints Tracker's own window, so it cannot run beside a network fetch in
+a desktop window. Music Wire plays through a Sound Blaster's background PCM
+stream, and without one Play says so and points at Download.... Tracker
+plays a saved song on the speaker.
+
+**One claim, filled by the worker.** The client's archive kind already
+feeds every body byte to `wr_afeed` one at a time, and The Wire's own
+pause lets the UI task act between two bytes. Music Wire's Play pauses at
+the FIRST byte (`WW_SIZE`): by then `Content-Length` is known, so the UI
+task makes the one claim the module needs - a paragraph claim on a
+real-mode kernel, an `OSAPI_MEM_HUGE` run of selectors on kern_mega - asks
+the sound driver whether a ring would still fit beside it, stores the
+banked byte and lets the worker go on. From there the worker writes each
+byte straight into the claim and steps its own window every 64KB. No piece
+buffer, no file, and the client file itself is unchanged. A claim that
+cannot be made closes the socket and says `Too big for memory` over
+`Download... saves it`; the gate's 900,000-byte module is refused that way
+on kern_big's 640KB.
+
+**The worker feeds the ring first.** Music Wire's worker is The Wire's loop
+with Tracker's in front of it: each pass feeds the stream (`trk_feed`),
+updates the clock, and only then gives the HTTP client a step, and only if
+the ring's lead is at least two halves. The UI task draws the LCD as
+before, and the worker repaints just the clock line and the bar once a
+second.
+
+**The XT.** On 86Box's XT (8088 at 4.77 MHz, VGA, a Sound Blaster 2.0, an
+NE1000 on slirp, 5,500 Hz), with Beverly Hills Cop (116,085 bytes) loaded
+in 24 s and playing. Heard time is the stream's consumed samples over the
+rate; a ratio under 1 means the stream underran.
+
+| During playback | Guest time | Heard / guest | Ring lead, lowest sample |
+|---|---|---|---|
+| nothing | 10.1 s | 1.00 | 6,144 of 8,192 |
+| Down: one song's record (256 bytes) | 20.3 s | 0.99 | 6,144 |
+| Next >: a 2,576-byte list and a record | 40.0 s | 1.00 | 2,048 |
+| the Save chooser walked to B: | 6.8 s | 0.49 | - |
+| Download... of 60,000 bytes to B: | 36.9 s | 0.61 | 0 |
+
+The network is not the problem; the floppy is. The chooser's directory
+reads and the download's 16KB writes hold the machine long enough for the
+ring to run dry. So on a tier-0 CPU Download... now pauses a playing song
+before the chooser opens, and `>` resumes it where it was; measured again,
+the download took 29.6 s instead of 36.9 s and the song stayed paused
+throughout. 86Box is not cycle-accurate, so these are a "does it keep up"
+measure, not an XT timing; MartyPC, which is, has no network card.
+
+**What it costs.**
+
+| Item | Before | After |
+|---|---|---|
+| `MUSWIRE.O88` image | 17,627 (#506's RAM-disk round; main's #505 build 13,568 packed) | 24,362 |
+| `MUSWIRE.O88` packed (LZ4) | 14,128 | 19,539 |
+| `MUSWIRE.O88` bss | 7,482 | 16,532 (the replayer's tables) |
+| its region at run time | - | 40 KB, plus a 3 KB list claim and the module's own bytes |
+| `ETHER.DRV` | 11,726 | 11,602, identical to the build before #505 |
+| `CTRL.DRV` | 18,227 (`MODS_SIZE` 3,611) | 18,045 (`MODS_SIZE` 3,424), the build before #505 but for its build number |
+| `RAMDISK.DRV` | 4,605 | 4,595, main's |
+| `TRACKER.O88` | 32,077 | identical in all seven builds |
+| kern_big | 95,232 | 95,232 (no section moved) |
+
+The packed package no longer fits the 16KB the 360KB network disk used to
+budget for it, which is one more reason it lives on The Wire.
+
+**The row.** `tests/muswire.py`'s steps 7 to 15 now drive the player on
+QEMU's SB16: the claim holds the module byte for byte, the clock runs,
+`>` pauses and resumes, Play on the held song starts it again without a
+fetch, the library's copy plays with no request, a hostile list is fetched
+while a song plays and the song keeps playing, `>>|` and `|<<` play the
+neighbouring rows with one module claim held, `>` stops a slow load,
+closing leaves none of Music Wire's claims in the kernel's table, a module
+too big for memory is refused at its length, and with no Sound Blaster Play
+says so and fetches nothing. Removing `mw_onclose`'s own free did NOT turn
+it red: the kernel takes a closing package's claims, and SOUND.DRV its
+stream and grant, by itself. The close path stays as the contract says, and
+the row's deliberate failure is the other free: without `mw_pdrop` before a
+new Play, `>>|` leaves two module claims and step 11 fails.

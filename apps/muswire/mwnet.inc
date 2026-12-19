@@ -14,7 +14,8 @@
 ; WHAT A TRANSFER IS FOR is [mw_req]: a list and a song are both the client's
 ; WK_CAT - one claim, a body no longer than it - into the list claim at 0 and
 ; at MW_INFOOFF; a module is WK_ARC, whose bytes go one at a time to
-; wr_afeed below.
+; wr_afeed below - into a piece of a file for Download... (MQ_GET, [mw_dl] =
+; 1), into the player's claim for Play (MQ_PLAY, [mw_dl] = 2; mwplay.inc).
 ; =============================================================================
 
 ; -----------------------------------------------------------------------------
@@ -34,6 +35,13 @@
 ; by Content-Length (wrarc.inc's unpacker does that itself), so this does -
 ; a server that sends more than it promised fails the transfer before the
 ; extra byte is stored anywhere.
+;
+; PLAY'S ARM (147.11): the FIRST byte is banked and the worker pauses
+; (WW_SIZE) for the UI task to claim Content-Length bytes; every later one is
+; stored through [mw_bwin], which steps by [mw_bstep] at each 64KB - the claim
+; is pinned while it fills, so the step is a constant and there is no other
+; pause. A body under 1,084 bytes is no MOD (mp_load's first test) and is
+; refused before a claim is made.
 ; -----------------------------------------------------------------------------
 wr_afeed:
     push bx
@@ -46,6 +54,8 @@ wr_afeed:
     cmp bx, [wr_clen]
     jae .over
 .room:
+    cmp byte [mw_dl], 2
+    je .play
     mov bx, [mw_gfill]
     cmp bx, MW_GBUF
     jae .over                           ; (unreachable: the pause below)
@@ -69,11 +79,38 @@ wr_afeed:
     jmp short .out
 .over:
     mov word [wr_msg], wr_s_lost
+.fail:
     mov byte [wr_state], WS_FAIL
 .out:
     pop dx
     pop bx
     ret
+.play:
+    cmp word [mw_bwin], 0               ; --- Play: no claim yet
+    jne .store
+    cmp word [wr_clen+2], 0
+    jne .bank
+    cmp word [wr_clen], 1084
+    jae .bank
+    mov word [wr_msg], mpe_notmod
+    jmp short .fail
+.bank:
+    mov [mw_b0], al
+    mov byte [wr_apw], WW_SIZE
+    mov byte [wr_state], WS_PAUSE
+    jmp short .out
+.store:
+    push es
+    mov es, [mw_bwin]
+    mov bx, [mw_boff]
+    mov [es:bx], al
+    pop es
+    inc bx
+    mov [mw_boff], bx
+    jnz .out
+    mov bx, [mw_bstep]                  ; the next 64KB
+    add [mw_bwin], bx
+    jmp short .out
 
 ; --- wr_selrec - ES:SI = the dword WK_ARC's Content-Length must equal --------
 ; (wr_hdrdone's archive check, the WORKER). The MWI1's size is NOT the length:
@@ -189,8 +226,7 @@ mw_fetch:
     clc
     ret
 .busy:
-    mov si, mw_r_busy
-    call mw_toast
+    call mw_busyt
 .no:
     stc
     ret
@@ -315,14 +351,10 @@ mw_infowant:
 ; =============================================================================
 mw_onwake:
     call wr_sv
-    cmp byte [mw_launchq], 0            ; --- a Play queued from a click: the
-    je .nolaunch                        ; launch takes the lock itself
-    mov byte [mw_launchq], 0
-    call mw_launch
-.nolaunch:
     cmp byte [mw_ready], 0
     jne .wake
     mov byte [mw_ready], 1              ; --- the first kick
+    call mw_pinit
     call mw_cfgload
     call mw_netck
     mov ax, MW_LCLAIM
@@ -336,7 +368,12 @@ mw_onwake:
 .first:
     jmp .redraw
 .wake:
+    call mw_preap                       ; --- a song that has ended
     mov al, [wr_wake]
+    jnc .woke
+    or al, al
+    jz .redraw
+.woke:
     or al, al
     jz .out
     mov [mw_wake0], al                  ; BANK IT, then CLEAR, then act: acting
@@ -344,6 +381,8 @@ mw_onwake:
     mov ah, [mw_req]
     cmp ah, MQ_GET
     je .get
+    cmp ah, MQ_PLAY
+    je .play
     cmp al, WW_DONE
     jne .failed
     cmp ah, MQ_LIST
@@ -384,15 +423,28 @@ mw_onwake:
     mov word [wr_msg], mw_r_not4
 .gf:
     call mw_dlfail
+    jmp short .redraw
+.play:
+    cmp al, WW_SIZE                     ; --- Play (147.11): the first byte
+    jne .pend
+    call mw_psize
+    jmp short .redraw
+.pend:
+    cmp al, WW_DONE
+    jne .pfail
+    call mw_pdone                       ; parsed, priced, pre-rolled, open
+    jmp short .pinfo
+.pfail:
+    call mw_pfail
+.pinfo:
+    cmp byte [mw_iok], 0                ; the socket is free again: a song
+    jne .redraw                         ; whose MWI1 the Play superseded is
+    call mw_infogo                      ; asked about now
 .redraw:
     call OSAPI_GFX_LOCK
     call mw_arm
     call mw_dall
     call OSAPI_GFX_UNLOCK
-    cmp byte [mw_launchq], 0            ; a download Play waited for
-    je .out
-    mov byte [mw_launchq], 0
-    call mw_launch
 .out:
     ret
 
@@ -475,10 +527,9 @@ mw_dall:
 ; =============================================================================
 
 ; --- mw_dlask - Download... pressed: the Save chooser, on the MWI1's name ----
-; in: AL = 1 to Play when it lands. Lock held.
+; It saves and does not play (147.7). Lock held.
 mw_dlask:
     call wr_sv
-    mov [mw_playq], al
     mov es, [mw_lseg]
     mov si, MW_INFOOFF
     test byte [es:si+MI_FLAGS], MIF_TOOBIG
@@ -526,6 +577,13 @@ mw_dlask:
     mov byte [di], 0
     call mw_tolib                       ; the chooser opens where the
                                         ; library is (CF: where it stands)
+    cmp byte [mp_xt], 0                 ; ON AN XT THE FLOPPY STARVES THE RING
+    je .dlg                             ; (the chooser's reads, the pieces'
+    cmp byte [mw_pst], PS_PLAY          ; writes: measured, 147.11) - so a
+    jne .dlg                            ; playing song PAUSES first, and >
+    call mw_ppause                      ; resumes it where it was
+    call mw_predraw
+.dlg:
     mov al, FDLG_SAVE
     mov bx, [wr_win]
     mov di, mw_saved
@@ -537,7 +595,6 @@ mw_dlask:
 .big:
     mov si, mw_r_toobig
 .say:
-    mov byte [mw_playq], 0
     call mw_toast
 .out:
     ret
@@ -632,7 +689,6 @@ mw_saved:
 .say:
     call mw_toast
 .redraw:
-    mov byte [mw_playq], 0
     call mw_arm
     call mw_dall
     ret
@@ -718,15 +774,6 @@ mw_dldone:
     mov si, mw_dlname
     call wr_sput
     mov word [wr_msg], mw_omsg
-    cmp byte [mw_playq], 0
-    je .out
-    mov byte [mw_playq], 0
-    mov ax, [mw_dldir]
-    mov bl, [mw_dlvol]
-    mov si, mw_dlname
-    call mw_docset
-    mov byte [mw_launchq], 1            ; mw_onwake launches once unlocked
-.out:
     ret
 .bad:
     mov di, mw_ws
@@ -740,10 +787,9 @@ mw_dlfail:
 
 ; --- mw_dlend - a download that did not finish: no partial file left ---------
 mw_dlend:
-    cmp byte [mw_dl], 0
-    je .r
+    cmp byte [mw_dl], 1                 ; (Play's transfer is mw_pfail's)
+    jne .r
     mov byte [mw_dl], 0
-    mov byte [mw_playq], 0
     mov di, mw_ws
     call os88_wseq_close                ; (its answer does not matter now)
     mov si, mw_dlname
@@ -767,102 +813,6 @@ mw_dlfree:
     mov word [mw_gseg], 0
     call OSAPI_MEM_FREE
 .r:
-    ret
-
-; =============================================================================
-; PLAY (SPEC.md 147.7, 21.5.3)
-; =============================================================================
-
-; --- mw_docset - the document: SI = its NUL name, AX = folder, BL = volume ---
-mw_docset:
-    push cx
-    push si
-    push di
-    mov [mw_doc + 13], ax               ; FIRST: the copy below runs in AL
-    mov di, mw_doc                      ; (a twelve-byte name left its last
-    mov cx, 12                          ; letter in the folder's low byte)
-.c:
-    mov al, [si]
-    mov [di], al
-    or al, al
-    jz .z
-    inc si
-    inc di
-    loop .c
-    mov byte [di], 0
-.z:
-    pop di
-    pop si
-    mov [mw_doc + 15], bl
-    pop cx
-    ret
-
-; --- mw_launch - OSAPI_PKG_START's document arm: THE UI TASK, NO LOCK --------
-; The empty name lets the extension pick the program: .MOD is Tracker's
-; (kernel/assoc.inc). CF = 1 is "nothing here opens it".
-mw_launch:
-    call wr_sv
-    push ds
-    pop es
-    mov di, mw_doc
-    mov si, mw_empty
-    xor cx, cx
-    xor dx, dx
-    call OSAPI_PKG_START
-    jnc .out
-    mov si, mw_r_noplay
-    call mw_toast
-.out:
-    ret
-
-; --- mw_play - Play: the library's file, the downloaded one, or download it --
-; Lock held (a click, a key, a menu pick).
-mw_play:
-    call wr_sv
-    mov ax, [mw_sel]
-    cmp ax, [mw_n]
-    jae .nosel
-    cmp byte [mw_lib], 0
-    je .store
-    call mw_lrec                        ; --- the LIBRARY: the file is here
-    add si, MR_FILE
-    mov di, mw_line                     ; (the name out of the claim first)
-    mov cx, 12
-    call mw_fput
-    mov byte [di], 0
-    mov si, mw_line
-    mov ax, [mw_libdir]
-    mov bl, [mw_libvol]
-    jmp short .go
-.store:
-    cmp byte [mw_have], 0               ; --- already downloaded, this song?
-    je .dl
-    call mw_lrec
-    mov ax, [es:si+MR_ID]
-    cmp ax, [mw_dlid]
-    jne .dl
-    mov ax, [es:si+MR_ID+2]
-    cmp ax, [mw_dlid+2]
-    jne .dl
-    mov si, mw_dlname
-    mov ax, [mw_dldir]
-    mov bl, [mw_dlvol]
-.go:
-    call mw_docset
-    mov byte [mw_launchq], 1            ; PKG_START may not hold the lock:
-    mov bx, [wr_win]                    ; the wake launches
-    call OSAPI_WM_WAKE
-    ret
-.dl:
-    mov al, MWB_PLAY                    ; downloading first: the predicate's
-    call mw_may                         ; refusal says why if it cannot
-    jc .out
-    mov al, 1
-    jmp mw_dlask
-.nosel:
-    mov si, mw_r_nosel
-    call mw_toast
-.out:
     ret
 
 ; =============================================================================
@@ -977,8 +927,7 @@ mw_libscan:
 .out:
     ret
 .busy:
-    mov si, mw_r_busy
-    jmp mw_toast
+    jmp mw_busyt
 
 ; --- mw_tolib - into the library's folder: the one the last download went
 ; to, or before any, MEDIA/ at this volume's root - which it then IS, so the
@@ -1153,6 +1102,14 @@ mw_netck:
 .out:
     pop ax
     ret
+
+; --- mw_busyt - the one socket is a module's: say whose -------------------
+mw_busyt:
+    mov si, mw_r_busy
+    cmp byte [mw_dl], 2
+    jne mw_toast
+    mov si, mw_r_load
+    ; ...falls into mw_toast
 
 ; --- mw_toast - the static line at SI, a toast (SPEC.md 59.10) ---------------
 mw_toast:

@@ -512,7 +512,7 @@ mw_paint:
     mov byte [mw_hid], 0
     call mw_geom
     jc .out
-    call wr_hire                        ; the worker, retried from every paint
+    call mw_hire                        ; the worker, retried from every paint
                                         ; (a full task table is TRANSIENT)
     call mw_theme
     call mw_drawall
@@ -773,9 +773,12 @@ wr_dstat:
     call mw_cent
     mov ax, (R_LCD << 8) | R_INK
     mov cx, MW_LTX
+    cmp byte [mw_l2], 0                 ; the player's clock: line 2 only
+    jne .l2
     mov dx, MW_LTY1
     mov si, mw_lcd1
     call mw_text
+.l2:
     mov dx, MW_LTY2
     mov si, mw_lcd2
     call mw_text
@@ -820,11 +823,16 @@ wr_dstat:
 ;      composes an outcome. Clobbers AX, BX, CX, DX, ES
 mw_lcdcomp:
     mov di, mw_empty
+    cmp byte [mw_dl], 2                 ; --- Play's module on its way
+    je .load
+    cmp byte [mw_pst], PS_NONE
+    jne .notnet                         ; (a library song plays without one)
     mov si, mw_s_nonet                  ; --- no network (147.8)
     cmp byte [mw_nodrv], 0
     jne .r
+.notnet:
     cmp byte [mw_dl], 0                 ; --- a download
-    je .flight
+    je .player
     mov di, mw_lcdu
     mov si, mw_s_dling
     call wr_sput
@@ -840,6 +848,91 @@ mw_lcdcomp:
     mov di, mw_lcdu
     mov si, mw_dltitle
     ret
+.load:
+    mov di, mw_lcdu                     ; 'Loading NNK of MMK' under the title
+    mov si, mw_s_load
+    call wr_sput
+    mov ax, [wr_got]
+    mov dx, [wr_got+2]
+    call mw_kfig
+    mov ax, [wr_clen]
+    mov dx, [wr_clen+2]
+    mov cx, ax
+    or cx, dx
+    jz .lnone
+    mov si, mw_s_of
+    call wr_sput
+    call mw_kfig
+.lnone:
+    mov byte [di], 0
+    mov di, mw_lcdu
+    jmp short .ptl
+.player:
+    cmp byte [mw_pst], PS_NONE          ; --- THE PLAYER (147.11): its title,
+    je .flight                          ; and the clock or a message under it
+    mov di, [wr_msg]
+    or di, di
+    jnz .ptl
+    mov di, mw_lcdu
+    cmp byte [mw_lay], MWL_COMPACT
+    je .pcomp
+    mov al, [mw_pst]
+    mov si, mw_s_playing
+    cmp al, PS_PLAY
+    je .pst
+    mov si, mw_s_paused
+    cmp al, PS_PAUSE
+    je .pst
+    mov si, mw_s_stopd
+.pst:
+    call wr_sput
+    call .clock
+    mov si, mw_s_of
+    call wr_sput
+    mov ax, [mw_ptot]
+    mov dx, [mw_ptot+2]
+    call mw_secs
+    call mw_mmss
+    mov di, mw_lcdu
+.ptl:
+    mov si, mw_ptitle
+    ret
+.pcomp:                                 ; the compact face's one line:
+    mov byte [di], '>'                  ; '> M:SS Title' / '|| M:SS Title'
+    inc di
+    cmp byte [mw_pst], PS_PLAY
+    je .pg
+    mov word [di-1], '||'
+    inc di
+.pg:
+    mov byte [di], ' '
+    inc di
+    call .clock
+    mov byte [di], ' '
+    inc di
+    mov si, mw_ptitle
+    mov cx, MW_CLCELLS
+    push ds
+    pop es
+    call mw_fput
+    mov byte [di], 0
+    mov di, mw_lcdu
+    mov si, di
+    ret
+.clock:                                 ; the heard time, capped at the song's
+    mov ax, [mw_heard]
+    mov dx, [mw_heard+2]
+    cmp dx, [mw_ptot+2]
+    jb .ck
+    ja .cap
+    cmp ax, [mw_ptot]
+    jbe .ck
+.cap:
+    mov ax, [mw_ptot]
+    mov dx, [mw_ptot+2]
+.ck:
+    call mw_secs
+    jmp mw_mmss
 .flight:
     mov al, [wr_state]                  ; --- a list or a song in flight
     cmp al, WS_OPEN
@@ -856,7 +949,15 @@ mw_lcdcomp:
     mov si, mw_ttl
     mov di, [wr_msg]                    ; --- a message: the last outcome
     or di, di
-    jnz .r
+    jz .nomsg
+    cmp di, mw_m2lo                     ; the player's refusals: the reason
+    jb .r                               ; on line 1, what to do on line 2
+    cmp di, mw_m2hi
+    jae .r
+    mov si, di
+    mov di, mw_s_dlsav
+    ret
+.nomsg:
     mov di, mw_empty
     mov ax, [mw_sel]                    ; --- the selection: its title, and
     cmp ax, [mw_n]                      ; by whom when the list knows
@@ -904,31 +1005,48 @@ mw_lcdbar:
     push dx
     push si
     xor ax, ax                          ; AX = the width it should have
-    cmp byte [mw_dl], 0
+    mov si, mw_gsize                    ; --- a download: got of its size
+    mov bl, [mw_dl]
+    cmp bl, 1
+    je .frac
+    mov si, wr_clen                     ; --- Play's load: got of its length
+    cmp bl, 2
+    je .frac
+    cmp byte [mw_pst], PS_NONE          ; --- the player: heard of the song
     je .have
-    mov cx, [mw_gsize+1]                ; size >> 8 (<= 4096: MW_MAXGET)
-    mov bx, [mw_gsize+2]                ; ...or a hostile one: past 16 bits
-    or bh, bh                           ; of KB-ish units it is clamped
-    jz .s16
-    mov cx, 0xFFFF
-.s16:
-    or cx, cx
-    jnz .sok
-    inc cx
-.sok:
-    mov ax, [wr_got+1]                  ; got >> 8, clamped to the size
-    mov bx, [wr_got+3]
-    and bx, 0xFF
-    jz .g16
-    mov ax, cx
-.g16:
+    mov ax, [mw_heard]
+    mov dx, [mw_heard+2]
+    mov si, mw_ptot
+    jmp short .den
+.frac:
+    mov ax, [wr_got]
+    mov dx, [wr_got+2]
+.den:
+    mov cx, [si]                        ; BX:CX = the whole, DX:AX the part,
+    mov bx, [si+2]                      ; both shifted until the whole fits a
+.sh:                                    ; word
+    or bx, bx
+    jz .w16
+    shr bx, 1
+    rcr cx, 1
+    shr dx, 1
+    rcr ax, 1
+    jmp short .sh
+.w16:
+    jcxz .zero
+    or dx, dx                           ; ...the part clamped to it
+    jnz .full
     cmp ax, cx
     jbe .gok
+.full:
     mov ax, cx
 .gok:
     mov bx, MW_PBW
-    mul bx                              ; DX:AX = got * 238 (got <= size)
+    mul bx                              ; DX:AX = part * 238 (part <= whole)
     div cx                              ; AX <= 238
+    jmp short .have
+.zero:
+    xor ax, ax
 .have:
     mov bx, [mw_pbw]
     cmp bx, 0xFFFF
@@ -1881,6 +1999,15 @@ mw_dbtns:
     cmp byte [mw_hid], 0
     jne .out
     mov word [mw_btrec + OS88UI_BT_N], MWB_N    ; all seven live
+    xor al, al                          ; THE ROUND DISK'S GLYPH moved (play
+    cmp byte [mw_pst], PS_PLAY          ; <-> pause): its grey bit flipped
+    jne .tg                             ; here reads as a change below, so it
+    inc ax                              ; is drawn again
+.tg:
+    cmp al, [mw_tgl]
+    je .tgok
+    xor byte [mw_grey], 1 << MWB_TPLAY
+.tgok:
     xor cx, cx                          ; CX = the button
     mov di, mw_btflg
     mov bx, mw_rects
@@ -1978,6 +2105,17 @@ mw_tpaint:
     shl ax, 1
     mov bx, ax
     mov bx, [mw_gtab + bx]              ; BX = the glyph's tile rows
+    cmp bp, MWB_TPLAY                   ; the round disk: || while a song
+    jne .gl                             ; plays (147.11), as drawn
+    mov byte [mw_tgl], 0
+    cmp byte [mw_pst], PS_PLAY
+    jne .gl
+    mov byte [mw_tgl], 1
+    mov bl, [mw_lay]
+    xor bh, bh
+    shl bx, 1
+    mov bx, [mw_gpau + bx]
+.gl:
     mov al, [mw_lay]
     xor ah, ah
     shl ax, 1
@@ -2046,6 +2184,7 @@ mw_tpaint:
     ret
 
 mw_dtab:    dw mwa_disk_F, mwa_disk_M, mwa_disk_C
+mw_gpau:    dw mwa_gpause_F, mwa_gpause_M, mwa_gpause_C
 mw_gtab:    dw mwa_gprev_F, mwa_gplay_F, mwa_gnext_F
             dw mwa_gprev_M, mwa_gplay_M, mwa_gnext_M
             dw mwa_gprev_C, mwa_gplay_C, mwa_gnext_C

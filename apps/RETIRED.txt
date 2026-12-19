@@ -118,3 +118,8 @@ local      voxelcop    # SPEC.md 146. 32-bit protected-mode VoxelCopter for
                        # VOXELCOP.O88). Self-contained with zero external WAD/GRP
                        # assets. `make voxelcop` / `make voxelcopdisk` /
                        # `make voxelcophdd` build it standalone.
+local      muswire     # SPEC.md 147.10. Music Wire: distributed via The Wire
+                       # (`make build/muswire.o88` -> MUSWIRE.O88, kind 4 Media)
+                       # rather than pre-installed on the system floppies or
+                       # the live payload - the owner's decision, 2026-12-19.
+                       # `make muswiretest` builds its gate disks.

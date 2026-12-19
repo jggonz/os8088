@@ -3468,7 +3468,7 @@ FULL = [
         "and the claim",
         needs=("qemu",), serial=True, wants=("build/hello.o88", "build/mines.o88", "build/mseg.o88", "build/thewire360.img", "build/thewiredata.img"),
         locks=("port:8092",)),
-    Row("muswire", "soak", py("tests/muswire.py"), 70.0,
+    Row("muswire", "soak", py("tests/muswire.py"), 110.0,
         "MUSIC WIRE end to end over a real card (SPEC.md 147): a host HTTP "
         "server on 8092 plays the proxy, packing MWL1 lists and MWI1 songs "
         "itself and serving apps/tracker/beverly.mod for /music/v1/get. The "
@@ -3485,35 +3485,30 @@ FULL = [
         "with os88wseq.inc and resumes (147.7) - lands byte-identical under "
         "the LIST's twelve-byte name BEVERLY1.MOD though the MWI1 says "
         "BEVERLY.MOD and a rounded size, read back after `quit` by an "
-        "independent FAT12 reader; Play opens it in Tracker through "
-        "OSAPI_PKG_START's document arm (the .MOD association) and "
-        "[trk_modseg] says Tracker LOADED it; LIBRARY > Downloaded lists "
-        "it; a list one byte longer than 16+64N is refused with `Music Wire "
-        "list not understood`; and booted with no card the window says No "
-        "network, greys Download..., Play, Prev and Next and asks the host "
-        "nothing. Red with MUSWIRE_BREAK=list (the first list one byte "
-        "long: seven failures). 47 s measured idle, 72 s at load 5, both "
-        "boots included. QEMU's, as The Wire's row is: MartyPC has no "
-        "network card (SPEC.md 72.9)",
-        needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88", "build/tracker.o88"),
+        "independent FAT12 reader, and the player stays empty. THE PLAYER "
+        "(147.11), on QEMU's SB16: Play fetches the same song into ONE heap "
+        "claim - byte-identical, read out of the claim - the stream opens "
+        "and the heard clock runs; the round > pauses (stream closed, clock "
+        "still) and resumes; Play on the held song starts it again with no "
+        "fetch; LIBRARY > Downloaded lists BEVERLY1.MOD and its Play reads "
+        "it off B: with no request and plays it; a hostile list (one byte "
+        "longer than 16+64N, `Music Wire list not understood`) is fetched "
+        "WHILE that song plays and the song keeps playing; >>| and |<< play "
+        "the next and previous rows with one module claim held, never two; "
+        "> stops a slowly served load; closing the window leaves none of "
+        "its claims in mem_tab (the module's included) and it opens again; "
+        "a 900,000-byte module is refused at Content-Length with `Too big "
+        "for memory` over `Download... saves it`; with no card the window "
+        "says No network, greys Download..., Play, Prev and Next and asks "
+        "nothing; and with SOUND.DRV unwanted and no SB16 Play says `Play "
+        "needs a Sound Blaster` and fetches nothing. Red with "
+        "MUSWIRE_BREAK=list (eight failures), MUSWIRE_BREAK=play (the "
+        "expected module's last byte changed: two failures), and with "
+        "mw_play's `call mw_pdrop` removed (>>| leaves a second module "
+        "claim: one failure). 97-110 s measured, four boots included. QEMU's, as The Wire's row "
+        "is: MartyPC has no network card (SPEC.md 72.9)",
+        needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88"),
         locks=("port:8092",)),
-    Row("muslink", "soak", py("tests/muslink.py"), 5.0,
-        "MUSIC WIRE'S DESKTOP LINK follows the card (SPEC.md 147.9), read out "
-        "of the kernel's shortcut claim over QMP on two QEMU machines with an "
-        "NE2000. build/muswire.img, its SYSTEM.CFG given a trailer holding a "
-        "STALE 'N' row and an ordinary one: the Wire's zone is up and exactly "
-        "one 'N' row is live - the boot reader dropped the stale one and "
-        "ETHER.DRV added its own, on the boot volume, kind 1, path "
-        "SYSTEM\\MUSWIRE.O88, caption Music Wire - and the ordinary row "
-        "survived. build/thewire360.img with the same trailer (no "
-        "MUSWIRE.O88 on it): the zone is up and no 'N' row is live, the add "
-        "refused and the stale row still dropped. Red with MUSLINK_BREAK=1 "
-        "(the 360KB disk in the first boot's place: one failure), and red on "
-        "a CTRL.DRV whose ovl_sc_load keeps 'N' rows (three). 2.2 seconds "
-        "measured, both boots included",
-        needs=("qemu",), serial=True,
-        wants=("build/muswire.img", "build/thewire360.img",
-               "build/thewiredata.img")),
     Row("wireshort", "soak", py("tests/wireshort.py"), 25.0,
         "THE WIRE's SHORTCUT QUESTION (SPEC.md 92.17) on a machine that boots "
         "its hard disk (build/wireshort.img, TESTHD=): the cold module is in "

@@ -883,9 +883,9 @@
   "sources": [
    "apps/muswire"
   ],
-  "stamped": "f9482a664",
-  "strings": "cb32aec0dd1780d5",
-  "why": "new page, written from apps/muswire/mwtxt.inc's strings, mwact.inc's keys and menus, and SPEC.md 147.7-147.9"
+  "stamped": "51f31f115",
+  "strings": "3f6b55cb8d5be806",
+  "why": "an XT pauses the song before Download...'s chooser (147.11): one sentence in Playing a song"
  },
  "NET_DRV": {
   "sources": [
@@ -1414,9 +1414,9 @@
   "sources": [
    "apps/tracker"
   ],
-  "stamped": "e4576a70",
-  "strings": "4e39f41bcd912901",
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "stamped": "e75ad2694",
+  "strings": "3995639464126c7a",
+  "why": "the ring stream moved verbatim into trkring/trkstream/trkfeed.inc for Music Wire's player; Tracker's bytes are identical in all seven builds, no user-visible string changed"
  },
  "TURKISH_MID": {
   "sources": [],

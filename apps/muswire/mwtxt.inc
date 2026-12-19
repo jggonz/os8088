@@ -31,14 +31,13 @@ mw_it_prev:  db 'Previous Page', 0
 mw_it_next:  db 'Next Page', 0
 
 ; --- the buttons: one record, seven controls (muswire.asm, MWB_*) ------------
-mw_b_pit:    db 'Play in Tracker', 0
 mw_b_prev:   db '< Prev', 0
 mw_b_next:   db 'Next >', 0
 mw_b_dlc:    db 'Download', 0           ; the compact face's narrower caption
 mw_b_lt:     db '<', 0
 mw_b_gt:     db '>', 0
 ; the transport's three are OS88UI_OWN: the entry is the painter (13.8.10)
-mw_lblw:     dw mw_tpaint, mw_tpaint, mw_tpaint, mw_it_dl, mw_b_pit, mw_b_prev, mw_b_next
+mw_lblw:     dw mw_tpaint, mw_tpaint, mw_tpaint, mw_it_dl, mw_it_play, mw_b_prev, mw_b_next
 mw_lblc:     dw mw_tpaint, mw_tpaint, mw_tpaint, mw_b_dlc, mw_it_play, mw_b_lt, mw_b_gt
 
 ; --- the LCD, the status line and the detail strip ---------------------------
@@ -46,6 +45,10 @@ mw_lblc:     dw mw_tpaint, mw_tpaint, mw_tpaint, mw_b_dlc, mw_it_play, mw_b_lt, 
 mw_s_conn:   db 'Connecting...', 0
 mw_s_ask:    db 'Asking Music Wire...', 0
 mw_s_dling:  db 'Downloading ', 0       ; + 'NNK of MMK'
+mw_s_load:   db 'Loading ', 0           ; ...Play's (147.11)
+mw_s_playing: db 'Playing ', 0          ; + 'M:SS of M:SS'
+mw_s_paused: db 'Paused ', 0
+mw_s_stopd:  db 'Stopped ', 0
 mw_s_of:     db ' of ', 0
 mw_s_songs:  db ' songs', 0
 mw_s_song1:  db ' song', 0
@@ -63,7 +66,6 @@ mw_s_type:   db 'Type a search and press Enter.', 0
 mw_s_store:  db 'Store: ', 0
 mw_s_saved:  db 'Saved ', 0             ; + the file name (a toast too)
 mw_s_onlib:  db 'On this disk, ready to play', 0
-mw_s_playing: db 'Opening ', 0          ; + the file name
 mw_s_nosongs: db 'No songs', 0
 mw_s_kunk:   db '     ', 0              ; a size the archive did not say: blank, as an unknown rating is
 
@@ -84,9 +86,21 @@ mw_ndc:      db 'No network: Control Panel > Drivers', 0
     TOASTSTR mw_r_toobig, 'That module is too big'
     TOASTSTR mw_r_space, 'Not enough disk space'
     TOASTSTR mw_r_mem, 'Not enough memory'
-    TOASTSTR mw_r_noplay, 'Nothing opens .MOD files'
     TOASTSTR mw_r_dlg, 'Save chooser is busy'
     TOASTSTR mw_r_nopage, 'No other page'
+    TOASTSTR mw_r_load, 'A song is loading'
+    TOASTSTR mw_r_nosb, 'Needs a Sound Blaster'
+    TOASTSTR mw_r_big, 'Too big for memory'
+; ...and the player's two LCD refusals (147.11): the reason on line 1 and
+; mw_s_dlsav under it - mw_lcdcomp gives every message from mw_m2lo up to
+; mw_m2hi the two lines
+mw_m2lo:
+mw_m_nosb:   db 'Play needs a Sound Blaster', 0
+mw_m_big:    db 'Too big for memory', 0
+mw_m2hi:
+mw_s_dlsav:  db 'Download... saves it', 0
+mw_r_nosnd:  db 'The sound card would not play', 0
+mw_r_read:   db 'Could not read ', 0    ; + the file name
 ; ...and the LCD's sentences, which may be longer
 mw_r_wrote:  db 'Could not write ', 0   ; + the file name
 mw_r_badlist: db 'Music Wire list not understood', 0
@@ -104,11 +118,19 @@ wr_s_toobig: db 'That answer is too big', 0
 wr_s_nodrv   equ mw_s_nonet
 wr_s_badpic  equ wr_s_lost              ; WK_PIC is never asked for here
 
-; --- the request (SPEC.md 147.2 is 92.4's request exactly) -------------------
+; --- the request (SPEC.md 147.2: 92.4's request but for ONE header) ----------
+; **`Connection: keep-alive`, NOT `close`.** Asked to close, Cloudflare's edge
+; sends its FIN the moment the body is out and RESETS the socket ~8.5 s later
+; if we have not closed ours - and under QEMU's and 86Box's libslirp that reset
+; throws away every byte slirp has not yet handed us. An XT drains a module at
+; a few KB a second, so the tail was lost and the LCD said 'Music Wire stopped
+; answering'. Kept alive, the edge waits for US: wr_finish closes the socket at
+; Content-Length, which 147.2 requires of every answer. Still HTTP/1.0, so the
+; body is never chunked.
 wr_s_get:    db 'GET ', 0
 wr_s_http:   db ' HTTP/1.0', 13, 10, 'Host: ', 0
 wr_s_tail:   db 13, 10, 'User-Agent: os8088 Wire 1.0', 13, 10
-             db 'Connection: close', 13, 10, 13, 10, 0
+             db 'Connection: keep-alive', 13, 10, 13, 10, 0
 wr_s_clen:   db 'content-length:', 0            ; matched case-blind
 wr_pfx:      db '/music/v1/', 0         ; ALWAYS (SPEC.md 147.1): WIRE.CFG
                                         ; names the host and the port only

@@ -7,8 +7,9 @@
 ; Mod Archive through the proxy on os8088.com, drawn in the manner of a 2004
 ; music store: a metal bar with three transport buttons, a yellow LCD and a
 ; search field; a source list (STORE, GENRES, LIBRARY); a striped song list;
-; a detail strip; a status line with the page buttons. Play hands a
-; downloaded module to Tracker through OSAPI_PKG_START's document arm.
+; a detail strip; a status line with the page buttons. Play plays a song IN the window,
+; from memory, with Tracker's replayer and ring stream included (mwplay.inc,
+; SPEC.md 147.11). Music Wire is a Wire program: on no OS disk (147.10).
 ;
 ; --- THE HTTP CLIENT IS THE WIRE'S (SPEC.md 147.1) ---------------------------
 ; apps/thewire/wrhttp.inc is %included UNCHANGED, and this package supplies
@@ -36,6 +37,28 @@
 
 %include "os88api.inc"
 %include "netpkg.inc"               ; the driver's own header (SPEC.md 20.11)
+
+; --- TRACKER'S REPLAYER AND STREAM, INCLUDED (SPEC.md 147.11) ----------------
+; Their bss is declared through Tracker's own macros, into an accumulator of
+; its own that comes FIRST in our bss: the client's zeroed block follows it
+; (WR_ZERO, below). TRK_VSH 2 is Tracker's shipped volume table, and
+; TRK_STREAM_ONLY leaves out what is Tracker's face (trkring.inc).
+%define TRK_VSH 2
+%define TRK_STREAM_ONLY
+%assign TRK_BSS 0
+%macro TRKB 1
+%1 equ os88_image_end + TRK_BSS
+%assign TRK_BSS TRK_BSS + 1
+%endmacro
+%macro TRKW 1
+%1 equ os88_image_end + TRK_BSS
+%assign TRK_BSS TRK_BSS + 2
+%endmacro
+%macro TRKBUF 2
+%1 equ os88_image_end + TRK_BSS
+%assign TRK_BSS TRK_BSS + (%2)
+%endmacro
+%include "trkring.inc"              ; the stream's numbers
 
     OS88_HEADER 'Music Wire', mw_entry, OS88_F_ICON, OS88_STACK_256 | OS88_HIGH | OS88_HIGHMEM
                                 ; OS88_STACK_256 and not The Wire's 192: this
@@ -175,7 +198,8 @@ MWB_N       equ 7
 MQ_NONE     equ 0
 MQ_LIST     equ 1
 MQ_INFO     equ 2
-MQ_GET      equ 3
+MQ_GET      equ 3                   ; Download...: into a file
+MQ_PLAY     equ 4                   ; Play: into the player's claim (147.11)
 
 MW_INFOT    equ 5                   ; ticks a selection rests before its
                                     ; MWI1 is asked for: a held arrow key is
@@ -205,6 +229,8 @@ WW_DONE     equ 1
 WW_FAIL     equ 2
 WW_HDR      equ 3                   ; (only a WK_IDX/WK_XCAT body posts it)
 WW_PIECE    equ 5                   ; wr_afeed: the 16KB piece is full
+WW_SIZE     equ 6                   ; wr_afeed: Play's first byte, banked -
+                                    ; the UI task claims Content-Length
 WIRE_XCATMAX equ 0                  ; no header-pause kind is asked for
 WC_SIZE     equ 0                   ; wr_selrec's ES:SI is [mw_gsize] itself
 WC_STEM     equ 0                   ; (WK_PIC / WK_XCAT's, never reached)
@@ -212,7 +238,7 @@ WR_HOSTMAX  equ 48
 WR_TAILMAX  equ 112                 ; wr_f_cat: `list?src=topscore&p=65535&q=`
                                     ; is 28 and 24 typed bytes are at most 72
 WR_PATHMAX  equ 16 + WR_TAILMAX     ; '/music/v1/' and the tail
-WR_REQFIX   equ 96                  ; The Wire's three fixed strings, 73
+WR_REQFIX   equ 96                  ; The Wire's three fixed strings, 78
 WR_REQMAX   equ WR_REQFIX + WR_HOSTMAX + WR_PATHMAX
 WR_CHUNK    equ 1024
 WR_HLINE    equ 32
@@ -717,6 +743,8 @@ mw_lrec:
 ; (mw_wput).
 ; =============================================================================
 mw_reloc:
+    cmp bx, [mw_bseg]                   ; THE PLAYER'S MODULE (147.11)
+    je mw_breloc
     mov si, mw_lseg
     call .one
     mov si, mw_gseg
@@ -744,6 +772,28 @@ mw_claim:
 %include "mwdraw.inc"                   ; the roles and the painters
 %include "mwact.inc"                    ; input and the actions
 %include "mwnet.inc"                    ; the client's names and the wake
+%include "mwplay.inc"                   ; the player (147.11)...
+%include "trkplay.inc"                  ; ...Tracker's replayer...
+%include "trkstream.inc"                ; ...its ring...
+%include "trkfeed.inc"                  ; ...and its worker's feed pass
+
+; --- mw_breloc - mw_reloc's arm for the player's module: the replayer's words
+; move with it - but only once mp_load has made them about this claim
+; (Tracker's trk_reloc, whose list MP_REBASE is; after trkplay.inc, which
+; defines it)
+mw_breloc:
+    mov [mw_bseg], dx
+    cmp bx, [mp_blobseg]
+    jne .r
+    push ax
+    push cx
+    mov ax, dx
+    sub ax, bx                          ; AX = the paragraph delta
+    MP_REBASE
+    pop cx
+    pop ax
+.r:
+    ret
 %include "wrhttp.inc"                   ; THE WIRE'S CLIENT, unchanged (147.1)
 %include "mwtxt.inc"                    ; every string, the source table
 
@@ -787,16 +837,18 @@ MWG_BH      equ 16                      ; the tallest row (FULL)
 ; loader-zeroed bss (SPEC.md 21 step 5). ZERO IS A WORKING STATE for all of
 ; it but [mw_sel], which mw_entry sets to 0xFFFF.
 ;
-; THE CLIENT'S BLOCK COMES FIRST and its order is The Wire's: wr_start zeroes
-; WR_ZEROW words from os88_image_end + WR_ZERO, which must be wr_got .. wr_rxn
-; and nothing else.
+; TRACKER'S BSS COMES FIRST (TRK_BSS bytes, trkplay.inc's and mwplay.inc's
+; TRKB/TRKW/TRKBUF), then THE CLIENT'S BLOCK in The Wire's order: wr_start
+; zeroes WR_ZEROW words from os88_image_end + WR_ZERO, which must be wr_got
+; .. wr_rxn and nothing else.
 ; =============================================================================
-%assign MWB_ 0
+%assign MWB_ TRK_BSS
 %macro MWV 2                            ; name, bytes
 %1 equ os88_image_end + MWB_
 %assign MWB_ MWB_ + (%2)
 %endmacro
-WR_ZERO     equ 0
+WR_ZERO     equ MWB_
+%assign MWZ_ MWB_
     MWV wr_got, 4                       ; dword: body bytes so far
     MWV wr_clen, 4                      ; dword: Content-Length
     MWV wr_code, 2
@@ -806,8 +858,8 @@ WR_ZERO     equ 0
     MWV wr_msg, 2                       ; what the LCD's second line says
     MWV wr_rxp, 2
     MWV wr_rxn, 2
-WR_ZEROW    equ MWB_ / 2
-%if MWB_ != 22
+WR_ZEROW    equ (MWB_ - MWZ_) / 2
+%if MWB_ - MWZ_ != 22
   %error "the client's zeroed block is wr_got .. wr_rxn, 22 bytes"
 %endif
     MWV wr_win, 2
@@ -853,8 +905,6 @@ wr_reqb     equ wr_rxb                  ; the request, composed by the worker
     MWV mw_iok, 1                       ; [mw_lseg]:MW_INFOOFF is this song's
     MWV mw_dl, 1                        ; a download is running
     MWV mw_have, 1                      ; [mw_dlname] is on a disk
-    MWV mw_playq, 1                     ; Play when the download lands
-    MWV mw_launchq, 1                   ; Play at the next wake (no lock)
     MWV mw_libok, 1                     ; [mw_libdir] / [mw_libvol] are real
     MWV mw_libvol, 1
     MWV mw_dlvol, 1
@@ -897,6 +947,29 @@ wr_reqb     equ wr_rxb                  ; the request, composed by the worker
     MWV mw_dldir, 2                     ; ...and where it is
     MWV mw_libdir, 2
     MWV mw_dvname, 2                    ; mw_dive's name, banked
+; --- the player (mwplay.inc, SPEC.md 147.11) ---------------------------------
+    MWV mw_pm, 1                        ; CPU_F_PM: segments are selectors
+    MWV mw_pst, 1                       ; PS_*
+    MWV mw_pmode, 1                     ; mw_pgo's AL
+    MWV mw_plib, 1                      ; the player's song is the library's
+    MWV mw_b0, 1                        ; the module's first byte, banked
+    MWV mw_l2, 1                        ; wr_dstat: the LCD's line 2 only
+    MWV mw_tgl, 1                       ; the round disk shows || (as drawn)
+    MWV mw_msgage, 1                    ; seconds a message has had line 2
+    MWV mw_rate, 2                      ; the stream's rate, Hz
+    MWV mw_bseg, 2                      ; THE MODULE'S CLAIM (mw_reloc)
+    MWV mw_bwin, 2                      ; the worker's window into it
+    MWV mw_boff, 2                      ; ...and its offset there
+    MWV mw_bstep, 2                     ; the window's step to the next 64KB
+    MWV mw_rcap, 4                      ; a library read's capacity
+    MWV mw_heard, 4                     ; samples the card has played
+    MWV mw_ptot, 4                      ; ...and the song's, mp_timeat's
+    MWV mw_lastc, 2                     ; the stream's count, last pass
+    MWV mw_shsec, 2                     ; the second the LCD shows
+    MWV mw_msgl, 2                      ; the message mw_msgage is timing
+    MWV mw_pid, 4                       ; the player's song: its id...
+    MWV mw_pname, 14                    ; ...its file name...
+    MWV mw_ptitle, 34                   ; ...and its title
     MWV mw_rects, 8 * MWB_N
     MWV mw_lsb, 14
     MWV mw_ssb, 14
@@ -904,7 +977,6 @@ wr_reqb     equ wr_rxb                  ; the request, composed by the worker
     MWV mw_query, MW_QMAX + 2
     MWV mw_dlname, 14
     MWV mw_dltitle, 34
-    MWV mw_doc, 16                      ; OSAPI_PKG_START's document
     MWV mw_line, 80                     ; the UI painters' compose buffer
     MWV mw_lcd1, MW_LCELLS + 2          ; the LCD's two lines - composed by
     MWV mw_lcd2, MW_LCELLS + 2          ; either task, always under the lock
