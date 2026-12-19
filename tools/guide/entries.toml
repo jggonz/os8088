@@ -660,6 +660,13 @@ kind = "program"
 summary = "Makes a PNG or JPG picture into the desktop wallpaper: a small tile of it, in colour and in black and white, repeated across the screen. The Control Panel's Wallpaper page starts it when you choose a picture of your own."
 short = "Picture to wallpaper"
 
+["MUSWIRE.O88"]
+title = "Music Wire"
+kind = "program"
+summary = "A music store for The Mod Archive: search and browse its ProTracker modules by chart and genre, download them to a disk, and play them in Tracker."
+short = "Online MOD music library"
+needs = "ETHER.DRV and a network card"
+
 ["THEWIRE.O88"]
 title = "The Wire"
 kind = "program"
