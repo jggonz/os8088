@@ -276839,32 +276839,55 @@ Orchestral 50, Piano 59, Christmas 72.
 
 ### 146.6 The window
 
-Title `Music Wire`. Three faces, chosen from the content box as `retro-face`
-picks them (the adapter's bits per pixel decide the palette, the box decides
-the layout):
+Title `Music Wire`. The template opens at x 8, the design's 562x419 frame on
+VGA, so the desktop's icon column stays clear; `OS88_PREFER` gives 562x299
+(mid) and 562x147 (compact), each clamped to the screen. Three faces, chosen
+from the content box as `retro-face` picks them (the adapter's bits per pixel
+decide the palette, the box decides the layout). Each layout's pitches are
+one row of `mw_laytab`: row, column header, detail strip, status line.
 
-- **wide** (a content box 360 or more tall: VGA 640x480, VESA): the metal
-  bar with the three transport buttons, the LCD lozenge and the search
-  field; the source list (STORE, GENRES, LIBRARY); the striped song list
-  with `Name`, `File`, `Size`, `Rating`; a three-line detail strip (the
-  title; `by` artist `-` genre; channels `-` size `-` downloads) with
-  Download... and Play; the status line with Prev / Next.
+- **wide** (a content box 360 or more tall: VGA 640x480, VESA): 16-pixel
+  rows, header 16, strip 56, status 20. The metal bar holds three round
+  transport disks (|<< > >>|), the LCD lozenge, and the search field with a
+  magnifier at its left. The source list has an icon a row (magnifier,
+  down-arrow, star, sparkle, plus, die; a note for each genre; a folder for
+  Downloaded) under STORE, GENRES and LIBRARY bands (grey, bold caps) and a
+  scroll bar when its 27 rows do not fit. The striped song list has `Name`,
+  `File`, `Size`, `Rating` under a header band with dividers. The rating is
+  five drawn stars, filled or outlined: 0..10 maps to 0..5, half up, and
+  0xFF (not rated) draws none. The detail strip runs the full width: the
+  32x32 note (`muswire-icon-32.png`, in the title's blue on 4bpp), three
+  lines (the title in blue; `by` artist `-` genre; channels `-` size `-`
+  downloads), and Download... and Play in Tracker at its right. The status
+  line carries < Prev / Next >.
 - **mid** (200 to 359 tall: EGA 640x350 and Hercules 720x348, whose box is
-  as short as EGA's): the wide face with fewer list rows and a two-line
-  strip (title `by` artist; genre `-` channels `-` size).
-- **compact** (under 200: CGA 640x200): no source list and no transport - a
-  one-line `Store:` chooser beside the search field, the LCD a one-line
-  inverted bar at its right; all four columns; the strip's one line (artist
-  `-` channels `-` size) is the status line, which carries Download, Play
-  and the page arrows.
+  as short as EGA's): the wide face at 12-pixel rows, header 12, a 36-row
+  strip of two lines (title `by` artist; genre `-` channels `-` size),
+  status 16.
+- **compact** (under 200: CGA 640x200): 10-pixel rows and no source list.
+  The 14-row band holds three small transport disks, the LCD as one inverted
+  pill line, a `Store:` chooser with a drop arrow, and the search field with
+  its magnifier. All four columns, the title with a dotted leader. A
+  one-line strip (title `by` artist) carries Download and Play, and the
+  status line carries the page count and the < > arrows.
 
 A piece of the strip whose field the song's record leaves empty is dropped
 with its ` - `; nothing is printed as `0` or `?`.
 
-Colour on a 4bpp display (light grey metal, a yellow LCD, white and light-cyan
-stripes, a blue selection); black and white with dithers on a 1bpp one. Every
-text run is one `font_run` over its own ground (§6.6); a selection change
-repaints two rows, a fetch's progress repaints the LCD's bar alone.
+Colour on a 4bpp display: light grey metal, a yellow LCD, white and
+light-cyan stripes, a blue selection, dark-grey source headings. Black and
+white with dithers on a 1bpp one, where a heading, the column header and
+the selection are inverted.
+
+Every list row, source row and the column header is ONE 1bpp band composed
+on the byte grid (glyphs, the star strip, the icon) and put down with one
+`OSAPI_GFX_BLIT1` under the row's pen, its ground included. The LCD, the
+strip, the status line and the field are each one `font_run` over its own
+ground (§6.6). The transport disks are `OS88UI_OWN` buttons (§13.8.10)
+drawn with `OSAPI_ICON_DRAW`, so a press redraws one disk. A selection
+change repaints two row bands, the strip, the status line and the LCD; a
+fetch's progress repaints the LCD's bar alone. Every picture is made on the
+host by `tools/os88mwart.py`.
 
 ### 146.7 What each action does
 
