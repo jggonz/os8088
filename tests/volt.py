@@ -142,6 +142,7 @@ def xt(package, course):
             if val('ammo') != 5:
                 break
         m.key('Space', down=False)
+        assert not val('audio_fm') and val('audio_tone'), 'speaker fallback'
         assert val('ammo') == 4, ('fire',val('ammo'),val('steps',2))
         assert val('sx', 2) > initial_x, ('accelerate',initial_x,val('sx',2))
         m.key('ArrowRight', up=False)
@@ -152,6 +153,8 @@ def xt(package, course):
         m.go()
         M.keystroke(m, 'KeyP')
         M.until(m, lambda _: val('phase') == 2, 'pause', guest=3)
+        M.until(m, lambda _: not val('audio_tone'), 'silence speaker', guest=2)
+        assert not m.inb(0x61) & 3, 'speaker gate still open'
         if package == 'voltcga':
             M.pace(m, 1)
             paused = screen()
@@ -179,6 +182,7 @@ def xt(package, course):
             M.keystroke(m, 'Tab')
             M.until(m, lambda _: on_course(selection), 'select track', guest=8)
             M.pace(m, 1)
+            assert val('audio_tone'), 'title redraw cancelled selection tone'
         if course >= 5:
             save(screen(), package + '-title')
         M.keystroke(m, 'KeyD')
@@ -232,6 +236,7 @@ def xt(package, course):
             assert val('lap') == 3
             M.keystroke(m, 'Enter')
             M.until(m, lambda _: val('phase') == 4, 'next garage', guest=5)
+            assert val('audio_tone'), 'missing next course tone'
             M.keystroke(m, 'Enter')
             M.until(m, lambda _: val('phase') == 1 and val('lap') == 1,
                     'advance after finish', guest=8)
@@ -247,7 +252,7 @@ def xt(package, course):
             M.until(m, lambda _: not val('road_banks', 4), 'release course banks', guest=3)
 
 
-def mega(package, course, replay=False, addons=False):
+def mega(package, course, replay=False, addons=False, videos=None, pcm=False):
     # Use WireBall's QMP desktop driver and the selector decoder from walink.
     os.environ['OS88_BUILD'] = str(BUILD / 'megak')
     import wireball as W
@@ -351,6 +356,12 @@ def mega(package, course, replay=False, addons=False):
 
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
         W.dispapps._map = symbols
+        if pcm:
+            import voltreplay
+            return voltreplay.check_pcm(Machine, Path(tmp), BUILD)
+        if videos is not None:
+            import voltreplay
+            return voltreplay.record(Machine, Path(tmp), BUILD, ORDER, selected, videos)
         if addons:
             return check_downloads(Path(tmp))
         m = Machine(Path(tmp), 0, app=package, filename='VOLTMEGA.O88',
@@ -455,14 +466,17 @@ if __name__ == '__main__':
     parser.add_argument('--course', type=int, choices=ORDER)
     parser.add_argument('--addons',action='store_true',help='VGA game alone and with multiple course files')
     parser.add_argument('--replay', action='store_true', help='record a VGA race to build/voltmega.gif')
+    parser.add_argument('--pcm', action='store_true', help='check menu recordings and engine PCM on VGA')
+    parser.add_argument('--videos', nargs='*', type=int, choices=ORDER,
+                        help='record VGA races with Sound Blaster and OPL audio (default all seven)')
     args = parser.parse_args()
     level = COURSES[args.package] if args.course is None else args.course
     if level >= 5:
         CAPTURES = BUILD / ('night' if level==5 else 'washout')
         CAPTURES.mkdir(exist_ok=True)
     if args.package == 'voltmega':
-        mega(args.package, level, args.replay, args.addons)
-    elif args.replay or args.addons:
-        parser.error('--replay and --addons need voltmega')
+        mega(args.package, level, args.replay, args.addons, args.videos, args.pcm)
+    elif args.replay or args.addons or args.pcm or args.videos is not None:
+        parser.error('--replay, --addons, --pcm and --videos need voltmega')
     else:
         xt(args.package, level)

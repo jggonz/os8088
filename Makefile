@@ -4568,9 +4568,9 @@ $(BUILD)/fontview.o88: $(BUILD)/fontview.bin tools/os88pkg.py $(PKGZSTAMP)
 # beside CDROM.DRV. The 360KB disk targets the XT's 8-bit bus, which the
 # driver refuses (119.2), and the 720KB apps disk has no room for CDRack.
 #
-# MUSIC WIRE (SPEC.md 146.10) rides the same list for the same reason: it is
+# MUSIC WIRE (SPEC.md 147.10) rides the same list for the same reason: it is
 # SYSTEM\MUSWIRE.O88 because the network driver's desktop link names it on the
-# BOOT volume (146.9), and the 360KB system disk has 17 clusters free - so
+# BOOT volume (147.9), and the 360KB system disk has 17 clusters free - so
 # there it is absent and so is its icon. network360.img carries a copy to
 # run, and kern_small has no NIC.
 SYSOPTIONAL := $(if $(KERN_SMALL),,$(BUILD)/cdrack.o88 $(BUILD)/muswire.o88)
@@ -6611,12 +6611,12 @@ thewiretest: $(BUILD)/thewire360.img $(BUILD)/thewirexms.img $(BUILD)/thewiredat
 	@echo "             build/mseg.o88 is the archive's parted program."
 	@echo "             Run it with: python3 tests/thewire.py"
 
-# MUSWIRETEST: Music Wire's gate disks (SPEC.md 146). The system disk is
+# MUSWIRETEST: Music Wire's gate disks (SPEC.md 147). The system disk is
 # thewirexms.img's shape - 1.44MB, the whole system - with thewiretest's
 # SYSTEM.CFG (ETHER.DRV and the RAM disk ticked) and WIRE.CFG, which names the
 # fixture's 10.0.2.2:8092; MUSWIRE.O88 sits in SYSTEM/ beside THEWIRE.O88.
 # Music Wire reads only the host and the port from WIRE.CFG - its prefix is
-# always /music/v1/ (146.1) - so the one file serves both packages.
+# always /music/v1/ (147.1) - so the one file serves both packages.
 # TRACKER.O88 goes in APPS/, where the association's fourth rung finds a
 # built-in's program (SPEC.md 54.4.2): Play hands it the downloaded module.
 # muswiredata.img is the scratch B: a download is saved to: MEDIA for the
@@ -9951,8 +9951,8 @@ $(BUILD)/thewire.o88: $(BUILD)/thewire.bin tools/os88ovl.py tools/os88pkg.py $(P
 
 $(BUILD)/thewire.mod.bin: $(BUILD)/thewire.o88 ;
 
-# MUSIC WIRE (SPEC.md 146) - The Wire's HTTP client (apps/thewire/wrhttp.inc,
-# included UNCHANGED: 146.1) pointed at /music/v1/ for ProTracker modules.
+# MUSIC WIRE (SPEC.md 147) - The Wire's HTTP client (apps/thewire/wrhttp.inc,
+# included UNCHANGED: 147.1) pointed at /music/v1/ for ProTracker modules.
 # The icon is CONVERTED from the committed design, deterministically, by
 # tools/os88mwicon.py (CLAUDE.md's art rule); STKLST's map is what
 # tests/muswire.py reads the bss offsets from. lz4 like most packages, so
@@ -24858,7 +24858,10 @@ $(BUILD)/voltcga.bin: VOLT_FLAGS = -DMODE=FSXM_CGA320
 $(BUILD)/volt640.bin: VOLT_FLAGS = -DMODE=FSXM_CGA640
 $(BUILD)/voltherc.bin: VOLT_FLAGS = -DMODE=FSXM_HERC
 $(BUILD)/voltmega.bin: VOLT_FLAGS = -DMODE=FSXM_VGA13 -DPKG_MEGA
-VOLT_SRC := apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc apps/volt/garage.inc apps/volt/course.inc apps/volt/art/profiles.inc \
+$(BUILD)/volt-score.inc: tools/voltscore.py | $(BUILD)
+	python3 $< $@
+VOLT_SRC := apps/volt/engine.inc apps/volt/art/engines.inc \
+            apps/volt/audio.inc apps/volt/pcm.inc $(BUILD)/volt-score.inc apps/volt/volt.asm apps/volt/race.inc apps/volt/paint.inc apps/volt/front.inc apps/volt/garage.inc apps/volt/course.inc apps/volt/art/profiles.inc \
             apps/volt/art/world.inc apps/volt/scroll.inc apps/os88api.inc apps/os88alt.inc apps/os88fsxw.inc
 $(BUILD)/voltcga.bin: $(VOLT_SRC) apps/volt/road.inc apps/volt/art/cga.inc apps/volt/art/title-cga.inc apps/volt/art/terrain-cga.inc
 $(BUILD)/volt640.bin: $(VOLT_SRC) apps/volt/art/mono.inc apps/volt/art/title-mono.inc apps/volt/art/terrain-mono.inc
@@ -24869,7 +24872,7 @@ VOLT_ART := $(addprefix $(BUILD)/volt-,cars0.bin cars1.bin garage.bin)
 $(VOLT_ART): $(BUILD)/volt-%.bin: tools/voltpack.py apps/volt/art/cars.png apps/volt/art/garage.png | $(BUILD)
 	python3 tools/voltpack.py $* $@
 $(VOLT_BINS): | $(BUILD)
-	$(NASM) -f bin -w+error $(STKLST) -I apps/ $(VOLT_FLAGS) -o $@ apps/volt/volt.asm
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I $(BUILD)/ $(VOLT_FLAGS) -o $@ apps/volt/volt.asm
 $(BUILD)/voltmega.o88: $(BUILD)/voltmega.bin $(VOLT_ART) tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $< -o $@ $(foreach file,$(VOLT_ART),--part $(file)) --part-compress lz4
 $(filter-out $(BUILD)/voltmega.o88,$(VOLT_PKGS)): %.o88: %.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
@@ -24886,3 +24889,88 @@ $(BUILD)/volt720.img: VOLT_SIZE = 720
 $(BUILD)/volt360.img: VOLT_SIZE = 360
 $(VOLT_DISKS): $(VOLT_PKGS) $(VOLT_COURSES) apps/volt/README.TXT tools/os88disk.py
 	python3 tools/os88disk.py --size $(VOLT_SIZE) -o $@ $(VOLT_PKGS) $(VOLT_COURSES) apps/volt/README.TXT
+
+# ==== VoxelCopter for kern_mega on 386+ (SPEC.md 146) ====
+# Self-contained 32-bit Voxel Space helicopter sim (pure 386 integer ISA, zero
+# x87 FPU, zero external assets). On-demand only: plain `make` and `make mega`
+# require no clang. `voxel32.bin` is embedded as Part 0 inside VOXELCOP.O88.
+VOXELCOP_SRC := apps/voxelcop/vxc_host.h apps/voxelcop/vxc_libc.h \
+                apps/voxelcop/vxc_world.h apps/voxelcop/vxc_sim.h \
+                apps/voxelcop/vxc_render.h apps/voxelcop/vxc_audio.h \
+                apps/voxelcop/vxc_libc.c apps/voxelcop/vxc_world.c \
+                apps/voxelcop/vxc_sim.c apps/voxelcop/vxc_render.c \
+                apps/voxelcop/vxc_audio.c apps/voxelcop/vxc_main.c \
+                apps/voxelcop/vxc_asm.S $(wildcard apps/voxelcop/libc/*.h)
+
+$(MEGAAPPDIR)/voxelcop.bin: apps/voxelcop/voxelcop.asm apps/voxelcop/vcicon.inc \
+                            apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc \
+                            apps/os88fsxw.inc apps/os88rseq.inc apps/os88alt.inc \
+                            apps/os88joy.inc apps/os88ui.inc apps/os88pit.inc \
+                            drivers/sound/sndpkg.inc | $(MEGAAPPDIR)
+	$(NASM) -f bin -w+error -DPKG_MEGA -I apps/ -I apps/voxelcop/ -I drivers/sound/ -o $@ $<
+
+$(BUILD)/voxel32.bin: $(VOXELCOP_SRC) apps/voxelcop/build32.py tools/elf32flat.py | $(BUILD)
+	python3 apps/voxelcop/build32.py --app apps/voxelcop \
+		--objdir $(BUILD)/voxel32-obj -o $@ --map $(BUILD)/voxel32.map \
+		--define VXC_HAVE_ASM
+
+$(MEGAAPPDIR)/voxelcop.o88: $(MEGAAPPDIR)/voxelcop.bin $(BUILD)/voxel32.bin tools/os88pkg.py $(PKGZSTAMP)
+	python3 tools/os88pkg.py --compress-if=lz4 $(MEGAAPPDIR)/voxelcop.bin \
+		--part $(BUILD)/voxel32.bin -o $@
+
+#> [Applications] voxelcop :: 32-bit VoxelCopter for kern_mega on 386+ (VOXELCOP.O88, SPEC.md 146)
+voxelcop: $(MEGAAPPDIR)/voxelcop.o88
+
+VOXELCOP_DISKS := $(addprefix $(BUILD)/,voxelcop.img voxelcop120.img voxelcop720.img voxelcop360.img)
+$(BUILD)/voxelcop.img: VOXELCOP_SIZE = 1440
+$(BUILD)/voxelcop120.img: VOXELCOP_SIZE = 1200
+$(BUILD)/voxelcop720.img: VOXELCOP_SIZE = 720
+$(BUILD)/voxelcop360.img: VOXELCOP_SIZE = 360
+$(VOXELCOP_DISKS): $(MEGAAPPDIR)/voxelcop.o88 apps/voxelcop/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py --size $(VOXELCOP_SIZE) -o $@ $(MEGAAPPDIR)/voxelcop.o88 apps/voxelcop/README.TXT
+
+#> [Applications] voxelcopdisk :: VoxelCopter application disks in all four floppy sizes
+voxelcopdisk: $(VOXELCOP_DISKS)
+
+# SYSTEM.CFG wanting SOUND.DRV (bit 0 = 1) and JOYSTICK.DRV (bit 13 = 0x2000)
+$(BUILD)/voxelcopcfg/system.cfg: | $(BUILD)
+	@mkdir -p $(BUILD)/voxelcopcfg
+	python3 -c "import sys; sys.stdout.buffer.write(b'O88CFG\0\0' + \
+	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
+	  (0x2001).to_bytes(2,'little') + b'\0\0')" > $@
+
+VOXELCOPHDD_ARGS = --hdd \
+		--mbr $(BUILD)/mbr.bin --boot $(MEGADIR)/boothd.sys \
+		--kernel $(MEGADIR)/kernel.sys \
+		$(MEGADRIVERS) \
+		SYSTEM:$(BUILD)/megak/apps/taskmgr.o88 \
+		$(BUILD)/voxelcopcfg/system.cfg \
+		VOXELCOP:$(MEGAAPPDIR)/voxelcop.o88 \
+		VOXELCOP:apps/voxelcop/README.TXT
+
+#> [Applications] voxelcophdd :: bootable kern_mega FAT16 hard-disk image with VoxelCopter
+voxelcophdd: $(BUILD)/voxelcophdd.img
+$(BUILD)/voxelcophdd.img: KMODDIR := $(MEGADIR)
+$(BUILD)/voxelcophdd.img: $(BUILD)/mega.img $(BUILD)/mbr.bin $(MEGAAPPDIR)/voxelcop.o88 $(BUILD)/voxelcopcfg/system.cfg apps/voxelcop/README.TXT tools/os88disk.py
+	python3 tools/os88disk.py -o $@ $(VOXELCOPHDD_ARGS) --folder SYSTEM/APPDATA
+	@python3 tools/os88disk.py --verify-hdd $@
+	@echo "voxelcophdd: $@ - boot with: qemu-system-i386 -m 16 -drive file=$@,format=raw,if=ide -boot c"
+
+$(BUILD)/voxelcoplnk/VOXELCOP.LNK: tools/os88lnk.py | $(BUILD)
+	@mkdir -p $(BUILD)/voxelcoplnk
+	python3 tools/os88lnk.py $@ 'VOXELCOP\VOXELCOP.O88'
+
+voxelcopauto: $(BUILD)/voxelcopauto.img
+$(BUILD)/voxelcopauto.img: KMODDIR := $(MEGADIR)
+$(BUILD)/voxelcopauto.img: $(BUILD)/voxelcophdd.img $(BUILD)/voxelcoplnk/VOXELCOP.LNK
+	python3 tools/os88disk.py -o $@ $(VOXELCOPHDD_ARGS) AUTOSTRT:$(BUILD)/voxelcoplnk/VOXELCOP.LNK \
+		--folder SYSTEM/APPDATA
+	@python3 tools/os88disk.py --verify-hdd $@
+
+386sx-voxelcop: $(BUILD)/voxelcophdd.img
+	@mkdir -p vm/386sx-doom/nvr
+	@cp -n vm/386sx-doom/nvr-seed/* vm/386sx-doom/nvr/ 2>/dev/null || true
+	python3 tools/os88box.py launch 386sx-doom --c $(BUILD)/voxelcophdd.img --temp
+
+.PHONY: voxelcop voxelcopdisk voxelcophdd voxelcopauto 386sx-voxelcop
+# ==== END VOXELCOPTER ====

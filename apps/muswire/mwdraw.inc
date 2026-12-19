@@ -1,6 +1,6 @@
 ; =============================================================================
 ; os8088 - apps/muswire/mwdraw.inc - Music Wire's roles and painters
-;                                    (SPEC.md 146.6)
+;                                    (SPEC.md 147.6)
 ;
 ; A painter is handed a ROLE, never a colour: [mw_th] is the colour table on
 ; a 4bpp (or deeper) display and the black-and-white one on a 1bpp display,
@@ -46,7 +46,7 @@ R_SRCHDINK  equ 18
 R_TITLE     equ 19
 MW_NROLES   equ 20
 
-mw_tcol:                                ; COLOUR (SPEC.md 146.6)
+mw_tcol:                                ; COLOUR (SPEC.md 147.6)
     db CLGRAY                           ; R_METAL      light grey metal
     db CBLACK                           ; R_INK
     db CYELLOW                          ; R_LCD        the yellow lozenge
@@ -820,7 +820,7 @@ wr_dstat:
 ;      composes an outcome. Clobbers AX, BX, CX, DX, ES
 mw_lcdcomp:
     mov di, mw_empty
-    mov si, mw_s_nonet                  ; --- no network (146.8)
+    mov si, mw_s_nonet                  ; --- no network (147.8)
     cmp byte [mw_nodrv], 0
     jne .r
     cmp byte [mw_dl], 0                 ; --- a download
@@ -1588,7 +1588,7 @@ mw_dstext:
 ; clobbers AX, BX, CX, SI, ES
 mw_dsline:
     mov di, mw_line
-    cmp byte [mw_nodrv], 0              ; --- no network (146.8)
+    cmp byte [mw_nodrv], 0              ; --- no network (147.8)
     je .net
     mov bx, bp
     shl bx, 1
@@ -1756,7 +1756,7 @@ mw_igenre:                              ; ' - genre', or nothing
     ret
 mw_ichans:                              ; ' - N' and the suffix at SI -
     push ax                             ; or nothing: channels 0 is NOT
-    push si                             ; KNOWN (146.3), not a count
+    push si                             ; KNOWN (147.3), not a count
     mov al, [es:MW_INFOOFF + MI_CHANS]
     xor ah, ah
     or ax, ax
@@ -1828,7 +1828,7 @@ mw_dsttext:
     je .say
     mov si, mw_s_pagec                  ; 'Page P of Q' - the whole result's
     mov ax, [mw_total]                  ; count first only when it is known
-    or ax, ax                           ; (+10, 0 = not known: 146.3)
+    or ax, ax                           ; (+10, 0 = not known: 147.3)
     jz .pg
     call mw_songs
     mov si, mw_s_page

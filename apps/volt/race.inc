@@ -2,6 +2,15 @@
 ; DS = package. Entry points preserve BP, DS, ES, SP. No API or video calls.
 ; Objects 0..3 = cars, 4 = rocket. Centers in logical pixels, +x east.
 ; Heading increases clockwise in sixteenths of a turn. Hidden rocket x = 0.
+; Publish simultaneous events without issuing calls from physics.
+FX_BUMP equ 1
+FX_FIRE equ 2
+FX_LAP  equ 4
+FX_HIT  equ 8
+FX_JUMP equ 16
+FX_LAND equ 32
+FX_WALL equ 64
+
 race_init:
     xor ax,ax
     mov bx,vr_clear
@@ -57,13 +66,24 @@ race_init:
     ; Only one level is live. Its decoded tiles feed the camera and
     ; tyre grip. DS and ES are different on entry, including on mega.
     mov si,[world_maps+bx]
+%ifdef CGA_BUFFER
+    sub si,map0
+    push es
+    push ds
+    pop es
+    push ds
+    mov ds,[bank_seg]
+    jmp unpack_cells.decode
+%endif
 unpack_cells:
     push es
     push ds
     pop es
+    push ds
+.decode:
     cld
     mov di,vr_cells
-    mov [vr_map],di
+    mov [es:vr_map],di
     xor cx,cx
 .token:
     lodsb
@@ -80,16 +100,24 @@ unpack_cells:
     push si
     add ax,vr_cells
     mov si,ax
+    ; Back references always read the decoded prefix, even when the
+    ; input stream is in the CGA map bank.
+    push ds
+    push es
+    pop ds
     rep movsb
+    pop ds
     pop si
     jmp .token
 .ready:
+    pop ds
     pop es
     ret
 
 race_tick:
     cmp byte [finished],0
     jne .done
+    mov byte [sfx],0
     inc byte [vr_clock]
     xor si,si
     xor di,di
@@ -214,7 +242,7 @@ vr_gate:
     or si,si
     jnz .ret
     mov byte [ammo],5
-    mov byte [sfx],3
+    or byte [sfx],FX_LAP
     ret
 
 vr_drive:
@@ -232,6 +260,10 @@ vr_drive:
     call vr_flight
     or si,si
     jnz .ai_flight
+    cmp byte [altitude],0
+    jne .flying
+    or byte [sfx],FX_LAND
+.flying:
     mov ax,[vr_vx]
     mov dx,[vr_vy]
     jmp .go
@@ -243,22 +275,57 @@ vr_drive:
     mov al,[controls]
     test al,32
     jnz .auto
+    ; A tap can fall on the locked step between two steering inputs.
+    ; Keep the rear loose for that step and the next three, so the
+    ; driver can get back on the throttle before finishing the turn.
+    cmp byte [vr_loose],0
+    je .arm
+    dec byte [vr_loose]
+.arm:
+    mov ah,al
+    and ah,12
+    jz .steer
+    cmp ah,12
+    jne .braking
+    xor ah,ah
+    jmp .steer
+.braking:
+    test al,2
+    jz .steer
+    cmp byte [vr_speed],48
+    jb .steer
+    mov byte [vr_loose],4
+.steer:
     cmp byte [vr_lock],0
     je .turn
     dec byte [vr_lock]
     jmp .pedals
 .turn:
-    test al,12
+    or ah,ah
     jz .pedals
     mov byte [vr_lock],1
+    mov ah,1
     test al,4
-    jz .right
-    dec byte [heading]
-    jmp .wrap
-.right:
-    inc byte [heading]
-.wrap:
+    jz .rotate
+    neg ah
+.rotate:
+    add [heading],ah
     and byte [heading],15
+    ; Slip = nose minus travel, in 1/64 turns. Rotating the body one
+    ; sprite leaves the travel direction unchanged until the tyres bite.
+    cmp byte [vr_loose],0
+    je .catch
+    shl ah,1
+    shl ah,1
+    mov dl,[vr_slip]
+    add [vr_slip],ah
+    or dl,dl
+    jz .pedals
+    xor dl,ah
+    jns .pedals
+.catch:
+    ; Opposite lock catches the rear. Don't kick it out the other way.
+    mov word [vr_drift],0
 .pedals:
     test al,2
     jnz .brake
@@ -302,6 +369,10 @@ vr_drive:
     shr ax,cl
     add bx,ax
     mov al,[bx]
+    or si,si
+    jnz .surface
+    mov [vr_surface],al
+.surface:
     cmp al,113
     jb .move
     cmp al,120
@@ -323,7 +394,7 @@ vr_drive:
     call vr_flight
     or si,si
     jnz .move
-    mov byte [sfx],6
+    or byte [sfx],FX_JUMP
     jmp .move
 .verge:
     mov al,[vr_rough+si]
@@ -333,29 +404,86 @@ vr_drive:
     mov [vr_speed+si],al
 .move:
     mov cl,[vr_speed+si]
-    call vr_vector
-    ; Player tyres shed half of the old velocity each tick.
     or si,si
-    jnz .go
+    jnz .rival
+    cmp word [vr_drift],0
+    je .normal
+    cmp byte [vr_surface],113
+    jae .grip
+    cmp cl,40
+    jb .grip
+    ; With the wheel straight, let any remaining slip run out even
+    ; after the turn-in window closes. New steering then has full grip.
+    mov al,[vr_slip]
+    or al,al
+    jz .normal
+    ; Turn the *velocity* towards the nose by 5.625 degrees per step.
+    ; Limit the gap to two sprites. Project the braked speed onto that
+    ; bearing directly, so a slide can't add speed or stall at the apex.
+    js .left
+    dec al
+    cmp al,8
+    jle .project
+    mov al,8
+    jmp .project
+.left:
+    inc al
+    cmp al,-8
+    jge .project
+    mov al,-8
+.project:
+    mov [vr_slip],al
+    xor bx,bx
+    mov bl,[heading]
+    shl bl,1
+    shl bl,1
+    sub bl,al
+    and bl,63
+    mov al,[vr_slide_sin+bx]
+    imul cl
+    sar ax,1
+    sar ax,1
+    mov dx,ax
+    mov al,[vr_slide_sin+16+bx]
+    imul cl
+    sar ax,1
+    sar ax,1
+    jmp .store
+.rival:
+    call vr_vector
+    jmp .go
+.grip:
+    mov word [vr_drift],0
+.normal:
+    call vr_vector
+    ; At normal grip shed half of the old velocity each tick. This
+    ; also blends out the last of a slide and preserves takeoff inertia.
     or cl,cl
-    jnz .drift
+    jnz .blend
     ; At rest, discard residue. Arithmetic shifts alone keep -1 forever.
     mov [vr_vx],ax
     mov [vr_vy],dx
     ret
-.drift:
+.blend:
     add ax,[vr_vx]
     sar ax,1
-    mov [vr_vx],ax
     add dx,[vr_vy]
     sar dx,1
+.store:
+    mov [vr_vx],ax
     mov [vr_vy],dx
 .go:
     call vr_move
     jnc .done
+    mov al,[vr_speed+si]
     mov byte [vr_speed+si],0
     or si,si
     jnz .done
+    cmp al,8                     ; ignore pushing against a wall
+    jb .stop
+    or byte [sfx],FX_WALL
+.stop:
+    mov word [vr_drift],0
     mov word [vr_vx],0
     mov word [vr_vy],0
 .done:
@@ -502,7 +630,7 @@ vr_combat:
     cmp byte [ammo],0
     je .bumper
     dec byte [ammo]
-    mov byte [sfx],2
+    or byte [sfx],FX_FIRE
     mov ax,[sx]
     mov [sx+8],ax
     mov ax,[sy]
@@ -537,7 +665,7 @@ vr_combat:
     mov byte [vr_stun+si],22
     mov byte [vr_speed+si],0
     mov word [sx+8],0
-    mov byte [sfx],5
+    or byte [sfx],FX_HIT
     jmp .next
 .body:
     cmp byte [altitude],0
@@ -548,13 +676,14 @@ vr_combat:
     call vr_touch
     ja .next
     mov byte [vr_bump],16
-    mov byte [sfx],1
+    or byte [sfx],FX_BUMP
     mov al,[vr_speed+si]
     cmp al,[vr_speed]
     ja .slow_ai
     cmp byte [vr_speed],8
     jbe .next
     mov byte [vr_speed],8
+    mov word [vr_drift],0
     jmp .next
 .slow_ai:
     cmp al,8
@@ -578,6 +707,13 @@ vr_touch:
 .ret:
     ret
 
+; round(64 * sin(2*pi*i/64)), plus one quarter for cosine. Two
+; shifts return the product with 4.4 speed to 8.8 displacement.
+vr_slide_sin db 0,6,12,19,24,30,36,41,45,49,53,56,59,61,63,64
+             db 64,64,63,61,59,56,53,49,45,41,36,30,24,19,12,6
+             db 0,-6,-12,-19,-24,-30,-36,-41,-45,-49,-53,-56,-59,-61,-63,-64
+             db -64,-64,-63,-61,-59,-56,-53,-49,-45,-41,-36,-30,-24,-19,-12,-6
+             db 0,6,12,19,24,30,36,41,45,49,53,56,59,61,63,64
 vr_sin db 0,6,11,15,16,15,11,6,0,-6,-11,-15,-16,-15,-11,-6,0,6,11,15
 vr_spoke db 0,8,0,8,4,4,12,12
          db 1,7,15,9,3,5,13,11
@@ -595,7 +731,9 @@ rough     db 16,12,14,14,12,20,36,34
 vr_max   db 90,78,74,70
 vr_accel db 3,3,3,3
 vr_rough db 16,16,16,16
+%ifndef CGA_BUFFER
 %include "volt/art/world.inc"
+%endif
 
 vr_clear:
 sx times 5 dw 0
@@ -606,9 +744,13 @@ place db 0
 ammo db 0
 finished db 0
 sfx db 0
+vr_surface db 0
 vr_clock db 0
 vr_bump db 0
 vr_lock db 0
+vr_drift:                        ; clear both bytes together on grip recovery
+vr_loose db 0                    ; ticks accepting further rotation
+vr_slip db 0                     ; signed nose lead, -8..8 after grip
 vr_speed times 4 db 0
 vr_next times 4 db 0
 vr_stun times 4 db 0
@@ -625,4 +767,4 @@ vr_map dw 0
 vr_vx dw 0
 vr_vy dw 0
 vr_end:
-vr_cells times 96*64 db 0
+VR_CELLS_BYTES equ 96*64

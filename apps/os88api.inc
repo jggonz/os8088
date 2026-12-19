@@ -1534,7 +1534,7 @@ OSAPI_LD_EVER   equ 6            ; ...and the AL that means THAT FILE IS AN
                                  ;   +3   1  OSAPI_STIK_MARK for a Sticky App's row
                                  ;           (SPEC.md 110.2; KIND must be 1),
                                  ;           OSAPI_NET_MARK for a NETWORK
-                                 ;           row (SPEC.md 146.9; KIND 1),
+                                 ;           row (SPEC.md 147.9; KIND 1),
                                  ;           else stored as 0
                                  ;   +4  45  the path BELOW THE ROOT, NUL:
                                  ;           `APPS\CALC.O88`
@@ -1567,7 +1567,7 @@ OSAPI_LD_EVER   equ 6            ; ...and the AL that means THAT FILE IS AN
                                  ; A DRIVER reaches the PACKAGE half by
                                  ; calling with DS NOT its own segment - its
                                  ; record through OSAPI_SEG SEG_SUB's alias
-                                 ; one paragraph up (SPEC.md 146.9) - and
+                                 ; one paragraph up (SPEC.md 147.9) - and
                                  ; marked OSAPI_NET_MARK the link is a
                                  ; NETWORK row - on the
                                  ; BOOT volume whatever +0 says, refused
@@ -1585,7 +1585,7 @@ OSAPI_DI_BODY   equ 64
 OSAPI_DI_SIZE   equ 128
 OSAPI_STIK_MARK equ 'D'         ; +3 of a Sticky App row: a remembered WIDGET
 OSAPI_NET_MARK  equ 'N'         ; +3 of a NETWORK row: a driver's, never saved
-                                ; (SPEC.md 146.9; desksc.inc's SC_NET)
+                                ; (SPEC.md 147.9; desksc.inc's SC_NET)
 
 ; --- a LOADER hands its identity to one of its own PARTS (SPEC.md 20.12.10) ---
 ; A package whose image is a small LOADER, whose parts include a full package

@@ -1,6 +1,6 @@
 # How Music Wire was built
 
-Music Wire (`MUSWIRE.O88`, SPEC.md §146) searches, browses and downloads
+Music Wire (`MUSWIRE.O88`, SPEC.md §147) searches, browses and downloads
 ProTracker modules from The Mod Archive through a proxy on os8088.com, in the
 manner of a 2004 music store. This diary records the decisions in the order
 they were made, with the pictures and the measurements behind them. The
@@ -24,7 +24,7 @@ Three pieces fell out of that sentence, and each went to its own worktree:
 
 ## 1. The contract first
 
-SPEC.md §146 was written before any code, so the package agent and the proxy
+SPEC.md §147 was written before any code, so the package agent and the proxy
 agent could work against fixed bytes rather than against each other:
 
 - **Fixed binary records, not HTML or JSON.** An 8088 reads a 16-byte `MWL1`
@@ -73,7 +73,7 @@ picture, read off the PNG pixel for pixel.
 The Mod Archive's XML API needs a key the project does not have (a keyless
 call answers `<error>Invalid Key</error>`), so the proxy reads the archive's
 public HTML pages, which answer a browser User-Agent. Findings that changed
-the contract (folded into §146.2-146.4):
+the contract (folded into §147.2-147.4):
 
 - **The HTML pages carry no channel count**, so a 6- or 8-channel `.MOD` can
   reach a list. `/get` reads the signature at offset 1080 and answers `415`

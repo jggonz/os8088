@@ -2,7 +2,7 @@
 ; os8088 - apps/muswire/mwtxt.inc
 ;
 ; EVERY STRING MUSIC WIRE SHOWS, and the tables of the source list
-; (SPEC.md 146.5). Included at the DATA end of muswire.asm, after the code,
+; (SPEC.md 147.5). Included at the DATA end of muswire.asm, after the code,
 ; so nothing here sits between the header and the icon block.
 ;
 ; Three dots and never an ellipsis character: the font is ASCII 0x20..0x7E.
@@ -67,7 +67,7 @@ mw_s_playing: db 'Opening ', 0          ; + the file name
 mw_s_nosongs: db 'No songs', 0
 mw_s_kunk:   db '     ', 0              ; a size the archive did not say: blank, as an unknown rating is
 
-; --- no driver (SPEC.md 146.8): the strip's three lines, the MID face's two,
+; --- no driver (SPEC.md 147.8): the strip's three lines, the MID face's two,
 ; and the compact status line's one ----------------------------------------
 mw_nd1:      db 'Music Wire needs ETHER.DRV and a', 0
 mw_nd2:      db 'network card. Control Panel >', 0
@@ -95,7 +95,7 @@ mw_s_pagec:  db 'Page ', 0
 mw_r_badinfo: db 'Music Wire song not understood', 0
 
 ; --- what The Wire's client says (apps/thewire/wrhttp.inc reads these names;
-; SPEC.md 146.2's sentence for every status but 200) ------------------------
+; SPEC.md 147.2's sentence for every status but 200) ------------------------
 wr_s_lost:   db 'Music Wire stopped answering', 0
 wr_s_refus:  db 'Music Wire refused the connection', 0
 wr_s_answ:   db 'Music Wire did not answer (', 0  ; + 'NNN)'
@@ -104,13 +104,13 @@ wr_s_toobig: db 'That answer is too big', 0
 wr_s_nodrv   equ mw_s_nonet
 wr_s_badpic  equ wr_s_lost              ; WK_PIC is never asked for here
 
-; --- the request (SPEC.md 146.2 is 92.4's request exactly) -------------------
+; --- the request (SPEC.md 147.2 is 92.4's request exactly) -------------------
 wr_s_get:    db 'GET ', 0
 wr_s_http:   db ' HTTP/1.0', 13, 10, 'Host: ', 0
 wr_s_tail:   db 13, 10, 'User-Agent: os8088 Wire 1.0', 13, 10
              db 'Connection: close', 13, 10, 13, 10, 0
 wr_s_clen:   db 'content-length:', 0            ; matched case-blind
-wr_pfx:      db '/music/v1/', 0         ; ALWAYS (SPEC.md 146.1): WIRE.CFG
+wr_pfx:      db '/music/v1/', 0         ; ALWAYS (SPEC.md 147.1): WIRE.CFG
                                         ; names the host and the port only
 wr_p_pkg:    db 'get?id=', 0            ; WK_ARC's path: prefix, this, then
                                         ; [wr_fname] - the id in decimal
@@ -135,7 +135,7 @@ mw_empty:    db 0                       ; ...and OSAPI_PKG_START's empty name:
                                         ; PROGRAM (SPEC.md 21.5.3)
 
 ; =============================================================================
-; THE SOURCE LIST (SPEC.md 146.5) - 27 rows: three headings, six STORE rows,
+; THE SOURCE LIST (SPEC.md 147.5) - 27 rows: three headings, six STORE rows,
 ; seventeen GENRES and the LIBRARY. A row is a byte of kind and a byte of
 ; argument; the text is the parallel pointer table.
 ;   MSK_HEAD  a heading, never selectable
@@ -202,7 +202,7 @@ mw_g_xmas:   db 'Christmas', 0
 mw_h_lib:    db 'LIBRARY', 0
 mw_t_dl:     db 'Downloaded', 0
 
-; the `src=` words, indexed by a STORE row's argument (SPEC.md 146.2)
+; the `src=` words, indexed by a STORE row's argument (SPEC.md 147.2)
 mw_srcq:     dw mw_q_search, mw_q_tophits, mw_q_topscore, mw_q_featured
              dw mw_q_new, mw_q_random
 mw_q_search: db 'search', 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Music Wire's 16x16 header icon, off the mockup PNG (SPEC.md 146.6).
+"""Music Wire's 16x16 header icon, off the mockup PNG (SPEC.md 147.6).
 
     python3 tools/os88mwicon.py docs/muswire/design/muswire-icon-16.png \
         -o build/mwicon.inc

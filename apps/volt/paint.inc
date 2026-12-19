@@ -424,6 +424,8 @@ tyre_sample:
     xchg al,[last_heading]
     cmp byte [altitude],0
     jne .done
+    cmp byte [vr_slip],0            ; keep marking through throttle recovery
+    jne .skid
     cmp byte [vr_speed],48
     jb .done
     cmp al,[heading]
@@ -449,6 +451,15 @@ tyre_sample:
     cbw
     neg ax
     mov [rubber_dx+bx],ax
+    ; On a slide the rear axle swings out. Move the pair eight pixels
+    ; back along the nose using the normal we already have.
+    cmp byte [vr_slip],0
+    je .done
+    shl ax,1
+    add [rubber_y+bx],ax
+    mov ax,[rubber_dy+bx]
+    shl ax,1
+    sub [rubber_x+bx],ax
 .done:
     ret
 tyre_paint:

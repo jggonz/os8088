@@ -1,9 +1,9 @@
 ; =============================================================================
 ; os8088 - apps/muswire/mwnet.inc - Music Wire's half of The Wire's client,
 ;                                   the wake handler and the file work
-;                                   (SPEC.md 146.1, 146.7)
+;                                   (SPEC.md 147.1, 147.7)
 ;
-; apps/thewire/wrhttp.inc is included UNCHANGED (146.1) and reads a fixed set
+; apps/thewire/wrhttp.inc is included UNCHANGED (147.1) and reads a fixed set
 ; of names; muswire.asm and this file supply them all:
 ;   - the WK_*/WS_*/WW_* numbers and the buffers (muswire.asm, The Wire's
 ;     values and its bss order);
@@ -78,7 +78,7 @@ wr_afeed:
 ; --- wr_selrec - ES:SI = the dword WK_ARC's Content-Length must equal --------
 ; (wr_hdrdone's archive check, the WORKER). The MWI1's size is NOT the length:
 ; it is the archive page's rounded figure until the proxy has the module
-; (146.4), and the live proxy's is a nearest-rounding that can fall a few
+; (147.4), and the live proxy's is a nearest-rounding that can fall a few
 ; bytes SHORT of the body. So /get's own Content-Length is the length, and
 ; what is checked is the proxy's ceiling: up to MW_MAXGET SI names wr_clen
 ; itself, which equals itself; past it SI names mw_maxget, which it does not,
@@ -195,7 +195,7 @@ mw_fetch:
     stc
     ret
 
-; --- mw_qenc - [mw_query] encoded onto DS:DI (SPEC.md 146.2) ----------------
+; --- mw_qenc - [mw_query] encoded onto DS:DI (SPEC.md 147.2) ----------------
 mw_qenc:
     push ax
     push cx
@@ -378,7 +378,7 @@ mw_onwake:
     jmp short .redraw
 .gfail:
     cmp word [wr_msg], wr_nmsg          ; /get's 415 is the module, not the
-    jne .gf                             ; network (146.2): said plainly
+    jne .gf                             ; network (147.2): said plainly
     cmp word [wr_code], 415
     jne .gf
     mov word [wr_msg], mw_r_not4
@@ -414,7 +414,7 @@ mw_listck:
     mov dx, 64
     mul dx
     add ax, 16
-    cmp ax, [wr_catlen]                 ; EXACTLY 16 + 64N (146.3)
+    cmp ax, [wr_catlen]                 ; EXACTLY 16 + 64N (147.3)
     jne .bad
     mov ax, [es:ML_PAGES]
     or ax, ax
@@ -471,7 +471,7 @@ mw_dall:
     ret
 
 ; =============================================================================
-; DOWNLOAD... (SPEC.md 146.7)
+; DOWNLOAD... (SPEC.md 147.7)
 ; =============================================================================
 
 ; --- mw_dlask - Download... pressed: the Save chooser, on the MWI1's name ----
@@ -502,7 +502,7 @@ mw_dlask:
     mov [mw_dlid+2], ax
     push si                             ; the default name, upper case, 8.3:
     mov ax, [mw_sel]                    ; THE LIST'S, which the proxy made
-    call mw_lrec                        ; unique within it (146.3) - the MWI1's
+    call mw_lrec                        ; unique within it (147.3) - the MWI1's
     add si, MR_FILE                     ; may be the bare one
     mov di, mw_dlname
     mov cx, 12
@@ -770,7 +770,7 @@ mw_dlfree:
     ret
 
 ; =============================================================================
-; PLAY (SPEC.md 146.7, 21.5.3)
+; PLAY (SPEC.md 147.7, 21.5.3)
 ; =============================================================================
 
 ; --- mw_docset - the document: SI = its NUL name, AX = folder, BL = volume ---
@@ -982,7 +982,7 @@ mw_libscan:
 
 ; --- mw_tolib - into the library's folder: the one the last download went
 ; to, or before any, MEDIA/ at this volume's root - which it then IS, so the
-; first Save chooser and the first listing agree (146.7). CF = 1 = none -----
+; first Save chooser and the first listing agree (147.7). CF = 1 = none -----
 mw_tolib:
     call wr_sv
     cmp byte [mw_libok], 0
@@ -1142,7 +1142,7 @@ mw_cfgparse:
 .r:
     ret
 
-; --- mw_netck - is there a socket driver with a link? (SPEC.md 146.8) -------
+; --- mw_netck - is there a socket driver with a link? (SPEC.md 147.8) -------
 mw_netck:
     push ax
     mov byte [mw_nodrv], 1

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""muslink: Music Wire's desktop link follows the network card (SPEC.md 146.9).
+"""muslink: Music Wire's desktop link follows the network card (SPEC.md 147.9).
 
     python3 tests/muslink.py                 # both boots
     MUSLINK_BREAK=1 python3 tests/muslink.py # the deliberate failure

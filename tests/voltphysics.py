@@ -14,7 +14,9 @@ sys.path.insert(0, str(ROOT / 'tools'))
 import os88build
 
 SYMBOLS = ('race_init race_tick course controls sx sy heading lap place ammo '
-           'finished vr_next vr_speed vr_stun vr_vx vr_vy altitude model vr_max vr_accel vr_rough course_path course_data fork_gate fork_x').split()
+           'finished sfx vr_next vr_speed vr_stun vr_vx vr_vy vr_slip vr_loose '
+           'vr_surface altitude model vr_max vr_accel vr_rough course_path '
+           'course_data fork_gate fork_x').split()
 GAS, BRAKE, LEFT, RIGHT, FIRE, DEMO = 1, 2, 4, 8, 16, 32
 
 
@@ -24,7 +26,8 @@ class Race:
             asm = Path(tmp) / 'fixture.asm'
             binary = asm.with_suffix('.bin')
             asm.write_text('cpu 8086\norg 0\ndw ' + ','.join(SYMBOLS) +
-                           '\ncourse db 0\ncontrols db 0\n%include "apps/volt/race.inc"\n')
+                           '\ncourse db 0\ncontrols db 0\n%include "apps/volt/race.inc"\n'
+                           'vr_cells times VR_CELLS_BYTES db 0\n')
             subprocess.run(['nasm', '-f', 'bin', '-w+error', '-I', 'apps/', '-o', binary, asm],
                            cwd=ROOT, check=True)
             code = binary.read_bytes()
@@ -91,11 +94,120 @@ def check_controls(r):
     assert r.get('vr_vy', size=2) == 0, 'northbound drift after stop'
 
 
+def check_drift(r):
+    # Turn on the start straight in each direction, including heading wrap.
+    # Check actual ground velocity independently of the HUD's slip flag.
+    def velocity(axis):
+        return int.from_bytes(r.cpu.mem_read(r.offset['vr_v' + axis], 2),
+                              'little', signed=True)
+
+    for turn, sign in ((LEFT, -1), (RIGHT, 1)):
+        r.reset()
+        r.step(GAS, 30)
+        assert r.get('vr_speed') == 90
+        # Centre the car behind traffic with room to turn either way.
+        r.put('sx', 300, size=2)
+        r.put('sy', 112, size=2)
+        r.step(BRAKE | turn, 6)
+        assert r.get('heading') == (3 * sign) % 16
+        assert r.get('vr_speed') == 66
+        assert 0 < sign * velocity('y') < velocity('x'), 'rear did not step out'
+        r.step(GAS | turn)
+        assert r.get('heading') == (4 * sign) % 16
+        assert r.get('vr_slip') == (8 * sign) % 256
+        assert abs(velocity('x') - sign * velocity('y')) <= 1, '45 degree limit'
+        # Rounding the sine table must keep squared speed within 2%.
+        target = (69 * 16)**2
+        assert abs(velocity('x')**2 + velocity('y')**2 - target) <= target // 50
+        # The car still travels diagonally while a rocket goes along its nose.
+        r.step(FIRE)
+        assert r.get('heading', 4) == r.get('heading')
+        assert r.get('sx', 4, 2) == r.get('sx', size=2)
+        assert velocity('x') > 0 and r.get('vr_slip')
+        for _ in range(7):
+            old = velocity('x')
+            r.step()
+            assert 0 <= velocity('x') < old, 'slide must settle without a snap'
+        assert not velocity('x') and not r.get('vr_slip')
+
+    r.reset()
+    r.step(GAS, 30)
+    r.step(GAS | RIGHT)
+    assert not r.get('vr_slip'), 'ordinary turn'
+    r.step(BRAKE | RIGHT)  # one-tick tap between steering steps
+    r.step(GAS | RIGHT)
+    assert r.get('vr_slip'), 'missed tap'
+    r.step(BRAKE, 24)
+    assert not any(r.get(n) for n in ('vr_loose', 'vr_slip', 'vr_speed'))
+    r.step(BRAKE | RIGHT, 4)
+    assert not r.get('vr_slip'), 'steering in place'
+
+    r.reset()
+    r.step(GAS, 30)
+    r.step(BRAKE | RIGHT, 6)
+    r.step(GAS | LEFT)
+    assert not r.get('vr_slip') and not r.get('vr_loose'), 'countersteer'
+    assert r.get('heading') == 2 and velocity('x') > velocity('y') > 0
+    r.reset()
+    r.step(GAS, 30)
+    r.step(GAS | BRAKE, 3)
+    assert r.get('vr_speed') == 78 and not velocity('y'), 'straight braking'
+    assert not r.get('vr_loose')
+
+    # Interrupt an active slide. No stored rotation on landing or when
+    # returning to pavement. Use the actual ramp and grass on Dock Run.
+    for x, y, launch in ((432, 101, True), (320, 64, False)):
+        r.reset()
+        r.step(GAS, 30)
+        r.step(BRAKE | RIGHT, 2)
+        assert r.get('vr_slip')
+        r.put('sx', x, size=2)
+        r.put('sy', y, size=2)
+        r.step(GAS)
+        assert bool(r.get('altitude')) == launch
+        assert not r.get('vr_slip') and not r.get('vr_loose')
+        if not launch:
+            assert r.get('vr_speed') == r.get('vr_rough')
+
+
+def check_driver_lap(r):
+    # Firebird on Ferry Point GT. Only key inputs from the grid onwards.
+    # Catch the first bend with opposite lock and link the two slides at
+    # the western dogleg. No contact, off-road shortcuts or missed ramps.
+    r.put('model', 2)
+    r.reset(4)
+    right, left = BRAKE | RIGHT, BRAKE | LEFT
+    lap = [(GAS, 57), (right, 6), (GAS | LEFT, 2), (GAS, 25),
+           (right, 4), (GAS, 13), (right, 4), (GAS, 17),
+           (right, 4), (GAS, 47), (right, 4), (GAS, 13),
+           (left, 8), (GAS, 7), (right, 8), (GAS, 13),
+           (right, 4), (GAS, 16), (right, 4), (GAS, 20),
+           (right, 4), (GAS, 26)]
+    jumps = 0
+    slides = set()
+    for keys, ticks in lap:
+        for _ in range(ticks):
+            r.step(keys)
+            assert not r.get('sfx') & (1 | 64), 'contact'
+            assert r.get('vr_surface') < 128, 'left the road'
+            if r.get('sfx') & 16:
+                jumps += 1
+            if r.get('vr_slip'):
+                assert not r.get('altitude')
+                slides.add(keys)
+    assert jumps == 2 and {right, left} <= slides
+    assert r.get('lap') == 2 and r.get('place') == 1, 'lost the lead'
+    r.put('model', 0)
+
+
 def check_combat(r):
     r.reset()
     r.put('sx', 329, 1, 2)
     r.put('sy', 101, 1, 2)
-    r.step(FIRE, 3)
+    r.step(FIRE)
+    assert r.get('sfx') & 2, 'missing fire cue'
+    r.step(FIRE, 2)
+    assert r.get('sfx') & 8, 'missing impact cue'
     assert r.get('ammo') == 4 and r.get('vr_stun', 1) == 22
     assert r.get('sx', 4, 2) == 0, 'rocket consumed'
     stopped = r.get('sx', 1, 2)
@@ -110,6 +222,12 @@ def check_combat(r):
     r.put('vr_speed', 36)
     r.step(GAS)
     assert r.get('vr_speed') == 8, 'contact slows faster driver'
+    assert r.get('sfx') & 1, 'missing collision cue'
+    r.reset()
+    r.put('sx', 318, 1, 2)
+    r.put('sy', 101, 1, 2)
+    r.step(FIRE)
+    assert r.get('sfx') & 10 == 10, 'same-step launch and impact'
 
 
 def check_jump(r):
@@ -119,6 +237,7 @@ def check_jump(r):
         if r.get('altitude'):
             break
     assert r.get('altitude'), 'full-speed launch'
+    assert r.get('sfx') & 16, 'missing takeoff cue'
     x = r.get('sx', size=2)
     assert 432 <= x < 448
     y = r.get('sy', size=2)
@@ -133,6 +252,7 @@ def check_jump(r):
         assert r.get('heading') == 0
         if r.get('altitude'):
             assert r.get('ammo') == 5 and r.get('vr_speed') == 90
+    assert r.get('sfx') & 32, 'missing landing cue'
     assert not r.get('altitude') and max(arc) == 12 and arc == arc[::-1], arc
     assert r.get('sx', size=2) > x + 60 and r.get('sy', size=2) == y
     r.step(LEFT | FIRE)
@@ -167,6 +287,7 @@ def check_race(r, course):
         if r.get('lap') != laps[-1]:
             assert r.get('ammo') == 5
             assert r.get('vr_next') == 0
+            assert r.get('sfx') & 4, 'missing lap cue'
             laps.append(r.get('lap'))
         if r.get('finished'):
             break
@@ -180,6 +301,8 @@ def check_race(r, course):
 if __name__ == '__main__':
     race = Race()
     check_controls(race)
+    check_drift(race)
+    check_driver_lap(race)
     check_combat(race)
     check_jump(race)
     for circuit in range(5):

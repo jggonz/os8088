@@ -1239,6 +1239,20 @@ FAST = [
         "report. Red with sb16 off (route, burst) and adlib off (route, music, "
         "report). SOAK: the subject is one on-demand application's sound",
         needs=("qemu", "clang"), wants=("build/duke3dauto.img",)),
+    Row("voxelcop-unit", "soak", py("tests/unit/t_voxelcop.py"), 3.0,
+        "SPEC.md 146: VoxelCopter host unit checks - build32 bswap rewrite and "
+        "stack refusal, check_386/check_no_x87 negative gates, VOXELCOP.O88/voxel32.bin "
+        "pure-386 checks, 4 deterministic procedural missions with mipmaps and "
+        "flattened helipads, joystick mapping, physics, and C reference voxel/sky "
+        "rendering across all three detail tiers",
+        needs=("clang",), wants=("build/megak/apps/voxelcop.o88", "build/voxel32.bin")),
+    Row("voxelcop", "soak", py("tests/voxelcop.py"), 20.0,
+        "SPEC.md 146: VoxelCopter end-to-end on QEMU (-cpu 486, sb16 + adlib WAVs) "
+        "- sound route line, windowed first frame, Alt+Enter Mode 13h, 120-frame "
+        "ASM benchmark (fps > 1.0), Mission 1 Vulcan/rocket SB16 SFX burst, OPL2 "
+        "music level, and clean return to desktop window. Red with "
+        "OS88_VXC_BREAK=nosb (route, fx) and =nofm (route, fm), measured",
+        needs=("qemu", "clang"), wants=("build/voxelcopauto.img",)),
     Row("mirror", "fast", py("tests/unit/t_mirror.py"), 1.5,
         "a constant written down in two files must agree in both; there is no "
         "linker here to notice. 1.5s warm, ~5s on a fresh build: the cost is "
@@ -3455,20 +3469,20 @@ FULL = [
         needs=("qemu",), serial=True, wants=("build/hello.o88", "build/mines.o88", "build/mseg.o88", "build/thewire360.img", "build/thewiredata.img"),
         locks=("port:8092",)),
     Row("muswire", "soak", py("tests/muswire.py"), 70.0,
-        "MUSIC WIRE end to end over a real card (SPEC.md 146): a host HTTP "
+        "MUSIC WIRE end to end over a real card (SPEC.md 147): a host HTTP "
         "server on 8092 plays the proxy, packing MWL1 lists and MWI1 songs "
         "itself and serving apps/tracker/beverly.mod for /music/v1/get. The "
         "package opens from A:\\SYSTEM in a Disk window on `make "
         "muswiretest`'s disk and fetches Top Downloads page 1 by itself - "
-        "the host saw exactly 146.2's request, the 40 records are listed "
+        "the host saw exactly 147.2's request, the 40 records are listed "
         "and the first song's MWI1 understood; Down fetches song 2's; "
         "Next > page 2; Top Rated's EMPTY page 1 of 2 (N 0, total 0) keeps "
-        "Next live and Next fetches p=2 (146.3); Chiptune src=genre&q=54; a "
+        "Next live and Next fetches p=2 (147.3); Chiptune src=genre&q=54; a "
         "typed search with Enter src=search&q=space+debris; a /get that "
         "answers 415 says `Not a 4-channel module` and leaves no file; "
         "Download... walks the Save chooser to B: and the 116,085-byte "
         "module - seven 16KB pieces, each a worker PAUSE the UI task writes "
-        "with os88wseq.inc and resumes (146.7) - lands byte-identical under "
+        "with os88wseq.inc and resumes (147.7) - lands byte-identical under "
         "the LIST's twelve-byte name BEVERLY1.MOD though the MWI1 says "
         "BEVERLY.MOD and a rounded size, read back after `quit` by an "
         "independent FAT12 reader; Play opens it in Tracker through "
@@ -3484,7 +3498,7 @@ FULL = [
         needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88", "build/tracker.o88"),
         locks=("port:8092",)),
     Row("muslink", "soak", py("tests/muslink.py"), 5.0,
-        "MUSIC WIRE'S DESKTOP LINK follows the card (SPEC.md 146.9), read out "
+        "MUSIC WIRE'S DESKTOP LINK follows the card (SPEC.md 147.9), read out "
         "of the kernel's shortcut claim over QMP on two QEMU machines with an "
         "NE2000. build/muswire.img, its SYSTEM.CFG given a trailer holding a "
         "STALE 'N' row and an ordinary one: the Wire's zone is up and exactly "
@@ -3890,6 +3904,17 @@ SOAK = [
         "play on to the end with the same digest at every revision",
         needs=("qemu", "nasm"), timeout=600,
         wants=("build/byteopoly.img", "build/os8088.img")),
+    Row("voltaudio", "soak", py("tests/voltaudio.py"), 55.1,
+        "Volt Rally (§145.2) on the Sound Blaster 5150: catch duplicate or "
+        "misassigned scores, silence in menus, music during a race, missing "
+        "sampled engines, DMA dropouts, broken FM fallback and leaked voices",
+        needs=("marty", "pil", "nasm"),
+        wants=("build/volt360.img", "build/os8088-360.img", "build/sound.bin", "build/voltcga.bin")),
+    Row("voltpcm", "soak", py("tests/volt.py", "voltmega", "--pcm"), 35.7,
+        "Volt Rally (§145.2) on QEMU SB16: detect swapped, stalled or silent "
+        "menu recordings, lost engine audio on throttle or lift, broken mute "
+        "and leaked DMA on pause or desktop entry",
+        needs=("qemu", "pil"), wants=("build/voltmega.o88", "build/mega.img")),
     Row("voltcga", "soak", py("tests/volt.py", "voltcga"), 23.3,
         "Volt Rally CGA color: drive, pause, jump, scroll, finish and advance from Dock Run",
         needs=("marty", "pil"), wants=("build/volt360.img", "build/os8088-360.img")),
@@ -3908,7 +3933,7 @@ SOAK = [
         needs=("nasm", "unicorn", "pil"),
         wants=("build/voltcga.bin", "build/volt640.bin", "build/voltherc.bin", "build/voltmega.bin")),
     Row("voltphysics", "soak", py("tests/voltphysics.py"), 4.5,
-        "Volt Rally (§145): steering, braking, collision, rocket damage, ordered "
+        "Volt Rally (§145): brake slides, countersteering, a player lap, contact, rockets, ordered "
         "lap gates, eight cars, ramp launches and all seven finishes",
         needs=("nasm", "unicorn"), wants=("build/ferry.vrc", "build/night.vrc", "build/washout.vrc")),
     Row("wireballphysics", "soak", py("tests/wireball.py", "--physics"), 30.0,

@@ -21,6 +21,10 @@ The XT portraits use a separate 1-bit material mask. The XT race keeps
 the high-contrast coupe for all models. No image service or extracted
 vehicle graphics are involved. The game settings are fictional.
 
+The same garage order selects pairs of crank cycles in `engines.inc`.
+See [Rendering the engines](../../../docs/HOW-VOLT-WAS-BUILT.md#rendering-the-engines)
+for the generator revision, tunings and reproducible build.
+
 ## Adding an independent course
 
 Ferry Point is a worked example. It is data. None of its gates, title,

@@ -344,3 +344,325 @@ four editions and three .VRC files back from each of the four disk
 sizes reproduced the original bytes. The 360 KB disk now uses 304
 of 354 clusters. The Wire verifier accepted seven separate archives.
 QEMU skipped an invalid fork, malformed gates and bad compressed data.
+
+## Scoring seven circuits
+
+The original color CGA image used 47,124 bytes plus 17,856 bytes of
+scratch. Only 44 bytes remained under the 65,024-byte package limit.
+The original 360 KB game disk used 304 of 354 clusters. Reusing the
+CGA scratch area for the packed maps at load time leaves room for the
+same sequencer across the four displays.
+
+[BeepBox](https://www.beepbox.co/3_0/) and
+[Abundant Music](https://pernyblom.github.io/abundant-music/index.html)
+were candidates for composing online. The game uses original patterns
+written for the Sound Blaster FM voices. No third-party recording, online
+service or music download is needed to build or run it. Excitebike's
+claim and fallback paths illustrate how to share the sound router.
+
+### Moving from short notes to guitar riffs
+
+The first mix had a rising chime on every jump and a busy lead that
+left little room for percussion. In the
+[Super Cars II menu recording](https://www.youtube.com/watch?v=hAN1ole9WnU)
+the guitar sets the rhythm, a snare fill brings in the band and a long
+lead arrives later. [Supercars 3](https://github.com/jotd666/supercars3/tree/master/music)
+has Amiga modules, including music from other racers.
+[Megacars](https://github.com/Fidreus/megacars/blob/main/public/music/CREDITS.md)
+lists tracker pieces such as Digital Rendezvous and Neon Techno.
+[Turbo Mayhem](https://github.com/pietrorosa77/turbo-mayhem/blob/main/src/core/musicData.ts)
+arranges its music in code. We used these as listening and design
+references. All seven Volt Rally scores and instruments are original.
+
+[The score source](../tools/voltscore.py) spells out each melody in
+scale degrees. The player might spend just a few seconds in the
+garage, so each song opens with its own synth hook, picked bass and
+guitar rhythm. Stay on the screen to hear all 24 bars, including the
+breakdown, solo and final chorus. The old snare and hi-hat used heavy
+FM feedback that sounded like static. A pitched tom and a quieter rim
+tap now share that voice. The kick has a voice of its own.
+
+All seven themes run at 128 BPM. Each 24-bar loop lasts about 45 seconds.
+
+| Circuit | Score |
+|---|---|
+| Dock Run | Redline Pier |
+| Ridge Cut | Fault Line |
+| Pine Pass | Over The Pines |
+| Neon Bay | Night Circuit |
+| Ferry Point GT | Slipstream |
+| Afterhours V8 | Freight Train |
+| Washout Rally | Storm Chase |
+
+[The sequencer](../apps/volt/audio.inc) advances on the 18.2 Hz
+fullscreen clock while the title, garage, pause or results screen
+is up. Changing the course starts a new song. Starting a race or a
+demo saves the position in the bar and releases all six music voices.
+Pause or finish and the song picks up where it left off.
+
+### Giving the engine a second voice
+
+The first version held a single pitch down long straights and squealed
+on every steering correction. On AdLib one FM voice follows engine speed
+through three gears. The pitch eases into each shift, dips under cornering
+load, varies at the rev limit and rises in the air. A second voice adds
+a lower exhaust pulse under throttle. Lift or brake and it drops away.
+All eight models have their own engine tone. Both voices stop at rest.
+
+Two turns within four simulation steps can start a skid at speed. Hard
+braking has its own higher squeal. The road channel also handles gravel,
+water and impacts. A light bump gets a short knock. A faster collision
+gets a crunch, and landing after a jump produces a quieter rebound.
+A fourth voice lets a rocket launch and hit sound together. The PC
+speaker gives race cues priority over the engine. M toggles screen
+music and S toggles effects.
+
+The new effects pushed Hercules and VGA past the room available for
+decompressing their images in place. Every edition already had 6,144
+bytes of zeros for the decoded course. Putting those bytes in BSS lets
+the loader use that space before the game unpacks the selected course.
+The CGA map bank stores 7,067 bytes in a 7 KB movable claim. The color
+package uses 47,210 bytes plus 16,933 of scratch. All four packages
+compress in place. `make voltdisk volt-wire` used 285 clusters on
+360 and 720 KB media and 566 on both larger sizes. All seven archives verified.
+
+### Optional menu recordings
+
+The title and garage can each use a recording on a Sound Blaster.
+The game checks the folder once on entering fullscreen. A missing
+or invalid file leaves that screen on the selected course's score.
+Changing the car or track keeps a recording playing. Pause and results
+use the built-in score. On starting a race or demo, the game closes
+the stream and releases its buffer before initializing the cars.
+
+[The converter](../tools/voltpcm.py) uses FFmpeg to downmix local
+audio to unsigned 8-bit mono at 22,222 Hz. It applies short ramps to
+the ends and leaves headroom for the mix. It preserves the tempo of
+the recording. The 128 BPM setting belongs to the FM scores.
+
+For a hard disk, omit both timing options and copy the resulting
+`TITLE.PCM` and `GARAGE.PCM` files beside the game. For a private
+1.44 MB floppy, pick short passages. This example keeps all four
+editions and all seven courses. Change the input paths and start
+times to suit the music.
+
+```sh
+make voltdisk
+python3 tools/voltpcm.py title /path/to/intro.mp3 --start 16 --seconds 20
+python3 tools/voltpcm.py garage /path/to/garage.wav --start 8 --seconds 24
+python3 tools/os88disk.py --size 1440 -o build/volt-local/volt.img \
+    build/voltcga.o88 build/volt640.o88 build/voltherc.o88 build/voltmega.o88 \
+    build/ferry.vrc build/night.vrc build/washout.vrc apps/volt/README.TXT \
+    build/volt-local/TITLE.PCM build/volt-local/GARAGE.PCM
+```
+
+The driver consumes a 32 KiB DMA ring in place. Each idle tick can
+replace one 8 KiB block behind the playback cursor. The game publishes
+only complete transfers and rewinds at EOF. Short excerpts round down
+to whole blocks. Full songs get silence up to the next block boundary.
+The floppy and Wire targets never pick up local recordings automatically.
+
+In QEMU with VGA and SB16, a trial floppy held 19.17 and 23.96 seconds
+of audio. Both recordings looped while browsing. A FAT16 disk held
+two full recordings totaling 15,368,192 bytes. In both captures the
+recordings stopped at race entry. That build used FM for the race effects.
+
+The `voltpcm` check builds a temporary disk with two generated tones.
+QEMU's SB16 output measured about 347 Hz on the title and 694 Hz
+in the garage after the first loop. Using the garage tone on the title
+made the check fail. The test also checks the stream handle during
+browsing, M and S, pause, race and demo entry, and release on exit.
+
+### Recording the seven races
+
+The [video gallery](https://github.com/jggonz/os8088/pull/500) uses
+the VGA game under QEMU with SB16 and AdLib devices. Each clip opens
+on the title. At three seconds the recorder enters the garage to browse
+the cars. At 14 seconds the race starts and the music stops. The demo
+driver steers while the recorder fires rockets. A four-second pause
+brings the song back. After the third lap it resumes over the results.
+
+The [recorder](../tests/voltreplay.py) timestamps each frame against
+QEMU's audio sample count. The recorder now sends the SB16 and AdLib
+devices to the same WAV output. Before launching a race it compares the music
+position with the elapsed audio time. The recorder rejects a take
+more than two sixteenths off tempo. All sound comes from the guest. The encoder
+sets playback level and fades the final second. The seven clips have
+640×400 H.264 video at 30 fps and 44.1 kHz stereo AAC.
+
+Build the game and system disks with `make voltdisk build/mega.img`.
+Run `python3 tests/volt.py voltmega --videos` with FFmpeg, libx264 and
+AAC available. For one track, append its number from 0 to 6. The MP4s
+stay under `build/volt-video/`.
+
+The [audio test](../tests/voltaudio.py) runs the 360 KB disk on
+MartyPC's 4.77 MHz 5150 with Sound Blaster. Each title used all six
+music voices at 128 BPM. A drive down the first straight checked that
+lifting cut the exhaust while the engine kept running, then braking
+keyed the tire sound. The demos held the song position and used
+only the four effects channels. These counts cover active play on color CGA.
+
+| Circuit | Guest seconds | Frames | Simulation steps |
+|---|---:|---:|---:|
+| Dock Run | 3.009 | 51 | 55 |
+| Ridge Cut | 3.008 | 52 | 55 |
+| Pine Pass | 3.009 | 50 | 54 |
+| Neon Bay | 3.007 | 51 | 55 |
+| Ferry Point GT | 3.008 | 51 | 54 |
+| Afterhours V8 | 3.008 | 51 | 54 |
+| Washout Rally | 3.007 | 51 | 55 |
+
+Deliberately expecting the next circuit's score failed on Ferry Point.
+A check for silence on the starting grid also caught a rival bumping the
+parked car at step 13. The test now samples the quiet interval after
+that contact. It checks the independent switches, pause, results,
+retry, partial FM allocation and release on exit. The three XT display
+tests cover speaker fallback. Physical Sound Blaster hardware remains
+untested.
+
+### Rendering the engines
+
+[Antonio-R1's engine sound generator](https://github.com/Antonio-R1/engine-sound-generator/tree/c76c5adb9e63f5a54fb0def3b97e8e0ac1a7dea1)
+runs on the build host when authoring sounds. The [renderer](../tools/voltengine.mjs)
+uses the MIT-licensed JavaScript worklet with a seeded noise source.
+Normal builds assemble the [sample values](../apps/volt/art/engines.inc)
+offline. To reproduce them with Node, run these commands from the repository root.
+
+```sh
+git clone https://github.com/Antonio-R1/engine-sound-generator build/engine-sound-generator
+git -C build/engine-sound-generator checkout c76c5adb9e63f5a54fb0def3b97e8e0ac1a7dea1
+node tools/voltengine.mjs build/engine-sound-generator > build/engines.inc
+cmp build/engines.inc apps/volt/art/engines.inc
+```
+
+Each car has its own intake, exhaust, ignition and muffler settings.
+The two banks of a V8 feed different header lengths. Centering the
+worklet's crank jitter keeps its mean from shifting successive firing
+times. Too much pipe reflection produced runaway feedback in early
+renders, so the renderer checks the worklet output before normalizing it.
+
+At 3,600 rpm, two revolutions take 1,470 samples at 44.1 kHz. Skip the
+first eight cycles and average the next eight at the same crank angles.
+Filter in the frequency domain to keep the end of each loop continuous
+with its start. Mix the intake, block and outlet twice, once for a
+closed throttle and once under power. The two 256-byte cycles per car
+take 4 KiB for all eight cars. The tunings are creative choices for Volt.
+
+### Playing a four-stroke cycle on the XT
+
+The [engine player](../apps/volt/engine.inc) keeps pitch and throttle
+separate. The high byte of the crank angle selects one of 256 samples.
+Adding a larger increment advances the crank faster. Each unit of that
+increment represents roughly 20 rpm at 11,111 samples per second. The
+target comes from the same speed, gear, turn, ramp and limiter calculation
+as the FM engine. Every 32 samples the increment moves toward that target.
+A small variation in timing keeps a sustained note from locking to one pitch.
+
+When a race starts, the player blends three intermediate cycles between
+the selected car's overrun and power samples. The five cycles and a
+page of silence sit behind the DMA ring in a single 6 KiB claim after
+rounding. Lifting the throttle, braking or shifting up moves through
+the blends toward overrun, keeping the crank angle. The foreground
+writes 256-byte blocks and tops up to five blocks ahead of the completed
+count. Stopping, muting, pausing or changing screens needs no disk access
+to the engine samples. A refused stream leaves the two FM voices available.
+
+On CGA the samples travel with the 7,067 packed map bytes in one
+movable 11 KiB bank. On Hercules only the samples move, making room
+for the decoded map. VGA keeps the samples alongside the code. The
+color CGA package occupies 51,848 bytes plus 12,837 bytes of scratch,
+leaving 339 bytes in its segment. The 360 KB and 720 KB disks use
+299 clusters each. The 1.2 MB and 1.44 MB disks use 592 each.
+
+The first sample loop took a branch every byte. It presented 41–42
+frames in three seconds on the Sound Blaster 5150. Using XLAT eight
+times before looping brought that to 43–45 frames. The table lookup
+produced the same bytes for all eight cars in a host comparison of
+the assembled players. The earlier FM run above had 50–52 frames.
+The extra cost is visible in presentation on the XT. Physics still
+advanced 54–55 steps per interval.
+
+| Circuit | Guest seconds | Frames | Simulation steps |
+|---|---:|---:|---:|
+| Dock Run | 3.007 | 45 | 54 |
+| Ridge Cut | 3.007 | 44 | 54 |
+| Pine Pass | 3.005 | 43 | 55 |
+| Neon Bay | 3.007 | 44 | 55 |
+| Ferry Point GT | 3.008 | 44 | 55 |
+| Afterhours V8 | 3.007 | 44 | 54 |
+| Washout Rally | 3.007 | 43 | 54 |
+
+The `voltaudio` row measured no new DMA underruns in these intervals
+on MartyPC's 4.77 MHz 5150. It checks the live power and overrun pages
+against the selected car in the package and exercises FM fallback by
+forcing a single-cycle DSP. In QEMU, `voltpcm` isolated the SB16 output
+from FM. On the Trans Am's second-gear pull, the RMS level in signed
+16-bit sample units was 5,976 under power and 1,370 after lifting.
+The demo kept playing past the 16-bit DMA counter wrap. Physical
+Sound Blaster hardware remains untested.
+
+## Braking into a drift
+
+The old brake took four sixteenths of a pixel per step off the speed.
+The tyres still shed half the old velocity every step, even under braking.
+A car could leave marks yet track almost exactly where its nose pointed.
+
+The player can now break traction by braking into a dry bend at speed.
+The steering, sprites, headlights and rockets keep their sixteen headings.
+A sliding car has 64 possible directions of travel. Each step the tyres
+close the gap to the nose by one of those smaller angles, with a limit
+of two sprite rotations (45 degrees) on the gap. The brake keeps the
+same stopping power. A tap still works between two steering steps and
+the player can go back to power while the car is sideways.
+
+In the [physics check](../tests/voltphysics.py), the Firebird takes
+Ferry Point GT with arrow keys alone. The first bend needs a left
+correction after turning right. The western dogleg links a left slide
+and a right slide. The car crosses the line first on step 301, after
+both jumps, without touching another car, the verge or the rail.
+The 8086 test also checks that a rocket flies along the nose when the
+car is moving diagonally. The old build fails the sideways velocity check.
+
+For the [side-by-side replay](https://github.com/user-attachments/assets/075bcb0b-8969-4da1-9cae-e02a015f3528)
+we drove the first right turn a little deeper than in the lap above.
+Both QEMU runs used the same keys on every step from the grid. Hold
+Up for 57 steps, Down and Right for six, Up and Right for two, then
+Up for two. Correct with Up and Left for four and accelerate out.
+
+At step 65 both Firebirds point south and both speed settings read
+74/16 pixels per step. The angle between the nose and measured velocity
+is 7 degrees on the old build and 40 degrees with the new tyres.
+Four steps later the old line clips the orange car. The sliding car
+clears it and takes the lead on exit.
+
+| Before, QEMU | Brake drifting, QEMU |
+| --- | --- |
+| ![Firebird before turn exit](https://github.com/user-attachments/assets/95b4ee35-49a4-41c0-9539-8b90aee0a334) | ![Firebird carrying speed across the bend](https://github.com/user-attachments/assets/2800b05e-83b2-453c-9c21-8de0706a9da7) |
+
+The [full lap](https://github.com/user-attachments/assets/f6617227-2143-44ed-a978-61d9e5e47d6d)
+and [BMW night drive](https://github.com/user-attachments/assets/9f66021b-3415-49fd-adbf-c3b6b9f1a6c9)
+play at normal speed with guest audio. Watch the headlights as the
+BMW changes direction on Afterhours V8. The lights follow the nose
+while the rear tyres are still sliding.
+
+The first color CGA run showed why the HUD needed a separate check.
+Smooth scrolling could leave the old status on screen through a
+whole slide. The renderer now remembers which of three states it drew
+(grip, DRIFT or AIR) and updates the strip when that changes.
+
+We measured the first bend under keyboard control on MartyPC's
+4.77 MHz 5150. These short samples include the start from rest.
+The physics clock kept running when a display missed a frame.
+
+| Display | Guest seconds | Frames/s | Physics steps/s |
+| --- | ---: | ---: | ---: |
+| Color CGA | 4.256 | 16.92 | 18.33 |
+| Monochrome CGA | 4.298 | 17.91 | 18.15 |
+| Hercules | 4.297 | 15.13 | 18.15 |
+
+Color CGA uses 65,015 bytes including BSS. The 360 KB disk grew from
+299 to 300 of 354 clusters. All four disk sizes and seven Wire archives
+built. All eight Volt checks passed, including a cold boot of color CGA.
+[PR #503](https://github.com/jggonz/os8088/pull/503) has the captures
+from each display and the verification commands. These runs used
+emulators. Physical hardware remains untested.

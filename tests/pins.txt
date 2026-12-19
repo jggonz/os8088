@@ -81,6 +81,9 @@ D apps/doom/doom.asm dm_rseg            # DOOM's sound ring (SPEC.md 141.6.2): t
 D apps/duke3d/duke3d.asm dk_rseg        # Duke3D's sound ring (SPEC.md 144.4): the
                                          # card's DMA reads it while the stream is
                                          # open; HC_SND_CLOSE frees it
+D apps/voxelcop/voxelcop.asm vc_rseg    # VoxelCopter's sound ring (SPEC.md 146.3):
+                                         # the card's DMA reads it while the stream
+                                         # is open; HC_SND_CLOSE frees it
 D kernel/diskops.inc MEM_K_CLONE         # the disk cloner's buffer: the int 13h
                                          # target for the whole of one clone,
                                          # freed at its end
@@ -472,6 +475,9 @@ D apps/vbattle/vbattle.asm vb_ring       # the card's ring, page-safe: the Sound
                                          # stream is open; claimed for each play
                                          # (vb_load), freed when the bracket
                                          # returns (vb_between)
+D apps/volt/pcm.inc pcm_ring             # Sound Blaster DMA reads this page-safe
+                                         # ring during menu recordings or race engines
+                                         # (§145.2). Close the stream before freeing it.
 D apps/1942/pcm.inc n_pcmseg             # the 13KB PCM rings, page-safe, inside the
                                          # fsx bracket - the card DMAs out of them
 D apps/midirack/mrout.inc mrb_seg        # the external ring, page-safe: claimed at
@@ -637,6 +643,15 @@ X apps/duke3d/duke3d.asm @dk_entry       # NOT A CLAIM: OSAPI_MEM_HUGE with AX =
                                          # sizing Duke3D's 32-bit flat arena (SPEC.md 144)
 X apps/duke3d/duke3d.asm dk_arena_sel    # kern_mega-only (SPEC.md 144): Duke3D's
                                          # 5.5-16MB 32-bit flat arena is an
+                                         # OSAPI_MEM_HUGE HUGE_NOBRIDGE block above
+                                         # 1MB; pool compaction rebases its SEG_FLAT32
+                                         # LDT pair and 64KB windows
+X apps/voxelcop/voxelcop.asm @vc_entry   # NOT A CLAIM: OSAPI_MEM_HUGE with AX = 0,
+                                         # HUGE_NOBRIDGE - queries the largest
+                                         # contiguous pool run above 1MB before
+                                         # sizing VoxelCopter's 32-bit arena (SPEC.md 146)
+X apps/voxelcop/voxelcop.asm vc_arena_sel # kern_mega-only (SPEC.md 146): VoxelCopter's
+                                         # 2-4MB 32-bit flat arena is an
                                          # OSAPI_MEM_HUGE HUGE_NOBRIDGE block above
                                          # 1MB; pool compaction rebases its SEG_FLAT32
                                          # LDT pair and 64KB windows

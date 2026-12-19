@@ -1,6 +1,6 @@
 # MUSWIRE-PLAN — Music Wire, the online music library
 
-Contract: SPEC.md §146. Diary: docs/HOW-MUSWIRE-WAS-BUILT.md. Mockups and the
+Contract: SPEC.md §147. Diary: docs/HOW-MUSWIRE-WAS-BUILT.md. Mockups and the
 exact prompt: docs/muswire/design/.
 
 The request (2026-12-18): a Music Wire app that leverages The Wire's code,
@@ -15,7 +15,7 @@ Cloudflare backend, with an iTunes-like look.
 | HTTP/1.0 client, worker, wake byte, generation | `apps/thewire/wrhttp.inc` (§92.4-92.5) | `%include`d unchanged; Music Wire supplies its names |
 | host and port | `WIRE.CFG` (§92.4), `wrsc.inc`'s parser | the same file; prefix fixed at `/music/v1/` |
 | socket driver lookup | `apps/os88sock.inc` `net_find` | as The Wire |
-| a desktop icon when a network driver is up | `drivers/wirezone.inc` + `OSAPI_DESK_ITEM` (§26.7, §26.9.6) | a driver-added **network link** (`'N'` row), §146.9 |
+| a desktop icon when a network driver is up | `drivers/wirezone.inc` + `OSAPI_DESK_ITEM` (§26.7, §26.9.6) | a driver-added **network link** (`'N'` row), §147.9 |
 | a file of any size | `apps/os88wseq.inc` | the download's writer |
 | play a module | Tracker (§45) and `OSAPI_PKG_START`'s document arm (§21.5.3) | Play hands the file to the `.MOD` association |
 | the server | `../os8088-web/src/worker.js`, `src/wire.js`'s fixed-length stream | `src/music.js`, `/music/v1/*` |
@@ -57,7 +57,7 @@ Each story names its user-visible outcome and the evidence that proves it.
 
 ## 3. Waves
 
-1. Contract, plan, mockups (this file, §146, docs/muswire/design/).
+1. Contract, plan, mockups (this file, §147, docs/muswire/design/).
 2. Proxy (os8088-web branch `music-wire`) — S1, S2.
 3. Desktop link (kernel route, CTRL.DRV `'N'` rows, wirezone.inc) — S3.
 4. Package (apps/muswire) — S4-S9.

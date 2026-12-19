@@ -56,7 +56,7 @@ SC_R_STIK   equ 3               ;  1: NOT spare (SPEC.md 26.8.1): `\` on a
 SC_STIK     equ 'D'             ; the Sticky App mark: a remembered WIDGET, KIND 1,
                                 ; never live and never in a cell - relaunched
                                 ; at boot by stik_boot
-SC_NET      equ 'N'             ; the NETWORK mark (SPEC.md 146.9): a link a
+SC_NET      equ 'N'             ; the NETWORK mark (SPEC.md 147.9): a link a
                                 ; DRIVER added - Music Wire's - KIND 1, on the
                                 ; BOOT volume, live while that driver is and
                                 ; never brought back by the boot reader
@@ -885,7 +885,7 @@ sc_m_add:
     je .ret                     ; the same place: its zone, nothing written
     CSDO mov [CSEG sc_mz], al    ; somewhere new: over that row, in place
     jmp short .copy
-.net:                           ; A NETWORK LINK (SPEC.md 146.9) - a DRIVER's,
+.net:                           ; A NETWORK LINK (SPEC.md 147.9) - a DRIVER's,
     CSDO mov byte [CSEG sc_mnet], 1 ; at its DRVV_READY: never saved, so
     cmp al, 1                   ; every attach adds it again. A package only
     jne .no
@@ -979,7 +979,7 @@ sc_m_tail:
     ret
 
 ; sc_m_nhere - a NETWORK record's file: is it on the BOOT volume? (SPEC.md
-; 146.9) in: DX:CX = the record; out: CF = 0 it is, CF = 1 it is not or there
+; 147.9) in: DX:CX = the record; out: CF = 0 it is, CF = 1 it is not or there
 ; is no readable boot volume - the user's volume put back either way. Keeps
 ; CX, DX; clobbers AX, BX, SI, DI, ES. sc_walk's descent, asking dskw_stat
 ; and opening nothing: the 360KB system disk has no SYSTEM\MUSWIRE.O88, and
@@ -1045,7 +1045,7 @@ sc_m_dfind:
     mov es, dx
     mov di, cx
     mov bh, [es:di+SC_R_STIK]   ; THE RECORD'S MARK: a Sticky App's row or a
-    add di, SC_R_PATH           ; network one (SPEC.md 146.9), never the other
+    add di, SC_R_PATH           ; network one (SPEC.md 147.9), never the other
     call sc_m_tail
     mov bp, di                  ; BP = the record's final component
     mov al, DESK_SC0
@@ -1348,7 +1348,7 @@ sc_m_save:
     mov bp, desk_reflow
     call sc_m_cold ; ...after the flowing items pack round what
     cmp byte [cs:sc_mnet], 0    ; ...and a NETWORK row's add or remove stops
-    jne sc_m_ret                ; there (SPEC.md 146.9): SYSTEM.CFG never
+    jne sc_m_ret                ; there (SPEC.md 147.9): SYSTEM.CFG never
                                 ; carries one, so nothing is written for it
     mov byte [cp_wdirty], 1     ; changed (SPEC.md 26.9)
     jmp cp_flush_cfg
@@ -1589,7 +1589,7 @@ sc_m_pdel:
     mov es, dx
     mov di, cx
     cmp byte [es:di+SC_R_STIK], SC_NET
-    jne .pd                     ; A NETWORK row's remove (SPEC.md 146.9): by
+    jne .pd                     ; A NETWORK row's remove (SPEC.md 147.9): by
     CSDO mov byte [CSEG sc_mnet], 1 ; its name, as a Sticky App's, and with
     call sc_m_dfind             ; no system-disk question and no save - the
     jnc sc_m_del                ; row was never written. Its volume is the
@@ -2069,7 +2069,7 @@ ovl_sc_load:
     cmp byte [es:di+SC_R_STIK], SC_NET  ; follow (SPEC.md 26.9.6) - and a
     je .kill                    ; NETWORK row, which its driver adds again at
                                 ; attach and nothing else may bring back
-                                ; (SPEC.md 146.9)
+                                ; (SPEC.md 147.9)
     cmp byte [es:di+SC_R_VOL], DVOL_MAX
     jb .keep
 .kill:
@@ -2394,7 +2394,7 @@ sc_bc       SCR_B               ; out, the nearest distance so far and its
 sc_tseg     SCR_W
 sc_tcnt     SCR_B
 sc_mnet     SCR_B               ; 1: this gesture is a NETWORK row's (SPEC.md
-                                ; 146.9) - placed and posted, never saved
+                                ; 147.9) - placed and posted, never saved
 %endmacro
 %ifndef MOD_CACHE
     SC_SCRATCH

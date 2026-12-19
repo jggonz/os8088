@@ -1,6 +1,6 @@
 ; =============================================================================
 ; os8088 - apps/muswire/mwact.inc - Music Wire's input and actions
-;                                   (SPEC.md 146.6, 146.7)
+;                                   (SPEC.md 147.6, 147.7)
 ;
 ; Every handler here is a window callback: the UI task, the gfx lock HELD and
 ; NO region armed (SPEC.md 11.3) - so every draw starts with mw_arm, which
@@ -82,7 +82,7 @@ mw_may:
     cmp byte [mw_lib], 0
     jne .no
     cmp al, MWB_PREV                    ; (an EMPTY page pages on: N = 0 is not
-                                        ; the end of a result, 146.3)
+                                        ; the end of a result, 147.3)
     jne .next
     cmp word [mw_page], 1
     jbe .no

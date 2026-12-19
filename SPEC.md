@@ -64986,7 +64986,7 @@ SERVICE item, and anything else is a PACKAGE and adds a LINK.
                    +2   1  0 document, 1 package, 2 folder
                    +3   1  'D' (OSAPI_STIK_MARK): a Sticky App row (§110.2) -
                            KIND must be 1. 'N' (OSAPI_NET_MARK): a network
-                           row (§146.9), KIND 1. Anything else is stored as 0
+                           row (§147.9), KIND 1. Anything else is stored as 0
                    +4  45  the path BELOW THE ROOT, NUL
                    +49 13  the caption, NUL
                    +62  2  the kernel's - whatever is there is overwritten
@@ -65035,7 +65035,7 @@ stamped `1, 16`, so a hostile record can mislead nobody but its own user.
 A kind above 2 or a volume past `DVOL_MAX` is refused, because those would
 send the open somewhere no code path goes.
 
-**A network record** (+3 = `'N'`, §146.9) is a DRIVER's link: the driver
+**A network record** (+3 = `'N'`, §147.9) is a DRIVER's link: the driver
 calls with DS one paragraph up from its own segment (`OSAPI_SEG` `SEG_SUB`),
 which no fence takes for a driver, so it reaches this package half. The row
 lives on the boot volume, is never written to SYSTEM.CFG (the boot reader
@@ -276618,7 +276618,13 @@ starts the race. Escape returns to the title. D demonstrates with the
 current choice. The choice persists until the package closes. Each car
 specifies a speed ceiling, acceleration per step and off-road ceiling in
 sixteenths of a pixel per tick. These are game settings.
-Arrows accelerate, brake and steer. Space fires. P pauses. Escape backs out.
+Up accelerates. Down brakes, including while Up is held. Left and Right
+steer. At 3 pixels per step or faster on dry road, braking into a turn
+lets the rear slide out. The nose turns ahead of the direction of travel
+by up to 45 degrees. Release the turn to regain grip or countersteer
+to catch the slide sooner. Space fires along the nose. P pauses. Escape
+backs out. The HUD shows DRIFT during a slide and AIR during a jump.
+Straight braking, low-speed turns, rivals and the demo retain normal grip.
 Four cars race three laps. Simulation runs on the 18.2 Hz guest clock.
 The four built-in 768×512 courses are Dock Run, Ridge Cut, Pine Pass and
 Neon Bay. Ferry Point GT, Afterhours V8 and Washout Rally ship in
@@ -276646,9 +276652,9 @@ On full-detail native CGA and Hercules the 6845 start address advances within a
 4096-word ring per bank. The renderer restores old sprite footprints
 from the map and writes entering strips, tracking each page separately.
 CGA keeps a 16 KB mirror in the package. Only the selected map
-is expanded into 6144 bytes. VOLTMEGA requests a temporary movable
-64000-byte staging buffer and releases it on return from FSX. If that
-claim fails, rendering proceeds in the offered framebuffer.
+is expanded into a 6144-byte buffer in package BSS. VOLTMEGA requests
+a temporary movable 64000-byte staging buffer and releases it on return
+from FSX. If that claim fails, rendering proceeds in the offered framebuffer.
 VGA clips the outer tiles to the exact viewport. Three movable compressed
 PARTS (§20.12) hold two banks of four 16-heading cars (30×30) and the
 garage sheet for the window's lifetime. Emulated CGA without native wrap
@@ -276688,7 +276694,166 @@ one reusable 384 KB claim. Failure skips the file. No course supplies code,
 pointers or executable map tokens. Release the input and scenery claims
 on leaving FSX. The Wire program and data archives share home `VOLT`.
 
-## 146. MUSIC WIRE — the online music library (`apps/muswire/`, `MUSWIRE.O88`)
+### 145.2 Race audio
+
+All editions carry seven original looping scores at 128 BPM. Courses 0..3
+select Dock Run, Ridge Cut, Pine Pass and Neon Bay. A VRC1 file selects by its
+14-byte title, independent of filename and directory order. FERRY POINT GT,
+AFTERHOURS V8 and WASHOUT RALLY have distinct arrangements. Unknown titles
+use the Ferry Point score. VRC1 is unchanged.
+
+On the driver route with SND_CAP_FM, use OSAPI_SND_FM (§34, §51.4)
+from the foreground task. During the fullscreen title, garage, pause
+and results screens, channels 0..5 play lead, rhythm guitar, bass, kick,
+pitched percussion and synth chords. Advance on FSXW_TICK at 18.2 Hz.
+Start the selected course's score at its first bar on entering fullscreen
+or changing course. Keep its position across the other screens.
+
+Two optional files beside the game override the score independently
+on the fullscreen title (`TITLE.PCM`) and car selection (`GARAGE.PCM`).
+Each holds unsigned 8-bit mono samples at 22,222 Hz in whole 8 KiB
+blocks, at least 32 KiB, with no header. Start at byte zero on entering
+that screen and loop at EOF. Browsing cars or circuits keeps the same
+recording playing. Freeze the course score during playback. Pause and
+results always use the course score. M controls both sources.
+
+With SND_CAP_PCM_BG and a selected driver, stream from the foreground
+into a pinned, page-safe 32 KiB external ring (§34.5.3). Publish only
+complete blocks. Close the stream before freeing the ring, including
+on mute, race or demo start, read failure and fullscreen exit. A missing
+file, unsupported stream, unavailable memory or playback failure leaves
+the built-in score available. No recording ships on the standard disks.
+
+During races and demos, freeze the score and play only driving, contact
+and race effects. After acquiring the FM effects channels, a selected
+Sound Blaster with SND_CAP_PCM_BG and SND_CAP_EXTBLK plays the
+chosen car's built-in four-stroke cycles through
+a 4 KiB external ring at 11,111 Hz with 256-byte blocks (§34.5.3). Follow
+the gears, load, jumps and limiter. Keep crank phase across changes
+between power and overrun. Silence the engine at rest. The foreground
+fills the ring and publishes whole blocks. Only one ring can be live.
+Close it before freeing the claim, including on pause, mute and exit.
+
+Keep FM channels 4 and 5 available for the engine and throttle exhaust
+when PCM cannot start or fails. Leave them quiet during sampled playback.
+Channel 6 carries surface, skid and impact sounds. Channel 7 carries rockets and
+lap signals so a launch and a hit can sound together. In a demo the
+computer drives and Space still fires.
+Release the previous set before switching modes and release
+all voices on leaving fullscreen. A refused patch releases this instance's
+partial set. Keep channel 8 for the router. Use finite OSAPI_SND_TONE
+effects without FM. No racing disk reads, worker or audio IRQ.
+
+Music and effects default on. M toggles screen music and S toggles
+effects independently. Both switches work throughout fullscreen play
+and settings last until close. Course and car changes give a short cue
+when effects are enabled. Pause stops race effects and resumes the
+course music. Unpausing or retrying stops music before racing.
+
+On both CGA editions the compressed built-in maps and engine samples
+initially occupy the display scratch region. Copy them to one movable
+CPU claim before the first draw. Hercules saves just the engine samples
+before reusing those bytes for the decoded map. The claim lasts until
+the package closes. VGA keeps the samples in its primary segment.
+Keep the decoded map and all live rendering buffers in the primary segment.
+
+## 146. VoxelCopter — 32-bit Voxel Space helicopter sim (`apps/voxelcop/`, `VOXELCOP.O88`)
+
+VoxelCopter runs in 32-bit protected mode on `kern_mega` with a 386SX,
+386DX or later processor. It generates terrain, aircraft, music and sound
+effects at runtime. Each of the four missions requires destroying all radar
+stations and bringing the stranded pilots back to the helipad.
+
+### 146.1 Packaging, arena, and ISA gates
+
+- **Single self-contained `.O88`.** `apps/voxelcop/voxelcop.asm` builds
+  `build/megak/apps/voxelcop.o88` (`OS88_F_ICON | OS88_F_PARTS`,
+  `OS88_HIGH | OS88_HIGHMEM`, `-DPKG_MEGA`) with `build/voxel32.bin` embedded
+  as Part 0 (`OS88_PART OP_ASSET, OP_LAZY | OP_SELF | OP_BIG`). No sidecar
+  `.BIN` or data file is required. `make voxelcopdisk` packs it with
+  `README.TXT` for 360 KB, 720 KB, 1.2 MB and 1.44 MB. `voxelcophdd` and
+  `voxelcopauto` use the same files on a bootable FAT16 disk. Only the
+  latter starts the game at boot.
+- **CPU and kernel gate.** Refuses non-mega kernels (`CPU_F_PM` clear) and
+  CPUs below `CPU_386` (`cmp al, CPU_386; jb`, §41.1).
+- **Pure 386 integer build.** `apps/voxelcop/build32.py` compiles with
+  `clang -target i386-none-elf -m32 -march=i386 -mno-80387 -mno-sse -mno-mmx
+  -O2`, rewrites `bswapl` via `fix_486` except on ESP, which it rejects, assembles with `-march=i386`, and
+  enforces `check_386` and `check_no_x87` on **every** object file (no
+  exception list).
+- **Arena.** `OSAPI_MEM_HUGE` (`HUGE_NOBRIDGE`), 2,048..4,096 KB contiguous
+  extended RAM (leaving 128 KB pool headroom), wrapped in a 32-bit flat LDT
+  pair via `OSAPI_SEG SEG_FLAT32` (§50.6.11, §141.2). Part 0 is streamed via
+  `os88_rseq` into flat offset `0x1000`, validated for `DM32` magic and length,
+  and its BSS zeroed.
+- **Zero kernel bytes.** Adds 0 bytes to `kern_big`, `kern_small`, `kern_emu`,
+  and `kern_mega`.
+
+### 146.2 Hostcall ABI (`apps/voxelcop/vxc_host.h`)
+
+Uses `SEG_CALL32` synchronous hostcalls at `0x00000900`: `HC_LOG` (1),
+`HC_GET_TICKS_MS` (2), `HC_YIELD` (3), `HC_POLL_INPUT` (8), `HC_PRESENT` (9),
+`HC_GET_INFO` (10), `HC_SET_TITLE` (11), `HC_EXIT` (12), `HC_SND_OPEN` (14),
+`HC_SND_CLOSE` (15), `HC_AUDIO_POLL` (16: `a1=0` full key-latch + OPL2 pump + PIT read; `a1=1`
+fast clock-only PIT read), `HC_SND_KICK` (17), and `HC_SET_PAL` (18:
+`FSXW_VSYNC` + VGA DAC `0x3C8/0x3C9`).
+
+Byte 19 of the 32-byte `HC_GET_INFO` result is the window content height
+in pixels, either 200 or 136. The four equal bands of `HC_PRESENT` use that
+height in desktop modes. Mode 13h always uses 200 lines.
+
+### 146.3 Display, input, joystick, and sound
+
+- **Display.** 320×200 content window (`VESA8` DAC `16..255`, `VGA4` 4×4 Bayer
+  ordered dither, `MONO1` 4×4 Bayer luminance) and runtime `Alt+Enter` /
+  `Game > Full Screen` VGA Mode 13h (`OSAPI_FSX_RUN` with `FSXM_VGA13`,
+  gfx lock held across the bracket per §53.1). A short desktop such as CGA
+  uses a 320×136 window with an 84-line flight view above the complete
+  52-line panel. Briefings use the whole compact view. On fullscreen exit,
+  stage the desktop pixels and palette before the first window repaint.
+  All three detail levels sample 160 consecutive sky columns across the
+  viewport, wrapping at 256. High detail clips each pixel independently.
+- **Controls.** Keyboard (WASD/Arrows, Q/E collective, Z/X strafe, H hover,
+  Space/Ctrl Vulcan, Enter/Tab Hydra rockets, M/LShift Hellfire, R radar zoom,
+  1–4 mission briefing, F1 detail tier, F2 cockpit toggle, F3 telemetry, F4 music, F8
+  C/ASM renderer toggle, F9/B 120-frame benchmark, P pause, Esc menu/title),
+  relative mouse in fullscreen (`OSAPI_MOUSE_REL`, horizontal yaw, vertical
+  collective, left gun, right rockets), and calibrated analog
+  joystick via `JOYSTICK.DRV` (`apps/os88joy.inc`, §137.4, supporting 2B, 4B,
+  and flight-stick throttle/rudder/hat types).
+- **Audio.** Procedural 11,025 Hz 8-bit PCM effects mixed into `SOUND.DRV`'s
+  external DMA ring (rotor loop, Vulcan, Hydra, Hellfire, explosion, lock
+  tone, winch chime, hit crunch) and procedural OPL2/OPL3 FM synth music over
+  the 32 KB timed queue (`vc_musq_t`). Falls back cleanly when no sound card
+  is attached.
+- **Mission lifecycle.** A briefing holds the starting position until launch.
+  Enter starts the selected mission, retries after a crash or advances after
+  victory. Game menu mission commands start immediately. Flight controls
+  apply only in the foreground. A retry reuses the terrain and restores the
+  initial entities and generator state, including the rescue landing sites.
+  The benchmark saves the simulation and its random generator in the arena.
+  Completion or Escape restores the flight,
+  including mission, ammunition, camera and pause state. Regenerate a different
+  theater outside the timed interval.
+
+### 146.4 Measured performance and verification
+
+The 120-frame flyover (`F9`) runs on a fixed path with the cockpit visible.
+With F3 telemetry enabled, 86Box reported the following frames per second.
+Each pair shows the C reference followed by the 386 assembly renderer.
+
+| Machine | Low | Medium | High |
+|---|---:|---:|---:|
+| Am386SX-16, OTI-067 ISA VGA, no 387 | 2.2 → 2.9 | 1.9 → 2.6 | 1.1 → 1.5 |
+| 486DX2-66, Cirrus GD5428 VLB | 56.3 → 70.6 | 50.5 → 63.8 | 32.3 → 43.0 |
+
+The `voxelcop-unit` soak row checks the package, instruction set, simulation
+and renderer. The `voxelcop` row boots QEMU and checks the display transitions,
+benchmark, FM music and PCM effects. `OS88_VXC_BREAK=nosb` and `=nofm`
+deliberately exercise the audio failures. See the
+[build diary](docs/HOW-VOXELCOP-WAS-BUILT.md) for timings and captures.
+
+## 147. MUSIC WIRE — the online music library (`apps/muswire/`, `MUSWIRE.O88`)
 
 Music Wire is The Wire (§92) for music: a window that searches, browses and
 downloads ProTracker modules from **The Mod Archive** (modarchive.org)
@@ -276699,7 +276864,7 @@ list). A downloaded module opens in Tracker (§45) on **Play**.
 `docs/plans/MUSWIRE-PLAN.md` holds the stories, the waves and the evidence;
 `docs/HOW-MUSWIRE-WAS-BUILT.md` the diary. This section is the contract.
 
-### 146.1 The parts, and what each owns
+### 147.1 The parts, and what each owns
 
 ```
  drivers/wirezone.inc        kernel (CTRL.DRV)           apps/muswire/        ../os8088-web
@@ -276726,7 +276891,7 @@ list). A downloaded module opens in Tracker (§45) on **Play**.
   file points both programs at the same server and a test disk's
   `10.0.2.2:8092/wire/` sends Music Wire to `10.0.2.2:8092/music/v1/`.
 
-### 146.2 The HTTP profile
+### 147.2 The HTTP profile
 
 §92.4's request exactly (`User-Agent: os8088 Wire 1.0`), and §92.4's rules for
 the reply: `Content-Length` required, no chunking, no redirect, one socket.
@@ -276734,12 +276899,12 @@ Three GETs, every parameter ASCII:
 
 | path | answers |
 |---|---|
-| `/music/v1/list?src=S&p=P` and `&q=Q` | an `MWL1` list (146.3) |
-| `/music/v1/info?id=N` | an `MWI1` record (146.4) |
+| `/music/v1/list?src=S&p=P` and `&q=Q` | an `MWL1` list (147.3) |
+| `/music/v1/info?id=N` | an `MWI1` record (147.4) |
 | `/music/v1/get?id=N` | the module's bytes, `application/octet-stream` |
 
 `S` is one of `search` (with `q`, the user's text), `genre` (with `q`, a
-genre number from 146.5's table), `tophits`, `topscore`, `featured`, `new`,
+genre number from 147.5's table), `tophits`, `topscore`, `featured`, `new`,
 `random`. `P` is the page, from 1 (a missing `p` is 1). `Q` is encoded by the
 machine: `A-Z a-z 0-9 - _ .` as they are, a space as `+`, every other byte
 `%XX`; at most 24 typed characters. The proxy drops a byte past `0x7E` (it
@@ -276765,7 +276930,7 @@ them but `415`.
 bounded by the claim it lands in and every text field is clamped to `0x20..0x7E`
 by the reader before it is drawn.
 
-### 146.3 `MWL1` - a list
+### 147.3 `MWL1` - a list
 
 Little-endian, fixed offsets, read with `mov`:
 
@@ -276792,7 +276957,7 @@ RECORD i, 64 bytes at 16 + 64*i
 
 The body is exactly `16 + 64*N` bytes and the reader refuses any other length
 with `Music Wire list not understood`. The 8.3 name is unique within one list,
-and **the list's name is the one a download is saved under** (146.4's may
+and **the list's name is the one a download is saved under** (147.4's may
 differ when the list had to make one unique). A title is never empty: the
 proxy uses the file name when the song has none.
 
@@ -276800,7 +276965,7 @@ proxy uses the file name when the song has none.
 the proxy keeps the archive's page numbering, so a chart page can hold no MOD
 at all while `pages` says there are more: the machine pages on `page < pages`.
 
-### 146.4 `MWI1` - one song
+### 147.4 `MWI1` - one song
 
 ```
  +0   4  'MWI1'
@@ -276808,7 +276973,7 @@ at all while `pages` says there are more: the machine pages on `page < pages`.
  +8   32 title (<= 31)
  +40  24 artist (<= 23), 'Unknown artist' when none is registered
  +64  24 genre (<= 23), empty = none
- +88  12 the 8.3 name, NUL-padded when shorter (146.3's, unless the list
+ +88  12 the 8.3 name, NUL-padded when shorter (147.3's, unless the list
           made it unique)
  +100 4  size in bytes - an UPPER BOUND from the archive's rounded KB
           figure until the proxy has the module cached, then exact. A
@@ -276830,7 +276995,7 @@ at all while `pages` says there are more: the machine pages on `page < pages`.
 
 Exactly 256 bytes.
 
-### 146.5 The browse table is the machine's
+### 147.5 The browse table is the machine's
 
 The genres are The Mod Archive's numbers and do not change; the table is in
 the package (`mwtxt.inc`) and costs no request. Shipped: Chiptune 54, Demo
@@ -276838,7 +277003,7 @@ Style 55, Electronic 1, Techno 7, Trance 71, Ambient 2, Drum & Bass 6, Video
 Game 8, Soundtrack 43, Jazz 29, Funk 32, Rock 13, Pop 12, Classical 20,
 Orchestral 50, Piano 59, Christmas 72.
 
-### 146.6 The window
+### 147.6 The window
 
 Title `Music Wire`. The template opens at x 8, the design's 562x419 frame on
 VGA, so the desktop's icon column stays clear; `OS88_PREFER` gives 562x299
@@ -276892,7 +277057,7 @@ fetch's progress repaints the LCD's bar alone. Every picture is made on the
 host by `tools/os88mwart.py`. On the VGA XT (MartyPC, 4.77 MHz) a full
 repaint takes 630 ms and a selection change 116 ms.
 
-### 146.7 What each action does
+### 147.7 What each action does
 
 - **Search** (Enter in the field) and a **source-list row** fetch page 1 of
   that list. **Prev / Next** fetch the neighbouring page.
@@ -276900,7 +277065,7 @@ repaint takes 630 ms and a selection change 116 ms.
 - **Download...** opens the Save chooser (§38) on the library's folder (below)
   with the 8.3 name,
   then fetches `/get` into a 16KB buffer that the UI task writes out with
-  `os88wseq.inc` each time it fills (the archive pause, 146.1) - a module of
+  `os88wseq.inc` each time it fills (the archive pause, 147.1) - a module of
   any size up to `MW_MAXGET` reaches the disk in pieces, with an
   `OSAPI_FS_OP` progress bar over the whole transfer.
 - **Play** opens the downloaded file in Tracker through `OSAPI_PKG_START`'s
@@ -276911,14 +277076,14 @@ repaint takes 630 ms and a selection change 116 ms.
   root of the volume the package stands on (where it stays if there is
   none). Play opens one.
 
-### 146.8 No driver, no network
+### 147.8 No driver, no network
 
 §92.9's rule: no `ETHER.DRV`/`NET.DRV` is an ordinary state, never a modal
 alert. The window opens with the LCD saying `No network`, the lists empty and
 the buttons grey, and the detail strip says what to do (`Music Wire needs
 ETHER.DRV and a network card. Control Panel > Drivers turns it on.`).
 
-### 146.9 The desktop item - a NETWORK LINK a driver adds
+### 147.9 The desktop item - a NETWORK LINK a driver adds
 
 The Wire's zone is §26.7's one driver SERVICE item, and a second is refused by
 design. Music Wire's icon is therefore a **link** (§26.8) - drawn, opened,
@@ -276960,11 +277125,11 @@ moved and removed by every route a shortcut has - that a **driver** adds:
 So the icon appears when a network driver attaches, goes when it detaches,
 and costs a machine without one nothing at all.
 
-### 146.10 Where it ships
+### 147.10 Where it ships
 
 `SYSTEM/MUSWIRE.O88` on the system disks that have room - 720KB, 1.2MB,
 1.44MB, kern_mega's, the live media - and at the root of `network360.img`.
-Not the 360KB system disk (no room, no icon: 146.9), not kern_small (no NIC).
+Not the 360KB system disk (no room, no icon: 147.9), not kern_small (no NIC).
 Its Wire record (§92) is a release-time addition to the website's catalog,
 so a 360KB machine can fetch it there. Run from anywhere but the boot volume's
 `SYSTEM\`, it works the same but gets no desktop link. **Play needs Tracker

@@ -84,7 +84,7 @@ WZ_BUF_SZ   equ 2 + 16 * 4      ; one quadrant's record at its tallest: the
     times WZ_BUF_SZ - ($ - wz_buf) db 0     ; header, 16 mask words and 16
                                 ; data words - exactly what icon_draw_x stages
 
-; --- MUSIC WIRE'S DESKTOP LINK (SPEC.md 146.9) -------------------------------
+; --- MUSIC WIRE'S DESKTOP LINK (SPEC.md 147.9) -------------------------------
 ; The service zone above is the ONE a driver may register (SPEC.md 26.7), so
 ; Music Wire's icon is a PACKAGE LINK this driver adds and removes (wz_mlink,
 ; below): a shortcut in every way the user can see, marked 'N' so that
@@ -168,7 +168,7 @@ wz_mrec:
 ; in:  nothing; DS = CS = our segment
 ; out: nothing
 ;
-; THE LINK FOLLOWS THE ZONE (SPEC.md 146.9): it is added only when the service
+; THE LINK FOLLOWS THE ZONE (SPEC.md 147.9): it is added only when the service
 ; registration was TAKEN, and removed only when the withdraw was - so the
 ; second network driver, whose registration the kernel refused, neither adds
 ; a second link nor takes the first one's away at its detach.
@@ -202,7 +202,7 @@ wz_withdraw:
 
 %ifdef WZ_MUSIC
 ; -----------------------------------------------------------------------------
-; wz_mlink - Music Wire's NETWORK LINK on or off (SPEC.md 146.9)
+; wz_mlink - Music Wire's NETWORK LINK on or off (SPEC.md 147.9)
 ; in:  AL = 1 add / 0 remove; DS = CS = our segment
 ; out: nothing (a refusal - no MUSWIRE.O88 on the boot volume, no CTRL.DRV -
 ;      is the answer); every register but flags kept

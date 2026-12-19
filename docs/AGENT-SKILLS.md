@@ -1,6 +1,6 @@
 # Shared skills in Claude Code and Codex
 
-The twelve skills in `.claude/skills/` are the maintained sources, including
+The skills in `.claude/skills/` are the maintained sources, including
 their lessons, workflow scripts and release helpers. `.agents/skills/` contains
 relative symlinks to those same directories for Codex discovery. Edit the
 sources; when adding a skill, add its discovery link too.
@@ -9,6 +9,10 @@ Claude Code invokes them as `/skill-name`; Codex CLI and the IDE use
 `$skill-name` or `/skills`. Both can select a skill by its description, except
 `vga-face`, which is explicitly invoked only. Its Claude frontmatter and
 `agents/openai.yaml` express the same policy for the two hosts.
+
+For vehicle audio, invoke [`$engine-sounds`](../.claude/skills/engine-sounds/SKILL.md)
+in Codex or `/engine-sounds` in Claude Code. It covers rendering sample
+pairs, comparing engines at the same RPM and checking playback on the XT.
 
 Read the selected `SKILL.md` and the lessons it names. Use `CLAUDE.md` in
 Claude Code and `AGENTS.md` in Codex for the repository brief; they carry the

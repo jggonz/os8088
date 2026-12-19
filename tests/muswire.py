@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""MUSIC WIRE end to end over a real card (SPEC.md 146).
+"""MUSIC WIRE end to end over a real card (SPEC.md 147).
 
     make muswiretest && python3 tests/muswire.py [--keep] [--shots DIR]
 
 A host HTTP server on 8092 plays the proxy: it answers
-`/music/v1/list?...` with MWL1 lists it packs itself (SPEC.md 146.3),
-`/music/v1/info?id=N` with MWI1 records (146.4) and `/music/v1/get?id=N`
+`/music/v1/list?...` with MWL1 lists it packs itself (SPEC.md 147.3),
+`/music/v1/info?id=N` with MWI1 records (147.4) and `/music/v1/get?id=N`
 with apps/tracker/beverly.mod - 116,085 bytes, so the module crosses the
 16KB piece seven times and the 64KB line once, and every piece is a PAUSE
-the UI task writes out and resumes (146.7). The machine is
+the UI task writes out and resumes (147.7). The machine is
 `make muswiretest`'s: ETHER.DRV wanted by SYSTEM.CFG, MUSWIRE.O88 in
 SYSTEM/, and SYSTEM/APPDATA/WIRE.CFG naming 10.0.2.2:8092.
 
@@ -21,30 +21,30 @@ What is asserted, in order:
      understood.
   2. Down selects the second song and its MWI1 is fetched once it rests.
   3. Next > fetches page 2 (`p=2`) and the list is page 2's.
-     3b. Top Rated's page 1 is EMPTY with pages 2 and total 0 (146.3: N = 0
+     3b. Top Rated's page 1 is EMPTY with pages 2 and total 0 (147.3: N = 0
      is not the end of a result): the list is empty, Next stays live, and
      Next fetches `src=topscore&p=2` - two unrated (0xFF), channels-0 songs.
   4. A GENRES row (Chiptune) fetches `src=genre&p=1&q=54`.
   5. Typing in the search field and Enter fetch `src=search&p=1&q=space+debris`
-     - the space encoded as '+' (146.2).
-     5b. Song 2's /get answers 415 (an 8-channel .MOD, 146.2): the LCD says
+     - the space encoded as '+' (147.2).
+     5b. Song 2's /get answers 415 (an 8-channel .MOD, 147.2): the LCD says
      `Not a 4-channel module`, and no partial file is left on B:.
   6. Download... opens the Save chooser, which is walked to B:, and the
      module lands there BYTE-IDENTICAL under the LIST record's name,
      BEVERLY1.MOD - twelve bytes with no NUL, where the MWI1 says
-     BEVERLY.MOD (146.3) - though the MWI1's size is the archive's KB times
-     1,024 and not the length (146.4); read back on the host by an
+     BEVERLY.MOD (147.3) - though the MWI1's size is the archive's KB times
+     1,024 and not the length (147.4); read back on the host by an
      independent FAT12 reader after `quit`.
   7. Play opens it in Tracker through OSAPI_PKG_START's document arm with
      an empty program name - the .MOD association (kernel/assoc.inc) - and a
      window titled `Tracker` appears.
   8. LIBRARY > Downloaded lists the file the download wrote.
-  9. A list whose length is not 16+64N is REFUSED (146.3): Chiptune is
+  9. A list whose length is not 16+64N is REFUSED (147.3): Chiptune is
      answered one byte long - still inside the claim, so it is the length
      rule and not the client's ceiling that refuses it - and the list stays
      empty with the LCD saying `Music Wire list not understood`.
  10. Booted with no network card, the window says `No network` and asks
-     nothing (146.8): [mw_nodrv] is set, Download..., Play, Prev and Next are
+     nothing (147.8): [mw_nodrv] is set, Download..., Play, Prev and Next are
      grey, and the host saw no request.
 
 MUSWIRE_SHOTS=<dir> (or --shots) writes a screenshot per step.
@@ -103,7 +103,7 @@ def u16(b, i=0):
 
 
 # =============================================================================
-# THE FIXTURE - MWL1 and MWI1 packed here, to SPEC.md 146.3 / 146.4
+# THE FIXTURE - MWL1 and MWI1 packed here, to SPEC.md 147.3 / 147.4
 # =============================================================================
 def pad(s, n):
     b = s.encode("ascii")[:n - 1]
@@ -111,7 +111,7 @@ def pad(s, n):
 
 
 def name83(s):
-    """146.3's 8.3 field: NUL-padded only when SHORTER - 'BEVERLY1.MOD'
+    """147.3's 8.3 field: NUL-padded only when SHORTER - 'BEVERLY1.MOD'
     fills all twelve bytes and has no NUL at all."""
     b = s.encode("ascii")[:12]
     return b + b"\0" * (12 - len(b))
@@ -153,10 +153,10 @@ def fixture():
     top1 = [song(i, "Top") for i in range(40)]
     top2 = [song(100 + i, "Two") for i in range(40)]
     chip = [song(200 + i, "Chip") for i in range(7)]
-    # THE LIST'S NAME IS THE ONE SAVED (146.3): BEVERLY1.MOD fills its twelve
+    # THE LIST'S NAME IS THE ONE SAVED (147.3): BEVERLY1.MOD fills its twelve
     # bytes with no NUL, and the MWI1 says the bare BEVERLY.MOD; the MWI1's
     # size is the archive's KB times 1,024, an upper bound and not the length
-    # (146.4) - the body is 116,085 and the record says 116,736
+    # (147.4) - the body is 116,085 and the record says 116,736
     srch = [{"id": DLID, "title": "Beverly Hills Cop", "file": "BEVERLY.MOD",
              "lfile": "BEVERLY1.MOD",
              "rate": 8, "size": len(mod), "artist": "Hubbard",
@@ -421,7 +421,7 @@ def main():
         elif not srv.asked[0].startswith(
                 b"GET /music/v1/list?src=tophits&p=1 HTTP/1.0\r\n"
                 b"Host: 10.0.2.2\r\n"):
-            no("the request is not 146.2's: %r" % srv.asked[0][:80])
+            no("the request is not 147.2's: %r" % srv.asked[0][:80])
         if w("mw_n") != 40:
             no("[mw_n] is %d after Top Downloads and the list held 40 (LCD "
                "%r)" % (w("mw_n"), lcdmsg()))
@@ -454,7 +454,7 @@ def main():
             no("[mw_page] is %d after Next >" % w("mw_page"))
         shot("03-page2")
 
-        # --- 3b: an EMPTY page is not the end (146.3) ----------------------
+        # --- 3b: an EMPTY page is not the end (147.3) ----------------------
         n0 = len(srv.asked)
         mo.click(*srcrow(m, mo, w, b, ROW_RATED))
         os88qemu.acted(m, lambda: idle() and w("mw_pages") == 2
@@ -505,7 +505,7 @@ def main():
             no("[mw_n] is %d after the search" % w("mw_n"))
         shot("05-search")
 
-        # --- 5b: /get answers 415 (146.2): said plainly, nothing left -----
+        # --- 5b: /get answers 415 (147.2): said plainly, nothing left -----
         m.key("down")
         os88qemu.acted(m, lambda: w("mw_sel") == 1 and got_info(), secs=10,
                        what="SPAC300")
@@ -615,7 +615,7 @@ def main():
     if [k for k in files if "SPAC" in k]:
         no("the 415'd download left a file on B: (%s)" % sorted(files))
     if not hit:
-        no("BEVERLY1.MOD - the LIST's name (146.3) - is not on B:")
+        no("BEVERLY1.MOD - the LIST's name (147.3) - is not on B:")
     elif files[hit[0]] != mod:
         got = files[hit[0]]
         at = next((i for i in range(min(len(got), len(mod)))
@@ -707,7 +707,7 @@ def live_look(m, kind, shot, w, got_info, idle, lcdmsg, settle):
 
 def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no, ww):
     """--live: the real proxy's answers, photographed - and one real
-    download, whose MWI1 size is the archive's rounded figure (146.4)."""
+    download, whose MWI1 size is the archive's rounded figure (147.4)."""
     def fetched(what, secs=60):
         return live_fetched(m, w, got_info, idle, lcdmsg, settle, what, secs)
     say("live Top Downloads: %d songs, page %d of %d"

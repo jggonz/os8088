@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/muswire/muswire.asm
 ;
-; MUSIC WIRE - the online music library (SPEC.md 146).
+; MUSIC WIRE - the online music library (SPEC.md 147).
 ;
 ; A window that searches, browses and downloads ProTracker modules from The
 ; Mod Archive through the proxy on os8088.com, drawn in the manner of a 2004
@@ -10,7 +10,7 @@
 ; a detail strip; a status line with the page buttons. Play hands a
 ; downloaded module to Tracker through OSAPI_PKG_START's document arm.
 ;
-; --- THE HTTP CLIENT IS THE WIRE'S (SPEC.md 146.1) ---------------------------
+; --- THE HTTP CLIENT IS THE WIRE'S (SPEC.md 147.1) ---------------------------
 ; apps/thewire/wrhttp.inc is %included UNCHANGED, and this package supplies
 ; every name it reads - mwnet.inc says which and how. A list (MWL1) or a song
 ; (MWI1) is the client's WK_CAT kind into ONE claim, [mw_lseg]; a module is
@@ -25,7 +25,7 @@
 ; written LAST. The worker's one drawing is the LCD (wr_dstat), under the
 ; lock, gated by OSAPI_WM_OBSCURED in wr_nshow.
 ;
-; --- EVERYTHING OFF THE WIRE IS HOSTILE (SPEC.md 146.2) ----------------------
+; --- EVERYTHING OFF THE WIRE IS HOSTILE (SPEC.md 147.2) ----------------------
 ; Every count is bounded by the claim it lands in (the client's own checks,
 ; and wr_afeed's), a list whose length is not 16+64N is refused, and every
 ; text field is clamped to 0x20..0x7E as it is composed (mw_fput).
@@ -51,7 +51,7 @@
     OS88_ICON16_END
 
 ; =============================================================================
-; GEOMETRY (SPEC.md 146.6) - content-relative, the content width fixed
+; GEOMETRY (SPEC.md 147.6) - content-relative, the content width fixed
 ;
 ; The content origin is 8-aligned (SPEC.md 11.94), so every x below that is a
 ; multiple of 8 is a single-store font_run pen. Three layouts, chosen from
@@ -125,19 +125,19 @@ MW_CSFX2    equ 559
 MW_CSFTX    equ 464
 MW_CSFCELLS equ 11
 
-MW_QMAX     equ 24                  ; typed characters (SPEC.md 146.2)
-MW_MAXREC   equ 40                  ; records in a list (146.3)
+MW_QMAX     equ 24                  ; typed characters (SPEC.md 147.2)
+MW_MAXREC   equ 40                  ; records in a list (147.3)
 MW_LISTMAX  equ 16 + 64 * MW_MAXREC ; 2,576: the largest MWL1
 MW_INFOOFF  equ MW_LISTMAX          ; the MWI1 lands after it...
 MW_INFOSZ   equ 256
 MW_LCLAIM   equ MW_LISTMAX + MW_INFOSZ  ; ...in the one claim
-MW_GBUF     equ 16384               ; the download's piece (146.7)
+MW_GBUF     equ 16384               ; the download's piece (147.7)
 MW_WBUF     equ 4096                ; os88wseq's own buffer: a cluster of
                                     ; every volume os8088 formats
 MW_MAXGET   equ 0x100000            ; the proxy's ceiling, 1,048,576
 MW_CFGMAX   equ 128                 ; WIRE.CFG: a longer one is not read
 
-; --- MWL1 / MWI1 offsets (SPEC.md 146.3, 146.4) ------------------------------
+; --- MWL1 / MWI1 offsets (SPEC.md 147.3, 147.4) ------------------------------
 ML_N        equ 5
 ML_PAGE     equ 6
 ML_PAGES    equ 8
@@ -559,7 +559,7 @@ wr_sput:
 
 ; --- mw_fput - at most CX bytes of the field at ES:SI to DS:DI, CLAMPED ------
 ; A NUL ends the field; any other byte outside 0x20..0x7E becomes '?'
-; (SPEC.md 146.2: every text field is clamped before it is drawn). No NUL is
+; (SPEC.md 147.2: every text field is clamped before it is drawn). No NUL is
 ; written - the composer pads.
 mw_fput:
     push ax
@@ -744,7 +744,7 @@ mw_claim:
 %include "mwdraw.inc"                   ; the roles and the painters
 %include "mwact.inc"                    ; input and the actions
 %include "mwnet.inc"                    ; the client's names and the wake
-%include "wrhttp.inc"                   ; THE WIRE'S CLIENT, unchanged (146.1)
+%include "wrhttp.inc"                   ; THE WIRE'S CLIENT, unchanged (147.1)
 %include "mwtxt.inc"                    ; every string, the source table
 
 ; =============================================================================
@@ -844,7 +844,7 @@ wr_reqb     equ wr_rxb                  ; the request, composed by the worker
     MWV mw_lay, 1                       ; MWL_*
     MWV mw_sbar, 1                      ; the source list has a bar
     MWV mw_abon, 1                      ; the About card is up
-    MWV mw_nodrv, 1                     ; no network (SPEC.md 146.8)
+    MWV mw_nodrv, 1                     ; no network (SPEC.md 147.8)
     MWV mw_focus, 1                     ; 1 = the search field has the keys
     MWV mw_req, 1                       ; MQ_*: what the transfer is for
     MWV mw_src, 1                       ; the source row on the glass
