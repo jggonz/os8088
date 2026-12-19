@@ -85,6 +85,11 @@ MOD = os.path.join(ROOT, "apps", "tracker", "beverly.mod")
 WS_DONE, WS_FAIL = 7, 8                 # muswire.asm's WS_*, The Wire's
 MWB_DL, MWB_PLAY, MWB_PREV, MWB_NEXT = 3, 4, 5, 6
 ROW_CHIP, ROW_LIB = 8, 26               # mwtxt.inc's source rows
+ROW_DEMO = 9                            # Demo Style, q=55: PLAY FROM MEMORY's
+                                        # songs (147.11)
+MEMA, MEMB, MEMBIG, MEMC, MEMD = 700001, 700002, 700003, 700004, 700005
+RD_ROW, DRVR_SZ, DRVR_SEG = 3, 16, 2    # drv_tab's RAM disk row (rdup.py)
+RD_MAXENT, RDE_SZ, RD_CEND = 96, 24, 0xFFFF     # rdabi.inc
 DLID = 777001                           # the song the download fetches
 BADID = 500300                          # ...and the one /get answers 415
 ROW_RATED = 3                           # Top Rated: an EMPTY page 1 of 2
@@ -93,7 +98,12 @@ CH_SAVE, CH_DRIVE = 0, 2
 VOL_B = 1
 
 
+_T0 = time.time()
+
+
 def say(*a):
+    if os.environ.get("MUSWIRE_TIME"):
+        a = ("%6.1f" % (time.time() - _T0),) + a
     print(*a)
     sys.stdout.flush()
 
@@ -130,10 +140,11 @@ def mwl1(recs, page, pages, total):
     return bytes(out)
 
 
-def mwi1(r):
+def mwi1(r, exact=False):
+    size = r["size"] if exact else (r["size"] + 1023) // 1024 * 1024
     out = (b"MWI1" + struct.pack("<I", r["id"]) + pad(r["title"], 32)
            + pad(r["artist"], 24) + pad(r["genre"], 24) + name83(r["file"])
-           + struct.pack("<II", (r["size"] + 1023) // 1024 * 1024, r["dls"])
+           + struct.pack("<II", size, r["dls"])
            + bytes([r.get("chans", 4), r["rate"], 1, 0]) + struct.pack("<I", 3) + b"\0" * 12)
     out += b"".join(("%-32s" % ("line %d of the song text" % i))
                     .encode("ascii") for i in range(4))
@@ -146,6 +157,29 @@ def song(i, prefix, size=40000):
             "file": ("%s%d.MOD" % (prefix[:4].upper(), i))[:12],
             "rate": i % 11, "size": size, "artist": "artist%d" % i,
             "genre": "Chiptune", "dls": 1000 + i}
+
+
+def synth_mod(title, size, seed):
+    """A 4-channel ProTracker module of exactly `size` bytes that Tracker
+    loads (apps/tracker/trkplay.inc's mp_load): one sample of seeded noise,
+    one pattern, one note - bytes nothing else could produce, so a copy
+    that came from the wrong place cannot match."""
+    import random
+    nsamp = size - 1084 - 1024
+    assert nsamp > 0 and nsamp % 2 == 0
+    h = bytearray(title.encode("ascii")[:20].ljust(20, b"\0"))
+    h += b"noise".ljust(22, b"\0") + struct.pack(">HBBHH", nsamp // 2, 0, 64,
+                                                  0, 1)
+    for _ in range(30):
+        h += b"\0" * 22 + struct.pack(">HBBHH", 0, 0, 0, 0, 1)
+    h += bytes([1, 0]) + b"\0" * 128 + b"M.K."
+    assert len(h) == 1084
+    pat = bytearray(1024)
+    pat[0:4] = bytes([0x01, 0xAC, 0x10, 0x00])      # C-2, sample 1
+    data = random.Random(seed).randbytes(nsamp)
+    out = bytes(h) + bytes(pat) + data
+    assert len(out) == size
+    return out
 
 
 def fixture():
@@ -179,7 +213,27 @@ def fixture():
         served["/music/v1/info?id=%d" % r["id"]] = mwi1(r)
     served["/music/v1/get?id=%d" % DLID] = mod
     served["/music/v1/get?id=%d" % BADID] = 415     # an 8-channel .MOD
-    return served, top1, top2, chip, srch, mod
+    # PLAY FROM MEMORY (147.11), Demo Style's page: synthetic modules whose
+    # MWI1 size is EXACT. B is bigger than the store A's Play mounts, so B's
+    # Play gives that store back and mounts a bigger one; BIG says 900,000
+    # bytes (under MW_MAXGET, over any 640KB machine's 2 x need + MW_TRKKB)
+    # and is never served; C's Play mounts a 16KB store (9 KB + 1, rounded)
+    # that D - a user's Download... - then shares, so B finds it held and
+    # full
+    mems = {MEMA: synth_mod("MEMPLAY A", 30000, 1471), MEMB: synth_mod(
+        "MEMPLAY B", 60000, 1472), MEMC: synth_mod("MEMPLAY C", 9000, 1473),
+        MEMD: synth_mod("MEMPLAY D", 3000, 1474)}
+    demo = [{"id": i, "title": "Memory song %s" % t, "file": "MEM%s.MOD" % t,
+             "rate": 5, "size": len(mems[i]) if i in mems else 900000,
+             "artist": "fixture", "genre": "Demo Style", "dls": 7}
+            for i, t in ((MEMA, "A"), (MEMB, "B"), (MEMBIG, "BIG"),
+                         (MEMC, "C"), (MEMD, "D"))]
+    served["/music/v1/list?src=genre&p=1&q=55"] = mwl1(demo, 1, 1, 5)
+    for r in demo:
+        served["/music/v1/info?id=%d" % r["id"]] = mwi1(r, exact=True)
+    for i, b in mems.items():
+        served["/music/v1/get?id=%d" % i] = b
+    return served, top1, top2, chip, srch, mod, mems
 
 
 class Server(threading.Thread):
@@ -191,6 +245,7 @@ class Server(threading.Thread):
         self.files = files
         self.asked = []
         self.broken = set()             # paths answered one byte long
+        self.slow = set()               # ...and paths answered 2KB a tenth
         self.s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         os88qemu.lease_port(PORT)
@@ -228,6 +283,13 @@ class Server(threading.Thread):
             if body is None:
                 c.sendall(b"HTTP/1.0 404 Not Found\r\n"
                           b"Content-Length: 0\r\n\r\n")
+            elif path in self.slow:         # a transfer slow enough to
+                c.sendall(b"HTTP/1.0 200 OK\r\n"     # photograph
+                          b"Content-Type: application/octet-stream\r\n"
+                          b"Content-Length: %d\r\n\r\n" % len(body))
+                for i in range(0, len(body), 2048):
+                    c.sendall(body[i:i + 2048])
+                    time.sleep(0.1)
             else:
                 c.sendall(b"HTTP/1.0 200 OK\r\n"
                           b"Content-Type: application/octet-stream\r\n"
@@ -314,9 +376,10 @@ def main():
 
     if not a.video and not a.live:
         os88fixture.need(SYSIMG, "build/muswiredata.img", "build/muswire.o88")
+        boot_imgs()
     shutil.copyfile(os88build.at("build/muswiredata.img"), DATIMG)
     sym = mapsyms()
-    served, top1, top2, chip, srch, mod = fixture()
+    served, top1, top2, chip, srch, mod, mems = fixture()
     srv = Server(served)
     if os.environ.get("MUSWIRE_BREAK") == "list":
         srv.broken.add("/music/v1/list?src=tophits&p=1")
@@ -327,8 +390,8 @@ def main():
         nonet(fails, no, None, srv, sym)
         sys.exit(1 if fails else 0)
 
-    inst = os88qemu.make_test("ETHER=1", "TESTIMG=" + SYSIMG,
-                              "TESTAPPS=" + DATIMG)
+    inst = os88qemu.make_test("ETHER=1", "TESTIMG=" + (
+        SYSIMG if a.video or a.live else MEMIMG), "TESTAPPS=" + DATIMG)
     thewire.SOCK = inst.sock
     m = thewire.Qemu(inst.sock)
     mo = thewire.Mouse()
@@ -539,13 +602,23 @@ def main():
             if b("mw_have")[0] != 1:
                 no("the download did not finish ([mw_have] 0, LCD %r)"
                    % lcdmsg())
+            # M3: DOWNLOAD... SAVES AND DOES NOT PLAY (147.7) - no Tracker,
+            # and the RAM disk was never asked for
+            settle(m)
+            if tracker_slot(m) is not None:
+                no("Download... opened Tracker")
+            if rd_seg(m):
+                no("Download... brought RAMDISK.DRV up")
         shot("06-downloaded")
 
-        # --- 7: Play opens Tracker -----------------------------------------
+        # --- 7: Play opens Tracker - ON B:, the downloaded file (M3) ------
         wins = dispcp.win_list(m, S)
+        n0 = len(srv.asked)
+        say("7: Play pressed")
         press(MWB_PLAY)
         os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) > len(wins),
                        secs=30, what="Tracker")
+        say("7: a window: launchq %d LCD %r" % (b("mw_launchq")[0], lcdmsg()))
         settle(m)
         titles = [thewire.win_title(m, s) for s in dispcp.win_list(m, S)]
         say("windows after Play: %s, the document %r" % (titles,
@@ -567,11 +640,13 @@ def main():
                 no("Tracker opened but loaded no module (the document %r)"
                    % bytes(b("mw_doc", 16)))
         shot("07-tracker")
-        if any(t.startswith("Tracker") for t in titles):
-            tr = [s for s in dispcp.win_list(m, S)
-                  if thewire.win_title(m, s).startswith("Tracker")][0]
-            m.hmp("sendkey esc")
-            close_win(m, mo, tr, settle)
+        if b("mw_doc", 16)[15] != VOL_B or b("mw_doc", 16)[:12] \
+                != b"BEVERLY1.MOD":
+            no("Play of the downloaded song opened %r and not B:'s file"
+               % bytes(b("mw_doc", 16)))
+        if [p for p in srv.paths(n0) if "get?" in p]:
+            no("Play of the downloaded song fetched %s" % srv.paths(n0))
+        close_trackers(m, mo, settle, no)
 
         # --- 8: LIBRARY > Downloaded ---------------------------------------
         raise_win(m, mo, ww, w)
@@ -600,6 +675,12 @@ def main():
             no("a list one byte long gave [mw_n] %d, LCD %r"
                % (w("mw_n"), lcdmsg()))
         shot("09-hostile")
+
+        # --- 11..15: PLAY FROM MEMORY (147.11) -----------------------------
+        ctx = Ctx(m, mo, srv, b, w, press, got_info, idle, lcdmsg, settle,
+                  shot, no, mems)
+        ctx.ww = ww
+        memplay(ctx)
     finally:
         if not a.keep:
             stop(m, inst)
@@ -610,6 +691,8 @@ def main():
 
     # --- 6, on the host: the module, byte for byte --------------------------
     files = thewire.fat12_files(DATIMG)
+    if [k for k in files if "MEM" in k.upper() and k.upper().endswith(".MOD")]:
+        no("Play from memory wrote to B: (%s)" % sorted(files))
     hit = [k for k in files if k.endswith("BEVERLY1.MOD")]
     say("B: holds %s" % sorted(files))
     if [k for k in files if "SPAC" in k]:
@@ -628,12 +711,441 @@ def main():
     # --- 10: no network -------------------------------------------------------
     if not a.keep:
         nonet(fails, no, shot, srv, sym)
+    # --- 16: no RAMDISK.DRV on the system disk (147.11 step 1) -------------
+    if not a.keep:
+        nodrv(no, srv, sym)
 
     say("muswire: %.0f s" % (time.time() - t0))
     if fails:
         say("muswire: %d FAILED" % len(fails))
         sys.exit(1)
     say("muswire: all passed")
+
+
+# =============================================================================
+# PLAY FROM MEMORY (SPEC.md 147.11) - the machine, the RAM disk, the steps
+# =============================================================================
+MEMIMG = os.path.join(os88qemu.RUNDIR, "muswiremem.img")
+NODRVIMG = os.path.join(os88qemu.RUNDIR, "muswirenodrv.img")
+CFG_RD = b"DW\x01\x02\x14\x00"         # wirecfg/SYSTEM.CFG: ETHER + RAM disk
+CFG_NORD = b"DW\x01\x02\x10\x00"       # ...ETHER alone
+
+
+def boot_imgs():
+    """The gate disk twice more, patched in RUNDIR: MEMIMG with the RAM disk
+    no longer WANTED by SYSTEM.CFG, so Play's DRVU_UP is what brings
+    RAMDISK.DRV up (147.11 step 1); NODRVIMG with RAMDISK.DRV's directory
+    entry renamed RAMDISX.DRV as well, so there is none to bring up."""
+    img = open(os88build.at(SYSIMG), "rb").read()
+    if img.count(CFG_RD) != 1 or img.count(b"RAMDISK DRV") != 1:
+        sys.exit("muswire: the gate disk's SYSTEM.CFG or RAMDISK.DRV entry "
+                 "is not where boot_imgs patches it")
+    img = img.replace(CFG_RD, CFG_NORD)
+    open(MEMIMG, "wb").write(img)
+    open(NODRVIMG, "wb").write(img.replace(b"RAMDISK DRV", b"RAMDISX DRV"))
+
+
+def rd_seg(m):
+    """RAMDISK.DRV's segment out of drv_tab, 0 when it is not loaded"""
+    return u16(m.read(S("drv_tab") + RD_ROW * DRVR_SZ + DRVR_SEG, 2))
+
+
+_RDSYM = {}
+
+
+def store_files(m):
+    """The LIVE store's files as {name: bytes}, read out of the driver's own
+    tables (rdabi.inc's directory rows and chain cells, a conventional
+    store's arena) - None when RAMDISK.DRV is not up or mounts no store.
+    Read here rather than asked of the driver, which is under test."""
+    if not _RDSYM:
+        import rdpreserve
+        _RDSYM.update(rdpreserve.drv_syms(ROOT))
+    R = _RDSYM
+    sg = rd_seg(m)
+    if not sg:
+        return None
+
+    def rb(n, k=1):
+        return m.readseg(sg, R[n], k)
+    if not rb("rd_have")[0] or rb("rd_vol")[0] == 0xFF:
+        return None
+    dtab, arena = u16(rb("rd_dtab", 2)), u16(rb("rd_arena", 2))
+    extb, kb = u16(rb("rd_extb", 2)), u16(rb("rd_kb", 2))
+    next_ = kb * 1024 // extb
+    tab = m.readseg(dtab, 0, RD_MAXENT * RDE_SZ + 2 * next_)
+    ar = m.readseg(arena, 0, kb * 1024)
+    out = {}
+    for i in range(RD_MAXENT):
+        r = tab[i * RDE_SZ:(i + 1) * RDE_SZ]
+        if r[1] == 0xFF:
+            continue
+        name = r[8:24].split(b"\0")[0].decode("latin1")
+        size = struct.unpack_from("<I", r, 4)[0]
+        ext, data, hops = u16(r, 2), bytearray(), 0
+        while ext != 0xFFFF and ext < next_ and len(data) < size \
+                and hops <= next_:
+            data += ar[ext * extb:(ext + 1) * extb]
+            hops += 1
+            nxt = u16(tab, RD_MAXENT * RDE_SZ + 2 * ext)
+            if nxt == RD_CEND:
+                break
+            ext = nxt - 1
+        out[name] = bytes(data[:size])
+    return out
+
+
+def store_kb(m):
+    sg = rd_seg(m)
+    if not sg:
+        return 0
+    if not _RDSYM:
+        store_files(m)
+    return u16(m.readseg(sg, _RDSYM["rd_kb"], 2))
+
+
+def tracker_slot(m):
+    for sl in dispcp.win_list(m, S):
+        if thewire.win_title(m, sl).startswith("Tracker"):
+            return sl
+    return None
+
+
+class Ctx(object):
+    """The live Music Wire window, by slot - which a relaunch changes"""
+
+    def __init__(self, m, mo, srv, b, w, press, got_info, idle, lcdmsg,
+                 settle, shot, no, mems):
+        self.m, self.mo, self.srv, self.settle = m, mo, srv, settle
+        self.shot, self.no, self.mems = shot, no, mems
+        self.sym = mapsyms()
+        self.trk = mapsyms("build/tracker.map", check=False)
+        self.ww = None
+
+    def seg(self):
+        return u16(self.m.read(S("wm_wins") + self.ww * dispcp.WIN_SIZE
+                               + thewire.W_SEG, 2))
+
+    def b(self, name, n=1):
+        return self.m.readseg(self.seg(), self.sym[name], n)
+
+    def w(self, name):
+        return u16(self.b(name, 2))
+
+    def idle(self):
+        return self.b("wr_state")[0] in (0, WS_DONE, WS_FAIL)
+
+    def got_info(self):
+        return self.b("mw_iok")[0] == 1 and self.idle()
+
+    def lcdmsg(self):
+        p = self.w("wr_msg")
+        if not p:
+            return ""
+        return self.m.readseg(self.seg(), p, 48).split(b"\0")[0] \
+            .decode("latin1")
+
+    def press(self, k):
+        r = [u16(self.b("mw_rects", 64), 8 * k + 2 * i) for i in range(4)]
+        self.mo.click((r[0] + r[2]) // 2, (r[1] + r[3]) // 2)
+
+    def demo(self):
+        """Demo Style: the five Play-from-memory songs"""
+        m = self.m
+        self.mo.click(*srcrow(m, self.mo, self.w, self.b, ROW_DEMO))
+        os88qemu.acted(m, lambda: self.w("mw_n") == 5 and self.got_info(),
+                       secs=15, what="Demo Style")
+        if self.w("mw_n") != 5:
+            self.no("Demo Style listed %d songs" % self.w("mw_n"))
+
+    def select(self, i):
+        w = self.w
+        rp = w("mw_rp")
+        self.mo.click(w("mw_ox") + w("mw_lx") + 40,
+                      w("mw_oy") + w("mw_ly") + (i - w("mw_top")) * rp
+                      + rp // 2)
+        os88qemu.acted(self.m, lambda: w("mw_sel") == i and self.got_info(),
+                       secs=15, what="song %d" % i)
+
+    def gets(self, n0, ident=None):
+        return [p for p in self.srv.paths(n0) if "/get?" in p
+                and (ident is None or p.endswith("id=%d" % ident))]
+
+    def play(self):
+        """Play, with no Tracker open before it - so the one that appears
+        is THIS Play's"""
+        close_trackers(self.m, self.mo, self.settle, self.no)
+        raise_win(self.m, self.mo, self.ww, self.w)
+        self.press(MWB_PLAY)
+
+    def tracker(self, title):
+        """Wait for the transfer and the launch, then Tracker's window and
+        its module; say whether the module Tracker LOADED is `title`
+        (mp_title, out of Tracker's own segment)"""
+        m = self.m
+        os88qemu.acted(m, lambda: self.b("mw_dl")[0] == 0
+                       and self.b("mw_launchq")[0] == 0, secs=90,
+                       what="the fetch and the launch")
+        os88qemu.acted(m, lambda: tracker_slot(m) is not None, secs=60,
+                       what="Tracker")
+        sl = tracker_slot(m)
+        if sl is None:
+            self.no("Play opened no Tracker for %s (LCD %r)"
+                    % (title, self.lcdmsg()))
+            return False
+        tseg = u16(m.read(S("wm_wins") + sl * dispcp.WIN_SIZE
+                          + thewire.W_SEG, 2))
+        def title_now():
+            return m.readseg(tseg, self.trk["mp_title"], 21) \
+                .split(b"\0")[0].decode("latin1")
+        loaded = lambda: u16(m.readseg(tseg, self.trk["trk_modseg"], 2)) != 0
+        os88qemu.acted(m, lambda: loaded() and title_now(), secs=30,
+                       what="Tracker's module")       # (mp_load fills the
+        got = title_now()                             # title after the seg)
+        say("Tracker: module loaded %s, title %r" % (loaded(), got))
+        if not loaded() or got != title:
+            self.no("Tracker did not load %s (loaded %s, title %r, doc %r)"
+                    % (title, loaded(), got, bytes(self.b("mw_doc", 16))))
+            return False
+        return tseg
+
+    def close_mw(self):
+        """Tracker first, then Music Wire - raised, closed, and CONFIRMED"""
+        close_trackers(self.m, self.mo, self.settle, self.no)
+        raise_win(self.m, self.mo, self.ww, self.w)
+        close_win(self.m, self.mo, self.ww, self.settle)
+        if any(thewire.win_title(self.m, sl) == "Music Wire"
+               for sl in dispcp.win_list(self.m, S)):
+            self.no("Music Wire's window would not close")
+
+    def close_tracker(self):
+        close_trackers(self.m, self.mo, self.settle, self.no)
+        raise_win(self.m, self.mo, self.ww, self.w)
+
+
+def close_trackers(m, mo, settle, no):
+    """Every Tracker window closed, CONFIRMED: a close box clicked while
+    Tracker is starting its playback can be eaten, and a Tracker left open
+    answers the next Play's title check with the last module"""
+    for _ in range(6):
+        sl = tracker_slot(m)
+        if sl is None:
+            return
+        m.hmp("sendkey esc")
+        os88qemu.ui_done(m, S, cap=1.0)
+        try:
+            close_win(m, mo, sl, settle)
+        except Exception as e:
+            say("close_trackers: %s" % e)
+    if tracker_slot(m) is not None:
+        no("a Tracker window would not close")
+
+
+def tracker_kb(m, tseg):
+    """Tracker's claims in KB, out of mem_tab: its region (the claim AT its
+    segment) and every claim it owns - and the module's, the largest of
+    those, apart (MW_TRKKB is the rest, 147.11 step 3)"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(     # tools/heapmap.py, not
+        "toolheapmap", os.path.join(ROOT, "tools", "heapmap.py"))  # tests/'s
+    heapmap = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(heapmap)
+    hm = heapmap.Map(m, {n: S(n) for n in ("mem_base", "mem_top", "spl_live",
+                                           "mem_tab")})
+    mine = [c for c in hm.claims if c.seg == tseg or c.own == tseg]
+    for c in mine:
+        say("  Tracker claim %r" % c)
+    own = [c for c in mine if c.seg != tseg]
+    mod = max(own, key=lambda c: c.para) if own else None
+    tot = sum(c.para for c in mine) / 64.0
+    return tot, (mod.para / 64.0 if mod else 0)
+
+
+def memplay(c):
+    """SPEC.md 147.11, M1..M5 of docs/plans/MUSWIRE-MEMPLAY-PLAN.md"""
+    m, srv, no, mems = c.m, c.srv, c.no, c.mems
+    if os.environ.get("MUSWIRE_BREAK") == "mem":
+        mems[MEMA] = mems[MEMA][:-1] + b"!"     # the expected copy, not the
+                                                # served one: M1 must say so
+    # --- 11 (M1): Play plays from memory ----------------------------------
+    c.demo()
+    if rd_seg(m):
+        no("RAMDISK.DRV is up before any Play - MEMIMG's SYSTEM.CFG wants it")
+    if store_files(m) is not None:
+        no("a RAM disk store is mounted before any Play")
+    c.select(0)
+    n0 = len(srv.asked)
+    c.play()
+    tseg = c.tracker("MEMPLAY A")
+    st = store_files(m)
+    say("11: store %s, %d KB, LCD %r, gets %s"
+        % (sorted(st) if st is not None else None, store_kb(m), c.lcdmsg(),
+           c.gets(n0)))
+    if not rd_seg(m):
+        no("Play did not bring RAMDISK.DRV up")
+    if c.gets(n0) != ["/music/v1/get?id=%d" % MEMA]:
+        no("Play from memory asked %s" % c.gets(n0))
+    if st is None or st.get("MEMA.MOD") != mems[MEMA]:
+        no("the store does not hold MEMA.MOD byte-identical (%s)"
+           % ({k: len(v) for k, v in st.items()} if st else st))
+    if c.b("mw_mown")[0] != 1:
+        no("[mw_mown] is not set after Music Wire mounted the store")
+    if tseg:
+        tot, mod = tracker_kb(m, tseg)
+        say("MW_TRKKB: Tracker holds %.1f KB, %.1f KB of it the module's "
+            "claim - %.1f KB its own" % (tot, mod, tot - mod))
+    c.shot("mem-2-playing")
+    c.close_tracker()
+
+    # --- 12 (M2): one song at a time; the same one again fetches nothing --
+    srv.slow.add("/music/v1/get?id=%d" % MEMB)
+    c.select(1)
+    n0 = len(srv.asked)
+    c.play()
+    os88qemu.acted(m, lambda: c.b("mw_mem")[0] == 1 and int.from_bytes(
+        c.b("wr_got", 4), "little") >= 24000, secs=30, what="B loading")
+    c.settle(m)
+    c.shot("mem-1-loading")
+    say("12: loading, LCD mem %d dl %d" % (c.b("mw_mem")[0], c.b("mw_dl")[0]))
+    c.tracker("MEMPLAY B")
+    st = store_files(m)
+    say("12: store %s, %d KB" % (sorted(st) if st else st, store_kb(m)))
+    if st is None or sorted(st) != ["MEMB.MOD"] \
+            or st["MEMB.MOD"] != mems[MEMB]:
+        no("after B the store is not B alone and byte-identical (%s)"
+           % ({k: len(v) for k, v in st.items()} if st else st))
+    if store_kb(m) < 64:
+        no("B's 60,000 bytes went to a store of %d KB" % store_kb(m))
+    c.close_tracker()
+    n0 = len(srv.asked)
+    c.play()
+    c.tracker("MEMPLAY B")
+    if c.gets(n0):
+        no("playing B again fetched %s" % c.gets(n0))
+    c.close_tracker()
+
+    # --- 13 (M5): close gives the memory back ------------------------------
+    c.close_mw()
+    os88qemu.acted(m, lambda: store_files(m) is None, secs=10,
+                   what="the store going")
+    say("13: after the close: RAMDISK.DRV at %04X, store %s, volumes %s"
+        % (rd_seg(m), store_files(m), thewire.live_vols(m)))
+    if store_files(m) is not None:
+        no("closing Music Wire left its store mounted")
+    if [v for v, _ in thewire.live_vols(m) if v >= 2]:
+        no("a third volume is live after the close: %s"
+           % thewire.live_vols(m))
+    c.ww = launch(m, c.mo, c.settle)
+    if c.ww is None:
+        no("Music Wire would not open a second time")
+        return
+    os88qemu.acted(m, lambda: c.w("mw_n") and c.got_info(), secs=40,
+                   what="the first list, again")
+
+    # --- 14 (M4): too big for memory --------------------------------------
+    c.demo()
+    c.select(2)
+    n0 = len(srv.asked)
+    c.play()
+    os88qemu.acted(m, lambda: "memory" in c.lcdmsg(), secs=30,
+                   what="the refusal")
+    c.settle(m)
+    c.shot("14-toobig")
+    say("14: LCD %r, store %s" % (c.lcdmsg(), store_files(m)))
+    if c.lcdmsg() != "Too big to play from memory":
+        no("a 900,000-byte song says %r" % c.lcdmsg())
+    if c.gets(n0) or store_files(m) is not None:
+        st = store_files(m)
+        no("the too-big Play fetched %s or left a store %s"
+           % (c.gets(n0), sorted(st) if st is not None else st))
+    if tracker_slot(m) is not None:
+        no("the too-big Play opened Tracker")
+
+    # --- 15 (M4, M5): the store is full; a user's file survives the close -
+    c.select(3)                         # C: a 16KB store of ours, C in it
+    c.play()
+    c.tracker("MEMPLAY C")
+    c.close_tracker()
+    vol = [v for v, _ in thewire.live_vols(m) if v >= 2]
+    c.select(4)                         # D: Download... to that store - a
+    if vol and save_to(m, c.mo, c.press, c.shot, no, vol[0]):   # USER'S
+        os88qemu.acted(m, lambda: c.b("mw_dl")[0] == 0 and c.idle()  # file
+                       and c.b("mw_have")[0] == 1, secs=60,
+                       what="D downloaded to the RAM disk")
+        c.settle(m)
+    st = store_files(m) or {}
+    say("15: D saved to volume %s: store %s, LCD %r" % (vol, sorted(st),
+                                                          c.lcdmsg()))
+    if st.get("MEMD.MOD") != mems[MEMD] or "MEMC.MOD" not in st:
+        no("Download... of D to the RAM disk left %s (LCD %r)"
+           % (sorted(st), c.lcdmsg()))
+    if tracker_slot(m) is not None:
+        no("Download... to the RAM disk opened Tracker")
+    c.select(1)                         # B: C goes, D stays, 13KB < 61KB
+    n0 = len(srv.asked)
+    c.play()
+    os88qemu.acted(m, lambda: "full" in c.lcdmsg(), secs=30,
+                   what="the full refusal")
+    c.settle(m)
+    c.shot("15-full")
+    st = store_files(m)
+    say("15: LCD %r, store %s, gets %s" % (c.lcdmsg(), sorted(st or {}),
+                                           c.gets(n0)))
+    if c.lcdmsg() != "The RAM disk is full":
+        no("B on a store holding D says %r" % c.lcdmsg())
+    if c.gets(n0, MEMB) or tracker_slot(m) is not None:
+        no("the full Play fetched %s or opened Tracker" % c.gets(n0))
+    if st is None or sorted(st) != ["MEMD.MOD"]:
+        no("after the full refusal the store holds %s and not D alone"
+           % (sorted(st) if st is not None else st))
+    c.close_mw()
+    st = store_files(m)
+    say("15: after the close: store %s" % (sorted(st) if st is not None
+                                           else st))
+    if st is None or sorted(st) != ["MEMD.MOD"]:
+        no("closing Music Wire did not leave the store holding D (%s)"
+           % (sorted(st) if st is not None else st))
+
+
+def nodrv(no, srv, sym):
+    """16 (M4): no RAMDISK.DRV on the system disk - Play says so, fetches
+    nothing, opens nothing"""
+    inst = os88qemu.make_test("ETHER=1", "TESTIMG=" + NODRVIMG,
+                              "TESTAPPS=" + DATIMG)
+    thewire.SOCK = inst.sock
+    m = thewire.Qemu(inst.sock)
+    mo = thewire.Mouse()
+    os88qemu.kernel_up(m, S)
+
+    def settle(mm, card=None):
+        os88qemu.ui_done(mm, S, cap=2.0)
+    try:
+        ww = launch(m, mo, settle)
+        if ww is None:
+            no("the no-RAMDISK machine opened no Music Wire")
+            return
+        c = Ctx(m, mo, srv, None, None, None, None, None, None, settle,
+                lambda t: None, no, None)
+        c.ww = ww
+        os88qemu.acted(m, lambda: c.w("mw_n") and c.got_info(), secs=40,
+                       what="the first list")
+        n0 = len(srv.asked)
+        c.press(MWB_PLAY)
+        os88qemu.acted(m, lambda: "RAMDISK" in c.lcdmsg(), secs=30,
+                       what="the refusal")
+        settle(m)
+        if a_shots():
+            subprocess.run(["python3", "tools/shot.py", inst.sock,
+                            os.path.join(a_shots(), "16-nodrv.png")])
+        say("16: no RAMDISK.DRV: LCD %r, gets %s, RAMDISK at %04X"
+            % (c.lcdmsg(), c.gets(n0), rd_seg(m)))
+        if c.lcdmsg() != "Play needs RAMDISK.DRV":
+            no("with no RAMDISK.DRV Play says %r" % c.lcdmsg())
+        if c.gets(n0) or rd_seg(m) or tracker_slot(m) is not None:
+            no("with no RAMDISK.DRV Play fetched %s, loaded a driver or "
+               "opened Tracker" % c.gets(n0))
+    finally:
+        stop(m, inst)
 
 
 def srcrow(m, mo, w, b, row):
@@ -770,16 +1282,17 @@ def launch(m, mo, settle):
     new window's slot, or None."""
     def lists(name):
         return any(n.upper() == name for n, _ in dispcp.listing(m, S))
-    dispcp.open_drive(m, mo, S, settle, "A")
-    os88qemu.acted(m, lambda: lists("SYSTEM"), secs=20,
-                   what="A:'s listing")
-    wins = dispcp.win_list(m, S)
-    wx, wy = dispcp.win_rect(m, S, wins[-1])[:2]
+    def front():                        # THE FRONT window, not the last
+        return (os88geom.top(m, S) - S("wm_wins")) // dispcp.WIN_SIZE
+    dispcp.open_drive(m, mo, S, settle, "A")     # slot: a second launch has
+    os88qemu.acted(m, lambda: lists("SYSTEM"), secs=20,     # the first's
+                   what="A:'s listing")                     # Disk window
+    wx, wy = dispcp.win_rect(m, S, front())[:2]             # still open
     dispcp.open_named(m, mo, S, settle, wx, wy, "SYSTEM")
     os88qemu.acted(m, lambda: lists("MUSWIRE.O88"), secs=20,
                    what="SYSTEM's listing")
     wins = dispcp.win_list(m, S)
-    wx, wy = dispcp.win_rect(m, S, wins[-1])[:2]
+    wx, wy = dispcp.win_rect(m, S, front())[:2]
     dispcp.open_named(m, mo, S, settle, wx, wy, "MUSWIRE.O88")
     os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) > len(wins),
                    secs=20, what="the Music Wire window")
@@ -863,8 +1376,12 @@ def chooser_btn(m, slot, k):
 
 
 def save_to_b(m, mo, press, shot, no):
-    """Download..., the Save chooser walked to B:, and Save - tests/
-    thewire.py's walk (SPEC.md 38.10, 38.11)"""
+    return save_to(m, mo, press, shot, no, VOL_B)
+
+
+def save_to(m, mo, press, shot, no, vol):
+    """Download..., the Save chooser walked to volume `vol`, and Save -
+    tests/thewire.py's walk (SPEC.md 38.10, 38.11)"""
     press(MWB_DL)
     if os88qemu.acted(m, lambda: chooser_slot(m) is not None, secs=10,
                       what="the Save chooser"):
@@ -876,14 +1393,14 @@ def save_to_b(m, mo, press, shot, no):
         return False
     for _ in range(dispcp.DVOL_MAX):
         was = chooser_drv(m)
-        if was == VOL_B:
+        if was == vol:
             break
         mo.click(*chooser_btn(m, slot, CH_DRIVE))
         if os88qemu.acted(m, lambda: chooser_drv(m) != was, secs=6,
                           what="the chooser's FS_DRV"):
             os88qemu.ui_done(m, S, cap=0.5)
-    if chooser_drv(m) != VOL_B:
-        no("the Save chooser would not walk to B:")
+    if chooser_drv(m) != vol:
+        no("the Save chooser would not walk to volume %d" % vol)
         return False
     mo.click(*chooser_btn(m, slot, CH_SAVE))
     os88qemu.acted(m, lambda: chooser_slot(m) is None
