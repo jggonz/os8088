@@ -169,13 +169,9 @@ rp_s_dotram equ rp_s_defnam + 7 ; '.RAM', its tail
 ; is not drawn - and RDS_ERR is READ-AND-CLEAR at the resident, so a verdict
 ; cannot outlive its cause and be reported again on the next unrelated paint
 ; (SPEC.md 59.5).
-; RDERR_HELD and past have no string: RDPV_UNMOUNT's refusal is an answer in
-; AL and never reaches RDS_ERR, so the strings end at RDERR_NOIMG and the
-; paint's range test stops there (RP_NERR), not at RDERR_NERR.
-%if RDERR_NONE != 0 || RDERR_MEM != 1 || RDERR_VOL != 2 || RDERR_MNT != 3 || RDERR_FILE != 4 || RDERR_FMT != 5 || RDERR_BIG != 6 || RDERR_NOIMG != 7 || RDERR_HELD != 8
+%if RDERR_NONE != 0 || RDERR_MEM != 1 || RDERR_VOL != 2 || RDERR_MNT != 3 || RDERR_FILE != 4 || RDERR_FMT != 5 || RDERR_BIG != 6 || RDERR_NOIMG != 7 || RDERR_NERR != 8
   %error "rp_e_mem.. are RDERR_MEM..RDERR_NOIMG in order, and RDERR_NONE is the 0 rp_size_fast ORs"
 %endif
-RP_NERR      equ RDERR_NOIMG + 1 ; one past the last verdict with a string
 rp_e_mem:    db 'Not enough memory', 0
 rp_e_vol:    db 'No free drive letter', 0
 rp_e_mnt:    db 'The volume was refused', 0
@@ -312,7 +308,7 @@ rp_paint_at:                    ; rp_repaint's way in, the origin banked
                                 ; that puts it there - menu_bcell's discipline
                                 ; (SPEC.md 12.9) at the scale of one line
     dec al                      ; RDERR_NONE draws nothing, and nor does a
-    cmp al, RP_NERR - 1         ; number past the strings: both are out of
+    cmp al, RDERR_NERR - 1      ; number past the strings: both are out of
     jae .noerr                  ; range now, NONE having wrapped to 0xFF
     cbw
     xchg cx, ax                 ; CX = how many strings to step over

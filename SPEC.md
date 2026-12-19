@@ -277162,9 +277162,10 @@ the small ring (`TRK_RING_HZ`), Tracker's own XT-mode mixer; 11,000 Hz on a
 1. **What plays now stops and goes**: the stream is closed and
    `[trk_mixing]` drained (§45.2's handshake, `trk_stream_close`) before the
    replayer is reset or the claim freed. A transfer in flight is halted.
-2. **Refused before any request**: no network, a transfer of a module
-   already running (`A download is running`, `A song is loading`), no sink (above), and a list
-   record whose size is past `MW_MAXGET` (`Too big for memory`).
+2. **Refused before any request**: no network, a Download... running (`A
+   download is running`), no sink (above), and a list record whose size is
+   past `MW_MAXGET` (`That module is too big`). Another Play while a module
+   loads is not refused: that load is halted and the new one starts.
 3. **The fetch** is `/get?id=N` as the client's `WK_ARC` kind, its bytes fed
    one at a time to `wr_afeed`. The FIRST byte is banked and the worker
    PAUSES (`WW_SIZE`): the UI task claims `Content-Length` bytes - an
@@ -277174,7 +277175,7 @@ the small ring (`TRK_RING_HZ`), Tracker's own XT-mode mixer; 11,000 Hz on a
    Either refused: the claim goes back, the socket is closed, and the LCD
    says `Too big for memory` over `Download... saves it`. Otherwise the
    banked byte is stored and the worker resumes. The worker writes the
-   rest straight into the claim through the window `[wr_dseg]`, stepping
+   rest straight into the claim through its own window `[mw_bwin]`, stepping
    to the next 64KB window itself (the claim is pinned until it is parsed,
    so the step is a constant); no more pauses. The LCD says `Loading NNK of
    MMK` over the song's title, with the bar.
@@ -277183,7 +277184,9 @@ the small ring (`TRK_RING_HZ`), Tracker's own XT-mode mixer; 11,000 Hz on a
    claim goes back. Accepted: the claim is made movable (real-mode kernels,
    `MP_REBASE`; a pool block moves by its descriptors), the song's length is
    priced once (`mp_timeat`), and it plays: a ring granted, the pre-roll
-   mixed on the UI task, the ring stream opened (§45.2).
+   mixed on the UI task, the ring stream opened (§45.2). A driver that
+   refuses the open leaves the song loaded and stopped, the LCD saying `The
+   sound card would not play`.
 5. **A failed or abandoned fetch leaves nothing**: the claim is freed and
    the socket closed.
 
@@ -277204,8 +277207,9 @@ low, and TCP's window holds the server back meanwhile.
 is loaded (playing or paused) the new row plays. The round `>` is play and
 PAUSE: it pauses a playing song (the stream closed, the replayer parked
 where the mixer got to), resumes a paused one (`mp_start` mode 2, §45.17),
-and with nothing loaded plays the selection. Its glyph is `||` while a song
-plays. **Play** in the strip (and File > Play) plays the selection from the
+and with nothing loaded plays the selection; while a module is loading it
+stops the load. `Space` in the song list is the same button. Its glyph is
+`||` while a song plays. **Play** in the strip (and File > Play) plays the selection from the
 top; on the song already loaded it restarts it without a fetch. A song
 plays ONCE (`[mp_endstop]` = 1): at its end the stream drains, the worker
 wakes the UI task, which closes it, and the player stays loaded and
@@ -277215,16 +277219,20 @@ stopped; `>` plays it again.
 or the module's own from the library), and on line 2 `Playing M:SS of M:SS`
 or `Paused M:SS of M:SS` - the heard time is the stream's consumed bytes
 over the rate (32-bit, the worker's), the total `mp_timeat`'s - with the bar
-at the heard share. A message (a failed list) takes line 2 until the next
-action. The compact face's one line is `> M:SS` or `|| M:SS` and the title.
+at the heard share. A message (a failed list) takes line 2 for four seconds
+while the song plays - the worker ages it - and until the next action
+otherwise. The compact face's one line is `> M:SS` or `|| M:SS` and the title.
 The worker repaints line 2 and the bar once a second, under the lock and
 only when the window can be seen (§20.6 rule 5); every other LCD state is
 drawn as before.
 
-**What else waits.** While a module is being fetched for Play, Download...
-and LIBRARY > Downloaded are refused `A song is loading` (another Play
-halts the fetch and starts its own); lists and songs' records are fetched as before. Download... while a
-song plays is allowed: it is the one socket, and the song is in memory.
+**What else waits.** While a module is being fetched for Play, Download...,
+a list (a source row, Prev, Next, a search) and LIBRARY > Downloaded are
+refused `A song is loading`; another Play halts the fetch and starts its
+own, and the round `>` stops it. A song's record (MWI1) is not asked for
+while the module is on its way, and is asked for once it is in. Once the
+song PLAYS the socket is free: lists, records and Download... all run, the
+client stepping only when the ring can spare it (above).
 
 **Close gives everything back**: the stream closed and drained, the module's
 claim freed, the socket closed - before `W_CLOSE` returns. The heap after a

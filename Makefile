@@ -4567,13 +4567,7 @@ $(BUILD)/fontview.o88: $(BUILD)/fontview.bin tools/os88pkg.py $(PKGZSTAMP)
 # CDRACK.O88 (SPEC.md 119.6) stays on the roomy system disks and live media,
 # beside CDROM.DRV. The 360KB disk targets the XT's 8-bit bus, which the
 # driver refuses (119.2), and the 720KB apps disk has no room for CDRack.
-#
-# MUSIC WIRE (SPEC.md 147.10) rides the same list for the same reason: it is
-# SYSTEM\MUSWIRE.O88 because the network driver's desktop link names it on the
-# BOOT volume (147.9), and the 360KB system disk has 17 clusters free - so
-# there it is absent and so is its icon. network360.img carries a copy to
-# run, and kern_small has no NIC.
-SYSOPTIONAL := $(if $(KERN_SMALL),,$(BUILD)/cdrack.o88 $(BUILD)/muswire.o88)
+SYSOPTIONAL := $(if $(KERN_SMALL),,$(BUILD)/cdrack.o88)
 SYSOPTIONALARGS := $(addprefix SYSTEM:,$(SYSOPTIONAL))
 .PHONY: mixer
 mixer: $(BUILD)/mixer.o88
@@ -6612,21 +6606,31 @@ thewiretest: $(BUILD)/thewire360.img $(BUILD)/thewirexms.img $(BUILD)/thewiredat
 	@echo "             Run it with: python3 tests/thewire.py"
 
 # MUSWIRETEST: Music Wire's gate disks (SPEC.md 147). The system disk is
-# thewirexms.img's shape - 1.44MB, the whole system - with thewiretest's
-# SYSTEM.CFG (ETHER.DRV and the RAM disk ticked) and WIRE.CFG, which names the
+# thewirexms.img's shape - 1.44MB, the whole system - with a SYSTEM.CFG of
+# its own (ETHER.DRV and SOUND.DRV ticked, below) and thewiretest's WIRE.CFG,
+# which names the
 # fixture's 10.0.2.2:8092; MUSWIRE.O88 sits in SYSTEM/ beside THEWIRE.O88.
 # Music Wire reads only the host and the port from WIRE.CFG - its prefix is
 # always /music/v1/ (147.1) - so the one file serves both packages.
-# TRACKER.O88 goes in APPS/, where the association's fourth rung finds a
-# built-in's program (SPEC.md 54.4.2): Play hands it the downloaded module.
+# Play needs no other program: the player is Music Wire's own (147.11).
 # muswiredata.img is the scratch B: a download is saved to: MEDIA for the
 # Save chooser to open on (SPEC.md 38.10) and SYSTEM/APPDATA as on every disk.
-$(BUILD)/muswire.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/wirecfg/SYSTEM.CFG $(BUILD)/wirecfg/WIRE.CFG $(BUILD)/muswire.o88 $(BUILD)/tracker.o88 tools/os88disk.py
+# ...ITS SYSTEM.CFG WANTS SOUND.DRV TOO (bit 0, the browser demo's webcfg
+# reason): the player plays through it (147.11), and QEMU's SB16 has no OPL at
+# 388h for the boot's sniff to find. tests/muswire.py's no-Sound-Blaster boot
+# clears the bit in a copy, so that machine says nothing about a missing card.
+$(BUILD)/mwcfg/SYSTEM.CFG: | $(BUILD)
+	@mkdir -p $(BUILD)/mwcfg
+	python3 -c "import sys; sys.stdout.buffer.write(b'O88CFG\0\0' + \
+	  (3).to_bytes(2,'little') + b'DW' + bytes([1,2]) + \
+	  (1 << 0 | 1 << 4).to_bytes(2,'little') + b'\0\0')" > $@
+
+$(BUILD)/muswire.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/mwcfg/SYSTEM.CFG $(BUILD)/wirecfg/WIRE.CFG $(BUILD)/muswire.o88 tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 \
 		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
 		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
-		$(BUILD)/wirecfg/SYSTEM.CFG SYSTEM/APPDATA:$(BUILD)/wirecfg/WIRE.CFG \
-		SYSTEM:$(BUILD)/muswire.o88 APPS:$(BUILD)/tracker.o88
+		$(BUILD)/mwcfg/SYSTEM.CFG SYSTEM/APPDATA:$(BUILD)/wirecfg/WIRE.CFG \
+		SYSTEM:$(BUILD)/muswire.o88
 
 $(BUILD)/muswiredata.img: tools/os88disk.py Makefile | $(BUILD)
 	python3 tools/os88disk.py -o $@ --size 1440 \
@@ -9951,6 +9955,10 @@ $(BUILD)/thewire.o88: $(BUILD)/thewire.bin tools/os88ovl.py tools/os88pkg.py $(P
 
 $(BUILD)/thewire.mod.bin: $(BUILD)/thewire.o88 ;
 
+# Tracker's ring stream, three includes it shares with Music Wire (SPEC.md
+# 147.11): apps/tracker/trkring.inc's header says who supplies what
+TRKSTRM := apps/tracker/trkring.inc apps/tracker/trkstream.inc apps/tracker/trkfeed.inc
+
 # MUSIC WIRE (SPEC.md 147) - The Wire's HTTP client (apps/thewire/wrhttp.inc,
 # included UNCHANGED: 147.1) pointed at /music/v1/ for ProTracker modules.
 # The icon is CONVERTED from the committed design, deterministically, by
@@ -9973,9 +9981,9 @@ $(BUILD)/muswire.bin: apps/muswire/muswire.asm apps/muswire/mwdraw.inc \
                       $(BUILD)/mwicon.inc $(BUILD)/mwart.inc \
                       apps/os88api.inc apps/os88ui.inc \
                       apps/os88sock.inc apps/os88wseq.inc \
-                      drivers/net/netpkg.inc drivers/ramdisk/rdpkg.inc \
-                      drivers/ramdisk/rdabi.inc | $(BUILD)
-	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I drivers/net/ -I drivers/ramdisk/ -I $(BUILD)/ \
+                      drivers/net/netpkg.inc apps/muswire/mwplay.inc \
+                      apps/tracker/trkplay.inc $(TRKSTRM) | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I apps/tracker/ -I drivers/net/ -I $(BUILD)/ \
 		-o $@ apps/muswire/muswire.asm
 	@echo "muswire: $(call FILESIZE,$@) bytes"
 
@@ -10230,9 +10238,6 @@ $(BUILD)/recorder.o88: $(BUILD)/recorder.bin tools/os88pkg.py $(PKGZSTAMP)
 # with OSAPI_FILE_READ, whose destination advances by SEGMENT (SPEC.md
 # 18.4.1) - which is the only reason a 116KB module fits in one call. Three
 # sources, one binary.
-# Tracker's ring stream, three includes it shares with Music Wire (SPEC.md
-# 147.11): apps/tracker/trkring.inc's header says who supplies what
-TRKSTRM := apps/tracker/trkring.inc apps/tracker/trkstream.inc apps/tracker/trkfeed.inc
 $(BUILD)/tracker.bin: apps/tracker/tracker.asm apps/tracker/trkplay.inc $(TRKSTRM) \
                       apps/tracker/trkui.inc apps/tracker/trktxt.inc \
                       apps/tracker/trkwin.inc apps/tracker/trklist.inc \
@@ -20013,7 +20018,7 @@ OFFICEARGS360 := $(OFFICE_PKGS) \
 # user it has nothing to serve here (it answered 'Bad package' once). The
 # root of this disk is for programs that run on this machine.
 NETWORK_PKGS := $(BUILD)/browser.o88 $(BUILD)/ftpd.o88 $(BUILD)/telnet.o88 \
-                $(BUILD)/thewire.o88 $(BUILD)/wirechat.o88 $(BUILD)/muswire.o88
+                $(BUILD)/thewire.o88 $(BUILD)/wirechat.o88
 NETWORK360 := $(NETWORK_PKGS) $(NETWORK_DATA) $(APPS_DOS)
 NETWORKARGS360 := $(NETWORK_PKGS) \
                   $(addprefix MEDIA:,$(NETWORK_DATA)) \

@@ -4,8 +4,7 @@
 ;
 ; Every handler here is a window callback: the UI task, the gfx lock HELD and
 ; NO region armed (SPEC.md 11.3) - so every draw starts with mw_arm, which
-; also re-measures. Play may not hold the lock (OSAPI_PKG_START), so it is
-; queued and launched from the wake (mwnet.inc's mw_launch).
+; also re-measures. Play is the player's (mwplay.inc).
 ; =============================================================================
 
 ; -----------------------------------------------------------------------------
@@ -17,6 +16,14 @@
 mw_may:
     push ax
     push es
+    cmp al, MWB_TPLAY                   ; the round > while a song is held or
+    jne .ntp                            ; on its way: pause, resume, stop
+    cmp byte [mw_dl], 2
+    je .yes
+    cmp byte [mw_pst], PS_NONE
+    jne .yes
+    mov al, MWB_PLAY                    ; ...else it is Play
+.ntp:
     cmp al, MWB_FWD
     jbe .move
     cmp al, MWB_PREV
@@ -32,25 +39,39 @@ mw_may:
     je .store
     cmp al, MWB_DL                      ; the library's files are here
     je .no                              ; already: nothing to download
+    cmp byte [mw_dl], 0                 ; Play reads one: not while a module
+    jne .busy                           ; is on its way
     jmp .yes
 .store:
     cmp al, MWB_DL
     je .dl
-    push si                             ; Play on a song on a disk or in the
-    push ax                             ; store needs no network (mw_known:
-    mov ax, [mw_sel]                    ; what was banked, no driver asked -
-    call mw_lrec                        ; this runs on every paint)
-    call mw_known
+    push si                             ; --- Play: the song the player holds
+    push ax                             ; needs nothing; any other the
+    mov ax, [mw_sel]                    ; network and the list's own size
+    call mw_lrec                        ; (no MWI1: the list has the id)
+    call mw_pisit
     pop ax
     pop si
     je .yes
+    mov si, mw_s_nonet
+    cmp byte [mw_nodrv], 0
+    jne .no
+    cmp byte [mw_dl], 1                 ; a Download... holds the socket (a
+    je .busy                            ; Play's own load is replaced)
+    mov si, mw_r_toobig
+    push si
+    mov ax, [mw_sel]
+    call mw_lrec
+    cmp word [es:si+MR_KB], MW_MAXKB
+    pop si
+    ja .no
+    jmp short .yes
 .dl:
     mov si, mw_s_nonet
     cmp byte [mw_nodrv], 0
     jne .no
-    mov si, mw_r_busy
     cmp byte [mw_dl], 0
-    jne .no
+    jne .busy
     mov si, mw_r_wait
     cmp byte [mw_iok], 0
     je .no
@@ -59,6 +80,12 @@ mw_may:
     test byte [es:MW_INFOOFF+MI_FLAGS], MIF_TOOBIG
     jnz .no
     jmp short .yes
+.busy:
+    mov si, mw_r_busy
+    cmp byte [mw_dl], 2
+    jne .no
+    mov si, mw_r_load
+    jmp short .no
 .move:
     cmp word [mw_n], 0                  ; --- the two row buttons
     jne .yes
@@ -68,9 +95,8 @@ mw_may:
     mov si, mw_s_nonet                  ; --- Prev and Next
     cmp byte [mw_nodrv], 0
     jne .no
-    mov si, mw_r_busy
     cmp byte [mw_dl], 0
-    jne .no
+    jne .busy
     mov si, mw_r_nopage
     cmp byte [mw_lib], 0
     jne .no
@@ -148,13 +174,27 @@ mw_do:
     je .prev
     cmp al, MWB_NEXT
     je .next
-    jmp mw_play                         ; both Plays
+    cmp al, MWB_TPLAY
+    je .tplay
+    jmp mw_play                         ; Play: the selection, from the top
+.tplay:
+    jmp mw_ptoggle                      ; > : pause, resume or play (147.11)
 .rew:
     mov ax, -1
-    jmp mw_selby
+    jmp short .row
 .fwd:
     mov ax, 1
-    jmp mw_selby
+.row:
+    mov bx, [mw_sel]                    ; |<< and >>| move the selection a row,
+    call mw_selby                       ; and while the player holds a song
+    cmp bx, [mw_sel]                    ; the new row plays (147.11)
+    je .out
+    cmp byte [mw_pst], PS_NONE
+    je .out
+    mov al, MWB_PLAY
+    call mw_may
+    jc .out
+    jmp mw_play
 .dl:
     jmp mw_dlask
 .prev:
@@ -324,10 +364,9 @@ mw_srcpick:
     mov al, [mw_srck + si]
     cmp al, MSK_HEAD
     je .out
-    cmp byte [mw_dl], 0                 ; the one socket is the download's
+    cmp byte [mw_dl], 0                 ; the one socket is a module's
     je .free
-    mov si, mw_r_busy
-    jmp mw_toast
+    jmp mw_busyt
 .free:
     call mw_arm
     mov dl, [mw_src]                    ; DL = the old row
@@ -662,6 +701,8 @@ mw_onkey:
     je .home
     cmp ah, 0x4F                        ; End
     je .end
+    cmp ah, 0x39                        ; Space: the round > (147.11)
+    je .tplay
     cmp al, ' '                         ; typing starts a search
     jbe .out
     cmp al, 0x7E
@@ -698,6 +739,9 @@ mw_onkey:
     jmp mw_search
 .play:
     mov al, MWB_PLAY
+    jmp mw_do
+.tplay:
+    mov al, MWB_TPLAY
     jmp mw_do
 .up:
     mov ax, -1
@@ -777,8 +821,8 @@ mw_abdismiss:
 
 ; -----------------------------------------------------------------------------
 ; mw_onclose - the close negotiator (SPEC.md 75.1): the socket goes back, a
-; transfer that did not finish leaves no partial file, and Play from memory's
-; song and store go back (147.11). CF = 0 always.
+; download that did not finish leaves no partial file, and the player gives
+; back its stream and its module's claim (147.11). CF = 0 always.
 ; -----------------------------------------------------------------------------
 mw_onclose:
     push ax
@@ -788,8 +832,8 @@ mw_onclose:
     push di
     call mw_halt
     call mw_dlend
-    call mw_mgive                       ; the store's song and a store we
-                                        ; mounted go back (147.11)
+    mov byte [mw_dl], 0                 ; (a Play's load: the socket is shut)
+    call mw_pfree                       ; the stream, the replayer, the module
     pop di
     pop si
     pop dx
