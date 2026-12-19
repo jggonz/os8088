@@ -110,7 +110,9 @@ Without one the display says **Play needs a Sound Blaster** and
 Tracker can play it from the disk.
 
 On an IBM PC or XT, Music Wire plays at a lower sample rate so the
-computer keeps up.
+computer keeps up, and Download... pauses the song before the Save dialog
+opens, because the floppy drive and the song cannot share the computer. The
+middle round button plays it again from where it stopped.
 
 ## Your library
 

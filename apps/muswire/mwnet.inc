@@ -577,6 +577,13 @@ mw_dlask:
     mov byte [di], 0
     call mw_tolib                       ; the chooser opens where the
                                         ; library is (CF: where it stands)
+    cmp byte [mp_xt], 0                 ; ON AN XT THE FLOPPY STARVES THE RING
+    je .dlg                             ; (the chooser's reads, the pieces'
+    cmp byte [mw_pst], PS_PLAY          ; writes: measured, 147.11) - so a
+    jne .dlg                            ; playing song PAUSES first, and >
+    call mw_ppause                      ; resumes it where it was
+    call mw_predraw
+.dlg:
     mov al, FDLG_SAVE
     mov bx, [wr_win]
     mov di, mw_saved

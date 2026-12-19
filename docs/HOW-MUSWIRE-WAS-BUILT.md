@@ -291,3 +291,76 @@ and paints Tracker's own window, so it cannot run beside a network fetch in
 a desktop window. Music Wire plays through a Sound Blaster's background PCM
 stream, and without one Play says so and points at Download.... Tracker
 plays a saved song on the speaker.
+
+**One claim, filled by the worker.** The client's archive kind already
+feeds every body byte to `wr_afeed` one at a time, and The Wire's own
+pause lets the UI task act between two bytes. Music Wire's Play pauses at
+the FIRST byte (`WW_SIZE`): by then `Content-Length` is known, so the UI
+task makes the one claim the module needs - a paragraph claim on a
+real-mode kernel, an `OSAPI_MEM_HUGE` run of selectors on kern_mega - asks
+the sound driver whether a ring would still fit beside it, stores the
+banked byte and lets the worker go on. From there the worker writes each
+byte straight into the claim and steps its own window every 64KB. No piece
+buffer, no file, and the client file itself is unchanged. A claim that
+cannot be made closes the socket and says `Too big for memory` over
+`Download... saves it`; the gate's 900,000-byte module is refused that way
+on kern_big's 640KB.
+
+**The worker feeds the ring first.** Music Wire's worker is The Wire's loop
+with Tracker's in front of it: each pass feeds the stream (`trk_feed`),
+updates the clock, and only then gives the HTTP client a step, and only if
+the ring's lead is at least two halves. The UI task draws the LCD as
+before, and the worker repaints just the clock line and the bar once a
+second.
+
+**The XT.** On 86Box's XT (8088 at 4.77 MHz, VGA, a Sound Blaster 2.0, an
+NE1000 on slirp, 5,500 Hz), with Beverly Hills Cop (116,085 bytes) loaded
+in 24 s and playing. Heard time is the stream's consumed samples over the
+rate; a ratio under 1 means the stream underran.
+
+| During playback | Guest time | Heard / guest | Ring lead, lowest sample |
+|---|---|---|---|
+| nothing | 10.1 s | 1.00 | 6,144 of 8,192 |
+| Down: one song's record (256 bytes) | 20.3 s | 0.99 | 6,144 |
+| Next >: a 2,576-byte list and a record | 40.0 s | 1.00 | 2,048 |
+| the Save chooser walked to B: | 6.8 s | 0.49 | - |
+| Download... of 60,000 bytes to B: | 36.9 s | 0.61 | 0 |
+
+The network is not the problem; the floppy is. The chooser's directory
+reads and the download's 16KB writes hold the machine long enough for the
+ring to run dry. So on a tier-0 CPU Download... now pauses a playing song
+before the chooser opens, and `>` resumes it where it was; measured again,
+the download took 29.6 s instead of 36.9 s and the song stayed paused
+throughout. 86Box is not cycle-accurate, so these are a "does it keep up"
+measure, not an XT timing; MartyPC, which is, has no network card.
+
+**What it costs.**
+
+| Item | Before | After |
+|---|---|---|
+| `MUSWIRE.O88` image | 17,627 (#506's RAM-disk round; main's #505 build 13,568 packed) | 24,362 |
+| `MUSWIRE.O88` packed (LZ4) | 14,128 | 19,539 |
+| `MUSWIRE.O88` bss | 7,482 | 16,532 (the replayer's tables) |
+| its region at run time | - | 40 KB, plus a 3 KB list claim and the module's own bytes |
+| `ETHER.DRV` | 11,726 | 11,602, identical to the build before #505 |
+| `CTRL.DRV` | 18,227 (`MODS_SIZE` 3,611) | 18,045 (`MODS_SIZE` 3,424), the build before #505 but for its build number |
+| `RAMDISK.DRV` | 4,605 | 4,595, main's |
+| `TRACKER.O88` | 32,077 | identical in all seven builds |
+| kern_big | 95,232 | 95,232 (no section moved) |
+
+The packed package no longer fits the 16KB the 360KB network disk used to
+budget for it, which is one more reason it lives on The Wire.
+
+**The row.** `tests/muswire.py`'s steps 7 to 15 now drive the player on
+QEMU's SB16: the claim holds the module byte for byte, the clock runs,
+`>` pauses and resumes, Play on the held song starts it again without a
+fetch, the library's copy plays with no request, a hostile list is fetched
+while a song plays and the song keeps playing, `>>|` and `|<<` play the
+neighbouring rows with one module claim held, `>` stops a slow load,
+closing leaves none of Music Wire's claims in the kernel's table, a module
+too big for memory is refused at its length, and with no Sound Blaster Play
+says so and fetches nothing. Removing `mw_onclose`'s own free did NOT turn
+it red: the kernel takes a closing package's claims, and SOUND.DRV its
+stream and grant, by itself. The close path stays as the contract says, and
+the row's deliberate failure is the other free: without `mw_pdrop` before a
+new Play, `>>|` leaves two module claims and step 11 fails.

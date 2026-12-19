@@ -277234,6 +277234,16 @@ while the module is on its way, and is asked for once it is in. Once the
 song PLAYS the socket is free: lists, records and Download... all run, the
 client stepping only when the ring can spare it (above).
 
+**The floppy is the XT's limit, not the network.** Measured on 86Box's XT
+(8088 at 4.77 MHz, a Sound Blaster 2.0, an NE1000, 5,500 Hz): with the
+worker's rule above, a record and a 2,576-byte list fetched during playback
+cost the audio nothing (heard time 0.99-1.00 of guest time, the ring's lead
+never under half its 8KB), but the Save chooser's directory reads and a
+download's 16KB writes starved it (heard 0.49 and 0.61 of guest time: the
+stream underran). So on a tier-0 machine **Download... pauses a playing song
+before the chooser opens**; `>` resumes it where it was. Figures in the
+build diary.
+
 **Close gives everything back**: the stream closed and drained, the module's
 claim freed, the socket closed - before `W_CLOSE` returns. The heap after a
 close is the heap before the open.
