@@ -61,6 +61,13 @@ CF_OY       equ 4               ; dw: last drawn y
 CF_PH       equ 6               ; db: animation / bob phase
 CF_FL       equ 7               ; db: bit 7 = on glass, bits 3..0 = 1bpp ink
 CF_SZ       equ 8
+SV_CF_PHB   equ 24              ; the phase steps are bits 3..4 of the slot's
+                                ; place: 15, 9, 11, 13, 15, 9 for slots 0..5.
+                                ; They were read off its ADDRESS, so every byte
+                                ; of code above the mode union changed the
+                                ; flight (#487's put the table at 2758h, which
+                                ; is 24 mod 32); the offset is the same steps
+                                ; at any address (driver size pass 3)
 
 %if (7 + SV_CV_MW + SV_CVX + 7) / 8 > SV_CBNST
  %error "svcoffee.inc: SV_CBNST too narrow for 4-plane union band"
@@ -239,8 +246,8 @@ sv_coffee_step:
     jb .y1
     inc word [si + CF_Y]
 .y1:
-    mov ax, si                  ; distinct odd phase steps (all coprime with 256)
-    mov cl, 2
+    lea ax, [si - sv_cf_tab + SV_CF_PHB] ; distinct odd phase steps (all
+    mov cl, 2                   ; coprime with 256), off the slot's OFFSET
     shr ax, cl
     and al, 6
     add al, 9

@@ -244,6 +244,8 @@ sv_do_frame:
     ret
 .draw:
     call OSAPI_GFX_LOCK
+    push ds                     ; ES = OURS for the whole frame (see sv_pick:
+    pop es                      ; a step owes ES nothing, sv_entry restores it)
     mov bl, [sv_mode]           ; the running mode's frame. sv_step was a
     mov bh, 0                   ; routine of its own with this one caller; the
     shl bx, 1                   ; label stays, alone on its line, because
@@ -481,28 +483,6 @@ sv_pick:
     push ax
     mov byte [sv_ival], SV_FTICK
 
-    xor ax, ax                  ; --- the whole screen to the ground ink. ONE
-    call sv_pen                 ; gfx_fill for the lot, which on VGA is four
-    xor bx, bx                  ; plane writes of a rectangle and on the 1bpp
-    mov cx, [sv_w]              ; adapters one `rep stosb` a row - about 12ms
-    dec cx                      ; on the field machine either way, twice a
-    mov dx, [sv_h]              ; minute. It is the ONE place this file paints
-    dec dx                      ; more than it changed, and PERFORMANCE.md rule
-    call OSAPI_GFX_FILL         ; 1's exemption applies for the reason
-                                ; ss_stop_x's repaint does: the whole screen
-                                ; really did change. (sv_clear, a routine with
-                                ; this one caller. sv_pen keeps AX, so the 0 it
-                                ; was handed is the fill's x1 too)
-
-    pop bx
-    call [bx + sv_initp]        ; the mode's init proc, which may raise
-                                ; [sv_ival]
-
-    call OSAPI_GET_TICKS        ; the mode's own clock starts HERE and not at
-    mov [sv_mt], ax             ; the session's, or the first mode of every
-    mov [sv_due], ax            ; session would be cut short by however long
-                                ; the load took
-
     mov bx, [sv_pub]            ; --- and its turn, in TICKS: 18 a second and
     mov al, [es:bx + SS_P_SECS] ; not 18.2065, which loses about a second per
     cmp al, SV_MINSEC           ; minute and is a screen saver - the setting is
@@ -516,7 +496,34 @@ sv_pick:
     mov ah, 18
     mul ah                      ; AX = ticks, at most 4,500
     mov [sv_mdue], ax
-    ret
+                                ; (READ HERE, before the init, because ES is
+                                ; ours from the init on: sv_do_frame below)
+
+    xor ax, ax                  ; --- the whole screen to the ground ink. ONE
+    call sv_pen                 ; gfx_fill for the lot, which on VGA is four
+    xor bx, bx                  ; plane writes of a rectangle and on the 1bpp
+    mov cx, [sv_w]              ; adapters one `rep stosb` a row - about 12ms
+    dec cx                      ; on the field machine either way, twice a
+    mov dx, [sv_h]              ; minute. It is the ONE place this file paints
+    dec dx                      ; more than it changed, and PERFORMANCE.md rule
+    call OSAPI_GFX_FILL         ; 1's exemption applies for the reason
+                                ; ss_stop_x's repaint does: the whole screen
+                                ; really did change. (sv_clear, a routine with
+                                ; this one caller. sv_pen keeps AX, so the 0 it
+                                ; was handed is the fill's x1 too)
+
+    push ds                     ; ES = OURS for the init, as sv_do_frame makes
+    pop es                      ; it for every step: no mode banks or restores
+                                ; ES, nothing after it here reads the settings
+                                ; block, and sv_entry puts the kernel's back
+    pop bx
+    call [bx + sv_initp]        ; the mode's init proc, which may raise
+                                ; [sv_ival]
+
+    call OSAPI_GET_TICKS        ; the mode's own clock starts HERE and not at
+    mov [sv_mt], ax             ; the session's, or the first mode of every
+    mov [sv_due], ax            ; session would be cut short by however long
+    ret                         ; the load took
 
 ; -----------------------------------------------------------------------------
 ; sv_ink - logical ink AL of the current mode -> AL = the COLOUR (SPEC.md 39.4)
@@ -566,7 +573,16 @@ sv_pen:
 ;      [sv_bink] = colour index (paper = CBLACK)
 ; out: CF = 0 drawn (or wholly inside Hercules strip), CF = 1 blit refused
 ; clobbers: AX, CX, flags (BX, DX, SI, DI, BP, ES preserved)
+; sv_bnd_putb - the same, CX = BP * 8: a band as wide as its stride
+; sv_bnd_put1 - ...and BP = 1 (rain's streaks, digital rain's cells)
 ; -----------------------------------------------------------------------------
+sv_bnd_put1:                    ; ...a band one byte wide
+    mov bp, 1
+sv_bnd_putb:                    ; ...a band BP bytes wide, every one of them
+    mov cx, bp
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
 sv_bnd_put:
     push di
     mov di, [sv_hlim]           ; SPEC.md 79.5.10: cut to reserved right strip
@@ -835,7 +851,7 @@ sv_ry:      db 0
 ; =============================================================================
 
 sv_initp:   dw sv_cube_init, sv_star_init, sv_shape_init, sv_fish_init, sv_coffee_init
-            dw sv_rain_init, sv_wind_init, sv_matrix_init
+            dw sv_rn_init, sv_rn_init, sv_matrix_init
 sv_stepp:   dw sv_cube_step, sv_star_step, sv_shape_step, sv_fish_step, sv_coffee_step
             dw sv_rn_step, sv_rn_step, sv_matrix_step
 %if ($ - sv_stepp) / 2 != SS_NMODE || (sv_stepp - sv_initp) / 2 != SS_NMODE

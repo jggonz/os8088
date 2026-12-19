@@ -325,10 +325,7 @@ sv_mx_col:
     mov cl, 3
     shl ax, cl
     push ax                     ; the band's y
-    push es
-    push ds
-    pop es
-    mov al, [sv_mx_go]
+    mov al, [sv_mx_go]          ; (ES is ours: sv_do_frame)
     call sv_mx_gp
     mov di, sv_mx_bnd
     cld
@@ -350,11 +347,10 @@ sv_mx_col:
     jl .both
     mov dl, 8
 .both:
-    pop es
     pop bx                      ; BX = the y
     mov ax, [sv_mx_x]
     mov si, sv_mx_bnd
-    call sv_mx_put
+    call sv_bnd_put1
     pop bx
 
 .tail:
@@ -384,13 +380,11 @@ sv_mx_col:
 ; out: BX kept; clobbers AX, CX, DX, SI
 ; -----------------------------------------------------------------------------
 sv_mx_cell:
-    or al, al
-    js .r
-    cmp al, [sv_mx_nr]
-    jge .r
+    cmp al, [sv_mx_nr]          ; UNSIGNED: a negative row is past 127, and
+    jae .r                      ; nr is at most 96 (VESA's 768 / 8)
     push bx
     mov [sv_bink], dh
-    mov ah, 0
+    cbw                         ; (AL is 0..95)
     mov cl, 3
     shl ax, cl
     xchg ax, bx                 ; BX = the y
@@ -398,31 +392,19 @@ sv_mx_cell:
     call sv_mx_gp
     mov ax, [sv_mx_x]
     mov dx, 8
-    call sv_mx_put
+    call sv_bnd_put1
     pop bx
 .r:
     ret
 
 ; --- sv_mx_gp - AL = a glyph -> SI = its eight bytes; clobbers AX
 sv_mx_gp:
-    mov ah, 0
+    cbw                         ; (AL is 0..SV_MXNG)
     shl ax, 1
     shl ax, 1
     shl ax, 1
     add ax, sv_mx_font
     xchg ax, si
-    ret
-
-; --- sv_mx_put - DS:SI = a one-byte-wide band of DX rows at (AX, BX): ONE
-; OSAPI_GFX_BLIT1, through sv_bnd_put for the pen. clobbers AX, CX, BP
-sv_mx_put:
-    push es
-    push ds
-    pop es
-    mov cx, 8
-    mov bp, 1
-    call sv_bnd_put
-    pop es
     ret
 
 ; --- how many steps a frame: 1bpp on the 8088 and past it, colour likewise
