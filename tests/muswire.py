@@ -84,7 +84,6 @@ MOD = os.path.join(ROOT, "apps", "tracker", "beverly.mod")
 
 WS_DONE, WS_FAIL = 7, 8                 # muswire.asm's WS_*, The Wire's
 MWB_DL, MWB_PLAY, MWB_PREV, MWB_NEXT = 3, 4, 5, 6
-MW_BARH, MW_RP = 44, 10                 # muswire.asm's geometry
 ROW_CHIP, ROW_LIB = 8, 26               # mwtxt.inc's source rows
 DLID = 777001                           # the song the download fetches
 BADID = 500300                          # ...and the one /get answers 415
@@ -266,7 +265,8 @@ def mapsyms(path="build/muswire.map", check=True):
         return out
     for want in ("mw_n", "mw_sel", "mw_page", "mw_lib", "mw_iok", "mw_dl",
                  "mw_nodrv", "mw_grey", "mw_rects", "mw_ox", "mw_oy",
-                 "wr_state", "wr_msg", "mw_stop", "mw_have", "mw_lay"):
+                 "wr_state", "wr_msg", "mw_stop", "mw_have", "mw_lay",
+                 "mw_hy", "mw_rp", "mw_srows", "mw_ssb"):
         if want not in out:
             sys.exit("muswire: %s is not in build/muswire.map" % want)
     return out
@@ -451,9 +451,7 @@ def main():
 
         # --- 3b: an EMPTY page is not the end (146.3) ----------------------
         n0 = len(srv.asked)
-        ox, oy = w("mw_ox"), w("mw_oy")
-        mo.click(ox + 40, oy + MW_BARH + (ROW_RATED - w("mw_stop")) * MW_RP
-                 + 4)
+        mo.click(*srcrow(m, mo, w, b, ROW_RATED))
         os88qemu.acted(m, lambda: idle() and w("mw_pages") == 2
                        and "/music/v1/list?src=topscore&p=1"
                        in srv.paths(n0), secs=15, what="Top Rated page 1")
@@ -476,9 +474,7 @@ def main():
 
         # --- 4: a genre -----------------------------------------------------
         n0 = len(srv.asked)
-        ox, oy = w("mw_ox"), w("mw_oy")
-        y = oy + MW_BARH + (ROW_CHIP - w("mw_stop")) * MW_RP + 4
-        mo.click(ox + 40, y)
+        mo.click(*srcrow(m, mo, w, b, ROW_CHIP))
         os88qemu.acted(m, lambda: w("mw_n") == 7 and got_info(), secs=15,
                        what="Chiptune")
         if "/music/v1/list?src=genre&p=1&q=54" not in srv.paths(n0):
@@ -574,9 +570,7 @@ def main():
 
         # --- 8: LIBRARY > Downloaded ---------------------------------------
         raise_win(m, mo, ww, w)
-        ox, oy = w("mw_ox"), w("mw_oy")
-        y = oy + MW_BARH + (ROW_LIB - w("mw_stop")) * MW_RP + 4
-        mo.click(ox + 40, y)
+        mo.click(*srcrow(m, mo, w, b, ROW_LIB))
         os88qemu.acted(m, lambda: b("mw_lib")[0] == 1 and w("mw_n") >= 1,
                        secs=15, what="the library")
         if b("mw_lib")[0] != 1 or w("mw_n") < 1:
@@ -593,8 +587,7 @@ def main():
         # inside the claim, so it is the LENGTH rule that refuses it --------
         srv.broken.add("/music/v1/list?src=genre&p=1&q=54")
         n0 = len(srv.asked)
-        mo.click(ox + 40, oy + MW_BARH + (ROW_CHIP - w("mw_stop")) * MW_RP
-                 + 4)
+        mo.click(*srcrow(m, mo, w, b, ROW_CHIP))
         os88qemu.acted(m, lambda: idle() and len(srv.asked) > n0
                        and "not understood" in lcdmsg(),
                        secs=15, what="the refusal")
@@ -638,6 +631,24 @@ def main():
     say("muswire: all passed")
 
 
+def srcrow(m, mo, w, b, row):
+    """Where to click source row `row` - scrolled into view first with the
+    source list's own bar when it has one (16-pixel rows on VGA leave 17
+    of the 27 visible)."""
+    for _ in range(40):
+        stop, n = w("mw_stop"), w("mw_srows")
+        if stop <= row < stop + n:
+            break
+        sb = [u16(b("mw_ssb", 8), 2 * i) for i in range(4)]
+        y = sb[3] - 4 if row >= stop + n else sb[1] + 4
+        mo.click((sb[0] + sb[2]) // 2, y)
+        os88qemu.acted(m, lambda: w("mw_stop") != stop, secs=5,
+                       what="the source list scrolling")
+    rp = w("mw_rp")
+    return (w("mw_ox") + 40,
+            w("mw_oy") + w("mw_hy") + (row - w("mw_stop")) * rp + rp // 2)
+
+
 def look(m, kind, shot, w, b, got_info, srv, settle):
     """--video: the faces, for docs/muswire/shots/. No assertion is made
     here that the full run does not make; this only photographs."""
@@ -679,8 +690,7 @@ def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no):
                    what="song 2")
     settle(m)
     shot("live-2-song")
-    ox, oy = w("mw_ox"), w("mw_oy")
-    mo.click(ox + 40, oy + MW_BARH + (ROW_CHIP - w("mw_stop")) * MW_RP + 4)
+    mo.click(*srcrow(m, mo, w, b, ROW_CHIP))
     fetched("Chiptune")
     shot("live-3-chiptune")
     m.key("tab")

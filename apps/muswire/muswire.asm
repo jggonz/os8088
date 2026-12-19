@@ -57,11 +57,14 @@
 ; multiple of 8 is a single-store font_run pen. Three layouts, chosen from
 ; the content box's HEIGHT at every geometry pass (mw_geom):
 ;
-;   MWL_FULL    >= 360 rows (VGA, VESA): 28 list rows, the three-line strip
-;   MWL_MID     >= 200 rows (EGA, Hercules): ~17 rows, a two-line strip, the
-;               source list scrolls
-;   MWL_COMPACT below (CGA): no source list - a `Store:` chooser - and the
-;               LCD one inverted line
+;   MWL_FULL    >= 360 rows (VGA, VESA): 16-pixel rows, the three-line strip
+;               with the 32x32 note at its left
+;   MWL_MID     >= 200 rows (EGA, Hercules): 12-pixel rows, a two-line strip
+;   MWL_COMPACT below (CGA): 10-pixel rows, no source list - a `Store:`
+;               chooser - the LCD one inverted pill, and a one-line strip
+;
+; The row pitch, the column header's height and the strip's and the status
+; line's are the layout's (mw_laytab), read into [mw_rp] [mw_hh] by mw_geom.
 ; =============================================================================
 MW_CW       equ 560                 ; content width, every adapter
 MW_FRW      equ MW_CW + 2
@@ -81,13 +84,10 @@ MW_SRCW     equ 144                 ; the source list's width: 18 cells
 MW_SBW      equ 16                  ; a scroll bar: two cells, so the text
                                     ; beside it stays on the byte grid
 MW_SBX      equ MW_CW - MW_SBW      ; the song list's bar, 544
-MW_RP       equ 10                  ; every row's pitch: a glyph and two rows
-MW_STH      equ 14                  ; the status line
-MW_DSF      equ 52                  ; the detail strip, FULL
-MW_DSM      equ 34                  ; ...and MID
-MW_DTX      equ 152                 ; the strip's text pen
-MW_DCELLS   equ 35                  ; ...and its cells (152..431)
-MW_BTX1     equ 440                 ; the strip's two buttons
+MW_DTX      equ 48                  ; the strip's text pen, right of the note
+MW_DCELLS   equ 46                  ; ...and its cells (48..415)
+MW_CDCELLS  equ 48                  ; the compact strip's (8..391)
+MW_BTX1     equ 424                 ; the strip's two buttons
 MW_BTX2     equ 551
 
 ; --- the LCD (FULL, MID) -----------------------------------------------------
@@ -109,17 +109,21 @@ MW_SFX1     equ 392
 MW_SFX2     equ 551
 MW_SFY1     equ 13
 MW_SFY2     equ 30
-MW_SFTX     equ 400
+MW_SFTX     equ 416                 ; the magnifier at 396, then the text
 MW_SFTY     equ 18
-MW_SFCELLS  equ 18
+MW_SFCELLS  equ 16
 ; --- the compact face's top band ---------------------------------------------
-MW_CSTX1    equ 0                   ; the Store: chooser
-MW_CSTX2    equ 199
-MW_CSTCELLS equ 23
-MW_CSFX1    equ 208                 ; the search field
-MW_CSFX2    equ 367
-MW_CLX      equ 376                 ; the one-line LCD, to the right edge
-MW_CLCELLS  equ 23
+MW_CPX1     equ 64                  ; the one-line LCD, a pill right of the
+MW_CPX2     equ 255                 ; three small transport disks
+MW_CLX      equ 72
+MW_CLCELLS  equ 22
+MW_CSTX1    equ 264                 ; the Store: chooser and its drop arrow
+MW_CSTX2    equ 441
+MW_CSTCELLS equ 20
+MW_CSFX1    equ 448                 ; the search field and its magnifier
+MW_CSFX2    equ 559
+MW_CSFTX    equ 464
+MW_CSFCELLS equ 11
 
 MW_QMAX     equ 24                  ; typed characters (SPEC.md 146.2)
 MW_MAXREC   equ 40                  ; records in a list (146.3)
@@ -158,15 +162,14 @@ MI_FLAGS    equ 110
 MIF_TOOBIG  equ 4
 
 ; --- the button record's seven controls --------------------------------------
-MWB_REW     equ 0                   ; |<  the previous row
-MWB_TPLAY   equ 1                   ; >   Play
-MWB_FWD     equ 2                   ; >|  the next row
+MWB_REW     equ 0                   ; |<< the previous row  } three round
+MWB_TPLAY   equ 1                   ; >   Play              } disks of our
+MWB_FWD     equ 2                   ; >>| the next row      } own (mw_tpaint)
 MWB_DL      equ 3                   ; Download...
 MWB_PLAY    equ 4                   ; Play
 MWB_PREV    equ 5                   ; < Prev   (a page)
 MWB_NEXT    equ 6                   ; Next >
 MWB_N       equ 7
-MW_PARK     equ 0x7FF0              ; a button this layout does not have
 
 ; --- what a transfer is for --------------------------------------------------
 MQ_NONE     equ 0
@@ -255,7 +258,7 @@ mw_entry:
 
 ; --- the template, the class and the three sizes -----------------------------
 mw_tpl:
-    dw 40, 24, MW_FRW, MW_HVGA
+    dw 8, 24, MW_FRW, MW_HVGA           ; left, clear of the icon column
     dw mw_ttl, mw_cls
 ; ONCLICK is the library's (os88ui_btnclick): it takes a press on a button
 ; first and chains to mw_onclick (SPEC.md 20.5.1.3.3). WF_OWNBG: the paint
@@ -303,35 +306,38 @@ mw_geom:
     mov bl, MWL_COMPACT
 .lay:
     mov [mw_lay], bl
-    sub ax, MW_STH
+    xor bh, bh                          ; --- the layout's pitches
+    mov si, bx
+    shl si, 1
+    shl si, 1
+    add si, bx
+    add si, mw_laytab                   ; SI = its five bytes
+    xor cx, cx
+    mov cl, [si]
+    mov [mw_rp], cx
+    mov cl, [si+1]
+    mov [mw_hh], cx
+    mov cl, [si+3]
+    mov [mw_sth], cx
+    sub ax, cx
     mov [mw_sy], ax                     ; the status line's top
-    cmp bl, MWL_COMPACT
-    je .compact
-    mov cx, MW_DSF                      ; --- FULL / MID
-    cmp bl, MWL_FULL
-    je .ds
-    mov cx, MW_DSM
-.ds:
+    mov cl, [si+2]
     sub ax, cx
     mov [mw_dy], ax                     ; the detail strip's top
+    mov cl, [si+4]
+    mov [mw_hy], cx                     ; the column header, under the bar
+    add cx, [mw_hh]
+    mov [mw_ly], cx                     ; ...and the first row under it
     mov word [mw_lx], MW_SRCW
-    mov word [mw_ly], MW_BARH + MW_RP   ; under the column header
-    mov word [mw_hy], MW_BARH
-    mov dx, MW_BARH + MW_RP
-    jmp short .rows
-.compact:
-    mov [mw_dy], ax                     ; no strip: the rows end at the status
+    cmp bl, MWL_COMPACT
+    jne .rows
     mov word [mw_lx], 0
-    mov word [mw_ly], MW_CBARH + MW_RP
-    mov word [mw_hy], MW_CBARH
-    mov dx, MW_CBARH + MW_RP
 .rows:
     mov ax, [mw_dy]
-    sub ax, dx
+    sub ax, cx
     jbe .one
     xor dx, dx
-    mov cx, MW_RP
-    div cx                              ; AX = whole rows
+    div word [mw_rp]                    ; AX = whole rows
     or ax, ax
     jnz .rok
 .one:
@@ -344,11 +350,10 @@ mw_geom:
     shr ax, cl
     mov [mw_lcells], ax
     ; --- the source list (FULL, MID): its rows and whether it needs a bar
-    mov ax, [mw_sy]
-    sub ax, MW_BARH
+    mov ax, [mw_dy]
+    sub ax, [mw_hy]
     xor dx, dx
-    mov cx, MW_RP
-    div cx
+    div word [mw_rp]
     mov [mw_srows], ax
     mov byte [mw_sbar], 0
     mov word [mw_scells], MW_SRCW / 8
@@ -379,25 +384,19 @@ mw_brects:
     push ds                             ; ES = OURS for the stosw below: a
     pop es                              ; callback enters with KERNEL_SEG
     mov di, mw_rects
-    mov si, mw_bfull
+    mov al, [mw_lay]
+    mov ah, 8 * MWB_N
+    mul ah
+    add ax, mw_bfull
+    mov si, ax                          ; SI = the layout's table
     mov word [mw_btrec + OS88UI_BT_LABELS], mw_lblw
     cmp byte [mw_lay], MWL_COMPACT
     jne .tab
-    mov si, mw_bcomp
     mov word [mw_btrec + OS88UI_BT_LABELS], mw_lblc
 .tab:
     mov cx, MWB_N
 .one:
     lodsw                               ; x1
-    cmp ax, MW_PARK
-    jne .live
-    stosw
-    stosw
-    stosw
-    stosw
-    add si, 6
-    jmp short .next
-.live:
     add ax, [mw_ox]
     stosw
     lodsw                               ; y1 and its anchor
@@ -409,15 +408,7 @@ mw_brects:
     lodsw                               ; y2
     call .y
     stosw
-.next:
     loop .one
-    cmp byte [mw_lay], MWL_MID          ; the MID strip is 34 rows and not 52:
-    jne .done                           ; its two buttons sit at +2 and +18
-    sub word [mw_rects + 8 * MWB_DL + 2], 6
-    sub word [mw_rects + 8 * MWB_DL + 6], 6
-    sub word [mw_rects + 8 * MWB_PLAY + 2], 10
-    sub word [mw_rects + 8 * MWB_PLAY + 6], 10
-.done:
     pop es
     ret
 ; A y word is a small offset from an ANCHOR its top bits name: 0000h the
@@ -439,23 +430,36 @@ mw_brects:
 
 MWA_D       equ 0x4000                  ; the strip's anchor
 MWA_S       equ 0x8000                  ; the status line's
-mw_bfull:
-    dw 8, 12, 35, 31                    ; |<
-    dw 40, 12, 67, 31                   ; >
-    dw 72, 12, 99, 31                   ; >|
-mw_bfdl:
-    dw MW_BTX1, MWA_D + 8, MW_BTX2, MWA_D + 21      ; Download... (FULL;
-    dw MW_BTX1, MWA_D + 28, MW_BTX2, MWA_D + 41     ; mw_brects' MID fix-up
-    dw 400, MWA_S + 1, 471, MWA_S + 12              ; moves these two up)
-    dw 480, MWA_S + 1, 551, MWA_S + 12
-mw_bcomp:
-    dw MW_PARK, 0, 0, 0
-    dw MW_PARK, 0, 0, 0
-    dw MW_PARK, 0, 0, 0
-    dw 296, MWA_S + 1, 375, MWA_S + 12  ; Download
-    dw 384, MWA_S + 1, 431, MWA_S + 12  ; Play
-    dw 440, MWA_S + 1, 471, MWA_S + 12  ; <
-    dw 480, MWA_S + 1, 511, MWA_S + 12  ; >
+mw_bfull:                               ; FULL: 22x22 disks, 20-row buttons
+    dw 8, 11, 29, 32                    ; |<<
+    dw 34, 11, 55, 32                   ; >
+    dw 60, 11, 81, 32                   ; >>|
+    dw MW_BTX1, MWA_D + 6, MW_BTX2, MWA_D + 25      ; Download...
+    dw MW_BTX1, MWA_D + 30, MW_BTX2, MWA_D + 49     ; Play in Tracker
+    dw 400, MWA_S + 3, 471, MWA_S + 16              ; < Prev
+    dw 480, MWA_S + 3, 551, MWA_S + 16              ; Next >
+                                        ; MID: 22x18 disks, the 36-row strip
+    dw 8, 13, 29, 30
+    dw 34, 13, 55, 30
+    dw 60, 13, 81, 30
+    dw MW_BTX1, MWA_D + 3, MW_BTX2, MWA_D + 16
+    dw MW_BTX1, MWA_D + 19, MW_BTX2, MWA_D + 32
+    dw 400, MWA_S + 2, 471, MWA_S + 13
+    dw 480, MWA_S + 2, 551, MWA_S + 13
+                                        ; COMPACT: 16x9 disks in the band, the
+    dw 4, 2, 19, 10                     ; strip's two and the status line's
+    dw 24, 2, 39, 10                    ; arrows 11 rows each
+    dw 44, 2, 59, 10
+    dw 400, MWA_D + 1, 471, MWA_D + 11  ; Download
+    dw 480, MWA_D + 1, 551, MWA_D + 11  ; Play
+    dw 480, MWA_S + 1, 511, MWA_S + 11  ; <
+    dw 520, MWA_S + 1, 551, MWA_S + 11  ; >
+
+; --- the three layouts' pitches: row, column header, strip, status, bar ------
+mw_laytab:
+    db 16, 16, 56, 20, MW_BARH          ; FULL
+    db 12, 12, 36, 16, MW_BARH          ; MID
+    db 10, 10, 12, 12, MW_CBARH         ; COMPACT
 
 ; --- mw_sbset - the two scroll bars' blocks (os88ui's seven words) -----------
 mw_sbset:
@@ -483,10 +487,10 @@ mw_sbset:
     add ax, MW_SBW - 1
     mov [mw_ssb + 4], ax
     mov ax, [mw_oy]
-    add ax, MW_BARH
+    add ax, [mw_hy]
     mov [mw_ssb + 2], ax
     mov ax, [mw_oy]
-    add ax, [mw_sy]
+    add ax, [mw_dy]
     dec ax
     mov [mw_ssb + 6], ax
     mov word [mw_ssb + 8], MW_NSRC
@@ -763,10 +767,18 @@ mw_btflg:   times MWB_N dw OS88UI_FILL
 %define OS88UI_SBDRAG                   ; ...and their thumbs (SPEC.md 13.10.5)
 %define OS88UI_ABOUT                    ; the standard card (SPEC.md 20.5.1)
 %define OS88UI_NOGLYPH                  ; no check box, no radio
+%define OS88UI_BOWN                     ; the transport disks are ours
 %include "os88ui.inc"
 %define OS88SOCK_STATE
 %include "os88sock.inc"                 ; net_find (SPEC.md 72, 20.11.1)
 %include "os88wseq.inc"                 ; the download's writer (18.4.9.4)
+; the composed bands (SPEC.md 5.12.8): a list row, a source row, the column
+; header - text, the stars and the icons ANDed on the byte grid into one 1bpp
+; band (mwdraw.inc's mw_btext / mw_bblit), one BLIT1 each
+MWG_BW      equ 560                     ; the content's width
+MWG_BST     equ MWG_BW / 8
+MWG_BH      equ 16                      ; the tallest row (FULL)
+%include "mwart.inc"                    ; build/: tools/os88mwart.py's pictures
 
     OS88_BSS MW_BSS
     OS88_IMAGE_END
@@ -863,6 +875,9 @@ wr_reqb     equ wr_rxb                  ; the request, composed by the worker
     MWV mw_dy, 2                        ; the detail strip (FULL, MID)
     MWV mw_sy, 2                        ; the status line
     MWV mw_srows, 2
+    MWV mw_rp, 2                        ; the layout's row pitch...
+    MWV mw_hh, 2                        ; ...column header...
+    MWV mw_sth, 2                       ; ...and status line (mw_laytab)
     MWV mw_scells, 2
     MWV mw_th, 2                        ; the role table: mw_tcol / mw_tbw
     MWV mw_pbw, 2                       ; the progress bar's drawn width
@@ -898,5 +913,13 @@ wr_reqb     equ wr_rxb                  ; the request, composed by the worker
     MWV mw_omsg, 48                     ; an outcome sentence (and a toast)
     MWV mw_fbuf, OSAPI_FIND_SZ
     MWV mw_cfgb, MW_CFGMAX
+    MWV mw_icr, 2 + 4 * 16              ; a transport tile, composed
+    MWV mw_tpen, 2                      ; ...its pen
+    MWV mw_tdim, 2                      ; ...and its greying checkerboard
+    MWV mw_fseg, 2                      ; the 8x8 glyph table (mw_theme)
+    MWV mw_foff, 2
+    MWV mw_f01, 2                       ; ...its first and last codes
+    MWV mw_bold, 1                      ; mw_btext letters bold
+    MWV mw_band, MWG_BST * MWG_BH       ; the composing band: a row, a field
     MWV mw_wbuf, MW_WBUF                ; os88wseq's cluster buffer, in DS
 MW_BSS      equ MWB_

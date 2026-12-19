@@ -7,12 +7,16 @@
 ; picked from OSAPI_WM_DISPLAY at every paint. A role's byte is a colour
 ; 0..15, or 80h + a pattern (OSAPI_GFX_FILL_PAT) for the 1bpp metal.
 ;
-; EVERY TEXT RUN IS ONE font_run OVER ITS OWN GROUND (SPEC.md 6.6), padded to
-; its field's width, so a shorter value erases a longer one in the same call.
-; A row is that run and one 2-row fill under it: each pixel once. A selection
-; change repaints two rows; a fetch's progress repaints the LCD's bar delta.
-; A full paint (W_PAINT, WF_OWNBG) lays the grounds first and may write a
-; pixel twice; nothing incremental does.
+; A ROW IS ONE BAND (the retro-face method, SPEC.md 5.12.8): a list row's
+; text and its five stars, a source row's icon and name, the column header's
+; words and dividers are composed into mw_band on the byte grid (mw_btext,
+; mw_bblit) and put down with ONE OSAPI_GFX_BLIT1 under the row's pen - every pixel of the row once,
+; its ground included. The other text - the LCD, the strip, the status line,
+; the search field - is ONE font_run over its own ground (SPEC.md 6.6),
+; padded to its field's width. A selection change repaints two row bands; a
+; fetch's progress repaints the LCD's bar delta. A full paint (W_PAINT,
+; WF_OWNBG) lays the grounds first and may write a pixel twice; nothing
+; incremental does. Every picture is tools/os88mwart.py's (build/mwart.inc).
 ;
 ; Background draws (a click, a key, a wake) arm the visible region first
 ; (mw_arm) - every fill and font_run then clips to it (SPEC.md 11.3) - and a
@@ -39,7 +43,8 @@ R_LCDCINK   equ 15
 R_SRC       equ 16
 R_SRCHD     equ 17
 R_SRCHDINK  equ 18
-MW_NROLES   equ 19
+R_TITLE     equ 19
+MW_NROLES   equ 20
 
 mw_tcol:                                ; COLOUR (SPEC.md 146.6)
     db CLGRAY                           ; R_METAL      light grey metal
@@ -59,8 +64,9 @@ mw_tcol:                                ; COLOUR (SPEC.md 146.6)
     db CBLACK                           ; R_LCDC       the compact LCD...
     db CYELLOW                          ; R_LCDCINK    ...yellow on black
     db CWHITE                           ; R_SRC
-    db CLGRAY                           ; R_SRCHD      STORE, GENRES, LIBRARY
-    db CBLACK                           ; R_SRCHDINK
+    db CDGRAY                           ; R_SRCHD      STORE, GENRES, LIBRARY:
+    db CWHITE                           ; R_SRCHDINK   grey bands, bold caps
+    db CBLUE                            ; R_TITLE      the strip's title, note
 mw_tbw:                                 ; BLACK AND WHITE - 0, 15, patterns
     db 0x80                             ; R_METAL      a sparse dither
     db CBLACK
@@ -81,6 +87,7 @@ mw_tbw:                                 ; BLACK AND WHITE - 0, 15, patterns
     db CWHITE
     db CBLACK                           ; R_SRCHD      inverted headings
     db CWHITE
+    db CBLACK                           ; R_TITLE
 %if (mw_tbw - mw_tcol) != MW_NROLES || ($ - mw_tbw) != MW_NROLES
   %error "a role table is not MW_NROLES long"
 %endif
@@ -101,6 +108,12 @@ mw_theme:
     mov ax, mw_tbw
 .set:
     mov [mw_th], ax
+    push si                             ; the 8x8 table mw_btext reads: asked
+    call OSAPI_FONT_GLYPHS              ; at every paint and every arm, so a
+    mov [mw_fseg], dx                   ; table a resume MOVED is followed
+    mov [mw_foff], si                   ; (SPEC.md 5.12.8)
+    mov [mw_f01], ax
+    pop si
     pop dx
     pop cx
     pop bx
@@ -298,6 +311,198 @@ mw_cent:
     pop ax
     ret
 
+; --- mw_pen2 - SI = roles (paper << 8 | ink) -> AL = the paper's colour, AH =
+; the ink's: BLIT1_PEN's and ICON_PEN's order. Keeps everything else
+mw_pen2:
+    push bx
+    push si
+    push si
+    and si, 0xFF
+    call mw_rv
+    mov bx, si                          ; BL = the ink
+    pop ax
+    mov al, ah
+    xor ah, ah
+    mov si, ax
+    call mw_rv
+    mov ax, si
+    mov ah, bl
+    pop si
+    pop bx
+    ret
+
+; --- mw_bnew - the band's first AX rows to paper, the style plain. Keeps all
+mw_bnew:
+    push ax
+    push cx
+    push dx
+    push di
+    push es
+    push ds
+    pop es
+    mov cx, MWG_BST / 2
+    mul cx
+    mov cx, ax
+    mov di, mw_band
+    mov ax, 0xFFFF
+    cld
+    rep stosw
+    mov byte [mw_bold], 0
+    pop es
+    pop di
+    pop dx
+    pop cx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; mw_bput - THE ONE DRAW: the band's first DX rows, BP bytes a row, at content
+; AX, BX, CX pixels wide, under the roles SI (paper << 8 | ink). On a 1bpp
+; display a set bit is white whatever the pen, so a BLACK paper is the band
+; turned over first. Keeps every register.
+; -----------------------------------------------------------------------------
+mw_bput:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    push ax
+    call mw_pen2                        ; AL = paper, AH = ink
+    cmp word [mw_th], mw_tbw
+    jne .pen
+    or al, al
+    jnz .pen
+    push ax
+    push cx
+    mov ax, bp
+    mul dl
+    mov cx, ax
+    mov di, mw_band
+.inv:
+    not byte [di]
+    inc di
+    loop .inv
+    pop cx
+    pop ax
+.pen:
+    call OSAPI_GFX_BLIT1_PEN
+    pop ax
+    add ax, [mw_ox]
+    add bx, [mw_oy]
+    push ds
+    pop es
+    mov si, mw_band
+    call OSAPI_GFX_BLIT1
+.done:
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; mw_btext - the NUL run at SI into the band at x = CX (a multiple of 8), y =
+; DX: each glyph's eight rows ANDed straight into its byte column (bold: ORed
+; one pixel right first, so into two), a space only a step. The byte grid is
+; what makes it cheap: no shift, no clip, no per-glyph call - a list row's
+; ~25 glyphs cost what os88gfx.inc's gfxe_glyph call overhead alone did (the
+; MartyPC VGA XT, PERFORMANCE Part 5). The table is mw_theme's [mw_fseg].
+; Keeps DX; AX BX CX SI DI spent
+; -----------------------------------------------------------------------------
+mw_btext:
+    push dx
+    push es
+    mov es, [mw_fseg]
+    mov ax, MWG_BST
+    mul dx
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    add ax, cx
+    add ax, mw_band
+    mov di, ax                          ; DI = the first cell's top byte
+    cld
+.c:
+    lodsb
+    or al, al
+    jz .r
+    cmp al, ' '
+    je .nx
+    cmp al, [mw_f01]
+    jb .nx
+    cmp al, [mw_f01+1]
+    ja .nx
+    sub al, [mw_f01]
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add ax, [mw_foff]
+    mov bx, ax                          ; ES:BX = the glyph
+    push di
+    mov cx, 8
+    cmp byte [mw_bold], 0
+    jne .b
+.p:
+    mov al, [es:bx]
+    inc bx
+    not al
+    and [di], al
+    add di, MWG_BST
+    loop .p
+    jmp short .g
+.b:
+    mov ah, [es:bx]
+    inc bx
+    xor al, al
+    mov dx, ax
+    shr dx, 1
+    or ax, dx
+    not ax
+    and [di], ah
+    and [di+1], al
+    add di, MWG_BST
+    loop .b
+.g:
+    pop di
+.nx:
+    inc di
+    jmp short .c
+.r:
+    pop es
+    pop dx
+    ret
+
+; --- mw_icon - OSAPI_ICON_DRAW record SI at content CX, DX in R_INK (its
+; mask is its ink). Keeps every register
+mw_icon:
+    push ax
+    push cx
+    push dx
+    push si
+    push si
+    mov si, R_INK
+    call mw_pen2
+    mov al, ah
+    call OSAPI_ICON_PEN
+    pop si
+    add cx, [mw_ox]
+    add dx, [mw_oy]
+    call OSAPI_ICON_DRAW
+    pop si
+    pop dx
+    pop cx
+    pop ax
+    ret
+
 ; =============================================================================
 ; W_PAINT - the whole content (WF_OWNBG: nothing laid first)
 ; in: SI = window; the lock held and the paint's region armed
@@ -419,13 +624,36 @@ mw_dbar:
     dec dx
     mov si, R_FIELD
     call mw_rect
+    mov cx, MW_SFX1 + 4                 ; the magnifier at the field's left
+    mov dx, 16
+    mov si, mwa_mag_F
+    cmp byte [mw_lay], MWL_FULL
+    je .mag
+    inc dx
+    mov si, mwa_mag_M
+.mag:
+    call mw_icon
     jmp mw_dsearch                      ; ...whose ret is ours
 .compact:
-    xor ax, ax                          ; the band, then the chooser and the
-    xor bx, bx                          ; field, framed, and the LCD's line
-    mov cx, MW_CW - 1
+    xor ax, ax                          ; the band, the LCD's pill, then the
+    xor bx, bx                          ; chooser and the field, framed, with
+    mov cx, MW_CW - 1                   ; their drop arrow and magnifier
     mov dx, MW_CBARH - 1
     mov si, R_METAL
+    call mw_rect
+    mov si, R_LCDC
+    mov ax, MW_CPX1 + 1
+    mov bx, 1
+    mov cx, MW_CPX2 - 1
+    mov dx, MW_CBARH - 2
+    call mw_rect
+    mov ax, MW_CPX1                     ; its two ends a row shorter: round
+    mov cx, ax
+    inc bx
+    dec dx
+    call mw_rect
+    mov ax, MW_CPX2
+    mov cx, ax
     call mw_rect
     mov ax, MW_CSTX1
     mov cx, MW_CSTX2
@@ -433,12 +661,14 @@ mw_dbar:
     mov ax, MW_CSFX1
     mov cx, MW_CSFX2
     call .box
-    mov ax, MW_CLX
-    xor bx, bx
-    mov cx, MW_CW - 1
-    mov dx, MW_CBARH - 1
-    mov si, R_LCDC
-    call mw_rect
+    mov cx, MW_CSTX2 - 9
+    mov dx, 5
+    mov si, mwa_drop_C
+    call mw_icon
+    mov cx, MW_CSFX1 + 4
+    mov dx, 4
+    mov si, mwa_mag_C
+    call mw_icon
     call mw_dchooser
     jmp mw_dsearch
 .box:
@@ -454,16 +684,24 @@ mw_dbar:
     jmp mw_rect
 
 ; --- mw_dsearch - the search field's run: the query, and a caret when it
-; has the keys. The last MW_SFCELLS-1 characters show when it is longer.
+; has the keys. The last cells-1 characters show when it is longer.
 mw_dsearch:
     call wr_sv
     cmp byte [mw_hid], 0
     jne .out
+    mov bx, MW_SFCELLS
+    mov dx, MW_SFTY
+    cmp byte [mw_lay], MWL_COMPACT
+    jne .cells
+    mov bx, MW_CSFCELLS
+    mov dx, 3
+.cells:
     mov di, mw_line
     mov si, mw_query
     xor cx, cx
     mov cl, [mw_qlen]
-    sub cx, MW_SFCELLS - 1
+    inc cx
+    sub cx, bx
     jbe .all
     add si, cx                          ; the tail of a long query
 .all:
@@ -473,13 +711,10 @@ mw_dsearch:
     mov byte [di], '_'
     inc di
 .nc:
-    mov bx, MW_SFCELLS
     mov cx, MW_SFTX
-    mov dx, MW_SFTY
     cmp byte [mw_lay], MWL_COMPACT
     jne .draw
-    mov cx, MW_CSFX1 + 8
-    mov dx, 3
+    mov cx, MW_CSFTX
 .draw:
     mov ax, (R_FIELD << 8) | R_INK
     call mw_run
@@ -763,9 +998,8 @@ mw_dsrcall:
     jmp short .l
 .tail:
     mov ax, di                          ; what is left under the last row
-    mov cx, MW_RP
-    mul cx
-    add ax, MW_BARH
+    mul word [mw_rp]
+    add ax, [mw_hy]
     mov bx, ax
     xor ax, ax
     mov cx, [mw_scells]
@@ -773,7 +1007,7 @@ mw_dsrcall:
     shl cx, 1
     shl cx, 1
     dec cx
-    mov dx, [mw_sy]
+    mov dx, [mw_dy]
     dec dx
     mov si, R_SRC
     call mw_rect
@@ -784,62 +1018,94 @@ mw_dsrcall:
 .out:
     ret
 
-; --- mw_dsrc - source row DI (visible); one run and the fill under it --------
+; --- mw_dsrc - source row DI (visible): ONE band - a heading's bold caps on
+; its grey, or an item's icon and name - and one BLIT1 ------------------------
 mw_dsrc:
     call wr_sv
     cmp byte [mw_hid], 0
     jne .out
     mov ax, di
-    mov cx, MW_RP
-    mul cx
-    add ax, MW_BARH
-    mov dx, ax                          ; DX = y
+    mul word [mw_rp]
+    add ax, [mw_hy]
+    push ax                             ; the row's y
     mov bx, di
-    add bx, [mw_stop]
-    mov di, mw_line
+    add bx, [mw_stop]                   ; BX = the source
     cmp bx, MW_NSRC
     jae .blank
-    mov ax, (R_SRC << 8) | R_INK
+    mov ax, [mw_rp]
+    call mw_bnew
+    sub ax, 8
+    shr ax, 1
+    mov dx, ax                          ; DX = the text's y in the band
     mov si, bx
     shl si, 1
-    cmp byte [mw_srck + si], MSK_HEAD
+    mov ax, [mw_srck + si]              ; AL = the kind, AH = its argument
+    mov si, [mw_srct + si]              ; SI = the name
+    push bx
+    cmp al, MSK_HEAD
     jne .item
-    mov ax, (R_SRCHD << 8) | R_SRCHDINK
-    mov byte [di], ' '
-    inc di
-    jmp short .name
+    mov byte [mw_bold], 1
+    mov cx, 8
+    call mw_btext
+    pop bx
+    mov si, (R_SRCHD << 8) | R_SRCHDINK
+    jmp short .put
 .item:
+    push si
+    push dx
+    mov cl, MWI_NOTE                    ; the icon: a STORE row's own, a
+    cmp al, MSK_GENRE                   ; note for a genre, the folder for
+    je .ic                              ; the library
+    mov cl, MWI_FOLDER
+    cmp al, MSK_LIB
+    je .ic
+    mov cl, ah
+.ic:
+    xor ch, ch
+    mov si, cx
+    shl si, 1
+    mov dx, 2                           ; FULL: 12 rows in 16
+    cmp byte [mw_lay], MWL_FULL
+    jne .im
+    mov si, [mwa_src_F + si]
+    jmp short .idraw
+.im:
+    dec dx                              ; MID: 9 rows in 12
+    mov si, [mwa_src_M + si]
+.idraw:
+    mov cx, 8
+    call mw_bblit
+    pop dx
+    pop si
+    mov cx, 24
+    call mw_btext
+    pop bx
+    mov si, (R_SRC << 8) | R_INK
     cmp bl, [mw_src]
-    jne .notsel
-    mov ax, (R_SEL << 8) | R_SELINK
-.notsel:
-    mov word [di], '  '
-    inc di
-    inc di
-.name:
-    shl bx, 1
-    mov si, [mw_srct + bx]
-    call wr_sput
-    jmp short .draw
+    jne .put
+    mov si, (R_SEL << 8) | R_SELINK
+.put:
+    pop bx
+    xor ax, ax
+    mov cx, [mw_scells]
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    mov dx, [mw_rp]
+    mov bp, MWG_BST
+    jmp mw_bput
 .blank:
-    mov ax, (R_SRC << 8) | R_INK
-.draw:
-    mov bx, [mw_scells]
-    xor cx, cx
-    call mw_run
-    mov si, ax                          ; the 2 rows under it, its ground
-    mov al, ah
-    xor ah, ah
-    xchg si, ax
-    mov cx, bx
+    pop bx
+    xor ax, ax
+    mov cx, [mw_scells]
     shl cx, 1
     shl cx, 1
     shl cx, 1
     dec cx
-    add dx, 8
-    mov bx, dx
-    inc dx
-    xor ax, ax
+    mov dx, bx
+    add dx, [mw_rp]
+    dec dx
+    mov si, R_SRC
     call mw_rect
 .out:
     ret
@@ -847,60 +1113,89 @@ mw_dsrc:
 ; =============================================================================
 ; THE SONG LIST - its column header, its rows, its bar
 ; =============================================================================
+; --- mw_dhdr - the header: the four words bold, a divider between columns
+; and a rule under them, one band over the bar's column too
 mw_dhdr:
     call wr_sv
     cmp byte [mw_hid], 0
     jne .out
-    mov bx, MW_CW                       ; the header runs over the bar too
-    sub bx, [mw_lx]
-    mov cl, 3
-    shr bx, cl                          ; BX = its cells
-    mov di, mw_line
-    push bx
-    add bx, di
-    call mw_pad                         ; all spaces...
-    pop bx
-    mov dx, [mw_lcells]                 ; ...and the four words at the
-    sub dx, 30                          ; columns mw_rowfmt writes:
-    mov di, mw_line + 1                 ; 1, nw+2, nw+16, nw+22
+    mov ax, [mw_hh]
+    call mw_bnew
+    mov byte [mw_bold], 1
+    sub ax, 8
+    shr ax, 1
+    mov dx, ax                          ; DX = the words' y
+    mov cx, 8
     mov si, mw_h_name
+    call mw_btext
+    mov ax, 2                           ; the columns mw_rowfmt writes: 1,
+    mov si, mw_h_file                   ; nw+2, nw+16, nw+22
     call .word
-    mov di, mw_line + 2
-    add di, dx
-    mov si, mw_h_file
-    call .word
-    add di, 14
+    mov ax, 16
     mov si, mw_h_size
     call .word
-    add di, 6
+    mov ax, 22
     mov si, mw_h_rate
     call .word
-    mov si, mw_line
-    mov cx, [mw_lx]
-    mov dx, [mw_hy]
-    mov ax, (R_HEAD << 8) | R_HEADINK
-    call mw_text
-    mov ax, cx                          ; and the two rows under it
-    mov bx, dx
-    add bx, 8
-    mov cx, MW_CW - 1
-    mov dx, bx
-    inc dx
-    mov si, R_HEAD
-    call mw_rect
+    mov ax, 2                           ; the dividers, in the gaps
+    call .div
+    mov ax, 15
+    call .div
+    mov ax, 21
+    call .div
+    mov ax, 30
+    call .div
+    mov ax, [mw_hh]                     ; the rule under them
+    dec ax
+    mov cx, MWG_BST
+    mul cx
+    add ax, mw_band
+    mov di, ax
+    push ds
+    pop es
+    shr cx, 1
+    xor ax, ax
+    rep stosw
+    mov ax, [mw_lx]
+    mov bx, [mw_hy]
+    mov cx, MW_CW
+    sub cx, ax
+    mov dx, [mw_hh]
+    mov si, (R_HEAD << 8) | R_HEADINK
+    mov bp, MWG_BST
+    call mw_bput
 .out:
     ret
-.word:                                  ; copy without its NUL
-    push di
-.wc:
-    lodsb
-    or al, al
-    jz .wd
-    mov [di], al
-    inc di
-    jmp short .wc
-.wd:
-    pop di
+.word:                                  ; SI at cell nw + AX
+    call .x
+    mov cx, ax
+    push dx
+    call mw_btext
+    pop dx
+    ret
+.div:                                   ; a one-pixel column at cell nw + AX,
+    call .x                             ; minus 4
+    sub ax, 4
+    mov cl, al
+    and cl, 7
+    mov bl, 0x7F
+    ror bl, cl                          ; BL = every bit but that pixel's
+    mov cl, 3
+    shr ax, cl
+    add ax, mw_band
+    mov di, ax
+    mov cx, [mw_hh]
+.dl:
+    and [di], bl
+    add di, MWG_BST
+    loop .dl
+    ret
+.x:                                     ; AX = (nw + AX) * 8
+    add ax, [mw_lcells]
+    sub ax, 30
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
     ret
 
 mw_h_name:  db 'Name', 0
@@ -922,8 +1217,7 @@ mw_dlist:
     jmp short .l
 .tail:
     mov ax, di
-    mov cx, MW_RP
-    mul cx
+    mul word [mw_rp]
     add ax, [mw_ly]
     mov bx, ax
     mov ax, [mw_lx]
@@ -945,7 +1239,8 @@ mw_dsbar:
     pop bx
     ret
 
-; --- mw_drow - visible row DI: one run and the fill under it -----------------
+; --- mw_drow - visible row DI: ONE band (the text, the stars, the compact
+; face's leader) and one BLIT1, its stripe or the selection its pen ----------
 ; THE PER-ROW PAINTER, and so no wr_sv: it saves its own.
 mw_drow:
     push ax
@@ -954,58 +1249,71 @@ mw_drow:
     push dx
     push si
     push di
+    push bp
     push es
     cmp byte [mw_hid], 0
     jne .out
     cmp di, [mw_rows]
     jae .out
     mov ax, di
-    mov cx, MW_RP
-    mul cx
+    mul word [mw_rp]
     add ax, [mw_ly]
-    mov dx, ax                          ; DX = y
+    mov bx, ax                          ; BX = y
     mov ax, di
     add ax, [mw_top]                    ; AX = the record
-    mov si, R_ROW0
+    mov si, (R_ROW0 << 8) | R_INK
     test al, 1
     jz .stripe
-    mov si, R_ROW1
+    mov si, (R_ROW1 << 8) | R_INK
 .stripe:
     cmp ax, [mw_n]
     jae .blank
-    push si
-    call mw_rowfmt
-    pop si
-    mov bx, si
-    mov bh, bl                          ; BH = the ground, BL = the ink
-    mov bl, R_INK
     cmp ax, [mw_sel]
-    jne .draw
-    mov bx, (R_SEL << 8) | R_SELINK
-.draw:
-    mov ax, bx
-    mov cx, [mw_lx]
+    jne .fmt
+    mov si, (R_SEL << 8) | R_SELINK
+.fmt:
+    push si
+    push bx
+    call mw_rowfmt                      ; mw_line, the rating left blank
+.fmtd:
+    push ax
+    mov ax, [mw_rp]
+    call mw_bnew
+    sub ax, 8
+    shr ax, 1
+    mov dx, ax                          ; DX = the text's y in the band
     mov si, mw_line
-    call mw_text
-    mov bl, ah
-    xor bh, bh
-    mov si, bx                          ; the 2 rows under it
-    mov ax, cx
-    mov bx, dx
-    add bx, 8
-    mov dx, bx
-    inc dx
-    mov cx, MW_SBX - 1
-    call mw_rect
+    xor cx, cx
+    call mw_btext
+    pop ax
+.texted:
+    call mw_bstars
+.starred:
+    cmp byte [mw_lay], MWL_COMPACT
+    jne .put
+    call mw_bdots
+.put:
+    pop bx
+    pop si
+    mov ax, [mw_lx]
+    mov cx, MW_SBX
+    sub cx, ax
+    mov dx, [mw_rp]
+    mov bp, MWG_BST
+    call mw_bput
     jmp short .out
 .blank:
-    mov bx, dx
-    add dx, MW_RP - 1
+    mov cl, 8
+    shr si, cl                          ; the stripe's ground, one fill
     mov ax, [mw_lx]
     mov cx, MW_SBX - 1
+    mov dx, bx
+    add dx, [mw_rp]
+    dec dx
     call mw_rect
 .out:
     pop es
+    pop bp
     pop di
     pop si
     pop dx
@@ -1014,9 +1322,101 @@ mw_drow:
     pop ax
     ret
 
+; --- mw_bstars - record AX's rating into the band at the Rating column: ONE
+; strip of five stars, 0..10 -> 0..5 filled, half up; 0xFF (not rated) none.
+; AX kept; BX CX DX SI DI ES spent
+mw_bstars:
+    push ax
+    call mw_lrec
+    mov al, [es:si+MR_RATE]
+    cmp al, 10
+    ja .r
+    inc al
+    shr al, 1                           ; AL = the filled ones
+    xor ah, ah
+    shl ax, 1
+    mov bl, [mw_lay]
+    xor bh, bh
+    mov dl, [mw_styt + bx]
+    xor dh, dh                          ; DX = the strip's y
+    shl bx, 1
+    mov si, [mw_sttab + bx]
+    add si, ax
+    mov si, [si]                        ; SI = the strip
+    mov cx, [mw_lcells]
+    sub cx, 8
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1                           ; CX = the column's x
+    call mw_bblit
+.r:
+    pop ax
+    ret
+
+mw_sttab:   dw mwa_stars_F, mwa_stars_M, mwa_stars_C
+mw_styt:    db (16 - MWA_STARH_F) / 2, (12 - MWA_STARH_M) / 2
+            db (10 - MWA_STARH_C + 1) / 2
+
+; --- mw_bblit - a byte-grid record (tools/os88mwart.py: db rows, bytes; then
+; the rows, 1 = paper) ANDed into the band at x = CX (a multiple of 8), y =
+; DX. Keeps DX; AX BX CX SI DI spent
+mw_bblit:
+    push dx
+    mov ax, MWG_BST
+    mul dx
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    add ax, cx
+    add ax, mw_band
+    mov di, ax
+    cld
+    lodsw
+    mov bx, ax                          ; BL = rows, BH = bytes
+    xor ch, ch
+.row:
+    push di
+    mov cl, bh
+.b:
+    lodsb
+    and [di], al
+    inc di
+    loop .b
+    pop di
+    add di, MWG_BST
+    dec bl
+    jnz .row
+    pop dx
+    ret
+
+; --- mw_bdots - the compact face's dotted leader, from the title's end to
+; the File column (on its baseline, band row 7). Spends BX SI
+mw_bdots:
+    mov bx, [mw_lcells]
+    sub bx, 30                          ; BX = nw, the title's last cell
+    mov si, bx
+.b:
+    cmp si, 1
+    jb .r
+    cmp byte [mw_line + si], ' '
+    jne .e
+    dec si
+    jmp short .b
+.e:
+    inc si
+    inc si                              ; a clear cell after the title
+.d:
+    cmp si, bx
+    ja .r
+    and byte [mw_band + 7 * MWG_BST + si], 0xDD
+    inc si
+    jmp short .d
+.r:
+    ret
+
 ; --- mw_rowfmt - record AX into mw_line, [mw_lcells] wide --------------------
-; ' ' Name(nw) ' ' File(12) ' ' Size(5) '  ' Rating(5), padded; nw = cells-30.
-; Keeps every register.
+; ' ' Name(nw) ' ' File(12) ' ' Size(5) '  ' and the Rating's cells left
+; blank for mw_bstars, padded; nw = cells-30. Keeps every register.
 mw_rowfmt:
     push ax
     push bx
@@ -1049,7 +1449,6 @@ mw_rowfmt:
     call mw_pad
     mov di, bx                          ; --- the size, right-aligned in 5
     mov ax, [es:si+MR_KB]
-    push si
     mov si, mw_s_kunk
     or ax, ax
     jz .kput
@@ -1078,28 +1477,6 @@ mw_rowfmt:
 .kput:
     call wr_sput                        ; (five cells: DI is past them)
 .kdone:
-    pop si
-    add bx, 5 + 2
-    call mw_pad
-    mov di, bx                          ; --- the rating, five stars
-    mov al, [es:si+MR_RATE]
-    cmp al, 10
-    ja .norate                          ; 0xFF: not rated
-    inc al
-    shr al, 1                           ; 0..10 -> 0..5
-    mov cx, 5
-.st:
-    mov byte [di], '*'
-    or al, al
-    jz .dot
-    dec al
-    jmp short .stn
-.dot:
-    mov byte [di], '.'
-.stn:
-    inc di
-    loop .st
-.norate:
     mov bx, mw_line
     add bx, [mw_lcells]
     call mw_pad
@@ -1113,15 +1490,14 @@ mw_rowfmt:
     ret
 
 ; =============================================================================
-; THE DETAIL STRIP (FULL, MID) - the ground at a paint, then its lines
+; THE DETAIL STRIP - the full width: the ground at a paint, the 32x32 note
+; (FULL, MID) in the title's colour, then its lines
 ; =============================================================================
 mw_dstrip:
     call wr_sv
     cmp byte [mw_hid], 0
     jne .out
-    cmp byte [mw_lay], MWL_COMPACT
-    je .out
-    mov ax, MW_SRCW
+    xor ax, ax
     mov bx, [mw_dy]
     mov cx, MW_CW - 1
     mov dx, bx                          ; its top rule
@@ -1132,27 +1508,53 @@ mw_dstrip:
     dec dx
     mov si, R_STRIP
     call mw_rect
+    cmp byte [mw_lay], MWL_COMPACT
+    je .text
+    push ds                             ; the note: its 128 bytes into the
+    pop es                              ; band (stride 4), so mw_bput may
+    mov si, mwa_note32                  ; turn it over
+    mov di, mw_band
+    mov cx, 64
+    cld
+    rep movsw
+    mov ax, 8
+    mov bx, [mw_dy]
+    add bx, 2
+    cmp byte [mw_lay], MWL_FULL
+    jne .nm
+    add bx, 10
+.nm:
+    mov cx, 32
+    mov dx, cx
+    mov bp, 4
+    mov si, (R_STRIP << 8) | R_TITLE
+    call mw_bput
+.text:
     call mw_dstext
 .out:
     ret
 
-; --- mw_dstext - the strip's lines (FULL three, MID two), or in COMPACT the
-; status line, which carries the strip's one line there ----------------------
+; --- mw_dstext - the strip's lines: FULL three, MID two, COMPACT one --------
 mw_dstext:
     call wr_sv
     cmp byte [mw_hid], 0
     jne .out
+    xor bp, bp                          ; BP = the line, 0..2
     cmp byte [mw_lay], MWL_COMPACT
     jne .strip
-    jmp mw_dsttext
+    call mw_dsline
+    mov bx, MW_CDCELLS
+    mov cx, 8
+    mov dx, [mw_dy]
+    add dx, 2
+    mov ax, (R_STRIP << 8) | R_INK
+    jmp mw_run
 .strip:
     mov dx, [mw_dy]
-    add dx, 6
+    add dx, 5
     cmp byte [mw_lay], MWL_FULL
-    je .y
-    dec dx
-.y:
-    xor bp, bp                          ; BP = the line, 0..2
+    jne .line
+    add dx, 2
 .line:
     push dx
     call mw_dsline                      ; mw_line = line BP, composed
@@ -1160,12 +1562,12 @@ mw_dstext:
     mov bx, MW_DCELLS
     mov cx, MW_DTX
     mov ax, (R_STRIP << 8) | R_INK
+    or bp, bp
+    jnz .ink
+    mov al, R_TITLE                     ; the first line in the title's blue
+.ink:
     call mw_run
-    add dx, 12
-    cmp byte [mw_lay], MWL_FULL
-    je .f
-    add dx, 2
-.f:
+    add dx, 14
     inc bp
     cmp bp, 2
     jb .line
@@ -1188,6 +1590,9 @@ mw_dsline:
     cmp byte [mw_lay], MWL_FULL
     je .say
     mov si, [mw_ndmid + bx]
+    cmp byte [mw_lay], MWL_COMPACT
+    jne .say
+    mov si, mw_ndc
 .say:
     jmp wr_sput
 .net:
@@ -1392,7 +1797,8 @@ mw_dstatus:
     mov si, R_LINE
     call mw_rect
     inc bx
-    mov dx, [mw_ch]
+    mov dx, [mw_sy]
+    add dx, [mw_sth]
     dec dx
     mov si, R_STAT
     call mw_rect
@@ -1400,31 +1806,12 @@ mw_dstatus:
 .out:
     ret
 
-; --- mw_dsttext - 'N songs - page P of M', or the compact face's detail ------
+; --- mw_dsttext - 'N songs - page P of M' -----------------------------------
 mw_dsttext:
     call wr_sv
     cmp byte [mw_hid], 0
     jne .out
     mov di, mw_line
-    cmp byte [mw_lay], MWL_COMPACT
-    jne .counts
-    mov si, mw_ndc
-    cmp byte [mw_nodrv], 0
-    jne .say
-    cmp byte [mw_iok], 0                ; the compact face's strip: by whom
-    je .counts                          ; and how big, when it is known
-    cmp byte [mw_lib], 0
-    jne .counts
-    mov ax, [mw_sel]
-    cmp ax, [mw_n]
-    jae .counts
-    mov es, [mw_lseg]
-    call mw_iartist
-    mov si, mw_s_ch
-    call mw_ichans
-    call mw_isize
-    jmp short .draw
-.counts:
     cmp byte [mw_nodrv], 0
     jne .draw0
     mov ax, [mw_n]
@@ -1457,15 +1844,12 @@ mw_dsttext:
 .draw0:
     mov byte [di], 0
 .draw:
-    mov bx, 48
+    mov bx, 48                          ; 8..391, clear of the buttons
     mov cx, 8
-    cmp byte [mw_lay], MWL_COMPACT
-    jne .x
-    mov bx, 40                          ; 4..323, clear of the frame and
-    mov cx, 4                           ; of Download at 336
-.x:
-    mov dx, [mw_sy]
-    add dx, 3
+    mov dx, [mw_sth]
+    shr dx, 1
+    add dx, [mw_sy]
+    sub dx, 4                           ; centred in the layout's line
     mov ax, (R_STAT << 8) | R_INK
     call mw_run
 .out:
@@ -1490,9 +1874,7 @@ mw_dbtns:
     call mw_menufix                     ; THE MENU FOLLOWS THE BUTTONS
     cmp byte [mw_hid], 0
     jne .out
-    mov word [mw_btrec + OS88UI_BT_N], MWB_N    ; all seven live: the compact
-                                        ; face parks its transport at MW_PARK
-                                        ; instead (mw_brects)
+    mov word [mw_btrec + OS88UI_BT_N], MWB_N    ; all seven live
     xor cx, cx                          ; CX = the button
     mov di, mw_btflg
     mov bx, mw_rects
@@ -1501,7 +1883,16 @@ mw_dbtns:
     call mw_may
     mov ax, OS88UI_FILL
     mov dl, 0                           ; DL = this button's grey bit
-    jnc .live
+    jc .grey
+    cmp cl, MWB_FWD                     ; the transport: our disks
+    ja .live
+    or ax, OS88UI_OWN
+    jmp short .live
+.grey:
+    cmp cl, MWB_FWD
+    ja .gstd
+    or ax, OS88UI_OWN
+.gstd:
     or ax, OS88UI_DIS
     mov dl, 1
 .live:
@@ -1510,8 +1901,6 @@ mw_dbtns:
     mov dh, [mw_grey]
     mov al, 1
     shl al, cl
-    cmp word [bx], MW_PARK
-    je .next
     cmp byte [mw_greyok], 0
     je .draw
     mov ah, dh
@@ -1540,3 +1929,117 @@ mw_dbtns:
     mov byte [mw_greyok], 1
 .out:
     ret
+
+; =============================================================================
+; mw_tpaint - a TRANSPORT DISK, os88ui's OWN painter (SPEC.md 13.8.10): the
+; layout's disk (tools/os88mwart.py) in 16-wide tiles, each one
+; OSAPI_ICON_DRAW of mask = the disk and data = its ring and the glyph - so
+; the metal round it is never touched. Pressed: the selection's pen; greyed:
+; the glyph a checkerboard. In: AX = 0..2, BX -> the screen rect, DI = the
+; resolved flags; the lock held. Keeps every register.
+; =============================================================================
+mw_tpaint:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push es
+    push ds
+    pop es
+    mov bp, ax                          ; BP = the disk
+    xor ax, ax
+    test di, OS88UI_DIS
+    jz .nd
+    mov ax, 0xAAAA
+.nd:
+    mov [mw_tdim], ax
+    mov si, (R_FIELD << 8) | R_INK
+    test di, OS88UI_DOWN
+    jz .pn
+    mov si, (R_SEL << 8) | R_SELINK
+.pn:
+    call mw_pen2
+    mov [mw_tpen], ax
+    mov cx, [bx]                        ; CX, DX = its corner
+    mov dx, [bx+2]
+    mov al, [mw_lay]
+    mov ah, 3
+    mul ah
+    add ax, bp
+    shl ax, 1
+    mov bx, ax
+    mov bx, [mw_gtab + bx]              ; BX = the glyph's tile rows
+    mov al, [mw_lay]
+    xor ah, ah
+    shl ax, 1
+    mov si, ax
+    mov si, [mw_dtab + si]              ; SI = the disk's tiles
+    cld
+    lodsb
+    xor ah, ah
+    mov bp, ax                          ; BP = how many
+.tile:
+    push cx
+    push dx
+    lodsb                               ; the tile's place in the disk
+    xor ah, ah
+    add cx, ax
+    lodsb
+    add dx, ax
+    lodsb                               ; ...and its rows
+    mov di, mw_icr
+    mov byte [di], 1
+    mov [di+1], al
+    inc di
+    inc di
+    push cx
+    mov cl, al
+    xor ch, ch
+    push cx
+    rep movsw                           ; the MASK: the disk
+    pop cx
+.row:
+    lodsw                               ; the DATA: the ring...
+    push dx
+    mov dx, [bx]                        ; ...and the glyph
+    inc bx
+    inc bx
+    cmp word [mw_tdim], 0
+    je .lit
+    and dx, [mw_tdim]                   ; greyed: every other pixel, the
+    rol word [mw_tdim], 1               ; next row the others
+.lit:
+    or ax, dx
+    pop dx
+    stosw
+    loop .row
+    pop cx
+    push si
+    push bx
+    mov ax, [mw_tpen]
+    call OSAPI_ICON_PEN
+    mov si, mw_icr
+    call OSAPI_ICON_DRAW
+    pop bx
+    pop si
+    pop dx
+    pop cx
+    dec bp
+    jnz .tile
+    pop es
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
+mw_dtab:    dw mwa_disk_F, mwa_disk_M, mwa_disk_C
+mw_gtab:    dw mwa_gprev_F, mwa_gplay_F, mwa_gnext_F
+            dw mwa_gprev_M, mwa_gplay_M, mwa_gnext_M
+            dw mwa_gprev_C, mwa_gplay_C, mwa_gnext_C

@@ -31,16 +31,15 @@ mw_it_prev:  db 'Previous Page', 0
 mw_it_next:  db 'Next Page', 0
 
 ; --- the buttons: one record, seven controls (muswire.asm, MWB_*) ------------
-mw_b_rew:    db '|<', 0
-mw_b_play:   db '>', 0
-mw_b_fwd:    db '>|', 0
+mw_b_pit:    db 'Play in Tracker', 0
 mw_b_prev:   db '< Prev', 0
 mw_b_next:   db 'Next >', 0
 mw_b_dlc:    db 'Download', 0           ; the compact face's narrower caption
 mw_b_lt:     db '<', 0
 mw_b_gt:     db '>', 0
-mw_lblw:     dw mw_b_rew, mw_b_play, mw_b_fwd, mw_it_dl, mw_it_play, mw_b_prev, mw_b_next
-mw_lblc:     dw mw_b_rew, mw_b_play, mw_b_fwd, mw_b_dlc, mw_it_play, mw_b_lt, mw_b_gt
+; the transport's three are OS88UI_OWN: the entry is the painter (13.8.10)
+mw_lblw:     dw mw_tpaint, mw_tpaint, mw_tpaint, mw_it_dl, mw_b_pit, mw_b_prev, mw_b_next
+mw_lblc:     dw mw_tpaint, mw_tpaint, mw_tpaint, mw_b_dlc, mw_it_play, mw_b_lt, mw_b_gt
 
 ; --- the LCD, the status line and the detail strip ---------------------------
     TOASTSTR mw_s_nonet, 'No network'
@@ -214,6 +213,3 @@ mw_q_new:    db 'new', 0
 mw_q_random: db 'random', 0
 mw_q_genre:  db 'genre', 0
 
-; --- the list's column header, laid out as mw_rowfmt lays a row --------------
-mw_hdrw:     db ' Name                 File          Size  Rating', 0
-mw_hdrc:     db ' Name                                   File          Size  Rating', 0

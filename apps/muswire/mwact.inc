@@ -435,7 +435,7 @@ mw_onclick:
     ja .done
     jmp short .field
 .below:
-    cmp dx, [mw_sy]
+    cmp dx, [mw_dy]                     ; (the strip runs the full width)
     jae .done
     cmp cx, MW_SRCW
     jae .list
@@ -447,9 +447,9 @@ mw_onclick:
     jmp short .bar
 .srow:
     mov ax, dx
-    sub ax, MW_BARH
-    mov bl, MW_RP
-    div bl
+    sub ax, [mw_hy]
+    jb .done
+    div byte [mw_rp]
     xor ah, ah
     cmp ax, [mw_srows]
     jae .done
@@ -461,6 +461,8 @@ mw_onclick:
 .compact:
     cmp dx, MW_CBARH                    ; --- the compact face's band
     jae .list
+    cmp cx, MW_CSTX1                    ; (the disks are the library's, and
+    jb .done                            ; the LCD is not a control)
     cmp cx, MW_CSTX2
     ja .cfield
     call mw_unfocus
@@ -493,8 +495,7 @@ mw_onclick:
 .row:
     mov ax, dx
     sub ax, [mw_ly]
-    mov bl, MW_RP
-    div bl
+    div byte [mw_rp]
     xor ah, ah
     cmp ax, [mw_rows]
     jae .done
