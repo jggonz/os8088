@@ -3873,7 +3873,7 @@ SOAK = [
         needs=("nasm", "unicorn", "pil"),
         wants=("build/voltcga.bin", "build/volt640.bin", "build/voltherc.bin", "build/voltmega.bin")),
     Row("voltphysics", "soak", py("tests/voltphysics.py"), 4.5,
-        "Volt Rally (§145): steering, braking, collision, rocket damage, ordered "
+        "Volt Rally (§145): brake slides, countersteering, a player lap, contact, rockets, ordered "
         "lap gates, eight cars, ramp launches and all seven finishes",
         needs=("nasm", "unicorn"), wants=("build/ferry.vrc", "build/night.vrc", "build/washout.vrc")),
     Row("wireballphysics", "soak", py("tests/wireball.py", "--physics"), 30.0,

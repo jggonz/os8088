@@ -275,22 +275,57 @@ vr_drive:
     mov al,[controls]
     test al,32
     jnz .auto
+    ; A tap can fall on the locked step between two steering inputs.
+    ; Keep the rear loose for that step and the next three, so the
+    ; driver can get back on the throttle before finishing the turn.
+    cmp byte [vr_loose],0
+    je .arm
+    dec byte [vr_loose]
+.arm:
+    mov ah,al
+    and ah,12
+    jz .steer
+    cmp ah,12
+    jne .braking
+    xor ah,ah
+    jmp .steer
+.braking:
+    test al,2
+    jz .steer
+    cmp byte [vr_speed],48
+    jb .steer
+    mov byte [vr_loose],4
+.steer:
     cmp byte [vr_lock],0
     je .turn
     dec byte [vr_lock]
     jmp .pedals
 .turn:
-    test al,12
+    or ah,ah
     jz .pedals
     mov byte [vr_lock],1
+    mov ah,1
     test al,4
-    jz .right
-    dec byte [heading]
-    jmp .wrap
-.right:
-    inc byte [heading]
-.wrap:
+    jz .rotate
+    neg ah
+.rotate:
+    add [heading],ah
     and byte [heading],15
+    ; Slip = nose minus travel, in 1/64 turns. Rotating the body one
+    ; sprite leaves the travel direction unchanged until the tyres bite.
+    cmp byte [vr_loose],0
+    je .catch
+    shl ah,1
+    shl ah,1
+    mov dl,[vr_slip]
+    add [vr_slip],ah
+    or dl,dl
+    jz .pedals
+    xor dl,ah
+    jns .pedals
+.catch:
+    ; Opposite lock catches the rear. Don't kick it out the other way.
+    mov word [vr_drift],0
 .pedals:
     test al,2
     jnz .brake
@@ -369,22 +404,73 @@ vr_drive:
     mov [vr_speed+si],al
 .move:
     mov cl,[vr_speed+si]
-    call vr_vector
-    ; Player tyres shed half of the old velocity each tick.
     or si,si
-    jnz .go
+    jnz .rival
+    cmp word [vr_drift],0
+    je .normal
+    cmp byte [vr_surface],113
+    jae .grip
+    cmp cl,40
+    jb .grip
+    ; With the wheel straight, let any remaining slip run out even
+    ; after the turn-in window closes. New steering then has full grip.
+    mov al,[vr_slip]
+    or al,al
+    jz .normal
+    ; Turn the *velocity* towards the nose by 5.625 degrees per step.
+    ; Limit the gap to two sprites. Project the braked speed onto that
+    ; bearing directly, so a slide can't add speed or stall at the apex.
+    js .left
+    dec al
+    cmp al,8
+    jle .project
+    mov al,8
+    jmp .project
+.left:
+    inc al
+    cmp al,-8
+    jge .project
+    mov al,-8
+.project:
+    mov [vr_slip],al
+    xor bx,bx
+    mov bl,[heading]
+    shl bl,1
+    shl bl,1
+    sub bl,al
+    and bl,63
+    mov al,[vr_slide_sin+bx]
+    imul cl
+    sar ax,1
+    sar ax,1
+    mov dx,ax
+    mov al,[vr_slide_sin+16+bx]
+    imul cl
+    sar ax,1
+    sar ax,1
+    jmp .store
+.rival:
+    call vr_vector
+    jmp .go
+.grip:
+    mov word [vr_drift],0
+.normal:
+    call vr_vector
+    ; At normal grip shed half of the old velocity each tick. This
+    ; also blends out the last of a slide and preserves takeoff inertia.
     or cl,cl
-    jnz .drift
+    jnz .blend
     ; At rest, discard residue. Arithmetic shifts alone keep -1 forever.
     mov [vr_vx],ax
     mov [vr_vy],dx
     ret
-.drift:
+.blend:
     add ax,[vr_vx]
     sar ax,1
-    mov [vr_vx],ax
     add dx,[vr_vy]
     sar dx,1
+.store:
+    mov [vr_vx],ax
     mov [vr_vy],dx
 .go:
     call vr_move
@@ -397,6 +483,7 @@ vr_drive:
     jb .stop
     or byte [sfx],FX_WALL
 .stop:
+    mov word [vr_drift],0
     mov word [vr_vx],0
     mov word [vr_vy],0
 .done:
@@ -596,6 +683,7 @@ vr_combat:
     cmp byte [vr_speed],8
     jbe .next
     mov byte [vr_speed],8
+    mov word [vr_drift],0
     jmp .next
 .slow_ai:
     cmp al,8
@@ -619,6 +707,13 @@ vr_touch:
 .ret:
     ret
 
+; round(64 * sin(2*pi*i/64)), plus one quarter for cosine. Two
+; shifts return the product with 4.4 speed to 8.8 displacement.
+vr_slide_sin db 0,6,12,19,24,30,36,41,45,49,53,56,59,61,63,64
+             db 64,64,63,61,59,56,53,49,45,41,36,30,24,19,12,6
+             db 0,-6,-12,-19,-24,-30,-36,-41,-45,-49,-53,-56,-59,-61,-63,-64
+             db -64,-64,-63,-61,-59,-56,-53,-49,-45,-41,-36,-30,-24,-19,-12,-6
+             db 0,6,12,19,24,30,36,41,45,49,53,56,59,61,63,64
 vr_sin db 0,6,11,15,16,15,11,6,0,-6,-11,-15,-16,-15,-11,-6,0,6,11,15
 vr_spoke db 0,8,0,8,4,4,12,12
          db 1,7,15,9,3,5,13,11
@@ -653,6 +748,9 @@ vr_surface db 0
 vr_clock db 0
 vr_bump db 0
 vr_lock db 0
+vr_drift:                        ; clear both bytes together on grip recovery
+vr_loose db 0                    ; ticks accepting further rotation
+vr_slip db 0                     ; signed nose lead, -8..8 after grip
 vr_speed times 4 db 0
 vr_next times 4 db 0
 vr_stun times 4 db 0

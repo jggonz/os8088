@@ -600,3 +600,25 @@ from FM. On the Trans Am's second-gear pull, the RMS level in signed
 16-bit sample units was 5,976 under power and 1,370 after lifting.
 The demo kept playing past the 16-bit DMA counter wrap. Physical
 Sound Blaster hardware remains untested.
+
+## Braking into a drift
+
+The old brake took four sixteenths of a pixel per step off the speed.
+The tyres still shed half the old velocity every step, even under braking.
+A car could leave marks yet track almost exactly where its nose pointed.
+
+The player can now break traction by braking into a dry bend at speed.
+The steering, sprites, headlights and rockets keep their sixteen headings.
+A sliding car has 64 possible directions of travel. Each step the tyres
+close the gap to the nose by one of those smaller angles, with a limit
+of two sprite rotations (45 degrees) on the gap. The brake keeps the
+same stopping power. A tap still works between two steering steps and
+the player can go back to power while the car is sideways.
+
+In the [physics check](../tests/voltphysics.py), the Firebird takes
+Ferry Point GT with arrow keys alone. The first bend needs a left
+correction after turning right. The western dogleg links a left slide
+and a right slide. The car crosses the line first on step 301, after
+both jumps, without touching another car, the verge or the rail.
+The 8086 test also checks that a rocket flies along the nose when the
+car is moving diagonally. The old build fails the sideways velocity check.
