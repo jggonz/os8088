@@ -51,6 +51,8 @@
 2 apps/word/word.asm               # staged N=1: entries in its own WDD list
 2 apps/scribe/scribe.asm           # Word's shape, same lineage
 1 apps/thewire/thewire.asm         # Load Program and Add to Disk, one loop
+1 apps/muswire/mwdraw.inc          # the seven: transport, Download.../Play,
+                                   # the page pair - one loop, mw_dbtns
 1 apps/skies/skies.asm             # Fly and Done, ONE call: cs_donebtn joins cs_flybtn.draw
 1 apps/browser/browser.asm         # one call, three toolbar buttons
 1 apps/telnet/telnet.asm           # Connect, with a dynamic caption

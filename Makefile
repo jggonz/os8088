@@ -6605,6 +6605,35 @@ thewiretest: $(BUILD)/thewire360.img $(BUILD)/thewirexms.img $(BUILD)/thewiredat
 	@echo "             build/mseg.o88 is the archive's parted program."
 	@echo "             Run it with: python3 tests/thewire.py"
 
+# MUSWIRETEST: Music Wire's gate disks (SPEC.md 146). The system disk is
+# thewirexms.img's shape - 1.44MB, the whole system - with thewiretest's
+# SYSTEM.CFG (ETHER.DRV and the RAM disk ticked) and WIRE.CFG, which names the
+# fixture's 10.0.2.2:8092; MUSWIRE.O88 sits in SYSTEM/ beside THEWIRE.O88.
+# Music Wire reads only the host and the port from WIRE.CFG - its prefix is
+# always /music/v1/ (146.1) - so the one file serves both packages.
+# TRACKER.O88 goes in APPS/, where the association's fourth rung finds a
+# built-in's program (SPEC.md 54.4.2): Play hands it the downloaded module.
+# muswiredata.img is the scratch B: a download is saved to: MEDIA for the
+# Save chooser to open on (SPEC.md 38.10) and SYSTEM/APPDATA as on every disk.
+$(BUILD)/muswire.img: $(BUILD)/boot.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(SYSROOT) $(COREAPPS) $(SYSDOC) $(SYSLOGO) $(FACES) $(FACELIC) $(BUILD)/wirecfg/SYSTEM.CFG $(BUILD)/wirecfg/WIRE.CFG $(BUILD)/muswire.o88 $(BUILD)/tracker.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--boot $(BUILD)/boot.bin --kernel $(KERNFILE) \
+		$(DRIVERS) $(SYSAPPSARGS) $(SYSROOTARG) $(COREAPPSARGS) $(SYSDOC) $(SYSLOGOARG) $(FACESARG) \
+		$(BUILD)/wirecfg/SYSTEM.CFG SYSTEM/APPDATA:$(BUILD)/wirecfg/WIRE.CFG \
+		SYSTEM:$(BUILD)/muswire.o88 APPS:$(BUILD)/tracker.o88
+
+$(BUILD)/muswiredata.img: tools/os88disk.py Makefile | $(BUILD)
+	python3 tools/os88disk.py -o $@ --size 1440 \
+		--folder MEDIA --folder SYSTEM/APPDATA
+
+.PHONY: muswiretest
+#> [Gate disks] muswiretest :: Music Wire's gate disks, pointed at a fixture proxy
+muswiretest: $(BUILD)/muswire.img $(BUILD)/muswiredata.img
+	@echo "muswiretest: build/muswire.img - ETHER.DRV wanted, MUSWIRE.O88 in"
+	@echo "             SYSTEM/, WIRE.CFG naming 10.0.2.2:8092."
+	@echo "             build/muswiredata.img is the scratch B: it saves to."
+	@echo "             Run it with: python3 tests/muswire.py"
+
 # TELNETTEST: the BBS terminal's gate disks (SPEC.md 70.12), ethertest's shape
 # and for ethertest's reason - the driver is asked for by a SYSTEM.CFG that is
 # ON THE DISK, so the card is up and DHCP has bound before the first paint and
@@ -9915,6 +9944,28 @@ $(BUILD)/thewire.o88: $(BUILD)/thewire.bin tools/os88ovl.py tools/os88pkg.py $(P
 	$(OS88PKGB) $(BUILD)/thewire.trim.bin -o $@ --part $(BUILD)/thewire.mod.bin
 
 $(BUILD)/thewire.mod.bin: $(BUILD)/thewire.o88 ;
+
+# MUSIC WIRE (SPEC.md 146) - The Wire's HTTP client (apps/thewire/wrhttp.inc,
+# included UNCHANGED: 146.1) pointed at /music/v1/ for ProTracker modules.
+# The icon is CONVERTED from the committed design, deterministically, by
+# tools/os88mwicon.py (CLAUDE.md's art rule); STKLST's map is what
+# tests/muswire.py reads the bss offsets from. lz4 like most packages, so
+# LZBPKGS - and with it every LZB package's stamp - is untouched.
+$(BUILD)/mwicon.inc: docs/muswire/design/muswire-icon-16.png tools/os88mwicon.py | $(BUILD)
+	python3 tools/os88mwicon.py $< -o $@
+
+$(BUILD)/muswire.bin: apps/muswire/muswire.asm apps/muswire/mwdraw.inc \
+                      apps/muswire/mwact.inc apps/muswire/mwnet.inc \
+                      apps/muswire/mwtxt.inc apps/thewire/wrhttp.inc \
+                      $(BUILD)/mwicon.inc apps/os88api.inc apps/os88ui.inc \
+                      apps/os88sock.inc apps/os88wseq.inc \
+                      drivers/net/netpkg.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I drivers/net/ -I $(BUILD)/ \
+		-o $@ apps/muswire/muswire.asm
+	@echo "muswire: $(call FILESIZE,$@) bytes"
+
+$(BUILD)/muswire.o88: $(BUILD)/muswire.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $(BUILD)/muswire.bin -o $@
 
 # THE FTP SERVER (SPEC.md 77) - the first
 # thing here that SERVES. Same include set as Telnet's for the same reason:
