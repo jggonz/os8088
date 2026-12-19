@@ -883,9 +883,9 @@
   "sources": [
    "apps/muswire"
   ],
-  "stamped": "3bbbdeec8",
-  "strings": "b6578da7b8ea8fcd",
-  "why": "Manual says the Ram Disk driver stays on after Music Wire closes"
+  "stamped": "e75ad2694",
+  "strings": "3f6b55cb8d5be806",
+  "why": "Music Wire is a Wire app with its own player (SPEC 147.9-147.11): Getting Music Wire, Playing a song, the transport, Space, the player's LCD and messages rewritten; the RAM disk and Play in Tracker gone"
  },
  "NET_DRV": {
   "sources": [
@@ -1414,9 +1414,9 @@
   "sources": [
    "apps/tracker"
   ],
-  "stamped": "e4576a70",
-  "strings": "4e39f41bcd912901",
-  "why": "first stamp: every page written and reviewed for the project guide, 2026-10-17"
+  "stamped": "e75ad2694",
+  "strings": "3995639464126c7a",
+  "why": "the ring stream moved verbatim into trkring/trkstream/trkfeed.inc for Music Wire's player; Tracker's bytes are identical in all seven builds, no user-visible string changed"
  },
  "TURKISH_MID": {
   "sources": [],
