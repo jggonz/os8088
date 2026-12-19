@@ -188,10 +188,12 @@ Useful in this repo:
   manager. Those two break in ways that only show up as a hang.
 - `claude --permission-mode acceptEdits` if you're tired of approving edits to
   `.inc` files; keep approvals on for `Bash` so you see what it boots.
-- Eight project skills live in `.claude/skills/` and Claude Code picks them up
-  automatically: releases, C ports, native game ports, fork reviews, stale PR
-  refreshes, functional checks, colour faces and hardware-style faces. Codex
-  discovers the same sources through `.agents/skills/`. The
+- Project skills in `.claude/skills/` cover releases, C ports, native game
+  ports, fork reviews, stale PR refreshes, functional checks, colour faces
+  and hardware-style faces. For vehicle audio, use
+  [`/engine-sounds`](.claude/skills/engine-sounds/SKILL.md) to render and
+  preview engine sounds. Codex discovers the same sources through
+  `.agents/skills/`. The
   [shared runtime guide](docs/AGENT-SKILLS.md) explains both hosts.
 
 #### Porting a program with the agent
