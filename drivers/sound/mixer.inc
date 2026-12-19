@@ -132,13 +132,8 @@ mix_probe:
 ; Clobbers AX, CX, SI (mix_probe banks them)
 mix_restore:
     push es
-    push ds
-    pop es                      ; the blob's buffer is in OUR segment
-    mov si, mix_lvbuf
-    mov cx, MIX_BLOB
     xor al, al                  ; read
-    call OSAPI_DRV_CFG
-    cmp cx, MIX_BLOB            ; CF = 1 leaves CX = 0: nothing to restore
+    call mix_blob               ; CF = 1 leaves CX = 0: nothing to restore
     jne .out
     xor ax, ax                  ; AL = the channel
 .next:
@@ -268,32 +263,40 @@ mix_keep:
     push cx
     push si
     push es
-    push ds
-    pop es                      ; the blob's buffer is in OUR segment
     cbw                         ; AL < MIX_NCHAN: AH = 0
     xchg bx, ax
     add bx, bx                  ; BX = the pair's offset past the pin
-    mov si, mix_lvbuf
     push cx
-    mov cx, MIX_BLOB
-    xor al, al                  ; read, so the pin and the other pairs are
-    call OSAPI_DRV_CFG          ; written back exactly as the kernel has them
-    cmp cx, MIX_BLOB
-    pop cx
+    xor al, al
+    call mix_blob               ; read, so the pin and the other pairs are
+    pop cx                      ; written back exactly as the kernel has them
     jne .out
     or cl, 80h                  ; saved
     cmp cx, [si+bx+1]
     je .out
     mov [si+bx+1], cx
-    mov cx, MIX_BLOB
     mov al, 1                   ; write: SYSTEM.CFG is owed it, paid at the
-    call OSAPI_DRV_CFG          ; panel's close, Restart or Shut Down (31.8)
+    call mix_blob               ; panel's close, Restart or Shut Down (31.8)
 .out:
     pop es
     pop si
     pop cx
     pop bx
     xor ax, ax
+    ret
+
+; mix_blob - the sound row's blob through OSAPI_DRV_CFG, staged in mix_lvbuf
+; (OUR segment): AL = 0 read, 1 write. out: ES = DS, SI = mix_lvbuf; ZF = 1
+; the kernel moved it WHOLE
+; (CX = MIX_BLOB - a refusal leaves CX = 0, a kernel too old for the levels
+; less). AX, CX spent. Resident: mix_keep's, and mix_restore's at the attach
+mix_blob:
+    push ds
+    pop es
+    mov si, mix_lvbuf
+    mov cx, MIX_BLOB
+    call OSAPI_DRV_CFG
+    cmp cx, MIX_BLOB
     ret
 
 ; mix_put - AL = channel, CL/CH = left/right 0..100: the registers alone.

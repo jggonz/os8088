@@ -9486,7 +9486,7 @@ SOAK = [
         "swapped into A: (QMP change) the file is HELD - the toast, and the "
         "status line under Restore... turns into a blue bar (CWV_BAK); "
         "with the system disk back, Restore... writes A:\\SYSTEM.CFG byte "
-        "for byte and the machine restarts. Red without cp_bk_show's "
+        "for byte and the machine restarts. Red without cp_bk_done's "
         "CWV_BAK call (0 blue pixels). Measured 13s",
         needs=("qemu", "mtools"), wants=("build/os8088.img",)),
     Row("cpbakwidemega", "soak", py("tests/cpbakwide.py", "--mega"), 40.0,

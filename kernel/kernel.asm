@@ -656,6 +656,20 @@ TOAST_MAX   equ 24
     call KERNEL_SEG:mega_csdata ; ...made the image's DATA segment (mega.inc)
  %endif
 %endmacro
+; CP_ESIMG - ES = the image's data segment, in CTRL.DRV: `PUSH_CSDATA / pop
+; es`, the same two bytes, on every build but kern_mega, where it is `call
+; cp_esimg` (ctrl.inc, in the settings core so that either load has it) -
+; three bytes against seven, every register and FLAGS kept. The settings
+; core's sites are what it is for: that core is read PLAIN, a sector at a
+; time, on every desktop gesture (SPEC.md 2.8.7)
+%macro CP_ESIMG 0
+ %ifdef KERN_MEGA
+    call cp_esimg
+ %else
+    PUSH_CSDATA
+    pop es
+ %endif
+%endmacro
 %macro CSDO 1+
  %ifdef CSDO_OPEN
   %error "CSDO inside CSDO_ON: DS is the image's already - drop the CSDO"

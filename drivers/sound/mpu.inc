@@ -70,28 +70,21 @@ mpu_probe:
     je .next                        ; an empty port: nothing written
     call mpu_alone                  ; ...and a port that is somebody else's:
     jc .next                        ; nothing written either (SPEC.md 34.13.1)
+    mov ah, 2                       ; two RESETs at most (AH: the waits and
+.rst:                               ; the ACK spend AL alone)
     call mpu_waitw
     jc .next
     mov al, 0xFF                    ; RESET...
     out dx, al
     call mpu_ack                    ; ...answered by an ACK, or it is not one
     jnc .uart                       ; - UNLESS IT WAS IN UART MODE: a real
-    call mpu_waitw                  ; MPU-401 leaves it on a RESET and does
-    jc .next                        ; not ACK that one, so a second is sent.
-    mov al, 0xFF                    ; Anything that left it so - our own
-    out dx, al                      ; attach before a reload that DOS mode's
-    call mpu_ack                    ; suspend made (SPEC.md 51.11), a DOS
-    jc .next                        ; program, a warm boot - lost the module
-.uart:                              ; until a second reload (34.13.3)
-    call mpu_waitw
-    jc .next
-    mov al, 0x3F                    ; UART mode. Some clones ACK it and some
-    out dx, al                      ; do not, so the ACK is drained if it
-    call mpu_ack                    ; comes and not required
-    dec dx
-    mov [mpu_base], dx
-    clc
-    jmp short .out
+    dec ah                          ; MPU-401 leaves it on a RESET and does
+    jnz .rst                        ; not ACK that one, so a second is sent.
+                                    ; Anything that left it so - our own
+                                    ; attach before a reload that DOS mode's
+                                    ; suspend made (SPEC.md 51.11), a DOS
+                                    ; program, a warm boot - lost the module
+                                    ; until a second reload (34.13.3)
 .next:
     add si, 2
     loop .base
@@ -103,6 +96,16 @@ mpu_probe:
     pop cx
     pop ax
     ret
+.uart:
+    call mpu_waitw
+    jc .next
+    mov al, 0x3F                    ; UART mode. Some clones ACK it and some
+    out dx, al                      ; do not, so the ACK is drained if it
+    call mpu_ack                    ; comes and not required
+    dec dx
+    mov [mpu_base], dx
+    clc
+    jmp short .out
 
 ; -----------------------------------------------------------------------------
 ; mpu_alone - DX = a candidate's status port, AL = what it just read. CF=0

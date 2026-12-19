@@ -5405,8 +5405,7 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
     push si
     push di
     push es
-    PUSH_CSDATA
-    pop es
+    CP_ESIMG                    ; (CFG_SAVE is CTRL.DRV's alone)
     cld
     mov si, %1 %+ _sig
     mov di, %1 %+ _buf
@@ -5498,8 +5497,7 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
     call %1 %+ _ser             ; small and a partial one is a bug waiting for
                                 ; the next format change. CX = its length
 
-    PUSH_CSDATA
-    pop es                      ; the buffer is the image's, and this is where
+    CP_ESIMG                    ; the buffer is the image's, and this is where
     mov bx, %1 %+ _buf          ; dskw_write_sys reads it from
 %ifdef OS88_SHORTCUTS
     call sc_m_ser               ; ...unless there are desktop SHORTCUTS: then

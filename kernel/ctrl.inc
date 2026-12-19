@@ -3791,10 +3791,36 @@ cp_krecti:
     pop bx                      ; BX -> the four words
     lea ax, [bx+8]
     push ax                     ; ...and the real return is past them
+cp_krectb:                      ; (cp_btni's entry: BX -> the words already)
     mov ax, [cs:bx]
     mov dx, [cs:bx+2]
     mov cx, [cs:bx+4]
     mov bx, [cs:bx+6]           ; ...and FALLS INTO cp_krect
+
+; CPBTN l, t, r, b, label, id - a WHOLE button painter whose rect and label
+; are constants: `call cp_btni` and eleven bytes after it, for the
+; kentm_bp / CPKRECT / CPSTAGE / `mov al, id` / `jmp cp_btfill` that five
+; painters spelt out (25 bytes each). It is the painter's LAST instruction:
+; cp_btni never returns to it - it pops the address of the fields, banks
+; the painter's caller's registers and ends in cp_btfill's kretm_bp, which
+; returns to that caller. Same registers into cp_btfill as the spelt-out
+; form: BX = os88ui_krect, SI = the staged label, AL = the id (AH is
+; nobody's: os88ui_kbtn's kernel arm takes BX, SI and DI)
+%macro CPBTN 6
+    call cp_btni
+    dw %1, %2, %3, %4, %5
+    db %6
+%endmacro
+cp_btni:
+    ; STKBALANCE-OK: the call is the painter's tail - this pops its return (the fields' address) and kretm_bp returns to the painter's caller
+    pop bx                      ; BX -> l, t, r, b, the label, the id
+    call kentm_bp
+    push word [cs:bx+10]        ; the id, past the krect below
+    mov si, [cs:bx+8]
+    call cp_stage               ; SI = the label, staged (BX kept)
+    call cp_krectb              ; BX = os88ui_krect
+    pop ax                      ; AL = the id
+    jmp cp_btfill
 %else
 %macro CPKRECT 4
     mov ax, %1
@@ -3951,12 +3977,8 @@ cp_thm_paint:
 ; the only honest test is doing the thing. The press does it and says so with
 ; the toast the panel's own load refusal already uses.
 ; -----------------------------------------------------------------------------
-cp_thm_btn:
-    call kentm_bp
-    CPKRECT CPH_BTX, CPH_BTY, CPH_BTX + CPH_BTW - 1, CPH_BTY + CPH_BTH - 1 ; BX = os88ui_krect
-    CPSTAGE cp_s_tsave
-    mov al, CPH_CSAVE           ; ...pressed if it is the one down (13.8.3)
-    jmp cp_btfill
+cp_thm_btn:                     ; ...pressed if it is the one down (13.8.3)
+    CPBTN CPH_BTX, CPH_BTY, CPH_BTX + CPH_BTW - 1, CPH_BTY + CPH_BTH - 1, cp_s_tsave, CPH_CSAVE
 
 ; -----------------------------------------------------------------------------
 ; cp_thm_cust_btn - the Customize... button, beside the Color row (SPEC.md
@@ -4599,11 +4621,7 @@ cp_wal_ctls:
 ; cp_wal_btn - the Browse... button, pressed if it is the one down (13.8.3).
 ; Never greyed: whether WALLIMP.O88 is anywhere is a disk question (136.12.3)
 cp_wal_btn:
-    call kentm_bp
-    CPKRECT CPW_BX1, CPW_BY1, CPW_BX2, CPW_BY2 ; BX = os88ui_krect
-    CPSTAGE cp_s_wbrw
-    mov al, CPW_CBRW
-    jmp cp_btfill
+    CPBTN CPW_BX1, CPW_BY1, CPW_BX2, CPW_BY2, cp_s_wbrw, CPW_CBRW
 
 ; cp_wal_live - which radio is the live wallpaper? (SPEC.md 136.8.4)
 ; out: BL = 0 for None, 1..6 for a built-in, 0FFh for a file that is no row
@@ -5751,23 +5769,21 @@ cp_vid_vxlabel:
     shr bl, 1                   ; (BH is still 0)
     mov bl, [cs:bx+vxc_y8tab]
     xor ah, ah                  ; (driver size pass 2: -4)
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1                   ; AX = the width
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1                   ; BX = the height
-    mov ch, 8
-    test cl, VXC_D15
-    jz .c16
-    mov ch, 15
-.c16:
-    test cl, VXC_D16
-    jz .cdone
-    mov ch, 16
-.cdone:
-    mov cl, ch
-    xor ch, ch
+    push cx
+    mov cl, 3
+    shl ax, cl                  ; AX = the width
+    shl bx, cl                  ; BX = the height
+    pop cx
+    and cx, VXC_DMASK           ; CX = the depth field AS a number: 0, 16
+    jnz .dp                     ; (VXC_D16 - 16 bits) or 32 (VXC_D15)
+    mov cl, 8
+.dp:
+    cmp cl, VXC_D15
+    jne .put
+    mov cl, 15
+%if VXC_D16 != 16 || VXC_D15 != 32 || VXC_DMASK != VXC_D16 | VXC_D15
+  %error "cp_vid_vxlabel reads VXC_D16 as the number 16 and VXC_D15 as 32"
+%endif
 .put:
     call .decx                  ; W
     mov ax, bx
@@ -7326,8 +7342,8 @@ cp_flush_x:
     mov [cp_dsave], bl
     push si
     push es
-    PUSH_CSDATA                 ; every line is this image's, out through
-    pop es                      ; ES = CS - set once for both arms (driver
+    CP_ESIMG                    ; every line is this image's, out through
+                                ; ES = CS - set once for both arms (driver
                                 ; size pass 2). The save's verdicts were a
                                 ; resident word table and three resident
                                 ; lines for a message only this image ever
@@ -7411,17 +7427,31 @@ cp_flush_cfg:
 ; -----------------------------------------------------------------------------
 sc_m_say:
     push es
-    PUSH_CSDATA                 ; the IMAGE's data segment (kern_mega)
+%ifdef KERN_MEGA
+    call cp_esimg               ; the IMAGE's data segment (kern_mega)
+    jmp short cp_toast2
+%else
+    PUSH_CSDATA
     jmp short cp_toast1
+%endif
 cp_toast:
     push es
     push ds
 cp_toast1:
     pop es
+cp_toast2:
     push cx
     xor cx, cx                  ; CX = 0: TOAST_TICKS
     KDOOR toast_show
     pop cx
+    pop es
+    ret
+%endif
+%ifdef KERN_MEGA
+; cp_esimg - CP_ESIMG's body (kernel.asm): ES = this image's data segment,
+; through mega_csdata as PUSH_CSDATA does it. Every register and FLAGS kept
+cp_esimg:
+    PUSH_CSDATA
     pop es
     ret
 %endif
@@ -7746,15 +7776,13 @@ cp_snd_row:
 ; place. A pressed state IS a redraw in place, and the ground under it is the
 ; other state of itself (apps/os88ui.inc's OS88UI_FILL note).
 ; -----------------------------------------------------------------------------
-cp_snd_test:
+cp_snd_test:                    ; the Test button, through the shared
+%ifdef KERN_BIG                 ; control (apps/os88ui.inc) like every
+    CPBTN CPS_BTX1, CPS_BTY1, CPS_BTX2, CPS_BTY2, cp_s_stest, 1 ; other button
+%else                           ; in the machine
     call kentm_bp
     CPKRECT CPS_BTX1, CPS_BTY1, CPS_BTX2, CPS_BTY2 ; BX = os88ui_krect
-                                ; the Test button, through the shared
-                                ; control (apps/os88ui.inc) like every
-                                ; other button in the machine
-    CPSTAGE cp_s_stest
-%ifdef KERN_BIG
-    mov al, 1
+    CPSTAGE cp_s_stest          ; ...falling into cp_btfill
 %endif
 ; cp_btfill / cp_btdn - THE SHARED TAIL of the panel's buttons: Set Primary,
 ; Test, Screen Saver, the clock's + and -, and Ports / Back. Entered by a JUMP
@@ -8674,15 +8702,11 @@ cp_drv_boxes:
 ; view. in: DI = pane left, BP = pane top. Registers preserved
 ; -----------------------------------------------------------------------------
 cp_drv_pbtn:
-    call kentm_bp
-    CPKRECT CPD_PBX1, CPD_PBY1, CPD_PBX2, CPD_PBY2
-    CPSTAGE cp_s_dport
     cmp byte [cp_dview], 0
-    je .lab
-    CPSTAGE cp_s_dback
-.lab:
-    mov al, CP_DIDPORT
-    jmp cp_btfill
+    je .port
+    CPBTN CPD_PBX1, CPD_PBY1, CPD_PBX2, CPD_PBY2, cp_s_dback, CP_DIDPORT
+.port:
+    CPBTN CPD_PBX1, CPD_PBY1, CPD_PBX2, CPD_PBY2, cp_s_dport, CP_DIDPORT
 
 ; -----------------------------------------------------------------------------
 ; cp_drv_ctl1 - redraw the ONE control the down state moved to or from

@@ -656,8 +656,7 @@ modc_e_sc:                      ; CPE_SC (SPEC.md 2.8.7): AH = the operation
     push cx
     push di
     push es
-    PUSH_CSDATA
-    pop es
+    CP_ESIMG
     mov di, cps_scr
     mov cx, cps_scre - cps_scr
     xor al, al
@@ -1073,8 +1072,8 @@ sc_m_lnk:
     stosw
     xor al, al
     stosb
-    PUSH_CSDATA                 ; ...and the RECORD in the image, ES = CS from
-    pop es                      ; here to the write (its DATA segment)
+    CP_ESIMG                    ; ...and the RECORD in the image, ES = CS from
+                                ; here to the write (its DATA segment)
     CPOFF cpc_buf + LNK_PATH, di ; the field ZEROED first, AL still 0: the
     mov cx, SC_PATHMAX          ; buffer is the settings file's and never
     rep stosb                   ; cleared, and a byte after the path's NUL is

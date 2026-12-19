@@ -2884,7 +2884,10 @@ plain, as it did before this.
   conventional, and `mod_hi` lifts it after the arming), and moves the
   stream by bytes rather than words: the core is the settings core's read,
   and those are the bytes that would have taken kern_mega's over seven
-  sectors (3,582 of 3,584).
+  sectors (3,582 of 3,584). The mixer's `'SL'` key (§34.15.2) took it to
+  3,587, an eighth sector on every desktop gesture, until `CP_ESIMG`
+  (kernel.asm: ES = the image's data through one `.modc` door,
+  `cp_esimg`, three bytes a site against seven) put it at 3,572.
 - **It runs before `mod_cfix`**, which then fixes the `.cold` words of the
   whole image and not of a packed one. So `modc_unz` far-calls nothing in
   `.cold` on a kernel that slides it; the decoder's API cell is in `.text`.
@@ -76915,6 +76918,15 @@ on the same edition.
 | `CPWIDE.DRV` image, `kern_big` | +46: one `cpw_rtab` row, one layout byte, the description |
 | `CPWIDE.DRV`, the wide page (§31.17.5) | +1,182 (`MODV_SIZE` 30,090 on `kern_big`, 30,110 on `kern_mega`, of 31,744); `CTRL.DRV` +54 for `cp_bk_gate`/`cp_bk_show` (`MODC_SIZE` 19,875 / 20,385) |
 
+The size pass after the merge took the page's CTRL.DRV code back by reading,
+behaviour unchanged: the two buttons are `CPBTN` painters (one painter body,
+`cp_btni`, shared with the Theme, Wallpaper, Sound and Drivers pages'
+buttons), the status line's redraw is written in at `cp_bk_done`'s one exit,
+a file error is worded by `OSAPI_FERR_TEXT`'s own body through the rare door
+rather than a copy of its lookup, and the hit test and the footer check take
+fewer bytes. `kern_big` `MODC_SIZE` 19,880 → 19,790 with the Display page's
+label (§120.28.3) and kern_mega's settings-core door (§2.8.7).
+
 #### 31.17.5 The wide page (`kernel/cpw_bak.inc`)
 
 On the wide face (§135) the Backup page is drawn by `CPWIDE.DRV` itself and
@@ -76959,10 +76971,10 @@ pass:
   nothing, because a dialog is now over it.
 - `CPG_BAK` with AL = 2 asks whether a backup is held, answering AL = 1 or 0.
 
-The dialog's answer (`cp_bk_done`) ends in `cp_bk_show` for every outcome.
-On the compact face that draws `cp_bak_note` at the pane. On the wide face it
-sends `CWV_BAK` (9), whose handler draws the status line when Backup is the
-page showing and the face fits (`cpw_big`).
+The dialog's answer (`cp_bk_done`) ends by drawing the status line again,
+for every outcome. On the compact face that is `cp_bak_note` at the pane. On
+the wide face it sends `CWV_BAK` (9), whose handler draws the status line
+when Backup is the page showing and the face fits (`cpw_big`).
 
 The compact page is unchanged, and it is what kern_small-sized windows, CGA,
 EGA and Hercules show.
