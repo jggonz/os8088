@@ -289,7 +289,14 @@ def main():
                          "repointed, live lists, a live download and Play")
     a = ap.parse_args()
     global SYSIMG
-    if a.live:
+    if a.video:
+        knobs = ("VIDEO=" + a.video,) + (("HERCSEG=0x%X" % HERCSEG,)
+                                         if a.video == "herc" else ())
+        t = os88build.tree(*knobs, targets=(
+            "muswire.img", "muswiredata.img", "muswire.o88")).apply()
+        SYSIMG = t.img("muswire.img")
+        say("tree %s" % t)
+    if a.live:                          # (after --video: its tree's disk)
         img = open(os88build.at(SYSIMG), "rb").read()
         was, now = b"10.0.2.2:%d/wire/\n" % PORT, \
             b"10.0.2.2:%d/wire/\n" % a.live
@@ -298,13 +305,6 @@ def main():
                      "disk's WIRE.CFG")
         SYSIMG = os.path.join(os88qemu.RUNDIR, "muswirelive.img")
         open(SYSIMG, "wb").write(img.replace(was, now))
-    if a.video:
-        knobs = ("VIDEO=" + a.video,) + (("HERCSEG=0x%X" % HERCSEG,)
-                                         if a.video == "herc" else ())
-        t = os88build.tree(*knobs, targets=(
-            "muswire.img", "muswiredata.img", "muswire.o88")).apply()
-        SYSIMG = t.img("muswire.img")
-        say("tree %s" % t)
     fails = []
     t0 = time.time()
 
@@ -401,12 +401,15 @@ def main():
                [rect(k) for k in range(7)]))
         if os.environ.get("MUSWIRE_DEBUG"):
             return
+        if a.video and a.live:
+            live_look(m, a.video, shot, w, got_info, idle, lcdmsg, settle)
+            return
         if a.video:
             look(m, a.video, shot, w, b, got_info, srv, settle)
             return
         if a.live:
             live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle,
-                 no)
+                 no, ww)
             return
         p = srv.paths()
         say("host saw: %s" % p[:3])
@@ -669,19 +672,42 @@ def look(m, kind, shot, w, b, got_info, srv, settle):
     shot("%s-3-search" % kind)
 
 
-def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no):
+def live_fetched(m, w, got_info, idle, lcdmsg, settle, what, secs=60):
+    """Wait out a live fetch: started, then settled with its first song's
+    MWI1 (or an empty page)."""
+    os88qemu.acted(m, lambda: w("mw_pages") == 0 or not idle(), secs=5,
+                   what=what + " starting")
+    ok = os88qemu.acted(m, lambda: idle() and w("mw_pages") != 0
+                        and (w("mw_n") == 0 or got_info()), secs=secs,
+                        what=what)
+    settle(m)
+    say("%s: %d songs, page %d of %d, LCD %r" % (what, w("mw_n"),
+        w("mw_page"), w("mw_pages"), lcdmsg()))
+    return ok
+
+
+def live_look(m, kind, shot, w, got_info, idle, lcdmsg, settle):
+    """--video KIND --live PORT: the adapter's face on the REAL proxy's
+    answers - the first list, a song, and a search."""
+    shot("%s-1-list" % kind)
+    m.key("down")
+    os88qemu.acted(m, lambda: w("mw_sel") == 1 and got_info(), secs=30,
+                   what="song 2")
+    settle(m)
+    shot("%s-2-song" % kind)
+    m.key("tab")
+    for ch in "space":
+        m.key(ch)
+    m.key("ret")
+    live_fetched(m, w, got_info, idle, lcdmsg, settle, "the search")
+    shot("%s-3-search" % kind)
+
+
+def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no, ww):
     """--live: the real proxy's answers, photographed - and one real
     download, whose MWI1 size is the archive's rounded figure (146.4)."""
     def fetched(what, secs=60):
-        os88qemu.acted(m, lambda: w("mw_pages") == 0 or not idle(), secs=5,
-                       what=what + " starting")
-        ok = os88qemu.acted(m, lambda: idle() and w("mw_pages") != 0
-                            and (w("mw_n") == 0 or got_info()), secs=secs,
-                            what=what)
-        settle(m)
-        say("%s: %d songs, page %d of %d, LCD %r" % (what, w("mw_n"),
-            w("mw_page"), w("mw_pages"), lcdmsg()))
-        return ok
+        return live_fetched(m, w, got_info, idle, lcdmsg, settle, what, secs)
     say("live Top Downloads: %d songs, page %d of %d"
         % (w("mw_n"), w("mw_page"), w("mw_pages")))
     shot("live-1-tophits")
@@ -705,6 +731,11 @@ def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no):
     if not save_to_b(m, mo, press, shot, no):
         return
     os88qemu.acted(m, lambda: b("mw_dl")[0] == 1, secs=10, what="the get")
+    os88qemu.acted(m, lambda: b("mw_dl")[0] == 0
+                   or int.from_bytes(b("wr_got", 4), "little") >= 0x8000,
+                   secs=60,
+                   what="the download under way")
+    shot("live-5a-downloading")
     os88qemu.acted(m, lambda: b("mw_dl")[0] == 0 and idle(), secs=240,
                    what="the live download")
     settle(m)
@@ -719,6 +750,17 @@ def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no):
                    secs=30, what="Tracker")
     settle(m)
     shot("live-6-tracker")
+    trs = [s for s in dispcp.win_list(m, S)
+           if thewire.win_title(m, s).startswith("Tracker")]
+    if trs:
+        m.hmp("sendkey esc")
+        close_win(m, mo, trs[0], settle)
+    raise_win(m, mo, ww, w)
+    mo.click(*srcrow(m, mo, w, b, ROW_LIB))
+    os88qemu.acted(m, lambda: b("mw_lib")[0] == 1 and w("mw_n") >= 1,
+                   secs=15, what="the library")
+    settle(m)
+    shot("live-7-library")
 
 
 def launch(m, mo, settle):
