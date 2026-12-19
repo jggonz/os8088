@@ -492,6 +492,8 @@ mw_dlask:
     mov cx, 31
     call mw_fput
     mov byte [di], 0
+    call mw_tolib                       ; the chooser opens where the
+                                        ; library is (CF: where it stands)
     mov al, FDLG_SAVE
     mov bx, [wr_win]
     mov di, mw_saved
@@ -855,23 +857,7 @@ mw_libscan:
     call OSAPI_FILE_HERE                ; where we stand, put back after
     push dx
     push bx
-    cmp byte [mw_libok], 0
-    jne .there
-    xor dx, dx                          ; --- before any download: MEDIA/ at
-    call OSAPI_FILE_GOTO_QM             ; this volume's root
-    jc .home
-    mov si, mw_d_media
-    call mw_dive
-    jc .home
-    call OSAPI_FILE_HERE
-    mov [mw_libdir], dx
-    mov [mw_libvol], bl
-    mov byte [mw_libok], 1
-    jmp short .scan
-.there:
-    mov dx, [mw_libdir]
-    mov bl, [mw_libvol]
-    call OSAPI_FILE_GOTO_QM
+    call mw_tolib
     jc .home
 .scan:
     xor cx, cx                          ; FIND_SEQ's token
@@ -961,6 +947,32 @@ mw_libscan:
 .busy:
     mov si, mw_r_busy
     jmp mw_toast
+
+; --- mw_tolib - into the library's folder: the one the last download went
+; to, or before any, MEDIA/ at this volume's root - which it then IS, so the
+; first Save chooser and the first listing agree (146.7). CF = 1 = none -----
+mw_tolib:
+    call wr_sv
+    cmp byte [mw_libok], 0
+    jne .there
+    call OSAPI_FILE_HERE                ; BL = this volume
+    xor dx, dx
+    call OSAPI_FILE_GOTO_QM             ; its root
+    jc .out
+    mov si, mw_d_media
+    call mw_dive
+    jc .out
+    call OSAPI_FILE_HERE
+    mov [mw_libdir], dx
+    mov [mw_libvol], bl
+    mov byte [mw_libok], 1
+    jmp short .out
+.there:
+    mov dx, [mw_libdir]
+    mov bl, [mw_libvol]
+    call OSAPI_FILE_GOTO_QM
+.out:
+    ret
 
 ; --- mw_dive - into the folder named at DS:SI. CF = 1 = no such folder -------
 mw_dive:

@@ -276814,15 +276814,23 @@ Title `Music Wire`. Three faces, chosen from the content box as `retro-face`
 picks them (the adapter's bits per pixel decide the palette, the box decides
 the layout):
 
-- **wide** (VGA 640x480, VESA, Hercules 720x348): the metal bar with the
-  three transport buttons, the LCD lozenge and the search field; the source
-  list (STORE, GENRES, LIBRARY); the striped song list with `Name`, `File`,
-  `Rating`; the detail strip; the status line with the page buttons.
-- **mid** (EGA 640x350): the wide face with fewer list rows and a two-line
-  detail strip.
-- **compact** (CGA 640x200): no source list - a one-line `Store:` chooser
-  beside the search field; `Name` and `Rating` only; the LCD a one-line
-  inverted bar.
+- **wide** (a content box 360 or more tall: VGA 640x480, VESA): the metal
+  bar with the three transport buttons, the LCD lozenge and the search
+  field; the source list (STORE, GENRES, LIBRARY); the striped song list
+  with `Name`, `File`, `Size`, `Rating`; a three-line detail strip (the
+  title; `by` artist `-` genre; channels `-` size `-` downloads) with
+  Download... and Play; the status line with Prev / Next.
+- **mid** (200 to 359 tall: EGA 640x350 and Hercules 720x348, whose box is
+  as short as EGA's): the wide face with fewer list rows and a two-line
+  strip (title `by` artist; genre `-` channels `-` size).
+- **compact** (under 200: CGA 640x200): no source list and no transport - a
+  one-line `Store:` chooser beside the search field, the LCD a one-line
+  inverted bar at its right; all four columns; the strip's one line (artist
+  `-` channels `-` size) is the status line, which carries Download, Play
+  and the page arrows.
+
+A piece of the strip whose field the song's record leaves empty is dropped
+with its ` - `; nothing is printed as `0` or `?`.
 
 Colour on a 4bpp display (light grey metal, a yellow LCD, white and light-cyan
 stripes, a blue selection); black and white with dithers on a 1bpp one. Every
@@ -276834,7 +276842,8 @@ repaints two rows, a fetch's progress repaints the LCD's bar alone.
 - **Search** (Enter in the field) and a **source-list row** fetch page 1 of
   that list. **Prev / Next** fetch the neighbouring page.
 - **Selecting a song** fetches its `MWI1` and fills the detail strip.
-- **Download...** opens the Save chooser (§38) on `MEDIA/` with the 8.3 name,
+- **Download...** opens the Save chooser (§38) on the library's folder (below)
+  with the 8.3 name,
   then fetches `/get` into a 16KB buffer that the UI task writes out with
   `os88wseq.inc` each time it fills (the archive pause, 146.1) - a module of
   any size up to `MW_MAXGET` reaches the disk in pieces, with an
@@ -276842,8 +276851,10 @@ repaints two rows, a fetch's progress repaints the LCD's bar alone.
 - **Play** opens the downloaded file in Tracker through `OSAPI_PKG_START`'s
   document arm (§21.5.3) - the extension names the program - downloading it
   first, exactly as Download... does, when it has not been yet.
-- **LIBRARY > Downloaded** lists the `.MOD` files in `MEDIA/` of the volume
-  the last download went to; Play opens one.
+- **LIBRARY > Downloaded** lists the `.MOD` files in the library's folder:
+  the folder the last download was saved to, or before any, `MEDIA/` at the
+  root of the volume the package stands on (where it stays if there is
+  none). Play opens one.
 
 ### 146.8 No driver, no network
 
