@@ -1076,8 +1076,7 @@ mw_rowfmt:
     inc di
     jmp short .kdone
 .kput:
-    call wr_sput
-    add di, 5
+    call wr_sput                        ; (five cells: DI is past them)
 .kdone:
     pop si
     add bx, 5 + 2
@@ -1262,9 +1261,9 @@ mw_dsline:
     call mw_iartist
     jmp mw_igenre
 .f3:
-    call mw_ichans                      ; FULL 3: N channels - NNNK - N
-    mov si, mw_s_chans                  ; downloads (mw_ichans leads with
-    call wr_sput                        ; ' - ', dropped below)
+    mov si, mw_s_chans                  ; FULL 3: N channels - NNNK - N
+    call mw_ichans                      ; downloads (mw_ichans leads with
+                                        ; ' - ', dropped below)
     call mw_isize
     mov si, mw_s_dash
     call wr_sput
@@ -1292,9 +1291,9 @@ mw_dsline:
     jmp mw_iartist
 .m2:
     call mw_igenre                      ; MID 2: genre - N ch - NNNK, each
-    call mw_ichans                      ; piece led by ' - ' and the first
-    mov si, mw_s_ch                     ; one's dropped (the downloads are
-    call wr_sput                        ; FULL's third line, and 35 cells
+    mov si, mw_s_ch                     ; piece led by ' - ' and the first
+    call mw_ichans                      ; one's dropped (the downloads are
+                                        ; FULL's third line, and 35 cells
     call mw_isize                       ; do not hold them here)
     ; falls into mw_dropdash
 
@@ -1344,14 +1343,20 @@ mw_igenre:                              ; ' - genre', or nothing
     pop si
     pop cx
     ret
-mw_ichans:                              ; ' - N'
-    push ax
-    push si
-    mov si, mw_s_dash
-    call wr_sput
+mw_ichans:                              ; ' - N' and the suffix at SI -
+    push ax                             ; or nothing: channels 0 is NOT
+    push si                             ; KNOWN (146.3), not a count
     mov al, [es:MW_INFOOFF + MI_CHANS]
     xor ah, ah
+    or ax, ax
+    jz .out
+    mov si, mw_s_dash
+    call wr_sput
     call wr_snum
+    pop si
+    push si
+    call wr_sput
+.out:
     pop si
     pop ax
     ret
@@ -1415,9 +1420,8 @@ mw_dsttext:
     jae .counts
     mov es, [mw_lseg]
     call mw_iartist
-    call mw_ichans
     mov si, mw_s_ch
-    call wr_sput
+    call mw_ichans
     call mw_isize
     jmp short .draw
 .counts:
@@ -1426,17 +1430,16 @@ mw_dsttext:
     mov ax, [mw_n]
     cmp byte [mw_lib], 0
     jne .lib
-    or ax, ax
-    jnz .some
     mov si, mw_s_nosongs
-    jmp short .say
-.some:
-    cmp word [mw_total], 0              ; the whole result's, when known
-    je .n
-    mov ax, [mw_total]
-.n:
+    cmp word [mw_pages], 0              ; no list understood
+    je .say
+    mov si, mw_s_pagec                  ; 'Page P of Q' - the whole result's
+    mov ax, [mw_total]                  ; count first only when it is known
+    or ax, ax                           ; (+10, 0 = not known: 146.3)
+    jz .pg
     call mw_songs
     mov si, mw_s_page
+.pg:
     call wr_sput
     mov ax, [mw_page]
     call wr_snum

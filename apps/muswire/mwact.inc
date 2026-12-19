@@ -81,9 +81,8 @@ mw_may:
     mov si, mw_r_nopage
     cmp byte [mw_lib], 0
     jne .no
-    cmp word [mw_n], 0
-    je .no
-    cmp al, MWB_PREV
+    cmp al, MWB_PREV                    ; (an EMPTY page pages on: N = 0 is not
+                                        ; the end of a result, 146.3)
     jne .next
     cmp word [mw_page], 1
     jbe .no
