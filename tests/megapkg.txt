@@ -103,6 +103,15 @@ apps/browser/browser.asm 1      # THE BROWSER'S ARENAS AS SELECTORS
     # always made ([br_docfar] is [br_docems] OR kern_mega), a line record is
     # an OFFSET now and so cheaper on every kernel, and the regrow/remap sites
     # pay a compare. +366 bytes of image (48,035), +505 of BROWSER.O88 on disk
+apps/muswire/mwplay.inc 1       # MUSIC WIRE'S SONG CLAIM AS SELECTORS
+    # (SPEC.md 147.11): mw_pinit banks CPU_F_PM in [mw_pm]; mw_bclaim then
+    # asks OSAPI_MEM_HUGE HUGE_NOBRIDGE for a run of 64KB selectors (step 8)
+    # in place of a paragraph claim stepped by 0x1000, and mw_pready leaves a
+    # pool block unmarked movable. Music Wire is on NO disk (147.10): The Wire
+    # serves this one build to every kernel, so an arm could never reach a
+    # kern_mega machine, and without the branch the shipped build would step
+    # a selector by paragraphs past the module's first 64KB. 51 bytes of
+    # image and 1 of bss (measured from the listing), of 24,362
 
 # --- trivial: one far call through a code alias -----------------------------
 
