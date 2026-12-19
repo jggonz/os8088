@@ -276863,7 +276863,8 @@ one row of `mw_laytab`: row, column header, detail strip, status line.
 - **mid** (200 to 359 tall: EGA 640x350 and Hercules 720x348, whose box is
   as short as EGA's): the wide face at 12-pixel rows, header 12, a 36-row
   strip of two lines (title `by` artist; genre `-` channels `-` size),
-  status 16.
+  status 16. The headings and the column header are plain caps: the ROM
+  font's double strokes, emboldened in a 12-row band, run together.
 - **compact** (under 200: CGA 640x200): 10-pixel rows and no source list.
   The 14-row band holds three small transport disks, the LCD as one inverted
   pill line, a `Store:` chooser with a drop arrow, and the search field with

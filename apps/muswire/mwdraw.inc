@@ -1018,8 +1018,8 @@ mw_dsrcall:
 .out:
     ret
 
-; --- mw_dsrc - source row DI (visible): ONE band - a heading's bold caps on
-; its grey, or an item's icon and name - and one BLIT1 ------------------------
+; --- mw_dsrc - source row DI (visible): ONE band - a heading's caps on its
+; grey (bold on the wide face), or an item's icon and name - and one BLIT1 -
 mw_dsrc:
     call wr_sv
     cmp byte [mw_hid], 0
@@ -1044,7 +1044,10 @@ mw_dsrc:
     push bx
     cmp al, MSK_HEAD
     jne .item
-    mov byte [mw_bold], 1
+    cmp byte [mw_lay], MWL_FULL         ; bold on the 16-row bands only: at
+    jne .hplain                         ; 12 the ROM's double strokes, made
+    mov byte [mw_bold], 1               ; bolder, run GENRES's R into its legs
+.hplain:
     mov cx, 8
     call mw_btext
     pop bx
@@ -1113,15 +1116,18 @@ mw_dsrc:
 ; =============================================================================
 ; THE SONG LIST - its column header, its rows, its bar
 ; =============================================================================
-; --- mw_dhdr - the header: the four words bold, a divider between columns
-; and a rule under them, one band over the bar's column too
+; --- mw_dhdr - the header: the four words (bold on the wide face), a divider
+; between columns and a rule under them, one band over the bar's column too
 mw_dhdr:
     call wr_sv
     cmp byte [mw_hid], 0
     jne .out
     mov ax, [mw_hh]
     call mw_bnew
+    cmp byte [mw_lay], MWL_FULL         ; bold on the wide face only (mw_dsrc)
+    jne .plain
     mov byte [mw_bold], 1
+.plain:
     sub ax, 8
     shr ax, 1
     mov dx, ax                          ; DX = the words' y

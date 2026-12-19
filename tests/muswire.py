@@ -402,9 +402,11 @@ def main():
         if os.environ.get("MUSWIRE_DEBUG"):
             return
         if a.video and a.live:
+            alone(m, mo, ww, settle)
             live_look(m, a.video, shot, w, got_info, idle, lcdmsg, settle)
             return
         if a.video:
+            alone(m, mo, ww, settle)
             look(m, a.video, shot, w, b, got_info, srv, settle)
             return
         if a.live:
@@ -787,6 +789,42 @@ def launch(m, mo, settle):
     return None
 
 
+def alone(m, mo, ww, settle):
+    """Close every window but Music Wire before a face is photographed: the
+    Disk windows it was launched from peek out past its right edge on CGA,
+    where SPEC.md 11.95 opens them as wide as the display. A click on a
+    title bar where Music Wire does not cover it raises WHATEVER window is
+    topmost there, so the one closed is wm_top's answer after the click, not
+    the window aimed at; a window with no such point is left, and said."""
+    mx, my, mw, mh = dispcp.win_rect(m, S, ww)
+    for _ in range(dispcp.MAX_WIN):
+        pt = None
+        for slot in dispcp.win_list(m, S):
+            if slot == ww:
+                continue
+            x, y, wd, h = dispcp.win_rect(m, S, slot)
+            covered = my <= y + 5 < my + mh
+            lo = max(x + 20, mx + mw + 4) if covered else x + 20
+            if lo <= x + wd - 20:
+                pt = ((lo + x + wd - 20) // 2, y + 5)
+                break
+            say("window %d stays: no title-bar point clear of Music Wire"
+                % slot)
+        if pt is None:
+            break
+        mo.click(*pt)
+        os88qemu.ui_done(m, S, cap=1.0)
+        top = (os88geom.top(m, S) - S("wm_wins")) // dispcp.WIN_SIZE
+        if top == ww:
+            say("the click at %r raised Music Wire" % (pt,))
+            break
+        say("alone: window %d raised at %r, closing it" % (top, pt))
+        close_win(m, mo, top, settle)
+    say("alone: windows now %r" % (dispcp.win_list(m, S),))
+    mo.run("to", str(mx + 40), str(my + mh + 10))   # the pointer off the face
+    settle(m)
+
+
 def raise_win(m, mo, slot, w):
     """Click Music Wire's metal bar left of the transport: a raise and
     nothing else"""
@@ -797,7 +835,7 @@ def raise_win(m, mo, slot, w):
 def close_win(m, mo, slot, settle):
     x, y, wd = dispcp.win_rect(m, S, slot)[:3]
     n = len(dispcp.win_list(m, S))
-    mo.click(x + 6, y + 6)              # the close box, top left
+    mo.click(*os88geom.close_xy(x, y))  # the close box's centre
     os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) < n, secs=8,
                    what="the window closing")
     settle(m)
