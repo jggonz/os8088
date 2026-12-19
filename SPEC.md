@@ -64985,7 +64985,8 @@ SERVICE item, and anything else is a PACKAGE and adds a LINK.
                    +1   1  the cell it would like, 0xFF = the first free
                    +2   1  0 document, 1 package, 2 folder
                    +3   1  'D' (OSAPI_STIK_MARK): a Sticky App row (§110.2) -
-                           KIND must be 1. Anything else is stored as 0
+                           KIND must be 1. 'N' (OSAPI_NET_MARK): a network
+                           row (§146.9), KIND 1. Anything else is stored as 0
                    +4  45  the path BELOW THE ROOT, NUL
                    +49 13  the caption, NUL
                    +62  2  the kernel's - whatever is there is overwritten
@@ -65033,6 +65034,13 @@ validated: both strings are force-terminated and the picture's header is
 stamped `1, 16`, so a hostile record can mislead nobody but its own user.
 A kind above 2 or a volume past `DVOL_MAX` is refused, because those would
 send the open somewhere no code path goes.
+
+**A network record** (+3 = `'N'`, §146.9) is a DRIVER's link: the driver
+calls with DS one paragraph up from its own segment (`OSAPI_SEG` `SEG_SUB`),
+which no fence takes for a driver, so it reaches this package half. The row
+lives on the boot volume, is never written to SYSTEM.CFG (the boot reader
+drops one), is refused quietly when its file is not there, and its remove
+needs no system disk.
 
 **A Sticky App record** (+3 = `'D'`, §110.2) is the same call with three differences
 the settings core makes: an add of a widget that already has a row is an
@@ -276732,16 +276740,26 @@ Three GETs, every parameter ASCII:
 
 `S` is one of `search` (with `q`, the user's text), `genre` (with `q`, a
 genre number from 146.5's table), `tophits`, `topscore`, `featured`, `new`,
-`random`. `P` is the page, from 1. `Q` is encoded by the machine: `A-Z a-z 0-9
-- _ .` as they are, a space as `+`, every other byte `%XX`; at most 24 typed
-characters. Every list is **4-channel-playable `.MOD` files only** - the
-proxy filters, so the machine never lists a song Tracker cannot open.
+`random`. `P` is the page, from 1 (a missing `p` is 1). `Q` is encoded by the
+machine: `A-Z a-z 0-9 - _ .` as they are, a space as `+`, every other byte
+`%XX`; at most 24 typed characters. The proxy drops a byte past `0x7E` (it
+cannot know the code page) and refuses a control byte with `400`.
+
+Every list is **`.MOD` files only**, and as nearly 4-channel as the source
+lets the proxy say: the archive's search and genre pages are asked for
+`format=MOD`, but no HTML page carries a channel count, so a 6CHN or 8CHN
+`.MOD` can reach a list with channels 0. **`/get` is the final filter** - it
+reads the signature at offset 1080 and answers `415` for anything Tracker
+cannot open - and the machine says so in the detail strip rather than
+treating it as a failure of the network.
 
 An error is a status other than 200 with a short `text/plain` body the machine
 does not read: `400` a bad parameter, `404` no such module, `413` a module
 past the proxy's limit (`MW_MAXGET`, 1,048,576 bytes), `415` not a ProTracker
 module, `502`/`504` The Mod Archive failed or timed out, `503` the proxy is
-resting. The machine says `Music Wire did not answer (NNN)` for all of them.
+resting (the Worker's `MUSIC_RESTING` variable, or The Mod Archive answering
+`429`/`503`). The machine says `Music Wire did not answer (NNN)` for all of
+them but `415`.
 
 **Everything off the wire is hostile**, exactly as §92.4 says: every count is
 bounded by the claim it lands in and every text field is clamped to `0x20..0x7E`
@@ -276764,16 +276782,23 @@ HEADER, 16 bytes
 RECORD i, 64 bytes at 16 + 64*i
  +0   4  The Mod Archive's module id
  +4   32 the song's title, ASCII 0x20..0x7E, NUL-padded (<= 31)
- +36  12 the 8.3 name to save it as, upper case, NUL-padded ('ELYSIUM.MOD')
- +48  1  rating 0..10, 0xFF not rated
+ +36  12 the 8.3 name to save it as, upper case, NUL-padded when shorter
+         ('ELYSIUM.MOD'; 'ABCDEFGH.MOD' fills the field and has no NUL)
+ +48  1  rating 0..10, 0xFF not rated or not known
  +49  1  channels, 0 = not known
  +50  2  size in KB, rounded up, 0 = not known
  +52  12 the artist, NUL-padded (<= 11), empty = not known
 ```
 
 The body is exactly `16 + 64*N` bytes and the reader refuses any other length
-with `Music Wire list not understood`. The 8.3 name is unique within one list.
-A title is never empty: the proxy uses the file name when the song has none.
+with `Music Wire list not understood`. The 8.3 name is unique within one list,
+and **the list's name is the one a download is saved under** (146.4's may
+differ when the list had to make one unique). A title is never empty: the
+proxy uses the file name when the song has none.
+
+**`N = 0` is not the end of a result.** The charts are of every format and
+the proxy keeps the archive's page numbering, so a chart page can hold no MOD
+at all while `pages` says there are more: the machine pages on `page < pages`.
 
 ### 146.4 `MWI1` - one song
 
@@ -276783,19 +276808,23 @@ A title is never empty: the proxy uses the file name when the song has none.
  +8   32 title (<= 31)
  +40  24 artist (<= 23), 'Unknown artist' when none is registered
  +64  24 genre (<= 23), empty = none
- +88  12 the 8.3 name, as in the list
- +100 4  size in bytes
+ +88  12 the 8.3 name, NUL-padded when shorter (146.3's, unless the list
+          made it unique)
+ +100 4  size in bytes - the archive's figure in KB times 1024 until the proxy
+          has the module cached, then exact
  +104 4  downloads at The Mod Archive
  +108 1  channels
  +109 1  rating 0..10, 0xFF not rated
- +110 1  flags: bit 0 MI_PLAY (4 channels, ProTracker), bit 1 MI_BIG (past
+ +110 1  flags: bit 0 MI_PLAY (the ARCHIVE says MOD, 4 channels - /get
+          may still answer 415), bit 1 MI_BIG (past
           128KB, Tracker's blob - §45 - may refuse it), bit 2 MI_TOOBIG (past
           MW_MAXGET: /get refuses it)
  +111 1  zero
  +112 4  favourited, count
  +116 12 zero
- +128 128 four lines of 32 characters - the module's song text (its sample
-          names), space-padded, 0x20..0x7E
+ +128 128 four lines of 32 characters - the first four non-blank lines of
+          the module's song text (its sample names), leading spaces kept,
+          space-padded, 0x20..0x7E
 ```
 
 Exactly 256 bytes.
@@ -276869,20 +276898,32 @@ The Wire's zone is §26.7's one driver SERVICE item, and a second is refused by
 design. Music Wire's icon is therefore a **link** (§26.8) - drawn, opened,
 moved and removed by every route a shortcut has - that a **driver** adds:
 
-- `OSAPI_DESK_ITEM` from a published driver with **`AL = 3` adds and `AL = 2`
-  removes a package link** (the record of §26.9.6's package half) instead of
-  the service item. Six bytes of resident kernel: the driver half sends AL 2
-  and 3 down the package half's path.
+- **A driver reaches §26.9.6's PACKAGE half by calling `OSAPI_DESK_ITEM`
+  with DS not its own segment.** The door decides who is calling by the
+  segment the X stub hands it (the caller's DS) against the published
+  drivers' (`osapi_vol_fence`, an identity test), so a driver passes its
+  128-byte link record through an alias ONE PARAGRAPH UP - the same bytes, no
+  driver's segment - asked of `OSAPI_SEG` `SEG_SUB` (on kern_mega a segment is
+  a selector). `AL = 1` adds and `AL = 0` removes, as for a package. The
+  kernel spends nothing on telling the two apart.
 - The record's mark (`+3`) is **`'N'` (`OSAPI_NET_MARK`)**, and CTRL.DRV
   treats an `'N'` row as **the network's**: it is never written to
-  SYSTEM.CFG's shortcuts (the boot reader takes one in as a free row, so a
-  save that caught one brings nothing back); its volume is the BOOT volume
+  SYSTEM.CFG's shortcuts; its volume is the BOOT volume
   whatever the record said; an add whose file is not on the boot volume is
   refused without a word (the 360KB system disk carries no `MUSWIRE.O88`, so
   it gets no icon); an add of a row that is already there is the answer and
-  nothing else. Its remove is by its path's final component.
-- `drivers/wirezone.inc` adds `SYSTEM\MUSWIRE.O88` captioned `Music` after it
-  registers the Wire, and removes it before it withdraws. A driver whose
+  nothing else. Its remove is by its path's final component. The boot
+  reader (`ovl_sc_load`) drops an `'N'` row it finds in a SYSTEM.CFG written
+  by anything else.
+- **The cost.** No resident kernel byte on any kernel. CTRL.DRV's settings
+  core (`MODS_SIZE`) grows 3,424 -> 3,609 bytes, 7 -> 8 sectors, for the
+  mark's add, remove, save and existence arms - read only when a shortcut
+  changes. `ETHER.DRV` and
+  `NET.DRV` carry the 128-byte record (its picture is
+  `docs/muswire/design/muswire-icon-16.png`'s, read off the PNG).
+- `drivers/wirezone.inc` adds `SYSTEM\MUSWIRE.O88` captioned `Music Wire`
+  (`wz_mlink`) after it registers the Wire, and removes it before it
+  withdraws. A driver whose
   service registration was refused (the second network driver) adds nothing.
 
 So the icon appears when a network driver attaches, goes when it detaches,

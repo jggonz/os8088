@@ -1,6 +1,6 @@
 {
  "DRV_VER": {
-  "fingerprint": "2f9fdc22e0080493ee6c6906246dfb4d61c383336e58ae12f32f80ac80e57052",
+  "fingerprint": "8bbb455e8a1575b0e9f5336b394b9f64f3a07f87117d0926fe3a9bfca394f158",
   "version": 14
  },
  "HD_ABI_VER": {
@@ -8,7 +8,7 @@
   "version": 9
  },
  "PKG_FMT": {
-  "fingerprint": "bd320b6899ce55adc001d6c827e77bd56cf9c6f79f3b63ff5914553610f16aae",
+  "fingerprint": "04f076ade84202628c1b674b4dce34cc1d9c95611b38f685e33c390413af5c62",
   "version": 13
  },
  "VX_ABI_VER": {
@@ -2925,6 +2925,34 @@
    "guard": "VX_ABI_VER",
    "reason": "SPEC.md 120.28.2 / 120.3: VX_LEAVE = 18 (vid_cga_equip's hook before every colour BIOS mode set while the image is attached, and kern_mega's FSXF_REAL bracket drop): a native OTI-077 or WD90C3x at 15/16bpp puts its SC11487 DAC back out of HiColor. VX_BK moves 18 -> 19 and VX_NSEL 19 -> 20. Inside the unshipped VX_ABI_VER 8 -> 9 step above, so no further bump: no image or kernel built at 9 has shipped, and an 8 pair is already refused on the attach's AH compare",
    "to": 9
+  },
+  {
+   "fingerprint": "c53b01b3e90353baa86a69e9e7b25319e16e2778699cea77fdf1bda4b5f3a27d",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_DESK_ITEM: a driver's network link (AL 3/2) and OSAPI_NET_MARK, SPEC.md 146.9",
+   "to": 13
+  },
+  {
+   "fingerprint": "73150cef902fe7481d98b7e516474f1d7ea544e42880f81d3e9da2c5fbb06a43",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_DESK_ITEM: a driver's network link (AL 3/2) and OSAPI_NET_MARK, SPEC.md 146.9",
+   "to": 14
+  },
+  {
+   "fingerprint": "04f076ade84202628c1b674b4dce34cc1d9c95611b38f685e33c390413af5c62",
+   "from": 13,
+   "guard": "PKG_FMT",
+   "reason": "OSAPI_NET_MARK: a driver's network link row on the desktop (SPEC.md 146.9)",
+   "to": 13
+  },
+  {
+   "fingerprint": "8bbb455e8a1575b0e9f5336b394b9f64f3a07f87117d0926fe3a9bfca394f158",
+   "from": 14,
+   "guard": "DRV_VER",
+   "reason": "OSAPI_NET_MARK: a driver's network link row on the desktop (SPEC.md 146.9)",
+   "to": 14
   }
  ]
 }
