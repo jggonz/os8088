@@ -89,6 +89,18 @@ MAX_TASKS = os88sym.equates()["MAX_TASKS"]
 MODES = [("cube", 1), ("starfield", 2), ("shapes", 4), ("sea life", 8),
          ("coffee", 16), ("rain", 32), ("wind", 64), ("matrix", 128)]
 
+def full_saver(image):
+    """SPEC.md 79.5.15: the 360KB system disks carry the FIVE-mode SAVER.DRV
+    and this row runs all eight, so it boots a scratch copy of the disk with
+    the full build/saver.drv put back (os88fat.swapped_copy)."""
+    import tempfile
+    import os88fat
+    return os88fat.swapped_copy(image, "SAVER.DRV",
+                                os.path.join(os.path.dirname(os.path.abspath(
+                                    __file__)), "..", "build", "saver.drv"),
+                                tempfile.mkdtemp(prefix="fullsaver"))
+
+
 TICKRATE = 18.2065
 KEEPUP = 17.0       # below this a mode is not getting its frame a tick...
 HALTED = 12.0       # ...and above this the machine was asleep rather than busy.
@@ -229,6 +241,7 @@ def main():
                     help="GUEST seconds a window")
     ap.add_argument("--windows", type=int, default=WINDOWS)
     a = ap.parse_args()
+    a.image = full_saver(a.image)        # SPEC.md 79.5.15: all eight modes
 
     o = offsets()
     bad = 0

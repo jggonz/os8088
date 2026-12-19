@@ -55,6 +55,18 @@ IDLE_SOON = b"\x1c\x00"          # 28 ticks, about a second and a half
 IDLE_NEVER = b"\x00\x40"         # ...and a quarter of an hour
 
 
+def full_saver(image):
+    """SPEC.md 79.5.15: the 360KB system disks carry the FIVE-mode SAVER.DRV
+    and this row runs all eight, so it boots a scratch copy of the disk with
+    the full build/saver.drv put back (os88fat.swapped_copy)."""
+    import tempfile
+    import os88fat
+    return os88fat.swapped_copy(image, "SAVER.DRV",
+                                os.path.join(os.path.dirname(os.path.abspath(
+                                    __file__)), "..", "build", "saver.drv"),
+                                tempfile.mkdtemp(prefix="fullsaver"))
+
+
 PLANAR = False                   # set once in main(), off the card's own type
 VGA_BASE = 0xA0000
 _NZ = bytes([0] + [1] * 255)     # bytes.translate: any non-zero byte -> 1
@@ -197,6 +209,7 @@ def main():
                     help="the disk carries SYSTEM/COFFEE.VGA: the coffee mode "
                          "must hold its art in a MOVABLE claim (SPEC.md 79.5.12)")
     a = ap.parse_args()
+    a.image = full_saver(a.image)        # SPEC.md 79.5.15: all eight modes
 
     global PLANAR
     bad = 0

@@ -39,7 +39,11 @@
 ; =============================================================================
 
 SC_FW       equ 320             ; the frame. 320x138 at y = 24 lands at 24..161
+%ifdef SV_NORAIN                ; (the 360KB build's five modes: one column,
+SC_FH       equ 150             ; the window before SPEC.md 79.5.13 - 24..173)
+%else
 SC_FH       equ 138             ; on CGA, whose dock starts at 176 - so wm_fit
+%endif
 SC_X        equ 100             ; never has to clamp it, and a CLAMPED frame
 SC_Y        equ 24              ; would leave every offset below laid out for
                                 ; a window that is not there (SPEC.md 39.7)
@@ -48,25 +52,36 @@ SC_GX       equ 4               ; the check boxes
 SC_LX       equ 22              ; ...and their labels
 SC_R0Y      equ 2
 SC_ROWH     equ 14
+SC_TXDY     equ 2               ; an 8px glyph centred in the 12px box
+%ifdef SV_NORAIN                ; SPEC.md 79.5.15: ONE column of five
+SC_NROW     equ SV_NMODE
+SC_HITW     equ 220             ; how far right of the glyph a click still
+                                ; means the row - the label, and no further
+SC_N0Y      equ 74              ; the two numbers
+%else
 SC_NROW     equ 4               ; ...four to a column, mode = column * 4 + row
 SC_COLX     equ 160             ; ...and the second column this far right
-SC_TXDY     equ 2               ; an 8px glyph centred in the 12px box
 SC_HITW     equ 154             ; how far right of the glyph a click still
                                 ; means the row - the longest label ('Fish
                                 ; and Sea Life', 17 cells), and no further:
                                 ; the second column starts at SC_COLX
-%if SC_HITW > SC_COLX || SC_NROW * 2 != SS_NMODE
+%if SC_HITW > SC_COLX || SC_NROW * 2 != SV_NMODE
  %error "saver: the two columns of check boxes do not fit the modes"
 %endif
 
 SC_N0Y      equ 62              ; the two numbers
+%endif
 SC_NPIT     equ 18
 SC_NHT      equ 14
 SC_FX1      equ 116             ; the field, five columns wide
 SC_FX2      equ 160
 SC_UX       equ 166             ; ...and the unit after it
 
+%ifdef SV_NORAIN
+SC_BY       equ 112             ; the buttons
+%else
 SC_BY       equ 100             ; the buttons
+%endif
 SC_BH       equ 16
 SC_BW       equ 60
 SC_B0X      equ 4               ; Test, apart from the other two on the LEFT:
@@ -260,7 +275,7 @@ sc_paint:
     call sc_check
     pop cx
     inc cx
-    cmp cx, SS_NMODE
+    cmp cx, SV_NMODE
     jb .row
 
     mov dx, bp                  ; --- the two numbers, each label, unit and
@@ -314,17 +329,21 @@ sc_check:
     add bx, bx
     mov si, [bx + sc_labels]    ; (os88ui_glyph keeps every register)
     mov ax, cx
+%ifndef SV_NORAIN
     and al, SC_NROW - 1         ; the row in its column...
+%endif
     mov bl, SC_ROWH
     mul bl
     add ax, SC_R0Y
     mov dx, bp
     add dx, ax                  ; DX = the glyph's top
     push di                     ; ...and the column: the second one is the
+%ifndef SV_NORAIN
     cmp cl, SC_NROW             ; first moved right, so DI carries it
     jb .c0
     add di, SC_COLX
 .c0:
+%endif
 
     mov al, OS88UI_GCHECK
     mov bl, [sc_modes]
@@ -480,12 +499,14 @@ sc_click:
     sub ax, di
     sub ax, SC_GX
     jl .btn
+%ifndef SV_NORAIN
     xor si, si                  ; SI = the column's first mode
     cmp ax, SC_COLX
     jl .col0
     sub ax, SC_COLX
     mov si, SC_NROW
 .col0:
+%endif
     cmp ax, SC_HITW
     jge .btn
     mov ax, dx
@@ -498,7 +519,9 @@ sc_click:
     jae .btn                    ; the gap BETWEEN two rows belongs to neither
     cmp al, SC_NROW
     jae .btn
+%ifndef SV_NORAIN
     add ax, si                  ; AL = the mode (AH is spent)
+%endif
     mov cl, al
     mov bl, 1
     shl bl, cl
@@ -849,16 +872,20 @@ sc_tpl:    dw SC_X, SC_Y, SC_FW, SC_FH, sc_s_title, sc_cls
                ONCLOSE, sc_close, ONMOUSEUP, sc_up, ONDRAG, sc_drag
 sc_s_title: db 'Screen Saver', 0
 
-sc_labels:  dw sc_s_m0, sc_s_m1, sc_s_m2, sc_s_m3, sc_s_m4, sc_s_m5
-            dw sc_s_m6, sc_s_m7
+sc_labels:  dw sc_s_m0, sc_s_m1, sc_s_m2, sc_s_m3, sc_s_m4
+%ifndef SV_NORAIN
+            dw sc_s_m5, sc_s_m6, sc_s_m7
+%endif
 sc_s_m0:    db 'Spinning Cube', 0
 sc_s_m1:    db 'Flying Starfield', 0
 sc_s_m2:    db 'Geometric Shapes', 0
 sc_s_m3:    db 'Fish and Sea Life', 0
 sc_s_m4:    db 'Flying Coffee', 0
+%ifndef SV_NORAIN
 sc_s_m5:    db 'Rain', 0
 sc_s_m6:    db 'Wind and Rain', 0
 sc_s_m7:    db 'Digital Rain', 0
+%endif
 sc_s_every: db 'Change every', 0
 sc_s_secs:  db 'seconds', 0
 sc_s_after: db 'Start after', 0
@@ -873,7 +900,7 @@ sc_btnl:    dw sc_s_ok, sc_s_cancel, sc_s_test
 
 sv_win:     dw 0                ; the settings window, 0 = none. THE GATE that
                                 ; SSV_BUSY answers from (SPEC.md 79.8)
-sc_modes:   db SS_M_ALL         ; the check boxes, seeded at every open
+sc_modes:   db SV_M_ALL         ; the check boxes, seeded at every open
 sc_testing: db 0                ; a Test is running: the session's end owes a
                                 ; post, which is what restores [ss_idle]
 sc_down:    db 0                ; which button is drawn pressed

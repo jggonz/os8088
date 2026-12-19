@@ -159,7 +159,7 @@ class Fat12:
         return body[:size]
 
     # --- the edits ----------------------------------------------------------
-    def add(self, src, name, date=0x5C21):
+    def add(self, src, name, date=0x5C21, attr=0x20):
         body = open(src, "rb").read()
         raw = self.raw11(name)
         if self.find(self.pretty(raw))[2] is not None:
@@ -182,7 +182,7 @@ class Fat12:
             raise ValueError("the root directory of %s is full" % self.path)
         ent = bytearray(32)
         ent[0:11] = raw
-        ent[11] = 0x20                                  # archive
+        ent[11] = attr                                  # archive, by default
         struct.pack_into("<H", ent, 24, date)           # a valid date; time 0
         struct.pack_into("<H", ent, 26, use[0] if need else 0)
         struct.pack_into("<I", ent, 28, len(body))
@@ -202,8 +202,33 @@ class Fat12:
         self.img[o] = 0xE5
         return freed
 
+    def swap(self, name, src):
+        """Replace `name` with the bytes of `src`, keeping its attributes - a
+        driver stays hidden and system, which is how the kernel finds one."""
+        i, o, e = self.find(name)
+        if e is None:
+            raise KeyError("%s is not on %s" % (name, self.path))
+        attr = e[11]
+        self.delete(name)
+        self.add(src, name, attr=attr)
+
     def save(self):
         open(self.path, "wb").write(bytes(self.img))
+
+
+def swapped_copy(image, name, src, where):
+    """A copy of `image` in folder `where` with `name` swapped for `src`
+    (Fat12.swap), or `image` itself when it already carries those bytes.
+    The SAVER rows use it: the 360KB system disks carry the five-mode
+    SAVER.DRV (SPEC.md 79.5.15) and the rows exercise all eight modes."""
+    f = Fat12(image)
+    if f.read(name) == open(src, "rb").read():
+        return image
+    out = os.path.join(where, os.path.basename(image))
+    f.path = out
+    f.swap(name, src)
+    f.save()
+    return out
 
 
 # --- the verbs ---------------------------------------------------------------

@@ -465,6 +465,16 @@ def main():
                 sys360["DOS.O88"] = read(lzb360)
                 break
 
+    # ...and SAVER.DRV is two builds as well: the 360KB system disks carry
+    # the five-mode one, build/sv360/saver.drv (SPEC.md 79.5.15), named by
+    # $(SAVER360) the same way.
+    sv360 = os.path.join(build, "sv360", "saver.drv")
+    if os.path.exists(sv360) and os.path.exists(mk):
+        for ln in open(mk):
+            if ln.startswith("SAVER360 :=") and "sv360/saver.drv" in ln:
+                sys360["SAVER.DRV"] = read(sv360)
+                break
+
     # ...and every file on every image must BE one of them.
     compared = 0
     for img in SYSTEM_IMAGES + DATA_IMAGES:

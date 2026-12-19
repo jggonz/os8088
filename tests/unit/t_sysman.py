@@ -122,7 +122,14 @@ def main():
         for k, name in FOLDERS.items():
             if name:
                 where[k] = folder(fat, name)
+        alts = {}                       # SPEC.md 118.2.4: (folder, name) ->
+        for kind, f, name, size, sm in rows:    # the alternate rows' bytes
+            if f & os88sysman.SCF_ALT:
+                key = (f & ~(os88sysman.SCF_OPT | os88sysman.SCF_ALT), name)
+                alts.setdefault(key, []).append((size, sm))
         for kind, f, name, size, sm in rows:
+            if f & os88sysman.SCF_ALT:
+                continue                # read with its file's own row, below
             opt = f & os88sysman.SCF_OPT
             f &= ~os88sysman.SCF_OPT
             first = where.get(f)
@@ -139,10 +146,12 @@ def main():
                       "fresh install broken")
                 continue
             data = read(fat, hit[0])
-            check(len(data) == size and os88sysman.sums(data) == sm,
+            want = [(size, sm)] + alts.get((f, name), [])
+            check((len(data), os88sysman.sums(data)) in want,
                   "%s's %s is the manifest's, byte for byte" % (img, name),
-                  "os88disk must copy a file as it is given (SPEC.md 118.2.1)",
-                  got=(len(data), os88sysman.sums(data)), want=(size, sm))
+                  "os88disk must copy a file as it is given (SPEC.md 118.2.1),"
+                  " and another build of it is an --alt row (118.2.4)",
+                  got=(len(data), os88sysman.sums(data)), want=want)
         sysf = where.get(1)
         has = sysf is not None and any(
             Fat12.pretty(e[:11]) == "SYSCHECK.O88"
