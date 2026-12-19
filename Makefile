@@ -9990,6 +9990,12 @@ $(BUILD)/muswire.bin: apps/muswire/muswire.asm apps/muswire/mwdraw.inc \
 $(BUILD)/muswire.o88: $(BUILD)/muswire.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(BUILD)/muswire.bin -o $@
 
+# ON NO DISK, BUT BUILT BY `make` (147.10): The Wire serves it, and the web
+# repository's tools/release.py copies build/muswire.o88 into public/wire/pkg/
+# for data/wire.json's MUSWIRE record - so a release's plain `make` has to
+# leave it there.
+all: $(BUILD)/muswire.o88
+
 # THE FTP SERVER (SPEC.md 77) - the first
 # thing here that SERVES. Same include set as Telnet's for the same reason:
 # netpkg.inc is the DRIVER's own ABI header, included by both ends so the two

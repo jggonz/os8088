@@ -959,7 +959,10 @@ def player(c):
     now = c.mine()
     say("11: B plays: Music Wire holds %s" % ([(hex(x.seg), x.para)
                                                for x in now],))
-    if len(now) != len(held):
+    if os88qemu.MEGA:                   # tools/heapmap.py reads the real-
+        say("11: kern_mega - the claim count is not read (its claims are "
+            "selectors above 1MB, not mem_tab rows)")      # mode table
+    elif len(now) != len(held):
         no(">>| left Music Wire with %d claims where A's Play had %d - the "
            "last module was not freed first" % (len(now), len(held)))
     c.shot("11-next")
@@ -1007,10 +1010,12 @@ def player(c):
             or x.seg == bs]
     say("13: held %d claims (%s), after the close %d"
         % (len(held), [(hex(x.seg), x.para) for x in held], len(left)))
-    if bs not in [x.seg for x in held]:
+    if os88qemu.MEGA:
+        say("13: kern_mega - the claims are not read (selectors)")
+    elif bs not in [x.seg for x in held]:
         no("the module's claim %04X is not among Music Wire's %s"
            % (bs, [hex(x.seg) for x in held]))
-    if left:
+    if left and not os88qemu.MEGA:
         no("closing Music Wire left %s" % [(hex(x.seg), x.para, hex(x.own))
                                           for x in left])
     c.ww = launch(m, c.mo, c.settle)
@@ -1025,6 +1030,14 @@ def player(c):
     c.select(2)
     n0 = len(srv.asked)
     c.press(MWB_PLAY)
+    if os88qemu.MEGA:
+        # kern_mega's 16MB holds it: an OSAPI_MEM_HUGE claim above 1MB, as
+        # one run of selectors (147.11 step 3) - so it must PLAY
+        c.playing("Memory song BIG", mems[MEMBIG])
+        c.shot("14-mega-big")
+        if c.gets(n0) != ["/music/v1/get?id=%d" % MEMBIG]:
+            no("BIG's Play asked %s" % c.gets(n0))
+        return
     os88qemu.acted(m, lambda: "memory" in c.lcdmsg() and c.b("mw_dl")[0]
                    == 0, secs=30, what="the refusal")
     c.settle(m)
