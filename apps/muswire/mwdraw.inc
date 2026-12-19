@@ -827,6 +827,10 @@ mw_lcdcomp:
     je .flight
     mov di, mw_lcdu
     mov si, mw_s_dling
+    cmp byte [mw_mem], 0
+    je .dling
+    mov si, mw_s_load                   ; ...or a Play from memory's
+.dling:
     call wr_sput
     mov ax, [wr_got]
     mov dx, [wr_got+2]
@@ -856,7 +860,15 @@ mw_lcdcomp:
     mov si, mw_ttl
     mov di, [wr_msg]                    ; --- a message: the last outcome
     or di, di
-    jnz .r
+    jz .nomsg
+    cmp di, mw_m2lo                     ; Play from memory's refusals: the
+    jb .r                               ; reason on line 1, what to do on 2
+    cmp di, mw_m2hi
+    jae .r
+    mov si, di
+    mov di, mw_s_dlsav
+    ret
+.nomsg:
     mov di, mw_empty
     mov ax, [mw_sel]                    ; --- the selection: its title, and
     cmp ax, [mw_n]                      ; by whom when the list knows
