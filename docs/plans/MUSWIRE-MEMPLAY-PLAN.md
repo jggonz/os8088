@@ -100,8 +100,19 @@ OS memory hand-off or Tracker streaming through HTTPFS.
     (`~/Repos/os8088-mwdesk`, 135 s, 1 failure). Under kern_mega the
     86Box launcher does not boot the row's patched RUNDIR disks, so neither
     the B: image nor the renamed driver is the one the row checks.
-  *XT: not run.* MartyPC has no network card (§72.9), and 86Box cannot be
-  driven with keys or by the row at XT speed.
+  *XT (2026-12-19), the owner on 86Box: IBM XT, 8088 at 4.77 MHz, 640 KB,
+  NE1000 on slirp, Sound Blaster 2.0.* Lists and songs came, but a
+  download stopped part way with `Music Wire stopped answering`. Cause:
+  asked to close, Cloudflare's edge sends its FIN as soon as the body is
+  out and resets the socket about 8.5 s later. The host socket under slirp
+  had the whole module by then, and slirp answers the reset by dropping the
+  guest's connection with the undelivered tail. A fast guest drains in time
+  and a slow one does not. Fixed by asking `Connection: keep-alive`
+  (§147.2): the edge then waits for the machine to close. The row's host now
+  plays the edge, a FIN and then a reset 0.5 s later, and failed 7 lines on
+  the old request (`Music Wire stopped answering` on the 116 KB download)
+  and passes on the new one (143 s). Still open: the owner's rerun on the
+  XT.
 
 ## 3. Verification schedule
 

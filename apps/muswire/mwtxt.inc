@@ -117,11 +117,19 @@ wr_s_toobig: db 'That answer is too big', 0
 wr_s_nodrv   equ mw_s_nonet
 wr_s_badpic  equ wr_s_lost              ; WK_PIC is never asked for here
 
-; --- the request (SPEC.md 147.2 is 92.4's request exactly) -------------------
+; --- the request (SPEC.md 147.2: 92.4's request but for ONE header) ----------
+; **`Connection: keep-alive`, NOT `close`.** Asked to close, Cloudflare's edge
+; sends its FIN the moment the body is out and RESETS the socket ~8.5 s later
+; if we have not closed ours - and under QEMU's and 86Box's libslirp that reset
+; throws away every byte slirp has not yet handed us. An XT drains a module at
+; a few KB a second, so the tail was lost and the LCD said 'Music Wire stopped
+; answering'. Kept alive, the edge waits for US: wr_finish closes the socket at
+; Content-Length, which 147.2 requires of every answer. Still HTTP/1.0, so the
+; body is never chunked.
 wr_s_get:    db 'GET ', 0
 wr_s_http:   db ' HTTP/1.0', 13, 10, 'Host: ', 0
 wr_s_tail:   db 13, 10, 'User-Agent: os8088 Wire 1.0', 13, 10
-             db 'Connection: close', 13, 10, 13, 10, 0
+             db 'Connection: keep-alive', 13, 10, 13, 10, 0
 wr_s_clen:   db 'content-length:', 0            ; matched case-blind
 wr_pfx:      db '/music/v1/', 0         ; ALWAYS (SPEC.md 147.1): WIRE.CFG
                                         ; names the host and the port only

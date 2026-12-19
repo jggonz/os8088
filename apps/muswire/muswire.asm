@@ -221,7 +221,7 @@ WR_HOSTMAX  equ 48
 WR_TAILMAX  equ 112                 ; wr_f_cat: `list?src=topscore&p=65535&q=`
                                     ; is 28 and 24 typed bytes are at most 72
 WR_PATHMAX  equ 16 + WR_TAILMAX     ; '/music/v1/' and the tail
-WR_REQFIX   equ 96                  ; The Wire's three fixed strings, 73
+WR_REQFIX   equ 96                  ; The Wire's three fixed strings, 78
 WR_REQMAX   equ WR_REQFIX + WR_HOSTMAX + WR_PATHMAX
 WR_CHUNK    equ 1024
 WR_HLINE    equ 32

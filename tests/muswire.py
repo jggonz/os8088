@@ -248,6 +248,7 @@ class Server(threading.Thread):
         self.asked = []
         self.broken = set()             # paths answered one byte long
         self.slow = set()               # ...and paths answered 2KB a tenth
+        self.fuse = 0.5                 # hangup(): the edge's reset, shorter
         self.s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         os88qemu.lease_port(PORT)
@@ -296,10 +297,38 @@ class Server(threading.Thread):
                 c.sendall(b"HTTP/1.0 200 OK\r\n"
                           b"Content-Type: application/octet-stream\r\n"
                           b"Content-Length: %d\r\n\r\n" % len(body) + body)
+            self.hangup(c, req)
         except OSError:
             pass
         finally:
             c.close()
+
+    def hangup(self, c, req):
+        """The END the live proxy gives an answer (SPEC.md 147.2): the
+        Cloudflare edge in front of it sends its FIN as soon as the body is
+        out, and RESETS the connection about 8.5 s later if the client has
+        not closed its side - measured against os8088.com. Under QEMU's and
+        86Box's libslirp that reset drops whatever slirp has not yet handed
+        the guest, so a machine slower than the reset loses the module's
+        tail. `Connection: keep-alive` is the answer: the edge keeps the
+        socket open and the machine closes it after Content-Length. This
+        does the same, on a shorter fuse so the gate's fast guest is still
+        slower than it."""
+        if b"\r\nconnection: keep-alive\r\n" in req.lower():
+            c.settimeout(60)
+            while c.recv(4096):         # the machine closes: then we do
+                pass
+            return
+        c.shutdown(socket.SHUT_WR)
+        c.settimeout(self.fuse)
+        try:
+            while c.recv(4096):
+                pass
+            return                      # it closed in time
+        except socket.timeout:
+            pass
+        c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER,
+                     struct.pack("ii", 1, 0))  # the close is a RESET
 
     def paths(self, since=0):
         out = []
@@ -492,6 +521,9 @@ def main():
                 b"GET /music/v1/list?src=tophits&p=1 HTTP/1.0\r\n"
                 b"Host: 10.0.2.2\r\n"):
             no("the request is not 147.2's: %r" % srv.asked[0][:80])
+        elif b"\r\nConnection: keep-alive\r\n" not in srv.asked[0]:
+            no("the request does not ask to be kept alive (147.2): the "
+               "edge's reset would cut a slow machine's module short")
         if w("mw_n") != 40:
             no("[mw_n] is %d after Top Downloads and the list held 40 (LCD "
                "%r)" % (w("mw_n"), lcdmsg()))

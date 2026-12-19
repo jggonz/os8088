@@ -291,3 +291,21 @@ Hercules each loaded B into memory and played it
 (`shots/<kind>-mem-1-loading.png`, `shots/<kind>-mem-2-playing.png`).
 The RAM disk driver itself stays loaded after Music Wire closes, because no
 OS call takes a driver down; the spec and the manual now say so.
+
+**Downloads cut short on the XT.** The owner's first run on an 86Box XT got
+lists and songs, but downloads stopped part way with `Music Wire stopped
+answering`. The live proxy was fine at 2 KB/s with curl, so the next test was
+what the edge does at the END. With `Connection: close` it sends the whole
+348 KB body in half a second, then its FIN, and about 8.5 s later a reset if
+the client has not closed. Through libslirp (QEMU and 86Box both use it) the
+host socket has the whole body long before an XT has read it, and slirp
+answers the reset by dropping the guest's connection with every byte it had
+not yet passed on. Half-closing after the request was tried and fails: the
+edge takes it as a client that gave up and sends nothing. `Connection:
+keep-alive` works: at 5 KB/s the socket stayed established for 72 s and the
+body arrived whole. Music Wire already finishes at `Content-Length`, so the
+request's one header is the whole fix (+2 bytes). The row's host now plays
+the edge: a FIN and a reset 0.5 s later for a request that asks to close.
+Before the fix that host broke the 116 KB download, as on the XT. The
+Wire's own request still asks to close and its archives are bigger. An 860
+KB one was reset 9.5 s in with 560 KB unread.
