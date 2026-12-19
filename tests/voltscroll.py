@@ -61,6 +61,12 @@ def check(package):
     write('controls', 32, 1)
     run('race_init')
     run('scroll_reset')
+    # Exercise the full five-cell field, including its tail after takeoff.
+    for slip, height, label in ((3, 0, b'DRIFT'), (0, 4, b'AIR  '), (0, 0, b'     ')):
+        write('vr_slip', slip, 1)
+        write('altitude', height, 1)
+        run('draw_hud')
+        assert cpu.mem_read(offsets['handling'], 5) == label
     if vga:
         # A four-quarter eastbound move crossing an 8-pixel tile edge.
         # Compare the clipped rows to the source map, independent of the
@@ -106,6 +112,17 @@ def check(package):
             cpu.mem_write(segment*16, band)
             cpu.mem_write(offsets['ferry_seg']+i*2, segment.to_bytes(2,'little'))
         write('course',4,1)
+        # Under power with a steady nose, only the slipping rear should mark.
+        write('controls', 1, 1)
+        write('vr_speed', 64, 1)
+        write('vr_slip', 3, 1)
+        run('tyre_sample')
+        assert word('rubber_x') == word('sx') - 8 and word('rubber_y') == word('sy')
+        run('draw_hud')
+        assert cpu.mem_read(offsets['harbor_handling'], 5) == b'DRIFT'
+        write('vr_slip', 0, 1)
+        run('tyre_sample')
+        assert cpu.mem_read(offsets['rubber_x'] + 2, 2) == bytes(2)
         write('fraction',4)
         for left in (0,199,448):
             for top in (0,55,56,57,183,184,311,312):

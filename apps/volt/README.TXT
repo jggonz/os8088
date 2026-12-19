@@ -11,6 +11,10 @@ Press Enter in the window. Tab selects a circuit. D runs a demo.
 You can still fire rockets while the computer drives.
 Enter opens the garage. Left and Right choose a car. Enter starts.
 Up accelerates, Down brakes, Left and Right steer.
+At speed, tap Down as you turn on dry road. Look for DRIFT in the HUD.
+Get back on Up while sliding. Release the turn to let the tires grip,
+or tap the other direction to catch the slide sooner. Rockets follow
+the nose of the car, even when you are sliding sideways.
 On mono, drive the white car. On VGA, follow the gold pointer.
 If you hit the edge, turn away before accelerating again.
 Space fires forward. Stay on the road and pass the gates in order.
