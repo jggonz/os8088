@@ -309,3 +309,41 @@ the edge: a FIN and a reset 0.5 s later for a request that asks to close.
 Before the fix that host broke the 116 KB download, as on the XT. The
 Wire's own request still asks to close and its archives are bigger. An 860
 KB one was reset 9.5 s in with 560 KB unread.
+
+## 9. A Wire app with its own player (2026-12-19)
+
+**The ask.** The owner, looking at a system disk: "It looks like the disk
+image does not have TRACKER built in. Could we make "Music Wire" a
+downloadable app from "The Wire" instead of baking it into the operating
+system and then upgrade "Music Wire" so that it includes music playback
+built in?" Section 8's RAM disk route depended on both a RAM disk driver
+and Tracker being on the machine, and on the small disks neither is. The
+decisions taken with the owner (SPEC §147.9-147.11,
+`docs/plans/MUSWIRE-PLAYER-PLAN.md`):
+
+1. Music Wire leaves every OS disk and becomes a Wire record.
+2. The desktop network link goes. Without `SYSTEM\MUSWIRE.O88` on the boot
+   volume it names nothing, and The Wire's own shortcut question (§92.17)
+   already makes an icon for a program installed on a hard disk.
+3. Play plays inside Music Wire, with Tracker's replayer.
+4. Section 8's RAM disk route comes out and `RAMDISK.DRV` goes back to
+   main's bytes. The `Connection: keep-alive` fix stays.
+
+**Tracker's code, included rather than copied.** The replayer
+(`trkplay.inc`) was already an include. The ring stream was not: its
+constants, the ring's choice and grant, a half mixed and staged, the close
+with its drain, and the worker's feed pass all lived in `tracker.asm`. They
+were moved, verbatim and in place, into three includes (`trkring.inc`,
+`trkstream.inc`, `trkfeed.inc`). The test was seven builds of Tracker:
+shipped, `PKG_MEGA`, both `TRK_VSH` tables, `TRKLOG`, `TRKDBG` and the
+logging build with every `TTX` switch. Each assembles to the same bytes
+before and after the move. `trk_reloc`'s body became the `MP_REBASE` macro
+for the same reason. `TRK_STREAM_ONLY` leaves out the three routines that
+belong to Tracker's face.
+
+**No speaker.** Tracker's PC-speaker path is the one part that could not
+come along. It plays inside an `FSXF_RATE` bracket that freezes the desktop
+and paints Tracker's own window, so it cannot run beside a network fetch in
+a desktop window. Music Wire plays through a Sound Blaster's background PCM
+stream, and without one Play says so and points at Download.... Tracker
+plays a saved song on the speaker.

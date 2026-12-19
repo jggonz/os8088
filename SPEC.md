@@ -64985,8 +64985,7 @@ SERVICE item, and anything else is a PACKAGE and adds a LINK.
                    +1   1  the cell it would like, 0xFF = the first free
                    +2   1  0 document, 1 package, 2 folder
                    +3   1  'D' (OSAPI_STIK_MARK): a Sticky App row (§110.2) -
-                           KIND must be 1. 'N' (OSAPI_NET_MARK): a network
-                           row (§147.9), KIND 1. Anything else is stored as 0
+                           KIND must be 1. Anything else is stored as 0
                    +4  45  the path BELOW THE ROOT, NUL
                    +49 13  the caption, NUL
                    +62  2  the kernel's - whatever is there is overwritten
@@ -65034,13 +65033,6 @@ validated: both strings are force-terminated and the picture's header is
 stamped `1, 16`, so a hostile record can mislead nobody but its own user.
 A kind above 2 or a volume past `DVOL_MAX` is refused, because those would
 send the open somewhere no code path goes.
-
-**A network record** (+3 = `'N'`, §147.9) is a DRIVER's link: the driver
-calls with DS one paragraph up from its own segment (`OSAPI_SEG` `SEG_SUB`),
-which no fence takes for a driver, so it reaches this package half. The row
-lives on the boot volume, is never written to SYSTEM.CFG (the boot reader
-drops one), is refused quietly when its file is not there, and its remove
-needs no system disk.
 
 **A Sticky App record** (+3 = `'D'`, §110.2) is the same call with three differences
 the settings core makes: an add of a widget that already has a row is an
@@ -124997,30 +124989,7 @@ RDPV_MOUNT  = 3   in   AX = KB wanted; rounded UP to RD_STEPKB
                        CF = 1, AL = RDERR_MEM: rd_kb_max is under the size,
                        and nothing was claimed; or rd_mount's own RDERR_*
 RDPV_MOUNTC = 4   in   CX = KB wanted; otherwise exactly RDPV_MOUNT
-RDPV_UNMOUNT= 5   in   nothing
-                  out  CF = 0: no store is mounted now - the volume is gone
-                       and the store's memory given back (rd_unmount), or
-                       none was mounted to begin with
-                       CF = 1, AL = RDERR_HELD: the store holds a file or a
-                       folder, and nothing changed
 ```
-
-**`RDPV_UNMOUNT` gives back an EMPTY store and refuses any other**, so a
-package can return the memory of a store it mounted for itself (Music Wire's
-Play, §147.11) and can never discard what someone put there. Empty is
-`rd_nfiles` = 0. It is the page's Unmount (`rd_unmount`) behind that test,
-and like `RDPV_MOUNTC` it is called AS THE MACHINE, through `OSAPI_DRV_USE`'s
-`DRVU_CALL`, so an extended store's block is freed by the identity that
-claimed it. It does not touch the setting (`rd_cfg_mark`): the next boot
-mounts what the page says. `RDPV_MAX` is 5; a driver from before answers
-verb 5 CF = 1 and AX = 0, which a caller reads as "it stays mounted".
-`RDERR_HELD` = 8 and `RDERR_NERR` becomes 9. `RDERR_HELD` is only ever an
-answer in `AL`: it never reaches `RDS_ERR`, so the Ram Disk page has no
-string for it and its paint stops at `RDERR_NOIMG` (`RP_NERR`, `page.inc`).
-The verb's body is the page's own Unmount (`rd_sv_unmount`) behind the
-`rd_nfiles` test; `RAMDISK.DRV` paid for it by gathering its non-zero state
-ahead of the settings, so the file's trailing zeros reach back to `rd_loc`
-(4,605 bytes on the disk, nine 512-byte clusters, as before the verb).
 
 **Mount AS THE MACHINE: `RDPV_MOUNTC` through `OSAPI_DRV_USE`'s `DRVU_CALL`.**
 The package door (`OSAPI_DRV_CALL`) keeps the caller's dispatch stamp on
@@ -276882,18 +276851,20 @@ Music Wire is The Wire (§92) for music: a window that searches, browses and
 downloads ProTracker modules from **The Mod Archive** (modarchive.org)
 through a proxy on `os8088.com`, drawn in the manner of a 2004 music store
 (the brushed-metal bar, the LCD lozenge, a source list and a striped song
-list). A downloaded module opens in Tracker (§45) on **Play**.
+list). **Play** plays a song in the window itself, from memory, with
+Tracker's replayer (147.11); **Download...** saves it to a disk. Music Wire
+is a Wire program (147.10): it is on no OS disk.
 
-`docs/plans/MUSWIRE-PLAN.md` holds the stories, the waves and the evidence;
+`docs/plans/MUSWIRE-PLAN.md` and `docs/plans/MUSWIRE-PLAYER-PLAN.md` holds the stories, the waves and the evidence;
 `docs/HOW-MUSWIRE-WAS-BUILT.md` the diary. This section is the contract.
 
 ### 147.1 The parts, and what each owns
 
 ```
- drivers/wirezone.inc        kernel (CTRL.DRV)           apps/muswire/        ../os8088-web
- the Music link record --AL=3--> an 'N' row (26.9.6)  <--  MUSWIRE.O88  <--HTTP-- /music/v1/list
- (ETHER.DRV)                   live while the driver       list, info, get        /music/v1/info
-                               is; never persisted          (The Wire's client)   /music/v1/get --> modarchive.org
+ apps/muswire/                                   ../os8088-web
+ MUSWIRE.O88  <------------- HTTP ------------- /music/v1/list
+   The Wire's client (wrhttp.inc)                /music/v1/info
+   Tracker's replayer and stream (147.11)        /music/v1/get --> modarchive.org
 ```
 
 - **The machine never talks to modarchive.org.** It speaks plain HTTP/1.0 to
@@ -277064,7 +277035,7 @@ one row of `mw_laytab`: row, column header, detail strip, status line.
   0xFF (not rated) draws none. The detail strip runs the full width: the
   32x32 note (`muswire-icon-32.png`, in the title's blue on 4bpp), three
   lines (the title in blue; `by` artist `-` genre; channels `-` size `-`
-  downloads), and Download... and Play in Tracker at its right. The status
+  downloads), and Download... and Play at its right. The status
   line carries < Prev / Next >.
 - **mid** (200 to 359 tall: EGA 640x350 and Hercules 720x348, whose box is
   as short as EGA's): the wide face at 12-pixel rows, header 12, a 36-row
@@ -277110,16 +277081,14 @@ repaint takes 630 ms and a selection change 116 ms.
   `OSAPI_FS_OP` progress bar over the whole transfer.
 - **Download...** is the only action that writes to a disk the user chose.
   It saves and does not play.
-- **Play** opens the song in Tracker through `OSAPI_PKG_START`'s document
-  arm (§21.5.3) - the extension names the program. A song already on a
-  disk (the library's, or the last one Download... saved this session)
-  opens from there; any other song is fetched INTO MEMORY first - a RAM disk Music
-  Wire looks after (147.11) - and Tracker opens it there. Nothing is
-  written to a floppy or a hard disk.
+- **Play** plays the selected song in Music Wire (147.11): fetched into
+  memory, never onto a disk. The transport disks above the LCD are the
+  player's: `|<<` and `>>|` the rows either side, the round `>` play and
+  pause.
 - **LIBRARY > Downloaded** lists the `.MOD` files in the library's folder:
   the folder the last download was saved to, or before any, `MEDIA/` at the
   root of the volume the package stands on (where it stays if there is
-  none). Play opens one.
+  none). Play plays one from there (147.11).
 
 ### 147.8 No driver, no network
 
@@ -277128,133 +277097,141 @@ alert. The window opens with the LCD saying `No network`, the lists empty and
 the buttons grey, and the detail strip says what to do (`Music Wire needs
 ETHER.DRV and a network card. Control Panel > Drivers turns it on.`).
 
-### 147.9 The desktop item - a NETWORK LINK a driver adds
+### 147.9 The desktop item - The Wire's shortcut
 
-The Wire's zone is §26.7's one driver SERVICE item, and a second is refused by
-design. Music Wire's icon is therefore a **link** (§26.8) - drawn, opened,
-moved and removed by every route a shortcut has - that a **driver** adds:
+Music Wire adds no desktop item of its own. Installed from The Wire onto a
+hard disk, it is offered The Wire's `Do you want a shortcut on your
+desktop?` (§92.17), and that link is its icon. On a floppy it is opened from
+the Disk window like any program.
 
-- **A driver reaches §26.9.6's PACKAGE half by calling `OSAPI_DESK_ITEM`
-  with DS not its own segment.** The door decides who is calling by the
-  segment the X stub hands it (the caller's DS) against the published
-  drivers' (`osapi_vol_fence`, an identity test), so a driver passes its
-  128-byte link record through an alias ONE PARAGRAPH UP - the same bytes, no
-  driver's segment - asked of `OSAPI_SEG` `SEG_SUB` (on kern_mega a segment is
-  a selector). `AL = 1` adds and `AL = 0` removes, as for a package. The
-  kernel spends nothing on telling the two apart.
-- The record's mark (`+3`) is **`'N'` (`OSAPI_NET_MARK`)**, and CTRL.DRV
-  treats an `'N'` row as **the network's**: it is never written to
-  SYSTEM.CFG's shortcuts; its volume is the BOOT volume
-  whatever the record said; an add whose file is not on the boot volume is
-  refused without a word (the 360KB system disk carries no `MUSWIRE.O88`, so
-  it gets no icon); an add of a row that is already there is the answer and
-  nothing else. Its remove is by its path's final component. The boot
-  reader (`ovl_sc_load`) drops an `'N'` row it finds in a SYSTEM.CFG written
-  by anything else.
-- **The cost.** No resident kernel byte on any kernel. CTRL.DRV's settings
-  core (`MODS_SIZE`) grows 3,424 -> 3,609 bytes, 7 -> 8 sectors, for the
-  mark's add, remove, save and existence arms - read only when a shortcut
-  changes. `ETHER.DRV`
-  carries the 128-byte record and `wz_mlink` (+124 bytes packed; its picture
-  is `docs/muswire/design/muswire-icon-16.png`'s, read off the PNG).
-- `drivers/wirezone.inc` adds `SYSTEM\MUSWIRE.O88` captioned `Music Wire`
-  (`wz_mlink`) after it registers the Wire, and removes it before it
-  withdraws - **in `ETHER.DRV` only** (`WZ_MUSIC`). `NET.DRV`, the parallel
-  cable, leaves it off: the record took it from 7 to 8 of the 360KB setup
-  disk's 512-byte clusters and left that disk 706 of 706, and the cable's
-  machines are the XTs that boot the 360KB system disk, which has no
-  `MUSWIRE.O88` and so would show no icon anyway. On the cable, open it from
-  the Disk window. A driver whose
-  service registration was refused (the second network driver) adds nothing.
-
-So the icon appears when a network driver attaches, goes when it detaches,
-and costs a machine without one nothing at all.
+(Until 2026-12-19 `ETHER.DRV` added a network link, an `'N'` row through
+`OSAPI_DESK_ITEM`, naming `SYSTEM\MUSWIRE.O88` on the boot volume. Music
+Wire left the system disks (147.10), so the link and `OSAPI_NET_MARK` were
+taken out: `CTRL.DRV` and `ETHER.DRV` are back to their bytes before it.)
 
 ### 147.10 Where it ships
 
-`SYSTEM/MUSWIRE.O88` on the system disks that have room - 720KB, 1.2MB,
-1.44MB, kern_mega's, the live media - and at the root of `network360.img`.
-Not the 360KB system disk (no room, no icon: 147.9), not kern_small (no NIC).
-Its Wire record (§92) is a release-time addition to the website's catalog,
-so a 360KB machine can fetch it there. Run from anywhere but the boot volume's
-`SYSTEM\`, it works the same but gets no desktop link. **Play needs Tracker
-(§45) on a mounted disk**: no system disk carries Tracker. It is on the
-apps disks and is installed to a hard disk, so the document arm finds it
-there, and otherwise refuses with the loader's own message.
+**On The Wire, not on an OS disk.** `MUSWIRE.O88` is a Wire record (§92,
+kind Media, tier 8088): fetched over the network and saved wherever the
+user puts it. No system disk, setup disk, apps disk, live medium or
+`network360.img` carries it, and the installer does not list it. It is
+still a build target (`make` builds `build/muswire.o88`, which the
+website's release copies into its catalog), and the gate disks the tests
+boot (`make muswiretest`) carry it in `SYSTEM\`. Run from anywhere: it finds
+`SYSTEM/APPDATA/WIRE.CFG` on the volume it stands on (147.1) and falls back
+to The Wire's default host. Not kern_small (no NIC). It needs no other
+program: Play is its own (147.11).
 
-### 147.11 Play from memory - a RAM disk Music Wire looks after
+### 147.11 The player - Tracker's replayer, in Music Wire
 
-Tracker opens a document by its volume, folder and name (§21.5.3) and reads
-it into its own claim (§45.3); there is no door through which one package
-hands another a block of memory. So a song played without a download goes
-to the one volume that is memory - `RAMDISK.DRV`'s store (§62.9) - and
-Tracker opens it there, as The Wire's Load Program runs a bundle (§92.14).
+**Play plays the song in Music Wire itself.** The module is fetched from
+`/get` into ONE heap claim sized from the answer's `Content-Length`,
+checked by the replayer's own loader and played from there: no file, no RAM
+disk, no second program, and one copy of the module in memory.
 
-**On Play of a song that is on no disk**, the UI task, in this order:
+**The parts are Tracker's, by inclusion** - never a copy:
 
-1. **The driver.** `RDPV_IDENT`; when it does not answer `RD_SIG`,
-   `OSAPI_DRV_USE` `DRVU_UP` with `DRVC_FILE2` (the RAM disk's row is that
-   class's first, §51.3) and ask again. Still nothing (or a driver from
-   before `RDPV_STATE`): the toast `Needs RAMDISK.DRV` and the LCD
-   `Play needs RAMDISK.DRV` over `Download... saves it`.
-2. **The last one goes.** A song Music Wire put on the store before (its
-   name and volume banked, `[mw_mvol]` not 0xFF) is deleted first - only
-   when `RDPV_STATE` still names that volume as the store, since a volume
-   index can be reused. Tracker holds its own copy by then.
-3. **Room.** `need` = the `MWI1`'s size (an upper bound, 147.4) / 1,024 +
-   1: the KB rounded up with room for the few bytes a body may run past
-   the record's figure. `RDPV_STATE`:
-   - **a store is mounted**: it must have a free directory row (`SI`) and
-     its free KB must cover `need`. If not, and it is the store Music Wire
-     mounted (`[mw_mown]`), `RDPV_UNMOUNT` it - refused while it holds
-     anyone's file - and go on as below once it is gone; otherwise the toast
-     `RAM disk is full` and the LCD `The RAM disk is full` over
-     `Download... saves it`.
-   - **none is mounted**: mount `need` (rounded to `RD_STEPKB`) with
-     `RDPV_MOUNTC` through `DRVU_CALL`, and bank `[mw_mown]` = 1. Before
-     mounting, the largest store (`DX`) must cover it, and on a
-     conventional store (`AH` = `RDL_CONV`) Tracker must still fit beside it:
-     `DX` >= 2 x `need` + `MW_TRKKB`, Tracker's own claims in KB: 62,
-     measured on kern_big with a 30,000-byte module loaded (Tracker held
-     91.5KB - its 42.5KB region, a 19.5KB claim and the module's 29.5KB).
-     Otherwise the toast `Too big for memory` and the LCD `Too big to play
-     from memory` over `Download... saves it`.
-   - **Any refusal from here on**, and a fetch that fails, leaves nothing
-     behind: a store Music Wire mounted and has emptied is unmounted
-     (`RDPV_UNMOUNT`) before the refusal is shown.
-4. **The fetch** is Download's transfer exactly - `/get` in 16KB pieces
-   written by the UI task with `os88wseq.inc`, one `OSAPI_FS_OP` progress
-   bar - into the store's root under the list's 8.3 name, the LCD saying
-   `Loading NNK of MMK`. The instance stands in the store's root while it
-   runs and goes back to the folder it stood in after. A failure deletes
-   what was written and says what Download would.
-5. **Play.** The name and volume are banked as the store's song, the LCD
-   says `Opening NAME` and Tracker is started on it. Play of the same song
-   again opens it from the store without a fetch, while `RDPV_STATE` still
-   names the banked volume as the store; otherwise it is fetched again.
+| what | where | from Tracker as |
+|---|---|---|
+| the loader, validator, replayer and mixer (`mp_*`) | `apps/tracker/trkplay.inc` | included whole, with `TRK_VSH` 2 (Tracker's shipped volume table) |
+| the ring stream's numbers, the ring's choice and grant, a half mixed and staged, the close and its drain | `apps/tracker/trkring.inc`, `trkstream.inc` | moved out of `tracker.asm` verbatim (§45.2, 45.16, 45.18) |
+| the worker's feed pass (`trk_deep`, `trk_feed`, `trk_wake`) | `apps/tracker/trkfeed.inc` | moved likewise |
+| the module's relocation | `MP_REBASE`, a macro at the end of `trkplay.inc` | the body of Tracker's `trk_reloc` |
 
-**The three LCD sentences are two lines**: the reason on the first and
-`Download... saves it` on the second. The compact face's one-line LCD shows
-the second, and the toast says the reason.
+The includer defines `TRK_STREAM_ONLY`, which leaves out what is Tracker's
+face (`trk_restart`, `trk_play` and `mp_cell2txt`), and supplies
+`trk_rate_pick`, `trk_win`, `trk_tobytes`, `trk_s_nomem` and the stream's
+bss. **`build/tracker.bin` is byte-identical before and after** in every
+build (shipped, `PKG_MEGA`, `TRK_VSH` 0 and 1, `TRKLOG`, `TRKDBG`): the
+moved lines are included where they stood.
 
-**Close gives the memory back.** On `W_CLOSE` Music Wire deletes its song
-from the store and, when it mounted the store (`[mw_mown]`), `RDPV_UNMOUNT`s
-it - refused, and so left alone, when anyone else has put a file there. A
-store it did not mount keeps everything but Music Wire's own file. Tracker
-keeps playing what it already read. **The driver itself stays**: when step 1
-brought `RAMDISK.DRV` up, it stays loaded after the close, because
-`OSAPI_DRV_USE` has no verb that takes a driver down. Its image (5,417 bytes
-plus its bss) is held until the user unticks it on the Drivers page or the
-machine restarts. Only the store's memory goes back.
+**Sound needs a background PCM sink** (`OSAPI_SND_CAPS` `SND_CAP_PCM_BG`: a
+Sound Blaster, §34.5). Tracker's PC-speaker path (§45.25) is not included:
+it plays inside an `FSXF_RATE` bracket that freezes the desktop and draws
+Tracker's own face, which a window that is fetching from the network cannot
+do. With no sink Play is refused before anything is fetched: the toast
+`Needs a Sound Blaster` and the LCD `Play needs a Sound Blaster` over
+`Download... saves it` (Tracker plays a saved song on the speaker).
 
-**What it costs.** On a machine whose store is conventional memory the song
-is in memory twice while Music Wire is open - the store and Tracker's claim
-- which is why step 3 asks for twice the room. An XMS store (a 286 or better
-with extended memory and the RAM disk page set to it) costs no conventional
-memory at all. The store's volume appears on the desktop while it is
-mounted, as any RAM disk does.
+**The rate.** XT mode (§45.9) on a tier-0 CPU (`OSAPI_CPU_INFO`): 5,500 Hz,
+the small ring (`TRK_RING_HZ`), Tracker's own XT-mode mixer; 11,000 Hz on a
+286 or better. Never higher: the network shares the machine.
 
-**What it does not do.** Download... is unchanged and is the only way a song
-reaches a disk the user chose; LIBRARY > Downloaded lists disk folders only
-and never the store. Tracker's own play list may name the store's file; once
-Music Wire has deleted it, a repeat of that list reports the file missing.
+**Play of a song in a store list**, the UI task:
+
+1. **What plays now stops and goes**: the stream is closed and
+   `[trk_mixing]` drained (§45.2's handshake, `trk_stream_close`) before the
+   replayer is reset or the claim freed. A transfer in flight is halted.
+2. **Refused before any request**: no network, a transfer of a module
+   already running (`A download is running`, `A song is loading`), no sink (above), and a list
+   record whose size is past `MW_MAXGET` (`Too big for memory`).
+3. **The fetch** is `/get?id=N` as the client's `WK_ARC` kind, its bytes fed
+   one at a time to `wr_afeed`. The FIRST byte is banked and the worker
+   PAUSES (`WW_SIZE`): the UI task claims `Content-Length` bytes - an
+   `OSAPI_MEM_HUGE` claim with `HUGE_NOBRIDGE` in protected mode (kern_mega,
+   one run of 64KB selectors, `CX` = 8), a paragraph claim otherwise - and
+   asks the driver for a ring and gives it back (`trk_ring_probe`, §45.18).
+   Either refused: the claim goes back, the socket is closed, and the LCD
+   says `Too big for memory` over `Download... saves it`. Otherwise the
+   banked byte is stored and the worker resumes. The worker writes the
+   rest straight into the claim through the window `[wr_dseg]`, stepping
+   to the next 64KB window itself (the claim is pinned until it is parsed,
+   so the step is a constant); no more pauses. The LCD says `Loading NNK of
+   MMK` over the song's title, with the bar.
+4. **Loaded**: `mp_load` validates it (§45's thirteen points). Refused: its
+   own sentence (`Not a MOD`, `Truncated file`, `Bad song data`) and the
+   claim goes back. Accepted: the claim is made movable (real-mode kernels,
+   `MP_REBASE`; a pool block moves by its descriptors), the song's length is
+   priced once (`mp_timeat`), and it plays: a ring granted, the pre-roll
+   mixed on the UI task, the ring stream opened (§45.2).
+5. **A failed or abandoned fetch leaves nothing**: the claim is freed and
+   the socket closed.
+
+**Play in LIBRARY > Downloaded** reads the file (`OSAPI_FILE_READ`, its
+size from the folder's listing) into the same kind of claim and goes on at
+step 4; it needs no network.
+
+**The worker is Music Wire's own** (`mw_worker`, restartable): The Wire's
+`wr_worker` loop with Tracker's in front of it. Each pass: `OSAPI_TASK_ALIVE`,
+the tick (`[trk_wtick]`, the feed mixes to the tick edge, §45.16.7), then
+**the feed first** (`trk_feed`), then one step of the HTTP client
+(`wr_nstep`) **only when no stream is open or the ring's lead is at least
+`TRK_LOW`** (two halves), then the LCD's clock. The audio always wins: a
+list or a song's record fetched while a song plays waits while the ring is
+low, and TCP's window holds the server back meanwhile.
+
+**The transport.** `|<<` and `>>|` move the selection a row; while a song
+is loaded (playing or paused) the new row plays. The round `>` is play and
+PAUSE: it pauses a playing song (the stream closed, the replayer parked
+where the mixer got to), resumes a paused one (`mp_start` mode 2, §45.17),
+and with nothing loaded plays the selection. Its glyph is `||` while a song
+plays. **Play** in the strip (and File > Play) plays the selection from the
+top; on the song already loaded it restarts it without a fetch. A song
+plays ONCE (`[mp_endstop]` = 1): at its end the stream drains, the worker
+wakes the UI task, which closes it, and the player stays loaded and
+stopped; `>` plays it again.
+
+**The LCD while a song is loaded**: the title on line 1 (the list record's,
+or the module's own from the library), and on line 2 `Playing M:SS of M:SS`
+or `Paused M:SS of M:SS` - the heard time is the stream's consumed bytes
+over the rate (32-bit, the worker's), the total `mp_timeat`'s - with the bar
+at the heard share. A message (a failed list) takes line 2 until the next
+action. The compact face's one line is `> M:SS` or `|| M:SS` and the title.
+The worker repaints line 2 and the bar once a second, under the lock and
+only when the window can be seen (§20.6 rule 5); every other LCD state is
+drawn as before.
+
+**What else waits.** While a module is being fetched for Play, Download...
+and LIBRARY > Downloaded are refused `A song is loading` (another Play
+halts the fetch and starts its own); lists and songs' records are fetched as before. Download... while a
+song plays is allowed: it is the one socket, and the song is in memory.
+
+**Close gives everything back**: the stream closed and drained, the module's
+claim freed, the socket closed - before `W_CLOSE` returns. The heap after a
+close is the heap before the open.
+
+**What it costs** (measured; `docs/HOW-MUSWIRE-WAS-BUILT.md`): see the build
+diary's player section for `MUSWIRE.O88`'s size before and after, the
+package's bss, and the XT figures. The memory a song takes is its own bytes
+plus the ring (8KB in XT mode, 8 or 16KB at 11kHz, §45.18) and the driver's
+pool while it plays.
