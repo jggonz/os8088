@@ -886,6 +886,54 @@ vx_addpitch:
     ret
 
 ; -----------------------------------------------------------------------------
+; vx_addtab - offer a run of native modes from a table of VXT entries: the
+;             mode number (never 0), then the method tag's index (VX_MT) << 4
+;             | resolution << 2 | depth index; a 0 byte ends the run. Each
+;             goes to [vx_addfn] (vx_addmode, or the ATI's BIOS query in front
+;             of it) with AX = VM_MODE, BX = X, DX = Y, CL = bpp: the
+;             registers a hand-written `mov ax / mov bx / mov dx / mov cl /
+;             call vx_addmode` passed, so the BIOS calls that follow a run
+;             see the last entry's BX, DX and CL, and CH is never touched.
+; in:  SI = the run. out: AX = 0; BX, DX, CL = the last entry's; SI = the run
+;      after (a family's runs follow each other)
+; clobbers: ax, bx, cl, dx, si, di
+; -----------------------------------------------------------------------------
+vx_addtab:
+.l: lodsb
+    or al, al
+    jz .r
+    mov bl, [si]
+    inc si
+    push si
+    call vx_gdec
+    call word [vx_addfn]
+    pop si
+    jmp short .l
+.r: ret
+
+; vx_gdec - AL = a mode number, BL = its VXT byte -> AX = VM_MODE (the tag in
+;           AH); vx_gdec.geo - BL = the low nibble alone -> BX = X, DX = Y,
+;           CL = bpp (8, 15 or 16). Keep CH (and AX: .geo); clobber SI
+vx_gdec:
+    mov bh, 0
+    mov si, bx
+    mov cl, 4
+    shr bl, cl
+    mov ah, [bx+vx_mtag]
+    mov bx, si
+.geo:
+    and bx, 0x0F
+    mov si, bx
+    and bl, 3
+    mov cl, [bx+vx_bppt]
+    mov bx, si
+    shr bl, 1
+    and bl, 6
+    mov dx, [bx+vx_ry]
+    mov bx, [bx+vx_rx]
+    ret
+
+; -----------------------------------------------------------------------------
 ; vx_svga_attach - fallback when VBE 1.2+ is absent or offered 0 modes
 ;                  (SPEC.md 120.28). Identifies chip, VRAM, RAMDAC and fills
 ;                  vx_modes[], [vx_bkw], [vx_chipname], [vx_vmem], [vx_native].
@@ -954,44 +1002,11 @@ vx_sa_cirrus:
     mov bx, 64                  ; 4MB
 .cl_mset:
     mov [vx_vmem], bx
-    mov ax, 0x005F              ; 640x480x8
-    mov bx, 640
-    mov dx, 480
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x005C              ; 800x600x8
-    mov bx, 800
-    mov dx, 600
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x0060              ; 1024x768x8 (1MB: never a 512KB GD5402)
-    mov bx, 1024
-    mov dx, 768
-    mov cl, 8
-    call vx_addmode
+    mov si, vxt_cl8
+    call vx_addtab
     cmp byte [vx_sub], 0x8C     ; GD5420 and older: no 15/16bpp
     jb .cl_end
-    mov ax, 0x0066              ; 640x480x15
-    mov bx, 640
-    mov dx, 480
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0064              ; 640x480x16
-    mov cl, 16
-    call vx_addmode
-    mov ax, 0x0067              ; 800x600x15
-    mov bx, 800
-    mov dx, 600
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0065              ; 800x600x16
-    mov cl, 16
-    call vx_addmode
-    mov ax, 0x0074              ; 1024x768x16 (2MB+)
-    mov bx, 1024
-    mov dx, 768
-    mov cl, 16
-    jmp vx_addmode
+    jmp vx_addtab               ; (SI = vxt_cl16, the run after)
 .cl_end:
     ret
 
@@ -1014,50 +1029,14 @@ vx_sa_trident:
     xlat
     xor ah, ah
     mov [vx_vmem], ax
-    mov ax, 0x005C              ; 640x400x8
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x005D              ; 640x480x8
-    mov dx, 480
-    call vx_addmode
-    mov ax, 0x005E              ; 800x600x8
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    mov si, vxt_tv8
+    call vx_addtab
     cmp byte [vx_sub], 0        ; 8900B/9000B: stop at 800x600x8 (62h needs strap)
     je .tv_end
-    mov ax, 0x0062              ; 1024x768x8 (8900CL/D, TGUI, 1MB+)
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
-    call vx_dac_probe
+    call vx_addtab              ; vxt_tv1k
+    call vx_dac_probe           ; (keeps SI)
     jc .tv_end
-    mov ax, 0x0074              ; 640x480x15
-    mov bx, 640
-    mov dx, 480
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0075              ; 640x480x16
-    mov cl, 16
-    call vx_addmode
-    mov ax, 0x0076              ; 800x600x15
-    mov bx, 800
-    mov dx, 600
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0077              ; 800x600x16
-    mov cl, 16
-    call vx_addmode
-    mov ax, 0x0078              ; 1024x768x15 (2MB+)
-    mov bx, 1024
-    mov dx, 768
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0079              ; 1024x768x16 (2MB+)
-    mov cl, 16
-    call vx_addmode
+    jmp vx_addtab               ; vxt_tv16
 .tv_end:
     ret
 
@@ -1143,12 +1122,11 @@ vx_sa_s3:
     jz .s3_next
     cmp ax, cx
     je .s3_mhit
-    add si, 7
+    add si, 3
     jmp short .s3_mt
 .s3_mhit:
-    mov bx, [si+2]              ; X
-    mov dx, [si+4]              ; Y
-    mov cl, [si+6]              ; bpp
+    mov bl, [si+2]              ; BX = X, DX = Y, CL = bpp (AX kept)
+    call vx_gdec.geo
     mov di, [vx_minfo+MI_BPSL]  ; the BIOS's pitch (VBE 1.0 has it, at 10h),
     cmp di, VX_BPSLMAX          ; with vx_offer's two checks
     ja .s3_next
@@ -1182,15 +1160,8 @@ vx_sa_tseng:
     mov word [vx_bkw], vx_et3w
     mov word [vx_chipname], vx_nm_et3
     mov word [vx_vmem], 8       ; 512KB
-    mov ax, 0x002E
-    mov bx, 640
-    mov dx, 480
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x0030
-    mov bx, 800
-    mov dx, 600
-    jmp vx_addmode
+    mov si, vxt_et3
+    jmp vx_addtab
 .ts4:
     mov word [vx_bkw], vx_et4w
     mov word [vx_chipname], vx_nm_et4
@@ -1242,70 +1213,27 @@ vx_sa_tseng:
 .ts4_vset:
     mov [vx_vmem], ax
     ; 8bpp modes: 2Fh (640x400), 2Eh (640x480), 30h (800x600), 38h (1024x768)
-    mov ax, 0x002F
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x002E
-    mov dx, 480
-    call vx_addmode
-    mov ax, 0x0030
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
-    mov ax, 0x0038
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    mov si, vxt_et4
+    call vx_addtab
     ; Query Tseng HiColor DAC BIOS extension (AX=10F1h -> AX=0010h, BL!=0)
     mov ax, 0x10F1
-    xor bx, bx
-    call vx_int10
-    cmp ax, 0x0010
+    call .ts4_q
     jne .ts4_end
     or bl, bl
     jz .ts4_end
-    ; 15bpp modes via AX=10F0h
-    mov ax, (VX_M_TSENG15 << 8) | 0x2F
-    mov bx, 640
-    mov dx, 400
-    mov cl, 15
-    call vx_addmode
-    mov ax, (VX_M_TSENG15 << 8) | 0x2E
-    mov dx, 480
-    call vx_addmode
-    mov ax, (VX_M_TSENG15 << 8) | 0x30
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
-    mov ax, (VX_M_TSENG15 << 8) | 0x38
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    call vx_addtab              ; vxt_et4h: 15bpp modes via AX=10F0h
     ; Check 16bpp support via AX=10F2h BL=00h -> AX=0010h
     mov ax, 0x10F2
-    xor bx, bx
-    call vx_int10
-    cmp ax, 0x0010
-    jne .ts4_end
-    mov ax, (VX_M_TSENG16 << 8) | 0x2F
-    mov bx, 640
-    mov dx, 400
-    mov cl, 16
-    call vx_addmode
-    mov ax, (VX_M_TSENG16 << 8) | 0x2E
-    mov dx, 480
-    call vx_addmode
-    mov ax, (VX_M_TSENG16 << 8) | 0x30
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
-    mov ax, (VX_M_TSENG16 << 8) | 0x38
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    call .ts4_q
+    je vx_addtab                ; vxt_et4h16
 .ts4_end:
+    ret
+.ts4_q:                         ; the BIOS's answer to AX, BX = 0: ZF = 1 for
+    xor bx, bx                  ; 0010h (SI kept across the BIOS)
+    push si
+    call vx_int10
+    pop si
+    cmp ax, 0x0010
     ret
 
 ; --- 6. Paradise / WD90Cxx (PVGA1A, WD90C11, WD90C30, WD90C31) ---------------
@@ -1334,54 +1262,25 @@ vx_sa_paradise:
     mov bx, 16                  ; 1MB
 .wd_vset:
     mov [vx_vmem], bx
-    mov ax, 0x005E              ; 640x400x8
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x005F              ; 640x480x8
-    mov dx, 480
-    call vx_addmode
+    mov si, vxt_wd4
+    call vx_addtab
     cmp byte [vx_sub], 0        ; PVGA1A ROM stops at 640x480x8
     je .wd_end
-    mov ax, 0x005C              ; 800x600x8 (WD90C11+)
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    call vx_addtab              ; vxt_wd8: 800x600x8 (WD90C11+)
     cmp byte [vx_sub], 2        ; WD90C11 stops at 800x600x8
     jb .wd_end
-    mov ax, 0x0060              ; 1024x768x8 (WD90C30/31, 1MB)
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    call vx_addtab              ; vxt_wd1k: 1024x768x8 (WD90C30/31, 1MB)
     ; HiColor on WD90C30 / WD90C31 (SC11487 -> 15 & 16bpp; SpeedStar 24X -> 15bpp)
     call vx_dac_probe
     jc .wd_end
-    mov ax, 0x0062              ; 640x480x15
-    mov bx, 640
-    mov dx, 480
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0063              ; 800x600x15
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    call vx_addtab              ; vxt_wd15
     ; Offer 16bpp via SC11487 3C6h=C0h (standard WD90C30/31 ROM; skip SpeedStar)
     push es
     mov ax, 0xC000
     mov es, ax
     cmp word [es:0x0078], 'Sp'  ; rough check; SpeedStar has Diamond string
     pop es
-    je .wd_end
-    mov ax, (VX_M_WD16 << 8) | 0x62 ; 640x480x16
-    mov bx, 640
-    mov dx, 480
-    mov cl, 16
-    call vx_addmode
-    mov ax, (VX_M_WD16 << 8) | 0x63 ; 800x600x16
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    jne vx_addtab               ; vxt_wd16
 .wd_end:
     ret
 
@@ -1416,38 +1315,13 @@ vx_sa_oak:
     mov ax, 16                  ; 40 or C0 = 1MB
 .oak_vset:
     mov [vx_vmem], ax
-    mov ax, 0x0053              ; 640x480x8 (512KB+)
-    mov bx, 640
-    mov dx, 480
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x0054              ; 800x600x8 (512KB+)
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    mov si, vxt_oak8
+    call vx_addtab
     cmp byte [vx_sub], 2        ; OTI-077 adds 1024x768x8 and SC11487 HiColor
     jne .oak_end
-    mov ax, 0x0059              ; 1024x768x8 (1MB)
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    call vx_addtab              ; vxt_oak1k
     call vx_dac_probe
-    jc .oak_end
-    mov ax, (VX_M_OAK15 << 8) | 0x5B ; 640x400x15
-    mov bx, 640
-    mov dx, 400
-    mov cl, 15
-    call vx_addmode
-    mov ax, (VX_M_OAK16 << 8) | 0x5B ; 640x400x16
-    mov cl, 16
-    call vx_addmode
-    mov ax, (VX_M_OAK15 << 8) | 0x5C ; 640x480x15 (1MB)
-    mov dx, 480
-    mov cl, 15
-    call vx_addmode
-    mov ax, (VX_M_OAK16 << 8) | 0x5C ; 640x480x16 (1MB)
-    mov cl, 16
-    call vx_addmode
+    jnc vx_addtab               ; vxt_oak16
 .oak_end:
     ret
 
@@ -1502,38 +1376,17 @@ vx_sa_ati:
     shl bx, cl
 .ati_vset:
     mov [vx_vmem], bx
-    mov ax, 0x0061              ; 640x400x8 (256KB+)
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call .ati_add
-    mov ax, 0x0062              ; 640x480x8 (512KB+)
-    mov dx, 480
-    call .ati_add
-    mov ax, 0x0063              ; 800x600x8 (512KB+)
-    mov bx, 800
-    mov dx, 600
-    call .ati_add
+    mov word [vx_addfn], .ati_add ; every mode through the BIOS's query
+    mov si, vxt_ati8
+    call vx_addtab
     cmp byte [vx_sub], 0        ; 18800 stops at 800x600x8
     je .ati_end
-    mov ax, 0x0064              ; 1024x768x8 (28800/Mach32, 1MB+)
-    mov bx, 1024
-    mov dx, 768
-    call .ati_add
+    call vx_addtab              ; vxt_ati1k: 28800/Mach32, 1MB+
     ; HiColor 15bpp on 28800 Wonder XL / XL Plus (SC1148x DAC)
     cmp byte [vx_sub], 1
     jne .ati_end
     call vx_dac_probe
-    jc .ati_end
-    mov ax, 0x0072              ; 640x480x15
-    mov bx, 640
-    mov dx, 480
-    mov cl, 15
-    call .ati_add
-    mov ax, 0x0073              ; 800x600x15
-    mov bx, 800
-    mov dx, 600
-    call .ati_add
+    jnc vx_addtab               ; vxt_ati15
 .ati_end:
     ret
 ; Query ATI BIOS mode support (INT 10h AH=12h AL=mode BX=5506h BP=FFFFh):
@@ -1583,32 +1436,14 @@ vx_sa_v7:
     shl ax, 1                   ; convert 256KB units -> 64KB units (* 4)
     shl ax, 1
     mov [vx_vmem], ax
-    mov ax, (VX_M_V7 << 8) | 0x66 ; 640x400x8
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call vx_addmode
-    mov ax, (VX_M_V7 << 8) | 0x67 ; 640x480x8
-    mov dx, 480
-    call vx_addmode
+    mov si, vxt_v74
+    call vx_addtab
     cmp byte [vx_sub], 0        ; GC205 / HT208 (1024i) stops at 640x480x8
     je .v7_end
-    mov ax, (VX_M_V7 << 8) | 0x69 ; 800x600x8 (HT209/VRAM II, HT216)
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
-    mov ax, (VX_M_V7 << 8) | 0x6A ; 1024x768x8 (1MB+)
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    call vx_addtab              ; vxt_v78: HT209/VRAM II, HT216
     ; 640x480x15 on SC1148x cards (Radius MCA, HT216 ISA)
     call vx_dac_probe
-    jc .v7_end
-    mov ax, (VX_M_V7 << 8) | 0x70 ; 640x480x15
-    mov bx, 640
-    mov dx, 480
-    mov cl, 15
-    call vx_addmode
+    jnc vx_addtab               ; vxt_v715
 .v7_end:
     ret
 
@@ -1630,25 +1465,10 @@ vx_sa_realtek:
     mov ax, 4                   ; 0=256K, 1=512K, 2=1M
     shl ax, cl
     mov [vx_vmem], ax
-    mov ax, 0x0025              ; 640x400x8
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x0026              ; 640x480x8
-    mov dx, 480
-    call vx_addmode
-    mov ax, 0x0027              ; 800x600x8
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    mov si, vxt_rt8
+    call vx_addtab
     cmp byte [vx_sub], 1        ; RTG3106 adds 1024x768x8
-    jne .rt_end
-    mov ax, 0x0028              ; 1024x768x8 (1MB)
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
-.rt_end:
+    je vx_addtab                ; vxt_rt1k
     ret
 
 ; --- Attach-only dispatch & lookup tables (reclaimed after attach) -----------
@@ -1664,34 +1484,176 @@ vx_svga_jt:
     dw vx_sa_v7                 ; 9 = Video 7 / Headland HT2xx
     dw vx_sa_realtek            ; 10 = Realtek RTG3105/3106
 
+; --- the native mode runs vx_addtab offers, in each family's order (VXT:
+; the VM_MODE word, then bpp << 3 | resolution << 1; a 0 word ends a run, and
+; a family's runs follow each other, so SI walks from one into the next) ----
+vx_rx:      dw 640, 640, 800, 1024
+vx_ry:      dw 400, 480, 600, 768
+vx_bppt:    db 8, 15, 16
+vx_mtag:    db VX_M_INT10, VX_M_TSENG15, VX_M_TSENG16, VX_M_V7, VX_M_OAK15
+            db VX_M_OAK16, VX_M_WD16
+; VXG X, Y, bpp - the geometry nibble: resolution << 2 | depth index
+%macro VXG 3
+  %if %1 == 640 && %2 == 400
+    %assign %%r 0
+  %elif %1 == 640 && %2 == 480
+    %assign %%r 1
+  %elif %1 == 800 && %2 == 600
+    %assign %%r 2
+  %elif %1 == 1024 && %2 == 768
+    %assign %%r 3
+  %else
+    %error "VXG: no such resolution"
+  %endif
+  %if %3 == 8
+    %assign %%d 0
+  %elif %3 == 15
+    %assign %%d 1
+  %elif %3 == 16
+    %assign %%d 2
+  %else
+    %error "VXG: no such depth"
+  %endif
+  %assign VXG_N (%%r << 2) | %%d
+%endmacro
+; VXT mode, X, Y, bpp - one vx_addtab entry (mode: VM_MODE, its tag one of
+; vx_mtag's)
+%macro VXT 4
+  VXG %2, %3, %4
+  %assign %%t (%1) >> 8
+  %if %%t == VX_M_INT10
+    %assign %%i 0
+  %elif %%t == VX_M_TSENG15
+    %assign %%i 1
+  %elif %%t == VX_M_TSENG16
+    %assign %%i 2
+  %elif %%t == VX_M_V7
+    %assign %%i 3
+  %elif %%t == VX_M_OAK15
+    %assign %%i 4
+  %elif %%t == VX_M_OAK16
+    %assign %%i 5
+  %elif %%t == VX_M_WD16
+    %assign %%i 6
+  %else
+    %error "VXT: no such method tag"
+  %endif
+  %if ((%1) & 0xFF) == 0
+    %error "VXT: mode 0 ends a run"
+  %endif
+    db (%1) & 0xFF, (%%i << 4) | VXG_N
+%endmacro
+vx_addfn:   dw vx_addmode       ; vx_addtab's per-mode call (ATI's sets it)
+
+vxt_cl8:    VXT 0x005F,  640, 480, 8
+            VXT 0x005C,  800, 600, 8
+            VXT 0x0060, 1024, 768, 8    ; 1MB: never a 512KB GD5402
+            db 0
+vxt_cl16:   VXT 0x0066,  640, 480, 15
+            VXT 0x0064,  640, 480, 16
+            VXT 0x0067,  800, 600, 15
+            VXT 0x0065,  800, 600, 16
+            VXT 0x0074, 1024, 768, 16   ; 2MB+
+            db 0
+vxt_tv8:    VXT 0x005C,  640, 400, 8
+            VXT 0x005D,  640, 480, 8
+            VXT 0x005E,  800, 600, 8
+            db 0
+vxt_tv1k:   VXT 0x0062, 1024, 768, 8    ; 8900CL/D, TGUI, 1MB+
+            db 0
+vxt_tv16:   VXT 0x0074,  640, 480, 15
+            VXT 0x0075,  640, 480, 16
+            VXT 0x0076,  800, 600, 15
+            VXT 0x0077,  800, 600, 16
+            VXT 0x0078, 1024, 768, 15   ; 2MB+
+            VXT 0x0079, 1024, 768, 16   ; 2MB+
+            db 0
+vxt_et3:    VXT 0x002E,  640, 480, 8    ; ET3000AX: 512KB
+            VXT 0x0030,  800, 600, 8
+            db 0
+vxt_et4:    VXT 0x002F,  640, 400, 8
+            VXT 0x002E,  640, 480, 8
+            VXT 0x0030,  800, 600, 8
+            VXT 0x0038, 1024, 768, 8
+            db 0
+vxt_et4h:   VXT (VX_M_TSENG15 << 8) | 0x2F,  640, 400, 15
+            VXT (VX_M_TSENG15 << 8) | 0x2E,  640, 480, 15
+            VXT (VX_M_TSENG15 << 8) | 0x30,  800, 600, 15
+            VXT (VX_M_TSENG15 << 8) | 0x38, 1024, 768, 15
+            db 0
+vxt_et4h16: VXT (VX_M_TSENG16 << 8) | 0x2F,  640, 400, 16
+            VXT (VX_M_TSENG16 << 8) | 0x2E,  640, 480, 16
+            VXT (VX_M_TSENG16 << 8) | 0x30,  800, 600, 16
+            VXT (VX_M_TSENG16 << 8) | 0x38, 1024, 768, 16
+            db 0
+vxt_wd4:    VXT 0x005E,  640, 400, 8
+            VXT 0x005F,  640, 480, 8
+            db 0
+vxt_wd8:    VXT 0x005C,  800, 600, 8    ; WD90C11+
+            db 0
+vxt_wd1k:   VXT 0x0060, 1024, 768, 8    ; WD90C30/31, 1MB
+            db 0
+vxt_wd15:   VXT 0x0062,  640, 480, 15
+            VXT 0x0063,  800, 600, 15
+            db 0
+vxt_wd16:   VXT (VX_M_WD16 << 8) | 0x62, 640, 480, 16
+            VXT (VX_M_WD16 << 8) | 0x63, 800, 600, 16
+            db 0
+vxt_oak8:   VXT 0x0053,  640, 480, 8    ; 512KB+
+            VXT 0x0054,  800, 600, 8    ; 512KB+
+            db 0
+vxt_oak1k:  VXT 0x0059, 1024, 768, 8    ; 1MB
+            db 0
+vxt_oak16:  VXT (VX_M_OAK15 << 8) | 0x5B, 640, 400, 15
+            VXT (VX_M_OAK16 << 8) | 0x5B, 640, 400, 16
+            VXT (VX_M_OAK15 << 8) | 0x5C, 640, 480, 15  ; 1MB
+            VXT (VX_M_OAK16 << 8) | 0x5C, 640, 480, 16  ; 1MB
+            db 0
+vxt_ati8:   VXT 0x0061,  640, 400, 8    ; 256KB+
+            VXT 0x0062,  640, 480, 8    ; 512KB+
+            VXT 0x0063,  800, 600, 8    ; 512KB+
+            db 0
+vxt_ati1k:  VXT 0x0064, 1024, 768, 8
+            db 0
+vxt_ati15:  VXT 0x0072,  640, 480, 15
+            VXT 0x0073,  800, 600, 15
+            db 0
+vxt_v74:    VXT (VX_M_V7 << 8) | 0x66,  640, 400, 8
+            VXT (VX_M_V7 << 8) | 0x67,  640, 480, 8
+            db 0
+vxt_v78:    VXT (VX_M_V7 << 8) | 0x69,  800, 600, 8
+            VXT (VX_M_V7 << 8) | 0x6A, 1024, 768, 8     ; 1MB+
+            db 0
+vxt_v715:   VXT (VX_M_V7 << 8) | 0x70,  640, 480, 15
+            db 0
+vxt_rt8:    VXT 0x0025,  640, 400, 8
+            VXT 0x0026,  640, 480, 8
+            VXT 0x0027,  800, 600, 8
+            db 0
+vxt_rt1k:   VXT 0x0028, 1024, 768, 8    ; 1MB
+            db 0
+
 vx_tv_vram: db 4, 8, 12, 16, 16, 16, 16, 32
 vx_s3_vram: db 64, 64, 64, 128, 32, 32, 16, 8
 vx_wd_names: dw vx_nm_pvga, vx_nm_wd11, vx_nm_wd30, vx_nm_wd31
 
-; S3 VBE 1.0/1.1 mode map: dw mode, dw X, dw Y, db bpp (0 terminates)
+; S3 VBE 1.0/1.1 mode map: dw mode, db VXG's nibble (a 0 word terminates)
+%macro VXS 4
+  VXG %2, %3, %4
+    dw %1
+    db VXG_N
+%endmacro
 vx_s3_mtab:
-    dw 0x0100,  640, 400
-    db 8
-    dw 0x0101,  640, 480
-    db 8
-    dw 0x0103,  800, 600
-    db 8
-    dw 0x0105, 1024, 768
-    db 8
-    dw 0x0205, 1024, 768        ; Orchid Fahrenheit 1280 / 86C911
-    db 8
-    dw 0x0110,  640, 480
-    db 15
-    dw 0x0301,  640, 480        ; Orchid 86C911 15bpp
-    db 15
-    dw 0x0111,  640, 480
-    db 16
-    dw 0x0113,  800, 600
-    db 15
-    dw 0x0114,  800, 600
-    db 16
-    dw 0x0116, 1024, 768
-    db 15
-    dw 0x0117, 1024, 768
-    db 16
+    VXS 0x0100,  640, 400, 8
+    VXS 0x0101,  640, 480, 8
+    VXS 0x0103,  800, 600, 8
+    VXS 0x0105, 1024, 768, 8
+    VXS 0x0205, 1024, 768, 8    ; Orchid Fahrenheit 1280 / 86C911
+    VXS 0x0110,  640, 480, 15
+    VXS 0x0301,  640, 480, 15   ; Orchid 86C911 15bpp
+    VXS 0x0111,  640, 480, 16
+    VXS 0x0113,  800, 600, 15
+    VXS 0x0114,  800, 600, 16
+    VXS 0x0116, 1024, 768, 15
+    VXS 0x0117, 1024, 768, 16
     dw 0
