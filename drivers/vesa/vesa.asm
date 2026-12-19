@@ -427,18 +427,6 @@ vx_attok:
     clc
     ret
 
-; -----------------------------------------------------------------------------
-; vx_select - the record for the class in [vx_want], else Auto's
-; out: [vx_cur] = the record
-; clobbers: ax, bx, cx, dx, si, di
-; -----------------------------------------------------------------------------
-vx_select:
-    mov cl, [vx_want]
-    call vx_find                ; SI = the record for the class, CF = 1 none
-    jc vx_choose
-    mov [vx_cur], si
-    ret
-
 ; vx_decode - CL = a class byte -> DL = X/8, DH = Y/8, CL = bpp (8 or 16);
 ;             CF = 1 for Auto (0), with the three 0
 ; clobbers: ax, bx, flags
@@ -599,6 +587,18 @@ vx_publish:
 .d8:
     mov [vx_bpp], al
     jmp vx_mkpal                ; the 16-entry RGB table for a direct mode
+
+; -----------------------------------------------------------------------------
+; vx_select - the record for the class in [vx_want], else Auto's
+; out: [vx_cur] = the record
+; clobbers: ax, bx, cx, dx, si, di
+; -----------------------------------------------------------------------------
+vx_select:
+    mov cl, [vx_want]
+    call vx_find                ; SI = the record for the class, CF = 1 none
+    jc vx_choose
+    mov [vx_cur], si
+    ret
 
 ; -----------------------------------------------------------------------------
 ; vx_choose - Auto: the record with the largest X*Y, and at that size the
@@ -1887,7 +1887,7 @@ vxp_pat:
 ; -----------------------------------------------------------------------------
 vxp_save:
     call vx_sr_setup            ; clips, aligns, [vx_rows], [vx_w] (pixels),
-    jc .out                     ; [vx_one] = the one-plane arm; AX/BX = x1/y1
+    jc vxp_pat.out              ; [vx_one] = the one-plane arm; AX/BX = x1/y1
     mov si, [bp+F_DI]           ; the buffer cursor (ES = the caller's)
     mov [vx_buf], si
 .row:
@@ -2587,7 +2587,7 @@ vxp_blitd:
     mov si, [bp]                ; the CALLER's BP: the source stride
     mov [vx_bstride], si
     or dx, dx
-    jz .out                     ; no rows
+    jz vxp_blit4.out            ; no rows
     ; --- the visible x range: [xs, xe) --------------------------------------
     mov di, ax
     add di, cx                  ; DI = x + w = xe
@@ -2600,7 +2600,7 @@ vxp_blitd:
     xor ax, ax
 .xs:
     cmp ax, di
-    jge .out                    ; nothing of it on the display
+    jge vxp_blit4.out           ; nothing of it on the display
     mov [vx_bxs], ax
     sub di, ax
     mov [vx_w], di              ; pixels a row
@@ -3052,7 +3052,7 @@ vxp_fontrun:
     mov ax, [vx_y]
     sub ax, 8
     cmp dx, ax
-    ja .out                     ; the run's y does not fit (unsigned: < 0 too)
+    ja vxp_spans.out            ; the run's y does not fit (unsigned: < 0 too)
     mov [vx_bsrc], si           ; the string cursor
     mov bx, dx                  ; BX = y
     mov [vx_bx0], cx            ; ...and the cell's x, which the pixel loop's
@@ -3065,7 +3065,9 @@ vxp_fontrun:
     pop ds
     mov [vx_bsrc], si
     or al, al
-    jz .out
+    jz vxp_spans.out            ; (each X.out here is the routine's own
+                                ; clc / ret, a short jump away: driver size
+                                ; pass, SPEC.md 120.28's)
     mov si, [vx_x]
     sub si, 8
     cmp cx, si
@@ -3457,17 +3459,19 @@ vx_attach:
     ; --- the class asked for, else Auto (SPEC.md 120.2.3) ------------------------
 .chosen:
     cmp byte [vx_nmodes], 0
-    jne vx_attok                ; out of the region, which it zeroes
+    jne .ok                     ; out of the region, which it zeroes
 .svga_fb:
     call vx_svga_attach         ; native SVGA fallback (SPEC.md 120.28)
     cmp byte [vx_nmodes], 0
-    jne vx_attok
+    jne .ok
 .nohw:
     pop bx
     pop es
     mov al, DRVE_HW
     stc
     ret
+.ok:                            ; (one long jump for both ways out)
+    jmp vx_attok
 
 ; -----------------------------------------------------------------------------
 ; vx_offer - is the mode in vx_minfo one this image draws? Append it if so.
