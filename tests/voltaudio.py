@@ -38,15 +38,15 @@ def run(ui, wav, driver):
     def advance(seconds):
         m.advance(cycles=round(seconds * M.GUEST_HZ))
 
-    def capture(seconds):
+    def capture(seconds, source=wav):
         m.pause()
         try:
-            start = wav.stat().st_size
+            start = source.stat().st_size
             advance(seconds)
-            with wav.open('rb') as f:
+            with source.open('rb') as f:
                 f.seek(start)
                 pcm = array.array('h', f.read())
-            assert len(pcm) >= 20000 * seconds, 'short OPL capture'
+            assert len(pcm) >= 20000 * seconds, f'short capture from {source}'
             return max(map(abs, pcm))
         finally:
             m.go()
@@ -65,6 +65,17 @@ def run(ui, wav, driver):
     def driving():
         return val('phase') == 1 and allocated(4, 8) and val('steps', 2) >= 3
 
+    def streaming():
+        return m.read(chip('sbl_str_act'), 1)[0]
+
+    def engine():
+        return val('pcm_ring', 2) and streaming()
+
+    def under():
+        return int.from_bytes(m.read(chip('sbl_under'), 2), 'little')
+
+    dsp = wav.with_name('volt.sound_blaster.wav')
+    package = (BUILD / 'voltcga.bin').read_bytes()
     assert m.read(chip('sbl_up'), 1) == b'\x01'
     free = bytes([255]) * 8
     assert owners() == free
@@ -99,7 +110,12 @@ def run(ui, wav, driver):
             M.guest_sleep(m, .5)
             assert capture(.4) < 60, 'garage mute still audible'
             press('KeyM', lambda: music(4))
+            # Force a single-cycle DSP for this drive. A refused DMA open
+            # must free the temporary ring and leave both FM voices usable.
+            assert m.read(chip('sbl_auto'), 1) == b'\x01'
+            m.write(chip('sbl_auto'), b'\x00')
             press('Enter', driving)
+            assert not val('pcm_ring', 2)
             # On Ferry Point a rival bumps the stationary car at step 13.
             # Sample the quiet grid once that contact sound has decayed.
             parked = cursor()
@@ -123,8 +139,18 @@ def run(ui, wav, driver):
             finally:
                 m.go()
             press('Escape', lambda: music(0))
+            m.write(chip('sbl_auto'), b'\x01')
 
         press('KeyD', driving)
+        assert engine(), 'demo did not open DMA'
+        # Rendering has already overwritten the original samples on CGA.
+        # Check both ends of the load blend against the selected car on disk.
+        ring = val('pcm_ring', 2)
+        start = offsets['engine_samples'] + val('model') * 512
+        for page in ('ENG_COAST', 'ENG_POWER'):
+            assert m.readseg(ring, offsets[page]*256, 256) == package[start:start+256], page
+            start += 256
+        initial_under = under()
         m.pause()
         frozen = cursor()
         start = m.status()['cycles']
@@ -138,24 +164,28 @@ def run(ui, wav, driver):
         print('course', level, 'BPM', val('audio_tempo', 2), 'frames', frames,
               'steps', steps, f'in {elapsed:.3f}s', 'race voices', sorted(effects), flush=True)
         assert 17 < steps / elapsed < 19 and frames > 20
-        assert {4, 5} <= effects <= {4, 5, 6, 7} and frozen == cursor()
+        assert effects <= {6, 7} and frozen == cursor(), 'FM doubled the engine'
+        assert engine() and val('engine_step', 2) and under() == initial_under, (
+            level, 'engine dropout', under() - initial_under)
         m.go()
         if level == 4:
             press('Space', lambda: val('ammo') < 5)
             press('KeyM', lambda: not val('audio_music'))
-            assert driving() and all(keyed()[4:6]) and capture(.5) > 100
+            assert driving() and engine() and capture(.5, dsp) > 500
             press('KeyS', lambda: not val('audio_effects') and owners() == free)
+            assert not val('pcm_ring', 2) and not streaming()
             press('KeyM', lambda: val('audio_music'))
             M.guest_sleep(m, .5)
             assert capture(.4) < 60 and cursor() == frozen, 'race must have no music'
-            press('KeyS', lambda: driving() and all(keyed()[4:6]))
+            press('KeyS', lambda: driving() and engine())
             press('KeyP', lambda: music(2))
+            assert not val('pcm_ring', 2)
             stopped = val('steps', 2)
             assert capture(.7) > 500 and not any(keyed()[6:])
             assert cursor() != frozen and stopped == val('steps', 2)
             press('KeyP', driving)
             frozen = cursor()
-            assert capture(.5) > 100 and frozen == cursor(), 'resume plays effects only'
+            assert capture(.5, dsp) > 500 and frozen == cursor(), 'resume plays effects only'
         press('Escape', lambda: music(0))
     assert len(heard) == len(ORDER), 'duplicate melody traces'
 
@@ -169,12 +199,14 @@ def run(ui, wav, driver):
     m.write(chip('opl_own') + 6, b'\xff')
     press('KeyD', driving)
     M.until(m, lambda _: music(3), 'results music', guest=170)
+    assert not val('pcm_ring', 2)
     assert capture(.7) > 500, 'silent result'
     press('KeyR', driving)
     assert not any(keyed()[:6]), 'retry must start quietly'
     press('Escape', lambda: music(0))
     press('Escape', lambda: m.read(m.sym('fsx_task'), 1) == b'\xff')
     assert owners() == free and not any(keyed()), 'stuck channels'
+    assert not val('pcm_ring', 2) and not streaming()
 
 
 if __name__ == '__main__':

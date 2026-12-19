@@ -17,12 +17,12 @@ RATE = 44100
 def record(machine, directory, build, order, selected, courses):
     output = build / 'volt-video'
     output.mkdir(exist_ok=True)
-    wav = directory / 'opl.wav'
+    wav = directory / 'race.wav'
     m = machine(directory, 0, app='voltmega', filename='VOLTMEGA.O88',
                 disk=str(build / 'volt.img'),
-                extra=('-audiodev', f'wav,id=fm,path={wav}',
-                       '-device', 'adlib,audiodev=fm',
-                       '-device', 'sb16,audiodev=speaker,iobase=0x220,irq=7,dma=1'))
+                extra=('-audiodev', f'wav,id=game,path={wav}',
+                       '-device', 'adlib,audiodev=game',
+                       '-device', 'sb16,audiodev=game,iobase=0x220,irq=7,dma=1'))
     try:
         assert Q.acted(m, lambda: m.value('window', 2), secs=20, what='launch')
         m.press('ret')
@@ -125,6 +125,8 @@ def movie(m, wav, output, level):
                 position = m.value('audio_bar', 2), m.value('audio_cell')
                 if m.value('phase') == 1:
                     assert cursor == position, (name, cursor, position)
+                    if steps > 5:
+                        assert m.value('pcm_ring', 2), (name, 'sampled engine dropped')
             # Fire short bursts without taking over the demonstration driver.
             down = phase == 1 and 18 <= steps % 109 < 22
             if down != fire:
@@ -189,6 +191,23 @@ def check_pcm(machine, directory, build):
     def stopped():
         return not m.value('pcm_ring', 2)
 
+    def racing():
+        return (m.value('phase') == 1 and m.value('pcm_ring', 2)
+                and m.value('audio_fm'))
+
+    def engine_rms():
+        # The WAV contains only SB16 output. Wait past the queued audio,
+        # then measure just the last 1/8 s of this pedal position.
+        start = wav.stat().st_size
+        assert Q.acted(m, lambda: wav.stat().st_size >= start + 4 * RATE // 3,
+                       what='new engine audio')
+        with wav.open('rb') as f:
+            f.seek(-4 * (RATE // 8), 2)
+            data = array('h', f.read())[::2]
+        # QEMU's unsigned 8-bit silence can have a small DC offset.
+        mean = sum(data) / len(data)
+        return round((sum((x-mean)**2 for x in data) / len(data)) ** .5)
+
     def hear(phase, key, period):
         assert Q.acted(m, lambda: playing(phase), what='start recording')
         handle = m.value('pcm_handle')
@@ -220,13 +239,29 @@ def check_pcm(machine, directory, build):
         m.press('m')
         assert Q.acted(m, lambda: playing(4), what='unmute garage')
         m.press('ret')
-        assert stopped() and m.value('phase') == 1 and m.value('audio_fm')
+        assert Q.acted(m, racing, what='garage to race')
+        assert engine_rms() < 60, 'engine at rest'
+        m.key_state('up', True)
+        assert Q.acted(m, lambda: m.value('vr_speed') >= 36, what='second gear')
+        power = engine_rms()
+        m.key_state('up', False)
+        coast = engine_rms()
+        print('SB16 engine RMS under power', power, 'coasting', coast)
+        assert power > 2 * coast > 200, 'engine did not unload'
+        m.press('s')
+        assert stopped() and not m.value('audio_fm')
+        m.press('s')
+        assert Q.acted(m, racing, what='effects unmute')
         m.press('p')
         assert stopped() and m.value('phase') == 2 and m.value('audio_fm')
         m.press('esc')
         assert Q.acted(m, lambda: playing(0), what='title after pause')
         m.press('d')
-        assert stopped() and m.value('phase') == 1 and m.value('demo')
+        assert Q.acted(m, racing, what='title to demo') and m.value('demo')
+        # Exercise a complete 16-bit counter wrap, including the signed boundary.
+        assert Q.acted(m, lambda: m.value('steps', 2) >= 125,
+                       secs=12, what='DMA counter wrap')
+        assert racing() and engine_rms() > 500, 'demo lost the sampled engine'
         m.press('esc')
         assert Q.acted(m, lambda: playing(0), what='title after demo')
         m.press('esc')

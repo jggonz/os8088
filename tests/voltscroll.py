@@ -51,11 +51,11 @@ def check(package):
             out.extend((raw+raw)[origin:origin+(7830 if herc else 8000)])
         return out
 
-    if 'map_bank' in offsets:
-        # Entry copies the packed courses before CGA reuses those bytes.
-        write('map_bank', 0x5000)
-        cpu.mem_write(0x50000, bytes(cpu.mem_read(offsets['map0'], offsets['MAP_BYTES'])))
-        cpu.mem_write(offsets['map0'], bytes(offsets['MAP_BYTES']))
+    if 'bank_seg' in offsets:
+        # Entry saves the samples and, on CGA, the packed courses.
+        write('bank_seg', 0x5000)
+        cpu.mem_write(0x50000, bytes(cpu.mem_read(offsets['bank_start'], offsets['BANK_BYTES'])))
+        cpu.mem_write(offsets['bank_start'], bytes(offsets['BANK_BYTES']))
     write('adapter', 1 if herc else 2, 1)
     write('course', 2, 1)
     write('controls', 32, 1)

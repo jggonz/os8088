@@ -276711,9 +276711,18 @@ file, unsupported stream, unavailable memory or playback failure leaves
 the built-in score available. No recording ships on the standard disks.
 
 During races and demos, freeze the score and play only driving, contact
-and race effects. Channel 4 follows engine speed and gear changes.
-Channel 5 adds exhaust under throttle. Both are silent at rest. Channel 6
-carries surface, skid and impact sounds. Channel 7 carries rockets and
+and race effects. After acquiring the FM effects channels, a selected
+Sound Blaster with SND_CAP_PCM_BG and SND_CAP_EXTBLK plays the
+chosen car's built-in four-stroke cycles through
+a 4 KiB external ring at 11,111 Hz with 256-byte blocks (§34.5.3). Follow
+the gears, load, jumps and limiter. Keep crank phase across changes
+between power and overrun. Silence the engine at rest. The foreground
+fills the ring and publishes whole blocks. Only one ring can be live.
+Close it before freeing the claim, including on pause, mute and exit.
+
+Keep FM channels 4 and 5 available for the engine and throttle exhaust
+when PCM cannot start or fails. Leave them quiet during sampled playback.
+Channel 6 carries surface, skid and impact sounds. Channel 7 carries rockets and
 lap signals so a launch and a hit can sound together. In a demo the
 computer drives and Space still fires.
 Release the previous set before switching modes and release
@@ -276727,7 +276736,9 @@ and settings last until close. Course and car changes give a short cue
 when effects are enabled. Pause stops race effects and resumes the
 course music. Unpausing or retrying stops music before racing.
 
-On both CGA editions the compressed built-in maps initially occupy the
-start of the display scratch region. Copy them to one movable CPU claim
-before the first draw. The claim lasts until the package closes. Keep
-the decoded map and all live rendering buffers in the primary segment.
+On both CGA editions the compressed built-in maps and engine samples
+initially occupy the display scratch region. Copy them to one movable
+CPU claim before the first draw. Hercules saves just the engine samples
+before reusing those bytes for the decoded map. The claim lasts until
+the package closes. VGA keeps the samples in its primary segment.
+Keep the decoded map and all live rendering buffers in the primary segment.

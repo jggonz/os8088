@@ -91,11 +91,8 @@ pcm_open:
     jz .skip
     mov [pcm_file],si
     mov ax,PCM_RING/16+1
-    mov cx,ax
-    mov bl,MEMP_CLAIM_HI | MEMP_CONV
-    call OSAPI_MEM_P
+    call pcm_alloc
     jc .skip
-    mov [pcm_ring],dx
     push es
     push ds
     pop es
@@ -123,6 +120,16 @@ pcm_open:
     call pcm_free
 .skip:
     stc
+    ret
+
+; AX paragraphs. Screen recordings and race engines are mutually exclusive.
+pcm_alloc:
+    mov cx,ax
+    mov bl,MEMP_CLAIM_HI | MEMP_CONV
+    call OSAPI_MEM_P
+    jc .done
+    mov [pcm_ring],dx
+.done:
     ret
 
 pcm_close:

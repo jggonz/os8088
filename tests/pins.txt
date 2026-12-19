@@ -473,7 +473,7 @@ D apps/vbattle/vbattle.asm vb_ring       # the card's ring, page-safe: the Sound
                                          # (vb_load), freed when the bracket
                                          # returns (vb_between)
 D apps/volt/pcm.inc pcm_ring             # Sound Blaster DMA reads this page-safe
-                                         # ring in place during title or garage music
+                                         # ring during menu recordings or race engines
                                          # (§145.2). Close the stream before freeing it.
 D apps/1942/pcm.inc n_pcmseg             # the 13KB PCM rings, page-safe, inside the
                                          # fsx bracket - the card DMAs out of them
