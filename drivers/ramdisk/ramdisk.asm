@@ -398,15 +398,15 @@ rd_seed_one:
 ; kernel reaches it through the header's dispatcher (SPEC.md 51.2), so there
 ; is no retf anywhere in this file and there must not be one here.
 ; =============================================================================
-%if RDPV_IDENT != 0 || RDPV_UPCASE != 1 || RDPV_STATE != 2 || RDPV_MOUNT != 3 || RDPV_MOUNTC != 4 || RDPV_MAX != RDPV_MOUNTC
+%if RDPV_IDENT != 0 || RDPV_UPCASE != 1 || RDPV_STATE != 2 || RDPV_MOUNT != 3 || RDPV_MOUNTC != 4 || RDPV_UNMOUNT != 5 || RDPV_MAX != RDPV_UNMOUNT
   %error "rd_pkg's ladder tests the verbs by their order"
 %endif
 rd_pkg:
-    cmp bl, RDPV_MOUNTC         ; = RDPV_MAX
-    ja .none                    ; an unchecked verb into a jump table is a
-                                ; wild near call. The table is five entries and
+    cmp bl, RDPV_MOUNTC
+    ja .unmount                 ; an unchecked verb into a jump table is a
+                                ; wild near call. The table is six entries and
                                 ; these are compares, so it is a ladder instead
-    je .mountc                  ; (one compare: the top verb, and past it)
+    je .mountc                  ; (one compare: MOUNTC, and UNMOUNT past it)
     cmp bl, RDPV_STATE
     je .state
     ja .mount                   ; (one compare: STATE, and MOUNT above it)
@@ -435,6 +435,26 @@ rd_pkg:
     sub ax, dx                  ; the length it found, and CF = 0: SI only
     pop cx                      ; ever moved forward
     pop si
+    ret
+; --- RDPV_UNMOUNT: give back an EMPTY store (SPEC.md 62.9.16) --------------
+; out: CF=0 none is mounted now; CF=1 and AL = RDERR_HELD, nothing changed
+;
+; rd_unmount behind the one test that makes it safe for a package: a store
+; holding any row is someone's, and a package that mounted one for itself
+; may only give back what it emptied. rd_nfiles answers 0 with no store at
+; all, and rd_unmount with none mounted is rd_store_free's no-op - so "none
+; to begin with" is CF=0 by the same path. The setting is not touched.
+.unmount:
+    cmp bl, RDPV_UNMOUNT        ; = RDPV_MAX
+    ja .none
+    call rd_nfiles              ; AX = live rows
+    or ax, ax
+    mov al, RDERR_HELD          ; (MOV leaves the flags)
+    stc
+    jnz .held                   ; someone's: refused, nothing changed
+    jmp rd_sv_unmount           ; THE PAGE'S UNMOUNT (rdpage.inc): the
+                                ; volume, then the store and its table, CF = 0
+.held:
     ret
 .none:
     xor ax, ax
@@ -536,6 +556,19 @@ rd_pkg:
 ; the image and ships on the floppy, which buys a load path with exactly one
 ; heap claim in it.
 ; =============================================================================
+; --- THE STATE THAT DOES NOT START AT ZERO, all of it, here ------------------
+; os88drv.py takes the image's TRAILING zeros off the file and drv_bss puts
+; them back at load, so every word below that starts non-zero ends that run
+; where it stands. Gathered here, ahead of the settings, the run reaches back
+; to [rd_loc] and the file carries none of the zeros behind them (RDPV_UNMOUNT
+; paid for itself this way: SPEC.md 62.9.16).
+rd_sext:    dw RD_NOEXT         ; which extent the bounce is holding
+rd_extkb:   dw RD_EXTMINKB      ; the geometry rd_geom derives from [rd_kb]:
+rd_extb:    dw RD_EXTMINKB * 1024   ; the extent in KB and in bytes...
+rd_extpara: dw RD_EXTMINKB * 64     ; ...in paragraphs, for a conventional
+                                    ; store
+rd_vol:     db 0xFF             ; the volume index we registered, FF = none
+
 ; --- the settings, and the blob they ride in ---------------------------------
 ; THESE SIX ARE THE BLOB'S OWN LAYOUT, RDC_KB to the end of RDC_NAME, so
 ; rd_cfg_load and rd_cfg_mark are one block copy each way rather than a field
@@ -569,7 +602,6 @@ rd_dtab:    dw 0                ; the DIRECTORY AND CHAIN TABLE's claim
 rd_wa:      dw 0                ; rd_at's windows: rd_ext_seg's and
 rd_wb:      dw 0                ; rd_blk_out's, 0 = not made yet
 rd_xbase:   dw 0, 0             ; the extended block's 32-bit linear base
-rd_sext:    dw RD_NOEXT         ; which extent the bounce is holding
 rd_xerr:    db 0                ; ONE operation's verdict: the extended store
                                 ; refused a stage, so what is in the bounce is
                                 ; not what the caller asked about. Cleared at
@@ -577,14 +609,16 @@ rd_xerr:    db 0                ; ONE operation's verdict: the extended store
                                 ; that calls it (SPEC.md 62.9.10.2) - a
                                 ; swallowed refusal is a copy that silently
                                 ; never happened
-rd_extkb:   dw RD_EXTMINKB      ; the geometry rd_geom derives from [rd_kb]:
-rd_extb:    dw RD_EXTMINKB * 1024   ; the extent in KB and in bytes...
-rd_extpara: dw RD_EXTMINKB * 64     ; ...in paragraphs, for a conventional
-rd_next:    dw 0                ; store...and how many there are
+                                ; (rd_extkb, rd_extb, rd_extpara: the
+                                ; geometry rd_geom derives from [rd_kb], the
+                                ; extent in KB, in bytes, in paragraphs for a
+                                ; conventional store - ABOVE, with the other
+                                ; non-zero starts)
+rd_next:    dw 0                ; ...and how many extents there are
 rd_ctabp:   dw 0                ; ...and what the table costs, in paragraphs
 
 ; --- the volume --------------------------------------------------------------
-rd_vol:     db 0xFF             ; the volume index we registered, FF = none
+                                ; (rd_vol: ABOVE, with the non-zero starts)
 rd_cwd:     db 0                ; the folder we are standing in, 0 = the root
 rd_err:     db 0                ; the last RDERR_*, for the page to report
 

@@ -280,4 +280,7 @@ RDERR_FILE   equ 4              ; the image could not be read or written
 RDERR_FMT    equ 5              ; that file is not a RAM disk image
 RDERR_BIG    equ 6              ; ...or it came off a store bigger than this
 RDERR_NOIMG  equ 7              ; Preserve with nothing remembered to preserve to
-RDERR_NERR   equ 8
+RDERR_HELD   equ 8              ; RDPV_UNMOUNT: the store is not empty. Only
+                                ; ever an ANSWER in AL - never RDS_ERR, so the
+                                ; page has no string for it (page.inc)
+RDERR_NERR   equ 9
