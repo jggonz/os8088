@@ -69,8 +69,15 @@ OS memory hand-off or Tracker streaming through HTTPFS.
   `wireload*`) green; RAMDISK.DRV under `DRVM_IMG_RAM`; disk cluster counts.
   *Done:* RAMDISK.DRV 4,595 to 4,605 bytes, nine 512-byte clusters before
   and after on every disk that carries it (`setup-360.img` keeps its one
-  free cluster); `DRVM_IMG_RAM` 11 unchanged (`t_drvmem`). The RAM disk
-  rows are in the end-of-work soak (results in the PR).
+  free cluster); `DRVM_IMG_RAM` 11 unchanged (`t_drvmem`). Soak, once at
+  the end: `rdup`, `rdpreserve`, `rdxms`, `rdcz`, `rdboot`, `rdicon`,
+  `rdmount`, `rdmove`, `drvcall`, `drvmove`, `fsclass`, `lzdrv`, `thewire`
+  and `thewirexms` (`wr_ramck`'s RAM-disk Load) all green, with `muswire`
+  and `muslink`: 16 of 16. There are no `wireload*` rows; The Wire's
+  RAM-disk path is `thewire`/`thewirexms`. `muswire` meets both answers:
+  steps 12 and 13 unmount an empty store, and in step 15 the store Music
+  Wire mounted holds the user's `MEMD.MOD`, so B's Play and the close are
+  each refused `RDERR_HELD` and the store survives with that file.
 - [ ] **M7 XT and kern_mega.** The XT (MartyPC or 86Box) plays a song from
   memory; kern_mega passes the row on 86Box. *Evidence:* timings, the
   kern_mega log.

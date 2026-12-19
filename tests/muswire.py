@@ -289,7 +289,7 @@ class Server(threading.Thread):
                           b"Content-Length: %d\r\n\r\n" % len(body))
                 for i in range(0, len(body), 2048):
                     c.sendall(body[i:i + 2048])
-                    time.sleep(0.1)
+                    time.sleep(0.1)  # host: the server paces its own send
             else:
                 c.sendall(b"HTTP/1.0 200 OK\r\n"
                           b"Content-Type: application/octet-stream\r\n"
