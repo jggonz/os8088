@@ -3478,6 +3478,23 @@ FULL = [
         "has no network card (SPEC.md 72.9)",
         needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88"),
         locks=("port:8092",)),
+    Row("muslink", "soak", py("tests/muslink.py"), 5.0,
+        "MUSIC WIRE'S DESKTOP LINK follows the card (SPEC.md 146.9), read out "
+        "of the kernel's shortcut claim over QMP on two QEMU machines with an "
+        "NE2000. build/muswire.img, its SYSTEM.CFG given a trailer holding a "
+        "STALE 'N' row and an ordinary one: the Wire's zone is up and exactly "
+        "one 'N' row is live - the boot reader dropped the stale one and "
+        "ETHER.DRV added its own, on the boot volume, kind 1, path "
+        "SYSTEM\\MUSWIRE.O88, caption Music Wire - and the ordinary row "
+        "survived. build/thewire360.img with the same trailer (no "
+        "MUSWIRE.O88 on it): the zone is up and no 'N' row is live, the add "
+        "refused and the stale row still dropped. Red with MUSLINK_BREAK=1 "
+        "(the 360KB disk in the first boot's place: one failure), and red on "
+        "a CTRL.DRV whose ovl_sc_load keeps 'N' rows (three). 2.2 seconds "
+        "measured, both boots included",
+        needs=("qemu",), serial=True,
+        wants=("build/muswire.img", "build/thewire360.img",
+               "build/thewiredata.img")),
     Row("wireshort", "soak", py("tests/wireshort.py"), 25.0,
         "THE WIRE's SHORTCUT QUESTION (SPEC.md 92.17) on a machine that boots "
         "its hard disk (build/wireshort.img, TESTHD=): the cold module is in "

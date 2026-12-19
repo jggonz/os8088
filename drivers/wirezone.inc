@@ -86,13 +86,19 @@ WZ_BUF_SZ   equ 2 + 16 * 4      ; one quadrant's record at its tallest: the
 
 ; --- MUSIC WIRE'S DESKTOP LINK (SPEC.md 146.9) -------------------------------
 ; The service zone above is the ONE a driver may register (SPEC.md 26.7), so
-; Music Wire's icon is a PACKAGE LINK this driver adds with AL = 3 and removes
-; with AL = 2: a shortcut in every way the user can see, marked 'N' so that
+; Music Wire's icon is a PACKAGE LINK this driver adds and removes (wz_mlink,
+; below): a shortcut in every way the user can see, marked 'N' so that
 ; CTRL.DRV puts it on the BOOT volume, never writes it to SYSTEM.CFG and
 ; refuses it without a word when SYSTEM\MUSWIRE.O88 is not there (the 360KB
 ; system disk). It is the package half's 128-byte record, kept intact for the
 ; remove, which NAMES the row by it - so it is never scratch, unlike wz_rec.
 ; 128 bytes of the driver's image, in RAM only while a network driver is.
+;
+; ETHER.DRV ONLY (WZ_MUSIC): NET.DRV, the parallel link, leaves it off. Its
+; 125 packed bytes took NET.DRV from 7 to 8 of the 360KB setup disk's 512-byte
+; clusters and left that disk 706 of 706; the cable's XT machines boot the
+; 360KB system disk, which has no MUSWIRE.O88 and so no icon to show anyway.
+%ifdef WZ_MUSIC
 wz_mrec:
     db 0                        ; +0  the volume: CTRL.DRV writes the boot one
     db 0xFF                     ; +1  the cell: the first free one
@@ -155,6 +161,7 @@ wz_mrec:
 %if ($ - wz_mrec) != 128
   %error "wirezone: Music Wire's link record is the package half's 128 bytes"
 %endif
+%endif ; WZ_MUSIC
 
 ; -----------------------------------------------------------------------------
 ; wz_register / wz_withdraw - the zone appears and goes away with the driver
@@ -172,9 +179,11 @@ wz_register:
     mov si, wz_rec              ; ES is the slot's X stub's business: it puts
     mov al, 1                   ; our own DS there, which is where the record
     call OSAPI_DESK_ITEM         ; is
+%ifdef WZ_MUSIC
     jc .out                     ; not ours: no link either
     call wz_mlink               ; AL = 1: add
 .out:
+%endif
     pop si
     pop ax
     ret
@@ -183,12 +192,15 @@ wz_withdraw:
     push ax
     xor al, al
     call OSAPI_DESK_ITEM
+%ifdef WZ_MUSIC
     jc .out                     ; it was never ours
     call wz_mlink               ; AL = 0: remove
 .out:
+%endif
     pop ax
     ret
 
+%ifdef WZ_MUSIC
 ; -----------------------------------------------------------------------------
 ; wz_mlink - Music Wire's NETWORK LINK on or off (SPEC.md 146.9)
 ; in:  AL = 1 add / 0 remove; DS = CS = our segment
@@ -233,6 +245,7 @@ wz_mlink:
 %if (wz_mrec - $$) < 16
   %error "wirezone: the link record must sit a paragraph into the image"
 %endif
+%endif ; WZ_MUSIC
 
 ; -----------------------------------------------------------------------------
 ; wz_paint - THE VERB: draw the zone's icon (SPEC.md 26.7)

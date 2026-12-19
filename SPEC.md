@@ -276704,7 +276704,7 @@ list). A downloaded module opens in Tracker (§45) on **Play**.
 ```
  drivers/wirezone.inc        kernel (CTRL.DRV)           apps/muswire/        ../os8088-web
  the Music link record --AL=3--> an 'N' row (26.9.6)  <--  MUSWIRE.O88  <--HTTP-- /music/v1/list
- (ETHER.DRV, NET.DRV)          live while the driver       list, info, get        /music/v1/info
+ (ETHER.DRV)                   live while the driver       list, info, get        /music/v1/info
                                is; never persisted          (The Wire's client)   /music/v1/get --> modarchive.org
 ```
 
@@ -276918,12 +276918,17 @@ moved and removed by every route a shortcut has - that a **driver** adds:
 - **The cost.** No resident kernel byte on any kernel. CTRL.DRV's settings
   core (`MODS_SIZE`) grows 3,424 -> 3,609 bytes, 7 -> 8 sectors, for the
   mark's add, remove, save and existence arms - read only when a shortcut
-  changes. `ETHER.DRV` and
-  `NET.DRV` carry the 128-byte record (its picture is
-  `docs/muswire/design/muswire-icon-16.png`'s, read off the PNG).
+  changes. `ETHER.DRV`
+  carries the 128-byte record and `wz_mlink` (+124 bytes packed; its picture
+  is `docs/muswire/design/muswire-icon-16.png`'s, read off the PNG).
 - `drivers/wirezone.inc` adds `SYSTEM\MUSWIRE.O88` captioned `Music Wire`
   (`wz_mlink`) after it registers the Wire, and removes it before it
-  withdraws. A driver whose
+  withdraws - **in `ETHER.DRV` only** (`WZ_MUSIC`). `NET.DRV`, the parallel
+  cable, leaves it off: the record took it from 7 to 8 of the 360KB setup
+  disk's 512-byte clusters and left that disk 706 of 706, and the cable's
+  machines are the XTs that boot the 360KB system disk, which has no
+  `MUSWIRE.O88` and so would show no icon anyway. On the cable, open it from
+  the Disk window. A driver whose
   service registration was refused (the second network driver) adds nothing.
 
 So the icon appears when a network driver attaches, goes when it detaches,
@@ -276934,4 +276939,9 @@ and costs a machine without one nothing at all.
 `SYSTEM/MUSWIRE.O88` on the system disks that have room - 720KB, 1.2MB,
 1.44MB, kern_mega's, the live media - and at the root of `network360.img`.
 Not the 360KB system disk (no room, no icon: 146.9), not kern_small (no NIC).
-It is also a record on The Wire, so a 360KB machine fetches it from there.
+Its Wire record (§92) is a release-time addition to the website's catalog,
+so a 360KB machine can fetch it there. Run from anywhere but the boot volume's
+`SYSTEM\`, it works the same but gets no desktop link. **Play needs Tracker
+(§45) on a mounted disk**: no system disk carries Tracker. It is on the
+apps disks and is installed to a hard disk, so the document arm finds it
+there, and otherwise refuses with the loader's own message.

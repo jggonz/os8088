@@ -107,7 +107,7 @@ network card.
 **The icon is a link, which a driver adds.** A link (§26.8) is a shortcut in
 all but who made it: it draws, opens, moves and is removed by every route a
 shortcut has, and it lives in CTRL.DRV, which is loaded only when a shortcut
-changes. `drivers/wirezone.inc` (in ETHER.DRV and NET.DRV) adds one after it
+changes. `drivers/wirezone.inc` (in ETHER.DRV) adds one after it
 registers the Wire, and removes it before it withdraws. CTRL.DRV gives a new
 mark, `'N'`, its own rules: the row lives on the boot volume, is never saved
 to SYSTEM.CFG, is refused quietly when `SYSTEM\MUSWIRE.O88` is not there,
@@ -153,3 +153,21 @@ Checked under QEMU with an NE2000 (`ne2k_isa` at 0x300, IRQ 3):
 | ![](muswire/desk/nolink-360.png) | The 360KB networked system disk, which has no room for `MUSWIRE.O88`: no icon, and no shortcut row was even claimed (`sc_nrows` 0). |
 | ![](muswire/desk/unloaded-vga.png) | Unloading ETHER.DRV in the Control Panel takes both the Wire and Music Wire away; Load puts both back (zones 2 and 3, read over QMP). |
 | ![](muswire/desk/opened-placeholder-vga.png) | Double-clicking the link launches `SYSTEM\MUSWIRE.O88`. This disk carried a placeholder package (Hello), from before the real package existed. |
+
+## 5. Shipping
+
+`MUSWIRE.O88` joins `$(SYSOPTIONAL)`, the list CDRack already uses for "the
+roomy system disks and the live media". That puts it in `SYSTEM\` on the
+720KB, 1.2MB and 1.44MB system disks, on kern_mega's, and on the live USB
+and CD. `network360.img` carries a copy at its root. The 360KB system disk
+does not have room for it (17 clusters free), and so it gets no icon. The
+Wire catalog record waits for the release.
+
+**One cluster was lost on the way and taken back.** The first full build
+left `setup-360.img` at 706 of 706 clusters, and the file listing showed why:
+NET.DRV, the parallel cable's driver, also includes `wirezone.inc`, and the
+link record took it from 3,572 to 3,697 bytes, 7 to 8 clusters. ETHER.DRV
+(11,602 to 11,726) and CTRL.DRV (18,045 to 18,227) stayed inside their
+clusters. The cable's machines are the XTs that boot the 360KB system disk,
+which shows no icon anyway, so the link is ETHER.DRV's alone (`WZ_MUSIC`),
+and NET.DRV is byte-identical to main again.

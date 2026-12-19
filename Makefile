@@ -4567,7 +4567,13 @@ $(BUILD)/fontview.o88: $(BUILD)/fontview.bin tools/os88pkg.py $(PKGZSTAMP)
 # CDRACK.O88 (SPEC.md 119.6) stays on the roomy system disks and live media,
 # beside CDROM.DRV. The 360KB disk targets the XT's 8-bit bus, which the
 # driver refuses (119.2), and the 720KB apps disk has no room for CDRack.
-SYSOPTIONAL := $(if $(KERN_SMALL),,$(BUILD)/cdrack.o88)
+#
+# MUSIC WIRE (SPEC.md 146.10) rides the same list for the same reason: it is
+# SYSTEM\MUSWIRE.O88 because the network driver's desktop link names it on the
+# BOOT volume (146.9), and the 360KB system disk has 17 clusters free - so
+# there it is absent and so is its icon. network360.img carries a copy to
+# run, and kern_small has no NIC.
+SYSOPTIONAL := $(if $(KERN_SMALL),,$(BUILD)/cdrack.o88 $(BUILD)/muswire.o88)
 SYSOPTIONALARGS := $(addprefix SYSTEM:,$(SYSOPTIONAL))
 .PHONY: mixer
 mixer: $(BUILD)/mixer.o88
@@ -19995,7 +20001,7 @@ OFFICEARGS360 := $(OFFICE_PKGS) \
 # user it has nothing to serve here (it answered 'Bad package' once). The
 # root of this disk is for programs that run on this machine.
 NETWORK_PKGS := $(BUILD)/browser.o88 $(BUILD)/ftpd.o88 $(BUILD)/telnet.o88 \
-                $(BUILD)/thewire.o88 $(BUILD)/wirechat.o88
+                $(BUILD)/thewire.o88 $(BUILD)/wirechat.o88 $(BUILD)/muswire.o88
 NETWORK360 := $(NETWORK_PKGS) $(NETWORK_DATA) $(APPS_DOS)
 NETWORKARGS360 := $(NETWORK_PKGS) \
                   $(addprefix MEDIA:,$(NETWORK_DATA)) \
