@@ -64,7 +64,7 @@ vx_ident:
     mov al, ch
     out dx, al
     or bp, bp
-    jnz .done_j
+    jnz .ati_x                  ; (-> .done_j, in two short hops)
 
     ; --- 2. ATI 18800 / 28800 / Mach8 / Mach32 (ROM signature "761295520") ---
     push es
@@ -112,6 +112,7 @@ vx_ident:
 .not_ati:
     pop es
     or bp, bp
+.ati_x:
     jnz .done_j
 
     ; --- 3. Video 7 / Headland HT2xx (INT 10h AX=6F00h -> BX='V7' + SR06=EA) -
@@ -247,9 +248,8 @@ vx_ident:
     je .done_j
     cmp bl, 0xE1
     jne .not_s3
+    and al, 0xFE                ; CR2D 88h or 89h
     cmp al, 0x88
-    je .done_j
-    cmp al, 0x89
     je .done_j
 .not_s3:
     xor bp, bp
@@ -745,13 +745,8 @@ vx_dac_probe:
     mov al, bl
     out dx, al                  ; restore original PEL mask
     popf
-    or bh, bh
-    jz .plain
-    clc                         ; PEL mask untouched -> HiColor RAMDAC!
-    ret
-.plain:
-    stc
-    ret
+    cmp bh, 1                   ; CF = 1: the mask read back 0, a plain DAC
+    ret                         ; (CF = 0: untouched -> HiColor RAMDAC!)
 
 ; -----------------------------------------------------------------------------
 ; vx_addmode - append one native SVGA mode to vx_modes[] if it fits in [vx_vmem]
@@ -798,31 +793,16 @@ vx_addpitch:
     mov al, cl
     xor ah, ah                  ; VM_WSH = 0 (64KB bank units)
     stosw                       ; VM_BPP, VM_WSH
+    mov si, vx_rgb16            ; the three fields' sizes and positions
     cmp cl, 15
-    je .m15
-    cmp cl, 16
-    je .m16
-    xor ax, ax
-    stosw
-    stosw
-    stosw
-    jmp short .inc
-.m15:                           ; RGB 5:5:5 -> (5,10), (5,5), (5,0)
-    mov ax, (10 << 8) | 5
-    stosw
-    mov ax, (5 << 8) | 5
-    stosw
-    mov ax, (0 << 8) | 5
-    stosw
-    jmp short .inc
-.m16:                           ; RGB 5:6:5 -> (5,11), (6,5), (5,0)
-    mov ax, (11 << 8) | 5
-    stosw
-    mov ax, (5 << 8) | 6
-    stosw
-    mov ax, (0 << 8) | 5
-    stosw
-.inc:
+    ja .rgb
+    mov si, vx_rgb15
+    je .rgb
+    mov si, vx_rgb8             ; (none)
+.rgb:
+    movsw
+    movsw
+    movsw
     inc byte [vx_nmodes]
     ret
 .no_fit:
@@ -833,53 +813,6 @@ vx_addpitch:
 .skip:
     ret
 
-; -----------------------------------------------------------------------------
-; vx_addtab - offer a run of native modes from a table of VXT entries: the
-;             mode number (never 0), then the method tag's index (VX_MT) << 4
-;             | resolution << 2 | depth index; a 0 byte ends the run. Each
-;             goes to [vx_addfn] (vx_addmode, or the ATI's BIOS query in front
-;             of it) with AX = VM_MODE, BX = X, DX = Y, CL = bpp: the
-;             registers a hand-written `mov ax / mov bx / mov dx / mov cl /
-;             call vx_addmode` passed, so the BIOS calls that follow a run
-;             see the last entry's BX, DX and CL, and CH is never touched.
-; in:  SI = the run. out: AX = 0; BX, DX, CL = the last entry's; SI = the run
-;      after (a family's runs follow each other)
-; clobbers: ax, bx, cl, dx, si, di
-; -----------------------------------------------------------------------------
-vx_addtab:
-.l: lodsb
-    or al, al
-    jz .r
-    mov bl, [si]
-    inc si
-    push si
-    call vx_gdec
-    call word [vx_addfn]
-    pop si
-    jmp short .l
-.r: ret
-
-; vx_gdec - AL = a mode number, BL = its VXT byte -> AX = VM_MODE (the tag in
-;           AH); vx_gdec.geo - BL = the low nibble alone -> BX = X, DX = Y,
-;           CL = bpp (8, 15 or 16). Keep CH (and AX: .geo); clobber SI
-vx_gdec:
-    mov bh, 0
-    mov si, bx
-    mov cl, 4
-    shr bl, cl
-    mov ah, [bx+vx_mtag]
-    mov bx, si
-.geo:
-    and bx, 0x0F
-    mov si, bx
-    and bl, 3
-    mov cl, [bx+vx_bppt]
-    mov bx, si
-    shr bl, 1
-    and bl, 6
-    mov dx, [bx+vx_ry]
-    mov bx, [bx+vx_rx]
-    ret
 
 ; -----------------------------------------------------------------------------
 ; vx_svga_attach - fallback when VBE 1.2+ is absent or offered 0 modes
@@ -918,13 +851,14 @@ vx_svga_attach:
     add al, [vx_sub]
 .var:
     cbw
-    shl ax, 1
-    shl ax, 1
     xchg ax, si
-    mov ax, [si+vx_vartab]      ; the bank writer and the chip name
-    mov [vx_bkw], ax
-    mov ax, [si+vx_vartab+2]
+    mov al, [si+vx_varnm]       ; the chip name, an offset from the first
+    mov ah, 0
+    add ax, vx_nm_cirrus
     mov [vx_chipname], ax
+    shl si, 1
+    mov ax, [si+vx_varbk]       ; ...and the bank writer
+    mov [vx_bkw], ax
     shl bx, 1
     jmp [vx_svga_jt+bx-2]
 .done:
@@ -943,22 +877,16 @@ vx_sa_cirrus:
     inc dx
     in al, dx
     and al, 0x98
-    mov bx, 4                   ; 256KB
-    cmp al, 0x08
-    jne .cl_m1
-    mov bx, 8                   ; 512KB
-.cl_m1:
-    cmp al, 0x10
-    jne .cl_m2
-    mov bx, 16                  ; 1MB
-.cl_m2:
-    cmp al, 0x18
-    jne .cl_m4
-    mov bx, 32                  ; 2MB
-.cl_m4:
+    mov bx, 64                  ; 98h: 4MB
     cmp al, 0x98
-    jne .cl_mset
-    mov bx, 64                  ; 4MB
+    je .cl_mset
+    mov bl, 4                   ; 80h, 88h, 90h: 256KB
+    test al, 0x80
+    jnz .cl_mset
+    mov cl, 3                   ; 00h, 08h, 10h, 18h: 256KB << bits 4..3 -
+    shr al, cl                  ; 256KB, 512KB, 1MB, 2MB
+    mov cl, al
+    shl bx, cl
 .cl_mset:
     mov [vx_vmem], bx
     mov si, vxt_cl8
@@ -1031,11 +959,8 @@ vx_sa_s3:
     jmp short .s3_vset
 .s3_hi:
     mov al, bl
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1                   ; (CR36 >> 5) & 7
+    mov cl, 5
+    shr al, cl                  ; (CR36 >> 5) & 7
     mov bx, vx_s3_vram
     xlat
     xor ah, ah
@@ -1164,7 +1089,7 @@ vx_sa_tseng:
     ; Check 16bpp support via AX=10F2h BL=00h -> AX=0010h
     mov ax, 0x10F2
     call .ts4_q
-    je vx_addtab                ; vxt_et4h16
+    je vx_addtab_j              ; vxt_et4h16
 .ts4_end:
     ret
 .ts4_q:                         ; the BIOS's answer to AX, BX = 0: ZF = 1 for
@@ -1212,9 +1137,11 @@ vx_sa_paradise:
     mov es, ax
     cmp word [es:0x0078], 'Sp'  ; rough check; SpeedStar has Diamond string
     pop es
-    jne vx_addtab               ; vxt_wd16
+    jne vx_addtab_j             ; vxt_wd16
 .wd_end:
     ret
+vx_addtab_j:                    ; (a short jump's reach of vx_addtab, for the
+    jmp vx_addtab               ; builders above and the Oak's)
 
 ; --- 7. Oak OTI-067 / OTI-077 (OTI-037C has no 8bpp SVGA modes -> refused) ---
 vx_sa_oak:
@@ -1250,7 +1177,7 @@ vx_sa_oak:
     jne .oak_end
     call vx_addtab              ; vxt_oak1k
     call vx_dac_probe
-    jnc vx_addtab               ; vxt_oak16
+    jnc vx_addtab_j             ; vxt_oak16
 .oak_end:
     ret
 
@@ -1315,27 +1242,25 @@ vx_sa_ati:
     ret
 ; Query ATI BIOS mode support (INT 10h AH=12h AL=mode BX=5506h BP=FFFFh):
 ; returns BP != FFFFh when the mode is allowed by BIOS, VRAM and EEPROM.
-.ati_add:
+.ati_add:                       ; (BP is nobody's here: vx_ident spent it)
     push ax
     push bx
     push cx
     push dx
     push es
-    push bp
     mov ah, 0x12
     mov bx, 0x5506
     mov bp, 0xFFFF
     mov [vx_rbp], bp            ; (no hop, no copy: refused)
     call vx_int10               ; on our own stack; it keeps BP, so the
     mov si, [vx_rbp]            ; BIOS's answer is the copy its hop took
-    pop bp
     pop es
     pop dx
     pop cx
     pop bx
     pop ax
-    cmp si, 0xFFFF
-    je .ati_skip
+    inc si                      ; FFFFh: refused
+    jz .ati_skip
     jmp vx_addmode
 .ati_skip:
     ret
@@ -1363,6 +1288,55 @@ vx_sa_v7:
     call vx_dac_probe
     jnc vx_addtab               ; vxt_v715
 .v7_end:
+    ret
+
+; -----------------------------------------------------------------------------
+; vx_addtab - (here, among the builders, so that their tail jumps to it are
+;             short: the ones further off go through vx_addtab_j) - offer a run of native modes from a table of VXT entries: the
+;             mode number (never 0), then the method tag's index (VX_MT) << 4
+;             | resolution << 2 | depth index; a 0 byte ends the run. Each
+;             goes to [vx_addfn] (vx_addmode, or the ATI's BIOS query in front
+;             of it) with AX = VM_MODE, BX = X, DX = Y, CL = bpp: the
+;             registers a hand-written `mov ax / mov bx / mov dx / mov cl /
+;             call vx_addmode` passed, so the BIOS calls that follow a run
+;             see the last entry's BX, DX and CL, and CH is never touched.
+; in:  SI = the run. out: AX = 0; BX, DX, CL = the last entry's; SI = the run
+;      after (a family's runs follow each other)
+; clobbers: ax, bx, cl, dx, si, di
+; -----------------------------------------------------------------------------
+vx_addtab:
+.l: lodsb
+    or al, al
+    jz .r
+    mov bl, [si]
+    inc si
+    push si
+    call vx_gdec
+    call word [vx_addfn]
+    pop si
+    jmp short .l
+.r: ret
+
+; vx_gdec - AL = a mode number, BL = its VXT byte -> AX = VM_MODE (the tag in
+;           AH); vx_gdec.geo - BL = the low nibble alone -> BX = X, DX = Y,
+;           CL = bpp (8, 15 or 16). Keep CH (and AX: .geo); clobber SI
+vx_gdec:
+    mov bh, 0
+    mov si, bx
+    mov cl, 4
+    shr bl, cl
+    mov ah, [bx+vx_mtag]
+    mov bx, si
+.geo:
+    and bx, 0x0F
+    mov si, bx
+    and bl, 3
+    mov cl, [bx+vx_bppt]
+    mov bx, si
+    shr bl, 1
+    and bl, 6
+    mov dx, [bx+vx_ry]
+    mov bx, [bx+vx_rx]
     ret
 
 ; --- 10. Realtek RTG3105 / RTG3106 (ISA) -------------------------------------
@@ -1545,35 +1519,32 @@ vxt_rt8:    VXT 0x0025,  640, 400, 8
 vxt_rt1k:   VXT 0x0028, 1024, 768, 8    ; 1MB
             db 0
 
+vx_rgb15:   db 5, 10, 5, 5, 5, 0    ; RGB 5:5:5 -> (5,10), (5,5), (5,0)
+vx_rgb16:   db 5, 11, 6, 5, 5, 0    ; RGB 5:6:5 -> (5,11), (6,5), (5,0)
+vx_rgb8:    db 0, 0, 0, 0, 0, 0
 vx_tv_vram: db 4, 8, 12, 16, 16, 16, 16, 32
 vx_s3_vram: db 64, 64, 64, 128, 32, 32, 16, 8
 ; each family's bank writer and chip name, by sub (vx_svga_attach): vx_varix
-; is the family's first row, by chip id - 1
+; is the family's first row, by chip id - 1; vx_varbk the writer, vx_varnm the
+; name as an offset from vx_nm_cirrus (svgabank.inc's names span < 256 bytes).
+; Rows: Cirrus (one, whatever CR27 says); Trident 8900B/C/9000B, 8900CL/D and
+; TGUI; S3 911/924, 801/805/928, Vision864+; Tseng ET3000, ET4000AX, W32;
+; Paradise PVGA1A, WD90C11, C30, C31; Oak OTI-037C (refused: no writer), 067,
+; 077; ATI 18800, 28800/Mach8, Mach32; Video 7 GC205/HT208, HT209, HT216;
+; Realtek RTG3105, 3106
 vx_varix:   db 0, 1, 3, 6, 0, 9, 13, 16, 19, 22
-vx_vartab:  dw vx_clw, vx_nm_cirrus         ; 1 Cirrus (whatever CR27 says)
-            dw vx_tsw, vx_nm_tvga           ; 2.0 Trident 8900B/C, 9000B
-            dw vx_tvw, vx_nm_tgui           ; 2.1 8900CL/D, TGUI
-            dw vx_s3_911w, vx_nm_s3         ; 3.0 S3 911/924
-            dw vx_s3w, vx_nm_s3             ; 3.1 801/805/928
-            dw vx_s3_6aw, vx_nm_s3          ; 3.2 Vision864+
-            dw vx_et3w, vx_nm_et3           ; 4.0 Tseng ET3000
-            dw vx_et4w, vx_nm_et4           ; 4.1 ET4000AX
-            dw vx_etw, vx_nm_w32            ; 4.2 W32
-            dw vx_wdw, vx_nm_pvga           ; 6.0 Paradise PVGA1A
-            dw vx_wdw, vx_nm_wd11           ; 6.1
-            dw vx_wdw, vx_nm_wd30           ; 6.2
-            dw vx_wdw, vx_nm_wd31           ; 6.3
-            dw 0, 0                         ; 7.0 OTI-037C: refused, nothing set
-            dw vx_oakw, vx_nm_oti67         ; 7.1
-            dw vx_oakw, vx_nm_oti77         ; 7.2
-            dw vx_atiw, vx_nm_ati18         ; 8.0 ATI 18800
-            dw vx_atiw, vx_nm_ati28         ; 8.1 28800 / Mach8
-            dw vx_ati32w, vx_nm_ati32       ; 8.2 Mach32
-            dw vx_v7w, vx_nm_v7             ; 9.0 GC205 / HT208
-            dw vx_v7w, vx_nm_v7             ; 9.1 HT209
-            dw vx_v7w, vx_nm_ht216          ; 9.2 HT216
-            dw vx_rtw, vx_nm_rt05           ; 10.0 Realtek RTG3105
-            dw vx_rtw, vx_nm_rt06           ; 10.1 RTG3106
+vx_varbk:   dw vx_clw, vx_tsw, vx_tvw, vx_s3_911w, vx_s3w, vx_s3_6aw, vx_et3w, vx_et4w
+            dw vx_etw, vx_wdw, vx_wdw, vx_wdw, vx_wdw, 0, vx_oakw, vx_oakw
+            dw vx_atiw, vx_atiw, vx_ati32w, vx_v7w, vx_v7w, vx_v7w, vx_rtw, vx_rtw
+vx_varnm:   db vx_nm_cirrus-vx_nm_cirrus, vx_nm_tvga-vx_nm_cirrus, vx_nm_tgui-vx_nm_cirrus, vx_nm_s3-vx_nm_cirrus
+            db vx_nm_s3-vx_nm_cirrus, vx_nm_s3-vx_nm_cirrus, vx_nm_et3-vx_nm_cirrus, vx_nm_et4-vx_nm_cirrus
+            db vx_nm_w32-vx_nm_cirrus, vx_nm_pvga-vx_nm_cirrus, vx_nm_wd11-vx_nm_cirrus, vx_nm_wd30-vx_nm_cirrus
+            db vx_nm_wd31-vx_nm_cirrus, 0, vx_nm_oti67-vx_nm_cirrus, vx_nm_oti77-vx_nm_cirrus
+            db vx_nm_ati18-vx_nm_cirrus, vx_nm_ati28-vx_nm_cirrus, vx_nm_ati32-vx_nm_cirrus, vx_nm_v7-vx_nm_cirrus
+            db vx_nm_v7-vx_nm_cirrus, vx_nm_ht216-vx_nm_cirrus, vx_nm_rt05-vx_nm_cirrus, vx_nm_rt06-vx_nm_cirrus
+%if vx_nm_rt06 - vx_nm_cirrus > 255
+  %error "vx_varnm's offsets are bytes"
+%endif
 
 ; S3 VBE 1.0/1.1 mode map: dw mode, db VXG's nibble (a 0 word terminates)
 %macro VXS 4
