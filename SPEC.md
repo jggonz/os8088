@@ -276810,8 +276810,9 @@ at all while `pages` says there are more: the machine pages on `page < pages`.
  +64  24 genre (<= 23), empty = none
  +88  12 the 8.3 name, NUL-padded when shorter (146.3's, unless the list
           made it unique)
- +100 4  size in bytes - the archive's figure in KB times 1024 until the proxy
-          has the module cached, then exact
+ +100 4  size in bytes - an UPPER BOUND from the archive's rounded KB
+          figure until the proxy has the module cached, then exact. A
+          download's length is always /get's Content-Length
  +104 4  downloads at The Mod Archive
  +108 1  channels
  +109 1  rating 0..10, 0xFF not rated
