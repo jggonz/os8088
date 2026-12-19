@@ -121,18 +121,17 @@ wr_scq:
     cmp word [os88ui_awin], 0
     jne .out                            ; one question at a time
     call wr_selrec                      ; ES:SI = the record
-    mov bx, wr_savename                 ; a plain record: <STEM>.O88 whatever
+    mov dx, wr_savename                 ; a plain record: <STEM>.O88 whatever
     test byte [es:si+WC_FLAGS], WF_ARC  ; its kind (92.2)
     jz .prog
     test byte [wr_aflags], WAH_PROGRAM
     jz .out                             ; a tree with no program in it: every
                                         ; video (92.16.9)
-    mov bx, wr_fname                    ; ...or its last entry, which is one
+    mov dx, wr_fname                    ; ...or its last entry, which is one
 .prog:
-    push bx
-    call OSAPI_FILE_HERE                ; BL = the drive (wr_scask asked it),
-    mov al, bl                          ; and BX is the slot's answer, so the
-    pop bx                              ; name's pointer is kept across it
+    mov al, bl                          ; BL = the drive: wr_scask asked
+                                        ; OSAPI_FILE_HERE, and OSAPI_VOL_KIND
+                                        ; and wr_selrec keep BX. DX = the name
     push ds
     pop es
     cld
@@ -150,7 +149,7 @@ wr_scq:
     stosb
     inc cx
 .root:
-    mov si, bx
+    mov si, dx
 .cp:
     lodsb
     stosb
@@ -168,7 +167,7 @@ wr_scq:
     cmp di, wr_screc + OSAPI_DI_CAP + 12
     jbe .cap
     mov di, wr_screc + OSAPI_DI_CAP     ; ...and the file's stem when it is not
-    mov si, bx
+    mov si, dx
 .stem:
     lodsb
     cmp al, '.'

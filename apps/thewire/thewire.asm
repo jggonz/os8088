@@ -2023,8 +2023,9 @@ wr_may:
     mov si, wr_r_disk
 .no:
     pop es
-    add sp, 2                           ; ...and DISCARDED on this one: SI is
-    pop bx                              ; the reason we are answering with
+    pop bx                              ; ...and DISCARDED on this one, into
+    pop bx                              ; the BX the next pop restores: SI is
+                                        ; the reason we are answering with
     pop ax
     stc
     ret
@@ -2149,9 +2150,10 @@ wr_filhit:
 wr_refilter:
     push ax
     mov word [wr_top], 0
-    cmp word [wr_sel], 0xFFFF
-    je .draw
     mov ax, [wr_sel]
+    inc ax                              ; 0xFFFF, nothing selected: nothing
+    jz .draw                            ; to keep in view
+    dec ax
     call wr_vispos
     jnc .draw
     mov word [wr_sel], 0xFFFF
