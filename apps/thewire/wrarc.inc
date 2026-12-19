@@ -376,15 +376,12 @@ wr_ostore:
     push bx
     push es
     mov bx, [wr_aout]
-    cmp bx, [wr_asize]
-    jae .no
+    cmp bx, [wr_asize]                  ; CF = 1 while there is room, so `cmc`
+    cmc                                 ; makes it the answer: CF = 1 full...
+    jc .out
     mov es, [wr_dseg]
     mov [es:bx], al
-    inc word [wr_aout]
-    clc
-    jmp short .out
-.no:
-    stc
+    inc word [wr_aout]                  ; ...and `inc` leaves CF = 0 alone
 .out:
     pop es
     pop bx
@@ -618,10 +615,7 @@ wr_amkcd:
     push si
     call OSAPI_FILE_MKDIR
     pop si
-    push si
-    call wr_dive
-    pop si
-    ret
+    jmp wr_dive                         ; ...which keeps SI itself (wr_sv)
 
 ; -----------------------------------------------------------------------------
 ; wr_arcwrite - this entry's folders, then the file itself

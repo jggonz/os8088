@@ -550,14 +550,14 @@ wr_rs:
 ; work still runs and the drawing is skipped by the flag, not by the region.
 ; -----------------------------------------------------------------------------
 wr_clip:
+    push ax
     push bx
-    mov byte [wr_hid], 0
     mov bx, [wr_win]
     call OSAPI_WM_CLIP_SET
-    jnc .out
-    mov byte [wr_hid], 1
-.out:
+    sbb al, al                          ; 0FFh on CF = 1 and 0 on CF = 0: every
+    mov [wr_hid], al                    ; reader asks only `is it 0?`
     pop bx
+    pop ax
     ret
 
 ; --- wr_lockarm - take the lock, arm the region, re-measure ------------------

@@ -168,13 +168,9 @@ wr_hclose:
 wr_gchk:
     push ax
     mov al, [wr_gen]
-    cmp al, [wr_gen0]
-    pop ax                              ; `pop` leaves the flags, so the answer
-    je .ok                              ; is the compare's either way
-    stc
-    ret
-.ok:
-    clc
+    xor al, [wr_gen0]                   ; 0 when they agree...
+    neg al                              ; ...and `neg` sets CF for anything
+    pop ax                              ; else; `pop` leaves the flags
     ret
 
 ; =============================================================================
@@ -695,10 +691,10 @@ wr_pfxci:
     inc di
     jmp short .c
 .yes:
-    add sp, 2                           ; the banked SI is DISCARDED: a match
-    pop bx                              ; hands the caller the byte AFTER the
-    pop ax                              ; prefix, which is where the value is
-    clc
+    pop bx                              ; the banked SI is DISCARDED (into the
+    pop bx                              ; BX the next pop restores): a match
+    pop ax                              ; hands the caller the byte AFTER the
+    clc                                 ; prefix, which is where the value is
     ret
 .no:
     pop si
@@ -746,12 +742,12 @@ wr_hdrdone:
 .flat:
     cmp ax, [wr_dmax]
     ja .toobig
-    cmp byte [wr_kind], WK_CAT
-    je .ok                              ; a catalog is the ONE body whose size
-                                        ; is not known in advance - the claim
-                                        ; is made before any header arrives
-    cmp ax, [wr_dmax]                   ; **A PACKAGE AND A PICTURE MUST BE
-    jne .badsize                        ; EXACTLY WHAT WAS PROMISED.** The
+    je .ok                              ; **A PACKAGE AND A PICTURE MUST BE
+    cmp byte [wr_kind], WK_CAT          ; EXACTLY WHAT WAS PROMISED** - and a
+    jne .badsize                        ; catalog, the ONE body whose size is
+                                        ; not known in advance (the claim is
+                                        ; made before any header arrives), may
+                                        ; be shorter than its claim. The
                                         ; catalog declared WC_SIZE and the
                                         ; format fixes a picture at 1,024, so
                                         ; a short body is a server that
