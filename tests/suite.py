@@ -3454,7 +3454,7 @@ FULL = [
         "and the claim",
         needs=("qemu",), serial=True, wants=("build/hello.o88", "build/mines.o88", "build/mseg.o88", "build/thewire360.img", "build/thewiredata.img"),
         locks=("port:8092",)),
-    Row("muswire", "soak", py("tests/muswire.py"), 60.0,
+    Row("muswire", "soak", py("tests/muswire.py"), 70.0,
         "MUSIC WIRE end to end over a real card (SPEC.md 146): a host HTTP "
         "server on 8092 plays the proxy, packing MWL1 lists and MWI1 songs "
         "itself and serving apps/tracker/beverly.mod for /music/v1/get. The "
@@ -3462,21 +3462,26 @@ FULL = [
         "muswiretest`'s disk and fetches Top Downloads page 1 by itself - "
         "the host saw exactly 146.2's request, the 40 records are listed "
         "and the first song's MWI1 understood; Down fetches song 2's; "
-        "Next > page 2; Chiptune src=genre&q=54; a typed search with Enter "
-        "src=search&q=space+debris; Download... walks the Save chooser to "
-        "B: and the 116,085-byte module - seven 16KB pieces, each a worker "
-        "PAUSE the UI task writes with os88wseq.inc and resumes (146.7) - "
-        "lands byte-identical, read back after `quit` by an independent "
-        "FAT12 reader; Play opens it in a window titled Tracker through "
-        "OSAPI_PKG_START's document arm (the .MOD association); LIBRARY > "
-        "Downloaded lists it; a list one byte longer than 16+64N is refused "
-        "with `Music Wire list not understood`; and booted with no card the "
-        "window says No network, greys Download..., Play, Prev and Next and "
-        "asks the host nothing. Red with MUSWIRE_BREAK=list (the first list "
-        "one byte long: seven failures). 48 and 69 seconds measured "
-        "(idle and loaded host), both boots included. QEMU's, as The Wire's row is: MartyPC "
-        "has no network card (SPEC.md 72.9)",
-        needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88"),
+        "Next > page 2; Top Rated's EMPTY page 1 of 2 (N 0, total 0) keeps "
+        "Next live and Next fetches p=2 (146.3); Chiptune src=genre&q=54; a "
+        "typed search with Enter src=search&q=space+debris; a /get that "
+        "answers 415 says `Not a 4-channel module` and leaves no file; "
+        "Download... walks the Save chooser to B: and the 116,085-byte "
+        "module - seven 16KB pieces, each a worker PAUSE the UI task writes "
+        "with os88wseq.inc and resumes (146.7) - lands byte-identical under "
+        "the LIST's twelve-byte name BEVERLY1.MOD though the MWI1 says "
+        "BEVERLY.MOD and a rounded size, read back after `quit` by an "
+        "independent FAT12 reader; Play opens it in Tracker through "
+        "OSAPI_PKG_START's document arm (the .MOD association) and "
+        "[trk_modseg] says Tracker LOADED it; LIBRARY > Downloaded lists "
+        "it; a list one byte longer than 16+64N is refused with `Music Wire "
+        "list not understood`; and booted with no card the window says No "
+        "network, greys Download..., Play, Prev and Next and asks the host "
+        "nothing. Red with MUSWIRE_BREAK=list (the first list one byte "
+        "long: seven failures). 47 s measured idle, 72 s at load 5, both "
+        "boots included. QEMU's, as The Wire's row is: MartyPC has no "
+        "network card (SPEC.md 72.9)",
+        needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88", "build/tracker.o88"),
         locks=("port:8092",)),
     Row("wireshort", "soak", py("tests/wireshort.py"), 25.0,
         "THE WIRE's SHORTCUT QUESTION (SPEC.md 92.17) on a machine that boots "

@@ -21,11 +21,19 @@ What is asserted, in order:
      understood.
   2. Down selects the second song and its MWI1 is fetched once it rests.
   3. Next > fetches page 2 (`p=2`) and the list is page 2's.
+     3b. Top Rated's page 1 is EMPTY with pages 2 and total 0 (146.3: N = 0
+     is not the end of a result): the list is empty, Next stays live, and
+     Next fetches `src=topscore&p=2` - two unrated (0xFF), channels-0 songs.
   4. A GENRES row (Chiptune) fetches `src=genre&p=1&q=54`.
   5. Typing in the search field and Enter fetch `src=search&p=1&q=space+debris`
      - the space encoded as '+' (146.2).
+     5b. Song 2's /get answers 415 (an 8-channel .MOD, 146.2): the LCD says
+     `Not a 4-channel module`, and no partial file is left on B:.
   6. Download... opens the Save chooser, which is walked to B:, and the
-     module lands there BYTE-IDENTICAL, read back on the host by an
+     module lands there BYTE-IDENTICAL under the LIST record's name,
+     BEVERLY1.MOD - twelve bytes with no NUL, where the MWI1 says
+     BEVERLY.MOD (146.3) - though the MWI1's size is the archive's KB times
+     1,024 and not the length (146.4); read back on the host by an
      independent FAT12 reader after `quit`.
   7. Play opens it in Tracker through OSAPI_PKG_START's document arm with
      an empty program name - the .MOD association (kernel/assoc.inc) - and a
@@ -79,6 +87,8 @@ MWB_DL, MWB_PLAY, MWB_PREV, MWB_NEXT = 3, 4, 5, 6
 MW_BARH, MW_RP = 44, 10                 # muswire.asm's geometry
 ROW_CHIP, ROW_LIB = 8, 26               # mwtxt.inc's source rows
 DLID = 777001                           # the song the download fetches
+BADID = 500300                          # ...and the one /get answers 415
+ROW_RATED = 3                           # Top Rated: an EMPTY page 1 of 2
 TITLE_H = 18
 CH_SAVE, CH_DRIVE = 0, 2
 VOL_B = 1
@@ -101,12 +111,20 @@ def pad(s, n):
     return b + b"\0" * (n - len(b))
 
 
+def name83(s):
+    """146.3's 8.3 field: NUL-padded only when SHORTER - 'BEVERLY1.MOD'
+    fills all twelve bytes and has no NUL at all."""
+    b = s.encode("ascii")[:12]
+    return b + b"\0" * (12 - len(b))
+
+
 def mwl1(recs, page, pages, total):
     out = bytearray(b"MWL1" + bytes([1, len(recs)])
                     + struct.pack("<HHH", page, pages, total) + b"\0" * 4)
     for r in recs:
         out += struct.pack("<I", r["id"]) + pad(r["title"], 32) \
-            + pad(r["file"], 12) + bytes([r["rate"], 4]) \
+            + name83(r.get("lfile", r["file"])) \
+            + bytes([r["rate"], r.get("chans", 4)]) \
             + struct.pack("<H", (r["size"] + 1023) // 1024) \
             + pad(r["artist"], 12)
     assert len(out) == 16 + 64 * len(recs)
@@ -115,9 +133,9 @@ def mwl1(recs, page, pages, total):
 
 def mwi1(r):
     out = (b"MWI1" + struct.pack("<I", r["id"]) + pad(r["title"], 32)
-           + pad(r["artist"], 24) + pad(r["genre"], 24) + pad(r["file"], 12)
-           + struct.pack("<II", r["size"], r["dls"])
-           + bytes([4, r["rate"], 1, 0]) + struct.pack("<I", 3) + b"\0" * 12)
+           + pad(r["artist"], 24) + pad(r["genre"], 24) + name83(r["file"])
+           + struct.pack("<II", (r["size"] + 1023) // 1024 * 1024, r["dls"])
+           + bytes([r.get("chans", 4), r["rate"], 1, 0]) + struct.pack("<I", 3) + b"\0" * 12)
     out += b"".join(("%-32s" % ("line %d of the song text" % i))
                     .encode("ascii") for i in range(4))
     assert len(out) == 256
@@ -136,19 +154,32 @@ def fixture():
     top1 = [song(i, "Top") for i in range(40)]
     top2 = [song(100 + i, "Two") for i in range(40)]
     chip = [song(200 + i, "Chip") for i in range(7)]
+    # THE LIST'S NAME IS THE ONE SAVED (146.3): BEVERLY1.MOD fills its twelve
+    # bytes with no NUL, and the MWI1 says the bare BEVERLY.MOD; the MWI1's
+    # size is the archive's KB times 1,024, an upper bound and not the length
+    # (146.4) - the body is 116,085 and the record says 116,736
     srch = [{"id": DLID, "title": "Beverly Hills Cop", "file": "BEVERLY.MOD",
+             "lfile": "BEVERLY1.MOD",
              "rate": 8, "size": len(mod), "artist": "Hubbard",
              "genre": "Video Game", "dls": 4242}] + \
         [song(300 + i, "Space") for i in range(2)]
+    # TOP RATED: page 1 holds no MOD and is not the end (N = 0, pages 2,
+    # total 0 = not known); page 2 an unrated 8-channel one (rating 0xFF,
+    # channels 0 = not known)
+    rated = [dict(song(400 + i, "Rated"), rate=0xFF, chans=0)
+             for i in range(2)]
     lists = {"/music/v1/list?src=tophits&p=1": mwl1(top1, 1, 3, 120),
              "/music/v1/list?src=tophits&p=2": mwl1(top2, 2, 3, 120),
              "/music/v1/list?src=genre&p=1&q=54": mwl1(chip, 1, 1, 7),
              "/music/v1/list?src=search&p=1&q=space+debris":
-                 mwl1(srch, 1, 1, 3)}
+                 mwl1(srch, 1, 1, 3),
+             "/music/v1/list?src=topscore&p=1": mwl1([], 1, 2, 0),
+             "/music/v1/list?src=topscore&p=2": mwl1(rated, 2, 2, 0)}
     served = dict(lists)
-    for r in top1 + top2 + chip + srch:
+    for r in top1 + top2 + chip + srch + rated:
         served["/music/v1/info?id=%d" % r["id"]] = mwi1(r)
     served["/music/v1/get?id=%d" % DLID] = mod
+    served["/music/v1/get?id=%d" % BADID] = 415     # an 8-channel .MOD
     return served, top1, top2, chip, srch, mod
 
 
@@ -189,6 +220,10 @@ class Server(threading.Thread):
             line = req.split(b"\r\n")[0].decode("latin1", "replace")
             path = line.split(" ")[1] if " " in line else ""
             body = self.files.get(path)
+            if isinstance(body, int):
+                c.sendall(b"HTTP/1.0 %d Nope\r\nContent-Type: text/plain"
+                          b"\r\nContent-Length: 4\r\n\r\nnope" % body)
+                return
             if body is not None and path in self.broken:
                 body = body + b"\0"
             if body is None:
@@ -216,10 +251,10 @@ class Server(threading.Thread):
 # build/muswire.map): every `name equ os88_image_end + N` is listed with its
 # value, which IS its offset in the package's segment
 # =============================================================================
-def mapsyms():
+def mapsyms(path="build/muswire.map", check=True):
     out = {}
     pat = re.compile(r"^\s*([0-9A-F]+)\s+([0-9A-F]+)?\s*([A-Za-z_][\w.]*)\s*$")
-    for line in open(os88build.at("build/muswire.map")):
+    for line in open(os88build.at(path)):
         mm = re.match(r"^([0-9A-F]{4,8})\s+(\S+)\s*$", line.strip())
         if mm:
             out.setdefault(mm.group(2), int(mm.group(1), 16))
@@ -227,6 +262,8 @@ def mapsyms():
         mm = pat.match(line)
         if mm:
             out.setdefault(mm.group(3), int(mm.group(1), 16))
+    if not check:
+        return out
     for want in ("mw_n", "mw_sel", "mw_page", "mw_lib", "mw_iok", "mw_dl",
                  "mw_nodrv", "mw_grey", "mw_rects", "mw_ox", "mw_oy",
                  "wr_state", "wr_msg", "mw_stop", "mw_have", "mw_lay"):
@@ -245,9 +282,23 @@ def main():
                     help="SHOTS ONLY, on a private VIDEO=<KIND> tree "
                          "(tools/os88build.py): the face this adapter's "
                          "content box picks, a list, a song and the search")
+    ap.add_argument("--live", type=int, metavar="PORT",
+                    help="SHOTS ONLY, against the REAL proxy on the host's "
+                         "PORT (`npx wrangler dev --port PORT --ip 0.0.0.0` "
+                         "in the web tree): the gate disk with its WIRE.CFG "
+                         "repointed, live lists, a live download and Play")
     a = ap.parse_args()
+    global SYSIMG
+    if a.live:
+        img = open(os88build.at(SYSIMG), "rb").read()
+        was, now = b"10.0.2.2:%d/wire/\n" % PORT, \
+            b"10.0.2.2:%d/wire/\n" % a.live
+        if img.count(was) != 1 or len(now) != len(was):
+            sys.exit("muswire: --live wants a 4-digit port and the gate "
+                     "disk's WIRE.CFG")
+        SYSIMG = os.path.join(os88qemu.RUNDIR, "muswirelive.img")
+        open(SYSIMG, "wb").write(img.replace(was, now))
     if a.video:
-        global SYSIMG
         knobs = ("VIDEO=" + a.video,) + (("HERCSEG=0x%X" % HERCSEG,)
                                          if a.video == "herc" else ())
         t = os88build.tree(*knobs, targets=(
@@ -261,7 +312,7 @@ def main():
         fails.append(msg)
         say("FAIL: " + msg)
 
-    if not a.video:
+    if not a.video and not a.live:
         os88fixture.need(SYSIMG, "build/muswiredata.img", "build/muswire.o88")
     shutil.copyfile(os88build.at("build/muswiredata.img"), DATIMG)
     sym = mapsyms()
@@ -353,6 +404,10 @@ def main():
         if a.video:
             look(m, a.video, shot, w, b, got_info, srv, settle)
             return
+        if a.live:
+            live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle,
+                 no)
+            return
         p = srv.paths()
         say("host saw: %s" % p[:3])
         if not p or p[0] != "/music/v1/list?src=tophits&p=1":
@@ -394,6 +449,31 @@ def main():
             no("[mw_page] is %d after Next >" % w("mw_page"))
         shot("03-page2")
 
+        # --- 3b: an EMPTY page is not the end (146.3) ----------------------
+        n0 = len(srv.asked)
+        ox, oy = w("mw_ox"), w("mw_oy")
+        mo.click(ox + 40, oy + MW_BARH + (ROW_RATED - w("mw_stop")) * MW_RP
+                 + 4)
+        os88qemu.acted(m, lambda: idle() and w("mw_pages") == 2
+                       and "/music/v1/list?src=topscore&p=1"
+                       in srv.paths(n0), secs=15, what="Top Rated page 1")
+        settle(m)
+        shot("03b-emptypage")
+        if w("mw_n") != 0 or w("mw_pages") != 2:
+            no("Top Rated's empty page 1 of 2 left [mw_n] %d [mw_pages] %d"
+               % (w("mw_n"), w("mw_pages")))
+        if b("mw_grey")[0] & (1 << MWB_NEXT):
+            no("Next is grey on an empty page 1 of 2 (mw_grey %02X)"
+               % b("mw_grey")[0])
+        n0 = len(srv.asked)
+        press(MWB_NEXT)
+        os88qemu.acted(m, lambda: w("mw_page") == 2 and w("mw_n") == 2
+                       and got_info(), secs=15, what="Top Rated page 2")
+        if "/music/v1/list?src=topscore&p=2" not in srv.paths(n0):
+            no("Next > from the empty page asked %s" % srv.paths(n0))
+        settle(m)
+        shot("03c-unrated")
+
         # --- 4: a genre -----------------------------------------------------
         n0 = len(srv.asked)
         ox, oy = w("mw_ox"), w("mw_oy")
@@ -424,6 +504,23 @@ def main():
             no("[mw_n] is %d after the search" % w("mw_n"))
         shot("05-search")
 
+        # --- 5b: /get answers 415 (146.2): said plainly, nothing left -----
+        m.key("down")
+        os88qemu.acted(m, lambda: w("mw_sel") == 1 and got_info(), secs=10,
+                       what="SPAC300")
+        n0 = len(srv.asked)
+        if save_to_b(m, mo, press, lambda t: None, no):
+            os88qemu.acted(m, lambda: idle() and b("mw_dl")[0] == 0
+                           and "/music/v1/get?id=%d" % BADID
+                           in srv.paths(n0), secs=20, what="the 415")
+            settle(m)
+            shot("05b-not4")
+            if "Not a 4-channel module" not in lcdmsg():
+                no("a 415 from /get says %r" % lcdmsg())
+        m.key("up")
+        os88qemu.acted(m, lambda: w("mw_sel") == 0 and got_info(), secs=10,
+                       what="the search's first song again")
+
         # --- 6: Download... to B: ------------------------------------------
         if w("mw_sel") != 0 or not got_info():
             no("the search's first song is not selected and loaded")
@@ -450,9 +547,24 @@ def main():
                        secs=30, what="Tracker")
         settle(m)
         titles = [thewire.win_title(m, s) for s in dispcp.win_list(m, S)]
-        say("windows after Play: %s" % titles)
+        say("windows after Play: %s, the document %r" % (titles,
+            bytes(b("mw_doc", 16))))
         if not any(t.startswith("Tracker") for t in titles):
             no("Play opened no Tracker window (windows: %s)" % titles)
+        else:
+            # ...AND THE MODULE IS IN IT: [trk_modseg] is Tracker's grant
+            # for a loaded module (trk_modfree zeroes it on every failure -
+            # `File not found` included, which a window title cannot see)
+            trs = [sl for sl in dispcp.win_list(m, S)
+                   if thewire.win_title(m, sl).startswith("Tracker")][0]
+            tseg = u16(m.read(S("wm_wins") + trs * dispcp.WIN_SIZE
+                              + thewire.W_SEG, 2))
+            at = mapsyms("build/tracker.map", check=False)["trk_modseg"]
+            loaded = lambda: u16(m.readseg(tseg, at, 2)) != 0
+            os88qemu.acted(m, loaded, secs=20, what="Tracker's module")
+            if not loaded():
+                no("Tracker opened but loaded no module (the document %r)"
+                   % bytes(b("mw_doc", 16)))
         shot("07-tracker")
         if any(t.startswith("Tracker") for t in titles):
             tr = [s for s in dispcp.win_list(m, S)
@@ -473,7 +585,7 @@ def main():
             rec = m.readseg(u16(b("mw_lseg", 2)), 16 + 36, 12)
             nm = rec.split(b"\0")[0].decode("latin1")
             say("the library's first file: %r" % nm)
-            if nm != "BEVERLY.MOD":
+            if nm != "BEVERLY1.MOD":
                 no("the library lists %r" % nm)
         shot("08-library")
 
@@ -493,15 +605,19 @@ def main():
     finally:
         if not a.keep:
             stop(m, inst)
-    if a.video or os.environ.get("MUSWIRE_DEBUG"):
+    if a.video or a.live or os.environ.get("MUSWIRE_DEBUG"):
+        if fails:
+            sys.exit(1)
         return
 
     # --- 6, on the host: the module, byte for byte --------------------------
     files = thewire.fat12_files(DATIMG)
-    hit = [k for k in files if k.endswith("BEVERLY.MOD")]
+    hit = [k for k in files if k.endswith("BEVERLY1.MOD")]
     say("B: holds %s" % sorted(files))
+    if [k for k in files if "SPAC" in k]:
+        no("the 415'd download left a file on B: (%s)" % sorted(files))
     if not hit:
-        no("BEVERLY.MOD is not on B:")
+        no("BEVERLY1.MOD - the LIST's name (146.3) - is not on B:")
     elif files[hit[0]] != mod:
         got = files[hit[0]]
         at = next((i for i in range(min(len(got), len(mod)))
@@ -540,6 +656,59 @@ def look(m, kind, shot, w, b, got_info, srv, settle):
                    and len(srv.asked) > n0, secs=15, what="the search")
     settle(m)
     shot("%s-3-search" % kind)
+
+
+def live(m, mo, shot, w, b, got_info, idle, lcdmsg, press, settle, no):
+    """--live: the real proxy's answers, photographed - and one real
+    download, whose MWI1 size is the archive's rounded figure (146.4)."""
+    def fetched(what, secs=60):
+        os88qemu.acted(m, lambda: w("mw_pages") == 0 or not idle(), secs=5,
+                       what=what + " starting")
+        ok = os88qemu.acted(m, lambda: idle() and w("mw_pages") != 0
+                            and (w("mw_n") == 0 or got_info()), secs=secs,
+                            what=what)
+        settle(m)
+        say("%s: %d songs, page %d of %d, LCD %r" % (what, w("mw_n"),
+            w("mw_page"), w("mw_pages"), lcdmsg()))
+        return ok
+    say("live Top Downloads: %d songs, page %d of %d"
+        % (w("mw_n"), w("mw_page"), w("mw_pages")))
+    shot("live-1-tophits")
+    m.key("down")
+    os88qemu.acted(m, lambda: w("mw_sel") == 1 and got_info(), secs=30,
+                   what="song 2")
+    settle(m)
+    shot("live-2-song")
+    ox, oy = w("mw_ox"), w("mw_oy")
+    mo.click(ox + 40, oy + MW_BARH + (ROW_CHIP - w("mw_stop")) * MW_RP + 4)
+    fetched("Chiptune")
+    shot("live-3-chiptune")
+    m.key("tab")
+    for ch in "space debris":
+        m.key("spc" if ch == " " else ch)
+    m.key("ret")
+    fetched("the search")
+    shot("live-4-search")
+    if not w("mw_n"):
+        no("the live search found nothing to download")
+        return
+    if not save_to_b(m, mo, press, shot, no):
+        return
+    os88qemu.acted(m, lambda: b("mw_dl")[0] == 1, secs=10, what="the get")
+    os88qemu.acted(m, lambda: b("mw_dl")[0] == 0 and idle(), secs=240,
+                   what="the live download")
+    settle(m)
+    say("live download: have %d, LCD %r" % (b("mw_have")[0], lcdmsg()))
+    shot("live-5-saved")
+    if b("mw_have")[0] != 1:
+        no("the live download did not land (LCD %r)" % lcdmsg())
+        return
+    wins = dispcp.win_list(m, S)
+    press(MWB_PLAY)
+    os88qemu.acted(m, lambda: len(dispcp.win_list(m, S)) > len(wins),
+                   secs=30, what="Tracker")
+    settle(m)
+    shot("live-6-tracker")
 
 
 def launch(m, mo, settle):

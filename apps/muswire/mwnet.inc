@@ -76,13 +76,33 @@ wr_afeed:
     ret
 
 ; --- wr_selrec - ES:SI = the dword WK_ARC's Content-Length must equal --------
-; (wr_hdrdone's archive check: The Wire's catalog record, here the MWI1's
-; size, banked in [mw_gsize] when Download... was pressed)
+; (wr_hdrdone's archive check, the WORKER). The MWI1's size is NOT the length:
+; it is the archive page's rounded figure until the proxy has the module
+; (146.4), and the live proxy's is a nearest-rounding that can fall a few
+; bytes SHORT of the body. So /get's own Content-Length is the length, and
+; what is checked is the proxy's ceiling: up to MW_MAXGET SI names wr_clen
+; itself, which equals itself; past it SI names mw_maxget, which it does not,
+; and the transfer fails before a byte is stored. wr_afeed stops at
+; Content-Length; a module longer than the disk-space check's estimate fails
+; in os88wseq's write, which deletes the partial file (mw_dlend). Nothing is
+; written here: the UI task reads [mw_gsize] while this runs.
 wr_selrec:
+    push ax
     push ds
     pop es
-    mov si, mw_gsize
+    mov si, wr_clen
+    mov ax, [wr_clen+2]
+    cmp ax, MW_MAXGET >> 16
+    jb .out
+    ja .over
+    cmp word [wr_clen], MW_MAXGET & 0xFFFF
+    jbe .out
+.over:
+    mov si, mw_maxget
+.out:
+    pop ax
     ret
+mw_maxget:  dd MW_MAXGET
 
 wr_stemcopy equ mw_ret                  ; WK_PIC and WK_XCAT's: never asked for
 
@@ -159,7 +179,8 @@ mw_fetch:
     mov byte [mw_iok], 0
     mov word [mw_page], bx
     mov word [mw_total], 0
-    mov byte [mw_req], MQ_LIST
+    mov word [mw_pages], 0              ; 0 = no list understood (yet): Next
+    mov byte [mw_req], MQ_LIST          ; grey, Prev still back to page - 1
     mov ax, [mw_lseg]
     xor bx, bx
     mov cx, MW_LISTMAX
@@ -340,8 +361,10 @@ mw_onwake:
     call mw_infogo
     jmp short .redraw
 .failed:
-    mov word [mw_n], 0                  ; a list or a song that did not come:
-    jmp short .redraw                   ; [wr_msg] says why, on the LCD
+    cmp ah, MQ_LIST                     ; a list that did not come is no list;
+    jne .redraw                         ; a song's leaves the list as it was
+    mov word [mw_n], 0                  ; ([wr_msg] says why, on the LCD)
+    jmp short .redraw
 .get:
     cmp al, WW_PIECE
     jne .gend
@@ -354,6 +377,12 @@ mw_onwake:
     call mw_dldone
     jmp short .redraw
 .gfail:
+    cmp word [wr_msg], wr_nmsg          ; /get's 415 is the module, not the
+    jne .gf                             ; network (146.2): said plainly
+    cmp word [wr_code], 415
+    jne .gf
+    mov word [wr_msg], mw_r_not4
+.gf:
     call mw_dlfail
 .redraw:
     call OSAPI_GFX_LOCK
@@ -401,6 +430,7 @@ mw_listck:
     clc
     ret
 .bad:
+    mov word [mw_pages], 0              ; no list: Next has nowhere to go
     mov word [wr_msg], mw_r_badlist
     stc
     ret
@@ -470,8 +500,10 @@ mw_dlask:
     mov [mw_dlid], ax
     mov ax, [es:si+MI_ID+2]
     mov [mw_dlid+2], ax
-    push si                             ; the default name, upper case, 8.3
-    add si, MI_FILE
+    push si                             ; the default name, upper case, 8.3:
+    mov ax, [mw_sel]                    ; THE LIST'S, which the proxy made
+    call mw_lrec                        ; unique within it (146.3) - the MWI1's
+    add si, MR_FILE                     ; may be the bare one
     mov di, mw_dlname
     mov cx, 12
     call mw_fput
@@ -746,8 +778,9 @@ mw_docset:
     push cx
     push si
     push di
-    mov di, mw_doc
-    mov cx, 12
+    mov [mw_doc + 13], ax               ; FIRST: the copy below runs in AL
+    mov di, mw_doc                      ; (a twelve-byte name left its last
+    mov cx, 12                          ; letter in the folder's low byte)
 .c:
     mov al, [si]
     mov [di], al
@@ -760,7 +793,6 @@ mw_docset:
 .z:
     pop di
     pop si
-    mov [mw_doc + 13], ax
     mov [mw_doc + 15], bl
     pop cx
     ret

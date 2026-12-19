@@ -66,7 +66,7 @@ mw_s_saved:  db 'Saved ', 0             ; + the file name (a toast too)
 mw_s_onlib:  db 'On this disk, ready to play', 0
 mw_s_playing: db 'Opening ', 0          ; + the file name
 mw_s_nosongs: db 'No songs', 0
-mw_s_kunk:   db '   ?K', 0              ; a size the archive did not say
+mw_s_kunk:   db '     ', 0              ; a size the archive did not say: blank, as an unknown rating is
 
 ; --- no driver (SPEC.md 146.8): the strip's three lines, the MID face's two,
 ; and the compact status line's one ----------------------------------------
@@ -91,6 +91,8 @@ mw_ndc:      db 'No network: Control Panel > Drivers', 0
 ; ...and the LCD's sentences, which may be longer
 mw_r_wrote:  db 'Could not write ', 0   ; + the file name
 mw_r_badlist: db 'Music Wire list not understood', 0
+mw_r_not4:   db 'Not a 4-channel module', 0
+mw_s_pagec:  db 'Page ', 0
 mw_r_badinfo: db 'Music Wire song not understood', 0
 
 ; --- what The Wire's client says (apps/thewire/wrhttp.inc reads these names;
