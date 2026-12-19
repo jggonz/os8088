@@ -25,41 +25,51 @@ Cloudflare backend, with an iTunes-like look.
 
 Each story names its user-visible outcome and the evidence that proves it.
 
-- [ ] **S1 Proxy: list.** `GET /music/v1/list?src=search&q=space&p=1` on the
+- [x] **S1 Proxy: list.** `GET /music/v1/list?src=search&q=space&p=1` on the
   site answers an `MWL1` of `.MOD` songs from The Mod Archive; `tophits`,
   `topscore`, `featured`, `new`, `random` and `genre` answer too.
   *Evidence:* node tests over recorded pages; a live `wrangler dev` request.
-- [ ] **S2 Proxy: info and get.** `info?id=40475` answers Elysium's `MWI1`
+  *Done:* os8088-web `music-wire`, `npm test` 123/123; live through `wrangler dev` in `tests/muswire.py --live`.
+- [x] **S2 Proxy: info and get.** `info?id=40475` answers Elysium's `MWI1`
   (Jester, 4 channels); `get?id=40475` answers its 130,010 bytes with a
   `Content-Length`; a 413/404/415 for the refusals.
   *Evidence:* node tests; a live request.
-- [ ] **S3 Desktop icon.** Turning ETHER.DRV on shows `Music` beside `Wire`;
+  *Done:* node tests for every MWI1 field and the 413/404/415 refusals; a live 291K module fetched and played. MWI1's size is an upper bound until the module is cached.
+- [x] **S3 Desktop icon.** Turning ETHER.DRV on shows `Music` beside `Wire`;
   turning it off removes it; SYSTEM.CFG never carries it; a 360KB system disk
   shows no icon. *Evidence:* QEMU boot with and without the card, screenshots,
   a host read of SYSTEM.CFG after a save.
-- [ ] **S4 Window and search.** Double-clicking `Music` opens Music Wire; a
+  *Done:* `muslink` soak row (one live `'N'` row, a stale one dropped at boot, none on the 360KB disk); `docs/muswire/desk/` link/unloaded/360 shots. Not driven by hand: a shortcut save after the link appears (covered by `sc_m_save`'s early return).
+- [x] **S4 Window and search.** Double-clicking `Music` opens Music Wire; a
   search lists songs; selecting one fills the detail strip.
   *Evidence:* QEMU row against the fixture server; screenshots per adapter.
-- [ ] **S5 Browse.** The STORE and GENRES rows and Prev/Next fetch their
+  *Done:* `muswire` soak row; `docs/muswire/shots/vga-4-search.png` and the EGA/CGA/Hercules search shots.
+- [x] **S5 Browse.** The STORE and GENRES rows and Prev/Next fetch their
   lists. *Evidence:* the QEMU row's requests log.
-- [ ] **S6 Download.** Download... writes the module byte-identical, past
+  *Done:* the row's request log (`list?src=tophits&p=1`, info), `vga-1-list`/`vga-3-genre` from live data.
+- [x] **S6 Download.** Download... writes the module byte-identical, past
   64KB, to the chosen disk with a progress bar. *Evidence:* host FAT read of
   the data disk after the row.
-- [ ] **S7 Play.** Play opens the module in Tracker. *Evidence:* a Tracker
+  *Done:* a 116,085-byte module byte-identical on B: by host FAT read; live 291K `vga-5-downloading.png`.
+- [x] **S7 Play.** Play opens the module in Tracker. *Evidence:* a Tracker
   window titled with the module after Play; screenshot.
-- [ ] **S8 No network.** With no driver the window says what to do and greys
+  *Done:* the row checks Tracker LOADED the module, not just opened; `vga-7-tracker.png`. Passes on kern_mega (86Box).
+- [x] **S8 No network.** With no driver the window says what to do and greys
   the buttons. *Evidence:* screenshot, QEMU without a NIC.
-- [ ] **S9 Faces.** VGA colour, EGA, CGA and Hercules faces drawn, every pixel
+  *Done:* the row's no-NIC boot (`mw_nodrv 1`, 0 requests); `vga-9-nonet.png`.
+- [x] **S9 Faces.** VGA colour, EGA, CGA and Hercules faces drawn, every pixel
   inside the window, readable in 1bpp. *Evidence:* screenshots per adapter.
-- [ ] **S10 Ships.** On the 720KB, 1.2MB, 1.44MB, mega and live system disks
+  *Done:* `--video ega/cga/herc` fixture and live; `compare-{vga,ega,cga,herc}.png`. MartyPC VGA XT: repaint 630 ms, selection 116 ms. Hercules is QEMU's renderer, not a card.
+- [x] **S10 Ships.** On the 720KB, 1.2MB, 1.44MB, mega and live system disks
   in SYSTEM/, at network360's root; all four geometries verify.
   *Evidence:* `os88disk.py --verify`, t_image/t_diskverify.
+  *Done:* t_image/t_diskverify/retired/livefull green in `make test-full` (77 passed, 2 fixed and rerun, 5 skipped for cc/pagedesk); guide line and manual; os8088-360 689/706, setup-360 705/706.
 
 ## 3. Waves
 
 1. Contract, plan, mockups (this file, §147, docs/muswire/design/).
 2. Proxy (os8088-web branch `music-wire`) — S1, S2.
-3. Desktop link (kernel route, CTRL.DRV `'N'` rows, wirezone.inc) — S3.
+3. Desktop link (a driver-side OSAPI_SEG alias, no kernel bytes; CTRL.DRV `'N'` rows, wirezone.inc) — S3.
 4. Package (apps/muswire) — S4-S9.
 5. Disks, suite row, screenshots, diary — S10, the PR.
 
