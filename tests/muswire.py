@@ -1366,7 +1366,13 @@ def save_to(m, mo, press, shot, no, vol):
     press(MWB_DL)
     if os88qemu.acted(m, lambda: chooser_slot(m) is not None, secs=10,
                       what="the Save chooser"):
-        os88qemu.ui_done(m, S, cap=1.0)
+        # UNTIL IT HAS LISTED, not a fixed second. The chooser's pool block
+        # is the LAST chooser's block reused, and every field in it - FS_DRV
+        # and FS_MOK included - still says what that one said until this
+        # one's listing is in. On QEMU that is at once; on kern_mega's 86Box,
+        # whose floppies keep real time, a 1 s cap read step 5b's B: here,
+        # skipped the walk and saved on the A: the chooser was opening on.
+        os88qemu.ui_done(m, S, cap=15.0)
     shot("06-savedlg")
     slot = chooser_slot(m)
     if slot is None:
@@ -1379,7 +1385,7 @@ def save_to(m, mo, press, shot, no, vol):
         mo.click(*chooser_btn(m, slot, CH_DRIVE))
         if os88qemu.acted(m, lambda: chooser_drv(m) != was, secs=6,
                           what="the chooser's FS_DRV"):
-            os88qemu.ui_done(m, S, cap=0.5)
+            os88qemu.ui_done(m, S, cap=15.0)    # ...and its listing (above)
     if chooser_drv(m) != vol:
         no("the Save chooser would not walk to volume %d" % vol)
         return False
