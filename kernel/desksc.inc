@@ -859,6 +859,9 @@ sc_m_new:
 ; on every launch. It must be a package, it takes no cell ([desk_zslot] 0xFF)
 ; and a full desktop does not refuse it.
 ; -----------------------------------------------------------------------------
+sc_m_addno:                     ; the two refusals before any row is touched:
+    mov al, 0xFF                ; .no's two instructions again, in short reach
+    ret                         ; (each was a synthesized 5-byte `jcc`)
 sc_m_add:
     push ds
     mov ds, dx
@@ -869,9 +872,9 @@ sc_m_add:
     cmp ah, SC_STIK
     jne .new                    ; a link, as ever
     cmp al, 1
-    jne .no                     ; a Sticky App that is not a package: refused, and
+    jne sc_m_addno              ; a Sticky App that is not a package: refused, and
     cmp bl, DVOL_MAX            ; so is a volume nobody has - BEFORE any row
-    jae .no                     ; is touched, since the update writes over one
+    jae sc_m_addno              ; is touched, since the update writes over one
     call sc_m_dfind             ; AL = the widget's row, by its name
     jc .new
     call sc_m_same
@@ -1043,6 +1046,15 @@ sc_m_same:
 ; program about its own disk (SPEC.md 26.10.6). A link to a link is written as
 ; one: lnk_open's depth guard is what bounds the chain, not a refusal here.
 ; -----------------------------------------------------------------------------
+sc_m_lnkno:                     ; (.nopath: HERE, above the entry, so that
+    pop ax                      ; both its jumps are short - the first was a
+    pop ax                      ; synthesized `jnc / jmp near`, 3 bytes more)
+%ifdef OS88_FAT32
+    pop ax
+%endif
+    call COLD_SEG:drvf_drv_vol_back
+    mov si, sc_s_path
+    jmp sc_m_say
 sc_m_lnk:
     push ax                     ; the destination, for after the path
     push dx
@@ -1050,7 +1062,7 @@ sc_m_lnk:
     push cx                     ; ...whole: sc_m_go and the path's walk both
 %endif                          ; rewrite [dsk_ch] (SPEC.md 19.12.3)
     call sc_m_go                ; ...standing in the ENTRY's folder
-    jc .nopath
+    jc sc_m_lnkno
     push ds                     ; THE LINK'S NAME, the entry's stem and .LNK,
     pop es                      ; into assoc_doc: a name is read through DS
     mov si, fcp_cbname
@@ -1081,7 +1093,7 @@ sc_m_lnk:
                                 ; writes none of
     call sc_m_wpath             ; the path, sc_m_new's: dsk_path's leading
                                 ; `\` lands on the kind byte, written after it
-    jc .nopath
+    jc sc_m_lnkno
     CPOFF cpc_buf, di           ; (CPOFF - the pointer is the IMAGE's,
                                 ; ES = CS, and os88ovlchk is told so)
     mov ax, 'LK'
@@ -1133,15 +1145,6 @@ sc_m_lnk:
     jc .err
     xor ax, ax                  ; FCPS_DONE
     jmp short .res
-.nopath:
-    pop ax
-    pop ax
-%ifdef OS88_FAT32
-    pop ax
-%endif
-    call COLD_SEG:drvf_drv_vol_back
-    mov si, sc_s_path
-    jmp sc_m_say
 .err:
     mov [fcp_err], ax
     mov al, FCPS_ERR

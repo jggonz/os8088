@@ -276,12 +276,11 @@ cp_bk_done:
     mov si, cp_s_bkbad          ; 'Not a settings backup'
     or dx, dx
     jnz .say
-    cmp cx, CFG_REC0 + 2        ; a signature, a generation and a terminator
-    jb .say
-    cmp cx, CPB_FMAX            ; ...and no bigger than a boot reads
-    jae .say
+    mov bx, cx                  ; BX = the size: a signature, a generation
+    lea ax, [bx - (CFG_REC0 + 2)] ; and a terminator, and no bigger than a
+    cmp ax, CPB_FMAX - (CFG_REC0 + 2) ; boot reads - one UNSIGNED compare,
+    jae .say                    ; a size under the floor wrapping high
     call cp_bk_drop             ; one held at a time: this is the newer pick
-    mov bx, cx                  ; BX = the size
     lea ax, [bx+1023]
     mov cl, 10
     shr ax, cl                  ; AX = the KB it needs
@@ -302,8 +301,10 @@ cp_bk_done:
     jc .rfail
     call cp_bk_valid            ; CF = 1: not a SYSTEM.CFG this kernel reads
     jc .rbad
-    CSDO mov [CSEG cp_bk_seg], dx   ; HELD: from here cp_bk_sys owns it
-    CSDO mov [CSEG cp_bk_len], ax
+    CSDO_ON                     ; HELD: from here cp_bk_sys owns it
+    mov [CSEG cp_bk_seg], dx
+    mov [CSEG cp_bk_len], ax
+    CSDO_OFF
     call cp_bk_sys              ; restarts, or says what it waits for
     jmp short .out
 .rbad:

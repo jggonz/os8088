@@ -148,12 +148,8 @@ cpwb_group:
     mov di, [es:CPWB_NW]
     mov ax, (CWHITE << 8) | CBLACK
     xor bl, bl
-    call cpk_text               ; DX = under the paragraph
+    call cpk_text               ; DX = under the paragraph, SI past it
     pop di
-.s:
-    cs lodsb                    ; SI past it
-    or al, al
-    jnz .s
     add dx, 4
     jmp short .p
 .pe:
