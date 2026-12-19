@@ -112,3 +112,9 @@ local      deskcd      # SPEC.md 110.18. Desk CD Sticky App: distributed via The
                        # DESKCD.WPK with --home STIKAPPS) rather than
                        # pre-installed on the tight system floppies or live
                        # payload.
+local      voxelcop    # SPEC.md 146. 32-bit protected-mode VoxelCopter for
+                       # kern_mega on 386+: requires clang -target i386-none-elf
+                       # to compile VOXEL32.BIN (embedded as Part 0 inside
+                       # VOXELCOP.O88). Self-contained with zero external WAD/GRP
+                       # assets. `make voxelcop` / `make voxelcopdisk` /
+                       # `make voxelcophdd` build it standalone.

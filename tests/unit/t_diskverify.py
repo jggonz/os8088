@@ -55,6 +55,7 @@ IMAGES = ["os8088.img", "os8088-120.img", "os8088-720.img", "os8088-360.img",
 # ON-DEMAND images, verified when they have been built: PageDesk's own disks
 # (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC 20.22.2.8)
 OPTIONAL = ["volt.img", "volt120.img", "volt720.img", "volt360.img",
+            "voxelcop.img", "voxelcop120.img", "voxelcop720.img", "voxelcop360.img",
             *MEGA_SETUP_IMAGES, "pagedesk.img", "pagedesk120.img", "pagedesk720.img",
             "pagedesk360.img", "pagedesk360b.img",
             # ...and Christmas Tree Decorator's (`make xmastreedisk`)

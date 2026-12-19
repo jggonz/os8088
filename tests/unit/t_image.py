@@ -143,6 +143,7 @@ DATA_IMAGES = ["apps.img", "apps120.img", "apps720.img", "apps360.img",
 # disks (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC
 # 20.22.2.8)
 OPTIONAL_DATA = ["volt.img", "volt120.img", "volt720.img", "volt360.img",
+                 "voxelcop.img", "voxelcop120.img", "voxelcop720.img", "voxelcop360.img",
                  "pagedesk.img", "pagedesk120.img", "pagedesk720.img",
                  "pagedesk360.img", "pagedesk360b.img",
                  # ...and Christmas Tree Decorator's (`make xmastreedisk`), the
