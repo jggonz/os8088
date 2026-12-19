@@ -573,3 +573,30 @@ for the decoded map. VGA keeps the samples alongside the code. The
 color CGA package occupies 51,848 bytes plus 12,837 bytes of scratch,
 leaving 339 bytes in its segment. The 360 KB and 720 KB disks use
 299 clusters each. The 1.2 MB and 1.44 MB disks use 592 each.
+
+The first sample loop took a branch every byte. It presented 41–42
+frames in three seconds on the Sound Blaster 5150. Using XLAT eight
+times before looping brought that to 43–45 frames. The table lookup
+produced the same bytes for all eight cars in a host comparison of
+the assembled players. The earlier FM run above had 50–52 frames.
+The extra cost is visible in presentation on the XT. Physics still
+advanced 54–55 steps per interval.
+
+| Circuit | Guest seconds | Frames | Simulation steps |
+|---|---:|---:|---:|
+| Dock Run | 3.007 | 45 | 54 |
+| Ridge Cut | 3.007 | 44 | 54 |
+| Pine Pass | 3.005 | 43 | 55 |
+| Neon Bay | 3.007 | 44 | 55 |
+| Ferry Point GT | 3.008 | 44 | 55 |
+| Afterhours V8 | 3.007 | 44 | 54 |
+| Washout Rally | 3.007 | 43 | 54 |
+
+The `voltaudio` row measured no new DMA underruns in these intervals
+on MartyPC's 4.77 MHz 5150. It checks the live power and overrun pages
+against the selected car in the package and exercises FM fallback by
+forcing a single-cycle DSP. In QEMU, `voltpcm` isolated the SB16 output
+from FM. On the Trans Am's second-gear pull, the RMS level in signed
+16-bit sample units was 5,976 under power and 1,370 after lifting.
+The demo kept playing past the 16-bit DMA counter wrap. Physical
+Sound Blaster hardware remains untested.

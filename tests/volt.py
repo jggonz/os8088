@@ -466,9 +466,9 @@ if __name__ == '__main__':
     parser.add_argument('--course', type=int, choices=ORDER)
     parser.add_argument('--addons',action='store_true',help='VGA game alone and with multiple course files')
     parser.add_argument('--replay', action='store_true', help='record a VGA race to build/voltmega.gif')
-    parser.add_argument('--pcm', action='store_true', help='check optional menu recordings on VGA')
+    parser.add_argument('--pcm', action='store_true', help='check menu recordings and engine PCM on VGA')
     parser.add_argument('--videos', nargs='*', type=int, choices=ORDER,
-                        help='record VGA races with OPL audio (default all seven)')
+                        help='record VGA races with Sound Blaster and OPL audio (default all seven)')
     args = parser.parse_args()
     level = COURSES[args.package] if args.course is None else args.course
     if level >= 5:

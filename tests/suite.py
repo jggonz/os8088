@@ -3844,16 +3844,16 @@ SOAK = [
         "play on to the end with the same digest at every revision",
         needs=("qemu", "nasm"), timeout=600,
         wants=("build/byteopoly.img", "build/os8088.img")),
-    Row("voltaudio", "soak", py("tests/voltaudio.py"), 52.2,
+    Row("voltaudio", "soak", py("tests/voltaudio.py"), 55.1,
         "Volt Rally (§145.2) on the Sound Blaster 5150: catch duplicate or "
         "misassigned scores, silence in menus, music during a race, missing "
-        "effects and leaked OPL claims on partial refusal, retry and exit",
+        "sampled engines, DMA dropouts, broken FM fallback and leaked voices",
         needs=("marty", "pil", "nasm"),
-        wants=("build/volt360.img", "build/os8088-360.img", "build/sound.bin")),
-    Row("voltpcm", "soak", py("tests/volt.py", "voltmega", "--pcm"), 30.8,
+        wants=("build/volt360.img", "build/os8088-360.img", "build/sound.bin", "build/voltcga.bin")),
+    Row("voltpcm", "soak", py("tests/volt.py", "voltmega", "--pcm"), 35.7,
         "Volt Rally (§145.2) on QEMU SB16: detect swapped, stalled or silent "
-        "menu recordings, restart while browsing, broken mute and leaked DMA "
-        "on race, demo or desktop entry",
+        "menu recordings, lost engine audio on throttle or lift, broken mute "
+        "and leaked DMA on pause or desktop entry",
         needs=("qemu", "pil"), wants=("build/voltmega.o88", "build/mega.img")),
     Row("voltcga", "soak", py("tests/volt.py", "voltcga"), 23.3,
         "Volt Rally CGA color: drive, pause, jump, scroll, finish and advance from Dock Run",

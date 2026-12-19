@@ -139,6 +139,6 @@ See [the conversion and playback notes](../HOW-VOLT-WAS-BUILT.md#optional-menu-r
   generator. Regenerate twice and compare the shipped data byte for byte.
 - [x] Drive the Sound Blaster from the race clock. Check shifts, braking,
   silence at rest, FM fallback, stream ownership and return to the menus.
-- [ ] Measure active XT play, check all four disk sizes and Wire archives,
+- [x] Measure active XT play, check all four disk sizes and Wire archives,
   run the Volt and heap checks, kernel budgets and full suite. Record
-  gameplay with guest PCM and FM together and verify the attached clips.
+  gameplay with guest PCM and FM together and verify the clips for the pull request.
