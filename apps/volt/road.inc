@@ -360,9 +360,14 @@ road_show:
     mov ah,[lap]
     mov dx,[place]              ; place and ammo
     mov cl,[altitude]
-    ; Only takeoff and landing change the AIR indicator.
+    ; Cache the displayed state, not the height or the slip angle.
+    ; FF = AIR, 01 = DRIFT, 00 = normal grip.
     neg cl
     sbb cl,cl
+    cmp byte [vr_slip],0
+    je .compare
+    mov cl,1
+.compare:
     cmp ax,[road_status]
     jne .hud
     cmp dx,[road_status+2]

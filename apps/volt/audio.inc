@@ -408,6 +408,9 @@ audio_tick:
     mov bx,cue_gravel
     jmp .road
 .skid:
+    mov bx,cue_skid
+    cmp byte [vr_slip],0
+    jne .road
     cmp byte [vr_speed],48
     jb .motor
     mov bx,cue_brake

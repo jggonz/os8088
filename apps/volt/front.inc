@@ -329,15 +329,26 @@ draw_hud:
     mov [level_digit],al
     mov word [running+1],'P1'
     cmp byte [demo],0
-    je .air
+    je .status
     mov word [running+1],'AI'
-.air:
-    mov word [flight],'  '
-    mov byte [flight+2],' '
+.status:
+    ; Reuse the last five cells. Blank the tail on DRIFT -> AIR.
+    mov word [handling+3],'  '
     cmp byte [altitude],0
-    je .state
-    mov word [flight],'AI'
-    mov byte [flight+2],'R'
+    je .ground
+    mov word [handling],'AI'
+    mov byte [handling+2],'R'
+    jmp .state
+.ground:
+    cmp byte [vr_slip],0
+    je .clear
+    mov word [handling],'DR'
+    mov word [handling+2],'IF'
+    mov byte [handling+4],'T'
+    jmp .state
+.clear:
+    mov word [handling],'  '
+    mov byte [handling+2],' '
 .state:
     cmp byte [phase],2
     jne .finish
@@ -488,8 +499,8 @@ neon_line db '04  NEON BAY    [TAB]',0
 dock_line db '01  DOCK RUN    [TAB]',0
 ridge_line db '02  RIDGE CUT   [TAB]',0
 play_line db 'ENTER  GARAGE  D DEMO',0
-drive_line db 'ARROWS DRIVE   P PAUSE',0
-fire_line db 'SPACE  FIRE    5 / LAP',0
+drive_line db 'UP GAS  DOWN+TURN DRIFT',0
+fire_line db 'SPACE  FIRE    P PAUSE',0
 %if MODE = FSXM_CGA320
 exit_line db 'ESC    BACK    C COLORS',0
 %else
@@ -501,7 +512,7 @@ level_digit db '1  LAP '
 lap_digit db '1/3  POS '
 rank_digit db '1/4  RKT '
 ammo_digit db '5  '
-flight db '   '
+handling db '     '
     times 45-($-running) db ' '
 paused db '    PAUSED     P RESUME    ESC MENU'
     times 45-($-paused) db ' '
@@ -538,10 +549,12 @@ ferry_hud:
     mov [harbor_rank],al
     mov al,[ammo_digit]
     mov [harbor_ammo],al
-    mov ax,[flight]
-    mov [harbor_air],ax
-    mov al,[flight+2]
-    mov [harbor_air+2],al
+    mov ax,[handling]
+    mov [harbor_handling],ax
+    mov ax,[handling+2]
+    mov [harbor_handling+2],ax
+    mov al,[handling+4]
+    mov [harbor_handling+4],al
     mov ax,[running+1]
     mov [harbor_driver],ax
     ; The XOR in glyph composes the foreground with the green ground.
@@ -558,7 +571,7 @@ harbor_driver db 'P1 L'
 harbor_lap db '1/3 P'
 harbor_rank db '1/4 RKT '
 harbor_ammo db '5 '
-harbor_air db '   '
+harbor_handling db '     '
     times 40-($-harbor) db ' '
     db 0
 %endif
