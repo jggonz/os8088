@@ -187165,6 +187165,9 @@ Measured with `python3 tools/os88disk.py --verify`:
 | 360KB system disk after | 354 clusters, 347 in use, **7 free** |
 
 Seven clusters is about 7 KB, which is the margin the ceiling was chosen for.
+**The ceiling is retired** (92.17.1): it was a proxy for the clusters the FILE
+takes, and once the package shipped compressed the image stopped measuring
+them.
 **The enforcement is `os88disk.py` refusing an image that does not fit**, not
 this table: a cluster count in prose goes stale the next time anything ships,
 and the figure that used to sit in `Makefile`'s core-package comment (60 free
@@ -188253,43 +188256,37 @@ callback, which is where the cell may be called: it loads `CTRL.DRV` and
 writes `SYSTEM.CFG`, and a full desktop or a missing system disk is
 `CTRL.DRV`'s own toast.
 
-#### 92.17.1 The cold module — the question is not in the image
+#### 92.17.1 The cold module — built, and taken back out
 
-The alert and the code that asks are ~1,000 bytes, and the image had six to
-spare under its 12,288 ceiling (92.11). So THEWIRE.O88 became a package with
-one PART (§20.12), lazy and read by the package itself (`OP_SELF`):
+The alert and the code that asks are ~1,000 bytes, and when 92.17 landed the
+image had six to spare under the 12,288 ceiling 92.11 drew. So THEWIRE.O88
+became a package with one PART (§20.12), lazy and read by the package itself
+(`OP_SELF`): `.modc` was assembled at an address in the package's own bss past
+an image at its ceiling, `tools/os88ovl.py` cut it off the image and
+`os88pkg.py --part` put it back after it, stored plain; `wr_cfgload` read it
+into the bss with one `OSAPI_FILE_READ_AT` at the first wake (WIRE.CFG's walk
+and parse moved into it to pay for the loader), and a short read left
+`[wr_ovlok]` 0, the defaults standing and no install asking.
 
-- `.modc` is assembled at `WR_OVLORG`, an address in the package's OWN bss
-  past every other bss byte of an image at its ceiling, and
-  `tools/os88ovl.py` cuts it off the image (`build/thewire.mod.bin`, never
-  `*.OVL`, for `t_noovl`'s reason). `os88pkg.py --part` puts it back after the
-  image, stored plain: it is code, and LZB took 1,269 bytes to 1,136 for a
-  decoder call the image could not afford.
-- **In the bss and not in a claim**, because the alert's window calls back
-  through the header's dispatcher (§20.1): every handler is a near offset in
-  the REGION.
-- **Read at the FIRST WAKE**, by `wr_cfgload`, and not when the question is
-  asked: that is the one moment the instance is known to stand in the folder
-  the loader found the package in — an install has moved it by the time it
-  asks — and `WIRE.CFG`'s walk and parse, which moved into the module with
-  it, are wanted then anyway. Their ~250 bytes leaving the image is what pays
-  for the loader. One `OSAPI_FILE_READ_AT` a launch, from the sector at or
-  below the part (§18.4.4.2) into a transient 512-aligned claim, copied into
-  the bss past the head slack.
-- **A module that cannot be read is refused, not run**: a short read leaves
-  `[wr_ovlok]` 0, the defaults stand (os8088.com) and no install asks.
-- `os88ui.inc`'s `OS88UI_ASECT` puts the alert in the named section and goes
-  back to the includer's by `__SECT__`; `OS88UI_AWIDE` widens its window for
-  the 39-character question (§75.3.6).
+**The size pass of 2026-12 put it back in the image**, because the part bought
+nothing the disk was paying for. The module was read at EVERY launch, for
+WIRE.CFG, and stayed in the bss for the window's whole life, so the region was
+image + bss + module either way; what the part did buy was 1,344 bytes of code
+stored PLAIN beside a ~60-byte loader, a 2KB transient claim and one more
+read at the first wake. In the image the same code is part of the one lzb
+stream. 92.11's ceiling was the 360KB disk's spare clusters written as an
+image size, and the file is what spends those clusters, so the ceiling went
+with the module rather than being raised: `os88disk.py` refusing an image
+that does not fit is still the enforcement. Nothing a user sees changed; a
+module that could not be read is no longer a state the package can be in.
 
-| | before | after |
+| | the cold module | in the image |
 |---|---|---|
-| `THEWIRE.O88` image | 12,282 | **12,153** (the ceiling is 12,288) |
-| the cold module (part 0) | — | **1,261** |
-| bss, the module included | 2,850 | **4,388** |
-| `THEWIRE.O88` on the disk | 9,084 | **10,269** |
-| 360KB system disk (`os8088-360.img`), clusters in use | 679 of 706 | **682 of 706**, 24 free |
-| 360KB setup disk (`setup-360.img`), the tightest it ships on | 695 of 706 | **698 of 706**, 8 free |
+| `THEWIRE.O88` on the disk (lzb) | 10,432 | **9,985** (-447) |
+| image | 12,269 + the 1,344-byte part | **13,471** |
+| bss | 4,355 (the module included) | **2,978** |
+| image + bss (the region) | 16,624 | **16,449** (-175) |
+| first wake | + a 2KB claim and one `OSAPI_FILE_READ_AT` | nothing |
 
 #### 92.17.2 The test
 
@@ -188316,7 +188313,7 @@ desktop shortcut icon. When **Add to Disk** lands one:
 
 - **Plain record (`DESKCALC.O88`).** Before writing chain item 0, `wr_write`
   checks `[es:0]` = `'O8'`, `[es:2]` = `PKG_FMT`, and `[es:3]` bit 7
-  (`OS88_F_STIK`). When set, and the cold module is in (`[wr_ovlok]`), it
+  (`OS88_F_STIK`). When set, it
   calls `wr_stikdir`: bank the folder the Save dialog chose
   (`OSAPI_FILE_HERE`), stand at that volume's root (`OSAPI_FILE_GOTO_QM`),
   create `STIKAPPS` if absent (`OSAPI_FILE_MKDIR`), and enter it (`wr_dive`).

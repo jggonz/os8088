@@ -465,8 +465,8 @@ def run_wire(shots_dir, wpk=False):
                                    and b("wr_state")[0] in (TW.WS_DONE, TW.WS_FAIL))
                        or b("wr_state")[0] == TW.WS_FAIL,
                        secs=40, what="Wire catalog")
-        check(w("wr_n") == 1 and b("wr_ovlok")[0] == 1,
-              f"[{tag}] catalog loaded with Mixer and cold module in")
+        check(w("wr_n") == 1,
+              f"[{tag}] catalog loaded with Mixer")
         if shots_dir and not wpk:
             save_shot(inst.sock, tmp, os.path.join(shots_dir, "wire-1-catalog.png"), zoom=1)
 

@@ -24,24 +24,12 @@
 ;     the question's, so a second install while the first still asks keeps the
 ;     first's record rather than answering it with the second's.
 ;
-; THE QUESTION IS IN THE COLD MODULE. The standard alert (SPEC.md 75.3) and
-; the code below it are about a kilobyte, against a 12,288-byte image ceiling
-; that had six to spare (92.11, 92.15). So they are assembled into `.modc` at
-; WR_OVLORG - an address in our OWN bss, past every other bss byte - and
-; tools/os88ovl.py cuts that section off the image into the package's part 0,
-; which wr_cfgload reads off THEWIRE.O88 into the bss at the first wake. In
-; the BSS and not in a claim because the alert's window calls back through our
-; header's dispatcher (SPEC.md 20.1): every handler is a near offset in the
-; REGION, so the module has to be in it.
-;
-; AT THE FIRST WAKE, AND NOT WHEN THE QUESTION IS ASKED, because that is the
-; one moment the instance is known to stand in the folder the loader found us
-; in - an install has moved it to the program's folder by the time it asks -
-; and because WIRE.CFG's walk and parse (the rest of the module) are wanted
-; then anyway. Reading it there is what pays for it: those ~250 bytes leave
-; the image, and the instance needs no home banked and no walk back to it.
-; One OSAPI_FILE_READ_AT a launch, on the disk the loader has just read. A
-; module that cannot be read leaves the defaults standing and no install asks.
+; THE QUESTION IS IN THE IMAGE. Until the size pass of 2026-12 it and
+; WIRE.CFG's walk were a COLD MODULE - a lazy part of THEWIRE.O88 read into
+; the bss at the first wake (92.17.1 tells that history) - which saved no RAM
+; (the module stayed in the bss for the window's life) and cost the disk
+; ~370 bytes: the part was stored plain, beside the loader that read it.
+; In the image the same code is part of the one lzb stream.
 ;
 ; A PROGRAM ALREADY INSTALLED keeps ONE shortcut. A Yes removes any link to the
 ; same volume and path first (the package remove names the row by exactly
@@ -49,150 +37,6 @@
 ; does not leave two icons for one file. A remove that matches nothing is
 ; refused quietly.
 ; =============================================================================
-
-; --- the module is the package's one PART (SPEC.md 20.12): lazy, and read by
-; the package itself (OP_SELF), so the standard carries no code for it -------
-    OS88_PARTS_BEGIN 1
-    OS88_PART OP_SEG, OP_LAZY | OP_SELF
-    OS88_PARTS_END_TABLE
-
-; =============================================================================
-; THE MODULE (.modc, assembled at WR_OVLORG in the bss and cut off the image)
-; =============================================================================
-section .modc vstart=WR_OVLORG align=1
-wr_ovl0:
-
-; -----------------------------------------------------------------------------
-; wr_cfgwalk - WIRE.CFG, off SYSTEM/APPDATA on OUR OWN volume (wr_cfgload's
-;              walk, jumped to inside its wr_sv once the module is in)
-; -----------------------------------------------------------------------------
-wr_cfgwalk:
-    push ds                             ; (the copy above left ES = DS, but
-    pop es                              ; this is the module's entry)
-    call OSAPI_FILE_HERE                ; DX = our cwd, BL = our drive, and
-    push dx                             ; on the stack across the walk and
-    push bx                             ; the parse
-    xor dx, dx
-    call OSAPI_FILE_GOTO_QM             ; the ROOT of that same volume
-    jc .home
-    mov si, wr_d_system
-    call wr_dive
-    jc .home
-    mov si, wr_d_appdat
-    call wr_dive
-    jc .home
-    mov si, wr_cfg_name
-    mov bx, wr_cfgb
-    mov cx, WR_HOSTMAX + WR_PFXMAX
-    xor dx, dx
-    call OSAPI_FILE_READ                ; DX:AX = the size
-    jc .home
-    or dx, dx
-    jnz .home                           ; longer than the buffer: not ours
-    mov cx, ax
-    jcxz .home
-    call wr_cfgparse
-.home:
-    pop bx
-    pop dx
-    call OSAPI_FILE_GOTO_QM
-    ret
-
-
-; --- wr_cfgparse - `host[:port][/prefix/]`, one line -------------------------
-; The parse is deliberately forgiving about what follows the line - a CR, an
-; LF or the end of the file all end it - and deliberately strict about the
-; PREFIX, which is forced to start and end with a slash: a request path is
-; composed by concatenation and a prefix without its slashes composes a URL
-; that is wrong in a way the server answers 404 to rather than refusing.
-; in:  CX = the file's length, at wr_cfgb; clobbers AX..DI - its one caller,
-;      wr_cfgload, saves them all through wr_sv
-wr_cfgparse:
-    mov si, wr_cfgb
-    mov di, wr_host                     ; --- the host
-    mov bx, WR_HOSTMAX - 1
-.h:
-    jcxz .hend
-    mov al, [si]
-    cmp al, ' '
-    jbe .hend
-    cmp al, ':'
-    je .colon
-    cmp al, '/'
-    je .hend
-    or bx, bx
-    jz .hskip
-    mov [di], al
-    inc di
-    dec bx
-.hskip:
-    inc si
-    dec cx
-    jmp short .h
-.colon:
-    mov byte [di], 0
-    inc si
-    dec cx
-    xor bx, bx                          ; --- the port, accumulated in BX
-.p:
-    jcxz .pend
-    mov al, [si]
-    sub al, '0'                         ; a digit is 0..9 after this, and
-    cmp al, 9                           ; anything else is above 9 unsigned
-    ja .pend
-    cbw
-    xchg ax, bx                         ; AX = the port so far, BX = the digit
-    mov dx, 10
-    mul dx                              ; ...the low word, so a port that laps
-    add bx, ax                          ; 16 bits wraps as it always did
-    inc si
-    dec cx
-    jmp short .p
-.pend:
-    or bx, bx                           ; `host:` with no digits is the
-    jnz .port                           ; default port, as no colon is
-    mov bl, 80
-.port:
-    mov [wr_port], bx
-    jmp short .path
-.hend:
-    mov byte [di], 0
-.path:
-    cmp byte [wr_host], 0
-    jne .hok
-    mov di, wr_host                     ; an empty host is no configuration at
-    push si                             ; all: keep the default
-    mov si, wr_def_host
-    call wr_sput
-    pop si
-.hok:
-    jcxz .out
-    cmp byte [si], '/'
-    jne .out                            ; no prefix given: the default stands
-    mov di, wr_pfx
-    mov bx, WR_PFXMAX - 2
-.x:
-    jcxz .xend
-    mov al, [si]
-    cmp al, ' '
-    jbe .xend
-    or bx, bx
-    jz .xend
-    mov [di], al
-    inc di
-    dec bx
-    inc si
-    dec cx
-    jmp short .x
-.xend:
-    cmp byte [di-1], '/'                ; ...and it ends with a slash, always
-    je .term
-    mov byte [di], '/'
-    inc di
-.term:
-    mov byte [di], 0
-.out:
-    ret
 
 wr_cfg_name: db 'WIRE.CFG', 0
 wr_d_system: db 'SYSTEM', 0
@@ -248,13 +92,13 @@ wr_stikhome:
     ret
 
 ; -----------------------------------------------------------------------------
-; wr_scask - after a finished Add (wr_chaindone, which jumps here only when the
-;            module is in): a hard disk? Then the question
+; wr_scask - after a finished Add (wr_chaindone's tail): a hard disk? Then
+;            the question
 ; in:  the UI task, the gfx lock HELD; the instance standing in the folder the
-;      program landed in; preserves every register (wr_sv)
+;      program landed in. JUMPED TO, inside wr_chaindone's wr_sv, which gives
+;      every register back - so it banks none of its own
 ; -----------------------------------------------------------------------------
 wr_scask:
-    call wr_sv                          ; AX..DI and ES, given back by the ret
     call OSAPI_FILE_HERE                ; BL = the drive it landed on
     mov al, bl
     call OSAPI_VOL_KIND
@@ -380,4 +224,3 @@ wr_scans:
 
 wr_s_scq:    db 'Do you want a shortcut on your desktop?', 0
 
-section .text

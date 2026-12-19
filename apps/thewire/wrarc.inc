@@ -548,11 +548,8 @@ wr_arcbase:
                                     ; the archive's fault and says so...
     call wr_aname                   ; ...and the kernel wants a terminator
     mov [wr_wname], si
-    cmp byte [wr_ovlok], 0          ; STIKAPPS is the VOLUME's (92.17.3)
-    je .mk
-    call wr_stikhome
+    call wr_stikhome                ; STIKAPPS is the VOLUME's (92.17.3)
     jnc .bank
-.mk:
     call wr_amkcd
     jc .nohome                      ; ...and a folder the DISK would not make
                                     ; is the disk's, and names it: `Could not
