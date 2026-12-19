@@ -211,3 +211,68 @@ stars and icons: the same cost for the mockup's look. A selection change went
 from 98.9 to 116.4 ms, most of it the list's scroll bar thumb, which 16
 visible rows now need where 28 did not. The side-by-sides are
 `docs/muswire/shots/compare-{vga,ega,cga,herc}.png`.
+
+## 8. Play from memory
+
+**The ask (the owner, 2026-12-18):** Music Wire should load a song into
+memory and play it from there by default, and write a disk only when the
+user chooses Download.... Three ways were on the table: a new OS call that
+hands a memory block to Tracker, Tracker streaming the song through HTTPFS,
+and a RAM disk. **The owner chose the RAM disk**: RAMDISK.DRV already makes a
+volume out of memory, Tracker already opens files, and The Wire's
+`wr_ramck` (§92.14) already walks the IDENT, STATE and MOUNTC verbs to put
+a store up for a download. Nothing in the kernel or in Tracker changes.
+
+**What was built.** Play on a store song asks `RDPV_IDENT`; when the driver
+is off it brings it up with `DRVU_UP` (the `DRVC_FILE2` class's first row is
+the RAM disk) and asks again. It deletes the song it played before, then
+checks for room: `need` is the record's size / 1,024 + 1 KB. A mounted store
+needs a free row and that much free; a store Music Wire mounted that is too
+small is unmounted and replaced. With no store it mounts one with
+`RDPV_MOUNTC`, sized to `need` rounded up to 8 KB, after checking the
+largest store the driver could mount covers it, and in conventional memory
+covers it twice plus Tracker's own claims (Tracker reads the whole module
+into a claim of its own, so the song sits in memory twice there). The fetch
+is Download's writer, aimed at the store's root, with `Loading NNK of MMK`
+on the LCD. Then the LCD says `Opening NAME` and Tracker starts. The same
+song again opens from the store without a fetch. Closing Music Wire deletes
+its song and, if it mounted the store and the store is empty, sends the new
+`RDPV_UNMOUNT`, which is the Ram Disk page's own Unmount behind a "no files"
+test and refuses (`RDERR_HELD`) a store holding anyone's file.
+Download... saves and plays nothing; Play of a saved song opens it from its
+disk.
+
+**Measured.**
+
+| Figure | Value |
+|---|---|
+| `MW_TRKKB`, Tracker's own claims | 62 KB: with a 30,000-byte module loaded on kern_big, Tracker held 91.5 KB, its 42.5 KB region, a 19.5 KB claim and the module's 29.5 KB |
+| `MUSWIRE.O88` | 13,568 to 14,126 bytes packed of the 16,384 cap (image 17,622, bss 7,482) |
+| `RAMDISK.DRV` | 4,595 to 4,605 bytes on disk, nine 512-byte clusters before and after; `DRVM_IMG_RAM` 11 unchanged |
+| `RAMPAGE.DRV` | 2,277 bytes, unchanged |
+| the kernel | unchanged (no kernel source touched) |
+
+**RAMDISK.DRV nearly cost `setup-360.img` its last cluster.** The verb's
+first cut took the driver from 4,595 to 4,613 bytes, five past nine
+clusters, and `setup-360.img` has one cluster free. Shaving instructions did
+not move the LZ4 output much. What did was the file's trailing zeros:
+`os88drv` drops whole zero paragraphs at the end of the image, and five
+variables with non-zero start values (`rd_sext`, `rd_extkb`, `rd_extb`,
+`rd_extpara`, `rd_vol`) sat between zero-filled ones. Gathering them ahead
+of the settings let the zero run reach back 176 bytes further, and the file
+came out at 4,605.
+
+**The LCD sentences are two lines.** The contract had each refusal as one
+line, `Play needs RAMDISK.DRV - Download... saves it`; the LCD's 32 cells
+cannot hold it. The reason goes on the first line and `Download... saves it`
+on the second, and the toast says the reason. §147.11 says so.
+
+**The row.** `tests/muswire.py` gained a Demo Style page of five synthetic
+modules with exact sizes, a boot disk with RAMDISK.DRV off and another with
+the driver renamed away, and steps 11 to 16: Play loads the driver, mounts
+a 32 KB store and plays A from it byte-identical; B, served slowly, shows
+`Loading` and replaces A in a bigger store; B again fetches nothing; closing
+gives the store back; a 900,000-byte song is refused before any fetch; a
+store holding a user's Download... is refused as full and survives the
+close; without the driver Play refuses and fetches nothing. B: holds only
+the one song step 4 downloaded.

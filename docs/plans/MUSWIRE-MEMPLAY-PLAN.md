@@ -20,30 +20,57 @@ OS memory hand-off or Tracker streaming through HTTPFS.
 
 ## 2. Stories
 
-- [ ] **M1 Play plays from memory.** With ETHER.DRV up and RAMDISK.DRV not
+- [x] **M1 Play plays from memory.** With ETHER.DRV up and RAMDISK.DRV not
   loaded, Play on a store song loads RAMDISK.DRV, mounts a store, fetches the
   song there with the progress bar and `Loading NNK of MMK`, and Tracker
   plays it. No file appears on A: or B:. *Evidence:* the `muswire` row
   asserts Tracker loaded the module, the store holds it byte-identical, and
   B:'s directory is unchanged; a VGA screenshot.
-- [ ] **M2 One song at a time.** Playing a second song deletes the first from
+  *Done:* `muswire` step 11 on a boot with RAMDISK.DRV off: the driver came
+  up, a 32 KB store held `MEMA.MOD` byte-identical (30,000 bytes), one
+  `get?id=700001`, LCD `Opening MEMA.MOD`, Tracker's `mp_title` `MEMPLAY A`;
+  B: holds only `BEVERLY1.MOD` at the end. Shots
+  `docs/muswire/shots/mem-1-loading.png`, `mem-2-playing.png` (QEMU VGA).
+- [x] **M2 One song at a time.** Playing a second song deletes the first from
   the store; playing the same song again fetches nothing. *Evidence:* the
   row's request log and a host read of the store's directory via guest
   memory or the RAM disk's listing.
-- [ ] **M3 Download still saves.** Download... opens the Save chooser,
+  *Done:* step 12: B (60,000 bytes, served at 20 KB/s) showed `Loading`,
+  then the store (64 KB, remounted since A's 32 KB one was too small) held
+  `MEMB.MOD` alone, byte-identical; B again: no `get` in the request log.
+  The store's directory is read out of RAMDISK.DRV's own table.
+- [x] **M3 Download still saves.** Download... opens the Save chooser,
   writes the chosen disk and does not open Tracker; Play of that song then
   opens it from the disk. *Evidence:* the row's existing download
   assertions; Tracker not started by Download.
-- [ ] **M4 Refusals say what to do.** Too big for memory, RAM disk full and
+  *Done:* step 6 asserts no Tracker window and no store after Download...;
+  step 7 opens `BEVERLY1.MOD` from B: (`mw_doc` names B:) with no `get`;
+  step 15's Download... of D to the store opened no Tracker.
+- [x] **M4 Refusals say what to do.** Too big for memory, RAM disk full and
   no RAMDISK.DRV each give their toast and LCD line and leave nothing
   behind. *Evidence:* `MUSWIRE_BREAK` or fixture-sized songs forcing each.
-- [ ] **M5 Close gives the memory back.** Closing Music Wire deletes its song
+  *Done:* fixture-sized songs. Step 14: a 900,000-byte record gives `Too big
+  to play from memory`, no fetch, no store left. Step 15: a store holding a
+  user's file gives `The RAM disk is full`, no fetch, the store holding that
+  file alone. Step 16: RAMDISK.DRV renamed away gives `Play needs
+  RAMDISK.DRV`, no fetch. The LCD shows each over `Download... saves it`
+  (two lines; SPEC 147.11 amended).
+- [x] **M5 Close gives the memory back.** Closing Music Wire deletes its song
   and unmounts a store it mounted; a store it did not mount, or one holding
   another file, stays. *Evidence:* the row reads RDPV state (desktop zone
   gone, heap back) after close; a store with a user file survives.
-- [ ] **M6 RDPV_UNMOUNT.** The verb unmounts an empty store and refuses one
+  *Done:* step 13: after the close `RDPV_STATE` reports no store and only
+  A: and B: are live volumes (RAMDISK.DRV stays loaded, as the page leaves
+  it). Step 15: the store holding the user's `MEMD.MOD` survives the close
+  with that file. Red when `mw_onclose`'s `call mw_mgive` is removed (eight
+  failures).
+- [x] **M6 RDPV_UNMOUNT.** The verb unmounts an empty store and refuses one
   holding a file. *Evidence:* the RAM disk's existing rows (`ramdisk*`,
   `wireload*`) green; RAMDISK.DRV under `DRVM_IMG_RAM`; disk cluster counts.
+  *Done:* RAMDISK.DRV 4,595 to 4,605 bytes, nine 512-byte clusters before
+  and after on every disk that carries it (`setup-360.img` keeps its one
+  free cluster); `DRVM_IMG_RAM` 11 unchanged (`t_drvmem`). The RAM disk
+  rows are in the end-of-work soak (results in the PR).
 - [ ] **M7 XT and kern_mega.** The XT (MartyPC or 86Box) plays a song from
   memory; kern_mega passes the row on 86Box. *Evidence:* timings, the
   kern_mega log.

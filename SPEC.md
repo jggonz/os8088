@@ -125014,7 +125014,13 @@ and like `RDPV_MOUNTC` it is called AS THE MACHINE, through `OSAPI_DRV_USE`'s
 claimed it. It does not touch the setting (`rd_cfg_mark`): the next boot
 mounts what the page says. `RDPV_MAX` is 5; a driver from before answers
 verb 5 CF = 1 and AX = 0, which a caller reads as "it stays mounted".
-`RDERR_HELD` = 8 and `RDERR_NERR` becomes 9.
+`RDERR_HELD` = 8 and `RDERR_NERR` becomes 9. `RDERR_HELD` is only ever an
+answer in `AL`: it never reaches `RDS_ERR`, so the Ram Disk page has no
+string for it and its paint stops at `RDERR_NOIMG` (`RP_NERR`, `page.inc`).
+The verb's body is the page's own Unmount (`rd_sv_unmount`) behind the
+`rd_nfiles` test; `RAMDISK.DRV` paid for it by gathering its non-zero state
+ahead of the settings, so the file's trailing zeros reach back to `rd_loc`
+(4,605 bytes on the disk, nine 512-byte clusters, as before the verb).
 
 **Mount AS THE MACHINE: `RDPV_MOUNTC` through `OSAPI_DRV_USE`'s `DRVU_CALL`.**
 The package door (`OSAPI_DRV_CALL`) keeps the caller's dispatch stamp on
@@ -277089,8 +277095,8 @@ repaint takes 630 ms and a selection change 116 ms.
   It saves and does not play.
 - **Play** opens the song in Tracker through `OSAPI_PKG_START`'s document
   arm (§21.5.3) - the extension names the program. A song already on a
-  disk (the library's, or one Download... saved this session) opens from
-  there; any other song is fetched INTO MEMORY first - a RAM disk Music
+  disk (the library's, or the last one Download... saved this session)
+  opens from there; any other song is fetched INTO MEMORY first - a RAM disk Music
   Wire looks after (147.11) - and Tracker opens it there. Nothing is
   written to a floppy or a hard disk.
 - **LIBRARY > Downloaded** lists the `.MOD` files in the library's folder:
@@ -277171,32 +277177,48 @@ Tracker opens it there, as The Wire's Load Program runs a bundle (§92.14).
 
 1. **The driver.** `RDPV_IDENT`; when it does not answer `RD_SIG`,
    `OSAPI_DRV_USE` `DRVU_UP` with `DRVC_FILE2` (the RAM disk's row is that
-   class's first, §51.3) and ask again. Still nothing: the toast
-   `Needs RAMDISK.DRV` and the LCD `Play needs RAMDISK.DRV - Download... saves it`.
+   class's first, §51.3) and ask again. Still nothing (or a driver from
+   before `RDPV_STATE`): the toast `Needs RAMDISK.DRV` and the LCD
+   `Play needs RAMDISK.DRV` over `Download... saves it`.
 2. **The last one goes.** A song Music Wire put on the store before (its
-   name and volume banked, `[mw_mvol]` not 0xFF) is deleted first. Tracker
-   holds its own copy by then.
-3. **Room.** `need` = the `MWI1`'s size (an upper bound, 147.4) in KB,
-   rounded up. `RDPV_STATE`:
-   - **a store is mounted**: its free KB must cover `need`. If not, and it is
-     the store Music Wire mounted (`[mw_mown]`) and is now empty,
-     `RDPV_UNMOUNT` it and go on as below; otherwise the toast `RAM disk is
-     full` and the LCD `The RAM disk is full - Download... saves it`.
+   name and volume banked, `[mw_mvol]` not 0xFF) is deleted first - only
+   when `RDPV_STATE` still names that volume as the store, since a volume
+   index can be reused. Tracker holds its own copy by then.
+3. **Room.** `need` = the `MWI1`'s size (an upper bound, 147.4) / 1,024 +
+   1: the KB rounded up with room for the few bytes a body may run past
+   the record's figure. `RDPV_STATE`:
+   - **a store is mounted**: it must have a free directory row (`SI`) and
+     its free KB must cover `need`. If not, and it is the store Music Wire
+     mounted (`[mw_mown]`), `RDPV_UNMOUNT` it - refused while it holds
+     anyone's file - and go on as below once it is gone; otherwise the toast
+     `RAM disk is full` and the LCD `The RAM disk is full` over
+     `Download... saves it`.
    - **none is mounted**: mount `need` (rounded to `RD_STEPKB`) with
      `RDPV_MOUNTC` through `DRVU_CALL`, and bank `[mw_mown]` = 1. Before
      mounting, the largest store (`DX`) must cover it, and on a
      conventional store (`AH` = `RDL_CONV`) Tracker must still fit beside it:
-     `DX` >= 2 x `need` + `MW_TRKKB`, Tracker's own claims in KB (measured
-     and stated beside the constant). Otherwise the toast `Too big for
-     memory` and the LCD `Too big to play from memory - Download... saves it`.
+     `DX` >= 2 x `need` + `MW_TRKKB`, Tracker's own claims in KB: 62,
+     measured on kern_big with a 30,000-byte module loaded (Tracker held
+     91.5KB - its 42.5KB region, a 19.5KB claim and the module's 29.5KB).
+     Otherwise the toast `Too big for memory` and the LCD `Too big to play
+     from memory` over `Download... saves it`.
+   - **Any refusal from here on**, and a fetch that fails, leaves nothing
+     behind: a store Music Wire mounted and has emptied is unmounted
+     (`RDPV_UNMOUNT`) before the refusal is shown.
 4. **The fetch** is Download's transfer exactly - `/get` in 16KB pieces
    written by the UI task with `os88wseq.inc`, one `OSAPI_FS_OP` progress
    bar - into the store's root under the list's 8.3 name, the LCD saying
-   `Loading NNK of MMK`. A failure deletes what was written and says what
-   Download would.
-5. **Play.** The name and volume are banked as the store's song and Tracker
-   is started on it. Play of the same song again opens it from the store
-   without a fetch.
+   `Loading NNK of MMK`. The instance stands in the store's root while it
+   runs and goes back to the folder it stood in after. A failure deletes
+   what was written and says what Download would.
+5. **Play.** The name and volume are banked as the store's song, the LCD
+   says `Opening NAME` and Tracker is started on it. Play of the same song
+   again opens it from the store without a fetch, while `RDPV_STATE` still
+   names the banked volume as the store; otherwise it is fetched again.
+
+**The three LCD sentences are two lines**: the reason on the first and
+`Download... saves it` on the second. The compact face's one-line LCD shows
+the second, and the toast says the reason.
 
 **Close gives the memory back.** On `W_CLOSE` Music Wire deletes its song
 from the store and, when it mounted the store (`[mw_mown]`), `RDPV_UNMOUNT`s

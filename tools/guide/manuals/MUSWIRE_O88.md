@@ -2,7 +2,8 @@
 
 Music Wire is a music store for The Mod Archive, the large online library of
 tracker music at modarchive.org. Search it, browse its charts and genres,
-download the songs you like to a disk and play them in [[TRACKER.O88]].
+play songs in [[TRACKER.O88]] straight from memory, and download the ones
+you want to keep to a disk.
 Music Wire lists ProTracker modules, the four-channel `.MOD` files Tracker
 plays. Everything travels over the network through os8088.com, so the
 computer never has to read a web page.
@@ -33,8 +34,9 @@ support.
 
 Along the top is a bar with three round buttons, a display and a search
 field. The display shows what Music Wire is doing: **Connecting...**,
-**Asking Music Wire...**, **Downloading 34K of 291K** with a progress bar,
-**Saved** and the file name, or an error.
+**Asking Music Wire...**, **Loading 34K of 291K** or **Downloading 34K of
+291K** with a progress bar, **Opening** or **Saved** and the file name, or an
+error.
 
 Below it, on the left, is the list of places to look:
 
@@ -70,7 +72,8 @@ Select a song and click **Download...** (or choose **File > Download...**).
 The Save dialog opens with the song's file name filled in. Choose the disk
 and folder and click Save. The display counts the download as it arrives,
 and says **Saved** with the file name when the song is on the disk. Songs
-larger than 64KB download the same way, up to 1MB.
+larger than 64KB download the same way, up to 1MB. Download... only saves
+the song. Click **Play in Tracker** to hear it.
 
 Before you have downloaded anything, the Save dialog opens on the `MEDIA`
 folder of the disk Music Wire started from. After that it opens on the
@@ -79,13 +82,29 @@ folder you last saved to.
 ## Playing a song
 
 Click **Play in Tracker**, press `Enter` in the song list, click the middle
-round button, or choose **File > Play**. If the song is not on a disk yet,
-Music Wire downloads it first, exactly as Download... does, and then opens
-it in Tracker.
+round button, or choose **File > Play**.
+
+A song you saved with Download... opens from its disk. Any other song plays
+from memory. Music Wire loads the song into a RAM disk, with a progress bar
+and **Loading** on the display, and opens it in Tracker from there. Nothing
+is written to a floppy or a hard disk. Music Wire starts the Ram Disk
+driver, [[RAMDISK.DRV]], if it is off, and the RAM disk's icon appears on
+the desktop while the song is in it.
+
+Music Wire keeps one song in memory at a time. Playing another song
+replaces it, and playing the same song again opens it without loading it
+again. When you close Music Wire it deletes its song from the RAM disk, and
+gives the memory back if it set up the RAM disk itself and nothing else is
+on it. Files you put on the RAM disk stay there. Tracker keeps playing the
+song it has already read.
+
+On a computer without extended memory the song sits in memory twice, once
+on the RAM disk and once in Tracker, so a large song may not fit. Download...
+saves it to a disk instead, and Tracker plays it from there.
 
 Tracker must be on a disk in a drive. It is on the apps disks, and on a hard
-disk after an install. Without it, Music Wire still saves the song, and the
-system says why it could not open it.
+disk after an install. Without it, the system says why it could not open
+the song.
 
 ## Your library
 
@@ -102,7 +121,7 @@ hear it.
 | Middle round button | Plays the selected song |
 | Right round button | Selects the song below |
 | Download... | Saves the selected song to a disk |
-| Play in Tracker | Plays the selected song, downloading it first if needed |
+| Play in Tracker | Plays the selected song, from memory unless you saved it |
 | < Prev, Next > | The previous or next page of the list |
 
 ## Keys
@@ -143,6 +162,9 @@ The **Music Wire** menu at the left of the bar has **About Music Wire** and
 | Not enough disk space | Choose another disk |
 | Not enough memory | Close something and try again |
 | Could not write (name) | The disk refused the file |
+| Needs RAMDISK.DRV | Playing from memory needs the Ram Disk driver on the system disk. Download... saves the song instead |
+| RAM disk is full | The RAM disk has no room for the song. Delete files from it, or use Download... |
+| Too big for memory | There is not enough memory to play the song from memory. Close something, or use Download... |
 | Nothing opens .MOD files | Tracker is not on any disk in a drive |
 | Music Wire stopped answering | The connection broke during a fetch |
 | Music Wire refused the connection | The server would not let Music Wire connect |
@@ -152,7 +174,8 @@ The **Music Wire** menu at the left of the bar has **About Music Wire** and
 
 ## Files
 
-Music Wire writes only the songs you download. It reads the same optional
+Music Wire writes only the songs you download, and the song it plays from
+memory, which goes on the RAM disk and is deleted again. It reads the same optional
 file as The Wire, `SYSTEM\APPDATA\WIRE.CFG` on the disk it started from: one
 line naming a different server, such as `myserver:8080`. Without the file it
 uses os8088.com.
@@ -164,3 +187,10 @@ uses os8088.com.
 - Music Wire lists only four-channel ProTracker modules, because those are
   the ones Tracker plays.
 - File names are the archive's, shortened to eight letters and `.MOD`.
+- Playing from memory leaves your disks untouched. Download... keeps a
+  song on a disk.
+- Tracker's play list can name a song Music Wire played from memory. After
+  Music Wire deletes it, that entry reports the file missing.
+- On a computer with extended memory, set the RAM disk to use it in
+  Control Panel > Drivers > Ram Disk. The song then costs no conventional
+  memory.
