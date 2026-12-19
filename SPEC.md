@@ -276748,3 +276748,78 @@ CPU claim before the first draw. Hercules saves just the engine samples
 before reusing those bytes for the decoded map. The claim lasts until
 the package closes. VGA keeps the samples in its primary segment.
 Keep the decoded map and all live rendering buffers in the primary segment.
+
+## 146. VoxelCopter — 32-bit Voxel Space helicopter sim (`apps/voxelcop/`, `VOXELCOP.O88`)
+
+100% original, asset-self-contained Comanche-style Voxel Space combat and
+rescue helicopter simulator running as 32-bit flat protected-mode i386 code
+under `kern_mega` on 386SX/386DX/486+ machines (pure 386 integer ISA, zero x87
+FPU instructions, zero 486+ opcodes, zero external WAD/GRP assets).
+
+### 146.1 Packaging, arena, and ISA gates
+
+- **Single self-contained `.O88`.** `apps/voxelcop/voxelcop.asm` builds
+  `build/megak/apps/voxelcop.o88` (`OS88_F_ICON | OS88_F_PARTS`,
+  `OS88_HIGH | OS88_HIGHMEM`, `-DPKG_MEGA`) with `build/voxel32.bin` embedded
+  as Part 0 (`OS88_PART OP_ASSET, OP_LAZY | OP_SELF | OP_BIG`). No sidecar
+  `.BIN` or data file is required.
+- **CPU and kernel gate.** Refuses non-mega kernels (`CPU_F_PM` clear) and
+  CPUs below `CPU_386` (`cmp al, CPU_386; jb`, §41.1).
+- **Pure 386 integer build.** `apps/voxelcop/build32.py` compiles with
+  `clang -target i386-none-elf -m32 -march=i386 -mno-80387 -mno-sse -mno-mmx
+  -O2`, rewrites any `bswapl` via `fix_486`, assembles with `-march=i386`, and
+  enforces `check_386` and `check_no_x87` on **every** object file (no
+  exception list).
+- **Arena.** `OSAPI_MEM_HUGE` (`HUGE_NOBRIDGE`), 2,048..4,096 KB contiguous
+  extended RAM (leaving 128 KB pool headroom), wrapped in a 32-bit flat LDT
+  pair via `OSAPI_SEG SEG_FLAT32` (§50.6.11, §141.2). Part 0 is streamed via
+  `os88_rseq` into flat offset `0x1000`, validated for `DM32` magic and length,
+  and its BSS zeroed.
+- **Zero kernel bytes.** Adds 0 bytes to `kern_big`, `kern_small`, `kern_emu`,
+  and `kern_mega`.
+
+### 146.2 Hostcall ABI (`apps/voxelcop/vxc_host.h`)
+
+Uses `SEG_CALL32` synchronous hostcalls at `0x00000900`: `HC_LOG` (1),
+`HC_GET_TICKS_MS` (2), `HC_YIELD` (3), `HC_POLL_INPUT` (8), `HC_PRESENT` (9),
+`HC_GET_INFO` (10), `HC_SET_TITLE` (11), `HC_EXIT` (12), `HC_SND_OPEN` (14),
+`HC_SND_CLOSE` (15), `HC_AUDIO_POLL` (16: `a1=0` full key-latch + OPL2 pump + PIT read; `a1=1`
+fast clock-only PIT read), `HC_SND_KICK` (17), and `HC_SET_PAL` (18:
+`FSXW_VSYNC` + VGA DAC `0x3C8/0x3C9`).
+
+### 146.3 Display, input, joystick, and sound
+
+- **Display.** 320×200 content window (`VESA8` DAC `16..255`, `VGA4` 4×4 Bayer
+  ordered dither, `MONO1` 4×4 Bayer luminance) and runtime `Alt+Enter` /
+  `Game > Full Screen` VGA Mode 13h (`OSAPI_FSX_RUN` with `FSXM_VGA13`,
+  gfx lock held across the bracket per §53.1).
+- **Controls.** Keyboard (WASD/Arrows, Q/E collective, Z/X strafe, H hover,
+  Space/Ctrl Vulcan, Enter/Tab Hydra rockets, M/LShift Hellfire, R radar zoom,
+  1/2/3 or F1 detail tier, F2 cockpit toggle, F3 telemetry, F4 music, F8
+  C/ASM renderer toggle, F9/B 120-frame benchmark, P pause, Esc menu/title),
+  relative mouse in fullscreen (`OSAPI_MOUSE_REL`), and calibrated analog
+  joystick via `JOYSTICK.DRV` (`apps/os88joy.inc`, §137.4, supporting 2B, 4B,
+  and flight-stick throttle/rudder/hat types).
+- **Audio.** Procedural 11,025 Hz 8-bit PCM effects mixed into `SOUND.DRV`'s
+  external DMA ring (rotor loop, Vulcan, Hydra, Hellfire, explosion, lock
+  tone, winch chime, hit crunch) and procedural OPL2/OPL3 FM synth music over
+  the 32 KB timed queue (`vc_musq_t`). Falls back cleanly when no sound card
+  is attached.
+
+### 146.4 Measured performance and verification
+
+120-frame deterministic flyover benchmark (`F9` / `B`), pure-386 ASM
+(`apps/voxelcop/vxc_asm.S`, `VXC_HAVE_ASM`):
+
+- **QEMU 486 (`-cpu 486 -m 16`, SB16 + AdLib):** `HI C` 16.3 FPS → `HI ASM`
+  **48.5 FPS** (`show_perf=1`) / **62.3–67.0 FPS** (`show_perf=0`); `MD ASM`
+  **75.3 FPS**; `LO ASM` **77.2 FPS**.
+- **86Box Am386SX-16 (`386sx-doom`, no 387, OTI-067 ISA VGA, SB16):** `HI C`
+  1.0 FPS (`T720 H97 B57 ms`) → `HI ASM` **1.5 FPS** (`T436 H71 B46 ms`);
+  `LO ASM` live **3.3–3.5 FPS** (`T156–163 H52–72 B45 ms`).
+- **86Box 486DX2-66 VLB (`486-vlb`, Cirrus GD5428 VLB, SB16):** `HI ASM`
+  **43.5 FPS** (`T15 S0 O1 H1 B3 ms`); `LO ASM` **72.0 FPS** (`T6 S0 O1 H1 B3 ms`).
+- **Suite coverage:** `voxelcop-unit` (`tests/unit/t_voxelcop.py`, soak, 3 s)
+  and `voxelcop` (`tests/voxelcop.py`, soak, 20 s; deliberate failures proven
+  with `OS88_VXC_BREAK=nosb` and `=nofm`). See
+  [docs/HOW-VOXELCOP-WAS-BUILT.md](docs/HOW-VOXELCOP-WAS-BUILT.md).

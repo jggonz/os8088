@@ -37,6 +37,7 @@ apps/deskcal/deskcal.asm dc_rmsg buffer  # the reminder's text, typed by the use
 apps/deskclok/deskclok.asm dk_line buffer  # 24 bytes: an alarm or time line formatted by dk_s* - bounded by its buffer
 apps/doom/doom.asm dm_err_buf buffer  # 32 bytes, at most 24 + NUL used: 'DOOM fault VVV @EEEEEEEE' (24, hex the CPU reported) or I_Error's message cut to 24 by dm_flat_cstr (SPEC.md 141.4.2)
 apps/duke3d/duke3d.asm dk_err_buf buffer  # 32 bytes, at most 24 + NUL used: 'DUKE fault VVV @EEEEEEEE' (24, hex) or Error() message cut to 24 by dk_flat_cstr (SPEC.md 144.2)
+apps/voxelcop/voxelcop.asm vc_err_buf buffer  # 32 bytes, at most 24 + NUL used: 'VXC fault VVV @EEEEEEEE' (23, hex) or exit message cut to 24 by vc_flat_cstr (SPEC.md 146)
 apps/dos/dos.asm dos_lbuf buffer  # 'Saved'/'Loaded' and the .LNK's name (dos_hcat), the name last
 apps/notepad/notepad.asm np_tbuf buffer  # 26 bytes: 'Saved '/'Loaded ' + the 8.3 name - bounded by its buffer
 apps/paint/paint.asm pt_ferrbuf buffer  # 16 bytes: the kernel's OSAPI_FERR_TEXT words copied out, which the kernel's TOASTSTRs bound

@@ -603,6 +603,7 @@ The tree's own worked examples. When a convention is unclear, the shortest packa
 | 143 | OS88SPEAK — speech banks: text-to-speech rendered on the host (`tools/os88speak.py`, `apps/os88speak.inc`) |
 | 144 | DUKE3D — 32-bit protected-mode Duke Nukem 3D for `kern_mega` on 386+ (`apps/duke3d/`, `DUKE3D.O88`) |
 | 145 | Volt Rally — fullscreen combat racing (`apps/volt/`) |
+| 146 | VoxelCopter — 32-bit Voxel Space helicopter sim (`apps/voxelcop/`, `VOXELCOP.O88`) |
 
 ## docs/
 
