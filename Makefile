@@ -9973,8 +9973,9 @@ $(BUILD)/muswire.bin: apps/muswire/muswire.asm apps/muswire/mwdraw.inc \
                       $(BUILD)/mwicon.inc $(BUILD)/mwart.inc \
                       apps/os88api.inc apps/os88ui.inc \
                       apps/os88sock.inc apps/os88wseq.inc \
-                      drivers/net/netpkg.inc | $(BUILD)
-	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I drivers/net/ -I $(BUILD)/ \
+                      drivers/net/netpkg.inc drivers/ramdisk/rdpkg.inc \
+                      drivers/ramdisk/rdabi.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I drivers/net/ -I drivers/ramdisk/ -I $(BUILD)/ \
 		-o $@ apps/muswire/muswire.asm
 	@echo "muswire: $(call FILESIZE,$@) bytes"
 

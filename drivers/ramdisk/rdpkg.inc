@@ -85,7 +85,24 @@ RDPV_MOUNTC  equ 4              ; in  CX = KB wanted; otherwise RDPV_MOUNT.
                                 ;     copy (asked as the kernel) was refused
                                 ;     and the caller's close would free it
                                 ;     under the volume (SPEC.md 62.9.16)
-RDPV_MAX     equ 4              ; ...and anything above this is refused. A
+RDPV_UNMOUNT equ 5              ; in  nothing
+                                ; out CF=0: no store is mounted now - the
+                                ;     volume is gone and the store's memory
+                                ;     given back (rd_unmount), or none was
+                                ;     mounted to begin with. CF=1, AL =
+                                ;     RDERR_HELD: the store holds a file or a
+                                ;     folder (rd_nfiles), and nothing changed.
+                                ;     It gives back an EMPTY store only, so a
+                                ;     package returns the memory of a store
+                                ;     it mounted for itself and can never
+                                ;     discard what someone put there. For
+                                ;     DRVU_CALL, as RDPV_MOUNTC: an XMS block
+                                ;     is freed by the identity that claimed
+                                ;     it. UI TASK ONLY (it drops a volume).
+                                ;     The setting is not touched (no
+                                ;     rd_cfg_mark): the next boot mounts what
+                                ;     the page says (SPEC.md 62.9.16)
+RDPV_MAX     equ 5              ; ...and anything above this is refused. A
                                 ; verb table indexed by an unchecked verb is
                                 ; a wild near call, which is the same hazard
                                 ; FSV_SIZE guards on the other table. It was 1

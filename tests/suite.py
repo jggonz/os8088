@@ -3468,7 +3468,7 @@ FULL = [
         "and the claim",
         needs=("qemu",), serial=True, wants=("build/hello.o88", "build/mines.o88", "build/mseg.o88", "build/thewire360.img", "build/thewiredata.img"),
         locks=("port:8092",)),
-    Row("muswire", "soak", py("tests/muswire.py"), 70.0,
+    Row("muswire", "soak", py("tests/muswire.py"), 130.0,
         "MUSIC WIRE end to end over a real card (SPEC.md 147): a host HTTP "
         "server on 8092 plays the proxy, packing MWL1 lists and MWI1 songs "
         "itself and serving apps/tracker/beverly.mod for /music/v1/get. The "
@@ -3491,11 +3491,23 @@ FULL = [
         "it; a list one byte longer than 16+64N is refused with `Music Wire "
         "list not understood`; and booted with no card the window says No "
         "network, greys Download..., Play, Prev and Next and asks the host "
-        "nothing. Red with MUSWIRE_BREAK=list (the first list one byte "
-        "long: seven failures). 47 s measured idle, 72 s at load 5, both "
-        "boots included. QEMU's, as The Wire's row is: MartyPC has no "
-        "network card (SPEC.md 72.9)",
-        needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88", "build/tracker.o88"),
+        "nothing. PLAY FROM MEMORY (147.11), on a boot with RAMDISK.DRV off: "
+        "Play of a store song brings the driver up, mounts a 32KB store, "
+        "fetches it there byte-identical and Tracker loads it (its claims "
+        "measured for MW_TRKKB); a second, slowly served song shows "
+        "`Loading` (mem-1-loading.png), replaces the first in a 64KB store, "
+        "and plays again with no fetch; closing Music Wire unmounts its "
+        "store (RDPV_UNMOUNT); a 900,000-byte song is `Too big to play from "
+        "memory` before any fetch; a store holding a user's Download... is "
+        "`The RAM disk is full` and survives the close; with RAMDISK.DRV "
+        "renamed away Play says `Play needs RAMDISK.DRV` and fetches "
+        "nothing; Download... opens no Tracker and B: holds only its one "
+        "song. Red with MUSWIRE_BREAK=list (seven failures), MUSWIRE_BREAK="
+        "mem (the expected store copy changed: one failure), and with "
+        "mw_onclose's `call mw_mgive` removed (eight failures, the store "
+        "left mounted). 117-143 s measured, three boots included. QEMU's, "
+        "as The Wire's row is: MartyPC has no network card (SPEC.md 72.9)",
+        needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88", "build/tracker.o88", "build/ramdisk.drv"),
         locks=("port:8092",)),
     Row("muslink", "soak", py("tests/muslink.py"), 5.0,
         "MUSIC WIRE'S DESKTOP LINK follows the card (SPEC.md 147.9), read out "

@@ -883,9 +883,9 @@
   "sources": [
    "apps/muswire"
   ],
-  "stamped": "f9482a664",
-  "strings": "cb32aec0dd1780d5",
-  "why": "new page, written from apps/muswire/mwtxt.inc's strings, mwact.inc's keys and menus, and SPEC.md 147.7-147.9"
+  "stamped": "3bbbdeec8",
+  "strings": "b6578da7b8ea8fcd",
+  "why": "Manual says the Ram Disk driver stays on after Music Wire closes"
  },
  "NET_DRV": {
   "sources": [

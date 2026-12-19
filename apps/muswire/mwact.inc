@@ -36,18 +36,11 @@ mw_may:
 .store:
     cmp al, MWB_DL
     je .dl
-    cmp byte [mw_have], 0               ; Play on the song just downloaded
-    je .dl
-    push si
-    push ax
-    mov ax, [mw_sel]
-    call mw_lrec
-    mov ax, [es:si+MR_ID]
-    cmp ax, [mw_dlid]
-    jne .notit
-    mov ax, [es:si+MR_ID+2]
-    cmp ax, [mw_dlid+2]
-.notit:
+    push si                             ; Play on a song on a disk or in the
+    push ax                             ; store needs no network (mw_known:
+    mov ax, [mw_sel]                    ; what was banked, no driver asked -
+    call mw_lrec                        ; this runs on every paint)
+    call mw_known
     pop ax
     pop si
     je .yes
@@ -163,7 +156,6 @@ mw_do:
     mov ax, 1
     jmp mw_selby
 .dl:
-    xor al, al
     jmp mw_dlask
 .prev:
     mov ax, [mw_page]
@@ -784,8 +776,9 @@ mw_abdismiss:
     ret
 
 ; -----------------------------------------------------------------------------
-; mw_onclose - the close negotiator (SPEC.md 75.1): the socket goes back, and
-; a download that did not finish leaves no partial file. CF = 0 always.
+; mw_onclose - the close negotiator (SPEC.md 75.1): the socket goes back, a
+; transfer that did not finish leaves no partial file, and Play from memory's
+; song and store go back (147.11). CF = 0 always.
 ; -----------------------------------------------------------------------------
 mw_onclose:
     push ax
@@ -795,6 +788,8 @@ mw_onclose:
     push di
     call mw_halt
     call mw_dlend
+    call mw_mgive                       ; the store's song and a store we
+                                        ; mounted go back (147.11)
     pop di
     pop si
     pop dx

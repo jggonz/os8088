@@ -79,9 +79,8 @@ rd_page_home:
 ; and a driver cannot ask. It is a CEILING and not an assertion.
 ; -----------------------------------------------------------------------------
 rd_page_need:
-    cmp word [rd_pseg], 0
-    je .load
-    clc
+    cmp word [rd_pseg], 0       ; (an unsigned compare with 0 is CF = 0: no
+    je .load                    ; clc owed on the way out)
     ret
 .load:
     push ax
@@ -213,11 +212,9 @@ rd_page_check:
     jne .no
     cmp byte [es:10], RD_ABI_VER    ; the header's spare word, which the
     je .yes                         ; overlay macro puts the ABI version in
-.no:
+.no:                                ; (equal leaves CF = 0: no clc owed)
     stc
-    ret
 .yes:
-    clc
     ret
 
 ; -----------------------------------------------------------------------------

@@ -124997,7 +124997,30 @@ RDPV_MOUNT  = 3   in   AX = KB wanted; rounded UP to RD_STEPKB
                        CF = 1, AL = RDERR_MEM: rd_kb_max is under the size,
                        and nothing was claimed; or rd_mount's own RDERR_*
 RDPV_MOUNTC = 4   in   CX = KB wanted; otherwise exactly RDPV_MOUNT
+RDPV_UNMOUNT= 5   in   nothing
+                  out  CF = 0: no store is mounted now - the volume is gone
+                       and the store's memory given back (rd_unmount), or
+                       none was mounted to begin with
+                       CF = 1, AL = RDERR_HELD: the store holds a file or a
+                       folder, and nothing changed
 ```
+
+**`RDPV_UNMOUNT` gives back an EMPTY store and refuses any other**, so a
+package can return the memory of a store it mounted for itself (Music Wire's
+Play, §147.11) and can never discard what someone put there. Empty is
+`rd_nfiles` = 0. It is the page's Unmount (`rd_unmount`) behind that test,
+and like `RDPV_MOUNTC` it is called AS THE MACHINE, through `OSAPI_DRV_USE`'s
+`DRVU_CALL`, so an extended store's block is freed by the identity that
+claimed it. It does not touch the setting (`rd_cfg_mark`): the next boot
+mounts what the page says. `RDPV_MAX` is 5; a driver from before answers
+verb 5 CF = 1 and AX = 0, which a caller reads as "it stays mounted".
+`RDERR_HELD` = 8 and `RDERR_NERR` becomes 9. `RDERR_HELD` is only ever an
+answer in `AL`: it never reaches `RDS_ERR`, so the Ram Disk page has no
+string for it and its paint stops at `RDERR_NOIMG` (`RP_NERR`, `page.inc`).
+The verb's body is the page's own Unmount (`rd_sv_unmount`) behind the
+`rd_nfiles` test; `RAMDISK.DRV` paid for it by gathering its non-zero state
+ahead of the settings, so the file's trailing zeros reach back to `rd_loc`
+(4,605 bytes on the disk, nine 512-byte clusters, as before the verb).
 
 **Mount AS THE MACHINE: `RDPV_MOUNTC` through `OSAPI_DRV_USE`'s `DRVU_CALL`.**
 The package door (`OSAPI_DRV_CALL`) keeps the caller's dispatch stamp on
@@ -277068,9 +277091,14 @@ repaint takes 630 ms and a selection change 116 ms.
   `os88wseq.inc` each time it fills (the archive pause, 147.1) - a module of
   any size up to `MW_MAXGET` reaches the disk in pieces, with an
   `OSAPI_FS_OP` progress bar over the whole transfer.
-- **Play** opens the downloaded file in Tracker through `OSAPI_PKG_START`'s
-  document arm (§21.5.3) - the extension names the program - downloading it
-  first, exactly as Download... does, when it has not been yet.
+- **Download...** is the only action that writes to a disk the user chose.
+  It saves and does not play.
+- **Play** opens the song in Tracker through `OSAPI_PKG_START`'s document
+  arm (§21.5.3) - the extension names the program. A song already on a
+  disk (the library's, or the last one Download... saved this session)
+  opens from there; any other song is fetched INTO MEMORY first - a RAM disk Music
+  Wire looks after (147.11) - and Tracker opens it there. Nothing is
+  written to a floppy or a hard disk.
 - **LIBRARY > Downloaded** lists the `.MOD` files in the library's folder:
   the folder the last download was saved to, or before any, `MEDIA/` at the
   root of the volume the package stands on (where it stays if there is
@@ -277136,3 +277164,80 @@ so a 360KB machine can fetch it there. Run from anywhere but the boot volume's
 (§45) on a mounted disk**: no system disk carries Tracker. It is on the
 apps disks and is installed to a hard disk, so the document arm finds it
 there, and otherwise refuses with the loader's own message.
+
+### 147.11 Play from memory - a RAM disk Music Wire looks after
+
+Tracker opens a document by its volume, folder and name (§21.5.3) and reads
+it into its own claim (§45.3); there is no door through which one package
+hands another a block of memory. So a song played without a download goes
+to the one volume that is memory - `RAMDISK.DRV`'s store (§62.9) - and
+Tracker opens it there, as The Wire's Load Program runs a bundle (§92.14).
+
+**On Play of a song that is on no disk**, the UI task, in this order:
+
+1. **The driver.** `RDPV_IDENT`; when it does not answer `RD_SIG`,
+   `OSAPI_DRV_USE` `DRVU_UP` with `DRVC_FILE2` (the RAM disk's row is that
+   class's first, §51.3) and ask again. Still nothing (or a driver from
+   before `RDPV_STATE`): the toast `Needs RAMDISK.DRV` and the LCD
+   `Play needs RAMDISK.DRV` over `Download... saves it`.
+2. **The last one goes.** A song Music Wire put on the store before (its
+   name and volume banked, `[mw_mvol]` not 0xFF) is deleted first - only
+   when `RDPV_STATE` still names that volume as the store, since a volume
+   index can be reused. Tracker holds its own copy by then.
+3. **Room.** `need` = the `MWI1`'s size (an upper bound, 147.4) / 1,024 +
+   1: the KB rounded up with room for the few bytes a body may run past
+   the record's figure. `RDPV_STATE`:
+   - **a store is mounted**: it must have a free directory row (`SI`) and
+     its free KB must cover `need`. If not, and it is the store Music Wire
+     mounted (`[mw_mown]`), `RDPV_UNMOUNT` it - refused while it holds
+     anyone's file - and go on as below once it is gone; otherwise the toast
+     `RAM disk is full` and the LCD `The RAM disk is full` over
+     `Download... saves it`.
+   - **none is mounted**: mount `need` (rounded to `RD_STEPKB`) with
+     `RDPV_MOUNTC` through `DRVU_CALL`, and bank `[mw_mown]` = 1. Before
+     mounting, the largest store (`DX`) must cover it, and on a
+     conventional store (`AH` = `RDL_CONV`) Tracker must still fit beside it:
+     `DX` >= 2 x `need` + `MW_TRKKB`, Tracker's own claims in KB: 62,
+     measured on kern_big with a 30,000-byte module loaded (Tracker held
+     91.5KB - its 42.5KB region, a 19.5KB claim and the module's 29.5KB).
+     Otherwise the toast `Too big for memory` and the LCD `Too big to play
+     from memory` over `Download... saves it`.
+   - **Any refusal from here on**, and a fetch that fails, leaves nothing
+     behind: a store Music Wire mounted and has emptied is unmounted
+     (`RDPV_UNMOUNT`) before the refusal is shown.
+4. **The fetch** is Download's transfer exactly - `/get` in 16KB pieces
+   written by the UI task with `os88wseq.inc`, one `OSAPI_FS_OP` progress
+   bar - into the store's root under the list's 8.3 name, the LCD saying
+   `Loading NNK of MMK`. The instance stands in the store's root while it
+   runs and goes back to the folder it stood in after. A failure deletes
+   what was written and says what Download would.
+5. **Play.** The name and volume are banked as the store's song, the LCD
+   says `Opening NAME` and Tracker is started on it. Play of the same song
+   again opens it from the store without a fetch, while `RDPV_STATE` still
+   names the banked volume as the store; otherwise it is fetched again.
+
+**The three LCD sentences are two lines**: the reason on the first and
+`Download... saves it` on the second. The compact face's one-line LCD shows
+the second, and the toast says the reason.
+
+**Close gives the memory back.** On `W_CLOSE` Music Wire deletes its song
+from the store and, when it mounted the store (`[mw_mown]`), `RDPV_UNMOUNT`s
+it - refused, and so left alone, when anyone else has put a file there. A
+store it did not mount keeps everything but Music Wire's own file. Tracker
+keeps playing what it already read. **The driver itself stays**: when step 1
+brought `RAMDISK.DRV` up, it stays loaded after the close, because
+`OSAPI_DRV_USE` has no verb that takes a driver down. Its image (5,417 bytes
+plus its bss) is held until the user unticks it on the Drivers page or the
+machine restarts. Only the store's memory goes back.
+
+**What it costs.** On a machine whose store is conventional memory the song
+is in memory twice while Music Wire is open - the store and Tracker's claim
+- which is why step 3 asks for twice the room. An XMS store (a 286 or better
+with extended memory and the RAM disk page set to it) costs no conventional
+memory at all. The store's volume appears on the desktop while it is
+mounted, as any RAM disk does.
+
+**What it does not do.** Download... is unchanged and is the only way a song
+reaches a disk the user chose; LIBRARY > Downloaded lists disk folders only
+and never the store. Tracker's own play list may name the store's file; once
+Music Wire has deleted it, a repeat of that list reports the file missing.

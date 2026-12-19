@@ -46,6 +46,7 @@ mw_lblc:     dw mw_tpaint, mw_tpaint, mw_tpaint, mw_b_dlc, mw_it_play, mw_b_lt, 
 mw_s_conn:   db 'Connecting...', 0
 mw_s_ask:    db 'Asking Music Wire...', 0
 mw_s_dling:  db 'Downloading ', 0       ; + 'NNK of MMK'
+mw_s_load:   db 'Loading ', 0           ; ...a Play from memory's (147.11)
 mw_s_of:     db ' of ', 0
 mw_s_songs:  db ' songs', 0
 mw_s_song1:  db ' song', 0
@@ -87,6 +88,18 @@ mw_ndc:      db 'No network: Control Panel > Drivers', 0
     TOASTSTR mw_r_noplay, 'Nothing opens .MOD files'
     TOASTSTR mw_r_dlg, 'Save chooser is busy'
     TOASTSTR mw_r_nopage, 'No other page'
+    TOASTSTR mw_r_nord, 'Needs RAMDISK.DRV'
+    TOASTSTR mw_r_rdfull, 'RAM disk is full'
+    TOASTSTR mw_r_rdbig, 'Too big for memory'
+; ...and Play from memory's three LCD sentences (147.11): the reason on the
+; first line and mw_s_dlsav under it - mw_lcdcomp gives every message from
+; mw_m2lo up to mw_m2hi the two lines
+mw_m2lo:
+mw_m_nord:   db 'Play needs RAMDISK.DRV', 0
+mw_m_full:   db 'The RAM disk is full', 0
+mw_m_big:    db 'Too big to play from memory', 0
+mw_m2hi:
+mw_s_dlsav:  db 'Download... saves it', 0
 ; ...and the LCD's sentences, which may be longer
 mw_r_wrote:  db 'Could not write ', 0   ; + the file name
 mw_r_badlist: db 'Music Wire list not understood', 0
