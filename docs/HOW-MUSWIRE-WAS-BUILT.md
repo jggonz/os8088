@@ -96,6 +96,17 @@ answered 40 songs in 2,576 bytes; `info?id=40475` answered "elysium" by
 Jester, Demo Style, 4 channels, 112,709 downloads; `get?id=40475` answered
 130,010 bytes identical to a direct download.
 
+**Who the proxy says it is.** The first proxy sent a Chrome User-Agent with
+"os8088.com Music Wire proxy" on the end, because the archive had once
+answered a bare client with 403. Asked plainly as `os8088.com Music Wire
+proxy (+https://os8088.com/)`, the archive answered 200, so that is the
+string now. The archive's `robots.txt` disallows, for every agent, the
+search pages, `downloads.php` and the XML API's `xml-tools.php`. The proxy
+is not a crawler: every fetch is one a person asked for, and every answer is
+cached. Still, the archive's door for programs is the API with a key, so
+nothing is deployed. The first deploy waits for a key and the archive's
+say-so, and `MUSIC_RESTING=1` turns the proxy off if the archive asks.
+
 ## 4. The desktop link
 
 "Shows up on the desktop when a network is detected" met a design rule:
