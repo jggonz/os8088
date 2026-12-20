@@ -290,6 +290,34 @@ sv_do_busy:
     ret
 
 ; -----------------------------------------------------------------------------
+; sv_do_stop - the session is over (SPEC.md 79.6)
+;
+; NOTHING IS ERASED AND NOTHING IS PUT BACK. ss_stop_x repaints the whole
+; desktop the moment this returns, so an erase here would be pixels written
+; twice - PERFORMANCE.md rule 2, in the one place where the second writer is
+; in another module and cannot be seen from this one.
+;
+; What it DOES do is forget the frame on the glass, so a session that starts
+; again does not try to erase a cube the desktop is now standing on.
+;
+; (It sits ABOVE sv_do_start so sv_disp_x's `jb` reaches it short.)
+; -----------------------------------------------------------------------------
+sv_do_stop:
+    mov byte [sv_mode], SV_NONE
+    call sv_cf_vfree
+    mov al, 0                   ; A TEST ENDED, so the kernel is owed the post
+    xchg al, [sc_testing]       ; the Test button deliberately did not raise
+    or al, al                   ; (SPEC.md 79.7): it re-derives [ss_idle] from
+    jz .out                     ; [ss_mins] - putting the real period back,
+    mov bx, [sv_pub]            ; including the 0 that means off - and marks
+    or bx, bx                   ; SYSTEM.CFG owed for the settings Test applied.
+    jz .out                     ; The xchg reads the flag and clears it in one
+    mov byte [es:bx + SS_P_POST], 1
+.out:
+    clc
+    ret
+
+; -----------------------------------------------------------------------------
 ; sv_do_start - a session begins (SPEC.md 79.1)
 ; in:  SI = the settings block's offset in KERNEL_SEG; THE GFX LOCK IS HELD
 ; out: CF = 0 we have the screen; CF = 1 the kernel should blank the signal
@@ -380,32 +408,6 @@ sv_do_start:
     mov byte [sv_mode], SV_NONE
     call sv_pick                ; ...which clears the screen and inits a mode,
     CLC_OR_STC .no              ; under the lock the kernel is already holding
-    ret
-
-; -----------------------------------------------------------------------------
-; sv_do_stop - the session is over (SPEC.md 79.6)
-;
-; NOTHING IS ERASED AND NOTHING IS PUT BACK. ss_stop_x repaints the whole
-; desktop the moment this returns, so an erase here would be pixels written
-; twice - PERFORMANCE.md rule 2, in the one place where the second writer is
-; in another module and cannot be seen from this one.
-;
-; What it DOES do is forget the frame on the glass, so a session that starts
-; again does not try to erase a cube the desktop is now standing on.
-; -----------------------------------------------------------------------------
-sv_do_stop:
-    mov byte [sv_mode], SV_NONE
-    call sv_cf_vfree
-    mov al, 0                   ; A TEST ENDED, so the kernel is owed the post
-    xchg al, [sc_testing]       ; the Test button deliberately did not raise
-    or al, al                   ; (SPEC.md 79.7): it re-derives [ss_idle] from
-    jz .out                     ; [ss_mins] - putting the real period back,
-    mov bx, [sv_pub]            ; including the 0 that means off - and marks
-    or bx, bx                   ; SYSTEM.CFG owed for the settings Test applied.
-    jz .out                     ; The xchg reads the flag and clears it in one
-    mov byte [es:bx + SS_P_POST], 1
-.out:
-    clc
     ret
 
 ; -----------------------------------------------------------------------------

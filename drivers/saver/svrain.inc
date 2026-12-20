@@ -142,17 +142,20 @@ sv_rn_init:
 
                                 ; the union is NOT zero: the last mode's state
                                 ; is under it, and the lane map must start
-    cld                         ; empty (ES is ours: sv_pick)
-    mov di, sv_rn_odd           ; ...and so must two things either side of it
-    mov cx, SV_RNLN + 1 + SV_RNMAX * DR_SZ  ; (driver size pass 3): the gust
-    xor al, al                  ; walk's every-other-frame byte, which nothing
-    rep stosb                   ; else writes - at a last mode's 2..255 `xor 1`
-                                ; never reaches zero and the wind walked EVERY
-                                ; frame - and the drop records, which the
-                                ; wind's births below test for room against
-                                ; before the later ones are born: a zero record
-                                ; is a drop at x = -128 px, which never refuses
-                                ; one, where a last mode's bytes could
+    cld                         ; empty (ES is ours: sv_pick) - and so, since
+    mov di, SV_RN_Z0            ; driver size pass 3, does the whole run from
+    mov cx, SV_RN_ZN            ; sv_rn_s to the end of the buffers: rain's
+    xor al, al                  ; bands are then only their lit bytes, the
+    rep stosb                   ; erase band is there already, rain's slope
+                                ; and step are 0, the gust walk's every-other-
+                                ; frame byte starts even (nothing else writes
+                                ; it, and at a last mode's 2..255 `xor 1`
+                                ; never reached zero: the wind walked EVERY
+                                ; frame) and every drop record is zero, which
+                                ; is how sv_rn_born knows a birth is the
+                                ; init's - and a zero record is a drop at
+                                ; x = -128 px, which never refuses the wind's
+                                ; room test, where a last mode's bytes could
     cmp byte [sv_mode], SV_RAIN
     jne .nocols
     ; --- RAIN'S STATIC BANDS (sv_rn_rain). Built at every start of the mode,
@@ -160,9 +163,7 @@ sv_rn_init:
     mov di, sv_rn_col           ; for each bit of a byte: SV_RNVMAX rows of
     mov ah, 80h                 ; nothing, then SV_RNLMAX rows of that bit
 .cols:
-    mov cx, SV_RNVMAX
-    xor al, al
-    rep stosb
+    add di, SV_RNVMAX           ; (zero already, and CH is: rep spent CX)
     mov cl, SV_RNLMAX
     mov al, ah
     rep stosb
@@ -192,15 +193,9 @@ sv_rn_init:
     jb .sbit
     add si, SV_RNSPH * 2
     cmp si, sv_rn_spr + SV_RNSPN * SV_RNSPH * 2
-    jb .sfr
-    mov cx, SV_RNLMAX           ; ...and the nothing an erase puts down
-    xor al, al
-    rep stosb
-.nocols:
+    jb .sfr                     ; (and the nothing an erase puts down, after
+.nocols:                        ; them, is zero already)
 
-    xor ax, ax                  ; RAIN: no slope and no step across
-    mov [sv_rn_s], al
-    mov [sv_rn_dx], ax
     cmp byte [sv_mode], SV_RAIN
     je .births
     mov al, SV_WNKV             ; THE WIND: its one speed...
@@ -232,29 +227,26 @@ sv_rn_init:
     ; and its margin - so heads at least that plus 22 apart across, OR L + v
     ; + 1 apart down, have bands that cannot meet. Priced at the steepest slope the wind ever reaches, so a
     ; gust cannot push two drops together
-    mov al, [sv_rn_wl + 2]
-    mov ah, 0
-    add al, [sv_rn_v]
-    adc ah, 0                   ; AX = L + v, the longest depth's
+    mov al, [sv_rn_wc + 2 * WC_SZ + WC_ROWS]
+    mov ah, 0                   ; AX = L + v, the longest depth's (a byte:
+    inc ax                      ; SV_RNBH, asserted below)
     mov [sv_rn_hsep], ax
-    inc word [sv_rn_hsep]
+    dec ax
     mov dx, SV_WNSMAX
     mul dx                      ; ...* |s| in 1/32 px
     add ax, 22 * 32
     shr ax, 1                   ; (halved: compared with a halved difference)
     mov [sv_rn_wsep], ax
-.births:
-    mov byte [sv_rn_ini], 1     ; births SCATTERED over the screen, not at
+.births:                        ; births SCATTERED over the screen, not at
     mov si, sv_rn_tab           ; the top: a sky that starts empty and fills
     mov cl, [sv_rn_n]           ; from the top for a second reads as a
-    mov ch, 0                   ; screen that is loading
-.one:
-    push cx
+    mov ch, 0                   ; screen that is loading. A record still zero
+.one:                           ; is how sv_rn_born tells (a waiting one is
+    push cx                     ; SV_RNWAIT and up)
     call sv_rn_born
     pop cx
     add si, DR_SZ
     loop .one
-    mov byte [sv_rn_ini], 0
     ret
 
 ; -----------------------------------------------------------------------------
@@ -284,7 +276,8 @@ sv_rn_hk1:
 
 ; -----------------------------------------------------------------------------
 ; sv_rn_born - drop SI gets a depth and a place, or waits
-; in:  SI = the record; [sv_rn_ini] = 1 to scatter it over the screen
+; in:  SI = the record: zero (sv_rn_init's) to scatter it over the screen,
+;      or waiting (DR_ST = SV_RNWAIT) to come in over an edge
 ; out: DR_ST = 0 born, or SV_RNWAIT + n to try again in n frames.
 ;      Nothing is on the glass for it either way
 ; clobbers: AX, BX, CX, DX, DI, BP
@@ -344,7 +337,7 @@ sv_rn_born:
     xor bx, bx
 .nwrap:
     loop .lane
-    jmp short sv_rn_wait        ; a full sky: try again shortly
+    jmp sv_rn_wait              ; a full sky: try again shortly
 .free:
     mov byte [bx + sv_rn_occ + 1], 1
     mov cx, 8                   ; x anywhere in the lane's byte
@@ -374,8 +367,8 @@ sv_rn_born:
     shr cx, 1                   ; by up to a quarter screen so births in one
     shr cx, 1                   ; frame do not arrive in a row...
     xor bx, bx
-    cmp byte [sv_rn_ini], 0
-    je .above
+    cmp byte [si + DR_ST], 0    ; zero: the init's birth (sv_rn_init)
+    jne .above
     mov bx, [si + DR_GY]        ; ...or, at the start, ANYWHERE above its
     add cx, bx                  ; ground, so the sky is already falling
 .above:
@@ -384,13 +377,6 @@ sv_rn_born:
     dec bx
     mov [si + DR_Y], bx
     mov byte [si + DR_ST], 0
-    ret
-
-sv_rn_wait:
-    mov cx, 4
-    call sv_rndn
-    add al, SV_RNWAIT + 1
-    mov [si + DR_ST], al
     ret
 
 ; --- WIND: the sheet's one speed, a place on an inflow edge, and room -------
@@ -408,8 +394,8 @@ sv_rn_wborn:
     mov [si + DR_L], al
     mov al, [sv_rn_v]
     mov [si + DR_V], al
-    cmp byte [sv_rn_ini], 0
-    je .edge
+    cmp byte [si + DR_ST], 0    ; zero: the init's birth (sv_rn_init)
+    jne .edge
     mov cx, [sv_w]              ; at the start: anywhere on the glass
     call sv_rndn
     xchg ax, bx
@@ -487,6 +473,15 @@ sv_rn_wborn:
     add di, DR_SZ
     loop .near
     mov byte [si + DR_ST], 0
+    ret
+
+; --- sv_rn_wait - drop SI waits 1..4 frames to be born again. HERE, after the
+; wind's room test, so that test's `jb` reaches it short
+sv_rn_wait:
+    mov cx, 4
+    call sv_rndn
+    add al, SV_RNWAIT + 1
+    mov [si + DR_ST], al
     ret
 
 ; -----------------------------------------------------------------------------
@@ -731,7 +726,10 @@ sv_rn_put:
     xchg ax, bx                 ; AX = x, BX = y
     call sv_bnd_putb            ; (ES:SI: ES is ours, sv_do_frame)
     pop si
+sv_rn_wret:                     ; (sv_rn_wdrop's early way out, in reach)
     ret
+sv_rn_wgone:                    ; ...and its other one: the drop is over
+    jmp sv_rn_wait
 
 ; -----------------------------------------------------------------------------
 ; sv_rn_wdrop - wind drop SI, one frame: move it, then its band
@@ -755,7 +753,7 @@ sv_rn_wdrop:
     mov ax, [si + DR_Y]
     add ax, [bx + WC_Y0]
     cmp ax, [sv_h]
-    jge .gone                   ; wholly past the bottom
+    jge sv_rn_wgone                   ; wholly past the bottom
     mov [sv_rn_by], ax
     mov cl, 5
     mov dx, [si + DR_X]
@@ -767,17 +765,17 @@ sv_rn_wdrop:
     shr ax, cl
     sub ax, SV_WNB - 2          ; AX = its right
     cmp ax, -64
-    jl .gone                    ; well past a side
+    jl sv_rn_wgone                    ; well past a side
     mov di, [sv_w]
     lea bp, [di + 64]
     cmp dx, bp
-    jge .gone
+    jge sv_rn_wgone
     or ax, ax                   ; ...on the glass at all?
-    js .r
+    js sv_rn_wret
     cmp dx, di
-    jge .r
+    jge sv_rn_wret
     cmp word [si + DR_Y], 0     ; (the head is the band's last row)
-    jl .r
+    jl sv_rn_wret
     and dx, 0FFF8h              ; the box's left down to a byte
     mov [sv_rn_bx], dx
     sub ax, dx
@@ -849,11 +847,7 @@ sv_rn_wdrop:
     mov dl, [bx + WC_ROWS]
     mov dh, 0
     mov bx, [sv_rn_bx]
-    call sv_rn_put
-.r:
-    ret
-.gone:
-    jmp sv_rn_wait
+    jmp sv_rn_put
 
 ; --- the depths: v, L, ink, ground row (lowest, and its spread), in 256ths
 ; of the screen's height. Far drops are short, slow and land high; near ones
@@ -909,25 +903,21 @@ sv_rn_spr:
 %macro SV_RAIN_STATE 0
 sv_rn_n:    resb 1              ; drops in this session
 sv_rn_nl:   resb 1              ; lanes on this screen
-sv_rn_ini:  resb 1              ; sv_rn_born: scatter over the screen
 sv_rn_v:    resb 1              ; the wind's one speed
-sv_rn_s:    resb 1              ; ...its slope, 1/32 px a row, signed
 sv_rn_tgt:  resb 1              ; ...the slope it is walking toward
 sv_rn_gc:   resb 1              ; ...frames to the next gust
 sv_rn_wl:   resb 3              ; ...each depth's streak length
-sv_rn_dx:   resw 1              ; the wind's step across a frame, 1/32 px
 sv_rn_wsep: resw 1              ; how far apart two births must be, 1/32 px
 sv_rn_hsep: resw 1              ; ...and in rows
 sv_rn_bx:   resw 1              ; the band's corner
 sv_rn_by:   resw 1
 sv_rn_wc:   resb 3 * WC_SZ      ; each depth's band box (sv_rn_wcalc)
-sv_rn_odd:  resb 1              ; ...the walk's every-other-frame: cleared
-                                ; with the lane map, so it must stay here
+; --- FROM HERE TO THE END sv_rn_init ZEROES, in one rep stosb (SV_RN_Z0)
+sv_rn_s:    resb 1              ; the wind's slope, 1/32 px a row, signed
+sv_rn_dx:   resw 1              ; the wind's step across a frame, 1/32 px
+sv_rn_odd:  resb 1              ; ...the walk's every-other-frame
 sv_rn_occ:  resb SV_RNLN        ; lane l's drop is at [sv_rn_occ + l + 1]
 sv_rn_tab:  resb SV_RNMAX * DR_SZ
-%if sv_rn_occ - sv_rn_odd != 1 || sv_rn_tab - sv_rn_occ != SV_RNLN
- %error "svrain.inc: sv_rn_init clears sv_rn_odd and sv_rn_tab with the lane map"
-%endif
 ; ...and ONE buffer two ways, since a session runs one picture: rain's static
 ; bands, or the wind's composed one
 sv_rn_col:  resb 8 * SV_RNCOLSZ ; rain: the falling bands, one a bit
@@ -937,4 +927,6 @@ sv_rn_bnd   equ sv_rn_col       ; the wind: its band
 %if SV_RNBW * SV_RNBH > 8 * SV_RNCOLSZ + SV_RNSPN * 8 * SV_RNSPB + SV_RNLMAX
  %error "svrain.inc: the wind's band outgrows the buffer it shares"
 %endif
+SV_RN_Z0    equ sv_rn_s
+SV_RN_ZN    equ sv_rn_zero + SV_RNLMAX - sv_rn_s
 %endmacro
