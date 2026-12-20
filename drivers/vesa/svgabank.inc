@@ -32,6 +32,9 @@ VX_M_V7         equ 0x20        ; int 10h AX=6F05h BL=AL
 VX_M_OAK15      equ 0x30        ; int 10h AH=00h AL=mode, then SC11487 3C6h <- 80h
 VX_M_OAK16      equ 0x31        ; int 10h AH=00h AL=mode, then SC11487 3C6h <- C0h
 VX_M_WD16       equ 0x40        ; int 10h AH=00h AL=mode, then SC11487 3C6h <- C0h
+%if VX_M_TSENG15 >= VX_M_OAK15 || VX_M_TSENG16 >= VX_M_OAK15 || VX_M_V7 >= VX_M_OAK15 || VX_M_OAK16 <= VX_M_OAK15 || VX_M_WD16 <= VX_M_OAK15
+  %error "vx_svga_setmode takes the tags from OAK15 up as the SC11487's"
+%endif
 
 ; =============================================================================
 ; PER-CHIP BANK WRITERS (both kern_big and kern_mega)
@@ -471,14 +474,20 @@ vx_svga_setmode:
     mov ax, VBE_SET             ; 01h..03h: S3 4F02h mode (0101h..0301h)
     jmp short .m_call
 .m_tag:
-    mov al, 0x80                ; the SC11487 command: OAK15's 80h, OAK16's
-    cmp ah, VX_M_OAK15          ; and WD16's C0h
+    cmp ah, VX_M_OAK15          ; 30h and up (OAK15, OAK16, WD16) are AH=00h
+    jb .m_lo                    ; and the SC11487 command: OAK15's 80h,
+    mov al, 0x80                ; OAK16's and WD16's C0h
     je .m_dac
     mov al, 0xC0
-    cmp ah, VX_M_OAK16
-    je .m_dac
-    cmp ah, VX_M_WD16
-    je .m_dac
+.m_dac:                         ; AH=00h, then the SC11487 into HiColor
+    push ax
+    mov ah, 0
+    mov al, bl
+    call vx_int10
+    pop ax
+    call vx_dac_cmd
+    jmp short .post
+.m_lo:
     cmp ah, VX_M_V7
     jne .m_ts
     xor bh, bh
@@ -493,14 +502,6 @@ vx_svga_setmode:
     mov bl, 0x02
 .m_call:
     call vx_int10
-    jmp short .post
-.m_dac:                         ; AH=00h, then the SC11487 into HiColor
-    push ax
-    mov ah, 0
-    mov al, bl
-    call vx_int10
-    pop ax
-    call vx_dac_cmd
     jmp short .post
 .m_int10:
     mov al, bl                  ; (AH = 0)

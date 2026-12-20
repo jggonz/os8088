@@ -154,7 +154,7 @@ vx_ident:
     jb .v7_rst
     mov bp, 0x200 | VX_CH_V7    ; HT216 / HT216-32: up to 1024x768x8
 .v7_rst:
-    mov dx, VX_SR_IX
+    dec dx                      ; 3C4h (both ways here are at 3C5h)
     mov al, 6
     out dx, al
     inc dx
@@ -662,8 +662,8 @@ vx_ident:
 .wd_sub:
     mov bp, ax
 .wd_cpop:
-    mov dx, [vx_crtp]
-    pop ax                      ; saved CR29
+    dec dx                      ; (the CRTC index port: every way here is at
+    pop ax                      ; its data port) - saved CR29
     mov ah, al
     mov al, 0x29
     out dx, ax
@@ -869,6 +869,13 @@ vx_svga_attach:
 .done:
     ret
 
+; vx_vxl - [vx_vmem] = the byte at BX + AL (AL a register field). Clobbers AX
+vx_vxl:
+    xlat
+    mov ah, 0
+    mov [vx_vmem], ax
+    ret
+
 ; --- 1. Cirrus GD54xx (GD5402 VBE 1.1 or non-VBE GD542x) --------------------
 vx_sa_cirrus:
     ; [vx_sub] = CR27 & FCh: 88h GD5420 (86Box's GD5401/5402/5420 read 88h,
@@ -911,9 +918,7 @@ vx_sa_trident:
     in al, dx
     and al, 0x07
     mov bx, vx_tv_vram
-    xlat
-    xor ah, ah
-    mov [vx_vmem], ax
+    call vx_vxl
     mov si, vxt_tv8
     call vx_addtab
     cmp byte [vx_sub], 0        ; 8900B/9000B: stop at 800x600x8 (62h needs strap)
@@ -953,24 +958,16 @@ vx_sa_s3:
     mov al, 0x36
     out dx, al
     inc dx
-    in al, dx
-    mov bl, al                  ; CR36
-    cmp byte [vx_sub], 0
-    jne .s3_hi
-    mov ax, 16                  ; 911/924: bit 5 = 0 -> 1MB, 1 -> 512KB
-    test bl, 0x20
-    jz .s3_vset
-    mov ax, 8
-    jmp short .s3_vset
-.s3_hi:
-    mov al, bl
+    in al, dx                   ; CR36
     mov cl, 5
     shr al, cl                  ; (CR36 >> 5) & 7
     mov bx, vx_s3_vram
-    xlat
-    xor ah, ah
-.s3_vset:
-    mov [vx_vmem], ax
+    cmp byte [vx_sub], 0
+    jne .s3_hi
+    and al, 1                   ; 911/924: bit 5 = 0 -> 1MB, 1 -> 512KB
+    mov bx, vx_vr_c + 1
+.s3_hi:
+    call vx_vxl
     cmp byte [vx_vbe10], 0      ; walk VBE 1.0/1.1 mode list copied into vx_list
     je .s3_end
     mov si, vx_list
@@ -1070,17 +1067,18 @@ vx_sa_tseng:
     shl ax, cl                  ; 64KB units
     jmp short .ts4_vset
 .ts4_axm:
-    mov ax, 4                   ; 256KB
+    mov al, bl                  ; CR37: bit 3 clear 256KB, else bits 1:0 -
+    and al, 3                   ; 0/1 256KB, 2 512KB, 3 1MB
     test bl, 0x08
-    jz .ts4_vset
-    and bl, 0x03
-    cmp bl, 2
-    jb .ts4_vset
-    mov ax, 8                   ; 512KB
-    je .ts4_vset
-    mov ax, 16                  ; 1MB
+    jnz .ts4_ax
+    mov al, 0
+.ts4_ax:
+    mov bx, vx_vr_b
+    call vx_vxl
+    jmp short .ts4_go
 .ts4_vset:
     mov [vx_vmem], ax
+.ts4_go:
     ; 8bpp modes: 2Fh (640x400), 2Eh (640x480), 30h (800x600), 38h (1024x768)
     mov si, vxt_et4
     call vx_addtab
@@ -1115,15 +1113,10 @@ vx_sa_paradise:
     out dx, al
     inc dx
     in al, dx
-    and al, 0xC0
-    mov bx, 4                   ; 256KB
-    cmp al, 0x80
-    jb .wd_vset
-    mov bx, 8                   ; 512KB
-    je .wd_vset
-    mov bx, 16                  ; 1MB
-.wd_vset:
-    mov [vx_vmem], bx
+    mov cl, 6                   ; bits 7:6: 00h/40h 256KB, 80h 512KB, C0h 1MB
+    shr al, cl
+    mov bx, vx_vr_b
+    call vx_vxl
     mov si, vxt_wd4
     call vx_addtab
     cmp byte [vx_sub], 0        ; PVGA1A ROM stops at 640x480x8
@@ -1157,25 +1150,15 @@ vx_sa_oak:
     out dx, al
     inc dx
     in al, dx
-    mov bl, al
+    mov cl, 6                   ; OTI-077: bits 7:6, 00h 256KB, 80h 512KB,
+    shr al, cl                  ; 40h or C0h 1MB
+    mov bx, vx_vr_a
     cmp byte [vx_sub], 2
     je .oak77
-    ; OTI-067: bit 7 = 512KB
-    mov ax, 4
-    test bl, 0x80
-    jz .oak_vset
-    mov ax, 8
-    jmp short .oak_vset
+    shr al, 1                   ; OTI-067: bit 7 = 512KB
+    mov bx, vx_vr_b + 1
 .oak77:
-    and bl, 0xC0
-    mov ax, 4                   ; 00 = 256KB
-    jz .oak_vset
-    mov ax, 8                   ; 80 = 512KB
-    cmp bl, 0x80
-    je .oak_vset
-    mov ax, 16                  ; 40 or C0 = 1MB
-.oak_vset:
-    mov [vx_vmem], ax
+    call vx_vxl
     mov si, vxt_oak8
     call vx_addtab
     cmp byte [vx_sub], 2        ; OTI-077 adds 1024x768x8 and SC11487 HiColor
@@ -1199,16 +1182,12 @@ vx_sa_ati:
     out dx, al
     inc dx
     in al, dx
-    and al, 0x18
-    mov bx, 4                   ; 00 = 256KB
-    cmp al, 0x10
-    jne .a28_1m
-    mov bx, 8                   ; 10 = 512KB
-.a28_1m:
-    cmp al, 0x08
-    jne .ati_vset
-    mov bx, 16                  ; 08 = 1MB
-    jmp short .ati_vset
+    mov cl, 3                   ; bits 4:3: 00 256KB, 10 512KB, 08 1MB, 18
+    shr al, cl                  ; 256KB
+    and al, 3
+    mov bx, vx_vr_c
+    call vx_vxl
+    jmp short .ati_go
 .ati18:
     ; 18800: BBh bit 5 = 512KB (fallback check: VGA Edge 16 & Wonder V3)
     mov dx, [vx_atiport]
@@ -1232,6 +1211,7 @@ vx_sa_ati:
     shl bx, cl
 .ati_vset:
     mov [vx_vmem], bx
+.ati_go:
     mov word [vx_addfn], .ati_add ; every mode through the BIOS's query
     mov si, vxt_ati8
     call vx_addtab
@@ -1350,11 +1330,9 @@ vx_sa_realtek:
     out dx, al
     inc dx
     in al, dx
-    and al, 0x03
-    mov cl, al
-    mov ax, 4                   ; 0=256K, 1=512K, 2=1M
-    shl ax, cl
-    mov [vx_vmem], ax
+    and al, 0x03                ; 0=256K, 1=512K, 2=1M (3: 2MB, 4 << 3)
+    mov bx, vx_vr_b + 1
+    call vx_vxl
     mov si, vxt_rt8
     call vx_addtab
     cmp byte [vx_sub], 1        ; RTG3106 adds 1024x768x8
@@ -1508,6 +1486,12 @@ vxt_rt1k:   VXTE 0x0028, 1024, 768, 8    ; 1MB
 vx_rgb15:   db 5, 10, 5, 5, 5, 0    ; RGB 5:5:5 -> (5,10), (5,5), (5,0)
 vx_rgb16:   db 5, 11, 6, 5, 5, 0    ; RGB 5:6:5 -> (5,11), (6,5), (5,0)
 vx_rgb8:    db 0, 0, 0, 0, 0, 0
+; VRAM in 64KB units by a register field (vx_vxl): vx_vr_c and vx_vr_b share
+; a byte, and each family names the run it reads
+vx_vr_a:    db 4, 16, 8, 16         ; OTI-077, bits 7:6
+vx_vr_c:    db 4, 16, 8             ; ATI 28800 B0h bits 4:3; +1: S3 911/924 bit 5
+vx_vr_b:    db 4, 4, 8, 16, 32      ; WD GDC 0Bh bits 7:6; +1: OTI-067 bit 7,
+                                    ; and Realtek CR1E bits 1:0
 vx_tv_vram: db 4, 8, 12, 16, 16, 16, 16, 32
 vx_s3_vram: db 64, 64, 64, 128, 32, 32, 16, 8
 ; each family's bank writer and chip name, by sub (vx_svga_attach): vx_varix
