@@ -772,9 +772,7 @@ sc_m_new:
                                 ; the folder is gone or its path will not fit
     call sc_m_offz
     mov byte [es:di+SC_R_VOL], 0xFF
-    call COLD_SEG:drvf_drv_vol_back
-    mov si, sc_s_path
-    jmp sc_m_say
+    jmp sc_m_nopath             ; the volume back and 'path' said: sc_m_lnk's
 .noroom:
     mov si, sc_s_room
     jmp sc_m_say
@@ -1052,8 +1050,10 @@ sc_m_lnkno:                     ; (.nopath: HERE, above the entry, so that
 %ifdef OS88_FAT32
     pop ax
 %endif
-    call COLD_SEG:drvf_drv_vol_back
+sc_m_nopath:                    ; (sc_m_new's .bad joins here...
     mov si, sc_s_path
+sc_m_vsay:                      ; ...and the link over its own source here)
+    call COLD_SEG:drvf_drv_vol_back ; SI survives it: dsk_goto writes AX alone
     jmp sc_m_say
 sc_m_lnk:
     push ax                     ; the destination, for after the path
@@ -1127,9 +1127,8 @@ sc_m_lnk:
     inc di
     or ah, ah
     jnz .same
-    call COLD_SEG:drvf_drv_vol_back
     mov si, sc_s_self
-    jmp sc_m_say
+    jmp sc_m_vsay
 .other:
     mov [fcp_ddrv], al          ; fmv_reload_all's question: which volumes
 %ifdef OS88_FAT32
