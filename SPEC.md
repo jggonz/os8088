@@ -154355,6 +154355,23 @@ with one caller are written into it, so several names in §79.5's accounts -
 headed by its old comment. `sv_step` survives as a label, because
 `tests/fishfit.py` and `tests/fishedge.py` break on it.
 
+**Driver size pass 3 took the eight-mode driver from file 8,951 to 8,561
+bytes and image + bss from 12,191 to 11,712** (the claim 12 KB → 11.5 KB),
+every picture unchanged call for call - except Digital Rain's cells, which
+are pixel for pixel (§79.5.14) - and two wind defects fixed (§79.5.13).
+Three things there change what this section describes. **ES is the mode's**:
+`sv_pick` reads the turn length before the init and hands every init, and
+`sv_do_frame` every step, `ES = DS`; no mode banks or restores it, and
+`sv_entry` puts the kernel's back. **One right edge**: `sv_do_start` works
+out `[sv_rw]` (the Hercules strip's edge, or the width) and `[sv_ncol]` (its
+byte columns) for the modes that pick places; `[sv_hlim]` is unchanged and
+still what `sv_bnd_put` and the bubbles cut at. **And Flying Coffee's phase
+steps are off a slot's OFFSET** (`SV_CF_PHB`), where they were off its
+address in the union, so any byte of code above the union used to change
+the flight. The settings window's callbacks bank SI alone (§11's `W_PAINT`,
+§13.7), and its buttons and check boxes are `os88ui.inc`'s `OS88UI_BPLAIN`
+and `OS88UI_GPLAIN` bodies (§13.8.9, §13.15.3).
+
 ### 79.3 The five verbs
 
 `AL` on the far call into the image's entry proc, `drv_call`'s own contract.
@@ -155643,7 +155660,15 @@ caught while this was written — a newborn drop banked an empty rect so its
 landing never took the last streak off, and the splash read its frame number
 from a register the band address had overwritten, so every drop stopped after
 the splash's first frame and left the crown standing — and both read as *a
-busier picture* in one screenshot. The row samples the lit count over 20
+busier picture* in one screenshot. **Two more were found by driver size pass 3**, both in the
+wind and both reads of a last mode's bytes, which no row could see because
+a session's first mode starts on a zeroed union: the gust walk's every-other-
+frame byte was never set, so after a mode that left 2..255 there `xor 1`
+never reached zero and the slope walked every frame; and the init's
+scattered births tested for room against records not yet born. `sv_rn_init`
+now zeroes everything from the slope to the end of the buffers in one
+`rep stosb` - the lane map, those two, the records and rain's bands, which
+then need only their lit bytes - which is exactly what a fresh load drew. The row samples the lit count over 20
 guest seconds and fails a mode whose last ten outgrow its first four by half.
 
 #### 79.5.14 Digital Rain (`svmatrix.inc`)
@@ -155683,6 +155708,13 @@ arrival, and the tail's blank is the second.
 | CGA 640×200 | 28.0 ms a frame, 18.21 fps, 44% halted |
 | Hercules 720×348 | 30.4 ms, 18.21 fps, 42% halted |
 | VGA 640×480 | 30.7 ms, 18.21 fps, 35% halted |
+
+**Only a glyph's seven lit rows ship, and a cell is drawn 8 × 7** (driver
+size pass 3): every glyph's 8th row is blank, and the one thing that ever
+lights a cell's 8th row is the 1bpp inverted head, whose old-head redraw -
+the pair band, still composed 8 + 8 rows with the 8th rows written - puts
+it back on the next step. So the 8th rows stay the black the pick cleared
+them to, the font is 231 bytes for 264, and an arrival is a row cheaper.
 
 ### 79.6 Waking, the cursor, and the repaint
 
