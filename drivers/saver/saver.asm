@@ -853,6 +853,7 @@ sv_ry:      db 0
 %define OS88UI_NOBHIT           ; hit-tests its own rects: no os88ui_bhit
 %define OS88UI_NOGRADIO       ; check boxes only: no radio ring/dot (SPEC.md 13.15.3)
 %define OS88UI_BPLAIN          ; captions only: never greyed, latched, inked or ringed (SPEC.md 13.8.9)
+%define OS88UI_GPLAIN          ; ...and check boxes never greyed or pressed (SPEC.md 13.15.3)
 %include "os88ui.inc"           ; the standard button, glyph and press latch
 
 %include "svcfg.inc"            ; ...and the settings window (SPEC.md 79.7)

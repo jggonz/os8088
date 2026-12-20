@@ -34331,6 +34331,14 @@ neither is legal in the kernel, whose Control Panel draws both.
 `OS88UI_NOGRADIO` is set in ftpd, HDDTOOL, SAVER and Skies; `OS88UI_NOGCHECK`
 in ETHER, RAMPAGE and The Wire.
 
+**`OS88UI_GPLAIN` takes the two STATES out** for a package whose glyphs are
+never greyed (`AH` = 0) and never pressed (no `OS88UI_GDOWN`): the strike,
+the pressed box's black ground, the pen's disabled bit and the white shape
+over a pressed box go, ~30 bytes, and those two are then ignored -
+`OS88UI_BPLAIN`'s shape (§13.8.9). Refused in the kernel; every other
+package is byte-identical. `SAVER.DRV`'s check boxes are its first consumer
+(driver size pass 3: −34 image, −29 file).
+
 ### 13.16 The IN-WINDOW MENU — the fifth shared element (`OS88UI_MENU`)
 
 **Complete for Word: all three waves have landed** (§13.16.2–§13.16.4 are

@@ -1530,6 +1530,15 @@ section OS88UI_KGLYPH
 ; them would be two bodies that have to agree about all three.
 ; =============================================================================
 
+; --- OS88UI_GPLAIN - a glyph never GREYED (AH = 0) and never PRESSED (no
+; OS88UI_GDOWN): OS88UI_BPLAIN's shape for os88ui_glyph, ~30 bytes. Those two
+; are then ignored. SAVER.DRV's check boxes (driver size pass 3). Unset,
+; every consumer is byte-identical. Not the kernel's.
+%ifdef OS88UI_GPLAIN
+ %ifdef OS88UI_KERNEL
+  %error "OS88UI_GPLAIN is a PACKAGE's: the Control Panel greys and presses its glyphs"
+ %endif
+%endif
 ; --- OS88UI_NOGRADIO / OS88UI_NOGCHECK - ONE of the two pictures (size pass) -
 ; A package that draws only check boxes carries the radio's ring and dot -
 ; two routines, ~100 bytes - for nothing, and one that draws only radios
@@ -1787,6 +1796,7 @@ os88ui_glyph:
     push dx
     push di
     mov di, ax                  ; DI = the whole argument: AX is about to be a
+%ifndef OS88UI_GPLAIN
                                 ; rect corner for the box, so the DISABLED byte
                                 ; cannot stay in AH. It did in the first
                                 ; version, `mov ax, cx` overwrote it with the
@@ -1798,26 +1808,34 @@ os88ui_glyph:
     jz .en
     and di, byte ~OS88UI_GDOWN  ; disabled: never drawn pressed
 .en:
+%endif
     mov bx, dx                  ; --- the box: AX..DX = x, y, x+11, y+11,
     add dx, OS88UI_GW-1         ; and every primitive below keeps them
     mov ax, cx
     add cx, OS88UI_GW-1
     push ax
     mov al, CWHITE              ; white, or BLACK when the control is pressed
+%ifndef OS88UI_GPLAIN
     test di, OS88UI_GDOWN
     jz .box
     mov al, CBLACK
 .box:
+%endif
     UI_INK
     pop ax
     UI_FILL
 
+%ifdef OS88UI_GPLAIN
+    clc                         ; never greyed, never pressed: the live pen
+    UI_PEN
+%else
     cmp di, 0x0100              ; --- the pen for the shape: SPEC.md 47 rule
     cmc                         ; 1, CF = 1 when the disabled byte is set -
     UI_PEN                      ; out of the bank, never out of AH
     test di, OS88UI_GDOWN
     jz .shape                   ; a PRESSED glyph is a black box with the
     UI_WHITE                    ; shape in white over it
+%endif
 
 .shape:
 %ifndef OS88UI_NOGRADIO
