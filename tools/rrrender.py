@@ -435,6 +435,19 @@ def guest_held(objects, i):
     return False
 
 
+def guest_peer(o0, o1):
+    """(REGULUS-SPEC 11.6.3.1, R3D's r3_gpeer) True when object 1 is a PROP
+    and object 0 - drawn (the caller checks it is in view) - is a prop of
+    another id or livery: object 0 keeps the one guest slot, object 1 is
+    culled for the frame."""
+    if o0 is None or o1 is None:
+        return False
+    m0, m1 = _mid(o0), _mid(o1)
+    prop = lambda m: m is not None and len(MODEL_IDS) <= m < 0xFF
+    return (prop(m0) and prop(m1)
+            and (m0, o0.get("livery", 0)) != (m1, o1.get("livery", 0)))
+
+
 def mesh_transform(obj, g):
     """-> dict with screen vertices, or None if culled. Exact integer rules."""
     t = _mesh_transform(obj, g)
@@ -2315,6 +2328,8 @@ def _render(scene, g, prev, state=None):
         o = dict(o, light=light)
         if o.get("livery") and guest_held(scene.get("objects", [])[:2], i):
             o["livery"] = 0                 # (11.6.3.1, r3_gprop: the slot the prop's)
+        if i == 1 and slots[1] is not None and guest_peer(scene["objects"][0], o):
+            continue                        # (11.6.3.1, r3_gpeer: object 0's slot)
         if scene.get("navx") is None:       # (RRSOL_BIG is read under RRSF_NAVX)
             o["big"] = False
         if o.get("persp") and any("persp" in t_ for _, t_ in objs):

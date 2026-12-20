@@ -4691,6 +4691,18 @@ authored (its trim lost, its shape right); the prop keeps the slot.
 after the kill, frames running, the talk, the pod and R:SALVAGE DEBRIS
 drawn.
 
+**The second fight (the same day): corruption again**, past SPALL, at
+TAILINGS with a pod just dropped (the TGT well reads POD, a pod being the
+first contact). ISKRA's escort there is a LANTERN - a faction hull, itself
+a PROP - beside TAILINGS's body, another prop: two props, one slot, the
+case the first fix did not cover. `r3_gpeer`: object 0 keeps the slot, a
+different prop in object 1 is culled while object 0 is in view. Seen on
+86Box's mr286 with a liveried lantern pinned at TAILINGS: before, the
+lantern drawn from the rocks' faces; after, the lantern right and the body
+gone while it is in view. (Not reproduced as the full-screen mash: that
+is the same collision when a mashed face is wild, as the first freeze's
+was.)
+
 **Not shown to be note 75's cause**: note 75's freezes (the 5150, the I key
 after a pick-up) stop the frame loop the same way, but nothing there is
 known to put a liveried ship and a prop in one packet.

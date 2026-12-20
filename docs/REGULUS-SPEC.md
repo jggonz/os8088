@@ -5585,9 +5585,25 @@ A prop has no other way to be drawn, so it keeps the slot whichever
 object it is. `rrrender.guest_held` is the host's rule (the scene loop
 clears the ship's livery), so `rrexact` and the guest agree.
 
-**Cost**: +40 bytes of image in each of rr3dh, rr3dc, rr3dp and rr3dk;
-nothing per frame beyond a compare a liveried ship; it saves the two
-unpacks a frame the thrash cost. No `RR_ABI`, `RR_SIMVER` or save move.
+**And two PROPS** (the owner's next fight, the same day: corruption again,
+at TAILINGS - ISKRA's escort there is a LANTERN, itself a prop (33, 11.6.2),
+beside TAILINGS's body, prop 19). No livery rule helps: neither has a
+built-in to fall back on. **Object 0 keeps the slot** - the ship fought,
+its kill's flash, the pod: what the player is looking at - and `r3_gpeer`
+(before a prop's `r3_gload`) answers CF=1 for OBJECT 1 when object 0 -
+transformed first, IN VIEW (`O_OK`) - is a prop of another id or livery:
+object 1 is culled for that frame, and drawn again the frame object 0
+leaves the view or the packet. The same prop in the same livery is held,
+not a conflict. `rrrender.guest_peer` is the host's rule (the scene loop
+skips object 1 once object 0 is drawn). Seen on 86Box's mr286 at
+TAILINGS with a liveried lantern pinned 450 m ahead: before, the lantern
+drawn from TAILINGS's faces (a flat white shape, the rocks under it);
+after, the lantern itself and the body gone while it is in view.
+
+**Cost**: +92 bytes of image in each of rr3dh, rr3dc, rr3dp and rr3dk
+(`r3_gprop` 40, `r3_gpeer` 52); nothing per frame beyond a compare or two
+for a liveried ship or a prop; it saves the two unpacks a frame the
+thrash cost. No `RR_ABI`, `RR_SIMVER` or save move.
 
 ### 11.6.4 MODELS sized to what it holds (`RR_ABI` 120)
 

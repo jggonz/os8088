@@ -1318,6 +1318,37 @@ r3_gprop:
     pop ax
     ret
 
+; r3_gpeer - (REGULUS-SPEC 11.6.3.1) for a PROP (BL its id, AL its livery
+; bits): CF=1 when it is object 1 and object 0 - transformed first, IN VIEW
+; (O_OK) - is a prop of another id or livery. Object 0 keeps the slot (the
+; ship fought, its kill's flash, the pod); this one is culled for the frame,
+; since a prop has no other way to be drawn. (The owner's lantern at
+; TAILINGS, both props: the same mash as r3_gprop's.) Keeps every register
+r3_gpeer:
+    cmp byte [r3_oix], 1
+    jne .n
+    cmp byte [r3_obj + O_OK], 0
+    je .n
+    push ax
+    mov ah, [r3_sc + RRSC_OBJ + RRSO_LEVEL]
+    and ah, RRSOL_LIV
+    cmp ah, al
+    mov al, [r3_sc + RRSC_OBJ + RRSO_MODEL]
+    jne .d                          ; (another livery: a reload)
+    cmp al, bl
+    je .k                           ; the same prop, the same livery: held
+.d:
+    cmp al, RRMDL_OWN               ; object 0 a prop (not FLT's EMPTY 0FFh):
+    jb .k                           ; CF=1 for RRMDL_OWN..0FEh
+    cmp al, 0FFh
+    pop ax
+    ret
+.k:
+    pop ax
+.n:
+    clc
+    ret
+
 ; r3_gload - BL = a model id past R3D's own: a PROP (REGULUS-SPEC 11.6) -
 ; or R3D's own ship 0..2 drawn in a LIVERY (11.6.3); AL = the object's
 ; livery bits (RRSOL_LIV: livery << RRSOL_LSH, 0 as authored).
@@ -1649,6 +1680,8 @@ r3_xform:
     and al, RRSOL_LIV               ; its LIVERY (RR_ABI 99, 11.6.3)
     cmp bl, RRMDL_OWN
     jb .own
+    call r3_gpeer                   ; (11.6.3.1) object 0 a DIFFERENT prop, in
+    jc .cull                        ; view: the slot is its - this one culled
     call r3_gload                   ; a PROP: the guest slot (11.6)
     jc .cull
     jmp short .mok
