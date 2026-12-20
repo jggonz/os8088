@@ -215,15 +215,11 @@ sv_star_step:
     ; draw and needs the whole field's old blots, where the per-star order
     ; needed only one at a time. sv_spx/spy/sw and sv_opx/opy/ow are each
     ; three arrays end to end, so it is one block move
-    push es
-    push ds
-    pop es
-    mov si, sv_spx
+    mov si, sv_spx              ; (ES is ours: sv_do_frame)
     mov di, sv_opx
     mov cx, SV_NSTAR * 3
     cld
     rep movsw
-    pop es
 
     ; --- PASS 1: fly every star and project it. NOTHING IS DRAWN HERE -------
     xor di, di

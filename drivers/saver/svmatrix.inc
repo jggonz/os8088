@@ -36,6 +36,7 @@
 
 SV_MXCOL    equ 128             ; columns at most: VESA's 1024 / 8
 SV_MXNG     equ 32              ; glyphs (sv_mx_font); glyph SV_MXNG is blank
+SV_MXGH     equ 7               ; a glyph's rows: the lit ones (sv_mx_font)
 SV_MXFADE   equ 3               ; colour: the cell this far below the tail is
                                 ; where the trail turns dark green
 
@@ -49,15 +50,8 @@ SV_MXFADE   equ 3               ; colour: the cell this far below the tail is
 sv_matrix_init:
     call OSAPI_RAND             ; the overlay's own generator, seeded from the
     mov [sv_lseed], ax          ; kernel's (sv_lrn)
-    mov ax, [sv_hlim]           ; columns stop at Hercules' reserved strip
-    or ax, ax                   ; (SPEC.md 79.5.10)
-    jnz .lim
-    mov ax, [sv_w]
-.lim:
-    mov cl, 3
-    shr ax, cl
-    mov [sv_mx_nc], al
-    mov ax, [sv_h]
+    mov ax, [sv_h]              ; (the columns stop at Hercules' reserved
+    mov cl, 3                   ; strip, SPEC.md 79.5.10: [sv_ncol])
     shr ax, cl
     mov [sv_mx_nr], al
 
@@ -90,24 +84,26 @@ sv_matrix_init:
     mov al, [bx]
     mov [sv_mx_b], al
     add al, al                  ; streams alive at once: what the budget moves
-    cmp al, [sv_mx_nc]          ; at a step every 2 frames, the mean period
+    cmp al, [sv_ncol]          ; at a step every 2 frames, the mean period
     jbe .max
-    mov al, [sv_mx_nc]
+    mov al, [sv_ncol]
 .max:
     mov [sv_mx_max], al
-    mov byte [sv_mx_act], 0
-    mov byte [sv_mx_c0], 0
+    mov di, sv_mx_act           ; no stream yet, the walk starting at column
+    mov cx, sv_mx_on + SV_MXCOL - sv_mx_act ; 0, and every column idle
+    mov al, 0                   ; (ES is ours: sv_pick)
+    cld
+    rep stosb
 
     xor bx, bx
 .col:
-    mov byte [bx + sv_mx_on], 0
     mov cl, [sv_mx_nr]
     mov ch, 0
     call sv_lrndn
     inc ax
     mov [bx + sv_mx_ph], al
     inc bx
-    cmp bl, [sv_mx_nc]
+    cmp bl, [sv_ncol]
     jb .col
     ret
 
@@ -133,13 +129,13 @@ sv_lrndn:
     xchg ax, dx
     ret
 
-; --- sv_mx_rg - AL = a random glyph, off the top five bits; clobbers AH, DX
+; --- sv_mx_rg - AL = a random glyph, off the top five bits; clobbers AH, CL,
+; DX
 sv_mx_rg:
     call sv_lrn
     mov al, ah
-    shr al, 1
-    shr al, 1
-    shr al, 1
+    mov cl, 3
+    shr al, cl
     ret
 
 ; -----------------------------------------------------------------------------
@@ -156,7 +152,7 @@ sv_matrix_step:
     mov [sv_mx_bl], al
     mov al, [sv_mx_c0]
     cbw
-    mov cl, [sv_mx_nc]
+    mov cl, [sv_ncol]
     mov ch, 0
     sub cx, ax
     mov si, sv_mx_ph
@@ -169,9 +165,9 @@ sv_matrix_step:
 
     mov al, [sv_mx_c0]          ; the next frame starts somewhere else, so a
     add al, 7                   ; frame over budget does not always starve the
-    cmp al, [sv_mx_nc]          ; same columns
+    cmp al, [sv_ncol]          ; same columns
     jb .c0
-    sub al, [sv_mx_nc]
+    sub al, [sv_ncol]
 .c0:
     mov [sv_mx_c0], al
 
@@ -180,16 +176,12 @@ sv_matrix_step:
     mov ch, 0
 .mut:
     push cx
-    mov cl, [sv_mx_nc]
+    mov cl, [sv_ncol]
     mov ch, 0
     call sv_lrndn
     xchg ax, bx
     cmp byte [bx + sv_mx_on], 0
     je .mnext
-    mov ax, bx
-    mov cl, 3
-    shl ax, cl
-    mov [sv_mx_x], ax
     mov cl, [bx + sv_mx_tl]     ; a row strictly inside the trail: hd - 1
     mov ch, 0                   ; back to hd - tl + 1
     dec cx
@@ -289,10 +281,6 @@ sv_mx_col:
     mov [sv_mx_go], al
     call sv_mx_rg
     mov [bx + sv_mx_g], al
-    mov ax, bx
-    mov cl, 3
-    shl ax, cl
-    mov [sv_mx_x], ax
 
     cmp byte [sv_monoff], 0
     jne .pair
@@ -321,40 +309,41 @@ sv_mx_col:
     cmp al, [sv_mx_nr]
     jge .tail                   ; (signed: -1 is the first step, half above)
     push bx
-    cbw
-    mov cl, 3
-    shl ax, cl
-    push ax                     ; the band's y
-    push es
-    push ds
-    pop es
-    mov al, [sv_mx_go]
+    push ax                     ; the band's row
+    mov al, [sv_mx_go]          ; (ES is ours: sv_do_frame)
     call sv_mx_gp
     mov di, sv_mx_bnd
     cld
+    movsw                       ; the old head's seven rows...
     movsw
     movsw
-    movsw
-    movsw
+    movsb
+    mov al, 0                   ; ...its blank 8th...
+    stosb
     mov al, [bx + sv_mx_g]
     call sv_mx_gp
-    mov cx, 8
+    mov cx, SV_MXGH
 .inv:
-    lodsb
+    lodsb                       ; ...the new one's seven, inverted...
     not al
     stosb
     loop .inv
+    mov al, 0FFh                ; ...and its 8th, lit
+    stosb
     mov dx, 16                  ; both cells, unless the head has run off
     mov al, [bx + sv_mx_hd]     ; the bottom
     cmp al, [sv_mx_nr]
     jl .both
     mov dl, 8
 .both:
-    pop es
-    pop bx                      ; BX = the y
-    mov ax, [sv_mx_x]
+    pop ax                      ; AL = the row, signed...
+    mov cl, 3
+    cbw
+    shl ax, cl                  ; ...and the band's y
+    shl bx, cl                  ; BX = the column's x (BX is the column, < 128)
+    xchg ax, bx
     mov si, sv_mx_bnd
-    call sv_mx_put
+    call sv_bnd_put1
     pop bx
 
 .tail:
@@ -379,50 +368,36 @@ sv_mx_col:
     ret
 
 ; -----------------------------------------------------------------------------
-; sv_mx_cell - glyph DL in COLOUR DH at row AL (SIGNED) of the column at
-; [sv_mx_x]. A row off the grid draws nothing.
+; sv_mx_cell - glyph DL in COLOUR DH at row AL (SIGNED) of column BX. A row
+; off the grid draws nothing.
 ; out: BX kept; clobbers AX, CX, DX, SI
 ; -----------------------------------------------------------------------------
 sv_mx_cell:
-    or al, al
-    js .r
-    cmp al, [sv_mx_nr]
-    jge .r
+    cmp al, [sv_mx_nr]          ; UNSIGNED: a negative row is past 127, and
+    jae .r                      ; nr is at most 96 (VESA's 768 / 8)
     push bx
     mov [sv_bink], dh
-    mov ah, 0
     mov cl, 3
+    cbw                         ; (AL is 0..95)
     shl ax, cl
-    xchg ax, bx                 ; BX = the y
+    shl bx, cl                  ; BX = the column's x (BX is the column, < 128)
+    push ax                     ; the y
     mov al, dl
     call sv_mx_gp
-    mov ax, [sv_mx_x]
-    mov dx, 8
-    call sv_mx_put
+    xchg ax, bx                 ; AX = the x...
+    pop bx                      ; ...and BX the y
+    mov dx, SV_MXGH             ; seven rows: the 8th is black already
+    call sv_bnd_put1
     pop bx
 .r:
     ret
 
-; --- sv_mx_gp - AL = a glyph -> SI = its eight bytes; clobbers AX
+; --- sv_mx_gp - AL = a glyph -> SI = its seven bytes; clobbers AX
 sv_mx_gp:
-    mov ah, 0
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
+    mov ah, SV_MXGH
+    mul ah
     add ax, sv_mx_font
     xchg ax, si
-    ret
-
-; --- sv_mx_put - DS:SI = a one-byte-wide band of DX rows at (AX, BX): ONE
-; OSAPI_GFX_BLIT1, through sv_bnd_put for the pen. clobbers AX, CX, BP
-sv_mx_put:
-    push es
-    push ds
-    pop es
-    mov cx, 8
-    mov bp, 1
-    call sv_bnd_put
-    pop es
     ret
 
 ; --- how many steps a frame: 1bpp on the 8088 and past it, colour likewise
@@ -434,57 +409,69 @@ sv_mx_per:  db 1, 2, 2, 3       ; frames a step, chosen by a stream's two top
 ; --- the glyphs: half-width katakana shapes and mirrored digits, in the
 ; spirit of the film's and none of them its own - 7 rows lit, the 8th blank
 ; so a column reads as cells. Then the blank one the tail leaves behind.
+;
+; ONLY THE SEVEN LIT ROWS SHIP, AND ONLY SEVEN ARE DRAWN (driver size pass
+; 3): every glyph's 8th row is blank, so a cell is put down as an 8 x 7 band
+; and its 8th row is left as it was - which is black, because the pick
+; cleared the screen and the only thing that ever lights a cell's 8th row is
+; the 1bpp INVERTED head, whose old-head redraw (the pair band, composed
+; with its 8th rows below) puts it back on the very next step. So every
+; pixel is the one the 8 x 8 cells drew, 33 bytes lighter and a row an
+; arrival cheaper.
 sv_mx_font:
-    db 07Eh, 002h, 014h, 018h, 010h, 020h, 040h, 000h
-    db 004h, 008h, 018h, 028h, 008h, 008h, 008h, 000h
-    db 010h, 07Eh, 042h, 002h, 004h, 008h, 030h, 000h
-    db 000h, 07Ch, 010h, 010h, 010h, 07Eh, 000h, 000h
-    db 008h, 07Eh, 018h, 028h, 048h, 008h, 018h, 000h
-    db 010h, 07Ch, 014h, 014h, 024h, 044h, 098h, 000h
-    db 010h, 07Ch, 010h, 07Eh, 010h, 010h, 010h, 000h
-    db 020h, 03Ch, 044h, 088h, 010h, 020h, 040h, 000h
-    db 040h, 07Ch, 088h, 008h, 008h, 010h, 020h, 000h
-    db 000h, 07Ch, 004h, 004h, 004h, 07Ch, 000h, 000h
-    db 028h, 0FCh, 028h, 028h, 008h, 010h, 020h, 000h
-    db 040h, 022h, 042h, 024h, 004h, 018h, 060h, 000h
-    db 000h, 07Ch, 004h, 008h, 018h, 024h, 042h, 000h
-    db 020h, 020h, 07Eh, 024h, 028h, 020h, 01Eh, 000h
-    db 000h, 044h, 024h, 004h, 008h, 010h, 060h, 000h
-    db 020h, 03Ch, 044h, 0A8h, 010h, 020h, 040h, 000h
-    db 004h, 078h, 010h, 07Eh, 010h, 020h, 040h, 000h
-    db 000h, 0A4h, 0A4h, 004h, 008h, 010h, 060h, 000h
-    db 078h, 000h, 0FCh, 010h, 010h, 020h, 040h, 000h
-    db 020h, 020h, 030h, 028h, 020h, 020h, 020h, 000h
-    db 010h, 010h, 07Eh, 010h, 010h, 020h, 040h, 000h
-    db 000h, 03Ch, 000h, 000h, 000h, 07Eh, 000h, 000h
-    db 000h, 07Ch, 004h, 028h, 010h, 028h, 044h, 000h
-    db 010h, 07Ch, 008h, 010h, 038h, 054h, 010h, 000h
-    db 038h, 044h, 04Ch, 054h, 064h, 044h, 038h, 000h
-    db 010h, 018h, 014h, 010h, 010h, 010h, 07Ch, 000h
-    db 038h, 044h, 040h, 038h, 004h, 004h, 07Ch, 000h
-    db 03Ch, 040h, 040h, 038h, 040h, 040h, 03Ch, 000h
-    db 07Ch, 004h, 078h, 040h, 040h, 044h, 038h, 000h
-    db 07Ch, 040h, 020h, 010h, 010h, 010h, 010h, 000h
-    db 038h, 044h, 044h, 038h, 044h, 044h, 038h, 000h
-    db 07Ch, 004h, 008h, 010h, 020h, 040h, 07Ch, 000h
-    db 0, 0, 0, 0, 0, 0, 0, 0
+    db 07Eh, 002h, 014h, 018h, 010h, 020h, 040h
+    db 004h, 008h, 018h, 028h, 008h, 008h, 008h
+    db 010h, 07Eh, 042h, 002h, 004h, 008h, 030h
+    db 000h, 07Ch, 010h, 010h, 010h, 07Eh, 000h
+    db 008h, 07Eh, 018h, 028h, 048h, 008h, 018h
+    db 010h, 07Ch, 014h, 014h, 024h, 044h, 098h
+    db 010h, 07Ch, 010h, 07Eh, 010h, 010h, 010h
+    db 020h, 03Ch, 044h, 088h, 010h, 020h, 040h
+    db 040h, 07Ch, 088h, 008h, 008h, 010h, 020h
+    db 000h, 07Ch, 004h, 004h, 004h, 07Ch, 000h
+    db 028h, 0FCh, 028h, 028h, 008h, 010h, 020h
+    db 040h, 022h, 042h, 024h, 004h, 018h, 060h
+    db 000h, 07Ch, 004h, 008h, 018h, 024h, 042h
+    db 020h, 020h, 07Eh, 024h, 028h, 020h, 01Eh
+    db 000h, 044h, 024h, 004h, 008h, 010h, 060h
+    db 020h, 03Ch, 044h, 0A8h, 010h, 020h, 040h
+    db 004h, 078h, 010h, 07Eh, 010h, 020h, 040h
+    db 000h, 0A4h, 0A4h, 004h, 008h, 010h, 060h
+    db 078h, 000h, 0FCh, 010h, 010h, 020h, 040h
+    db 020h, 020h, 030h, 028h, 020h, 020h, 020h
+    db 010h, 010h, 07Eh, 010h, 010h, 020h, 040h
+    db 000h, 03Ch, 000h, 000h, 000h, 07Eh, 000h
+    db 000h, 07Ch, 004h, 028h, 010h, 028h, 044h
+    db 010h, 07Ch, 008h, 010h, 038h, 054h, 010h
+    db 038h, 044h, 04Ch, 054h, 064h, 044h, 038h
+    db 010h, 018h, 014h, 010h, 010h, 010h, 07Ch
+    db 038h, 044h, 040h, 038h, 004h, 004h, 07Ch
+    db 03Ch, 040h, 040h, 038h, 040h, 040h, 03Ch
+    db 07Ch, 004h, 078h, 040h, 040h, 044h, 038h
+    db 07Ch, 040h, 020h, 010h, 010h, 010h, 010h
+    db 038h, 044h, 044h, 038h, 044h, 044h, 038h
+    db 07Ch, 004h, 008h, 010h, 020h, 040h, 07Ch
+    db 0, 0, 0, 0, 0, 0, 0
 
 ; The mode's state, emitted into saver.asm's mode union. sv_matrix_init
 ; writes every global and every column's sv_mx_on and sv_mx_ph, and a
 ; column's start writes the rest before a step reads it.
+%if $ - sv_mx_font != (SV_MXNG + 1) * SV_MXGH
+ %error "svmatrix.inc: sv_mx_font is SV_MXNG glyphs and the blank, seven rows each"
+%endif
+
 %macro SV_MATRIX_STATE 0
-sv_mx_nc:   resb 1              ; columns and rows on this screen
-sv_mx_nr:   resb 1
+sv_mx_nr:   resb 1              ; rows on this screen (columns: sv_ncol)
 sv_mx_b:    resb 1              ; steps a frame
 sv_mx_bl:   resb 1              ; ...left this frame
 sv_mx_mn:   resb 1              ; glyph flickers a frame
 sv_mx_max:  resb 1              ; streams alive at once, at most
-sv_mx_act:  resb 1              ; ...and now
-sv_mx_c0:   resb 1              ; the column a frame starts at
 sv_mx_go:   resb 1              ; the old head's glyph, in a step
 sv_mx_ink:  resb 3              ; the trail, the fade and the head, as colours
-sv_mx_x:    resw 1              ; the column being drawn, px
-sv_mx_on:   resb SV_MXCOL       ; per column: a stream is running
+sv_mx_act:  resb 1              ; streams alive now...
+sv_mx_c0:   resb 1              ; the column a frame starts at...
+sv_mx_on:   resb SV_MXCOL       ; per column: a stream is running - and these
+                                ; three are ONE run that sv_matrix_init zeroes
 sv_mx_hd:   resb SV_MXCOL       ; ...its head's row, signed
 sv_mx_tl:   resb SV_MXCOL       ; ...its length in cells
 sv_mx_p:    resb SV_MXCOL       ; ...frames a step
