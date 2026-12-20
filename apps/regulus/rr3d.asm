@@ -1286,6 +1286,38 @@ r3_d2:
     loop .l
     ret
 
+; r3_gprop - (REGULUS-SPEC 11.6.3.1) CF=1 when the packet's OTHER object
+; (r3_po is this one) is a PROP: the guest slot is the prop's this frame, so
+; a liveried ship of R3D's own draws as authored. One slot cannot hold two
+; models: the second load overwrote the first's faces under a record made
+; from the first's layout - a mash on the glass, and a face of no corners
+; that r3_lnext walked for ever (the owner's END fight at SPALL, 286).
+; Keeps every register
+%if RRSC_MAXOBJ != 2
+ %error "r3_gprop: the packet's other object is the one beside this"
+%endif
+r3_gprop:
+    push ax
+    push si
+    mov si, r3_sc + RRSC_OBJ
+    cmp si, [r3_po]
+    jne .o
+    cmp byte [r3_sc + RRSC_NOBJ], 2
+    jb .n                           ; (no second object)
+    add si, RRSO_SIZE
+.o:
+    mov al, [si + RRSO_MODEL]
+    cmp al, RRMDL_OWN               ; a prop: past R3D's own - and not FLT's
+    jb .n                           ; EMPTY object (0FFh)
+    cmp al, 0FFh                    ; (CF=1 for RRMDL_OWN..0FEh)
+    jmp short .x
+.n:
+    clc
+.x:
+    pop si
+    pop ax
+    ret
+
 ; r3_gload - BL = a model id past R3D's own: a PROP (REGULUS-SPEC 11.6) -
 ; or R3D's own ship 0..2 drawn in a LIVERY (11.6.3); AL = the object's
 ; livery bits (RRSOL_LIV: livery << RRSOL_LSH, 0 as authored).
@@ -1625,6 +1657,8 @@ r3_xform:
     jz .mok                         ; through the guest slot - or, with no
     cmp bl, RRMDL_STATION           ; part to map it by, as authored
     jae .mok
+    call r3_gprop                   ; (11.6.3.1) the packet's other object a
+    jc .mok                         ; PROP: the slot is its - as authored
     push bx
     call r3_gload
     pop ax

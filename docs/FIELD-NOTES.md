@@ -4659,3 +4659,38 @@ round."*): `RRWATCH ?= 0` in the Makefile, so the first release ships
 without it and the bug still OPEN. **Turn it back on (`RRWATCH ?= 1`) at
 the start of the next development round** and keep hunting - a WD / WT / WH
 photo, or the 86Box snapshot, is what this entry waits for.
+
+## 76. Regulus Run: the END fight at SPALL froze at the kill once and corrupted the view once (CLOSED - REGULUS-SPEC 11.6.3.1, awaiting the owner's run of it)
+
+**The machine**: the owner's mr286 on 86Box (16 MHz 286, 4MB, OTI-067 VGA,
+SB16), kern_big. ISKRA's END MISSION, its step at SPALL (REGULUS's wreck): the
+mission ship killed with the lasers - a hard freeze - and, the second time,
+with a missile - the view a mash of black spans and coloured streaks.
+
+**Reproduced from the owner's own save, first try**, on 86Box's mr286
+(`OS88_EMU=86box`, `at286_vga_sb`, SB16): CONTINUE, J to SPALL, the talk
+out, the ship pinned 450 m ahead and shot down - Regulus's ticks stopped at
+the kill. The CPU sampled 300 times: every sample in R3DP's `r3_lnext`, its
+four-instruction walk; the dump said `r3_fi` = `r3_fend` = `r3_cl`, so
+`r3_poly` had been entered with NO corners, from `r3_drawfx`'s flash of
+object 0. MartyPC's XT VGA ran the same steps without a stop (a frame whose
+mash happens to hold no empty face draws garbage and goes on).
+
+**The cause** (REGULUS-SPEC 11.6.3.1): object 0, the END fighter in its
+faction's LIVERY, and object 1, SPALL's wreck (a PROP, model 52), both draw
+through R3D's ONE guest slot. The prop's load overwrote the ship's model
+under a record made from the ship's layout; the ship was drawn from the
+prop's faces - the corruption - and a face of no corners hung the edge
+walk - the freeze. Only with both in view at once, so the fight far from the
+body never showed it.
+
+**The fix**: `r3_gprop` - a liveried own ship beside a prop draws as
+authored (its trim lost, its shape right); the prop keeps the slot.
+`rrrender.guest_held` is the host's rule. +40 bytes in each R3D build. On
+86Box's mr286, the owner's save: laser kill and missile kill, 40 s each
+after the kill, frames running, the talk, the pod and R:SALVAGE DEBRIS
+drawn.
+
+**Not shown to be note 75's cause**: note 75's freezes (the 5150, the I key
+after a pick-up) stop the frame loop the same way, but nothing there is
+known to put a liveried ship and a prop in one packet.

@@ -417,6 +417,24 @@ def livery_of(obj):
     return RM.livery_map(k)
 
 
+def _mid(obj):
+    mo = obj["model"]
+    return mo if isinstance(mo, int) else None if isinstance(mo, dict) else model_id(mo)
+
+
+def guest_held(objects, i):
+    """(REGULUS-SPEC 11.6.3.1, R3D's r3_gprop) True when the scene's OTHER
+    object than objects[i] is a PROP (an id past R3D's own; None is no
+    object, and FLT's EMPTY 0FFh no prop): ONE guest slot, the prop's - so a
+    liveried ship of R3D's own (0..2) draws AS AUTHORED that frame."""
+    for j, p in enumerate(objects):
+        if j != i and p is not None:
+            m = _mid(p)
+            if m is not None and len(MODEL_IDS) <= m < 0xFF:
+                return True
+    return False
+
+
 def mesh_transform(obj, g):
     """-> dict with screen vertices, or None if culled. Exact integer rules."""
     t = _mesh_transform(obj, g)
@@ -2295,6 +2313,8 @@ def _render(scene, g, prev, state=None):
         if o is None:                       # a place held (R3D: a model it
             continue                        # does not carry is culled)
         o = dict(o, light=light)
+        if o.get("livery") and guest_held(scene.get("objects", [])[:2], i):
+            o["livery"] = 0                 # (11.6.3.1, r3_gprop: the slot the prop's)
         if scene.get("navx") is None:       # (RRSOL_BIG is read under RRSF_NAVX)
             o["big"] = False
         if o.get("persp") and any("persp" in t_ for _, t_ in objs):

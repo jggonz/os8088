@@ -5556,6 +5556,39 @@ meets.
   (`RRPRIMARY=herc` on os8088_5150_both_gla). The glass check passed too
   where the mode has one.
 
+### 11.6.3.1 ONE SLOT, ONE GUEST A FRAME: a liveried ship beside a prop draws as authored (2026-12-20)
+
+*Amends 11.6.3.* The owner, on the mr286 (86Box, 16 MHz 286, OTI-067 VGA):
+the END fight at SPALL froze once and corrupted the view once, at the kill.
+Reproduced on 86Box from the owner's own save, first try: the CPU in
+`r3_lnext` for ever, `r3_poly` entered with **no corners** (`r3_fi` =
+`r3_fend` = `r3_cl`), from `r3_drawfx`'s flash of object 0.
+
+**The cause.** A packet has two objects, and BOTH can need the ONE guest
+slot: object 0 a ship of R3D's own in a LIVERY (the END fights' rosters
+are faction-painted, 26.18) and object 1 the area's body when it is a PROP
+(SPALL's wreck, model 52). `r3_xform` loaded the ship into the slot and
+made its record from the ship's layout (`O_PL`, `O_HL`, `O_VB`), then
+loaded the prop OVER it; the ship was then drawn from the prop's faces
+through the ship's hull table - a mash of black spans on the glass (the
+owner's corruption), and, when the mash met a face of no corners, the
+edge walk compared a corner with itself for ever (the freeze). It needs
+both objects in view at once, so a fight far from the body never showed
+it; and each such frame also unpacked both blobs (60-75k cycles each).
+
+**The rule.** The slot is the PROP's: `r3_gprop` (called before a
+liveried own ship's `r3_gload`) answers CF=1 when the packet's OTHER
+object is a prop (an id past `RRMDL_OWN`, not FLT's EMPTY 0FFh), and the
+ship draws AS AUTHORED from its own blob that frame - its faction's trim
+lost while a prop is in the packet, its shape and the place both right.
+A prop has no other way to be drawn, so it keeps the slot whichever
+object it is. `rrrender.guest_held` is the host's rule (the scene loop
+clears the ship's livery), so `rrexact` and the guest agree.
+
+**Cost**: +40 bytes of image in each of rr3dh, rr3dc, rr3dp and rr3dk;
+nothing per frame beyond a compare a liveried ship; it saves the two
+unpacks a frame the thrash cost. No `RR_ABI`, `RR_SIMVER` or save move.
+
 ### 11.6.4 MODELS sized to what it holds (`RR_ABI` 120)
 
 *Amends 11.6, 13.2.1 and 19.11.* MODELS was laid out by hand for a loader
