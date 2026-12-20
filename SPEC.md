@@ -32306,6 +32306,18 @@ picture record, so it is a statement about the package and not a per-button
 flag. It refuses to assemble without `OS88UI_BIMG`; every other package is
 byte-identical.
 
+`OS88UI_BPLAIN` is the CAPTION body's opt-out in the same shape, for a
+package whose every button is a black-on-white caption, upright or pressed:
+the body drops the greyed strike and pen (`OS88UI_DIS`), the latch fold
+(`OS88UI_LATCH`), the caller's ink (`OS88UI_INK`) in both the frame and the
+caption, and the default ring (`OS88UI_DEF`) - 67 bytes of image and 71 of
+the packed file in `SAVER.DRV`'s settings window, its first consumer (driver
+size pass 3). Those four flags are then ignored, so it too is a statement
+about the package rather than a per-button flag. It is refused with
+`OS88UI_BIMG` (whose body is the other one, with `OS88UI_BIMGONLY`) and in
+the kernel, whose dialogs grey and ring; every other package is
+byte-identical.
+
 ##### 13.8.9.1 A picture the clip cuts is a BAND, not its ground
 
 The sprite pass clips a shape whole (§25.6), so the first version of this body

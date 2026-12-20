@@ -488,6 +488,22 @@ OS88UI_OWN equ 128              ; THE PACKAGE PAINTS THIS ONE (SPEC.md 13.8.10).
   %error "OS88UI_BIMGONLY trims OS88UI_BIMG's body: it needs OS88UI_BIMG"
  %endif
 %endif
+; --- OS88UI_BPLAIN - every button a PLAIN caption (size pass) ----------------
+; The caption body's own opt-out, OS88UI_BIMGONLY's shape: a package whose
+; buttons are only ever black-on-white captions, upright or pressed, never
+; GREYED (OS88UI_DIS), LATCHED (OS88UI_LATCH), INKED (OS88UI_INK) or RINGED
+; (OS88UI_DEF), carries ~65 bytes of those four for nothing (SAVER.DRV's
+; settings window, driver size pass 3). Those four flags are then IGNORED.
+; Unset, every consumer is byte-identical. Not the kernel's: its dialogs
+; grey, ring and latch.
+%ifdef OS88UI_BPLAIN
+ %ifdef OS88UI_KERNEL
+  %error "OS88UI_BPLAIN is a PACKAGE's: the kernel's dialogs grey and ring their buttons"
+ %endif
+ %ifdef OS88UI_BIMG
+  %error "OS88UI_BPLAIN trims the caption body: OS88UI_BIMG's has OS88UI_BIMGONLY"
+ %endif
+%endif
 
 ; --- THE RECORD (SPEC.md 20.5.1.3) -------------------------------------------
 ; One per button GROUP, in the CALLER's data, because that is the shape the
@@ -742,10 +758,12 @@ OS88UI_BT_SIZE   equ 18
     jne .latch
     or di, OS88UI_DOWN          ; a press is live on THIS one
 .latch:
+%ifndef OS88UI_BPLAIN
     test di, OS88UI_LATCH       ; ...and a LATCHED control draws the same
     jz .lab                     ; picture, which is why the body below has
     or di, OS88UI_DOWN          ; never heard of OS88UI_LATCH: it is folded
 .lab:                           ; into DOWN here and nowhere else
+%endif
     mov cx, si
     add cx, cx
     add cx, cx                  ; CX = index * 8, the rect stride...
@@ -906,10 +924,12 @@ OS88UI_BT_SIZE   equ 18
 ; with it.
     mov bp, di                  ; BP = the flags (a VALUE: [bp] is not used)
     mov di, bx                  ; DI = the rect, read DS-relative
+%ifndef OS88UI_BPLAIN
     test bp, OS88UI_DIS         ; greyed: never pressed, never inked - it is
     jz .live                    ; not going to fire and must not say it will,
     and bp, byte ~(OS88UI_DOWN | OS88UI_INK) ; and its ink is the grey's
 .live:
+%endif
     mov al, CWHITE              ; the interior: white, or BLACK pressed - and
     test bp, OS88UI_DOWN        ; a greyed-pressed one is white, because the
     jz .ground                  ; ground it is drawn over is a pressed button
@@ -929,6 +949,10 @@ OS88UI_BT_SIZE   equ 18
     dec bx
     add cx, [os88ui_bedge]
     inc dx
+%ifdef OS88UI_BPLAIN
+    clc                         ; never greyed: the live pen
+    UI_PEN
+%else
     ror bp, 1                   ; CF = OS88UI_DIS (bit 0), and the rol puts BP
     rol bp, 1                   ; back with CF still that bit: CDGRAY *and*
     UI_PEN                      ; [gfx_dis] together, SPEC.md 47 rule 1 in one
@@ -941,12 +965,14 @@ OS88UI_BT_SIZE   equ 18
     UI_INK
     pop ax
 %endif
+%endif
 .rect:                          ; ...and the FRAME is drawn with that pen. A
                                 ; down button's frame is therefore still black
                                 ; (DOWN sets no ink), which is what keeps the
                                 ; control the same size and in the same place
                                 ; whichever state it is in
     call .frame
+%ifndef OS88UI_BPLAIN
     test bp, OS88UI_DEF
     jz .label
     dec ax                      ; the default ring, 2px outside the frame -
@@ -958,6 +984,7 @@ OS88UI_BT_SIZE   equ 18
     inc dx
     inc dx
     UI_FRAME
+%endif
 .label:
     pop ax                      ; measured caption width
     mov cx, [di+4]
@@ -993,13 +1020,15 @@ OS88UI_BT_SIZE   equ 18
                                 ; package arm's high-byte copy is not needed
 %else
     mov ax, CBLACK | (CWHITE << 8) ; AL = ink, AH = paper (SPEC.md 6.1)
+ %ifndef OS88UI_BPLAIN
     test bp, OS88UI_INK
     jz .rgrey
     mov bx, bp                  ; ...or the caller's, out of the flags' high
     mov al, bh                  ; byte - BX is free, DI having the rect
 .rgrey:
     OS88UI_DISAL bp             ; ...or the grey (a package cannot read the
-%endif                          ; pen back: there is no OSAPI_GET_COLOR)
+ %endif                         ; pen back: there is no OSAPI_GET_COLOR)
+%endif
 .rdown:
     test bp, OS88UI_DOWN        ; pressed: white on the black fill (a greyed
     jz .run                     ; control had DOWN struck at the top)
