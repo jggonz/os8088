@@ -433,7 +433,7 @@ def run_wire(shots_dir, wpk=False):
     srv.start()
 
     off = TW.bss_offsets()
-    img_size = struct.unpack_from("<H", open(os.path.join(ROOT, "build", "thewire.trim.bin"), "rb").read(), 8)[0]
+    img_size = struct.unpack_from("<H", open(os.path.join(ROOT, "build", "thewire.bin"), "rb").read(), 8)[0]
     inst = os88qemu.make_test("ETHER=1", "SB16=1", "TESTIMG=" + blank, "TESTAPPS=" + dat, "TESTHD=" + hd)
     try:
         TW.SOCK = inst.sock

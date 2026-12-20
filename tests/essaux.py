@@ -394,9 +394,9 @@ def broken_restore(b, syms):
 def broken(image, syms):
     """The three fixes taken out again, byte by byte, at their own labels."""
     b = bytearray(image)
-    at = syms["mpu_probe.uart"] - 6             # out dx, al / call mpu_ack / jc
-    assert b[at] == 0xEE, "the probe's second RESET moved"
-    b[at] = 0x90
+    p = syms["mpu_probe.rst"]                   # mov ah, 2 / .rst: - two RESETs
+    assert b[p - 2:p] == b"\xB4\x02", "the probe's two-RESET count moved"
+    b[p - 1] = 1                                # ...one RESET: the old defect
     at = syms["mpu_leave.out"] - 1              # the detach's out dx, al
     assert b[at] == 0xEE, "the detach's RESET moved"
     b[at] = 0x90
