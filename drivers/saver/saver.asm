@@ -224,7 +224,9 @@ sv_do_frame:
     jb .draw
     mov bx, [sv_pub]            ; ONE mode ticked: leave it alone (79.5.3).
     mov al, [es:bx + SS_P_MODES]    ; `Change every` is how often to change to
-    and al, SS_M_ALL            ; a DIFFERENT mode, and with one ticked there
+%if SS_M_ALL != 0FFh            ; (every bit a mode: no mask, the test below
+    and al, SS_M_ALL            ; sets the flags) a DIFFERENT mode, and with
+%endif                          ; one ticked there
     mov ah, al                  ; is none: the pick would land on the same
     dec ah                      ; is none: the pick would land on the same
     test al, ah                 ; mode and re-init it, which clears the screen
@@ -451,7 +453,11 @@ sv_do_start:
 sv_pick:
     mov bx, [sv_pub]            ; DL = ticked modes, masked to known bits
     mov dl, [es:bx + SS_P_MODES]
+%if SS_M_ALL != 0FFh
     and dl, SS_M_ALL
+%else
+    or dl, dl                   ; (every bit a mode: nothing to mask)
+%endif
     jz .fb
     mov al, [sv_mode]           ; never repeat the running mode when another
     cmp al, SV_NONE             ; is ticked (SPEC.md 79.5)

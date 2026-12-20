@@ -563,15 +563,13 @@ sv_rn_wcalc:
     cbw
     imul cx                     ; T = (L - 1) * s
     mov [bx + WC_T], ax
-    neg ax                      ; the four ends about the new head: 0, -T,
-    xor cx, cx                  ; -dx and -dx - T. CX = the least, DX the
-    xor dx, dx                  ; most
-    call .mm                    ; -T
-    mov ax, [sv_rn_dx]
-    neg ax
-    call .mm                    ; -dx
-    sub ax, [bx + WC_T]
-    call .mm                    ; -dx - T
+    add ax, [sv_rn_dx]          ; the four ends about the new head are 0, -T,
+    neg ax                      ; -dx and -dx - T, and T and dx have s's sign
+    cwd                         ; (L - 1 >= 0, v > 0): so the least is
+    mov cx, ax                  ; Q = -(T + dx) when that is negative and the
+    and cx, dx                  ; most is Q when it is positive, the other 0
+    not dx                      ; (driver size pass 3: it was a min/max over
+    and dx, ax                  ; all four)
     mov [bx + WC_MIN], cx
     mov [bx + WC_MAX], dx
     mov al, [si]                ; the rows: the old tail to the new head,
@@ -585,16 +583,6 @@ sv_rn_wcalc:
     add bx, WC_SZ
     cmp si, sv_rn_wl + 3
     jb .c
-    ret
-.mm:
-    cmp ax, cx
-    jge .m1
-    mov cx, ax
-.m1:
-    cmp ax, dx
-    jle .m2
-    mov dx, ax
-.m2:
     ret
 
 ; -----------------------------------------------------------------------------
