@@ -3101,40 +3101,6 @@ $(BUILD)/kernel.bin: $(BUILD)/kernel-full.bin tools/os88mod.py tools/os88lz.py $
 	python3 tools/os88mod.py $< -k $@ $(KMODARGS) --build $(BUILDNUM)
 	@echo "kernel: $(call FILESIZE,$@) bytes (image rung + boot overlay)$(if $(filter-out 0,$(BUILDNUM)), - build $(BUILDNUM), - NO build number: buildnum.py said why)"
 
-# CTRL.DRV WITHOUT THE BACKUP PAGE (SPEC.md 31.17.6), for setup-360.img
-# alone. A module is cut out of a whole kernel assembly and carries that
-# kernel's layout stamp (2.8.2), so this assembles the kernel again exactly as
-# the shipped one was last assembled - pass 2's numbers when it is packed, the
-# same cfx stamping - with -DCPNOBAK and the full page's length off the
-# shipped map (CPBAK_ULEN: kernel/cpbak.inc pads its stub page to it, because
-# the resident loader holds CTRL.DRV's image size and the clock holds the page
-# count), cuts every module into its own folder,
-# and REFUSES unless the kernel image it cut is the shipped kernel.bin byte for
-# byte. That comparison is the whole safety argument: CPNOBAK reaches CTRL.DRV
-# code alone, so the stamp, the build number and every resident offset the
-# module calls are the shipped kernel's, and the day a change lets it reach a
-# resident byte this rule fails instead of shipping a module the kernel
-# refuses. Only its ctrl.drv is used; the other modules it cuts are discarded.
-CPNOBAKDIR = $(BUILD)/cpnobak
-CPNOBAKZD = $(if $(KZIP),$(KZDEF2),$(KZDEF))
-$(BUILD)/cpnobak/ctrl.drv: $(BUILD)/kernel.sys tools/os88mod.py tools/os88cfx.py
-	@mkdir -p $(CPNOBAKDIR)
-	@KZD=$(CPNOBAKZD) && \
-	 ULEN=$$(python3 -c "import re; t=open('$(BUILD)/kernel.map').read(); \
-	        v=lambda n: int(re.search(r'\s([0-9A-F]+)\s+[0-9A-F]+\s+'+n+r'\n', t).group(1), 16); \
-	        print(v('cpbak_u1') - v('cpbak_u0'))") && \
-	 $(NASM) -f bin -w+error $(KINC) $(VIDDEF) $$KZD -DCPNOBAK -DCPBAK_ULEN=$$ULEN \
-	        --before "[map all $(CPNOBAKDIR)/kernel.map]" \
-	        -o $(CPNOBAKDIR)/kernel-full.bin $(KERNEL_SRC) && \
-	 python3 tools/os88cfx.py $(CPNOBAKDIR)/kernel-full.bin $(CPNOBAKDIR)/kernel.map -- \
-	        $(NASM) -f bin -w+error $(KINC) $(VIDDEF) $$KZD -DCPNOBAK -DCPBAK_ULEN=$$ULEN $(KERNEL_SRC) && \
-	 python3 tools/os88mod.py $(CPNOBAKDIR)/kernel-full.bin -k $(CPNOBAKDIR)/kernel.bin \
-	        $(subst $(BUILD)/,$(CPNOBAKDIR)/,$(KMODARGS)) --build $(BUILDNUM) >/dev/null
-	@cmp -s $(CPNOBAKDIR)/kernel.bin $(BUILD)/kernel.bin || { \
-	  echo "cpnobak: -DCPNOBAK moved a RESIDENT byte - its CTRL.DRV would not match the shipped kernel (SPEC.md 31.17.6)"; \
-	  rm -f $@; exit 1; }
-	@echo "cpnobak: CTRL.DRV without the Backup page, $(call FILESIZE,$@) bytes (kernel image identical)"
-
 # PASS 2 (SPEC.md 2.9.13). $(BUILD)/kernel.bin arrived from pass 1's
 # placeholders; pack it to learn the numbers, re-assemble the loader with them,
 # and pack THAT. The last step asserts the two packings agree, because the
@@ -4472,18 +4438,6 @@ DRIVERS360 = $(if $(filter $(BUILD)/cdrom.drv,$(DRIVERS)),,$(error \
 SYS360OMITSTIK := $(BUILD)/deskcal.o88
 STIKAPPS360 := $(filter-out $(SYS360OMITSTIK),$(STIKAPPS))
 STIKARGS360 := $(addprefix STIKAPPS:,$(STIKAPPS360))
-# THE 360KB SETUP DISK'S CTRL.DRV (the owner's decision of 2026-12-19, when
-# the Backup page (SPEC.md 31.17), the rain savers (79.5.13-14) and The Wire's
-# catalogs took setup-360.img to 707 clusters of 706): that disk alone carries
-# a CTRL.DRV whose Backup page is a stub (31.17.6), cut by the
-# $(BUILD)/cpnobak/ctrl.drv rule from a kernel the recipe proves is the shipped
-# one byte for byte. Only that image: os8088-360.img keeps the page, and
-# $(DRIVERS360) stays every 360KB disk's set. System Check knows the cut as
-# alternate bytes (SPEC.md 118.2.4). kern_small has no Backup page and no
-# CPNOBAK cut.
-CPNOBAK360 := $(if $(KERN_SMALL)$(KERN_MEGA),,$(BUILD)/cpnobak/ctrl.drv)
-DRIVERS360SETUP = $(if $(CPNOBAK360),$(patsubst $(KMODDIR)/ctrl.drv,$(CPNOBAK360),$(DRIVERS360)),$(DRIVERS360))
-DRIVERS360FOR = $(if $(filter $@,$(SETUPIMG360)),$(DRIVERS360SETUP),$(DRIVERS360))
 COREAPPSARGS360 := $(addprefix APPS:,$(CORE_TOOLS360)) \
                    $(addprefix GAMES:,$(CORE_GAMES360))
 # NO FACES at 360KB (SPEC.md 24.3.1.5): office360.img carries SYSTEM/FONTS
@@ -4580,18 +4534,13 @@ SYSWIMPARGS := $(addprefix SYSTEM:,$(SYSWIMP))
 # 360KB disk leaves CDROM.DRV off (SPEC.md 119.6.7). The files it leaves off
 # are still PREREQUISITES: the recipe reads them as --optional rows, so a
 # rebuilt XMEM.DRV or COLDHMA.SYS left the manifest describing the old one.
-# ...and the 360KB Setup disk's OTHER BUILD of one of them - its CTRL.DRV
-# without the Backup page - is an --alt row (SPEC.md 118.2.4): either set of
-# bytes is this release's, so a hard disk installed from it is not called
-# broken.
-$(BUILD)/syscheck_man.inc: $(KERNFILE) $(DRIVERS360) $(SYS360OMITDRV) $(CPNOBAK360) \
+$(BUILD)/syscheck_man.inc: $(KERNFILE) $(DRIVERS360) $(SYS360OMITDRV) \
                            $(SYSAPPS) $(STIKAPPS) \
                            apps/syscheck/retired.txt tools/os88sysman.py \
                            tools/os88drv.py tools/os88mod.py tools/os88lz.py | $(BUILD)
 	python3 tools/os88sysman.py --kernel $(KERNFILE) \
 	        --retired apps/syscheck/retired.txt -o $@ \
 	        $(addprefix --optional ,$(SYS360OMITDRV) $(SYS360OMITSTIK)) \
-	        $(addprefix --alt ,$(CPNOBAK360)) \
 	        $(DRIVERS) $(SYSAPPSARGS) $(STIKARGS)
 
 $(BUILD)/syscheck.bin: apps/syscheck/syscheck.asm apps/syscheck/scan.inc \
@@ -7373,10 +7322,10 @@ $(BUILD)/ftpapps.img: $(FTPDFILES) tools/os88disk.py
 # is what fails if this flag is lost, and autostart360.img below takes it too
 # because it is this disk plus four files.
 SYS360SPC := --spc 1
-$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(CPNOBAK360) $(SYSAPPS) $(STIKAPPS360) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
+$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS360) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS360FOR) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS360) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINSTFOR) $(COREAPPSARGS360) $(FACESARG360) \
+		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS360) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINSTFOR) $(COREAPPSARGS360) $(FACESARG360) \
 		$(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # AUTOSTARTTEST - the LINKS and AUTOSTART gate's disk (SPEC.md 26.10): the
