@@ -62,8 +62,9 @@ def manifest():
     and this file runs nothing that builds. (kind, folder, NAME)."""
     import os88sysman
     inc = b("syscheck_man.inc")
-    return [(k, f & ~os88sysman.SCF_OPT, n)
-            for k, f, n, _size, _sum in os88sysman.read_inc(inc)]
+    return [(k, f & ~os88sysman.SCF_OPT, n)   # an alternate row is another
+            for k, f, n, _size, _sum in os88sysman.read_inc(inc)  # build of
+            if not f & os88sysman.SCF_ALT]    # the row before (118.2.4)
 
 
 def b(name):

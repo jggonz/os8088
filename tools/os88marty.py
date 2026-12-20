@@ -5455,6 +5455,28 @@ def system_disk(path):
                         or os.path.dirname(os.path.abspath(path)), "mega.img")
 
 
+def with_deskcal(img, pkg=None):
+    """Put the Desk Calendar on a row's SCRATCH copy of the 360KB system disk
+    and answer IMG. The shipped os8088-360.img leaves STIKAPPS\\DESKCAL.O88
+    off (SPEC.md 24.3.1.8), so a row that boots that disk and drives the
+    calendar carries it itself - mtools, as the rows' fixtures already are.
+    PKG defaults to $OS88_BUILD's deskcal.o88. Under $OS88_MEGA the copy is
+    mega.img (system_disk), which carries the calendar already, and is left
+    alone. Never hand it a shipped image: it writes the file it is given."""
+    import subprocess
+    if os.environ.get("OS88_MEGA"):
+        return img
+    if pkg is None:
+        pkg = _build.at("build/deskcal.o88")
+    env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+    subprocess.run(["mmd", "-D", "s", "-i", img, "::/STIKAPPS"],
+                   env=env, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL)
+    subprocess.run(["mcopy", "-o", "-i", img, pkg, "::/STIKAPPS/DESKCAL.O88"],
+                   env=env, check=True)
+    return img
+
+
 def apps_disk(path):
     """system_disk's twin for a row that copies a shipped APPS floppy:
     build/megaapps.img under $OS88_MEGA - the apps disk with kern_mega's

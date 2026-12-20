@@ -62,6 +62,52 @@ cp_bk_seg:  resw 1              ; ...and the claim holding it, waiting for the
                                 ; with one `les`
 section .modu
 
+%ifdef CPNOBAK
+; -----------------------------------------------------------------------------
+; CPNOBAK - THE 360KB SETUP DISK'S CTRL.DRV (SPEC.md 31.17.6). The page's code
+; is not there: a page that says so, the five doors ctrl.inc names as stubs,
+; and zeros to the page's own length. THE LENGTH IS THE POINT. The resident
+; kernel holds CTRL.DRV's image size (MODC_SIZE, the loader's claim) and the
+; page count (cp_nst, the clock's driver-page test), so a CTRL.DRV that was
+; merely shorter, or a page list one row short, would be refused or misread
+; by the shipped kernel. Same length and the same record keep every offset;
+; the Makefile passes the full build's length (CPBAK_ULEN, off its map) and
+; refuses the cut unless its kernel image is the shipped one byte for byte.
+; The zeros sit in the packed half of the file, so they cost the disk almost
+; nothing - which is what this build is for.
+; -----------------------------------------------------------------------------
+cpbak_u0:
+cp_bak_paint:
+    call cp_blbl
+    dw cp_s_bkn0, CP_PMX, CPB_T0Y
+    call cp_lbl
+    dw cp_s_bkn1, CP_PMX, CPB_T1Y
+cp_bak_ctls:                    ; no buttons
+cp_bak_click:                   ; nothing to press
+cp_bk_drop:                     ; nothing is ever held
+    ret
+cp_bk_gate:                     ; the wide face's verb: query -> nothing held,
+    cmp al, 2                   ; an action -> CF = 1, nothing opened
+    mov al, 0
+    jae .q
+    stc
+.q:
+    ret
+cp_bk_done:                     ; never reached - no dialog is ever opened -
+    jmp cp_brw_done             ; but where the full build's Browse lands
+CPS cp_s_bkn0,  'Backup is left off the'
+CPS cp_s_bkn1,  '360KB Setup disk.'
+%ifndef CPBAK_ULEN
+ %error "cpbak: CPNOBAK needs CPBAK_ULEN, the full page's length (the Makefile)"
+%endif
+%if CPBAK_ULEN < $ - cpbak_u0
+ %error "cpbak: the CPNOBAK stubs outgrew the page they replace"
+%endif
+    times CPBAK_ULEN - ($ - cpbak_u0) db 0
+cpbak_u1:
+%else
+cpbak_u0:                       ; (the page's length, for CPNOBAK's padding)
+
 ; -----------------------------------------------------------------------------
 ; cp_bak_paint - the Backup page
 ; in:  DI = pane left, BP = pane top (pane white, lock held)
@@ -434,5 +480,8 @@ TOASTSTR cp_s_bkok,   'Settings backed up'
 TOASTSTR cp_s_bkbad,  'Not a settings backup'
 TOASTSTR cp_s_bksys,  'Insert the system disk'
 TOASTSTR cp_s_bkdone, 'Restored: restarting'
+
+cpbak_u1:
+%endif ; CPNOBAK
 
 %endif ; OS88_DRIVERS

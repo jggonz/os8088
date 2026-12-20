@@ -62293,7 +62293,7 @@ disks keep it, and the MartyPC joystick machines boot the 720KB disk (§137.7).
 | `os8088-360.img`, joystick and Zip both on | 706 of 706, **0 free** |
 | `JOYSTICK.DRV` off | **689 of 706, 17 free** (measured) |
 
-**`VESA.DRV` (§120) is the eighth to come off, and the last**, by the owner's
+**`VESA.DRV` (§120) is the eighth to come off**, by the owner's
 decision of 2026-12-05: *"The VESA driver can be left off 360k entirely; a
 machine booting off a 360k disk has no business with a VESA gfx card."* A VBE
 card sits in a 286/386/486, which boots a 720KB, 1.2MB or 1.44MB disk or a hard
@@ -62315,6 +62315,19 @@ and System Check does not call that install broken (§118.2.3, the Makefile
 passes `$(SYS360OMITDRV)`). The kernel's own absent-file path is the whole of
 the fallback: the Drivers page reports the missing file like any other driver's
 and a tick loads nothing, so §120.14's attach never runs.
+
+**One file comes off `setup-360.img` as a smaller build rather than off the
+disk**, by the owner's decision of 2026-12-19. Rain, Wind and Rain and Digital
+Rain (§79.5.13-14), the Backup page (§31.17) and The Wire's catalogs (§92.16)
+took that disk to 707 clusters of 706. It carries a `CTRL.DRV` without the
+Backup page (§31.17.6); every other disk, `os8088-360.img` included, carries the
+full one. The Makefile's `DRIVERS360SETUP` makes the swap, for that image
+alone. Both 360KB disks keep the full `SAVER.DRV`, rain savers included.
+
+| 512-byte clusters | before | after |
+|---|---|---|
+| `os8088-360.img` | 691 of 706, 15 free | 691 of 706, 15 free (unchanged) |
+| `setup-360.img` | 707 of 706 (no build) | **705 of 706, 1 free** (measured) |
 
 #### 24.3.1.7 System Check and the DOS tools move to the utilities disk
 
@@ -62353,6 +62366,46 @@ geometry.
 `tests/unit/t_sysman.py` holds both halves: System Check absent from
 `os8088-360.img` and present at util360's root. `tests/instdeep.py`, which
 installs from the 360KB pair, no longer expects `SYSTEM/DOS/`.
+
+#### 24.3.1.8 The logo moves to the apps disk, and the Desk Calendar leaves
+
+Two moves, both the owner's decision of 2026-12-19 and both at 360KB only.
+They make room for the drivers upstream has planned. They also let
+`setup-360.img` (§117.11) build again: main's rain savers (§79), the Control
+Panel's Backup page and the Wire's catalogs (§92) had taken it to 707
+clusters of 706.
+
+- **`MEDIA/OS8088.GIF` (§63) moves from `os8088-360.img` to `apps360.img`'s
+  `MEDIA/`.** The system disk has carried no Paint since §24.3.1.4, so at this
+  geometry the logo was a file the disk could not open. It now sits on the
+  disk that has Paint, and `apps360.img`'s warm `ASSOC.DAT` already sends a
+  `.GIF` there. With nothing left in it, the system disk's `MEDIA/` folder goes
+  too. The Open dialog's default then falls back to the root of the volume, as
+  §38.10 already says. The 720KB, 1.44MB and 1.2MB system disks keep the logo
+  in `MEDIA/`, because they carry Paint.
+- **`STIKAPPS/DESKCAL.O88`, the Desk Calendar (§110), comes off
+  `os8088-360.img` and `setup-360.img`.** Sticky Note (§110.13) and the Desk
+  Clock (§110.14) stay. Sticky Apps ride the boot volume and no apps disk
+  (§110.1), so a machine that boots from the 360KB disk has no calendar unless
+  it boots another disk. The 720KB, 1.44MB and 1.2MB system disks keep all
+  three. In the Makefile, `SYS360OMITSTIK` lists what leaves, and
+  `STIKAPPS360`/`STIKARGS360` are what both 360KB system-class recipes use.
+  System Check's manifest marks the calendar `--optional`, like the drivers
+  in §24.3.1.6, so a hard disk installed from the 360KB pair (§117.6) is not
+  reported as missing it (§118.2.3). A `SYSTEM.CFG` that still names the
+  calendar is a §110.4 miss: one toast, then the row is shown as a shortcut.
+
+| 512-byte clusters | before | after |
+|---|---|---|
+| `os8088-360.img` | 691 of 706, 15 free | **666 of 706, 40 free** (measured: `DESKCAL.O88` 19, `OS8088.GIF` 5, `MEDIA/` 1) |
+| `setup-360.img` | 707 of 706, **build fails** | **682 of 706, 24 free** (measured); **680, 26 free** with the Setup disk's own stubbed `CTRL.DRV` (§31.17.6) as well |
+| `apps360.img` (1KB clusters) | 294 of 354, 60 free | **297 of 354, 57 free** (measured) |
+
+Test rows that opened `A:\MEDIA\OS8088.GIF` on the 360KB system disk now
+open it from `B:\MEDIA` on `apps360.img`. Rows that need the calendar on a
+360KB boot disk copy `DESKCAL.O88` onto their scratch copy of
+`os8088-360.img` with `os88marty.with_deskcal()`. They no longer rely on the
+shipped disk carrying it.
 
 #### 24.3.2 REDLINE joins the system disks — the second system-only core package
 
@@ -77005,6 +77058,52 @@ when Backup is the page showing and the face fits (`cpw_big`).
 
 The compact page is unchanged, and it is what kern_small-sized windows, CGA,
 EGA and Hercules show.
+
+#### 31.17.6 The 360KB Setup disk's CTRL.DRV (`CPNOBAK`)
+
+**`setup-360.img` carries a `CTRL.DRV` whose Backup page says it is not
+there**, by the owner's decision of 2026-12-19. That disk was at 707 clusters
+of 706 (§24.3.1.6). Every other disk, `os8088-360.img` included, keeps the page.
+
+**It cannot simply be a shorter module.** The resident kernel holds:
+
+- CTRL.DRV's image size: `MODC_SIZE`, the loader's claim and read capacity
+  in `mod_need`, because the module is two parts on disk (§2.8.7).
+- The page count: `cp_nst`'s initialiser, and the clock's driver-page test
+  in `ui_task` (§31.9.4).
+
+A module that was only shorter would carry a different layout stamp
+(§2.8.2) and be refused. One with a page fewer would renumber every driver
+page under the resident kernel's feet.
+
+So `-DCPNOBAK` changes `kernel/cpbak.inc` alone. The page record and its
+name stay. The page's `.modu` body is replaced by a stub page with two lines
+(*Backup is left off the / 360KB Setup disk.*), no buttons, `ret` for the
+click, controls and drop doors, and `cp_bk_gate` answering *nothing held*
+(query) or CF = 1 (action). `cp_bk_done` jumps where Browse lands. Zeros then
+pad the body to exactly the full page's length, `CPBAK_ULEN`, which the
+Makefile reads off the shipped build's map (`cpbak_u1 - cpbak_u0`). Every
+offset after the page is unchanged.
+
+The `$(BUILD)/cpnobak/ctrl.drv` rule assembles the kernel again exactly as the
+shipped one was last assembled: pass 2's `KZ_*` numbers when packed, and the
+same `os88cfx` stamping. It cuts every module into `build/cpnobak/`, and
+**fails unless the kernel image it cut is `build/kernel.bin` byte for byte**.
+That comparison is the safety argument, re-proved by every build. Only the
+cut's `ctrl.drv` is used; its other modules came out identical too, when last
+measured.
+
+| | bytes |
+|---|---:|
+| `CTRL.DRV`, packed file | 18,054 → **17,365** (2 clusters) |
+| resident, `kernel.bin`, every other module | **+0** (cmp) |
+
+The zeros sit in the packed half of the file, which is why the file shrinks
+while the image does not. A hard disk installed from the 360KB Setup disk
+holds this CTRL.DRV, and System Check knows it as alternate bytes (§118.2.4).
+`CPWIDE.DRV` is not on that disk (§24.3.1.6). If it were loaded beside this
+CTRL.DRV, its Backup page would draw its words, and the buttons would get
+CF = 1 and open nothing.
 
 ## 32. softgfx.inc — the software renderer (§39's 1bpp driver)
 
@@ -127872,7 +127971,8 @@ else and is not resident.
 ## 63. The logo (`tools/os88logo.py`, `MEDIA/OS8088.GIF`)
 
 466x110 pixels of two-colour GIF87a, 2,138 bytes, and the one file in
-`MEDIA` on the three shipped system disks. It is **generated at build time
+`MEDIA` on the 720KB, 1.44MB and 1.2MB system disks. At 360KB it rides
+`apps360.img`'s `MEDIA/`, beside the Paint that opens it (§24.3.1.8). It is **generated at build time
 and never committed** — `make` runs `tools/os88logo.py`, which draws the
 picture and writes the file.
 
@@ -236742,7 +236842,9 @@ A:\SYSTEM\APPDATA\DESKCLOK.DAT   ...and the third's
   belongs to the disk the machine booted from, so it rides no apps disk.
 - **It is a folder at the ROOT, beside `SYSTEM\` and `APPS\`**, on every
   boot volume this tree builds: the four floppy system disks, `emu.img`, the
-  small pair (§24.5.1) and the live USB/CD (§80). Installing to a hard disk
+  small pair (§24.5.1) and the live USB/CD (§80).
+  **The 360KB system and Setup disks carry two of the three**: Sticky Note
+  and the Desk Clock, but not the Desk Calendar (§24.3.1.8). Installing to a hard disk
   carries it like any other folder, because the copy walks the whole tree
   (§52.10.13). It was `SYSTEM\DIA\` while the family was called *Desktop
   Integrated Applications* (DIA); the rename to **Sticky Apps** moved the
@@ -246394,6 +246496,38 @@ left by an earlier install is still reported. `sc_manpath` masks the bit before
 it resolves the folder. `tests/unit/t_sysman.py` excuses an optional file only
 on `os8088-360.img`, so the three larger system disks must still carry it byte
 for byte.
+
+#### 118.2.4 Alternate bytes
+
+A file can ship in two builds under one name. The 360KB Setup disk carries a
+`CTRL.DRV` without the Backup page (§31.17.6); every other system disk carries
+the full one. An install copies the disk it was made from (§117.6), so a hard
+disk installed from the 360KB Setup disk holds that build, and both are this
+release's bytes.
+
+`tools/os88sysman.py --alt PATH` writes such a build as an **alternate row**:
+the same kind, folder and 8.3 name, its own size and sum, `SCF_ALT` (0x40) ORed
+into the folder byte, placed directly after the file's own row (after its
+earlier alternates, if any). The tool refuses an `--alt` whose name is not
+exactly one input, or whose bytes are the input's own. The Makefile passes
+`$(CPNOBAK360)`.
+
+An alternate is not a file of its own:
+
+- **`sc_man_judge`** compares the file against its own row, then against each
+  alternate row after it. A match with any of them is this release's bytes.
+  Only when all differ does it go on to classify the difference, against the
+  file's own row.
+- **`sc_man_next`** steps over alternate rows. It still counts each in
+  `sc_mi`, because `sc_mstat` is indexed by row.
+- **`sc_manpath`** masks `SCF_ALT` with `SCF_OPT`. An alternate is never
+  pathed, but the masks stay one pair.
+- **`SC_MANKB` and `SC_NDRV`** count files and leave alternates out.
+  `SC_MANN` counts rows, so that `sc_mstat` fits it.
+
+`tests/unit/t_sysman.py` accepts a system disk's copy of a file when it matches
+the file's row or one of its alternates. `tests/syscheck.py`'s fixture drops
+alternate rows.
 
 ### 118.3 The scan
 

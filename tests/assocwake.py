@@ -181,14 +181,20 @@ with os88marty.launch(SYS_IMG, apps=APPS_IMG, machine=MACHINE,
     os88marty.kernel_up(m)
     os88marty.no_saver(m)
     mo = os88mouse.Mouse(marty=m)
-    dispcp.open_drive(m, mo, S, UD, "A")
+    # The logo's MEDIA: A:'s on the larger system disks and kern_mega's, B:'s
+    # at 360KB, where it rides apps360.img beside Paint (SPEC.md 24.3.1.8)
+    drv = "A"
+    dispcp.open_drive(m, mo, S, UD, drv)
+    if "MEDIA" not in [n for n, _ in dispcp.listing(m, S)]:
+        drv = "B"
+        dispcp.open_drive(m, mo, S, UD, drv)
     wx, wy = dispcp.win_rect(m, S, dispcp.win_list(m, S)[-1])[:2]
     dispcp.open_named(m, mo, S, UD, wx, wy, "MEDIA")
     names = [n for n, _ in dispcp.listing(m, S)]
-    say("A:\\MEDIA = %r" % names)
+    say("%s:\\MEDIA = %r" % (drv, names))
     if DOC not in names:
-        sys.exit("assocwake: no %s in A:\\MEDIA - this disk cannot answer the "
-                 "question (SPEC.md 63 puts it there)" % DOC)
+        sys.exit("assocwake: no %s in %s:\\MEDIA - this disk cannot answer "
+                 "the question (SPEC.md 63, 24.3.1.8)" % (DOC, drv))
 
     # SPEC.md 11.95: on CGA the Disk window opened zoomed over the band, and
     # so does the program the GIF launches - a window drawn exactly over one

@@ -95,6 +95,7 @@ def main():
     sysimg = os.path.join(tmp, "os8088-360.img")
     shutil.copy(__import__("os88marty").system_disk(
         os.path.join(BDIR, "os8088-360.img")), sysimg)  # (kern_mega: mega.img)
+    __import__("os88marty").with_deskcal(sysimg, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     image = image_size()
     so = os88stik.state_off(os88stik.DESKCAL_LIB, os88stik.DESKCAL_STIK_BSS,
                             os88stik.DESKCAL_PAYLEN, image)

@@ -1996,10 +1996,18 @@ ne_mres:
 
 ; ne_tkn - (24.4.4.1, 2026-12-12) DS:DI an entry -> BP a bit a POI 0-15
 ; another live entry holds as its RESOLVED step's place on DI's node (not a
-; SITE's record; a DOCK's 0FFh none: rrmsn.taken, STN's ms_tkn). Clobbers AX
-; BX CX
+; SITE's record; a DOCK's 0FFh none: rrmsn.taken, STN's ms_tkn) - and
+; (24.4.4.2, 2026-12-20) the POI the player is AT, NAV's HERE (DI's node is
+; RRRN_NODE: ne_mfind's), so a step placed where they stand goes elsewhere
+; when anywhere else qualifies. Clobbers AX BX CX
 ne_tkn:
     xor bp, bp
+    mov cl, [NV + NVB_HERE]         ; (24.4.4.2) HERE: 0FFh open space, no bit
+    cmp cl, 16
+    jae .h
+    inc bp
+    shl bp, cl
+.h:
     mov bx, RN + RRRN_MLOG
     mov ah, [di + ML_TNODE]
 .l:

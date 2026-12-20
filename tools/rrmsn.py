@@ -954,12 +954,15 @@ def place(g, where, origin, giver, gfac, h, d, d2):
 RESOLVE_TIERS = ((True, True), (False, True), (True, False), (False, False))
 
 
-def taken(m, node, skip=None):
+def taken(m, node, skip=None, at=None):
     """(24.4.4.1, 2026-12-12) THE TARGETS TAKEN on `node`: a bit a POI (0-15)
     that a live log entry other than slot `skip` holds as its RESOLVED step's
     place (RES, not a SITE's record; a DOCK's 0FFh no POI) - STN's ms_tkn,
-    NAV's ne_tkn"""
-    t = 0
+    NAV's ne_tkn. (24.4.4.2, 2026-12-20: "it will pick the same spot I'm
+    already at") `at`: the POI the player is AT on `node` (NAV's HERE,
+    FNV_HERE; None or 0FFh none) - a step placed where the player stands is
+    resolved away from it, as from another entry's target"""
+    t = 1 << at if at is not None and at < 16 else 0
     for k in range(LOG_N):
         b = k * ML_SIZE
         if k == skip or not active(m, k) or m[b + ML_TNODE] != node:
@@ -1074,6 +1077,9 @@ class Run:
         # for RRRN_NODE): STN resolves a step on HERE's node AT ITS PLACEMENT
         # (ms_res) against HERE's record and these bits
         self.vis = 0
+        # (24.4.4.2, 2026-12-20) the POI the player is AT on HERE's node
+        # (FNV_HERE; None none): a step resolved NOW avoids it first
+        self.at = None
         self.show = False               # RRSL_SITE: RRSIQ_SHOW asked (a site made at HERE)
         # (24.9.1, the owner's correction of 2026-12-12) THE BOARDS' TAKEN
         # ROWS: the stations' run records (RRRN_STNS, rrship.stnrec_*) and
@@ -1159,7 +1165,7 @@ class Run:
         if self.rec is None or tnode != self.here:
             return None
         return resolve(ordinal, st['places'], poi_classes(self.rec), self.vis,
-                       taken(self.m, tnode, skip))
+                       taken(self.m, tnode, skip, self.at))
 
     def here_full(self, tnode):
         """(24.4.5, 2026-12-12: THE AUDIT TRAIL) a SITE step on HERE's node
