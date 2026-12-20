@@ -1305,22 +1305,21 @@ vx_sa_v7:
 ;             registers a hand-written `mov ax / mov bx / mov dx / mov cl /
 ;             call vx_addmode` passed, so the BIOS calls that follow a run
 ;             see the last entry's BX, DX and CL, and CH is never touched.
-; in:  SI = the run. out: AX = 0; BX, DX, CL = the last entry's; SI = the run
-;      after (a family's runs follow each other)
+; in:  SI = the run. out: BX, DX, CL = the last entry's; SI = the run after
+;      (a family's runs follow each other)
 ; clobbers: ax, bx, cl, dx, si, di
 ; -----------------------------------------------------------------------------
 vx_addtab:
-.l: lodsb
-    or al, al
-    jz .r
-    mov bl, [si]
-    inc si
+.l: lodsw                       ; AL = the mode, AH = its VXT byte
     push si
+    mov bl, ah
+    and bl, 0x7F
     call vx_gdec
     call word [vx_addfn]
     pop si
-    jmp short .l
-.r: ret
+    test byte [si-1], 0x80      ; the run's last?
+    jz .l
+    ret
 
 ; vx_gdec - AL = a mode number, BL = its VXT byte -> AX = VM_MODE (the tag in
 ;           AH); vx_gdec.geo - BL = the low nibble alone -> BX = X, DX = Y,
@@ -1432,97 +1431,79 @@ vx_mtag:    db VX_M_INT10, VX_M_TSENG15, VX_M_TSENG16, VX_M_V7, VX_M_OAK15
   %if ((%1) & 0xFF) == 0
     %error "VXT: mode 0 ends a run"
   %endif
-    db (%1) & 0xFF, (%%i << 4) | VXG_N
+    db (%1) & 0xFF, (%%i << 4) | VXG_N | VXT_LAST
+%endmacro
+VXT_LAST    equ 0
+; VXTE - the same, for a run's last entry (bit 7 ends the run)
+%macro VXTE 4
+  %assign VXT_LAST 0x80
+  VXT %1, %2, %3, %4
+  %assign VXT_LAST 0
 %endmacro
 vx_addfn:   dw vx_addmode       ; vx_addtab's per-mode call (ATI's sets it)
 
 vxt_cl8:    VXT 0x005F,  640, 480, 8
             VXT 0x005C,  800, 600, 8
-            VXT 0x0060, 1024, 768, 8    ; 1MB: never a 512KB GD5402
-            db 0
+            VXTE 0x0060, 1024, 768, 8    ; 1MB: never a 512KB GD5402
 vxt_cl16:   VXT 0x0066,  640, 480, 15
             VXT 0x0064,  640, 480, 16
             VXT 0x0067,  800, 600, 15
             VXT 0x0065,  800, 600, 16
-            VXT 0x0074, 1024, 768, 16   ; 2MB+
-            db 0
+            VXTE 0x0074, 1024, 768, 16   ; 2MB+
 vxt_tv8:    VXT 0x005C,  640, 400, 8
             VXT 0x005D,  640, 480, 8
-            VXT 0x005E,  800, 600, 8
-            db 0
-vxt_tv1k:   VXT 0x0062, 1024, 768, 8    ; 8900CL/D, TGUI, 1MB+
-            db 0
+            VXTE 0x005E,  800, 600, 8
+vxt_tv1k:   VXTE 0x0062, 1024, 768, 8    ; 8900CL/D, TGUI, 1MB+
 vxt_tv16:   VXT 0x0074,  640, 480, 15
             VXT 0x0075,  640, 480, 16
             VXT 0x0076,  800, 600, 15
             VXT 0x0077,  800, 600, 16
             VXT 0x0078, 1024, 768, 15   ; 2MB+
-            VXT 0x0079, 1024, 768, 16   ; 2MB+
-            db 0
+            VXTE 0x0079, 1024, 768, 16   ; 2MB+
 vxt_et3:    VXT 0x002E,  640, 480, 8    ; ET3000AX: 512KB
-            VXT 0x0030,  800, 600, 8
-            db 0
+            VXTE 0x0030,  800, 600, 8
 vxt_et4:    VXT 0x002F,  640, 400, 8
             VXT 0x002E,  640, 480, 8
             VXT 0x0030,  800, 600, 8
-            VXT 0x0038, 1024, 768, 8
-            db 0
+            VXTE 0x0038, 1024, 768, 8
 vxt_et4h:   VXT (VX_M_TSENG15 << 8) | 0x2F,  640, 400, 15
             VXT (VX_M_TSENG15 << 8) | 0x2E,  640, 480, 15
             VXT (VX_M_TSENG15 << 8) | 0x30,  800, 600, 15
-            VXT (VX_M_TSENG15 << 8) | 0x38, 1024, 768, 15
-            db 0
+            VXTE (VX_M_TSENG15 << 8) | 0x38, 1024, 768, 15
 vxt_et4h16: VXT (VX_M_TSENG16 << 8) | 0x2F,  640, 400, 16
             VXT (VX_M_TSENG16 << 8) | 0x2E,  640, 480, 16
             VXT (VX_M_TSENG16 << 8) | 0x30,  800, 600, 16
-            VXT (VX_M_TSENG16 << 8) | 0x38, 1024, 768, 16
-            db 0
+            VXTE (VX_M_TSENG16 << 8) | 0x38, 1024, 768, 16
 vxt_wd4:    VXT 0x005E,  640, 400, 8
-            VXT 0x005F,  640, 480, 8
-            db 0
-vxt_wd8:    VXT 0x005C,  800, 600, 8    ; WD90C11+
-            db 0
-vxt_wd1k:   VXT 0x0060, 1024, 768, 8    ; WD90C30/31, 1MB
-            db 0
+            VXTE 0x005F,  640, 480, 8
+vxt_wd8:    VXTE 0x005C,  800, 600, 8    ; WD90C11+
+vxt_wd1k:   VXTE 0x0060, 1024, 768, 8    ; WD90C30/31, 1MB
 vxt_wd15:   VXT 0x0062,  640, 480, 15
-            VXT 0x0063,  800, 600, 15
-            db 0
+            VXTE 0x0063,  800, 600, 15
 vxt_wd16:   VXT (VX_M_WD16 << 8) | 0x62, 640, 480, 16
-            VXT (VX_M_WD16 << 8) | 0x63, 800, 600, 16
-            db 0
+            VXTE (VX_M_WD16 << 8) | 0x63, 800, 600, 16
 vxt_oak8:   VXT 0x0053,  640, 480, 8    ; 512KB+
-            VXT 0x0054,  800, 600, 8    ; 512KB+
-            db 0
-vxt_oak1k:  VXT 0x0059, 1024, 768, 8    ; 1MB
-            db 0
+            VXTE 0x0054,  800, 600, 8    ; 512KB+
+vxt_oak1k:  VXTE 0x0059, 1024, 768, 8    ; 1MB
 vxt_oak16:  VXT (VX_M_OAK15 << 8) | 0x5B, 640, 400, 15
             VXT (VX_M_OAK16 << 8) | 0x5B, 640, 400, 16
             VXT (VX_M_OAK15 << 8) | 0x5C, 640, 480, 15  ; 1MB
-            VXT (VX_M_OAK16 << 8) | 0x5C, 640, 480, 16  ; 1MB
-            db 0
+            VXTE (VX_M_OAK16 << 8) | 0x5C, 640, 480, 16  ; 1MB
 vxt_ati8:   VXT 0x0061,  640, 400, 8    ; 256KB+
             VXT 0x0062,  640, 480, 8    ; 512KB+
-            VXT 0x0063,  800, 600, 8    ; 512KB+
-            db 0
-vxt_ati1k:  VXT 0x0064, 1024, 768, 8
-            db 0
+            VXTE 0x0063,  800, 600, 8    ; 512KB+
+vxt_ati1k:  VXTE 0x0064, 1024, 768, 8
 vxt_ati15:  VXT 0x0072,  640, 480, 15
-            VXT 0x0073,  800, 600, 15
-            db 0
+            VXTE 0x0073,  800, 600, 15
 vxt_v74:    VXT (VX_M_V7 << 8) | 0x66,  640, 400, 8
-            VXT (VX_M_V7 << 8) | 0x67,  640, 480, 8
-            db 0
+            VXTE (VX_M_V7 << 8) | 0x67,  640, 480, 8
 vxt_v78:    VXT (VX_M_V7 << 8) | 0x69,  800, 600, 8
-            VXT (VX_M_V7 << 8) | 0x6A, 1024, 768, 8     ; 1MB+
-            db 0
-vxt_v715:   VXT (VX_M_V7 << 8) | 0x70,  640, 480, 15
-            db 0
+            VXTE (VX_M_V7 << 8) | 0x6A, 1024, 768, 8     ; 1MB+
+vxt_v715:   VXTE (VX_M_V7 << 8) | 0x70,  640, 480, 15
 vxt_rt8:    VXT 0x0025,  640, 400, 8
             VXT 0x0026,  640, 480, 8
-            VXT 0x0027,  800, 600, 8
-            db 0
-vxt_rt1k:   VXT 0x0028, 1024, 768, 8    ; 1MB
-            db 0
+            VXTE 0x0027,  800, 600, 8
+vxt_rt1k:   VXTE 0x0028, 1024, 768, 8    ; 1MB
 
 vx_rgb15:   db 5, 10, 5, 5, 5, 0    ; RGB 5:5:5 -> (5,10), (5,5), (5,0)
 vx_rgb16:   db 5, 11, 6, 5, 5, 0    ; RGB 5:6:5 -> (5,11), (6,5), (5,0)
