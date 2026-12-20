@@ -104,11 +104,19 @@ def main():
             # 2026-12-05: 1 run in 2). So the wait wants the gutter too; an
             # old-layout frame, which never puts it there, times out into
             # the gutter failure below as before
+            # ...AND THE MARGIN CLEARED, which also goes down while the box
+            # is drawn: a soak's dump (2026-12-20) met the panel and the
+            # gutter with the old desktop still below row 160. A margin that
+            # is never cleared times out into the margin failure below.
             d = vesa.screendump(q, os.path.join(ROOT, "build", "vesa-shot"))
             dims[:] = [d]
+            sw_, sh_ = d[0], d[1]
             return (vesa.nonblack_share(d[2], d[0], BX0, BY0, BX0 + 400, BY0 + 160) > 0.2
                     and vesa.nonblack_share(d[2], d[0], BX0 + BW - 40, BY0 + 320,
-                                            BX0 + BW, BY0 + BH) >= 0.02)
+                                            BX0 + BW, BY0 + BH) >= 0.02
+                    and not any(vesa.nonblack_share(d[2], sw_, *r) for r in (
+                        (0, 0, sw_, BY0), (0, BY0 + BH, sw_, sh_),
+                        (0, BY0, BX0, BY0 + BH), (BX0 + BW, BY0, sw_, BY0 + BH))))
         # host: Tracker's first frame and its gutter are judged on the glass; a look is a 1024x768 dump and two region scans
         os88qemu.acted(q, drawn, secs=20.0, what="Tracker's first frame",
                        poll=0.25)
