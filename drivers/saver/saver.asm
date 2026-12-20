@@ -351,11 +351,9 @@ sv_do_start:
     call OSAPI_VIDEO            ; AX = w, BX = h, DH = bits per pixel
     mov [sv_w], ax
     mov [sv_h], bx
-    mov cl, 0
-    cmp dh, 1                   ; SPEC.md 39.4: one bit per pixel, so every
-    jne .col                    ; ink comes out of the second column
-    mov cl, 4
-.col:
+    cmp dh, 2                   ; SPEC.md 39.4: one bit per pixel, so every
+    sbb cl, cl                  ; ink comes out of the second column: CL = 4
+    and cl, 4                   ; on 1bpp (DH = 1, the one depth below 2)
     mov [sv_monoff], cl
     xor di, di                  ; SPEC.md 79.5.10: Hercules right-edge strip
 %ifndef NOHEDGE
@@ -367,6 +365,16 @@ sv_do_start:
 .nohedge:
 %endif
     mov [sv_hlim], di
+    or di, di                   ; ...and the right edge every mode's own picks
+    jnz .rw                     ; stop at, in pixels and in byte columns: the
+    mov di, ax                  ; strip's or the screen's (rain's lanes, the
+.rw:                            ; digital rain's columns, coffee's respawns)
+    mov [sv_rw], di
+    mov dx, di
+    shr dx, 1
+    shr dx, 1
+    shr dx, 1
+    mov [sv_ncol], dl
     cmp ax, SV_MINW             ; a screen nothing can be drawn on. No adapter
     jb .no                      ; SPEC.md 39 knows is anywhere near it - the
     cmp bx, SV_MINH             ; smallest is CGA's 640x200 - and it is two
@@ -970,6 +978,8 @@ sv_h:       dw 0
 sv_monoff:  db 0                ; 0 or 4: sv_inks' column (SPEC.md 39.4)
 sv_bink:    db 0                ; pen ink for sv_bnd_put
 sv_hlim:    dw 0                ; SPEC.md 79.5.10: one past last column, or 0
+sv_rw:      dw 0                ; ...or, when 0, the screen's width: a mode's
+sv_ncol:    db 0                ; right edge, and its byte columns (rw / 8)
 sv_cf_vseg: dw 0                ; SPEC.md 79.5.12: SYSTEM\COFFEE.VGA claim, or 0
 sv_lseed:   dw 0                ; the new modes' own generator (sv_lrn)
 sv_mode:    db SV_NONE

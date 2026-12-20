@@ -302,11 +302,7 @@ sv_coffee_step:
     call OSAPI_GFX_FILL
     and byte [si + CF_FL], 7Fh
 .nb:
-    mov ax, [sv_hlim]           ; respawn proportionally along top or right edge
-    or ax, ax
-    jnz .hw
-    mov ax, [sv_w]
-.hw:
+    mov ax, [sv_rw]             ; respawn proportionally along top or right edge
     mov bx, ax                  ; BX = effective right edge (rw)
     mov cx, ax
     add cx, [sv_h]

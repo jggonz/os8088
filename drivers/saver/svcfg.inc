@@ -856,8 +856,8 @@ sc_s_m1:    db 'Flying Starfield', 0
 sc_s_m2:    db 'Geometric Shapes', 0
 sc_s_m3:    db 'Fish and Sea Life', 0
 sc_s_m4:    db 'Flying Coffee', 0
-sc_s_m5:    db 'Rain', 0
-sc_s_m6:    db 'Wind and Rain', 0
+sc_s_m6:    db 'Wind and '
+sc_s_m5:    db 'Rain', 0            ; ...the tail of mode 6's
 sc_s_m7:    db 'Digital Rain', 0
 sc_s_every: db 'Change every', 0
 sc_s_secs:  db 'seconds', 0

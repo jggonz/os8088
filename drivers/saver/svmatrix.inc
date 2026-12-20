@@ -50,15 +50,8 @@ SV_MXFADE   equ 3               ; colour: the cell this far below the tail is
 sv_matrix_init:
     call OSAPI_RAND             ; the overlay's own generator, seeded from the
     mov [sv_lseed], ax          ; kernel's (sv_lrn)
-    mov ax, [sv_hlim]           ; columns stop at Hercules' reserved strip
-    or ax, ax                   ; (SPEC.md 79.5.10)
-    jnz .lim
-    mov ax, [sv_w]
-.lim:
-    mov cl, 3
-    shr ax, cl
-    mov [sv_mx_nc], al
-    mov ax, [sv_h]
+    mov ax, [sv_h]              ; (the columns stop at Hercules' reserved
+    mov cl, 3                   ; strip, SPEC.md 79.5.10: [sv_ncol])
     shr ax, cl
     mov [sv_mx_nr], al
 
@@ -91,24 +84,26 @@ sv_matrix_init:
     mov al, [bx]
     mov [sv_mx_b], al
     add al, al                  ; streams alive at once: what the budget moves
-    cmp al, [sv_mx_nc]          ; at a step every 2 frames, the mean period
+    cmp al, [sv_ncol]          ; at a step every 2 frames, the mean period
     jbe .max
-    mov al, [sv_mx_nc]
+    mov al, [sv_ncol]
 .max:
     mov [sv_mx_max], al
-    mov byte [sv_mx_act], 0
-    mov byte [sv_mx_c0], 0
+    mov di, sv_mx_act           ; no stream yet, the walk starting at column
+    mov cx, sv_mx_on + SV_MXCOL - sv_mx_act ; 0, and every column idle
+    mov al, 0                   ; (ES is ours: sv_pick)
+    cld
+    rep stosb
 
     xor bx, bx
 .col:
-    mov byte [bx + sv_mx_on], 0
     mov cl, [sv_mx_nr]
     mov ch, 0
     call sv_lrndn
     inc ax
     mov [bx + sv_mx_ph], al
     inc bx
-    cmp bl, [sv_mx_nc]
+    cmp bl, [sv_ncol]
     jb .col
     ret
 
@@ -134,13 +129,13 @@ sv_lrndn:
     xchg ax, dx
     ret
 
-; --- sv_mx_rg - AL = a random glyph, off the top five bits; clobbers AH, DX
+; --- sv_mx_rg - AL = a random glyph, off the top five bits; clobbers AH, CL,
+; DX
 sv_mx_rg:
     call sv_lrn
     mov al, ah
-    shr al, 1
-    shr al, 1
-    shr al, 1
+    mov cl, 3
+    shr al, cl
     ret
 
 ; -----------------------------------------------------------------------------
@@ -157,7 +152,7 @@ sv_matrix_step:
     mov [sv_mx_bl], al
     mov al, [sv_mx_c0]
     cbw
-    mov cl, [sv_mx_nc]
+    mov cl, [sv_ncol]
     mov ch, 0
     sub cx, ax
     mov si, sv_mx_ph
@@ -170,9 +165,9 @@ sv_matrix_step:
 
     mov al, [sv_mx_c0]          ; the next frame starts somewhere else, so a
     add al, 7                   ; frame over budget does not always starve the
-    cmp al, [sv_mx_nc]          ; same columns
+    cmp al, [sv_ncol]          ; same columns
     jb .c0
-    sub al, [sv_mx_nc]
+    sub al, [sv_ncol]
 .c0:
     mov [sv_mx_c0], al
 
@@ -181,7 +176,7 @@ sv_matrix_step:
     mov ch, 0
 .mut:
     push cx
-    mov cl, [sv_mx_nc]
+    mov cl, [sv_ncol]
     mov ch, 0
     call sv_lrndn
     xchg ax, bx
@@ -471,18 +466,18 @@ sv_mx_font:
 %endif
 
 %macro SV_MATRIX_STATE 0
-sv_mx_nc:   resb 1              ; columns and rows on this screen
-sv_mx_nr:   resb 1
+sv_mx_nr:   resb 1              ; rows on this screen (columns: sv_ncol)
 sv_mx_b:    resb 1              ; steps a frame
 sv_mx_bl:   resb 1              ; ...left this frame
 sv_mx_mn:   resb 1              ; glyph flickers a frame
 sv_mx_max:  resb 1              ; streams alive at once, at most
-sv_mx_act:  resb 1              ; ...and now
-sv_mx_c0:   resb 1              ; the column a frame starts at
 sv_mx_go:   resb 1              ; the old head's glyph, in a step
 sv_mx_ink:  resb 3              ; the trail, the fade and the head, as colours
 sv_mx_x:    resw 1              ; the column being drawn, px
-sv_mx_on:   resb SV_MXCOL       ; per column: a stream is running
+sv_mx_act:  resb 1              ; streams alive now...
+sv_mx_c0:   resb 1              ; the column a frame starts at...
+sv_mx_on:   resb SV_MXCOL       ; per column: a stream is running - and these
+                                ; three are ONE run that sv_matrix_init zeroes
 sv_mx_hd:   resb SV_MXCOL       ; ...its head's row, signed
 sv_mx_tl:   resb SV_MXCOL       ; ...its length in cells
 sv_mx_p:    resb SV_MXCOL       ; ...frames a step
