@@ -272,58 +272,56 @@ clk_at_write:
 ; carry can land on top of a field we have already stored is as short as
 ; possible; seconds go last.
 ; -----------------------------------------------------------------------------
+; clk_ns_write's five BCD fields are ONE loop: the live fields clk_mon down
+; to clk_sec are adjacent bytes (clock.inc), and so are their registers,
+; CLK_NS_MON down to CLK_NS_SEC - but for CLK_NS_DOW between the day and the
+; hour, which is written in its place, the sixth, and is deliberately NOT
+; BCD. Coarse to fine as before: month, day, weekday, hour, minute, second
+; (it was five `mov al,[clk_X] / mov bl,CLK_NS_Y / call clk_ns_bput` sites
+; and clk_ns_bput, which had no other caller).
+%if CLK_NS_DOM != CLK_NS_MON - 1 || CLK_NS_DOW != CLK_NS_DOM - 1 || CLK_NS_HR != CLK_NS_DOW - 1 || CLK_NS_MIN != CLK_NS_HR - 1 || CLK_NS_SEC != CLK_NS_MIN - 1
+  %error "clk_ns_write counts the MM58167's registers down from CLK_NS_MON, the weekday between the day and the hour"
+%endif
+%if clk_min != clk_sec + 1 || clk_hour != clk_sec + 2 || clk_day != clk_sec + 3 || clk_mon != clk_sec + 4
+  %error "clk_ns_write indexes clk_sec..clk_mon as five adjacent bytes"
+%endif
 ; -----------------------------------------------------------------------------
-; clk_ns_bput - BCD-encode a field and write it to an MM58167 counter
-; in:  AL = a 0..99 field, BL = its register
-; out: nothing (AH spent, everything else preserved)
-;
-; Five sites of `mov al,[clk_X] / call clkw_tobcd / mov ah,al /
-; mov al,CLK_NS_Y / call clkw_ns_put` written once. The day-of-week site is
-; the sixth and is deliberately NOT BCD, so it keeps its own sequence.
-;
-; BL is what makes clk_ns_write's `push bx` live again - see its prologue.
-; -----------------------------------------------------------------------------
-clk_ns_bput:
-    call clkw_tobcd
-    mov ah, al
-    mov al, bl
-    jmp clkw_ns_put             ; (kmod's tail: driver size pass 2)
-
 clk_ns_write:
     push ax
     push bx                     ; ...and NOT CX: this body never names it and
                                 ; every callee banks it - clk_tobcd, clk_dow,
-                                ; clk_ns_stamp. BX is a different matter: it is
-                                ; clk_ns_bput's ARGUMENT, so the bank stays
+                                ; clk_ns_stamp
     push dx
+    push di
     pushf
     cli
-    mov al, [clk_mon]
-    mov bl, CLK_NS_MON
-    call clk_ns_bput
-    mov al, [clk_day]
-    mov bl, CLK_NS_DOM
-    call clk_ns_bput
+    mov di, clk_mon - clk_sec   ; DI = the field, the month down to the second
+    mov bl, CLK_NS_MON          ; ...and BL its register
+.f:
+    mov al, [clk_sec+di]
+    call clkw_tobcd
+    mov ah, al
+    mov al, bl
+    call clkw_ns_put
+    dec bx                      ; (BL 7..2: never borrows from BH)
+    cmp bl, CLK_NS_DOW
+    jne .n
     call clk_dow
     inc al                      ; 1..7, the chip's own range (our probe no
     mov ah, al                  ; longer reads it, SPEC.md 37.90.1). NOT
                                 ; BCD - the day of the week is a plain 3-bit
-    mov al, CLK_NS_DOW          ; counter - so this one is written out
+    mov al, bl                  ; counter - so this one is written out
     call clkw_ns_put
-    mov al, [clk_hour]
-    mov bl, CLK_NS_HR
-    call clk_ns_bput
-    mov al, [clk_min]
-    mov bl, CLK_NS_MIN
-    call clk_ns_bput
-    mov al, [clk_sec]
-    mov bl, CLK_NS_SEC
-    call clk_ns_bput
+    dec bx
+.n:
+    dec di
+    jns .f
     ; --- the year, in both conventions, plus the bookkeeping that says so
     mov ax, [clk_year]
     mov dl, [clk_mon]
     call clkw_ns_stamp
     popf
+    pop di
     pop dx
     pop bx
     pop ax

@@ -4925,7 +4925,11 @@ CPS cp_s_wbrw, 'Browse...'
 CPS cp_wsys, 'SYSTEM'
 CPS cp_wwp, 'WALLPAPR'
 CPS cp_s_wal, 'Wallpaper'
+%ifdef OS88_DRIVERS
+cp_wn0      equ cp_fdm1         ; 'None': the Floppy page's menu item, the
+%else                           ; same five bytes in this image
 CPS cp_wn0, 'None'
+%endif
 CPS cp_wn1, 'Bricks'
 CPS cp_wn2, 'Weave'
 CPS cp_wn3, 'Circuit'
