@@ -20,8 +20,9 @@ tools/rrnewrun.py: press() the state after the key, render_px() its page
      three perks, two perk slots, the jump tank at 2, the purse): NEW RUN,
      a locked class bought (Enter asks, Esc no, Enter asks, Enter buys: the
      message, the CROWNS), Tab on through PILOT, UPGRADES (JUMP TANK III
-     bought), PERKS (two fitted, a third refused NO FREE PERK SLOT, one
-     unfitted), the hub; Esc to the title - the purchases written (RRRQ_META:
+     bought, then Down to the list's last entry: it scrolls, 15.10.9), PERKS
+     (two fitted, a third refused NO FREE PERK SLOT, one unfitted, then Down
+     to the last), the hub; Esc to the title - the purchases written (RRRQ_META:
      the slot's record in the spine's image holds the META rrship.cat_buy
      made, its sum good); NEW RUN again shows them.
   C. (CGA) debug mode (RRO_DEBUG poked), the seed typed on the hub, S: the
@@ -29,7 +30,8 @@ tools/rrnewrun.py: press() the state after the key, render_px() its page
      with the picks - credits, run_perks, the ship), and LEAVE's launch, its
      first save (RR_ABI 104), writes the same into slot 1.
 
-Red (by hand): a page's cells one cell right; the walk not skipping (Tab
+Red (by hand): a page's cells one cell right; the store's list not
+scrolled (15.10.9: nr_stb's window taken out - B's Downs past entry 4); the walk not skipping (Tab
 from PILOT shows UPGRADES); a purchase not written at Esc (B's record check).
 """
 import os
@@ -212,8 +214,11 @@ def one(ad, SH):
                 "tab", "tab",                                           # PILOT, UPGRADES
                 "down", "down", "down", "down", "enter", "enter",       # JUMP TANK III
                                                                         # (15.10.4: row 4)
+                *["down"] * 5,                                          # (15.10.9) to the
+                                                                        # list's end: it scrolls
                 "tab",                                                  # PERKS
                 "enter", "down", "enter", "down", "enter", "up", "enter",   # fit, fit, refused, unfit
+                *["down"] * 8,                                          # (15.10.9) the end
                 "tab")                                                  # the HUB
         meta = wk.st["meta"]
         leave = wk.keys("esc")
