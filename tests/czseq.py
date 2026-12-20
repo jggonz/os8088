@@ -152,15 +152,17 @@ def main():
         # driver that ships, and by 2026-12 it had 605 KB free - under the
         # set's 640 KB, so the join ended in `Disk full` and never reached a
         # verdict. The row is about the target's FAT writes, not about what
-        # else ships, so four on-demand files the join never opens leave the
-        # copy; it keeps the boot path's every file. Checked, not assumed:
-        # the free space is asserted before the machine starts.
+        # else ships, so on-demand files the join never opens leave the copy
+        # (four, then six on 2026-12-20, when the four left 640 KB against
+        # the 644 it needs); it keeps the boot path's every file. Checked,
+        # not assumed: the free space is asserted before the machine starts.
         sysimg = os.path.join(work, "a.img")
         shutil.copyfile(os88build.at("build/os8088.img"), sysimg)
         subprocess.run([sys.executable, os.path.join(HERE, "..", "tools",
                                                      "os88fat.py"),
                         "del", sysimg, "CPWIDE.DRV", "HDDTOOL.DRV",
-                        "README.TXT", "INSTALL.O88"],
+                        "README.TXT", "INSTALL.O88", "JOYSTICK.DRV",
+                        "CDROM.DRV"],
                        check=True, capture_output=True)
         sys.path.insert(0, os.path.join(HERE, "..", "tools"))
         import os88fat
