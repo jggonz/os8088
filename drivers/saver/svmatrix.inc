@@ -182,10 +182,6 @@ sv_matrix_step:
     xchg ax, bx
     cmp byte [bx + sv_mx_on], 0
     je .mnext
-    mov ax, bx
-    mov cl, 3
-    shl ax, cl
-    mov [sv_mx_x], ax
     mov cl, [bx + sv_mx_tl]     ; a row strictly inside the trail: hd - 1
     mov ch, 0                   ; back to hd - tl + 1
     dec cx
@@ -285,10 +281,6 @@ sv_mx_col:
     mov [sv_mx_go], al
     call sv_mx_rg
     mov [bx + sv_mx_g], al
-    mov ax, bx
-    mov cl, 3
-    shl ax, cl
-    mov [sv_mx_x], ax
 
     cmp byte [sv_monoff], 0
     jne .pair
@@ -317,10 +309,7 @@ sv_mx_col:
     cmp al, [sv_mx_nr]
     jge .tail                   ; (signed: -1 is the first step, half above)
     push bx
-    cbw
-    mov cl, 3
-    shl ax, cl
-    push ax                     ; the band's y
+    push ax                     ; the band's row
     mov al, [sv_mx_go]          ; (ES is ours: sv_do_frame)
     call sv_mx_gp
     mov di, sv_mx_bnd
@@ -347,8 +336,12 @@ sv_mx_col:
     jl .both
     mov dl, 8
 .both:
-    pop bx                      ; BX = the y
-    mov ax, [sv_mx_x]
+    pop ax                      ; AL = the row, signed...
+    mov cl, 3
+    cbw
+    shl ax, cl                  ; ...and the band's y
+    shl bx, cl                  ; BX = the column's x (BX is the column, < 128)
+    xchg ax, bx
     mov si, sv_mx_bnd
     call sv_bnd_put1
     pop bx
@@ -375,8 +368,8 @@ sv_mx_col:
     ret
 
 ; -----------------------------------------------------------------------------
-; sv_mx_cell - glyph DL in COLOUR DH at row AL (SIGNED) of the column at
-; [sv_mx_x]. A row off the grid draws nothing.
+; sv_mx_cell - glyph DL in COLOUR DH at row AL (SIGNED) of column BX. A row
+; off the grid draws nothing.
 ; out: BX kept; clobbers AX, CX, DX, SI
 ; -----------------------------------------------------------------------------
 sv_mx_cell:
@@ -384,13 +377,15 @@ sv_mx_cell:
     jae .r                      ; nr is at most 96 (VESA's 768 / 8)
     push bx
     mov [sv_bink], dh
-    cbw                         ; (AL is 0..95)
     mov cl, 3
+    cbw                         ; (AL is 0..95)
     shl ax, cl
-    xchg ax, bx                 ; BX = the y
+    shl bx, cl                  ; BX = the column's x (BX is the column, < 128)
+    push ax                     ; the y
     mov al, dl
     call sv_mx_gp
-    mov ax, [sv_mx_x]
+    xchg ax, bx                 ; AX = the x...
+    pop bx                      ; ...and BX the y
     mov dx, SV_MXGH             ; seven rows: the 8th is black already
     call sv_bnd_put1
     pop bx
@@ -473,7 +468,6 @@ sv_mx_mn:   resb 1              ; glyph flickers a frame
 sv_mx_max:  resb 1              ; streams alive at once, at most
 sv_mx_go:   resb 1              ; the old head's glyph, in a step
 sv_mx_ink:  resb 3              ; the trail, the fade and the head, as colours
-sv_mx_x:    resw 1              ; the column being drawn, px
 sv_mx_act:  resb 1              ; streams alive now...
 sv_mx_c0:   resb 1              ; the column a frame starts at...
 sv_mx_on:   resb SV_MXCOL       ; per column: a stream is running - and these
