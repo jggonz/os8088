@@ -55483,7 +55483,7 @@ disk is at 352 of 354 clusters and this program is five.
 ### 20.18 A package's kern_mega ARM — `PKG_MEGA` and `apps/os88mega.inc`
 
 **Code a package carries only for kern_mega is assembled under `%ifdef
-PKG_MEGA`, and no shipped build defines it** (docs/plans/KERN-MEGA-PLAN.md
+PKG_MEGA`, and no build for a shipped disk defines it** (docs/plans/KERN-MEGA-PLAN.md
 14.66). The owner's rule: *"mega specific work that more than trivially
 increases the disk size is gated to mega builds only."* kern_mega runs most
 packages unchanged — it completes a store through CS and a far call through a
@@ -277133,6 +277133,12 @@ boot (`make muswiretest`) carry it in `SYSTEM\`. Run from anywhere: it finds
 `SYSTEM/APPDATA/WIRE.CFG` on the volume it stands on (147.1) and falls back
 to The Wire's default host. Not kern_small (no NIC). It needs no other
 program: Play is its own (147.11).
+
+The Wire distributes one package to both kernels. Its build passes
+`-DPKG_MEGA` to include the protected-mode speaker support alongside the
+real-mode code. The §20.18 gate checks both sets of speaker code in this
+one build. The guide checks the catalog entry and rejects placement on a
+release disk.
 
 ### 147.11 The player - Tracker's replayer, in Music Wire
 

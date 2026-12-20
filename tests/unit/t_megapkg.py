@@ -8,7 +8,7 @@
 THE OWNER'S RULE (docs/plans/KERN-MEGA-PLAN.md 14.66): "mega specific work
 that more than trivially increases the disk size is gated to mega builds
 only." A package's kern_mega-only code is assembled under `%ifdef PKG_MEGA`
-(apps/os88mega.inc, SPEC.md 20.18), no shipped recipe defines it, and `make
+(apps/os88mega.inc, SPEC.md 20.18), no shipped disk recipe defines it, and `make
 mega` builds the arm onto kern_mega's own disks. This row is what makes that
 a rule rather than a habit. Three checks:
 
@@ -382,8 +382,25 @@ def main():
 
     worst = {}                         # file -> (sites, the build it was in)
     uses_pkgmega = {}                  # stem -> files naming PKG_MEGA
+    check("muswire" in ship, "megapkg: found the Music Wire catalog recipe")
     for stem, (src, defs, incs) in sorted(ship.items()):
+        # §147.10: the one Wire download must include BOTH speaker
+        # paths. Check the actual recipe and restrict the dual build
+        # to those libraries. The ordinary marker census below still
+        # covers the real-mode path. guidelock checks disk exclusion.
+        wire = stem == "muswire"
+        if wire:
+            dual_sites, dual = live_sites(src, defs, incs)
+            eq(dual, {"apps/os88spk.inc", "apps/os88spkfx.inc"},
+               "megapkg: only the two speaker libraries need PKG_MEGA in Music Wire")
+            eq(len(dual_sites.get("apps/os88spkfx.inc", [])), 1,
+               "megapkg: Music Wire selects the protected-mode shaper at runtime")
+            check("PKG_MEGA" in defs and stem not in megapkgs,
+                  "megapkg: Music Wire needs both paths in its one download",
+                  got=sorted(defs), want="-DPKG_MEGA and no disk arm")
         for d in MEGADEFS:
+            if wire and d == "PKG_MEGA":
+                continue
             check(d not in defs,
                   "megapkg: the shipped recipe of %s passes -D%s" % (stem, d),
                   why="a kern_mega define on a shipped nasm line puts the "
@@ -392,7 +409,7 @@ def main():
                   got="-D%s on $(BUILD)/%s.bin" % (d, stem),
                   want="it only on a $(MEGAAPPDIR) rule")
         sites, pm = live_sites(src, defs - set(MEGADEFS), incs)
-        if pm:
+        if pm and not wire:
             uses_pkgmega[stem] = sorted(pm)
         for f, s in sites.items():
             if f not in worst or len(s) > len(worst[f][0]):

@@ -9986,7 +9986,7 @@ $(BUILD)/muswire.bin: apps/muswire/muswire.asm apps/muswire/mwdraw.inc \
                       apps/os88spk.inc apps/os88spkfx.inc apps/os88spkfx_t.inc \
                       drivers/net/netpkg.inc apps/muswire/mwplay.inc \
                       apps/tracker/trkplay.inc $(TRKSTRM) | $(BUILD)
-	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I apps/tracker/ -I drivers/net/ -I $(BUILD)/ \
+	$(NASM) -f bin -w+error -DPKG_MEGA $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I apps/tracker/ -I drivers/net/ -I $(BUILD)/ \
 		-o $@ apps/muswire/muswire.asm
 	@echo "muswire: $(call FILESIZE,$@) bytes"
 
@@ -9996,7 +9996,8 @@ $(BUILD)/muswire.o88: $(BUILD)/muswire.bin tools/os88pkg.py $(PKGZSTAMP)
 # ON NO DISK, BUT BUILT BY `make` (147.10): The Wire serves it, and the web
 # repository's tools/release.py copies build/muswire.o88 into public/wire/pkg/
 # for data/wire.json's MUSWIRE record - so a release's plain `make` has to
-# leave it there.
+# leave it there. -DPKG_MEGA includes the second speaker ISR and shaper
+# in the same download. The speaker libraries select at run time.
 all: $(BUILD)/muswire.o88
 
 # THE FTP SERVER (SPEC.md 77) - the first

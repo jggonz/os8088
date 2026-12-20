@@ -1,16 +1,8 @@
 ; Music Wire's PC speaker output (§147.11). A single Wire package serves
 ; both kernels. Include the protected-mode ISR and shaper as well as their
 ; real-mode versions. Both libraries select the right copy at run time.
-%ifndef PKG_MEGA
-%define MW_BOTH
-%define PKG_MEGA
-%endif
 %include "os88spk.inc"
 %include "os88spkfx.inc"
-%ifdef MW_BOTH
-%undef PKG_MEGA
-%undef MW_BOTH
-%endif
 
 TSP_RL      equ 8192
 TSP_SPANS   equ 4

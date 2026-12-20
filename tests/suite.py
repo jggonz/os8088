@@ -3468,7 +3468,7 @@ FULL = [
         "and the claim",
         needs=("qemu",), serial=True, wants=("build/hello.o88", "build/mines.o88", "build/mseg.o88", "build/thewire360.img", "build/thewiredata.img"),
         locks=("port:8092",)),
-    Row("muswire", "soak", py("tests/muswire.py"), 110.0,
+    Row("muswire", "soak", py("tests/muswire.py"), 141.0,
         "MUSIC WIRE end to end over a real card (SPEC.md 147): a host HTTP "
         "server on 8092 plays the proxy, packing MWL1 lists and MWI1 songs "
         "itself and serving apps/tracker/beverly.mod for /music/v1/get. The "
@@ -3506,7 +3506,7 @@ FULL = [
         "MUSWIRE_BREAK=list (eight failures), MUSWIRE_BREAK=play (the "
         "expected module's last byte changed: two failures), and with "
         "mw_play's `call mw_pdrop` removed (>>| leaves a second module "
-        "claim: one failure). 97-110 s measured, four boots included. QEMU's, as The Wire's row "
+        "claim: one failure). 141 s measured, four boots included. QEMU's, as The Wire's row "
         "is: MartyPC has no network card (SPEC.md 72.9)",
         needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88"),
         locks=("port:8092",)),

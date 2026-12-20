@@ -290,6 +290,12 @@ def check():
                 continue                    # described by where it is
             n = row[0].rstrip("/").split("/")[-1] + ("/" if row[0].endswith("/") else "")
             names.setdefault(n, set()).add(d["file"])
+    # Music Wire ships only through The Wire (§147.10). Require its entry
+    # and manual even on a build that has assembled no release disks yet.
+    if "MUSWIRE.O88" in names:
+        owed.append(("placement", "MUSWIRE.O88 belongs only on The Wire, found on "
+                     + ", ".join(sorted(names["MUSWIRE.O88"]))))
+    names["MUSWIRE.O88"] = {"The Wire"}
     for n in sorted(names):
         where = ", ".join(sorted(names[n])[:3]) + (" ..." if len(names[n]) > 3 else "")
         e = entries.get(n)
