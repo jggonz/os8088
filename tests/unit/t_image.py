@@ -424,16 +424,6 @@ def check_setup(v, system=None):
                       "%s: ...and not %s's standard INSTALL.O88"
                       % (v.name, system.name))
             continue
-        if v.name.endswith("setup-360.img") and key == ("", b"CTRL    DRV"):
-            # THE 360KB SETUP DISK'S CTRL.DRV (SPEC.md 31.17.6): the cut
-            # without the Backup page, which its twin does not carry
-            cut = os.path.join(ROOT, "build", "cpnobak", "ctrl.drv")
-            if check(os.path.isfile(cut), "%s: %s is built" % (v.name, cut)):
-                eq(file_bytes(v, rows[key]), read(cut),
-                   "%s: CTRL.DRV is the CPNOBAK cut" % v.name)
-                check(rows[key][2] == src[key][2], "%s: CTRL.DRV keeps %s's "
-                      "attributes" % (v.name, system.name))
-            continue
         check(rows[key][2] == src[key][2] and
               file_bytes(v, rows[key]) == file_bytes(system, src[key]),
               "%s: matches %s for %s%s" % (v.name, system.name, *key))
