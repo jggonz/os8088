@@ -522,7 +522,9 @@ vx_svga_setmode:
     mov byte [vx_cursaved], 0
     xor dx, dx
     jmp vx_setwin               ; arm bank 0 immediately
-.p_cirrus:
+
+; each chip's steps after its mode set, through vx_postjt (vx_svga_setmode)
+vx_post_cl:
     mov dx, VX_SR_IX
     mov ax, VX_SR_UNLK
     out dx, ax
@@ -545,7 +547,7 @@ vx_svga_setmode:
     mov [vx_bsh], ah
     ret
 
-.p_trident:
+vx_post_tv:
     mov dx, [vx_crtp]           ; CR1E bit 7: >256KB scanout
     mov al, 0x1E
     out dx, al
@@ -554,7 +556,7 @@ vx_svga_setmode:
     or al, 0x80
     out dx, al
     cmp byte [vx_sub], 1
-    jne .pret
+    jne vx_post_no
     mov dx, VX_GDC_IX           ; 8900CL/D & TGUI: enable 3D8h, single bank
     mov al, VX_GR_TCTL
     out dx, al
@@ -565,7 +567,7 @@ vx_svga_setmode:
     out dx, al
     ret
 
-.p_s3:
+vx_post_s3:
     mov dx, [vx_crtp]
     mov ax, 0x4838
     out dx, ax
@@ -579,7 +581,7 @@ vx_svga_setmode:
     out dx, al
     ret
 
-.p_tseng:
+vx_post_ts:
     mov dx, 0x03BF              ; Tseng KEY
     mov al, 0x03
     out dx, al
@@ -592,7 +594,7 @@ vx_svga_setmode:
     out dx, al                  ; bank without the KEY
     ret
 
-.p_wd:
+vx_post_wd:
     mov dx, VX_GDC_IX
     mov ax, 0x050F              ; PR5 unlock
     out dx, ax
@@ -604,7 +606,7 @@ vx_svga_setmode:
     out dx, al
     ret
 
-.p_oak:
+vx_post_oak:
     mov dx, 0x03DE              ; clear OTI 0Eh bit 7 (prevents bank-0 reset
     mov al, 0x0E                ; on svga_recalctimings in 86Box vid_oak_oti.c)
     out dx, al
@@ -614,7 +616,7 @@ vx_svga_setmode:
     out dx, al
     ret
 
-.p_ati:
+vx_post_ati:
     mov dx, [vx_atiport]        ; clear BEh bit 3 (single-bank mode)
     mov al, 0xBE
     out dx, al
@@ -624,7 +626,7 @@ vx_svga_setmode:
     out dx, al
     ret
 
-.p_v7:
+vx_post_v7:
     mov dx, VX_SR_IX
     mov ax, 0xEA06              ; unlock extended sequencer
     out dx, ax
@@ -634,15 +636,12 @@ vx_svga_setmode:
     in al, dx
     or al, 0x40
     out dx, al
-.pret:
+vx_post_no:
     ret
 
 
-vx_postjt:  dw vx_svga_setmode.p_cirrus, vx_svga_setmode.p_trident
-            dw vx_svga_setmode.p_s3, vx_svga_setmode.p_tseng
-            dw vx_svga_setmode.pret, vx_svga_setmode.p_wd
-            dw vx_svga_setmode.p_oak, vx_svga_setmode.p_ati
-            dw vx_svga_setmode.p_v7, vx_svga_setmode.pret
+vx_postjt:  dw vx_post_cl, vx_post_tv, vx_post_s3, vx_post_ts, vx_post_no
+            dw vx_post_wd, vx_post_oak, vx_post_ati, vx_post_v7, vx_post_no
 
 ; vx_get_crtp - the CRTC's index port from Miscellaneous Output bit 0 into
 ; [vx_crtp]: 3D4h (colour) or 3B4h. Clobbers AL, DX

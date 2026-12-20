@@ -3144,10 +3144,7 @@ vxp_fontrun:
 .skip:
     add cx, 8
     mov [vx_bx0], cx
-    jmp .cell
-.out:
-    clc
-    ret
+    jmp .cell                   ; (its exits are vxp_spans.out's clc / ret)
 
 ; --- the DAC's first sixteen: the VGA's own sixteen colours, 6-bit guns ------
 vx_dac16:
