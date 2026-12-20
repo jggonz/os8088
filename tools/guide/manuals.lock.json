@@ -1099,9 +1099,9 @@
   "sources": [
    "apps/regulus"
   ],
-  "stamped": "4039def9a",
-  "strings": "d08a7583c1763889",
-  "why": "apps/regulus since 927886028: comment path fixes from the plan close-out only - stamped unchanged"
+  "stamped": "cb652b045",
+  "strings": "5ea5c0a963fc2eaf",
+  "why": "a run is won at the star REGULUS after the pilot's END MISSION (REGULUS-SPEC 25.8), not at KEYSTONE, a waypoint: the opening paragraph corrected; the pilot-met notice (23.18.8) is below the page's detail"
  },
  "RLAPPLY_O88": {
   "sources": [

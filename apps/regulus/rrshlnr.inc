@@ -25,6 +25,8 @@ NP_UPG      equ 2
 NP_PERKS    equ 3
 NP_HUB      equ 4
 NR_ROWB     equ NR_COLS * 2         ; a grid row's bytes
+NR_LVIS     equ 8                   ; the store's list: entries shown (15.10.9)
+NR_LMARKC   equ 10                  ; ...and the column of its scroll marks
 
 %macro NRAT 2                       ; DI -> the grid's cell (row, col)
     mov ax, (%1) << 8 | (%2)
@@ -1820,10 +1822,66 @@ nr_fitting:
     jmp nr_at
 
 ; nr_store - rrnewrun.page_store: SHIPS, UPGRADES or PERKS - the list, the
-; right panel, the description
+; right panel, the description; then the list's scroll marks (15.10.9): '^'
+; on the strip's edge with entries above, 'V' on the description box's with
+; entries below - after the box, which would draw over the 'V'
 nr_store:
+    call nr_stb
+    mov bl, [sh_npg]
+    call nr_pgn
+    call nr_top                     ; AL = the first shown
+    or al, al
+    jz .u
+    push ax
+    mov ax, 0100h | NR_LMARKC
+    mov dl, '^'
+    call .mk
+    pop ax
+.u:
+    add al, NR_LVIS
+    cmp al, cl
+    jae .x
+    mov ax, 1200h | NR_LMARKC
+    mov dl, 'V'
+.mk:
+    call nr_at
+    mov ah, dl
+    mov al, TS_VAL
+    jmp nr_c
+.x:
+    ret
+
+; nr_top - rrnewrun.list_top: CL = the page's entries -> AL = the first the
+; list shows, the cursor's less four, in 0 .. CL - NR_LVIS (0 when they all
+; fit). Keeps all but AL
+nr_top:
+    mov al, [sh_ncur]
+    sub al, NR_LVIS / 2
+    jnc .a
+    xor al, al
+.a:
+    push cx
+    sub cl, NR_LVIS
+    jnc .b
+    xor cl, cl
+.b:
+    cmp al, cl
+    jbe .c
+    mov al, cl
+.c:
+    pop cx
+    ret
+
+nr_stb:
     mov bl, [sh_npg]
     call nr_pgn                     ; CH = the first, CL = how many
+    call nr_top                     ; the window round the cursor (15.10.9):
+    add ch, al                      ; CH = the first shown, CL = how many,
+    sub cl, al                      ; NR_LVIS at most
+    cmp cl, NR_LVIS
+    jbe .w
+    mov cl, NR_LVIS
+.w:
     mov dh, 2                       ; DH = the row
     xor dl, dl                      ; DL = the list's entry
 .e:

@@ -445,6 +445,20 @@ def entry_state(st, i):
     return own, opn, dear
 
 
+# THE STORE'S LIST (REGULUS-SPEC 15.10.9): two rows an entry from row 2, the
+# description box at row 18 - so eight entries show. PERKS and UPGRADES have
+# ten: the list is a window kept round the cursor, its first entry a function
+# of the cursor alone (no state, nothing saved): four above it where it can,
+# never past the list's end.
+LIST_VIS = 8
+LIST_MARK_C = 10
+
+
+def list_top(cur, n):
+    """The first entry the store's list shows for cursor CUR of N"""
+    return max(0, min(cur - LIST_VIS // 2, n - LIST_VIS))
+
+
 def page_store(st):
     p = st["page"]
     kind = KIND_OF[p]
@@ -454,11 +468,13 @@ def page_store(st):
     pg = Page(S.CK_NAMES[kind].lower())
     strip(pg, st)
     picked = [S.PERK_IDS[q - 1] for q in st["picks"] if q]
-    for k, i in enumerate(lst):
+    top = list_top(cur, len(lst))
+    for k in range(min(LIST_VIS, len(lst) - top)):
+        i = lst[top + k]
         e = S.CATALOGUE[i]
         r = 2 + 2 * k
         own, opn, dear = entry_state(st, i)
-        sel = k == cur
+        sel = top + k == cur
         ia = SL["VAL"] if own else (SL["BAROFF"] if not opn or dear else SL["LAB"])
         if kind == S.CK_SHIP:
             pg.ship(r, 0, e["arg"], ia if own else (ia | DIM if not own and dear else ia))
@@ -537,6 +553,12 @@ def page_store(st):
         lines = [ln for ln in e["desc"] if ln]
     for k, ln in enumerate(lines[:3]):
         pg.put(19 + k, 2, ln, SL["VAL"], 36)
+    # the scroll marks (15.10.9): rows above on the strip's edge, rows below
+    # on the description box's
+    if top:
+        pg.put(1, LIST_MARK_C, "^", SL["VAL"], 1)
+    if top + LIST_VIS < len(lst):
+        pg.put(18, LIST_MARK_C, "V", SL["VAL"], 1)
     msg_row(pg, st)
     on = "|TAB| HUB" if p == P_PERKS or not st["seq"] else "|TAB| ON"
     if st["ask"]:
