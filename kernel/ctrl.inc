@@ -3796,20 +3796,6 @@ cp_bemit:
 ; which cp_krecti reads and steps the return past. Six sites there pay its 20
 ; bytes and four more; kern_small's two spell it out (kern_mega size pass 3)
 %ifdef KERN_BIG
-%macro CPKRECT 4
-    call cp_krecti
-    dw %1, %2, %3, %4
-%endmacro
-cp_krecti:
-    pop bx                      ; BX -> the four words
-    lea ax, [bx+8]
-    push ax                     ; ...and the real return is past them
-cp_krectb:                      ; (cp_btni's entry: BX -> the words already)
-    mov ax, [cs:bx]
-    mov dx, [cs:bx+2]
-    mov cx, [cs:bx+4]
-    mov bx, [cs:bx+6]           ; ...and FALLS INTO cp_krect
-
 ; CPBTN l, t, r, b, label, id - a WHOLE button painter whose rect and label
 ; are constants: `call cp_btni` and eleven bytes after it, for the
 ; kentm_bp / CPKRECT / CPSTAGE / `mov al, id` / `jmp cp_btfill` that five
@@ -3819,6 +3805,11 @@ cp_krectb:                      ; (cp_btni's entry: BX -> the words already)
 ; returns to that caller. Same registers into cp_btfill as the spelt-out
 ; form: BX = os88ui_krect, SI = the staged label, AL = the id (AH is
 ; nobody's: os88ui_kbtn's kernel arm takes BX, SI and DI)
+; It sits ABOVE cp_krecti on purpose: cp_krectb FALLS INTO cp_krect, and
+; when this body sat between them every CPKRECT site - and cp_btni's own
+; `call cp_krectb` - ran on into cp_btni, which recursed eight words a level
+; until the UI task's canary died (the Drivers, Sound, Theme and Wallpaper
+; pages; cp_krect's guard below now fails the build instead)
 %macro CPBTN 6
     call cp_btni
     dw %1, %2, %3, %4, %5
@@ -3834,6 +3825,21 @@ cp_btni:
     call cp_krectb              ; BX = os88ui_krect
     pop ax                      ; AL = the id
     jmp cp_btfill
+%macro CPKRECT 4
+    call cp_krecti
+    dw %1, %2, %3, %4
+%endmacro
+cp_krecti:
+    pop bx                      ; BX -> the four words
+    lea ax, [bx+8]
+    push ax                     ; ...and the real return is past them
+cp_krectb:                      ; (cp_btni's entry: BX -> the words already)
+    mov ax, [cs:bx]
+    mov dx, [cs:bx+2]
+    mov cx, [cs:bx+4]
+    mov bx, [cs:bx+6]           ; ...and FALLS INTO cp_krect
+cp_krectb_end:
+
 %else
 %macro CPKRECT 4
     mov ax, %1
@@ -3844,6 +3850,11 @@ cp_btni:
 %endmacro
 %endif
 cp_krect:
+%ifdef KERN_BIG
+%if cp_krect - cp_krectb_end != 0
+  %error "ctrl: cp_krectb falls into cp_krect, so nothing may sit between them"
+%endif
+%endif
     add ax, di
     mov [os88ui_krect+0], ax
     add dx, bp
