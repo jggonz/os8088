@@ -15337,6 +15337,13 @@ its line, at full hull, and with `SF_PROV` cleared. Each one jumps only
 beyond `ESCAPE_HU`. Before this change, FLT jumped at once in the full-hull
 case.
 
+**The 60 recordings are re-made at 86** by their generators
+(`t_regulus_sim`'s `regenerate`). Fifty-nine differ from 85's only in the
+version word. `civil-fighter-liner-s3-flees` is the provoked civil this rule
+holds, so its flight changes. Left at 85, every recording was refused at
+the version check, the ATTRACT DEMO among them (15.3, `sh_demo_go`): the
+title never started its demo, and `regulus-demo-idle` failed.
+
 ### 17.8.5 NO DROP-OUT EARLY IN A JUMP: the first decision tick (`RR_SIMVER` 83, 2026-12-16; normative: `rrnav.jump_min`, `jump_step`, `risk_pct`, `rrenc.stand_fires`; NAV's `nv_jmin`, `nv_t_jump`, `ne_stand`, SCR's `nv_mcalc`)
 
 The owner (2026-12-16): *"I've noticed a lot of encounter interceptions are
