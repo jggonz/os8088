@@ -175,10 +175,8 @@ sv_cube_step:
     loop .vert
 
     ; --- THE COMPOSITE: the whole figure into the mask (SPEC.md 79.5.6) ----
-    push es
-    push ds                     ; ...and a clean mask to draw into. ES stays
-    pop es                      ; ours until the put below
-    mov di, sv_cmask
+    mov di, sv_cmask            ; ...and a clean mask to draw into (ES is
+                                ; ours for the whole frame: sv_do_frame)
     mov cx, SV_CBSZ / 2
     xor ax, ax
     cld
@@ -210,8 +208,8 @@ sv_cube_step:
     mov cx, SV_CBW
     mov dx, SV_CBH
     call OSAPI_GFX_BLIT1        ; ...and SINCE 79.5.6.1 IT IS THE ONLY PATH.
-    pop es                      ; It used to be guarded by [sv_cbok] with the
-    ret                         ; edge-at-a-time orders behind it as insurance
+    ret                         ; It used to be guarded by [sv_cbok] with the
+                        ; edge-at-a-time orders behind it as insurance
                                 ; against a BLIT1 refusal - and gfx_blit1_x
                                 ; refuses four things, of which this call
                                 ; makes none: x is forced onto the byte grid,

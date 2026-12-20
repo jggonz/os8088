@@ -304,14 +304,6 @@ FAST = [
         "repo', and was tests/kerndos.py's `-l /dev/null` on every soak, with "
         "eleven more sites one failed assembly away. The argument is gated "
         "and not the device, so it is caught at the edit"),
-    Row("wiremod", "soak", py("tests/unit/t_wiremod.py"), 0.3,
-        "THEWIRE.O88's cold module (SPEC.md 92.17.1), off the built file: "
-        "the image under its 12,288 ceiling; ONE part, a lazy segment stored "
-        "plain (wr_cfgload copies it as it lies); its bytes the cut and the "
-        "assembly's tail; it ends the file; the header's bss covers it; the "
-        "shortcut question in it and not in the image. Red with OP_COMP on "
-        "the row or --part dropped from the Makefile rule",
-        wants=("build/thewire.o88",)),
     Row("partoff", "fast", py("tests/unit/t_partoff.py"), 0.4,
         "NO PART OFFSET IS CONVERTED WITH A SECTOR SHIFT OUTSIDE THE "
         "STANDARD. A part starts on a 16-byte PARAGRAPH (SPEC.md 20.12.2; it "
@@ -3511,8 +3503,7 @@ FULL = [
         locks=("port:8092",)),
     Row("wireshort", "soak", py("tests/wireshort.py"), 25.0,
         "THE WIRE's SHORTCUT QUESTION (SPEC.md 92.17) on a machine that boots "
-        "its hard disk (build/wireshort.img, TESTHD=): the cold module is in "
-        "the bss after the first wake ([wr_ovlok]) and its WIRE.CFG walk "
+        "its hard disk (build/wireshort.img, TESTHD=): its WIRE.CFG walk "
         "named this host; an Add to Disk to B:, a floppy, opens no window "
         "and composes no record; a video (a WK_MEDIA archive with no "
         "program) added to C: asks nothing either; HELLO added to C: asks `Do you want a shortcut on your "
@@ -9486,7 +9477,7 @@ SOAK = [
         "swapped into A: (QMP change) the file is HELD - the toast, and the "
         "status line under Restore... turns into a blue bar (CWV_BAK); "
         "with the system disk back, Restore... writes A:\\SYSTEM.CFG byte "
-        "for byte and the machine restarts. Red without cp_bk_show's "
+        "for byte and the machine restarts. Red without cp_bk_done's "
         "CWV_BAK call (0 blue pixels). Measured 13s",
         needs=("qemu", "mtools"), wants=("build/os8088.img",)),
     Row("cpbakwidemega", "soak", py("tests/cpbakwide.py", "--mega"), 40.0,

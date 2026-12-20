@@ -2884,7 +2884,11 @@ plain, as it did before this.
   conventional, and `mod_hi` lifts it after the arming), and moves the
   stream by bytes rather than words: the core is the settings core's read,
   and those are the bytes that would have taken kern_mega's over seven
-  sectors (3,582 of 3,584).
+  sectors (3,582 of 3,584). The mixer's `'SL'` key (§34.15.2) took it to
+  3,587, an eighth sector on every desktop gesture, until the size pass
+  after that merge put it at 3,507: `CP_ESIMG` (kernel.asm: ES = the
+  image's data through one `.modc` door, `cp_esimg`, three bytes a site
+  against seven) and the core's shared tails (`sc_m_offr`, `cpc_sysv`).
 - **It runs before `mod_cfix`**, which then fixes the `.cold` words of the
   whole image and not of a packed one. So `modc_unz` far-calls nothing in
   `.cold` on a kernel that slides it; the decoder's API cell is in `.text`.
@@ -32306,6 +32310,18 @@ picture record, so it is a statement about the package and not a per-button
 flag. It refuses to assemble without `OS88UI_BIMG`; every other package is
 byte-identical.
 
+`OS88UI_BPLAIN` is the CAPTION body's opt-out in the same shape, for a
+package whose every button is a black-on-white caption, upright or pressed:
+the body drops the greyed strike and pen (`OS88UI_DIS`), the latch fold
+(`OS88UI_LATCH`), the caller's ink (`OS88UI_INK`) in both the frame and the
+caption, and the default ring (`OS88UI_DEF`) - 67 bytes of image and 71 of
+the packed file in `SAVER.DRV`'s settings window, its first consumer (driver
+size pass 3). Those four flags are then ignored, so it too is a statement
+about the package rather than a per-button flag. It is refused with
+`OS88UI_BIMG` (whose body is the other one, with `OS88UI_BIMGONLY`) and in
+the kernel, whose dialogs grey and ring; every other package is
+byte-identical.
+
 ##### 13.8.9.1 A picture the clip cuts is a BAND, not its ground
 
 The sprite pass clips a shape whole (§25.6), so the first version of this body
@@ -34318,6 +34334,14 @@ and refused; `OS88UI_RAD` needs the radio's shapes and `OS88UI_CHK` the check's;
 neither is legal in the kernel, whose Control Panel draws both.
 `OS88UI_NOGRADIO` is set in ftpd, HDDTOOL, SAVER and Skies; `OS88UI_NOGCHECK`
 in ETHER, RAMPAGE and The Wire.
+
+**`OS88UI_GPLAIN` takes the two STATES out** for a package whose glyphs are
+never greyed (`AH` = 0) and never pressed (no `OS88UI_GDOWN`): the strike,
+the pressed box's black ground, the pen's disabled bit and the white shape
+over a pressed box go, ~30 bytes, and those two are then ignored -
+`OS88UI_BPLAIN`'s shape (§13.8.9). Refused in the kernel; every other
+package is byte-identical. `SAVER.DRV`'s check boxes are its first consumer
+(driver size pass 3: −34 image, −29 file).
 
 ### 13.16 The IN-WINDOW MENU — the fifth shared element (`OS88UI_MENU`)
 
@@ -76968,6 +76992,21 @@ on the same edition.
 | `CPWIDE.DRV` image, `kern_big` | +46: one `cpw_rtab` row, one layout byte, the description |
 | `CPWIDE.DRV`, the wide page (§31.17.5) | +1,182 (`MODV_SIZE` 30,090 on `kern_big`, 30,110 on `kern_mega`, of 31,744); `CTRL.DRV` +54 for `cp_bk_gate`/`cp_bk_show` (`MODC_SIZE` 19,875 / 20,385) |
 
+The size pass after the merge took the page's CTRL.DRV code back by reading,
+behaviour unchanged. What the page spelt out that the image already did is
+now shared: the boot volume checked as the system disk (`cpc_sysv`, the
+save's own opening), the file composed (`cpc_comp`, the save's pack,
+serialise and shortcuts' trailer), the dialog opened over the panel
+(`cp_fdlg`, Browse...'s too), the two buttons as `CPBTN` painters (one
+body, `cp_btni`, with the Theme, Wallpaper, Sound and Drivers pages'
+buttons) and a file error worded by `OSAPI_FERR_TEXT`'s own body through
+the rare door. The status line's redraw is written in at `cp_bk_done`'s
+one exit, the held file is loaded by one `les` (`cp_bk_len` then
+`cp_bk_seg`) and dropped by one `xchg`. With the settings core's and the
+Display page's share of the same pass, `kern_big`'s `CTRL.DRV` went
+19,880 → 19,611 bytes of image and 18,054 → 17,853 on the disk - 35
+sectors, where the merge had made it 36.
+
 #### 31.17.5 The wide page (`kernel/cpw_bak.inc`)
 
 On the wide face (§135) the Backup page is drawn by `CPWIDE.DRV` itself and
@@ -77012,10 +77051,10 @@ pass:
   nothing, because a dialog is now over it.
 - `CPG_BAK` with AL = 2 asks whether a backup is held, answering AL = 1 or 0.
 
-The dialog's answer (`cp_bk_done`) ends in `cp_bk_show` for every outcome.
-On the compact face that draws `cp_bak_note` at the pane. On the wide face it
-sends `CWV_BAK` (9), whose handler draws the status line when Backup is the
-page showing and the face fits (`cpw_big`).
+The dialog's answer (`cp_bk_done`) ends by drawing the status line again,
+for every outcome. On the compact face that is `cp_bak_note` at the pane. On
+the wide face it sends `CWV_BAK` (9), whose handler draws the status line
+when Backup is the page showing and the face fits (`cpw_big`).
 
 The compact page is unchanged, and it is what kern_small-sized windows, CGA,
 EGA and Hercules show.
@@ -154435,6 +154474,23 @@ with one caller are written into it, so several names in §79.5's accounts -
 headed by its old comment. `sv_step` survives as a label, because
 `tests/fishfit.py` and `tests/fishedge.py` break on it.
 
+**Driver size pass 3 took the eight-mode driver from file 8,951 to 8,561
+bytes and image + bss from 12,191 to 11,712** (the claim 12 KB → 11.5 KB),
+every picture unchanged call for call - except Digital Rain's cells, which
+are pixel for pixel (§79.5.14) - and two wind defects fixed (§79.5.13).
+Three things there change what this section describes. **ES is the mode's**:
+`sv_pick` reads the turn length before the init and hands every init, and
+`sv_do_frame` every step, `ES = DS`; no mode banks or restores it, and
+`sv_entry` puts the kernel's back. **One right edge**: `sv_do_start` works
+out `[sv_rw]` (the Hercules strip's edge, or the width) and `[sv_ncol]` (its
+byte columns) for the modes that pick places; `[sv_hlim]` is unchanged and
+still what `sv_bnd_put` and the bubbles cut at. **And Flying Coffee's phase
+steps are off a slot's OFFSET** (`SV_CF_PHB`), where they were off its
+address in the union, so any byte of code above the union used to change
+the flight. The settings window's callbacks bank SI alone (§11's `W_PAINT`,
+§13.7), and its buttons and check boxes are `os88ui.inc`'s `OS88UI_BPLAIN`
+and `OS88UI_GPLAIN` bodies (§13.8.9, §13.15.3).
+
 ### 79.3 The five verbs
 
 `AL` on the far call into the image's entry proc, `drv_call`'s own contract.
@@ -155723,7 +155779,15 @@ caught while this was written — a newborn drop banked an empty rect so its
 landing never took the last streak off, and the splash read its frame number
 from a register the band address had overwritten, so every drop stopped after
 the splash's first frame and left the crown standing — and both read as *a
-busier picture* in one screenshot. The row samples the lit count over 20
+busier picture* in one screenshot. **Two more were found by driver size pass 3**, both in the
+wind and both reads of a last mode's bytes, which no row could see because
+a session's first mode starts on a zeroed union: the gust walk's every-other-
+frame byte was never set, so after a mode that left 2..255 there `xor 1`
+never reached zero and the slope walked every frame; and the init's
+scattered births tested for room against records not yet born. `sv_rn_init`
+now zeroes everything from the slope to the end of the buffers in one
+`rep stosb` - the lane map, those two, the records and rain's bands, which
+then need only their lit bytes - which is exactly what a fresh load drew. The row samples the lit count over 20
 guest seconds and fails a mode whose last ten outgrow its first four by half.
 
 #### 79.5.14 Digital Rain (`svmatrix.inc`)
@@ -155763,6 +155827,13 @@ arrival, and the tail's blank is the second.
 | CGA 640×200 | 28.0 ms a frame, 18.21 fps, 44% halted |
 | Hercules 720×348 | 30.4 ms, 18.21 fps, 42% halted |
 | VGA 640×480 | 30.7 ms, 18.21 fps, 35% halted |
+
+**Only a glyph's seven lit rows ship, and a cell is drawn 8 × 7** (driver
+size pass 3): every glyph's 8th row is blank, and the one thing that ever
+lights a cell's 8th row is the 1bpp inverted head, whose old-head redraw -
+the pair band, still composed 8 + 8 rows with the 8th rows written - puts
+it back on the next step. So the 8th rows stay the black the pick cleared
+them to, the font is 231 bytes for 264, and an arrival is a row cheaper.
 
 ### 79.6 Waking, the cursor, and the repaint
 
@@ -187265,6 +187336,9 @@ Measured with `python3 tools/os88disk.py --verify`:
 | 360KB system disk after | 354 clusters, 347 in use, **7 free** |
 
 Seven clusters is about 7 KB, which is the margin the ceiling was chosen for.
+**The ceiling is retired** (92.17.1): it was a proxy for the clusters the FILE
+takes, and once the package shipped compressed the image stopped measuring
+them.
 **The enforcement is `os88disk.py` refusing an image that does not fit**, not
 this table: a cluster count in prose goes stale the next time anything ships,
 and the figure that used to sit in `Makefile`'s core-package comment (60 free
@@ -188353,43 +188427,42 @@ callback, which is where the cell may be called: it loads `CTRL.DRV` and
 writes `SYSTEM.CFG`, and a full desktop or a missing system disk is
 `CTRL.DRV`'s own toast.
 
-#### 92.17.1 The cold module — the question is not in the image
+#### 92.17.1 The cold module — built, and taken back out
 
-The alert and the code that asks are ~1,000 bytes, and the image had six to
-spare under its 12,288 ceiling (92.11). So THEWIRE.O88 became a package with
-one PART (§20.12), lazy and read by the package itself (`OP_SELF`):
+The alert and the code that asks are ~1,000 bytes, and when 92.17 landed the
+image had six to spare under the 12,288 ceiling 92.11 drew. So THEWIRE.O88
+became a package with one PART (§20.12), lazy and read by the package itself
+(`OP_SELF`): `.modc` was assembled at an address in the package's own bss past
+an image at its ceiling, `tools/os88ovl.py` cut it off the image and
+`os88pkg.py --part` put it back after it, stored plain; `wr_cfgload` read it
+into the bss with one `OSAPI_FILE_READ_AT` at the first wake (WIRE.CFG's walk
+and parse moved into it to pay for the loader), and a short read left
+`[wr_ovlok]` 0, the defaults standing and no install asking.
 
-- `.modc` is assembled at `WR_OVLORG`, an address in the package's OWN bss
-  past every other bss byte of an image at its ceiling, and
-  `tools/os88ovl.py` cuts it off the image (`build/thewire.mod.bin`, never
-  `*.OVL`, for `t_noovl`'s reason). `os88pkg.py --part` puts it back after the
-  image, stored plain: it is code, and LZB took 1,269 bytes to 1,136 for a
-  decoder call the image could not afford.
-- **In the bss and not in a claim**, because the alert's window calls back
-  through the header's dispatcher (§20.1): every handler is a near offset in
-  the REGION.
-- **Read at the FIRST WAKE**, by `wr_cfgload`, and not when the question is
-  asked: that is the one moment the instance is known to stand in the folder
-  the loader found the package in — an install has moved it by the time it
-  asks — and `WIRE.CFG`'s walk and parse, which moved into the module with
-  it, are wanted then anyway. Their ~250 bytes leaving the image is what pays
-  for the loader. One `OSAPI_FILE_READ_AT` a launch, from the sector at or
-  below the part (§18.4.4.2) into a transient 512-aligned claim, copied into
-  the bss past the head slack.
-- **A module that cannot be read is refused, not run**: a short read leaves
-  `[wr_ovlok]` 0, the defaults stand (os8088.com) and no install asks.
-- `os88ui.inc`'s `OS88UI_ASECT` puts the alert in the named section and goes
-  back to the includer's by `__SECT__`; `OS88UI_AWIDE` widens its window for
-  the 39-character question (§75.3.6).
+**The size pass of 2026-12 put it back in the image**, because the part bought
+nothing the disk was paying for. The module was read at EVERY launch, for
+WIRE.CFG, and stayed in the bss for the window's whole life, so the region was
+image + bss + module either way; what the part did buy was 1,344 bytes of code
+stored PLAIN beside a ~60-byte loader, a 2KB transient claim and one more
+read at the first wake. In the image the same code is part of the one lzb
+stream. 92.11's ceiling was the 360KB disk's spare clusters written as an
+image size, and the file is what spends those clusters, so the ceiling went
+with the module rather than being raised: `os88disk.py` refusing an image
+that does not fit is still the enforcement. Nothing a user sees changed; a
+module that could not be read is no longer a state the package can be in.
 
-| | before | after |
+| | the cold module | in the image |
 |---|---|---|
-| `THEWIRE.O88` image | 12,282 | **12,153** (the ceiling is 12,288) |
-| the cold module (part 0) | — | **1,261** |
-| bss, the module included | 2,850 | **4,388** |
-| `THEWIRE.O88` on the disk | 9,084 | **10,269** |
-| 360KB system disk (`os8088-360.img`), clusters in use | 679 of 706 | **682 of 706**, 24 free |
-| 360KB setup disk (`setup-360.img`), the tightest it ships on | 695 of 706 | **698 of 706**, 8 free |
+| `THEWIRE.O88` on the disk (lzb) | 10,432 | **9,985** (-447) |
+| image | 12,269 + the 1,344-byte part | **13,471** |
+| bss | 4,355 (the module included) | **2,978** |
+| image + bss (the region) | 16,624 | **16,449** (-175) |
+| first wake | + a 2KB claim and one `OSAPI_FILE_READ_AT` | nothing |
+
+The same pass's smaller rows (each in its commit, none changing an answer)
+took the file to **9,977** and the image to **13,441**, the bss staying
+2,978: on the 512-byte-cluster 360KB system and setup disks that is 21
+clusters to 20.
 
 #### 92.17.2 The test
 
@@ -188416,7 +188489,7 @@ desktop shortcut icon. When **Add to Disk** lands one:
 
 - **Plain record (`DESKCALC.O88`).** Before writing chain item 0, `wr_write`
   checks `[es:0]` = `'O8'`, `[es:2]` = `PKG_FMT`, and `[es:3]` bit 7
-  (`OS88_F_STIK`). When set, and the cold module is in (`[wr_ovlok]`), it
+  (`OS88_F_STIK`). When set, it
   calls `wr_stikdir`: bank the folder the Save dialog chose
   (`OSAPI_FILE_HERE`), stand at that volume's root (`OSAPI_FILE_GOTO_QM`),
   create `STIKAPPS` if absent (`OSAPI_FILE_MKDIR`), and enter it (`wr_dive`).
@@ -248122,7 +248195,7 @@ were that stack's 768 bytes before). Since §120.28 `vx_once` is the image's
 TAIL, after every cell of its state, with the native probe (`svgaprob.inc`)
 running on past the 898, so the stack overlaps the probe and `VX_STK` stays
 898. `vx_attok` writes `DRV_H_KEEP` = `vx_stkend`, the stack's top: on
-kern_big 9,264 of the 12,162-byte image, 19 granules of 24. **No kernel
+kern_big 9,165 of the 11,164-byte image, 18 granules of 22. **No kernel
 applies it yet**: VESA.DRV's owners (`vx_boot_x`, CTRL.DRV's `cp_vx_attach`)
 call its attach through `drv_call`, not `%1_att` (§51.1.3), so the claim
 stays whole until one of them reads the word. The `4F00h` buffer was that region's
@@ -250713,6 +250786,42 @@ packed Chain-4 via `1CEh:B0h`.)
 - **Compact Control Panel (`kernel/ctrl.inc`).** Clicking the selected `Vesa`
   row cycles every offered `(resolution, depth)` (`VXV_NEXT`) and `cp_vid_vxlabel`
   renders `x8`, `x15` or `x16` accurately; `Set Primary` applies the mode live.
+
+#### 120.28.4 The size pass on the native path (`svgaprob.inc`, `svgabank.inc`)
+
+The native SVGA work took `VESA.DRV` from 4,026 to 7,562 bytes on the disk
+(12,169-byte image); a size pass took it back to **7,167** (image 11,164,
+22 granules, `DRVM_IMG_VESA` 22; 14 clusters of a 1.44MB disk where it was
+15, 7 of a 720KB one where it was 8) with the same port writes in the same
+order. kern_mega's arm: 8,138 -> 7,741 bytes, image 12,900 -> 11,883.
+
+- **The mode lists are data.** Each family's offered modes are runs of
+  two-byte `VXT` entries - the mode number (never 0), then the method tag's
+  index in `vx_mtag` << 4 | resolution << 2 | depth index (`VXG`), bit 7
+  set on a run's last entry (`VXTE`); a family's runs follow one another. `vx_addtab` hands each
+  to `[vx_addfn]` (`vx_addmode`, or the ATI's `AH=12h` query in front of it)
+  with the `AX`/`BX`/`DX`/`CL` the hand-written calls passed, leaving `CH`
+  alone, so every BIOS call after a run sees the same registers. S3's VBE
+  1.0/1.1 map is the mode word and the same geometry nibble.
+- **The writer and the name come from a table** (`vx_varix`, `vx_varbk`,
+  `vx_varnm` - the name a byte offset from `vx_nm_cirrus`), by chip and sub,
+  in `vx_svga_attach`.
+- **`vx_ident` keeps its answer in BP** and stores `[vx_chip]`/`[vx_sub]`
+  as one word on the way out.
+- **Every VRAM field is a table read** (`vx_vxl`: `[vx_vmem]` = `BX[AL]`,
+  over `vx_vr_a`/`vx_vr_c`/`vx_vr_b`, which share bytes).
+- **`vx_svga_setmode`** dispatches the tags in fewer compares, calls the
+  chip's post-mode steps through `vx_postjt`, and shares the resident
+  `vx_get_crtp` (kern_mega's `vx_bkchk` calls it too).
+
+The proof is mechanical, not a boot: a host harness runs both builds'
+`vx_svga_attach`, every family builder, every bank writer (banks 0..63 and
+random words), `vx_svga_setmode` for every tag on every chip and kern_mega's
+`vx_bkchk` under an 8086 emulator against a deterministic port, BIOS and ROM
+model, and compares every port access, every `int 10h` input and the
+resulting state. They are identical, with one exception that nothing can
+read: a refused OTI-037C, whose image is freed, now names Cirrus where it
+named nothing. `tests/megabank.py`'s red patches each still match once.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 

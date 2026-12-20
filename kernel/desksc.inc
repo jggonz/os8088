@@ -656,8 +656,7 @@ modc_e_sc:                      ; CPE_SC (SPEC.md 2.8.7): AH = the operation
     push cx
     push di
     push es
-    PUSH_CSDATA
-    pop es
+    CP_ESIMG
     mov di, cps_scr
     mov cx, cps_scre - cps_scr
     xor al, al
@@ -693,6 +692,10 @@ modc_e_sc:                      ; CPE_SC (SPEC.md 2.8.7): AH = the operation
 ; one far entry the kernel already has, where a resident stub per routine
 ; was four bytes each. sc_m_xor and sc_m_cmark are its two routines that
 ; four sites each named: the drag outline and a cell's mark
+sc_m_vp:                        ; ...and the drag's own Disk window made
+    mov bx, [fm_dgwin]          ; the current one (fm_vp_set), which two
+    mov bp, fm_vp_set           ; drops spelt out: BX = the window after
+    jmp short sc_m_cold
 sc_m_xor:
     mov bp, fm_dgxor
     jmp short sc_m_cold
@@ -734,9 +737,8 @@ sc_m_new:
     mov bl, 0xFF                ; no row to leave out of the search
     call sc_m_cell              ; [cs:sc_bc] = the nearest free cell
     jc .noroom
-    mov bx, [fm_dgwin]          ; the picture, out of the window the drag
-    mov bp, fm_vp_set           ; began in - the one fm_drag's index is into
-    call sc_m_cold
+    call sc_m_vp                ; the picture, out of the window the drag
+                                ; began in - the one fm_drag's index is into
     mov ax, [fm_dgidx]
     mov bp, fmv_get_icon
     call sc_m_cold              ; dsk_ico = its 64-byte body
@@ -745,10 +747,9 @@ sc_m_new:
     mov [es:di+SC_R_KIND], al
     push di
     add di, SC_R_CAP            ; CAPTION, HEADER and BODY are contiguous, so
-    cld                         ; the three copies run on
-    mov si, fcp_cbname
-    mov cx, SC_CAPMAX
-    rep movsb                   ; the name, as the caption until 26.8.4 says
+    call sc_m_wpath.nm          ; the three copies run on: the name, as the
+                                ; caption until 26.8.4 says (sc_m_wpath's own
+                                ; tail: cld and the SC_CAPMAX bytes)
     mov ax, 1 | (16 << 8)       ; otherwise...
     stosw                       ; ...the record header...
     mov si, dsk_ico
@@ -773,9 +774,7 @@ sc_m_new:
                                 ; the folder is gone or its path will not fit
     call sc_m_offz
     mov byte [es:di+SC_R_VOL], 0xFF
-    call COLD_SEG:drvf_drv_vol_back
-    mov si, sc_s_path
-    jmp sc_m_say
+    jmp sc_m_nopath             ; the volume back and 'path' said: sc_m_lnk's
 .noroom:
     mov si, sc_s_room
     jmp sc_m_say
@@ -860,6 +859,9 @@ sc_m_new:
 ; on every launch. It must be a package, it takes no cell ([desk_zslot] 0xFF)
 ; and a full desktop does not refuse it.
 ; -----------------------------------------------------------------------------
+sc_m_addno:                     ; the two refusals before any row is touched:
+    mov al, 0xFF                ; .no's two instructions again, in short reach
+    ret                         ; (each was a synthesized 5-byte `jcc`)
 sc_m_add:
     push ds
     mov ds, dx
@@ -870,9 +872,9 @@ sc_m_add:
     cmp ah, SC_STIK
     jne .new                    ; a link, as ever
     cmp al, 1
-    jne .no                     ; a Sticky App that is not a package: refused, and
+    jne sc_m_addno              ; a Sticky App that is not a package: refused, and
     cmp bl, DVOL_MAX            ; so is a volume nobody has - BEFORE any row
-    jae .no                     ; is touched, since the update writes over one
+    jae sc_m_addno              ; is touched, since the update writes over one
     call sc_m_dfind             ; AL = the widget's row, by its name
     jc .new
     call sc_m_same
@@ -966,11 +968,8 @@ sc_m_dfind:
     mov bp, di                  ; BP = the record's final component
     mov al, DESK_SC0
 .s:
-    mov ah, al
-    sub ah, DESK_SC0
-    cmp ah, [sc_nrows]
-    jae .none
-    call sc_m_off               ; ES:DI = the row, AX kept
+    call sc_m_offr              ; ES:DI = the row, AX kept
+    jc .none
     cmp byte [es:di+SC_R_VOL], 0xFF
     je .nx
     cmp byte [es:di+SC_R_STIK], SC_STIK
@@ -1044,6 +1043,17 @@ sc_m_same:
 ; program about its own disk (SPEC.md 26.10.6). A link to a link is written as
 ; one: lnk_open's depth guard is what bounds the chain, not a refusal here.
 ; -----------------------------------------------------------------------------
+sc_m_lnkno:                     ; (.nopath: HERE, above the entry, so that
+    pop ax                      ; both its jumps are short - the first was a
+    pop ax                      ; synthesized `jnc / jmp near`, 3 bytes more)
+%ifdef OS88_FAT32
+    pop ax
+%endif
+sc_m_nopath:                    ; (sc_m_new's .bad joins here...
+    mov si, sc_s_path
+sc_m_vsay:                      ; ...and the link over its own source here)
+    call COLD_SEG:drvf_drv_vol_back ; SI survives it: dsk_goto writes AX alone
+    jmp sc_m_say
 sc_m_lnk:
     push ax                     ; the destination, for after the path
     push dx
@@ -1051,7 +1061,7 @@ sc_m_lnk:
     push cx                     ; ...whole: sc_m_go and the path's walk both
 %endif                          ; rewrite [dsk_ch] (SPEC.md 19.12.3)
     call sc_m_go                ; ...standing in the ENTRY's folder
-    jc .nopath
+    jc sc_m_lnkno
     push ds                     ; THE LINK'S NAME, the entry's stem and .LNK,
     pop es                      ; into assoc_doc: a name is read through DS
     mov si, fcp_cbname
@@ -1073,8 +1083,8 @@ sc_m_lnk:
     stosw
     xor al, al
     stosb
-    PUSH_CSDATA                 ; ...and the RECORD in the image, ES = CS from
-    pop es                      ; here to the write (its DATA segment)
+    CP_ESIMG                    ; ...and the RECORD in the image, ES = CS from
+                                ; here to the write (its DATA segment)
     CPOFF cpc_buf + LNK_PATH, di ; the field ZEROED first, AL still 0: the
     mov cx, SC_PATHMAX          ; buffer is the settings file's and never
     rep stosb                   ; cleared, and a byte after the path's NUL is
@@ -1082,7 +1092,7 @@ sc_m_lnk:
                                 ; writes none of
     call sc_m_wpath             ; the path, sc_m_new's: dsk_path's leading
                                 ; `\` lands on the kind byte, written after it
-    jc .nopath
+    jc sc_m_lnkno
     CPOFF cpc_buf, di           ; (CPOFF - the pointer is the IMAGE's,
                                 ; ES = CS, and os88ovlchk is told so)
     mov ax, 'LK'
@@ -1116,9 +1126,8 @@ sc_m_lnk:
     inc di
     or ah, ah
     jnz .same
-    call COLD_SEG:drvf_drv_vol_back
     mov si, sc_s_self
-    jmp sc_m_say
+    jmp sc_m_vsay
 .other:
     mov [fcp_ddrv], al          ; fmv_reload_all's question: which volumes
 %ifdef OS88_FAT32
@@ -1134,24 +1143,14 @@ sc_m_lnk:
     jc .err
     xor ax, ax                  ; FCPS_DONE
     jmp short .res
-.nopath:
-    pop ax
-    pop ax
-%ifdef OS88_FAT32
-    pop ax
-%endif
-    call COLD_SEG:drvf_drv_vol_back
-    mov si, sc_s_path
-    jmp sc_m_say
 .err:
     mov [fcp_err], ax
     mov al, FCPS_ERR
 .res:
     call COLD_SEG:drvf_drv_vol_back
     push ax
-    mov bx, [fm_dgwin]          ; the result is said on the window the drag
-    mov bp, fm_vp_set           ; began in, as a paste's is
-    call sc_m_cold
+    call sc_m_vp                ; the result is said on the window the drag
+                                ; began in, as a paste's is
     pop ax
     mov bp, fm_paste_res        ; ...which re-lists and repaints what changed
     jmp sc_m_cold
@@ -1199,8 +1198,8 @@ sc_m_wpath:
     je .nm                      ; at all (CF = 0 out of either compare)
     mov byte [es:di], '\'
     inc di
-.nm:
-    cld
+.nm:                            ; (sc_m_new calls this tail for its caption:
+    cld                         ; the entry's name at ES:DI, SC_CAPMAX bytes)
     mov si, fcp_cbname
     mov cx, SC_CAPMAX
     rep movsb                   ; `APPS\CALC.O88` (SPEC.md 26.8.1)
@@ -1243,7 +1242,17 @@ sc_m_mem:
 
 ; sc_m_offz - sc_m_off of the zone in [cs:sc_mz], which is what seven sites
 ;             loaded into AL first (CTRL.DRV size pass 1); out: AL = it too
-; sc_m_off - AL = a zone -> ES:DI = its record. Preserves AX.
+; sc_m_off - AL = a zone -> ES:DI = its record, CF = 0. Preserves AX.
+; sc_m_offr - the same, if the table HAS that row: CF = 1 when AL is past
+;             [sc_nrows] (a drive's zone, 0xFF none, a row not grown yet),
+;             AH = AL - DESK_SC0 either way - what three walks spelt out
+sc_m_offr:
+    mov ah, al
+    sub ah, DESK_SC0
+    cmp ah, [sc_nrows]
+    jb sc_m_off
+    stc
+    ret
 sc_m_offz:
     mov al, [cs:sc_mz]
 sc_m_off:
@@ -1254,6 +1263,7 @@ sc_m_off:
     mov di, ax
     mov es, [sc_seg]
     pop ax
+    clc                         ; (sc_m_offr's answer: mul's CF is nobody's)
     ret
 
 ; sc_m_save - SYSTEM.CFG, NOW: a shortcut is meant to survive a power-off, so
@@ -1316,11 +1326,8 @@ sc_m_kb:
 sc_m_row:
     mov al, DESK_SC0
 .s:
-    mov ah, al
-    sub ah, DESK_SC0
-    cmp ah, [sc_nrows]
-    jae .grow
-    call sc_m_off
+    call sc_m_offr
+    jc .grow
     cmp byte [es:di+SC_R_VOL], 0xFF
     je .got                     ; equal: CF is already 0
     inc ax
@@ -1502,12 +1509,8 @@ sc_m_pdel:
     push bx
     push cx
     push dx
-    call COLD_SEG:drvf_drv_vol_bank   ; the BOOT VOLUME, as cpc_save asks it
-    call COLD_SEG:drvf_drv_mounted
-    jc .home
-    CPSTAGE cpc_sysname
-    call COLD_SEG:dwf_dskw_stat ; CF = 1: a disk, but not the system one
-.home:
+    call cpc_sysv               ; the BOOT VOLUME, as cpc_save asks it: CF =
+                                ; 1 no disk there, or not the system one
     call COLD_SEG:drvf_drv_vol_back   ; (keeps CF)
     pop dx
     pop cx
@@ -1536,10 +1539,8 @@ sc_m_pdel:
 .scan:
     mov al, DESK_SC0
 .z:
-    mov ah, al
-    sub ah, DESK_SC0
-    cmp ah, [sc_nrows]
-    jae .no
+    call sc_m_offr              ; (ES:DI the row: sc_m_same's own anyway)
+    jc .no
     call sc_m_same              ; AL kept
     je sc_m_del
     inc ax
@@ -1556,11 +1557,10 @@ sc_m_pdel:
 ; every shortcut holds nothing for them.
 ; -----------------------------------------------------------------------------
 sc_m_del:
-    mov ah, al                  ; THE ROUTES DO NOT CHECK, this does: the
-    sub ah, DESK_SC0            ; Delete key and the menu hand over whatever
-    cmp ah, [sc_nrows]          ; the desktop's selection is, a drive's zone
-    jae .ret                    ; and "none" (0xFF) included
-    call sc_m_off
+    call sc_m_offr              ; THE ROUTES DO NOT CHECK, this does: the
+    jc .ret                     ; Delete key and the menu hand over whatever
+                                ; the desktop's selection is, a drive's zone
+                                ; and "none" (0xFF) included
     cmp byte [es:di+SC_R_VOL], 0xFF
     je .ret
     mov byte [es:di+SC_R_VOL], 0xFF

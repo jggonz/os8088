@@ -131,7 +131,8 @@ sv_do_cfg:
 ; sc_fld - AL (0..255) into the buffer at DI as decimal, NUL terminated, and
 ; the line block at SI filled in around it: the caret lands at the end
 ; clobbers: AX, BX, CX, DX (all of them sc_num2str's and sc_seed's, which
-; were two routines with this one caller - driver size pass 1)
+; were two routines with this one caller - driver size pass 1), and DI is
+; left on the NUL: its one caller reloads it (driver size pass 3)
 ;
 ; Written out rather than borrowed because there is no shared one: the kernel
 ; has clk_fld_str and the SDK has none, and three digits of unsigned decimal
@@ -140,7 +141,6 @@ sv_do_cfg:
 ; -----------------------------------------------------------------------------
 sc_fld:
     ; STKBALANCE-LOOP: one digit pushed a turn and the second loop pops them; the count is in CX
-    push di
     xor cx, cx                  ; CX = digits pushed
     mov bl, 10
 .div:
@@ -157,7 +157,6 @@ sc_fld:
     inc di
     loop .pop
     mov byte [di], 0
-    pop di
     ret
 
 ; -----------------------------------------------------------------------------
@@ -194,30 +193,22 @@ sc_fdraw:
     lea ax, [di + SC_FX1]
     lea cx, [di + SC_FX2]
     lea dx, [bx + SC_NHT - 1]
-    push ax
-    push bx
-    push cx
-    push dx
-    mov al, CWHITE              ; white interior
+    push ax                     ; (SET_COLOR keeps every register but the
+    mov al, CWHITE              ; AL it is handed) white interior
     call OSAPI_SET_COLOR
-    pop dx
-    pop cx
-    pop bx
     pop ax
-    push ax
-    push bx
-    push cx
-    push dx
-    inc ax
+    inc ax                      ; (FILL keeps every register)
     inc bx
     dec cx
     dec dx
     call OSAPI_GFX_FILL
+    dec ax
+    dec bx
+    inc cx
+    inc dx
+    push ax
     mov al, CBLACK              ; 1px black border
     call OSAPI_SET_COLOR
-    pop dx
-    pop cx
-    pop bx
     pop ax
     call OSAPI_GFX_FRAME
 
@@ -251,7 +242,7 @@ sc_fdraw:
 ; in:  SI = the window
 ; -----------------------------------------------------------------------------
 sc_paint:
-    call os88_ent               ; push ax, bx, cx, dx, si, di, bp (os88drv.inc)
+    push si                     ; the one register a window callback owes
     call sc_layout              ; DI = content left, BP = content top
 
     xor cx, cx                  ; --- the eight check boxes
@@ -272,21 +263,20 @@ sc_paint:
     add dx, SC_NPIT
     mov si, sc_s_after
     mov bx, sc_s_mins
-    mov ax, 1
+    mov al, 1                   ; (AL alone: sc_fdraw reads no AH)
     call .num
 
     call sc_btns                ; --- and the three buttons
 
-    jmp os88_r_bp
+    pop si                      ; (SPEC.md 11 W_PAINT, 13.7: SI and DF = 0;
+    ret                         ; ui_bill and wm_draw_win bank the rest)
 
 .num:                           ; SI = the label, BX = the unit, AL = field idx,
     push dx                     ; DX = the row's text top
-    mov cx, di
-    add cx, SC_GX
+    lea cx, [di + SC_GX]
     call sc_txt
     mov si, bx
-    mov cx, di
-    add cx, SC_UX
+    lea cx, [di + SC_UX]
     call sc_txt
     call sc_fdraw
     pop dx
@@ -326,21 +316,18 @@ sc_check:
     add di, SC_COLX
 .c0:
 
-    mov al, OS88UI_GCHECK
-    mov bl, [sc_modes]
-    shr bl, cl                  ; bit CL = mode CL, sv_pick's own mapping
-    test bl, 1
-    jz .off
-    or al, OS88UI_GON
-.off:
-    xor ah, ah
-    mov cx, di
-    add cx, SC_GX
+    mov al, [sc_modes]
+    shr al, cl                  ; bit CL = mode CL, sv_pick's own mapping...
+    and ax, OS88UI_GON          ; ...is the SET state's bit (AH = 0)
+    or al, OS88UI_GCHECK
+%if OS88UI_GON != 1
+ %error "saver: sc_check takes the check box's SET state as bit 0"
+%endif
+    lea cx, [di + SC_GX]
     call os88ui_glyph
 
     add dx, SC_TXDY
-    mov cx, di
-    add cx, SC_LX
+    lea cx, [di + SC_LX]
     pop di
     jmp sc_txt
 
@@ -447,7 +434,7 @@ sc_bhit:
 ; CX AND DX STAY THE CLICK throughout: sc_layout and os88line_click keep both.
 ; -----------------------------------------------------------------------------
 sc_click:
-    call os88_ent               ; push ax, bx, cx, dx, si, di, bp (os88drv.inc)
+    push si                     ; the one register a window callback owes
     call sc_layout
 
     ; --- a numeric field?
@@ -515,7 +502,8 @@ sc_click:
     call os88ui_arm
     call sc_setdown
 .out:
-    jmp os88_r_bp
+    pop si                      ; (SPEC.md 11 W_PAINT, 13.7: SI and DF = 0;
+    ret                         ; ui_bill and wm_draw_win bank the rest)
 
 ; -----------------------------------------------------------------------------
 ; sc_focus - CL = the field that gets it (0 or 1), the other loses it; then
@@ -547,21 +535,20 @@ sc_focus:
 ; costs one compare and no pixels (SPEC.md 13.8.1).
 ; -----------------------------------------------------------------------------
 sc_setdown:
-    call os88_ent               ; push ax, bx, cx, dx, si, di, bp (os88drv.inc)
     cmp al, [sc_down]
     je .out
     mov [sc_down], al
     call sc_layout
     call sc_btns
 .out:
-    jmp os88_r_bp
+    ret
 
 ; -----------------------------------------------------------------------------
 ; sc_up - W_ONMOUSEUP (SPEC.md 13.7): the two buttons fire HERE
 ; in:  CX = x, DX = y (SCREEN, possibly outside the window), SI = the window
 ; -----------------------------------------------------------------------------
 sc_up:
-    call os88_ent               ; push ax, bx, cx, dx, si, di, bp (os88drv.inc)
+    push si                     ; the one register a window callback owes
     call os88ui_fire            ; AX = what the press armed, and it is CLEARED
     or ax, ax
     jz .out
@@ -585,14 +572,15 @@ sc_up:
 .shut:
     call sc_kill
 .out:
-    jmp os88_r_bp
+    pop si                      ; (SPEC.md 11 W_PAINT, 13.7: SI and DF = 0;
+    ret                         ; ui_bill and wm_draw_win bank the rest)
 
 ; -----------------------------------------------------------------------------
 ; sc_drag - W_ONDRAG (SPEC.md 13.8.2): keep what is drawn pressed equal to
 ; what would fire. The same question sc_up asks, one pass early.
 ; -----------------------------------------------------------------------------
 sc_drag:
-    call os88_ent               ; push ax, bx, cx, dx, si, di, bp (os88drv.inc)
+    push si                     ; the one register a window callback owes
     call os88ui_armed           ; PEEK: the arm is the release's to spend
     or ax, ax
     jz .out
@@ -605,7 +593,8 @@ sc_drag:
 .set:
     call sc_setdown             ; ...which draws only if that CHANGED
 .out:
-    jmp os88_r_bp
+    pop si                      ; (SPEC.md 11 W_PAINT, 13.7: SI and DF = 0;
+    ret                         ; ui_bill and wm_draw_win bank the rest)
 
 ; -----------------------------------------------------------------------------
 ; sc_key - W_ONKEY: AL = ascii, AH = scan, SI = the window
@@ -616,7 +605,7 @@ sc_drag:
 ; index of the field that has it.
 ; -----------------------------------------------------------------------------
 sc_key:
-    call os88_ent               ; push ax, bx, cx, dx, si, di, bp (os88drv.inc)
+    push si                     ; the one register a window callback owes
     call sc_layout
     cmp al, 13
     je .ret
@@ -667,7 +656,8 @@ sc_key:
 .esc:
     call sc_kill
 .out:
-    jmp os88_r_bp
+    pop si                      ; (SPEC.md 11 W_PAINT, 13.7: SI and DF = 0;
+    ret                         ; ui_bill and wm_draw_win bank the rest)
 
 ; -----------------------------------------------------------------------------
 ; sc_apply - the controls into the kernel's settings block (SPEC.md 79.7)
@@ -770,7 +760,8 @@ sc_clamp:
 
 ; -----------------------------------------------------------------------------
 ; sc_kill - take the window down for good (module internal)
-; out: nothing (all registers preserved)
+; out: nothing; clobbers BX (and what OSAPI_WM_DESTROY does). Its three callers
+; - sc_up, sc_key and sc_close - read nothing after it
 ;
 ; DESTROY AND NOT HIDE. An unowned window's close is a hide (SPEC.md 38.1),
 ; which leaves the record holding a W_SEG and a W_PAINT that name THIS IMAGE -
@@ -778,7 +769,6 @@ sc_clamp:
 ; using it (SPEC.md 79.8). SS_P_POST is what brings that reap on.
 ; -----------------------------------------------------------------------------
 sc_kill:
-    push bx
     xor bx, bx                  ; the window, and 0 in its place
     xchg bx, [sv_win]
     or bx, bx
@@ -789,7 +779,6 @@ sc_kill:
     jz .out
     mov byte [es:bx + SS_P_POST], 1
 .out:
-    pop bx
     ret
 
 ; -----------------------------------------------------------------------------
@@ -835,12 +824,11 @@ sc_str2num:
 .out:
     ret
 
-; --- the shared prologue and return ladder (drivers/os88drv.inc) -------------
-; `call os88_ent` banks ax..bp, `jmp os88_r_bp` gives them back and returns,
-; `jmp os88_r_si` the same for a routine that pushed ax..si. Cold only - this
-; window's callbacks - and that is all that takes them.
-    OS88_ENT
-    OS88_RET_LADDER bp
+; --- THE CALLBACKS BANK SI AND NOTHING ELSE (driver size pass 3): W_PAINT
+; owes back SI and DF = 0 (SPEC.md 11, W_CLASS) and W_ONCLICK, W_ONKEY,
+; W_ONMOUSEUP and W_ONDRAG give SI back and may clobber AX-DI and ES (SPEC.md
+; 13.7, 20.3) - wm_draw_win and ui_bill bank everything else, BP included.
+; They banked AX..BP through os88drv.inc's OS88_ENT ladder, which is gone.
 
 ; --- the window ---------------------------------------------------------------
 sc_tpl:    dw SC_X, SC_Y, SC_FW, SC_FH, sc_s_title, sc_cls
@@ -856,8 +844,8 @@ sc_s_m1:    db 'Flying Starfield', 0
 sc_s_m2:    db 'Geometric Shapes', 0
 sc_s_m3:    db 'Fish and Sea Life', 0
 sc_s_m4:    db 'Flying Coffee', 0
-sc_s_m5:    db 'Rain', 0
-sc_s_m6:    db 'Wind and Rain', 0
+sc_s_m6:    db 'Wind and '
+sc_s_m5:    db 'Rain', 0            ; ...the tail of mode 6's
 sc_s_m7:    db 'Digital Rain', 0
 sc_s_every: db 'Change every', 0
 sc_s_secs:  db 'seconds', 0

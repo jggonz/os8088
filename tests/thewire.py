@@ -1178,9 +1178,9 @@ def main():
 
     m = Qemu()
     mo = Mouse()
-    # THE IMAGE'S SIZE, out of the header (+8), and not the .bin's: the
-    # assembled file carries the cold module after the image (SPEC.md 92.17),
-    # and the bss starts where the IMAGE ends
+    # THE IMAGE'S SIZE, out of the header (+8), which is where the bss starts
+    # (the .bin carried a cold module after the image until SPEC.md 92.17.1's
+    # size pass, so the header is still the one to trust)
     img = u16(open(os88build.at("build/thewire.bin"), "rb").read(10), 8)
 
     def shot(tag):

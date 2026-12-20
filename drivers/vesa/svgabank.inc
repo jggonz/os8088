@@ -32,6 +32,9 @@ VX_M_V7         equ 0x20        ; int 10h AX=6F05h BL=AL
 VX_M_OAK15      equ 0x30        ; int 10h AH=00h AL=mode, then SC11487 3C6h <- 80h
 VX_M_OAK16      equ 0x31        ; int 10h AH=00h AL=mode, then SC11487 3C6h <- C0h
 VX_M_WD16       equ 0x40        ; int 10h AH=00h AL=mode, then SC11487 3C6h <- C0h
+%if VX_M_TSENG15 >= VX_M_OAK15 || VX_M_TSENG16 >= VX_M_OAK15 || VX_M_V7 >= VX_M_OAK15 || VX_M_OAK16 <= VX_M_OAK15 || VX_M_WD16 <= VX_M_OAK15
+  %error "vx_svga_setmode takes the tags from OAK15 up as the SC11487's"
+%endif
 
 ; =============================================================================
 ; PER-CHIP BANK WRITERS (both kern_big and kern_mega)
@@ -458,105 +461,71 @@ vxp_leave:
     ret
 
 ; vx_svga_setmode - enter the chosen native SVGA mode in [vx_tab+VXS_MODE]
-;                   and arm the chip's banking state.
+;                   and arm the chip's banking state. The tag is one of
+;                   svgaprob.inc's vx_mtag (a VXT entry's) or S3's 01h..03h.
+; clobbers: ax, bx, cx, dx, si (vx_prim gives every register back)
 vx_svga_setmode:
     mov bx, [vx_tab+VXS_MODE]
     mov ah, bh                  ; AH = method tag, BL = mode number
-    cmp ah, VX_M_INT10
-    je .m_int10
     cmp ah, 0x04
-    jb .m_vbe                   ; 01h..03h: S3 4F02h mode (0101h..0301h)
-    cmp ah, VX_M_TSENG15
-    je .m_ts15
-    cmp ah, VX_M_TSENG16
-    je .m_ts16
-    cmp ah, VX_M_V7
-    je .m_v7
-    cmp ah, VX_M_OAK15
-    je .m_oak15
-    cmp ah, VX_M_OAK16
-    je .m_oak16
-    cmp ah, VX_M_WD16
-    je .m_wd16
-.m_int10:
-    xor ah, ah
+    jae .m_tag
+    or ah, ah
+    jz .m_int10
+    mov ax, VBE_SET             ; 01h..03h: S3 4F02h mode (0101h..0301h)
+    jmp short .m_call
+.m_tag:
+    cmp ah, VX_M_OAK15          ; 30h and up (OAK15, OAK16, WD16) are AH=00h
+    jb .m_lo                    ; and the SC11487 command: OAK15's 80h,
+    mov al, 0x80                ; OAK16's and WD16's C0h
+    je .m_dac
+    mov al, 0xC0
+.m_dac:                         ; AH=00h, then the SC11487 into HiColor
+    push ax
+    mov ah, 0
     mov al, bl
+    call vx_int10
+    pop ax
+    call vx_dac_cmd
+    jmp short .post
+.m_lo:
+    cmp ah, VX_M_V7
+    jne .m_ts
+    xor bh, bh
+    mov ax, 0x6F05
+    jmp short .m_call
+.m_ts:                          ; TSENG15 and TSENG16: 10F0h, and 16bpp's
+    mov ax, 0x10F0              ; 10F2h BL = 02h after it
+    call vx_int10
+    cmp byte [vx_tab+VXS_MODE+1], VX_M_TSENG16
+    jne .post
+    mov ax, 0x10F2
+    mov bl, 0x02
+.m_call:
+    call vx_int10
+    jmp short .post
+.m_int10:
+    mov al, bl                  ; (AH = 0)
     call vx_int10
     cmp byte [vx_depth], 8      ; back to 8bpp on an OTI-077 or WD90C30/31:
     jne .post                   ; the SC11487 out of HiColor, which AH=00h
     call vxp_leave              ; leaves armed (vid_cga_equip's VX_LEAVE has
-    jmp short .post             ; done it already on the kernel's path). Not
+                                ; done it already on the kernel's path). Not
                                 ; at 15bpp: a WD90C3x BIOS arms its own 62h/63h
-.m_vbe:
-    mov ax, VBE_SET
-    call vx_int10
-    jmp short .post
-.m_ts15:
-    mov ax, 0x10F0
-    call vx_int10
-    jmp short .post
-.m_ts16:
-    mov ax, 0x10F0
-    call vx_int10
-    mov ax, 0x10F2
-    mov bl, 0x02
-    call vx_int10
-    jmp short .post
-.m_v7:
-    xor bh, bh
-    mov ax, 0x6F05
-    call vx_int10
-    jmp short .post
-.m_oak15:
-    xor ah, ah
-    mov al, bl
-    call vx_int10
-    mov al, 0x80
-    call vx_dac_cmd
-    jmp short .post
-.m_oak16:
-    xor ah, ah
-    mov al, bl
-    call vx_int10
-    mov al, 0xC0
-    call vx_dac_cmd
-    jmp short .post
-.m_wd16:
-    xor ah, ah
-    mov al, bl
-    call vx_int10
-    mov al, 0xC0
-    call vx_dac_cmd
-
 .post:
     ; Refresh CRTC port (3D4h / 3B4h) in case the mode set changed 3C2h.0
-    mov dx, 0x03CC
-    in al, dx
-    mov word [vx_crtp], 0x03D4
-    test al, 1
-    jnz .col
-    mov byte [vx_crtp], 0xB4
-.col:
-    mov al, [vx_chip]
-    cmp al, VX_CH_CIRRUS
-    je .p_cirrus
-    cmp al, VX_CH_TRIDENT
-    je .p_trident
-    cmp al, VX_CH_S3
-    je .p_s3
-    cmp al, VX_CH_TSENG
-    je .p_tseng
-    cmp al, VX_CH_PARADISE
-    je .p_wd
-    cmp al, VX_CH_OAK
-    je .p_oak
-    cmp al, VX_CH_ATI
-    je .p_ati
-    cmp al, VX_CH_V7
-    je .p_v7
-    jmp .pdone
+    call vx_get_crtp
+    mov bl, [vx_chip]           ; (1..10: a native chip)
+    mov bh, 0
+    shl bx, 1
+    call [bx+vx_postjt-2]       ; the chip's own steps after the mode set
+.pdone:
+    mov word [vx_win], 0xFFFF
+    mov byte [vx_cursaved], 0
+    xor dx, dx
+    jmp vx_setwin               ; arm bank 0 immediately
 
-.p_cirrus:
+; each chip's steps after its mode set, through vx_postjt (vx_svga_setmode)
+vx_post_cl:
     mov dx, VX_SR_IX
     mov ax, VX_SR_UNLK
     out dx, ax
@@ -577,9 +546,9 @@ vx_svga_setmode:
     mov ah, 2                   ; 16KB units: bank << 2
 .cl_bsh:
     mov [vx_bsh], ah
-    jmp .pdone
+    ret
 
-.p_trident:
+vx_post_tv:
     mov dx, [vx_crtp]           ; CR1E bit 7: >256KB scanout
     mov al, 0x1E
     out dx, al
@@ -588,7 +557,7 @@ vx_svga_setmode:
     or al, 0x80
     out dx, al
     cmp byte [vx_sub], 1
-    jne .pdone
+    jne vx_post_no
     mov dx, VX_GDC_IX           ; 8900CL/D & TGUI: enable 3D8h, single bank
     mov al, VX_GR_TCTL
     out dx, al
@@ -597,9 +566,9 @@ vx_svga_setmode:
     and al, 0xFE
     or al, 0x04
     out dx, al
-    jmp short .pdone
+    ret
 
-.p_s3:
+vx_post_s3:
     mov dx, [vx_crtp]
     mov ax, 0x4838
     out dx, ax
@@ -611,9 +580,9 @@ vx_svga_setmode:
     in al, dx
     or al, 0x01
     out dx, al
-    jmp short .pdone
+    ret
 
-.p_tseng:
+vx_post_ts:
     mov dx, 0x03BF              ; Tseng KEY
     mov al, 0x03
     out dx, al
@@ -624,9 +593,9 @@ vx_svga_setmode:
     mov dx, 0x03BF              ; and 3BFh back to the kernel's 01h (no
     mov al, 0x01                ; Hercules page 1 at B8000h); 3CDh/3CBh
     out dx, al                  ; bank without the KEY
-    jmp short .pdone
+    ret
 
-.p_wd:
+vx_post_wd:
     mov dx, VX_GDC_IX
     mov ax, 0x050F              ; PR5 unlock
     out dx, ax
@@ -636,9 +605,9 @@ vx_svga_setmode:
     in al, dx
     and al, 0xF7
     out dx, al
-    jmp short .pdone
+    ret
 
-.p_oak:
+vx_post_oak:
     mov dx, 0x03DE              ; clear OTI 0Eh bit 7 (prevents bank-0 reset
     mov al, 0x0E                ; on svga_recalctimings in 86Box vid_oak_oti.c)
     out dx, al
@@ -646,9 +615,9 @@ vx_svga_setmode:
     in al, dx
     and al, 0x7F
     out dx, al
-    jmp short .pdone
+    ret
 
-.p_ati:
+vx_post_ati:
     mov dx, [vx_atiport]        ; clear BEh bit 3 (single-bank mode)
     mov al, 0xBE
     out dx, al
@@ -656,9 +625,9 @@ vx_svga_setmode:
     in al, dx
     and al, 0xF7
     out dx, al
-    jmp short .pdone
+    ret
 
-.p_v7:
+vx_post_v7:
     mov dx, VX_SR_IX
     mov ax, 0xEA06              ; unlock extended sequencer
     out dx, ax
@@ -668,12 +637,23 @@ vx_svga_setmode:
     in al, dx
     or al, 0x40
     out dx, al
+vx_post_no:
+    ret
 
-.pdone:
-    mov word [vx_win], 0xFFFF
-    mov byte [vx_cursaved], 0
-    xor dx, dx
-    call vx_setwin              ; arm bank 0 immediately
+
+vx_postjt:  dw vx_post_cl, vx_post_tv, vx_post_s3, vx_post_ts, vx_post_no
+            dw vx_post_wd, vx_post_oak, vx_post_ati, vx_post_v7, vx_post_no
+
+; vx_get_crtp - the CRTC's index port from Miscellaneous Output bit 0 into
+; [vx_crtp]: 3D4h (colour) or 3B4h. Clobbers AL, DX
+vx_get_crtp:
+    mov dx, 0x03CC
+    in al, dx
+    mov word [vx_crtp], 0x03D4
+    test al, 1
+    jnz .col
+    mov byte [vx_crtp], 0xB4
+.col:
     ret
 
 ; --- NUL-terminated chip names for VXV_INFO (CL=0FFh, AX=0 -> DI=name) ------

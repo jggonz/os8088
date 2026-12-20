@@ -54,10 +54,12 @@ CPB_FMAX  equ 4096              ; nothing ovl_sc_load reads is this big (26.8.6)
 %endif
 
 section .modcb
-cp_bk_seg:  resw 1              ; a CHECKED backup waiting for the system disk,
-                                ; its claim (MEM_K_SC, pinned); 0 = none. Zero
-                                ; at every load: the image's bss is the tail
-cp_bk_len:  resw 1              ; ...and its length in bytes
+cp_bk_len:  resw 1              ; a CHECKED backup's length in bytes...
+cp_bk_seg:  resw 1              ; ...and the claim holding it, waiting for the
+                                ; system disk (MEM_K_SC, pinned); 0 = none.
+                                ; Zero at every load: the image's bss is the
+                                ; tail. IN THIS ORDER: cp_bk_sys loads both
+                                ; with one `les`
 section .modu
 
 %ifdef CPNOBAK
@@ -122,11 +124,10 @@ cp_bak_paint:
                                 ; ...and falls into the note line
 ; cp_bak_note - 'Insert system disk, Restore' while a restore waits, else
 ; nothing: one opaque run and its tail (cp_drv_line), so a change writes each
-; pixel once. in: DI/BP = the pane origin. Registers kept (cp_drv_line's).
+; pixel once. in: DI/BP = the pane origin. out: AX, DX, SI spent, DI/BP kept
+; (cp_drv_line's) - every caller banks: the page procs' cp_item_paint and
+; cp_item_click, and cp_bk_done's kentm_bp
 cp_bak_note:
-    push si
-    push ax
-    push dx
     xor si, si
     cmp word [cs:cp_bk_seg], 0
     je .draw
@@ -134,29 +135,17 @@ cp_bak_note:
 .draw:
     lea dx, [bp+CPB_NOTEY]
     mov ax, CP_PMX
-    call cp_drv_line
-    pop dx
-    pop ax
-    pop si
-    ret
+    jmp cp_drv_line
 
 ; cp_bak_ctls - the two buttons (CP_I_CTLS: a press redraws only its own,
-; through cp_dnbtn's [cp_only] filter). Each is the shared button tail's
-; (cp_btfill: OS88UI_FILL, the pressed look, kretm_bp)
+; through cp_dnbtn's [cp_only] filter). Each is a CPBTN (cp_btni: the shared
+; button tail, cp_btfill - OS88UI_FILL, the pressed look, kretm_bp)
 cp_bak_ctls:
     call cp_bak_b0              ; Back Up..., then FALLS INTO Restore...
 cp_bak_b1:
-    call kentm_bp
-    CPKRECT CPB_B1X, CPB_BTY, CPB_B1X + CPB_BTW - 1, CPB_BTY + CPB_BTH - 1
-    CPSTAGE cp_s_bkres
-    mov al, CPB_CRES
-    jmp cp_btfill
+    CPBTN CPB_B1X, CPB_BTY, CPB_B1X + CPB_BTW - 1, CPB_BTY + CPB_BTH - 1, cp_s_bkres, CPB_CRES
 cp_bak_b0:
-    call kentm_bp
-    CPKRECT CPB_B0X, CPB_BTY, CPB_B0X + CPB_BTW - 1, CPB_BTY + CPB_BTH - 1
-    CPSTAGE cp_s_bkbak
-    mov al, CPB_CBAK
-    jmp cp_btfill
+    CPBTN CPB_B0X, CPB_BTY, CPB_B0X + CPB_BTW - 1, CPB_BTY + CPB_BTH - 1, cp_s_bkbak, CPB_CBAK
 
 ; -----------------------------------------------------------------------------
 ; cp_bak_click - a press, a drag or a release on the Backup page (13.8.3)
@@ -169,25 +158,22 @@ cp_bak_b0:
 ; is held for the system disk, writes that instead (cp_bk_sys).
 ; -----------------------------------------------------------------------------
 cp_bak_click:
-    cmp dx, CPB_BTY
-    jl .out
-    cmp dx, CPB_BTY + CPB_BTH - 1
-    jg .out
+    sub dx, CPB_BTY             ; each band as one UNSIGNED compare: the
+    cmp dx, CPB_BTH             ; signed pair's range exactly, a point left
+    jae .out                    ; of or above it wrapping high
     mov al, CPB_CBAK
-    cmp cx, CPB_B0X
-    jl .out
-    cmp cx, CPB_B0X + CPB_BTW - 1
-    jle .hit
+    sub cx, CPB_B0X
+    cmp cx, CPB_BTW
+    jb .hit
     inc ax                      ; CPB_CRES
-    cmp cx, CPB_B1X
-    jl .out
-    cmp cx, CPB_B1X + CPB_BTW - 1
-    jg .out
+    sub cx, CPB_B1X - CPB_B0X
+    cmp cx, CPB_BTW
+    jae .out
 .hit:
     call cp_ctl
     jc .out                     ; probing: report the id and do nothing
     and al, 1                   ; AL = fdlg's mode: 1 Save for Back Up...,
-    call cp_bk_act              ; 0 Open for Restore...
+    call cp_bk_act              ; 0 Open for Restore... (ZF = AL = 0)
     jc .out                     ; a dialog: its answer draws the line
     jmp cp_bak_note             ; ...else the line says whether it waits
 .out:
@@ -199,46 +185,87 @@ cp_bak_click:
 ; out: 0 / 1: CF = 1 a dialog opened (or none could), CF = 0 a held backup
 ;      was written or still waits - the status line is the page's to draw
 ;      again; 2: AL = 1 a checked backup waits for the system disk, else 0
+;      (AH and the flags are nobody's: cpwb_note reads AL alone)
 ; -----------------------------------------------------------------------------
 cp_bk_gate:
     cmp al, 2
     jb .act
-    mov al, 0
-    cmp word [cs:cp_bk_seg], 0
-    je .r
-    inc ax
-.r:
+    cmp word [cs:cp_bk_seg], 1  ; CF = 1: none held
+    sbb al, al                  ; FFh none, 0 held...
+    inc ax                      ; ...so AL = 0 none, 1 held
     ret
 .act:
     xor al, 1                   ; AL = fdlg's mode: 1 Save, 0 Open
     ; fall into cp_bk_act
 
-; cp_bk_act - a button's release, either face: AL = fdlg's mode. Restore...
-; while a checked backup is held writes it (cp_bk_sys, CF = 0); anything else
-; opens the dialog (CF = 1, opened or not: its answer draws what changes)
+; cp_bk_act - a button's release, either face: AL = fdlg's mode, ZF = 1 when
+; it is 0 (both ways in make it with the AND or XOR that wrote AL). Restore...
+; while a checked backup is held writes it (cp_bk_sys, just below, CF = 0);
+; anything else opens the dialog (CF = 1, opened or not: its answer draws
+; what changes)
 cp_bk_act:
-    or al, al
     jnz .dlg
     cmp word [cs:cp_bk_seg], 0
-    je .dlg
-    call cp_bk_sys              ; the held backup, onto the system disk now
-    clc
-    ret
+    jne cp_bk_sys               ; the held backup, onto the system disk now
 .dlg:
-    push ax
-    CPXC cp_live                ; DI = the panel's record (AL spent)
-    pop ax
-    jc .out
-    mov bx, [di+I_WIN]
     xor si, si                  ; Open: no default name
     or al, al
     jz .go
     CPSTAGE cp_s_bkname         ; Save: SETTINGS.CFG, seeded by fdlg_open
 .go:
-    mov di, cpf_cp_ondrag       ; the panel's own drag edge, a COLD offset:
-    CPXC fdlg_open_x            ; modc_e_ondrag's head brings the answer to
-.out:                           ; cp_bk_done (one already up: nothing)
-    stc
+    call cp_fdlg                ; modc_e_ondrag's head brings the answer to
+    stc                         ; cp_bk_done (one already up: nothing)
+    ret
+
+; -----------------------------------------------------------------------------
+; cp_bk_sys - the held backup over SYSTEM.CFG on the system disk, and restart
+; in:  [cp_bk_seg] / [cp_bk_len] a checked file; lock held
+; out: CF = 0 (cp_bk_act's answer); it says what happened. Clobbers AX, BX,
+;      CX, DX, SI
+;
+; The save's own route (cpc_save, SPEC.md 51.5.1): the BOOT volume, mounted
+; and known by KERNEL.SYS, and dskw_write_sys - with the user's volume put
+; back after it either way (51.5.2). No system disk there - one floppy drive,
+; the backup still in it - keeps the file held, and the note line says to put
+; the system disk back and press Restore. A write that failed keeps it too:
+; a write-protected system disk can be fixed and tried again.
+;
+; The boot sector's Cylinder byte (cpc_fdbs, SPEC.md 31.14) is not written:
+; either of its two copies alone is safe, and the next Floppy page change
+; that is saved puts it back in step.
+;
+; On success the restart is POSTED with AL = 1, NO FLUSH: the panel's close
+; would otherwise write the live settings straight back over the restored
+; ones (SPEC.md 20.10). The held claim is dropped first; the restart frees
+; everything anyway, and this keeps the panel honest if it does not come.
+; -----------------------------------------------------------------------------
+cp_bk_sys:
+    push es
+    call cpc_sysv               ; the boot volume, banked, mounted and
+    jc .nosys                   ; holding KERNEL.SYS: the disk is ours (51.5.1)
+    les cx, [cs:cp_bk_len]      ; ES:0, CX = the held file (the claim word
+    xor bx, bx                  ; follows the length: .modcb above)
+    xor dx, dx
+    CPSTAGE cpc_cfgname         ; (cp_stage keeps ES:BX, CX and DX)
+    call COLD_SEG:dwf_dskw_write_sys
+    call COLD_SEG:drvf_drv_vol_back ; CF and AX kept
+    jc .ferr
+    call cp_bk_drop
+    mov al, 1                   ; restart, and touch no disk on the way
+    KDOOR ui_reboot_post
+    mov si, cp_s_bkdone         ; 'Restored: restarting'
+    jmp short .say
+.nosys:
+    call COLD_SEG:drvf_drv_vol_back
+    mov si, cp_s_bksys          ; 'Insert the system disk'
+.say:
+    call sc_m_say
+    jmp short .out
+.ferr:
+    call cp_bk_ferr
+.out:
+    pop es
+    clc                         ; cp_bk_act's answer: no dialog opened
     ret
 
 ; -----------------------------------------------------------------------------
@@ -256,12 +283,7 @@ cp_bk_done:
     jz .restore
 
     ; --- Back Up: what the next close would write, under the chosen name ---
-    call cpc_pack               ; the live settings into the struct...
-    call cpc_ser                ; ...as records in cpc_buf: CX = the length
-    PUSH_CSDATA
-    pop es
-    mov bx, cpc_buf
-    call sc_m_ser               ; ES:BX, CX = the whole file, the shortcuts'
+    call cpc_comp               ; ES:BX, CX = the whole file, the shortcuts'
     jc .nomem                   ; trailer with it (SPEC.md 26.8.6)
     mov si, di                  ; the chosen name
     xor dx, dx
@@ -285,12 +307,11 @@ cp_bk_done:
     mov si, cp_s_bkbad          ; 'Not a settings backup'
     or dx, dx
     jnz .say
-    cmp cx, CFG_REC0 + 2        ; a signature, a generation and a terminator
-    jb .say
-    cmp cx, CPB_FMAX            ; ...and no bigger than a boot reads
-    jae .say
+    mov bx, cx                  ; BX = the size: a signature, a generation
+    lea ax, [bx - (CFG_REC0 + 2)] ; and a terminator, and no bigger than a
+    cmp ax, CPB_FMAX - (CFG_REC0 + 2) ; boot reads - one UNSIGNED compare,
+    jae .say                    ; a size under the floor wrapping high
     call cp_bk_drop             ; one held at a time: this is the newer pick
-    mov bx, cx                  ; BX = the size
     lea ax, [bx+1023]
     mov cl, 10
     shr ax, cl                  ; AX = the KB it needs
@@ -311,8 +332,10 @@ cp_bk_done:
     jc .rfail
     call cp_bk_valid            ; CF = 1: not a SYSTEM.CFG this kernel reads
     jc .rbad
-    CSDO mov [CSEG cp_bk_seg], dx   ; HELD: from here cp_bk_sys owns it
-    CSDO mov [CSEG cp_bk_len], ax
+    CSDO_ON                     ; HELD: from here cp_bk_sys owns it
+    mov [CSEG cp_bk_seg], dx
+    mov [CSEG cp_bk_len], ax
+    CSDO_OFF
     call cp_bk_sys              ; restarts, or says what it waits for
     jmp short .out
 .rbad:
@@ -324,42 +347,28 @@ cp_bk_done:
 .rfree:
     xor ax, ax                  ; the claim back (DX)
     call sc_m_mem
-.out:
-    pop bx                      ; the window: the status line again, on
-    call cp_bk_show             ; whichever face - a new pick dropped what
-    pop es                      ; was held, a checked one may be held now
-    jmp kretf_bp
-
-; cp_bk_show - the line that says whether a restore waits, drawn again: the
-; compact page's (cp_bak_note at the pane) or the wide one's (CWV_BAK).
-; in: BX = the panel's window. out: DI and BP kept (AX and DX are cp_origin's)
-cp_bk_show:
-    push di
-    push bp
-    cmp byte [cs:cp_wide], 0
-    je .c
-    mov bp, CWV_BAK
+.out:                           ; THE STATUS LINE AGAIN, on whichever face
+    pop bx                      ; - a new pick dropped what was held, a
+    cmp byte [cs:cp_wide], 0    ; checked one may be held now. BX = the
+    je .c                       ; window; kretf_bp puts back all it spends
+    mov bp, CWV_BAK             ; the wide page's (cpw_bak_ev)...
     call far [CPWFP]
     jmp short .r
 .c:
-    call cp_origin              ; DI/BP = the content origin...
-    add di, CP_RX               ; ...and the pane's
+    call cp_origin              ; ...or the compact one's: DI/BP = the
+    add di, CP_RX               ; content origin, then the pane's
     call cp_bak_note
 .r:
-    pop bp
-    pop di
-    ret
+    pop es
+    jmp kretf_bp
 
-; cp_bk_ferr - say FERR_* AX in the file manager's own words (osapi_ferr_text:
-; 'No disk', 'Write protected', 'Disk full', ...). Clobbers SI.
+; cp_bk_ferr - say FERR_* AX in the file manager's own words ('No disk',
+; 'Write protected', 'Disk full', ...): OSAPI_FERR_TEXT's own body through
+; the rare door, which hands back KERNEL_SEG:SI - the unsigned bound and
+; FERR_IO for an unknown code included. Clobbers SI and ES (every caller's
+; next stop puts ES back: cp_bk_done's and cp_bk_sys's `.out`)
 cp_bk_ferr:
-    mov si, ax                  ; osapi_ferr_text's lookup, inline as
-    cmp si, FM_NERR             ; compress.inc's cmz_jsayx has it: UNSIGNED,
-    jb .k                       ; and an unknown code is still a disk problem
-    mov si, FERR_IO
-.k:
-    add si, si
-    mov si, [fm_errtab+si]      ; the kernel's own words, through DS
+    KDOOR osapi_ferr_text       ; ES:SI = the text, ES = KERNEL_SEG = DS
     jmp cp_toast
 
 ; -----------------------------------------------------------------------------
@@ -382,14 +391,22 @@ cp_bk_valid:
     xchg dx, ax                 ; DX = the length, the only bound
     cld
     xor di, di
-    mov si, cpc_sig             ; the signature, against the image's copy
-    mov cx, CFG_SIGN
-.sig:
-    mov al, [cs:si]
-    scasb                       ; ES:DI, which is the claim
-    jne .bad
-    inc si
-    loop .sig                   ; CX = 0 from here: CH stays 0 below
+    mov si, cpc_sig             ; the signature, against the image's copy:
+    mov cx, CFG_SIGN            ; ONE `repe cmpsb` with DS the image's for
+%ifdef KERN_MEGA                ; it (cpc_deser's shape), ES:DI the claim
+    CSDO_ON
+%else
+    push ds
+    PUSH_CSDATA
+    pop ds
+%endif
+    repe cmpsb
+%ifdef KERN_MEGA
+    CSDO_OFF
+%else
+    pop ds                      ; (no `pop` writes a flag)
+%endif
+    jne .bad                    ; CX = 0 from here: CH stays 0 below
     cmp word [es:CFG_GEN], CFG_GEN_V
     jne .bad
     mov si, CFG_REC0            ; SI = the next record
@@ -415,13 +432,13 @@ cp_bk_valid:
     sub di, 4                   ; boot's reader does (SPEC.md 26.8.6)
     cmp word [es:di], 'SC'
     jne .bad
-    cmp byte [es:di+2], SC_VER
-    jne .bad
     xchg bx, ax                 ; BX = where the settings end
-    mov al, [es:di+3]
-    cmp al, SC_MAX
+    mov ax, [es:di+2]           ; AL = the ver, AH = the rows
+    cmp al, SC_VER
+    jne .bad
+    cmp ah, SC_MAX
     ja .bad
-    mov ah, SC_REC
+    mov al, SC_REC
     mul ah                      ; AX = the rows' bytes (15 x 128 at most)
     add ax, DESK_SC0            ; ...and the placed cells'
     sub di, ax                  ; DI = where the rows start
@@ -435,71 +452,17 @@ cp_bk_valid:
     pop ax
     ret
 
-; -----------------------------------------------------------------------------
-; cp_bk_sys - the held backup over SYSTEM.CFG on the system disk, and restart
-; in:  [cp_bk_seg] / [cp_bk_len] a checked file; lock held
-; out: nothing; it says what happened. Clobbers AX, BX, CX, DX, SI
-;
-; The save's own route (cpc_save, SPEC.md 51.5.1): the BOOT volume, mounted
-; and known by KERNEL.SYS, and dskw_write_sys - with the user's volume put
-; back after it either way (51.5.2). No system disk there - one floppy drive,
-; the backup still in it - keeps the file held, and the note line says to put
-; the system disk back and press Restore. A write that failed keeps it too:
-; a write-protected system disk can be fixed and tried again.
-;
-; The boot sector's Cylinder byte (cpc_fdbs, SPEC.md 31.14) is not written:
-; either of its two copies alone is safe, and the next Floppy page change
-; that is saved puts it back in step.
-;
-; On success the restart is POSTED with AL = 1, NO FLUSH: the panel's close
-; would otherwise write the live settings straight back over the restored
-; ones (SPEC.md 20.10). The held claim is dropped first; the restart frees
-; everything anyway, and this keeps the panel honest if it does not come.
-; -----------------------------------------------------------------------------
-cp_bk_sys:
-    push es
-    call COLD_SEG:drvf_drv_vol_bank
-    call COLD_SEG:drvf_drv_mounted
-    jc .nosys
-    CPSTAGE cpc_sysname         ; KERNEL.SYS: the disk is ours (51.5.1)
-    call COLD_SEG:dwf_dskw_stat
-    jc .nosys
-    mov es, [cs:cp_bk_seg]
-    xor bx, bx
-    mov cx, [cs:cp_bk_len]
-    xor dx, dx
-    CPSTAGE cpc_cfgname         ; (cp_stage keeps ES:BX, CX and DX)
-    call COLD_SEG:dwf_dskw_write_sys
-    call COLD_SEG:drvf_drv_vol_back ; CF and AX kept
-    jc .ferr
-    call cp_bk_drop
-    mov al, 1                   ; restart, and touch no disk on the way
-    KDOOR ui_reboot_post
-    mov si, cp_s_bkdone         ; 'Restored: restarting'
-    call sc_m_say
-    jmp short .out
-.nosys:
-    call COLD_SEG:drvf_drv_vol_back
-    mov si, cp_s_bksys          ; 'Insert the system disk'
-    call sc_m_say
-    jmp short .out
-.ferr:
-    call cp_bk_ferr
-.out:
-    pop es
-    ret
-
 ; cp_bk_drop - give a held backup's claim back, if there is one. Called from
 ; cp_flush_close_x, so a panel closed while a restore waits leaks nothing.
 ; Every register kept.
 cp_bk_drop:
     push ax
     push dx
-    mov dx, [cs:cp_bk_seg]
+    xor ax, ax                  ; the word read and cleared in one (it is
+    CSDO xchg ax, [CSEG cp_bk_seg] ; 0 already when nothing is held)
+    xchg dx, ax                 ; DX = the claim, AX = 0: sc_m_mem frees DX
     or dx, dx
     jz .out
-    CSDO mov word [CSEG cp_bk_seg], 0
-    xor ax, ax                  ; AX = 0: sc_m_mem frees DX
     call sc_m_mem
 .out:
     pop dx

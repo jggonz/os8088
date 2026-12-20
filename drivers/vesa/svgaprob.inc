@@ -11,30 +11,17 @@
 ; =============================================================================
 
 ; -----------------------------------------------------------------------------
-; vx_get_crtp - detect colour (3D4h) vs mono (3B4h) CRTC port into [vx_crtp]
-; clobbers: ax, dx
-; -----------------------------------------------------------------------------
-vx_get_crtp:
-    mov dx, 0x03CC
-    in al, dx
-    mov word [vx_crtp], 0x03D4
-    test al, 1
-    jnz .col
-    mov byte [vx_crtp], 0xB4
-.col:
-    ret
-
-; -----------------------------------------------------------------------------
 ; vx_ident - identify SVGA chip across all 9 families (+ Mach64GX on PKG_MEGA)
 ;            non-destructively in real mode, restoring every touched register.
 ; out: [vx_chip] = VX_CH_* (0 = unknown/plain VGA), [vx_sub] = sub-chip ID,
 ;      [vx_crtp] = 3D4h/3B4h, [vx_atiport] = ATI ext port (when ATI).
-; clobbers: ax, bx, cx, dx, si, di (preserves ES = DS)
+; clobbers: ax, bx, cx, dx, si, di, bp (preserves ES = DS)
 ; -----------------------------------------------------------------------------
 vx_ident:
     call vx_get_crtp
-    mov byte [vx_chip], 0
-    mov byte [vx_sub], 0
+    xor bp, bp                  ; BP = sub << 8 | chip, the answer so far:
+                                ; [vx_chip] and [vx_sub] get it as one word
+                                ; on the way out (they are adjacent)
 
     ; --- 1. Cirrus Logic GD54xx (SR06=12h unlock, CR27 in 88h..BCh) ---------
     mov dx, VX_SR_IX
@@ -66,8 +53,9 @@ vx_ident:
     jb .not_cl
     cmp bl, 0xBC
     ja .not_cl
-    mov byte [vx_chip], VX_CH_CIRRUS
-    mov [vx_sub], bl
+    mov bh, bl                  ; sub = CR27 & FCh
+    mov bl, VX_CH_CIRRUS
+    mov bp, bx
 .not_cl:
     mov dx, VX_SR_IX + 1
     mov al, cl
@@ -75,8 +63,8 @@ vx_ident:
     dec dx
     mov al, ch
     out dx, al
-    cmp byte [vx_chip], 0
-    jne .done_j
+    or bp, bp
+    jnz .ati_x                  ; (-> .done_j, in two short hops)
 
     ; --- 2. ATI 18800 / 28800 / Mach8 / Mach32 (ROM signature "761295520") ---
     push es
@@ -94,48 +82,45 @@ vx_ident:
     in al, dx
     cmp al, 0xD7
     je .not_ati
-    ; Validate chip revision char at C000:0043
+    ; Validate chip revision char at C000:0043: '1'/'2' 18800 (sub 0),
+    ; '4'/'5' 28800 / Mach8 (1), 'a'/'b' Mach32 (2) - each pair a window
+    ; of two, tested modulo 256
     mov al, [es:0x0043]
-    xor bl, bl                  ; sub 0 = 18800
-    cmp al, '1'
-    je .ati_ok
-    cmp al, '2'
-    je .ati_ok
-    inc bl                      ; sub 1 = 28800 / Mach8
-    cmp al, '4'
-    je .ati_ok
-    cmp al, '5'
-    je .ati_ok
-    inc bl                      ; sub 2 = Mach32
-    cmp al, 'a'
-    je .ati_ok
-    cmp al, 'b'
-    je .ati_ok
-    jmp short .not_ati
+    mov bh, 0
+    sub al, '1'
+    cmp al, 2
+    jb .ati_ok
+    inc bh
+    sub al, '4' - '1'
+    cmp al, 2
+    jb .ati_ok
+    inc bh
+    sub al, 'a' - '4'
+    cmp al, 2
+    jae .not_ati
 .ati_ok:
-    mov ax, [es:0x0010]         ; extended register port (validate; Olivetti MCA has "DE")
-    cmp ax, 0x01CE
-    je .ati_p
-    cmp ax, 0x01EC
-    je .ati_p
+    mov ax, [es:0x0010]         ; extended register port (validate; Olivetti
+    cmp ax, 0x01EC              ; MCA has "DE"): 1CEh, 1ECh or 2ECh, else
+    je .ati_p                   ; 1CEh
     cmp ax, 0x02EC
     je .ati_p
     mov ax, 0x01CE
 .ati_p:
     mov [vx_atiport], ax
-    mov byte [vx_chip], VX_CH_ATI
-    mov [vx_sub], bl
+    mov bl, VX_CH_ATI
+    mov bp, bx
 .not_ati:
     pop es
-    cmp byte [vx_chip], 0
-    jne .done_j
+    or bp, bp
+.ati_x:
+    jnz .done_j
 
     ; --- 3. Video 7 / Headland HT2xx (INT 10h AX=6F00h -> BX='V7' + SR06=EA) -
     mov ax, 0x6F00
     xor bx, bx
     call vx_int10
     cmp bx, 0x5637              ; 'V7'
-    jne .not_v7
+    jne .try_s3
     mov dx, VX_SR_IX
     in al, dx
     mov ch, al
@@ -161,16 +146,15 @@ vx_ident:
     inc dx
     in al, dx
     mov bl, al
-    mov byte [vx_chip], VX_CH_V7
-    mov byte [vx_sub], 0        ; GC205 / HT208 (1024i): up to 640x480x8
+    mov bp, VX_CH_V7            ; GC205 / HT208 (1024i): up to 640x480x8
     cmp bx, 0x7152
     jb .v7_rst
-    mov byte [vx_sub], 1        ; HT209 / VRAM II / Radius MCA: up to 1024x768x8
+    mov bp, 0x100 | VX_CH_V7    ; HT209 / VRAM II / Radius MCA: up to 1024x768x8
     cmp bh, 0x77
     jb .v7_rst
-    mov byte [vx_sub], 2        ; HT216 / HT216-32: up to 1024x768x8
+    mov bp, 0x200 | VX_CH_V7    ; HT216 / HT216-32: up to 1024x768x8
 .v7_rst:
-    mov dx, VX_SR_IX
+    dec dx                      ; 3C4h (both ways here are at 3C5h)
     mov al, 6
     out dx, al
     inc dx
@@ -183,43 +167,10 @@ vx_ident:
     dec dx
     mov al, ch
     out dx, al
-    cmp byte [vx_chip], 0
-    jne .done_j
-.not_v7:
-    jmp short .try_s3
-
+    or bp, bp
+    jz .try_s3
 .done_j:
-    ret
-
-.chk_ati_sig:                   ; ES:DI vs "761295520" (9 bytes); ZF=1 match
-    mov si, vx_ati_sig
-    mov cx, 9
-    cld
-    repe cmpsb
-    ret
-
-.s3_t35:                        ; DX = CRTC index port. ZF=1: CR35's bits 3..0
-    mov al, 0x35                ; took Fh and then 0; CR35 put back as found.
-    out dx, al                  ; Clobbers AX, SI
-    inc dx
-    in al, dx
-    mov ah, al                  ; AH = CR35 as found
-    or al, 0x0F
-    out dx, al
-    in al, dx
-    mov si, ax                  ; SI = as found : after Fh
-    mov al, ah
-    and al, 0xF0
-    out dx, al
-    in al, dx                   ; after 0
-    xor ax, si                  ; AL = the bits that followed both writes
-    xchg ax, si
-    mov al, ah
-    out dx, al                  ; CR35 as found
-    dec dx
-    mov ax, si
-    and al, 0x0F
-    cmp al, 0x0F
+    mov [vx_chip], bp           ; [vx_chip] and [vx_sub]
     ret
 
     ; --- 4. S3 86C911..Vision968 (CR38=48h, CR39=A5h, CR30 chip ID) ----------
@@ -254,11 +205,10 @@ vx_ident:
     out dx, al
     inc dx
     in al, dx
-    mov ah, al                  ; AH = CR2D
+    xchg ax, di                 ; DI = CR2D (in its low byte)
     dec dx
     ; Lock test: CR35 bits 3..0 take writes with CR38 = 48h and not with 00h
     ; (a VGA whose CRTC aliases 38h/30h/35h onto its own takes them both)
-    push ax
     call .s3_t35
     jne .s3_nolk
     mov ax, 0x0038
@@ -268,9 +218,7 @@ vx_ident:
 .s3_nolk:
     xor bl, bl                  ; no S3 lock: CR30 names no S3
 .s3_lkok:
-    pop ax
     ; Restore CR39, CR38, CR index
-    push ax
     mov al, 0x39
     mov ah, bh
     out dx, ax
@@ -279,40 +227,32 @@ vx_ident:
     out dx, ax
     mov al, ch
     out dx, al
-    pop ax                      ; AH = CR2D, BL = CR30
+    xchg ax, di                 ; AL = CR2D, BL = CR30
     ; Classify S3 CR30
-    cmp bl, 0x81                ; 86C911
-    je .s3_911
-    cmp bl, 0x82                ; 86C924
-    je .s3_911
+    mov bp, VX_CH_S3            ; sub 0: 86C911 / 86C924
+    cmp bl, 0x81
+    je .done_j
+    cmp bl, 0x82
+    je .done_j
+    mov bp, 0x100 | VX_CH_S3    ; sub 1: 86C928 / 801 / 805 / 928PCI
     cmp bl, 0x90
     jb .not_s3
-    cmp bl, 0xB0                ; 86C928 / 801 / 805 / 928PCI
-    jbe .s3_928
-    cmp bl, 0xC0                ; Vision864 (C0/C1)
-    je .s3_vis
+    cmp bl, 0xB0
+    jbe .done_j
+    mov bp, 0x200 | VX_CH_S3    ; sub 2: Vision864 (C0/C1), 964 (D0),
+    cmp bl, 0xC0                ; 868/968/Trio (E1 with CR2D = 88h or 89h)
+    je .done_j
     cmp bl, 0xC1
-    je .s3_vis
-    cmp bl, 0xD0                ; Vision964
-    je .s3_vis
-    cmp bl, 0xE1                ; Vision868/968/Trio
+    je .done_j
+    cmp bl, 0xD0
+    je .done_j
+    cmp bl, 0xE1
     jne .not_s3
-    cmp ah, 0x88                ; verify CR2D == 88h (or 89h Trio64V2)
-    je .s3_vis
-    cmp ah, 0x89
-    jne .not_s3
-.s3_vis:
-    mov byte [vx_sub], 2
-    jmp short .s3_hit
-.s3_928:
-    mov byte [vx_sub], 1
-    jmp short .s3_hit
-.s3_911:
-    mov byte [vx_sub], 0
-.s3_hit:
-    mov byte [vx_chip], VX_CH_S3
-    ret
+    and al, 0xFE                ; CR2D 88h or 89h
+    cmp al, 0x88
+    je .done_j
 .not_s3:
+    xor bp, bp
 
     ; --- 5. Paradise / WD90Cxx (GDC 0Fh=05h unlock, GDC 09h R/W, CR31..37) ---
     mov dx, VX_GDC_IX
@@ -360,66 +300,7 @@ vx_ident:
     out dx, al                  ; restore PR0A
     or bh, bh
     jnz .wd_rst
-    ; Matched Paradise/WD! Distinguish PVGA1A vs WD90C11 / 30 / 31 via CR31..37
-    mov byte [vx_chip], VX_CH_PARADISE
-    mov byte [vx_sub], 0        ; default PVGA1A
-    mov dx, [vx_crtp]
-    in al, dx
-    push ax                     ; save CRTC index
-    mov al, 0x29
-    out dx, al
-    inc dx
-    in al, dx
-    push ax                     ; save CR29
-    mov al, 0x85                ; unlock PR10..PR17
-    out dx, al
-    dec dx
-    mov al, 0x31
-    out dx, al
-    inc dx
-    in al, dx
-    cmp al, 'W'
-    jne .wd_cpop
-    dec dx
-    mov al, 0x32
-    out dx, al
-    inc dx
-    in al, dx
-    cmp al, 'D'
-    jne .wd_cpop
-    dec dx
-    mov al, 0x36
-    out dx, al
-    inc dx
-    in al, dx
-    mov bl, al
-    dec dx
-    mov al, 0x37
-    out dx, al
-    inc dx
-    in al, dx
-    mov bh, al                  ; BL:BH = '11', '30', or '31'
-    cmp bx, '11'
-    jne .wd_c30
-    mov byte [vx_sub], 1
-    jmp short .wd_cpop
-.wd_c30:
-    cmp bx, '30'                ; little-endian: BL='3', BH='0'
-    jne .wd_c31
-    mov byte [vx_sub], 2
-    jmp short .wd_cpop
-.wd_c31:
-    cmp bx, '31'                ; little-endian: BL='3', BH='1'
-    jne .wd_cpop
-    mov byte [vx_sub], 3
-.wd_cpop:
-    mov dx, [vx_crtp]
-    pop ax                      ; saved CR29
-    mov ah, al
-    mov al, 0x29
-    out dx, ax
-    pop ax                      ; saved CRTC index
-    out dx, al
+    call .wd_id                 ; Paradise/WD: which one (BP)
 .wd_rst:
     mov dx, VX_GDC_IX
     mov al, 0x0F
@@ -427,8 +308,8 @@ vx_ident:
     out dx, ax
     mov al, ch
     out dx, al
-    cmp byte [vx_chip], 0
-    jne .ret_ok
+    or bp, bp
+    jnz .oak_x                  ; (-> .ret_ok, in two short hops)
 
     ; --- 6. Oak OTI-037C / 067 / 077 (port 3DEh index+ID, 3DEh:11h R/W) ------
     mov dx, 0x03DE
@@ -460,30 +341,27 @@ vx_ident:
     out dx, al                  ; restore OTI[11h]
     or bh, bh
     jnz .oak_rst
-    mov byte [vx_chip], VX_CH_OAK
     mov al, bl
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1                   ; top 3 bits: 7 (echo)=037C, 2/4=067, 5=077
-    mov byte [vx_sub], 0
+    mov cl, 5
+    shr al, cl                  ; top 3 bits: 7 (echo)=037C, 2/4=067, 5=077
+    mov bp, VX_CH_OAK           ; sub 0: OTI-037C
     cmp al, 2
     je .oak67
     cmp al, 4
     je .oak67
     cmp al, 5
     jne .oak_rst
-    mov byte [vx_sub], 2        ; OTI-077
+    mov bp, 0x200 | VX_CH_OAK   ; OTI-077
     jmp short .oak_rst
 .oak67:
-    mov byte [vx_sub], 1        ; OTI-067
+    mov bp, 0x100 | VX_CH_OAK   ; OTI-067
 .oak_rst:
     mov dx, 0x03DE
     mov al, ch
     out dx, al
-    cmp byte [vx_chip], 0
-    jne .ret_ok
+    or bp, bp
+.oak_x:
+    jnz .ret_ok
 
     ; --- 7. Trident TVGA / TGUI (SR0B chip ID + SR0E bit-1 inversion) --------
     mov dx, VX_SR_IX
@@ -522,12 +400,12 @@ vx_ident:
     dec dx
     mov al, ah
     out dx, al
-    mov byte [vx_chip], VX_CH_TRIDENT
-    mov byte [vx_sub], 0        ; < 33h: SR0E banking (8900B/C, 9000B)
+    mov bp, VX_CH_TRIDENT       ; < 33h: SR0E banking (8900B/C, 9000B)
     cmp bl, 0x33
     jb .ret_ok
-    mov byte [vx_sub], 1        ; >= 33h: 3D8h port (8900CL/D, TGUI)
+    mov bp, 0x100 | VX_CH_TRIDENT ; >= 33h: 3D8h port (8900CL/D, TGUI)
 .ret_ok:
+    mov [vx_chip], bp           ; [vx_chip] and [vx_sub]
     ret
 .tv_rst:                        ; not a Trident: SR0B, then the index, as found
     pop bx                      ; BL = SR0B, BH = the index
@@ -569,7 +447,8 @@ vx_ident:
     test cl, 0x04               ; GR0C bit 2 always set on RTG310x
     jz .not_rt
     mov dx, [vx_crtp]
-    add dx, 2                   ; 3D6h (read bank)
+    inc dx                      ; 3D6h (read bank)
+    inc dx
     in al, dx
     mov cl, al
     inc dx                      ; 3D7h (write bank)
@@ -592,12 +471,11 @@ vx_ident:
     out dx, al                  ; restore 3D6h
     or bh, bh
     jnz .not_rt
-    mov byte [vx_chip], VX_CH_REALTEK
-    mov byte [vx_sub], 0
+    mov bp, VX_CH_REALTEK       ; sub 0: RTG3105
     cmp bl, 0x80
     jne .ret_ok
-    mov byte [vx_sub], 1        ; RTG3106
-    ret
+    mov bp, 0x100 | VX_CH_REALTEK ; RTG3106
+    jmp short .ret_ok
 .not_rt:
 
     ; --- 9. Tseng ET3000 / ET4000AX / ET4000W32 (3CDh R/W, then KEY) --------
@@ -630,13 +508,12 @@ vx_ident:
     mov dx, 0x03CB
     in al, dx
     mov bl, al                  ; saved 3CBh
-    xor bh, bh
     mov al, 0x11
     out dx, al
     in al, dx
     and al, 0x11
     xor al, 0x11
-    or bh, al
+    mov bh, al
     xor al, al
     out dx, al
     in al, dx
@@ -659,9 +536,8 @@ vx_ident:
     out dx, al
     cmp bl, 0xFF
     je .ts_not_w32
-    mov byte [vx_chip], VX_CH_TSENG
-    mov byte [vx_sub], 2        ; ET4000/W32 / i / p
-    jmp .ts_lock
+    mov bp, 0x200 | VX_CH_TSENG ; ET4000/W32 / i / p
+    jmp short .ts_lock
 .ts_not_w32:
     ; Check ET4000AX vs ET3000: CR33 low nibble R/W on ET4000AX, FFh on ET3000
     mov dx, [vx_crtp]
@@ -689,73 +565,150 @@ vx_ident:
     dec dx
     mov al, ch
     out dx, al
-    mov byte [vx_chip], VX_CH_TSENG
+    mov bp, 0x100 | VX_CH_TSENG ; ET4000AX (ISA / MCA)
     or bh, bh
-    jnz .ts_et3
-    mov byte [vx_sub], 1        ; ET4000AX (ISA / MCA)
-    jmp short .ts_lock
-.ts_et3:
+    jz .ts_lock
     ; Verify ET3000 via Attr 16h R/W so stray 3CDh cannot false-positive
     pushf
     cli                         ; one flip-flop: no ISR between index and data
-    mov dx, [vx_crtp]
-    add dx, 6                   ; 3DAh/3BAh resets Attr flip-flop
-    in al, dx
-    mov dx, 0x03C0
-    mov al, 0x36                ; 16h | 20h (keep display enabled)
-    out dx, al
+    call .ts_at16
     inc dx
     in al, dx
     mov cl, al                  ; saved Attr 16h
-    mov dx, [vx_crtp]
-    add dx, 6
-    in al, dx
-    mov dx, 0x03C0
-    mov al, 0x36
-    out dx, al
+    call .ts_at16
     mov al, 0x10
     out dx, al
-    mov dx, [vx_crtp]
-    add dx, 6
-    in al, dx
-    mov dx, 0x03C0
-    mov al, 0x36
-    out dx, al
+    call .ts_at16
     inc dx
     in al, dx
     and al, 0x10
     mov bh, al                  ; must be 10h
-    mov dx, [vx_crtp]
-    add dx, 6
-    in al, dx
-    mov dx, 0x03C0
-    mov al, 0x36
-    out dx, al
+    call .ts_at16
     mov al, cl
     out dx, al                  ; restore Attr 16h
     popf
+    mov bp, VX_CH_TSENG         ; ET3000 (sub 0)
     cmp bh, 0x10
-    je .ts_et3_ok
-    mov byte [vx_chip], 0       ; not ET3000
-    jmp short .ts_lock
-.ts_et3_ok:
-    mov byte [vx_sub], 0        ; ET3000
+    je .ts_lock
+    xor bp, bp                  ; not ET3000
 .ts_lock:
     mov dx, 0x03BF              ; 3BFh as the kernel keeps it: 01h, the
     mov al, 0x01                ; Hercules' page 1 off B8000h (vidsel.inc)
     out dx, al
-    ret
-.not_ts:
-
 %ifdef PKG_MEGA
+    jmp short .out
+.not_ts:
     ; --- 10. ATI Mach64GX (VBE direct bank on kern_mega, SPEC.md 120.20) -----
     mov dx, 0x6EEC
     in al, dx
     cmp al, 0xD7
-    jne .none
-    mov byte [vx_chip], VX_CH_MACH64
+    jne .out
+    mov bp, VX_CH_MACH64
+%else
+.not_ts:
 %endif
-.none:
+.out:
+    mov [vx_chip], bp           ; [vx_chip] and [vx_sub]
+    ret
+
+.wd_id:                         ; Matched Paradise/WD! Distinguish PVGA1A vs
+                                ; WD90C11 / 30 / 31 via CR31..37 (BP)
+    mov bp, VX_CH_PARADISE      ; sub 0: PVGA1A
+    mov dx, [vx_crtp]
+    in al, dx
+    push ax                     ; save CRTC index
+    mov al, 0x29
+    out dx, al
+    inc dx
+    in al, dx
+    push ax                     ; save CR29
+    mov al, 0x85                ; unlock PR10..PR17
+    out dx, al
+    dec dx
+    mov al, 0x31
+    out dx, al
+    inc dx
+    in al, dx
+    cmp al, 'W'
+    jne .wd_cpop
+    dec dx
+    mov al, 0x32
+    out dx, al
+    inc dx
+    in al, dx
+    cmp al, 'D'
+    jne .wd_cpop
+    dec dx
+    mov al, 0x36
+    out dx, al
+    inc dx
+    in al, dx
+    mov bl, al
+    dec dx
+    mov al, 0x37
+    out dx, al
+    inc dx
+    in al, dx
+    mov bh, al                  ; BL:BH = '11', '30', or '31'
+    mov ax, 0x100 | VX_CH_PARADISE
+    cmp bx, '11'                ; sub 1: WD90C11
+    je .wd_sub
+    inc ah
+    cmp bx, '30'                ; sub 2: WD90C30 (little-endian: BL='3')
+    je .wd_sub
+    inc ah
+    cmp bx, '31'                ; sub 3: WD90C31
+    jne .wd_cpop
+.wd_sub:
+    mov bp, ax
+.wd_cpop:
+    dec dx                      ; (the CRTC index port: every way here is at
+    pop ax                      ; its data port) - saved CR29
+    mov ah, al
+    mov al, 0x29
+    out dx, ax
+    pop ax                      ; saved CRTC index
+    out dx, al
+    ret
+
+.ts_at16:                       ; the Attr flip-flop reset (3DAh/3BAh read),
+    mov dx, [vx_crtp]           ; then 3C0h = 36h: index 16h, display on.
+    add dx, 6                   ; Out: DX = 3C0h
+    in al, dx
+    mov dx, 0x03C0
+    mov al, 0x36
+    out dx, al
+    ret
+
+.chk_ati_sig:                   ; ES:DI vs "761295520" (9 bytes); ZF=1 match
+    mov si, vx_ati_sig
+    mov cx, 9
+    cld
+    repe cmpsb
+    ret
+
+.s3_t35:                        ; DX = CRTC index port. ZF=1: CR35's bits 3..0
+    mov al, 0x35                ; took Fh and then 0; CR35 put back as found.
+    out dx, al                  ; Clobbers AX, SI
+    inc dx
+    in al, dx
+    mov ah, al                  ; AH = CR35 as found
+    or al, 0x0F
+    out dx, al
+    in al, dx
+    mov si, ax                  ; SI = as found : after Fh
+    mov al, ah
+    and al, 0xF0
+    out dx, al
+    in al, dx                   ; after 0
+    xor ax, si                  ; AL = the bits that followed both writes
+    xchg ax, si
+    mov al, ah
+    out dx, al                  ; CR35 as found
+    dec dx
+    mov ax, si
+    and al, 0x0F
+    cmp al, 0x0F
     ret
 
 vx_ati_sig: db '761295520'
@@ -797,13 +750,8 @@ vx_dac_probe:
     mov al, bl
     out dx, al                  ; restore original PEL mask
     popf
-    or bh, bh
-    jz .plain
-    clc                         ; PEL mask untouched -> HiColor RAMDAC!
-    ret
-.plain:
-    stc
-    ret
+    cmp bh, 1                   ; CF = 1: the mask read back 0, a plain DAC
+    ret                         ; (CF = 0: untouched -> HiColor RAMDAC!)
 
 ; -----------------------------------------------------------------------------
 ; vx_addmode - append one native SVGA mode to vx_modes[] if it fits in [vx_vmem]
@@ -850,31 +798,16 @@ vx_addpitch:
     mov al, cl
     xor ah, ah                  ; VM_WSH = 0 (64KB bank units)
     stosw                       ; VM_BPP, VM_WSH
+    mov si, vx_rgb16            ; the three fields' sizes and positions
     cmp cl, 15
-    je .m15
-    cmp cl, 16
-    je .m16
-    xor ax, ax
-    stosw
-    stosw
-    stosw
-    jmp short .inc
-.m15:                           ; RGB 5:5:5 -> (5,10), (5,5), (5,0)
-    mov ax, (10 << 8) | 5
-    stosw
-    mov ax, (5 << 8) | 5
-    stosw
-    mov ax, (0 << 8) | 5
-    stosw
-    jmp short .inc
-.m16:                           ; RGB 5:6:5 -> (5,11), (6,5), (5,0)
-    mov ax, (11 << 8) | 5
-    stosw
-    mov ax, (5 << 8) | 6
-    stosw
-    mov ax, (0 << 8) | 5
-    stosw
-.inc:
+    ja .rgb
+    mov si, vx_rgb15
+    je .rgb
+    mov si, vx_rgb8             ; (none)
+.rgb:
+    movsw
+    movsw
+    movsw
     inc byte [vx_nmodes]
     ret
 .no_fit:
@@ -884,6 +817,7 @@ vx_addpitch:
     pop ax
 .skip:
     ret
+
 
 ; -----------------------------------------------------------------------------
 ; vx_svga_attach - fallback when VBE 1.2+ is absent or offered 0 modes
@@ -907,24 +841,43 @@ vx_svga_attach:
     call vx_ident
     mov al, [vx_chip]
     or al, al
-    jz .done
-    cmp al, VX_CH_REALTEK
-    ja .done
-    cmp al, VX_CH_MACH64
+    jz .done                    ; (vx_ident names 1..10 or nothing)
+%ifdef PKG_MEGA
+    cmp al, VX_CH_MACH64        ; (the Mach64 is the arm's, and VBE's)
     je .done
+%endif
     mov word [vx_vver], 0       ; AX=0 in VXV_INFO(0FFh) -> native SVGA
     mov byte [vx_native], 1
-    xor ah, ah
-    mov bx, ax
+    cbw                         ; (AL is 1..10)
+    xchg ax, bx                 ; BX = the chip
+    mov al, [bx+vx_varix-1]     ; its first vx_vartab row, and the row of
+    cmp bl, VX_CH_CIRRUS        ; its sub (Cirrus has one, its sub being
+    je .var                     ; CR27)
+    add al, [vx_sub]
+.var:
+    cbw
+    xchg ax, si
+    mov al, [si+vx_varnm]       ; the chip name, an offset from the first
+    mov ah, 0
+    add ax, vx_nm_cirrus
+    mov [vx_chipname], ax
+    shl si, 1
+    mov ax, [si+vx_varbk]       ; ...and the bank writer
+    mov [vx_bkw], ax
     shl bx, 1
     jmp [vx_svga_jt+bx-2]
 .done:
     ret
 
+; vx_vxl - [vx_vmem] = the byte at BX + AL (AL a register field). Clobbers AX
+vx_vxl:
+    xlat
+    mov ah, 0
+    mov [vx_vmem], ax
+    ret
+
 ; --- 1. Cirrus GD54xx (GD5402 VBE 1.1 or non-VBE GD542x) --------------------
 vx_sa_cirrus:
-    mov word [vx_bkw], vx_clw
-    mov word [vx_chipname], vx_nm_cirrus
     ; [vx_sub] = CR27 & FCh: 88h GD5420 (86Box's GD5401/5402/5420 read 88h,
     ; 89h, 8Ah), 8Ch GD5422 .. BCh GD5480. A 256KB GD5401 fits no mode below
     ; VRAM from SR0F & 98h (requires SR06=12h)
@@ -936,74 +889,28 @@ vx_sa_cirrus:
     inc dx
     in al, dx
     and al, 0x98
-    mov bx, 4                   ; 256KB
-    cmp al, 0x08
-    jne .cl_m1
-    mov bx, 8                   ; 512KB
-.cl_m1:
-    cmp al, 0x10
-    jne .cl_m2
-    mov bx, 16                  ; 1MB
-.cl_m2:
-    cmp al, 0x18
-    jne .cl_m4
-    mov bx, 32                  ; 2MB
-.cl_m4:
+    mov bx, 64                  ; 98h: 4MB
     cmp al, 0x98
-    jne .cl_mset
-    mov bx, 64                  ; 4MB
+    je .cl_mset
+    mov bl, 4                   ; 80h, 88h, 90h: 256KB
+    test al, 0x80
+    jnz .cl_mset
+    mov cl, 3                   ; 00h, 08h, 10h, 18h: 256KB << bits 4..3 -
+    shr al, cl                  ; 256KB, 512KB, 1MB, 2MB
+    mov cl, al
+    shl bx, cl
 .cl_mset:
     mov [vx_vmem], bx
-    mov ax, 0x005F              ; 640x480x8
-    mov bx, 640
-    mov dx, 480
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x005C              ; 800x600x8
-    mov bx, 800
-    mov dx, 600
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x0060              ; 1024x768x8 (1MB: never a 512KB GD5402)
-    mov bx, 1024
-    mov dx, 768
-    mov cl, 8
-    call vx_addmode
+    mov si, vxt_cl8
+    call vx_addtab
     cmp byte [vx_sub], 0x8C     ; GD5420 and older: no 15/16bpp
     jb .cl_end
-    mov ax, 0x0066              ; 640x480x15
-    mov bx, 640
-    mov dx, 480
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0064              ; 640x480x16
-    mov cl, 16
-    call vx_addmode
-    mov ax, 0x0067              ; 800x600x15
-    mov bx, 800
-    mov dx, 600
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0065              ; 800x600x16
-    mov cl, 16
-    call vx_addmode
-    mov ax, 0x0074              ; 1024x768x16 (2MB+)
-    mov bx, 1024
-    mov dx, 768
-    mov cl, 16
-    jmp vx_addmode
+    jmp vx_addtab               ; (SI = vxt_cl16, the run after)
 .cl_end:
     ret
 
 ; --- 2. Trident TVGA / TGUI (non-VBE ROMs: tvga8900b, nec_sv9000, etc.) ------
 vx_sa_trident:
-    mov word [vx_bkw], vx_tsw
-    mov word [vx_chipname], vx_nm_tvga
-    cmp byte [vx_sub], 0
-    je .tv_mem
-    mov word [vx_bkw], vx_tvw
-    mov word [vx_chipname], vx_nm_tgui
-.tv_mem:
     mov dx, [vx_crtp]
     mov al, 0x1F
     out dx, al
@@ -1011,60 +918,20 @@ vx_sa_trident:
     in al, dx
     and al, 0x07
     mov bx, vx_tv_vram
-    xlat
-    xor ah, ah
-    mov [vx_vmem], ax
-    mov ax, 0x005C              ; 640x400x8
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x005D              ; 640x480x8
-    mov dx, 480
-    call vx_addmode
-    mov ax, 0x005E              ; 800x600x8
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    call vx_vxl
+    mov si, vxt_tv8
+    call vx_addtab
     cmp byte [vx_sub], 0        ; 8900B/9000B: stop at 800x600x8 (62h needs strap)
     je .tv_end
-    mov ax, 0x0062              ; 1024x768x8 (8900CL/D, TGUI, 1MB+)
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
-    call vx_dac_probe
+    call vx_addtab              ; vxt_tv1k
+    call vx_dac_probe           ; (keeps SI)
     jc .tv_end
-    mov ax, 0x0074              ; 640x480x15
-    mov bx, 640
-    mov dx, 480
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0075              ; 640x480x16
-    mov cl, 16
-    call vx_addmode
-    mov ax, 0x0076              ; 800x600x15
-    mov bx, 800
-    mov dx, 600
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0077              ; 800x600x16
-    mov cl, 16
-    call vx_addmode
-    mov ax, 0x0078              ; 1024x768x15 (2MB+)
-    mov bx, 1024
-    mov dx, 768
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0079              ; 1024x768x16 (2MB+)
-    mov cl, 16
-    call vx_addmode
+    jmp vx_addtab               ; vxt_tv16
 .tv_end:
     ret
 
 ; --- 3. S3 86C911..Vision968 (VBE 1.0/1.1 mode list, direct CR35/51/6A bank) -
 vx_sa_s3:
-    mov word [vx_chipname], vx_nm_s3
-    mov word [vx_bkw], vx_s3_911w
     mov dx, [vx_crtp]
     in al, dx
     push ax                     ; the CRTC index, CR38 and CR39 as found, for
@@ -1091,32 +958,16 @@ vx_sa_s3:
     mov al, 0x36
     out dx, al
     inc dx
-    in al, dx
-    mov bl, al                  ; CR36
+    in al, dx                   ; CR36
+    mov cl, 5
+    shr al, cl                  ; (CR36 >> 5) & 7
+    mov bx, vx_s3_vram
     cmp byte [vx_sub], 0
     jne .s3_hi
-    mov ax, 16                  ; 911/924: bit 5 = 0 -> 1MB, 1 -> 512KB
-    test bl, 0x20
-    jz .s3_vset
-    mov ax, 8
-    jmp short .s3_vset
+    and al, 1                   ; 911/924: bit 5 = 0 -> 1MB, 1 -> 512KB
+    mov bx, vx_vr_c + 1
 .s3_hi:
-    mov word [vx_bkw], vx_s3w
-    cmp byte [vx_sub], 2
-    jne .s3_hm
-    mov word [vx_bkw], vx_s3_6aw
-.s3_hm:
-    mov al, bl
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    shr al, 1                   ; (CR36 >> 5) & 7
-    mov bx, vx_s3_vram
-    xlat
-    xor ah, ah
-.s3_vset:
-    mov [vx_vmem], ax
+    call vx_vxl
     cmp byte [vx_vbe10], 0      ; walk VBE 1.0/1.1 mode list copied into vx_list
     je .s3_end
     mov si, vx_list
@@ -1143,12 +994,11 @@ vx_sa_s3:
     jz .s3_next
     cmp ax, cx
     je .s3_mhit
-    add si, 7
+    add si, 3
     jmp short .s3_mt
 .s3_mhit:
-    mov bx, [si+2]              ; X
-    mov dx, [si+4]              ; Y
-    mov cl, [si+6]              ; bpp
+    mov bl, [si+2]              ; BX = X, DX = Y, CL = bpp (AX kept)
+    call vx_gdec.geo
     mov di, [vx_minfo+MI_BPSL]  ; the BIOS's pitch (VBE 1.0 has it, at 10h),
     cmp di, VX_BPSLMAX          ; with vx_offer's two checks
     ja .s3_next
@@ -1179,21 +1029,10 @@ vx_sa_tseng:
     cmp byte [vx_sub], 0
     jne .ts4
     ; ET3000AX: 512KB, modes 2Eh (640x480x8) and 30h (800x600x8)
-    mov word [vx_bkw], vx_et3w
-    mov word [vx_chipname], vx_nm_et3
     mov word [vx_vmem], 8       ; 512KB
-    mov ax, 0x002E
-    mov bx, 640
-    mov dx, 480
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x0030
-    mov bx, 800
-    mov dx, 600
-    jmp vx_addmode
+    mov si, vxt_et3
+    jmp vx_addtab
 .ts4:
-    mov word [vx_bkw], vx_et4w
-    mov word [vx_chipname], vx_nm_et4
     ; Read CR37 (and CR32 on W32) for VRAM
     mov dx, [vx_crtp]
     mov al, 0x37
@@ -1203,8 +1042,6 @@ vx_sa_tseng:
     mov bl, al                  ; BL = CR37
     cmp byte [vx_sub], 2
     jne .ts4_axm
-    mov word [vx_bkw], vx_etw
-    mov word [vx_chipname], vx_nm_w32
     dec dx
     mov al, 0x32
     out dx, al
@@ -1230,93 +1067,44 @@ vx_sa_tseng:
     shl ax, cl                  ; 64KB units
     jmp short .ts4_vset
 .ts4_axm:
-    mov ax, 4                   ; 256KB
+    mov al, bl                  ; CR37: bit 3 clear 256KB, else bits 1:0 -
+    and al, 3                   ; 0/1 256KB, 2 512KB, 3 1MB
     test bl, 0x08
-    jz .ts4_vset
-    and bl, 0x03
-    cmp bl, 2
-    jb .ts4_vset
-    mov ax, 8                   ; 512KB
-    je .ts4_vset
-    mov ax, 16                  ; 1MB
+    jnz .ts4_ax
+    mov al, 0
+.ts4_ax:
+    mov bx, vx_vr_b
+    call vx_vxl
+    jmp short .ts4_go
 .ts4_vset:
     mov [vx_vmem], ax
+.ts4_go:
     ; 8bpp modes: 2Fh (640x400), 2Eh (640x480), 30h (800x600), 38h (1024x768)
-    mov ax, 0x002F
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x002E
-    mov dx, 480
-    call vx_addmode
-    mov ax, 0x0030
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
-    mov ax, 0x0038
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    mov si, vxt_et4
+    call vx_addtab
     ; Query Tseng HiColor DAC BIOS extension (AX=10F1h -> AX=0010h, BL!=0)
     mov ax, 0x10F1
-    xor bx, bx
-    call vx_int10
-    cmp ax, 0x0010
+    call .ts4_q
     jne .ts4_end
     or bl, bl
     jz .ts4_end
-    ; 15bpp modes via AX=10F0h
-    mov ax, (VX_M_TSENG15 << 8) | 0x2F
-    mov bx, 640
-    mov dx, 400
-    mov cl, 15
-    call vx_addmode
-    mov ax, (VX_M_TSENG15 << 8) | 0x2E
-    mov dx, 480
-    call vx_addmode
-    mov ax, (VX_M_TSENG15 << 8) | 0x30
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
-    mov ax, (VX_M_TSENG15 << 8) | 0x38
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    call vx_addtab              ; vxt_et4h: 15bpp modes via AX=10F0h
     ; Check 16bpp support via AX=10F2h BL=00h -> AX=0010h
     mov ax, 0x10F2
-    xor bx, bx
-    call vx_int10
-    cmp ax, 0x0010
-    jne .ts4_end
-    mov ax, (VX_M_TSENG16 << 8) | 0x2F
-    mov bx, 640
-    mov dx, 400
-    mov cl, 16
-    call vx_addmode
-    mov ax, (VX_M_TSENG16 << 8) | 0x2E
-    mov dx, 480
-    call vx_addmode
-    mov ax, (VX_M_TSENG16 << 8) | 0x30
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
-    mov ax, (VX_M_TSENG16 << 8) | 0x38
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    call .ts4_q
+    je vx_addtab_j              ; vxt_et4h16
 .ts4_end:
+    ret
+.ts4_q:                         ; the BIOS's answer to AX, BX = 0: ZF = 1 for
+    xor bx, bx                  ; 0010h (SI kept across the BIOS)
+    push si
+    call vx_int10
+    pop si
+    cmp ax, 0x0010
     ret
 
 ; --- 6. Paradise / WD90Cxx (PVGA1A, WD90C11, WD90C30, WD90C31) ---------------
 vx_sa_paradise:
-    mov word [vx_bkw], vx_wdw
-    mov al, [vx_sub]
-    mov bl, al
-    xor bh, bh
-    shl bx, 1
-    mov ax, [vx_wd_names+bx]
-    mov [vx_chipname], ax
     ; VRAM from GDC[0Bh] bits 7:6 (PR5 unlocked)
     mov dx, VX_GDC_IX
     mov ax, 0x050F
@@ -1325,159 +1113,82 @@ vx_sa_paradise:
     out dx, al
     inc dx
     in al, dx
-    and al, 0xC0
-    mov bx, 4                   ; 256KB
-    cmp al, 0x80
-    jb .wd_vset
-    mov bx, 8                   ; 512KB
-    je .wd_vset
-    mov bx, 16                  ; 1MB
-.wd_vset:
-    mov [vx_vmem], bx
-    mov ax, 0x005E              ; 640x400x8
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x005F              ; 640x480x8
-    mov dx, 480
-    call vx_addmode
+    mov cl, 6                   ; bits 7:6: 00h/40h 256KB, 80h 512KB, C0h 1MB
+    shr al, cl
+    mov bx, vx_vr_b
+    call vx_vxl
+    mov si, vxt_wd4
+    call vx_addtab
     cmp byte [vx_sub], 0        ; PVGA1A ROM stops at 640x480x8
     je .wd_end
-    mov ax, 0x005C              ; 800x600x8 (WD90C11+)
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    call vx_addtab              ; vxt_wd8: 800x600x8 (WD90C11+)
     cmp byte [vx_sub], 2        ; WD90C11 stops at 800x600x8
     jb .wd_end
-    mov ax, 0x0060              ; 1024x768x8 (WD90C30/31, 1MB)
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    call vx_addtab              ; vxt_wd1k: 1024x768x8 (WD90C30/31, 1MB)
     ; HiColor on WD90C30 / WD90C31 (SC11487 -> 15 & 16bpp; SpeedStar 24X -> 15bpp)
     call vx_dac_probe
     jc .wd_end
-    mov ax, 0x0062              ; 640x480x15
-    mov bx, 640
-    mov dx, 480
-    mov cl, 15
-    call vx_addmode
-    mov ax, 0x0063              ; 800x600x15
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    call vx_addtab              ; vxt_wd15
     ; Offer 16bpp via SC11487 3C6h=C0h (standard WD90C30/31 ROM; skip SpeedStar)
     push es
     mov ax, 0xC000
     mov es, ax
     cmp word [es:0x0078], 'Sp'  ; rough check; SpeedStar has Diamond string
     pop es
-    je .wd_end
-    mov ax, (VX_M_WD16 << 8) | 0x62 ; 640x480x16
-    mov bx, 640
-    mov dx, 480
-    mov cl, 16
-    call vx_addmode
-    mov ax, (VX_M_WD16 << 8) | 0x63 ; 800x600x16
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    jne vx_addtab_j             ; vxt_wd16
 .wd_end:
     ret
+vx_addtab_j:                    ; (a short jump's reach of vx_addtab, for the
+    jmp vx_addtab               ; builders above and the Oak's)
 
 ; --- 7. Oak OTI-067 / OTI-077 (OTI-037C has no 8bpp SVGA modes -> refused) ---
 vx_sa_oak:
     cmp byte [vx_sub], 0        ; OTI-037C: 256KB, 4bpp only -> refuse
     je .oak_end
-    mov word [vx_bkw], vx_oakw
-    mov word [vx_chipname], vx_nm_oti67
     mov dx, 0x03DE
     mov al, 0x0D
     out dx, al
     inc dx
     in al, dx
-    mov bl, al
+    mov cl, 6                   ; OTI-077: bits 7:6, 00h 256KB, 80h 512KB,
+    shr al, cl                  ; 40h or C0h 1MB
+    mov bx, vx_vr_a
     cmp byte [vx_sub], 2
     je .oak77
-    ; OTI-067: bit 7 = 512KB
-    mov ax, 4
-    test bl, 0x80
-    jz .oak_vset
-    mov ax, 8
-    jmp short .oak_vset
+    shr al, 1                   ; OTI-067: bit 7 = 512KB
+    mov bx, vx_vr_b + 1
 .oak77:
-    mov word [vx_chipname], vx_nm_oti77
-    and bl, 0xC0
-    mov ax, 4                   ; 00 = 256KB
-    jz .oak_vset
-    mov ax, 8                   ; 80 = 512KB
-    cmp bl, 0x80
-    je .oak_vset
-    mov ax, 16                  ; 40 or C0 = 1MB
-.oak_vset:
-    mov [vx_vmem], ax
-    mov ax, 0x0053              ; 640x480x8 (512KB+)
-    mov bx, 640
-    mov dx, 480
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x0054              ; 800x600x8 (512KB+)
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    call vx_vxl
+    mov si, vxt_oak8
+    call vx_addtab
     cmp byte [vx_sub], 2        ; OTI-077 adds 1024x768x8 and SC11487 HiColor
     jne .oak_end
-    mov ax, 0x0059              ; 1024x768x8 (1MB)
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    call vx_addtab              ; vxt_oak1k
     call vx_dac_probe
-    jc .oak_end
-    mov ax, (VX_M_OAK15 << 8) | 0x5B ; 640x400x15
-    mov bx, 640
-    mov dx, 400
-    mov cl, 15
-    call vx_addmode
-    mov ax, (VX_M_OAK16 << 8) | 0x5B ; 640x400x16
-    mov cl, 16
-    call vx_addmode
-    mov ax, (VX_M_OAK15 << 8) | 0x5C ; 640x480x15 (1MB)
-    mov dx, 480
-    mov cl, 15
-    call vx_addmode
-    mov ax, (VX_M_OAK16 << 8) | 0x5C ; 640x480x16 (1MB)
-    mov cl, 16
-    call vx_addmode
+    jnc vx_addtab_j             ; vxt_oak16
 .oak_end:
     ret
 
 ; --- 8. ATI 18800 / VGA Edge / 28800 / Mach8 / Mach32 (ISA, VLB, MCA) --------
 vx_sa_ati:
-    mov word [vx_bkw], vx_atiw
     mov al, [vx_sub]
     cmp al, 0
     je .ati18
     cmp al, 2
     je .ati32
     ; 28800 / Mach8: VRAM from [vx_atiport]:B0h bits 4:3
-    mov word [vx_chipname], vx_nm_ati28
     mov dx, [vx_atiport]
     mov al, 0xB0
     out dx, al
     inc dx
     in al, dx
-    and al, 0x18
-    mov bx, 4                   ; 00 = 256KB
-    cmp al, 0x10
-    jne .a28_1m
-    mov bx, 8                   ; 10 = 512KB
-.a28_1m:
-    cmp al, 0x08
-    jne .ati_vset
-    mov bx, 16                  ; 08 = 1MB
-    jmp short .ati_vset
+    mov cl, 3                   ; bits 4:3: 00 256KB, 10 512KB, 08 1MB, 18
+    shr al, cl                  ; 256KB
+    and al, 3
+    mov bx, vx_vr_c
+    call vx_vxl
+    jmp short .ati_go
 .ati18:
-    mov word [vx_chipname], vx_nm_ati18
     ; 18800: BBh bit 5 = 512KB (fallback check: VGA Edge 16 & Wonder V3)
     mov dx, [vx_atiport]
     mov al, 0xBB
@@ -1490,8 +1201,6 @@ vx_sa_ati:
     mov bx, 8                   ; 512KB
     jmp short .ati_vset
 .ati32:
-    mov word [vx_bkw], vx_ati32w
-    mov word [vx_chipname], vx_nm_ati32
     mov dx, 0x36EE              ; MISC_OPTIONS bits 3:2
     in al, dx
     shr al, 1
@@ -1502,75 +1211,47 @@ vx_sa_ati:
     shl bx, cl
 .ati_vset:
     mov [vx_vmem], bx
-    mov ax, 0x0061              ; 640x400x8 (256KB+)
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call .ati_add
-    mov ax, 0x0062              ; 640x480x8 (512KB+)
-    mov dx, 480
-    call .ati_add
-    mov ax, 0x0063              ; 800x600x8 (512KB+)
-    mov bx, 800
-    mov dx, 600
-    call .ati_add
+.ati_go:
+    mov word [vx_addfn], .ati_add ; every mode through the BIOS's query
+    mov si, vxt_ati8
+    call vx_addtab
     cmp byte [vx_sub], 0        ; 18800 stops at 800x600x8
     je .ati_end
-    mov ax, 0x0064              ; 1024x768x8 (28800/Mach32, 1MB+)
-    mov bx, 1024
-    mov dx, 768
-    call .ati_add
+    call vx_addtab              ; vxt_ati1k: 28800/Mach32, 1MB+
     ; HiColor 15bpp on 28800 Wonder XL / XL Plus (SC1148x DAC)
     cmp byte [vx_sub], 1
     jne .ati_end
     call vx_dac_probe
-    jc .ati_end
-    mov ax, 0x0072              ; 640x480x15
-    mov bx, 640
-    mov dx, 480
-    mov cl, 15
-    call .ati_add
-    mov ax, 0x0073              ; 800x600x15
-    mov bx, 800
-    mov dx, 600
-    call .ati_add
+    jnc vx_addtab               ; vxt_ati15
 .ati_end:
     ret
 ; Query ATI BIOS mode support (INT 10h AH=12h AL=mode BX=5506h BP=FFFFh):
 ; returns BP != FFFFh when the mode is allowed by BIOS, VRAM and EEPROM.
-.ati_add:
+.ati_add:                       ; (BP is nobody's here: vx_ident spent it)
     push ax
     push bx
     push cx
     push dx
     push es
-    push bp
     mov ah, 0x12
     mov bx, 0x5506
     mov bp, 0xFFFF
     mov [vx_rbp], bp            ; (no hop, no copy: refused)
     call vx_int10               ; on our own stack; it keeps BP, so the
     mov si, [vx_rbp]            ; BIOS's answer is the copy its hop took
-    pop bp
     pop es
     pop dx
     pop cx
     pop bx
     pop ax
-    cmp si, 0xFFFF
-    je .ati_skip
+    inc si                      ; FFFFh: refused
+    jz .ati_skip
     jmp vx_addmode
 .ati_skip:
     ret
 
 ; --- 9. Video 7 / Headland HT2xx (ISA, VLB, MCA) -----------------------------
 vx_sa_v7:
-    mov word [vx_bkw], vx_v7w
-    mov word [vx_chipname], vx_nm_v7
-    cmp byte [vx_sub], 2
-    jb .v7_mem
-    mov word [vx_chipname], vx_nm_ht216
-.v7_mem:
     mov ax, 0x6F07              ; BIOS VRAM query: AH bits 6:0 = 256KB blocks
     xor bx, bx
     call vx_int10
@@ -1583,72 +1264,79 @@ vx_sa_v7:
     shl ax, 1                   ; convert 256KB units -> 64KB units (* 4)
     shl ax, 1
     mov [vx_vmem], ax
-    mov ax, (VX_M_V7 << 8) | 0x66 ; 640x400x8
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call vx_addmode
-    mov ax, (VX_M_V7 << 8) | 0x67 ; 640x480x8
-    mov dx, 480
-    call vx_addmode
+    mov si, vxt_v74
+    call vx_addtab
     cmp byte [vx_sub], 0        ; GC205 / HT208 (1024i) stops at 640x480x8
     je .v7_end
-    mov ax, (VX_M_V7 << 8) | 0x69 ; 800x600x8 (HT209/VRAM II, HT216)
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
-    mov ax, (VX_M_V7 << 8) | 0x6A ; 1024x768x8 (1MB+)
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
+    call vx_addtab              ; vxt_v78: HT209/VRAM II, HT216
     ; 640x480x15 on SC1148x cards (Radius MCA, HT216 ISA)
     call vx_dac_probe
-    jc .v7_end
-    mov ax, (VX_M_V7 << 8) | 0x70 ; 640x480x15
-    mov bx, 640
-    mov dx, 480
-    mov cl, 15
-    call vx_addmode
+    jnc vx_addtab               ; vxt_v715
 .v7_end:
+    ret
+
+; -----------------------------------------------------------------------------
+; vx_addtab - (here, among the builders, so that their tail jumps to it are
+;             short: the ones further off go through vx_addtab_j) - offer a run of native modes from a table of VXT entries: the
+;             mode number (never 0), then the method tag's index (VX_MT) << 4
+;             | resolution << 2 | depth index; a 0 byte ends the run. Each
+;             goes to [vx_addfn] (vx_addmode, or the ATI's BIOS query in front
+;             of it) with AX = VM_MODE, BX = X, DX = Y, CL = bpp: the
+;             registers a hand-written `mov ax / mov bx / mov dx / mov cl /
+;             call vx_addmode` passed, so the BIOS calls that follow a run
+;             see the last entry's BX, DX and CL, and CH is never touched.
+; in:  SI = the run. out: BX, DX, CL = the last entry's; SI = the run after
+;      (a family's runs follow each other)
+; clobbers: ax, bx, cl, dx, si, di
+; -----------------------------------------------------------------------------
+vx_addtab:
+.l: lodsw                       ; AL = the mode, AH = its VXT byte
+    push si
+    mov bl, ah
+    and bl, 0x7F
+    call vx_gdec
+    call word [vx_addfn]
+    pop si
+    test byte [si-1], 0x80      ; the run's last?
+    jz .l
+    ret
+
+; vx_gdec - AL = a mode number, BL = its VXT byte -> AX = VM_MODE (the tag in
+;           AH); vx_gdec.geo - BL = the low nibble alone -> BX = X, DX = Y,
+;           CL = bpp (8, 15 or 16). Keep CH (and AX: .geo); clobber SI
+vx_gdec:
+    mov bh, 0
+    mov si, bx
+    mov cl, 4
+    shr bl, cl
+    mov ah, [bx+vx_mtag]
+    mov bx, si
+.geo:
+    and bx, 0x0F
+    mov si, bx
+    and bl, 3
+    mov cl, [bx+vx_bppt]
+    mov bx, si
+    shr bl, 1
+    and bl, 6
+    mov dx, [bx+vx_ry]
+    mov bx, [bx+vx_rx]
     ret
 
 ; --- 10. Realtek RTG3105 / RTG3106 (ISA) -------------------------------------
 vx_sa_realtek:
-    mov word [vx_bkw], vx_rtw
-    mov word [vx_chipname], vx_nm_rt05
-    cmp byte [vx_sub], 0
-    je .rt_mem
-    mov word [vx_chipname], vx_nm_rt06
-.rt_mem:
     mov dx, [vx_crtp]
     mov al, 0x1E
     out dx, al
     inc dx
     in al, dx
-    and al, 0x03
-    mov cl, al
-    mov ax, 4                   ; 0=256K, 1=512K, 2=1M
-    shl ax, cl
-    mov [vx_vmem], ax
-    mov ax, 0x0025              ; 640x400x8
-    mov bx, 640
-    mov dx, 400
-    mov cl, 8
-    call vx_addmode
-    mov ax, 0x0026              ; 640x480x8
-    mov dx, 480
-    call vx_addmode
-    mov ax, 0x0027              ; 800x600x8
-    mov bx, 800
-    mov dx, 600
-    call vx_addmode
+    and al, 0x03                ; 0=256K, 1=512K, 2=1M (3: 2MB, 4 << 3)
+    mov bx, vx_vr_b + 1
+    call vx_vxl
+    mov si, vxt_rt8
+    call vx_addtab
     cmp byte [vx_sub], 1        ; RTG3106 adds 1024x768x8
-    jne .rt_end
-    mov ax, 0x0028              ; 1024x768x8 (1MB)
-    mov bx, 1024
-    mov dx, 768
-    call vx_addmode
-.rt_end:
+    je vx_addtab                ; vxt_rt1k
     ret
 
 ; --- Attach-only dispatch & lookup tables (reclaimed after attach) -----------
@@ -1664,34 +1352,187 @@ vx_svga_jt:
     dw vx_sa_v7                 ; 9 = Video 7 / Headland HT2xx
     dw vx_sa_realtek            ; 10 = Realtek RTG3105/3106
 
+; --- the native mode runs vx_addtab offers, in each family's order (VXT:
+; the VM_MODE word, then bpp << 3 | resolution << 1; a 0 word ends a run, and
+; a family's runs follow each other, so SI walks from one into the next) ----
+vx_rx:      dw 640, 640, 800, 1024
+vx_ry:      dw 400, 480, 600, 768
+vx_bppt:    db 8, 15, 16
+vx_mtag:    db VX_M_INT10, VX_M_TSENG15, VX_M_TSENG16, VX_M_V7, VX_M_OAK15
+            db VX_M_OAK16, VX_M_WD16
+; VXG X, Y, bpp - the geometry nibble: resolution << 2 | depth index
+%macro VXG 3
+  %if %1 == 640 && %2 == 400
+    %assign %%r 0
+  %elif %1 == 640 && %2 == 480
+    %assign %%r 1
+  %elif %1 == 800 && %2 == 600
+    %assign %%r 2
+  %elif %1 == 1024 && %2 == 768
+    %assign %%r 3
+  %else
+    %error "VXG: no such resolution"
+  %endif
+  %if %3 == 8
+    %assign %%d 0
+  %elif %3 == 15
+    %assign %%d 1
+  %elif %3 == 16
+    %assign %%d 2
+  %else
+    %error "VXG: no such depth"
+  %endif
+  %assign VXG_N (%%r << 2) | %%d
+%endmacro
+; VXT mode, X, Y, bpp - one vx_addtab entry (mode: VM_MODE, its tag one of
+; vx_mtag's)
+%macro VXT 4
+  VXG %2, %3, %4
+  %assign %%t (%1) >> 8
+  %if %%t == VX_M_INT10
+    %assign %%i 0
+  %elif %%t == VX_M_TSENG15
+    %assign %%i 1
+  %elif %%t == VX_M_TSENG16
+    %assign %%i 2
+  %elif %%t == VX_M_V7
+    %assign %%i 3
+  %elif %%t == VX_M_OAK15
+    %assign %%i 4
+  %elif %%t == VX_M_OAK16
+    %assign %%i 5
+  %elif %%t == VX_M_WD16
+    %assign %%i 6
+  %else
+    %error "VXT: no such method tag"
+  %endif
+  %if ((%1) & 0xFF) == 0
+    %error "VXT: mode 0 ends a run"
+  %endif
+    db (%1) & 0xFF, (%%i << 4) | VXG_N | VXT_LAST
+%endmacro
+VXT_LAST    equ 0
+; VXTE - the same, for a run's last entry (bit 7 ends the run)
+%macro VXTE 4
+  %assign VXT_LAST 0x80
+  VXT %1, %2, %3, %4
+  %assign VXT_LAST 0
+%endmacro
+vx_addfn:   dw vx_addmode       ; vx_addtab's per-mode call (ATI's sets it)
+
+vxt_cl8:    VXT 0x005F,  640, 480, 8
+            VXT 0x005C,  800, 600, 8
+            VXTE 0x0060, 1024, 768, 8    ; 1MB: never a 512KB GD5402
+vxt_cl16:   VXT 0x0066,  640, 480, 15
+            VXT 0x0064,  640, 480, 16
+            VXT 0x0067,  800, 600, 15
+            VXT 0x0065,  800, 600, 16
+            VXTE 0x0074, 1024, 768, 16   ; 2MB+
+vxt_tv8:    VXT 0x005C,  640, 400, 8
+            VXT 0x005D,  640, 480, 8
+            VXTE 0x005E,  800, 600, 8
+vxt_tv1k:   VXTE 0x0062, 1024, 768, 8    ; 8900CL/D, TGUI, 1MB+
+vxt_tv16:   VXT 0x0074,  640, 480, 15
+            VXT 0x0075,  640, 480, 16
+            VXT 0x0076,  800, 600, 15
+            VXT 0x0077,  800, 600, 16
+            VXT 0x0078, 1024, 768, 15   ; 2MB+
+            VXTE 0x0079, 1024, 768, 16   ; 2MB+
+vxt_et3:    VXT 0x002E,  640, 480, 8    ; ET3000AX: 512KB
+            VXTE 0x0030,  800, 600, 8
+vxt_et4:    VXT 0x002F,  640, 400, 8
+            VXT 0x002E,  640, 480, 8
+            VXT 0x0030,  800, 600, 8
+            VXTE 0x0038, 1024, 768, 8
+vxt_et4h:   VXT (VX_M_TSENG15 << 8) | 0x2F,  640, 400, 15
+            VXT (VX_M_TSENG15 << 8) | 0x2E,  640, 480, 15
+            VXT (VX_M_TSENG15 << 8) | 0x30,  800, 600, 15
+            VXTE (VX_M_TSENG15 << 8) | 0x38, 1024, 768, 15
+vxt_et4h16: VXT (VX_M_TSENG16 << 8) | 0x2F,  640, 400, 16
+            VXT (VX_M_TSENG16 << 8) | 0x2E,  640, 480, 16
+            VXT (VX_M_TSENG16 << 8) | 0x30,  800, 600, 16
+            VXTE (VX_M_TSENG16 << 8) | 0x38, 1024, 768, 16
+vxt_wd4:    VXT 0x005E,  640, 400, 8
+            VXTE 0x005F,  640, 480, 8
+vxt_wd8:    VXTE 0x005C,  800, 600, 8    ; WD90C11+
+vxt_wd1k:   VXTE 0x0060, 1024, 768, 8    ; WD90C30/31, 1MB
+vxt_wd15:   VXT 0x0062,  640, 480, 15
+            VXTE 0x0063,  800, 600, 15
+vxt_wd16:   VXT (VX_M_WD16 << 8) | 0x62, 640, 480, 16
+            VXTE (VX_M_WD16 << 8) | 0x63, 800, 600, 16
+vxt_oak8:   VXT 0x0053,  640, 480, 8    ; 512KB+
+            VXTE 0x0054,  800, 600, 8    ; 512KB+
+vxt_oak1k:  VXTE 0x0059, 1024, 768, 8    ; 1MB
+vxt_oak16:  VXT (VX_M_OAK15 << 8) | 0x5B, 640, 400, 15
+            VXT (VX_M_OAK16 << 8) | 0x5B, 640, 400, 16
+            VXT (VX_M_OAK15 << 8) | 0x5C, 640, 480, 15  ; 1MB
+            VXTE (VX_M_OAK16 << 8) | 0x5C, 640, 480, 16  ; 1MB
+vxt_ati8:   VXT 0x0061,  640, 400, 8    ; 256KB+
+            VXT 0x0062,  640, 480, 8    ; 512KB+
+            VXTE 0x0063,  800, 600, 8    ; 512KB+
+vxt_ati1k:  VXTE 0x0064, 1024, 768, 8
+vxt_ati15:  VXT 0x0072,  640, 480, 15
+            VXTE 0x0073,  800, 600, 15
+vxt_v74:    VXT (VX_M_V7 << 8) | 0x66,  640, 400, 8
+            VXTE (VX_M_V7 << 8) | 0x67,  640, 480, 8
+vxt_v78:    VXT (VX_M_V7 << 8) | 0x69,  800, 600, 8
+            VXTE (VX_M_V7 << 8) | 0x6A, 1024, 768, 8     ; 1MB+
+vxt_v715:   VXTE (VX_M_V7 << 8) | 0x70,  640, 480, 15
+vxt_rt8:    VXT 0x0025,  640, 400, 8
+            VXT 0x0026,  640, 480, 8
+            VXTE 0x0027,  800, 600, 8
+vxt_rt1k:   VXTE 0x0028, 1024, 768, 8    ; 1MB
+
+vx_rgb15:   db 5, 10, 5, 5, 5, 0    ; RGB 5:5:5 -> (5,10), (5,5), (5,0)
+vx_rgb16:   db 5, 11, 6, 5, 5, 0    ; RGB 5:6:5 -> (5,11), (6,5), (5,0)
+vx_rgb8:    db 0, 0, 0, 0, 0, 0
+; VRAM in 64KB units by a register field (vx_vxl): vx_vr_c and vx_vr_b share
+; a byte, and each family names the run it reads
+vx_vr_a:    db 4, 16, 8, 16         ; OTI-077, bits 7:6
+vx_vr_c:    db 4, 16, 8             ; ATI 28800 B0h bits 4:3; +1: S3 911/924 bit 5
+vx_vr_b:    db 4, 4, 8, 16, 32      ; WD GDC 0Bh bits 7:6; +1: OTI-067 bit 7,
+                                    ; and Realtek CR1E bits 1:0
 vx_tv_vram: db 4, 8, 12, 16, 16, 16, 16, 32
 vx_s3_vram: db 64, 64, 64, 128, 32, 32, 16, 8
-vx_wd_names: dw vx_nm_pvga, vx_nm_wd11, vx_nm_wd30, vx_nm_wd31
+; each family's bank writer and chip name, by sub (vx_svga_attach): vx_varix
+; is the family's first row, by chip id - 1; vx_varbk the writer, vx_varnm the
+; name as an offset from vx_nm_cirrus (svgabank.inc's names span < 256 bytes).
+; Rows: Cirrus (one, whatever CR27 says); Trident 8900B/C/9000B, 8900CL/D and
+; TGUI; S3 911/924, 801/805/928, Vision864+; Tseng ET3000, ET4000AX, W32;
+; Paradise PVGA1A, WD90C11, C30, C31; Oak OTI-037C (refused: no writer), 067,
+; 077; ATI 18800, 28800/Mach8, Mach32; Video 7 GC205/HT208, HT209, HT216;
+; Realtek RTG3105, 3106
+vx_varix:   db 0, 1, 3, 6, 0, 9, 13, 16, 19, 22
+vx_varbk:   dw vx_clw, vx_tsw, vx_tvw, vx_s3_911w, vx_s3w, vx_s3_6aw, vx_et3w, vx_et4w
+            dw vx_etw, vx_wdw, vx_wdw, vx_wdw, vx_wdw, 0, vx_oakw, vx_oakw
+            dw vx_atiw, vx_atiw, vx_ati32w, vx_v7w, vx_v7w, vx_v7w, vx_rtw, vx_rtw
+vx_varnm:   db vx_nm_cirrus-vx_nm_cirrus, vx_nm_tvga-vx_nm_cirrus, vx_nm_tgui-vx_nm_cirrus, vx_nm_s3-vx_nm_cirrus
+            db vx_nm_s3-vx_nm_cirrus, vx_nm_s3-vx_nm_cirrus, vx_nm_et3-vx_nm_cirrus, vx_nm_et4-vx_nm_cirrus
+            db vx_nm_w32-vx_nm_cirrus, vx_nm_pvga-vx_nm_cirrus, vx_nm_wd11-vx_nm_cirrus, vx_nm_wd30-vx_nm_cirrus
+            db vx_nm_wd31-vx_nm_cirrus, 0, vx_nm_oti67-vx_nm_cirrus, vx_nm_oti77-vx_nm_cirrus
+            db vx_nm_ati18-vx_nm_cirrus, vx_nm_ati28-vx_nm_cirrus, vx_nm_ati32-vx_nm_cirrus, vx_nm_v7-vx_nm_cirrus
+            db vx_nm_v7-vx_nm_cirrus, vx_nm_ht216-vx_nm_cirrus, vx_nm_rt05-vx_nm_cirrus, vx_nm_rt06-vx_nm_cirrus
+%if vx_nm_rt06 - vx_nm_cirrus > 255
+  %error "vx_varnm's offsets are bytes"
+%endif
 
-; S3 VBE 1.0/1.1 mode map: dw mode, dw X, dw Y, db bpp (0 terminates)
+; S3 VBE 1.0/1.1 mode map: dw mode, db VXG's nibble (a 0 word terminates)
+%macro VXS 4
+  VXG %2, %3, %4
+    dw %1
+    db VXG_N
+%endmacro
 vx_s3_mtab:
-    dw 0x0100,  640, 400
-    db 8
-    dw 0x0101,  640, 480
-    db 8
-    dw 0x0103,  800, 600
-    db 8
-    dw 0x0105, 1024, 768
-    db 8
-    dw 0x0205, 1024, 768        ; Orchid Fahrenheit 1280 / 86C911
-    db 8
-    dw 0x0110,  640, 480
-    db 15
-    dw 0x0301,  640, 480        ; Orchid 86C911 15bpp
-    db 15
-    dw 0x0111,  640, 480
-    db 16
-    dw 0x0113,  800, 600
-    db 15
-    dw 0x0114,  800, 600
-    db 16
-    dw 0x0116, 1024, 768
-    db 15
-    dw 0x0117, 1024, 768
-    db 16
+    VXS 0x0100,  640, 400, 8
+    VXS 0x0101,  640, 480, 8
+    VXS 0x0103,  800, 600, 8
+    VXS 0x0105, 1024, 768, 8
+    VXS 0x0205, 1024, 768, 8    ; Orchid Fahrenheit 1280 / 86C911
+    VXS 0x0110,  640, 480, 15
+    VXS 0x0301,  640, 480, 15   ; Orchid 86C911 15bpp
+    VXS 0x0111,  640, 480, 16
+    VXS 0x0113,  800, 600, 15
+    VXS 0x0114,  800, 600, 16
+    VXS 0x0116, 1024, 768, 15
+    VXS 0x0117, 1024, 768, 16
     dw 0

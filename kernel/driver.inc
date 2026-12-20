@@ -1921,7 +1921,7 @@ DRVM_IMG_ZIP equ 10             ; ceil(build/zip.drv / 512), bss included:
 DRVM_IMG_EMS equ 2              ; ceil(build/ems.drv / 512)
 DRVM_IMG_CD  equ 17              ; ceil(build/cdrom.drv / 512)
 DRVM_IMG_HTTP equ 11             ; ceil(build/httpfs.drv / 512)
-DRVM_IMG_VESA equ 24             ; ceil(build/vesa.drv / 512)
+DRVM_IMG_VESA equ 22             ; ceil(build/vesa.drv / 512)
 
 DRVM_SND     equ DRVM_IMG_SND + 16*2      ; SBL_PLAYKB: what it holds PLAYING -
                                 ; a 16KB ring the card reads in place, and no
@@ -5405,8 +5405,7 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
     push si
     push di
     push es
-    PUSH_CSDATA
-    pop es
+    CP_ESIMG                    ; (CFG_SAVE is CTRL.DRV's alone)
     cld
     mov si, %1 %+ _sig
     mov di, %1 %+ _buf
@@ -5474,6 +5473,42 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
 ; refuses one whose high word is non-zero, and KERNEL.SYS is past 64KB today
 ; (over 80KB on kern_big) - so it would report that the system disk is not
 ; the system disk. Existence is the question here.
+%ifdef OS88_SHORTCUTS
+; %1_comp - the file a save writes, composed: the live settings packed and
+; serialised into %1_buf - a settings file is small and a partial one is a
+; bug waiting for the next format change - then ES:BX the claim sc_m_ser
+; builds when there are desktop SHORTCUTS, holding these settings AND their
+; trailer (SPEC.md 26.8.6), else the buffer itself. out: ES:BX, CX = the
+; file; CF = 1 no memory for that claim. %1_save's, and the Backup page's
+; Back Up... (cpbak.inc), which writes the same file under another name
+%1 %+ _comp:
+    call %1 %+ _pack
+    call %1 %+ _ser             ; CX = its length
+    CP_ESIMG                    ; the buffer is the image's, and this is where
+    mov bx, %1 %+ _buf          ; dskw_write_sys reads it from
+    jmp sc_m_ser
+%endif
+
+; %1_sysv - the BOOT VOLUME banked (drv_vol_bank: the caller's drv_vol_back
+; puts the user's back, whatever this answers), mounted, and THE SYSTEM DISK:
+; KERNEL.SYS in its root (below). out: CF = 0 it is; CF = 1 and AX =
+; FERR_NODISK, nothing mounted there, or FERR_NOENT, a disk but not ours -
+; which [cp_dsave] carries to the Drivers page, whose caption already says
+; 'Not Saved: No Sys in A:', exactly the truth in that case. SI = cp_sbuf.
+; %1_save's, and the Backup page's restore (cp_bk_sys, cpbak.inc)
+%1 %+ _sysv:
+    call COLD_SEG:drvf_drv_vol_bank
+    call COLD_SEG:drvf_drv_mounted
+    mov ax, FERR_NODISK         ; (a `mov` keeps CF)
+    jc %%sv_r
+    CPSTAGE %1 %+ _sysname      ; through DS: a filename always is, so it
+    call COLD_SEG:dwf_dskw_stat ; is staged (kernel size pass 16)
+    jnc %%sv_r
+    mov ax, FERR_NOENT
+    stc
+%%sv_r:
+    ret
+
 %1 %+ _save:
     push bx
     push cx
@@ -5481,30 +5516,24 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
     push si
     push di
     push es
-    call COLD_SEG:drvf_drv_vol_bank   ; the panel is closing on top of whatever
-                                ; the user was doing; this write goes to the
+    call %1 %+ _sysv            ; the panel is closing on top of whatever
+    jc %%out                    ; the user was doing; this write goes to the
                                 ; BOOT VOLUME - A: on a floppy machine and the
                                 ; installed partition otherwise (SPEC.md
                                 ; 52.10.3) - and must not move them (51.5.2)
-    call COLD_SEG:drvf_drv_mounted
-    jc %%nodisk
-    CPSTAGE %1 %+ _sysname      ; through DS: a filename always is, so it
-    call COLD_SEG:dwf_dskw_stat ; is staged (kernel size pass 16) ; the disk in A: is not guaranteed to be ours
-    jc %%notsys
 
     call %1 %+ _fdtest          ; a Cylinder the machine cannot do goes back
                                 ; to Auto BEFORE the file is composed (31.14)
+%ifdef OS88_SHORTCUTS
+    call %1 %+ _comp            ; the whole file, shortcuts and all (below)
+    jc %%nomem
+%else
     call %1 %+ _pack            ; rebuild the whole file: a settings file is
     call %1 %+ _ser             ; small and a partial one is a bug waiting for
                                 ; the next format change. CX = its length
-
-    PUSH_CSDATA
-    pop es                      ; the buffer is the image's, and this is where
+    CP_ESIMG                    ; the buffer is the image's, and this is where
     mov bx, %1 %+ _buf          ; dskw_write_sys reads it from
-%ifdef OS88_SHORTCUTS
-    call sc_m_ser               ; ...unless there are desktop SHORTCUTS: then
-    jc %%nomem                  ; ES:BX is a claim holding these settings AND
-%endif                          ; their trailer (SPEC.md 26.8.6)
+%endif
     xor dx, dx                  ; DX:CX = the count; a settings file is bytes
     CPSTAGE %1 %+ _cfgname      ; (cp_stage keeps ES:BX, CX and DX)
     call COLD_SEG:dwf_dskw_write_sys
@@ -5522,15 +5551,8 @@ section .modc                   ; **THE MACROS BELOW ARE IMAGE CODE, AND THIS
 %ifdef OS88_SHORTCUTS
 %%nomem:                        ; no room to compose them: a write WITHOUT the
     mov ax, FERR_FULL           ; shortcuts would delete them at the next
-    jmp short %%out             ; boot, so it is refused - CF is still set -
-%endif                          ; and [cp_wdirty] keeps it owed
-%%notsys:
-    mov ax, FERR_NOENT          ; a disk, but not ours. [cp_dsave] carries it
-    stc                         ; to the Drivers page, whose caption already
-    jmp short %%out             ; says 'Not Saved: No Sys in A:' - which
-%%nodisk:                       ; is exactly the truth in this case
-    mov ax, FERR_NODISK
-    stc
+%endif                          ; boot, so it is refused - CF is still set -
+                                ; and [cp_wdirty] keeps it owed
 %%out:
     call COLD_SEG:drvf_drv_vol_back   ; CF and AX are this routine's result and
                                 ; drv_vol_back preserves both - a remount
