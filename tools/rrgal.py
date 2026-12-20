@@ -2144,6 +2144,21 @@ def result_lines(blk, last, stranded=False, adrift=False):
     return (one, two)
 
 
+def result_pilots(blk):
+    """(REGULUS-SPEC 23.18.8) RESULT's third line for a run: the pilots MET
+    this run (run_pmeet) that were not known when it began (run_pknown's
+    bits 1-5, the meeting cards; VANCE's bit 0 and the card rotated into
+    6, 7 and 0 are not meetings) - `PILOT MET: ODA`, `PILOTS MET: ODA
+    MOREL` (at most 39 cells: CGA's 40), '' when none. SHL's sh_rlines,
+    sh_rl3; its row at L_RM."""
+    import rrship as _S
+    new = blk[run_at('run_pmeet')] & ~blk[run_at('run_pknown')] & 0x3E
+    names = [_S.PILOTS[c]['name'] for c in range(_S.PILOT_N) if new >> c & 1]
+    if not names:
+        return ''
+    return 'PILOT%s MET: %s' % ('S' if len(names) > 1 else '', ' '.join(names))
+
+
 # =====================================================================
 # WORMSPACE (the lane transit): three options as NAV packets
 # =====================================================================

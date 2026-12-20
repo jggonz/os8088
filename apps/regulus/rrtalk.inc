@@ -579,11 +579,15 @@ st_tfoot:
     mov si, st_s_ftk
 .f:
 st_tfoot1:
+    mov al, AT_VAL
+st_tfoota:                      ; (...in attribute AL: 23.18.8's banner)
     push si
+    push ax
     mov cx, 20
     call st_tclrv
+    pop ax
     pop si
-    jmp st_foot1
+    jmp st_foota
 
 ; st_texp - ES:SI a NUL-ended stored text (its tokens expanded) into st_tb
 ; at cell DI, to CX at most, attribute AL -> DI past it, SI past the NUL.
@@ -1132,7 +1136,8 @@ st_ttake:
     mov byte [st_tgoto], RRTK_END   ; (24.9: a board's node, none)
     mov byte [st_tleft], 0      ; (20.13.1: 1 a give's units left behind;
                                 ; 20.13.2: 2 an upgrade at its max; 21.15.3:
-                                ; 4 a learn's word in st_s_tlrn)
+                                ; 4 a learn's word in st_s_tlrn; 23.18.8: 8
+                                ; with 4, the word a MEETING's - held)
     push si                     ; (THE LEDGER, a prototype: what the
     push es                     ; page can say, before - rrtlog.inc)
     xor bx, bx
@@ -1178,7 +1183,11 @@ st_ttake:
     jnz .wf
     mov si, st_s_tlrn           ; (21.15.3) A LEARN, SAID: CHART: NAME, or
     test al, 4                  ; NOTHING NEW (st_tlearn)
-    jnz .wf
+    jz .ret
+    test al, 8                  ; (23.18.8) A MEETING: NEW PILOT MET held
+    jz .wf                      ; while the node is up (st_twhy 0: no key
+    mov al, AT_SEL              ; puts the keys back) and in AT_SEL, the
+    jmp st_tfoota               ; strip's banner
 .ret:
     ret
 .fin:                           ; AN ACTION ENDED THE TALK, AL the outcome
@@ -1824,6 +1833,7 @@ st_tact:
     mov al, 1
     shl al, cl
     or [es:RRST_RUN + RRRN_PMEET], al
+    or byte [st_tleft], 8       ; (23.18.8: said HELD, st_ttake's .go)
     mov si, st_s_tmet
     jmp st_tsays
 .fight:
