@@ -15208,7 +15208,9 @@ lockstep):
    not (`SF_PROV` and not `SPAWN_FIGHTS`). So **only a ship fleeing a
    FIGHT is held**: a pirate paid off or told to leave (`TALK_LEAVE`,
    `LEAVE_T`, 20.8) is not below its line and jumps where it is, and a
-   provoked civil that does not fight back leaves as before.
+   provoked civil that does not fight back leaves as before. *(AMENDED by
+   17.8.4.1, `RR_SIMVER` 86: a provoked civil is held too, fighting back or
+   not, whatever its hull.)*
 
 **What it does not change.** The contact-lost rule (`far_timer`, beyond
 `R_BREAK` 12 km for `BREAK_TICKS`) still ends a runner's fight as its
@@ -15249,6 +15251,42 @@ does not fight are not held, one that fights is - and a **red arm**
 (`FLEE_HOLD` off: the 1 km runner jumps). `t_regulus_flee` (row
 `regulus-flee-exact`): FLT's tick against `rrsim.tick` byte for byte over
 held chases, no jump inside `ESCAPE_HU`, and red arms on the guest.
+
+### 17.8.4.1 A PROVOKED CIVIL IS HELD TOO (`RR_SIMVER` 86, 2026-12-20; normative: `rrsim.flee_held`; FLT's `fd_flee`)
+
+The owner (2026-12-20, preparing the first release): *"When attacking a
+civilian ship, they are able to jump away when they should be in range ...
+The whole point of civilians was to allow a 'faction rep loss in exchange
+for good loot' trade. They should not be able to just poof away; that
+breaks the 'you can't jump within 2.5km of another ship' rule."* 17.8.4
+left a provoked civil that does not fight back out of the hold. It fled
+with `LEAVE_T` (1 s) and jumped wherever it was, so a civilian shot once
+was gone before it could be taken (22.15).
+
+**The rule**: `flee_held` holds a ship that was SPAWNED CIVIL (`edisp`'s
+`SPAWN_CIVIL`) and is civil no longer (`SF_CIVIL` clear: provoked,
+22.15.2) inside `ESCAPE_HU`, **whatever its hull and whether it fights back
+or not**. Its countdown (`LEAVE_T`, or `jump_t` after a fight's flee line)
+is paused, not reset, as any runner's is. The test reads the spawn's
+disposition and not `SF_PROV`, because NAV clears `SF_PROV` once it records
+the provocation (22.15.4) and the hold must outlive that. A civil ship told
+to LEAVE (`TALK_LEAVE`) stays civil and is not held: that leave is calm, as
+a paid-off pirate's is. Every other runner keeps 17.8.4's rule. So one
+faster than you opens 2.5 km and then jumps one second later. One no
+faster than you is held for as long as you chase it.
+
+FLT's `fd_flee`: `test byte [FS_edisp], FSPAWN_CIVIL` / `test byte
+[FS_flags], FSF_CIVIL` ahead of the flee line's test. That replaces the
+`SF_PROV` / `SPAWN_FIGHTS` exception, at the same 16 bytes. `RR_SIMVER` 85 ->
+86: the sim's behaviour moved, and a save made at 85 is refused as any
+`RR_SIMVER` move's is. `rrsim.flee_selfcheck` covers a provoked civil at
+its line and at full hull, held at 1 km for 600 decisions and jumping
+`LEAVE_T` decisions past `ESCAPE_HU`. It is still held after NAV clears
+`SF_PROV`, and a civil told to LEAVE is not held. `t_regulus_flee` runs
+FLT against the reference tick for tick on three by-hand civil cases: below
+its line, at full hull, and with `SF_PROV` cleared. Each one jumps only
+beyond `ESCAPE_HU`. Before this change, FLT jumped at once in the full-hull
+case.
 
 ### 17.8.5 NO DROP-OUT EARLY IN A JUMP: the first decision tick (`RR_SIMVER` 83, 2026-12-16; normative: `rrnav.jump_min`, `jump_step`, `risk_pct`, `rrenc.stand_fires`; NAV's `nv_jmin`, `nv_t_jump`, `ne_stand`, SCR's `nv_mcalc`)
 
@@ -31229,7 +31267,8 @@ reserved `spawn` (20.10), owed with its first mission.
   The state becomes `AI_APPROACH` with `SPAWN_FIGHTS` (FLT counts a FIGHT
   BEGUN in `RRST_FIGHTS`, so VID speaks START, 13.5.2), or `AI_FLEE` with
   `ai_timer` `LEAVE_T` without it. The flee rule and the recall then apply
-  as to any ship. `AI_CIVIL` is exempt from the recall: a civil ship far
+  as to any ship, and (17.8.4.1, `RR_SIMVER` 86) its jump is held inside
+  `ESCAPE_HU` whatever its hull. `AI_CIVIL` is exempt from the recall: a civil ship far
   off is never pulled into a fight.
 - **A civil spawn is no fight**: `RRST_FIGHTS` moves at the provocation
   (FIGHTS) or never (FLEES), as a parley's moves at its engage.

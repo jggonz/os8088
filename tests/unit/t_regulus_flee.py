@@ -18,10 +18,10 @@ block compared after EVERY tick:
     fighter v lantern s2 and raider v raider s9 - killed while held;
   * BY HAND (a Skirmish block written as decide's inputs, the player
     passive): a charged runner at 1 km held while inside and jumping once
-    past ESCAPE_HU; a provoked civil that does not fight (SF_PROV, no
-    SPAWN_FIGHTS) jumping at 1 km at once; one that fights held;
-  * every jump the reference makes in these is at a range >= ESCAPE_HU but
-    the peaceful one's;
+    past ESCAPE_HU; a provoked civil, fighting back or not, held the same
+    (RR_SIMVER 86, 17.8.4.1 - until then one that did not fight jumped at
+    1 km at once);
+  * every jump the reference makes in these is at a range >= ESCAPE_HU;
   * RED ARM: fd_flee's `cmp word [SC_r], FESCAPE_HU` doctored to compare
     with 0 (never held) must part a chase - the row can fail.
   * THE PEACEFUL LEAVE (REGULUS-SPEC 13.1.1): FLT's FRAME comm (fl_extras)
@@ -198,13 +198,15 @@ def skirm(img, labels, frozen=True, seed=5, n=300):
     return None, st
 
 
-def by_hand(img, labels, flags, disp, n=1500):
+def by_hand(img, labels, flags, disp, n=1500, full=False):
     """A Skirmish block as rrsim.flee_selfcheck's _runner: a raider below
     its line, AI_FLEE, its drive charged, 1 km dead ahead; the player
-    passive. -> (what differs or None, the ref state, the tick it jumped,
+    passive (full: its hull FULL, above the line - RR_SIMVER 86's provoked
+    civil). -> (what differs or None, the ref state, the tick it jumped,
     the range then)"""
     f = Flt(img, labels)
-    st = S._runner(2000, (S._runner(2000, 1).estat.hull_max >> 2) - 1, flags=flags, disp=disp)
+    hm = S._runner(2000, 1).estat.hull_max
+    st = S._runner(2000, hm if full else (hm >> 2) - 1, flags=flags, disp=disp)
     f.put(st)
     for i in range(n):
         r0 = st.range
@@ -474,12 +476,17 @@ def main():
         check(skirm(bytes(red), L)[0] is not None,
               "RED ARM: FLT dissolving a skirmish's end parts from rrsim",
               "if not, the freeze is checked by nothing")
-    for flags, disp, want, what in (
-            (S.SF_ENEMY, 2, "out", "a hostile runner at 1 km"),
-            (S.SF_ENEMY | S.SF_PROV, S.SPAWN_CIVIL | 2, "now", "a provoked civil that does not fight"),
+    for flags, disp, want, what, full in (
+            (S.SF_ENEMY, 2, "out", "a hostile runner at 1 km", False),
+            (S.SF_ENEMY | S.SF_PROV, S.SPAWN_CIVIL | 2, "out",
+             "a provoked civil at FULL hull that does not fight (RR_SIMVER 86: held)", True),
+            (S.SF_ENEMY, S.SPAWN_CIVIL | 2, "out",
+             "a provoked civil, SF_PROV cleared by NAV (RR_SIMVER 86: held)", True),
+            (S.SF_ENEMY | S.SF_PROV, S.SPAWN_CIVIL | 2, "out",
+             "a provoked civil that does not fight (RR_SIMVER 86: held)", False),
             (S.SF_ENEMY | S.SF_PROV, S.SPAWN_CIVIL | S.SPAWN_FIGHTS, "out",
-             "a provoked civil that fought, running")):
-        b, st, at, jr = by_hand(img, L, flags, disp)
+             "a provoked civil that fought, running", False)):
+        b, st, at, jr = by_hand(img, L, flags, disp, full=full)
         if b is None and want == "now":
             ok = at is not None and at < 3 and jr < S.ESCAPE_HU
         elif b is None:

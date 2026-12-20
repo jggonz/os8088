@@ -5770,17 +5770,18 @@ fd_flee:
     jnz fd_end                      ; paused, not reset
     cmp word [SC_r], FESCAPE_HU     ; (RR_SIMVER 58, 17.8.4) flee_held: a
     jae .go                         ; runner FLEEING A FIGHT (below its flee
-    mov cl, [FS_prof + FSP_flee_shift] ; line; not a provoked civil that
-    or cl, cl                       ; does not fight) is held, its countdown
-    jz .go                          ; paused, with you inside ESCAPE_HU
+    test byte [FS_edisp], FSPAWN_CIVIL  ; line) is held, its countdown
+    jz .ln                          ; paused, with you inside ESCAPE_HU - and
+    test byte [FS_flags], FSF_CIVIL ; (RR_SIMVER 86, 17.8.4.1) a PROVOKED
+    jz fd_end                       ; civil (spawned civil, civil no longer)
+.ln:                                ; whatever its hull
+    mov cl, [FS_prof + FSP_flee_shift]
+    or cl, cl
+    jz .go
     mov ax, [FS_estat + FSS_hull_max]
     shr ax, cl
     cmp [FS_ehull], ax
-    jae .go
-    test byte [FS_flags], FSF_PROV
-    jz fd_end
-    test byte [FS_edisp], FSPAWN_FIGHTS
-    jnz fd_end
+    jb fd_end
 .go:
     cmp byte [FS_ai_timer], 0
     je .j

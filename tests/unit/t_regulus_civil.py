@@ -328,7 +328,8 @@ def main():
         if rb:
             print("t_regulus_civil: red arm (spawn): %s" % rb)
     pat = b"\xF6\x06" + struct.pack("<H", S.offs_of("flags")) + bytes([S.SF_CIVIL, 0x74])
-    at = [i for i in range(len(img)) if img.startswith(pat, i)]
+    at = [i for i in range(len(img)) if img.startswith(pat, i)   # (RR_SIMVER 86: fd_flee's
+          and not L["fd_flee"] <= i < L["fd_end"]]               # provoked-civil hold too)
     if check(len(at) == 1, "the provocation's test/jz is in rrflt.bin once",
              "no red arm (%d)" % len(at)):
         red = bytearray(img)
