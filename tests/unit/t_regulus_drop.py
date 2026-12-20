@@ -66,10 +66,25 @@ def label(name):
     raise KeyError(name)
 
 
+_UC = {}                # one Unicorn per image (the red arms' are a few)
+
+
 def run(img, at, ax, bx, di=0, regs=False):
-    uc = Uc(UC_ARCH_X86, UC_MODE_16)
-    uc.mem_map(0, 0x100000)
-    uc.mem_write(SEG << 4, img)
+    # ONE INSTANCE PER IMAGE, reused: a fresh Uc for each of the sweeps' tens
+    # of thousands of calls re-translated the routine every time, and that -
+    # not the routine - was nearly all of the row's 6 CPU minutes. Each call
+    # still starts from what a fresh instance had: SEG's whole 64KB written
+    # (the image, then zeroes) and STK's whole 64KB zeroed, which is all a
+    # near routine with DS = ES = SEG and SS = STK can reach
+    img = bytes(img)
+    uc = _UC.get(img)
+    if uc is None:
+        if len(_UC) > 8:
+            _UC.clear()
+        uc = _UC[img] = Uc(UC_ARCH_X86, UC_MODE_16)
+        uc.mem_map(0, 0x100000)
+    uc.mem_write(SEG << 4, img + bytes(0x10000 - len(img)))
+    uc.mem_write(STK << 4, bytes(0x10000))
     uc.mem_write((STK << 4) + 0xFFFE - 2, struct.pack("<H", 0xFFF0))     # the return
     for r, v in ((UC_X86_REG_CS, SEG), (UC_X86_REG_DS, SEG), (UC_X86_REG_ES, SEG),
                  (UC_X86_REG_SS, STK), (UC_X86_REG_SP, 0xFFFE - 2), (UC_X86_REG_AX, ax),
