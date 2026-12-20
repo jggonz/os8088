@@ -1199,6 +1199,9 @@ def main():
         # EVERY WAIT BELOW IS ON THE GUEST'S CLOCK (tests/os88qemu.py) - the
         # BIOS tick count - and on the bss byte the next line reads wherever
         # there is one. The budgets are what the host loops allowed idle.
+        # (the kernel up first: [desk_svc_seg] read mid-boot can be
+        # leftover bytes - wireshort, 2026-12-20)
+        os88qemu.kernel_up(m, S, secs=120)
         os88qemu.acted(m, lambda: u16(m.read(S("desk_svc_seg"), 2)) != 0,
                        secs=30, what="[desk_svc_seg]", poll=0.5)
         seg = u16(m.read(S("desk_svc_seg"), 2))

@@ -1322,7 +1322,12 @@ def make_test(*knobs, copy=True, extra=()):
         ca = os.path.join(d, "a.img")
         shutil.copyfile(a, ca)
         a = ca
-    if copy and not b.startswith(mine):
+    # ...and an apps disk the caller did not NAME is never its own, whatever
+    # `copy` says: copy=False means "boot MY scratch in place", and three
+    # rows passed it with no TESTAPPS, which mounted the shared
+    # build/apps.img writable - its write lock refused the next row's QEMU
+    # (deskmix beside deskcalc, 2026-12-20) and the guest could write it
+    if (copy or not kv.get("TESTAPPS")) and not b.startswith(mine):
         cb = os.path.join(d, "b.img")
         shutil.copyfile(b, cb)
         b = cb
