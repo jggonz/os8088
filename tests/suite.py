@@ -3468,7 +3468,7 @@ FULL = [
         "and the claim",
         needs=("qemu",), serial=True, wants=("build/hello.o88", "build/mines.o88", "build/mseg.o88", "build/thewire360.img", "build/thewiredata.img"),
         locks=("port:8092",)),
-    Row("muswire", "soak", py("tests/muswire.py"), 110.0,
+    Row("muswire", "soak", py("tests/muswire.py"), 141.0,
         "MUSIC WIRE end to end over a real card (SPEC.md 147): a host HTTP "
         "server on 8092 plays the proxy, packing MWL1 lists and MWI1 songs "
         "itself and serving apps/tracker/beverly.mod for /music/v1/get. The "
@@ -3482,7 +3482,7 @@ FULL = [
         "answers 415 says `Not a 4-channel module` and leaves no file; "
         "Download... walks the Save chooser to B: and the 116,085-byte "
         "module - seven 16KB pieces, each a worker PAUSE the UI task writes "
-        "with os88wseq.inc and resumes (147.7) - lands byte-identical under "
+        "from the claim and resumes (147.7) - lands byte-identical under "
         "the LIST's twelve-byte name BEVERLY1.MOD though the MWI1 says "
         "BEVERLY.MOD and a rounded size, read back after `quit` by an "
         "independent FAT12 reader, and the player stays empty. THE PLAYER "
@@ -3500,12 +3500,13 @@ FULL = [
         "a 900,000-byte module is refused at Content-Length with `Too big "
         "for memory` over `Download... saves it`; with no card the window "
         "says No network, greys Download..., Play, Prev and Next and asks "
-        "nothing; and with SOUND.DRV unwanted and no SB16 Play says `Play "
-        "needs a Sound Blaster` and fetches nothing. Red with "
+        "nothing. Without an SB16 a second download lands byte-identical on "
+        "FAT16 with 32 KB clusters. Play produces varying speaker pulses, "
+        "pauses and resumes without refetching, then stops. Red with "
         "MUSWIRE_BREAK=list (eight failures), MUSWIRE_BREAK=play (the "
         "expected module's last byte changed: two failures), and with "
         "mw_play's `call mw_pdrop` removed (>>| leaves a second module "
-        "claim: one failure). 97-110 s measured, four boots included. QEMU's, as The Wire's row "
+        "claim: one failure). 141 s measured, four boots included. QEMU's, as The Wire's row "
         "is: MartyPC has no network card (SPEC.md 72.9)",
         needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88"),
         locks=("port:8092",)),

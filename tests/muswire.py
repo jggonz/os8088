@@ -64,8 +64,9 @@ What is asserted, in order:
  14. A module too big for memory (900,000 bytes) is refused at its
      Content-Length: the LCD says `Too big for memory` over `Download...
      saves it`, nothing is held.
- 15. Booted with no Sound Blaster, Play says `Play needs a Sound Blaster`
-     and fetches nothing.
+ 15. With no Sound Blaster, save to FAT16 with 32 KB clusters and play
+     over the speaker. Check the PWM ring, pause, resume and stop, then
+     read the file back from the hard disk after shutdown.
 
 MUSWIRE_SHOTS=<dir> (or --shots) writes a screenshot per step.
 MUSWIRE_BREAK=list makes the fixture's FIRST list one byte long, which
@@ -235,6 +236,7 @@ def fixture():
     served = dict(lists)
     for r in top1 + top2 + chip + srch + rated:
         served["/music/v1/info?id=%d" % r["id"]] = mwi1(r)
+    served["/music/v1/get?id=%d" % top1[0]["id"]] = mod
     served["/music/v1/get?id=%d" % DLID] = mod
     served["/music/v1/get?id=%d" % BADID] = 415     # an 8-channel .MOD
     # THE PLAYER (147.11), Demo Style's page: synthetic modules Tracker's
@@ -788,7 +790,7 @@ def main():
         nonet(fails, no, shot, srv, sym)
     # --- 15: no Sound Blaster (147.11) ---------------------------------------
     if not a.keep:
-        nosb(no, srv, sym)
+        nosb(no, srv)
 
     say("muswire: %.0f s" % (time.time() - t0))
     if fails:
@@ -1058,19 +1060,23 @@ def player(c):
 
 NOSBIMG = os.path.join(os88qemu.RUNDIR, "muswirenosb.img")
 CFG_SB = b"DW\x01\x02\x11\x00"         # mwcfg/SYSTEM.CFG: ETHER + SOUND
-CFG_NOSB = b"DW\x01\x02\x10\x00"       # ...ETHER alone
+CFG_NOSB = b"DW\x01\x02\x12\x00"       # ETHER + HDD
 
 
-def nosb(no, srv, sym):
-    """15: no Sound Blaster - Play says so, fetches nothing, holds nothing.
-    The gate disk with SOUND.DRV's bit cleared in a copy: wanted with no
-    card, the boot would open the Control Panel to say so"""
+def nosb(no, srv):
+    """15: a large-cluster destination and no background PCM sink."""
+    import os88flush
     img = open(os88build.at(SYSIMG), "rb").read()
     if img.count(CFG_SB) != 1:
         sys.exit("muswire: the gate disk's SYSTEM.CFG is not mwcfg's")
     open(NOSBIMG, "wb").write(img.replace(CFG_SB, CFG_NOSB))
+    hd = os.path.join(os88qemu.RUNDIR, "music.img")
+    subprocess.run([sys.executable, "tools/os88hdd.py", "--noboot", "--raw",
+                    "--spc", "64", "--cyls", "270", "--heads", "16",
+                    "--spt", "63", "--out", hd], check=True)
     inst = os88qemu.make_test("ETHER=1", "TESTIMG=" + NOSBIMG,
-                              "TESTAPPS=" + DATIMG)
+                              "TESTAPPS=" + DATIMG, "TESTHD=" + hd,
+                              extra=("-boot", "order=a"))
     thewire.SOCK = inst.sock
     m = thewire.Qemu(inst.sock)
     mo = thewire.Mouse()
@@ -1088,23 +1094,54 @@ def nosb(no, srv, sym):
         c.ww = ww
         os88qemu.acted(m, lambda: c.w("mw_n") and c.got_info(), secs=40,
                        what="the first list")
+
+        def capture(tag):
+            if a_shots():
+                subprocess.run(["python3", "tools/shot.py", inst.sock,
+                                os.path.join(a_shots(), tag + ".png")], check=True)
+
+        if save_to(m, mo, c.press, lambda tag: capture("15-" + tag), no, 2):
+            os88qemu.acted(m, lambda: c.idle() and not c.b("mw_dl")[0]
+                           and c.lcdmsg(), secs=90, what="FAT16 save")
+            say("15: FAT16, 32 KB clusters: %r" % c.lcdmsg())
+            if c.lcdmsg() != "Saved TOP0.MOD":
+                no("large-cluster save: %r" % c.lcdmsg())
         n0 = len(srv.asked)
         c.press(MWB_PLAY)
-        os88qemu.acted(m, lambda: "Sound Blaster" in c.lcdmsg(), secs=20,
-                       what="the refusal")
+        if not os88qemu.acted(m, lambda: c.w("mw_spkring") and
+                              c.heard() > c.rate(), secs=60, what="speaker"):
+            no("speaker did not advance: %r" % c.lcdmsg())
+            return
+        ring = m.readseg(c.w("mw_spkring"), 0, 8192)
+        if len(set(ring)) < 3 or c.b("trk_sopen")[0]:
+            no("no varying speaker pulses or a card stream is open")
+        capture("15-speaker")
+        m.key("spc")
+        if not os88qemu.acted(m, lambda: c.b("mw_pst")[0] == PS_PAUSE and
+                              not c.w("mw_spkring"), secs=10, what="pause"):
+            no("speaker pause did not release the ring")
+            return
+        h = c.heard()
         settle(m)
-        if a_shots():
-            subprocess.run(["python3", "tools/shot.py", inst.sock,
-                            os.path.join(a_shots(), "15-nosb.png")])
-        say("15: no Sound Blaster: LCD %r, gets %s" % (c.lcdmsg(),
-                                                       c.gets(n0)))
-        if c.lcdmsg() != "Play needs a Sound Blaster":
-            no("with no Sound Blaster Play says %r" % c.lcdmsg())
-        if c.gets(n0) or c.w("mw_bseg") or c.b("mw_pst")[0] != PS_NONE:
-            no("with no Sound Blaster Play fetched %s or holds a song"
-               % c.gets(n0))
+        c.press(MWB_TPLAY)
+        if not os88qemu.acted(m, lambda: c.w("mw_spkring") and
+                              c.heard() > h + c.rate(), secs=10, what="resume"):
+            no("speaker resume did not advance the heard clock")
+        m.key("esc")
+        if not os88qemu.acted(m, lambda: c.b("mw_pst")[0] == PS_STOP and
+                              not c.w("mw_spkring"), secs=10, what="stop"):
+            no("speaker stop did not release the ring")
+        if c.gets(n0) != ["/music/v1/get?id=500000"]:
+            no("speaker play and resume fetched %s" % c.gets(n0))
+        say("15: %d PWM values, heard %d -> %d samples" %
+            (len(set(ring)), h, c.heard()))
     finally:
         stop(m, inst)
+    with open(hd, "rb") as disk:
+        disk.seek(63 * 512)             # os88hdd's first partition
+        volume = os88flush.Volume(disk.read())
+    if volume.spc != 64 or volume.read("TOP0.MOD") != open(MOD, "rb").read():
+        no("32 KB cluster disk did not save the module byte for byte")
 
 
 def srcrow(m, mo, w, b, row):

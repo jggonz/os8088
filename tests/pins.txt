@@ -480,6 +480,9 @@ D apps/volt/pcm.inc pcm_ring             # Sound Blaster DMA reads this page-saf
                                          # (§145.2). Close the stream before freeing it.
 D apps/1942/pcm.inc n_pcmseg             # the 13KB PCM rings, page-safe, inside the
                                          # fsx bracket - the card DMAs out of them
+D apps/muswire/mwspk.inc mw_spkring      # the speaker ISR reads the ring for
+                                         # one FSXF_RATE bracket, freed at every
+                                         # exit including pause (SPEC.md 147.11)
 D apps/midirack/mrout.inc mrb_seg        # the external ring, page-safe: claimed at
                                          # every Play, freed at every stop, and the
                                          # card DMAs out of it (SPEC.md 105.8.4)
