@@ -192,6 +192,190 @@ vx_entry:
     stc                         ; everything else - a newer kernel's verb, or
     ret                         ; an ATTACH from another vintage - refused
 
+; (VXV_INIT, VXV_PICK, VXV_NEXT and VXV_INFO first: vx_entry reaches them
+; with short jumps)
+; -----------------------------------------------------------------------------
+; vx_init - VXV_INIT: DX:SI = the kernel's block, which lives in its `.boot3`
+;           (DX = B3_SEG; the boot blob until BOOT3-PLAN wave 4), ES =
+;           KERNEL_SEG. Bank the kernel's segment and every pointer - the
+;           block is gone once the boot ends - and fill vid_tab row
+;           VID_VESA.
+; out: CF = 0; CF = 1 = a block of another vintage, nothing banked
+; -----------------------------------------------------------------------------
+vx_init:
+    push es
+    push ds
+    pop es                      ; ES = ours: the bank
+    push ds
+    mov ds, dx                  ; DS:SI = the block, in the kernel's `.boot3`
+    cld
+    lodsw                       ; VXB_VER, and SI on to the pointers
+    cmp ax, VX_ABI_VER
+    jne .bad
+    mov di, vx_p_tabrow         ; the pointer words, in VXB_* order from +2
+    mov cx, (VXB_SIZE - 2) / 2
+    rep movsw
+    pop ds
+    pop es
+    mov [vx_kseg], es
+    call vx_geom                ; ([vx_win] is no window and [vx_cursaved]
+    clc                         ; 0 already: the image's own, which nothing
+    ret                         ; before the first body writes)
+.bad:
+    pop ds
+    pop es
+.stc:                           ; (vx_pick's refusal too)
+    stc
+    ret
+
+; -----------------------------------------------------------------------------
+; vx_pick - VXV_PICK: DL/DH/CL = a class; choose again and re-publish the
+;           geometry. After INIT only. Never refuses (120.2.3): a class the
+;           card lacks is Auto
+; -----------------------------------------------------------------------------
+vx_pick:
+    cmp word [vx_kseg], 0
+    je vx_init.stc
+    push ax                     ; the caller is CTRL.DRV's page handler, whose
+    push bx                     ; DI and BP are the pane it goes on to paint
+    push cx                     ; (SPEC.md 1's register discipline: nothing
+    push dx                     ; but the documented outputs - here none)
+    push si
+    push di
+    mov [vx_want], cl
+    call vx_select
+    call vx_publish
+    call vx_geom
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    clc
+    ret
+
+; -----------------------------------------------------------------------------
+; vx_next - VXV_NEXT: CL = a class; out CL/CH/DL/DH = the next offered class
+;           in the table's order, its depth and its X/8, Y/8 - Auto (0) ->
+;           the first record, the last -> Auto. CF = 1 when the class given
+;           matched no record (the first is answered then, as for Auto).
+;           AX, BX, SI and DI are KEPT: the walk spends SI and DI on the
+;           table, and the caller's DI is the pane it paints the answer on
+;           (the second cycle of a row drew its label off the pane)
+; -----------------------------------------------------------------------------
+vx_next_x:
+    push ax
+    push bx
+    push si
+    push di
+    call vx_next
+    pop di                      ; (pop writes no flags: CF is the answer's)
+    pop si
+    pop bx
+    pop ax
+    ret
+; -----------------------------------------------------------------------------
+; vx_info - VXV_INFO (SPEC.md 120.10): the card, or one offered record, in
+;           registers (the caller's BX is the driver row and ES is the
+;           kernel's, so there is no buffer to hand over). SI and DI are
+;           outputs; BX is kept
+; -----------------------------------------------------------------------------
+vx_info:
+    cmp cl, 0xFF
+    je .card
+    cmp cl, [vx_nmodes]
+    jae .no                     ; (CF = 1)
+    mov al, VM_SIZE
+    mul cl
+    add ax, vx_modes
+    xchg ax, si                 ; SI = record i
+    mov ax, [si+VM_BPSL]
+    mul word [si+VM_Y]          ; DX:AX = bytes, under 4096 x 768
+    add ax, 1023
+    adc dx, 0
+    mov cx, 1024
+    div cx                      ; AX = KB, rounded up
+    push ax
+    call vx_encode              ; CL = the class byte
+    mov ch, [si+VM_BPP]
+    mov ax, [si+VM_X]
+    mov dx, [si+VM_Y]
+    mov di, [si+VM_MODE]
+    pop si
+    db 0xA8                     ; test al, imm8 - the stc below: CF = 0...
+.no:
+    stc                         ; ...and a jump here is CF = 1
+    ret
+.card:
+    push bx
+    push word [vx_cur]
+    call vx_choose              ; [vx_cur] = Auto's pick...
+    pop ax
+    xchg ax, [vx_cur]           ; ...the running record put back, AX = the pick
+    sub ax, vx_modes
+    mov cl, 4
+    shr ax, cl
+    xchg ax, si                 ; SI = the recommended index
+    mov ax, [vx_cur]
+    sub ax, vx_modes
+    shr ax, cl
+    mov ch, al                  ; CH = the running index
+    mov cl, [vx_nmodes]
+    mov ax, [vx_vver]
+    mov dx, [vx_vmem]
+    mov di, [vx_chipname]       ; (SPEC.md 120.28: NUL chip name when AX = 0)
+    pop bx
+    clc
+    ret
+
+; vx_next - the walk behind VXV_NEXT (vx_next_x, above)
+vx_next:
+    cmp byte [vx_nmodes], 0
+    je .none
+    or cl, cl
+    jz .first                   ; Auto: the walk starts before the first
+    call vx_find                ; SI = the record the class names...
+    jnc .walk                   ; ...and the walk goes on from it
+    call .first                 ; not offered: the first, and say so
+    stc
+    ret
+.first:
+    mov si, vx_modes - VM_SIZE
+.walk:
+    add si, VM_SIZE             ; the one after it...
+    mov al, VM_SIZE
+    mul byte [vx_nmodes]
+    add ax, vx_modes            ; AX = the table's end
+    cmp si, ax
+    jae .none                   ; ...or Auto after the last
+    push si                     ; ...SKIPPING A SHADOWED TWIN (SPEC.md
+    call vx_encode              ; 120.6): a record whose class vx_find
+    call vx_find                ; answers with ANOTHER record - a mode the
+    pop ax                      ; card lists twice; until VXC_D15 a 15bpp
+    xchg ax, si                 ; mode beside its 16bpp twin - is not a step
+    cmp ax, si                  ; of the walk. Stepping onto it named the
+    jne .walk                   ; class again, vx_find went back to the
+                                ; twin, and the cycle looped between two
+                                ; classes for ever (86Box's GD5428: 111h,
+                                ; 114h, 110h, 113h - qa-ext D4)
+    call .class
+    clc
+    ret
+.none:
+    xor dx, dx
+    xor cx, cx                  ; (CF = 0)
+    ret
+; .class - SI = a record -> CL = its class byte, DL/DH = X/8, Y/8, CH = bpp
+.class:
+    call vx_encode              ; CL (CF = 1 cannot happen: vx_offer refused it)
+    push cx
+    call vx_decode              ; DL/DH = X/8, Y/8, CL = bpp
+    mov ch, cl
+    pop ax
+    mov cl, al                  ; CL = the class byte, CH = the depth
+    ret
+
 ; -----------------------------------------------------------------------------
 ; vx_detach - DRVV_DETACH: disarm the kernel's pointer and the availability bit.
 ;             Cannot fail (SPEC.md 51.2). The caller has already put the
@@ -241,18 +425,6 @@ vx_attok:
     pop bx
     pop es
     clc
-    ret
-
-; -----------------------------------------------------------------------------
-; vx_select - the record for the class in [vx_want], else Auto's
-; out: [vx_cur] = the record
-; clobbers: ax, bx, cx, dx, si, di
-; -----------------------------------------------------------------------------
-vx_select:
-    mov cl, [vx_want]
-    call vx_find                ; SI = the record for the class, CF = 1 none
-    jc vx_choose
-    mov [vx_cur], si
     ret
 
 ; vx_decode - CL = a class byte -> DL = X/8, DH = Y/8, CL = bpp (8 or 16);
@@ -417,6 +589,18 @@ vx_publish:
     jmp vx_mkpal                ; the 16-entry RGB table for a direct mode
 
 ; -----------------------------------------------------------------------------
+; vx_select - the record for the class in [vx_want], else Auto's
+; out: [vx_cur] = the record
+; clobbers: ax, bx, cx, dx, si, di
+; -----------------------------------------------------------------------------
+vx_select:
+    mov cl, [vx_want]
+    call vx_find                ; SI = the record for the class, CF = 1 none
+    jc vx_choose
+    mov [vx_cur], si
+    ret
+
+; -----------------------------------------------------------------------------
 ; vx_choose - Auto: the record with the largest X*Y, and at that size the
 ;             deepest; ties keep the earlier record (SPEC.md 120.2.3)
 ; out: [vx_cur] = the record
@@ -492,40 +676,6 @@ vx_mkpal:
     mov cl, ch
     shl ax, cl
     or dx, ax
-    ret
-
-; -----------------------------------------------------------------------------
-; vx_init - VXV_INIT: DX:SI = the kernel's block, which lives in its `.boot3`
-;           (DX = B3_SEG; the boot blob until BOOT3-PLAN wave 4), ES =
-;           KERNEL_SEG. Bank the kernel's segment and every pointer - the
-;           block is gone once the boot ends - and fill vid_tab row
-;           VID_VESA.
-; out: CF = 0; CF = 1 = a block of another vintage, nothing banked
-; -----------------------------------------------------------------------------
-vx_init:
-    push es
-    push ds
-    pop es                      ; ES = ours: the bank
-    push ds
-    mov ds, dx                  ; DS:SI = the block, in the kernel's `.boot3`
-    cld
-    lodsw                       ; VXB_VER, and SI on to the pointers
-    cmp ax, VX_ABI_VER
-    jne .bad
-    mov di, vx_p_tabrow         ; the pointer words, in VXB_* order from +2
-    mov cx, (VXB_SIZE - 2) / 2
-    rep movsw
-    pop ds
-    pop es
-    mov [vx_kseg], es
-    call vx_geom                ; ([vx_win] is no window and [vx_cursaved]
-    clc                         ; 0 already: the image's own, which nothing
-    ret                         ; before the first body writes)
-.bad:
-    pop ds
-    pop es
-.stc:                           ; (vx_pick's refusal too)
-    stc
     ret
 
 ; -----------------------------------------------------------------------------
@@ -609,153 +759,6 @@ vx_geom:
     mov si, [vx_cur]
     call vx_encode              ; ...and vx_class, the LIVE record's class
     mov [es:di+6], cl           ; byte, for the Display page's greying
-    ret
-
-; -----------------------------------------------------------------------------
-; vx_pick - VXV_PICK: DL/DH/CL = a class; choose again and re-publish the
-;           geometry. After INIT only. Never refuses (120.2.3): a class the
-;           card lacks is Auto
-; -----------------------------------------------------------------------------
-vx_pick:
-    cmp word [vx_kseg], 0
-    je vx_init.stc
-    push ax                     ; the caller is CTRL.DRV's page handler, whose
-    push bx                     ; DI and BP are the pane it goes on to paint
-    push cx                     ; (SPEC.md 1's register discipline: nothing
-    push dx                     ; but the documented outputs - here none)
-    push si
-    push di
-    mov [vx_want], cl
-    call vx_select
-    call vx_publish
-    call vx_geom
-    pop di
-    pop si
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    clc
-    ret
-
-; -----------------------------------------------------------------------------
-; vx_next - VXV_NEXT: CL = a class; out CL/CH/DL/DH = the next offered class
-;           in the table's order, its depth and its X/8, Y/8 - Auto (0) ->
-;           the first record, the last -> Auto. CF = 1 when the class given
-;           matched no record (the first is answered then, as for Auto).
-;           AX, BX, SI and DI are KEPT: the walk spends SI and DI on the
-;           table, and the caller's DI is the pane it paints the answer on
-;           (the second cycle of a row drew its label off the pane)
-; -----------------------------------------------------------------------------
-vx_next_x:
-    push ax
-    push bx
-    push si
-    push di
-    call vx_next
-    pop di                      ; (pop writes no flags: CF is the answer's)
-    pop si
-    pop bx
-    pop ax
-    ret
-vx_next:
-    cmp byte [vx_nmodes], 0
-    je .none
-    or cl, cl
-    jz .first                   ; Auto: the walk starts before the first
-    call vx_find                ; SI = the record the class names...
-    jnc .walk                   ; ...and the walk goes on from it
-    call .first                 ; not offered: the first, and say so
-    stc
-    ret
-.first:
-    mov si, vx_modes - VM_SIZE
-.walk:
-    add si, VM_SIZE             ; the one after it...
-    mov al, VM_SIZE
-    mul byte [vx_nmodes]
-    add ax, vx_modes            ; AX = the table's end
-    cmp si, ax
-    jae .none                   ; ...or Auto after the last
-    push si                     ; ...SKIPPING A SHADOWED TWIN (SPEC.md
-    call vx_encode              ; 120.6): a record whose class vx_find
-    call vx_find                ; answers with ANOTHER record - a mode the
-    pop ax                      ; card lists twice; until VXC_D15 a 15bpp
-    xchg ax, si                 ; mode beside its 16bpp twin - is not a step
-    cmp ax, si                  ; of the walk. Stepping onto it named the
-    jne .walk                   ; class again, vx_find went back to the
-                                ; twin, and the cycle looped between two
-                                ; classes for ever (86Box's GD5428: 111h,
-                                ; 114h, 110h, 113h - qa-ext D4)
-    call .class
-    clc
-    ret
-.none:
-    xor dx, dx
-    xor cx, cx                  ; (CF = 0)
-    ret
-; .class - SI = a record -> CL = its class byte, DL/DH = X/8, Y/8, CH = bpp
-.class:
-    call vx_encode              ; CL (CF = 1 cannot happen: vx_offer refused it)
-    push cx
-    call vx_decode              ; DL/DH = X/8, Y/8, CL = bpp
-    mov ch, cl
-    pop ax
-    mov cl, al                  ; CL = the class byte, CH = the depth
-    ret
-
-; -----------------------------------------------------------------------------
-; vx_info - VXV_INFO (SPEC.md 120.10): the card, or one offered record, in
-;           registers (the caller's BX is the driver row and ES is the
-;           kernel's, so there is no buffer to hand over). SI and DI are
-;           outputs; BX is kept
-; -----------------------------------------------------------------------------
-vx_info:
-    cmp cl, 0xFF
-    je .card
-    cmp cl, [vx_nmodes]
-    jae .no                     ; (CF = 1)
-    mov al, VM_SIZE
-    mul cl
-    add ax, vx_modes
-    xchg ax, si                 ; SI = record i
-    mov ax, [si+VM_BPSL]
-    mul word [si+VM_Y]          ; DX:AX = bytes, under 4096 x 768
-    add ax, 1023
-    adc dx, 0
-    mov cx, 1024
-    div cx                      ; AX = KB, rounded up
-    push ax
-    call vx_encode              ; CL = the class byte
-    mov ch, [si+VM_BPP]
-    mov ax, [si+VM_X]
-    mov dx, [si+VM_Y]
-    mov di, [si+VM_MODE]
-    pop si
-    db 0xA8                     ; test al, imm8 - the stc below: CF = 0...
-.no:
-    stc                         ; ...and a jump here is CF = 1
-    ret
-.card:
-    push bx
-    push word [vx_cur]
-    call vx_choose              ; [vx_cur] = Auto's pick...
-    pop ax
-    xchg ax, [vx_cur]           ; ...the running record put back, AX = the pick
-    sub ax, vx_modes
-    mov cl, 4
-    shr ax, cl
-    xchg ax, si                 ; SI = the recommended index
-    mov ax, [vx_cur]
-    sub ax, vx_modes
-    shr ax, cl
-    mov ch, al                  ; CH = the running index
-    mov cl, [vx_nmodes]
-    mov ax, [vx_vver]
-    mov dx, [vx_vmem]
-    mov di, [vx_chipname]       ; (SPEC.md 120.28: NUL chip name when AX = 0)
-    pop bx
-    clc
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1263,13 +1266,7 @@ vx_bkchk:
     mov dx, VX_GDC_IX
     in al, dx
     push ax
-    mov dx, 0x03CC
-    in al, dx                   ; Miscellaneous Output: bit 0 = colour ports
-    mov word [vx_crtp], 0x03D4
-    test al, 1
-    jnz .col
-    mov byte [vx_crtp], 0xB4
-.col:
+    call vx_get_crtp            ; Miscellaneous Output: bit 0 = colour ports
     mov dx, [vx_crtp]
     in al, dx
     push ax
@@ -1884,7 +1881,7 @@ vxp_pat:
 ; -----------------------------------------------------------------------------
 vxp_save:
     call vx_sr_setup            ; clips, aligns, [vx_rows], [vx_w] (pixels),
-    jc .out                     ; [vx_one] = the one-plane arm; AX/BX = x1/y1
+    jc vxp_pat.out              ; [vx_one] = the one-plane arm; AX/BX = x1/y1
     mov si, [bp+F_DI]           ; the buffer cursor (ES = the caller's)
     mov [vx_buf], si
 .row:
@@ -2584,7 +2581,7 @@ vxp_blitd:
     mov si, [bp]                ; the CALLER's BP: the source stride
     mov [vx_bstride], si
     or dx, dx
-    jz .out                     ; no rows
+    jz vxp_blit4.out            ; no rows
     ; --- the visible x range: [xs, xe) --------------------------------------
     mov di, ax
     add di, cx                  ; DI = x + w = xe
@@ -2597,7 +2594,7 @@ vxp_blitd:
     xor ax, ax
 .xs:
     cmp ax, di
-    jge .out                    ; nothing of it on the display
+    jge vxp_blit4.out           ; nothing of it on the display
     mov [vx_bxs], ax
     sub di, ax
     mov [vx_w], di              ; pixels a row
@@ -3049,7 +3046,7 @@ vxp_fontrun:
     mov ax, [vx_y]
     sub ax, 8
     cmp dx, ax
-    ja .out                     ; the run's y does not fit (unsigned: < 0 too)
+    ja vxp_spans.out            ; the run's y does not fit (unsigned: < 0 too)
     mov [vx_bsrc], si           ; the string cursor
     mov bx, dx                  ; BX = y
     mov [vx_bx0], cx            ; ...and the cell's x, which the pixel loop's
@@ -3062,7 +3059,9 @@ vxp_fontrun:
     pop ds
     mov [vx_bsrc], si
     or al, al
-    jz .out
+    jz vxp_spans.out            ; (each X.out here is the routine's own
+                                ; clc / ret, a short jump away: driver size
+                                ; pass, SPEC.md 120.28's)
     mov si, [vx_x]
     sub si, 8
     cmp cx, si
@@ -3145,10 +3144,7 @@ vxp_fontrun:
 .skip:
     add cx, 8
     mov [vx_bx0], cx
-    jmp .cell
-.out:
-    clc
-    ret
+    jmp .cell                   ; (its exits are vxp_spans.out's clc / ret)
 
 ; --- the DAC's first sixteen: the VGA's own sixteen colours, 6-bit guns ------
 vx_dac16:
@@ -3454,17 +3450,19 @@ vx_attach:
     ; --- the class asked for, else Auto (SPEC.md 120.2.3) ------------------------
 .chosen:
     cmp byte [vx_nmodes], 0
-    jne vx_attok                ; out of the region, which it zeroes
+    jne .ok                     ; out of the region, which it zeroes
 .svga_fb:
     call vx_svga_attach         ; native SVGA fallback (SPEC.md 120.28)
     cmp byte [vx_nmodes], 0
-    jne vx_attok
+    jne .ok
 .nohw:
     pop bx
     pop es
     mov al, DRVE_HW
     stc
     ret
+.ok:                            ; (one long jump for both ways out)
+    jmp vx_attok
 
 ; -----------------------------------------------------------------------------
 ; vx_offer - is the mode in vx_minfo one this image draws? Append it if so.
