@@ -1099,9 +1099,9 @@
   "sources": [
    "apps/regulus"
   ],
-  "stamped": "643dcba15",
+  "stamped": "cb652b045",
   "strings": "5ea5c0a963fc2eaf",
-  "why": "apps/regulus since 4039def9a: pilots met in the talk ledger and RESULT, the provoked civilian's jump distance, R3D prop drawing - below the page's level; Starting names the REGULUS folder of the everything disks"
+  "why": "a run is won at the star REGULUS after the pilot's END MISSION (REGULUS-SPEC 25.8), not at KEYSTONE, a waypoint: the opening paragraph corrected; the pilot-met notice (23.18.8) is below the page's detail; Starting names the REGULUS folder of the everything disks (the soak round's)"
  },
  "RLAPPLY_O88": {
   "sources": [
