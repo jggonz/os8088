@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """t_regulus_jgrow - Regulus Run's jump destination GROWS, it does not pop
-(docs/REGULUS-SPEC.md 17.8.7; the owner, 2026-12-20: "when I am in an 'area'
+(REGULUS-SPEC 17.8.7; the owner, 2026-12-20: "when I am in an 'area'
 near a planet and jump to that planet it 'pops' bigger in the view").
 
 An area draws a body that is not its pinned one under the AREA ceiling (a
