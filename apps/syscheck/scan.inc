@@ -380,18 +380,20 @@ sc_man_judge:
     mov si, [sc_mp]
     mov bx, [sc_mi]
     or byte [sc_mstat+bx], 1        ; present
+.try:
     mov ax, [sc_offlo]
     cmp ax, [si+2]
-    jne .differs
+    jne .alt
     mov ax, [sc_offhi]
     cmp ax, [si+4]
-    jne .differs
+    jne .alt
     mov ax, [sc_s1]
     cmp ax, [si+6]
-    jne .differs
+    jne .alt
     mov ax, [sc_s2]
     cmp ax, [si+8]
-    jne .differs
+    jne .alt
+    mov si, [sc_mp]                 ; (the file's own row, whichever matched)
     or byte [sc_mstat+bx], 2        ; ...and this release's bytes
     cmp byte [si], SCK_KERNEL
     jne .same
@@ -401,6 +403,18 @@ sc_man_judge:
     cmp byte [si], SCK_BOOT
     jne sc_man_next
     jmp sc_man_bootshape            ; BOOTHD.SYS: is it a boot sector?
+.alt:                               ; ANOTHER BUILD OF THE SAME FILE (SPEC.md
+    add si, 10                      ; 118.2.4): the rows right after this one
+.askip:                             ; flagged SCF_ALT are this release's bytes
+    lodsb                           ; too - the 360KB disks' SAVER.DRV, the
+    or al, al                       ; 360KB Setup disk's CTRL.DRV
+    jnz .askip
+    cmp byte [si], 0                ; the list's end
+    je .own
+    test byte [si+1], SCF_ALT
+    jnz .try
+.own:
+    mov si, [sc_mp]
 .differs:
     mov al, [si]
     cmp al, SCK_KERNEL
@@ -616,13 +630,19 @@ sc_man_next:
     div cx
     add [sc_mbytes], ax
 .big:
+.row:
     add si, 10
 .skip:
     lodsb
     or al, al
     jnz .skip
+    inc word [sc_mi]                ; sc_mstat is per ROW, alternates too
+    cmp byte [si], 0
+    je .at
+    test byte [si+1], SCF_ALT       ; an alternate is no file of its own
+    jnz .row                        ; (SPEC.md 118.2.4): sc_man_judge read it
+.at:
     mov [sc_mp], si
-    inc word [sc_mi]
     mov byte [sc_sub], 0
     mov word [sc_offlo], 0
     mov word [sc_offhi], 0
@@ -677,7 +697,7 @@ sc_manstale:
 sc_manpath:
     mov si, [sc_mp]
     mov al, [si+1]
-    and al, ~SCF_OPT
+    and al, ~(SCF_OPT | SCF_ALT)
     xor dx, dx
     mov di, sc_cpath
     call sc_drive                   ; "C:\"
@@ -703,7 +723,7 @@ sc_manpath:
     or dx, dx                       ; the root, or a folder that was found
     jnz .ok
     mov si, [sc_mp]
-    test byte [si+1], ~SCF_OPT      ; SCF_ROOT, optional or not
+    test byte [si+1], ~(SCF_OPT | SCF_ALT)  ; SCF_ROOT, optional or not
     jz .ok
     stc
     ret
