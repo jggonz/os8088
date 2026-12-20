@@ -320,11 +320,31 @@ def main():
     # goes back to a curated subset, which is a decision somebody takes: this
     # row then fails naming the package, which is the conversation happening
     # rather than the regression shipping.
+    # THE DECISIONS TAKEN (SPEC.md 24.5.6, the paragraph dated 2026-12-07):
+    # the 360KB union stopped fitting, so the system disk there is a curated
+    # subset by exactly these names - the Makefile's $(SMALLGAMES_360) - and
+    # every other package must still be on it. 1.44MB has no such list.
+    SMALL360_OFF = {
+        "ROBOCHES.O88": "2026-12-07, 357 clusters of 354; small720, "
+                        "smallapps360 and games360 carry it",
+    }
     for sysimg, appsimg in (("build/small360.img", "build/smallapps360.img"),
                             ("build/small.img", "build/smallapps.img")):
         if sysimg not in pkgs or appsimg not in pkgs:
             continue
-        missing = sorted(pkgs[appsimg] - pkgs[sysimg])
+        off = SMALL360_OFF if sysimg == "build/small360.img" else {}
+        for nm, why in sorted(off.items()):
+            check(nm in pkgs[appsimg] and nm not in pkgs[sysimg],
+                  "%s's decided omission %s still describes the disks"
+                  % (sysimg, nm),
+                  "SPEC.md 24.5.6 - an omission is a decision with a date "
+                  "on it (%s); one that no longer matches the floppies is "
+                  "stale and comes out of SMALL360_OFF" % why,
+                  got="on %s: %s, on %s: %s"
+                      % (appsimg, nm in pkgs[appsimg],
+                         sysimg, nm in pkgs[sysimg]),
+                  want="on the apps disk and not the system disk")
+        missing = sorted(pkgs[appsimg] - pkgs[sysimg] - set(off))
         check(not missing,
               "%s carries everything %s does" % (sysimg, appsimg),
               "SPEC.md 24.5.6 - the small SYSTEM disk is the whole system, so "

@@ -62913,6 +62913,16 @@ this — the arena is 52.5KB and TeXPad's region alone is ~25KB. The disk being
 full of programs is not a claim that they run at once; it is a claim that the
 user can *choose* one without swapping floppies.
 
+**At 360KB the union stopped fitting on 2026-12-07, and the curated subset
+began with ONE package.** RobotChess (§142.4) took the 360KB small system disk
+to 357 clusters of 354, so `$(SMALLGAMES_360)` leaves it off that disk alone:
+`small720.img` (§24.5.7), `smallapps360.img` and `games360.img` carry it, and
+at 360KB it is the one program a single-drive 128KB machine swaps a floppy
+for. `tests/unit/t_smallreq.py`'s `SMALL360_OFF` is the same decision on the
+test's side - each name there with its reason, and an entry that no longer
+describes the disks (back on the system disk, or gone from the apps disk)
+fails as stale. A second name is a second decision, taken in both places.
+
 #### 24.5.7 …and a 720 KB small system disk beside the 360 KB one
 
 `make small` writes `build/small720.img` too: kern_small and the same whole

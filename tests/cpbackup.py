@@ -55,7 +55,7 @@ import dispcp                                               # noqa: E402
 ap = argparse.ArgumentParser()
 ap.add_argument("--sys", default=os.environ.get("OS88_SYSIMG",
                                                 "build/os8088-360.img"))
-ap.add_argument("--machine", default="os8088_5150_cga")
+ap.add_argument("--machine", default=os88marty.machine("os8088_5150_cga"))
 ap.add_argument("--shots", default=None,
                 help="write PNGs of the page and its answers here")
 args = ap.parse_args()
