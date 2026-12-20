@@ -1227,11 +1227,11 @@ static const signed char lem_pv_slot[LEM_PV_LINES] = {
 static int ovl_scr_id(void)
 {
     if (lem_vidkind == OS88_VID_HERC)
-        return (lem_caps > 0 && (lem_caps & (1 << OS88_FSXM_HERC)))
+        return (lem_caps & (1 << OS88_FSXM_HERC))
              ? OS88_FSXM_HERC : -1;
-    if (lem_caps > 0 && (lem_caps & (1 << OS88_FSXM_VGA12)))
+    if (lem_caps & (1 << OS88_FSXM_VGA12))
         return OS88_FSXM_VGA12;
-    if (lem_caps > 0 && (lem_caps & (1 << OS88_FSXM_CGA640)))
+    if (lem_caps & (1 << OS88_FSXM_CGA640))
         return OS88_FSXM_CGA640;
     return -1;
 }
