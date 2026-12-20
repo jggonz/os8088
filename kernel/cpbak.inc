@@ -54,10 +54,12 @@ CPB_FMAX  equ 4096              ; nothing ovl_sc_load reads is this big (26.8.6)
 %endif
 
 section .modcb
-cp_bk_seg:  resw 1              ; a CHECKED backup waiting for the system disk,
-                                ; its claim (MEM_K_SC, pinned); 0 = none. Zero
-                                ; at every load: the image's bss is the tail
-cp_bk_len:  resw 1              ; ...and its length in bytes
+cp_bk_len:  resw 1              ; a CHECKED backup's length in bytes...
+cp_bk_seg:  resw 1              ; ...and the claim holding it, waiting for the
+                                ; system disk (MEM_K_SC, pinned); 0 = none.
+                                ; Zero at every load: the image's bss is the
+                                ; tail. IN THIS ORDER: cp_bk_sys loads both
+                                ; with one `les`
 section .modu
 
 ; -----------------------------------------------------------------------------
@@ -137,15 +139,14 @@ cp_bak_click:
 ; out: 0 / 1: CF = 1 a dialog opened (or none could), CF = 0 a held backup
 ;      was written or still waits - the status line is the page's to draw
 ;      again; 2: AL = 1 a checked backup waits for the system disk, else 0
+;      (AH and the flags are nobody's: cpwb_note reads AL alone)
 ; -----------------------------------------------------------------------------
 cp_bk_gate:
     cmp al, 2
     jb .act
-    mov al, 0
-    cmp word [cs:cp_bk_seg], 0
-    je .r
-    inc ax
-.r:
+    cmp word [cs:cp_bk_seg], 1  ; CF = 1: none held
+    sbb al, al                  ; FFh none, 0 held...
+    inc ax                      ; ...so AL = 0 none, 1 held
     ret
 .act:
     xor al, 1                   ; AL = fdlg's mode: 1 Save, 0 Open
@@ -196,9 +197,8 @@ cp_bk_sys:
     push es
     call cpc_sysv               ; the boot volume, banked, mounted and
     jc .nosys                   ; holding KERNEL.SYS: the disk is ours (51.5.1)
-    mov es, [cs:cp_bk_seg]
-    xor bx, bx
-    mov cx, [cs:cp_bk_len]
+    les cx, [cs:cp_bk_len]      ; ES:0, CX = the held file (the claim word
+    xor bx, bx                  ; follows the length: .modcb above)
     xor dx, dx
     CPSTAGE cpc_cfgname         ; (cp_stage keeps ES:BX, CX and DX)
     call COLD_SEG:dwf_dskw_write_sys
@@ -345,14 +345,22 @@ cp_bk_valid:
     xchg dx, ax                 ; DX = the length, the only bound
     cld
     xor di, di
-    mov si, cpc_sig             ; the signature, against the image's copy
-    mov cx, CFG_SIGN
-.sig:
-    mov al, [cs:si]
-    scasb                       ; ES:DI, which is the claim
-    jne .bad
-    inc si
-    loop .sig                   ; CX = 0 from here: CH stays 0 below
+    mov si, cpc_sig             ; the signature, against the image's copy:
+    mov cx, CFG_SIGN            ; ONE `repe cmpsb` with DS the image's for
+%ifdef KERN_MEGA                ; it (cpc_deser's shape), ES:DI the claim
+    CSDO_ON
+%else
+    push ds
+    PUSH_CSDATA
+    pop ds
+%endif
+    repe cmpsb
+%ifdef KERN_MEGA
+    CSDO_OFF
+%else
+    pop ds                      ; (no `pop` writes a flag)
+%endif
+    jne .bad                    ; CX = 0 from here: CH stays 0 below
     cmp word [es:CFG_GEN], CFG_GEN_V
     jne .bad
     mov si, CFG_REC0            ; SI = the next record
@@ -404,11 +412,11 @@ cp_bk_valid:
 cp_bk_drop:
     push ax
     push dx
-    mov dx, [cs:cp_bk_seg]
+    xor ax, ax                  ; the word read and cleared in one (it is
+    CSDO xchg ax, [CSEG cp_bk_seg] ; 0 already when nothing is held)
+    xchg dx, ax                 ; DX = the claim, AX = 0: sc_m_mem frees DX
     or dx, dx
     jz .out
-    CSDO mov word [CSEG cp_bk_seg], 0
-    xor ax, ax                  ; AX = 0: sc_m_mem frees DX
     call sc_m_mem
 .out:
     pop dx
