@@ -42,7 +42,8 @@ routines can be entered NEAR:
     EFFECTS in a cell, x 120/100 once, a count of 7 and EFFECTS without
     REGULUS paying none, past a word and just under it), `sh_rlines` -
     RESULT's two summary lines, CROWNS +n and its ' +20%' - against
-    `result_lines`, the clock's cap included; `sh_ship` -
+    `result_lines`, the clock's cap included, and (23.18.8) its third,
+    sh_rl3 - the pilots met this run - against `result_pilots`; `sh_ship` -
     the SHIP RECORD every save writes - against `ship_record` on random FLT
     blocks; `sh_tbox` - the front screen's SLOT box - against
     `rrship.box_lines` for every slot state; `sh_pay` against `run_end`'s
@@ -1128,6 +1129,11 @@ def shl(img, S, blks):
             nb = bytearray(b)
             nb[o], nb[o + 1], nb[o + 2] = pf & 255, pf >> 8, uf
             cases.append(bytes(nb))
+    for pm, pk in ((0x04, 0x00), (0x04, 0x04), (0x3E, 0x00), (0x3F, 0xC1), (0x28, 0x08),
+                   (0x12, 0x83), (0x3E, 0x3E), (0xFF, 0x00)):   # (23.18.8) THE PILOTS MET
+        nb = bytearray(cases[0])
+        nb[G.run_at("run_pmeet")], nb[G.run_at("run_pknown")] = pm, pk
+        cases.append(bytes(nb))
     nefx = 0
     for b in cases:
         if G.efx_bonus(b) and not any(b[o:o + 3]):        # (19.7.1) ONCE: x 120/100
@@ -1155,6 +1161,9 @@ def shl(img, S, blks):
         w1, w2 = G.result_lines(b, ax)
         if (l1, l2) != (w1, w2):
             bad.append("sh_rlines %r / %r, result_lines %r / %r" % (l1, l2, w1, w2))
+        l3 = sh.rd(MOD, S["sh_rl3"], 40).split(b"\0")[0].decode("latin-1")
+        if l3 != G.result_pilots(b):            # (23.18.8) the pilots met
+            bad.append("sh_rl3 %r, result_pilots %r" % (l3, G.result_pilots(b)))
     if nefx < len(blks):
         bad.append("only %d cases owe the EFFECTS bonus" % nefx)
     return bad, len(cases)

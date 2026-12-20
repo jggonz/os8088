@@ -20621,7 +20621,35 @@ word - `rrgal.result_lines`), `MERIT +n` the award just paid (META's
 `last`). The hint is `ENTER TITLE  F9 SAVE FLIGHT`; F9 still writes the
 fight's recording. CGA and 0Dh: the title at 144 (2 x 2), the lines at
 162 and 171, the message at 180, the hint at 190; Hercules: 240 (3 x 4),
-278, 290, 302, 318.
+278, 290, 302, 318. (**AMENDED by 23.18.8**, 2026-12-20: a third line,
+the pilots met, and the rows moved to make room for it.)
+
+**RESULT's third line: THE PILOTS MET** (23.18.8, 2026-12-20; normative
+`rrgal.result_pilots`). Under the two summary lines, the pilots this run
+MET that were not known when it began - `RRRN_PMEET` AND NOT
+`RRRN_PKNOWN`, the meeting cards' bits 1-5 (VANCE's bit 0 and the card
+`run_known` rotates into 6, 7 and 0 are no meetings) - in card order,
+in the card's name colour (`TS_NAME`), centred:
+
+    GALAXY 2A17  SYSTEMS 3  JUMPS 2
+    KILLS 1  TIME 4:12  CROWNS +35
+    PILOT MET: ODA
+    RUN SAVED
+
+`PILOTS MET: ODA MOREL` for more than one (space-separated: all five is
+39 cells, CGA's 40); nothing - a blank row - when none. SHL's
+`sh_rlines` writes it into `sh_rl3` (40 bytes, over the title's record
+head with the other two, no bss); `sh_f_rl3` draws it. The rows: CGA and
+0Dh, the title at 144 (2 x 2), the lines at **160, 168**, the pilots at
+**176** (`L_RM`, the fight's message line's word, which is the same row
+on both layouts), the message at **184**, the hint at **192** padded 8
+(`L_CHS`, OPTIONS' hint's scale: 192..199); Hercules, 240 (3 x 4),
+**274, 286, 298, 310** and the hint at **332** (`L_CHS`, padded 9). A
+fight's RESULT is unchanged. SHL **+97 bytes** of image (28,782 ->
+28,879), no bss; slot M1 40,160 -> 40,256. `t_regulus_save` holds
+`sh_rl3` to `result_pilots` over eight `RRRN_PMEET` / `RRRN_PKNOWN`
+pairs (one, several, all five, known ones left out, VANCE and the card's
+bits ignored; red: the model not leaving the known out).
 
 **The run's counters, kept by SHL** (NAV's tick is not touched): in a
 run's `SYSTEM` frame, `FEV_E_DEAD` in the packet's `RRSX_FEV` (every tick
@@ -33408,7 +33436,8 @@ keeps the meeting for the slot.
 index 1..5 - BRAKA 1, ODA 2, MOREL 3, TALIA 4, ISKRA 5 - written BY NAME,
 `rrtalk.MEET_CARDS`; VANCE refused): the card's bit ORed into the RUN
 block's **`RRRN_PMEET`** (279, saved), said **`NEW PILOT MET`** in the foot
-(`rrtalk.MEET_SAID`, STN's `st_s_tmet`). `rrtalk --check` refuses an
+(`rrtalk.MEET_SAID`, STN's `st_s_tmet`) - HELD and highlighted while the
+node after it is up (23.18.8). `rrtalk --check` refuses an
 `unlock` whose choice ENDS the talk (no node to say it on) and an `unlock`
 of any card but its set's own (`check`'s `meet`: the store's talks none).
 STN: `st_tact`'s `.a10`, +35 bytes (`STN_BYTES` 58,312, RAISED).
@@ -33508,12 +33537,12 @@ meeting missions move only FORWARD (the owner's rule for missions): step
 1 `near 2`, step 2 `here` - the same system - and the pay at the last
 step, never a return to the giver: two systems.
 
-**23.18.6 NOT YET: A MET PILOT IS NOT PLAYABLE** (**for the owner**).
-`rrship.pilot_met` and SHL's `nr_met` also require the card's BACKGROUND
-(`PILOTS[p]['bg']`), and only VANCE's exists (`BACKGROUNDS`: DRIFTER) - so
-after a meeting the NEW RUN card still reads `MEET THEM IN A RUN`. The
-meeting is recorded (`bg_unlocked`), and the five backgrounds will make it
-count without a save change.
+**23.18.6 A MET PILOT IS PLAYABLE** (**SUPERSEDED**: this said a met
+pilot was NOT playable, while only VANCE had a BACKGROUND). `rrship.pilot_met`
+and SHL's `nr_met` still require the card's BACKGROUND (`PILOTS[p]['bg']`),
+and since 25.2 every one of the six has its own (`BACKGROUNDS`, one a card),
+so a meeting's `bg_unlocked` bit makes the pilot a NEW RUN card at the next
+run, with no save change.
 
 **23.18.7 THE GUARANTEED MEETING** (2026-12-18, `RR_ABI` 195, BUILT - **AMENDED the same day by 23.18.7.1**: the pilot drawn uniformly, PLACED to be found; the gate's fire and the rotation start below are superseded;
 REGULUS.SAV v22 unchanged, no `RR_SIMVER`; normative `tools/rrgal.py`
@@ -33689,6 +33718,34 @@ card is `RRRN_PGSEL`'s:
   the model forcing the gate.
 - `t_regulus_msnmod`: the board with `RRRN_PGSEL` random. Red arm: `st_bgr`.
 - `t_regulus_save`: both bytes through SAVE and CONTINUE.
+
+**23.18.8 THE MEETING, SAID** (2026-12-20). The owner, after a run that
+met ODA through her `HALVES?` choice: *"There is no 'Pilot met', even in
+the dialog - so I completely missed that this was a pilot event."* The
+word was there (23.18.1) and was gone before it could be read: STN says
+a choice's word in the foot strip with `st_twhy` 1, and `st_ktalk` puts
+the keys back (`st_tfoot`) at the NEXT KEY - any key, and the usual one
+is the Enter that skips the next node's typing. So the screen left behind
+was the node with `ARROWS ENTER ESC` under it, exactly the owner's. Two
+places say it now:
+
+- **IN THE TALK.** `unlock` marks its word a meeting's (`st_tleft` 8, with
+  the word's 4); `st_ttake`'s `.go`, putting the next node up, says it in
+  **`AT_SEL`** - the strip's banner, black on the hot colour - through
+  `st_tfoota` (`st_tfoot1` with an attribute) and leaves `st_twhy` 0, so
+  `NEW PILOT MET` stays under the node until it is left (the next node's
+  `st_tdraw` puts the keys back) or the talk ends; Enter still skips the
+  typing and takes the choice. Every meeting reaches a node after its
+  `unlock` (23.18.1's `check`: no `unlock` ends the talk), TALIA's and
+  ISKRA's after the LEDGER their `givecr` puts up first. `rrtalk`'s `act`
+  sets `said` and `held`. STN **+18 bytes** of image (50,929 -> 50,947);
+  `STN_BYTES` 59,885 -> 59,903, slot M4 59,888 -> 59,904. `t_regulus_stn`'s
+  `meeting` runs `unlock` for every card over every `RRRN_PMEET` against
+  `rrtalk.act` (the bit, `st_tleft` 4 | 8, the word; red: the held mark
+  NOPped).
+- **AT THE RUN'S END.** RESULT's third line, `PILOT MET: ODA` (18.22's
+  amendment): every pilot met this run and not known at its start,
+  whatever ended it - the line RESULT already shows what the run paid on.
 
 ### 23.19 CONTENT GROUPS: what every run loads, and what it rolls (`RR_ABI` 157; normative `tools/rrenc.py` `roll_sets`, `essential_charge`, `essential_records`, `pool_take`, `pool_bound`)
 

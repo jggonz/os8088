@@ -1295,6 +1295,10 @@ sh_f_rl1:
 sh_f_rl2:
     mov si, sh_rl2
     jmp short sh_lnum
+sh_f_rl3:                           ; (23.18.8) the pilots met: the line in
+    mov si, sh_rl3                  ; the card's name colour
+    mov al, TS_NAME
+    jmp sh_lstr
 sh_f_rtime:
     mov si, sh_s_time
 sh_lnum:
@@ -3419,7 +3423,41 @@ sh_rlines:
     mov ax, [sh_rjm]
     call sh_dec
     mov byte [di], 0
-.x:
+.x:                                 ; (23.18.8) THE PILOTS MET this run and
+    mov es, [rr_ctx + RRC_STATE]    ; not known at its start - a meeting
+    mov bl, [es:RRST_RUN + RRRN_PKNOWN] ; card's bits, 1..5 - in sh_rl3:
+    not bl                          ; PILOT MET: ODA, PILOTS MET: ODA MOREL,
+    and bl, [es:RRST_RUN + RRRN_PMEET]  ; else nothing (rrgal.result_pilots)
+    and bl, 3Eh
+    push ds
+    pop es
+    mov di, sh_rl3
+    jz .z
+    mov si, sh_s_bnew + 4           ; ('PILOT')
+    call sh_cpy
+    lea ax, [bx - 1]
+    test al, bl                     ; (two bits or more: PILOTS)
+    jz .p1
+    mov al, 'S'
+    stosb
+.p1:
+    mov si, sh_s_pmet
+    call sh_cpy
+    mov si, sh_pilot
+.p:
+    shr bl, 1                       ; (card 0 first: its bit clear)
+    jnc .pn
+    mov al, ' '
+    stosb
+    push si
+    call sh_cpy
+    pop si
+.pn:
+    add si, SH_PILOTB
+    or bl, bl
+    jnz .p
+.z:
+    mov byte [di], 0
     pop es
     ret
 
@@ -4953,7 +4991,8 @@ sh_lcga:                            ; 320x200: below the view, rows 138..199
                                     ; padded rows 9 apart, 138..191 - a black
                                     ; row under the view's frame - and the
                                     ; hint 192..199, L_CHS: 15.8.6)
-    dw 158, 167, 162, 171, 180, 190
+    dw 158, 167, 160, 168, 184, 192 ; (23.18.8: the pilots' line at L_RM
+                                    ; 176, the hint padded 8 - L_CHS)
     dw 158, 8                       ; (four rows 158..189, the hint 191)
     dw 1, 157, 190, (SH_TALL + 1) << 8 | 1, 0101h ; (15.9: the card 157..190,
     dw 9, 18, 8, 4, 40, 3, 20       ; the title 139..154 - two blank rows
@@ -4969,7 +5008,7 @@ sh_lherc:                           ; 720x348: rows 226..347
     dw 240, 0304h, 282, 298, 318
     dw 254
     dw 236, 15, 332
-    dw 274, 286, 278, 290, 302, 318
+    dw 274, 286, 274, 286, 310, 332 ; (23.18.8: the pilots' at L_RM 298)
     dw 273, 11                      ; (four TALL rows 273..316, the foot 320)
     dw 24, 272, 317, (SH_TALL + 1) << 8 | 1, (SH_TALL + 11) << 8 | 1
     dw 20, 30, 8, 17, 64, 6, 23
@@ -5051,7 +5090,8 @@ sh_pg_rrun:                         ; a run's (18.22)
     SHROW L_RY,  SH_NO, 0, SHK_FN, 0,      L_RHS, SH_NO, 0, sh_f_rrhead
     SHROW L_RS1, SH_NO, 0, SHK_FN, 0,      SH_NO, SH_NO, 0, sh_f_rl1
     SHROW L_RS2, SH_NO, 0, SHK_FN, 0,      SH_NO, SH_NO, 0, sh_f_rl2
-    SHROW L_RSH, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, SH_NO, SH_NO, 0, sh_f_rrhint
+    SHROW L_RM,  SH_NO, 0, SHK_FN, 0,      SH_NO, SH_NO, 0, sh_f_rl3 ; (23.18.8)
+    SHROW L_RSH, SH_NO, 0, SHK_FN | SHK_BAR, TS_FWORD, L_CHS, SH_NO, 0, sh_f_rrhint
     SHROW L_RSM, SH_NO, 0, SHK_FN, TS_CYAN, SH_NO, SH_NO, 0, sh_f_msg
     SHEND
 %if shrows >= SH_NLRES
@@ -5081,6 +5121,7 @@ sh_s_abq: db 'ABANDON THE RUN '
 sh_s_bat: db 'AT ', 0    ; (size pass: the tail a word of its own too)
 sh_s_abq2:  db '?  Y/N', 0
 sh_s_tgen:  db 'GENERATING...', 0  ; (the foot bar centres it)
+sh_s_pmet:  db ' MET:', 0           ; (23.18.8) PILOT MET: / PILOTS MET:
 sh_s_jumps: db '  JUMPS ', 0
 sh_s_sys2:  db '  SYSTEMS ', 0
 sh_s_kills: db 'KILLS ', 0
@@ -5518,6 +5559,7 @@ SV sh_trc, RRRS_RUN + RRRN_SHIP + RRSH_SIZE ; TIER) the title's: the record's
 %assign SB SH_TRC_SB                ; a RUN's RESULT's, sh_rrun's to its page's
 SV sh_rl1, 44                       ; end: never live at once (the title's box
 SV sh_rl2, 48                       ; is built afresh at every title entry, the
+SV sh_rl3, 40                       ; (23.18.8: PILOTS MET: and five names, 39)
 SV sh_rgs, 2                        ; summary lines at sh_rrun's). RESULT's
 SV sh_rjm, 2                        ; summary lines (rrgal.result_lines; sh_rl2
 SV sh_rki, 2                        ; +4: 19.7.1's ' +20%'), a run's seed,

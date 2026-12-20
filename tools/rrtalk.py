@@ -549,7 +549,8 @@ MSN_STEPS = 6           # (24.2) a mission's steps, at most
 # (rrship.PILOTS' index, META bg_unlocked's bit); VANCE (card 0) is known from
 # the first run and is no meeting's
 MEET_CARDS = {p["name"]: i for i, p in enumerate(_RS.PILOTS) if i}
-MEET_SAID = "NEW PILOT MET"     # (23.18) the foot's word for an unlock
+MEET_SAID = "NEW PILOT MET"     # (23.18) the foot's word for an unlock (23.18.8:
+#                                 HELD, in AT_SEL, until the node after it is left)
 FACWORDS = {(f["word"][4:] if f["word"].startswith("THE ") else f["word"].split()[0]): i
             for i, f in enumerate(rrfac.FACTIONS) if i}     # MERIDIAN .. KLANG -> 1 .. 6
 
@@ -1699,7 +1700,8 @@ def act(c, name, vals):
         backroom(c, vals)
     elif name == "unlock":                  # (23.18) the card MET this run: its
         c["pmeet"] = c.get("pmeet", 0) | 1 << vals[0]   # bit; META's at the run's
-        c["said"] = MEET_SAID               # end (rrship.run_end), said in the foot
+        c["said"] = MEET_SAID               # end (rrship.run_end), said in the foot,
+        c["held"] = True                    # HELD while the next node is up (23.18.8)
     elif name in ("mission", "mstep", "rep", "board", "unbar") and c.get("msn") is not None:
         c["msn"].act(c, name, vals)         # (24.11) the mission model's (rrmsn)
     else:                               # the reserved: the reference's own

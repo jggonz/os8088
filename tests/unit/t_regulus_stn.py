@@ -48,6 +48,9 @@ credits:
     rrtalk.shown_choices over random holds, and `ifnoroom` (st_tconds) is
     `room`'s inverse (red arms: the hide's jump made unconditional, the
     cmc NOPped);
+  * (23.18.8) THE MEETING SAID AND HELD: `unlock P` (st_tact's .a10) for
+    every card over every RRRN_PMEET ORs the card's bit, says
+    rrtalk.MEET_SAID in st_s_tlrn and leaves st_tleft 4 | 8 (held);
   * RED ARMS: STN's load shift doctored (LOAD_SH 2 -> 1) makes SPD differ
     from inv_panel; REPAIR's 40 a section doctored makes repair differ; the
     cursor's tie to the left doctored (jae -> ja in st_step) makes an
@@ -2382,6 +2385,36 @@ def troll(s, rnd, n=600):
     return n
 
 
+def meeting(s):
+    """(REGULUS-SPEC 23.18.1, 23.18.8) `unlock P` on the guest (st_tact's
+    .a10) for every card 1..5 over every RRRN_PMEET: the card's bit ORed in
+    (rrtalk's pmeet), the foot's word rrtalk.MEET_SAID in st_s_tlrn and
+    st_tleft 4 | 8 - said, and HELD (st_ttake's .go puts it in AT_SEL and
+    leaves st_twhy 0, so no key puts the keys back). -> cases"""
+    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_ES
+    import rrtalk as TK
+    at = K["RRST_RUN"] + K["RRRN_PMEET"]
+    n = 0
+    for card in range(1, RS.PILOT_N):
+        for pm in (0, 1 << card, 0x3E & ~(1 << card), 0xFF):
+            s.poke(at, bytes([pm]))
+            s.mu.mem_write(0x500, TK.op_bytes("unlock", [card]) + b"\0")
+            s.setb("st_tgoto", 0xFF)
+            s.setb("st_tleft", 0)
+            s.mu.reg_write(UC_X86_REG_SI, 0x500)
+            s.mu.reg_write(UC_X86_REG_ES, 0)
+            s.near("st_tact")
+            c = TK.ctx_new()
+            c["pmeet"] = pm
+            TK.act(c, "unlock", [card])
+            said = s.b("st_s_tlrn", 24).split(b"\0")[0].decode("latin-1")
+            eq((s.state(at, 1)[0], s.b("st_tleft", 1)[0], said),
+               (c["pmeet"], 4 | (8 if c.get("held") else 0), c["said"]),
+               "unlock %d over PMEET %02Xh: the bit, st_tleft 4 | 8, the word" % (card, pm))
+            n += 1
+    return n
+
+
 def negatives(s, rnd, n=500):
     """THE NEGATIVE OUTCOMES (REGULUS-SPEC 20.15): `hurt`, `drain`, `lose` and
     `rep SPK` on the guest (st_tact: st_thurt, st_tlose, the speaker's
@@ -2956,6 +2989,7 @@ def main():
             check(defaultsel(timg, tlst, [(off, b"\xEB" + b[1:])])[0] >= 100,
                   "RED ARM: the grey skip off (the cursor left on a greyed choice) - differs")
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
+            check(meeting(ts) == 20, "the meetings' cases (23.18.8)")
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
             check(lasting(ts, random.Random(0x4E16)) == 500, "the lasting costs' cases")
             check(talktanks(ts, random.Random(0x7A17)) == 300, "the talk's tanks' cases")
