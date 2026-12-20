@@ -246775,7 +246775,7 @@ were that stack's 768 bytes before). Since §120.28 `vx_once` is the image's
 TAIL, after every cell of its state, with the native probe (`svgaprob.inc`)
 running on past the 898, so the stack overlaps the probe and `VX_STK` stays
 898. `vx_attok` writes `DRV_H_KEEP` = `vx_stkend`, the stack's top: on
-kern_big 9,175 of the 11,250-byte image, 18 granules of 22. **No kernel
+kern_big 9,165 of the 11,164-byte image, 18 granules of 22. **No kernel
 applies it yet**: VESA.DRV's owners (`vx_boot_x`, CTRL.DRV's `cp_vx_attach`)
 call its attach through `drv_call`, not `%1_att` (§51.1.3), so the claim
 stays whole until one of them reads the word. The `4F00h` buffer was that region's
@@ -249370,13 +249370,15 @@ packed Chain-4 via `1CEh:B0h`.)
 #### 120.28.4 The size pass on the native path (`svgaprob.inc`, `svgabank.inc`)
 
 The native SVGA work took `VESA.DRV` from 4,026 to 7,562 bytes on the disk
-(12,169-byte image); a size pass took it back to **7,228** (image 11,250,
-22 granules, `DRVM_IMG_VESA` 22) with the same port writes in the same order:
+(12,169-byte image); a size pass took it back to **7,167** (image 11,164,
+22 granules, `DRVM_IMG_VESA` 22; 14 clusters of a 1.44MB disk where it was
+15, 7 of a 720KB one where it was 8) with the same port writes in the same
+order. kern_mega's arm: 8,138 -> 7,741 bytes, image 12,900 -> 11,883.
 
 - **The mode lists are data.** Each family's offered modes are runs of
   two-byte `VXT` entries - the mode number (never 0), then the method tag's
-  index in `vx_mtag` << 4 | resolution << 2 | depth index (`VXG`); a 0 byte
-  ends a run and a family's runs follow one another. `vx_addtab` hands each
+  index in `vx_mtag` << 4 | resolution << 2 | depth index (`VXG`), bit 7
+  set on a run's last entry (`VXTE`); a family's runs follow one another. `vx_addtab` hands each
   to `[vx_addfn]` (`vx_addmode`, or the ATI's `AH=12h` query in front of it)
   with the `AX`/`BX`/`DX`/`CL` the hand-written calls passed, leaving `CH`
   alone, so every BIOS call after a run sees the same registers. S3's VBE
@@ -249386,6 +249388,8 @@ The native SVGA work took `VESA.DRV` from 4,026 to 7,562 bytes on the disk
   in `vx_svga_attach`.
 - **`vx_ident` keeps its answer in BP** and stores `[vx_chip]`/`[vx_sub]`
   as one word on the way out.
+- **Every VRAM field is a table read** (`vx_vxl`: `[vx_vmem]` = `BX[AL]`,
+  over `vx_vr_a`/`vx_vr_c`/`vx_vr_b`, which share bytes).
 - **`vx_svga_setmode`** dispatches the tags in fewer compares, calls the
   chip's post-mode steps through `vx_postjt`, and shares the resident
   `vx_get_crtp` (kern_mega's `vx_bkchk` calls it too).
