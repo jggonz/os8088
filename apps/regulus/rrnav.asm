@@ -3762,6 +3762,7 @@ nv_ddisc:
     cmp dx, NV_T_GLARE
     jb .no
 .dk:
+    call nv_jramp               ; (17.8.7: a jump grows it from the area's size)
     push dx
     call nv_jdir
     mov di, NP_D
@@ -3775,6 +3776,42 @@ nv_ddisc:
     ret
 .no:
     stc
+    ret
+
+; nv_jramp - BX = a POI, DX = the tangent nv_ddisc draws it at -> DX: in a
+; JUMP's first NV_JRAMP ticks, blended from its kept item's (the size the area
+; it left drew it at) to DX along the ease, t0 + ((DX - t0) EASE[jt << 2] >>
+; 16) (17.8.7, rrnav.jump_tan: the destination grows, it does not pop from
+; the area ceiling to the near one). Keeps AX BX. Clobbers CX SI
+nv_jramp:
+    cmp byte [NV + NVB_MODE], NM_JUMP
+    jne .x
+    cmp word [NV + NVB_JT], NV_JRAMP
+    jae .x
+    push ax
+    push bx
+    call nv_jdir                ; SI = its item + 4, or its table entry
+    mov ax, si
+    call nv_tptr
+    cmp ax, si
+    je .p                       ; no item: as drawn
+    xchg ax, si
+    mov cx, dx
+    sub cx, [si - 2]            ; the item's t
+    jbe .p                      ; not larger: as drawn
+    mov ax, [NV + NVB_JT]
+    shl ax, 1
+    shl ax, 1
+    push es
+    mov es, [NP_OWN]
+    call nv_easef
+    pop es
+    mul cx
+    add dx, [si - 2]
+.p:
+    pop bx
+    pop ax
+.x:
     ret
 
 ; nv_gal - THE DECORATION (17.1.3; rrnav.galaxy_fields): the sun's aux

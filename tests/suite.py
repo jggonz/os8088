@@ -4148,6 +4148,17 @@ SOAK = [
         "still and drifts at most 1; red arm: MARK_LINE off (the true "
         "direction from P, the rule before) jitters 8 px or more (53 measured) "
         "(NAV's nv_jmdir is held to it by t_regulus_navmod's frames)"),
+    Row("t_regulus_jgrow", "soak", py("tests/unit/t_regulus_jgrow.py"), 7.5,
+        "REGULUS-SPEC 17.8.7 (the owner, 2026-12-20: a planet 'pops' bigger "
+        "when you jump to it from an area near it): every jump from REGULUS' "
+        "start and from six generated systems' first station (each by a "
+        "planet) to each of their POIs, on the three adapters' views - the "
+        "destination's drawn tangent in rrnav.nav_packet's backdrop, from the "
+        "spool's last frame through every jump tick, never falls and grows at "
+        "most 48/256 a frame (37 measured: natural approach); red arm: "
+        "rrnav.jump_tan the identity (the rule before) grows 128/256 or more "
+        "in one frame (248 measured, 520 to 1,024) (NAV's nv_jramp is held to "
+        "it by t_regulus_navmod's frames)"),
     Row("t_regulus_pilots", "soak", py("tests/unit/t_regulus_pilots.py"), 1.0,
         "REGULUS-SPEC 21.8, 21.2, 21.3 (RR_ABI 101, RR_SIMVER 43): the PILOTS "
         "in the game, past the build's own art_check - the data group's "

@@ -15471,6 +15471,63 @@ reference with `MARK_LINE` off parts from the guest at a jump's marker.
 `regulusnav` compares the guest's jump packets with `nav_packet` on CGA and
 Hercules.
 
+### 17.8.7 THE DESTINATION GROWS, IT DOES NOT POP: the jump's first ticks blend its size (2026-12-20; display only, no `RR_SIMVER`; normative: `rrnav.jump_tan`, `nav_packet`'s jump row; NAV's `nv_jramp`, `nv_ddisc`)
+
+The owner (2026-12-20): *"In Regulus Run - when I am in an 'area' near a
+planet and jump to that planet it 'pops' bigger in the view. Can that be
+smooth instead?"*
+
+**The cause.** 17.3's two ceilings. An area draws every kept body that is
+not its PINNED one under the AREA ceiling (`T_PLANET_AREA` 520,
+`T_SUN_AREA` 170) - at a station you arrived at, the planet it orbits is no
+pin - and the jump draws its destination under the NEAR one
+(`T_PLANET_NEAR` 1,024, `T_SUN_NEAR` 300) from its first frame (`nv_ddisc`,
+`disp_tan(..., near)`). So a destination whose true tangent was over the
+area ceiling grew by the difference in ONE frame, at the moment the jump
+starts and nothing else on the glass is moving yet. Measured on the host
+(`t_regulus_jgrow`): the first station of a generated system by its planet
+(GEN 2, HAVEN to KAVAN) 520 -> 1,024, **248/256 in a frame**; REGULUS'
+KEYSTONE and SPALL see their sun 170 -> 300 the same way.
+
+**The rule.** For the jump's first `JRAMP` (64) ticks, the drawn tangent of
+the destination is BLENDED from its kept item's - the size the area the
+jump left drew it at (the item's `t`, 17.4) - to the jump's own, along the
+jump's ease: `t0 + ((t - t0) * EASE[jt << 2] >> 16)`. A destination that
+was no kept item, one whose jump size is not larger, every tick from
+`JRAMP` on and every mode but JUMP (the drop-out's pinned disc above all)
+draw `t` as before. Both terms only grow (a body ahead never recedes in a
+jump, 17.8; the ease never falls), so the drawn tangent never falls; at tick
+0 it is the area's size exactly, so the spool's last frame and the jump's
+first agree. 64 ticks is 1.76 s and is `SEG_TICKS`: since 17.8.5 no
+interception drops out before `jump_min` >= 64, so an interception's
+drop-out, which draws `t`, never meets a blended frame (`rrnav.py emit`
+asserts both). An ABORT inside the first 1.76 s still steps from the blended
+size to the near one at its drop-out - the one pop left, half as large at
+worst, on a key the player pressed.
+
+**Where.** NAV's `nv_ddisc` - the jump's destination disc and the drop-out's
+pinned one - calls `nv_jramp` after the glare test; the item's `t` is read
+through `nv_jdir` (the item it already finds for the direction), the ease
+through `nv_easef`. R3D and `rrrender` draw the tangent the packet carries,
+unchanged. Cosmetic: no tick reads it, no recording carries it - `RR_SIMVER`,
+`RR_ABI` and every recording stand.
+
+**Costs.** NAV `rrnav.bin` 34,750 -> **34,813** bytes (+63: `nv_jramp` 60,
+its call 3); slot M2 34,928 -> 34,992, the module block unchanged at
+202,752. A jump frame: two compares past tick 64; inside it the item
+search, a table read and one MUL - under 1,000 cycles *(predicted, not
+measured)*, on frames that draw a disc of 500 or more.
+
+**Checks.** `t_regulus_jgrow` (new): every jump from REGULUS' start and
+from six generated systems' first station to each of their POIs, three
+adapters - the destination's drawn tangent never falls and grows at most
+48/256 a frame (37 measured, a planet's own approach late in a long jump,
+the same unblended) - **red arm**: `jump_tan` the identity grows 248/256 in
+a frame. `t_regulus_navmod`: the module's backdrop equal to `nav_packet`'s
+every frame - **red arm** (run by hand, 2026-12-20): `nv_jramp` a bare
+`ret`, and the guest parts from the reference at a jump frame's tangent
+(0400h against 0208h) in three sessions.
+
 ### 17.9 What the renderer receives (SCENE; R3D from Wave N3, `rrrender.py` first)
 
 **A packet with `RRSF_NAVX` (4) in `RRSC_FLAGS` carries the NAV extension**
