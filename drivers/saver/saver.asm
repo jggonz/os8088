@@ -418,9 +418,12 @@ sv_do_stop:
 ; straight to sv_entry - and sv_entry already banks every register the
 ; overlay contract preserves (SPEC.md 79.3). Each mode's init and step used to
 ; push and pop four to seven of them again, inside that, for nobody: 108
-; bytes, and six or seven pairs off every frame. What they still owe is ES, which
-; this routine and sv_do_frame read the settings block through - a mode that
-; changes it puts it back, as each always has.
+; bytes, and six or seven pairs off every frame. NOR DO THEY OWE ES (driver
+; size pass 3): this routine reads the settings block BEFORE the init and
+; then hands it ES = DS, sv_do_frame does the same before every step, and
+; nothing after either reads the kernel's segment through ES - sv_entry puts
+; it back. A mode that points ES elsewhere (the coffee art) need not restore
+; it. Seven modes each banked and reloaded it around a band of their own.
 ;
 ; **IT NEVER PICKS THE ONE ALREADY RUNNING WHEN THERE IS ANOTHER**, which is
 ; not a nicety: with two modes ticked a fair coin repeats about half the time,

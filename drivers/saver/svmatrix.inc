@@ -36,6 +36,7 @@
 
 SV_MXCOL    equ 128             ; columns at most: VESA's 1024 / 8
 SV_MXNG     equ 32              ; glyphs (sv_mx_font); glyph SV_MXNG is blank
+SV_MXGH     equ 7               ; a glyph's rows: the lit ones (sv_mx_font)
 SV_MXFADE   equ 3               ; colour: the cell this far below the tail is
                                 ; where the trail turns dark green
 
@@ -329,18 +330,22 @@ sv_mx_col:
     call sv_mx_gp
     mov di, sv_mx_bnd
     cld
+    movsw                       ; the old head's seven rows...
     movsw
     movsw
-    movsw
-    movsw
+    movsb
+    mov al, 0                   ; ...its blank 8th...
+    stosb
     mov al, [bx + sv_mx_g]
     call sv_mx_gp
-    mov cx, 8
+    mov cx, SV_MXGH
 .inv:
-    lodsb
+    lodsb                       ; ...the new one's seven, inverted...
     not al
     stosb
     loop .inv
+    mov al, 0FFh                ; ...and its 8th, lit
+    stosb
     mov dx, 16                  ; both cells, unless the head has run off
     mov al, [bx + sv_mx_hd]     ; the bottom
     cmp al, [sv_mx_nr]
@@ -391,18 +396,16 @@ sv_mx_cell:
     mov al, dl
     call sv_mx_gp
     mov ax, [sv_mx_x]
-    mov dx, 8
+    mov dx, SV_MXGH             ; seven rows: the 8th is black already
     call sv_bnd_put1
     pop bx
 .r:
     ret
 
-; --- sv_mx_gp - AL = a glyph -> SI = its eight bytes; clobbers AX
+; --- sv_mx_gp - AL = a glyph -> SI = its seven bytes; clobbers AX
 sv_mx_gp:
-    cbw                         ; (AL is 0..SV_MXNG)
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1
+    mov ah, SV_MXGH
+    mul ah
     add ax, sv_mx_font
     xchg ax, si
     ret
@@ -416,44 +419,57 @@ sv_mx_per:  db 1, 2, 2, 3       ; frames a step, chosen by a stream's two top
 ; --- the glyphs: half-width katakana shapes and mirrored digits, in the
 ; spirit of the film's and none of them its own - 7 rows lit, the 8th blank
 ; so a column reads as cells. Then the blank one the tail leaves behind.
+;
+; ONLY THE SEVEN LIT ROWS SHIP, AND ONLY SEVEN ARE DRAWN (driver size pass
+; 3): every glyph's 8th row is blank, so a cell is put down as an 8 x 7 band
+; and its 8th row is left as it was - which is black, because the pick
+; cleared the screen and the only thing that ever lights a cell's 8th row is
+; the 1bpp INVERTED head, whose old-head redraw (the pair band, composed
+; with its 8th rows below) puts it back on the very next step. So every
+; pixel is the one the 8 x 8 cells drew, 33 bytes lighter and a row an
+; arrival cheaper.
 sv_mx_font:
-    db 07Eh, 002h, 014h, 018h, 010h, 020h, 040h, 000h
-    db 004h, 008h, 018h, 028h, 008h, 008h, 008h, 000h
-    db 010h, 07Eh, 042h, 002h, 004h, 008h, 030h, 000h
-    db 000h, 07Ch, 010h, 010h, 010h, 07Eh, 000h, 000h
-    db 008h, 07Eh, 018h, 028h, 048h, 008h, 018h, 000h
-    db 010h, 07Ch, 014h, 014h, 024h, 044h, 098h, 000h
-    db 010h, 07Ch, 010h, 07Eh, 010h, 010h, 010h, 000h
-    db 020h, 03Ch, 044h, 088h, 010h, 020h, 040h, 000h
-    db 040h, 07Ch, 088h, 008h, 008h, 010h, 020h, 000h
-    db 000h, 07Ch, 004h, 004h, 004h, 07Ch, 000h, 000h
-    db 028h, 0FCh, 028h, 028h, 008h, 010h, 020h, 000h
-    db 040h, 022h, 042h, 024h, 004h, 018h, 060h, 000h
-    db 000h, 07Ch, 004h, 008h, 018h, 024h, 042h, 000h
-    db 020h, 020h, 07Eh, 024h, 028h, 020h, 01Eh, 000h
-    db 000h, 044h, 024h, 004h, 008h, 010h, 060h, 000h
-    db 020h, 03Ch, 044h, 0A8h, 010h, 020h, 040h, 000h
-    db 004h, 078h, 010h, 07Eh, 010h, 020h, 040h, 000h
-    db 000h, 0A4h, 0A4h, 004h, 008h, 010h, 060h, 000h
-    db 078h, 000h, 0FCh, 010h, 010h, 020h, 040h, 000h
-    db 020h, 020h, 030h, 028h, 020h, 020h, 020h, 000h
-    db 010h, 010h, 07Eh, 010h, 010h, 020h, 040h, 000h
-    db 000h, 03Ch, 000h, 000h, 000h, 07Eh, 000h, 000h
-    db 000h, 07Ch, 004h, 028h, 010h, 028h, 044h, 000h
-    db 010h, 07Ch, 008h, 010h, 038h, 054h, 010h, 000h
-    db 038h, 044h, 04Ch, 054h, 064h, 044h, 038h, 000h
-    db 010h, 018h, 014h, 010h, 010h, 010h, 07Ch, 000h
-    db 038h, 044h, 040h, 038h, 004h, 004h, 07Ch, 000h
-    db 03Ch, 040h, 040h, 038h, 040h, 040h, 03Ch, 000h
-    db 07Ch, 004h, 078h, 040h, 040h, 044h, 038h, 000h
-    db 07Ch, 040h, 020h, 010h, 010h, 010h, 010h, 000h
-    db 038h, 044h, 044h, 038h, 044h, 044h, 038h, 000h
-    db 07Ch, 004h, 008h, 010h, 020h, 040h, 07Ch, 000h
-    db 0, 0, 0, 0, 0, 0, 0, 0
+    db 07Eh, 002h, 014h, 018h, 010h, 020h, 040h
+    db 004h, 008h, 018h, 028h, 008h, 008h, 008h
+    db 010h, 07Eh, 042h, 002h, 004h, 008h, 030h
+    db 000h, 07Ch, 010h, 010h, 010h, 07Eh, 000h
+    db 008h, 07Eh, 018h, 028h, 048h, 008h, 018h
+    db 010h, 07Ch, 014h, 014h, 024h, 044h, 098h
+    db 010h, 07Ch, 010h, 07Eh, 010h, 010h, 010h
+    db 020h, 03Ch, 044h, 088h, 010h, 020h, 040h
+    db 040h, 07Ch, 088h, 008h, 008h, 010h, 020h
+    db 000h, 07Ch, 004h, 004h, 004h, 07Ch, 000h
+    db 028h, 0FCh, 028h, 028h, 008h, 010h, 020h
+    db 040h, 022h, 042h, 024h, 004h, 018h, 060h
+    db 000h, 07Ch, 004h, 008h, 018h, 024h, 042h
+    db 020h, 020h, 07Eh, 024h, 028h, 020h, 01Eh
+    db 000h, 044h, 024h, 004h, 008h, 010h, 060h
+    db 020h, 03Ch, 044h, 0A8h, 010h, 020h, 040h
+    db 004h, 078h, 010h, 07Eh, 010h, 020h, 040h
+    db 000h, 0A4h, 0A4h, 004h, 008h, 010h, 060h
+    db 078h, 000h, 0FCh, 010h, 010h, 020h, 040h
+    db 020h, 020h, 030h, 028h, 020h, 020h, 020h
+    db 010h, 010h, 07Eh, 010h, 010h, 020h, 040h
+    db 000h, 03Ch, 000h, 000h, 000h, 07Eh, 000h
+    db 000h, 07Ch, 004h, 028h, 010h, 028h, 044h
+    db 010h, 07Ch, 008h, 010h, 038h, 054h, 010h
+    db 038h, 044h, 04Ch, 054h, 064h, 044h, 038h
+    db 010h, 018h, 014h, 010h, 010h, 010h, 07Ch
+    db 038h, 044h, 040h, 038h, 004h, 004h, 07Ch
+    db 03Ch, 040h, 040h, 038h, 040h, 040h, 03Ch
+    db 07Ch, 004h, 078h, 040h, 040h, 044h, 038h
+    db 07Ch, 040h, 020h, 010h, 010h, 010h, 010h
+    db 038h, 044h, 044h, 038h, 044h, 044h, 038h
+    db 07Ch, 004h, 008h, 010h, 020h, 040h, 07Ch
+    db 0, 0, 0, 0, 0, 0, 0
 
 ; The mode's state, emitted into saver.asm's mode union. sv_matrix_init
 ; writes every global and every column's sv_mx_on and sv_mx_ph, and a
 ; column's start writes the rest before a step reads it.
+%if $ - sv_mx_font != (SV_MXNG + 1) * SV_MXGH
+ %error "svmatrix.inc: sv_mx_font is SV_MXNG glyphs and the blank, seven rows each"
+%endif
+
 %macro SV_MATRIX_STATE 0
 sv_mx_nc:   resb 1              ; columns and rows on this screen
 sv_mx_nr:   resb 1
