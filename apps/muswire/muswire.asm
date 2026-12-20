@@ -16,8 +16,8 @@
 ; every name it reads - mwnet.inc says which and how. A list (MWL1) or a song
 ; (MWI1) is the client's WK_CAT kind into ONE claim, [mw_lseg]; a module is
 ; its WK_ARC kind, whose bytes go one at a time to mwnet.inc's wr_afeed: a
-; 16KB claim, [mw_gseg], that the worker fills and the UI task writes out
-; with os88wseq.inc each time it is full - The Wire's archive pause
+; sector-aligned claim, [mw_gseg], that the worker fills and the UI task writes out
+; through the file API each time it is full - The Wire's archive pause
 ; (wrarc.inc), with a piece of a file where The Wire has an entry.
 ;
 ; --- THE DIVISION IS THE WIRE'S (SPEC.md 20.6 rule 7, 92.5) ------------------
@@ -154,9 +154,7 @@ MW_LISTMAX  equ 16 + 64 * MW_MAXREC ; 2,576: the largest MWL1
 MW_INFOOFF  equ MW_LISTMAX          ; the MWI1 lands after it...
 MW_INFOSZ   equ 256
 MW_LCLAIM   equ MW_LISTMAX + MW_INFOSZ  ; ...in the one claim
-MW_GBUF     equ 16384               ; the download's piece (147.7)
-MW_WBUF     equ 4096                ; os88wseq's own buffer: a cluster of
-                                    ; every volume os8088 formats
+MW_GBUF     equ 16384               ; minimum download piece (147.7)
 MW_MAXGET   equ 0x100000            ; the proxy's ceiling, 1,048,576
 MW_CFGMAX   equ 128                 ; WIRE.CFG: a longer one is not read
 
@@ -228,11 +226,11 @@ WW_NONE     equ 0
 WW_DONE     equ 1
 WW_FAIL     equ 2
 WW_HDR      equ 3                   ; (only a WK_IDX/WK_XCAT body posts it)
-WW_PIECE    equ 5                   ; wr_afeed: the 16KB piece is full
+WW_PIECE    equ 5                   ; wr_afeed: the download piece is full
 WW_SIZE     equ 6                   ; wr_afeed: Play's first byte, banked -
                                     ; the UI task claims Content-Length
 WIRE_XCATMAX equ 0                  ; no header-pause kind is asked for
-WC_SIZE     equ 0                   ; wr_selrec's ES:SI is [mw_gsize] itself
+WC_SIZE     equ 0                   ; wr_selrec points to the length or ceiling
 WC_STEM     equ 0                   ; (WK_PIC / WK_XCAT's, never reached)
 WR_HOSTMAX  equ 48
 WR_TAILMAX  equ 112                 ; wr_f_cat: `list?src=topscore&p=65535&q=`
@@ -739,7 +737,7 @@ mw_lrec:
 ; [mw_lseg] the list-and-song claim, [mw_gseg] the download's piece, and
 ; [wr_dseg], the worker's copy of whichever one a transfer is filling. The
 ; worker re-reads [wr_dseg] each pass and a RUNNING worker pins our claims
-; (SPEC.md 66.3.1); a file call that holds ES:SI over the piece pins it first
+; (SPEC.md 66.3.1); a file call that holds ES:BX over the piece pins it first
 ; (mw_wput).
 ; =============================================================================
 mw_reloc:
@@ -776,6 +774,8 @@ mw_claim:
 %include "trkplay.inc"                  ; ...Tracker's replayer...
 %include "trkstream.inc"                ; ...its ring...
 %include "trkfeed.inc"                  ; ...and its worker's feed pass
+
+%include "mwspk.inc"                    ; same song through the PC speaker
 
 ; --- mw_breloc - mw_reloc's arm for the player's module: the replayer's words
 ; move with it - but only once mp_load has made them about this claim
@@ -821,7 +821,6 @@ mw_btflg:   times MWB_N dw OS88UI_FILL
 %include "os88ui.inc"
 %define OS88SOCK_STATE
 %include "os88sock.inc"                 ; net_find (SPEC.md 72, 20.11.1)
-%include "os88wseq.inc"                 ; the download's writer (18.4.9.4)
 ; the composed bands (SPEC.md 5.12.8): a list row, a source row, the column
 ; header - text, the stars and the icons ANDed on the byte grid into one 1bpp
 ; band (mwdraw.inc's mw_btext / mw_bblit), one BLIT1 each
@@ -934,7 +933,7 @@ wr_reqb     equ wr_rxb                  ; the request, composed by the worker
     MWV mw_lseg, 2                      ; THE CLAIMS (mw_reloc)
     MWV mw_gseg, 2
     MWV mw_gfill, 2                     ; bytes in the piece
-    MWV mw_gsize, 4                     ; the module's size, from its MWI1
+    MWV mw_gsize, 4                     ; MWI1 estimate, then the actual length
     MWV mw_n, 2                         ; records in the list
     MWV mw_page, 2
     MWV mw_pages, 2
@@ -973,7 +972,9 @@ wr_reqb     equ wr_rxb                  ; the request, composed by the worker
     MWV mw_rects, 8 * MWB_N
     MWV mw_lsb, 14
     MWV mw_ssb, 14
-    MWV mw_ws, WSEQ_SIZE
+    MWV mw_free, 4                      ; free bytes before the first write
+    MWV mw_wtok, 2                      ; plain WRITE_SEQ token
+    MWV mw_created, 1                   ; only delete a file we wrote
     MWV mw_query, MW_QMAX + 2
     MWV mw_dlname, 14
     MWV mw_dltitle, 34
@@ -993,5 +994,4 @@ wr_reqb     equ wr_rxb                  ; the request, composed by the worker
     MWV mw_f01, 2                       ; ...its first and last codes
     MWV mw_bold, 1                      ; mw_btext letters bold
     MWV mw_band, MWG_BST * MWG_BH       ; the composing band: a row, a field
-    MWV mw_wbuf, MW_WBUF                ; os88wseq's cluster buffer, in DS
 MW_BSS      equ MWB_

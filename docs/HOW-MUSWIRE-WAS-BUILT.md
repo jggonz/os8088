@@ -364,3 +364,27 @@ it red: the kernel takes a closing package's claims, and SOUND.DRV its
 stream and grant, by itself. The close path stays as the contract says, and
 the row's deliberate failure is the other free: without `mw_pdrop` before a
 new Play, `>>|` leaves two module claims and step 11 fails.
+
+## 10. Two follow-ups (2026-12-19)
+
+**The Wire keeps the connection alive too.** Music Wire's keep-alive fix
+(section 8's last part) went into The Wire's own request, since the two share
+one HTTP client and The Wire's big archives had the same exposure
+(`XMASTREE.WPK` reset 9.5 s in with 560 KB unread). Every Wire path on
+os8088.com answers an HTTP/1.0 keep-alive request with a `Content-Length` and
+no chunking. `tests/thewire.py`'s host now plays the edge the way
+`tests/muswire.py`'s does; with `Connection: close` put back, the row loses
+archive tails (`HUGE.BIN` 952,320 of 1,050,000 bytes) and fails the header
+check. SPEC 92.4 now carries the reason and 147.2 points at it.
+
+**The kern_mega B: read-back was the row, not the launcher.** The earlier
+note blamed the 86Box launcher for booting a different B:. Logging the
+launcher's close showed the right files mounted and copied back, but
+`BEVERLY1.MOD` was in **A:**`\MEDIA`. The Save chooser's pool block is the
+previous chooser's, reused, and its `FS_DRV` and `FS_MOK` keep that one's
+values until the new listing is in. Step 5b had walked its chooser to B:, so
+step 6 read "B:" at once, skipped the walk, and pressed Save on the A: the
+new chooser was opening on. QEMU lists before the 1 s cap runs out; kern_mega's
+86Box keeps real floppy time and does not. The row now waits for the UI to go
+idle after the chooser opens and after each Drive click, and kern_mega passes
+whole: 346 s, `BEVERLY1.MOD` byte-identical on B:.

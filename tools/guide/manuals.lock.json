@@ -883,9 +883,9 @@
   "sources": [
    "apps/muswire"
   ],
-  "stamped": "51f31f115",
-  "strings": "3f6b55cb8d5be806",
-  "why": "an XT pauses the song before Download...'s chooser (147.11): one sentence in Playing a song"
+  "stamped": "7c58c6abe",
+  "strings": "b9c67a15fe4b79c2",
+  "why": "Document PC speaker fallback and controls, and specific disk errors."
  },
  "NET_DRV": {
   "sources": [
@@ -1349,9 +1349,9 @@
   "sources": [
    "apps/thewire"
   ],
-  "stamped": "d8cca7ea7",
-  "strings": "691baa84159082ee",
-  "why": "Documented Add to Disk Sticky App placement into STIKAPPS and skipped desktop shortcut prompt (SPEC.md 92.17.3)"
+  "stamped": "25d24d6bc",
+  "strings": "f8d91207c406b7e4",
+  "why": "wrtxt.inc's request header (Connection: keep-alive for close) and comments in wrhttp.inc/thewire.asm: nothing a user reads or does changes; the page says nothing about the HTTP request"
  },
  "THMPAL_DRV": {
   "sources": [
@@ -1422,9 +1422,9 @@
   "sources": [
    "apps/tracker"
   ],
-  "stamped": "e75ad2694",
-  "strings": "3995639464126c7a",
-  "why": "the ring stream moved verbatim into trkring/trkstream/trkfeed.inc for Music Wire's player; Tracker's bytes are identical in all seven builds, no user-visible string changed"
+  "stamped": "7c58c6abe",
+  "strings": "19e7e469f77bc758",
+  "why": "Shared the speaker producer with Music Wire. Tracker's UI and behavior are unchanged."
  },
  "TURKISH_MID": {
   "sources": [],

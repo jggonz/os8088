@@ -55975,7 +55975,7 @@ disk is at 352 of 354 clusters and this program is five.
 ### 20.18 A package's kern_mega ARM — `PKG_MEGA` and `apps/os88mega.inc`
 
 **Code a package carries only for kern_mega is assembled under `%ifdef
-PKG_MEGA`, and no shipped build defines it** (docs/plans/KERN-MEGA-PLAN.md
+PKG_MEGA`, and no build for a shipped disk defines it** (docs/plans/KERN-MEGA-PLAN.md
 14.66). The owner's rule: *"mega specific work that more than trivially
 increases the disk size is gated to mega builds only."* kern_mega runs most
 packages unchanged — it completes a store through CS and a far call through a
@@ -187009,9 +187009,28 @@ Request, exactly:
 GET /wire/<file> HTTP/1.0\r\n
 Host: <host>\r\n
 User-Agent: os8088 Wire 1.0\r\n
-Connection: close\r\n
+Connection: keep-alive\r\n
 \r\n
 ```
+
+**Why keep-alive.** Asked to close, Cloudflare's edge sends its FIN as soon as
+the body has left it and **resets** the socket about 8.5 s later if the
+client has not closed its side (measured against os8088.com, 2026-12-19:
+`XMASTREE.WPK`, 860 KB, was out in 0.5 s and reset at 9.5 s with 560 KB
+unread; a 348 KB Music Wire module reset at 9.0 s with 188 KB unread). A real
+card never sees the difference - its small window holds the edge back until
+the last bytes - but under QEMU's and 86Box's libslirp the host socket takes
+the whole body at once, and slirp answers the reset by dropping the guest's
+connection and every byte it has not yet passed on. An XT drains an archive
+at a few KB a second, so a big download died with `The Wire stopped
+answering`. Kept alive, the edge sends no FIN and waits: **the machine closes
+the socket itself** once `Content-Length` bytes are in (`wr_finish`), and on
+every failure. The request is still HTTP/1.0, so the answer is never chunked;
+os8088.com answers every Wire path (`catalog.bin`, `wire.idx`, a `.CAT`, a
+`.PIC`, an `.O88`, a `.WPK` and an R2 clip) with a `Content-Length`. A server
+that ignores the header and closes is read exactly as before.
+`tests/thewire.py`'s host plays the edge: an answer to a request asking to
+close is followed by a FIN and, 0.5 s later, a reset.
 
 The reply is read a header LINE at a time into a 32-byte buffer rather than
 through the browser's four-state CR-LF-CR-LF machine (§71): the Wire needs
@@ -187024,7 +187043,8 @@ scan, done once on a complete line.
 - **`Content-Length` is required.** It bounds the body, drives the progress
   figure, and its absence is `The Wire did not answer (0)`. A body longer than
   its claim is truncated and the transfer marked failed.
-- **No chunked decoding, no redirects, no keep-alive.** A 3xx or a 4xx is
+- **No chunked decoding, no redirects, no second request on a socket.**
+  Keep-alive only keeps the server from closing first. A 3xx or a 4xx is
   reported as `The Wire did not answer (NNN)` with the body discarded.
 - One socket at a time. `NETE_BUSY` is an ordinary answer and is retried next
   pass, never a failure (`drivers/net/netpkg.inc`).
@@ -278334,24 +278354,12 @@ is a Wire program (147.10): it is on no OS disk.
 
 ### 147.2 The HTTP profile
 
-§92.4's request (`User-Agent: os8088 Wire 1.0`) **but for one header,
-`Connection: keep-alive` where §92.4 says `close`**, and §92.4's rules for
-the reply: `Content-Length` required, no chunking, no redirect, one socket.
-The machine closes the socket itself once `Content-Length` bytes are in.
-
-**Why keep-alive.** Asked to close, Cloudflare's edge sends its FIN as soon as
-the body has left it and **resets** the socket about 8.5 s later if the
-client has not closed its side (measured against os8088.com, 2026-12-19: a
-348 KB module was out in 0.5 s and reset at 9.0 s with 188 KB still unread).
-A real card never sees the difference - its small window holds the edge back
-until the last bytes - but under QEMU's and 86Box's libslirp the host socket
-takes the whole body at once, and slirp answers the reset by dropping the
-guest's connection and every byte it has not yet passed on. An XT drains a
-module at a few KB a second, so the download died with `Music Wire stopped
-answering`. Kept alive, the edge sends no FIN and waits for the machine.
-The request is still HTTP/1.0, so the answer is still never chunked.
-`tests/muswire.py`'s host plays the edge: an answer to a request asking to
-close is followed by a FIN and, 0.5 s later, a reset.
+§92.4's request (`User-Agent: os8088 Wire 1.0`, `Connection: keep-alive`)
+and §92.4's rules for the reply: `Content-Length` required, no chunking, no
+redirect, one socket. The machine closes the socket itself once
+`Content-Length` bytes are in. Music Wire found the reason first (a module
+cut short on an XT under slirp) and §92.4 gives it. `tests/muswire.py`'s
+host plays the edge the way `tests/thewire.py`'s does.
 
 Three GETs, every parameter ASCII:
 
@@ -278522,10 +278530,14 @@ repaint takes 630 ms and a selection change 116 ms.
 - **Selecting a song** fetches its `MWI1` and fills the detail strip.
 - **Download...** opens the Save chooser (§38) on the library's folder (below)
   with the 8.3 name,
-  then fetches `/get` into a 16KB buffer that the UI task writes out with
-  `os88wseq.inc` each time it fills (the archive pause, 147.1) - a module of
-  any size up to `MW_MAXGET` reaches the disk in pieces, with an
-  `OSAPI_FS_OP` progress bar over the whole transfer.
+  then fetches `/get` into a claim sized to the greater of 16 KB and the
+  destination cluster (up to 32 KB, from `OSAPI_FILE_DFREE`). The UI task
+  checks the actual Content-Length against the free bytes before the first
+  write. It creates or replaces the file with that piece (`OSAPI_FILE_WRITE`)
+  and appends with `OSAPI_FILE_WRITE_SEQ`. Only the last piece can be short.
+  One `OSAPI_FS_OP` covers the writes. A refused request leaves an existing
+  file untouched. A later failure removes the partial download. Disk errors
+  name the cause from `OSAPI_FERR_TEXT` and the file.
 - **Download...** is the only action that writes to a disk the user chose.
   It saves and does not play.
 - **Play** plays the selected song in Music Wire (147.11): fetched into
@@ -278569,6 +278581,12 @@ boot (`make muswiretest`) carry it in `SYSTEM\`. Run from anywhere: it finds
 to The Wire's default host. Not kern_small (no NIC). It needs no other
 program: Play is its own (147.11).
 
+The Wire distributes one package to both kernels. Its build passes
+`-DPKG_MEGA` to include the protected-mode speaker support alongside the
+real-mode code. The §20.18 gate checks both sets of speaker code in this
+one build. The guide checks the catalog entry and rejects placement on a
+release disk.
+
 ### 147.11 The player - Tracker's replayer, in Music Wire
 
 **Play plays the song in Music Wire itself.** The module is fetched from
@@ -278592,13 +278610,17 @@ bss. **`build/tracker.bin` is byte-identical before and after** in every
 build (shipped, `PKG_MEGA`, `TRK_VSH` 0 and 1, `TRKLOG`, `TRKDBG`): the
 moved lines are included where they stood.
 
-**Sound needs a background PCM sink** (`OSAPI_SND_CAPS` `SND_CAP_PCM_BG`: a
-Sound Blaster, §34.5). Tracker's PC-speaker path (§45.25) is not included:
-it plays inside an `FSXF_RATE` bracket that freezes the desktop and draws
-Tracker's own face, which a window that is fetching from the network cannot
-do. With no sink Play is refused before anything is fetched: the toast
-`Needs a Sound Blaster` and the LCD `Play needs a Sound Blaster` over
-`Download... saves it` (Tracker plays a saved song on the speaker).
+**Output follows the available hardware.** A background PCM sink
+(`SND_CAP_PCM_BG`, §34.5) keeps the desktop live. Otherwise the same
+in-memory player feeds the PC speaker through `os88spk.inc` and
+`os88spkfx.inc` (§34.11). Both ISR variants ship in the one Wire package.
+The UI task enters a same-mode `FSXF_RATE` bracket with the worker parked
+only after the module is loaded and the socket closed. An active transfer
+must finish before speaker playback can resume. If the window is covered
+when a fetch finishes, the song stays loaded for Play. The display identifies the
+speaker and its controls. Space or a click pauses at the heard position and
+returns the desktop. Esc stops. The ring is released on every exit, including
+refusal. Neither route needs Tracker installed or a writable disk.
 
 **The rate.** XT mode (§45.9) on a tier-0 CPU (`OSAPI_CPU_INFO`): 5,500 Hz,
 the small ring (`TRK_RING_HZ`), Tracker's own XT-mode mixer; 11,000 Hz on a
@@ -278610,15 +278632,15 @@ the small ring (`TRK_RING_HZ`), Tracker's own XT-mode mixer; 11,000 Hz on a
    `[trk_mixing]` drained (§45.2's handshake, `trk_stream_close`) before the
    replayer is reset or the claim freed. A transfer in flight is halted.
 2. **Refused before any request**: no network, a Download... running (`A
-   download is running`), no sink (above), and a list record whose size is
+   download is running`), and a list record whose size is
    past `MW_MAXGET` (`That module is too big`). Another Play while a module
    loads is not refused: that load is halted and the new one starts.
 3. **The fetch** is `/get?id=N` as the client's `WK_ARC` kind, its bytes fed
    one at a time to `wr_afeed`. The FIRST byte is banked and the worker
    PAUSES (`WW_SIZE`): the UI task claims `Content-Length` bytes - an
    `OSAPI_MEM_HUGE` claim with `HUGE_NOBRIDGE` in protected mode (kern_mega,
-   one run of 64KB selectors, `CX` = 8), a paragraph claim otherwise - and
-   asks the driver for a ring and gives it back (`trk_ring_probe`, §45.18).
+   one run of 64KB selectors, `CX` = 8), a paragraph claim otherwise. With
+   background PCM, it also probes the driver ring (`trk_ring_probe`, §45.18).
    Either refused: the claim goes back, the socket is closed, and the LCD
    says `Too big for memory` over `Download... saves it`. Otherwise the
    banked byte is stored and the worker resumes. The worker writes the
@@ -278630,8 +278652,9 @@ the small ring (`TRK_RING_HZ`), Tracker's own XT-mode mixer; 11,000 Hz on a
    own sentence (`Not a MOD`, `Truncated file`, `Bad song data`) and the
    claim goes back. Accepted: the claim is made movable (real-mode kernels,
    `MP_REBASE`; a pool block moves by its descriptors), the song's length is
-   priced once (`mp_timeat`), and it plays: a ring granted, the pre-roll
-   mixed on the UI task, the ring stream opened (§45.2). A driver that
+   priced once (`mp_timeat`), and the UI task mixes the pre-roll. The speaker
+   uses an 8 KB ring and the shared producer in `trkfill.inc`. Background
+   PCM opens the driver ring stream (§45.2). A driver that
    refuses the open leaves the song loaded and stopped, the LCD saying `The
    sound card would not play`.
 5. **A failed or abandoned fetch leaves nothing**: the claim is freed and
@@ -278662,7 +278685,10 @@ plays ONCE (`[mp_endstop]` = 1): at its end the stream drains, the worker
 wakes the UI task, which closes it, and the player stays loaded and
 stopped; `>` plays it again.
 
-**The LCD while a song is loaded**: the title on line 1 (the list record's,
+**The LCD during speaker playback** shows `Spk`, the heard time and
+`Esc stop`. The two-line display also shows the title and `Space pause`.
+
+**The LCD for background PCM or a paused song**: the title on line 1 (the list record's,
 or the module's own from the library), and on line 2 `Playing M:SS of M:SS`
 or `Paused M:SS of M:SS` - the heard time is the stream's consumed bytes
 over the rate (32-bit, the worker's), the total `mp_timeat`'s - with the bar
@@ -278677,7 +278703,7 @@ drawn as before.
 a list (a source row, Prev, Next, a search) and LIBRARY > Downloaded are
 refused `A song is loading`; another Play halts the fetch and starts its
 own, and the round `>` stops it. A song's record (MWI1) is not asked for
-while the module is on its way, and is asked for once it is in. Once the
+while the module is on its way, and is asked for once it is in. With background PCM, once the
 song PLAYS the socket is free: lists, records and Download... all run, the
 client stepping only when the ring can spare it (above).
 
@@ -278699,4 +278725,5 @@ close is the heap before the open.
 diary's player section for `MUSWIRE.O88`'s size before and after, the
 package's bss, and the XT figures. The memory a song takes is its own bytes
 plus the ring (8KB in XT mode, 8 or 16KB at 11kHz, §45.18) and the driver's
-pool while it plays.
+pool for background PCM. The speaker uses its ring plus PWM and shaper
+tables for the duration of playback.

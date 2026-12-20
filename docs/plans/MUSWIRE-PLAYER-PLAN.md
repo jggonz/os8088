@@ -88,7 +88,7 @@ have TRACKER built in. Could we make "Music Wire" a downloadable app from
   *Done:* 86Box XT (diary section 9): records and lists during playback 0.99-1.00 heard/guest; the chooser and a download 0.49/0.61, so an XT pauses the song for Download....
 - [x] **P12 kern_mega.** The row on kern_mega (86Box, native build).
   *Evidence:* the log and a shot.
-  *Done:* native 86Box, 274 s, every player step passed; the one failure is the B: read-back, which fails the same way on the row's kern_mega launcher before this round (its B: is not the row's file).
+  *Done:* native 86Box, 274 s, every player step passed; the one failure was the B: read-back. *Fixed 2026-12-19:* the row pressed Save before the chooser had listed (its reused pool block still said B:), so the song went to A:\MEDIA; the row now waits for the listing, and kern_mega passes whole (346 s, `BEVERLY1.MOD` byte-identical on B:). See diary section 10.
 - [x] **P13 The Wire's record.** A draft PR in os8088-web adding Music Wire
   (kind 4 Media, tier 0) with its screenshot. *Evidence:* the PR link, its
   `tools/wire.py`/`build.py`/`linkcheck.py` output.

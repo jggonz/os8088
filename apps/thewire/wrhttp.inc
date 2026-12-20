@@ -377,8 +377,9 @@ wr_qstat:
 ; -----------------------------------------------------------------------------
 ; wr_req - compose the request into wr_reqb, and set [wr_reqn]
 ;
-; HTTP/1.0 and `Connection: close`, which together are the whole reason this
-; needs no chunked decoder.
+; HTTP/1.0, which is the whole reason this needs no chunked decoder, and
+; `Connection: keep-alive`, so the server waits for wr_finish's close at
+; Content-Length instead of resetting a slow reader (SPEC.md 92.4).
 ; -----------------------------------------------------------------------------
 wr_req:
     push ax

@@ -84,25 +84,26 @@ mw_ndc:      db 'No network: Control Panel > Drivers', 0
     TOASTSTR mw_r_nosel, 'Select a song first'
     TOASTSTR mw_r_wait, 'Song details loading'
     TOASTSTR mw_r_toobig, 'That module is too big'
-    TOASTSTR mw_r_space, 'Not enough disk space'
     TOASTSTR mw_r_mem, 'Not enough memory'
     TOASTSTR mw_r_dlg, 'Save chooser is busy'
     TOASTSTR mw_r_nopage, 'No other page'
     TOASTSTR mw_r_load, 'A song is loading'
-    TOASTSTR mw_r_nosb, 'Needs a Sound Blaster'
     TOASTSTR mw_r_big, 'Too big for memory'
-; ...and the player's two LCD refusals (147.11): the reason on line 1 and
+; ...and the player's LCD refusal (147.11): the reason on line 1 and
 ; mw_s_dlsav under it - mw_lcdcomp gives every message from mw_m2lo up to
 ; mw_m2hi the two lines
 mw_m2lo:
-mw_m_nosb:   db 'Play needs a Sound Blaster', 0
 mw_m_big:    db 'Too big for memory', 0
 mw_m2hi:
 mw_s_dlsav:  db 'Download... saves it', 0
+mw_s_spk:    db 'Spk ', 0
+mw_s_keys:   db ' Space pause Esc stop', 0
+mw_s_esc:    db '  Esc stop', 0
+mw_r_front:  db 'Bring to front and press Play', 0
+mw_r_spk:    db 'PC speaker unavailable', 0
 mw_r_nosnd:  db 'The sound card would not play', 0
 mw_r_read:   db 'Could not read ', 0    ; + the file name
 ; ...and the LCD's sentences, which may be longer
-mw_r_wrote:  db 'Could not write ', 0   ; + the file name
 mw_r_badlist: db 'Music Wire list not understood', 0
 mw_r_not4:   db 'Not a 4-channel module', 0
 mw_s_pagec:  db 'Page ', 0
@@ -118,7 +119,7 @@ wr_s_toobig: db 'That answer is too big', 0
 wr_s_nodrv   equ mw_s_nonet
 wr_s_badpic  equ wr_s_lost              ; WK_PIC is never asked for here
 
-; --- the request (SPEC.md 147.2: 92.4's request but for ONE header) ----------
+; --- the request (SPEC.md 147.2: 92.4's request, The Wire's wrtxt.inc) -------
 ; **`Connection: keep-alive`, NOT `close`.** Asked to close, Cloudflare's edge
 ; sends its FIN the moment the body is out and RESETS the socket ~8.5 s later
 ; if we have not closed ours - and under QEMU's and 86Box's libslirp that reset

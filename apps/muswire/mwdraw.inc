@@ -874,6 +874,20 @@ mw_lcdcomp:
     or di, di
     jnz .ptl
     mov di, mw_lcdu
+    cmp word [mw_spkring], 0
+    je .normal
+    mov si, mw_s_spk
+    call wr_sput
+    call .clock
+    mov si, mw_s_keys
+    cmp byte [mw_lay], MWL_COMPACT
+    jne .hint
+    mov si, mw_s_esc
+.hint:
+    call wr_sput
+    mov di, mw_lcdu
+    jmp short .ptl
+.normal:
     cmp byte [mw_lay], MWL_COMPACT
     je .pcomp
     mov al, [mw_pst]

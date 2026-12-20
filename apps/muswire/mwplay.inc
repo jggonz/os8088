@@ -5,7 +5,7 @@
 ; replayer and ring stream - included, never copied (muswire.asm includes
 ; apps/tracker/trkplay.inc, trkstream.inc and trkfeed.inc with
 ; TRK_STREAM_ONLY). This file is what Tracker's face does around them, for a
-; window that has no pattern view, no speaker path and a network socket:
+; window that has no pattern view and a network socket:
 ;
 ;   - the claim: sized from /get's Content-Length (or a library file's size),
 ;     an OSAPI_MEM_HUGE run of 64KB selectors in protected mode (kern_mega)
@@ -132,15 +132,10 @@ mw_worker:
 mw_pclock:
     cmp byte [trk_sopen], 0
     je .r
-    mov ax, [trk_consumed]              ; the stream's free-running count,
-    mov bx, ax                          ; as trk_feed read it this pass
-    sub ax, [mw_lastc]
-    mov [mw_lastc], bx
-    add [mw_heard], ax
-    adc word [mw_heard+2], 0
-    mov ax, [wr_msg]                    ; A MESSAGE HAS FOUR SECONDS on line
-    cmp ax, [mw_msgl]                   ; 2 while a song plays, then the
-    je .aged                            ; clock has it back
+    call mw_count
+    mov ax, [wr_msg]
+    cmp ax, [mw_msgl]                   ; a message gets line 2 for four
+    je .aged                            ; seconds before the clock returns
     mov [mw_msgl], ax
     mov byte [mw_msgage], 0
 .aged:
@@ -165,6 +160,16 @@ mw_pclock:
 .show:
     jmp mw_pshow
 .r:
+    ret
+
+; Account for a 16-bit ring counter, including wrap, on either output.
+mw_count:
+    mov ax, [trk_consumed]
+    mov bx, ax
+    sub ax, [mw_lastc]
+    mov [mw_lastc], bx
+    add [mw_heard], ax
+    adc word [mw_heard+2], 0
     ret
 
 ; --- mw_pshow - THE WORKER: the LCD's second line and its bar, under the lock,
@@ -358,9 +363,6 @@ mw_play:
     call mw_pgo
     jmp mw_predraw
 .new:
-    call OSAPI_SND_CAPS                 ; --- 2. refused before any request
-    test ax, SND_CAP_PCM_BG
-    jz .nosink
     cmp word [es:si+MR_KB], MW_MAXKB
     ja .big
     cmp byte [mw_lib], 0
@@ -401,15 +403,9 @@ mw_play:
     call mw_pbank
     mov ax, [es:si+MR_KB]
     jmp mw_pread
-.nosink:
-    mov si, mw_r_nosb
-    mov di, mw_m_nosb
-    jmp short .say
 .big:
     mov si, mw_r_toobig
-    mov di, mw_m_big
-.say:
-    mov [wr_msg], di
+    mov word [wr_msg], mw_m_big
     call mw_toast
     jmp mw_predraw
 .busy:
@@ -555,7 +551,12 @@ mw_pdone:
     mov [mp_bloblen_lo], ax
     mov ax, [wr_got+2]
     mov [mp_bloblen_hi], ax
-    ; ...falls into mw_pready
+    ; A wake enters unlocked. The speaker bracket needs the same lock
+    ; as a library Play, a restart or a resume from an input callback.
+    call OSAPI_GFX_LOCK
+    call mw_pready
+    call OSAPI_GFX_UNLOCK
+    ret
 
 ; --- mw_pready - [mw_bseg] holds the module: parse it, price it, play it ----
 mw_pready:
@@ -616,6 +617,12 @@ mw_pgo:
     push di
     mov [mw_pmode], al
     call trk_stream_close
+    call OSAPI_SND_CAPS
+    test ax, SND_CAP_PCM_BG
+    jnz .card
+    call mw_spkplay
+    jmp .out
+.card:
     cmp byte [trk_ghave], 0
     jne .granted
     call trk_grant_walk
@@ -623,22 +630,7 @@ mw_pgo:
     mov [trk_grant], si
     mov byte [trk_ghave], 1
 .granted:
-    mov ax, [mw_rate]
-    mov [mp_mixrate], ax
-    mov al, [mw_pmode]
-    call mp_start
-    xor ax, ax
-    mov [trk_total], ax
-    mov [trk_consumed], ax
-    mov [mp_stampbase], ax
-    mov [trk_mixed], ax
-    mov [mw_lastc], ax
-    call mp_stclear
-    cmp byte [mw_pmode], 2
-    je .pre0
-    mov [mw_heard], ax
-    mov [mw_heard+2], ax
-.pre0:
+    call mw_restart
     mov cx, [trk_preroll]               ; the pre-roll, on the UI task
 .pre:
     call trk_mix_stage
@@ -673,9 +665,29 @@ mw_pgo:
     pop ax
     ret
 
+; Both outputs reset the same mixer, stamps and heard clock.
+mw_restart:
+    mov ax, [mw_rate]
+    mov [mp_mixrate], ax
+    mov al, [mw_pmode]
+    call mp_start
+    xor ax, ax
+    mov [trk_total], ax
+    mov [trk_consumed], ax
+    mov [mp_stampbase], ax
+    mov [trk_mixed], ax
+    mov [mw_lastc], ax
+    call mp_stclear
+    cmp byte [mw_pmode], 2
+    je .r
+    mov [mw_heard], ax
+    mov [mw_heard+2], ax
+.r:
+    ret
+
 ; --- mw_ppause - a PAUSE parks where the listener is (Tracker's
 ; trk_play_stop): the stream closed first, so the worker is out of mp_gen,
-; then the stamp the card had reached names the row a resume starts on
+; then the stamp the listener had reached names the row a resume starts on
 mw_ppause:
     call wr_sv
     call trk_stream_close

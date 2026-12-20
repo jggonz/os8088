@@ -10003,9 +10003,10 @@ $(BUILD)/thewire.bin: apps/thewire/thewire.asm apps/thewire/wrhttp.inc \
 $(BUILD)/thewire.o88: $(BUILD)/thewire.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
 	$(OS88PKGB) $< -o $@
 
-# Tracker's ring stream, three includes it shares with Music Wire (SPEC.md
+# Tracker's ring and speaker producers, shared with Music Wire (SPEC.md
 # 147.11): apps/tracker/trkring.inc's header says who supplies what
-TRKSTRM := apps/tracker/trkring.inc apps/tracker/trkstream.inc apps/tracker/trkfeed.inc
+TRKSTRM := apps/tracker/trkring.inc apps/tracker/trkstream.inc apps/tracker/trkfeed.inc \
+           apps/tracker/trkfill.inc
 
 # MUSIC WIRE (SPEC.md 147) - The Wire's HTTP client (apps/thewire/wrhttp.inc,
 # included UNCHANGED: 147.1) pointed at /music/v1/ for ProTracker modules.
@@ -10028,10 +10029,12 @@ $(BUILD)/muswire.bin: apps/muswire/muswire.asm apps/muswire/mwdraw.inc \
                       apps/muswire/mwtxt.inc apps/thewire/wrhttp.inc \
                       $(BUILD)/mwicon.inc $(BUILD)/mwart.inc \
                       apps/os88api.inc apps/os88ui.inc \
-                      apps/os88sock.inc apps/os88wseq.inc \
+                      apps/os88sock.inc \
+                      apps/muswire/mwspk.inc \
+                      apps/os88spk.inc apps/os88spkfx.inc apps/os88spkfx_t.inc \
                       drivers/net/netpkg.inc apps/muswire/mwplay.inc \
                       apps/tracker/trkplay.inc $(TRKSTRM) | $(BUILD)
-	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I apps/tracker/ -I drivers/net/ -I $(BUILD)/ \
+	$(NASM) -f bin -w+error -DPKG_MEGA $(STKLST) -I apps/ -I apps/muswire/ -I apps/thewire/ -I apps/tracker/ -I drivers/net/ -I $(BUILD)/ \
 		-o $@ apps/muswire/muswire.asm
 	@echo "muswire: $(call FILESIZE,$@) bytes"
 
@@ -10041,7 +10044,8 @@ $(BUILD)/muswire.o88: $(BUILD)/muswire.bin tools/os88pkg.py $(PKGZSTAMP)
 # ON NO DISK, BUT BUILT BY `make` (147.10): The Wire serves it, and the web
 # repository's tools/release.py copies build/muswire.o88 into public/wire/pkg/
 # for data/wire.json's MUSWIRE record - so a release's plain `make` has to
-# leave it there.
+# leave it there. -DPKG_MEGA includes the second speaker ISR and shaper
+# in the same download. The speaker libraries select at run time.
 all: $(BUILD)/muswire.o88
 
 # THE FTP SERVER (SPEC.md 77) - the first

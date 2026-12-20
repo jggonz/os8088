@@ -25,8 +25,9 @@ are greyed, and the bottom of the window says:
 > turns it on.
 
 Music Wire does not run on the small 128KB system, which has no network
-support. Playing songs needs a Sound Blaster or a compatible sound card, with
-its sound driver running.
+support. Music Wire plays through a Sound Blaster or compatible card with
+its sound driver running. If background audio is unavailable, including on
+a computer with only an AdLib card, it uses the PC speaker.
 
 ## The window
 
@@ -98,15 +99,20 @@ end.
   loading it again.
 - Closing Music Wire stops the song and gives all of its memory back.
 
-You can keep browsing while a song plays. The sound comes first: on a slow
+With a Sound Blaster you can keep browsing while a song plays. On a slow
 computer, a list or a song's details can take a little longer to arrive
 while a song plays. Downloading and loading a song use the same connection,
 so one waits for the other.
 
-Playing needs a Sound Blaster or a compatible card and its sound driver.
-Without one the display says **Play needs a Sound Blaster** and
-**Download... saves it**. A song that does not fit in the free memory says
-**Too big for memory** the same way. Download... can still save it, and
+On the PC speaker, the display shows **Spk** and the elapsed time.
+While it plays, the desktop waits. Press `Space` or click to pause and use
+the desktop. Press `Space` in the song list or click the middle button to
+resume. Press `Esc` during playback to stop. Let any download finish before
+resuming. If you switch windows while a song loads, bring Music Wire back
+to the front and press Play. You can play a song without saving it first.
+
+A song that does not fit in free memory says
+**Too big for memory**. Download... can still save it, and
 Tracker can play it from the disk.
 
 On an IBM PC or XT, Music Wire plays at a lower sample rate so the
@@ -143,7 +149,7 @@ the store.
 | `Enter` | In the song list: play the song. In the search field: search |
 | `Space` | In the song list: pause or resume the song, or play the selected one |
 | `Tab` | Moves between the search field and the song list |
-| `Esc` | Leaves the search field |
+| `Esc` | Stops speaker playback or leaves the search field |
 | `Backspace` | Deletes the last character in the search field |
 
 ## The menus
@@ -170,10 +176,11 @@ The **Music Wire** menu at the left of the bar has **About Music Wire** and
 | No other page | There is no page before or after this one |
 | That module is too big | The song is larger than 1MB |
 | Not a 4-channel module | The file is not a module Tracker can play. Nothing is saved |
-| Not enough disk space | Choose another disk |
+| Disk full or Folder full | Choose a disk or folder with room and try Download... again |
 | Not enough memory | Close something and try again |
-| Could not write (name) | The disk refused the file |
-| Play needs a Sound Blaster | No sound card that can play the song. Download... saves it for later |
+| Protected or Write protected | Pick another name or a writable disk |
+| Disk error | Check the disk or save to another one |
+| PC speaker unavailable | The speaker could not start. Stop any other audio and try again |
 | Too big for memory | There is not enough free memory to play the song. Close something, or use Download... |
 | The sound card would not play | The sound driver refused the song, usually because another program is using it |
 | Could not read (name) | The library file could not be read |
