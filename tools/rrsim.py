@@ -272,7 +272,7 @@ import struct
 import sys
 import zlib
 
-RR_SIMVER = 85          # 2: four bolts, backdrops not turned, one bolt loop
+RR_SIMVER = 86          # 2: four bolts, backdrops not turned, one bolt loop
                         # 3: rot3 without the 3k+2 term, the enemy position
                         #    turned on its integer words, the fence on range
                         # 4: the four backdrop directions out of the block
@@ -741,6 +741,10 @@ TH_N = 2                # the area things' table (RR_SIMVER 10)
                         #    (rrnav.lode_jump, 12.7.11.2) - NAV's lane entry;
                         #    and CORONA's NOVA drawn as its BURST (frame_nova,
                         #    12.7.11.3 - FLT's FrameState, cosmetic)
+                        # 86: A PROVOKED CIVIL IS HELD (REGULUS-SPEC 17.8.4.1,
+                        #    the owner 2026-12-20): flee_held holds a ship
+                        #    spawned civil and provoked inside ESCAPE_HU,
+                        #    fighting back or not, whatever its hull
 
 # ---------------------------------------------------------------------------
 # integer helpers: what the CPU does
@@ -3402,12 +3406,22 @@ def flee_held(st, r):
     not fight back (its flight is a departure, LEAVE_T) - cannot complete
     its jump with the player inside ESCAPE_HU, the player's own rule: its
     countdown pauses there (not reset). A peaceful leave (TALK_LEAVE, a
-    civil's) is not hurt below the line, so it is not held."""
+    civil's) is not hurt below the line, so it is not held. (RR_SIMVER 86,
+    17.8.4.1) A PROVOKED civil is held, fighting back or not, whatever its
+    hull."""
     pr, es = st.prof, st.estat
     C(alu=8, mem=5)
-    return bool(FLEE_HOLD and r < ESCAPE_HU and pr.flee_shift
-                and st.ehull < (es.hull_max >> pr.flee_shift)
-                and not (st.flags & SF_PROV and not st.edisp & SPAWN_FIGHTS))
+    if not (FLEE_HOLD and r < ESCAPE_HU):
+        return False
+    # (RR_SIMVER 86, 17.8.4.1, the owner 2026-12-20: "they should not be able
+    # to just poof away; that breaks the 'you can't jump within 2.5km of
+    # another ship' rule") a PROVOKED CIVIL - spawned civil (edisp's
+    # SPAWN_CIVIL), civil no longer (SF_CIVIL clear) - is held whatever its
+    # hull, fighting back or not: the rep-for-loot trade (22.15) is the
+    # player's to make. A civil told to LEAVE stays civil, and is not held
+    if st.edisp & SPAWN_CIVIL and not st.flags & SF_CIVIL:
+        return True
+    return bool(pr.flee_shift and st.ehull < (es.hull_max >> pr.flee_shift))
 
 
 # THE EXTENSION TWICE AS LONG (COMBAT BALANCE PASS 2, RR_SIMVER 74, 26.16;
@@ -6614,8 +6628,8 @@ def flee_selfcheck():
     whose drive is charged (ai_timer 0) does NOT jump while the player is
     inside ESCAPE_HU - a chase at a fixed 1 km for 600 decisions - and its
     countdown is PAUSED there, not reset; at ESCAPE_HU it jumps; a PEACEFUL
-    leave (TALK_LEAVE) and a provoked civil that does not fight are not
-    held, a provoked civil that fights is; RED ARM: with the hold off
+    leave (TALK_LEAVE, a pirate's or a civil's) is not held; a provoked
+    civil is, fighting back or not, at any hull (RR_SIMVER 86); RED ARM: with the hold off
     (FLEE_HOLD) the 1 km chase ends in a jump - the rule bites. -> [what is
     wrong]"""
     global FLEE_HOLD
@@ -6676,9 +6690,22 @@ def flee_selfcheck():
     talk_event(st, TALK_LEAVE)
     if chase(st, LEAVE_T + 2) != LEAVE_T:
         bad.append('flee: a pirate told to LEAVE is held at 1 km (a peaceful leave is not)')
-    st = _runner(2000, low, flags=SF_ENEMY | SF_PROV, disp=SPAWN_CIVIL | 2)
-    if chase(st, 2) != 0:
-        bad.append('flee: a provoked civil that does not fight is held at 1 km')
+    for hull in (low, hm):                      # (RR_SIMVER 86, 17.8.4.1)
+        st = _runner(2000, hull, flags=SF_ENEMY | SF_PROV, disp=SPAWN_CIVIL | 2, timer=LEAVE_T)
+        if chase(st, 600) is not None:
+            bad.append('flee: a provoked civil that does not fight (hull %d) jumped at 1 km' % hull)
+        if chase(st, LEAVE_T + 2, ESCAPE_HU) != LEAVE_T:
+            bad.append('flee: a provoked civil held at 1 km did not jump LEAVE_T past ESCAPE_HU')
+    st = _runner(2000, hm, flags=SF_ENEMY, disp=SPAWN_CIVIL | 2, timer=LEAVE_T)
+    st.flags |= SF_PROV                         # (NAV records the fact and clears
+    chase(st, 1)                                # SF_PROV: held all the same)
+    st.flags &= ~SF_PROV & 0xFF
+    if chase(st, 600) is not None:
+        bad.append('flee: a provoked civil jumped at 1 km once NAV cleared SF_PROV')
+    st = _runner(2000, hm, AI_CIVIL, flags=SF_ENEMY | SF_CIVIL, disp=SPAWN_CIVIL | 2)
+    talk_event(st, TALK_LEAVE)
+    if chase(st, LEAVE_T + 2) != LEAVE_T:
+        bad.append('flee: a civil ship told to LEAVE is held at 1 km (a peaceful leave is not)')
     st = _runner(2000, low, flags=SF_ENEMY | SF_PROV, disp=SPAWN_CIVIL | SPAWN_FIGHTS)
     if chase(st, 600) is not None:
         bad.append('flee: a provoked civil that fought, now running, jumped at 1 km')
