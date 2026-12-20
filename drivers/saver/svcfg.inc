@@ -131,7 +131,8 @@ sv_do_cfg:
 ; sc_fld - AL (0..255) into the buffer at DI as decimal, NUL terminated, and
 ; the line block at SI filled in around it: the caret lands at the end
 ; clobbers: AX, BX, CX, DX (all of them sc_num2str's and sc_seed's, which
-; were two routines with this one caller - driver size pass 1)
+; were two routines with this one caller - driver size pass 1), and DI is
+; left on the NUL: its one caller reloads it (driver size pass 3)
 ;
 ; Written out rather than borrowed because there is no shared one: the kernel
 ; has clk_fld_str and the SDK has none, and three digits of unsigned decimal
@@ -140,7 +141,6 @@ sv_do_cfg:
 ; -----------------------------------------------------------------------------
 sc_fld:
     ; STKBALANCE-LOOP: one digit pushed a turn and the second loop pops them; the count is in CX
-    push di
     xor cx, cx                  ; CX = digits pushed
     mov bl, 10
 .div:
@@ -157,7 +157,6 @@ sc_fld:
     inc di
     loop .pop
     mov byte [di], 0
-    pop di
     ret
 
 ; -----------------------------------------------------------------------------
@@ -198,20 +197,18 @@ sc_fdraw:
     mov al, CWHITE              ; AL it is handed) white interior
     call OSAPI_SET_COLOR
     pop ax
-    push ax
-    push bx
-    push cx
-    push dx
-    inc ax
+    inc ax                      ; (FILL keeps every register)
     inc bx
     dec cx
     dec dx
     call OSAPI_GFX_FILL
+    dec ax
+    dec bx
+    inc cx
+    inc dx
+    push ax
     mov al, CBLACK              ; 1px black border
     call OSAPI_SET_COLOR
-    pop dx
-    pop cx
-    pop bx
     pop ax
     call OSAPI_GFX_FRAME
 
@@ -266,7 +263,7 @@ sc_paint:
     add dx, SC_NPIT
     mov si, sc_s_after
     mov bx, sc_s_mins
-    mov ax, 1
+    mov al, 1                   ; (AL alone: sc_fdraw reads no AH)
     call .num
 
     call sc_btns                ; --- and the three buttons
@@ -276,12 +273,10 @@ sc_paint:
 
 .num:                           ; SI = the label, BX = the unit, AL = field idx,
     push dx                     ; DX = the row's text top
-    mov cx, di
-    add cx, SC_GX
+    lea cx, [di + SC_GX]
     call sc_txt
     mov si, bx
-    mov cx, di
-    add cx, SC_UX
+    lea cx, [di + SC_UX]
     call sc_txt
     call sc_fdraw
     pop dx
@@ -321,21 +316,18 @@ sc_check:
     add di, SC_COLX
 .c0:
 
-    mov al, OS88UI_GCHECK
-    mov bl, [sc_modes]
-    shr bl, cl                  ; bit CL = mode CL, sv_pick's own mapping
-    test bl, 1
-    jz .off
-    or al, OS88UI_GON
-.off:
-    xor ah, ah
-    mov cx, di
-    add cx, SC_GX
+    mov al, [sc_modes]
+    shr al, cl                  ; bit CL = mode CL, sv_pick's own mapping...
+    and ax, OS88UI_GON          ; ...is the SET state's bit (AH = 0)
+    or al, OS88UI_GCHECK
+%if OS88UI_GON != 1
+ %error "saver: sc_check takes the check box's SET state as bit 0"
+%endif
+    lea cx, [di + SC_GX]
     call os88ui_glyph
 
     add dx, SC_TXDY
-    mov cx, di
-    add cx, SC_LX
+    lea cx, [di + SC_LX]
     pop di
     jmp sc_txt
 
@@ -768,7 +760,8 @@ sc_clamp:
 
 ; -----------------------------------------------------------------------------
 ; sc_kill - take the window down for good (module internal)
-; out: nothing (all registers preserved)
+; out: nothing; clobbers BX (and what OSAPI_WM_DESTROY does). Its three callers
+; - sc_up, sc_key and sc_close - read nothing after it
 ;
 ; DESTROY AND NOT HIDE. An unowned window's close is a hide (SPEC.md 38.1),
 ; which leaves the record holding a W_SEG and a W_PAINT that name THIS IMAGE -
@@ -776,7 +769,6 @@ sc_clamp:
 ; using it (SPEC.md 79.8). SS_P_POST is what brings that reap on.
 ; -----------------------------------------------------------------------------
 sc_kill:
-    push bx
     xor bx, bx                  ; the window, and 0 in its place
     xchg bx, [sv_win]
     or bx, bx
@@ -787,7 +779,6 @@ sc_kill:
     jz .out
     mov byte [es:bx + SS_P_POST], 1
 .out:
-    pop bx
     ret
 
 ; -----------------------------------------------------------------------------
