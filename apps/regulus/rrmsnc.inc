@@ -1036,13 +1036,20 @@ ms_res:
 ; targeting the same POI") AH = a node, BX = the entry being placed (0: none)
 ; -> [ms_tkm] a bit a POI 0-15 another live entry holds as its RESOLVED
 ; step's place on that node (not a SITE's record, a DOCK's 0FFh none:
-; rrmsn.taken). Clobbers AL DX
+; rrmsn.taken) - and (24.4.4.2, 2026-12-20) the POI the player is AT, NAV's
+; HERE (FNV_HERE; ms_res's node is RRRN_NODE). Clobbers AL DX
 ms_tkn:
     push bx
     push cx
     push si
     mov si, bx
     xor dx, dx
+    mov cl, [es:RRST_NAV + FNV_HERE]    ; (24.4.4.2) HERE: 0FFh none, no bit
+    cmp cl, 16
+    jae .h
+    inc dx
+    shl dx, cl
+.h:
     xor al, al
 .l:
     call ms_ent

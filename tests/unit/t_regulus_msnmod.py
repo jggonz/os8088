@@ -102,6 +102,8 @@ SYS = K["RRST_SYS"]
 SHOW = (I.SCENE << 4) + K["RRSL"] + K["RRSL_SITE"]
 LOSTF = K["RRST_REC"] + K["RRSR_FLAGS"]
 VMAP_ = RUN + K["RRRN_VMAP"]
+import rrsim                                                # noqa: E402
+HERE_ = K["RRST_NAV"] + rrsim.nvb()["HERE"]  # (24.4.4.2) NAV's HERE, FNV_HERE
 RAW = open(os88build.at("build/rrgen/regulus.enc"), "rb").read()
 
 
@@ -138,6 +140,8 @@ def setup(m, gs, open_facs=False, back=False):
     g, blk, _ = G.new_run(gs)
     m.poke(RUN, blk)
     m.poke(MLOG, bytes(M.MSN_BYTES))
+    m.poke(HERE_, [0xFF])               # (24.4.4.2) NAV's HERE: open space (the
+    #                                     model's Run.at None); `atpoi` sets one
     ld = E.ram_load(gs, g, RAW, least())
     img = bytearray(ld["image"])
     mimg = bytearray(ld["mimage"])      # (23.20: THE MISSION SEGMENT's image)
@@ -1082,6 +1086,91 @@ def twotargets(m, nav, seeds, rnd):
     return bad, n, gain
 
 
+def atpoi(m, nav, seeds, rnd):
+    """(24.4.4.2; the owner 2026-12-20: "sometimes it will pick the same spot
+    I'm already at ... one mission picked the same planet 3 times in a row")
+    a step placed at HERE's node while the player is AT one of its POIs (NAV's
+    HERE, FNV_HERE): STN's ms_accept (ms_res, ms_tkn) and NAV's ne_mhere
+    (ne_mres, ne_tkn) each resolve it past that POI, against the model
+    (Run.at, rrmsn.taken's `at`) - on ordinals the old rule sends to HERE's
+    own POI. -> bad, placements, sent away from HERE (each one the old rule
+    put on the player)"""
+    bad, n, away = [], 0, 0
+    nav.poke(K["RRST_NPRIV"] + 22, struct.pack("<H", I.MOD))       # NP_OWN
+    for gs in seeds:
+        g, run = setup(m, gs)
+        setup(nav, gs)
+        nav.poke(NE + 22, struct.pack("<H", RAMSEG))               # NE_ESEG
+        nav.poke(NE + 40, struct.pack("<H", I.MSEGSEG))  # (23.20) NE_MSEG
+        m.near("ms_ram")
+        for nd in rnd.sample(range(len(g["nodes"])), min(6, len(g["nodes"]))):
+            nav.verb(K["RRV_SELFTEST"], 0, (2 << 8) | nd)
+            rec = bytearray(nav.st(SYS, 512))
+            if rec[3] < 2:
+                continue
+            m.poke(SYS, bytes(rec))
+            nav.poke(RUN + K["RRRN_NODE"], [nd])
+            m.poke(RUN + K["RRRN_NODE"], [nd])
+            vis = rnd.randrange(65536) & rnd.randrange(65536)
+            m.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
+            cls = M.poi_classes(rec)
+            hs = [pi for pi in run.headers() if not run.step(pi, 1)["mflags"] & M.MF_SITE
+                  and run.step(pi, 1)["kind"] != M.MS_DOCK]
+            rnd.shuffle(hs)
+            for pi in hs[:8]:
+                st = run.step(pi, 1)
+                o = None
+                for _ in range(64):             # (an ordinal the old rule sends
+                    w = rnd.randrange(65536)    # to some POI: the player put AT it)
+                    o = run.offer(pi, nd, 0, w, g["nodes"][nd]["tier"])
+                    if o is not None and o["tnode"] == nd:
+                        break
+                    o = None
+                if o is None:
+                    continue
+                here = M.resolve(o["ord"], st["places"], cls, vis)
+                m.poke(HERE_, [here])
+                nav.poke(HERE_, [here])
+                run.rec, run.here, run.vis, run.at = rec, nd, vis, here
+                run.m[:] = M.new_block()
+                m.poke(MLOG, bytes(run.m))
+                run.sites[32:] = bytes(48)
+                m.poke(SITES + 32, bytes(48))
+                offer(m, run, gs, pi, nd, w)
+                k = M.free_slot(run.m)
+                run.accept(o, nd, 0xFF)
+                put(m, "ms_gpoi", [0xFF])
+                m.near("ms_accept", ax=k)
+                n += 1
+                e = M.entry(run.m, k)
+                if m.st(MLOG, M.MSN_BYTES) != bytes(run.m) or e["tpoi"] == here:
+                    bad.append("%04X node %d header %d HERE %d: STN guest %s rrmsn %s" % (
+                        gs, nd, pi, here, m.st(MLOG, 20).hex(), bytes(run.m)[:20].hex()))
+                    return bad, n, away
+                away += 1
+                # NAV: the same step unresolved, its ordinal the old rule's HERE
+                b = k * M.ML_SIZE
+                run.m[b + M.ML_STATE] &= ~(M.MLS_RES | M.MLS_ANY | M.MLS_SITE) & 0xFF
+                run.m[b + M.ML_TPOI] = o["ord"]
+                struct.pack_into("<H", run.m, M.O_PKEY, enc_pkey())
+                nav.poke(VMAP_ + 2 * nd, struct.pack("<H", vis))
+                nav.poke(SYS, bytes(rec))
+                nav.poke(MLOG, bytes(run.m))
+                want = bytearray(run.m)
+                want[b + M.ML_TPOI] = M.resolve(o["ord"], st["places"], cls, vis,
+                                                M.taken(want, nd, k, here))
+                want[b + M.ML_STATE] |= M.MLS_RES
+                nav.near("ne_mhere", ds_state=True)
+                n += 1
+                if nav.st(MLOG, len(want)) != bytes(want) or want[b + M.ML_TPOI] == here:
+                    bad.append("%04X node %d header %d HERE %d: NAV's ne_mhere guest %s want %s"
+                               % (gs, nd, pi, here, nav.st(MLOG, 20).hex(), bytes(want)[:20].hex()))
+                    return bad, n, away
+                away += 1
+        run.at = None
+    return bad, n, away
+
+
 def audit(m, nav, seeds):
     """(24.4.5; the owner's report 2026-12-12: THE AUDIT TRAIL at STEP 3 OF
     4 read "GO TO TELIS ... HERE", no `!`, no new site) an IN-SYSTEM chain
@@ -1905,6 +1994,26 @@ def main():
           "place past the POIs the others target (%d where the old rule would have shared "
           "one), NAV's ne_mhere the same (24.4.4.1: ms_tkn, ne_tkn, rrmsn.taken)" % (n, ng),
           "24.4.4.1: " + "; ".join(bad))
+    bad, n, na = atpoi(tlk, nav, seeds, random.Random(2620))
+    check(not bad and n >= 20 and na == n, "%d steps placed at HERE's node with the player AT "
+          "the POI the old rule chose: %d resolved past it - STN's ms_res and NAV's ne_mhere "
+          "(24.4.4.2: ms_tkn, ne_tkn with NAV's HERE; Run.at, rrmsn.taken's at)" % (n, na),
+          "24.4.4.2: " + "; ".join(bad))
+    Lh = I.labels(os88build.at("build/rrstn.lst"))
+    ih = open(os88build.at("build/rrstn.bin"), "rb").read()
+    jh = ih.index(b"\x80\xF9\x10", Lh["ms_tkn"])             # cmp cl, 16
+    redh = mod("rrstn", patch=[("ms_tkn", jh + 3 - Lh["ms_tkn"], b"\xEB")])  # jae -> jmp
+    check(bool(atpoi(redh, nav, seeds[:2], random.Random(2620))[0]), "RED ARM: STN's ms_tkn "
+          "without HERE's bit - a step placed where the player stands goes there again",
+          "24.4.4.2")
+    Ln = I.labels(os88build.at("build/rrnav.lst"))
+    inv = open(os88build.at("build/rrnav.bin"), "rb").read()
+    jn = inv.index(b"\x80\xF9\x10", Ln["ne_tkn"])            # cmp cl, 16
+    redn = mod("rrnav", patch=[("ne_tkn", jn + 3 - Ln["ne_tkn"], b"\xEB")])
+    redn.verb(K["RRV_INIT"])
+    check(bool(atpoi(tlk, redn, seeds[:2], random.Random(2620))[0]), "RED ARM: NAV's ne_tkn "
+          "without HERE's bit - ne_mhere resolves the step to where the player stands",
+          "24.4.4.2")
     Lr = I.labels(os88build.at("build/rrstn.lst"))
     ir = open(os88build.at("build/rrstn.bin"), "rb").read()
     jr = ir.index(b"\xB6\x07", Lr["ms_res"])                  # mov dh, 7

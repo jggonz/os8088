@@ -35281,6 +35281,43 @@ random bits, guest against model, and NAV's `ne_mhere` beside them on an
 ordinal the old rule sends to a taken POI (RED: either module's tiers from
 3 - the avoiding tiers skipped - and the shared POI comes back).
 
+#### 24.4.4.2 NOT WHERE YOU STAND (BUILT 2026-12-20, no `RR_ABI` move)
+
+The owner (2026-12-20, preparing the first release): *"sometimes it will
+pick the same spot I'm already at as the next mission target ... one
+mission picked the same planet 3 times in a row for all three of its
+interactions."* A step placed `here` (24.4.1) is resolved AT ONCE (24.4.4:
+STN's `ms_res` at an accept or a talk's `mstep`, NAV's `ne_mhere` on the
+next tick) while the player is still at the POI where the last step fired.
+That POI is VISITED, so the first tier passes it over. But when the step's
+classes name nothing else unvisited (a system with one planet, a planet
+step), the second tier (its classes, visited or not) picked it again: a
+target the player can reach only by flying away and back.
+
+**The rule**: the POI the player is AT, NAV's HERE (`FNV_HERE`; 0FFh open
+space, no bit), is avoided exactly as 24.4.4.1's taken targets are. It is
+one more bit in the first pass's mask, through all four tiers, and only
+when no other POI qualifies do the four tiers run again with it. So a
+`here` step goes to another POI of its classes, else to another unvisited
+POI, else to any other POI, and to HERE's own only in a system of one POI.
+`rrmsn.taken`'s `at` and `Run.at` are the rule (the playbot,
+`rrplay.msn_in`, sets it from the POI it arrived at). The guests read HERE
+in `ms_tkn` (STN: `[es:RRST_NAV + FNV_HERE]`) and `ne_tkn` (NAV:
+`NVB_HERE`), the two routines that already build the mask. The rule holds
+on every path that resolves a step on HERE's node, a lane's arrival
+included: there HERE is the gate arrived through, and a step resolved then
+goes elsewhere when anywhere else qualifies.
+
+**Costs**: NAV **+12** bytes (34,738 -> 34,750), STN **+13** (50,916 ->
+50,929). The slots are derived (rrbudget), so M2 and M4 grew with them;
+no layout, record or tick of FLT moves, and `RR_ABI`, `RR_SIMVER` and
+REGULUS.SAV are unchanged. `t_regulus_msnmod`'s `atpoi` arm places
+in-system steps with the player AT the POI the old rule chose. It accepts
+on STN and resolves on NAV, guest against model, and every placement goes
+elsewhere (266 over the four galaxies). RED ARMS: either module's HERE bit
+skipped, and the step goes back to where the player stands. The arm's
+harness pins HERE to 0FFh (`setup`) for every other arm.
+
 **24.4.5 MISSION SITES** (BUILT, `RR_ABI` 150; `rrmsn.Run.site_make`,
 `site_release`; the guest's `ms_snew`, `ms_sfree`). A step whose
 `MS_FLAGS` has SITE names a place MADE FOR IT: when `ms_put` places the

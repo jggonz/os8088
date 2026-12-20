@@ -816,6 +816,7 @@ class Run(object):
         self.msn.here = self.node
         self.msn.rec = bytearray(self.system(self.node)[1])
         self.msn.vis = self.vmap.get(self.node, 0)
+        self.msn.at = getattr(self, 'atpoi', None)  # (24.4.4.2) NAV's HERE
 
     def msn_out(self, m=None):
         """...and writes them back (m: a talk's copy of the model, adopted)"""
@@ -1396,7 +1397,8 @@ class Run(object):
         clear: the place's encounter waits for the next arrival; nothing
         waiting (a mission site, a miss), the bit is set at once (2026-12-15)"""
         import rrenc as E
-        fired = 0
+        self.atpoi = poi                # (24.4.4.2) NAV's HERE, for the log's
+        fired = 0                       # steps placed where the player stands
         if not docking:
             fired = self.fire_steps(poi, docked=False)
         if self.end is not None:
@@ -1870,6 +1872,7 @@ class Run(object):
         if node in self.visited:
             self.used['backtrack'] += 1
         self.prev, self.node = self.node, node
+        self.atpoi = None               # (24.4.4.2: no POI of the new node yet)
         self.visited.add(node)
         sy, _ = self.system(node)
         back = {G.gate_node(self.g, node, p['name']): i for i, p in enumerate(sy['pois'])
