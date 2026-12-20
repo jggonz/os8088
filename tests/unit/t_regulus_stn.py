@@ -50,7 +50,9 @@ credits:
     cmc NOPped);
   * (23.18.8) THE MEETING SAID AND HELD: `unlock P` (st_tact's .a10) for
     every card over every RRRN_PMEET ORs the card's bit, says
-    rrtalk.MEET_SAID in st_s_tlrn and leaves st_tleft 4 | 8 (held);
+    rrtalk.MEET_SAID in st_s_tlrn and leaves st_tleft 4 | 8 (held), and
+    THE LEDGER a `+1 PILOT: NAME` entry and row when the bit is new (red
+    arms: the held mark NOPped, the ledger's `not al` NOPped);
   * RED ARMS: STN's load shift doctored (LOAD_SH 2 -> 1) makes SPD differ
     from inv_panel; REPAIR's 40 a section doctored makes repair differ; the
     cursor's tie to the left doctored (jae -> ja in st_step) makes an
@@ -2390,10 +2392,14 @@ def meeting(s):
     .a10) for every card 1..5 over every RRRN_PMEET: the card's bit ORed in
     (rrtalk's pmeet), the foot's word rrtalk.MEET_SAID in st_s_tlrn and
     st_tleft 4 | 8 - said, and HELD (st_ttake's .go puts it in AT_SEL and
-    leaves st_twhy 0, so no key puts the keys back). -> cases"""
-    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_ES
+    leaves st_twhy 0, so no key puts the keys back) - and THE LEDGER
+    (st_tlcp, st_tlbld) a `+1 PILOT: NAME` entry exactly when the bit is new,
+    equal to rrtalk.ledger, its row (st_tlent) rrtalk.ledger_words. -> cases"""
+    from unicorn.x86_const import UC_X86_REG_SI, UC_X86_REG_ES, UC_X86_REG_BX, UC_X86_REG_CX, UC_X86_REG_DI
     import rrtalk as TK
     at = K["RRST_RUN"] + K["RRRN_PMEET"]
+    led_at = (MOD << 4) + s.E["ST_POVEND"]     # (20.17: the ledger's fields)
+    tb_at = (MOD << 4) + s.E["st_tb"]
     n = 0
     for card in range(1, RS.PILOT_N):
         for pm in (0, 1 << card, 0x3E & ~(1 << card), 0xFF):
@@ -2401,16 +2407,33 @@ def meeting(s):
             s.mu.mem_write(0x500, TK.op_bytes("unlock", [card]) + b"\0")
             s.setb("st_tgoto", 0xFF)
             s.setb("st_tleft", 0)
+            s.mu.reg_write(UC_X86_REG_BX, 0)            # (20.17) THE LEDGER: before
+            s.near("st_tlcp")
             s.mu.reg_write(UC_X86_REG_SI, 0x500)
             s.mu.reg_write(UC_X86_REG_ES, 0)
             s.near("st_tact")
+            s.near("st_tlbld")                          # ...and after
             c = TK.ctx_new()
             c["pmeet"] = pm
+            led0 = TK.ledger_state(c)
             TK.act(c, "unlock", [card])
             said = s.b("st_s_tlrn", 24).split(b"\0")[0].decode("latin-1")
             eq((s.state(at, 1)[0], s.b("st_tleft", 1)[0], said),
                (c["pmeet"], 4 | (8 if c.get("held") else 0), c["said"]),
                "unlock %d over PMEET %02Xh: the bit, st_tleft 4 | 8, the word" % (card, pm))
+            led = [e for e in TK.ledger(led0, TK.ledger_state(c)) if e[0] == TK.TLK_PIL]
+            ln = bytes(s.mu.mem_read(led_at + 3, 1))[0]
+            got = bytes(s.mu.mem_read(led_at + 4, 4 * ln))
+            eq(got, TK.ledger_bytes(led), "unlock %d over PMEET %02Xh: the ledger's entries" % (card, pm))
+            if led:                                     # ...and its row's words
+                s.mu.mem_write(tb_at, b" " * 42)
+                s.mu.reg_write(UC_X86_REG_BX, 0)
+                s.mu.reg_write(UC_X86_REG_CX, 42)
+                s.mu.reg_write(UC_X86_REG_DI, 0)
+                s.near("st_tlent")
+                w = bytes(s.mu.mem_read(tb_at, 42)).decode("latin-1").rstrip()
+                eq(w, TK.ledger_words(led[0]), "unlock %d: the ledger's row" % card)
+                n += 1
             n += 1
     return n
 
@@ -2989,7 +3012,7 @@ def main():
             check(defaultsel(timg, tlst, [(off, b"\xEB" + b[1:])])[0] >= 100,
                   "RED ARM: the grey skip off (the cursor left on a greyed choice) - differs")
             check(troll(ts, random.Random(0x3C14)) == 600, "the roll's cases")
-            check(meeting(ts) == 20, "the meetings' cases (23.18.8)")
+            check(meeting(ts) == 30, "the meetings' cases (23.18.8): 20 unlocks, 10 ledger rows")
             check(negatives(ts, random.Random(0x3D3F)) == 500, "the negatives' cases")
             check(lasting(ts, random.Random(0x4E16)) == 500, "the lasting costs' cases")
             check(talktanks(ts, random.Random(0x7A17)) == 300, "the talk's tanks' cases")
@@ -3205,6 +3228,10 @@ def main():
             ("the ledger's things not netted (before added)", r"neg cx", "st_tlbld", nop),
             ("the ledger's loss unmarked", r"or cl, TLK_LOSS", "st_tlbld", nop)):
         red(timg, tlst, name, pat, after, new, ng)
+    # (23.18.8) THE MEETING: the held mark gone, the ledger's pilot not new
+    for name, pat, after in (("a meeting's word not held", r"or byte \[st_tleft\], 8", "st_tact"),
+                             ("the ledger's pilot not new (the before ignored)", r"not al", "st_tlbld")):
+        red(timg, tlst, name, pat, after, nop, meeting)
     # (REGULUS-SPEC 27.13) a talk's fuel op that leaves the docked cockpit's
     # tanks as they were (st_htank never called): the grant shows only at LEAVE
     red(timg, tlst, "a talk's fuel unshown docked (st_htank not called)", r"call st_htank", "st_tjfuel",

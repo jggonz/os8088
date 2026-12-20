@@ -29126,7 +29126,10 @@ A line an entry: `+n CREDITS`; `+n NAME` / `-n NAME`, the item's own name
 (units); `+n WORD STANDING`, the faction's `rrfac.WORDS`. THE ORDER:
 credits; the things, each at its first cell (the hold before the choice,
 then the hold after); jump fuel; sub fuel; the standings, faction 1
-(MERIDIAN) to 6 (THE KLANG). **Eight lines at most** (16 rows: the title,
+(MERIDIAN) to 6 (THE KLANG); then (**23.18.8**, 2026-12-20) `+1 PILOT:
+NAME`, a line each pilot whose `RRRN_PMEET` bit the choice SET (an
+`unlock`; a bit already set says nothing), card order, NAME the pilot's
+own (`rrtk_pnames`, id 13 + the card). **Eight lines at most** (16 rows: the title,
 a blank, eight, a blank, CONTINUE). All in the value colour, the title in
 the label's, CONTINUE as a chosen choice (`AT_TTL`, `> `). Any key goes on
 (the foot `ENTER:ON`). A choice that moved none of them shows nothing.
@@ -29135,8 +29138,8 @@ the label's, CONTINUE as a chosen choice (`AT_TTL`, `> `). Any key goes on
 ledger can say out of STATE before the first action (`st_tlcp 0`: the 32
 hold cells, `RRRN_CREDITS`, `RRRN_STAND`, NAV's jump and sub fuel) and
 `st_tlbld` again after the last; each thing that moved is one entry, `db
-kind` (1 CR, 2 a thing - its id, 3 JF, 4 SF, 5 a standing - its faction;
-bit 7 a LOSS), `db id`, `dw |amount|` (at most 65,535). So every way a
+kind` (1 CR, 2 a thing - its id, 3 JF, 4 SF, 5 a standing - its faction,
+6 a pilot met - its card, 23.18.8; bit 7 a LOSS), `db id`, `dw |amount|` (at most 65,535). So every way a
 choice moves them is said - `givecr`, `takecr`, `give`, `take`, `lose`,
 `pinch`, `takecargo`, a `mission`'s crate, `mstep`, `rep`, `unbar`, a
 roll's outcome's actions - and the same thing moved twice is one line, its
@@ -33729,6 +33732,23 @@ is the Enter that skips the next node's typing. So the screen left behind
 was the node with `ARROWS ENTER ESC` under it, exactly the owner's. Two
 places say it now:
 
+- **IN THE LEDGER** (the owner, the same day: *"I was thinking more
+  instant, too. We have a screen that says things like '+1 Crate' ... can
+  it go into that screen?"*). The choice that ran `unlock` opens 20.17's
+  LEDGER with **`+1 PILOT: ODA`** - a `TLK_PIL` (6) entry, id the card,
+  for each `RRRN_PMEET` bit the choice set, after the standings. The diff
+  takes the byte as each side's 13th (`ST_TLR` 13: `st_tlcp` copies
+  `RRRN_PMEET` after the fuel; the two sides 26 bytes over `st_cpg`, no
+  bss); `st_tlent` says `PILOT: ` and the pilot's name out of
+  `rrtk_pnames`, the talk's own table (id 13 + card - no second copy of the
+  names). TALIA's and ISKRA's `givecr $0` choice is one page: the pilot
+  under the credits. STN **+68 bytes** of image (50,947 -> 51,015);
+  `STN_BYTES` 59,903 -> 59,971, slot M4 59,904 -> 59,984. `rrtalk.ledger`
+  (`ledger_state`'s sixth member, `pmeet`; a five-member state has none),
+  `ledger_words`; `ledger_selfcheck` an unlock's one line; `t_regulus_stn`'s
+  `meeting` holds `st_tlcp`/`st_tact`/`st_tlbld`'s entries and `st_tlent`'s
+  row to them (red: the ledger's `not al` NOPped, so a bit already set
+  says a line).
 - **IN THE TALK.** `unlock` marks its word a meeting's (`st_tleft` 8, with
   the word's 4); `st_ttake`'s `.go`, putting the next node up, says it in
   **`AT_SEL`** - the strip's banner, black on the hot colour - through
@@ -33742,7 +33762,10 @@ places say it now:
   `STN_BYTES` 59,885 -> 59,903, slot M4 59,888 -> 59,904. `t_regulus_stn`'s
   `meeting` runs `unlock` for every card over every `RRRN_PMEET` against
   `rrtalk.act` (the bit, `st_tleft` 4 | 8, the word; red: the held mark
-  NOPped).
+  NOPped). KEPT beside the ledger: the ledger is one page a key takes
+  away, and the node after it - where the pilot says why they will fly
+  with you - is the meeting itself; the held banner names it there for
+  18 bytes.
 - **AT THE RUN'S END.** RESULT's third line, `PILOT MET: ODA` (18.22's
   amendment): every pilot met this run and not known at its start,
   whatever ended it - the line RESULT already shows what the run paid on.

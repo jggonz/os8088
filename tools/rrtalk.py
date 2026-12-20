@@ -1717,15 +1717,18 @@ def act(c, name, vals):
 # (kind, id, amount) - the guest's db kind (bit 7 a loss), db id, dw |amount|
 # saturating at 65,535 - in THE ORDER: credits; the things by their first cell
 # (the hold before, then the hold after); jump fuel; sub fuel; the standings,
-# faction 1..6. LEDGER_N at most.
+# faction 1..6; (REGULUS-SPEC 23.18.8) the PILOTS MET - a +1 entry a card
+# whose RRRN_PMEET bit the choice set, card order. LEDGER_N at most.
 TLK_CR, TLK_ITEM, TLK_JF, TLK_SF, TLK_REP, TLK_LOSS = 1, 2, 3, 4, 5, 0x80
+TLK_PIL = 6
 LEDGER_N = 8
 LEDGER_TITLE, LEDGER_GO = "LEDGER", "CONTINUE"
 
 
 def ledger_state(c):
     """what the ledger can say of ctx c: (credits, the hold's 32 cells,
-    the six standings, jump fuel, sub fuel) - the guest's st_tlcp"""
+    the six standings, jump fuel, sub fuel, the pilots met - 23.18.8) -
+    the guest's st_tlcp"""
     hold = [tuple(x) for x in c["hold"]][:32]
     hold += [(0, 0)] * (32 - len(hold))
     if getattr(c.get("msn"), "m", None) is not None:   # (rrmsn's Run)
@@ -1733,7 +1736,7 @@ def ledger_state(c):
         st = [rrmsn.stand(c["msn"].m, f) for f in range(1, 7)]
     else:
         st = list(c.get("stand") or [0] * 6)
-    return (c["credits"], hold, st, c.get("jfuel", 0), c.get("sfuel", 0))
+    return (c["credits"], hold, st, c.get("jfuel", 0), c.get("sfuel", 0), c.get("pmeet", 0))
 
 
 def ledger(before, after):
@@ -1750,6 +1753,9 @@ def ledger(before, after):
     out.append((TLK_JF, 0, after[3] - before[3]))
     out.append((TLK_SF, 0, after[4] - before[4]))
     out += [(TLK_REP, f + 1, after[2][f] - before[2][f]) for f in range(6)]
+    pm = lambda s: s[5] if len(s) > 5 else 0            # noqa: E731 (a 5-tuple: none)
+    new = pm(after) & ~pm(before)                        # (23.18.8) the pilots met
+    out += [(TLK_PIL, k, 1) for k in range(8) if new >> k & 1]
     return [e for e in out if e[2]][:LEDGER_N]
 
 
@@ -1772,6 +1778,8 @@ def ledger_words(e, arm=None):
         return w + " " + it["name"][:10]
     if k == TLK_REP:
         return w + " " + rrfac.WORDS[i] + " STANDING"
+    if k == TLK_PIL:                    # (23.18.8) +1 PILOT: ODA
+        return w + " PILOT: " + rrfac.PILOTS[rrfac.P_PLAYER0 + i]["name"]
     return w + " " + ("JUMP FUEL" if k == TLK_JF else "SUB FUEL")
 
 
@@ -1803,6 +1811,12 @@ def ledger_selfcheck():
     big = ledger((0, b[1], b[2], 0, 0), (70000, b[1], b[2], 0, 0))
     assert ledger_bytes(big) == bytes([1, 0, 255, 255])     # (65,535 at most)
     assert len(ledger(b, (0, [(i, 1) for i in range(1, 33)], [1] * 6, 9, 9))) == LEDGER_N
+    c = ctx_new()                               # (23.18.8) the pilot met: once
+    b = ledger_state(c)
+    act(c, "unlock", [2])
+    e = ledger(b, ledger_state(c))
+    assert e == [(TLK_PIL, 2, 1)] and ledger_words(e[0]) == "+1 PILOT: ODA", e
+    assert ledger(ledger_state(c), ledger_state(c)) == []
 
 
 def _visited(c):

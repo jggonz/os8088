@@ -15,7 +15,9 @@
 ; are one line by construction. THE ORDER (tools/rrtalk.py ledger() is the
 ; same walk, so a host check holds the guest's buffer to it): credits; the
 ; things, by their first cell (the hold before, then the hold after); jump
-; fuel; sub fuel; the standings, faction 1 to 6. ST_TLGN entries at most.
+; fuel; sub fuel; the standings, faction 1 to 6; (23.18.8) the PILOTS MET,
+; a card each RRRN_PMEET bit the choice set (`+1 PILOT: ODA`). ST_TLGN
+; entries at most.
 ;
 ; THE PAGE (st_tlpage) is a talk page: the title LEDGER, a blank, a line an
 ; entry - `+555 CREDITS`, `+1 CRATE`, `-1 THE FEDS STANDING` - a blank, and
@@ -30,6 +32,7 @@ TLK_ITEM    equ 2
 TLK_JF      equ 3
 TLK_SF      equ 4
 TLK_REP     equ 5
+TLK_PIL     equ 6               ; (23.18.8) a PILOT MET: id the card
 TLK_LOSS    equ 80h
 ST_TLGN      equ 8               ; entries at most (16 rows: 2 + 8 + 2)
 st_tsum     equ ST_POVEND       ; db 1: the ledger is up
@@ -38,8 +41,9 @@ st_tlout    equ st_tlnx + 1     ; db ...its outcome when it ends the talk
 st_tln      equ st_tlout + 1    ; db the entries
 st_tlog     equ st_tln + 1      ; ST_TLGN x 4: the entries
 st_tlb      equ st_tlog + 4 * ST_TLGN ; 64 + 64: the hold before, after;
-st_tlr      equ st_tlb + 128    ; 12 + 12: dd credits, 6 standings, jf, sf
-ST_TLEND    equ st_tlr + 24
+ST_TLR      equ 13              ; (a side: dd credits, 6 standings, jf, sf,
+st_tlr      equ st_tlb + 128    ; 23.18.8's RRRN_PMEET) 13 + 13
+ST_TLEND    equ st_tlr + 2 * ST_TLR
 %if ST_TLEND - st_cpg > 24 * 2 * 41
  %error "rrtlog: the ledger's fields pass st_cpg"
 %endif
@@ -49,7 +53,8 @@ ST_TLEND    equ st_tlr + 24
 
 ; st_tlcp - BX = 0 before, 1 after: the hold, the credits, the standings,
 ; the fuel copied out of STATE (the hold to st_tlb + 64 x BX, the rest to
-; st_tlr + 12 x BX). Keeps DS; clobbers AX CX SI DI ES
+; st_tlr + ST_TLR x BX; 23.18.8: the PILOTS MET last). Keeps DS; clobbers
+; AX CX SI DI ES
 st_tlcp:
     push ds
     call st_ess
@@ -65,7 +70,7 @@ st_tlcp:
     mov si, RRST_RUN + RRRN_HOLD
     mov cx, 32
     rep movsw                   ; the hold
-    mov al, 12
+    mov al, ST_TLR
     mul bl
     add ax, st_tlr
     xchg ax, di
@@ -77,6 +82,8 @@ st_tlcp:
     rep movsw                   ; the standings
     mov si, RRST_NAV + FNV_JFUEL
     movsw                       ; jump fuel, sub fuel
+    mov si, RRST_RUN + RRRN_PMEET
+    movsb                       ; (23.18.8) the pilots met
     pop ds
     ret
 
@@ -86,8 +93,8 @@ st_tlbld:
     mov bx, 1
     call st_tlcp
     mov di, st_tlog
-    mov ax, [st_tlr + 12]       ; THE CREDITS: after - before, 32 bits
-    mov dx, [st_tlr + 14]
+    mov ax, [st_tlr + ST_TLR]   ; THE CREDITS: after - before, 32 bits
+    mov dx, [st_tlr + ST_TLR + 2]
     sub ax, [st_tlr]
     sbb dx, [st_tlr + 2]
     mov bx, TLK_CR
@@ -138,7 +145,7 @@ st_tlbld:
     mov si, 10                  ; THE FUEL: unsigned bytes
     mov bx, TLK_JF
 .fu:
-    mov al, [st_tlr + 12 + si]
+    mov al, [st_tlr + ST_TLR + si]
     xor ah, ah
     mov cl, [st_tlr + si]
     xor ch, ch
@@ -155,7 +162,7 @@ st_tlbld:
     mov al, [st_tlr + si]
     cbw
     xchg ax, cx
-    mov al, [st_tlr + 12 + si]
+    mov al, [st_tlr + ST_TLR + si]
     cbw
     sub ax, cx
     cwd
@@ -164,6 +171,22 @@ st_tlbld:
     inc si
     cmp si, 10
     jb .st
+    mov al, [st_tlr + 12]       ; (23.18.8) THE PILOTS MET: a bit the choice
+    not al                      ; set, +1 an entry, card 0 first
+    and al, [st_tlr + ST_TLR + 12]
+    mov bx, TLK_PIL
+.pl:
+    shr al, 1
+    jnc .pn
+    push ax
+    mov ax, 1
+    cwd
+    call .add
+    pop ax
+.pn:
+    inc bh
+    or al, al
+    jnz .pl
     mov ax, di
     sub ax, st_tlog
     shr ax, 1
@@ -344,6 +367,18 @@ st_tlent:
     pop cx
     ret
 .f:
+    cmp al, TLK_PIL             ; (23.18.8) A PILOT: PILOT: and the card's
+    jne .f1                     ; pilot's name (rrtk_pnames, id 13 + card)
+    push bx
+    mov si, st_s_tlpil
+    mov al, AT_VAL
+    call st_tat
+    pop bx
+    add bl, RRPL_VANCE - 1
+    mov si, rrtk_pnames
+    call st_strn
+    jmp short .w
+.f1:
     mov si, st_s_tjmp
     cmp al, TLK_JF
     je .w
@@ -376,5 +411,6 @@ st_tlgo:
 st_s_tlttl: db 'LEDGER', 0
 st_s_tlcon: db 'CONTINUE', 0
 st_s_tlon:  db 'ENTER:ON', 0
+st_s_tlpil: db 'PILOT: ', 0        ; (23.18.8) +1 PILOT: ODA
 st_s_tlfac: db 'MERIDIAN', 0, 'GORSE CO', 0, 'SCALLYWAGS', 0  ; (tools/rrfac.py
             db 'THE FEDS', 0, 'THE ORG', 0, 'THE KLANG', 0  ; WORDS 1..6)
