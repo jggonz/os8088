@@ -392,21 +392,22 @@ cp_bk_valid:
     cld
     xor di, di
     mov si, cpc_sig             ; the signature, against the image's copy:
-    mov cx, CFG_SIGN            ; ONE `repe cmpsb` with DS the image's for
-%ifdef KERN_MEGA                ; it (cpc_deser's shape), ES:DI the claim
-    CSDO_ON
-%else
-    push ds
+    mov cx, CFG_SIGN
+%ifdef KERN_MEGA                ; byte by byte through CS: a CSDO_ON run
+.sig:                           ; may hold no string instruction (kernel.asm's
+    mov al, [cs:si]             ; rules, tests/cswrite.py), so kern_mega
+    scasb                       ; keeps the loop. ES:DI is the claim
+    jne .bad
+    inc si
+    loop .sig
+%else                           ; ONE `repe cmpsb` with DS the image's for
+    push ds                     ; it (cpc_deser's shape), ES:DI the claim
     PUSH_CSDATA
     pop ds
-%endif
     repe cmpsb
-%ifdef KERN_MEGA
-    CSDO_OFF
-%else
     pop ds                      ; (no `pop` writes a flag)
-%endif
-    jne .bad                    ; CX = 0 from here: CH stays 0 below
+    jne .bad
+%endif                          ; CX = 0 from here: CH stays 0 below
     cmp word [es:CFG_GEN], CFG_GEN_V
     jne .bad
     mov si, CFG_REC0            ; SI = the next record
