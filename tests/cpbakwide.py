@@ -25,7 +25,7 @@ wide window is 760 wide and the words wrap at 75 characters (not a row).
      dialog: A:\\SYSTEM.CFG is the backup byte for byte and the machine
      restarts to the desktop.
 
-VERIFIED TO FAIL: with cp_bk_show's `call far [CPWFP]` taken out, leg 4's
+VERIFIED TO FAIL: with cp_bk_done's `call far [CPWFP]` (CWV_BAK) taken out, leg 4's
 status line stays black on white.
 """
 import os

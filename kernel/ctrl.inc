@@ -1642,13 +1642,9 @@ cp_wall_gate:
     push bx
     push si
     push di
-    CPXC cp_live                ; DI = the panel's record (AL spent)
-    jc .bno
-    mov bx, [di+I_WIN]
     xor si, si                  ; no default: SPEC.md 38.10's remembered name
-    mov di, cpf_cp_ondrag       ; a COLD offset: a kernel window's callback
     xor ax, ax                  ; AL = 0: Open
-    CPXC fdlg_open_x            ; ...[fdlg_rqcb] = cpf_cp_ondrag: ARMED
+    call cp_fdlg                ; ...[fdlg_rqcb] = cpf_cp_ondrag: ARMED
     jc .bno
     xor ax, ax                  ; CF = 0, AL = 0
     jmp short .bout
@@ -1659,6 +1655,23 @@ cp_wall_gate:
     pop di
     pop si
     pop bx
+    ret
+
+; cp_fdlg - the Standard File dialog over the panel, its answer to the
+; panel's own drag edge (cpf_cp_ondrag, a COLD offset: a kernel window's
+; callback; modc_e_ondrag's head routes it - SPEC.md 136.12.1, 31.17)
+; in:  AL = 0 Open / 1 Save, SI = a default name (staged) or 0
+; out: CF = 0 the chooser is up; CF = 1 no live panel, or refused (one up
+;      already). AX kept; BX, DI spent. Browse... and both Backup buttons
+cp_fdlg:
+    push ax
+    CPXC cp_live                ; DI = the panel's record (AL spent)
+    pop ax
+    jc .r
+    mov bx, [di+I_WIN]
+    mov di, cpf_cp_ondrag
+    CPXC fdlg_open_x
+.r:
     ret
 
 cpg_hkey:
@@ -3791,10 +3804,36 @@ cp_krecti:
     pop bx                      ; BX -> the four words
     lea ax, [bx+8]
     push ax                     ; ...and the real return is past them
+cp_krectb:                      ; (cp_btni's entry: BX -> the words already)
     mov ax, [cs:bx]
     mov dx, [cs:bx+2]
     mov cx, [cs:bx+4]
     mov bx, [cs:bx+6]           ; ...and FALLS INTO cp_krect
+
+; CPBTN l, t, r, b, label, id - a WHOLE button painter whose rect and label
+; are constants: `call cp_btni` and eleven bytes after it, for the
+; kentm_bp / CPKRECT / CPSTAGE / `mov al, id` / `jmp cp_btfill` that five
+; painters spelt out (25 bytes each). It is the painter's LAST instruction:
+; cp_btni never returns to it - it pops the address of the fields, banks
+; the painter's caller's registers and ends in cp_btfill's kretm_bp, which
+; returns to that caller. Same registers into cp_btfill as the spelt-out
+; form: BX = os88ui_krect, SI = the staged label, AL = the id (AH is
+; nobody's: os88ui_kbtn's kernel arm takes BX, SI and DI)
+%macro CPBTN 6
+    call cp_btni
+    dw %1, %2, %3, %4, %5
+    db %6
+%endmacro
+cp_btni:
+    ; STKBALANCE-OK: the call is the painter's tail - this pops its return (the fields' address) and kretm_bp returns to the painter's caller
+    pop bx                      ; BX -> l, t, r, b, the label, the id
+    call kentm_bp
+    push word [cs:bx+10]        ; the id, past the krect below
+    mov si, [cs:bx+8]
+    call cp_stage               ; SI = the label, staged (BX kept)
+    call cp_krectb              ; BX = os88ui_krect
+    pop ax                      ; AL = the id
+    jmp cp_btfill
 %else
 %macro CPKRECT 4
     mov ax, %1
@@ -3951,12 +3990,8 @@ cp_thm_paint:
 ; the only honest test is doing the thing. The press does it and says so with
 ; the toast the panel's own load refusal already uses.
 ; -----------------------------------------------------------------------------
-cp_thm_btn:
-    call kentm_bp
-    CPKRECT CPH_BTX, CPH_BTY, CPH_BTX + CPH_BTW - 1, CPH_BTY + CPH_BTH - 1 ; BX = os88ui_krect
-    CPSTAGE cp_s_tsave
-    mov al, CPH_CSAVE           ; ...pressed if it is the one down (13.8.3)
-    jmp cp_btfill
+cp_thm_btn:                     ; ...pressed if it is the one down (13.8.3)
+    CPBTN CPH_BTX, CPH_BTY, CPH_BTX + CPH_BTW - 1, CPH_BTY + CPH_BTH - 1, cp_s_tsave, CPH_CSAVE
 
 ; -----------------------------------------------------------------------------
 ; cp_thm_cust_btn - the Customize... button, beside the Color row (SPEC.md
@@ -4599,11 +4634,7 @@ cp_wal_ctls:
 ; cp_wal_btn - the Browse... button, pressed if it is the one down (13.8.3).
 ; Never greyed: whether WALLIMP.O88 is anywhere is a disk question (136.12.3)
 cp_wal_btn:
-    call kentm_bp
-    CPKRECT CPW_BX1, CPW_BY1, CPW_BX2, CPW_BY2 ; BX = os88ui_krect
-    CPSTAGE cp_s_wbrw
-    mov al, CPW_CBRW
-    jmp cp_btfill
+    CPBTN CPW_BX1, CPW_BY1, CPW_BX2, CPW_BY2, cp_s_wbrw, CPW_CBRW
 
 ; cp_wal_live - which radio is the live wallpaper? (SPEC.md 136.8.4)
 ; out: BL = 0 for None, 1..6 for a built-in, 0FFh for a file that is no row
@@ -4907,7 +4938,11 @@ CPS cp_s_wbrw, 'Browse...'
 CPS cp_wsys, 'SYSTEM'
 CPS cp_wwp, 'WALLPAPR'
 CPS cp_s_wal, 'Wallpaper'
+%ifdef OS88_DRIVERS
+cp_wn0      equ cp_fdm1         ; 'None': the Floppy page's menu item, the
+%else                           ; same five bytes in this image
 CPS cp_wn0, 'None'
+%endif
 CPS cp_wn1, 'Bricks'
 CPS cp_wn2, 'Weave'
 CPS cp_wn3, 'Circuit'
@@ -5723,10 +5758,13 @@ cp_vid_rows:
 ; cp_vid_vxlabel - the VESA row's label, composed: 'Vesa ' then the class the
 ;                  settings file asks for, else the mode running when the
 ;                  display is the VESA one, else 'auto' (SPEC.md 120.6)
-; clobbers: ax, bx, cx, dx (flags); DI, the painter's pane left, is kept
+; clobbers: ax, bx, cx, dx (flags); DI, the painter's pane left, and ES kept
 ; -----------------------------------------------------------------------------
 cp_vid_vxlabel:
     push di
+    push es
+    CP_ESIMG                    ; ES:DI = the label, in the image: every
+    cld                         ; character below is one stosb
     mov di, cp_vvesa_buf + 5    ; past 'Vesa '
     mov cl, [drv_cfg+CFG_VE]
     or cl, cl
@@ -5751,23 +5789,21 @@ cp_vid_vxlabel:
     shr bl, 1                   ; (BH is still 0)
     mov bl, [cs:bx+vxc_y8tab]
     xor ah, ah                  ; (driver size pass 2: -4)
-    shl ax, 1
-    shl ax, 1
-    shl ax, 1                   ; AX = the width
-    shl bx, 1
-    shl bx, 1
-    shl bx, 1                   ; BX = the height
-    mov ch, 8
-    test cl, VXC_D15
-    jz .c16
-    mov ch, 15
-.c16:
-    test cl, VXC_D16
-    jz .cdone
-    mov ch, 16
-.cdone:
-    mov cl, ch
-    xor ch, ch
+    push cx
+    mov cl, 3
+    shl ax, cl                  ; AX = the width
+    shl bx, cl                  ; BX = the height
+    pop cx
+    and cx, VXC_DMASK           ; CX = the depth field AS a number: 0, 16
+    jnz .dp                     ; (VXC_D16 - 16 bits) or 32 (VXC_D15)
+    mov cl, 8
+.dp:
+    cmp cl, VXC_D15
+    jne .put
+    mov cl, 15
+%if VXC_D16 != 16 || VXC_D15 != 32 || VXC_DMASK != VXC_D16 | VXC_D15
+  %error "cp_vid_vxlabel reads VXC_D16 as the number 16 and VXC_D15 as 32"
+%endif
 .put:
     call .decx                  ; W
     mov ax, bx
@@ -5776,28 +5812,30 @@ cp_vid_vxlabel:
     call .dec                   ; B
     jmp short .end
 .auto:
-    CSDO_ON
-    mov word [CSEG di], 'au'
-    mov word [CSEG di+2], 'to'
-    CSDO_OFF
-    add di, 4
+    mov ax, 'au'
+    stosw
+    mov ax, 'to'
+    stosw
 .end:                           ; ...padded with spaces to the LONGEST label,
-    cmp di, cp_vvesa_buf + 16   ; so a shorter one erases the longer one it
-    jae .nul                    ; replaces on the row (the run draws its
-    CSDO mov byte [CSEG di], ' ' ; ground under a space; it draws nothing
-    inc di                      ; past its NUL)
-    jmp short .end
+    mov al, ' '                 ; so a shorter one erases the longer one it
+.pad:                           ; replaces on the row (the run draws its
+    cmp di, cp_vvesa_buf + 16   ; ground under a space; it draws nothing
+    jae .nul                    ; past its NUL)
+    stosb
+    jmp short .pad
 .nul:
-    CSDO mov byte [CSEG di], 0
+    mov al, 0
+    stosb
+    pop es
     pop di
     ret
-; .decx - .dec and then the 'x' (kern_mega size pass 3: one CSDO for two)
+; .decx - .dec and then the 'x'
 .decx:
     call .dec
-    CSDO mov byte [CSEG di], 'x'
-    inc di
+    mov al, 'x'
+    stosb
     ret
-; .dec - AX in decimal at CS:DI, no leading zeros; DI past it
+; .dec - AX in decimal at ES:DI, no leading zeros; DI past it
 .dec:
     push bx
     push cx
@@ -5814,8 +5852,7 @@ cp_vid_vxlabel:
 .e:
     pop ax
     add al, '0'
-    CSDO mov [CSEG di], al
-    inc di
+    stosb                       ; ES:DI, the image (cp_vid_vxlabel's head)
     loop .e
     pop dx
     pop cx
@@ -6758,7 +6795,7 @@ cp_tick_x:
     jc .out
     mov bx, [di+I_WIN]
     mov bp, wm_clip_set         ; THE PANEL'S CLIP, not wm_obscured's refusal:
-    call KERNEL_SEG:cw_mem_disp ; a live view keeps moving under a window that
+    call sd_disp                ; a live view keeps moving under a window that
     jc .out                     ; overlaps it. CF = 1 hidden, or a saver
     call cp_origin
     add di, CP_RX               ; DI = pane left, BP = pane top
@@ -6776,7 +6813,11 @@ cp_tick_x:
     test byte [bx+W_FLAGS], 2   ; visible?
     jz .out
     mov bp, wm_obscured
+%ifdef KERN_BIG
+    call sd_disp                ; (kern_small's packed file packs the far
+%else                           ; call better: measured +1 for -2 image)
     call KERNEL_SEG:cw_mem_disp
+%endif
     jc .out
     call cp_origin
     add di, CP_RX               ; DI = pane left, BP = pane top
@@ -7326,8 +7367,8 @@ cp_flush_x:
     mov [cp_dsave], bl
     push si
     push es
-    PUSH_CSDATA                 ; every line is this image's, out through
-    pop es                      ; ES = CS - set once for both arms (driver
+    CP_ESIMG                    ; every line is this image's, out through
+                                ; ES = CS - set once for both arms (driver
                                 ; size pass 2). The save's verdicts were a
                                 ; resident word table and three resident
                                 ; lines for a message only this image ever
@@ -7411,17 +7452,31 @@ cp_flush_cfg:
 ; -----------------------------------------------------------------------------
 sc_m_say:
     push es
-    PUSH_CSDATA                 ; the IMAGE's data segment (kern_mega)
+%ifdef KERN_MEGA
+    call cp_esimg               ; the IMAGE's data segment (kern_mega)
+    jmp short cp_toast2
+%else
+    PUSH_CSDATA
     jmp short cp_toast1
+%endif
 cp_toast:
     push es
     push ds
 cp_toast1:
     pop es
+cp_toast2:
     push cx
     xor cx, cx                  ; CX = 0: TOAST_TICKS
     KDOOR toast_show
     pop cx
+    pop es
+    ret
+%endif
+%ifdef KERN_MEGA
+; cp_esimg - CP_ESIMG's body (kernel.asm): ES = this image's data segment,
+; through mega_csdata as PUSH_CSDATA does it. Every register and FLAGS kept
+cp_esimg:
+    PUSH_CSDATA
     pop es
     ret
 %endif
@@ -7746,15 +7801,13 @@ cp_snd_row:
 ; place. A pressed state IS a redraw in place, and the ground under it is the
 ; other state of itself (apps/os88ui.inc's OS88UI_FILL note).
 ; -----------------------------------------------------------------------------
-cp_snd_test:
+cp_snd_test:                    ; the Test button, through the shared
+%ifdef KERN_BIG                 ; control (apps/os88ui.inc) like every
+    CPBTN CPS_BTX1, CPS_BTY1, CPS_BTX2, CPS_BTY2, cp_s_stest, 1 ; other button
+%else                           ; in the machine
     call kentm_bp
     CPKRECT CPS_BTX1, CPS_BTY1, CPS_BTX2, CPS_BTY2 ; BX = os88ui_krect
-                                ; the Test button, through the shared
-                                ; control (apps/os88ui.inc) like every
-                                ; other button in the machine
-    CPSTAGE cp_s_stest
-%ifdef KERN_BIG
-    mov al, 1
+    CPSTAGE cp_s_stest          ; ...falling into cp_btfill
 %endif
 ; cp_btfill / cp_btdn - THE SHARED TAIL of the panel's buttons: Set Primary,
 ; Test, Screen Saver, the clock's + and -, and Ports / Back. Entered by a JUMP
@@ -8515,7 +8568,6 @@ cp_drv_mempar:
 ; (SPEC.md 62.9.10.1), so its row prices the driver and says '+' for the rest.
 ; -----------------------------------------------------------------------------
 cp_drv_memstr:
-    ; STKBALANCE-LOOP: one digit pushed a turn and the second loop pops them; the count is in CX
     call kentm_bp
     mov [cp_dmplus], ah         ; the flag rides bit 15, out of the way of the
     and ah, 0x7F                ; divide below
@@ -8529,21 +8581,11 @@ cp_drv_memstr:
     inc di                      ; the cost and not a reading
     shr ax, 1                   ; ...counted in HALF-KB, because an image is
     sbb si, si                  ; claimed to 512 bytes (50.2.1): SI = -1 for
-    mov bx, 10                  ; a half, which is a '.5' before the 'K'
-    xor cx, cx
-.dv:
-    xor dx, dx
-    div bx                      ; AX = the quotient, DX = one digit
-    push dx
-    inc cx
-    or ax, ax
-    jnz .dv                     ; a zero figure still emits one '0'
-.em:
-    pop ax
-    add al, '0'
-    mov [di], al
-    inc di
-    loop .em
+                                ; a half, which is a '.5' before the 'K'
+    mov bp, fm_utoa             ; the figure in decimal: the KERNEL's
+    call sd_disp                ; formatter (a zero still emits one '0'),
+                                ; DI past it - and on the NUL it leaves, which
+                                ; the tail below writes over. SI kept
     or si, si
     jz .whole
     mov word [di], '.5'
@@ -8674,15 +8716,11 @@ cp_drv_boxes:
 ; view. in: DI = pane left, BP = pane top. Registers preserved
 ; -----------------------------------------------------------------------------
 cp_drv_pbtn:
-    call kentm_bp
-    CPKRECT CPD_PBX1, CPD_PBY1, CPD_PBX2, CPD_PBY2
-    CPSTAGE cp_s_dport
     cmp byte [cp_dview], 0
-    je .lab
-    CPSTAGE cp_s_dback
-.lab:
-    mov al, CP_DIDPORT
-    jmp cp_btfill
+    je .port
+    CPBTN CPD_PBX1, CPD_PBY1, CPD_PBX2, CPD_PBY2, cp_s_dback, CP_DIDPORT
+.port:
+    CPBTN CPD_PBX1, CPD_PBY1, CPD_PBX2, CPD_PBY2, cp_s_dport, CP_DIDPORT
 
 ; -----------------------------------------------------------------------------
 ; cp_drv_ctl1 - redraw the ONE control the down state moved to or from
@@ -9705,7 +9743,7 @@ cp_vidnam:  dw cp_s_vvga, cp_s_vherc, cp_s_vcga, cp_s_vega, cp_vvesa_buf
 cp_vvesa_buf: db 'Vesa '         ; ...and the FIFTH is COMPOSED (SPEC.md 120.6):
             times 12 db 0        ; 'Vesa 1024x768x16' at the longest, space-
                                 ; padded to that length, written by
-                                ; cp_vid_vxlabel through CS before the rows
+                                ; cp_vid_vxlabel through ES before the rows
                                 ; are drawn
     VXC_TABLES                  ; vxc_x8tab / vxc_y8tab, the class's four
                                 ; widths and heights (vxabi.inc, one source

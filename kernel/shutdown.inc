@@ -316,8 +316,7 @@ sd_disp:
 
 sd_text:
     push es
-    PUSH_CSDATA
-    pop es
+    CP_ESIMG
     mov bp, font_run_x         ; ES:SI is the module string; DS stays KERNEL_SEG
     call sd_disp
     pop es

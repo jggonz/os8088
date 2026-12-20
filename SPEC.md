@@ -2884,7 +2884,11 @@ plain, as it did before this.
   conventional, and `mod_hi` lifts it after the arming), and moves the
   stream by bytes rather than words: the core is the settings core's read,
   and those are the bytes that would have taken kern_mega's over seven
-  sectors (3,582 of 3,584).
+  sectors (3,582 of 3,584). The mixer's `'SL'` key (§34.15.2) took it to
+  3,587, an eighth sector on every desktop gesture, until the size pass
+  after that merge put it at 3,507: `CP_ESIMG` (kernel.asm: ES = the
+  image's data through one `.modc` door, `cp_esimg`, three bytes a site
+  against seven) and the core's shared tails (`sc_m_offr`, `cpc_sysv`).
 - **It runs before `mod_cfix`**, which then fixes the `.cold` words of the
   whole image and not of a packed one. So `modc_unz` far-calls nothing in
   `.cold` on a kernel that slides it; the decoder's API cell is in `.text`.
@@ -76915,6 +76919,21 @@ on the same edition.
 | `CPWIDE.DRV` image, `kern_big` | +46: one `cpw_rtab` row, one layout byte, the description |
 | `CPWIDE.DRV`, the wide page (§31.17.5) | +1,182 (`MODV_SIZE` 30,090 on `kern_big`, 30,110 on `kern_mega`, of 31,744); `CTRL.DRV` +54 for `cp_bk_gate`/`cp_bk_show` (`MODC_SIZE` 19,875 / 20,385) |
 
+The size pass after the merge took the page's CTRL.DRV code back by reading,
+behaviour unchanged. What the page spelt out that the image already did is
+now shared: the boot volume checked as the system disk (`cpc_sysv`, the
+save's own opening), the file composed (`cpc_comp`, the save's pack,
+serialise and shortcuts' trailer), the dialog opened over the panel
+(`cp_fdlg`, Browse...'s too), the two buttons as `CPBTN` painters (one
+body, `cp_btni`, with the Theme, Wallpaper, Sound and Drivers pages'
+buttons) and a file error worded by `OSAPI_FERR_TEXT`'s own body through
+the rare door. The status line's redraw is written in at `cp_bk_done`'s
+one exit, the held file is loaded by one `les` (`cp_bk_len` then
+`cp_bk_seg`) and dropped by one `xchg`. With the settings core's and the
+Display page's share of the same pass, `kern_big`'s `CTRL.DRV` went
+19,880 → 19,611 bytes of image and 18,054 → 17,853 on the disk - 35
+sectors, where the merge had made it 36.
+
 #### 31.17.5 The wide page (`kernel/cpw_bak.inc`)
 
 On the wide face (§135) the Backup page is drawn by `CPWIDE.DRV` itself and
@@ -76959,10 +76978,10 @@ pass:
   nothing, because a dialog is now over it.
 - `CPG_BAK` with AL = 2 asks whether a backup is held, answering AL = 1 or 0.
 
-The dialog's answer (`cp_bk_done`) ends in `cp_bk_show` for every outcome.
-On the compact face that draws `cp_bak_note` at the pane. On the wide face it
-sends `CWV_BAK` (9), whose handler draws the status line when Backup is the
-page showing and the face fits (`cpw_big`).
+The dialog's answer (`cp_bk_done`) ends by drawing the status line again,
+for every outcome. On the compact face that is `cp_bak_note` at the pane. On
+the wide face it sends `CWV_BAK` (9), whose handler draws the status line
+when Backup is the page showing and the face fits (`cpw_big`).
 
 The compact page is unchanged, and it is what kern_small-sized windows, CGA,
 EGA and Hercules show.
