@@ -1272,7 +1272,59 @@ title = "Regulus Run"
 kind = "program"
 summary = "A 3D space roguelite for the PC/XT: fly a small ship across a galaxy, system by system, to Regulus. Played full screen; Enter starts it, and F1 in flight opens the help pages."
 short = "3D space roguelite"
-needs = "Its own disk; kern_big or kern_mega and 640KB of memory; a Hercules, CGA, EGA or VGA display"
+needs = "Its own disk, or the REGULUS folder of the everything disks; kern_big or kern_mega and 640KB of memory; a Hercules, CGA, EGA or VGA display"
+
+["REGULUS/"]
+title = "Regulus Run"
+kind = "folder"
+summary = "The Regulus Run program, on the everything disks."
+short = "Regulus Run"
+
+["VOLTCGA.O88"]
+title = "Volt Rally, CGA color"
+kind = "program"
+summary = "Top-down combat racing: four cars, three laps and five rockets a lap, on seven circuits with ramps to fly over traffic. This edition plays full screen in four colors."
+short = "Combat racing, 4 colors"
+needs = "A CGA, EGA or VGA display"
+
+["VOLT640.O88"]
+title = "Volt Rally, CGA mono"
+kind = "program"
+summary = "Top-down combat racing: four cars, three laps and five rockets a lap, on seven circuits with ramps to fly over traffic. This edition plays full screen in black and white at 640 by 200."
+short = "Combat racing, black and white"
+needs = "A CGA, EGA or VGA display"
+
+["VOLTHERC.O88"]
+title = "Volt Rally, Hercules"
+kind = "program"
+summary = "Top-down combat racing: four cars, three laps and five rockets a lap, on seven circuits with ramps to fly over traffic. This edition plays full screen on a Hercules card, with wireframe art."
+short = "Combat racing, Hercules"
+needs = "A Hercules display"
+
+["VOLTMEGA.O88"]
+title = "Volt Rally, VGA"
+kind = "program"
+summary = "Top-down combat racing: four cars, three laps and five rockets a lap, on seven circuits with ramps to fly over traffic. This edition plays full screen in 256 colors, with moving headlights at night."
+short = "Combat racing, 256 colors"
+needs = "kern_mega and a VGA display"
+
+["FERRY.VRC"]
+title = "Ferry Point GT"
+kind = "data"
+summary = "A Volt Rally circuit. Keep it in the same folder as the game, and Tab on the title screen picks it."
+short = "Volt Rally circuit"
+
+["NIGHT.VRC"]
+title = "Afterhours V8"
+kind = "data"
+summary = "A Volt Rally circuit raced at night, with moving headlights on VGA. Keep it in the same folder as the game, and Tab on the title screen picks it."
+short = "Volt Rally night circuit"
+
+["WASHOUT.VRC"]
+title = "Washout Rally"
+kind = "data"
+summary = "A Volt Rally circuit with a fork: a longer dry path on the left or a ford through the water on the right. Keep it in the same folder as the game, and Tab on the title screen picks it."
+short = "Volt Rally dirt circuit"
 
 ["ARCADE.TXT"]
 title = "ARCADE notes"

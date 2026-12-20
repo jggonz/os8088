@@ -1099,9 +1099,9 @@
   "sources": [
    "apps/regulus"
   ],
-  "stamped": "4039def9a",
-  "strings": "d08a7583c1763889",
-  "why": "apps/regulus since 927886028: comment path fixes from the plan close-out only - stamped unchanged"
+  "stamped": "643dcba15",
+  "strings": "5ea5c0a963fc2eaf",
+  "why": "apps/regulus since 4039def9a: pilots met in the talk ledger and RESULT, the provoked civilian's jump distance, R3D prop drawing - below the page's level; Starting names the REGULUS folder of the everything disks"
  },
  "RLAPPLY_O88": {
   "sources": [
@@ -1487,6 +1487,38 @@
   "stamped": "6151b2e8",
   "strings": "4095e5c86a5e295a",
   "why": "the driver passes wheel notches to the kernel (SPEC.md 9.12.8), so the wheel scrolls the front window"
+ },
+ "VOLT640_O88": {
+  "sources": [
+   "apps/volt"
+  ],
+  "stamped": "643dcba15",
+  "strings": "ed17017d182a5c99",
+  "why": "written from apps/volt (window, toasts, title/garage/HUD strings, key handling in volt.asm, README.TXT) and its SPEC section; VOLTCGA is the shared full manual"
+ },
+ "VOLTCGA_O88": {
+  "sources": [
+   "apps/volt"
+  ],
+  "stamped": "643dcba15",
+  "strings": "ed17017d182a5c99",
+  "why": "written from apps/volt (window, toasts, title/garage/HUD strings, key handling in volt.asm, README.TXT) and its SPEC section; VOLTCGA is the shared full manual"
+ },
+ "VOLTHERC_O88": {
+  "sources": [
+   "apps/volt"
+  ],
+  "stamped": "643dcba15",
+  "strings": "ed17017d182a5c99",
+  "why": "written from apps/volt (window, toasts, title/garage/HUD strings, key handling in volt.asm, README.TXT) and its SPEC section; VOLTCGA is the shared full manual"
+ },
+ "VOLTMEGA_O88": {
+  "sources": [
+   "apps/volt"
+  ],
+  "stamped": "643dcba15",
+  "strings": "ed17017d182a5c99",
+  "why": "written from apps/volt (window, toasts, title/garage/HUD strings, key handling in volt.asm, README.TXT) and its SPEC section; VOLTCGA is the shared full manual"
  },
  "WALLIMP_O88": {
   "sources": [
