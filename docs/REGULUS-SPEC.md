@@ -23725,6 +23725,41 @@ guest's `cmp al, RL_RARED` doctored; `t_regulus_ship` holds the values
 (600, 600), a station's price for each above 0 and under its buy, both in
 no shop's pool, and parts with CORONA's value put back to 0.
 
+#### 19.10.3.4 The drop's chance RISES with the tier again (2026-12-20)
+
+*Amends 19.10.3.2's drop chance; its cargo count stands.* The owner, four
+completed runs and no weapon or utility ever out of a kill's pod: *"The
+'later tiers kills are more rare' seems backwards; moreso as that is the
+only way to get some of the super weapons. I'd like to see 1-2
+weapons/utilities a run drop if they 100% on a straight-to-regulus path."*
+
+**Why so few.** Every figure 19.10.3.2 measured (`rrecon`, the playbot)
+gave EVERY kill a pod; in the game a pod is the field's CARGO draw first
+(19.10, `CARGO_CH`: 1 kill in 8 a fighter-class hull, 1 in 4 a gunship's, 1
+in 2 a raider's - 25% to 30% over the interceptor ladders), so the drop is
+that times `DROP_CH`/32. A straight, fully explored run is about 43 kills
+(the owner's save at REGULUS: 10 jumps, 11 systems, 43 kills); by the
+credits plan's kills a system per column the old table made **about 1.15
+items a run** (none in a run 32% of the time), most of them early, and the
+loot-only weapons that arrive from tier 4 hardly at all.
+
+| tier | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|---|
+| a drop when `d` < (`rrship.DROP_CH`; was 19.10.3.2's 4 4 4 3 2 2 1 1) | 4 | 4 | 5 | 5 | 6 | 6 | 7 | 7 |
+
+The same model gives **about 2.5 items a run** (none 8%), 1.5 of them
+from tier 5 up, where the loot-only weapons are; the model ran high
+against the owner's four empty runs, so the glass should land about 1-2.
+SCEPTRE (d 31) and the rares (d 30) are unchanged and still under every
+tier's chance. A drop replaces the pod's cargo, so cargo pods fall by the
+same share - and a drop is worth more than the cargo it replaces. The
+cargo's count (`KILL_MASK`) is unchanged. SCR's table is `rl_kdch` as
+before (8 bytes, no byte moves); outside the tick, so no `RR_SIMVER`; nothing
+saved. `t_regulus_drop` parts with `rl_kdch` put back to 19.10.3.2's
+falling chance and pins the table. **Not modelled**: the playbot and
+`rrecon` still give every kill a pod, so their pod income stays high by
+the cargo draw's factor.
+
 #### 19.10.4 The pod on the radar, and the tow (`RR_ABI` 95)
 
 *"Cargo pods - tracked on the radar if one exists. Able to tow them into

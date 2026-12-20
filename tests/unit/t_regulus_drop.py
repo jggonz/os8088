@@ -328,8 +328,14 @@ def main():
         img[kc + t] = (4 + ((t + 1) >> 1)) << 2 | 3
     if not sweep(bytes(img), at):
         FAILS.append("red arm: with rl_kdch the old drop and count the guest still equals the reference")
-    if list(R.DROP_CH[:3]) != [4] * 3 or list(R.KILL_MASK[:3]) != [3] * 3:
-        FAILS.append("the early pods moved: DROP_CH / KILL_MASK tiers 0-2 are not 4 / 3 (19.10.3.2)")
+    img = bytearray(open(BIN, "rb").read())        # (19.10.3.4) RED ARM: rl_kdch
+    for t, c in enumerate((4, 4, 4, 3, 2, 2, 1, 1)):   # 19.10.3.2's falling chance
+        img[kc + t] = c << 2 | R.KILL_MASK[t]
+    if not sweep(bytes(img), at):
+        FAILS.append("red arm: with rl_kdch 19.10.3.2's falling chance the guest still equals the reference")
+    if list(R.DROP_CH) != [4, 4, 5, 5, 6, 6, 7, 7] or list(R.KILL_MASK) != [3, 3, 3, 1, 1, 1, 0, 0]:
+        FAILS.append("the drop's chance or the cargo's count moved: DROP_CH / KILL_MASK are not "
+                     "19.10.3.4's (4 4 5 5 6 6 7 7) / 19.10.3.2's (3 3 3 1 1 1 0 0)")
     img = bytearray(open(BIN, "rb").read())        # THE POD SCAN's line (17.12.3)
     pl = label("nv_pline")
     bad = lines(bytes(img), pl)
