@@ -62330,6 +62330,46 @@ geometry.
 `os8088-360.img` and present at util360's root. `tests/instdeep.py`, which
 installs from the 360KB pair, no longer expects `SYSTEM/DOS/`.
 
+#### 24.3.1.8 The logo moves to the apps disk, and the Desk Calendar leaves
+
+Two moves, both the owner's decision of 2026-12-19 and both at 360KB only.
+They make room for the drivers upstream has planned. They also let
+`setup-360.img` (§117.11) build again: main's rain savers (§79), the Control
+Panel's Backup page and the Wire's catalogs (§92) had taken it to 707
+clusters of 706.
+
+- **`MEDIA/OS8088.GIF` (§63) moves from `os8088-360.img` to `apps360.img`'s
+  `MEDIA/`.** The system disk has carried no Paint since §24.3.1.4, so at this
+  geometry the logo was a file the disk could not open. It now sits on the
+  disk that has Paint, and `apps360.img`'s warm `ASSOC.DAT` already sends a
+  `.GIF` there. With nothing left in it, the system disk's `MEDIA/` folder goes
+  too. The Open dialog's default then falls back to the root of the volume, as
+  §38.10 already says. The 720KB, 1.44MB and 1.2MB system disks keep the logo
+  in `MEDIA/`, because they carry Paint.
+- **`STIKAPPS/DESKCAL.O88`, the Desk Calendar (§110), comes off
+  `os8088-360.img` and `setup-360.img`.** Sticky Note (§110.13) and the Desk
+  Clock (§110.14) stay. Sticky Apps ride the boot volume and no apps disk
+  (§110.1), so a machine that boots from the 360KB disk has no calendar unless
+  it boots another disk. The 720KB, 1.44MB and 1.2MB system disks keep all
+  three. In the Makefile, `SYS360OMITSTIK` lists what leaves, and
+  `STIKAPPS360`/`STIKARGS360` are what both 360KB system-class recipes use.
+  System Check's manifest marks the calendar `--optional`, like the drivers
+  in §24.3.1.6, so a hard disk installed from the 360KB pair (§117.6) is not
+  reported as missing it (§118.2.3). A `SYSTEM.CFG` that still names the
+  calendar is a §110.4 miss: one toast, then the row is shown as a shortcut.
+
+| 512-byte clusters | before | after |
+|---|---|---|
+| `os8088-360.img` | 691 of 706, 15 free | **666 of 706, 40 free** (measured: `DESKCAL.O88` 19, `OS8088.GIF` 5, `MEDIA/` 1) |
+| `setup-360.img` | 707 of 706, **build fails** | **682 of 706, 24 free** (measured) |
+| `apps360.img` (1KB clusters) | 294 of 354, 60 free | **297 of 354, 57 free** (measured) |
+
+Test rows that opened `A:\MEDIA\OS8088.GIF` on the 360KB system disk now
+open it from `B:\MEDIA` on `apps360.img`. Rows that need the calendar on a
+360KB boot disk copy `DESKCAL.O88` onto their scratch copy of
+`os8088-360.img` with `os88marty.with_deskcal()`. They no longer rely on the
+shipped disk carrying it.
+
 #### 24.3.2 REDLINE joins the system disks — the second system-only core package
 
 `REDLINE.O88` (§103) is in `APPS/` on the 1.44 MB, 1.2 MB and 720 KB system
@@ -127833,7 +127873,8 @@ else and is not resident.
 ## 63. The logo (`tools/os88logo.py`, `MEDIA/OS8088.GIF`)
 
 466x110 pixels of two-colour GIF87a, 2,138 bytes, and the one file in
-`MEDIA` on the three shipped system disks. It is **generated at build time
+`MEDIA` on the 720KB, 1.44MB and 1.2MB system disks. At 360KB it rides
+`apps360.img`'s `MEDIA/`, beside the Paint that opens it (§24.3.1.8). It is **generated at build time
 and never committed** — `make` runs `tools/os88logo.py`, which draws the
 picture and writes the file.
 
@@ -236669,7 +236710,9 @@ A:\SYSTEM\APPDATA\DESKCLOK.DAT   ...and the third's
   belongs to the disk the machine booted from, so it rides no apps disk.
 - **It is a folder at the ROOT, beside `SYSTEM\` and `APPS\`**, on every
   boot volume this tree builds: the four floppy system disks, `emu.img`, the
-  small pair (§24.5.1) and the live USB/CD (§80). Installing to a hard disk
+  small pair (§24.5.1) and the live USB/CD (§80).
+  **The 360KB system and Setup disks carry two of the three**: Sticky Note
+  and the Desk Clock, but not the Desk Calendar (§24.3.1.8). Installing to a hard disk
   carries it like any other folder, because the copy walks the whole tree
   (§52.10.13). It was `SYSTEM\DIA\` while the family was called *Desktop
   Integrated Applications* (DIA); the rename to **Sticky Apps** moved the

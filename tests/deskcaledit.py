@@ -102,6 +102,7 @@ def disk_with(tmp, name, dat):
     img = os.path.join(tmp, name)
     shutil.copy(os88marty.system_disk(os.path.join(BDIR, "os8088-360.img")),
                 img)
+    os88marty.with_deskcal(img, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     src = os.path.join(tmp, "DESKCAL.DAT")
     open(src, "wb").write(dat)
     subprocess.run(["mcopy", "-o", "-i", img, src, "::/SYSTEM/APPDATA/"],

@@ -130,6 +130,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix="deskcaltask-")
     img = os.path.join(tmp, "os8088-360.img")
     shutil.copy(os.path.join(BDIR, "os8088-360.img"), img)
+    os88marty.with_deskcal(img, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     try:
         with os88ui.boot(img, machine=MACHINE, quick=True) as ui:
             c = Cal(ui, tmp, check=check)

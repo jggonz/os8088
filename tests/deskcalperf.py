@@ -432,6 +432,7 @@ def boot_once(img, machine):
 def boot_leg(tmp, results):
     plain = os.path.join(tmp, "boot-plain.img")
     shutil.copy(os.path.join(BDIR, "os8088-360.img"), plain)
+    os88marty.with_deskcal(plain, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     row = disk_with(tmp, "boot-row.img", fixture())
     cfg = os.path.join(tmp, "SYSTEM.CFG")
     subprocess.run([sys.executable, os.path.join(ROOT, "tools",

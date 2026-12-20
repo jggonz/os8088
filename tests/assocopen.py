@@ -127,9 +127,15 @@ with os88marty.launch(SYS_IMG, apps=APPS_IMG, machine=MACHINE,
     os88marty.kernel_up(m)
     os88marty.no_saver(m)
     mo = os88mouse.Mouse(marty=m)
-    dispcp.open_drive(m, mo, S, UD, "A")
+    # The logo's MEDIA: A:'s on the larger system disks and kern_mega's, B:'s
+    # at 360KB, where it rides apps360.img beside Paint (SPEC.md 24.3.1.8)
+    drv = "A"
+    dispcp.open_drive(m, mo, S, UD, drv)
+    if "MEDIA" not in [n for n, _ in dispcp.listing(m, S)]:
+        drv = "B"
+        dispcp.open_drive(m, mo, S, UD, drv)
     wx, wy = dispcp.win_rect(m, S, dispcp.win_list(m, S)[-1])[:2]
-    say("A:\\ = %r" % [n for n, _ in dispcp.listing(m, S)])
+    say("%s:\\ = %r" % (drv, [n for n, _ in dispcp.listing(m, S)]))
 
     # --- 1. the control: a folder MUST repaint ------------------------------
     hit, span = bp_open(m, mo, wx, wy, "MEDIA")
@@ -143,11 +149,11 @@ with os88marty.launch(SYS_IMG, apps=APPS_IMG, machine=MACHINE,
                      "like (SPEC.md 22.13.2)")
 
     names = [n for n, _ in dispcp.listing(m, S)]
-    say("A:\\MEDIA = %r" % names)
+    say("%s:\\MEDIA = %r" % (drv, names))
     doc = next((n for n in names if n.endswith(".GIF")), None)
     if doc is None:
-        sys.exit("assocopen: no .GIF in A:\\MEDIA - this disk cannot answer "
-                 "the question (SPEC.md 63 puts OS8088.GIF there)")
+        sys.exit("assocopen: no .GIF in %s:\\MEDIA - this disk cannot answer "
+                 "the question (SPEC.md 63, 24.3.1.8)" % drv)
 
     # --- 2. ...and a document must NOT ---------------------------------------
     before = dispcp.win_list(m, S)

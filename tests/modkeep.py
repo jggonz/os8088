@@ -599,6 +599,7 @@ def vga():
     img = os.path.join(tmp, "sys.img")
     shutil.copy(os88marty.system_disk(os.path.join(BDIR, "os8088-360.img")),
                 img)
+    os88marty.with_deskcal(img, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     names = ["PLAIN%d.TXT" % i for i in (1, 2, 3)]
     bimg = bdisk(tmp, names)
     lba = Lba(img)
@@ -692,6 +693,7 @@ def hdd():
     img = os.path.join(tmp, "sys.img")
     shutil.copy(os88marty.system_disk(os.path.join(BDIR, "os8088-360.img")),
                 img)
+    os88marty.with_deskcal(img, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     lba = Lba(img)
     try:
         with os88marty.launch(img, apps=bdisk(tmp), machine=os88marty.machine(
@@ -722,6 +724,7 @@ def dual():
     img = os.path.join(tmp, "sys.img")
     shutil.copy(os88marty.system_disk(os.path.join(BDIR, "os8088-360.img")),
                 img)
+    os88marty.with_deskcal(img, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     lba = Lba(img)
     try:
         with os88marty.launch(img, apps=bdisk(tmp), machine=os88marty.machine(

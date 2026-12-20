@@ -4101,7 +4101,8 @@ APPDATAFOLDER := --folder SYSTEM/APPDATA
 AUTOFOLDER := --folder AUTOSTRT
 
 # The logo (SPEC.md 63): 466x100 of monochrome GIF, and the one thing in
-# MEDIA on the three SHIPPED system disks, which used to be empty. It is not
+# MEDIA on the 720KB, 1.44MB and 1.2MB system disks, which used to be empty
+# (at 360KB it rides apps360.img beside Paint, SPEC.md 24.3.1.8). It is not
 # decoration on a disk with room to spare - it is what makes the default
 # folder open on SOMETHING. The dialog starts in MEDIA and a boot floppy had
 # nothing to put there, so the first File > Open a new user ever ran showed
@@ -4426,6 +4427,17 @@ DRIVERS360 = $(if $(filter $(BUILD)/cdrom.drv,$(DRIVERS)),,$(error \
     DRIVERS360 filters $(BUILD)/cdrom.drv out of DRIVERS and it is not \
     there - SPEC.md 119.6.7's omission now matches nothing))$(filter-out \
     $(SYS360OMITDRV),$(DRIVERS))
+# **AND THE DESK CALENDAR** (SPEC.md 24.3.1.8, the owner's decision of
+# 2026-12-19): DESKCAL.O88, the first Sticky App (SPEC.md 110), comes off the
+# 360KB system disk and Setup disk - nineteen clusters, room for the drivers
+# upstream has planned, and what lets setup-360.img build again once main's
+# rain savers, Backup page and catalogs reached it (707 of 706). Sticky Note
+# and the Desk Clock stay. The 720KB, 1.44MB and 1.2MB system disks keep all
+# three, and System Check reads the calendar as --optional, as it reads the
+# drivers above. STIKAPPS360 is the list both 360KB system-class recipes use.
+SYS360OMITSTIK := $(BUILD)/deskcal.o88
+STIKAPPS360 := $(filter-out $(SYS360OMITSTIK),$(STIKAPPS))
+STIKARGS360 := $(addprefix STIKAPPS:,$(STIKAPPS360))
 COREAPPSARGS360 := $(addprefix APPS:,$(CORE_TOOLS360)) \
                    $(addprefix GAMES:,$(CORE_GAMES360))
 # NO FACES at 360KB (SPEC.md 24.3.1.5): office360.img carries SYSTEM/FONTS
@@ -4527,7 +4539,7 @@ $(BUILD)/syscheck_man.inc: $(KERNFILE) $(DRIVERS360) $(SYS360OMITDRV) $(SYSAPPS)
                            tools/os88drv.py tools/os88mod.py tools/os88lz.py | $(BUILD)
 	python3 tools/os88sysman.py --kernel $(KERNFILE) \
 	        --retired apps/syscheck/retired.txt -o $@ \
-	        $(addprefix --optional ,$(SYS360OMITDRV)) \
+	        $(addprefix --optional ,$(SYS360OMITDRV) $(SYS360OMITSTIK)) \
 	        $(DRIVERS) $(SYSAPPSARGS) $(STIKARGS)
 
 $(BUILD)/syscheck.bin: apps/syscheck/syscheck.asm apps/syscheck/scan.inc \
@@ -7309,10 +7321,10 @@ $(BUILD)/ftpapps.img: $(FTPDFILES) tools/os88disk.py
 # is what fails if this flag is lost, and autostart360.img below takes it too
 # because it is this disk plus four files.
 SYS360SPC := --spc 1
-$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
+$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS360) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINSTFOR) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \
+		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS360) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINSTFOR) $(COREAPPSARGS360) $(FACESARG360) \
 		$(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # AUTOSTARTTEST - the LINKS and AUTOSTART gate's disk (SPEC.md 26.10): the
@@ -7340,7 +7352,7 @@ $(BUILD)/astest/.made: tools/os88lnk.py | $(BUILD)
 $(BUILD)/autostart360.img: $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(STIKAPPS) $(SYSROOT360) $(COREAPPS360) $(SYSDOC) $(SYSLOGO) $(FACES360) $(FACELIC) tools/os88disk.py $(BUILD)/astest/.made
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS360) $(SYSAPPSARGS) $(STIKARGS) $(SYSROOTARG360) $(COREAPPSARGS360) $(SYSDOC) $(FACESARG360) \
+		$(DRIVERS360) $(SYSAPPSARGS) $(STIKARGS360) $(SYSROOTARG360) $(COREAPPSARGS360) $(SYSDOC) $(FACESARG360) \
 		$(BUILD)/astest/CALC.LNK AUTOSTRT:$(BUILD)/astest/BADVER.LNK \
 		AUTOSTRT:$(BUILD)/astest/NOTES.TXT AUTOSTRT:$(BUILD)/astest/TASKMGR.LNK \
 		$(APPDATAFOLDER)
@@ -19766,8 +19778,12 @@ APPSARGS360 := $(addprefix APPS:,$(APPS_TOOLS_360)) \
                $(addprefix GAMES:,$(APPS_GAMES_360)) \
                $(addprefix MEDIA:,$(filter-out %/BROWSER.HTM %/browser.htm,\
                                        $(APPS_DATA_360))) \
-               $(APPSYSARGS) \
+               $(APPSYSARGS) $(SYSLOGOARG) \
                $(MEDIAFOLDER) $(APPDATAFOLDER)
+# ...and THE LOGO, which rides here at 360KB and not on the system disk
+# (SPEC.md 24.3.1.8, the owner's of 2026-12-19): that disk has carried no
+# Paint since 24.3.1.4, so the one program that opens it is on this one.
+APPS360 += $(SYSLOGO)
 
 # ...and the media disk's own arguments. MEDIA/ and not the root, so the file
 # is in the folder the Open dialog already opens on whichever disk is in the

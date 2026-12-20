@@ -112,6 +112,7 @@ def move_leg(tmp, machine, template, drag, screen):
     sysimg = os.path.join(tmp, "os8088-360.img")
     shutil.copy(os88marty.system_disk(os.path.join(BDIR, "os8088-360.img")),
                 sysimg)         # (kern_mega: mega.img, os88marty's note)
+    os88marty.with_deskcal(sysimg, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     image = image_size()
     STIK_ST, HDR = state_off()
 
@@ -214,6 +215,7 @@ def anchor_leg(tmp):
     sysimg = os.path.join(tmp, "os8088-360.img")
     shutil.copy(os88marty.system_disk(os.path.join(BDIR, "os8088-360.img")),
                 sysimg)         # (kern_mega: mega.img, os88marty's note)
+    os88marty.with_deskcal(sysimg, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     image = image_size()
     STIK_ST, HDR = state_off()
     fixture = os88stik.dat(os88stik.deskcal(), x=SAVED[0], y=SAVED[1],
