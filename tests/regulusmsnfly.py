@@ -180,7 +180,7 @@ def vmap(m, p, node):
                                                    + 2 * node, 2)))[0]
 
 
-def predict(m, p, step, ordinal, node, vis=None):
+def predict(m, p, step, ordinal, node, vis=None, run=None, skip=None):
     """24.4.4: rrmsn.resolve - the ordinal mod the system's POIs of the step's
     classes whose WHERE YOU HAVE BEEN bit is clear, then of a wider tier
     (ne_mres) -> (that POI, the first tier's candidates).
@@ -193,7 +193,13 @@ def predict(m, p, step, ordinal, node, vis=None):
         vis = vmap(m, p, node)
     classes = [E.place_class(sy[16 + 16 * i:32 + 16 * i]) for i in range(sy[3])]
     cands = [i for i in range(sy[3]) if not vis >> i & 1 and step["places"] >> classes[i] & 1]
-    return MS.resolve(ordinal, step["places"], classes, vis), cands   # (the tiers:
+    # (24.4.4.1-2) THE TARGETS TAKEN, as STN's ms_tkn and NAV's ne_tkn build
+    # them: other live entries' resolved places on this node (slot `skip` the
+    # step's own) and NAV's HERE, where the player stands - rrmsn.taken. The
+    # player has not moved between the ask and this read (a lane arrival
+    # holds at its gate, an accept at the station)
+    tkn = MS.taken(run.m, node, skip, NK.nav_now(m, p).here) if run is not None else 0
+    return MS.resolve(ordinal, step["places"], classes, vis, tkn), cands  # (the tiers:
                                                     # rrmsn.resolve, 2026-12-11)
 
 
@@ -242,7 +248,7 @@ def fly_m1(m, p, lst, tag, run, k, cells, nrows, red, placed):
     st = run.step(pi, 1)
     here = RG.run_block(m, p)[K["RRRN_NODE"]]
     ordinal, vis = placed                   # (the ordinal as offered, the bits at
-    poi, cands = predict(m, p, st, ordinal, here, vis)     # the accept: STN's ms_res)
+    poi, cands = predict(m, p, st, ordinal, here, vis, run, k)  # the accept: STN's ms_res)
     if not check(poi is not None, "%s: m1: no unvisited planet here (%r)" % (tag, cands)):
         return
     lg = mlog(m, p)                         # (24.4.4, 2026-12-11: resolved AT ONCE -
@@ -345,7 +351,7 @@ def fly_m3(m, p, lst, tag, g, run, k, cells, nrows, red):
     if not lanes(m, p, tag, g, path, run):  # gate arrived through is marked
         return                              # after it, so read them before)
     b = k * MS.ML_SIZE                      # (24.4.4: NAV resolves the place at
-    poi, cands = predict(m, p, st, run.m[b + MS.ML_TPOI], tnode, vis0)  # the arrival's
+    poi, cands = predict(m, p, st, run.m[b + MS.ML_TPOI], tnode, vis0, run, k)  # the arrival's
     if poi is None:                                                 # ask; rrmsn has
         run.m[b + MS.ML_STATE] |= MS.MLS_ANY                        # no resolution)
     else:
