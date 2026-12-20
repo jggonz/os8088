@@ -277083,10 +277083,14 @@ repaint takes 630 ms and a selection change 116 ms.
 - **Selecting a song** fetches its `MWI1` and fills the detail strip.
 - **Download...** opens the Save chooser (§38) on the library's folder (below)
   with the 8.3 name,
-  then fetches `/get` into a 16KB buffer that the UI task writes out with
-  `os88wseq.inc` each time it fills (the archive pause, 147.1) - a module of
-  any size up to `MW_MAXGET` reaches the disk in pieces, with an
-  `OSAPI_FS_OP` progress bar over the whole transfer.
+  then fetches `/get` into a claim sized to the greater of 16 KB and the
+  destination cluster (up to 32 KB, from `OSAPI_FILE_DFREE`). The UI task
+  checks the actual Content-Length against the free bytes before the first
+  write. It creates or replaces the file with that piece (`OSAPI_FILE_WRITE`)
+  and appends with `OSAPI_FILE_WRITE_SEQ`. Only the last piece can be short.
+  One `OSAPI_FS_OP` covers the writes. A refused request leaves an existing
+  file untouched. A later failure removes the partial download. Disk errors
+  name the cause from `OSAPI_FERR_TEXT` and the file.
 - **Download...** is the only action that writes to a disk the user chose.
   It saves and does not play.
 - **Play** plays the selected song in Music Wire (147.11): fetched into
@@ -277153,13 +277157,17 @@ bss. **`build/tracker.bin` is byte-identical before and after** in every
 build (shipped, `PKG_MEGA`, `TRK_VSH` 0 and 1, `TRKLOG`, `TRKDBG`): the
 moved lines are included where they stood.
 
-**Sound needs a background PCM sink** (`OSAPI_SND_CAPS` `SND_CAP_PCM_BG`: a
-Sound Blaster, §34.5). Tracker's PC-speaker path (§45.25) is not included:
-it plays inside an `FSXF_RATE` bracket that freezes the desktop and draws
-Tracker's own face, which a window that is fetching from the network cannot
-do. With no sink Play is refused before anything is fetched: the toast
-`Needs a Sound Blaster` and the LCD `Play needs a Sound Blaster` over
-`Download... saves it` (Tracker plays a saved song on the speaker).
+**Output follows the available hardware.** A background PCM sink
+(`SND_CAP_PCM_BG`, §34.5) keeps the desktop live. Otherwise the same
+in-memory player feeds the PC speaker through `os88spk.inc` and
+`os88spkfx.inc` (§34.11). Both ISR variants ship in the one Wire package.
+The UI task enters a same-mode `FSXF_RATE` bracket with the worker parked
+only after the module is loaded and the socket closed. An active transfer
+must finish before speaker playback can resume. If the window is covered
+when a fetch finishes, the song stays loaded for Play. The display identifies the
+speaker and its controls. Space or a click pauses at the heard position and
+returns the desktop. Esc stops. The ring is released on every exit, including
+refusal. Neither route needs Tracker installed or a writable disk.
 
 **The rate.** XT mode (§45.9) on a tier-0 CPU (`OSAPI_CPU_INFO`): 5,500 Hz,
 the small ring (`TRK_RING_HZ`), Tracker's own XT-mode mixer; 11,000 Hz on a
@@ -277171,15 +277179,15 @@ the small ring (`TRK_RING_HZ`), Tracker's own XT-mode mixer; 11,000 Hz on a
    `[trk_mixing]` drained (§45.2's handshake, `trk_stream_close`) before the
    replayer is reset or the claim freed. A transfer in flight is halted.
 2. **Refused before any request**: no network, a Download... running (`A
-   download is running`), no sink (above), and a list record whose size is
+   download is running`), and a list record whose size is
    past `MW_MAXGET` (`That module is too big`). Another Play while a module
    loads is not refused: that load is halted and the new one starts.
 3. **The fetch** is `/get?id=N` as the client's `WK_ARC` kind, its bytes fed
    one at a time to `wr_afeed`. The FIRST byte is banked and the worker
    PAUSES (`WW_SIZE`): the UI task claims `Content-Length` bytes - an
    `OSAPI_MEM_HUGE` claim with `HUGE_NOBRIDGE` in protected mode (kern_mega,
-   one run of 64KB selectors, `CX` = 8), a paragraph claim otherwise - and
-   asks the driver for a ring and gives it back (`trk_ring_probe`, §45.18).
+   one run of 64KB selectors, `CX` = 8), a paragraph claim otherwise. With
+   background PCM, it also probes the driver ring (`trk_ring_probe`, §45.18).
    Either refused: the claim goes back, the socket is closed, and the LCD
    says `Too big for memory` over `Download... saves it`. Otherwise the
    banked byte is stored and the worker resumes. The worker writes the
@@ -277191,8 +277199,9 @@ the small ring (`TRK_RING_HZ`), Tracker's own XT-mode mixer; 11,000 Hz on a
    own sentence (`Not a MOD`, `Truncated file`, `Bad song data`) and the
    claim goes back. Accepted: the claim is made movable (real-mode kernels,
    `MP_REBASE`; a pool block moves by its descriptors), the song's length is
-   priced once (`mp_timeat`), and it plays: a ring granted, the pre-roll
-   mixed on the UI task, the ring stream opened (§45.2). A driver that
+   priced once (`mp_timeat`), and the UI task mixes the pre-roll. The speaker
+   uses an 8 KB ring and the shared producer in `trkfill.inc`. Background
+   PCM opens the driver ring stream (§45.2). A driver that
    refuses the open leaves the song loaded and stopped, the LCD saying `The
    sound card would not play`.
 5. **A failed or abandoned fetch leaves nothing**: the claim is freed and
@@ -277223,7 +277232,10 @@ plays ONCE (`[mp_endstop]` = 1): at its end the stream drains, the worker
 wakes the UI task, which closes it, and the player stays loaded and
 stopped; `>` plays it again.
 
-**The LCD while a song is loaded**: the title on line 1 (the list record's,
+**The LCD during speaker playback** shows `Spk`, the heard time and
+`Esc stop`. The two-line display also shows the title and `Space pause`.
+
+**The LCD for background PCM or a paused song**: the title on line 1 (the list record's,
 or the module's own from the library), and on line 2 `Playing M:SS of M:SS`
 or `Paused M:SS of M:SS` - the heard time is the stream's consumed bytes
 over the rate (32-bit, the worker's), the total `mp_timeat`'s - with the bar
@@ -277238,7 +277250,7 @@ drawn as before.
 a list (a source row, Prev, Next, a search) and LIBRARY > Downloaded are
 refused `A song is loading`; another Play halts the fetch and starts its
 own, and the round `>` stops it. A song's record (MWI1) is not asked for
-while the module is on its way, and is asked for once it is in. Once the
+while the module is on its way, and is asked for once it is in. With background PCM, once the
 song PLAYS the socket is free: lists, records and Download... all run, the
 client stepping only when the ring can spare it (above).
 
@@ -277260,4 +277272,5 @@ close is the heap before the open.
 diary's player section for `MUSWIRE.O88`'s size before and after, the
 package's bss, and the XT figures. The memory a song takes is its own bytes
 plus the ring (8KB in XT mode, 8 or 16KB at 11kHz, §45.18) and the driver's
-pool while it plays.
+pool for background PCM. The speaker uses its ring plus PWM and shaper
+tables for the duration of playback.
