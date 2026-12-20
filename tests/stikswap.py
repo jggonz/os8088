@@ -28,7 +28,7 @@ user swaps A: to reach anything else, and every shipped disk carries
 
 **BREAK IT ON PURPOSE**: take stik_enter's own-name FIND out of os88stik.inc
 and B fails (the apps disk gains SYSTEM/APPDATA/STIKPROB.DAT); take the
-backoff out of stik_tick and B's read count fails; make stik_close ignore
+backoff out of stik_tick and B's try count fails; make stik_close ignore
 the remove's CF and D fails (the probe closes, its row left behind); take
 the volume check out of sc_m_pdel (kernel/desksc.inc) and D fails the same
 way - the kept core removes the row in memory, the save cannot land, and
@@ -55,8 +55,9 @@ BDIR = os.path.join(ROOT, os.environ.get("OS88_BUILD", "build"))
 STIK_ST = 16 + 0 + 128 + 13 + 2 + 1      # tests/stikboot.py's layout
 STIK_S_ROW, STIK_S_DIRTY, STIK_S_RDONLY = 2, 16, 32
 HZ = 4772727.0
-MAXREADS = 24       # 40 guest s: <= 6 tries at the backoff, ~2-3 reads each;
-                    # a try every poll would be ~20 tries and 40+ reads
+MAXTRIES = 6        # 40 guest s is 20 polls: 1, 2, 4, 8, 16 polls apart is
+                    # 5 tries, every poll is 20;
+                    # (the try count is the property; reads vary by disk)
 
 fails = []
 
@@ -112,17 +113,34 @@ def main():
         print("B: not home - nothing written, owed, and backed off")
         m.disk(reset=True)
         c0 = int(m.status()["cycles"])
-        while (int(m.status()["cycles"]) - c0) / HZ < 40:
-            os88marty.pace(m, 5)
+        # THE TRIES, COUNTED: each save asks stik_enterf's FULL mount first,
+        # and that is one read of the boot sector (CHS 0/0/1) - so an int 13h
+        # breakpoint counts tries exactly. Reads were the measure until
+        # 2026-12-20, and a try's reads are whatever the swapped disk holds
+        # where home's folder is (the witness FINDs through it): ~2-3 on the
+        # apps disk of 2026-11, ~11 once that cluster was TELNET.O88's.
+        tries = 0
+        m.breakpoints([{"type": "int", "addr": 0x13}])
+        m.run()
+        try:
+            while (int(m.status()["cycles"]) - c0) / HZ < 40:
+                if m.wait_stop(limit=5) not in (None, "running"):
+                    r = m.regs()
+                    if r["ax"] >> 8 == 2 and r["cx"] == 1 and r["dx"] >> 8 == 0:
+                        tries += 1
+                    m.run()
+        finally:
+            m.breakpoints([])
+            m.run()
         d = m.disk()
         check(hdr() == moved, "the poll took the new place %r" % (hdr(),))
         check(st() & STIK_S_DIRTY and not st() & STIK_S_RDONLY,
               "the save is still owed, and not given up (stik_st %#x)" % st())
         check(d.get("writes", 0) == 0, "no write reached the apps disk "
               "(%r)" % (d,))
-        check(d.get("reads", 0) <= MAXREADS, "%d reads in 40 guest s: backed "
-              "off, not every poll (at most %d)" % (d.get("reads", 0),
-                                                    MAXREADS))
+        check(0 < tries <= MAXTRIES, "%d tries (%d reads) in 40 guest s: "
+              "backed off, not every poll (at most %d)"
+              % (tries, d.get("reads", 0), MAXTRIES))
         out = snap(m, tmp, "apps_after.img")
         v = os88flush.Volume(open(out, "rb").read())
         names = [e.name for e in v.listdir("SYSTEM/APPDATA")]
