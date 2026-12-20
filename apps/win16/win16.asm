@@ -145,10 +145,8 @@ W16_RRMAX    equ 127            ; RoundRect's largest corner radius: (2 r)^2
 W16_NMISS    equ 64             ; different imports WIN16 lacks a program may
 %endif                          ;   import before the load refuses it
 %ifdef PKG_MEGA                 ; THE ARM'S NAMES ARE A BLOCK OF THE STORE, one
-%ifndef W16_TRACE               ;   a task (SPEC.md 124.34.1.8); a trace build
-%define W16_MSTO                ;   keeps them in bss, for tools/w16trace.py
-%endif
-%endif
+%define W16_MSTO                ;   a task (SPEC.md 124.34.1.8) - a trace build's
+%endif                          ;   too: tools/w16trace.py follows the selector
 %ifdef PKG_MEGA
 W16_MTXT     equ 16             ; ...and each one's name, "USER.287" (the
 %else                           ;   arm's 16 pay for its 64 more bind slots
@@ -706,7 +704,7 @@ W16_DCSZ equ os88_image_end + OP_BSS + W16B - w16_dchide
 %ifdef PKG_MEGA                    ;   what each arm holds with room to spare
 W16_TRN equ 64                     ;   (SPEC.md 124.17.4): kern_mega's is
 %else                              ;   APP_MAX_SIZE's leftover, the real-mode
-W16_TRN equ 256                    ;   arm's its one data segment. Raise it
+W16_TRN equ 128                    ;   arm's its one data segment. Raise it
 %endif                             ;   with W16DEFS='-DW16_TRACE -DW16_TRN=n'
 %endif                             ;   while the build still packs
 %ifdef W16_TRACE                   ; a debugging knob: the last W16_TRN gate

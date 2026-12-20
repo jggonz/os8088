@@ -62913,6 +62913,16 @@ this — the arena is 52.5KB and TeXPad's region alone is ~25KB. The disk being
 full of programs is not a claim that they run at once; it is a claim that the
 user can *choose* one without swapping floppies.
 
+**At 360KB the union stopped fitting on 2026-12-07, and the curated subset
+began with ONE package.** RobotChess (§142.4) took the 360KB small system disk
+to 357 clusters of 354, so `$(SMALLGAMES_360)` leaves it off that disk alone:
+`small720.img` (§24.5.7), `smallapps360.img` and `games360.img` carry it, and
+at 360KB it is the one program a single-drive 128KB machine swaps a floppy
+for. `tests/unit/t_smallreq.py`'s `SMALL360_OFF` is the same decision on the
+test's side - each name there with its reason, and an entry that no longer
+describes the disks (back on the system disk, or gone from the apps disk)
+fails as stale. A second name is a second decision, taken in both places.
+
 #### 24.5.7 …and a 720 KB small system disk beside the 360 KB one
 
 `make small` writes `build/small720.img` too: kern_small and the same whole
@@ -255890,8 +255900,9 @@ exactly what the shipped one does: `W16_NBIND` is 384 in real mode and 448
 on kern_mega, trace or not.
 
 `W16_TRN` defaults to what each arm holds with room to spare, so a bare
-`-DW16_TRACE` assembles and packs on both: 256 in real mode (512 is the most
-its one data segment holds) and 64 on kern_mega (`-DPKG_MEGA`), whose
+`-DW16_TRACE` assembles and packs on both: 128 in real mode (256 until
+2026-12-20, when WIN16 had grown to leave the trace arm about 300 bytes and
+256 entries failed `buildmatrix`) and 64 on kern_mega (`-DPKG_MEGA`), whose
 APP_MAX_SIZE leaves the trace arm 220 bytes at 64 and 92 at 128 on the tree
 of 2026-11-04. That leftover shrinks as WIN16 grows, so the ring is the
 trace's elastic: `W16DEFS='-DW16_TRACE -DW16_TRN=128'` while it still packs,
@@ -255900,8 +255911,22 @@ and `W16_TRFIRST` keeps the first calls instead of the last.
 the `W16_TRN` calls before it are kept, the ring's last entry takes every
 call after, and the count stops there, so a failure many thousand calls in
 is read with the calls that led to it. `-DW16_NMISS=n` trades missing-import
-slots (24 or 16 bytes each, §124.12) for ring room. The shipped
-build is unchanged to the byte. The int 21h half writes the ring through
+slots (24 or 16 bytes each, §124.12) for ring room in real mode. The shipped
+build is unchanged to the byte.
+
+**On kern_mega the trace build keeps the names in the store too**
+(2026-12-20, §124.34.1.8). It kept a bss table of them for this tool, 1,024
+bytes, and WIN16's growth left the arm 20 bytes under `APP_MAX_SIZE`, so no
+ring fitted at all - `buildmatrix`'s `w16tracemega` failed at `-DW16_TRN=8`.
+Now the arm's trace build is 64,982 of 65,024 at the default 64 (42 spare;
+128 does not fit), and `tools/w16trace.py` follows `[w16_mtxs]`'s selector
+through the GDT/LDT bases `info registers` prints (taken with CR0.PE set and
+an LDT loaded). A trace build's `w16l_mtxfree` keeps the block and zeroes
+only the count, because a missing import ENDS the program and its names
+would otherwise be given back before the tool could read the slot the ring
+names; the next program reuses the block from slot 0 and it goes back with
+WIN16's arena. Measured on QEMU, kern_mega, MSGBOX.EXE with its MessageBox
+import patched to USER.999: the ring's last entry reads `MISSING USER.999`. The int 21h half writes the ring through
 DS, not `cs:`, which on kern_mega is a #GP and a kernel fixup a call.
 
 **kern_mega's trace build leaves the packed-display decode out** (2026-12-05).
@@ -263212,10 +263237,10 @@ and 24 at the next.
   (`w16_missbind` saves and restores its own ES; `w16_missed` copies the
   name to `w16_l1` one byte at a time). Real mode is unchanged: the offset
   is `w16_mtxt`'s address, the segment DS.
-- **A trace build keeps the bss table** (`-DW16_TRACE`): `tools/w16trace.py`
-  reads `w16_mtxt` from a memory dump by symbol, and a protected-mode
-  selector would need the descriptor tables. A trace build already trades
-  `W16_NMISS` for its ring's room (§124.17.4).
+- **A trace build too** (`-DW16_TRACE`, since 2026-12-20): `tools/w16trace.py`
+  follows `[w16_mtxs]` through the descriptor tables, and the trace build's
+  `w16l_mtxfree` keeps the block for that post-mortem (§124.17.4). It kept a
+  bss table until the arm had no room left for one.
 
 **Cost on kern_mega** (WIN16 build, before -> after): bss 26,070 -> 25,560
 (`w16_mtxt` 1,024 at 64 slots becomes `w16_mtxs` 2: -510 against the 32-slot

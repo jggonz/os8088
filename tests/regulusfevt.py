@@ -108,15 +108,29 @@ def note_wait(m, p, text, what, guest=20.0):
 
 def hold_until(m, p, name, pred, what, guest=10.0):
     """A HELD key (NAV takes a rising edge once a tick: a tap can fall
-    between two samples) until pred(m) holds, then released -> it held"""
+    between two samples) until pred(m) holds, then released -> it held.
+
+    HELD ON THE GUEST'S CLOCK: pressed on the paused machine, stepped a tick
+    at a time until pred holds, released before it runs on. Held while the
+    host polled, the key stayed down for however long the host took to see
+    the state change, and the beacon's leg read PIRATE about one run in five
+    with the tanker's odds at 255 (the soak of 2026-12-20, and alone); held
+    for exactly as many ticks as the roll takes, twenty runs in twenty read
+    TANKER."""
+    del what
+    step = int(M.GUEST_HZ / 18.2065)
+    m.pause()
     m.key(name, down=True, up=False)
+    ok = False
     try:
-        M.until(m, pred, what, guest=guest, poll=0.05)
-        ok = True
-    except M.MartyError:
-        ok = False
+        for _ in range(int(guest * 18.2065) + 1):
+            m.advance(cycles=step)
+            if pred(m):
+                ok = True
+                break
     finally:
         m.key(name, down=False, up=True)
+        m.run()
     p.wait_ticks(3)
     return ok
 

@@ -453,6 +453,9 @@ def run_wire(shots_dir, wpk=False):
         S = TW.S
         u16 = TW.u16
 
+        # (the kernel up first: [desk_svc_seg] read mid-boot can be
+        # leftover bytes - wireshort, 2026-12-20)
+        os88qemu.kernel_up(m, S, secs=120)
         os88qemu.acted(m, lambda: u16(m.read(S("desk_svc_seg"), 2)) != 0,
                        secs=40, what="[desk_svc_seg]")
         os88qemu.pace(m, 1.0)

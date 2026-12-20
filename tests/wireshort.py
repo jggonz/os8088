@@ -218,6 +218,11 @@ def main():
                 if rows[i * SC_REC] != 0xFF and rows[i * SC_REC + 2] == 1]
 
     def launch():
+        # THE KERNEL UP FIRST: [desk_svc_seg] alone was read mid-boot, before
+        # kmain had zeroed it, and a soak's starved guest let the wait pass on
+        # leftover bytes - the window table after it read 63300x32489 on a
+        # 0x0 desktop (2026-12-20)
+        os88qemu.kernel_up(m, S, secs=120)
         os88qemu.acted(m, lambda: u16(m.read(S("desk_svc_seg"), 2)) != 0,
                        secs=40, what="[desk_svc_seg]")
         wins = dispcp.win_list(m, S)

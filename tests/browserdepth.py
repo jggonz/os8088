@@ -150,12 +150,26 @@ def boot(a, sysimg, bimg, tag, fails):
     nst = E.map_offset("br_nstate")
     os88qemu.acted(m, lambda: m.readseg(pseg, nst, 1)[0]
                    in (E.BN_DONE, E.BN_ERR), secs=40, what="br_nstate")
+    # EVERY PICTURE IN, read off the image table (IT_ST of each entry), and
+    # only then the engine idle. The engine going idle alone was not enough:
+    # under a loaded host the soak caught it idle with the GIF drawn and the
+    # JPEG's box still empty - its bytes, served by a host thread, had not
+    # come - and the two seconds after it were guest time, which a starved
+    # server does not keep. The JPEG was on the glass in the later shot.
+    tab = E.map_offset("br_itab")
+    os88qemu.acted(m, lambda: sum(m.readseg(pseg, tab + 16 * k, 1)[0]
+                                  in IS_IN for k in range(NIMG)) == NIMG,
+                   secs=90, what="both pictures in the image table")
     ie, ip = E.map_offset("br_ie"), E.map_offset("br_ipend")
     os88qemu.acted(m, lambda: m.readseg(pseg, ie, 1)[0] == 0
                    and m.readseg(pseg, ip, 1)[0] == 0, secs=90,
                    what="the image engine")
     os88qemu.pace(m, 2.0)
     return m, pseg
+
+
+NIMG = 2                        # page()'s pictures: the GIF, then the JPEG
+IS_IN = (1, 3, 4)               # IS_READY, IS_EMS, IS_DISK (brimage_const.inc)
 
 
 def idle(m, pseg):

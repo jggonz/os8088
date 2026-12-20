@@ -8,11 +8,14 @@
                               [--mega | --real] SOCK PROGRAM.EXE
 
 A `-DW16_TRACE` build of WIN16 records the last W16_TRN things a program
-asked for (64 on kern_mega, 256 in real mode, unless -DW16_TRN=n) in a ring in
+asked for (64 on kern_mega, 128 in real mode, unless -DW16_TRN=n) in a ring in
 its bss: every export through the gate as its BIND SLOT, and every int 21h as
 80h:AH. This tool names a slot from the slot's own entry in w16_bind - the
 part and the handler's offset in it, matched against the symbol map - so a
-missing import is named too, out of w16_mtxt ("USER.287"). It answers the
+missing import is named too ("USER.287"): out of w16_mtxt in real mode, and on
+kern_mega out of the task's block of the store, whose SELECTOR [w16_mtxs]
+holds (SPEC.md 124.34.1.8), resolved through the GDT/LDT bases QEMU's
+`info registers` prints. It answers the
 question a program that "just stops" leaves - what did it ask for last, and
 what does it keep asking for? - which is how CLOCK was found spinning on
 int 21h 2Ch.
@@ -111,12 +114,46 @@ def memory(sock):
     return data
 
 
+def tables(sock):
+    """((GDT base, limit), (LDT base, limit)) - taken with CR0.PE set and an
+    LDT loaded, as tests/pciether.py's MQemu takes them: a snapshot inside a
+    real-mode reflection would read the vector table as descriptors"""
+    import time
+    import xmcheck
+    for _ in range(50):
+        txt = xmcheck.qmp_exec(sock, "human-monitor-command",
+                               {"command-line": "info registers"})
+        g = re.search(r"^GDT=\s*([0-9a-f]+)\s+([0-9a-f]+)", txt, re.M)
+        l = re.search(r"^LDT=([0-9a-f]+)\s+([0-9a-f]+)\s+([0-9a-f]+)",
+                      txt, re.M)
+        c = re.search(r"\bCR0=([0-9a-f]+)", txt)
+        if g and l and c and int(c.group(1), 16) & 1 \
+                and int(l.group(1), 16) & 0xFFFC:
+            return ((int(g.group(1), 16), int(g.group(2), 16)),
+                    (int(l.group(2), 16), int(l.group(3), 16)))
+        time.sleep(0.1)
+    sys.exit("w16trace: kern_mega never showed protected mode with an LDT "
+             "loaded, so the names' selector cannot be followed")
+
+
+def sel_base(mem, tabs, sel):
+    """selector `sel`'s linear base out of the dump, or None"""
+    (gb, gl), (lb, ll) = tabs
+    base, limit = (lb, ll) if sel & 4 else (gb, gl)
+    off = sel & 0xFFF8
+    if not off or off + 7 > limit or base + off + 8 > len(mem):
+        return None
+    d = mem[base + off:base + off + 8]
+    return d[2] | d[3] << 8 | d[4] << 16 | d[7] << 24
+
+
 def find(mem, name, S, C):
     """linear bases of live WIN16 instances running `name`: the name where
     this arm's w16_name is, a live w16_state (not a stale copy) and a bind
     count the arm can hold - which is also what tells the arms apart"""
     want, out, i = name.encode() + b"\0", [], -1
-    end = max(S[k][1] for k in ("w16_trc", "w16_bind", "w16_mtxt")) + 0x1000
+    end = max(S[k][1] for k in ("w16_trc", "w16_bind", "w16_mtxt", "w16_mtxs")
+              if k in S) + 0x1000
     while True:
         i = mem.find(want, i + 1)
         if i < 0:
@@ -130,7 +167,7 @@ def find(mem, name, S, C):
             out.append(base)
 
 
-def report(mem, base, S, C, H):
+def report(mem, base, S, C, H, sock=None):
     ring = C.get("W16_TRN")
     for d in os.environ.get("W16_DEFINES", "").split():   # a -D is no equ
         if d.startswith("W16_TRN="):
@@ -140,7 +177,16 @@ def report(mem, base, S, C, H):
     print("WIN16 at linear %06X: %d calls, %d bind slots, a ring of %d"
           % (base, n, nb, ring))
     tr = struct.unpack_from("<%dH" % ring, mem, base + S["w16_trc"][1])
-    bind, mtxt = base + S["w16_bind"][1], base + S["w16_mtxt"][1]
+    bind = base + S["w16_bind"][1]
+    if "w16_mtxt" in S:                     # real mode: the table in bss
+        mtxt = base + S["w16_mtxt"][1]
+    else:                                   # the arm: a block of the store
+        sel = struct.unpack_from("<H", mem, base + S["w16_mtxs"][1])[0]
+        mtxt = sel_base(mem, tables(sock), sel) if sel else None
+        print("missing-import names: %s" % (
+            "none bound (no block)" if not sel else
+            "selector %04X, linear %06X" % (sel, mtxt) if mtxt is not None
+            else "selector %04X, NOT in the descriptor tables" % sel))
     first = "W16_TRFIRST" in os.environ.get("W16_DEFINES", "")
     for i in (range(min(n, ring)) if first else range(max(0, n - ring), n)):
         r = tr[i & (ring - 1)]
@@ -148,7 +194,9 @@ def report(mem, base, S, C, H):
             what = "int 21h AH=%02Xh" % (r & 0xFF)
         elif r < C["W16_NBIND"]:
             argb, part, proc = struct.unpack_from("<BBH", mem, bind + 4 * r)
-            if part & 0x7F == C["W16B_MISS"]:
+            if part & 0x7F == C["W16B_MISS"] and mtxt is None:
+                what = "MISSING (name slot %d, its block unreadable)" % proc
+            elif part & 0x7F == C["W16B_MISS"]:
                 t = mem[mtxt + proc * C["W16_MTXT"]:][:C["W16_MTXT"]]
                 what = "MISSING %s" % t.split(b"\0")[0].decode("latin-1")
             else:
@@ -188,7 +236,7 @@ def main():
             print("(the %s arm's symbols)" % ("kern_mega" if m else "real-mode"))
             H = handlers(S)
             for base in hits:
-                report(mem, base, S, C, H)
+                report(mem, base, S, C, H, a.sock)
             return
     sys.exit("w16trace: no WIN16 instance running %s (arms tried: %s)"
              % (name, ", ".join("kern_mega" if m else "real" for m in arms)))

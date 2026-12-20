@@ -12598,9 +12598,14 @@ $(BUILD)/printwrk360.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp apps/printwrk/a
 	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/printwrk.o88 $(PRINTWRKSAMP)
 	@python3 tools/os88disk.py --verify $@
 
+# -Wno-unused-*: the test is ONE translation unit that #includes the engine's
+# .c files but not printwrk.c, which owns pw.h's file-scope statics (the
+# segment cells, the name tables). GCC calls those unused; clang does not warn
+# about a static declared in a header, so the rule built on macOS and failed
+# on every Linux box (the soak's freeze, 2026-12-20).
 $(BUILD)/pwhost/t_printwrk: apps/printwrk/hosttest/t_printwrk.c $(PRINTWRKSRC) apps/printwrk/pw_art_ids.h
 	@mkdir -p $(BUILD)/pwhost
-	$(CC) -std=c99 -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+	$(CC) -std=c99 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
 		-DPW_HOST_TEST -I apps/printwrk -I apps/printwrk/hosttest $< -o $@
 
 $(BUILD)/pwsamp.stamp: $(BUILD)/pwhost/t_printwrk

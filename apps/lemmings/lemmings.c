@@ -628,7 +628,12 @@ static int   lem_prog[LEM_RATINGS]; /* furthest level reached per rating, -1 */
 static int   lem_mode_ok;           /* this display can set 320x200x16 */
 static int   lem_caps;              /* ...and its whole FSXM bitmask, which is
                                      * what lem_mode_id() picks the PLAYING
-                                     * mode out of */
+                                     * mode out of. Tested by its BITS, never
+                                     * as > 0: the mask has no failure value,
+                                     * and a lone Hercules answers bit 15
+                                     * (FSXC_PAGE1, SPEC.md 53.10.2) - a
+                                     * negative int that refused the game on
+                                     * every Hercules until 2026-12-20 */
 static int   lem_vidkind;           /* OS88_VID_* */
 static int   lem_dw, lem_dh;        /* the desktop's size (the mouse map) */
 static int   lem_fsdisp;            /* os88_fsx_run()'s display, << 8 (53.1.2.1) */
@@ -900,7 +905,7 @@ static int lem_mode_id(void)
 {
     if (lem_vidkind == OS88_VID_HERC)
         return OS88_FSXM_HERC;
-    if (lem_caps > 0 && (lem_caps & (1 << OS88_FSXM_VGA0D)))
+    if (lem_caps & (1 << OS88_FSXM_VGA0D))
         return OS88_FSXM_VGA0D;
     return OS88_FSXM_CGA320;
 }
@@ -917,7 +922,7 @@ static int lem_kind_id(void)
 
 static int ovl_raster_ok(void)
 {
-    return lem_caps > 0 && (lem_caps & (1 << lem_mode_id())) != 0;
+    return (lem_caps & (1 << lem_mode_id())) != 0;
 }
 
 /* THE MODULE NEEDS NOTHING FROM ANY CALLBACK. It is a PART of LEMMINGS.O88

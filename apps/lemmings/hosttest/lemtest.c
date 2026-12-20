@@ -2282,6 +2282,16 @@ int main(int argc, char **argv)
     lem_mode_ok = lem_probe_mode(lem_win);
     if (lem_state_fact(LEM_ROW_MODE) != LEMS_GREY_MODE_HERC)
         fail("a Hercules' greyed Mode row names the EGA's fact");
+    /* A LONE HERCULES ANSWERS BIT 15 (FSXC_PAGE1, SPEC.md 53.10.2) - on the
+     * machine a 16-bit mask whose int is NEGATIVE, so the cast gives the host
+     * the same. It still plays, in its own mode, and draws the screens in it:
+     * a `lem_caps > 0` guard refused the game on every Hercules. */
+    h_caps = (int)(short)(0x8000u | (1u << OS88_FSXM_HERC));
+    h_vidkind = OS88_VID_HERC;
+    lem_mode_ok = lem_probe_mode(lem_win);
+    if (!ovl_raster_ok() || ovl_scr_id() != OS88_FSXM_HERC)
+        fail("a lone Hercules (its caps carry FSXC_PAGE1, bit 15) is refused "
+             "the mode it plays in");
 
     /* ...and W_ONRESIZE re-probes, because it is delivered on a change of
      * ADAPTER KIND (SPEC.md 39.16.3.3): a launcher dragged from the VGA onto

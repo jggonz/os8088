@@ -31,9 +31,10 @@ vp_prbeg:
     push es
     cmp word [vp_prseg], 0
     jne .out                        ; (a session already profiled, unsaved)
-    mov word [vp_prn], 0
-    mov word [vp_prnl], 0
-    mov word [vp_prbd], 0
+    xor ax, ax
+    mov [vp_prn], ax
+    mov [vp_prnl], ax
+    mov [vp_prbd], ax
     mov ax, [vp_frames]
     cmp ax, VP_PRMAX
     jbe .n
@@ -55,10 +56,8 @@ vp_prbeg:
     jc .out
     mov [vp_prseg], dx
     mov es, dx
-    xor di, di
-    mov cx, ax
-    mov ax, cx                      ; KB x 512 words
-    mov cl, 9
+    xor di, di                      ; KB x 512 words (AX = the KB still:
+    mov cl, 9                       ; vp_mclaim keeps it)
     shl ax, cl
     mov cx, ax
     xor ax, ax
@@ -71,6 +70,9 @@ vp_prbeg:
     pop cx
     pop ax
     ret
+    nop                             ; (never run: 10 bytes saved here, not
+                                    ; 11, keep the play's code after it at
+                                    ; its parity)
 %endmacro
 
 %macro VPROF_END 0
