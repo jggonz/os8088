@@ -466,7 +466,7 @@ class Mouse:
         self._edge(False)
         _wait(self.m, settle, "click", 1.5)
 
-    def tap(self, x, y, settle=None):
+    def tap(self, x, y, settle=None, align=False):
         """A click whose PRESS LENGTH is guest time, not host time.
 
         `click` holds the button at least HOLD_TICKS and then RELEASES ON A
@@ -479,6 +479,13 @@ class Mouse:
         and the gesture stepped as dblclick's is - press decoded, HOLD_TICKS
         of cycles, release decoded - and the press is the same length
         whatever the host is doing. MartyPC only; elsewhere it is `click`.
+
+        `align`: and the press lands at the same PHASE of the guest's tick,
+        stepped on the paused guest to just past the next edge of 0040:006C.
+        For a row that TIMES the click's answer against work the kernel
+        paces by the tick (tests/xmrt/xmperf.py's placements): where the press
+        fell inside the 55 ms tick was where the host happened to pause, and
+        it moved the answer by up to a tick - 92 ms alone, 135 in a soak.
         """
         if getattr(self.m, "bochs", False) or not hasattr(self.m, "advance"):
             return self.click(x, y, settle)
@@ -489,6 +496,13 @@ class Mouse:
         was = self.m.status().get("state")
         self.m.pause()
         try:
+            if align:
+                t0 = self.ticks()
+                step = int(os88marty.GUEST_HZ / 18.2065 / 64)
+                for _ in range(200):        # (64 steps a tick; 3 ticks at most)
+                    if self.ticks() != t0:
+                        break
+                    self.m.advance(cycles=step)
             self._gedge(True)
             self.m.advance(cycles=int(self.HOLD_TICKS * os88marty.GUEST_HZ
                                       / 18.2065))
