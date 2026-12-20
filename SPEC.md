@@ -246775,7 +246775,7 @@ were that stack's 768 bytes before). Since §120.28 `vx_once` is the image's
 TAIL, after every cell of its state, with the native probe (`svgaprob.inc`)
 running on past the 898, so the stack overlaps the probe and `VX_STK` stays
 898. `vx_attok` writes `DRV_H_KEEP` = `vx_stkend`, the stack's top: on
-kern_big 9,264 of the 12,162-byte image, 19 granules of 24. **No kernel
+kern_big 9,175 of the 11,250-byte image, 18 granules of 22. **No kernel
 applies it yet**: VESA.DRV's owners (`vx_boot_x`, CTRL.DRV's `cp_vx_attach`)
 call its attach through `drv_call`, not `%1_att` (§51.1.3), so the claim
 stays whole until one of them reads the word. The `4F00h` buffer was that region's
@@ -249366,6 +249366,38 @@ packed Chain-4 via `1CEh:B0h`.)
 - **Compact Control Panel (`kernel/ctrl.inc`).** Clicking the selected `Vesa`
   row cycles every offered `(resolution, depth)` (`VXV_NEXT`) and `cp_vid_vxlabel`
   renders `x8`, `x15` or `x16` accurately; `Set Primary` applies the mode live.
+
+#### 120.28.4 The size pass on the native path (`svgaprob.inc`, `svgabank.inc`)
+
+The native SVGA work took `VESA.DRV` from 4,026 to 7,562 bytes on the disk
+(12,169-byte image); a size pass took it back to **7,228** (image 11,250,
+22 granules, `DRVM_IMG_VESA` 22) with the same port writes in the same order:
+
+- **The mode lists are data.** Each family's offered modes are runs of
+  two-byte `VXT` entries - the mode number (never 0), then the method tag's
+  index in `vx_mtag` << 4 | resolution << 2 | depth index (`VXG`); a 0 byte
+  ends a run and a family's runs follow one another. `vx_addtab` hands each
+  to `[vx_addfn]` (`vx_addmode`, or the ATI's `AH=12h` query in front of it)
+  with the `AX`/`BX`/`DX`/`CL` the hand-written calls passed, leaving `CH`
+  alone, so every BIOS call after a run sees the same registers. S3's VBE
+  1.0/1.1 map is the mode word and the same geometry nibble.
+- **The writer and the name come from a table** (`vx_varix`, `vx_varbk`,
+  `vx_varnm` - the name a byte offset from `vx_nm_cirrus`), by chip and sub,
+  in `vx_svga_attach`.
+- **`vx_ident` keeps its answer in BP** and stores `[vx_chip]`/`[vx_sub]`
+  as one word on the way out.
+- **`vx_svga_setmode`** dispatches the tags in fewer compares, calls the
+  chip's post-mode steps through `vx_postjt`, and shares the resident
+  `vx_get_crtp` (kern_mega's `vx_bkchk` calls it too).
+
+The proof is mechanical, not a boot: a host harness runs both builds'
+`vx_svga_attach`, every family builder, every bank writer (banks 0..63 and
+random words), `vx_svga_setmode` for every tag on every chip and kern_mega's
+`vx_bkchk` under an 8086 emulator against a deterministic port, BIOS and ROM
+model, and compares every port access, every `int 10h` input and the
+resulting state. They are identical, with one exception that nothing can
+read: a refused OTI-037C, whose image is freed, now names Cirrus where it
+named nothing. `tests/megabank.py`'s red patches each still match once.
 
 ## 121. XTMP3 — an adaptive MP3 player (`apps/xtmp3/`, `XTMP3.O88`)
 
