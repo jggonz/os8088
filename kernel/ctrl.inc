@@ -8594,9 +8594,16 @@ cp_drv_memstr:
     sbb si, si                  ; claimed to 512 bytes (50.2.1): SI = -1 for
                                 ; a half, which is a '.5' before the 'K'
     mov bp, fm_utoa             ; the figure in decimal: the KERNEL's
-    call sd_disp                ; formatter (a zero still emits one '0'),
+    call COLD_SEG:wm_cbd        ; formatter (a zero still emits one '0'),
                                 ; DI past it - and on the NUL it leaves, which
-                                ; the tail below writes over. SI kept
+                                ; the tail below writes over. SI kept.
+                                ; fm_utoa is a `.cold` near proc, so the door
+                                ; is wm_cbd's `call bp` in COLD_SEG, as
+                                ; FORMAT.DRV reaches it (diskw.inc) - NOT
+                                ; sd_disp, whose `call bp` runs in KERNEL_SEG
+                                ; and so jumped to KERNEL_SEG:fm_utoa, the
+                                ; middle of nothing: the Drivers page hung
+                                ; the machine on every adapter
     or si, si
     jz .whole
     mov word [di], '.5'
