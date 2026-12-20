@@ -1642,13 +1642,9 @@ cp_wall_gate:
     push bx
     push si
     push di
-    CPXC cp_live                ; DI = the panel's record (AL spent)
-    jc .bno
-    mov bx, [di+I_WIN]
     xor si, si                  ; no default: SPEC.md 38.10's remembered name
-    mov di, cpf_cp_ondrag       ; a COLD offset: a kernel window's callback
     xor ax, ax                  ; AL = 0: Open
-    CPXC fdlg_open_x            ; ...[fdlg_rqcb] = cpf_cp_ondrag: ARMED
+    call cp_fdlg                ; ...[fdlg_rqcb] = cpf_cp_ondrag: ARMED
     jc .bno
     xor ax, ax                  ; CF = 0, AL = 0
     jmp short .bout
@@ -1659,6 +1655,23 @@ cp_wall_gate:
     pop di
     pop si
     pop bx
+    ret
+
+; cp_fdlg - the Standard File dialog over the panel, its answer to the
+; panel's own drag edge (cpf_cp_ondrag, a COLD offset: a kernel window's
+; callback; modc_e_ondrag's head routes it - SPEC.md 136.12.1, 31.17)
+; in:  AL = 0 Open / 1 Save, SI = a default name (staged) or 0
+; out: CF = 0 the chooser is up; CF = 1 no live panel, or refused (one up
+;      already). AX kept; BX, DI spent. Browse... and both Backup buttons
+cp_fdlg:
+    push ax
+    CPXC cp_live                ; DI = the panel's record (AL spent)
+    pop ax
+    jc .r
+    mov bx, [di+I_WIN]
+    mov di, cpf_cp_ondrag
+    CPXC fdlg_open_x
+.r:
     ret
 
 cpg_hkey:

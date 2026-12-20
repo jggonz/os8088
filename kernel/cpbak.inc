@@ -161,20 +161,13 @@ cp_bk_act:
     cmp word [cs:cp_bk_seg], 0
     jne cp_bk_sys               ; the held backup, onto the system disk now
 .dlg:
-    push ax
-    CPXC cp_live                ; DI = the panel's record (AL spent)
-    pop ax
-    jc .out
-    mov bx, [di+I_WIN]
     xor si, si                  ; Open: no default name
     or al, al
     jz .go
     CPSTAGE cp_s_bkname         ; Save: SETTINGS.CFG, seeded by fdlg_open
 .go:
-    mov di, cpf_cp_ondrag       ; the panel's own drag edge, a COLD offset:
-    CPXC fdlg_open_x            ; modc_e_ondrag's head brings the answer to
-.out:                           ; cp_bk_done (one already up: nothing)
-    stc
+    call cp_fdlg                ; modc_e_ondrag's head brings the answer to
+    stc                         ; cp_bk_done (one already up: nothing)
     ret
 
 ; -----------------------------------------------------------------------------
@@ -201,12 +194,8 @@ cp_bk_act:
 ; -----------------------------------------------------------------------------
 cp_bk_sys:
     push es
-    call COLD_SEG:drvf_drv_vol_bank
-    call COLD_SEG:drvf_drv_mounted
-    jc .nosys
-    CPSTAGE cpc_sysname         ; KERNEL.SYS: the disk is ours (51.5.1)
-    call COLD_SEG:dwf_dskw_stat
-    jc .nosys
+    call cpc_sysv               ; the boot volume, banked, mounted and
+    jc .nosys                   ; holding KERNEL.SYS: the disk is ours (51.5.1)
     mov es, [cs:cp_bk_seg]
     xor bx, bx
     mov cx, [cs:cp_bk_len]
@@ -248,11 +237,7 @@ cp_bk_done:
     jz .restore
 
     ; --- Back Up: what the next close would write, under the chosen name ---
-    call cpc_pack               ; the live settings into the struct...
-    call cpc_ser                ; ...as records in cpc_buf: CX = the length
-    CP_ESIMG
-    mov bx, cpc_buf
-    call sc_m_ser               ; ES:BX, CX = the whole file, the shortcuts'
+    call cpc_comp               ; ES:BX, CX = the whole file, the shortcuts'
     jc .nomem                   ; trailer with it (SPEC.md 26.8.6)
     mov si, di                  ; the chosen name
     xor dx, dx
