@@ -345,8 +345,8 @@ sv_coffee_step:
     add bp, 7
     and bp, 0FFF8h              ; BP = bnw (multiple of 8)
 
-    push es
-    push si                     ; bank flyer ptr
+    push si                     ; bank flyer ptr (ES is the step's to spend:
+                                ; sv_do_frame)
     push ax                     ; bnx0
     push bx                     ; by0
     push bp                     ; bnw
@@ -502,7 +502,6 @@ sv_coffee_step:
 
 .done_fl:
     pop si                      ; flyer ptr
-    pop es
     pop ax                      ; saved new_y
     mov [si + CF_OY], ax
     or byte [si + CF_FL], 80h
