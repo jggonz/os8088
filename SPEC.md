@@ -255900,8 +255900,9 @@ exactly what the shipped one does: `W16_NBIND` is 384 in real mode and 448
 on kern_mega, trace or not.
 
 `W16_TRN` defaults to what each arm holds with room to spare, so a bare
-`-DW16_TRACE` assembles and packs on both: 256 in real mode (512 is the most
-its one data segment holds) and 64 on kern_mega (`-DPKG_MEGA`), whose
+`-DW16_TRACE` assembles and packs on both: 128 in real mode (256 until
+2026-12-20, when WIN16 had grown to leave the trace arm about 300 bytes and
+256 entries failed `buildmatrix`) and 64 on kern_mega (`-DPKG_MEGA`), whose
 APP_MAX_SIZE leaves the trace arm 220 bytes at 64 and 92 at 128 on the tree
 of 2026-11-04. That leftover shrinks as WIN16 grows, so the ring is the
 trace's elastic: `W16DEFS='-DW16_TRACE -DW16_TRN=128'` while it still packs,

@@ -706,7 +706,7 @@ W16_DCSZ equ os88_image_end + OP_BSS + W16B - w16_dchide
 %ifdef PKG_MEGA                    ;   what each arm holds with room to spare
 W16_TRN equ 64                     ;   (SPEC.md 124.17.4): kern_mega's is
 %else                              ;   APP_MAX_SIZE's leftover, the real-mode
-W16_TRN equ 256                    ;   arm's its one data segment. Raise it
+W16_TRN equ 128                    ;   arm's its one data segment. Raise it
 %endif                             ;   with W16DEFS='-DW16_TRACE -DW16_TRN=n'
 %endif                             ;   while the build still packs
 %ifdef W16_TRACE                   ; a debugging knob: the last W16_TRN gate
