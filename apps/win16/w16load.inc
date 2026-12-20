@@ -2357,13 +2357,25 @@ w16l_mtxget:
 
 ; w16l_mtxfree - the task's names given back, [w16_nmiss] = 0 (the task's
 ; end, w16l_endall). Keeps all.
+;
+; A TRACE BUILD KEEPS THE BLOCK (-DW16_TRACE, SPEC.md 124.17.4): a missing
+; import ENDS the program, so its names would be given back before
+; tools/w16trace.py could read the slot the ring names - the post-mortem the
+; trace exists for. Only the count goes to 0, so the next program in the
+; instance writes its names from slot 0 into the same block
+; (w16l_mtxget's [w16_mtxs] <> 0 arm), and the block goes back with WIN16's
+; arena at the instance's end.
 w16l_mtxfree:
+%ifdef W16_TRACE
+    mov word [w16_nmiss], 0
+%else
     push dx
     xor dx, dx
     xchg dx, [w16_mtxs]
     mov [w16_nmiss], dx
     call w16l_tfree                 ; (0: none)
     pop dx
+%endif
     ret
 %endif
 

@@ -255911,8 +255911,22 @@ and `W16_TRFIRST` keeps the first calls instead of the last.
 the `W16_TRN` calls before it are kept, the ring's last entry takes every
 call after, and the count stops there, so a failure many thousand calls in
 is read with the calls that led to it. `-DW16_NMISS=n` trades missing-import
-slots (24 or 16 bytes each, §124.12) for ring room. The shipped
-build is unchanged to the byte. The int 21h half writes the ring through
+slots (24 or 16 bytes each, §124.12) for ring room in real mode. The shipped
+build is unchanged to the byte.
+
+**On kern_mega the trace build keeps the names in the store too**
+(2026-12-20, §124.34.1.8). It kept a bss table of them for this tool, 1,024
+bytes, and WIN16's growth left the arm 20 bytes under `APP_MAX_SIZE`, so no
+ring fitted at all - `buildmatrix`'s `w16tracemega` failed at `-DW16_TRN=8`.
+Now the arm's trace build is 64,982 of 65,024 at the default 64 (42 spare;
+128 does not fit), and `tools/w16trace.py` follows `[w16_mtxs]`'s selector
+through the GDT/LDT bases `info registers` prints (taken with CR0.PE set and
+an LDT loaded). A trace build's `w16l_mtxfree` keeps the block and zeroes
+only the count, because a missing import ENDS the program and its names
+would otherwise be given back before the tool could read the slot the ring
+names; the next program reuses the block from slot 0 and it goes back with
+WIN16's arena. Measured on QEMU, kern_mega, MSGBOX.EXE with its MessageBox
+import patched to USER.999: the ring's last entry reads `MISSING USER.999`. The int 21h half writes the ring through
 DS, not `cs:`, which on kern_mega is a #GP and a kernel fixup a call.
 
 **kern_mega's trace build leaves the packed-display decode out** (2026-12-05).
@@ -263223,10 +263237,10 @@ and 24 at the next.
   (`w16_missbind` saves and restores its own ES; `w16_missed` copies the
   name to `w16_l1` one byte at a time). Real mode is unchanged: the offset
   is `w16_mtxt`'s address, the segment DS.
-- **A trace build keeps the bss table** (`-DW16_TRACE`): `tools/w16trace.py`
-  reads `w16_mtxt` from a memory dump by symbol, and a protected-mode
-  selector would need the descriptor tables. A trace build already trades
-  `W16_NMISS` for its ring's room (§124.17.4).
+- **A trace build too** (`-DW16_TRACE`, since 2026-12-20): `tools/w16trace.py`
+  follows `[w16_mtxs]` through the descriptor tables, and the trace build's
+  `w16l_mtxfree` keeps the block for that post-mortem (§124.17.4). It kept a
+  bss table until the arm had no room left for one.
 
 **Cost on kern_mega** (WIN16 build, before -> after): bss 26,070 -> 25,560
 (`w16_mtxt` 1,024 at 64 slots becomes `w16_mtxs` 2: -510 against the 32-slot
