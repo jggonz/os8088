@@ -37,6 +37,7 @@
 
 %include "os88api.inc"
 %include "netpkg.inc"               ; the driver's own header (SPEC.md 20.11)
+%include "sndpkg.inc"               ; ...and SOUND.DRV's (147.12)
 
 ; --- TRACKER'S REPLAYER AND STREAM, INCLUDED (SPEC.md 147.11) ----------------
 ; Their bss is declared through Tracker's own macros, into an accumulator of
@@ -60,8 +61,10 @@
 %endmacro
 %include "trkring.inc"              ; the stream's numbers
 
-    OS88_HEADER 'Music Wire', mw_entry, OS88_F_ICON, OS88_STACK_256 | OS88_HIGH | OS88_HIGHMEM
-                                ; OS88_STACK_256 and not The Wire's 192: this
+    OS88_HEADER 'Music Wire', mw_entry, OS88_F_ICON, OS88_STACK_384 | OS88_HIGH | OS88_HIGHMEM
+                                ; MIDIRack's 384 (147.12): the sequencer,
+                                ; a voice and SOUND.DRV's verb are its depth.
+                                ; Over The Wire's 192 in any case: this
                                 ; worker's status repaint is a two-line LCD
                                 ; with a bar (wr_dstat -> mw_lcdtext ->
                                 ; mw_fput/mw_text -> OSAPI_FONT_RUN), a
@@ -181,6 +184,8 @@ MI_CHANS    equ 108
 MI_RATE     equ 109
 MI_FLAGS    equ 110
 MIF_TOOBIG  equ 4
+MIF_MIDI    equ 8                   ; a MIDI file (147.12)...
+MI_TEXT     equ 128                 ; ...whose lines are its licence, its maker
 
 ; --- the button record's seven controls --------------------------------------
 MWB_REW     equ 0                   ; |<< the previous row  } three round
@@ -775,6 +780,7 @@ mw_claim:
 %include "trkstream.inc"                ; ...its ring...
 %include "trkfeed.inc"                  ; ...and its worker's feed pass
 
+%include "mwmidi.inc"                   ; MIDI songs: MIDIRack's engine (147.12)
 %include "mwspk.inc"                    ; same song through the PC speaker
 
 ; --- mw_breloc - mw_reloc's arm for the player's module: the replayer's words
@@ -956,6 +962,11 @@ wr_reqb     equ wr_rxb                  ; the request, composed by the worker
     MWV mw_tgl, 1                       ; the round disk shows || (as drawn)
     MWV mw_msgage, 1                    ; seconds a message has had line 2
     MWV mw_rate, 2                      ; the stream's rate, Hz
+    MWV mw_crate, 2                     ; clock units a second (mw_secs)
+    MWV mw_pkind, 1                     ; 1 = the song is a MIDI file (147.12)
+    MWV mr_seqon, 1                     ; ...the worker may run it
+    MWV mr_inpass, 1                    ; ...is inside a pass
+    MWV mr_out, 1                       ; ...and the output open, MRO_*
     MWV mw_bseg, 2                      ; THE MODULE'S CLAIM (mw_reloc)
     MWV mw_bwin, 2                      ; the worker's window into it
     MWV mw_boff, 2                      ; ...and its offset there

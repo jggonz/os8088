@@ -388,3 +388,46 @@ new chooser was opening on. QEMU lists before the 1 s cap runs out; kern_mega's
 86Box keeps real floppy time and does not. The row now waits for the UI to go
 idle after the chooser opens and after each Drive click, and kern_mega passes
 whole: 346 s, `BEVERLY1.MOD` byte-identical on B:.
+
+## 11. MIDI files (2026-12-21)
+
+The owner asked whether Music Wire could stream MIDI files from a website, and
+whether we could keep them in our own store. The first site named,
+midi-archive.com, states no licence, and most of its songs are commercial, so
+it was turned down. The Mutopia Project publishes a licence with every piece.
+
+**The store.** `tools/mutopia.py` in os8088-web read 2,124 piece pages and
+2,122 MIDI files or zips, three connections at a time. 5,063 files came out,
+37.4 MB. 120 were left out: 50 over the sequencer's 63 KB, 58 the same bytes
+as another, five with nobody to credit, seven missing. One opera is a zip of
+105 files, which broke a two-digit part number. A few pages give an address
+where a name should be, and the index keeps only the part before the `@`.
+Cloudflare refused the import at 1,200 requests in five minutes, so it now
+paces itself.
+
+**The engine.** MIDIRack's sequencer, voices, FM and MIDI-out files needed no
+change. Four pieces were in files Music Wire could not include whole, so they
+moved to files of their own and MIDIRack includes them where they stood. Its
+image is the same 37,496 bytes. Music Wire is 36,279 bytes, from 28,272.
+
+**The memory.** The engine wants 1.2 KB of state and 3.8 KB of tables. One
+song plays at a time, so both lie over Tracker's render buffer and volume
+table, and the bss grew by six bytes.
+
+**What the first run found.** Everything played. The search field, though,
+read `ragtimeebris` after `space debris` was erased and `ragtime` typed.
+Backspace had never moved the text's terminator, and it had been that way
+since the first release. The gate's "no sound card" machine also turned out to
+have an FM chip, which nothing had asked about before.
+
+**On a 5150** (MartyPC, AdLib): a 22 KB rag is ready 3.6 s after it has loaded
+and a 30 KB toccata 6.0 s, both spent measuring the song's length with the
+desktop waiting. Neither was ever behind while playing.
+
+**On kern_mega** (86Box, a 286 with a Sound Blaster 2.0) the whole gate passes
+in 364 s, the FM chip and the bare speaker both. The song is an `OSAPI_MEM_HUGE`
+selector there and the sequencer reads it through the same word.
+
+| Hercules | CGA |
+|---|---|
+| ![Music Wire playing a MIDI file on Hercules](muswire/shots/herc-midi.png) | ![Music Wire playing a MIDI file on CGA](muswire/shots/cga-midi.png) |

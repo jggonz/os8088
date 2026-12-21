@@ -96,6 +96,7 @@ import os88qemu                                            # noqa: E402
 import os88geom                                            # noqa: E402
 import os88build                                           # noqa: E402
 import os88fixture                                         # noqa: E402
+import os88midi                                            # noqa: E402
 import thewire                                             # noqa: E402
 
 S = os88sym.linear
@@ -109,11 +110,16 @@ WS_DONE, WS_FAIL = 7, 8                 # muswire.asm's WS_*, The Wire's
 MWB_REW, MWB_TPLAY, MWB_FWD = 0, 1, 2   # the three round disks
 MWB_DL, MWB_PLAY, MWB_PREV, MWB_NEXT = 3, 4, 5, 6
 PS_NONE, PS_STOP, PS_PAUSE, PS_PLAY = 0, 1, 2, 3   # mwplay.inc's [mw_pst]
-ROW_CHIP, ROW_LIB = 8, 26               # mwtxt.inc's source rows
-ROW_DEMO = 9                            # Demo Style, q=55: the player's
+ROW_CHIP, ROW_LIB = 22, 40              # mwtxt.inc's source rows
+ROW_DEMO = 23                           # Demo Style, q=55: the player's
                                         # synthetic modules (147.11)
 MEMA, MEMB, MEMBIG, MEMC, MEMD = 700001, 700002, 700003, 700004, 700005
 DLID = 777001                           # the song the download fetches
+ROW_MALL, ROW_PIANO = 9, 10             # the MIDI library's (147.12)
+MIDA, MIDB, MIDBAD = 500000100, 500000200, 500000300
+MIDDIR = os.path.join(ROOT, "apps", "midirack", "songs")
+URATE = 18643                           # mrdef.inc's MRW_URATE
+MRO_FM, MRO_TONE = 1, 4                 # ...and its [mr_out]
 BADID = 500300                          # ...and the one /get answers 415
 ROW_RATED = 3                           # Top Rated: an EMPTY page 1 of 2
 TITLE_H = 18
@@ -170,9 +176,10 @@ def mwi1(r, exact=False):
     out = (b"MWI1" + struct.pack("<I", r["id"]) + pad(r["title"], 32)
            + pad(r["artist"], 24) + pad(r["genre"], 24) + name83(r["file"])
            + struct.pack("<II", size, r["dls"])
-           + bytes([r.get("chans", 4), r["rate"], 1, 0]) + struct.pack("<I", 3) + b"\0" * 12)
-    out += b"".join(("%-32s" % ("line %d of the song text" % i))
-                    .encode("ascii") for i in range(4))
+           + bytes([r.get("chans", 4), r["rate"], r.get("flags", 1), 0]) + struct.pack("<I", 3) + b"\0" * 12)
+    lines = r.get("lines") or ["line %d of the song text" % i
+                               for i in range(4)]
+    out += b"".join(("%-32s" % ln).encode("ascii") for ln in lines)
     assert len(out) == 256
     return out
 
@@ -182,6 +189,14 @@ def song(i, prefix, size=40000):
             "file": ("%s%d.MOD" % (prefix[:4].upper(), i))[:12],
             "rate": i % 11, "size": size, "artist": "artist%d" % i,
             "genre": "Chiptune", "dls": 1000 + i}
+
+
+def midsong(i, title, size, rate=0xFF):
+    return {"id": i, "title": title, "file": title.split()[0].upper()[:8]
+            + ".MID", "rate": rate, "chans": 0, "size": size,
+            "artist": "Trad.", "genre": "Piano", "dls": 0, "flags": 9,
+            "lines": ("CC BY-SA 4.0", "A Volunteer", "mutopiaproject.org",
+                      "Mutopia-2026/01/01-%d" % (i % 1000))}
 
 
 def synth_mod(title, size, seed):
@@ -257,7 +272,33 @@ def fixture():
         served["/music/v1/info?id=%d" % r["id"]] = mwi1(r, exact=True)
     for i, b in mems.items():
         served["/music/v1/get?id=%d" % i] = b
+    # THE MIDI LIBRARY (147.12): two of MIDIRack's songs, and a body that
+    # says MThd and is a format nobody plays
+    mids = {MIDA: short_mid(), MIDB: open(os.path.join(
+        MIDDIR, "ENTERTNR.MID"), "rb").read()}
+    mids[MIDBAD] = mids[MIDA][:8] + b"\0\2" + mids[MIDA][10:]
+    midi = [midsong(MIDA, "Scale in C", len(mids[MIDA])),
+            midsong(MIDB, "Entertainer, The", len(mids[MIDB])),
+            midsong(MIDBAD, "Oddity", len(mids[MIDBAD]))]
+    for path in ("midi&p=1", "midistyle&p=1&q=32", "midi&p=1&q=ragtime"):
+        served["/music/v1/list?src=" + path] = mwl1(midi, 1, 1, 3)
+    for r in midi:
+        served["/music/v1/info?id=%d" % r["id"]] = mwi1(r, exact=True)
+    for i, b in mids.items():
+        served["/music/v1/get?id=%d" % i] = b
+    mems.update(mids)
     return served, top1, top2, chip, srch, mod, mems
+
+
+def short_mid():
+    """A format 0 file of a known length: eight notes, half a second each -
+    4.0 s - so that the END is reached inside the gate"""
+    ev = b"\0\xc0\0"
+    for n in (60, 62, 64, 65, 67, 69, 71, 72):
+        ev += bytes([0, 0x90, n, 100, 0x60, 0x80, n, 0])
+    ev += b"\0\xff\x2f\0"
+    return b"MThd" + struct.pack(">IHHH", 6, 0, 1, 0x60) + b"MTrk" \
+        + struct.pack(">I", len(ev)) + ev
 
 
 class Server(threading.Thread):
@@ -381,7 +422,8 @@ def mapsyms(path="build/muswire.map", check=True):
     for want in ("mw_n", "mw_sel", "mw_page", "mw_lib", "mw_iok", "mw_dl",
                  "mw_nodrv", "mw_grey", "mw_rects", "mw_ox", "mw_oy",
                  "wr_state", "wr_msg", "mw_stop", "mw_have", "mw_lay",
-                 "mw_hy", "mw_rp", "mw_srows", "mw_ssb"):
+                 "mw_hy", "mw_rp", "mw_srows", "mw_ssb", "mw_pkind",
+                 "mr_out", "mr_seqon"):
         if want not in out:
             sys.exit("muswire: %s is not in build/muswire.map" % want)
     return out
@@ -393,6 +435,8 @@ def main():
     ap.add_argument("--shots", default=os.environ.get("MUSWIRE_SHOTS"))
     ap.add_argument("--nonet-only", action="store_true",
                     help="assertion 10 alone")
+    ap.add_argument("--nosb-only", action="store_true",
+                    help="assertions 15 and 16 on a machine with no card")
     ap.add_argument("--video", metavar="KIND",
                     help="SHOTS ONLY, on a private VIDEO=<KIND> tree "
                          "(tools/os88build.py): the face this adapter's "
@@ -438,11 +482,16 @@ def main():
     srv.start()
     say("fixture: %d paths on 10.0.2.2:%d, the module %d bytes"
         % (len(served), PORT, len(mod)))
+    if a.nosb_only:
+        nosb(no, srv)
+        sys.exit(1 if fails else 0)
     if a.nonet_only:
         nonet(fails, no, None, srv, sym)
         sys.exit(1 if fails else 0)
 
-    inst = os88qemu.make_test("ETHER=1", "SB16=1", "TESTIMG=" + SYSIMG,
+    # ADLIB=1: QEMU's SB16 has no OPL, and a MIDI song wants one (147.12)
+    inst = os88qemu.make_test("ETHER=1", "SB16=1", "ADLIB=1",
+                              "TESTIMG=" + SYSIMG,
                               "TESTAPPS=" + DATIMG)
     thewire.SOCK = inst.sock
     m = thewire.Qemu(inst.sock)
@@ -757,7 +806,8 @@ def main():
                "([mw_pst] %d)" % b("mw_pst")[0])
 
         # --- 11..14: the transport, the close, the refusals ----------------
-        player(ctx)
+        midi(ctx, MRO_FM)
+        player(ctx)                     # ...and a module after a MIDI song
     finally:
         if not a.keep:
             stop(m, inst)
@@ -797,6 +847,124 @@ def main():
         say("muswire: %d FAILED" % len(fails))
         sys.exit(1)
     say("muswire: all passed")
+
+
+# =============================================================================
+# MIDI SONGS (SPEC.md 147.12)
+# =============================================================================
+def midi(c, out):
+    """16: the MIDI library through MIDIRack's engine, on output `out`"""
+    m, srv, no = c.m, c.srv, c.no
+
+    def playing(title, body, secs):
+        os88qemu.acted(m, lambda: c.b("mw_dl")[0] == 0
+                       and c.b("mw_pst")[0] == PS_PLAY, secs=60,
+                       what="%s playing" % title)
+        say("16: %s: pst %d kind %d out %d total %d heard %d LCD %r"
+            % (title, c.b("mw_pst")[0], c.b("mw_pkind")[0], c.b("mr_out")[0],
+               c.d("mw_ptot"), c.heard(), c.lcdmsg()))
+        if c.b("mw_pst")[0] != PS_PLAY or c.b("mw_pkind")[0] != 1:
+            no("%s does not play as MIDI (LCD %r)" % (title, c.lcdmsg()))
+            return False
+        if c.b("mr_out")[0] != out:
+            no("%s plays on output %d, not %d"
+               % (title, c.b("mr_out")[0], out))
+        if c.b("trk_sopen")[0]:
+            no("a MIDI song opened the PCM stream")
+        if m.readseg(c.w("mw_bseg"), 0, len(body)) != body:
+            no("the player's claim is not %s's %d bytes" % (title, len(body)))
+        if abs(c.d("mw_ptot") / URATE - secs) > 0.05:
+            no("%s is priced %.2f s and is %.2f s long"
+               % (title, c.d("mw_ptot") / URATE, secs))
+        h0 = c.heard()
+        if not os88qemu.acted(m, lambda: c.heard() > h0 + URATE, secs=5,
+                              what="a second of %s" % title):
+            no("%s's clock stands at %d" % (title, c.heard()))
+        return True
+
+    def long(i):
+        return os88midi.timeline(c.mems[i])[1]
+
+    n0 = len(srv.asked)
+    c.mo.click(*srcrow(m, c.mo, c.w, c.b, ROW_PIANO))
+    os88qemu.acted(m, lambda: c.w("mw_n") == 3 and c.got_info(), secs=20,
+                   what="the Piano shelf")
+    if "/music/v1/list?src=midistyle&p=1&q=32" not in srv.paths(n0):
+        no("Piano asked %s" % srv.paths(n0))
+    c.settle(m)
+    c.shot("16-midi-shelf-%d" % out)
+
+    # --- the search follows the source row: MIDI from here ------------------
+    n0 = len(srv.asked)
+    m.key("tab")
+    for ch in "zzzzzzzzzz":             # longer than what replaces it
+        m.key(ch)
+    for _ in range(24):                 # (and whatever an earlier step typed)
+        m.key("backspace")
+    for ch in "ragtime":
+        m.key(ch)
+    m.key("ret")
+    os88qemu.acted(m, lambda: len(srv.asked) > n0 and c.got_info(), secs=20,
+                   what="the MIDI search")
+    if c.b("mw_query", 8) != b"ragtime\0":     # what mw_dsearch draws
+        no("the field shows %r after Backspace and `ragtime`"
+           % c.b("mw_query", 24).split(b"\0")[0])
+    if "/music/v1/list?src=midi&p=1&q=ragtime" not in srv.paths(n0):
+        no("a search from a MIDI row asked %s" % srv.paths(n0))
+
+    # --- the long one: plays, pauses, resumes, starts again ------------------
+    c.select(1)
+    n0 = len(srv.asked)
+    c.press(MWB_PLAY)
+    if not playing("Entertainer, The", c.mems[MIDB], long(MIDB)):
+        return
+    if c.gets(n0) != ["/music/v1/get?id=%d" % MIDB]:
+        no("the MIDI Play asked %s" % c.gets(n0))
+    c.shot("16-midi-playing-%d" % out)
+    # ...and a list is fetched under it: the client gets its steps
+    n0 = len(srv.asked)
+    c.mo.click(*srcrow(m, c.mo, c.w, c.b, ROW_MALL))
+    os88qemu.acted(m, lambda: len(srv.asked) > n0 and c.w("mw_n") == 3
+                   and c.got_info(), secs=20, what="All Pieces, playing")
+    if "/music/v1/list?src=midi&p=1" not in srv.paths(n0) \
+            or c.w("mw_n") != 3 or c.b("mw_pst")[0] != PS_PLAY:
+        no("a list under a MIDI song: asked %s, [mw_n] %d, [mw_pst] %d"
+           % (srv.paths(n0), c.w("mw_n"), c.b("mw_pst")[0]))
+    c.press(MWB_TPLAY)
+    os88qemu.acted(m, lambda: c.b("mw_pst")[0] == PS_PAUSE, secs=10,
+                   what="the MIDI pause")
+    h0 = c.heard()
+    os88qemu.ui_done(m, S, cap=1.5)
+    if c.b("mw_pst")[0] != PS_PAUSE or c.heard() != h0 \
+            or c.b("mr_seqon")[0]:
+        no("the MIDI pause: [mw_pst] %d, heard %d -> %d"
+           % (c.b("mw_pst")[0], h0, c.heard()))
+    c.press(MWB_TPLAY)
+    os88qemu.acted(m, lambda: c.heard() > h0 + 2000, secs=10,
+                   what="the MIDI resume")
+    if not h0 < c.heard() < h0 + 5 * URATE:
+        no("the MIDI resume went from %d to %d" % (h0, c.heard()))
+
+    # --- the short one: to its END, and the output given back ---------------
+    c.select(0)
+    c.press(MWB_PLAY)
+    if playing("Scale in C", c.mems[MIDA], long(MIDA)):
+        os88qemu.acted(m, lambda: c.b("mw_pst")[0] == PS_STOP, secs=15,
+                       what="the end of the scale")
+        if c.b("mw_pst")[0] != PS_STOP or c.b("mr_out")[0] \
+                or c.heard() != c.d("mw_ptot"):
+            no("the end left [mw_pst] %d, [mr_out] %d, heard %d of %d"
+               % (c.b("mw_pst")[0], c.b("mr_out")[0], c.heard(),
+                  c.d("mw_ptot")))
+
+    # --- format 2 is refused in words ------------------------------------------
+    c.select(2)
+    c.press(MWB_PLAY)
+    os88qemu.acted(m, lambda: "unplayed" in c.lcdmsg(), secs=20,
+                   what="the refusal")
+    if c.lcdmsg() != "MIDI file of an unplayed kind" or c.w("mw_bseg"):
+        no("a format 2 file says %r, [mw_bseg] %04X"
+           % (c.lcdmsg(), c.w("mw_bseg")))
 
 
 # =============================================================================
@@ -856,9 +1024,18 @@ class Ctx(object):
         compact face (CGA, Hercules) the Store: chooser clicked round to it
         (mw_cycle, one source a click)"""
         m = self.m
+        self.source(ROW_DEMO)
+        os88qemu.acted(m, lambda: self.w("mw_n") == 5 and self.got_info(),
+                       secs=20, what="Demo Style")
+        if self.w("mw_n") != 5:
+            self.no("Demo Style listed %d songs" % self.w("mw_n"))
+
+    def source(self, row):
+        """Source row `row`, clicked - or the chooser clicked round to it"""
+        m = self.m
         if self.b("mw_lay")[0] == MWL_COMPACT:
-            for _ in range(40):
-                if self.b("mw_src")[0] == ROW_DEMO:
+            for _ in range(60):
+                if self.b("mw_src")[0] == row:
                     break
                 was = self.b("mw_src")[0]
                 self.mo.click(self.w("mw_ox") + (MW_CSTX1 + MW_CSTX2) // 2,
@@ -866,11 +1043,7 @@ class Ctx(object):
                 os88qemu.acted(m, lambda: self.b("mw_src")[0] != was,
                                secs=5, what="the Store: chooser")
         else:
-            self.mo.click(*srcrow(m, self.mo, self.w, self.b, ROW_DEMO))
-        os88qemu.acted(m, lambda: self.w("mw_n") == 5 and self.got_info(),
-                       secs=20, what="Demo Style")
-        if self.w("mw_n") != 5:
-            self.no("Demo Style listed %d songs" % self.w("mw_n"))
+            self.mo.click(*srcrow(m, self.mo, self.w, self.b, row))
 
     def select(self, i):
         w = self.w
@@ -1074,7 +1247,7 @@ def nosb(no, srv):
     subprocess.run([sys.executable, "tools/os88hdd.py", "--noboot", "--raw",
                     "--spc", "64", "--cyls", "270", "--heads", "16",
                     "--spt", "63", "--out", hd], check=True)
-    inst = os88qemu.make_test("ETHER=1", "TESTIMG=" + NOSBIMG,
+    inst = os88qemu.make_test("ETHER=1", "NOCARD=1", "TESTIMG=" + NOSBIMG,
                               "TESTAPPS=" + DATIMG, "TESTHD=" + hd,
                               extra=("-boot", "order=a"))
     thewire.SOCK = inst.sock
@@ -1135,6 +1308,9 @@ def nosb(no, srv):
             no("speaker play and resume fetched %s" % c.gets(n0))
         say("15: %d PWM values, heard %d -> %d samples" %
             (len(set(ring)), h, c.heard()))
+        # --- 16 again, with no FM chip: the speaker's one square wave ------
+        c.mems, c.shot = fixture()[6], capture
+        midi(c, MRO_TONE)
     finally:
         stop(m, inst)
     with open(hd, "rb") as disk:
@@ -1147,7 +1323,7 @@ def nosb(no, srv):
 def srcrow(m, mo, w, b, row):
     """Where to click source row `row` - scrolled into view first with the
     source list's own bar when it has one (16-pixel rows on VGA leave 17
-    of the 27 visible)."""
+    of the 41 visible)."""
     for _ in range(40):
         stop, n = w("mw_stop"), w("mw_srows")
         if stop <= row < stop + n:
@@ -1204,6 +1380,15 @@ def look_play(c, kind):
                        what="the pause")
         c.settle(m)
         c.shot("%s-6-paused" % kind)
+    c.source(ROW_PIANO)                 # ...and a MIDI song (147.12)
+    os88qemu.acted(m, lambda: c.w("mw_n") == 3 and c.got_info(), secs=20,
+                   what="Piano")
+    c.select(1)
+    c.press(MWB_PLAY)
+    os88qemu.acted(m, lambda: c.b("mw_pkind")[0] == 1
+                   and c.heard() > 3 * URATE, secs=40, what="the MIDI song")
+    c.settle(m)
+    c.shot("%s-7-midi" % kind)
 
 
 def live_fetched(m, w, got_info, idle, lcdmsg, settle, what, secs=60):

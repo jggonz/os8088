@@ -837,9 +837,9 @@
   "sources": [
    "apps/midirack"
   ],
-  "stamped": "24c3d243",
-  "strings": "4881920cc0a727ff",
-  "why": "only an About-card credit line changed (ec45f031 / 'by jggonz'); the page already says the card shows who made it, its credits, or a line about it, so nothing quoted is wrong"
+  "stamped": "0473c027e",
+  "strings": "16f59ad11ef5f63d",
+  "why": "source moved into shared includes; the built image is byte-identical"
  },
  "MINES_O88": {
   "sources": [
@@ -883,9 +883,9 @@
   "sources": [
    "apps/muswire"
   ],
-  "stamped": "7c58c6abe",
-  "strings": "b9c67a15fe4b79c2",
-  "why": "Document PC speaker fallback and controls, and specific disk errors."
+  "stamped": "0473c027e",
+  "strings": "b61bc91e377efc1a",
+  "why": "MIDI library, playback outputs, search scope and credits added"
  },
  "NET_DRV": {
   "sources": [

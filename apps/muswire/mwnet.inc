@@ -40,7 +40,7 @@
 ; (WW_SIZE) for the UI task to claim Content-Length bytes; every later one is
 ; stored through [mw_bwin], which steps by [mw_bstep] at each 64KB - the claim
 ; is pinned while it fills, so the step is a constant and there is no other
-; pause. A body under 1,084 bytes is no MOD (mp_load's first test) and is
+; pause. A body under 26 bytes is neither a MOD nor a MIDI file and is
 ; refused before a claim is made.
 ; -----------------------------------------------------------------------------
 wr_afeed:
@@ -90,7 +90,7 @@ wr_afeed:
     jne .store
     cmp word [wr_clen+2], 0
     jne .bank
-    cmp word [wr_clen], 1084
+    cmp word [wr_clen], 26
     jae .bank
     mov word [wr_msg], mpe_notmod
     jmp short .fail
@@ -175,6 +175,13 @@ mw_fetch:
     cmp al, MSK_SRC
     je .src
     mov si, mw_q_genre
+    cmp al, MSK_GENRE
+    je .word
+    mov si, mw_q_mstyle                 ; the MIDI library (147.12)
+    cmp al, MSK_MIDI
+    je .word
+    mov si, mw_q_midi
+.word:
     call wr_sput
     jmp short .page
 .src:
@@ -191,10 +198,16 @@ mw_fetch:
     mov si, [mw_src]
     and si, 0xFF
     shl si, 1
-    cmp byte [mw_srck + si], MSK_GENRE
+    mov al, [mw_srck + si]
+    cmp al, MSK_GENRE
     je .genre
+    cmp al, MSK_MIDI
+    je .genre
+    cmp al, MSK_MSRCH
+    je .query
     cmp si, 2 * MWS_SEARCH
     jne .done
+.query:
     mov si, mw_q_q                      ; --- &q=, the user's text encoded
     call wr_sput
     call mw_qenc
@@ -820,7 +833,7 @@ mw_dlfree:
     ret
 
 ; =============================================================================
-; LIBRARY > Downloaded - the .MOD files where the last download went, or
+; LIBRARY > Downloaded - the .MOD and .MID files where the last download went, or
 ; MEDIA/ on this volume before there has been one
 ; =============================================================================
 mw_libscan:
@@ -858,7 +871,7 @@ mw_libscan:
     jc .home
     cmp word [mw_fbuf+14], OSAPI_FT_DIR
     jae .l
-    mov si, mw_fbuf                     ; '.MOD' at the end of the name?
+    mov si, mw_fbuf                     ; '.MOD' or '.MID' at the end?
 .e:
     lodsb
     or al, al
@@ -867,6 +880,16 @@ mw_libscan:
     jne .e
     push cx
     mov di, mw_x_mod
+    mov al, [si+2]
+    call mw_upper
+    cmp al, 'D'
+    jne .notmod
+    mov al, [si+1]                      ; the middle letter says which
+    call mw_upper
+    cmp al, 'I'
+    jne .ext
+    mov di, mw_x_mid
+.ext:
     mov cx, 3
 .x:
     lodsb

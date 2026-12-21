@@ -3465,7 +3465,7 @@ FULL = [
         "and the claim",
         needs=("qemu",), serial=True, wants=("build/hello.o88", "build/mines.o88", "build/mseg.o88", "build/thewire360.img", "build/thewiredata.img"),
         locks=("port:8092",)),
-    Row("muswire", "soak", py("tests/muswire.py"), 141.0,
+    Row("muswire", "soak", py("tests/muswire.py"), 200.0,
         "MUSIC WIRE end to end over a real card (SPEC.md 147): a host HTTP "
         "server on 8092 plays the proxy, packing MWL1 lists and MWI1 songs "
         "itself and serving apps/tracker/beverly.mod for /music/v1/get. The "
@@ -3497,13 +3497,19 @@ FULL = [
         "a 900,000-byte module is refused at Content-Length with `Too big "
         "for memory` over `Download... saves it`; with no card the window "
         "says No network, greys Download..., Play, Prev and Next and asks "
-        "nothing. Without an SB16 a second download lands byte-identical on "
+        "nothing. MIDI SONGS "
+        "(147.12) on QEMU's OPL2: the Piano shelf, a search from a MIDI row "
+        "(and the field after Backspace), a song priced to 50 ms of "
+        "os88midi.py's own timeline, played, paused and resumed with a list "
+        "fetched under it, a four-second one to its END with the chip given "
+        "back, and format 2 refused in words; again on the machine with no "
+        "card at all, on the speaker's tone. Without an SB16 a second download lands byte-identical on "
         "FAT16 with 32 KB clusters. Play produces varying speaker pulses, "
         "pauses and resumes without refetching, then stops. Red with "
         "MUSWIRE_BREAK=list (eight failures), MUSWIRE_BREAK=play (the "
         "expected module's last byte changed: two failures), and with "
         "mw_play's `call mw_pdrop` removed (>>| leaves a second module "
-        "claim: one failure). 141 s measured, four boots included. QEMU's, as The Wire's row "
+        "claim: one failure). 200 s measured, four boots included. QEMU's, as The Wire's row "
         "is: MartyPC has no network card (SPEC.md 72.9)",
         needs=("qemu",), serial=True, wants=("build/muswire.img", "build/muswiredata.img", "build/muswire.o88"),
         locks=("port:8092",)),

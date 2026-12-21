@@ -377,7 +377,10 @@ mw_srcpick:
     jmp short .drawn
 .net:
     cmp bl, MWS_SEARCH
+    je .search
+    cmp bl, MWS_MSEARCH
     jne .fetch
+.search:
     mov byte [mw_focus], 1              ; Search: the field takes the keys,
     call mw_dsearch                     ; and an empty one fetches nothing
     cmp byte [mw_qlen], 0
@@ -431,8 +434,16 @@ mw_cycle:
     jmp mw_srcpick
 
 ; --- mw_search - Enter in the field: page 1 of the search --------------------
+; (from a MIDI row it searches the MIDI library: 147.12)
 mw_search:
+    mov bl, [mw_src]
+    xor bh, bh
+    shl bx, 1
+    cmp byte [mw_srck + bx], MSK_MIDI
     mov bx, MWS_SEARCH
+    jb .go
+    mov bx, MWS_MSEARCH
+.go:
     cmp byte [mw_qlen], 0
     jne mw_srcpick
     ret
@@ -730,6 +741,9 @@ mw_onkey:
     cmp byte [mw_qlen], 0
     je .out
     dec byte [mw_qlen]
+    mov bl, [mw_qlen]                   ; ...and its NUL, which mw_dsearch
+    xor bh, bh                          ; draws up to
+    mov byte [mw_query + bx], 0
 .draw:
     call mw_arm
     jmp mw_dsearch
