@@ -1,0 +1,766 @@
+# Floppy Flipper - the plan
+
+**Status: a proposal. Nothing is built, probed or measured for this game yet.**
+Written 2026-12-21 on branch `floppy-flipper`, cut from `elendilon` at
+`f6502fa28`. The build diary is
+[FLOPPY-FLIPPER-DIARY.md](FLOPPY-FLIPPER-DIARY.md).
+
+Floppy Flipper is a pinball game for the 4.77 MHz 8088: tables that scroll
+vertically, a wheel of animated props, an LED display built into the table, and
+a ball that reads as rolling at any speed. The first table is **Event
+Horizon**, an original black-hole and deep-space table (the general idea, not
+any film or book).
+
+**How to read the numbers.** Every figure here is one of two kinds, and each is
+marked:
+
+- **[measured]** - taken on MartyPC at 4.77 MHz by an earlier game, with its
+  source named. None was taken for this game.
+- **[estimate]** - arithmetic from those figures. The owner's standing
+  observation applies: first estimates run generous, and a pinball table has
+  more moving parts, packed closer, than anything Bonanza drew. Section 18
+  lists the probes that turn each estimate into a measurement before a design
+  depends on it.
+
+**Bounce Bonanza is not on this branch.** Its source (`apps/bonanza/`), its
+contract (section 148 of SPEC.md there) and its plans
+(`docs/plans/BOUNCE-BONANZA-*.md`) live on the `bounce-bonanza` branch. Reuse
+means copying from that branch, and every Bonanza reference below is to it.
+
+## 1. What the owner has decided
+
+| subject | decision |
+|---|---|
+| name, branch | Floppy Flipper, on `floppy-flipper` |
+| frame rate | smooth and locked. Budget everything against half the refresh rate; a ball drawn at the full refresh rate is adopted only if it measurably leaves room for the display and props |
+| VGA | 320x200 in 256 colours, with palette animation as the main way props move, including "extra" ambient animation the other cards may not afford |
+| CGA | 320x200, four colours, as a REDUCTION of the VGA art - four colours are never the master |
+| Hercules | supported, as a reduction |
+| camera | targets an area from where the ball is and where it is going; follows the ball only when it is moving fast enough. It never tracks the ball one-to-one |
+| ball | a recognisable pattern (a globe of Earth is the example), not repeating dots. Prototype the candidates and price them before choosing |
+| LED display | 64x32 dots, two per table, part of the table so it scrolls with it; a very small number of video clips per table |
+| multiball | not expected. Locked balls and balls in reserve are shown, and are not live balls |
+| tables | about five, more or fewer by size, each a sidecar file; loads and disk swaps happen between games, so one disk is not a requirement |
+| shell | an attract screen, and a WINDOWED settings and table-select menu, planned from the start |
+| parts | multiple parts and segments from the first commit |
+| order of work | concept art and table planning BEFORE a prototype: what a prototype settles by accident costs more to change later |
+
+## 2. What we take, and what we leave
+
+### 2.1 From Bounce Bonanza
+
+Take (all on `bounce-bonanza`):
+
+- **Scrolling by CRTC start address, with no copy** (`bzvideo.inc`: `bz_row`,
+  `bz_flip`, `bz_boxc`, `bz_boxw`; `bzvga.asm` for the latch order). Bonanza
+  scrolls both axes and races the beam for entering columns. A vertical-only
+  table drops the column race entirely.
+- **The wheel** (`bzwheel.inc`): a deadline scheduler for small animated
+  rectangles ("lanes"), paid for out of idle time measured before retrace.
+  Its best idea: **the background model always holds the pose currently
+  drawn**, so entering rows, ball erase and occlusion need no special case.
+- **Collision uses the true pose, never the drawn one**, and a pose change that
+  decides a collision is must-draw.
+- The retrace-paced loop, `bz_clk_sample`, and one HELD frame divisor.
+- The sound sequencer (`bzsound.inc`, `tools/bbmusic.py`).
+- The instruments: `tools/bzprof.py` (sampling profiler), `tests/vgaprobe`, and
+  the pattern of a host model tested step for step against the guest.
+- Load-time code as a part that is dropped after loading (`BZLOAD`).
+
+Leave:
+
+- **Its art pipeline.** CGA's four colours were the master and the VGA arm
+  converted CGA art at load. That is the outcome the owner has ruled out.
+- **Its physics.** A heightfield of axis-aligned cell edges, no sub-steps, and
+  no tunnelling only because speed is capped at 1.5 units a step. Pinball
+  needs arbitrary angles and real speed.
+- **Its ball texture.** Section 7 is why.
+- **A second box.** Bonanza measured a second composed box at +15-17k clk on
+  CGA [measured: Bonanza plan, T12] and could not fit a second ball or a ghost.
+
+### 2.2 Other worked examples on this branch
+
+| need | example |
+|---|---|
+| vertical start-address scroll, VGA and CGA | `apps/1942` (SPEC.md 101.1) |
+| start-address scroll on all three cards, sprites composed in RAM boxes | `apps/excitebike` (SPEC.md 102.1) |
+| windowed title, settings page, then a fullscreen bracket | Clear Skies, `apps/skies/skies.asm` (SPEC.md 88.13) |
+| windowed setup with standard controls, fetch a part, then play | Wire Arena, `apps/wirearena/wasetup.inc` |
+| a spine, separately assembled modules, derived segment sizes | Regulus Run, `docs/REGULUS-SPEC.md` |
+| a decoder that takes a surface segment and an origin | the Video Player's `vd_native`, `apps/video/vdec.inc` (SPEC.md 98.1.3) |
+| settings and scores in `SYSTEM\APPDATA` | `apps/os88data.inc` (SPEC.md 19.9.1); `apps/tank/tkhs.inc`, `apps/skies/csset.inc` |
+
+### 2.3 No kernel change
+
+SPEC.md 53.7: *"Inside a foreign mode the video hardware is otherwise the
+app's: the 6845/CRTC, sequencer, graphics controller, attribute controller and
+DAC ports may all be programmed directly, and the exit mode set reprograms
+everything they touch."* Start-address scrolling, the unchained 256-colour mode
+and palette animation are therefore the package's own, as they are in the four
+games that already scroll. Still forbidden: PIT channel 0, the sound ports, and
+`int 10h` mode sets outside `OSAPI_FSX_MODE`.
+
+## 3. Machines and modes
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| mode | 320x200, 256 colours, unchained (`FSXM_VGA13`, then unchained by the package) | `FSXM_CGA320`, 4 colours | `FSXM_HERC`, 720x348 |
+| refresh | 70 Hz | 60 Hz | 50 Hz |
+| paced frame (section 6) | 35 fps | 30 fps | 25 fps |
+| where the table lives | VRAM, whole | RAM; rows streamed into an 8KB-per-bank ring | RAM; rows streamed into the ring |
+| scroll step by start address | 1 line | 2 lines | 4 lines |
+| fine scroll | not needed | R5, if the probe passes (5.3) | R5, if the probe passes |
+| prop animation | mostly palette | pixels, through the wheel | pixels, through the wheel |
+
+- **Unchained 320x200x256** is chosen over 320x240 (Mode X) for three reasons:
+  the table and the CGA share one pixel grid, so the CGA art is a colour
+  reduction with no resampling; a three-screen table leaves more spare VRAM;
+  and it needs only the start address - no address wrap, no pixel pan, no
+  split screen, which are the features Bonanza found unreliable on some cards.
+  Chained mode 13h itself has 200 lines of VRAM and nowhere to scroll.
+- **Refused, with a sentence saying why:** `kern_small` (no VGA modes, no
+  `OSAPI_KEY_MAP`), and MCGA (no start address, SPEC.md 39.35.4).
+- **EGA** is an open question (section 20): MartyPC models no EGA, so an EGA arm
+  could be checked only on 86Box.
+- **kern_mega is a shipped kernel** and its work is part of each wave: no
+  write through CS, no segment arithmetic (derive with `OSAPI_SEG`), segments
+  re-asked after anything that can move a claim (SPEC.md 66), and mega-only
+  code under `PKG_MEGA` (SPEC.md 20.18).
+
+## 4. The world
+
+- **World units are VGA and CGA pixels.** A table is 320 wide and up to about
+  700 lines tall; three screens (600 lines) is the standard size.
+- **VRAM arithmetic (VGA).** Unchained, a 320-pixel line is 80 addresses and a
+  plane holds 65,536, so 819 lines. A 600-line table leaves **219 lines** for
+  the prop sheet and the ball's save-under. There is no room for a second copy
+  of the table.
+- **Hercules scales.** One world line is 1.74 Hercules lines (348/200). The
+  horizontal factor is 2 (a 640-pixel field, centred) or 2.25 (all 720); the
+  concept phase picks one, because it sets every Hercules sprite's size.
+- **The master art is larger than any card's** (section 9.4), so Hercules is a
+  reduction too rather than an enlargement.
+- Position is fixed point with at least 8 fraction bits; the contract pins the
+  format before any code.
+
+## 5. Scrolling and the camera
+
+### 5.1 Mechanism
+
+- **VGA:** the whole table is in VRAM. Scrolling is two CRTC writes. Maximum
+  start is 400 lines x 80 = 32,000, so nothing wraps.
+- **CGA and Hercules:** VRAM is a ring of 8,192 bytes per bank, of which the
+  window uses 8,000 (CGA) or 7,830 (Hercules). The table image is in RAM;
+  each scroll step writes the entering rows into the slack and then moves the
+  start address. Order, from Bonanza: entering rows first, then retrace and the
+  start address, then boxes in raster order.
+- A CGA row pair measured 6.3k clk in Bonanza's block-map engine
+  [measured: Bonanza plan]. From a flat RAM image it should be less
+  (`rep movsw` to CGA VRAM is 18 clk a byte [measured: video player bench]),
+  about 2.9k for 160 bytes [estimate].
+- **The ball and every prop are drawn at world addresses**, so a camera move
+  costs no sprite work.
+
+### 5.2 The camera
+
+Bonanza's finding, which the owner restated: a camera that tracks the ball
+moves in stuttery steps on the cards with coarse scroll steps. Its accepted
+rule was *"rest, or move fast; never trickle"*, and its lesson was that
+smoothness is *"consistent timing and amount of pixels"*, not few pixels.
+
+- Each table authors a small set of **framings** (rest positions): the flipper
+  zone, the middle, the top, and any the table needs.
+- Each frame the camera looks at the ball's position and velocity, predicts
+  where it will be a short time ahead, and picks the framing that contains it.
+- A move between framings runs in whole scroll steps at one of a few fixed
+  speeds, eased only by switching between those speeds.
+- **Follow mode** engages only above a speed threshold, and matches the
+  nearest fixed speed rather than the ball's exact speed.
+- The flipper zone is sticky: while the ball is in the bottom third and
+  slow, the camera rests there.
+- Because a move is a constant amount per frame, the ball's on-screen motion
+  stays even while the camera moves.
+
+### 5.3 Fine scroll by R5 (vertical total adjust)
+
+The owner found this. 6845 register R5 adds scan lines at the end of the
+frame, which delays the next frame's picture relative to vertical sync, so the
+picture moves down by that many lines. Stepping R5 through one row's height
+and then moving the start address by a row gives 1-line scrolling for one
+register write and no pixel work.
+
+- It applies to **both** 6845 cards. Hercules rows are 4 lines (R5 nominally
+  2 of a 370-line frame); CGA rows are 2 lines (R5 nominally 6 of 262).
+- MartyPC's 6845 model has the adjust counter, both its CGA and its Hercules
+  device use it, and both place the picture relative to sync (read from the
+  source at the pinned commit; not run).
+- **Costs:** the whole picture, edges included, moves by up to 3 lines on
+  Hercules and 1 on CGA, so the top and bottom edges wobble while scrolling,
+  and the refresh period changes by under 1%.
+- **Risks:** Hercules clones with integrated chipsets may ignore R5, and no
+  real monitor has been tried.
+- **Standing:** an enhancement behind a setting. Section 5.2 must be good
+  without it. Probe P2 and a field run decide whether it ships on by default.
+
+## 6. The frame
+
+### 6.1 Pacing
+
+- The loop is paced by retrace and holds **one divisor**: half the refresh
+  rate, so 35, 30 and 25 fps. It never alternates between divisors.
+- **Physics steps are locked to the refresh**, a fixed number per displayed
+  frame, never caught up from a clock. Bonanza stepped from PIT sub-ticks, so
+  frames carried one step or two, and the planned interpolation was never
+  built.
+- Each card's step constants (gravity, flipper speed, limits) are scaled to its
+  step length by the build tool. **Consequence:** trajectories differ slightly
+  between cards. Replays, demos and the host model are per card.
+- A frame that runs long slows the game for that frame. It does not skip.
+
+### 6.2 Budget
+
+One refresh is 68.1k clk on VGA, 79.6k on CGA and 94.0k on Hercules, so a
+paced frame is about 136k, 159k and 188k.
+
+What Bonanza's play frame cost on CGA, running at the refresh rate
+[measured: Bonanza plan, MILL and PEAK]:
+
+| part | clk a frame |
+|---|---|
+| physics step with its callees | about 10k |
+| sound | 3.5k (speaker 3.3k average, 13.4k worst; AdLib 6.4k average, 29.9k worst) |
+| prop walk | 1.8-2.6k |
+| camera | 1.8k |
+| compose and box writes | 15-18k, then 8-9k |
+| entering rows | about 6.3k a row pair |
+| idle left in one refresh | about 32k |
+
+So Bonanza had about 32k of one refresh left over with one ball and its props.
+That is the honest starting point for the owner's doubt about a refresh-rate
+ball.
+
+Floppy Flipper's frame, at half refresh [estimate, every row]:
+
+| part | VGA | CGA | notes |
+|---|---|---|---|
+| physics, 2-4 steps | 4-8k | 4-8k | a point against a map (section 8) must come in far under Bonanza's 10k a step |
+| ball erase and draw | 10-17k | 12-20k | low end pre-rendered frames, high end live texture (section 7.3) |
+| camera and entering rows | 1k | 4-12k | |
+| flippers, both changing pose | 11k | 18k | must-draw |
+| palette writes | 2-5k | none | |
+| sound | 3.5-6.5k | 3.5-6.5k | |
+| keys, loop, clock | 3k | 3k | |
+| **subtotal** | **35-52k** | **45-68k** | |
+| left for props and the display | 85-100k | 90-115k | of 136k / 159k |
+
+### 6.3 The ball-at-refresh gate
+
+Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half
+rate would halve the distance the ball jumps between images. It is adopted
+**only if** probe P7 shows the worst frame fits: both flippers changing pose,
+a bumper firing, a display clip running and a camera move, all in one frame,
+measured on MartyPC with the instruments off. Otherwise the game ships at half
+refresh on every card, which is the plan of record.
+
+## 7. The ball
+
+### 7.1 What went wrong in Bonanza
+
+Temporal aliasing, found four separate times. The ball's texture repeats every
+8 pixels in both axes, and the frame is a pure function of position. From its
+contract: *"a period of 8 cannot show a forward roll of 4 or more a frame."*
+A step of 6 reads as 2 backwards. Every fix either slowed the ball (capped at
+2 pixels a frame, a quarter period) or capped the displayed spin so the ball
+slid. The one structural cure it named, a period of 16, was priced and not
+built. Uneven steps per frame and a camera stepping 0,1,0,1 supplied the
+stutter.
+
+### 7.2 Rules for this ball
+
+1. **The pattern's period is the ball's circumference**, about 50 pixels for a
+   16-pixel ball, not 8. Roll then reads correctly up to a quarter period, about
+   12 pixels a frame: roughly 360-440 pixels a second at half refresh
+   [estimate], against Bonanza's 60.
+2. **Above that, blur frames.** Pre-smeared frames chosen by direction only.
+   They carry no phase, so they cannot alias. Hysteresis separates the two
+   regimes.
+3. **Judge pixels, not frame numbers.** Bonanza twice shipped a fix whose
+   frame index was right and whose pixels were wrong. The check is a strip of
+   consecutive frames, looked at.
+4. **Even steps, one divisor, a camera that moves in constant amounts**
+   (sections 5 and 6).
+5. **No second box.** A speed streak lives inside the ball's own box, as
+   elongated blur frames in a slightly larger box, not as a ghost.
+
+### 7.3 The candidates, to be prototyped and priced (probe P4)
+
+| | what it is | orientation state | cost a draw [estimate] | memory [estimate] |
+|---|---|---|---|---|
+| A. pole frames | pre-rendered sphere whose pattern is symmetric about one axis: ringed planet, bands, polar cap, two-tone | a pole direction | about 5k VGA | 100-130 frames, about 32KB on VGA |
+| B. live texture | a map scrolled through a sphere-shaped lookup, computed per pixel each frame | a two-axis offset | about 12k VGA, more on CGA | one map and a lookup, a few KB |
+| C. texture phases | B, pre-rendered at about 256 offsets | a two-axis offset | about 5k VGA | about 51KB on VGA |
+
+- **A globe of Earth needs B or C.** Continents are not symmetric about an
+  axis, so A cannot show them.
+- B and C wrap the map like a torus. It reads as a rolling globe, but the poles
+  are not geometrically right; a true sphere needs per-pixel rotation maths
+  that is far outside the budget.
+- C advances the pattern in steps of about 3 pixels of travel, which may tick
+  at slow speeds. Only looking will tell.
+- On Hercules at native size a ball is about 650 pixels, which rules out B
+  there. Hercules takes A or C, or B at half horizontal resolution.
+- Frames can no longer be locked to their x-shift the way Bonanza's were
+  (frame and shift both came from position). CGA and Hercules need a shift at
+  draw time or frames stored per shift; P4 prices both.
+- Each table may name its ball skin; a chrome ball with a fixed highlight is
+  the cheapest skin and cannot alias at all.
+
+### 7.4 Drawing
+
+- **VGA:** save-under. Copy the ball's box to spare VRAM with the latches
+  before drawing; copy it back to erase. The disc's outline is the same in
+  every frame, so the draw is fixed runs per plane with no mask test.
+- **CGA and Hercules:** Bonanza's way. Refill the box in RAM from the table
+  image, compose the ball, and write the box once. No read-back from VRAM.
+- **A prop changing under the ball** restores, commits the prop, saves and
+  redraws. On VGA most lamp changes are palette writes and never reach this
+  path.
+- **Over and under:** ramps and tunnels cover the ball with flat masks keyed by
+  the ball's layer. Top-down pinball needs few of them; Bonanza's isometric
+  courses spent about 31% of a packed course on occluders.
+
+## 8. Physics
+
+- **The ball is a point.** The build tool grows every wall outward by the
+  ball's radius, so the guest tests one point against a map: one byte per
+  cell, zero for free, otherwise a normal index and a material. A step that
+  hits nothing is one lookup.
+- **Sub-steps** keep a step's travel under the wall thickness, which is what
+  removes tunnelling without a speed cap.
+- **Layers:** a ramp is a second, sparse map plus a layer flag on the ball,
+  switched at authored entry and exit gates.
+- **Flippers are analytic:** a rotating capsule, tested only when the ball is
+  in the flipper's box, with a swept test across the pose change and the
+  surface's velocity given to the ball. This is the part that decides whether
+  it feels like pinball, so it is modelled on the host before any assembly.
+- **Kickers** (bumpers, slingshots, kickbacks) are impulses along a stored
+  normal. **Fields** (gravity well, magnets, slow zone) are per-step forces
+  inside a rectangle.
+- **Deterministic:** one input byte a step. That gives a host model in Python
+  tested step for step against the guest, self-playing demos, and a check that
+  every shot on a table can be reached.
+- Cell size (2 or 4 pixels) is a host-model question, settled before the
+  prototype. At 2 pixels a 320x600 table is 48KB of map.
+
+## 9. Colour and art
+
+### 9.1 The rule
+
+The 256-colour VGA table is the game. CGA and Hercules are reductions made on
+the host at build time. Regulus Run's version of the rule: colour added later
+ends up as four colours and a few add-ons.
+
+### 9.2 The palette map
+
+| indices | use |
+|---|---|
+| 0-63 | table art. Rewritten as a set for moods: dim, flash, lights-out, fades, alarm tint |
+| 64-79 | the ball, so skins and glow are palette changes |
+| 80-95 | LED display shades |
+| 96-255 | allocated per table by the build tool: lamps, colour cycles, palette-posed props |
+
+The exact split is settled in the concept phase from Event Horizon's lamp and
+cycle counts, and pinned in the contract.
+
+### 9.3 Palette animation
+
+**A palette change costs per colour changed. It does not depend on how many
+pixels use that colour, where on the table they are, or whether they are on
+screen.** A gradient flowing through one bumper and a chase of stars across the
+whole table cost the same if they cycle the same number of colours.
+
+- About 100 clk a colour [estimate]. Writes go in vertical blanking, because
+  some cards sparkle when the DAC is written during display; blanking at 70 Hz
+  is about 1.5 ms, room for about 70 colours a refresh [estimate]. Probe P3
+  measures both.
+- A **palette wheel** schedules them: each cycle has a step period, the build
+  tool staggers the cycles, and it rejects a table whose worst frame exceeds
+  the budget.
+
+| kind | example | cost |
+|---|---|---|
+| lamp | an insert that is off, dim or lit | 1-2 colours per change |
+| cycle | a chase string, a marquee, the accretion disk's swirl, a gradient flowing through a bumper or along an arrow | its length in colours, per step |
+| mood | lights-out, a flash, a fade between attract and play | up to 64 colours, spread over frames if need be |
+| palette pose | a drop target or gate flap drawn as overlapping poses in separate colours | a few colours per change; flat-coloured parts over flat ground only |
+
+**The ambient tier** (the owner's addition): cycles that make the table feel
+alive but carry no rule - flowing gradients, table-wide star chasers,
+breathing glows. On VGA they are nearly free. On CGA and Hercules each would
+be a pixel redraw, so they are the wheel's lowest class there: drawn from
+leftover idle time, at a lower rate, in fewer poses, or authored static. A
+cycle's step must stay under a quarter of its length per displayed step, the
+same aliasing rule as the ball, and the build tool checks it.
+
+**Not possible by palette:** flippers, the ball and the display's dots. Those
+are pixels on every card.
+
+### 9.4 Master art and reductions
+
+- **The master** is a painting at twice the VGA size (640x1200 for a standard
+  table), in two renders: all lamps off, and all lamps lit. The build tool
+  diffs them to find each lamp's pixels.
+- **VGA:** reduce to 320x600 and quantise to the 64 table colours; assign lamp
+  and cycle pixels their own indices.
+- **CGA:** each of the 64 table colours belongs to a material group. The
+  group's hue pair and dither pattern are pinned by hand; the level within the
+  group follows luminance. Regulus found that a fully automatic search maps
+  every dark colour to the same black and white dither. The palette and
+  background colour are chosen per table.
+- **Hercules:** reduce from the master at Hercules resolution; pattern from
+  luminance, with hand-chosen textures for materials whose identity is hue.
+- **Lamps on CGA and Hercules** are two or three small poses cut from the lit
+  and unlit renders.
+- **Artwork is source** (the wave workflow's rule): the selected image and its
+  exact prompt are kept in the tree, and a deterministic host converter makes
+  every runtime asset. No generation service is in `make` or on the guest.
+
+## 10. The wheel and the props
+
+### 10.1 The model
+
+Bonanza's lane, generalised: a rectangle of the background model with N
+poses. A commit writes the pose into the model and onto the glass.
+
+| class | meaning | examples |
+|---|---|---|
+| MUST | changes a collision; drawn the frame it happens | flippers, drop targets, gates, posts |
+| FAST | a reaction the player is watching | bumper flash, slingshot kick, spinner |
+| SLOW | scheduled from idle time | lamp chases on CGA and Hercules, the display |
+| AMBIENT | best effort | section 9.3's extras on CGA and Hercules |
+
+- A free-running pose is a function of the step clock, so a late lane is late,
+  never slow.
+- An off-screen lane updates its state only. On CGA and Hercules its pose is
+  written into the RAM image before its rows enter the view.
+- Commit cost is calibrated at launch and a commit starts only if it will
+  finish before retrace, as in Bonanza. Its measured figures: a 24x24 commit
+  8.9k clk on CGA, the walk 1.8-2.6k a frame [measured: Bonanza].
+
+### 10.2 The catalogue
+
+Every prop below is plausible within the model. "Palette" means VGA draws it
+with no pixel work.
+
+| prop | collides | VGA | CGA / Hercules | class |
+|---|---|---|---|---|
+| flipper (and a third, upper flipper) | swept capsule | 5-6 poses from the sheet | poses | MUST |
+| plunger, with skill shot | launch | poses | poses | MUST |
+| pop bumper | circle kick | palette flash, cap in 2 poses | 2 poses | FAST |
+| slingshot | segment kick | 2 poses | 2 poses | FAST |
+| kickback, ball saver | kick | palette lamp | 2 poses | FAST |
+| stand-up target | wall, scores | palette lamp | 2 poses | FAST |
+| drop-target bank (letter cards) | wall until down | palette pose, or 2-3 poses | 2-3 poses | MUST |
+| bash toy with damage stages | wall | 3-4 poses | 3-4 poses | MUST |
+| rollover lane, with lane change | none | palette lamp | 2 poses | SLOW |
+| inlane and outlane switches, star rollovers | none | palette lamp | 2 poses | SLOW |
+| spinner | none | palette pose or 4 poses, blur pose at speed | 4 poses | FAST |
+| one-way gate, diverter, up-down post | map patch | 2 poses | 2 poses | MUST |
+| saucer, scoop, kick-out hole | capture, hold, eject | lamp | lamp | MUST |
+| subway (hidden passage) | ball vanishes, travels on a timer, reappears | lamps along the route | lamps | MUST |
+| ball lock | capture | static ball sprites | static | MUST |
+| ramp and wire rail | second layer | art, over-masks | art, over-masks | none |
+| magnet, gravity well, slow zone | force field | palette cycle | 2 poses or static | AMBIENT |
+| turntable | adds sideways speed | palette cycle or 4 poses | 2-4 poses | SLOW |
+| orbiting moon on a fixed path | circle kick at authored positions | a few positions from the sheet | fewer positions | FAST |
+| insert lamps, arrows, bonus ladder | none | palette | 2 poses | SLOW |
+| chase strings, marquee, star chasers | none | palette cycle | few poses or static | AMBIENT |
+| flashers, lights-out, general lighting | none | palette mood | border flash or nothing | AMBIENT |
+
+Multiball is not planned. Locked and reserve balls are static sprites.
+
+## 11. The LED display
+
+- **64x32 dots**, two per table. One dot is 4 pixels wide, which is exactly
+  one byte on both VGA (one address across four planes) and CGA (four 2-bit
+  pixels), so the display is 256 pixels wide on both and shares its geometry.
+  Dot height (2 or 3 lines, and whether a dark line separates rows) is chosen
+  from mock-ups in the concept phase.
+- **Placement** is per table. Putting the two at about one quarter and three
+  quarters of the table's height keeps part of one in view almost always;
+  the top and bottom edges leave a middle band with neither.
+- **It is part of the table**, so scrolling it is free. A ball crossing it
+  uses the same path as a ball crossing a lamp.
+- **One logical stream for every card:** frames are 2 bits a dot, decoded into
+  a 512-byte RAM canvas, then expanded by each card's dot writer. On VGA the
+  shades are palette entries, so a 16-level or coloured display costs nothing
+  more. On the 1-bit card, brightness becomes dot size.
+- **Only the display in view is drawn.** The other one is repainted in full
+  from the canvas as its rows approach the view, spread over a few frames.
+- **Scenes are scripts**, as on a real machine: text, score, small cels moved
+  by the script, wipes and scrollers cost code rather than data. Video clips
+  are the exception, a handful per table at about 4-5KB each [estimate],
+  10-15 frames a second.
+- **The encoder enforces the budget:** it rejects a clip or scene whose worst
+  frame changes more dots than the per-frame allowance. A full repaint is
+  4,096 byte writes, about 60-80k clk [estimate], so the allowance matters.
+- The Video Player's `vd_native` takes a surface segment and an origin and has
+  no fullscreen dependency; it is the candidate decoder, with a new small
+  layout in `tools/os88vid.py`. At this size raw or simply packed frames may
+  beat its fixed 1,214 clk per frame [measured: video plan]; P6 decides.
+- **Video mode:** a mini-game played on the display while the ball is held.
+  With no ball to draw it is nearly free.
+
+## 12. Sound
+
+- PC speaker effects through `OSAPI_SND_TONE` (SPEC.md 34.3), with priorities.
+- AdLib music and effects through `SOUND.DRV` when present. Regulus plays
+  music in combat for 1.6-9.2% of the machine [measured: REGULUS-SPEC 14.6].
+- Sound Blaster one-shot clips through `apps/os88sbmix.inc` (SPEC.md 143.4)
+  are a later option, priced before adoption.
+- Bonanza's sequencer is the starting point; it already has a `pinball.bmu`.
+
+## 13. Parts, segments and memory
+
+### 13.1 The shape
+
+| part | holds | lifetime |
+|---|---|---|
+| spine (primary segment) | identity, the window and its callbacks, the bracket, the loop driver, every `OSAPI_*` call | always |
+| shell | the windowed menus: table select, settings, scores | window only |
+| engine | physics, camera, wheel, ball, display, sound sequencer | play |
+| video, one of three | the card's row stream, box, prop commit, dot writer, palette | play |
+| load | table unpack, VRAM upload, ball generation | dropped after loading |
+| rules, from the table file | the table's modes and scoring, as hooks | play |
+| data segments | table image (CGA, Hercules), collision map, ball frames, prop sheet, display canvas and scenes, music | play |
+
+### 13.2 Rules from day one
+
+These are Regulus Run's lessons, each of which it learned by retrofit
+(`docs/REGULUS-SPEC.md` sections 2, 3 and 7):
+
+1. **Derive segment sizes; never budget them by hand.** Regulus re-tuned
+   hand-kept slots upward four times.
+2. **Watch at 40KB, fail at the real 64KB,** so a split is planned rather than
+   forced.
+3. **Split by subject, never through shared code.** Regulus split one module
+   in three because it was full, raised its memory doing it, and merged it
+   back.
+4. **A module may call any module resident whenever it runs,** through links
+   the spine writes. "Modules never call each other" cost Regulus about 15KB
+   of duplicated source.
+5. **Ratchet duplicated code from the first commit,** with a tool and a
+   per-file allowance.
+6. **Pool per-card needs:** size shared blocks to the worst machine, not the
+   sum of the worst pieces.
+7. **Price crossings:** a far call is about 280 clk; budget them per frame and
+   allow none inside a loop.
+8. **One ABI number** for the module header, the table file and the rules
+   hooks, checked at load.
+9. **A fetch inside the bracket is silent** (`OP_HUSH`, SPEC.md 20.12.9.7), or
+   a refusal toast draws into the game's framebuffer.
+10. **Identity stays in the primary segment** (SPEC.md 20.12): the entry proc,
+    window, callbacks and worker.
+11. **Declare the region movable** where the window exists, or register the
+    reason (SPEC.md 66).
+12. **No self-modifying or compiled-sprite code.** It cannot run on kern_mega.
+
+### 13.3 Memory [estimate]
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| table image in RAM | none after upload | 48KB | about 94KB (over one segment; rows never straddle 64KB) |
+| collision map | 12-48KB | 12-48KB | 12-48KB |
+| ball frames | up to 51KB | up to 16KB | up to 30KB |
+| engine, video, rules, canvas, music | about 80KB | about 80KB | about 80KB |
+
+The design target is the 640KB machine. The floor is measured once the first
+table loads, and stated in the contract.
+
+## 14. The table file
+
+- **One sidecar file per table**, with an ABI number and a directory of
+  chunks: header, collision map and layers, prop list, camera framings,
+  rules module, one art kit per card, display scenes and clips, music.
+- A machine reads only its own card's kit. Chunks are laid out so a load is
+  few, contiguous reads (an `int 13h` call is about 400 ms on the XT whatever
+  it moves).
+- **Rules are code**, in the shape of Bonanza's families: a small far-called
+  module with hooks (reset, switch hit, step, timer, display event). The
+  engine owns physics, drawing and scheduling; a table owns only its rules.
+- **Size [estimate]:** about 100-140KB a table for all three cards. A 360KB
+  disk is 354 clusters, so the 360KB set is several disks (engine plus one
+  table, then two tables a disk) and a 1.44MB disk can hold everything.
+  Tables load between games, so a swap never interrupts play.
+- Settings and per-table high scores go in `SYSTEM\APPDATA` through
+  `apps/os88data.inc`, tolerating a missing folder.
+- How the disks are named, built and listed (`$(SHIPIMGS)`, the installer, all
+  four geometries) is decided when the first table plays, not now.
+
+## 15. The shell
+
+- **The window** (Clear Skies and Wire Arena are the patterns): an attract
+  picture, a table list with each table's picture and best score, and an
+  operator page - balls per game, difficulty, tilt sensitivity, flipper keys,
+  sound device, camera and fine-scroll options, ball skin. Standard controls,
+  redrawn only where changed, with a face for the 1-bit cards. An About
+  handler from the start.
+- **Fullscreen attract:** the camera flies over the table with a lamp show and
+  the display cycling scores and titles, then a self-playing demo from the
+  deterministic physics. Hardware scrolling makes the flyover nearly free.
+- **Controls:** both Shift keys as flippers through `OSAPI_KEY_MAP`
+  (SPEC.md 9.7.3), with alternatives for keyboards that send fake shifts;
+  plunger; nudge left, right and up, with tilt warnings on the display.
+  The joystick (SPEC.md 137) is optional: one read is 1.5-2.9 ms with
+  interrupts off, so it is polled rarely or left out.
+- Up to four players in turn, which costs rules and nothing else.
+
+## 16. The tables
+
+### 16.1 Event Horizon
+
+An original deep-space table built around a black hole.
+
+- **Centre:** the hole itself, a capture with a gravity well around it. Its
+  accretion disk swirls by palette cycle.
+- **Shots:** an orbit loop around the disk, a ramp slingshotting behind the
+  hole, a wormhole subway joining the top and bottom of the table, a
+  drop-target bank spelling a word, a bank of bumpers as a star cluster, a
+  moon on a fixed orbit.
+- **Modes (candidates):** a time-dilation zone where the ball slows; gravity
+  drawn toward the hole instead of down the table; lights-out, where only
+  lit lamps show (a palette mood); a final mode for completing the rest.
+- **Display:** a handful of clips (capture, jackpot, the final mode), scripted
+  scenes for everything else, and a dodge-the-debris video mode.
+
+### 16.2 The others
+
+Four more, chosen in the concept phase from one-paragraph pitches. Starting
+candidates: a retro computing table (drives as spinners, a disk-swap lock - it
+suits the name), a clockwork table (turntables and gears), a deep-sea station,
+a carnival midway, a haunted night shift.
+
+### 16.3 The pipeline
+
+| tool | does |
+|---|---|
+| table compiler | master art, lit render, collision and layer masks and a prop list in; a table file out; rejects a table over any budget |
+| physics model | the reference simulation; plays a table, proves every shot reachable, records demos |
+| art converter | the three reductions, deterministic |
+| display encoder | scenes and clips, with the per-frame change budget |
+| ball generator | the frame sets for section 7.3's chosen candidate |
+
+## 17. Other ideas, parked
+
+- A **browser sketch** of a table: the concept art, the collision mask and the
+  flipper model, playable in a page, so layout and feel are argued over before
+  any assembly exists. It is the cheapest thing that answers "is this table
+  fun", and nothing in the guest depends on it.
+- An inspect mode: scroll freely over a table with its props labelled. Also a
+  development tool.
+- Ball skins chosen per table or unlocked by score.
+- Score attack over the serial link, long after everything else.
+
+## 18. Risks, and the probes that retire them
+
+| | question | how |
+|---|---|---|
+| P1 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | a mode set and a scrolling picture |
+| P2 | does R5 move the picture on CGA and Hercules, and how does it look? | MartyPC first, then a field run |
+| P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | a counted loop; sparkle needs real cards |
+| P4 | what do ball candidates A, B and C cost on each card, and how do they LOOK at speed? | cost by cycle count, look by frame strips |
+| P5 | what does a row stream and a ball box cost from a flat RAM image on CGA and Hercules? | Hercules ring wrap is covered by no existing test |
+| P6 | what does the display cost: full repaint, typical scene, and which decoder? | counted |
+| P7 | does the worst frame fit at the refresh rate? (section 6.3) | the gate for a refresh-rate ball |
+| P8 | does a Hercules table image over 64KB stream cleanly? | with P5 |
+| P9 | do both Shift keys read cleanly through `OSAPI_KEY_MAP`, on an enhanced keyboard too? | a key probe |
+
+Standing risks no probe retires:
+
+- **The flipper model** decides the game. It is settled on the host model
+  before the prototype.
+- **Art volume.** Five tables, each with a master, a lit render and three
+  reductions with hand-pinned groups, is more work than the code.
+- **Estimates run generous.** Every design choice above that depends on one is
+  held until its probe reports.
+- **Real hardware.** Bonanza's VGA arm never ran on a real card. Field runs
+  follow `docs/FIELD-MACHINES.md`.
+
+## 19. Phases and stories
+
+A story is ticked only when it works and its check has been run.
+
+### Phase A - on paper: concept art and table planning
+
+Settle here what a prototype would otherwise settle by accident.
+
+- [ ] A1. Event Horizon design brief: shot map, rules and modes, prop list with
+  positions, camera framings, lamp and cycle list, display scene list.
+- [ ] A2. Concept art for Event Horizon: master painting (prompt kept), a lit
+  render, and mock-ups of the three reductions at real resolution, including
+  the ball and the display at each candidate dot height.
+- [ ] A3. The palette map filled in from A1's counts (section 9.2).
+- [ ] A4. Sizes pinned: table height, ball diameter per card, the Hercules
+  horizontal factor, display placement.
+- [ ] A5. The physics model on the host, with the flipper, and the map cell
+  size chosen from it.
+- [ ] A6. The contract drafted: `docs/FLIPPER-SPEC.md`, outside SPEC.md on the
+  Regulus precedent - coordinates, the table file, the rules hooks, the module
+  header, the prop catalogue's verbs.
+- [ ] A7. One-paragraph pitches for the other tables, and a choice.
+- [ ] A8. Optional: the browser sketch (section 17).
+
+### Phase B - probes
+
+- [ ] P1 to P9 (section 18), each a small throwaway package under `tests/`,
+  reported with its figures in a dated file under `docs/reports/`.
+- [ ] The decisions they make: fine scroll default, ball candidate, display
+  decoder, refresh-rate ball or not.
+
+### Phase C - the prototype
+
+- [ ] One test table of a screen and a half, all three cards: scrolling,
+  camera, ball, both flippers, one of each prop class, one display, one
+  palette cycle. Its purpose is to confirm section 6.2's budget with real
+  code, not to find the design.
+
+### Waves
+
+- [ ] W1. Foundation: spine, window, bracket, table loader, a static table
+  scrolling on all three cards, kern_mega included.
+- [ ] W2. Ball, physics and flippers.
+- [ ] W3. The wheel and the prop catalogue; the palette wheel.
+- [ ] W4. The display: scenes, clips, video mode.
+- [ ] W5. Rules and scoring; Event Horizon complete.
+- [ ] W6. Sound and music.
+- [ ] W7. The shell: attract, table select, operator settings, scores.
+- [ ] W8. The remaining tables.
+- [ ] Final pass: the deduplicated soak union once, `test-full` once, every
+  supported card and sound configuration, kern_mega's rows beside kern_big's,
+  and cleanup checked.
+
+Each wave verifies on the host and by looking, names the `tests/suite.py` rows
+that cover it, and leaves the emulator rows for the final pass, as CLAUDE.md's
+Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
+
+## 20. Open questions
+
+1. **EGA:** refuse it, or give it an arm that can be tested only on 86Box?
+2. **Hercules width:** a centred 640-pixel field (factor 2, simpler sprites) or
+   all 720 (factor 2.25)?
+3. **Display placement** on Event Horizon: on the playfield at a quarter and
+   three quarters, or at the top and bottom edges?
+4. **The browser sketch:** wanted, or straight to the guest prototype?
+5. **The other four tables:** which pitches go forward.
+
+## 21. Sources
+
+- Bounce Bonanza, on `bounce-bonanza`: `apps/bonanza/`, section 148 of its
+  SPEC.md, `docs/plans/BOUNCE-BONANZA-PLAN.md`, `-DIARY.md`, `-VGA.md`,
+  `-PROPS.md`, `-OCCLUSION.md`.
+- Regulus Run: `docs/REGULUS-SPEC.md`, `docs/HOW-REGULUS-WAS-BUILT.md`,
+  `docs/plans/REGULUS-PLAN.md`, `tools/rrtables.py`.
+- SPEC.md 53 (fullscreen), 9.7.3 (keys), 20.12 (parts), 19.9.1 (application
+  data), 34 (sound), 98 (video), 101.1 and 102.1 (scrolling games).
+- MartyPC at the commit pinned in `tools/martypc/UPSTREAM`:
+  `crates/marty_core/src/devices/mc6845.rs` and the CGA and MDA devices.
