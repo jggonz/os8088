@@ -230,6 +230,9 @@ LZ_F_PSI    equ 16              ; ABOVE it, pushed at the entry before the
 %endif
 %else
 LZ_F_REMH   equ 12              ; bits
+%ifdef FPG_FEEDS
+LZ_F_PSI    equ 14              ; ABOVE the seven words, as above
+%endif
 %endif
 
 LZ_CHK      equ 0x8000          ; the checkpoint while the tail is further:

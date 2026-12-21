@@ -10,7 +10,7 @@ plays full screen on a Hercules, CGA, EGA or VGA display.
 ## Starting Regulus Run
 
 Regulus Run has a disk of its own, and is in the `REGULUS` folder of the
-everything disks. Double-click `REGULUS.O88`. Its window shows a picture of the game: press Enter, click the
+live media. Double-click `REGULUS.O88`. Its window shows a picture of the game: press Enter, click the
 picture, or choose **Fly** on the **Game** menu to take the game full
 screen.
 

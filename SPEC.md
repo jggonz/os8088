@@ -20428,7 +20428,11 @@ keys. Codes 77h-79h are the PC1's buttons, so a fixed 77h-79h filter on an
 Amstrad would eat both fire buttons and one direction. `KBM_SCAN` therefore
 reads the FIRST of its three consecutive codes from the driver's image, at
 offset `KBM_P1EAT` (32, the byte after the driver header). `pc1mouse.asm`
-defines that offset as `P1_EATOFF` and asserts its position. The byte is 77h
+defines that offset as `P1_EATOFF` and asserts its position. The kernel reads
+the byte only while the row's `DRVR_ENT` is set: `drv_load` arms `DRVR_SEG`
+when it claims, before the read fills the claim, and `drv_check` sets
+`DRVR_ENT` after it. `drv_release` clears `DRVR_ENT` before `DRVR_SEG`, so a
+reload cannot pair a stale entry with an unread claim. The byte is 77h
 as shipped, and Amstrad attach rewrites it to 7Dh, so the kernel eats
 7Dh-7Fh there (7Fh is unused). The test masks bit 7 first, so it eats a
 button's release with its press on both machines. On the PC1 the BIOS never

@@ -2373,12 +2373,18 @@ cp_setdown:
 cp_ctlgroup:
     push ax
     push si
+%ifdef KERN_BIG
+    push bx                     ; a CPBTN painter hands BX back as its fields'
+%endif                          ; address, and cp_setdown's BL is read after
     mov al, [cp_sel]
     cmp al, CP_ITEMS
     jae .out                    ; a DRIVER's page (SPEC.md 31.9) draws its own
     call cp_entry
     call [cs:si + cp_items + CP_I_CTLS]
 .out:
+%ifdef KERN_BIG
+    pop bx
+%endif
     pop si
     pop ax
 cp_ret:
@@ -3802,7 +3808,8 @@ cp_bemit:
 ; painters spelt out (25 bytes each). It is the painter's LAST instruction:
 ; cp_btni never returns to it - it pops the address of the fields, banks
 ; the painter's caller's registers and ends in cp_btfill's kretm_bp, which
-; returns to that caller. Same registers into cp_btfill as the spelt-out
+; returns to that caller - with BX = the fields' address, not the caller's
+; (cp_ctlgroup banks it). Same registers into cp_btfill as the spelt-out
 ; form: BX = os88ui_krect, SI = the staged label, AL = the id (AH is
 ; nobody's: os88ui_kbtn's kernel arm takes BX, SI and DI)
 ; It sits ABOVE cp_krecti on purpose: cp_krectb FALLS INTO cp_krect, and
@@ -8731,7 +8738,8 @@ cp_drv_boxes:
 %ifdef KERN_BIG
 ; -----------------------------------------------------------------------------
 ; cp_drv_pbtn - the heading row's button: 'Ports' on the list, 'Back' on the
-; view. in: DI = pane left, BP = pane top. Registers preserved
+; view. in: DI = pane left, BP = pane top. Registers preserved but BX (a
+; CPBTN painter's: cp_btni's fields' address)
 ; -----------------------------------------------------------------------------
 cp_drv_pbtn:
     cmp byte [cp_dview], 0
@@ -8762,7 +8770,8 @@ cp_drv_pbtn:
 cp_drv_ctl1:
     cmp al, CP_DIDPORT
     je cp_drv_pbtn              ; the Ports / Back button above the rows: its
-                                ; painter keeps every register itself
+                                ; painter keeps every register but BX, which
+                                ; cp_ctlgroup banks
     push ax
     or al, al
     jz .out                     ; nothing was down, or nothing is: the common

@@ -413,9 +413,9 @@ cp_bk_valid:
 cp_bk_drop:
     push ax
     push dx
-    xor ax, ax                  ; the word read and cleared in one (it is
-    CSDO xchg ax, [CSEG cp_bk_seg] ; 0 already when nothing is held)
-    xchg dx, ax                 ; DX = the claim, AX = 0: sc_m_mem frees DX
+    xor ax, ax                  ; AX = 0: sc_m_mem frees DX
+    cwd                         ; DX = 0, then the word read and cleared in
+    CSDO xchg dx, [CSEG cp_bk_seg] ; one (it is 0 already when nothing is held)
     or dx, dx
     jz .out
     call sc_m_mem

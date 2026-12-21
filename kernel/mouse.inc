@@ -2936,8 +2936,11 @@ KBM_P1EAT   equ 32              ; ...and WHICH three is the driver's to say:
     ; recorded the make/break state, so OSAPI_KEY_DOWN still sees the button.
     ; The shared kern_big scan body uses the `mem` form for both the XT port
     ; peek and the AT ROM hand-off; PC1 can only attach on the XT, but its path
-    ; still reaches this same expansion.
-    cmp word [pc1_row+DRVR_SEG], 0
+    ; still reaches this same expansion. The gate is DRVR_ENT, not DRVR_SEG:
+    ; drv_load arms SEG at the claim, before the read fills it, and the byte
+    ; read below is recycled heap until drv_check sets ENT (drv_release
+    ; clears ENT before SEG, so ENT set means SEG is the image)
+    cmp word [pc1_row+DRVR_ENT], 0
     je %%not_pc1
 %if KBM_PC1_M - KBM_PC1_L != 1 || KBM_PC1_R - KBM_PC1_M != 1
   %error "the PC1 button scans are one range test: KBM_PC1_L, _M, _R must be consecutive"

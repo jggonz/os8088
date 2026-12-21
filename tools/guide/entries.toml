@@ -1272,12 +1272,12 @@ title = "Regulus Run"
 kind = "program"
 summary = "A 3D space roguelite for the PC/XT: fly a small ship across a galaxy, system by system, to Regulus. Played full screen; Enter starts it, and F1 in flight opens the help pages."
 short = "3D space roguelite"
-needs = "Its own disk, or the REGULUS folder of the everything disks; kern_big or kern_mega and 640KB of memory; a Hercules, CGA, EGA or VGA display"
+needs = "Its own disk, or the REGULUS folder of the live media; kern_big or kern_mega and 640KB of memory; a Hercules, CGA, EGA or VGA display"
 
 ["REGULUS/"]
 title = "Regulus Run"
 kind = "folder"
-summary = "The Regulus Run program, on the everything disks."
+summary = "The Regulus Run program, on the live media."
 short = "Regulus Run"
 
 ["VOLTCGA.O88"]

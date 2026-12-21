@@ -4522,6 +4522,10 @@ drv_release:
                                 ; memory next
 .novol:
     xor ax, ax                  ; ...and drv_call is disarmed the same way.
+    mov [bx+DRVR_ENT], ax       ; ENT FIRST: KBM_SCAN reads PC1MOUSE's image
+                                ; only while ENT is set, so it goes before
+                                ; SEG, and a reload cannot pair a stale ENT
+                                ; with a fresh claim it has not read yet
     mov [bx+DRVR_SEG], ax       ; The class byte AL was spent above, and two
     mov [bx+DRVR_PARA], ax        ; register stores beat two immediate ones by
                                 ; four bytes against the two the zero costs
