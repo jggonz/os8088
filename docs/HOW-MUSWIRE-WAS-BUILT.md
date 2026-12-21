@@ -424,6 +424,10 @@ have an FM chip, which nothing had asked about before.
 and a 30 KB toccata 6.0 s, both spent measuring the song's length with the
 desktop waiting. Neither was ever behind while playing.
 
+**On kern_mega** (86Box, a 286 with a Sound Blaster 2.0) the whole gate passes
+in 364 s, the FM chip and the bare speaker both. The song is an `OSAPI_MEM_HUGE`
+selector there and the sequencer reads it through the same word.
+
 | Hercules | CGA |
 |---|---|
 | ![Music Wire playing a MIDI file on Hercules](muswire/shots/herc-midi.png) | ![Music Wire playing a MIDI file on CGA](muswire/shots/cga-midi.png) |

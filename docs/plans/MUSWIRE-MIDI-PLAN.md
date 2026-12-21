@@ -28,7 +28,8 @@ can we store them cheaply in our own Cloudflare store instead of proxying?
   `build/midirack.bin` compared byte for byte, `os88midi.py check`.
 - [x] **3. Play.** Choose a MIDI shelf, press Play, and hear it while the
   desktop stays usable: pause, resume, next, previous, the end. *Checked:*
-  `tests/muswire.py` step 16, on an FM chip and on a machine with no card.
+  `tests/muswire.py` step 16, on an FM chip and on a machine with no card, on
+  kern_big (QEMU) and kern_mega (86Box).
 - [x] **4. Credit.** The strip names the licence and whoever typeset the piece.
   *Checked:* screenshots on VGA, EGA, Hercules and CGA.
 - [x] **5. Speed.** A 4.77 MHz 5150 plays the densest usual pieces on time.
