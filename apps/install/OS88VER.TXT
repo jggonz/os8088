@@ -1,5 +1,5 @@
-20261218
-* Duke Nukem 3D on 386 and later
-* WordPerfect and SkiFree on WIN16
-* Desk Calculator, Mixer and CD apps
-* Settings backup to a floppy disk
+20261220
+* Regulus Run, a 3D space game for XTs
+* Volt Rally, and VoxelCopter on 386+
+* Music Wire finds and plays MOD music
+* Amstrad PC1512 and PC1640 mouse
