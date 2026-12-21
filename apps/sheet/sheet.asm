@@ -650,6 +650,18 @@ SH_PSTK_MAX  equ 512 - SH_PSTK_TAIL - SH_PSTK_IRQ - SH_PSTK_ANCH
                                       ; (81.3): the deepest three-call case
                                       ; has 10 bytes to spare at the deepest
                                       ; paint there is, on kern_mega
+SH_PSTK_PAINT equ 160                ; ...and the anchor is only 44 down when
+SH_PSTK_LIFT equ SH_PSTK_PAINT - SH_PSTK_ANCH
+                                      ; ui_task dispatched the entry proc. An
+                                      ; OSAPI_PKG_START launch (DOS's prompt,
+                                      ; a desktop shortcut, Sticky Apps) runs
+                                      ; it inside the caller's callback, deep,
+                                      ; and a fresh evaluation then raises the
+                                      ; anchor. A raised anchor is taken as a
+                                      ; ui_task paint's first, 160 down on
+                                      ; kern_mega ([sh_pstkup]), and both
+                                      ; checks refuse 116 bytes sooner: no
+                                      ; check below 292 on either route
 
 ; --- stage 1.6: per-cell text formatting -----------------------------------
 ; Packed into the cell record's byte at +5 (previously unused padding, see
@@ -32723,12 +32735,17 @@ sh_eval_cell:
     cmp sp, [sh_pstk0]                ; it, so an error path that returned
     jbe .depthok                      ; early cannot leak a level into the
     mov [sh_pstk0], sp                ; next formula. A fresh evaluation ABOVE
-    jmp short .depthok                ; the anchor raises it (81.3)
+    mov byte [sh_pstkup], 1           ; the anchor raises it, and says the
+    jmp short .depthok                ; entry was not at the top (81.3)
 .nested:
     mov ax, [sh_pstk0]                ; 81.3: and a nested one is tested in
     sub ax, sp                        ; BYTES - a cold cell is 51 to 90 of
     jb .depthok                       ; them, and five SUMs deep ran task 0
-    cmp ax, SH_PSTK_MAX               ; into its canary inside SH_PNEST_MAX
+    cmp byte [sh_pstkup], 0           ; into its canary inside SH_PNEST_MAX;
+    je .nestb                         ; a raised anchor is a paint's, 116
+    add ax, SH_PSTK_LIFT              ; deeper than the entry's
+.nestb:
+    cmp ax, SH_PSTK_MAX
     jbe .depthok
     mov byte [sh_deeprf], 1           ; a DEPTH refusal: nothing stores (81.3)
     jmp short .toodeep
@@ -32892,7 +32909,7 @@ sh_eval_cell:
 ; out not to start a range. Comparisons are LEFT-ASSOCIATIVE, as Excel's are:
 ; =1<2<3 is (1<2)<3, TRUE against 3, and a logical is above every number -
 ; FALSE. They answer a LOGICAL (81.51) by Excel's ordering of types (81.53).
-; Preserves BX, CX and DX - CHOOSE counts in two of them across an argument.
+; Preserves BX, CX and DX - IF and CHOOSE keep state in them across one.
 sh_pcmp:
     call sh_pfactor
 sh_pcmpcont:
@@ -33266,7 +33283,11 @@ sh_pnest_enter:
     mov ax, [sh_pstk0]                ; the BYTES first: below the anchor
     sub ax, sp                        ; sh_eval_cell keeps, past SH_PSTK_MAX
     jb .room                          ; is past task 0's stack, whatever the
-    cmp ax, SH_PSTK_MAX               ; levels say
+    cmp byte [sh_pstkup], 0           ; levels say - SH_PSTK_LIFT sooner
+    je .bytes                         ; when that anchor is a paint's
+    add ax, SH_PSTK_LIFT
+.bytes:
+    cmp ax, SH_PSTK_MAX
     ja .stkfull
 .room:
     mov ax, [sh_pnest]
@@ -39901,7 +39922,7 @@ sh_pif:
     cmp byte [si], ','
     jne .bad
     inc si
-    mov al, [sh_evalerr]              ; banked across the then-parse, and
+    mov cx, [sh_evalerr]              ; banked across the then-parse, and
     mov ah, [sh_macro_exec]           ; restored if then was NOT chosen - and
     push ax                           ; the branch the condition did NOT pick
     or bx, bx                         ; runs no MACRO command (81.63): parsed,
@@ -39913,8 +39934,8 @@ sh_pif:
     mov [sh_macro_exec], ah
     or bx, bx
     jnz .thenkept
-    mov [sh_evalerr], al
-.thenkept:
+    mov [sh_evalerr], cx              ; the WORD: a depth refusal (sh_deeprf,
+.thenkept:                            ; 81.3) in it is unraised too
     call sh_vpush                     ; the then-VALUE...
     mov al, [sh_curtype]              ; ...AND WHAT KIND OF VALUE IT IS, which
     mov ah, [sh_curaux]               ; sh_vpush does not carry. Without this
@@ -39926,7 +39947,7 @@ sh_pif:
     cmp byte [si], ','                ; "small" for every A1 (81.10.10 found
     jne .badpop                       ; it). Banked on the string stack, the
     inc si                            ; way & banks its left operand
-    mov al, [sh_evalerr]              ; ...and the same for the else-parse
+    mov cx, [sh_evalerr]              ; ...and the same for the else-parse
     mov ah, [sh_macro_exec]
     push ax
     or bx, bx
@@ -39938,7 +39959,7 @@ sh_pif:
     mov [sh_macro_exec], ah
     or bx, bx
     jz .elsekept
-    mov [sh_evalerr], al
+    mov [sh_evalerr], cx
 .elsekept:
     pop cx                            ; CL/CH: the then-value's type and aux
     or bx, bx
@@ -39999,22 +40020,20 @@ sh_pchoose:
     push bx
     push cx
     call sh_parg                      ; the 1-based index, truncated as Excel
-    mov bx, ax                        ; truncates it
-    xor cx, cx
-.next:
+    mov bx, ax                        ; truncates it, and counted DOWN so CX
+.next:                                ; is free to bank the error word
     cmp byte [si], ','
     jne .short                        ; the list ran out first
     inc si
-    inc cx
-    cmp cx, bx
-    je .chosen
-    mov al, [sh_evalerr]              ; banked across an unchosen value, and
+    dec bx
+    jz .chosen
+    mov cx, [sh_evalerr]              ; banked across an unchosen value, and
     mov ah, [sh_macro_exec]           ; put back after it - which runs no
     push ax                           ; macro command, as IF's does not (81.63)
     mov byte [sh_macro_exec], 0
     call sh_pcmp
     pop ax
-    mov [sh_evalerr], al
+    mov [sh_evalerr], cx              ; the WORD, sh_deeprf with it (81.3)
     mov [sh_macro_exec], ah
     jmp .next
 .chosen:
@@ -57850,7 +57869,10 @@ sh_deeprf     equ sh_evalerr + 1            ; byte: a DEPTH refusal happened
                                              ; upper byte, cleared with it
 sh_rcall      equ sh_pstk0 + 2              ; byte: sh_recalc_all is running,
                                              ; the one context that stores a
-                                             ; depth refusal (81.3); +1 pad
+                                             ; depth refusal (81.3)
+sh_pstkup     equ sh_rcall + 1              ; byte: sh_pstk0 was raised, so
+                                             ; the entry was not at ui_task's
+                                             ; top - SH_PSTK_LIFT less (81.3)
 sh_fbuf       equ sh_rcall + 2              ; SH_EVAL_MAXDEPTH * 64: one
                                              ; formula-text copy per
                                              ; recursion level (see

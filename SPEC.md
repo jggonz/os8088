@@ -156813,6 +156813,19 @@ the one point SHEET always passes that sits a known distance below the top;
 44 is a single figure for both kernels because one SHEET image runs on both.
 The 48-byte interrupt term this replaced predated the interrupt-floor survey.
 
+**`OSAPI_PKG_START` breaks that premise, so a raised anchor is read as a
+paint's.** DOS's prompt, a desktop shortcut and Sticky Apps launch SHEET
+through `OSAPI_PKG_START`, which runs the entry proc inside the caller's window
+or `OSAPI_WM_ONWAKE` callback (§21.5), far below the top. The first `ui_task`
+paint then raises the anchor to its own depth, ~160, and 248 more bytes would
+run past task 0's 512. Nothing evaluates above a 44-deep entry, so a raise is
+the proof the entry was not at the top: it sets `[sh_pstkup]`, and from then on
+both checks add `SH_PSTK_LIFT` (`SH_PSTK_PAINT` 160, kern_mega's paint depth,
+less 44 = 116) to the bytes they measure, so no check runs deeper than 292
+below the top on either route. A raise by a shallower evaluation (the writer's
+recalculation) only refuses sooner. After a double-click launch the anchor is
+never raised and the budget is the table's.
+
 **A DEPTH REFUSAL IS NEVER A CELL'S VALUE.** The bytes a formula may use
 depend on where it is evaluated, not on the formula: a paint from `ui_task`
 starts ~150 below the top, the same paint dispatched from inside another
@@ -156823,7 +156836,10 @@ the cell, so:
 
 - A byte refusal (either check above; the `SH_PNEST_MAX` level cap and
   `SH_EVAL_MAXDEPTH` are the grammar's and are not depth refusals) sets
-  `[sh_deeprf]`, cleared with `sh_evalerr` at every fresh evaluation.
+  `[sh_deeprf]`, cleared with `sh_evalerr` at every fresh evaluation. It is
+  `sh_evalerr`'s upper byte, so `IF` and `CHOOSE`, which bank and restore the
+  WORD across a branch they did not pick (§81.20), unraise a refusal there
+  with its error: a branch that is thrown away cannot make the cell `#VALUE!`.
 - With it set, `sh_eval_cell` stores NOTHING at any level - not the value, not
   the tag, not the pass stamp - so the record keeps whatever it held and the
   next read of it evaluates again. A level that ran after the refusal is
@@ -158030,7 +158046,9 @@ first reached through another formula. Stickiness has one exception:
 `IF` and `CHOOSE` still parse every branch (the parse is what advances SI),
 but the error a NOT-chosen branch raises is banked and unraised — otherwise
 `=IF(B1=0,0,A1/B1)`, the exact guard these error values exist to make
-writable, answered `#DIV/0!` for the case it guards.
+writable, answered `#DIV/0!` for the case it guards. The bank is the whole
+`sh_evalerr` word, kept in CX across the parse, so a depth refusal
+(`sh_deeprf`, its upper byte, §81.3) in that branch is unraised with it.
 
 **Where the tag is decided, and who publishes it.** `sh_eval_cell`'s writeback
 stores `SH_T_ERR` + code, or `SH_T_NUM` + 0 — the cell is stored by what it IS,
