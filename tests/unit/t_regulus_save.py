@@ -942,8 +942,8 @@ def spine_load(img, S):
         want_cur, want_rec, want_f = 0, None, 0 if folder is not None else 1
         if want_sw[want_sel - 1] == K["RRSW_FILE"]:
             reads = 1
-            if fn(want_sel) in err:
-                want_sw[want_sel - 1], want_f = R.SW_BAD, 3
+            if fn(want_sel) in err:              # (RR_ABI 197: the file kept)
+                want_sw[want_sel - 1] = K["RRSW_ERR"]
             else:
                 w, r = R.load_file(folder[fn(want_sel)], want_sel)
                 want_sw[want_sel - 1] = w
@@ -1283,7 +1283,8 @@ def shl_box(img, S):
     bad = []
     cases = [(n, R.load_slot(rec, n)[0], rec) for n, rec in slot_recs()]
     cases += [(6, R.SW_EMPTY, bytes(R.SL_SIZE)), (7, R.SW_BAD, bytes(R.SL_SIZE)),
-              (8, K["RRSW_FILE"], slot_recs()[0][1])]   # (a FILE: the record not its)
+              (8, K["RRSW_FILE"], slot_recs()[0][1]),   # (a FILE: the record not its)
+              (9, K["RRSW_ERR"], bytes(R.SL_SIZE))]     # (its read failed)
     for n, why, rec in cases:
         for fwhy in ((0, 3) if why == R.SW_BAD else (0,)):
             sh.wr(SDS, K["RR_OPT_OFF"] + K["RRO_SLOT"], bytes([n - 1]))

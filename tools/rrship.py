@@ -2603,6 +2603,7 @@ SS_NAMES = ('EMPTY', 'LIVE', 'KILLED', 'WON', 'FRESH', 'ABANDONED', 'STRANDED', 
 SS_LAST = SS_ADRIFT             # the fence's highest state (F2, RR_ABI 128)
 SW_OK, SW_EMPTY, SW_BAD = 0, 1, 2   # a slot's `why`
 SW_FILE = 3                     # (19.7.4) the guest's: a file listed, not read
+SW_ERR = 4                      # (19.7.4, RR_ABI 197) the guest's: its read failed
 RUNF_DEBUG = 8                  # run_flags: begun in debug mode (a locked class passes)
 RUNF_ALIVE, RUNF_REGULUS = 1, 2
 RUNF_STRANDED = 16             # (F1) the run ended STRANDED: no jump fuel (18.20.1)
@@ -2941,10 +2942,11 @@ def box_lines(n, why, rec, fwhy=0):
     """The front screen's SLOT box (H-S1, as built in H1): four lines of at
     most BOX_W cells - the slot; the pilot's state; for a LIVE run its lanes
     and class, else the ships unlocked; the CROWNS. `fwhy` the FILE's
-    (rrgal RW_*: 3 the read failed shows on a refused slot)."""
+    (rrgal RW_*), unused since RR_ABI 197: a slot whose read failed is
+    SW_ERR, SAVE NOT READ."""
     head = 'SLOT %d' % n
-    if why == SW_BAD:
-        return [head, 'SAVE NOT READ' if fwhy == 3 else 'SLOT DAMAGED', '', '']
+    if why in (SW_BAD, SW_ERR):
+        return [head, 'SAVE NOT READ' if why == SW_ERR else 'SLOT DAMAGED', '', '']
     if why == SW_EMPTY:
         return [head, 'EMPTY', '', '']
     m = rec['meta']

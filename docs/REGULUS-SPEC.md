@@ -10253,7 +10253,9 @@ a read that fails leaves the art buffer's key 0 - the instruments on black
 - and the next cockpit mode set tries again. **On kern_mega in a REAL-MODE
 bracket alone** (`rr_sinrm`; its table refuses READ_AT and DECOMP, 6.3)
 it takes the RETURN DOOR for it (`rr_ckreq`), which reads it at the door
-(`rr_ckld`), as every kernel did until 2026-12-10. **`rr_ckstn` is gone** (`RR_ABI` 87): from 70 to 86 a run's
+(`rr_ckld`), as every kernel did until 2026-12-10. A read the bracket
+asked for that fails there fails the door (`RRE_READ`: K5's toast, Enter
+resumes and asks again) - the bracket would only ask again, a door a frame. **`rr_ckstn` is gone** (`RR_ABI` 87): from 70 to 86 a run's
 STN part was read back into M4 here, 3 reads and 1.5-1.9 s of every run's
 entry; STN now comes with the shell half at the first door (7.6) and the
 run's entry is the composition and the first save (7.6.4).
@@ -12562,7 +12564,11 @@ screens through `sh_skeys`, `RESULT`) ever is. So the block is laid at
   2 survives INIT). Visible only there: on kern_mega, NEW RUN chosen in the
   bracket that kept an F9 for its exit shows the desktop for a door
   (2.8-4.1 s, 7.4) and says SAVED AT EXIT's toast then, rather than at the
-  window's exit. kern_big writes at F9 and never asks.
+  window's exit. kern_big writes at F9 and never asks. A SECOND F9 in the
+  bracket asks the same, first (`sh_save`): the spine keeps one write, so
+  it would replace the first, and the bracket refuses the read that
+  `sh_free` checks the next name with. It answers `SV_PEND` (SAVING), and
+  the door's INIT looks at the names again before the next save.
 - Ratchet: `t_regulus_budget` fails when `sh_nst` is not `sh_sbuf`, when
   the block passes `sh_sbuf`'s end, or when slot M1 grows past 46KB again.
 
@@ -13626,7 +13632,13 @@ slot's META (`RRMS_PTS`), saturating at 65,535 as `sh_pay` does, says
 `+5000 CROWNS` on the message row (row 23, `sh_nmsg`, gone with the next
 key), and **writes the slot's record at once** (`nr_wmeta`: `RRRQ_META`
 with DL 1, the write `nr_leave` makes after a purchase) - so the CROWNS
-survive Esc, START RUN and a restart alike. The page's diff draws only the
+survive Esc, START RUN and a restart alike. On a slot with no record (EMPTY,
+or BAD: `RR_ABI` 197) the spine's META makes one, **FRESH** (a pilot and no
+run, `RRS_FRESH`), so the CROWNS and what they bought are the slot's for
+NEW RUN's set-up and first save too. A write that fails puts
+`sh_rsmsg`'s words (`RUN SAVE FAILED Enn`, `NO SYSTEM\APPDATA`) on row 23
+in place of `+5000 CROWNS`; at `nr_leave` the page stays with them, and
+the next Esc leaves (the record in memory holds the purchases). The page's diff draws only the
 cells that changed: the hub's CROWNS figure, YOU CAN BUY's count when it
 moves, and the message. Type it again for another 5000.
 
@@ -22824,8 +22836,10 @@ where Left and Right do something (a live slot's first choice). The HINT
 ROW is `1-9 SLOT  D DELETE  O OPTIONS  ESC QUIT`, or a confirmation or a
 message in cyan: `DELETE SLOT 3?  Y DELETES  N KEEPS` (`ANY KEY KEEPS`
 until 19.12.2's one answer rule made Enter a yes), `ABANDON THE RUN AT
-NOMAR?  Y/N`, `SLOT 3 IS EMPTY`, `SLOT 3 DELETED`, `RUN ABANDONED  CROWNS
-+35`, `NO SYSTEM\APPDATA` or `RUN SAVE FAILED Enn` (`sh_rsmsg`); a message
+NOMAR?  Y/N`, `SLOT 3 IS EMPTY`, `SLOT 3 DELETED`, `DELETE FAILED Enn` (the
+slot as it was: the spine makes it `EMPTY` only once its file is gone),
+`RUN ABANDONED  CROWNS +35`, `NO SYSTEM\APPDATA` or `RUN SAVE FAILED Enn`
+(`sh_rsmsg`); a message
 goes with the next key; `GENERATING...` once CONTINUE is taken.
 
 **Keys** (19.12 as built): 1-9 `RRRQ_SEL` (no disk: the box is redrawn out
@@ -23026,13 +23040,17 @@ slot's next save (a full write: it replaces the file).
 **What the spine holds** (`rr_srec`, its bss): **ONE slot record**, 1,024
 bytes, and the SAVE DIRECTORY at `RR_RUN_OFF` (14 bytes, `RRSAV_*`): db
 `WHY` (`RRRW_OK` the folder was listed, `RRRW_NONE` there is no
-`SYSTEM\APPDATA`: nine EMPTY, `RRRW_ERR` the last slot read failed), db
+`SYSTEM\APPDATA`: nine EMPTY; `RRRW_ERR` unused since `RR_ABI` 197), db
 **`CUR`** (the slot whose record `rr_srec` holds, 1..9, 0 none), dw `IMG`
 (`rr_srec`'s offset in the spine's segment: a host needs no symbol map),
 db x 9 each slot's **`RRSW_*`**: `OK` (0) its record is the one in
 memory, fenced and kept - only `CUR`'s can be; `EMPTY` (1) no file;
 `BAD` (2) its file was refused, or is not 1,024 bytes; **`FILE`** (3) a
-file of 1,024 bytes is there, not read. When `CUR` moves off a slot whose
+file of 1,024 bytes is there, not read; **`ERR`** (4, `RR_ABI` 197) its
+read FAILED (a disk error, not `FERR_NOENT` or `FERR_BIG`): the box says
+`SAVE NOT READ`, the file is kept and never written over - the rest does
+not read it again, Enter does, so NEW RUN is never chosen over it until a
+read succeeds (D still deletes it). When `CUR` moves off a slot whose
 record was `OK`, that slot becomes `FILE`.
 
 **When the disk is touched** - nothing is read inside a run, ever:
@@ -23042,7 +23060,7 @@ record was `OK`, that slot becomes `FILE`.
 | the launch (the entry proc, outside every bracket) | ONE directory pass of `SYSTEM\APPDATA` (`OSAPI_FILE_FIND_SEQ`): each `REGULUSn.SAV` is `FILE` (or `BAD` if not 1,024 bytes); nothing is read for a slot with no file. The SELECTION is `REGULUS.CFG`'s `RRO_SLOT` when that slot has a file, else the **first slot file in the directory's order**, else the remembered slot. Then the selected slot's file is read whole, if it has one | the listing (the folder's sectors) + at most ONE 1,024-byte file |
 | the title: a slot picked (1-9) | nothing: the box shows `SLOT 5` and `SAVED` (below) | none |
 | the title: the selection has RESTED `SH_TREST` ticks (0.33 s) with its slot `FILE` | `RRRQ_LOAD`: that one file read whole and fenced into `rr_srec` (`CUR` that slot; `OK` or `BAD`; a file gone since the listing: `EMPTY`) | one file |
-| the title: Enter or D on a `FILE` slot before the rest | the same `RRRQ_LOAD`; Enter then only shows the box - the choice the player now sees (CONTINUE or NEW RUN) is taken by the next Enter | one file |
+| the title: Enter or D on a `FILE` slot before the rest, or Enter on an `ERR` slot | the same `RRRQ_LOAD`; Enter then only shows the box - the choice the player now sees (CONTINUE or NEW RUN) is taken by the next Enter | one file |
 | CONTINUE, ABANDON, NEW RUN | the slot is `CUR` already (the rest's read): nothing | none |
 | a save (LEAVE, F10, Esc, END, NEW, ABANDON) | `rr_srec` written to its slot's file whole: the session's first write of that file a full `OSAPI_FILE_WRITE` (it creates the file: the directory entry and the FAT), every later one `OSAPI_FILE_WRITE_AT` in place (`od_write_at`, a stamp a FILE: `rr_rip`, nine bytes) | none |
 | D, Y | `OSAPI_FILE_DELETE` of its file (`od_delete`, behind `%define OD_DELETE` in `apps/os88data.inc`: the five other includers byte-identical); a file already gone is no error; `rr_srec` zeroed when it was `CUR` | none |
@@ -23061,8 +23079,8 @@ RUN's (Enter reads first, above). After the read the box is 19.7.1's.
 SELECTED slot made `CUR` - CF=0 AX 0 nothing read (it was `CUR`, or has no
 file, or is `BAD`), AX 1 read now (the box changed), AX `RRSV_DEFER` the
 return door will read it (below); CF=1 AX `FERR_*` the read failed (its
-slot `BAD`, `WHY` `RRRW_ERR`: `SAVE NOT READ`). **CONT and META** want the
-slot `OK`; **SAVE, END, NEW and ABANDON** build the record in `rr_srec`
+slot `ERR`: `SAVE NOT READ`; it reads a `FILE` or an `ERR` slot). **CONT** wants the
+slot `OK`, **META** too or makes an `EMPTY` or `BAD` one's record `FRESH` (15.10.1); **SAVE, END, NEW and ABANDON** build the record in `rr_srec`
 (from zero with a new pilot's META when the slot is not `OK`, as before)
 and make it `CUR`; **DEL** as above; **SEL** sets `RRO_SLOT` only.
 

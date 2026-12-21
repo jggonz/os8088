@@ -526,6 +526,7 @@ nv_breach:
     cmp al, 0FFh                ; cell: never breached
     je .hn
     mov cl, al
+    xor ch, ch                  ; (CH still holds 9Eh from the key's MUL)
     mov ax, 0FFFEh
     mov dx, 0FFFFh
     jcxz .hm

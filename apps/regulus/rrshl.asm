@@ -582,7 +582,7 @@ sh_tkey:
 .en:
     cmp al, K_ENTER
     jne .x
-    call sh_tload                   ; (19.7.4) a slot not read: read, and the
+    call sh_tlerr                   ; (19.7.4) a slot not read: read, and the
     jz .x                           ; box shown - the NEXT Enter acts
     cmp byte [sh_tsel], 0
     je .run
@@ -632,7 +632,14 @@ sh_tconf:
     jne .ab
     mov al, RRRQ_DEL                ; DELETE: the slot zeroed and written
     call sh_svrun
-    jc .f
+    jnc .dd
+    push ds                         ; DELETE FAILED Enn (the slot as it was)
+    pop es
+    mov di, sh_nbuf
+    mov si, sh_s_delf
+    call sh_smsg.s
+    jmp short .fs
+.dd:
     mov si, sh_s_deled              ; SLOT 3 DELETED
     call sh_tsay
     jmp short .b
@@ -646,6 +653,7 @@ sh_tconf:
     jmp short .b
 .f:
     call sh_rsmsg                   ; NO SYSTEM\APPDATA, ... FAILED Enn
+.fs:
     mov byte [sh_nfail], 0          ; (no note: the title's box)
     call sh_tsay
 .b:
@@ -691,11 +699,18 @@ sh_tdec:                            ; AX appended in decimal to sh_tm
 ; sh_tload - (19.7.4) the selected slot, when it is a FILE not read: its
 ; record asked of the spine (RRRQ_LOAD - now, or by the return door on
 ; kern_mega) and the box made again. ZF=1 when it was asked, ZF=0 nothing
-; to read. Clobbers all but DS BP
+; to read. sh_tlerr (Enter's) reads an ERR slot again too, so NEW RUN is
+; never chosen over a file not read. Clobbers all but DS BP
+sh_tlerr:
+    call sh_tsw
+    cmp al, RRSW_FILE
+    jae sh_tload.rd                 ; (FILE, or ERR: its read failed)
+    ret                             ; (ZF=0)
 sh_tload:
     call sh_tsw
     cmp al, RRSW_FILE
     jne .x                          ; (ZF=0)
+.rd:
     mov al, RRRQ_LOAD
     call sh_svrun
     call sh_tbox
@@ -736,7 +751,6 @@ sh_tbox:
     mov [sh_tpil], ax               ; (and sh_tcls: WREN)
     mov si, [es:RR_RUN_OFF + RRSAV_IMG] ; the ONE record (CUR's: 19.7.4) -
                                     ; read only when the slot is OK
-    mov dh, [es:RR_RUN_OFF + RRSAV_WHY]
     push ds                         ; what the box needs, out of the spine
     push es
     push ds
@@ -755,14 +769,12 @@ sh_tbox:
     mov al, [sh_tslot]
     mov byte [di + SH_BOXN * SH_BOXB], TS_LAB
     stosb
-    mov si, sh_s_bnread             ; line 1: what the slot holds
-    cmp dl, RRSW_BAD
-    jne .b1
-    cmp dh, RRRW_ERR
+    mov si, sh_s_bnread             ; line 1: what the slot holds - its
+    cmp dl, RRSW_ERR                ; read failed: SAVE NOT READ (19.7.4)
     je .l1
     mov si, sh_s_bdmg
-    jmp short .l1
-.b1:
+    cmp dl, RRSW_BAD
+    je .l1
     mov si, sh_s_rsaved + 4         ; (19.7.4) a FILE not read yet: SAVED
     cmp dl, RRSW_FILE
     je .l1
@@ -4046,6 +4058,14 @@ sh_ckready:
 ; nn (saved), SV_DEFER + nn (kept for the exit), or SV_*
 sh_save:
     mov [sh_swait], al
+    cmp byte [sh_dfp], 0            ; (15.4.1) kern_mega: an F9 kept for the
+    je .go                          ; exit waits in sh_sbuf - THE RETURN DOOR
+    mov ah, RRSV_FLUSH              ; writes it first, and this one is asked
+    call sh_svc                     ; again after it (sh_init: the names
+    jnc .go                         ; looked at again where reads are legal)
+    mov ax, SV_PEND
+    ret
+.go:
     mov es, [rr_ctx + RRC_STATE]
     mov ax, [es:RRST_REC + RRSR_TICKS]
     mov [sh_T], ax
@@ -5115,6 +5135,7 @@ sh_s_isempt: db 'SLOT # IS '    ; the hint row's ('#' the slot)
 sh_s_bempty: db 'EMPTY', 0    ; (size pass: the tail a word of its own too)
 sh_s_delq:  db 'DELETE SLOT #?  Y DELETES  N KEEPS', 0
 sh_s_deled: db 'SLOT # DELETED', 0
+sh_s_delf:  db 'DELETE FAILED E', 0
 sh_s_aband: db 'RUN ABANDONED'
 sh_s_crowns: db '  CROWNS +', 0    ; RESULT's award too (19.15; size pass: the tail a word of its own)
 sh_s_abq: db 'ABANDON THE RUN '

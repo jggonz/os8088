@@ -664,7 +664,7 @@ sn_events:
     jz .four                        ; (most ticks: none)
     mov cx, dx
     and cx, SN_EVALL                ; CX = the ones still to start: the walk
-    jz .alarm                       ; ends when they are
+    jz .four                        ; ends when they are
     mov si, sn_evtab                ; in RISING priority: on the speaker the
 .e:                                 ; last one started is the one heard
     lodsw
@@ -677,7 +677,7 @@ sn_events:
     push cx
     call sn_fx
     pop cx
-    jcxz .alarm
+    jcxz .four
     jmp short .e
 .four:
     mov ax, [sn_ltick]              ; the alarm and the lock: every SN_LOOKT

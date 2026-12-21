@@ -702,6 +702,7 @@ rr_fly:
                                 ; section A (the bases, the ART, TEXT, PROPS,
                                 ; THE TOPIC STORE) and THE IMAGE (7.6)
     call rr_ckld                ; the cockpit composer (13.2.1), when wanted
+    jc .bad                     ; (one the bracket asked for: K5, not a loop)
     call rr_glyld               ; the glyphs, once, into TABLES (13.4)
     mov al, [rr_emode]
     call rr_setmode             ; the mode's modules, loaded and INITed
@@ -2284,8 +2285,19 @@ rr_mload:
     jc .fail
     cmp bx, [rr_ld_cap]
     ja .fail
-    cmp word [es:RRH_CTX], RRH_VERBS
+    mov dx, [es:RRH_CTX]        ; the context block inside the image, the
+    cmp dx, RRH_VERBS           ; verbs' table below it
     jb .fail
+    add dx, RRC_SIZE
+    jc .fail
+    cmp dx, di
+    ja .fail
+    mov dl, [es:RRH_NVERBS]
+    xor dh, dh
+    shl dx, 1
+    add dx, RRH_VERBS
+    cmp dx, [es:RRH_CTX]
+    ja .fail
     xor al, al
     cld
     rep stosb                   ; ...zeroed
@@ -2603,6 +2615,8 @@ rr_gread:
     xor bh, bh
     jmp .res
 .ad:                            ; THE DATA: into its segment
+    call rr_gcap                ; (X and its bytes inside it)
+    jc .bad
     call rr_gdest
     jc .bad
     call rr_gdec
@@ -2671,6 +2685,12 @@ rr_gread:
     mov ax, [bx + RRGE_X]       ; AL the length's bits 16-23, AH the stream's
     mov bl, al
     xor bh, bh                  ; BX:DX = THE IMAGE's bytes, AH:CX its stream's
+    cmp bx, RR_MBLK >> 12       ; (never past THE MODULE BLOCK)
+    jb .imk
+    ja .bad
+    cmp dx, (RR_MBLK << 4) & 0FFFFh
+    ja .bad
+.imk:
     mov al, RRKIT_FMT | OSAPI_LZ_BIG
     mov si, [rr_gsi]
     push ds
@@ -3219,6 +3239,35 @@ rr_gcopy:
     pop ds
     ret
 
+; rr_gcap - rr_gtmp a data member's entry: CF=1 when its paragraph X and its
+; bytes pass its destination's (section A's three: TABLES, MODELS, THE TOPIC
+; STORE), or it names another. Clobbers AX, BX, CX, DX
+rr_gcap:
+    mov bx, rr_gtmp
+    mov al, [bx + RRGE_DEST]
+    mov dx, RRK_STORE
+    cmp al, 0FFh
+    je .c
+    mov dx, RR_TABLES_KB * 1024
+    cmp al, RR_ROW_SEG + RRSEG_TABLES
+    je .c
+    mov dx, RR_MODELS_SIZE
+    cmp al, RR_ROW_SEG + RRSEG_MODELS
+    jne .no
+.c:
+    mov ax, [bx + RRGE_X]
+    cmp ax, 1000h               ; (64KB: past every one)
+    jae .no
+    mov cl, 4
+    shl ax, cl
+    add ax, [bx + RRGE_LEN]
+    jc .no
+    cmp dx, ax                  ; (CF=1: past it)
+    ret
+.no:
+    stc
+    ret
+
 ; rr_gdest - rr_gtmp a data member's entry: ES = its destination (a
 ; DERIVED segment for one past its segment's start: the PROPS, the topics).
 ; CF=1 refused. Clobbers AX, BX, CX, DX, SI
@@ -3330,8 +3379,9 @@ rr_ckrd:
 ; (rr_sv_runram) reads it again ALONE (rr_ckrd).
 ; rr_ckld - at the door: this machine's composer read into its home when the
 ; art buffer is not this format's or the bracket asked (rr_ckreq), and the
-; home does not hold it already. A failed read fails nothing: the cockpit is
-; then the instruments on black
+; home does not hold it already. A failed read the bracket did not ask for
+; fails nothing: the cockpit is then the instruments on black. One it asked
+; for is CF=1, RRE_READ (K5: the bracket would only ask again)
 rr_ckld:
     call rr_ckfmt               ; AL = the format's key, AH = the letter
     mov es, [rr_segd + (RR_ROW_SEG + RRSEG_MODELS) * 2]
@@ -3344,7 +3394,23 @@ rr_ckld:
     jz .x                       ; this format's art, and nothing asked
     mov es, [rr_ckds]
     mov dx, [rr_bcapk]          ; (the home: to the block's end, 2.4)
-    jmp rr_ckrd
+    push bx
+    push ax
+    call rr_ckrd
+    pop ax
+    pop bx
+    or bh, bh                   ; (CF=0)
+    jz .x                       ; (not asked: a failure fails nothing)
+    mov es, [rr_ckds]           ; asked: the home holds it now ('RR', the
+    cmp word [es:0], 'RR'       ; letter, 1), or the door fails
+    jne .no
+    cmp byte [es:2], ah
+    jne .no
+    cmp byte [es:3], 1
+    je .x                       ; (CF=0)
+.no:
+    mov byte [rr_dbg + RRDB_ERR], RRE_READ
+    stc
 .x:
     ret
 
@@ -4266,15 +4332,15 @@ rr_rload:                       ; UI task, DS = ours: the listing, then the
     ret
 
 ; rr_sload - RRRQ_LOAD: the SELECTED slot's file read whole into rr_srec and
-; fenced, when its RRSW_* is FILE. CF=0 AX 0 nothing read, AX 1 read (OK,
-; BAD, or EMPTY: gone since the listing); CF=1 AX FERR_* the read failed
-; (BAD, WHY ERR). Clobbers all but DS BP
+; fenced, when its RRSW_* is FILE or ERR. CF=0 AX 0 nothing read, AX 1 read
+; (OK, BAD, or EMPTY: gone since the listing); CF=1 AX FERR_* the read
+; failed (ERR: the file kept, read again on Enter). Clobbers all but DS BP
 rr_sload:
     mov cl, [rr_opt + RRO_SLOT]
     inc cx
     call rr_sptr                ; SI = rr_srec, BX = the slot less one
     cmp byte [rr_sdir + RRSAV_SW + bx], RRSW_FILE
-    jne .z
+    jb .z                       ; (FILE, or ERR: a read that failed)
     call rr_scur                ; rr_srec is nobody's now
     call rr_sname               ; SI -> its file's name
     push ds
@@ -4304,9 +4370,9 @@ rr_sload:
     cmp ax, FERR_BIG
     je .bad
     push ax
-    mov byte [rr_sdir + RRSAV_WHY], RRRW_ERR
-    call .bad
-    pop ax
+    mov dl, RRSW_ERR            ; a disk error: the file is still there -
+    call .sw                    ; SAVE NOT READ, read again on Enter and
+    pop ax                      ; never written over (19.7.4)
     stc
     ret
 .bad:
@@ -4781,8 +4847,23 @@ rr_sv_run:
     jmp rr_swrite
 .meta:                          ; (15.10) META: the caller's into the record
     call rr_sptr                ; the fence kept, its sum again; DL bit 0:
-    cmp byte [rr_sdir + RRSAV_SW + bx], RRSW_OK ; written, else memory only
-    jne .bad
+    mov al, [rr_sdir + RRSAV_SW + bx]   ; written, else memory only
+    cmp al, RRSW_OK
+    je .mk
+    cmp al, RRSW_FILE           ; (FILE or ERR: a file not read - refused)
+    jae .bad
+    call rr_scur                ; EMPTY or BAD (NEW RUN's pages, 15.10.1:
+    call rr_szero               ; XYZZY's CROWNS): a FRESH record of this
+    mov word [si + RRRS_MAGIC], 'RR'    ; slot, from zero - a pilot and
+    mov word [si + RRRS_MAGIC + 2], 'SL' ; no run - CUR, and OK
+    mov ah, cl
+    mov al, RRRS_V
+    mov [si + RRRS_VER], ax     ; (the version, then the slot)
+    mov byte [si + RRRS_STATE], RRS_FRESH
+    mov word [si + RRRS_BYTES], RRRS_SIZE
+    mov [rr_sdir + RRSAV_CUR], cl
+    mov byte [rr_sdir + RRSAV_SW + bx], RRSW_OK
+.mk:
     push ds
     pop es
     lea di, [si + RRRS_META]
@@ -4802,6 +4883,22 @@ rr_sv_run:
     clc
     ret
 .del:                           ; DEL: its FILE deleted, its record with it
+    call rr_sinrm
+    jc .dk
+    call rr_hush                ; (the voices off: a disk transfer, 14.2)
+    call rr_sdel                ; (failed: the slot as it was - its file is
+    jc .dx                      ; still there)
+    mov cl, [rr_sslot]
+    call .dz
+    xor ax, ax                  ; (CF=0)
+    ret
+.dk:
+    call .dz
+    mov ax, 1                   ; a real-mode bracket: kept for its exit
+    shl ax, cl
+    or [rr_ddue], ax            ; (bit n: slot n)
+    jmp ..@rr_defer
+.dz:                            ; CL = the slot: EMPTY, and its record gone
     call rr_sptr
     cmp cl, [rr_sdir + RRSAV_CUR]
     jne .d1
@@ -4811,15 +4908,8 @@ rr_sv_run:
 .d1:
     mov byte [rr_sdir + RRSAV_SW + bx], RRSW_EMPTY
     mov byte [rr_rip + bx], 0   ; (a new file's first write is a full one)
-    call rr_sinrm
-    jc .dk
-    call rr_hush                ; (the voices off: a disk transfer, 14.2)
-    jmp rr_sdel
-.dk:
-    mov ax, 1                   ; a real-mode bracket: kept for its exit
-    shl ax, cl
-    or [rr_ddue], ax            ; (bit n: slot n)
-    jmp ..@rr_defer
+.dx:
+    ret
 .sel:                           ; SEL: the caller's DL, remembered with the
     mov al, [bp - 10]           ; options (written when they are, 5.3)
     dec ax
@@ -4839,7 +4929,7 @@ rr_sv_run:
 .load:                          ; LOAD: the selected slot's file, read now -
     call rr_sptr                ; or by the return door in a real-mode
     cmp byte [rr_sdir + RRSAV_SW + bx], RRSW_FILE ; bracket (rr_sdload)
-    jne .l0
+    jb .l0                      ; (FILE or ERR)
     call rr_sinrm
     jc .ld
     call rr_hush                ; a disk transfer: the voices off first (14.2)

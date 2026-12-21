@@ -20,7 +20,7 @@
 %ifndef RRABI_INC
 %define RRABI_INC
 
-RR_ABI          equ 196         ; the spine refuses a module built with another
+RR_ABI          equ 197         ; the spine refuses a module built with another
                                 ; (2: the planar present - RRSV_PAGE, the COMPOSE
                                 ; page header, white at colour 15; 3: kern_mega -
                                 ; RRG_VSEG1 a segment where RRG_PSTEP was a step,
@@ -849,6 +849,11 @@ RR_ABI          equ 196         ; the spine refuses a module built with another
                                 ; - RRRN_PGSEL (282: the card | the POI << 3),
                                 ; NAV's ne_pg a uniform pilot and a random
                                 ; place, ne_pgat in ne_entry; RRRN_HOOKS 283
+                                ; 197: SAVE NOT READ A SLOT'S (19.7.4) -
+                                ; RRSW_ERR (4): a read that failed keeps the
+                                ; file, read again on Enter; RRRW_ERR unused;
+                                ; RRRQ_META on an EMPTY or BAD slot makes it
+                                ; a FRESH record (15.10.1)
 
 ; --- module ids (RRH_ID) -----------------------------------------------------
 RRM_NONE        equ 0
@@ -2231,16 +2236,19 @@ RRRQ_ABANDON    equ 6           ;   ES:DI -> META: as END, state ABANDONED,
                                 ;   the record's node name kept
 RRRQ_META       equ 7           ;   (RR_ABI 93, 15.10) ES:DI -> the slot's
                                 ;   META: copied into its record (one the
-                                ;   fence kept: else CF=1), the record's sum
+                                ;   fence kept; an EMPTY or BAD slot's a
+                                ;   FRESH one made, RR_ABI 197; a FILE or
+                                ;   ERR slot's CF=1), the record's sum
                                 ;   made again; DL bit 0: written (else in
                                 ;   memory only - NEW RUN's first save, or
                                 ;   the pages' Esc, writes it). The record's
                                 ;   run is untouched
 RRRQ_LOAD       equ 8           ;   (RR_ABI 129, 19.7.4) the slot's file read
-                                ;   and fenced when its RRSW_* is FILE: CF=0
-                                ;   AX 0 nothing read, 1 read (the box
-                                ;   changed), RRSV_DEFER the return door
+                                ;   and fenced when its RRSW_* is FILE or
+                                ;   ERR: CF=0 AX 0 nothing read, 1 read (the
+                                ;   box changed), RRSV_DEFER the return door
                                 ;   reads it; CF=1 AX FERR_* the read failed
+                                ;   (RRSW_ERR)
 RRCUE_NODEST    equ 1           ; RRSV_SNDCUE's cues: NAV's REFUSALS by their
 RRCUE_JAMMED    equ 2           ;   own number (rrnav.py RF_*, 17.6) - NO
 RRCUE_CHARGING  equ 3           ;   DESTINATION, DRIVE JAMMED, DRIVE CHARGING,
@@ -2433,7 +2441,7 @@ RRSAV_WHY        equ 0           ; db the FOLDER: RRRW_*
 RRRW_OK         equ 0           ;   listed
 RRRW_NONE       equ 1           ;   no SYSTEM\APPDATA: nine EMPTY slots
 RRRW_BAD        equ 2           ;   (unused since RR_ABI 129)
-RRRW_ERR        equ 3           ;   the last slot read FAILED ("SAVE NOT READ")
+RRRW_ERR        equ 3           ;   (unused since RR_ABI 197: RRSW_ERR)
 RRSAV_CUR        equ 1           ; db the slot the record is (1..9), 0 none
 RRSAV_IMG        equ 2           ; dw the ONE record's offset in the segment
 RRSAV_SW         equ 4           ; db x 9: each slot's RRSW_*
@@ -2442,6 +2450,8 @@ RRSW_EMPTY      equ 1           ;   no file: no pilot
 RRSW_BAD        equ 2           ;   its file refused ("SLOT DAMAGED"), or not
                                 ;   1,024 bytes: written over by its next save
 RRSW_FILE       equ 3           ;   a file of 1,024 bytes there, not read
+RRSW_ERR        equ 4           ;   its read FAILED ("SAVE NOT READ"): the file
+                                ;   kept, read again on Enter, no NEW RUN over it
 RRSAV_SIZE       equ 14
 RRSS_N          equ 9           ; slots (REGULUS1.SAV .. REGULUS9.SAV)
 ; A SLOT RECORD (rrship.slot_bytes; offsets from the record's start)
