@@ -250,7 +250,21 @@ def main():
         r = move_to(m, mo, g, seam + 200, sec, bad)
         print("   dragged to x %d..%d (centre %d, right of the seam)"
               % (r[0], r[0] + r[2] - 1, r[0] + r[2] // 2))
-        report(m, "...its centre on the Hercules", HERC_CAPS, 1, bad)
+        # THE DEPTH IS COLOUR WHILE THE FRAME STILL REACHES THE VGA (SPEC.md
+        # 39.16.4.4, 48.27.1): OSAPI_WM_DISPLAY's CF, which mc_wdisp reads as
+        # a VGA. Where the frame lands decides which answer is owed, so the
+        # oracle reads the rect rather than assuming the drag's arithmetic.
+        report(m, "...its centre on the Hercules", HERC_CAPS,
+               0 if r[0] < seam else 1, bad)
+        if r[0] < seam:
+            # ...and MONO once it is wholly on the Hercules: the leg that
+            # catches a depth that never comes back down
+            r = move_to(m, mo, g, seam + 400, sec, bad)
+            print("   dragged to x %d..%d (wholly right of the seam)"
+                  % (r[0], r[0] + r[2] - 1))
+            if r[0] < seam:
+                bad.append("the window still reaches the VGA at x %d" % r[0])
+            report(m, "...wholly on the Hercules", HERC_CAPS, 1, bad)
         if not alive(m, g, bad, "after the move to the Hercules"):
             return 1
 

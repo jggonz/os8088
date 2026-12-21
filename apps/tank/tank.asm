@@ -449,7 +449,7 @@ tk_adapter:
     mov bx, [tk_win]
     or bx, bx
     jz .prim
-    call OSAPI_WM_DISPLAY           ; DL = the kind
+    OS88_WM_DISPLAY                 ; DL = the kind
     jmp short .wk
 .prim:
     call OSAPI_VIDEO

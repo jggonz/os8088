@@ -28,7 +28,8 @@ were written the same afternoon. So:
      caught at the merge. (DVOL_MAX and SC_MAX are plain integers and are
      os88geom's.)
 
-  E  every shipped SYSTEM image carries STIKAPPS/DESKCAL.O88, byte for
+  E  every shipped SYSTEM image but os8088-360.img (which leaves it off,
+     SPEC.md 24.3.1.8, and E holds that) carries STIKAPPS/DESKCAL.O88, byte for
      byte build/deskcal.o88 - and the two small system disks byte for byte
      its SMALL build, build/smallapp/deskcal.o88 (STIK_DESKONLY off: the
      titled fallback and the worker arm, SPEC.md 110.7) - and the same for
@@ -63,8 +64,9 @@ were written the same afternoon. So:
 
 **BREAK IT ON PURPOSE**: set os88stik.py's CFG_FBUF to 131 and D fails; move
 STIK_H_SW to 9 in os88stik.inc and C fails; put a 32-bit register in
-os88stik.inc and B fails; drop $(STIKARGS) from $(IMG360)'s recipe and E fails
-for os8088-360.img; add $(STIKARGS) to an apps disk and F fails; move
+os88stik.inc and B fails; drop $(STIKARGS) from $(IMG720)'s recipe and E fails
+for os8088-720.img, or put $(STIKARGS) back in $(IMG360)'s and E fails for
+os8088-360.img; add $(STIKARGS) to an apps disk and F fails; move
 DC_BSS_SEL in deskcal.asm and G fails.
 """
 import os
@@ -181,11 +183,15 @@ SMALL_SYSTEM = ("small.img", "small360.img", "small720.img")  # ...the small bui
 # a tree that built one before this change would otherwise go red on an
 # image nothing rebuilt. `soak -k smallreq` is the small pair's own reader.
 OPTIONAL_SYSTEM = ["small.img", "small360.img", "small720.img", "emu.img"]
+# ...and the system disks that leave the Desk Calendar OFF (SPEC.md
+# 24.3.1.8): E holds its ABSENCE there, so it cannot creep back unremarked
+NO_DESKCAL = ("os8088-360.img",)
 DATA_IMAGES = ["apps.img", "apps120.img", "apps720.img", "apps360.img",
                "media360.img", "office360.img", "network360.img",
                "games360.img", "games2-360.img", "emu360.img", "util360.img", "more720.img",
                "win16.img", "win16-120.img", "win16-720.img", "win16-360.img",
-               "arcrel.img", "arcrel120.img", "arcrel720.img", "arcrel360.img"]
+               "arcrel.img", "arcrel120.img", "arcrel720.img", "arcrel360.img",
+               "regulus.img", "regulus120.img", "regulus720.img", "regulus360.img"]
 OPTIONAL_DATA = ["smallapps.img", "smallapps360.img"]   # `make smallapps`
 NOTES_DIR = os88stik.STIKNOTE_DIR      # Sticky Note's notes (SPEC.md 110.13.1)
 NOTES_SLOTS = os88stik.STIKNOTE_SLOTS  # '.', '..' and 30 notes
@@ -625,11 +631,19 @@ def main():
                 continue
             files = walk(p)
             got = files.get("STIKAPPS/DESKCAL.O88")
-            check(got is not None, "%s carries STIKAPPS/DESKCAL.O88" % img,
-                  why="a Sticky App ships in STIKAPPS\\ on the BOOT volume "
-                      "(SPEC.md 110.1); $(STIKARGS) / $(SMALLSTIKARGS) thread it "
-                      "into each system-disk recipe",
-                  got=sorted(k for k in files if k.startswith("SYSTEM/")))
+            if img in NO_DESKCAL:
+                check(got is None, "%s carries no STIKAPPS/DESKCAL.O88" % img,
+                      why="the 360KB system disk leaves the Desk Calendar "
+                          "off (SPEC.md 24.3.1.8): $(STIKARGS360), not "
+                          "$(STIKARGS), in its recipe")
+                got = None
+            else:
+                check(got is not None, "%s carries STIKAPPS/DESKCAL.O88" % img,
+                      why="a Sticky App ships in STIKAPPS\\ on the BOOT "
+                          "volume (SPEC.md 110.1); $(STIKARGS) / "
+                          "$(SMALLSTIKARGS) thread it into each system-disk "
+                          "recipe",
+                      got=sorted(k for k in files if k.startswith("SYSTEM/")))
             if got is not None and want is not None:
                 check(got == want, "%s's DESKCAL.O88 is %s byte for byte"
                       % (img, os.path.relpath(pkg, build)),

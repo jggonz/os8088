@@ -688,13 +688,6 @@ X apps/waverack/wrrec.inc wc_useg+bx   # a take's staging units, which the
                                          # while the UI writes the full ones: a
                                          # move needs the worker parked; held for
                                          # one take
-C apps/thewire/thewire.asm @wr_cfgload   # the cold module's sector buffer
-                                         # (SPEC.md 92.17.1): claimed and freed
-                                         # inside wr_cfgload at the first wake,
-                                         # pinned across the one raw
-                                         # OSAPI_FILE_READ_AT whose ES:BX it is
-                                         # and the copy into the bss; every
-                                         # path past the claim frees it
 
 # --- packages: bucket N - pinned with no valid reason yet (the backlog) --------
 
@@ -864,3 +857,14 @@ C apps/xmastree/xt_cgaswap.c xt_sw_seg   # the scene handed over by XMASCGA
                                          # when the art prompt is cancelled,
                                          # until Continue or another scene.
                                          # A relocation proc would retire it
+
+# --- Regulus Run ----------------------------------------------------------------
+
+X apps/regulus/regulus.asm op:carve      # THE LAUNCH CLAIM (REGULUS-SPEC 2, 7.4):
+                                         # every module slot, shared segment and
+                                         # cache row in one carve. Modules hold each
+                                         # other's SEGMENT WORDS (the ABI's far
+                                         # doors, SCENE/STATE/MODELS) and the FSX
+                                         # rate hook points into it for the whole
+                                         # session, so no relocation proc can reach
+                                         # every holder; freed when the window closes

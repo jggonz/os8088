@@ -132,6 +132,11 @@ apps/os88partsbody.inc 1        # op_cseg (OP_WANT_CSEG, PiXEL alone): a
 apps/cc/crt0.asm 1              # the C runtime's overlay vectors through
     # the overlay claim's code alias (cc_ovbind), OS88_CODESEL - a no-op in
     # real mode - in every C package with an overlay
+apps/regulus/regulus.asm 1      # rr_bpair: each Regulus slot's far-call
+    # selector, op_cseg's shape (OS88_CODESEL, a no-op in real mode). There is
+    # no Regulus PKG_MEGA arm: the shipped build is what kern_mega runs, so
+    # this is how its modules - and their far links, REGULUS-SPEC 3 rule 2 -
+    # are called there at all. 4 bytes
 apps/loom/lmpv.inc 1            # LOOM's preview module far-called through
     # its code alias, OS88_CODESEL; LOOM rides its own disk, no apps disk
 apps/pixelstein/pxgame.asm 3    # px_hseg: OSAPI_MEM_SUBSEG and its code

@@ -332,6 +332,35 @@ with os88marty.launch("build/os8088-360.img", apps="build/apps360.img",
         return os88marty.crop_rgb(m, w.x + 1, w.y + TITLE_H + 2,
                                   w.w - 2, w.h - TITLE_H - 3)
 
+    # DETAIL ON FIRST.
+    # A raise cache is in no total: with DETAIL off the page shows it only
+    # as the Ram map's band, and on the 16MB machine that map is ~36 KB a
+    # pixel, so another window's few-KB cache truthfully changes nothing on
+    # the glass - the leg read "key moved, content UNCHANGED" there every
+    # time. With DETAIL on the Purgeable group (28.4.1) lists it on every
+    # machine, which is the answer a reader is owed
+    def tmb(name, n=2):
+        return int.from_bytes(m.read(lin(seg, dispapps.img_size("taskmgr")
+                                     + dispapps.bss_off("taskmgr", name)),
+                                     n), "little")
+    if not tmb("tm_detail", 1):
+        # THE PAGE'S OWN BYTES, set and a walk forced, as tmhover's PURGE leg
+        # does - not a click: the page would have to come to the front for
+        # one, and in front it covers the Disk window, which then banks a
+        # cache before the drag and the leg has no baseline left
+        def tma(name):
+            return lin(seg, dispapps.img_size("taskmgr")
+                       + dispapps.bss_off("taskmgr", name))
+        shown = (dispapps.bss_off("taskmgr", "tm_rsq")
+                 - dispapps.bss_off("taskmgr", "tm_rgid"))      # TM_SHOWN
+        m.pause()
+        m.write(tma("tm_detail"), b"\x01")
+        m.write(tma("tm_elck"), bytes(tma("tm_rowck") - tma("tm_elck")))
+        m.write(tma("tm_rowck"), bytes(shown * 5 * 2))      # TM_NCHUNK = 5
+        m.run()
+        for _ in range(6):
+            tick(m)
+        os88marty.settle(m, limit=120)
     k0, px0, dsu0 = qkey(), content(), su(disk)
     o = Own(m, mo)
     o.drag(c.x + 30, c.y + 9, d.x + 40 + 30, d.y + 20 + 9)

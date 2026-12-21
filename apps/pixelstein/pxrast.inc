@@ -115,7 +115,7 @@ px_adapter:
     push cx
     push si
     mov bx, [px_win]
-    call OSAPI_WM_DISPLAY           ; DH = bits a pixel
+    OS88_WM_DISPLAY                 ; DH = bits a pixel
     mov [px_bpp], dh
     pop si
     pop cx

@@ -1,0 +1,35 @@
+# beacon.rrm - the nav beacon: a buoy (docs/plans/completed/REGULUS-PROPS.md).
+# prop: small BEACON civil | nav beacon: a spindle with two vanes and a lamp
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15, SMALL on it
+# (20 tall): a beacon is a fraction of a station's size.
+# Reads as a buoy: a dark diamond-section spindle, two steel solar vanes
+# hanging off its waist, a burning orange lamp on its tip.
+# Wave N7's look pass: x1.25 (it read as a speck at 1 km) and the lamp RED -
+# the one material CGA keeps coloured: an orange lamp went white on the white
+# body there. Its bump follows the drawn size (rrsim.MODEL_BUMP).
+model beacon
+
+hull body
+v top 0 8 0
+v bot 0 -13 0
+vm w 3 -3 0
+v wf 0 -3 3
+v wb 0 -3 -3
+auto dark
+paintm hull top w.r wf
+paintm steel top w.r wb
+
+hull lamp
+v l0 0 9 0
+vm l1 3 13 1
+v l2 0 13 -3
+v l3 0 15 0
+auto red
+
+hull vane.r
+v v1.r 4 -1 0
+v v2.r 11 -5 0
+v v3.r 4 -9 0
+f steel v1.r v3.r v2.r
+f glass v1.r v2.r v3.r
+hullm vane.l

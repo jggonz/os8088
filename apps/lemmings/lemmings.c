@@ -628,7 +628,12 @@ static int   lem_prog[LEM_RATINGS]; /* furthest level reached per rating, -1 */
 static int   lem_mode_ok;           /* this display can set 320x200x16 */
 static int   lem_caps;              /* ...and its whole FSXM bitmask, which is
                                      * what lem_mode_id() picks the PLAYING
-                                     * mode out of */
+                                     * mode out of. Tested by its BITS, never
+                                     * as > 0: the mask has no failure value,
+                                     * and a lone Hercules answers bit 15
+                                     * (FSXC_PAGE1, SPEC.md 53.10.2) - a
+                                     * negative int that refused the game on
+                                     * every Hercules until 2026-12-20 */
 static int   lem_vidkind;           /* OS88_VID_* */
 static int   lem_dw, lem_dh;        /* the desktop's size (the mouse map) */
 static int   lem_fsdisp;            /* os88_fsx_run()'s display, << 8 (53.1.2.1) */
@@ -838,9 +843,11 @@ static struct os88_menuset lem_menus = { lem_title, 0, 0, { { 0, 0, 0 } } };
  * from. So this runs after os88_wm_create() and takes lem_win.
  *
  * THE BIT THAT GREYS THE MODE ROW IS THE BIT os88_fsx_mode() WOULD REFUSE ON,
- * which is SPEC.md 47 rule 4's one predicate for both. An EGA answers 0x000F -
- * the CGA-compatible modes only (kernel/fsx.inc:117) - so a sixteen-colour card
- * gets four colours and the row says so with the fact. */
+ * which is SPEC.md 47 rule 4's one predicate for both - EXCEPT ON AN EGA,
+ * which answers 0x002F since the kernel offered it mode 0Dh (SPEC.md 53.4):
+ * the card has no DAC and the palettes here are the DAC's, so lem_probe_mode
+ * takes the bit off, a sixteen-colour card still gets four colours and the
+ * row says so with the fact. */
 /* THE DISPLAY IS THE FULL-SCREEN TARGET, NOT ALWAYS THE WINDOW'S (SPEC.md
  * 53.1.2.1, 116.8.1): the one the window is mostly on when it can set one of
  * the three modes this game plays in, else the first display that can, and
@@ -869,6 +876,12 @@ static int lem_probe_mode(void *win)
     lem_fsdisp = kd & 0xFF00;
     lem_caps = os88_fsx_caps(lem_fsdisp ? (void *)(lem_fsdisp >> 8) : win,
                              &kd);
+    /* AN EGA'S 0Dh IS NOT OURS (SPEC.md 53.4). The kernel offers an EGA the
+     * mode now, and the level palettes are the DAC's, which an EGA has not
+     * got - so the bit is taken off there and the game plays in the four
+     * colours it always had on that card, with the Mode row greyed as before. */
+    if ((kd & 0xFF) == OS88_VID_EGA)
+        lem_caps &= ~(1 << OS88_FSXM_VGA0D);
     return (lem_caps & (1 << OS88_FSXM_VGA0D)) != 0;
 }
 
@@ -878,7 +891,9 @@ static int lem_probe_mode(void *win)
  * The Mode ROW is greyed by lem_mode_ok, which asks specifically for
  * FSXM_VGA0D - the 320x200x16 mode - because what that row states is a fact
  * about COLOUR: "kernel/fsx.inc:117 fsx_capstab gives an EGA 0x000F, the
- * CGA-compatible modes only, so a sixteen-colour card gets four" (SPEC.md
+ * CGA-compatible modes only, so a sixteen-colour card gets four" (as it stood
+ * when this was written - the EGA row is 0x002F now and lem_probe_mode takes
+ * bit 5 off it, SPEC.md 53.4; SPEC.md
  * 116.8). A card that cannot set 0Dh still PLAYS, in four colours or in
  * monochrome; greying the launch on that predicate would refuse the game on
  * every machine but a VGA.
@@ -890,7 +905,7 @@ static int lem_mode_id(void)
 {
     if (lem_vidkind == OS88_VID_HERC)
         return OS88_FSXM_HERC;
-    if (lem_caps > 0 && (lem_caps & (1 << OS88_FSXM_VGA0D)))
+    if (lem_caps & (1 << OS88_FSXM_VGA0D))
         return OS88_FSXM_VGA0D;
     return OS88_FSXM_CGA320;
 }
@@ -907,7 +922,7 @@ static int lem_kind_id(void)
 
 static int ovl_raster_ok(void)
 {
-    return lem_caps > 0 && (lem_caps & (1 << lem_mode_id())) != 0;
+    return (lem_caps & (1 << lem_mode_id())) != 0;
 }
 
 /* THE MODULE NEEDS NOTHING FROM ANY CALLBACK. It is a PART of LEMMINGS.O88

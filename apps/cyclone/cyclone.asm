@@ -527,7 +527,7 @@ cy_pal:
     jmp short .mono
 .win:
     push si
-    call OSAPI_WM_DISPLAY           ; DH = the window's display's depth:
+    OS88_WM_DISPLAY                 ; DH = the window's display's depth:
     pop si                          ; COLOUR IS DH >= 4, never the kind
     cmp dh, 4                       ; (SPEC.md 120.5, 39.35.7)
     jae .colour

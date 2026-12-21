@@ -355,7 +355,7 @@ tg_track:
     push ax
     push si                         ; the two colours SPEC.md 39.4 decides,
     mov bx, si                      ; from THE WINDOW'S display (39.16.4) -
-    call OSAPI_WM_DISPLAY           ; it can be dragged onto the other one -
+    OS88_WM_DISPLAY                 ; it can be dragged onto the other one -
     mov bx, (TG_FRAME << 8) | TG_HUD_BG     ; stored as one word
     cmp dh, 1
     ja .pal

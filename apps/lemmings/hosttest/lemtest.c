@@ -2257,11 +2257,13 @@ int main(int argc, char **argv)
              "is in TMiscOptions.DEFAULT");
 
     /* --- the Mode row greys with fsx_caps' own bit (SPEC.md 47 rule 4) ----- */
-    h_caps = (1 << OS88_FSXM_CGA320);   /* an EGA: the CGA-compatible modes */
+    /* an EGA: the CGA-compatible modes AND mode 0Dh, which the kernel offers
+     * it (SPEC.md 53.4, 0x002F) and lem_probe_mode takes off - no DAC there */
+    h_caps = (1 << OS88_FSXM_CGA320) | (1 << OS88_FSXM_VGA0D);
     h_vidkind = OS88_VID_EGA;
     lem_mode_ok = lem_probe_mode(lem_win);
     if (lem_mode_ok)
-        fail("mode 0Dh was claimed on a display whose caps do not carry it");
+        fail("mode 0Dh was claimed on an EGA, whose 0Dh has no DAC behind it");
     if (!lem_state_grey(LEM_ROW_MODE))
         fail("the Mode row does not grey on a display that cannot set 0Dh");
     if (lem_state_fact(LEM_ROW_MODE) != LEMS_GREY_MODE)
@@ -2280,6 +2282,16 @@ int main(int argc, char **argv)
     lem_mode_ok = lem_probe_mode(lem_win);
     if (lem_state_fact(LEM_ROW_MODE) != LEMS_GREY_MODE_HERC)
         fail("a Hercules' greyed Mode row names the EGA's fact");
+    /* A LONE HERCULES ANSWERS BIT 15 (FSXC_PAGE1, SPEC.md 53.10.2) - on the
+     * machine a 16-bit mask whose int is NEGATIVE, so the cast gives the host
+     * the same. It still plays, in its own mode, and draws the screens in it:
+     * a `lem_caps > 0` guard refused the game on every Hercules. */
+    h_caps = (int)(short)(0x8000u | (1u << OS88_FSXM_HERC));
+    h_vidkind = OS88_VID_HERC;
+    lem_mode_ok = lem_probe_mode(lem_win);
+    if (!ovl_raster_ok() || ovl_scr_id() != OS88_FSXM_HERC)
+        fail("a lone Hercules (its caps carry FSXC_PAGE1, bit 15) is refused "
+             "the mode it plays in");
 
     /* ...and W_ONRESIZE re-probes, because it is delivered on a change of
      * ADAPTER KIND (SPEC.md 39.16.3.3): a launcher dragged from the VGA onto

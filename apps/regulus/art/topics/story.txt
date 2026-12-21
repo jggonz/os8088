@@ -1,0 +1,9 @@
+# Regulus Run - the STORY topic (REGULUS-SPEC 19.11, 20): THE CONVERSATIONS.
+# Every entry is a NODE compiled by tools/rrtalk.py out of
+# apps/regulus/art/talks/*.txt (the backstory talk, the station's hail, the
+# pirate's hail ...) - this file only names the topic and its two widths,
+# which are the talk page's text column (rrtalk.WIDTHS: 25 cells on the
+# 320-wide cards beside a 4-cell box, 42 on Hercules beside an 8-cell box).
+
+topic STORY
+width 25 42

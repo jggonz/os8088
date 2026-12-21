@@ -22,7 +22,7 @@ wb_frontgeom:
     sub ax, WB_ART_W
     shr ax, 1
     mov [wb_artx], ax
-    call OSAPI_WM_DISPLAY
+    OS88_WM_DISPLAY
     mov byte [wb_frontmono], 0
     cmp dh, 1
     ja .rects

@@ -1336,7 +1336,7 @@ wc_rcopy:
 ; -----------------------------------------------------------------------------
 wc_face:
     mov bx, [wc_win]
-    call OSAPI_WM_DISPLAY               ; BX the height, DH the depth
+    OS88_WM_DISPLAY                     ; BX the height, DH the depth
     mov ax, 1                           ; the air under a message: about three
     cmp bx, 300                         ; square pixels' worth - one of CGA's
     jb .gap                             ; 2.4:1, two of Hercules' and EGA's,

@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 58 (BUILT, group CHECKPOINT, id 57): THE FEDS,
+# "DIPLOMATIC BAG" - a CROSS-SYSTEM DELIVER: an
+# envoy's bag, one lane on, then the receipt to the desk there.
+# Talks: apps/regulus/art/encounters/checkpoint.txt (`# ---- m58-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, FEDS' stations, tiers 0-7, weight 12, limit 4,
+#               cross-system; offer MG58OFFER; V0 440
+#   S1 STEP     ARRIVE near 1, ANY GATE/PLANET, CIVIL FEDS liner (the envoy); MG58ENVOY
+#   S2 STEP     DOCK here; MG58DESK
+#
+# ROUTE (24.4.1.1, forward only): near 1 -> here DOCK: 2 systems
+#
+# OUTCOMES
+#   HAND IT OVER   the pay, JUMP FUEL 1 (the lane refunded), FEDS +1        (DONE)
+#   no negative

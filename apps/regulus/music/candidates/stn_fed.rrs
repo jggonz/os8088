@@ -1,0 +1,126 @@
+# Regulus Run - CANDIDATE station song for THE FEEDERATION, "TOLLHOUSE". An
+# original composition for this game; not built (candidates/ is not in
+# RRMUSIC).
+#
+# Bb major, a stately 78.0 BPM: a unit is a sixteenth, 7 ticks of 36.41 Hz;
+# a bar is 16 units, 3.08 s. 16 bars, 49.2 s, looping from the top.
+#   A: Bb  F/A  Gm  Eb | Bb/F  F  Bb  F
+#   B: Eb  Bb  Cm  F | Gm  Eb  F7  Bb  - and the rubber stamp: ka-CHUNK
+# A civil-service anthem: the organ's two voices in slow chorale (slurred,
+# held), a sub bass walking in half notes, the horn's hymn in quarters, a
+# side drum on two and four. Every phrase ends where it should; the last
+# bar is stamped twice. "Your file is also on file." On the speaker the horn
+# plays, the organ's top voice where it rests.
+include cpatches.rrs
+
+song stn_fed
+unit 7
+key Bb-major bb c d eb f g a
+meter 16 4
+channel 0 sub
+channel 1 horn spk
+channel 2 organ spk2
+channel 3 organ
+channel 4 noise fixed
+
+def drum r/4 c4/4 r/4 c4/4
+
+pattern A1
+  0: bb1/8 f2/8
+  1: bb4/8 d5/4 f5/4
+  2: f4/16
+  3: d4/16
+  4: $drum
+pattern A2
+  0: a1/8 f2/8
+  1: f5/6 eb5/2 d5/4 c5/4
+  2: -/16
+  3: ~c4/16
+  4: $drum
+pattern A3
+  0: g1/8 d2/8
+  1: d5/4 g5/4 f5/4 d5/4
+  2: ~g4/16
+  3: ~d4/16
+  4: $drum
+pattern A4
+  0: eb2/8 bb1/8
+  1: g4/8 bb4/4 eb5/4
+  2: -/16
+  3: ~eb4/16
+  4: $drum
+pattern A5
+  0: f1/8 bb1/8
+  1: d5/8 f5/4 d5/4
+  2: ~f4/16
+  3: ~d4/16
+  4: $drum
+pattern A6
+  0: f1/8 c2/8
+  1: c5/8 a4/4 f4/4
+  2: -/16
+  3: ~c4/16
+  4: $drum
+pattern A7
+  0: bb1/8 d2/8
+  1: bb4/4 c5/4 d5/4 eb5/4
+  2: -/16
+  3: ~d4/16
+  4: $drum
+pattern A8
+  0: f1/8 a1/8
+  1: f5/12 r/4
+  2: -/16
+  3: ~eb4/16
+  4: r/4 c4/4 r/4 c4/2 c4/2
+
+pattern B1
+  0: eb2/8 bb1/8
+  1: g5/8 f5/4 eb5/4
+  2: ~g4/16
+  3: -/16
+  4: $drum
+pattern B2
+  0: bb1/8 f2/8
+  1: d5/8 bb4/8
+  2: ~f4/16
+  3: ~d4/16
+  4: $drum
+pattern B3
+  0: c2/8 g1/8
+  1: c5/4 eb5/4 g5/4 eb5/4
+  2: ~g4/16
+  3: ~eb4/16
+  4: $drum
+pattern B4
+  0: f1/8 c2/8
+  1: f5/8 c5/8
+  2: ~f4/16
+  3: ~c4/16
+  4: $drum
+pattern B5
+  0: g1/8 d2/8
+  1: d5/4 g5/4 f5/4 eb5/4
+  2: ~g4/16
+  3: ~d4/16
+  4: $drum
+pattern B6
+  0: eb2/8 bb1/8
+  1: eb5/4 d5/4 c5/4 bb4/4
+  2: -/16
+  3: ~eb4/16
+  4: $drum
+pattern B7
+  0: f1/8 c2/8
+  1: c5/6 d5/2 eb5/4 c5/4
+  2: ~a4/16
+  3: -/16
+  4: r/4 c4/4 r/4 c4/2 c4/2
+pattern B8
+  0: bb1/12 r/4
+  1: bb4/12 r/4
+  2: ~f4/12 r/4
+  3: ~d4/12 r/4
+  4: r/8 c4/2 r/2 c4/4
+
+order A1 A2 A3 A4 A5 A6 A7 A8 B1 B2 B3 B4 B5 B6 B7 B8

@@ -138,7 +138,9 @@ DATA_IMAGES = ["apps.img", "apps120.img", "apps720.img", "apps360.img",
                # 124.18.1), DATA images too
                "win16.img", "win16-120.img", "win16-720.img", "win16-360.img",
                # ...and ARCADE's release floppy (ARCADE-SPEC 1.6), DATA images
-               "arcrel.img", "arcrel120.img", "arcrel720.img", "arcrel360.img"]
+               "arcrel.img", "arcrel120.img", "arcrel720.img", "arcrel360.img",
+               # ...and Regulus Run's own disk (REGULUS-SPEC 10), DATA images
+               "regulus.img", "regulus120.img", "regulus720.img", "regulus360.img"]
 # ON-DEMAND data images, read when they have been built: PageDesk's own
 # disks (`make pagedeskdisk`), the 360KB pair among them (PAGEDESK-SPEC
 # 20.22.2.8)
@@ -470,6 +472,20 @@ def main():
     for img, twin in MEGA_SETUP_IMAGES.items():
         p = os.path.join(build, img)
         if not os.path.exists(p):
+            continue
+        # AN ON-DEMAND IMAGE OLDER THAN WHAT IT IS MADE OF IS STALE, NOT WRONG:
+        # `all` never builds these, while ~100 soak rows declare
+        # `wants=build/mega.img` and os88test builds exactly that - kern_mega
+        # and mega.img move to this commit's build number (SPEC.md 14.2) and a
+        # megasetup*.img left by an earlier `make mega` does not. make's own
+        # rule (a target older than a prerequisite is out of date) decides;
+        # an image as new as its kernel is checked in full below
+        deps = [os.path.join(build, "megak", "kernel.sys"), os.path.join(build, twin)]
+        if any(os.path.exists(d) and os.path.getmtime(d) > os.path.getmtime(p)
+               for d in deps):
+            print("t_image: %s is older than %s: stale, not checked (`make "
+                  "build/%s` rebuilds it)" % (img, " / ".join(os.path.relpath(d, build)
+                                                           for d in deps), img))
             continue
         v = Vol(read(p), img)
         system = Vol(read(os.path.join(build, twin)), twin)

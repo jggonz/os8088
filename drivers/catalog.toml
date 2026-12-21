@@ -105,10 +105,10 @@ description = [
 ["PC1MOUSE.DRV"]
 category = "INPUT"
 icon = "C_INP"
-name = "Olivetti PC1 Mouse"
+name = "PC1 & Amstrad Mouse"
 description = [
-  "The built-in mouse of the Olivetti Prodest",
-  "PC1. Needs that machine.",
+  "Built-in mouse of the Olivetti Prodest PC1",
+  "and the Amstrad PC1512 and PC1640.",
 ]
 
 ["JOYSTICK.DRV"]

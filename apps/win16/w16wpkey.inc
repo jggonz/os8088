@@ -26,7 +26,7 @@ W16SYS w16s_scanx
     xor bh, bh
     mov ah, [cs:w16s_scx + bx - W16_NSCAN]
     mov dh, bl
-    mov bx, w16s_scm
+    mov bx, w16s_scm                ; XSEC-OK: read through cs:
 .m:
     mov dl, [cs:bx + 1]
     cmp dh, [cs:bx]

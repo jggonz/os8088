@@ -1095,6 +1095,14 @@
   "strings": "74c0bd19703bdeeb",
   "why": "Video row names MCGA and VESA; report text checked"
  },
+ "REGULUS_O88": {
+  "sources": [
+   "apps/regulus"
+  ],
+  "stamped": "cd4a97717",
+  "strings": "38aa8eb09057b30d",
+  "why": "PR #509 review fixes checked against the page: DELETE FAILED text, a slot that could not be read retried on Enter instead of offering NEW RUN over it, purchase-write failures shown, kern_mega F9 and composer-door fixes, the breach mask and the klaxon gate - all below the page's level of detail; the slots, files and keys it describes are unchanged"
+ },
  "RLAPPLY_O88": {
   "sources": [
    "apps/rlapply"
@@ -1153,9 +1161,9 @@
   "sources": [
    "drivers/saver"
   ],
-  "stamped": "470de94f9",
-  "strings": "dced87ee85a2a8f9",
-  "why": "three pictures added (Rain, Wind and Rain, Digital Rain): the list, the eight boxes in two columns and three shots"
+  "stamped": "d86d106ec",
+  "strings": "306a2f11fb29f035",
+  "why": "size pass (SPEC.md 79): same eight pictures, settings window and labels - 'Wind and Rain' now shares 'Rain' as a string tail but reads the same; the page already describes Rain, Wind and Rain and Digital Rain"
  },
  "SCRIBE_O88": {
   "sources": [
@@ -1479,6 +1487,38 @@
   "stamped": "6151b2e8",
   "strings": "4095e5c86a5e295a",
   "why": "the driver passes wheel notches to the kernel (SPEC.md 9.12.8), so the wheel scrolls the front window"
+ },
+ "VOLT640_O88": {
+  "sources": [
+   "apps/volt"
+  ],
+  "stamped": "643dcba15",
+  "strings": "ed17017d182a5c99",
+  "why": "written from apps/volt (window, toasts, title/garage/HUD strings, key handling in volt.asm, README.TXT) and its SPEC section; VOLTCGA is the shared full manual"
+ },
+ "VOLTCGA_O88": {
+  "sources": [
+   "apps/volt"
+  ],
+  "stamped": "643dcba15",
+  "strings": "ed17017d182a5c99",
+  "why": "written from apps/volt (window, toasts, title/garage/HUD strings, key handling in volt.asm, README.TXT) and its SPEC section; VOLTCGA is the shared full manual"
+ },
+ "VOLTHERC_O88": {
+  "sources": [
+   "apps/volt"
+  ],
+  "stamped": "643dcba15",
+  "strings": "ed17017d182a5c99",
+  "why": "written from apps/volt (window, toasts, title/garage/HUD strings, key handling in volt.asm, README.TXT) and its SPEC section; VOLTCGA is the shared full manual"
+ },
+ "VOLTMEGA_O88": {
+  "sources": [
+   "apps/volt"
+  ],
+  "stamped": "643dcba15",
+  "strings": "ed17017d182a5c99",
+  "why": "written from apps/volt (window, toasts, title/garage/HUD strings, key handling in volt.asm, README.TXT) and its SPEC section; VOLTCGA is the shared full manual"
  },
  "WALLIMP_O88": {
   "sources": [

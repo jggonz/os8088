@@ -1008,7 +1008,9 @@ kd_putc:
     push bx
     mov ah, 0x0E
     mov bx, 0x0007
-    int 0x10
+    push bp                     ; the IBM ROM spends BP when the
+    int 0x10                    ; teletype scrolls (SPEC.md 96.7.5)
+    pop bp
     pop bx
     pop ax
     ret
@@ -1024,7 +1026,9 @@ kd_puts:
     inc si
     mov ah, 0x0E
     mov bx, 0x0007
-    int 0x10
+    push bp                     ; the IBM ROM spends BP when the
+    int 0x10                    ; teletype scrolls (SPEC.md 96.7.5)
+    pop bp
     jmp short .c
 .out:
     pop si
@@ -1051,7 +1055,9 @@ kd_dec:                         ; AX, in decimal, smallest thing that works
     add al, '0'
     mov ah, 0x0E
     mov bx, 7
-    int 0x10
+    push bp                     ; the IBM ROM spends BP when the
+    int 0x10                    ; teletype scrolls (SPEC.md 96.7.5)
+    pop bp
     loop .e
     pop dx
     pop cx

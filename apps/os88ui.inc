@@ -246,7 +246,7 @@
     mov bx, [os88ui_bwin]           ; ...and THE BUTTON'S WINDOW'S display,
     or bx, bx                       ; not the primary (SPEC.md 13.8.9.1): a
     jz %%prim                       ; window on a mono second monitor beside a
-    call OSAPI_WM_DISPLAY           ; VGA drew its cut picture inverted.
+    OS88_WM_DISPLAY                 ; VGA drew its cut picture inverted.
     jmp short %%ask                 ; A record that never met os88ui_btninit
 %%prim:                             ; has no window: the primary, as before
   %endif                            ; without them (glyphbn) it is the primary
@@ -486,6 +486,22 @@ OS88UI_OWN equ 128              ; THE PACKAGE PAINTS THIS ONE (SPEC.md 13.8.10).
 %ifdef OS88UI_BIMGONLY
  %ifndef OS88UI_BIMG
   %error "OS88UI_BIMGONLY trims OS88UI_BIMG's body: it needs OS88UI_BIMG"
+ %endif
+%endif
+; --- OS88UI_BPLAIN - every button a PLAIN caption (size pass) ----------------
+; The caption body's own opt-out, OS88UI_BIMGONLY's shape: a package whose
+; buttons are only ever black-on-white captions, upright or pressed, never
+; GREYED (OS88UI_DIS), LATCHED (OS88UI_LATCH), INKED (OS88UI_INK) or RINGED
+; (OS88UI_DEF), carries ~65 bytes of those four for nothing (SAVER.DRV's
+; settings window, driver size pass 3). Those four flags are then IGNORED.
+; Unset, every consumer is byte-identical. Not the kernel's: its dialogs
+; grey, ring and latch.
+%ifdef OS88UI_BPLAIN
+ %ifdef OS88UI_KERNEL
+  %error "OS88UI_BPLAIN is a PACKAGE's: the kernel's dialogs grey and ring their buttons"
+ %endif
+ %ifdef OS88UI_BIMG
+  %error "OS88UI_BPLAIN trims the caption body: OS88UI_BIMG's has OS88UI_BIMGONLY"
  %endif
 %endif
 
@@ -742,10 +758,12 @@ OS88UI_BT_SIZE   equ 18
     jne .latch
     or di, OS88UI_DOWN          ; a press is live on THIS one
 .latch:
+%ifndef OS88UI_BPLAIN
     test di, OS88UI_LATCH       ; ...and a LATCHED control draws the same
     jz .lab                     ; picture, which is why the body below has
     or di, OS88UI_DOWN          ; never heard of OS88UI_LATCH: it is folded
 .lab:                           ; into DOWN here and nowhere else
+%endif
     mov cx, si
     add cx, cx
     add cx, cx                  ; CX = index * 8, the rect stride...
@@ -906,10 +924,12 @@ OS88UI_BT_SIZE   equ 18
 ; with it.
     mov bp, di                  ; BP = the flags (a VALUE: [bp] is not used)
     mov di, bx                  ; DI = the rect, read DS-relative
+%ifndef OS88UI_BPLAIN
     test bp, OS88UI_DIS         ; greyed: never pressed, never inked - it is
     jz .live                    ; not going to fire and must not say it will,
     and bp, byte ~(OS88UI_DOWN | OS88UI_INK) ; and its ink is the grey's
 .live:
+%endif
     mov al, CWHITE              ; the interior: white, or BLACK pressed - and
     test bp, OS88UI_DOWN        ; a greyed-pressed one is white, because the
     jz .ground                  ; ground it is drawn over is a pressed button
@@ -929,6 +949,10 @@ OS88UI_BT_SIZE   equ 18
     dec bx
     add cx, [os88ui_bedge]
     inc dx
+%ifdef OS88UI_BPLAIN
+    clc                         ; never greyed: the live pen
+    UI_PEN
+%else
     ror bp, 1                   ; CF = OS88UI_DIS (bit 0), and the rol puts BP
     rol bp, 1                   ; back with CF still that bit: CDGRAY *and*
     UI_PEN                      ; [gfx_dis] together, SPEC.md 47 rule 1 in one
@@ -941,12 +965,14 @@ OS88UI_BT_SIZE   equ 18
     UI_INK
     pop ax
 %endif
+%endif
 .rect:                          ; ...and the FRAME is drawn with that pen. A
                                 ; down button's frame is therefore still black
                                 ; (DOWN sets no ink), which is what keeps the
                                 ; control the same size and in the same place
                                 ; whichever state it is in
     call .frame
+%ifndef OS88UI_BPLAIN
     test bp, OS88UI_DEF
     jz .label
     dec ax                      ; the default ring, 2px outside the frame -
@@ -958,6 +984,7 @@ OS88UI_BT_SIZE   equ 18
     inc dx
     inc dx
     UI_FRAME
+%endif
 .label:
     pop ax                      ; measured caption width
     mov cx, [di+4]
@@ -993,13 +1020,15 @@ OS88UI_BT_SIZE   equ 18
                                 ; package arm's high-byte copy is not needed
 %else
     mov ax, CBLACK | (CWHITE << 8) ; AL = ink, AH = paper (SPEC.md 6.1)
+ %ifndef OS88UI_BPLAIN
     test bp, OS88UI_INK
     jz .rgrey
     mov bx, bp                  ; ...or the caller's, out of the flags' high
     mov al, bh                  ; byte - BX is free, DI having the rect
 .rgrey:
     OS88UI_DISAL bp             ; ...or the grey (a package cannot read the
-%endif                          ; pen back: there is no OSAPI_GET_COLOR)
+ %endif                         ; pen back: there is no OSAPI_GET_COLOR)
+%endif
 .rdown:
     test bp, OS88UI_DOWN        ; pressed: white on the black fill (a greyed
     jz .run                     ; control had DOWN struck at the top)
@@ -1501,6 +1530,15 @@ section OS88UI_KGLYPH
 ; them would be two bodies that have to agree about all three.
 ; =============================================================================
 
+; --- OS88UI_GPLAIN - a glyph never GREYED (AH = 0) and never PRESSED (no
+; OS88UI_GDOWN): OS88UI_BPLAIN's shape for os88ui_glyph, ~30 bytes. Those two
+; are then ignored. SAVER.DRV's check boxes (driver size pass 3). Unset,
+; every consumer is byte-identical. Not the kernel's.
+%ifdef OS88UI_GPLAIN
+ %ifdef OS88UI_KERNEL
+  %error "OS88UI_GPLAIN is a PACKAGE's: the Control Panel greys and presses its glyphs"
+ %endif
+%endif
 ; --- OS88UI_NOGRADIO / OS88UI_NOGCHECK - ONE of the two pictures (size pass) -
 ; A package that draws only check boxes carries the radio's ring and dot -
 ; two routines, ~100 bytes - for nothing, and one that draws only radios
@@ -1758,6 +1796,7 @@ os88ui_glyph:
     push dx
     push di
     mov di, ax                  ; DI = the whole argument: AX is about to be a
+%ifndef OS88UI_GPLAIN
                                 ; rect corner for the box, so the DISABLED byte
                                 ; cannot stay in AH. It did in the first
                                 ; version, `mov ax, cx` overwrote it with the
@@ -1769,26 +1808,34 @@ os88ui_glyph:
     jz .en
     and di, byte ~OS88UI_GDOWN  ; disabled: never drawn pressed
 .en:
+%endif
     mov bx, dx                  ; --- the box: AX..DX = x, y, x+11, y+11,
     add dx, OS88UI_GW-1         ; and every primitive below keeps them
     mov ax, cx
     add cx, OS88UI_GW-1
     push ax
     mov al, CWHITE              ; white, or BLACK when the control is pressed
+%ifndef OS88UI_GPLAIN
     test di, OS88UI_GDOWN
     jz .box
     mov al, CBLACK
 .box:
+%endif
     UI_INK
     pop ax
     UI_FILL
 
+%ifdef OS88UI_GPLAIN
+    clc                         ; never greyed, never pressed: the live pen
+    UI_PEN
+%else
     cmp di, 0x0100              ; --- the pen for the shape: SPEC.md 47 rule
     cmc                         ; 1, CF = 1 when the disabled byte is set -
     UI_PEN                      ; out of the bank, never out of AH
     test di, OS88UI_GDOWN
     jz .shape                   ; a PRESSED glyph is a black box with the
     UI_WHITE                    ; shape in white over it
+%endif
 
 .shape:
 %ifndef OS88UI_NOGRADIO

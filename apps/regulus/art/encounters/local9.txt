@@ -1,0 +1,383 @@
+# Regulus Run - ENCOUNTER SET 8, LOCAL 9 (REGULUS-SPEC 23.6, 23.16, 23.17):
+# SCALLYWAGS LOCAL 9's voice - union rates, tea breaks, solidarity with a
+# price on it. Their ships HOLD and hail (the parley's: ignored past its
+# patience, refused or fired on, they engage). {0} / {1} are the record's
+# V0 / V1 scaled by the place's tier, a REWARD nudged by the run's standing
+# with the union (23.16.2).
+#
+# FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+# MIXED (REGULUS-SPEC 23.19.9): this group carries its faction's MISSIONS
+# as well as its encounters, so a run that loads it has both. The
+# missions come first (no topic: their talks are the steps' own),
+# then the encounters; a talk's `mission N` counts THIS file's
+# headers (rrenc.py's set: its `msns` in order).
+
+# ---- m6-scallywags-picket-line
+
+talk MG6OFFER
+
+node OFFER
+who station
+text {NAME}, SCALLYWAGS LOCAL 9. THE GUILD HAS NOT PAID ITS LANE DUES.
+text UNION RATES, SAME AS EVERYONE.
+para
+text STAND A PICKET NEAR {PLACE} AND COLLECT, BY HAND OR BY GUN. {0} CR
+text FOR THE SHIFT.
+choice STAND THE PICKET : canmsn 0; mission 0 -> TAKEN
+choice AND IF THEY WON'T PAY? -> WONT
+choice NOT MY UNION -> END
+
+node WONT
+who station
+text THEN THEY WON'T. THE LOCAL KEEPS A BOX AT EVERY STATION: PAY IN THE
+text DUES THERE, OR NEWS OF A STRIKE. STRIKE RATES EITHER WAY. MOSTLY.
+choice STAND THE PICKET : canmsn 0; mission 0 -> TAKEN
+choice NOT MY UNION -> END
+
+node TAKEN
+who station
+text YOU'RE ON THE ROTA. THE ARMBAND IS IN THE POST. FLY SAFE, NOW.
+choice ON MY WAY -> END
+
+talk MG6PICKET
+
+node HAIL
+who pilot
+text {NAME}, MERIDIAN GUILD. YOU ARE BLOCKING A LANE. THE GUILD FORESAW A
+text BLOCKAGE. IT DID NOT FORESEE AN ARMBAND.
+para
+text MY ESCORT'S GUNS ARE WARM. IF THIS GOES BADLY, THEIR FIRST VOLLEY
+text WILL TAKE YOUR SHIELDS.
+choice READ THE DEMANDS -> ROLL
+roll 140 [+48 ifkills 10] -> PAYS
+roll 84 -> REFUSES
+roll 32 : drain 60; fight -> END
+choice SCAB FOR {1} CR : mstep fail; givecr $1; rep SCALLYWAGS -2; rep MERIDIAN 1; leave -> END
+choice WAVE THEM THROUGH : mstep fail; rep SCALLYWAGS -1; leave -> END
+
+node PAYS
+who pilot
+text THE GUILD PAYS UNDER PROTEST. THE PROTEST IS ENCLOSED, IN TRIPLICATE.
+text THE CARGO MUST FLOW.
+choice TAKE THE DUES : room MCARGO 1; give MCARGO 1; mstep 2; rep MERIDIAN -1; leave -> END
+choice WAVE THEM ON : mstep 2; leave -> END
+
+node REFUSES
+who pilot
+text NO. THE GUILD DOES NOT PAY DUES. THE GUILD COLLECTS THEM. WE WILL BE
+text GOING ROUND YOU NOW.
+choice THEN WE STRIKE : rep MERIDIAN -1; fight -> END
+choice LET THEM GO ROUND : mstep 2; leave -> END
+
+talk MG6DUES
+
+node HAIL
+who station
+text {NAME}, LOCAL 9 DROP BOX. IT TALKS. THE PICKET REPORTS. DID THE
+text GUILD SEE SENSE, OR DID IT SEE STARS?
+choice HAND OVER THE DUES : need MCARGO 1; mstep done; givecr $0; rep SCALLYWAGS 1 -> PAID
+choice THEY WOULDN'T PAY : mstep done; givecr $1 -> STRIKE
+choice NOT YET : dock -> END
+
+node PAID
+who station
+text COUNTED, STAMPED, SPLIT NINE WAYS. YOUR SHARE IS THE BIG ONE.
+text SOLIDARITY.
+choice REQUEST DOCKING : dock -> END
+
+node STRIKE
+who station
+text STRIKE PAY, THEN, AND THE LOCAL'S GRATITUDE, WHICH IS NOT LEGAL
+text TENDER. WE'LL BE BACK ON THE LINE TOMORROW.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m12-scallywags-hot-cargo
+
+talk MG12PITCH
+
+node PITCH
+who pilot
+text OI. {NAME}, SCALLYWAGS LOCAL 9, IMPORTS. GOT A CRATE OF BOOTLEG THAT
+text WANTS TO BE ACROSS THIS SYSTEM BY TEATIME.
+para
+text THERE'S A FEEDERATION CUTTER ON THE WAY. {0} CR, UNION RATES. DON'T
+text LEAVE THE SYSTEM.
+choice I'LL RUN IT : canmsn 2; room MCARGO 1; mission 2; give MCARGO 1 -> RUNNING
+choice AND THE CUTTER? -> CUTTER
+choice NOT ME -> NO
+
+node CUTTER
+who pilot
+text THEY SCAN, YOU SMILE. WITH A PRIESTHOLE THEY SCAN NOTHING. WITHOUT
+text ONE, SMILE HARDER.
+choice I'LL RUN IT : canmsn 2; room MCARGO 1; mission 2; give MCARGO 1 -> RUNNING
+choice NOT ME -> NO
+
+node RUNNING
+who pilot
+text LOVELY. THE CUTTER SITS NEAR {PLACE}. THE BUYER FINDS YOU AFTER.
+text FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+node NO
+who pilot
+text NO BOTHER. I'VE GOT A COUSIN WITH A FAST SHIP AND NO SENSE. FLY
+text SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG12CUST
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION CUSTOMS. ROUTINE SCAN. ROUTINE MEANS WE DO IT
+text TO EVERYONE, NOT THAT IT IS QUICK.
+para
+text DECLARE IT NOW AND IT GOES EASIER. LYING TO A SCAN IS FORM 6, AND
+text FORM 6 FOLLOWS YOU.
+choice NOTHING TO DECLARE -> ROLL PLACE
+roll 120 [+96 fitted PRIESTHOLE] -> CLEAR
+roll 136 -> FOUND
+choice DONATE {1} CR : ifcr $1; takecr $1; mstep 2; leave -> END
+choice DECLARE THE CRATE : need MCARGO 1; mstep fail; rep FEDS 1; rep SCALLYWAGS -2; leave -> END
+
+node CLEAR
+who pilot
+text SCAN CLEAN. HAVE A REGULATED DAY, CITIZEN.
+choice ONWARD : mstep 2; leave -> END
+
+node FOUND
+who pilot
+text THE SCAN FINDS A CRATE NOT ON YOUR MANIFEST. IT IS SINGING. THAT IS
+text FORM 6.
+para
+text RUN, AND WE TAG YOUR HULL. ARGUE, AND WE ARGUE BACK.
+choice SURRENDER IT : need MCARGO 1; mstep fail; rep SCALLYWAGS -1 -> TAKEN
+choice RUN FOR IT : track; mstep 2; rep FEDS -1; leave -> END
+choice ARGUE : fight -> END
+
+node TAKEN
+who pilot
+text CONFISCATED. IT WILL BE FILED UNDER EVIDENCE, WHERE IT WILL SING FOR
+text YEARS.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG12BUYER
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9, RECEIVING. IS THAT MY CRATE? IT'S SINGING. IT'S MY
+text CRATE.
+choice HAND IT OVER : need MCARGO 1; mstep done; givecr $0; rep SCALLYWAGS 1 -> PAID
+choice WHAT CRATE? : mstep fail; rep SCALLYWAGS -2; leave -> END
+
+node PAID
+who pilot
+text UNION RATES, IN FULL. NO RECEIPT, OBVIOUSLY. FLY SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+topic PARLEY
+
+talk SCWTEA
+
+node HAIL
+who pilot
+text {NAME}, SCALLYWAGS LOCAL 9, PICKET LINE. WE'RE ON OUR TEA BREAK. THE
+text TEA BREAK HAS RUN FOUR DAYS. WE HAVE RUN OUT OF BISCUITS.
+para
+text FOOD OR BREW, THE UNION PAYS {0} A CRATE. WE DON'T ASK.
+choice SELL FOOD : need FOOD 1; givecr $0 -> SOLD
+choice BREW : need BOOTLEG 1; givecr $0 -> BREW
+choice NONE TO SPARE -> NONE
+
+node BREW
+who pilot
+text THE URN IS FULL AND THE BREAK IS NOW A MEETING. MOTION CARRIED:
+text {NAME} IS A FRIEND OF THE LOCAL.
+choice SOLIDARITY : leave -> END
+
+node SOLD
+who pilot
+text BISCUITS! BROTHERS AND SISTERS, THE BREAK CONTINUES! YOU'RE A FRIEND
+text OF THE LOCAL, {NAME} SAYS SO.
+choice SOLIDARITY : leave -> END
+
+node NONE
+who pilot
+text THEN MOVE ALONG. NO CROSSING A HUNGRY PICKET.
+choice CLOSE CHANNEL : leave -> END
+
+talk SCWTIP
+
+node HAIL
+who pilot
+text {NAME}, SHOP STEWARD, LOCAL 9. A MEMBER LEFT A LITTLE SOMETHING IN A
+text SYSTEM NEAR HERE BEFORE THE FEDS CAME CALLING. HE WON'T BE BACK FOR
+text IT. NOT FOR TEN YEARS, ANYWAY.
+para
+text THE BEARING'S {0} CREDITS. GOES TO HIS FAMILY. MOSTLY.
+choice BUY THE BEARING : ifcr $0; cansite STASH near 2; takecr $0 -> ROLL
+roll 208 : site STASH near 2 known -> SOLD
+roll 48 -> STALE
+choice NOT INTERESTED -> NOSALE
+
+node STALE
+who pilot
+text AH. THE BEARING'S... A BIT OLD. TURNS OUT HE TOLD HIS COUSIN TOO, AND
+text HIS COUSIN TALKS. NO REFUNDS. UNION RULES.
+choice CLOSE CHANNEL : leave -> END
+
+node SOLD
+who pilot
+text IT'S ON YOUR CHART. IF ANYONE ASKS, YOU FOUND IT. NOBODY FINDS
+text ANYTHING ROUND HERE WITHOUT THE LOCAL KNOWING.
+choice CLOSE CHANNEL : leave -> END
+
+node NOSALE
+who pilot
+text YOUR LOSS. SOMEONE ELSE WILL BUY IT, AND HIS FAMILY STILL EATS. FLY
+text SAFE, NOW.
+choice CLOSE CHANNEL : leave -> END
+
+talk SCWDUES
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 DUES COLLECTION. THIS BELT IS ORGANISED. ANYBODY
+text WORKING IT PAYS THE DUES. ANYBODY LOOKING AT IT IS WORKING IT.
+para
+text {0} CREDITS, AND YOU GET A CARD.
+choice PAY THE DUES : ifcr $0; takecr $0 -> CARD
+default
+choice I'M JUST PASSING -> PASSING
+choice SCAB SAYS NO : fight -> END
+
+node CARD
+who pilot
+text WELCOME TO THE LOCAL. THE CARD IS IN THE POST. THE POST IS ALSO ON
+text STRIKE.
+choice CLOSE CHANNEL : leave -> END
+
+node PASSING
+who pilot
+text PASSING IS WORKING. WORKING IS DUES. IT'S IN THE RULES, AND I WROTE
+text THE RULES. {0} CREDITS.
+choice PAY THE DUES : ifcr $0; takecr $0 -> CARD
+default
+choice STILL NO : fight -> END
+
+talk SCWPRIEST
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 SURPLUS. WE FOUND A CARGO HOLD THAT ISN'T THERE. A
+text PRIESTHOLE: A HIDDEN CELL THE CUSTOMS SCANNERS SLIDE RIGHT PAST.
+para
+text {0} CREDITS. NO RECEIPT. THAT IS THE POINT.
+choice BUY IT, {0} CR : ifcr $0; room PRIESTHOLE 1; takecr $0; give PRIESTHOLE 1 -> SOLD
+choice NO THANKS -> NOSALE
+
+node SOLD
+who pilot
+text FITTED, OR IT WILL BE. YOU NEVER SAW US, AND WE NEVER SAW YOUR HOLD.
+choice CLOSE CHANNEL : leave -> END
+
+node NOSALE
+who pilot
+text NO HARM ASKING. WE'LL FIND A SHIP WITH MORE TO HIDE. WE ALWAYS DO.
+choice CLOSE CHANNEL : leave -> END
+
+# (2026-12-10, the twenty-five: two SHORT talks, one page and a quick choice)
+
+talk SCWRAFFLE
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 SOCIAL COMMITTEE. RAFFLE TICKETS, {0} CREDITS EACH.
+text FIRST PRIZE IS {1} CREDITS. SECOND PRIZE IS ANOTHER TICKET. ALL
+text PROCEEDS TO THE STRIKE FUND.
+choice BUY A TICKET : ifcr $0; takecr $0 -> ROLL
+roll 200 -> LOST
+roll 56 : givecr $1 -> WON
+choice NOT A GAMBLER : rep SPK -1 -> SCAB
+
+node LOST
+who pilot
+text NOT A WINNER. NOBODY IS, MOSTLY. THE STRIKE FUND THANKS YOU, AND SO
+text DO THE BISCUITS.
+choice SOLIDARITY : leave -> END
+
+node WON
+who pilot
+text A WINNER! THE COMMITTEE IS AS SURPRISED AS YOU ARE. THE PRIZE IS
+text PAID. A RECOUNT WILL NOT BE HELD.
+choice SOLIDARITY : leave -> END
+
+node SCAB
+who pilot
+text A SCAB SAYS NO TO THE RAFFLE. THE COMMITTEE HAS WRITTEN IT DOWN.
+choice CLOSE CHANNEL : leave -> END
+
+talk SCWLEVY
+
+node HAIL
+who pilot
+text {NAME}, LOCAL 9 SALVAGE BRANCH. THIS WRECK IS UNION SALVAGE. LOOKING
+text AT IT COSTS A LEVY: {0} CREDITS, OR ROUNDS FOR THE PICKET'S GUNS. THE
+text PICKET IS VERY SHORT OF ROUNDS.
+choice PAY {0} CR : ifcr $0; takecr $0 -> PAID
+choice PAY IN ROUNDS : unrack 10 -> PAID
+default
+choice LOOK ANYWAY : fight -> END
+
+node PAID
+who pilot
+text LEVY PAID. LOOK ALL YOU LIKE. TOUCHING IS A SEPARATE LEVY. FLY SAFE,
+text NOW.
+choice CLOSE CHANNEL : leave -> END
+
+# ---- (28.11.12, C2) THE SMUGGLER: sells a stack under the makers' price,
+# buys one, and sells a tip where the back rooms are
+
+talk ENCSMUG
+
+node HAIL
+who pilot
+text {NAME}, INDEPENDENT FREIGHT. VERY INDEPENDENT. I'VE GOT CANISTERS
+text THAT FELL OFF A MANIFEST, AND A HOLD THAT WANTS EMPTYING BEFORE
+text THE NEXT CHECKPOINT. YOU BUYING, SELLING OR JUST LOOKING?
+choice WHAT'S IN THE CANS? -> SELL
+choice SELL : has HOT_GOODS 3 -> BUY
+choice WHO BUYS QUIET? -> TIP
+choice JUST LOOKING -> BYE
+
+node SELL
+who pilot
+text FIVE OF GIGGLEGAS. {0} CR THE LOT, CHEAPER THAN THE KLANG SELL IT,
+text AND THE KLANG ASK QUESTIONS. THE GORSE CO SITES PAY BEST, IF YOU
+text CAN FIND THE RIGHT DOOR.
+choice DEAL : ifcr $0; room GIGGLEGAS 5; takecr $0; give GIGGLEGAS 5 -> DONE
+choice NOT TODAY -> BYE
+
+node BUY
+who pilot
+text THREE OF THOSE? {1} CR, AND NOBODY ASKS WHICH FREIGHTER THEY
+text FELL OFF.
+choice DEAL : has HOT_GOODS 3; take HOT_GOODS 3; givecr $1 -> DONE
+choice I'LL KEEP THEM -> BYE
+
+node TIP
+who pilot
+text SIXTY CREDITS AND I'LL TELL YOU WHICH STATIONS ROUND HERE HAVE A
+text BACK ROOM. THE FENCES ALL KNOW EACH OTHER. WE HAVE A NEWSLETTER.
+choice PAY 60 CR : need CR 60; canlearn back near 2; learn back near 2 -> DONE
+choice KEEP IT -> BYE
+
+node DONE
+who pilot
+text PLEASURE. IF ANYONE ASKS, WE TALKED ABOUT THE WEATHER.
+choice WHAT WEATHER? : leave -> END
+
+node BYE
+who pilot
+text SUIT YOURSELF. YOU NEVER SAW ME. NOBODY EVER DOES.
+choice CLOSE CHANNEL : leave -> END

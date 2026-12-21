@@ -87,6 +87,37 @@ PC1. The remaining lifecycle checks (detach/restart and ordinary keyboard
 operation across those transitions) should be reported separately if they are
 not part of the owner's final field pass.
 
+## Amstrad PC1512 / PC1640 (SPEC.md 9.15.1)
+
+A user asked for the Amstrad PC1512/PC1640 mouse. It went into this driver
+rather than a row of its own. The two machines can never both be present,
+and one row keeps one SYSTEM.CFG bit, one tick and one `DRVC_POINT`
+publisher. The hardware came from the PC1512 Technical Reference Manual,
+cross-checked against MAME's and 86Box's machine models. Two 8-bit counters,
+X at 78h and Y at 7Ah, each cleared by a write, with Y growing upwards. The
+buttons are keyboard codes 7Eh (left) and 7Dh (right), which the ROS would
+queue as FFFFh keys. The ROS answers INT 15h AH=06h with its version in BX.
+
+The kernel's filter could not stay a fixed 77h-79h. The Amstrad joystick
+sends 77h-7Ch, and its ROS turns the directions into arrow keys, so a fixed
+filter would eat its fire buttons and one direction. The first code of the
+range is now a byte in the driver's image: 77h on the PC1, rewritten to 7Dh
+by Amstrad attach. The filter also eats each button's release.
+
+- [x] **Identify and attach:** the PC1 ROM signature is tested first, then
+  the ROS call. No Amstrad port is touched before the ROS answers. Host
+  checks: `tests/unit/t_pc1mouse.py` and the build.
+- [x] **Field disk:** `make amsmousetest` builds `build/amsmouse360.img`, the
+  360KB system disk with the row wanted.
+- [ ] **Field run on a PC1512 or PC1640** (no emulator here has the ROMs):
+  1. The Drivers page shows PC1 Mouse loaded.
+  2. The pointer follows the mouse the right way on both axes, at a usable
+     speed.
+  3. Left and right clicks work, and no stray key appears in Note Pad when
+     clicking.
+  4. Typing works.
+  5. If a joystick is fitted, its arrows still reach Note Pad.
+
 ## Design constraints
 
 `DRVC_POINT` has one publication slot. The existing USB mouse and PC1 must be

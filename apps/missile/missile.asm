@@ -460,10 +460,14 @@ mc_adapter:
     ; SPEC.md 39.16.4.1) - the same display its frame is sized for, so the
     ; colours and the size can no longer come from two monitors (audit K6).
     ; Before the window exists (mc_entry) that is the primary's.
+    ; ...EXCEPT ACROSS A COLOUR SEAM (SPEC.md 39.16.4.4, 48.27.1): a frame
+    ; that reaches a VGA as well plays colour, and the kernel draws the mono
+    ; half of it in black, white and the dither - colour on the colour
+    ; screen, as this game did before the audit.
     mov bx, [mc_win]
     or bx, bx
     jz .prim
-    call OSAPI_WM_DISPLAY           ; DL = the kind
+    call mc_wdisp                   ; DL = the kind, colour across a seam
     jmp short .kind
 .prim:
     call OSAPI_VIDEO
@@ -472,6 +476,19 @@ mc_adapter:
     pop si
     call mc_depth
     jmp mc_pop_4
+
+; -----------------------------------------------------------------------------
+; mc_wdisp - OSAPI_WM_DISPLAY, read as a VGA when the frame also reaches a
+;            colour display (CF = 1 out of the cell, SPEC.md 39.16.4.4)
+; in:  BX = the window; out: AX/BX/CX/SI/DX as that cell, DL/DH perhaps
+;      VID_VGA/4 - the depth mc_depth reads (DH) and the kind mc_dispck
+;      compares (DL); the size is still the kernel's, from the frame
+; -----------------------------------------------------------------------------
+mc_wdisp:
+    call OSAPI_WM_DISPLAY
+    jnc .r
+    mov dx, 4 * 256 + VID_VGA
+.r: ret
 
 ; -----------------------------------------------------------------------------
 ; mc_depth - mc_mono, mc_ecoarse and mc_expfr for one display kind
@@ -1497,7 +1514,7 @@ mc_dispck:
     jne .re
     cmp ch, [mc_fsdisp]
     jne .re
-    call OSAPI_WM_DISPLAY           ; ...and the window's own kind (BX kept
+    call mc_wdisp                   ; ...and the window's own kind (BX kept
     cmp dl, [mc_wkind]              ; by fsxw_pick)
     je .out                         ; the same answers: nothing to re-decide
 .re:

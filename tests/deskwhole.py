@@ -199,9 +199,10 @@ def run(machine):
         # FM_MAXWIN = 4 Disk windows (files.inc). A drive's zone opens a new
         # one only while the ones it has are away from its root (SPEC.md
         # 22.1), so each is sent into a folder before the next is asked for;
-        # the fourth, A:'s root, is the mover
+        # the fourth, A:'s root, is the mover. (A:'s second folder is APPS:
+        # the 360KB system disk has carried no MEDIA since SPEC.md 24.3.1.8)
         disks = []
-        for drv, sub in (("A", "SYSTEM"), ("A", "MEDIA"), ("B", "APPS")):
+        for drv, sub in (("A", "SYSTEM"), ("A", "APPS"), ("B", "APPS")):
             w = ui.open_drive(drv)
             ui.open(sub, win=w)
             disks.append(w)

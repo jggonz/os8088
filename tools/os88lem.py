@@ -1209,10 +1209,10 @@ STRINGS = [
      "that failed - it promised what the next row denies (wave 5's third "
      "review)"),
     ("GREY_MODE",
-     "kernel/fsx.inc gives an EGA 0x000F - the CGA-compatible modes only - "
-     "so mode 0Dh has no FSXM_* id on that row and a sixteen-colour card "
-     "gets four colours. The bit that greys the row is the bit fsx_mode "
-     "would refuse on.",
+     "An EGA can set mode 0Dh but has no DAC, and the level palettes are "
+     "the DAC's - so the game takes that bit off kernel/fsx.inc's EGA row "
+     "(0x002F) and a sixteen-colour card gets four colours. The bit that "
+     "greys the row is the bit Play reads.",
      "SPEC.md 116.8, the greyed table, the 320x200x16 mode - the whole cell"),
     # ...AND THE SAME ROW IS GREYED ON TWO OTHER CARDS, FOR TWO OTHER
     # REASONS. SPEC.md 47's rule is that a greyed control names the fact the

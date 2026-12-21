@@ -304,14 +304,6 @@ FAST = [
         "repo', and was tests/kerndos.py's `-l /dev/null` on every soak, with "
         "eleven more sites one failed assembly away. The argument is gated "
         "and not the device, so it is caught at the edit"),
-    Row("wiremod", "soak", py("tests/unit/t_wiremod.py"), 0.3,
-        "THEWIRE.O88's cold module (SPEC.md 92.17.1), off the built file: "
-        "the image under its 12,288 ceiling; ONE part, a lazy segment stored "
-        "plain (wr_cfgload copies it as it lies); its bytes the cut and the "
-        "assembly's tail; it ends the file; the header's bss covers it; the "
-        "shortcut question in it and not in the image. Red with OP_COMP on "
-        "the row or --part dropped from the Makefile rule",
-        wants=("build/thewire.o88",)),
     Row("partoff", "fast", py("tests/unit/t_partoff.py"), 0.4,
         "NO PART OFFSET IS CONVERTED WITH A SECTOR SHIFT OUTSIDE THE "
         "STANDARD. A part starts on a 16-byte PARAGRAPH (SPEC.md 20.12.2; it "
@@ -1695,7 +1687,12 @@ FAST = [
         "so a stationary mouse drifts to the right. The kernel must also "
         "consume the PC1's 77h/78h/79h scans before KBM_SCAN's early BIOS-chain "
         "exit, including its shared mem expansion; the host-side source check "
-        "guards both paths without charging every build"),
+        "guards both paths without charging every build. SPEC.md 9.15.1: the "
+        "same driver drives the Amstrad PC1512/PC1640 port (78h/7Ah, buttons "
+        "7Eh/7Dh), so the eaten range's first code is a byte in the driver's "
+        "image the kernel reads - 7Dh there, or the Amstrad joystick's "
+        "77h-7Ch would be eaten - and Amstrad attach must ask the ROS before "
+        "touching a port"),
     Row("inktab", "soak", py("tests/unit/t_inktab.py"), 0.2,
         "SPEC.md 42.23.1: Paint's two ink-class masks ARE the kernel's "
         "gfx_inktab. A one-bit canvas stores what a 1bpp SCREEN shows, so the "
@@ -3512,8 +3509,7 @@ FULL = [
         locks=("port:8092",)),
     Row("wireshort", "soak", py("tests/wireshort.py"), 25.0,
         "THE WIRE's SHORTCUT QUESTION (SPEC.md 92.17) on a machine that boots "
-        "its hard disk (build/wireshort.img, TESTHD=): the cold module is in "
-        "the bss after the first wake ([wr_ovlok]) and its WIRE.CFG walk "
+        "its hard disk (build/wireshort.img, TESTHD=): its WIRE.CFG walk "
         "named this host; an Add to Disk to B:, a floppy, opens no window "
         "and composes no record; a video (a WK_MEDIA archive with no "
         "program) added to C: asks nothing either; HELLO added to C: asks `Do you want a shortcut on your "
@@ -3959,6 +3955,1732 @@ SOAK = [
         "ball/paddles, controls, visible raster and desktop restoration (SPEC.md 109)",
         needs=("marty", "nasm"),
         wants=("build/wireball360.img", "build/os8088-360.img")),
+    # Regulus Run (docs/REGULUS-SPEC.md). One on-demand package, so soak
+    # (WRITING-TESTS 2.1 rule 1) although docs/plans/completed/REGULUS-COMBAT-PLAN.md
+    # 11 named the three host rows `fast`: `soak -k 't_regulus*' -k
+    # 'regulus*'` beside a change to apps/regulus/ or tools/rr*.py
+    # (2026-12-10, the held-twice ratchet: measured 59 s wall on a 4-core
+    # box off a built tree, the ratchet ~1 s of it)
+    Row("t_regulus_budget", "soak", py("tests/unit/t_regulus_budget.py"), 74.0,
+        "REGULUS-SPEC 2, 4, 7: a second reader of make regulus's budget gate, "
+        "off a private-tree build - rrbudget passes, REFUSES a doctored "
+        "module past a 64KB segment / with another ABI / grown past the "
+        "slot table the spine was assembled with, and only WATCHES (rc 0) "
+        "one past 40KB; every module header and verb table well-formed for "
+        "its slot class, the spine with its debug block; rr_mdir (read out "
+        "of the assembled spine) agrees with each stitched part's header, "
+        "and each part IS the gated binary; the carve's rows are the slot "
+        "and cache-row KB this row DERIVES from the modules (RR_ABI 34) and "
+        "the segment KB rrabi.inc says; the module cache (7.4): classes "
+        "(PIN resident - NAV, SCR too since RR_ABI 49, no DBG row - STN KEEP; a "
+        "DELTA row rebuilt from its base, 7.5), a PIN slot its own, every "
+        "machine's cached set fits the rows by this row's own model, and the "
+        "gate refuses a KEEP module in a PIN slot, outgrown cache rows and a "
+        "claim over the ceiling; THE HELD-TWICE RATCHET (REGULUS-SPEC 3.1): "
+        "tools/rrdups.py's bytes per include held twice by co-resident "
+        "modules, off the listings, at HELD2 and no other. Red arms in the row",
+        needs=("nasm",)),
+    # (2026-12-09, the door's one bar: measured 24 s wall on a 4-core box)
+    Row("t_regulus_delta", "soak", py("tests/unit/t_regulus_delta.py"), 25.0,
+        "REGULUS-SPEC 7.5 (RR_ABI 49): every R3D and VID build but its slot's "
+        "BASE stitched as tools/rrdelta.py's listing-aligned delta - each "
+        "delta part, unpacked out of REGULUS.O88 and applied to its base's "
+        "part by this row's own applier (the guest's walk: an odd byte, "
+        "then words, mod 256), IS the built module byte for byte; every "
+        "delta row an alternate whose slot's first row is whole and BEFORE "
+        "slot M1's occupant (the base's scratch); the slots hold the reads; "
+        "rrdelta.py deterministic; red arms: a flipped byte, runs out of "
+        "order and a run past the base refused here and by `rrdelta.py "
+        "--check`, a doctored delta and a late delta refused by rrbudget. "
+        "7.6.10: every door that reads opens ONE OSAPI_FS_OP with "
+        "OSAPI_FS_FEED (SPEC.md 12.8.12), its total the build's lengths to "
+        "the byte: the sectors the door then reads + the packed bytes its "
+        "OSAPI_DECOMPs expand + its own OSAPI_FS_PROG feeds (red arms: the "
+        "kit's term, or RREV_IE8's, dropped from rr_gbar), and a door with "
+        "nothing to read opens none",
+        needs=("nasm",)),
+    # (2026-12-08, the pilot store's merge onto the ships: measured 105 s
+    # wall / 104 CPU s on a 4-core box at load 3-5; it had crept to its 74
+    # CPU-second kill at 11 declared - the recordings and the ladders grew)
+    Row("t_regulus_sim", "soak", py("tests/unit/t_regulus_sim.py"), 105.0,
+        "REGULUS-SPEC 12.2, 15.3: tools/rrsim.py (the NORMATIVE tick FLT "
+        "copies) passes its selfcheck, gives the same flight byte for byte "
+        "from the same seed and a different one from another, replays every "
+        "tests/regulus/*.rrc to its checkpoints and final CRC, regenerates "
+        "each from its name byte-identically, and refuses a recording with "
+        "an input flipped or a checkpoint altered; SHL's attract demo is the "
+        "shipped recording (the PERSON's fight since 26.17). A GENERATED system's recording (gen-1234-s11, "
+        "REGULUS-SPEC 18.11) replays through rrnav.play_system with its "
+        "record regenerated by rrgal, and a doctored record is refused. A "
+        "RUN's recording through three lanes (lane-2a17-s1, REGULUS-SPEC "
+        "18.20) replays its EVT_LANE and EVT_SYSREC and the arrivals' record "
+        "replacements",
+        needs=("nasm",)),
+    # (2026-12-11, wave C0: measured 47 s on a loaded 4-core box - host
+    # only, nothing built)
+    Row("t_regulus_trade", "soak", py("tests/unit/t_regulus_trade.py"), 47.0,
+        "REGULUS-SPEC 28 (wave C0): rrship's TRADE host model over galaxies "
+        "1-120 - rule 3 exact over thirteen goods with the surface markets "
+        "counted, the roles, contraband's legality and the back room's node "
+        "exclusion, the back room's odds, the sting's and the docking scan's "
+        "shares, the EV band, the scan's floor, the hidden cell's skips, the "
+        "settled shares, LAND's offer, the place classes, the STAY bound, the "
+        "rotation and LYING LOW; every red arm (rrship.TRADE_REDS) fails"),
+    # (2026-12-12, wave C1: measured 49 s, unicorn)
+    Row("t_regulus_tradeg", "soak", py("tests/unit/t_regulus_tradeg.py"), 100.0,
+        "REGULUS-SPEC 28.14, 28.15 (wave C1): SCR's PRICE ENGINE (rrtrade.inc) in "
+        "the assembled rrscr.bin under unicorn equals rrship.here_market, "
+        "here_deal and here_sale at every station of galaxies 1-12 (random "
+        "trade records, levels, deals and sales; every role met; 28.18: the "
+        "other nodes stamped, a quarter not - each producer's own good, the "
+        "backward neighbours read off their stamps); THE FIND "
+        "(tr_hcell, tr_cfind) rrship.contra_find for random holds; sf_settled "
+        "rrship.settled at every POI and each SURFACE MARKET here_surface, "
+        "surface_deal and surface_sale; red arms: a PRODUCES ask of 69, the "
+        "back room's odds, the DEMANDS draws off, a producer's pick salt, the "
+        "backward neighbours unread, the fine's %, the hidden "
+        "cell unskipped, a surface stock of 9, a world's odds 250",
+        needs=("nasm", "unicorn"), wants=("build/rrscr.bin",)),
+    Row("t_regulus_ship", "soak", py("tests/unit/t_regulus_ship.py"), 23.0,
+        "REGULUS-SPEC 19 (Phase 4a): tools/rrship.py, normative for the "
+        "classes, items, parts, derivation, hold, breach, repair and the "
+        "nine-slot save - its selfcheck with the slot fence's red arms and "
+        "every third single-bit flip refused slot by slot; rrsim.py's "
+        "selfcheck whole in LAYOUT 22 (today's ships fly alike in both "
+        "layouts); red arm: a derivation without the load factor is seen"),
+    # (2026-12-08, RR_ABI 102's ships' scans: measured 29 s on a loaded
+    # 4-core box - a private tree and unicorn runs of the spine and SCR)
+    Row("t_regulus_text", "soak", py("tests/unit/t_regulus_text.py"), 30.0,
+        "REGULUS-SPEC 19.11 (Wave H3): the TEXT TOPICS' host reference - "
+        "rrtext.py's selfcheck (four topics packed, read back by the guest's "
+        "walk, both wrap widths inside their widths, every class, page and "
+        "background present), the key names out of the spine's rr_keys, the "
+        "build's topic parts equal to the reference; red arms: a corrupted "
+        "length list refused, a key moved in rr_keys moves the words, a wrap "
+        "past its width seen. 19.11.3 (RR_ABI 102): every hull's SHIPS SCAN "
+        "entry its scantext block with no FACTION, none in the TEXT part; "
+        "the spine's rr_sv_tentry, SCR's nv_tfind and nv_live as assembled "
+        "under unicorn (every topic entry byte for byte and its refusals; "
+        "the call's registers; the live FACTION for every livery and "
+        "pilot; a CIVIL ship's HULL, SHIELD and THREAT NONE - CIVIL, 22.15.6); "
+        "red arms: a pack keeping `faction`, the spine's `add si, "
+        "bx` gone, nv_live one shift short",
+        needs=("nasm", "unicorn")),
+    Row("t_regulus_kexp", "soak", py("tests/unit/t_regulus_kexp.py"), 3.0,
+        "REGULUS-SPEC 19.11.7: a topic or an encounter chunk is STORED without "
+        "its paragraphs' line lists and the spine makes them again at the "
+        "open - the spine's own rr_kfix and rr_kwrap (build/regulus.bin by "
+        "label) on an emulated 8086 give the whole topic byte for byte for "
+        "every topic of the store and every chunk of REGULUS.ENC, and "
+        "rrtalk.wrap's lines on made-up texts at widths 1..60 (a blank at "
+        "the cut, a split word, a token at its widest, a trailing blank, the "
+        "empty text); DS, BP and the stack kept; red arms: a doctored token "
+        "width, the blank's test a no-op",
+        needs=("nasm", "unicorn")),
+    Row("t_regulus_talk", "soak", py("tests/unit/t_regulus_talk.py"), 4.2,
+        "REGULUS-SPEC 20: the CONVERSATIONS' host reference - rrtalk.py's "
+        "--check (every graph walked, no dead end, every op the guest's, "
+        "every page inside both forms) and --selfcheck; every path of every "
+        "talk played on the reference with and without credits and cargo "
+        "(PAY takes V0 and the pirate leaves, a greyed choice refused with "
+        "its reason, DOCK greets, Esc ends the backstory and takes a hail's "
+        "last choice), the services paragraph from the record, the build's "
+        "STORY part equal to the reference; red arms: a shifted op code "
+        "read as another, a dropped condition lets a broke player pay"),
+    # (2026-12-18: measured 2.8 s wall on a 4-core box - the base is chosen
+    # from the shipped sets' chunks now, 23.15.8, so the row parses them)
+    Row("t_regulus_basetext", "soak", py("tests/unit/t_regulus_basetext.py"), 3.5,
+        "REGULUS-SPEC 23.15 (THE BASE, wave E5; 23.15.8: chosen from the "
+        "shipped sets' chunks): the base-text prototype's corpus "
+        "(docs/plans/completed/regulus-base-text/, never shipped, so text this base "
+        "has never seen) packed through rrenc's own packer against the "
+        "SHIPPED base - the 33 natural encounters at least 20% smaller "
+        "(24.6% measured), the 6 held out 20% (28.1%), the reuse-written "
+        "words through rrenc.expand 20% too (24.6%) but no smaller than the "
+        "natural ones (the library is in the base only where shipped "
+        "chunks use it, and none does), every chunk opened through "
+        "rrenc.guest_open to its bytes, the expansion the prototype's byte "
+        "for byte; red arm: a base of zeros saves under 2%"),
+    # (2026-12-09: measured 2.4 s wall on a loaded 4-core box)
+    Row("t_regulus_msn", "soak", py("tests/unit/t_regulus_msn.py"), 1.0,
+        "REGULUS-SPEC 24: the MISSIONS' host reference (tools/rrmsn.py) and the "
+        "pack's mission records - its selfcheck; the MISSIONS set's headers and "
+        "steps in order, the names at the set's end, the pack read back; the "
+        "hold's flag test (no mission crate is trade goods); RRRN_MSN's place; "
+        "every mission offered from every station of 4 galaxies forward, the pay "
+        "inside the tier's window; red arms: a step talk ending with no mstep, "
+        "0 steps, a draw after a KILL step, a long name are refused"),
+    Row("t_regulus_enc", "soak", py("tests/unit/t_regulus_enc.py"), 20.0,
+        "REGULUS-SPEC 23: the ENCOUNTERS' host reference (tools/rrenc.py; "
+        "the guest is regulus-enc-exact's) - its selfcheck; over 4 galaxies the arrival "
+        "roll's entry tables a pure function (built twice, equal), a place "
+        "been to rolls nothing and leaves the rest alone, the run-start set "
+        "roll the seed's alone and inside the run's RAM, every chunk an ENC "
+        "topic inside the topic window; red arms: a roll from a moving "
+        "stream re-rolls, a damaged pack is refused, an ITEM at a place is "
+        "refused"),
+    # (2026-12-08: measured ~20 s wall on a loaded 4-core box: the selfcheck
+    # three times and an 8-run batch twice, a table of two-sample fights)
+    Row("t_regulus_play", "soak", py("tests/unit/t_regulus_play.py"), 30.0,
+        "docs/REGULUS-PLAYBOT.md: tools/rrplay.py, the host PLAYBOT - its "
+        "selfcheck (a fight on rrsim's tick deterministic, the fitted table's "
+        "odds what it holds, every parley way rrtalk.play's own with one "
+        "paying exactly the demand and a broke player only fighting, a whole "
+        "run deterministic, a lane on the last lane's fuel into a dry system "
+        "STRANDED and on two not, the knobs, the perfect-play bound); a "
+        "8-run batch identical serial and on two workers, every run ending "
+        "with a known reason, the report's sections; red arms: sys_stocks "
+        "always YES and rrtalk.greyed lost each fail the selfcheck"),
+    Row("t_regulus_pip", "soak", py("tests/unit/t_regulus_pip.py"), 6.0,
+        "REGULUS-SPEC 13.7 and 26.17.3 (RR_ABI 193): THE LEAD PIP's reference "
+        "- rrsim.lead_point within the hit radius plus fuse of the exact "
+        "intercept in 90% of 400 geometries; no pip without a bolt mount, "
+        "with the fight over, with no enemy, when the bolt cannot close or "
+        "would die first; the packet's last mark, left out past four; the "
+        "shape two bars and no tail - and the PERSON landing more bolts at the "
+        "pip than by eye, and by eye than at the ship's middle (the knobs "
+        "must move the rate); red arm: the lead out (PIP_LEAD) off the intercept "
+        "(FLT's equality is regulusframe's, R3D's regulusexact's)"),
+    Row("t_regulus_jbox", "soak", py("tests/unit/t_regulus_jbox.py"), 1.5,
+        "REGULUS-SPEC 17.8.6 (the owner, 2026-12-16: the jump target jittering): "
+        "every jump tick of REGULUS' jumps to each POI and of the gen-/pjump- "
+        "recordings, on the three adapters' views - the destination's mark, "
+        "rrnav.nav_packet's, moves at most 1 px between ticks with the nose "
+        "still and drifts at most 1; red arm: MARK_LINE off (the true "
+        "direction from P, the rule before) jitters 8 px or more (53 measured) "
+        "(NAV's nv_jmdir is held to it by t_regulus_navmod's frames)"),
+    Row("t_regulus_jgrow", "soak", py("tests/unit/t_regulus_jgrow.py"), 7.5,
+        "REGULUS-SPEC 17.8.7 (the owner, 2026-12-20: a planet 'pops' bigger "
+        "when you jump to it from an area near it): every jump from REGULUS' "
+        "start and from six generated systems' first station (each by a "
+        "planet) to each of their POIs, on the three adapters' views - the "
+        "destination's drawn tangent in rrnav.nav_packet's backdrop, from the "
+        "spool's last frame through every jump tick, never falls and grows at "
+        "most 48/256 a frame (37 measured: natural approach); red arm: "
+        "rrnav.jump_tan the identity (the rule before) grows 128/256 or more "
+        "in one frame (248 measured, 520 to 1,024) (NAV's nv_jramp is held to "
+        "it by t_regulus_navmod's frames)"),
+    Row("t_regulus_pilots", "soak", py("tests/unit/t_regulus_pilots.py"), 1.0,
+        "REGULUS-SPEC 21.8, 21.2, 21.3 (RR_ABI 101, RR_SIMVER 43): the PILOTS "
+        "in the game, past the build's own art_check - the data group's "
+        "three 'F' members each the store of the adapter its VID id serves, "
+        "into TABLES at RRF_OFF; every pilot's voice covering every trigger "
+        "the comm table asks of its side, no two alike; NAV's emitted pick "
+        "(the seed's bit 5) meeting both of every faction's pilots, and independent of the ladder's hull (bit 6) - all four pairs met; the "
+        "parley every faction's with a talk of its own; red arms: stores' "
+        "ids swapped, a silent KILL pool, a pair made one pilot, a pick bit "
+        "that never varies, the parley cut back to the pirates"),
+    Row("t_regulus_guidebook", "soak", py("tests/unit/t_regulus_guidebook.py"), 14.0,
+        "Regulus Run's design guide (tools/rrguidebook.py, make regulusguide): the page names "
+        "every row of the tables it is about - each player class, enemy and civil hull, weapon, "
+        "utility, part, faction, pilot, trade good and catalogue entry, read from rrship, rrsim "
+        "and rrfac here - so a stat or a row added to the game cannot leave the guide behind; "
+        "nothing fetched, every in-page link resolved, two builds byte-identical; red arms: a "
+        "hidden weapon, pilot and hull named, a link to nowhere caught"),
+    Row("t_regulus_model", "soak", py("tests/unit/t_regulus_model.py"), 30.0,
+        "REGULUS-SPEC 11: rrrender.py and rrmodel.py selfchecks, then a "
+        "second reader over every shipped model's one mesh (RR_ABI 188) - convex "
+        "hulls, cull normals agreeing with winding, normals in range, faces "
+        "in hull order, and every hull-order row justified pair by pair by a "
+        "separating plane (rrmodel's own selfcheck passes an inverted walk; "
+        "this does not); RRMDL_* order = the emitted rrmodels.inc = rrsim's "
+        "ships, and the build's rrmodels.inc is what rrmodel emits now",
+        needs=("nasm",)),
+    Row("regulusflight", "soak", py("tests/regulusflight.py"), 250.0,
+        "REGULUS-SPEC 6, 9, 12, 15: Regulus Run on the 5150 with Hercules and "
+        "with CGA - the door, TITLE -> SETUP -> FLIGHT by key, the guest's "
+        "simulation stepped by the host (RRMB_HOST/RRMB_STEP) through a "
+        "scripted 300 ticks with the STATE block equal to rrsim.pack() after "
+        "every step and FLT's tick-256 checkpoint equal to rrsim's CRC; "
+        "12.8, 17.7 (RR_SIMVER 8): a SYSTEM flight - no enemy, the station "
+        "bumped, both blocks equal after every step and FRAME's objects "
+        "equal to rrsim.frame_objects with RRSIF_NOTGT; a RETURN DOOR mid-"
+        "flight (STN evicted, the HOLD asked for, I back: RR_ABI 49) that CONTINUES the flight; a spawn record "
+        "poked into the NAV block and the fight it starts, stepped equal; "
+        "the arbiter walked through its three states packet for packet; "
+        "19 (Wave H2): the EIGHT classes loaded as fights against tiered "
+        "enemies, the routing changed and a cargo mass poked mid-fight, equal "
+        "every step, the ring replaying with its EVT_ROUTE and EVT_PSTAT, red "
+        "arms for armour, routing, the stat block, pierce and the tier; Esc "
+        "out of the bracket with every slot empty, the desktop pixel-equal to "
+        "the one before, and every claim of the launch freed on close",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # Regulus Run's navigation (Phase 2) and the rest of the trailing test
+    # agent's rows (docs/plans/completed/REGULUS-NAV-PLAN.md 11.1, REGULUS-COMBAT-PLAN
+    # 11): soak, as above - `soak -k 't_regulus*' -k 'regulus*'`
+    Row("t_regulus_nav", "soak", py("tests/unit/t_regulus_nav.py"), 22.0,
+        "REGULUS-SPEC 17: tools/rrnav.py, NORMATIVE for NAV's tick - its "
+        "selfcheck's 14 groups (13: the map's J; 14: one planet phase across every KESTREL arrival); a fuzzed session (overlay, Tab, J, turns, "
+        "thrust) stepped twice from one start equal after every step and "
+        "another seed differing (it jumped: a `depart` seen); the nudge "
+        "proved over 611 areas with the unnudged directions failing the same "
+        "proof (the control); six squares reach every POI, and with the twin "
+        "cone shut reach_report refuses (red arm); pack_systems round-trips, "
+        "`rrnav.py emit` now is a private-tree build's rrgen/rrnav.inc byte "
+        "for byte, and every table it emits (nv_rbody: the REGULUS body) is "
+        "in the assembled rrnav.bin",
+        needs=("nasm",)),
+    Row("t_regulus_gal", "soak", py("tests/unit/t_regulus_gal.py"), 9.0,
+        "REGULUS-SPEC 18: tools/rrgal.py, normative for NAV's rrgen - "
+        "selfcheck's 8 groups at 16 seeds/8 galaxies; emit = system_bytes "
+        "with 18.3's head; determinism; red arms: tunnel past the nesting "
+        "limit and a doubled-pair name refused"),
+    Row("t_regulus_bdtpl", "soak", py("tests/unit/t_regulus_bdtpl.py"), 1.0,
+        "REGULUS-SPEC 11.7, 17.1.1: tools/rrbdtpl.py, the backdrop "
+        "TEMPLATE source - its selfcheck (a corner pushed outside the unit "
+        "circle fails it); the "
+        "op lists equal rrtables.inc's; every kind and variant at every "
+        "night, FULL and FAST on three adapters, inside its box and FAST "
+        "differing from FULL; GENVER 5's forms over 512 systems through "
+        "bd_fields. Red: a ringed giant drawn at 1.6x leaves its box; a "
+        "record with the DYSON form written in is seen"),
+    Row("regulus-ports", "soak", py("tests/unit/t_regulus_ports.py"), 2.0,
+        "REGULUS-SPEC 15.9.8: SHL's sh_tport run on unicorn with the pilot "
+        "store laid in TABLES - every portrait tile (the title's VANCE, NEW "
+        "RUN's faces, the Hercules' silhouette) on VGA/EGA, CGA and "
+        "Hercules equals the tile the image used to carry. Red: the mode "
+        "0Dh nibble shift one bit short differs"),
+    Row("regulus-result-scene", "soak", py("tests/unit/t_regulus_rscene.py"), 6.0,
+        "REGULUS-SPEC 18.22.2 (RR_ABI 133): RESULT's VIEW - SHL's sh_rscene as "
+        "ASSEMBLED (build/rrshl.bin, under unicorn's 8086) writes the SCENE packet "
+        "tools/rrtitle.py's result_scene does, byte for byte, for all nine endings "
+        "(KILLED, REGULUS, STRANDED, ADRIFT; FIGHT OVER, YOU WON, DESTROYED, ENEMY "
+        "ESCAPED, CONTACT LOST) x eight classes x both layouts x four ticks, over a "
+        "SCENE full of a flight's leftovers; its first packet ends the sub-window; "
+        "every scene lights pixels in the view on CGA, Hercules and VGA (the box is "
+        "never empty); the mode row runs W2.DRAW and V.PRESENT. Red arms: KILLED "
+        "made SHIP's in sh_rsk, ADRIFT's tilt sine made its cosine",
+        needs=("nasm", "unicorn"), wants=("build/rrshl.bin",)),
+    Row("t_regulus_r3tab", "soak", py("tests/unit/t_regulus_r3tab.py"), 0.5,
+        "REGULUS-SPEC 11.4.1: R3D MAKES SIN, RECIP, RANGE and r3_fcos at its "
+        "first INIT on an image - each of the four ASSEMBLED builds (rr3dh, "
+        "rr3dc, rr3dp, rr3dk) under unicorn's 8086 ships only the recipes "
+        "rrtables emits, and r3_init (far, as the spine enters it) leaves the "
+        "four tables equal to rrtables' and rrrender's byte for byte; a second "
+        "INIT on that image makes nothing; rrtables.guest_tables agrees. Red "
+        "arms: a byte of the range stream flipped, RECIP's rounding INC made a "
+        "NOP",
+        needs=("unicorn",), wants=("build/rr3dh.bin", "build/rr3dc.bin",
+                                   "build/rr3dp.bin", "build/rr3dk.bin")),
+    # (2026-12-09: measured 6.3 s cold - the private RRCGAD=1 tree's rrvidc
+    # included - and 1.1 s warm)
+    Row("t_regulus_cgad", "soak", py("tests/unit/t_regulus_cgad.py"), 8.0,
+        "REGULUS-SPEC 21.8.2: the OPTION (make RRCGAD=1, off as shipped) - "
+        "VIDC's INIT DERIVES the CGA pilot store out of mode 0Dh's in place. "
+        "The assembled vid_cgad (the run's build if it is the option's, else "
+        "a private RRCGAD=1 tree's) under unicorn's 8086, the ART at 0 and "
+        "rrfst2 at RRF_OFF, leaves rrfst1 byte for byte, every frame "
+        "decoding to the CGA art, the ART untouched, the host model "
+        "(rrface.cga_derive) agreeing, and a second INIT doing nothing. "
+        "Red arms: a role map's byte flipped, the ground seeded from every "
+        "ground-role pixel",
+        needs=("nasm", "unicorn"), wants=("build/rrvidc.lst",)),
+    Row("t_regulus_navmod", "soak", py("tests/unit/t_regulus_navmod.py"), 125.0,
+        "REGULUS-SPEC 17.7, 17.9: the ASSEMBLED rrnav.bin (a private-tree "
+        "build) run under unicorn's 8086 with a spine of the row's own "
+        "(RRC_SVC: SETINP, MODEREQ, KEY, TONE), against rrnav.nav_tick and "
+        "nav_packet - four fuzzed sessions (CGA's and Hercules' view, two "
+        "seeds) and a directed tail to a planet and a station: every tick the "
+        "word FLT flies by, the mode row asked for and both blocks byte for "
+        "byte, every frame the backdrop, RRSF_NAVX, the markers and the "
+        "streak flag; departures, arrivals, aborts and interceptions all "
+        "seen. 11.7.2 (2026-12-08): FAST BACKDROPS on, every backdrop's "
+        "RRSF_FACET rrnav.arrived_full's (the SUBJECT - here, else a jump's "
+        "destination - FULL out of contact; FAST at an interception's "
+        "drop-out), the arrived body in a poked contact FAST, and no enemy "
+        "ever present with here set. Red arms in the row: nv_cosq doctored "
+        "by 40 must diverge; the reference drawing every body FULL, the "
+        "subject FULL in contact, or a jump's destination FAST, and the "
+        "module with nv_full's contact test gone, each part",
+        needs=("nasm", "unicorn")),
+    # (2026-12-08, the same merge: measured 81 s wall / 81 CPU s, past its
+    # 78 CPU-second kill at 12 declared - 22 hulls x 8 tiers since the ladders)
+    Row("t_regulus_drop", "soak", py("tests/unit/t_regulus_drop.py"), 81.0,
+        "REGULUS-SPEC 19.10.3 (A5): SCR's KILL POD DROP - the assembled "
+        "rrscr.bin's nv_kcargo under unicorn's 8086 against rrship.kill_cargo "
+        "for every hull row, tier and a sweep of seeds (the dead ship's "
+        "weapon, SCEPTRE at tier 5 up, the cargo). Red arm in the row: "
+        "rl_kdrop zeroed must diverge",
+        wants=("build/rrscr.bin",), needs=("unicorn",)),
+    Row("t_regulus_podlist", "soak", py("tests/unit/t_regulus_podlist.py"), 7.0,
+        "REGULUS-SPEC 19.10.5 (RR_ABI 104): THE SYSTEM'S PODS - SCR's assembled "
+        "nv_plist (rrpod.inc) under unicorn's 8086 against rrship.pods_sync: "
+        "3,000 random lists, HEREs and things (the run part and RRSL_PODB byte "
+        "for byte), one eject's pod left, found again (put back, its group HERE) "
+        "and picked up, the seventh pod dropping the oldest. Red arm in the row: "
+        "step 1 cut to one entry must diverge",
+        wants=("build/rrscr.bin",), needs=("unicorn",)),
+    Row("t_regulus_salv", "soak", py("tests/unit/t_regulus_salv.py"), 56.0,
+        "REGULUS-SPEC 12.10.9, 12.10.10 (RR_SIMVER 40, RR_ABI 96): SCR's SALVAGE "
+        "KEY - the assembled rrscr.bin's nv_ksalv (R) under unicorn's 8086 against "
+        "rrship.salvage_take for every class, four fits (GLEANER in a slot, the "
+        "stock one emptied, two), three radii, three loads and seven seeds, and "
+        "against rrship.work_take at a WRECK and a BELT on offer (SCRAP with the "
+        "bonus, ROCK without, the place WORKED, a wreck's pod by its key; again: "
+        "NOTHING TO TAKE); the refusals (too fast, in contact, outside, "
+        "animating, no salvage, outside a run) and a full hold (HOLD FULL) change "
+        "nothing. Red arms: rl_csalv zeroed, GLEANER's add skipped, a wreck's "
+        "base made a belt's. 22.16 (RR_ABI 116): R at every salvage SITE "
+        "(192 cases) SPENT as rrsite.take_spent, then NOTHING TO TAKE; "
+        "red arm: the site test jumped over. 27.12 (RR_ABI 168, RR_SIMVER 64): R at "
+        "a GAS GIANT against rrship.skim_take until it is dry (FULL, DRY, too fast, "
+        "a radius-79 planet), nv_lskim against skim_line, FLT's fl_slink against "
+        "rrsim.work; red arms: the last pass's RRFS_WORKED nop'd, FLT's skim arm "
+        "skipped. 12.10.9 (2026-12-18): FLT's FRAME draws no field the frame after "
+        "fl_slink takes its last load (its pieces frame_publish's), and no contact "
+        "(rrsim.frame_contact: no dot, no DEBRIS); red arms: the jz past fl_fdfield "
+        "NOP'd, the contact's jz NOP'd, CONTACT_EMPTY_RULE off",
+        wants=("build/rrscr.bin", "build/rrflt.bin"), needs=("unicorn",)),
+    Row("t_regulus_plink", "soak", py("tests/unit/t_regulus_plink.py"), 1.0,
+        "REGULUS-SPEC 19.10.8 (2026-12-16): THE LINK FOLLOWS THE LIST - FLT's "
+        "assembled fl_things, fl_plink, fl_slink and fl_thnew (rrflt.bin) under "
+        "unicorn's 8086: a field dropped by the empty rule on the tick a pod "
+        "behind it is taken (RRSL_PICK 2) - no thing stands, EVT_PICK 0; a load "
+        "from the field behind it (RRSL_SALV 2) lands on it, EVT_SALVAGE 0; a "
+        "request before the moved place untouched; fl_thnew over the oldest "
+        "takes its request with it; no request writes nothing. Red arm in the "
+        "row: fl_lgone's call in fl_tdrop NOP'd fails the first two",
+        wants=("build/rrflt.bin", "build/rrscr.bin"), needs=("unicorn",)),
+    Row("regulus-gen-exact", "soak", py("tests/unit/t_regulus_genmod.py"), 20.0,
+        "REGULUS-SPEC 18.3, 18.4: NAV's SYSTEM GENERATOR (rrgen.inc) in the "
+        "ASSEMBLED rrnav.bin (a private-tree build) under unicorn's 8086, "
+        "through NAV's SELFTEST verb (the generator's host door): 2,051 "
+        "generations (256 seeds a tier, all eight tiers) equal `rrgal.py "
+        "emit` byte for byte; the refusal path's deepest seeds (5 attempts, "
+        "the most any of 8 x 65,536 takes) and the FALLBACK layout (the "
+        "limit lowered to 1 in image and reference alike); INIT and the "
+        "first TICK with RRSNF_GEN make SYS 1234 (KATAKOS) and with it clear "
+        "make THE REGULUS SYSTEM (18.26); SCR's TK_TPL EXPANDER through SCR's SELFTEST "
+        "verb, every scan and hail entry of 204 systems (2,711) equal to "
+        "`rrgal.py panel`'s, and REGULUS' authored entries the index's (its gates expanded). "
+        "Red arms: TIERS' tier-1 planet count doctored in the image must "
+        "diverge, and so must a doctored sun template",
+        needs=("nasm", "unicorn")),
+    Row("regulus-gal-exact", "soak", py("tests/unit/t_regulus_galmod.py"), 15.0,
+        "REGULUS-SPEC 18.17: NAV's GALAXY GENERATOR and NEW RUN (rrgalg.inc) in "
+        "the ASSEMBLED rrnav.bin under unicorn's 8086, through SELFTEST's "
+        "selector (DH 1 NEW RUN, 2 a node's system): RRRN_* are "
+        "rrgal.run_layout's; 16 galaxy seeds and 12 hard ones (refused by "
+        "degree, by hops, three attempts): the RUN block to RUN_KEPT and the "
+        "home record equal `rrgal.new_run`, and all 441 nodes' systems "
+        "`node_context`'s; the candidate bands at a capacity of 5 give the "
+        "same galaxies; INIT and one TICK with RRSNF_RUN make the run once "
+        "(rg_runok). Red arm: rg_tdelta doctored in the image must diverge",
+        needs=("nasm", "unicorn")),
+    Row("regulus-site-exact", "soak", py("tests/unit/t_regulus_site.py"), 16.0,
+        "REGULUS-SPEC 22: NAV's SITES (rrsite.inc) in the ASSEMBLED rrnav.bin "
+        "under unicorn's 8086, through SELFTEST's selector (DH 4 a node's "
+        "entry, 5 si_tick): rrsite.py's selfcheck; 6 galaxies' NEW RUN (the "
+        "site table in the block, the home record with its sites) and the "
+        "ENTRY at every node with mixed states and run-time records - "
+        "RRST_SYS, the table and RRLN_SANCH equal rrsite.enter; the "
+        "DISCOVERY at an anchor equal rrsite.found, the segment LOST, a "
+        "second tick changing nothing; the ARRIVAL at a FIGHT site spawning "
+        "and SPENT, at the others VISITED; INTEL's in_resolve giving HERE's "
+        "record back with its sites (si_keep, si_back). Red arms: si_w "
+        "doctored, and in_resolve without si_back, must diverge. 22.15 "
+        "(RR_ABI 116): a TRAFFIC/CONTACT arrival's CIVIL spawn record byte "
+        "for byte as rrsite.arrive, and a provoked civil ship's RRRN_CIVF "
+        "bit as rrsite.provoked; red arms: the CIVF `or` gone, nv_civil's "
+        "hulls swapped",
+        needs=("nasm", "unicorn")),
+    # (2026-12-10: measured 15.7 s wall on a 4-core box, the tree reused,
+    # with 23.16.2.1's hostility passes and their red arms)
+    Row("regulus-enc-exact", "soak", py("tests/unit/t_regulus_encmod.py"), 16.0,
+        "REGULUS-SPEC 23 (E1-E3): NAV's ENCOUNTERS (rrenc.inc) in the "
+        "ASSEMBLED rrnav.bin under unicorn's 8086, the spine's RRSV_RUNRAM "
+        "and RRSV_ENCRD played off build/rrgen/regulus.enc - THE RUN'S RAM "
+        "(the roll, the read list, the sets, the pool table) byte for byte "
+        "as rrenc.ram_load at the least machine's budget and at a CORE-only "
+        "one, one read a seed; ne_entry against "
+        "rrenc.poi_entry at every node and POI with WHERE YOU HAVE BEEN "
+        "empty and patterned, through and not; ne_check firing an ARRIVAL "
+        "(state, the bit, the segment LOST, the spawn's profile and "
+        "faction) once, and not again after away-and-back; ne_arm arming "
+        "only a SHORT destination and ne_stand firing only inside the "
+        "stand-off; every fire's chunk descriptor (NE_CHK) rrenc.chunk_at's. "
+        "23.16.2/23.16.2.1: the rewards nudged by standing both ways, and "
+        "every HOLD fire with a standing in every band (mild, moderate, "
+        "barred) turned hostile as rrenc.fire_spawn - red arms the shrink "
+        "undone, each band doctored in the model, the guest's dice a no-op. "
+        "E5 (23.15): the base set first, THE BASE unpacked by the read into "
+        "the run's RAM after the sets (head word 12 its place). "
+        "Red arms: ROLL_SALT doctored, the bit's test skipped, the "
+        "CORE pass blinded, the base's step past it zeroed, and a read "
+        "that leaves THE BASE out, must diverge",
+        needs=("nasm", "unicorn")),
+    # (2026-12-09: measured 5.4 s wall on a 4-core box, the tree reused)
+    Row("regulus-dturn", "soak", py("tests/unit/t_regulus_dturn.py"), 36.0,
+        "REGULUS-SPEC 12.5.1 (RR_SIMVER 54) and 12.5.1.1: every held axis turns on the "
+        "same ticks (rrsim.turn_rule, Up+Left, every class: both axes or none), and the "
+        "DUST TURN is what the ship is OWED. rrsim.DustTurn "
+        "over every class (one to three axes held 20,000 ticks: at most 1/16 from tick to "
+        "tick; s never past a half step; random holds: published - paid IS the lag, "
+        "bounded); FLT's fl_sim in the ASSEMBLED rrflt.bin under unicorn's 8086 against "
+        "rrsim.tick and DustTurn tick by tick - the block equal "
+        "and SC_dpitch/yaw/roll equal - Up, Up+Left, Roll+Left, all three, every class's "
+        "random holds; Up+Left the same every tick. Red arms: the pitch sign's `xor dh, 3` "
+        "made a no-op, and the turn loop's `cmp cl, 6` made 2 (pitch alone), must part "
+        "guest and reference (DTURN_BIN/DTURN_ASM hold the "
+        "same-every-tick check to another tree: the one before fails it)",
+        needs=("nasm", "unicorn")),
+    Row("regulus-civil-exact", "soak", py("tests/unit/t_regulus_civil.py"), 6.0,
+        "REGULUS-SPEC 22.15: FLT's CIVIL SHIPS in the ASSEMBLED rrflt.bin "
+        "under unicorn's 8086, fl_sim by label against rrsim.tick, both "
+        "blocks after every tick: a liner and a FEDS prowler cruised past "
+        "(AI_CIVIL, nothing fired, no fight counted), a liner fired on "
+        "(provoked: it FLEES and jumps), a mattock and a talon at tier 3 "
+        "fired on (they FIGHT BACK: RRST_FIGHTS at the provocation); "
+        "fl_reload beside a civil ship, a hostile and none as rrsim.reload; "
+        "the instructions a tick civil against hostile. Red arms: the "
+        "spawn's FAI_CIVIL doctored and the provocation never taken must "
+        "part a flight",
+        needs=("nasm", "unicorn")),
+    Row("regulus-tier", "soak", py("tests/unit/t_regulus_tier.py"), 2.0,
+        "REGULUS-SPEC 13.5.1 (2026-12-13): THE TGT WELL SHOWS THE TARGET'S "
+        "TIER - rrpanel's TS_TIER on every adapter (two cells on the name's "
+        "row right after RANGE, byte aligned, clear of a 7-cell name, in "
+        "the right block) and the ASSEMBLED rrvid.bin's vid_ktext under "
+        "unicorn: 'T0'..'T7' from FLT's FS_etier in STATE with a ship "
+        "targeted, blank with none, the key holding on the same tier. Red "
+        "arms: the FS_etier read a byte on, and the vid_tgt test's je made "
+        "a JMP, must each fail a case",
+        needs=("nasm", "unicorn")),
+    Row("regulus-ammo", "soak", py("tests/unit/t_regulus_ammo.py"), 42.0,
+        "REGULUS-SPEC 13.3 (2026-12-16): THE COCKPIT SHOWS THE GUN'S ROUNDS - "
+        "rrpanel's TS_AMMO on every adapter (7 cells on 320 pixels, 10 on "
+        "Hercules, byte aligned, a cell clear of LOCK) and the ASSEMBLED "
+        "rrvid.bin's vid_ktext under unicorn equal to rrpanel.ammo_text over "
+        "a grid of gun, alt and flare counts at both widths, the field drawn "
+        "only when a count moves (the gun's alone included). Red arms: the "
+        "gun's read a byte on, and the KB compare's je made a JMP, must each "
+        "fail a case",
+        needs=("nasm", "unicorn")),
+    Row("regulus-flee-exact", "soak", py("tests/unit/t_regulus_flee.py"), 5.0,
+        "REGULUS-SPEC 17.8.4 (RR_SIMVER 58): THE RUNNER IS HELD in the "
+        "ASSEMBLED rrflt.bin under unicorn's 8086, fl_sim by label against "
+        "rrsim.tick, both blocks after every tick: rrsim's flee_selfcheck "
+        "(the quarter line, a 1 km chase that never jumps, its red arm); "
+        "three bot chases of the raider profile (held inside 2.5 km, then "
+        "escaped beyond it, or killed while held); by hand a runner at "
+        "1 km held until past ESCAPE_HU, a provoked civil that does not "
+        "fight jumping at once, one that fought held. Red arm: fd_flee's "
+        "ESCAPE_HU compare made against 0 must part a chase. REGULUS-SPEC "
+        "13.1.1's PEACEFUL LEAVE: fl_extras against rrsim.frame_comm every "
+        "frame - a parley LEAVE raises neither E_FLEE nor E_JUMP, the same "
+        "ship shot while leaving and a fight's runner do; red arms "
+        "CALM_RULE off and FLT's CALM never set. 2026-12-13: a CIVIL "
+        "ship's talk LEAVE is calm too, a PROVOKED one's flight is not "
+        "(red arm: FLT's SF_PROV test made 0); FLT's published RRSI_AI "
+        "and RRSI_RESULT equal rrsim.frame_ai every frame (AI_CIVIL while "
+        "calm: no TARGET RUNNING) and VID's vid_derive equals "
+        "rrsim.hud_line (a peaceful jump no TARGET JUMPED OUT; red arms "
+        "the published AI not FRAME's, VID ignoring it)",
+        needs=("nasm", "unicorn")),
+    # (2026-12-12, wave A2: measured 106 s wall on a 4-core box at load ~1 -
+    # the arms' fights run on four processes; A0's alone was 34 s. 26.12's
+    # HUMAN pilot: 419 s on the same box - ~1.4x a tick, longer fights, and
+    # the lag legs and their red arm)
+    Row("regulus-ttk", "soak", py("tests/unit/t_regulus_ttk.py"), 560.0,
+        "REGULUS-SPEC 26.5: tools/rrsim.py's TIME TO KILL measure (`ttk`) "
+        "measures what it says: new_state from a SHIP RECORD flies "
+        "rrship.derive_ship's stat block and utilities for every band's "
+        "fit, a fight is a function of its arguments, PARK holds the "
+        "player at 0, JOUST at its top speed, PASSIVE never fires; and the "
+        "check's red arm - under today's AI (AIT_RULE off) the exploit rule "
+        "FAILS at MID, LATE and END, so the check can see parking; with the "
+        "AI tier table on (RR_SIMVER 61) it HOLDS at MID, LATE and END, and "
+        "the MID tiers' rows read as today's fail MID alone; the TIER SCALE "
+        "(RR_SIMVER 62) puts EARLY's and END's median and 90th and MID's "
+        "median inside the acceptance table, and the old formula's rows "
+        "fail EARLY; the PERSON (26.17) is the default at PERSON_K and a "
+        "KITE turning x1.92 (pitch 2.4x) makes it overshoot more and win 20 points fewer "
+        "(red arm: the BOT on the same fits loses at most 10); the HUMAN "
+        "reference pilot (26.12) stays at factor 1.0, its input word changes "
+        "at most once in HUMAN_GAP ticks, "
+        "it ends every EARLY fight at 6 and 13 ticks of lag, and the "
+        "undamped LAG probe at 12 caps out (its red arm)"),
+    # (2026-12-14, RR_SIMVER 74: the PASS 2 flights and their six red arms -
+    # measured 19.6 s wall on a 4-core box, idle)
+    Row("regulus-ait-exact", "soak", py("tests/unit/t_regulus_ait.py"), 20.0,
+        "REGULUS-SPEC 26.2-26.4 (RR_SIMVER 61): COMBAT BY TIER in the "
+        "ASSEMBLED rrflt.bin under unicorn's 8086, fl_sim by label against "
+        "rrsim.tick, both blocks after every tick: fourteen ttk fights over "
+        "every tier, ENGAGE and PARK, from a pending spawn (FLT's fl_tspawn "
+        "zeroes the pressure, commitment and parked count) - the pressure "
+        "and its leak, the commitment, the flee line and "
+        "EVADE behind the resolve, BORESIGHT, STRAFE and STANDOFF, the "
+        "lateral lead, the tier's cone and missile chance, each seen in the "
+        "reference; fs_ait is rrsim.AIT and fs_tscale rrsim.TIER_SCALE. Red "
+        "arms: fs_ait's resolve, commit_t, park_t and lead zeroed "
+        "in the image each part a flight, and fs_tscale's hull rows made the "
+        "old formula's part them; (RR_SIMVER 67, 26.13) fs_tskill is "
+        "rrsim.TIER_SKILL, a beam's MISS seen (the player moving, a turn "
+        "held), and fs_tskill's ev_max zeroed, ev_sh 15 and duty FFh each "
+        "part a flight; (RR_SIMVER 74, 26.16) COMBAT BALANCE PASS 2's flights "
+        "at tiers 4-7 routed BAL, SHD and WPN equal the guest, and the "
+        "reference without the damage carry, the hit's scaling, the doubled "
+        "or the held extension (TURN AND FIGHT flown again with it off), the "
+        "routed delay or the faster pitch each parts one",
+        needs=("nasm", "unicorn")),
+    Row("regulus-intel", "soak", py("tests/unit/t_regulus_intel.py"), 2.0,
+        "REGULUS-SPEC 21.15: INTEL as ASSEMBLED, under unicorn's 8086, the "
+        "modules' own code called by label: STN's in_pick, in_grant and "
+        "st_tlearn's word equal rrgal.intel_pick, intel_grant and rrtalk's "
+        "said for every WHERE and KINDS at random places, visited sets and "
+        "intel bytes (6 galaxies); NAV's fa_stamp writes rrship.market_key, "
+        "market_kinds, market_near and (28.18.4) market_plan for every node; "
+        "SCR's in_market and the economy it leaves (PRODUCES, DEMANDS, NEEDED "
+        "- the INTEL page's MAKES / WANTS / NEEDS) equal key_trade and "
+        "role_prices with random stamps and withheld keys; NAV's in_resolve "
+        "stamps the pending nodes and (28.18.5, fa_back) their backward "
+        "neighbours, and restores HERE's record byte for byte. Red arms: the "
+        "draw's LCG, a good's value, the key's shift, the restore, fa_plan's "
+        "salt and fa_back gone, each doctored, must diverge",
+        needs=("nasm", "unicorn")),
+    # (2026-12-09: measured 1.3 s wall on a 4-core box, the tree reused)
+    Row("regulus-msn-exact", "soak", py("tests/unit/t_regulus_msnmod.py"), 7.0,
+        "REGULUS-SPEC 24 (M2): the MISSIONS' shared code (rrmsnc.inc) as "
+        "ASSEMBLED in rrstn.bin and rrnav.bin under unicorn's 8086, THE "
+        "RUN'S RAM rrenc.ram_load's image of the shipped pack: ms_scale at "
+        "every tier; ms_offer for every shipped header from every node of 4 "
+        "galaxies (the node, BACKWARD, the ordinal, the pay, V1); ms_accept "
+        "and ms_adv through every step (the log entry, the lanes); STN's "
+        "canmsn greys and mission; ms_end's sweep, count and said line; "
+        "NAV's ne_mlane (in-system FAILED, lanes, LAPSED) and ne_mgone "
+        "(KILL killed and not, GONE) - each against tools/rrmsn.py; 24.4.5's "
+        "MISSION SITES: the site table's run-time records and RRSL_SITE after "
+        "every step, a release spending HERE's live SK_MSN POI (LOST), no "
+        "offer with the table full, NAV's ne_mfind firing at the site's own "
+        "POI only and ne_entry past the bit while it is KNOWN; (24.4.4, "
+        "2026-12-11) NAV's ne_mhere resolving a step on HERE's node at once "
+        "by 24.4.4's rule on random visited bits. Red arms: "
+        "BACK_P's compare, ms_lanes' slack, the board's group, ms_snew's "
+        "salt, ms_sfree's spend, ms_offer's refusal, ne_mfind's id, "
+        "ne_entry's VISITED test and ne_mhere's call doctored must diverge",
+        needs=("nasm", "unicorn")),
+    # (2026-12-13, the owner's PRICES page: measured 3.8 s, unicorn)
+    Row("regulus-map-prices", "soak", py("tests/unit/t_regulus_mprice.py"), 9.0,
+        "REGULUS-SPEC 17.12.1.5, 17.12.1.6: the system map's short-scan "
+        "pages (Left / Right) as ASSEMBLED, under unicorn's 8086. 17.12.1.6: "
+        "SCR's nv_msvc (FUEL SUB ONLY / JUMP + SUB, OFFERS REPAIR REARM "
+        "OUTFIT MARKET) at every station of galaxies 1-8 on both layouts, "
+        "in a run with jump fuel sold at random and out of one, equals "
+        "rrnav.map_services; every POI's pages and the page shown "
+        "(nv_mpkind), the mark (nv_mpgl) and Left / Right (nv_kmap) equal "
+        "map_pages, map_shown, map_page_mark, map_turn; red arms the start "
+        "station's rule, a yard's market, the fuel sold, a settled planet's "
+        "services, Left turning right. 17.12.1.5: SCR's "
+        "nv_mprice at every POI of every node of galaxies 1-8, on both "
+        "layouts (320's small font, Hercules' 8x8), random trade records and "
+        "standing, equals rrnav.map_prices cell for cell - a market station "
+        "at its level moved by its faction's standing, a settled planet's "
+        "surface market, NO MARKET, PRICES NOT KNOWN out of a run, a short "
+        "column cut. Red arms: the standing's sign, a surface's want, a "
+        "reference listing NEEDED as WANTS, a mark that never moves - each "
+        "must fail",
+        needs=("nasm", "unicorn")),
+    Row("regulus-intel-sites", "soak", py("tests/unit/t_regulus_isite.py"), 3.0,
+        "REGULUS-SPEC 22.14: INTEL x SITES as ASSEMBLED, under unicorn's 8086 "
+        "(t_regulus_intel's harness): NAV's si_dig writes rrsite.digest; "
+        "STN's st_tlearn with SITE / SITES (alone and with STATS / PRICES, "
+        "every WHERE, states mixed, run-time records) equals intel_pick with "
+        "rrsite.hidden, learn_kinds and said, the link at HERE; st_tsite "
+        "equals site_node and rrsite.add; SCR's INTEL page lines 1-3 (every "
+        "nv_gln caught) equal rrgal.intel_lines, line 3 known_words; SCR's "
+        "in_bcn equals rrgal.beacon_read and says CHART: NAME on NAV's line; "
+        "NAV's RRSIQ_SHOW appends HERE's known sites as rrsite.append. Red "
+        "arms: si_dig's shift, the HIGH VALUE threshold, the new site's seed, "
+        "line 3's VISITED, the beacon's WHERE and the show's id range, each "
+        "doctored, must diverge. 22.16 (RR_ABI 116): SCR's nv_sitet at a "
+        "take talk - a fuel/stores/stash deferred until the TAKEN flag, then "
+        "SPENT; a HERE change forgets it; red arm: the take range doctored",
+        needs=("nasm", "unicorn")),
+    Row("regulus-save-exact", "soak", py("tests/unit/t_regulus_save.py"), 60.0,
+        "REGULUS-SPEC 18.22, 19.7 and 19.7.4 (Waves G7, H1; ONE FILE A SLOT): the "
+        "SAVE SLOTS as ASSEMBLED, under unicorn's 8086, against tools/rrship.py and "
+        "rrgal.py: the spine's slot fence (rr_sfence, rr_scheck, rr_ssum) equals "
+        "rrship.load_file on good records of every state and class (holds, parts, "
+        "breaches, credits), every single-bit flip of three (24,576) - a refused "
+        "file zeroed, a kept one CUR - an all-zero file BAD, a copied file (another "
+        "slot's byte) kept, and the meaning refusals with the sum made good; "
+        "rr_rload with the kernel's file cells answered here: ONE directory pass (no "
+        "folder, names not a slot's, a folder, a short file) and ONLY the "
+        "selection's file read (REGULUS.CFG's slot with a file, else the listing's "
+        "first; good, doctored, all zero, unreadable, copied); rr_sv_run SEL, NEW, "
+        "SAVE, LOAD, CONT, END, ABANDON and DEL as kern_mega's real-mode bracket "
+        "runs them (the write and the deletes kept, a LOAD and a SEL away from a "
+        "kept write taking the return door) and kern_big's way (a slot file's first "
+        "write whole, later ones one WRITE_AT, DEL a delete), rr_rflush's kept "
+        "deletes and write; rr_rwrite -> od_write_at's per-file stamps on 512- to "
+        "4,096-byte clusters; SHL's sh_tbox equals rrtitle.licence_lines (a FILE not "
+        "read: SAVED), sh_award and sh_pay run_end's META, sh_rlines result_lines "
+        "(CROWNS +n); FLT's fl_shipin; NAV's CONTINUE (SELFTEST DH 3) equals "
+        "continue_run on 12 seeds x 4 nodes. Red arms: rr_ssum with ROR, the fence's "
+        "class limit + 1, the record's slot byte another's, rr_rload listing a "
+        "512-byte file, rr_rwrite with one stamp for nine files, sh_award with "
+        "RRMT_SYS + 1, sh_ship's SET, sh_rsmsg's FERR, fl_shipin a ret",
+        needs=("nasm", "unicorn")),
+    Row("regulus-lane-exact", "soak", py("tests/unit/t_regulus_lanemod.py"), 33.0,
+        "REGULUS-SPEC 18.20 (Wave G6), 18.25.2: the LANE in the ASSEMBLED rrnav.bin "
+        "(rrlane.inc) under unicorn's 8086 against rrnav.nav_tick and "
+        "rrgal.Run, on Hercules, CGA and the planar card: a run of galaxy "
+        "2A17, three lanes by a gate's choice in the link (the third back the "
+        "way it came, a choice poked mid-lane taken and ignored) - every tick "
+        "the word, the mode row and both blocks byte for byte, every lane "
+        "frame the tunnel's packet equal rrgal.lane_packet (6 to 9 s, the "
+        "MOUTH: no square born past jn >> 4), each arrival's "
+        "RRST_SYS the node's record (made in SLICES over the lane) and the "
+        "RUN block moved, FLT's ring EVT_LANE, EVT_SYSREC and FULL | LOST; "
+        "then the coroutine over every node of eight galaxies (223 systems) "
+        "inside three quarters of the shortest lane. Red arms: rg_lbend "
+        "doctored parts a FRAME, the shortest transit (mov cx, NV_LANE_T0 "
+        "218) a TICK, the mouth's jb made a jmp a FRAME, the ENTRANCE's "
+        "(18.25.5: no square before the far one of the first tick) a FRAME; "
+        "THE BLACK BOX ACROSS A "
+        "LANE (18.25.4): rrgal.check_segments - a second lane's cut at every "
+        "offset of 256, F9 at every phase, 831 saves replayed (red: the old cut "
+        "in fl_rec breaks the entry's and arrival's ticks) - and FLT's fresh "
+        "segment at its tick's END under unicorn (red: the call a NOP)",
+        needs=("nasm", "unicorn")),
+    Row("regulus-lane", "soak", py("tests/regulusgen.py", "lane"), 130.0,
+        "REGULUS-SPEC 18.20 (Wave G6), on MartyPC by keys on CGA, Hercules "
+        "and VGA: NEW RUN 2A17, then three lanes by a gate's choice (RRSL_LANE "
+        "poked, as G5's choosing form writes it): the mode row LANE, the "
+        "arrival with RRST_SYS the destination's record byte for byte, at the "
+        "gate named for the system left, the RUN block's node, from, JUMPS "
+        "and visited bit, the overlay off; after each, F9's FLIGHT0n.RRC "
+        "replayed by rrnav.play_system, its EVT_SYSREC parts the arrived "
+        "record and its NAV where the guest's is (the second and third a "
+        "LOST segment's fresh start). The song (18.23.2): SND's RRSNC_SONG "
+        "`lane` in each lane and still 24 ticks before its end (6 to 9 s, "
+        "18.25.2), the `arrive` sting then `system` at its end, "
+        "and after the third lane regulusnavkeys' fight: `combat` while the "
+        "enemy is present. The first lane's START: VID's caches on every "
+        "page say TARGET and RANGE ------- by the end of the lane's first "
+        "frame (vid_contact, 13.3). LANESHOTS=dir keeps the tunnel's frames. "
+        "Red: the poke's node + 2 in place of + 1 fails it (the record and "
+        "the gate); SND's RRMO_LANE row made SONG_JUMP fails the lane's song, "
+        "and SND's LANE -> SYSTEM sting row taken out fails the arrival's; "
+        "vid_contact's call a NOP fails the start on VGA (4 frames)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-08, the galaxy scan, 21.11: measured 35 s wall on a 4-core
+    # box at load 3 - four ship fits, the jam's 480 systems, the list rows)
+    Row("regulus-gal-mapx", "soak", py("tests/unit/t_regulus_galmap.py"), 36.0,
+        "REGULUS-SPEC 18.19 (Wave G5), 18.25.1: SCR's GALAXY MAP (rrgmap.inc) "
+        "in the ASSEMBLED rrscr.bin under unicorn's 8086, its routines entered "
+        "near with the drawing stubbed and nv_gtext's lines read: over 12 "
+        "galaxies and five run states each, nv_gopen (top line with the SEED, "
+        "the five info lines - THE GALAXY SCAN, 21.11, for reach 1, 2 and 3 - "
+        "the foot, the start) and nv_gstep for every key "
+        "from every node equal rrgal's gmap_top, node_info, gmap_foot, "
+        "gmap_start and gmap_step; A GATE LEADS TO ITS OWN SYSTEM: at every POI "
+        "of every node's system of 8 galaxies, in a run and out, nv_gring with "
+        "EV2_GATE writes the link's RRSL_LANE = gate_node + 1 once a passage "
+        "and nothing elsewhere, and the offer's DOCK page (nv_fdock) is "
+        "gate_dock_text; the expander's gates in a run carry the far node and "
+        "the lane's seconds and the defaults out of one; EVT_LANE replays on "
+        "the host; nv_jammed equals rrgal.scans_jammed (the PULSAR, 21.10) and "
+        "the system map's list puts no faction letter and the short scan's "
+        "HELD BY line is rrnav.map_held (21.5). Red arms: "
+        "the arrow score's doubled across, lane_secs' divisor and nv_gring's "
+        "`inc ax` doctored, a one-lane reach, the jam on another form, a list "
+        "too narrow and every holder the primary must diverge",
+        needs=("nasm", "unicorn")),
+    Row("regulus-run-new", "soak", py("tests/regulusgen.py", "run"), 40.0,
+        "REGULUS-SPEC 18.17, 18.18, by KEYS on CGA, Hercules and VGA: the "
+        "title's N opens NEW RUN (SHL's seed 2A17h), Enter: the RUN block to "
+        "RUN_KEPT and RRST_SYS equal `rrgal.py newrun 2A17` byte for byte, "
+        "run_node the home node, NAV at its station; plain F10 loads nothing "
+        "(it saves the run, 18.22), Shift+F10 loads NOTHING (the release "
+        "package has no DBG, REGULUS-SPEC 16; regulus-run-new-debug has); Esc (a run's: saved, the title), N, C 0 D E typed: C0DEh, Enter: its run equal and "
+        "made ONCE, its CYCLES at the door printed (MartyPC's counter at "
+        "rg_newrun and its return) - that second run a KITE (a locked class, "
+        "debug mode: RUNF_DEBUG), its composer's home forgotten (RRMB_EVICT "
+        "RRM_CK): the composer is READ INSIDE THE BRACKET, NO return door, and the "
+        "run docks with its set-up made (red: rr_ckpose's rr_sinrm made stc - a "
+        "door more); every slot empty after. Red: SHL's "
+        "Enter without RRSNF_RUN fails it (a SYSTEM flight, no run). "
+        "REGULUS-SPEC 12.8.1, 13.5.2 (RR_ABI 43): from NEW RUN's mode set "
+        "frame by frame - stops before and after each frame's ticks - nobody "
+        "in the TGT well (vid_ptg 0, the blank portrait, CGA and Hercules "
+        "card memory on every page, VGA's glass), RRSX_TPILOT 0, NOTGT, no "
+        "COMM line; an interceptor's spawn record: its pilot, class and "
+        "START line on ONE cockpit frame (at most one after the packet's: "
+        "a two-page follower) and none the frame before, and killed, the "
+        "well dark and the fields gone on one frame. Red: VID's mode set "
+        "reading the unwritten block's NOTGT (KRAG at the mode set), and "
+        "FLT counting setups as fights (a START at an empty system, none at "
+        "the interception)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # THE DEBUG PACKAGE (REGULUS-SPEC 16; the owner, 2026-12-07: DBG is not
+    # a release feature): these rows build `make RRDEBUG=1` into a private
+    # tree (rrprobe.debug_package) and boot ITS REGULUS.O88 - the only rows
+    # that load DBG
+    Row("regulus-run-new-debug", "soak",
+        py("tests/regulusgen.py", "run", "--debug", "cga"), 22.0,
+        "REGULUS-SPEC 16, 18.17 on the DEBUG package (make RRDEBUG=1, a "
+        "private tree), CGA: regulus-run-new's run with Shift+F10 loading DBG "
+        "into X1 and taking it out",
+        needs=("marty", "nasm"),
+        wants=("build/os8088-360.img",)),
+    Row("regulus-run-save", "soak", py("tests/regulusgen.py", "save"), 125.0,
+        "REGULUS-SPEC 18.22 (Wave G7) in SLOT 1 - its own file REGULUS1.SAV since "
+        "19.7.4 - by KEYS on CGA, Hercules and VGA: a fresh disk's nine slots EMPTY "
+        "(no slot file), the box rrtitle.licence_lines', NEW RUN the first choice; "
+        "NEW RUN 2A17 (nothing written while docked; LEAVE's launch makes the file: "
+        "the whole record, timed), one LANE flown (F10 inside it: SAVE AFTER THE "
+        "LANE, nothing written), 2 kills poked: F10's note RUN SAVED and the spine's "
+        "record equal rrship.slot_bytes (in place, timed); Esc saves again and goes "
+        "to the title; REGULUS1.SAV off B: (flushed) is the record, no other slot "
+        "file, no REGULUS.SAV or REGULUS.RUN; the window closed and opened again "
+        "reads it back (the load timed: the listing and slot 1's file); Enter "
+        "CONTINUEs at the lane's far end: the block, RRST_SYS and NAV's station "
+        "equal rrgal.continue_run, and for 48 ticks no portrait speaks with no enemy "
+        "there; Esc inside a second lane saves the node it left and C continues "
+        "there; the hull 0: RESULT KILLED, the record rrship.run_end's, RESULT's "
+        "lines result_lines' (CROWNS +n), the box LAST RUN: KILLED and NEW RUN the "
+        "first choice; NEW RUN: F10 on the system MAP goes to SYSTEM and saves "
+        "there, the note HOLDING the line under a hail and the hail's line back "
+        "after; DOCK and LEAVE save again; then REGULUS by REAL lanes (eight, home 3 "
+        "to node 28), the entry no end, and the map's J to the sphere (18.26.4, 25.8): JUMPS 8; WON, META runs 2 deaths 1 wins 1. On the first "
+        "machine a SCRATCH copy of B: with one META byte of REGULUS1.SAV flipped: "
+        "read at the launch, SLOT DAMAGED, the record zero, NEW RUN offered. Red: "
+        "sh_rlines reading the caller's ES fails RESULT's lines; NAV's hold test a "
+        "NOP fails the held note; SHL's take of RRSL_SAVE a NOP fails the map's F10",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-slots", "soak", py("tests/regulusgen.py", "slots"), 115.0,
+        "REGULUS-SPEC 19.7 and 19.7.4 (Wave H1; ONE FILE A SLOT, read on demand), "
+        "the FRONT SCREEN by KEYS on CGA, Hercules and VGA: a fresh disk's nine "
+        "slots EMPTY (the folder listed, no slot file), nothing held, slot 1 "
+        "selected; D on an empty slot says SLOT 3 IS EMPTY; 3 selects slot 3 with NO "
+        "disk call (the FDC counted from outside) and its box equals "
+        "rrtitle.licence_lines; NEW RUN there makes REGULUS3.SAV (OSAPI_FILE_WRITE, "
+        "timed), F10 writes it in place (timed) equal rrship.slot_bytes, Esc to the "
+        "title - slot 3 LIVE and held, the other eight EMPTY; 5 and a NEW RUN there "
+        "leave slot 3 a FILE not held; out of the bracket the slot files on B: are "
+        "slot 3's and slot 5's records and REGULUS.CFG's RRO_SLOT 4; launched again "
+        "(the load timed: the listing and slot 5's file) slot 5 is selected and "
+        "held, slot 3 a FILE; 3 shows SAVED with no disk call, the REST reads its "
+        "file (timed) and the box its details; Enter on slot 5 not read reads it and "
+        "does nothing else, 3 and Enter the same, the next Enter CONTINUEs slot 3's "
+        "run (continue_run); Right, Enter asks ABANDON THE RUN AT <node>?  Y/N, Y "
+        "writes rrship.run_end's ABANDONED (CROWNS paid), NEW RUN the first choice, "
+        "slot 5 untouched; D asks DELETE SLOT 3?, K keeps it, D and Y delete "
+        "REGULUS3.SAV (timed: OSAPI_FILE_DELETE), SLOT 3 DELETED, and B: holds slot "
+        "5's file alone. On the first machine a SCRATCH copy of B: with one byte of "
+        "REGULUS5.SAV flipped: slot 5 read at the launch, SLOT DAMAGED, while a rest "
+        "on slot 3 reads it and offers CONTINUE; and REGULUS5.SAV deleted on the "
+        "host as the desktop's file manager would: slot 5 EMPTY, slot 3 - the "
+        "listing's first - selected and read. Red (by hand): SHL's RRRQ_SEL not sent "
+        "fails the box and every later step; sh_tload a ret (no rest read) fails the "
+        "rest and CONTINUE",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-skirmish-after-run", "soak", py("tests/regulusskirmrun.py"), 50.0,
+        "REGULUS-SPEC 18.26.5, the owner's report of 2026-12-10 (QUICK "
+        "SKIRMISH after a run 'loading me into regulus at last port'), and "
+        "the owner's ruling of 2026-12-11 (a cold QUICK SKIRMISH, KITE v "
+        "PICKET, 'spawned at LASTPORT - no skirmish'; the prototype fight "
+        "areas stay OUT: 'a fight in a random position inside either "
+        "REGULUS, or a generated system'): on the 5150's CGA by keys, step 0 "
+        "the owner's path cold - SETUP KITE v PICKET, T twice on the ENEMY "
+        "row (its TIER 2: sh_tier, the hint 'TIER 2', RRSN_AREA bits 5-7 and "
+        "the enemy's etier and hull 'picket.t2' - 26.11, RR_ABI 170), Enter: mode SYSTEM in "
+        "REGULUS with RRSNF_SKIRM, NAV in open space at rrnav.skirm_place of "
+        "the scenario's seed (not LASTPORT), FLT's flags SYS|SKIRM|ENEMY, the "
+        "enemy a PICKET inside 3 km, no RUN block; the fight flown 15 s "
+        "with SCR's hail (nv_hk) empty and no C:ANSWER on the line (18.26.5 "
+        "5, the owner 2026-12-13: 'HAILED in QUICK SKIRMISH' - red with "
+        "nv_hupd's RRSNF_SKIRM tests out); FS_result poked WON: "
+        "RESULT (frozen, FSF_SKIRM), Enter: SETUP, Enter: a skirmish at "
+        "another place (red with the tree before 40779d21e: LASTPORT, no "
+        "enemy); then a NEW RUN docked and LEAVEs, Esc Y to the "
+        "title (the control: STATE's RUN block is the run's, 'RN' and 500 "
+        "CROWNS), QUICK SKIRMISH, SETUP's Enter: the flight no run and "
+        "EVERY byte of the RUN block 0 - the cockpit's CR and CGO, STN and "
+        "NAV read that block whatever the flags say, so the flight showed "
+        "the run's CROWNS and hold at LASTPORT; then Esc, Esc, CONTINUE "
+        "flies the run again with its CROWNS. And NO RETURN DOOR on SETUP's "
+        "Enter (REGULUS-SPEC 13.2.2, 2026-12-10: the desktop 2.8-4.1 s): the "
+        "home THE RUN'S RAM ('RX') at the title, the composer READ INSIDE "
+        "the bracket ('RR' after), RRI_DOORS unchanged. Red (by hand): SHL's "
+        "`call sh_runz` out - 1034 of 2398 bytes the run's; rr_ckpose's "
+        "`call rr_sinrm` made `stc` - a door more",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-newrun", "soak", py("tests/regulusnewrun.py"), 300.0,
+        "REGULUS-SPEC 15.10 (Wave H5, H-S6 to H-S11), NEW RUN's PAGES pixel "
+        "for pixel against tools/rrtitle.py's newrun_rows on CGA, a lone "
+        "Hercules (both pages) and the XT's VGA (both pages): a fresh slot's "
+        "THE EXCHANGE, YOUR SHIP (WREN; KITE LOCKED 250 CROWNS, its Enter "
+        "refused on the foot bar), YOUR PILOT (VANCE's portrait; the empty "
+        "card and its refusal), PERKS, THE GALAXY with SHL's rolled seed (a "
+        "digit typing nothing), Esc back page by page to the title; on CGA "
+        "debug mode's seed page, C0DE typed, the run as WREN and its first "
+        "save's pilot, credits, arrival step and cargo equal to "
+        "rrship.new_run. Red (H5, by hand): the Hercules text one cell wider "
+        "than SHL's line buffer took the portrait column's first cell",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-topic", "soak", py("tests/regulustopic.py"), 60.0,
+        "REGULUS-SPEC 19.11 (Wave H3), the TOPIC WINDOW on the CGA 5150: the "
+        "first door reads SHIPS for the title's soft row (RRI_TOPIC 3, one "
+        "read) and MODELS' window is rrtext.py's pack byte for byte; a "
+        "Skirmish's flight (SYSTEM since GENVER 9, a CLOB row) leaves it holding none; the TITLE again "
+        "inside the bracket reads nothing, counts no miss and enters no door; "
+        "a later door reads SHIPS again (two reads, the pack). Red (by hand): "
+        "the CLOB arm skipped, RRTP_SOFT off the title, the parts reordered",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-title", "soak", py("tests/regulustitle.py"), 222.0,
+        "REGULUS-SPEC 15.9 (the front screen, Layout A): the TITLE PAGE "
+        "pixel for pixel against tools/rrtitle.py's render_page on CGA, a lone "
+        "Hercules (both pages), the XT's VGA (mode 0Dh in colour, both pages) "
+        "and a Hercules beside a colour card - every pixel outside the view's "
+        "interior (the frame, the title's ramp and crowns, the licence card, "
+        "the choices, the foot bar) and the plate inside it, in the guest's "
+        "own glyphs: a fresh disk, D on an empty slot and the hint back, then "
+        "nine records, each put into the spine as its slot's file read (19.7.4; a LIVE run of each of the "
+        "eight classes, a KILLED one), each slot's key, the D question, N, "
+        "Right (ABANDON RUN) and Down; and the title back from OPTIONS and "
+        "from the attract demo, the plate whole on every page (15.9.1). Red "
+        "(by hand, 15.9.6): the map's EGA row taken on a VGA, the tall rows' "
+        "last glyph row not repeated, the plate a cell to the left - each "
+        "fails its adapter's pages; the plate drawn before every page held "
+        "the title's packet (17 VGA failures)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # SOAK ONLY, and on purpose (the owner: soak rows take long and agents
+    # must not run them all the time) - run it by name beside a change to
+    # Regulus's mode rows, M2's residency or rr_npool
+    Row("regulus-demo-idle", "soak", py("tests/regulusdemo.py"), 55.0,
+        "REGULUS-SPEC 15.3, 23.19.13: the attract DEMO from a title NOBODY "
+        "touched, on the composing adapters (CGA and a lone Hercules, the "
+        "5150 _gla twins): one boot each, the door, the TITLE left idle until "
+        "its 728 ticks start the DEMO by themselves, then ~3 s of the demo on "
+        "the guest's clock - mode still DEMO, no RRDB_ERR, frames drawn - and "
+        "Esc back to the TITLE. Before 062fbe927 rr_npool called NAV when it "
+        "was merely LINKED in M2, not loaded: nv_svc far-called through a "
+        "zero RRC_SVC and the machine hung a moment into the demo. Red (by "
+        "hand, once): rr_npool back to testing NAV's LINK (062fbe927 reverted) - "
+        "both adapters fail, the demo's ticks frozen at its start, CS:IP 0000:0000. "
+        "15.3 (2026-12-14): the TWO demos in turn - the title left idle again "
+        "after the first, and each demo's loaded start state (RRST_RSTART) "
+        "the expected recording's: fighter-gunship-s7-person, then "
+        "kite-raider-s7-person (red by construction: one stream played twice)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-gal-map", "soak", py("tests/regulusgen.py", "map"), 95.0,
+        "REGULUS-SPEC 18.19 (Wave G5), 18.25.1, by KEYS on CGA, Hercules and "
+        "VGA: NEW RUN 2A17, G opens the GALAXY MAP (mode MAP, nv_gal, the "
+        "selection here), eight arrows and Tab each equal rrgal.gmap_step, "
+        "Enter on it starts nothing, M the system map and G back; the system "
+        "map's J to the home's gate to VATIS (dangers poked to 0: no "
+        "interception), the offer's Enter shows the gate's page "
+        "(rrgal.gate_dock_text) and Esc starts no lane; W and L poked onto the "
+        "ring's way through and A held: A GATE LEADS TO ITS OWN SYSTEM - the "
+        "block's lane VATIS, a ring record (0, 80h | llen, node) - EVT_LANE - "
+        "the link taken, NAV in NM_LANE; the arrival at VATIS's gate for the "
+        "lane come by, behind (the RUN block's node, from, JUMPS and both "
+        "visited bits); straight on 80 ticks starts no lane; G's map on the "
+        "new node; turned round and through, home again; on the first adapter "
+        "every gate of VATIS (three lanes) out and back; SETUP's SYS 1234: G "
+        "is SILENT (17.6.1: no note, mode SYSTEM); every slot empty after; NO TAUNT AT A SYSTEM'S "
+        "DOOR (18.25.3): at NEW RUN's start, the in-system jump's arrival and "
+        "every lane's, 48 ticks with no portrait speaking and no enemy there. "
+        "Red: nv_gring's `inc ax` a nop fails it (no lane through the ring); "
+        "VID speaking START on a SYSTEM flight's setup fails it at NEW RUN",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-gen-setup", "soak", py("tests/regulusgen.py"), 50.0,
+        "REGULUS-SPEC 18.10, 18.3, by KEYS on CGA, Hercules and VGA: SETUP's "
+        "SYSTEM row Right to the generated system (SHL's seed 1234h), Enter: RRST_SYS is "
+        "`rrgal.py emit 1234` (KATAKOS) byte for byte, NAV at the home "
+        "station, no enemy; Esc, R (a new seed), 1 F 8 D typed: 1F8Dh, "
+        "Enter: its record (5 attempts, tier 1's deepest) and the "
+        "generation's CYCLES at the door, once on the way in (MartyPC's "
+        "counter at rg_gen and its return); 1234 typed back, measured too; "
+        "the row and the seed kept in SETUP; every slot empty after. Red: "
+        "SHL's Enter without RRSNF_GEN fails it (REGULUS flies)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-system", "soak", py("tests/regulussys.py"), 120.0,
+        "REGULUS-SPEC 18.26 (THE REGULUS SYSTEM), by KEYS on CGA, Hercules "
+        "and VGA: SETUP's SYSTEM row is REGULUS by default and has two values "
+        "(Right: the generated one, named KATAKOS for 1234h by SHL's rg_name "
+        "- rrgal.setup_name; Right again REGULUS); Enter: RRST_SYS is "
+        "rrnav.REGULUS byte for byte, NAV at LASTPORT; the star's deep scan "
+        "is its AUTHORED row; the map's J to the star draws RRSC_BD's DYSON "
+        "from the jump to the arrival, FULL there (shots far, mid, near); a "
+        "NEW RUN with its node poked to REGULUS is not over until NAV's HERE "
+        "is the sphere (RG_FINAL 0, 25.8) and the END MISSION done, then "
+        "RESULT REGULUS. Red: SETUP's old seven values, KESTREL at INIT, no "
+        "DYSON form, the end at the node's entry, the end at KEYSTONE",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-forms", "soak", py("tests/regulusgen.py", "forms"), 90.0,
+        "REGULUS-SPEC 17.1.1, 18.4 step 7b, by KEYS on CGA, Hercules and "
+        "VGA in SYS 10DEh (not a PULSAR's: 21.10 jams its scans): RRST_SYS "
+        "is `rrgal.py emit` byte for byte (the "
+        "forms in byte 15); S on every form POI reads rrgal's panel and "
+        "its KIND word (BLACK HOLE, MOON SYSTEM...); the map's J to the first "
+        "form planet: RRSC_BD's kind is the form, variant 0, a night, drawn "
+        "FULL under the 8088's FAST BACKDROPS (11.7.2: RRSF_FACET clear, "
+        "the record's RRO_FACET 1); the arrival shot. THE JAM (21.10): the star's byte 15 poked a PULSAR's "
+        "for one X - no panel, the note SCAN JAMMED: PULSAR - then put back. "
+        "Red: the gates loop leaving by `jae .zones` (forms never drawn) "
+        "fails it at the record's byte 31; nv_jammed comparing with 0FFh "
+        "fails the jam (the panel opens)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-gen-replay", "soak", py("tests/regulusgen.py", "use"), 45.0,
+        "REGULUS-SPEC 18.9, 18.11, by KEYS on CGA and VGA in SYS 1234 "
+        "(KATAKOS): the home station's HAIL (C) and its DOCK, each panel's "
+        "title, fields, paragraph and options read off the guest equal to "
+        "`rrgal.py panel` (SCR's TK_TPL expander); N, Tab round every POI, "
+        "S's deep scan on four kinds equal to rrgal's; the map (M), Down, "
+        "J - the jump an EVT_SELECT in the recording; F9's FLIGHT00.RRC off "
+        "B: replayed on the host by rrnav.play_system (the record carried "
+        "and regenerated by rrgal), and a doctored record refused; the "
+        "fight and its music in the generated system. Red: nv_tfind "
+        "skipping nv_texp fails it (no hail text)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusnav", "soak", py("tests/regulusnav.py"), 135.0,
+        "REGULUS-SPEC 17: NAV and FLT on the 5150, CGA and Hercules, stepped "
+        "by the host (RRMB_STEP) beside rrnav.spine_step through a whole "
+        "REGULUS session (18.26; legs 2-3 on seeds rrnav says arrive) - the overlay and the reach proof live (the nose "
+        "on each POI: its square and its selection), Tab, J, a spool, jumps "
+        "and arrivals at a planet (pinned) and a station (the local object), "
+        "a seeded interception, the long spool's escape and the resumed "
+        "jump, an abort into open space - both blocks equal after all 374 "
+        "steps, NAV's packet (backdrop, markers, streaks, and 11.7.2's "
+        "RRSF_FACET: the arrived body FULL) equal at 17 "
+        "frame-ends; the recorder's ring as an .RRC format 2 that "
+        "rrnav.play_system replays, and every checkpoint the GUEST's "
+        "recorder took equal to the reference's checksum at its tick",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusnavkeys", "soak", py("tests/regulusnavkeys.py"), 55.0,
+        "REGULUS-SPEC 5, 17, by KEYS on the game's own clock, CGA and VGA: "
+        "the door; THE PAGES' REDRAW RULE (15.8: on OPTIONS an arrow draws "
+        "its two rows' glyph cells and no more, a value its changed cell, "
+        "an idle page none; SETUP's Down and Up their two rows, whose "
+        "bars and the hint line's changed cells (the ENEMY row's TIER hint, "
+        "REGULUS-SPEC 26.11) - SHL's own cell counter); "
+        "SETUP's SYSTEM row at REGULUS, Enter (mode SYSTEM, NAV "
+        "in M2 at LASTPORT, no enemy; its dangers poked to 0 until the fight); the SONG under every exit (14.3: "
+        "the start, the hail's LEAVE, REQUEST DOCKING, the dock's Esc, an "
+        "interception and its kill) and the CONTACT (13.5.1, RR_ABI 19: "
+        "RNG the station's, counting down; the enemy's in a fight); the "
+        "overlay OFF out of subspace (17.6, RR_SIMVER 12); N (the overlay flag), Tab round to "
+        "QUARRY one POI a press, J (NM_SPOOL, mode JUMP) and the ARRIVAL "
+        "(SYSTEM, here QUARRY, the planet pinned) - every assertion on "
+        "the debug block and the NAV block read at a frame's end; Esc x3 "
+        "out with every slot empty and the desktop back (CGA's raster; "
+        "VGA's planes and registers - MartyPC's VGA raster stays 400 lines "
+        "there, see the script)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusframe", "soak", py("tests/regulusframe.py"), 112.0,
+        "REGULUS-SPEC 12.4, 12.7, 13.1.1: what FLT's FRAME PUBLISHES of a "
+        "fight, on the 5150 with CGA and Hercules - a breakpoint at "
+        "rr_mailbox so exactly one frame separates two host steps, and "
+        "after every frame of two fights (fighter v gunship, gunship v "
+        "raider, 400 frames each, rrsim's bot after a prelude turning away "
+        "firing) the block, the LINES (a beam that misses to the crosshair, "
+        "one that hits to the target), the MARKS, the FLASH and the whole "
+        "RRSX block (lock and its count, rounds and flares by mount, FEV and "
+        "FEV2, COMM and its serial, the cockpit flash, the warning) equal "
+        "to rrsim.frame_publish, and the DEBRIS FIELDS (RRSF_FIELD and the "
+        "14-byte RRSC_FIELD records, 12.10.7: the second fight's enemy "
+        "weakened to a kill, compared past the result); the row fails if "
+        "the fights never showed a miss, a hit, a lock, a missile after it, "
+        "a decoy, a flash, a debris field, and (12.10.9, 2026-12-18) the first "
+        "field drawn salvaged dry in both blocks and undrawn the next frame, with "
+        "no contact - every no-enemy frame's RRSI contact rrsim.frame_contact's",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("reguluscockpit", "soak", py("tests/reguluscockpit.py"), 95.0,
+        "REGULUS-SPEC 5.3, 13.3, 13.5, CGA and a lone Hercules: the readout "
+        "complete (VID's vid_fill 0) within 1 and 2 HUD passes of a "
+        "flight's first frame; the portraits in their wells; F1, F2, F3 by "
+        "key - the option record, the packet's RRSF_ILACE and dust count, "
+        "and the wells the DARK PANEL (rrface.blank_pixels) pixel for pixel "
+        "on every page; REGULUS.CFG keeps all three over a close and a "
+        "reopen (RRO_DEFS 0) and the next flight applies them; F3 again "
+        "brings the faces back; the HIT lamp (rrpanel's layout) dark before "
+        "a hit and lit - its `lampon` pattern - on every page within two "
+        "frames of the first RRSX_PFLASH; THE OWN WELL (2026-12-18): the "
+        "gunship's fire until 4 changes, every page's SHD and HUL cache the "
+        "length the block's shield and hull make within 1 frame on the CGA "
+        "and 2 on the Hercules, and the bound FAILS with VID's `call vid_own` "
+        "NOPed (the red arm). Card memory read at rrpanel's and "
+        "rrface's own rectangles",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusckart", "soak", py("tests/regulusckart.py"), 900.0,
+        "REGULUS-SPEC 13.2.1, 13.2, the cockpits' part 1: on a 5150 CGA, a "
+        "lone Hercules and the XT's VGA, every ship's cockpit composed at "
+        "the flight's mode set by the run-entry composer in slot M4 - the "
+        "art buffer's key and stream byte for byte tools/rrpanel.py's own, "
+        "the card's art (outside the view, instruments, labels, portraits) "
+        "pixel for pixel rrpanel's picture on every page; a mode change away "
+        "and back keeps it; F7 (F12) puts FPS up and takes it down, each "
+        "within 20 ticks of a press 25 ticks into a frame-rate window, with the "
+        "metal under it back; P's routing taken by VID's urgent pass within "
+        "a frame. RRCK_BREAK=1 writes a byte of the buffer wrong (red arm). "
+        "tools/rrckemu.py holds all 24 streams under Unicorn on the host",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulussong", "soak", py("tests/regulussong.py"), 105.0,
+        "REGULUS-SPEC 14.4-14.6: `rrsong.check` over every song (key, whole "
+        "beats, no stuck note, the loop on a bar line) with no finding and "
+        "every song rrsnd.inc numbers analysed - a note moved out of its key "
+        "is a finding (red arm); and tools/rrsongguest.py's PARITY in the "
+        "guest - SND's services made again by rrsong's Player, register "
+        "pair for pair: title and combat on an AdLib, title and system on "
+        "the speaker; and NAV's tones (14.3): SND's view of the NAV block "
+        "held to rrnav.py (an offset moved is refused: red arm), the cues "
+        "to RF_*, every tone keyed 310 ms at most, `lane` looping in key - "
+        "then BY KEYS on a 5150 CGA (speaker) and a Hercules with an AdLib: "
+        "NO DESTINATION, DRIVE CHARGING, ALREADY THERE and DRIVE JAMMED each "
+        "its own effect, the selection's tick, the spool, its giving up and "
+        "the departure; THE CLOCK (14.2): rrsong.idle - every piece and "
+        "sting-then-song ten minutes on both backends from three clocks, "
+        "playing on, no key held, the same from every clock (red arm: the "
+        "old signed-operand compare) - and rrsongguest's `clock` on each "
+        "backend: `system` across SND's clock's turn at 8000h equal to Player "
+        "with the old compare required to differ, then a door and the title "
+        "from its top; THE DEPARTURE (14.3): a hail then the jump at 0-90 "
+        "periods on the host (Player, red arm: the sting left to play) and "
+        "at five offsets on the AdLib guest - `jump` every time, never `hail`",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-route", "soak", py("tests/regulusroute.py"), 150.0,
+        "REGULUS-SPEC 19.2, 19.8, 19.12 (Wave H2): the POWER ROUTING by keys "
+        "on the 5150's CGA, its lone Hercules and the XT's VGA - P four times "
+        "walks BAL SHD WPN BAL SHD in the block, RRSX_ROUTE and the NOTE; the "
+        "cockpit's TS_ROUTE field the same on six consecutive frames (both "
+        "pages) and different for each routing; F9's FLIGHT00.RRC replays in "
+        "rrnav.play_system with EVT_ROUTE 1, 2, 0, 1 (a SYSTEM flight at "
+        "REGULUS: SETUP's Enter since GENVER 9)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-dock", "soak", py("tests/regulusdock.py"), 80.0,
+        "REGULUS-SPEC 17.10, 18.22, 19.18.6, 12.7.13 (RR_ABI 72): the DOCK and "
+        "the LAUNCH on the 5150's CGA, its lone Hercules and the XT's VGA - NEW "
+        "RUN starts docked (the run's DOCK byte, mode STATION), LEAVE launches "
+        "(the station dead behind, NM_AREA) and saves; THE REFIT LOSS: the hull "
+        "worn, REPAIR, LEAVE, F10 - the saved and the flown hull are the repaired "
+        "one (red before the fix: the save copied FLT's stale block back); "
+        "docking by the hail opens STATION on that station with the record "
+        "brought up to the flight; BUY, LEAVE: FLT's block is "
+        "rrship.derive_ship's; CONTINUE: the derived ship again",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-fuel", "soak", py("tests/regulusfuel.py"), 150.0,
+        "REGULUS-SPEC 13.3.2, 17.8.1, 18.20.1, 19.18 (the fuel wave F1, RR_ABI 77): "
+        "a real run, NEW RUN 0003 typed, on the 5150's CGA, its lone Hercules and "
+        "the XT's VGA - NEW RUN's record and NAV's block with the WREN's FULL tanks "
+        "(NVF_FUEL, the home node), the cockpit's fuel instruments rrnav.fuel_inst's, "
+        "a subspace jump spending rrship.sub_cost, a J past the tank STARTED (F2, "
+        "17.8.2: SUB FUEL TOO LOW, asserted on all three, and RRFU_SLOW), dry on the "
+        "way and to a station on one unit (the roll forced to the GAS CLOUD: since "
+        "RR_SIMVER 53 a drop-out whose talk's answer fills the tank), REFUEL and "
+        "the launch putting the record's tanks into NAV's block, NO JUMP FUEL, and "
+        "the last lane spent at its entry and STRANDED at the arrival: RESULT, the "
+        "slot written STRANDED (6). Red, by hand: the lane refusal's jae made a "
+        "jmp - three FAILs (the lane taken, nothing spent, nobody stranded)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-fuel-events", "soak", py("tests/regulusfevt.py"), 130.0,
+        "REGULUS-SPEC 17.8.2, 19.10.7 (the fuel wave F2, RR_SIMVER 53, RR_ABI 132): the "
+        "four OUT OF SUBSPACE FUEL events played end to end in a real run (NEW RUN "
+        "0005) on the 5150's CGA, its lone Hercules and the XT's VGA, the roll's "
+        "odds poked in NAV's nv_fdrift to reach each - a J on an empty tank STARTS "
+        "and runs dry; the GAS CLOUD drops out and opens its TALK, whose answer fills "
+        "the tank; a jump on half its cost keeps SUB FUEL TOO LOW on the line into "
+        "JUMP and shows SUB FUEL EMPTY after its DISTRESS drop-out (notes a mode "
+        "change cut off are said again), then the beacon's offer, Enter lights it, the "
+        "TANKER arrives in 10 s, docks (STN on RRSL_TANKER: the subspace unit 3x, "
+        "REFUEL charged at it, LEAVE launching nothing); the PIRATE spawns and, "
+        "killed, leaves a FUEL POD of 10-20 units with the tank unchanged - a full "
+        "tank's take refused (SUB TANK FULL, the pod kept), an empty one's FUEL "
+        "RECOVERED and exactly the pod's units; DRIFT's beat (LOST IN SUBSPACE) "
+        "then the run ends ADRIFT - RESULT's line, the slot state 7. Red: RFRED="
+        "roll (nv_sdry `ret`: GAS and the tanker FAIL), pod (fl_plink blind to "
+        "LOOT_FUEL: the take FAILS), note (no note said again: both notes FAIL)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusexact", "soak", py("tests/regulusexact.py"), 95.0,
+        "REGULUS-SPEC 11.3, 8.4, 17.9: tools/rrexact.py on all four raster "
+        "cores - R3DC (CGA), R3DP (VGA's mode 0Dh page), R3DH (a lone "
+        "Hercules' hidden page) and R3D (a Hercules primary beside a colour "
+        "card) - every one of rrexact's own pinned scenes (NAV's "
+        "46 and the props' 54 among them, 25 of those the lanegate flown through in "
+        "TRUE PERSPECTIVE, RRSOL_PERSP, 11.3.3: the row pins none of its own, so it follows the tool) "
+        "drawn exactly as rrrender.py draws it, the dirty lists and the "
+        "glass where there is one page, both pages where there are two",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusmods", "soak", py("tests/regulusmods.py"), 115.0,
+        "REGULUS-SPEC 7.4, 7.5, 6, 17.17, CGA, a lone Hercules and VGA: "
+        "every part the first door reads into a slot (rr_cread's .st: "
+        "after a DELTA's runs are added - VIDC/VP, R3DC/R3DH/R3DP against "
+        "VIDH and R3D, SCR against NAV) its BUILT module byte for byte; "
+        "NO module cache (RR_ABI 70): every PIN module RESIDENT in its "
+        "slot from the first door (RRDB_SRES), STN not read there (the "
+        "cockpit composer takes slot M4); the first HOLD a RETURN DOOR "
+        "reading ONE part (STN) and STN resident after it; an inventory and "
+        "a station session from its slot (no read) and STN's image in M4 "
+        "after them its BUILT image byte for byte (it writes nothing into "
+        "itself: the PIN rule); RRMB_EVICT STN forgetting its image, a PIN "
+        "module's eviction refused (FLT, NAV); SYSTEM by "
+        "keys with NAV and SCR resident, no part read; the forced miss's "
+        "RETURN DOOR reading ONE part, and back in SYSTEM the flight on "
+        "the game's own clock CONTINUED (tick on, still at LASTPORT); a "
+        "later door reading nothing, "
+        "each PIN module RESIDENT (RRI_CRES), its image at the bracket's entry "
+        "(a breakpoint on rr_main) at the later door byte for byte the first "
+        "door's - INIT on a used image is INIT on a pristine one (RR_ABI 34) - "
+        "R3D's build among them since RR_ABI 36 (r3_exit, tools/rrsites.py's "
+        "table); red with r3_exit's walk skipped (R3DC's image differs); "
+        "after the return door NAV's, SCR's and STN's images their BUILT "
+        "ones (they write nothing into themselves: the PIN rule); no DBG "
+        "row (16)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusmods-debug", "soak", py("tests/regulusmods.py", "--debug", "cga"),
+        95.0,
+        "REGULUS-SPEC 7.4, 7.5, 16 on the DEBUG package (make RRDEBUG=1, a "
+        "private tree), CGA: regulusmods with DBG - read at the first door "
+        "its built image byte for byte, loaded into X1 and out, and after "
+        "the return door RESIDENT in X1 with its built image (PIN)",
+        needs=("marty", "nasm"),
+        wants=("build/os8088-360.img",)),
+    Row("regulus-mission-log", "soak", py("tests/regulusmsnlog.py"), 100.0,
+        "REGULUS-SPEC 24.13 (missions wave M3): THE LOG PAGE and the MARKS "
+        "on CGA, a lone Hercules and VGA, from a SYSTEM flight with two "
+        "accepted missions' log entries poked (one in-system with its "
+        "crate, one five lanes out): the page read back cell by cell "
+        "against TABLES' glyphs equals tools/rrmsn.py's entry_rows (Concept "
+        "A, 24.13.1: faction and HERE/n JUMPS flush right, `> VERB IN "
+        "SYSTEM` out of the system and `> VERB AT POI` in it, STAY IN SYSTEM "
+        "HOT) and standing_rows (24.13.2: the STANDING strip, a poked band "
+        "seen to change; a FULL log - six and the END MISSION's one row at "
+        "row 1 - still fits it on 25 rows) - title, "
+        "each entry's three rows, the selection inverse, the keys row; Down "
+        "moves the inverse; Enter opens the galaxy map at the target with "
+        "the diamond round it; Del asks ABANDON? Y/N, Y frees the slot and "
+        "sweeps its crate; Esc returns where L came from; the system map "
+        "marks the target POI `!` and no other (none once abandoned) and "
+        "draws the target diamond round it (2026-12-11); L from the system "
+        "map: the in-system entries read `> VERB AT|TO POI`, and its Enter "
+        "opens the SYSTEM map with the choice on that POI (2026-12-11); "
+        "(24.13.3, 2026-12-13) Down, Down on a full log INVERT the rows in "
+        "place (nv_lflip) and the glass equals the page put whole byte for "
+        "byte. MSNLOGRED=1 is the red arm (a slot left free: MISSIONS 1/6). secs: "
+        "90 measured before the 2026-12-11 steps, +10 estimated for them "
+        "(two keys, 50 guest ticks, three whole-glass reads)",
+        needs=("marty",),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
+    # (2026-12-13: + the PRICES page, measured 29 s a machine)
+    Row("regulus-mission-site", "soak", py("tests/regulusmsite.py"), 110.0,
+        "REGULUS-SPEC 24.4.5, 24.13 (MISSION SITES, RR_ABI 150) on CGA, a "
+        "lone Hercules and VGA: from a SYSTEM flight, the RUN block written "
+        "as accepting THE DRY FEAST leaves it (run-time site record 2, "
+        "SK_MSN KNOWN, the corvette; slot 0's step SITE|RES at it; "
+        "RRSL_SITE asked) - NAV appends the WRECK POI (site byte 12, id "
+        "82h, model 28); the system map's list marks it, and only it, `!` "
+        "and draws it as the FILLED diamond, the POI named CORVETTE by its "
+        "model (RR_ABI 169); L, Del, Y abandon it - the POI SPENT, the "
+        "record HELD while HERE has it - then HERE made again (in_resolve, "
+        "the owner's '+NPW[???') keeps the POI, SPENT and named; the map has "
+        "no `!`, the ring open and the site's row reads its name off the "
+        "glass. MSITERED=1 is the red arm (the record a RICH ROCK: no mark, "
+        "no fill). 17.12.1.5, 17.12.1.6 (2026-12-13): then Down to a "
+        "station, Right turns its short scan to page 2/3, the SERVICES - "
+        "every pixel it changes in the column - and every POI of HERE (Down "
+        "round the list) and every page it has (Right round them: a "
+        "station's scan, SERVICES, PRICES; a settled planet's scan, PRICES; "
+        "the rest the scan alone, no mark) reads rrnav.map_page_mark, "
+        "map_services and map_prices off the glass (the 4 x 6 font, "
+        "Hercules' 8 x 8), Left the page before; MPRICERED=1 (the reference "
+        "one POI on) must fail",
+        needs=("marty",),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
+    Row("regulus-mission", "soak", py("tests/regulusmission.py"), 155.0,
+        "REGULUS-SPEC 24.9, 24.9.2, 24.6 (missions wave M4): THE STATION'S BOARD "
+        "and a DOCK step's talk on CGA, a lone Hercules and VGA, from NEW "
+        "RUN docked: MISSIONS opens STN's BOARD talk, its page typed equal "
+        "to rrtalk.page with {B1}-{B3} tools/rrmsn.py's Run.board rows for "
+        "the station (empty at the MERIDIAN home; THE SPARE PUMP once the "
+        "station's faction byte is GORSE's) and st_bo its offers exactly; "
+        "{B1} opens the offer's own talk in REGULUS.ENC's chunk with its "
+        "pay, TAKE THE JOB writes Run.act's log entry and the crate, the "
+        "talk's end puts NAV's chunk descriptor back; a WANTED: 1 PIRATE "
+        "entry at its DOCK step makes the re-dock open MG3CLAIM BEFORE the "
+        "menu, CLAIM frees the slot, DONE +1, the pay, THE FEDS +1, "
+        "SCALLYWAGS -1, REQUEST DOCKING the menu; and (24.10, M4R) GORSE's "
+        "standing at REP_BAR opens HAILS' BARRED in place of the menu with "
+        "the fine, its LEAVE launches, PAY takes the fine and sets REP_BAR + "
+        "1, REQUEST DOCKING the menu at rrmsn.price_level's level. MSNRED=1 "
+        "is the red arm (the entry at its SHORT step: no talk on docking), "
+        "MSNRED=2 step 4's (the standing REP_BAR + 1: no BARRED); and first (14.2, "
+        "2026-12-15) MISSIONS' opening keeps the sound: the longest gap between "
+        "rr_sndpt's periods taken under 100 ms across the HAILS unpack, its line "
+        "lists and the board (825 ms before on the CGA) - MSNGAPRED=1 its red arm, "
+        "the spine's rr_kpoll a bare ret",
+        needs=("marty",),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
+    # (2026-12-14: 117.6 s for the three adapters, a lane of 3, 4-core box)
+    Row("regulus-ledger", "soak", py("tests/regulustlog.py"), 120.0,
+        "REGULUS-SPEC 20.17 (THE LEDGER, 2026-12-14) on CGA, a lone Hercules "
+        "and VGA, down regulus-mission's road from NEW RUN: TAKE THE JOB "
+        "(+1 CRATE), CLAIM THE BOUNTY (+900 CREDITS, -1 SCALLYWAGS, +1 THE "
+        "FEDS STANDING) and BARRED's PAY (-100 CREDITS, +1 GORSE CO "
+        "STANDING) each open the ledger page before the choice's node: its "
+        "rows equal rrtalk.ledger_rows and STN's st_tlog equals "
+        "rrtalk.ledger_bytes of the run's state before and after the choice; "
+        "Enter goes on to the node. Breaks when a choice's change is unsaid, "
+        "misordered, unmerged or drawn wrong, or the page traps the talk. "
+        "TLOGRED=1 is the red arm (the state before read a credit high)",
+        needs=("marty",),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
+    # (2026-12-10: 270 s wall for the three adapters, 4-core box)
+    Row("regulus-mission-flown", "soak", py("tests/regulusmsnfly.py"), 330.0,
+        "REGULUS-SPEC 24.4, 24.6, 24.7 (missions M2/M4: a whole chain FLOWN) "
+        "on CGA, a lone Hercules and VGA, a real NEW RUN (its seed "
+        "regulusmission.choose's: regulus-seedpick): THE SPARE PUMP "
+        "and WANTED: 1 PIRATE taken off the station's MISSIONS board (its "
+        "faction byte GORSE's, then THE FEDS' with the home at tier 2: staged "
+        "givers), every log byte, credit and hold cell held to rrmsn.Run and "
+        "rrtalk.play with it. m1: the step's planet predicted by 24.4.4, the "
+        "J there, MG1CREW AT ONCE, HERE'S YOUR PUMP: slot freed, DONE, GORSE "
+        "+1, the pay, the crate swept. m3: two real lanes to RIDUS, the place "
+        "resolved on arrival, the J drops SHORT, MG3TAUNT at once, the fight, "
+        "the pirate (pinned) shot down - the step a DOCK there (24.4.1.1); the J to a station, "
+        "MG3CLAIM before the menu, CLAIM: slot freed, FEDS +1, SCALLYWAGS -1, "
+        "the bounty. Red: MSNFLYRED=place (another planet: no step), =fail "
+        "(WHAT PUMP?), =nokill (the pirate alive, a lane: FAILED); ne_scr "
+        "without its NET_ATONCE test: no talk at once",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/os8088-360.img", "build/regulus360.img")),
+    Row("regulus-hold", "soak", py("tests/regulushold.py"), 480.0,
+        "REGULUS-SPEC 19.13, 19.14 (Wave H4's first half): STN's INVENTORY "
+        "and STATION screens in the viewscreen by keys on CGA, a lone "
+        "Hercules and VGA, from a SYSTEM flight with H4's staging of the RUN "
+        "block v3 poked (RRST_RUN3) and the modes entered by the mailbox, "
+        "for WREN and ATLAS: the panel, title and detail line as the card "
+        "shows them (STN's row caches) equal rrship.inv_panel, inv_title, "
+        "inv_detail; a cursor move's detail line, and ZERO transient pixels "
+        "while it draws (flicker, settled); E, Y: the hold, the loot record "
+        "and RRSL_POD rrship.eject_request's; I closes; the station's menu "
+        "(stn_panel), BUY's greyed reason, REPAIR's price, NEW and its "
+        "result (rrship.repair), SELL (rrship.sell), Esc leaves; since "
+        "RR_ABI 62 (19.18) against the game's own system record "
+        "(rrship.sys_station): the station's title, REARM and REFUEL "
+        "(stn_take), OUTFIT's page, form and a take, the market's page and "
+        "a buy. Prints the open's, the cursors', the pages' and the "
+        "purchases' cycles. THE VIEW AFTER A CLOSE (19.14.3): the view's "
+        "card units on EVERY page (ViewWatch) after two inventory closes in "
+        "the Skirmish and, in a second boot, a RUN's flight (docked start, "
+        "LEAVE: packets with no NAV extension) after I, H and I - nothing "
+        "the screen drew still there, the pages agreeing, RRSLH_VIEW 0; its "
+        "close timed. Red: st_move without its st_detail fails the cursor's "
+        "detail line; R3D taking RRSLH_VIEW in r3_nvdoor only (the NAVX "
+        "door, before 2026-12-07's fix) fails the run's view on all three "
+        "cards",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-hail-arrival", "soak", py("tests/regulushailarr.py"), 48.0,
+        "REGULUS-SPEC 17.12 (the hails): a real NEW RUN on the XT's VGA, LEAVE, "
+        "the map's J to the system's other station (never docked at): on the "
+        "jump's arrival its hail is raised - `<NAME> C:ANSWER` on the message "
+        "line, SCR's nv_hk its TK_HAIL, said - and J back to the docked "
+        "(greeted) home: none. Red before 2026-12-09's fix: nv_hupd dropped "
+        "the hail in the frame that set it, the arrival's NM_DROP being "
+        "`>= NM_SPOOL` (the owner: \"I have to hail them\"). Then J to a "
+        "BEACON (IA_SCAN, 17.10): its offer reads `X:SCAN <NAME>` and X opens "
+        "its scan - red before 2026-12-09: `ENTER:SCAN`, Enter taking nothing",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-gatehail", "soak", py("tests/regulusgatehail.py"), 90.0,
+        "REGULUS-SPEC 17.12.7 (HAILING A GATE): a real NEW RUN on the XT's "
+        "VGA and a lone Hercules, LEAVE, the map's J to the system's gate: "
+        "no hail raised and no DOCK on the message line; C opens STN's talk "
+        "GATE (the talk block's node RRTK_GATE, a STATION speaking, its id "
+        "the gate's POI), STN's record's faction the system's PRIMARY "
+        "(SY+14) and the box's face rrfac.dock_face's for it; Enter, Enter "
+        "(CLOSE CHANNEL): SYSTEM, outcome none, never STATION, the run's "
+        "station records unmoved; the PRIMARY poked to another faction: "
+        "its face. Red before 2026-12-09's fix (the owner: 'hailing a jump "
+        "gate ... gets you a station's docking-request dialog'): nv_ktalk "
+        "sent the gate to nv_tkstn - the node a STNSCW HAIL",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: measured 73 s wall on the XT's VGA, 4-core box; E5 added a
+    #  CONTINUE between the two arrivals, not re-timed - estimated +20 s)
+    Row("regulus-event", "soak", py("tests/regulusenc.py", "--leg", "event"), 100.0,
+        "REGULUS-SPEC 23.13, 23.14 (ENCOUNTERS E1, ARRIVAL EVENTS; E3: the "
+        "talks out of REGULUS.ENC's chunks in THE RUN'S RAM): a real NEW RUN "
+        "on the XT's VGA, its seed the first from 2A17 whose model holds a "
+        "sun ENCSUN fires at and an ENCSURV planet (regulus-seedpick), "
+        "LEAVE, the zones calmed; the entries rrenc.poi_entry's, NAV's own. ENCSUN alone weighted: the map's J to the SUN - "
+        "on the arrival its talk opens AT ONCE (mode HOLD, RRTK_ENCSUN, "
+        "nobody speaking), the place's WHERE YOU HAVE BEEN bit set; the "
+        "shipped weights: J to the PLANET - a MERIDIAN survey tender (CIVIL) "
+        "there, its pilot's hail `<NAME> C:ANSWER` on the line, the player "
+        "untouched 6 s on (it holds), C its talk (the pilot's, RRTK_ENCSURV, "
+        "V0 90), JUST PASSING: LEAVE, the tender gone; J home and back: "
+        "nothing. E5 (23.15): after the sun's talk MODELS' window holds THE "
+        "BASE then the chunk byte for byte, and THE RUN'S RAM holds THE BASE; "
+        "then CONTINUE off the title, and the tender's talk's window is "
+        "checked again. Red (ENCRED=1, every weight 0): the sun's talk and "
+        "the tender FAIL; (ENCBASERED=1) THE BASE in the run's RAM blotted "
+        "before CONTINUE: the window after it FAILS. THE OWNER'S REPORT "
+        "(2026-12-09, CGA: C on the tender opened the TUTORIAL, the dust then "
+        "never erased): at both opens STN's own page kind is the TALK going "
+        "back to the flight (red, seen: the build before st_tmopen kept AX - "
+        "kind 255, back to 255); after the close the view keeps none of the "
+        "talk's units (CGA; two-page cards: RRSLH_VIEW and SYSTEM) and a held turn moves it with no trails (red, seen: "
+        "ENCPGRED=1 - the way back poked 0FFh - on STN before st_pend's "
+        "fence: the talk's pixels kept, mode HOLD). A TRAIL is a lit count "
+        "that climbs and never falls (a body the turn - a full circle in "
+        "about 3 s - carries across the view rises and falls; the rule "
+        "before 2026-12-11 failed such a crossing and passed a build with "
+        "r3_erase a bare `ret`: red, seen, on that build; ENCTRAILRED=1 the "
+        "measure's own red arm, the samples unioned). --machine for CGA and "
+        "Hercules",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: measured 48 s wall on the XT's VGA, 4-core box)
+    Row("regulus-intercept-hail", "soak", py("tests/regulusenc.py", "--leg", "hail"), 55.0,
+        "REGULUS-SPEC 23.13, 23.14 (ENCOUNTERS E2, the SHORT INTERCEPT; E3: "
+        "the talk a chunk's): a real NEW "
+        "RUN on the XT's VGA (its seed the first from 2A17 with a place - a "
+        "beacon first - whose entry is ENCTRAD and ARMED, and a beacon where it is not: regulus-seedpick), LEAVE, "
+        "the zones calmed, the shipped weights; the map's J to that place: the jump drops "
+        "out SHORT of it - open space, the destination still the beacon, a "
+        "MERIDIAN free trader (CIVIL) there, its bit already set - its "
+        "pilot's hail on the line, the player untouched 6 s on, C its talk "
+        "(RRTK_ENCTRAD, V0 and V1 rrenc.fire_values' of the record NE fired "
+        "at the system's tier, holder and the run's standings), NO THANKS: "
+        "LEAVE, the trader gone; "
+        "J again: the beacon ARRIVED at, nothing fires. 23.4.3.1 (2026-12-16): "
+        "ENCTRAD alone, J to ANOTHER beacon whose SHORT is not armed "
+        "(rrenc.short_kept): it ARRIVES, the trader there, the beacon HELD "
+        "(NE_HOLD, no local object); NO THANKS: the trader gone, the beacon "
+        "placed again. E5 (23.15): the "
+        "trader's talk's window THE BASE then the chunk, byte for byte. Red "
+        "(ENCRED=1): the jump arrives at the beacon - FAIL; (ENCBASERED=1) "
+        "THE BASE blotted: the window FAILS; (ENCVRED=1) the trader's V "
+        "expected at the next tier up: the V check FAILS. --machine for CGA and Hercules",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-09: about 3 min wall on the XT's VGA, 4-core box, beside a
+    # unicorn row)
+    Row("regulus-enc-fifty", "soak", py("tests/regulusenc.py", "--leg", "fifty"), 200.0,
+        "REGULUS-SPEC 23.17 (ENCOUNTERS E6, THE FIFTY): a real NEW RUN "
+        "on the XT's VGA (its seed the first from 2A17 whose roll loads the "
+        "ten's groups and whose home has a place for each - or for another "
+        "of its group with its trigger and ship: regulus-seedpick), LEAVE, the zones calmed; ten of wave E6's records "
+        "FORCED in turn at the home system - each its weight alone in the "
+        "pool, its place's bit cleared, the tanks full: EVFLARE and FEDFORM "
+        "at the sun, EVPROBE and MERCOUR (SHORT, a MERIDIAN courier) at a "
+        "planet, GORLOST (a GORSE ship) and SCWTIP (SHORT, LOCAL 9), "
+        "ORGRECALL (an ORG ship) and EVSPILL (SHORT, at once), KLAPOET and "
+        "EVLOOP at the beacon - each opens on ITS record's node (a ship's "
+        "after its hail and C), the window its chunk, Esc ends it, the ship "
+        "goes, SYSTEM. Also the guest's set roll with the six FACTION sets "
+        "(23.17.3): a pool without them fails the premise. Red (ENCRED=1): "
+        "every weight 0 - nothing opens, every leg FAILS. --machine for CGA "
+        "and Hercules",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-dockface", "soak", py("tests/regulusdockface.py"), 90.0,
+        "REGULUS-SPEC 21.8.1 (THE DOCKMASTER'S FACE): a real NEW RUN on CGA, "
+        "a lone Hercules and VGA - the backstory's DOCKMASTER ORRIN and the "
+        "station hail's box draw one of the station's FACTION's portraits "
+        "out of THE PILOT STORE (STN's st_fa against RRF_DIR), the one "
+        "rrfac.dock_face names for the guest's own st_sseed and card: every "
+        "faction poked into the home POI's record, the same station twice "
+        "the same face, another seed another Guild face, the card MOREL "
+        "never shown as the Guild's dockmaster, NOBODY the ? frame. Red: "
+        "st_pbox without its dockmaster arm (the owner, 2026-12-09: 'A Guild "
+        "station is not showing any pilot art in the docking request "
+        "dialog') - every box the placeholder",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-talk", "soak", py("tests/regulustalk.py"), 600.0,
+        "REGULUS-SPEC 20.7: THE STATION'S FIRST-DOCKING HAIL on CGA, a lone "
+        "Hercules and VGA, a real NEW RUN: the home station greeted by the "
+        "docked start; LEAVE, its greet bit cleared, C: mode HOLD and STN's "
+        "talk - the station's faction's, the hail its hash picks (21.3) - each node typed - every put laid on a canvas equal to "
+        "rrtalk.page with the guest's own name and services - WHAT DO YOU "
+        "OFFER (the services from the record), REQUEST DOCKING, DOCK: mode "
+        "STATION, the outcome DOCK, the station greeted; LEAVE and C: the "
+        "faction's RE-HAIL (a greeted station, 21.3); JUST PASSING: SYSTEM, the "
+        "view whole on every page (regulushold.ViewWatch), not greeted; mode "
+        "DOCK at a station not greeted (nv_dstn): the hail. Prints C's open. "
+        "Red: nv_tkstn answering 'greeted' leaves C on the viewfinder",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-feast", "soak", py("tests/regulusfeast.py"), 180.0,
+        "REGULUS-SPEC 20.13: A TALK'S REQUIREMENT on CGA, a lone Hercules "
+        "and VGA, a real NEW RUN: a KLANG raider parleys (THE KLANG's "
+        "PARKLA, 21.3); with FOOD 10 and 2 aboard FEED THEM is plain, taken: "
+        "FED typed equal to rrtalk.page, 3 FOOD eaten the last cell first "
+        "(rrship.hold_take), credits kept, the outcome LEAVE; with FOOD 2 it "
+        "is greyed 'FEED THEM (NEED 3 FOOD)' equal to rrtalk.page, Enter on "
+        "it refused with NEED 3 FOOD in the foot strip and nothing taken; "
+        "Esc: INSULT, WEAPONS FREE: FIGHT. 20.13.1, A GRANT: FEED THEM's "
+        "ops rewritten in the loaded topic to give LURCHER 2; give PLATING "
+        "9 with three cells free - two LURCHER instances with their first "
+        "racks and one PLATING land as rrship.hold_give says, eight are "
+        "LEFT BEHIND and FED's foot says SHIP FULL: SOME LEFT until a key. "
+        "20.13.1/20.13.2, IN FLIGHT: the record's ALT poked empty and SHIELD "
+        "CAPACITY to grade 2, FEED THEM rewritten to upgrade SHIELD_CAPACITY "
+        "twice and give LURCHER 1 fit - grade 3 lands, the second is said "
+        "(UPGRADE AT ITS MAX), the LURCHER lands in the hold (no install in "
+        "a parley), no RRSL_REFIT, RRST_DSTAT rrship.rederive's and FLT "
+        "flies it at once. FEASTSHOTS=dir "
+        "keeps the screens. Red: st_tcond's has comparing the wrong way "
+        "round feeds a hungry player and greys a fed one; st_ttake not "
+        "reading st_tleft leaves the overflow unsaid (measured 142 s)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    # (2026-12-10: 126 s wall for the three adapters, 4-core box)
+    Row("regulus-roll", "soak", py("tests/regulusroll.py"), 160.0,
+        "REGULUS-SPEC 20.14, 20.15 (the talk-rolls plan's R5): A ROLLED TALK "
+        "on CGA, a lone Hercules and VGA, a real NEW RUN (its seed the first from "
+        "2A17 whose roll loads EVMINES and whose home has a place it fires "
+        "at with its SHORT armed, rrenc.short_kept, 23.4.3.1: "
+        "regulus-seedpick): a FEDS patrol's "
+        "PARFED, RRRN_JUMPS forced to the lanes count whose draw rrtalk.roll "
+        "says takes CONTEST IT to UPHELD - st_tnode rrtalk.play's, the page "
+        "every st_tput laid on a canvas equal to rrtalk.page, each cell once "
+        "as paper and once typed (20.4), CLOSE CHANNEL the outcome LEAVE; "
+        "EVMINES alone weighted, the map's J to the beacon drops out SHORT, "
+        "JUMPS forced to THREAD THE FIELD's SCRAPED: the node, the page, the "
+        "foot HULL -10% and, after ONWARD, the hull FLT flies (the HUD's) "
+        "equal to rrsim.apply_hurt. Red: ROLLRED=1 JUMPS at APPEAL's count "
+        "(the node, page and FIGHT fail), ROLLRED=2 at THREADED's (node, "
+        "page, foot and hull fail)",
+        needs=("marty", "nasm", "unicorn"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-seedpick", "soak", py("tests/regulusseed.py"), 2.0,
+        "REGULUS-SPEC 23.19, 23.19.12: the Regulus rows whose premise is a "
+        "galaxy's CONTENT (regulus-event, -intercept-hail, -enc-fifty, "
+        "-roll, -mission, -mission-flown, -mission-log, -mission-site) "
+        "choose their seed off the host model rather than remembering one - "
+        "the first from 2A17 whose roll and home system hold what the row "
+        "flies (tests/regulusseed.py). Host-only: every row's pick made "
+        "within PICK_MAX seeds (a content change no seed answers fails HERE, "
+        "before any boot), and the model's home entries at each encounter "
+        "pick equal NAV's own (its SELFTEST under unicorn). Red: SEEDRED=1 "
+        "reads the next seed's home system - NAV's entries differ, FAIL",
+        needs=("nasm", "unicorn")),
+    Row("regulus-arrival", "soak", py("tests/regulusarrival.py"), 420.0,
+        "REGULUS-SPEC 19.13.1 (Wave H7's screen half, REGULUS-SHIPS-PLAN "
+        "H-S24, H-S25): STN's ARRIVAL PAGES on CGA, a lone Hercules and VGA. "
+        "A NEW RUN in a fresh slot, docked, opens the TUTORIAL (run_intro 1); "
+        "every row st_pdraw puts (a breakpoint on its put: row, cells, text) "
+        "and each row's length on the card equal rrship.page_rows; Left, "
+        "Enter page; Esc the BACKSTORY talk (run_intro 2) on the "
+        "CONVERSATION engine (REGULUS-SPEC 20): every put until its text is "
+        "typed out and its choice drawn laid on a canvas equal to "
+        "rrtalk.page, the rows' ends, the speaker's box (VANCE's portrait on "
+        "the player's side), a talk step's and a typing frame's cycles; Esc the "
+        "station (run_intro 0, once a run); T the talk and H the tutorial "
+        "again at the station; LEAVE; H in SYSTEM: mode HOLD with the "
+        "tutorial (STATE's RRST_PGREQ), Esc back. Prints a page step's and "
+        "the flight's open's cycles; the view on every page after that "
+        "close, an I's and an H's (regulushold.ViewWatch, 19.14.3). Red: "
+        "st_pend without its run_intro write leaves the arrival's step at 1",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-pod", "soak", py("tests/reguluspod.py"), 300.0,
+        "REGULUS-SPEC 19.10 (Wave H6, RR_ABI 73): the CARGO POD by keys on the "
+        "5150's CGA, its lone Hercules and the XT's VGA - a NEW RUN left docked, "
+        "I E Y I: the eject's loot record and the AREA'S POD born at FLT's next "
+        "tick (TK_POD, RRMDL_POD); the pod put ahead: FRAME's object 0 the pod, "
+        "the shot; S: the console form's CARGO POD scan with its CARGO line "
+        "(rrship.pod_lines); eased in under the docking speed: SCR's pick-up - "
+        "CARGO TAKEN, the hold and loot records rrship.pod_take's, the thing "
+        "gone; RED: a second pod with the hold filled says HOLD FULL and the pod "
+        "and its record stay; then the BREACH (19.5) - HULL BREACH, then (19.5.2, "
+        "Q65) WHAT IT LOST, rrship.breach_note, at rrnav.NOTE_BREACH_T and for "
+        "NOTE_LOST_T ticks. RR_ABI 95 (13.5.1): THE POD "
+        "ON THE SCANNER - beside the home station the contact is the pod (NOTGT|"
+        "FIELD|POD, RANGE its trange), VID's TGT well 'POD' and the dot in the "
+        "pod's own style on every page, the station's again after the pick-up. "
+        "17.12.3 (2026-12-08): S with a selection standing scans the POD (red on "
+        "the old rule: the selection's full scan), its line with the value; S out "
+        "of nav mode scans the LOCAL thing (compact, S full, S back, Esc). "
+        "RR_ABI 104 (19.10.5): THE SYSTEM'S PODS - the eject's pod listed IN at "
+        "the station's POI, a map jump away (the entry OUT, no pod) and back (the "
+        "pod PUT BACK: EVT_PODBACK, IN, its record HERE), F9's flight replayed "
+        "by rrnav.play_system; every step after it on the pod put back, the "
+        "list empty after the pick-up. "
+        "RR_SIMVER 48 (19.10.6, Q113): two pods listed OUT at HERE put back "
+        "192 hu apart, flown through the first - taken, the ship never inside "
+        "the second - and the second taken on the same visit. "
+        "17.12.4: a gunship pinned beside the pod - two dots in VID's scanner "
+        "cache on every page, one once the pod is gone. 17.12.5: nav mode's S is the "
+        "selection's (the pod there); the local scan's RANGE the real distance "
+        "(rrnav.here_range); the gunship killed, HERE poked to none: S is the "
+        "DEBRIS FIELD's scan, LOADS and SCRAP rrship.field_lines",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-hold-race", "soak", py("tests/regulusholdrace.py"), 45.0,
+        "REGULUS-SPEC 19.10.8 (2026-12-16; the owner's freeze report: R, the "
+        "field gone, the pod taken, I): on the 5150's lone Hercules and the XT's "
+        "VGA, a NEW RUN left docked - A. at SCR's frame entry (a breakpoint) a "
+        "field whose last load has ended and a kill's pod the ship is inside: "
+        "CARGO TAKEN, FLT's next tick drops the field, then I after 0, 1, 3, 6 "
+        "ticks - the HOLD opens and its frames run, the pod's cargo in the hold "
+        "ONCE (RED before the fix: twice, the pod standing after the pick) and no "
+        "thing after; B. the owner's sequence, R at a kill's field with its pod "
+        "just past it at a crawl (three spacings), I 2 ticks after CARGO TAKEN: "
+        "the HOLD runs, the cargo once",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-watchdog", "soak", py("tests/reguluswatch.py"), 120.0,
+        "REGULUS-SPEC 19.10.10 (2026-12-16; the owner's freeze, the watchdog in "
+        "the shipped build): on the 5150's lone Hercules, its CGA and the XT's VGA "
+        "(VP's 0Dh), a NEW RUN flown - A. no fire through PAUSE held 6 s, SAVE NOW "
+        "(its disk write seen behind HUSH: the count 8000h) and the HOLD opened and "
+        "closed, every debug-block read refusing a fired watchdog (rrprobe's "
+        "WatchdogFired - which every Regulus row now inherits); B. jmp $ poked over "
+        "SCR's sc_frame in a system flight: it fires 2.5-4.5 s on, once, the "
+        "breadcrumb SCR's FRAME inside its call, row 0 of the paint read back off "
+        "the card against TABLES' glyphs, the raw stack rows' IRQ0 frame naming "
+        "sc_frame in slot M3's segment (tools/rrwatch.py's decode); a PNG at "
+        "build/reguluswatch-<adapter>.png. 19.10.10.1 (the owner's THIRD freeze painted "
+        "nothing in 60 s), on the CGA from forks of B's machine: C. the stop inside a "
+        "disk transfer's window (the count 8000h) fires WT in 19.5-22 s; D. the rate "
+        "hook silenced (rr_hookon 0: the frame loop idles, the note held) fires WH from "
+        "the frame loop in 2.5-4.5 s - neither painted before. RED ARM (`reguluswatch.py red`): the "
+        "watchdog latched before the stop paints nothing and is reported. "
+        "SKIPS (needs rrwatch) in a tree built with RRWATCH=0",
+        needs=("marty", "nasm", "rrwatch"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-hold-wrap", "soak", py("tests/regulusholdwrap.py"), 30.0,
+        "REGULUS-SPEC 19.10.9 (2026-12-16; the owner's hard freeze, an hour and "
+        "more in, the AdLib holding one note): on the 5150's lone Hercules with "
+        "its AdLib, CARGO TAKEN, then every 16-bit counter the HOLD's way reads - "
+        "the kernel's [ticks] and [sch_subs], RRDB_TICKS and RRDB_FRAMES, rr_clk, "
+        "SND's sn_now - poked a second or two short of 0FFFFh's turn and again of "
+        "7FFFh's, I: the HOLD opens, every counter runs past its turn, the frames "
+        "and SND's services go on in the HOLD and in the flight after it. RED ARM "
+        "(`regulusholdwrap.py red`): rr_hookon cleared at I - the frame loop idles, "
+        "the freeze's shape - is reported",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-salvage", "soak", py("tests/regulussalv.py"), 90.0,
+        "REGULUS-SPEC 12.10.9, 12.10.10, 19.18.12 (RR_ABI 96, RR_SIMVER 40): the "
+        "SALVAGE KEY, WRECKS, BELTS and the RECYCLING YARD on the 5150's CGA, its "
+        "lone Hercules and the XT's VGA - a NEW RUN left docked; (RR_SIMVER 46, "
+        "12.10.10.1) a fighter's field 200 m off: TOO FAR TO SALVAGE, 80 m off "
+        "(inside its drawn radius, outside the old trad << 4): R:SALVAGE DEBRIS "
+        "and R's load (RED: NOTHING TO TAKE); (RR_SIMVER 47) a fighter KILLED whose "
+        "pilot hailed: the hail gone with him (RED: KRAG C:ANSWER stood), its field "
+        "field_born's flags for the guest's draws - salvage whatever the draw, the "
+        "WHOLE field or ONE load (RED: a miss left none) - and R takes its loads "
+        "until it is consumed; a gunship's "
+        "salvage field put 50 m ahead, the ship stopped: the line R:SALVAGE DEBRIS "
+        "and nothing taken without the key (RED: the automatic salvage); R: SCR's "
+        "load (rrship.salvage_take: SCRAP stacked, SCRAP SALVAGED), the animation's "
+        "lines equal to rrsim.fx_salv at frame ends, three loads by R and the field "
+        "consumed; RED: a full hold says HOLD FULL and the field stays; a WRECK "
+        "(R:SALVAGE <NAME>, rrship.work_take's SCRAP, the TK_WORK animation, its "
+        "pod) and a BELT (R:MINE <NAME>, ROCK MINED), each then NOTHING TO TAKE "
+        "and no offer; SELL 10 SCRAP and 10 ROCK at the home station and, its name "
+        "made YARDS, at a yard: STN's st_yard, the credits rrship.sell_price's, the "
+        "yard's SCRAP STN_NUM['yard']% of the station's, ROCK's the same",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-hold-exact", "soak", py("tests/unit/t_regulus_stn.py"), 110.0,
+        "REGULUS-SPEC 19.14 (Wave H4), 28.15 (C1: the six contraband ops, the "
+        "hidden cell's skips, three red arms, against rrtalk): STN's routines in the ASSEMBLED "
+        "rrstn.bin under unicorn's 8086, the drawing a ret, the row caches "
+        "read: for every class the generated tables hold, both screen forms "
+        "and five holds each (empty, the background's, two random mixes "
+        "with breaches, mission cargo and parts, a full one), the panel "
+        "(text and attributes: the label/value split, PWR's live letter "
+        "inverted from FLT's routing, SPD/TRN in warning ink, ARM the fitted "
+        "ship's and the SHIP tab's ARMOUR equal), the tabs (SHIP and PARTS "
+        "rows, bars, PARTS' cursor, the foot and detail lines), the station "
+        "services mask, the foot strip at the cockpit's message slot, the "
+        "title, the cells drawn (the mask's, no other), "
+        "every arrow from every cell (inv_step, inv_detail), every eject "
+        "(eject_request: the hold, the loot, RRSL_POD, the second question) "
+        "and the LOAD handed to FLT (RRST_DSTAT = rrship.derive(class, "
+        "stock, cargo), RRSL_PSTAT), the station's seven entries (stn_panel, "
+        "stn_detail, stn_new), REPAIR (rrship.repair, the mended cells "
+        "redrawn and no other), SELL of every cell (rrship.sell), LEAVE's "
+        "mode request, the SHIP and PARTS tabs (ship_page, parts_page). Red "
+        "arms: LOAD_SH doctored, a section's price doctored, a pod's loot "
+        "flags doctored - each must differ. REGULUS-SPEC 19.18 (RR_ABI 62): "
+        "the STATION RECORD over generated systems (st_srec = "
+        "rrship.sys_station), the eight entries' panel, lines and Enter "
+        "(stn_entry, stn_take: REPAIR, REARM, REFUEL, RRSL_REFIT), SELL at "
+        "the station's price, the fitted ship's slots by name (PARTS), "
+        "OUTFIT's every page, cursor and take (outfit_page, outfit_take, the "
+        "ARMOURY's instances), the market's buys (market_take); red arms on "
+        "the jump fuel's odds, the fit's fee, the price variation",
+        needs=("nasm",)),
+    Row("regulusprops", "soak", py("tests/regulusprops.py"), 40.0,
+        "REGULUS-SPEC 11.6, 12.11 (Wave N7), CGA: a SYSTEM flight to "
+        "REGULUS's four prop POIs (TAILINGS, LANEGATE, WAYMARK, SPALL; "
+        "KESTREL's until GENVER 9) by "
+        "Tab and J in lockstep with rrnav, the guest's blocks equal every "
+        "frame; each POI's packet names its model (the row's own table: "
+        "rock2, lanegate, beacon, dsection), R3D's guest slot holds its id "
+        "after ONE load, its lbump MODEL_BUMP's; the lanegate flown "
+        "THROUGH (EV2_GATE, no bump, L from 900 ahead to 600 behind) and "
+        "drawn so: RRSOL_PERSP on every gate frame under RING_PERSP, at its "
+        "true range, never LARGE (RR_ABI 35, 11.3.3); and "
+        "twenty of the flight's own packets replayed by rrexact's `file` "
+        "mode, drawn exactly as rrrender draws them, the glass too",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulusmega", "soak", py("tests/regulusmega.py"), 105.0,
+        "REGULUS-SPEC 6.3, 7.4, 17 on kern_mega (Bochs, 16MB, VGA): a "
+        "REAL-MODE bracket ([fsx_rseg]'s copy) - the door, title, setup, a "
+        "skirmish flight (VP flipping - its page read with the frame count in "
+        "one stop until an odd frame step - the portraits on, the mailbox), "
+        "keys held, F9, Shift+F10 loading nothing (no DBG in a release "
+        "package); the R3DP and VP DELTAS rebuilt at the door (7.5); SYSTEM "
+        "BY KEYS (the SYSTEM row at REGULUS, its dangers poked to 0, N, Tab to "
+        "QUARRY, J, the jump and the arrival); a miss (STN, not resident: RR_ABI 70) and the "
+        "RETURN DOOR back into a real-mode bracket with one part read, the link "
+        "(RRSL_STN) standing through it (RR_ABI 78) and, "
+        "I back to SYSTEM, the flight continued with the cockpit standing "
+        "(a return door into an RRMF_CKPT mode draws it, Q130); Esc out, a door reading nothing and in it A "
+        "LANE (NEW RUN 2A17 through the composer's return door - a real-mode "
+        "bracket reads no part, so it alone still takes that door, 13.2.1 - its "
+        "first save made and the run docked, RR_ABI 78; RRSL_LANE poked, LANE, the arrival's record "
+        "byte for byte, Esc saving to the title: REGULUS-SPEC 18.23.5), the window "
+        "closed, no kern_mega fault anywhere, and F9's FLIGHT00.RRC off C: "
+        "replayed by rrsim, and the lane's Esc's REGULUS.RUN (kern_mega's "
+        "deferred save) off C: through rrgal's fence. Red: the door's mode "
+        "set giving VID CX = RRMF_VSET alone leaves 0 lit pixels under the "
+        "view after the HOLD; a VP built with "
+        "RR_FLIPTEST 3 (one page) fails the flip check; the lane's poke a "
+        "non-neighbour never flies (NAV refuses it, 18.23.3); SCR's INIT clearing "
+        "the link at a door fails 9's RRSL_STN, and SHL keeping NEW RUN's owed save "
+        "in its bss alone fails 10b (LOADING... for ever)",
+        needs=("bochs", "nasm", "mtools"),
+        wants=("build/mega.img", "build/megarun.o88", "build/mbr.bin",
+               "build/regulus.o88")),
     Row("paccman", "soak", py("tests/paccman.py"), 80.0,
         "PACCMAN's attract screen and tick path on a cycle-accurate 8088 "
         "(SPEC.md 91): the program opening on the attract screen with the "
@@ -7772,7 +9494,7 @@ SOAK = [
         "swapped into A: (QMP change) the file is HELD - the toast, and the "
         "status line under Restore... turns into a blue bar (CWV_BAK); "
         "with the system disk back, Restore... writes A:\\SYSTEM.CFG byte "
-        "for byte and the machine restarts. Red without cp_bk_show's "
+        "for byte and the machine restarts. Red without cp_bk_done's "
         "CWV_BAK call (0 blue pixels). Measured 13s",
         needs=("qemu", "mtools"), wants=("build/os8088.img",)),
     Row("cpbakwidemega", "soak", py("tests/cpbakwide.py", "--mega"), 40.0,
@@ -9366,7 +11088,11 @@ SOAK = [
         "STALE while check 4's repaint differs over 24 rows of the grid; drop "
         "sh_stgseg from it and the row fails at the entry proc ('[sh_stgseg] "
         "= 6140 is not a claim Sheet holds'); sh_reloc a bare ret fails the "
-        "same way on sh_cellseg",
+        "same way on sh_cellseg; Sheet's OSAPI_WM_GROW call removed fails 4 "
+        "and 4a ('MISSING at rest'). 4a's corner clipped off the glass is a "
+        "FAIL, not a skip: on CGA Sheet opens the whole band tall (SPEC.md "
+        "11.95), so the row restores it and shoves it no further than the "
+        "screen's bottom",
         needs=("marty",), serial=True,
         wants=("build/sheetmove360.img",)),
     Row("sheetmove-rt", "soak", py("tests/sheetmove.py", "--leg", "rt"), 45.0,
@@ -14305,6 +16031,21 @@ SOAK = [
         "edge",
         needs=("marty",), serial=True,
         wants=("build/apps360.img", "build/missile.o88")),
+    Row("dispcolseam", "soak", py("tests/dispcolseam.py"), 60.0,
+        "Do the packages that adopted SPEC.md 39.16.4.4 (OS88_WM_DISPLAY) "
+        "draw COLOUR on the VGA half of a VGA + Hercules straddle, a legible "
+        "black-and-white face on the Hercules half, and their own mono face "
+        "wholly on the Hercules? Arkanoid (the kind-keyed metric record, "
+        "ark_bw, must not move with the depth), Gorillas (a planar band "
+        "refused at the seam, its BLIT4 fallback) and Tracker (an os88ui "
+        "includer with its own palette). The facts are each package's depth "
+        "byte, coloured pixels in the VGA part and black and white in the "
+        "Hercules part; with the macro's two lines taken out all three go "
+        "red on the depth byte and Tracker on the pixels too. `--all` is "
+        "the wider survey",
+        needs=("marty",), serial=True,
+        wants=("build/os8088-360.img", "build/arkanoid.o88",
+               "build/gorillas.o88", "build/tracker.o88")),
     Row("dispnp", "soak", py("tests/dispnp.py"), 30.0,
         "Does a WIDE straddling Note Pad letter its whole row? (SPEC.md "
         "27.2.1) Since the owner's straddle cap (SPEC.md 39.16.3.6) no "
@@ -23584,6 +25325,17 @@ SOAK = [
         "VERIFIED TO FAIL on the entry before 9.10.1: 16 bytes of the claim "
         "written at evq_buf's offset. 20s is 17 measured",
         needs=("marty",), serial=True, wants=("build/msstk.o88",)),
+    Row("wdss", "soak", py("tests/wdss.py"), 20.0,
+        "SPEC.md 8.2: cooperative mode's watchdog keeps its 18-tick period "
+        "when the tick lands on a stack that is not LOW_SEG (8.5 refuses the "
+        "switch there - WIN16 and DOS programs live on one). tests/wdstk "
+        "spins without yielding, 6 ticks on its own stack and 2 on LOW_SEG; "
+        "a breakpoint at sch_isr.wd reads [ticks] and the cycle counter at "
+        "every attempt. VERIFIED TO FAIL with the re-arm below the SS test: "
+        "gaps of 256 ticks (67,108,866 cycles) and [sch_hold] wrapped to "
+        "252, 4 attempts and 1 real switch in 600 ticks against 33 and 8. "
+        "20s is 15 measured",
+        needs=("marty",), serial=True, wants=("build/wdstk.o88",)),
     Row("b4walk", "soak", py("tests/b4walk.py"), 40.0,
         "SPEC.md 5.4.1.5: a gfx_blit4 a window CUTS walks the region, every "
         "fragment a piece at the fast path's price. A dithered 200x112 block "
@@ -25287,7 +27039,7 @@ SOAK = [
         needs=("qemu", "nasm"), serial=True, timeout=3600,
         wants=("build/brtest360.img", "build/vesabr.img", "build/vesabr8.img"),
         locks=("port:8090",)),
-    Row("brcover", "soak", py("tests/brcover.py"), 245.0,
+    Row("brcover", "soak", py("tests/brcover.py"), 350.0,
         "SPEC.md 71.11.1: the Browser's pictures survive a covering window "
         "moved off them and a drag of the Browser itself, on a plain VGA "
         "(build/vgabr.img) and at 1024x768x16 (build/vesabr.img), ETHER.DRV "
@@ -25297,7 +27049,13 @@ SOAK = [
         "after the Browser is dragged: each at least 97% of the first. "
         "Broken on purpose (measured, the WFB_1BPP re-statement out of "
         "br_promise): 9,344 of 56,326 after the cover and 0 after the drag, "
-        "both legs - the one-plane cache QA's V1 saw. QEMU by name: the NIC",
+        "both legs - the one-plane cache QA's V1 saw. The `noplane` leg "
+        "(SPEC.md 71.34.18) loads the same page on a NOPLANE=1 kernel in a "
+        "private tree, where gfx_blitp refuses every slice as it does across "
+        "a seam or on a 1bpp display: the page must equal the vga leg's pixel "
+        "for pixel through the packed fallback. Red (measured): fallback out, "
+        "116 coloured pixels for 56,442; planes 1 and 2 swapped in the "
+        "transpose, 7,764 of 159,264 pixels differ. QEMU by name: the NIC",
         needs=("qemu", "nasm"), serial=True, timeout=900,
         wants=("build/brtest360.img", "build/vgabr.img", "build/vesabr.img"),
         locks=("port:8197",)),

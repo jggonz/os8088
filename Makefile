@@ -153,6 +153,15 @@ ARCRELIMG     := $(BUILD)/arcrel.img
 ARCRELIMG120  := $(BUILD)/arcrel120.img
 ARCRELIMG720  := $(BUILD)/arcrel720.img
 ARCRELIMG360  := $(BUILD)/arcrel360.img
+# ...and REGULUS RUN's own disk in all four (docs/REGULUS-SPEC.md 10, Q70; the
+# owner, 2026-12-08: "We won't merge until we're done (to integration), so it
+# can be 'shipped' now"): REGULUS.O88 alone - `regulusdisk`'s images, so a
+# plain `make` builds the game. In the Setup catalog and the release zip
+# (mkzip.py's ITEMS, Q121); NOT on the everything floppies (about 350KB alone)
+REGULUSIMG    := $(BUILD)/regulus.img
+REGULUSIMG120 := $(BUILD)/regulus120.img
+REGULUSIMG720 := $(BUILD)/regulus720.img
+REGULUSIMG360 := $(BUILD)/regulus360.img
 
 # Dedicated INSTALL boot floppies (SPEC.md 117.11.1).
 SETUPIMG      := $(BUILD)/setup.img
@@ -180,6 +189,7 @@ SHIPIMGS := $(IMG) $(IMG120) $(IMG720) $(IMG360) \
             $(SMALLIMG360) $(SMALLIMG720) \
             $(WIN16IMG) $(WIN16IMG120) $(WIN16IMG720) $(WIN16IMG360) \
             $(ARCRELIMG) $(ARCRELIMG120) $(ARCRELIMG720) $(ARCRELIMG360) \
+            $(REGULUSIMG) $(REGULUSIMG120) $(REGULUSIMG720) $(REGULUSIMG360) \
             $(DEBUGIMGS) $(SETUPIMGS)
 
 # ...and each of them SIGNS IN A SLOT OF ITS OWN (SPEC.md 18.8.2.2): os88disk.py
@@ -4091,7 +4101,8 @@ APPDATAFOLDER := --folder SYSTEM/APPDATA
 AUTOFOLDER := --folder AUTOSTRT
 
 # The logo (SPEC.md 63): 466x100 of monochrome GIF, and the one thing in
-# MEDIA on the three SHIPPED system disks, which used to be empty. It is not
+# MEDIA on the 720KB, 1.44MB and 1.2MB system disks, which used to be empty
+# (at 360KB it rides apps360.img beside Paint, SPEC.md 24.3.1.8). It is not
 # decoration on a disk with room to spare - it is what makes the default
 # folder open on SOMETHING. The dialog starts in MEDIA and a boot floppy had
 # nothing to put there, so the first File > Open a new user ever ran showed
@@ -4416,6 +4427,17 @@ DRIVERS360 = $(if $(filter $(BUILD)/cdrom.drv,$(DRIVERS)),,$(error \
     DRIVERS360 filters $(BUILD)/cdrom.drv out of DRIVERS and it is not \
     there - SPEC.md 119.6.7's omission now matches nothing))$(filter-out \
     $(SYS360OMITDRV),$(DRIVERS))
+# **AND THE DESK CALENDAR** (SPEC.md 24.3.1.8, the owner's decision of
+# 2026-12-19): DESKCAL.O88, the first Sticky App (SPEC.md 110), comes off the
+# 360KB system disk and Setup disk - nineteen clusters, room for the drivers
+# upstream has planned, and what lets setup-360.img build again once main's
+# rain savers, Backup page and catalogs reached it (707 of 706). Sticky Note
+# and the Desk Clock stay. The 720KB, 1.44MB and 1.2MB system disks keep all
+# three, and System Check reads the calendar as --optional, as it reads the
+# drivers above. STIKAPPS360 is the list both 360KB system-class recipes use.
+SYS360OMITSTIK := $(BUILD)/deskcal.o88
+STIKAPPS360 := $(filter-out $(SYS360OMITSTIK),$(STIKAPPS))
+STIKARGS360 := $(addprefix STIKAPPS:,$(STIKAPPS360))
 COREAPPSARGS360 := $(addprefix APPS:,$(CORE_TOOLS360)) \
                    $(addprefix GAMES:,$(CORE_GAMES360))
 # NO FACES at 360KB (SPEC.md 24.3.1.5): office360.img carries SYSTEM/FONTS
@@ -4512,12 +4534,13 @@ SYSWIMPARGS := $(addprefix SYSTEM:,$(SYSWIMP))
 # 360KB disk leaves CDROM.DRV off (SPEC.md 119.6.7). The files it leaves off
 # are still PREREQUISITES: the recipe reads them as --optional rows, so a
 # rebuilt XMEM.DRV or COLDHMA.SYS left the manifest describing the old one.
-$(BUILD)/syscheck_man.inc: $(KERNFILE) $(DRIVERS360) $(SYS360OMITDRV) $(SYSAPPS) $(STIKAPPS) \
+$(BUILD)/syscheck_man.inc: $(KERNFILE) $(DRIVERS360) $(SYS360OMITDRV) \
+                           $(SYSAPPS) $(STIKAPPS) \
                            apps/syscheck/retired.txt tools/os88sysman.py \
                            tools/os88drv.py tools/os88mod.py tools/os88lz.py | $(BUILD)
 	python3 tools/os88sysman.py --kernel $(KERNFILE) \
 	        --retired apps/syscheck/retired.txt -o $@ \
-	        $(addprefix --optional ,$(SYS360OMITDRV)) \
+	        $(addprefix --optional ,$(SYS360OMITDRV) $(SYS360OMITSTIK)) \
 	        $(DRIVERS) $(SYSAPPSARGS) $(STIKARGS)
 
 $(BUILD)/syscheck.bin: apps/syscheck/syscheck.asm apps/syscheck/scan.inc \
@@ -5533,10 +5556,10 @@ $(1): $(BUILD)/setup/$(2)/SETUP.CAT
 $(BUILD)/setup/$(2)/SETUP.CAT: setup-catalog-check $(3)
 	python3 tools/os88setupcat.py $(BUILD) $(2) $$@
 endef
-$(eval $(call setup_catalog,$(SETUPIMG),144,$(APPSIMG) $(WIN16IMG) $(ARCRELIMG)))
-$(eval $(call setup_catalog,$(SETUPIMG120),120,$(APPSIMG120) $(WIN16IMG120) $(ARCRELIMG120)))
-$(eval $(call setup_catalog,$(SETUPIMG720),720,$(APPSIMG720) $(WIN16IMG720) $(ARCRELIMG720) $(MOREIMG720)))
-$(eval $(call setup_catalog,$(SETUPIMG360),360,$(APPSIMG360) $(WIN16IMG360) $(ARCRELIMG360) $(MEDIAIMG360) $(OFFICEIMG360) $(NETWORKIMG360) $(GAMESIMG360) $(GAMES2IMG360) $(EMUIMG360) $(UTILIMG360)))
+$(eval $(call setup_catalog,$(SETUPIMG),144,$(APPSIMG) $(WIN16IMG) $(ARCRELIMG) $(REGULUSIMG)))
+$(eval $(call setup_catalog,$(SETUPIMG120),120,$(APPSIMG120) $(WIN16IMG120) $(ARCRELIMG120) $(REGULUSIMG120)))
+$(eval $(call setup_catalog,$(SETUPIMG720),720,$(APPSIMG720) $(WIN16IMG720) $(ARCRELIMG720) $(REGULUSIMG720) $(MOREIMG720)))
+$(eval $(call setup_catalog,$(SETUPIMG360),360,$(APPSIMG360) $(WIN16IMG360) $(ARCRELIMG360) $(REGULUSIMG360) $(MEDIAIMG360) $(OFFICEIMG360) $(NETWORKIMG360) $(GAMESIMG360) $(GAMES2IMG360) $(EMUIMG360) $(UTILIMG360)))
 $(eval $(call setup_catalog,$(MEGASETUPIMG),mega144,$(addprefix $(BUILD)/,megaapps.img megawin16.img megaxtmp3.img arcrelmega.img)))
 $(eval $(call setup_catalog,$(MEGASETUP120),mega120,$(addprefix $(BUILD)/,megaapps120.img megawin16-120.img megaxtmp3-120.img arcrelmega120.img)))
 
@@ -6308,6 +6331,24 @@ $(BUILD)/pc1mouse720-ref.img: $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSA
 pc1mousetest: $(BUILD)/pc1mouse720-ref.img
 	@echo "pc1mousetest: build/pc1mouse720-ref.img - the PC1 field disk (SYSTEM.CFG bit 12)."
 	@echo "              Carries the shipped PC1MOUSE.DRV: the DOS reference axis mapping."
+
+# AMSMOUSETEST - the Amstrad PC1512/PC1640 field disk (SPEC.md 9.15.1): the
+# shipped 360KB system disk - both machines' own drive - with the PC1 field
+# disk's SYSTEM.CFG, which wants PC1MOUSE.DRV (bit 12). The same driver finds
+# the Amstrad by its ROS and drives ports 78h/7Ah. No emulator in this tree
+# has the Amstrad ROMs, so the check is a boot on the machine: pointer both
+# ways, both buttons, typing, and a joystick's arrows if one is fitted.
+$(BUILD)/amsmouse360.img: $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) $(BUILD)/pc1cfg/system.cfg tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
+		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
+		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINST) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \
+		$(BUILD)/pc1cfg/system.cfg $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
+
+#> [Gate disks] amsmousetest :: field disk for the Amstrad PC1512/PC1640 mouse (PC1MOUSE.DRV wanted)
+.PHONY: amsmousetest
+amsmousetest: $(BUILD)/amsmouse360.img
+	@echo "amsmousetest: build/amsmouse360.img - the Amstrad PC1512/PC1640 field disk"
+	@echo "              (SYSTEM.CFG bit 12: PC1MOUSE.DRV, which finds the Amstrad by its ROS)."
 
 # EMSTEST - SPEC.md 107.7's gate disk: the 360KB system disk with a SYSTEM.CFG
 # that wants EMS.DRV (bit 7) and EMSTEST.O88 in its root. MartyPC's
@@ -7299,10 +7340,10 @@ $(BUILD)/ftpapps.img: $(FTPDFILES) tools/os88disk.py
 # is what fails if this flag is lost, and autostart360.img below takes it too
 # because it is this disk plus four files.
 SYS360SPC := --spc 1
-$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(SYSLOGO) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
+$(IMG360) $(SETUPIMG360): $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS360) $(SYSAPPS) $(STIKAPPS360) $(STIKNOTESTXT) $(SYSROOT360) $(SYSINST) $(COREAPPS360) $(FACES360) $(FACELIC) $(SYSWALL360) tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINSTFOR) $(COREAPPSARGS360) $(SYSLOGOARG) $(FACESARG360) \
+		$(DRIVERS360) $(SYSAPPSARGS) $(SYSWALL360ARGS) $(STIKARGS360) $(STIKNOTESARG) $(SYSROOTARG360) $(SYSINSTFOR) $(COREAPPSARGS360) $(FACESARG360) \
 		$(SETUPARG) $(APPDATAFOLDER) $(AUTOFOLDER) $(STIKNOTESOPT)
 
 # AUTOSTARTTEST - the LINKS and AUTOSTART gate's disk (SPEC.md 26.10): the
@@ -7330,7 +7371,7 @@ $(BUILD)/astest/.made: tools/os88lnk.py | $(BUILD)
 $(BUILD)/autostart360.img: $(BUILD)/boot360.bin $(KERNFILE) $(DRIVERS) $(SYSAPPS) $(STIKAPPS) $(SYSROOT360) $(COREAPPS360) $(SYSDOC) $(SYSLOGO) $(FACES360) $(FACELIC) tools/os88disk.py $(BUILD)/astest/.made
 	python3 tools/os88disk.py -o $@ --size 360 $(SYS360SPC) \
 		--boot $(BUILD)/boot360.bin --kernel $(KERNFILE) \
-		$(DRIVERS360) $(SYSAPPSARGS) $(STIKARGS) $(SYSROOTARG360) $(COREAPPSARGS360) $(SYSDOC) $(FACESARG360) \
+		$(DRIVERS360) $(SYSAPPSARGS) $(STIKARGS360) $(SYSROOTARG360) $(COREAPPSARGS360) $(SYSDOC) $(FACESARG360) \
 		$(BUILD)/astest/CALC.LNK AUTOSTRT:$(BUILD)/astest/BADVER.LNK \
 		AUTOSTRT:$(BUILD)/astest/NOTES.TXT AUTOSTRT:$(BUILD)/astest/TASKMGR.LNK \
 		$(APPDATAFOLDER)
@@ -7622,6 +7663,21 @@ $(BUILD)/vgaprobe.o88: $(BUILD)/vgaprobe.bin tools/os88pkg.py
 	python3 tools/os88pkg.py $(BUILD)/vgaprobe.bin -o $@
 $(BUILD)/vgaprobe.img: $(BUILD)/vgaprobe.o88 tools/os88disk.py
 	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/vgaprobe.o88
+
+# PAGE0D (tests/page0d/page0d.asm): a LOOK at OSAPI_FSX_PAGE in mode 0Dh
+# (SPEC.md 53.10) - two pages, two pictures, a key flips. On demand, never
+# shipped and not a suite row: `make page0d` gives build/page0d.o88 on a
+# 1.44MB floppy and on the 360KB twin every MartyPC machine here can read.
+.PHONY: page0d
+page0d: $(BUILD)/page0d.img $(BUILD)/page0d360.img
+$(BUILD)/page0d.bin: tests/page0d/page0d.asm apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -o $@ tests/page0d/page0d.asm
+$(BUILD)/page0d.o88: $(BUILD)/page0d.bin tools/os88pkg.py
+	python3 tools/os88pkg.py $(BUILD)/page0d.bin -o $@
+$(BUILD)/page0d.img: $(BUILD)/page0d.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 1440 $(BUILD)/page0d.o88
+$(BUILD)/page0d360.img: $(BUILD)/page0d.o88 tools/os88disk.py
+	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/page0d.o88
 
 $(BUILD)/fsxtest.bin: tests/fsxtest/fsxtest.asm apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -o $@ tests/fsxtest/fsxtest.asm
@@ -9934,26 +9990,18 @@ doscom: $(BUILD)/dostype360.img $(BUILD)/doscom360.img $(BUILD)/dosexe360.img $(
 $(BUILD)/thewire.bin: apps/thewire/thewire.asm apps/thewire/wrhttp.inc \
                       apps/thewire/wrarc.inc apps/thewire/wrtxt.inc \
                       apps/thewire/wcat.inc apps/thewire/warc.inc \
-                      apps/thewire/wrsc.inc apps/os88parts.inc \
-                      apps/os88partsbody.inc \
+                      apps/thewire/wrsc.inc \
                       apps/os88api.inc apps/os88ui.inc apps/os88sock.inc \
                       drivers/net/netpkg.inc drivers/ramdisk/rdpkg.inc \
                       drivers/ramdisk/rdabi.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(STKLST) -I apps/ -I apps/thewire/ -I drivers/net/ -I drivers/ramdisk/ -o $@ apps/thewire/thewire.asm
 	@echo "thewire: $(call FILESIZE,$@) bytes"
 
-# THEWIRE.O88 IS A PARTED PACKAGE (SPEC.md 92.17, 20.12): os88ovl.py cuts
-# .modc - the cold module, WIRE.CFG's walk and the shortcut question - off the
-# end at the image size the header records, and it goes back in as the
-# package's own part 0, which wr_cfgload reads into the bss itself (OP_SELF:
-# the standard carries no code for it). Named thewire.mod.bin and not *.OVL
-# for sheet.o88's reason (tests/unit/t_noovl.py).
-$(BUILD)/thewire.o88: $(BUILD)/thewire.bin tools/os88ovl.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
-	python3 tools/os88ovl.py $(BUILD)/thewire.bin -o $(BUILD)/thewire.mod.bin \
-		--trim $(BUILD)/thewire.trim.bin
-	$(OS88PKGB) $(BUILD)/thewire.trim.bin -o $@ --part $(BUILD)/thewire.mod.bin
-
-$(BUILD)/thewire.mod.bin: $(BUILD)/thewire.o88 ;
+# THEWIRE.O88 is ONE lzb stream again: the shortcut question and WIRE.CFG's
+# walk were a lazy part cut off by os88ovl.py until the size pass of 2026-12
+# (SPEC.md 92.17.1), which saved no RAM and stored ~1.3KB of code plain.
+$(BUILD)/thewire.o88: $(BUILD)/thewire.bin tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP)
+	$(OS88PKGB) $< -o $@
 
 # Tracker's ring and speaker producers, shared with Music Wire (SPEC.md
 # 147.11): apps/tracker/trkring.inc's header says who supplies what
@@ -11335,6 +11383,12 @@ $(BUILD)/msstk.bin: tests/msstk/msstk.asm apps/os88api.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -o $@ tests/msstk/msstk.asm
 $(BUILD)/msstk.o88: $(BUILD)/msstk.bin tools/os88pkg.py $(PKGZSTAMP)
 	$(OS88PKG) $(BUILD)/msstk.bin -o $@
+# SPEC.md 8.2's fixture, for tests/wdss.py: a task that never yields and spins
+# mostly on a stack that is not LOW_SEG, for cooperative mode's watchdog
+$(BUILD)/wdstk.bin: tests/wdstk/wdstk.asm apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -o $@ tests/wdstk/wdstk.asm
+$(BUILD)/wdstk.o88: $(BUILD)/wdstk.bin tools/os88pkg.py $(PKGZSTAMP)
+	$(OS88PKG) $(BUILD)/wdstk.bin -o $@
 # SPEC.md 5.4.1.5's fixture, for tests/b4walk.py: one window, one OSAPI_GFX_BLIT4
 # of a dithered block in its W_PAINT. The row writes its own scratch disk.
 $(BUILD)/b4walk.bin: tests/b4walk/b4walk.asm apps/os88api.inc | $(BUILD)
@@ -12548,9 +12602,14 @@ $(BUILD)/printwrk360.img: $(PRINTWRKFILES) $(BUILD)/pwsamp.stamp apps/printwrk/a
 	python3 tools/os88disk.py -o $@ --size 360 $(BUILD)/printwrk.o88 $(PRINTWRKSAMP)
 	@python3 tools/os88disk.py --verify $@
 
+# -Wno-unused-*: the test is ONE translation unit that #includes the engine's
+# .c files but not printwrk.c, which owns pw.h's file-scope statics (the
+# segment cells, the name tables). GCC calls those unused; clang does not warn
+# about a static declared in a header, so the rule built on macOS and failed
+# on every Linux box (the soak's freeze, 2026-12-20).
 $(BUILD)/pwhost/t_printwrk: apps/printwrk/hosttest/t_printwrk.c $(PRINTWRKSRC) apps/printwrk/pw_art_ids.h
 	@mkdir -p $(BUILD)/pwhost
-	$(CC) -std=c99 -Wall -Wextra -Werror -Wno-unused-function -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
+	$(CC) -std=c99 -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all \
 		-DPW_HOST_TEST -I apps/printwrk -I apps/printwrk/hosttest $< -o $@
 
 $(BUILD)/pwsamp.stamp: $(BUILD)/pwhost/t_printwrk
@@ -19739,8 +19798,12 @@ APPSARGS360 := $(addprefix APPS:,$(APPS_TOOLS_360)) \
                $(addprefix GAMES:,$(APPS_GAMES_360)) \
                $(addprefix MEDIA:,$(filter-out %/BROWSER.HTM %/browser.htm,\
                                        $(APPS_DATA_360))) \
-               $(APPSYSARGS) \
+               $(APPSYSARGS) $(SYSLOGOARG) \
                $(MEDIAFOLDER) $(APPDATAFOLDER)
+# ...and THE LOGO, which rides here at 360KB and not on the system disk
+# (SPEC.md 24.3.1.8, the owner's of 2026-12-19): that disk has carried no
+# Paint since 24.3.1.4, so the one program that opens it is on this one.
+APPS360 += $(SYSLOGO)
 
 # ...and the media disk's own arguments. MEDIA/ and not the root, so the file
 # is in the folder the Open dialog already opens on whichever disk is in the
@@ -20804,12 +20867,13 @@ LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(COFFEEVGA) $(BUILD)/record
                $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
                $(WRDEMOWAVS) \
-               $(PX_SAMPLES)
+               $(PX_SAMPLES) $(BUILD)/regulus.o88
 # PiXEL's whole gallery rides the live volume in PICTURES/ (SPEC.md 106.7):
 # the everything sets carry the 360KB selection, which $(ALLAPPSARGS) does not
 # name, so the ten pictures are here once and not twice.
 LIVEPKGARGS := $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
                $(addprefix BYTEOPLY:,$(BUILD)/byteoply.o88) \
+               $(addprefix REGULUS:,$(BUILD)/regulus.o88) \
                $(addprefix PRINTWRK:,$(BUILD)/printwrk.o88) \
                $(addprefix XMASTREE:,$(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES)) \
                $(TWOBLIVEARGS) \
@@ -23650,6 +23714,440 @@ $(BUILD)/wireball360.img: $(BUILD)/wireball.o88 apps/wireball/README.TXT tools/o
 	python3 tools/os88disk.py --size 360 -o $@ $< apps/wireball/README.TXT
 wireballtest: wireballdisk $(IMG)
 	python3 tests/wireball.py
+
+# ---- Regulus Run (docs/REGULUS-SPEC.md, docs/plans/REGULUS-PLAN.md) ----
+# REGULUS.O88 is a SPINE and its MODULES: regulus.bin is the primary - the
+# identity, the fullscreen bracket, the module manager - and every module is a
+# separately assembled part of the same file, a lazy row the spine reads into
+# a fixed slot of its launch claim. $(RRMODS) is the modules IN THE ORDER OF
+# the lazy rows of regulus.asm's part table (and its rr_mdir): a new module is
+# a name here, a row and a directory line there.
+#
+# tools/rrbudget.py DERIVES THE LAYOUT (REGULUS-SPEC 2, RR_ABI 34): --emit
+# writes $(RRGEN)/rrlayout.inc - every slot its largest occupant's need,
+# rounded up to a KB - from the modules' headers, the spine assembles with it
+# (no module does: a slot's size is no ABI), and the gate then prints the
+# whole map every build, WATCHES any one segment's worth past 40KB, and FAILS
+# only at a real limit (a 64KB segment, the ceiling), an ABI that differs
+# from the spine's, a stale layout and a module that calls the kernel.
+#
+# SHIPPED since 2026-12-08 (Q70): its disk of its own, in the four geometries
+# (overall plan 13), is a $(SHIPIMGS) member (REGULUSIMG*), so `all` builds it;
+# REGULUS.O88 rides the live media too ($(LIVEPKGARGS), REGULUS-SPEC 10).
+#> [Applications] regulus :: REGULUS.O88, Regulus Run's spine and modules, with the module budget table (docs/REGULUS-SPEC.md)
+#> [Applications] regulusdisk :: its own floppies, regulus{,720,120,360}.img
+#> [Applications] regulusdebug :: Regulus Run's DEBUG package (RRDEBUG=1: DBG in) in its own tree, build/rrdebug/regulus720.img
+#> [Applications] regulusendskirm :: Regulus Run's END FIGHT debug package, kept on its flag for balancing rounds (RRDBG_ENDSKIRM=1: QUICK SKIRMISH's E/N keys) in its own tree, build/rrendsk/regulus360.img
+#> [Knobs] RRDEBUG=1 :: Regulus Run WITH its debugger DBG (slot X1, Shift+F10) - a debug package, never the shipped one (REGULUS-SPEC 16)
+#> [Knobs] RRDBG_ENDSKIRM=1 :: Regulus Run with QUICK SKIRMISH's END FIGHT (E/N on the ENEMY row: the six pilots' end-mission fights) - kept on its flag for balancing rounds, OFF by default, a debug package, never the shipped one (REGULUS-SPEC 18.26.5.1)
+#> [Knobs] RRGPAD=N :: Regulus Run's everything part padded to N bytes between its table and its streams - a TEST package whose section A passes 64KB, in a private tree (REGULUS-SPEC 7.6.9)
+#> [Knobs] RRZ=lzb|lz4 :: the format of Regulus Run's door streams - THE EVERYTHING PART and THE KITS (REGULUS-SPEC 7.6); lzb by default, forced to the kernel's by COMPRESS=
+#> [Knobs] RRWATCH=0 :: Regulus Run WITHOUT its watchdog (REGULUS-SPEC 19.10.10, docs/FIELD-NOTES.md's Regulus freeze): ON (1) while the freeze is open - switch the DEFAULT to 0 when it is found or before a release, whichever first
+#> [Knobs] RRCGAD=1 :: Regulus Run's CGA pilot store DERIVED at INIT from mode 0Dh's instead of shipped - 1,520 package bytes less, +1,739 resident and ~1.2 s at the CGA door (REGULUS-SPEC 21.8.2); off as shipped
+#> [Applications] regulusguide :: Regulus Run's design guide, one self-contained HTML page of its ships, arms, factions and pilots read from the game's own tables and art: build/regulus-guide.html (tools/rrguidebook.py)
+.PHONY: regulus regulusdisk regulusdebug regulusendskirm regulusguide
+# THE GUIDE (the owner, 2026-12-09): a design reference, never shipped and
+# not in `all`. Every number, word and picture is read out of the sources
+# when it runs (tools/rrguidebook.py's docstring names them), so it is
+# remade whenever it is asked for rather than stamp-tracked.
+regulusguide: | $(BUILD)
+	python3 tools/rrguidebook.py --out $(BUILD)/regulus-guide.html
+# THE DEBUGGER IS NOT A RELEASE FEATURE (the owner, 2026-12-07): the shipped
+# package carries no DBG part and no DBG row (Shift+F10 is nothing there);
+# RRDEBUG=1 builds one that does - into a tree of its own (`regulusdebug`),
+# whose extra RAM comes out of the ceiling's margin. Stamp-tracked, so the
+# spine and the package follow the knob.
+RRDEBUG ?=
+RRDBGSTAMP := $(BUILD)/.rrdebug$(if $(RRDEBUG),-1)
+$(RRDBGSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrdebug $(BUILD)/.rrdebug-1
+	@touch $@
+regulusdebug:
+	$(MAKE) BUILD=$(BUILD)/rrdebug RRDEBUG=1 $(BUILD)/rrdebug/regulus360.img $(BUILD)/rrdebug/regulus720.img
+# QUICK SKIRMISH's END FIGHT (REGULUS-SPEC 18.26.5.1's DEBUG note, the owner
+# 2026-12-14: "a temporary, DEBUG-BUILD-ONLY addition to quick skirmish that
+# sets up the exact END fights"): RRDBG_ENDSKIRM=1 assembles SHL's E / N
+# keys and NAV's spawn of an END step's ship (rrdbgend.inc, rrenc.py endskirm
+# out of the built REGULUS.ENC). Kept on its flag for balancing rounds (the
+# owner, 2026-12-18: useful for balancing before the second release), OFF by
+# default (RRDBG_ENDSKIRM ?= empty), and never the shipped package:
+# `regulusendskirm` builds it into a tree of its own; off, SHL and NAV are
+# byte for byte the shipped modules. Stamp-tracked like RRDEBUG.
+RRDBG_ENDSKIRM ?=
+RRDESTAMP := $(BUILD)/.rrdbgend$(if $(RRDBG_ENDSKIRM),-1)
+$(RRDESTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrdbgend $(BUILD)/.rrdbgend-1
+	@touch $@
+regulusendskirm:
+	$(MAKE) BUILD=$(BUILD)/rrendsk RRDBG_ENDSKIRM=1 $(BUILD)/rrendsk/regulus360.img $(BUILD)/rrendsk/regulus720.img
+RRMDEF_rrnav = $(if $(RRDBG_ENDSKIRM),-DRRDBG_ENDSKIRM)
+RRMDEF_rrshl = $(if $(RRDBG_ENDSKIRM),-DRRDBG_ENDSKIRM)
+RRMODS := rrvidc rrvp rrvid rr3dc rr3dp rr3dk rr3dh rrflt rrsnd rrshl rrnav rrscr rrstn $(if $(RRDEBUG),rrdbg)
+RRMODBINS := $(RRMODS:%=$(BUILD)/%.bin)
+# THE DELTAS (REGULUS-SPEC 7.5, RR_ABI 49): a module that shares most of its
+# source with another ships as tools/rrdelta.py's delta against it - the two
+# listings aligned line by line, the round trip proved byte for byte or the
+# build fails: R3D's and VID's builds that are not their slot's BASE (rr3dh,
+# rrvid) against it. A new build of R3D or VID is one more name here, on its
+# base's line (its rr_mdir row RRMC_DELTA), and a member of a KIT below.
+# (SCR's delta against NAV went with the groups, RR_ABI 135: THE IMAGE is
+# one stream, and LZ finds NAV's bytes in SCR by itself.)
+RRDELTA := rrvidc rrvp rr3dc rr3dp rr3dk
+RRDELTAS := $(RRDELTA:%=$(BUILD)/%.rrd)
+# THE DOOR'S TWO PARTS (REGULUS-SPEC 7.6, RR_ABI 135; the owner: "we always
+# load everything except the individual renderer type and the cockpit art,
+# so we can store the rest as one 'part' on disk"), tools/rrgroup.py's:
+# THE EVERYTHING PART - section A (the table, the BASES VID and R3D, the
+# DATA) and THE IMAGE, ONE stream of THE MODULE BLOCK (RREV_MODS in the
+# block's order, rrbudget.py's MBLOCK) - and THE KITS, a machine's R3D
+# delta, VID delta, pilot store and cockpit composer lying together, in
+# RRKIT_MEMS' order (rrbudget.py's MACHINES: each machine one read). Each
+# writes the include the spine assembles with (rrev.inc, rrkits.inc). With
+# RRCGAD=1 (below) no CGA pilot store is a member: CGA's run reads mode
+# 0Dh's (rrfst2) and VIDC derives its own at INIT (REGULUS-SPEC 21.8.2).
+# RRZ is their streams' format (lzb: 40KB less on the disk than lz4, at
+# LZB's decoding cost - 7.6.3); a COMPRESS=lz4 or lzb kernel reads only its
+# own, so COMPRESS= wins. $(RRPARTMODS) is DBG alone (a debug package's).
+RRZ ?= lzb
+RRZFMT := $(if $(filter lz4 lzb,$(COMPRESS)),$(COMPRESS),$(RRZ))
+ifeq ($(filter lz4 lzb,$(RRZFMT)),)
+$(error RRZ=$(RRZ) is not one of lz4, lzb)
+endif
+RRZSTAMP := $(BUILD)/.rrz-$(RRZFMT)
+$(RRZSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrz-*
+	@touch $@
+# THE CGA DERIVATION (REGULUS-SPEC 21.8.2, RR_ABI 137) is an OPTION, off as
+# shipped (the owner, 2026-12-09: "keep it as an option ... just a switch to
+# turn on"). RRCGAD=1 ships no CGA pilot store (rrfst1): CGA's kit run reads
+# mode 0Dh's and VIDC's INIT makes the CGA's out of it (apps/regulus/
+# rrcgad.inc) - 1,520 bytes off REGULUS.O88 for +1,739 resident on CGA and
+# 1.17 s at its door. One generated include carries the knob to everything
+# it reaches - the spine and VIDC (%if RR_CGAD) and rrbudget/rrgroup
+# (rrbudget.cgad reads it out of rrgen) - and is stamp-tracked.
+RRCGAD ?=
+RRCGADSTAMP := $(BUILD)/.rrcgad$(if $(RRCGAD),-1)
+$(RRCGADSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrcgad $(BUILD)/.rrcgad-1
+	@touch $@
+$(BUILD)/rrgen/rrcgadsw.inc: $(RRCGADSTAMP)
+	@mkdir -p $(BUILD)/rrgen
+	@echo "%define RR_CGAD $(if $(RRCGAD),1,0)" > $@
+# THE WATCHDOG (REGULUS-SPEC 19.10.10; the owner, 2026-12-16): in the spine
+# while the hard freeze is open (docs/FIELD-NOTES.md). TO TURN IT OFF, the
+# one line below becomes `RRWATCH ?= 0` - the spine then assembles to the
+# bytes it was before the watchdog (`%if RR_WATCH` round every byte), and
+# rrprobe's guard and `regulus-watchdog` skip. A release does not ship it
+# without the owner's word (.claude/skills/release-os8088). OFF since
+# 2026-12-18 for the first release (the owner); back to 1 for the next
+# development round while FIELD-NOTES 75 is open.
+RRWATCH ?= 0
+RRWATCHSTAMP := $(BUILD)/.rrwatch-$(if $(filter 0,$(RRWATCH)),0,1)
+$(RRWATCHSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrwatch-0 $(BUILD)/.rrwatch-1
+	@touch $@
+$(BUILD)/rrgen/rrwatchsw.inc: $(RRWATCHSTAMP)
+	@mkdir -p $(BUILD)/rrgen
+	@echo "%define RR_WATCH $(if $(filter 0,$(RRWATCH)),0,1)" > $@
+RREV_BASES := $(BUILD)/rrvid.bin $(BUILD)/rr3dh.bin
+RREV_DATA = $(RRTEXT) $(RRART) $(RRPROPS) $(RRTOPS)
+RREV_MODS := $(foreach m,rrflt rrnav rrscr rrshl rrstn rrsnd,$(BUILD)/$(m).bin)
+RRKIT_MEMS = $(BUILD)/rr3dk.rrd $(RRGEN)/rrfst0.bin $(BUILD)/rrckh.bin $(BUILD)/rr3dp.rrd $(BUILD)/rrvp.rrd $(RRGEN)/rrfst2.bin $(BUILD)/rrckl.bin $(if $(RRCGAD),,$(RRGEN)/rrfst1.bin) $(BUILD)/rr3dc.rrd $(BUILD)/rrvidc.rrd
+RRPARTMODS := $(if $(RRDEBUG),$(BUILD)/rrdbg.bin)
+$(BUILD)/rr3dc.rrd $(BUILD)/rr3dp.rrd $(BUILD)/rr3dk.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rr3dh.bin tools/rrdelta.py
+	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
+$(BUILD)/rrvidc.rrd $(BUILD)/rrvp.rrd: $(BUILD)/%.rrd: $(BUILD)/%.bin $(BUILD)/rrvid.bin tools/rrdelta.py
+	python3 tools/rrdelta.py $(word 2,$^) $< -o $@
+# R3D is ONE SOURCE BUILT ONCE A FORMAT (REGULUS-SPEC 11.5): rr3dh 1bpp
+# (Hercules, into COMPOSE), rr3dc 2bpp (CGA), rr3dp planar (VP's mode 0Dh),
+# rr3dk 1bpp straight into the hidden Hercules page (a lone Hercules,
+# REGULUS-SPEC 8.4), R3_FMT the RRF_* each carries and R3DEF_* the rest; the
+# door loads the one its adapter draws into slot W2
+RR3DBINS := $(BUILD)/rr3dh.bin $(BUILD)/rr3dc.bin $(BUILD)/rr3dp.bin $(BUILD)/rr3dk.bin
+R3FMT_h := 1
+R3FMT_c := 2
+R3FMT_p := 4
+R3FMT_k := 1
+R3DEF_k := -DR3_CARD
+# R3D's tables and models are GENERATED into $(RRGEN) (never committed):
+# tools/rrtables.py and tools/rrmodel.py are normative and the module copies
+# what they emit. The model order is RRMDL_* in rrabi.inc.
+RRGEN := $(BUILD)/rrgen
+RRCKBINS := $(BUILD)/rrckl.bin $(BUILD)/rrckh.bin
+RRMODELS := $(addprefix apps/regulus/models/,fighter.rrm gunship.rrm raider.rrm station.rrm props/pod.rrm)
+# THE WINDOW'S PICTURE (REGULUS-SPEC 15.11): the launch window's face, three
+# parts (colour planes, mono tall, mono short) drawn by tools/rrwintitle.py
+# from the game's own models, roles and panel font - its COMPOSITION constant
+# picks the scene - and read only while the window is up (rr_wtget)
+RRWTBINS := $(RRGEN)/rrwtc.bin $(RRGEN)/rrwtt.bin $(RRGEN)/rrwts.bin
+$(RRWTBINS) &: tools/rrwintitle.py tools/rrmodel.py tools/rrtables.py $(RRMODELS) apps/regulus/regulus.asm apps/excitebike/art/font.txt | $(BUILD)
+	python3 tools/rrwintitle.py --emit $(RRGEN)
+RRGENINC := $(RRGEN)/rrtables.inc $(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrmodels.inc
+regulus: $(BUILD)/regulus.o88
+$(RRGEN)/rrlayout.inc: $(RRMODBINS) $(RRDELTAS) $(RRCKBINS) $(RRGEN)/rrtopic.inc $(RRGEN)/rrpstore.inc $(RRGEN)/rrcgadsw.inc tools/rrbudget.py apps/regulus/rrabi.inc apps/regulus/regulus.asm $(RRDBGSTAMP) | $(BUILD)
+	python3 tools/rrbudget.py --emit $@ $(if $(RRDEBUG),--debug) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) $(RRMODBINS)
+$(BUILD)/regulus.bin: apps/regulus/regulus.asm apps/regulus/rrunpk.inc $(RRGEN)/rrlayout.inc $(RRGEN)/rrencdir.inc $(RRGEN)/rrencmin.inc $(RRGEN)/rrkits.inc $(RRGEN)/rrev.inc kernel/lzfilt.inc $(RRGEN)/rrpstore.inc apps/regulus/rrabi.inc apps/os88api.inc apps/os88data.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88real.inc apps/os88pinto.inc drivers/sound/sndpkg.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrcgadsw.inc $(RRGEN)/rrwatchsw.inc $(RRDBGSTAMP) | $(BUILD)
+	$(NASM) -f bin -w+error $(if $(RRDEBUG),-DRR_DEBUG) -I apps/ -I apps/regulus/ -I drivers/sound/ -I $(RRGEN)/ -l $(BUILD)/regulus.lst -o $@ $<
+$(filter-out $(RR3DBINS) $(BUILD)/rrvidc.bin,$(RRMODBINS)): $(BUILD)/%.bin: apps/regulus/%.asm apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(RRMDEF_$*) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/$*.lst -o $@ $<
+# TWO PASSES (REGULUS-SPEC 7.4: R3D is resident, and its EXIT puts every site
+# it patches back): the first lays the image out with an empty r3_sites,
+# tools/rrsites.py reads its listing and image into $(RRGEN)/r3sites*.inc,
+# the second assembles that in (a fixed capacity: the same layout) and
+# --check holds the second to the first
+# THE SAME OFFSETS (REGULUS-SPEC 7.5.1): every build but the base lays its
+# shared bss from the BASE's image end (R3_BSS0, rrdelta.py --bss0), so the
+# base is assembled first
+$(BUILD)/rr3dc.bin $(BUILD)/rr3dp.bin $(BUILD)/rr3dk.bin: $(BUILD)/rr3dh.bin tools/rrdelta.py
+R3BSS0 = $(if $(filter-out h,$*),-DR3_BSS0=$$(python3 tools/rrdelta.py --bss0 $(BUILD)/rr3dh.bin))
+$(RR3DBINS): $(BUILD)/rr3d%.bin: apps/regulus/rr3d.asm apps/regulus/rr3dp.inc apps/regulus/rr3dnav.inc apps/regulus/rr3dpp.inc apps/regulus/rrabi.inc apps/os88api.inc tools/rrsites.py $(RRGENINC) | $(BUILD)
+	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) $(R3DEF_$*) $(R3BSS0) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
+	python3 tools/rrsites.py $(BUILD)/rr3d$*.lst $@ $(RRGEN)/r3sites$*.inc
+	$(NASM) -f bin -w+error -DR3_FMT=$(R3FMT_$*) $(R3DEF_$*) $(R3BSS0) -DR3_SITES='"r3sites$*.inc"' -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rr3d$*.lst -o $@ $<
+	python3 tools/rrsites.py --check $(BUILD)/rr3d$*.lst $@ $(RRGEN)/r3sites$*.inc
+# VID's cockpit: the art and the instrument layout, generated from the art's
+# source by tools/rrpanel.py (REGULUS-SPEC 13; never committed)
+$(BUILD)/rrvid.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrsimeq.inc
+# VID is ONE SOURCE BUILT ONCE AN ADAPTER, as R3D is (REGULUS-SPEC 13): rrvid
+# the Hercules' (VIDH, RRM_VID), rrvidc the CGA's (VIDC, -DVIDB_CGA), each with
+# its one format's cockpit art; the door loads the one its adapter draws
+# THE SAME OFFSETS (REGULUS-SPEC 7.5.1): VIDC and VP lay their shared bss
+# from the BASE's image end (VID_BSS0, rrdelta.py --bss0), so VID comes first
+VIDBSS0 = -DVID_BSS0=$$(python3 tools/rrdelta.py --bss0 $(BUILD)/rrvid.bin)
+RRMDEF_rrvp = $(VIDBSS0)
+$(BUILD)/rrvidc.bin $(BUILD)/rrvp.bin: $(BUILD)/rrvid.bin tools/rrdelta.py
+$(BUILD)/rrvidc.bin: apps/regulus/rrvid.asm apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc apps/regulus/rrcgad.inc $(RRGEN)/rrcgd.inc $(RRGEN)/rrcgadsw.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrsimeq.inc apps/regulus/rrabi.inc apps/os88api.inc | $(BUILD)
+	$(NASM) -f bin -w+error -DVIDB_CGA $(VIDBSS0) -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrvidc.lst -o $@ $<
+# VP (REGULUS-SPEC 8.3): mode 0Dh on a VGA or an EGA - the same instruments
+# (rrvidhud.inc with VID_P16), its own cockpit art and the palettes
+$(BUILD)/rrvp.bin: apps/regulus/rrvidhud.inc apps/regulus/rrvidbss.inc $(RRGEN)/rrpanel.inc $(RRGEN)/rrpal.inc $(RRGEN)/rrsimeq.inc
+$(RRGEN)/rrpanel.inc: tools/rrpanel.py tools/rrtables.py tools/rrship.py apps/excitebike/art/font.txt | $(BUILD)
+	python3 tools/rrpanel.py --emit $(RRGEN)
+$(RRGEN)/rrckl.inc $(RRGEN)/rrckh.inc: $(RRGEN)/rrpanel.inc
+# THE COCKPIT COMPOSERS (REGULUS-SPEC 13.2.1): every ship's cockpit as ops,
+# and the raster and encoder that make the picked one VID's art stream at
+# run entry - a part each layout family, read into COMPOSE at the door
+# (rr_ckld), never a module. tools/rrckemu.py runs them under Unicorn and
+# holds every stream to rrpanel.py's own
+$(BUILD)/rrckl.bin: apps/regulus/rrckp.asm $(RRGEN)/rrckl.inc apps/regulus/rrabi.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrckl.lst -o $@ $<
+$(BUILD)/rrckh.bin: apps/regulus/rrckp.asm $(RRGEN)/rrckh.inc apps/regulus/rrabi.inc | $(BUILD)
+	$(NASM) -f bin -w+error -DCK_HERC -I apps/ -I apps/regulus/ -I $(RRGEN)/ -l $(BUILD)/rrckh.lst -o $@ $<
+# FLT's view of the reference simulator: the state block's offsets, the
+# constants, ATAB and the presets (tools/rrsim.py is normative; REGULUS-SPEC 12)
+# the pods' tables for SCR (RR_ABI 73, rrpod.inc): emitted with the fence
+$(RRGEN)/rrloadt.inc: $(RRGEN)/rrshipf.inc
+$(BUILD)/rrflt.bin: $(RRGEN)/rrsim.inc $(RRGEN)/rrshipf.inc apps/regulus/rrderive.inc
+# NAV (REGULUS-SPEC 17.11): rrnav.py's tunables, the NAV block, the tick's
+# tables and the packed systems (`rrnav.py emit`), R3D's projection and the
+# simulation's offsets
+$(BUILD)/rrnav.bin: apps/regulus/rrsurf.inc $(RRGEN)/rrstn.inc $(RRGEN)/rrnav.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtexteq.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrnavx.inc apps/regulus/rrgen.inc apps/regulus/rrname.inc apps/regulus/rrgalg.inc apps/regulus/rrlane.inc apps/regulus/rrfuel.inc $(RRGEN)/rrgent.inc apps/regulus/rrfacts.inc apps/regulus/rrsite.inc $(RRGEN)/rrsitet.inc apps/regulus/rrenc.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrencdir.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
+# THE SITES (REGULUS-SPEC 22): the generator's and the scan's tables
+$(RRGEN)/rrsitet.inc: tools/rrsite.py tools/rrgal.py tools/rrnav.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrsite.py --emit $(RRGEN)
+	@touch $@    # (--emit writes only when the text changed)
+# the system generator's rule set 0 (REGULUS-SPEC 18.5): rrgal.py's tables
+$(RRGEN)/rrgent.inc: tools/rrgal.py tools/rrnav.py tools/rrfac.py tools/rrtables.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrgal.py --emit $(RRGEN)
+# (rrnamet.inc, the name maker's tables NAV and SHL share - REGULUS-SPEC
+# 18.26.5 - is written by the same run)
+$(RRGEN)/rrnamet.inc: $(RRGEN)/rrgent.inc
+	@:
+$(RRGEN)/rrnav.inc: tools/rrnav.py tools/rrfac.py tools/rrsim.py tools/rrtables.py tools/rrrender.py tools/rrpanel.py tools/rrship.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrnav.py emit --out $(RRGEN)
+$(RRGEN)/rrsim.inc: tools/rrsim.py tools/rrship.py | $(BUILD)
+	python3 tools/rrsim.py emit $(RRGEN)
+# SND (REGULUS-SPEC 13): the patches, effects and songs compiled out of
+# apps/regulus/music/*.rrs by tools/rrsong.py, and rrsim's block map and event
+# bits without its tables (the equs alone: SND reads STATE, it carries no sim)
+RRMUSIC := $(addprefix apps/regulus/music/,sfx.rrs title.rrs combat.rrs system.rrs jump.rrs station.rrs stings.rrs)
+$(BUILD)/rrsnd.bin: $(RRGEN)/rrsnd.inc $(RRGEN)/rrsimeq.inc
+$(RRGEN)/rrsnd.inc: $(RRMUSIC) tools/rrsong.py | $(BUILD)
+	python3 tools/rrsong.py emit $(RRGEN) $(RRMUSIC)
+# SHL (REGULUS-SPEC 15): the ship presets for its stat bars (rrsim.inc) and
+# the attract demo, a shipped recording carried inside its image
+RRDEMO := tests/regulus/fighter-gunship-s7-person.rrc
+# ...kept PACKED (REGULUS-SPEC 19.11.6): LZB, unpacked by the spine's
+# RRSV_UNLZB into SHL's black-box buffer when the demo starts
+$(RRGEN)/rrdemo.inc: $(RRDEMO) tools/rrpack.py tools/os88lz.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrpack.py $(RRDEMO) $(RRGEN) RRDEMO
+$(RRGEN)/rrdemo.lzb: $(RRGEN)/rrdemo.inc ;
+# ...and a SECOND demo (REGULUS-SPEC 15.3, 2026-12-14: a faster enemy, the
+# RAIDER), the title's idle starting the two in turn
+RRDEMO2 := tests/regulus/kite-raider-s7-person.rrc
+$(RRGEN)/rrdemo2.inc: $(RRDEMO2) tools/rrpack.py tools/os88lz.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrpack.py $(RRDEMO2) $(RRGEN) RRDEMO2
+$(RRGEN)/rrdemo2.lzb: $(RRGEN)/rrdemo2.inc ;
+$(BUILD)/rrshl.bin: apps/regulus/rrkeys.inc apps/regulus/rrname.inc $(RRGEN)/rrnamet.inc $(RRGEN)/rrgent.inc $(RRGEN)/rrsim.inc apps/regulus/rrderive.inc $(RRGEN)/rrdemo.inc $(RRGEN)/rrdemo.lzb $(RRGEN)/rrdemo2.inc $(RRGEN)/rrdemo2.lzb apps/regulus/rrshlpg.inc apps/regulus/rrshlnr.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtitle.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrnewrun.inc
+# the front screen's art and tables (REGULUS-SPEC 15.9): SHL's own glyphs,
+# the crowns' and the portrait's tiles in each card's format, the colour
+# maps, the classes' stat bars and models, the title's planet
+$(RRGEN)/rrtitle.inc: tools/rrtitle.py tools/rrnewrun.py tools/rrnrart.py tools/rrship.py tools/rrface.py tools/rrtables.py tools/rrrender.py apps/regulus/art/pilots/*.face apps/regulus/rrabi.inc | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrtitle.py --emit $(RRGEN)
+# NEW RUN's pages (REGULUS-SPEC 15.10): their words, icons, sub-windows
+$(RRGEN)/rrnewrun.inc: tools/rrnewrun.py tools/rrship.py tools/rrtitle.py tools/rrnrart.py tools/rrtext.py tools/rrpack.py tools/os88lz.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrnewrun.py --check --emit $(RRGEN)
+# the save slots' fence and box (REGULUS-SPEC 19.7, Wave H1): what the spine's
+# fence and SHL's slot box need of tools/rrship.py's tables, derived
+$(RRGEN)/rrshipf.inc: tools/rrship.py tools/rrsim.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrship.py emit-fence $(RRGEN)
+	@touch $@    # emit-fence writes only when the text changed: without
+	             # this an edit to rrsim.py reruns it, and everything after
+	             # it, on every make
+$(RRGEN)/rrsimeq.inc: $(RRGEN)/rrsim.inc
+	grep -E '^([A-Za-z_0-9]+ equ |%define FS_PNAMES )' $< > $@
+$(RRGEN)/rrtables.inc: tools/rrtables.py tools/rrbdtpl.py | $(BUILD)
+	python3 tools/rrtables.py --emit $(RRGEN)
+$(RRGEN)/rrinks.inc $(RRGEN)/rrgeom.inc $(RRGEN)/rrpal.inc: $(RRGEN)/rrtables.inc
+$(RRGEN)/rrmodels.inc: $(RRMODELS) tools/rrmodel.py tools/rrtables.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrmodel.py build $(RRMODELS) --emit $(RRGEN) > $(RRGEN)/rrmodels.txt
+# THE ART (REGULUS-SPEC 13.5): the portraits and the comms, data and not a
+# module - the package's LAST part, read into TABLES by the spine at the door
+# (rr_artld). Generated from the pilots' art and comms.txt by tools/rrface.py,
+# never committed
+# THE PILOT STORE (REGULUS-SPEC 21.8) is the same invocation's: every pilot's
+# portrait, one store an adapter (rrfst0 Hercules, 1 CGA, 2 mode 0Dh), the
+# kits' 'F' members, and rrpstore.inc its size for the spine's carve (the
+# os88net.lz idiom: one invocation writes them all). rrfst1 is also the
+# reference RRCGAD's derivation is held to (21.8.2) - rrface checks it in
+# both arms - and rrcgd.inc that derivation's side data, VIDC's
+RRART := $(RRGEN)/rrart.bin
+RRPSTORE := $(RRGEN)/rrfst0.bin $(RRGEN)/rrfst1.bin $(RRGEN)/rrfst2.bin $(RRGEN)/rrcgd.inc
+$(RRART): tools/rrface.py tools/rrfacegen.py tools/rrfac.py tools/rricons.py tools/rrnrart.py tools/rrtables.py apps/regulus/art/comms.txt $(wildcard apps/regulus/art/pilots/*.face) | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrface.py --art $@ --store $(RRGEN)
+$(RRPSTORE) $(RRGEN)/rrpstore.inc: $(RRART) ;
+# THE PANEL TEXT (REGULUS-SPEC 17.12, Wave N6): the scans and hails out of
+# apps/regulus/art/scantext.txt, the package's last part, read into MODELS by
+# the spine at the door (rr_artld); its labels and equates are NAV's include
+RRTEXT := $(RRGEN)/rrtext.bin
+# ONE RECIPE PER FILE SET, and each writes only its own set (--part): a
+# plain two-target rule runs its recipe once PER TARGET under -j, and with
+# both halves on one --emit two recipes rewrote rrtopic.inc at once while
+# rrshl.bin read it truncated ("RRTK_RATE undefined"). The portable idiom
+# (os88net.lzi above, not `&:`, which macOS's make 3.81 cannot parse): one
+# real target, its siblings an empty rule on it - and written AFTER it, so
+# newer (rrtext.py's order; no `touch`, which t_treesweep reads as a marker).
+$(RRTEXT): tools/rrtext.py tools/rrnav.py tools/rrgal.py apps/regulus/art/scantext.txt $(wildcard apps/regulus/art/topics/*.txt) | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrtext.py --emit $(RRGEN) --part text
+$(RRGEN)/rrtext.inc: $(RRTEXT) ;
+# THE TOPICS (REGULUS-SPEC 19.11, Wave H3): every text beyond flight's, a
+# part a subject out of apps/regulus/art/topics/, wrapped on the host and
+# read by the spine at a door into MODELS' topic window when a mode names it
+RRTOPICS := $(foreach i,1 2 3 4 5 6,$(RRGEN)/rrtopic$(i).bin)
+# ...and what THE STORE holds of each (REGULUS-SPEC 19.11.5): an 'RRZ'
+# record, the topic LZB-packed - SHIPS (rrtext.UNPACKED) its bytes whole
+RRTOPS := $(foreach i,1 2 3 4 5 6 7,$(RRGEN)/rrtops$(i).bin)
+$(RRGEN)/rrtopic.inc: $(RRGEN)/rrtext.inc tools/rrtext.py tools/os88lz.py $(wildcard apps/regulus/art/topics/*.txt) $(wildcard apps/regulus/art/talks/*.txt) tools/rrtalk.py tools/rrfac.py apps/regulus/regulus.asm apps/regulus/rrkeys.inc tools/rrship.py
+	@mkdir -p $(RRGEN)
+	python3 tools/rrtext.py --emit $(RRGEN) --part topics
+$(RRTOPICS) $(RRTOPS) $(RRGEN)/rrtalkd.inc: $(RRGEN)/rrtopic.inc ;
+# THE ENCOUNTER PACK (REGULUS-SPEC 23.6, 23.14, Wave E3): the encounter
+# records and their talks out of apps/regulus/art/encounters/, sets of LZB
+# chunks - the package's LAST part, read by the spine into THE RUN'S RAM at
+# a run's start - and NAV's copy of its directory (the roll reads nothing).
+# Since E5 (23.15) every chunk is packed against THE BASE, a 4KB preset
+# dictionary GENERATED here - since 23.15.8 from the sets' own chunks, the
+# bytes they share the most; the library (encounters/library.txt) and the
+# store's talks (apps/regulus/art/talks/) are inputs still, for the
+# library's expansion and the corpus-wide rules
+$(RRGEN)/regulus.enc: tools/rrenc.py tools/rrtalk.py tools/os88lz.py tools/rrgal.py tools/rrtext.py $(wildcard apps/regulus/art/encounters/*.txt) $(wildcard apps/regulus/art/talks/*.txt) | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrenc.py pack $@
+# ...and THE PART REGULUS.O88 ships (23.20.9), the same invocation's: the
+# pack but for THE MISSION REGION, whose sets' records and names are LZB
+# streams there; every host reader reads regulus.enc, the RAM's form
+$(RRGEN)/regulus.enz: $(RRGEN)/regulus.enc ;
+$(RRGEN)/rrencdir.inc: $(RRGEN)/regulus.enc ;
+# (RRDBG_ENDSKIRM's END FIGHT table, above: out of the built pack)
+$(RRGEN)/rrdbgend.inc: $(RRGEN)/regulus.enc tools/rrenc.py
+	python3 tools/rrenc.py endskirm $@ --enc $(RRGEN)/regulus.enc
+$(BUILD)/rrnav.bin $(BUILD)/rrshl.bin: $(RRDESTAMP) $(if $(RRDBG_ENDSKIRM),$(RRGEN)/rrdbgend.inc)
+# THE ROLL'S MINIMUMS (REGULUS-SPEC 23.19.9): the worst roll on the least
+# machine must load 2 mission headers and 4 encounters. A step of its own,
+# AFTER the layout: RR_RUNRAM_LEAST is measured off the built slots, NAV's
+# among them, and NAV includes rrencdir.inc - read by the pack, it was a
+# circle a fresh tree could not build. regulus.bin waits on it, so a pack
+# that breaks the minimums still stops the build
+$(RRGEN)/rrencmin.inc: $(RRGEN)/regulus.enc $(RRGEN)/rrlayout.inc tools/rrenc.py
+	python3 tools/rrenc.py minroll $@ --enc $(RRGEN)/regulus.enc --layout $(RRGEN)/rrlayout.inc
+# THE MISSIONS' EQUATES (REGULUS-SPEC 24): the log's layout, the rules'
+# constants and the rivals' table, out of the reference (tools/rrmsn.py)
+$(RRGEN)/rrmsngen.inc: tools/rrmsn.py tools/rrfac.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrmsn.py --emit $(RRGEN)
+$(RRGEN)/rrtexteq.inc: $(RRGEN)/rrtext.inc
+	grep -E '^[A-Za-z_0-9]+ equ ' $< > $@
+# THE PROPS (REGULUS-SPEC 11.6, Wave N7): every model under
+# apps/regulus/models/props/, compiled and proved by tools/rrmodel.py into one
+# part with a directory (ids 16 up), the package's last part, read into
+# MODELS at RRP_OFF by the spine at the door (rr_artld); R3D copies one into
+# its guest slot when a packet names it
+RRPROPS := $(RRGEN)/rrprops.bin
+$(RRPROPS): $(wildcard apps/regulus/models/props/*.rrm) tools/rrmodel.py tools/rrtables.py tools/rrsim.py | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrmodel.py props --out $@ > $(RRGEN)/rrprops.txt
+# NAV's SCREENS (REGULUS-SPEC 17.21): a module of their own in slot M3 - the
+# panel's two forms, the hails, the map and the dock screen - sharing NAV's
+# equates, tables and arithmetic as SOURCE (rrnavq.inc, rrnav.inc, rrnavm.inc)
+$(BUILD)/rrscr.bin: apps/regulus/rrkeys.inc apps/regulus/rrtrade.inc apps/regulus/rrsurf.inc $(RRGEN)/rrstn.inc $(RRGEN)/rrnav.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrtext.inc apps/regulus/rrnavq.inc apps/regulus/rrnavm.inc apps/regulus/rrnavx.inc apps/regulus/rrnavp.inc apps/regulus/rrnavp2.inc apps/regulus/rrnavp3.inc apps/regulus/rrgmap.inc apps/regulus/rrscri.inc apps/regulus/rrscrt.inc apps/regulus/rrstnrec.inc $(RRGEN)/rrtopic.inc $(RRGEN)/rrloadt.inc apps/regulus/rrpod.inc apps/regulus/rrfuel.inc $(RRGEN)/rrsitet.inc apps/regulus/rrscrs.inc apps/regulus/rrintel.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc apps/regulus/rrscrm.inc $(RRGEN)/rrmsngen.inc
+# STN (REGULUS-SPEC 19.14, Wave H4): the hold's and the station's screens in
+# slot M4, its tables (the items, the parts, the classes and their outlines)
+# generated by rrship.py from rrshipart.py's art - never committed
+# THE STATION ONE MODULE (REGULUS-SPEC 19.13.4, RR_ABI 146): the pages and
+# the talks (TLK, slot M5, RR_ABI 117-145) and the station core (STC, slot M6,
+# RR_ABI 124-145) are STN's source again - one module, one copy of the core,
+# its tables and its bss
+$(BUILD)/rrstn.bin: apps/regulus/rrtlog.inc apps/regulus/rrstnk.inc apps/regulus/rrkeys.inc apps/regulus/rrstnce.inc apps/regulus/rrstncd.inc apps/regulus/rrstnb.inc apps/regulus/rrstnc.inc apps/regulus/rrstnrec.inc apps/regulus/rrderive.inc $(RRGEN)/rrstn.inc $(RRGEN)/rrsimeq.inc $(RRGEN)/rrshipf.inc $(RRGEN)/rrtopic.inc apps/regulus/rrstnpan.inc $(RRGEN)/rrtalkd.inc apps/regulus/rrtalk.inc apps/regulus/rrstnpg.inc apps/regulus/rrintel.inc $(RRGEN)/rrsitet.inc apps/regulus/rrhops.inc apps/regulus/rrmsnc.inc $(RRGEN)/rrmsngen.inc
+$(RRGEN)/rrstn.inc: tools/rrship.py tools/rricons.py tools/rrnrart.py tools/rrshipart.py tools/rrsim.py tools/rrpanel.py tools/rrtables.py $(wildcard apps/regulus/models/ships/*.rrm) | $(BUILD)
+	@mkdir -p $(RRGEN)
+	python3 tools/rrship.py stn $(RRGEN)
+# THE PARTS os88pkg PACKS ARE LZ4 - DBG's and the window pictures, since
+# RR_ABI 135; every part until then - its 8KB image LZB (REGULUS-SPEC 7,
+# 2026-12-06): the first door unpacked some 90KB of modules, art and text,
+# and LZB's bit decoder cost 2.25 s of it on the 5150's CGA (10.85 -> 8.60 s)
+# and 2.6 s on its Hercules (12.27 -> 9.68) for 15.7KB more on a disk with
+# 228KB free. THE DOOR'S STREAMS are RRZ's (above), and that measurement is
+# 7.6.3's prediction of what RRZ=lzb costs. A COMPRESS=lzb kernel reads no
+# LZ4: there the parts stay LZB.
+RRPARTZ := $(if $(filter lzb,$(COMPRESS)),lzb,lz4)
+$(BUILD)/rrev.rrg $(RRGEN)/rrev.inc &: $(RREV_BASES) $(RREV_DATA) $(RREV_MODS) $(RRGEN)/rrlayout.inc tools/rrgroup.py tools/rrbudget.py tools/os88lz.py apps/regulus/rrabi.inc $(RRGEN)/rrtopic.inc $(RRZSTAMP) $(RRGPADSTAMP)
+	python3 tools/rrgroup.py every --fmt $(RRZFMT) --gen $(RRGEN) --layout $(RRGEN)/rrlayout.inc --emit $(RRGEN)/rrev.inc -o $(BUILD)/rrev.rrg $(addprefix --base ,$(RREV_BASES)) $(RREV_DATA) $(RREV_MODS) $(if $(RRGPAD),--pad-to $(RRGPAD))
+$(BUILD)/rrkit.rrg $(RRGEN)/rrkits.inc &: $(RRKIT_MEMS) $(RRGEN)/rrcgadsw.inc tools/rrgroup.py tools/rrbudget.py tools/os88lz.py apps/regulus/rrabi.inc $(RRZSTAMP)
+	python3 tools/rrgroup.py kits --fmt $(RRZFMT) --gen $(RRGEN) --emit $(RRGEN)/rrkits.inc -o $(BUILD)/rrkit.rrg $(RRKIT_MEMS)
+# RRGPAD=N is how a test makes THE EVERYTHING PART's section A pass 64KB
+# (REGULUS-SPEC 7.6.9): zeros between its table and its streams to N bytes,
+# so the spine's multi-chunk read and its streams past the read's first
+# 64KB really run. A TEST knob in a private tree
+# (`make BUILD=build/rrgpad RRGPAD=240000 build/rrgpad/regulus360.img`), never
+# the shipped package. Stamp-tracked.
+RRGPAD ?=
+RRGPADSTAMP := $(BUILD)/.rrgpad$(RRGPAD)
+$(RRGPADSTAMP): | $(BUILD)
+	@rm -f $(BUILD)/.rrgpad*
+	@touch $@
+$(BUILD)/regulus.o88: $(BUILD)/regulus.bin $(RRMODBINS) $(RRDELTAS) $(RRART) $(RRTEXT) $(RRPROPS) $(RRCKBINS) $(RRWTBINS) $(RRTOPICS) $(RRTOPS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg $(RRGEN)/regulus.enz tools/rrbudget.py tools/rrdelta.py tools/rrgroup.py tools/os88pkg.py $(PKGZSTAMP) $(PKGZBSTAMP) $(RRDBGSTAMP) $(RRGEN)/rrcgadsw.inc
+	python3 tools/rrbudget.py $(if $(RRDEBUG),--debug) --spine $(BUILD)/regulus.bin --art $(RRART) --props $(RRPROPS) $(addprefix --cockpit ,$(RRCKBINS)) $(addprefix --delta ,$(RRDELTAS)) --every $(BUILD)/rrev.rrg --kits $(BUILD)/rrkit.rrg --fmt $(RRZFMT) $(RRMODBINS)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(RRPARTMODS) $(BUILD)/rrev.rrg $(BUILD)/rrkit.rrg $(RRWTBINS) $(RRGEN)/regulus.enz) --part-compress $(RRPARTZ)
+regulusdisk: $(BUILD)/regulus.img $(BUILD)/regulus720.img $(BUILD)/regulus120.img $(BUILD)/regulus360.img
+$(BUILD)/regulus.img: $(BUILD)/regulus.o88 tools/os88disk.py
+	python3 tools/os88disk.py --size 1440 $(APPDATAFOLDER) -o $@ $<
+$(BUILD)/regulus720.img: $(BUILD)/regulus.o88 tools/os88disk.py
+	python3 tools/os88disk.py --size 720 $(APPDATAFOLDER) -o $@ $<
+$(BUILD)/regulus120.img: $(BUILD)/regulus.o88 tools/os88disk.py
+	python3 tools/os88disk.py --size 1200 $(APPDATAFOLDER) -o $@ $<
+$(BUILD)/regulus360.img: $(BUILD)/regulus.o88 tools/os88disk.py
+	python3 tools/os88disk.py --size 360 $(APPDATAFOLDER) -o $@ $<
 
 # Native WireBall art is reproducible from the committed imagegen source.
 apps/wireball/art/wbfront.inc: apps/wireball/art/splash-source.png tools/wbfront.py

@@ -301,7 +301,7 @@ af_disp:
     push dx
     push si
     mov bx, [ar_win]
-    call OSAPI_WM_DISPLAY
+    OS88_WM_DISPLAY
     mov si, af_tmono
     cmp dh, 1
     jbe .mono

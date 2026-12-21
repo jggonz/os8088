@@ -419,6 +419,15 @@ def capabilities():
     # run on had built the package already.
     if os.path.exists(os88build.at("build/pagedesk.o88")):
         caps.add("pagedesk")
+    # Regulus Run's WATCHDOG (REGULUS-SPEC 19.10.10), a build knob (`make
+    # RRWATCH=0` turns it off): `regulus-watchdog` asks about a spine that HAS
+    # it, so a tree built without it SKIPS that row rather than failing it.
+    try:
+        with open(os88build.at("build/rrgen/rrwatchsw.inc")) as f:
+            if "RR_WATCH 1" in f.read():
+                caps.add("rrwatch")
+    except OSError:
+        pass
     # Microsoft's Windows programs, which WIN16's rows play (SPEC.md 124.15)
     # and which this tree never carries: the win16-reference skill puts them
     # in build/win16/ on a box that has them, and every other box SKIPS.

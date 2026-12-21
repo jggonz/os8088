@@ -120,6 +120,7 @@ def has_file(img, name):
 def fixture(tmp, leg):
     img = os.path.join(tmp, "nodesk-%s.img" % leg)
     shutil.copy(os.path.join(BDIR, SYSIMG), img)
+    os88marty.with_deskcal(img, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     cfg = os.path.join(tmp, "SYSTEM.CFG")
     vol = "B" if leg == "bdrive" else "A"
     subprocess.run([sys.executable, os.path.join(ROOT, "tools", "os88stik.py"),
@@ -145,6 +146,7 @@ def leg(name, tmp):
     if name == "bdrive":        # B: is the shipped system disk again, so its
         bimg = os.path.join(tmp, "nodesk-b.img")    # STIKAPPS\ holds
         shutil.copy(os.path.join(BDIR, SYSIMG), bimg)  # DESKCAL
+        os88marty.with_deskcal(bimg, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     print("%s:" % name)
     with os88marty.launch(img, apps=bimg,
                           machine=os88marty.machine("os8088_xt_vga", None),

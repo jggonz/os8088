@@ -1,0 +1,419 @@
+# Regulus Run - THE SIDE TOPIC (REGULUS-SPEC 28.11.12, 28.12.6; wave C1).
+# FIRST DRAFTS - the owner edits the words. Topic SIDE (the HAILS topic is
+# full, 8,608 of 8,704):
+#
+#  CUSTOMS   THE DOCKING SCAN (28.11.6): SCR's dock gate opens it at a
+#            station whose faction bans what the hold carries, spoken by
+#            the station (speaker kind 3: its name, its faction); V0 the
+#            fine, V1 the units found.
+#  BACK<f>   THE BACK ROOMS (28.11.3, 28.11.12): one a banning faction
+#            (SCALLYWAGS ban nothing, so have none). The node ORDER is the
+#            guest's: ASK, TOLD, GREET1-3, OFFER, DEAL, FLUSH, STING, NOBUY -
+#            rrtk_fbak names a faction's ASK, GREETk is ASK + 1 + k. The
+#            MENU's ASK AROUND opens ASK; BACK ROOM a GREET by the station's
+#            hash. A back room is a WANTED QUANTITY (the owner's ruling,
+#            2026-12-12): after BR_CAP units it is NOT BUYING (iflot's grey).
+#  COLONY,   THE SETTLEMENTS' GREETINGS (28.12.6): a settled planet's,
+#  CAMP      once a run (its record's RRFS_GREET), speaker kind 4, a
+#            GREET by the planet's hash; `dock` lands.
+
+topic SIDE
+
+talk CUSTOMS
+start SEIZED
+node STOP
+who station
+text {NAME} CUSTOMS. HOLD SCAN COMPLETE: {1} UNITS WE DON'T ALLOW HERE.
+para
+text AN OFFICER WAITS AT THE LOCK WITH A SLATE AND A LONG FACE.
+choice SUBMIT : scan SEIZED -> CLEAN
+choice SLIP THEM {0} CR : ifcr $0; takecr $0 -> ROLL
+roll 176 [-96 iflaw 3] : dock -> END
+roll 80 : scan TAKEN -> TAKEN
+choice TURN AWAY -> END
+
+node SEIZED
+who station
+text {1} UNITS SEIZED AND SEALED. THE FINE IS {0} CR, PAYABLE NOW OR BILLED TO YOUR NAME.
+choice PAY {0} CR : ifcr $0; takecr $0; dock -> END
+choice BILL ME : debt $0; dock -> END
+
+node TAKEN
+who station
+text THE OFFICER POCKETS THE CREDITS. HIS PARTNER SEIZES {1} UNITS ANYWAY.
+para
+text 'THE FINE, {0} CR, IS WAIVED. YOU'RE WELCOME.'
+choice DOCK : dock -> END
+choice LEAVE -> END
+
+node CLEAN
+who station
+text THE SECOND SCAN FINDS NOTHING. NO APOLOGY IS OFFERED.
+choice DOCK : dock -> END
+
+talk BACKFED
+start GREET1
+start GREET2
+start GREET3
+node ASK
+who station
+text A LOADER CHIEF WIPES HIS HANDS. 'ASKING WHAT, EXACTLY?'
+choice WHO BUYS QUIET GOODS? : canlearn back here; learn back here -> TOLD
+choice NOTHING. -> END
+
+node TOLD
+who station
+text HE LOOKS AT THE CAMERAS, THEN AT YOU. 'CUSTOMS HAS A STOREROOM. SOME OF THE CLERKS HAVE KEYS.'
+choice FOLLOW : ifback -> GREET1
+choice LEAVE IT -> END
+
+node GREET1
+who station
+text A CUSTOMS CLERK WITH A SIDELINE LOCKS THE DOOR BEHIND YOU. 'QUICKLY.'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node GREET2
+who station
+text THE STOREROOM SMELLS OF EVIDENCE BAGS. THE CLERK DOES NOT SIT. 'SHOW ME AND BE GONE.'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node GREET3
+who station
+text A FORM ON THE DESK SAYS DESTROYED IN ACCORDANCE WITH REGULATIONS. NOTHING HERE HAS BEEN.
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node OFFER
+who station
+text 'SMALL LOTS ARE QUIET LOTS. THE BIG ONES GET NOTICED.'
+choice ONE UNIT : iflot 1; backroom 1 STING FLUSH -> DEAL
+choice THREE : iflot 3; backroom 3 STING FLUSH -> DEAL
+choice THE LOT : iflot 1; backroom 0 STING FLUSH -> DEAL
+choice NOT TODAY -> NOBUY
+
+node DEAL
+who station
+text {1} UNITS. {0} CR, COUNTED TWICE. 'WE NEVER MET.'
+choice ANOTHER LOT : iflot 1 -> OFFER
+choice LEAVE -> END
+
+node FLUSH
+who station
+text 'A BUYER'S BEEN WAITING ON THESE.' {0} CR FOR {1}. MORE THAN FAIR.
+choice ANOTHER LOT : iflot 1 -> OFFER
+choice LEAVE -> END
+
+node STING
+who station
+text THE CLERK STANDS. TWO OFFICERS IN THE DOORWAY. {1} UNITS, EVIDENCE. THE FINE IS {0} CR.
+choice PAY {0} CR : ifcr $0; takecr $0 -> END
+choice BILL ME : debt $0 -> END
+
+node NOBUY
+who station
+text 'THE STOREROOM IS FULL. COME BACK WHEN THE INVENTORY HAS BEEN... AUDITED.'
+choice LEAVE -> END
+
+talk BACKMER
+start GREET1
+start GREET2
+start GREET3
+node ASK
+who station
+text A GUILD ASSESSOR LOOKS UP FROM HIS LEDGER. 'A MATTER OF CLASSIFICATION?'
+choice WHO BUYS QUIET GOODS? : canlearn back here; learn back here -> TOLD
+choice NOTHING. -> END
+
+node TOLD
+who station
+text 'EVERY CARGO IS SOMETHING ELSE, GIVEN THE RIGHT FORM. MY COLLEAGUE KEEPS THE FORMS.'
+choice FOLLOW : ifback -> GREET1
+choice LEAVE IT -> END
+
+node GREET1
+who station
+text THE ASSESSOR'S COLLEAGUE HOLDS UP A STAMP. 'PAPERWORK IS THE RISK, NOT THE GOODS.'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node GREET2
+who station
+text A BACK OFFICE, A GUILD SEAL, A KETTLE. 'WHAT SHALL WE RECLASSIFY TODAY?'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node GREET3
+who station
+text 'THE FEE IS THE FEE. THE CATEGORY IS NEGOTIABLE.' THE STAMP HOVERS.
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node OFFER
+who station
+text 'ONE LINE ON A MANIFEST GOES UNREAD. FIVE LINES GET A SECOND READER.'
+choice ONE UNIT : iflot 1; backroom 1 STING FLUSH -> DEAL
+choice THREE : iflot 3; backroom 3 STING FLUSH -> DEAL
+choice THE LOT : iflot 1; backroom 0 STING FLUSH -> DEAL
+choice NOT TODAY -> NOBUY
+
+node DEAL
+who station
+text {1} UNITS RECLASSIFIED AS SUNDRIES. {0} CR, RECEIPTED IN A NAME NOT YOURS.
+choice ANOTHER LOT : iflot 1 -> OFFER
+choice LEAVE -> END
+
+node FLUSH
+who station
+text 'A GUILD HOUSE HAS ASKED FOR EXACTLY THESE.' {0} CR FOR {1}, AND A SMILE.
+choice ANOTHER LOT : iflot 1 -> OFFER
+choice LEAVE -> END
+
+node STING
+who station
+text THE STAMP COMES DOWN: SEIZED. AN AUDITOR STEPS OUT OF THE CUPBOARD. {1} UNITS. THE FINE IS {0} CR.
+choice PAY {0} CR : ifcr $0; takecr $0 -> END
+choice BILL ME : debt $0 -> END
+
+node NOBUY
+who station
+text 'THE LEDGER IS CLOSED FOR THIS CATEGORY. THE GUILD NOTICES A PATTERN.'
+choice LEAVE -> END
+
+talk BACKGOR
+start GREET1
+start GREET2
+start GREET3
+node ASK
+who station
+text A SHIFT FOREMAN IN A HARD HAT SQUINTS AT YOU. 'YOU LOST?'
+choice WHO BUYS QUIET GOODS? : canlearn back here; learn back here -> TOLD
+choice NOTHING. -> END
+
+node TOLD
+who station
+text 'BEHIND THE GAS LOCKERS. KNOCK TWICE. DON'T SMOKE.'
+choice FOLLOW : ifback -> GREET1
+choice LEAVE IT -> END
+
+node GREET1
+who station
+text THE FOREMAN LEANS ON A LOCKER. 'SITE SAFETY WALKS THIS DECK AT THE CHANGE. BE QUICK.'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node GREET2
+who station
+text A SIREN FOR THE SHIFT CHANGE. THE FOREMAN DOESN'T FLINCH. 'WHAT YOU GOT?'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node GREET3
+who station
+text THE LOCKERS SAY DANGER: FLAMMABLE. THE FOREMAN SAYS 'SO'S MY TEMPER. SHOW ME.'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node OFFER
+who station
+text 'A CAN OR TWO WALKS OUT IN A LUNCHBOX. A CRATE NEEDS A FORKLIFT, AND FORKLIFTS ARE LOGGED.'
+choice ONE UNIT : iflot 1; backroom 1 STING FLUSH -> DEAL
+choice THREE : iflot 3; backroom 3 STING FLUSH -> DEAL
+choice THE LOT : iflot 1; backroom 0 STING FLUSH -> DEAL
+choice NOT TODAY -> NOBUY
+
+node DEAL
+who station
+text {1} UNITS INTO THE LOCKER. {0} CR IN GREASY NOTES. 'SEE YOU NEXT SHIFT.'
+choice ANOTHER LOT : iflot 1 -> OFFER
+choice LEAVE -> END
+
+node FLUSH
+who station
+text 'THE NIGHT CREW'S BEEN BEGGING.' {0} CR FOR {1}. HE'S GRINNING.
+choice ANOTHER LOT : iflot 1 -> OFFER
+choice LEAVE -> END
+
+node STING
+who station
+text SITE SAFETY, EARLY. A CLIPBOARD AND TWO MARSHALS. {1} UNITS TAGGED. THE FINE IS {0} CR.
+choice PAY {0} CR : ifcr $0; takecr $0 -> END
+choice BILL ME : debt $0 -> END
+
+node NOBUY
+who station
+text 'LOCKER'S FULL. THE CREW'S HAD ENOUGH FOR ONE ROTATION.'
+choice LEAVE -> END
+
+talk BACKORG
+start GREET1
+start GREET2
+start GREET3
+node ASK
+who station
+text A SALES ASSOCIATE BEAMS. 'HAVE YOU CONSIDERED OUR BUYBACK PROGRAM?'
+choice WHO BUYS QUIET GOODS? : canlearn back here; learn back here -> TOLD
+choice NOTHING. -> END
+
+node TOLD
+who station
+text 'LOSS PREVENTION RUNS A RETURNS DESK. FOR GOODS THAT WERE NEVER LOST.'
+choice FOLLOW : ifback -> GREET1
+choice LEAVE IT -> END
+
+node GREET1
+who station
+text LOSS PREVENTION'S OWN BUYBACK DESK. SMOOTH, RECEIPTED. 'WE AUDIT OUR SELLERS.'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node GREET2
+who station
+text A QUEUE ROPE, A BELL, A SMILE. 'WELCOME TO RETURNS. NO QUESTIONS, EXCEPT ALL OF THEM.'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node GREET3
+who station
+text 'YOUR LOYALTY NUMBER?' THE ASSOCIATE DOES NOT WAIT FOR AN ANSWER. 'SHOW ME THE ITEMS.'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node OFFER
+who station
+text 'SINGLE ITEMS ARE RETURNS. BULK IS A SUPPLIER, AND WE VET OUR SUPPLIERS.'
+choice ONE UNIT : iflot 1; backroom 1 STING FLUSH -> DEAL
+choice THREE : iflot 3; backroom 3 STING FLUSH -> DEAL
+choice THE LOT : iflot 1; backroom 0 STING FLUSH -> DEAL
+choice NOT TODAY -> NOBUY
+
+node DEAL
+who station
+text {1} UNITS ACCEPTED. {0} CR IN STORE CREDIT, CONVERTED TO CASH. 'THANK YOU FOR SHOPPING.'
+choice ANOTHER LOT : iflot 1 -> OFFER
+choice LEAVE -> END
+
+node FLUSH
+who station
+text 'THESE ARE ON A WISHLIST.' {0} CR FOR {1}, PLUS A COUPON YOU WILL NEVER USE.
+choice ANOTHER LOT : iflot 1 -> OFFER
+choice LEAVE -> END
+
+node STING
+who station
+text THE ASSOCIATE'S SMILE DOES NOT MOVE. 'THIS IS AN AUDIT.' {1} UNITS RECOVERED. THE FINE IS {0} CR.
+choice PAY {0} CR : ifcr $0; takecr $0 -> END
+choice BILL ME : debt $0 -> END
+
+node NOBUY
+who station
+text 'RETURNS ARE CAPPED PER CUSTOMER PER CYCLE. HAVE A NICE DAY.'
+choice LEAVE -> END
+
+talk BACKKLA
+start GREET1
+start GREET2
+start GREET3
+node ASK
+who station
+text A MEAD-HALL DOORMAN LOOKS YOU UP AND DOWN. 'SPEAK, TRADER.'
+choice WHO BUYS QUIET GOODS? : canlearn back here; learn back here -> TOLD
+choice NOTHING. -> END
+
+node TOLD
+who station
+text 'THE WARDEN'S COUSIN BUYS WHAT THE HALLS MUST NOT SEE. HE DRINKS BY THE CASKS.'
+choice FOLLOW : ifback -> GREET1
+choice LEAVE IT -> END
+
+node GREET1
+who station
+text THE MEAD-WARDEN'S COUSIN, AMONG THE CASKS. 'IF THE WARDEN ASKS, YOU BROUGHT HONEY.'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node GREET2
+who station
+text A CELLAR, A LANTERN, A COUSIN WITH A BEARD LIKE A HEDGE. 'WHAT IS IN THE BARREL?'
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node GREET3
+who station
+text 'I BUY IT TO KEEP IT OUT OF THE HALLS. FOR THE GOOD OF THE CLAN.' HE ALMOST BELIEVES IT.
+choice SHOW THE GOODS : iflot 1 -> OFFER
+choice WRONG DOOR -> END
+
+node OFFER
+who station
+text 'A FLASK IN A CLOAK IS A GIFT. A CART OF IT IS A FEUD.'
+choice ONE UNIT : iflot 1; backroom 1 STING FLUSH -> DEAL
+choice THREE : iflot 3; backroom 3 STING FLUSH -> DEAL
+choice THE LOT : iflot 1; backroom 0 STING FLUSH -> DEAL
+choice NOT TODAY -> NOBUY
+
+node DEAL
+who station
+text {1} UNITS INTO THE CASKS. {0} CR IN CLAN SILVER. 'GO WITH THE MEAD, TRADER.'
+choice ANOTHER LOT : iflot 1 -> OFFER
+choice LEAVE -> END
+
+node FLUSH
+who station
+text 'THE WEDDING IS TOMORROW AND THE BRIDE'S FATHER IS THIRSTY.' {0} CR FOR {1}.
+choice ANOTHER LOT : iflot 1 -> OFFER
+choice LEAVE -> END
+
+node STING
+who station
+text THE WARDEN HIMSELF, AXE ON HIS SHOULDER. 'HONEY, IS IT?' {1} UNITS POURED OUT. THE FINE IS {0} CR.
+choice PAY {0} CR : ifcr $0; takecr $0 -> END
+choice BILL ME : debt $0 -> END
+
+node NOBUY
+who station
+text 'THE CELLAR IS FULL AND THE WARDEN IS COUNTING. NOT NOW.'
+choice LEAVE -> END
+
+talk COLONY
+start GREET2
+start GREET3
+node GREET1
+who station
+text A FIELD MARSHAL WITH TWO ORANGE PADDLES WAVES YOU DOWN BETWEEN THE IRRIGATION LINES.
+choice SEE WHAT THEY HAVE : dock -> END
+choice LIFT OFF -> END
+
+node GREET2
+who station
+text THE CO-OP'S TALLY-WOMAN MEETS YOU AT THE RAMP WITH A SLATE AND MUD TO HER KNEES.
+choice SEE WHAT THEY HAVE : dock -> END
+choice LIFT OFF -> END
+
+node GREET3
+who station
+text KIDS RUN THE LENGTH OF THE STRIP. SOMEONE HAS PAINTED "WELCOME" ON A GRAIN SILO.
+choice SEE WHAT THEY HAVE : dock -> END
+choice LIFT OFF -> END
+
+talk CAMP
+start GREET2
+start GREET3
+node GREET1
+who station
+text THE PIT BOSS DOESN'T LOOK UP FROM THE ASSAY. 'PAD THREE. DON'T PARK ON THE CABLES.'
+choice SEE WHAT THEY HAVE : dock -> END
+choice LIFT OFF -> END
+
+node GREET2
+who station
+text DUST EVERYWHERE. A HAULER CREW STOPS EATING TO WATCH YOU LAND.
+choice SEE WHAT THEY HAVE : dock -> END
+choice LIFT OFF -> END
+
+node GREET3
+who station
+text THE CAMP'S ONE LIGHT IS ON THE SCALES. A HAND-LETTERED SIGN: CASH, NO CREDIT, NO ARGUMENTS.
+choice SEE WHAT THEY HAVE : dock -> END
+choice LIFT OFF -> END

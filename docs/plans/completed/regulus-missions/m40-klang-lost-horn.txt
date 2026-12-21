@@ -1,0 +1,24 @@
+# Regulus Run - MISSION 40 (BUILT, group SAGAS, id 45): THE KLANG,
+# "THE LOST HORN" - a TALK-GIVEN FETCH: a skald (MG40PITCH)
+# sends you to a sunken longship (MISSION SITE, derelict model 51) one lane
+# on; the horn to the hall there, whose smith tempers your shields.
+# Talks: apps/regulus/art/encounters/sagas.txt (`# ---- m40-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   E  ENCOUNTER MG40PITCH: ARRIVE at a COMET/SUN, HOLD, KLANG, weight 4; V0 500;
+#               `mission 5`
+#   H  MISSION  type FETCH, no board, tiers 0-7, limit 5, cross-system; V0 500
+#   S1 STEP     ARRIVE near 1, SITE model 51 (fallback BELT/WRECK/COMET); MG40HULK
+#   S2 STEP     DOCK here; MG40FEAST
+#
+# ROUTE (24.4.1.1, forward only): near 1 (the longship) -> here DOCK (a hall): 2 systems
+#
+# OUTCOMES
+#   SAY A WORD, TAKE IT  the horn, KLANG +1
+#   TAKE THE HORN        the horn
+#   TEMPER MY SHIELDS    (canup SHIELD_CAPACITY) the pay, one grade of SHIELD_CAPACITY (DONE)
+#   JUST THE COIN        the pay, KLANG +1                                    (DONE)
+#   no negative

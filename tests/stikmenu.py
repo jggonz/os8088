@@ -338,6 +338,7 @@ def paging(tmp):
     img = os.path.join(tmp, "paging.img")
     shutil.copy(os88marty.system_disk(os.path.join(BDIR, "os8088-360.img")),
                 img)
+    os88marty.with_deskcal(img, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     env = dict(os.environ, MTOOLS_SKIP_CHECK="1")
     for k in range(6):
         f = os.path.join(tmp, "PAGE%d.O88" % k)
@@ -379,6 +380,7 @@ def main():
     img = os.path.join(tmp, "stikmenu.img")
     shutil.copy(os88marty.system_disk(os.path.join(BDIR, "os8088-360.img")),
                 img)
+    os88marty.with_deskcal(img, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     try:
         with os88marty.launch(img, machine=os88marty.machine(
                 "os8088_xt_vga", None), boot=True) as m:

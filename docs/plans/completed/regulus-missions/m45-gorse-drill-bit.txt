@@ -1,0 +1,21 @@
+# Regulus Run - MISSION 45 (BUILT, group STRATA, id 49): GORSE CO,
+# "THE DRILL BIT" - an IN-SYSTEM DELIVER: a spare
+# drill bit to a mattock in the giver's system.
+# Talks: apps/regulus/art/encounters/strata.txt (`# ---- m45-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, GORSE's stations, tiers 0-7, weight 14,
+#               IN-SYSTEM; offer MG45OFFER (MCARGO); V0 240, V1 3 (the ore)
+#   S1 STEP     ARRIVE here, a BELT/PLANET/COMET, CIVIL mattock; MG45RIG
+#
+# ROUTE: here: 1 system
+#
+# OUTCOMES
+#   STAY FOR THE CUT   the pay, GORSE +1; RICH 208 (+48 MASTHEAD): ORE V1;
+#                      PLAIN 48                                               (DONE)
+#   HAND IT OVER       the pay, GORSE +1                                      (DONE)
+#   no negative

@@ -322,6 +322,14 @@ def stage2_calls(start, spt, heads, nsec_blob, k, tail=0):
 # LBA 178, one short of the cylinder (`--tail 2` is their eleventh call);
 # 1.2MB has 16 spare, 1.44MB 18, the small disks 9.
 #
+# **THE 2026-12-02 RE-CUT OF BOUNCE-BONANZA ONTO ELENDILON SPENT IT** - the
+# merged kern_big (elendilon's kernel plus bounce-bonanza's KHP_FSXSOLO,
+# SPEC.md 53.2.4, and lz_decomp_x's preset dictionary, 20.13.3) packs to
+# 85,008 bytes, past LBA 179, so the 360KB and 720KB system disks (and the
+# debug disks' 720KB twins) read the tail in 11 calls again. Recorded as the
+# merge's cost for the owner to take or golf back; PREDICTED one call, ~170-400
+# ms of an 8088 boot, until os88boot measures it.
+#
 # **SPEC.md 39.35 (VID_MCGA, 2026-12-03) SPENT IT AGAIN ON 360KB AND 720KB.**
 # The MCGA's mode 11h desktop is +148 bytes of kern_big (the 1bpp arms of the
 # depth tests, the mode set and its clear, fsx_kcard, the About line), +96

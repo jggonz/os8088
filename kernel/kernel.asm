@@ -303,6 +303,19 @@ PKG_DISP     equ 12             ; the dispatcher's fixed offset INSIDE the
 ;                  glyphcost row red, LOG O5)
 ;   KHP_STRRUN     font_str_run, a transparent string in one pass (text-6)
 ;   KHP_LAZYEND    cur_lazyend's early "not moved" (pointer-6; pays with O4)
+;
+; ...and one ON IN kern_big, kern_emu and kern_mega, a fix to the scheduler
+; rather than a trade (SPEC.md 53.2.4) - and OFF on kern_small, whose heap
+; rung is LOCKED (guard 1b) and was met exactly when this landed: its 34
+; bytes crossed it. kern_small refuses FSXF_RATE, so its brackets see the
+; 18.2 Hz tick alone and the path saves the least there:
+;
+;   KHP_FSXSOLO    an IRQ0 inside an fsx bracket with one eligible task
+;                  resumes it without sch_switch (+40 .text; ~400 cycles
+;                  off every IRQ0 of a full-screen game with no kept worker)
+%ifndef KERN_SMALL
+ %define KHP_FSXSOLO
+%endif
 %ifdef KERN_MEGA
  %define KHP_FRAME
  %define KHP_FPG
@@ -641,6 +654,20 @@ TOAST_MAX   equ 24
     push cs
  %ifdef KERN_MEGA
     call KERNEL_SEG:mega_csdata ; ...made the image's DATA segment (mega.inc)
+ %endif
+%endmacro
+; CP_ESIMG - ES = the image's data segment, in CTRL.DRV: `PUSH_CSDATA / pop
+; es`, the same two bytes, on every build but kern_mega, where it is `call
+; cp_esimg` (ctrl.inc, in the settings core so that either load has it) -
+; three bytes against seven, every register and FLAGS kept. The settings
+; core's sites are what it is for: that core is read PLAIN, a sector at a
+; time, on every desktop gesture (SPEC.md 2.8.7)
+%macro CP_ESIMG 0
+ %ifdef KERN_MEGA
+    call cp_esimg
+ %else
+    PUSH_CSDATA
+    pop es
  %endif
 %endmacro
 %macro CSDO 1+
@@ -1477,6 +1504,8 @@ DRV_HMA_SEG equ 0xF000
   %define TOAST_Q 1
   %define FPG_OPS 1
   %define FPG_PARK 1             ; ...and a PACKAGE'S operation, which
+  %define FPG_FEEDS 1            ; (and its owner's feed between phases and
+                                 ; its OSAPI_DECOMPs' reports, SPEC.md 12.8.12)
 %endif                            ; outlives a lock hold (OSAPI_FS_OP). Take
                                   ; this line out for the unparked variant
 ; FPG_ARMED - "is the widget ARMED?", ZF = 0 yes. A parked widget (FPG_PARK)
@@ -3406,7 +3435,11 @@ rmk_10:           ; (a real-mode bracket keeps it: fsx_rkeep)
                                   ;          allows it, and neither is
                                   ;          derivable from the info block
 rmk_10e:          ; (a real-mode bracket keeps it: fsx_rkeep)
+%ifdef FPG_FEEDS
+    OSAPI_FCELL lzf_decompc     ; 0x01D7 - expand a compressed block (the
+%else                           ; cell's own entry: SPEC.md 12.8.12)
     OSAPI_FCELL lzf_decomp      ; 0x01D7 - expand a compressed block
+%endif
                                   ;          (docs/plans/O88-COMPRESSION-PLAN.md
                                   ;          12.1). A JSLOT and not an X or N
                                   ;          cell: BOTH segment registers are

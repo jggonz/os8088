@@ -1,0 +1,140 @@
+# Regulus Run - SYSTEM, the music of flying in a system. An original
+# composition for this game.
+#
+# E minor, 68.3 BPM: a unit is a sixteenth, 8 ticks of 36.41 Hz; a pattern
+# is one bar (16 units, 3.52 s). 20 bars, 70.3 s, looping from the top.
+#   A  (no melody): Em  Cmaj7  G  D/F#  | Em  Cmaj7  Am7  B
+#   B  (the flute): Am7 Em  Cmaj7  D    | Am7 Em  Cmaj7  B
+#   A' (thinning):  Em  Cmaj7  Am7  B   - and B leads back to the top's Em
+# The pulse is the glass bell's arpeggio, a note a beat in A and a note a
+# half bar in B; the pads move by slurs (`~`: no new attack, no key-off) and
+# hold common tones (`-`: no write at all), so most bars write little more
+# than the pulse. The map and the panel play this song too (no restart).
+# On the speaker the flute plays, and the bell's arpeggio where it rests.
+include sfx.rrs
+
+song system
+unit 8
+key E-minor e f# g a b c d d#
+meter 16 4
+channel 0 sub
+channel 1 flute spk
+channel 2 swell
+channel 3 glass spk2
+channel 4 swell
+
+# --- A: the pulse alone ---------------------------------------------------
+pattern a1
+  0: e2/16
+  1: r/16
+  2: g3/16
+  3: e4/4 b4 g4 b4
+  4: b3/16
+pattern a2
+  0: c2/16
+  1: r/16
+  2: -/16
+  3: c4/4 g4 e4 b4
+  4: -/16
+pattern a3
+  0: g2/16
+  1: r/16
+  2: -/16
+  3: b3/4 g4 d4 b4
+  4: ~d4/16
+pattern a4
+  0: f#2/16
+  1: r/16
+  2: ~a3/16
+  3: a3/4 f#4 d4 a4
+  4: -/16
+pattern a5
+  0: e2/16
+  1: r/16
+  2: g3/16
+  3: e4/4 b4 f#4 b4
+  4: b3/16
+pattern a6
+  0: c2/16
+  1: r/16
+  2: -/16
+  3: c4/4 e4 g4 b4
+  4: -/16
+pattern a7
+  0: a2/16
+  1: r/16
+  2: -/16
+  3: a3/4 e4 g4 c5
+  4: ~c4/16
+pattern a8
+  0: b2/16
+  1: r/16
+  2: ~f#3/16
+  3: b3/4 f#4 d#4 a4
+  4: ~d#4/16
+
+# --- B: the flute, the pulse at half speed ---------------------------------
+pattern b1
+  0: a2/12 e2/4
+  1: r/4 e5/4 d5/2 c5/2 b4/4
+  2: g3/16
+  3: e4/8 a4/8
+  4: c4/16
+pattern b2
+  0: e2/16
+  1: g4/8 a4/4 b4/4
+  2: -/16
+  3: b4/8 g4/8
+  4: ~b3/16
+pattern b3
+  0: c2/12 g2/4
+  1: c5/6 b4/2 g4/4 e4/4
+  2: -/16
+  3: g4/8 e4/8
+  4: -/16
+pattern b4
+  0: d2/16
+  1: f#4/8 a4/4 d5/4
+  2: ~a3/16
+  3: f#4/8 a4/8
+  4: ~d4/16
+pattern b5
+  0: a2/12 e2/4
+  1: e5/6 d5/2 c5/4 e5/4
+  2: g3/16
+  3: e4/8 a4/8
+  4: c4/16
+pattern b6
+  0: e2/16
+  1: b4/12 r/4
+  2: -/16
+  3: b4/8 g4/8
+  4: ~b3/16
+pattern b7
+  0: c2/16
+  1: g5/4 f#5/2 e5/2 d5/4 b4/4
+  2: -/16
+  3: g4/8 e4/8
+  4: -/16
+pattern b8
+  0: b2/16
+  1: d#5/8 f#5/4 b4/4
+  2: ~f#3/16
+  3: f#4/8 d#4/8
+  4: ~d#4/16
+
+# --- A': the flute's last words over the pulse ------------------------------
+pattern c1
+  0: e2/16
+  1: r/8 b4/4 e5/4
+  2: g3/16
+  3: e4/4 b4 f#4 b4
+  4: b3/16
+pattern c2
+  0: c2/16
+  1: d5/4 c5/4 b4/8
+  2: -/16
+  3: c4/4 e4 g4 b4
+  4: -/16
+
+order a1 a2 a3 a4 a5 a6 a7 a8 b1 b2 b3 b4 b5 b6 b7 b8 c1 c2 a7 a8

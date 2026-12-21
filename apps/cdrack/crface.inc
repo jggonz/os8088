@@ -114,7 +114,7 @@ CC_W        equ 440
 ; -----------------------------------------------------------------------------
 cr_setup:
     push bx
-    call OSAPI_WM_DISPLAY           ; DH = bits a pixel (BX = the height)
+    OS88_WM_DISPLAY                 ; DH = bits a pixel (BX = the height)
     pop bx
     mov byte [cr_bpp1], 0
     mov ax, cr_tcol

@@ -740,8 +740,9 @@ cpk_ds:
 ; in:  CX/DX = the first line's left/top, content-relative; SI = a NUL string
 ;      in segment BL (0 CS, 1 DS, 2 ES); DI = the width in characters (1 to
 ;      95); AL = ink, AH = paper
-; out: DX = the top of the row under the last line (DX + 10 a line); every
-;      other register kept
+; out: DX = the top of the row under the last line (DX + 10 a line); SI =
+;      past the string's NUL (cpwb_group walks its paragraphs on it; every
+;      other caller reloads SI); every other register kept
 ;
 ; A line breaks at the last space that fits, or hard at the width when a word
 ; is longer than it. Every line is padded with spaces to the full width, so
@@ -754,10 +755,9 @@ cpk_text:
     push ax
     push bx
     push cx
-    push si
     push di
     push bp
-    mov bp, sp                  ; [bp+2] the width, [bp+6] the left, [bp+10]
+    mov bp, sp                  ; [bp+2] the width, [bp+4] the left, [bp+8]
 .line:                          ; ink / paper ([bp+n]: SS, the frame's own)
     push ds
     call cpk_ds
@@ -799,7 +799,7 @@ cpk_text:
     add cx, [bp+2]
     cmp byte [es:CPW_W_GND], 0  ; ...unless the paper is white and this
     je .pad                     ; paint's own fresh ground (CPW_W_GND):
-    cmp byte [bp+11], CWHITE    ; nothing to replace, so no cells to pay
+    cmp byte [bp+9], CWHITE     ; nothing to replace, so no cells to pay
     jne .pad
     xor cx, cx
 .pad:
@@ -810,8 +810,8 @@ cpk_text:
     push bx
     mov si, CPW_W_STR
     mov bl, 2
-    mov cx, [bp+6]
-    mov ax, [bp+10]
+    mov cx, [bp+4]
+    mov ax, [bp+8]
     call cpw_run
     pop bx
     pop si
@@ -819,9 +819,9 @@ cpk_text:
     jmp short .line
 .end:
     pop ds
+    inc si                      ; past the NUL [si] stopped on
     pop bp
     pop di
-    pop si
     pop cx
     pop bx
     pop ax

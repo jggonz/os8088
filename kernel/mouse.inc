@@ -2903,6 +2903,11 @@ KBM_5SCAN   equ 0x4C            ; the keypad's centre key, make code
 KBM_PC1_L   equ 0x77            ; PC1MOUSE.DRV's two buttons arrive as keys
 KBM_PC1_M   equ 0x78            ; middle button is ignored by the OS
 KBM_PC1_R   equ 0x79            ; but none of the three may reach the BIOS
+KBM_P1EAT   equ 32              ; ...and WHICH three is the driver's to say:
+                                ; the byte at this offset of its image is the
+                                ; first (77h on the Olivetti PC1, 7Dh on an
+                                ; Amstrad PC1512/PC1640, SPEC.md 9.15.1).
+                                ; pc1mouse.asm's P1_EATOFF, asserted there
 
 ; KBM_SCAN exit[, mem] - ONE SCANCODE, WHEREVER IT CAME FROM: AL = the byte
 ; the keyboard sent, AH = [kbd_armed] (or, with `mem`, the byte itself is
@@ -2931,15 +2936,29 @@ KBM_PC1_R   equ 0x79            ; but none of the three may reach the BIOS
     ; recorded the make/break state, so OSAPI_KEY_DOWN still sees the button.
     ; The shared kern_big scan body uses the `mem` form for both the XT port
     ; peek and the AT ROM hand-off; PC1 can only attach on the XT, but its path
-    ; still reaches this same expansion.
-    cmp word [pc1_row+DRVR_SEG], 0
+    ; still reaches this same expansion. The gate is DRVR_ENT, not DRVR_SEG:
+    ; drv_load arms SEG at the claim, before the read fills it, and the byte
+    ; read below is recycled heap until drv_check sets ENT (drv_release
+    ; clears ENT before SEG, so ENT set means SEG is the image)
+    cmp word [pc1_row+DRVR_ENT], 0
     je %%not_pc1
 %if KBM_PC1_M - KBM_PC1_L != 1 || KBM_PC1_R - KBM_PC1_M != 1
   %error "the PC1 button scans are one range test: KBM_PC1_L, _M, _R must be consecutive"
 %endif
-    mov ah, al                  ; ONE unsigned range test for the three
-    sub ah, KBM_PC1_L           ; codes (kernel size pass 21: -2, and fewer
-    cmp ah, KBM_PC1_R - KBM_PC1_L ; clocks on the PC1 than three compares).
+    ; ONE unsigned range test for three consecutive codes (kernel size pass
+    ; 21: fewer clocks than three compares), whose FIRST is the driver's:
+    ; KBM_PC1_L on the Olivetti, 7Dh on an Amstrad, whose joystick sends
+    ; 77h-7Ch and must keep them (SPEC.md 9.15.1). Bit 7 is masked off, so
+    ; the button's BREAK is eaten with its make: the Amstrad ROS queues both
+    ; as FFFFh keys. Measured against the fixed range: +10 bytes of .text on
+    ; kern_big and kern_emu, +14 on kern_mega (a jump in kbm_isr grows).
+    push ds
+    mov ds, [pc1_row+DRVR_SEG]  ; the driver's image, org 0
+    mov ah, al
+    and ah, 0x7F
+    sub ah, [KBM_P1EAT]         ; KBM_PC1_L, or the Amstrad's 7Dh
+    pop ds
+    cmp ah, KBM_PC1_R - KBM_PC1_L
     jbe .pc1eat                 ; AH is free: this is the `mem` form's
 %%not_pc1:                      ; expansion, whose AH nothing below reads
 %endif

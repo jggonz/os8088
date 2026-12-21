@@ -1,0 +1,168 @@
+# Regulus Run - the sound module's PATCHES and EFFECTS (tools/rrsong.py)
+#
+# docs/REGULUS-SPEC.md 13 is the format. A patch is one OPL2 voice: the
+# modulator (m:) and carrier (c:) operators and the connection byte. An effect
+# is a list of FM steps (HZ/TICKS, glided with the key held; `!` retriggers;
+# `@n` sets the carrier's attenuation, `~n` the modulator's, in 0.75 dB) and a
+# list of SPEAKER steps (HZ/TICKS; 0 is a gap). A tick is 1/36.41 s.
+# slide(F0,F1,N,T) is N steps from F0 to F1, exponential, T ticks each;
+# noise(LO,HI,N,T,SEED) is N steps of a fixed pseudo-random pitch.
+#
+# EVERY FM STEP IS ONE OR TWO REGISTER WRITES, ~1,200 cycles each on an XT's
+# OPL2 (SPEC.md 34.12.1's delays), so a glide stays inside one block where it
+# can (an A0h write alone) and a sound is shaped by its envelope rather than
+# by steps where it can be.
+
+# --- music voices ------------------------------------------------------------
+patch bass   fb=4 con=0 m:mult=1,tl=17,ar=15,dr=5,sl=6,rr=6,egt=0 c:mult=1,tl=0,ar=15,dr=2,sl=3,rr=7,egt=1
+patch lead   fb=6 con=0 m:mult=1,tl=26,ar=13,dr=3,sl=2,rr=5,egt=1,vib=1 c:mult=1,tl=2,ar=14,dr=2,sl=2,rr=6,egt=1,vib=1
+patch pad    fb=2 con=0 m:mult=2,tl=34,ar=6,dr=2,sl=3,rr=4,egt=1 c:mult=1,tl=8,ar=6,dr=1,sl=1,rr=4,egt=1,vib=1
+patch pluck  fb=3 con=0 m:mult=3,tl=28,ar=15,dr=6,sl=9,rr=6,egt=0 c:mult=1,tl=6,ar=15,dr=5,sl=7,rr=7,egt=0
+patch noise  fb=7 con=0 m:mult=15,tl=0,ar=15,dr=7,sl=15,rr=7,egt=0 c:mult=1,tl=3,ar=15,dr=6,sl=15,rr=8,egt=0
+patch horn   fb=5 con=0 m:mult=1,tl=22,ar=10,dr=2,sl=2,rr=4,egt=1,vib=1 c:mult=1,tl=4,ar=9,dr=1,sl=1,rr=5,egt=1,vib=1
+
+# --- the system's voices (system.rrs, jump.rrs, station.rrs, stings.rrs) ------
+# Designed for a real OPL2: a carrier level (tl) is the voice's loudness in
+# 0.75 dB steps, a modulator level its brightness; egt=0 makes the sustain
+# fall at the release rate (a struck, decaying voice), egt=1 holds it.
+# glass: SYSTEM's slow pulse - a 3:1 bell whose modulator dies first, so the
+# strike is bright and the ring a soft sine (ksl=1: dimmer as it climbs)
+patch glass  fb=0 con=0 m:mult=3,tl=32,ar=15,dr=5,sl=10,rr=5,ksl=1 c:mult=1,tl=9,ar=15,dr=3,sl=7,rr=4,egt=0
+# swell: SYSTEM's pad - a 0.7 s attack, a little second harmonic, vibrato
+patch swell  fb=2 con=0 m:mult=2,tl=38,ar=3,dr=1,sl=3,rr=3,egt=1 c:mult=1,tl=14,ar=3,dr=0,sl=0,rr=3,egt=1,vib=1
+# sub: a round bass, nearly a sine, that swells in rather than plucks
+patch sub    fb=1 con=0 m:mult=1,tl=34,ar=7,dr=2,sl=4,rr=4,egt=1 c:mult=1,tl=3,ar=8,dr=1,sl=2,rr=4,egt=1
+# flute: SYSTEM's melody - a soft modulator with feedback (breath), vibrato,
+# an attack of ~0.1 s
+patch flute  fb=5 con=0 m:mult=1,tl=40,ar=7,dr=1,sl=1,rr=5,egt=1,vib=1 c:mult=1,tl=6,ar=7,dr=1,sl=1,rr=5,egt=1,vib=1
+# drive: JUMP's bass - a sawtooth-like growl (feedback 6), struck hard
+patch drive  fb=6 con=0 m:mult=1,tl=18,ar=15,dr=4,sl=3,rr=8,egt=1 c:mult=1,tl=1,ar=15,dr=3,sl=2,rr=8,egt=1
+# sync: JUMP's arpeggio - held (egt=1) so its notes are SLURRED: one strike
+# a bar, the pitch stepping under a sustained tone (two writes a note, no
+# key-off); the half-sine carrier gives it a reedy edge
+patch sync   fb=4 con=0 m:mult=2,tl=26,ar=15,dr=3,sl=3,rr=7,egt=1 c:mult=1,tl=6,ar=15,dr=2,sl=2,rr=7,egt=1,wave=1
+# tine: STATION's electric piano - a 1:1 pair, the modulator's bark fading
+# fast to a warm tone that decays
+patch tine   fb=1 con=0 m:mult=1,tl=27,ar=15,dr=5,sl=7,rr=6,ksl=2 c:mult=1,tl=5,ar=15,dr=2,sl=5,rr=5,egt=0
+# mallet: STATION's melody - a 4:1 marimba knock that dies to a sine
+patch mallet fb=0 con=0 m:mult=4,tl=24,ar=15,dr=7,sl=15,rr=8 c:mult=1,tl=3,ar=15,dr=4,sl=9,rr=6,egt=0
+# upright: STATION's walking bass - plucked and round
+patch upright fb=3 con=0 m:mult=1,tl=26,ar=15,dr=5,sl=7,rr=6 c:mult=1,tl=1,ar=15,dr=3,sl=6,rr=6,egt=0
+# shaker: a soft, short hiss (the noise patch, 6 dB down and quicker)
+patch shaker fb=7 con=0 m:mult=15,tl=0,ar=15,dr=8,sl=15,rr=8 c:mult=1,tl=11,ar=15,dr=8,sl=15,rr=9
+
+# --- effect voices -----------------------------------------------------------
+# zap: a bright modulator falling with the note; the half-sine carrier buzzes
+patch zap    fb=5 con=0 m:mult=1,tl=12,ar=15,dr=3,sl=2,rr=8,egt=1 c:mult=2,tl=0,ar=15,dr=3,sl=3,rr=9,egt=1,wave=1
+# blip: a short plucked "pew"
+patch blip   fb=3 con=0 m:mult=3,tl=18,ar=15,dr=6,sl=8,rr=8,egt=0 c:mult=1,tl=0,ar=15,dr=5,sl=6,rr=9,egt=0
+# ping: 7:2 - an inharmonic ratio, a struck metal plate, ringing down
+patch ping   fb=2 con=0 m:mult=7,tl=14,ar=15,dr=3,sl=4,rr=4,egt=0 c:mult=2,tl=0,ar=15,dr=3,sl=6,rr=4,egt=0
+# crunch: full feedback is noise; a low note makes it a torn-metal crack
+patch crunch fb=7 con=0 m:mult=1,tl=4,ar=15,dr=4,sl=15,rr=6,egt=0 c:mult=1,tl=0,ar=15,dr=4,sl=12,rr=6,egt=0
+# thud: almost a sine, dropping in pitch
+patch thud   fb=1 con=0 m:mult=1,tl=36,ar=15,dr=5,sl=15,rr=7,egt=0 c:mult=1,tl=0,ar=15,dr=4,sl=15,rr=6,egt=0
+# boom: modulator feedback 7 at x15 - noise - into a slowly decaying carrier
+patch boom   fb=7 con=0 m:mult=15,tl=0,ar=15,dr=1,sl=3,rr=3,egt=0 c:mult=1,tl=0,ar=15,dr=1,sl=5,rr=3,egt=0
+# whoosh: a breathy rising tone, vibrato on, for the enemy's jump drive
+patch whoosh fb=6 con=0 m:mult=2,tl=16,ar=9,dr=0,sl=0,rr=4,egt=1,vib=1 c:mult=1,tl=0,ar=7,dr=0,sl=0,rr=3,egt=1,vib=1
+# klaxon: a hard square-ish tone for the alarm and the lock
+patch klaxon fb=6 con=0 m:mult=1,tl=20,ar=15,dr=0,sl=0,rr=8,egt=1 c:mult=1,tl=2,ar=15,dr=0,sl=0,rr=8,egt=1,wave=1
+
+# --- effects: name, priority (the speaker's, and within a channel), FM
+#     channel group (0 guns, 1 hits, 2 big), patch ----------------------------
+sfx beam    prio=3 group=0 patch=zap
+  fm:  2400/1 slide(1700,420,4,1) 330/3
+  spk: slide(2400,300,6,1)
+sfx ebeam   prio=2 group=0 patch=zap
+  fm:  1500/1@4 slide(1100,300,3,1) 240/2
+  spk: slide(1500,220,5,1)
+sfx bolt    prio=2 group=0 patch=blip
+  fm:  1320/1 990/1 700/3
+  spk: 1500/1 1000/1 700/1
+sfx ebolt   prio=1 group=0 patch=blip
+  fm:  880/1@6 660/1 470/3
+  spk: 900/1 600/1 420/1
+sfx shield  prio=5 group=1 patch=ping
+  fm:  1175/10
+  spk: 1800/2 1500/2 1800/2 1200/2
+sfx eshield prio=3 group=1 patch=ping
+  fm:  1568/6@8
+  spk: 1400/1 1100/2
+sfx hull    prio=6 group=1 patch=crunch
+  fm:  196/2 147/2 110/6
+  spk: noise(80,400,6,1,7)
+sfx ehull   prio=4 group=1 patch=crunch
+  fm:  262/2@6 196/4
+  spk: noise(150,500,3,1,11)
+sfx bump    prio=6 group=1 patch=thud
+  fm:  98/2 73/2 55/6
+  spk: 90/2 70/3
+sfx boom    prio=9 group=2 patch=boom
+  fm:  330/3 220/3 147/4 110/6 82/8@6 62/10@12
+  spk: noise(200,420,4,2,3) noise(90,260,6,2,5) noise(50,140,6,2,9)
+sfx jump    prio=7 group=2 patch=whoosh
+  fm:  slide(130,520,6,1) slide(620,2600,8,1) 2600/4@10
+  spk: slide(200,2400,10,1)
+sfx alarm   prio=5 group=2 patch=klaxon
+  fm:  880/5 !660/5 !880/5 !660/5
+  spk: 880/5 660/5 880/5 660/5
+sfx lock    prio=3 group=2 patch=klaxon
+  fm:  1397/2@8 !1760/2@8 !2093/4@8
+  spk: 1500/2 2000/2 2500/2
+
+# --- NAV's tones (REGULUS-SPEC 14.3, "NAV's cues"; the nav plan's S14) -------
+# A KEY'S ANSWER, never a tick's: each is started once by a key's outcome and
+# is over inside 300 ms. All in group 2 (the effect channel a system flight
+# leaves idle) so one replaces another, and all in E minor - the system's
+# song and the arrive sting's key - except the jam, which is meant to grate.
+# A refusal is priority 5: over the guns and the hits (a key the pilot just
+# pressed is answered in a fight), under the explosion and the enemy's jump.
+# beep: the nav computer's voice - a near-sine carrier with a little second
+# harmonic, held while keyed, released fast (rr=8: no tail into the next)
+patch beep   fb=1 con=0 m:mult=2,tl=34,ar=15,dr=2,sl=2,rr=8,egt=1 c:mult=1,tl=4,ar=15,dr=2,sl=3,rr=8,egt=1
+# the four refusals (17.6), and the other three's one (NAV OFFLINE, NO
+# REPLY, NOT BUILT: the old 220 Hz tone, now SND's and arbitrated)
+sfx refuse  prio=5 group=2 patch=beep
+  fm:  220/8
+  spk: 220/8
+# NO DESTINATION: a falling fourth, E5 to B4 - "nowhere"
+sfx nodest  prio=5 group=2 patch=beep
+  fm:  659/4 !494/6
+  spk: 659/4 0/1 494/5
+# ALREADY THERE: the same fourth RISING, B4 to E5 - "here"
+sfx there   prio=5 group=2 patch=beep
+  fm:  494/3 !659/6@8
+  spk: 494/3 0/1 659/5
+# DRIVE CHARGING: two high pips, B5 - "not yet"
+sfx charge  prio=5 group=2 patch=beep
+  fm:  988/2@6 0/2 !988/3
+  spk: 988/2 0/2 988/3
+# DRIVE JAMMED: a grinding semitone, F3 against E3, on the klaxon - the one
+# sound here outside the key. 2-tick steps: the chatter rule (14.3) holds
+# back a ONE-tick step, which would flatten the alternation to one pitch
+sfx jammed  prio=5 group=2 patch=klaxon
+  fm:  175/2@6 165/2 175/2 165/3
+  spk: 147/2 110/2 147/2 110/3
+# the SELECTION moved (Tab, or the nose onto another POI with the overlay
+# on): a soft high tick, the lowest priority there is - anything replaces it
+# and it replaces nothing. SND rate-limits it (SN_SELGAP): a sweep across a
+# cluster is one tick per quarter second at most, the last selection's
+sfx select  prio=1 group=2 patch=beep
+  fm:  1319/2@16
+  spk: 1319/2
+# the SPOOL: the drive winding up - E3 B3 E4 B4 E5, glided on the held key
+# of `drive`, the jump song's own bass (its release is short: the enemy's
+# whoosh would ring on for 1.7 s); and given up (J again, or jammed - a
+# refusal then replaces it), the same arpeggio down
+sfx spool   prio=4 group=2 patch=drive
+  fm:  165/2@8 247/2 330/2 494/2 659/3
+  spk: 165/2 247/2 330/2 494/2 659/3
+sfx spooldn prio=4 group=2 patch=drive
+  fm:  659/2@8 494/2 330/2 247/2 165/3
+  spk: 659/2 494/2 330/2 247/2 165/3
+# FUEL SKIMMED (a gas giant's skim pass, 27.12; the cue RRCUE_SKIM, 17.6.1):
+# E5 G5 B5 climbing on the held key - the tank filling, "got it", in the key
+sfx skim    prio=5 group=2 patch=beep
+  fm:  659/2@8 784/2 988/3
+  spk: 659/2 784/2 988/3

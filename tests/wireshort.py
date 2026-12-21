@@ -6,8 +6,7 @@
 
 After an Add to Disk puts a PROGRAM on a HARD DISK, The Wire asks `Do you want
 a shortcut on your desktop?`, and Yes is OSAPI_DESK_ITEM's link (SPEC.md
-26.9.6). The question is in the package's cold module, read into its bss at
-the first wake. This machine BOOTS ITS HARD DISK (`make test TESTHD=`,
+26.9.6). This machine BOOTS ITS HARD DISK (`make test TESTHD=`,
 tests/brkeep.py's shape): build/wireshort.img carries the system,
 thewiretest's SYSTEM.CFG and WIRE.CFG, and THEWIRE.O88 in SYSTEM/, where the
 desktop zone launches it from. B: is this run's copy of thewiredata.img. The
@@ -16,8 +15,9 @@ a program; VIDS, a WK_MEDIA archive with no program in it (a video, 92.16.9's
 shape); and RACK, a WK_MEDIA PLAIN record - a program filed as media, which
 is what MIDIRack and WaveRack are on the live site.
 
-  1  THE MODULE IS IN: [wr_ovlok] = 1 once the catalog has arrived, and the
-     catalog arriving at all is the module's WIRE.CFG walk naming 10.0.2.2.
+  1  THE CATALOG ARRIVES: its arriving at all is the WIRE.CFG walk naming
+     10.0.2.2 (the walk was the cold module's until SPEC.md 92.17.1's size
+     pass put it back in the image, and [wr_ovlok] went with the module).
   2  A FLOPPY DOES NOT ASK: HELLO added to B: - the chain ends, no window
      opens in the next two guest seconds and the question's record
      ([wr_screc]) was never composed.
@@ -161,7 +161,7 @@ def main():
     subprocess.run([sys.executable, "tools/os88disk.py", "-o", blank,
                     "--size", "1440"], check=True, capture_output=True)
     off = TW.bss_offsets()
-    for k in ("wr_screc", "wr_ovlok"):
+    for k in ("wr_screc",):
         if k not in off:
             sys.exit("wireshort: %s is not in thewire.asm's bss block" % k)
     img = u16(open(os88build.at("build/thewire.bin"), "rb").read(10), 8)
@@ -218,6 +218,11 @@ def main():
                 if rows[i * SC_REC] != 0xFF and rows[i * SC_REC + 2] == 1]
 
     def launch():
+        # THE KERNEL UP FIRST: [desk_svc_seg] alone was read mid-boot, before
+        # kmain had zeroed it, and a soak's starved guest let the wait pass on
+        # leftover bytes - the window table after it read 63300x32489 on a
+        # 0x0 desktop (2026-12-20)
+        os88qemu.kernel_up(m, S, secs=120)
         os88qemu.acted(m, lambda: u16(m.read(S("desk_svc_seg"), 2)) != 0,
                        secs=40, what="[desk_svc_seg]")
         wins = dispcp.win_list(m, S)
@@ -244,21 +249,17 @@ def main():
         def w(name):
             return u16(b(name, 2))
 
-        # --- 1: the module, and the catalog its WIRE.CFG walk named ---------
+        # --- 1: the catalog its WIRE.CFG walk named --------------------------
         os88qemu.acted(m, lambda: (w("wr_n") and b("wr_job")[0] == 0
                                    and b("wr_state")[0] in (WS_DONE, WS_FAIL))
                        or b("wr_state")[0] == WS_FAIL,
                        secs=40, what="the catalog")
-        say("wr_ovlok = %d, wr_n = %d, wr_state = %d"
-            % (b("wr_ovlok")[0], w("wr_n"), b("wr_state")[0]))
+        say("wr_n = %d, wr_state = %d" % (w("wr_n"), b("wr_state")[0]))
         shot("01-catalog")
-        if b("wr_ovlok")[0] != 1:
-            no("[wr_ovlok] is %d: the cold module was not read into the bss "
-               "at the first wake" % b("wr_ovlok")[0])
         if w("wr_n") != len(FIXTURE["entries"]):
             m.quit()
             sys.exit("wireshort: wr_n = %d - the catalog never arrived, so "
-                     "WIRE.CFG (the module's walk) did not name this server"
+                     "WIRE.CFG's walk did not name this server"
                      % w("wr_n"))
         ox, oy = w("wr_ox"), w("wr_oy")     # the content's origin, as
                                             # wr_geom banked it

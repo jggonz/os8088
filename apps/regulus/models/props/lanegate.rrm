@@ -1,0 +1,59 @@
+# lanegate.rrm - the lanegate: where system travel ends (docs/plans/completed/REGULUS-PROPS.md).
+# prop: gate GATE guard | lanegate: a square frame you fly through
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15. THE WAY
+# THROUGH IS x (Wave N7, 2026-12-06: turned a quarter about y from the
+# authored z, so that the aperture faces along the SYSTEM PLANE, where every
+# jump arrives, rather than along its pole, which every arrival saw edge-on;
+# and so the viewfinder's turntable, which turns about y, shows the face).
+# Hull names are the authored ones: 'top'/'bottom' are still top and bottom,
+# 'right'/'left' are now the pylons fore and aft of the frame's plane.
+# The simulation's RING (rrsim.ring_bump) is this frame: aperture +-9, rim
+# +-14, depth +-4 lattice, about the x axis.
+# Reads as a GATE from the front: a square frame, red pylons left and right
+# and light beams top and bottom, its four inner faces lit cyan (the field).
+# Edge-on it is a thick slab of dark armour, wider at the rim than at the
+# hole (the frame's section is a trapezoid), so it never thins to a line.
+# Four mitred bars; the mitre faces lie inside the frame and are not drawn.
+model lanegate
+
+hull top
+v otrf 4 14 -14
+v otlf 4 14 14
+v otrb -4 14 -14
+v otlb -4 14 14
+v itrf 2 9 -9
+v itlf 2 9 9
+v itrb -2 9 -9
+v itlb -2 9 9
+f hull otrf otlf itlf itrf
+f hull otlb otrb itrb itlb
+f dark otrf otrb otlb otlf
+f beam itrf itlf itlb itrb
+
+hull bottom
+v obrf 4 -14 -14
+v oblf 4 -14 14
+v obrb -4 -14 -14
+v oblb -4 -14 14
+v ibrf 2 -9 -9
+v iblf 2 -9 9
+v ibrb -2 -9 -9
+v iblb -2 -9 9
+f hull oblf obrf ibrf iblf
+f hull obrb oblb iblb ibrb
+f dark obrf oblf oblb obrb
+f beam ibrf ibrb iblb iblf
+
+hull right
+use otrf otrb itrf itrb obrf obrb ibrf ibrb
+f red otrf itrf ibrf obrf
+f red otrb obrb ibrb itrb
+f dark otrf obrf obrb otrb
+f beam itrf itrb ibrb ibrf
+
+hull left
+use otlf otlb itlf itlb oblf oblb iblf iblb
+f red otlf oblf iblf itlf
+f red otlb itlb iblb oblb
+f dark otlf otlb oblb oblf
+f beam itlf iblf iblb itlb

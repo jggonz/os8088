@@ -1,0 +1,35 @@
+# spindle.rrm - the port spindle: a civil station (docs/plans/completed/REGULUS-PROPS.md).
+# prop: station STATION civil | port: a tall spindle with two docking arms raised like a trident
+# Source axes: x = starboard, y = up, z = nose. Lattice -15..15.
+# Reads as a trident (a Psi): a long diamond-section spindle, pointed at both
+# ends, with two docking arms rising from its waist to glowing berths. Light
+# upper half, red lower half; the arms steel-blue with orange ends. The
+# first station is a straight tower with flat panels; this one is all points.
+# Wave N7's look pass: the arms' roots moved in to the waist (x 5 -> 4, one row
+# lower, the arm the same shape), so they meet the core at 3/4 views instead of floating.
+model spindle
+
+hull core
+v top 0 13 0
+v bot 0 -14 0
+vm w 4 0 0
+v wf 0 0 4
+v wb 0 0 -4
+auto hull
+paintm red bot w.r wf
+paintm red bot w.r wb
+paint steel top w.r wb
+paint steel top w.l wf
+
+hull arm.r
+v ia.r 4 -2 2
+v ib.r 4 -2 -2
+v ic.r 4 1 0
+v oa.r 13 8 2
+v ob.r 13 8 -2
+v oc.r 13 11 0
+f steel ia.r ib.r ob.r oa.r
+f glass ia.r oa.r oc.r ic.r
+f steel ib.r ic.r oc.r ob.r
+f glow oa.r ob.r oc.r
+hullm arm.l

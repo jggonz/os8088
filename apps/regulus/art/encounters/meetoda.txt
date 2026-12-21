@@ -1,0 +1,32 @@
+# Regulus Run - ENCOUNTER SET 22, MEETING ODA (REGULUS-SPEC 23.18): a
+# player pilot met in a run. ODA, SALVAGE HAND, ex-GORSE CO (rrship.PILOTS
+# card 2): a rare ARRIVE at a wreck or a belt in a galaxy where GORSE CO
+# holds a node, her own salvage tug (ERS_PILOT). `unlock ODA` marks her
+# MET; META keeps it at the run's end, however the run ends. A galaxy rolls
+# three meetings at most, and none of a pilot already met.
+#
+# FIRST DRAFT (2026-12-10, from drafts/met.txt): the owner edits the words.
+
+topic PARLEY
+
+talk METODA
+
+node HAIL
+who pilot
+text {NAME}. SIX YEARS ON GORSE CO SALVAGE. THEY PAID ME IN SCRIP AND
+text SAFETY BRIEFINGS.
+para
+text THE GOOD BITS OF THIS FIELD ARE MINE. YOU CAN HAVE THE REST.
+choice HALVES? -> DEAL
+choice IT'S ALL YOURS -> DEAL
+
+node DEAL
+who pilot
+text HALVES, THEN. YOU FLY, I STRIP. NEED A HAND WHO KNOWS WHERE THE GOOD
+text BITS ARE? YOU KNOW WHERE TO FIND ME.
+choice SHAKE ON IT : unlock ODA -> MET
+
+node MET
+who pilot
+text DAYS WITHOUT AN INCIDENT: 0. DAYS WITH A PARTNER: 1. A START.
+choice CLOSE CHANNEL : leave -> END

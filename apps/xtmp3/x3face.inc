@@ -213,7 +213,7 @@ x3f_artseg:
 ; -----------------------------------------------------------------------------
 x3f_setup:
     push bx
-    call OSAPI_WM_DISPLAY           ; DH = bits a pixel
+    OS88_WM_DISPLAY                 ; DH = bits a pixel
     pop bx
     mov byte [x3d_bpp1], 0
     mov ax, x3_tcol

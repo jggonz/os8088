@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """PC1MOUSE.DRV must keep its sampled X delta across key-state queries.
 
+It also drives the Amstrad PC1512/PC1640 mouse (SPEC.md 9.15.1), whose button
+codes the kernel eats from a range the DRIVER names, so the Amstrad joystick's
+77h-7Ch survive; the checks at the end pin that contract.
+
     python3 tests/unit/t_pc1mouse.py
 
 `OSAPI_KEY_DOWN` takes the queried scancode in AL. p1_sample has the mouse's
@@ -29,8 +33,10 @@ def main():
     if m is None:
         done("t_pc1mouse")
     body = m.group(1)
-    left = body.find("mov al, P1_LEFT")
-    right = body.find("mov al, P1_RIGHT")
+    # The button codes are per machine since SPEC.md 9.15.1: P1_LEFT/P1_RIGHT
+    # on the PC1, AM_LEFT/AM_RIGHT on an Amstrad, read out of p1_lbtn/p1_rbtn.
+    left = body.find("mov al, [p1_lbtn]")
+    right = body.find("mov al, [p1_rbtn]")
     calls = [x.start() for x in re.finditer(r"call OSAPI_KEY_DOWN", body)]
     push = body.rfind("push ax", 0, left) if left >= 0 else -1
     restore = body.find("pop ax", calls[-1] + 1) if len(calls) == 2 else -1
@@ -72,12 +78,18 @@ def main():
     body = scan.group(1) if scan is not None else ""
     first = body.find("cmp al, KBM_PC1_L")
     ranged = (first < 0 and "mov ah, al" in body
-              and re.search(r"sub ah, KBM_PC1_L\s.*\n\s*cmp ah, KBM_PC1_R - KBM_PC1_L\b.*\n"
+              # Since SPEC.md 9.15.1 the range's first code is the driver's:
+              # DS is the row's image for the one read, and bit 7 is masked
+              # so a release goes with its press
+              and re.search(r"push ds\b.*\n\s*mov ds, \[pc1_row\+DRVR_SEG\].*\n"
+                            r"\s*mov ah, al\b.*\n\s*and ah, 0x7F\b.*\n"
+                            r"\s*sub ah, \[KBM_P1EAT\].*\n\s*pop ds\b.*\n"
+                            r"\s*cmp ah, KBM_PC1_R - KBM_PC1_L\b.*\n"
                             r"\s*jbe \.pc1eat", body) is not None
               and re.search(r"%if KBM_PC1_M - KBM_PC1_L != 1 \|\| KBM_PC1_R - KBM_PC1_M != 1\s*"
                             r"\n\s*%error", body) is not None)
     if ranged:
-        first = body.find("sub ah, KBM_PC1_L")
+        first = body.find("sub ah, [KBM_P1EAT]")
     check(scan is not None
           and body.find("call kbd_track") < first < body.find("cmp byte [mou_ptr], 0")
           and "%ifnidn %2, mem" not in body
@@ -132,6 +144,45 @@ def main():
           and all(x in scan.group(1) for x in ("KBM_PC1_L", "KBM_PC1_M", "KBM_PC1_R")),
           "the kernel consumes PC1 button scans on the XT INT 09h path",
           why="the PC1's 8255 requires a port-61h acknowledge before IRQ1's EOI; its buttons must not reach the BIOS key queue")
+
+    # --- the Amstrad PC1512/PC1640 half (SPEC.md 9.15.1) --------------------
+    def equ(text, name):
+        m = re.search(r"(?m)^%s\s+equ\s+(0x[0-9A-Fa-f]+|\d+)" % name, text)
+        return int(m.group(1), 0) if m else None
+    check(equ(src, "P1_EATOFF") is not None
+          and equ(src, "P1_EATOFF") == equ(ksrc, "KBM_P1EAT")
+          and re.search(r"(?m)^p1_eatlo:\s+db P1_LEFT\b", src) is not None
+          and "%if p1_eatlo - $$ != P1_EATOFF" in src,
+          "the driver's eat-range byte sits where the kernel reads it",
+          got=(equ(src, "P1_EATOFF"), equ(ksrc, "KBM_P1EAT")),
+          why="KBM_SCAN reads [KBM_P1EAT] out of the driver's image; a moved byte "
+              "makes the kernel eat whichever three keys the stray byte names")
+    check((equ(src, "AM_LEFT"), equ(src, "AM_RIGHT"), equ(src, "AM_XPORT"),
+           equ(src, "AM_YPORT")) == (0x7E, 0x7D, 0x78, 0x7A),
+          "the Amstrad codes and ports are the documented ones",
+          got=(equ(src, "AM_LEFT"), equ(src, "AM_RIGHT"),
+               equ(src, "AM_XPORT"), equ(src, "AM_YPORT")),
+          want="left 7Eh, right 7Dh, X 78h, Y 7Ah",
+          why="PC1512 Technical Reference Manual; MAME's and 86Box's machine models agree")
+    ams = attach.split(".amstrad:", 1)[-1].split(".refuse:", 1)[0]
+    i15 = ams.find("int 0x15")
+    first_port = min([x for x in (ams.find("out AM_XPORT"), ams.find("out AM_YPORT"),
+                                  ams.find("in al, AM_")) if x >= 0] or [-1])
+    check(".amstrad:" in attach and "mov ah, 0x06" in ams and 0 <= i15 < first_port
+          and "xor bx, bx" in ams[:i15] and "jz .refuse" in ams
+          and "mov byte [p1_eatlo], AM_RIGHT" in ams
+          and "mov word [p1_lbtn], AM_LEFT | (AM_RIGHT << 8)" in ams
+          and re.search(r"(?m)^p1_lbtn:.*\n^p1_rbtn:", src) is not None,
+          "Amstrad attach identifies the ROS before touching a port, then retargets the eat range",
+          why="78h/7Ah are not the mouse on any other machine; and a 77h-79h filter on an "
+              "Amstrad eats its joystick's fire buttons and one direction")
+    amss = m.group(1).split(".amstrad:", 1)[-1].split(".moved:", 1)[0]
+    check(re.search(r"in al, AM_XPORT\s*\n\s*out AM_XPORT, al", amss) is not None
+          and re.search(r"in al, AM_YPORT\s*\n\s*out AM_YPORT, al", amss) is not None
+          and re.search(r"in al, AM_YPORT[\s\S]*?cbw\s*\n\s*neg ax\s*\n\s*mov bx, ax", amss)
+          is not None,
+          "the Amstrad counters are cleared after each read, and Y is negated",
+          why="the counters accumulate until written; the Amstrad's Y grows upwards")
     done("t_pc1mouse")
 
 

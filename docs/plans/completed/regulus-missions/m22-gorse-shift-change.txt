@@ -1,0 +1,20 @@
+# Regulus Run - MISSION 22 (BUILT, group SHAFT, id 41): GORSE CO,
+# "SHIFT CHANGE" - a CHAIN: the relief crew out to a belt one lane on,
+# the tired crew to any station in that system.
+# Talks: apps/regulus/art/encounters/shaft.txt (`# ---- m22-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type CHAIN, BOARD, GORSE's stations, tiers 0-6, weight 12, limit 4,
+#               cross-system; offer MG22OFFER (the crew aboard: MCARGO); V0 450
+#   S1 STEP     ARRIVE near 1, ANY BELT, CIVIL shift lead (a dropvan); MG22SWAP
+#   S2 STEP     DOCK here; MG22DROP
+#
+# ROUTE (24.4.1.1, forward only): near 1 (the belt) -> here DOCK (a rest stop): 2 systems
+#
+# OUTCOMES
+#   SWAP THE CREWS     step 2
+#   WAKE THEM GENTLY   the pay, GORSE +1                                        (DONE)
+#   no negative

@@ -444,7 +444,7 @@ def run_wire(shots_dir, wpk=False):
     srv.start()
 
     off = TW.bss_offsets()
-    img_size = struct.unpack_from("<H", open(os.path.join(ROOT, "build", "thewire.trim.bin"), "rb").read(), 8)[0]
+    img_size = struct.unpack_from("<H", open(os.path.join(ROOT, "build", "thewire.bin"), "rb").read(), 8)[0]
     inst = os88qemu.make_test("ETHER=1", "TESTIMG=" + blank, "TESTAPPS=" + dat, "TESTHD=" + hd)
     try:
         TW.SOCK = inst.sock
@@ -453,6 +453,9 @@ def run_wire(shots_dir, wpk=False):
         S = TW.S
         u16 = TW.u16
 
+        # (the kernel up first: [desk_svc_seg] read mid-boot can be
+        # leftover bytes - wireshort, 2026-12-20)
+        os88qemu.kernel_up(m, S, secs=120)
         os88qemu.acted(m, lambda: u16(m.read(S("desk_svc_seg"), 2)) != 0,
                        secs=40, what="[desk_svc_seg]")
         os88qemu.pace(m, 1.0)
@@ -476,8 +479,8 @@ def run_wire(shots_dir, wpk=False):
                                    and b("wr_state")[0] in (TW.WS_DONE, TW.WS_FAIL))
                        or b("wr_state")[0] == TW.WS_FAIL,
                        secs=40, what="Wire catalog")
-        check(w("wr_n") == 1 and b("wr_ovlok")[0] == 1,
-              f"[{tag}] catalog loaded with Desk CD and cold module in")
+        check(w("wr_n") == 1,
+              f"[{tag}] catalog loaded with Desk CD")
         if shots_dir and not wpk:
             save_shot(inst.sock, tmp, os.path.join(shots_dir, "wire-1-catalog.png"), zoom=1)
 

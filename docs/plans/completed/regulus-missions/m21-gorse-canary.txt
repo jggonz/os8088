@@ -1,0 +1,22 @@
+# Regulus Run - MISSION 21 (BUILT, group SHAFT, id 41): GORSE CO,
+# "THE CANARY" - an IN-SYSTEM DELIVER: a gas sensor to a
+# Gorse rig at a belt in this system.
+# Talks: apps/regulus/art/encounters/shaft.txt (`# ---- m21-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# IN-SYSTEM since 2026-12-11 (REGULUS-SPEC 24.14.2, the owner's "a good number
+# that start and end within the same system"): scope 0, no lane limit.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD, GORSE's stations, tiers 0-7, weight 14,
+#               IN-SYSTEM; offer MG21OFFER; V0 400
+#   S1 STEP     ARRIVE here, ANY BELT, CIVIL rig foreman (a mattock); MG21RIG
+#
+# ROUTE: here: 1 system
+#
+# OUTCOMES
+#   STAY FOR THE TEST  the pay, GORSE +1; SPARE 224: a PLATING;
+#                      PUFF 32 (1 in 8, signalled): hull -6%                    (DONE)
+#   HAND IT OVER       the pay, GORSE +1                                        (DONE)

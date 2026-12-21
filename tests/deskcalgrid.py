@@ -70,6 +70,7 @@ def main():
     sysimg = os.path.join(tmp, "os8088-360.img")
     shutil.copy(os88marty.system_disk(os.path.join(BDIR, "os8088-360.img")),
                 sysimg)
+    os88marty.with_deskcal(sysimg, os.path.join(BDIR, "deskcal.o88"))  # SPEC.md 24.3.1.8
     b = open(os.path.join(BDIR, "deskcal.bin"), "rb").read()
     image = struct.unpack_from("<H", b, 8)[0]
 

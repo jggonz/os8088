@@ -871,6 +871,9 @@ class Gate(object):
     def expandable(self, L):
         """A macro used as an instruction, expanded - when it is plain code
         (no labels, no directives); None otherwise."""
+        if L.op == "call":
+            return None                 # KDOOR x: a call to x (parse), never
+                                        # its `int` + `db` body
         body = self.macros.get(L.opraw or "")
         if body is None or "%%" in body or re.search(r"^\s*%[a-z]", body, re.M) \
                 or re.search(r"^\s*" + NAME + r"\s*:", body, re.M):

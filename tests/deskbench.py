@@ -878,6 +878,7 @@ def main(argv):
                          "page is hidden (SPEC.md 39.11.1)")
     a = ap.parse_args(argv)
     a.image = os88readme.with_readme(a.image, "deskbench")
+    a.image = os88readme.with_logo(a.image, "deskbench")   # (24.3.1.8)
 
     want = MACHINES if a.all else [
         (dict((v, k) for k, v in MACHINES).get(a.machine, "?"), a.machine)]

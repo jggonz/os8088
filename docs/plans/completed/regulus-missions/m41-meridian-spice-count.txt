@@ -1,0 +1,22 @@
+# Regulus Run - MISSION 41 (BUILT, group BAZAAR, id 48): THE MERIDIAN GUILD,
+# "THE SPICE COUNT" - an IN-SYSTEM SCAN: finish the
+# tally of the Guild's spice barge, moored in the giver's system.
+# Talks: apps/regulus/art/encounters/bazaar.txt (`# ---- m41-...`); records:
+# tools/rrenc.py MSNS5A. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive", "a good number
+# that start and end within the same system" (REGULUS-SPEC 24.14.2), and
+# jump fuel a reward (it is about to become scarce). BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type SCAN, BOARD, MERIDIAN's stations, tiers 0-7, weight 14,
+#               IN-SYSTEM; offer MG41OFFER; V0 250, V1 2 (the spare jars)
+#   S1 STEP     ARRIVE here, a MISSION SITE (model 51, a derelict hulk; ANY
+#               BELT/WRECK/PLANET when the table is full); MG41BARGE
+#
+# ROUTE: here (SITE): 1 system
+#
+# OUTCOMES
+#   COUNT EVERY JAR    the pay, MERIDIAN +1; SPARE 192 (+64 MASTHEAD): LUXURIES V1;
+#                      EXACT 64                                               (DONE)
+#   A QUICK COUNT      the pay                                                (DONE)
+#   no negative

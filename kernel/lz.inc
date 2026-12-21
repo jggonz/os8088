@@ -89,6 +89,13 @@ LZ_BIG      equ 0x80            ; OR'd into AL at the published door: AH:CX is
 %endif
 %include "lzfilt.inc"           ; LZ_ESC, LZ_E8 and the filter's inverse,
                                 ; shared with the two stub decoders
+%ifdef FPG_FEEDS
+LZ_FED      equ 4               ; the frame FEEDS an owner's bar (SPEC.md
+                                ; 12.8.12): set at the frame by the CELL's
+                                ; entry alone, a bit no caller's AL can carry
+LZ_FEEDN    equ 4096            ; ...and its source checkpoint is never further
+                                ; than this: one report each 4KB of stream
+%endif
 LZ_FILT     equ 2               ; a filtered stream, recorded in the frame's
                                 ; format byte - a bit no caller can set, AL
                                 ; above LZ_LZB being refused at the door
@@ -131,11 +138,13 @@ section .cold
 ; lz_decomp_x - expand one compressed block
 ;
 ; in:  DS:SI = the compressed bytes, T word first
-;      ES:0  = the destination, and DI = 0. **DI MUST BE ZERO**: the offset
-;              bound below reads "no match may reach back further than we have
-;              produced" only when production started at 0. Every caller in the
-;              tree hands over a claim's base, so this costs nothing and saves
-;              an instruction in the hottest test in the routine.
+;      ES:DI = the destination. ES:0 .. DI-1 is a PRESET DICTIONARY (SPEC.md
+;              20.13.3, 20.12.7.7): the offset bound below is against DI, so it
+;              reads "no match may reach back below ES:0" - "no further than we
+;              have produced" when DI = 0, which is every caller but the
+;              dictionary's, and those DI bytes behind the first one written
+;              otherwise. A FILTERED stream is decoded with DI = 0 (the
+;              inverse below runs over ES:0 .. the end).
 ;      CX    = compressed bytes, 1..0xFFFF - and AH:CX, 24 bits, when AL
 ;              bit 7 is set (SPEC.md 20.13.3). Without the bit AH is NOT an
 ;              input: this is the published cell's door, and a caller written
@@ -210,11 +219,20 @@ LZ_F_D0     equ 14              ; ...and LZ4'S FAST PATH's (lz_lz4, lz_arm):
                                 ; can wrap, every one that would going the
                                 ; slow way round (kernel hot-paths pass 1)
 LZ_F_SIZE   equ 16              ; the whole frame, for the unwind
+%ifdef FPG_FEEDS
+LZ_F_PSI    equ 16              ; ABOVE it, pushed at the entry before the
+                                ; header is read: the source offset the
+                                ; last report reached (SPEC.md 12.8.12) -
+                                ; a FED frame's only, and dropped by .ret
+%endif
 %if LZ_F_SIZE != 16
   %error "lz_decomp_big unwinds the frame with a literal `lea sp, [bp+16]` (tools/stkbalance.py reads it)"
 %endif
 %else
 LZ_F_REMH   equ 12              ; bits
+%ifdef FPG_FEEDS
+LZ_F_PSI    equ 14              ; ABOVE the seven words, as above
+%endif
 %endif
 
 LZ_CHK      equ 0x8000          ; the checkpoint while the tail is further:
@@ -234,9 +252,10 @@ lz_decomp_x:
 lz_decomp_big:
     push ds                     ; both segments are the caller's and both come
     push bp                     ; back: the match copies below swap DS to ES
+%ifdef FPG_FEEDS
+    push si                     ; LZ_F_PSI: the stream's first byte, so the
+%endif                          ; reports add up to AH:CX, header and all
     cld
-    or di, di
-    jnz .early                  ; the precondition, checked rather than assumed
 %ifdef KERN_MEGA
     push ax                     ; kern_mega: an OUTPUT in a pool selector - an
     mov ax, es                  ; OS88_HIGHMEM claim or an OS88_HIGH region,
@@ -296,8 +315,8 @@ lz_decomp_big:
     jb .early                   ; ...or one that begins inside its own T word
 .far:
 %ifdef KHP_LZ
-    push di                     ; LZ_F_D0 = DI = 0, which lz_lz4's lz_arm
-                                ; sets again and lz_lzb never reads
+    push di                     ; LZ_F_D0 = DI, which lz_lz4's lz_arm sets
+                                ; again and lz_lzb never reads
 %endif
     push bx                     ; LZ_F_REMH: the expected output, high...
     push dx                     ; LZ_F_REM: ...and low
@@ -307,11 +326,19 @@ lz_decomp_big:
     shr bp, 1                   ; so a byte), and BP = R, the rest
     push ax                     ; LZ_F_K, in the high byte
     push bp                     ; LZ_F_R
-    push di                     ; LZ_F_BUMP = 0 - nothing has crossed yet
-    push di                     ; LZ_F_TSI = 0, so the first symbol goes
+    xor bp, bp                  ; (BP is spent: R is on the stack, and DI may
+                                ; be a dictionary's length, not 0)
+    push bp                     ; LZ_F_BUMP = 0 - nothing has crossed yet
+    push bp                     ; LZ_F_TSI = 0, so the first symbol goes
     mov bp, sp                  ; straight to lz_at and the checkpoint is armed
                                 ; there. AL is the format, and BP the frame -
                                 ; SS, not DS, which is its point
+%ifdef FPG_FEEDS
+    cmp word [bp+LZ_F_PSI+6], lzf_decompc.r ; THE CELL'S decode (its own far
+    jne .nf                     ; entry: the kernel's never feed) may FEED -
+    or byte [bp+LZ_F_FMT], LZ_FED ; until its first report, at the first
+.nf:                            ; symbol, finds none live (lz_at)
+%endif
     ; EVERY BUILD CHECKS AL, including the single-format ones. The cell exists
     ; in both kernels and is never %ifdef'd - SPEC.md 20.8 rule 4: a slot that
     ; is present in one build and absent in another is an ABI that depends on a
@@ -357,6 +384,13 @@ lz_decomp_big:
     ; LAST segment rewritten, which is wrong bytes inside its own output and
     ; nothing outside it.
     jc .fin                     ; refused: nothing to undo
+%ifdef FPG_FEEDS
+    test byte [bp+LZ_F_FMT], LZ_FED
+    jz .nr
+    mov ax, [bp+LZ_F_T]         ; the raw tail, the last bytes not reported:
+    call KERNEL_SEG:fpg_lzfeed  ; lz_at's last report reached its start
+.nr:                            ; (CF = 0 kept: fpg_lzfeed keeps the flags
+%endif                          ; but ZF, and `test` cleared CF)
     test byte [bp+LZ_F_FMT], LZ_FILT
     jz .fin
     LZ_UNE8                     ; (lzfilt.inc)
@@ -383,6 +417,9 @@ lz_decomp_big:
 .early:                         ; and AX is this routine's to clobber (pass 15)                         ; refused before the frame was built
     stc
 .ret:
+%ifdef FPG_FEEDS
+    pop bp                      ; LZ_F_PSI, dropped (pop leaves the flags)
+%endif
     pop bp
     pop ds
     ret
@@ -404,6 +441,16 @@ lz_decomp_big:
 ; lz_take refuses.
 ; -----------------------------------------------------------------------------
 lz_at:
+%ifdef FPG_FEEDS
+    test byte [bp+LZ_F_FMT], LZ_FED
+    jz .nf                      ; a FED frame reports the source since the
+    mov ax, si                  ; last checkpoint, before any slide - both
+    sub ax, [bp+LZ_F_PSI]       ; offsets from the same DS (SPEC.md 12.8.12)
+    call KERNEL_SEG:fpg_lzfeed  ; ZF = 1: no operation feeds, so this
+    jnz .nf                     ; frame reports no more and its checkpoint
+    and byte [bp+LZ_F_FMT], ~LZ_FED & 0FFh ; stays where it always was
+.nf:
+%endif
     or si, si
     jns .arm                    ; SI in the low half: nothing to slide
     and si, 0x7FFF
@@ -424,6 +471,19 @@ lz_at:
     jne .set                    ; the tail is 32KB or more away...
     mov ax, [bp+LZ_F_R]         ; ...or here: its own offset, exactly
 .set:
+%ifdef FPG_FEEDS
+    test byte [bp+LZ_F_FMT], LZ_FED
+    jz .nc
+    mov [bp+LZ_F_PSI], si       ; reported to here; and the checkpoint no
+    push si                     ; further than LZ_FEEDN on (SI < 8000h after
+    add si, LZ_FEEDN            ; any slide, so the sum cannot wrap). The
+    cmp ax, si                  ; tail, when nearer, stays the checkpoint:
+    jb .ck                      ; EQUAL still means the tail and nothing else
+    xchg ax, si
+.ck:
+    pop si
+.nc:
+%endif
     mov [bp+LZ_F_TSI], ax
     cmp si, ax
     ret
@@ -697,7 +757,7 @@ lz_tail:
 lz_lz4:
 %ifdef KHP_LZ
     xor cx, cx                  ; CH = 0, the loop's invariant
-    call lz_arm                 ; DX = the budget (D0 = DI = 0)
+    call lz_arm                 ; DX = the budget (D0 = DI)
 .fast:
     mov bp, [bp+LZ_F_TSI]       ; BP = the checkpoint, until a slow path
 %endif
@@ -969,7 +1029,7 @@ lz_len:
 %endif
 lz_lzb:
 %ifdef KHP_LZ
-    call lz_arm                 ; the budget (D0 = DI = 0), as lz_lz4 has it -
+    call lz_arm                 ; the budget (D0 = DI), as lz_lz4 has it -
     mov bx, dx                  ; but in BX, because DL is the tag byte
 %endif
     mov dl, 0x80                ; the guard alone: the first read refills
@@ -1179,5 +1239,12 @@ lz_arm:
 ; -----------------------------------------------------------------------------
 lzf_decomp:             call lz_decomp_x
                     retf
+%ifdef FPG_FEEDS
+; lzf_decompc - THE CELL's far entry (OSAPI_DECOMP): the same, and the one
+; decode whose frame may feed an owner's bar - lz_decomp_big knows it by this
+; return address (SPEC.md 12.8.12)
+lzf_decompc:            call lz_decomp_x
+.r:                     retf
+%endif
 
 section .text

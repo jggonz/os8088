@@ -1,0 +1,9 @@
+# Regulus Run - the SIDE topic (REGULUS-SPEC 28.11.12, 28.12.6; wave C1):
+# THE BACK ROOMS, CUSTOMS AND THE SETTLEMENTS. Every entry is a NODE
+# compiled by tools/rrtalk.py out of the `topic SIDE` talks under
+# apps/regulus/art/talks/ (talks/side.txt) - this file only names the topic
+# and its two widths, the talk page's text column (rrtalk.WIDTHS), as
+# parley.txt does for PARLEY. Its own topic because HAILS is full.
+
+topic SIDE
+width 25 42

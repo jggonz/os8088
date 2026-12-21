@@ -1,0 +1,78 @@
+# Regulus Run - ENCOUNTER SET 31, TALIA'S END MISSION (REGULUS-SPEC 25.4,
+# 25.8): NO EXTRADITION. Always loaded for a run flown as TALIA (card 4).
+# Through any gate into REGULUS; KEYSTONE, the station of nobody, where the
+# Feds' warrant still reaches; their patrol at SPALL, their prowler over
+# QUARRY, their last picket on the approach to the sphere; REGULUS
+# itself, where no flag flies, and the run WON. Every fight must be WON to
+# move on (25.8). tools/rrenc.py's PILOT_SETS holds the route.
+#
+# FIRST DRAFT (2026-12-10): the owner edits the words. THE FIGHTS: nimble
+# ships at the END TIER S since 2026-12-14 (REGULUS-SPEC 26.18).
+
+talk ETAGATE
+esc last
+
+node GATE
+who player
+title TALIA
+text REGULUS. NO FLAG FLIES HERE, THEY SAID. THEN WHY IS THERE A FEDS
+text NOTICE ON EVERY CHANNEL? WEAPONS HOT. KEYSTONE FIRST - THE STATION
+text OF NOBODY.
+choice TO KEYSTONE : mstep 2 -> END
+
+talk ETAKEY
+esc last
+
+node NOTICE
+who station
+title KEYSTONE
+text NO FLAG HERE, LIEUTENANT, AND NO EXTRADITION - AND NO PROTECTION.
+text THE FEDS SAY THEIR WARRANT RUNS RIGHT UP TO THE SWARM.
+para
+text ONLY THE SWARM ITSELF IS NOBODY'S. REACH IT AND THE WARRANT HAS
+text NOWHERE LEFT TO RUN. THEIR WARDEN IS AT SPALL.
+choice NOT MY FLEET NOW : mstep 3 -> END
+
+talk ETAWARD
+esc last
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION PATROL. TALIA, YOU ARE IN BREACH OF FORMS 1
+text THROUGH 900. SURRENDER YOUR MANTLE AND YOUR PERSON.
+choice ON TARGET : fight -> END
+
+talk ETAFRIG
+esc last
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION PROWLER. I SERVED UNDER YOU, LIEUTENANT. I
+text HAVE ORDERS. I AM SORRY.
+choice NO PURSUIT. LOG IT : fight -> END
+
+talk ETAGUN
+esc last
+
+node HAIL
+who pilot
+text {NAME}, FEEDERATION PICKET. LAST LINE, TALIA. PAST THIS POINT THE
+text WARRANT DIES. SO DO YOU.
+choice TARGET DOWN : fight -> END
+
+talk ETAEND
+esc last
+
+node SWARM
+who none
+title REGULUS
+text THE FEDS CHANNEL GOES TO STATIC AS THE PLATES CLOSE ROUND HER. NO
+text FLAG. NO FLEET. NO FORMS. ONLY THE LIGHT.
+choice GO ON -> FREE
+
+node FREE
+who player
+title TALIA
+text THE WARRANT STOPS HERE. THE FINE STOPS GROWING. STAMPED, FILED AND
+text FORGOTTEN. NOT MY FLEET. NOT ANYBODY'S.
+choice HAVE A REGULATED DAY : mstep done -> END

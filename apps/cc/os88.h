@@ -1019,10 +1019,16 @@ int os88_fsx_wait(int kind);                     /* ...and it is the PRESENT
 #define OS88_FSXM_CGA320 2
 #define OS88_FSXM_CGA640 3                       /* 640x200x2   CGA/VGA */
 #define OS88_FSXM_HERC   4                       /* 720x348     HERC */
-#define OS88_FSXM_VGA0D  5
+#define OS88_FSXM_VGA0D  5                       /* 320x200x16  VGA, EGA (no
+                                                  * DAC there, 2 pages) */
 #define OS88_FSXM_VGA13  6                       /* 320x200x256 VGA */
 #define OS88_FSXM_VGA12  7
 #define OS88_FSXM_MODEX  8
+#define OS88_FSXC_PAGE1  0x8000                  /* NOT an id: a Hercules whose
+                                                  * page 1 will flip (53.10.2).
+                                                  * An int mask with it is
+                                                  * NEGATIVE - mask it off,
+                                                  * never test `caps > 0` */
 
 #define OS88_FSXF_KEEPWORKER 1                   /* os88_fsx_run() flags */
 #define OS88_FSXF_FASTTICK   2
@@ -1055,7 +1061,10 @@ int os88_fsx_page(int page);                     /* show FSI_PAGES' page n,
                                                   * waited for (53.10): 0 =
                                                   * on the glass, -1 = no
                                                   * bracket, no mode, or one
-                                                  * page */
+                                                  * page. Mode X 3, mode 0Dh
+                                                  * 8 (2 on an EGA), HERC 2;
+                                                  * page n is at n * stride *
+                                                  * height in each plane */
 int os88_fsx_surf(struct os88_rect *r);          /* the rect the bracket
                                                   * OWNS (53.7.1), inclusive
                                                   * like every rect here - on
@@ -1633,6 +1642,10 @@ int os88_toast(const char *text, int ticks);
  * show, or kern_small) - advisory, your I/O works either way. End only an
  * operation your own begin returned 0 for. UI task. */
 int os88_fs_op(unsigned bytes_hi, unsigned bytes_lo);
+/* OR'd into bytes_hi at the begin: the owner may FEED the bar between its
+ * transfers (OSAPI_FS_PROG) and OSAPI_DECOMP reports its packed bytes into
+ * it (SPEC.md 12.8.12; not kern_small). The C SDK wraps neither cell yet. */
+#define OS88_FS_FEED 0x8000
 
 /* --- PageDesk's file I/O (docs/PAGEDESK-SPEC.md 6.1, 14) ----------------
  * os88_file_read_seq - OSAPI_FILE_READ_SEQ (SPEC.md 18.4.8): a streaming read

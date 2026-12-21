@@ -2050,7 +2050,7 @@ fcp_xfer:
 fcp_opend:                      ; (a label for tests/fpgop.py's trace)
     ; STKBALANCE-OK: a label inside fcp_xfer, never called - reached by falling from .out, so its pop es / ret are fcp_xfer's own push es and return
     pushf                       ; flags kept: CF is the answer
-    and byte [fpg_on], ~FPG_OP & 0FFh ; ...and the operation's scale ends
+    and byte [fpg_on], ~FPG_OPS_M & 0FFh ; ...and the operation's scale ends
     popf                        ; (fpg_opend was this, far: size pass 16)
 %endif
     pop es

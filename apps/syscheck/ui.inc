@@ -89,7 +89,7 @@ sc_layout:
     mov [sc_geo+SCG_CW], cx
     mov [sc_geo+SCG_CH], dx
     push bx
-    call OSAPI_WM_DISPLAY           ; DH = bits per pixel (keeps DI)
+    OS88_WM_DISPLAY                 ; DH = bits per pixel (keeps DI)
     mov [sc_bpp], dh
     pop bx
     mov ax, [sc_geo+SCG_CH]

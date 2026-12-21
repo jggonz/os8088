@@ -1,0 +1,81 @@
+# Regulus Run - CANDIDATE contact song "UNKNOWN SIGNAL": what could play when
+# a ship is there and nobody knows yet what it is. An original composition
+# for this game; not built (candidates/ is not in RRMUSIC).
+#
+# The whole-tone scale on D (d e f# g# a# c: no tonic to lean on, so neither
+# friend nor foe), on COMBAT's 136.5 BPM grid in half-time (a unit a
+# sixteenth, 4 ticks); a bar is 16 units, 1.76 s. 12 bars, 21.1 s, looping
+# from the top.
+# A sub pedal on D that leans to E and back; the reedy `sync` arpeggio
+# stepping slurred through the whole-tone scale in a quarter-eighth-eighth
+# limp (struck once a bar: JUMP's price); the scanner's ping once a bar; the glass bell's two short notes a
+# tritone apart; the flute's question climbing D E F# G#. Its D is the D of
+# the standoff options and COMBAT's Dm, so a contact that turns hostile
+# hands over in the same root; one that turns out friendly is cut by
+# SYSTEM, as any song is. On the speaker the flute plays, the bell's short
+# notes where it rests.
+include cpatches.rrs
+
+song contact_unknown
+unit 4
+key D-wholetone d e f# g# a# c
+meter 16 4
+channel 0 sub
+channel 1 flute spk
+channel 2 sync
+channel 3 glass spk2
+channel 4 ping fixed
+
+def oD  d4/4 ~f#4/2 ~a#4/2 ~c5/4 ~a#4/2 ~f#4/2
+def oE  e4/4 ~g#4/2 ~c5/2 ~d5/4 ~c5/2 ~g#4/2
+def pg  a5/4 r/12
+def bD  d5/4 r/4 g#4/4 r/4
+def bE  e5/4 r/4 a#4/4 r/4
+
+pattern u1
+  0: d2/16
+  2: $oD
+  3: $bD
+  4: $pg
+pattern u2
+  0: ~e2/16
+  2: $oE
+  3: $bE
+  4: $pg
+pattern u3
+  0: ~d2/16
+  1: d5/4 e5/4 f#5/8
+  2: $oD
+  3: $bD
+  4: $pg
+pattern u4
+  0: ~e2/16
+  1: g#5/4 f#5/4 e5/6 r/2
+  2: $oE
+  3: $bE
+  4: $pg
+pattern u5
+  0: ~d2/16
+  2: $oD
+  3: $bD
+  4: $pg
+pattern u6
+  0: ~d2/16
+  1: c5/4 d5/4 e5/6 r/2
+  2: $oD
+  3: $bD
+  4: $pg
+pattern u7
+  0: ~e2/16
+  1: f#5/4 e5/4 d5/4 c5/4
+  2: $oE
+  3: $bE
+  4: $pg
+pattern u8
+  0: ~e2/16
+  1: a#4/6 r/2 c5/4 d5/4
+  2: $oE
+  3: $bE
+  4: $pg
+
+order u1 u2 u3 u4 u5 u2 u6 u7 u3 u4 u6 u8

@@ -140,8 +140,16 @@ def select(m, mo, sym, x0, y0, ordinal, who="cpface", wait=None):
     rec = record(m, sym, ordinal)
     wait = _waiter(m, wait)
 
+    # kern_small's list does not scroll: cp_ltop is DOCK_OPT's (ctrl.inc),
+    # so its first row is always ordinal 0 there
+    try:
+        sym("cp_ltop")
+        scrolls = True
+    except KeyError:
+        scrolls = False
+
     def top():
-        return m.read(sym("cp_ltop"), 1)[0]
+        return m.read(sym("cp_ltop"), 1)[0] if scrolls else 0
 
     def sel():
         return m.read(sym("cp_sel"), 1)[0] == rec
@@ -153,9 +161,12 @@ def select(m, mo, sym, x0, y0, ordinal, who="cpface", wait=None):
             if wait(sel, "list ordinal %d to be selected" % ordinal,
                     10.0 if row < CP_LVIS else 3.0):
                 return rec
-            if row < CP_LVIS:
+            if row < CP_LVIS or not scrolls:
                 sys.exit("%s: the panel's list ordinal %d was not selected"
                          % (who, ordinal))
+        if not scrolls:
+            sys.exit("%s: list ordinal %d is past a list that does not "
+                     "scroll (kern_small)" % (who, ordinal))
         mo.click(x0 + (CP_LAX0 if row < 0 else CP_LAX1) + 8,
                  y0 + CP_LAY + CP_LAH // 2)
         if not wait(lambda: top() != t, "the list to scroll", 5.0):

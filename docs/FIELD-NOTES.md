@@ -19,7 +19,7 @@ Two rules the entries exist to serve:
   audio report sat here for months as a 5150 report and had come off PCem;
   the 5150 has no sound card.
 
-**Still open:** 3 (mechanism D), 10, 14, 19, 24.2, 28, 32, 43, 61, 63, 64, 66, 68, 69, 70, and one residual
+**Still open:** 3 (mechanism D), 10, 14, 19, 24.2, 28, 32, 43, 61, 63, 64, 66, 68, 69, 70, 74, 75, and one residual
 each in 33 and 37.
 
 ---
@@ -4550,3 +4550,159 @@ interface into the same decoder (SPEC.md 9.9.10). The owner's Model 30: the
 mouse works. `ps2m30` is the row; still not run anywhere is a DOS program
 and back on this machine (`mouse_unhook`'s `C200h` BH=0, `HIBER.DRV`'s
 re-arm).
+
+## 74. IBM 5155 with an XT-IDE and a PicoMEM 2: every DOS program ends at once with `Exit code 000`; the same programs run under a real DOS (OPEN - mechanism found and reproduced, fix landed, SPEC.md 96.7.5; awaiting the reporter's run of it)
+
+Reported 2026-12-06 through the owner: WordPerfect 5.1, Lotus 1-2-3 and every
+other DOS program tried ends under os8088's DOS on the reporter's 5155 (first
+reported as a freeze; corrected to `Exit code 000`), while a real DOS on the
+same machine runs all of them. A diagnostic disk (the `DOSDIAG=1` build and
+`FRZPROBE.COM`, on the `claude/dos-diag` branch) stopped at the first line
+feed at the foot of the screen, after the ROM teletype's own
+`int 10h AH=06h` had returned; its step 03 gave the ROM as **IBM, 11/08/82,
+model FE**.
+
+Under 86Box's `xt-cga` (that ROM, a CGA), the SHIPPED kernel and DOS.O88 and
+no PicoMEM, the probe stops at the same step. Single-stepped: the ROM's
+`AH=0Eh` returns from the scroll with **BP = 00A0h**, and the INT 21h gate's
+`mov sp, bp` then pops SS = DS = 0 and runs the CPU off into empty memory
+with its stack descending through the IVT. SPEC.md 96.7.5 is the account and
+the fix; with it the probe runs to its end on the same machine. The
+PicoMEM, the XT-IDE and EMS are not involved. Not yet shown: that
+WordPerfect's and Lotus's `Exit code 000` is that wild return reaching a
+terminate door, which the reporter's run of the fixed build answers.
+
+## 75. Regulus Run: a hard freeze on I just after a pick-up, the AdLib holding one note (OPEN - not reproduced; the watchdog OFF for the first release, `RRWATCH ?= 0` since 2026-12-18; REGULUS-SPEC 19.10.9, 19.10.10, 19.10.10.1)
+
+**The machine**: the owner's `pc5150` profile on 86Box (5150, a lone
+Hercules, Sound Blaster 2.0 / AdLib, 640KB), kern_big. About once in two or
+three hours of play, both times an hour and more into a session.
+
+**The reports.** (1) A full hold of mission crates, cargo dropped to a
+pirate, I: frozen. (2) 2026-12-16, with room in the hold: *"slowly moving
+forward. Pressed R. Debris field collected. It had just disappeared when I
+collect the pod. The pod message showed up. I pressed I. Freeze."* Nothing
+redraws, no key answers, and **the AdLib holds one note forever**. The
+cockpit stood with CARGO TAKEN on the message line.
+
+(3) 2026-12-18, now a CGA-colour cockpit: *"Froze going into inventory
+again ... sitting there playing a single note, unresponsive ... it wasn't
+after a debris loot - it was after buying something at a planet. I bought,
+exited, then quickly pressed 'i'."* The screen: DRATHA, CR 491, CGO 3/12, the
+line `VANERAN PLN 18K`, the flight view (the HOLD never drew) - and **no
+watchdog rows after 60 s**, on a build that had the watchdog: the disk's
+REGULUS.O88 (340,110 bytes) is 518e50fe5's spine byte for byte but for 21
+bytes of its part-size table (a working tree of that afternoon, not a
+commit; no commit 518e50fe5..6ce0d1a47 builds it exactly), `RR_WATCH` 1,
+`rr_wdfire` in it. The disk's REGULUS1.SAV is stamped 14:59 - the save
+written by that LIFT OFF.
+
+**What it means.** Regulus's music is serviced by the FOREGROUND (`rr_sndpt`;
+the rate hook only counts periods), so a held note says the frame loop
+stopped, not that IRQ0 did: a loop in a module verb, a wild jump, the
+kernel's stack-overflow `hlt`, or the frame loop idling because the hook
+stopped counting.
+
+**Ruled out, and on what evidence** (REGULUS-SPEC 19.10.9's audit):
+interrupts left off (the spine's one `cli`, `rr_clock`, is balanced on every
+pass; the kernel's `sch_rhook`, `fsx_wait` and SOUND.DRV's `opl_wrp` checked);
+`rr_kpoll`'s re-entry (SND's SERVICE unpacks nothing); a disk read at the
+HOLD (every module resident, no read); a 16-bit counter's turn (the
+`regulus-hold-wrap` row: `[ticks]`, `[sch_subs]`, RRDB_TICKS, RRDB_FRAMES,
+`rr_clk`, `sn_now` across 0FFFFh and 7FFFh with the pick-up and I); task 0's
+stack (330 of 512 bytes at the deepest measured on MartyPC's 5150 with the
+AdLib, 180 left). Not reproduced in ~300 pick-up-then-I sweeps on MartyPC and
+86Box. What those sweeps did find - **cargo taken twice** when the field's
+drop moved the pod a place under SCR's pick - is fixed (3255ac599, REGULUS-SPEC
+19.10.8, `regulus-hold-race`), and may or may not be the freeze's way in.
+
+**The third report, worked (REGULUS-SPEC 19.10.10.1).** The owner's save
+loads in the current build and CONTINUEs to the very moment (`ENTER: LAND
+VANERAN`, CGO 3/12: FOD 9, EFX 1, MSN 1; the surface market has NOTHING FOR
+SALE left - the owner bought it out). On MartyPC's 5150 CGA with AdLib and SB:
+land, LIFT OFF (its save), I after 0-24 ticks (14 tries) and, from a fork
+snapshot of the landed machine, I at every 250,000 cycles from the Esc to
+1.6 s past it - through the whole save write - 32 tries: the HOLD opened and
+ran every time. **Not reproduced.** What the report did settle is why the
+corner stayed blank, and it narrows the freeze to two places: (a) a stop
+INSIDE that LIFT OFF save's disk transfer window - `rr_hush` had switched
+the watchdog off until the next sign of life - or (b) the frame loop idling
+with the RATE HOOK SILENT (the kernel no longer calling `rr_hook`, or
+`rr_hookon` 0): `fsx_wait` still returns every IRQ0, nothing is drawn, no
+key is read and SND is never serviced, so the last note holds - the owner's
+picture exactly, and the hook that stopped could not paint it. (c) IRQ0 dead
+or an IF = 0 loop paint nothing by nature. Both holes are closed: a stop in a
+transfer paints `WT` after 20 s, a silent hook `WH` after 3 s (from the
+frame loop), and `regulus-watchdog`'s legs C and D prove both (red on
+6ce0d1a47). **The next freeze therefore says which**: `WD`/`WT`/`WH`, or a
+corner still blank after 30 s = IRQ0 itself dead - then the 86Box snapshot.
+
+**What is in place to catch the next one:**
+- **THE WATCHDOG** (REGULUS-SPEC 19.10.10, build knob `RRWATCH`, ON): 3 s of
+  a stopped foreground and the game paints five rows of hex starting `WD` in
+  the screen's top left corner. **Photograph all five rows sharply and send
+  the photo**; `python3 tools/rrwatch.py "<row 0>" ... "<row 4>"` names the
+  mode, the verb and service it was in, and the stopped routine with its
+  callers. The rows start `WD`, `WT` (stopped inside a disk transfer: 20 s
+  to appear) or `WH` (the rate hook silent). A blank corner after 30 s is
+  news too: IRQ0 itself stopped, or a loop with interrupts off.
+- **86Box on Windows with a snapshot** (docs/86BOX.md, *Playing on Windows to
+  catch a freeze*): `tools/os88box.py ... snapshot` turns a frozen machine into
+  one `.tar.gz` - registers, PICs, 640K, a single-step trace - that `analyse`
+  resolves here.
+
+**THE WATCHDOG IS OFF** (the owner, 2026-12-18: *"No repro in a bit more
+playing, so since we can't find it, we'll have to go out with it
+unfortunately ... Set the watchdog to off by default (should not be taking
+bytes in the build); we'll turn it back on if we do another development
+round."*): `RRWATCH ?= 0` in the Makefile, so the first release ships
+without it and the bug still OPEN. **Turn it back on (`RRWATCH ?= 1`) at
+the start of the next development round** and keep hunting - a WD / WT / WH
+photo, or the 86Box snapshot, is what this entry waits for.
+
+## 76. Regulus Run: the END fight at SPALL froze at the kill once and corrupted the view once (CLOSED - REGULUS-SPEC 11.6.3.1, awaiting the owner's run of it)
+
+**The machine**: the owner's mr286 on 86Box (16 MHz 286, 4MB, OTI-067 VGA,
+SB16), kern_big. ISKRA's END MISSION, its step at SPALL (REGULUS's wreck): the
+mission ship killed with the lasers - a hard freeze - and, the second time,
+with a missile - the view a mash of black spans and coloured streaks.
+
+**Reproduced from the owner's own save, first try**, on 86Box's mr286
+(`OS88_EMU=86box`, `at286_vga_sb`, SB16): CONTINUE, J to SPALL, the talk
+out, the ship pinned 450 m ahead and shot down - Regulus's ticks stopped at
+the kill. The CPU sampled 300 times: every sample in R3DP's `r3_lnext`, its
+four-instruction walk; the dump said `r3_fi` = `r3_fend` = `r3_cl`, so
+`r3_poly` had been entered with NO corners, from `r3_drawfx`'s flash of
+object 0. MartyPC's XT VGA ran the same steps without a stop (a frame whose
+mash happens to hold no empty face draws garbage and goes on).
+
+**The cause** (REGULUS-SPEC 11.6.3.1): object 0, the END fighter in its
+faction's LIVERY, and object 1, SPALL's wreck (a PROP, model 52), both draw
+through R3D's ONE guest slot. The prop's load overwrote the ship's model
+under a record made from the ship's layout; the ship was drawn from the
+prop's faces - the corruption - and a face of no corners hung the edge
+walk - the freeze. Only with both in view at once, so the fight far from the
+body never showed it.
+
+**The fix**: `r3_gprop` - a liveried own ship beside a prop draws as
+authored (its trim lost, its shape right); the prop keeps the slot.
+`rrrender.guest_held` is the host's rule. +40 bytes in each R3D build. On
+86Box's mr286, the owner's save: laser kill and missile kill, 40 s each
+after the kill, frames running, the talk, the pod and R:SALVAGE DEBRIS
+drawn.
+
+**The second fight (the same day): corruption again**, past SPALL, at
+TAILINGS with a pod just dropped (the TGT well reads POD, a pod being the
+first contact). ISKRA's escort there is a LANTERN - a faction hull, itself
+a PROP - beside TAILINGS's body, another prop: two props, one slot, the
+case the first fix did not cover. `r3_gpeer`: object 0 keeps the slot, a
+different prop in object 1 is culled while object 0 is in view. Seen on
+86Box's mr286 with a liveried lantern pinned at TAILINGS: before, the
+lantern drawn from the rocks' faces; after, the lantern right and the body
+gone while it is in view. (Not reproduced as the full-screen mash: that
+is the same collision when a mashed face is wild, as the first freeze's
+was.)
+
+**Not shown to be note 75's cause**: note 75's freezes (the 5150, the I key
+after a pick-up) stop the frame loop the same way, but nothing there is
+known to put a liveried ship and a prop in one packet.

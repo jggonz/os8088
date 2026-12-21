@@ -75,6 +75,7 @@ PKG_MIRROR = {
     "OPF_OPT": "OP_OPT",
     "OPF_LAZY": "OP_LAZY",
     "OPF_ZFILL": "OP_ZFILL",
+    "OPF_ARENA": "OP_ARENA",
     "OPF_BIG": "OP_BIG",
     "OP_BIGMAX": "OP_BIGMAX",
     "PK_SEG": "OP_SEG",
@@ -223,6 +224,18 @@ def image_rows(raw):
     return rows(blob[:_u16(blob, 8)])
 
 
+def part_fmt(raw):
+    """The format a `.o88` FILE's OP_COMP rows are packed in: the part
+    table's own OP_T_FMT byte (0 = LZ4, 1 = LZB), NOT the header's flag -
+    the image and the parts are packed separately, and an image left
+    unpacked says nothing about its parts."""
+    import os88lz
+    import os88pkg
+    blob = os88pkg.image_unwrap(raw)
+    image = blob[:_u16(blob, 8)]
+    return os88lz.LZB if image[table_at(image) + EQU["OP_T_FMT"]] else os88lz.LZ4
+
+
 def part_bytes(raw, i):
     """Part `i` of a packed `.o88`, UNPACKED - what the machine will see.
 
@@ -241,6 +254,7 @@ def part_bytes(raw, i):
     come out of `raw`.
     """
     row = image_rows(raw)[i]
+    fmt = part_fmt(raw)
     if not row["off"]:
         raise ValueError("part %d has no file bytes (a scratch row)" % i)
     at = byte_off(row)
@@ -248,15 +262,16 @@ def part_bytes(raw, i):
         return raw[at:at + row["len"]]
     import os88lz
     z = raw[at:at + row["zkb"]]
-    if row["flags"] & EQU["OP_ZFILL"]:
+    if row["flags"] & EQU["OP_ZFILL"] and not row["flags"] & EQU["OP_LAZY"]:
+        # (on a LAZY row the bit is OP_ARENA, SPEC.md 20.12.16)
         # SPEC.md 20.12.7.5: a head S1, P1, B, S2 and two streams, landing at
         # 0 and at B, and every byte of the row they do not write is zero
         s1, p1, b, s2 = (_u16(z, k) for k in (0, 2, 4, 6))
         out = bytearray(row["len"])
-        out[:s1] = os88lz.decompress(z[8:8 + p1], os88lz.LZ4, s1)
-        out[b:b + s2] = os88lz.decompress(z[8 + p1:], os88lz.LZ4, s2)
+        out[:s1] = os88lz.decompress(z[8:8 + p1], fmt, s1)
+        out[b:b + s2] = os88lz.decompress(z[8 + p1:], fmt, s2)
         return bytes(out)
-    return os88lz.decompress(z, os88lz.LZ4, row["len"])
+    return os88lz.decompress(z, fmt, row["len"])
 
 
 # --- and the same question asked of the harness ------------------------------

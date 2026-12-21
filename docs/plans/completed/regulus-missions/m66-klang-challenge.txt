@@ -1,0 +1,22 @@
+# Regulus Run - MISSION 66 (BUILT, group LONGHOUSE, id 60): THE KLANG,
+# "THE CHALLENGE" - an IN-SYSTEM HUNT: a rival
+# champion who calls the hall a shed.
+# Talks: apps/regulus/art/encounters/longhouse.txt (`# ---- m66-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type HUNT, BOARD, KLANG's stations, tiers 1-7, weight 10,
+#               in-system; offer MG66OFFER; V0 640
+#   S1 STEP     SHORT here, KILL, HOLD rival champion; MG66CHAMP
+#   S2 STEP     DOCK here; MG66HALL
+#
+# ROUTE (24.4.1.1, forward only): here (KILL) -> here DOCK: 1 system
+#
+# OUTCOMES
+#   S1 A DRINKING CONTEST   DRUNK 112 [+48 at KLANG 4]: step 2 / STEEL 144: the fight
+#   S1 STEEL. EN GARDE      the fight (KILL: won, step 2; fled, FAILED - 24.6.1)
+#   S2 TAKE YOUR SEAT       the pay, KLANG +2                            (DONE)
+#   no negative (the fight is the mission's own, and the contest may avoid it)

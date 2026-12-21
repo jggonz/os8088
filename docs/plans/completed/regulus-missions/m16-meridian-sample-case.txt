@@ -1,0 +1,22 @@
+# Regulus Run - MISSION 16 (BUILT, group LEDGER, id 40): THE MERIDIAN GUILD,
+# "THE SAMPLE CASE" - an IN-SYSTEM DELIVER: the guild's silks
+# to a private buyer at a planet here. A pitch is a gamble on a bonus, never
+# on a loss.
+# Talks: apps/regulus/art/encounters/ledger.txt (`# ---- m16-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type DELIVER, BOARD (STATION), MERIDIAN's stations, tiers 0-4,
+#               weight 14, in-system; offer MG16OFFER; V0 240 (pay), V1 80 (the bonus)
+#   S1 STEP     ARRIVE here at a PLANET, CIVIL buyer (a wren, the giver's faction),
+#               at once; talk MG16BUYER
+#
+# ROUTE (24.4.1.1, forward only): here (1 system)
+#
+# OUTCOMES
+#   MAKE THE PITCH    the pay; ORDER 176 [+48 at MERIDIAN 4]: + V1 and MERIDIAN +1,
+#                     POLITE 80: the pay alone                                  (DONE)
+#   HAND IT OVER      the pay, MERIDIAN +1                                      (DONE)
+#   leave the system  FAILED (in-system)

@@ -1,0 +1,136 @@
+# Regulus Run - CANDIDATE station song for THE ORG, "VALUED MEMBER". An
+# original composition for this game; not built (candidates/ is not in
+# RRMUSIC).
+#
+# Eb major, a bossa at 109.2 BPM: a unit is a sixteenth, 5 ticks of 36.41 Hz;
+# a bar is 16 units, 2.20 s. 24 bars, 52.7 s, looping from the top.
+#   A: Ebmaj7 Cm7 Fm7 Bb7 | Ebmaj7 Cm7 Fm7-Bb7 Eb6
+#   B: Abmaj7 Abm6 Gm7 C7 | Fm7 Bb7 Ebmaj7 Bb7
+#   A again, its second half a semitone up (+1, in E: the shopping-centre
+#   key change) - and then, as if nothing happened, back to Eb at the top.
+# (`key` lists E major's notes too, for the +1 bars.)
+# Lift music for a megastore: the upright's bossa (root, fifth, fifth, root),
+# the electric piano's two voices on the syncopated comp, a shaker on the
+# offbeats, and the vibraphone (the mallet) smiling over it. "Your points
+# have expired." On the speaker the vibes play, the comp's top voice where
+# they rest.
+include cpatches.rrs
+
+song stn_org
+unit 5
+key Eb-major+E eb f g ab bb c d b e a f# g# c# d#
+meter 16 4
+channel 0 upright
+channel 1 mallet spk
+channel 2 tine spk2
+channel 3 tine
+channel 4 shaker fixed
+
+def sh   r/2 c7/4 c7/4 c7/4 c7/2
+def bEb  eb2/6 bb2/2 bb2/6 eb2/2
+def bCm  c2/6 g2/2 g2/6 c2/2
+def bFm  f2/6 c3/2 c3/6 f2/2
+def bBb  bb1/6 f2/2 f2/6 bb1/2
+def bAb  ab1/6 eb2/2 eb2/6 ab1/2
+def bGm  g1/6 d2/2 d2/6 g1/2
+def bC   c2/6 g2/2 g2/6 c2/2
+
+pattern A1
+  0: $bEb
+  1: g5/6 f5/2 eb5/4 bb4/4
+  2: d5/2 r/4 d5/2 r/2 d5/2 r/4
+  3: g4/2 r/4 g4/2 r/2 g4/2 r/4
+  4: $sh
+pattern A2
+  0: $bCm
+  1: c5/6 d5/2 eb5/4 g5/4
+  2: bb4/2 r/4 bb4/2 r/2 bb4/2 r/4
+  3: eb4/2 r/4 eb4/2 r/2 eb4/2 r/4
+  4: $sh
+pattern A3
+  0: $bFm
+  1: f5/6 eb5/2 c5/4 ab4/4
+  2: eb5/2 r/4 eb5/2 r/2 eb5/2 r/4
+  3: ab4/2 r/4 ab4/2 r/2 ab4/2 r/4
+  4: $sh
+pattern A4
+  0: $bBb
+  1: bb4/12 r/4
+  2: d5/2 r/4 d5/2 r/2 d5/2 r/4
+  3: ab4/2 r/4 ab4/2 r/2 ab4/2 r/4
+  4: $sh
+pattern A5
+  0: $bEb
+  1: g5/6 f5/2 g5/4 d5/4
+  2: d5/2 r/4 d5/2 r/2 d5/2 r/4
+  3: g4/2 r/4 g4/2 r/2 g4/2 r/4
+  4: $sh
+pattern A6
+  0: $bCm
+  1: eb5/6 d5/2 c5/4 g4/4
+  2: bb4/2 r/4 bb4/2 r/2 bb4/2 r/4
+  3: eb4/2 r/4 eb4/2 r/2 eb4/2 r/4
+  4: $sh
+pattern A7
+  0: f2/6 c3/2 bb1/6 f2/2
+  1: ab4/4 c5/4 f5/4 d5/4
+  2: eb5/2 r/6 d5/2 r/6
+  3: ab4/2 r/6 ab4/2 r/6
+  4: $sh
+pattern A8
+  0: $bEb
+  1: eb5/12 r/4
+  2: c5/2 r/4 c5/2 r/2 c5/2 r/4
+  3: g4/2 r/4 g4/2 r/2 g4/2 r/4
+  4: $sh
+
+pattern B1
+  0: $bAb
+  1: c5/6 eb5/2 g5/4 eb5/4
+  2: g4/2 r/4 g4/2 r/2 g4/2 r/4
+  3: c4/2 r/4 c4/2 r/2 c4/2 r/4
+  4: $sh
+pattern B2
+  0: $bAb
+  1: b4/6 eb5/2 f5/4 eb5/4
+  2: f4/2 r/4 f4/2 r/2 f4/2 r/4
+  3: b3/2 r/4 b3/2 r/2 b3/2 r/4
+  4: $sh
+pattern B3
+  0: $bGm
+  1: d5/6 bb4/2 g4/4 f4/4
+  2: f4/2 r/4 f4/2 r/2 f4/2 r/4
+  3: bb3/2 r/4 bb3/2 r/2 bb3/2 r/4
+  4: $sh
+pattern B4
+  0: $bC
+  1: e5/6 d5/2 c5/4 bb4/4
+  2: e4/2 r/4 e4/2 r/2 e4/2 r/4
+  3: bb3/2 r/4 bb3/2 r/2 bb3/2 r/4
+  4: $sh
+pattern B5
+  0: $bFm
+  1: ab4/6 c5/2 eb5/4 f5/4
+  2: eb5/2 r/4 eb5/2 r/2 eb5/2 r/4
+  3: ab4/2 r/4 ab4/2 r/2 ab4/2 r/4
+  4: $sh
+pattern B6
+  0: $bBb
+  1: d5/6 c5/2 bb4/4 ab4/4
+  2: d5/2 r/4 d5/2 r/2 d5/2 r/4
+  3: ab4/2 r/4 ab4/2 r/2 ab4/2 r/4
+  4: $sh
+pattern B7
+  0: $bEb
+  1: g4/6 bb4/2 d5/8
+  2: d5/2 r/4 d5/2 r/2 d5/2 r/4
+  3: g4/2 r/4 g4/2 r/2 g4/2 r/4
+  4: $sh
+pattern B8
+  0: $bBb
+  1: f5/4 eb5/4 d5/4 bb4/4
+  2: d5/2 r/4 d5/2 r/2 d5/2 r/4
+  3: ab4/2 r/4 ab4/2 r/2 ab4/2 r/4
+  4: $sh
+
+order A1 A2 A3 A4 A5 A6 A7 A8 B1 B2 B3 B4 B5 B6 B7 B8 A1 A2 A3 A4 A5+1 A6+1 A7+1 A8+1

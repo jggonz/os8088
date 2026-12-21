@@ -2,7 +2,7 @@
 ; decoded rows; mode entry rebuilds it. dm_queue holds clipped fallback pixels.
 dm_frontgeom:
     mov bx, [dm_win]
-    call OSAPI_WM_DISPLAY
+    OS88_WM_DISPLAY
     mov byte [dm_frontcolor], 0
     cmp dh, 1
     jbe .mono

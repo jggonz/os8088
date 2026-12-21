@@ -1,0 +1,23 @@
+# Regulus Run - MISSION 23 (BUILT, group SHAFT, id 41): GORSE CO,
+# "SAFETY FIRST" - a TALK-GIVEN SCAN: the safety board's
+# inspector (MG23PITCH) sends you to a closed rig (a MISSION SITE, derelict
+# model 52) one lane on; the report filed at the company's desk there.
+# Talks: apps/regulus/art/encounters/shaft.txt (`# ---- m23-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   E  ENCOUNTER MG23PITCH: ARRIVE at a BELT/PLANET, HOLD, GORSE (a warden), weight 4;
+#               V0 480; `mission 4`
+#   H  MISSION  type SCAN, no board, tiers 0-7, limit 4, cross-system; V0 480
+#   S1 STEP     ARRIVE near 1, SITE model 52 (fallback BELT/WRECK/PLANET); MG23RIG
+#   S2 STEP     DOCK here; MG23DESK
+#
+# ROUTE (24.4.1.1, forward only): near 1 (the rig) -> here DOCK: 2 systems
+#
+# OUTCOMES
+#   INSPECT INSIDE      the report; THOROUGH 224 [+24 MASTHEAD];
+#                       BUMP 32 (1 in 8, signalled): hull -8%
+#   INSPECT FROM OUTSIDE  the report, safely
+#   FILE IT             the pay, GORSE +1                                       (DONE)

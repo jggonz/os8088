@@ -435,6 +435,14 @@ INCLUDES = [
      "are arguments; it touches no op_* bss, so a carrier with no table can "
      "`%include` it. `%define OP_WANT_SELF` emits it from the body instead. "
      "187 bytes; DOS's HELP is the first consumer (DOS-PARTS-PLAN 1.1)."),
+    ("os88pinto.inc", "20.12.9.1",
+     "`op_into`: `op_self`'s read WITHOUT a claim - one lazy `OP_SELF` row "
+     "read and expanded into a segment the CALLER names (ES, with its "
+     "capacity in DX), which is used as the read buffer too, so it must hold "
+     "the part plus 1,536 bytes. For a package granted all its memory at "
+     "launch that loads lazy parts into fixed regions of it. Whole sectors: "
+     "kern_big and kern_mega. Regulus Run's module slots are the first "
+     "consumer (docs/REGULUS-SPEC.md 7.2)."),
     ("os88partsbody.inc", "20.12.9",
      "The parts standard's CODE, and you do not include it: OS88_PARTS_END "
      "emits it after your table, gated on the OP_HAS_* flags the table itself "

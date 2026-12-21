@@ -1,0 +1,31 @@
+# Regulus Run - ENCOUNTER SET 23, MEETING MOREL (REGULUS-SPEC 23.18): a
+# player pilot met in a run. MOREL, LANE PILOT, ex-MERIDIAN GUILD
+# (rrship.PILOTS card 3): a rare ARRIVE at a gate in a galaxy where the
+# GUILD holds a node, his own skiff (ERS_PILOT). `unlock MOREL` marks him
+# MET; META keeps it at the run's end, however the run ends.
+#
+# FIRST DRAFT (2026-12-10, from drafts/met.txt): the owner edits the words.
+
+topic PARLEY
+
+talk METMOREL
+
+node HAIL
+who pilot
+text {NAME}, EX-GUILD. MY TANKS ARE DRY AND THE COFFEE TOLD ME YOU WOULD
+text COME THROUGH THIS GATE.
+para
+text IT ALSO TOLD ME YOU WOULD BE LATE.
+choice HOW CAN I HELP? -> DEAL
+choice I WAS EARLY -> DEAL
+
+node DEAL
+who pilot
+text TWENTY YEARS ON THESE LANES. FLY WITH ME ONE DAY AND YOU WILL NEVER
+text RUN DRY AGAIN. THE COFFEE AGREES.
+choice ONE DAY, THEN : unlock MOREL -> MET
+
+node MET
+who pilot
+text IT WAS FORESEEN. I SAW IT IN THE GROUNDS, BEFORE I QUIT.
+choice CLOSE CHANNEL : leave -> END

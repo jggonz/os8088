@@ -4,7 +4,7 @@
     make && python3 tests/gifdrag.py [machine]
 
 The recipe is the report, verbatim (SPEC.md 8.7.4): Task Manager on the HEAP
-page, a Disk window on `A:\\MEDIA`, `OS8088.GIF` opened through the
+page, a Disk window on the logo's `MEDIA` (B: at 360KB), `OS8088.GIF` opened through the
 association, then the Paint window dragged again and again. On a real IBM 5150
 that halted the machine dead - `sch_switch` found the Task Manager worker's
 canary gone and took `sch_stkdie`'s `cli`/`hlt`, with nothing on the glass to
@@ -156,6 +156,10 @@ with M.launch(SYS, apps=APPS, machine=MACHINE) as m:
     step("heap page")
 
     mo.dblclick(*os88geom.drive_pt(m, "A")); tick(m, 240)    # drive A, by letter
+    # ...and B: when A: has no MEDIA: at 360KB the logo rides apps360.img
+    # beside Paint (SPEC.md 24.3.1.8); the larger disks and mega.img keep it
+    if "MEDIA" not in [n for n, _ in dispcp.listing(m, S)]:
+        mo.dblclick(*os88geom.drive_pt(m, "B")); tick(m, 240)
     step("disk window")
     # **BY NAME, NOT BY ROW** (docs/WRITING-TESTS.md 6). These were
     # `mo.dblclick(140, 178)` and `mo.dblclick(160, 146)` - the pixel a row

@@ -177,7 +177,7 @@ def main():
         mo.to(fx, fy)
         guest(m, 1)
         P.reset()
-        mo.click(fx, fy)
+        mo.tap(fx, fy, align=True)         # (the press at a fixed tick phase)
         guest(m, 3)
         rep["placement_gift"] = P.read()
         rep["placement_gift"]["def"] = gift
@@ -188,7 +188,7 @@ def main():
         mo.to(fx + 48, fy)
         guest(m, 1)
         P.reset()
-        mo.click(fx + 48, fy)
+        mo.tap(fx + 48, fy, align=True)
         guest(m, 3)
         rep["placement_next"] = P.read()
         rep["placement_next"]["items"] = [n0 + 1, D.word("_xt_nitems")]

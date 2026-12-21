@@ -1,0 +1,137 @@
+# Regulus Run - CANDIDATE second combat theme "GALLOP". An original
+# composition for this game; not built (candidates/ is not in RRMUSIC).
+#
+# G minor (harmonic: the F# of the D chord), a 12/8 gallop at 145.6 BPM a
+# dotted quarter: a unit is an eighth, 5 ticks of 36.41 Hz; a bar is 12 units,
+# 1.65 s. 20 bars, 33.0 s, then it loops from the top.
+#   A: Gm Gm Eb D | Gm Gm Cm D
+#   B: Eb F Bb D | Cm Eb D D
+#   break: Gm Gm Eb D (the lead rests, the reedy counter-line climbs, then
+#   the lead runs up into the top)
+# Distinct from COMBAT's straight sixteenths: everything swings in threes.
+# The bass gallops long-short three times and lands (struck, the octave
+# slurred, the key held: combat.rrs's price), the snare on two and four with
+# a hat after the first, one pad note a bar, the lead in quarter-eighth
+# figures - every hit on a gallop's eighth, so the batches stay combat's. On the speaker the lead
+# plays, the counter-line where it rests.
+include cpatches.rrs
+
+song combat_b
+key G-minor g a bb c d eb f f#
+meter 12 3
+unit 5
+channel 0 bass
+channel 1 lead spk
+channel 2 pad
+channel 3 sync spk2
+channel 4 noise fixed
+
+def gmb  (g1/2 ~g2/1)x3 g1/3
+def ebb  (eb2/2 ~eb3/1)x3 eb2/3
+def db   (d2/2 ~d3/1)x3 d2/3
+def cmb  (c2/2 ~c3/1)x3 c2/3
+def fb   (f1/2 ~f2/1)x3 f1/3
+def bbb  (bb1/2 ~bb2/1)x3 bb1/3
+def beat r/3 c4/2 c7/1 r/3 c4/3
+def fill c4/2 c4/1 c4/2 c4/1 c4/2 c4/1 c4/1 c4/1 c4/1
+
+pattern a1
+  0: $gmb
+  1: d5/3 g4/2 a4/1 bb4/3 c5/2 d5/1
+  2: bb3/12
+  4: $beat
+pattern a2
+  0: $gmb
+  1: eb5/3 d5/2 c5/1 d5/6
+  2: bb3/12
+  4: $beat
+pattern a3
+  0: $ebb
+  1: g5/3 f5/2 eb5/1 d5/3 c5/2 bb4/1
+  2: g3/12
+  4: $beat
+pattern a4
+  0: $db
+  1: a4/3 f#4/2 a4/1 d5/6
+  2: f#3/12
+  4: $beat
+pattern a5
+  0: $gmb
+  1: d5/3 g5/2 f5/1 eb5/3 d5/2 c5/1
+  2: bb3/12
+  4: $beat
+pattern a6
+  0: $gmb
+  1: bb4/3 c5/2 d5/1 g4/6
+  2: bb3/12
+  4: $beat
+pattern a7
+  0: $cmb
+  1: c5/3 eb5/2 g5/1 f5/3 eb5/2 d5/1
+  2: eb4/12
+  4: $beat
+pattern a8
+  0: $db
+  1: f#5/6 d5/3 a4/3
+  2: f#3/12
+  4: $fill
+
+pattern b1
+  0: $ebb
+  1: bb4/3 eb5/3 g5/6
+  2: g3/12
+  4: $beat
+pattern b2
+  0: $fb
+  1: a5/3 g5/2 f5/1 c5/6
+  2: a3/12
+  4: $beat
+pattern b3
+  0: $bbb
+  1: d5/3 f5/2 d5/1 bb4/6
+  2: d4/12
+  4: $beat
+pattern b4
+  0: $db
+  1: a4/3 c5/2 d5/1 f#5/6
+  2: f#3/12
+  4: $beat
+pattern b5
+  0: $cmb
+  1: g5/3 eb5/2 c5/1 g4/6
+  2: eb4/12
+  4: $beat
+pattern b6
+  0: $ebb
+  1: bb4/3 eb5/2 f5/1 g5/6
+  2: g3/12
+  4: $beat
+pattern b7
+  0: $db
+  1: a5/6 f#5/3 d5/3
+  2: f#3/12
+  4: $beat
+pattern b8
+  0: $db
+  1: d5/12
+  2: f#3/12
+  4: $fill
+
+pattern k1
+  0: $gmb
+  2: bb3/12
+  3: d4/3 g4 bb4 g4
+  4: $beat
+pattern k2
+  0: $ebb
+  2: g3/12
+  3: eb4/3 g4 bb4 g4
+  4: $beat
+pattern k3
+  0: $db
+  1: d4/3 f#4 a4 c5
+  2: f#3/12
+  3: a3/12
+  4: $fill
+
+order a1 a2 a3 a4 a5 a6 a7 a8 b1 b2 b3 b4 b5 b6 b7 b8 k1 k1 k2 k3

@@ -646,7 +646,7 @@ sn_flip:
 sn_monoask:
     push ax
     mov bx, [stik_win]
-    call OSAPI_WM_DISPLAY
+    OS88_WM_DISPLAY
     mov al, 0
     cmp dh, 1
     ja .c

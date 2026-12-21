@@ -55,7 +55,7 @@ wd_ds_%1:   dw wrart_%1_tab, wrart_%1_col, wrart_%1_dot, WRART_%2_GAP
 ; -----------------------------------------------------------------------------
 wf_setup:
     push bx
-    call OSAPI_WM_DISPLAY           ; DH = bits a pixel
+    OS88_WM_DISPLAY                 ; DH = bits a pixel
     pop bx
     mov byte [wr_bpp1], 0
     mov ax, wrart_tcol

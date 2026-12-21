@@ -1,0 +1,446 @@
+# Regulus Run - ENCOUNTER SET 11, THE HALL (REGULUS-SPEC 23.6, 23.16,
+# 23.17): THE KLANG's voice - duels, sagas, trophies and the overwhelming
+# importance of lunch. Two events with nobody aboard (a saga on a beacon,
+# a trophy wreck), then ships that HOLD and hail. {0} / {1} are the
+# record's V0 / V1 scaled by the place's tier, a REWARD nudged by the run's
+# standing with the Klang (23.16.2).
+#
+# FIRST DRAFT (2026-12-09): the owner edits the words. BALANCE IS NOT SET.
+# MIXED (REGULUS-SPEC 23.19.9): this group carries its faction's MISSIONS
+# as well as its encounters, so a run that loads it has both. The
+# missions come first (no topic: their talks are the steps' own),
+# then the encounters; a talk's `mission N` counts THIS file's
+# headers (rrenc.py's set: its `msns` in order).
+
+# ---- m4-klang-dry-feast
+
+talk MG4OFFER
+
+node OFFER
+who station
+text {NAME}! STRANGER, OUR TANKS ARE DRY, AND THE OVENS RUN ON THE
+text TANKS. NO FUEL, NO FEAST.
+para
+text OUR TANKER DIED NEAR {PLACE}. WE TOW THE OVENS THERE. ITS
+text CELLS TO THE FEAST: {0} CR, AND TWO UNITS OF FUEL.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice WHY NOT GO YOURSELVES? -> WHY
+choice NOT NOW -> END
+
+node WHY
+who station
+text OUR SHIPS ARE ALSO DRY. ALSO THE CREW ARE ALREADY SEATED. YOU DO
+text NOT ASK A KLANG TO STAND UP BEFORE A FEAST.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice NOT NOW -> END
+
+node TAKEN
+who station
+text HAH! THE TANKER IS IN YOUR LOG. THE FEAST WILL BE AT A STATION
+text THERE. THREE CELLS, STRANGER. WE CAN COUNT TO THREE. MOSTLY.
+choice SEE YOU THERE -> END
+
+talk MG4TANK
+
+node TANKER
+who none
+title THE TANKER GURGLE
+text THE TANKER DRIFTS, COLD AND QUIET. THREE FUEL CELLS STAND RACKED IN
+text ITS BAY, STILL FULL. ON EACH, IN CHALK: "FEAST".
+para
+text THEY WOULD FIT YOUR OWN TANKS. NOBODY WOULD KNOW.
+choice LOAD THE CELLS : room MCARGO 3; give MCARGO 3; mstep 2 -> LOADED
+choice FILL MY OWN TANKS : give JFUEL 2; mstep fail; rep KLANG -2 -> BURNED
+choice LEAVE THEM : mstep fail; rep KLANG -1 -> LEFT
+default
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 3; mstep open -> END
+
+node LOADED
+who none
+title THE TANKER GURGLE
+text THREE CELLS ABOARD, HEAVY AS A PROMISE. THE SHIP SITS LOWER.
+choice ONWARD -> END
+
+node BURNED
+who none
+title THE TANKER GURGLE
+text YOUR TANKS DRINK THEM DRY. SOMEWHERE A HALL OF HUNGRY KLANG WILL
+text KNOW. THEY ALWAYS KNOW. IT IS THE GRAVY THAT TELLS THEM.
+choice ONWARD -> END
+
+node LEFT
+who none
+title THE TANKER GURGLE
+text YOU LEAVE THE CELLS WHERE THEY STAND. THE CHALK SAYS "FEAST" AT
+text NOBODY.
+choice ONWARD -> END
+
+talk MG4HALL
+
+node HAIL
+who station
+text {NAME}! THE STRANGER, LOW IN THE WATER! THE OVENS ARE TOWED, THE
+text TABLES ARE BOLTED DOWN. DO WE SMELL FUEL? WE SMELL FUEL.
+choice UNLOAD THE CELLS : need MCARGO 3; mstep done; give JFUEL 2; givecr $0; rep KLANG 2 -> FEAST
+choice NOT YET : dock -> END
+
+node FEAST
+who station
+text THE OVENS ROAR! YOUR TANKS ARE FILLED FROM OUR FIRST CELL, AS
+text PROMISED. THE OTHER TWO ARE FOR THE MEAT. DO NOT ASK WHAT KIND.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m9-klang-thin-mead
+
+talk MG9OFFER
+
+node OFFER
+who station
+text {NAME}! YOU ARE TRUSTED HERE, STRANGER, SO HEAR IT: THE CHAMPION OF A
+text LESSER HALL HAS BOASTED THAT OUR MEAD IS THIN.
+para
+text FIND THEM NEAR {PLACE}. ANSWER THE BOAST, IN WORDS OR STEEL. {0} CR
+text AND A PLACE AT THE TABLE.
+choice TAKE UP THE QUARREL : canmsn 0; mission 0 -> TAKEN
+choice IS THE MEAD THIN? -> THIN
+choice NOT MY QUARREL -> END
+
+node THIN
+who station
+text ...IT IS A LITTLE THIN. THAT IS NOT THE POINT. THE POINT IS WHO SAID
+text IT.
+choice TAKE UP THE QUARREL : canmsn 0; mission 0 -> TAKEN
+choice NOT MY QUARREL -> END
+
+node TAKEN
+who station
+text HAH! GO IN GLORY. THE HALL'S FEAST FOLLOWS THE QUARREL: DOCK AT A
+text STATION THERE AND YOUR SEAT WILL BE WAITING.
+choice IN GLORY -> END
+
+talk MG9DUEL
+
+node HAIL
+who pilot
+text {NAME}, CHAMPION OF THE LESSER HALL. YOU CARRY THE GREAT HALL'S
+text QUARREL. IT SMELLS OF THIN MEAD.
+para
+text STEEL, OR OUT-BOAST ME. A POOR BOAST IS AN INSULT, AND THE HALL
+text TAKES TRIBUTE FOR INSULTS.
+choice STEEL, THEN : fight -> END
+choice HEAR MY BOAST -> ROLL
+roll 120 [+64 ifkills 10] [+40 ifrep KLANG 6] -> BESTED
+roll 136 : unrack 12 -> MOCKED
+choice WALK AWAY : mstep fail; rep KLANG -1; leave -> END
+
+node BESTED
+who pilot
+text THAT IS... A GOOD BOAST. A VERY GOOD ONE. I WITHDRAW THE THIN. MY
+text HALL WILL HEAR I WAS OUT-TALKED, WHICH IS WORSE THAN DEATH.
+choice GO IN GLORY : mstep 2; leave -> END
+
+node MOCKED
+who pilot
+text HAH! A THIN BOAST, FOR THIN MEAD. THE HALL TAKES ITS TRIBUTE FROM YOUR
+text RACK. NOW: STEEL.
+choice STEEL, THEN : fight -> END
+choice YIELD : mstep fail; rep KLANG -1; leave -> END
+
+talk MG9FEAST
+
+node HAIL
+who station
+text {NAME}! THE QUARREL IS ANSWERED! THE GREAT HALL'S TABLE HAS COME
+text TO YOU! THE MEAD IS THICK AGAIN, BY DECREE!
+choice TAKE YOUR SEAT : mstep done; givecr $0; give TUSK 1; rep KLANG 2 -> SEAT
+choice NOT YET : dock -> END
+
+node SEAT
+who station
+text A TUSK FROM THE HALL'S OWN PROW, FOR YOUR HOLD. RAM SOMETHING WORTHY
+text WITH IT.
+choice REQUEST DOCKING : dock -> END
+
+# ---- m13-klang-long-table
+
+talk MG13OFFER
+
+node OFFER
+who station
+text {NAME}! A WEDDING, STRANGER! A KLANG WEDDING WANTS A GUILD SILVER
+text CUP AND ICE A HUNDRED WINTERS OLD.
+para
+text THE GUILD SELLS CUPS NEAR {PLACE}. THE ICE YOU MUST CUT. {0} CR.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice WHO PAYS FOR THE CUP? -> CUP
+choice NOT NOW -> END
+
+node CUP
+who station
+text YOU DO. WE PAY YOU BACK, WITH INTEREST AND MEAD. THE INTEREST IS
+text MOSTLY MEAD.
+choice WE HAVE A DEAL : canmsn 0; mission 0 -> TAKEN
+choice NOT NOW -> END
+
+node TAKEN
+who station
+text HAH! THE CUP FIRST, THEN THE ICE. THE WEDDING PARTY WILL MEET YOU
+text WHERE THE ICE IS CUT: KLANG WEDDINGS TRAVEL. DO NOT DRINK FROM THE
+text CUP. WE WILL KNOW.
+choice SEE YOU THERE -> END
+
+talk MG13CUP
+
+node HAIL
+who station
+text {NAME}, MERIDIAN GUILD. A SILVER CUP FOR A KLANG WEDDING? THE GUILD
+text FORESAW IT. {1} CR. THE GUILD FORBIDS HAGGLING.
+choice BUY IT, {1} CR : ifcr $1; room MCARGO 1; takecr $1; mstep 2; give MCARGO 1 -> BOUGHT
+choice HAGGLE ANYWAY -> ROLL
+roll 72 -> BARGAIN
+roll 184 : rep SPK -1 -> FORBIDS
+choice NOT YET : dock -> END
+
+node BARGAIN
+who station
+text ...THE GUILD IS IMPRESSED, AGAINST ITS WILL. {0} CR. TELL NO ONE.
+choice BUY IT, {0} CR : ifcr $0; room MCARGO 1; takecr $0; mstep 2; give MCARGO 1 -> BOUGHT
+choice NOT YET : dock -> END
+
+node FORBIDS
+who station
+text HAGGLING IS FORBIDDEN. IT HAS BEEN NOTED. THE PRICE IS STILL {1} CR.
+choice BUY IT, {1} CR : ifcr $1; room MCARGO 1; takecr $1; mstep 2; give MCARGO 1 -> BOUGHT
+choice NOT YET : dock -> END
+
+node BOUGHT
+who station
+text ONE SILVER CUP, POLISHED AND RECEIPTED. THE ICE IS NEAR {PLACE}. THE
+text CARGO MUST FLOW.
+choice REQUEST DOCKING : dock -> END
+
+talk MG13ICE
+
+node ICE
+who none
+title THE OLD ICE
+text A KNOT OF BLUE ICE, OLDER THAN THE LANES, GLITTERS IN THE ROCK.
+para
+text A FAST CUT MAY SHATTER IT INTO THE HULL. A SLOW CUT BURNS SUBSPACE
+text FUEL. TWO TONNES OF ICE FROM YOUR HOLD WILL DO, IF NOBODY LOOKS
+text CLOSELY.
+choice CUT IT FAST -> ROLL
+roll 168 -> CUT
+roll 64 : hurt 10 -> CHIPPED
+roll 24 : hurt 20 -> SHATTER
+choice USE MY ICE : need ICE 2 -> CUT
+choice CUT IT SLOW : lose SFUEL 5 -> CUT
+
+node CUT
+who none
+title THE OLD ICE
+text THE ICE COMES FREE, COLD ENOUGH TO RING WHEN TAPPED.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice LEAVE IT : mstep fail; rep KLANG -1 -> END
+default
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
+
+node CHIPPED
+who none
+title THE OLD ICE
+text SHARDS RATTLE OFF THE HULL LIKE HAIL. THE HEART OF THE ICE HOLDS.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice LEAVE IT : mstep fail; rep KLANG -1 -> END
+default
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
+
+node SHATTER
+who none
+title THE OLD ICE
+text THE KNOT BURSTS. A HUNDRED WINTERS HIT THE HULL AT ONCE. ONE CHUNK,
+text STUBBORN AS A KLANG, IS STILL WHOLE.
+choice STOW IT : room MCARGO 1; give MCARGO 1; mstep 3 -> END
+choice LEAVE IT : mstep fail; rep KLANG -1 -> END
+default
+choice NO ROOM, LEAVE IT : ifnoroom MCARGO 1; mstep open -> END
+
+talk MG13FEAST
+
+node HAIL
+who station
+text {NAME}! THE WEDDING HAS DOCKED! THE CUP! THE ICE! THE BRIDE WEEPS!
+text THE COOK WEEPS, BUT THAT IS THE ONIONS.
+choice DELIVER THE GIFTS : need MCARGO 2; mstep done; givecr $0; rep KLANG 2 -> WED
+choice NOT YET : dock -> END
+
+node WED
+who station
+text THE BRIDE'S FATHER PAYS HIS DEBT: HE TUNES YOUR PLANT WITH HIS OWN
+text HANDS, OR POURS YOU THE GOOD MEAD.
+choice TUNE MY PLANT : canup PLANT_OUTPUT; upgrade PLANT_OUTPUT -> TUNED
+choice POUR THE MEAD : rep KLANG 1 -> MEAD
+
+node TUNED
+who station
+text HE WORKS ALL NIGHT AND SINGS THE WHOLE TIME. THE PLANT RUNS HOTTER.
+text SO DO THE SONGS.
+choice REQUEST DOCKING : dock -> END
+
+node MEAD
+who station
+text THE MEAD IS THICK. NOBODY MENTIONS THIN MEAD AGAIN.
+choice REQUEST DOCKING : dock -> END
+
+talk KLAPOET
+esc last
+
+node SAGA
+who none
+title A KLANG SAGA
+text THE BEACON SINGS. IT IS A KLANG SAGA, FORTY VERSES LONG, ABOUT A
+text WARRIOR WHO ATE A WHOLE MOON. EVERY VERSE ENDS WITH DIRECTIONS.
+choice LISTEN TO IT ALL : canlearn stats near 2; learn stats near 2 -> HEARD
+choice SKIP TO THE END -> SKIP
+
+node HEARD
+who none
+title A KLANG SAGA
+text THE MOON WAS DELICIOUS. THE DIRECTIONS WERE TO THE SYSTEMS NEARBY,
+text AND THEY ARE NOW ON YOUR CHART.
+choice ONWARD -> END
+
+node SKIP
+who none
+title A KLANG SAGA
+text THE LAST VERSE: "AND THEN HE HAD PUDDING." SOMEHOW YOU FEEL YOU
+text MISSED SOMETHING.
+choice ONWARD -> END
+
+talk KLAWRECK
+esc last
+
+node WRECK
+who none
+title A KLANG TROPHY
+text THIS WRECK IS A KLANG TROPHY: SOMEBODY'S SHIP, BOLTED TO A ROCK AND
+text PAINTED WITH THE STORY OF ITS DEFEAT. A RACK OF MISSILES IS STILL
+text LOCKED IN ITS BAY.
+choice TAKE THE RACK : room QUIVER 1; give QUIVER 1 -> TAKEN
+choice READ THE STORY -> STORY
+choice LEAVE IT -> END
+
+node TAKEN
+who none
+title A KLANG TROPHY
+text THE RACK COMES FREE. THE PAINTED STORY NOW HAS A SAD LITTLE GAP IN
+text IT. SOMEBODY WILL ADD A VERSE ABOUT YOU.
+choice ONWARD -> END
+
+node STORY
+who none
+title A KLANG TROPHY
+text IT WAS A VERY SHORT FIGHT. THE PAINTING IS MUCH LONGER THAN THE FIGHT.
+choice TAKE THE RACK : room QUIVER 1; give QUIVER 1 -> TAKEN
+choice LEAVE IT -> END
+
+talk KLAMEAD
+esc last
+
+node BARREL
+who none
+title A FUNERAL BARREL
+text A BARREL OF MEAD CIRCLES THE STAR, PAINTED: "FOR GRIMA, WHO WENT IN
+text GLORY. DRINK TO HER." THE KLANG MARK THEIR OFFERINGS, AND THEY COME
+text ASKING WHO DRANK.
+choice TAKE THE MEAD : room BOOTLEG $0 -> ROLL
+roll 192 : give BOOTLEG $0 -> TAKEN
+roll 64 : give BOOTLEG $0; track -> MARKED
+choice SALUTE AND GO -> END
+
+node TAKEN
+who none
+title A FUNERAL BARREL
+text THE MEAD IS STOWED. YOU SAY HER NAME, WHICH SEEMS THE LEAST YOU OWE.
+choice ONWARD -> END
+
+node MARKED
+who none
+title A FUNERAL BARREL
+text THE BARREL'S MARKER CLINGS TO YOUR HULL AND STARTS TO SING. SOMEBODY
+text WILL COME TO ASK WHO DRANK.
+choice ONWARD -> END
+
+topic PARLEY
+
+talk KLADUEL
+
+node HAIL
+who pilot
+text I AM {NAME} OF THE KLANG! I HAVE NOT FOUGHT ANYONE SINCE BREAKFAST.
+text THIS IS A DISGRACE. WE DUEL NOW!
+para
+text UNLESS YOU HAVE A CRATE OF FOOD. FIGHTING ON A FULL STOMACH IS RUDE.
+choice FEED HIM : need FOOD 1 -> FED
+choice WE DUEL -> ROLL
+roll 208 : fight -> END
+roll 48 [+80 ifkills 12] -> BOAST
+
+node BOAST
+who pilot
+text YOU WISH TO DUEL {NAME}?! HA! SUCH BOLDNESS! THE SAGAS WILL SAY WE
+text FOUGHT AND BOTH WON. NOW GO, BEFORE I CHANGE MY MIND.
+choice GO IN GLORY : leave -> END
+
+node FED
+who pilot
+text FOOD! WE EAT INSTEAD. THIS IS ALSO A KIND OF VICTORY. GO, AND KNOW
+text THAT {NAME} OF THE KLANG WAS FULL WHEN HE SPARED YOU.
+choice GO IN GLORY : leave -> END
+
+talk KLAFEAST
+
+node HAIL
+who pilot
+text {NAME} OF THE KLANG! WE FEAST TONIGHT AND THE HALL IS SHORT ONE
+text GUEST. A GUEST MUST BRING A GIFT. A GIFT IS TWO CRATES OF FOOD.
+choice ACCEPT : need FOOD 2 -> FEAST
+choice I MUST GO -> GO
+
+node FEAST
+who pilot
+text THE FEAST WAS GLORIOUS! THREE SONGS WERE SUNG ABOUT YOUR FOOD. A
+text GUEST LEAVES WITH A GIFT: A UNIT'S WORTH OF JUMP FUEL.
+choice A GREAT FEAST : give JFUEL 1; leave -> END
+
+node GO
+who pilot
+text THEN GO HUNGRY, LITTLE SHIP. THE HALL WILL SING OF YOU ANYWAY. IT
+text WILL BE A SHORT SONG.
+choice CLOSE CHANNEL : leave -> END
+
+# (2026-12-10, the twenty-five: a SHORT talk, one page and a quick choice)
+
+talk KLABOAST
+
+node HAIL
+who pilot
+text {NAME} OF THE KLANG! STRANGER, THE HALL IS BORED. TELL ME YOUR
+text GREATEST DEED. IF IT IS GOOD, THE HALL WILL SING IT. IF IT IS NOT,
+text THE HALL WILL ALSO SING IT.
+choice MY KILLS SPEAK : ifkills 5; rep SPK 1 -> SUNG
+choice TELL A TALL TALE -> ROLL
+roll 150 : rep SPK 1 -> SUNG
+roll 106 : rep SPK -1 -> JEERED
+choice I DO NOT BOAST : leave -> END
+
+node SUNG
+who pilot
+text HA! A DEED FOR THE HALL! TONIGHT WE DRINK TO YOU, AND TOMORROW WE
+text WILL EXAGGERATE IT. GO IN GLORY.
+choice GO IN GLORY : leave -> END
+
+node JEERED
+who pilot
+text THE HALL HAS HEARD THAT ONE. IT WAS BETTER WHEN GRIMA TOLD IT. THE
+text HALL WILL SING IT ANYWAY, BADLY, ABOUT YOU.
+choice CLOSE CHANNEL : leave -> END

@@ -920,11 +920,13 @@ OSAPI_LZ_BIG equ 0x80            ; ...OR'd in: AH:CX is the length (20.13.3)
                                  ; margin - a source read from exactly
                                  ; output - packed above its destination is
                                  ; never overtaken),
-                                 ; ES:0 = where they go and DI = 0 (the offset
-                                 ; bound is "no match may reach further back
-                                 ; than we have produced", which reads that way
-                                 ; only from zero - every caller hands over a
-                                 ; claim's base), CX = compressed bytes,
+                                 ; ES:DI = where they go, and ES:0 .. DI-1 a
+                                 ; PRESET DICTIONARY a match may copy from
+                                 ; (DI = 0: none, every caller but one; the
+                                 ; offset bound is "no match reaches below
+                                 ; ES:0"; a FILTERED stream takes DI = 0; an
+                                 ; older kernel refuses DI != 0 - SPEC.md
+                                 ; 20.13.3, 20.12.7.7), CX = compressed bytes,
                                  ; BX:DX = the EXACT expected output length,
                                  ; 32 bits, AL = OSAPI_LZ_*.
                                  ; **AL | OSAPI_LZ_BIG** says AH is the
@@ -2676,7 +2678,18 @@ MEMP_DMAPOOL  equ 0x40           ; + MEMP_CONV, CX = a head (not 0): a DMA
                                  ; not own is refused too. UI task (a
                                  ; callback or a wake, locked or not - the
                                  ; file calls' own rule). SPEC.md 12.8.10.
-                                 ; Every register kept
+                                 ; Every register kept. DX bit 15 is not a
+                                 ; byte: OSAPI_FS_FEED, below
+OSAPI_FS_FEED   equ 8000h        ; OR'd into OSAPI_FS_OP's DX at the begin
+                                 ; (SPEC.md 12.8.12, not kern_small): YOU may
+                                 ; FEED the bar between your transfers - your
+                                 ; OSAPI_FS_PROG counts there too, inside your
+                                 ; gfx-lock hold - and every OSAPI_DECOMP you
+                                 ; make reports its SOURCE bytes into it, so
+                                 ; declare the packed bytes you will decode in
+                                 ; DX:CX beside the bytes you will read. An
+                                 ; older kernel reads the bit as 2GB more:
+                                 ; the bar stands, nothing breaks
 
 %define OSAPI_VOL_CHECK     OS88_DOOR           ; CHECK, REPAIR OR DEFRAGMENT
                                  ; the FAT volume you stand on (SPEC.md
@@ -5773,14 +5786,29 @@ OS88_BSS_SIZE equ 0
                                                 ; Bracket-only, exclusive task
                                                 ; only, and only in a GRAPHICS
                                                 ; mode that has more than one
-                                                ; page - Mode X (3) and
-                                                ; Hercules (2). Everything else
+                                                ; page - Mode X (3), mode 0Dh
+                                                ; (FSXM_VGA0D: 8 on a VGA, 2
+                                                ; on an EGA) and Hercules (2).
+                                                ; PAGE n IS AT BYTE OFFSET
+                                                ; n x FSI_STRIDE x FSI_H of
+                                                ; each plane (19,200 in Mode
+                                                ; X, 8,000 in 0Dh), never the
+                                                ; BIOS's 2000h. Everything else
                                                 ; refuses, including the text
                                                 ; modes, whose pages are the
                                                 ; BIOS's 4KB convention rather
                                                 ; than this table's stride x
                                                 ; height. Preserves every
-                                                ; register (SPEC.md 53.10)
+                                                ; register (SPEC.md 53.10).
+                                                ; AL | FSXP_NOW: select the
+                                                ; page and RETURN, no wait
+                                                ; (53.10.1) - a Hercules
+                                                ; shows it at once; a CRTC
+                                                ; start address shows at the
+                                                ; NEXT retrace, so the page
+                                                ; left is still on the glass
+                                                ; until then: do not draw on
+                                                ; it before one has passed
 %define OSAPI_FSX_SURF      KERNEL_SEG:0x0172   ; THE RECT YOUR BRACKET OWNS
                                                 ; (SPEC.md 53.7.1). No inputs;
                                                 ; out CF=0 with AX = x, BX =
@@ -6892,6 +6920,32 @@ WHEEL_STEPS equ 3                ; LINES of text one wheel notch scrolls
                                  ;
                                  ; Identical to OSAPI_VIDEO on a one-display
                                  ; machine, so there is nothing to test first.
+                                 ;
+                                 ; CF = 1: DH is 1, but your frame ALSO
+                                 ; reaches a colour display (a straddle,
+                                 ; SPEC.md 39.16.4.4). Draw colour if you
+                                 ; can: the kernel reduces the mono half to
+                                 ; black, white and the dither. OPT-IN - DL,
+                                 ; DH and the size are still the restrictive
+                                 ; display's, and a planar blit is refused at
+                                 ; the seam. CF = 0 everywhere else, on every
+                                 ; one-display machine included. Needs a
+                                 ; kernel from this build on.
+
+; OS88_WM_DISPLAY - OSAPI_WM_DISPLAY with that CF folded into DH: a window
+; reaching a colour display reads DH = 4, everything else is the cell's own
+; (DL keeps the restrictive display's KIND, so metrics picked on it stay
+; right; SPEC.md 39.16.4.4). FOR A FACE THAT SURVIVES THE REDUCTION: black,
+; white and one dither on the mono half, so colour TEXT on a colour ground
+; (a console's attributes, a story's @set_colour) can go invisible there and
+; keeps the plain call. A planar blit is refused on the mono half as well as
+; the seam, so handle its CF. Four bytes; flags are not an output
+%macro OS88_WM_DISPLAY 0
+    call OSAPI_WM_DISPLAY
+    jnc %%k
+    mov dh, 4
+%%k:
+%endmacro
 ;
 ; -----------------------------------------------------------------------------
 ; THE DOS HANDOFF's record - OSAPI_DRV_SUSPEND with AL = 2 (SPEC.md 96.40)
@@ -7070,6 +7124,17 @@ FSXF_KEEPWORKER equ 1           ; OSAPI_FSX_RUN CX bit 0: your worker stays
                                 ; the held lock, but a parked feeder is a
                                 ; starved ring (SPEC.md 53.2).
 
+; --- OSAPI_FSX_PAGE's flag and OSAPI_FSX_CAPS's (SPEC.md 53.10.1, 53.10.2) ---
+FSXP_NOW    equ 80h             ; OSAPI_FSX_PAGE AL bit 7: select, no retrace
+                                ; wait. CF=0 means SELECTED, not yet latched
+                                ; on a CRTC (Mode X, mode 0Dh)
+FSXC_PAGE1  equ 8000h           ; OSAPI_FSX_CAPS AX bit 15: this display's
+                                ; Hercules graphics mode will flip to page 1
+                                ; (no colour card beside it decodes B8000h) -
+                                ; asked before the bracket, so the door can
+                                ; pick a renderer. Not a mode id: mask it off
+                                ; before counting modes
+
 ; --- OSAPI_FSX_WAIT's clock (SPEC.md 53.5/53.5.1) ---------------------------
 FSXW_TICK   equ 0               ; the next [ticks] change - 18.2 Hz, hlt
 FSXW_VSYNC  equ 1               ; vertical retrace - and it SPINS on the status
@@ -7093,7 +7158,9 @@ FSXM_TEXT40 equ 1               ; 40x25 text        VGA CGA
 FSXM_CGA320 equ 2               ; 320x200x4         VGA CGA
 FSXM_CGA640 equ 3               ; 640x200x2         VGA CGA
 FSXM_HERC   equ 4               ; 720x348 mono           HERC
-FSXM_VGA0D  equ 5               ; 320x200x16 planar VGA
+FSXM_VGA0D  equ 5               ; 320x200x16 planar VGA EGA (53.4: an EGA has
+                                ; NO DAC and 2 pages - test DL = VID_VGA beside
+                                ; the bit before programming 3C8h or the CRTC)
 FSXM_VGA13  equ 6               ; 320x200x256       VGA
 FSXM_VGA12  equ 7               ; 640x480x16        VGA
 FSXM_MODEX  equ 8               ; 320x240x256, 3 pages, planar addressing VGA

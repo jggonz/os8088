@@ -205,7 +205,7 @@ CORE_MAX    equ 17184            ; +512 for SPEC.md 96.7.2's stack swap and
                                 ; original's close (dos_fh_heir, ~90): 241
                                 ; bytes against 6, 17,179 used
 %else                           ; **kern_mega's core is 67 bytes longer**:
-CORE_MAX    equ 17840            ; SPEC.md 96.15.4's extended-to-extended
+CORE_MAX    equ 17856            ; SPEC.md 96.15.4's extended-to-extended
 %endif                          ; move (dos_xms_move's `.bothx`), 15,409 used.
                                 ; +80, kept a multiple of 16, and paid ONLY by
                                 ; kern_mega's DOS.O88 - both of its hosts
@@ -258,6 +258,10 @@ CORE_MAX    equ 17840            ; SPEC.md 96.15.4's extended-to-extended
                                 ; +240 for 96.11.13's AH=45h/46h, as on
                                 ; kern_big's arm (241 bytes against 2 of
                                 ; slack with DOS_PMGATE): 17,839 used
+                                ; +16 for SPEC.md 96.7.5's BP saved round
+                                ; the ROM teletype (dos_tty's push/pop bp,
+                                ; FIELD-NOTES 74): 2 bytes against 1 of
+                                ; slack, kept a multiple of 16 - 17,841 used
 ; ...and the core's bss sits directly above its code, at the same offset in
 ; every host, which is what SPEC.md 96.44.2 requires of every `DBSS` cell.
 ; --- THE CORE'S BLOCK IS A BUDGET, NOT A SUM (SPEC.md 96.44.2) --------------

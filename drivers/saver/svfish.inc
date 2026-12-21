@@ -548,9 +548,6 @@ sv_fish_blit:
     ; option, every write below is into our own image, and nothing between
     ; here and the BLIT1 reads the kernel's segment through it - the one
     ; kernel call on the way, OSAPI_GFX_BLIT1_PEN, is a store through CS
-    push es
-    push ds
-    pop es
     push si                     ; THE SWIMMER, over the bitmap cursor below
 
     ; --- WHICH BITMAP: kind, heading, then the animation frame -------------
@@ -723,7 +720,6 @@ sv_fish_blit:
     mov bp, SV_BNST
     call sv_bnd_put             ; Hercules strip cut + pen + OSAPI_GFX_BLIT1
     pop si
-    pop es
     jc .norun
 
 .gone:

@@ -1,0 +1,21 @@
+# Regulus Run - MISSION 26 (BUILT, group UNION, id 42): THE SCALLYWAGS,
+# "SCAB WATCH" - a HUNT: a freelance hauler breaking the
+# Local's strike, two lanes on - fought, or talked into joining.
+# Talks: apps/regulus/art/encounters/union.txt (`# ---- m26-...`); records:
+# tools/rrenc.py MSNS4. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present". BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   H  MISSION  type HUNT, BOARD, SCALLYWAGS' stations, tiers 2-7, weight 10, limit 5,
+#               cross-system; offer MG26OFFER; V0 720
+#   S1 STEP     SHORT near 2, HOLD, the RIVAL's ship, KILL (24.6.1); MG26SCAB
+#   S2 STEP     DOCK here; MG26DROP
+#
+# ROUTE (24.4.1.1, forward only): near 2 (KILL) -> here DOCK (the Local's drop box): 2 systems
+#
+# OUTCOMES
+#   ASK HIM TO JOIN    SIGNED 112 [+64 at SCALLYWAGS 4]: step 2, no fight;
+#                      NOPE 144: the fight
+#   SHUT HIM DOWN      the fight (won: step 2; fled: FAILED)
+#   COLLECT THE FEE    the pay, SCALLYWAGS +1                                 (DONE)

@@ -256,7 +256,7 @@ def op_big_refusals():
     BIG, COMP, LAZY = P.OPF_BIG, P.OPF_COMP, P.OPF_LAZY
     cases = (
         ("OP_BIG with OP_ZERO", dict(flags=BIG | P.OPF_ZERO, zkb=1),
-         "OP_BIG with OP_ZERO, OP_XMS or OP_ZFILL"),
+         "OP_BIG with OP_ZERO, OP_XMS, OP_ZFILL or OP_ARENA"),
         ("a body past OP_BIGMAX", dict(flags=BIG, body=bytes(P.OP_BIGMAX + 1)),
          "past OP_BIGMAX"),
         ("a packed length at OP_BIGPK", dict(flags=BIG | COMP,
@@ -288,8 +288,48 @@ def op_big_refusals():
     eq(code, 0, "an EAGER OP_BIG row may pack to a low word of 0", err.strip())
 
 
+def part_alias():
+    """--part-alias (SPEC.md 20.12.17): a LAZY row whose payload equals an earlier lazy row's takes that row's
+    paragraphs - its off, len and zkb words the earlier row's, no bytes of its own; a CARVED row never shares;
+    and without the flag every row has bytes of its own.  Red: the same table laid with alias=False."""
+    import contextlib
+    import io
+    P = os88pkg
+    LAZY, COMP = P.OPF_LAZY, P.OPF_COMP
+    bodies = {"a": b"\x01" * 40, "b": b"\x02" * 40}
+
+    def lay(rows, names, alias):
+        out = bytearray(P.PARTS_HDR + P.PART_ROW * len(rows))
+        for i, f in enumerate(rows):
+            struct.pack_into("<BBHHH", out, P.PARTS_HDR + P.PART_ROW * i, P.PK_ASSET, f, 0, 0, 0)
+        saved = P.read_file
+        P.read_file = lambda path: bodies[path]
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                P.lay_out_parts(out, 0, len(rows), names, "lzb", (), False, alias=alias)
+        finally:
+            P.read_file = saved
+        rws = [struct.unpack_from("<BBHHH", out, P.PARTS_HDR + P.PART_ROW * i) for i in range(len(rows))]
+        return out, rws
+    rows = (0, LAZY | COMP, LAZY | COMP, LAZY, LAZY | COMP)
+    names = ["a", "a", "a", "a", "b"]
+    out, r = lay(rows, names, True)
+    _o, r0 = lay(rows, names, False)
+    eq((r[2][2:], r[2][1]), (r[1][2:], r[1][1]),
+       "--part-alias: a lazy row of an earlier lazy row's bytes and flags is that row's off, len and zkb "
+       "(SPEC.md 20.12.17)")
+    check(r[1][2] != r[0][2] and r[3][2] not in (r[1][2], r[0][2]) and r[4][2] != r[1][2],
+          "--part-alias shares only a LAZY row with a lazy row of the same flags and bytes",
+          "a carved row is one contiguous read, a plain row's bytes are not a packed row's, and another "
+          "payload is another part", got=[x[2] for x in r])
+    check(len({x[2] for x in r0}) == len(rows) and len(_o) > len(out),
+          "without --part-alias every row has bytes of its own (the red arm: the alias's paragraphs are back)",
+          "a package that did not ask must lay out as it always did", got=[x[2] for x in r0])
+
+
 def main():
     op_big_refusals()
+    part_alias()
     build = os.path.join(ROOT, "build")
     arts, apps, drvs, mods, drvs_cz = {}, 0, 0, 0, 0
     for f in sorted(os.listdir(build)):

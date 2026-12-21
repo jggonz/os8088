@@ -1193,7 +1193,99 @@ br_imgblits:
     js .deep
     or di, 0x4000                   ; walk an armed clip (SPEC.md 5.4.3.6)
     call OSAPI_GFX_BLITP
-    jmp .drawn
+    jnc .drawn
+; --- REFUSED (SPEC.md 71.34.18): a seam, or a 1bpp display under a window
+; the planar store was made for. The same planes go up as PACKED rows through
+; OSAPI_GFX_BLIT4, which the kernel cuts at a seam and reduces on the mono
+; half (39.4). A row at a time, at most 192 pixels a call, each transposed
+; into br_stylebuf (BR_MAXCOL = 96 bytes, idle outside br_paintstyled's own
+; row): Paint's pt_topacked transpose (42.13.1.2), looped rather than
+; unrolled for the bytes. DS = the store and ES = ours throughout - BLIT4 is
+; a plain cell, so the DS it is called with is nobody's business. In: ES:SI =
+; row 0's plane 0, DI = the plane step | 4000h, BP = a row's bytes, AX/BX =
+; x/y, CX = the width (a multiple of 8), DX = BR_CELL rows
+    push ds
+    push es
+    push ds
+    push es
+    pop ds                          ; DS = the store
+    pop es                          ; ES = ours
+    and di, 3FFFh                   ; the plane step without the clip bit
+    cld
+.p4row:
+    push si
+    push ax
+    push cx
+.p4ch:                              ; CX = the row's pixels left, SI = theirs
+    push dx
+    push cx
+    push ax
+    push bx
+    push di
+    push bp
+    cmp cx, 192
+    jbe .p4n
+    mov cx, 192                     ; 96 packed bytes at the most
+.p4n:
+    mov bp, cx
+    mov bx, di                      ; BX = the plane step
+    mov di, br_stylebuf
+.p4col:
+    mov cl, [si]                    ; plane 0
+    mov dh, [si+bx]                 ; plane 1
+    push si
+    add si, bx
+    add si, bx
+    mov dl, [si]                    ; plane 2
+    mov ah, [si+bx]                 ; plane 3
+    pop si
+    inc si                          ; (so SI ends on the next call's column)
+    mov ch, 4
+.p4b:
+    mov al, 1                       ; a sentinel: out into CF on the 8th roll
+.p4px:
+    shl ah, 1
+    rcl al, 1                       ; plane 3 is the colour's high bit
+    shl dl, 1
+    rcl al, 1
+    shl dh, 1
+    rcl al, 1
+    shl cl, 1
+    rcl al, 1
+    jnc .p4px                       ; two pixels a byte, the LEFT one high
+    stosb
+    dec ch
+    jnz .p4b
+    sub bp, 8
+    jnz .p4col
+    mov cx, di
+    sub cx, br_stylebuf
+    shl cx, 1                       ; CX = this call's pixels
+    pop bp
+    pop di
+    pop bx
+    pop ax
+    push si
+    mov si, br_stylebuf
+    mov dx, 1
+    call OSAPI_GFX_BLIT4            ; ES:SI = the packed row
+    pop si
+    add ax, cx                      ; the next call's x
+    pop dx
+    sub dx, cx                      ; pixels left after it
+    mov cx, dx
+    pop dx
+    jnz .p4ch
+    pop cx
+    pop ax
+    pop si
+    add si, bp                      ; the next row
+    inc bx
+    dec dx
+    jnz .p4row
+    pop es
+    pop ds
+    jmp short .drawok               ; drawn (a BLIT4 refusal draws nothing)
 ; --- a depth copy's slice at the display's depth (SPEC.md 120.24): ES:SI = its
 ; first row, BP = a row's bytes, AX/BX = x/y, CX = the width in pixels, eight
 ; rows, in strips of 48 pixels: each is composed through the copy's palette
@@ -1262,6 +1354,7 @@ br_imgblits:
     call OSAPI_GFX_BLIT1
 .drawn:
     jc .next                        ; refused: the box is drawn as 4.1 drew it
+.drawok:
     mov bx, [br_irec]
     mov byte [br_rimg+bx+5], 1
     mov byte [br_idrew], 1

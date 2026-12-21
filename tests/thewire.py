@@ -1209,9 +1209,9 @@ def main():
 
     m = Qemu()
     mo = Mouse()
-    # THE IMAGE'S SIZE, out of the header (+8), and not the .bin's: the
-    # assembled file carries the cold module after the image (SPEC.md 92.17),
-    # and the bss starts where the IMAGE ends
+    # THE IMAGE'S SIZE, out of the header (+8), which is where the bss starts
+    # (the .bin carried a cold module after the image until SPEC.md 92.17.1's
+    # size pass, so the header is still the one to trust)
     img = u16(open(os88build.at("build/thewire.bin"), "rb").read(10), 8)
 
     def shot(tag):
@@ -1230,6 +1230,9 @@ def main():
         # EVERY WAIT BELOW IS ON THE GUEST'S CLOCK (tests/os88qemu.py) - the
         # BIOS tick count - and on the bss byte the next line reads wherever
         # there is one. The budgets are what the host loops allowed idle.
+        # (the kernel up first: [desk_svc_seg] read mid-boot can be
+        # leftover bytes - wireshort, 2026-12-20)
+        os88qemu.kernel_up(m, S, secs=120)
         os88qemu.acted(m, lambda: u16(m.read(S("desk_svc_seg"), 2)) != 0,
                        secs=30, what="[desk_svc_seg]", poll=0.5)
         seg = u16(m.read(S("desk_svc_seg"), 2))

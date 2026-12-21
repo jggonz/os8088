@@ -807,6 +807,7 @@ vb_target:
     mov bx, [vb_win]
     call fsxw_pick                  ; AX = the mode's bit, DL = the kind,
     jc .o                           ; CH = the display
+    call vb_noega
     mov [vb_capm], ax
     mov [vb_vid], dl
     mov [vb_fsdisp], ch
@@ -834,8 +835,20 @@ vb_door:
 .lo:                                ; too the bracket copies it: its room
     mov bx, [vb_win]
     call OSAPI_FSX_CAPS             ; AX = modes, DL = VID_*
+    call vb_noega
     mov [vb_capm], ax
     mov [vb_vid], dl
+    ret
+
+; vb_noega - AN EGA'S 0Dh IS NOT OURS (SPEC.md 53.4): a VGA4 bundle's palette
+; is the DAC's (1012h, its .dac records' 3C8h/3C9h) and an EGA has none, so
+; its 0Dh bit goes and the bundle is refused as it was before the kernel
+; offered an EGA the mode. in: AX = modes, DL = VID_*. out: AX
+vb_noega:
+    cmp dl, VID_EGA
+    jne .k
+    and al, ~(1 << FSXM_VGA0D) & 0xFF
+.k:
     ret
 
 ; vb_low - kern_mega in protected mode: OUR REGION, which OS88_HIGH put

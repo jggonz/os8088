@@ -1,0 +1,114 @@
+# Regulus Run - WORKED MISSION 5 (PROPOSED, NOT BUILT, NOT SHIPPED):
+# THE ORG, "PREFERRED CUSTOMER" - given by an ENCOUNTER (not a board),
+# delivered into a RIVAL's station, with a FAILURE PATH and a DOUBLE-CROSS.
+# See m1-gorse-spare-pump.txt's head for the conventions.
+#
+# THE RECORDS (one set: the giving encounter, then the mission):
+#   E  ARRIVE   an ordinary pool encounter (23.3), at once; classes SUN,
+#               PLANET, NEBULA; THE ORG's nodes and their neighbours (facs
+#               ORG | MERIDIAN); ship HOLD, THE ORG; talk MG5PITCH. Its
+#               talk GIVES the set's mission 1 (`mission 1`)
+#   H  MISSION  type CHAIN, givers none (a talk's alone), tiers 1-7, limit 5
+#               lanes, cross-system; name "PREFERRED CUSTOMER"; offer -
+#               (the encounter's talk is the offer); V0 500 (the promised
+#               pay), V1 300 (the clerk's price)
+#   S1 STEP     DOCK at a MERIDIAN station (WHERE faction MERIDIAN: the
+#               nearest node they hold, its first station); talk MG5CUSTOMS
+#   S2 STEP     ARRIVE, ANY, at once; WHERE here (the step's own node: the
+#               next place you arrive at in that system); classes every
+#               place but a station; ship HOLD, THE ORG; flag GONE; talk
+#               MG5COLLECT; V0 150 (the "fee")
+#
+# OUTCOMES (the place's chance, 128/256, decides what the package is)
+#   a POINTS CARD: delivered; at S2 pay the 150 fee -> a GOVERNOR (the
+#     loot-only utility, its first non-loot source), ORG +1      (DONE)
+#   ...or refuse the fee -> the collector fights; gone -> DONE, nothing paid
+#   a TRACKER: turn it in -> 200 CR from the GUILD, MER +2, ORG -2 (FAILED)
+#   ...or bribe the clerk 300 -> S2 as above                     (on)
+#   ...or dump it -> FAILED, ORG -1
+#   eject / 5 lanes pass -> CANCELLED / LAPSED
+
+talk MG5PITCH
+
+node PITCH
+who pilot
+text {NAME}, THE ORG. CONGRATULATIONS! YOU ARE A PREFERRED CUSTOMER.
+text NOBODY ELSE WAS NEAR.
+para
+text CARRY ONE LOYALTY PACKAGE TO A MERIDIAN STATION: {0} CR ON
+text DELIVERY, PLUS POINTS.
+choice SIGN ME UP : canmsn 1; room MCARGO 1; mission 1; give MCARGO 1 -> SIGNED
+choice WHAT'S IN IT? -> WHAT
+choice NO THANKS : leave -> END
+
+node WHAT
+who pilot
+text LOYALTY. COMPRESSED. THE GUILD WILL LOVE IT. DO NOT LET THEM SCAN
+text IT, THEY WILL LOVE IT TOO MUCH.
+choice SIGN ME UP : canmsn 1; room MCARGO 1; mission 1; give MCARGO 1 -> SIGNED
+choice NO THANKS : leave -> END
+
+node SIGNED
+who pilot
+text WELCOME ABOARD! YOUR NEAREST MERIDIAN STATION IS AT {PLACE}. YOUR
+text POINTS WILL BE CREDITED IN THE ORDER IN WHICH THEY EXPIRE.
+choice CLOSE CHANNEL : leave -> END
+
+talk MG5CUSTOMS
+
+node SCAN
+who station
+text {NAME}, MERIDIAN GUILD. A PACKAGE FROM THE ORG. THE GUILD FORESAW
+text IT. THE GUILD WILL NOW SCAN IT, AS IT FORESAW.
+choice WAIT FOR THE SCAN : branch 128 CARD -> TRACKER
+
+node CARD
+who station
+text A LOYALTY CARD. FOUR THOUSAND OF THEM, ALL EXPIRED. HARMLESS. THE
+text GUILD ACCEPTS IT, AND WILL BILL THE ORG FOR THE DISPOSAL.
+choice HAND IT OVER : need MCARGO 1; mstep 2 -> GONE
+choice DUMP IT AND GO : mstep fail; rep ORG -1 -> END
+
+node TRACKER
+who station
+text A TRACKING BEACON KEYED TO OUR VAULT. HOW... THOUGHTFUL. YOU MAY
+text TURN IT IN, WITH THE GUILD'S THANKS, OR WE MAY NOT HAVE SEEN IT.
+choice TURN IT IN : need MCARGO 1; mstep fail; givecr 200; rep MERIDIAN 2; rep ORG -2 -> THANKS
+choice YOU SAW NOTHING, {1} : ifcr $1; has MCARGO 1; takecr $1; take MCARGO 1; mstep 2 -> GONE
+choice DUMP IT AND GO : mstep fail; rep ORG -1 -> END
+
+node THANKS
+who station
+text RECEIVED. THE GUILD THANKS YOU AND HAS OPENED A FILE ON THE ORG.
+text IT WAS ALREADY OPEN. IT IS NOW THICKER.
+choice REQUEST DOCKING : dock -> END
+
+node GONE
+who station
+text PACKAGE ACCEPTED. HAVE A PROSPEROUS DAY. THE GUILD WILL.
+choice REQUEST DOCKING : dock -> END
+
+talk MG5COLLECT
+
+node HAIL
+who pilot
+text {NAME}, THE ORG, ACCOUNTS. YOUR DELIVERY IS CONFIRMED! YOUR PAY HAS
+text BEEN CREDITED AS POINTS. YOUR POINTS HAVE EXPIRED.
+para
+text TO RENEW YOUR MEMBERSHIP, A FEE OF {0} CREDITS IS DUE. NOW.
+choice PAY THE FEE : ifcr $0; room GOVERNOR 1; takecr $0; mstep done; give GOVERNOR 1; rep ORG 1 -> GOLD
+choice WHERE'S MY PAY? -> PAY
+choice NO : fight -> END
+
+node PAY
+who pilot
+text IT EXPIRED. EVERYTHING EXPIRES. THAT IS WHAT MAKES IT PRECIOUS. THE
+text FEE, OR WE CANCEL YOU. WE MEAN THE OTHER KIND OF CANCEL.
+choice PAY THE FEE : ifcr $0; room GOVERNOR 1; takecr $0; mstep done; give GOVERNOR 1; rep ORG 1 -> GOLD
+choice NO : fight -> END
+
+node GOLD
+who pilot
+text WELCOME TO GOLD TIER! GOLD TIER INCLUDES A POWER GOVERNOR, FITTED
+text TO NOTHING, IN YOUR HOLD. ENJOY YOUR NEW LIFESTYLE.
+choice CLOSE CHANNEL : leave -> END

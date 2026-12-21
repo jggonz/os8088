@@ -1,0 +1,23 @@
+# Regulus Run - MISSION 59 (BUILT, group CHECKPOINT, id 57): THE FEDS,
+# "THE MANIFEST" - an IN-SYSTEM HUNT, GIVEN by a
+# patrol (MG59PITCH): a smuggler with a false manifest.
+# Talks: apps/regulus/art/encounters/checkpoint.txt (`# ---- m59-...`); records:
+# tools/rrenc.py MSNS5B. See m1-gorse-spare-pump.txt's head for the
+# conventions. The owner (2026-12-11): "generally positive, with negatives
+# either rolled for at a low rate or not present"; a good number IN-SYSTEM;
+# jump fuel a reward. BALANCE IS NOT SET.
+#
+# THE RECORDS:
+#   G  ENCOUNTER MG59PITCH, ARRIVE at a GATE/SUN, HOLD FEDS cutter, FEDS' nodes,
+#               tiers 1-7, weight 4; V0 600 (the pay, for the pitch's {0})
+#   H  MISSION  type HUNT, GIVEN (`mission 1`), tiers 1-7, in-system; V0 600
+#   S1 STEP     SHORT here, KILL, HOLD SCALLYWAGS runner; MG59RUNNER
+#   S2 STEP     DOCK here; MG59DESK
+#
+# ROUTE (24.4.1.1, forward only): here (KILL) -> here DOCK: 1 system
+#
+# OUTCOMES
+#   S1 SHOW THE WARRANT   YIELDS 144 [+48 at FEDS 4]: step 2 / DRAWS 112: the fight
+#   S1 EN GARDE           the fight (KILL: won, step 2; fled, FAILED - 24.6.1)
+#   S2 CLAIM THE BOUNTY   the pay, FEDS +1                                  (DONE)
+#   no negative (the fight is the mission's own, and the warrant may avoid it)
