@@ -1099,9 +1099,9 @@
   "sources": [
    "apps/regulus"
   ],
-  "stamped": "cb652b045",
-  "strings": "5ea5c0a963fc2eaf",
-  "why": "a run is won at the star REGULUS after the pilot's END MISSION (REGULUS-SPEC 25.8), not at KEYSTONE, a waypoint: the opening paragraph corrected; the pilot-met notice (23.18.8) is below the page's detail; Starting names the REGULUS folder of the everything disks (the soak round's)"
+  "stamped": "cd4a97717",
+  "strings": "38aa8eb09057b30d",
+  "why": "PR #509 review fixes checked against the page: DELETE FAILED text, a slot that could not be read retried on Enter instead of offering NEW RUN over it, purchase-write failures shown, kern_mega F9 and composer-door fixes, the breach mask and the klaxon gate - all below the page's level of detail; the slots, files and keys it describes are unchanged"
  },
  "RLAPPLY_O88": {
   "sources": [
