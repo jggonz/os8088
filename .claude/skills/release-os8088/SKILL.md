@@ -394,6 +394,8 @@ make 2basicdisk boratypedisk          # 2basic*.img, boratype*.img -- 2BASIC
                                       # and Borat Teaches Typing
 make xmastreedisk                     # xmastree*.img -- Christmas Tree
                                       # Decorator, eight disks, PROGRAMS/XMASTREE
+make printworksdisk robochesdisk      # printwrk*.img, roboches*.img
+make doomhdd                          # doomhdd.img, PROGRAMS/DOOM; needs clang
 make apple2rom && make apple2disk     # apple2*.img -- apple2rom fetches the
                                       # ROM once; `make clean` spares it
 tools/setup-duke3d.sh --grp           # the pinned chocolate_duke3D and the

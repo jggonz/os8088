@@ -643,8 +643,9 @@ ITEMS = [
     ("progs", "Regulus Run", True,
      "A space combat game: fly a ship from system to system, fight, trade "
      "at the stations and salvage what is left, with a cockpit drawn for "
-     "CGA, Hercules and VGA. The disk carries the game alone; it saves to "
-     "SYSTEM\\APPDATA on the system disk. It is on the live media too.",
+     "CGA, EGA, Hercules and VGA. It needs 640KB of memory. The disk "
+     "carries the game alone; it saves to SYSTEM\\APPDATA on the system "
+     "disk. It is on the live media too.",
      [("regulus.img", "1.44MB", ""), ("regulus120.img", "1.2MB", ""),
       ("regulus720.img", "720KB", ""), ("regulus360.img", "360KB", "")]),
     ("progs", "Video Battle", False,

@@ -715,9 +715,9 @@
   "sources": [
    "apps/install"
   ],
-  "stamped": "f13a7fb53",
-  "strings": "5199a263f011b733",
-  "why": "Release 20261218: OS88VER.TXT stamped; installer prompts, manual and archive inventory checked against #490-#496 (Duke3D one-program disks only, no new Setup source or driver)"
+  "stamped": "0b8205f66",
+  "strings": "a01ac0ee747ec314",
+  "why": "Release 20261220: checked the prompts, driver page and disk inventory against #498-#509. Regulus Run's disk and the Amstrad mouse driver text are already in Setup's catalogs; nothing in the Install manual changed."
  },
  "INTRO_MID": {
   "sources": [],
