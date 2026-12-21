@@ -1,9 +1,9 @@
 # Volt Rally
 
 Volt Rally is a top-down combat racing game. Four cars race three laps of a
-circuit, and every car carries five rockets a lap. Pass the gates in order,
-stay on the road, and use the striped ramps to fly over the traffic. Win a
-race and the next circuit opens.
+circuit, and you have five rockets a lap to fire at the other three. Pass the
+gates in order, stay on the road, and use the striped ramps to fly over the
+traffic. After a race, whatever your place, Enter moves on to the next circuit.
 
 The game comes in four editions, one for each kind of display. This page is
 the manual for all four:

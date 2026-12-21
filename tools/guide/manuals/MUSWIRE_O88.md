@@ -12,7 +12,7 @@ read a web page.
 ## Getting Music Wire
 
 Music Wire is not on the os8088 disks. Get it from [[THEWIRE.O88]]: it is
-under **Media**. The Wire can run it straight from the network, or save
+under **Music**. The Wire can run it straight from the network, or save
 it to a disk, from where you double-click **MUSWIRE.O88** to start it. When
 The Wire saves it, it can also put a shortcut on the desktop.
 

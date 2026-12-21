@@ -59,6 +59,9 @@ save_bank:
     pop es
     mov ax,bank_moved
     call OSAPI_MEM_MOVABLE
+    clc                         ; a refusal is no failure: the claim is made
+                                ; and stays put (kern_small moves nothing, and
+                                ; kern_mega refuses a claim above 1MB)
 .done:
     ret
 %endif
