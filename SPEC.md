@@ -117970,7 +117970,12 @@ So a consumer that programs the DAC or retimes the CRTC tests `fsx_caps`'s
 `DL = VID_VGA` beside the bit, as VBATTLE, EXCITEBIKE and isoTron always
 did; RealDMG, the Video Player and Lemmings, which read the bit alone,
 mask it off on `VID_EGA` and keep the four-colour path they had there
-until each grows an EGA palette of its own. The exit (§53.6) is
+until each grows an EGA palette of its own. **A copy built before this
+answer does not**: a RealDMG or Video Player built against an earlier
+kernel reads the bit alone and retimes an EGA as a VGA on this one. That
+is accepted without a `PKG_FMT` bump (the owner, 2026-12-20) because a
+release rebuilds every package; the case left is an apps disk older than
+its system disk. The exit (§53.6) is
 `vid_setmode`'s EGA arm — `int 10h AX=0010h`, which reprograms the whole
 CRTC, the start address with it, and puts the default palette back — so
 nothing a 0Dh bracket did to an EGA outlives it.
@@ -118627,7 +118632,11 @@ row and `vid_dual_ok`'s "no pair here", the predicate the refusal reads; on
 kern_small, whose `fsx_page` has no such refusal, the Hercules row carries
 the bit itself. The bit is not a mode id - `fsx_mode` reads ids below 9
 only - and a consumer that counts modes masks it off first; none in this
-tree counts. The cost: **12 bytes of `.text`** on kern_big, kern_emu and
+tree counts. A C consumer holds the mask in an `int`, where the bit makes it
+negative: it masks `OS88_FSXC_PAGE1` (`apps/cc/os88.h`) off and never tests
+`caps > 0`. Lemmings built before this answer did, and refuses a lone
+Hercules on this kernel - accepted without a `PKG_FMT` bump on §53.4's
+terms. The cost: **12 bytes of `.text`** on kern_big, kern_emu and
 kern_mega (the Hercules row's test, `vid_dual_ok`, the `or`), **none** on
 kern_small (its Hercules row is `0x8011`). So the two together: kern_big
 `.text` 39,727 -> 39,748 (+21) and `.vga` +2, `KERN_SIZE` 95,232 unchanged

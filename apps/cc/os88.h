@@ -1024,6 +1024,11 @@ int os88_fsx_wait(int kind);                     /* ...and it is the PRESENT
 #define OS88_FSXM_VGA13  6                       /* 320x200x256 VGA */
 #define OS88_FSXM_VGA12  7
 #define OS88_FSXM_MODEX  8
+#define OS88_FSXC_PAGE1  0x8000                  /* NOT an id: a Hercules whose
+                                                  * page 1 will flip (53.10.2).
+                                                  * An int mask with it is
+                                                  * NEGATIVE - mask it off,
+                                                  * never test `caps > 0` */
 
 #define OS88_FSXF_KEEPWORKER 1                   /* os88_fsx_run() flags */
 #define OS88_FSXF_FASTTICK   2
