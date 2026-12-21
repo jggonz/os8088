@@ -536,13 +536,16 @@ def generate():
     L.append('%if MR_BSS & 1')
     L.append('%assign MR_BSS MR_BSS + 1')
     L.append('%endif')
-    for label, vals, step, what in SMOOTH():
+    L.append('; (MRT_FMONLY, Music Wire: SPEC.md 147.12 - the FM tables and no more)')
+    for label, vals, step, what in fm_guard(L, SMOOTH()):
         L.append('    MRBUF %-10s %4d    ; %s' % (label + ',', len(vals) * step, what))
     L.append('')
+    L.append('%ifndef MRT_FMONLY')
     L.append("; the General MIDI names, NUL-terminated, in program order (mr_gmname walks)")
     L.append('mrt_gmname:')
     for i, n in enumerate(GM_NAMES):
         L.append("    db '%s', 0%s" % (n.replace("'", "''"), '' if i % 8 else '            ; %d' % i))
+    L.append('%endif')
     L.append('')
     L.append('; the FM bank, mod 20h 40h 60h 80h E0h, car the same, C0h, transpose;')
     L.append('; and the FM kit, keys %d..%d, the same eleven bytes then the note struck.' % (DRUM_LO, DRUM_HI))
@@ -551,6 +554,7 @@ def generate():
     L.append('    MRBUF mrt_fmbank, %d' % (128 * 12))
     L.append('    MRBUF mrt_fmdrum, %d' % ((DRUM_HI - DRUM_LO + 1) * 12))
     L.append('')
+    L.append('%ifndef MRT_FMONLY')
     L += _rows('mrt_syn', syn_table(), 'db', 16, "the synth's voicing: duty | env << 2 | octave lift << 5")
     L.append('')
     L.append("; the synth's kit: kind, pitch or colour, decay step, level")
@@ -562,6 +566,7 @@ def generate():
     L.append('mrt_env:')
     for i, e in enumerate(ENV):
         L.append('    db %d, %d, %d, %d   ; class %d' % (e + (i,)))
+    L.append('%endif')
     L.append('')
     L.append('; the smooth tables, as mrt_unz reads them: per table its address,')
     L.append('; entries, first value, first step, the codes\' bias and 1 (bytes) or')
@@ -569,7 +574,7 @@ def generate():
     L.append('; by midirack.asm in the image\'s tail, which mrk_pring is laid over')
     L.append('%macro MRT_ZTAIL 0')
     L.append('mrt_z:')
-    for label, vals, step, what in SMOOTH():
+    for label, vals, step, what in fm_guard(L, SMOOTH()):
         v0, d0, bias, codes = zstream(vals, step)
         L.append('    dw %s, %d, 0x%04X' % (label, len(vals), v0))
         L.append('    db %d, %d, %d' % (d0, bias, step))
@@ -591,6 +596,18 @@ def generate():
     L.append('%endmacro')
     L.append('')
     return '\n'.join(L)
+
+
+def fm_guard(L, tables):
+    """Each of `tables`, a table only the synth or the wavetable reads inside
+    an %ifndef MRT_FMONLY."""
+    for t in tables:
+        only = t[0] in ('mrt_amp', 'mrt_pow')
+        if only:
+            L.append('%ifndef MRT_FMONLY')
+        yield t
+        if only:
+            L.append('%endif')
 
 
 def FM_RECS():
