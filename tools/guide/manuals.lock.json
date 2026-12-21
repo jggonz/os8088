@@ -1500,9 +1500,9 @@
   "sources": [
    "apps/volt"
   ],
-  "stamped": "02709a87a",
+  "stamped": "5560c2fbb",
   "strings": "ed17017d182a5c99",
-  "why": "rockets are the player's alone and Enter moves on whatever the place; read against apps/volt"
+  "why": "player-only rockets, Enter moves on whatever the place, and leaving VOLT before saving a circuit from The Wire (seen on the live site)"
  },
  "VOLTHERC_O88": {
   "sources": [

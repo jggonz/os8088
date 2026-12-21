@@ -115,4 +115,6 @@ longer songs.
   in white.
 - Music, sound, color and car settings last until you close the game.
 - In The Wire, put the game and its circuits on the same disk. They share
-  the `VOLT` folder.
+  the `VOLT` folder. After the first one the Save dialog opens inside that
+  folder: double-click `..` to leave it before you save the next, or the
+  circuit goes into a second `VOLT` folder and the game does not find it.
