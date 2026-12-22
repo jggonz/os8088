@@ -242,3 +242,23 @@ did not know:
   a palette once.
 - **A save-under on the glass would flash.** Lemmings had already learned to
   compose off the glass and copy once; the plan now does the same.
+
+### The first code: the table on the machine
+
+**Measured this day, on MartyPC's XT with a VGA** (a floor for a real card;
+see the report): `tests/ffprobe/ffp1.asm`,
+`docs/reports/FLIPPER-PROBE-P1-P3-2026-12-22.md`.
+
+![Event Horizon on the emulated XT, scrolled to line 264](floppy-flipper/probe/ffp1-line264.png)
+
+- **The first package put Event Horizon's art on the emulated machine and
+  scrolled it,** with the palette cycles running. It worked on its first run,
+  and the likeliest reason is that almost none of it was new: the mode is the
+  Video Player's, the upload is 1942's, the retrace wait is the VGA probe's.
+- **The one new routine was also the one that surprised:** rewriting a colour
+  costs 114 clocks unrolled, not the 65-100 estimated. About 49 colours fit a
+  blanking window, not 70. The palette wheel has to spread its cycles over
+  both of a frame's windows.
+- **The mode is exactly as predicted:** a refresh is 68,100 clocks.
+- **Loading the plain way is slow:** 17.7 seconds of guest time for 192KB off
+  a 360KB floppy.

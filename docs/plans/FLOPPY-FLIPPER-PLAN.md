@@ -521,10 +521,13 @@ pixels use that colour, where on the table they are, or whether they are on
 screen.** A gradient flowing through one bumper and a chase of stars across the
 whole table cost the same if they cycle the same number of colours.
 
-- About 100 clk a colour [estimate]. Writes go in vertical blanking, because
-  some cards sparkle when the DAC is written during display; blanking at 70 Hz
-  is about 1.5 ms, room for about 70 colours a refresh [estimate]. Probe P3
-  measures both.
+- **114 clk a colour by an unrolled writer, 165 by a loop** [measured: probe
+  P3, `docs/reports/FLIPPER-PROBE-P1-P3-2026-12-22.md`; a floor for the card].
+  Writes go in vertical blanking, because some cards sparkle when the DAC is
+  written during display. From the start of sync to the first displayed line
+  is about 5,600 clk, room for **about 49 colours** unrolled. A frame is two
+  refreshes, so about 98 a frame across both windows. The first estimate here
+  was 70 a refresh.
 - A **palette wheel** schedules them: each cycle has a step period, the build
   tool staggers the cycles, and it rejects a table whose worst frame exceeds
   the budget.
@@ -946,9 +949,9 @@ possibly put on the website later.
 
 | | question | how |
 |---|---|---|
-| P1 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | a mode set and a scrolling picture |
+| P1 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | **Yes on MartyPC** (2026-12-22: Event Horizon's art scrolled over its full travel, refresh 68,100 clk). 86Box not yet run |
 | P2 | does R5 move the picture on CGA and Hercules, and how does it look? | MartyPC first, then a field run |
-| P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | a counted loop; sparkle needs real cards |
+| P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). Sparkle needs real cards |
 | P4 | what do ball candidates A, B and C cost on each card, and how do they LOOK at speed? | cost by cycle count, look by frame strips |
 | P5 | what does a row stream and a ball box cost from a flat RAM image on CGA and Hercules? | Hercules ring wrap is covered by no existing test |
 | P6 | what does the display cost: full repaint, typical scene, which decoder - and, for a glass display, a scene changing under the ball in the flipper zone? | counted; this is what chooses the placement |
@@ -1004,7 +1007,8 @@ Settle here what a prototype would otherwise settle by accident.
 ### Phase B - probes
 
 - [ ] P1 to P10 (section 18), each a small throwaway package under `tests/`,
-  reported with its figures in a dated file under `docs/reports/`.
+  reported with its figures in a dated file under `docs/reports/`. P1 and P3
+  ran on MartyPC on 2026-12-22 (`tests/ffprobe/ffp1.asm`).
 - [ ] The decisions they make: fine scroll default, ball candidate, display
   decoder, refresh-rate ball or not.
 
