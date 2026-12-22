@@ -251,6 +251,15 @@ smoothness is *"consistent timing and amount of pixels"*, not few pixels.
 - **When the ball is held** (a capture, a lock, a scoop, the video mode), the
   camera may leave it and frame a display for the scene, and be back before
   the ball is released.
+  - **The owner's rule (2026-12-22):** if no display is in view when the ball
+    is held and a clip plays, the screen scrolls to the nearest display that
+    makes sense. It does not have to go to a framing's top or bottom: far
+    enough that the display is in view is enough. A display already in view
+    means no scroll.
+  - **A wormhole** holds the ball at one end and lets it out of the other,
+    so the display that makes sense is the one by the EXIT: the camera goes
+    there while the clip runs (the display's picture is the same on both
+    panels) and is there when the ball comes out.
 - Because a move is a constant amount per frame, the ball's on-screen motion
   stays even while the camera moves.
 
@@ -1274,6 +1283,16 @@ Multiball is not planned. Locked and reserve balls are static sprites.
     play the display shows the score and short messages, written a few rows a
     frame.
   - All seven clips are 27,689 bytes together, held in RAM.
+  - **A hold lasts as long as its clip (the owner, 2026-12-22).** The clips
+    were 2 to 3 s and the holds 1.5 s (the hole) and 0.7 s (a wormhole), so
+    only a lock's clips played to their end. The wormhole's clip is cut to
+    2.5 s and the wormhole holds the ball 2.5 s; the hole holds it for the
+    whole of the black hole's clip, 3.0 s. Both are the model's constants
+    (`WORM_HOLD`, `HOLE_HOLD`), so every card and the browser build agree.
+  - **The play clocks stop while the table holds the ball** (mode time, ball
+    save, skill shot). A hold three seconds long would otherwise take a
+    seventh of a 20-second mode each time the hole is shot. This follows
+    from the holds; it was not asked for by name.
 - **Video mode:** a mini-game played on the display while the ball is held.
   With no ball to draw it is nearly free.
 

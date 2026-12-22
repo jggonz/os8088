@@ -37,7 +37,7 @@ file here, this one included, so edit the script and not this page).
 
 | clip | frames | fps | seconds | raw bytes | changed dots, mean | worst | changed rows, mean | worst |
 |---|---|---|---|---|---|---|---|---|
-| `wormhole` | 36 | 12 | 3.00 | 55,296 | 15.4% | 25.8% | 22.9 | 24 |
+| `wormhole` | 30 | 12 | 2.50 | 46,080 | 15.8% | 25.8% | 23.1 | 24 |
 | `blackhol` | 36 | 12 | 3.00 | 55,296 | 7.2% | 11.3% | 15.9 | 22 |
 | `lock` | 26 | 12 | 2.17 | 39,936 | 4.3% | 10.4% | 9.3 | 19 |
 | `singular` | 30 | 12 | 2.50 | 46,080 | 8.6% | 30.3% | 14.8 | 24 |
@@ -45,7 +45,7 @@ file here, this one included, so edit the script and not this page).
 | `launch` | 24 | 12 | 2.00 | 36,864 | 2.0% | 4.7% | 3.3 | 10 |
 | `tilt` | 24 | 12 | 2.00 | 36,864 | 21.3% | 35.7% | 12.6 | 18 |
 
-All seven: 316,416 bytes raw, 79,104 packed at 2 bits a dot, 17.2 seconds.
+All seven: 307,200 bytes raw, 76,800 packed at 2 bits a dot, 16.7 seconds.
 
 ## Wormhole (`wormhole`)
 
@@ -53,13 +53,13 @@ All seven: 316,416 bytes raw, 79,104 packed at 2 bits a dot, 17.2 seconds.
 
 **Shows:** First person down the throat. Rings are born small at the vanishing point every third frame and grow by a fixed ratio, so each is a thin outline that moves faster the nearer it is; the vanishing point wanders, which bends the tube. The larger rings have five gaps that turn as the ring comes, for the twist. The last ring is the mouth: it opens with a flare, bright and thick, and a field of stars glitters inside it. As the mouth sweeps out past the edges the probe comes by from the lower left, large, and swings up and away to the right on a curve, shrinking as it goes, to rest as the nine-dot probe among the stars.
 
-- 36 frames at 12 a second: 3.00 seconds
-- 55,296 bytes raw (13,824 at 2 bits a dot); 8,284 dots written after frame 0
-- changed dots a frame: mean 15.4% (237 dots), worst 25.8% (397 dots, frame 30)
-- changed rows a frame: mean 22.9, worst 24 of 24
-- frame 0 lights 67 dots; the last frame holds 103
+- 30 frames at 12 a second: 2.50 seconds
+- 46,080 bytes raw (11,520 at 2 bits a dot); 7,053 dots written after frame 0
+- changed dots a frame: mean 15.8% (243 dots), worst 25.8% (397 dots, frame 24)
+- changed rows a frame: mean 23.1, worst 24 of 24
+- frame 0 lights 128 dots; the last frame holds 103
 
-**How it reads:** The tunnel reads well, and the owner approved it; frames 0 to 20 are unchanged from the first pass. The rings are levels 2 and 3 and survive either threshold, and the wandering vanishing point bends the tube. The emergence is the second pass: a flare along the tube as the mouth opens, thirty stars that each twinkle on their own clock (six of them open into crosses), and the probe coming by from the lower left at fifteen dots across and swinging up and away to the right, shrinking to the nine-dot probe, where it rests for the last four frames. On the sheet the curve and the shrinking read as depth. What the sheet cannot show: whether the probe's size steps (15, 13, 11, 9, two frames each) pop, and whether the twinkle is a glitter or a flicker. Monochrome: the same picture; the dimmest stars are single small dots.
+**How it reads:** Cut to 2.5 seconds on the owner's word (2026-12-22), the length the wormhole now holds the ball: the first six frames of the tunnel are gone and every frame kept is as it was, so the tunnel is 15 frames and the way out is untouched. The tunnel reads well, and the owner approved it. The rings are levels 2 and 3 and survive either threshold, and the wandering vanishing point bends the tube. The emergence is the second pass: a flare along the tube as the mouth opens, thirty stars that each twinkle on their own clock (six of them open into crosses), and the probe coming by from the lower left at fifteen dots across and swinging up and away to the right, shrinking to the nine-dot probe, where it rests for the last four frames. On the sheet the curve and the shrinking read as depth. What the sheet cannot show: whether the probe's size steps (15, 13, 11, 9, two frames each) pop, and whether the twinkle is a glitter or a flicker. Monochrome: the same picture; the dimmest stars are single small dots.
 
 ## Black hole (`blackhol`)
 

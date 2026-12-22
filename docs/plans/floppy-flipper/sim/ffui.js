@@ -144,6 +144,8 @@
     this.blurred = false;
     this.bvar = 0; this.lfsr = 0xACE1;
     this.flash = {};                             // lamp number -> the step it stops flashing
+    this.evAt = {};                              // a new game's clock starts again: no event of the last one
+    (this.props || []).forEach(function (p) { p.at = -9999; });   // is "just now" on it, and no prop is mid-pose
     this.queue = [];                             // messages waiting: {hud, a, b}
     this.message = null; this.messageEnd = 0;
     this.log = [];                               // the last few things that scored

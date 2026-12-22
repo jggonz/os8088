@@ -1,5 +1,5 @@
 Floppy Flipper, Event Horizon: checks on the host model (ffsim.py), 140 steps a second
-constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900, CAP0=230, CAP_K1=58, CAP_K2=141, CAP_R=1792, CAP_SCALE=0, CAP_U1=2048, CAP_V=1140, CREEP_V=52, DISK_R=10240, DRAG_SH=11, DROP_RESET=140, EJECT_VX=78, EJECT_VY=313, E_FLIP=90, E_KICK=128, E_RUBBER=166, E_WALL=115, FBOX=17408, FBOX_FIT=1, FBOX_PAD=5632, FLIP_REST=128, FOOT_V=256, FRIC_N=2, G=4, G_LANE=1, G_RAMP=4, HOLE_COOL=110, HOLE_HOLD=210, KB_VX=33, KB_VY=1390, KICK_MIN=52, K_W=402, MODE_T=2800, MOON_V=730, NUDGE=147, NUDGE_COOL=40, ORBIT_WIN=520, PL_K=4, PL_MAX=140, PL_REST=1024, PL_V0=940, PUSH_MAX=20, PUSH_SH=7, RAMP_AX=2, RAMP_VMIN=104, RATE=140, REST_V=33, SAVE_T=1400, SERVE_T=100, SKILL_T=700, SKIN=24, SLING_MIN=300, SLING_V=700, SPIN_DECAY=6, SPIN_UNIT=13312, SUB_V=1930, SWING=[162, 162, 205], TILT_ADD=420, TILT_MAX=1000, VMAX=1568, WCAP_K=17, WCAP_MIN=4, WELL_G=1, WELL_G_IN=3, WORM_COOL=140, WORM_HOLD=100, WORM_R=2304, WORM_V=522, W_DN=7, W_SOFT=1, W_UP=26
+constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900, CAP0=230, CAP_K1=58, CAP_K2=141, CAP_R=1792, CAP_SCALE=0, CAP_U1=2048, CAP_V=1140, CREEP_V=52, DISK_R=10240, DRAG_SH=11, DROP_RESET=140, EJECT_VX=78, EJECT_VY=313, E_FLIP=90, E_KICK=128, E_RUBBER=166, E_WALL=115, FBOX=17408, FBOX_FIT=1, FBOX_PAD=5632, FLIP_REST=128, FOOT_V=256, FRIC_N=2, G=4, G_LANE=1, G_RAMP=4, HOLE_COOL=110, HOLE_HOLD=420, KB_VX=33, KB_VY=1390, KICK_MIN=52, K_W=402, MODE_T=2800, MOON_V=730, NUDGE=147, NUDGE_COOL=40, ORBIT_WIN=520, PL_K=4, PL_MAX=140, PL_REST=1024, PL_V0=940, PUSH_MAX=20, PUSH_SH=7, RAMP_AX=2, RAMP_VMIN=104, RATE=140, REST_V=33, SAVE_T=1400, SERVE_T=100, SKILL_T=700, SKIN=24, SLING_MIN=300, SLING_V=700, SPIN_DECAY=6, SPIN_UNIT=13312, SUB_V=1930, SWING=[162, 162, 205], TILT_ADD=420, TILT_MAX=1000, VMAX=1568, WCAP_K=17, WCAP_MIN=4, WELL_G=1, WELL_G_IN=3, WORM_COOL=140, WORM_HOLD=350, WORM_R=2304, WORM_V=522, W_DN=7, W_SOFT=1, W_UP=26
 
 (a) wrote check-a-plunges.png
 (a) wrote check-a-drops.png
@@ -108,63 +108,63 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
       HORIZON               22.7% of flips; makeable in 2 of 5 situations; widest timing window 93/0/121/0/0 ms (median 0 ms)
       ramp entered           1.7% of flips; makeable in 1 of 5 situations; widest timing window 7/0/0/0/0 ms (median 0 ms)
 
-(b) autoplayer, 2 x 2 map: 40 games, 94 balls drained
-  ball time, seconds: median 65.9, mean 84.0, shortest 2.8, longest 297.1; under 5 s: 3%
-  score: median 129620, best 297160
+(b) autoplayer, 2 x 2 map: 40 games, 91 balls drained
+  ball time, seconds: median 67.7, mean 84.7, shortest 2.1, longest 292.7; under 5 s: 4%
+  score: median 118280, best 281400
   fastest axis speed seen: 6.11 units a step
-  STUCK 0   TUNNEL 0   ESCAPE 0   in 2806192 steps (334 minutes of play)
-  steps that fell back to where they began (pinched): 0; steps whose straight path cut a rounded corner: 7915, the longest chord 9.00 units
+  STUCK 0   TUNNEL 0   ESCAPE 0   in 2774428 steps (330 minutes of play)
+  steps that fell back to where they began (pinched): 0; steps whose straight path cut a rounded corner: 7569, the longest chord 9.00 units
   reached:
-    left orbit (lane entered)        36
+    left orbit (lane entered)        31
     right orbit (lane entered)       58
-    left orbit complete              34
-    right orbit complete             45
-    ramp entered                    827
-    ramp complete                   200
-    ramp rolled back                627
-    hole                            332
-    wormhole A                      150
-    wormhole B                      122
-    top lane 1                      185
-    top lane 2                      137
-    top lane 3                      106
-    bumper 1                        656
-    bumper 2                        563
-    bumper 3                        725
-    HORIZON H                       100
-    HORIZON O                        95
-    HORIZON R                       107
-    HORIZON I                       109
-    HORIZON Z                       107
-    HORIZON O2                      111
-    HORIZON N                       114
-    HORIZON complete                 85
-    stand-up 1                      171
-    stand-up 2                       96
-    stand-up 3                      224
-    stand-up 4                      216
-    sling L                         931
-    sling R                         940
-    spinner L spins                 744
+    left orbit complete              27
+    right orbit complete             46
+    ramp entered                    757
+    ramp complete                   191
+    ramp rolled back                565
+    hole                            315
+    wormhole A                      146
+    wormhole B                      116
+    top lane 1                      177
+    top lane 2                      134
+    top lane 3                       95
+    bumper 1                        642
+    bumper 2                        533
+    bumper 3                        694
+    HORIZON H                        93
+    HORIZON O                        86
+    HORIZON R                        97
+    HORIZON I                        98
+    HORIZON Z                        94
+    HORIZON O2                      104
+    HORIZON N                       107
+    HORIZON complete                 79
+    stand-up 1                      162
+    stand-up 2                       87
+    stand-up 3                      208
+    stand-up 4                      212
+    sling L                         858
+    sling R                         868
+    spinner L spins                 694
     spinner R spins                 419
-    moon                            700
+    moon                            663
     upper flipper feed               99
-    inlane L                        301
-    inlane R                        103
-    outlane L                        45
-    outlane R                        37
-    kickback                         27
-    lock                             74
-    mode start                       92
-    singularity                      10
-    drain                            94
-    ball saved                        6
+    inlane L                        286
+    inlane R                        106
+    outlane L                        43
+    outlane R                        32
+    kickback                         26
+    lock                             69
+    mode start                       88
+    singularity                       9
+    drain                            91
+    ball saved                        7
 
 (d) autoplayer, 4 x 4 map: 20 games, 1 balls drained
   ball time, seconds: median 2.0, mean 2.0, shortest 2.0, longest 2.0; under 5 s: 100%
-  score: median 135810, best 143530
+  score: median 100810, best 108530
   fastest axis speed seen: 6.12 units a step
-  STUCK 991   TUNNEL 0   ESCAPE 563   in 1680000 steps (200 minutes of play)
+  STUCK 989   TUNNEL 0   ESCAPE 563   in 1680000 steps (200 minutes of play)
   steps that fell back to where they began (pinched): 140459; steps whose straight path cut a rounded corner: 570, the longest chord 8.50 units
     game 2: stuck at step 2351, x 174.2 line 572.0
     game 2: stuck at step 3281, x 174.3 line 572.0
@@ -186,7 +186,7 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
     ramp entered                     19
     ramp complete                     3
     ramp rolled back                 16
-    hole                           1481
+    hole                           1097
     wormhole A                        7
     wormhole B                        0
     top lane 1                        1
@@ -225,7 +225,7 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
     ball saved                        1
   VERDICT on 4 x 4: NOT good enough for this table. Its lanes are 18 to 22 pixels wide for a 16-pixel ball, so the centre's channel is 2 to 6 pixels: under one 4-pixel cell, and lanes pinch shut or trap the ball
 
-(e) the same constants scaled to 120 steps a second (NOT tuned, a sanity run): 19 balls, median ball 34 s, STUCK 0 TUNNEL 0 ESCAPE 0
-(e) the same constants scaled to 100 steps a second (NOT tuned, a sanity run): 14 balls, median ball 45 s, STUCK 0 TUNNEL 0 ESCAPE 0
+(e) the same constants scaled to 120 steps a second (NOT tuned, a sanity run): 18 balls, median ball 36 s, STUCK 0 TUNNEL 0 ESCAPE 0
+(e) the same constants scaled to 100 steps a second (NOT tuned, a sanity run): 14 balls, median ball 46 s, STUCK 0 TUNNEL 0 ESCAPE 0
 
 ALL HARD CHECKS PASS

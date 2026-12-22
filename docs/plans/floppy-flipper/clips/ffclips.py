@@ -301,7 +301,8 @@ def wormhole():
     the mouth sweeps out past the edges the probe comes by from the lower
     left, large, and swings up and away to the right on a curve, shrinking
     as it goes, to rest as the nine-dot probe among the stars."""
-    N = 36
+    CUT = 6                     # the owner's 2.5 seconds: the first six frames of
+    N = 36                      # the 36 drawn are not kept (see the return)
     GROW = 1.26                 # ratio a frame
     AX = 1.7                    # the tube is wider than tall, like the panel
     BORN = [-6, -3, 0, 3, 6, 9, 12, 15, 18]
@@ -395,7 +396,7 @@ def wormhole():
             py = (1 - t) ** 2 * P0[1] + 2 * t * (1 - t) * P1[1] + t * t * P2[1]
             probe_at(c, px, py, PSIZE[min(f - PF0, len(PSIZE) - 1)])
         frames.append(c)
-    return frames
+    return frames[CUT:]         # 30 frames: the tunnel is 15 of them, the way out as it was
 
 
 @clip("blackhol", 12, "Black hole",
@@ -1044,8 +1045,11 @@ file here, this one included, so edit the script and not this page).
 """
 
 NOTES = {
-    "wormhole": "The tunnel reads well, and the owner approved it; frames 0 "
-                "to 20 are unchanged from the first pass. The rings are levels "
+    "wormhole": "Cut to 2.5 seconds on the owner's word (2026-12-22), the "
+                "length the wormhole now holds the ball: the first six frames "
+                "of the tunnel are gone and every frame kept is as it was, so "
+                "the tunnel is 15 frames and the way out is untouched. "
+                "The tunnel reads well, and the owner approved it. The rings are levels "
                 "2 and 3 and survive either threshold, and the wandering "
                 "vanishing point bends the tube. The emergence is the second "
                 "pass: a flare along the tube as the mouth opens, thirty stars "

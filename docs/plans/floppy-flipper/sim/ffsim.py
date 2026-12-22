@@ -222,9 +222,9 @@ def build_constants(rate=140):
         CAP_SCALE=0,               # 1: the stroke's cap is one scale (v * cap / m), not the loop of v -= v >> 3
         # the hole
         CAP_R=7 * 256, CAP_V=spd(1140), WELL_G=acc(1), WELL_G_IN=acc(3), DISK_R=40 * 256,
-        HOLE_HOLD=tim(210), HOLE_COOL=tim(110), EJECT_VX=spd(78), EJECT_VY=spd(313),
+        HOLE_HOLD=tim(420), HOLE_COOL=tim(110), EJECT_VX=spd(78), EJECT_VY=spd(313),
         # wormholes
-        WORM_R=9 * 256, WORM_HOLD=tim(100), WORM_COOL=tim(140), WORM_V=spd(522),
+        WORM_R=9 * 256, WORM_HOLD=tim(350), WORM_COOL=tim(140), WORM_V=spd(522),
         # the ramp
         RAMP_VMIN=spd(104),
         # the scoop at an orbit lane's foot: a falling ball is slowed to this
@@ -950,14 +950,15 @@ def rules(S, keys):
     K = S.K
     mul = 2 if S.mode == 1 else 1                         # Time Dilation doubles everything
     add = 0
-    if S.mode_t:
+    held = S.state == ST_HOLE or S.state == ST_WORM       # the play clocks stop while the table holds the ball
+    if S.mode_t and not held:
         S.mode_t -= 1
         if S.mode_t == 0:
             S.emit(EV_MODE_END, S.mode)
             S.mode = 0
-    if S.save_t:
+    if S.save_t and not held:
         S.save_t -= 1
-    if S.skill_t:
+    if S.skill_t and not held:
         S.skill_t -= 1
     if S.tilt_m:
         S.tilt_m -= 1

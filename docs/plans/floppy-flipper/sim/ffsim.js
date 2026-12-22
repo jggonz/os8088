@@ -718,15 +718,16 @@
     var K = S.K;
     var mul = S.mode === 1 ? 2 : 1;
     var add = 0, v;
-    if (S.mode_t) {
+    var held = S.state === ST_HOLE || S.state === ST_WORM;   // the play clocks stop while the table holds the ball
+    if (S.mode_t && !held) {
       S.mode_t -= 1;
       if (S.mode_t === 0) {
         S.emit(EV.MODE_END, S.mode);
         S.mode = 0;
       }
     }
-    if (S.save_t) S.save_t -= 1;
-    if (S.skill_t) S.skill_t -= 1;
+    if (S.save_t && !held) S.save_t -= 1;
+    if (S.skill_t && !held) S.skill_t -= 1;
     if (S.tilt_m) S.tilt_m -= 1;
     var press = keys & ~S.lastkeys;
     if (press & K_LEFT) S.lanes = ((S.lanes << 1) | (S.lanes >> 2)) & 7;

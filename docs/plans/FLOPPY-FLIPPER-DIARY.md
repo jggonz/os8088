@@ -650,3 +650,20 @@ against the picture with none wrong.
 - **The clips are longer than the moments they belong to.** The camera now
   moves to a display before a clip plays, and that showed the hole lets the
   ball go after a second and a half of a three-second clip.
+
+### A hold as long as its clip
+
+- **The owner's call:** the wormhole's clip is cut to 2.5 seconds and the
+  wormhole holds the ball that long; the black hole holds for its whole
+  clip. If no display is in view, the screen scrolls just far enough to
+  show the nearest one that makes sense.
+- **Cutting a clip without redrawing it.** The wormhole's ending was the
+  part the owner had sent back and then approved, so the six frames came
+  off the front of the tunnel and nothing kept was touched.
+- **A longer hold has a price nobody asked about.** Three seconds in the
+  hole is a seventh of a mode. The mode, ball-save and skill-shot clocks
+  now stop while the table holds the ball.
+- **A longer game found an old bug.** With the new holds the browser
+  build's check reached a second game for the first time, and every bumper
+  lamp stayed lit: event times from the last game were still being
+  compared with a clock that had started again.

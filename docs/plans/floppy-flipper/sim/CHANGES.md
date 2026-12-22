@@ -3,6 +3,35 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - the holds are their clips' length, and the play clocks stop in a hold (the engine must port the second)
+
+The owner's decision: a hold lasts as long as its clip.
+
+- **`HOLE_HOLD` is `tim(420)`** (3.0 s: 420, 360, 300 steps at 140, 120, 100
+  a second), was `tim(210)`. **`WORM_HOLD` is `tim(350)`** (2.5 s: 350, 300,
+  250 steps), was `tim(100)`. Constants only: an engine that reads them from
+  the table file follows.
+- **`rules` no longer counts `mode_t`, `save_t` or `skill_t` down on a step
+  whose state is `ST_HOLE` or `ST_WORM`** (the state as `rules` finds it,
+  after the step's physics). `tilt_m` still counts. **This is a change of
+  rule: an engine that ported `rules` before it will leave the trace** at
+  the first hold inside a mode, a ball save or a skill shot.
+- **The wormhole's clip is 30 frames (2.5 s), was 36**: `clips/ffclips.py`
+  drops the first six frames of the tunnel; every frame kept is as it was.
+  `blackhol` is 36 frames, 3.0 s, unchanged.
+- **`ffui.js restart()` clears `evAt` and every prop's `at`.** A new game's
+  step clock starts at 0, and an event time kept from the last game made
+  "N steps since the event" negative, so a bumper's lamp stayed lit and a
+  stand-up's dark until next struck. `web_check.js` reached a second game
+  for the first time with the longer holds and reported it (16,383 lamp
+  disagreements; 0 after). **An engine with a new-game key should look for
+  the same.**
+- Checked: `checks.py` ALL HARD CHECKS PASS (330 minutes of autoplay, stuck
+  0, tunnel 0, escape 0; the shot windows are as they were, the autoplay's
+  counts move because games run differently); `trace_check.js` identical
+  over 60,000 steps; `web_check.js` no exception, 0 lamp disagreements, 0
+  reversals.
+
 ## 2026-12-22 - `FBOX_FIT` is ON (both sides carry it)
 
 - **`FBOX_FIT` = 1** in `ffsim.py`'s constants, and so in the page and in the

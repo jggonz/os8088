@@ -61,6 +61,11 @@ times a second. The first row that applies is the objective.
 A mode ends at its time, or with the ball. The ramp can open the hole
 again during a mode; the next mode then replaces it.
 
+**While the table holds the ball** - 3.0 seconds in the hole, 2.5 in a
+wormhole, the length of each one's clip on the display - **the play clocks
+stop**: a mode's time, the ball save and the skill shot lose nothing to a
+hold.
+
 ## A ball, and the game
 
 - Three balls. **Ball save**: a ball that drains within 10 seconds of the
