@@ -232,8 +232,11 @@ Decided by the owner on 2026-12-22:
 
 - **The word is HORIZON,** on seven drop targets.
 - **Locks pay off as section 6.3 says.**
-- **Display placement is not chosen yet.** Both are prototyped; the choice
-  follows the measured cost of an in-table display.
+- **The displays are glass panels in the floor, 64x24 dots** (128 by 48
+  pixels), at x 88-216. Edge bands remain the fallback if a glass display
+  measures too dear.
+- **The ball is the probe,** with varied blur frames.
+- **A third flipper** on the right serves HORIZON.
 - **The art is to be decently complex.** The table is scrolled, so what the
   pixels are does not change the cost of a frame.
 

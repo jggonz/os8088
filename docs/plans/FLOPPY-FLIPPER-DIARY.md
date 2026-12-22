@@ -221,3 +221,24 @@ new animations. **Measured on the 8088:** nothing.
 - **A pole-patterned ball slides when its pole lies on the roll axis.** The
   game should start the pole tilted and tip it on a bounce.
 - **CGA's HORIZON letters are legible** as solid letters on solid cards.
+
+### Before the first line of code: what to port
+
+The owner signed off the paper stage - 64x24 displays, lighting every other
+line as the first lever if rows cost too much, the varied blur - and said to
+start coding, with one instruction: bring over the optimisations and lessons
+of past code, because what is rewritten has to be optimised again.
+
+So the first act was an inventory, not a source file:
+[FLOPPY-FLIPPER-REUSE.md](FLOPPY-FLIPPER-REUSE.md). Reading Bonanza and the
+other fast games routine by routine found four things the plan had wrong or
+did not know:
+
+- **The unchained 320x200 mode already exists,** in the Video Player. The
+  plan was going to unchain mode 13h, which nothing in the tree does.
+- **MartyPC cannot time a VGA.** It charges no ISA wait states and its own
+  documentation says so. VGA costs measured there are floors.
+- **Nobody has written palette animation here before.** Every package loads
+  a palette once.
+- **A save-under on the glass would flash.** Lemmings had already learned to
+  compose off the glass and copy once; the plan now does the same.

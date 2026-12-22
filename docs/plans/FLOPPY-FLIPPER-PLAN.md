@@ -16,6 +16,12 @@ marked:
 
 - **[measured]** - taken on MartyPC at 4.77 MHz by an earlier game, with its
   source named. None was taken for this game.
+- **VGA figures are floors.** MartyPC's VGA charges no ISA wait states and
+  its machine list calls the XT with a VGA "a correctness instrument, never a
+  timing one"; the field machines have no VGA. A VGA cost measured there is
+  the least it can be, and the VGA arm's speed on a real 4.77 MHz machine
+  stays a prediction until someone runs it on one. CGA and Hercules costs are
+  real.
 - **[estimate]** - arithmetic from those figures. The owner's standing
   observation applies: first estimates run generous, and a pinball table has
   more moving parts, packed closer, than anything Bonanza drew. Section 18
@@ -39,7 +45,8 @@ means copying from that branch, and every Bonanza reference below is to it.
 | EGA | gets an arm of its own, checked on 86Box |
 | camera | targets an area from where the ball is and where it is going; follows the ball only when it is moving fast enough. It never tracks the ball one-to-one |
 | ball | a recognisable pattern (a globe of Earth is the example), not repeating dots. Prototype the candidates and price them before choosing |
-| LED display | 64x32 dots, two per table, part of the table so it scrolls with it; a very small number of video clips per table. The two are never on screen together - the game cannot afford to draw both - and each is set into the table's art. WHERE: the owner prefers a glass panel in the floor that the ball rolls over - it feels part of the table and leaves more playfield - over a band at the table's edge. Glass is the working design; both are still prototyped, and the edge band is the fallback if a glass display measures too dear. A display may sit anywhere on the floor with its left edge on a multiple of 8 pixels, and may be less than 32 dots tall |
+| LED display | 64x32 dots, two per table, part of the table so it scrolls with it; a very small number of video clips per table. The two are never on screen together - the game cannot afford to draw both - and each is set into the table's art. WHERE: the owner prefers a glass panel in the floor that the ball rolls over - it feels part of the table and leaves more playfield - over a band at the table's edge. Glass is the working design; both are still prototyped, and the edge band is the fallback if a glass display measures too dear. A display may sit anywhere on the floor with its left edge on a multiple of 8 pixels. **Event Horizon's are 64x24 dots** (decided 2026-12-22). Lighting only every other line of a dot row also looks fine to the owner, as an art choice, and is the first thing to reach for if drawing rows costs too much |
+| reuse | port proven routines from past code, with their optimisations, rather than rewriting: what is rewritten has to be optimised again. A routine that performs much worse than expected was probably written differently from its ancestor |
 | the ball | Event Horizon's is the probe (section 7.4). Blur frames vary from frame to frame, so the blur looks alive |
 | locks | a table's goal may be to lock three balls and then release them one at a time; there is still one live ball |
 | art | decently complex: a table is scrolled, so what its pixels are does not change a frame's cost |
@@ -97,7 +104,28 @@ Leave:
 | a decoder that takes a surface segment and an origin | the Video Player's `vd_native`, `apps/video/vdec.inc` (SPEC.md 98.1.3) |
 | settings and scores in `SYSTEM\APPDATA` | `apps/os88data.inc` (SPEC.md 19.9.1); `apps/tank/tkhs.inc`, `apps/skies/csset.inc` |
 
-### 2.3 No kernel change
+### 2.3 Port, do not rewrite
+
+The owner's rule for the code: bring over as many optimisations and lessons
+from past code as make sense, because a routine that is rewritten has to be
+optimised again, and something that performs much worse than expected usually
+does so because it was written differently.
+
+- **Every hot routine names its ancestor**: the routine it was ported from,
+  the file, and the cost that ancestor measured. The inventory is
+  [FLOPPY-FLIPPER-REUSE.md](FLOPPY-FLIPPER-REUSE.md).
+- **A port keeps the ancestor's shape** - its loop structure, its register
+  use, its order against the beam - and changes only what this game's data
+  forces. The change is written down beside it.
+- **The ancestor's figure is the bar.** A ported routine that measures much
+  worse is a defect, and the first step is a diff against the ancestor, not a
+  redesign.
+- **Where nothing exists to port** (the palette wheel, the dot writer, the
+  point-against-map physics), the routine is written against the measured
+  primitives in PERFORMANCE.md and priced by a probe before a design leans on
+  it.
+
+### 2.4 No kernel change
 
 SPEC.md 53.7: *"Inside a foreign mode the video hardware is otherwise the
 app's: the 6845/CRTC, sequencer, graphics controller, attribute controller and
@@ -111,7 +139,7 @@ games that already scroll. Still forbidden: PIT channel 0, the sound ports, and
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| mode | 320x200, 256 colours, unchained (`FSXM_VGA13`, then unchained by the package) | `FSXM_CGA320`, 4 colours | `FSXM_HERC`, a centred 640-pixel field (section 4) |
+| mode | 320x200, 256 colours, unchained (`FSXM_MODEX`, then the 400-line timing written back, as the Video Player does) | `FSXM_CGA320`, 4 colours | `FSXM_HERC`, a centred 640-pixel field (section 4) |
 | refresh | 70 Hz | 60 Hz | 50 Hz |
 | paced frame (section 6) | 35 fps | 30 fps | 25 fps |
 | where the table lives | VRAM, whole | RAM; rows streamed into an 8KB-per-bank ring | RAM; rows streamed into the ring |
@@ -419,9 +447,15 @@ The study's second pass built that:
 
 ### 7.5 Drawing
 
-- **VGA:** save-under. Copy the ball's box to spare VRAM with the latches
-  before drawing; copy it back to erase. The disc's outline is the same in
-  every frame, so the draw is fixed runs per plane with no mask test.
+- **VGA:** compose off the glass, then copy once. The union of the ball's old
+  and new boxes is rebuilt in spare VRAM - table pixels by latch copy, then
+  the ball - and the finished rectangle is latch-copied onto the glass.
+  Nothing is drawn onto the glass outside that one copy, which is the rule
+  Lemmings arrived at (PERFORMANCE.md Set 161). The plan first had a
+  save-under; with a single visible copy of the table that is an erase
+  followed by a draw, and the gap between them shows. The disc's outline is
+  the same in every frame, so the ball's draw is fixed runs per plane with no
+  mask test.
 - **CGA and Hercules:** Bonanza's way. Refill the box in RAM from the table
   image, compose the ball, and write the box once. No read-back from VRAM.
 - **A prop changing under the ball** restores, commits the prop, saves and
@@ -607,9 +641,12 @@ Multiball is not planned. Locked and reserve balls are static sprites.
     chosen from mock-ups in the concept phase.
 - **A display may be shorter than 32 dots.** The owner's point: a glass
   display takes floor, and less height leaves more for mechanics and art.
-  The candidates are fewer rows (64x24 is 48 lines, 64x16 is 32) or dots one
-  line tall (64x32 in 32 lines, with wide dots and half the writes). The art
-  mocks each up; the choice is the owner's.
+  Five heights were mocked up, and **Event Horizon uses 64x24** (48 lines):
+  score, status line and bar still read as three rows.
+- **Every other line is a sanctioned saving.** Lighting one line of each
+  two-line dot row and leaving the other dark looks like an LED panel and
+  halves the rows written. The owner accepts it as an art choice, so it is
+  the first lever if the display's rows cost too much.
 - **A display may sit anywhere on the floor, on an 8-pixel boundary.** Eight,
   not four, because of the EGA arm: a planar byte there is 8 pixels, while
   VGA's address, CGA's byte and Hercules's byte are each 4 world pixels. On
@@ -1000,10 +1037,11 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
 
 ## 20. Open questions
 
-1. **Hercules height.** A centred 640-pixel field keeps circles round only if
-   it also uses about 312 of the 348 lines (section 4). Letterbox it, or use
-   all 348 lines and accept a table drawn 12% too tall?
-2. **Working titles:** Boot Sector, Fathom, Midway, Mainspring.
+1. **Working titles:** Boot Sector, Fathom, Midway, Mainspring.
+
+**Hercules height** is taken as about 312 of the 348 lines, so circles stay
+round (section 4). The owner was told and may still overturn it; the art
+already assumes it.
 
 Decided on 2026-12-22 and folded in above: EGA gets an arm; Hercules is a
 centred 640-pixel field; the two displays are never on screen together and
