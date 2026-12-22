@@ -235,6 +235,43 @@ ffe_v_init:
     inc di
     jmp short .cls
 .clsd:
+    ; [ffe_evc]: what an event's code can reach - 1 a prop it strikes, 2 a
+    ; lamp it flashes (ffe_sfxev walks those lists only for such a code)
+    mov bx, [ffe_drv]
+    add bx, FFJD_SIZE * FFJ_NFLIP
+    mov cx, [ffe_nspr]
+    sub cx, FFJ_NFLIP
+    jbe .evf
+.evp:
+    mov al, FFEV_MOON
+    cmp byte [bx + FFJD_KIND], FFJK_MOON
+    je .evp1
+    cmp byte [bx + FFJD_KIND], FFJK_EVENT
+    jne .evp2
+    mov al, [bx + FFJD_A]
+.evp1:
+    cmp al, FFEV_LAST
+    ja .evp2
+    xor ah, ah
+    mov di, ax
+    or byte [ffe_evc + di], 1
+.evp2:
+    add bx, FFJD_SIZE
+    loop .evp
+.evf:
+    mov bx, [ffe_l + FFL_FLIP]
+    add bx, FFJ_FL
+    mov cx, (FFJ_FLIP - FFJ_FL) / 4
+.evl:
+    mov al, [bx]
+    cmp al, FFEV_LAST
+    ja .evl1
+    xor ah, ah
+    mov di, ax
+    or byte [ffe_evc + di], 2
+.evl1:
+    add bx, 4
+    loop .evl
     call ffp_setup
     call ffp_reset
     call ffe_speed              ; (the ball's rate, by this machine's speed)
@@ -306,6 +343,7 @@ ffe_v_frame:
     mov byte [ffe_field], 0
 .field:
 ..@ffe_t_step:
+    mov byte [ffe_long], 0      ; (ffe_play says; the scripted path has none)
     test byte [ffe_set], FFS_PATH
     jz .real
     call ffe_path               ; the scripted path: place, pole and frame
@@ -326,6 +364,11 @@ ffe_v_frame:
     jnz ..@ffe_t_comp           ; (the scripted path shows the plate)
     cmp byte [ffe_field], 0     ; (once a frame: its clock is the frame's)
     jne ..@ffe_t_comp
+    cmp byte [ffe_long], 0      ; (a long image: the display's 3k of looking
+    je .disp                    ; for a line to write waits an image too -
+    test byte [ffe_k + FFK_FLAGS], FFKF_PRE ; where its rows go straight to
+    jnz ..@ffe_t_comp           ; the glass. On the ring cards the display is
+.disp:                          ; also what points at the one the view gains)
     call ffe_display
 ..@ffe_t_comp:
     mov ax, [ffe_bcx]
@@ -339,14 +382,18 @@ ffe_v_frame:
     FFE_VCALL FFV_BALLC
     mov [ffe_r], al
 ..@ffe_t_mid:
+    mov byte [ffe_kmid], 0
     test byte [ffe_set], FFS_RATE2
     jnz .present
     call ffe_passed             ; half refresh: is the first rise behind us?
     jc .present
+    mov byte [ffe_kmid], 1
     pushf                       ; no: wait for it, and its window is the
     mov al, [ffe_k + FFK_FLAGS] ; palette's
     and al, FFKF_CLI
     mov [ffe_cliw], al
+    mov ax, [ffe_kel]           ; (the Shifts sampled while it waits)
+    call ffe_kwait
     call ffe_vr
 ..@ffe_t_mrise:
     test byte [ffe_k + FFK_FLAGS], FFKF_PAL
@@ -379,6 +426,17 @@ ffe_v_frame:
     or al, 1
 .w:
     mov [ffe_cliw], al
+    test byte [ffe_set], FFS_RATE2 | FFS_PATH
+    jnz .w2                     ; (half refresh, the game: the Shifts sampled
+    cmp byte [ffe_wcn], 0       ; in the wait - unless the wheel has spent it,
+    jne .w2                     ; or ffe_passed's count says there is none)
+    mov ax, [ffe_kel]
+    cmp byte [ffe_kmid], 0
+    je .w1
+    mov ax, [ffe_k + FFK_REFP]  ; (after the first rise: a refresh has gone)
+.w1:
+    call ffe_kwait
+.w2:
     call ffe_vr
     mov ax, [ffe_vsubs]         ; the present's rise: ffe_passed's base
     mov [ffe_psubs], ax
@@ -404,6 +462,10 @@ ffe_v_frame:
     jz .nopal
     mov al, [ffe_field]
     xor ah, ah
+    cmp byte [ffe_long], 0      ; (a long image: the lamps' colours alone -
+    je .pal1                    ; the cycles step at the next window)
+    mov ah, 2
+.pal1:
     FFE_VCALL FFV_PAL
 .nopal:
     popf
@@ -535,6 +597,13 @@ FFW_BALL    equ 40              ; lines either side of the ball's the wheel
 ffe_props:
     mov byte [ffe_wcn], 0
     mov byte [ffe_btog], 0
+    cmp byte [ffe_long], 0      ; A LONG IMAGE (ffe_play) with the drop bank
+    je .nl                      ; as it was: nothing is looked at - the blink
+    mov ax, [ffs_drops]         ; and a struck prop's count are a step clock's
+    cmp ax, [ffe_pdrops]        ; and a walk's, and the next image finds them
+    jne .nl                     ; - and what is waiting still ages
+    jmp ffe_queue
+.nl:
     ; the blink, off the step clock
     mov ax, [ffs_t]
     mov dx, ax
@@ -850,7 +919,11 @@ ffe_due:
     push ax
     call ffe_inview
     pop ax
-    jnc .set
+    jnc .set2                   ; (OUT OF THE VIEW: told at once. ffe_inview
+                                ; has BX - this went to .set with the table's
+                                ; FFC_DESC in it for a sprite, so FFV_POSE was
+                                ; asked for sprite 11,000-odd and both
+                                ; modules wrote where that fell: FLIPPER-SPEC 26)
     mov bl, [ffe_pqn]
     cmp bl, FFW_MAXQ
     jae .set2
@@ -1994,7 +2067,9 @@ ffe_passed:
     sub ax, [ffe_pitl]
     mov dx, [ffe_subs]
     sbb dx, [ffe_psubs]
+    mov word [ffe_kel], 0FFFFh  ; (ffe_kwait's: over a tick, no reckoning)
     jnz .yes
+    mov [ffe_kel], ax
     mov dx, [ffe_k + FFK_REFP]
     add dx, FFE_BAND
     cmp ax, dx
@@ -2125,6 +2200,59 @@ ffe_vr:
     mov [ffe_vsubs], ax
     mov ax, [ffe_pitl]
     mov [ffe_vpit], ax
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_kwait - A WAIT'S FIRST PART, SPENT SAMPLING THE SHIFTS (FLIPPER-SPEC 27).
+; AX = the counts since the last present AS THE CALLER LAST READ THEM
+; (ffe_passed's own sample: this routine reads no clock before it knows there
+; is time, because 365 clocks at the door of a wait that is nearly over is a
+; missed retrace - every 1k clocks added to every frame was 0.1% more of them
+; late, measured). The rise this wait is for is the next whole refresh after
+; that; while the clock says it is more than FFE_KGUARD counts off, the spine
+; reads the key map (ffe_ksamp; a round with the clock's sample is about 400
+; counts). Inside the guard the spin is ffe_vr's own, tight and untouched.
+;
+; THE GUARD IS WIDE ON PURPOSE: a round that runs into the blank - a timer
+; tick's handler inside it - is waited out by ffe_vr as "a retrace already
+; begun", a whole refresh lost. And the target never moves on: the first
+; build's did, and sampled through the rise it was waiting for.
+; Clobbers AX, BX, DX
+; -----------------------------------------------------------------------------
+FFE_KGUARD  equ 3072            ; PIT counts (2.6 ms)
+ffe_kwait:
+    mov dx, [ffe_k + FFK_REFP]
+    mov bx, dx
+.m:
+    cmp ax, dx
+    jb .got
+    add dx, bx
+    jnc .m
+.r:
+    ret
+.got:
+    mov bx, dx                  ; BX = the rise this wait is for
+    sub dx, ax
+    cmp dx, 2 * FFE_KGUARD      ; (stale by the wheel and the flip: twice the
+    jbe .r                      ; guard, or no round is begun)
+.l:
+    call ffe_ksamp
+    call ffe_wnow
+    jc .r
+    mov dx, bx
+    sub dx, ax                  ; DX = counts to it
+    jbe .r                      ; (at it, or past: no more)
+    cmp dx, FFE_KGUARD
+    ja .l
+    ret
+
+; ffe_ksamp - the spine's key sampler (FFL_KCB): the Shifts held NOW are
+; remembered for the next frame's keys. Keeps every register
+ffe_ksamp:
+    push bx
+    mov bx, [ffe_l + FFL_SDS]
+    call far [ffe_l + FFL_KCB]
+    pop bx
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2295,7 +2423,18 @@ ffe_sfxev:
     mov [ffe_mus + 1], ch
 .u3:
     mov ax, [ffs_ev + si]       ; ...and the props it strikes (FFJ_DRV): AH =
-    mov bx, [ffe_drv]           ; the code, AL = its argument
+    cmp ah, FFEV_LAST           ; the code, AL = its argument. WHAT A CODE CAN
+    ja .u4                      ; REACH is [ffe_evc] (FFE_INIT's walk of the
+    mov bl, ah                  ; same records): a code no prop is struck by
+    xor bh, bh                  ; and no lamp flashes for walks neither list -
+    mov cl, [ffe_evc + bx]      ; a flipper's strike is four events an image,
+    test cl, 1                  ; and each walked sixty props (FLIPPER-SPEC 24)
+    jnz .u4
+    test cl, 2
+    jnz .fl
+    jmp .n3
+.u4:
+    mov bx, [ffe_drv]
     add bx, FFJD_SIZE * FFJ_NFLIP
     mov di, FFJ_NFLIP
 .pr:
@@ -2747,6 +2886,26 @@ ffe_play:
     pop cx
     loop .s
 .place:
+    ; A LONG IMAGE (FLIPPER-SPEC 24): its steps ended more than a refresh
+    ; after the last present (half a refresh, with an image a refresh) -
+    ; three or four strikes. What can wait an image waits: the pole's turn
+    ; (below), the palette's cycles (FFE_FRAME)
+    mov byte [ffe_long], 0
+    call ffe_wnow               ; AX = counts since the last present
+    jc .lng
+    mov dx, [ffe_k + FFK_REFP]
+    test byte [ffe_set], FFS_RATE2
+    jz .l1
+    shr dx, 1
+.l1:
+    cmp ax, dx
+    jbe .nl
+.lng:
+    inc byte [ffe_long]
+    jmp short .nk
+.nl:
+    call ffe_ksamp              ; (an image that is not long: the Shifts are
+.nk:                            ; sampled here, 1.3k clocks - FLIPPER-SPEC 27)
     xor al, al
     cmp word [ffs_state], FFST_PLAY
     je .vis
@@ -2772,23 +2931,78 @@ ffe_play:
     jz .still
     cmp byte [ffe_hide], 0
     jne .still
-    mov [ffe_dx], ax
-    mov [ffe_dy], dx
-    call ffp_dir64              ; its direction, 64ths of a turn
-    mov bx, ax
-    add al, 4                   ; (and the nearest of the 8 blur directions)
-    mov cl, 3
-    shr al, cl
+    call ffe_trav               ; BX = its direction, AX = its length
+    mov [ffe_spd], al
+    mov cx, ax
+    mov al, bl                  ; (the nearest of the 8 blur directions)
+    add al, 4
+    shr al, 1
+    shr al, 1
+    shr al, 1
     and al, 7
     mov [ffe_bdir], al
+    cmp byte [ffe_long], 0      ; A LONG IMAGE: the pole's turn (twelve
+    je .turn                    ; multiplies, 4k clocks) waits, and the next
+    mov byte [ffe_rpend], 1     ; image turns it by the travel of both
+    jmp ffe_pick
+.turn:
+    mov ax, cx
+    cmp byte [ffe_rpend], 0
+    je .t1
+    mov ax, [ffs_x + 1]         ; (the travel since the pole last turned)
+    sub ax, [ffe_rox]
+    mov dx, [ffs_y + 1]
+    sub dx, [ffe_roy]
+    call ffe_trav
+.t1:
     shl bx, 1
     add bx, [ffe_l + FFL_TRIG]
-    mov ax, [bx + FFG_NORMX]
-    mov [ffe_rtx], ax
-    mov ax, [bx + FFG_NORMY]
-    mov [ffe_rty], ax
-    mov ax, [ffe_dx]            ; its length, the model's measure: the
-    or ax, ax                   ; greater + 3/8 of the lesser
+    mov cx, [bx + FFG_NORMX]
+    mov [ffe_rtx], cx
+    mov cx, [bx + FFG_NORMY]
+    mov [ffe_rty], cx
+    mov bx, 163                 ; the turn: distance / radius 8, in 1024ths of
+    mul bx                      ; a turn = units x 1024 / (2 pi x 8) = x 20.4
+    mov cl, 3
+    shr ax, cl
+    and ax, 1023
+    mov bx, ax
+    shl bx, 1
+    add bx, [ffe_l + FFL_TRIG]
+    mov cx, [bx + FFG_SIN]
+    mov [ffe_rs], cx
+    add ax, 256
+    and ax, 1023
+    mov bx, ax
+    shl bx, 1
+    add bx, [ffe_l + FFL_TRIG]
+    mov cx, [bx + FFG_SIN]
+    mov [ffe_rc], cx
+    call ffe_roll
+    call .rolled
+    jmp ffe_pick
+.still:
+    mov byte [ffe_spd], 0
+    call .rolled
+    jmp ffe_pick
+.rolled:                        ; the pole is as the ball's place has it
+    mov byte [ffe_rpend], 0
+    mov ax, [ffs_x + 1]
+    mov [ffe_rox], ax
+    mov ax, [ffs_y + 1]
+    mov [ffe_roy], ax
+    ret
+
+; ffe_trav - AX, DX = a travel in whole units: BX = its direction, 64ths of
+; a turn; AX = its length by the model's measure (the greater + 3/8 of the
+; lesser), 60 at most (a cut: a serve, a wormhole). Clobbers CX, DX
+ffe_trav:
+    mov [ffe_dx], ax
+    mov [ffe_dy], dx
+    call ffp_dir64
+    push ax
+    mov ax, [ffe_dx]
+    or ax, ax
     jns .ax
     neg ax
 .ax:
@@ -2809,31 +3023,10 @@ ffe_play:
     add ax, dx                  ; AX = units travelled
     cmp ax, 60
     jbe .sp
-    mov ax, 60                  ; (a cut: a serve, a wormhole)
+    mov ax, 60
 .sp:
-    mov [ffe_spd], al
-    mov bx, 163                 ; the turn: distance / radius 8, in 1024ths of
-    mul bx                      ; a turn = units x 1024 / (2 pi x 8) = x 20.4
-    mov cl, 3
-    shr ax, cl
-    and ax, 1023
-    mov bx, ax
-    shl bx, 1
-    add bx, [ffe_l + FFL_TRIG]
-    mov cx, [bx + FFG_SIN]
-    mov [ffe_rs], cx
-    add ax, 256
-    and ax, 1023
-    mov bx, ax
-    shl bx, 1
-    add bx, [ffe_l + FFL_TRIG]
-    mov cx, [bx + FFG_SIN]
-    mov [ffe_rc], cx
-    call ffe_roll
-    jmp ffe_pick
-.still:
-    mov byte [ffe_spd], 0
-    jmp ffe_pick
+    pop bx
+    ret
 
 %ifdef FF_TEST
 ; -----------------------------------------------------------------------------
@@ -3336,6 +3529,8 @@ ffp_csn:    dw 0, 0, 0
 ffp_cnx:    dw 0, 0, 0
 ffp_cny:    dw 0, 0, 0
 ffp_fany:   dw 0, 0             ; the lines any flipper's box covers
+ffp_fbox:   times 12 dw 0       ; each box from its pivot: x lo, hi, y lo, hi
+ffp_wcl:    dw 0, 0, 0          ; a capped stroke's rate (ffp_flipper_cap)
 ffp_fband:  times 12 dw 0       ; each box: lines lo, hi, columns lo, hi
 ffp_ftab:   dw ffo + FFO_FLIP, ffo + FFO_FLIP + FFF_SIZE, ffo + FFO_FLIP + 2 * FFF_SIZE
 ffp_r160:                       ; row x 160, the collision map's row address
@@ -3361,6 +3556,12 @@ ffe_rc:     dw 0
 ffe_rs:     dw 0
 ffe_in:     db 0
 ffe_hide:   db 0
+ffe_long:   db 0                ; a long image (ffe_play)
+ffe_kmid:   db 0                ; the frame waited for its first rise
+ffe_kel:    dw 0                ; ffe_passed's count, for ffe_kwait
+ffe_rpend:  db 0                ; the pole's turn is owed
+ffe_rox:    dw 0                ; where the ball was when the pole last turned
+ffe_roy:    dw 0
 ffe_bdir:   db 0
 ffe_tgo:    db 0                        ; (the test build's: 1 run a batch, 2
 ffe_tn:     dw 0                        ; a new game first; steps in a batch;
@@ -3409,6 +3610,7 @@ ffe_oln:    db 0
             align 2
 ffe_qw:     dw 0
 ffe_wlate:  dw 0                ; walks put off
+ffe_evc:    times FFEV_LAST + 1 db 0 ; what an event's code reaches (ffe_sfxev)
 ffe_lspr:   times FFJ_NLAMP db 0FFh ; each lamp's sprite
 ffe_litp:   times FFJ_NLAMP db 0FFh ; ...and its answer at the last walk
 ffe_wcost:  times FFJ_MAXSPR dw 0 ; a sprite's whole commit, PIT counts

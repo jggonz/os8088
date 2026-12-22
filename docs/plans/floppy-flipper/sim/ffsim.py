@@ -217,7 +217,7 @@ def build_constants(rate=140):
         K_W=402,                   # 2 pi / 1024 in 0.16: angle units a step -> radians a step
         FBOX=68 * 256,             # a flipper's test box, either side of its pivot
         # CHEAPER-STRIKE SWITCHES, BOTH OFF (0 = the model as ported; see sim/STEP-COST.md, section 3)
-        FBOX_FIT=0,                # 1: a flipper's box is its own swept shape plus FBOX_PAD, not FBOX
+        FBOX_FIT=1,                # 1: a flipper's box is its own swept shape plus FBOX_PAD, not FBOX
         FBOX_PAD=22 * 256,         #    ball 8 + the flipper's half-thickness 7 + a step's travel 7
         CAP_SCALE=0,               # 1: the stroke's cap is one scale (v * cap / m), not the loop of v -= v >> 3
         # the hole

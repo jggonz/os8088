@@ -605,3 +605,28 @@ against the picture with none wrong.
   frames, and the engine dropped every override. The build now stops if a
   record and the engine's rule differ.
 - **Pause** works on all three cards and silences the sound without a click.
+
+### The frame a flipper makes
+
+- **The expensive frame was mostly bookkeeping.** A flipper strike raises an
+  event on every step it lasts, and each event walked all sixty props and
+  the lamp flashes looking for something to do. That was a quarter of the
+  frame, and none of it was physics. A small table built at load says which
+  events can reach anything.
+- **Result:** VGA misses 5 or 6 frames in 768 where it missed 10 or 11. It
+  is under the 1% line, but only just, on an emulator that flatters VGA.
+- **A cheaper test that changes nothing.** The model had a tighter box for
+  "is the ball near this flipper" waiting behind a switch. The engine ported
+  it, the two matched over 60,000 steps on each card, the model's whole
+  check file came out the same, and the switch went on.
+- **Looking for one bug found another.** The search for a wrong column on
+  the screen turned up a pose being set for sprite number 11,123. The
+  column itself never came back, on the new build or the old one, so it is
+  still unexplained.
+- **Shift without the kernel.** The game may not change the kernel, and
+  Shift types nothing, so the spine now looks at the key map while the
+  engine waits for the retrace. A 12 ms tap is seen 59 times in 60. A tap
+  that falls wholly inside a strike's frame is still lost.
+- **Flicker could not be measured here.** The instrument counts pixels that
+  change and change back, and on this table the display and the lamps do
+  that all the time by design.

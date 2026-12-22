@@ -621,6 +621,56 @@ are the contract and the full tables.
   about once in 150 images is suspected to be the check pairing the wrong
   frames, and that is not proven.
 
+### 6.2.7 Measured: the worst frame, and what a late frame shows
+
+The seventh engine milestone (2026-12-22). FLIPPER-SPEC sections 24 to 27
+are the contract and the full tables. Every figure is MartyPC's; the VGA's
+are floors.
+
+- **A flipper strike's frame carried 27k to 37k clocks that were not the
+  model.** Every event walked sixty props and the lamp flashes, and a strike
+  raises an event a step. An event's code now says what it can reach. With
+  five smaller cuts, a struck step fell from 22.9k to 21.1k on VGA and from
+  23.2k to 21.5k on CGA. No result changed: the step trace matched over
+  30,000 steps a card on all three cards after the last change.
+- **Frames missed, half refresh, everything on, of 768**: VGA 5 or 6 (0.65%
+  to 0.78%, was 1.3%), CGA 5, Hercules 5 to 7. **VGA is under 1% by a third
+  of a point at most**, and one or two late frames a run can be the test
+  build's own. What is still late on VGA is four struck steps in one frame
+  (71k to 81k) with a 28k compose and a 13k to 18k write, in a 136k frame.
+- **The tighter flipper test box is on** (the model's `FBOX_FIT`). Engine
+  and model matched over 60,000 steps a card with it on, and a full run of
+  the model's checks moved no figure. It saves about 0.4k clocks every step
+  (CGA 4,683 to 4,466, VGA 5,037 to 4,610) and 0.4k to 0.9k on a struck
+  step. It does not reduce the late frames, because in those the ball is in
+  the struck flipper's box either way.
+- **A real bug found while looking for the wrong images**: a sprite that
+  came due while out of view had its pose set with a clobbered index, which
+  wrote past both modules' arrays on every card. Fixed.
+- **The 68-pixel wrong column at every refresh is not explained.** It did
+  not recur in 1,918 VGA images on the new build, nor in 1,199 on the old
+  one, so nothing ties it to the bug above. The palette is written only
+  right after the retrace begins, with interrupts off.
+- **A late frame at every refresh** showed the ball's box a refresh stale.
+  The ball's copies now go first when they are above every due sprite.
+  Played check: 0 wrong on all three cards at half refresh; the last
+  every-refresh run was also 0, an earlier one had 1 on Hercules.
+- **Shift taps**: the spine samples the key map in the engine's waits. Of
+  60 taps, 41 to 44 are seen at 4 ms (was 8), 59 or 60 at 12 ms (was 20 to
+  29), 60 at 30 ms and longer. A strike's whole frame is still blind (28 ms
+  on VGA), and there is no wait sampling at every refresh.
+- **One feel constant changed for speed**: the Hercules camera's fastest
+  chase is 32 lines an image, not 36. The hardest flip climbs 30. This is
+  the owner's to judge on the glass.
+- **Not measured**: flicker by `m.flicker()`, which cannot tell the game's
+  own animation from a fault here. Nothing has run on kern_mega, and the new
+  far call from the engine into the spine is untried on selectors.
+- **For more margin, none built**: the ball's planes stored as a stream (a
+  table-format change, about 10k of every compose), flipper poses stored by
+  their own columns (8k to 10k of a strike's write), a face-normal table
+  (0.7k a struck step for 4KB), or the model's "one strike a frame", which
+  changes the feel and would need the shots tuned again.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half

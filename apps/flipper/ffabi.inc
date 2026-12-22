@@ -81,7 +81,8 @@ FFV_BALLC   equ 4               ; AX = the centre's x (world pixels), DX = its
                                 ; ball's box off the glass. -> AL = FFR_*
 FFV_BALLW   equ 5               ; the composed box, onto the glass, once
 FFV_PAL     equ 6               ; AL = the field (0: the frame's tick), AH = 1
-                                ; to hold: palette steps that are due
+                                ; to hold, 2 to hold the cycles alone (a
+                                ; long image): palette steps that are due
 FFV_DONE    equ 7               ; before the mode goes: registers home
 FFV_POSE    equ 8               ; AX = a flipper, DX = the pose it is to be
                                 ; shown in (FLIPPER-SPEC 13): before FFV_ROWS
@@ -193,8 +194,13 @@ FFL_TEXT    equ 44              ; ...FFC_SCENES: the display's words (FFW_*)
 FFL_CLIPS   equ 46              ; the display's clip blob: its segment...
 FFL_CLIPO   equ 48              ; ...and its offset there (0FFFFh: none)
 FFL_MUS     equ 50              ; offset in the engine's segment: FFC_MUSIC
-FFL_VVERB   equ 52              ; FFV_NVERB word offsets of the video verbs
-FFL_SIZE    equ 52 + 2 * FFV_NVERB
+FFL_KCB     equ 52              ; THE SPINE'S KEY SAMPLER (FLIPPER-SPEC 27): a
+FFL_SCS     equ 54              ; far proc, its offset and its code segment
+FFL_SDS     equ 56              ; (adjacent: one far pointer), entered with BX
+                                ; = the spine's data segment. It keeps every
+                                ; register; the engine calls it from its waits
+FFL_VVERB   equ 58              ; FFV_NVERB word offsets of the video verbs
+FFL_SIZE    equ 58 + 2 * FFV_NVERB
 
 ; --- settings (FLIPPER-SPEC 8.3) ------------------------------------------------
 FFS_RATE2   equ 1               ; the ball drawn every refresh (else half)
@@ -414,9 +420,10 @@ FFQ_%1 equ FFQ_N
     FFQ PL_MAX, PL_V0, PL_K, PL_REST, KB_VY, KB_VX
     FFQ NUDGE, NUDGE_COOL, TILT_ADD, TILT_MAX, SERVE_T, BONUS_T, BONUS_MIN
     FFQ DROP_RESET, SAVE_T, MODE_T, SKILL_T, ORBIT_WIN
-    ; the model's cheaper-strike switches (sim/CHANGES.md, seventh pass): both
-    ; 0, and the engine is the model with both 0 - tools/fftable.py refuses a
-    ; table built with either on until ffphys.inc carries it
+    ; the model's cheaper-strike switches (sim/CHANGES.md, seventh pass).
+    ; FBOX_FIT is ported: ffphys.inc builds either box from these (FLIPPER-SPEC
+    ; 25), so the switch is the model's (on since 2026-12-22). CAP_SCALE is not, and
+    ; tools/fftable.py refuses a table built with it on
     FFQ FBOX_FIT, FBOX_PAD, CAP_SCALE
 FFQ_SIZE    equ FFQ_N
 

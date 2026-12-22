@@ -119,4 +119,10 @@ Not built, for the strike frame itself (the worst frame is four strike steps):
 
 **Recommendation**: turn `FBOX_FIT` on when the engine next re-ports (free in
 play as far as this shows; confirm with a full `checks.py` run with it on);
-leave `CAP_SCALE` off; take the normal table engine-side. None is on.
+leave `CAP_SCALE` off; take the normal table engine-side.
+
+**Done, 2026-12-22**: `FBOX_FIT` is on. The engine ported it and matched the
+trace over 60,000 steps a card on all three cards; a full `checks.py` run
+with it on moved no figure. Measured on the engine (MartyPC, clocks a step,
+off then on): CGA 4,683 to 4,466, VGA 5,037 to 4,610; a struck step 21.5k to
+21.1k and 21.1k to 20.1k (FLIPPER-SPEC 25). `CAP_SCALE` is off.

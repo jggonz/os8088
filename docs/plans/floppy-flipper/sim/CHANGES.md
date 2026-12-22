@@ -3,6 +3,18 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - `FBOX_FIT` is ON (both sides carry it)
+
+- **`FBOX_FIT` = 1** in `ffsim.py`'s constants, and so in the page and in the
+  table file (`tools/fftable.py` writes the model's constants). The engine
+  reads the constant and builds either box (FLIPPER-SPEC 25).
+- **No result moved.** `checks.py` with it on writes a `checks.txt` that
+  differs from the one before in the constants line and nowhere else;
+  `trace_check.js` is identical over 60,000 steps; `web_check.js` has no
+  exception and 0 lamp disagreements. On the engine the step trace matched
+  over 60,000 steps a card on all three cards with the switch on both sides.
+- `CAP_SCALE` stays 0 and `tools/fftable.py` still refuses a table with it on.
+
 ## 2026-12-22 - seventh pass, item 1: NEW EVENT `EV_JACKPOT` = 39 (the engine must port this)
 
 - **`EV_JACKPOT` is event number 39**, added at the END: no existing number

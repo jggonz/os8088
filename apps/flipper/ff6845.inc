@@ -1425,13 +1425,32 @@ ffv_v_ballc:
     mov word [ffv_nbox], 1
     jmp .made
 .w2:
-    ; --- both: one box if their union fits a buffer --------------------------
+    ; --- both: one box if they MEET and their union fits a buffer. Two that
+    ; do not meet are less to fill and to write than the box round both - a
+    ; fast ball's union is several times its two boxes - and apart no byte
+    ; of the glass is written twice (FLIPPER-SPEC 24)
+    mov ax, [ffv_o + SP_Y0]
+    cmp ax, [ffv_n + SP_Y1]
+    jae .two0
+    mov ax, [ffv_n + SP_Y0]
+    cmp ax, [ffv_o + SP_Y1]
+    jae .two0
     mov ax, [ffv_o + SP_B]
     mov bx, [ffv_n + SP_B]
     cmp ax, bx
     jbe .u1
     xchg ax, bx
 .u1:                            ; AX = the lesser byte, BX = the greater
+    mov cx, ax                  ; (side by side, as whole words: apart)
+    add cx, FV_SPB + 1
+    and cx, ~1
+    mov dx, bx
+    and dx, ~1
+    cmp dx, cx
+    jb .u0
+.two0:
+    jmp .two
+.u0:
     mov [ffv_u + SP_B], ax
     and ax, ~1
     add bx, FV_SPB + 1

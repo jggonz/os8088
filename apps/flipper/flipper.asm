@@ -162,6 +162,38 @@ ff_ebind:
     ret
 
 ; -----------------------------------------------------------------------------
+; ff_ksamp - THE KEY SAMPLER (FLIPPER-SPEC 27). A FAR proc the engine calls
+; from its waits and between its long stretches of work, BX = our data
+; segment: the map as it is NOW (OSAPI_KEY_MAP, SPEC.md 9.7.3 - a copy, about
+; 650 clocks; the engine itself calls no kernel slot), and the two Shifts'
+; bits OR-ed into [ff_klat] for the next frame's keys. A Shift types nothing,
+; so this is the only way a Shift tap shorter than a frame is seen; no FSX
+; rate hook could do it (a hook may call nothing in the kernel, SPEC.md
+; 53.2.2, and the map is not ours to point at). Keeps every register
+; -----------------------------------------------------------------------------
+FF_KS_LSHIFT equ 2Ah            ; make codes (SPEC.md 9.7)
+FF_KS_RSHIFT equ 36h
+ff_ksamp:
+    push ds
+    push ax
+    push di
+    pushf
+    mov ds, bx
+    mov di, ff_kmap             ; (the launch's 16 bytes: nobody's since)
+    call OSAPI_KEY_MAP
+    mov al, [ff_kmap + (FF_KS_LSHIFT >> 3)]
+    and al, 1 << (FF_KS_LSHIFT & 7)
+    or [ff_klat], al
+    mov al, [ff_kmap + (FF_KS_RSHIFT >> 3)]
+    and al, 1 << (FF_KS_RSHIFT & 7)
+    or [ff_klat + 1], al
+    popf
+    pop di
+    pop ax
+    pop ds
+    retf
+
+; -----------------------------------------------------------------------------
 ; ff_bind - AL = a part's row, AH = its kind letter, CL = the verbs this
 ; build expects, DI = their vectors (a dword each). The header checked
 ; (FLIPPER-SPEC 5.3), the vectors written through the part's CODE selector.
@@ -479,6 +511,11 @@ ff_load:
     mov [ff_lds], bx
     mov ax, [ff_eds]
     mov [ff_link + FFL_EDS], ax
+    mov word [ff_link + FFL_KCB], ff_ksamp ; the key sampler, for the engine's
+    mov [ff_link + FFL_SCS], cs ; waits (FLIPPER-SPEC 27)
+    mov [ff_link + FFL_SDS], ds
+    mov word [ff_klat], 0
+    mov word [ff_khand], 0
     ; --- the table's head: one read, into the engine's own segment ----------
     mov byte [ff_err], FFERR_TABLE
     mov word [ff_ent + FFD_OFF], 0
@@ -1144,6 +1181,21 @@ ff_main:
     mov ds, [ff_eds]
     call OSAPI_KEY_MAP
     pop ds
+    xor ax, ax                  ; ...with a Shift that was seen down since the
+    xchg ax, [ff_klat]          ; last frame's (ff_ksamp): a tap shorter than
+    mov bx, [ff_khand]          ; a frame is one frame of the key, as a typed
+    not bx                      ; key's is (FLIPPER-SPEC 22, 27). ONLY a Shift
+    and ax, bx                  ; the engine was not handed last frame: one
+    push ds                     ; held then and let go since has had its
+    mov di, [ff_ekmap]          ; press, and a frame more of it would join it
+    mov ds, [ff_eds]            ; to the next tap
+    or [di + (FF_KS_LSHIFT >> 3)], al
+    or [di + (FF_KS_RSHIFT >> 3)], ah
+    mov al, [di + (FF_KS_LSHIFT >> 3)]
+    mov ah, [di + (FF_KS_RSHIFT >> 3)]
+    pop ds
+    and ax, ((1 << (FF_KS_RSHIFT & 7)) << 8) | (1 << (FF_KS_LSHIFT & 7))
+    mov [ff_khand], ax
 .drain:
     mov ah, 1                   ; the BIOS's buffer emptied, so it never fills
     int 16h                     ; and beeps - and Esc or F TYPED leaves, for a
@@ -1512,6 +1564,8 @@ FFVAR ff_ent2, FFD_SIZE         ; ...and one kept across the load module's drop
 FFVAR ff_cur, FSEQ_SIZE         ; the table file's read cursor
 FFVAR ff_fsi, FSI_SIZE
 FFVAR ff_kmap, 16
+FFVAR ff_klat, 2                ; a Shift seen down since the last frame: left, right
+FFVAR ff_khand, 2               ; ...and the Shifts the engine was handed last frame
 FFVAR ff_card, 1                ; FFK_*...
 FFVAR ff_mode, 1                ; ...and its FSXM_* (adjacent: one store)
 FFVAR ff_fetched, 1             ; the video module is here...

@@ -364,6 +364,7 @@ ffv_v_ballc:
     cmp byte [ffv_anyo], 0      ; a sprite owed to the glass: is it DUE - in
     je .nodue                   ; the view? One that is not waits: nobody can
     mov byte [ffv_anyo], 0      ; see it, and the time after the sync is the
+    mov word [ffv_pmin], 0FFFFh
     push si                     ; ball's. THE OWED ARE A LIST ([ffv_ol]): with
     xor di, di                  ; sixty sprites a walk of them all, every
     mov word [ffv_olw], 0       ; image one is owed, was 4k clocks
@@ -398,7 +399,12 @@ ffv_v_ballc:
     jbe .due
     mov byte [ffv_pq + bx], 1
     mov byte [ffv_pdue], 1
-    jmp short .due
+    sub ax, FFV_PM              ; (the line past its box; its first is above
+    sub ax, [si + FFJF_H]       ; by its height: the highest of the due)
+    cmp ax, [ffv_pmin]
+    jae .due
+    mov [ffv_pmin], ax
+    jmp .due
 .dd:
     mov ax, [ffv_olw]
     mov [ffv_oln], ax
@@ -512,13 +518,22 @@ ffv_v_ballc:
     jne .n2
     jmp .alone
 .n2:
-    ; --- the union of the two boxes, if the compose buffer holds it ----------
+    ; --- the union of the two boxes, WHEN THEY MEET and the compose buffer
+    ; holds it. Two boxes that do not meet are cheaper apart, always: the
+    ; union is copied twice (glass to buffer, buffer to glass) and a fast
+    ; ball's is ten times a box - 12k clocks of a strike's frame, where two
+    ; copies of 96 addresses do (FLIPPER-SPEC 24). Apart, no address is
+    ; written twice either: the old box's pixels go back, the new one lands
     mov ax, [ffv_o + B_A]
     mov bx, [ffv_n + B_A]
     mov cx, ax
     add cx, [ffv_o + B_W]
     mov dx, bx
     add dx, [ffv_n + B_W]
+    cmp ax, dx                  ; (side by side: apart)
+    jae .alone2
+    cmp bx, cx
+    jae .alone2
     cmp ax, bx
     jbe .u1
     mov ax, bx
@@ -538,6 +553,10 @@ ffv_v_ballc:
     add cx, [ffv_o + B_H]
     mov dx, bx
     add dx, [ffv_n + B_H]
+    cmp ax, dx                  ; (one above the other: apart)
+    jae .alone2
+    cmp bx, cx
+    jae .alone2
     cmp ax, bx
     jbe .u3
     mov ax, bx
@@ -679,6 +698,14 @@ ffv_v_ballc:
     jge .out
     mov al, FFR_ROW0
 .out:
+    cmp byte [ffv_pdue], 0      ; A SPRITE DUE WITHIN FFV_TOPG LINES OF THE
+    je .o9                      ; VIEW'S TOP leads the beam as a box there
+    mov bx, [ffv_pmin]          ; does: FFV_BALLW first, interrupts off, the
+    sub bx, [ffv_line]          ; palette at the next window. Written after
+    cmp bx, FFV_TOPG            ; the palette, the upper flipper at the top of
+    jge .o9                     ; the view changed pose a refresh late in a
+    or al, FFR_ROW0             ; frame that ran long (FLIPPER-SPEC 26)
+.o9:
 ..@ffv_t_comp1:
     FF_VERB_OUT
 
@@ -838,6 +865,23 @@ ffv_v_ballw:
     call ffv_lmode
     cmp byte [ffv_pdue], 0      ; the flippers first: what the ball's copies
     je .box                     ; hold under it is their new pose already
+    ; ...UNLESS THE BALL'S COPIES ARE WHOLLY ABOVE every due sprite's box:
+    ; then they meet none of it, the order changes no pixel, and the beam -
+    ; which is on the view's first line 7k clocks after the blank began and
+    ; takes 300 a line - is met by the upper thing first. Two flippers'
+    ; copies are 10k to 20k: a ball 30 to 70 lines down the view was written
+    ; behind the beam and showed its old box for one refresh (FLIPPER-SPEC 26)
+    pop cx
+    push cx
+    jcxz .pw
+    mov ax, [ffv_bot]
+    cmp ax, [ffv_pmin]
+    ja .pw
+    call .boxes
+    pop cx
+    xor cx, cx
+    push cx
+.pw:
     mov byte [ffv_pdue], 0
 ..@ffv_t_posew0:
     call ffv_posew
@@ -845,6 +889,16 @@ ffv_v_ballw:
 .box:
     pop cx
     jcxz .mode
+    call .boxes
+.mode:
+    mov dx, 3CEh
+    mov ax, 4005h
+    out dx, ax
+    mov byte [ffv_nw], 0
+.out:
+..@ffv_t_boxw1:
+    FF_VERB_OUT
+.boxes:                         ; the CX listed copies
     mov si, ffv_w
 .l:
     push cx
@@ -858,14 +912,7 @@ ffv_v_ballw:
     pop cx
     add si, 8
     loop .l
-.mode:
-    mov dx, 3CEh
-    mov ax, 4005h
-    out dx, ax
-    mov byte [ffv_nw], 0
-.out:
-..@ffv_t_boxw1:
-    FF_VERB_OUT
+    ret
 
 ; =============================================================================
 ; THE DISPLAY (FLIPPER-SPEC 15): apps/flipper/ffdmd.inc, included here with
@@ -1248,6 +1295,32 @@ ffv_ppatch:
     xor bh, bh
     cmp byte [ffv_po + bx], 0
     je .next
+%if FFJF_SIZE != 12
+ %error "ffv_ppatch: a sprite's record is twelve bytes"
+%endif
+    mov si, bx                  ; ITS WHOLE BOX AGAINST THIS ONE FIRST: three
+    shl si, 1                   ; flippers are owed in a stroke and the ball
+    add si, bx                  ; is on one - ffv_prec's three multiplies and
+    shl si, 1                   ; the meeting worked out were 1k clocks each
+    shl si, 1                   ; for the two it is not on
+    add si, ffv_fj + FFJ_FLIP
+    mov di, [ffv_pb]
+    mov ax, [si + FFJF_Y]
+    mov dx, [di + B_Y]
+    add dx, [di + B_H]
+    cmp ax, dx
+    jae .next
+    add ax, [si + FFJF_H]
+    cmp ax, [di + B_Y]
+    jbe .next
+    mov ax, [si + FFJF_X]
+    mov dx, [di + B_A]
+    add dx, [di + B_W]
+    cmp ax, dx
+    jae .next
+    add ax, [si + FFJF_W]
+    cmp ax, [di + B_A]
+    jbe .next
     push bx
     call ffv_prec               ; SI = record, AX = store, CX = first, DX = lines
     mov [ffv_ps], ax
@@ -1380,7 +1453,8 @@ ffv_cycinit:
     ret
 
 ; -----------------------------------------------------------------------------
-; FFV_PAL - AL = the field, AH = 1 to hold. Field 0 is the frame's tick: the
+; FFV_PAL - AL = the field, AH = 1 to hold all, 2 to hold the cycles (the
+; lamps' colours still go). Field 0 is the frame's tick: the
 ; cycles that fall due are marked. Then, unless held, due cycles are stepped
 ; while their colours fit a blanking window; the rest wait for the next
 ; -----------------------------------------------------------------------------
@@ -1401,13 +1475,17 @@ ffv_v_pal:
 .pf:
     mov [ffv_pf], bl
 .nt:
-    or ah, ah
-    jnz .out
+    cmp ah, 1
+    je .out
     mov byte [ffv_bud], FFV_PALWIN
     cmp byte [ffv_lany], 0      ; THE LAMPS FIRST (FLIPPER-SPEC 16): what
     je .cyc                     ; changed is what the player is told by, and
+    push ax
     call ffv_lamps              ; the cycles take what the window has left
+    pop ax
 .cyc:
+    cmp ah, 2                   ; (a long image: the cycles wait a window)
+    je .out
     mov dl, [ffv_due]
     or dl, dl
     jz .out
@@ -1577,6 +1655,7 @@ ffv_pstr:   dw 0                ; the store's addresses a line, for the sprite
 ffv_anyo:   db 0                ; a sprite's lines are owed
 ffv_lany:   db 0                ; a lamp's colours are
 ffv_pdue:   db 0
+ffv_pmin:   dw 0FFFFh          ; the first line of the highest box that is due
 ffv_pose:   times FFJ_MAXSPR db 0 ; the pose each is to show
     align 2, db 0
 ffv_fj:     times FFV_FJSZ db 0 ; this card's FFC_FLIP

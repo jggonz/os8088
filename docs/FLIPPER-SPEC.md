@@ -168,8 +168,9 @@ interrupts off from the rise through the palette on every image
 The words the spine fills at each launch, after its last claim, and hands to
 `FFE_INIT` and `FFV_INIT`: the modules' segments and code selector, where
 the table's head and its chunks are, the framebuffer, the image and ball
-segments, the settings, where this card's `FLIP` chunk is, and the video
-verbs' offsets (`FFL_*`).
+segments, the settings, where this card's `FLIP` chunk is, the spine's key
+sampler as a far pointer with the spine's data segment (`FFL_KCB`, `FFL_SCS`,
+`FFL_SDS`: section 27), and the video verbs' offsets (`FFL_*`).
 
 **The table's head lives in the engine's own segment** (a 12,288-byte buffer
 its header names): the spine reads it there, so the engine reads the camera
@@ -374,7 +375,7 @@ The map skips E0 prefixes (SPEC.md 9.7.3), so an enhanced keyboard's grey
 arrows read as the keypad's and its fake shifts are not seen at all.
 
 Keys are read once a frame through `OSAPI_KEY_MAP`; a setting changes on a
-key's press.
+key's press. (The two Shifts are also sampled in the frame's waits: section 27.)
 
 ### 8.4 The camera
 
@@ -1168,7 +1169,8 @@ key: one press to the model, which is what two taps 50 ms apart are.) Both
 flippers and the plunger held at once all read (the map is a bit a key; what
 a real XT keyboard's matrix passes is the keyboard's). REQUEST to the kernel:
 a "made since last asked" latch beside the map would close the Shift's gap;
-nothing a package can do reaches it.
+nothing a package can do reaches it. (Section 27 is what a package CAN do:
+the map sampled in the frame's waits.)
 
 ## 23. Memory (E6)
 
@@ -1207,3 +1209,195 @@ can deliver (`MEMP_AVAIL`'s total: every claim is under 64KB) and refuses
 when it is under what its card claims at its most - 252KB, 310KB, 386KB
 (`FF_NEEDKB_*`: the table above less the carve, plus what is held only while
 it loads) - saying both: "Needs 386K of free memory: has 212K."
+
+## 24. The worst frame (E7, 2026-12-22)
+
+Half refresh with everything on missed 10 of 768 replayed frames on the VGA
+(section 19.5), and every late frame there was a flipper's strike. What a
+strike's frame was made of, measured part by part (`ffe2.py --frames` and the
+marks; VGA, clocks): the model's steps 85-91k, **37k more in the same span
+that was not the model**, the compose 27-34k, the ball's write with the pose
+copies 13-18k, the sound 2-12k. A frame is 136k.
+
+**What was cut, none of it a result** (the trace is section 12.2's, run after
+the last change: 30,000 steps a card, every value the same):
+
+| cut | where | a strike's frame |
+|---|---|---|
+| An event's code says what it can reach (`ffe_evc`, built by `FFE_INIT` from the same records): a code that strikes no prop and flashes no lamp walks neither list. A flipper's strike is an event a step, and each walked sixty props | `ffe_sfxev` | **27k** (four events) |
+| Two boxes of the ball that do not MEET are written apart: the union is copied twice and a fast ball's is ten times a box. Apart, no address is written twice either | `ffv_v_ballc` (and `ff6845.inc`'s `.w2`) | up to 12k of the compose and 6k of the write, in an image the ball crossed |
+| The test's front in registers: from the box test to "no hit" nothing is read back from memory | `ffp_flipper_hit` | 0.7k an in-box test |
+| The response in registers: the normal in BP and DI, each product scaled where it is made | `ffp_flipper_hit.hit`, `.rel` | 0.9k a strike |
+| The capped stroke's rate worked out where the cap is set, not multiplied every step | `ffp_flipper_cap`, `ffp_flippers_move` | 0.3k a step of a capped stroke |
+| A sprite's whole box against the ball's box before its owed lines are worked out (three multiplies each, for the two flippers the ball is not on) | `ffv_ppatch` | 1k to 2k |
+
+A step with a flipper struck is now **21.1k clocks on the VGA and 21.5k on
+the CGA** (mean; 22.9k and 23.2k before), free flight 4.9k and 4.6k.
+
+**A LONG IMAGE** (`ffe_long`, set by `ffe_play`): the model's steps ended more
+than a refresh after the last present (half a refresh at every refresh) -
+three or four strikes. What can wait an image waits:
+
+- the pole's turn (`ffe_roll`, twelve multiplies, 4k): the next image turns it
+  by the travel of both (`ffe_rox`, `ffe_roy`, `ffe_trav`);
+- the palette's cycles (`FFV_PAL` with AH = 2: the lamps' colours still go);
+- the props' walk, when the drop bank is as it was (`ffe_props`);
+- on the VGA, the display's look for a line to write (3k). On the ring cards
+  the display is also what points at the display the view gains, so there it
+  is still called.
+
+**The Hercules's chase is 8 rows an image, not 9** (`tools/fftable.py`,
+`speed1`: 32 lines; the hardest flip climbs 30). Nine rows were 72k to 95k
+clocks before one wait, and once section 26's fix made the picture catch up
+for sprites told while out of the view, those images missed.
+
+**Measured** (`ffe2.py --frames`, half refresh, everything on, 768 frames,
+three runs a card; MartyPC; the VGA's figures are floors):
+
+| | before (19.5, and E6's run) | now | of the frame |
+|---|---|---|---|
+| VGA | 10 or 11 | **6, 6, 5** (5, 5, 6 before the sampler's last placing) | 0.65% to 0.78% |
+| CGA | 1 to 6 | **5** (4, 5, 6) | 0.5% to 0.78% |
+| Hercules | 1 to 10 | **5, 7** (5, 4, 3) | 0.4% to 0.9% |
+
+One or two of a run can be the TEST build's own: its new-game batch (a frame
+whose "keys" part is 82k) and the first image after a script's hold, whose
+wait is reckoned from a present that is seconds old. The shipped engine has
+neither. The model's steps in the worst frame: 81k to 86k (91k).
+Path less physics, a strike's frame: 37k then, 7k to 12k now.
+
+**What the late frames still are.** On the VGA, four strike steps (71-81k)
+with a compose of 28-30k and a write of 13-18k: 140k to 150k of work in a
+136k frame. Under 1% but **not by much, and the VGA's figures are floors**:
+with ISA wait states its compose and its copies are dearer. What would buy
+real margin, in order: the model's `FBOX_FIT` (section 25: 0.9k a strike
+step, 0.45k every step); the ball's planes as a stream the copy reads (10k of
+every compose is 52 runs at 100 clocks of overhead each - a `BALL` chunk
+format change); a flipper's pose stored by its own columns (the two lower
+flippers' copies are 8-10k of a strike's write); the face's normal from a
+table by pose (0.7k a strike step, 4KB); and the model's own "one strike a
+frame". Every 1k clocks added to every frame is about 0.1% more of them late
+(measured while the key sampler was being placed, section 27).
+
+## 25. FBOX_FIT is ported (E7)
+
+The model's switch `FBOX_FIT` (a test box per flipper that fits its sweep,
+`FBOX_PAD` round it: `Sim.__init__`) is carried: `ffp_setup` builds each
+flipper's box into `ffp_fbox` (x lo, x hi, y lo, y hi from the pivot) - FBOX
+either side with the switch 0, the model's own loop over the poses with it 1
+- and the bands of whole units and `ffp_flipper_hit`'s exact test read those
+four words. The engine follows the table file's constant; `tools/fftable.py`
+no longer refuses a table built with it on (it still refuses `CAP_SCALE`).
+
+**With the switch ON on both sides** (the model's file changed for the run
+and put back): **60,000 steps a card on all three cards, every one of the 17
+values the same after every step** - 180,000 steps, 28 to 35 kinds of event.
+
+**What it saves** (`ffe2.py --cost`, 4,096 steps, clocks, switch off then on):
+
+| | CGA | VGA |
+|---|---|---|
+| every step, mean | 4,683 -> 4,466 | 5,037 -> 4,610 |
+| free flight | 4,621 -> 4,384 | 4,941 -> 4,490 |
+| the three flippers' tests, a free-flight step | 791 -> 537 | 1,180 -> 710 |
+| a flipper struck | 21.5k -> 21.1k | 21.1k -> 20.1k |
+
+The frame table with it on was 5, 4 and 7 late of 768 (VGA, CGA, Hercules;
+one run each, before section 27): no fewer, because the worst frames have the
+ball in the struck flipper's box either way.
+
+**The model turned it on the same day** (`sim/CHANGES.md`): a full run of
+the model's checks with it on moved no figure, so the shipped table carries
+`FBOX_FIT` = 1 and the costs above with it on are the shipped ones.
+
+## 26. A pose told to nobody, and what a late frame shows (E7)
+
+**`ffe_due` called `FFV_POSE` for sprite 11,123.** For a sprite out of the
+view it went to `.set` with BX as `ffe_inview` left it - the table's
+`FFC_DESC` - where a sprite's index was wanted. So the sprite itself was
+never told (its lamp or prop stayed as it was until something else asked),
+the engine wrote a word 22KB past `ffe_pose`, and the video module wrote a
+byte or two 11KB past its own arrays - on every card, into whatever claim
+lay there. Found because the write landed in the test build's log after an
+unrelated change moved it. Fixed (`jnc .set2`); the picture now catches up
+for such sprites when their rows come into view, which is work the engine
+was skipping by accident (the Hercules's chase, section 24).
+
+**The played check at every refresh** (`ffe2.py --played`; not the shipped
+rate). VGA, 1,199 and 719 images: every mismatch is an image that RAN LATE -
+the one just presented with its writes after the sync (the ball's box, a
+pose's copy) not yet on the glass, for one refresh. The column 68 pixels wide
+that E6 saw twice did not come back in those 1,918 images, nor in 1,199 of
+E6's own build; it is not explained beyond that. Two orders are changed in
+the VGA module, both contained:
+
+- **the ball's copies go before the flippers' when they are wholly above
+  every due sprite's box** (`ffv_v_ballw`, `ffv_pmin`): they meet none of it,
+  so the order changes no pixel, and the beam is met by the upper thing
+  first. Two flippers' copies are 10k to 20k clocks and the beam is on the
+  view's line 30 by then;
+- **a sprite due within `FFV_TOPG` lines of the view's top leads the beam as
+  a box there does** (`FFR_ROW0`: `FFV_BALLW` first, interrupts off, the
+  palette at the next window).
+
+The palette is written only in the window after a rise (the mid rise, or the
+present's), with interrupts off: no path writes it mid-scan. At half refresh
+the check is clean on all three cards (479 images a card after the last
+change, flippers worked every 20 images: 0 wrong). At every refresh one image
+in 479 was still wrong on the VGA and one on the CGA - a flipper's pose or
+the ball at the view's top in a frame that ran late.
+
+## 27. The Shifts sampled (E7)
+
+A Shift types nothing, so the map at the frame's start was all a Shift tap
+had (section 22: 8 of 60 at 4 ms, 20 at 12 ms). No kernel change, and no FSX
+rate hook can do it: a hook may call nothing in the kernel (SPEC.md 53.2.2)
+and `OSAPI_KEY_MAP` is a copy by design (SPEC.md 9.7.3), not a pointer.
+
+**So the engine's waits sample.** The link block carries a far pointer to the
+spine's `ff_ksamp` (`FFL_KCB`, `FFL_SCS`, `FFL_SDS`): one `OSAPI_KEY_MAP`
+into the spine's own 16 bytes, the two Shifts OR-ed into `ff_klat`. At the
+next frame's start the spine ORs what was seen into the engine's map - one
+frame of the key, as a typed key's is - but only a Shift the engine was NOT
+handed last frame (`ff_khand`): one held then and let go since has had its
+press, and a frame more of it would join it to the next tap. The engine
+itself still calls no kernel slot.
+
+Where (`ffe_kwait`, `ffe_ksamp`; half refresh):
+
+- **in the wait for a rise**, a round every 400 PIT counts until 3,072 counts
+  (2.6 ms) before the rise the wait is for, reckoned once from the last
+  present's sample and the card's refresh. Inside that the spin is
+  `ffe_vr`'s own, untouched. The guard is wide and the target never moves
+  on: the first build's was 1,280 counts and re-aimed at the next refresh
+  when a round passed one, and lost a refresh in 2% of waits;
+- **after the model's steps**, in an image that is not long (1.3k clocks);
+- not when the wheel has spent the wait, nor in a long image, nor before a
+  wait `ffe_passed`'s count says is nearly over: a clock read there is 365
+  clocks at the worst moment.
+
+What it costs was measured as it was placed. Sampling after the steps and
+half way through an eventful image, with a clock read at the door of every
+wait, caught 60, 59 and 59 of 60 taps of 12 ms and took the VGA from 5-6
+late frames of 768 to 8-11. With no sample in the work at all the VGA was
+back at 5-6 and the taps were 54, 50 and 55. As built - one sample after the
+steps of an image that is not long, the waits' rounds, no clock read at a
+door - both hold: the table below, and section 24's frames.
+
+**The tap table** (`ffe6.py`, 60 taps a row at random phases over 3,500 to
+4,800 frames of play; flips the model was handed):
+
+| a Shift held | 4 ms | 12 ms | 30 ms | 60 ms | 120 ms |
+|---|---|---|---|---|---|
+| before (CGA) | 8 | 20 | 55 | 60 | 60 |
+| VGA | 44 | 59 | 60 | 60 | 60 |
+| CGA | 43 | 59 | 60 | 60 | 60 |
+| Hercules | 41 | 60 | 60 | 60 | 60 |
+
+**The blind time** is the part of a frame that works rather than waits, and
+a tap that falls wholly inside it is lost - it was never in any map. In an
+ordinary frame that is the camera, the display and the compose (30k to 60k
+clocks, 6 to 12 ms) and the 2.6 ms guard with the present's writes and the
+sound after it (about 6 ms); in a long image - a strike's - the whole frame
+is blind, 28 ms on the VGA. At every refresh nothing is sampled in the
+waits: a frame is one refresh and its own map is that often.

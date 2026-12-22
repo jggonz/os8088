@@ -738,7 +738,11 @@ def card_desc(card):
         r = lambda v: int(round(v * k / 4)) * 4          # noqa: E731 (a whole row)
         return dict(tlines=936, view=312, rowl=4, maxline=624, fr=[min(r(f), 624) for f in fr],
                     keep=44, show=12, edge=36, edge2=76, turn=12, against=2,
-                    far=[0, 32, 88, 172], speed1=[4, 8, 12, 20, 36], speed2=[4, 4, 8, 12, 20],
+                    # (the chase is 32 lines an image, 8 rows: 9 rows were 72k to
+                    # 95k clocks before one wait, and with a row's sprites brought
+                    # up to date in the picture those images missed their retrace -
+                    # FLIPPER-SPEC 24. The hardest flip climbs 30 lines an image)
+                    far=[0, 32, 88, 172], speed1=[4, 8, 12, 20, 32], speed2=[4, 4, 8, 12, 20],
                     slack=0, topg=0, yk=int(round(936 / 720 * 65536)),
                     dres=DRES[card], dmode=1, disp=[(x // 4, herc_line(y)) for x, y in DISPLAYS])
     d = dict(tlines=600, view=200, rowl=1, maxline=400, fr=fr,
@@ -927,9 +931,13 @@ def konst_chunk(card):
             raise SystemExit("fftable: the constant %s = %d does not fit a word" % (n, vals[n]))
         out += struct.pack("<H", vals[n])
     used = set(A["FFQ_ORDER"]) | {"SWING", "RATE"}
-    if K.get("FBOX_FIT") or K.get("CAP_SCALE"):
-        raise SystemExit("fftable: the model has FBOX_FIT or CAP_SCALE on, and the engine's "
-                         "strike (apps/flipper/ffphys.inc) is the model with both off")
+    # FBOX_FIT is ported (ffphys.inc ffp_setup builds either box from the
+    # constants here, FLIPPER-SPEC 25): the engine follows the model's switch
+    if K.get("CAP_SCALE"):
+        raise SystemExit("fftable: the model has CAP_SCALE on, and the engine's strike "
+                         "(apps/flipper/ffphys.inc) is the model with it off")
+    if K["FBOX"] > 32000 - 256 or K["FBOX_PAD"] > 8192:
+        raise SystemExit("fftable: FBOX or FBOX_PAD is past what the engine's 16-bit box test holds")
     extra = sorted(set(K) - used)
     if extra:
         raise SystemExit("fftable: the model has constants the engine does not read: %s "
