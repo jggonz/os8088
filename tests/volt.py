@@ -354,8 +354,34 @@ def mega(package, course, replay=False, addons=False, videos=None, pcm=False):
             finally:
                 m.cleanup()
 
+    def check_cga(directory):
+        # kern_mega refuses to move a claim above 1MB. The course bank's
+        # refusal must not read as a failed load (save_bank's carry).
+        m = Machine(directory, 0, app=package, filename=package.upper()+'.O88',
+                    disk=str(BUILD / 'volt.img'))
+        try:
+            assert Q.acted(m, lambda: m.value('window',2) != 0, secs=20,
+                           what='CGA edition loads on kern_mega')
+            bank = m.sel_base(m.value('bank_seg',2))
+            assert bank >= 0x100000, ('bank not in the refusing arena', hex(bank))
+            m.press('ret')
+            assert Q.acted(m, lambda: m.value('course_data',2), secs=15, what='title')
+            Q.pace(m,.25)
+            m.press('d')
+            assert Q.acted(m, lambda: m.value('phase') == 1 and m.value('steps',2) > 36,
+                           secs=20, what='demonstration')
+            assert m.value('frames',2), 'no frame presented'
+            m.press('esc')
+            m.press('esc')
+            assert Q.acted(m, lambda: m.read(W.S('fsx_task'),1) == b'\xff', what='desktop')
+            print(package, 'on kern_mega: bank at', hex(bank), 'ok', flush=True)
+        finally:
+            m.cleanup()
+
     with tempfile.TemporaryDirectory(dir='/tmp') as tmp:
         W.dispapps._map = symbols
+        if package != 'voltmega':
+            return check_cga(Path(tmp))
         if pcm:
             import voltreplay
             return voltreplay.check_pcm(Machine, Path(tmp), BUILD)
@@ -466,6 +492,7 @@ if __name__ == '__main__':
     parser.add_argument('--course', type=int, choices=ORDER)
     parser.add_argument('--addons',action='store_true',help='VGA game alone and with multiple course files')
     parser.add_argument('--replay', action='store_true', help='record a VGA race to build/voltmega.gif')
+    parser.add_argument('--mega', action='store_true', help='start a CGA edition on kern_mega')
     parser.add_argument('--pcm', action='store_true', help='check menu recordings and engine PCM on VGA')
     parser.add_argument('--videos', nargs='*', type=int, choices=ORDER,
                         help='record VGA races with Sound Blaster and OPL audio (default all seven)')
@@ -474,7 +501,11 @@ if __name__ == '__main__':
     if level >= 5:
         CAPTURES = BUILD / ('night' if level==5 else 'washout')
         CAPTURES.mkdir(exist_ok=True)
-    if args.package == 'voltmega':
+    if args.mega and args.package not in ('voltcga', 'volt640'):
+        parser.error('--mega needs voltcga or volt640')
+    if args.mega:
+        mega(args.package, level)
+    elif args.package == 'voltmega':
         mega(args.package, level, args.replay, args.addons, args.videos, args.pcm)
     elif args.replay or args.addons or args.pcm or args.videos is not None:
         parser.error('--replay, --addons, --pcm and --videos need voltmega')

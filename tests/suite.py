@@ -3925,6 +3925,10 @@ SOAK = [
     Row("voltmega", "soak", py("tests/volt.py", "voltmega"), 34.7,
         "Volt Rally kern_mega: select a car, jump on Ferry Point GT and release the canvas",
         needs=("qemu", "pil"), wants=("build/volt.img", "build/mega.img")),
+    Row("voltcgaonmega", "soak", py("tests/volt.py", "voltcga", "--mega"), 20.0,
+        "Volt Rally's CGA edition on kern_mega: the course bank sits above 1MB, "
+        "where a claim's move is refused, and the game still loads and races",
+        needs=("qemu", "pil"), wants=("build/volt.img", "build/mega.img")),
     Row("voltscroll", "soak", py("tests/voltscroll.py"), 3.3,
         "Volt Rally (§145): detect sprite trails, corrupt entering strips and "
         "page history errors by comparing scrolling and full renders",
