@@ -36,6 +36,9 @@ design record.
       19.10.10, 19.10.10.1): a hard freeze on I (the inventory) after a
       pick-up or a purchase, the AdLib holding one note; not reproduced in
       emulation. Shipped open.
+      2026-12-22: a divide overflow gives this exact picture on the
+      owner's ROM, and INT 0 is now guarded (19.10.11) - no divide was
+      ever seen to fault, so this stays open.
 - [ ] **Turn the watchdog back ON** for the round (`RRWATCH=1`, the
       Makefile's default set back; REGULUS-SPEC 19.10.10 - 384 bytes of
       package, the spine 16,793 -> 16,364 without it,
