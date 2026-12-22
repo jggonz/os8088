@@ -1914,6 +1914,22 @@ ZONE camera - "We are getting decently close to a playable game!":
 - To be researched, not built: the simplest possible occlusion, so that a
   ball under the purple rail is drawn under it. Can it be afforded at all?
 
+**The owner on the table track's answers (2026-12-22):**
+
+- The upper display's new place: "Perfect." (8 pixels left, not 16: the
+  mock-up measured 8, and 16 ran into the left rail.)
+- The ramp's entrance: "Much, much better", with two joins still to smooth
+  where each flared guide meets its rail.
+- **The plunger is four notches and stays so**: "Surprisingly to me, this
+  is fine. It means I can, somewhat easily, pick where I want the ball to
+  go; and that itself is fun." Wanted if possible: within a notch, how far
+  into it the pull is picks one of several exact speeds that reach the same
+  lane by different paths, so it is not the same four launches every time.
+  If it cannot be done the four stay.
+- **Ball save is once per real ball**: a ball served because of a ball save
+  gets no save of its own. Draining on purpose after a few points and being
+  served again "almost seems like a way to cheat".
+
 **Hercules height** is taken as about 312 of the 348 lines, so circles stay
 round (section 4). The owner was told and may still overturn it; the art
 already assumes it.
