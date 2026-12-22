@@ -370,3 +370,21 @@ playing this version.
   the page and on both in-table displays.
 - **Art and collision were made to agree,** with the play layout folded back
   into the art's and the added pieces drawn.
+
+### The owner on the retune, and two tracks
+
+- **Better:** the ball's speed after a hit feels natural now.
+- **Worse:** the roll down a flipper. Rolling instead of hopping was the
+  right idea and the wrong execution - the term added to stop the hop acted
+  as a brake.
+- **Bugs found by playing:** the camera judders while scrolling down, and a
+  red light shows past the flippers' ends as they flip. A key the page used
+  (B) was being taken by the browser's find-as-you-type, because the page
+  never claimed its own letter keys.
+- **An idea from the owner for control:** let the strength of a flip follow
+  where the ball is on the flipper and how long the key is held, so a slight
+  tap high on the flipper passes the ball across. That is real flipper
+  mechanics, and it became a scripted check.
+- **Two tracks from here,** at the owner's suggestion: the table and physics
+  go on in the host model while an engine agent builds the package in the OS
+  - contract, parts, table file, frame loop, and measurements.

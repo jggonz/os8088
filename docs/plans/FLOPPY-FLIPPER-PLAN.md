@@ -577,6 +577,20 @@ been played by a script and by nobody else yet, so its feel is unjudged.
 - **The art and the collision agree again:** the layout is folded back into
   `ehlayout.py`, the art draws the scoops, the ramp's funnel, the gate and the
   flared guides, and the collision overlay finds no unexplained pixel.
+- **The owner on the retune (2026-12-22):** the ball's speed after a hit is
+  much more natural. The roll down a flipper is worse than before - rolling
+  rather than hopping is right, but it does not come down the flipper well.
+  The camera judders while scrolling down, snapping back several times: a bug.
+  A red light shows past the flippers' ends as they flip, which may be one.
+- **Control the owner asked for:** how hard a flip is should follow where the
+  ball is on the flipper and how long the key is held, so that a cradle, a
+  release and a slight tap while the ball is still high on the flipper passes
+  it to the other flipper, as on a real table. This falls out of the
+  flipper's mechanics - surface speed is angular speed times the distance
+  from the pivot - provided the swing ramps up while the key is held and ends
+  when it is released. It is now a scripted check.
+- **The orbit lanes' feet are to bend toward the flippers** (approved), which
+  should retire the no-gravity crutch.
 - **(Superseded) The play layout has drifted from the art's.** To make the table play, the
   model moved the upper flipper's tip, wormhole B, the slingshots' lower
   corners and the moon's arc, added one-way flaps at the orbits' feet and a
@@ -1118,6 +1132,21 @@ Settle here what a prototype would otherwise settle by accident.
   camera, ball, both flippers, one of each prop class, one display, one
   palette cycle. Its purpose is to confirm section 6.2's budget with real
   code, not to find the design.
+
+### Two tracks (from 2026-12-22)
+
+The owner's direction: work on the table and its physics in the host model
+while the engine is built in the OS, in parallel.
+
+- **Table track:** the host model and browser build under
+  `docs/plans/floppy-flipper/sim/` - feel, layout, rules, art.
+- **Engine track:** the package itself, `apps/flipper/`, with its contract
+  `docs/FLIPPER-SPEC.md`, its parts and table file, and its measurements.
+  Milestone E1 is the table scrolling under the plan's camera on all three
+  cards with the ball drawn along a scripted path, and every part of the
+  frame measured. The physics is ported from the host model once the table
+  track's constants settle; what is ported is its integer arithmetic, line
+  for line.
 
 ### Waves
 
