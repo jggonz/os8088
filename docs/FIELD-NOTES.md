@@ -4637,6 +4637,29 @@ frame loop), and `regulus-watchdog`'s legs C and D prove both (red on
 6ce0d1a47). **The next freeze therefore says which**: `WD`/`WT`/`WH`, or a
 corner still blank after 30 s = IRQ0 itself dead - then the 86Box snapshot.
 
+**The stack lead from PR #509's review, measured and ruled out for the I key
+(2026-12-22).** The lead: an OPL batch sent from `rr_kpgo` inside `rr_unlzb`,
+deeper on task 0's stack than the 330 of 512 measured from the frame loop. An
+overrun would halt at IF = 0 with its panel on page 0, which a Hercules showing
+page 1 never displays. On MartyPC's 5150 Hercules with the Sound Blaster, with
+the unpacker patched so that every match takes the poll:
+
+- opening, working and closing the HOLD never reaches `rr_kpgo` from
+  `rr_unlzb` at all. What does run deep there is STN's own poll
+  (`RRSV_SNDPOLL`): `rr_sndpt` entered up to **158 bytes** down, against 96
+  from the frame loop;
+- a service that starts an effect and sends its OPL batch costs **122 bytes**
+  below that entry (an effect was requested through `RRSNC_FXREQ` before every
+  second service, the period marked due);
+- 330 - 96 - 122 leaves about 112 for the IRQ0 on top, so the HOLD's worst is
+  about 158 + 122 + 112 = **392 of 510**, ~118 left for a keyboard interrupt.
+
+The sum is a calculation: no single sample caught all three together. And
+report (3) was a CGA cockpit, where the panel would have shown. `rr_unlzb`'s
+callers outside the HOLD (topics, encounters, props) were not measured.
+`sch_rhook`'s busy byte was read again for a way to stay raised and none was
+found: it goes up and down at IF = 0 around one call.
+
 **What is in place to catch the next one:**
 - **THE WATCHDOG** (REGULUS-SPEC 19.10.10, build knob `RRWATCH`, ON): 3 s of
   a stopped foreground and the game paints five rows of hex starting `WD` in
@@ -4706,3 +4729,23 @@ was.)
 **Not shown to be note 75's cause**: note 75's freezes (the 5150, the I key
 after a pick-up) stop the frame loop the same way, but nothing there is
 known to put a liveried ship and a prop in one packet.
+
+## 77. Avance Logic ALS100+ (AS004, "ASOUND 3D-PnP"): MIDIRack offers OPL2, and no MPU-401 (OPEN - fix landed, SPEC.md 34.12 and 34.13.4; awaiting the owner's run of it)
+
+**Reported 2026-12-22.** Sound works and Mixer has Bass and Treble, so the DSP
+answers 4.x and the CT1745-class mixer verified. The FM chip is taken for an
+OPL2 and no MPU-401 is found.
+
+**The OPL2 answer is our probe's error, on any genuine OPL3.** It programmed a
+timer through the second bank without setting NEW, and out of NEW mode a YMF262
+masks the bank bit. 86Box's SB16 showed the same answer.
+
+**The MPU-401 is most likely switched off.** On this card it is a separate Plug
+and Play device. Avance's setup program enables it through mixer CAh and
+CCh-CEh, and SOUND.DRV now does the same when its own search finds nothing.
+
+**What is not known**, since only the card can say: what this board's FM
+answers in status bits 1-2, whether DFh reads 2xh on it (Avance's program
+requires it), and what the machine's firmware had set. If the MPU-401 is still
+missing, read mixer DFh, CAh, CCh, CDh and CEh first; if the FM is still an
+OPL2, read port 388h.

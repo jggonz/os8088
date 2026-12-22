@@ -663,9 +663,9 @@ short = "Picture to wallpaper"
 ["MUSWIRE.O88"]
 title = "Music Wire"
 kind = "program"
-summary = "A music store for The Mod Archive: search and browse its ProTracker modules by chart and genre, play them in its own window, and download them to a disk. Get it from The Wire."
-short = "Online MOD music library"
-needs = "ETHER.DRV and a network card. Plays through the PC speaker or a Sound Blaster."
+summary = "An online music store: search and browse The Mod Archive's ProTracker modules and the Mutopia Project's MIDI files, play them in its own window, and download them to a disk. Get it from The Wire."
+short = "Online MOD and MIDI music"
+needs = "ETHER.DRV and a network card. Plays through the PC speaker, an AdLib or a Sound Blaster."
 
 ["THEWIRE.O88"]
 title = "The Wire"

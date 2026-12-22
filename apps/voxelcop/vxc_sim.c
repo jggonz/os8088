@@ -52,6 +52,8 @@ vxc_sim_t g_sim;
 static vxc_rng_t s_rng;
 /* Only the resident theater is cached. Terrain is immutable after the
  * survivor sites have been flattened. Never flatten those slopes twice. */
+#define VISTA_EASE 0x80         /* 8.8 height given up a tick while flying off */
+
 static int s_cached_mission = -1;
 static vxc_ent_t s_initial_ents[VXC_MAX_ENTS];
 static uint32_t s_initial_rng;
@@ -431,6 +433,8 @@ void vxc_sim_start_mission(int mission_id)
     }
     if (spawn_h > 220) spawn_h = 220;
     g_sim.pz = spawn_h << 8;
+    g_sim.vista_z = g_sim.pz;
+    g_sim.staging = 1u;
     g_sim.yaw = (start_yaw << 8) & (int32_t)YAW_MASK_FP;
     g_sim.yaw_vel = 0;
     g_sim.pitch = 0;
@@ -1125,7 +1129,7 @@ static void update_entities(void)
         } else if (e->type == ENT_SAM) {
             if (e->timer > 0u) e->timer--;
             uint32_t d = dist2d_map(e->x, e->y, g_sim.px, g_sim.py);
-            if (d < 195u && g_sim.state == VXC_ST_PLAY) {
+            if (d < 195u && !g_sim.staging && g_sim.state == VXC_ST_PLAY) {
                 if (vxc_world_los(e->x >> 16, e->y >> 16, (e->z >> 8) + 6, pxm, pym, pzm)) {
                     int32_t dx = wrap_delta_fp(g_sim.px, e->x) >> 16;
                     int32_t dy = wrap_delta_fp(g_sim.py, e->y) >> 16;
@@ -1154,7 +1158,7 @@ static void update_entities(void)
             }
             if (e->timer > 0u) e->timer--;
             uint32_t d = dist2d_map(e->x, e->y, g_sim.px, g_sim.py);
-            if (d < 155u && e->timer == 0u && g_sim.state == VXC_ST_PLAY) {
+            if (d < 155u && !g_sim.staging && e->timer == 0u && g_sim.state == VXC_ST_PLAY) {
                 if (vxc_world_los(e->x >> 16, e->y >> 16, (e->z >> 8) + 6, pxm, pym, pzm)) {
                     int32_t dx = wrap_delta_fp(g_sim.px, e->x) >> 16;
                     int32_t dy = wrap_delta_fp(g_sim.py, e->y) >> 16;
@@ -1170,7 +1174,7 @@ static void update_entities(void)
             }
         } else if (e->type == ENT_CHOPPER) {
             uint32_t d = dist2d_map(e->x, e->y, g_sim.px, g_sim.py);
-            if (d < 175u && g_sim.state == VXC_ST_PLAY) {
+            if (d < 175u && !g_sim.staging && g_sim.state == VXC_ST_PLAY) {
                 int32_t dx = wrap_delta_fp(g_sim.px, e->x) >> 16;
                 int32_t dy = wrap_delta_fp(g_sim.py, e->y) >> 16;
                 int32_t target_yaw = vxc_atan2_1024(dy, dx);
@@ -1401,9 +1405,25 @@ void vxc_sim_step(void)
     int32_t floor_z = ((gh > wl) ? gh : wl) << 8;
 
     int32_t lift_ok = (g_sim.fuel > 0) ? 1 : 0;
+    /* The spawn height clears the ridge ahead; the collective's own hover
+     * height does not, and sinking to it would put the camera against the
+     * rock face (SPEC.md 146.3). So the hover holds the spawn height until
+     * the pilot asks for another one. Flying off lets it down slowly, over
+     * the ridge. */
+    if (!g_sim.hover_assist || !lift_ok || s_in_coll_delta != 0 ||
+        g_sim.collective != 50) {
+        g_sim.vista_z = 0;
+    } else if (g_sim.vista_z > 0 && (s_in_pitch != 0 || s_in_strafe != 0)) {
+        g_sim.vista_z -= VISTA_EASE;
+    }
+    if (g_sim.vista_z == 0 || s_in_pitch != 0 || s_in_strafe != 0 ||
+        s_in_gun || s_in_rkt || s_in_hf) {
+        g_sim.staging = 0u;
+    }
     if (g_sim.hover_assist && lift_ok) {
         int32_t tgt_agl = 8 + ((int32_t)g_sim.collective * 64) / 100;
         int32_t tgt_z = floor_z + (tgt_agl << 8);
+        if (tgt_z < g_sim.vista_z) tgt_z = g_sim.vista_z;
         int32_t dz = tgt_z - g_sim.pz;
         g_sim.vz += dz >> 5;
         g_sim.vz -= g_sim.vz >> 2;

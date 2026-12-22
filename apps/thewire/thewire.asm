@@ -1039,8 +1039,8 @@ wr_dpic:
     call wr_selrec
     test byte [es:si+WC_FLAGS], WF_PIC
     jz .none
-    cmp byte [wr_picok], 0
-    je .none                            ; asked for and not here yet: the pane
+    cmp byte [wr_picok], 1
+    jne .none                           ; asked for and not here yet: the pane
                                         ; says 'No picture' rather than leaving
                                         ; the last program's on the glass
     push ds
@@ -3095,10 +3095,12 @@ wr_picwant:
     jb .free
     cmp bl, WS_DONE
     jae .free
-    cmp al, 0xFF                        ; in flight: the picture can wait - and
-    jne .out                            ; a HEADING supersedes a picture, as
-    cmp byte [wr_kind], WK_PIC          ; the user asked for it, but not a
-    jne .out                            ; catalog: selecting it again retries
+    cmp byte [wr_kind], WK_PIC          ; in flight. A HEADING supersedes a
+    jne .out                            ; picture, as the user asked for it,
+    cmp al, 0xFF                        ; but not a catalog: selecting it
+    je .free                            ; again retries. Another PROGRAM waits
+    mov byte [wr_picok], 2              ; for the picture on its way, which is
+    jmp short .out                      ; not its own: OWED, and .pic asks
 .free:
     cmp al, 0xFF
     jne .rec
@@ -3225,10 +3227,9 @@ wr_onwake:
     jae .xfail
     cmp al, WK_PIC
     jne .wfail
-    call wr_lockarm
-    mov byte [wr_picok], 0              ; a picture that did not arrive is not
-    call wr_ddet                        ; a failure of anything the user asked
-    jmp .unl                            ; for: the pane says 'No picture'
+    xor ax, ax                          ; a picture that did not arrive is not
+    jmp short .picgot                   ; a failure of anything the user asked
+                                        ; for: the pane says 'No picture'
 
 .cat:
     call wr_catck
@@ -3262,7 +3263,15 @@ wr_onwake:
     jmp .unl
 
 .pic:
-    mov byte [wr_picok], 1
+    mov al, 1
+.picgot:                                ; AL = 1 it is in [wr_pic], 0 it is not
+    cmp byte [wr_picok], 2              ; THE SELECTION MOVED WHILE IT WAS ON
+    mov [wr_picok], al                  ; ITS WAY: it is another program's, so
+    jne .picown                         ; it is never drawn, and the one that is
+    mov byte [wr_picok], 0              ; selected now is fetched (92.5)
+    call wr_picwant
+    jmp .out
+.picown:
     call wr_lockarm
     call wr_ddet
     jmp .unl
@@ -3815,7 +3824,9 @@ wr_hired    equ os88_image_end + 2      ; byte
 wr_ready    equ os88_image_end + 3      ; byte: the first wake has run
 wr_abon     equ os88_image_end + 4      ; byte: the About card is up
 wr_nodrv    equ os88_image_end + 5      ; byte: no stack (SPEC.md 92.9)
-wr_picok    equ os88_image_end + 6      ; byte: [wr_pic] holds this selection's
+wr_picok    equ os88_image_end + 6      ; byte: 1 [wr_pic] holds this selection's,
+                                        ; 0 not, 2 not and it is OWED: another
+                                        ; program's is on its way (wr_picwant)
 wr_filter   equ os88_image_end + 7      ; byte: 0 All, 1..4 tier <= n-1
 wr_job      equ os88_image_end + 8      ; byte: WJ_*
 wr_wake     equ os88_image_end + 9      ; byte: WW_*, THE ONE BYTE (92.5)

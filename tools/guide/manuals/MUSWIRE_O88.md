@@ -1,11 +1,11 @@
 # Music Wire
 
-Music Wire is a music store for The Mod Archive, the large online library of
-tracker music at modarchive.org. Search it, browse its charts and genres,
-play songs right in its window, and download the ones you want to keep to a
-disk.
-Music Wire lists ProTracker modules, the four-channel `.MOD` files
-[[TRACKER.O88]] plays, and plays them with Tracker's own player. Everything
+Music Wire is a music store with two libraries. The Mod Archive, at
+modarchive.org, has tracker music: ProTracker modules, the four-channel
+`.MOD` files [[TRACKER.O88]] plays. The Mutopia Project, at
+mutopiaproject.org, has classical and traditional pieces as MIDI files, the
+`.MID` files [[MIDIRACK.O88]] plays. Search and browse both, play songs right
+in the window, and download the ones you want to keep to a disk. Everything
 travels over the network through os8088.com, so the computer never has to
 read a web page.
 
@@ -25,9 +25,11 @@ are greyed, and the bottom of the window says:
 > turns it on.
 
 Music Wire does not run on the small 128KB system, which has no network
-support. Music Wire plays through a Sound Blaster or compatible card with
+support. It plays a module through a Sound Blaster or compatible card with
 its sound driver running. If background audio is unavailable, including on
-a computer with only an AdLib card, it uses the PC speaker.
+a computer with only an AdLib card, it uses the PC speaker. It plays a MIDI
+file on an FM chip, which an AdLib or a Sound Blaster has. Without one it
+uses a MIDI port (MPU-401), or the PC speaker with one note at a time.
 
 ## The window
 
@@ -44,6 +46,7 @@ Below it, on the left, is the list of places to look:
 | Heading | Rows |
 |---|---|
 | STORE | Search, Top Downloads, Top Rated, Featured, New Additions, Random |
+| MIDI | Search MIDI, All Pieces, Piano, Guitar, Organ, Baroque, Classical, Romantic, Renaissance, Folk, Hymns, Jazz, Modern |
 | GENRES | Chiptune, Demo Style, Electronic, Techno, Trance, Ambient, Drum & Bass, Video Game, Soundtrack, Jazz, Funk, Rock, Pop, Classical, Orchestral, Piano, Christmas |
 | LIBRARY | Downloaded |
 
@@ -53,12 +56,13 @@ rating the archive does not give is left blank.
 
 Click a song to select it. The strip under the list shows its title, artist,
 genre, channels, size and how many times it has been downloaded, with
-**Download...** and **Play** beside them. The bottom line counts
+**Download...** and **Play** beside them. For a MIDI file it shows the
+composer, the instruments, the licence and who typeset the piece. The bottom line counts
 the songs and pages, with **< Prev** and **Next >** to move between pages.
 A page holds up to 40 songs.
 
 On a CGA or Hercules screen the window is smaller: a **Store:** chooser
-replaces the list of places, the strip is one line with **Download** and
+(**MIDI:** in the MIDI library) replaces the list of places, the strip is one line with **Download** and
 **Play**, the page arrows are **<** and **>**, and the display is one line:
 `> 1:05` and the title while a song plays, `|| 1:05` while it is paused.
 
@@ -66,7 +70,9 @@ replaces the list of places, the strip is one line with **Download** and
 
 Click the search field, or start typing while the song list is selected,
 then type up to 24 characters and press `Enter`. Music Wire fetches the first
-page of matching songs. `Esc` leaves the field.
+page of matching songs. `Esc` leaves the field. The search looks in the MIDI
+library when a row under **MIDI** is selected, and in The Mod Archive
+otherwise. A MIDI search looks at titles, composers and instruments.
 
 ## Downloading a song
 
@@ -99,13 +105,17 @@ end.
   loading it again.
 - Closing Music Wire stops the song and gives all of its memory back.
 
-With a Sound Blaster you can keep browsing while a song plays. On a slow
+You can keep browsing while a MIDI file plays, whatever it plays on. Before
+it starts, Music Wire works out its length. On an IBM PC or XT that takes a
+few seconds for a long piece, and the desktop waits.
+
+With a Sound Blaster you can keep browsing while a module plays. On a slow
 computer, a list or a song's details can take a little longer to arrive
 while a song plays. Downloading and loading a song use the same connection,
 so one waits for the other.
 
-On the PC speaker, the display shows **Spk** and the elapsed time.
-While it plays, the desktop waits. Press `Space` or click to pause and use
+When a module plays on the PC speaker, the display shows **Spk** and the
+elapsed time. While it plays, the desktop waits. Press `Space` or click to pause and use
 the desktop. Press `Space` in the song list or click the middle button to
 resume. Press `Esc` during playback to stop. Let any download finish before
 resuming. If you switch windows while a song loads, bring Music Wire back
@@ -115,14 +125,14 @@ A song that does not fit in free memory says
 **Too big for memory**. Download... can still save it, and
 Tracker can play it from the disk.
 
-On an IBM PC or XT, Music Wire plays at a lower sample rate so the
+On an IBM PC or XT, Music Wire plays modules at a lower sample rate so the
 computer keeps up, and Download... pauses the song before the Save dialog
 opens, because the floppy drive and the song cannot share the computer. The
 middle round button plays it again from where it stopped.
 
 ## Your library
 
-**LIBRARY > Downloaded** lists the `.MOD` files in your library folder: the
+**LIBRARY > Downloaded** lists the `.MOD` and `.MID` files in your library folder: the
 folder you last saved a song to, or the `MEDIA` folder before you have saved
 any. It works without a network. Select one and click **Play** to hear it.
 Music Wire reads the file into memory and plays it, the same as a song from
@@ -176,6 +186,8 @@ The **Music Wire** menu at the left of the bar has **About Music Wire** and
 | No other page | There is no page before or after this one |
 | That module is too big | The song is larger than 1MB |
 | Not a 4-channel module | The file is not a module Tracker can play. Nothing is saved |
+| Not a MIDI file | The file is damaged or is something else |
+| MIDI file of an unplayed kind | The file is a format Music Wire does not play |
 | Disk full or Folder full | Choose a disk or folder with room and try Download... again |
 | Not enough memory | Close something and try again |
 | Protected or Write protected | Pick another name or a writable disk |
@@ -199,9 +211,11 @@ uses os8088.com.
 
 ## Good to know
 
-- The songs come from The Mod Archive through os8088.com. Each song keeps
+- The modules come from The Mod Archive through os8088.com. Each song keeps
   its composer's terms; the archive's page for a song says what they are.
-- Music Wire lists only four-channel ProTracker modules, because those are
-  the ones Tracker plays.
-- File names are the archive's, shortened to eight letters and `.MOD`.
+- The MIDI files are kept at os8088.com. Each is public domain, CC BY or
+  CC BY-SA. os8088.com/music/v1/credits lists them all.
+- Of The Mod Archive's songs, Music Wire lists only four-channel ProTracker
+  modules, because those are the ones Tracker plays.
+- File names are shortened to eight letters and `.MOD` or `.MID`.
 - Playing leaves your disks untouched. Download... keeps a song on a disk.

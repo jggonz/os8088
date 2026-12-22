@@ -28,6 +28,34 @@ static void check(int cond, const char *msg)
     }
 }
 
+/* The opening view (SPEC.md 146.3): with no input the camera must stay at
+ * the spawn height, above the ridge ahead, and nobody may shoot it there.
+ * Before, the hover sank it against mission 1's rock face in one second. */
+static void test_opening_view(void)
+{
+    vc_input_t in;
+    for (int m = 0; m < VXC_NUM_MISSIONS; m++) {
+        vxc_sim_init(m, VXC_ST_PLAY);
+        memset(&in, 0, sizeof(in));
+        in.flags = VC_IN_FOCUSED;
+        int32_t z = g_sim.pz;
+        for (int t = 0; t < 1800; t++) {        /* a minute */
+            vxc_sim_handle_input(&in, 1);
+            vxc_sim_step();
+        }
+        check(g_sim.pz == z, "an idle pilot keeps the opening view");
+        check(g_sim.hull == 100 && g_sim.state == VXC_ST_PLAY,
+              "an idle pilot is not shot at the opening view");
+        in.keymap[2] = 1u << 2;     /* E */
+        for (int t = 0; t < 120; t++) {
+            vxc_sim_handle_input(&in, 1);
+            vxc_sim_step();
+        }
+        check(!g_sim.staging && g_sim.pz < ((int32_t)g_missions[m].base_h + 12) << 8,
+              "lowering the collective lands on the pad");
+    }
+}
+
 static void test_math(void)
 {
     check(vxc_isqrt32(0) == 0, "isqrt(0)");
@@ -304,6 +332,7 @@ static void test_objectives(void)
 int main(void)
 {
     test_math();
+    test_opening_view();
     test_worlds();
     test_joystick();
     test_sim_and_render();

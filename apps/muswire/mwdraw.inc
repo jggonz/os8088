@@ -729,11 +729,15 @@ mw_dchooser:
     cmp byte [mw_lay], MWL_COMPACT
     jne .out
     mov di, mw_line
-    mov si, mw_s_store
-    call wr_sput
     mov bl, [mw_src]
     xor bh, bh
     shl bx, 1
+    mov si, mw_s_store
+    cmp byte [mw_srck + bx], MSK_MIDI   ; (`Modern` and `Jazz` alone do not
+    jb .name                            ; say they are the MIDI library's)
+    mov si, mw_s_midi
+.name:
+    call wr_sput
     mov si, [mw_srct + bx]
     call wr_sput
     mov bx, MW_CSTCELLS
@@ -1189,8 +1193,12 @@ mw_dsrc:
     push si
     push dx
     mov cl, MWI_NOTE                    ; the icon: a STORE row's own, a
-    cmp al, MSK_GENRE                   ; note for a genre, the folder for
-    je .ic                              ; the library
+    cmp al, MSK_GENRE                   ; note for a genre or a MIDI shelf,
+    je .ic                              ; the folder for the library
+    cmp al, MSK_MIDI
+    je .ic
+    cmp al, MSK_MALL
+    je .ic
     mov cl, MWI_FOLDER
     cmp al, MSK_LIB
     je .ic
@@ -1745,6 +1753,8 @@ mw_dsline:
     mov si, mw_s_type
     cmp byte [mw_src], MWS_SEARCH
     je .say
+    cmp byte [mw_src], MWS_MSEARCH
+    je .say
 .none:
     mov byte [di], 0
     ret
@@ -1804,6 +1814,8 @@ mw_dsline:
     call mw_iartist
     jmp mw_igenre
 .f3:
+    test byte [es:si+MI_FLAGS], MIF_MIDI
+    jnz mw_imaker
     mov si, mw_s_chans                  ; FULL 3: N channels - NNNK - N
     call mw_ichans                      ; downloads (mw_ichans leads with
                                         ; ' - ', dropped below)
@@ -1833,12 +1845,37 @@ mw_dsline:
     pop si
     jmp mw_iartist
 .m2:
+    test byte [es:si+MI_FLAGS], MIF_MIDI
+    jnz mw_imaker
     call mw_igenre                      ; MID 2: genre - N ch - NNNK, each
     mov si, mw_s_ch                     ; piece led by ' - ' and the first
     call mw_ichans                      ; one's dropped (the downloads are
                                         ; FULL's third line, and 35 cells
     call mw_isize                       ; do not hold them here)
-    ; falls into mw_dropdash
+    jmp short mw_dropdash
+
+; --- mw_imaker - a MIDI piece's line (147.12): 'LICENCE - Typeset by NAME',
+; which its CC licence asks us to show with it
+mw_imaker:
+    mov si, MW_INFOOFF + MI_TEXT
+    call .field
+    mov si, mw_s_maker
+    call wr_sput
+    mov si, MW_INFOOFF + MI_TEXT + 32
+    call .field
+    mov byte [di], 0
+    ret
+.field:                                 ; 32 characters, space-padded
+    mov cx, 32
+    call mw_fput
+.trim:
+    cmp byte [di-1], ' '
+    jne .r
+    dec di
+    cmp di, mw_line
+    ja .trim
+.r:
+    ret
 
 ; --- mw_dropdash - a line composed at mw_line that begins with ' - ' loses
 ; it; DI (its end) moves with it
