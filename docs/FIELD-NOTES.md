@@ -4660,6 +4660,30 @@ callers outside the HOLD (topics, encounters, props) were not measured.
 `sch_rhook`'s busy byte was read again for a way to stay raised and none was
 found: it goes up and down at IF = 0 around one call.
 
+**INT 0 on the owner's ROM (2026-12-22): one way into this exact picture,
+shown and closed; not shown to be the way it went.** `pc5150` is 86Box's
+`ibmpc82`, whose 27 OCT 82 ROM answers a divide overflow at F000:FF47 by
+masking the whole 8259. One divide by zero injected in flight on MartyPC with
+that ROM: mask FFh, ticks and frames stopped, I ignored, no watchdog possible.
+On GLaBIOS, which nearly every sweep above ran on, a fault from the foreground
+returns and passes unseen. Regulus now owns INT 0 for its bracket on an
+8086-class machine (REGULUS-SPEC 19.10.11, `regulus-divguard`).
+
+Looking for the divide that faults found none:
+
+- 16 Regulus rows and legs on MartyPC with INT 0 recorded: none;
+- ~6,300 tries of a pick-up, a drop or nothing, then I, on MartyPC with the
+  owner's ROM, random holds and speeds: 2,975 on a fresh run, 3,351 with the
+  run's clock, kills, credits, hull and perks and the tick counters set to
+  hours in: every one ran on, no fault and no other unowned interrupt;
+- the 31 host rows that run the assembled modules under unicorn, INT 0 logged
+  (STN's own hook used to swallow it; now it fails the row): none;
+- task 0's stack on that ROM, I and other keys pressed while the HOLD opens:
+  234 of 510 at the deepest; the ROM chain's 128-byte `sch_chstack`: 48.
+
+So the entry stays OPEN. If it comes again on a build with the guard, a divide
+fault is ruled out.
+
 **What is in place to catch the next one:**
 - **THE WATCHDOG** (REGULUS-SPEC 19.10.10, build knob `RRWATCH`, ON): 3 s of
   a stopped foreground and the game paints five rows of hex starting `WD` in

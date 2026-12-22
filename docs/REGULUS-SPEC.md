@@ -24443,6 +24443,36 @@ the same legs on 6ce0d1a47's spine - neither fires (25 and 6 guest s). The
 row's SAVE NOW leg now sees F10's HUSH by an exec breakpoint on `rr_hush`
 (the in-place write's 8000h window had become shorter than the poll).
 
+#### 19.10.11 THE DIVIDE GUARD: INT 0 is the game's inside the bracket (2026-12-22)
+
+**One divide overflow stops an IBM 5150, and the picture is the freeze's.**
+The 27 OCT 82 ROM (the one 86Box's `ibmpc82`, the owner's `pc5150` profile,
+boots) points INT 0, 1, 3, 4, 6 and 7 at F000:FF47, which writes FFh to the
+8259's mask. No timer: `fsx_wait` never returns, nothing draws, the last note
+holds and the watchdog's hook is never called (19.10.10.1's blank corner,
+place 3). No IRQ1: no key. GLaBIOS's handler masks only an interrupt in
+service, so there the same fault from the foreground passes unseen - and
+GLaBIOS is what nearly every MartyPC sweep of FIELD-NOTES 75 ran on.
+
+Shown on MartyPC with that ROM: one `div bl` by zero in SYSTEM flight and the
+mask reads FFh, ticks and frames stand, I does nothing. With the guard the
+frames go on and I opens the HOLD.
+
+- **`rr_dvon`** (`rr_main`, before the modules are bound) takes INT 0 when
+  `OSAPI_CPU_INFO`'s tier is 0, and **`rr_dvoff`** (`.leave`, after the EXIT
+  verbs) puts the vector back. Past the 8086 tier it is left alone: a 286
+  returns TO the divide, and an `iret` there would loop.
+- **`rr_dvisr`** counts the fault in `[rr_dvn]`, keeps the address after the
+  divide in `[rr_dvat]` (IP, CS: the last one's) and returns. The quotient is
+  whatever AX and DX held; the game goes on, as it always has on GLaBIOS.
+- No screen says so. The two words are for a host tool or a snapshot.
+
+**It is a guard and not the freeze's cause found.** No divide in the game has
+been seen to overflow (FIELD-NOTES 75 has the counts), so the entry stays open.
+
+Row: `regulus-divguard` (`tests/regulusdivguard.py`; `--red` puts the ROM's
+vector back and the machine stops).
+
 ### 19.11 The text store by topic (amends 17.13; MODELS' size unchanged)
 
 - The resident **TEXT** part (17.13) stays what flight needs: scans, hails,

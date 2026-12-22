@@ -1079,6 +1079,7 @@ rr_main:
 .real:
     and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM | RRDF_HOST | RRDF_RESUME) & 0xFF
     or [rr_dbg + RRDB_FLAGS], al
+    call rr_dvon                ; INT 0 ours for the bracket (19.10.11)
     call rr_bindall             ; every loaded module's cells, as they are now
 %if RR_WATCH
     xor ax, ax                  ; THE WATCHDOG (19.10.10): no count, not fired
@@ -1147,6 +1148,7 @@ rr_main:
 .leave:
     mov byte [rr_hookon], 0
     call rr_unload_all          ; every EXIT verb, while the segments stand
+    call rr_dvoff               ; INT 0 the ROM's again
     and byte [rr_dbg + RRDB_FLAGS], ~(RRDF_BRACKET | RRDF_PM) & 0xFF
     mov byte [rr_dbg + RRDB_FSXM], RRG_NOMODE
     mov si, rr_rlist
@@ -1154,6 +1156,69 @@ rr_main:
     call os88real_swap          ; LAST: every word back before we return
     call rr_dbgsync
     ret                         ; ...and the kernel restores the desktop
+
+; THE DIVIDE GUARD (REGULUS-SPEC 19.10.11, 2026-12-22): INT 0 is ours while
+; the bracket runs, on an 8086-class machine. The IBM ROMs' own handler
+; (F000:FF47 on the 27 OCT 82 5150) writes FFh to the 8259's mask: ONE divide
+; overflow anywhere and no timer, no key and no redraw comes again, the last
+; note held. Ours counts it, keeps where it was and returns: the quotient is
+; wrong and the game goes on, as it always did on GLaBIOS.
+; NOT past CPU_8086: a 286 returns TO the divide, so an IRET would loop.
+; rr_dvon - DS = CS = ours (real mode, by the tier). Clobbers AX
+rr_dvon:
+    call OSAPI_CPU_INFO         ; AL = the tier
+    or al, al
+    jnz .x                      ; ([rr_dvold + 2] stays 0: not taken)
+    push es
+    xor ax, ax
+    mov es, ax
+    mov [rr_dvn], ax
+    pushf
+    cli
+    mov ax, rr_dvisr
+    xchg ax, [es:0]
+    mov [rr_dvold], ax
+    mov ax, cs
+    xchg ax, [es:2]
+    mov [rr_dvold + 2], ax
+    popf
+    pop es
+.x:
+    ret
+
+; rr_dvoff - the vector as rr_dvon found it, if it took it. Clobbers AX
+rr_dvoff:
+    xor ax, ax
+    xchg ax, [rr_dvold + 2]
+    or ax, ax
+    jz .x
+    push es
+    push ax
+    xor ax, ax
+    mov es, ax
+    pop ax
+    pushf
+    cli
+    mov [es:2], ax
+    mov ax, [rr_dvold]
+    mov [es:0], ax
+    popf
+    pop es
+.x:
+    ret
+
+rr_dvisr:                       ; the CPU pushed the address AFTER the divide
+    push bp
+    mov bp, sp
+    push ax
+    inc word [cs:rr_dvn]
+    mov ax, [bp + 2]
+    mov [cs:rr_dvat], ax        ; ...the last one's, IP then CS
+    mov ax, [bp + 4]
+    mov [cs:rr_dvat + 2], ax
+    pop ax
+    pop bp
+    iret
 
 ; rr_tick1 - one SIM TICK: the mode's TICK stages with rr_inp, between taps
 rr_tick1:
@@ -6784,6 +6849,10 @@ RRVAR rr_epos, 4                ; ...a span's first sector's, in the file (23.19
 RRVAR rr_ef, 4                  ; ...its first row's offset in the pack
 RRVAR rr_er0, 2                 ; ...the free room behind the sets: where
 RRVAR rr_ecap, 2                ;    a span is read, and its whole sectors
+RRVAR rr_dvold, 4               ; INT 0's vector as the bracket found it, its
+                                ; segment 0 when it was not taken (19.10.11)
+RRVAR rr_dvn, 2                 ; divide faults this bracket...
+RRVAR rr_dvat, 4                ; ...and where the last one came from, IP:CS
 RRVAR rr_enck, 3                ; the chunk the topic window holds (RRK_ENC)
 RRVAR rr_ddue, 2                ; a bit a slot: a DELETE a real-mode bracket kept
 RRVAR rr_ckp1, 2                ; rr_ckmsg's page 1 segment, 0 page 0 (a Hercules under the composer)
