@@ -388,3 +388,27 @@ playing this version.
 - **Two tracks from here,** at the owner's suggestion: the table and physics
   go on in the host model while an engine agent builds the package in the OS
   - contract, parts, table file, frame loop, and measurements.
+
+### The third pass on the table
+
+**Tested:** 285 minutes of scripted play; the JavaScript against the Python;
+the page in a headless browser. **Not tested:** a person playing it.
+
+- **The juddering camera was a decision remade every frame.** Three rules
+  with hard thresholds chose the camera's goal afresh each frame, and a ball
+  near a threshold flipped it. The fix was to keep a goal. A check that
+  counts reversals now exists; it found 591 in the version the owner played.
+- **The red dot was the other flipper.** The owner's five screenshots showed
+  a red fragment past the flipper's tip on the in-between poses only. Every
+  pose picture had been cropped from a render of all three flippers at once,
+  so the lower pair's in-between poses each carried the opposite tip. The
+  lead's first guess, from one capture, had been wrong; the owner's crops
+  were what found it.
+- **A brake dressed as grip.** The term added to stop the ball hopping on a
+  flipper nearly doubled the time it took to roll down one.
+- **Windows measured in milliseconds can shrink while the shot gets no
+  harder to see:** the ball now rolls down the flipper twice as fast, so the
+  stretch of flipper that makes an orbit passes in half the time. Both orbits
+  are still under the target.
+- **The owner's tap pass is real in the model, and narrow in one direction:**
+  when to tap has plenty of latitude, how long to tap has almost none.

@@ -71,19 +71,28 @@ again during a mode; the next mode then replaces it.
 - **Nudge** moves the ball a little; three in quick succession is a **tilt**:
   the flippers die and the ball's bonus is lost.
 
-## Three things in the physics that are rules of this table
+## Things in the physics that are rules of this table
 
-- **The scoops** at the orbits' feet are sprung: a ball coming DOWN a lane
-  is slowed to 1 unit a step there and handed toward the inlane, reaching the
-  flippers at 2 units a step. A ball going up passes them.
+- **The orbits' feet are bent** toward the flippers (third pass). Each lane's
+  outer wall, from line 350 down, is a sprung one-way wire on a 130-unit
+  circle: a shot from the far flipper comes in ALONG the lane and rides the
+  wire up; a ball coming DOWN the lane rides it out toward that flipper,
+  slowed to 1 unit a step on the way; a ball rising under the wire (the
+  kickback, or a shot a little low) lifts it and joins the lane. The lane's
+  gravity is the table's: the pass-2 crutch (no gravity for a ball rising in
+  a lane) is gone. Wormhole B crossed to the left to clear the right orbit's
+  line, and the lower stand-ups sit above it.
 - **Slingshots** fire only when hit at 1.2 units a step or more, and throw at
   2.7; a ball settling near the flippers is not batted about.
-- **Orbits** (a crutch, named as one). A ball RISING in an orbit lane, from
-  the spinner to the arch's shoulder, is not slowed by gravity. A flipper's
-  tip shot enters a lane 35 degrees off its line and keeps about 3 units a
-  step of climb, half what the 380 lines to the arch cost at the table's
-  gravity; no reshaping of the mouth that fits this layout gave that back
-  (`checks.txt`, section g). The honest fix is a layout change: each lane's
-  lowest 90 lines bent inward on a radius of about 190, so that the lane
-  meets the shot instead of standing across it. That moves the lower
-  stand-ups, wormhole B and the upper flipper's wall, and is not done.
+- **Flippers.** A flipper's surface moves at its turning rate times the
+  distance from its pivot, so the tip hits hard and the hub softly. The rate
+  builds while the key is held and is gone the step the key is let go (the
+  flipper starts back down): a short tap is a weak, low hit. A ball rolls
+  down a flipper under gravity with a little grip: 0.6 s down a resting one,
+  0.7 s back down a held one.
+- **The tap pass.** Cradle, let the flipper down, and tap it while the ball
+  is still near the hub: the ball hops to the other flipper, which catches
+  it if raised as the ball crosses the middle. `checks.txt` (i) has the grid
+  of when and how long. With the flippers as tuned the tap must be short
+  (20-45 ms); the page's "soft-start flippers" button tries a slower first
+  40 ms of stroke, which moves it to 36-64 ms and narrows the orbits.

@@ -309,9 +309,16 @@ def build(L=None):
     region("SPIN_L", rect(o_l[0], o_l[3] - 12, o_l[2], o_l[3] + 4))
     region("SPIN_R", rect(o_r[0], o_r[3] - 12, o_r[2], o_r[3] + 4))
     ft = L["orbit_feet"]
-    fy0, fy1 = ft["top"] - 2, ft["top"] + ft["r"] * math.sin(math.radians(ft["sweep"])) / ASPECT + 8
-    region("FOOT_L", rect(o_l[0], fy0, o_l[2] + 6, fy1))
-    region("FOOT_R", rect(o_r[0] - 6, fy0, o_r[2], fy1))
+
+    def bend(x0, sgn):
+        """Inside an orbit lane's bend: between its inner guide and its outer wire."""
+        bx, by_ = x0 + sgn * ft["r"], ft["top"] * ASPECT
+        rr = np.hypot(X - bx, Y - by_)
+        ang = np.degrees(np.arctan2(Y - by_, -(X - bx) * sgn))
+        return (rr < ft["r"] + 2) & (rr > ft["r"] - 22) & (ang > -2) & (ang < ft["sweep"] + 6)
+
+    region("FOOT_L", bend(pfx0, 1))
+    region("FOOT_R", bend(pfx1, -1))
     kx, ky = L["kickback"]
     region("KICKBACK", rect(pfx0, ky - 10, g_l - 3, ky + 6))
     region("RAMP_IN", ramp_in)

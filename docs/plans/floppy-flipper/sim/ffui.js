@@ -24,16 +24,20 @@
   var VIEW_W = 320, VIEW_H = 200, WORLD_H = 600;
 
   /* THE CAMERA (the plan, 5.2). It rests on a framing, or moves at one of a
-   * few fixed speeds in whole lines; it never tracks the ball one to one. */
+   * few fixed speeds in whole lines; it never tracks the ball one to one, and
+   * it does not turn back within a move. */
   var CAM = {
-    LOOKAHEAD: 10,             // frames ahead: where the ball will be is what gets framed
-    SPEEDS: [2, 4, 8, 12, 20], // lines a frame; the last is only for a ball about to leave the view
+    LOOKAHEAD: 8,              // frames ahead: where the ball will be picks between framings that show it
+    SPEEDS: [2, 4, 8, 12],     // lines a frame for a move between framings
     FAR: [0, 20, 56, 110],     // a move longer than FAR[i] lines uses SPEEDS[i]
-    FOLLOW_V: 5,               // lines a frame: a faster ball is followed, not framed
-    FOLLOW_AHEAD: 18,          // frames of lead while following
-    MARGIN: 34,                // a framing is kept while the predicted ball is this far inside it
-    STICKY_LINE: 440,          // below this line and slow, the camera rests on the lowest framing
-    EDGE: 14                   // the ball is never left this close to the view's edge
+    KEEP: 28,                  // a framing is kept until the ball is within this many lines of its edge
+    SHOW: 8,                   // a framing "shows" the ball if the ball is this far inside it
+    CHASE: 24,                 // lines a frame when the ball is about to leave the view: faster than any ball
+    EDGE: 24,                  // ... which is when it is this close to the edge it is heading for
+                               // (inside KEEP, so the goal has already moved on to the next framing)
+    TURN: 12,                  // frames the camera waits before moving against its last move
+    AGAINST: 1                 // it does not move toward a framing while the ball moves the other way
+                               // faster than this many lines a frame: it rests until the ball settles it
   };
 
   // --------------------------------------------------------------- blobs --
@@ -111,6 +115,7 @@
     this.sim.reset();
     this.cam = this.framings[this.framings.length - 1];
     this.camGoal = this.cam;
+    this.camDir = 0; this.camMoved = -99; this.camFrame = 0;
     this.pole = [0.55, -0.45, 0.70];
     this.lastX = -1; this.lastY = -1; this.rollT = 0;
     this.speed = 0;                              // world pixels a game frame, for the ball's frame and the HUD
@@ -299,44 +304,67 @@
   };
 
   // ----------------------------------------------------------- the camera --
+  /* Why it is written this way: the first camera chose its goal afresh every
+   * frame from three rules with hard thresholds (follow above a speed, stick
+   * below a line, else the nearest framing to a prediction), and snapped to
+   * the ball if it left the view. A ball near any threshold flipped the goal
+   * frame by frame, and the view juddered. Now:
+   *   - the goal is always a framing, and is KEPT until the ball is within
+   *     KEEP lines of that framing's edge (or is not in it at all);
+   *   - a new goal must be a framing that shows the ball NOW; the prediction
+   *     only picks between those, so the camera never runs past the ball;
+   *   - a move against the last move's direction waits TURN frames;
+   *   - the one override is the chase: a ball about to leave the view is
+   *     followed at CHASE, which no ball outruns. */
   G.moveCamera = function () {
     var S = this.sim, fr = this.framings, top = fr[0], bottom = fr[fr.length - 1];
     var line = lineOf(S.y), playing = S.state === FF.ST_PLAY;
-    var vl = playing ? (S.vy * STEPS / 256) / 1.2 : 0;                    // lines a frame
+    var vl = playing ? (S.vy * STEPS / 256) / 1.2 : 0;                    // lines a game frame
     // a held ball is not followed: the camera goes where the ball will next appear, and is there first
     if (S.state === FF.ST_WORM) line = lineOf(this.table.worms[S.worm_to].y);
     else if (S.state === FF.ST_DRAINED || (S.state === FF.ST_HOLE && S.hole_serve)) line = lineOf(this.table.plunger.rest_y);
-    var goal = this.camGoal, i, best, d, bd;
-    if (Math.abs(vl) >= CAM.FOLLOW_V) {
-      // follow: aim ahead of the ball, and still move only at a fixed speed
-      goal = Math.round(line + vl * CAM.FOLLOW_AHEAD - VIEW_H / 2);
-    } else if (line > CAM.STICKY_LINE) {
-      goal = bottom;                              // the flipper zone is sticky
-    } else {
-      var pred = line + vl * CAM.LOOKAHEAD;
-      var held = -1;
-      for (i = 0; i < fr.length; i++) if (fr[i] === goal) held = i;
-      if (held < 0 || pred < goal + CAM.MARGIN || pred > goal + VIEW_H - CAM.MARGIN) {
-        best = 0; bd = 1e9;
-        for (i = 0; i < fr.length; i++) {
-          d = Math.abs(fr[i] + VIEW_H / 2 - pred);
-          if (d < bd) { bd = d; best = i; }
-        }
-        goal = fr[best];
+    var goal = this.camGoal, i, d, bd, best = -1, any = -1, ad_, pred;
+    this.camFrame = (this.camFrame || 0) + 1;
+    if (line < goal + CAM.KEEP || line >= goal + VIEW_H - CAM.KEEP) {
+      pred = line + vl * CAM.LOOKAHEAD;
+      bd = 1e9; ad_ = 1e9;
+      for (i = 0; i < fr.length; i++) {
+        d = Math.abs(fr[i] + VIEW_H / 2 - pred);
+        if (line >= fr[i] + CAM.SHOW && line < fr[i] + VIEW_H - CAM.SHOW && d < bd) { bd = d; best = i; }
+        d = Math.abs(fr[i] + VIEW_H / 2 - line);
+        if (d < ad_) { ad_ = d; any = i; }
       }
+      goal = fr[best >= 0 ? best : any];
+      this.camGoal = goal;
     }
-    if (goal < top) goal = top;
-    if (goal > bottom) goal = bottom;
-    this.camGoal = goal;
-    var dist = goal - this.cam, ad = Math.abs(dist), sp = CAM.SPEEDS[0];
+    var dist = goal - this.cam, ad = Math.abs(dist), dir = dist > 0 ? 1 : (dist < 0 ? -1 : 0), sp = CAM.SPEEDS[0];
     for (i = 0; i < CAM.FAR.length; i++) if (ad > CAM.FAR[i]) sp = CAM.SPEEDS[i];
-    // the ball must stay in the picture: if it is at the edge, use the emergency speed toward it
-    var on = line - this.cam;
-    if (on < CAM.EDGE && this.cam > top) { dist = -1; ad = this.cam - top; sp = CAM.SPEEDS[CAM.SPEEDS.length - 1]; }
-    else if (on > VIEW_H - CAM.EDGE && this.cam < bottom) { dist = 1; ad = bottom - this.cam; sp = CAM.SPEEDS[CAM.SPEEDS.length - 1]; }
-    if (ad) this.cam += (dist > 0 ? 1 : -1) * Math.min(ad, sp);
-    if (playing && (line < this.cam || line >= this.cam + VIEW_H)) {      // a ball in play is never off the screen
-      this.cam = Math.max(top, Math.min(bottom, line - VIEW_H / 2));
+    var on = line - this.cam, chase = 0, must = false;
+    if (playing) {                                // the chase: the ball is about to leave the picture
+      if ((on < CAM.EDGE && vl < 0) || on < CAM.SHOW) chase = -1;
+      else if ((on >= VIEW_H - CAM.EDGE && vl > 0) || on >= VIEW_H - CAM.SHOW) chase = 1;
+      must = on < CAM.SHOW || on >= VIEW_H - CAM.SHOW;
+    } else if (ad > CAM.FAR[CAM.FAR.length - 1]) {
+      sp = CAM.CHASE;                             // a held ball: be where it will come out before it does
+    }
+    if (chase) {
+      dir = chase;
+      sp = CAM.CHASE;
+      ad = chase < 0 ? this.cam - top : bottom - this.cam;
+    }
+    if (!must && dir && this.camDir && dir !== this.camDir && this.camFrame - this.camMoved < CAM.TURN) {
+      return;                                     // it moved the other way a moment ago: wait
+    }
+    if (!chase && playing && vl * dir < -CAM.AGAINST) {
+      return;                                     // the ball is going the other way: rest, do not move away from it
+    }
+    if (dir && ad) {
+      this.cam += dir * Math.min(ad, sp);
+      this.camDir = dir;
+      this.camMoved = this.camFrame;
+    }
+    if (playing && (line < this.cam || line >= this.cam + VIEW_H)) {      // only ever a ball that was MOVED
+      this.cam = Math.max(top, Math.min(bottom, line - VIEW_H / 2));      // (a serve, a kick-out): a cut
     }
   };
 
@@ -610,6 +638,7 @@
     var img = ctx.createImageData(VIEW_W, VIEW_H);
     var out32 = new Uint32Array(img.data.buffer);
     var keys = 0, paused = false, debug = true, lookDir = 0;
+    var softStart = false, hard = null, latch = 0;
     var everyRefresh = false;                      // key B: draw on every refresh, or on every other one
     var el = function (id) { return doc.getElementById(id); };
     var KEYMAP = {
@@ -625,35 +654,59 @@
       if (k.length === 1) return "Key" + k.toUpperCase();
       return k;
     }
-    function key(e, down) {
-      var c = codeOf(e), bit = KEYMAP[c];
-      if (game.freeLook && (c === "ArrowUp" || c === "ArrowDown")) {
-        lookDir = down ? (c === "ArrowUp" ? -1 : 1) : 0;
-        e.preventDefault();
-        return;
-      }
-      if (bit) {
-        if (down) keys |= bit; else keys &= ~bit;
-        e.preventDefault();
-        return;
-      }
-      if (!down || e.repeat) return;
+    function toggle(c) {                          // the page's own commands, by key or by button
       if (c === "KeyP") paused = !paused;
       else if (c === "KeyR") { game.restart(); paused = false; }
       else if (c === "KeyC") game.showMap = !game.showMap;
       else if (c === "KeyL") { game.freeLook = !game.freeLook; lookDir = 0; }
       else if (c === "KeyI") debug = !debug;
       else if (c === "KeyB") everyRefresh = !everyRefresh;
+      else if (c === "KeyT") {                    // a trial: the flippers' soft start (ffsim.py, W_SOFT)
+        softStart = !softStart;
+        var K = game.sim.K;
+        if (softStart) { hard = [K.ACC_UP, K.W_SOFT, K.ACC_UP2]; K.ACC_UP = 2; K.W_SOFT = 14; K.ACC_UP2 = 6; }
+        else { K.ACC_UP = hard[0]; K.W_SOFT = hard[1]; K.ACC_UP2 = hard[2]; }
+      }
+    }
+    function key(e, down) {
+      var c = codeOf(e), bit = KEYMAP[c];
+      if (e.ctrlKey || e.metaKey || e.altKey) return;      // the browser's own shortcuts stay the browser's
+      if (game.freeLook && (c === "ArrowUp" || c === "ArrowDown")) {
+        lookDir = down ? (c === "ArrowUp" ? -1 : 1) : 0;
+        e.preventDefault();
+        return;
+      }
+      if (bit) {
+        if (down) { keys |= bit; latch |= bit; } else keys &= ~bit;
+        e.preventDefault();
+        return;
+      }
+      // EVERY key the page handles is taken from the browser, down and up: a browser with
+      // find-as-you-type otherwise starts a search on B, C, L, P, R or I
+      if (/^Key[PRCLIBT]$/.test(c)) e.preventDefault(); else return;
+      if (!down || e.repeat) return;
+      toggle(c);
     }
     doc.addEventListener("keydown", function (e) { key(e, true); });
     doc.addEventListener("keyup", function (e) { key(e, false); });
     win.addEventListener("blur", function () { keys = 0; lookDir = 0; });
+    // the picture takes the keyboard when it is clicked
+    canvas.setAttribute("tabindex", "0");
+    function grab() { if (canvas.focus) canvas.focus(); }
+    canvas.addEventListener("mousedown", grab);
+    canvas.addEventListener("touchstart", grab);
+    grab();
+    var tg = doc.querySelectorAll("#toggles button"), ti;
+    function bindToggle(b) {
+      b.addEventListener("click", function (e) { toggle(b.getAttribute("data-t")); e.preventDefault(); grab(); });
+    }
+    for (ti = 0; ti < tg.length; ti++) bindToggle(tg[ti]);
 
     // the on-screen buttons: touch, pen or mouse
     var pads = doc.querySelectorAll("#pad div"), i;
     function bind(pad) {
       var bit = parseInt(pad.getAttribute("data-k"), 10);
-      function on(e) { keys |= bit; pad.className = "on"; e.preventDefault(); }
+      function on(e) { keys |= bit; latch |= bit; pad.className = "on"; e.preventDefault(); }
       function off(e) { keys &= ~bit; pad.className = ""; e.preventDefault(); }
       if (win.PointerEvent) {
         pad.addEventListener("pointerdown", on);
@@ -694,7 +747,8 @@
       el("msg").textContent = paused ? "PAUSED" : (game.message ? game.message.hud : "");
       el("log").textContent = game.log.join("\n");
       el("draw").textContent = "draw: " + (everyRefresh ? "every refresh" : "every other refresh") +
-        " (" + drawRate.toFixed(0) + " a second here; the game: 35, or the ball at 70) - B changes it";
+        " (" + drawRate.toFixed(0) + " a second here; the game: 35, or the ball at 70) - B changes it" +
+        (softStart ? "\nflippers: SOFT START (a trial) - T changes it" : "");
       el("dbg").textContent = !debug ? "" :
         "ball " + game.speed.toFixed(1) + " px a game frame   " + rate.toFixed(0) + " steps/s\n" +
         "x " + (S.x >> 8) + " line " + lineOf(S.y) + " level " + S.level + "   view " + game.cam +
@@ -726,6 +780,14 @@
         n = Math.floor(owed);
         owed -= n;
         if (n > 16) n = 16;
+        if (n > 0) {
+          if (latch & ~keys) {                    // a tap shorter than a refresh still counts: one step
+            game.steps(1, keys | latch);
+            n -= 1;
+            stepCount += 1;
+          }
+          latch = 0;
+        }
         game.steps(n, keys);
         stepCount += n;
       }

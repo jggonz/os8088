@@ -305,8 +305,10 @@ def ramp_mouth(L):
     return e0, d, (-d[1], d[0]), L.get("ramp_mouth", (0.0, 0.0, 0.0))
 
 
-def foot_arc(L, side, n=10):
-    """The one-way scoop at an orbit lane's foot, world units: side 0 left, 1 right."""
+def foot_arc(L, side, n=16):
+    """The bend at an orbit lane's foot, world units (side 0 left, 1 right):
+    the lane's OUTER wall from line `top` down, a one-way wire on a circle of
+    radius `r` whose centre is level with `top`, swept `sweep` degrees inward."""
     f = L.get("orbit_feet")
     if not f:
         return None
@@ -319,17 +321,39 @@ def foot_arc(L, side, n=10):
     return pts
 
 
-def orbit_guide(L, side):
+def orbit_guide(L, side, n=10):
     """An orbit lane's inner guide (0 left, 1 right), world units, radius 2:
-    straight, then leaning `orbit_flare` = (pixels, lines) inward at its foot,
-    so that the lane's mouth opens toward the flippers."""
+    straight down to the lane's foot, then round the same centre as the outer
+    wall's bend (foot_arc) for `orbit_inner` degrees. It stops well short of
+    the outer wall's sweep, so the mouth is open toward the far flipper."""
     o = L["orbits"][side]
     sgn = 1 if side == 0 else -1
     gx = (o[2] + 2) if side == 0 else (o[0] - 2)
-    fl = L.get("orbit_flare")
-    if not fl:
+    f, sw = L.get("orbit_feet"), L.get("orbit_inner")
+    if not f or not sw:
         return [(gx, o[1] + 3), (gx, o[3] - 3)]
-    return [(gx, o[1] + 3), (gx, o[3] - 3 - fl[1]), (gx + sgn * fl[0], o[3] - 3)]
+    pfx0, _, pfx1, _ = L["playfield"]
+    r = f["r"] - abs(gx - (pfx0 if side == 0 else pfx1))
+    pts = [(gx, o[1] + 3)]
+    for k in range(n + 1):
+        a = math.radians(sw) * k / n
+        pts.append((gx + sgn * r * (1 - math.cos(a)), f["top"] + r * math.sin(a) / ASPECT))
+    return pts
+
+
+def orbit_mouth(L, side, past=7.0):
+    """Where an orbit lane's bend lets out: a point on the lane's centre line
+    `past` degrees beyond the outer wall's end (world units), and the unit
+    vector UP the lane there (square units)."""
+    f = L["orbit_feet"]
+    o = L["orbits"][side]
+    sgn = 1 if side == 0 else -1
+    pfx0, _, pfx1, _ = L["playfield"]
+    x0 = pfx0 if side == 0 else pfx1
+    rc = f["r"] - abs((o[0] + o[2]) / 2.0 - x0)
+    a = math.radians(f["sweep"] + past)
+    return ((x0 + sgn * (f["r"] - rc * math.cos(a)), f["top"] + rc * math.sin(a) / ASPECT),
+            (-sgn * math.sin(a), -math.cos(a)))
 
 
 def gate_arc(L, n=24):
@@ -1127,6 +1151,7 @@ def build(L):
             sl = bwin(arc, 6)
             cv.metal(sl, sd_pline(XM[sl], YM[sl], [T(p) for p in arc]) - 1.0, top=0.85, bevel=0.9, ao=0.45)
             post(arc[0], 2.0)
+            post(arc[-1], 1.6)
     # the third flipper's feed: a wall the right-hand stand-ups hang on; the lane is behind it
     fw0, fw1 = L["feed_wall"]
     capsule(fw0, fw1, 1.6)
@@ -1474,8 +1499,11 @@ def build(L):
         cv.lamp("stand-up %d" % (i + 1), "stand-up lamps", sl, sd_seg(XW[sl], YW[sl], a, b) - 1.5, GR, i in (0, 3),
                 free=free, halo=1.3, bezel=0, kind="target")
     for i, o in enumerate(L["orbits"]):
-        ocx = (o[0] + o[2]) / 2.0
-        arrow(("left", "right")[i] + " orbit arrow", "orbit, ramp and spinner arrows", (ocx, o[3] + 22), (0, -1),
+        if L.get("orbit_feet"):                               # at the bend's mouth, pointing up the lane
+            mp, md = orbit_mouth(L, i)
+        else:
+            mp, md = ((o[0] + o[2]) / 2.0, o[3] + 22), (0, -1)
+        arrow(("left", "right")[i] + " orbit arrow", "orbit, ramp and spinner arrows", mp, md,
               13, 12, CY, i == 0)
     e0, e1 = L["ramp"][0], L["ramp"][1]
     u = (e1[0] - e0[0], (e1[1] - e0[1]) * ASPECT)

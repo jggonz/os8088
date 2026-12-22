@@ -80,16 +80,27 @@ def mirror(tri):
 #                ramp's axis goes up, and the guides close to the ramp's own
 #                width over `length` units. A long, gentle funnel: a ball that
 #                meets a guide at 17 degrees keeps its speed and makes the top.
-#   orbit_feet   a one-way wire scoop at the foot of each orbit lane: an arc
-#                tangent to the outer wall at line `top`, of radius `r` (true
-#                units), swept `sweep` degrees inward. A ball falling down the
-#                lane rides it toward the inlane (and the scoop's spring
-#                takes its speed); a ball shot at the lane from the far
-#                flipper rides it up; a ball rising under it (the kickback)
-#                lifts it.
-#   orbit_flare  (pixels, lines): each orbit lane's inner guide leans that far
-#                inward over its last lines, so the mouth opens toward the
-#                flipper that shoots it.
+#   orbit_feet   THE BEND at the foot of each orbit lane (third pass). From
+#                line `top` (the foot of the `orbits` rectangle) the lane
+#                curves inward on a circle whose centre is level with `top`:
+#                its OUTER wall is a one-way wire of radius `r` (true units)
+#                swept `sweep` degrees, so the mouth looks down the line a
+#                shot comes up from the far flipper, and the ball enters ALONG
+#                the lane instead of across it. A ball falling down the lane
+#                rides the wire out toward that flipper (and the wire's spring
+#                takes its speed); a ball rising under the wire (the kickback,
+#                or a shot that was a little low) lifts it and joins the lane.
+#   orbit_inner  degrees: the lane's inner guide follows the same centre for
+#                this much of the bend and stops, well short of `sweep`: the
+#                rest is the mouth. (It replaces `orbit_flare`, a straight
+#                lean, which is gone.)
+#   The spinners moved up with the feet of the `orbits` rectangles, to the last
+#   of the straight lane. WORMHOLE B CROSSED THE TABLE: on the right it stood
+#   in the line from the left flipper to the right orbit's mouth (it took the
+#   five steps of timing next to the orbit's own, and nowhere on that side is
+#   clear of both the ramp's line and the orbit's); on the left, the line to
+#   the left orbit passes well clear of it. The lower stand-ups made room: they
+#   are above it now, between it and the left orbit's guide.
 #   gate_arc     the plunger lane's one-way gate is a sprung wire along the
 #                mirror of the left arch: shut, the right orbit has a smooth
 #                outer wall like the left's.
@@ -108,18 +119,18 @@ GLASS = dict(
     hole=(150, 300), hole_r=9, disk_r=40, well_r=62,
     moon_orbit_r=70, moon_arc=(200, 320), moon_r=8,
     drops=[(39, 262 + 11 * i) for i in range(7)], drop_word="HORIZON",
-    standups=[(238, 266), (238, 290), (70, 404), (90, 394)],
+    standups=[(238, 266), (238, 290), (56, 382), (70, 370)],
     ramp=[(234, 342), (252, 300), (258, 270), (258, 240), (244, 172), (214, 134), (86, 134),
           (52, 170), (30, 250), (30, 430), (40, 464)],
     ramp_wire=6,                                 # ramp[6:] is the wire rail
-    ramp_w=12.0, ramp_fillet=22.0, ramp_mouth=(18.0, 10.0, 48.0),
+    ramp_w=12.0, ramp_fillet=22.0, ramp_mouth=(34.0, 20.0, 92.0),
     upper_flipper=((263, 362), (248, 386)),
     feed_wall=((245, 256), (245, 336)),
-    wormholes={"A": (52, 120), "B": (226, 420)}, wormhole_r=9,
-    orbits=[(8, 130, 28, 410), (272, 130, 292, 410)],
-    orbit_feet=dict(top=412, r=60.0, sweep=33.0), orbit_flare=(12, 50),
+    wormholes={"A": (52, 120), "B": (88, 402)}, wormhole_r=9,
+    orbits=[(8, 130, 28, 350), (272, 130, 292, 350)],
+    orbit_feet=dict(top=350, r=130.0, sweep=38.0), orbit_inner=4.0,
     gate_arc=True,
-    spinners=[(18, 410), (282, 410)],
+    spinners=[(18, 344), (282, 344)],
     slow_zone=(60, 372, 240, 440),
     slings=[[(52, 470), (52, 504), (86, 516)], mirror([(52, 470), (52, 504), (86, 516)])],
     flippers=[((100, 548), (137, 566)), ((200, 548), (163, 566))],
@@ -140,18 +151,18 @@ EDGE = dict(
     hole=(150, 296), hole_r=9, disk_r=40, well_r=62,
     moon_orbit_r=70, moon_arc=(200, 320), moon_r=8,
     drops=[(39, 256 + 11 * i) for i in range(7)], drop_word="HORIZON",
-    standups=[(238, 262), (238, 286), (70, 406), (90, 396)],
+    standups=[(238, 262), (238, 286), (56, 380), (70, 368)],
     ramp=[(234, 338), (252, 296), (258, 268), (258, 246), (204, 206), (112, 206),
           (58, 216), (30, 246), (30, 406), (40, 428)],
     ramp_wire=5,
     ramp_w=12.0, ramp_fillet=22.0, ramp_mouth=(18.0, 10.0, 48.0),
     upper_flipper=((263, 358), (248, 382)),
     feed_wall=((245, 252), (245, 332)),
-    wormholes={"A": (52, 176), "B": (226, 394)}, wormhole_r=9,
-    orbits=[(8, 150, 28, 396), (272, 150, 292, 396)],
-    orbit_feet=dict(top=398, r=60.0, sweep=33.0), orbit_flare=(12, 50),
+    wormholes={"A": (52, 176), "B": (88, 400)}, wormhole_r=9,
+    orbits=[(8, 150, 28, 340), (272, 150, 292, 340)],
+    orbit_feet=dict(top=340, r=130.0, sweep=38.0), orbit_inner=20.0,
     gate_arc=True,
-    spinners=[(18, 396), (282, 396)],
+    spinners=[(18, 334), (282, 334)],
     slow_zone=(60, 360, 240, 436),
     slings=[[(52, 432), (52, 466), (86, 478)], mirror([(52, 432), (52, 466), (86, 478)])],
     flippers=[((100, 510), (135, 528)), ((200, 510), (165, 528))],
@@ -257,19 +268,21 @@ def draw(L, out):
     for t in L["slings"]:
         d.polygon([p(*q) for q in t], outline=C["sling"])
     ft = L.get("orbit_feet")
-    if ft:                                       # the one-way scoops at the orbits' feet
-        for side, x0 in ((1, pf[0]), (-1, pf[2])):
+    if ft:                                       # the bend at each orbit's foot: outer wire, inner guide
+        for side, x0, o in ((1, pf[0], L["orbits"][0]), (-1, pf[2], L["orbits"][1])):
             arc = []
-            for k in range(11):
-                a_ = math.radians(ft["sweep"]) * k / 10
+            for k in range(17):
+                a_ = math.radians(ft["sweep"]) * k / 16
                 arc.append(p(x0 + side * ft["r"] * (1 - math.cos(a_)), ft["top"] + ft["r"] * math.sin(a_) / ASPECT))
             d.line(arc, fill=C["lane"], width=2)
-        label(pf[0] + 22, ft["top"] + 6, "scoop", "lane")
-    fl = L.get("orbit_flare")
-    if fl:                                       # the orbit guides lean in at the foot
-        for side, o in ((1, L["orbits"][0]), (-1, L["orbits"][1])):
             gx = o[2] + 2 if side == 1 else o[0] - 2
-            d.line([p(gx, o[3] - 3 - fl[1]), p(gx + side * fl[0], o[3] - 3)], fill=C["wall"], width=2)
+            ri = ft["r"] - abs(gx - x0)
+            arc = []
+            for k in range(11):
+                a_ = math.radians(L.get("orbit_inner", 0.0)) * k / 10
+                arc.append(p(gx + side * ri * (1 - math.cos(a_)), ft["top"] + ri * math.sin(a_) / ASPECT))
+            d.line(arc, fill=C["wall"], width=2)
+        label(pf[0] + 40, ft["top"] + 30, "bend", "lane")
     if L.get("gate_arc"):                        # the plunger gate: the mirror of the left arch
         cx_ = (pf[0] + pf[2]) / 2.0
         arc = [p(cx_ + (pf[2] - cx_) * math.sin(math.radians(56 + 34 * k / 12.0)),

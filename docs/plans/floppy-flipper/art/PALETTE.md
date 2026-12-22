@@ -58,11 +58,11 @@ Written by `ehart.py`; do not edit by hand. Layout: **glass**. CGA palette: **th
 | 118 | 119 | HORIZON 6 (O) | HORIZON drop targets | 72 | up |
 | 120 | 121 | HORIZON 7 (N) | HORIZON drop targets | 72 | up |
 | 122 | 123 | stand-up 1 | stand-up lamps | 50 | lit |
-| 124 | 125 | stand-up 2 | stand-up lamps | 50 | off |
+| 124 | 125 | stand-up 2 | stand-up lamps | 41 | off |
 | 126 | 127 | stand-up 3 | stand-up lamps | 58 | off |
-| 128 | 129 | stand-up 4 | stand-up lamps | 53 | lit |
-| 130 | 131 | left orbit arrow | orbit, ramp and spinner arrows | 99 | lit |
-| 132 | 133 | right orbit arrow | orbit, ramp and spinner arrows | 99 | off |
+| 128 | 129 | stand-up 4 | stand-up lamps | 56 | lit |
+| 130 | 131 | left orbit arrow | orbit, ramp and spinner arrows | 105 | lit |
+| 132 | 133 | right orbit arrow | orbit, ramp and spinner arrows | 105 | off |
 | 134 | 135 | ramp arrow | orbit, ramp and spinner arrows | 115 | lit |
 | 136 | 137 | left spinner lamp | orbit, ramp and spinner arrows | 44 | off |
 | 138 | 139 | right spinner lamp | orbit, ramp and spinner arrows | 44 | lit |
@@ -70,7 +70,7 @@ Written by `ehart.py`; do not edit by hand. Layout: **glass**. CGA palette: **th
 | 142 | 143 | lock 2 | lock lamps | 60 | off |
 | 144 | 145 | lock 3 | lock lamps | 60 | off |
 | 146 | 147 | wormhole A lamp | wormhole lamps | 92 | lit |
-| 148 | 149 | wormhole B lamp | wormhole lamps | 77 | off |
+| 148 | 149 | wormhole B lamp | wormhole lamps | 90 | off |
 | 150 | 151 | mode: time dilation | mode lamps | 132 | lit |
 | 152 | 153 | mode: gravity shift | mode lamps | 137 | off |
 | 154 | 155 | mode: lights out | mode lamps | 140 | off |
@@ -108,12 +108,12 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | picture | raw bytes | zlib-9 |
 |---|---|---|
-| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **43481** |
-| VGA, no dither at all (flat bands) | 192000 | 37014 |
-| VGA, wide ordered dither | 192000 | 46540 |
-| VGA preview (with sprites and display content) | 192000 | 45262 |
-| CGA 320x600, two bits a pixel | 48000 | **17724** |
-| Hercules 640x936, one bit a pixel | 74880 | **25074** |
+| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **43702** |
+| VGA, no dither at all (flat bands) | 192000 | 36998 |
+| VGA, wide ordered dither | 192000 | 46669 |
+| VGA preview (with sprites and display content) | 192000 | 45521 |
+| CGA 320x600, two bits a pixel | 48000 | **17726** |
+| Hercules 640x936, one bit a pixel | 74880 | **25215** |
 
 ## The display's dot grid
 
@@ -121,24 +121,24 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | option | lines of table a display takes | plate zlib-9 |
 |---|---|---|
-| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43029 |
-| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 43481 |
-| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 43770 |
-| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 43770 |
-| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43020 |
+| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43253 |
+| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 43702 |
+| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 43997 |
+| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 43997 |
+| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43244 |
 
 ## Files
 
 | file | bytes |
 |---|---|
-| eh-vga.png | 46257 |
-| eh-vga-plate.png | 44479 |
-| eh-vga-true.png | 74948 |
-| eh-views.png | 90983 |
-| eh-cga.png | 21676 |
-| eh-cga-views.png | 34287 |
-| eh-herc.png | 30112 |
-| eh-herc-views.png | 54431 |
-| eh-cycle.gif | 1094669 |
-| eh-display-options.png | 21479 |
-| eh-views-64x24.png | 90983 |
+| eh-vga.png | 46505 |
+| eh-vga-plate.png | 44699 |
+| eh-vga-true.png | 74967 |
+| eh-views.png | 90429 |
+| eh-cga.png | 21718 |
+| eh-cga-views.png | 33963 |
+| eh-herc.png | 30279 |
+| eh-herc-views.png | 55050 |
+| eh-cycle.gif | 1099315 |
+| eh-display-options.png | 21411 |
+| eh-views-64x24.png | 90429 |

@@ -196,9 +196,10 @@
       F = this.FL[i];
       w = this.fw[i];
       if ((keys & F.key) && !this.tilted) {
-        w += K.ACC_UP;
+        w += w < K.W_SOFT ? K.ACC_UP : K.ACC_UP2;
         if (w > K.W_UP) w = K.W_UP;
       } else {
+        if (w > 0) w = 0;                          // let go: the drive is gone at once, it starts back down
         w -= K.ACC_DN;
         if (w < -K.W_DN) w = -K.W_DN;
       }

@@ -606,6 +606,168 @@ def cradle_windows(i, name, shots, K=None, settles=(560, 563, 566)):
     return out
 
 
+# --------------------------------------------------------- (i) the tap pass --
+def tap_pass(K=None, src=0, delays=range(24, 120, 2), taps=range(1, 15)):
+    """Cradle on flipper `src`, let it down, then TAP it for T steps starting D
+    steps after letting go, while the ball is still high on the flipper. The
+    other flipper is raised as the ball crosses the middle of the table and
+    held, as a player catching it would. The pass is GOOD when the
+    ball then stays in the other flipper's cradle for a second and a half,
+    without having drained or climbed past line 400. Returns the grid."""
+    import copy
+    dst = 1 - src
+    ok, S0, _ = cradle(src, 560, K)
+    k_src, k_dst = S0.FL[src]["key"], S0.FL[dst]["key"]
+    F = S0.FL[dst]
+    a0 = F["rest"] & 1023
+    a1 = (F["rest"] + F["dir"] * F["swing"]) & 1023
+    good = {}
+    for T in taps:
+        for D in delays:
+            S = copy.deepcopy(S0)
+            still = 0
+            res = False
+            catching = False
+            for t in range(140 * 6):
+                k = k_src if D <= t < D + T else (k_dst if catching else 0)
+                S.step(k)
+                if S.state != ST_PLAY or (t > D and S.line(S.y) < 400):
+                    break
+                if t <= D + T:
+                    continue
+                rx, ry = S.x - F["px"], S.y - F["py"]
+                if not catching:                          # the catch: the other flipper goes up as the
+                    mid = (S0.FL[0]["px"] + S0.FL[1]["px"]) >> 1   # ball crosses the middle, and is held
+                    catching = (S.x > mid) if dst == 1 else (S.x < mid)
+                    continue
+                # held: it stays in the far flipper's cradle (over the raised flipper or the
+                # foot of its guide) for a second and a half
+                ln = S.line(S.y)
+                if abs(rx) < 42 * 256 and 500 < ln < 550 and (rx * F["dir"] < 30 * 256):
+                    still += 1
+                    if still > 210:
+                        res = True
+                        break
+                else:
+                    still = 0
+            good[(D, T)] = res
+    return good
+
+
+def report_tap(good, name):
+    Ds = sorted({d for d, _ in good})
+    Ts = sorted({t for _, t in good})
+    step = Ds[1] - Ds[0]
+    n = sum(1 for v in good.values() if v)
+    say("(i) THE TAP PASS, %s: cradle, let the flipper down, tap it for T steps D steps later, catch on the "
+        "other flipper. Good in %d of %d cells of the grid (D %d-%d by %d, T %d-%d steps):" % (
+            name, n, len(good), Ds[0], Ds[-1], step, Ts[0], Ts[-1]))
+    best = (0, 0, 0, 0)
+    for T in Ts:
+        row = "".join("#" if good[(d, T)] else "." for d in Ds)
+        say("      T=%2d (%3d ms)  %s" % (T, round(T * 1000 / 140.0), row))
+    # the largest block that is good throughout: a player's margin in both directions
+    for i0 in range(len(Ds)):
+        for j0 in range(len(Ts)):
+            if not good[(Ds[i0], Ts[j0])]:
+                continue
+            w = len(Ds) - i0
+            for j1 in range(j0, len(Ts)):
+                ww = 0
+                while ww < w and good[(Ds[i0 + ww], Ts[j1])]:
+                    ww += 1
+                w = ww
+                if w == 0:
+                    break
+                if w * (j1 - j0 + 1) > best[0] * best[1]:
+                    best = (w, j1 - j0 + 1, i0, j0)
+    w, h, i0, j0 = best
+    if w:
+        say("      the largest all-good block: tap %d to %d ms long, begun %d to %d ms after letting go "
+            "(%d ms by %d ms)" % (round(Ts[j0] * 1000 / 140.0), round(Ts[j0 + h - 1] * 1000 / 140.0),
+                                  round(Ds[i0] * 1000 / 140.0), round(Ds[i0 + w - 1] * 1000 / 140.0),
+                                  round(h * 1000 / 140.0), round(w * step * 1000 / 140.0)))
+    return (round(w * step * 1000 / 140.0), round(h * 1000 / 140.0)) if w else (0, 0)
+
+
+# ------------------------------------------- (j) the roll, (k) catch and hold --
+def flipper_uv(S, i, raised):
+    """The ball in flipper i's frame, units: along it from the pivot, and above its centre line."""
+    F = S.FL[i]
+    rx, ry = S.x - F["px"], S.y - F["py"]
+    a = (F["rest"] + (F["dir"] * F["swing"] if raised else 0)) & 1023
+    c, s = ffsim.COS[a], ffsim.SIN[a]
+    return ((rx * c + ry * s) >> 14) / 256.0, (((ry * c - rx * s) >> 14) * F["dir"]) / 256.0
+
+
+def roll_times(K=None):
+    """Seconds for a ball set down still at the hub end of the RESTING left flipper to roll off its tip,
+    and for one set down still near the tip of the HELD flipper to roll back to the hub."""
+    import math
+    out = []
+    S = new_sim(K=K)
+    F = S.FL[0]
+    a = F["rest"] * 2 * math.pi / 1024
+    place(S, F["px"] / 256.0 + 6 * math.cos(a) + 15 * math.sin(a),
+          (F["py"] / 256.0 + 6 * math.sin(a) - 15 * math.cos(a)) / 1.2)
+    t0 = None
+    for t in range(700):
+        S.step(0)
+        u = flipper_uv(S, 0, False)[0]
+        if t0 is None and u > 7:
+            t0 = t
+        if u > F["len"] / 256.0:
+            break
+    out.append((t - (t0 or 0)) / 140.0)
+    S = new_sim(K=K)
+    for _ in range(40):
+        S.step(K_LEFT)
+    a = (F["rest"] + F["dir"] * F["swing"]) * 2 * math.pi / 1024
+    place(S, F["px"] / 256.0 + 38 * math.cos(a) + 13 * math.sin(a),
+          (F["py"] / 256.0 + 38 * math.sin(a) - 13 * math.cos(a)) / 1.2)
+    for t in range(700):
+        S.step(K_LEFT)
+        if flipper_uv(S, 0, True)[0] < 8:
+            break
+    out.append(t / 140.0)
+    return out
+
+
+def held_at(S, i):
+    F = S.FL[i]
+    rx = S.x - F["px"]
+    return S.state == ST_PLAY and abs(rx) < 42 * 256 and 500 < S.line(S.y) < 550 and rx * F["dir"] < 30 * 256 \
+        and abs(S.vx) + abs(S.vy) < 40
+
+
+def catch_basics(K=None):
+    """A held flipper stops a slow ball; a ball coming down an inlane can be held. Returns (caught, tried)."""
+    import math
+    got = tried = 0
+    for i, key in ((0, K_LEFT), (1, K_RIGHT)):
+        F0 = new_sim(K=K).FL[i]
+        a = (F0["rest"] + F0["dir"] * F0["swing"]) * 2 * math.pi / 1024
+        cases = []
+        for u in (12, 20, 28):                       # dropped onto the raised flipper, at three places
+            for vy in (0.5, 1.0, 1.5):
+                cases.append((F0["px"] / 256.0 + u * math.cos(a), (F0["py"] / 256.0 + u * math.sin(a)) / 1.2 - 40, 0.0, vy))
+        ix = 41 if i == 0 else 259                   # down the inlane, from above the slingshot
+        for vy in (0.0, 1.0, 2.0):
+            cases.append((ix, 478, 0.0, vy))
+        for x, line, vx, vy in cases:
+            S = new_sim(K=K)
+            for _ in range(40):
+                S.step(key)
+            place(S, x, line, vx, vy)
+            for t in range(140 * 5):
+                S.step(key)
+                if S.state != ST_PLAY:
+                    break
+            tried += 1
+            got += 1 if held_at(S, i) else 0
+    return got, tried
+
+
 # ------------------------------------------------- (f) how hard is a shot --
 def situations(i):
     """A spread of ways a ball comes to flipper i (0 left, 1 right, 2 upper),
@@ -808,6 +970,27 @@ def main():
             "height at no more than %.2f units a step" % (side, worst))
         if worst > 3.2:
             fail.append("the %s orbit lane hands the ball over at %.1f a step" % (side, worst))
+    say()
+    rt = roll_times()
+    K0 = ffsim.build_constants(140)
+    K0["FRIC_N"] = 0
+    r0 = roll_times(K0)
+    say("(j) THE ROLL: a ball set down still at the hub of the resting left flipper is off its tip in %.2f s; one set "
+        "down near the tip of the held flipper is back at the hub in %.2f s. With no grip at all (FRIC_N 0) the "
+        "same two take %.2f and %.2f s." % (rt[0], rt[1], r0[0], r0[1]))
+    if rt[0] > 0.8 or rt[1] > 0.95:
+        fail.append("the roll down a flipper takes %.2f / %.2f s" % (rt[0], rt[1]))
+    got, tried = catch_basics()
+    say("(k) CATCH AND HOLD: %d of %d slow balls (dropped on a held flipper at 0.5-1.5 units a step, or coming down "
+        "an inlane at 0-2) end held in the cradle" % (got, tried))
+    if got < tried - 2:
+        fail.append("a held flipper kept only %d of %d slow balls" % (got, tried))
+    say()
+    tap = report_tap(tap_pass(), "left to right")
+    Ks = ffsim.build_constants(140)
+    Ks.update(ACC_UP=2, W_SOFT=14, ACC_UP2=6)
+    say("    ... and with the SOFT START (ACC_UP 2 below W_SOFT 14, then 6; the page's trial button):")
+    report_tap(tap_pass(Ks), "left to right, soft start")
     say()
     say("(f) HOW HARD IS A SHOT: not one scripted flip but every flip a player could make. For each way a ball")
     say("    comes to a flipper, a flip is tried at EVERY step the ball is on or just over it.")

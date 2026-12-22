@@ -40,7 +40,7 @@ Hercules, with build_constants() scaling the constants):
      so it rides, and leaves along the face's normal where it finally gets
      ahead - early for a ball near the tip (thrown across the table), late
      for one near the hub (thrown straight up the table)
-  2  gravity (G; G_LANE on a ball rising in an orbit lane; G_RAMP on the ramp), the hole's
+  2  gravity (G; G_RAMP on the ramp; G_LANE, now equal to G, in an orbit lane), the hole's
      pull, drag (v -= v / 2^DRAG_SH, toward zero), the speed clamp
   3  move, then ONE map lookup at the new place. Solid, and moving into the
      surface: reflect about the stored normal with the material's
@@ -151,10 +151,10 @@ def build_constants(rate=140):
         RATE=rate,
         G=acc(4),                  # gravity down the table, 8.8 a step^2 (4/256: 306 units/s^2)
         G_RAMP=acc(4),             # the same on the ramp level
-        G_LANE=0,                  # gravity on a ball RISING in an orbit lane, spinner to arch: none.
-                                   # A CRUTCH, named as one: a flipper's tip shot enters a lane at 35
-                                   # degrees and keeps about 3 units a step of climb, half what the
-                                   # 380 lines to the arch cost at G. See checks.txt and RULES.md
+        G_LANE=acc(4),             # gravity on a ball RISING in an orbit lane. It was 0, a crutch for a
+                                   # lane a shot entered at 35 degrees; the lanes' feet are BENT toward
+                                   # the flippers now (third pass) and it is G. Kept as a name so that a
+                                   # reader of this table does not break; the branch can go.
         RAMP_AX=acc(2),            # the ramp's own slope, along -x, on its crossing
         DRAG_SH=11,                # v -= v / 2048 a step (toward zero)
         VMAX=spd(1568),            # 6.1 units a step
@@ -165,9 +165,12 @@ def build_constants(rate=140):
         E_FLIP=90,                 # 0.35 off a flipper
         SKIN=24,                   # a ball within 0.09 of a flipper's face is on it
         FLIP_REST=spd(128),        # a ball landing on a still flipper at under 0.5 a step does not bounce
-        FRIC_N=5,                  # a flipper's rubber takes 3/128 of the sliding speed a step in
-                                   # contact: a ball ROLLS down a flipper at about a third of a unit
-                                   # a step, and that is what a player's timing window is made of
+        FRIC_N=2,                  # a flipper's rubber takes 2/128 of the sliding speed a step in
+                                   # contact. It was 5, and it was a BRAKE: a ball crept down a flipper
+                                   # in a second. At 2 it comes down a resting flipper in 0.58 s and a
+                                   # held one in 0.72 s; a ball sliding with no grip at all takes 0.50
+                                   # and 0.64, and one rolling without slipping 7/5 of the time a
+                                   # frictionless one would.
         KICK_MIN=spd(52),          # a bumper fires when hit at 0.2 a step or more
         BUMP_V=spd(900),           # a bumper's exit speed along its normal: 3.5
         SLING_MIN=spd(300),        # a slingshot fires only when hit at 1.2 a step or more
@@ -180,6 +183,10 @@ def build_constants(rate=140):
         # flippers: progress p runs 0 (rest) .. SWING (up), in 1024ths of a turn
         SWING=[162, 162, 205],     # 57, 57 and 72 degrees
         W_UP=spd(26), ACC_UP=acc(5), W_DN=spd(7), ACC_DN=acc(2),
+        W_SOFT=spd(0), ACC_UP2=acc(5),   # a SOFT START, off: below the rate W_SOFT a held flipper gains
+                                   # ACC_UP a step, above it ACC_UP2. (2, 14, 6) puts the tap pass at
+                                   # taps of 36-64 ms, which a hand can do, and costs the orbits' windows;
+                                   # the page's "soft start" button tries it. See checks.txt (i).
         K_W=402,                   # 2 pi / 1024 in 0.16: angle units a step -> radians a step
         FBOX=68 * 256,             # a flipper's test box, either side of its pivot
         # the hole
@@ -356,10 +363,12 @@ class Sim:
             F = self.FL[i]
             w = self.fw[i]
             if (keys & F["key"]) and not self.tilted:
-                w += K["ACC_UP"]
+                w += K["ACC_UP"] if w < K["W_SOFT"] else K["ACC_UP2"]
                 if w > K["W_UP"]:
                     w = K["W_UP"]
             else:
+                if w > 0:
+                    w = 0                                # let go: the drive is gone at once, it starts back down
                 w -= K["ACC_DN"]
                 if w < -K["W_DN"]:
                     w = -K["W_DN"]
@@ -629,7 +638,7 @@ class Sim:
             if self.y < T["ramp"]["cross_y"]:
                 self.vx -= K["RAMP_AX"]
         elif self.reg == R["ORBIT_L"] or self.reg == R["ORBIT_R"]:
-            # the orbit lanes' FIELD: a ball going UP one is not slowed (a falling one falls as anywhere)
+            # the orbit lanes' field. G_LANE is G since the third pass: this branch does nothing
             self.vy += K["G_LANE"] if self.vy < 0 else K["G"]
         else:
             self.vy += K["G"]

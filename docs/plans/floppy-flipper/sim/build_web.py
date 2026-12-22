@@ -172,33 +172,59 @@ def sprite_crop(idx, mask, cx, cy, reach):
     return dict(dx=int(x0 + a - int(cx)), dy=int(y0 + c - int(cy)), w=int(b - a), h=int(d - c), px=blob(px))
 
 
+def pieces(px):
+    """How many separate shapes a sprite's opaque pixels make (touching counts, corners too)."""
+    m = px != TRANSPARENT
+    seen = np.zeros(m.shape, bool)
+    n = 0
+    for y0, x0 in zip(*np.nonzero(m)):
+        if seen[y0, x0]:
+            continue
+        n += 1
+        stack = [(y0, x0)]
+        seen[y0, x0] = True
+        while stack:
+            y, x = stack.pop()
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    yy, xx = y + dy, x + dx
+                    if 0 <= yy < m.shape[0] and 0 <= xx < m.shape[1] and m[yy, xx] and not seen[yy, xx]:
+                        seen[yy, xx] = True
+                        stack.append((yy, xx))
+    return n
+
+
 def flipper_sprites(L, table, K):
-    """Each flipper in NPOSE poses from rest to up, and the moon, by ehart.sprites()."""
+    """Each flipper in NPOSE poses from rest to up, and the moon, by ehart.sprites().
+    ONE FLIPPER A RENDER: with all three painted together, a pose's box could
+    take in the tip of the flipper opposite (the lower pair's tips are 26
+    pixels apart), and that sliver of red was then drawn beside the flipper
+    whenever the other one was in a different pose."""
     out = [[] for _ in table["flippers"]]
     moon = None
-    for k in range(NPOSE):
-        V = dict(L)
-        tips = []
-        for i, f in enumerate(table["flippers"]):
+    for i, f in enumerate(table["flippers"]):
+        ln = f["len"] / 256.0
+        px, py = f["px"] / 256.0, f["py"] / 256.0
+        for k in range(NPOSE):
             a = (f["rest"] + f["dir"] * K["SWING"][i] * k / (NPOSE - 1.0)) * 2 * math.pi / 1024
-            ln = f["len"] / 256.0
-            px, py = f["px"] / 256.0, f["py"] / 256.0
-            tips.append(((px, py / ASPECT), (px + ln * math.cos(a), (py + ln * math.sin(a)) / ASPECT)))
-        V["flippers"] = tips[:2]
-        V["upper_flipper"] = tips[2]
-        rgb = np.zeros((ehart.MH, ehart.MW, 3), np.float32)
-        lab = np.zeros((H, W), np.uint8)
-        alpha = ehart.sprites(V, rgb, lab)
-        mask = alpha.reshape(H, ehart.S, W, ehart.S).mean((1, 3)) > 0.4
-        idx = ehart.quantise(ehart.reduce2(rgb))
-        for i, (piv, tip) in enumerate(tips):
-            out[i].append(sprite_crop(idx, mask, piv[0], piv[1], 56))
-        if moon is None:
-            hc = ehart.T(L["hole"])
-            t = math.radians(250)
-            mx = hc[0] + L["moon_orbit_r"] * math.cos(t)
-            my = (hc[1] + L["moon_orbit_r"] * math.sin(t)) / ASPECT
-            moon = sprite_crop(idx, mask, mx, my, 14)
+            V = dict(L)
+            V["flippers"] = []
+            V["upper_flipper"] = ((px, py / ASPECT), (px + ln * math.cos(a), (py + ln * math.sin(a)) / ASPECT))
+            rgb = np.zeros((ehart.MH, ehart.MW, 3), np.float32)
+            lab = np.zeros((H, W), np.uint8)
+            alpha = ehart.sprites(V, rgb, lab)
+            mask = alpha.reshape(H, ehart.S, W, ehart.S).mean((1, 3)) > 0.4
+            idx = ehart.quantise(ehart.reduce2(rgb))
+            sp = sprite_crop(idx, mask, px, py / ASPECT, ln + 12)
+            raw = np.frombuffer(unpack(base64.b64decode(sp["px"]["z"]), sp["px"]["n"]), np.uint8).reshape(sp["h"], sp["w"])
+            assert pieces(raw) == 1, "flipper %d pose %d has a detached fragment (%d pieces)" % (i, k, pieces(raw))
+            out[i].append(sp)
+            if moon is None:
+                hc = ehart.T(L["hole"])
+                t = math.radians(250)
+                mx = hc[0] + L["moon_orbit_r"] * math.cos(t)
+                my = (hc[1] + L["moon_orbit_r"] * math.sin(t)) / ASPECT
+                moon = sprite_crop(idx, mask, mx, my, 14)
     return out, moon
 
 
@@ -271,6 +297,10 @@ PAGE = r"""<!DOCTYPE html>
   #pad div { flex: 1; text-align: center; padding: 18px 0; border: 1px solid #44507a; border-radius: 6px;
              background: #151a2c; color: #e8ecf8; touch-action: none; }
   #pad div.on { background: #33407a; }
+  #toggles { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+  #toggles button { font: 12px monospace; color: #e8ecf8; background: #151a2c; border: 1px solid #44507a;
+                    border-radius: 4px; padding: 5px 8px; }
+  #screen:focus { outline: 1px solid #44507a; }
   .note { color: #7d86a0; font-size: 12px; }
 </style>
 </head>
@@ -282,6 +312,15 @@ PAGE = r"""<!DOCTYPE html>
       <div data-k="1">LEFT<br>flipper</div>
       <div data-k="4">PLUNGER<br>hold, let go</div>
       <div data-k="2">RIGHT<br>flippers</div>
+    </div>
+    <div id="toggles">
+      <button data-t="KeyP">pause</button>
+      <button data-t="KeyR">restart</button>
+      <button data-t="KeyB">draw rate</button>
+      <button data-t="KeyC">collision map</button>
+      <button data-t="KeyL">free look</button>
+      <button data-t="KeyI">debug line</button>
+      <button data-t="KeyT">soft-start flippers (trial)</button>
     </div>
   </div>
   <div id="side">

@@ -591,6 +591,33 @@ been played by a script and by nobody else yet, so its feel is unjudged.
   when it is released. It is now a scripted check.
 - **The orbit lanes' feet are to bend toward the flippers** (approved), which
   should retire the no-gravity crutch.
+- **The third pass (2026-12-22):**
+  - **The camera judder** was the goal being chosen afresh every frame from
+    three hard thresholds, so a ball near one flipped it. It is now one kept
+    goal with a direction lock. A check counts direction reversals inside 12
+    frames over 30,000 frames of scripted play: 591 before, 0 after.
+  - **The roll down a flipper:** the grip term was a brake. A resting flipper
+    now takes 0.58 s end to end (1.01 before; 0.50 with no grip at all), a
+    held one 0.72 s.
+  - **The red dot** past the flippers' ends was the opposite flipper's tip:
+    each pose picture had been cropped from a render of all three flippers.
+    Each is rendered alone now, and the build asserts every pose is one
+    connected shape.
+  - **The tap pass works, narrowly:** a tap of 21-43 ms, begun 0.46-0.73 s
+    after the release, lands on the other flipper and is caught. The delay
+    has 60-110 ms of latitude; the tap's LENGTH has only one or two steps.
+    A slower first 40 ms of the stroke widens that to 36-64 ms taps with 171
+    ms of latitude but cuts the orbits' windows to about 10 ms, so it is off
+    by default and on a trial key (T) for the owner to feel.
+  - **The orbit lanes' feet are bent** and the no-gravity crutch is gone -
+    it turned out to be worth 0-2 ms. Wormhole B moved to the left side.
+  - **Windows from a cradle now:** ramp 71 ms, right orbit 43, left orbit 36,
+    the hole 66 and 84, HORIZON 107. **Both orbits are still under the 60 ms
+    target.** They did not widen in milliseconds because the ball now rolls
+    down the flipper twice as fast, so the same stretch of flipper passes in
+    half the time.
+  - Not understood: scripted ball time rose from 42 s to 71 s, and scripted
+    orbit completions fell.
 - **(Superseded) The play layout has drifted from the art's.** To make the table play, the
   model moved the upper flipper's tip, wormhole B, the slingshots' lower
   corners and the moon's arc, added one-way flaps at the orbits' feet and a

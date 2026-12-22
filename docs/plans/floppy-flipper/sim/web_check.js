@@ -15,7 +15,7 @@
 var fs = require("fs");
 var path = require("path");
 var vm = require("vm");
-var html = fs.readFileSync(path.join(__dirname, "flipper.html"), "utf8");
+var html = fs.readFileSync(process.env.FLIPPER_HTML || path.join(__dirname, "flipper.html"), "utf8");
 function between(a, b, from) {
   var i = html.indexOf(a, from || 0), j = html.indexOf(b, i + a.length);
   return [html.slice(i + a.length, j), j];
@@ -49,7 +49,8 @@ function ppm(name) {
 }
 
 function lineOf(y) { return Math.floor(((y >> 2) * 54613) / 65536) >> 6; }
-var frames = 9000, offscreen = 0, camMoves = {}, held = 0, seen = {}, worst = 0, shots = 0, objectives = {}, said = {};
+var reversals = 0, turned = 0, cuts = 0, lastSign = 0, lastMove = -99, reversalAt = [];
+var frames = 30000, offscreen = 0, camMoves = {}, held = 0, seen = {}, worst = 0, shots = 0, objectives = {}, said = {};
 var want = {40: "plunger", 150: "launch"};
 for (var f = 0; f < frames; f++) {
   var keys = 0;
@@ -64,6 +65,20 @@ for (var f = 0; f < frames; f++) {
   game.advance(keys);
   var dc = Math.abs(game.cam - cam0);
   camMoves[dc] = (camMoves[dc] || 0) + 1;
+  // THE JUDDER CHECK: the camera may rest, or move one way. A move against the last move's
+  // direction within 12 frames of it is a reversal (the plan, 5.2: never trickle, never
+  // turn back within a move); a move of more than 24 lines in a frame is a cut.
+  var sgn = game.cam > cam0 ? 1 : (game.cam < cam0 ? -1 : 0);
+  if (dc > 24) cuts += 1;
+  if (sgn) {
+    if (lastSign && sgn !== lastSign && f - lastMove < 12) {
+      // allowed only when the BALL has turned and the camera is going after it at speed
+      var vlines = (S.vy * 4 / 256) / 1.2;
+      if (S.state === FF.ST_PLAY && vlines * sgn > 4) turned += 1;
+      else { reversals += 1; if (reversalAt.length < 6) reversalAt.push(f + ":" + cam0 + ">" + game.cam); }
+    }
+    lastSign = sgn; lastMove = f;
+  }
   if (S.state === FF.ST_PLAY) {
     var on = lineOf(S.y) - game.cam;
     if (on < 0 || on >= 200) offscreen += 1;
@@ -101,9 +116,12 @@ if (out) { game.showMap = true; ppm("frame-collision-map"); game.showMap = false
 var speeds = Object.keys(camMoves).map(Number).sort(function (a, b) { return a - b; });
 console.log(frames + " frames of the built page's Game under node: no exception");
 console.log("ball outside the view on " + offscreen + " frames; fastest ball " + worst.toFixed(1) + " px a frame");
+console.log("camera: " + reversals + " reversals inside 12 frames (and " + turned + " turns after a ball that itself " +
+  "turned and is moving that way at over 4 lines a frame), " + cuts + " cuts, in " + frames + " frames" +
+  (reversalAt.length ? "  (first at frame:from>to " + reversalAt.join(" ") + ")" : ""));
 console.log("camera moved by (lines a frame: frames): " + speeds.map(function (s) { return s + ": " + camMoves[s]; }).join(", "));
 console.log(Object.keys(objectives).length + " objectives shown:");
 Object.keys(objectives).sort().forEach(function (k) { console.log("   " + k); });
 console.log(Object.keys(said).length + " messages shown; the last log: " + JSON.stringify(game.log));
 console.log("score " + S.score + "; events seen: " + Object.keys(seen).filter(function (k) { return k[0] !== "_"; }).sort().join(" "));
-if (offscreen) process.exit(1);
+if (offscreen || reversals) process.exit(1);
