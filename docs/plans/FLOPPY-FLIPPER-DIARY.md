@@ -73,3 +73,44 @@ Register R5 of the 6845 (vertical total adjust) can move the picture by single
 scan lines, giving fine scrolling between the coarse start-address steps. It
 applies to CGA as well as Hercules. MartyPC's source models the register on
 both cards; it has not been run. It is planned as an option behind a probe.
+
+## 2026-12-22 - five answers, four more tables, and a browser build
+
+**Tested this day: nothing.** Still no code.
+
+### What the owner decided
+
+- **EGA gets an arm.** 86Box is the instrument for it, since MartyPC models
+  no EGA.
+- **Hercules is a centred 640-pixel field,** chosen as the cheaper and easier
+  art. It also makes four world pixels one byte on every card.
+- **The two displays are never on screen together.** The owner's reason: the
+  game probably cannot afford to draw both. They are placed at least one view
+  height apart and set into each table's art.
+- **A browser-playable build, kept through development,** possibly for the
+  website later.
+- **The tables:** retro computing for certain; deep sea and carnival; and
+  clockwork, if gear animation can be made to look good.
+
+### What followed from those answers
+
+- **The gears fit, and on VGA they are the best case for palette animation.**
+  A gear repeats every tooth, so cycling 8 colours turns it, and every meshing
+  gear on the table shares the same 8 colours. On CGA and Hercules a few hero
+  gears turn in four poses and the rest stand still. This is arithmetic, not a
+  measurement.
+- **The browser build changes the design of table rules.** If rules were 8086
+  code, each table's rules would be written twice. The plan now recommends a
+  compiled rules script run by three interpreters: the guest, the host model
+  and the browser. That is put to the owner as a question.
+- **Display placement became a rule, not a pair of positions:** at least one
+  view height apart, each framing of the camera showing one whole display
+  where the art allows.
+- **The EGA arm is a real cost:** a fourth art kit per table and a fourth
+  renderer, with no palette animation, on a card whose timing nothing here
+  can measure.
+
+### Written
+
+Pitches for Boot Sector, Fathom, Midway and Mainspring (working titles), in
+the plan's section 16.2.

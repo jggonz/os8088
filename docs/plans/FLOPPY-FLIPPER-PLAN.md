@@ -2,7 +2,7 @@
 
 **Status: a proposal. Nothing is built, probed or measured for this game yet.**
 Written 2026-12-21 on branch `floppy-flipper`, cut from `elendilon` at
-`f6502fa28`. The build diary is
+`f6502fa28`; the owner's answers of 2026-12-22 are folded in. The build diary is
 [FLOPPY-FLIPPER-DIARY.md](FLOPPY-FLIPPER-DIARY.md).
 
 Floppy Flipper is a pinball game for the 4.77 MHz 8088: tables that scroll
@@ -35,10 +35,13 @@ means copying from that branch, and every Bonanza reference below is to it.
 | frame rate | smooth and locked. Budget everything against half the refresh rate; a ball drawn at the full refresh rate is adopted only if it measurably leaves room for the display and props |
 | VGA | 320x200 in 256 colours, with palette animation as the main way props move, including "extra" ambient animation the other cards may not afford |
 | CGA | 320x200, four colours, as a REDUCTION of the VGA art - four colours are never the master |
-| Hercules | supported, as a reduction |
+| Hercules | supported, as a reduction, on a centred 640-pixel field (the cheaper art and sprites) |
+| EGA | gets an arm of its own, checked on 86Box |
 | camera | targets an area from where the ball is and where it is going; follows the ball only when it is moving fast enough. It never tracks the ball one-to-one |
 | ball | a recognisable pattern (a globe of Earth is the example), not repeating dots. Prototype the candidates and price them before choosing |
-| LED display | 64x32 dots, two per table, part of the table so it scrolls with it; a very small number of video clips per table |
+| LED display | 64x32 dots, two per table, part of the table so it scrolls with it; a very small number of video clips per table. The two are never on screen together - the game cannot afford to draw both - and each is set into the table's art |
+| browser build | a browser-playable build, kept working through development, and a candidate for the website later |
+| the tables | Event Horizon, then retro computing (certain), deep sea, carnival, and clockwork if its gears can be animated well (16.2 says they can) |
 | multiball | not expected. Locked balls and balls in reserve are shown, and are not live balls |
 | tables | about five, more or fewer by size, each a sidecar file; loads and disk swaps happen between games, so one disk is not a requirement |
 | shell | an attract screen, and a WINDOWED settings and table-select menu, planned from the start |
@@ -104,7 +107,7 @@ games that already scroll. Still forbidden: PIT channel 0, the sound ports, and
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| mode | 320x200, 256 colours, unchained (`FSXM_VGA13`, then unchained by the package) | `FSXM_CGA320`, 4 colours | `FSXM_HERC`, 720x348 |
+| mode | 320x200, 256 colours, unchained (`FSXM_VGA13`, then unchained by the package) | `FSXM_CGA320`, 4 colours | `FSXM_HERC`, a centred 640x348 field |
 | refresh | 70 Hz | 60 Hz | 50 Hz |
 | paced frame (section 6) | 35 fps | 30 fps | 25 fps |
 | where the table lives | VRAM, whole | RAM; rows streamed into an 8KB-per-bank ring | RAM; rows streamed into the ring |
@@ -120,8 +123,19 @@ games that already scroll. Still forbidden: PIT channel 0, the sound ports, and
   Chained mode 13h itself has 200 lines of VRAM and nowhere to scroll.
 - **Refused, with a sentence saying why:** `kern_small` (no VGA modes, no
   `OSAPI_KEY_MAP`), and MCGA (no start address, SPEC.md 39.35.4).
-- **EGA** is an open question (section 20): MartyPC models no EGA, so an EGA arm
-  could be checked only on 86Box.
+- **EGA gets an arm of its own** (the owner's decision), built as a late wave
+  after the three cards above work. It is `FSXM_VGA0D`, 320x200 in the EGA's
+  sixteen fixed colours, on the same pixel grid as VGA and CGA.
+  - An EGA has no DAC and its registers are write-only (SPEC.md 53.4), so
+    there is no palette animation of the VGA kind: props are pixels, copied
+    from an off-screen sheet with the latches, which is fast on this card.
+  - What os8088 calls an EGA has 128KB or more, so 32KB a plane and 800 lines
+    of 320: a 600-line table lives whole in VRAM with 200 lines to spare.
+  - It costs a fourth art kit per table on disk and a fourth renderer.
+  - MartyPC models no EGA. The arm is checked on 86Box (`vm/xt-ega`) and its
+    timing is therefore unmeasured.
+  - Until that wave, an EGA machine runs the CGA arm if probe P10 shows the
+    CGA ring behaves there, and is refused with the reason otherwise.
 - **kern_mega is a shipped kernel** and its work is part of each wave: no
   write through CS, no segment arithmetic (derive with `OSAPI_SEG`), segments
   re-asked after anything that can move a claim (SPEC.md 66), and mega-only
@@ -135,9 +149,15 @@ games that already scroll. Still forbidden: PIT channel 0, the sound ports, and
   plane holds 65,536, so 819 lines. A 600-line table leaves **219 lines** for
   the prop sheet and the ball's save-under. There is no room for a second copy
   of the table.
-- **Hercules scales.** One world line is 1.74 Hercules lines (348/200). The
-  horizontal factor is 2 (a 640-pixel field, centred) or 2.25 (all 720); the
-  concept phase picks one, because it sets every Hercules sprite's size.
+- **Hercules scales.** One world line is 1.74 Hercules lines (348/200).
+  Horizontally one world pixel is exactly two Hercules pixels: a centred
+  640-pixel field with 40 black pixels each side (the owner's choice). Four
+  world pixels are one byte on all three cards, so the ball is 4 bytes wide
+  and a display dot is one byte everywhere.
+- Whether the Hercules CRTC is reprogrammed to a 640-pixel window (80-byte
+  ring rows) or the borders are streamed with each row (90-byte rows) is probe
+  P5's to settle. The ring reuses memory across rows, so a border that is
+  simply never written does not stay black.
 - **The master art is larger than any card's** (section 9.4), so Hercules is a
   reduction too rather than an enlargement.
 - Position is fixed point with at least 8 fraction bits; the contract pins the
@@ -307,7 +327,7 @@ stutter.
   that is far outside the budget.
 - C advances the pattern in steps of about 3 pixels of travel, which may tick
   at slow speeds. Only looking will tell.
-- On Hercules at native size a ball is about 650 pixels, which rules out B
+- On Hercules at native size a ball is about 700 pixels, which rules out B
   there. Hercules takes A or C, or B at half horizontal resolution.
 - Frames can no longer be locked to their x-shift the way Bonanza's were
   (frame and shift both came from position). CGA and Hercules need a shift at
@@ -486,9 +506,14 @@ Multiball is not planned. Locked and reserve balls are static sprites.
   pixels), so the display is 256 pixels wide on both and shares its geometry.
   Dot height (2 or 3 lines, and whether a dark line separates rows) is chosen
   from mock-ups in the concept phase.
-- **Placement** is per table. Putting the two at about one quarter and three
-  quarters of the table's height keeps part of one in view almost always;
-  the top and bottom edges leave a middle band with neither.
+- **Never both on screen** (the owner's rule: the game cannot afford to draw
+  two). The two displays sit at least one view height (200 lines) apart, so no
+  camera position shows both, and the dot budget is one display's.
+- **Set into the art.** Each display is something the table would have: a
+  monitor, a viewport, a marquee, a gauge panel. Its position is the table
+  designer's, under two aims: each rest framing of the camera shows one whole
+  display where the art allows, and the gap between them is as close to one
+  view height as the art allows, so that part of one is usually in view.
 - **It is part of the table**, so scrolling it is free. A ball crossing it
   uses the same path as a ball crossing a lamp.
 - **One logical stream for every card:** frames are 2 bits a dot, decoded into
@@ -531,7 +556,7 @@ Multiball is not planned. Locked and reserve balls are static sprites.
 | engine | physics, camera, wheel, ball, display, sound sequencer | play |
 | video, one of three | the card's row stream, box, prop commit, dot writer, palette | play |
 | load | table unpack, VRAM upload, ball generation | dropped after loading |
-| rules, from the table file | the table's modes and scoring, as hooks | play |
+| rules, from the table file | the table's modes and scoring, as a compiled script the engine interprets (section 14) | play |
 | data segments | table image (CGA, Hercules), collision map, ball frames, prop sheet, display canvas and scenes, music | play |
 
 ### 13.2 Rules from day one
@@ -569,7 +594,7 @@ These are Regulus Run's lessons, each of which it learned by retrofit
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| table image in RAM | none after upload | 48KB | about 94KB (over one segment; rows never straddle 64KB) |
+| table image in RAM | none after upload | 48KB | about 84KB at 80 bytes a row (over one segment; rows never straddle 64KB) |
 | collision map | 12-48KB | 12-48KB | 12-48KB |
 | ball frames | up to 51KB | up to 16KB | up to 30KB |
 | engine, video, rules, canvas, music | about 80KB | about 80KB | about 80KB |
@@ -585,9 +610,21 @@ table loads, and stated in the contract.
 - A machine reads only its own card's kit. Chunks are laid out so a load is
   few, contiguous reads (an `int 13h` call is about 400 ms on the XT whatever
   it moves).
-- **Rules are code**, in the shape of Bonanza's families: a small far-called
-  module with hooks (reset, switch hit, step, timer, display event). The
-  engine owns physics, drawing and scheduling; a table owns only its rules.
+- **Rules are a compiled script, not 8086 code** (a recommendation the browser
+  build forces; question 1 in section 20). A table's rules are events and
+  actions: a switch closes, a timer ends, a mode starts; score, light a lamp,
+  start a scene, drop a target, change a state. One rules source is compiled
+  once and interpreted by three runtimes: the guest, the host model and the
+  browser build. Rules run on events, not per frame, so the interpreter's cost
+  is small.
+  - If rules were 8086 modules, as Bonanza's families are, every table's rules
+    would have to be written a second time for the browser and kept in step by
+    hand.
+  - A table may still carry a small native hook module for a toy the script
+    cannot express. Such a toy needs a second implementation in the browser
+    build, so it is the exception and is counted.
+  - The engine owns physics, drawing and scheduling; a table owns only its
+    rules.
 - **Size [estimate]:** about 100-140KB a table for all three cards. A 360KB
   disk is 354 clusters, so the 360KB set is several disks (engine plus one
   table, then two tables a disk) and a 1.44MB disk can hold everything.
@@ -633,12 +670,77 @@ An original deep-space table built around a black hole.
 - **Display:** a handful of clips (capture, jackpot, the final mode), scripted
   scenes for everything else, and a dodge-the-debris video mode.
 
-### 16.2 The others
+### 16.2 The other four
 
-Four more, chosen in the concept phase from one-paragraph pitches. Starting
-candidates: a retro computing table (drives as spinners, a disk-swap lock - it
-suits the name), a clockwork table (turntables and gears), a deep-sea station,
-a carnival midway, a haunted night shift.
+Working titles; none is final. Each pitch names what the table is built
+around and what it leans on in the engine, because a theme is worth having
+only if its signature toy is cheap on the machine.
+
+**Boot Sector - retro computing.** The playfield is the inside of a 1980s
+personal computer, seen from above: a motherboard for a floor, ribbon cables
+for ramps, expansion slots for the top lanes. The centre toy is a floppy
+drive: shots feed disks into its slot (the ball lock), and its spindle is the
+table's spinner. A bank of keyboard keys are the drop targets, spelling a
+word. The bonus ladder is a memory count, climbing the way a power-on memory
+test does. The upper display is the machine's own monitor, set into the
+playfield, and most of its scenes are text at a prompt - the cheapest kind of
+scene there is. Modes are the things that used to go wrong: a virus to bash
+out, a disk to format against a timer, a parity error for a tilt. The sound is
+the PC speaker being a PC speaker, power-on beep included. Generic hardware
+only: no maker's name, logo or product.
+*Leans on:* text scenes, palette lamps for the board's lights, a palette cycle
+for the spinning disk and drive lamp. Nothing here is expensive on any card,
+and four colours and green-screen mono suit the subject.
+
+**Fathom - deep sea.** A research station on the sea floor, lit by its own
+lamps and by the animals around it. The ball is a diving bell. The top of the
+table is the station (airlock lanes, a moon-pool scoop, a docking ramp); the
+bottom is open water above a trench. Currents are force fields that push the
+ball sideways through marked channels, so a shot can be bent. A sonar scope is
+one display and sweeps by palette cycle; a depth gauge is the bonus ladder. An
+anglerfish's lure is a lamp over a capture hole, and jellyfish are the
+bumpers, pulsing. The signature mode is a blackout: the station's power fails
+and only the living lights show, until the generators are restarted shot by
+shot. A giant squid holds the ball for the video mode.
+*Leans on:* force fields, palette lamps and cycles (pulses, the sonar sweep,
+drifting light), a mood change for the blackout. On CGA and Hercules the
+pulses become two-pose lamps and the sweep a few poses.
+
+**Midway - carnival.** A fairground at night. Marquee bulbs chase around
+every edge of the table and around each stall. The stalls are the shots: a
+shooting gallery whose targets ride a fixed track, a high striker - a straight
+lane where the ball's measured speed lights a ladder of lamps up to the bell -
+a carousel turntable that throws the ball out sideways, a wheel of fortune
+whose spin picks a prize on the display, and a clown's mouth for a scoop.
+Tickets are the bonus. The displays are the ticket booth's sign and the prize
+counter's. The final mode is the fireworks show.
+*Leans on:* the ambient tier harder than any other table - the chasing bulbs
+are table-wide palette cycles on VGA, nearly free there, and a few slow lanes
+or still lights on CGA and Hercules. The high striker needs only a speed
+reading and lamps.
+
+**Mainspring - clockwork.** The inside of a great clock: brass, steel and
+jewel bearings. Trains of meshing gears cover the floor. A pendulum swings
+across a lane and blocks it for half of each swing, so the shot behind it is a
+timing shot. The escapement is the bumper cluster, and it ticks. Winding the
+mainspring (the spinner) stores turns that a later shot releases as a
+kickback or as speed on the great wheel, a turntable. A clock face is one
+display's surround, and its hand is the mode timer; the jackpot is struck on
+the hour. A door opens on the hour for the bash toy.
+*Do the gears fit?* Yes, and on VGA they are the best case for palette
+animation. A gear repeats every tooth, so one tooth's travel is the whole
+animation: paint each rim pixel in the colour that says at which phase it is a
+tooth, and cycling 8 colours turns the gear. **Every gear on the table that
+meshes shares those same 8 colours**, turning opposite ways because its
+colours are painted in the opposite order, so a floor full of gears costs 8
+colour writes a step, 16-24 with shaded teeth [estimate]. Spokes repeat less
+often than teeth and need a longer cycle of their own, or the hubs are drawn
+as plain discs. On CGA and Hercules a gear is pixels: four poses cover any
+gear, a commit is about 9k clk for a 24x24 gear [measured: Bonanza's rotor],
+so two or three hero gears turn at a few steps a second and the rest stand
+still. The pendulum is five or so poses and must-draw, like a gate.
+*Leans on:* palette cycles (gears), a must-draw timed blocker (pendulum),
+palette poses (the clock hand, one colour per position), a turntable.
 
 ### 16.3 The pipeline
 
@@ -649,13 +751,31 @@ a carnival midway, a haunted night shift.
 | art converter | the three reductions, deterministic |
 | display encoder | scenes and clips, with the per-frame change budget |
 | ball generator | the frame sets for section 7.3's chosen candidate |
+| browser build | plays a compiled table in a page (16.4) |
+
+### 16.4 The browser build
+
+The owner wants a browser-playable build, kept working through development and
+possibly put on the website later.
+
+- **It plays the same compiled table** the guest loads: the VGA art, the
+  collision map, the prop list, the camera framings, the rules script and the
+  display scenes, exported by the table compiler. A table changed in one
+  place changes in both.
+- **It runs the same physics rules** in integers, at the VGA's step rate, and
+  the same palette animation.
+- **It is checked, not trusted:** the host model records a trace for a fixed
+  input script, and the browser's physics must reproduce it step for step.
+  That check is on demand; nothing in `make` needs a browser or node.
+- **It is not the game's measure.** It says nothing about speed on the 8088
+  and it does not replace a look at the real cards. Its use is layout, feel
+  and rules, argued over early and cheaply.
+- Its first form, in Phase A, needs no guest code at all: concept art, a
+  collision mask and the flipper model.
+- Publishing it anywhere is the owner's call, separately.
 
 ## 17. Other ideas, parked
 
-- A **browser sketch** of a table: the concept art, the collision mask and the
-  flipper model, playable in a page, so layout and feel are argued over before
-  any assembly exists. It is the cheapest thing that answers "is this table
-  fun", and nothing in the guest depends on it.
 - An inspect mode: scroll freely over a table with its props labelled. Also a
   development tool.
 - Ball skins chosen per table or unlocked by score.
@@ -674,6 +794,7 @@ a carnival midway, a haunted night shift.
 | P7 | does the worst frame fit at the refresh rate? (section 6.3) | the gate for a refresh-rate ball |
 | P8 | does a Hercules table image over 64KB stream cleanly? | with P5 |
 | P9 | do both Shift keys read cleanly through `OSAPI_KEY_MAP`, on an enhanced keyboard too? | a key probe |
+| P10 | on an EGA: does mode 0Dh scroll by start address, and does the CGA arm's ring behave there? | 86Box only |
 
 Standing risks no probe retires:
 
@@ -700,19 +821,23 @@ Settle here what a prototype would otherwise settle by accident.
   render, and mock-ups of the three reductions at real resolution, including
   the ball and the display at each candidate dot height.
 - [ ] A3. The palette map filled in from A1's counts (section 9.2).
-- [ ] A4. Sizes pinned: table height, ball diameter per card, the Hercules
-  horizontal factor, display placement.
+- [ ] A4. Sizes pinned: table height, ball diameter per card, display
+  placement under section 11's rule.
 - [ ] A5. The physics model on the host, with the flipper, and the map cell
   size chosen from it.
 - [ ] A6. The contract drafted: `docs/FLIPPER-SPEC.md`, outside SPEC.md on the
   Regulus precedent - coordinates, the table file, the rules hooks, the module
   header, the prop catalogue's verbs.
-- [ ] A7. One-paragraph pitches for the other tables, and a choice.
-- [ ] A8. Optional: the browser sketch (section 17).
+- [ ] A7. Pitches for the other four tables (16.2 has them; ticked when the
+  owner has read and accepted them).
+- [ ] A8. The browser build's first form (16.4): Event Horizon's concept art,
+  a collision mask and the flipper model, playable in a page.
+- [ ] A9. The rules script: its events and actions, written out for Event
+  Horizon before any interpreter exists.
 
 ### Phase B - probes
 
-- [ ] P1 to P9 (section 18), each a small throwaway package under `tests/`,
+- [ ] P1 to P10 (section 18), each a small throwaway package under `tests/`,
   reported with its figures in a dated file under `docs/reports/`.
 - [ ] The decisions they make: fine scroll default, ball candidate, display
   decoder, refresh-rate ball or not.
@@ -735,6 +860,7 @@ Settle here what a prototype would otherwise settle by accident.
 - [ ] W6. Sound and music.
 - [ ] W7. The shell: attract, table select, operator settings, scores.
 - [ ] W8. The remaining tables.
+- [ ] W9. The EGA arm.
 - [ ] Final pass: the deduplicated soak union once, `test-full` once, every
   supported card and sound configuration, kern_mega's rows beside kern_big's,
   and cleanup checked.
@@ -745,13 +871,17 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
 
 ## 20. Open questions
 
-1. **EGA:** refuse it, or give it an arm that can be tested only on 86Box?
-2. **Hercules width:** a centred 640-pixel field (factor 2, simpler sprites) or
-   all 720 (factor 2.25)?
-3. **Display placement** on Event Horizon: on the playfield at a quarter and
-   three quarters, or at the top and bottom edges?
-4. **The browser sketch:** wanted, or straight to the guest prototype?
-5. **The other four tables:** which pitches go forward.
+1. **Rules as a script.** Keeping a browser build alive argues for table rules
+   as a compiled script run by three interpreters, with native hooks as a
+   counted exception (section 14). Agreed, or should rules stay 8086 code and
+   the browser build carry its own copy of each table's rules?
+2. **Clockwork** is in on the strength of 16.2's gear answer, unless the owner
+   reads it otherwise.
+3. **Working titles:** Boot Sector, Fathom, Midway, Mainspring.
+
+Answered on 2026-12-22 and folded in above: EGA gets an arm; Hercules is a
+centred 640-pixel field; the two displays are never on screen together; a
+browser build is kept through development.
 
 ## 21. Sources
 
