@@ -113,18 +113,30 @@ def art(card):
         im = Image.open(PLAN / "art/eh-cga-plate.png").convert("RGB")
         assert im.size == (320, 600)
         px = im.load()
-        return [bytes(cga_index(px[x, y]) for x in range(320)) for y in range(600)], None
+        rows = [bytearray(cga_index(px[x, y]) for x in range(320)) for y in range(600)]
+        return [bytes(r) for r in dark_displays(rows, 1, lambda y: y, 48)], None
     im = Image.open(PLAN / "art/eh-herc-plate.png").convert("1")
     assert im.size == (640, 936)
     px = im.load()
-    return [bytes(1 if px[x, y] else 0 for x in range(640)) for y in range(936)], None
+    rows = [bytearray(1 if px[x, y] else 0 for x in range(640)) for y in range(936)]
+    return [bytes(r) for r in dark_displays(rows, 2, herc_line, 72)], None
+
+
+def dark_displays(rows, sx, line, lines):
+    """The two displays' dots, dark: the CGA's and the Hercules's plates still
+    have the preview's score painted in them, and the display module writes
+    only the lines its mode uses over a ground it takes to be black."""
+    for x, y in DISPLAYS:
+        for r in rows[line(y):line(y) + lines]:
+            r[x * sx:(x + 128) * sx] = bytes(128 * sx)
+    return rows
 
 
 # --------------------------------------------------------------------------
 # the flippers (FLIPPER-SPEC 13)
 # --------------------------------------------------------------------------
 NPOSE = 6                                        # a flipper's poses, rest to up
-FLIP_STORE = 688                                 # the VGA's pose store: its first VRAM line
+FLIP_STORE = 672                                 # the VGA's pose store: its first VRAM line
 _FLIPS = {}
 
 
@@ -212,11 +224,66 @@ def flips():
     return _FLIPS
 
 
+PROPS_DIR = PLAN / "art/props"
+# the props a card shows, in the order the chunk lists them after the
+# flippers (FLIPPER-SPEC 16): (the record's id on the CGA and the Hercules,
+# on the VGA, the driver). A VGA id whose record says "palette" is a lamp.
+PROP_LIST = (
+    [("sling%d" % i, "sling%d" % i, ("EVENT", "SLING", i)) for i in range(2)]
+    + [("bumper%d" % i, "bumper_%d_flash" % (i + 1), ("EVENT", "BUMPER", i)) for i in range(3)]
+    + [(n, n, ("DROP", i)) for i, n in enumerate(
+        "horizon_%d__%s_" % (i + 1, c) for i, c in enumerate("horizon"))])
+_SPR = {}
+
+
+def sprites(card):
+    """Every sprite of a card: the three flippers, then the props of
+    PROP_LIST out of the table agent's export (art/props/props.json and a
+    strip a prop a card: its poses side by side, pose 0 the plate). Each is a
+    dict like a flipper's, with `drv` and, for a VGA lamp, `lamp` =
+    (core, halo, [(r, g, b, r, g, b) a pose])."""
+    if card in _SPR:
+        return _SPR[card]
+    import json
+    from PIL import Image
+    exp = json.loads((PROPS_DIR / "props.json").read_text())
+    recs, rate = {r["id"]: r for r in exp["props"]}, exp["frame_rate"]
+    out = [dict(f, drv=("FLIP",)) for f in flips()[card]]
+    perb = {"vga": 4, "cga": 4, "herc": 8}[card]
+    for cid, vid, drv in PROP_LIST:
+        r = recs[vid if card == "vga" else cid]
+        if drv[0] == "EVENT":                    # (its frames are at the export's rate)
+            frames = [e for e in r["events"] if e["ev"] == "EV_" + drv[1]][0]["frames"][0]
+            drv = drv + (max(1, round(frames * FPS[card] / rate)),)
+        if card == "vga" and r["vga"] == "palette":
+            c = r["rgb"]
+            six = lambda a, b: bytes(v >> 2 for v in a + b)      # noqa: E731
+            out.append(dict(lamp=(r["indices"]["core"], r["indices"]["halo"],
+                                  [six(c["off"], c["halo_off"]), six(c["on"], c["halo_on"])]),
+                            drv=drv))
+            continue
+        assert r["vga"] == "poses" or card != "vga", "%s is not pixel poses on the VGA" % r["id"]
+        box = r["herc"] if card == "herc" else r
+        x, y, w, h = box["x"], box["y"], box["w"], box["h"]
+        im = Image.open(PROPS_DIR / ("%s-%s.png" % (r["id"], card)))
+        n = len(r["poses"])
+        assert im.size == (w * n, h) and x % perb == 0 and w % perb == 0, r["id"]
+        px = im.convert("RGB").load() if card == "cga" else im.load()
+        val = cga_index if card == "cga" else (lambda v: v)
+        data = [[bytes(val(px[k * w + i, j]) for i in range(w)) for j in range(h)] for k in range(n)]
+        if card == "herc":
+            data = [[bytes(1 if v else 0 for v in row) for row in pose] for pose in data]
+        out.append(dict(x=x // perb, y=y, w=w // perb, h=h, rows=[(0, h)] * n, data=data, drv=drv))
+    assert len(out) <= A["FFJ_MAXSPR"]
+    _SPR[card] = out
+    return out
+
+
 def flip_store(card):
-    """A card's poses as the bytes it keeps them in: every flipper's every
+    """A card's poses as the bytes it keeps them in: every sprite's every
     pose, box after box. vga: pixel rows of 320 for vga_planar (an address is
     four pixels); cga, herc: the packed bytes."""
-    fl = flips()[card]
+    fl = [f for f in sprites(card) if "lamp" not in f]
     if card == "vga":
         flat = b"".join(b"".join(box) for f in fl for box in f["data"])
         flat += bytes(-len(flat) % 320)
@@ -226,20 +293,35 @@ def flip_store(card):
 
 
 def flip_chunk(card, store):
-    """FFC_FLIP: where a card's poses are and how big (FFJ_*)."""
-    fl = flips()[card]
+    """FFC_FLIP: where a card's sprites are, how big and what moves them."""
+    fl = sprites(card)
     n = len(fl)
-    assert n == A["FFJ_NFLIP"]
     b = bytearray(A["FFJ_FLIP"] + n * A["FFJF_SIZE"])
-    struct.pack_into("<HH", b, 0, NPOSE, store)
     at = 0
     for i, f in enumerate(fl):
-        struct.pack_into("<HHHHHH", b, A["FFJ_FLIP"] + i * A["FFJF_SIZE"],
-                         f["x"], f["y"], f["w"], f["h"], at, len(b))
-        at += NPOSE * f["w"] * f["h"]
+        rec = A["FFJ_FLIP"] + i * A["FFJF_SIZE"]
+        if "lamp" in f:
+            core, halo, cols = f["lamp"]
+            struct.pack_into("<HHHHHH", b, rec, core, halo, 0, len(cols), len(b), 0)
+            b += b"".join(cols)
+            continue
+        struct.pack_into("<HHHHHH", b, rec, f["x"], f["y"], f["w"], f["h"], at, len(b))
+        at += len(f["data"]) * f["w"] * f["h"]
+        assert len(f["data"]) <= 8
         for a0, a1 in f["rows"]:
             assert 0 <= a0 < a1 <= f["h"] <= 255
             b += bytes([a0, a1])
+    b += bytes(len(b) & 1)
+    struct.pack_into("<HHHH", b, 0, NPOSE, store, n, len(b))
+    for f in fl:
+        d = f["drv"]
+        if d[0] == "FLIP":
+            b += bytes([A["FFJK_FLIP"], 0, 0, 0])
+        elif d[0] == "EVENT":
+            b += bytes([A["FFJK_EVENT"], A["FFEV_" + d[1]], d[2], min(255, d[3])])
+        else:
+            b += bytes([A["FFJK_DROP"], d[1], 0, 0])
+    assert len(b) <= A["FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
     return bytes(b)
 
 
@@ -431,11 +513,13 @@ def card_desc(card):
         return dict(tlines=936, view=312, rowl=4, maxline=624, fr=[min(r(f), 624) for f in fr],
                     keep=44, show=12, edge=36, edge2=76, turn=12, against=2,
                     far=[0, 32, 88, 172], speed1=[4, 8, 12, 20, 36], speed2=[4, 4, 8, 12, 20],
-                    slack=0, topg=0, yk=int(round(936 / 720 * 65536)))
+                    slack=0, topg=0, yk=int(round(936 / 720 * 65536)),
+                    dres=DRES[card], dmode=1, disp=[(x // 4, herc_line(y)) for x, y in DISPLAYS])
     d = dict(tlines=600, view=200, rowl=1, maxline=400, fr=fr,
              keep=28, show=8, edge=24, edge2=48, turn=12, against=1,
              far=[0, 20, 56, 110], speed1=[2, 4, 8, 12, 24], speed2=[1, 2, 4, 6, 12],
-             slack=0, topg=0, yk=int(round(600 / 720 * 65536)))
+             slack=0, topg=0, yk=int(round(600 / 720 * 65536)),
+             dres=DRES[card], dmode=0 if card == "vga" else 1, disp=[(x // 4, y) for x, y in DISPLAYS])
     if card == "cga":
         # a row is 2 lines; the slack holds 2 rows and 2 more go in after the
         # sync (docs/reports/FLIPPER-PROBE-CGA-SLACK-2026-12-22.md)
@@ -461,6 +545,12 @@ def desc_chunk(card):
         w(A["FFP_SPEED1"] + 2 * i, d["speed1"][i])
         w(A["FFP_SPEED2"] + 2 * i, d["speed2"][i])
     struct.pack_into("<I", b, A["FFP_YK"], d["yk"])
+    w(A["FFP_RATE"], RATES[card]); w(A["FFP_FPS"], FPS[card])
+    w(A["FFP_DRES"], d["dres"]); w(A["FFP_DMODE"], d["dmode"]); w(A["FFP_DPOSE"], DPOSE[card])
+    w(A["FFP_DSHIFT"], DSHIFT[card])
+    for i, (x, y) in enumerate(d["disp"]):
+        assert y % d["rowl"] in (0, 2) or card == "herc"
+        w(A["FFP_DISP"] + 4 * i, x); w(A["FFP_DISP"] + 4 * i + 2, y)
     return bytes(b)
 
 
@@ -678,6 +768,196 @@ def coll_chunks():
 
 
 # --------------------------------------------------------------------------
+# the display (FLIPPER-SPEC 15)
+# --------------------------------------------------------------------------
+DISPLAYS = [(88, 158), (88, 448)]                # the two glass displays: x, y (ehlayout)
+# THE RESERVE, PIT counts (4 clocks): what a frame still has to do AFTER the
+# display's write (which follows the rows the view gains), at the 95th centile
+# of each part as measured (FLIPPER-SPEC 12.6, 14: compose, flip and rows
+# after the sync, palette, ball write, sound) - and what two flippers' change
+# of pose adds in a frame that has one (FLIPPER-SPEC 13, the worst).
+DRES = {"vga": 17500, "cga": 14000, "herc": 18000}
+DPOSE = {"vga": 6000, "cga": 13000, "herc": 19500}
+# a unit: fd_write's own 86 to 218 clocks (P6), and on the Hercules a dot
+# row's three lines to the ring as whole 4-line rows, about as much again
+DSHIFT = {"vga": 6, "cga": 6, "herc": 7}
+CLIPS = ["blackhol", "jackpot", "launch", "lock", "singular", "tilt", "wormhole"]
+HERC_DROPS = ["tilt"]                            # no room on the Hercules (the owner's choice)
+
+
+def herc_line(y):
+    """The first Hercules line of world line y, as ehart.hercules has it."""
+    return -(-(y * 936 - 300) // 600)
+
+
+def clip_blob(card):
+    """tools/ffdmd.py's own blob of the seven clips; a clip a card has no
+    room for stays in the directory, empty (fd_start refuses it)."""
+    import ffdmd
+    blob, clips = ffdmd.build([PLAN / "clips" / (n + ".json") for n in CLIPS], quiet=True)
+    if card != "herc":
+        return blob
+    return ffdmd.blob([(dict(m, frames=0), b"") if n in HERC_DROPS else (m, s)
+                       for n, (m, s, _) in zip(CLIPS, clips)])
+
+
+# The display's lines are ten characters (the module's font is 5 x 7 on a
+# pitch of 6). The objectives are sim/ffui.js's `big` pairs as they are; its
+# messages are written for sixteen columns of a 3 x 5 font the module has not
+# got, so each is re-fitted here to ten by hand, the same words where they fit.
+OBJECTIVES = [("GAME OVER", ""), ("BONUS", ""), ("TILT", ""), ("HOLD SPACE", "LET GO"),
+              ("DILATE", "ALL X2"), ("GRAVITY", "SHOOT HOLE"), ("DARK", "RAMP X5"),
+              ("HAWKING", "BUMPERS"), ("SPAGHET", "TARGETS"),
+              ("LOCK LIT", "SHOOT HOLE"), ("HOLE OPEN", "SHOOT IT"),
+              ("SKILL SHOT", "TOP LANE"), ("SHOOT THE", "RAMP")]
+MODES5 = ["DILATION", "GRAVITY", "LIGHTS OUT", "HAWKING", "SPAGHETTI"]
+MESSAGES = {                                     # event: (flags, [(line, line) ...], clip)
+    "SKILL": (0, [("SKILL SHOT", "5000")], None),
+    "RAMP_DONE": (0, [("RAMP 2500", "HOLE OPEN")], None),
+    "ORBIT_DONE": (1, [("LEFT ORBIT", "OTHER X2"), ("RIGHT ORB", "OTHER X2")], None),
+    "HORIZON": (0, [("HORIZON", "LOCK LIT")], None),
+    "LOCK": (1, [("", ""), ("PROBE 1", "2 TO GO"), ("PROBE 2", "1 TO GO"), ("PROBE 3", "")], "lock"),
+    "SINGULARITY": (0, [("SINGULAR", "100,000")], "singular"),
+    "MODE": (1, [("", "")] + list(zip(MODES5, ["ALL X2", "HOLE 10000", "RAMP X5", "BUMPER 500",
+                                              "TARGT 2500"])), None),
+    "MODE_END": (1, [("", "")] + [(m, "IS OVER") for m in MODES5], None),
+    "LANES": (0, [("TOP LANES", "BONUS UP")], None),
+    "KICKBACK": (0, [("KICKBACK", "RELIGHT IT")], None),
+    "SAVED": (0, [("BALL SAVED", "PLUNGE")], None),
+    "SERVE": (2, [("GET READY", "BALL")], "launch"),
+    "TILT": (0, [("TILT", "BALL LOST")], "tilt"),
+    "OVER": (0, [("GAME OVER", "")], None),
+    "HOLE": (None, [], "blackhol"),
+    "WORM": (None, [], "wormhole"),
+}
+
+
+def text_chunk():
+    """FFC_SCENES #0: the objectives, the messages and what each event shows."""
+    def line(t):
+        assert len(t) <= A["FFW_LINE"], t
+        return t.center(A["FFW_LINE"]).encode("ascii")
+    assert len(OBJECTIVES) == A["FFOB_RAMP"] + 1
+    obj = b"".join((a.ljust(A["FFW_LINE"]).encode() if A["FFOB_MODE"] <= i < A["FFOB_LOCK"]
+                    else line(a)) + line(b)             # (a mode's seconds follow its name)
+                   for i, (a, b) in enumerate(OBJECTIVES))
+    msgs, ev = bytearray(), bytearray(b"\xff\x00\xff" * (A["FFEV_BALL_END"] + 1))
+    for name, (flags, lines, clip) in MESSAGES.items():
+        e = 3 * A["FFEV_" + name]
+        if lines:
+            ev[e], ev[e + 1] = len(msgs) // (2 * A["FFW_LINE"]), flags
+            for a, b in lines:
+                msgs += line(a) + (line(b) if not flags & 2 else b.ljust(A["FFW_LINE"]).encode())
+        if clip:
+            ev[e + 2] = CLIPS.index(clip)
+    assert len(msgs) // 20 < 255
+    head = struct.pack("<HHH", A["FFW_SIZE"], A["FFW_SIZE"] + len(obj), A["FFW_SIZE"] + len(obj) + len(msgs))
+    return head + obj + bytes(msgs) + bytes(ev)
+
+
+# --------------------------------------------------------------------------
+# the sound (FLIPPER-SPEC 14)
+# --------------------------------------------------------------------------
+PLAY_SONG = "Gravity Well"                       # the table's music (eh3)
+SFX_MAP = ROOT / "apps/flipper/music/sfx.map"    # the music agent's: EVENT effect [priority]
+SFX_STUB = {"BUMPER": "test_bump", "DRAIN": "test_fall"}   # until that file exists
+
+
+def sound():
+    """tools/ffmusic.py's own parts, built by its own functions: -> (the
+    rider that follows the first collision map - the bank, then the songs,
+    each on a paragraph - FFC_MUSIC, FFC_SFX, notes).
+
+    THE RIDER'S ROOM is what is left of a 61,440-byte chunk after the map:
+    13,440 bytes. The table's song goes in first, then the manifest's others
+    in order while they fit; one that does not fit, or whose file the music
+    tree does not have yet, is listed with no paragraphs (FFU_SONG 0, 0) and
+    named in the build's report - the manifest's numbering is kept either way."""
+    import os
+    import ffmusic
+    bank = ffmusic.parse_bank()
+    snd = ffmusic.build_snd(bank)
+    parts, names, notes = [], [], []
+    for f in ffmusic.SONGS:
+        path = os.path.join(ffmusic.MUSDIR, f)
+        if not os.path.exists(path):
+            parts.append(None); names.append(None)
+            notes.append("song %s is in tools/ffmusic.py's manifest and not in the tree: left out" % f)
+            continue
+        song = ffmusic.parse_song(path, bank)
+        parts.append(ffmusic.build_song(song, bank)); names.append(song.name)
+    if PLAY_SONG not in names:
+        raise SystemExit("fftable: no song named %r in tools/ffmusic.py's manifest" % PLAY_SONG)
+    play = names.index(PLAY_SONG)
+    base, room = A["FFT_MAPB"], 0xF000 - A["FFT_MAPB"]
+    assert base % 16 == 0
+    rider, where = bytearray(), {}
+
+    def ride(key, blob):
+        at = len(rider) + (-len(rider) % 16)
+        if at + len(blob) > room:
+            return False
+        rider.extend(bytes(at - len(rider)) + blob)
+        where[key] = ((base + at) // 16, (len(blob) + 15) // 16)
+        return True
+    assert ride("bank", snd) and ride(play, parts[play])
+    for i, blob in enumerate(parts):
+        if blob is not None and i != play and not ride(i, blob):
+            notes.append("song %d (%s) does not fit the sound's %d bytes: left out" % (i, names[i], room))
+    assert len(parts) <= A["FFU_MAXSONG"]
+    stem = [f.rsplit(".", 1)[0] for f in ffmusic.SONGS]
+    evm = bytearray(b"\xff\xff" * (A["FFEV_BALL_END"] + 1))
+    if hasattr(ffmusic, "parse_sfxmap") and SFX_MAP.exists():
+        # WHAT THE MUSIC DOES at an event: sfx.map's last column, the music
+        # agent's (INTERFACE.md): sting=SONG, cut=SONG or cut=mode, back
+        for name, no, fx, prio, music in ffmusic.parse_sfxmap(bank):
+            if no is None or music == "-" or not 0 <= no <= A["FFEV_BALL_END"]:
+                continue
+            for word in music.split(","):
+                k, _, v = word.partition("=")
+                if k == "sting":
+                    evm[2 * no] = stem.index(v)
+                elif k == "cut":
+                    evm[2 * no + 1] = A["FFUC_MODE"] if v == "mode" else stem.index(v)
+                elif k in ("back", "mode"):
+                    evm[2 * no + 1] = A["FFUC_BACK"] if k == "back" else A["FFUC_MODE"]
+                else:
+                    raise SystemExit("fftable: sfx.map's %s says %r" % (name, word))
+        if evm[2 * A["FFEV_SERVE"] + 1] == 0xFF:
+            evm[2 * A["FFEV_SERVE"] + 1] = A["FFUC_BACK"]   # (a new ball: the main song again)
+    size = A["FFU_SONG"] + 4 * len(parts)
+    mus = struct.pack("<HHHHHH", where["bank"][0], where["bank"][1], len(parts), play, size,
+                      stem.index("mdilate") if "mdilate" in stem else 0)
+    for i in range(len(parts)):
+        mus += struct.pack("<HH", *where.get(i, (0, 0)))
+    mus += bytes(evm)
+    # an event's effect and priority: the music agent's sfx.map, packed by ITS
+    # tool (EHEVM.BIN's bytes: the effect's number or FFh, the priority; a
+    # priority of 0 is "the effect's own", which this makes a number, so the
+    # engine can compare two events of a frame)
+    sfxn = list(bank.sfx)
+    sfx = bytearray(b"\xff\x00" * (A["FFEV_BALL_END"] + 1))
+    if hasattr(ffmusic, "build_evmap") and SFX_MAP.exists():
+        bad = ffmusic.sfxmap_problems(bank)
+        if bad:
+            raise SystemExit("fftable: " + "; ".join(bad[:4]))
+        m = ffmusic.build_evmap(bank)[0]
+        m = m[:len(sfx)].ljust(len(sfx), b"\xff")
+        for i in range(0, len(sfx), 2):
+            fx, prio = m[i], m[i + 1]
+            if fx != 0xFF:
+                sfx[i], sfx[i + 1] = fx, max(1, prio or bank.sfx[sfxn[fx]].prio)
+    else:
+        for e, x in SFX_STUB.items():
+            if x in bank.sfx:
+                sfx[2 * A["FFEV_" + e]:2 * A["FFEV_" + e] + 2] = bytes([sfxn.index(x), bank.sfx[x].prio or 1])
+    if not SFX_MAP.exists():
+        notes.append("no %s yet: the stub map (%s)" % (SFX_MAP.name, ", ".join(
+            "%s -> %s" % kv for kv in SFX_STUB.items())))
+    return bytes(rider), mus, bytes(sfx), notes
+
+
+# --------------------------------------------------------------------------
 # the file
 # --------------------------------------------------------------------------
 def build():
@@ -716,15 +996,36 @@ def build():
     big.append((A["FFC_ART"], K["cga"], 0, 0, 600, pic + flip_store("cga")))
     rows = pictures["herc"][0]
     big.append((A["FFC_BALL"], K["herc"], 0, 0, 0, ball_chunk("herc")))
-    for band in range(2):                         # 468 lines: 37,440 bytes, a claim each
-        pic = pack_rows(rows[band * 468:band * 468 + 468], 1)
-        if band == 1:
-            inline.append((A["FFC_FLIP"], K["herc"], 0, 0, 0, flip_chunk("herc", len(pic))))
-            pic += flip_store("herc")
-        big.append((A["FFC_ART"], K["herc"], band, band * 468, 468, pic))
+    # Two bands, a claim each: the clips ride the first (no claim is left) and
+    # the poses the second. WHERE THEY PART is chosen: a whole scroll row, no
+    # sprite's box and no display across it (the engine takes a box to lie in
+    # one claim), both bands and their riders under a chunk's size - the line
+    # nearest the middle that will do.
+    clips_h, store_h = clip_blob("herc"), flip_store("herc")
+    boxes = [(f["y"], f["y"] + f["h"]) for f in sprites("herc") if "lamp" not in f]
+    boxes += [(herc_line(y), herc_line(y) + 72) for _, y in DISPLAYS]
+    ok = [y for y in range(4, 936, 4)
+          if not any(a < y < b for a, b in boxes)
+          and y * 80 + len(clips_h) <= 0xFB00 and (936 - y) * 80 + len(store_h) <= 0xFB00]
+    if not ok:
+        raise SystemExit("fftable: no line parts the Hercules's picture into two claims")
+    split = min(ok, key=lambda y: abs(y - 468))
+    pic = pack_rows(rows[:split], 1)
+    big.append((A["FFC_ART"], K["herc"], 0, 0, split, pic + clips_h))
+    pic = pack_rows(rows[split:], 1)
+    inline.append((A["FFC_FLIP"], K["herc"], 0, 0, 0, flip_chunk("herc", len(pic))))
+    big.append((A["FFC_ART"], K["herc"], 1, split, 936 - split, pic + store_h))
 
+    inline.append((A["FFC_SCENES"], A["FFK_ALL"], 0, 0, 0, text_chunk()))
+    # (the VGA's and the CGA's clips: a claim; the Hercules does not read it)
+    big.append((A["FFC_SCENES"], A["FFK_ALL"], 1, 0, 0, clip_blob("vga")))
     m0, m1 = coll_chunks()                        # every card reads these, last
-    big.append((A["FFC_COLL"], A["FFK_ALL"], 0, 0, 0, m0))
+    rider, mus, sfx, notes = sound()              # (the sound rides the first)
+    for n in notes:
+        print("fftable: " + n)
+    inline.append((A["FFC_MUSIC"], A["FFK_ALL"], 0, 0, 0, mus))
+    inline.append((A["FFC_SFX"], A["FFK_ALL"], 0, 0, 0, sfx))
+    big.append((A["FFC_COLL"], A["FFK_ALL"], 0, 0, 0, m0 + rider))
     big.append((A["FFC_COLL"], A["FFK_ALL"], 1, 0, 0, m1))
     n = len(inline) + len(big)
     headlen = A["FFT_DIR"] + n * A["FFD_SIZE"] + sum(len(x[5]) + (len(x[5]) & 1) for x in inline)
@@ -745,7 +1046,7 @@ def build():
         off += len(data) + (len(data) & 1)
     assert off == headlen
     for cid, card, seq, a, b, data in big:
-        assert len(data) <= 0xF000, "a chunk and its read must fit a segment"
+        assert len(data) <= 0xFB00, "a chunk and its read must fit a segment"
         pad = -off % ALIGN                        # a read starts on a cluster
         body += bytes(pad)
         off += pad
@@ -764,7 +1065,7 @@ def build():
 
 
 NAMES = {1: "DESC", 2: "PAL", 3: "ART", 4: "BALL", 5: "POLE", 6: "PATH",
-         16: "COLL", 17: "PROPS", 22: "KONST", 23: "TRIG", 24: "FLIP"}
+         16: "COLL", 17: "PROPS", 19: "SCENES", 20: "MUSIC", 22: "KONST", 23: "TRIG", 24: "FLIP", 25: "SFX"}
 CARDN = {0: "vga", 1: "cga", 2: "herc", 255: "all"}
 
 

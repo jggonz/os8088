@@ -4,9 +4,10 @@
 ; A vertically scrolling pinball game for the 4.77 MHz 8088
 ; (docs/plans/FLOPPY-FLIPPER-PLAN.md). The contract is docs/FLIPPER-SPEC.md.
 ; Milestone E1: Event Horizon shown and scrolled by the camera on VGA, CGA
-; and Hercules, the ball drawn every image. E2, so far: the model's physics
-; (ffphys.inc) and the keys - the game is played; its flippers are not yet
-; drawn moving.
+; and Hercules, the ball drawn every image. E2: the model's physics
+; (ffphys.inc) and the keys - the game is played. E3: the step made cheap,
+; the flippers as sprites. E4: the sound (ffsnd.inc, included here), the
+; display (ffdmd.inc, in each video module), the first props.
 ;
 ; THE SPINE is the primary segment (FLIPPER-SPEC 5.1): the identity, the
 ; window and its callbacks, the bracket, the loop driver, every OSAPI_* call
@@ -31,8 +32,10 @@
 ;
 ; In the window: Enter plays. In the game: the Shift keys (or Z, and slash
 ; or M) the flippers, Space or Down the plunger, the arrows nudge; 1 / 2 the
-; ball at half refresh or every refresh, S the fine scroll, P pauses, T the
-; scripted path in place of the game, Esc or F leaves.
+; ball at half refresh or every refresh (the start-up speed test chooses,
+; FLIPPER-SPEC 17), S the fine scroll, N the sound's device (AdLib where
+; there is one, speaker, off), U the music, L the display's lines, P pauses,
+; T the scripted path in place of the game, Esc or F leaves.
 ; =============================================================================
 
 %include "os88api.inc"
@@ -50,6 +53,7 @@
     OS88_ICON16_END
 
 %include "ffabi.inc"
+%include "drivers/sound/sndpkg.inc" ; SOUND.DRV's FM door (ffsnd.inc)
 
 FF_CW       equ 300             ; the window's content
 FF_CH       equ 96
@@ -458,11 +462,35 @@ ff_load:
     mov di, ff_link + FFL_FLIP
     call ff_inline
     jc .fail
+    mov al, FFC_SFX             ; an event's effect (FLIPPER-SPEC 14)
+    mov di, ff_link + FFL_SFX
+    call ff_inline
+    jc .fail
+    mov al, FFC_SCENES          ; the display's words
+    mov di, ff_link + FFL_TEXT
+    call ff_inline
+    jc .fail
+    mov word [ff_link + FFL_CLIPO], 0FFFFh
+    cmp byte [ff_card], FFK_HERC ; ...and its clips, in a claim of their own
+    je .noclip                  ; (the Hercules has none left: they ride its
+    mov al, FFC_SCENES          ; picture, ff_load6845)
+    mov dl, 1
+    call ff_getchunk
+    jc .fail
+    mov [ff_link + FFL_CLIPS], dx
+    mov word [ff_link + FFL_CLIPO], 0
+.noclip:
+    mov al, FFC_MUSIC           ; where the bank and the songs are
+    mov di, ff_link + FFL_MUS
+    call ff_inline
+    jc .fail
     mov al, FFC_COLL            ; the collision maps: level 0; level 1 with
     xor dl, dl                  ; the regions grid after it
     call ff_getchunk
     jc .fail
     mov [ff_link + FFL_MAP0], dx
+    call ff_sndsegs             ; (the sound rides that chunk)
+    jc .fail
     mov al, FFC_COLL
     mov dl, 1
     call ff_getchunk
@@ -566,6 +594,16 @@ ff_load6845:
     call ff_getent
     jc .r
     mov [ff_link + FFL_IMG0], dx
+    cmp byte [ff_card], FFK_HERC ; the Hercules's clips follow its picture's
+    jne .nc                     ; first band, in that band's claim
+    mov [ff_link + FFL_CLIPS], dx
+    mov ax, [ff_ent + FFD_B]
+    mov cx, 80
+    push dx
+    mul cx
+    pop dx
+    mov [ff_link + FFL_CLIPO], ax
+.nc:
     mov [ff_link + FFL_IMG1], dx
     mov word [ff_link + FFL_SPLIT], 0FFFFh
     cmp byte [ff_two], 0
@@ -887,6 +925,7 @@ ff_main:
     mov di, ff_link
     FF_ECALL FFE_INIT           ; AX = the first top line
     FF_VCALL FFV_SHOW
+    call ff_sndopen
 ..@ff_t_loaded:
 .frame:
 ..@ff_t_frame:
@@ -908,14 +947,196 @@ ff_main:
     je .done
     jmp short .drain
 .go:
-    FF_ECALL FFE_FRAME
+    FF_ECALL FFE_FRAME          ; AL = FFX_*, BL/BH an effect, DX:CX the period
+    push ax
+    cmp bl, 0FFh                ; THE SOUND, once a frame and AFTER its work
+    je .nofx                    ; (FLIPPER-SPEC 14): the effect the frame's
+    push dx                     ; events chose, what they do to the music,
+    push cx                     ; then the sequencer's sub-ticks for the time
+    mov ax, bx                  ; the frame took
+    xor dx, dx
+    call fs_sfx
+    pop cx
+    pop dx
+.nofx:
+    cmp si, 0FFFFh
+    je .nomus
+    call ff_music
+.nomus:
+    mov ax, cx
+..@ff_t_snd0:
+    call fs_frame
+..@ff_t_snd1:
+    pop ax
     or al, al
-    jz .frame
+    jnz .code
+    jmp .frame
+.code:
+    cmp al, FFX_SND
+    jne .c2
+    call fs_close               ; N: the AdLib (where there is one), the
+    mov al, [fs_mode]           ; speaker, off
+    inc al
+    cmp al, FS_M_FX
+    jne .s1
+    mov al, FS_M_OFF
+.s1:
+    cmp al, FS_M_OFF
+    jbe .s2
+    mov al, FS_M_AUTO
+.s2:
+    mov [fs_mode], al
+    call ff_sndopen
+    jmp .frame
+.c2:
+    cmp al, FFX_MUS
+    jne .done
+    xor byte [ff_nomus], 1      ; U: the music
+    mov byte [ff_cutin], 0
+    call ff_sndsong
+    jmp .frame
 .done:
+    call fs_close
     FF_VCALL FFV_DONE
 .out:
     pop es
     ret
+
+; -----------------------------------------------------------------------------
+; THE SOUND (FLIPPER-SPEC 14; apps/flipper/ffsnd.inc is the module, included
+; below). The bank and the songs are in the first collision map's claim, after
+; the map; a segment over each is asked of OSAPI_SEG (SEG_SUB) at the launch,
+; so nothing here adds to a segment and they go with the claim.
+; -----------------------------------------------------------------------------
+; ff_sndsegs - DX = that claim: [ff_bank], [ff_song]. CF = 1: refused.
+; Preserves DX
+ff_sndsegs:
+    push dx
+    push es
+    mov es, [ff_eds]
+    mov si, [ff_link + FFL_MUS] ; ES:SI = FFC_MUSIC
+    mov ax, [es:si + FFU_BANK]
+    mov cx, [es:si + FFU_BANKP]
+    push si
+    push es
+    push dx
+    mov bl, SEG_SUB
+    call OSAPI_SEG
+    mov ax, dx
+    pop dx
+    pop es
+    pop si
+    jc .r
+    mov [ff_bank], ax
+    xor di, di                  ; every song the chunk has room for: a
+.s:                             ; segment each (0: it was left out)
+    cmp di, [es:si + FFU_NSONG]
+    jae .play
+    cmp di, FFU_MAXSONG
+    jae .play
+    mov bx, di
+    shl bx, 1
+    mov word [ff_songs + bx], 0
+    shl bx, 1
+    mov ax, [es:si + bx + FFU_SONG]
+    mov cx, [es:si + bx + FFU_SONG + 2]
+    jcxz .n
+    push si
+    push di
+    push es
+    push dx
+    mov bl, SEG_SUB
+    call OSAPI_SEG
+    mov ax, dx
+    pop dx
+    pop es
+    pop di
+    pop si
+    jc .r
+    mov bx, di
+    shl bx, 1
+    mov [ff_songs + bx], ax
+.n:
+    inc di
+    jmp short .s
+.play:
+    mov bx, [es:si + FFU_PLAY]
+    shl bx, 1
+    mov ax, [ff_songs + bx]
+    mov [ff_song], ax
+    clc
+.r:
+    pop es
+    pop dx
+    ret
+
+; ff_music - SI = what the frame's events do to the music (FFE_FRAME): low
+; a song to play ONCE over whatever plays (a sting), high a song to cut to at
+; the next bar - held, so FFUC_BACK returns where the main song left off; a
+; cut from a cut does not hold (the music agent's INTERFACE.md) - or
+; FFUC_BACK. Nothing when the music is off. Preserves all but AX, BX
+ff_music:
+    cmp byte [ff_nomus], 0
+    jne .r
+    push dx
+    mov bx, si
+    cmp bl, FFUC_NONE
+    je .cut
+    xor bh, bh
+    shl bx, 1
+    mov dx, [ff_songs + bx]
+    or dx, dx
+    jz .cut
+    call fs_sting
+.cut:
+    mov bx, si
+    mov bl, bh
+    cmp bl, FFUC_NONE
+    je .out
+    cmp bl, FFUC_BACK
+    jne .to
+    cmp byte [ff_cutin], 0
+    je .out
+    mov byte [ff_cutin], 0
+    mov al, FSC_BAR
+    call fs_back
+    jmp short .out
+.to:
+    xor bh, bh
+    shl bx, 1
+    mov dx, [ff_songs + bx]
+    or dx, dx
+    jz .out
+    mov al, FSC_BAR
+    cmp byte [ff_cutin], 0
+    jne .go
+    or al, FSC_HOLD
+.go:
+    mov byte [ff_cutin], 1
+    call fs_cut
+.out:
+    pop dx
+.r:
+    ret
+
+; ff_sndopen - the device [fs_mode] asks for, and the table's song. Inside
+; the bracket
+ff_sndopen:
+    mov ax, [ff_bank]
+    call fs_open
+; ff_sndsong - the song, or none ([ff_nomus])
+ff_sndsong:
+    push dx
+    xor dx, dx
+    cmp byte [ff_nomus], 0
+    jne .s
+    mov dx, [ff_song]
+.s:
+    call fs_song
+    pop dx
+    ret
+
+%include "ffsnd.inc"
 
 ; ff_vgaart - every FFC_ART band of the table: read and unpacked into the
 ; scratch claim, dealt to the planes by the load module. CF = 1: a band
@@ -969,7 +1190,7 @@ ff_l2:      db 'Enter plays.  Esc or F comes back.', 0
 ff_l3:      db 'Shift keys (Z, /): the flippers', 0
 ff_l4:      db 'Space: plunger   arrows: nudge', 0
 ff_l5:      db '1 2 ball rate   S fine scroll', 0
-ff_l6:      db 'P pause   T the scripted path', 0
+ff_l6:      db 'N sound  U music  L display  P pause', 0
 ff_ablines: dw ff_ttl, ff_ab1, ff_ab2, 0
 ff_ab1:     db 'Pinball for os8088', 0
 ff_ab2:     db 'Table: Event Horizon', 0
@@ -1041,6 +1262,13 @@ FFVAR ff_set, 1
 FFVAR ff_abon, 1
 FFVAR ff_brow, 1
 FFVAR ff_two, 1
+FFVAR ff_nomus, 1               ; the music is off (U)
+FFVAR ff_cutin, 1               ; the music is cut away from the main song
+FFVAR ff_songs, 2 * FFU_MAXSONG ; a segment over each song (0: left out)
+FFVAR ff_bank, 2                ; the sound's bank and the table's song: a
+FFVAR ff_song, 2                ; segment over each (ff_sndsegs)
+%define FSVAR FFVAR
+    FS_VARS
     align 2, db 0
     OS88_BSS FF_NBSS
     OS88_IMAGE_END

@@ -81,6 +81,10 @@ def record(card, steps, seed=7):
 
 
 def build():
+    import os
+    if os.environ.get("FF_NOBUILD"):             # (a batch of runs on one build)
+        ffe1.B = TEST
+        return
     subprocess.run(["make", "BUILD=build/fftest", "FFTEST=1", "build/fftest/flipper360.img"],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     ffe1.B = TEST
@@ -277,6 +281,7 @@ def played(card, images=360):
         g.start()
         m = g.m
         pic = ffe1.Picture(card)
+        top_of = lambda st: st["cam"] // pic.d["rowl"] * pic.d["rowl"]   # noqa: E731
         print("==== %s: the played game, every finished frame against the picture" % card)
         for rate, key, on in (("ball at half refresh", "Digit1", False),
                               ("ball at every refresh", "Digit2", True)):
@@ -285,7 +290,9 @@ def played(card, images=360):
             m.key("Space", down=True, up=False); m.advance(frames=70)
             m.key("Space", down=False, up=True)
             m.bp_exec(g.eat("..@ffe_t_end"))
-            prev, older, bad, worst, seen, poses, moved = None, None, 0, 0, 0, set(), 0
+            miss0 = None
+            prev, older, bad, worst, seen, poses, moved, shown = None, None, 0, 0, 0, set(), 0, 0
+            props = set()
             for i in range(images):
                 if i % 20 == 0:
                     m.key("ShiftLeft", down=True, up=False); m.key("ShiftRight", down=True, up=False)
@@ -294,25 +301,63 @@ def played(card, images=360):
                 m.run()
                 assert m.wait_stop(60) == "breakpoint"
                 obs = pic.observed(m)
+                # the display as the module holds it NOW: judged when a display
+                # is in view and no row of it is waiting to be written
+                now = g.state()
+                dnone, dcur = m.read(g.vat("ffv_dnone"), 1)[0], m.read(g.vat("ffv_dcur"), 1)[0]
+                now["canvas"] = now["craw"] = None
+                if not dnone and dcur < 2 and m.read(g.vat("fd_nd"), 1)[0] == 0:
+                    src = struct.unpack("<H", m.read(g.vat("fd_src"), 2))[0]
+                    now.update(canvas=m.read(g.vbase + src, 384), dcur=dcur,
+                               dmode=m.read(g.vat("ffv_dmode"), 1)[0])
+                    now["craw"] = now["canvas"]
+                # (the VGA's display rows go to the glass as they are made,
+                # before the sync the ball waits for: a row can show a frame
+                # before the state that goes with it. So a display is judged
+                # there only across frames it did not change in)
+                if card == "vga" and prev is not None and prev.get("craw") != now["craw"]:
+                    prev["canvas"] = None
+                    if older is not None:
+                        older["canvas"] = None
+                if card == "herc" and pic.yoff is None and prev is not None:
+                    pic.wrong(obs, pic.expect(prev), False)      # (finds where the field sits)
                 if prev is not None and prev["frames"] > 1:
-                    w = pic.wrong(obs, pic.expect(prev), False)
+                    def judged(st):
+                        e = pic.expect(st)
+                        o = obs
+                        if st.get("canvas") is None:               # rows still to write, or
+                            o, e = pic.undisplay(obs.copy(), e, top_of(st))   # none in view
+                        return pic.wrong(o, e, False)
+                    w = judged(prev)
                     if w and older is not None:
-                        w = min(w, pic.wrong(obs, pic.expect(older), False))
+                        w = min(w, judged(older))
                     seen += 1
-                    poses.update(enumerate(prev["pose"]))
+                    shown += prev.get("canvas") is not None
+                    poses.update(enumerate(prev["pose"][:3]))
+                    props.update((i, k) for i, k in enumerate(prev["pose"]) if i >= 3 and k)
                     moved += older is not None and prev["pose"] != older["pose"]
                     if w:
                         bad += 1
                         worst = max(worst, w)
                         if bad <= 3:
                             M.write_png_rgb(str(ffe1.OUT / ("e3-%s-wrong%d.png" % (card, bad))), *m.fbuf())
-                            print("     wrong image: %d pixels, state %s" % (w, prev))
-                older, prev = prev, g.state()
+                            e = pic.expect(prev)
+                            o = obs
+                            if prev.get("canvas") is None:
+                                o, e = pic.undisplay(obs.copy(), e, top_of(prev))
+                            print("     wrong image: %d pixels at %s of the view, state %s"
+                                  % (w, pic.bbox(o, e), {k: v for k, v in prev.items()
+                                                         if k not in ("canvas", "craw")}))
+                older, prev = prev, now
+                if miss0 is None:
+                    miss0 = prev["miss"]
             m.bp_exec()
             m.key("ShiftLeft", down=False, up=True); m.key("ShiftRight", down=False, up=True)
-            print("     %-22s %d images, %d with a flipper changing pose, %d of %d poses seen: "
-                  "%d wrong (worst %d pixels); %d retraces missed"
-                  % (rate, seen, moved, len(poses), 3 * ffe1.T.NPOSE, bad, worst, g.state()["miss"]))
+            print("     %-22s %d images, %d with a sprite changing pose, %d of %d flipper poses "
+                  "and %d props struck or up seen, %d with a display judged: %d wrong (worst %d "
+                  "pixels); %d retraces missed"
+                  % (rate, seen, moved, len(poses), 3 * ffe1.T.NPOSE, len(props), shown, bad, worst,
+                     g.state()["miss"] - miss0))
         m.run(); m.key("Escape"); m.advance(frames=30)
 
 
@@ -379,7 +424,17 @@ def frames(card, images=768):
             out = subprocess.run([sys.executable, "-c", RECORD2, str(SIM), str(RATE[card]),
                                   str(images), str(per)], check=True, capture_output=True, text=True).stdout
             inputs, snaps = json.loads(out)
-            g.setting(key, ffe1.T.A["FFS_RATE2"], on)
+            try:
+                g.setting(key, ffe1.T.A["FFS_RATE2"], on)
+            except AssertionError:
+                st = [g.state()]
+                m.run(); m.advance(frames=60); m.pause()
+                st.append(g.state())
+                print("     THE GAME DOES NOT TAKE A KEY: tgo %d, state %d, %s then %s, CS:IP %s"
+                      % (m.read(g.eat("ffe_tgo"), 1)[0], g.word(g.eat("ffs_state")),
+                         {k: st[0][k] for k in ("frames", "miss", "cam")},
+                         {k: st[1][k] for k in ("frames", "miss", "cam")}, m.status()))
+                raise
             m.pause()
             m.write(g.eat("ffe_tn"), struct.pack("<H", 0))       # a new game
             m.write(g.eat("ffe_tgo"), b"\2")
@@ -411,6 +466,12 @@ def frames(card, images=768):
             ffe1.table(rate, {k: [v[j] for j in live] for k, v in parts.items()})
             print("    missed retraces %d, waits that gave up %d, in %d frames"
                   % (s1["miss"] - s0["miss"], s1["tos"] - s0["tos"], s1["frames"] - s0["frames"]))
+            # the late frames, part by part: what was in them
+            lim = sorted(parts["frame"])[len(parts["frame"]) // 2] * 1.2
+            late = [j for j in live if parts["frame"][j] > lim][:12]
+            for j in late:
+                print("      late: " + "  ".join("%s %dk" % (k.split()[0][:7], parts[k][j] // 1000)
+                                                 for k in ffe1.PARTS if parts[k][j] >= 1000))
             print("    the guest's game against the model's at each script's end: %d of %d the same"
                   % (synced, (len(inputs) + BATCH - 1) // BATCH))
             # the camera: direction reversals, and the most inside any 12 frames
@@ -437,12 +498,13 @@ if __name__ == "__main__":
     ap.add_argument("--frames", action="store_true", help="the frame with the real ball, replayed")
     ap.add_argument("--poses", action="store_true", help="what a flipper's change of pose costs")
     ap.add_argument("--played", action="store_true", help="the played game's frames against the picture")
+    ap.add_argument("--images", type=int, default=360, help="with --played: images a rate")
     a = ap.parse_args()
     build()
     ok = True
     for c in a.cards:
         if a.played:
-            played(c)
+            played(c, a.images)
         elif a.poses:
             poses(c)
         elif a.cost:

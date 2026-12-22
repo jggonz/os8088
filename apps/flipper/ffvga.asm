@@ -56,7 +56,9 @@ FFV_CLINES  equ 56
 FFV_CW      equ 16                      ; ...and at most 16 addresses wide
 FFV_S0      equ FFV_C + FFV_CLINES * FFV_STRIDE ; two save areas of 16 lines
 FFV_SLINES  equ 16
-FFV_S1      equ FFV_S0 + FFV_SLINES * FFV_STRIDE
+FFV_S1      equ FFV_S0 + 8      ; (a box is 6 addresses at most: side by
+                                ; side, and the lines under them are the
+                                ; pose store's - FLIPPER-SPEC 16)
 FFV_TOPG    equ 24              ; a box this near the view's top goes first
 FFV_PALWIN  equ 49              ; colours a blanking window takes (probe P3)
 FFV_MAXCYC  equ 8
@@ -69,7 +71,7 @@ ffv_hdr:
     dw ffv_end
     dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
     dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
-    dw ffv_v_pose
+    dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
     times FFM_CARD - ($ - $$) db 0
     dw FFK_VGA
     dw 3DAh                     ; input status 1...
@@ -105,6 +107,7 @@ ffv_v_init:
     pop ds
     pop di
     pop es
+    call ffv_dinit              ; the display (FLIPPER-SPEC 15)
     mov si, [es:di + FFL_PAL]
     mov es, [es:di + FFL_EDS]   ; ES:SI = the table's FFC_PAL chunk
     push ds
@@ -136,6 +139,10 @@ ffv_v_init:
     jne .bad
     cmp word [ffv_fj + FFJ_NPOSE], FFV_MAXPOSE
     ja .bad
+    mov ax, [ffv_fj + FFJ_NSPR]
+    cmp ax, FFJ_MAXSPR
+    ja .bad
+    mov [ffv_nspr], ax
     call ffv_mode200
     mov dx, 3C8h                ; the DAC black
     xor al, al
@@ -165,21 +172,28 @@ ffv_v_show:
     mov [ffv_line], ax
     mov word [ffv_cur], 0FFFFh
     call ffv_start
-    xor bx, bx                  ; every flipper at rest, on the plate (which
-.fl:                            ; has none): its whole box
-    mov byte [ffv_pose + bx], 0
+    xor bx, bx                  ; every sprite in its pose 0: a flipper's
+.fl:                            ; whole box on the plate (which has none), a
+    mov byte [ffv_pose + bx], 0 ; lamp's colours owed to the palette
     mov si, bx
     shl si, 1
     mov ax, FFJF_SIZE
     mul bl
     xchg ax, di
+    cmp word [ffv_fj + FFJ_FLIP + di + FFJF_W], 0
+    jne .fbox
+    mov byte [ffv_lq + bx], 1
+    mov byte [ffv_lany], 1
+    jmp short .fn
+.fbox:
     mov ah, [ffv_fj + FFJ_FLIP + di + FFJF_H]
     mov word [ffv_pp + si], 0
     mov [ffv_pp + si + 1], ah   ; (lines 0 to H, and owed)
     mov byte [ffv_po + bx], 1
     mov byte [ffv_pq + bx], 1
+.fn:
     inc bx
-    cmp bx, FFJ_NFLIP
+    cmp bx, [ffv_nspr]
     jb .fl
     call ffv_lmode
     call ffv_posew
@@ -314,17 +328,17 @@ ffv_v_ballc:
     mov [ffv_dy], dx
     mov [ffv_nfr], cx
     mov byte [ffv_pdue], 0
-    mov al, [ffv_po]            ; a flipper owed to the glass: is it DUE - in
-    or al, [ffv_po + 1]         ; the view or within FFV_PM lines of it? One
-    or al, [ffv_po + 2]         ; further off waits: nobody can see it, and
-    jz .nodue                   ; the time after the sync is the ball's
-    push si
+    cmp byte [ffv_anyo], 0      ; a sprite owed to the glass: is it DUE - in
+    je .nodue                   ; the view? One that is not waits: nobody can
+    mov byte [ffv_anyo], 0      ; see it, and the time after the sync is the
+    push si                     ; ball's
     xor bx, bx
     mov si, ffv_fj + FFJ_FLIP
 .due:
     mov byte [ffv_pq + bx], 0
     cmp byte [ffv_po + bx], 0
     je .dn
+    mov byte [ffv_anyo], 1
     mov ax, [si + FFJF_Y]
     mov dx, [ffv_line]
     add dx, 200 + FFV_PM
@@ -339,7 +353,7 @@ ffv_v_ballc:
 .dn:
     add si, FFJF_SIZE
     inc bx
-    cmp bx, FFJ_NFLIP
+    cmp bx, [ffv_nspr]
     jb .due
     pop si
     mov cx, [ffv_nfr]
@@ -806,6 +820,107 @@ ffv_v_ballw:
 ..@ffv_t_boxw1:
     FF_VERB_OUT
 
+; =============================================================================
+; THE DISPLAY (FLIPPER-SPEC 15): apps/flipper/ffdmd.inc, included here with
+; this card's writer. Two glass displays show the one canvas; the one the
+; view shows is the one written, straight into VRAM, and when the view comes
+; to the other it is pointed at and repainted by budget.
+; =============================================================================
+%define FD_VGA
+%define FV_DMODE fd_vga_mode
+FV_DMODES   equ 2
+FV_DLINES   equ 48              ; a display's lines on this card
+FV_DVIEW    equ 200             ; ...and the view's
+%macro FV_DHOOK 0               ; (the card's own writer is the row's)
+%endmacro
+%include "ffvdisp.inc"
+
+; ffv_dpick - the display the view shows ([ffv_line], 200 lines): pointed at,
+; and every row made dirty, when it is not the one pointed at.
+; [ffv_dnone] = 1 when neither is in the view. Clobbers AX, BX, CX, DX, SI, DI
+ffv_dpick:
+    mov di, [ffv_line]
+    call ffv_dchoose
+    jc .new
+    ret
+.new:
+    mov ax, [ffv_dxy + bx + 2]
+    push bx
+    call ffv_mul80
+    pop bx
+    add ax, [ffv_dxy + bx]
+    mov dx, [ffv_vseg]
+    mov bx, 2 * FFV_STRIDE
+    mov cx, FFV_STRIDE
+    call fd_point
+    call fd_repaint
+.r:
+    ret
+
+; FFV_DSHOW - AX = the budget, ffdmd's units. A clip's next frame when it is
+; due; then, unless the ball on the glass lies over the display - its pixels
+; and the box kept under it must not be written through, so the display
+; waits for it to pass (clips play while no ball is drawn) - dirty rows
+ffv_v_dshow:
+    FF_VERB_IN
+    cld
+..@ffv_t_disp0:
+    call ffv_dfront             ; (the display in view; a clip's frame)
+    jne .out
+    cmp byte [ffv_old], 0
+    je .w
+    mov bl, [ffv_dcur]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    mov dx, [ffv_dxy + bx + 2]  ; lines: the display's against the box's
+    mov cx, [ffv_o + B_Y]
+    mov si, cx
+    add si, [ffv_o + B_H]
+    cmp dx, si
+    jae .w
+    add dx, FV_DLINES
+    cmp dx, cx
+    jbe .w
+    mov dx, [ffv_dxy + bx]      ; addresses
+    mov cx, [ffv_o + B_A]
+    mov si, cx
+    add si, [ffv_o + B_W]
+    cmp dx, si
+    jae .w
+    add dx, 32
+    cmp dx, cx
+    ja .out                     ; (it is over the display: not this frame)
+.w:
+    call fd_write
+.out:
+..@ffv_t_disp1:
+    FF_VERB_OUT
+
+; ffv_dblank - both displays black on the glass (a way of writing lines leaves
+; the lines it does not write as they are). Clobbers everything but DS
+ffv_dblank:
+    xor bx, bx
+.b:
+    push bx
+    mov ax, [ffv_dxy + bx + 2]
+    call ffv_mul80              ; (clobbers BX)
+    pop bx
+    push bx
+    add ax, [ffv_dxy + bx]
+    mov di, ax
+    mov es, [ffv_vseg]
+    mov dx, 3C4h
+    mov ax, 0F02h
+    out dx, ax
+    mov dx, FFV_STRIDE - 32
+    call ffv_dzero
+    pop bx
+    add bx, 4
+    cmp bx, 8
+    jb .b
+    ret
+
 ; ffv_lmode - write mode 1, all four planes: a byte moved is four pixels.
 ; Clobbers AX, DX
 ffv_lmode:
@@ -830,7 +945,7 @@ ffv_lmode:
 ; =============================================================================
 FFV_MAXPOSE equ 8
 FFV_PM      equ 0               ; lines beyond the view a flipper is still due
-FFV_FJSZ    equ (FFJ_FLIP + FFJ_NFLIP * FFJF_SIZE + FFJ_NFLIP * 2 * FFV_MAXPOSE + 1) & ~1
+FFV_FJSZ    equ FFJ_BYTES
 
 ; FFV_POSE - AX = a flipper, DX = its pose: the lines of its box either
 ; pose's flipper is on are owed, joined to what is owed already
@@ -845,6 +960,13 @@ ffv_v_pose:
     mov ax, FFJF_SIZE
     mul bl
     mov si, ax
+    cmp word [ffv_fj + FFJ_FLIP + si + FFJF_W], 0
+    jne .box
+    mov byte [ffv_lq + bx], 1   ; a LAMP: its two colours, at the next window
+    mov byte [ffv_lany], 1      ; the palette has (FFV_PAL)
+    jmp .out
+.box:
+    mov byte [ffv_anyo], 1
     mov si, [ffv_fj + FFJ_FLIP + si + FFJF_ROWS]
     add si, ffv_fj              ; SI = its poses' lines
     xor ch, ch
@@ -931,7 +1053,7 @@ ffv_posew:
     pop bx
 .next:
     inc bx
-    cmp bx, FFJ_NFLIP
+    cmp bx, [ffv_nspr]
     jb .f
     ret
 
@@ -963,10 +1085,8 @@ ffv_pcopy:
 ; the new pose's. Write mode 1. Clobbers everything but DS
 ; -----------------------------------------------------------------------------
 ffv_ppatch:
-    mov al, [ffv_po]
-    or al, [ffv_po + 1]
-    or al, [ffv_po + 2]
-    jnz .some
+    cmp byte [ffv_anyo], 0
+    jne .some
     ret
 .some:
     mov [ffv_pb], bx
@@ -977,7 +1097,7 @@ ffv_ppatch:
     jne .one
 .next:
     inc bx
-    cmp bx, FFJ_NFLIP
+    cmp bx, [ffv_nspr]
     jb .f
     ret
 .one:
@@ -1136,10 +1256,14 @@ ffv_v_pal:
 .nt:
     or ah, ah
     jnz .out
+    mov byte [ffv_bud], FFV_PALWIN
+    cmp byte [ffv_lany], 0      ; THE LAMPS FIRST (FLIPPER-SPEC 16): what
+    je .cyc                     ; changed is what the player is told by, and
+    call ffv_lamps              ; the cycles take what the window has left
+.cyc:
     mov dl, [ffv_due]
     or dl, dl
     jz .out
-    mov byte [ffv_bud], FFV_PALWIN
     mov bx, ffv_cyc
     mov bp, ffv_run
     mov dh, 1
@@ -1168,6 +1292,61 @@ ffv_v_pal:
 .out:
 ..@ffv_t_pal1:
     FF_VERB_OUT
+
+; ffv_lamps - every lamp whose colours are owed: its two DAC entries, core
+; and halo, in the colours of its pose, two colours off the window's budget
+; each; one the window has no room for waits for the next. Clobbers AX, BX,
+; CX, DX, SI
+ffv_lamps:
+    mov byte [ffv_lany], 0
+    xor bx, bx
+.l:
+    cmp byte [ffv_lq + bx], 0
+    je .n
+    cmp byte [ffv_bud], 2
+    jae .go
+    mov byte [ffv_lany], 1      ; (the next window)
+    jmp short .n
+.go:
+    sub byte [ffv_bud], 2
+    mov byte [ffv_lq + bx], 0
+    mov ax, FFJF_SIZE
+    mul bl
+    mov si, ax
+    add si, ffv_fj + FFJ_FLIP
+    mov al, [ffv_pose + bx]
+    mov ah, 6
+    mul ah
+    add ax, [si + FFJF_AT]
+    add ax, ffv_fj
+    mov cx, ax                  ; CX = the pose's six bytes
+    mov dx, 3C8h
+    mov al, [si + FFJF_X]
+    out dx, al
+    mov ah, [si + FFJF_Y]
+    mov si, cx
+    inc dx
+    lodsb
+    out dx, al
+    lodsb
+    out dx, al
+    lodsb
+    out dx, al
+    dec dx
+    mov al, ah
+    out dx, al
+    inc dx
+    lodsb
+    out dx, al
+    lodsb
+    out dx, al
+    lodsb
+    out dx, al
+.n:
+    inc bx
+    cmp bx, [ffv_nspr]
+    jb .l
+    ret
 
 ; ffv_step - one step of the cycle at BX, its doubled run at [BP]: the
 ; position moved by the turn, the DAC index, then the colours by an unrolled
@@ -1227,16 +1406,21 @@ ffv_bseg:   dw 0
 ffv_n:      times B_SIZE db 0
 ffv_u:      times B_SIZE db 0
 ffv_w:      times 16 db 0       ; the copies FFV_BALLW makes: from, to, w, h
+    FV_DDATA
 ffv_pb:     dw 0                ; ffv_ppatch: the box, the buffer, ...
 ffv_pd:     dw 0
 ffv_pd2:    dw 0
 ffv_ps:     dw 0
 ffv_ph:     dw 0
-ffv_pp:     times 2 * FFJ_NFLIP db 0 ; a flipper's owed lines: first, past
-ffv_po:     times FFJ_NFLIP db 0 ; ...and whether any are
-ffv_pq:     times FFJ_NFLIP db 0 ; ...and whether they are due this image
+ffv_pp:     times 2 * FFJ_MAXSPR db 0 ; a sprite's owed lines: first, past
+ffv_po:     times FFJ_MAXSPR db 0 ; ...and whether any are
+ffv_pq:     times FFJ_MAXSPR db 0 ; ...and whether they are due this image
+ffv_lq:     times FFJ_MAXSPR db 0 ; a lamp's colours are owed to the palette
+ffv_nspr:   dw 0                ; sprites this card has
+ffv_anyo:   db 0                ; a sprite's lines are owed
+ffv_lany:   db 0                ; a lamp's colours are
 ffv_pdue:   db 0
-ffv_pose:   times FFJ_NFLIP db 0 ; the pose each is to show
+ffv_pose:   times FFJ_MAXSPR db 0 ; the pose each is to show
     align 2, db 0
 ffv_fj:     times FFV_FJSZ db 0 ; this card's FFC_FLIP
 ffv_sold:   dw FFV_S0

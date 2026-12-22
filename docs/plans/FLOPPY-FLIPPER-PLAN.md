@@ -532,6 +532,39 @@ added later.
 ball at every refresh becomes something the game tests for at start-up - an
 8 MHz 8086, for example - and a setting can force either.
 
+### 6.2.4 Measured: sound, the display and the first props joined
+
+The fourth engine milestone (2026-12-22) joined the sound module, the
+display module and the first props into the game. FLIPPER-SPEC sections 14
+to 18 are the contract and the figures. Half refresh, everything on, 768
+replayed frames a card, clocks (VGA figures are floors):
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| physics, mean / worst | 23.5k / 90k | 23.7k / 105k | 22.4k / 93k |
+| display, mean / 95th | 6.8k / 19.8k | 5.7k / 20.8k | 6.8k / 21.5k |
+| sound, mean / worst | 4.7k / 15.6k | 4.6k / 17.8k | 6.1k / 18.7k |
+| idle, mean / least | 59.1k / 6.3k | 86.4k / 7.5k | 89.9k / 2.2k |
+| missed of 768 | 10-11 | 5 | 8-10 |
+
+- **VGA and Hercules are slightly over the 1% line** (1.3-1.4% and
+  1.0-1.3%). Every late VGA frame is a flipper strike: physics 61-91k, the
+  off-glass compose 27-37k, the ball's write 13-17k, with the display at
+  2-3k. Raising the display's reserve changed nothing, and nothing was cut
+  to hide it. The cure is the strike and the VGA compose.
+- **The display's budget is read off the clock**: two refreshes, less the
+  time since the frame was shown, less a reserve per card. Clips play only
+  while no ball moves.
+- **Props so far**: the slingshots, the bumpers and the seven HORIZON
+  targets, as more sprites of the flipper machinery, each change made at
+  once. **Bonanza's wheel is not ported yet** - no lanes, no deadline test,
+  no quiet walk - which is section 2.3's rule not yet met for this part.
+- **The speed test's threshold is predicted, not measured**: no machine
+  faster than the 4.77 MHz one was run.
+- A correction: the third milestone's "scripted path, 0 wrong" had checked
+  an idle game, because the check never started the path. It starts it now:
+  1,912 images, 0 wrong, on all three cards at both rates.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half

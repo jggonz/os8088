@@ -720,8 +720,289 @@ on a frame that missed its retrace (25 to 47 did, with the flippers worked
 this hard). `ffe1.py`'s scripted path is still compared too; its picture
 knows the poses.
 
+(E3's claim that `ffe1.py`'s scripted path was compared as well was wrong:
+that run never pressed T, so it compared 239 images of an idle game. E4's
+does press it - section 18.)
+
 **Not done:** the moon. `ehart.sprites` paints it with the flippers, the
 plate has none, and the model moves it among eight places and bounces the
 ball off it - so today it is hit without being seen. It wants the same
 treatment: eight boxes, one copy a move.
+
+## 14. Sound (E4)
+
+`apps/flipper/ffsnd.inc` is the module (the music agent's port of Bonanza's
+`bzsound.inc`; its header is its contract). It makes `OSAPI_*` calls, so it
+is INCLUDED BY THE SPINE and runs in the spine's segment.
+
+**Where the data is.** `tools/fftable.py` calls `tools/ffmusic.py`'s own
+functions for the bank and every song of its manifest and lays them, each on
+a paragraph, AFTER the first collision map in that map's chunk (`COLL` #0):
+no claim of their own, because a Hercules launch holds all eight. The inline
+chunk `MUSIC` (20, `FFU_*`) says where each is and which song the table plays
+(Gravity Well); the spine asks `OSAPI_SEG` `SEG_SUB` for a segment over the
+bank and over that song at the launch, so nothing adds to a segment and both
+go with the claim. The rider's room is 13,440 bytes: the table's song first,
+the others while they fit; a song that does not fit or is not in the tree
+yet is listed with no paragraphs and named by the build.
+
+**Events to effects are the table's.** The inline chunk `SFX` (25) is two
+bytes an event code: the effect's number in the bank and its priority. It is
+built from `apps/flipper/music/sfx.map` (lines of `EVENT effect [priority]`;
+no priority takes the effect's own) - or, until that file exists, from a stub
+of two placeholder effects. **Nothing sounds inside the model's step**
+(Bonanza's rule): after each step that raised events the engine looks each
+up and keeps the frame's highest priority (`ffe_sfxev`); `FFE_FRAME` hands it
+back with the frame's period (BL, BH, DX:CX), and the spine calls `fs_sfx`
+and then `fs_frame` ONCE A FRAME, after the frame's last write to the glass
+and before the next frame's steps - never between a sync and the ball.
+
+**What the music does at an event is the table's too.** `sfx.map`'s last
+column (the music agent's `INTERFACE.md`) is packed into the `MUSIC` chunk as
+two bytes an event: a song to play ONCE over whatever plays (`fs_sting`: a
+mode's start and end, a lock, the jackpot, a drain, game over) and a song to
+cut to at the next bar - the mode's own theme for `EV_MODE`, the
+Singularity's - or "back". The engine keeps the frame's last of each and
+hands them back in SI; the spine calls `fs_sting`, then `fs_cut` with
+`FSC_BAR | FSC_HOLD` (without the hold when it is already away from the main
+song, so the main song stays the held one) or `fs_back`. A ball served goes
+back to the main song. A segment over every song is asked of `OSAPI_SEG` at
+the launch.
+
+**The device** is `fs_open`'s choice from `OSAPI_SND_CAPS` and `[fs_mode]`:
+the AdLib where SOUND.DRV publishes one, else the speaker. In the game **N**
+steps AdLib/speaker (automatic) -> speaker -> off, and **U** turns the music
+off and on (effects stay). `fs_close` runs on every way out of the bracket.
+
+**Measured in the real frame** (the spine's marks round `fs_sfx` and
+`fs_frame`; 336 frames of a served ball, clocks a frame, mean / 95th /
+worst): the speaker on the CGA machine 5.3k / 13.3k / 15.9k; the AdLib on
+the Hercules machine with a Sound Blaster 10.8k / 23.6k / 29.6k.
+
+In the replayed frame of 12.6 with the speaker playing (768 frames a rate):
+the sound 4.5k to 5.9k a frame mean, 14.9k to 17.9k worst; idle at half
+refresh, mean / least: VGA 66.6k / 9.8k, CGA 99.9k / 14.5k, Hercules 107.3k
+/ 4.6k; frames that missed a retrace at half refresh 7, 5 and 1 of 768 (at
+every refresh 36, 11 and 88). The model's trace still matches.
+
+**Room.** The head is 12,114 of the engine's 12,288 bytes. The manifest
+`tools/ffmusic.py` is growing to (mode themes, stings, an attract song) will
+not fit the rider's 13,440 bytes whole; the cure is memory, not a ninth
+claim - the level-1 collision map is 48,000 bytes for a ramp that covers a
+small box of it.
+
+## 15. The display (E4)
+
+`apps/flipper/ffdmd.inc` is the module (the display agent's; its header is
+its contract, `docs/reports/FLIPPER-PROBE-P6-2026-12-22.md` its measurement).
+It calls no kernel slot and wants DS = the segment it is assembled in, so it
+is INCLUDED BY EACH VIDEO MODULE with that card's writer, through
+`apps/flipper/ffvdisp.inc` - the part every card shares, one copy.
+
+**Verbs.** `FFV_DTEXT` (a line of ten characters onto the text layer, only
+the pairs that changed), `FFV_DCLIP` (start a clip, stop it, or the next way
+of writing lines), `FFV_DSHOW` (once a frame, after `FFV_ROWS`: a clip's next
+frame when due, then dirty rows to a budget).
+
+**Two glass displays, one canvas.** The table has an upper and a lower
+display (`FFP_DISP`); both show the same canvas, and only the one the view
+shows is written. When the view comes to the other it is pointed at and
+every row made dirty, and the budget spreads the repaint over frames.
+
+- **VGA:** rows go straight into VRAM at the display's world address, in DAC
+  entries 80, 85, 90 and 95 (the plate's palette has them). **The ball over a
+  display:** a display row may not be written through the ball's pixels or
+  through the box saved under it, so while the ball ON THE GLASS lies over
+  the display in view, the display writes nothing and its rows stay dirty; it
+  catches up when the ball has passed. Clips never meet this: they run only
+  while no ball is drawn.
+- **CGA and Hercules:** rows go INTO THE PICTURE - so a row the view gains and
+  the ball's box are both made from the display as it is - and each row
+  written is owed to the glass like a flipper's lines (section 13): paid by
+  `FFV_BALLW` after the sync, before the ball's boxes, and a ball lying still
+  over a row that changed is composed again. Nothing is written straight to
+  the ring, so the Hercules's bank addresses are the ring writer's alone.
+- The CGA's and the Hercules's plates still carry the preview's score in
+  their displays; `tools/fftable.py` darkens the dots' rectangles, because
+  the module writes only the lines its mode uses, over a ground it takes to
+  be black.
+
+**The clips** are `tools/ffdmd.py`'s blob of the seven under
+`docs/plans/floppy-flipper/clips/` (27,689 bytes), chunk `SCENES` #1, in a
+claim of its own on VGA and CGA. A Hercules launch has no claim left, so
+there the blob rides the picture's first band, WITHOUT `tilt` (the clip the
+owner named first to go): with it the band's claim would pass 64KB by 407
+bytes. `fd_start` refuses the empty entry.
+
+**What it shows** (the engine's `ffe_display`; the words are chunk `SCENES`
+#0, `FFW_*`):
+
+- line 0, the score, in figures with commas;
+- lines 1 and 2, an event's message for three seconds, else the OBJECTIVE -
+  `sim/RULES.md`'s table, first row that applies, as `sim/ffui.js` has it:
+  game over, the bonus, tilt, the plunge, a mode and its seconds left, a lit
+  lock, the open hole, the skill shot, the ramp;
+- a clip, when an event has one: the wormhole's transit `wormhole`, a hole
+  capture `blackhol`, a lock `lock`, the Singularity `singular`, a ball
+  served `launch`, tilt `tilt`. **A clip starts only while no ball moves -
+  held, or at rest in the plunger lane - and is stopped the frame one does**:
+  a clip frame's decode is 3k to 18k clocks and is not budgeted by anything.
+  `jackpot` has no event yet: every jackpot-class award of the model is made
+  with the ball in play.
+
+The display's lines are TEN characters (the module's font is 5 x 7 on a
+pitch of 6). The objectives are `ffui.js`'s `big` pairs as they are; its
+messages are written for sixteen columns of a 3 x 5 font the module has not
+got, so each was re-fitted to ten by hand in `tools/fftable.py`.
+
+Each of the three lines is sent only when its signature - which text, and
+its figures - changes, and the module then draws only the pairs of
+characters that differ.
+
+**The budget is read off the clock, not guessed.** Each frame, after the
+steps, the poses and the rows the view gains, the engine takes what the
+frame has left: two refreshes, less the time since the last present, less
+the card's RESERVE for what is still to come (`FFP_DRES`: compose, the flip
+and rows after the sync, the palette, the ball's write and the sound, each
+at its measured 95th centile - 17,500, 14,000 and 18,000 PIT counts on VGA,
+CGA and Hercules), less `FFP_DPOSE` more in a frame a flipper changes pose
+in. What remains, in units of 256 clocks (a unit of `fd_write` measures 86
+to 218) - 512 on the Hercules, where a dot row's lines to the ring cost
+about as much again (`FFP_DSHIFT`) - capped at the whole display, is
+`fd_write`'s budget; nothing left
+is a budget of nothing. So a frame with the ball held gives the display
+nearly all of itself, a quiet frame of play a few rows, and a frame with a
+strike none.
+
+**Lines.** Every-other-line is the default on the CGA and the Hercules and
+every line on VGA (`FFP_DMODE`); **L** steps through the card's ways. A
+change of way darkens both displays first.
+
+## 16. Props (E4): the things that move and light
+
+**A prop is a sprite like a flipper** (section 13): a box and its poses, each
+pose the plate with the prop in it, one copy a change, into the picture and
+owed to the glass on the CGA and the Hercules, a latch copy on the VGA. The
+`FLIP` chunk lists every sprite of a card - the three flippers, then the
+props (`FFJ_NSPR`, at most 16) - and for each what moves it (`FFJ_DRV`):
+
+| driver | pose |
+|---|---|
+| `FFJK_FLIP` | the model's angle (section 13) |
+| `FFJK_EVENT` | 1 for some frames after an event with a given argument, else 0 |
+| `FFJK_DROP` | 1 while the target's bit of the drop bank is set |
+
+**On the VGA a sprite may be a LAMP** (`FFJF_W` = 0): two palette entries,
+core and halo, and its "pose" is their colours. A lamp's change is owed to
+the palette and written FIRST in the next blanking window `FFV_PAL` gets,
+two colours off the window's 49 each; the six cycles take what is left
+(they wait a window when there is no room, as they always could).
+
+The data is the table agent's export, `docs/plans/floppy-flipper/art/props/`
+(`props.json` and a strip a prop a card). `tools/fftable.py` takes from it,
+today (`PROP_LIST`):
+
+| prop | driver | VGA | CGA, Hercules |
+|---|---|---|---|
+| the two slingshots | `EV_SLING`, its side: kicked for 4 frames at 35 a second | poses | poses |
+| the three bumpers | `EV_BUMPER`, which: struck for 5 | a lamp each (the flash) | poses (the cap) |
+| the seven HORIZON drop targets | the bank's bits | a lamp each | poses |
+
+A prop's frames are scaled to the card's frame rate. Every change is made
+in the image it happens in. An image in which no struck prop is counting
+down and the bank is as it was looks at one byte and one word and walks no
+sprite.
+
+**Memory.** VGA: the two save areas under the compose buffer now sit side by
+side (a box is 6 addresses wide at most), which gives the pose store VRAM
+lines 672 to 804: 10,640 addresses for the flippers and the slingshots.
+CGA: 60,128 bytes in the picture's claim. Hercules: 57,936 in its second
+band's. A chunk may now be 64,256 bytes (it was 61,440: the claim is the
+chunk and a cluster, under 64KB).
+
+**Not ported, and not done.** This is the flippers' machinery with more
+sprites; Bonanza's WHEEL - lanes, the calibrated commit path, the deadline
+test, the quiet walk - is not here: fifteen sprites that change on events
+need no walk, and each change is made at once (a slingshot is about 2k to
+6k clocks, measured with the frame). What the export has and this does not
+take yet: the moon's eight places, the spinners, the plunger, the scoops,
+and the 28 lamps that point at the wanted shot (top lanes, arrows, locks,
+modes, bonus) with their blink - on the VGA those are more lamps of the same
+kind, on the other cards more poses than the pictures' claims have room for
+(CGA 12.6KB and Hercules 20.4KB in all): they want the level-1 collision
+map's claim, or a claim an owner cannot have.
+
+## 17. The start-up speed test (E4)
+
+`ffe_speed`, in `FFE_INIT`: 64 rounds of a piece of the strike's own
+arithmetic (a direction, its normal, two signed multiplies, a rounding),
+timed on the PIT, the least of three runs. A 4.77 MHz 8088 takes 20,357
+counts (MartyPC, measured). **The ball is drawn every refresh only on a
+machine that takes 11,300 or fewer - 1.8 times that speed**; keys 1 and 2
+still force either rate.
+
+Where 1.8 comes from: at every refresh an image has one refresh, and the
+worst image measured on the 4.77 MHz machine - a strike's two steps, two
+flippers' change of pose, the compose and the sound - is about 115k to 130k
+clocks on the CGA (a refresh is 79.6k) and 114k on the VGA at its floor
+(68.1k): 1.5 to 1.7 times too long. The Hercules's is about 200k against
+93.9k: it wants 2.1. An 8 MHz 8086 is 1.68 times the clock and a 16-bit bus:
+it should measure about 9,000 to 10,000. **Predicted, not measured**: no
+machine here is faster than the 4.77 MHz 8088, so the threshold has been
+exercised only on the side that says no.
+
+## 18. Measured with everything on (E4, 2026-12-22)
+
+Sound (the speaker), the display, the props, the music's cuts and the speed
+test in the build; MartyPC; VGA figures are floors.
+
+**The model's trace** still matches value for value: 6,000 steps a card
+after the last change to the engine.
+
+**The scripted path** (`ffe1.py`, which now presses T; the displays' dots are
+not judged there, they hold what the game last wrote): 239 images a rate a
+card and 239 more with the fine scroll on the CGA and the Hercules - 1,912
+images, none wrong. Loads: VGA 19.5 s (10 reads), CGA 12.0 s, Hercules 14.5 s.
+
+**The replayed session** (`ffe2.py --frames`, 768 frames at half refresh, an
+autoplayed game with captures, clips, messages and every prop):
+
+| clocks a frame | VGA | CGA | Hercules |
+|---|---|---|---|
+| the model's steps, mean / worst | 23.5k / 90.2k | 23.7k / 105.2k | 22.4k / 92.6k |
+| the display, mean / 95th / worst | 6.8k / 19.8k / 43.1k | 5.7k / 20.8k / 44.9k | 6.8k / 21.5k / 39.9k |
+| the sound (effects, cuts, sequencer), mean / worst | 4.7k / 15.6k | 4.6k / 17.8k | 6.1k / 18.7k |
+| idle, mean / least | 59.1k / 6.3k | 86.4k / 7.5k | 89.9k / 2.2k |
+| frames that missed a retrace, of 768 | 10 or 11 (four runs) | 5 | 8 or 10 (three runs) |
+
+So half refresh holds at ABOUT 1% with everything on, and on two cards a
+little over it: 1.3% to 1.4% on the VGA (a floor), 0.65% on the CGA, 1.0% to
+1.3% on the Hercules. **What takes it over is not what E4 added.** The late
+frames, part by part (`ffe2.py --frames` lists them): every one on the VGA
+is a frame with the model's steps at 61k to 91k - three or four STRIKE steps
+- with a compose of 27k to 37k and a ball write of 13k to 17k (the ball over
+a flipper changing pose), and the display at 2k to 3k: its budget had
+correctly given it nothing. Raising the VGA's reserve from 15,000 to 17,500
+counts changed nothing (11, 11, 10). E4's sound, 2k to 12k in those frames,
+is what tipped frames that were at the edge before it: E3 measured 6 of 768.
+The cure is the strike (12.5's proposals, the model's to take) and the
+VGA's compose, which are the next work; nothing was cut from E4 to hide it.
+The ball at every refresh does not hold on this machine with everything on
+(28 to 203 of 768); section 17's test keeps it at half.
+
+**The played game against the picture** (`ffe2.py --played`: the ball served,
+both flippers worked every 20 images; each finished frame against the plate
+under the view, every sprite in the pose the guest reports, the ball, and -
+when a display is in view with no row waiting - the display as the host
+renders the module's own canvas). At half refresh, 359 images a card: none
+wrong on any card, with 271, 191 and 216 of them judging a display too and 7
+to 9 props seen struck or up. (On the VGA a display row reaches the glass
+before the sync the ball waits for, so there a display is judged only
+across frames it did not change in.) Working both flippers that hard is the
+worst case for the retrace: 3, 15 and 26 of 359 frames late on CGA, VGA and
+Hercules - a flipper's change of pose on the Hercules is 26k clocks each.
+
+**Seen once, not explained:** one of five Hercules replays did not take a
+key (2, for every refresh) pressed right after the replay ended; the same
+run repeated took it. The harness holds the key for 8 refreshes.
 

@@ -42,17 +42,25 @@ FFM_CARD    equ 32              ; a VIDEO module's card block (FFK_*)
 ; --- the engine's verbs (FFM_KIND 'E') ---------------------------------------
 FFE_INIT    equ 0               ; ES:DI = the link block: state from it and
                                 ; the table's head. -> AX = the first top line
-FFE_FRAME   equ 1               ; one displayed frame. -> AL = FFX_*
+FFE_FRAME   equ 1               ; one displayed frame. -> AL = FFX_*; BL = the
+                                ; effect the frame's events ask for (0FFh:
+                                ; none), BH = its priority (FFC_SFX);
+                                ; DX:CX = the frame's period, PIT counts;
+                                ; SI = what the music does (FFC_MUSIC): low
+                                ; a song to play once (0FFh none), high a
+                                ; song to cut to (FFUC_*)
 FFE_NVERB   equ 2
 FFE_HEADP   equ FFM_VERB + 2 * FFE_NVERB ; the engine's header: word, the
                                 ; offset of its FFE_HEADSZ-byte buffer for
                                 ; the table's head
 FFE_KMAPP   equ FFE_HEADP + 2   ; ...and of the 16 bytes OSAPI_KEY_MAP fills
                                 ; before every FFE_FRAME
-FFE_HEADSZ  equ 12288           ; 24 sectors: the head is read in one read
+FFE_HEADSZ  equ 16384           ; 32 sectors: the head is read in one read
 FFX_GO      equ 0               ; FFE_FRAME: go on
 FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket
 FFX_WINDOW  equ 2               ; ...Alt+Enter: back to the window
+FFX_SND     equ 3               ; ...N: the next sound device (and go on)
+FFX_MUS     equ 4               ; ...U: the music on or off (and go on)
 
 ; --- a video module's verbs (FFM_KIND 'V'): ONE table for every card ----------
 FFV_INIT    equ 0               ; after the mode set. ES:DI = the link block
@@ -76,7 +84,17 @@ FFV_DONE    equ 7               ; before the mode goes: registers home
 FFV_POSE    equ 8               ; AX = a flipper, DX = the pose it is to be
                                 ; shown in (FLIPPER-SPEC 13): before FFV_ROWS
                                 ; and FFV_BALLC of the image it changes in
-FFV_NVERB   equ 9
+FFV_DSHOW   equ 9               ; THE DISPLAY, once a frame, before FFV_ROWS
+                                ; (FLIPPER-SPEC 15): a clip's next frame if
+                                ; due, then dirty rows to AX units of budget
+FFV_DTEXT   equ 10              ; AL = a line (0..2), AH = its shade (1..3),
+                                ; ES:SI = its 10 characters: onto the text
+                                ; layer, only the pairs that changed
+FFV_DCLIP   equ 11              ; AL = a clip to start (AH = ffdmd's FDP_*),
+                                ; 0FFh stop the clip, 0FEh the next line mode
+FFV_NVERB   equ 12
+FFV_DALL    equ 576             ; a budget that writes the whole display
+                                ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)
 FFG_NEWVIEW equ 1               ; FFV_BALLC SI bit 0: clip to the view
                                 ; FFV_ROWS was last told (else the one shown)
 FFG_HIDE    equ 2               ; ...bit 1: no ball; restore what it covered
@@ -153,8 +171,13 @@ FFL_KONST   equ 34              ; offset in the engine's segment: this card's
 FFL_PROPS   equ 36
 FFL_TRIG    equ 38
 FFL_FLIP    equ 40              ; ...this card's FFC_FLIP (the flippers' poses)
-FFL_VVERB   equ 42              ; FFV_NVERB word offsets of the video verbs
-FFL_SIZE    equ 42 + 2 * FFV_NVERB
+FFL_SFX     equ 42              ; ...FFC_SFX: an event's effect and priority
+FFL_TEXT    equ 44              ; ...FFC_SCENES: the display's words (FFW_*)
+FFL_CLIPS   equ 46              ; the display's clip blob: its segment...
+FFL_CLIPO   equ 48              ; ...and its offset there (0FFFFh: none)
+FFL_MUS     equ 50              ; offset in the engine's segment: FFC_MUSIC
+FFL_VVERB   equ 52              ; FFV_NVERB word offsets of the video verbs
+FFL_SIZE    equ 52 + 2 * FFV_NVERB
 
 ; --- settings (FLIPPER-SPEC 8.3) ------------------------------------------------
 FFS_RATE2   equ 1               ; the ball drawn every refresh (else half)
@@ -204,6 +227,50 @@ FFC_PROPS   equ 17              ; the props the physics reads (FFO_*), inline
 FFC_KONST   equ 22              ; a card's physics constants (FFQ_*), inline
 FFC_TRIG    equ 23              ; SIN, ATAN and the 64 normals, inline
 FFC_FLIP    equ 24              ; a card's flipper pose frames
+FFC_SFX     equ 25              ; two bytes an event code, 0 to FFEV_BALL_END:
+                                ; the effect it plays (ffsnd.inc's number;
+                                ; 0FFh none) and its priority (1 up)
+; FFC_MUSIC (20), inline: where the sound is. The bank and every song RIDE the
+; first collision map's chunk, after its 48,000 bytes, each on a paragraph;
+; the spine asks OSAPI_SEG for a segment over each (no claim of their own:
+; FLIPPER-SPEC 14)
+FFU_BANK    equ 0               ; word: the bank's paragraph in FFL_MAP0's claim
+FFU_BANKP   equ 2               ; ...and its paragraphs
+FFU_NSONG   equ 4               ; word: songs
+FFU_PLAY    equ 6               ; word: the song the table plays
+FFU_EVM     equ 8               ; word: offset in the chunk of two bytes an
+                                ; event code - a song to play ONCE (a sting;
+                                ; 0FFh none), and a song to cut to at the
+                                ; next bar, or FFUC_*
+FFU_MODE0   equ 10              ; word: the first mode's song (FFUC_MODE)
+FFU_SONG    equ 12              ; a pair of words a song: paragraph, paragraphs
+FFU_MAXSONG equ 24
+FFUC_NONE   equ 0FFh
+FFUC_BACK   equ 0FEh            ; back to the song that was cut from
+FFUC_MODE   equ 0FDh            ; the song of the mode the event names
+; FFC_SCENES (19): #0 inline, the display's WORDS (below); #1 the clip blob
+; tools/ffdmd.py packs, in a claim of its own - on the Hercules, whose launch
+; has no claim left, it rides the picture's first band instead, without the
+; clip the owner named first to go (tilt)
+FFW_OBJ     equ 0               ; word: offset of the objectives, FFW_LINE x 2
+                                ; bytes each (FFOB_*)
+FFW_MSG     equ 2               ; word: offset of the messages, the same shape
+FFW_EV      equ 4               ; word: offset of 3 bytes an event code: its
+                                ; message (0FFh none), FFWF_*, its clip (0FFh)
+FFW_SIZE    equ 6
+FFW_LINE    equ 10              ; characters a display line (5 x 7 on 6)
+FFWF_ARG    equ 1               ; the message is this one + the event's argument
+FFWF_BALL   equ 2               ; its second line ends in the ball's number
+FFOB_OVER   equ 0               ; the objectives, in sim/RULES.md's order
+FFOB_BONUS  equ 1               ; (its second line is the bonus, in figures)
+FFOB_TILT   equ 2
+FFOB_PLUNGE equ 3
+FFOB_MODE   equ 4               ; ...+ the mode - 1; its first line ends in
+                                ; the seconds left
+FFOB_LOCK   equ 9
+FFOB_HOLE   equ 10
+FFOB_SKILL  equ 11
+FFOB_RAMP   equ 12
 FFC_RULES   equ 18              ; reserved: the compiled rules script
 FFC_SCENES  equ 19              ; reserved: display scenes and clips
 FFC_MUSIC   equ 20              ; reserved: music
@@ -236,7 +303,24 @@ FFP_SLACK   equ 62              ; lines an image the ring's slack takes with
 FFP_TOPG    equ 64              ; a ball this near the new view's top holds
                                 ; an upward step to FFP_SLACK
 FFP_YK      equ 66              ; 16.16: card line = square y times this
-FFP_SIZE    equ 70
+FFP_RATE    equ 70              ; the model's steps a second on this card
+FFP_FPS     equ 72              ; displayed frames a second
+FFP_DRES    equ 74              ; THE DISPLAY'S RESERVE (FLIPPER-SPEC 15): PIT
+                                ; counts of a frame kept for what follows
+                                ; the display's write - rows, the ball, the
+                                ; sound - from the frame's measured parts
+FFP_DMODE   equ 76              ; the display's lines to begin with (ffdmd's
+                                ; FDM_*: 0 every line, 1 every other)
+FFP_DISP    equ 78              ; two displays, upper then lower: a pair of
+                                ; words each - its first byte in a line
+                                ; (a VGA address), its first card line
+FFP_DPOSE   equ 86              ; ...and the reserve MORE in a frame a flipper
+                                ; changes pose in
+FFP_DSHIFT  equ 88              ; ...and what a unit of fd_write's budget is
+                                ; taken to cost: 4 << this clocks (the
+                                ; module's unit, and on the 6845 cards the
+                                ; row's lines to the ring after it)
+FFP_SIZE    equ 90
 
 ; --- FFC_PATH: the scripted path (square units, 8.8 a HALF step) ---------------
 FFA_NSEG    equ 0               ; word
@@ -344,10 +428,28 @@ FFH_SIZE    equ 10
 ; The poses are kept box after box, flipper after flipper, at FFJ_STORE: on
 ; the VGA an offset in VRAM (one more FFC_ART band puts them there), on the
 ; CGA and the Hercules an offset in FFL_IMG1's claim, after the picture ---------
+; THE PROPS ARE THE SAME THING (FLIPPER-SPEC 16): after the three flippers the
+; chunk lists every prop the card shows - a slingshot, a bumper, a drop target
+; - as a SPRITE of the same record, with its own poses; and on the VGA a
+; sprite may be a LAMP instead, whose "pose" is the colour of two palette
+; entries (FFJF_W = 0). FFJ_DRV says what moves each.
 FFJ_NPOSE   equ 0               ; word: poses a flipper, rest first
 FFJ_STORE   equ 2               ; word: where flipper 0's pose 0 is
-FFJ_FLIP    equ 4               ; FFJ_NFLIP records of FFJF_SIZE
-FFJ_NFLIP   equ 3
+FFJ_NSPR    equ 4               ; word: sprites, the three flippers first
+FFJ_DRV     equ 6               ; word: offset in the chunk of 4 bytes a
+                                ; sprite - FFJD_*: what moves it
+FFJ_FLIP    equ 8               ; FFJ_NSPR records of FFJF_SIZE
+FFJ_NFLIP   equ 3               ; the flippers
+FFJ_MAXSPR  equ 16              ; sprites a card may have
+FFJ_BYTES   equ 640             ; ...and the most the chunk may be (a video
+                                ; module keeps a copy)
+FFJD_KIND   equ 0               ; FFJK_*
+FFJD_A      equ 1               ; EVENT: the event's code. DROP: the target
+FFJD_B      equ 2               ; EVENT: its argument
+FFJD_C      equ 3               ; EVENT: frames it is shown in pose 1
+FFJK_FLIP   equ 0               ; a flipper: its pose is the model's angle
+FFJK_EVENT  equ 1               ; pose 1 for FFJD_C frames after the event
+FFJK_DROP   equ 2               ; pose 1 while its bit of the bank is set
 FFJF_X      equ 0               ; the box: its first byte...
 FFJF_Y      equ 2               ; ...its first line (whole card rows)...
 FFJF_W      equ 4               ; ...bytes a line...
@@ -356,6 +458,9 @@ FFJF_AT     equ 8               ; its pose 0, from FFJ_STORE; W x H a pose
 FFJF_ROWS   equ 10              ; offset in the chunk: a pair of bytes a pose,
                                 ; the lines of the box the flipper itself is
                                 ; on - the first, and the one past the last
+; ...and a LAMP (the VGA; FFJF_W = 0): FFJF_X and FFJF_Y are its two palette
+; entries, core and halo; FFJF_AT the offset in the chunk of six bytes a pose,
+; the two colours as the DAC takes them
 FFJF_SIZE   equ 12
 %assign FFO_N 0
 %macro FFO 2                    ; a name and its bytes

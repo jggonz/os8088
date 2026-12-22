@@ -23713,14 +23713,14 @@ FF_MODS := ffeng ffvga ffcga ffherc ffload
 FF_BINS := $(addprefix $(BUILD)/,$(addsuffix .bin,$(FF_MODS)))
 FF_TABLESRC := $(wildcard docs/plans/floppy-flipper/sim/ffsim.py docs/plans/floppy-flipper/sim/eh.table.json docs/plans/floppy-flipper/sim/eh.table.bin docs/plans/floppy-flipper/sim/fftable.py docs/plans/floppy-flipper/art/eh-vga-plate.png docs/plans/floppy-flipper/art/eh-cga-plate.png docs/plans/floppy-flipper/art/eh-herc-plate.png docs/plans/floppy-flipper/ehart.py docs/plans/floppy-flipper/ehlayout.py docs/plans/floppy-flipper/ball/ffball.py)
 flipper: $(BUILD)/flipper.o88
-$(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm apps/flipper/ffabi.inc apps/flipper/ff6845.inc apps/flipper/ffphys.inc apps/flipper/ffrules.inc | $(BUILD)
+$(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm apps/flipper/ffabi.inc apps/flipper/ff6845.inc apps/flipper/ffphys.inc apps/flipper/ffrules.inc apps/flipper/ffvdisp.inc apps/flipper/ffdmd.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(FFTEST),-DFF_TEST) -I apps/ -I apps/flipper/ --before "[map symbols $(BUILD)/$*.map]" -o $@ $<
-$(BUILD)/flipper.bin: apps/flipper/flipper.asm apps/flipper/ffabi.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88ui.inc apps/os88fsxw.inc | $(BUILD)
+$(BUILD)/flipper.bin: apps/flipper/flipper.asm apps/flipper/ffabi.inc apps/flipper/ffsnd.inc drivers/sound/sndpkg.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88ui.inc apps/os88fsxw.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/flipper/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
 $(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP) $(PKGZBSTAMP)
 	python3 tools/ffsize.py --build $(BUILD)
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-compress $(PKGZBFMT)
-$(BUILD)/EVENTHZN.FFT: tools/fftable.py tools/os88lz.py apps/flipper/ffabi.inc $(FF_TABLESRC) | $(BUILD)
+$(BUILD)/EVENTHZN.FFT: tools/fftable.py tools/os88lz.py tools/ffmusic.py apps/flipper/ffabi.inc $(FF_TABLESRC) $(wildcard apps/flipper/music/*) | $(BUILD)
 	python3 tools/fftable.py -o $@ --report
 flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img
 $(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py

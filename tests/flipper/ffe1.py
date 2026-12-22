@@ -126,7 +126,7 @@ class Game:
         top line, the ball's centre and frame."""
         d = self.m.read(self.eat("ffe_frames"), 18)
         fr, miss, tos, per, cam, bx, by, bf = struct.unpack("<HHHIHHHH", d)
-        pose = struct.unpack("<3H", self.m.read(self.eat("ffe_pose"), 6))
+        pose = struct.unpack("<16H", self.m.read(self.eat("ffe_pose"), 32))
         hide = self.m.read(self.eat("ffe_hide"), 1)[0]
         return dict(frames=fr, miss=miss, tos=tos, per=per, cam=cam, bx=bx, by=by, bfr=bf,
                     pose=pose, hide=hide)
@@ -148,30 +148,49 @@ class Picture:
         self.art = np.array([list(r) for r in rows], dtype=np.uint8)
         # the flippers (FLIPPER-SPEC 13): each pose's box, as pixels
         perb = {"vga": 4, "cga": 4, "herc": 8}[card]
-        self.flips = [(f["x"] * perb, f["y"],
+        # ...and the props after them (16); a VGA lamp is colour, not pixels
+        self.flips = [None if "lamp" in f else
+                      (f["x"] * perb, f["y"],
                        [np.array([list(r) for r in box], dtype=np.uint8) for box in f["data"]])
-                      for f in T.flips()[card]]
+                      for f in T.sprites(card)]
         roll, blur, self.rhot, self.bhot = T.ball_pixels(card)
         self.frames = [np.array([list(r) for r in f], dtype=np.uint8) for f in roll + blur]
         self.d = T.card_desc(card)
         self.xs = 2 if card == "herc" else 1
         self.yoff = None
 
+    def top(self, st, fine=False):
+        """The table line at the view's first line."""
+        d = self.d
+        if fine and d["rowl"] > 1:                    # (the Hercules's R5 runs 1..4
+            return st["cam"] - (1 if self.card == "cga" else 2)   # about its 2)
+        return st["cam"] // d["rowl"] * d["rowl"]
+
     def expect(self, st, fine=False):
         """fine: R5 draws the picture lower by the lines of the row not yet
         scrolled, so the glass shows the table from a line or two above cam."""
         np, d = self.np, self.d
-        top = st["cam"] // d["rowl"] * d["rowl"]
-        if fine and d["rowl"] > 1:                    # (the Hercules's R5 runs 1..4
-            top = st["cam"] - (1 if self.card == "cga" else 2)   # about its 2)
+        top = self.top(st, fine)
         pic = np.zeros((d["view"], self.art.shape[1]), dtype=np.uint8)
         lo = max(0, -top)
         pic[lo:] = self.art[top + lo:top + d["view"]]
-        for (fx, fy, boxes), k in zip(self.flips, st.get("pose", (0, 0, 0))):
+        for spr, k in zip(self.flips, st.get("pose", (0,) * 16)):
+            if spr is None:
+                continue
+            fx, fy, boxes = spr
             box = boxes[k]
             a, b = max(fy, top), min(fy + box.shape[0], top + d["view"])
             if a < b:
                 pic[a - top:b - top, fx:fx + box.shape[1]] = box[a - fy:b - fy]
+        if st.get("canvas") is not None:           # the display, as the module holds it
+            import ffdmd
+            n, px = (72, 8) if self.card == "herc" else (48, 4)
+            bx, by = d["disp"][st["dcur"]]
+            want = np.array(ffdmd.render(self.card, st["canvas"], st["dmode"],
+                                         80 if self.card == "vga" else 0), dtype=np.uint8)
+            a, b = max(by - top, 0), min(by + n - top, d["view"])
+            if a < b:
+                pic[a:b, bx * px:bx * px + 32 * px] = want[a - (by - top):b - (by - top)]
         if st.get("hide"):                         # (no ball in play: none drawn)
             return pic
         f = self.frames[st["bfr"]]
@@ -201,6 +220,38 @@ class Picture:
             out = np.where((a[..., 0] > 160) & (a[..., 1] > 160) & (a[..., 2] > 160), 3, out)
             return np.where(s < 96, 0, out).astype(np.uint8)
         return (a.sum(-1) > 384).astype(np.uint8)
+
+    def undisplay(self, obs, exp, top):
+        """The two displays' dots are not judged by `wrong` when the game is
+        played (it writes them): where a display is in the view, the glass
+        and the expectation are both made one value there."""
+        h, w = exp.shape
+        y0, x0 = self.yoff if self.card == "herc" and self.yoff is not None else (0, 0)
+        n, px = (72, 8) if self.card == "herc" else (48, 4)
+        for bx, by in self.d["disp"]:
+            a, b = max(by - top, 0), min(by + n - top, h)
+            if a < b:
+                obs[y0 + a:y0 + b, x0 + bx * px:x0 + bx * px + 32 * px] = 0
+                exp[a:b, bx * px:bx * px + 32 * px] = 255 if self.card == "vga" else 0
+        return obs, exp
+
+    def bbox(self, obs, exp):
+        """Where the glass is not what `exp` says: (x0, y0, x1, y1) in the
+        view's own pixels, or None. (wrong() counts; this says where.)"""
+        np = self.np
+        h, w = exp.shape
+        y0, x0 = self.yoff if self.card == "herc" and self.yoff is not None else (0, 0)
+        o = obs[y0:y0 + h, x0:x0 + w]
+        if self.card == "vga":
+            bad = np.zeros(exp.shape, bool)
+            for i in np.unique(exp[(exp < 184) | (exp >= 240)]):
+                m = exp == i
+                vals, n = np.unique(o[m], return_counts=True)
+                bad |= m & (o != vals[n.argmax()])
+        else:
+            bad = o != exp
+        ys, xs = np.nonzero(bad)
+        return None if not len(xs) else (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max()))
 
     def wrong(self, obs, exp, fine=False):
         """Pixels of the glass that are not what `exp` says. fine: the view's
@@ -244,9 +295,16 @@ def check(g, pic, n, fine=False):
         assert m.wait_stop(60) == "breakpoint"
         obs = pic.observed(m)
         if prev is not None and prev["frames"] > 1:
-            w = pic.wrong(obs, pic.expect(prev, fine), fine)
+            if g.card == "herc" and pic.yoff is None and not fine:
+                pic.wrong(obs, pic.expect(prev, fine), fine)        # (finds where the field sits)
+
+            def judged(st):
+                # (the displays hold whatever the game last wrote: not this check's)
+                o, e = pic.undisplay(obs.copy(), pic.expect(st, fine), pic.top(st, fine))
+                return pic.wrong(o, e, fine)
+            w = judged(prev)
             if w and older is not None:
-                w = min(w, pic.wrong(obs, pic.expect(older, fine), fine))
+                w = min(w, judged(older))
             seen += 1
             if w:
                 bad += 1
@@ -264,8 +322,8 @@ def build():
     subprocess.run(["make", "flipperdisk"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
 
-PARTS = ["keys", "path", "(physics)", "camera", "rows before", "compose", "flip", "rows after",
-         "palette", "ball write", "idle", "frame"]
+PARTS = ["keys", "path", "(physics)", "camera", "rows before", "display", "compose", "flip",
+         "rows after", "palette", "ball write", "sound", "idle", "frame"]
 
 
 def spans(hits, a, b):
@@ -284,13 +342,7 @@ def measure(g, frames):
     """`frames` frames with every mark LOGGED (the guest is never stopped and
     carries no instrument). -> {part: [clocks a frame]}."""
     m = g.m
-    names = {g.at("..@ff_t_frame"): "frame"}
-    for k in g.e:
-        if k.startswith("..@ffe_t_"):
-            names[g.eat(k)] = k[9:]
-    for k in g.v:
-        if k.startswith("..@ffv_t_"):
-            names[g.vat(k)] = "v_" + k[9:]
+    names = mark_names(g)
     f0 = g.state()["frames"]
     with M.bp_trace(m, *names.keys(), log=True, cap=2000000) as tr:
         while g.state()["frames"] < f0 + frames + 2:
@@ -302,7 +354,8 @@ def measure(g, frames):
 def mark_names(g):
     """Every mark's address -> its short name (the spine's, the engine's, the
     video module's)."""
-    names = {g.at("..@ff_t_frame"): "frame"}
+    names = {g.at("..@ff_t_frame"): "frame", g.at("..@ff_t_snd0"): "snd0",
+             g.at("..@ff_t_snd1"): "snd1"}
     for k in g.e:
         if k.startswith("..@ffe_t_"):
             names[g.eat(k)] = k[9:]
@@ -331,12 +384,15 @@ def frame_parts(hits):
         out["path"].append(sp("step", "cam"))
         out["(physics)"].append(sp("phys0", "phys1"))
         out["camera"].append(sp("cam", "rows"))
-        out["rows before"].append(sp("rows", "comp"))
+        out["rows before"].append(sp("rows", "disp") if any(n == "disp" for n, _ in fr)
+                                  else sp("rows", "comp"))
+        out["display"].append(sp("disp", "comp"))
         out["compose"].append(sp("comp", "mid"))
         out["rows after"].append(after)
         out["palette"].append(pal)
         out["ball write"].append(bw)
         out["flip"].append(present + mid - pal - after - bw)
+        out["sound"].append(sp("snd0", "snd1"))
         out["idle"].append(idle)
         out["frame"].append(fr[-1][1] - fr[0][1])
     return out
@@ -366,6 +422,7 @@ def run(card, frames, images):
               % g.start())
         m = g.m
         pic = Picture(card)
+        g.setting("KeyT", T.A["FFS_PATH"], True)      # THE SCRIPTED PATH (the game is the default)
         for rate, key, on in (("ball at half refresh", "Digit1", False),
                               ("ball at every refresh", "Digit2", True)):
             g.setting(key, T.A["FFS_RATE2"], on)

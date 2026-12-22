@@ -551,3 +551,25 @@ against the picture with none wrong.
 - Three agents took that on at once: mode themes and sound effects; every
   animated prop and lamp exported as data and pose art from the table's own
   drawing code; and the engine's joining of all of it.
+
+### Sound, the display and the first props, in the game
+
+- **Mode themes and effects.** Six cut-in themes, six stings, an attract
+  loop and 41 effects, all in Gravity Well's key and on its instruments so
+  a cut reloads nothing. Every one of the model's 38 events maps to an
+  effect with a priority. Nobody but the owner will have heard them.
+- **Props as data.** The table's drawing code now exports 62 records - 44
+  lamps, slingshots, bumpers, spinners, plunger, the moon - with pose art
+  for each card. A first cut: some poses are schematic.
+- **Joined.** The engine plays Gravity Well, fires effects from the frame's
+  highest-priority event, cuts to a mode's theme on a bar and back, shows
+  the score and the objective on the glass display, plays clips while no
+  ball moves, bulges the slingshots' wires and lights the bumpers.
+- **Measured with everything on:** CGA holds under 1% missed frames; VGA
+  and Hercules sit just over. The late frames are flipper strikes, not the
+  new parts.
+- **Found on the way:** an earlier check had been judging an idle game; a
+  Hercules drop target straddled two memory claims and overwrote the clips.
+- **Not yet:** Bonanza's wheel is not ported, so props change at once
+  rather than from idle time; the moon, spinners, plunger and the lamps
+  that point at the wanted shot are not drawn by the engine.
