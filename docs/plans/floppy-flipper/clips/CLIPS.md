@@ -19,22 +19,26 @@ file here, this one included, so edit the script and not this page).
   was on the display. *2-bit* is the clip packed four dots a byte with no
   other coding, and *dots written* is the sum of changed dots over the
   clip: what a delta coder has to carry.
+- **If space runs short, drop `tilt` first** (the owner's order). The
+  other six were approved as pictures; `tilt` is a word, and the text
+  layer can say it.
 - **The budget** asked for was a mean of about 30% of dots a frame and a
   worst frame under about 50%. Every clip is inside it. The two
   whole-screen subjects, the wormhole and the tilt, are the dearest; the
   wormhole also touches nearly every row on every frame, which no design
   that fills the panel with moving rings can avoid.
-- **How they were judged:** from the contact sheets, frame against frame,
-  and from the two threshold sheets `--check` writes (level 1 and up, level
-  2 and up). Nobody has watched them play. Motion that looks right on a
-  sheet can still strobe at 12 frames a second, and the fast parts (the
-  probe's orbit in `blackhol`, the near rings in `wormhole`) are where to
-  look first.
+- **How they were judged:** by the owner, playing the first pass: `lock`,
+  `singular`, `jackpot`, `launch` and `tilt` were approved as they were and
+  are unchanged, and `wormhole` and `blackhol` went back for the second
+  pass described in their sections. That second pass was judged only from
+  the contact sheets, frame against frame, and from the two threshold
+  sheets `--check` writes (level 1 and up, level 2 and up); nobody has
+  watched it play.
 
 | clip | frames | fps | seconds | raw bytes | changed dots, mean | worst | changed rows, mean | worst |
 |---|---|---|---|---|---|---|---|---|
-| `wormhole` | 36 | 12 | 3.00 | 55,296 | 13.7% | 20.9% | 21.9 | 24 |
-| `blackhol` | 36 | 12 | 3.00 | 55,296 | 7.0% | 12.6% | 15.5 | 23 |
+| `wormhole` | 36 | 12 | 3.00 | 55,296 | 15.4% | 25.8% | 22.9 | 24 |
+| `blackhol` | 36 | 12 | 3.00 | 55,296 | 7.2% | 11.3% | 15.9 | 22 |
 | `lock` | 26 | 12 | 2.17 | 39,936 | 4.3% | 10.4% | 9.3 | 19 |
 | `singular` | 30 | 12 | 2.50 | 46,080 | 8.6% | 30.3% | 14.8 | 24 |
 | `jackpot` | 30 | 12 | 2.50 | 46,080 | 5.7% | 20.9% | 13.5 | 24 |
@@ -47,29 +51,31 @@ All seven: 316,416 bytes raw, 79,104 packed at 2 bits a dot, 17.2 seconds.
 
 **Played when:** the ball enters one wormhole and comes out of the other.
 
-**Shows:** First person down the throat. Rings are born small at the vanishing point every third frame and grow by a fixed ratio, so each is a thin outline that moves faster the nearer it is; the vanishing point wanders, which bends the tube. The larger rings have five gaps that turn as the ring comes, for the twist. The last ring is the mouth: bright, thick, and stars show inside it. Then the probe runs on ahead and dwindles.
+**Shows:** First person down the throat. Rings are born small at the vanishing point every third frame and grow by a fixed ratio, so each is a thin outline that moves faster the nearer it is; the vanishing point wanders, which bends the tube. The larger rings have five gaps that turn as the ring comes, for the twist. The last ring is the mouth: it opens with a flare, bright and thick, and a field of stars glitters inside it. As the mouth sweeps out past the edges the probe comes by from the lower left, large, and swings up and away to the right on a curve, shrinking as it goes, to rest as the nine-dot probe among the stars.
 
 - 36 frames at 12 a second: 3.00 seconds
-- 55,296 bytes raw (13,824 at 2 bits a dot); 7,365 dots written after frame 0
-- changed dots a frame: mean 13.7% (210 dots), worst 20.9% (321 dots, frame 30)
-- changed rows a frame: mean 21.9, worst 24 of 24
-- frame 0 lights 67 dots; the last frame holds 23
+- 55,296 bytes raw (13,824 at 2 bits a dot); 8,284 dots written after frame 0
+- changed dots a frame: mean 15.4% (237 dots), worst 25.8% (397 dots, frame 30)
+- changed rows a frame: mean 22.9, worst 24 of 24
+- frame 0 lights 67 dots; the last frame holds 103
 
-**How it reads:** Reads well as a tunnel: the rings are levels 2 and 3 and survive either threshold, and the wandering vanishing point bends the tube. The gaps in the rings are meant to read as a twist; on the sheet they read as broken rings that turn, which may or may not hold in motion (`TWIST = False` gives whole rings, at 17% of dots a frame instead of 14%). The emergence is the weak half: the mouth is clear, but what is beyond it is a field of single-dot stars and the probe shrinking to a dot. Monochrome: the same picture; only the farthest ring and the faint stars thin out.
+**How it reads:** The tunnel reads well, and the owner approved it; frames 0 to 20 are unchanged from the first pass. The rings are levels 2 and 3 and survive either threshold, and the wandering vanishing point bends the tube. The emergence is the second pass: a flare along the tube as the mouth opens, thirty stars that each twinkle on their own clock (six of them open into crosses), and the probe coming by from the lower left at fifteen dots across and swinging up and away to the right, shrinking to the nine-dot probe, where it rests for the last four frames. On the sheet the curve and the shrinking read as depth. What the sheet cannot show: whether the probe's size steps (15, 13, 11, 9, two frames each) pop, and whether the twinkle is a glitter or a flicker. Monochrome: the same picture; the dimmest stars are single small dots.
 
 ## Black hole (`blackhol`)
 
 **Played when:** a capture: the ball falls into the hole.
 
-**Shows:** The disk seen at a tilt: a bright rim round the dark, a still field of dim dust, and two spiral arms that turn over it. The probe comes in from the left, is carried once round the hole, and on the near side is drawn out into a thread and goes in; the rim flares, the disk is pulled in after it, and it is dark.
+**Shows:** The disk seen at a tilt: a bright rim round the dark, a still field of dim dust, and two spiral arms that turn over it. The probe comes in from the left and never stops: it is carried round the hole on one spiral, the way the arms turn, each pass closer than the last, with a short dim tail behind it. On the last half turn it is drawn out along that spiral into a curved thread whose head reaches the rim first and whose tail is wound in after it; the rim flares, the disk is pulled in, and it is dark.
 
 - 36 frames at 12 a second: 3.00 seconds
-- 55,296 bytes raw (13,824 at 2 bits a dot); 3,760 dots written after frame 0
-- changed dots a frame: mean 7.0% (107 dots), worst 12.6% (193 dots, frame 3)
-- changed rows a frame: mean 15.5, worst 23 of 24
+- 55,296 bytes raw (13,824 at 2 bits a dot); 3,880 dots written after frame 0
+- changed dots a frame: mean 7.2% (111 dots), worst 11.3% (173 dots, frame 26)
+- changed rows a frame: mean 15.9, worst 22 of 24
 - frame 0 lights 50 dots; the last frame holds 0
+- the probe's step on the panel while it is a sphere (frames 2 to 17): 4.0 to 4.4 dots a frame, mean 4.2; it was 4 to 11
+- the thread's tail then moves 4.6, rising to 8.4, dots a frame along the spiral (frames 18 to 23); the probe is never still
 
-**How it reads:** Reads well. The rim, the two arms and the still dust make a disk at a glance, and the drawing-out is five frames (oval, teardrop, thread, shorter thread, stub) that are plain on the sheet. The orbit is fast: the probe moves four to eleven dots a frame (fastest coming in and on the near side), often more than its own width, so it may strobe. Monochrome: good; the dust becomes a fine speckle and the arms and rim keep their weight. At level 2 and up the dust is gone and it is a rim and two arms.
+**How it reads:** Reads well. The rim, the two arms and the still dust make a disk at a glance. Second pass: the probe is placed by distance along one spiral, so it moves an even step, leaves a short dim tail, and never parks. It is carried over the top and down the right side; as it rounds the bottom it is drawn out ahead of itself, and the thread lies round the left side and into the rim like a third arm, its tail speeding up until it is wound in. On the sheet the curve is plain in frames 19 to 22. What the sheet cannot show: whether a thread that appears over two frames reads as the sphere being drawn out or as something new, and whether frame 19 (a three-dot-thick lump where the sphere was) holds the eye. Monochrome: good; the dust is a fine speckle and the tail is small dots. At level 2 and up the dust and the far end of the tail are gone.
 
 ## Probe locked (`lock`)
 

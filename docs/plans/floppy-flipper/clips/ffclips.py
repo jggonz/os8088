@@ -181,6 +181,46 @@ def halo(c, x, y, w, h):
             setd(c, x + i, y + j, 0)
 
 
+def probe_rows(d):
+    """The probe at any odd diameter, drawn by the rule PROBE5 and PROBE9
+    were typed by: a bright outline, a bright band across the middle, a
+    dim line either side of the band, and a mid fill."""
+    h = d // 2
+    def inside(x, y):
+        return x * x + y * y <= d * d / 4.0
+    rows = []
+    for y in range(-h, h + 1):
+        row = ""
+        for x in range(-h, h + 1):
+            if not inside(x, y):
+                row += "."
+            elif y == 0 or not (inside(x - 1, y) and inside(x + 1, y) and
+                                inside(x, y - 1) and inside(x, y + 1)):
+                row += "3"
+            elif abs(y) == 1:
+                row += "1"
+            else:
+                row += "2"
+        rows.append(row)
+    return rows
+
+
+assert probe_rows(5) == PROBE5 and probe_rows(9) == PROBE9
+
+
+def probe_at(c, cx, cy, d):
+    """Draw the probe of diameter d centred on (cx, cy), with a dark dot
+    of margin all round it."""
+    cx = int(round(cx))
+    cy = int(round(cy))
+    h = d // 2
+    for y in range(cy - h - 1, cy + h + 2):
+        for x in range(cx - h - 1, cx + h + 2):
+            if (x - cx) ** 2 + (y - cy) ** 2 <= (d / 2.0 + 1.1) ** 2:
+                setd(c, x, y, 0)
+    sprite(c, probe_rows(d), cx - h, cy - h)
+
+
 FONT = {
     'A': [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
     'B': ["####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."],
@@ -255,24 +295,34 @@ def wormhole():
     """First person down the throat. Rings are born small at the vanishing
     point every third frame and grow by a fixed ratio, so each is a thin
     outline that moves faster the nearer it is; the vanishing point wanders,
-    which bends the tube. The larger rings have five gaps that turn as
-    the ring comes, for the twist. The last ring is the mouth: bright, thick, and
-    stars show inside it. Then the probe runs on ahead and dwindles."""
+    which bends the tube. The larger rings have five gaps that turn as the
+    ring comes, for the twist. The last ring is the mouth: it opens with a
+    flare, bright and thick, and a field of stars glitters inside it. As
+    the mouth sweeps out past the edges the probe comes by from the lower
+    left, large, and swings up and away to the right on a curve, shrinking
+    as it goes, to rest as the nine-dot probe among the stars."""
     N = 36
     GROW = 1.26                 # ratio a frame
     AX = 1.7                    # the tube is wider than tall, like the panel
     BORN = [-6, -3, 0, 3, 6, 9, 12, 15, 18]
     EXIT = 21
     TWIST = True
+    # the probe's way out: a curve from the lower left corner to its rest
+    P0, P1, P2 = (0.0, 23.0), (34.0, 23.5), (41.0, 10.0)
+    PF0, PF1 = 25, 32           # first frame it shows; frame it comes to rest
+    PSIZE = (15, 15, 13, 13, 11, 11, 9, 9)
     rng = Rng(0x57A7)
+    # the stars: (x, y, period, phase, big). Each one twinkles on its own
+    # clock; a big one opens into a cross at its brightest.
     stars = []
-    while len(stars) < 22:
+    while len(stars) < 30:
         sx, sy = 1 + rng.rint(62), 1 + rng.rint(22)
-        if abs(sx - CX) < 5 and abs(sy - CY) < 4:
-            continue            # keep the middle clear for the probe
-        if any(abs(sx - a) < 4 and abs(sy - b) < 3 for a, b, _ in stars):
+        if abs(sx - P2[0]) < 8 and abs(sy - P2[1]) < 7:
+            continue            # not where the probe comes to rest
+        if any(abs(sx - q[0]) < 4 and abs(sy - q[1]) < 3 for q in stars):
             continue
-        stars.append((sx, sy, (1, 2, 2, 3, 3)[rng.rint(5)]))
+        stars.append((sx, sy, 5 + rng.rint(4), rng.rint(8), len(stars) % 5 == 0))
+    TWINKLE = (1, 1, 2, 3, 2, 1, 1, 2, 1)
     frames = []
     for f in range(N):
         c = blank()
@@ -292,9 +342,16 @@ def wormhole():
         if f >= EXIT:
             re = 1.2 * GROW ** (f - EXIT) * 1.06 ** max(0, f - EXIT - 4)
             ex, ey = centre(re)
-            for sx, sy, lv in stars:
-                if ((sx - ex) / (AX * re)) ** 2 + ((sy - ey) / re) ** 2 < 0.72:
-                    put(c, sx, sy, lv)
+            for sx, sy, per, ph, big in stars:
+                if ((sx - ex) / (AX * re)) ** 2 + ((sy - ey) / re) ** 2 >= 0.72:
+                    continue
+                lv = TWINKLE[(f + ph) % per]
+                if big:
+                    lv = min(3, lv + 1)
+                put(c, sx, sy, lv)
+                if big and lv == 3 and TWINKLE[(f + ph) % per] == 3:
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        put(c, sx + dx, sy + dy, 2)
         for b in BORN:
             age = f - b
             if age < 0:
@@ -317,18 +374,26 @@ def wormhole():
             ring(c, ex, ey, AX * re, re, 3)
             if re > 3:
                 ring(c, ex, ey, AX * re - 1, re - 0.6, 3)
-        # the probe, running on ahead
-        if f >= 27:
-            t = (f - 27) / 6.0
-            py = 21.5 - (21.5 - CY) * min(1.0, t) ** 0.7
-            if t < 0.45:
-                halo(c, CX - 2, py - 2, 5, 5)
-                sprite(c, PROBE5, CX - 2, py - 2)
-            elif t < 0.9:
-                halo(c, CX - 1, py - 1, 3, 3)
-                sprite(c, PROBE3, CX - 1, py - 1)
-            else:
-                setd(c, CX, py, 3 if f != N - 2 else 2)
+            # the flare as the mouth opens: light down the tube
+            k = f - EXIT
+            if k in (1, 2, 3):
+                reach = (0, 5, 11, 15)[k]
+                for i in range(1, reach + 1):
+                    lv = 3 if (k < 3 and i <= reach - 3) else (2 if k < 3 else 1)
+                    if k == 3 and i % 2 == 0:
+                        continue
+                    put(c, ex + i, ey, lv)
+                    put(c, ex - i, ey, lv)
+                for i in range(1, (0, 2, 3, 2)[k] + 1):
+                    put(c, ex, ey + i, 2 if k < 3 else 1)
+                    put(c, ex, ey - i, 2 if k < 3 else 1)
+        # the probe, coming by and running on ahead
+        if f >= PF0:
+            u = min(1.0, (f - PF0) / float(PF1 - PF0))
+            t = 1.0 - (1.0 - u) ** 1.8         # fast past us, slowing away
+            px = (1 - t) ** 2 * P0[0] + 2 * t * (1 - t) * P1[0] + t * t * P2[0]
+            py = (1 - t) ** 2 * P0[1] + 2 * t * (1 - t) * P1[1] + t * t * P2[1]
+            probe_at(c, px, py, PSIZE[min(f - PF0, len(PSIZE) - 1)])
         frames.append(c)
     return frames
 
@@ -338,40 +403,78 @@ def wormhole():
 def blackhole():
     """The disk seen at a tilt: a bright rim round the dark, a still field
     of dim dust, and two spiral arms that turn over it. The probe comes in
-    from the left, is carried once round the hole, and on the near side is
-    drawn out into a thread and goes in; the rim flares, the disk is pulled
-    in after it, and it is dark."""
+    from the left and never stops: it is carried round the hole on one
+    spiral, the way the arms turn, each pass closer than the last, with a
+    short dim tail behind it. On the last half turn it is drawn out along
+    that spiral into a curved thread whose head reaches the rim first and
+    whose tail is wound in after it; the rim flares, the disk is pulled in,
+    and it is dark."""
     N = 36
     HX, HY, AX = 41.5, 11.5, 2.0
     RIM, ROUT = 3.0, 10.8
+    P0, P1, GONE = 2, 17, 24    # sphere from P0 to P1, thread until GONE
     frames = []
     ang = 0.0
-    P0, P1 = 2, 17              # the frames the probe is a sphere
 
-    def path(u):
-        u = min(1.0, max(0.0, u))
-        th = math.pi + 0.25 + (2 * math.pi - 0.25) * u ** 1.25
-        # tight enough to clear the top and bottom of the panel, and a
-        # little wider on the left, where there is room to be drawn out
-        r = 8.4 + 10.6 * (1.0 - u) ** 8 + 1.3 * max(0.0, -math.cos(th))
-        return HX + AX * r * math.cos(th), HY + r * math.sin(th)
+    # The spiral, as a list of points with the distance along it in dots.
+    # The probe is placed by DISTANCE, so its step on the panel is even.
+    # It has two parts. The ORBIT: in from the left, over the top, round
+    # the right and under the bottom, closing slowly. The PLUNGE: from the
+    # bottom round the left side and in to the rim, falling as steeply as
+    # the arms do, so the thread it is drawn into lies like a third arm.
+    TH0, THB, SWEEP = math.pi + 0.25, 2.5 * math.pi, 2.7
+    RB = 8.0                            # the radius where the plunge starts
+    path, dist = [], [0.0]
+    for i in range(3001):
+        th = TH0 + (THB + SWEEP - TH0) * i / 3000.0
+        if th <= THB:
+            s = (th - TH0) / (THB - TH0)
+            r = RB + 0.7 * (1.0 - s) + 14.0 * (1.0 - s) ** 16
+        else:
+            u = (th - THB) / SWEEP
+            r = RB * math.exp(-math.log(RB / RIM) * u ** 1.6)
+        path.append((HX + AX * r * math.cos(th), HY + r * math.sin(th)))
+        if i:
+            dist.append(dist[-1] + math.hypot(path[i][0] - path[i - 1][0],
+                                              path[i][1] - path[i - 1][1]))
+    total = dist[-1]
+
+    def at(d):
+        d = min(total, max(0.0, d))
+        lo, hi = 0, len(dist) - 1
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if dist[mid] < d:
+                lo = mid + 1
+            else:
+                hi = mid
+        return path[lo]
+
+    # Distance along the spiral at each frame: an even step while it is a
+    # sphere, a little more each frame once it is being drawn out.
+    wts = [1.0] * (P1 - P0) + [1.1 + 0.15 * k for k in range(GONE - P1)]
+    step = total / sum(wts)
+    where = [0.0]
+    for w in wts:
+        where.append(where[-1] + w * step)
+    STRETCH = (0, 7, 14, 21, 28, 34, 34, 34)
 
     for f in range(N):
         c = blank()
         # how far out the disk reaches: it grows in, holds, and is swallowed
         if f < 4:
             rmax = 5.0 + 2.0 * f
-        elif f < 25:
+        elif f <= GONE + 1:
             rmax = ROUT
         else:
-            rmax = max(0.0, ROUT - 1.3 * (f - 24))
+            rmax = max(0.0, ROUT - 1.55 * (f - GONE - 1))
         # the dust: every dot of it stands still, so it costs nothing
         for y in range(H):
             for x in range(W):
                 r = math.hypot((x - HX) / AX, y - HY)
                 if RIM + 0.8 < r <= rmax and (x + 2 * y) % 4 == 0:
                     c[y, x] = 1
-        ang += (2 * math.pi / 24.0) * (1.0 if f < 24 else 1.0 + 0.3 * (f - 23))
+        ang += (2 * math.pi / 24.0) * (1.0 if f <= GONE else 1.0 + 0.3 * (f - GONE))
         for a in (0, 1):
             for i in range(160):
                 s = i / 159.0
@@ -381,50 +484,65 @@ def blackhole():
                 th = a * math.pi - 2.1 * math.log(r / RIM) + ang
                 put(c, HX + AX * r * math.cos(th), HY + r * math.sin(th),
                     3 if s < 0.35 else 2)
+        # the probe
+        if P0 <= f <= P1:
+            d = where[f - P0]
+            x, y = at(d)
+            n = 16
+            for i in range(n + 1):              # the tail it leaves
+                back = 3.4 + 4.6 * i / n
+                if d - back >= 0:
+                    tx, ty = at(d - back)
+                    setd(c, tx, ty, 2 if back < 6.0 else 1)
+            halo(c, x - 2, y - 2, 5, 5)
+            sprite(c, PROBE5, x - 2, y - 2)
+        elif P1 < f < GONE:
+            # drawn out along the spiral: the head runs for the rim, the
+            # tail follows it round
+            k = f - P1
+            d0 = where[f - P0]
+            d1 = min(total, d0 + STRETCH[k])
+            fat = (0, 0.0, 0.32, 0.20, 0.10, 0.0, 0.0)[k]
+            dots = {}
+            n = int((d1 - d0) * 3) + 2
+            for i in range(n + 1):
+                t = i / float(n)
+                x, y = at(d0 + (d1 - d0) * t)
+                q = (int(round(x)), int(round(y)))
+                dots[q] = 3
+                if t < fat:
+                    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                        dots.setdefault((q[0] + dx, q[1] + dy), 3)
+            for (x, y) in dots:                 # a dark margin round it
+                for dy in (-1, 0, 1):
+                    for dx in (-1, 0, 1):
+                        setd(c, x + dx, y + dy, 0)
+            if k == 1:
+                x, y = at(d0)
+                halo(c, x - 2, y - 2, 5, 5)
+                sprite(c, PROBE5, x - 2, y - 2)
+            for (x, y), lv in dots.items():
+                put(c, x, y, lv)
         # the rim
         rr = RIM if f <= 30 else RIM - 0.8 * (f - 30)
-        if f in (23, 24):                       # the flare
+        if f in (GONE, GONE + 1):               # the flare
             ring(c, HX, HY, AX * (rr + 1.0) + 0.4, rr + 1.0, 3)
         if rr > 0.4:
             disc(c, HX, HY, AX * rr + 0.4, rr, 0, exact=True)
             ring(c, HX, HY, AX * rr + 0.4, rr, 3)
         elif f < N - 1 and rr > -0.5:
             setd(c, HX, HY, 3)
-        # the probe
-        if P0 <= f <= P1:
-            x, y = path((f - P0) / float(P1 - P0))
-            halo(c, x - 2, y - 2, 5, 5)
-            sprite(c, PROBE5, x - 2, y - 2)
-        elif P1 < f < 23:
-            # drawn out: the head runs for the rim, the tail follows. Each
-            # frame is (tail x, head x, how far the fat part reaches, and
-            # whether the fat part is still a sphere with a band).
-            x0, y0 = path(1.0)
-            yy = int(round(y0))
-            bx = int(round(x0)) - 2             # where the sphere's left was
-            rimx = int(HX - AX * RIM - 1.5)
-            tail, head, fat, lv = {1: (bx, bx + 7, 8, 0),
-                                   2: (bx + 1, rimx, 6, 3),
-                                   3: (bx + 4, rimx, 4, 2),
-                                   4: (bx + 8, rimx, 0, 0),
-                                   5: (rimx - 2, rimx, 0, 0)}[f - P1]
-            for x in range(tail - 1, head + 2):
-                for dy in (-3, -2, -1, 0, 1, 2, 3):
-                    if abs(dy) <= 2 or f - P1 == 1:
-                        setd(c, x, yy + dy, 0)
-            if f - P1 == 1:
-                sprite(c, [".333333.",
-                           "31111113",
-                           "33333333",
-                           "31111113",
-                           ".333333."], tail, yy - 2)
-            else:
-                for x in range(tail, head + 1):
-                    put(c, x, yy, 3)
-                for x in range(tail + 1, tail + fat):
-                    put(c, x, yy - 1, lv)
-                    put(c, x, yy + 1, lv)
         frames.append(c)
+    hops = [math.hypot(at(where[i + 1])[0] - at(where[i])[0],
+                       at(where[i + 1])[1] - at(where[i])[1])
+            for i in range(P1 - P0)]
+    blackhole.facts = [
+        "the probe's step on the panel while it is a sphere (frames %d to %d): "
+        "%.1f to %.1f dots a frame, mean %.1f; it was 4 to 11"
+        % (P0, P1, min(hops), max(hops), sum(hops) / len(hops)),
+        "the thread's tail then moves %.1f, rising to %.1f, dots a frame along "
+        "the spiral (frames %d to %d); the probe is never still"
+        % (wts[P1 - P0] * step, wts[-1] * step, P1 + 1, GONE - 1)]
     return frames
 
 
@@ -880,7 +998,8 @@ def main(argv):
               % (name, n, fps, st["secs"], st["dmean"], st["dworst"],
                  st["dworst_at"], st["rmean"], st["rworst"], st["first"],
                  st["last"]))
-        md.append(md_section(st, title, when, NOTES[name], fn.__doc__))
+        md.append(md_section(st, title, when, NOTES[name], fn.__doc__,
+                             getattr(fn, "facts", [])))
     md.insert(1, md_table(table))
     with open(os.path.join(HERE, "CLIPS.md"), "w") as fh:
         fh.write("\n".join(md))
@@ -907,38 +1026,53 @@ file here, this one included, so edit the script and not this page).
   was on the display. *2-bit* is the clip packed four dots a byte with no
   other coding, and *dots written* is the sum of changed dots over the
   clip: what a delta coder has to carry.
+- **If space runs short, drop `tilt` first** (the owner's order). The
+  other six were approved as pictures; `tilt` is a word, and the text
+  layer can say it.
 - **The budget** asked for was a mean of about 30% of dots a frame and a
   worst frame under about 50%. Every clip is inside it. The two
   whole-screen subjects, the wormhole and the tilt, are the dearest; the
   wormhole also touches nearly every row on every frame, which no design
   that fills the panel with moving rings can avoid.
-- **How they were judged:** from the contact sheets, frame against frame,
-  and from the two threshold sheets `--check` writes (level 1 and up, level
-  2 and up). Nobody has watched them play. Motion that looks right on a
-  sheet can still strobe at 12 frames a second, and the fast parts (the
-  probe's orbit in `blackhol`, the near rings in `wormhole`) are where to
-  look first.
+- **How they were judged:** by the owner, playing the first pass: `lock`,
+  `singular`, `jackpot`, `launch` and `tilt` were approved as they were and
+  are unchanged, and `wormhole` and `blackhol` went back for the second
+  pass described in their sections. That second pass was judged only from
+  the contact sheets, frame against frame, and from the two threshold
+  sheets `--check` writes (level 1 and up, level 2 and up); nobody has
+  watched it play.
 """
 
 NOTES = {
-    "wormhole": "Reads well as a tunnel: the rings are levels 2 and 3 and "
-                "survive either threshold, and the wandering vanishing point "
-                "bends the tube. The gaps in the rings are meant to read as a "
-                "twist; on the sheet they read as broken rings that turn, "
-                "which may or may not hold in motion (`TWIST = False` gives "
-                "whole rings, at 17% of dots a frame instead of 14%). The "
-                "emergence is the weak half: the mouth is clear, but what is "
-                "beyond it is a field of single-dot stars and the probe "
-                "shrinking to a dot. Monochrome: the same picture; only the "
-                "farthest ring and the faint stars thin out.",
+    "wormhole": "The tunnel reads well, and the owner approved it; frames 0 "
+                "to 20 are unchanged from the first pass. The rings are levels "
+                "2 and 3 and survive either threshold, and the wandering "
+                "vanishing point bends the tube. The emergence is the second "
+                "pass: a flare along the tube as the mouth opens, thirty stars "
+                "that each twinkle on their own clock (six of them open into "
+                "crosses), and the probe coming by from the lower left at "
+                "fifteen dots across and swinging up and away to the right, "
+                "shrinking to the nine-dot probe, where it rests for the last "
+                "four frames. On the sheet the curve and the shrinking read "
+                "as depth. What the sheet cannot show: whether the probe's "
+                "size steps (15, 13, 11, 9, two frames each) pop, and whether "
+                "the twinkle is a glitter or a flicker. Monochrome: the same "
+                "picture; the dimmest stars are single small dots.",
     "blackhol": "Reads well. The rim, the two arms and the still dust make a "
-                "disk at a glance, and the drawing-out is five frames (oval, "
-                "teardrop, thread, shorter thread, stub) that are plain on "
-                "the sheet. The orbit is fast: the probe moves four to eleven "
-                "dots a frame (fastest coming in and on the near side), "
-                "often more than its own width, so it may strobe. Monochrome: good; the dust becomes a fine "
-                "speckle and the arms and rim keep their weight. At level 2 "
-                "and up the dust is gone and it is a rim and two arms.",
+                "disk at a glance. Second pass: the probe is placed by "
+                "distance along one spiral, so it moves an even step, leaves "
+                "a short dim tail, and never parks. It is carried over the "
+                "top and down the right side; as it rounds the bottom it is "
+                "drawn out ahead of itself, and the thread lies round the "
+                "left side and into the rim like a third arm, its tail "
+                "speeding up until it is wound in. On the sheet the curve is "
+                "plain in frames 19 to 22. What the sheet cannot show: "
+                "whether a thread that appears over two frames reads as the "
+                "sphere being drawn out or as something new, and whether "
+                "frame 19 (a three-dot-thick lump where the sphere was) "
+                "holds the eye. Monochrome: good; the dust is a fine speckle "
+                "and the tail is small dots. At level 2 and up the dust and "
+                "the far end of the tail are gone.",
     "lock": "The clearest of the set: a nine-dot probe, a clamp that visibly "
             "shuts, and the words. It carries its own text, so the text "
             "layer has only the lock's number to add. Monochrome: good; the "
@@ -989,7 +1123,7 @@ def md_table(table):
     return "\n".join(out)
 
 
-def md_section(st, title, when, note, doc):
+def md_section(st, title, when, note, doc, facts):
     doc = " ".join(doc.split())
     return "\n".join([
         "## %s (`%s`)" % (title, st["name"]),
@@ -1009,7 +1143,7 @@ def md_section(st, title, when, note, doc):
         "- changed rows a frame: mean %.1f, worst %d of 24" % (st["rmean"],
                                                               st["rworst"]),
         "- frame 0 lights %d dots; the last frame holds %d"
-        % (st["first"], st["last"]),
+        % (st["first"], st["last"])] + ["- " + x for x in facts] + [
         "",
         "**How it reads:** %s" % note,
         "",
