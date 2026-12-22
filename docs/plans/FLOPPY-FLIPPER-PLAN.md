@@ -1570,6 +1570,14 @@ table loads, and stated in the contract.
 - How the disks are named, built and listed (`$(SHIPIMGS)`, the installer, all
   four geometries) is decided when the first table plays, not now.
 
+**Is the format optimal? (the owner asked, 2026-12-22.)** No:
+`docs/reports/FLIPPER-TABLE-FILE-2026-12-22.md`. The VGA art packs 32KB
+smaller in pixel order than in the plane order it is stored in, with the
+same decoder, and the clips are on the disk twice (15.8KB) because the
+Hercules carries its own copy. Both are queued for an engine round. A
+stronger packer would save 45KB more and add about ten seconds to a VGA
+load, and is not wanted while a table fits.
+
 ## 15. The shell
 
 - **The window** (Clear Skies and Wire Arena are the patterns): an attract
