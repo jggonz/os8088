@@ -35,13 +35,48 @@ ONE = 1 << 14                                    # 1.0 in 1.14
 
 
 def abi():
-    """Every `NAME equ value` of apps/flipper/ffabi.inc, evaluated in order."""
+    """Every `NAME equ value` of apps/flipper/ffabi.inc, evaluated in order,
+    and the places its FFQ / FFO / FFOR lines lay out (the physics's
+    constants and props: FFQ_<name>, FFO_<name>), as the assembler does."""
     out = {}
+    qn = on = 0
+    out["FFQ_ORDER"], out["FFO_ORDER"] = [], []
     for line in (ROOT / "apps/flipper/ffabi.inc").read_text().splitlines():
-        m = re.match(r"^(\w+)\s+equ\s+([^;]+)", line)
+        code = line.split(";", 1)[0]
+        m = re.match(r"^(\w+)\s+equ\s+(.+)", code)
         if m:
             expr = re.sub(r"\b0([0-9A-Fa-f]+)h\b", r"0x\1", m.group(2).strip())
-            out[m.group(1)] = eval(expr, {}, out)     # noqa: S307 (our own file)
+            try:
+                out[m.group(1)] = eval(expr, {}, dict(out, FFQ_N=qn, FFO_N=on))   # noqa: S307
+            except (NameError, SyntaxError):
+                pass
+            continue
+        m = re.match(r"^\s+FFQ\s+([\w, ]+)$", code)
+        if m:
+            for n in m.group(1).replace(" ", "").split(","):
+                out["FFQ_" + n] = qn
+                out["FFQ_ORDER"].append(n)
+                qn += 2
+            continue
+        m = re.match(r"^\s+FFEV\s+([\w, ]+)$", code)
+        if m:
+            for n in m.group(1).replace(" ", "").split(","):
+                out.setdefault("FFEV_ORDER", []).append(n)
+                out["FFEV_" + n] = len(out["FFEV_ORDER"])
+            continue
+        m = re.match(r"^\s+FFOR\s+([\w, ]+)$", code)
+        if m:
+            for n in m.group(1).replace(" ", "").split(","):
+                out["FFO_R_" + n] = on
+                out["FFO_ORDER"].append(("R_" + n, 1))
+                on += 1
+            continue
+        m = re.match(r"^\s+FFO\s+(\w+),\s*(.+)$", code)
+        if m:
+            size = eval(m.group(2), {}, dict(out, FFO_N=on))                    # noqa: S307
+            out["FFO_" + m.group(1)] = on
+            out["FFO_ORDER"].append((m.group(1), size))
+            on += size
     return out
 
 
@@ -385,6 +420,139 @@ def path_chunk():
 
 
 # --------------------------------------------------------------------------
+# the physics: the MODEL's own numbers, read from docs/plans/floppy-flipper/
+# sim/ every build (FLIPPER-SPEC 6.9). Nothing here is typed in twice.
+# --------------------------------------------------------------------------
+RATES = {"vga": 140, "cga": 120, "herc": 100}    # steps a second (ffsim.py)
+FPS = {"vga": 35, "cga": 30, "herc": 25}         # displayed frames a second
+_SIM = {}
+
+
+def simmods():
+    """(ffsim, the compiled table): the model and what it plays."""
+    if "m" not in _SIM:
+        import importlib.util
+        sim = PLAN / "sim"
+        if str(sim) not in sys.path:
+            sys.path.append(str(sim))            # (after tools/: `fftable` stays ours)
+        import ffsim
+        spec = importlib.util.spec_from_file_location("ffsimtable", sim / "fftable.py")
+        st = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(st)
+        _SIM["m"] = (ffsim, st.load())
+    return _SIM["m"]
+
+
+def sim(card):
+    """A fresh ffsim.Sim at the card's step rate: the reference the guest's
+    port is compared with (tests/flipper/ffe2.py)."""
+    ffsim, table = simmods()
+    return ffsim.Sim(table, ffsim.build_constants(RATES[card]))
+
+
+def model_check():
+    """The model's formats the engine's source repeats by NAME - its events,
+    input bits, states, materials and grid - must be what ffabi.inc says."""
+    ffsim, t = simmods()
+    bad = []
+    for n in A["FFEV_ORDER"]:
+        if getattr(ffsim, "EV_" + n, None) != A["FFEV_" + n]:
+            bad.append("EV_" + n)
+    if len(A["FFEV_ORDER"]) != len(ffsim.EV_NAMES):
+        bad.append("the number of events")
+    for a, b in (("FFI_LEFT", "K_LEFT"), ("FFI_RIGHT", "K_RIGHT"), ("FFI_PLUNGE", "K_PLUNGE"),
+                 ("FFI_NL", "K_NL"), ("FFI_NR", "K_NR"), ("FFI_NU", "K_NU"),
+                 ("FFST_PLAY", "ST_PLAY"), ("FFST_HOLE", "ST_HOLE"), ("FFST_WORM", "ST_WORM"),
+                 ("FFST_DRAINED", "ST_DRAINED"), ("FFST_OVER", "ST_OVER"),
+                 ("FFMAT_WALL", "MAT_WALL"), ("FFMAT_RUBBER", "MAT_RUBBER"), ("FFMAT_KICK", "MAT_KICK")):
+        if A[a] != getattr(ffsim, b):
+            bad.append(b)
+    if (t["cols"], t["rows"], t["reg_cols"], t["reg_rows"], t["cell"]) != (160, 300, 80, 150, [2, 2]):
+        bad.append("the grid (the engine's cell and region lookups are for 160 x 300 and 80 x 150)")
+    if bad:
+        raise SystemExit("fftable: ffsim.py and apps/flipper/ffabi.inc disagree on: " + ", ".join(bad))
+
+
+def konst_chunk(card):
+    ffsim, _ = simmods()
+    K = ffsim.build_constants(RATES[card])
+    vals = dict(K, STEPS=RATES[card] // FPS[card],
+                SWING0=K["SWING"][0], SWING1=K["SWING"][1], SWING2=K["SWING"][2])
+    out = bytearray()
+    for n in A["FFQ_ORDER"]:
+        if n not in vals:
+            raise SystemExit("fftable: ffabi.inc names the constant %s; ffsim.build_constants() has none" % n)
+        if not 0 <= vals[n] <= 0xFFFF:
+            raise SystemExit("fftable: the constant %s = %d does not fit a word" % (n, vals[n]))
+        out += struct.pack("<H", vals[n])
+    used = set(A["FFQ_ORDER"]) | {"SWING", "RATE"}
+    extra = sorted(set(K) - used)
+    if extra:
+        raise SystemExit("fftable: the model has constants the engine does not read: %s "
+                         "(add them to ffabi.inc's FFQ list, and to the port)" % ", ".join(extra))
+    return bytes(out)
+
+
+def props_chunk():
+    """FFC_PROPS: the fixed record (FFO_*), then the patches' bytes."""
+    ffsim, t = simmods()
+    D, R = t["data"], t["regions"]
+    w, d = (lambda v: struct.pack("<H", v & 0xFFFF)), (lambda v: struct.pack("<i", v))
+    blobs = bytearray()
+
+    def patch(p):
+        off = A["FFO_SIZE"] + len(blobs)
+        blobs.extend(D[p["blob"]])
+        return w(p["cx0"]) + w(p["cy0"]) + w(p["cw"]) + w(p["ch"]) + w(off)
+    gate = [p for p in t["patches"] if p["kind"] == "gate"]
+    drops = [p for p in t["patches"] if p["kind"] != "gate"]
+    assert len(gate) == 1 and len(drops) == 7 and len(t["flippers"]) == 3
+    fl = b""
+    for f in t["flippers"]:
+        fl += (d(f["px"]) + d(f["py"]) + w(f["len"]) + w(f["rest"]) + w(f["dir"]) + w(f["rb"])
+               + w(f["rt"]) + w(f["taper"]) + w(f["tsin"]) + w(f["tcos"])
+               + w(ffsim.K_LEFT if f["key"] == "L" else ffsim.K_RIGHT))
+    vals = dict(
+        FLIP=fl, HOLE_X=d(t["hole"]["x"]), HOLE_Y=d(t["hole"]["y"]),
+        WORM=b"".join(d(k["x"]) + d(k["y"]) + w(k["ox"]) + w(k["oy"]) for k in t["worms"]),
+        MOON_R=w(t["moon"]["r"]), MOON_POS=b"".join(d(x) + d(y) for x, y in t["moon"]["pos"]),
+        PL_X=d(t["plunger"]["x"]), PL_RESTY=d(t["plunger"]["rest_y"]),
+        RAMP_DX=w(t["ramp"]["dx"]), RAMP_DY=w(t["ramp"]["dy"]),
+        RAMP_ENDY=d(t["ramp"]["end_y"]), RAMP_CROSSY=d(t["ramp"]["cross_y"]),
+        SLOW=b"".join(d(v) for v in t["slow_zone"]),
+        COLS=w(t["cols"]), ROWS=w(t["rows"]),
+        GATE=patch(gate[0]), DROPS=b"".join(patch(p) for p in drops),
+        BANK=(w(min(p["cx0"] for p in drops)) + w(min(p["cy0"] for p in drops))
+              + w(max(p["cx0"] + p["cw"] for p in drops)) + w(max(p["cy0"] + p["ch"] for p in drops))),
+        PAD=b"\0")
+    out = bytearray()
+    for n, size in A["FFO_ORDER"]:
+        b = bytes([R[n[2:]]]) if n.startswith("R_") else vals[n][:size] if n == "PAD" else vals[n]
+        assert len(b) == size, "FFO_%s is %d bytes in ffabi.inc and %d here" % (n, size, len(b))
+        out += b
+    assert len(out) == A["FFO_SIZE"]
+    assert t["cell"] == [2, 2] and t["cols"] * t["rows"] == A["FFT_MAPB"]
+    return bytes(out + blobs)
+
+
+def trig_chunk():
+    ffsim, t = simmods()
+    out = b"".join(struct.pack("<h", v) for v in ffsim.SIN) + bytes(ffsim.ATAN)
+    out += b"".join(struct.pack("<h", n[0]) for n in t["normals"])
+    out += b"".join(struct.pack("<h", n[1]) for n in t["normals"])
+    assert len(out) == A["FFG_SIZE"]
+    return out
+
+
+def coll_chunks():
+    """Level 0's map; level 1's with the regions grid after it."""
+    _, t = simmods()
+    D = t["data"]
+    assert len(D["map0"]) == A["FFT_MAPB"] == len(D["map1"]) and len(D["regions"]) == A["FFT_REGB"]
+    return bytes(D["map0"]), bytes(D["map1"]) + bytes(D["regions"])
+
+
+# --------------------------------------------------------------------------
 # the file
 # --------------------------------------------------------------------------
 def build():
@@ -396,6 +564,11 @@ def build():
         inline.append((A["FFC_DESC"], K[c], 0, 0, 0, desc_chunk(c)))
     pal, worst = pal_chunk(pictures["vga"][1])
     inline.append((A["FFC_PAL"], K["vga"], 0, 0, 0, pal))
+    model_check()
+    for c in CARDS:
+        inline.append((A["FFC_KONST"], K[c], 0, RATES[c], 0, konst_chunk(c)))
+    inline.append((A["FFC_PROPS"], A["FFK_ALL"], 0, 0, 0, props_chunk()))
+    inline.append((A["FFC_TRIG"], A["FFK_ALL"], 0, 0, 0, trig_chunk()))
     inline.append((A["FFC_POLE"], A["FFK_ALL"], 0, 0, 0, pole_map()))
     inline.append((A["FFC_PATH"], A["FFK_ALL"], 0, 0, 0, path_chunk()))
     rows = pictures["vga"][0]
@@ -412,6 +585,9 @@ def build():
         big.append((A["FFC_ART"], K["herc"], band, band * 468, 468,
                     pack_rows(rows[band * 468:band * 468 + 468], 1)))
 
+    m0, m1 = coll_chunks()                        # every card reads these, last
+    big.append((A["FFC_COLL"], A["FFK_ALL"], 0, 0, 0, m0))
+    big.append((A["FFC_COLL"], A["FFK_ALL"], 1, 0, 0, m1))
     n = len(inline) + len(big)
     headlen = A["FFT_DIR"] + n * A["FFD_SIZE"] + sum(len(x[5]) + (len(x[5]) & 1) for x in inline)
     head = bytearray(A["FFT_DIR"])
@@ -449,7 +625,8 @@ def build():
     return bytes(head + dirb + body), report, worst, headlen
 
 
-NAMES = {1: "DESC", 2: "PAL", 3: "ART", 4: "BALL", 5: "POLE", 6: "PATH"}
+NAMES = {1: "DESC", 2: "PAL", 3: "ART", 4: "BALL", 5: "POLE", 6: "PATH",
+         16: "COLL", 17: "PROPS", 22: "KONST", 23: "TRIG", 24: "FLIP"}
 CARDN = {0: "vga", 1: "cga", 2: "herc", 255: "all"}
 
 
@@ -470,7 +647,9 @@ def main():
             if how != "inline":
                 tot[card] = tot.get(card, 0) + plen
         for card, n in sorted(tot.items()):
-            print("  a %s machine reads %d bytes after the head" % (CARDN[card], n))
+            if card != 255:
+                print("  a %s machine reads %d bytes after the head"
+                      % (CARDN[card], n + tot.get(255, 0)))
 
 
 if __name__ == "__main__":

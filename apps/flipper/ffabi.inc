@@ -49,7 +49,7 @@ FFE_HEADP   equ FFM_VERB + 2 * FFE_NVERB ; the engine's header: word, the
                                 ; the table's head
 FFE_KMAPP   equ FFE_HEADP + 2   ; ...and of the 16 bytes OSAPI_KEY_MAP fills
                                 ; before every FFE_FRAME
-FFE_HEADSZ  equ 6144            ; 12 sectors: the head is read in one read
+FFE_HEADSZ  equ 12288           ; 24 sectors: the head is read in one read
 FFX_GO      equ 0               ; FFE_FRAME: go on
 FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket
 FFX_WINDOW  equ 2               ; ...Alt+Enter: back to the window
@@ -143,14 +143,21 @@ FFL_BALL0   equ 22              ; the ball's frames...
 FFL_BALL1   equ 24              ; ...and the blur frames' segment
 FFL_SPLIT   equ 26              ; the first line held in FFL_IMG1
 FFL_SET     equ 28              ; the settings (FFS_*), low byte
-FFL_VVERB   equ 30              ; FFV_NVERB word offsets of the video verbs
-FFL_SIZE    equ 30 + 2 * FFV_NVERB
+FFL_MAP0    equ 30              ; the collision map, level 0 (48,000 bytes)
+FFL_MAP1    equ 32              ; ...level 1, and the regions grid after it
+FFL_KONST   equ 34              ; offset in the engine's segment: this card's
+                                ; FFC_KONST, FFC_PROPS and FFC_TRIG bytes
+FFL_PROPS   equ 36
+FFL_TRIG    equ 38
+FFL_VVERB   equ 40              ; FFV_NVERB word offsets of the video verbs
+FFL_SIZE    equ 40 + 2 * FFV_NVERB
 
 ; --- settings (FLIPPER-SPEC 8.3) ------------------------------------------------
 FFS_RATE2   equ 1               ; the ball drawn every refresh (else half)
 FFS_FINE    equ 2               ; fine scroll by R5 (the 6845 cards)
 FFS_SLOW    equ 4               ; the scripted path at half speed
-FFS_STILL   equ 8               ; the scripted path paused
+FFS_STILL   equ 8               ; the ball paused
+FFS_PATH    equ 16              ; the scripted path in place of the game
 
 ; =============================================================================
 ; THE TABLE FILE (FLIPPER-SPEC 6): a header, a directory, chunks
@@ -187,12 +194,19 @@ FFC_ART     equ 3               ; a card's picture, in bands
 FFC_BALL    equ 4               ; a card's ball frames
 FFC_POLE    equ 5               ; the pole map: 2 x 32 x 32 frame numbers
 FFC_PATH    equ 6               ; E1's scripted path (a development chunk)
-FFC_COLL    equ 16              ; reserved: the collision map and layers
-FFC_PROPS   equ 17              ; reserved: the prop list and pose sheets
+FFC_COLL    equ 16              ; the collision map: #0 level 0; #1 level 1
+                                ; and then the regions grid (FLIPPER-SPEC 6.9)
+FFC_PROPS   equ 17              ; the props the physics reads (FFO_*), inline
+FFC_KONST   equ 22              ; a card's physics constants (FFQ_*), inline
+FFC_TRIG    equ 23              ; SIN, ATAN and the 64 normals, inline
+FFC_FLIP    equ 24              ; a card's flipper pose frames
 FFC_RULES   equ 18              ; reserved: the compiled rules script
 FFC_SCENES  equ 19              ; reserved: display scenes and clips
 FFC_MUSIC   equ 20              ; reserved: music
 FFC_LAMPS   equ 21              ; reserved: the lamp list
+FFC_REGIONS equ FFC_COLL        ; (the regions ride in FFC_COLL #1)
+FFT_MAPB    equ 48000           ; a level's map bytes: 160 x 300 cells
+FFT_REGB    equ 12000           ; the regions grid's: 80 x 150
 
 ; --- FFC_DESC: a card's table and camera record, all words, card LINES -------
 FFP_TLINES  equ 0               ; the table's lines on this card
@@ -263,3 +277,133 @@ FFBV_BLUR   equ FFB_HEAD + 6    ; FFB_NBLUR x (runs offset, data offset)
 ; 4 shifts a frame - the roll masks, the roll frames, and (here or in a
 ; segment of their own) each blur frame's mask and pixels
 FFB6_ROWB   equ 6
+
+; =============================================================================
+; THE PHYSICS'S NUMBERS (FLIPPER-SPEC 6.9). NOTHING here is a value: these are
+; the PLACES tools/fftable.py puts the model's own numbers at. It reads the
+; FFQ and FFO lines below, in order, and fills each from
+; docs/plans/floppy-flipper/sim/ (ffsim.build_constants(rate) and the
+; compiled table), so retuning the model and running `make flipperdisk` is
+; the whole of a change. A name here that the model does not have fails the
+; build.
+; =============================================================================
+; --- FFC_KONST: one word each, ffsim.build_constants()'s key of that name ------
+%assign FFQ_N 0
+%macro FFQ 1-*
+ %rep %0
+FFQ_%1 equ FFQ_N
+  %assign FFQ_N FFQ_N + 2
+  %rotate 1
+ %endrep
+%endmacro
+    FFQ STEPS                   ; (ours: steps a displayed frame, rate / fps)
+    FFQ G, G_RAMP, G_LANE, RAMP_AX, DRAG_SH, VMAX, SUB_V
+    FFQ E_WALL, E_RUBBER, E_KICK, E_FLIP, SKIN, FLIP_REST, FRIC_N
+    FFQ KICK_MIN, BUMP_V, SLING_MIN, SLING_V, MOON_V, REST_V, CREEP_V
+    FFQ PUSH_SH, PUSH_MAX, SWING0, SWING1, SWING2
+    FFQ W_UP, ACC_UP, W_DN, ACC_DN, W_SOFT, ACC_UP2, K_W, FBOX
+    FFQ CAP0, CAP_U1, CAP_K1, CAP_K2, WCAP_K, WCAP_MIN
+    FFQ CAP_R, CAP_V, WELL_G, WELL_G_IN, DISK_R, HOLE_HOLD, HOLE_COOL
+    FFQ EJECT_VX, EJECT_VY, WORM_R, WORM_HOLD, WORM_COOL, WORM_V
+    FFQ RAMP_VMIN, FOOT_V, SPIN_UNIT, SPIN_DECAY
+    FFQ PL_MAX, PL_V0, PL_K, PL_REST, KB_VY, KB_VX
+    FFQ NUDGE, NUDGE_COOL, TILT_ADD, TILT_MAX, SERVE_T, BONUS_T, BONUS_MIN
+    FFQ DROP_RESET, SAVE_T, MODE_T, SKILL_T, ORBIT_WIN
+FFQ_SIZE    equ FFQ_N
+
+; --- FFC_PROPS: the table's props, as the model's compiled table has them ------
+; a flipper (FFO_FLIP, three of them)
+FFF_PX      equ 0               ; dword: the pivot, 16.8
+FFF_PY      equ 4
+FFF_LEN     equ 8               ; words from here
+FFF_REST    equ 10
+FFF_DIR     equ 12
+FFF_RB      equ 14
+FFF_RT      equ 16
+FFF_TAPER   equ 18
+FFF_TSIN    equ 20
+FFF_TCOS    equ 22
+FFF_KEY     equ 24              ; its key's bit (K_LEFT 1, K_RIGHT 2)
+FFF_SIZE    equ 26
+; a patch (the plunger gate, a drop target): cells, and its bytes' offset
+FFH_CX0     equ 0
+FFH_CY0     equ 2
+FFH_CW      equ 4
+FFH_CH      equ 6
+FFH_BLOB    equ 8               ; offset from the chunk's start
+FFH_SIZE    equ 10
+%assign FFO_N 0
+%macro FFO 2                    ; a name and its bytes
+FFO_%1 equ FFO_N
+ %assign FFO_N FFO_N + (%2)
+%endmacro
+    FFO FLIP, 3 * FFF_SIZE
+    FFO HOLE_X, 4
+    FFO HOLE_Y, 4
+    FFO WORM, 2 * 12            ; two wormholes: x, y (dwords), ox, oy (1.14)
+    FFO MOON_R, 2
+    FFO MOON_POS, 8 * 8         ; eight places: x, y (dwords)
+    FFO PL_X, 4
+    FFO PL_RESTY, 4
+    FFO RAMP_DX, 2
+    FFO RAMP_DY, 2
+    FFO RAMP_ENDY, 4
+    FFO RAMP_CROSSY, 4
+    FFO SLOW, 16                ; the slow zone: x0, y0, x1, y1 (dwords)
+    FFO COLS, 2
+    FFO ROWS, 2
+    FFO GATE, FFH_SIZE
+    FFO DROPS, 7 * FFH_SIZE
+    FFO BANK, 8                 ; the drop bank's cells: x0, y0, x1, y1
+; the region ids the model names (ehcollide.REG), a byte each
+%macro FFOR 1-*
+ %rep %0
+    FFO R_%1, 1
+  %rotate 1
+ %endrep
+%endmacro
+    FFOR ORBIT_L, ORBIT_R, WELL, FOOT_L, FOOT_R, RAMP_IN, WORM_A, WORM_B
+    FFOR DRAIN, KICKBACK, PLUNGER, TOPLANE1, TOPLANE3, SPIN_L, SPIN_R
+    FFOR ARCH_TOP, INLANE_L, INLANE_R, OUTLANE_L, OUTLANE_R, FEED
+    FFOR SLING_L, SLING_R, BUMPER1, STANDUP1, STANDUP4
+    FFO PAD, FFO_N & 1
+FFO_SIZE    equ FFO_N           ; ...then the patches' bytes
+
+; --- FFC_TRIG ------------------------------------------------------------------
+FFG_SIN     equ 0               ; 1024 words, 1.14 (COS is SIN a quarter on)
+FFG_ATAN    equ 2048            ; 1024 bytes: [(ay << 5) | ax] -> 0..16
+FFG_NORMX   equ 3072            ; 64 words, 1.14
+FFG_NORMY   equ 3200
+FFG_SIZE    equ 3328
+
+; --- the model's input byte and its states (ffsim.py) --------------------------
+FFI_LEFT    equ 1
+FFI_RIGHT   equ 2
+FFI_PLUNGE  equ 4
+FFI_NL      equ 8
+FFI_NR      equ 16
+FFI_NU      equ 32
+FFST_PLAY   equ 0
+FFST_HOLE   equ 1
+FFST_WORM   equ 2
+FFST_DRAINED equ 3
+FFST_OVER   equ 4
+
+; the model's events (ffsim.py's EV_*; tools/fftable.py refuses a table when
+; one of these has moved there)
+%assign FFEV_N 1
+%macro FFEV 1-*
+ %rep %0
+FFEV_%1 equ FFEV_N
+  %assign FFEV_N FFEV_N + 1
+  %rotate 1
+ %endrep
+%endmacro
+    FFEV WALL, BUMPER, SLING, STANDUP, DROP, TOPLANE, SPIN, ORBIT, ARCH, HOLE
+    FFEV WORM, RAMP_IN, RAMP_DONE, RAMP_BACK, INLANE, OUTLANE, KICKBACK, DRAIN
+    FFEV LAUNCH, MOON, FLIP, FEED, NUDGE, EJECT, SERVE, LOCK, MODE, SINGULARITY
+    FFEV HORIZON, LANES, ORBIT_DONE, OVER, SAVED, TILT, PLUNGE, SKILL, MODE_END
+    FFEV BALL_END
+FFMAT_WALL  equ 1               ; a cell's material (bits 7-6)
+FFMAT_RUBBER equ 2
+FFMAT_KICK  equ 3

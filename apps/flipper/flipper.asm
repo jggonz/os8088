@@ -2,9 +2,11 @@
 ; os8088 - apps/flipper/flipper.asm - FLOPPY FLIPPER, the SPINE
 ;
 ; A vertically scrolling pinball game for the 4.77 MHz 8088
-; (docs/plans/FLOPPY-FLIPPER-PLAN.md). The contract is docs/FLIPPER-SPEC.md;
-; this is milestone E1: Event Horizon shown and scrolled by the camera on
-; VGA, CGA and Hercules, with the ball drawn along a scripted path.
+; (docs/plans/FLOPPY-FLIPPER-PLAN.md). The contract is docs/FLIPPER-SPEC.md.
+; Milestone E1: Event Horizon shown and scrolled by the camera on VGA, CGA
+; and Hercules, the ball drawn every image. E2, so far: the model's physics
+; (ffphys.inc) and the keys - the game is played; its flippers are not yet
+; drawn moving.
 ;
 ; THE SPINE is the primary segment (FLIPPER-SPEC 5.1): the identity, the
 ; window and its callbacks, the bracket, the loop driver, every OSAPI_* call
@@ -27,9 +29,10 @@
 ;   the keys     bzgame.inc bz_exitchk: one OSAPI_KEY_MAP a frame, and the
 ;                BIOS's typed keys drained so its buffer never fills.
 ;
-; In the window: Enter plays. In the game: 1 / 2 the ball at half refresh or
-; every refresh, S the fine scroll, H the path at half speed, P pauses it,
-; Esc or F leaves.
+; In the window: Enter plays. In the game: the Shift keys (or Z, and slash
+; or M) the flippers, Space or Down the plunger, the arrows nudge; 1 / 2 the
+; ball at half refresh or every refresh, S the fine scroll, P pauses, T the
+; scripted path in place of the game, Esc or F leaves.
 ; =============================================================================
 
 %include "os88api.inc"
@@ -53,7 +56,7 @@ FF_CH       equ 96
 FF_PENG     equ 0               ; the parts' rows (the table below)
 FF_PVIDEO   equ 1               ; ...+ FFK_*
 FF_PLOAD    equ 4
-FF_NCLAIM   equ 6               ; claims a launch may hold at once
+FF_NCLAIM   equ 8               ; claims a launch may hold at once
 FF_SCRATCH  equ 48000 + 1024    ; the VGA's band buffer: a band and its read
 FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
 
@@ -439,6 +442,28 @@ ff_load:
     mov di, ff_link + FFL_PATH
     call ff_inline
     jc .fail
+    mov al, FFC_KONST           ; the model's numbers for this card's rate
+    mov di, ff_link + FFL_KONST
+    call ff_inline
+    jc .fail
+    mov al, FFC_PROPS
+    mov di, ff_link + FFL_PROPS
+    call ff_inline
+    jc .fail
+    mov al, FFC_TRIG
+    mov di, ff_link + FFL_TRIG
+    call ff_inline
+    jc .fail
+    mov al, FFC_COLL            ; the collision maps: level 0; level 1 with
+    xor dl, dl                  ; the regions grid after it
+    call ff_getchunk
+    jc .fail
+    mov [ff_link + FFL_MAP0], dx
+    mov al, FFC_COLL
+    mov dl, 1
+    call ff_getchunk
+    jc .fail
+    mov [ff_link + FFL_MAP1], dx
     cmp byte [ff_card], FFK_VGA
     jne .ram
     mov al, FFC_PAL
@@ -511,24 +536,48 @@ ff_load6845:
     FF_LCALL FFLD_SHIFT
     mov dx, [ff_raw]            ; the raw frames are done with
     call ff_dropclaim
-    mov al, FFC_ART             ; the picture
+    ; the picture. Its directory entries are found FIRST and the load module
+    ; dropped before its claims: an owner holds 8 claims (SPEC.md 50), and a
+    ; Hercules launch's are the carve, the video module, two maps, two ball
+    ; segments and two halves of the picture
+    mov byte [ff_err], FFERR_TABLE
+    mov al, FFC_ART
+    mov dl, 1
+    call ff_find
+    mov byte [ff_two], 0
+    jc .one
+    mov byte [ff_two], 1
+    mov si, ff_ent
+    mov di, ff_ent2
+    mov cx, FFD_SIZE / 2
+    push ds
+    pop es
+    rep movsw
+.one:
+    mov al, FFC_ART
     xor dl, dl
-    call ff_getchunk
+    call ff_find
+    jc .r
+    call ff_dropload
+    call ff_getent
     jc .r
     mov [ff_link + FFL_IMG0], dx
     mov [ff_link + FFL_IMG1], dx
     mov word [ff_link + FFL_SPLIT], 0FFFFh
-    cmp byte [ff_card], FFK_HERC
-    jne .drop
-    mov al, FFC_ART
-    mov dl, 1
-    call ff_getchunk
+    cmp byte [ff_two], 0
+    je .ok
+    mov si, ff_ent2
+    mov di, ff_ent
+    mov cx, FFD_SIZE / 2
+    push ds
+    pop es
+    rep movsw
+    call ff_getent
     jc .r
     mov [ff_link + FFL_IMG1], dx
     mov ax, [ff_ent + FFD_A]
     mov [ff_link + FFL_SPLIT], ax
-.drop:
-    call ff_dropload
+.ok:
     clc
 .r:
     ret
@@ -654,6 +703,7 @@ ff_getchunk:
     mov byte [ff_err], FFERR_TABLE
     call ff_find
     jc ff_gcret
+ff_getent:                      ; (...the chunk whose entry is already ff_ent)
     mov byte [ff_err], FFERR_MEM
     mov ax, [ff_ent + FFD_ULEN]
     add ax, 1024 + 15
@@ -842,11 +892,16 @@ ff_main:
     call OSAPI_KEY_MAP
     pop ds
 .drain:
-    mov ah, 1                   ; typed keys are not ours: the BIOS's buffer
-    int 16h                     ; emptied, so it never fills and beeps
-    jz .go
-    xor ah, ah
+    mov ah, 1                   ; the BIOS's buffer emptied, so it never fills
+    int 16h                     ; and beeps - and Esc or F TYPED leaves, for a
+    jz .go                      ; tap too short to be down when the map is
+    xor ah, ah                  ; read (bz_exitchk reads both ways too)
     int 16h
+    cmp al, 27
+    je .done
+    or al, 20h
+    cmp al, 'f'
+    je .done
     jmp short .drain
 .go:
     FF_ECALL FFE_FRAME
@@ -906,11 +961,11 @@ ff_tpl:
 ff_ttl:     db 'Floppy Flipper', 0
 ff_lines:   dw ff_l1, ff_l2, ff_l3, ff_l4, ff_l5, ff_l6, 0
 ff_l1:      db 'FLOPPY FLIPPER - Event Horizon', 0
-ff_l2:      db 'Engine milestone 1: the table,', 0
-ff_l3:      db 'the camera and the ball.', 0
-ff_l4:      db 'Enter plays.  Esc or F comes back.', 0
+ff_l2:      db 'Enter plays.  Esc or F comes back.', 0
+ff_l3:      db 'Shift keys (Z, /): the flippers', 0
+ff_l4:      db 'Space: plunger   arrows: nudge', 0
 ff_l5:      db '1 2 ball rate   S fine scroll', 0
-ff_l6:      db 'H half speed    P pause', 0
+ff_l6:      db 'P pause   T the scripted path', 0
 ff_ablines: dw ff_ttl, ff_ab1, ff_ab2, 0
 ff_ab1:     db 'Pinball for os8088', 0
 ff_ab2:     db 'Table: Event Horizon', 0
@@ -968,6 +1023,7 @@ FFVAR ff_scr, 2                 ; the VGA's band buffer
 FFVAR ff_raw, 2
 FFVAR ff_next, 4                ; where the table's next read would follow
 FFVAR ff_ent, FFD_SIZE          ; a directory entry
+FFVAR ff_ent2, FFD_SIZE         ; ...and one kept across the load module's drop
 FFVAR ff_cur, FSEQ_SIZE         ; the table file's read cursor
 FFVAR ff_fsi, FSI_SIZE
 FFVAR ff_kmap, 16
@@ -980,7 +1036,7 @@ FFVAR ff_err, 1
 FFVAR ff_set, 1
 FFVAR ff_abon, 1
 FFVAR ff_brow, 1
-FFVAR ff_pad, 1
+FFVAR ff_two, 1
     align 2, db 0
     OS88_BSS FF_NBSS
     OS88_IMAGE_END

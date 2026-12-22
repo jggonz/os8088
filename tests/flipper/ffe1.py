@@ -249,7 +249,7 @@ def build():
     subprocess.run(["make", "flipperdisk"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
 
-PARTS = ["keys", "path", "camera", "rows before", "compose", "flip", "rows after",
+PARTS = ["keys", "path", "(physics)", "camera", "rows before", "compose", "flip", "rows after",
          "palette", "ball write", "idle", "frame"]
 
 
@@ -281,6 +281,26 @@ def measure(g, frames):
         while g.state()["frames"] < f0 + frames + 2:
             m.advance(frames=20)
     hits = [(names[h["addr"]], h["cycles"]) for h in tr.hits if h["addr"] in names]
+    return frame_parts(hits)
+
+
+def mark_names(g):
+    """Every mark's address -> its short name (the spine's, the engine's, the
+    video module's)."""
+    names = {g.at("..@ff_t_frame"): "frame"}
+    for k in g.e:
+        if k.startswith("..@ffe_t_"):
+            names[g.eat(k)] = k[9:]
+    for k in g.v:
+        if k.startswith("..@ffv_t_"):
+            names[g.vat(k)] = "v_" + k[9:]
+    return names
+
+
+def frame_parts(hits):
+    """[(mark, clocks)] in order -> {part: [clocks a frame]}. "path" is the
+    whole of the ball's step (the model's steps and the pole); "(physics)"
+    the model's steps inside it."""
     cut = [i for i, (n, _) in enumerate(hits) if n == "frame"]
     out = {p: [] for p in PARTS}
     for i, j in zip(cut[1:-1], cut[2:]):
@@ -294,6 +314,7 @@ def measure(g, frames):
         mid = sp("mrise", "wait")
         out["keys"].append(sp("frame", "step"))
         out["path"].append(sp("step", "cam"))
+        out["(physics)"].append(sp("phys0", "phys1"))
         out["camera"].append(sp("cam", "rows"))
         out["rows before"].append(sp("rows", "comp"))
         out["compose"].append(sp("comp", "mid"))

@@ -395,6 +395,54 @@ What the engine found wrong in the plan, the reuse inventory or the probes:
 6. A package may hold 8 claims; a Hercules launch needed 9 until the table's
    head moved into the engine's segment.
 
+### 6.2.2 Measured: the physics in the OS
+
+The engine's second milestone ported `ffsim.py` to 8086 assembly
+(`apps/flipper/ffphys.inc`, one routine per method of the model) and proved
+it: 30,000 steps on each card's step rate, every one of 17 values identical
+to the model's after every step. The game can be played with the real ball.
+The flippers are not sprites yet, so they strike without visibly moving.
+
+**The step is far dearer than hoped.** On CGA, clocks a step, mean / 95th
+percentile / worst:
+
+| kind of step | cost |
+|---|---|
+| free flight | 13.5k / 17.1k / 23.0k |
+| a wall, kicker or target | 17.7k / 20.6k / 25.4k |
+| a flipper struck | 27.1k / 34.0k / 34.0k |
+| ball held | 3.6k |
+
+The plan had hoped for "far under Bonanza's 10k". A free-flight step is 2.5k
+before the ball is touched (flipper strokes, timers, spinners), 3.5k of
+forces and the move, 2.8k for three flipper tests, 3.8k for the moon, the
+pinch test and the region chain, and 0.9k of rules: many small steps on
+memory operands, not one multiply loop.
+
+A frame with physics in it, over 768 replayed frames (VGA is a floor):
+
+| | VGA, half | VGA, every | CGA, half | CGA, every | Hercules, half | Hercules, every |
+|---|---|---|---|---|---|---|
+| physics a frame, mean / worst | 53.5k / 110k | | 52.1k / 113k | | 58.0k / 107k | |
+| idle, mean | 46.9k | 48.8k | 78.5k | 58.8k | 84.7k | 66.5k |
+| idle, least | 5.4k | 2.6k | 13.9k | 5.1k | 1.2k | 6.0k |
+| missed retraces | 7 | 212 | 1 | 13 | 6 | 50 |
+
+- **With the step as ported, the ball cannot be drawn every refresh,** and
+  even at half refresh the worst frames miss - before the wheel, the display
+  or sound exist. The physics, four steps a frame, is now the largest thing
+  in the frame.
+- **Two ways out, both being pursued:** make the step cheaper without
+  changing a single result (skip the flipper tests when the ball is above
+  their boxes, reuse the move's cell for the pinch test, share the row
+  product between cell and region, dispatch regions through a table,
+  fast-path a resting flipper); and ask the model whether two steps a frame
+  can play the same table.
+- **One source of truth holds.** Constants, maps, flipper geometry and prop
+  positions reach the engine through the table file from the model's own
+  files, and the build fails if the two disagree. That guard fired three
+  times while the table was being retuned.
+
 **The owner's direction after playing the model (2026-12-22):** tune the table
 a little slower, and try the ball at every refresh - but keep half rate as an
 option the engine can always fall back to, because none of the wheel's

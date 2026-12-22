@@ -1,0 +1,387 @@
+; =============================================================================
+; os8088 - apps/flipper/ffrules.inc - Event Horizon's RULES, a line-for-line
+; port of rules(S, keys) in docs/plans/floppy-flipper/sim/ffsim.py
+; (sim/RULES.md is that function in plain words). Part of the engine.
+;
+; A STAND-IN: the plan makes a table's rules a compiled script that the
+; guest, the model and the browser all interpret (FLIPPER-SPEC 11). Until
+; that script exists the model's own rules are ported here, because they are
+; inside the model's step: they write state the physics reads (the kickback,
+; the moon's place, the drop bank's reset, the mode, the tilt, game over) and
+; the score is in the snapshot tests/flipper/ffe2.py compares. The awards
+; below are the model's and are checked by that comparison, step for step.
+; =============================================================================
+
+; the step's score, before the multiplier: a dword
+%macro FR_ADD 1
+    add word [ffp_add], (%1) & 0FFFFh
+    adc word [ffp_add + 2], (%1) >> 16
+%endmacro
+
+ffp_rules:
+    mov word [ffp_mul], 1       ; Time Dilation doubles everything
+    cmp word [ffs_mode], 1
+    jne .m1
+    inc word [ffp_mul]
+.m1:
+    xor ax, ax
+    mov [ffp_add], ax
+    mov [ffp_add + 2], ax
+    cmp word [ffs_mode_t], 0
+    je .t1
+    dec word [ffs_mode_t]
+    jnz .t1
+    mov al, [ffs_mode]
+    FP_EMIT FFEV_MODE_END, al
+    mov word [ffs_mode], 0
+.t1:
+    cmp word [ffs_save_t], 0
+    je .t2
+    dec word [ffs_save_t]
+.t2:
+    cmp word [ffs_skill_t], 0
+    je .t3
+    dec word [ffs_skill_t]
+.t3:
+    cmp word [ffs_tilt_m], 0
+    je .t4
+    dec word [ffs_tilt_m]
+.t4:
+    mov al, [ffs_lastkeys]      ; lane change, on a flipper's press
+    not al
+    and al, [ffs_keys]
+    mov dl, al
+    test dl, FFI_LEFT
+    jz .k1
+    mov al, [ffs_lanes]
+    mov ah, al
+    shl al, 1
+    shr ah, 1
+    shr ah, 1
+    or al, ah
+    and al, 7
+    mov [ffs_lanes], al
+.k1:
+    test dl, FFI_RIGHT
+    jz .k2
+    mov al, [ffs_lanes]
+    mov ah, al
+    shr al, 1
+    shl ah, 1
+    shl ah, 1
+    or al, ah
+    and al, 7
+    mov [ffs_lanes], al
+.k2:
+    xor si, si                  ; events the rules add are read in the same pass
+.ev:
+    cmp si, [ffs_nev]
+    jb .e0
+    jmp .done
+.e0:
+    mov ax, [ffs_ev + si]
+    inc si
+    inc si
+    push si
+    mov bl, ah                  ; BL = the code, AL = its argument
+    xor ah, ah
+    mov [ffp_arg], ax
+    xor bh, bh
+    cmp bl, FFEV_BALL_END
+    ja .next
+    shl bx, 1
+    jmp [.tab + bx]
+.next:
+    pop si
+    jmp short .ev
+    align 2, db 0
+.tab:
+    dw .next                    ; (0)
+    dw .next, .bumper, .sling, .standup, .drop, .toplane, .spin, .orbit, .arch
+    dw .hole, .worm, .next, .rampdone, .next, .inlane, .outlane, .next, .drain
+    dw .launch, .moon, .next, .next, .nudge, .next, .serve, .next, .next, .next
+    dw .next, .next, .next, .next, .next, .next, .next, .next, .next, .next
+
+.bumper:
+    cmp word [ffs_mode], 4      ; Hawking Radiation: each hit is worth more
+    jne .b1
+    mov ax, 500
+    mul word [ffs_hawk]
+    add [ffp_add], ax
+    adc [ffp_add + 2], dx
+    cmp word [ffs_hawk], 10
+    jge .b2
+    inc word [ffs_hawk]
+    jmp short .b2
+.b1:
+    FR_ADD 100
+.b2:
+    inc word [ffs_bonus]
+    jmp .next
+.sling:
+    FR_ADD 10
+    jmp .next
+.standup:
+    call .target
+    cmp word [ffp_arg], 2
+    jl .su1
+    mov word [ffs_kickback], 1
+    jmp .next
+.su1:
+    mov ax, [ffs_moon]
+    inc ax
+    and ax, 7
+    mov [ffs_moon], ax
+    jmp .next
+.target:                        ; 2500 in Spaghettification, else 500
+    cmp word [ffs_mode], 5
+    jne .tg1
+    FR_ADD 2500
+    ret
+.tg1:
+    FR_ADD 500
+    ret
+.drop:
+    call .target
+    add word [ffs_bonus], 2
+    cmp word [ffs_drops], 0
+    jne .dr1
+    FR_ADD 5000
+    mov word [ffs_lock_lit], 1
+    mov ax, [ffq + FFQ_DROP_RESET]
+    mov [ffs_drop_t], ax
+    FP_EMIT FFEV_HORIZON
+.dr1:
+    jmp .next
+.toplane:
+    FR_ADD 500
+    cmp word [ffs_skill_t], 0
+    je .tl1
+    mov ax, [ffp_arg]
+    cmp ax, [ffs_skill_lane]
+    jne .tl1
+    mov word [ffs_skill_t], 0
+    FR_ADD 5000
+    FP_EMIT FFEV_SKILL
+.tl1:
+    mov cl, [ffp_arg]
+    mov al, 1
+    shl al, cl
+    or [ffs_lanes], al
+    cmp byte [ffs_lanes], 7
+    jne .tl3
+    mov word [ffs_lanes], 0
+    cmp word [ffs_mult], 6
+    jge .tl2
+    inc word [ffs_mult]
+.tl2:
+    FR_ADD 2000
+    FP_EMIT FFEV_LANES
+.tl3:
+    jmp .next
+.spin:
+    FR_ADD 100
+    jmp .next
+.orbit:
+    mov ax, [ffp_arg]
+    mov [ffs_orb_side], ax
+    mov ax, [ffs_t]
+    mov [ffs_orb_t], ax
+    mov ax, [ffs_t + 2]
+    mov [ffs_orb_t + 2], ax
+    jmp .next
+.arch:
+    mov ax, [ffs_orb_t]         ; orb_t and t - orb_t < ORBIT_WIN and the
+    mov dx, [ffs_orb_t + 2]     ; other side
+    mov bx, ax
+    or bx, dx
+    jz .ar9
+    mov bx, [ffs_t]
+    mov cx, [ffs_t + 2]
+    sub bx, ax
+    sbb cx, dx
+    jnz .ar9
+    cmp bx, [ffq + FFQ_ORBIT_WIN]
+    jae .ar9
+    mov ax, [ffp_arg]
+    cmp ax, [ffs_orb_side]
+    je .ar9
+    mov ax, 1000
+    mov bx, [ffs_last_orbit]
+    or bx, bx
+    js .ar1
+    cmp bx, [ffs_orb_side]
+    je .ar1
+    mov ax, 2000
+.ar1:
+    cmp word [ffs_mode], 3
+    jne .ar2
+    mov bx, ax                  ; x 5
+    shl ax, 1
+    shl ax, 1
+    add ax, bx
+.ar2:
+    add [ffp_add], ax
+    adc word [ffp_add + 2], 0
+    mov ax, [ffs_orb_side]
+    mov [ffs_last_orbit], ax
+    add word [ffs_bonus], 3
+    FP_EMIT FFEV_ORBIT_DONE, al
+.ar9:
+    xor ax, ax
+    mov [ffs_orb_t], ax
+    mov [ffs_orb_t + 2], ax
+    jmp .next
+.rampdone:
+    cmp word [ffs_mode], 3
+    jne .rd1
+    FR_ADD 12500
+    jmp short .rd2
+.rd1:
+    FR_ADD 2500
+.rd2:
+    mov word [ffs_hole_lit], 1
+    add word [ffs_bonus], 5
+    jmp .next
+.hole:
+    cmp word [ffs_lock_lit], 0
+    je .h1
+    mov word [ffs_lock_lit], 0
+    inc word [ffs_locks]
+    FR_ADD 5000
+    mov word [ffs_hole_serve], 1
+    mov al, [ffs_locks]
+    FP_EMIT FFEV_LOCK, al
+    cmp word [ffs_locks], 3
+    jne .h9
+    mov word [ffs_locks], 0
+    FR_ADD 100000
+    FP_EMIT FFEV_SINGULARITY
+    jmp .next
+.h1:
+    cmp word [ffs_hole_lit], 0
+    je .h2
+    mov word [ffs_hole_lit], 0
+    mov ax, [ffs_next_mode]
+    mov [ffs_mode], ax
+    inc ax
+    cmp ax, 5
+    jle .h1a
+    mov ax, 1
+.h1a:
+    mov [ffs_next_mode], ax
+    mov ax, [ffq + FFQ_MODE_T]
+    mov [ffs_mode_t], ax
+    mov word [ffs_hawk], 1
+    FR_ADD 2000
+    mov al, [ffs_mode]
+    FP_EMIT FFEV_MODE, al
+    jmp .next
+.h2:
+    cmp word [ffs_mode], 2      ; Gravity Shift: the hole is the jackpot
+    jne .h3
+    FR_ADD 10000
+    jmp .next
+.h3:
+    FR_ADD 1000
+.h9:
+    jmp .next
+.worm:
+    FR_ADD 1500
+    jmp .next
+.inlane:
+    FR_ADD 100
+    jmp .next
+.outlane:
+    FR_ADD 1000
+    jmp .next
+.moon:
+    FR_ADD 250
+    jmp .next
+.serve:
+    mov ax, [ffs_skill_lane]
+    inc ax
+    cmp ax, 2
+    jle .sv1
+    xor ax, ax
+.sv1:
+    mov [ffs_skill_lane], ax
+    jmp .next
+.launch:
+    mov ax, [ffq + FFQ_SAVE_T]
+    mov [ffs_save_t], ax
+    mov ax, [ffq + FFQ_SKILL_T]
+    mov [ffs_skill_t], ax
+    jmp .next
+.nudge:
+    mov ax, [ffq + FFQ_TILT_ADD]
+    add [ffs_tilt_m], ax
+    mov ax, [ffs_tilt_m]
+    cmp ax, [ffq + FFQ_TILT_MAX]
+    jle .ng1
+    cmp word [ffs_tilted], 0
+    jne .ng1
+    mov word [ffs_tilted], 1
+    FP_EMIT FFEV_TILT
+.ng1:
+    jmp .next
+.drain:
+    cmp word [ffs_save_t], 0
+    je .dn1
+    cmp word [ffs_tilted], 0
+    jne .dn1
+    FP_EMIT FFEV_SAVED          ; ball save: the same ball again
+    jmp .next
+.dn1:
+    xor ax, ax                  ; last_bonus = 0 if tilted else bonus x 100 x mult
+    xor dx, dx
+    cmp word [ffs_tilted], 0
+    jne .dn2
+    mov ax, 100
+    mul word [ffs_bonus]        ; DX:AX = bonus x 100
+    mov bx, ax
+    mov ax, dx
+    mul word [ffs_mult]
+    mov cx, ax                  ; the high word's part
+    mov ax, bx
+    mul word [ffs_mult]
+    add dx, cx
+.dn2:
+    mov [ffs_last_bonus], ax
+    mov [ffs_last_bonus + 2], dx
+    add [ffs_score], ax
+    adc [ffs_score + 2], dx
+    xor ax, ax
+    mov [ffs_bonus], ax
+    mov [ffs_tilted], ax
+    mov [ffs_tilt_m], ax
+    mov [ffs_mode], ax
+    mov [ffs_mode_t], ax
+    mov word [ffs_kickback], 1
+    mov ax, [ffq + FFQ_BONUS_T] ; the count stays up to be read
+    mov [ffs_timer], ax
+    mov word [ffs_bonus_hold], 1
+    mov al, [ffs_ball]
+    FP_EMIT FFEV_BALL_END, al
+    inc word [ffs_ball]
+    cmp word [ffs_ball], 3
+    jle .dn3
+    mov word [ffs_ball], 3
+    mov word [ffs_state], FFST_OVER
+    FP_EMIT FFEV_OVER
+.dn3:
+    jmp .next
+.done:
+    cmp word [ffs_tilted], 0
+    jne .r
+    mov ax, [ffp_add]           ; score += add x mul (1 or 2)
+    mov dx, [ffp_add + 2]
+    cmp word [ffp_mul], 2
+    jne .sc
+    shl ax, 1
+    rcl dx, 1
+.sc:
+    add [ffs_score], ax
+    adc [ffs_score + 2], dx
+.r:
+    ret

@@ -23707,13 +23707,14 @@ $(BUILD)/wirerena360.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 # builds it). Not on any standard image yet: apps/RETIRED.txt, `local`.
 #> [Applications] flipper :: FLIPPER.O88, Floppy Flipper's spine and its parts, with each part's size (docs/FLIPPER-SPEC.md)
 #> [Applications] flipperdisk :: its own floppies with Event Horizon's table file, flipper{,720,120,360}.img
+#> [Knobs] FFTEST=1 :: Floppy Flipper's TEST engine - a batch of the model's steps from inputs the host writes, each step's snapshot logged for tests/flipper/ffe2.py - a knob build, into a private tree (make BUILD=build/fftest FFTEST=1 build/fftest/flipper360.img)
 .PHONY: flipper flipperdisk
 FF_MODS := ffeng ffvga ffcga ffherc ffload
 FF_BINS := $(addprefix $(BUILD)/,$(addsuffix .bin,$(FF_MODS)))
-FF_TABLESRC := $(wildcard docs/plans/floppy-flipper/art/eh-vga.png docs/plans/floppy-flipper/art/eh-cga.png docs/plans/floppy-flipper/art/eh-herc.png docs/plans/floppy-flipper/ehlayout.py docs/plans/floppy-flipper/ball/ffball.py)
+FF_TABLESRC := $(wildcard docs/plans/floppy-flipper/sim/ffsim.py docs/plans/floppy-flipper/sim/eh.table.json docs/plans/floppy-flipper/sim/eh.table.bin docs/plans/floppy-flipper/sim/fftable.py docs/plans/floppy-flipper/art/eh-vga.png docs/plans/floppy-flipper/art/eh-cga.png docs/plans/floppy-flipper/art/eh-herc.png docs/plans/floppy-flipper/ehlayout.py docs/plans/floppy-flipper/ball/ffball.py)
 flipper: $(BUILD)/flipper.o88
-$(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm apps/flipper/ffabi.inc apps/flipper/ff6845.inc | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -I apps/flipper/ --before "[map symbols $(BUILD)/$*.map]" -o $@ $<
+$(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm apps/flipper/ffabi.inc apps/flipper/ff6845.inc apps/flipper/ffphys.inc apps/flipper/ffrules.inc | $(BUILD)
+	$(NASM) -f bin -w+error $(if $(FFTEST),-DFF_TEST) -I apps/ -I apps/flipper/ --before "[map symbols $(BUILD)/$*.map]" -o $@ $<
 $(BUILD)/flipper.bin: apps/flipper/flipper.asm apps/flipper/ffabi.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88ui.inc apps/os88fsxw.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/flipper/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
 $(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP) $(PKGZBSTAMP)

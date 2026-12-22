@@ -12,7 +12,14 @@ and this text is the defect.
 **E1** is: the package, its parts and the table file; Event Horizon shown and
 scrolled on VGA, CGA and Hercules by the camera; the ball drawn every
 displayed image along a scripted path; palette cycles on VGA; every cost
-measured (section 10). It has no physics, flippers, props, display, rules or
+measured (section 10).
+
+**E2**, as far as it has got (section 12): the model's physics ported line
+for line and proved step for step against it; the table file carries
+everything the physics reads, written from the model's own files; the game
+is played with the real ball and the keys. **Not yet:** the flippers drawn
+as sprites (the table's picture still has them painted at rest, so they
+strike without being seen to move), a status display, props, the display,
 sound.
 
 ## 1. Identity and files
@@ -90,8 +97,9 @@ window takes (probe P3).
 | 4 | load (`ffload.asm`) | `OP_SEG`, lazy | the table's directory walk, the ball's pre-shifted copies, the VGA upload | fetched at a launch, **dropped when loading ends** |
 
 Data segments are claims the spine makes at a launch and frees when the
-bracket ends: the table's head, the table image (CGA one, Hercules two), the
-ball frames (Hercules two), and on VGA a 48KB scratch freed after the upload.
+bracket ends: the table image (CGA one, Hercules two), the ball frames
+(Hercules two), the two collision maps, and on VGA a 48KB scratch for the
+upload.
 
 **Reserved:** a shell part (windowed menus), a rules part from the table
 file, sound.
@@ -158,10 +166,13 @@ The words the spine fills at each launch, after its last claim, and hands to
 the table's head and its chunks are, the framebuffer, the image and ball
 segments, the settings, and the video verbs' offsets (`FFL_*`).
 
-**The table's head lives in the engine's own segment** (a 6,144-byte buffer
+**The table's head lives in the engine's own segment** (a 12,288-byte buffer
 its header names): the spine reads it there, so the engine reads the camera
 record, the pole map and the path through DS, and a launch holds one claim
-fewer - an owner may hold 8 (SPEC.md 50), and a Hercules launch holds 7.
+fewer - an owner may hold 8 (SPEC.md 50), and a Hercules launch holds
+exactly 8: the carve, the video module, two collision maps, two ball
+segments and the picture's two halves. The load module is dropped before
+the picture is claimed for that reason.
 
 ### 5.8 Sizes
 
@@ -184,7 +195,7 @@ source, so they hold none.
 A **head** - header, directory and the small chunks - then each card's large
 chunks, contiguous, each starting on a 1,024-byte boundary and lying in the
 order a launch reads them (the ball, then the art). A launch reads the head
-in one read (it is at most 6,144 bytes) and then only its own card's chunks,
+in one read (it is at most 12,288 bytes) and then only its own card's chunks,
 one `OSAPI_FILE_READ_SEQ` each, so the cursor runs on from one to the next.
 
 ### 6.2 The header (32 bytes)
@@ -210,7 +221,12 @@ destination, decoded down (SPEC.md 20.13.7).
 | 4 | `BALL`: the ball's frames | yes | read |
 | 5 | `POLE`: 2 x 32 x 32 frame numbers | no | read |
 | 6 | `PATH`: the scripted path, a development chunk | no | read |
-| 16-21 | collision map, props, rules script, display scenes, music, lamps | | reserved |
+| 16 | `COLL`: #0 the collision map's level 0 (48,000 bytes, a byte a 2x2 cell); #1 level 1 and then the regions grid (12,000 bytes, a byte a 4x4 cell) | no | read |
+| 17 | `PROPS`: what the physics reads of the table's props (`FFO_*`), then the patches' bytes (the plunger gate, the seven drop targets) | no | read |
+| 22 | `KONST`: the physics constants for the card's step rate (`FFQ_*`) | yes | read |
+| 23 | `TRIG`: SIN (1,024 words), ATAN (1,024 bytes), the 64 normals | no | read |
+| 24 | `FLIP`: a card's flipper pose frames | yes | reserved |
+| 18-21 | rules script, display scenes, music, lamps | | reserved |
 
 ### 6.5 Art
 
@@ -253,6 +269,26 @@ distance / 8 about the axis across the travel. The frame is the pole map's
 byte at (z < 0, (y + 1) x 16, (x + 1) x 16). Above 16 pixels an image the
 frame is a blur frame, by direction and a variant that never repeats; back
 below 13.
+
+### 6.9 The physics's numbers have ONE source
+
+**Nothing the physics or the table needs is typed into assembly.** The
+collision maps, the regions grid, the normals and trig tables, every constant
+of `ffsim.build_constants(rate)` for the card's step rate (140 a second on
+VGA, 120 on CGA, 100 on Hercules), the flippers' geometry, the props'
+places and the region ids come out of `docs/plans/floppy-flipper/sim/` - the
+files the browser build plays - through `tools/fftable.py` into the table
+file at every build. Retuning the model and running `make flipperdisk` is
+the whole of a change.
+
+- `apps/flipper/ffabi.inc` holds only the PLACES: one `FFQ name` a constant,
+  one `FFO name, bytes` a prop. The tool reads those lines and fills each
+  from the model by name.
+- **The build fails** when the model has a constant the engine does not
+  read, when the engine names one the model lacks, when a value does not fit
+  its word, or when an event number, an input bit, a state, a material or
+  the grid's size differs from `ffabi.inc`. A model that gains a RULE the
+  port lacks and no constant is caught by section 12's trace instead.
 
 ## 7. Scrolling
 
@@ -315,11 +351,18 @@ refresh under a ball drawn every other one would shake the ball on the glass.
 
 | key | setting |
 |---|---|
+| Left Shift, Z | the left flipper |
+| Right Shift, slash, M | the right flippers, lower and upper |
+| Space, Down | the plunger: hold to charge, let go |
+| Left, Right, Up | nudge |
 | 1, 2 | the ball at half refresh, or at every refresh |
 | S | fine scroll on or off (CGA and Hercules) |
-| H | the scripted path at half speed |
-| P | the path paused |
+| P | the ball paused |
+| T | the scripted path in place of the game (H: at half speed) |
 | Esc, F | leave |
+
+The map skips E0 prefixes (SPEC.md 9.7.3), so an enhanced keyboard's grey
+arrows read as the keypad's and its fake shifts are not seen at all.
 
 Keys are read once a frame through `OSAPI_KEY_MAP`; a setting changes on a
 key's press.
@@ -425,8 +468,90 @@ Clocks a frame, mean / 95th percentile / worst:
 
 ## 11. Reserved for later milestones
 
-Physics formats (section 3), the collision map, the wheel and the prop
-catalogue's verbs, the palette wheel's lamps and moods, the display, the
-rules script's events and actions, sound, the shell's pages, settings and
-scores in `SYSTEM\APPDATA`, the EGA arm. Each gets its section here before
-its code.
+The flippers' pose frames and their draw, the wheel and the prop catalogue's
+verbs, the palette wheel's lamps and moods, the display, the rules as a
+compiled script (the model's are ported as assembly for now, section 12),
+sound, the shell's pages, settings and scores in `SYSTEM\APPDATA`, the EGA
+arm. Each gets its section here before its code.
+
+## 12. The physics
+
+### 12.1 The model is the specification
+
+`docs/plans/floppy-flipper/sim/ffsim.py` is the specification and
+`apps/flipper/ffphys.inc` its port: one routine a method of `ffsim.Sim`
+under the same name with `ffp_` in front, one variable a field with `ffs_`
+in front, so a diff against the model reads. The rules are
+`apps/flipper/ffrules.inc` (`ffp_rules`), a stand-in for the compiled script:
+they are inside the model's step, write state the physics reads and are in
+the snapshot.
+
+- **Formats** are the model's: positions 32-bit signed 16.8 in square units,
+  velocities signed 8.8 words, angles 1,024ths of a turn, normals 1.14, a
+  product 16 x 16 to 32 signed, scaled down rounded (`r14`, `r16`, `r8`) or
+  toward zero (`shr`).
+- **The flipper's stroke and range are three routines** and nothing else:
+  `ffp_flippers_move`, `ffp_flipper_cap` and `ffp_flipper_power`.
+- **A displayed frame is a whole number of steps** (`FFQ_STEPS`, 4 on every
+  card), never caught up from a clock; with the ball at every refresh an
+  image is half of them. Each image's steps take the keys read at the
+  frame's start.
+
+### 12.2 The proof
+
+`python3 tests/flipper/ffe2.py` plays the model's own autoplayer's games
+through the model and through the guest and requires **every one of 17
+values after every step** to be the same: the model's 16-integer snapshot
+and the step count. A mismatch is a bug in the port; there is no tolerance.
+The guest is the TEST engine (`make FFTEST=1`, into `build/fftest/`), which
+runs batches of steps from input bytes the host writes into it and logs each
+step's snapshot; the shipped engine has none of that.
+
+### 12.3 What is measured
+
+`ffe2.py --cost` times a step by logged breakpoints; `ffe2.py --frames`
+replays a played game through the real frame loop, an input a frame, and
+reports the frame's parts, the retraces missed, the guest's state against
+the model's, and the camera's reversals (two or more inside 12 frames is the
+judder the browser build had).
+
+### 12.4 Measured, 2026-12-22 (MartyPC; VGA figures are floors)
+
+- **The trace:** 30,000 steps on each card - 140 steps a second on VGA, 120
+  on CGA, 100 on Hercules - with every one of the 17 values the same after
+  every step: 90,000 steps, 26 to 30 of the model's 38 kinds of event. An
+  earlier model version matched over 60,000 steps on VGA. Through the real
+  frame loop the guest's state equalled the model's at the end of every
+  replayed script on every card at both ball rates.
+- **A step costs far more than the plan hoped** (it hoped for well under
+  Bonanza's 10k). On the CGA machine, CPU clocks, mean / 95th / worst:
+  free flight 13.5k / 17.1k / 23.0k; a wall, kicker or target met 17.7k /
+  20.6k / 25.4k; a flipper struck 27.1k / 34.0k; the ball held 3.6k. A
+  free-flight step's 13.5k is 2.5k before the ball's step (the three
+  flippers' strokes, the timers, the spinners), 3.5k of forces and the move,
+  2.8k of the three flippers' tests, 3.8k of the moon, the pinch test, the
+  region and its chain of cases, and 0.9k of rules. None of it is a
+  multiply-heavy inner loop; it is many small steps with memory operands.
+- **A frame with the physics in it** (a replayed game, 768 frames; no
+  flipper is drawn yet). The model's steps, clocks a frame mean / worst: VGA
+  53.5k / 110k, CGA 52.1k / 113k, Hercules 58.0k / 107k.
+
+| | VGA, half | VGA, every | CGA, half | CGA, every | Hercules, half | Hercules, every |
+|---|---|---|---|---|---|---|
+| idle, mean | 46.9k | 48.8k | 78.5k | 58.8k | 84.7k | 66.5k |
+| idle, least | 5.4k | 2.6k | 13.9k | 5.1k | 1.2k | 6.0k |
+| frames that missed a retrace, of 768 | 7 | 212 | 1 | 13 | 6 | 50 |
+
+- **So the ball at every refresh does not hold** with the physics as ported,
+  and half refresh misses about one frame in a hundred on VGA and Hercules.
+  The step is the first thing to optimise, and it can be done without
+  changing a result: skip the three flippers' tests when the ball is above
+  all their boxes, keep the cell of the move for the pinch test when nothing
+  moved the ball since, share one row product between the cell and the
+  region, dispatch the region's cases through a table, and take a resting
+  flipper with its key up in one test.
+- **The camera** over those frames: 10 to 14 reversals in 768, never two
+  inside 12 frames, on every card at both rates.
+- **Load** with the collision maps: CGA 8.4 s from Enter to the first frame
+  (4.7 s in 5 reads, 1.2 s unpacking).
+

@@ -476,3 +476,25 @@ the page in a headless browser. **Not tested:** a person playing it.
   windows by more than half.
 - **Five cameras to choose from,** because the owner could not say what was
   wrong with one and should not have to.
+
+### The physics runs in the OS, and it is too slow
+
+**Measured on MartyPC** (`tests/flipper/ffe2.py`): 30,000 steps on each
+card's step rate matched the host model value for value. **Not done:**
+flippers as sprites, a status display, the optimisation pass.
+
+- **The port is exact.** The integer model was translated one routine per
+  method, and the guest's numbers equal the model's after every step. The
+  game can be played in the OS with the real ball.
+- **It costs 13.5k clocks a step in free flight,** against a hope of well
+  under 10k, and there are four steps a frame. Physics alone averages 52-58k
+  of a frame and peaks over 100k.
+- **So the ball cannot be drawn every refresh as things stand,** and half
+  refresh misses on its worst frames. The owner had been wary of exactly
+  this; the plan's estimates for a "point against a map" step were far too
+  kind, because the model grew flippers, a moon, regions and rules around
+  that one lookup.
+- **The cost is spread thin:** no single loop to fix, but many small things
+  done every step whether or not the ball is near them.
+- **The guard between model and engine earned its keep:** it stopped the
+  build three times when the table's constants changed underneath the port.
