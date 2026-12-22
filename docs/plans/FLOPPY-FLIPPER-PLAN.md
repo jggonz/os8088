@@ -1581,6 +1581,22 @@ table loads, and stated in the contract.
 - **Fullscreen attract:** the camera flies over the table with a lamp show and
   the display cycling scores and titles, then a self-playing demo from the
   deterministic physics. Hardware scrolling makes the flyover nearly free.
+- **Attract, as the owner asked for it (2026-12-22):** whenever no game is
+  being played the view scrolls up at the camera's slowest speed, stops for
+  half a second at the top, scrolls down, stops half a second, and repeats.
+  Every lamp group blinks through a quick sequence within itself (the
+  multipliers are one group), as a real machine does. Lamps are palette
+  entries on VGA and nearly free; on CGA and Hercules they are small
+  rectangles, and the patterns are bounded so those cards can pay.
+  `floppy-flipper/sim/ATTRACT.md` is to be the rule, with the patterns as
+  data in the table file. The self-playing demo above is not part of this.
+- **Help (the owner, 2026-12-22):** H opens a set of pages to turn through:
+  one of basic controls, then a walk through every feature and mode of the
+  table. A page is data in the table file - "draw this rectangle of the
+  table at this place", text beside it, and a mark drawn over the art to
+  point at the thing - so the help reuses the plate already in memory and
+  costs a few kilobytes, not a picture per page.
+  `floppy-flipper/sim/HELP.md` is to be the format.
 - **Controls:** both Shift keys as flippers through `OSAPI_KEY_MAP`
   (SPEC.md 9.7.3), with alternatives for keyboards that send fake shifts;
   plunger; nudge left, right and up, with tilt warnings on the display.
