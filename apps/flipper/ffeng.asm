@@ -64,6 +64,7 @@ KS_ALT      equ 38h
 KS_N        equ 31h
 KS_L        equ 26h
 KS_U        equ 16h
+KS_R        equ 13h
 
 ; --- the header (FLIPPER-SPEC 5.3) --------------------------------------------
 ffe_hdr:
@@ -152,6 +153,17 @@ ffe_v_init:
     mov byte [ffe_dpend], 7
     mov [ffe_msg], al
     mov [ffe_clipq], al
+    mov [ffe_clipw], al
+    mov [ffe_csong], al
+    mov [ffe_robj], al
+    mov [ffe_mwl], al
+    mov ax, [bx + FFP_FPS]      ; the status page's turn: the objective for
+    shl ax, 1                   ; four seconds of frames, then two of it
+    shl ax, 1
+    mov [ffe_rot4], ax
+    add ax, [bx + FFP_FPS]
+    add ax, [bx + FFP_FPS]
+    mov [ffe_rot6], ax
     mov si, [ffe_l + FFL_FLIP]  ; the flippers' poses: how many; the sprites
     mov ax, [si + FFJ_NPOSE]
     dec ax
@@ -171,6 +183,7 @@ ffe_v_init:
     mov byte [ffe_oln], 0
     mov byte [ffe_pqn], 0
     mov word [ffe_spi], 0FFFFh
+    mov word [ffe_sci], 0FFFFh
     mov byte [ffe_holes], 0FFh
     push ds                     ; each sprite's class; each lamp's sprite; the
     pop es                      ; props that are not lamps
@@ -210,6 +223,17 @@ ffe_v_init:
     mov [ffe_spi + bx], al
     pop bx
 .cl00:
+    cmp byte [bx + FFJD_KIND], FFJK_SCOOP
+    jne .cl01
+    push bx
+    mov al, [bx + FFJD_C]
+    mov [ffe_scn], al
+    mov bl, [bx + FFJD_A]
+    and bx, 1
+    mov ax, di
+    mov [ffe_sci + bx], al
+    pop bx
+.cl01:
     cmp di, FFJ_NFLIP
     jb .cl3
     cmp byte [bx + FFJD_KIND], FFJK_LAMP
@@ -233,7 +257,7 @@ ffe_v_init:
     add bx, FFJD_SIZE
     add si, FFJF_SIZE
     inc di
-    jmp short .cls
+    jmp .cls
 .clsd:
     ; [ffe_evc]: what an event's code can reach - 1 a prop it strikes, 2 a
     ; lamp it flashes (ffe_sfxev walks those lists only for such a code)
@@ -488,6 +512,10 @@ ffe_v_frame:
     jmp .field
 .done:
     inc word [ffe_frames]
+    test byte [ffe_set], FFS_PATH
+    jnz .nomw
+    call ffe_muswant            ; (the song the state wants: FLIPPER-SPEC 28)
+.nomw:
 %ifdef FF_TEST
     cmp byte [ffe_tgo], 3       ; a replay: the view's line logged an image,
     jne .nolog                  ; and the host stopped for more script
@@ -626,6 +654,27 @@ ffe_props:
     xor byte [ffe_bk], 1
     mov byte [ffe_btog], 1
 .nb:
+    ; THE SCOOPS (FLIPPER-SPEC 32): a ball being fed - over an orbit's foot
+    ; and going down, the test the model's own damper makes there - springs
+    ; that side's for its frames, counted as a struck prop's are (below). No
+    ; event exists for it and none is needed (the record). About 120 clocks
+    mov al, [ffs_reg]
+    xor bx, bx
+    cmp al, [ffo + FFO_R_FOOT_L]
+    je .sc
+    inc bx
+    cmp al, [ffo + FFO_R_FOOT_R]
+    jne .nsc
+.sc:
+    cmp word [ffs_vy], 0
+    jle .nsc
+    mov bl, [ffe_sci + bx]
+    cmp bl, 0FFh                ; (a card that shows none: the VGA)
+    je .nsc
+    mov al, [ffe_scn]
+    mov [ffe_pt + bx], al
+    mov byte [ffe_pact], 1
+.nsc:
     ; THE QUIET WALK: a hash of the state words a pose reads. While it
     ; stands, only what runs on a clock is looked at: the wanted shot's
     ; lamps when the blink turns, a struck prop counting its frames, a
@@ -862,7 +911,16 @@ ffe_props:
     jb .have
     inc ax
     jmp short .have
-.k5:                            ; (FFJK_HOLE) blinking for a lock; else open
+.k5:
+    cmp cl, FFJK_SCOOP          ; a scoop: sprung while it counts
+    je .ev
+    cmp cl, FFJK_MOOD           ; the mood: while its mode runs
+    jne .k6
+    cmp bx, [ffs_mode]
+    jne .have
+    inc ax
+    jmp short .have
+.k6:                            ; (FFJK_HOLE) blinking for a lock; else open
     cmp word [ffs_lock_lit], 0  ; while the hole is lit (the record's rule)
     je .h1
     mov al, [ffe_bk]
@@ -1222,8 +1280,8 @@ ffe_lamps:
     sbb al, al
     and al, 1
     stosb
-    xor al, al                  ; 43: the jackpot
-    stosb
+    mov al, [ffe_flon + 43]     ; 43: the jackpot, lit for a while after one
+    stosb                       ; (FFJ_FL's fifth row: the engine's own)
     ; THE WANTED SHOT
     call ffe_objective          ; AL = FFOB_*
     mov ah, [ffe_bk]
@@ -1303,9 +1361,9 @@ ffe_lamps:
 ffe_tfl:    dw 0, 0             ; presses of the left flipper, of the right
 ffe_tprev:  db 0, 0
 %endif
-ffe_ptext:  db '  PAUSED  ', 'P RESUMES '
-%if $ - ffe_ptext != 2 * FFW_LINE
- %error "the pause's text is two lines of FFW_LINE"
+ffe_ptext:  db '     PAUSED     ', '   P RESUMES    '
+%if $ - ffe_ptext != 2 * FFW_COLS
+ %error "the pause's text is two lines of FFW_COLS"
 %endif
 ffe_wantm:  db 0, 4, 0, 6, 10
 ffe_wantl:  db 19, 17, 18, 0FFh, 43, 0FFh, 3, 4, 5, 0FFh, 13, 14, 15, 16, 0FFh
@@ -1649,10 +1707,12 @@ ffe_wcalib:
 ;            nearly all of itself and a busy frame gives it nothing
 ; Clobbers everything but DS
 ; =============================================================================
-FFE_DLINEC  equ 3200            ; PIT counts a line's five pairs may take
+FFE_DLINEC  equ 3200            ; PIT counts a line may take (the score's five
+                                ; pairs at 2.5k clocks; a line of words is
+                                ; sixteen characters at 0.33k)
 ffe_display:
-    ; --- the clip -------------------------------------------------------------
-    mov cl, 1                   ; CL = a clip may run
+    ; --- the clip, and the camera that frames it (FLIPPER-SPEC 30) -------------
+    mov cl, 1                   ; CL = a clip may run: no ball moves
     cmp word [ffs_state], FFST_PLAY
     jne .c0
     mov al, [ffs_reg]
@@ -1669,19 +1729,47 @@ ffe_display:
     mov byte [ffe_clipq], 0FFh
     or cl, cl
     jz .c1
-    xor ah, ah
-    push cx
-    FFE_VCALL FFV_DCLIP
-    pop cx
-    mov byte [ffe_clipon], 1
+    mov [ffe_clipw], al         ; IT WAITS FOR THE CAMERA, which from the next
+    cmp word [ffs_state], FFST_WORM ; image frames the display nearer the ball
+    je .c1                      ; (ffe_camera) - but for a wormhole's transit,
+    mov byte [ffe_cliptg], 1    ; 0.7 s: that one starts now, on whichever
+    jmp short .text             ; display the view has
 .c1:
+    mov al, [ffe_clipw]
+    cmp al, 0FFh
+    jne .c2
+    cmp word [ffe_clipon], 0    ; (and ffe_cliptg: nothing waits or plays)
+    je .text
+.c2:
+    or cl, cl
+    jnz .c3
+    mov byte [ffe_clipw], 0FFh  ; A BALL MOVES: no clip, and the camera is the
+    mov byte [ffe_cliptg], 0    ; ball's again
     cmp byte [ffe_clipon], 0
     je .text
-    or cl, cl
-    jnz .text
     mov byte [ffe_clipon], 0
     mov al, 0FFh
     FFE_VCALL FFV_DCLIP
+    jmp short .text
+.c3:
+    cmp al, 0FFh
+    je .c4
+    cmp byte [ffe_cliptg], 0
+    je .cs
+    mov dx, [ffe_cam]           ; (waiting: until the camera rests on the
+    cmp dx, [ffe_goal]          ; framing its rules chose for the display)
+    jne .text
+.cs:
+    mov byte [ffe_clipw], 0FFh
+    xor ah, ah
+    FFE_VCALL FFV_DCLIP
+    mov byte [ffe_clipon], 1
+    mov byte [ffe_dplay], 1
+    jmp short .text
+.c4:
+    cmp byte [ffe_dplay], 0     ; playing: when the module says it has ended
+    jne .text                   ; (FFV_DSHOW's answer), the camera goes back to
+    mov word [ffe_clipon], 0    ; where the ball will next appear
 .text:
     ; --- what the frame has left (PIT counts) ---------------------------------
     call ffe_clk
@@ -1709,40 +1797,78 @@ ffe_display:
     xor dx, dx
 .left:
     mov [ffe_dleft], dx
-    ; --- the text: which lines are not what the display holds -----------------
+    cmp byte [ffe_long], 0      ; (a long image: what the display says waits an
+    je .txt                     ; image, as the pole and the props' walk do -
+    jmp .show                   ; FLIPPER-SPEC 24; its rows still go)
+.txt:
+    ; --- the text (FLIPPER-SPEC 29): what is not what the display holds -------
     mov ax, [ffs_score]
     mov dx, [ffs_score + 2]
     cmp ax, [ffe_dscore]
     jne .sc
     cmp dx, [ffe_dscore + 2]
-    je .l12
+    je .l11
 .sc:
     or byte [ffe_dpend], 1
+.l11:
+    call ffe_msecs              ; AX = a mode's seconds left
+    mov [ffe_dsecs], ax
+    mov dx, ax                  ; ...and its clock: three dots a second
+    shl ax, 1
+    add ax, dx
+    cmp ax, FFW_BAR
+    jbe .br
+    mov ax, FFW_BAR
+.br:
+    cmp ax, [ffe_dbar]
+    je .l12
+    mov [ffe_dbar], ax
+    or byte [ffe_dpend], 8
 .l12:
     test byte [ffe_set], FFS_STILL ; paused: the display says so (and a
     jz .l13                     ; message's seconds do not run)
     mov ax, 0200h
-    xor dx, dx
     jmp short .sig
 .l13:
     cmp word [ffe_msgt], 0
     je .obj
     dec word [ffe_msgt]
-    jnz .msg
-    mov byte [ffe_msg], 0FFh
-.obj:
-    call ffe_objective          ; AL = FFOB_*, DX = what it shows in figures
-    xor ah, ah
-    jmp short .sig
-.msg:
+    jz .obj0
     mov al, [ffe_msg]
     mov ah, 1
-    xor dx, dx
-    test byte [ffe_msgfl], FFWF_BALL
-    jz .sig
-    mov dx, [ffs_ball]
+    jmp short .sig
+.obj0:
+    mov byte [ffe_msg], 0FFh
+    mov word [ffe_rot], 0       ; (after a message: the objective first)
+.obj:
+    call ffe_objective          ; AL = FFOB_*
+    xor ah, ah
+    cmp al, [ffe_robj]          ; THE STATUS PAGE TAKES TURNS WITH IT: the
+    je .rt                      ; objective for four seconds, then the ball,
+    mov [ffe_robj], al          ; the locks and the best score for two (the
+    mov word [ffe_rot], 0       ; page's scanner line). A new objective starts
+.rt:                            ; the turn again
+    inc word [ffe_rot]
+    mov dx, [ffe_rot]
+    cmp dx, [ffe_rot4]
+    jb .sig
+    mov al, FFOB_STAT
+    cmp dx, [ffe_rot6]
+    jb .sig
+    mov word [ffe_rot], 0
 .sig:
-    cmp ax, [ffe_dsig]          ; (which text, and its figures)
+    mov dl, [ffe_dsecs]         ; AX = which text; DX = its figures as one word
+    mov dh, [ffs_ball]          ; (a change in any changes it)
+    shl dh, 1
+    shl dh, 1
+    add dh, [ffs_locks]
+    shl dh, 1
+    shl dh, 1
+    shl dh, 1
+    add dh, [ffs_mult]
+    add dx, [ffs_last_bonus]
+    add dx, [ffe_hi]
+    cmp ax, [ffe_dsig]
     jne .new
     cmp dx, [ffe_dsig + 2]
     je .draw
@@ -1751,96 +1877,86 @@ ffe_display:
     mov [ffe_dsig + 2], dx
     or byte [ffe_dpend], 6
 .draw:
-    ; --- ONE line a frame, and only in a frame with room for it: a line is
-    ; up to five pairs of characters at 2.5k clocks a pair (P6), which nothing
-    ; else here bounds
+    ; --- ONE of them a frame, and only in a frame with room for it -------------
     mov al, [ffe_dpend]
     or al, al
-    jz .show
+    jnz .d0
+.dno:
+    jmp .show
+.d0:
     cmp word [ffe_dleft], FFE_DLINEC
-    jb .show
+    jb .dno
     sub word [ffe_dleft], FFE_DLINEC
     test al, 1
     jz .d1
-    and byte [ffe_dpend], ~1
+    and byte [ffe_dpend], ~1    ; the score, centred in its ten
     mov ax, [ffs_score]
     mov dx, [ffs_score + 2]
     mov [ffe_dscore], ax
     mov [ffe_dscore + 2], dx
-    call ffe_fmt
-    xor al, al
-    mov ah, 3
+    call ffe_fmt                ; SI = its figures, CX = how many
+    push ds
+    pop es
+    mov di, ffe_dline
+    mov bx, FFW_LINE
+    cmp cx, bx
+    jbe .f1
+    add si, cx                  ; (over 9,999,999: its last ten)
+    sub si, bx
+    mov cx, bx
+.f1:
+    sub bx, cx
+    mov dx, bx
+    shr dx, 1                   ; DX = blanks before, BX - DX after
+    sub bx, dx
+    xchg cx, dx
+    mov al, ' '
+    rep stosb
+    mov cx, dx
+    rep movsb
+    mov cx, bx
+    rep stosb
+    mov ax, 0300h
     call ffe_dsend
-    jmp .show
+    jmp short .show
 .d1:
-    mov si, [ffe_l + FFL_TEXT]  ; SI = the text's two lines: the objectives or
-    mov bx, [si + FFW_OBJ]      ; the messages, by the signature's high byte
+    test al, 6
+    jz .d3
+    mov si, [ffe_l + FFL_TEXT]  ; SI = the text's two lines: an objective's or
+    mov bx, [si + FFW_OBJ]      ; a message's, by the signature's high byte
     cmp byte [ffe_dsig + 1], 0
     je .d1a
     mov bx, [si + FFW_MSG]
 .d1a:
     add si, bx
     mov al, [ffe_dsig]
-    mov bl, 2 * FFW_LINE
+    mov bl, 2 * FFW_COLS
     mul bl
     add si, ax
     cmp byte [ffe_dsig + 1], 2  ; (the pause's two lines are ours)
     jne .d1b
     mov si, ffe_ptext
 .d1b:
-    push ds
-    pop es
-    mov di, ffe_dline
+    mov ax, 0301h               ; the first line, bright...
     test byte [ffe_dpend], 2
-    jz .d2
-    and byte [ffe_dpend], ~2
-    mov cx, FFW_LINE / 2        ; the first line
-    rep movsw
-    mov ax, [ffe_dsig]
-    or ah, ah
-    jnz .a1
-    cmp al, FFOB_MODE           ; a mode's objective ends in its seconds
-    jb .a1
-    cmp al, FFOB_LOCK
-    jae .a1
-    mov ax, [ffe_dsig + 2]
-    mov bl, 10
-    div bl                      ; AL = tens, AH = units
-    add ax, '00'
-    cmp al, '0'
-    jne .a0
-    mov al, ' '
-.a0:
-    mov [ffe_dline + 8], ax
-.a1:
-    mov al, 1
-    mov ah, 3
+    jnz .d2
+    add si, FFW_COLS
+    mov ax, 0202h               ; ...the second
+.d2:
+    mov bl, al
+    shl bl, 1
+    not bl
+    and [ffe_dpend], bl
+    push ax
+    call ffe_dcomp
+    pop ax
     call ffe_dsend
     jmp short .show
-.d2:
-    and byte [ffe_dpend], ~4
-    add si, FFW_LINE            ; the second
-    mov cx, FFW_LINE / 2
-    rep movsw
-    mov ax, [ffe_dsig]
-    or ah, ah
-    jnz .b1
-    cmp al, FFOB_BONUS          ; the bonus, in figures
-    jne .b2
-    mov ax, [ffs_last_bonus]
-    mov dx, [ffs_last_bonus + 2]
-    call ffe_fmt
-    jmp short .b2
-.b1:
-    test byte [ffe_msgfl], FFWF_BALL
-    jz .b2
-    mov al, [ffe_dsig + 2]      ; "BALL n"
-    add al, '0'
-    mov [ffe_dline + 5], al
-.b2:
-    mov al, 2
-    mov ah, 2
-    call ffe_dsend
+.d3:
+    and byte [ffe_dpend], ~8    ; the mode's clock
+    mov cx, [ffe_dbar]
+    mov al, 3
+    FFE_VCALL FFV_DTEXT
 .show:
     ; --- the rest is fd_write's: counts of 4 clocks -> units of 256 -----------
     mov ax, [ffe_dleft]
@@ -1852,6 +1968,7 @@ ffe_display:
 .s1:
     mov [ffe_dbud], ax
     FFE_VCALL FFV_DSHOW
+    mov [ffe_dplay], al
     ret
 
 ; ffe_dsend - AL = the display's line, AH = its shade: [ffe_dline] to it
@@ -1862,11 +1979,108 @@ ffe_dsend:
     FFE_VCALL FFV_DTEXT
     ret
 
-; ffe_objective - WHAT TO SHOOT (sim/RULES.md; sim/ffui.js G.objective): the
-; first row that applies. -> AL = FFOB_*, DX = the figures it shows (a mode's
-; seconds left, the bonus's low word) or 0. Clobbers AX, BX, CX
-ffe_objective:
+; -----------------------------------------------------------------------------
+; ffe_dcomp - a line of words as the table has it - SI, FFW_COLS bytes - into
+; [ffe_dline] with its FIGURES filled in: a byte of 80h up is one (ffabi.inc's
+; FFWC_*): the ball's number, the locks, the multiplier, a mode's seconds, or
+; a number in figures that runs to the line's end. Clobbers AX, BX, CX, DX,
+; SI, DI, ES
+; -----------------------------------------------------------------------------
+ffe_dcomp:
+    push ds
+    pop es
+    mov di, ffe_dline
+    mov cx, FFW_COLS
+.c:
+    lodsb
+    or al, al
+    js .f
+.p:
+    stosb
+    loop .c
+    ret
+.f:
+    cmp al, FFWC_NUM
+    jae .num
+    mov ah, al                  ; AH = which
+    mov al, [ffs_ball]
+    cmp ah, FFWC_BALL
+    je .dg
+    dec al
+    cmp ah, FFWC_BALL1
+    je .dg
+    mov al, [ffs_locks]
+    cmp ah, FFWC_LOCKS
+    je .dg
+    mov al, [ffs_mult]
+    cmp ah, FFWC_MULT
+    je .dg
+    mov bl, ah                  ; a mode's seconds: tens (blank for none), units
+    mov al, [ffe_dsecs]
+    xor ah, ah
+    mov bh, 10
+    div bh
+    cmp bl, FFWC_SEC1
+    jne .t10
+    mov al, ah
+    jmp short .dg
+.t10:
+    or al, al
+    jnz .dg
+    mov al, ' ' - '0'
+.dg:
+    add al, '0'
+    jmp short .p
+.num:
+    push cx                     ; (the room: this place to the line's end)
+    push di
+    cmp al, FFWC_HIGH
+    mov ax, [ffs_last_bonus]
+    mov dx, [ffs_last_bonus + 2]
+    jb .n1
+    mov ax, [ffe_hi]
+    mov dx, [ffe_hi + 2]
+    je .n1
+    mov ax, [ffs_score]
+    mov dx, [ffs_score + 2]
+.n1:
+    call ffe_fmt                ; SI = its figures, CX = how many
+    pop di
+    pop bx
+    cmp cx, bx
+    jbe .n2
+    mov cx, bx
+.n2:
+    sub bx, cx
+    rep movsb
+    mov cx, bx
+    mov al, ' '
+    rep stosb
+    ret
+
+; ffe_msecs - AX = the seconds a running mode has left, rounded up (0: no
+; mode runs). The rules' clocks are OWED steps (ffrules.inc). Clobbers CX, DX
+ffe_msecs:
+    xor ax, ax
+    cmp [ffs_mode], ax
+    je .r
+    mov cx, [ffp_tdue0]
+    sub cx, [ffp_tleft]
+    mov ax, [ffs_mode_t]
+    sub ax, cx
+    jae .s1
+    xor ax, ax
+.s1:
+    add ax, [ffe_rate]
+    dec ax
     xor dx, dx
+    div word [ffe_rate]
+.r:
+    ret
+
+; ffe_objective - WHAT TO SHOOT (sim/RULES.md; sim/ffui.js G.objective): the
+; first row that applies. -> AL = FFOB_*. Clobbers AX, BX, CX
+ffe_objective:
     mov bx, [ffs_state]
     mov al, FFOB_OVER
     cmp bx, FFST_OVER
@@ -1875,7 +2089,6 @@ ffe_objective:
     je .o1
     cmp bx, FFST_DRAINED
     jne .o1
-    mov dx, [ffs_last_bonus]
     mov al, FFOB_BONUS
     ret
 .o1:
@@ -1891,23 +2104,9 @@ ffe_objective:
     cmp word [ffs_gate], 0
     jne .r
 .o2:
-    mov cx, [ffp_tdue0]         ; CX = steps the rules' clocks are owed
-    sub cx, [ffp_tleft]         ; (ffrules.inc: they are not counted a step)
     mov ax, [ffs_mode]
     or ax, ax
     jz .o3
-    push ax
-    mov ax, [ffs_mode_t]
-    sub ax, cx
-    jae .s1
-    xor ax, ax
-.s1:
-    add ax, [ffe_rate]          ; seconds, rounded up
-    dec ax
-    xor dx, dx
-    div word [ffe_rate]
-    mov dx, ax
-    pop ax
     add al, FFOB_MODE - 1
     ret
 .o3:
@@ -1920,18 +2119,18 @@ ffe_objective:
     mov al, FFOB_RAMP
     cmp bx, FFST_PLAY
     jne .r
+    mov cx, [ffp_tdue0]         ; (the rules' clocks are owed steps)
+    sub cx, [ffp_tleft]
     cmp [ffs_skill_t], cx
     jbe .r
     mov al, FFOB_SKILL
 .r:
     ret
 
-; ffe_fmt - DX:AX in figures with commas, centred in [ffe_dline]. Clobbers
-; AX, BX, CX, DX, SI, DI, ES
+; ffe_fmt - DX:AX in figures with commas, at the end of [ffe_num]: SI = the
+; first, CX = how many (13 at most). Clobbers AX, BX, DX, DI
 ffe_fmt:
-    push ds
-    pop es
-    mov di, ffe_dline + FFW_LINE - 1
+    mov di, ffe_num + 13
     mov bx, 10
     xor cx, cx                  ; CL = digits since a comma, CH = characters
 .d:
@@ -1949,9 +2148,7 @@ ffe_fmt:
     mov dx, si
     mov si, ax
     or si, dx
-    jz .pad
-    cmp ch, FFW_LINE
-    jae .done
+    jz .done
     inc cl
     cmp cl, 3
     jb .d
@@ -1959,28 +2156,11 @@ ffe_fmt:
     mov byte [di], ','
     dec di
     inc ch
-    cmp ch, FFW_LINE
-    jb .d
-    jmp short .done
-.pad:
-    mov si, di                  ; CH characters at the line's end: moved to
-    inc si                      ; its middle, blanks either side
-    mov al, FFW_LINE
-    sub al, ch
-    shr al, 1
-    xor ah, ah                  ; AX = blanks before
-    mov bl, ch
-    xor bh, bh                  ; BX = the characters
-    mov di, ffe_dline
-    mov cx, ax
-    mov al, ' '
-    rep stosb
-    mov cx, bx
-    rep movsb
-    mov cx, ffe_dline + FFW_LINE
-    sub cx, di
-    rep stosb
+    jmp short .d
 .done:
+    lea si, [di + 1]
+    mov cl, ch
+    xor ch, ch
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2332,11 +2512,25 @@ ffe_keys:
     FFE_KEY KS_N, 1
     FFE_KEY KS_U, 2
     FFE_KEY KS_L, 4
+    FFE_KEY KS_R, 8
+    FFE_KEY KS_ENTER, 8
     mov al, ah
     xchg ah, [ffe_kprev2]
     not ah
     and al, ah
     jz .r
+    test al, 8                  ; R (the page's key) or Enter, the game over: A
+    jz .k8                      ; NEW GAME. Nothing is loaded again: the model
+    cmp word [ffs_state], FFST_OVER ; is reset where it stands, and the spine
+    jne .k8n                    ; starts the table's song from its top
+    call ffe_newgame
+    mov byte [ffe_mwl], 0FFh
+    mov al, FFX_NEW
+    ret
+.k8n:
+    and al, ~8
+    jz .r
+.k8:
     test al, 4
     jz .snd
     mov al, 0FEh                ; L: the display's lines (every one, every
@@ -2344,10 +2538,147 @@ ffe_keys:
     xor al, al
     ret
 .snd:
-    test al, 1
+    mov byte [ffe_mwl], 0FFh    ; (the spine starts the music afresh: the song
+    test al, 1                  ; wanted is said again)
     mov al, FFX_SND
     jnz .r
     mov al, FFX_MUS
+.r:
+    ret
+
+; ffe_newgame - the model as a launch leaves it (Sim.reset: ball 1 is served
+; on its first step), and what the engine keeps about the game that is over
+; forgotten. Clobbers AX, CX, DI, ES
+ffe_newgame:
+    call ffp_reset
+    mov byte [ffe_csong], 0FFh
+    mov byte [ffe_msg], 0FFh
+    mov word [ffe_msgt], 0
+    mov byte [ffe_pdirty], 1
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_muswant - THE SONG THE GAME'S STATE WANTS (FLIPPER-SPEC 28), into the
+; frame's answer (FFE_FRAME's SI, high). Events alone lost it: a ball locked
+; in the middle of a mode was served again and "a ball served goes back to
+; the table's song" ended the mode's music with the mode still running; a
+; drain ends a mode with no FFEV_MODE_END; and the Singularity's song was cut
+; to and cut away from inside its own sting. So, once a frame, by state:
+;   the game over            the attract loop (FFU_ATTR)
+;   an event's own song      for FFU_SINGT seconds of the model's clock from
+;                            the event (FFU_EVM: the Singularity's), unless
+;                            the ball is lost first
+;   a mode running           the mode's (FFU_MODE0 + the mode - 1)
+;   otherwise                the table's (FFU_PLAY)
+; and the frame hands it on when it is not what it last handed ([ffe_mwl],
+; forgotten when the spine starts the music afresh: N, U, a new game). The
+; best score of the sitting is kept here too, where the state is looked at.
+; About 220 clocks a frame. Clobbers AX, BX, DX
+; -----------------------------------------------------------------------------
+ffe_muswant:
+    mov bx, [ffe_l + FFL_MUS]
+    cmp word [ffs_state], FFST_OVER
+    jne .live
+    mov ax, [ffs_score]
+    mov dx, [ffs_score + 2]
+    cmp dx, [ffe_hi + 2]
+    jb .at
+    ja .hi
+    cmp ax, [ffe_hi]
+    jbe .at
+.hi:
+    mov [ffe_hi], ax
+    mov [ffe_hi + 2], dx
+.at:
+    mov al, [bx + FFU_ATTR]
+    jmp short .set
+.live:
+    mov al, [ffe_csong]
+    cmp al, 0FFh
+    je .mode
+    cmp word [ffs_state], FFST_DRAINED
+    je .cend
+    mov dx, [ffe_cend]
+    sub dx, [ffs_t]
+    jg .set
+.cend:
+    mov byte [ffe_csong], 0FFh
+.mode:
+    mov al, [bx + FFU_PLAY]
+    mov dx, [ffs_mode]
+    or dx, dx
+    jz .set
+    mov al, [bx + FFU_MODE0]
+    add al, dl
+    dec al
+.set:
+    cmp al, [ffe_mwl]           ; (said only when it CHANGES: the spine's part
+    je .r                       ; is then nothing in a frame of play)
+    mov [ffe_mwl], al
+    mov [ffe_mus + 1], al
+.r:
+    ret
+
+; ffe_ownfx - one of THE ENGINE'S OWN effects (FFC_SFX's FFSO_* pairs: sfx.map's
+; rows with no event number) asked of the frame, by the frame's rule: the
+; highest priority, the later of two equal. BX = 2 x FFSO_*. Clobbers BX, DX
+ffe_ownfx:
+    add bx, [ffe_l + FFL_SFX]
+    mov dx, [bx + 2 * (FFEV_LAST + 1)]
+    cmp dl, 0FFh
+    je .r
+    cmp dh, [ffe_sfx + 1]
+    jb .r
+    mov [ffe_sfx], dx
+.r:
+    ret
+
+; ffe_flipfx - THE FLIPPERS' THUNK IS THE KEY (sfx.map: the model's FFEV_FLIP is
+; the ball struck - many a second in a cradle - and is silent). AL = the
+; frame's input, AH = the bits that changed since the last image's: a key down
+; is its side's thunk - and the top lanes' turn, when a lane is lit to turn -
+; and a key up the flipper's fall. A tilted table's flippers are dead, and so
+; is a game that is over. Clobbers AH, BX, DX
+ffe_flipfx:
+    cmp word [ffs_tilted], 0
+    jne .r
+    cmp word [ffs_state], FFST_OVER
+    je .r
+    and ah, al                  ; AH = went down
+    mov bx, 2 * FFSO_FLIPDN
+    test ah, FFI_LEFT | FFI_RIGHT
+    jz .fx
+    mov bx, 2 * FFSO_FLIPL
+    test ah, FFI_LEFT
+    jnz .dn
+    mov bx, 2 * FFSO_FLIPR
+.dn:
+    call ffe_ownfx
+    cmp byte [ffs_lanes], 0
+    je .r
+    mov bx, 2 * FFSO_LANECHG
+.fx:
+    jmp ffe_ownfx
+.r:
+    ret
+
+; ffe_warn - a nudge was taken (FFEV_NUDGE): when one more would tilt - the
+; rules' meter is within TILT_ADD of TILT_MAX - and this one did not, the
+; warning: its effect and its words (the engine's own). Clobbers BX, DX
+ffe_warn:
+    cmp word [ffs_tilted], 0
+    jne .r
+    mov dx, [ffs_tilt_m]
+    add dx, [ffq + FFQ_TILT_ADD]
+    cmp dx, [ffq + FFQ_TILT_MAX]
+    jle .r
+    mov bx, 2 * FFSO_TILTWARN
+    call ffe_ownfx
+    mov bx, [ffe_l + FFL_TEXT]
+    mov dl, [bx + FFW_WARN]
+    mov [ffe_msg], dl
+    mov dx, [ffe_msgf]
+    mov [ffe_msgt], dx
 .r:
     ret
 
@@ -2362,76 +2693,93 @@ ffe_keys:
 ffe_sfxev:
     xor si, si
 .e:
-    mov bl, [ffs_ev + si + 1]   ; the code
-    cmp bl, FFEV_LAST
-    ja .n
+    mov ax, [ffs_ev + si]       ; AH = the code, AL = its argument
+    cmp ah, FFEV_LAST
+    jbe .e0
+    jmp .n3
+.e0:
+    mov bl, ah
     xor bh, bh
     shl bx, 1
     add bx, [ffe_l + FFL_SFX]
-    mov ax, [bx]                ; AL = the effect, AH = its priority
-    cmp al, 0FFh
+    mov dx, [bx]                ; DL = the effect, DH = its priority
+    cmp ah, FFEV_EJECT          ; (a wormhole's eject - argument 1 or 2 - has
+    jne .e1                     ; an effect of its own: sfx.map's WORMHOLE_OUT)
+    or al, al
+    jz .e1
+    mov bx, [ffe_l + FFL_SFX]
+    mov dx, [bx + 2 * (FFEV_LAST + 1) + 2 * FFSO_WORMOUT]
+.e1:
+    cmp dl, 0FFh
     je .n
-    cmp ah, [ffe_sfx + 1]
+    cmp dh, [ffe_sfx + 1]
     jb .n
-    mov [ffe_sfx], ax
+    mov [ffe_sfx], dx
 .n:
-    mov bl, [ffs_ev + si + 1]   ; ...and what the display says of it
-    cmp bl, FFEV_LAST       ; (FFC_SCENES: a message, a clip)
-    ja .n2
-    xor bh, bh
-    mov ax, bx
+    mov bl, ah                  ; ...what the display says of it (FFC_SCENES:
+    xor bh, bh                  ; a message, a clip)
+    mov di, bx
     shl bx, 1
-    add bx, ax
+    add bx, di
     mov di, [ffe_l + FFL_TEXT]
     add bx, [di + FFW_EV]
     add bx, di
-    mov ax, [bx]                ; AL = the message, AH = FFWF_*
-    cmp al, 0FFh
-    je .nm
-    test ah, FFWF_ARG
+    mov dx, [bx]                ; DL = the message, DH = FFWF_*
+    test dh, FFWF_ARG1
+    jz .m0
+    cmp al, 1
+    jne .n2
+.m0:
+    cmp dl, 0FEh
+    jb .mm
+    jne .nm                     ; (0FFh: it has no words)
+    mov word [ffe_msgt], 1      ; 0FEh: the message showing comes down (a
+    jmp short .nm               ; ball's end: the page empties its queue)
+.mm:
+    test dh, FFWF_ARG
     jz .m1
-    add al, [ffs_ev + si]
+    add dl, al
 .m1:
-    mov [ffe_msg], ax           ; (and [ffe_msgfl])
-    mov ax, [ffe_msgf]
-    mov [ffe_msgt], ax
+    mov [ffe_msg], dl
+    mov dx, [ffe_msgf]
+    mov [ffe_msgt], dx
 .nm:
-    mov al, [bx + 2]
-    cmp al, 0FFh
+    mov dl, [bx + 2]
+    cmp dl, 0FFh
     je .n2
-    mov [ffe_clipq], al
+    mov [ffe_clipq], dl
 .n2:
-    mov ax, [ffs_ev + si]       ; ...what the music does (FFC_MUSIC): a song
-    mov bl, ah                  ; once, a song to cut to; the frame keeps the
-    xor bh, bh                  ; last of each
-    shl bx, 1
-    mov di, [ffe_l + FFL_MUS]
-    add bx, [di + FFU_EVM]
-    mov cx, [bx + di]           ; CL = the sting, CH = the cut
+    mov bl, ah                  ; ...what the music does (FFC_MUSIC): a song
+    xor bh, bh                  ; ONCE over whatever plays - the frame keeps
+    shl bx, 1                   ; the last - and, for an event with a song of
+    mov di, [ffe_l + FFL_MUS]   ; its own (the Singularity), that song wanted
+    add bx, [di + FFU_EVM]      ; for one pass of it (ffe_muswant)
+    mov cx, [bx + di]           ; CL = the sting, CH = the song
     cmp cl, FFUC_NONE
     je .u1
     mov [ffe_mus], cl
 .u1:
-    cmp ch, FFUC_NONE
-    je .u3
     cmp ch, FFUC_MODE
-    jne .u2
-    mov ch, [di + FFU_MODE0]    ; (the mode's own: modes are 1 up)
-    add ch, al
-    dec ch
+    jae .u2
+    mov [ffe_csong], ch
+    push ax
+    mov ax, [di + FFU_SINGT]
+    mul word [ffe_rate]
+    add ax, [ffs_t]
+    mov [ffe_cend], ax
+    pop ax
 .u2:
-    mov [ffe_mus + 1], ch
+    cmp ah, FFEV_NUDGE          ; ...a nudge that leaves one more before the
+    jne .u3                     ; tilt: the warning
+    call ffe_warn
 .u3:
-    mov ax, [ffs_ev + si]       ; ...and the props it strikes (FFJ_DRV): AH =
-    cmp ah, FFEV_LAST           ; the code, AL = its argument. WHAT A CODE CAN
-    ja .u4                      ; REACH is [ffe_evc] (FFE_INIT's walk of the
-    mov bl, ah                  ; same records): a code no prop is struck by
-    xor bh, bh                  ; and no lamp flashes for walks neither list -
-    mov cl, [ffe_evc + bx]      ; a flipper's strike is four events an image,
-    test cl, 1                  ; and each walked sixty props (FLIPPER-SPEC 24)
-    jnz .u4
-    test cl, 2
-    jnz .fl
+    mov bl, ah                  ; ...and the props it strikes (FFJ_DRV). WHAT
+    xor bh, bh                  ; A CODE CAN REACH is [ffe_evc] (FFE_INIT's
+    mov cl, [ffe_evc + bx]      ; walk of the same records): a code no prop is
+    test cl, 1                  ; struck by and no lamp flashes for walks
+    jnz .u4                     ; neither list - a flipper's strike is four
+    test cl, 2                  ; events an image, and each walked sixty props
+    jnz .fl                     ; (FLIPPER-SPEC 24)
     jmp .n3
 .u4:
     mov bx, [ffe_drv]
@@ -2473,7 +2821,11 @@ ffe_sfxev:
     mov dx, [bx + 2]
     add dx, [ffs_t]
     mov bl, [bx + 1]
+    test bl, 80h                ; (bit 7: that lamp, whatever the argument)
+    jnz .fa
     add bl, al
+.fa:
+    and bl, 7Fh
     xor bh, bh
     cmp bl, FFJ_NLAMP
     jae .fo
@@ -2865,7 +3217,19 @@ ffe_play:
     inc word [ffe_tfl + 2]
 .tk2:
 %endif
-    mov [ffe_in], al
+    mov ah, al                  ; (the flippers' thunk: a key that went down or
+    xchg ah, [ffe_in]           ; came up since the last image's input)
+    xor ah, al
+    test ah, FFI_LEFT | FFI_RIGHT
+    jz .nofx
+    call ffe_flipfx
+.nofx:
+%ifdef FF_TEST
+    cmp byte [ffe_tjk], 0       ; (the host moved the ball: ffe_tmoved)
+    je .notjk
+    call ffe_tmoved
+.notjk:
+%endif
     mov cx, [ffq + FFQ_STEPS]
     test byte [ffe_set], FFS_RATE2
     jz .n
@@ -2912,13 +3276,37 @@ ffe_play:
     inc al
 .vis:
     mov [ffe_hide], al
-    mov ax, [ffs_x]             ; the place the glass draws, as ffe_place wants
+    mov si, ffs_x               ; the place the glass draws, as ffe_place wants
+    or al, al                   ; it - or, for a ball HELD, where it will next
+    jz .pl                      ; appear, so the camera is there first
+    mov ax, [ffs_state]         ; (sim/ffui.js moveCameraGoal): a wormhole's
+    cmp ax, FFST_WORM           ; other end; the plunger's lane for a ball
+    jne .h1                     ; that is lost, or locked
+    mov ax, 12
+    mul word [ffs_worm_to]
+    mov si, ax
+    add si, ffo + FFO_WORM
+    jmp short .pl
+.h1:
+    cmp ax, FFST_DRAINED
+    je .h2
+    cmp ax, FFST_HOLE
+    jne .pl
+    cmp word [ffs_hole_serve], 0
+    je .pl
+.h2:
+    mov si, ffo + FFO_PL_X
+%if FFO_PL_RESTY != FFO_PL_X + 4
+ %error "the plunger's place is a pair of dwords"
+%endif
+.pl:
+    mov ax, [si]
     mov [ffe_x], ax
-    mov ax, [ffs_x + 2]
+    mov ax, [si + 2]
     mov [ffe_x + 2], ax
-    mov ax, [ffs_y]
+    mov ax, [si + 4]
     mov [ffe_y], ax
-    mov ax, [ffs_y + 2]
+    mov ax, [si + 6]
     mov [ffe_y + 2], ax
     call ffe_place
     ; --- the pole: turned by this image's travel -------------------------------
@@ -3071,6 +3459,27 @@ ffe_tbatch:
 %endif
 
 %ifdef FF_TEST
+; ffe_tmoved - THE TEST BUILD ALONE (tests/flipper/ffe7.py): the host has
+; written the ball's place and speed - at the hole's mouth, over the drain -
+; and says so in [ffe_tjk]. What the physics remembers of where the ball was
+; is forgotten, as a serve forgets it, so the next step finds the ball there
+; and takes the rules' own path from it. The shipped engine has none of this
+ffe_tmoved:
+    mov byte [ffe_tjk], 0
+    mov word [ffp_rkey], 0FFFEh
+    xor ax, ax
+    mov [ffs_reg], ax
+    mov bl, [ffp_rcl]
+    mov [ffp_rc], bl
+    mov [ffs_fside], ax
+    mov [ffs_fside + 2], ax
+    mov [ffs_fside + 4], ax
+    mov [ffs_cool_hole], ax
+    mov [ffs_cool_worm], ax
+    ret
+%endif
+
+%ifdef FF_TEST
 ; ffe_tlogcam - a replayed frame's top line, logged; at the script's end the
 ; game holds ([ffe_tgo] = 4) until the host has read the log and written the
 ; next inputs
@@ -3111,6 +3520,26 @@ ffe_camera:
     and [ffe_cam], ax
 .fine:
     mov di, [ffe_bcy]           ; DI = the ball's line
+    cmp byte [ffe_cliptg], 0    ; A CLIP WAITS OR PLAYS, and no ball moves
+    je .ball                    ; (FLIPPER-SPEC 30): the line the camera frames
+    mov ax, [bx + FFP_DISP + 2] ; is the middle of the display nearer the ball
+    mov dx, [bx + FFP_DISP + 6] ; - the rules below then choose the framing
+    mov cx, [bx + FFP_VIEW]     ; that shows it, as they do for a ball, and
+    shr cx, 1                   ; ffe_display starts the clip when the camera
+    shr cx, 1                   ; rests there
+    shr cx, 1                   ; (CX = half a display's lines, near enough)
+    mov si, ax
+    add si, dx
+    shr si, 1
+    add si, cx                  ; SI = the line half way between the two
+    cmp di, si
+    jb .dsp
+    mov ax, dx
+.dsp:
+    add ax, cx
+    mov di, ax
+    mov [ffe_prevl], di         ; (it stands: no speed is read off the change)
+.ball:
     mov si, di
     sub si, [ffe_prevl]         ; SI = lines it moved this image
     mov [ffe_prevl], di
@@ -3566,6 +3995,11 @@ ffe_bdir:   db 0
 ffe_tgo:    db 0                        ; (the test build's: 1 run a batch, 2
 ffe_tn:     dw 0                        ; a new game first; steps in a batch;
 ffe_ti:     dw 0                        ; 3 a replay, an input an image)
+ffe_tjk:    db 0                        ; (...the host moved the ball)
+    align 2, db 0
+ffe_hi:     dd 0                ; the best score since the game was opened (a
+                                ; launch does not forget it: FFE_INIT zeroes
+                                ; from ffe_z0)
 ffe_z0:
 ffe_dscore: dd 0                ; the display: the score it shows...
 ffe_dsig:   dw 0, 0             ; ...and which text, with its figures
@@ -3581,11 +4015,26 @@ ffe_dbud:   dw 0                ; the last budget given (the host reads it)
 ffe_dleft:  dw 0                ; PIT counts the frame has left for the display
 ffe_dpend:  db 0                ; lines to send: 1 the score, 2 and 4 the text
     align 2, db 0
-ffe_msg:    db 0                ; the message showing (0FFh: none)...
-ffe_msgfl:  db 0                ; ...and its FFWF_* (adjacent: one store)
+ffe_msg:    db 0                ; the message showing (0FFh: none)
 ffe_clipq:  db 0                ; a clip an event asked for (0FFh: none)
-ffe_clipon: db 0
-ffe_dline:  times FFW_LINE + 2 db 0
+ffe_clipw:  db 0                ; ...one waiting for the camera (0FFh: none)
+ffe_robj:   db 0                ; the objective the status page's turn began on
+ffe_clipon: db 0                ; a clip is playing...
+ffe_cliptg: db 0                ; ...and the camera frames its display
+                                ; (adjacent: read as one word)
+ffe_dplay:  db 0                ; the module's clip state (FFV_DSHOW's answer)
+ffe_mwl:    db 0                ; the song last handed to the spine as wanted
+    align 2, db 0
+ffe_csong:  db 0                ; an event's own song, wanted (0FFh: none)...
+    align 2, db 0
+ffe_cend:   dw 0                ; ...until this step of the model's clock
+ffe_dsecs:  dw 0                ; a mode's seconds left, as the display has them
+ffe_dbar:   dw 0                ; ...and its clock's dots lit
+ffe_rot:    dw 0                ; frames into the objective's and the status
+ffe_rot4:   dw 0                ; page's turn; where the page's begins; the
+ffe_rot6:   dw 0                ; turn's length
+ffe_dline:  times FFW_COLS + 2 db 0
+ffe_num:    times 14 db 0       ; a number in figures (ffe_fmt)
 ffe_pfp:    times FFJ_NFLIP dw 0 ; where each flipper was when its pose was
 ffe_pose:   times FFJ_MAXSPR dw 0 ; worked out; the pose each sprite is shown in
 ffe_pt:     times FFJ_MAXSPR db 0 ; frames a prop is still shown struck
@@ -3601,6 +4050,8 @@ ffe_btog:   db 0                ; the blink turned this image
 ffe_oq:     db 0                ; the props' loop: only those that count
 ffe_spi:    db 0FFh, 0FFh       ; the spinners' sprites, the hole's
 ffe_holes:  db 0FFh
+ffe_scn:    db 0                ; frames a scoop is shown sprung (FFJD_C)
+ffe_sci:    db 0FFh, 0FFh       ; the scoops' sprites
             align 2
 ffe_flmin:  dw 0                ; the step the first flash ends
 ffe_pq:     times FFW_MAXQ + 1 db 0 ; the sprites waiting

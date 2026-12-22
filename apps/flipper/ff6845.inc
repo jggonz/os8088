@@ -116,6 +116,8 @@ ffv_v_init:
     mov [ffv_img1], ax
     mov ax, [es:di + FFL_SPLIT]
     mov [ffv_split], ax
+    mov ax, [es:di + FFL_POSE]  ; the pose store (FLIPPER-SPEC 31)
+    mov [ffv_pseg], ax
     mov ax, [es:di + FFL_BALL0]
     mov [ffv_ball0], ax
     mov word [ffv_bluro], FV_BLURO
@@ -295,6 +297,19 @@ ffv_v_flip:
     call ffv_start
 .still:
     call ffv_fine
+%if FV_KIND = FFK_CGA
+    cmp byte [ffv_moodq], 0     ; (the mood, owed: one write, in the sync)
+    je .nomood
+    mov al, 30h                 ; bright - or, Lights Out, not
+    cmp byte [ffv_moodq], 1
+    je .mw
+    mov al, 20h
+.mw:
+    mov dx, 3D9h
+    out dx, al
+    mov byte [ffv_moodq], 0
+.nomood:
+%endif
     cmp word [ffv_pendn], 0
     je .r
     cmp word [ffv_step], 0
@@ -556,6 +571,22 @@ ffv_v_pose:
     cmp dl, [ffv_poset + bx]
     je .out
     mov [ffv_poset + bx], dl
+%if FV_KIND = FFK_CGA
+    ; THE MOOD (FLIPPER-SPEC 32) is the one sprite that is no box (FFJF_W =
+    ; 0): on this card the colour select's intensity bit, written at the next
+    ; sync (FFV_FLIP) so the glass changes whole
+    push dx
+    mov ax, FFJF_SIZE
+    mul bl
+    mov si, ax
+    pop dx
+    cmp word [ffv_fj + FFJ_FLIP + si + FFJF_W], 0
+    jne .box
+    inc dl
+    mov [ffv_moodq], dl
+    jmp short .out
+.box:
+%endif
     call ffv_gowes              ; owed to the glass: FFV_BALLW, after the sync
     call ffv_stales             ; ...and the picture is behind
 .out:
@@ -741,7 +772,7 @@ ffv_glass:
     pop ax
     pop cx
     xor dx, dx                  ; (the store's lines are W apart)
-    mov bx, [ffv_img1]
+    mov bx, [ffv_pseg]
     call ffv_wlines
 .r:
     mov bx, [ffv_gi]
@@ -955,7 +986,7 @@ ffv_fresh:
     mov bx, FV_IMGB
     sub bx, dx                  ; BX = from a line's end to the next's start
     push ds
-    mov ds, [ffv_img1]          ; DS:SI = the store
+    mov ds, [ffv_pseg]          ; DS:SI = the store
     mov ax, cx
 .l:
     mov cx, dx
@@ -1200,6 +1231,7 @@ ffv_v_dshow:
     jne .out
     call fd_write
 .out:
+    mov al, [fd_play]           ; (the clip's state, for the engine's director)
 ..@ffv_t_disp1:
     FF_VERB_OUT
 
@@ -1877,6 +1909,8 @@ ffv_nrow:   dw 0
 ffv_vseg:   dw 0
 ffv_img0:   dw 0
 ffv_img1:   dw 0
+ffv_pseg:   dw 0                ; the pose store's segment (FFL_POSE)
+ffv_moodq:  db 0, 0             ; the CGA's mood owed to the sync: its pose + 1
 ffv_split:  dw 0
 ffv_ball0:  dw 0
 ffv_ball1:  dw 0

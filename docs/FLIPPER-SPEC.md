@@ -172,8 +172,8 @@ segments, the settings, where this card's `FLIP` chunk is, the spine's key
 sampler as a far pointer with the spine's data segment (`FFL_KCB`, `FFL_SCS`,
 `FFL_SDS`: section 27), and the video verbs' offsets (`FFL_*`).
 
-**The table's head lives in the engine's own segment** (a 12,288-byte buffer
-its header names): the spine reads it there, so the engine reads the camera
+**The table's head lives in the engine's own segment** (a 20,480-byte buffer
+its header names, `FFE_HEADSZ`): the spine reads it there, so the engine reads the camera
 record, the pole map and the path through DS, and a launch holds one claim
 fewer - an owner may hold 8 (SPEC.md 50), and a Hercules launch holds
 exactly 8: the carve, the video module, two collision maps, two ball
@@ -201,7 +201,7 @@ source, so they hold none.
 A **head** - header, directory and the small chunks - then each card's large
 chunks, contiguous, each starting on a 1,024-byte boundary and lying in the
 order a launch reads them (the ball, then the art). A launch reads the head
-in one read (it is at most 12,288 bytes) and then only its own card's chunks,
+in one read (it is at most `FFE_HEADSZ`, 20,480 bytes) and then only its own card's chunks,
 one `OSAPI_FILE_READ_SEQ` each, so the cursor runs on from one to the next.
 
 ### 6.2 The header (32 bytes)
@@ -758,7 +758,9 @@ back with the frame's period (BL, BH, DX:CX), and the spine calls `fs_sfx`
 and then `fs_frame` ONCE A FRAME, after the frame's last write to the glass
 and before the next frame's steps - never between a sync and the ball.
 
-**What the music does at an event is the table's too.** `sfx.map`'s last
+**What the music does at an event is the table's too** (the stings still
+are; WHICH SONG PLAYS is by state since E8 - section 28 replaces the rest of
+this paragraph). `sfx.map`'s last
 column (the music agent's `INTERFACE.md`) is packed into the `MUSIC` chunk as
 two bytes an event: a song to play ONCE over whatever plays (`fs_sting`: a
 mode's start and end, a lock, the jackpot, a drain, game over) and a song to
@@ -836,7 +838,8 @@ owner named first to go): with it the band's claim would pass 64KB by 407
 bytes. `fd_start` refuses the empty entry.
 
 **What it shows** (the engine's `ffe_display`; the words are chunk `SCENES`
-#0, `FFW_*`):
+#0, `FFW_*`). E8 gave it lines of sixteen and the page's own words: section 29
+replaces the three text lines below, and section 30 says when a clip starts.
 
 - line 0, the score, in figures with commas;
 - lines 1 and 2, an event's message for three seconds, else the OBJECTIVE -
@@ -905,8 +908,8 @@ six bytes) and how soon a change must show (`FFJD_CLASS`, section 19):
 | the moon at eight places | poses: the one sprite of the export laid over the plate at each place (`tools/fftable.py moon_vga`) | poses |
 | 44 lamps | two palette entries each (`FFJF_W` = 0) | poses; a bumper's lamp is its cap |
 
-Not shown: the two scoop ends (the export's AMBIENT pair - the model raises
-no event for them). The export's boxes are cut to what a pose changes, whole
+The two scoop ends (the export's AMBIENT pair - the model raises no event
+for them) are shown on the CGA and the Hercules since E8: section 32. The export's boxes are cut to what a pose changes, whole
 bytes across.
 
 ### 16.2 The lamps are the page's
@@ -1191,6 +1194,9 @@ hold 8, SPEC.md 50):
 | claims / bytes | 7 / 288,256 | 8 / 334,848 | 8 / 405,504 |
 | free in the arena after | 185KB | 156KB | 93KB |
 
+(The Hercules's column changed in E8: section 31 has the pose store in the
+ball's second claim.)
+
 **Free inside them.** The two maps' claims have 1.4KB each. The Hercules's
 picture claims are full: 46 bytes in the second, 1.7KB in the first. **The
 next Hercules byte goes in the ball's second claim**: it is 30KB of a
@@ -1401,3 +1407,315 @@ clocks, 6 to 12 ms) and the 2.6 ms guard with the present's writes and the
 sound after it (about 6 ms); in a long image - a strike's - the whole frame
 is blind, 28 ms on the VGA. At every refresh nothing is sampled in the
 waits: a frame is one refresh and its own map is that often.
+
+## 28. Sound by state (E8)
+
+**What plays is the STATE's, not the events'.** E4 cut the music on events:
+a mode's start cut to its theme, `EV_MODE_END` and every ball served went
+back. `tests/flipper/ffe7.py` drove the game through its states and read the
+sound module's own state, and events alone were wrong three ways:
+
+- a ball LOCKED in the middle of a mode is served again, and "a ball served
+  goes back" ended the mode's music with twenty seconds of the mode left;
+- a drain ends a mode with no `EV_MODE_END`, so the mode's theme played over
+  the bonus until the next serve;
+- the Singularity's song was never heard: its cut waited behind the jackpot's
+  sting (2.9 s) and the serve that follows a lock (1.5 s) had already said
+  "back".
+
+So once a frame the engine says which song the state WANTS
+(`ffeng.asm ffe_muswant`, about 220 clocks by the instruction count), first
+row that applies:
+
+| state | song |
+|---|---|
+| the game is over | the attract loop (`FFU_ATTR`) |
+| an event's own song is running (`FFU_EVM`'s second byte a song: the Singularity's) | that song, for one pass of it - `FFU_SINGT` seconds of the model's clock, 23 - unless the ball is lost first |
+| a mode runs | the mode's (`FFU_MODE0` + the mode - 1) |
+| otherwise | the table's (`FFU_PLAY`, Gravity Well) |
+
+`FFE_FRAME` hands it back in SI's high byte, only in the frame it CHANGES
+(`[ffe_mwl]`; forgotten when the spine starts the music afresh - N, U, a new
+game - so it is said again). The spine (`flipper.asm ff_music`) cuts when it
+is not the song it last asked for: away from the table's song `fs_cut` with
+`FSC_BAR | FSC_HOLD`; from one cut-in to another `FSC_BAR` alone (one held
+song, the music agent's `INTERFACE.md`); back by `fs_back` with `FSC_BAR`,
+where the table's song left off. Stings are still an event's (`FFU_EVM`'s
+first byte) and go first, so "the start's sting, then the mode's theme" is
+one frame's two calls. `sfx.map`'s `back` and `mode` words are read by nobody
+now; a song the table left out is the table's own.
+
+**The engine's own effects** (sfx.map's rows with no event number, `FFSO_*`,
+a pair each after the events' in chunk `SFX`): a flipper's THUNK is its KEY
+going down (`flipl`, `flipr`; `flipdn` coming up) - the model's `EV_FLIP` is
+the ball struck, many a second in a cradle, and is silent, so before E8 the
+flippers made no sound at all; the top lanes' turn (`lanechg`) with a press
+while a lane is lit; a wormhole's eject (`wormout`: `EV_EJECT` with argument
+1 or 2); the tilt's warning (`tiltwarn`, with the words DANGER / ONE MORE
+TILTS) on a nudge that leaves the meter within `TILT_ADD` of `TILT_MAX`.
+`bonus` and `extra` have no caller: the bonus is not counted out and the
+rules award no extra ball.
+
+**A new game.** A game that was over stayed over - Esc and a twenty-second
+load were the only way on. R (the page's key) or Enter in `FFST_OVER` resets
+the model where it stands (`ffe_newgame`: `Sim.reset`) and `FFE_FRAME`
+answers `FFX_NEW`; the spine starts the table's song from its top. The best
+score of the sitting is kept in the engine (`ffe_hi`; a launch does not
+forget it, closing the window does) and shown on the status page (29).
+
+**The jackpot** (`EV_JACKPOT`, 39) had never fired in a replay. The test
+build's hook is `ffe_tmoved` (`FF_TEST` only): the host writes the rules'
+words (a lock lit, the mode) and the ball's place - the hole's mouth, the
+drain, an orbit's foot - and sets `[ffe_tjk]`; the engine forgets what the
+physics remembered of the ball's old place, and the NEXT STEP is the model's
+own capture and award. Seen that way: argument 1 (the Gravity Shift hole)
+scores 10,000 and gives the `jackpot` effect, the `sjackpot` sting over the
+mode's theme, the words JACKPOT / 10000 and the `jackpot` clip; argument 2
+comes with `EV_SINGULARITY`, whose words and clip (`singular`) are the ones
+shown (`FFWF_ARG1` keeps the jackpot's to argument 1 - before, the later
+event's clip replaced the Singularity's and `singular` could never play).
+Either lights the jackpot's lamp for a second and a half (`FFJ_FL`'s fifth
+row, bit 7: that lamp whatever the argument). That flash is the ENGINE'S: the
+lamp's record says only "the wanted shot's blink" - a request to the table
+agent to add it to `props.json`, after which `tools/fftable.py prop_list`
+should hold it as it holds the others.
+
+**Checked** (`ffe7.py`, by state and by every call the spine made of
+`fs_sfx`, `fs_sting`, `fs_cut`, `fs_back`, `fs_song`, with its registers): the
+first frame; a ball in play; a lock; each of the five modes starting, playing
+its theme and ending; the jackpot inside Gravity Shift; a lock in the middle
+of a mode (the sting, no cut away); a mode replaced by a mode (a cut not
+held); the Singularity, its theme, and the table's song when its pass ends; a
+drain; a drain in the middle of a mode; game over, the attract loop, the best
+score; R and the table's song from its top. 57 checks on the CGA, 55 on the
+VGA and the Hercules (speaker) and 55 on the Hercules with a Sound Blaster
+(the AdLib): none failed.
+
+**`fs_pause` priced** (`ffe7.py --only pause`: 12 pauses at random places in
+Gravity Well, the spine's call to its return): the AdLib's batch 8.0k clocks
+mean, 6.2k least, 11.1k worst; the speaker's one tone call 1.9k. It fits:
+the frame it runs in is the frame P was pressed, which takes no step,
+composes nothing and presents nothing (`ffe_keys` answers before the frame's
+work), so that frame is `fs_frame` (30k worst on the AdLib) and this.
+
+## 29. The display's words (E8)
+
+**Sixteen columns want a font four dots wide, and the canvas makes that one
+nearly free.** The canvas is 2 bits a dot, four dots a byte: a 3 x 5 font on
+a pitch of 4 is ONE CANVAS BYTE a character a row - five bytes stored whole
+with their ground, no pairs, nothing read back (`ffdmd.inc fd_smalld`,
+`fd_font3`; the drawing is `tools/ffdmd.py FONT3`, held by its `--selfcheck`
+to the table's own `ehart.F3`, which is the page's `font3`). Fewer columns of
+the 5 x 7 font was the other way: ten, which is what E4 had, and every
+message of the page had to be re-fitted by hand to say less. So the SCORE
+stays 5 x 7 (ten columns is a score of 9,999,999 with its commas) and the
+WORDS are 3 x 5, sixteen columns - the page's own strings, as they are.
+
+**The layout is the page's lower display** (`sim/ffui.js drawDisplays`, the
+helm), on the one canvas both glass displays show:
+
+| dot rows | |
+|---|---|
+| 0-6 | the score, 5 x 7, bright |
+| 8 | a dim rule |
+| 10-14 | line A of the words, bright |
+| 16-20 | line B, mid |
+| 22-23 | the mode's clock: three dots a second left, 60 for the 20 |
+
+**The words** (chunk `SCENES` #0; `tools/fftable.py OBJECTIVES`, `MESSAGES`):
+an event's message for three seconds - `ffui.js`'s `a` and `b` lines, with
+three it has no words for (GET READY / BALL n, DANGER / ONE MORE TILTS,
+JACKPOT / 10000), SHOOT AGAIN on a ball saved (the page says PLUNGE AGAIN)
+and the score under GAME OVER - else the OBJECTIVE, `ffui.js`'s `small` pair; and
+the objective TAKES TURNS with a status page, four seconds and two: BALL n
+LOCK n Xn (the page's upper display's line) and HIGH and the best score. A
+ball's end takes the message showing down (`FFW_EV` 0FEh), as the page
+empties its queue. Paused, PAUSED / P RESUMES.
+
+**Figures** are bytes of 80h up in a line (`FFWC_*`): the ball, the ball just
+ended, the locks, the multiplier, a mode's seconds, and three that run to
+the line's end in figures with commas (the bonus, the best score, the
+score). `ffe_dcomp` fills them in when a line is sent.
+
+**Composed only when it changes, written through the existing budget.** The
+signature is which text and one word summed from its figures; a line is
+composed and sent (`FFV_DTEXT`) only when that changes, ONE line a frame and
+only in a frame with `FFE_DLINEC` to spare, and the module draws only the
+characters that differ from its copy of the line. In a LONG image (24) the
+text is not looked at on any card. Priced: `ffe2.py --frames` has the
+display at 7.2k / 20.5k / 42.5k clocks a frame on the VGA (mean / 95th /
+worst; 6.8k / 19.8k / 43.1k with E4's ten columns), 6.4k / 20.4k / 46.8k on
+the CGA and 7.5k / 23.6k / 38.7k on the Hercules. By the instruction count a
+character drawn is about 330 clocks and one looked at 100 - not measured
+apart.
+
+## 30. The camera frames a display for a clip (E8)
+
+**What it did:** the camera followed the ball's place, and a held ball's
+place is where it was caught. In the hole that is the HOLE framing, which
+shows the upper display whole - by luck. A ball served after a lock sat in
+the lane with the clip still running and the camera wherever it was.
+
+**Now** (`ffe_display`'s first part; `ffe_camera`'s first lines):
+
+- A clip an event asks for WAITS (`[ffe_clipw]`) while `[ffe_cliptg]` makes
+  the line the camera frames the MIDDLE OF THE DISPLAY NEARER THE BALL. The
+  camera's own rules then choose the framing that shows it, as they do for a
+  ball - no new rule, and one compare a frame when no clip is about.
+- The clip starts in the frame the camera RESTS on that framing (`[ffe_cam]`
+  = `[ffe_goal]`), and `FFV_DSHOW` now answers the module's clip state, so
+  when the clip ends the camera goes back.
+- Back is not to where the ball was caught but to where it will NEXT APPEAR
+  (`ffe_play`, the page's `moveCameraGoal`): a wormhole's other end, the
+  plunger's lane for a ball lost or locked - the camera is there first.
+- A wormhole's transit is 0.7 s: its clip starts at once, on whichever
+  display the view has, and the camera leads to the exit instead.
+- A ball that moves stops the clip, as before.
+
+**Not solved, and the table's:** the clips are 2 to 3 seconds and the holds
+are 1.5 s (the hole) and 0.7 s (a wormhole), so only a lock's clips - the
+ball then waits in the lane for the plunger - ever play to their end. Either
+the holds grow or the clips shrink; the model and the clips are not the
+engine's to change.
+
+## 31. The Hercules's pose store, and the refusal exercised (E8)
+
+**The store rides the ball's blur frames' claim** (section 23's plan): the
+Hercules's poses are a band of their own that holds no line (`ART` #2), the
+spine makes the blur frames' claim that much bigger and reads the band into
+a segment over its tail (`OSAPI_SEG`, `SEG_SUB`: nothing adds to a segment),
+and the link block carries the store's segment apart from the picture's
+(`FFL_POSE`; on the CGA it is the second claim, as before).
+
+| the Hercules's claims, bytes | before | now |
+|---|---|---|
+| the ball's blur frames | 30,208 | 60,752: 29,952 of frames, 29,766 of poses (the scoops with them), the read's cluster |
+| the picture's second half | 65,536 (46 bytes free) | 36,864 (28KB free to 64KB) |
+| free in the store's claim | 46 bytes | 4.7KB (worked out from the sizes, not read off the heap) |
+
+The launch still holds 8 claims and about the same bytes; what changed is
+that the next prop has room, and the picture's second claim has 28KB for
+whatever is not a pose. `ffe2.py --played` on the Hercules after the move:
+359 images at half refresh, every sprite in the pose the guest reports, none
+wrong.
+
+**The refusal, run for the first time** (`ffe7.py --only refuse`, MartyPC's
+256KB 5150 with a CGA): Enter answers "Needs 310K of free memory: has  95K."
+in the window and a toast; `ff_load` is never entered and int 13h's counts
+are the same before and after; no claim is held and no part is fetched; a
+second Enter answers the same; the window closes from its menu.
+
+**And the window had not been showing any launch's answer.** Looked at, the
+refusal's sentence was not there: since E6 `ff_paint` filled the load's bar
+before the answer's line and the fill took DX, the line's place, so the
+sentence was drawn far below the window and clipped (only the toast said
+anything). The fill keeps DX now; the picture `build/flipper/e8-refused.png`
+has the sentence in the window. `ffe7.py` reads the sentence's bytes and
+takes that picture; it does not judge the pixels.
+
+## 32. Scoops and the mood (E8)
+
+**The scoops** (`scoop0`, `scoop1`; CGA and Hercules - the export says `vga:
+none`). The record gives a STATE, not an event: sprung while the ball is
+over that orbit's foot and going down, the test the model's damper makes.
+That is a few steps, so the pose is held for a slingshot's frames from the
+last of them (`FFJK_SCOOP`, `FFJD_C`: 6 frames at the export's 35) or nobody
+would see it. The test is five instructions an image in `ffe_props` (about
+120 clocks, not in a long image); the pose then counts down with the struck
+props', so a ball fed costs no full walk. Class AMBIENT, the record's.
+
+**The mood** is a prop that is no box (`FFJK_MOOD`, `FFJF_W` = 0): pose 1
+while mode 3, Lights Out, runs.
+
+- **VGA:** the table art's 64 DAC entries taken to 5/16 (`sim/ffui.js
+  buildPalette`; the scale is the record's, the dim colours are made once at
+  `FFV_INIT`), SIXTEEN A PALETTE WINDOW (`ffv_moodw`, 114 clocks a colour:
+  1.8k a window for four windows, twice a mode), after the lamps and before
+  the cycles and not in a long image. The display, the lamps and the cycles
+  keep their colours: the lights that are left are the ones that matter.
+- **CGA:** the plan's reduction was "a border flash or nothing". One
+  register does better: the colour select's intensity bit (3D9h, 30h to
+  20h) takes cyan, red and white to their dark halves for the whole glass.
+  It is written in the sync after the pose is asked (`FFV_FLIP`), so the
+  glass changes whole. An EGA running this module ignores the write.
+- **Hercules:** nothing; the mode's lamp and the display say it.
+
+## 33. Loading: the file's order (E8)
+
+**Merging two chunks' reads (section 20) is NOT done, and is not a load
+module's job:** every read is the spine's (`ff_read`), and a merged read
+wants a buffer for two chunks' packed bytes. The claims are sized to one
+chunk unpacked and a launch holds all eight, so it means reading a group
+into the group's biggest claim and moving each chunk's packed bytes to the
+top of its own before unpacking - about 60 ms a 30KB move against 220 ms a
+call saved. Worked out per card: the VGA could merge the clips and the two
+maps (2 calls), the ball with the first band (1) and two pairs of bands if
+its band buffer grew from 49KB to 64KB (2): 5 of the 11 calls over the
+floor. It is a change to the spine's load order and to the file's, and is
+left for a pass of its own.
+
+**What was done is the file's ORDER.** What every card reads (the clips, the
+two maps) lay at the file's END and was read FIRST: a seek across the whole
+file and back. It now follows the head, and each card's own chunks follow
+that, so a launch's reads run forward.
+
+| launch to the first frame, MartyPC, a 360KB floppy | VGA (floor) | CGA | Hercules |
+|---|---|---|---|
+| before (section 20) | 19.8 s, reads 13.6 s | 13.1 s, 7.4 s | 16.0 s, 9.1 s |
+| now | 19.0 s, reads 12.6 s in 11 | 12.9 s, 7.6 s in 7 | 16.1 s, 9.3 s in 7 |
+
+(The Hercules reads one chunk more than it did, its pose store.)
+
+## 34. Measured with E8 in (2026-12-22)
+
+MartyPC; half refresh, everything on; the VGA's figures are floors.
+
+- **The model's trace** after the last change that could touch a step:
+  20,000 steps a card, every one of the 17 values the same on all three.
+- **The replayed frame** (`ffe2.py --frames`, 768 frames): late frames VGA 6,
+  CGA 4, Hercules 7 (section 24: 5 or 6, 5, 5 to 7). What E8 added to every
+  frame of play is about 0.5k clocks by the instruction count, not measured
+  apart (the song wanted, the flippers' key test, the scoops' test, the
+  camera's one compare); the display's words are not looked at in a long
+  image, so they are not in the frames that are late.
+- **The played game against the picture** (`ffe2.py --played`, 359 images a
+  card, flippers worked every 20): none wrong on any card at half refresh,
+  with 83, 233 and 225 of them judging a display with the new lines on it.
+- **The scripted path** (`ffe1.py`): 239 images a rate a card and the fine
+  scroll on the two ring cards, none wrong.
+- **One run in three did not take the 2 key** between the two rates of
+  `ffe2.py --frames` (the VGA's; section 18 saw the same once on the
+  Hercules): the test engine was still holding from the replay. Not
+  explained; the shipped engine has no such state.
+
+## 35. kern_mega: what E7's and E8's far calls need (by reading; nothing run)
+
+The engine calls INTO the spine (`FFL_KCB`, `FFL_SCS`, `FFL_SDS`: `ff_ksamp`).
+For that to work where every segment is a selector:
+
+1. **`FFL_SCS` must be a CODE selector.** The spine stores its own `cs`
+   while it runs `ff_load`, which is one. The same is not true the other way
+   round and the parts standard already covers it (`op_cseg`).
+2. **`FFL_SDS` is the spine's data selector**, loaded by the callee from BX;
+   the engine reads the far pointer through DS, never through CS.
+3. **They are valid for one launch.** The link block is written at every
+   launch, after the last claim, and nothing claims inside a bracket, so
+   neither the spine's region nor the carve can move under a stored value.
+4. **`ff_ksamp` calls `OSAPI_KEY_MAP` from a far-called proc of the primary
+   segment.** That is an ordinary API far call with DS = the spine's own; it
+   is not the item in section 9 (the map written through the ENGINE's
+   selector), which stands.
+5. **`pushf` / `popf` round it** change nothing a protected-mode task may not
+   change (IF is the kernel's to honour).
+6. **The wait's guard is in PIT counts**, so a faster CPU and a dearer API
+   call change how many rounds fit, not where the wait ends.
+
+E8's own: `FFL_POSE` is an `OSAPI_SEG` `SEG_SUB` selector over the blur
+claim's tail, asked for before the picture's claims (as the sound's are
+asked for before the ball's); `OSAPI_FILE_READ_SEQ` and `OSAPI_DECOMP` then
+write through it, which is section 9's item 4 in a new place. The mood's
+port writes and the new verbs' arguments carry no segment.
+
+**Still open, not attempted:** the CGA's start address written every refresh
+(a smooth scroll at the full rate with the ball at half).
+

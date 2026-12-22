@@ -286,6 +286,8 @@ def prop_list(card, recs):
     out += [("spinner%d" % i, ("SPIN", i)) for i in range(2)]
     out += [("plunger", ("PLUNGE",)), ("kick", ("EVENT", "KICKBACK", 255)), ("hole", ("HOLE",))]
     out += [("moon%d" % i, ("MOON", i)) for i in range(8)]
+    if card != "vga":                            # (the export's `vga: none`)
+        out += [("scoop%d" % i, ("SCOOP", i)) for i in range(2)]
     for n, rid in enumerate(lamps):
         if 3 <= n <= 5 and card != "vga":        # a bumper: its cap, on these cards
             rid = "bumper%d" % (n - 3)
@@ -340,6 +342,12 @@ def sprites(card):
             drv = drv + (max(1, round(frames * FPS[card] / rate)),)
         if drv[0] == "MOON":
             drv = drv + (max(1, round(r["events"][0]["frames"][0] * FPS[card] / rate)),)
+        if drv[0] == "SCOOP":
+            # (its record has a STATE, not an event: sprung while the ball is
+            # over its foot going down. That is a few steps: it is shown for a
+            # slingshot's frames from the last of them, or nobody sees it)
+            assert "FOOT_" + "LR"[drv[1]] in r["state"], r["id"]
+            drv = drv + (max(2, round(SCOOP_FRAMES * FPS[card] / rate)),)
         if card == "vga" and r["vga"] == "palette":
             c = r["rgb"]
             six = lambda a, b: bytes(v >> 2 for v in a + b)      # noqa: E731
@@ -384,6 +392,13 @@ def sprites(card):
         props.append(dict(x=x // perb, y=y, w=w // perb, h=h, rows=[(0, h)] * n, data=data,
                           drv=drv, cls=cls))
     props.sort(key=lambda f: f["y"])             # (the wheel walks the raster)
+    # THE MOOD (FLIPPER-SPEC 32): Lights Out dims the table - sim/ffui.js
+    # buildPalette takes the 64 table colours to 5/16. Not a box: on the VGA
+    # the DAC's entries 0 to 63, on the CGA the colour select's intensity
+    # (ffabi.inc FFJK_MOOD); the Hercules has no colour to dim
+    if card != "herc":
+        props.insert(0, dict(lamp=(0, 0, []), mood=(0, 64) if card == "vga" else None,
+                             drv=("MOOD", MOOD_MODE), cls="MUST", y=0))
     # A FLIPPER'S BOX MAY HOLD A LAMP (the ball saver's between the lower
     # two, the ramp's arrow by the upper one), and ehart draws the poses with
     # the lamps lit: in a flipper's pose a pixel that shows the lit lamp is
@@ -437,6 +452,9 @@ def sprites(card):
 
 
 FLASH = {}
+SCOOP_FRAMES = 6                                 # a scoop shown sprung, at the export's 35
+MOOD_MODE = 3                                    # Lights Out (ffsim's mode numbers)
+MOOD_SCALE = (5, 4)                              # the page's dim: x 5 >> 4
 SIDE_X, SIDE_W, SIDE_Y, SIDE_H = 16, 64, 600, 72  # the VGA: beside the compose buffer
 
 
@@ -496,6 +514,10 @@ def flip_chunk(card, store):
     at = 0
     for i, f in enumerate(fl):
         rec = A["FFJ_FLIP"] + i * A["FFJF_SIZE"]
+        if "mood" in f:
+            first, n_ = f["mood"] or (0, 0)
+            struct.pack_into("<HHHHHH", b, rec, first, n_, 0, 0xFFFF if f["mood"] else 0, *MOOD_SCALE)
+            continue
         if "lamp" in f:
             core, halo, cols = f["lamp"]
             struct.pack_into("<HHHHHH", b, rec, core, halo, 0, len(cols), len(b), 0)
@@ -522,9 +544,13 @@ def flip_chunk(card, store):
                      -(-(K["PL_MAX"] + 1) // 3), -(-2 * (K["PL_MAX"] + 1) // 3))
     # (a bumper's and a stand-up's are the page's steps - props.json's
     # hit_bumper_N, hit_standup_N; the lanes' are the records' frames at 35)
+    # (...and THE JACKPOT'S LAMP, lit for a second and a half after either
+    # jackpot - bit 7: that lamp whatever the event's argument. The engine's
+    # own: the record's rule is the wanted shot's blink alone, FLIPPER-SPEC 28)
     fl_rows = (("BUMPER", 3, secs(20)), ("STANDUP", 13, secs(32)),
                ("INLANE", 37, max(1, round(FLASH["INLANE"] * rate / 35))),
-               ("OUTLANE", 39, max(1, round(FLASH["OUTLANE"] * rate / 35))))
+               ("OUTLANE", 39, max(1, round(FLASH["OUTLANE"] * rate / 35))),
+               ("JACKPOT", 0x80 | 43, rate * 3 // 2))
     assert A["FFJ_FLIP"] - A["FFJ_FL"] == 4 * len(fl_rows)
     for i, (ev, base, steps) in enumerate(fl_rows):
         struct.pack_into("<BBH", b, A["FFJ_FL"] + 4 * i, A["FFEV_" + ev], base, steps)
@@ -541,8 +567,8 @@ def flip_chunk(card, store):
             b += bytes([A["FFJK_FLIP"], 0, 0, 0, cls, m])
         elif d[0] == "EVENT":
             b += bytes([A["FFJK_EVENT"], A["FFEV_" + d[1]], d[2], min(255, d[3]), cls, m])
-        elif d[0] == "MOON":
-            b += bytes([A["FFJK_MOON"], d[1], 0, min(255, d[2]), cls, m])
+        elif d[0] in ("MOON", "SCOOP"):
+            b += bytes([A["FFJK_" + d[0]], d[1], 0, min(255, d[2]), cls, m])
         else:
             b += bytes([A["FFJK_" + d[0]], d[1] if len(d) > 1 else 0, 0, 0, cls, m])
     struct.pack_into("<H", b, A["FFJ_PAIR"], len(b))
@@ -1038,61 +1064,98 @@ def clip_blob(card):
                        for n, (m, s, _) in zip(CLIPS, clips)])
 
 
-# The display's lines are ten characters (the module's font is 5 x 7 on a
-# pitch of 6). The objectives are sim/ffui.js's `big` pairs as they are; its
-# messages are written for sixteen columns of a 3 x 5 font the module has not
-# got, so each is re-fitted here to ten by hand, the same words where they fit.
-OBJECTIVES = [("GAME OVER", ""), ("BONUS", ""), ("TILT", ""), ("HOLD SPACE", "LET GO"),
-              ("DILATE", "ALL X2"), ("GRAVITY", "SHOOT HOLE"), ("DARK", "RAMP X5"),
-              ("HAWKING", "BUMPERS"), ("SPAGHET", "TARGETS"),
-              ("LOCK LIT", "SHOOT HOLE"), ("HOLE OPEN", "SHOOT IT"),
-              ("SKILL SHOT", "TOP LANE"), ("SHOOT THE", "RAMP")]
-MODES5 = ["DILATION", "GRAVITY", "LIGHTS OUT", "HAWKING", "SPAGHETTI"]
+# THE DISPLAY'S WORDS (FLIPPER-SPEC 29). The score's line is ten characters of
+# the 5 x 7 font; an objective or a message is TWO LINES OF SIXTEEN in the
+# 3 x 5 font, which is what sim/ffui.js writes them for: its `small` pairs and
+# its messages' `a` and `b` are here as they are there, but for the three the
+# page has no words for (a ball served, the tilt's warning, the jackpot).
+# {NAME} is a FIGURE the engine fills in (ffabi.inc's FFWC_*): one character,
+# but {BONUS}, {HIGH} and {SCORE}, which run to the line's end.
+MODE_SHORT = ["TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING", "SPAGHETTI"]
+MODE_SMALL = ["ALL SHOTS X2", "HOLE IS 10000", "RAMP ORBITS X5", "BUMPERS 500 UP", "TARGETS 2500"]
+OBJECTIVES = ([("GAME OVER", "PRESS R"), ("BALL {BALL1} OVER", "BONUS {BONUS}"), ("TILT", "BALL IS LOST"),
+               ("PLUNGE FOR THE", "BLINKING LANE")]
+              + [(m + " {SEC10}{SEC1}", g) for m, g in zip(MODE_SHORT, MODE_SMALL)]
+              + [("LOCK IS LIT", "SHOOT THE HOLE"), ("THE HOLE IS OPEN", "SHOOT THE HOLE"),
+                 ("SKILL SHOT", "BLINKING LANE"), ("SHOOT THE RAMP", "TO OPEN THE HOLE"),
+                 # (the status page, which takes turns with the objective: the
+                 # page's scanner line, and the best score of this sitting)
+                 ("BALL {BALL} LOCK {LOCKS} X{MULT}", "HIGH {HIGH}")])
+FFWF = {"ARG": 1, "ARG1": 4}
 MESSAGES = {                                     # event: (flags, [(line, line) ...], clip)
     "SKILL": (0, [("SKILL SHOT", "5000")], None),
-    "RAMP_DONE": (0, [("RAMP 2500", "HOLE OPEN")], None),
-    "ORBIT_DONE": (1, [("LEFT ORBIT", "OTHER X2"), ("RIGHT ORB", "OTHER X2")], None),
-    "HORIZON": (0, [("HORIZON", "LOCK LIT")], None),
-    "LOCK": (1, [("", ""), ("PROBE 1", "2 TO GO"), ("PROBE 2", "1 TO GO"), ("PROBE 3", "")], "lock"),
-    "SINGULARITY": (0, [("SINGULAR", "100,000")], "singular"),
-    "MODE": (1, [("", "")] + list(zip(MODES5, ["ALL X2", "HOLE 10000", "RAMP X5", "BUMPER 500",
-                                              "TARGT 2500"])), None),
-    "MODE_END": (1, [("", "")] + [(m, "IS OVER") for m in MODES5], None),
-    "LANES": (0, [("TOP LANES", "BONUS UP")], None),
-    "KICKBACK": (0, [("KICKBACK", "RELIGHT IT")], None),
-    "SAVED": (0, [("BALL SAVED", "PLUNGE")], None),
-    "SERVE": (2, [("GET READY", "BALL")], "launch"),
-    "TILT": (0, [("TILT", "BALL LOST")], "tilt"),
-    "OVER": (0, [("GAME OVER", "")], None),
-    # (the jackpot-class award: the Gravity Shift hole's 10,000, argument 1, and
-    # the Singularity's 100,000, argument 2 - which comes with FFEV_SINGULARITY
-    # and, being the later event, is the clip and the words that show)
-    "JACKPOT": (1, [("", ""), ("JACKPOT", "10,000"), ("SINGULAR", "100,000")], "jackpot"),
+    "RAMP_DONE": (0, [("RAMP 2500", "THE HOLE IS OPEN")], None),
+    "ORBIT_DONE": (1, [("LEFT ORBIT", "OTHER SIDE X2"), ("RIGHT ORBIT", "OTHER SIDE X2")], None),
+    "HORIZON": (0, [("HORIZON COMPLETE", "LOCK IS LIT")], None),
+    # (the third lock is the Singularity's to announce: the page says nothing)
+    "LOCK": (1, [("", ""), ("PROBE 1 LOCKED", "2 MORE TO GO"), ("PROBE 2 LOCKED", "1 MORE TO GO"),
+                 ("PROBE 3 LOCKED", "")], "lock"),
+    "SINGULARITY": (0, [("SINGULARITY", "100000")], "singular"),
+    "MODE": (1, [("", "")] + list(zip(MODE_SHORT, MODE_SMALL)), None),
+    "MODE_END": (1, [("", "")] + [(m, "IS OVER") for m in MODE_SHORT], None),
+    "LANES": (0, [("TOP LANES DONE", "BONUS X{MULT}")], None),
+    "KICKBACK": (0, [("KICKBACK", "TARGETS RELIGHT")], None),
+    "SAVED": (0, [("BALL SAVED", "SHOOT AGAIN")], None),
+    "SERVE": (0, [("GET READY", "BALL {BALL}")], "launch"),
+    "TILT": (0, [("TILT", "")], "tilt"),
+    "OVER": (0, [("GAME OVER", "{SCORE}")], None),
+    # (the jackpot-class award. Argument 1 is the Gravity Shift hole's 10,000;
+    # argument 2 is the Singularity's 100,000, which comes with
+    # FFEV_SINGULARITY and is that event's words and clip - so this one shows
+    # for argument 1 alone, FFWF_ARG1)
+    "JACKPOT": (4, [("JACKPOT", "10000")], "jackpot"),
     "HOLE": (None, [], "blackhol"),
     "WORM": (None, [], "wormhole"),
+    "BALL_END": ("down", [], None),              # the message showing comes down
 }
+WARNING = ("DANGER", "ONE MORE TILTS")           # the engine's own: no event has it
+
+
+def text_line(t):
+    """A line of words -> FFW_COLS bytes, centred, each {FIGURE} its code."""
+    out, width, tail = bytearray(), 0, False
+    for part in re.split(r"(\{\w+\})", t):
+        if not part:
+            continue
+        if part.startswith("{"):
+            code = A["FFWC_" + part[1:-1]]
+            out.append(code)
+            tail = code >= A["FFWC_NUM"]
+            width += 5 if tail else 1            # (a number: about five figures)
+        else:
+            assert not tail and part == part.upper() and all(32 <= ord(c) < 91 for c in part), t
+            out += part.encode("ascii")
+            width += len(part)
+    n = A["FFW_COLS"]
+    assert width <= n and len(out) <= n, t
+    left = (n - width) // 2
+    out = bytearray(b" " * left) + out
+    return bytes(out) + b" " * (n - len(out))
 
 
 def text_chunk():
     """FFC_SCENES #0: the objectives, the messages and what each event shows."""
-    def line(t):
-        assert len(t) <= A["FFW_LINE"], t
-        return t.center(A["FFW_LINE"]).encode("ascii")
-    assert len(OBJECTIVES) == A["FFOB_RAMP"] + 1
-    obj = b"".join((a.ljust(A["FFW_LINE"]).encode() if A["FFOB_MODE"] <= i < A["FFOB_LOCK"]
-                    else line(a)) + line(b)             # (a mode's seconds follow its name)
-                   for i, (a, b) in enumerate(OBJECTIVES))
+    assert len(OBJECTIVES) == A["FFOB_N"] and A["FFOB_STAT"] == A["FFOB_N"] - 1
+    obj = b"".join(text_line(a) + text_line(b) for a, b in OBJECTIVES)
     msgs, ev = bytearray(), bytearray(b"\xff\x00\xff" * (A["FFEV_LAST"] + 1))
+    rec = 2 * A["FFW_COLS"]
     for name, (flags, lines, clip) in MESSAGES.items():
         e = 3 * A["FFEV_" + name]
+        if flags == "down":
+            ev[e] = 0xFE
+            continue
         if lines:
-            ev[e], ev[e + 1] = len(msgs) // (2 * A["FFW_LINE"]), flags
+            ev[e], ev[e + 1] = len(msgs) // rec, flags
             for a, b in lines:
-                msgs += line(a) + (line(b) if not flags & 2 else b.ljust(A["FFW_LINE"]).encode())
+                msgs += text_line(a) + text_line(b)
         if clip:
             ev[e + 2] = CLIPS.index(clip)
-    assert len(msgs) // 20 < 255
-    head = struct.pack("<HHH", A["FFW_SIZE"], A["FFW_SIZE"] + len(obj), A["FFW_SIZE"] + len(obj) + len(msgs))
+    warn = len(msgs) // rec
+    msgs += text_line(WARNING[0]) + text_line(WARNING[1])
+    assert len(msgs) // rec < 254
+    head = struct.pack("<HHHH", A["FFW_SIZE"], A["FFW_SIZE"] + len(obj), A["FFW_SIZE"] + len(obj) + len(msgs),
+                       warn)
+    assert len(head) == A["FFW_SIZE"]
     return head + obj + bytes(msgs) + bytes(ev)
 
 
@@ -1164,11 +1227,21 @@ def sound():
                     evm[2 * no + 1] = A["FFUC_BACK"] if k == "back" else A["FFUC_MODE"]
                 else:
                     raise SystemExit("fftable: sfx.map's %s says %r" % (name, word))
-        if evm[2 * A["FFEV_SERVE"] + 1] == 0xFF:
-            evm[2 * A["FFEV_SERVE"] + 1] = A["FFUC_BACK"]   # (a new ball: the main song again)
+    # WHAT PLAYS IS THE STATE'S (FLIPPER-SPEC 28): a mode's song while the mode
+    # runs, the attract loop when the game is over, the table's song
+    # otherwise - the engine works that out, so `back` and `mode` above are
+    # read by nobody. An event whose `cut` names a SONG (the Singularity's)
+    # has that song wanted for one pass of it, FFU_SINGT seconds
+    own = [i for i in range(A["FFEV_LAST"] + 1) if evm[2 * i + 1] < A["FFUC_MODE"]]
+    secs = 0
+    for i in own:
+        sg = ffmusic.parse_song(os.path.join(ffmusic.MUSDIR, ffmusic.SONGS[evm[2 * i + 1]]), bank)
+        secs = max(secs, round(ffmusic.row_ticks(sg.groove, sg.rows)[-1] * len(sg.order) / ffmusic.TICK_HZ))
     size = A["FFU_SONG"] + 4 * len(parts)
-    mus = struct.pack("<HHHHHH", where["bank"][0], where["bank"][1], len(parts), play, size,
-                      stem.index("mdilate") if "mdilate" in stem else 0)
+    mus = struct.pack("<HHHHHHHH", where["bank"][0], where["bank"][1], len(parts), play, size,
+                      stem.index("mdilate") if "mdilate" in stem else play,
+                      stem.index("attract") if "attract" in stem else play, secs)
+    assert len(mus) == A["FFU_SONG"]
     for i in range(len(parts)):
         mus += struct.pack("<HH", *where.get(i, (0, 0)))
     mus += bytes(evm)
@@ -1195,6 +1268,17 @@ def sound():
     if not SFX_MAP.exists():
         notes.append("no %s yet: the stub map (%s)" % (SFX_MAP.name, ", ".join(
             "%s -> %s" % kv for kv in SFX_STUB.items())))
+    # THE ENGINE'S OWN (sfx.map's rows with no event number): a pair each, in
+    # ffabi.inc's FFSO_* order, after the events'
+    OWN = {"KEY_FLIP_L": "FLIPL", "KEY_FLIP_R": "FLIPR", "KEY_FLIP_DOWN": "FLIPDN", "LANE_CHANGE": "LANECHG",
+           "WORMHOLE_OUT": "WORMOUT", "TILT_WARNING": "TILTWARN", "BONUS_TICK": "BONUS", "EXTRA_BALL": "EXTRA"}
+    ownp = bytearray(b"\xff\x00" * A["FFSO_N"])
+    if hasattr(ffmusic, "parse_sfxmap") and SFX_MAP.exists():
+        for name, no, fxn, prio, _ in ffmusic.parse_sfxmap(bank):
+            if no is None and name in OWN and fxn in bank.sfx:
+                k = 2 * A["FFSO_" + OWN[name]]
+                ownp[k], ownp[k + 1] = sfxn.index(fxn), max(1, prio or bank.sfx[fxn].prio)
+    sfx += ownp
     return bytes(rider), mus, bytes(sfx), notes
 
 
@@ -1217,8 +1301,19 @@ def build():
     inline.append((A["FFC_TRIG"], A["FFK_ALL"], 0, 0, 0, trig_chunk()))
     inline.append((A["FFC_POLE"], A["FFK_ALL"], 0, 0, 0, pole_map()))
     inline.append((A["FFC_PATH"], A["FFK_ALL"], 0, 0, 0, path_chunk()))
+    # WHAT EVERY CARD READS COMES FIRST, in the order a launch reads it (the
+    # clips, the two maps), then each card's own: the ball, then the art. So a
+    # launch's reads run FORWARD through the file - the maps used to be at
+    # its end and were read first, a seek across the whole file and back on a
+    # floppy (FLIPPER-SPEC 33)
+    big.append((A["FFC_SCENES"], A["FFK_ALL"], 1, 0, 0, clip_blob("vga")))
+    m0, m1 = coll_chunks()
+    rider, mus, sfx, notes = sound()              # (the sound rides the first map)
+    for n in notes:
+        print("fftable: " + n)
+    big.append((A["FFC_COLL"], A["FFK_ALL"], 0, 0, 0, m0 + rider))
+    big.append((A["FFC_COLL"], A["FFK_ALL"], 1, 0, 0, m1))
     rows = pictures["vga"][0]
-    # a card's chunks in the order a launch reads them: the ball, then the art
     big.append((A["FFC_BALL"], K["vga"], 0, 0, 0, ball_chunk("vga")))
     for band in range(4):                         # 150 lines: 12,000 bytes a plane
         big.append((A["FFC_ART"], K["vga"], band, band * 150, 150,
@@ -1241,37 +1336,37 @@ def build():
     big.append((A["FFC_ART"], K["cga"], 1, 600, 0, flip_store("cga")))
     rows = pictures["herc"][0]
     big.append((A["FFC_BALL"], K["herc"], 0, 0, 0, ball_chunk("herc")))
-    # Two bands, a claim each: the clips ride the first (no claim is left) and
-    # the poses the second. WHERE THEY PART is chosen: a whole scroll row, no
-    # sprite's box and no display across it (the engine takes a box to lie in
-    # one claim), both bands and their riders under a chunk's size - the line
-    # nearest the middle that will do.
-    clips_h, store_h = clip_blob("herc"), flip_store("herc")
+    # THE POSES ARE A BAND OF THEIR OWN that holds no line (#2), read next:
+    # the spine puts it in the ball's blur frames' claim, behind them, which is
+    # 30KB of a possible 64KB (FLIPPER-SPEC 31) - so the picture's second claim
+    # is the picture's alone and has room again
+    store_h = flip_store("herc")
+    blur_h = A["FFB_NBLUR"] * 4 * 2 * A["FFB6_ROWB"] * len(ball_pixels("herc")[1][0])
+    if blur_h + len(store_h) + 1024 + 32 > 0xFFF0:
+        raise SystemExit("fftable: the Hercules's poses (%d bytes) do not fit behind its blur frames (%d)"
+                         % (len(store_h), blur_h))
+    inline.append((A["FFC_FLIP"], K["herc"], 0, 0, 0, flip_chunk("herc", 0)))
+    big.append((A["FFC_ART"], K["herc"], 2, 936, 0, store_h))
+    # The picture: two bands, a claim each; the clips ride the first (no claim
+    # is left). WHERE THEY PART is chosen: a whole scroll row, no sprite's box
+    # and no display across it (the engine takes a box to lie in one claim),
+    # both bands under a chunk's size - the line nearest the middle that will do.
+    clips_h = clip_blob("herc")
     boxes = [(f["y"], f["y"] + f["h"]) for f in sprites("herc") if "lamp" not in f]
     boxes += [(herc_line(y), herc_line(y) + 72) for _, y in DISPLAYS]
     ok = [y for y in range(4, 936, 4)
           if not any(a < y < b for a, b in boxes)
-          and y * 80 + len(clips_h) <= 0xFB00 and (936 - y) * 80 + len(store_h) <= 0xFB00]
+          and y * 80 + len(clips_h) <= 0xFB00 and (936 - y) * 80 <= 0xFB00]
     if not ok:
         raise SystemExit("fftable: no line parts the Hercules's picture into two claims")
     split = min(ok, key=lambda y: abs(y - 468))
     pic = pack_rows(rows[:split], 1)
     big.append((A["FFC_ART"], K["herc"], 0, 0, split, pic + clips_h))
-    pic = pack_rows(rows[split:], 1)
-    inline.append((A["FFC_FLIP"], K["herc"], 0, 0, 0, flip_chunk("herc", len(pic))))
-    big.append((A["FFC_ART"], K["herc"], 1, split, 936 - split, pic + store_h))
+    big.append((A["FFC_ART"], K["herc"], 1, split, 936 - split, pack_rows(rows[split:], 1)))
 
     inline.append((A["FFC_SCENES"], A["FFK_ALL"], 0, 0, 0, text_chunk()))
-    # (the VGA's and the CGA's clips: a claim; the Hercules does not read it)
-    big.append((A["FFC_SCENES"], A["FFK_ALL"], 1, 0, 0, clip_blob("vga")))
-    m0, m1 = coll_chunks()                        # every card reads these, last
-    rider, mus, sfx, notes = sound()              # (the sound rides the first)
-    for n in notes:
-        print("fftable: " + n)
     inline.append((A["FFC_MUSIC"], A["FFK_ALL"], 0, 0, 0, mus))
     inline.append((A["FFC_SFX"], A["FFK_ALL"], 0, 0, 0, sfx))
-    big.append((A["FFC_COLL"], A["FFK_ALL"], 0, 0, 0, m0 + rider))
-    big.append((A["FFC_COLL"], A["FFK_ALL"], 1, 0, 0, m1))
     n = len(inline) + len(big)
     headlen = A["FFT_DIR"] + n * A["FFD_SIZE"] + sum(len(x[5]) + (len(x[5]) & 1) for x in inline)
     head = bytearray(A["FFT_DIR"])

@@ -148,6 +148,9 @@ ffv_v_init:
     cmp ax, FFJ_MAXSPR
     ja .bad
     mov [ffv_nspr], ax
+    call ffv_moodinit           ; (the mood's colours, dimmed once)
+    mov byte [ffv_mood], 0
+    mov word [ffv_mnext], 0     ; (and ffv_mend: none owed)
     call ffv_mode200
     mov dx, 3C8h                ; the DAC black
     xor al, al
@@ -988,6 +991,7 @@ ffv_v_dshow:
 .w:
     call fd_write
 .out:
+    mov al, [fd_play]           ; (the clip's state, for the engine's director)
 ..@ffv_t_disp1:
     FF_VERB_OUT
 
@@ -1112,6 +1116,15 @@ ffv_posereq:
     mov si, ax
     cmp word [ffv_fj + FFJ_FLIP + si + FFJF_W], 0
     jne .box
+    cmp word [ffv_fj + FFJ_FLIP + si + FFJF_H], 0FFFFh
+    jne .lamp
+    mov ax, [ffv_fj + FFJ_FLIP + si + FFJF_X]
+    mov [ffv_mnext], al         ; THE MOOD (FLIPPER-SPEC 32): its colours, from
+    add ax, [ffv_fj + FFJ_FLIP + si + FFJF_Y] ; the first again, to the pose
+    mov [ffv_mend], al          ; asked for - a few a palette window (FFV_PAL)
+    mov [ffv_mood], dl
+    jmp .out
+.lamp:
     mov byte [ffv_lq + bx], 1   ; a LAMP: its two colours, at the next window
     mov byte [ffv_lany], 1      ; the palette has (FFV_PAL)
     jmp .out
@@ -1486,6 +1499,15 @@ ffv_v_pal:
 .cyc:
     cmp ah, 2                   ; (a long image: the cycles wait a window)
     je .out
+    mov dl, [ffv_mnext]         ; THE MOOD, when one is owed: FFV_MOODN colours
+    cmp dl, [ffv_mend]          ; a window, before the cycles (their colours
+    je .nomood                  ; are not the table's 64: the two never meet)
+    cmp byte [ffv_bud], FFV_MOODN
+    jb .nomood
+    push ax
+    call ffv_moodw
+    pop ax
+.nomood:
     mov dl, [ffv_due]
     or dl, dl
     jz .out
@@ -1517,6 +1539,95 @@ ffv_v_pal:
 .out:
 ..@ffv_t_pal1:
     FF_VERB_OUT
+
+; ffv_moodw - THE MOOD's next FFV_MOODN colours (FLIPPER-SPEC 32): DAC entries
+; [ffv_mnext] on, as the table has them ([ffv_pal]) or DIMMED ([ffv_dim], made
+; once by FFV_INIT from the mood's record: sim/ffui.js buildPalette's x 5 >> 4)
+; - the lamps' and the cycles' unrolled way, 114 clocks a colour (probe P3), so
+; 1.8k clocks a window for four windows, twice a mode. Clobbers AX, BX, CX,
+; DX, SI
+FFV_MOODN   equ 16
+ffv_moodw:
+    sub byte [ffv_bud], FFV_MOODN
+    mov al, [ffv_mnext]
+    mov dx, 3C8h
+    out dx, al
+    inc dx
+    xor ah, ah
+    mov si, ax
+    shl si, 1
+    add si, ax                  ; three bytes a colour
+    mov cl, [ffv_mend]
+    sub cl, al
+    cmp cl, FFV_MOODN
+    jbe .n
+    mov cl, FFV_MOODN
+.n:
+    add [ffv_mnext], cl
+    mov bx, ffv_pal
+    cmp byte [ffv_mood], 0
+    je .src
+    mov bx, ffv_dim
+.src:
+    add si, bx
+    xor ch, ch
+.c:
+    lodsb
+    out dx, al
+    lodsb
+    out dx, al
+    lodsb
+    out dx, al
+    loop .c
+    ret
+
+; ffv_moodinit - [ffv_dim]: the mood's colours dimmed, from its record (the
+; sprite whose FFJF_W is 0 and FFJF_H 0FFFFh: FFJF_AT >> FFJF_ROWS of each).
+; A table with no mood leaves it unused. Clobbers AX, BX, CX, DX, SI, DI
+ffv_moodinit:
+    mov si, ffv_fj + FFJ_FLIP
+    mov cx, [ffv_nspr]
+    jcxz .r
+.s:
+    cmp word [si + FFJF_W], 0
+    jne .n
+    cmp word [si + FFJF_H], 0FFFFh
+    je .got
+.n:
+    add si, FFJF_SIZE
+    loop .s
+.r:
+    ret
+.got:
+    mov bl, [si + FFJF_AT]      ; BL = the multiplier, CL = the shift
+    mov cl, [si + FFJF_ROWS]
+    mov dx, [si + FFJF_Y]
+    cmp dx, FFV_MOODMAX
+    jbe .g1
+    mov dx, FFV_MOODMAX
+.g1:
+    mov ax, dx
+    shl dx, 1
+    add dx, ax                  ; DX = bytes
+    mov ax, [si + FFJF_X]
+    mov si, ax
+    shl si, 1
+    add si, ax
+    mov di, si
+    add si, ffv_pal
+    add di, ffv_dim
+    or dx, dx
+    jz .r
+.c:
+    mov al, [si]
+    mul bl
+    shr ax, cl
+    mov [di], al
+    inc si
+    inc di
+    dec dx
+    jnz .c
+    ret
 
 ; ffv_lamps - every lamp whose colours are owed: its two DAC entries, core
 ; and halo, in the colours of its pose, two colours off the window's budget
@@ -1682,6 +1793,11 @@ ffv_nw:     db 0
 ffv_due:    db 0
 ffv_pf:     db 0
 ffv_bud:    db 0
+ffv_mood:   db 0                ; the mood asked for (0: the table's colours)
+ffv_mnext:  db 0                ; its next DAC entry to write...
+ffv_mend:   db 0                ; ...and the one past its last (equal: none owed)
+FFV_MOODMAX equ 64              ; colours a mood may dim (the table art's)
+ffv_dim:    times 3 * FFV_MOODMAX db 0 ; those colours dimmed (ffv_moodinit)
     align 2, db 0
 ffv_pal:    times 768 db 0
 ffv_dbl:    times 6 * 64 db 0   ; the cycles' doubled runs (64 colours)

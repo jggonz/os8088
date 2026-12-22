@@ -258,10 +258,11 @@ ff_paint:
     call .line
     jmp short .l
 .err:
-    mov al, CWHITE              ; (the load's bar, gone: FLIPPER-SPEC 20)
-    call OSAPI_SET_COLOR
-    mov ax, [ff_wx]
-    add ax, FF_BARX
+    push dx                     ; (the answer's line: the fill below takes DX,
+    mov al, CWHITE              ; and the sentence was then drawn far below the
+    call OSAPI_SET_COLOR        ; window - no launch's answer had been seen in
+    mov ax, [ff_wx]             ; it since the bar came, FLIPPER-SPEC 31)
+    add ax, FF_BARX             ; the load's bar, gone (FLIPPER-SPEC 20)
     mov cx, ax
     add cx, FF_BARW - 1
     mov bx, [ff_wy]
@@ -269,6 +270,7 @@ ff_paint:
     mov dx, bx
     add dx, FF_BARH - 1
     call OSAPI_GFX_FILL
+    pop dx
     mov bl, [ff_err]            ; the answer, or a blank line over the last
     xor bh, bh
     shl bx, 1
@@ -644,20 +646,47 @@ ff_load6845:
     mov [ff_raw], dx
     mov es, dx
     FF_LCALL FFLD_BSIZE         ; AX, DX = the two segments' paragraphs
+    ; THE POSE STORE RIDES THE BLUR FRAMES' CLAIM (FLIPPER-SPEC 31) where the
+    ; table has it as a band of its own that holds no line (FFC_ART #2: the
+    ; Hercules, whose launch holds all eight claims and whose picture claims
+    ; are full): that claim is made the store's size bigger, and the store is
+    ; read into a segment over its tail (OSAPI_SEG, SEG_SUB: nothing here
+    ; adds to a segment)
+    mov [ff_bpar], dx
+    mov word [ff_ppar], 0
+    or dx, dx
+    jz .nor
+    push ax
+    mov al, FFC_ART
+    mov dl, 2
+    call ff_find                ; (ff_ent: kept to the read, below)
+    pop ax
+    jc .nor
+    mov cx, [ff_ent + FFD_ULEN]
+    add cx, 1024 + 15
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    mov [ff_ppar], cx
+.nor:
     mov byte [ff_err], FFERR_MEM
-    push dx
     mov bl, MEMP_CLAIM
     call OSAPI_MEM_P
-    pop cx
-    jc .r
+    jc .r0
     mov [ff_link + FFL_BALL0], dx
     mov [ff_link + FFL_BALL1], dx
     call ff_addclaim
-    jcxz .shift
-    mov ax, cx
+    mov ax, [ff_bpar]
+    or ax, ax
+    jz .shift
+    add ax, [ff_ppar]
     mov bl, MEMP_CLAIM
     call OSAPI_MEM_P
-    jc .r
+    jnc .b2
+.r0:
+    ret
+.b2:
     mov [ff_link + FFL_BALL1], dx
     call ff_addclaim
 .shift:
@@ -672,6 +701,22 @@ ff_load6845:
     FF_LCALL FFLD_SHIFT
     mov dx, [ff_raw]            ; the raw frames are done with
     call ff_dropclaim
+    mov cx, [ff_ppar]           ; ...and the pose store, behind the blur frames
+    jcxz .nop
+    mov dx, [ff_link + FFL_BALL1]
+    mov ax, [ff_bpar]
+    mov bl, SEG_SUB
+    call OSAPI_SEG              ; DX = a segment over the claim's tail
+    mov byte [ff_err], FFERR_MEM
+    jc .r0
+    mov [ff_link + FFL_POSE], dx
+    mov ax, [ff_ppar]
+    mov cl, 4
+    shl ax, cl
+    mov byte [ff_err], FFERR_TABLE
+    call ff_rdchunk             ; (ff_ent is still the store's band)
+    jc .r0
+.nop:
     ; the picture. Its directory entries are found FIRST and the load module
     ; dropped before its claims: an owner holds 8 claims (SPEC.md 50), and a
     ; Hercules launch's are the carve, the video module, two maps, two ball
@@ -723,6 +768,9 @@ ff_load6845:
     mov [ff_link + FFL_IMG1], dx
     mov ax, [ff_ent + FFD_A]
     mov [ff_link + FFL_SPLIT], ax
+    cmp word [ff_ppar], 0       ; (the CGA: its second band IS the pose store)
+    jne .ok
+    mov [ff_link + FFL_POSE], dx
 .ok:
     clc
 .r:
@@ -1238,6 +1286,7 @@ ff_main:
     push cx                     ; then the sequencer's sub-ticks for the time
     mov ax, bx                  ; the frame took
     xor dx, dx
+..@ff_t_sfx:
     call fs_sfx
     pop cx
     pop dx
@@ -1274,7 +1323,9 @@ ff_main:
 .c2:
     cmp al, FFX_PAUSE           ; P: silent at once, everything where it is
     jne .c3                     ; (FLIPPER-SPEC 21; ffsnd.inc fs_pause)
+..@ff_t_pause0:
     call fs_pause
+..@ff_t_pause1:
     jmp .frame
 .c3:
     cmp al, FFX_RESUME
@@ -1282,10 +1333,14 @@ ff_main:
     call fs_resume
     jmp .frame
 .c4:
+    cmp al, FFX_NEW             ; a new game: the table's song from its top
+    jne .c5
+    call ff_sndsong
+    jmp .frame
+.c5:
     cmp al, FFX_MUS
     jne .done
     xor byte [ff_nomus], 1      ; U: the music
-    mov byte [ff_cutin], 0
     call ff_sndsong
     jmp .frame
 .done:
@@ -1354,6 +1409,7 @@ ff_sndsegs:
     jmp short .s
 .play:
     mov bx, [es:si + FFU_PLAY]
+    mov [ff_play], bl
     shl bx, 1
     mov ax, [ff_songs + bx]
     mov [ff_song], ax
@@ -1363,30 +1419,48 @@ ff_sndsegs:
     pop dx
     ret
 
-; ff_music - SI = what the frame's events do to the music (FFE_FRAME): low
-; a song to play ONCE over whatever plays (a sting), high a song to cut to at
-; the next bar - held, so FFUC_BACK returns where the main song left off; a
-; cut from a cut does not hold (the music agent's INTERFACE.md) - or
-; FFUC_BACK. Nothing when the music is off. Preserves all but AX, BX
+; ff_music - SI = the frame's music (FFE_FRAME; FLIPPER-SPEC 28): low a song
+; to play ONCE over whatever plays (a sting), high THE SONG THE GAME'S STATE
+; WANTS - a mode's, the Singularity's, the attract loop, or the table's own.
+; When that is not the song last asked for ([ff_muscur]) the music is cut to
+; it at the next bar: away from the table's song HELD, so the way back is
+; where it left off; from one cut-in to another not held (one held song: the
+; music agent's INTERFACE.md); and back by fs_back. A sting and a cut in one
+; frame are the sting, then the cut. A song the table left out is the table's
+; own. Nothing when the music is off. Preserves all but AX, BX
 ff_music:
     cmp byte [ff_nomus], 0
     jne .r
     push dx
     mov bx, si
     cmp bl, FFUC_NONE
-    je .cut
+    je .want
+    cmp bl, FFU_MAXSONG
+    jae .want
     xor bh, bh
     shl bx, 1
     mov dx, [ff_songs + bx]
     or dx, dx
-    jz .cut
+    jz .want
     call fs_sting
-.cut:
+.want:
     mov bx, si
     mov bl, bh
-    cmp bl, FFUC_NONE
+    cmp bl, FFU_MAXSONG         ; (and FFUC_NONE: no opinion this frame)
+    jae .out
+    xor bh, bh
+    shl bx, 1
+    mov dx, [ff_songs + bx]
+    shr bx, 1
+    or dx, dx
+    jnz .have
+    mov bl, [ff_play]
+    mov dx, [ff_song]
+.have:
+    cmp bl, [ff_muscur]
     je .out
-    cmp bl, FFUC_BACK
+    mov [ff_muscur], bl
+    cmp bl, [ff_play]
     jne .to
     cmp byte [ff_cutin], 0
     je .out
@@ -1395,11 +1469,6 @@ ff_music:
     call fs_back
     jmp short .out
 .to:
-    xor bh, bh
-    shl bx, 1
-    mov dx, [ff_songs + bx]
-    or dx, dx
-    jz .out
     mov al, FSC_BAR
     cmp byte [ff_cutin], 0
     jne .go
@@ -1417,9 +1486,13 @@ ff_music:
 ff_sndopen:
     mov ax, [ff_bank]
     call fs_open
-; ff_sndsong - the song, or none ([ff_nomus])
+; ff_sndsong - the table's song from its top, or none ([ff_nomus]): it is
+; the song asked for from here (ff_music)
 ff_sndsong:
     push dx
+    mov dl, [ff_play]
+    mov [ff_muscur], dl
+    mov byte [ff_cutin], 0
     xor dx, dx
     cmp byte [ff_nomus], 0
     jne .s
@@ -1497,7 +1570,7 @@ ff_l1:      db 'FLOPPY FLIPPER - Event Horizon', 0
 ff_l2:      db 'Enter plays.  Esc or F comes back.', 0
 ff_l3:      db 'Shift keys (Z, /): the flippers', 0
 ff_l4:      db 'Space: plunger   arrows: nudge', 0
-ff_l5:      db '1 2 ball rate   S fine scroll', 0
+ff_l5:      db '1 2 ball rate  S scroll  R new game', 0
 ff_l6:      db 'N sound  U music  L display  P pause', 0
 ff_ablines: dw ff_ttl, ff_ab1, ff_ab2, 0
 ff_ab1:     db 'Pinball for os8088', 0
@@ -1558,6 +1631,8 @@ FFVAR ff_link, FFL_SIZE         ; the link block (FLIPPER-SPEC 5.7)
 FFVAR ff_claims, 2 * FF_NCLAIM
 FFVAR ff_scr, 2                 ; the VGA's band buffer
 FFVAR ff_raw, 2
+FFVAR ff_bpar, 2                ; the blur frames' paragraphs (0: with the roll)
+FFVAR ff_ppar, 2                ; ...and the pose store's behind them (0: none)
 FFVAR ff_next, 4                ; where the table's next read would follow
 FFVAR ff_ent, FFD_SIZE          ; a directory entry
 FFVAR ff_ent2, FFD_SIZE         ; ...and one kept across the load module's drop
@@ -1578,6 +1653,8 @@ FFVAR ff_brow, 1
 FFVAR ff_two, 1
 FFVAR ff_nomus, 1               ; the music is off (U)
 FFVAR ff_cutin, 1               ; the music is cut away from the main song
+FFVAR ff_play, 1                ; the table's song, its number...
+FFVAR ff_muscur, 1              ; ...and the song last asked for (ff_music)
 FFVAR ff_songs, 2 * FFU_MAXSONG ; a segment over each song (0: left out)
 FFVAR ff_bank, 2                ; the sound's bank and the table's song: a
 FFVAR ff_song, 2                ; segment over each (ff_sndsegs)

@@ -10,6 +10,7 @@ docs/reports/FLIPPER-PROBE-P6-2026-12-22.md).
     python3 tools/ffdmd.py gen DIR                  (three test clips)
     python3 tools/ffdmd.py font                     (the font as NASM, for
                                                      ffdmd.inc's fd_font)
+    python3 tools/ffdmd.py font3                    (the small font, fd_font3)
     python3 tools/ffdmd.py --selfcheck
 
 THE DISPLAY is 64 x 24 dots, 2 bits a dot (0 off, 1 dim, 2 mid, 3 bright),
@@ -162,6 +163,64 @@ def font_nasm():
         out.append("    db %s ; %s" % (", ".join("%2d" % (v * 2) for v in g),
                                        "space" if ch == " " else ch))
     return "\n".join(out)
+
+
+# THE SMALL FONT, 3 x 5 on a pitch of 4: a character is ONE canvas byte a
+# row, so a line of sixteen fills the display's 64 dots and a character is
+# five bytes stored whole - no pairs, nothing read back (FLIPPER-SPEC 29).
+# The letterforms are the table's (docs/plans/floppy-flipper/ehart.py F3, the
+# page's font3: `ffdmd.py --selfcheck` holds this table to it); the few it
+# has not got are drawn here.
+FONT3 = {
+    " ": "000/000/000/000/000", "!": "010/010/010/000/010", '"': "101/101/000/000/000",
+    "'": "010/010/000/000/000", "(": "001/010/010/010/001", ")": "100/010/010/010/100",
+    "*": "000/101/010/101/000", "+": "000/010/111/010/000", ",": "000/000/000/010/100",
+    "-": "000/000/111/000/000", ".": "000/000/000/000/010", "/": "001/001/010/100/100",
+    "0": "010/101/101/101/010", "1": "010/110/010/010/111", "2": "110/001/010/100/111",
+    "3": "110/001/010/001/110", "4": "101/101/111/001/001", "5": "111/100/110/001/110",
+    "6": "011/100/110/101/010", "7": "111/001/010/010/010", "8": "010/101/010/101/010",
+    "9": "010/101/011/001/110", ":": "000/010/000/010/000", "<": "001/010/100/010/001",
+    "=": "000/111/000/111/000", ">": "100/010/001/010/100", "?": "110/001/010/000/010",
+    "A": "010/101/111/101/101", "B": "110/101/110/101/110", "C": "011/100/100/100/011",
+    "D": "110/101/101/101/110", "E": "111/100/110/100/111", "F": "111/100/110/100/100",
+    "G": "011/100/101/101/011", "H": "101/101/111/101/101", "I": "111/010/010/010/111",
+    "J": "001/001/001/101/010", "K": "101/101/110/101/101", "L": "100/100/100/100/111",
+    "M": "101/111/111/101/101", "N": "110/101/101/101/101", "O": "111/101/101/101/111",
+    "P": "110/101/110/100/100", "Q": "010/101/101/110/011", "R": "110/101/110/101/101",
+    "S": "011/100/010/001/110", "T": "111/010/010/010/010", "U": "101/101/101/101/111",
+    "V": "101/101/101/101/010", "W": "101/101/111/111/101", "X": "101/101/010/101/101",
+    "Y": "101/101/010/010/010", "Z": "111/001/010/100/111",
+}
+
+
+def glyph3(ch):
+    """A character's five rows of the small font AS CANVAS BYTES: three dots
+    of two bits each (both set: the shade is masked in when it is drawn) and
+    a dot of space."""
+    c = ch.upper()
+    rows = FONT3.get(c if 32 <= ord(c) <= 90 else " ", FONT3[" "]).split("/")
+    return [sum(3 << (6 - 2 * x) for x in range(3) if r[x] == "1") for r in rows]
+
+
+def font3_nasm():
+    """fd_font3 as ffdmd.inc holds it: five canvas bytes a character."""
+    out = []
+    for c in range(FONT_N):
+        ch = chr(c + 32)
+        out.append("    db %s ; %s" % (", ".join("0x%02X" % v for v in glyph3(ch)),
+                                       "space" if ch == " " else ch))
+    return "\n".join(out)
+
+
+def small_onto(dots, s, row, shade=3):
+    """What the guest's fd_small draws: a line of sixteen from canvas byte 0,
+    a character a byte, opaque. `dots` is rows of lists."""
+    for k, ch in enumerate(s[:16]):
+        g = glyph3(ch)
+        for y in range(5):
+            for x in range(4):
+                dots[row + y][k * 4 + x] = shade if (g[y] >> (6 - 2 * x)) & 3 else 0
+    return dots
 
 
 def text_onto(dots, s, col, row, shade=3):
@@ -569,6 +628,17 @@ def selfcheck():
     u = unblob(b)
     assert [m["frames"] for m, _ in u] == [1, 2] and u[1][1] == b"\0" * 8
     assert len(render("herc", bytes(CANVAS), 0)) == 72 and len(render("vga", bytes(CANVAS), 1)) == 48
+    # the small font is the table's where the table has the character, and
+    # ffdmd.inc's fd_font3 is this file's
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "docs/plans/floppy-flipper"))
+    import ehart
+    for ch, rows in ehart.F3.items():
+        assert FONT3[ch] == rows, "the small font's %r is not the table's" % ch
+    inc = (Path(__file__).resolve().parents[1] / "apps/flipper/ffdmd.inc").read_text()
+    body = inc[inc.index("fd_font3:"):]
+    have = [ln.split(";")[0].strip() for ln in body.splitlines()[1:FONT_N + 1]]
+    want = [ln.split(";")[0].strip() for ln in font3_nasm().splitlines()]
+    assert have == want, "apps/flipper/ffdmd.inc's fd_font3 is not `ffdmd.py font3`"
     print("ffdmd: selfcheck passed (180 random clips through three codecs, the blob, the font's %d glyphs)"
           % FONT_N)
 
@@ -592,6 +662,7 @@ def main():
     p = sub.add_parser("gen")
     p.add_argument("dir")
     sub.add_parser("font")
+    sub.add_parser("font3")
     a = ap.parse_args()
     if a.selfcheck:
         return selfcheck()
@@ -600,6 +671,8 @@ def main():
             print(p)
     elif a.cmd == "font":
         print(font_nasm())
+    elif a.cmd == "font3":
+        print(font3_nasm())
     elif a.cmd in ("pack", "stat"):
         b, clips = build(a.clips, a.codec, a.max_bytes, a.max_rows, a.budget, a.game_fps,
                          max_units=a.max_units, max_decode=a.max_decode)

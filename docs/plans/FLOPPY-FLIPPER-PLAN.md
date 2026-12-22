@@ -671,6 +671,53 @@ are floors.
   (0.7k a struck step for 4KB), or the model's "one strike a frame", which
   changes the feel and would need the shots tuned again.
 
+### 6.2.8 Measured: sound by state, the display's words, the camera and a clip
+
+The eighth engine milestone (2026-12-22). FLIPPER-SPEC sections 28 to 35
+are the contract and the full tables.
+
+- **The music follows the game's state, not its events.** A check drove the
+  game through a serve, a lock, all five modes, a lock and a drain inside a
+  mode, the Singularity, game over and a new game, and found three faults:
+  a lock during a mode ended the mode's music, a drain left a mode's theme
+  playing, and the Singularity's theme was never heard. The engine now says
+  once a frame which song the state wants. Checked: 57 of 57 on CGA, 55 of
+  55 on VGA, on Hercules, and on Hercules with an AdLib.
+- **The first jackpot was seen**, through a hook in the test build only:
+  10,000 points, its effect, its sting, its lamp flash and its clip.
+- **Flippers make a sound now**, as do a lane change, the wormhole's exit
+  and a tilt warning. They made none before.
+- **A game that is over can be started again** with R or Enter. Before,
+  game over was a dead end short of leaving and loading again.
+- **The display uses a 3x5 font for 16-column lines** under a 5x7 score:
+  the objective and messages of the browser build word for word, a status
+  page, the bonus, a tilt warning, game over. The display's cost per frame
+  is 7.2k clocks mean on VGA (was 6.8k), 6.4k on CGA, 7.5k on Hercules.
+- **The camera frames the nearer display before a clip starts** and returns
+  when it ends. **Open, for the owner**: the clips are 2 to 3 s and the
+  holds are 1.5 s (hole) and 0.7 s (wormhole), so only a lock's clips play
+  to their end.
+- **Hercules has room again**: the pose store moved into the ball's second
+  claim, which has 4.7KB free where the picture's claim had 46 bytes.
+- **The memory refusal was exercised** on a 256KB machine: it refuses
+  before any disk read, names the amount, and leaves nothing claimed. Doing
+  so found that no launch's answer sentence had been drawn since the load
+  bar went in; fixed.
+- **Scoops** spring on CGA and Hercules. **Lights Out** dims the table on
+  VGA through the palette (display, lamps and cycles stay bright) and on
+  CGA through the colour-select intensity bit; Hercules shows nothing.
+- **Loading**: reads now run forward through the file. VGA 19.0 s (was
+  19.8), CGA 12.9, Hercules 16.1. Merging reads is not done; it is the
+  spine's load order and wants a pass of its own, worth about 1 s on VGA.
+- **Frames missed, of 768, half refresh**: VGA 6, CGA 4, Hercules 7. The
+  step trace matches on all three cards. Played check: 0 wrong.
+- **The engine part is 43KB** of the 64KB a part can be; its split is to
+  be planned.
+- **The table's ABI number is 2**: a table or module built before this is
+  refused at load with a sentence.
+- **Not run**: kern_mega (the far calls are argued by reading only), EGA,
+  the every-refresh leg on VGA in this round.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half

@@ -630,3 +630,23 @@ against the picture with none wrong.
 - **Flicker could not be measured here.** The instrument counts pixels that
   change and change back, and on this table the display and the lamps do
   that all the time by design.
+
+### The game says what is going on
+
+- **Music chosen by events went wrong three ways.** Starting a tune when a
+  mode starts and stopping it when the mode ends sounds right until a lock
+  or a drain happens in the middle. The fix was to stop asking "what just
+  happened" and ask "what state is the game in" once a frame.
+- **Nobody had ever seen a jackpot.** No recorded game had reached one, so
+  its sound, lamp and clip were untested. A hook in the test build puts the
+  rules one shot away from it.
+- **A check found things no one was looking for.** The flippers were
+  silent. Game over could not be left except by quitting. The window's
+  answer sentence had not been drawn since the loading bar was added.
+- **Sixteen columns in 64 dots.** A 3x5 font on a 4-dot pitch makes one
+  character exactly one byte of the display's canvas, which is both the
+  cheapest thing to draw and the width the browser build's messages were
+  written for.
+- **The clips are longer than the moments they belong to.** The camera now
+  moves to a display before a clip plays, and that showed the hole lets the
+  ball go after a second and a half of a three-second clip.
