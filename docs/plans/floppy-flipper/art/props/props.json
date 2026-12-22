@@ -1,0 +1,3369 @@
+{
+ "note": "see sim/props.py; boxes in world pixels (320 x 600); herc boxes in 640 x 936",
+ "frame_rate": 35,
+ "palette_indices": 88,
+ "props": [
+  {
+   "id": "sling0",
+   "kind": "sling",
+   "x": 56,
+   "y": 479,
+   "w": 32,
+   "h": 29,
+   "poses": [
+    "rest",
+    "kick"
+   ],
+   "class": "FAST",
+   "vga": "poses",
+   "events": [
+    {
+     "ev": "EV_SLING",
+     "arg": 0,
+     "play": [
+      "kick",
+      "rest"
+     ],
+     "frames": [
+      4
+     ]
+    }
+   ],
+   "note": "the starburst inside rides the bumper-gradient cycle on VGA (palette, free)",
+   "herc": {
+    "x": 112,
+    "y": 747,
+    "w": 64,
+    "h": 46
+   },
+   "bytes": {
+    "vga": 1856,
+    "cga": 464,
+    "herc": 736
+   }
+  },
+  {
+   "id": "sling1",
+   "kind": "sling",
+   "x": 216,
+   "y": 479,
+   "w": 32,
+   "h": 29,
+   "poses": [
+    "rest",
+    "kick"
+   ],
+   "class": "FAST",
+   "vga": "poses",
+   "events": [
+    {
+     "ev": "EV_SLING",
+     "arg": 1,
+     "play": [
+      "kick",
+      "rest"
+     ],
+     "frames": [
+      4
+     ]
+    }
+   ],
+   "note": "the starburst inside rides the bumper-gradient cycle on VGA (palette, free)",
+   "herc": {
+    "x": 432,
+    "y": 747,
+    "w": 64,
+    "h": 46
+   },
+   "bytes": {
+    "vga": 1856,
+    "cga": 464,
+    "herc": 736
+   }
+  },
+  {
+   "id": "bumper0",
+   "kind": "bumper",
+   "x": 96,
+   "y": 72,
+   "w": 32,
+   "h": 24,
+   "poses": [
+    "idle",
+    "struck"
+   ],
+   "class": "FAST",
+   "vga": "poses",
+   "events": [
+    {
+     "ev": "EV_BUMPER",
+     "arg": 0,
+     "play": [
+      "struck",
+      "idle"
+     ],
+     "frames": [
+      5
+     ]
+    }
+   ],
+   "herc": {
+    "x": 192,
+    "y": 112,
+    "w": 64,
+    "h": 38
+   },
+   "bytes": {
+    "vga": 1536,
+    "cga": 384,
+    "herc": 608
+   }
+  },
+  {
+   "id": "bumper1",
+   "kind": "bumper",
+   "x": 160,
+   "y": 66,
+   "w": 32,
+   "h": 24,
+   "poses": [
+    "idle",
+    "struck"
+   ],
+   "class": "FAST",
+   "vga": "poses",
+   "events": [
+    {
+     "ev": "EV_BUMPER",
+     "arg": 1,
+     "play": [
+      "struck",
+      "idle"
+     ],
+     "frames": [
+      5
+     ]
+    }
+   ],
+   "herc": {
+    "x": 320,
+    "y": 102,
+    "w": 64,
+    "h": 39
+   },
+   "bytes": {
+    "vga": 1536,
+    "cga": 384,
+    "herc": 624
+   }
+  },
+  {
+   "id": "bumper2",
+   "kind": "bumper",
+   "x": 128,
+   "y": 96,
+   "w": 32,
+   "h": 24,
+   "poses": [
+    "idle",
+    "struck"
+   ],
+   "class": "FAST",
+   "vga": "poses",
+   "events": [
+    {
+     "ev": "EV_BUMPER",
+     "arg": 2,
+     "play": [
+      "struck",
+      "idle"
+     ],
+     "frames": [
+      5
+     ]
+    }
+   ],
+   "herc": {
+    "x": 256,
+    "y": 149,
+    "w": 64,
+    "h": 39
+   },
+   "bytes": {
+    "vga": 1536,
+    "cga": 384,
+    "herc": 624
+   }
+  },
+  {
+   "id": "spinner0",
+   "kind": "spinner",
+   "x": 8,
+   "y": 340,
+   "w": 24,
+   "h": 9,
+   "poses": [
+    "flat",
+    "face",
+    "edge",
+    "blur"
+   ],
+   "class": "FAST",
+   "vga": "poses",
+   "state": "spin_a[0] * 4 / SPIN_UNIT: 0 flat, 1 face, 2 edge, 3 face; blur while spin_v[0] is over SPIN_UNIT / 8 a step",
+   "herc": {
+    "x": 16,
+    "y": 530,
+    "w": 48,
+    "h": 15
+   },
+   "bytes": {
+    "vga": 864,
+    "cga": 216,
+    "herc": 360
+   }
+  },
+  {
+   "id": "spinner1",
+   "kind": "spinner",
+   "x": 272,
+   "y": 340,
+   "w": 24,
+   "h": 9,
+   "poses": [
+    "flat",
+    "face",
+    "edge",
+    "blur"
+   ],
+   "class": "FAST",
+   "vga": "poses",
+   "state": "spin_a[1] * 4 / SPIN_UNIT: 0 flat, 1 face, 2 edge, 3 face; blur while spin_v[1] is over SPIN_UNIT / 8 a step",
+   "herc": {
+    "x": 544,
+    "y": 530,
+    "w": 48,
+    "h": 15
+   },
+   "bytes": {
+    "vga": 864,
+    "cga": 216,
+    "herc": 360
+   }
+  },
+  {
+   "id": "plunger",
+   "kind": "plunger",
+   "x": 296,
+   "y": 554,
+   "w": 24,
+   "h": 30,
+   "poses": [
+    "rest",
+    "pulled"
+   ],
+   "class": "FAST",
+   "vga": "poses",
+   "state": "pulled while charge is over half of PL_MAX with the ball in the plunger lane",
+   "herc": {
+    "x": 592,
+    "y": 864,
+    "w": 48,
+    "h": 48
+   },
+   "bytes": {
+    "vga": 1440,
+    "cga": 360,
+    "herc": 576
+   }
+  },
+  {
+   "id": "scoop0",
+   "kind": "scoop",
+   "x": 16,
+   "y": 397,
+   "w": 32,
+   "h": 26,
+   "poses": [
+    "rest",
+    "sprung"
+   ],
+   "class": "AMBIENT",
+   "vga": "poses",
+   "state": "sprung for 4 frames after the ball leaves region FOOT_L going down",
+   "herc": {
+    "x": 32,
+    "y": 619,
+    "w": 64,
+    "h": 41
+   },
+   "bytes": {
+    "vga": 1664,
+    "cga": 416,
+    "herc": 656
+   }
+  },
+  {
+   "id": "scoop1",
+   "kind": "scoop",
+   "x": 256,
+   "y": 397,
+   "w": 32,
+   "h": 26,
+   "poses": [
+    "rest",
+    "sprung"
+   ],
+   "class": "AMBIENT",
+   "vga": "poses",
+   "state": "sprung for 4 frames after the ball leaves region FOOT_R going down",
+   "herc": {
+    "x": 512,
+    "y": 619,
+    "w": 64,
+    "h": 41
+   },
+   "bytes": {
+    "vga": 1664,
+    "cga": 416,
+    "herc": 656
+   }
+  },
+  {
+   "id": "moon0",
+   "kind": "moon",
+   "x": 72,
+   "y": 273,
+   "w": 24,
+   "h": 15,
+   "poses": [
+    "away",
+    "here"
+   ],
+   "class": "SLOW",
+   "vga": "poses",
+   "state": "here while the moon's position index is 0",
+   "events": [
+    {
+     "ev": "EV_MOON",
+     "arg": "any",
+     "play": [
+      "away",
+      "here"
+     ],
+     "frames": [
+      2
+     ]
+    }
+   ],
+   "centre": [
+    84.2,
+    280.0
+   ],
+   "herc": {
+    "x": 144,
+    "y": 425,
+    "w": 48,
+    "h": 25
+   },
+   "bytes": {
+    "vga": 720,
+    "cga": 180,
+    "herc": 300
+   }
+  },
+  {
+   "id": "moon1",
+   "kind": "moon",
+   "x": 80,
+   "y": 258,
+   "w": 24,
+   "h": 15,
+   "poses": [
+    "away",
+    "here"
+   ],
+   "class": "SLOW",
+   "vga": "sprite",
+   "state": "here while the moon's position index is 1",
+   "events": [
+    {
+     "ev": "EV_MOON",
+     "arg": "any",
+     "play": [
+      "away",
+      "here"
+     ],
+     "frames": [
+      2
+     ]
+    }
+   ],
+   "centre": [
+    94.2,
+    264.8
+   ],
+   "herc": {
+    "x": 160,
+    "y": 402,
+    "w": 48,
+    "h": 24
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 180,
+    "herc": 288
+   }
+  },
+  {
+   "id": "moon2",
+   "kind": "moon",
+   "x": 96,
+   "y": 245,
+   "w": 24,
+   "h": 15,
+   "poses": [
+    "away",
+    "here"
+   ],
+   "class": "SLOW",
+   "vga": "sprite",
+   "state": "here while the moon's position index is 2",
+   "events": [
+    {
+     "ev": "EV_MOON",
+     "arg": "any",
+     "play": [
+      "away",
+      "here"
+     ],
+     "frames": [
+      2
+     ]
+    }
+   ],
+   "centre": [
+    109.1,
+    252.6
+   ],
+   "herc": {
+    "x": 192,
+    "y": 382,
+    "w": 48,
+    "h": 24
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 180,
+    "herc": 288
+   }
+  },
+  {
+   "id": "moon3",
+   "kind": "moon",
+   "x": 112,
+   "y": 238,
+   "w": 32,
+   "h": 15,
+   "poses": [
+    "away",
+    "here"
+   ],
+   "class": "SLOW",
+   "vga": "sprite",
+   "state": "here while the moon's position index is 3",
+   "events": [
+    {
+     "ev": "EV_MOON",
+     "arg": "any",
+     "play": [
+      "away",
+      "here"
+     ],
+     "frames": [
+      2
+     ]
+    }
+   ],
+   "centre": [
+    127.7,
+    244.7
+   ],
+   "herc": {
+    "x": 224,
+    "y": 371,
+    "w": 64,
+    "h": 24
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 240,
+    "herc": 384
+   }
+  },
+  {
+   "id": "moon4",
+   "kind": "moon",
+   "x": 136,
+   "y": 235,
+   "w": 24,
+   "h": 15,
+   "poses": [
+    "away",
+    "here"
+   ],
+   "class": "SLOW",
+   "vga": "sprite",
+   "state": "here while the moon's position index is 4",
+   "events": [
+    {
+     "ev": "EV_MOON",
+     "arg": "any",
+     "play": [
+      "away",
+      "here"
+     ],
+     "frames": [
+      2
+     ]
+    }
+   ],
+   "centre": [
+    148.3,
+    241.7
+   ],
+   "herc": {
+    "x": 272,
+    "y": 366,
+    "w": 48,
+    "h": 24
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 180,
+    "herc": 288
+   }
+  },
+  {
+   "id": "moon5",
+   "kind": "moon",
+   "x": 160,
+   "y": 237,
+   "w": 24,
+   "h": 15,
+   "poses": [
+    "away",
+    "here"
+   ],
+   "class": "SLOW",
+   "vga": "sprite",
+   "state": "here while the moon's position index is 5",
+   "events": [
+    {
+     "ev": "EV_MOON",
+     "arg": "any",
+     "play": [
+      "away",
+      "here"
+     ],
+     "frames": [
+      2
+     ]
+    }
+   ],
+   "centre": [
+    169.0,
+    243.8
+   ],
+   "herc": {
+    "x": 320,
+    "y": 369,
+    "w": 48,
+    "h": 25
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 180,
+    "herc": 300
+   }
+  },
+  {
+   "id": "moon6",
+   "kind": "moon",
+   "x": 176,
+   "y": 244,
+   "w": 24,
+   "h": 15,
+   "poses": [
+    "away",
+    "here"
+   ],
+   "class": "SLOW",
+   "vga": "sprite",
+   "state": "here while the moon's position index is 6",
+   "events": [
+    {
+     "ev": "EV_MOON",
+     "arg": "any",
+     "play": [
+      "away",
+      "here"
+     ],
+     "frames": [
+      2
+     ]
+    }
+   ],
+   "centre": [
+    188.0,
+    251.0
+   ],
+   "herc": {
+    "x": 352,
+    "y": 380,
+    "w": 48,
+    "h": 25
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 180,
+    "herc": 300
+   }
+  },
+  {
+   "id": "moon7",
+   "kind": "moon",
+   "x": 192,
+   "y": 255,
+   "w": 24,
+   "h": 15,
+   "poses": [
+    "away",
+    "here"
+   ],
+   "class": "SLOW",
+   "vga": "sprite",
+   "state": "here while the moon's position index is 7",
+   "events": [
+    {
+     "ev": "EV_MOON",
+     "arg": "any",
+     "play": [
+      "away",
+      "here"
+     ],
+     "frames": [
+      2
+     ]
+    }
+   ],
+   "centre": [
+    203.6,
+    262.5
+   ],
+   "herc": {
+    "x": 384,
+    "y": 397,
+    "w": 48,
+    "h": 25
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 180,
+    "herc": 300
+   }
+  },
+  {
+   "id": "top_lane_1",
+   "kind": "lamp",
+   "x": 104,
+   "y": 31,
+   "w": 16,
+   "h": 16,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "top lane 1",
+   "group": "top lanes",
+   "indices": {
+    "core": 96,
+    "halo": 97
+   },
+   "rgb": {
+    "off": [
+     30,
+     53,
+     61
+    ],
+    "on": [
+     120,
+     236,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     74,
+     146,
+     158
+    ],
+    "dim": [
+     75,
+     145,
+     158
+    ]
+   },
+   "blink": "the skill-shot lane until the first switch",
+   "herc": {
+    "x": 208,
+    "y": 48,
+    "w": 32,
+    "h": 26
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 128,
+    "herc": 208
+   }
+  },
+  {
+   "id": "top_lane_2",
+   "kind": "lamp",
+   "x": 136,
+   "y": 31,
+   "w": 24,
+   "h": 16,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "top lane 2",
+   "group": "top lanes",
+   "indices": {
+    "core": 98,
+    "halo": 99
+   },
+   "rgb": {
+    "off": [
+     30,
+     53,
+     61
+    ],
+    "on": [
+     120,
+     236,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     74,
+     146,
+     158
+    ],
+    "dim": [
+     75,
+     145,
+     158
+    ]
+   },
+   "blink": "the skill-shot lane until the first switch",
+   "herc": {
+    "x": 272,
+    "y": 48,
+    "w": 48,
+    "h": 26
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 192,
+    "herc": 312
+   }
+  },
+  {
+   "id": "top_lane_3",
+   "kind": "lamp",
+   "x": 176,
+   "y": 31,
+   "w": 24,
+   "h": 16,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "top lane 3",
+   "group": "top lanes",
+   "indices": {
+    "core": 100,
+    "halo": 101
+   },
+   "rgb": {
+    "off": [
+     30,
+     53,
+     61
+    ],
+    "on": [
+     120,
+     236,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     74,
+     146,
+     158
+    ],
+    "dim": [
+     75,
+     145,
+     158
+    ]
+   },
+   "blink": "the skill-shot lane until the first switch",
+   "herc": {
+    "x": 352,
+    "y": 48,
+    "w": 48,
+    "h": 26
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 192,
+    "herc": 312
+   }
+  },
+  {
+   "id": "bumper_1_flash",
+   "kind": "bumper-lamp",
+   "x": 88,
+   "y": 70,
+   "w": 48,
+   "h": 28,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "FAST",
+   "vga": "palette",
+   "state": "bumper 1 flash",
+   "group": "bumper flashes",
+   "indices": {
+    "core": 102,
+    "halo": 103
+   },
+   "rgb": {
+    "off": [
+     150,
+     120,
+     70
+    ],
+    "on": [
+     255,
+     250,
+     220
+    ],
+    "halo_off": [
+     40,
+     6,
+     12
+    ],
+    "halo_on": [
+     255,
+     190,
+     90
+    ],
+    "dim": [
+     202,
+     185,
+     145
+    ]
+   },
+   "events": [
+    {
+     "ev": "EV_BUMPER",
+     "arg": "n",
+     "play": [
+      "on",
+      "off"
+     ],
+     "frames": [
+      5
+     ]
+    }
+   ],
+   "herc": {
+    "x": 176,
+    "y": 109,
+    "w": 96,
+    "h": 44
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 672,
+    "herc": 1056
+   }
+  },
+  {
+   "id": "bumper_2_flash",
+   "kind": "bumper-lamp",
+   "x": 160,
+   "y": 64,
+   "w": 40,
+   "h": 28,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "FAST",
+   "vga": "palette",
+   "state": "bumper 2 flash",
+   "group": "bumper flashes",
+   "indices": {
+    "core": 104,
+    "halo": 105
+   },
+   "rgb": {
+    "off": [
+     150,
+     120,
+     70
+    ],
+    "on": [
+     255,
+     250,
+     220
+    ],
+    "halo_off": [
+     40,
+     6,
+     12
+    ],
+    "halo_on": [
+     255,
+     190,
+     90
+    ],
+    "dim": [
+     202,
+     185,
+     145
+    ]
+   },
+   "events": [
+    {
+     "ev": "EV_BUMPER",
+     "arg": "n",
+     "play": [
+      "on",
+      "off"
+     ],
+     "frames": [
+      5
+     ]
+    }
+   ],
+   "herc": {
+    "x": 320,
+    "y": 99,
+    "w": 80,
+    "h": 45
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 560,
+    "herc": 900
+   }
+  },
+  {
+   "id": "bumper_3_flash",
+   "kind": "bumper-lamp",
+   "x": 128,
+   "y": 94,
+   "w": 40,
+   "h": 28,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "FAST",
+   "vga": "palette",
+   "state": "bumper 3 flash",
+   "group": "bumper flashes",
+   "indices": {
+    "core": 106,
+    "halo": 107
+   },
+   "rgb": {
+    "off": [
+     150,
+     120,
+     70
+    ],
+    "on": [
+     255,
+     250,
+     220
+    ],
+    "halo_off": [
+     40,
+     6,
+     12
+    ],
+    "halo_on": [
+     255,
+     190,
+     90
+    ],
+    "dim": [
+     202,
+     185,
+     145
+    ]
+   },
+   "events": [
+    {
+     "ev": "EV_BUMPER",
+     "arg": "n",
+     "play": [
+      "on",
+      "off"
+     ],
+     "frames": [
+      5
+     ]
+    }
+   ],
+   "herc": {
+    "x": 256,
+    "y": 146,
+    "w": 80,
+    "h": 45
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 560,
+    "herc": 900
+   }
+  },
+  {
+   "id": "horizon_1__h_",
+   "kind": "drop",
+   "x": 32,
+   "y": 261,
+   "w": 16,
+   "h": 11,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "MUST",
+   "vga": "palette",
+   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "group": "HORIZON drop targets",
+   "indices": {
+    "core": 108,
+    "halo": 109
+   },
+   "rgb": {
+    "off": [
+     12,
+     20,
+     32
+    ],
+    "on": [
+     255,
+     232,
+     96
+    ],
+    "halo_off": [
+     28,
+     36,
+     57
+    ],
+    "halo_on": [
+     70,
+     44,
+     0
+    ],
+    "dim": [
+     134,
+     126,
+     64
+    ]
+   },
+   "herc": {
+    "x": 64,
+    "y": 407,
+    "w": 32,
+    "h": 18
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 88,
+    "herc": 144
+   }
+  },
+  {
+   "id": "horizon_2__o_",
+   "kind": "drop",
+   "x": 32,
+   "y": 272,
+   "w": 16,
+   "h": 11,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "MUST",
+   "vga": "palette",
+   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "group": "HORIZON drop targets",
+   "indices": {
+    "core": 110,
+    "halo": 111
+   },
+   "rgb": {
+    "off": [
+     12,
+     20,
+     32
+    ],
+    "on": [
+     255,
+     232,
+     96
+    ],
+    "halo_off": [
+     28,
+     36,
+     57
+    ],
+    "halo_on": [
+     70,
+     44,
+     0
+    ],
+    "dim": [
+     134,
+     126,
+     64
+    ]
+   },
+   "herc": {
+    "x": 64,
+    "y": 424,
+    "w": 32,
+    "h": 18
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 88,
+    "herc": 144
+   }
+  },
+  {
+   "id": "horizon_3__r_",
+   "kind": "drop",
+   "x": 32,
+   "y": 283,
+   "w": 16,
+   "h": 11,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "MUST",
+   "vga": "palette",
+   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "group": "HORIZON drop targets",
+   "indices": {
+    "core": 112,
+    "halo": 113
+   },
+   "rgb": {
+    "off": [
+     12,
+     20,
+     32
+    ],
+    "on": [
+     255,
+     232,
+     96
+    ],
+    "halo_off": [
+     28,
+     36,
+     57
+    ],
+    "halo_on": [
+     70,
+     44,
+     0
+    ],
+    "dim": [
+     134,
+     126,
+     64
+    ]
+   },
+   "herc": {
+    "x": 64,
+    "y": 441,
+    "w": 32,
+    "h": 18
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 88,
+    "herc": 144
+   }
+  },
+  {
+   "id": "horizon_4__i_",
+   "kind": "drop",
+   "x": 32,
+   "y": 294,
+   "w": 16,
+   "h": 11,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "MUST",
+   "vga": "palette",
+   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "group": "HORIZON drop targets",
+   "indices": {
+    "core": 114,
+    "halo": 115
+   },
+   "rgb": {
+    "off": [
+     12,
+     20,
+     32
+    ],
+    "on": [
+     255,
+     232,
+     96
+    ],
+    "halo_off": [
+     28,
+     36,
+     57
+    ],
+    "halo_on": [
+     70,
+     44,
+     0
+    ],
+    "dim": [
+     134,
+     126,
+     64
+    ]
+   },
+   "herc": {
+    "x": 64,
+    "y": 458,
+    "w": 32,
+    "h": 18
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 88,
+    "herc": 144
+   }
+  },
+  {
+   "id": "horizon_5__z_",
+   "kind": "drop",
+   "x": 32,
+   "y": 305,
+   "w": 16,
+   "h": 11,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "MUST",
+   "vga": "palette",
+   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "group": "HORIZON drop targets",
+   "indices": {
+    "core": 116,
+    "halo": 117
+   },
+   "rgb": {
+    "off": [
+     12,
+     20,
+     32
+    ],
+    "on": [
+     255,
+     232,
+     96
+    ],
+    "halo_off": [
+     28,
+     36,
+     57
+    ],
+    "halo_on": [
+     70,
+     44,
+     0
+    ],
+    "dim": [
+     134,
+     126,
+     64
+    ]
+   },
+   "herc": {
+    "x": 64,
+    "y": 475,
+    "w": 32,
+    "h": 18
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 88,
+    "herc": 144
+   }
+  },
+  {
+   "id": "horizon_6__o_",
+   "kind": "drop",
+   "x": 32,
+   "y": 316,
+   "w": 16,
+   "h": 11,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "MUST",
+   "vga": "palette",
+   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "group": "HORIZON drop targets",
+   "indices": {
+    "core": 118,
+    "halo": 119
+   },
+   "rgb": {
+    "off": [
+     12,
+     20,
+     32
+    ],
+    "on": [
+     255,
+     232,
+     96
+    ],
+    "halo_off": [
+     28,
+     36,
+     57
+    ],
+    "halo_on": [
+     70,
+     44,
+     0
+    ],
+    "dim": [
+     134,
+     126,
+     64
+    ]
+   },
+   "herc": {
+    "x": 64,
+    "y": 492,
+    "w": 32,
+    "h": 19
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 88,
+    "herc": 152
+   }
+  },
+  {
+   "id": "horizon_7__n_",
+   "kind": "drop",
+   "x": 32,
+   "y": 327,
+   "w": 16,
+   "h": 11,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "MUST",
+   "vga": "palette",
+   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "group": "HORIZON drop targets",
+   "indices": {
+    "core": 120,
+    "halo": 121
+   },
+   "rgb": {
+    "off": [
+     12,
+     20,
+     32
+    ],
+    "on": [
+     255,
+     232,
+     96
+    ],
+    "halo_off": [
+     28,
+     36,
+     57
+    ],
+    "halo_on": [
+     70,
+     44,
+     0
+    ],
+    "dim": [
+     134,
+     126,
+     64
+    ]
+   },
+   "herc": {
+    "x": 64,
+    "y": 510,
+    "w": 32,
+    "h": 18
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 88,
+    "herc": 144
+   }
+  },
+  {
+   "id": "stand_up_1",
+   "kind": "standup",
+   "x": 232,
+   "y": 259,
+   "w": 8,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "FAST",
+   "vga": "palette",
+   "state": "stand-up 1",
+   "group": "stand-up lamps",
+   "indices": {
+    "core": 122,
+    "halo": 123
+   },
+   "rgb": {
+    "off": [
+     28,
+     57,
+     40
+    ],
+    "on": [
+     110,
+     255,
+     150
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     68,
+     158,
+     93
+    ],
+    "dim": [
+     69,
+     156,
+     95
+    ]
+   },
+   "events": [
+    {
+     "ev": "EV_STANDUP",
+     "arg": "n",
+     "play": [
+      "on",
+      "off"
+     ],
+     "frames": [
+      8
+     ]
+    }
+   ],
+   "herc": {
+    "x": 464,
+    "y": 404,
+    "w": 16,
+    "h": 22
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 56,
+    "herc": 88
+   }
+  },
+  {
+   "id": "stand_up_2",
+   "kind": "standup",
+   "x": 232,
+   "y": 283,
+   "w": 8,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "FAST",
+   "vga": "palette",
+   "state": "stand-up 2",
+   "group": "stand-up lamps",
+   "indices": {
+    "core": 124,
+    "halo": 125
+   },
+   "rgb": {
+    "off": [
+     28,
+     57,
+     40
+    ],
+    "on": [
+     110,
+     255,
+     150
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     68,
+     158,
+     93
+    ],
+    "dim": [
+     69,
+     156,
+     95
+    ]
+   },
+   "events": [
+    {
+     "ev": "EV_STANDUP",
+     "arg": "n",
+     "play": [
+      "on",
+      "off"
+     ],
+     "frames": [
+      8
+     ]
+    }
+   ],
+   "herc": {
+    "x": 464,
+    "y": 441,
+    "w": 16,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 56,
+    "herc": 92
+   }
+  },
+  {
+   "id": "stand_up_3",
+   "kind": "standup",
+   "x": 232,
+   "y": 117,
+   "w": 16,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "FAST",
+   "vga": "palette",
+   "state": "stand-up 3",
+   "group": "stand-up lamps",
+   "indices": {
+    "core": 126,
+    "halo": 127
+   },
+   "rgb": {
+    "off": [
+     28,
+     57,
+     40
+    ],
+    "on": [
+     110,
+     255,
+     150
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     68,
+     158,
+     93
+    ],
+    "dim": [
+     69,
+     156,
+     95
+    ]
+   },
+   "events": [
+    {
+     "ev": "EV_STANDUP",
+     "arg": "n",
+     "play": [
+      "on",
+      "off"
+     ],
+     "frames": [
+      8
+     ]
+    }
+   ],
+   "herc": {
+    "x": 464,
+    "y": 182,
+    "w": 32,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 112,
+    "herc": 184
+   }
+  },
+  {
+   "id": "stand_up_4",
+   "kind": "standup",
+   "x": 248,
+   "y": 101,
+   "w": 8,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "FAST",
+   "vga": "palette",
+   "state": "stand-up 4",
+   "group": "stand-up lamps",
+   "indices": {
+    "core": 128,
+    "halo": 129
+   },
+   "rgb": {
+    "off": [
+     28,
+     57,
+     40
+    ],
+    "on": [
+     110,
+     255,
+     150
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     68,
+     158,
+     93
+    ],
+    "dim": [
+     69,
+     156,
+     95
+    ]
+   },
+   "events": [
+    {
+     "ev": "EV_STANDUP",
+     "arg": "n",
+     "play": [
+      "on",
+      "off"
+     ],
+     "frames": [
+      8
+     ]
+    }
+   ],
+   "herc": {
+    "x": 496,
+    "y": 157,
+    "w": 16,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 56,
+    "herc": 92
+   }
+  },
+  {
+   "id": "left_orbit_arrow",
+   "kind": "lamp",
+   "x": 40,
+   "y": 415,
+   "w": 24,
+   "h": 15,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "left orbit arrow",
+   "group": "orbit, ramp and spinner arrows",
+   "indices": {
+    "core": 130,
+    "halo": 131
+   },
+   "rgb": {
+    "off": [
+     30,
+     53,
+     61
+    ],
+    "on": [
+     120,
+     236,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     74,
+     146,
+     158
+    ],
+    "dim": [
+     75,
+     145,
+     158
+    ]
+   },
+   "blink": "the wanted shot, 3 times a second",
+   "herc": {
+    "x": 80,
+    "y": 647,
+    "w": 48,
+    "h": 24
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 180,
+    "herc": 288
+   }
+  },
+  {
+   "id": "right_orbit_arrow",
+   "kind": "lamp",
+   "x": 232,
+   "y": 415,
+   "w": 24,
+   "h": 15,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "right orbit arrow",
+   "group": "orbit, ramp and spinner arrows",
+   "indices": {
+    "core": 132,
+    "halo": 133
+   },
+   "rgb": {
+    "off": [
+     30,
+     53,
+     61
+    ],
+    "on": [
+     120,
+     236,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     74,
+     146,
+     158
+    ],
+    "dim": [
+     75,
+     145,
+     158
+    ]
+   },
+   "blink": "the wanted shot, 3 times a second",
+   "herc": {
+    "x": 464,
+    "y": 647,
+    "w": 48,
+    "h": 24
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 180,
+    "herc": 288
+   }
+  },
+  {
+   "id": "ramp_arrow",
+   "kind": "lamp",
+   "x": 216,
+   "y": 344,
+   "w": 24,
+   "h": 18,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "ramp arrow",
+   "group": "orbit, ramp and spinner arrows",
+   "indices": {
+    "core": 134,
+    "halo": 135
+   },
+   "rgb": {
+    "off": [
+     44,
+     36,
+     61
+    ],
+    "on": [
+     190,
+     150,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     118,
+     93,
+     158
+    ],
+    "dim": [
+     117,
+     93,
+     158
+    ]
+   },
+   "blink": "the wanted shot, 3 times a second",
+   "herc": {
+    "x": 432,
+    "y": 536,
+    "w": 48,
+    "h": 29
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 216,
+    "herc": 348
+   }
+  },
+  {
+   "id": "left_spinner_lamp",
+   "kind": "lamp",
+   "x": 8,
+   "y": 347,
+   "w": 16,
+   "h": 8,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "left spinner lamp",
+   "group": "orbit, ramp and spinner arrows",
+   "indices": {
+    "core": 136,
+    "halo": 137
+   },
+   "rgb": {
+    "off": [
+     54,
+     55,
+     61
+    ],
+    "on": [
+     240,
+     244,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     149,
+     151,
+     158
+    ],
+    "dim": [
+     147,
+     149,
+     158
+    ]
+   },
+   "blink": "the wanted shot, 3 times a second",
+   "herc": {
+    "x": 16,
+    "y": 541,
+    "w": 32,
+    "h": 13
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 64,
+    "herc": 104
+   }
+  },
+  {
+   "id": "right_spinner_lamp",
+   "kind": "lamp",
+   "x": 272,
+   "y": 347,
+   "w": 16,
+   "h": 8,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "right spinner lamp",
+   "group": "orbit, ramp and spinner arrows",
+   "indices": {
+    "core": 138,
+    "halo": 139
+   },
+   "rgb": {
+    "off": [
+     54,
+     55,
+     61
+    ],
+    "on": [
+     240,
+     244,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     149,
+     151,
+     158
+    ],
+    "dim": [
+     147,
+     149,
+     158
+    ]
+   },
+   "blink": "the wanted shot, 3 times a second",
+   "herc": {
+    "x": 544,
+    "y": 541,
+    "w": 32,
+    "h": 13
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 64,
+    "herc": 104
+   }
+  },
+  {
+   "id": "lock_1",
+   "kind": "lamp",
+   "x": 96,
+   "y": 357,
+   "w": 24,
+   "h": 12,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "lock 1",
+   "group": "lock lamps",
+   "indices": {
+    "core": 140,
+    "halo": 141
+   },
+   "rgb": {
+    "off": [
+     57,
+     23,
+     23
+    ],
+    "on": [
+     255,
+     84,
+     64
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     52,
+     40
+    ],
+    "dim": [
+     156,
+     53,
+     43
+    ]
+   },
+   "blink": "the next lock while a lock is lit",
+   "herc": {
+    "x": 192,
+    "y": 556,
+    "w": 48,
+    "h": 20
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 144,
+    "herc": 240
+   }
+  },
+  {
+   "id": "lock_2",
+   "kind": "lamp",
+   "x": 136,
+   "y": 366,
+   "w": 24,
+   "h": 11,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "lock 2",
+   "group": "lock lamps",
+   "indices": {
+    "core": 142,
+    "halo": 143
+   },
+   "rgb": {
+    "off": [
+     57,
+     23,
+     23
+    ],
+    "on": [
+     255,
+     84,
+     64
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     52,
+     40
+    ],
+    "dim": [
+     156,
+     53,
+     43
+    ]
+   },
+   "blink": "the next lock while a lock is lit",
+   "herc": {
+    "x": 272,
+    "y": 570,
+    "w": 48,
+    "h": 19
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 132,
+    "herc": 228
+   }
+  },
+  {
+   "id": "lock_3",
+   "kind": "lamp",
+   "x": 184,
+   "y": 357,
+   "w": 16,
+   "h": 12,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "lock 3",
+   "group": "lock lamps",
+   "indices": {
+    "core": 144,
+    "halo": 145
+   },
+   "rgb": {
+    "off": [
+     57,
+     23,
+     23
+    ],
+    "on": [
+     255,
+     84,
+     64
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     52,
+     40
+    ],
+    "dim": [
+     156,
+     53,
+     43
+    ]
+   },
+   "blink": "the next lock while a lock is lit",
+   "herc": {
+    "x": 368,
+    "y": 556,
+    "w": 32,
+    "h": 20
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 96,
+    "herc": 160
+   }
+  },
+  {
+   "id": "wormhole_a_lamp",
+   "kind": "wormhole",
+   "x": 48,
+   "y": 136,
+   "w": 24,
+   "h": 15,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "FAST",
+   "vga": "palette",
+   "state": "wormhole A lamp",
+   "group": "wormhole lamps",
+   "indices": {
+    "core": 146,
+    "halo": 147
+   },
+   "rgb": {
+    "off": [
+     20,
+     54,
+     53
+    ],
+    "on": [
+     70,
+     238,
+     214
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     43,
+     148,
+     133
+    ],
+    "dim": [
+     45,
+     146,
+     133
+    ]
+   },
+   "events": [
+    {
+     "ev": "EV_WORM",
+     "arg": "n",
+     "play": [
+      "on",
+      "off"
+     ],
+     "frames": [
+      12
+     ]
+    }
+   ],
+   "herc": {
+    "x": 96,
+    "y": 212,
+    "w": 48,
+    "h": 24
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 180,
+    "herc": 288
+   }
+  },
+  {
+   "id": "wormhole_b_lamp",
+   "kind": "wormhole",
+   "x": 88,
+   "y": 418,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "FAST",
+   "vga": "palette",
+   "state": "wormhole B lamp",
+   "group": "wormhole lamps",
+   "indices": {
+    "core": 148,
+    "halo": 149
+   },
+   "rgb": {
+    "off": [
+     20,
+     54,
+     53
+    ],
+    "on": [
+     70,
+     238,
+     214
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     43,
+     148,
+     133
+    ],
+    "dim": [
+     45,
+     146,
+     133
+    ]
+   },
+   "events": [
+    {
+     "ev": "EV_WORM",
+     "arg": "n",
+     "play": [
+      "on",
+      "off"
+     ],
+     "frames": [
+      12
+     ]
+    }
+   ],
+   "herc": {
+    "x": 176,
+    "y": 652,
+    "w": 48,
+    "h": 22
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 168,
+    "herc": 264
+   }
+  },
+  {
+   "id": "mode__time_dilation",
+   "kind": "lamp",
+   "x": 80,
+   "y": 362,
+   "w": 24,
+   "h": 13,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "mode: time dilation",
+   "group": "mode lamps",
+   "indices": {
+    "core": 150,
+    "halo": 151
+   },
+   "rgb": {
+    "off": [
+     25,
+     40,
+     61
+    ],
+    "on": [
+     96,
+     170,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     60,
+     105,
+     158
+    ],
+    "dim": [
+     61,
+     105,
+     158
+    ]
+   },
+   "blink": "the running mode",
+   "herc": {
+    "x": 160,
+    "y": 564,
+    "w": 48,
+    "h": 21
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 156,
+    "herc": 252
+   }
+  },
+  {
+   "id": "mode__gravity_shift",
+   "kind": "lamp",
+   "x": 104,
+   "y": 374,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "mode: gravity shift",
+   "group": "mode lamps",
+   "indices": {
+    "core": 152,
+    "halo": 153
+   },
+   "rgb": {
+    "off": [
+     44,
+     36,
+     61
+    ],
+    "on": [
+     190,
+     150,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     118,
+     93,
+     158
+    ],
+    "dim": [
+     117,
+     93,
+     158
+    ]
+   },
+   "blink": "the running mode",
+   "herc": {
+    "x": 208,
+    "y": 583,
+    "w": 48,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 168,
+    "herc": 276
+   }
+  },
+  {
+   "id": "mode__lights_out",
+   "kind": "lamp",
+   "x": 136,
+   "y": 378,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "mode: lights out",
+   "group": "mode lamps",
+   "indices": {
+    "core": 154,
+    "halo": 155
+   },
+   "rgb": {
+    "off": [
+     54,
+     55,
+     61
+    ],
+    "on": [
+     240,
+     244,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     149,
+     151,
+     158
+    ],
+    "dim": [
+     147,
+     149,
+     158
+    ]
+   },
+   "blink": "the running mode",
+   "herc": {
+    "x": 272,
+    "y": 589,
+    "w": 48,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 168,
+    "herc": 276
+   }
+  },
+  {
+   "id": "mode__hawking_radiation",
+   "kind": "lamp",
+   "x": 168,
+   "y": 374,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "mode: hawking radiation",
+   "group": "mode lamps",
+   "indices": {
+    "core": 156,
+    "halo": 157
+   },
+   "rgb": {
+    "off": [
+     57,
+     43,
+     20
+    ],
+    "on": [
+     255,
+     184,
+     48
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     114,
+     30
+    ],
+    "dim": [
+     156,
+     113,
+     34
+    ]
+   },
+   "blink": "the running mode",
+   "herc": {
+    "x": 336,
+    "y": 583,
+    "w": 48,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 168,
+    "herc": 276
+   }
+  },
+  {
+   "id": "mode__spaghettification",
+   "kind": "lamp",
+   "x": 200,
+   "y": 362,
+   "w": 24,
+   "h": 13,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "mode: spaghettification",
+   "group": "mode lamps",
+   "indices": {
+    "core": 158,
+    "halo": 159
+   },
+   "rgb": {
+    "off": [
+     57,
+     28,
+     54
+    ],
+    "on": [
+     255,
+     110,
+     220
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     68,
+     136
+    ],
+    "dim": [
+     156,
+     69,
+     137
+    ]
+   },
+   "blink": "the running mode",
+   "herc": {
+    "x": 400,
+    "y": 564,
+    "w": 48,
+    "h": 21
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 156,
+    "herc": 252
+   }
+  },
+  {
+   "id": "bonus_2x",
+   "kind": "lamp",
+   "x": 96,
+   "y": 501,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "bonus 2X",
+   "group": "bonus ladder",
+   "indices": {
+    "core": 160,
+    "halo": 161
+   },
+   "rgb": {
+    "off": [
+     57,
+     43,
+     20
+    ],
+    "on": [
+     255,
+     184,
+     48
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     114,
+     30
+    ],
+    "dim": [
+     156,
+     113,
+     34
+    ]
+   },
+   "herc": {
+    "x": 192,
+    "y": 781,
+    "w": 48,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 168,
+    "herc": 276
+   }
+  },
+  {
+   "id": "bonus_3x",
+   "kind": "lamp",
+   "x": 120,
+   "y": 501,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "bonus 3X",
+   "group": "bonus ladder",
+   "indices": {
+    "core": 162,
+    "halo": 163
+   },
+   "rgb": {
+    "off": [
+     57,
+     43,
+     20
+    ],
+    "on": [
+     255,
+     184,
+     48
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     114,
+     30
+    ],
+    "dim": [
+     156,
+     113,
+     34
+    ]
+   },
+   "herc": {
+    "x": 240,
+    "y": 781,
+    "w": 48,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 168,
+    "herc": 276
+   }
+  },
+  {
+   "id": "bonus_4x",
+   "kind": "lamp",
+   "x": 136,
+   "y": 501,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "bonus 4X",
+   "group": "bonus ladder",
+   "indices": {
+    "core": 164,
+    "halo": 165
+   },
+   "rgb": {
+    "off": [
+     57,
+     43,
+     20
+    ],
+    "on": [
+     255,
+     184,
+     48
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     114,
+     30
+    ],
+    "dim": [
+     156,
+     113,
+     34
+    ]
+   },
+   "herc": {
+    "x": 272,
+    "y": 781,
+    "w": 48,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 168,
+    "herc": 276
+   }
+  },
+  {
+   "id": "bonus_5x",
+   "kind": "lamp",
+   "x": 160,
+   "y": 501,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "bonus 5X",
+   "group": "bonus ladder",
+   "indices": {
+    "core": 166,
+    "halo": 167
+   },
+   "rgb": {
+    "off": [
+     57,
+     43,
+     20
+    ],
+    "on": [
+     255,
+     184,
+     48
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     114,
+     30
+    ],
+    "dim": [
+     156,
+     113,
+     34
+    ]
+   },
+   "herc": {
+    "x": 320,
+    "y": 781,
+    "w": 48,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 168,
+    "herc": 276
+   }
+  },
+  {
+   "id": "bonus_6x",
+   "kind": "lamp",
+   "x": 176,
+   "y": 501,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "bonus 6X",
+   "group": "bonus ladder",
+   "indices": {
+    "core": 168,
+    "halo": 169
+   },
+   "rgb": {
+    "off": [
+     57,
+     43,
+     20
+    ],
+    "on": [
+     255,
+     184,
+     48
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     114,
+     30
+    ],
+    "dim": [
+     156,
+     113,
+     34
+    ]
+   },
+   "herc": {
+    "x": 352,
+    "y": 781,
+    "w": 48,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 168,
+    "herc": 276
+   }
+  },
+  {
+   "id": "left_inlane",
+   "kind": "lamp",
+   "x": 32,
+   "y": 484,
+   "w": 24,
+   "h": 12,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "left inlane",
+   "group": "inlane, outlane, kickback, shoot-again, jackpot",
+   "indices": {
+    "core": 170,
+    "halo": 171
+   },
+   "rgb": {
+    "off": [
+     30,
+     53,
+     61
+    ],
+    "on": [
+     120,
+     236,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     74,
+     146,
+     158
+    ],
+    "dim": [
+     75,
+     145,
+     158
+    ]
+   },
+   "blink": "shoot-again while the ball saver runs",
+   "herc": {
+    "x": 64,
+    "y": 755,
+    "w": 48,
+    "h": 19
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 144,
+    "herc": 228
+   }
+  },
+  {
+   "id": "right_inlane",
+   "kind": "lamp",
+   "x": 248,
+   "y": 484,
+   "w": 24,
+   "h": 12,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "right inlane",
+   "group": "inlane, outlane, kickback, shoot-again, jackpot",
+   "indices": {
+    "core": 172,
+    "halo": 173
+   },
+   "rgb": {
+    "off": [
+     30,
+     53,
+     61
+    ],
+    "on": [
+     120,
+     236,
+     255
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     74,
+     146,
+     158
+    ],
+    "dim": [
+     75,
+     145,
+     158
+    ]
+   },
+   "blink": "shoot-again while the ball saver runs",
+   "herc": {
+    "x": 496,
+    "y": 755,
+    "w": 48,
+    "h": 19
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 144,
+    "herc": 228
+   }
+  },
+  {
+   "id": "left_outlane",
+   "kind": "lamp",
+   "x": 8,
+   "y": 492,
+   "w": 24,
+   "h": 12,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "left outlane",
+   "group": "inlane, outlane, kickback, shoot-again, jackpot",
+   "indices": {
+    "core": 174,
+    "halo": 175
+   },
+   "rgb": {
+    "off": [
+     57,
+     23,
+     23
+    ],
+    "on": [
+     255,
+     84,
+     64
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     52,
+     40
+    ],
+    "dim": [
+     156,
+     53,
+     43
+    ]
+   },
+   "blink": "shoot-again while the ball saver runs",
+   "herc": {
+    "x": 16,
+    "y": 767,
+    "w": 48,
+    "h": 20
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 144,
+    "herc": 240
+   }
+  },
+  {
+   "id": "right_outlane",
+   "kind": "lamp",
+   "x": 272,
+   "y": 492,
+   "w": 24,
+   "h": 12,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "right outlane",
+   "group": "inlane, outlane, kickback, shoot-again, jackpot",
+   "indices": {
+    "core": 176,
+    "halo": 177
+   },
+   "rgb": {
+    "off": [
+     57,
+     23,
+     23
+    ],
+    "on": [
+     255,
+     84,
+     64
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     52,
+     40
+    ],
+    "dim": [
+     156,
+     53,
+     43
+    ]
+   },
+   "blink": "shoot-again while the ball saver runs",
+   "herc": {
+    "x": 544,
+    "y": 767,
+    "w": 48,
+    "h": 20
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 144,
+    "herc": 240
+   }
+  },
+  {
+   "id": "kickback",
+   "kind": "lamp",
+   "x": 8,
+   "y": 469,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "kickback",
+   "group": "inlane, outlane, kickback, shoot-again, jackpot",
+   "indices": {
+    "core": 178,
+    "halo": 179
+   },
+   "rgb": {
+    "off": [
+     28,
+     57,
+     40
+    ],
+    "on": [
+     110,
+     255,
+     150
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     68,
+     158,
+     93
+    ],
+    "dim": [
+     69,
+     156,
+     95
+    ]
+   },
+   "blink": "shoot-again while the ball saver runs",
+   "herc": {
+    "x": 16,
+    "y": 731,
+    "w": 48,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 168,
+    "herc": 276
+   }
+  },
+  {
+   "id": "shoot_again",
+   "kind": "lamp",
+   "x": 136,
+   "y": 542,
+   "w": 24,
+   "h": 16,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "shoot again",
+   "group": "inlane, outlane, kickback, shoot-again, jackpot",
+   "indices": {
+    "core": 180,
+    "halo": 181
+   },
+   "rgb": {
+    "off": [
+     57,
+     52,
+     29
+    ],
+    "on": [
+     255,
+     232,
+     96
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     144,
+     60
+    ],
+    "dim": [
+     156,
+     142,
+     63
+    ]
+   },
+   "blink": "shoot-again while the ball saver runs",
+   "herc": {
+    "x": 272,
+    "y": 845,
+    "w": 48,
+    "h": 26
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 192,
+    "herc": 312
+   }
+  },
+  {
+   "id": "jackpot",
+   "kind": "lamp",
+   "x": 136,
+   "y": 223,
+   "w": 32,
+   "h": 11,
+   "poses": [
+    "off",
+    "on"
+   ],
+   "class": "SLOW",
+   "vga": "palette",
+   "state": "jackpot",
+   "group": "inlane, outlane, kickback, shoot-again, jackpot",
+   "indices": {
+    "core": 182,
+    "halo": 183
+   },
+   "rgb": {
+    "off": [
+     57,
+     28,
+     54
+    ],
+    "on": [
+     255,
+     110,
+     220
+    ],
+    "halo_off": [
+     10,
+     11,
+     20
+    ],
+    "halo_on": [
+     158,
+     68,
+     136
+    ],
+    "dim": [
+     156,
+     69,
+     137
+    ]
+   },
+   "blink": "shoot-again while the ball saver runs",
+   "herc": {
+    "x": 272,
+    "y": 347,
+    "w": 64,
+    "h": 19
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 176,
+    "herc": 304
+   }
+  }
+ ]
+}

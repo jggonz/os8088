@@ -228,6 +228,22 @@ def flipper_sprites(L, table, K):
     return out, moon
 
 
+def page_props():
+    """The pixel props the page draws, from art/props (sim/props.py): the same records and the same
+    VGA strips the engine packs. Lamps stay palette; the moon stays the page's sprite."""
+    from PIL import Image
+    d = os.path.join(os.path.dirname(HERE), "art", "props")
+    out = []
+    for r in json.load(open(os.path.join(d, "props.json")))["props"]:
+        if r["vga"] != "poses" or r["kind"] == "moon":
+            continue
+        px = np.array(Image.open(os.path.join(d, r["id"] + "-vga.png")), np.uint8)
+        assert px.shape == (r["h"], r["w"] * len(r["poses"])), (r["id"], px.shape)
+        out.append(dict(id=r["id"], kind=r["kind"], x=r["x"], y=r["y"], w=r["w"], h=r["h"], poses=r["poses"],
+                        events=r.get("events", []), px=blob(px.tobytes())))
+    return out
+
+
 def ball_data():
     import ffball
     ball = ffball.Ball(ffball.Probe(), "A")
@@ -259,7 +275,7 @@ def build():
     data = dict(
         table=tjson,
         blobs={k: blob(raw[o:o + n]) for k, (o, n) in tjson["blobs"].items()},
-        K=K, K70=ffsim.build_constants(70), TAB=ffsim.tables(),
+        K=K, K70=ffsim.build_constants(70), TAB=ffsim.tables(), props=page_props(),
         plate=blob(plate), pal=[[int(v) for v in c] for c in P["pal"]],
         over=blob(over), lamps=lamps, cycles=cycles,
         flippers=flips, moon=moon, ball=ball_data(),

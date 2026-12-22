@@ -3,6 +3,26 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - sixth pass (props for the engine) - THE MODEL DID NOT CHANGE
+
+No constant, state word, event, material or region was added, removed or
+renamed; the 60,000-step trace is byte-identical; the palette is unchanged
+(144 of 160, no new index).
+
+- New tool `sim/props.py` writes `art/props/`: `props.json` (62 records: every
+  lamp, and the pixel props - 2 slingshots, 3 bumpers, 2 spinners, the
+  plunger, 2 scoop ends, the moon at its 8 places), a strip a prop a card
+  (`<id>-vga.png` for pixel props only, `<id>-cga.png`, `<id>-herc.png`),
+  `CONTACT.png`, `CONTACT-cga.png`, `CONTACT-herc.png` and `PROPS.md`.
+- A record: `id`, `kind`, `x y w h` (world pixels; x and w multiples of 8),
+  `herc` (the same box at 640 x 936; x and w multiples of 16), `poses`
+  (names, left to right in the strip), `class`, `vga` ("palette" with
+  `indices` and `rgb`, "poses", or "sprite"), `events` and/or `state`,
+  `bytes` a card. A pose is the plate with the prop in that pose over the box.
+- The page draws slingshots, bumpers, spinners and the plunger from these
+  records and strips (`DATA.props`, `Game.drawProps`). Lamps were already
+  drawn from ehart's lamp table, which is what the records carry.
+
 ## 2026-12-22 - fifth pass (step-rate study, plates) - NOTHING AT 140 Hz CHANGED
 
 `build_constants(140)` returns exactly the same dictionary as before and the
