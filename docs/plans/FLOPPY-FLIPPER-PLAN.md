@@ -1640,6 +1640,14 @@ load, and is not wanted while a table fits.
   looks good on the desktop. Also a standard about dialog. Contributed by
   Elendilon." A prototype is being built in the package, on its own
   worktree, with screenshots on VGA, CGA and Hercules as the preview.
+  **The owner on the preview: "Right direction."** A marquee in the
+  display's dot font, the table's picture as a cut-out (the upper display
+  and the black hole), the list, a score read-out, Options and Play, on
+  two pages because CGA's 200 lines hold no more. Still owed before it
+  ships: its costs (the 360KB disk at 337 of 354 clusters before the
+  storage changes, 9.0 s to open against 7.0, a launch 1.3 to 1.8 s
+  slower, 2.3 to 3.4 s to come back from a game), EGA looked at, a real
+  game over, and best scores across disks.
 - **Attract, as the owner asked for it (2026-12-22):** whenever no game is
   being played the view scrolls up at the camera's slowest speed, stops for
   half a second at the top, scrolls down, stops half a second, and repeats.
