@@ -1996,6 +1996,17 @@ round:**
   the hidden one in spare time: in video memory on VGA, in the RAM picture
   on CGA and Hercules.
 
+**Three more from the owner (2026-12-22):**
+
+- A locked ball is drawn beside the black hole in the browser build and
+  not in the game. For the engine round that ports the table track.
+- The arrow for the ramp sits on a mode's name; it can move up and across
+  to stand in front of the ramp. Table track.
+- Too many plunger positions collect a large bonus from the top lanes by
+  themselves ("one gets 4x or 5x"), which makes that pull the best shot
+  whichever lane is lit. "A bit is ok." The search is to limit what a
+  launch can collect unaided. Table track.
+
 **Hercules height** is taken as about 312 of the 348 lines, so circles stay
 round (section 4). The owner was told and may still overturn it; the art
 already assumes it.
