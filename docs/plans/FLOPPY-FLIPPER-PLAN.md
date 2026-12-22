@@ -218,6 +218,12 @@ games that already scroll. Still forbidden: PIT channel 0, the sound ports, and
   each scroll step writes the entering rows into the slack and then moves the
   start address. Order, from Bonanza: entering rows first, then retrace and the
   start address, then boxes in raster order.
+- **The CGA's slack holds two entering rows; two more go in after vertical
+  sync begins,** over rows the finished frame no longer needs. Measured: 8
+  lines a frame with every one of 120 consecutive frames correct against the
+  picture (`docs/reports/FLIPPER-PROBE-CGA-SLACK-2026-12-22.md`). So the CGA
+  keeps all 200 lines, and the camera can cross the table in under a second.
+  The owner asked for this in place of cutting the view to 192 lines.
 - A CGA row pair measured 6.3k clk in Bonanza's block-map engine
   [measured: Bonanza plan]. From a flat RAM image it should be less
   (`rep movsw` to CGA VRAM is 18 clk a byte [measured: video player bench]),
@@ -264,8 +270,12 @@ register write and no pixel work.
 - **Costs:** the whole picture, edges included, moves by up to 3 lines on
   Hercules and 1 on CGA, so the top and bottom edges wobble while scrolling,
   and the refresh period changes by under 1%.
-- **Risks:** Hercules clones with integrated chipsets may ignore R5, and no
-  real monitor has been tried.
+- **Risks:** Hercules clones with integrated chipsets may ignore R5.
+- **Field, 2026-12-22, the owner's 286 with a PVGA1A:** the probe's CGA mode
+  scrolled correctly with fine scroll on and off, so a VGA card asked to be a
+  CGA honours R5. A real CGA and a real Hercules on the 5150 are still to
+  run; the owner's two Hercules cards are both Hercules's own, so no clone
+  will be tried.
 - **Standing:** an enhancement behind a setting. Section 5.2 must be good
   without it. Probe P2 found it exact on MartyPC for both cards (one scan
   line a frame); a field run on a real monitor decides whether it ships on by
@@ -321,6 +331,13 @@ Floppy Flipper's frame, at half refresh [estimate, every row]:
 | keys, loop, clock | 3k | 3k | |
 | **subtotal** | **35-52k** | **45-68k** | |
 | left for props and the display | 85-100k | 90-115k | of 136k / 159k |
+
+**The owner's direction after playing the model (2026-12-22):** tune the table
+a little slower, and try the ball at every refresh - but keep half rate as an
+option the engine can always fall back to, because none of the wheel's
+animation exists yet and a real machine may not have the room. So the frame
+loop is written with the ball's rate as a setting from the first line, not
+added later.
 
 ### 6.3 The ball-at-refresh gate
 
@@ -989,9 +1006,9 @@ possibly put on the website later.
 
 | | question | how |
 |---|---|---|
-| P1 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | **Yes on MartyPC** (2026-12-22: Event Horizon's art scrolled over its full travel, refresh 68,100 clk). 86Box not yet run |
+| P1 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | **Yes on MartyPC** (2026-12-22: Event Horizon's art scrolled over its full travel, refresh 68,100 clk), **and on a real PVGA1A** in the owner's 286 (the same day: scrolling worked). 86Box not yet run |
 | P2 | does R5 move the picture on CGA and Hercules, and how does it look? | **Yes on MartyPC, exactly one scan line a frame on both cards** (2026-12-22). A real monitor has not seen it; the probe floppy is for that |
-| P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). Sparkle needs real cards |
+| P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). **No flicker or shimmer on a real PVGA1A** with either writer - but in a 286, which is several times faster than the target, so its writes end sooner |
 | P4 | what do ball candidates A, B and C cost on each card, and how do they LOOK at speed? | cost by cycle count, look by frame strips |
 | P5 | what does a row stream and a ball box cost from a flat RAM image on CGA and Hercules? | **Rows: 4.2k clk a CGA row pair, 8.3k a Hercules row** (2026-12-22; Bonanza's were 6.9k and 11.2k). The ball's box is not yet measured |
 | P6 | what does the display cost: full repaint, typical scene, which decoder - and, for a glass display, a scene changing under the ball in the flipper zone? | counted; this is what chooses the placement |
@@ -1085,15 +1102,9 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
 ## 20. Open questions
 
 1. **Working titles:** Boot Sector, Fathom, Midway, Mainspring.
-3. **How fast should the ball be?** The model's hard shots move 26-29 pixels
-   a frame at half refresh, so blur frames show on every one (section 8.1).
-   Either the ball is drawn every refresh, or the table is tuned slower, or
-   blur on hard shots is accepted. The browser build is where to judge it.
-2. **The CGA camera's speed.** The ring's slack lets only two rows enter per
-   start-address change, which caps the camera at 240 lines a second - 1.7
-   seconds to cross the table. Showing 192 lines instead of 200 trebles the
-   slack and the speed. Give up 8 lines of view on CGA, or keep the cap?
-   (`docs/reports/FLIPPER-PROBE-P2-P5-P8-2026-12-22.md`)
+2. **Ball every refresh, or half rate?** To be tried at the full rate, with
+   half rate kept as an option throughout: the owner is wary of a real
+   machine's speed once the wheel and its animations exist (section 6.3).
 
 **Hercules height** is taken as about 312 of the 348 lines, so circles stay
 round (section 4). The owner was told and may still overturn it; the art

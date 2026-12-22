@@ -313,3 +313,32 @@ headless browser (no errors; a ball launched, scored and rode the ramp).
   26-29 pixels a displayed frame at half refresh - more than its own width.
   The owner had judged, from the ball study, that blur would rarely be
   reached; in play it is reached on every hard shot.
+
+### The owner plays it, and runs the probes on real hardware
+
+**The owner's verdict on the browser build:** "a good first run", and very
+hyperactive. Slightly slower tuning would help both play and scrolling.
+
+- **What a person found that the script had not:** the exits from the two
+  orbit lanes reach the flippers much too fast, and the slingshots bat the
+  ball about too much.
+- **What the script had wrong:** it reported the ramp's timing window as 7-14
+  ms and predicted a hard shot. The owner hit it five times running. The
+  figure came from one scripted situation and said nothing about a person
+  playing; it should not have been reported as difficulty.
+- **The goals could not be read.** The owner started a mode twice without
+  knowing what to do next, and completed HORIZON without learning what it had
+  done. The table has to say what it wants.
+- **The ball's rate:** try every refresh, and keep half rate as an option
+  throughout.
+
+**On the owner's 286 with a PVGA1A** (a field result, 2026-12-22): the VGA
+probe scrolled and its palette animation showed no flicker or shimmer; the
+CGA probe, on that same card, scrolled with the R5 fine scroll on and off.
+The 5150 with a real CGA and Hercules is still to come.
+
+**The 192-line question was answered a better way.** The owner did not want
+to cut the CGA's view if anything else would do. Something else does: entering
+rows beyond the ring's slack are written after vertical sync begins, over rows
+the finished frame no longer needs. Measured at 8 lines a frame, with 120
+consecutive frames each checked against the picture and none wrong.

@@ -37,8 +37,14 @@
 ; picture and 5 blank, and 312 lines (78 rows) of the 348 are shown, so that
 ; circles stay round (the plan, section 4).
 ;
-; Keys in the bracket: 0-4 the camera's speed in LINES a frame; F fine
+; Keys in the bracket: 0-8 the camera's speed in LINES a frame; F fine
 ; scroll on/off; Esc out.
+;
+; BEYOND THE SLACK. The CGA's ring has room for two entering rows. A third
+; and fourth are written AFTER vertical sync begins, over rows the frame just
+; shown no longer needs; the start address taken at the next frame shows them
+; in their new place. So the camera can move 4 rows (8 lines) a frame with
+; all 200 lines kept.
 ; =============================================================================
 
 %include "os88api.inc"
@@ -140,6 +146,7 @@ f2_card:
     mov word [f2_vrbits], 0008h     ; 3DAh bit 3 HIGH: in the retrace
     mov byte [f2_r5], 6             ; R5 as the mode leaves it
     mov word [f2_name], f2_n_cga
+    mov word [f2_slack], 2          ; 192 bytes of slack: two rows
     clc
     ret
 .herc:
@@ -155,6 +162,7 @@ f2_card:
     mov word [f2_vrbits], 8080h     ; 3BAh bit 7 LOW: in the retrace
     mov byte [f2_r5], 2
     mov word [f2_name], f2_n_herc
+    mov word [f2_slack], 8          ; 1,172 bytes: thirteen rows; 8 will do
     clc
     ret
 .none:
@@ -270,7 +278,7 @@ f2_out:
 f2_key:
     cmp al, '0'
     jb .l
-    cmp al, '4'
+    cmp al, '8'
     ja .l
     sub al, '0'
     xor ah, ah
@@ -319,33 +327,47 @@ f2_camera:
     mov [f2_line], ax
     ret
 
-; f2_enter - the rows the view gains by moving to [f2_line], written where
-; the ring is not being shown. [f2_new] = the new top row
+; f2_enter - the rows the view gains by moving to [f2_line]. The ring's slack
+; holds [f2_slack] of them, written now, where the ring is not being shown.
+; Any more would land on rows that ARE being shown - the ones about to leave
+; the view - so they are left for f2_show to write once the frame's display
+; is over: [f2_pendr] the first, [f2_pendn] how many. Nearest the view first.
+; [f2_new] = the new top row
 f2_enter:
     mov ax, [f2_line]
     mov cl, [f2_lsh]
     shr ax, cl
     mov [f2_new], ax
+    mov word [f2_pendn], 0
     mov bx, [f2_top]
     cmp ax, bx
     je .r
     ja .down
-.up:                                ; rows new .. top-1 come in at the top
-    call f2_wrow
-    inc ax
-    cmp ax, bx
-    jb .up
-    ret
-.down:                              ; rows top+h .. new+h-1 at the foot
-    mov dx, ax
-    add dx, [f2_h]
+    mov cx, bx                      ; up: top - new rows, from top - 1 upward
+    sub cx, ax
+    mov ax, bx
+    dec ax
+    mov word [f2_step], -1
+    jmp short .go
+.down:
+    mov cx, ax                      ; down: new - top rows, from top + h on
+    sub cx, bx
     mov ax, bx
     add ax, [f2_h]
-.d:
+    mov word [f2_step], 1
+.go:
+    mov dx, [f2_slack]
+.w:
+    or dx, dx
+    jz .pend
     call f2_wrow
-    inc ax
-    cmp ax, dx
-    jb .d
+    add ax, [f2_step]
+    dec dx
+    loop .w
+    ret
+.pend:
+    mov [f2_pendr], ax
+    mov [f2_pendn], cx
 .r:
     ret
 
@@ -378,6 +400,16 @@ f2_show:
     mov al, 5
     out dx, ax
 .r:
+f2_blank0:
+    mov cx, [f2_pendn]              ; the rows the slack had no room for: the
+    jcxz .x                         ; frame's display is over, so the rows
+    mov ax, [f2_pendr]              ; they replace are no longer on the glass
+.p:
+    call f2_wrow
+    add ax, [f2_step]
+    loop .p
+.x:
+f2_blank1:
     ret
 
 ; f2_start - AX = the top row: the start address, (row words x row) mod 4096,
@@ -527,6 +559,10 @@ f2_line:    dw 0                    ; the view's top line
 f2_top:     dw 0                    ; the row the CRTC starts at
 f2_new:     dw 0
 f2_nrow:    dw 0                    ; rows written
+f2_slack:   dw 0                    ; rows the ring's slack holds
+f2_step:    dw 0                    ; +1 entering at the foot, -1 at the top
+f2_pendr:   dw 0                    ; rows left for the blanking: the first
+f2_pendn:   dw 0                    ; ...and how many
 f2_vel:     dw 0
 f2_max:     dw 0
 f2_img:     dw 0                    ; the picture's claim
@@ -543,7 +579,7 @@ f2_tpl:
 f2_ttl:     db 'Flipper probe 2', 0
 f2_legend:  dw f2_l1, f2_l2, 0
 f2_l1:      db 'Enter: the table, scrolled. Esc ends.', 0
-f2_l2:      db '0-4 lines a frame   F fine scroll', 0
+f2_l2:      db '0-8 lines a frame   F fine scroll', 0
 
     align 2, db 0
     OS88_BSS 32 + FSI_SIZE
