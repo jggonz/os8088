@@ -212,6 +212,8 @@ class Stn(object):
             uc.reg_read(UC_X86_REG_AX) & 0xFF), begin=a, end=a)
 
     def _svc(self, uc, n, ud):
+        if n == 0:      # a DIVIDE FAULT is no service (REGULUS-SPEC 19.10.11)
+            check("no divide in STN overflows", False)
         self.svc.append(uc.reg_read(UC_X86_REG_AX))
         uc.reg_write(UC_X86_REG_AX, 0)
 

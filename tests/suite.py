@@ -5562,6 +5562,15 @@ SOAK = [
         "the HOLD runs, the cargo once",
         needs=("marty", "nasm"),
         wants=("build/regulus360.img", "build/os8088-360.img")),
+    Row("regulus-divguard", "soak", py("tests/regulusdivguard.py"), 20.0,
+        "REGULUS-SPEC 19.10.11 (2026-12-22): one divide by zero, raised inside "
+        "IRQ0 at the title on the 5150's lone Hercules, does not stop the machine "
+        "- INT 0 is the spine's in the bracket, the frames go on with IRQ0 and "
+        "IRQ1 unmasked, the fault counted once with the address after the divide, "
+        "and the ROM's vector is back once out (--red restores it first: the "
+        "machine stops)",
+        needs=("marty", "nasm"),
+        wants=("build/regulus360.img", "build/os8088-360.img")),
     Row("regulus-watchdog", "soak", py("tests/reguluswatch.py"), 120.0,
         "REGULUS-SPEC 19.10.10 (2026-12-16; the owner's freeze, the watchdog in "
         "the shipped build): on the 5150's lone Hercules, its CGA and the XT's VGA "
