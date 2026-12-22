@@ -114,12 +114,12 @@ def art(card):
         assert im.size == (320, 600)
         px = im.load()
         rows = [bytearray(cga_index(px[x, y]) for x in range(320)) for y in range(600)]
-        return [bytes(r) for r in dark_displays(rows, 1, lambda y: y, 48)], None
+        return [bytes(r) for r in rows], None
     im = Image.open(PLAN / "art/eh-herc-plate.png").convert("1")
     assert im.size == (640, 936)
     px = im.load()
     rows = [bytearray(1 if px[x, y] else 0 for x in range(640)) for y in range(936)]
-    return [bytes(r) for r in dark_displays(rows, 2, herc_line, 72)], None
+    return [bytes(r) for r in rows], None
 
 
 def dark_displays(rows, sx, line, lines):
@@ -163,8 +163,9 @@ def flips():
     cv = ehart.build(L)
     pal = ehart.palette(cv)
     rgb_p, plate = ehart.finish(L, cv, pal, False, False)
-    base = {"vga": plate, "cga": ehart.cga(cv, pal, plate),
-            "herc": ehart.hercules(cv, rgb_p, plate).astype(np.uint8)}
+    # (the glass of the displays is empty in a plate: leds=False)
+    base = {"vga": plate, "cga": ehart.cga(cv, pal, plate, leds=False),
+            "herc": ehart.hercules(cv, rgb_p, plate, leds=False).astype(np.uint8)}
     for c, name in (("vga", "eh-vga-plate.png"), ("cga", "eh-cga-plate.png"), ("herc", "eh-herc-plate.png")):
         ref = np.array(Image.open(PLAN / "art" / name))
         if ref.shape != base[c].shape or not (ref == base[c]).all():
@@ -182,8 +183,8 @@ def flips():
         V["flippers"], V["upper_flipper"] = ends[:2], ends[2]
         rgb, idx = ehart.finish(V, cv, pal, True, False)
         poses["vga"].append(idx)
-        poses["cga"].append(ehart.cga(cv, pal, idx))
-        poses["herc"].append(ehart.hercules(cv, rgb, idx, cv.sprite).astype(np.uint8))
+        poses["cga"].append(ehart.cga(cv, pal, idx, leds=False))
+        poses["herc"].append(ehart.hercules(cv, rgb, idx, cv.sprite, leds=False).astype(np.uint8))
     # a flipper's own window in world pixels and lines: its pivot and every
     # tip, 12 round them; the lower pair parted half way between their pivots
     mid = (t["flippers"][0]["px"] + t["flippers"][1]["px"]) / 512.0
@@ -228,20 +229,60 @@ PROPS_DIR = PLAN / "art/props"
 # the props a card shows, in the order the chunk lists them after the
 # flippers (FLIPPER-SPEC 16): (the record's id on the CGA and the Hercules,
 # on the VGA, the driver). A VGA id whose record says "palette" is a lamp.
-PROP_LIST = (
-    [("sling%d" % i, "sling%d" % i, ("EVENT", "SLING", i)) for i in range(2)]
-    + [("bumper%d" % i, "bumper_%d_flash" % (i + 1), ("EVENT", "BUMPER", i)) for i in range(3)]
-    + [(n, n, ("DROP", i)) for i, n in enumerate(
-        "horizon_%d__%s_" % (i + 1, c) for i, c in enumerate("horizon"))])
 _SPR = {}
+
+
+NLAMP = 44                                       # the lamps, in sim/ffui.js's numbers
+
+
+def prop_list(card, recs):
+    """What a card shows after its flippers: (record id, driver, lamp number
+    or None). The LAMPS are the export's lamp records in their order, which
+    is sim/ffui.js's lampStates numbering (0 to 43): a lamp's pose is that
+    function's answer, ported (apps/flipper/ffeng.asm ffe_lamps) - the
+    export's own `light` rules were written from the lamps' names and are
+    not what the page does (FLIPPER-SPEC 16.3 lists the differences)."""
+    lamps = [r["id"] for r in recs.values() if "indices" in r]
+    assert len(lamps) == NLAMP, len(lamps)
+    out = [("sling%d" % i, ("EVENT", "SLING", i)) for i in range(2)]
+    out += [("spinner%d" % i, ("SPIN", i)) for i in range(2)]
+    out += [("plunger", ("PLUNGE",)), ("kick", ("EVENT", "KICKBACK", 255)), ("hole", ("HOLE",))]
+    out += [("moon%d" % i, ("MOON", i)) for i in range(8)]
+    for n, rid in enumerate(lamps):
+        if 3 <= n <= 5 and card != "vga":        # a bumper: its cap, on these cards
+            rid = "bumper%d" % (n - 3)
+        out.append((rid, ("LAMP", n)))
+    return out
+
+
+def moon_vga(r, r0, plate_rows):
+    """The VGA's moon at a place the export gives no box: the one sprite
+    (moon0-vga.png) laid over the plate at that place's centre."""
+    from PIL import Image
+    im = Image.open(PROPS_DIR / "moon0-vga.png").load()
+    w0, h0 = r0["w"], r0["h"]
+    x, y, w, h = r["x"], r["y"], r["w"], r["h"]
+    dx = round(r["centre"][0] - r0["centre"][0]) + r0["x"] - x
+    dy = round(r["centre"][1] - r0["centre"][1]) + r0["y"] - y
+    away = [bytes(plate_rows[y + j][x:x + w]) for j in range(h)]
+    poses = [away]
+    for k in (1, 2):
+        box = [bytearray(row) for row in away]
+        for j in range(h0):
+            for i in range(w0):
+                v = im[k * w0 + i, j]
+                if v != im[i, j] and 0 <= i + dx < w and 0 <= j + dy < h:
+                    box[j + dy][i + dx] = v
+        poses.append([bytes(row) for row in box])
+    return poses
 
 
 def sprites(card):
     """Every sprite of a card: the three flippers, then the props of
-    PROP_LIST out of the table agent's export (art/props/props.json and a
-    strip a prop a card: its poses side by side, pose 0 the plate). Each is a
-    dict like a flipper's, with `drv` and, for a VGA lamp, `lamp` =
-    (core, halo, [(r, g, b, r, g, b) a pose])."""
+    prop_list out of the table agent's export (art/props/props.json and a
+    strip a prop a card: its poses side by side, pose 0 the plate), top to
+    bottom. Each is a dict like a flipper's, with `drv`, `cls` and, for a
+    VGA lamp, `lamp` = (core, halo, [(r, g, b, r, g, b) a pose])."""
     if card in _SPR:
         return _SPR[card]
     import json
@@ -250,52 +291,164 @@ def sprites(card):
     recs, rate = {r["id"]: r for r in exp["props"]}, exp["frame_rate"]
     out = [dict(f, drv=("FLIP",)) for f in flips()[card]]
     perb = {"vga": 4, "cga": 4, "herc": 8}[card]
-    for cid, vid, drv in PROP_LIST:
-        r = recs[vid if card == "vga" else cid]
+    props = []
+    for rid, drv in prop_list(card, recs):
+        r = recs[rid]
+        cls = {"AMBIENT": "AMB"}.get(r["class"], r["class"])
+        if drv[0] == "LAMP" and 6 <= drv[1] <= 12:
+            cls = "MUST"                         # a drop target: the ball hits it or not
         if drv[0] == "EVENT":                    # (its frames are at the export's rate)
             frames = [e for e in r["events"] if e["ev"] == "EV_" + drv[1]][0]["frames"][0]
             drv = drv + (max(1, round(frames * FPS[card] / rate)),)
+        if drv[0] == "MOON":
+            drv = drv + (max(1, round(r["events"][0]["frames"][0] * FPS[card] / rate)),)
         if card == "vga" and r["vga"] == "palette":
             c = r["rgb"]
             six = lambda a, b: bytes(v >> 2 for v in a + b)      # noqa: E731
-            out.append(dict(lamp=(r["indices"]["core"], r["indices"]["halo"],
-                                  [six(c["off"], c["halo_off"]), six(c["on"], c["halo_on"])]),
-                            drv=drv))
+            props.append(dict(lamp=(r["indices"]["core"], r["indices"]["halo"],
+                                    [six(c["off"], c["halo_off"]), six(c["on"], c["halo_on"])]),
+                              drv=drv, cls=cls, y=r["y"]))
             continue
-        assert r["vga"] == "poses" or card != "vga", "%s is not pixel poses on the VGA" % r["id"]
         box = r["herc"] if card == "herc" else r
         x, y, w, h = box["x"], box["y"], box["w"], box["h"]
-        im = Image.open(PROPS_DIR / ("%s-%s.png" % (r["id"], card)))
         n = len(r["poses"])
-        assert im.size == (w * n, h) and x % perb == 0 and w % perb == 0, r["id"]
-        px = im.convert("RGB").load() if card == "cga" else im.load()
-        val = cga_index if card == "cga" else (lambda v: v)
-        data = [[bytes(val(px[k * w + i, j]) for i in range(w)) for j in range(h)] for k in range(n)]
-        if card == "herc":
-            data = [[bytes(1 if v else 0 for v in row) for row in pose] for pose in data]
-        out.append(dict(x=x // perb, y=y, w=w // perb, h=h, rows=[(0, h)] * n, data=data, drv=drv))
-    assert len(out) <= A["FFJ_MAXSPR"]
+        if card == "vga" and r["vga"] == "sprite":
+            data = moon_vga(r, recs["moon0"], art("vga")[0])
+        else:
+            assert r["vga"] == "poses" or card != "vga", "%s is not pixel poses on the VGA" % r["id"]
+            im = Image.open(PROPS_DIR / ("%s-%s.png" % (r["id"], card)))
+            assert im.size == (w * n, h), r["id"]
+            px = im.convert("RGB").load() if card == "cga" else im.load()
+            val = cga_index if card == "cga" else (lambda v: v)
+            data = [[bytes(val(px[k * w + i, j]) for i in range(w)) for j in range(h)]
+                    for k in range(n)]
+            if card == "herc":
+                data = [[bytes(1 if v else 0 for v in row) for row in pose] for pose in data]
+        assert x % perb == 0 and w % perb == 0, r["id"]
+        # a pose's own lines: those where it or pose 0 differs from... every
+        # pose is the plate but for the prop, so the lines any pose differs
+        # from pose 0 on are the only ones a change need move
+        # THE BOX IS CUT to what a pose changes (whole bytes across): every
+        # pose is the plate but for the prop, so nothing else need be kept
+        # or moved (the export's boxes are generous: 35KB of poses on the
+        # Hercules as given)
+        dif = [j for j in range(h) if any(data[k][j] != data[0][j] for k in range(1, n))] or [0]
+        cols = [i for i in range(w) if any(data[k][j][i] != data[0][j][i]
+                                           for k in range(1, n) for j in range(h))] or [0]
+        j0, j1 = dif[0], dif[-1] + 1
+        i0, i1 = cols[0] // perb * perb, -(-(cols[-1] + 1) // perb) * perb
+        data = [[row[i0:i1] for row in pose[j0:j1]] for pose in data]
+        x, y, w, h = x + i0, y + j0, i1 - i0, j1 - j0
+        props.append(dict(x=x // perb, y=y, w=w // perb, h=h, rows=[(0, h)] * n, data=data,
+                          drv=drv, cls=cls))
+    props.sort(key=lambda f: f["y"])             # (the wheel walks the raster)
+    # A FLIPPER'S BOX MAY HOLD A LAMP (the ball saver's between the lower
+    # two, the ramp's arrow by the upper one), and ehart draws the poses with
+    # the lamps lit: in a flipper's pose a pixel that shows the lit lamp is
+    # made the plate's, so that a flipper's copy leaves the lamp OFF and the
+    # module puts a lit one back after it (ff6845.inc ffv_over)
+    # ...and where a flipper AT REST OR HELD UP lies in a lamp's box (the
+    # upper flipper, up, in the ramp arrow's corner), no order of two
+    # rectangles is right: the lamp's box is cut back to clear the flipper's -
+    # its rows above or its columns beside, whichever keep more of the lamp -
+    # and that part of the lamp does not light (FLIPPER-SPEC 16.3)
+    def meet(q, f):
+        return (q["x"] < f["x"] + f["w"] and f["x"] < q["x"] + q["w"]
+                and q["y"] < f["y"] + f["h"] and f["y"] < q["y"] + q["h"])
+
+    for f in out:
+        for q in props:
+            if "lamp" in q or not meet(q, f):
+                continue
+            x0, x1 = max(q["x"], f["x"]) * perb, min(q["x"] + q["w"], f["x"] + f["w"]) * perb
+            y0, y1 = max(q["y"], f["y"]), min(q["y"] + q["h"], f["y"] + f["h"])
+            fx, qx = f["x"] * perb, q["x"] * perb
+            for k, box in enumerate(f["data"]):
+                box = [bytearray(r) for r in box]
+                for j in range(y0, y1):
+                    off, lit, row = q["data"][0][j - q["y"]], q["data"][1][j - q["y"]], box[j - f["y"]]
+                    for x in range(x0, x1):
+                        if off[x - qx] != lit[x - qx] and row[x - fx] == lit[x - qx]:
+                            row[x - fx] = off[x - qx]
+                f["data"][k] = [bytes(r) for r in box]
+            held = max(sum(f["data"][k][j - f["y"]][x - fx] != q["data"][0][j - q["y"]][x - qx]
+                           for j in range(y0, y1) for x in range(x0, x1))
+                       for k in (0, len(f["data"]) - 1))
+            if not held:
+                continue
+            lamp = lambda a, b, c, d: sum(                       # noqa: E731
+                q["data"][0][j][i] != q["data"][1][j][i] for j in range(a, b) for i in range(c, d))
+            w, h = q["w"] * perb, q["h"]
+            cuts = [(0, y0 - q["y"], 0, w), (y1 - q["y"], h, 0, w),
+                    (0, h, 0, x0 - qx), (0, h, x1 - qx, w)]
+            a, b, c, d = max(cuts, key=lambda r: lamp(*r) if r[0] < r[1] and r[2] < r[3] else -1)
+            assert a < b and c < d, "a lamp wholly inside a held flipper"
+            q["data"] = [[row[c:d] for row in pose[a:b]] for pose in q["data"]]
+            q.update(x=q["x"] + c // perb, y=q["y"] + a, w=(d - c) // perb, h=b - a,
+                     rows=[(0, b - a)] * len(q["data"]))
+            print("fftable: %s: lamp %s cut back to clear a held flipper (%d of its pixels lit)"
+                  % (card, q["drv"], lamp(0, b - a, 0, d - c)), file=sys.stderr)
+    out += props
+    assert len(out) <= A["FFJ_MAXSPR"], len(out)
     _SPR[card] = out
     return out
+
+
+SIDE_X, SIDE_W, SIDE_Y, SIDE_H = 16, 64, 600, 72  # the VGA: beside the compose buffer
+
+
+def vga_side():
+    """THE VGA'S POSE VRAM (FLIPPER-SPEC 16.4). After the table's 600 lines
+    VRAM has 219 more: 72 hold the compose buffer and the save areas, which
+    are 16 addresses wide, and 147 are the linear store. The flippers alone
+    are 121 of those, so props are kept BESIDE the compose buffer where they
+    fit - a column each, pose under pose - and the rest go in the store.
+    -> {sprite index: its column's first address}"""
+    side, col = {}, SIDE_X
+    fl = sprites("vga")
+    order = sorted((i for i, f in enumerate(fl) if "lamp" not in f and i >= A["FFJ_NFLIP"]),
+                   key=lambda i: -len(fl[i]["data"]) * fl[i]["w"] * fl[i]["h"])
+    for i in order:
+        f = fl[i]
+        if len(f["data"]) * f["h"] <= SIDE_H and col + f["w"] <= SIDE_X + SIDE_W:
+            side[i] = col
+            col += f["w"]
+    return side
 
 
 def flip_store(card):
     """A card's poses as the bytes it keeps them in: every sprite's every
     pose, box after box. vga: pixel rows of 320 for vga_planar (an address is
-    four pixels); cga, herc: the packed bytes."""
+    four pixels), but for those vga_side() keeps elsewhere; cga, herc: the
+    packed bytes."""
     fl = [f for f in sprites(card) if "lamp" not in f]
     if card == "vga":
-        flat = b"".join(b"".join(box) for f in fl for box in f["data"])
+        side = vga_side()
+        flat = b"".join(b"".join(box) for i, f in enumerate(sprites(card))
+                        if "lamp" not in f and i not in side for box in f["data"])
         flat += bytes(-len(flat) % 320)
         return [flat[i:i + 320] for i in range(0, len(flat), 320)]
     bits = 2 if card == "cga" else 1
     return b"".join(pack_rows(box, bits) for f in fl for box in f["data"])
 
 
+def vga_side_rows():
+    """The 72 lines after the table as an FFC_ART band: nothing where the
+    compose buffer and the save areas are, vga_side()'s sprites beside them."""
+    rows = [bytearray(320) for _ in range(SIDE_H)]
+    fl = sprites("vga")
+    for i, col in vga_side().items():
+        lines = [row for box in fl[i]["data"] for row in box]
+        for j, row in enumerate(lines):
+            rows[j][col * 4:col * 4 + len(row)] = row
+    return [bytes(r) for r in rows]
+
+
 def flip_chunk(card, store):
     """FFC_FLIP: where a card's sprites are, how big and what moves them."""
     fl = sprites(card)
     n = len(fl)
+    side = vga_side() if card == "vga" else {}
     b = bytearray(A["FFJ_FLIP"] + n * A["FFJF_SIZE"])
     at = 0
     for i, f in enumerate(fl):
@@ -305,22 +458,48 @@ def flip_chunk(card, store):
             struct.pack_into("<HHHHHH", b, rec, core, halo, 0, len(cols), len(b), 0)
             b += b"".join(cols)
             continue
-        struct.pack_into("<HHHHHH", b, rec, f["x"], f["y"], f["w"], f["h"], at, len(b))
-        at += len(f["data"]) * f["w"] * f["h"]
+        if i in side:                            # (below 0: beside the compose buffer)
+            struct.pack_into("<HHHHhH", b, rec, f["x"], f["y"], f["w"], f["h"],
+                             SIDE_Y * 80 + side[i] - store, len(b))
+        else:
+            struct.pack_into("<HHHHHH", b, rec, f["x"], f["y"], f["w"], f["h"], at, len(b))
+            at += len(f["data"]) * f["w"] * f["h"]
         assert len(f["data"]) <= 8
         for a0, a1 in f["rows"]:
             assert 0 <= a0 < a1 <= f["h"] <= 255
             b += bytes([a0, a1])
     b += bytes(len(b) & 1)
-    struct.pack_into("<HHHH", b, 0, NPOSE, store, n, len(b))
-    for f in fl:
+    rate = RATES[card]
+    K = simmods()[0].build_constants(rate)
+    secs = lambda steps: max(1, round(steps * rate / 138))       # noqa: E731 (the page's steps)
+    q = K["SPIN_UNIT"] // 4
+    struct.pack_into("<HHHHHHHHH", b, 0, NPOSE, store, n, len(b),
+                     max(1, round(rate / 6)),    # the wanted shot blinks 3 times a second
+                     q, K["SPIN_UNIT"] // 8,
+                     -(-(K["PL_MAX"] + 1) // 3), -(-2 * (K["PL_MAX"] + 1) // 3))
+    fl_rows = (("BUMPER", 3, 20), ("STANDUP", 13, 32), ("INLANE", 37, 50), ("OUTLANE", 39, 80))
+    assert A["FFJ_FLIP"] - A["FFJ_FL"] == 4 * len(fl_rows)
+    for i, (ev, base, steps) in enumerate(fl_rows):
+        struct.pack_into("<BBH", b, A["FFJ_FL"] + 4 * i, A["FFEV_" + ev], base, secs(steps))
+    box = lambda f: "lamp" not in f                              # noqa: E731
+    pairs = [(i, j) for i in range(n) for j in range(i + 1, n) if box(fl[i]) and box(fl[j])
+             and fl[i]["x"] < fl[j]["x"] + fl[j]["w"] and fl[j]["x"] < fl[i]["x"] + fl[i]["w"]
+             and fl[i]["y"] < fl[j]["y"] + fl[j]["h"] and fl[j]["y"] < fl[i]["y"] + fl[i]["h"]]
+    meets = {i for p in pairs for i in p}
+    for i, f in enumerate(fl):
         d = f["drv"]
+        cls = A["FFJC_" + f.get("cls", "MUST")]
+        m = 1 if i in meets else 0
         if d[0] == "FLIP":
-            b += bytes([A["FFJK_FLIP"], 0, 0, 0])
+            b += bytes([A["FFJK_FLIP"], 0, 0, 0, cls, m])
         elif d[0] == "EVENT":
-            b += bytes([A["FFJK_EVENT"], A["FFEV_" + d[1]], d[2], min(255, d[3])])
+            b += bytes([A["FFJK_EVENT"], A["FFEV_" + d[1]], d[2], min(255, d[3]), cls, m])
+        elif d[0] == "MOON":
+            b += bytes([A["FFJK_MOON"], d[1], 0, min(255, d[2]), cls, m])
         else:
-            b += bytes([A["FFJK_DROP"], d[1], 0, 0])
+            b += bytes([A["FFJK_" + d[0]], d[1] if len(d) > 1 else 0, 0, 0, cls, m])
+    struct.pack_into("<H", b, A["FFJ_PAIR"], len(b))
+    b += bytes([len(pairs)]) + bytes(v for p in pairs for v in p)
     assert len(b) <= A["FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
     return bytes(b)
 
@@ -701,6 +880,9 @@ def konst_chunk(card):
             raise SystemExit("fftable: the constant %s = %d does not fit a word" % (n, vals[n]))
         out += struct.pack("<H", vals[n])
     used = set(A["FFQ_ORDER"]) | {"SWING", "RATE"}
+    if K.get("FBOX_FIT") or K.get("CAP_SCALE"):
+        raise SystemExit("fftable: the model has FBOX_FIT or CAP_SCALE on, and the engine's "
+                         "strike (apps/flipper/ffphys.inc) is the model with both off")
     extra = sorted(set(K) - used)
     if extra:
         raise SystemExit("fftable: the model has constants the engine does not read: %s "
@@ -827,6 +1009,10 @@ MESSAGES = {                                     # event: (flags, [(line, line) 
     "SERVE": (2, [("GET READY", "BALL")], "launch"),
     "TILT": (0, [("TILT", "BALL LOST")], "tilt"),
     "OVER": (0, [("GAME OVER", "")], None),
+    # (the jackpot-class award: the Gravity Shift hole's 10,000, argument 1, and
+    # the Singularity's 100,000, argument 2 - which comes with FFEV_SINGULARITY
+    # and, being the later event, is the clip and the words that show)
+    "JACKPOT": (1, [("", ""), ("JACKPOT", "10,000"), ("SINGULAR", "100,000")], "jackpot"),
     "HOLE": (None, [], "blackhol"),
     "WORM": (None, [], "wormhole"),
 }
@@ -841,7 +1027,7 @@ def text_chunk():
     obj = b"".join((a.ljust(A["FFW_LINE"]).encode() if A["FFOB_MODE"] <= i < A["FFOB_LOCK"]
                     else line(a)) + line(b)             # (a mode's seconds follow its name)
                    for i, (a, b) in enumerate(OBJECTIVES))
-    msgs, ev = bytearray(), bytearray(b"\xff\x00\xff" * (A["FFEV_BALL_END"] + 1))
+    msgs, ev = bytearray(), bytearray(b"\xff\x00\xff" * (A["FFEV_LAST"] + 1))
     for name, (flags, lines, clip) in MESSAGES.items():
         e = 3 * A["FFEV_" + name]
         if lines:
@@ -906,12 +1092,12 @@ def sound():
             notes.append("song %d (%s) does not fit the sound's %d bytes: left out" % (i, names[i], room))
     assert len(parts) <= A["FFU_MAXSONG"]
     stem = [f.rsplit(".", 1)[0] for f in ffmusic.SONGS]
-    evm = bytearray(b"\xff\xff" * (A["FFEV_BALL_END"] + 1))
+    evm = bytearray(b"\xff\xff" * (A["FFEV_LAST"] + 1))
     if hasattr(ffmusic, "parse_sfxmap") and SFX_MAP.exists():
         # WHAT THE MUSIC DOES at an event: sfx.map's last column, the music
         # agent's (INTERFACE.md): sting=SONG, cut=SONG or cut=mode, back
         for name, no, fx, prio, music in ffmusic.parse_sfxmap(bank):
-            if no is None or music == "-" or not 0 <= no <= A["FFEV_BALL_END"]:
+            if no is None or music == "-" or not 0 <= no <= A["FFEV_LAST"]:
                 continue
             for word in music.split(","):
                 k, _, v = word.partition("=")
@@ -936,7 +1122,7 @@ def sound():
     # priority of 0 is "the effect's own", which this makes a number, so the
     # engine can compare two events of a frame)
     sfxn = list(bank.sfx)
-    sfx = bytearray(b"\xff\x00" * (A["FFEV_BALL_END"] + 1))
+    sfx = bytearray(b"\xff\x00" * (A["FFEV_LAST"] + 1))
     if hasattr(ffmusic, "build_evmap") and SFX_MAP.exists():
         bad = ffmusic.sfxmap_problems(bank)
         if bad:
@@ -987,13 +1173,17 @@ def build():
     store = flip_store("vga")
     assert FLIP_STORE + len(store) <= 65536 // 80, "the poses do not fit the VGA's memory"
     big.append((A["FFC_ART"], K["vga"], 4, FLIP_STORE, len(store), vga_planar(store)))
+    big.append((A["FFC_ART"], K["vga"], 5, SIDE_Y, SIDE_H, vga_planar(vga_side_rows())))
     inline.append((A["FFC_FLIP"], K["vga"], 0, 0, 0, flip_chunk("vga", FLIP_STORE * 80)))
     # the CGA's and the Hercules's: in RAM, after the picture, in its (last)
     # claim - a launch holds as many claims as an owner may (FLIPPER-SPEC 5.1)
     big.append((A["FFC_BALL"], K["cga"], 0, 0, 0, ball_chunk("cga")))
     pic = pack_rows(pictures["cga"][0], 2)
-    inline.append((A["FFC_FLIP"], K["cga"], 0, 0, 0, flip_chunk("cga", len(pic))))
-    big.append((A["FFC_ART"], K["cga"], 0, 0, 600, pic + flip_store("cga")))
+    # (the CGA's poses are 17KB with every prop: a claim of their own, as a
+    # second band that holds no line - a CGA launch had one claim to spare)
+    inline.append((A["FFC_FLIP"], K["cga"], 0, 0, 0, flip_chunk("cga", 0)))
+    big.append((A["FFC_ART"], K["cga"], 0, 0, 600, pic))
+    big.append((A["FFC_ART"], K["cga"], 1, 600, 0, flip_store("cga")))
     rows = pictures["herc"][0]
     big.append((A["FFC_BALL"], K["herc"], 0, 0, 0, ball_chunk("herc")))
     # Two bands, a claim each: the clips ride the first (no claim is left) and

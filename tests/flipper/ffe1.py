@@ -126,7 +126,8 @@ class Game:
         top line, the ball's centre and frame."""
         d = self.m.read(self.eat("ffe_frames"), 18)
         fr, miss, tos, per, cam, bx, by, bf = struct.unpack("<HHHIHHHH", d)
-        pose = struct.unpack("<16H", self.m.read(self.eat("ffe_pose"), 32))
+        n = T.A["FFJ_MAXSPR"]
+        pose = struct.unpack("<%dH" % n, self.m.read(self.eat("ffe_pose"), 2 * n))
         hide = self.m.read(self.eat("ffe_hide"), 1)[0]
         return dict(frames=fr, miss=miss, tos=tos, per=per, cam=cam, bx=bx, by=by, bfr=bf,
                     pose=pose, hide=hide)
@@ -174,7 +175,12 @@ class Picture:
         pic = np.zeros((d["view"], self.art.shape[1]), dtype=np.uint8)
         lo = max(0, -top)
         pic[lo:] = self.art[top + lo:top + d["view"]]
-        for spr, k in zip(self.flips, st.get("pose", (0,) * 16)):
+        # (a lamp in a flipper's box: one that is off is under the flipper,
+        # one that is lit is put back over it - ff6845.inc ffv_glass)
+        nf = T.A["FFJ_NFLIP"]
+        both = list(zip(self.flips, st.get("pose", (0,) * 72)))
+        order = [v for v in both[nf:] if v[1] == 0] + both[:nf] + [v for v in both[nf:] if v[1]]
+        for spr, k in order:
             if spr is None:
                 continue
             fx, fy, boxes = spr

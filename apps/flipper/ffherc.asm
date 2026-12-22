@@ -22,6 +22,8 @@ FV_LSH      equ 2
 FV_ROWS     equ 78              ; rows shown
 FV_TLINES   equ 936             ; the table's lines on this card
 FV_CRTC     equ 3B4h
+FV_B0       equ 38              ; scan lines from the sync's start to the view's first
+FV_SCAN     equ 370             ; scan lines a refresh
 FV_R5       equ 2               ; R5 as the mode leaves it
 FV_SLACK    equ 9               ; rows written before the wait (of 13)
 FV_RH       equ 21              ; a roll frame's lines, and a blur frame's

@@ -23,7 +23,7 @@ FFM_NVERB   equ 5               ; byte: verbs in the table that follows
 FFM_SIZE    equ 6               ; word: image + bss, bytes (derived: the
                                 ; module's own end label)
 FFM_VERB    equ 8               ; word offsets, FFM_NVERB of them
-FFM_CARD    equ 32              ; a VIDEO module's card block (FFK_*)
+FFM_CARD    equ 48              ; a VIDEO module's card block (FFK_*)
 
 ; --- how a verb is entered (FLIPPER-SPEC 5.2) --------------------------------
 ; A FAR call. BX = the CALLEE's data segment; the verb saves the caller's DS,
@@ -55,7 +55,7 @@ FFE_HEADP   equ FFM_VERB + 2 * FFE_NVERB ; the engine's header: word, the
                                 ; the table's head
 FFE_KMAPP   equ FFE_HEADP + 2   ; ...and of the 16 bytes OSAPI_KEY_MAP fills
                                 ; before every FFE_FRAME
-FFE_HEADSZ  equ 16384           ; 32 sectors: the head is read in one read
+FFE_HEADSZ  equ 20480           ; 40 sectors: the head is read in one read
 FFX_GO      equ 0               ; FFE_FRAME: go on
 FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket
 FFX_WINDOW  equ 2               ; ...Alt+Enter: back to the window
@@ -92,7 +92,14 @@ FFV_DTEXT   equ 10              ; AL = a line (0..2), AH = its shade (1..3),
                                 ; layer, only the pairs that changed
 FFV_DCLIP   equ 11              ; AL = a clip to start (AH = ffdmd's FDP_*),
                                 ; 0FFh stop the clip, 0FEh the next line mode
-FFV_NVERB   equ 12
+FFV_COMMIT  equ 12              ; THE WHEEL's (FLIPPER-SPEC 19): AX = a sprite,
+                                ; DX = its pose - onto the glass NOW, in the
+                                ; wait's time, by the engine's deadline test
+FFV_WCAL    equ 13              ; the calibration: AX = a card line of the view
+                                ; shown, CX = lines, DX = bytes from the
+                                ; line's first: that rectangle through the commit's own path
+                                ; onto itself (the engine times the call)
+FFV_NVERB   equ 14
 FFV_DALL    equ 576             ; a budget that writes the whole display
                                 ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)
 FFG_NEWVIEW equ 1               ; FFV_BALLC SI bit 0: clip to the view
@@ -137,7 +144,10 @@ FFK_FLAGS   equ 8               ; word: FFKF_*
 FFK_VRHOLD  equ 10              ; word: reads running the bit must stay set
                                 ; (1: it is the sync; more: it is "no
                                 ; display" and also set in each line's blank)
-FFK_SIZE    equ 12
+FFK_B0      equ 12              ; word: scan lines from the rise the wait
+                                ; takes to the view's first line
+FFK_LINE    equ 14              ; word: a scan line, in 1/16 PIT counts
+FFK_SIZE    equ 16
 FFKF_PAL    equ 1               ; has palette steps (FFV_PAL is worth calling)
 FFKF_CLI    equ 2               ; interrupts off from the rise through the
                                 ; palette, every image (the VGA)
@@ -227,7 +237,7 @@ FFC_PROPS   equ 17              ; the props the physics reads (FFO_*), inline
 FFC_KONST   equ 22              ; a card's physics constants (FFQ_*), inline
 FFC_TRIG    equ 23              ; SIN, ATAN and the 64 normals, inline
 FFC_FLIP    equ 24              ; a card's flipper pose frames
-FFC_SFX     equ 25              ; two bytes an event code, 0 to FFEV_BALL_END:
+FFC_SFX     equ 25              ; two bytes an event code, 0 to FFEV_LAST:
                                 ; the effect it plays (ffsnd.inc's number;
                                 ; 0FFh none) and its priority (1 up)
 ; FFC_MUSIC (20), inline: where the sound is. The bank and every song RIDE the
@@ -397,6 +407,10 @@ FFQ_%1 equ FFQ_N
     FFQ PL_MAX, PL_V0, PL_K, PL_REST, KB_VY, KB_VX
     FFQ NUDGE, NUDGE_COOL, TILT_ADD, TILT_MAX, SERVE_T, BONUS_T, BONUS_MIN
     FFQ DROP_RESET, SAVE_T, MODE_T, SKILL_T, ORBIT_WIN
+    ; the model's cheaper-strike switches (sim/CHANGES.md, seventh pass): both
+    ; 0, and the engine is the model with both 0 - tools/fftable.py refuses a
+    ; table built with either on until ffphys.inc carries it
+    FFQ FBOX_FIT, FBOX_PAD, CAP_SCALE
 FFQ_SIZE    equ FFQ_N
 
 ; --- FFC_PROPS: the table's props, as the model's compiled table has them ------
@@ -436,20 +450,48 @@ FFH_SIZE    equ 10
 FFJ_NPOSE   equ 0               ; word: poses a flipper, rest first
 FFJ_STORE   equ 2               ; word: where flipper 0's pose 0 is
 FFJ_NSPR    equ 4               ; word: sprites, the three flippers first
-FFJ_DRV     equ 6               ; word: offset in the chunk of 4 bytes a
-                                ; sprite - FFJD_*: what moves it
-FFJ_FLIP    equ 8               ; FFJ_NSPR records of FFJF_SIZE
+FFJ_DRV     equ 6               ; word: offset in the chunk of FFJD_SIZE
+                                ; bytes a sprite - FFJD_*: what moves it
+FFJ_FLIP    equ 36              ; FFJ_NSPR records of FFJF_SIZE
+FFJ_BLINK   equ 8               ; word: steps the wanted shot's lamps are on,
+                                ; and off (3 times a second, sim/ffui.js)
+FFJ_SPINQ   equ 10              ; word: a quarter turn of a spinner (spin_a)
+FFJ_SPINB   equ 12              ; word: the spin_v over which it is a blur
+FFJ_PL1     equ 14              ; word: the plunger's charge at half...
+FFJ_PL2     equ 16              ; ...and at full
+FFJ_PAIR    equ 18              ; word: offset in the chunk of the sprites
+                                ; whose boxes MEET: a count byte, then a
+                                ; pair of sprite numbers each, low first
+FFJ_FL      equ 20              ; four rows of 4 bytes: an event, the first
+                                ; lamp it flashes (+ its argument), word:
+                                ; the steps the flash lasts
 FFJ_NFLIP   equ 3               ; the flippers
-FFJ_MAXSPR  equ 16              ; sprites a card may have
-FFJ_BYTES   equ 640             ; ...and the most the chunk may be (a video
+FFJ_NLAMP   equ 44              ; the lamps, in sim/ffui.js's numbering
+FFJ_MAXSPR  equ 72              ; sprites a card may have
+FFJ_BYTES   equ 2560            ; ...and the most the chunk may be (a video
                                 ; module keeps a copy)
 FFJD_KIND   equ 0               ; FFJK_*
 FFJD_A      equ 1               ; EVENT: the event's code. DROP: the target
 FFJD_B      equ 2               ; EVENT: its argument
 FFJD_C      equ 3               ; EVENT: frames it is shown in pose 1
+FFJD_CLASS  equ 4               ; FFJC_*: how soon a change must be on the glass
+FFJD_MEETS  equ 5               ; 1: its box meets another sprite's - never
+                                ; the wheel's, and promoted with its fellows
+FFJD_SIZE   equ 6
+FFJC_MUST   equ 0               ; in the image it happens in (it changes what
+                                ; the ball can hit, or it is a flipper)
+FFJC_FAST   equ 1               ; the next image at the latest (a struck prop)
+FFJC_SLOW   equ 2               ; from the wheel's time; promoted after
+FFJC_AMB    equ 3               ; FFW_PRO frames due (SLOW), twice that (AMBIENT)
 FFJK_FLIP   equ 0               ; a flipper: its pose is the model's angle
 FFJK_EVENT  equ 1               ; pose 1 for FFJD_C frames after the event
 FFJK_DROP   equ 2               ; pose 1 while its bit of the bank is set
+FFJK_LAMP   equ 3               ; lamp FFJD_A: its pose is ffe_lamps's answer
+FFJK_SPIN   equ 4               ; spinner FFJD_A: a quarter by spin_a, or a blur
+FFJK_PLUNGE equ 5               ; the plunger: by the charge
+FFJK_MOON   equ 6               ; the moon at place FFJD_A: away, here, and hit
+                                ; for FFJD_C frames after FFEV_MOON
+FFJK_HOLE   equ 7               ; the hole's ring: open, blinking for a lock
 FFJF_X      equ 0               ; the box: its first byte...
 FFJF_Y      equ 2               ; ...its first line (whole card rows)...
 FFJF_W      equ 4               ; ...bytes a line...
@@ -533,7 +575,8 @@ FFEV_%1 equ FFEV_N
     FFEV WORM, RAMP_IN, RAMP_DONE, RAMP_BACK, INLANE, OUTLANE, KICKBACK, DRAIN
     FFEV LAUNCH, MOON, FLIP, FEED, NUDGE, EJECT, SERVE, LOCK, MODE, SINGULARITY
     FFEV HORIZON, LANES, ORBIT_DONE, OVER, SAVED, TILT, PLUNGE, SKILL, MODE_END
-    FFEV BALL_END
+    FFEV BALL_END, JACKPOT
+FFEV_LAST   equ FFEV_JACKPOT    ; the tables an event indexes run 0 to this
 FFMAT_WALL  equ 1               ; a cell's material (bits 7-6)
 FFMAT_RUBBER equ 2
 FFMAT_KICK  equ 3

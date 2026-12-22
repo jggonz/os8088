@@ -23,7 +23,7 @@
   var EV_NAMES = ["", "WALL", "BUMPER", "SLING", "STANDUP", "DROP", "TOPLANE", "SPIN", "ORBIT", "ARCH", "HOLE",
     "WORM", "RAMP_IN", "RAMP_DONE", "RAMP_BACK", "INLANE", "OUTLANE", "KICKBACK", "DRAIN",
     "LAUNCH", "MOON", "FLIP", "FEED", "NUDGE", "EJECT", "SERVE", "LOCK", "MODE", "SINGULARITY",
-    "HORIZON", "LANES", "ORBIT_DONE", "OVER", "SAVED", "TILT", "PLUNGE", "SKILL", "MODE_END", "BALL_END"];
+    "HORIZON", "LANES", "ORBIT_DONE", "OVER", "SAVED", "TILT", "PLUNGE", "SKILL", "MODE_END", "BALL_END", "JACKPOT"];
   var EV = {};
   for (var _i = 1; _i < EV_NAMES.length; _i++) EV[EV_NAMES[_i]] = _i;
   var MODE_NAMES = ["", "TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING RADIATION", "SPAGHETTIFICATION"];
@@ -32,6 +32,7 @@
   function r14(v) { return (v + 8192) >> 14; }
   function r16(v) { return (v + 32768) >> 16; }
   function r8(v) { return (v + 128) >> 8; }
+  function tdiv(a, b) { return a >= 0 ? Math.floor(a / b) : -Math.floor(-a / b); }
   function shr(v, n) { return v >= 0 ? v >> n : -((-v) >> n); }
   /* lines with 6 fraction bits from a true y: floor((y >> 2) * 54613 / 65536) */
   function l6(y) { return Math.floor(((y >> 2) * 54613) / 65536); }
@@ -72,6 +73,18 @@
       var f = t.flippers[i];
       this.FL.push({px: f.px, py: f.py, len: f.len, rest: f.rest, dir: f.dir, rb: f.rb, rt: f.rt,
         taper: f.taper, tsin: f.tsin, tcos: f.tcos, key: f.key === "L" ? K_LEFT : K_RIGHT, swing: K.SWING[i]});
+    }
+    for (i = 0; i < this.FL.length; i++) {         // FBOX_FIT's box: the swept flipper, plus FBOX_PAD
+      var Fb = this.FL[i], xs = [0], ys = [0], pp, aa;
+      for (pp = 0; ; pp += 4) {
+        if (pp > Fb.swing) pp = Fb.swing;
+        aa = (Fb.rest + Fb.dir * pp) & 1023;
+        xs.push(r14(Fb.len * this.COS[aa]));
+        ys.push(r14(Fb.len * this.SIN[aa]));
+        if (pp === Fb.swing) break;
+      }
+      Fb.bx0 = Math.min.apply(null, xs) - K.FBOX_PAD; Fb.bx1 = Math.max.apply(null, xs) + K.FBOX_PAD;
+      Fb.by0 = Math.min.apply(null, ys) - K.FBOX_PAD; Fb.by1 = Math.max.apply(null, ys) + K.FBOX_PAD;
     }
     this.reset();
   }
@@ -223,7 +236,8 @@
   P.flipper_hit = function (i) {
     var K = this.K, F = this.FL[i];
     var rx = this.x - F.px, ry = this.y - F.py, box = K.FBOX;
-    if (rx < -box || rx > box || ry < -box || ry > box) { this.fside[i] = 0; return; }
+    if (K.FBOX_FIT ? (rx < F.bx0 || rx > F.bx1 || ry < F.by0 || ry > F.by1)
+                   : (rx < -box || rx > box || ry < -box || ry > box)) { this.fside[i] = 0; return; }
     var a = (F.rest + F.dir * this.fp[i]) & 1023;
     var c = this.COS[a], s = this.SIN[a];
     var u = r14(rx * c + ry * s);
@@ -304,6 +318,11 @@
           cay = this.vy >= 0 ? this.vy : -this.vy;
           cm = cax > cay ? cax + ((cay * 3) >> 3) : cay + ((cax * 3) >> 3);
           if (cm <= cap) break;
+          if (K.CAP_SCALE) {                       // one scale for the loop (a switch, off)
+            this.vx = tdiv(this.vx * cap, cm);
+            this.vy = tdiv(this.vy * cap, cm);
+            break;
+          }
           this.vx -= shr(this.vx, 3);
           this.vy -= shr(this.vy, 3);
         }
@@ -784,6 +803,7 @@
             S.locks = 0;
             add += 100000;
             S.emit(EV.SINGULARITY, 0);
+            S.emit(EV.JACKPOT, 2);                 // the Singularity's 100,000
           }
         } else if (S.hole_lit) {
           S.hole_lit = 0;
@@ -795,6 +815,7 @@
           S.emit(EV.MODE, S.mode);
         } else if (S.mode === 2) {
           add += 10000;
+          S.emit(EV.JACKPOT, 1);
         } else {
           add += 1000;
         }

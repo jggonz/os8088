@@ -76,6 +76,7 @@ ffv_hdr:
     dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
     dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
     dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
+    dw ffv_v_commit, ffv_v_wcal
     times FFM_CARD - ($ - $$) db 0
     dw FV_KIND
     dw FV_VRPORT
@@ -83,6 +84,9 @@ ffv_hdr:
     dw FV_REFP
     dw 0                        ; no palette steps; interrupts as they are
     dw 1                        ; the bit is the sync itself
+    dw FV_B0                    ; scan lines from the sync's start to the
+                                ; view's first (the 6845's R4, R7 and R9)
+    dw (FV_REFP * 16 + FV_SCAN / 2) / FV_SCAN ; a scan line, 1/16 PIT counts
 
 ; a box: its first byte in a line (even), its first line (a row's first),
 ; its words a line, its lines (whole rows), its buffer
@@ -164,25 +168,28 @@ ffv_v_init:
     mov byte [ffv_old], 0
     mov word [ffv_nbox], 0
     mov word [ffv_pendn], 0
-    xor ax, ax                  ; every flipper at rest, in the picture: the
-.fl:                            ; plate itself has none (FLIPPER-SPEC 13)
-    push ax
-    mov bx, ax
-    mov byte [ffv_pose + bx], 0FFh
-    mov byte [ffv_poset + bx], 0
-    xor dx, dx
-    call ffv_setpose
-    pop ax
-    inc ax
-    cmp ax, [ffv_nspr]
-    jb .fl
-    push ds
-    pop es
-    mov di, ffv_pp              ; (and nothing of them owed to the glass:
-    mov cx, 2 * FV_NOWE         ; FFV_SHOW writes the whole view)
+    push ds                     ; every sprite at rest, in the picture (the
+    pop es                      ; plate itself has no flipper: FLIPPER-SPEC
+    mov di, ffv_pose            ; 13): pose 0 is asked for, and the picture
+    mov cx, 4 * FFJ_MAXSPR      ; brought to it whole. The glass is
+    xor al, al                  ; FFV_SHOW's to write, so it too holds pose 0
+    rep stosb                   ; and nothing is owed
     xor ax, ax
-    rep stosw
+    mov [ffv_pp + FV_DOWE], ax  ; (ffv_pose, ffv_poset, ffv_gp, ffv_gowe)
+    mov [ffv_pp + FV_DOWE + 2], ax
     mov [ffv_nowed], al
+    mov [ffv_gln], ax
+    mov [ffv_sln], ax
+    xor bx, bx
+.fl:
+    mov byte [ffv_pose + bx], 0FFh ; (every one: the plate has no flipper,
+    call ffv_stales             ; and it has some of the lamps LIT)
+    inc bx
+    cmp bx, [ffv_nspr]
+    jb .fl
+    xor ax, ax
+    mov dx, 0FFFFh              ; (every line)
+    call ffv_fresh
     clc
     jmp short .out
 .bad:
@@ -226,14 +233,14 @@ ffv_v_rows:
     mov cl, FV_LSH
     shr ax, cl
     mov [ffv_new], ax
-    cmp byte [ffv_ptodo], 0     ; a sprite not as it was asked for: into the
-    je .nodue                   ; picture BEFORE the rows this view gains are
-.due:                           ; written from it, if this view shows it
+    cmp byte [ffv_stale], 0     ; THE PICTURE IS BEHIND for some sprite (its
+    je .nodue                   ; pose went to the glass alone): brought up
+    cmp ax, [ffv_top]           ; to date BEFORE the rows this view gains are
+    je .nodue                   ; written from it, where this view shows it
     shl ax, cl
-    mov [ffv_vt], ax
-    add ax, FV_ROWS * FV_RL
-    mov [ffv_vb], ax
-    call ffv_posedue
+    mov dx, ax
+    add dx, FV_ROWS * FV_RL
+    call ffv_fresh
     mov ax, [ffv_new]
 .nodue:
     mov word [ffv_pendn], 0
@@ -530,138 +537,408 @@ FV_MAXPOSE  equ 8
 FV_FJSZ     equ FFJ_BYTES
 
 ; FFV_POSE - AX = a flipper, DX = its pose
+; A sprite has THREE poses here: the one ASKED for ([ffv_poset]), the one the
+; GLASS shows ([ffv_gp]) and the one the PICTURE holds ([ffv_pose]). A change
+; goes to the glass straight from the store - after the sync (FFV_POSE: owed,
+; ffv_posew) or now (FFV_COMMIT: the wheel's) - and THE PICTURE IS LEFT
+; BEHIND ([ffv_stale]) until something reads those lines of it: the ball's
+; box (FFV_BALLC) or rows the view gains (FFV_ROWS), which call ffv_fresh
+; first. A sprite that flaps with the ball elsewhere and the view still costs
+; one copy a change, not two (E3: 8.2k of 17k on the CGA, 12.9k of 26k on the
+; Hercules, were the picture's).
 ffv_v_pose:
     FF_VERB_IN
-    mov bx, ax                  ; (asked for; ffv_posedue does it when the
-    mov [ffv_poset + bx], dl    ; sprite is in the view)
-    mov byte [ffv_ptodo], 1
+    mov bx, ax
+    cmp dl, [ffv_poset + bx]
+    je .out
+    mov [ffv_poset + bx], dl
+    call ffv_gowes              ; owed to the glass: FFV_BALLW, after the sync
+    call ffv_stales             ; ...and the picture is behind
+.out:
     FF_VERB_OUT
 
-; ffv_posedue - every flipper whose box is not in the pose asked for AND is
-; in the view ([ffv_vt], [ffv_vb]): into the picture now. One that is out of
-; it waits: nothing reads those lines of the picture until a view shows
-; them, and FFV_ROWS comes here before it writes a row. Clobbers everything
-; but DS
-FV_PM       equ 0
-ffv_posedue:
-    mov byte [ffv_ptodo], 0
-    xor bx, bx
-    mov si, ffv_fj + FFJ_FLIP
-.f:
-    mov dl, [ffv_poset + bx]
-    cmp dl, [ffv_pose + bx]
-    je .n
-    mov byte [ffv_ptodo], 1     ; (still to do, unless it is done below)
-    mov ax, [si + FFJF_Y]
-    mov cx, [ffv_vb]
-    add cx, FV_PM
-    cmp ax, cx
-    jae .n                      ; (below the view)
-    add ax, [si + FFJF_H]
-    add ax, FV_PM
-    cmp ax, [ffv_vt]
-    jbe .n                      ; (above it)
-    push bx
-    push si
-    xor dh, dh
-    mov ax, bx
-..@ffv_t_pose0:
-    call ffv_setpose
-..@ffv_t_pose1:
-    pop si
-    pop bx
-.n:
-    add si, FFJF_SIZE
-    inc bx
-    cmp bx, [ffv_nspr]
-    jb .f
+; ffv_gowes - sprite BX is owed to the glass; ffv_stales - the picture is
+; behind for it. THE OWED AND THE STALE ARE LISTS ([ffv_gl], [ffv_sl]): with
+; sixty sprites, most of them lamps out of the view, a walk of them all in
+; every FFV_ROWS, FFV_BALLC and FFV_BALLW was 6k clocks an image. Preserve
+; everything but SI
+ffv_gowes:
+    mov byte [ffv_nowed], 1
+    cmp byte [ffv_gowe + bx], 0
+    jne .r
+    mov byte [ffv_gowe + bx], 1
+    cmp byte [ffv_gin + bx], 0
+    jne .r
+    mov byte [ffv_gin + bx], 1
+    mov si, [ffv_gln]
+    mov [ffv_gl + si], bl
+    inc word [ffv_gln]
+.r:
+    ret
+ffv_stales:
+    mov byte [ffv_stale], 1
+    cmp byte [ffv_sin + bx], 0
+    jne .r
+    mov byte [ffv_sin + bx], 1
+    mov si, [ffv_sln]
+    mov [ffv_sl + si], bl
+    inc word [ffv_sln]
+.r:
     ret
 
-; -----------------------------------------------------------------------------
-; ffv_setpose - flipper AX's box in the picture made pose DX (0FFh in
-; [ffv_pose]: whatever it holds, the whole box), and those lines owed to the
-; glass. Clobbers everything but DS
-; -----------------------------------------------------------------------------
-ffv_setpose:
+; FFV_COMMIT - AX = a sprite, DX = its pose: on the glass NOW (the wheel's
+; commit: the engine has judged the beam and the deadline). The lines the
+; ring holds are the view shown and the one the next image shows
+ffv_v_commit:
+    FF_VERB_IN
+    cld
+..@ffv_t_commit0:
     mov bx, ax
-    mov cl, [ffv_pose + bx]     ; CL = the pose it holds
-    cmp cl, dl
-    jne .go
-    ret
-.go:
-    mov [ffv_pose + bx], dl
-    mov [ffv_pi], bx
-    mov ax, FFJF_SIZE
-    mul bl
-    add ax, ffv_fj + FFJ_FLIP
-    mov si, ax                  ; SI = its record
-    xor ax, ax                  ; AL, AH = the lines to move: all of them...
+    mov [ffv_poset + bx], dl
+    mov byte [ffv_gowe + bx], 0
+    call ffv_stales
+    mov ax, [ffv_new]           ; the ring holds the view about to be shown
+    mov cl, FV_LSH
+    shl ax, cl
+    mov dx, ax
+    add dx, FV_ROWS * FV_RL
+    mov [ffv_wlo], ax
+    mov [ffv_whi], dx
+    push ax
+    push dx
+    call ffv_glass
+    pop dx
+    pop ax
+    cmp word [ffv_pendn], 0     ; rows of it are still to be written from the
+    je .np                      ; picture, after the sync: the picture too, now
+    call ffv_fresh
+.np:
+..@ffv_t_commit1:
+    FF_VERB_OUT
+
+; FFV_WCAL - AX = a card line (in the view shown), CX = lines, BX = a byte,
+; DX = bytes: that rectangle of the picture onto the ring, where it already
+; is - the commit's own loop (ffv_wlines), for the engine's calibration to time
+ffv_v_wcal:
+    FF_VERB_IN
+    cld
+    mov word [ffv_rx], 0
+    mov [ffv_rw], dx
+    push ax
+    push cx
+    call ffv_src                ; ES:SI = the line, in its claim
+    add si, [ffv_rx]
+    pop cx
+    pop ax
+    mov dx, FV_IMGB             ; (the picture's lines are 80 apart)
+    sub dx, [ffv_rw]
+    mov bx, es
+    call ffv_wlines
+    FF_VERB_OUT
+
+; -----------------------------------------------------------------------------
+; ffv_rowsu - sprite BX, record SI: the lines of its box to move for a change
+; from pose CL (0FFh: unknown, the whole box) to pose CH. -> AL = the first,
+; AH = the one past the last. Clobbers CX, DI
+; -----------------------------------------------------------------------------
+ffv_rowsu:
+    xor ax, ax
     mov ah, [si + FFJF_H]
     cmp cl, 0FFh
-    je .rows
-    mov bx, [si + FFJF_ROWS]    ; ...or the two poses' own, together
+    je .r
+    push bx
+    mov bx, [si + FFJF_ROWS]
     add bx, ffv_fj
+    mov al, ch
     xor ch, ch
     shl cx, 1
     mov di, cx
-    mov ax, [bx + di]
-    mov di, dx
-    shl di, 1
-    mov cx, [bx + di]
+    mov cx, [bx + di]           ; the old pose's own
+    xor ah, ah
+    shl ax, 1
+    mov di, ax
+    mov ax, [bx + di]           ; the new one's
+    pop bx
     cmp cl, al
     jae .r1
     mov al, cl
 .r1:
     cmp ch, ah
-    jbe .rows
+    jbe .r
     mov ah, ch
-.rows:
-    mov [ffv_pr], ax
-    ; the pose's lines in the store: STORE + AT + (pose x H + first) x W
-    mov ax, dx
+.r:
+    ret
+
+; ffv_recsi - SI = sprite BX's record. Clobbers AX
+ffv_recsi:
+    mov ax, FFJF_SIZE
+    mul bl
+    add ax, ffv_fj + FFJ_FLIP
+    mov si, ax
+    ret
+
+; ffv_storep - record SI, pose AL, box line DL: AX = that line of the pose in
+; the store (STORE + AT + (pose x H + line) x W). Clobbers DX
+ffv_storep:
     mul byte [si + FFJF_H]
-    xor ch, ch
-    mov cl, [ffv_pr]
-    add ax, cx
+    xor dh, dh
+    add ax, dx
     mul word [si + FFJF_W]
     add ax, [si + FFJF_AT]
     add ax, [ffv_fj + FFJ_STORE]
+    ret
+
+; -----------------------------------------------------------------------------
+; ffv_glass - sprite BX: the pose asked for onto the GLASS, straight from the
+; store: the lines either pose's prop is on, where the ring holds them
+; ([ffv_wlo], [ffv_whi]). [ffv_gp] = it. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffv_glass:
+    mov cl, [ffv_gp + bx]
+    mov ch, [ffv_poset + bx]
+    cmp cl, ch
+    jne .go
+    ret
+.go:
+    mov [ffv_gp + bx], ch
+    mov [ffv_gi], bx
+    call ffv_recsi
+    push cx
+    call ffv_rowsu              ; AL, AH = the box's lines to move
+    pop cx
+    xor bx, bx
+    mov bl, al
+    mov dx, [si + FFJF_Y]
+    add bx, dx                  ; BX = the first line...
+    mov al, ah
+    xor ah, ah
+    add dx, ax                  ; ...DX = the one past the last: held to what
+    cmp bx, [ffv_wlo]           ; the ring has
+    jae .c1
+    mov bx, [ffv_wlo]
+.c1:
+    cmp dx, [ffv_whi]
+    jbe .c2
+    mov dx, [ffv_whi]
+.c2:
+    sub dx, bx
+    jbe .r
+    mov ax, [si + FFJF_X]
+    mov [ffv_rx], ax
+    mov ax, [si + FFJF_W]
+    mov [ffv_rw], ax
+    push dx                     ; (lines)
+    push bx                     ; (first line)
+    mov al, ch                  ; the pose's line in the store
+    mov dx, bx
+    sub dx, [si + FFJF_Y]
+    call ffv_storep
+    mov si, ax
+    pop ax
+    pop cx
+    xor dx, dx                  ; (the store's lines are W apart)
+    mov bx, [ffv_img1]
+    call ffv_wlines
+.r:
+    mov bx, [ffv_gi]
+    xor al, al
+    ; (falls into ffv_remark)
+
+; -----------------------------------------------------------------------------
+; ffv_remark - sprite BX has been written (AL = 0: to the glass; 1: into the
+; picture): THE SPRITES WHOSE BOXES MEET ITS OWN (FFJ_PAIR) may have lost
+; pixels to it. One that is not in pose 0 is owed again when it comes AFTER
+; this one (the higher sprite is on top: a lit lamp over a flipper), or when
+; this one is in pose 0 - the plate, which is under everything. A sprite
+; before this one is owed again too, on the end of the caller's list. No
+; chain of these comes round: one runs up the sprites' numbers.
+; Clobbers AX, CX, DX, SI, DI
+; -----------------------------------------------------------------------------
+ffv_remark:
+    mov dl, al
+    mov si, [ffv_fj + FFJ_PAIR]
+    add si, ffv_fj
+    lodsb
+    mov cl, al
+    xor ch, ch
+    jcxz .r
+.p:
+    lodsw
+    cmp al, bl
+    je .o
+    xchg al, ah
+    cmp al, bl
+    jne .n
+.o:
+    mov al, ah
+    xor ah, ah
+    mov di, ax                  ; DI = the other
+    cmp byte [ffv_poset + di], 0
+    je .n
+    cmp di, bx
+    ja .mark
+    cmp byte [ffv_poset + bx], 0
+    jne .n
+.mark:
+    push si
+    xchg bx, di
+    or dl, dl
+    jnz .pic
+    mov byte [ffv_gp + bx], 0FFh
+    call ffv_gowes
+    jmp short .m1
+.pic:
+    mov byte [ffv_pose + bx], 0FFh
+    call ffv_stales
+.m1:
+    xchg bx, di
+    pop si
+.n:
+    loop .p
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; ffv_wlines - THE COMMIT'S LOOP: CX lines from card line AX, [ffv_rw] bytes
+; at byte [ffv_rx], from BX:SI (DX more bytes from a line's end to the next's
+; start) into the ring: a line's bank is its line in the row, its place the
+; row's. A line that crosses the ring's end goes by ffv_wrun.
+; Ancestor: bzwheel.inc bz_wprect (a pose's rectangle column-major into
+; Bonanza's ring, 8.9k clocks a 3 x 3 rotor on the CGA) and this file's own
+; ffv_wrow. CHANGED: line-major - the source is a pose sheet's lines or the
+; picture's, not block numbers, and a pose's lines need not be whole rows.
+; Measured: FLIPPER-SPEC 19. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffv_wlines:
+    push ds
+    mov [ffv_ws], dx
+    mov [ffv_rn], cx
+    mov cx, ax
+    and cx, FV_RL - 1           ; CX = the line in its row
+%rep FV_LSH
+    shr ax, 1
+%endrep
+    push bx
+    mov bx, FV_RB
+    mul bx                      ; (row bytes x row, mod 64K: the ring divides it)
+    pop bx
+    add ax, [ffv_rx]
+    add ax, FV_LEFT
+    and ax, FV_RING - 1
+    mov dx, ax                  ; DX = the row's place in a bank
+    mov bp, cx
+%rep 13
+    shl bp, 1                   ; BP = the line's bank (x 2000h)
+%endrep
+    mov al, [ffv_rw]            ; AL = bytes a line, AH = lines left: the
+    mov ah, [ffv_rn]            ; loop's own, in registers
+    mov es, [ffv_vseg]
+    mov cx, bx
+    mov bx, [ffv_ws]            ; BX = from a line's end to the next's start
+    mov ds, cx                  ; DS = the source from here
+.row:
+    xor ch, ch                  ; a row whose bytes cross the ring's end
+    mov cl, al                  ; goes a line at a time by ffv_wrun
+    mov di, dx
+    add di, cx
+    cmp di, FV_RING
+    ja .slow
+.line:
+    mov di, dx
+    add di, bp
+    mov cl, al
+    xor ch, ch
+    shr cx, 1
+    rep movsw
+    jnc .l1
+    movsb
+.l1:
+    add si, bx
+    dec ah
+    jz .done
+    add bp, FV_RING
+    cmp bp, FV_RL * FV_RING
+    jb .line
+    xor bp, bp
+    add dx, FV_RB               ; the next row
+    and dx, FV_RING - 1
+    jmp short .row
+.slow:
+    push ax
+    push dx
+    call ffv_wrun
+    pop dx
+    pop ax
+    add si, bx
+    dec ah
+    jz .done
+    xor ch, ch
+    mov cl, al
+    add bp, FV_RING
+    cmp bp, FV_RL * FV_RING
+    jb .slow
+    xor bp, bp
+    add dx, FV_RB
+    and dx, FV_RING - 1
+    jmp short .row
+.done:
+    pop ds
+    ret
+
+; -----------------------------------------------------------------------------
+; ffv_fresh - THE PICTURE BROUGHT UP TO DATE: every sprite whose pose in the
+; picture is not the one asked for and whose box has lines in [AX, DX): its
+; lines, store to picture. [ffv_stale] is what is left. Clobbers everything
+; but DS
+; -----------------------------------------------------------------------------
+ffv_fresh:
+    mov [ffv_fa], ax
+    mov [ffv_fb], dx
+    mov byte [ffv_stale], 0
+    mov word [ffv_fi], 0        ; the entry read...
+    mov word [ffv_fw], 0        ; ...and the one written (those kept)
+.f:
+    mov bx, [ffv_fi]
+    cmp bx, [ffv_sln]
+    jb .f0
+    mov ax, [ffv_fw]
+    mov [ffv_sln], ax
+    ret
+.f0:
+    inc word [ffv_fi]
+    mov bl, [ffv_sl + bx]
+    xor bh, bh
+    mov ch, [ffv_poset + bx]
+    mov cl, [ffv_pose + bx]
+    cmp cl, ch
+    je .drop
+    call ffv_recsi
+    cmp word [si + FFJF_W], 0
+    je .drop
+    mov ax, [si + FFJF_Y]
+    cmp ax, [ffv_fb]
+    jae .keep
+    add ax, [si + FFJF_H]
+    cmp ax, [ffv_fa]
+    jbe .keep
+    mov byte [ffv_sin + bx], 0  ; (off the list: what it meets may put it back)
+    push bx
+..@ffv_t_pose0:
+    mov [ffv_pose + bx], ch
+    push cx
+    call ffv_rowsu              ; AL, AH = the box's lines to move
+    pop cx
+    mov [ffv_pr], ax
+    mov dl, al
+    mov al, ch
+    call ffv_storep
     mov [ffv_ps], ax
-    ; owed to the glass: the lines, joined to what is owed already
-    mov bx, [ffv_pi]
-    shl bx, 1
-    shl bx, 1
     mov ax, [si + FFJF_Y]
     xor ch, ch
     mov cl, [ffv_pr]
     add ax, cx                  ; AX = the first line
-    mov dx, [si + FFJF_Y]
     mov cl, [ffv_pr + 1]
-    add dx, cx                  ; DX = the line past the last
-    push ax                     ; (owed as whole card rows; the picture takes
-    push dx                     ; the lines themselves)
-    and ax, ~(FV_RL - 1)
-    add dx, FV_RL - 1
-    and dx, ~(FV_RL - 1)
-    mov byte [ffv_nowed], 1
-    cmp word [ffv_pp + bx + 2], 0
-    je .owe
-    cmp ax, [ffv_pp + bx]
-    jae .o1
-    mov [ffv_pp + bx], ax
-.o1:
-    cmp dx, [ffv_pp + bx + 2]
-    jbe .copy
-    mov [ffv_pp + bx + 2], dx
-    jmp short .copy
-.owe:
-    mov [ffv_pp + bx], ax
-    mov [ffv_pp + bx + 2], dx
-.copy:
-    pop dx
-    pop ax
-    mov cx, dx
-    sub cx, ax                  ; CX = lines
+    sub cl, [ffv_pr]            ; CX = lines
     mov dx, [si + FFJF_W]
     mov di, [si + FFJF_X]
     push dx
@@ -687,7 +964,20 @@ ffv_setpose:
     dec ax
     jnz .l
     pop ds
-    ret
+..@ffv_t_pose1:
+    pop bx
+    mov al, 1                   ; (what its box meets: ffv_remark)
+    call ffv_remark
+    jmp .f
+.drop:
+    mov byte [ffv_sin + bx], 0
+    jmp .f
+.keep:
+    mov byte [ffv_stale], 1     ; (still behind: its lines were not asked for)
+    mov si, [ffv_fw]
+    mov [ffv_sl + si], bl
+    inc word [ffv_fw]
+    jmp .f
 
 ; -----------------------------------------------------------------------------
 ; ffv_posew - what the flippers are owed on the glass: for each, its lines
@@ -697,13 +987,31 @@ ffv_setpose:
 ; but DS
 ; -----------------------------------------------------------------------------
 ffv_posew:
-    xor bx, bx
+    mov ax, [ffv_vt]            ; (the ring holds the view FFV_BALLC was told)
+    mov [ffv_wlo], ax
+    mov ax, [ffv_vb]
+    mov [ffv_whi], ax
+    mov word [ffv_fi], 0
 .f:
-    mov dx, [ffv_pp + bx + 2]
+    mov bx, [ffv_fi]            ; (what a write meets may be put on the end)
+    cmp bx, [ffv_gln]
+    jae .fe
+    inc word [ffv_fi]
+    mov bl, [ffv_gl + bx]
+    xor bh, bh
+    mov byte [ffv_gin + bx], 0
+    cmp byte [ffv_gowe + bx], 0
+    je .f
+    mov byte [ffv_gowe + bx], 0
+    call ffv_glass              ; a sprite: store to glass
+    jmp short .f
+.fe:
+    mov word [ffv_gln], 0
+    mov dx, [ffv_pp + FV_DOWE + 2] ; the display's rows: picture to glass
     or dx, dx
-    jz .next
-    mov word [ffv_pp + bx + 2], 0
-    mov ax, [ffv_pp + bx]
+    jz .done
+    mov word [ffv_pp + FV_DOWE + 2], 0
+    mov ax, [ffv_pp + FV_DOWE]
     cmp ax, [ffv_vt]
     jae .c1
     mov ax, [ffv_vt]
@@ -713,23 +1021,11 @@ ffv_posew:
     mov dx, [ffv_vb]
 .c2:
     sub dx, ax
-    jbe .next                   ; (none of it is in the view)
-    push bx
-    mov cx, dx                  ; AX = the first line, CX = the lines
-    mov si, bx                  ; (4 a flipper here, FFJF_SIZE = 12 there)
-    shl si, 1
-    add si, bx
-    add si, ffv_fj + FFJ_FLIP
-    cmp bx, FV_DOWE
-    jb .rec
-    mov si, ffv_drec            ; (the last is the display's)
-.rec:
+    jbe .done                   ; (none of it is in the view)
+    mov cx, dx
+    mov si, ffv_drec
     call ffv_wrect
-    pop bx
-.next:
-    add bx, 4
-    cmp bx, 4 * FV_NOWE
-    jb .f
+.done:
     mov byte [ffv_nowed], 0
     ret
 
@@ -1079,6 +1375,30 @@ ffv_v_ballc:
     jne .work
     jmp .idle
 .work:
+    cmp byte [ffv_stale], 0     ; (the picture behind for a sprite: brought up
+    je .wf                      ; to date where the ball's boxes read it)
+    mov ax, 0FFFFh
+    xor dx, dx
+    cmp byte [ffv_nv], 0
+    je .wo
+    mov ax, [ffv_n + SP_Y0]
+    mov dx, [ffv_n + SP_Y1]
+.wo:
+    cmp byte [ffv_old], 0
+    je .wr
+    cmp ax, [ffv_o + SP_Y0]
+    jbe .w0
+    mov ax, [ffv_o + SP_Y0]
+.w0:
+    cmp dx, [ffv_o + SP_Y1]
+    jae .wr
+    mov dx, [ffv_o + SP_Y1]
+.wr:
+    and ax, ~(FV_RL - 1)        ; (a box is whole rows)
+    add dx, 2 * FV_RL - 1
+    and dx, ~(FV_RL - 1)
+    call ffv_fresh
+.wf:
     cmp byte [ffv_nv], 0
     jne .w1
     mov si, ffv_o               ; only the old: its rows from the picture
@@ -1542,11 +1862,23 @@ ffv_step:   dw 0                ; +1 entering at the foot, -1 at the top
 ffv_pendr:  dw 0                ; rows left for after the sync: the first...
 ffv_pendn:  dw 0                ; ...and how many
 ffv_nbox:   dw 0
-FV_NOWE     equ FFJ_MAXSPR + 1
-FV_DOWE     equ 4 * FFJ_MAXSPR  ; the display's place among them
-ffv_pp:     times 2 * FV_NOWE dw 0 ; lines owed to the glass, a flipper's each
-                                ; and last the display's: the first, the one
-                                ; past the last (0: none)
+FV_DOWE     equ 0
+ffv_pp:     dw 0, 0             ; the display's lines owed to the glass: the
+                                ; first, the one past the last (0: none)
+ffv_gi:     dw 0
+ffv_fi:     dw 0
+ffv_fw:     dw 0
+ffv_gln:    dw 0                ; the sprites owed to the glass: how many...
+ffv_sln:    dw 0                ; ...and those the picture is behind for
+ffv_gl:     times 2 * FFJ_MAXSPR db 0
+ffv_sl:     times 2 * FFJ_MAXSPR db 0
+ffv_gin:    times FFJ_MAXSPR db 0 ; (a sprite is on the list)
+ffv_sin:    times FFJ_MAXSPR db 0
+ffv_wlo:    dw 0                ; the lines the ring holds, for ffv_glass
+ffv_whi:    dw 0
+ffv_ws:     dw 0
+ffv_fa:     dw 0
+ffv_fb:     dw 0
 ffv_drec:   dw 0, 0, 32, 0, 0, 0 ; the display as a box to write (FFJF_X, _W)
 ffv_dfirst:     dw 0                ; the pointed display's first line
     FV_DDATA
@@ -1557,10 +1889,12 @@ ffv_rx:     dw 0
 ffv_rw:     dw 0
 ffv_rn:     dw 0
 ffv_fj:     times FV_FJSZ db 0  ; this card's FFC_FLIP
-ffv_pose:   times FFJ_MAXSPR db 0FFh ; the pose each sprite's box holds
-ffv_poset:  times FFJ_MAXSPR db 0 ; ...and the one asked for
+ffv_pose:   times FFJ_MAXSPR db 0FFh ; the pose the PICTURE holds of each sprite
+ffv_poset:  times FFJ_MAXSPR db 0 ; ...the one asked for...
+ffv_gp:     times FFJ_MAXSPR db 0 ; ...the one the glass shows...
+ffv_gowe:   times FFJ_MAXSPR db 0 ; ...and whether the glass is owed it
 ffv_nspr:   dw 0                ; sprites this card has
-ffv_ptodo:  db 0                ; one is not in the pose asked for
+ffv_stale:  db 0                ; the picture is behind for some sprite
 ffv_nowed:  db 0                ; lines are owed to the glass
     align 2, db 0
 ffv_bx0:    times BX_SIZE db 0

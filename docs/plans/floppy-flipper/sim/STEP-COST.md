@@ -82,3 +82,41 @@ well's pull (region-gated already).
 Nothing was restructured in `ffsim.py` / `ffsim.js`: rows 1-9 are orderings of
 tests the engine can make without the reference changing, and a reference
 that is being ported line for line is worth more still than tidy.
+
+## 3. The strike (seventh pass): the switches, measured
+
+Both are in `ffsim.py` / `ffsim.js`, both default 0. `rate_study.py 140
+SWITCH=1` against the default (12 autoplay games, one cradle):
+
+| | default | `FBOX_FIT` = 1 | `CAP_SCALE` = 1 |
+|---|---|---|---|
+| stuck / tunnel / escape | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
+| trace: first step that differs (20,000 steps) | - | none | step 820 |
+| hardest flip, climb, roll, catch | 819, 0.90 s, 0.58 / 0.72 s, 23 of 24 | the same | the same |
+| ramp / right orbit / left orbit window, ms | 50 / 43 / 14 | the same | the same |
+| hole (left / right), HORIZON: ms of flips that make it | 14 / 21, 171 | the same | 29 / 21, 157 |
+| tap grid | - | the same | the same but 12 units out: 515 lines (411-447) |
+
+- **`FBOX_FIT`** (a box that fits each flipper: FLIPPER-SPEC 12.5, 1). Play
+  did not change in any number here, and the trace did not move in 20,000
+  steps. The fitted boxes are about 40% of the old box's area, so roughly
+  half to 60% of the in-box tests (2.7k-3.4k each) go: of the order of 1.5k
+  a step while the ball is near a flipper but not on it. It does nothing for
+  the strike frame itself: there the ball is in the box either way.
+- **`CAP_SCALE`** (the cap as one scale: 12.5, 2). About 1k a capped strike
+  step, but only strokes that START with the ball within 14 units of the
+  pivot are capped at all; the hard shots never enter the loop. It needs a
+  divide, makes capped shots a few per cent harder, and moves the trace.
+  Not worth it.
+
+Not built, for the strike frame itself (the worst frame is four strike steps):
+
+| idea | saving, estimated | results |
+|---|---|---|
+| The face normal from a table by flipper angle (1024 entries a taper sign) instead of four multiplies a contact | ~0.6k a strike step | preserved if the table is built from the model's own formula |
+| `u` and `wv` for the lower pair from ONE rotation when both are at rest (same angle mirrored) | ~0.5k when both boxes hold the ball | preserved |
+| One strike a displayed frame: after a stroke's contact, that flipper is not tested again until the next frame | up to three of four strike steps, 60k of the worst frame | CHANGES the feel: the ball rides a stroke for several steps (grip, cap, the fan of angles are made there); would need the shots re-tuned |
+
+**Recommendation**: turn `FBOX_FIT` on when the engine next re-ports (free in
+play as far as this shows; confirm with a full `checks.py` run with it on);
+leave `CAP_SCALE` off; take the normal table engine-side. None is on.

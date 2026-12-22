@@ -72,6 +72,7 @@ ffv_hdr:
     dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
     dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
     dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
+    dw ffv_v_commit, ffv_v_wcal
     times FFM_CARD - ($ - $$) db 0
     dw FFK_VGA
     dw 3DAh                     ; input status 1...
@@ -79,6 +80,10 @@ ffv_hdr:
     dw 17025                    ; a refresh: 68,100 clk (probe P1)
     dw FFKF_PAL | FFKF_CLI | FFKF_PRE
     dw 6                        ; ...6 reads running, it is the vertical blank
+    dw 24                       ; the blank's start to the view's first line:
+                                ; 49 scan lines of 449, in the view's lines
+                                ; (a line of the view is two scan lines)
+    dw (17025 * 32 + 224) / 449 ; a line of the view, 1/16 PIT counts
 
 ; -----------------------------------------------------------------------------
 ; FFV_INIT - ES:DI = the link block. The mode is FSXM_MODEX as the kernel
@@ -180,21 +185,28 @@ ffv_v_show:
     mov ax, FFJF_SIZE
     mul bl
     xchg ax, di
+    mov byte [ffv_po + bx], 0
+    mov byte [ffv_pq + bx], 0
     cmp word [ffv_fj + FFJ_FLIP + di + FFJF_W], 0
     jne .fbox
     mov byte [ffv_lq + bx], 1
     mov byte [ffv_lany], 1
     jmp short .fn
 .fbox:
+    cmp bx, FFJ_NFLIP           ; (a prop's pose 0 IS the plate)
+    jae .fn
     mov ah, [ffv_fj + FFJ_FLIP + di + FFJF_H]
     mov word [ffv_pp + si], 0
     mov [ffv_pp + si + 1], ah   ; (lines 0 to H, and owed)
     mov byte [ffv_po + bx], 1
     mov byte [ffv_pq + bx], 1
+    mov [ffv_ol + bx], bl
+    mov byte [ffv_oin + bx], 1
 .fn:
     inc bx
     cmp bx, [ffv_nspr]
     jb .fl
+    mov word [ffv_oln], FFJ_NFLIP
     call ffv_lmode
     call ffv_posew
     mov dx, 3CEh
@@ -331,30 +343,44 @@ ffv_v_ballc:
     cmp byte [ffv_anyo], 0      ; a sprite owed to the glass: is it DUE - in
     je .nodue                   ; the view? One that is not waits: nobody can
     mov byte [ffv_anyo], 0      ; see it, and the time after the sync is the
-    push si                     ; ball's
-    xor bx, bx
-    mov si, ffv_fj + FFJ_FLIP
+    push si                     ; ball's. THE OWED ARE A LIST ([ffv_ol]): with
+    xor di, di                  ; sixty sprites a walk of them all, every
+    mov word [ffv_olw], 0       ; image one is owed, was 4k clocks
 .due:
+    cmp di, [ffv_oln]
+    jae .dd
+    xor bh, bh
+    mov bl, [ffv_ol + di]
+    inc di
     mov byte [ffv_pq + bx], 0
     cmp byte [ffv_po + bx], 0
-    je .dn
+    jne .dk
+    mov byte [ffv_oin + bx], 0  ; (written since: dropped)
+    jmp short .due
+.dk:
+    mov si, [ffv_olw]
+    mov [ffv_ol + si], bl
+    inc word [ffv_olw]
     mov byte [ffv_anyo], 1
+    mov ax, FFJF_SIZE
+    mul bl
+    mov si, ax
+    add si, ffv_fj + FFJ_FLIP
     mov ax, [si + FFJF_Y]
     mov dx, [ffv_line]
     add dx, 200 + FFV_PM
     cmp ax, dx
-    jae .dn
+    jae .due
     add ax, [si + FFJF_H]
     add ax, FFV_PM
     cmp ax, [ffv_line]
-    jbe .dn
+    jbe .due
     mov byte [ffv_pq + bx], 1
     mov byte [ffv_pdue], 1
-.dn:
-    add si, FFJF_SIZE
-    inc bx
-    cmp bx, [ffv_nspr]
-    jb .due
+    jmp short .due
+.dd:
+    mov ax, [ffv_olw]
+    mov [ffv_oln], ax
     pop si
     mov cx, [ffv_nfr]
 .nodue:
@@ -952,6 +978,62 @@ FFV_FJSZ    equ FFJ_BYTES
 ffv_v_pose:
     FF_VERB_IN
 ..@ffv_t_pose0:
+    call ffv_posereq
+..@ffv_t_pose1:
+    FF_VERB_OUT
+
+; FFV_COMMIT - AX = a sprite, DX = its pose: on the glass NOW (the wheel's
+; commit; the engine has judged the beam and the deadline and that it meets
+; none of the ball's boxes). A lamp's colours still wait for the palette's
+; window
+ffv_v_commit:
+    FF_VERB_IN
+    cld
+..@ffv_t_commit0:
+    push ax
+    call ffv_posereq
+    pop bx
+    cmp byte [ffv_po + bx], 0
+    je .out
+    push bx
+    call ffv_lmode
+    pop bx
+    call ffv_pone
+    mov dx, 3CEh
+    mov ax, 4005h
+    out dx, ax
+.out:
+..@ffv_t_commit1:
+    FF_VERB_OUT
+
+; FFV_WCAL - AX = a line, CX = lines, BX = an address in a line, DX =
+; addresses: that rectangle of the glass latch-copied onto itself - the
+; commit's own copy, for the engine's calibration to time
+ffv_v_wcal:
+    FF_VERB_IN
+    cld
+    mov word [ffv_wcx], 0
+    call ffv_mul80              ; (clobbers BX: the caller's address is DI's)
+    mov si, ax
+    add si, [ffv_wcx]
+    mov di, si
+    mov bx, dx                  ; BX = addresses a line
+    mov bp, cx                  ; BP = lines
+    push bx
+    push bp
+    call ffv_lmode
+    pop bp
+    pop bx
+    call ffv_lcopy
+    mov dx, 3CEh
+    mov ax, 4005h
+    out dx, ax
+    FF_VERB_OUT
+
+; ffv_posereq - AX = a sprite, DX = its pose: asked for. A lamp's colours are
+; owed to the palette; a box's lines - either pose's own - to the glass.
+; Clobbers everything but DS
+ffv_posereq:
     mov bx, ax
     mov cl, [ffv_pose + bx]
     cmp cl, dl
@@ -989,7 +1071,7 @@ ffv_v_pose:
     mov si, bx
     shl si, 1
     cmp byte [ffv_po + bx], 0
-    je .owe
+    je .new
     mov cx, [ffv_pp + si]
     cmp cl, al
     jae .r3
@@ -998,12 +1080,19 @@ ffv_v_pose:
     cmp ch, ah
     jbe .owe
     mov ah, ch
+    jmp short .owe
+.new:
+    cmp byte [ffv_oin + bx], 0  ; (onto the list of the owed, if it is not
+    jne .owe                    ; there still)
+    mov byte [ffv_oin + bx], 1
+    mov di, [ffv_oln]
+    mov [ffv_ol + di], bl
+    inc word [ffv_oln]
 .owe:
     mov [ffv_pp + si], ax
     mov byte [ffv_po + bx], 1
 .out:
-..@ffv_t_pose1:
-    FF_VERB_OUT
+    ret
 
 ; ffv_prec - flipper BX (0..): SI = its record, AX = where its pose's first
 ; owed line is in the store, CX = the owed lines' first, DX = how many.
@@ -1020,7 +1109,13 @@ ffv_prec:
     xor ch, ch
     mov cl, [ffv_pp + di]
     add ax, cx                  ; ... + the first line ...
-    mul word [si + FFJF_W]      ; ... x W
+    mov dx, [si + FFJF_W]       ; ... x W - or x a whole line's addresses,
+    test byte [si + FFJF_AT + 1], 80h ; for a sprite kept BESIDE the compose
+    jz .lin                     ; buffer (FFJF_AT below 0: tools/fftable.py
+    mov dx, FFV_STRIDE          ; flip_store - 64 of those 72 lines' 80
+.lin:                           ; addresses are nobody else's)
+    mov [ffv_pstr], dx
+    mul dx
     add ax, [si + FFJF_AT]
     add ax, [ffv_fj + FFJ_STORE]
     xor dh, dh
@@ -1031,10 +1126,43 @@ ffv_prec:
 ; ffv_posew - every owed flipper's lines, store to glass. Write mode 1.
 ; Clobbers everything but DS
 ffv_posew:
-    xor bx, bx
-.f:
+    xor di, di                  ; POSE 0 FIRST - the plate, which is under
+.f0:                            ; everything: two boxes may meet (the moon's
+    cmp di, [ffv_oln]           ; places), and the one that is "away" must
+    jae .p1                     ; not go down over the one that is "here"
+    xor bh, bh
+    mov bl, [ffv_ol + di]
+    inc di
+    cmp bx, FFJ_NFLIP
+    jb .f0
     cmp byte [ffv_pq + bx], 0
-    je .next
+    je .f0
+    cmp byte [ffv_pose + bx], 0
+    jne .f0
+    push di
+    call ffv_pone
+    pop di
+    jmp short .f0
+.p1:
+    xor di, di
+.f:
+    cmp di, [ffv_oln]
+    jae .r
+    xor bh, bh
+    mov bl, [ffv_ol + di]
+    inc di
+    cmp byte [ffv_pq + bx], 0
+    je .f
+    push di
+    call ffv_pone
+    pop di
+    jmp short .f
+.r:
+    ret
+
+; ffv_pone - sprite BX's owed lines, store to glass: ONE latch copy. Write
+; mode 1. Preserves BX
+ffv_pone:
     mov byte [ffv_pq + bx], 0
     mov byte [ffv_po + bx], 0
     push bx
@@ -1048,13 +1176,9 @@ ffv_posew:
     mov bp, dx
     mov bx, [si + FFJF_W]
     pop si                      ; SI = the store
-    mov ax, bx                  ; (the store is W to a line)
+    mov ax, [ffv_pstr]          ; (the store's addresses a line)
     call ffv_pcopy
     pop bx
-.next:
-    inc bx
-    cmp bx, [ffv_nspr]
-    jb .f
     ret
 
 ; ffv_pcopy - as ffv_lcopy, from a place AX addresses to a line: SI = from,
@@ -1091,16 +1215,18 @@ ffv_ppatch:
 .some:
     mov [ffv_pb], bx
     mov [ffv_pd], di
-    xor bx, bx
-.f:
-    cmp byte [ffv_po + bx], 0
-    jne .one
+    mov word [ffv_pli], 0
 .next:
-    inc bx
-    cmp bx, [ffv_nspr]
+    mov bx, [ffv_pli]
+    cmp bx, [ffv_oln]
     jb .f
     ret
-.one:
+.f:
+    inc word [ffv_pli]
+    mov bl, [ffv_ol + bx]
+    xor bh, bh
+    cmp byte [ffv_po + bx], 0
+    je .next
     push bx
     call ffv_prec               ; SI = record, AX = store, CX = first, DX = lines
     mov [ffv_ps], ax
@@ -1159,7 +1285,7 @@ ffv_ppatch:
     add ax, [ffv_pd]
     mov di, ax
     mov bx, dx                  ; BX = addresses a line
-    mov ax, [si + FFJF_W]
+    mov ax, [ffv_pstr]
     mov si, [ffv_ps]
     add si, cx
     mov bp, [ffv_ph]
@@ -1417,6 +1543,15 @@ ffv_po:     times FFJ_MAXSPR db 0 ; ...and whether any are
 ffv_pq:     times FFJ_MAXSPR db 0 ; ...and whether they are due this image
 ffv_lq:     times FFJ_MAXSPR db 0 ; a lamp's colours are owed to the palette
 ffv_nspr:   dw 0                ; sprites this card has
+ffv_wcx:    dw 0
+ffv_oln:    dw 0                ; the sprites owed to the glass: how many...
+ffv_olw:    dw 0
+ffv_pli:    dw 0
+ffv_ol:     times FFJ_MAXSPR + 1 db 0 ; ...and which
+ffv_oin:    times FFJ_MAXSPR db 0 ; (a sprite is on it)
+            align 2
+ffv_pstr:   dw 0                ; the store's addresses a line, for the sprite
+                                ; ffv_prec was last asked about
 ffv_anyo:   db 0                ; a sprite's lines are owed
 ffv_lany:   db 0                ; a lamp's colours are
 ffv_pdue:   db 0

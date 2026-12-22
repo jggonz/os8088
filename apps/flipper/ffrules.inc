@@ -309,6 +309,7 @@ ffp_rules_all:
     mov word [ffs_locks], 0
     FR_ADD 100000
     FP_EMIT FFEV_SINGULARITY
+    FP_EMIT FFEV_JACKPOT, 2     ; (the Singularity's 100,000)
     jmp .next
 .h1:
     cmp word [ffs_hole_lit], 0
@@ -333,6 +334,7 @@ ffp_rules_all:
     cmp word [ffs_mode], 2      ; Gravity Shift: the hole is the jackpot
     jne .h3
     FR_ADD 10000
+    FP_EMIT FFEV_JACKPOT, 1
     jmp .next
 .h3:
     FR_ADD 1000

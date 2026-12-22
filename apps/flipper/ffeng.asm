@@ -163,7 +163,78 @@ ffe_v_init:
     mov ax, [si + FFJ_DRV]
     add ax, si
     mov [ffe_drv], ax
-    mov word [ffe_pdrops], 0FFFFh ; (the first image walks them all)
+    mov ax, [si + FFJ_BLINK]
+    mov [ffe_blinkn], ax
+    mov byte [ffe_pdirty], 1    ; (the first image walks them all)
+    mov word [ffe_wmarg], FFW_MARG
+    mov word [ffe_pdrops], 0FFFFh
+    mov byte [ffe_oln], 0
+    mov byte [ffe_pqn], 0
+    mov word [ffe_spi], 0FFFFh
+    mov byte [ffe_holes], 0FFh
+    push ds                     ; each sprite's class; each lamp's sprite; the
+    pop es                      ; props that are not lamps
+    mov di, ffe_lspr
+    mov cx, 2 * FFJ_NLAMP       ; (and [ffe_litp]: no lamp's answer known)
+    mov al, 0FFh
+    rep stosb
+    mov bx, [ffe_drv]
+    add si, FFJ_FLIP
+    xor di, di
+.cls:
+    cmp di, [ffe_nspr]
+    jae .clsd
+    mov al, [bx + FFJD_CLASS]
+    cmp word [si + FFJF_W], 0   ; (a lamp of colours: the palette's window
+    jne .cl1                    ; is its wheel)
+    mov al, FFJC_MUST
+.cl1:
+    mov [ffe_cls + di], al
+    mov al, [bx + FFJD_MEETS]
+    mov [ffe_meets + di], al
+    mov al, [bx + FFJD_KIND]
+    mov [ffe_kind + di], al
+    mov al, [bx + FFJD_A]
+    mov [ffe_ka + di], al
+    cmp byte [bx + FFJD_KIND], FFJK_HOLE
+    jne .cl0
+    mov ax, di
+    mov [ffe_holes], al
+.cl0:
+    cmp byte [bx + FFJD_KIND], FFJK_SPIN
+    jne .cl00
+    push bx
+    mov bl, [bx + FFJD_A]
+    xor bh, bh
+    mov ax, di
+    mov [ffe_spi + bx], al
+    pop bx
+.cl00:
+    cmp di, FFJ_NFLIP
+    jb .cl3
+    cmp byte [bx + FFJD_KIND], FFJK_LAMP
+    jne .cl2
+    push bx
+    mov bl, [bx + FFJD_A]
+    xor bh, bh
+    mov ax, di
+    mov [ffe_lspr + bx], al
+    pop bx
+    jmp short .cl3
+.cl2:
+    push bx
+    mov bl, [ffe_oln]
+    xor bh, bh
+    mov ax, di
+    mov [ffe_ol + bx], al
+    inc byte [ffe_oln]
+    pop bx
+.cl3:
+    add bx, FFJD_SIZE
+    add si, FFJF_SIZE
+    inc di
+    jmp short .cls
+.clsd:
     call ffp_setup
     call ffp_reset
     call ffe_speed              ; (the ball's rate, by this machine's speed)
@@ -285,6 +356,16 @@ ffe_v_frame:
 .mid1:
     popf
 .present:
+    test byte [ffe_set], FFS_PATH
+    jnz .nowheel
+    cmp byte [ffe_wcal], 0      ; (the first image: the commit's path timed)
+    jne .wh
+    cmp word [ffe_frames], 1
+    jne .nowheel
+    call ffe_wcalib
+.wh:
+    call ffe_wheel              ; THE WHEEL: the time left before the sync
+.nowheel:
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
     jz ..@ffe_t_wait            ; a card that takes its start address as the
     call ffe_vout               ; retrace begins gets it now, well before -
@@ -331,6 +412,8 @@ ffe_v_frame:
 ..@ffe_t_ballw:
     FFE_VCALL FFV_BALLW
 ..@ffe_t_end:
+    mov ax, [ffe_cam]           ; (the view on the glass, for the wheel's beam)
+    mov [ffe_shown], ax
     cmp byte [ffe_field], 0
     jne .next
     call ffe_period             ; a frame is field 0's rise to field 0's rise
@@ -389,48 +472,8 @@ ffe_poses:
     inc bx
     cmp bx, 2 * FFJ_NFLIP
     jb .f
-    ; THE PROPS (FLIPPER-SPEC 16): each sprite after the flippers, by what
-    ; moves it (FFJ_DRV): shown struck for some frames after its event, or
-    ; up while its bit of the drop bank is set. NOTHING TO DO, the usual
-    ; image: no struck prop is counting down ([ffe_pact]) and the bank is as
-    ; it was - one byte and one word looked at
-    mov ax, [ffs_drops]
-    cmp byte [ffe_pact], 0
-    jne .walk
-    cmp ax, [ffe_pdrops]
-    je .r
-.walk:
-    mov [ffe_pdrops], ax
-    mov byte [ffe_pact], 0
-    mov si, [ffe_drv]
-    add si, 4 * FFJ_NFLIP
-.p:
-    cmp bx, [ffe_nspr2]
-    jae .r
-    xor ax, ax
-    cmp byte [si + FFJD_KIND], FFJK_DROP
-    je .drop
-    mov di, bx                  ; an event's: frames left
-    shr di, 1
-    cmp byte [ffe_pt + di], 0
-    je .set
-    dec byte [ffe_pt + di]
-    mov byte [ffe_pact], 1      ; (it is shown struck; the walk comes again)
-    inc ax
-    jmp short .set
-.drop:
-    mov cl, [si + FFJD_A]
-    mov ax, [ffs_drops]
-    shr ax, cl
-    and ax, 1
-.set:
-    call ffe_setpose
-    add si, 4
-    inc bx
-    inc bx
-    jmp short .p
-.r:
-    ret
+    ; THE PROPS (FLIPPER-SPEC 16, 19): ffe_props's walk
+    jmp ffe_props
 
 ; ffe_setpose - sprite BX / 2 is to be shown in pose AX: FFV_POSE when that
 ; is not the pose it is in. Preserves BX, SI
@@ -448,6 +491,1035 @@ ffe_setpose:
     pop si
     pop bx
 .r:
+    ret
+
+; =============================================================================
+; THE WHEEL (FLIPPER-SPEC 19): Bounce Bonanza's (apps/bonanza/bzwheel.inc),
+; ported. A prop's pose is worked out from the model's state and its STEP
+; clock, never from frames; a change is DUE, and how soon it must reach the
+; glass is its CLASS (FFJD_CLASS):
+;   MUST     in the image it happens in - a flipper, a drop target: FFV_POSE,
+;            composed with the ball's box and written after the sync
+;   FAST     the next image at the latest (a struck sling, a bumper's cap)
+;   SLOW     within FFW_PRO images (a lamp, the wanted shot's blink)
+;   AMBIENT  within twice that
+; and until then it is a CANDIDATE of the wheel, which commits it in the time
+; the frame has left before its sync (ffe_wheel) - time the engine would
+; spend spinning on the status port. A sprite outside the view is told its
+; pose at once: the video module keeps that as state and its picture catches
+; up before its rows are shown (ff6845.inc ffv_fresh; ffvga.asm's owed copy).
+; =============================================================================
+FFW_MARG    equ 1600            ; PIT counts the wheel leaves before the sync
+                                ; (BZ_WMARG, the same)
+FFW_GRD     equ 2               ; lines kept clear of the beam (BZ_WGRD)
+FFW_PRO     equ 2               ; images a SLOW change may wait for the wheel
+FFW_PROMAX  equ 3               ; ...and the most promoted an image
+FFW_PATH    equ 160             ; the wheel's own path to a commit, PIT counts
+                                ; (BZ_WPATH is 50: this one's is a far call
+                                ; and the module's three multiplies)
+FFW_CALN    equ 8               ; commits a calibration span (BZ_CALN)
+FFW_MAXC    equ 8               ; candidates an image
+FFW_MAXQ    equ 16              ; sprites that may be waiting
+FFW_BALL    equ 40              ; lines either side of the ball's the wheel
+                                ; leaves to FFV_POSE (its box is composed)
+
+; -----------------------------------------------------------------------------
+; ffe_props - THE WALK. Ancestor: bzwheel.inc bz_props (4,735 clocks a frame
+; before its quiet walk, 1.8-2.6k after) and bz_ltrue (a lane's true pose from
+; the step clock). CHANGED: the quiet test is one word - a hash of the state
+; words a pose reads - because this table's props read rules' state, not a
+; rotor's period; the blink's phase is a count of steps taken off the model's
+; clock (the rate is not a power of two, so bz_ltrue's mask is a subtraction).
+; Measured: FLIPPER-SPEC 19. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffe_props:
+    mov byte [ffe_wcn], 0
+    mov byte [ffe_btog], 0
+    ; the blink, off the step clock
+    mov ax, [ffs_t]
+    mov dx, ax
+    sub dx, [ffe_bkt]
+    cmp dx, [ffe_blinkn]
+    jb .nb
+    add dx, dx                  ; (far behind - a pause, a new game: from now)
+    jc .rs
+    shr dx, 1
+    sub dx, [ffe_blinkn]
+    cmp dx, [ffe_blinkn]
+    jb .step
+.rs:
+    mov [ffe_bkt], ax
+    jmp short .tg
+.step:
+    mov dx, [ffe_blinkn]
+    add [ffe_bkt], dx
+.tg:
+    xor byte [ffe_bk], 1
+    mov byte [ffe_btog], 1
+.nb:
+    ; THE QUIET WALK: a hash of the state words a pose reads. While it
+    ; stands, only what runs on a clock is looked at: the wanted shot's
+    ; lamps when the blink turns, a struck prop counting its frames, a
+    ; spinner turning
+    mov ax, [ffs_lanes]
+%macro FFE_SG 1
+    rol ax, 1
+    xor ax, [%1]
+%endmacro
+    FFE_SG ffs_drops
+    FFE_SG ffs_locks
+    FFE_SG ffs_lock_lit
+    FFE_SG ffs_hole_lit
+    FFE_SG ffs_mode
+    FFE_SG ffs_next_mode
+    FFE_SG ffs_mult
+    FFE_SG ffs_kickback
+    FFE_SG ffs_state
+    FFE_SG ffs_tilted
+    FFE_SG ffs_gate
+    FFE_SG ffs_moon
+    FFE_SG ffs_skill_lane
+    FFE_SG ffs_charge
+    FFE_SG ffs_bonus_hold
+    rol ax, 1
+    mov cl, [ffs_reg]           ; (the ball in the plunger's lane, or not)
+    cmp cl, [ffo + FFO_R_PLUNGER]
+    jne .sg1
+    inc ax
+.sg1:
+    rol ax, 1
+    cmp word [ffs_cool_worm], 1 ; (a clock: whether it runs)
+    sbb ax, 0
+    rol ax, 1
+    cmp word [ffs_spin_v], 1    ; (a spinner: whether it turns)
+    sbb ax, 0
+    rol ax, 1
+    cmp word [ffs_spin_v + 2], 1
+    sbb ax, 0
+    rol ax, 1
+    mov cx, [ffp_tdue0]         ; (rules' clocks are owed steps: ffrules.inc)
+    sub cx, [ffp_tleft]
+    cmp [ffs_save_t], cx
+    sbb ax, 0
+    rol ax, 1
+    cmp [ffs_skill_t], cx
+    sbb ax, 0
+    cmp ax, [ffe_sig]
+    mov [ffe_sig], ax
+    jne .walk
+    cmp byte [ffe_pdirty], 0
+    jne .walk
+    cmp byte [ffe_flact], 0     ; a flash: has the first of them run out?
+    je .quiet
+    mov ax, [ffe_flmin]
+    sub ax, [ffs_t]
+    jle .walk
+.quiet:
+    cmp byte [ffe_btog], 0      ; the blink turned: the wanted shot's lamps
+    je .q1                      ; ([ffe_wl], as the last walk listed them)
+    xor si, si
+.bl:
+    mov ax, si
+    cmp al, [ffe_wln]
+    jae .bh
+    mov bl, [ffe_wl + si]
+    xor bh, bh
+    mov al, [ffe_bk]
+    xor ah, ah
+    push si
+    call .lamp
+    pop si
+    inc si
+    jmp short .bl
+.bh:
+    cmp word [ffs_lock_lit], 0  ; ...and the hole's ring, blinking for a lock
+    je .q1
+    cmp word [ffs_hole_lit], 0
+    jne .q1
+    mov bl, [ffe_holes]
+    cmp bl, 0FFh
+    je .q1
+    xor bh, bh
+    mov di, bx
+    mov al, [ffe_bk]
+    xor ah, ah
+    call ffe_due
+.q1:
+    xor bx, bx                  ; a spinner turning: its quarter, or a blur
+.sn:
+    cmp word [ffs_spin_v + bx], 0
+    je .sn1
+    push bx
+    call ffe_spinp
+    shr bx, 1
+    mov bl, [ffe_spi + bx]
+    mov di, bx
+    cmp bl, 0FFh
+    je .sn0
+    call ffe_due
+.sn0:
+    pop bx
+.sn1:
+    inc bx
+    inc bx
+    cmp bx, 4
+    jb .sn
+    cmp byte [ffe_pact], 0      ; a struck prop counting its frames: those
+    je .done                    ; that count, and those shown struck
+    mov byte [ffe_oq], 1
+    jmp .others
+.done:
+    jmp ffe_queue
+.lamp:                          ; lamp BX is AX now
+    mov [ffe_lit + bx], al
+    mov [ffe_litp + bx], al
+    mov bl, [ffe_lspr + bx]
+    cmp bl, 0FFh
+    je .lr
+    mov di, bx
+    call ffe_due
+.lr:
+    ret
+.walk:
+    ; A LONG FRAME PUTS THE WALK OFF (FLIPPER-SPEC 19.5): more than a
+    ; refresh gone since the sync and the drop bank as it was - nothing the
+    ; ball can hit has changed - and the lamps wait an image
+    mov ax, [ffs_drops]
+    cmp ax, [ffe_pdrops]
+    jne .now
+    call ffe_wnow
+    jc .late
+    cmp ax, [ffe_k + FFK_REFP]
+    jbe .now
+.late:
+    mov byte [ffe_pdirty], 1
+    inc word [ffe_wlate]
+    jmp ffe_queue
+.now:
+..@ffe_t_walk0:
+    mov ax, [ffs_drops]
+    mov [ffe_pdrops], ax
+    mov byte [ffe_pdirty], 0
+    call ffe_lamps
+    ; THE LAMPS: only those whose answer changed are looked at
+    push ds
+    pop es
+    mov si, ffe_lit
+    mov di, ffe_litp
+    mov cx, FFJ_NLAMP
+.ld:
+    repe cmpsb
+    je .lde
+    mov al, [si - 1]
+    mov [di - 1], al
+    push cx
+    push si
+    push di
+    mov bx, si
+    sub bx, ffe_lit + 1
+    mov bl, [ffe_lspr + bx]
+    cmp bl, 0FFh
+    je .ln
+    xor bh, bh
+    mov di, bx
+    xor ah, ah
+    call ffe_due
+.ln:
+    pop di
+    pop si
+    pop cx
+    or cx, cx
+    jnz .ld
+.lde:
+    mov byte [ffe_oq], 0
+.others:
+    ; THE OTHER PROPS: a sling, a spinner, the plunger, the moon...
+    mov byte [ffe_pact], 0
+    xor si, si
+.o:
+    mov ax, si
+    cmp al, [ffe_oln]
+    jb .o0
+..@ffe_t_walk1:
+    jmp ffe_queue
+.o0:
+    xor bh, bh
+    mov bl, [ffe_ol + si]
+    mov di, bx                  ; DI = the sprite
+    cmp byte [ffe_oq], 0
+    je .o1
+    cmp byte [ffe_pt + di], 0   ; (only what counts, or is shown struck)
+    jne .o1
+    shl bx, 1
+    cmp word [ffe_pose + bx], 0
+    jne .o1
+    inc si
+    jmp short .o
+.o1:
+    xor ax, ax
+    xor bh, bh
+    mov bl, [ffe_ka + di]       ; BX = FFJD_A
+    mov cl, [ffe_kind + di]
+    cmp cl, FFJK_MOON
+    jne .k2
+    cmp bx, [ffs_moon]
+    je .mh
+    mov byte [ffe_pt + di], 0   ; away
+    jmp short .have
+.mh:
+    inc ax                      ; here - and hit, while it counts
+.ev:
+    cmp byte [ffe_pt + di], 0
+    je .have
+    dec byte [ffe_pt + di]
+    mov byte [ffe_pact], 1      ; (it is shown struck; the walk comes again)
+    inc ax
+    jmp short .have
+.k2:
+    cmp cl, FFJK_EVENT
+    je .ev
+    cmp cl, FFJK_SPIN
+    jne .k4
+    shl bx, 1
+    call ffe_spinp
+    jmp short .have
+.k4:
+    cmp cl, FFJK_PLUNGE
+    jne .k5
+    mov bx, [ffe_l + FFL_FLIP]
+    mov dx, [ffs_charge]
+    cmp dx, [bx + FFJ_PL1]
+    jb .have
+    inc ax
+    cmp dx, [bx + FFJ_PL2]
+    jb .have
+    inc ax
+    jmp short .have
+.k5:                            ; (FFJK_HOLE) open; and blinking for a lock
+    cmp word [ffs_hole_lit], 0
+    jne .h1
+    cmp word [ffs_lock_lit], 0
+    je .have
+    mov al, [ffe_bk]
+    jmp short .have
+.h1:
+    inc ax
+.have:
+    push si
+    call ffe_due
+    pop si
+    inc si
+    jmp .o
+
+; ffe_spinp - spinner BX / 2's pose -> AX: a blur over FFJ_SPINB a step, else
+; the quarter spin_a has turned to. Preserves BX, SI
+ffe_spinp:
+    push si
+    mov si, [ffe_l + FFL_FLIP]
+    mov ax, 4
+    mov dx, [ffs_spin_v + bx]
+    cmp dx, [si + FFJ_SPINB]
+    ja .sp
+    mov dx, [ffs_spin_a + bx]
+    mov cx, [si + FFJ_SPINQ]
+    xor ax, ax
+.sq:
+    sub dx, cx
+    jb .sp
+    inc ax
+    cmp al, 3
+    jb .sq
+.sp:
+    pop si
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_due - sprite DI's true pose is AX. Not the pose asked for: it is DUE -
+; told at once (FFV_POSE) when it is MUST, a lamp of colours or outside the
+; view, else queued for the wheel ([ffe_pq]; a full queue tells at once).
+; Clobbers AX, BX, CX, DX
+; -----------------------------------------------------------------------------
+ffe_due:
+    mov [ffe_ptru + di], al
+    mov bx, di
+    shl bx, 1
+    cmp ax, [ffe_pose + bx]
+    je .r                       ; (as asked: the queue drops it, if it is there)
+    cmp byte [ffe_page + di], 0
+    jne .r                      ; (waiting already: its pose is [ffe_ptru])
+    cmp byte [ffe_cls + di], FFJC_MUST
+    je .set
+    push ax
+    call ffe_inview
+    pop ax
+    jnc .set
+    mov bl, [ffe_pqn]
+    cmp bl, FFW_MAXQ
+    jae .set2
+    xor bh, bh
+    mov cx, di
+    mov [ffe_pq + bx], cl
+    inc byte [ffe_pqn]
+    mov byte [ffe_page + di], 1
+.r:
+    ret
+.set2:
+    mov bx, di
+    shl bx, 1
+.set:
+    push si
+    push di
+    call ffe_setpose
+    pop di
+    pop si
+    ret
+
+; ffe_inview - CF = 1 when sprite DI's box has lines in the next image's
+; view; CX, DX = its first line and the one past its last. Clobbers AX, BX
+ffe_inview:
+    mov ax, FFJF_SIZE
+    mul di
+    mov bx, ax
+    add bx, [ffe_l + FFL_FLIP]
+    mov cx, [bx + FFJ_FLIP + FFJF_Y]
+    mov dx, cx
+    add dx, [bx + FFJ_FLIP + FFJF_H]
+    mov bx, [ffe_l + FFL_DESC]
+    mov ax, [ffe_cam]
+    cmp dx, ax
+    jbe .no
+    add ax, [bx + FFP_VIEW]
+    cmp cx, ax
+    jae .no
+    stc
+    ret
+.no:
+    clc
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_queue - THE DUE, each image: one whose pose is asked for by now is
+; dropped; one that has waited its class's images (FAST 1, SLOW FFW_PRO,
+; AMBIENT twice that) is PROMOTED - FFV_POSE, FFW_PROMAX an image but for
+; the FAST - as is one the view has left; the rest are the wheel's
+; CANDIDATES ([ffe_wcl], FFW_MAXC), but for one on the ball's lines, whose
+; box the ball's compose reads. Ancestor: bzwheel.inc bz_props' candidate
+; choice and bz_wpro's promotion (BZ_WPRO frames). Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffe_queue:
+    mov byte [ffe_wcn], 0
+    cmp byte [ffe_pqn], 0
+    jne .go
+    ret
+.go:
+    mov byte [ffe_promo], 0
+    mov ax, [ffe_bcy]           ; the lines the ball's boxes may be on
+    mov dx, [ffe_pby]
+    mov [ffe_pby], ax
+    cmp ax, dx
+    jbe .b1
+    xchg ax, dx
+.b1:
+    sub ax, FFW_BALL
+    jnc .b2
+    xor ax, ax
+.b2:
+    add dx, FFW_BALL
+    mov [ffe_wb0], ax
+    mov [ffe_wb1], dx
+    xor si, si                  ; SI = the entry read, [ffe_qw] the one written
+    mov word [ffe_qw], 0
+.q:
+    mov ax, si
+    cmp al, [ffe_pqn]
+    jb .q0
+    mov al, [ffe_qw]
+    mov [ffe_pqn], al
+    ret
+.q0:
+    xor bh, bh
+    mov bl, [ffe_pq + si]
+    mov di, bx                  ; DI = the sprite
+    shl bx, 1
+    xor ah, ah
+    mov al, [ffe_ptru + di]
+    cmp ax, [ffe_pose + bx]
+    je .drop
+    push ax
+    call ffe_inview             ; CX, DX = its lines
+    pop ax
+    jnc .set
+    mov bl, [ffe_cls + di]      ; how long it may wait
+    mov bh, 1
+    cmp bl, FFJC_FAST
+    je .age
+    mov bh, FFW_PRO
+    cmp bl, FFJC_SLOW
+    je .age
+    mov bh, 2 * FFW_PRO
+.age:
+    cmp [ffe_page + di], bh
+    jbe .cand
+    cmp bl, FFJC_FAST
+    je .set
+    cmp byte [ffe_meets + di], 0 ; (with its fellows, whatever the count)
+    jne .set
+    cmp byte [ffe_promo], FFW_PROMAX
+    jae .cand                   ; (promoted enough this image: the next)
+    inc byte [ffe_promo]
+.set:
+    mov bx, di
+    shl bx, 1
+    push si
+    push di
+    call ffe_setpose
+    pop di
+    pop si
+.drop:
+    mov byte [ffe_page + di], 0
+    jmp short .next
+.cand:
+    inc byte [ffe_page + di]
+    mov bx, [ffe_qw]            ; (kept)
+    xchg ax, di
+    mov [ffe_pq + bx], al
+    xchg ax, di
+    inc word [ffe_qw]
+    cmp byte [ffe_meets + di], 0 ; one whose box meets another's: FFV_POSE's,
+    jne .next                   ; which writes them in order
+    cmp cx, [ffe_wb1]           ; on the ball's lines: never the wheel's
+    jae .c1
+    cmp dx, [ffe_wb0]
+    ja .next
+.c1:
+    mov bl, [ffe_wcn]
+    cmp bl, FFW_MAXC
+    jae .next
+    xor bh, bh
+    mov cx, di
+    mov [ffe_wcl + bx], cl
+    mov [ffe_wcp + bx], al      ; (its true pose)
+    inc byte [ffe_wcn]
+.next:
+    inc si
+    jmp .q
+
+; -----------------------------------------------------------------------------
+; ffe_lamps - [ffe_lit]: every lamp, lit or not, as sim/ffui.js lampStates
+; has it (the lamps' numbers are that function's): the state a lamp stands
+; for, a flash while its event's steps last, and THE WANTED SHOT BLINKING -
+; the lamps of the objective (ffe_objective, RULES.md's table), three times a
+; second off the step clock. Clobbers AX, BX, CX, DX, SI, DI, ES
+; -----------------------------------------------------------------------------
+ffe_lamps:
+    push ds
+    pop es
+    ; the flashes that have run out
+    cmp byte [ffe_flact], 0
+    je .nf
+    mov byte [ffe_flact], 0
+    mov dx, 7FFFh               ; DX = the steps to the first that ends
+    xor bx, bx
+    mov si, ffe_fl
+.fx:
+    cmp byte [ffe_flon + bx], 0
+    je .fn
+    mov ax, [si]
+    sub ax, [ffs_t]
+    jg .fk
+    mov byte [ffe_flon + bx], 0
+    jmp short .fn
+.fk:
+    mov byte [ffe_flact], 1
+    cmp ax, dx
+    jae .fn
+    mov dx, ax
+.fn:
+    inc si
+    inc si
+    inc bx
+    cmp bx, FFJ_NLAMP
+    jb .fx
+    add dx, [ffs_t]
+    mov [ffe_flmin], dx
+.nf:
+    mov byte [ffe_wln], 0
+    mov di, ffe_lit
+    mov ax, [ffs_lanes]         ; 0-2: the top lanes
+    mov cx, 3
+    call .bits
+    mov si, ffe_flon + 3        ; 3-5: the bumpers' flashes
+    movsw
+    movsb
+    mov ax, [ffs_drops]         ; 6-12: a target that is up
+    mov cx, 7
+    call .bits
+    mov cx, 4                   ; 13-16: the stand-ups, lit - and dark while
+.su:                            ; struck (the page flickers them at 8 steps;
+    mov al, 1                   ; here that would be a walk every other
+    sub al, [ffe_flon - ffe_lit + di] ; image)
+    stosb
+    loop .su
+    mov ax, 0101h               ; 17, 18: the orbits' arrows; 19: the ramp's
+    stosw
+    xor al, al
+    stosb
+    cmp word [ffs_spin_v], 1    ; 20, 21: a spinner turning
+    cmc
+    sbb al, al
+    and al, 1
+    stosb
+    cmp word [ffs_spin_v + 2], 1
+    cmc
+    sbb al, al
+    and al, 1
+    stosb
+    mov dx, [ffs_locks]         ; 22-24: the probes locked
+    xor bx, bx
+.lk:
+    cmp bx, dx
+    sbb al, al
+    and al, 1
+    stosb
+    inc bx
+    cmp bx, 3
+    jb .lk
+    cmp word [ffs_cool_worm], 1 ; 25, 26: the wormholes, unless one has just
+    sbb al, al                  ; been through
+    and al, 1
+    mov ah, al
+    stosw
+    mov dx, [ffs_mode]          ; 27-31: the mode running
+    mov bx, 1
+.md:
+    xor al, al
+    cmp bx, dx
+    jne .md1
+    inc ax
+.md1:
+    stosb
+    inc bx
+    cmp bx, 6
+    jb .md
+    mov dx, [ffs_mult]          ; 32-36: the bonus multiplier
+    mov bx, 2
+.mu:
+    cmp dx, bx
+    cmc
+    sbb al, al
+    and al, 1
+    stosb
+    inc bx
+    cmp bx, 7
+    jb .mu
+    mov si, ffe_flon + 37       ; 37-40: the lanes' flashes
+    movsw
+    movsw
+    mov al, [ffs_kickback]      ; 41: the kickback
+    stosb
+    mov cx, [ffp_tdue0]         ; 42: the ball saver (rules' clocks are owed)
+    sub cx, [ffp_tleft]
+    cmp cx, [ffs_save_t]
+    sbb al, al
+    and al, 1
+    stosb
+    xor al, al                  ; 43: the jackpot
+    stosb
+    ; THE WANTED SHOT
+    call ffe_objective          ; AL = FFOB_*
+    mov ah, [ffe_bk]
+    cmp al, FFOB_PLUNGE
+    je .skill
+    cmp al, FFOB_SKILL
+    jne .w1
+.skill:
+    mov bx, [ffs_skill_lane]
+    jmp short .want
+.w1:
+    cmp al, FFOB_RAMP
+    jne .w2
+    mov bx, 19
+    jmp short .want
+.w2:
+    cmp al, FFOB_HOLE
+    jne .w3
+    mov bx, [ffs_next_mode]
+    add bx, 26
+    call .want
+    mov bx, 43
+    jmp short .want
+.w3:
+    cmp al, FFOB_LOCK
+    jne .w4
+    mov bx, 43
+    call .want
+.lock:
+    mov bx, [ffs_locks]
+    add bx, 22
+.want:                          ; lamp BX is wanted: the blink's, and listed
+    mov [ffe_lit + bx], ah      ; for the images between two walks
+    push si
+    mov si, [ffe_wln]
+    and si, 0FFh
+    mov [ffe_wl + si], bl
+    inc byte [ffe_wln]
+    pop si
+    ret
+.w4:
+    sub al, FFOB_MODE
+    cmp al, 5
+    jae .wr
+    mov bl, al
+    xor bh, bh
+    mov bl, [ffe_wantm + bx]
+    add bx, ffe_wantl
+.wl:
+    mov al, [bx]
+    cmp al, 0FFh
+    je .wd
+    push bx
+    mov bl, al
+    xor bh, bh
+    call .want
+    pop bx
+    inc bx
+    jmp short .wl
+.wd:
+    cmp word [ffs_lock_lit], 0
+    jne .lock
+.wr:
+    ret
+.bits:                          ; CX bits of AX, low first, a byte each
+    mov bl, al
+    and bl, 1
+    mov [di], bl
+    inc di
+    shr ax, 1
+    loop .bits
+    ret
+; the lamps a mode wants (sim/ffui.js objective): Time Dilation and Lights
+; Out the ramp and the orbits, Gravity Shift the hole, Hawking Radiation the
+; bumpers, Spaghettification the stand-ups
+ffe_wantm:  db 0, 4, 0, 6, 10
+ffe_wantl:  db 19, 17, 18, 0FFh, 43, 0FFh, 3, 4, 5, 0FFh, 13, 14, 15, 16, 0FFh
+
+; -----------------------------------------------------------------------------
+; ffe_wnow - AX = PIT counts since the last present's rise; CF = 1 when that
+; is past a word. Ancestor: bzwheel.inc bz_wnow / bz_elap. Clobbers DX
+; -----------------------------------------------------------------------------
+ffe_wnow:
+    call ffe_clk
+    mov ax, [ffe_ppit]          ; (the count runs down)
+    sub ax, [ffe_pitl]
+    mov dx, [ffe_subs]
+    sbb dx, [ffe_psubs]
+    jz .ok
+    stc
+.ok:
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_wheel - THE WHEEL, before the wait for the image's sync: the candidates
+; the walk listed, each committed (FFV_COMMIT) when its commit ENDS before
+; the deadline - the sync less FFW_MARG - and does not meet the beam: it ends
+; before the beam reaches the sprite's first line less FFW_GRD (AHEAD), or it
+; starts after the beam has passed its last (BEHIND). Pass 1 takes those that
+; can go now; pass 2 SPINS on the clock for each one left until the beam has
+; passed it, when its commit would still end by the deadline. The test and
+; its commit are one critical section. A commit that ends past the deadline
+; all the same widens the margin (the ancestor's trim), by half of FFW_MARG
+; up to four of them; one that does not narrows it by 8 counts.
+; Ancestor: bzwheel.inc bz_wheel, bz_wreck, bz_wahead / bz_wbehind,
+; bz_wcommit (W:1777-2065). CHANGED: the beam is reckoned from the last
+; PRESENT's rise and this card's line time (FFK_B0, FFK_LINE) - at half
+; refresh the image's sync is two rises on, so the beam's place is the time
+; past the first; a candidate's cost is its whole box by the calibration
+; (ffe_wcalib), not a clipped count of cells; the trim moves the margin, not
+; a percentage of every cost. Not ported: the lead (a commit carried across
+; the sync), the clock group. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffe_wheel:
+    cmp byte [ffe_wcn], 0
+    jne .go
+.no:
+    ret
+.go:
+    mov ax, [ffe_cam]           ; a view moving faster than the ring's slack
+    sub ax, [ffe_shown]         ; has rows still to write after the sync, from
+    jns .mv                     ; the picture: no commit goes to the glass
+    neg ax                      ; alone then
+.mv:
+    mov bx, [ffe_l + FFL_DESC]
+    cmp ax, [bx + FFP_SLACK]
+    ja .no
+..@ffe_t_wheel0:
+    mov ax, [ffe_k + FFK_REFP]
+    xor dx, dx
+    test byte [ffe_set], FFS_RATE2
+    jnz .p1
+    mov dx, ax                  ; half refresh: the beam's refresh began a
+    shl ax, 1                   ; rise after the present
+.p1:
+    mov [ffe_wbase], dx
+    sub ax, [ffe_wmarg]
+    mov [ffe_wdl], ax
+    mov byte [ffe_wpass], 0
+.pass:
+    xor bx, bx
+.c:
+    cmp bl, [ffe_wcn]
+    jb .c0
+    jmp .pend
+.c0:
+    mov al, [ffe_wcl + bx]
+    test al, 80h
+    jz .c1
+    jmp .cn
+.c1:
+    xor ah, ah
+    mov di, ax                  ; DI = the sprite
+    push bx
+    shl di, 1
+    mov cx, [ffe_wcost + di]    ; CX = its commit's cost
+    ; its lines on the glass shown: SI = first, DI = last + 1 (of the view)
+    mov ax, FFJF_SIZE / 2
+    mul di
+    mov bx, ax
+    add bx, [ffe_l + FFL_FLIP]
+    add bx, FFJ_FLIP
+    mov si, [bx + FFJF_Y]
+    mov di, si
+    add di, [bx + FFJF_H]
+    mov byte [ffe_wfree], 1     ; not on the glass shown: the beam cannot
+    mov bx, [ffe_l + FFL_DESC]  ; meet it
+    mov ax, [ffe_shown]
+    sub di, ax
+    jbe .t0
+    sub si, ax
+    jae .t1
+    xor si, si
+.t1:
+    cmp si, [bx + FFP_VIEW]
+    jae .t0
+    mov byte [ffe_wfree], 0
+    mov ax, si                  ; AHEAD's bound: (B0 + F - GRD) lines
+    add ax, [ffe_k + FFK_B0]
+    sub ax, FFW_GRD
+    call .lines
+    mov [ffe_wta], ax
+    mov ax, di                  ; BEHIND's: (B0 + L + 1 + GRD) lines
+    add ax, [ffe_k + FFK_B0]
+    add ax, FFW_GRD
+    call .lines
+    mov [ffe_wtb], ax
+.t0:
+    pop bx
+.again:
+    pushf
+    cli
+    call ffe_wnow               ; AX = now
+    jc .stop
+    mov dx, ax
+    add dx, cx                  ; its end, by the deadline: or the wheel STOPS
+    jc .stop                    ; (the candidates are in the raster's order
+    cmp dx, [ffe_wdl]           ; and cost about the same)
+    ja .stop
+    cmp byte [ffe_wfree], 0
+    jne .commit
+    sub ax, [ffe_wbase]         ; AX = the beam's time in its refresh
+    jae .bm
+    xor ax, ax
+.bm:
+    cmp ax, [ffe_wtb]           ; BEHIND the beam
+    jae .commit
+    mov dx, ax
+    add dx, cx
+    cmp dx, [ffe_wta]           ; AHEAD of it
+    jbe .commit
+    cmp byte [ffe_wpass], 0     ; in its way: pass 2 spins until it has
+    je .skip                    ; passed, if the commit then still ends by
+    mov dx, [ffe_wtb]           ; the deadline
+    add dx, [ffe_wbase]
+    add dx, cx
+    jc .skip
+    cmp dx, [ffe_wdl]
+    ja .skip
+    popf
+    jmp short .again
+.commit:
+    push bx
+    push cx
+    mov dl, [ffe_wcp + bx]
+    xor dh, dh
+    mov al, [ffe_wcl + bx]
+    xor ah, ah
+    mov bx, ax                  ; (the queue drops it at the next image)
+    shl bx, 1
+    mov [ffe_pose + bx], dx
+    FFE_VCALL FFV_COMMIT
+    pop cx
+    pop bx
+    or byte [ffe_wcl + bx], 80h
+    inc word [ffe_wcom]
+    call ffe_wnow               ; THE TRIM
+    jc .over
+    cmp ax, [ffe_wdl]
+    ja .over
+    cmp word [ffe_wmarg], FFW_MARG + 8
+    jb .skip
+    sub word [ffe_wmarg], 8
+    jmp short .skip
+.over:
+    inc word [ffe_wover]
+    cmp word [ffe_wmarg], 4 * FFW_MARG
+    jae .skip
+    add word [ffe_wmarg], FFW_MARG / 2
+.skip:
+    popf
+.cn:
+    inc bx
+    jmp .c
+.stop:
+    popf
+    inc word [ffe_wstop]
+..@ffe_t_wheel1:
+    ret
+.pend:
+    inc byte [ffe_wpass]
+    cmp byte [ffe_wpass], 2
+    jae .out
+    jmp .pass
+.out:
+..@ffe_t_wheel2:
+    ret
+.lines:                         ; AX lines (below 0: none) -> AX PIT counts
+    jns .l1
+    xor ax, ax
+.l1:
+    mul word [ffe_k + FFK_LINE] ; (1/16 counts a line)
+    push cx
+    mov cx, 4
+.l2:
+    shr dx, 1
+    rcr ax, 1
+    loop .l2
+    pop cx
+    or dx, dx
+    jz .l3
+    mov ax, 0FFFFh
+.l3:
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_wcalib - THE CALIBRATION, once a launch, on the first image shown: the
+; commit's own loop (FFV_WCAL: a rectangle of the view's top left corner onto
+; itself) over 8 lines x 16 bytes, 24 x 16 and 24 x 8, FFW_CALN times each,
+; interrupts shut inside each. With T1, T2, T3 the means in PIT counts:
+;   a line of 16 bytes  R = (T2 - T1) / 16         (kept as 1/16 counts)
+;   a byte              B = (T2 - T3) / (24 x 8)   (1/16 counts: / 12)
+;   a line's own        L = R - 16 B
+;   the fixed part      A = T1 - 8 R + FFW_PATH
+; and each sprite's whole commit, A + H (L + W B), priced once: [ffe_wcost].
+; Ancestor: bzwheel.inc bz_wcalib, bz_wspan (W:2421; the CGA there 290 /
+; 2,248 / 891 counts). CHANGED: a line and a byte are this card's units (the
+; ancestor's are a word-line and a column of a block row), and the corner is
+; always the view's top left - no prop is there on this table at the serve.
+; Measured: FLIPPER-SPEC 19. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffe_wcalib:
+    mov byte [ffe_wcal], 1
+    mov cx, 8
+    mov dx, 16
+    call .span
+    mov [ffe_wT], ax
+    mov cx, 24
+    mov dx, 16
+    call .span
+    mov [ffe_wT + 2], ax
+    mov cx, 24
+    mov dx, 8
+    call .span
+    mov [ffe_wT + 4], ax
+    mov ax, [ffe_wT + 2]
+    sub ax, [ffe_wT]
+    jae .r
+    xor ax, ax
+.r:
+    mov si, ax                  ; SI = R, 1/16 counts
+    mov ax, [ffe_wT + 2]
+    sub ax, [ffe_wT + 4]
+    jae .b
+    xor ax, ax
+.b:
+    xor dx, dx
+    mov cx, 12
+    div cx
+    mov [ffe_wB], ax            ; B, 1/16 counts
+    mov cl, 4
+    shl ax, cl
+    mov dx, si
+    sub dx, ax
+    jae .l
+    xor dx, dx
+.l:
+    mov [ffe_wL], dx            ; L, 1/16 counts
+    shr si, 1                   ; 8 R
+    mov ax, [ffe_wT]
+    sub ax, si
+    jae .a
+    xor ax, ax
+.a:
+    add ax, FFW_PATH
+    mov [ffe_wA], ax
+    ; each sprite's cost
+    mov si, [ffe_l + FFL_FLIP]
+    add si, FFJ_FLIP
+    xor di, di
+.s:
+    mov ax, [si + FFJF_W]
+    mul word [ffe_wB]
+    add ax, [ffe_wL]
+    mul word [si + FFJF_H]
+    mov cx, 4
+.s1:
+    shr dx, 1
+    rcr ax, 1
+    loop .s1
+    add ax, [ffe_wA]
+    mov [ffe_wcost + di], ax
+    add si, FFJF_SIZE
+    inc di
+    inc di
+    cmp di, [ffe_nspr2]
+    jb .s
+    ret
+.span:                          ; CX lines x DX bytes -> AX, the mean
+    mov word [ffe_wsum], 0
+    mov byte [ffe_wn], FFW_CALN
+.sp:
+    push cx
+    push dx
+    mov ax, [ffe_cam]
+    pushf
+    cli
+    call ffe_clk
+    push word [ffe_pitl]
+    FFE_VCALL FFV_WCAL
+    call ffe_clk
+    pop ax
+    popf
+    sub ax, [ffe_pitl]          ; (the count runs down; a reload is a word)
+    add [ffe_wsum], ax
+    pop dx
+    pop cx
+    dec byte [ffe_wn]
+    jnz .sp
+    mov ax, [ffe_wsum]
+    mov cl, 3
+    shr ax, cl
+%if FFW_CALN != 8
+ %error "ffe_wcalib's mean is a shift by 3"
+%endif
     ret
 
 ; =============================================================================
@@ -1111,7 +2183,7 @@ ffe_sfxev:
     xor si, si
 .e:
     mov bl, [ffs_ev + si + 1]   ; the code
-    cmp bl, FFEV_BALL_END
+    cmp bl, FFEV_LAST
     ja .n
     xor bh, bh
     shl bx, 1
@@ -1124,7 +2196,7 @@ ffe_sfxev:
     mov [ffe_sfx], ax
 .n:
     mov bl, [ffs_ev + si + 1]   ; ...and what the display says of it
-    cmp bl, FFEV_BALL_END       ; (FFC_SCENES: a message, a clip)
+    cmp bl, FFEV_LAST       ; (FFC_SCENES: a message, a clip)
     ja .n2
     xor bh, bh
     mov ax, bx
@@ -1172,24 +2244,58 @@ ffe_sfxev:
 .u3:
     mov ax, [ffs_ev + si]       ; ...and the props it strikes (FFJ_DRV): AH =
     mov bx, [ffe_drv]           ; the code, AL = its argument
-    add bx, 4 * FFJ_NFLIP
+    add bx, FFJD_SIZE * FFJ_NFLIP
     mov di, FFJ_NFLIP
 .pr:
     cmp di, [ffe_nspr]
-    jae .n3
+    jae .fl
+    cmp byte [bx + FFJD_KIND], FFJK_MOON
+    jne .pe
+    cmp ah, FFEV_MOON
+    je .pk
+    jmp short .pn
+.pe:
     cmp byte [bx + FFJD_KIND], FFJK_EVENT
     jne .pn
     cmp ah, [bx + FFJD_A]
     jne .pn
+    cmp byte [bx + FFJD_B], 0FFh ; (any argument)
+    je .pk
     cmp al, [bx + FFJD_B]
     jne .pn
+.pk:
     mov cl, [bx + FFJD_C]
     mov [ffe_pt + di], cl
     mov byte [ffe_pact], 1
 .pn:
-    add bx, 4
+    add bx, FFJD_SIZE
     inc di
     jmp short .pr
+.fl:                            ; ...and the lamps it flashes (FFJ_FL)
+    mov bx, [ffe_l + FFL_FLIP]
+    add bx, FFJ_FL
+    mov cx, (FFJ_FLIP - FFJ_FL) / 4
+.fr:
+    cmp ah, [bx]
+    jne .fn
+    push bx
+    mov dx, [bx + 2]
+    add dx, [ffs_t]
+    mov bl, [bx + 1]
+    add bl, al
+    xor bh, bh
+    cmp bl, FFJ_NLAMP
+    jae .fo
+    mov byte [ffe_flon + bx], 1
+    shl bx, 1
+    mov [ffe_fl + bx], dx
+    mov byte [ffe_flact], 1
+    mov byte [ffe_pdirty], 1
+.fo:
+    pop bx
+.fn:
+    add bx, 4
+    loop .fr
 .n3:
     inc si
     inc si
@@ -2218,6 +3324,68 @@ ffe_dline:  times FFW_LINE + 2 db 0
 ffe_pfp:    times FFJ_NFLIP dw 0 ; where each flipper was when its pose was
 ffe_pose:   times FFJ_MAXSPR dw 0 ; worked out; the pose each sprite is shown in
 ffe_pt:     times FFJ_MAXSPR db 0 ; frames a prop is still shown struck
+ffe_page:   times FFJ_MAXSPR db 0 ; images a sprite's change has been due, + 1
+ffe_ptru:   times FFJ_MAXSPR db 0 ; ...and the pose it is due
+ffe_cls:    times FFJ_MAXSPR db 0 ; its class (FFJC_*)
+ffe_meets:  times FFJ_MAXSPR db 0 ; its box meets another's (FFJD_MEETS)
+ffe_kind:   times FFJ_MAXSPR db 0 ; what moves it (FFJD_KIND, FFJD_A)
+ffe_ka:     times FFJ_MAXSPR db 0
+ffe_wl:     times 8 db 0        ; the wanted shot's lamps, as the last walk had
+ffe_wln:    db 0, 0             ; them
+ffe_btog:   db 0                ; the blink turned this image
+ffe_oq:     db 0                ; the props' loop: only those that count
+ffe_spi:    db 0FFh, 0FFh       ; the spinners' sprites, the hole's
+ffe_holes:  db 0FFh
+            align 2
+ffe_flmin:  dw 0                ; the step the first flash ends
+ffe_pq:     times FFW_MAXQ + 1 db 0 ; the sprites waiting
+ffe_pqn:    db 0
+ffe_ol:     times 24 db 0       ; the props that are not lamps
+ffe_oln:    db 0
+            align 2
+ffe_qw:     dw 0
+ffe_wlate:  dw 0                ; walks put off
+ffe_lspr:   times FFJ_NLAMP db 0FFh ; each lamp's sprite
+ffe_litp:   times FFJ_NLAMP db 0FFh ; ...and its answer at the last walk
+ffe_wcost:  times FFJ_MAXSPR dw 0 ; a sprite's whole commit, PIT counts
+ffe_wcl:    times FFW_MAXC db 0 ; the wheel's candidates (80h: committed)...
+ffe_wcp:    times FFW_MAXC db 0 ; ...and the pose each is due
+ffe_wcn:    db 0
+ffe_promo:  db 0
+ffe_pdirty: db 0                ; the walk is to be made whatever the hash
+ffe_wcal:   db 0                ; calibrated
+ffe_wpass:  db 0
+ffe_wfree:  db 0
+ffe_wn:     db 0
+ffe_bk:     db 0                ; the blink's phase
+ffe_flact:  db 0                ; a flash is counting
+            align 2
+ffe_sig:    dw 0                ; the hash of what the poses read
+ffe_bkt:    dw 0                ; the step the blink last turned at
+ffe_blinkn: dw 0                ; steps it stays (FFJ_BLINK)
+ffe_pby:    dw 0                ; the ball's line, the last walk
+ffe_wb0:    dw 0                ; the ball's lines, with FFW_BALL either side
+ffe_wb1:    dw 0
+ffe_wv0:    dw 0                ; the view's
+ffe_wv1:    dw 0
+ffe_shown:  dw 0                ; the top line of the view on the glass
+ffe_wbase:  dw 0                ; the beam's refresh began this long after
+                                ; the present's rise
+ffe_wdl:    dw 0                ; the deadline
+ffe_wta:    dw 0                ; AHEAD's bound, BEHIND's time
+ffe_wtb:    dw 0
+ffe_wmarg:  dw FFW_MARG         ; the margin, as the trim has it
+ffe_wT:     dw 0, 0, 0          ; the calibration's three spans...
+ffe_wA:     dw 0                ; ...and what they give: the fixed part, PIT
+ffe_wL:     dw 0                ; counts; a line and a byte, 1/16 counts
+ffe_wB:     dw 0
+ffe_wsum:   dw 0
+ffe_wcom:   dw 0                ; commits; past the deadline; stops
+ffe_wover:  dw 0
+ffe_wstop:  dw 0
+ffe_lit:    times FFJ_NLAMP db 0 ; the lamps (ffe_lamps)
+ffe_flon:   times FFJ_NLAMP db 0 ; a lamp is flashing...
+ffe_fl:     times FFJ_NLAMP dw 0 ; ...until this step
 ffe_nspr:   dw 0                ; sprites, and twice that
 ffe_nspr2:  dw 0
 ffe_drv:    dw 0                ; FFJ_DRV, here

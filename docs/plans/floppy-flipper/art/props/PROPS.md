@@ -6,24 +6,26 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 
 | id | kind | class | box (w x h) | poses | VGA | bytes VGA / CGA / Hercules |
 |---|---|---|---|---|---|---|
-| sling0 | sling | FAST | 32 x 29 | rest, kick | poses | 1856 / 464 / 736 |
-| sling1 | sling | FAST | 32 x 29 | rest, kick | poses | 1856 / 464 / 736 |
-| bumper0 | bumper | FAST | 32 x 24 | idle, struck | poses | 1536 / 384 / 608 |
-| bumper1 | bumper | FAST | 32 x 24 | idle, struck | poses | 1536 / 384 / 624 |
-| bumper2 | bumper | FAST | 32 x 24 | idle, struck | poses | 1536 / 384 / 624 |
-| spinner0 | spinner | FAST | 24 x 9 | flat, face, edge, blur | poses | 864 / 216 / 360 |
-| spinner1 | spinner | FAST | 24 x 9 | flat, face, edge, blur | poses | 864 / 216 / 360 |
-| plunger | plunger | FAST | 24 x 30 | rest, pulled | poses | 1440 / 360 / 576 |
-| scoop0 | scoop | AMBIENT | 32 x 26 | rest, sprung | poses | 1664 / 416 / 656 |
-| scoop1 | scoop | AMBIENT | 32 x 26 | rest, sprung | poses | 1664 / 416 / 656 |
-| moon0 | moon | SLOW | 24 x 15 | away, here | poses | 720 / 180 / 300 |
-| moon1 | moon | SLOW | 24 x 15 | away, here | sprite | 0 / 180 / 288 |
-| moon2 | moon | SLOW | 24 x 15 | away, here | sprite | 0 / 180 / 288 |
-| moon3 | moon | SLOW | 32 x 15 | away, here | sprite | 0 / 240 / 384 |
-| moon4 | moon | SLOW | 24 x 15 | away, here | sprite | 0 / 180 / 288 |
-| moon5 | moon | SLOW | 24 x 15 | away, here | sprite | 0 / 180 / 300 |
-| moon6 | moon | SLOW | 24 x 15 | away, here | sprite | 0 / 180 / 300 |
-| moon7 | moon | SLOW | 24 x 15 | away, here | sprite | 0 / 180 / 300 |
+| sling0 | sling | FAST | 40 x 29 | rest, kick | poses | 2320 / 580 / 920 |
+| sling1 | sling | FAST | 40 x 29 | rest, kick | poses | 2320 / 580 / 920 |
+| bumper0 | bumper | FAST | 32 x 24 | idle, struck | lamp | 0 / 384 / 608 |
+| bumper1 | bumper | FAST | 32 x 24 | idle, struck | lamp | 0 / 384 / 624 |
+| bumper2 | bumper | FAST | 32 x 24 | idle, struck | lamp | 0 / 384 / 624 |
+| spinner0 | spinner | FAST | 24 x 9 | face, threeq, edge, back, blur | poses | 1080 / 270 / 450 |
+| spinner1 | spinner | FAST | 24 x 9 | face, threeq, edge, back, blur | poses | 1080 / 270 / 450 |
+| plunger | plunger | FAST | 24 x 30 | rest, half, full | poses | 2160 / 540 / 864 |
+| kick | kickback | FAST | 24 x 14 | armed, fired | poses | 672 / 168 / 276 |
+| hole | hole | SLOW | 32 x 20 | shut, open | poses | 1280 / 320 / 512 |
+| scoop0 | scoop | AMBIENT | 32 x 26 | rest, sprung | none | 0 / 416 / 656 |
+| scoop1 | scoop | AMBIENT | 32 x 26 | rest, sprung | none | 0 / 416 / 656 |
+| moon0 | moon | SLOW | 24 x 15 | away, here, hit | poses | 1080 / 270 / 450 |
+| moon1 | moon | SLOW | 24 x 15 | away, here, hit | sprite | 0 / 270 / 432 |
+| moon2 | moon | SLOW | 24 x 15 | away, here, hit | sprite | 0 / 270 / 432 |
+| moon3 | moon | SLOW | 32 x 15 | away, here, hit | sprite | 0 / 360 / 576 |
+| moon4 | moon | SLOW | 24 x 15 | away, here, hit | sprite | 0 / 270 / 432 |
+| moon5 | moon | SLOW | 24 x 15 | away, here, hit | sprite | 0 / 270 / 450 |
+| moon6 | moon | SLOW | 24 x 15 | away, here, hit | sprite | 0 / 270 / 450 |
+| moon7 | moon | SLOW | 24 x 15 | away, here, hit | sprite | 0 / 270 / 450 |
 | top_lane_1 | lamp | SLOW | 16 x 16 | off, on | indices 96, 97 | 0 / 128 / 208 |
 | top_lane_2 | lamp | SLOW | 24 x 16 | off, on | indices 98, 99 | 0 / 192 / 312 |
 | top_lane_3 | lamp | SLOW | 24 x 16 | off, on | indices 100, 101 | 0 / 192 / 312 |
@@ -69,7 +71,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | shoot_again | lamp | SLOW | 24 x 16 | off, on | indices 180, 181 | 0 / 192 / 312 |
 | jackpot | lamp | SLOW | 32 x 11 | off, on | indices 182, 183 | 0 / 176 / 304 |
 
-**Totals**: 62 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 26 pixel poses on VGA in 15536 bytes; 114 poses on CGA in 12596 bytes; on Hercules 20396 bytes.
+**Totals**: 64 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 24 pixel poses on VGA in 11992 bytes; 112 poses on CGA in 14354 bytes; on Hercules 23244 bytes.
 
 ## Not a pixel prop, and why
 
@@ -78,9 +80,9 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 - **The slingshots' and bumpers' glow** between hits: the bumper-gradient cycle (palette) on VGA; nothing on the other cards.
 - **The moon** is one sprite on VGA (`moon0-vga.png`, pose `here`), drawn at the eight `centre`s; the other cards get a pose pair a position.
 
-- **Bumpers on VGA** already have a flash lamp each (group `bumper flashes`, palette): the `bumperN` pose pair is for CGA and Hercules, and VGA can leave it out (4608 bytes).
+- **Bumpers on VGA** are their flash lamps (`vga: lamp`); the pose pair is for CGA and Hercules. **Scoop ends** are not drawn on VGA (`vga: none`).
 
-VGA without the two scoops: 12208 bytes; and if a prop's first pose is taken from the plate instead of stored: 6536 bytes.
+VGA if a prop's first pose is taken from the plate instead of stored: 7184 bytes.
 
 The CGA pose 0 of every pixel prop equals `eh-cga-plate.png`: True; Hercules against `eh-herc-plate.png`: True.
 

@@ -1816,7 +1816,7 @@ def lamp_hue(cv):
     return {lm["core"]: (1 if lg[lm["core"]] == "cyan" else 2) for lm in cv.lamps}
 
 
-def cga(cv, pal, idx):
+def cga(cv, pal, idx, leds=True):
     """320x600 in four colours from the index picture: the material of an index
     picks the run and the pattern, its level along the ramp picks the mix.
     Three things are AUTHORED instead, because a dither would spoil them:
@@ -1866,6 +1866,8 @@ def cga(cv, pal, idx):
             out[c] = np.where(check, h, 0)[c] if lm["kind"] in ("target", "bumper") else 0
             out[h_] = np.where(check, h, 0)[h_]
     for (x0, y0, x1, y1), px_, lit_, _ in cv.leds:
+        if not leds:                                      # a plate: every dot off
+            px_ = np.zeros_like(px_)
         cls = LED_CLASS[px_]
         dw, pitch = (x1 - x0) // px_.shape[1] or 1, 1
         ly, lx = np.mgrid[0:y1 - y0, 0:x1 - x0]
@@ -1891,7 +1893,7 @@ HERC_TONE = {"black": (0, 0, 1), "space": (0.0, 0.30, 1.2), "teal": (0.02, 0.55,
              "green": (0.20, 0.85, 1.0)}
 
 
-def hercules(cv, rgb, idx, sprite=None):
+def hercules(cv, rgb, idx, sprite=None, leds=True):
     """640 x 936, one bit, from the master: each pixel's material (its nearest
     table colour's ramp) sets a tone range, its luminance the level in it, and
     an 8x8 ordered dither does the rest. Walls are solid white in a black line.
@@ -1944,6 +1946,8 @@ def hercules(cv, rgb, idx, sprite=None):
             bit[c] = check[c] if lm["kind"] in ("target", "bumper") else False
             bit[h_] = True
     for (x0, y0, x1, y1), px_, lit_, dots in cv.leds:      # brightness is dot size
+        if not leds:                                      # a plate: every dot off
+            dots = np.zeros_like(dots)
         nr, nc = dots.shape
         pitch = (y1 - y0) / float(nr)
         share = lit_[:, 0].mean()
@@ -2138,7 +2142,7 @@ def main():
     cpal = np.zeros((256, 3), np.uint8)
     cpal[:4] = CGA_PALS[a.cga]
     c_idx = cga(cv, pal, idx)
-    c_plate = cga(cv, pal, plate)
+    c_plate = cga(cv, pal, plate, leds=False)
     sizes["eh-cga.png"] = save_p(os.path.join(art, "eh-cga.png"), c_idx, cpal[:4], bits=2)
     sizes["eh-cga-plate.png"] = save_p(os.path.join(art, "eh-cga-plate.png"), c_plate, cpal[:4], bits=2)
     sizes["eh-cga-views.png"] = save_p(os.path.join(art, "eh-cga-views.png"),
@@ -2146,7 +2150,7 @@ def main():
     # Hercules
     hb = hercules(cv, rgb, idx, cv.sprite).astype(np.uint8)
     rgb_p, _ = finish(L, cv, pal, False, False)
-    hb_plate = hercules(cv, rgb_p, plate).astype(np.uint8)
+    hb_plate = hercules(cv, rgb_p, plate, leds=False).astype(np.uint8)
     hpal = np.array([(0, 0, 0), (255, 255, 255)], np.uint8)
     sizes["eh-herc.png"] = save_p(os.path.join(art, "eh-herc.png"), hb, hpal, bits=1)
     sizes["eh-herc-plate.png"] = save_p(os.path.join(art, "eh-herc-plate.png"), hb_plate, hpal, bits=1)

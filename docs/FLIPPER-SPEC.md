@@ -878,59 +878,83 @@ strike none.
 every line on VGA (`FFP_DMODE`); **L** steps through the card's ways. A
 change of way darkens both displays first.
 
-## 16. Props (E4): the things that move and light
+## 16. Props (E4, E5): the things that move and light
 
 **A prop is a sprite like a flipper** (section 13): a box and its poses, each
-pose the plate with the prop in it, one copy a change, into the picture and
-owed to the glass on the CGA and the Hercules, a latch copy on the VGA. The
-`FLIP` chunk lists every sprite of a card - the three flippers, then the
-props (`FFJ_NSPR`, at most 16) - and for each what moves it (`FFJ_DRV`):
+pose the plate with the prop in it, one copy a change. The `FLIP` chunk lists
+every sprite of a card - the three flippers, then the props, top to bottom
+(`FFJ_NSPR`, at most 72; 62 today) - and for each what moves it (`FFJ_DRV`,
+six bytes) and how soon a change must show (`FFJD_CLASS`, section 19):
 
 | driver | pose |
 |---|---|
 | `FFJK_FLIP` | the model's angle (section 13) |
-| `FFJK_EVENT` | 1 for some frames after an event with a given argument, else 0 |
-| `FFJK_DROP` | 1 while the target's bit of the drop bank is set |
+| `FFJK_EVENT` | 1 for some frames after an event (any argument, or one), else 0 |
+| `FFJK_LAMP` | lamp `FFJD_A`'s answer, 16.2 |
+| `FFJK_SPIN` | a spinner: the quarter `spin_a` has turned to; a blur while `spin_v` is over `SPIN_UNIT / 8` a step |
+| `FFJK_PLUNGE` | the charge in thirds: rest, half, full |
+| `FFJK_MOON` | the moon at one of its eight places: away; here; hit, for some frames after `EV_MOON` |
+| `FFJK_HOLE` | the hole's ring: open while the hole is lit, blinking while a lock is |
 
-**On the VGA a sprite may be a LAMP** (`FFJF_W` = 0): two palette entries,
-core and halo, and its "pose" is their colours. A lamp's change is owed to
-the palette and written FIRST in the next blanking window `FFV_PAL` gets,
-two colours off the window's 49 each; the six cycles take what is left
-(they wait a window when there is no room, as they always could).
+### 16.1 What each card shows
 
-The data is the table agent's export, `docs/plans/floppy-flipper/art/props/`
-(`props.json` and a strip a prop a card). `tools/fftable.py` takes from it,
-today (`PROP_LIST`):
+| prop | VGA | CGA, Hercules |
+|---|---|---|
+| two slingshots, the kickback's chevron, two spinners, the plunger, the hole's ring | poses | poses |
+| the moon at eight places | poses: the one sprite of the export laid over the plate at each place (`tools/fftable.py moon_vga`) | poses |
+| 44 lamps | two palette entries each (`FFJF_W` = 0) | poses; a bumper's lamp is its cap |
 
-| prop | driver | VGA | CGA, Hercules |
-|---|---|---|---|
-| the two slingshots | `EV_SLING`, its side: kicked for 4 frames at 35 a second | poses | poses |
-| the three bumpers | `EV_BUMPER`, which: struck for 5 | a lamp each (the flash) | poses (the cap) |
-| the seven HORIZON drop targets | the bank's bits | a lamp each | poses |
+Not shown: the two scoop ends (the export's AMBIENT pair - the model raises
+no event for them). The export's boxes are cut to what a pose changes, whole
+bytes across.
 
-A prop's frames are scaled to the card's frame rate. Every change is made
-in the image it happens in. An image in which no struck prop is counting
-down and the bank is as it was looks at one byte and one word and walks no
-sprite.
+### 16.2 The lamps are the page's
 
-**Memory.** VGA: the two save areas under the compose buffer now sit side by
-side (a box is 6 addresses wide at most), which gives the pose store VRAM
-lines 672 to 804: 10,640 addresses for the flippers and the slingshots.
-CGA: 60,128 bytes in the picture's claim. Hercules: 57,936 in its second
-band's. A chunk may now be 64,256 bytes (it was 61,440: the claim is the
-chunk and a cluster, under 64KB).
+A lamp's pose is `sim/ffui.js lampStates`, ported (`ffeng.asm ffe_lamps`; the
+lamps' numbers are that function's): the state it stands for, a flash for an
+event's steps (`FFJ_FL`: bumper, stand-up, inlane, outlane - the page's steps
+scaled to the card's rate), and **the wanted shot blinking three times a
+second**: the lamps of the objective (`ffe_objective`, RULES.md's table), on
+and off for `FFJ_BLINK` steps of the model's clock - a count of steps, so the
+rate is the same at any frame rate.
 
-**Not ported, and not done.** This is the flippers' machinery with more
-sprites; Bonanza's WHEEL - lanes, the calibrated commit path, the deadline
-test, the quiet walk - is not here: fifteen sprites that change on events
-need no walk, and each change is made at once (a slingshot is about 2k to
-6k clocks, measured with the frame). What the export has and this does not
-take yet: the moon's eight places, the spinners, the plunger, the scoops,
-and the 28 lamps that point at the wanted shot (top lanes, arrows, locks,
-modes, bonus) with their blink - on the VGA those are more lamps of the same
-kind, on the other cards more poses than the pictures' claims have room for
-(CGA 12.6KB and Hercules 20.4KB in all): they want the level-1 collision
-map's claim, or a claim an owner cannot have.
+### 16.3 Where the export's `light` rules are not the page's
+
+The engine follows the page, as the brief asked. The records differ:
+
+| lamp | the export's rule | the page (and the engine) |
+|---|---|---|
+| stand-ups 1-4 | off; a flash on `EV_STANDUP` | LIT; dark for the flash (the page flickers it at 8 steps; here dark - a walk every other image otherwise); wanted in Spaghettification |
+| orbit arrows | blink in mode 3, else off | LIT; wanted in Time Dilation and Lights Out |
+| ramp arrow | blink while the hole is not lit | off; wanted when the ramp is the objective, and in those two modes |
+| wormhole lamps | a flash on `EV_WORM` | lit unless `cool_worm` runs |
+| shoot again | blink while `save_t` | steady while `save_t` |
+| jackpot | blink for a lock, else the hole | wanted in Gravity Shift, for a lock, for the hole |
+| bumper flashes | a flash only | and wanted in Hawking Radiation |
+| every wanted lamp | slow or fast | one rate, the page's 23 steps at 138 a second |
+
+**Two boxes that meet.** The ball saver's lamp lies in both lower flippers'
+boxes, and the moon's places overlap one another. `FFJ_PAIR` lists the pairs;
+the video module puts back what a write may have covered (`ff6845.inc
+ffv_remark`: the higher sprite on top, pose 0 under everything; the VGA writes
+pose 0 first) and such a sprite is never the wheel's. The ramp arrow's lamp
+lay under the upper flipper when it is HELD UP, where no order of two
+rectangles is right: the tool cuts the lamp's box back to its rows above the
+flipper's (47 of its lit pixels remain on the CGA, 184 on the Hercules).
+REQUEST to the table: move that lamp clear of the flipper's box.
+
+### 16.4 Memory
+
+VGA: after the table's 600 lines VRAM has 219 more. 72 hold the compose
+buffer and the save areas, which are 16 addresses wide; the 147 from line 672
+are the linear pose store, and the flippers alone are 121 of them. So props
+are kept BESIDE the compose buffer where they fit - a column each, pose under
+pose, `FFJF_AT` below 0 (`tools/fftable.py vga_side`) - in the 64 addresses
+by 72 lines nobody else used, and the rest go in the store. CGA: the poses
+are 17,485 bytes, a claim of their own (the eighth; a second `ART` band that
+holds no line). Hercules: 28.8KB after the picture's second band, 64,254 of
+the chunk's 64,256 bytes - FULL: the next prop there needs the flippers'
+poses stored by their own rows.
 
 ## 17. The start-up speed test (E4)
 
@@ -1006,3 +1030,71 @@ Hercules - a flipper's change of pose on the Hercules is 26k clocks each.
 key (2, for every refresh) pressed right after the replay ended; the same
 run repeated took it. The harness holds the key for 8 refreshes.
 
+
+## 19. The wheel (E5)
+
+Bounce Bonanza's wheel (`apps/bonanza/bzwheel.inc`), ported: a prop's change
+is DUE, its class says how long it may wait, and until then the engine
+commits it in the time the frame would spend spinning for its sync.
+
+### 19.1 Classes
+
+| class | on the glass | who |
+|---|---|---|
+| MUST | the image it happens in: `FFV_POSE`, written after the sync with the ball's box | flippers, drop targets, a VGA lamp (the palette's window is its wheel, section 16) |
+| FAST | the next image at the latest | slings, bumpers, spinners, the plunger, the kickback |
+| SLOW | within `FFW_PRO` (2) images, `FFW_PROMAX` (3) promoted an image | lamps, the moon, the hole's ring |
+| AMBIENT | within 4 | (none shown yet) |
+
+A sprite outside the view is told at once and costs flags: the video module
+keeps the pose as state, and its picture catches up before its rows show.
+
+### 19.2 What is ported, routine by ancestor
+
+| ours | ancestor | the ancestor's figure | ours, measured |
+|---|---|---|---|
+| `ffe_props` - the quiet walk, the true pose off the step clock | `bz_props`, `bz_ltrue` | 4,735 clocks a frame before the quiet walk, 1.8-2.6k after | poses and props together 2.5k a frame mean, 4.8k 95th, on every card; a full walk (state changed) 15k - put off in a long frame (19.4) |
+| `ffe_queue` - candidates, promotion | `bz_props`' choice, `bz_wpro` | promoted after `BZ_WPRO` frames | by class, above |
+| `ffe_wheel` - the deadline test, AHEAD and BEHIND of the beam, the spin, the trim | `bz_wheel`, `bz_wreck`, `bz_wahead`, `bz_wbehind`, `bz_wcommit` | margin 1600 counts, guard 2 lines, trim -12 / +1 | margin 1600, guard 2; 61 commits in 768 frames on the CGA, 18 on the Hercules, none past the deadline |
+| `ffe_wcalib` - the commit's own path timed at start-up | `bz_wcalib`, `bz_wspan` | CGA 290 / 2,248 / 891 counts | 8x16, 24x16, 24x8 bytes: CGA 1386 / 3403 / 2538, Hercules 1378 / 3330 / 2407, VGA 952 / 2320 / 1457 (floor) |
+| `ffv_wlines` - the commit's loop | `bz_wprect` | 8.9k clocks a 3x3 rotor, CGA | fixed 538 counts, 54 a line, 4.4 a byte (CGA); a lamp of 4 bytes by 13 lines 1.5k counts |
+
+Changed from the ancestor: the beam is reckoned from the last present's rise
+and the card's line time (`FFK_B0`, `FFK_LINE`), because at half refresh the
+sync is two rises on; a candidate's cost is its whole box by the calibration;
+the trim widens the margin instead of scaling every cost; the quiet test is a
+hash of the state words a pose reads. Not ported: the lead (a commit carried
+across the sync), the clock group.
+
+### 19.3 The picture is left behind (CGA, Hercules)
+
+A change goes to the glass straight from the pose store; the RAM picture is
+brought up to date only where something reads it - the ball's box
+(`FFV_BALLC`) or rows the view gains (`FFV_ROWS`) - by `ffv_fresh`. The
+sprites owed to the glass and those the picture is behind for are LISTS: a
+walk of sixty sprites in each of three verbs was 6k clocks an image.
+
+### 19.4 A long frame
+
+When more than a refresh has gone since the sync at the walk, and the drop
+bank is as it was, the full walk waits an image. The wheel does not run in
+an image whose view moved more than the ring's slack.
+
+### 19.5 Measured, 2026-12-22 (MartyPC; half refresh, everything on, 768 frames)
+
+| card | missed | of the frame: mean idle | the wheel |
+|---|---|---|---|
+| VGA (floor) | 11 (1.4%) | 56.1k | 0 commits (its lamps are the palette's) |
+| CGA | 6 (0.8%) | 83.3k | 61 commits, 0 late |
+| Hercules | 1 (0.1%) | 108.8k | 18 commits, 0 late |
+
+The played check (flippers every 20 images, every finished frame against the
+picture): 0 wrong at half refresh on all three. A prop may show as the NEXT
+image has it, a refresh early - that is the wheel - and the check allows it.
+At every refresh, which is not what ships, one CGA image in 299 showed a
+flipper at the view's top a refresh late (its write follows the beam there).
+
+What the VGA's late frames are made of: the model's steps in a strike (36-49k,
+87k in the worst), the off-glass compose (23-31k) and the ball's write with
+the pose copies (16-30k). Not done: the capped stroke remembered, the flipper
+test's front in registers, the compose and the pose copy sharing work.

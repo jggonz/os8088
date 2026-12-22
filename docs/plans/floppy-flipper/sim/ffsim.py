@@ -84,7 +84,7 @@ MAT_WALL, MAT_RUBBER, MAT_KICK = 1, 2, 3
  EV_WORM, EV_RAMP_IN, EV_RAMP_DONE, EV_RAMP_BACK, EV_INLANE, EV_OUTLANE, EV_KICKBACK, EV_DRAIN,
  EV_LAUNCH, EV_MOON, EV_FLIP, EV_FEED, EV_NUDGE, EV_EJECT, EV_SERVE, EV_LOCK, EV_MODE, EV_SINGULARITY,
  EV_HORIZON, EV_LANES, EV_ORBIT_DONE, EV_OVER, EV_SAVED, EV_TILT, EV_PLUNGE, EV_SKILL, EV_MODE_END,
- EV_BALL_END) = range(1, 39)
+ EV_BALL_END, EV_JACKPOT) = range(1, 40)
 EV_NAMES = {v: k for k, v in list(globals().items()) if k.startswith("EV_")}
 MODE_NAMES = ["", "TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING RADIATION", "SPAGHETTIFICATION"]
 MODE_GOALS = ["", "ALL SHOTS X2", "SHOOT THE HOLE 10000", "RAMP AND ORBITS X5", "BUMPERS 500 AND UP", "TARGETS 2500 EACH"]
@@ -107,6 +107,11 @@ def r14(v):
 
 def r16(v):
     return (m32(v) + 32768) >> 16
+
+
+def tdiv(a, b):
+    """a / b toward zero, b > 0 (a signed divide as the 8086 does it)."""
+    return a // b if a >= 0 else -((-a) // b)
 
 
 def r8(v):
@@ -211,6 +216,10 @@ def build_constants(rate=140):
                                    # the page's "soft start" button tries it. See checks.txt (i).
         K_W=402,                   # 2 pi / 1024 in 0.16: angle units a step -> radians a step
         FBOX=68 * 256,             # a flipper's test box, either side of its pivot
+        # CHEAPER-STRIKE SWITCHES, BOTH OFF (0 = the model as ported; see sim/STEP-COST.md, section 3)
+        FBOX_FIT=0,                # 1: a flipper's box is its own swept shape plus FBOX_PAD, not FBOX
+        FBOX_PAD=22 * 256,         #    ball 8 + the flipper's half-thickness 7 + a step's travel 7
+        CAP_SCALE=0,               # 1: the stroke's cap is one scale (v * cap / m), not the loop of v -= v >> 3
         # the hole
         CAP_R=7 * 256, CAP_V=spd(1140), WELL_G=acc(1), WELL_G_IN=acc(3), DISK_R=40 * 256,
         HOLE_HOLD=tim(210), HOLE_COOL=tim(110), EJECT_VX=spd(78), EJECT_VY=spd(313),
@@ -263,6 +272,14 @@ class Sim:
                                 rt=f["rt"], taper=f["taper"], tsin=f["tsin"], tcos=f["tcos"],
                                 key=K_LEFT if f["key"] == "L" else K_RIGHT,
                                 swing=self.K["SWING"][i]))
+        for F in self.FL:                                # FBOX_FIT's box: the swept flipper, plus FBOX_PAD
+            xs, ys = [0], [0]
+            for p in list(range(0, F["swing"], 4)) + [F["swing"]]:
+                a = (F["rest"] + F["dir"] * p) & 1023
+                xs.append(r14(F["len"] * COS[a]))
+                ys.append(r14(F["len"] * SIN[a]))
+            pad = self.K["FBOX_PAD"]
+            F["bx0"], F["bx1"], F["by0"], F["by1"] = min(xs) - pad, max(xs) + pad, min(ys) - pad, max(ys) + pad
         self.reset()
 
     # ------------------------------------------------------------ state ---
@@ -421,7 +438,11 @@ class Sim:
         rx = self.x - F["px"]
         ry = self.y - F["py"]
         box = K["FBOX"]
-        if rx < -box or rx > box or ry < -box or ry > box:
+        if K["FBOX_FIT"]:                                # a switch, off: the box that fits this flipper
+            out = rx < F["bx0"] or rx > F["bx1"] or ry < F["by0"] or ry > F["by1"]
+        else:
+            out = rx < -box or rx > box or ry < -box or ry > box
+        if out:
             self.fside[i] = 0
             return
         a = (F["rest"] + F["dir"] * self.fp[i]) & 1023
@@ -508,6 +529,10 @@ class Sim:
                     ay = self.vy if self.vy >= 0 else -self.vy
                     m = ax + ((ay * 3) >> 3) if ax > ay else ay + ((ax * 3) >> 3)
                     if m <= cap:
+                        break
+                    if K["CAP_SCALE"]:                   # a switch, off: one scale, v * cap / m, for the loop
+                        self.vx = tdiv(self.vx * cap, m)
+                        self.vy = tdiv(self.vy * cap, m)
                         break
                     self.vx -= shr(self.vx, 3)
                     self.vy -= shr(self.vy, 3)
@@ -1012,6 +1037,7 @@ def rules(S, keys):
                     S.locks = 0
                     add += 100000
                     S.emit(EV_SINGULARITY)
+                    S.emit(EV_JACKPOT, 2)                 # the Singularity's 100,000
             elif S.hole_lit:
                 S.hole_lit = 0
                 S.mode = S.next_mode
@@ -1022,6 +1048,7 @@ def rules(S, keys):
                 S.emit(EV_MODE, S.mode)
             elif S.mode == 2:
                 add += 10000                              # Gravity Shift: the hole is the jackpot
+                S.emit(EV_JACKPOT, 1)
             else:
                 add += 1000
         elif code == EV_WORM:

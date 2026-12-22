@@ -156,7 +156,7 @@ def trace(card, steps):
         kinds = sorted(set(k for gm in games for ks in gm[2] for k in ks))
         print("==== %s, %d steps a second: %d steps in %d game(s) compared, every one of %d values"
               % (card, RATE[card], n, len(games), len(FIELDS) + 1))
-        print("     events the script raised: %d kinds of the model's 38" % len(kinds))
+        print("     events the script raised: %d kinds of the model's %d" % (len(kinds), ffe1.T.A["FFEV_LAST"]))
         print("     " + " ".join(str(k) for k in kinds))
         if bad:
             print("  MISMATCH at step %d (input %02x): %s" % (bad["step"], bad["key"],
@@ -331,6 +331,20 @@ def played(card, images=360):
                     w = judged(prev)
                     if w and older is not None:
                         w = min(w, judged(older))
+                    if w and prev["pose"][3:] != now["pose"][3:]:
+                        # THE WHEEL (FLIPPER-SPEC 19) commits a prop's pose in
+                        # the time before the NEXT image's sync: the glass may
+                        # show a prop as the next image has it, a refresh early
+                        # (where the next image's view has it: a row that is
+                        # leaving keeps the pose it had)
+                        ea, eb = pic.expect(prev), pic.expect(dict(prev, pose=prev["pose"][:3] + now["pose"][3:]))
+                        cut = max(0, min(ea.shape[0], top_of(now) + ea.shape[0] - top_of(prev)))
+                        lo = max(0, min(ea.shape[0], top_of(now) - top_of(prev)))
+                        ea[lo:cut] = eb[lo:cut]
+                        o = obs
+                        if prev.get("canvas") is None:
+                            o, ea = pic.undisplay(obs.copy(), ea, top_of(prev))
+                        w = min(w, pic.wrong(o, ea, False))
                     seen += 1
                     shown += prev.get("canvas") is not None
                     poses.update(enumerate(prev["pose"][:3]))
@@ -347,7 +361,21 @@ def played(card, images=360):
                                 o, e = pic.undisplay(obs.copy(), e, top_of(prev))
                             print("     wrong image: %d pixels at %s of the view, state %s"
                                   % (w, pic.bbox(o, e), {k: v for k, v in prev.items()
-                                                         if k not in ("canvas", "craw")}))
+                                                         if k not in ("canvas", "craw", "pose")}))
+                            # (which sprites, and what the module holds of them)
+                            T = ffe1.T
+                            bb, top, n = pic.bbox(o, e), top_of(prev), T.A["FFJ_MAXSPR"]
+                            perb = 8 if card == "herc" else 4
+                            mod = [m.read(g.vat(k), n) for k in
+                                   (("ffv_pose", "ffv_po", "ffv_pq") if card == "vga" else
+                                    ("ffv_poset", "ffv_gp", "ffv_pose", "ffv_gowe"))]
+                            for i, f in enumerate(T.sprites(card)):
+                                if ("lamp" not in f and f["y"] <= top + bb[3] and f["y"] + f["h"] > top + bb[1]
+                                        and f["x"] * perb <= bb[2] and (f["x"] + f["w"]) * perb > bb[0]):
+                                    print("       sprite %d %s box %s: asked %d (was %s, now %d), module %s"
+                                          % (i, f["drv"], (f["x"] * perb, f["y"], f["w"] * perb, f["h"]),
+                                             prev["pose"][i], older and older["pose"][i], now["pose"][i],
+                                             [b[i] for b in mod]))
                 older, prev = prev, now
                 if miss0 is None:
                     miss0 = prev["miss"]
@@ -466,6 +494,10 @@ def frames(card, images=768):
             ffe1.table(rate, {k: [v[j] for j in live] for k, v in parts.items()})
             print("    missed retraces %d, waits that gave up %d, in %d frames"
                   % (s1["miss"] - s0["miss"], s1["tos"] - s0["tos"], s1["frames"] - s0["frames"]))
+            wh = [struct.unpack("<H", m.read(g.eat(k), 2))[0]
+                  for k in ("ffe_wcom", "ffe_wover", "ffe_wstop", "ffe_wlate", "ffe_wmarg")]
+            print("    the wheel: %d commits, %d past the deadline, %d stops; %d walks put off; margin %d counts"
+                  % tuple(wh))
             # the late frames, part by part: what was in them
             lim = sorted(parts["frame"])[len(parts["frame"]) // 2] * 1.2
             late = [j for j in live if parts["frame"][j] > lim][:12]

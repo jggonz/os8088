@@ -124,8 +124,8 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 | VGA, no dither at all (flat bands) | 192000 | 37787 |
 | VGA, wide ordered dither | 192000 | 47565 |
 | VGA preview (with sprites and display content) | 192000 | 46287 |
-| CGA 320x600, two bits a pixel | 48000 | **17996** |
-| Hercules 640x936, one bit a pixel | 74880 | **25515** |
+| CGA 320x600, two bits a pixel | 48000 | **17249** |
+| Hercules 640x936, one bit a pixel | 74880 | **24931** |
 
 ## The display's dot grid
 
@@ -148,10 +148,10 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 | eh-vga-true.png | 75875 |
 | eh-views.png | 91576 |
 | eh-cga.png | 22074 |
-| eh-cga-plate.png | 21629 |
+| eh-cga-plate.png | 20528 |
 | eh-cga-views.png | 34492 |
 | eh-herc.png | 30518 |
-| eh-herc-plate.png | 30152 |
+| eh-herc-plate.png | 29406 |
 | eh-herc-views.png | 55493 |
 | eh-cycle.gif | 1104373 |
 | eh-cycle-base.gif | 684532 |

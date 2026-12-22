@@ -3,6 +3,61 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - seventh pass, item 1: NEW EVENT `EV_JACKPOT` = 39 (the engine must port this)
+
+- **`EV_JACKPOT` is event number 39**, added at the END: no existing number
+  moved (`EV_BALL_END` is still 38; the event table is one entry longer).
+- `rules`, in the `EV_HOLE` branch, emits it in two places and nowhere else:
+  1. **`emit(EV_JACKPOT, 2)` immediately after `emit(EV_SINGULARITY)`** (the
+     third lock: the 100,000).
+  2. **`emit(EV_JACKPOT, 1)` right after `add += 10000`** in the
+     `elif S.mode == 2` arm (Gravity Shift running, no lock lit, hole not
+     open: the hole is that mode's jackpot).
+- The argument is which: 1 the Gravity Shift hole, 2 the Singularity. Both
+  are made with the ball held in the hole.
+- Nothing else changed: no score, state word, position or velocity. The trace's
+  16 snapshot integers are identical step for step; its event lists gain the
+  new event where it fires.
+- `apps/flipper/music/sfx.map` has the row `EV_JACKPOT 39 jackpot 0
+  sting=sjackpot` (the effect's own priority, 6, is the top band).
+
+## 2026-12-22 - seventh pass, item 3: `art/props/` CHANGED SHAPE (an engine reading props.json must follow)
+
+- **Lamp records: `events` and `blink` are gone; `light` replaces them**, a
+  rule the engine can carry: `["steady", TEST]`, `["blink", "slow"|"fast",
+  TEST, ELSE]` (slow 12 frames on / 12 off, fast 6 / 6; ELSE a TEST or null)
+  or `["flash", FRAMES, EVENT, ARG]`. A TEST is `[state word of ffsim.Sim,
+  "ge"|"eq"|"bit"|"nz"|"z", value]`. Three derived names are defined in
+  `props.json`'s `derived_states`.
+- **`bumperN`: `vga` is now `"lamp"`** with `lamp` naming its flash lamp
+  record; there is no `bumperN-vga.png` any more. Its struck pose is a whole
+  lit cap. **`scoopN`: `vga` is `"none"`** (CGA and Hercules only).
+- `slingN`: box is 40 x 29 (was 32 x 29): the kick pose lights the starburst.
+- `spinnerN`: five poses `face, threeq, edge, back, blur` (were four).
+- `plunger`: three poses `rest, half, full` (were two).
+- `moonN`: three poses `away, here, hit`.
+- New records: `kick` (the kickback's chevron: `armed, fired`, on
+  `EV_KICKBACK`) and `hole` (`shut, open`, with a `light` rule).
+- Every `-cga.png` / `-herc.png` strip has empty display glass behind it now,
+  like the plates.
+
+## 2026-12-22 - seventh pass, items 2 and 4
+
+- **Three new constants, all inert**: `FBOX_FIT` 0, `FBOX_PAD` 5632,
+  `CAP_SCALE` 0. With the two switches at 0 the model is the one ported: the
+  trace's snapshots are identical. They are the cheaper-strike proposals of
+  FLIPPER-SPEC 12.5 built to be measured (`STEP-COST.md`, section 3); an
+  engine need not carry them until one is turned on.
+  - `FBOX_FIT` = 1: `flipper_hit`'s box test uses each flipper's own box
+    (`bx0 bx1 by0 by1`, relative to the pivot, computed at load: the pivot
+    and the tip at every fourth angle unit of the swing, plus `FBOX_PAD`).
+  - `CAP_SCALE` = 1: in the stroke's cap, the first pass over the cap sets
+    `v = tdiv(v * cap, m)` for both axes (toward zero) and stops.
+- **Plates**: `art/eh-cga-plate.png` and `art/eh-herc-plate.png` now have
+  EMPTY display glass (every dot off), like `eh-vga-plate.png` (whose glass
+  is the single index 80). `ehart.cga()` / `ehart.hercules()` take
+  `leds=False` for it. `eh-cga.png`, `eh-herc.png` are unchanged.
+
 ## 2026-12-22 - sixth pass (props for the engine) - THE MODEL DID NOT CHANGE
 
 No constant, state word, event, material or region was added, removed or

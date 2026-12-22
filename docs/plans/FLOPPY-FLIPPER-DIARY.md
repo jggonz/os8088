@@ -573,3 +573,20 @@ against the picture with none wrong.
 - **Not yet:** Bonanza's wheel is not ported, so props change at once
   rather than from idle time; the moon, spinners, plunger and the lamps
   that point at the wanted shot are not drawn by the engine.
+
+### The wheel comes over, and the table lights up
+
+- **A rule caught late.** The first props went in changing at once, with
+  nothing of Bonanza's wheel behind them - a rewrite where the plan says
+  port. The next round ported it routine by routine before any more props
+  were added.
+- **Result:** 62 sprites a card run through it, and Hercules went from
+  about 1% of frames missed to 0.1%, because prop work now waits for idle
+  time instead of landing in a strike frame.
+- **The lamp that says what to shoot** now blinks three times a second -
+  the owner's first play test had asked what to do next.
+- **Lamp rules as data needed checking.** The table's records carried a
+  rule for each lamp, written from the lamps' names; the engine agent
+  compared each with the browser build's logic and overrode seven.
+- **Still over:** VGA misses 1.4% of frames on an emulator that flatters
+  it. The strike, the compose and the ball's write are what is left.

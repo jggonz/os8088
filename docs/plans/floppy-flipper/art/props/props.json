@@ -1,14 +1,20 @@
 {
  "note": "see sim/props.py; boxes in world pixels (320 x 600); herc boxes in 640 x 936",
+ "light_rules": "steady TEST | blink RATE TEST ELSE (slow: 12 frames on, 12 off; fast: 6 and 6) | flash FRAMES EVENT ARG; TEST = [state word, ge|eq|bit|nz|z, value]",
+ "derived_states": {
+  "skill_lane_wanted": "skill_lane while skill_t > 0, else -1",
+  "locks_next_lit": "locks + 1 while lock_lit, else 0",
+  "next_mode_open": "next_mode while hole_lit, else 0"
+ },
  "frame_rate": 35,
  "palette_indices": 88,
  "props": [
   {
    "id": "sling0",
    "kind": "sling",
-   "x": 56,
+   "x": 48,
    "y": 479,
-   "w": 32,
+   "w": 40,
    "h": 29,
    "poses": [
     "rest",
@@ -31,15 +37,15 @@
    ],
    "note": "the starburst inside rides the bumper-gradient cycle on VGA (palette, free)",
    "herc": {
-    "x": 112,
+    "x": 96,
     "y": 747,
-    "w": 64,
+    "w": 80,
     "h": 46
    },
    "bytes": {
-    "vga": 1856,
-    "cga": 464,
-    "herc": 736
+    "vga": 2320,
+    "cga": 580,
+    "herc": 920
    }
   },
   {
@@ -47,7 +53,7 @@
    "kind": "sling",
    "x": 216,
    "y": 479,
-   "w": 32,
+   "w": 40,
    "h": 29,
    "poses": [
     "rest",
@@ -72,13 +78,13 @@
    "herc": {
     "x": 432,
     "y": 747,
-    "w": 64,
+    "w": 80,
     "h": 46
    },
    "bytes": {
-    "vga": 1856,
-    "cga": 464,
-    "herc": 736
+    "vga": 2320,
+    "cga": 580,
+    "herc": 920
    }
   },
   {
@@ -93,7 +99,8 @@
     "struck"
    ],
    "class": "FAST",
-   "vga": "poses",
+   "vga": "lamp",
+   "lamp": "bumper_1_flash",
    "events": [
     {
      "ev": "EV_BUMPER",
@@ -114,7 +121,7 @@
     "h": 38
    },
    "bytes": {
-    "vga": 1536,
+    "vga": 0,
     "cga": 384,
     "herc": 608
    }
@@ -131,7 +138,8 @@
     "struck"
    ],
    "class": "FAST",
-   "vga": "poses",
+   "vga": "lamp",
+   "lamp": "bumper_2_flash",
    "events": [
     {
      "ev": "EV_BUMPER",
@@ -152,7 +160,7 @@
     "h": 39
    },
    "bytes": {
-    "vga": 1536,
+    "vga": 0,
     "cga": 384,
     "herc": 624
    }
@@ -169,7 +177,8 @@
     "struck"
    ],
    "class": "FAST",
-   "vga": "poses",
+   "vga": "lamp",
+   "lamp": "bumper_3_flash",
    "events": [
     {
      "ev": "EV_BUMPER",
@@ -190,7 +199,7 @@
     "h": 39
    },
    "bytes": {
-    "vga": 1536,
+    "vga": 0,
     "cga": 384,
     "herc": 624
    }
@@ -203,14 +212,15 @@
    "w": 24,
    "h": 9,
    "poses": [
-    "flat",
     "face",
+    "threeq",
     "edge",
+    "back",
     "blur"
    ],
    "class": "FAST",
    "vga": "poses",
-   "state": "spin_a[0] * 4 / SPIN_UNIT: 0 flat, 1 face, 2 edge, 3 face; blur while spin_v[0] is over SPIN_UNIT / 8 a step",
+   "state": "spin_a[0] * 4 / SPIN_UNIT: 0 face, 1 threeq, 2 edge, 3 back; blur while spin_v[0] is over SPIN_UNIT / 8 a step",
    "herc": {
     "x": 16,
     "y": 530,
@@ -218,9 +228,9 @@
     "h": 15
    },
    "bytes": {
-    "vga": 864,
-    "cga": 216,
-    "herc": 360
+    "vga": 1080,
+    "cga": 270,
+    "herc": 450
    }
   },
   {
@@ -231,14 +241,15 @@
    "w": 24,
    "h": 9,
    "poses": [
-    "flat",
     "face",
+    "threeq",
     "edge",
+    "back",
     "blur"
    ],
    "class": "FAST",
    "vga": "poses",
-   "state": "spin_a[1] * 4 / SPIN_UNIT: 0 flat, 1 face, 2 edge, 3 face; blur while spin_v[1] is over SPIN_UNIT / 8 a step",
+   "state": "spin_a[1] * 4 / SPIN_UNIT: 0 face, 1 threeq, 2 edge, 3 back; blur while spin_v[1] is over SPIN_UNIT / 8 a step",
    "herc": {
     "x": 544,
     "y": 530,
@@ -246,9 +257,9 @@
     "h": 15
    },
    "bytes": {
-    "vga": 864,
-    "cga": 216,
-    "herc": 360
+    "vga": 1080,
+    "cga": 270,
+    "herc": 450
    }
   },
   {
@@ -260,11 +271,12 @@
    "h": 30,
    "poses": [
     "rest",
-    "pulled"
+    "half",
+    "full"
    ],
    "class": "FAST",
    "vga": "poses",
-   "state": "pulled while charge is over half of PL_MAX with the ball in the plunger lane",
+   "state": "charge * 3 / (PL_MAX + 1) while the ball is in the plunger lane; rest otherwise",
    "herc": {
     "x": 592,
     "y": 864,
@@ -272,9 +284,86 @@
     "h": 48
    },
    "bytes": {
-    "vga": 1440,
-    "cga": 360,
-    "herc": 576
+    "vga": 2160,
+    "cga": 540,
+    "herc": 864
+   }
+  },
+  {
+   "id": "kick",
+   "kind": "kickback",
+   "x": 8,
+   "y": 540,
+   "w": 24,
+   "h": 14,
+   "poses": [
+    "armed",
+    "fired"
+   ],
+   "class": "FAST",
+   "vga": "poses",
+   "events": [
+    {
+     "ev": "EV_KICKBACK",
+     "arg": "any",
+     "play": [
+      "fired",
+      "armed"
+     ],
+     "frames": [
+      6
+     ]
+    }
+   ],
+   "herc": {
+    "x": 16,
+    "y": 842,
+    "w": 48,
+    "h": 23
+   },
+   "bytes": {
+    "vga": 672,
+    "cga": 168,
+    "herc": 276
+   }
+  },
+  {
+   "id": "hole",
+   "kind": "hole",
+   "x": 136,
+   "y": 290,
+   "w": 32,
+   "h": 20,
+   "poses": [
+    "shut",
+    "open"
+   ],
+   "class": "SLOW",
+   "vga": "poses",
+   "light": [
+    "blink",
+    "slow",
+    [
+     "lock_lit",
+     "nz",
+     0
+    ],
+    [
+     "hole_lit",
+     "nz",
+     0
+    ]
+   ],
+   "herc": {
+    "x": 272,
+    "y": 452,
+    "w": 64,
+    "h": 32
+   },
+   "bytes": {
+    "vga": 1280,
+    "cga": 320,
+    "herc": 512
    }
   },
   {
@@ -289,7 +378,7 @@
     "sprung"
    ],
    "class": "AMBIENT",
-   "vga": "poses",
+   "vga": "none",
    "state": "sprung for 4 frames after the ball leaves region FOOT_L going down",
    "herc": {
     "x": 32,
@@ -298,7 +387,7 @@
     "h": 41
    },
    "bytes": {
-    "vga": 1664,
+    "vga": 0,
     "cga": 416,
     "herc": 656
    }
@@ -315,7 +404,7 @@
     "sprung"
    ],
    "class": "AMBIENT",
-   "vga": "poses",
+   "vga": "none",
    "state": "sprung for 4 frames after the ball leaves region FOOT_R going down",
    "herc": {
     "x": 512,
@@ -324,7 +413,7 @@
     "h": 41
    },
    "bytes": {
-    "vga": 1664,
+    "vga": 0,
     "cga": 416,
     "herc": 656
    }
@@ -338,7 +427,8 @@
    "h": 15,
    "poses": [
     "away",
-    "here"
+    "here",
+    "hit"
    ],
    "class": "SLOW",
    "vga": "poses",
@@ -348,11 +438,11 @@
      "ev": "EV_MOON",
      "arg": "any",
      "play": [
-      "away",
+      "hit",
       "here"
      ],
      "frames": [
-      2
+      3
      ]
     }
    ],
@@ -367,9 +457,9 @@
     "h": 25
    },
    "bytes": {
-    "vga": 720,
-    "cga": 180,
-    "herc": 300
+    "vga": 1080,
+    "cga": 270,
+    "herc": 450
    }
   },
   {
@@ -381,7 +471,8 @@
    "h": 15,
    "poses": [
     "away",
-    "here"
+    "here",
+    "hit"
    ],
    "class": "SLOW",
    "vga": "sprite",
@@ -391,11 +482,11 @@
      "ev": "EV_MOON",
      "arg": "any",
      "play": [
-      "away",
+      "hit",
       "here"
      ],
      "frames": [
-      2
+      3
      ]
     }
    ],
@@ -411,8 +502,8 @@
    },
    "bytes": {
     "vga": 0,
-    "cga": 180,
-    "herc": 288
+    "cga": 270,
+    "herc": 432
    }
   },
   {
@@ -424,7 +515,8 @@
    "h": 15,
    "poses": [
     "away",
-    "here"
+    "here",
+    "hit"
    ],
    "class": "SLOW",
    "vga": "sprite",
@@ -434,11 +526,11 @@
      "ev": "EV_MOON",
      "arg": "any",
      "play": [
-      "away",
+      "hit",
       "here"
      ],
      "frames": [
-      2
+      3
      ]
     }
    ],
@@ -454,8 +546,8 @@
    },
    "bytes": {
     "vga": 0,
-    "cga": 180,
-    "herc": 288
+    "cga": 270,
+    "herc": 432
    }
   },
   {
@@ -467,7 +559,8 @@
    "h": 15,
    "poses": [
     "away",
-    "here"
+    "here",
+    "hit"
    ],
    "class": "SLOW",
    "vga": "sprite",
@@ -477,11 +570,11 @@
      "ev": "EV_MOON",
      "arg": "any",
      "play": [
-      "away",
+      "hit",
       "here"
      ],
      "frames": [
-      2
+      3
      ]
     }
    ],
@@ -497,8 +590,8 @@
    },
    "bytes": {
     "vga": 0,
-    "cga": 240,
-    "herc": 384
+    "cga": 360,
+    "herc": 576
    }
   },
   {
@@ -510,7 +603,8 @@
    "h": 15,
    "poses": [
     "away",
-    "here"
+    "here",
+    "hit"
    ],
    "class": "SLOW",
    "vga": "sprite",
@@ -520,11 +614,11 @@
      "ev": "EV_MOON",
      "arg": "any",
      "play": [
-      "away",
+      "hit",
       "here"
      ],
      "frames": [
-      2
+      3
      ]
     }
    ],
@@ -540,8 +634,8 @@
    },
    "bytes": {
     "vga": 0,
-    "cga": 180,
-    "herc": 288
+    "cga": 270,
+    "herc": 432
    }
   },
   {
@@ -553,7 +647,8 @@
    "h": 15,
    "poses": [
     "away",
-    "here"
+    "here",
+    "hit"
    ],
    "class": "SLOW",
    "vga": "sprite",
@@ -563,11 +658,11 @@
      "ev": "EV_MOON",
      "arg": "any",
      "play": [
-      "away",
+      "hit",
       "here"
      ],
      "frames": [
-      2
+      3
      ]
     }
    ],
@@ -583,8 +678,8 @@
    },
    "bytes": {
     "vga": 0,
-    "cga": 180,
-    "herc": 300
+    "cga": 270,
+    "herc": 450
    }
   },
   {
@@ -596,7 +691,8 @@
    "h": 15,
    "poses": [
     "away",
-    "here"
+    "here",
+    "hit"
    ],
    "class": "SLOW",
    "vga": "sprite",
@@ -606,11 +702,11 @@
      "ev": "EV_MOON",
      "arg": "any",
      "play": [
-      "away",
+      "hit",
       "here"
      ],
      "frames": [
-      2
+      3
      ]
     }
    ],
@@ -626,8 +722,8 @@
    },
    "bytes": {
     "vga": 0,
-    "cga": 180,
-    "herc": 300
+    "cga": 270,
+    "herc": 450
    }
   },
   {
@@ -639,7 +735,8 @@
    "h": 15,
    "poses": [
     "away",
-    "here"
+    "here",
+    "hit"
    ],
    "class": "SLOW",
    "vga": "sprite",
@@ -649,11 +746,11 @@
      "ev": "EV_MOON",
      "arg": "any",
      "play": [
-      "away",
+      "hit",
       "here"
      ],
      "frames": [
-      2
+      3
      ]
     }
    ],
@@ -669,8 +766,8 @@
    },
    "bytes": {
     "vga": 0,
-    "cga": 180,
-    "herc": 300
+    "cga": 270,
+    "herc": 450
    }
   },
   {
@@ -719,7 +816,20 @@
      158
     ]
    },
-   "blink": "the skill-shot lane until the first switch",
+   "light": [
+    "blink",
+    "fast",
+    [
+     "skill_lane_wanted",
+     "eq",
+     0
+    ],
+    [
+     "lanes",
+     "bit",
+     0
+    ]
+   ],
    "herc": {
     "x": 208,
     "y": 48,
@@ -778,7 +888,20 @@
      158
     ]
    },
-   "blink": "the skill-shot lane until the first switch",
+   "light": [
+    "blink",
+    "fast",
+    [
+     "skill_lane_wanted",
+     "eq",
+     1
+    ],
+    [
+     "lanes",
+     "bit",
+     1
+    ]
+   ],
    "herc": {
     "x": 272,
     "y": 48,
@@ -837,7 +960,20 @@
      158
     ]
    },
-   "blink": "the skill-shot lane until the first switch",
+   "light": [
+    "blink",
+    "fast",
+    [
+     "skill_lane_wanted",
+     "eq",
+     2
+    ],
+    [
+     "lanes",
+     "bit",
+     2
+    ]
+   ],
    "herc": {
     "x": 352,
     "y": 48,
@@ -896,18 +1032,11 @@
      145
     ]
    },
-   "events": [
-    {
-     "ev": "EV_BUMPER",
-     "arg": "n",
-     "play": [
-      "on",
-      "off"
-     ],
-     "frames": [
-      5
-     ]
-    }
+   "light": [
+    "flash",
+    5,
+    "EV_BUMPER",
+    0
    ],
    "herc": {
     "x": 176,
@@ -967,18 +1096,11 @@
      145
     ]
    },
-   "events": [
-    {
-     "ev": "EV_BUMPER",
-     "arg": "n",
-     "play": [
-      "on",
-      "off"
-     ],
-     "frames": [
-      5
-     ]
-    }
+   "light": [
+    "flash",
+    5,
+    "EV_BUMPER",
+    1
    ],
    "herc": {
     "x": 320,
@@ -1038,18 +1160,11 @@
      145
     ]
    },
-   "events": [
-    {
-     "ev": "EV_BUMPER",
-     "arg": "n",
-     "play": [
-      "on",
-      "off"
-     ],
-     "frames": [
-      5
-     ]
-    }
+   "light": [
+    "flash",
+    5,
+    "EV_BUMPER",
+    2
    ],
    "herc": {
     "x": 256,
@@ -1076,7 +1191,7 @@
    ],
    "class": "MUST",
    "vga": "palette",
-   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "state": "HORIZON 1 (H)",
    "group": "HORIZON drop targets",
    "indices": {
     "core": 108,
@@ -1109,6 +1224,14 @@
      64
     ]
    },
+   "light": [
+    "steady",
+    [
+     "drops",
+     "bit",
+     0
+    ]
+   ],
    "herc": {
     "x": 64,
     "y": 407,
@@ -1134,7 +1257,7 @@
    ],
    "class": "MUST",
    "vga": "palette",
-   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "state": "HORIZON 2 (O)",
    "group": "HORIZON drop targets",
    "indices": {
     "core": 110,
@@ -1167,6 +1290,14 @@
      64
     ]
    },
+   "light": [
+    "steady",
+    [
+     "drops",
+     "bit",
+     1
+    ]
+   ],
    "herc": {
     "x": 64,
     "y": 424,
@@ -1192,7 +1323,7 @@
    ],
    "class": "MUST",
    "vga": "palette",
-   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "state": "HORIZON 3 (R)",
    "group": "HORIZON drop targets",
    "indices": {
     "core": 112,
@@ -1225,6 +1356,14 @@
      64
     ]
    },
+   "light": [
+    "steady",
+    [
+     "drops",
+     "bit",
+     2
+    ]
+   ],
    "herc": {
     "x": 64,
     "y": 441,
@@ -1250,7 +1389,7 @@
    ],
    "class": "MUST",
    "vga": "palette",
-   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "state": "HORIZON 4 (I)",
    "group": "HORIZON drop targets",
    "indices": {
     "core": 114,
@@ -1283,6 +1422,14 @@
      64
     ]
    },
+   "light": [
+    "steady",
+    [
+     "drops",
+     "bit",
+     3
+    ]
+   ],
    "herc": {
     "x": 64,
     "y": 458,
@@ -1308,7 +1455,7 @@
    ],
    "class": "MUST",
    "vga": "palette",
-   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "state": "HORIZON 5 (Z)",
    "group": "HORIZON drop targets",
    "indices": {
     "core": 116,
@@ -1341,6 +1488,14 @@
      64
     ]
    },
+   "light": [
+    "steady",
+    [
+     "drops",
+     "bit",
+     4
+    ]
+   ],
    "herc": {
     "x": 64,
     "y": 475,
@@ -1366,7 +1521,7 @@
    ],
    "class": "MUST",
    "vga": "palette",
-   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "state": "HORIZON 6 (O)",
    "group": "HORIZON drop targets",
    "indices": {
     "core": 118,
@@ -1399,6 +1554,14 @@
      64
     ]
    },
+   "light": [
+    "steady",
+    [
+     "drops",
+     "bit",
+     5
+    ]
+   ],
    "herc": {
     "x": 64,
     "y": 492,
@@ -1424,7 +1587,7 @@
    ],
    "class": "MUST",
    "vga": "palette",
-   "state": "up (on) while its bit of `drops` is set; down shows the slot",
+   "state": "HORIZON 7 (N)",
    "group": "HORIZON drop targets",
    "indices": {
     "core": 120,
@@ -1457,6 +1620,14 @@
      64
     ]
    },
+   "light": [
+    "steady",
+    [
+     "drops",
+     "bit",
+     6
+    ]
+   ],
    "herc": {
     "x": 64,
     "y": 510,
@@ -1515,18 +1686,11 @@
      95
     ]
    },
-   "events": [
-    {
-     "ev": "EV_STANDUP",
-     "arg": "n",
-     "play": [
-      "on",
-      "off"
-     ],
-     "frames": [
-      8
-     ]
-    }
+   "light": [
+    "flash",
+    8,
+    "EV_STANDUP",
+    0
    ],
    "herc": {
     "x": 464,
@@ -1586,18 +1750,11 @@
      95
     ]
    },
-   "events": [
-    {
-     "ev": "EV_STANDUP",
-     "arg": "n",
-     "play": [
-      "on",
-      "off"
-     ],
-     "frames": [
-      8
-     ]
-    }
+   "light": [
+    "flash",
+    8,
+    "EV_STANDUP",
+    1
    ],
    "herc": {
     "x": 464,
@@ -1657,18 +1814,11 @@
      95
     ]
    },
-   "events": [
-    {
-     "ev": "EV_STANDUP",
-     "arg": "n",
-     "play": [
-      "on",
-      "off"
-     ],
-     "frames": [
-      8
-     ]
-    }
+   "light": [
+    "flash",
+    8,
+    "EV_STANDUP",
+    2
    ],
    "herc": {
     "x": 464,
@@ -1728,18 +1878,11 @@
      95
     ]
    },
-   "events": [
-    {
-     "ev": "EV_STANDUP",
-     "arg": "n",
-     "play": [
-      "on",
-      "off"
-     ],
-     "frames": [
-      8
-     ]
-    }
+   "light": [
+    "flash",
+    8,
+    "EV_STANDUP",
+    3
    ],
    "herc": {
     "x": 496,
@@ -1799,7 +1942,16 @@
      158
     ]
    },
-   "blink": "the wanted shot, 3 times a second",
+   "light": [
+    "blink",
+    "fast",
+    [
+     "mode",
+     "eq",
+     3
+    ],
+    null
+   ],
    "herc": {
     "x": 80,
     "y": 647,
@@ -1858,7 +2010,16 @@
      158
     ]
    },
-   "blink": "the wanted shot, 3 times a second",
+   "light": [
+    "blink",
+    "fast",
+    [
+     "mode",
+     "eq",
+     3
+    ],
+    null
+   ],
    "herc": {
     "x": 464,
     "y": 647,
@@ -1917,7 +2078,16 @@
      158
     ]
    },
-   "blink": "the wanted shot, 3 times a second",
+   "light": [
+    "blink",
+    "fast",
+    [
+     "hole_lit",
+     "z",
+     0
+    ],
+    null
+   ],
    "herc": {
     "x": 432,
     "y": 536,
@@ -1976,7 +2146,14 @@
      158
     ]
    },
-   "blink": "the wanted shot, 3 times a second",
+   "light": [
+    "steady",
+    [
+     "spin_v[0]",
+     "nz",
+     0
+    ]
+   ],
    "herc": {
     "x": 16,
     "y": 541,
@@ -2035,7 +2212,14 @@
      158
     ]
    },
-   "blink": "the wanted shot, 3 times a second",
+   "light": [
+    "steady",
+    [
+     "spin_v[1]",
+     "nz",
+     0
+    ]
+   ],
    "herc": {
     "x": 544,
     "y": 541,
@@ -2094,7 +2278,20 @@
      43
     ]
    },
-   "blink": "the next lock while a lock is lit",
+   "light": [
+    "blink",
+    "slow",
+    [
+     "locks_next_lit",
+     "eq",
+     1
+    ],
+    [
+     "locks",
+     "ge",
+     1
+    ]
+   ],
    "herc": {
     "x": 192,
     "y": 556,
@@ -2153,7 +2350,20 @@
      43
     ]
    },
-   "blink": "the next lock while a lock is lit",
+   "light": [
+    "blink",
+    "slow",
+    [
+     "locks_next_lit",
+     "eq",
+     2
+    ],
+    [
+     "locks",
+     "ge",
+     2
+    ]
+   ],
    "herc": {
     "x": 272,
     "y": 570,
@@ -2212,7 +2422,20 @@
      43
     ]
    },
-   "blink": "the next lock while a lock is lit",
+   "light": [
+    "blink",
+    "slow",
+    [
+     "locks_next_lit",
+     "eq",
+     3
+    ],
+    [
+     "locks",
+     "ge",
+     3
+    ]
+   ],
    "herc": {
     "x": 368,
     "y": 556,
@@ -2271,18 +2494,11 @@
      133
     ]
    },
-   "events": [
-    {
-     "ev": "EV_WORM",
-     "arg": "n",
-     "play": [
-      "on",
-      "off"
-     ],
-     "frames": [
-      12
-     ]
-    }
+   "light": [
+    "flash",
+    12,
+    "EV_WORM",
+    0
    ],
    "herc": {
     "x": 96,
@@ -2342,18 +2558,11 @@
      133
     ]
    },
-   "events": [
-    {
-     "ev": "EV_WORM",
-     "arg": "n",
-     "play": [
-      "on",
-      "off"
-     ],
-     "frames": [
-      12
-     ]
-    }
+   "light": [
+    "flash",
+    12,
+    "EV_WORM",
+    1
    ],
    "herc": {
     "x": 176,
@@ -2413,7 +2622,20 @@
      158
     ]
    },
-   "blink": "the running mode",
+   "light": [
+    "blink",
+    "slow",
+    [
+     "next_mode_open",
+     "eq",
+     1
+    ],
+    [
+     "mode",
+     "eq",
+     1
+    ]
+   ],
    "herc": {
     "x": 160,
     "y": 564,
@@ -2472,7 +2694,20 @@
      158
     ]
    },
-   "blink": "the running mode",
+   "light": [
+    "blink",
+    "slow",
+    [
+     "next_mode_open",
+     "eq",
+     2
+    ],
+    [
+     "mode",
+     "eq",
+     2
+    ]
+   ],
    "herc": {
     "x": 208,
     "y": 583,
@@ -2531,7 +2766,20 @@
      158
     ]
    },
-   "blink": "the running mode",
+   "light": [
+    "blink",
+    "slow",
+    [
+     "next_mode_open",
+     "eq",
+     3
+    ],
+    [
+     "mode",
+     "eq",
+     3
+    ]
+   ],
    "herc": {
     "x": 272,
     "y": 589,
@@ -2590,7 +2838,20 @@
      34
     ]
    },
-   "blink": "the running mode",
+   "light": [
+    "blink",
+    "slow",
+    [
+     "next_mode_open",
+     "eq",
+     4
+    ],
+    [
+     "mode",
+     "eq",
+     4
+    ]
+   ],
    "herc": {
     "x": 336,
     "y": 583,
@@ -2649,7 +2910,20 @@
      137
     ]
    },
-   "blink": "the running mode",
+   "light": [
+    "blink",
+    "slow",
+    [
+     "next_mode_open",
+     "eq",
+     5
+    ],
+    [
+     "mode",
+     "eq",
+     5
+    ]
+   ],
    "herc": {
     "x": 400,
     "y": 564,
@@ -2708,6 +2982,14 @@
      34
     ]
    },
+   "light": [
+    "steady",
+    [
+     "mult",
+     "ge",
+     2
+    ]
+   ],
    "herc": {
     "x": 192,
     "y": 781,
@@ -2766,6 +3048,14 @@
      34
     ]
    },
+   "light": [
+    "steady",
+    [
+     "mult",
+     "ge",
+     3
+    ]
+   ],
    "herc": {
     "x": 240,
     "y": 781,
@@ -2824,6 +3114,14 @@
      34
     ]
    },
+   "light": [
+    "steady",
+    [
+     "mult",
+     "ge",
+     4
+    ]
+   ],
    "herc": {
     "x": 272,
     "y": 781,
@@ -2882,6 +3180,14 @@
      34
     ]
    },
+   "light": [
+    "steady",
+    [
+     "mult",
+     "ge",
+     5
+    ]
+   ],
    "herc": {
     "x": 320,
     "y": 781,
@@ -2940,6 +3246,14 @@
      34
     ]
    },
+   "light": [
+    "steady",
+    [
+     "mult",
+     "ge",
+     6
+    ]
+   ],
    "herc": {
     "x": 352,
     "y": 781,
@@ -2998,7 +3312,12 @@
      158
     ]
    },
-   "blink": "shoot-again while the ball saver runs",
+   "light": [
+    "flash",
+    12,
+    "EV_INLANE",
+    0
+   ],
    "herc": {
     "x": 64,
     "y": 755,
@@ -3057,7 +3376,12 @@
      158
     ]
    },
-   "blink": "shoot-again while the ball saver runs",
+   "light": [
+    "flash",
+    12,
+    "EV_INLANE",
+    1
+   ],
    "herc": {
     "x": 496,
     "y": 755,
@@ -3116,7 +3440,12 @@
      43
     ]
    },
-   "blink": "shoot-again while the ball saver runs",
+   "light": [
+    "flash",
+    20,
+    "EV_OUTLANE",
+    0
+   ],
    "herc": {
     "x": 16,
     "y": 767,
@@ -3175,7 +3504,12 @@
      43
     ]
    },
-   "blink": "shoot-again while the ball saver runs",
+   "light": [
+    "flash",
+    20,
+    "EV_OUTLANE",
+    1
+   ],
    "herc": {
     "x": 544,
     "y": 767,
@@ -3234,7 +3568,14 @@
      95
     ]
    },
-   "blink": "shoot-again while the ball saver runs",
+   "light": [
+    "steady",
+    [
+     "kickback",
+     "nz",
+     0
+    ]
+   ],
    "herc": {
     "x": 16,
     "y": 731,
@@ -3293,7 +3634,16 @@
      63
     ]
    },
-   "blink": "shoot-again while the ball saver runs",
+   "light": [
+    "blink",
+    "fast",
+    [
+     "save_t",
+     "nz",
+     0
+    ],
+    null
+   ],
    "herc": {
     "x": 272,
     "y": 845,
@@ -3352,7 +3702,20 @@
      137
     ]
    },
-   "blink": "shoot-again while the ball saver runs",
+   "light": [
+    "blink",
+    "fast",
+    [
+     "lock_lit",
+     "nz",
+     0
+    ],
+    [
+     "hole_lit",
+     "nz",
+     0
+    ]
+   ],
    "herc": {
     "x": 272,
     "y": 347,

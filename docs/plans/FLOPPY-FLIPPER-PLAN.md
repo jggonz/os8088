@@ -565,6 +565,36 @@ replayed frames a card, clocks (VGA figures are floors):
   an idle game, because the check never started the path. It starts it now:
   1,912 images, 0 wrong, on all three cards at both rates.
 
+### 6.2.5 Measured: the wheel ported, and every prop running
+
+The fifth engine milestone (2026-12-22). FLIPPER-SPEC sections 16 and 19
+are the contract.
+
+- **Bonanza's wheel is ported**, routine by ancestor: the quiet walk with
+  the pose taken off the step clock (2.5k clocks a frame mean; a full walk
+  is 15k), the queue (FAST the next image, SLOW within two), the deadline
+  test with its margin and guard as Bonanza had them, and the start-up
+  calibration of the real commit path. Not ported: the lead and the clock
+  group. Off-screen props update state only; on CGA and Hercules a change
+  goes to the glass and the RAM picture catches up only where the ball's
+  box or new rows read it, flippers included.
+- **62 sprites a card now run**: slingshots, the kickback chevron, spinners
+  turning with the ball's speed through them, the plunger following the
+  pull, the hole's ring, the moon at its eight places with a hit flash, and
+  44 lamps with the wanted shot blinking three times a second. Not shown:
+  the scoops and the mode moods.
+- **Missed frames of 768, half refresh, everything on**: VGA 11 (1.4%, a
+  floor), CGA 6 (0.8%), Hercules 1 (0.1%). **VGA is still over the line**;
+  its late frames are strike steps (36-49k, worst 87k), the compose (23-31k)
+  and the ball's write with pose copies (16-30k).
+- **Memory**: CGA's poses take an eighth claim of 17.5KB. Hercules' second
+  picture band is 64,254 of 64,256 bytes - full, so the next Hercules byte
+  needs a new home.
+- **Not verified**: the VGA commit path got no commits in the script; at
+  every refresh (not the shipped rate) one VGA run showed three whole-view
+  mismatches that were not reproduced.
+- **Load time is up, not down**: VGA 19.9 s, CGA 12.8, Hercules 16.0.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half

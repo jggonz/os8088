@@ -172,7 +172,8 @@
       what = "";
       for (i = 0; i < S.ev.length; i++) {
         e = S.ev[i]; code = e >> 8; arg = e & 255;
-        if (code === EV.BUMPER || code === EV.SLING) this.propHit(code === EV.SLING ? "sling" : "bumper", arg, t);
+        if (code === EV.SLING) this.propHit("sling", arg, t);
+        else if (code === EV.KICKBACK) this.propHit("kickback", 0, t);
         if (code === EV.BUMPER) { this.flash[3 + arg] = t + 20; what = what || "BUMPER"; }
         else if (code === EV.STANDUP) { this.flash[13 + arg] = t + 32; what = "TARGET " + (arg + 1); }
         else if (code === EV.DROP) what = "HORIZON " + "HORIZON".charAt(arg);
@@ -644,14 +645,19 @@
     }
   };
   G.propPose = function (p) {
-    var S = this.sim, K = S.K, q;
-    if (p.kind === "sling" || p.kind === "bumper") return S.t - p.at < p.frames * STEPS ? 1 : 0;
-    if (p.kind === "spinner") {
-      if (S.spin_v[p.n] > (K.SPIN_UNIT >> 3)) return 3;
-      q = Math.floor(S.spin_a[p.n] * 4 / K.SPIN_UNIT) & 3;
-      return q === 3 ? 1 : q;
+    var S = this.sim, K = S.K;
+    if (p.kind === "sling" || p.kind === "kickback") return S.t - p.at < p.frames * STEPS ? 1 : 0;
+    if (p.kind === "spinner") {                    // face, three-quarter, edge, back; the last pose is the blur
+      if (S.spin_v[p.n] > (K.SPIN_UNIT >> 3)) return p.poses.length - 1;
+      return Math.floor(S.spin_a[p.n] * 4 / K.SPIN_UNIT) & 3;
     }
-    if (p.kind === "plunger") return S.state === FF.ST_PLAY && S.reg === S.R.PLUNGER && S.charge * 2 > K.PL_MAX ? 1 : 0;
+    if (p.kind === "plunger") {
+      return S.state === FF.ST_PLAY && S.reg === S.R.PLUNGER ? Math.floor(S.charge * p.poses.length / (K.PL_MAX + 1)) : 0;
+    }
+    if (p.kind === "hole") {                       // light: blink slow while a lock is lit, steady while the hole is open
+      if (S.lock_lit) return (Math.floor(S.t / (12 * STEPS)) & 1) ? 0 : 1;
+      return S.hole_lit ? 1 : 0;
+    }
     return 0;
   };
   G.drawProps = function () {
