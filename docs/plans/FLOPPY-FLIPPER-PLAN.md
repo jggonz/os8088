@@ -260,6 +260,11 @@ smoothness is *"consistent timing and amount of pixels"*, not few pixels.
     so the display that makes sense is the one by the EXIT: the camera goes
     there while the clip runs (the display's picture is the same on both
     panels) and is there when the ball comes out.
+  - **Shown means with its frame (the owner, 2026-12-22):** the view goes
+    far enough to have the display's art in view plus a line or two, not
+    only its dots. At the dots' edge the panel "looks cut off even though it
+    isn't". The rule counts 6 lines above and below the dots: the frame's 4
+    and two more.
   - **The rule in full** is `floppy-flipper/sim/CLIPS-RULE.md`: which event
     asks for which clip, which wins, when a clip starts and stops, and the
     camera's target line as a formula. The browser build does it and its
@@ -275,6 +280,19 @@ smoothness is *"consistent timing and amount of pixels"*, not few pixels.
     three seconds do not run while a clip covers it.
 - Because a move is a constant amount per frame, the ball's on-screen motion
   stays even while the camera moves.
+
+**The owner chose the DEAD ZONE camera (2026-12-22)** after playing five in
+the browser build: the view stays still while the ball is in the middle half
+of the screen and moves, at a speed that follows the ball's, only when the
+ball leaves it. In the owner's words the target is not the least camera
+movement but what feels natural, and of the five this was best "so far". It
+replaces the goal-and-framing camera the engine first ported; the points
+above about whole-step speeds, no reversal and held balls still bind it.
+`floppy-flipper/sim/CAMERA.md` is the rule line for line. Two things were
+added so it never loses the ball: a ball faster than the camera and about to
+leave the view is chased at 24 lines a frame, and with no ball in play the
+view goes at that speed to where the ball will next appear. The other four
+cameras stay in the browser build for comparison.
 
 ### 5.3 Fine scroll by R5 (vertical total adjust)
 

@@ -25,6 +25,8 @@
   var CLIP_FPS = 12;           // a clip's frames a second, counted off the model's steps
   var CLIP_SHADE = [0, 5, 10, 15];   // a dot's level 0-3 as a display shade: DAC entries 80, 85, 90, 95
   var CLIP_LEAVE = 1;          // seconds of a lock's hold left when the camera leaves the clip for the plunger
+  var CLIP_ART = 6;            // lines of the table a display is shown with, above and below its dots: its
+                               // frame's 4 and two more (the owner: the panel must not look cut off)
   var CLIP_TILT = 6;           // DATA.clips, most important first: singular jackpot lock blackhol wormhole launch tilt
   var VIEW_W = 320, VIEW_H = 200, WORLD_H = 600;
 
@@ -146,7 +148,7 @@
     this.cam = this.framings[this.framings.length - 1];
     this.camGoal = this.cam;
     this.camDir = 0; this.camMoved = -99; this.camFrame = 0; this.camLead = 1;
-    if (this.camMode === undefined) this.camMode = 3;
+    if (this.camMode === undefined) this.camMode = 1;      // DEAD ZONE: the owner's pick, 2026-12-22
     this.pole = [0.55, -0.45, 0.70];
     this.lastX = -1; this.lastY = -1; this.rollT = 0;
     this.speed = 0;                              // world pixels a game frame, for the ball's frame and the HUD
@@ -329,7 +331,7 @@
     } else return -1;
     for (i = 0; i < T.displays.length; i++) {
       d = T.displays[i];
-      if (cam > d[1] || cam + VIEW_H < d[3]) continue;
+      if (cam > d[1] - CLIP_ART || cam + VIEW_H < d[3] + CLIP_ART) continue;
       for (j = 0; j < places.length; j++) {
         if (places[j] >= cam + CAM.SHOW && places[j] < cam + VIEW_H - CAM.SHOW) return cam;
       }
@@ -338,8 +340,8 @@
       d = T.displays[i];
       for (j = 0; j < places.length; j++) {
         p = places[j];
-        lo = Math.max(top, d[3] - VIEW_H, p - VIEW_H + CAM.KEEP + 1);
-        hi = Math.min(bottom, d[1], p - CAM.KEEP);
+        lo = Math.max(top, d[3] + CLIP_ART - VIEW_H, p - VIEW_H + CAM.KEEP + 1);
+        hi = Math.min(bottom, d[1] - CLIP_ART, p - CAM.KEEP);
         if (lo > hi) continue;                      // this display and this place cannot share a view
         t = cam < lo ? lo : (cam > hi ? hi : cam);
         if (Math.abs(t - cam) < bd) { bd = Math.abs(t - cam); best = t; }
@@ -479,9 +481,9 @@
                    "LEAD (ball low when rising, high when falling)"];
   /* what each camera does, in a line a player can tell apart on the screen (the settings panel) */
   var CAM_NOTES = ["the view rests on fixed framings and jumps between them in one fast move",
-                   "the view stays still while the ball is mid-screen and moves only near an edge",
+                   "the view stays still while the ball is mid-screen and moves only near an edge - the owner's pick",
                    "the view centres on where the ball is heading",
-                   "the view goes to the area the ball is in and stays there - the game disks use this one",
+                   "the view goes to the area the ball is in and stays there - the game disks still use this one",
                    "the ball sits low on the screen while it rises and high while it falls"];
   function camSpeed(n) { return n >= 16 ? 16 : n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 0; }
 
@@ -495,6 +497,11 @@
     if (S.state === FF.ST_WORM) line = lineOf(this.table.worms[S.worm_to].y);
     else if (S.state === FF.ST_DRAINED || (S.state === FF.ST_HOLE && S.hole_serve)) line = lineOf(this.table.plunger.rest_y);
     var cam = this.cam, on = line - cam, step = 0, i, d, a, bd, best, t, sp;
+    if (m === 1 && !playing) {                     // DEAD ZONE, no ball in play: nothing on the picture is judged
+      t = on < 50 ? line - 50 : (on > 150 ? line - 150 : cam);     // against the move, so the place the ball is or
+      this.moveCameraTo(Math.max(top, Math.min(bottom, t)));       // will next appear is brought into the zone at
+      return;                                                      // the CHASE speed - there before the ball is
+    }
     this.camFrame = (this.camFrame || 0) + 1;
     if (m === 0) {                                 // LATTICE
       if ((cam === this.camGoal && (on < 26 || on >= VIEW_H - 26)) || (playing && (on < 10 || on >= VIEW_H - 10))) {
@@ -540,7 +547,11 @@
     }
     var must = playing && (on < 10 || on >= VIEW_H - 10);
     if (must && m !== 0) step = on < 10 ? -16 : 16;   // the ball is at the edge: go with it (the lattice re-aims)
-    if (!(must && (on < 10 ? vl < -4 : vl > 4)) && step && this.camDir && (step > 0 ? 1 : -1) !== this.camDir &&
+    if (m === 1 && playing) {                      // DEAD ZONE: a ball faster than the camera's 16 lines a frame, heading
+      if (vl < -16 && on < CAM.EDGE) { step = -CAM.CHASE; must = true; }             // out of the view and within EDGE
+      else if (vl > 16 && on >= VIEW_H - CAM.EDGE) { step = CAM.CHASE; must = true; }   // of that edge, is CHASEd: it
+    }                                              // would otherwise leave the picture (24 frames in 30,000)
+    if (!(must && (step < 0 ? vl < -4 : vl > 4)) && step && this.camDir && (step > 0 ? 1 : -1) !== this.camDir &&
         this.camFrame - this.camMoved < CAM.TURN) step = 0;      // it moved the other way a moment ago: wait
     cam += step;
     if (cam < top) cam = top;

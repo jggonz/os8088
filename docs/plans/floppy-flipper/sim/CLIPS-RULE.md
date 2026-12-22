@@ -20,9 +20,14 @@ output). The owner's rule is the plan's section 5.2 (2026-12-22).
   the last framing (0 and 400). `cam` is the view's top line.
 - The camera's own constants, as they are: `KEEP` 28, `SHOW` 8, `CHASE` 24
   lines a frame, `TURN` 12 frames.
-- **A display is whole in view** when `cam <= y0` and `cam + VIEW >= y1`,
-  which is `y1 - VIEW <= cam <= y0`: 6 to 158 for the upper, 296 to 400 for
-  the lower.
+- `ART` is 6 lines: a display is shown with its frame (4 lines above and
+  below the dots) and two lines of the table beyond it, on the owner's word
+  (2026-12-22: at the dots' own edge the panel "looks cut off even though
+  it isn't").
+- **A display is whole in view** when `cam <= y0 - ART` and
+  `cam + VIEW >= y1 + ART`, which is `y1 + ART - VIEW <= cam <= y0 - ART`:
+  12 to 152 for the upper, 302 to 400 for the lower (442, past the last
+  framing).
 
 ## No ball moves
 
@@ -126,8 +131,8 @@ holds nothing from frame to frame:
    the target is `cam`.
 4. Else, for every display `d` and every place `p`:
 
-       lo = max(top, d.y1 - VIEW, p - VIEW + KEEP + 1)
-       hi = min(bottom, d.y0, p - KEEP)
+       lo = max(top, d.y1 + ART - VIEW, p - VIEW + KEEP + 1)
+       hi = min(bottom, d.y0 - ART, p - KEEP)
 
    If `lo > hi` this display and this place cannot share a view. Otherwise
    its line is `cam` brought into `lo..hi` (`lo` if below it, `hi` if above).
@@ -154,15 +159,15 @@ The hole is at line 300, wormhole A at 120, B at 402, the plunger's rest at
 
 | held in | place | display | `lo..hi` | from above it goes to | from below |
 |---|---|---|---|---|---|
-| the hole | the hole, 300 | upper | 129..158 | 129 (only from 101 to 108: from 109 rule 3 holds and nothing moves) | 158 |
+| the hole | the hole, 300 | upper | 129..152 | 129 (only from 101 to 108: from 109 rule 3 holds and nothing moves) | 152 |
 | the hole | the hole, 300 | lower | none | | |
 | a lock | the plunger, 546 | lower | 375..400 | 375 | |
-| wormhole B (out of A) | 120 | upper | 6..92 | 6 | 92 |
-| wormhole A (out of B) | 402 | lower | 296..374 | 296 | 374 |
+| wormhole B (out of A) | 120 | upper | 12..92 | 12 | 92 |
+| wormhole A (out of B) | 402 | lower | 302..374 | 302 | 374 |
 
 - **A hole capture** with the view at the HOLE framing (150), which is where
   the ordinary camera has it: the upper display is whole in view, and
-  nothing moves. From the LOWER framing (290) the view goes up to 158.
+  nothing moves. From lower down (290) the view goes up to 152.
 - **A lock** from 150: nothing moves for two seconds - the clip plays by
   the hole, where the player is looking - and with a second left the view
   goes to the plunger (400), where the lower display shows the rest and
@@ -175,16 +180,19 @@ The hole is at line 300, wormhole A at 120, B at 402, the plunger's rest at
 
 ### Measured (`web_check.js`, 2026-12-22)
 
+With `ART` in the test and the ordinary camera the owner's choice, DEAD
+ZONE (`CAMERA.md`):
+
 Game frames (35 a second) on which a clip showed and no display was whole in
 view - all of them frames the camera was on its way:
 
 | | worst | of the clip's frames |
 |---|---|---|
-| the hole (`blackhol`, `jackpot`), staged from every seventh line that shows the ball | 5 | 1.7 |
-| a lock, the Singularity (`lock`, `singular`), staged | 9 | 3.1 |
-| a wormhole, either way, staged | 6 | 2.1 |
+| the hole (`blackhol`, `jackpot`), staged from every seventh line that shows the ball | 6 | 2.1 |
+| a lock, the Singularity (`lock`, `singular`), staged | 10 | 3.4 |
+| a wormhole, either way, staged | 7 | 2.4 |
 | 90,000 frames of autoplay: `blackhol` 102 times | 5 | 1.7 |
-| `wormhole` 15 times | 6 | 2.1 |
+| `wormhole` 15 times | 7 | 2.4 |
 | `launch` 127 times, `tilt` twice | 0 | 0 |
 
 Every clip begun in a timed hold reached its last frame (the two the

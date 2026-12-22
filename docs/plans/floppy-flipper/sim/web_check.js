@@ -310,7 +310,7 @@ var propsFail = 0;
   // ---- the clips: what showed, where the camera was
   var clipStat = {}, cur = null, clipBad = [], cs = 0, cm = -99, crev = 0, orev = 0, orevAt = [], clipSeen = -99;
   function whole() {                                    // is a display wholly in view?
-    for (var j = 0; j < T.displays.length; j++) if (g.cam <= T.displays[j][1] && g.cam + 200 >= T.displays[j][3]) return true;
+    for (var j = 0; j < T.displays.length; j++) if (g.cam <= T.displays[j][1] - 6 && g.cam + 200 >= T.displays[j][3] + 6) return true;   // (with its frame and two lines: CLIP_ART)
     return false;
   }
   function clipDone() {
@@ -464,7 +464,7 @@ var propsFail = 0;
       if (s.state === FF.ST_HOLE || s.state === FF.ST_WORM) {
         max = Math.max(max, g.clipFrame());
         on = false;
-        for (k = 0; k < T.displays.length; k++) if (g.cam <= T.displays[k][1] && g.cam + 200 >= T.displays[k][3]) on = true;
+        for (k = 0; k < T.displays.length; k++) if (g.cam <= T.displays[k][1] - 6 && g.cam + 200 >= T.displays[k][3] + 6) on = true;
         if (!on) {
           off += 1;
           if (g.cam === cam0 && f >= 12) bad.push(sc.name + " from line " + sc.cam + ": the camera rests at " + g.cam + " with no display whole in view");

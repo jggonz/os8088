@@ -706,3 +706,20 @@ against the picture with none wrong.
   camera goes. The page is smaller than before the clips went in, because
   the packer got better on the way.
 
+### The camera, chosen by playing
+
+- **Five cameras had been waiting behind a key since the third play test.**
+  The page did say which one was on, in small grey type under the score. It
+  now has a panel under the picture, number keys, and a label over the
+  table when one changes.
+- **The owner picked the dead zone**, and said why the measure had been
+  wrong: "my target isn't least camera movement - but what feels natural".
+  The checks had been counting starts, stops and reversals.
+- **Making it the game's camera took two additions.** It could not keep up
+  with the fastest ball, and it crept toward a held ball's next place at two
+  lines a frame. Both now move at the chase speed, and the ball is in view
+  on every frame of the check.
+- **"Cut off even though it isn't."** The clip camera stopped when the
+  display's dots were in view, with its frame sliced by the screen's edge.
+  It now stops with the frame and two more lines showing.
+

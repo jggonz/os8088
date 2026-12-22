@@ -3,6 +3,28 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - the camera is DEAD ZONE, and a display is shown with its frame (an engine must port both)
+
+The owner's two decisions after playing the five cameras.
+
+- **The ordinary camera is DEAD ZONE** (`camMode` 1; the page starts on it;
+  the other four stay, keys 1 to 5). `sim/CAMERA.md` is the rule, line for
+  line. Two things were added to that mode so it can be the game's camera:
+  - a ball faster than the camera's 16 lines a frame and within `EDGE` of
+    the edge it is heading for is chased at `CHASE` (it left the picture on
+    24 frames of 30,000 without);
+  - with no ball in play the view goes at `CHASE` to put the place the
+    ball is, or will next appear, inside the zone (it crept at 2 lines a
+    frame, and was not at the plunger when a locked ball was served).
+- **A display is shown with its frame and two lines more**: `CLIP_ART` = 6
+  lines above and below the dots, in `clipTarget`'s "already in view" test
+  and in its `lo` and `hi`. `CLIPS-RULE.md` carries it as `ART`, with the
+  numbers that moved (the hole's view now stops at 152, not 158).
+- Checked (`web_check.js`): ball out of the view on 0 frames, 0 reversals,
+  0 cuts in 30,000; every staged clip to its last frame; at worst 6 game
+  frames of the hole's clip, 7 of a wormhole's and 10 of a lock's with no
+  display whole in view, all while the camera moves.
+
 ## 2026-12-22 - the page says which settings are in use
 
 The owner asked, to choose between the cameras. Nothing in the model, the
