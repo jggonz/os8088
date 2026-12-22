@@ -538,3 +538,16 @@ against the picture with none wrong.
   CGA, and not on Hercules.
 - **Flippers move.** One copy erases the old pose and draws the new, because
   a pose is stored as plate-with-flipper rather than as a cut-out.
+
+### Music chosen, and the next stretch set
+
+- **The owner chose Gravity Well** from four candidates, on AdLib and on the
+  speaker, and asked for cut-in music for the modes.
+- **Half refresh is the working rate.** Drawing the ball at every refresh
+  becomes a test the game runs at start-up on machines with the speed for it.
+- **Next, in the owner's order:** join sound and the display into the
+  engine; animate the things the ball touches - the slingshots' wires
+  bouncing, the bumpers lighting when struck; then go on optimising.
+- Three agents took that on at once: mode themes and sound effects; every
+  animated prop and lamp exported as data and pose art from the table's own
+  drawing code; and the engine's joining of all of it.

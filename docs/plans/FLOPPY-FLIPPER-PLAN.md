@@ -528,6 +528,10 @@ animation exists yet and a real machine may not have the room. So the frame
 loop is written with the ball's rate as a setting from the first line, not
 added later.
 
+**Decided by the owner (2026-12-22): half refresh is the working rate.** The
+ball at every refresh becomes something the game tests for at start-up - an
+8 MHz 8086, for example - and a setting can force either.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half
@@ -1089,6 +1093,14 @@ Multiball is not planned. Locked and reserve balls are static sprites.
 
 ## 12. Sound
 
+- **Built and chosen (2026-12-22):** the sound module is
+  `apps/flipper/ffsnd.inc`, Bonanza's sequencer ported; four candidate songs
+  were written for both devices and **the owner chose the third, Gravity
+  Well** (A minor, 164 bpm, a chase), whose speaker version they also liked.
+  Each of the five modes and the Singularity gets a short cut-in theme in the
+  same idiom, switched on a bar line. Effects use the one effects channel by
+  priority. The sequencer measured 3.8-4.6k clocks a frame on the speaker and
+  6.2-8.0k on AdLib, with worst calls of 17.6k and 32.1k.
 - PC speaker effects through `OSAPI_SND_TONE` (SPEC.md 34.3), with priorities.
 - AdLib music and effects through `SOUND.DRV` when present. Regulus plays
   music in combat for 1.6-9.2% of the machine [measured: REGULUS-SPEC 14.6].
