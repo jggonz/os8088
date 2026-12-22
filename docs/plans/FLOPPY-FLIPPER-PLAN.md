@@ -267,7 +267,9 @@ register write and no pixel work.
 - **Risks:** Hercules clones with integrated chipsets may ignore R5, and no
   real monitor has been tried.
 - **Standing:** an enhancement behind a setting. Section 5.2 must be good
-  without it. Probe P2 and a field run decide whether it ships on by default.
+  without it. Probe P2 found it exact on MartyPC for both cards (one scan
+  line a frame); a field run on a real monitor decides whether it ships on by
+  default.
 
 ## 6. The frame
 
@@ -950,13 +952,13 @@ possibly put on the website later.
 | | question | how |
 |---|---|---|
 | P1 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | **Yes on MartyPC** (2026-12-22: Event Horizon's art scrolled over its full travel, refresh 68,100 clk). 86Box not yet run |
-| P2 | does R5 move the picture on CGA and Hercules, and how does it look? | MartyPC first, then a field run |
+| P2 | does R5 move the picture on CGA and Hercules, and how does it look? | **Yes on MartyPC, exactly one scan line a frame on both cards** (2026-12-22). A real monitor has not seen it; the probe floppy is for that |
 | P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). Sparkle needs real cards |
 | P4 | what do ball candidates A, B and C cost on each card, and how do they LOOK at speed? | cost by cycle count, look by frame strips |
-| P5 | what does a row stream and a ball box cost from a flat RAM image on CGA and Hercules? | Hercules ring wrap is covered by no existing test |
+| P5 | what does a row stream and a ball box cost from a flat RAM image on CGA and Hercules? | **Rows: 4.2k clk a CGA row pair, 8.3k a Hercules row** (2026-12-22; Bonanza's were 6.9k and 11.2k). The ball's box is not yet measured |
 | P6 | what does the display cost: full repaint, typical scene, which decoder - and, for a glass display, a scene changing under the ball in the flipper zone? | counted; this is what chooses the placement |
 | P7 | does the worst frame fit at the refresh rate? (section 6.3) | the gate for a refresh-rate ball |
-| P8 | does a Hercules table image over 64KB stream cleanly? | with P5 |
+| P8 | does a Hercules table image over 64KB stream cleanly? | **Yes, from one claim in real mode** (2026-12-22). kern_mega needs another way to find a line |
 | P9 | do both Shift keys read cleanly through `OSAPI_KEY_MAP`, on an enhanced keyboard too? | a key probe |
 | P10 | on an EGA: does mode 0Dh scroll by start address, and does the CGA arm's ring behave there? | 86Box only |
 
@@ -1042,6 +1044,11 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
 ## 20. Open questions
 
 1. **Working titles:** Boot Sector, Fathom, Midway, Mainspring.
+2. **The CGA camera's speed.** The ring's slack lets only two rows enter per
+   start-address change, which caps the camera at 240 lines a second - 1.7
+   seconds to cross the table. Showing 192 lines instead of 200 trebles the
+   slack and the speed. Give up 8 lines of view on CGA, or keep the cap?
+   (`docs/reports/FLIPPER-PROBE-P2-P5-P8-2026-12-22.md`)
 
 **Hercules height** is taken as about 312 of the 348 lines, so circles stay
 round (section 4). The owner was told and may still overturn it; the art

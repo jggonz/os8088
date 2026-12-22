@@ -262,3 +262,29 @@ see the report): `tests/ffprobe/ffp1.asm`,
 - **The mode is exactly as predicted:** a refresh is 68,100 clocks.
 - **Loading the plain way is slow:** 17.7 seconds of guest time for 192KB off
   a 360KB floppy.
+
+### The second probe: the ring, and the owner's R5 trick
+
+**Measured this day, on MartyPC's CGA and Hercules machines** - the two cards
+it times faithfully: `tests/ffprobe/ffp2.asm`,
+`docs/reports/FLIPPER-PROBE-P2-P5-P8-2026-12-22.md`.
+
+![Event Horizon on the emulated CGA](floppy-flipper/probe/ffp2-cga.png)
+
+![Event Horizon on the emulated Hercules](floppy-flipper/probe/ffp2-herc.png)
+
+- **The owner's R5 find works.** With it on, the picture climbs exactly one
+  scan line a frame on both cards; with it off, a whole row - 2 lines on CGA,
+  4 on Hercules. It was checked by comparing finished frames line against
+  line, not by reading a register back.
+- **Streaming from a flat image beat the ancestor:** 4.2k clocks a CGA row
+  pair against Bonanza's 6.9k, 8.3k against 11.2k on Hercules. The ring
+  arithmetic and the order are Bonanza's; what went is its block-map lookup.
+- **The probe found a limit nobody had written down:** the CGA ring has room
+  for two entering rows, so the camera cannot exceed 240 lines a second.
+  Showing 192 lines instead of 200 would treble that.
+- **And a trap:** the one row in a hundred that crosses the ring's end cost
+  27k clocks done the lazy way. Bonanza's split is the fix, and it is the
+  kind of thing the reuse rule exists for.
+- A floppy with both probes was built for the owner's machines, because a
+  real monitor's verdict on R5 is the half no emulator gives.
