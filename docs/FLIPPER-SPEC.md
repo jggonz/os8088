@@ -100,14 +100,15 @@ late.)*
 | 2 | CGA video (`ffcga.asm`) | the same | | |
 | 3 | Hercules video (`ffherc.asm`) | the same | | |
 | 4 | load (`ffload.asm`) | `OP_SEG`, lazy | the table's directory walk, the ball's pre-shifted copies, the VGA upload | fetched at a launch, **dropped when loading ends** |
+| 5 | shell (`ffshell.asm`) | `OP_SEG`, lazy | the desktop window: its face, its controls, a table's picture (section 55) | fetched for the window, **dropped for a game's length** |
 
 Data segments are claims the spine makes at a launch and frees when the
 bracket ends: the table image (CGA one, Hercules two), the ball frames
 (Hercules two), the two collision maps, and on VGA a 48KB scratch for the
 upload.
 
-**Reserved:** a shell part (windowed menus), a rules part from the table
-file, sound.
+**Reserved:** a rules part from the table file, sound. (The shell part is
+row 5: section 55.)
 
 ### 5.2 Crossing between parts
 
@@ -235,6 +236,7 @@ destination, decoded down (SPEC.md 20.13.7).
 | 23 | `TRIG`: SIN (1,024 words), ATAN (1,024 bytes), the 64 normals | no | read |
 | 24 | `FLIP`: where a card's flipper poses are and how big (`FFJ_*`, section 13). The poses themselves ride with the art: one more `ART` band on VGA, the tail of the last band on the others | yes | read |
 | 18-21 | rules script, display scenes, music, lamps | | reserved |
+| 26 | `SHOT`: the table's picture for the desktop window, the file's last chunks (section 55.2) | one a desktop | read by the window, by no launch |
 
 ### 6.5 Art
 
@@ -2898,3 +2900,234 @@ rate, not a stop, and is as it was. The occlusion study's prototype
 (`FF_OCC`, `ffv_cover`; docs/reports/FLIPPER-OCCLUSION-2026-12-22.md) is in
 `ffvga.asm` and `ffeng.asm` behind a define no rule sets: with it undefined
 both modules assemble to the bytes they did before it was written.
+
+## 55. The shell: the desktop window
+
+**What the player sees before a game and after one**: a marquee, the
+selected table's picture, the tables found beside the package with each
+one's best score, a read-out in the display's own dot font, the options, and
+Play. An About card as every package has it (the class's `WC_ABOUT`, SPEC.md
+11.104, and `apps/os88ui.inc`'s card). `tests/flipper/` drives a launch as it
+always did: Enter in the window plays.
+
+### 55.1 Where it lives
+
+| | file | holds | here |
+|---|---|---|---|
+| the shell part, row 5, kind `S` | `ffshell.asm` | everything the window DRAWS and every press it hit-tests: the face, the controls (`os88ui.inc`: button, check box, radio group, About card), the band composer, the 5 x 7 font, a 17KB buffer for a table's picture | while the window is; **dropped for a game's length** |
+| the spine's half | `ffshell.inc`, in `flipper.asm` | the callbacks as thunks, the block (`[ff_sh]`, `FFSB_*`), every file call and claim: the tables found, a table's name and picture read, the settings, the play | always |
+
+A part of its own because a launch holds as many claims as an owner may on
+the Hercules (5.7) and a game has no use for the window. The price is paid
+coming back: the part is read again (55.8).
+
+A shell verb is entered as an engine verb is (5.2), with ES:DI = the block
+and SI = the window, and answers AX = `FFSA_*`: nothing, play, the selection
+moved (the spine reads its picture and calls `FFSH_NEWPIC`), or the settings
+changed (the spine writes them). The part calls the kernel's drawing and
+window-geometry cells with its own DS; it makes no file call and no claim
+(SPEC.md 20.12.5), and reads and writes nothing through CS.
+
+### 55.2 The tables
+
+- **Found:** every `*.FFT` in the package's folder, by `OSAPI_FILE_FIND_SEQ`
+  at the entry - the directory the launch has just read. Eight at most.
+- **A table's name** is its header's (6.2). It is read once: the settings
+  file keeps it with the file's name and size, so a table already seen costs
+  no read. A file whose head is not an `FFT1` of this `FF_ABI` is not listed.
+- **A table's picture** is chunk `FFC_SHOT` (26), one a desktop, LZ4, the
+  file's last chunks, `FFD_A` x `FFD_B` pixels:
+
+| `FFD_CARD` | size | what | stored |
+|---|---|---|---|
+| `FFK_VGA` | 144 x 208 | the upper display and the black hole, cut from the table's own picture; the desktop's sixteen colours by nearest colour, no dither; four planes | 6,983 of 14,976 |
+| `FFK_HERC` | 160 x 152 | the same cut for a pixel 1.55 tall, one bit, Atkinson's dither | 2,654 of 3,040 |
+| `FFK_CGA` | 192 x 96 | the hole alone, for a pixel 2.4 tall: the display's lettering is six rows of mud there, and the window says the name itself | 2,033 of 2,304 |
+
+  `tools/ffshart.py` makes all three from `art/eh-vga.png`, deterministic,
+  nothing fetched; `--png DIR` writes previews to look at. Dithered, the VGA
+  one packs to 11KB and reads no better. A whole table shrunk to this size
+  is mud on every card and was not taken.
+- **An EGA** (a colour desktop under 400 lines) shows the VGA picture with
+  every fourth row left out, thinned in place when the picture arrives.
+  **Not seen on an EGA.** The thinning itself was run on the VGA by setting
+  its flag by hand: 144 x 156, the picture whole.
+- **A picture the planes cannot take** (`OSAPI_GFX_BLITP` refused: a VESA
+  desktop, a window across two displays) is a black box. Stubbed.
+- **The selected table** is the file a launch reads: `ff_fname` is written
+  from the selection, and the settings keep its name for the next opening.
+
+### 55.3 The face
+
+One window, 608 pixels of content on every desktop, three layouts by the
+content's rows (picked at every verb from `OSAPI_WM_GEOM`):
+
+| layout | desktop | content rows | picture | a logo dot | a read-out dot |
+|---|---|---|---|---|---|
+| tall | 480 lines | 272 | 144 x 208 | 6 x 6, 5 x 5 lit, corners cut | 4 x 4, 3 x 3 lit |
+| mid | 350, the Hercules's 348 | 198 | 160 x 152 (an EGA: 144 x 156) | 6 x 4, 5 x 3 lit | 4 x 3, 3 x 2 lit |
+| short | 200 | 134 | 192 x 96 | 6 x 2, both rows lit | 4 x 2, both lit |
+
+It is drawn as FIELDS (SPEC.md 119.6's way). Each of these is ONE drawing
+call, composed first where it is composed at all:
+
+- the **marquee**: FLOPPY FLIPPER in the display's font between two rows of
+  bulbs, set into a band and put down by `OSAPI_GFX_BLIT1` under a pen
+  (yellow on black; a one-bit desktop lights the set bits);
+- the **picture**: `OSAPI_GFX_BLITP` with the clip walked (SPEC.md 5.4.3.6),
+  or `OSAPI_GFX_BLIT1` on a one-bit desktop;
+- a **list row**: one opaque `OSAPI_FONT_RUN`, white on black when selected,
+  and one fill for the two rows of head room above it;
+- the **read-out**: the table's name over `BEST` and its score - or `LAST`
+  and the score of the game just played - in the 5 x 7 font
+  (`tools/ffdmd.py`'s drawing, the one the table's display uses), a band and
+  one blit, red on black;
+- the **controls** are the system's: the button with its press, drag and
+  release (it fires on the release, SPEC.md 13.5), the check box (13.15),
+  the radio group (13.17). The spine's `WC_ONCLICK`, `WC_ONDRAG` and
+  `WC_ONMOUSEUP` thunks hand the three edges to `os88ui_btnpress`,
+  `_btndrag` and `_btnup`.
+
+Nothing is filled and then drawn over, but at a change of page (the white
+ground under the marquee, then the page) and where the About card comes
+down. One table is not an empty list: its row, and two lines saying the
+others come on disks of their own.
+
+**The one-bit faces are designed, not drained**: the CGA's picture is a
+different cut, its dots are two rows and both lit (one lit row in two was a
+logo of dashes), its list has no caption, and its options leave the game's
+keys out for want of 20 rows.
+
+### 55.4 The options
+
+| control | setting | where it goes |
+|---|---|---|
+| Sound: AdLib if fitted / PC speaker / No sound | `FFY_SND` | `[fs_mode]` (section 14) |
+| Music | `FFY_MUS` | `[ff_nomus]` |
+| The dot display: the table's choice / every line / every other line / (Hercules) one line in three | `FFY_DLINE` | `FFV_DCLIP` 0FEh, the L key's own verb, called after `FFV_SHOW` as many times as it takes from the table's `FFP_DMODE` |
+| Ball every refresh | `FFS_RATE2` in `FFY_SET` | the link's `FFL_SET`. Off is "the speed test decides" (section 17): the engine ORs the bit in on a fast machine, so half refresh cannot be forced there from outside it |
+| Fine scroll | `FFS_FINE` in `FFY_SET` | `FFL_SET`. **Greyed on a VGA**, whose scroll row is a line |
+| Balls a game, Difficulty, Tilt sensitivity, Camera, Flipper keys | - | **greyed**: the plan lists them (its section 15) and this engine has no such setting. Named, with no value invented for them |
+
+The device and the music as the game's N and U keys left them are read back
+when a game ends. The ball rate and the fine scroll as its 1, 2 and S keys
+left them are not: they are the engine's own byte.
+
+**The settings file** is `SYSTEM\APPDATA\FLIPPER.CFG` on the package's own
+volume (SPEC.md 19.9, `apps/os88data.inc`), 272 bytes: the four settings,
+the table last selected, and eight records of a table's file name, its
+size, its best score and its name. Written when the options are done with a
+change, at Play when one stands, and after a game that changed the best
+score or the device. No folder, or a disk that will not be written: the
+settings stay in memory and nothing is said. `make flipperdisk` makes the
+folder on all four disks.
+
+### 55.5 Play, and the score coming back
+
+Play (Enter, or the button's release): the settings go where the game reads
+them, the shell part is dropped, and `ff_launch` runs as it did. "Loading
+the table..." and its bar (section 20) are on the window's status line.
+When the bracket ends the spine reads the engine's score (`ffs_score`) and
+the sitting's best (`ffe_hi`, set at a game's end) - **at offsets taken off
+the engine's map at build time** (`build/fflink.inc`, by
+`tools/ffshart.py --link`), which is a stand-in: their place is the
+engine's header, beside `FFE_HEADP`. The table's record takes the best if
+it is beaten; the shell part is fetched again, the picture read again, and
+the face drawn with `LAST` and `BEST`. While that read is under way the
+window says "Back from the table...".
+
+A launch that fails says its sentence on the status line and as a toast, as
+before. Play is greyed, with the reason on the status line, when there is
+no table or no display here can run the game.
+
+### 55.6 Keys
+
+| where | key | does |
+|---|---|---|
+| the tables | Enter | plays |
+| | Up, Down | the table |
+| | O | the options |
+| the options | S, M, D, B, F | the sound's device, the music, the display's lines, the ball every refresh, the fine scroll |
+| | Enter, Esc | done |
+| the About card | any key, any press | takes it down |
+
+### 55.7 Measured (2026-12-22)
+
+MartyPC; the CGA machine, cycle by cycle, a 360KB floppy; drawing calls
+counted at the kernel's cells, the package's alone.
+
+| | drawing calls | first call to last | disk reads |
+|---|---|---|---|
+| the first paint, one table or three | 23 (3 blits, 6 runs, 13 fills, 1 frame) | 149 ms | - |
+| a selection | 6 (2 blits, 2 runs, 2 fills) | the rows and the read-out in the first frames, the picture when its reads end: 0.5 to 0.85 s | 2: the file's head, the picture |
+| the options page | 63 | 162 ms; 12 displayed frames from the key, 2,855 pixels at most written twice (the ground, then the page) | 0 |
+| a check box | 2 | 1 frame, nothing twice | 0 |
+| a radio group's pick, by its key | 6 | 2 frames | 0 |
+| back to the tables, a setting changed | 23 | 181 ms | 2, and 1 write (a sector: the rewrite in place) |
+
+On the VGA machine the first paint is 18 calls (2 band blits, the picture's
+one, 7 runs, 5 fills, 3 frames).
+
+**Opening the window** (double-click to the face drawn; `ui.open`, three
+times running on a fresh boot):
+
+| | reads / sectors | guest seconds |
+|---|---|---|
+| before the shell: the old window | 4 / 45, then 1 / 18 | 8.9, then 7.0 |
+| one table, never opened: its name read, the settings written | 9 / 76, 4 writes | 13.0 |
+| one table, the second opening of a sitting | 8 / 61 | 11.6 |
+| one table, after that | 5 / 48 | 9.0 |
+| three tables, never opened | 11 / 89, 4 writes | 12.4 |
+| three tables, after that | 5 / 43 | 9.3 |
+
+The five reads of a settled opening are the package's own, the shell part,
+the settings, the selected table's head and its picture: **two seconds on
+top of seven**. Five tables never seen are four more reads once, by the
+count above (not run). What would take a read off: the picture's directory
+entry kept in the table's record, so that a table already seen costs the
+picture's read alone - at an opening and at every selection. Not done.
+
+**Coming back from a game**: 2.3 s from Esc to the shell part here, 3.3 s
+to the face drawn (the part, the head, the picture: three reads); 2.8 and
+4.4 on the Hercules.
+
+**A launch** (Enter to the first frame, the CGA, twice running): 13.9 s and
+13.5 s with 24 and 23 reads, where the package before the shell took 12.6 s
+and 11.7 s with 18 and 15 - **the same sectors in more reads**. The launch
+writes nothing and reads nothing more; its claims lie about 13KB higher than
+they did (the shell's claim was made and given back first, and the spine is
+1.7KB bigger), and the clips' claim, 28A00h to 2F600h before, is 2BE00h to
+32A00h now: across a 64KB page, which a transfer may not straddle (SPEC.md
+2.1.1), so its read is cut. Read off the claims' addresses, not proved
+further, and not the shell's to mend: where a launch's claims fall against
+the pages is the launch's, and was luck before.
+
+| | before | now |
+|---|---|---|
+| the spine: image / bss | 10,044 / 829 | 11,406 / 1,200 |
+| the shell part: in memory while the window is / in the file | - | 27,922 (code and data 6,406, the band 4,108, the buffer 17,408) / 4,669 |
+| `FLIPPER.O88` | 38,987 bytes | 44,765 |
+| `EVENTHZN.FFT` | 284,497 | 296,945 (the three pictures: 11,670 stored, a cluster's start each) |
+| the 360KB game disk, of 354 clusters | 318 | 337 (the table 13, the package 6, there being a `SYSTEM\APPDATA` now) |
+
+During play the shell costs the spine's growth and nothing else:
+1,733 bytes (1,362 of image, 371 of bss). About 900 of them - the tables found, the settings, the
+picture's read - could go into the shell part if a part may make file calls
+(PiXEL's do, SPEC.md 106.5); section 5.1 says the spine makes them, and
+that is kept.
+
+### 55.8 Not done
+
+- **Not seen on an EGA**, nor in 86Box at all. kern_mega: by reading only -
+  the part is entered through its code selector and stores through DS, as
+  the engine is.
+- **The best score is the disk's**: a table's record is in the settings
+  file of the volume the package is on. A table played from another disk
+  has another record there.
+- **The list is read when the window opens.** A disk swapped under it is
+  not looked at again until the package is opened again.
+- **More than five tables** scroll the list by the selection; there is no
+  scroll bar. More than eight are not listed.
+- The picture's fallback where the planes are refused (55.2), and the
+  engine's two words named in its header (55.5).
+- No attract picture and no Help pages: the plan's, for other rounds.

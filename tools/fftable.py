@@ -1533,6 +1533,12 @@ def build():
     big.append((A["FFC_ART"], K["herc"], 0, 0, split, pic + clips_h))
     big.append((A["FFC_ART"], K["herc"], 1, split, 936 - split, pack_rows(rows[split:], 1)))
 
+    # SHELL: the desktop window's pictures, one a desktop, the file's LAST
+    # chunks - no launch reads them (FLIPPER-SPEC 55; tools/ffshart.py)
+    import ffshart
+    for c, (w, h, data) in ffshart.shots().items():
+        big.append((A["FFC_SHOT"], K[c], 0, w, h, data))
+
     inline.append((A["FFC_SCENES"], A["FFK_ALL"], 0, 0, 0, text_chunk()))
     inline.append((A["FFC_MUSIC"], A["FFK_ALL"], 0, 0, 0, mus))
     inline.append((A["FFC_SFX"], A["FFK_ALL"], 0, 0, 0, sfx))
@@ -1574,7 +1580,8 @@ def build():
 
 
 NAMES = {1: "DESC", 2: "PAL", 3: "ART", 4: "BALL", 5: "POLE", 6: "PATH",
-         16: "COLL", 17: "PROPS", 19: "SCENES", 20: "MUSIC", 22: "KONST", 23: "TRIG", 24: "FLIP", 25: "SFX"}
+         16: "COLL", 17: "PROPS", 19: "SCENES", 20: "MUSIC", 22: "KONST", 23: "TRIG", 24: "FLIP", 25: "SFX",
+         26: "SHOT"}                              # SHELL
 CARDN = {0: "vga", 1: "cga", 2: "herc", 255: "all"}
 
 
@@ -1592,7 +1599,7 @@ def main():
         for cid, card, seq, plen, ulen, how in report:
             print("  %-5s %-4s #%d  %6d stored  %6d unpacked  %s"
                   % (NAMES.get(cid, cid), CARDN[card], seq, plen, ulen, how))
-            if how != "inline":
+            if how != "inline" and cid != A["FFC_SHOT"]:     # SHELL: the window's, not a launch's
                 tot[card] = tot.get(card, 0) + plen
         for card, n in sorted(tot.items()):
             if card != 255:

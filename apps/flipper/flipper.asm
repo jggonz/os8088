@@ -55,8 +55,7 @@
 %include "ffabi.inc"
 %include "drivers/sound/sndpkg.inc" ; SOUND.DRV's FM door (ffsnd.inc)
 
-FF_CW       equ 300             ; the window's content
-FF_CH       equ 96
+; SHELL: the window's content is the shell's to size (ffshell.inc ff_shopen)
 FF_PENG     equ 0               ; the parts' rows (the table below)
 FF_PVIDEO   equ 1               ; ...+ FFK_*
 FF_PLOAD    equ 4
@@ -110,6 +109,8 @@ ff_entry:
     jc .abi
     mov al, OP_CARVE            ; the carve may move: ff_partsmv
     call op_movable
+    call ff_shopen              ; SHELL: the window's part, the tables, the
+    jc .out                     ; settings, the window's size (ffshell.inc)
     mov si, ff_tpl
     call OSAPI_WM_CREATE
     jc .out
@@ -242,107 +243,11 @@ ff_bind:
     ret
 
 ; --- the window -----------------------------------------------------------------
-; ff_paint - W_PAINT: the title, the keys, and the last launch's answer
-ff_paint:
-    push si
-    mov bx, si
-    call OSAPI_WM_CONTENT
-    mov [ff_wx], ax
-    mov [ff_wy], dx
-    mov si, ff_lines
-    mov dx, 6
-.l:
-    lodsw
-    or ax, ax
-    jz .err
-    call .line
-    jmp short .l
-.err:
-    push dx                     ; (the answer's line: the fill below takes DX,
-    mov al, CWHITE              ; and the sentence was then drawn far below the
-    call OSAPI_SET_COLOR        ; window - no launch's answer had been seen in
-    mov ax, [ff_wx]             ; it since the bar came, FLIPPER-SPEC 31)
-    add ax, FF_BARX             ; the load's bar, gone (FLIPPER-SPEC 20)
-    mov cx, ax
-    add cx, FF_BARW - 1
-    mov bx, [ff_wy]
-    add bx, FF_BARY
-    mov dx, bx
-    add dx, FF_BARH - 1
-    call OSAPI_GFX_FILL
-    pop dx
-    mov bl, [ff_err]            ; the answer, or a blank line over the last
-    xor bh, bh
-    shl bx, 1
-    mov ax, [ff_errs + bx]
-    call .line
-    cmp byte [ff_abon], 0
-    je .r
-    mov bx, [ff_win]
-    mov si, ff_ablines
-    call os88ui_about_d
-.r:
-    pop si
-    ret
-.line:                          ; AX = a string, DX = its y in the content
-    push si
-    push dx
-    mov si, ax
-    mov cx, [ff_wx]
-    add cx, 6
-    add dx, [ff_wy]
-    mov ax, (CWHITE << 8) | CBLACK
-    call OSAPI_FONT_RUN
-    pop dx
-    add dx, 10
-    pop si
-    ret
-
-; ff_about - WC_ABOUT (SPEC.md 11.104)
-ff_about:
-    mov byte [ff_abon], 1
-    mov bx, [ff_win]
-    mov si, ff_ablines
-    call os88ui_about
-    ret
-
-; ff_onkey - W_ONKEY: Enter plays; any key takes the About card down
-ff_onkey:
-    push si
-    push es
-    cmp byte [ff_abon], 0
-    je .key
-    mov byte [ff_abon], 0       ; the card comes down: its ground first, the
-    mov bx, [ff_win]            ; one place a pixel here is written twice
-    call OSAPI_WM_CLIP_SET
-    jc .r
-    mov bx, [ff_win]
-    call OSAPI_WM_CONTENT
-    mov bx, dx
-    mov cx, ax
-    add cx, FF_CW - 1
-    add dx, FF_CH - 1
-    push ax
-    mov al, CWHITE
-    call OSAPI_SET_COLOR
-    pop ax
-    call OSAPI_GFX_FILL
-    jmp short .draw
-.key:
-    cmp al, 13
-    jne .r
-    call ff_launch
-.paint:
-    mov bx, [ff_win]
-    call OSAPI_WM_CLIP_SET
-    jc .r
-.draw:
-    mov si, [ff_win]
-    call ff_paint
-.r:
-    pop es
-    pop si
-    ret
+; SHELL: the window is the shell's (FLIPPER-SPEC 55). Its callbacks - ff_paint,
+; ff_onkey, ff_onclick, ff_ondrag, ff_onup, ff_about - are thunks into the
+; shell part, and what the spine does for it (the tables, the settings, the
+; play) is in ffshell.inc
+%include "ffshell.inc"
 
 ; -----------------------------------------------------------------------------
 ; ff_launch - the display, the loads a refusal can be said for, the bracket,
@@ -1038,10 +943,8 @@ ff_read:
 ; none.) On the VGA the picture's bands arrive inside the bracket, where the
 ; table itself is the bar (FFV_PEEK).
 ; -----------------------------------------------------------------------------
-FF_BARX     equ 6
-FF_BARY     equ 80
-FF_BARW     equ FF_CW - 12
-FF_BARH     equ 6
+FF_BARH     equ 6               ; SHELL: the bar is on the window's status line
+                                ; ([ff_barx], [ff_bary], [ff_barw]: ff_shload)
 ff_pstart:
     xor ax, ax
     mov [ff_ptot], ax
@@ -1055,9 +958,7 @@ ff_pstart:
     call OSAPI_WM_CONTENT
     mov [ff_wx], ax
     mov [ff_wy], dx
-    mov ax, ff_ldmsg
-    mov dx, 66
-    call ff_paint.line
+    call ff_shload              ; SHELL: the message and the bar's ground
 .r:
     ret
 
@@ -1132,7 +1033,7 @@ ff_prog:
     jbe .in
     mov ax, cx
 .in:
-    mov dx, FF_BARW
+    mov dx, [ff_barw]           ; SHELL
     mul dx
     div cx                      ; AX = the bar's pixels by now
     cmp ax, [ff_px]
@@ -1147,11 +1048,12 @@ ff_prog:
     push cx
     mov ax, [ff_px]
     add ax, [ff_wx]
-    add ax, FF_BARX
+    add ax, [ff_barx]           ; SHELL (these four)
     add cx, [ff_wx]
-    add cx, FF_BARX - 1
+    add cx, [ff_barx]
+    dec cx
     mov bx, [ff_wy]
-    add bx, FF_BARY
+    add bx, [ff_bary]
     mov dx, bx
     add dx, FF_BARH - 1
     call OSAPI_GFX_FILL
@@ -1228,6 +1130,7 @@ ff_main:
     mov di, ff_link
     FF_ECALL FFE_INIT           ; AX = the first top line
     FF_VCALL FFV_SHOW
+    call ff_shdline             ; SHELL: the display's lines, as the options say
     call ff_sndopen
 ..@ff_t_loaded:
 .frame:
@@ -1562,33 +1465,24 @@ ff_vgaart:
     ret
 
 ; --- data -----------------------------------------------------------------------
-ff_fname:   db 'EVENTHZN.FFT', 0
-ff_ldmsg:   db 'Loading the table...                ', 0
+ff_fname:   db 'EVENTHZN.FFT', 0 ; SHELL: the selected table's (ff_shfname)
+ff_ldmsg:   db 'Loading the table...', 0 ; SHELL: on the status line
 ff_ptot:    dw 0                ; the bar: clusters to read, read, its pixels
 ff_pdone:   dw 0
 ff_px:      dw 0
 ff_pon:     db 0, 0
-ff_tpl:
-    dw 150, 80, FF_CW + 2, FF_CH + TITLE_H + 2
+ff_tpl:                         ; SHELL: placed and sized by ff_shopen
+    dw 16, 24, FFSH_CW + 2, FFSH_HT + TITLE_H + 2
     dw ff_ttl, ff_cls
-    OS88_CLASS ff_cls, 0, PAINT, ff_paint, ONKEY, ff_onkey, ABOUT, ff_about
+    OS88_CLASS ff_cls, 0, PAINT, ff_paint, ONKEY, ff_onkey, ONCLICK, ff_onclick, \
+               ABOUT, ff_about, ONMOUSEUP, ff_onup, ONDRAG, ff_ondrag
 ff_ttl:     db 'Floppy Flipper', 0
-ff_lines:   dw ff_l1, ff_l2, ff_l3, ff_l4, ff_l5, ff_l6, 0
-ff_l1:      db 'FLOPPY FLIPPER - Event Horizon', 0
-ff_l2:      db 'Enter plays.  Esc or F comes back.', 0
-ff_l3:      db 'Shift keys (Z, /): the flippers', 0
-ff_l4:      db 'Space: plunger   arrows: nudge', 0
-ff_l5:      db '1 2 ball rate  S scroll  R new game', 0
-ff_l6:      db 'N sound  U music  L display  P pause', 0
-ff_ablines: dw ff_ttl, ff_ab1, ff_ab2, 0
-ff_ab1:     db 'Pinball for os8088', 0
-ff_ab2:     db 'Table: Event Horizon', 0
 ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7
 ff_e0:      db '                                    ', 0
 ff_e1:      db 'No display here can run it.         ', 0
 ff_e2:      db 'An MCGA cannot scroll the table.    ', 0
 ff_e3:      db 'A part of the game would not load.  ', 0
-ff_e4:      db 'EVENTHZN.FFT is missing or damaged. ', 0
+ff_e4:      db 'The table file is damaged.          ', 0 ; SHELL
 ff_e5:      db 'Needs 000K of free memory: has 000K.', 0
 ff_needkb:  dw FF_NEEDKB_VGA, FF_NEEDKB_CGA, FF_NEEDKB_HERC
 %if FFK_VGA != 0 || FFK_CGA != 1 || FFK_HERC != 2
@@ -1600,23 +1494,27 @@ ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t
     TOASTSTR ff_t_small, 'Needs the full kernel'
     TOASTSTR ff_t_disp, 'No display can run this'
     TOASTSTR ff_t_mcga, 'MCGA cannot scroll it'
-    TOASTSTR ff_t_table, 'EVENTHZN.FFT not usable'
+    TOASTSTR ff_t_table, 'Table file not usable'   ; SHELL
     TOASTSTR ff_t_mem, 'Not enough memory'
     TOASTSTR ff_t_mode, 'The mode was refused'
     TOASTSTR ff_t_abi, 'A module does not match'
 
-    OS88_PARTS_BEGIN 5
+    OS88_PARTS_BEGIN 6
       OS88_PART OP_SEG, OP_COMP | OP_ZFILL  ; 0 build/flipper/ffeng.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 1 ffvga.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 2 ffcga.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 3 ffherc.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 4 ffload.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 5 ffshell.bin (SHELL)
     OS88_PARTS_END
 
-%define OS88UI_ABOUT
-%define OS88UI_NOBTN
-%include "os88ui.inc"
+; SHELL: os88ui.inc is the shell part's now (the About card went with it)
 %include "os88fsxw.inc"         ; fsxw_pick (SPEC.md 53.1.2.1)
+%include "os88data.inc"         ; SHELL: od_read, od_write (SPEC.md 19.9.1)
+%include "fflink.inc"           ; SHELL: the engine's score words (build/)
+%if FS_M_AUTO != 0 || FS_M_SPK != 1 || FS_M_OFF != 3
+ %error "SHELL: ffshell.asm's ffw_sndmap is ffsnd.inc's FS_M_*"
+%endif
 
 ; --- bss: the parts standard's first, then ours ---------------------------------
 %assign FF_NBSS OP_BSS
@@ -1656,7 +1554,6 @@ FFVAR ff_lfetched, 1            ; ...the load module is (adjacent)
 FFVAR ff_fsdisp, 1
 FFVAR ff_err, 1
 FFVAR ff_set, 1
-FFVAR ff_abon, 1
 FFVAR ff_brow, 1
 FFVAR ff_two, 1
 FFVAR ff_nomus, 1               ; the music is off (U)
@@ -1664,6 +1561,15 @@ FFVAR ff_cutin, 1               ; the music is cut away from the main song
 FFVAR ff_play, 1                ; the table's song, its number...
 FFVAR ff_muscur, 1              ; ...and the song last asked for (ff_music)
 FFVAR ff_songs, 2 * FFU_MAXSONG ; a segment over each song (0: left out)
+FFVAR ff_wds, 2                 ; SHELL: the shell part's data segment...
+FFVAR ff_wbuf, 2                ; ...its buffer, in it...
+FFVAR ff_wv, 4 * FFSH_NVERB     ; ...and its verbs' far vectors
+FFVAR ff_barx, 2                ; SHELL: the load's bar, in the content
+FFVAR ff_bary, 2
+FFVAR ff_barw, 2
+FFVAR ff_stem, 8                ; SHELL: a table's file stem
+FFVAR ff_fnd, OSAPI_FIND_SZ     ; SHELL: a directory entry found
+FFVAR ff_sh, FFSB_SIZE          ; SHELL: the shell's block (ffabi.inc FFSB_*)
 FFVAR ff_bank, 2                ; the sound's bank and the table's song: a
 FFVAR ff_song, 2                ; segment over each (ff_sndsegs)
 %define FSVAR FFVAR
