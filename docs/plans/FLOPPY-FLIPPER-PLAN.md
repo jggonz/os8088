@@ -1862,6 +1862,34 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
    half rate kept as an option throughout: the owner is wary of a real
    machine's speed once the wheel and its animations exist (section 6.3).
 
+3. **CGA at 192 lines - REMIND THE OWNER BEFORE SHIP.** Section 5.1 kept
+   all 200 lines at the owner's request, with two more rows written after
+   sync. The DEAD ZONE camera wants 16 lines an image going up and that
+   mechanism gives 8, so milestone 6.2.11 went to 192 without asking. The
+   owner (2026-12-22): "I'll need to test it. My testing has been VGA
+   focused... remind me before we ship." It is undecided until they have
+   played it on CGA.
+
+**The owner's fifth play test (2026-12-22, VGA in 86Box)**, with the DEAD
+ZONE camera - "We are getting decently close to a playable game!":
+
+- "Plunge for the blinking lane" cannot be followed, the lanes being off
+  screen at the plunger: the lower display is to show "PLUNGE FOR" and three
+  lanes, one of them lit.
+- The plunger is too strong: about half a pull already sends the ball round
+  to the left orbit. And it should animate in about five steps, further
+  back and smoother, the cap moving through the spring's poses.
+- The palette animation stops for a third to half a second at times,
+  usually at the top of the table among the bumpers. With the sound it is
+  the most noticeable thing to stop, because the whole table freezes.
+- The upper display overlaps the purple ramp. Move it 16 pixels left to sit
+  between the two purple lanes, with the art changed to suit (the owner
+  sent a mock-up); if it cannot move, its border goes under the ramp.
+- The ramp's entrance again: its rails stand over the right orbit lane,
+  not joined to the purple ramp's rails.
+- To be researched, not built: the simplest possible occlusion, so that a
+  ball under the purple rail is drawn under it. Can it be afforded at all?
+
 **Hercules height** is taken as about 312 of the 348 lines, so circles stay
 round (section 4). The owner was told and may still overturn it; the art
 already assumes it.
