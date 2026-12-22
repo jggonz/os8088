@@ -41,6 +41,7 @@
 ;           until a song is asked for)
 ;   F       the frame: 35 -> 30 -> 25 a second -> 70 (fs_frame at every
 ;           refresh of the VGA)
+;   P       pause / resume (fs_pause, fs_resume)
 ;   + -     the music's volume            Esc leaves
 ; =============================================================================
 
@@ -61,6 +62,8 @@ FP4_OP_STING equ 3              ; a = the song: fs_sting
 FP4_OP_SFX  equ 4               ; a = the effect, b = its strength: fs_sfx
 FP4_OP_VOL  equ 5               ; a = the volume: fs_vol
 FP4_OP_SFXP equ 6               ; a = the effect, b = a priority: fs_sfx
+FP4_OP_PAUSE equ 7              ; fs_pause
+FP4_OP_RESUME equ 8             ; fs_resume
 
 ; -----------------------------------------------------------------------------
 fp4_entry:
@@ -237,6 +240,10 @@ fp4_scr:
     je .vol
     cmp cl, FP4_OP_BACK
     je .back
+    cmp cl, FP4_OP_PAUSE
+    je .pause
+    cmp cl, FP4_OP_RESUME
+    je .resume
     call fp4_seg                ; DX = the song's segment
     cmp cl, FP4_OP_CUT
     je .cut
@@ -258,6 +265,12 @@ fp4_scr:
 .vol:
     call fs_vol
     jmp short .next
+.pause:
+    call fs_pause
+    jmp short .next
+.resume:
+    call fs_resume
+    jmp short .next
 .sfx:
     mov dl, ch
     xor dh, dh
@@ -269,7 +282,7 @@ fp4_scr:
     call fs_sfx                 ; (AH = b: the priority)
 .next:
     pop si
-    jmp short .e
+    jmp .e
 .end:
     mov byte [fp4_srun], 0
 .out:
@@ -315,7 +328,15 @@ fp4_key:
     je .sing
     cmp al, 'a'
     je .attr
+    cmp al, 'p'
+    je .pause
     ret
+.pause:                         ; pause, or on again
+    cmp byte [fs_paus], 0
+    jne .pres
+    jmp fs_pause
+.pres:
+    jmp fs_resume
 .sting:
     mov ax, si
     sub ax, fp4_stkeys
@@ -484,7 +505,7 @@ fp4_l1:     db 'Enter, then a song. Esc ends.', 0
 fp4_l2:     db '1-9 song (3 Gravity Well, 5-9 modes)  0 stop', 0
 fp4_l3:     db 'C cut to a mode  B back  G singularity', 0
 fp4_l4:     db 'QWERTY stings  A attract  X Z effects', 0
-fp4_l5:     db 'S AdLib/speaker  F frames  + - volume', 0
+fp4_l5:     db 'S AdLib/speaker  F frames  P pause  + -', 0
 
 ; --- the parts, a paragraph-aligned blob each -------------------------------------
     align 16, db 0

@@ -168,7 +168,7 @@ class Rig:
 # ---------------------------------------------------------------------------
 # SCRIPTS: calls made to the frame, on the guest and on the model alike
 # ---------------------------------------------------------------------------
-OPS = {"song": 0, "cut": 1, "back": 2, "sting": 3, "fx": 4, "vol": 5, "fxp": 6}
+OPS = {"song": 0, "cut": 1, "back": 2, "sting": 3, "fx": 4, "vol": 5, "fxp": 6, "pause": 7, "resume": 8}
 SMAX = 700
 
 
@@ -198,6 +198,8 @@ def model_ops(sc, parts):
             o = ("fx", a, b, 0)
         elif op == "fxp":
             o = ("fx", a, 0, b)
+        elif op in ("pause", "resume"):
+            o = (op,)
         else:
             o = ("vol", a)
         ev.setdefault(f, []).append(o)
@@ -234,8 +236,10 @@ def script_model(snd, parts, arm, fps, sc, frames):
     ev = model_ops(sc, parts)
     for n in range(frames):
         for o in ev.get(n, []):
-            F.apply_op(q, o)
+            F.apply_op(q, o, chip)
         q.frame(F.FPS_PERIOD[fps])
+        if q.paused:                    # (a paused fs_frame sends nothing)
+            continue
         if arm == "spk":
             q.spk_out()
         else:
@@ -250,8 +254,8 @@ def script_check(r, snd, parts, fps, sc, stops, name):
     arm_script(r, sc)
     bad = seen = 0
     for want in stops:
-        while True:
-            r.stop_at("fs_tp")
+        while True:                     # (fp4_done: after the frame's fs_frame, its
+            r.stop_at("fp4_done")       # count not yet moved on - a paused frame too)
             k = r.w("fp4_sfn")
             if k >= want:
                 break
@@ -349,6 +353,33 @@ def switch_script():
             (1540, "fx", 38, 0)]
 
 
+def pause_script(bank):
+    """the pause, everywhere it can land: in the middle of a song with notes
+       held; in a sting; with a cut waiting for its bar; with calls made while
+       paused (an effect: dropped; a cut at once, a sting, the volume: taken,
+       heard from the resume); over a sustained effect (the outlane's alarm:
+       it sounds on) and a struck one (the bank's ding: not struck again);
+       paused twice and resumed twice"""
+    fx = list(bank.sfx).index
+    g, d, h = song_no(F.MAIN), song_no("mdilate"), song_no("mhawking")
+    return [(0, "song", g, 0), (150, "pause", 0, 0), (165, "fx", fx("bump"), 0), (230, "resume", 0, 0),
+            (400, "sting", song_no("slock"), 0), (430, "pause", 0, 0), (500, "resume", 0, 0),
+            (700, "cut", d, F.FSC_BAR | F.FSC_HOLD), (702, "pause", 0, 0), (760, "resume", 0, 0),
+            (900, "pause", 0, 0), (910, "cut", h, 0), (920, "vol", 12, 0), (925, "sting", song_no("send"), 0),
+            (960, "resume", 0, 0),
+            (1150, "fx", fx("outlane"), 0), (1153, "pause", 0, 0), (1190, "resume", 0, 0),
+            (1250, "fx", fx("horizon"), 0), (1254, "pause", 0, 0), (1290, "resume", 0, 0),
+            (1300, "fx", fx("bump"), 0),
+            (1350, "pause", 0, 0), (1351, "pause", 0, 0), (1400, "resume", 0, 0), (1401, "resume", 0, 0),
+            (1450, "back", 0, F.FSC_BAR)]
+
+
+PAUSE_STOPS = (140, 150, 151, 166, 200, 229, 230, 231, 232, 240, 260, 401, 429, 430, 431, 470, 500, 501, 503,
+               520, 560, 701, 702, 703, 740, 760, 761, 765, 800, 860, 900, 911, 921, 926, 959, 960, 961, 965,
+               1000, 1060, 1100, 1151, 1153, 1154, 1189, 1190, 1191, 1193, 1200, 1251, 1254, 1255, 1289,
+               1290, 1291, 1293, 1299, 1301, 1303, 1320, 1350, 1352, 1399, 1400, 1402, 1410, 1451, 1500, 1540)
+
+
 SWITCH_STOPS = (2, 39, 41, 60, 101, 131, 150, 170, 301, 305, 311, 330, 400, 521, 560, 600, 701, 705,
                 761, 770, 821, 831, 880, 930, 1000, 1101, 1110, 1251, 1271, 1291, 1330, 1380, 1450,
                 1501, 1505, 1521, 1541, 1560)
@@ -382,7 +413,8 @@ def guest_state(r):
     return {"nsub": r.w("fs_nsub"), "ord": r.b("fs_ord"), "row": r.b("fs_row"),
             "acc": r.w("fs_acc"), "dirty": r.b("fs_dirty"),
             "spit": r.w("fs_spit"), "shz": r.w("fs_shz"), "v": raw,
-            "fx": m.read(r.at("fs_fx"), 22), "live": r.b("fs_live"), "stg": r.b("fs_stg")}
+            "fx": m.read(r.at("fs_fx"), 22), "live": r.b("fs_live"), "stg": r.b("fs_stg"),
+            "paus": r.b("fs_paus"), "fxmute": r.b("fs_fxmute")}
 
 
 def compare(r, g, q, chip):
@@ -396,6 +428,8 @@ def compare(r, g, q, chip):
         diffs.append("order %d row %d, model %d %d" % (g["ord"], g["row"], q.ord, q.row))
     if g["stg"] != q.stg:
         diffs.append("a sting playing %d, model %d" % (g["stg"], q.stg))
+    if g["paus"] != (1 if q.paused else 0) or g["fxmute"] != q.fxmute:
+        diffs.append("paused %d effect muted %d, model %d %d" % (g["paus"], g["fxmute"], q.paused, q.fxmute))
     if g["acc"] != q.acc:
         diffs.append("acc %d, model %d" % (g["acc"], q.acc))
     for vi in range(6):
@@ -625,7 +659,14 @@ def jobs(bank, parts):
     out.append(("stings", stings_script(), (len(STINGS) - 1) * STING_GAP / 35.0 + 5.4, "song"))
     out.append(("soundcheck", soundcheck_script(bank), len(bank.sfx) * FX_SLOT / 35.0 + 0.3, "fx"))
     out.append(("demo", play_script(bank), 45.0, "song"))
+    # Gravity Well paused for four seconds in its eleventh bar, an effect asked for meanwhile
+    out.append(("pause", [(0, "song", song_no(F.MAIN), 0), (PAUSE_AT, "pause", 0, 0),
+                          (PAUSE_AT + 30, "fx", list(bank.sfx).index("bump"), 0),
+                          (RESUME_AT, "resume", 0, 0)], 20.0, "song"))
     return out
+
+
+PAUSE_AT, RESUME_AT = 300, 440
 
 
 def capture_scripts(arm, sym, fps, todo):
@@ -851,6 +892,26 @@ def report_scripts(arms, todo, parts, snd, bank):
                 line += "; %d of %d triggers sound within 120 ms (silent: %s)" % (
                     heard, 2 * len(fxn), " ".join(silent) or "none")
                 extra = {"heard": heard, "triggers": 2 * len(fxn), "silent": silent}
+            if name == "pause":         # silence while paused, and how soon
+                ta, tb = off + PAUSE_AT * per, off + RESUME_AT * per
+                ref = float(np.sqrt(np.mean((x[int((ta - 2) * rate):int(ta * rate)]
+                                             - np.mean(x[int((ta - 2) * rate):int(ta * rate)])) ** 2)))
+                rms = lambda a, b: float(np.sqrt(np.mean((x[int(a * rate):int(b * rate)]
+                                                          - np.mean(x[int(a * rate):int(b * rate)])) ** 2)))
+                quiet_in = None
+                for k in range(0, 100):         # 10 ms blocks after the pause
+                    if rms(ta + 0.01 * k, ta + 0.01 * (k + 1)) < 0.01 * ref:
+                        quiet_in = 10 * k
+                        break
+                after = [q for q in m if q[0] >= RESUME_AT * per]
+                after_ok = [q for q in after if abs(q[3]) <= 5.0]
+                during = [q for q in m if PAUSE_AT * per <= q[0] < RESUME_AT * per]
+                line += ("; PAUSED %.1f s: under 1%% of the music's level from %s ms after fs_pause; the "
+                         "pause's last 3 s at %.4f of it; after fs_resume %d of %d notes on pitch "
+                         "(the model sounds %d notes while paused)"
+                         % (tb - ta, quiet_in, rms(tb - 3.0, tb - 0.02) / ref, len(after_ok), len(after), len(during)))
+                extra = {"quiet_ms": quiet_in, "paused_level": rms(tb - 3.0, tb - 0.02) / ref,
+                         "after": [len(after_ok), len(after)]}
             print(line)
             y = x[int((off - 0.15) * rate):int((off + secs) * rate)].astype(np.float64)
             pk = float(np.abs(y - (0.5 if arm == "spk" else 0.0)).max())
@@ -909,8 +970,10 @@ def main():
     todo = [j for j in jobs(bank, parts) if not args.only or j[0] in args.only.split(",")]
     for arm in (["fm", "spk"] if args.arm == "both" else [args.arm]):
         print("==== %s (%s) ====" % (ARMNAME[arm], MACHINE[arm]))
-        if "switch" in do or "fxcost" in do:
+        if "switch" in do or "fxcost" in do or "pause" in do:
             with Rig(arm, sym) as r:
+                if "pause" in do:
+                    script_check(r, snd, parts, args.fps, pause_script(bank), PAUSE_STOPS, "pause")
                 if "switch" in do:
                     script_check(r, snd, parts, args.fps, switch_script(), SWITCH_STOPS, "switch")
                     demo = play_script(bank)

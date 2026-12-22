@@ -942,6 +942,8 @@ class Seq:
         self.cseg, self.cord = None, 0
         self.hseg, self.hord = None, 0
         self.pend = None         # (song, order row, flags)
+        self.paused = False      # fs_paus: fs_pause .. fs_resume
+        self.fxmute = 0          # fs_fxmute: a struck effect a pause interrupted
         if song is not None:
             self.restart()
 
@@ -1226,7 +1228,7 @@ class Seq:
         """fs_sfx: effect N into the slot, at its own priority or `prio`: it
            plays when the slot is idle or holds nothing ABOVE it"""
         n = self.p[u16(self.p, 12) + 2 * n + (1 if self.spk else 0)]   # the arm's record
-        if n == 0xFF:                       # (none on this arm)
+        if self.paused or n == 0xFF:        # (paused: dropped; or none on this arm)
             return False
         rec = u16(self.p, u16(self.p, 10) + 2 * n)
         p0, sens = self.p[rec + 1], self.p[rec + 2]
@@ -1237,6 +1239,7 @@ class Seq:
             return False
         tr = 0 if sens >= 16 else min(7, strength >> sens)
         self.fxseq = (self.fxseq + 1) & 0xFFFF
+        self.fxmute = 0
         f.ptr, f.left = rec + 3, 0
         f.prio, f.inst, f.trans, f.boost = p0, self.p[rec], tr, tr >> 1
         f.seq = self.fxseq
@@ -1291,6 +1294,8 @@ class Seq:
         """fs_frame's clock: `pit` PIT counts have passed; the sub-ticks in
            them are stepped (at most MAXT, the rest of a stall dropped).
            -> the sub-ticks stepped.  The arm's output is the caller's."""
+        if self.paused:                 # (nothing, and the time is not kept)
+            return 0
         self.frame_no += 1
         a, n = self.acc + pit, 0
         while a >= SUB:
@@ -1386,7 +1391,7 @@ class Chip:
         q = self.q
         if v >= NVOICE:
             src = q.fx[0]
-            on = 1 if (src.ptr != 0 and src.out != 0) else 0
+            on = 1 if (src.ptr != 0 and src.out != 0 and not q.fxmute) else 0
             pitch, irec, vol, c = src.out, q.inst_rec(src.inst), src.svol, FX_CH
         else:
             src = q.v[v]
@@ -1494,10 +1499,52 @@ def song_ticks(sp, loop_only=False):
     return sum(g[r % glen] for r in range(rows)) * (olen - loop if loop_only else olen)
 
 
-def apply_op(q, op):
+def pause(q, chip=None):
+    """fs_pause -> what it sends at once: for the speaker (0, 0), the tone
+       off; for the AdLib a batch, every key that is down keyed up"""
+    if q.paused:
+        return None
+    q.paused = True
+    if chip is None:
+        q.spk_pit = q.spk_hz = 0
+        return (0, 0)
+    batch = []
+    for c in range(8):
+        h = chip.have[c]
+        if h.b0 & 0x20:
+            h.b0 &= 0xDF
+            batch.append((0xB0 + c, h.b0))
+    return batch or None
+
+
+def resume(q, chip=None):
+    """fs_resume: a sustained voice that is on is the chip's to key again; a
+       struck one's channel is taken as keyed (nothing is written until its
+       next note); a struck effect runs out unheard"""
+    if not q.paused:
+        return
+    q.paused = False
+    if chip is None:
+        return
+    for vi, vo in enumerate(q.v):
+        if not vo.on:
+            continue
+        if q.p[vo.irec + 5] & 0x20:
+            q.dirty |= 1 << vi
+        else:
+            c = 6 if (vi == 5 and q.p[vo.irec + 15] & 0x80) else vi
+            chip.have[c].b0 |= 0x20
+    f = q.fx[0]
+    if f.ptr and not q.p[q.inst_rec(f.inst) + 5] & 0x20:
+        q.fxmute = 1
+
+
+def apply_op(q, op, chip=None):
     """one call of the module on the model: ("fx", effect, strength, prio),
        ("song", part), ("cut", part, flags), ("back", flags), ("sting", part),
-       ("vol", v).  A bare tuple (effect, strength, prio) is an effect."""
+       ("vol", v), ("pause",), ("resume",).  A bare tuple (effect, strength,
+       prio) is an effect.  -> what the call itself sends at once (fs_pause
+       alone sends anything), or None"""
     k = op[0]
     if k == "fx":
         q.trigger(*op[1:])
@@ -1511,8 +1558,13 @@ def apply_op(q, op):
         q.sting(op[1])
     elif k == "vol":
         q.set_vol(op[1])
+    elif k == "pause":
+        return pause(q, chip)
+    elif k == "resume":
+        resume(q, chip)
     else:
         q.trigger(*op)
+    return None
 
 
 def play(snd, sp, arm, secs, fps=0, events=(), cap=FMCAP, mvol=15, want_seq=False):
@@ -1531,16 +1583,19 @@ def play(snd, sp, arm, secs, fps=0, events=(), cap=FMCAP, mvol=15, want_seq=Fals
         if t > secs:
             break
         for e in ev.get(n, []):
-            apply_op(q, e)
+            now = apply_op(q, e, chip)
+            if now is not None:         # (fs_pause's own silence, at the frame's start)
+                out.append((n * period / PIT_HZ, now))
         q.frame(period)
-        if arm == "spk":
-            a = q.spk_out()
-            if a is not None:
-                out.append((t, a))
-        else:
-            b = chip.frame()
-            if b:
-                out.append((t, b))
+        if not q.paused:                # (a paused fs_frame sends nothing)
+            if arm == "spk":
+                a = q.spk_out()
+                if a is not None:
+                    out.append((t, a))
+            else:
+                b = chip.frame()
+                if b:
+                    out.append((t, b))
         n += 1
     return (out, q, chip) if want_seq else out
 

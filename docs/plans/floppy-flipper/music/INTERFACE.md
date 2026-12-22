@@ -1,6 +1,6 @@
 # The sound module's interface (for the engine)
 
-`apps/flipper/ffsnd.inc` is included by the spine. What was published with the music (`fs_open`, `fs_song`, `fs_stop`, `fs_frame`, `fs_sfx`, `fs_vol`, `fs_close`, `FS_VARS`/`FSVAR`, `[fs_mode]`, `[fs_arm]`) is unchanged. This page is what was ADDED for the modes' music, the stings and the effects, and the numbers the engine needs. `MUSIC.md` is the account of the music itself.
+`apps/flipper/ffsnd.inc` is included by the spine. What was published with the music (`fs_open`, `fs_song`, `fs_stop`, `fs_frame`, `fs_sfx`, `fs_vol`, `fs_close`, `FS_VARS`/`FSVAR`, `[fs_mode]`, `[fs_arm]`) is unchanged. This page is what was ADDED for the modes' music, the stings, the effects and the pause, and the numbers the engine needs. `MUSIC.md` is the account of the music itself.
 
 Every routine is near, wants DS = the including segment, preserves every register but the flags, and does nothing when no arm is open.
 
@@ -35,6 +35,19 @@ The recipes the samples were made with:
 ```
 
 With the effect and a sting both asked for: on the AdLib they play together (the effect has its own channel); on the speaker the effect is heard first and the sting from where the effect ends.
+
+## Pause
+
+| routine | does |
+|---|---|
+| `fs_pause` | silence, and everything frozen exactly where it is: the song's row and sub-tick, held notes, a sting, a cut waiting for its bar, the effect. Speaker: the tone is turned off in the call. AdLib: every key that is down is released, in one batch of at most 8 registers sent from the call. Calling it twice is calling it once |
+| `fs_resume` | on from where it stopped. Calling it when not paused does nothing |
+
+- **`fs_frame` while paused does nothing**, and may be called. The time is not added to the clock, so nothing is caught up afterwards: the first frame after `fs_resume` continues from the sub-tick the pause interrupted.
+- **Held notes, on resume.** The speaker sounds the tone that was sounding again (a square wave has no attack to replay). On the AdLib a SUSTAINED note - the organ lead, the bass, the outlane's alarm - is keyed again, because otherwise a long note would be a hole until the next one; a STRUCK note - drums, the chord stabs, a bumper's ding, a sweep - is NOT struck again: it already rang, and striking it at the resume would be a hit that never happened. What was left of a struck effect is not heard.
+- **Called while paused:** `fs_sfx` is dropped. `fs_song`, `fs_cut`, `fs_back`, `fs_sting` and `fs_vol` are taken and nothing is heard until `fs_resume`: an at-once cut or a sting starts from its top at the resume, a cut at the bar still waits for the bar. `fs_stop` stops the music; the resume is then silent. `fs_close` closes (and a later `fs_open` is not paused).
+- **The AdLib fades, it does not cut.** A released note ends by its own envelope: measured on Gravity Well, 10 dB down 0.2 s after `fs_pause`, 20 dB at 0.37 s, 40 dB at 0.72 s (the organ lead's release). No click, no hanging note, but not instant. The speaker is silent within the call.
+- `fs_pause` sends its batch itself, once: on the AdLib up to 8 registers (not priced by itself; a full batch measured 12,700 to 14,600 clocks in the frame runs), on the speaker one tone call. Call it outside a frame's tight part.
 
 ## Effects
 
@@ -177,7 +190,7 @@ The modes' songs are in the modes' order, so mode M (1..5) is song `FS_SONG_MDIL
 
 ## Sizes, and what changed under the engine
 
-- The module is now 3,230 bytes of code (2,736 before) and 350 bytes of `FS_VARS` (338 before). The new variables are at the END of `FS_VARS`.
+- The module is now 3,517 bytes of code (2,736 at first, 3,230 before the pause) and 352 bytes of `FS_VARS` (338, then 350). New variables are always at the END of `FS_VARS`; the last two are `fs_paus` and `fs_fxmute`.
 - `fs_sfx`'s AL was documented as "an effect (`FSX_*`)" and still is; the numbers are generated, so use the names.
 - The bank part's format moved (its version byte is 2): where Bonanza's event map was, it carries two bytes an effect - the record the AdLib plays and the record the speaker plays. The module and the tool moved together; an `EHSND.BIN` from before this must not be mixed with this `ffsnd.inc`.
 - `fs_frame` is as before. With no song playing it still runs the effects.

@@ -62,6 +62,20 @@
 ;               the song it interrupted resumes at its next bar - or the
 ;               song an fs_cut or fs_back has named since (so "sting, then
 ;               the mode's music" is fs_sting and fs_cut, in that order)
+; ADDED for the game's pause (INTERFACE.md):
+;   fs_pause    silence at once and everything frozen where it is: the
+;               speaker off, every AdLib key up (one batch of at most 8
+;               registers). While paused fs_frame does nothing - it may be
+;               called, and the time is not owed afterwards - and fs_sfx is
+;               dropped; fs_song, fs_cut, fs_back, fs_sting and fs_vol are
+;               taken and are heard from fs_resume. Twice is once
+;   fs_resume   on from where it stopped: the same row, the same sub-tick,
+;               a cut still waiting for its bar, an effect where it was.
+;               On the speaker the tone that was sounding sounds again. On
+;               the AdLib a SUSTAINED note (organ, bass, an alarm) is keyed
+;               again and a STRUCK one (drums, stabs, a bumper's ding) is
+;               not: it rang when it was struck, and striking it again at
+;               the resume would be a hit that never happened
 ; The includer defines FSVAR (name, bytes) and places FS_VARS in its bss, and
 ; includes drivers/sound/sndpkg.inc first.
 ;
@@ -99,6 +113,8 @@
 ;               up fs_rstart, which now starts at an order row (fs_ord0), and
 ;               fs_mtick's bar line, which now ends a sting and takes a cut
 ;               that waited (+12 instructions on the bar's sub-tick, 2 tests)
+;   fs_pause, fs_resume   NEW, no ancestor; fs_frame and fs_sfx test fs_paus
+;               (+2 instructions each), fs_fmv's effect tests fs_fxmute (+2)
 ;   fs_trig     also: the effect's number is looked up in the part's ARM MAP
 ;               (where Bonanza's event map was) - the record the AdLib plays
 ;               or the one the speaker plays (+3 instructions)
@@ -140,8 +156,9 @@
 ; AdLib (two sub-ticks of a bar's first row, about 20k, and the capped
 ; batch) and 17k on the speaker.  An effect's registers go into the same
 ; batch of 8, first.
-; The image: 3,230 bytes of code (2,736 before the switches and the arm map;
-; Bonanza's module with its events, 3.5KB), 350 bytes of bss (FS_VARS).
+; The image: 3,517 bytes of code (2,736 before the switches and the arm map,
+; 3,230 before the pause; Bonanza's module with its events, 3.5KB), 352
+; bytes of bss (FS_VARS).
 ; =============================================================================
 
 FS_SUB      equ 21845           ; a sub-tick, PIT counts: 54.6 Hz (Bonanza's BZ_SUB)
@@ -299,8 +316,14 @@ FSVAR fs_nord,1                 ; the waiting cut's
 FSVAR fs_cseg,2                 ; ...and their segments
 FSVAR fs_hseg,2
 FSVAR fs_nseg,2
+FSVAR fs_paus,1                 ; 1: paused (fs_pause .. fs_resume)
+FSVAR fs_fxmute,1               ; 1: the effect running was STRUCK before a pause:
+                                ; the AdLib does not key it again (fs_resume)
 %if fs_nfl != fs_stg + 1
  %error "fs_song clears fs_stg and fs_nfl as one word"
+%endif
+%if fs_fxmute != fs_paus + 1
+ %error "fs_open clears fs_paus and fs_fxmute as one word"
 %endif
 %if fs_dirty != fs_dynm + 1
  %error "fs_kv moves fs_dynm and fs_dirty as one word"
@@ -332,6 +355,7 @@ fs_open:
     mov [fs_arm], bl            ; FS_A_NONE
     mov [fs_mseg], bx
     mov [fs_acc], bx
+    mov [fs_paus], bx           ; (fs_paus, fs_fxmute: not paused)
     mov [fs_stg], bx            ; (fs_stg, fs_nfl: no sting, no cut waiting)
     mov [fs_ord0], bl
     mov [fs_cseg], bx
@@ -585,6 +609,148 @@ fs_sting:
 .q:
     ret
 
+; -----------------------------------------------------------------------------
+; THE PAUSE (NEW): fs_pause, fs_resume.  Nothing of the sequencer is touched:
+; fs_frame simply does nothing while fs_paus is set, so the song's clock, the
+; rows, the notes' stamps, a sting, a cut waiting for its bar and the effect
+; are all exactly where they were, and the PIT counts of the pause are never
+; added (no catching up).  Each preserves all.
+; -----------------------------------------------------------------------------
+
+; fs_pause - silence at once.  The speaker: the tone off, and the fold made to
+; forget it (so fs_resume's first frame sends the tone that should sound).
+; The AdLib: every channel whose key is down keyed up, in one batch of at
+; most 8 registers sent here - a note ends by its own release, which is no
+; click and no hanging note, but is a FADE and not a cut: MEASURED on
+; Gravity Well, 10 dB down 0.2 s after the call, 20 dB at 0.37 s, 40 dB at
+; 0.72 s (the organ lead's release rate, 5; the rest is gone sooner).
+fs_pause:
+    cmp byte [fs_arm], FS_A_NONE
+    je .q
+    cmp byte [fs_paus], 0
+    jne .q
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov byte [fs_paus], 1
+    cmp byte [fs_arm], FS_A_FM
+    je .fm
+    xor ax, ax
+    mov [fs_spit], ax
+    mov [fs_shz], ax
+    xor cx, cx
+    mov dl, FS_PRI
+    call OSAPI_SND_TONE
+    jmp short .out
+.fm:
+    mov si, fs_v
+    mov di, fs_fmb
+    mov al, 0B0h                ; AL = B0h + the channel
+.c:
+    test byte [si + FSV_HB0], 20h
+    jz .n
+    and byte [si + FSV_HB0], 0DFh
+    mov ah, [si + FSV_HB0]
+    mov [di], ax
+    inc di
+    inc di
+.n:
+    add si, FSV_SIZE
+    inc al
+    cmp al, 0B8h
+    jb .c
+    mov cx, di
+    sub cx, fs_fmb
+    shr cx, 1
+    jcxz .out
+    push ds
+    pop es
+    mov si, fs_fmb
+    mov bh, DRVC_SOUND
+    mov bl, SNDV_OPLW
+    call OSAPI_DRV_CALL
+.out:
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.q:
+    ret
+
+; fs_resume - on from where it stopped.  The speaker needs nothing: its next
+; frame finds no tone remembered and sends the one that should sound.  The
+; AdLib: a voice that is on with a SUSTAINED instrument (its carrier's EGT
+; bit) is left for the chip to key again; one with a STRUCK instrument is
+; not struck again - its channel's shadow is given its key back, so nothing
+; is written until its next note - and a struck EFFECT runs out unheard
+; (fs_fxmute; a sustained one, an alarm, sounds on by itself).
+fs_resume:
+    cmp byte [fs_paus], 0
+    je .q
+    mov byte [fs_paus], 0
+    cmp byte [fs_arm], FS_A_FM
+    jne .q
+    cmp word [fs_pseg], 0
+    je .q
+    push ax
+    push bx
+    push cx
+    push si
+    push di
+    push es
+    mov es, [fs_pseg]
+    mov di, fs_v
+    mov cx, 6
+.v:
+    cmp byte [di + FSV_ON], 0
+    je .n
+    mov si, [di + FSV_IREC]
+    test byte [es:si + FSN_CAR20], 20h
+    jz .perc
+    mov al, [di + FSV_BIT]      ; sustained: keyed again at the next frame
+    or [fs_dirty], al
+    jmp short .n
+.perc:
+    mov bx, di                  ; struck: its channel (an `alt` drum's is 6)
+    cmp cx, 1                   ; (CX = 1: the drum voice, the last)
+    jne .p1
+    test byte [es:si + FSN_SPK], 80h
+    jz .p1
+    add bx, FSV_SIZE
+.p1:
+    or byte [bx + FSV_HB0], 20h
+.n:
+    add di, FSV_SIZE
+    loop .v
+    mov bx, fs_fx
+    cmp word [bx + FSF_PTR], 0
+    je .out
+    mov al, [bx + FSF_INST]
+    xor ah, ah
+    mov cl, 4
+    shl ax, cl
+    add ax, [fs_ins]
+    mov si, ax
+    test byte [es:si + FSN_CAR20], 20h
+    jnz .out
+    mov byte [fs_fxmute], 1
+.out:
+    pop es
+    pop di
+    pop si
+    pop cx
+    pop bx
+    pop ax
+.q:
+    ret
+
 ; fs_vol - the music's volume AL, 0 - 15 (15: as written).  On the AdLib each
 ; step under 15 is a step off every music voice's own volume (1.5 dB), down
 ; to its 0; the effect keeps its level.  The speaker has no level.
@@ -611,6 +777,7 @@ fs_close:
     mov al, [fs_arm]
     mov byte [fs_arm], FS_A_NONE
     mov byte [fs_live], 0
+    mov byte [fs_paus], 0       ; (a close while paused is a close)
     cmp al, FS_A_FM
     jne .spk
     mov al, 3                   ; every voice off, the default patches, the
@@ -637,6 +804,8 @@ fs_close:
 fs_frame:
     cmp byte [fs_arm], FS_A_NONE
     je .r
+    cmp byte [fs_paus], 0       ; (paused: nothing, and the time is not kept)
+    jne .r
     push ax
     push bx
     push cx
@@ -686,6 +855,8 @@ fs_frame:
 fs_sfx:
     cmp byte [fs_arm], FS_A_NONE
     je .r
+    cmp byte [fs_paus], 0       ; (paused: an effect is dropped)
+    jne .r
     push ax
     push bx
     push cx
@@ -733,6 +904,7 @@ fs_trig:
     cmp [di + FSF_PRIO], al
     ja .r
 .slot:
+    mov byte [fs_fxmute], 0     ; (a new effect is heard)
     mov [di + FSF_PRIO], al
     mov al, [es:si]
     mov [di + FSF_INST], al
@@ -1741,6 +1913,8 @@ fs_fmv:
     je .f0
     or dx, dx
     jz .f0
+    cmp byte [fs_fxmute], 0     ; (a struck effect a pause interrupted runs
+    jne .f0                     ; out unheard: fs_resume)
     inc ch
 .f0:
     mov al, [bx + FSF_INST]

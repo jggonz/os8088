@@ -264,7 +264,7 @@ recorded stretch, twice the autoplayer's rate of events.
 | `apps/flipper/music/bank.bmb` | the instruments and the 41 effects |
 | `apps/flipper/music/sfx.map` | which event plays which effect, and what the music does |
 | `tools/ffmusic.py` | the compiler, the sequencer's model, the host preview, `check` |
-| `apps/flipper/ffsnd.inc` | the sound module (3,230 bytes of code, 350 of working memory) |
+| `apps/flipper/ffsnd.inc` | the sound module (3,517 bytes of code, 352 of working memory), pause and resume included |
 | `tests/ffprobe/ffp4.asm`, `ffp4.py`, `ffp4.evt` | the standalone player, its driver, and the two recorded stretches of play |
 | `docs/plans/floppy-flipper/music/INTERFACE.md` | what the engine calls |
 
@@ -285,8 +285,10 @@ wav --fps 35 -o DIR` (every song), `... wav --sfx` (every effect);
 - **The game does not make a sound yet.** The module, the parts and the map
   are ready for the engine to include; nothing outside the files above was
   changed.
-- **Pause and a fade** (`fs_stop` and `fs_vol` exist; a pause that resumes
-  mid-bar does not - `fs_cut` with a hold and `fs_back` resume on a bar).
+- **A fade** (`fs_vol` exists; nothing ramps it). Pause and resume were added
+  after this page's samples: INTERFACE.md has the contract and what was
+  measured (the guest held to the model at 69 frames around pauses on both
+  devices, 0 differences; a capture silent while paused and on pitch after).
 - **Effects for events the model does not raise yet** (lane change, bonus
   count, extra ball, tilt warning, jackpot) are written and unwired.
 - No cut-in was written for a second table, and the candidates not chosen
