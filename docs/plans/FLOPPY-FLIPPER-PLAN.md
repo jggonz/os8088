@@ -1634,6 +1634,12 @@ load, and is not wanted while a table fits.
 - **Fullscreen attract:** the camera flies over the table with a lamp show and
   the display cycling scores and titles, then a self-playing demo from the
   deterministic physics. Hardware scrolling makes the flyover nearly free.
+- **The window, asked for by the owner (2026-12-22):** "Table selection (for
+  disks over 360k), table art per adapter (or one color art that can
+  adapt), options configuration, a play button... I want something that
+  looks good on the desktop. Also a standard about dialog. Contributed by
+  Elendilon." A prototype is being built in the package, on its own
+  worktree, with screenshots on VGA, CGA and Hercules as the preview.
 - **Attract, as the owner asked for it (2026-12-22):** whenever no game is
   being played the view scrolls up at the camera's slowest speed, stops for
   half a second at the top, scrolls down, stops half a second, and repeats.
