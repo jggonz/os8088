@@ -443,6 +443,64 @@ A frame with physics in it, over 768 replayed frames (VGA is a floor):
   files, and the build fails if the two disagree. That guard fired three
   times while the table was being retuned.
 
+### 6.2.3 Measured: the step made cheap, and flippers as sprites
+
+The engine's third milestone cut the step without changing one result - the
+trace still matches the model value for value on all three rates - and drew
+the flippers as sprites. CGA, clocks a step, mean / 95th percentile / worst:
+
+| kind of step | as first ported | now | target |
+|---|---|---|---|
+| free flight | 13.5k / 17.1k / 23.0k | **4.7k / 7.8k / 14.7k** | 6k |
+| a wall, kicker or target | 17.7k / 20.6k / 25.4k | 9.7k / 14.1k / 19.4k | 9k |
+| a flipper struck | 27.1k / 34.0k | 23.2k / 27.1k / 29.1k | 14k |
+| ball held | 3.6k | 1.0k | |
+
+What bought the free-flight step: one band test before the flipper tests
+(1.9k), the move and gravity kept in registers and written once (1.9k), a
+resting flipper skipped (1.6k), cooldowns behind one flag and rules skipped
+on steps with no event (1.4k), the pinch test and second clamp only when
+needed (1.0k), regions read from the move's own cell (0.9k), a region class
+byte (0.7k), a band test for the moon (0.4k), and the row found from an exact
+table instead of a multiply.
+
+A flipper strike did not reach its target: it is the model's own 25
+multiplies plus three strokes. Four strike steps in one frame are 91-102k
+clocks, and that is now the worst frame.
+
+A frame with physics and flippers drawn, 768 replayed frames (VGA a floor):
+
+| | VGA, half | VGA, every | CGA, half | CGA, every | Hercules, half | Hercules, every |
+|---|---|---|---|---|---|---|
+| physics a frame, mean / worst | 23.5k / 91k | | 23.7k / 102k | | 22.4k / 95k | |
+| idle, mean | 70.5k | 50.7k | 105.7k | 81.2k | 113.8k | 99.6k |
+| idle, least | 1.7k | 7.7k | 12.6k | 16.2k | 10.1k | 3.3k |
+| missed retraces of 768 | 6 | 17 | 3 | 9 | 1 | 57 |
+
+- **Half refresh holds:** under 1% of frames miss.
+- **The ball at every refresh nearly holds on VGA (a floor) and CGA, and
+  does not on Hercules.** The misses are frames with a strike, a stroke and
+  two pose changes together.
+- **Room for the rest:** the mean idle covers the display's idle cost and a
+  clip frame's decode easily. A whole-display write (48k-174k) fits no single
+  frame's least idle and has to be spread. The worst frames have room for
+  nothing.
+- **Flippers are sprites on all three cards**, six poses each. A pose is the
+  plate with the flipper over the flipper's box, so one copy both erases and
+  draws. Two flippers changing in one image cost 12.8k clocks mean on VGA,
+  34.2k on CGA and 51.6k on Hercules - half of the 6845 figure is the copy
+  into the RAM picture, which can be deferred.
+- **Frames checked against the picture with the game played:** 359 images a
+  card at half refresh, none wrong; at every refresh 1 to 4 wrong, all on
+  frames that ran late.
+- **Proposals that need the model to change** (not made): a flipper test box
+  fitted to the sweep rather than a 68-unit square, which would drop about
+  half the in-box tests; and the power cap as one scale instead of a loop.
+
+Not done: the moon as a sprite, a status display, the CGA start address at
+every refresh, the display module joined, the VGA compose and pole
+optimisations.
+
 **The half-rate study** (`floppy-flipper/sim/rate_study.py`, `STEP-COST.md`):
 the model takes its step rate as a parameter and was run at 140, 105 and 70
 steps a second.

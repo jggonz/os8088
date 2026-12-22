@@ -98,6 +98,17 @@ def play(g, games, cost=None):
     m = g.m
     stop = g.eat("..@ffe_t_tbatch")
     done = 0
+    # the engine's table for the row of a place against the model's multiply,
+    # every y there is a row for (FLIPPER-SPEC 12.5)
+    m.pause()
+    rowt = struct.unpack("<1024H", m.read(g.eat("ffp_rowt"), 2048))
+    for y9 in range(512):
+        row, thr = rowt[2 * y9], rowt[2 * y9 + 1]
+        for lo in {0, 4, 508, max(0, thr - 4), min(508, thr), min(508, thr + 4)}:
+            y = (y9 << 9) | lo
+            want = ((y >> 2) * 54613) >> 23
+            assert row + (lo >= thr) == want, "ffp_rowt is wrong at y = %d: %d, the model %d" % (
+                y, row + (lo >= thr), want)
     for inputs, snaps, kinds in games:
         first = True
         for i in range(0, len(inputs), BATCH):
@@ -142,6 +153,7 @@ def trace(card, steps):
         print("==== %s, %d steps a second: %d steps in %d game(s) compared, every one of %d values"
               % (card, RATE[card], n, len(games), len(FIELDS) + 1))
         print("     events the script raised: %d kinds of the model's 38" % len(kinds))
+        print("     " + " ".join(str(k) for k in kinds))
         if bad:
             print("  MISMATCH at step %d (input %02x): %s" % (bad["step"], bad["key"],
                   ", ".join("%s model %d guest %d" % f for f in bad["fields"])))
@@ -185,9 +197,17 @@ def cost(card, steps=4096):
                  g.eat("..@ffp_t_wall"): "wall", g.eat("..@ffp_t_fhit"): "flip",
                  g.eat("..@ffp_t_ball0"): "ball", g.eat("..@ffe_t_tbatch"): "end",
                  g.eat("..@ffp_t_ball1"): "b1", g.eat("..@ffp_t_flip0"): "f0",
-                 g.eat("..@ffp_t_flip1"): "f1"}
-        rows, sub = [], {"before the ball's step": [], "forces and the move": [],
-                         "the three flippers' tests": [], "the moon, regions, gate": [], "the rules": []}
+                 g.eat("..@ffp_t_flip1"): "f1", g.eat("..@ffp_t_fm1"): "fm",
+                 g.eat("..@ffp_t_mv"): "mv", g.eat("..@ffp_t_cl"): "cl",
+                 g.eat("..@ffp_t_flip0f"): "f0", g.eat("..@ffp_t_pw0"): "pw0",
+                 g.eat("..@ffp_t_pw1"): "pw1", g.eat("..@ffp_t_leave"): "leave",
+                 g.eat("..@ffp_mv_hit"): "wall"}
+        pairs = {}
+        SPANS = (("the flippers' stroke", "s0", "fm"), ("counters, nudge, the slow zone", "fm", "ball"),
+                 ("forces, drag, the limit", "ball", "mv"), ("the move (one lookup or two)", "mv", "f0"),
+                 ("the three flippers' tests", "f0", "f1"), ("the moon", "f1", "cl"),
+                 ("pinch test, regions, gate", "cl", "b1"), ("the rules", "b1", "s1"))
+        rows, sub = [], {k: [] for k, _, _ in SPANS}
 
         def one(g, n, kinds):
             with M.bp_trace(m, *marks, log=True, cap=200000) as tr:
@@ -196,15 +216,22 @@ def cost(card, steps=4096):
                     m.advance(frames=10)
             m.pause()
             t0, kind, at = None, None, {}
+            seq = []
             for h in tr.hits:
                 n_ = marks.get(h["addr"])
                 at[n_] = h["cycles"]
+                seq.append((n_, h["cycles"]))
+                if n_ == "s0":
+                    seq = seq[-1:]
+                elif n_ == "s1" and t0 is not None and kind in ("wall", "flip"):
+                    for (a, ta), (b, tb) in zip(seq, seq[1:]):
+                        v = pairs.setdefault((kind, a, b), [0, 0])
+                        v[0] += tb - ta
+                        v[1] += 1
                 if n_ == "s1" and t0 is not None and kind == "free" and "f1" in at and at.get("ball", 0) > t0:
-                    sub["before the ball's step"].append(at["ball"] - t0)
-                    sub["forces and the move"].append(at["f0"] - at["ball"])
-                    sub["the three flippers' tests"].append(at["f1"] - at["f0"])
-                    sub["the moon, regions, gate"].append(at["b1"] - at["f1"])
-                    sub["the rules"].append(h["cycles"] - at["b1"])
+                    at["s0"] = t0
+                    for k, a, b in SPANS:
+                        sub[k].append(at[b] - at[a])
                 if n_ == "s0":
                     t0, kind, at = h["cycles"], "held", {}
                 elif n_ == "ball" and kind == "held":
@@ -230,6 +257,106 @@ def cost(card, steps=4096):
         for k, v in sub.items():
             if v:
                 print("        %-28s %7.0f" % (k, sum(v) / len(v)))
+        for kind, what in (("wall", "a wall met"), ("flip", "a flipper struck")):
+            n = sum(1 for k, _ in rows if k == kind)
+            print("    where a step with %s goes (clocks a step of that kind, by the marks passed):" % what)
+            for (k, a, b), (tot, cnt) in sorted(pairs.items(), key=lambda kv: -kv[1][0]):
+                if k == kind and n:
+                    print("        %-6s -> %-6s %7.0f   (%d times, %.0f each)" % (a, b, tot / n, cnt, tot / cnt))
+        m.run(); m.key("Escape"); m.advance(frames=30)
+
+
+def played(card, images=360):
+    """THE GLASS AGAINST THE PICTURE WITH THE GAME PLAYED: the ball served and
+    both flippers worked every 20 images, each finished frame compared with
+    what the guest's state says is on it - the plate under the view, every
+    flipper in the pose it reports, the ball's frame at its place - at both
+    ball rates (tests/flipper/ffe1.py's Picture, which knows the poses)."""
+    with boot(card) as ui:
+        g = ffe1.Game(ui, card)
+        g.start()
+        m = g.m
+        pic = ffe1.Picture(card)
+        print("==== %s: the played game, every finished frame against the picture" % card)
+        for rate, key, on in (("ball at half refresh", "Digit1", False),
+                              ("ball at every refresh", "Digit2", True)):
+            g.setting(key, ffe1.T.A["FFS_RATE2"], on)
+            m.run()
+            m.key("Space", down=True, up=False); m.advance(frames=70)
+            m.key("Space", down=False, up=True)
+            m.bp_exec(g.eat("..@ffe_t_end"))
+            prev, older, bad, worst, seen, poses, moved = None, None, 0, 0, 0, set(), 0
+            for i in range(images):
+                if i % 20 == 0:
+                    m.key("ShiftLeft", down=True, up=False); m.key("ShiftRight", down=True, up=False)
+                elif i % 20 == 8:
+                    m.key("ShiftLeft", down=False, up=True); m.key("ShiftRight", down=False, up=True)
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+                obs = pic.observed(m)
+                if prev is not None and prev["frames"] > 1:
+                    w = pic.wrong(obs, pic.expect(prev), False)
+                    if w and older is not None:
+                        w = min(w, pic.wrong(obs, pic.expect(older), False))
+                    seen += 1
+                    poses.update(enumerate(prev["pose"]))
+                    moved += older is not None and prev["pose"] != older["pose"]
+                    if w:
+                        bad += 1
+                        worst = max(worst, w)
+                        if bad <= 3:
+                            M.write_png_rgb(str(ffe1.OUT / ("e3-%s-wrong%d.png" % (card, bad))), *m.fbuf())
+                            print("     wrong image: %d pixels, state %s" % (w, prev))
+                older, prev = prev, g.state()
+            m.bp_exec()
+            m.key("ShiftLeft", down=False, up=True); m.key("ShiftRight", down=False, up=True)
+            print("     %-22s %d images, %d with a flipper changing pose, %d of %d poses seen: "
+                  "%d wrong (worst %d pixels); %d retraces missed"
+                  % (rate, seen, moved, len(poses), 3 * ffe1.T.NPOSE, bad, worst, g.state()["miss"]))
+        m.run(); m.key("Escape"); m.advance(frames=30)
+
+
+def poses(card):
+    """What a flipper's change of pose costs: both keys held and let go four
+    times with the ball at rest in the plunger lane, the marks round FFV_POSE
+    (the picture, on the 6845 cards) and round the owed lines' write to the
+    glass logged. Clocks, per call and per image."""
+    with boot(card) as ui:
+        g = ffe1.Game(ui, card)
+        g.start()
+        m = g.m
+        marks = {g.vat("..@ffv_t_pose0"): "p0", g.vat("..@ffv_t_pose1"): "p1",
+                 g.vat("..@ffv_t_posew0"): "w0", g.vat("..@ffv_t_posew1"): "w1",
+                 g.eat("..@ffe_t_keys"): "frame"}
+        m.run(); m.advance(frames=80)
+        miss0 = g.state()["miss"]
+        with M.bp_trace(m, *marks, log=True, cap=200000) as tr:
+            for _ in range(4):
+                m.key("ShiftLeft", down=True, up=False); m.key("ShiftRight", down=True, up=False)
+                m.advance(frames=30)
+                m.key("ShiftLeft", down=False, up=True); m.key("ShiftRight", down=False, up=True)
+                m.advance(frames=40)
+        m.pause()
+        calls, writes, per, t, acc = [], [], [], {}, 0
+        for h in tr.hits:
+            n = marks[h["addr"]]
+            if n in ("p0", "w0"):
+                t[n] = h["cycles"]
+            elif n == "p1":
+                calls.append(h["cycles"] - t["p0"]); acc += calls[-1]
+            elif n == "w1":
+                writes.append(h["cycles"] - t["w0"]); acc += writes[-1]
+            elif n == "frame":
+                if acc:
+                    per.append(acc)
+                acc = 0
+        st = g.state()
+        f = lambda v: "%6.0f mean %6d worst (%d)" % (sum(v) / len(v), max(v), len(v)) if v else "none"  # noqa: E731
+        print("==== %s: a flipper's change of pose, three flippers at once (CPU clocks)" % card)
+        print("     FFV_POSE, a flipper           %s" % f(calls))
+        print("     the owed lines to the glass   %s" % f(writes))
+        print("     both, a frame that has any    %s" % f(per))
+        print("     retraces missed in the run: %d" % (st["miss"] - miss0))
         m.run(); m.key("Escape"); m.advance(frames=30)
 
 
@@ -308,11 +435,17 @@ if __name__ == "__main__":
     ap.add_argument("--steps", type=int, default=60000)
     ap.add_argument("--cost", action="store_true", help="what a step costs")
     ap.add_argument("--frames", action="store_true", help="the frame with the real ball, replayed")
+    ap.add_argument("--poses", action="store_true", help="what a flipper's change of pose costs")
+    ap.add_argument("--played", action="store_true", help="the played game's frames against the picture")
     a = ap.parse_args()
     build()
     ok = True
     for c in a.cards:
-        if a.cost:
+        if a.played:
+            played(c)
+        elif a.poses:
+            poses(c)
+        elif a.cost:
             cost(c)
         elif a.frames:
             frames(c)

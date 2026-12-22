@@ -101,21 +101,146 @@ def art(card):
     vga: 320x600 of 0..255 and 768 bytes of 6-bit DAC. cga: 320x600 of 0..3.
     herc: 640x936 of 0..1."""
     from PIL import Image
+    # THE PLATE: the table with no flipper, no moon and blank displays, which
+    # ehart.py writes beside the previews. The flippers are sprites (flips()).
     if card == "vga":
-        im = Image.open(PLAN / "art/eh-vga.png")
+        im = Image.open(PLAN / "art/eh-vga-plate.png")
         assert im.mode == "P" and im.size == (320, 600)
         raw = im.tobytes()
         pal = bytes(v >> 2 for v in (im.getpalette() + [0] * 768)[:768])
         return [raw[y * 320:(y + 1) * 320] for y in range(600)], pal
     if card == "cga":
-        im = Image.open(PLAN / "art/eh-cga.png").convert("RGB")
+        im = Image.open(PLAN / "art/eh-cga-plate.png").convert("RGB")
         assert im.size == (320, 600)
         px = im.load()
         return [bytes(cga_index(px[x, y]) for x in range(320)) for y in range(600)], None
-    im = Image.open(PLAN / "art/eh-herc.png").convert("1")
+    im = Image.open(PLAN / "art/eh-herc-plate.png").convert("1")
     assert im.size == (640, 936)
     px = im.load()
     return [bytes(1 if px[x, y] else 0 for x in range(640)) for y in range(936)], None
+
+
+# --------------------------------------------------------------------------
+# the flippers (FLIPPER-SPEC 13)
+# --------------------------------------------------------------------------
+NPOSE = 6                                        # a flipper's poses, rest to up
+FLIP_STORE = 688                                 # the VGA's pose store: its first VRAM line
+_FLIPS = {}
+
+
+def flips():
+    """Every flipper in NPOSE poses, as each card shows it: ehart.py's own
+    plate and its own sprites, reduced by its own functions (nothing here
+    draws). -> {card: [per flipper dict(x, y, w, h in the card's bytes and
+    lines, rows=[(first, past) a pose], data=[the box's packed bytes a pose])]}
+
+    A pose's picture is the PLATE WITH THE FLIPPER IN IT over the flipper's
+    box - the bounding box of every pose - so one copy of it both takes the
+    last pose away and puts this one down."""
+    if _FLIPS:
+        return _FLIPS
+    import numpy as np
+    from PIL import Image
+    if str(PLAN) not in sys.path:
+        sys.path.insert(0, str(PLAN))
+    import ehart
+    ffsim, t = simmods()
+    K = ffsim.build_constants(RATES["vga"])
+    assert all(ffsim.build_constants(r)["SWING"] == K["SWING"] for r in RATES.values())
+    L = ehart.LAYOUTS["glass"]
+    cv = ehart.build(L)
+    pal = ehart.palette(cv)
+    rgb_p, plate = ehart.finish(L, cv, pal, False, False)
+    base = {"vga": plate, "cga": ehart.cga(cv, pal, plate),
+            "herc": ehart.hercules(cv, rgb_p, plate).astype(np.uint8)}
+    for c, name in (("vga", "eh-vga-plate.png"), ("cga", "eh-cga-plate.png"), ("herc", "eh-herc-plate.png")):
+        ref = np.array(Image.open(PLAN / "art" / name))
+        if ref.shape != base[c].shape or not (ref == base[c]).all():
+            raise SystemExit("fftable: art/%s is not what ehart.py draws now - run ehart.py" % name)
+    asp = ehart.ASPECT
+
+    def tip(f, i, k):
+        a = (f["rest"] + f["dir"] * K["SWING"][i] * k / (NPOSE - 1.0)) * 2 * math.pi / 1024
+        px, py, ln = f["px"] / 256.0, f["py"] / 256.0, f["len"] / 256.0
+        return (px, py / asp), (px + ln * math.cos(a), (py + ln * math.sin(a)) / asp)
+    poses = {c: [] for c in CARDS}
+    for k in range(NPOSE):
+        V = dict(L)
+        ends = [tip(f, i, k) for i, f in enumerate(t["flippers"])]
+        V["flippers"], V["upper_flipper"] = ends[:2], ends[2]
+        rgb, idx = ehart.finish(V, cv, pal, True, False)
+        poses["vga"].append(idx)
+        poses["cga"].append(ehart.cga(cv, pal, idx))
+        poses["herc"].append(ehart.hercules(cv, rgb, idx, cv.sprite).astype(np.uint8))
+    # a flipper's own window in world pixels and lines: its pivot and every
+    # tip, 12 round them; the lower pair parted half way between their pivots
+    mid = (t["flippers"][0]["px"] + t["flippers"][1]["px"]) / 512.0
+    for c in CARDS:
+        sx, sy = (2, 936 / 600) if c == "herc" else (1, 1)
+        perb = {"vga": 4, "cga": 4, "herc": 8}[c]
+        rowl = {"vga": 1, "cga": 2, "herc": 4}[c]
+        hh, ww = base[c].shape
+        out = []
+        for i, f in enumerate(t["flippers"]):
+            pts = [q for k in range(NPOSE) for q in tip(f, i, k)]
+            x0, x1 = min(q[0] for q in pts) - 12, max(q[0] for q in pts) + 12
+            y0, y1 = min(q[1] for q in pts) - 12, max(q[1] for q in pts) + 12
+            if i < 2:
+                x0, x1 = (x0, min(x1, mid)) if f["px"] / 256.0 < mid else (max(x0, mid), x1)
+            wx0, wx1 = max(0, int(x0 * sx)), min(ww, int(x1 * sx) + 1)
+            wy0, wy1 = max(0, int(y0 * sy)), min(hh, int(y1 * sy) + 1)
+            diff = [poses[c][k][wy0:wy1, wx0:wx1] != base[c][wy0:wy1, wx0:wx1] for k in range(NPOSE)]
+            anyd = np.any(diff, axis=0)
+            ys, xs = np.nonzero(anyd)
+            assert len(xs) and xs.min() > 0 and xs.max() < wx1 - wx0 - 1 and ys.min() > 0 \
+                and ys.max() < wy1 - wy0 - 1, "flipper %d runs out of its window on %s" % (i, c)
+            bx0 = (wx0 + int(xs.min())) // perb * perb
+            bx1 = -(-(wx0 + int(xs.max()) + 1) // perb) * perb
+            by0 = (wy0 + int(ys.min())) // rowl * rowl
+            by1 = -(-(wy0 + int(ys.max()) + 1) // rowl) * rowl
+            rows, data = [], []
+            for k in range(NPOSE):
+                r = np.nonzero(np.any(diff[k], axis=1))[0]
+                a, b = wy0 + int(r.min()) - by0, wy0 + int(r.max()) + 1 - by0
+                rows.append((a // rowl * rowl, -(-b // rowl) * rowl))
+                box = [bytes(row) for row in poses[c][k][by0:by1, bx0:bx1]]
+                data.append(box)
+            out.append(dict(x=bx0 // perb, y=by0, w=(bx1 - bx0) // perb, h=by1 - by0, rows=rows, data=data))
+        _FLIPS[c] = out
+    # nothing but the flippers' boxes differs from the plate, the moon aside
+    # (ehart.sprites paints it with them; it is not ours yet)
+    return _FLIPS
+
+
+def flip_store(card):
+    """A card's poses as the bytes it keeps them in: every flipper's every
+    pose, box after box. vga: pixel rows of 320 for vga_planar (an address is
+    four pixels); cga, herc: the packed bytes."""
+    fl = flips()[card]
+    if card == "vga":
+        flat = b"".join(b"".join(box) for f in fl for box in f["data"])
+        flat += bytes(-len(flat) % 320)
+        return [flat[i:i + 320] for i in range(0, len(flat), 320)]
+    bits = 2 if card == "cga" else 1
+    return b"".join(pack_rows(box, bits) for f in fl for box in f["data"])
+
+
+def flip_chunk(card, store):
+    """FFC_FLIP: where a card's poses are and how big (FFJ_*)."""
+    fl = flips()[card]
+    n = len(fl)
+    assert n == A["FFJ_NFLIP"]
+    b = bytearray(A["FFJ_FLIP"] + n * A["FFJF_SIZE"])
+    struct.pack_into("<HH", b, 0, NPOSE, store)
+    at = 0
+    for i, f in enumerate(fl):
+        struct.pack_into("<HHHHHH", b, A["FFJ_FLIP"] + i * A["FFJF_SIZE"],
+                         f["x"], f["y"], f["w"], f["h"], at, len(b))
+        at += NPOSE * f["w"] * f["h"]
+        for a0, a1 in f["rows"]:
+            assert 0 <= a0 < a1 <= f["h"] <= 255
+            b += bytes([a0, a1])
+    return bytes(b)
 
 
 def pack_rows(rows, bits):
@@ -577,13 +702,26 @@ def build():
     for band in range(4):                         # 150 lines: 12,000 bytes a plane
         big.append((A["FFC_ART"], K["vga"], band, band * 150, 150,
                     vga_planar(rows[band * 150:band * 150 + 150])))
+    # the VGA's poses: one more band, off the bottom of the table and its
+    # buffers (FLIP_STORE), which the same upload puts in VRAM
+    store = flip_store("vga")
+    assert FLIP_STORE + len(store) <= 65536 // 80, "the poses do not fit the VGA's memory"
+    big.append((A["FFC_ART"], K["vga"], 4, FLIP_STORE, len(store), vga_planar(store)))
+    inline.append((A["FFC_FLIP"], K["vga"], 0, 0, 0, flip_chunk("vga", FLIP_STORE * 80)))
+    # the CGA's and the Hercules's: in RAM, after the picture, in its (last)
+    # claim - a launch holds as many claims as an owner may (FLIPPER-SPEC 5.1)
     big.append((A["FFC_BALL"], K["cga"], 0, 0, 0, ball_chunk("cga")))
-    big.append((A["FFC_ART"], K["cga"], 0, 0, 600, pack_rows(pictures["cga"][0], 2)))
+    pic = pack_rows(pictures["cga"][0], 2)
+    inline.append((A["FFC_FLIP"], K["cga"], 0, 0, 0, flip_chunk("cga", len(pic))))
+    big.append((A["FFC_ART"], K["cga"], 0, 0, 600, pic + flip_store("cga")))
     rows = pictures["herc"][0]
     big.append((A["FFC_BALL"], K["herc"], 0, 0, 0, ball_chunk("herc")))
     for band in range(2):                         # 468 lines: 37,440 bytes, a claim each
-        big.append((A["FFC_ART"], K["herc"], band, band * 468, 468,
-                    pack_rows(rows[band * 468:band * 468 + 468], 1)))
+        pic = pack_rows(rows[band * 468:band * 468 + 468], 1)
+        if band == 1:
+            inline.append((A["FFC_FLIP"], K["herc"], 0, 0, 0, flip_chunk("herc", len(pic))))
+            pic += flip_store("herc")
+        big.append((A["FFC_ART"], K["herc"], band, band * 468, 468, pic))
 
     m0, m1 = coll_chunks()                        # every card reads these, last
     big.append((A["FFC_COLL"], A["FFK_ALL"], 0, 0, 0, m0))

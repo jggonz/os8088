@@ -69,6 +69,7 @@ ffv_hdr:
     dw ffv_end
     dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
     dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
+    dw ffv_v_pose
     times FFM_CARD - ($ - $$) db 0
     dw FFK_VGA
     dw 3DAh                     ; input status 1...
@@ -90,6 +91,20 @@ ffv_v_init:
     mov [ffv_vseg], ax
     mov ax, [es:di + FFL_BALL0]
     mov [ffv_bseg], ax
+    push es                     ; this card's FFC_FLIP, copied here
+    push di
+    mov si, [es:di + FFL_FLIP]
+    mov ax, [es:di + FFL_EDS]
+    push ds
+    pop es
+    push ds
+    mov ds, ax
+    mov di, ffv_fj
+    mov cx, FFV_FJSZ / 2
+    rep movsw
+    pop ds
+    pop di
+    pop es
     mov si, [es:di + FFL_PAL]
     mov es, [es:di + FFL_EDS]   ; ES:SI = the table's FFC_PAL chunk
     push ds
@@ -119,6 +134,8 @@ ffv_v_init:
     jne .bad
     cmp byte [es:FFB_BH], FFV_BH
     jne .bad
+    cmp word [ffv_fj + FFJ_NPOSE], FFV_MAXPOSE
+    ja .bad
     call ffv_mode200
     mov dx, 3C8h                ; the DAC black
     xor al, al
@@ -148,6 +165,27 @@ ffv_v_show:
     mov [ffv_line], ax
     mov word [ffv_cur], 0FFFFh
     call ffv_start
+    xor bx, bx                  ; every flipper at rest, on the plate (which
+.fl:                            ; has none): its whole box
+    mov byte [ffv_pose + bx], 0
+    mov si, bx
+    shl si, 1
+    mov ax, FFJF_SIZE
+    mul bl
+    xchg ax, di
+    mov ah, [ffv_fj + FFJ_FLIP + di + FFJF_H]
+    mov word [ffv_pp + si], 0
+    mov [ffv_pp + si + 1], ah   ; (lines 0 to H, and owed)
+    mov byte [ffv_po + bx], 1
+    mov byte [ffv_pq + bx], 1
+    inc bx
+    cmp bx, FFJ_NFLIP
+    jb .fl
+    call ffv_lmode
+    call ffv_posew
+    mov dx, 3CEh
+    mov ax, 4005h
+    out dx, ax
     mov dx, 3C8h                ; the whole DAC (n_palette's plain loop)
     xor al, al
     out dx, al
@@ -275,6 +313,37 @@ ffv_v_ballc:
     mov [ffv_ax], ax
     mov [ffv_dy], dx
     mov [ffv_nfr], cx
+    mov byte [ffv_pdue], 0
+    mov al, [ffv_po]            ; a flipper owed to the glass: is it DUE - in
+    or al, [ffv_po + 1]         ; the view or within FFV_PM lines of it? One
+    or al, [ffv_po + 2]         ; further off waits: nobody can see it, and
+    jz .nodue                   ; the time after the sync is the ball's
+    push si
+    xor bx, bx
+    mov si, ffv_fj + FFJ_FLIP
+.due:
+    mov byte [ffv_pq + bx], 0
+    cmp byte [ffv_po + bx], 0
+    je .dn
+    mov ax, [si + FFJF_Y]
+    mov dx, [ffv_line]
+    add dx, 200 + FFV_PM
+    cmp ax, dx
+    jae .dn
+    add ax, [si + FFJF_H]
+    add ax, FFV_PM
+    cmp ax, [ffv_line]
+    jbe .dn
+    mov byte [ffv_pq + bx], 1
+    mov byte [ffv_pdue], 1
+.dn:
+    add si, FFJF_SIZE
+    inc bx
+    cmp bx, FFJ_NFLIP
+    jb .due
+    pop si
+    mov cx, [ffv_nfr]
+.nodue:
     test si, FFG_HIDE
     jz .geo
     jmp .placed
@@ -359,6 +428,13 @@ ffv_v_ballc:
     jne .work
 .idle:
     mov al, FFR_NONE
+    cmp byte [ffv_pdue], 0      ; a flipper due on the glass is something to
+    je .idle1                   ; write - and a ball that has not moved is
+    xor al, al                  ; composed again, over the flipper as it
+                                ; will be
+    cmp byte [ffv_new], 0
+    jne .work
+.idle1:
     jmp .out
 .work:
     mov dx, 3CEh                ; write mode 1: a byte moved is four pixels
@@ -440,6 +516,9 @@ ffv_v_ballc:
     mov bx, [ffv_o + B_W]
     mov bp, [ffv_o + B_H]
     call ffv_lcopy
+    mov bx, ffv_u               ; (a flipper changing pose under it: as it
+    mov di, FFV_C               ; will be)
+    call ffv_ppatch
     mov ax, [ffv_n + B_Y]       ; the new box's pixels, kept for next time
     sub ax, [ffv_u + B_Y]
     call ffv_mul80
@@ -555,6 +634,9 @@ ffv_wnew:
     mov bx, [ffv_n + B_W]
     mov bp, [ffv_n + B_H]
     call ffv_lcopy
+    mov bx, ffv_n               ; (a flipper changing pose under it)
+    mov di, [ffv_snew]
+    call ffv_ppatch
     mov si, [ffv_snew]
     mov di, FFV_C
     mov bx, [ffv_n + B_W]
@@ -578,6 +660,11 @@ ffv_wnew:
 
 ; ffv_wold - the old box's restore, listed at DI: its save area to the glass
 ffv_wold:
+    push di                     ; (a flipper changing pose under it: what
+    mov bx, ffv_o               ; goes back is the new pose)
+    mov di, [ffv_sold]
+    call ffv_ppatch
+    pop di
     mov ax, [ffv_sold]
     mov [di], ax
     mov ax, [ffv_o + B_Y]
@@ -683,13 +770,20 @@ ffv_v_ballw:
 ..@ffv_t_boxw0:
     mov cl, [ffv_nw]
     xor ch, ch
-    jcxz .out
-    mov dx, 3CEh
-    mov ax, 4105h
-    out dx, ax
-    mov dx, 3C4h
-    mov ax, 0F02h
-    out dx, ax
+    mov al, [ffv_pdue]
+    or al, cl
+    jz .out
+    push cx
+    call ffv_lmode
+    cmp byte [ffv_pdue], 0      ; the flippers first: what the ball's copies
+    je .box                     ; hold under it is their new pose already
+    mov byte [ffv_pdue], 0
+..@ffv_t_posew0:
+    call ffv_posew
+..@ffv_t_posew1:
+.box:
+    pop cx
+    jcxz .mode
     mov si, ffv_w
 .l:
     push cx
@@ -703,6 +797,7 @@ ffv_v_ballw:
     pop cx
     add si, 8
     loop .l
+.mode:
     mov dx, 3CEh
     mov ax, 4005h
     out dx, ax
@@ -710,6 +805,248 @@ ffv_v_ballw:
 .out:
 ..@ffv_t_boxw1:
     FF_VERB_OUT
+
+; ffv_lmode - write mode 1, all four planes: a byte moved is four pixels.
+; Clobbers AX, DX
+ffv_lmode:
+    mov dx, 3CEh
+    mov ax, 4105h
+    out dx, ax
+    mov dx, 3C4h
+    mov ax, 0F02h
+    out dx, ax
+    ret
+
+; =============================================================================
+; THE FLIPPERS (FLIPPER-SPEC 13). A pose is the plate with the flipper in it,
+; over the flipper's box, and every pose is in VRAM under the buffers
+; (FFJ_STORE; one more FFC_ART band put them there): a change of pose is ONE
+; latch copy, VRAM to VRAM, of the lines either pose's flipper is on. It is
+; OWED from FFV_POSE and paid by FFV_BALLW after the sync, before the ball's
+; copies; and what the ball's box is composed over, and what its old box is
+; restored from, is patched to the new pose where they meet (ffv_ppatch), so
+; the flipper and the ball change in the same refresh and neither is drawn
+; twice.
+; =============================================================================
+FFV_MAXPOSE equ 8
+FFV_PM      equ 0               ; lines beyond the view a flipper is still due
+FFV_FJSZ    equ (FFJ_FLIP + FFJ_NFLIP * FFJF_SIZE + FFJ_NFLIP * 2 * FFV_MAXPOSE + 1) & ~1
+
+; FFV_POSE - AX = a flipper, DX = its pose: the lines of its box either
+; pose's flipper is on are owed, joined to what is owed already
+ffv_v_pose:
+    FF_VERB_IN
+..@ffv_t_pose0:
+    mov bx, ax
+    mov cl, [ffv_pose + bx]
+    cmp cl, dl
+    je .out
+    mov [ffv_pose + bx], dl
+    mov ax, FFJF_SIZE
+    mul bl
+    mov si, ax
+    mov si, [ffv_fj + FFJ_FLIP + si + FFJF_ROWS]
+    add si, ffv_fj              ; SI = its poses' lines
+    xor ch, ch
+    shl cx, 1
+    mov di, cx
+    add di, si
+    mov ax, [di]                ; AL, AH = the old pose's first line and past
+    mov di, dx
+    shl di, 1
+    add di, si
+    mov cx, [di]
+    cmp cl, al
+    jae .r1
+    mov al, cl
+.r1:
+    cmp ch, ah
+    jbe .r2
+    mov ah, ch
+.r2:
+    mov si, bx
+    shl si, 1
+    cmp byte [ffv_po + bx], 0
+    je .owe
+    mov cx, [ffv_pp + si]
+    cmp cl, al
+    jae .r3
+    mov al, cl
+.r3:
+    cmp ch, ah
+    jbe .owe
+    mov ah, ch
+.owe:
+    mov [ffv_pp + si], ax
+    mov byte [ffv_po + bx], 1
+.out:
+..@ffv_t_pose1:
+    FF_VERB_OUT
+
+; ffv_prec - flipper BX (0..): SI = its record, AX = where its pose's first
+; owed line is in the store, CX = the owed lines' first, DX = how many.
+; Clobbers DI
+ffv_prec:
+    mov ax, FFJF_SIZE
+    mul bl
+    mov si, ax
+    add si, ffv_fj + FFJ_FLIP
+    mov di, bx
+    shl di, 1
+    mov al, [ffv_pose + bx]
+    mul byte [si + FFJF_H]      ; pose x H ...
+    xor ch, ch
+    mov cl, [ffv_pp + di]
+    add ax, cx                  ; ... + the first line ...
+    mul word [si + FFJF_W]      ; ... x W
+    add ax, [si + FFJF_AT]
+    add ax, [ffv_fj + FFJ_STORE]
+    xor dh, dh
+    mov dl, [ffv_pp + di + 1]
+    sub dx, cx
+    ret
+
+; ffv_posew - every owed flipper's lines, store to glass. Write mode 1.
+; Clobbers everything but DS
+ffv_posew:
+    xor bx, bx
+.f:
+    cmp byte [ffv_pq + bx], 0
+    je .next
+    mov byte [ffv_pq + bx], 0
+    mov byte [ffv_po + bx], 0
+    push bx
+    call ffv_prec
+    push ax
+    mov ax, [si + FFJF_Y]
+    add ax, cx
+    call ffv_mul80              ; (clobbers BX)
+    add ax, [si + FFJF_X]
+    mov di, ax                  ; DI = the glass
+    mov bp, dx
+    mov bx, [si + FFJF_W]
+    pop si                      ; SI = the store
+    mov ax, bx                  ; (the store is W to a line)
+    call ffv_pcopy
+    pop bx
+.next:
+    inc bx
+    cmp bx, FFJ_NFLIP
+    jb .f
+    ret
+
+; ffv_pcopy - as ffv_lcopy, from a place AX addresses to a line: SI = from,
+; DI = to (80 to a line), BX = addresses a line, BP = lines. Clobbers AX, CX,
+; DX, SI, DI, BP, ES
+ffv_pcopy:
+    push ds
+    mov dx, ax
+    sub dx, bx
+    mov ax, FFV_STRIDE
+    sub ax, bx
+    mov cx, [ffv_vseg]
+    mov es, cx
+    mov ds, cx
+.r:
+    mov cx, bx
+    rep movsb
+    add si, dx
+    add di, ax
+    dec bp
+    jnz .r
+    pop ds
+    ret
+
+; -----------------------------------------------------------------------------
+; ffv_ppatch - BX = a box (B_*), DI = a buffer in VRAM that holds its pixels
+; (80 to a line): where an owed flipper's lines meet the box, the buffer gets
+; the new pose's. Write mode 1. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffv_ppatch:
+    mov al, [ffv_po]
+    or al, [ffv_po + 1]
+    or al, [ffv_po + 2]
+    jnz .some
+    ret
+.some:
+    mov [ffv_pb], bx
+    mov [ffv_pd], di
+    xor bx, bx
+.f:
+    cmp byte [ffv_po + bx], 0
+    jne .one
+.next:
+    inc bx
+    cmp bx, FFJ_NFLIP
+    jb .f
+    ret
+.one:
+    push bx
+    call ffv_prec               ; SI = record, AX = store, CX = first, DX = lines
+    mov [ffv_ps], ax
+    mov di, [ffv_pb]
+    ; lines: the flipper's Y + CX for DX, the box's B_Y for B_H
+    mov ax, [si + FFJF_Y]
+    add ax, cx                  ; AX = the owed lines' first
+    add dx, ax                  ; DX = the line past them
+    mov bx, [di + B_Y]
+    mov cx, bx
+    add cx, [di + B_H]
+    mov bp, ax                  ; BP = the owed first (the store's line 0)
+    cmp ax, bx
+    jae .y1
+    mov ax, bx
+.y1:
+    cmp dx, cx
+    jbe .y2
+    mov dx, cx
+.y2:
+    sub dx, ax
+    jbe .none
+    mov [ffv_ph], dx            ; the lines in common, from line AX
+    mov cx, ax
+    sub cx, bp                  ; ... CX lines into the store's
+    sub ax, bx                  ; ... AX lines into the buffer's
+    push ax
+    mov ax, cx
+    mul word [si + FFJF_W]
+    add [ffv_ps], ax
+    pop ax
+    call ffv_mul80              ; (clobbers BX)
+    mov [ffv_pd2], ax
+    ; addresses: the flipper's X for W, the box's B_A for B_W
+    mov ax, [si + FFJF_X]
+    mov dx, ax
+    add dx, [si + FFJF_W]
+    mov bx, [di + B_A]
+    mov cx, bx
+    add cx, [di + B_W]
+    mov bp, ax
+    cmp ax, bx
+    jae .x1
+    mov ax, bx
+.x1:
+    cmp dx, cx
+    jbe .x2
+    mov dx, cx
+.x2:
+    sub dx, ax
+    jbe .none
+    mov cx, ax
+    sub cx, bp                  ; CX addresses into the store's line
+    sub ax, bx                  ; AX into the buffer's
+    add ax, [ffv_pd2]
+    add ax, [ffv_pd]
+    mov di, ax
+    mov bx, dx                  ; BX = addresses a line
+    mov ax, [si + FFJF_W]
+    mov si, [ffv_ps]
+    add si, cx
+    mov bp, [ffv_ph]
+    call ffv_pcopy
+.none:
+    pop bx
+    jmp .next
 
 ; =============================================================================
 ; THE PALETTE (FLIPPER-SPEC 4). A cycle's record is 6 bytes: base, length,
@@ -890,6 +1227,18 @@ ffv_bseg:   dw 0
 ffv_n:      times B_SIZE db 0
 ffv_u:      times B_SIZE db 0
 ffv_w:      times 16 db 0       ; the copies FFV_BALLW makes: from, to, w, h
+ffv_pb:     dw 0                ; ffv_ppatch: the box, the buffer, ...
+ffv_pd:     dw 0
+ffv_pd2:    dw 0
+ffv_ps:     dw 0
+ffv_ph:     dw 0
+ffv_pp:     times 2 * FFJ_NFLIP db 0 ; a flipper's owed lines: first, past
+ffv_po:     times FFJ_NFLIP db 0 ; ...and whether any are
+ffv_pq:     times FFJ_NFLIP db 0 ; ...and whether they are due this image
+ffv_pdue:   db 0
+ffv_pose:   times FFJ_NFLIP db 0 ; the pose each is to show
+    align 2, db 0
+ffv_fj:     times FFV_FJSZ db 0 ; this card's FFC_FLIP
 ffv_sold:   dw FFV_S0
 ffv_snew:   dw FFV_S1
 ffv_ax:     dw 0

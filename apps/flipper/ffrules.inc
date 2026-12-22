@@ -19,33 +19,77 @@
 %endmacro
 
 ffp_rules:
+    dec word [ffp_tleft]        ; THE USUAL STEP: no clock due, no event
+    jz .full                    ; raised, no flipper key pressed. The whole of
+    cmp word [ffs_nev], 0       ; the function below would change nothing but
+    jne .full                   ; its four clocks, and those are owed (below)
+    test byte [ffs_keys], FFI_LEFT | FFI_RIGHT
+    jnz .keys
+    ret
+.keys:
+    mov al, [ffs_lastkeys]      ; (held is not pressed)
+    not al
+    and al, [ffs_keys]
+    test al, FFI_LEFT | FFI_RIGHT
+    jnz .full
+    ret
+.full:
+    call ffp_rules_all
+    ; THE FOUR CLOCKS ARE OWED, NOT COUNTED. The model takes one from each of
+    ; mode_t, save_t, skill_t and tilt_m every step; nothing reads them but
+    ; the rules, on an event, and one of them does something when it ends (the
+    ; mode). So the steps since they were last brought up to date are counted
+    ; instead - [ffp_tdue0] - [ffp_tleft] - and taken off all four at the next
+    ; step that runs the rules in full, which is every step with an event,
+    ; and the step the mode's clock ends on: [ffp_tleft] is set to that clock
+    ; here (or 65535 steps when it is not running, which the others are held
+    ; at 0 through). ANYTHING ELSE THAT READS ONE OF THE FOUR MUST COME
+    ; THROUGH HERE FIRST
+    mov ax, [ffs_mode_t]
+    or ax, ax
+    jnz .arm
+    dec ax
+.arm:
+    mov [ffp_tleft], ax
+    mov [ffp_tdue0], ax
+    ret
+
+ffp_rules_all:
     mov word [ffp_mul], 1       ; Time Dilation doubles everything
     cmp word [ffs_mode], 1
     jne .m1
     inc word [ffp_mul]
 .m1:
-    xor ax, ax
-    mov [ffp_add], ax
-    mov [ffp_add + 2], ax
-    cmp word [ffs_mode_t], 0
-    je .t1
-    dec word [ffs_mode_t]
-    jnz .t1
+    mov cx, [ffp_tdue0]         ; CX = the steps owed, this one with them
+    sub cx, [ffp_tleft]
+    mov ax, [ffs_mode_t]
+    or ax, ax
+    jz .t1
+    sub ax, cx
+    ja .t0                      ; (it ends on the step it reaches 0, and
+    mov word [ffs_mode_t], 0    ; [ffp_tleft] was set so this is that step)
     mov al, [ffs_mode]
     FP_EMIT FFEV_MODE_END, al
     mov word [ffs_mode], 0
+    jmp short .t1
+.t0:
+    mov [ffs_mode_t], ax
 .t1:
-    cmp word [ffs_save_t], 0
-    je .t2
-    dec word [ffs_save_t]
-.t2:
-    cmp word [ffs_skill_t], 0
-    je .t3
-    dec word [ffs_skill_t]
-.t3:
-    cmp word [ffs_tilt_m], 0
-    je .t4
-    dec word [ffs_tilt_m]
+    mov bx, ffs_save_t
+    call .owe
+    mov bx, ffs_skill_t
+    call .owe
+    mov bx, ffs_tilt_m
+    call .owe
+    jmp short .t4
+.owe:                           ; [bx] -= CX, not under 0
+    mov ax, [bx]
+    sub ax, cx
+    jae .o1
+    xor ax, ax
+.o1:
+    mov [bx], ax
+    ret
 .t4:
     mov al, [ffs_lastkeys]      ; lane change, on a flipper's press
     not al
@@ -73,6 +117,13 @@ ffp_rules:
     and al, 7
     mov [ffs_lanes], al
 .k2:
+    cmp word [ffs_nev], 0       ; NO EVENT, the usual step: nothing is read,
+    jne .k3                     ; nothing is added and the score is as it was
+    ret
+.k3:
+    xor ax, ax
+    mov [ffp_add], ax
+    mov [ffp_add + 2], ax
     xor si, si                  ; events the rules add are read in the same pass
 .ev:
     cmp si, [ffs_nev]
@@ -150,6 +201,7 @@ ffp_rules:
     mov word [ffs_lock_lit], 1
     mov ax, [ffq + FFQ_DROP_RESET]
     mov [ffs_drop_t], ax
+    mov byte [ffp_busy], 1
     FP_EMIT FFEV_HORIZON
 .dr1:
     jmp .next

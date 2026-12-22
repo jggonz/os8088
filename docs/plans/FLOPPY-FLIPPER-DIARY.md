@@ -516,3 +516,25 @@ clip on every card and mode, matched a host rendering with no wrong pixel.
 - **Which settles when clips play:** while the ball is held. That is when a
   real machine plays its animations too, and here it is also when the frame
   is nearly empty.
+
+### The step, cut to a third
+
+**Measured on MartyPC** (`tests/flipper/ffe2.py`): the trace still matches
+the model value for value; 359 played images a card at half refresh checked
+against the picture with none wrong.
+
+![The game in the OS with flippers as sprites, CGA](floppy-flipper/probe/ffe3-cga-rest.png)
+
+- **A free-flight step fell from 13.5k clocks to 4.7k without one result
+  changing.** None of it was cleverness about arithmetic. It was not doing
+  work for things the ball was nowhere near: flippers, the moon, regions,
+  timers, rules.
+- **The exact-match test made that safe.** Every cut was checked against the
+  host model, so the table agent's tuning and the engine's speed work never
+  had to trust each other.
+- **A flipper strike is the stubborn case** - the model's own 25 multiplies
+  - and four of them in a frame is now the worst frame there is.
+- **Half refresh holds; the ball at every refresh nearly does** on VGA and
+  CGA, and not on Hercules.
+- **Flippers move.** One copy erases the old pose and draws the new, because
+  a pose is stored as plate-with-flipper rather than as a cut-out.

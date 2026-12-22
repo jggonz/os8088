@@ -73,7 +73,10 @@ FFV_BALLW   equ 5               ; the composed box, onto the glass, once
 FFV_PAL     equ 6               ; AL = the field (0: the frame's tick), AH = 1
                                 ; to hold: palette steps that are due
 FFV_DONE    equ 7               ; before the mode goes: registers home
-FFV_NVERB   equ 8
+FFV_POSE    equ 8               ; AX = a flipper, DX = the pose it is to be
+                                ; shown in (FLIPPER-SPEC 13): before FFV_ROWS
+                                ; and FFV_BALLC of the image it changes in
+FFV_NVERB   equ 9
 FFG_NEWVIEW equ 1               ; FFV_BALLC SI bit 0: clip to the view
                                 ; FFV_ROWS was last told (else the one shown)
 FFG_HIDE    equ 2               ; ...bit 1: no ball; restore what it covered
@@ -149,8 +152,9 @@ FFL_KONST   equ 34              ; offset in the engine's segment: this card's
                                 ; FFC_KONST, FFC_PROPS and FFC_TRIG bytes
 FFL_PROPS   equ 36
 FFL_TRIG    equ 38
-FFL_VVERB   equ 40              ; FFV_NVERB word offsets of the video verbs
-FFL_SIZE    equ 40 + 2 * FFV_NVERB
+FFL_FLIP    equ 40              ; ...this card's FFC_FLIP (the flippers' poses)
+FFL_VVERB   equ 42              ; FFV_NVERB word offsets of the video verbs
+FFL_SIZE    equ 42 + 2 * FFV_NVERB
 
 ; --- settings (FLIPPER-SPEC 8.3) ------------------------------------------------
 FFS_RATE2   equ 1               ; the ball drawn every refresh (else half)
@@ -332,6 +336,27 @@ FFH_CW      equ 4
 FFH_CH      equ 6
 FFH_BLOB    equ 8               ; offset from the chunk's start
 FFH_SIZE    equ 10
+
+; --- FFC_FLIP, a card's own: the flippers as sprites (FLIPPER-SPEC 13). Each
+; flipper has a BOX - in the card's bytes (a VGA address) and lines - that
+; holds every pose of it, and a pose is the PLATE WITH THE FLIPPER IN IT over
+; that box, so one copy takes the last pose away and puts the new one down.
+; The poses are kept box after box, flipper after flipper, at FFJ_STORE: on
+; the VGA an offset in VRAM (one more FFC_ART band puts them there), on the
+; CGA and the Hercules an offset in FFL_IMG1's claim, after the picture ---------
+FFJ_NPOSE   equ 0               ; word: poses a flipper, rest first
+FFJ_STORE   equ 2               ; word: where flipper 0's pose 0 is
+FFJ_FLIP    equ 4               ; FFJ_NFLIP records of FFJF_SIZE
+FFJ_NFLIP   equ 3
+FFJF_X      equ 0               ; the box: its first byte...
+FFJF_Y      equ 2               ; ...its first line (whole card rows)...
+FFJF_W      equ 4               ; ...bytes a line...
+FFJF_H      equ 6               ; ...and lines
+FFJF_AT     equ 8               ; its pose 0, from FFJ_STORE; W x H a pose
+FFJF_ROWS   equ 10              ; offset in the chunk: a pair of bytes a pose,
+                                ; the lines of the box the flipper itself is
+                                ; on - the first, and the one past the last
+FFJF_SIZE   equ 12
 %assign FFO_N 0
 %macro FFO 2                    ; a name and its bytes
 FFO_%1 equ FFO_N

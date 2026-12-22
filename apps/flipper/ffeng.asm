@@ -128,6 +128,11 @@ ffe_v_init:
     mov di, ffo
     mov cx, FFO_SIZE / 2
     rep movsw
+    mov si, [ffe_l + FFL_FLIP]  ; the flippers' poses: how many
+    mov ax, [si + FFJ_NPOSE]
+    dec ax
+    mov [ffe_np1], ax
+    call ffp_setup
     call ffp_reset
     mov si, [ffe_l + FFL_PATH]  ; the path: its pole, its first segment
     mov ax, [si + FFA_POLE]
@@ -203,6 +208,8 @@ ffe_v_frame:
     call ffe_play               ; the model's steps, and the ball they leave
 ..@ffe_t_cam:
     call ffe_camera             ; the view's top line
+..@ffe_t_pose:
+    call ffe_poses              ; the flippers, as the model has them
 ..@ffe_t_rows:
     mov ax, [ffe_cam]
     mov cl, [ffe_set]
@@ -305,6 +312,45 @@ ffe_v_frame:
 .out:
 ..@ffe_t_out:
     FF_VERB_OUT
+
+; -----------------------------------------------------------------------------
+; ffe_poses - THE FLIPPERS AS SPRITES (FLIPPER-SPEC 13): for each, the pose
+; nearest where the model has it - round(p x (poses - 1) / swing) - and
+; FFV_POSE when that is not the pose shown. Asked for EVERY image, before
+; the rows and the ball's box: a flipper that has moved is drawn in the image
+; its steps were taken for, never a frame late, because the ball is where a
+; flipper at that place put it. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffe_poses:
+    xor bx, bx
+.f:
+    mov ax, [ffs_fp + bx]
+    cmp ax, [ffe_pfp + bx]
+    je .n
+    mov [ffe_pfp + bx], ax
+    mul word [ffe_np1]
+    mov cx, [ffq + FFQ_SWING0 + bx]
+    jcxz .n
+    mov dx, cx
+    shr dx, 1
+    add ax, dx
+    xor dx, dx
+    div cx
+    cmp ax, [ffe_pose + bx]
+    je .n
+    mov [ffe_pose + bx], ax
+    push bx
+    mov dx, ax
+    mov ax, bx
+    shr ax, 1
+    FFE_VCALL FFV_POSE
+    pop bx
+.n:
+    inc bx
+    inc bx
+    cmp bx, 2 * FFJ_NFLIP
+    jb .f
+    ret
 
 ; ffe_vout - spin until the card is NOT in its vertical retrace (bounded, as
 ; ffe_vr). After the first rise of a half-refresh frame the card is still in
@@ -1470,6 +1516,40 @@ ffp_j:      dw 0
 ffp_arg:    dw 0
 ffp_mul:    dw 0
 ffp_k:      db 0
+ffp_frest:  db 0                ; the three flippers are at rest
+ffp_rc:     db 0                ; the class of the region the ball is over
+ffp_busy:   db 0                ; one of the ten counters is running
+ffp_fsz:    db 0                ; the three flipper sides are known to be 0
+    align 2, db 0
+ffp_vdirty: db 0                ; the velocity changed after the step's limit
+ffp_clean:  db 0                ; ... and the ball is where a move found a
+                                ; free cell (one word, read as one: .cl)
+ffp_rowu:   dw 0                ; ffp_cxrow's row before it is held to the grid
+ffp_ckey:   dw 0                ; the regions' cell of that free place
+ffp_rkey:   dw 0FFFEh           ; ... and of the place [ffs_reg] was read at
+ffp_xs:     dd 0, 0             ; where a second half-move began
+ffp_xl:     dd 0, 0             ; where ffp_move's leave began
+ffp_mband:  dw 0, 0             ; the lines the moon's eight places cover
+ffp_dragm:  dw 0                ; 1 << DRAG_SH
+ffp_tleft:  dw 0FFFFh           ; steps until the rules' clocks must be read
+ffp_tdue0:  dw 0FFFFh           ; ... as it was set (ffrules.inc)
+ffp_a:      dw 0
+ffp_ca:     dw 0FFFFh, 0FFFFh, 0FFFFh ; a face's normal by its angle and side
+ffp_csn:    dw 0, 0, 0
+ffp_cnx:    dw 0, 0, 0
+ffp_cny:    dw 0, 0, 0
+ffp_fany:   dw 0, 0             ; the lines any flipper's box covers
+ffp_fband:  times 12 dw 0       ; each box: lines lo, hi, columns lo, hi
+ffp_ftab:   dw ffo + FFO_FLIP, ffo + FFO_FLIP + FFF_SIZE, ffo + FFO_FLIP + 2 * FFF_SIZE
+ffp_r160:                       ; row x 160, the collision map's row address
+%assign ffp_i_ 0
+%rep 300
+    dw ffp_i_ * 160
+%assign ffp_i_ ffp_i_ + 1
+%endrep
+ffp_rcl:    times 256 db 0      ; the class of each region id (FFRC_*)
+ffp_rowf:   times 300 db 0      ; rows the gate's patch (1), the bank (2) are on
+ffp_rowt:   times 2048 db 0     ; the row of a place (ffp_setup)
 ffp_half:   db 0
 ffp_mat:    db 0
 ffp_mr:     db 0
@@ -1489,6 +1569,9 @@ ffe_tgo:    db 0                        ; (the test build's: 1 run a batch, 2
 ffe_tn:     dw 0                        ; a new game first; steps in a batch;
 ffe_ti:     dw 0                        ; 3 a replay, an input an image)
 ffe_z0:
+ffe_pfp:    times FFJ_NFLIP dw 0 ; where each flipper was when its pose was
+ffe_pose:   times FFJ_NFLIP dw 0 ; worked out, and the pose it is shown in
+ffe_np1:    dw 0                ; poses a flipper, less one
 ; what the host reads back (tests/flipper/ffe1.py)
 ffe_frames: dw 0                ; frames presented
 ffe_miss:   dw 0                ; ...that took a third refresh

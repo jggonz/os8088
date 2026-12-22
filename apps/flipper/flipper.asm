@@ -454,6 +454,10 @@ ff_load:
     mov di, ff_link + FFL_TRIG
     call ff_inline
     jc .fail
+    mov al, FFC_FLIP            ; the flippers' poses: where, how big
+    mov di, ff_link + FFL_FLIP
+    call ff_inline
+    jc .fail
     mov al, FFC_COLL            ; the collision maps: level 0; level 1 with
     xor dl, dl                  ; the regions grid after it
     call ff_getchunk

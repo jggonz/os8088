@@ -17,10 +17,13 @@ measured (section 10).
 **E2**, as far as it has got (section 12): the model's physics ported line
 for line and proved step for step against it; the table file carries
 everything the physics reads, written from the model's own files; the game
-is played with the real ball and the keys. **Not yet:** the flippers drawn
-as sprites (the table's picture still has them painted at rest, so they
-strike without being seen to move), a status display, props, the display,
-sound.
+is played with the real ball and the keys.
+
+**E3** (sections 12.5 and 13): the step made cheap without changing one
+result - a free-flight step is a third of what it was - and the flippers
+drawn as sprites on all three cards. **Not yet:** the moon drawn (the plate
+has none; the model moves it and bounces the ball off it), a status display,
+props, the display (`ffdmd.inc` is built and measured, not joined), sound.
 
 ## 1. Identity and files
 
@@ -146,6 +149,7 @@ engine's 16 bytes, the BIOS's typed keys drained, `FFE_FRAME`.
 | `FFV_BALLW` | write the composed box once |
 | `FFV_PAL` | palette steps that are due. Called only when the card block says so |
 | `FFV_DONE` | registers home before the mode goes |
+| `FFV_POSE` | a flipper is to be shown in another pose (section 13). Asked before the image it changes in is composed |
 
 The engine never tests which card it is on: what differs is behind these
 verbs or is data in the card block.
@@ -164,7 +168,8 @@ interrupts off from the rise through the palette on every image
 The words the spine fills at each launch, after its last claim, and hands to
 `FFE_INIT` and `FFV_INIT`: the modules' segments and code selector, where
 the table's head and its chunks are, the framebuffer, the image and ball
-segments, the settings, and the video verbs' offsets (`FFL_*`).
+segments, the settings, where this card's `FLIP` chunk is, and the video
+verbs' offsets (`FFL_*`).
 
 **The table's head lives in the engine's own segment** (a 12,288-byte buffer
 its header names): the spine reads it there, so the engine reads the camera
@@ -225,13 +230,15 @@ destination, decoded down (SPEC.md 20.13.7).
 | 17 | `PROPS`: what the physics reads of the table's props (`FFO_*`), then the patches' bytes (the plunger gate, the seven drop targets) | no | read |
 | 22 | `KONST`: the physics constants for the card's step rate (`FFQ_*`) | yes | read |
 | 23 | `TRIG`: SIN (1,024 words), ATAN (1,024 bytes), the 64 normals | no | read |
-| 24 | `FLIP`: a card's flipper pose frames | yes | reserved |
+| 24 | `FLIP`: where a card's flipper poses are and how big (`FFJ_*`, section 13). The poses themselves ride with the art: one more `ART` band on VGA, the tail of the last band on the others | yes | read |
 | 18-21 | rules script, display scenes, music, lamps | | reserved |
 
 ### 6.5 Art
 
 - **VGA:** four bands of 150 lines, each four planes of 12,000 bytes, so the
-  upload is four block copies a band.
+  upload is four block copies a band. A fifth band is not picture: it is the
+  flippers' poses, uploaded by the same loop to VRAM line 688, under the
+  compose buffer and the save areas (section 13).
 - **CGA:** one band, 48,000 bytes, 2 bits a pixel.
 - **Hercules:** two bands of 468 lines (37,440 bytes), 1 bit a pixel, 80
   bytes a line; each is its own claim, so no line is found by segment
@@ -332,9 +339,11 @@ refresh and is counted as a miss; nothing is skipped or caught up.
 
 ### 8.2 Order
 
-An **image** is: the path's step, the camera, `FFV_ROWS`, `FFV_BALLC`, the
-wait for a rise, `FFV_FLIP`, the palette and `FFV_BALLW` (the ball first when
-its box is near the view's top), then its accounts.
+An **image** is: the model's steps (or the path's), the camera, `FFV_POSE`
+for a flipper whose pose changed, `FFV_ROWS`, `FFV_BALLC`, the wait for a
+rise, `FFV_FLIP`, the palette and `FFV_BALLW` (the flippers' lines, then the
+ball; the ball first when its box is near the view's top), then its
+accounts.
 
 - **Ball at half refresh:** one image a frame, presented at the SECOND rise
   after the last present. Its work may run past the first rise - it has
@@ -468,8 +477,8 @@ Clocks a frame, mean / 95th percentile / worst:
 
 ## 11. Reserved for later milestones
 
-The flippers' pose frames and their draw, the wheel and the prop catalogue's
-verbs, the palette wheel's lamps and moods, the display, the rules as a
+The moon's eight places (drawn as the flippers are, section 13), the wheel
+and the prop catalogue's verbs, the palette wheel's lamps and moods, the display, the rules as a
 compiled script (the model's are ported as assembly for now, section 12),
 sound, the shell's pages, settings and scores in `SYSTEM\APPDATA`, the EGA
 arm. Each gets its section here before its code.
@@ -554,4 +563,165 @@ judder the browser build had).
   inside 12 frames, on every card at both rates.
 - **Load** with the collision maps: CGA 8.4 s from Enter to the first frame
   (4.7 s in 5 reads, 1.2 s unpacking).
+
+### 12.5 The step made cheap, 2026-12-22 (E3)
+
+Nothing here changes a result: after every change `ffe2.py` matched the model
+value for value on all three step rates (the last run 16,000 steps a card;
+36,000 and 60,000 earlier in the pass), and it now also reads the engine's
+row table back against the model's multiply. Every cut is one of two kinds:
+a COARSE TEST that says "the exact lines below would change nothing" and
+skips them, or the same arithmetic in registers instead of through memory.
+On this machine an instruction with a memory operand is about 30 clocks, and
+that - not multiplies - was the step.
+
+| the step, CGA, CPU clocks (mean / 95th / worst) | E2 | E3 |
+|---|---|---|
+| free flight | 13.5k / 17.1k / 23.0k | **4.7k** / 7.8k / 14.7k |
+| a wall, a kicker or a target met | 17.7k / 20.6k / 25.4k | **9.7k** / 14.1k / 19.4k |
+| a flipper struck | 27.1k / 34.0k / 34.0k | **23.2k** / 27.1k / 29.1k |
+| the ball held | 3.6k | **1.0k** |
+| every step | about 13.5k | **4.75k** |
+
+VGA and Hercules are within 10% of those (free flight 5.1k and 5.2k).
+
+What each cut bought, a free-flight step (measured as the cuts went in):
+
+| cut | where | about |
+|---|---|---|
+| all three flippers at rest and no flipper key down: the stroke is not run; a flipper at rest with its key up is passed over inside it | `ffp_flippers_move` | 1.6k |
+| the flippers' boxes as bands of whole units, one band for all three first; outside it the three tests are not called | `.fl1` | 1.9k |
+| the pinch test only when something moved the ball after the move found a free cell (`ffp_clean`); the second limit only when something touched the velocity (`ffp_vdirty`) | `.cl` | 1.0k |
+| the region's class in one table byte (`ffp_rcl`): the forces', the floor's and the edge's chains of compares are entered only for a region they know | `.f0`, `.over1`, `.ed0` | 0.7k |
+| the row of a place by a two-level table (`ffp_rowt`: the multiply's own answer for y >> 9 and where in the low nine bits it steps) - exact, where a table of y >> 8 alone would move walls | `ffp_cxrow`, `FP_MFAST` | 0.25k a lookup |
+| the regions' cell from the move's own cell, and nothing at all when it is the cell, or a cell of the region, the ball was in | `.ckq`, `.rq` | 0.9k |
+| the move's usual case in registers, with the ball's place written once (`FP_MFAST`), and plain gravity with no drag shift when the speed is under 1 << DRAG_SH | `.f0`, `.mv1` | 1.9k |
+| the five cooldowns behind one flag; the rules' four clocks OWED, not counted (`ffrules.inc`), and the rules not entered on a step with no event, no clock due and no flipper key pressed | `ffp_step`, `ffp_rules` | 1.4k |
+| the moon's lines as a band | `.moon` | 0.4k |
+| a wall: the cell `FP_MFAST` found solid goes straight to the bounce with no second lookup, the bounce reuses the speed into the surface, the leave is `FP_MFAST`'s | `ffp_mhit` | 1.5k a contact |
+| a strike: the face's normal only on a hit (and remembered for a still flipper), the limit's loop in registers | `ffp_flipper_hit`, `ffp_limit` | 2k to 4k a strike |
+
+**What is left.** A free-flight step is now: the stroke 0.4k (mean; 0.1k
+when no flipper moves), cooldowns and keys 0.3k, forces 1.0k, the move 1.2k,
+the flippers' tests 0.9k (mean: nothing above the lower band, 2.7k to 3.4k
+for each flipper whose box the ball is in), the moon 0.1k, regions 0.5k, the
+rules 0.2k. The targets were 6k, 9k and 14k: free flight is under its
+target, a wall is 0.7k over, and **a strike is 9k over and will stay near
+there**: it is the model's own arithmetic - 25 signed multiplies a strike
+(the ball in the flipper's frame, the taper, the face, the surface's
+velocity, the bounce, the grip, the push) - plus three moving flippers'
+strokes (2.2k) and the limit's loop. Four strike steps in one frame are the
+worst frame the physics makes: 91k to 102k clocks.
+
+Left on the table, result-preserving: the capped stroke rate (`WCAP`)
+remembered instead of multiplied each step (0.2k a moving flipper), and the
+flipper test's front in registers (perhaps 0.8k of each in-box test).
+
+**Changes to the MODEL that would buy more** (proposals; none is made):
+
+1. *A flipper's test box that fits the flipper.* `FBOX` is 68 units either
+   side of the pivot in both axes; a flipper reaches 42 one way. A box per
+   flipper of its sweep plus the ball plus one step's travel is about half
+   the area, so about half the in-box steps (2.7k to 3.4k each) go. The
+   trace changes: the side remembered (`fside`) and the stroke's cap are
+   taken at the first step in the box, so a ball arriving mid-stroke is
+   capped from a later place. A tuning-sized change, not a different table.
+2. *The limit as one scale instead of a loop* (v x cap / m, two multiplies
+   and a divide, for up to a dozen passes of v -= v >> 3). About 1k a
+   strike. The trace changes: the loop leaves the speed anywhere in the top
+   eighth under the cap, the scale leaves it at the cap, so shots are a few
+   per cent harder and the cap constants want retuning.
+3. *Two steps a frame* halves everything; the table agent's study says it
+   plays as a different table without its own tuning. The engine does not
+   assume a rate: the constants and the steps a frame are the table file's.
+
+### 12.6 The frame with the cheap step and the flippers drawn, 2026-12-22
+
+`ffe2.py --frames`, the same replay as 12.4 (768 frames a rate), now with the
+flippers' poses drawn in it. The model's steps, clocks a frame, mean /
+worst: VGA 23.5k / 91k, CGA 23.7k / 102k, Hercules 22.4k / 95k (E2: 52k to
+58k / 107k to 113k).
+
+| | VGA, half | VGA, every | CGA, half | CGA, every | Hercules, half | Hercules, every |
+|---|---|---|---|---|---|---|
+| idle, mean | 70.5k | 50.7k | 105.7k | 81.2k | 113.8k | 99.6k |
+| idle, least | 1.7k | 7.7k | 12.6k | 16.2k | 10.1k | 3.3k |
+| frames that missed a retrace, of 768 | 6 | 17 | 3 | 9 | 1 | 57 |
+
+The ball at half refresh holds with a frame in a hundred or two late. The
+ball at every refresh is close on VGA (a floor) and CGA and not there on
+Hercules: what misses is the frame with a strike, a stroke and two
+flippers' poses in one image. The "keys" part's one 82k a run is the test
+build's own new-game batch, not the game: 751 frames of the game as shipped
+have no such span.
+
+## 13. The flippers as sprites (E3)
+
+**The plate has no flipper.** The table's picture is built from
+`art/eh-<card>-plate.png`, which `ehart.py` writes with no sprite in it.
+`tools/fftable.py` draws nothing: it calls `ehart.py`'s own functions for
+the plate (and fails the build if the PNGs are not what they draw now) and
+for each of `NPOSE` = 6 poses of every flipper from rest to up, reduced for
+each card by `ehart.py`'s own reductions.
+
+**A pose is the plate with the flipper in it, over the flipper's BOX** - the
+bounding box of all its poses, in whole bytes and whole card rows. So ONE
+copy takes the last pose away and puts the new one down, nothing is drawn
+twice and no mask is kept. Only the lines either pose's flipper is on are
+moved (a pair of bytes a pose in the `FLIP` chunk): the rest of the box is
+plate in both.
+
+| | box, bytes x lines (lower, upper) | a pose | all 18 | kept in |
+|---|---|---|---|---|
+| VGA | 14 x 42, 12 x 36 addresses | 588, 432 | 9,648 addresses of VRAM | VRAM lines 688 to 808, under the buffers; 38,720 bytes more to load (11.4KB packed) |
+| CGA | 14 x 42, 11 x 36 | 588, 396 | 9,432 bytes | the picture's claim, after the picture |
+| Hercules | 14 and 15 x 68, 12 x 60 | 952, 1,020, 720 | 16,152 bytes | the picture's second claim, after its half |
+
+No new claim: a Hercules launch already holds the 8 an owner may.
+
+**The engine** works out each flipper's pose every image - round(p x 5 /
+swing) - and asks `FFV_POSE` when it is not the pose shown, before the
+image is composed. A pose that decides a collision is therefore drawn in the
+image its steps were taken for.
+
+**VGA:** the change is OWED and paid by `FFV_BALLW` after the sync, before
+the ball's copies, as one latch copy VRAM to VRAM. What the ball's box is
+composed over and what its old box is restored from are patched to the new
+pose where they meet the owed lines (`ffv_ppatch`), so the flipper and the
+ball change in the same refresh and the ball is never drawn over a stale
+flipper. A flipper out of the view stays owed until a view shows it.
+
+**CGA and Hercules:** the change goes INTO THE PICTURE (`ffv_setpose`) - what
+the view gains and what the ball's box is refilled from is the picture -
+when the view shows the flipper, checked by `FFV_ROWS` before it writes a
+row; and its lines in the view are written from the picture to the ring by
+`FFV_BALLW` after the sync, before the ball's boxes.
+
+**Measured** (`ffe2.py --poses`: both keys held and let go, both lower
+flippers changing in one image; CPU clocks):
+
+| | into the picture, a flipper | to the glass, an image (two flippers) | both, an image: mean / worst |
+|---|---|---|---|
+| VGA (floor) | - | 15.8k / 20.1k worst | 12.8k / 22.5k |
+| CGA | 8.2k | 21.0k / 32.9k worst | 34.2k / 51.6k |
+| Hercules | 12.9k | 32.3k / 49.8k worst | 51.6k / 77.5k |
+
+On the 6845 cards half of that is the picture's copy. It could be put off -
+the glass written straight from the store, the picture brought up to date
+only when the ball's box or an entering row needs those lines - which is
+the next cut if these frames must get shorter.
+
+**Checked** (`ffe2.py --played`): the game served and both flippers worked
+every 20 images, every finished frame against the plate under the view, each
+flipper in the pose the guest reports and the ball's frame at its place. At
+half refresh 359 images a card, 161 to 222 of them with a flipper changing
+pose: none wrong on any card. At every refresh 1 to 4 of 359 are wrong, each
+on a frame that missed its retrace (25 to 47 did, with the flippers worked
+this hard). `ffe1.py`'s scripted path is still compared too; its picture
+knows the poses.
+
+**Not done:** the moon. `ehart.sprites` paints it with the flippers, the
+plate has none, and the model moves it among eight places and bounces the
+ball off it - so today it is hit without being seen. It wants the same
+treatment: eight boxes, one copy a move.
 

@@ -126,7 +126,10 @@ class Game:
         top line, the ball's centre and frame."""
         d = self.m.read(self.eat("ffe_frames"), 18)
         fr, miss, tos, per, cam, bx, by, bf = struct.unpack("<HHHIHHHH", d)
-        return dict(frames=fr, miss=miss, tos=tos, per=per, cam=cam, bx=bx, by=by, bfr=bf)
+        pose = struct.unpack("<3H", self.m.read(self.eat("ffe_pose"), 6))
+        hide = self.m.read(self.eat("ffe_hide"), 1)[0]
+        return dict(frames=fr, miss=miss, tos=tos, per=per, cam=cam, bx=bx, by=by, bfr=bf,
+                    pose=pose, hide=hide)
 
     def shot(self, name):
         wd, ht, rgb = self.m.fbuf()
@@ -143,6 +146,11 @@ class Picture:
         self.np, self.card = np, card
         rows, _ = T.art(card)
         self.art = np.array([list(r) for r in rows], dtype=np.uint8)
+        # the flippers (FLIPPER-SPEC 13): each pose's box, as pixels
+        perb = {"vga": 4, "cga": 4, "herc": 8}[card]
+        self.flips = [(f["x"] * perb, f["y"],
+                       [np.array([list(r) for r in box], dtype=np.uint8) for box in f["data"]])
+                      for f in T.flips()[card]]
         roll, blur, self.rhot, self.bhot = T.ball_pixels(card)
         self.frames = [np.array([list(r) for r in f], dtype=np.uint8) for f in roll + blur]
         self.d = T.card_desc(card)
@@ -159,6 +167,13 @@ class Picture:
         pic = np.zeros((d["view"], self.art.shape[1]), dtype=np.uint8)
         lo = max(0, -top)
         pic[lo:] = self.art[top + lo:top + d["view"]]
+        for (fx, fy, boxes), k in zip(self.flips, st.get("pose", (0, 0, 0))):
+            box = boxes[k]
+            a, b = max(fy, top), min(fy + box.shape[0], top + d["view"])
+            if a < b:
+                pic[a - top:b - top, fx:fx + box.shape[1]] = box[a - fy:b - fy]
+        if st.get("hide"):                         # (no ball in play: none drawn)
+            return pic
         f = self.frames[st["bfr"]]
         nroll = T.A["FFB_NROLL"]
         hx, hy = self.rhot if st["bfr"] < nroll else self.bhot[(st["bfr"] - nroll) // 3]
