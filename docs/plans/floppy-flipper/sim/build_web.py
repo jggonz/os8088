@@ -12,6 +12,7 @@ It embeds, with no network access and no library:
   sprites             each flipper in 9 poses and the moon, painted by
                       ehart.sprites(); the probe ball's 128 pole frames and 24
                       blur frames from ball/ffball.py (technique A)
+  the clips           the display's seven clips from ../clips/, two bits a dot
   the engine          ffsim.js, the checked port of ffsim.py
   the page            ffui.js: camera, palette cycling, drawing, keys, HUD
 
@@ -43,9 +44,12 @@ TRANSPARENT = 255
 
 
 # --------------------------------------------------------------- packing --
-def pack(src):
+def pack(src, depth=32):
     """An LZ4-style block: token (literals << 4 | match - 4), 255-runs, a
-    16-bit offset. Greedy, one candidate a position; the page's unlz() reads it."""
+    16-bit offset; the page's unlz() reads it. The search keeps a chain of
+    the last `depth` places each four bytes were seen and takes the longest
+    match, one byte later if that is longer still (the first packer took the
+    last place only: the same format, a third larger)."""
     src = bytes(src)
     n = len(src)
     out = bytearray()
@@ -72,19 +76,36 @@ def pack(src):
                     rem -= 255
                 out.append(rem)
 
-    while i < n - 4:
-        key = src[i:i + 4]
-        cand = table.get(key)
-        table[key] = i
-        if cand is not None and i - cand < 65536:
+    def best(i):
+        bl, bo = 0, 0
+        for cand in reversed(table.get(src[i:i + 4], ())[-depth:]):
+            if i - cand >= 65536:
+                break
             m = 4
             while i + m < n and src[cand + m] == src[i + m]:
                 m += 1
-            emit(anchor, i, m, i - cand)
-            i += m
-            anchor = i
-        else:
+            if m > bl:
+                bl, bo = m, i - cand
+        return bl, bo
+
+    def seen(i):
+        table.setdefault(src[i:i + 4], []).append(i)
+
+    while i < n - 4:
+        bl, bo = best(i)
+        if not bl:
+            seen(i)
             i += 1
+            continue
+        seen(i)
+        if i + 1 < n - 4 and best(i + 1)[0] > bl + 1:    # a longer one starts a byte on: a literal first
+            i += 1
+            continue
+        emit(anchor, i, bl, bo)
+        for j in range(i + 1, min(i + bl, n - 4)):
+            seen(j)
+        i += bl
+        anchor = i
     emit(anchor, n, 0, 0)
     return bytes(out)
 
@@ -247,7 +268,31 @@ def page_props():
         px = np.array(Image.open(os.path.join(d, r["id"] + "-vga.png")), np.uint8)
         assert px.shape == (r["h"], r["w"] * len(r["poses"])), (r["id"], px.shape)
         out.append(dict(id=r["id"], kind=r["kind"], x=r["x"], y=r["y"], w=r["w"], h=r["h"], poses=r["poses"],
-                        events=r.get("events", []), px=blob(px.tobytes())))
+                        events=r.get("events", []), state=r.get("state", ""), light=r.get("light"),
+                        px=blob(px.tobytes())))
+    return out
+
+
+# THE CLIPS (../clips/, clips/ffclips.py): the seven, in the order of their importance when two are
+# asked for in one step (sim/CLIPS-RULE.md). A dot is 0-3; the page gets four dots a byte, first dot
+# in the low bits, every frame whole, through the same packer as the art - a frame is 384 bytes, so
+# the packer's matches reach back into the frame before and it is a delta coder without being told.
+CLIPS = ["singular", "jackpot", "lock", "blackhol", "wormhole", "launch", "tilt"]
+
+
+def page_clips():
+    d = os.path.join(os.path.dirname(HERE), "clips")
+    out = []
+    for name in CLIPS:
+        with open(os.path.join(d, name + ".json")) as f:
+            m = json.load(f)
+        assert (m["w"], m["h"], m["levels"], m["fps"]) == (64, 24, 4, 12), m
+        raw = np.fromfile(os.path.join(d, name + ".raw"), np.uint8).reshape(m["frames"], 24, 64)
+        assert raw.max() <= 3
+        b2 = np.zeros((m["frames"], 24, 16), np.uint8)
+        for k in range(4):
+            b2 |= raw[:, :, k::4] << (2 * k)
+        out.append(dict(name=name, frames=m["frames"], fps=m["fps"], px=blob(b2)))
     return out
 
 
@@ -286,7 +331,7 @@ def build():
         plate=blob(plate), pal=[[int(v) for v in c] for c in P["pal"]],
         over=blob(over), lamps=lamps, cycles=cycles,
         flippers=flips, moon=moon, ball=ball_data(),
-        font3=ehart.F3, font5=ehart.F5, led0=int(ehart.LED0),
+        font3=ehart.F3, font5=ehart.F5, led0=int(ehart.LED0), clips=page_clips(),
     )
     return data
 
@@ -374,6 +419,9 @@ PAGE = r"""<!DOCTYPE html>
     Spelling HORIZON (the yellow targets, from the upper right flipper) lights a lock; the hole then locks
     a probe; three locks are the Singularity. The three top lanes raise the end-of-ball bonus; the flippers
     move their lights. sim/RULES.md has all of it.</p>
+    <p class="note">The displays on the table play a clip when the table holds the ball - the hole, a wormhole, a
+    lock - and when a ball is served; if neither display is whole on the screen the view moves just far enough
+    to show one (sim/CLIPS-RULE.md).</p>
     <p class="note">The physics is the integer model the 8088 assembly will be written to, at 140 steps a
     second. <kbd>B</kbd> is an approximation: the game will show 35 frames a second, with the option of the
     ball at 70; a browser shows its own refresh rate (usually 60), or half of it.</p>
@@ -405,7 +453,7 @@ def main():
     sizes = dict(plate=len(data["plate"]["z"]), maps=sum(len(v["z"]) for v in data["blobs"].values()),
                  ball=len(data["ball"]["frames"]["z"]) + len(data["ball"]["blur"]["z"]),
                  flippers=sum(len(p["px"]["z"]) for fl in data["flippers"] for p in fl),
-                 over=len(data["over"]["z"]))
+                 over=len(data["over"]["z"]), clips=sum(len(c["px"]["z"]) for c in data["clips"]))
     print("flipper.html %d bytes (data %d: %s; engine %d; page script %d)" % (
         os.path.getsize(path), len(js), ", ".join("%s %d" % kv for kv in sizes.items()), len(engine), len(ui)))
 

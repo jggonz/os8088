@@ -684,3 +684,25 @@ against the picture with none wrong.
   pushed the table file along the floppy, so one of its reads now crossed a
   track. The table file goes first on the disk now.
 
+### A play-test note that was three bugs
+
+- **The owner's note:** the slingshot's animated starburst plays over the
+  white rubber, and the rubber's bulge seems to double the starburst.
+- **Both were true.** The starburst sat on the triangle's centroid with rays
+  long enough to reach the band; it is now on the incentre with shorter
+  rays. The kick pose drew a second, larger starburst, and the bulge dragged
+  the first one's ray tips outward with the rubber. The kick now lights the
+  table's own starburst pixels and bulges plain floor.
+- **Looking for those found a third on Hercules**, where nobody had looked
+  closely: a scale error painted every changed pixel of every prop solid
+  white. A struck bumper was a white disc; the plunger pulled was a white
+  block.
+- **"Props flipped at the start of some balls"** was three things too: a
+  spinner drawn at the quarter turn where it happened to stop, event times
+  that outlived a restart, and in the browser only, a Shift key whose
+  release Windows never reports when both are held.
+- **The browser build plays the clips now**, and that forced the rule to be
+  written down: which event, which clip wins, when it stops, where the
+  camera goes. The page is smaller than before the clips went in, because
+  the packer got better on the way.
+

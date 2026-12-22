@@ -246,6 +246,31 @@ def sd_poly(X, Y, pts):
     return np.where(inside, -d, d)
 
 
+# A slingshot's starburst: its core's radius, its rays' reach (true units), and how far inside the
+# triangle's outline a starburst pixel must lie. The rubber band is painted from 2 outside the outline
+# to 0.6 inside it, with a dark line under its inner edge; STAR_CLEAR keeps a pixel of the plastic's
+# floor between that band and the nearest pixel of the starburst (props.py asserts it on the plate).
+STAR_CORE, STAR_RAY, STAR_CLEAR = 3.2, 7.5, 2.9
+
+
+def sling_star(tri):
+    """Where a slingshot's starburst sits: the triangle's INCENTRE, in true units - the point
+    farthest from all three bands. (It sat on the centroid, 7.1 from the long face with rays 9
+    long, so its rays lay over the rubber.)"""
+    p = [T(q) for q in tri]
+    w = [math.hypot(p[(i + 1) % 3][0] - p[(i + 2) % 3][0], p[(i + 1) % 3][1] - p[(i + 2) % 3][1]) for i in range(3)]
+    return (sum(w[i] * p[i][0] for i in range(3)) / sum(w), sum(w[i] * p[i][1] for i in range(3)) / sum(w))
+
+
+def star_mask(X, Y, tri, core=STAR_CORE, ray=0.75, reach=STAR_RAY):
+    """The starburst's pixels on a grid of true coordinates, and each one's distance from its centre."""
+    gcx, gcy = sling_star(tri)
+    rr = np.hypot(X - gcx, Y - gcy)
+    off = np.abs(np.mod(np.arctan2(Y - gcy, X - gcx) + math.pi / 8, math.pi / 4) - math.pi / 8) * rr
+    m = ((rr < core) | ((off < ray) & (rr < reach))) & (sd_poly(X, Y, [T(q) for q in tri]) < -STAR_CLEAR)
+    return m, rr
+
+
 def sd_ell(X, Y, c, a, b):
     """An ellipse's distance field, to first order: exact at the edge."""
     px, py = (X - c[0]) / a, (Y - c[1]) / b
@@ -1210,14 +1235,14 @@ def build(L):
     for sl, d, tri in sling_faces:                        # the slings' plastics
         X, Y = XM[sl], YM[sl]
         a = aa(d + 2.6)
-        gcx = sum(p[0] for p in tri) / 3.0
-        gcy = sum(p[1] for p in tri) / 3.0 * ASPECT
+        gcx, gcy = sling_star(tri)
         rr = np.hypot(X - gcx, Y - gcy)
         cv.paint(sl, a, rc("red", 0.62 - 0.035 * rr), cover=True)
         cv.wall[sl] *= 1 - a                              # only the rubber is wall
         cv.paint(sl, aa(np.abs(d + 2.6) - 0.45) * (d < -1.5), col("red", 0))
         ray = np.abs(np.mod(np.arctan2(Y - gcy, X - gcx) + math.pi / 8, math.pi / 4) - math.pi / 8) * rr
-        cv.paint(sl, a * aa(ray - 0.5) * (rr > 3.5) * (rr < 9), col("warm", 5))
+        inb = sd_poly(X, Y, [T(p) for p in tri]) < -STAR_CLEAR      # nothing of the starburst near the band
+        cv.paint(sl, a * aa(ray - 0.5) * (rr > 3.5) * (rr < STAR_RAY) * inb, col("warm", 5))
         cv.paint(sl, a * aa(rr - 3.0), col("warm", 6))
     for b in L["bumpers"]:                                # the bumpers' dark bodies
         sl = bwin([b], L["bumper_r"] + 2)
@@ -1478,11 +1503,8 @@ def build(L):
     for k_ in range(14):                                  # ... and up the plunger lane
         dot((pl[0] + pl[2]) / 2.0 - 1, pl[3] - 40 - k_ * 10, C0 + k_ % 8)
     for tri in (sl_l, sl_r):                              # the slingshots' starbursts burn on the bumpers' gradient
-        gcx = sum(p[0] for p in tri) / 3.0
-        gcy = sum(p[1] for p in tri) / 3.0 * ASPECT
-        rr_ = np.hypot(XW - gcx, YW - gcy)
-        ray_ = np.abs(np.mod(np.arctan2(YW - gcy, XW - gcx) + math.pi / 8, math.pi / 4) - math.pi / 8) * rr_
-        m_ = ((rr_ < 3.2) | ((ray_ < 0.75) & (rr_ > 3.2) & (rr_ < 9))) & (lab == 0)
+        m_, rr_ = star_mask(XW, YW, tri)                  # at the incentre, clear of the rubber (sling_star)
+        m_ &= lab == 0
         lab[m_] = B0 + (7 - np.floor(rr_[m_] * 0.9).astype(np.int32)) % 8
     rl = np.random.RandomState(11)                        # the station's status lights: the twinkle
     yl_, xl_ = np.nonzero(okl & (lab == 0) & (YW > 452 * ASPECT) & (YW < 588 * ASPECT) &

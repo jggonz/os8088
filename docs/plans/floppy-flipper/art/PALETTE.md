@@ -120,12 +120,12 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | picture | raw bytes | zlib-9 |
 |---|---|---|
-| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44436** |
-| VGA, no dither at all (flat bands) | 192000 | 37748 |
-| VGA, wide ordered dither | 192000 | 47514 |
-| VGA preview (with sprites and display content) | 192000 | 46274 |
-| CGA 320x600, two bits a pixel | 48000 | **16995** |
-| Hercules 640x936, one bit a pixel | 74880 | **25043** |
+| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44392** |
+| VGA, no dither at all (flat bands) | 192000 | 37693 |
+| VGA, wide ordered dither | 192000 | 47467 |
+| VGA preview (with sprites and display content) | 192000 | 46227 |
+| CGA 320x600, two bits a pixel | 48000 | **16980** |
+| Hercules 640x936, one bit a pixel | 74880 | **25035** |
 
 ## The display's dot grid
 
@@ -133,27 +133,27 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | option | lines of table a display takes | plate zlib-9 |
 |---|---|---|
-| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43938 |
-| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44436 |
-| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44741 |
-| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44741 |
-| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43930 |
+| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43890 |
+| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44392 |
+| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44690 |
+| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44690 |
+| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43881 |
 
 ## Files
 
 | file | bytes |
 |---|---|
-| eh-vga.png | 47224 |
-| eh-vga-plate.png | 45395 |
-| eh-vga-true.png | 75844 |
-| eh-views.png | 91516 |
-| eh-cga.png | 22056 |
-| eh-cga-plate.png | 20318 |
-| eh-cga-views.png | 34471 |
-| eh-herc.png | 30514 |
-| eh-herc-plate.png | 29590 |
-| eh-herc-views.png | 55462 |
+| eh-vga.png | 47172 |
+| eh-vga-plate.png | 45346 |
+| eh-vga-true.png | 75794 |
+| eh-views.png | 91447 |
+| eh-cga.png | 22050 |
+| eh-cga-plate.png | 20305 |
+| eh-cga-views.png | 34439 |
+| eh-herc.png | 30517 |
+| eh-herc-plate.png | 29589 |
+| eh-herc-views.png | 55391 |
 | eh-cycle.gif | 1103984 |
-| eh-cycle-base.gif | 681343 |
-| eh-display-options.png | 21654 |
-| eh-views-64x24.png | 91516 |
+| eh-cycle-base.gif | 680204 |
+| eh-display-options.png | 21624 |
+| eh-views-64x24.png | 91447 |

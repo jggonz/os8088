@@ -32,6 +32,7 @@ built from the same shape functions ehart paints with.
 """
 import copy
 import math
+import hashlib
 import os
 import sys
 
@@ -368,7 +369,9 @@ def render_plate(L, cache=True):
     and cycle tables, and the flipper/moon sprites' rest picture. Cached in
     sim/eh.plate.npz (ehart takes about ten seconds)."""
     path = os.path.join(HERE, "eh.plate.npz")
-    key = repr(sorted((k, repr(v)) for k, v in L.items()))
+    with open(ehart.__file__.replace(".pyc", ".py"), "rb") as f:      # the painter too: a change to the art
+        key = hashlib.md5(f.read()).hexdigest() + " "                # with no change of layout must not
+    key += repr(sorted((k, repr(v)) for k, v in L.items()))          # be served the old plate
     if cache and os.path.exists(path):
         z = np.load(path, allow_pickle=True)
         if str(z["key"]) == key:

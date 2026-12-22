@@ -1,6 +1,6 @@
 {
  "note": "see sim/props.py; boxes in world pixels (320 x 600); herc boxes in 640 x 936",
- "light_rules": "steady TEST | blink RATE TEST ELSE (one rate, fast: 23 steps on, 23 off) | flash FRAMES EVENT ARG; TEST = [state word, ge|eq|bit|nz|z, value]",
+ "light_rules": "steady TEST | blink RATE TEST ELSE (one rate, fast: 23 steps on, 23 off) | flash FRAMES EVENT ARG [RULE while not flashing; ARG a number or any]; TEST = [state word, ge|eq|bit|nz|z, value]",
  "derived_states": {
   "always": "1",
   "obj": "the objective's number, as above",
@@ -44,7 +44,7 @@
      ]
     }
    ],
-   "note": "the starburst inside rides the bumper-gradient cycle on VGA (palette, free)",
+   "note": "the starburst inside rides the bumper-gradient cycle on VGA (palette, free); in `kick` the band bulges and that same starburst, pixel for pixel, is lit white",
    "herc": {
     "x": 96,
     "y": 747,
@@ -83,7 +83,7 @@
      ]
     }
    ],
-   "note": "the starburst inside rides the bumper-gradient cycle on VGA (palette, free)",
+   "note": "the starburst inside rides the bumper-gradient cycle on VGA (palette, free); in `kick` the band bulges and that same starburst, pixel for pixel, is lit white",
    "herc": {
     "x": 432,
     "y": 747,
@@ -229,7 +229,7 @@
    ],
    "class": "FAST",
    "vga": "poses",
-   "state": "spin_a[0] * 4 / SPIN_UNIT: 0 face, 1 threeq, 2 edge, 3 back; blur while spin_v[0] is over SPIN_UNIT / 8 a step",
+   "state": "face while spin_v[0] is 0 (a spinner at rest hangs face on, wherever spin_a stopped); turning, spin_a[0] * 4 / SPIN_UNIT: 0 face, 1 threeq, 2 edge, 3 back; blur while spin_v[0] is over SPIN_UNIT / 8 a step",
    "herc": {
     "x": 16,
     "y": 530,
@@ -258,7 +258,7 @@
    ],
    "class": "FAST",
    "vga": "poses",
-   "state": "spin_a[1] * 4 / SPIN_UNIT: 0 face, 1 threeq, 2 edge, 3 back; blur while spin_v[1] is over SPIN_UNIT / 8 a step",
+   "state": "face while spin_v[1] is 0 (a spinner at rest hangs face on, wherever spin_a stopped); turning, spin_a[1] * 4 / SPIN_UNIT: 0 face, 1 threeq, 2 edge, 3 back; blur while spin_v[1] is over SPIN_UNIT / 8 a step",
    "herc": {
     "x": 544,
     "y": 530,
@@ -3778,14 +3778,20 @@
     ]
    },
    "light": [
-    "blink",
-    "fast",
+    "flash",
+    52,
+    "EV_JACKPOT",
+    "any",
     [
-     "want_jackpot",
-     "nz",
-     0
-    ],
-    null
+     "blink",
+     "fast",
+     [
+      "want_jackpot",
+      "nz",
+      0
+     ],
+     null
+    ]
    ],
    "herc": {
     "x": 272,

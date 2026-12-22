@@ -260,6 +260,19 @@ smoothness is *"consistent timing and amount of pixels"*, not few pixels.
     so the display that makes sense is the one by the EXIT: the camera goes
     there while the clip runs (the display's picture is the same on both
     panels) and is there when the ball comes out.
+  - **The rule in full** is `floppy-flipper/sim/CLIPS-RULE.md`: which event
+    asks for which clip, which wins, when a clip starts and stops, and the
+    camera's target line as a formula. The browser build does it and its
+    check holds it to it; the engine ports it line for line. Measured on
+    the page: at worst 5 game frames of a hole's clip, 6 of a wormhole's and
+    9 of a lock's are shown with no display whole in view, all while the
+    camera is moving; a clip begun in a timed hold always reaches its last
+    frame.
+  - **Three choices made there, for the owner to judge**: the `tilt` clip
+    waits for the drain (a ball that tilts is still moving); a lock's clip
+    plays by the hole and the camera leaves for the plunger with a second
+    of the hold left, so `launch` plays on the lower display; a message's
+    three seconds do not run while a clip covers it.
 - Because a move is a constant amount per frame, the ball's on-screen motion
   stays even while the camera moves.
 

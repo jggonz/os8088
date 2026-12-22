@@ -46,6 +46,10 @@ times a second. The first row that applies is the objective.
   arc; the lower two **relight the kickback**.
 - **Kickback** (left outlane, lit at the start of each ball): throws the
   ball back up the lane once.
+- **The jackpot lamp** (under the upper display) blinks while the hole is
+  the shot to make, and stands lit for a second and a half after a jackpot.
+- **A spinner at rest hangs face on.** The model keeps the angle a spinner
+  stopped at, from ball to ball; what is drawn while it is still is its face.
 - Bumpers 100, the moon 250, slingshots 10, an inlane 100, an outlane 1,000.
 
 ## Modes (the hole starts them in this order; each lasts 20 seconds)
@@ -65,6 +69,17 @@ again during a mode; the next mode then replaces it.
 wormhole, the length of each one's clip on the display - **the play clocks
 stop**: a mode's time, the ball save and the skill shot lose nothing to a
 hold.
+
+## The display's clips
+
+The two glass displays play a clip when the table holds the ball and when a
+ball is served: a wormhole's transit, the black hole, a lock, the
+Singularity, the Gravity Shift jackpot, the launch, and the tilt once the
+tilted ball has drained. A clip plays only while no ball moves and stops the
+step one does; the hole and a wormhole hold the ball exactly as long as
+their clips. If neither display is whole on the screen the view moves just
+far enough to show one - for a wormhole, the one by the exit.
+`CLIPS-RULE.md` is the rule in full.
 
 ## A ball, and the game
 

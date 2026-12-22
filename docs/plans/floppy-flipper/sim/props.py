@@ -34,6 +34,8 @@ NPOSE = 5
 #   ["blink", RATE, TEST, ELSE]      blinking while TEST holds, otherwise as ELSE (a TEST, or null = off).
 #                                    There is ONE rate ("fast"): 23 steps on, 23 off at 140 a second
 #   ["flash", FRAMES, EVENT, ARG]    on for FRAMES displayed frames (4 steps each) after the event
+#   ["flash", FRAMES, EVENT, ARG, RULE]   the same, and while it is NOT flashing the lamp follows RULE
+#                                    (one of the three above). ARG is a number, or "any" for any argument
 # A TEST is [NAME, op, value]: op "ge", "eq", "bit" (value = bit number), "nz", "z". NAME is a state word
 # of ffsim.Sim or one of DERIVED below.
 def lamp_light(name):
@@ -71,8 +73,9 @@ def lamp_light(name):
         return ["steady", ["kickback", "nz", 0]]
     if name == "shoot again":
         return ["steady", ["save_t", "nz", 0]]
-    if name == "jackpot":
-        return ["blink", "fast", ["want_jackpot", "nz", 0], None]
+    if name == "jackpot":                                 # a jackpot (either kind) lights it for a second and a
+        return ["flash", 52, "EV_JACKPOT", "any",         # half, over the wanted shot's blink
+                ["blink", "fast", ["want_jackpot", "nz", 0], None]]
     raise ValueError("a lamp with no rule: " + name)
 
 
@@ -122,6 +125,44 @@ def bulge(P, src, a, b, n, amp, half=3.5):
                         P[y, x] = src[sy, sx]
 
 
+def bulge_m(dst, src, a, b, n, amp, half=3.5):
+    """bulge() for a MASTER-resolution map (ehart.S samples a world pixel): the same strip, the same
+    displacement. The Hercules reduction draws walls from the canvas's wall map, not from the changed
+    pixels, so a band that bulges has to move there too - or the card shows the band at rest with a
+    white lens beside it."""
+    S = ehart.S
+    ax, ay, bx, by = a[0], a[1] * ASPECT, b[0], b[1] * ASPECT
+    ln = math.hypot(bx - ax, by - ay)
+    ux, uy = (bx - ax) / ln, (by - ay) / ln
+    x0, y0, x1, y1 = box8(min(a[0], b[0]) - 8, min(a[1], b[1]) - 7, max(a[0], b[0]) + 8, max(a[1], b[1]) + 7)
+    for j in range(y0 * S, y1 * S):
+        for i in range(x0 * S, x1 * S):
+            xw, yw = (i + 0.5) / S, (j + 0.5) / S
+            px, py = xw - ax, yw * ASPECT - ay
+            t = (px * ux + py * uy) / ln
+            if 0 < t < 1:
+                off = amp * math.sin(math.pi * t)
+                d = px * n[0] + py * n[1]
+                if -half <= d <= half + off:
+                    si, sj = int((xw - n[0] * off) * S), int((yw - n[1] * off / ASPECT) * S)
+                    if 0 <= si < W * S and 0 <= sj < H * S:
+                        dst[j, i] = src[sj, si]
+
+
+def unstarred(plate, star):
+    """The plate with a starburst's pixels given their nearest neighbour's colour that is not the
+    starburst's: what a bulging band drags outward is the plastic's floor, never a second starburst."""
+    out = plate.copy()
+    ys, xs = np.nonzero(star)
+    oy, ox = np.nonzero(~star)
+    near = (np.abs(oy - ys.mean()) < 24) & (np.abs(ox - xs.mean()) < 24)
+    oy, ox = oy[near], ox[near]
+    for y, x in zip(ys, xs):
+        k = int(np.argmin((oy - y) ** 2 * 1.44 + (ox - x) ** 2))
+        out[y, x] = plate[oy[k], ox[k]]
+    return out
+
+
 def main():
     L = LAYOUTS["glass"]
     cv = ehart.build(L)
@@ -131,6 +172,7 @@ def main():
     lum = pal[:, 0] * 0.299 + pal[:, 1] * 0.587 + pal[:, 2] * 0.114
     table = json.load(open(os.path.join(HERE, "eh.table.json")))
     plates = [plate.copy() for _ in range(NPOSE)]
+    wall1 = cv.wall.copy()                                # the wall map of pose 1: bands that bulge move in it
     props = []
 
     def bright(box, lo=False):
@@ -159,18 +201,39 @@ def main():
         # diagonal's box cannot be tight
         a2 = (a[0] + (b[0] - a[0]) * 0.22, a[1] + (b[1] - a[1]) * 0.22)
         b2 = (a[0] + (b[0] - a[0]) * 0.78, a[1] + (b[1] - a[1]) * 0.78)
-        bulge(plates[1], plate, a2, b2, (nx, ny), 3.5)
-        hi_s = int(np.argmax(lum[:ehart.N_TABLE]))
-        for y in range(int(gy) - 9, int(gy) + 10):        # the starburst, alight (it reads on every card)
-            for x in range(int(gx) - 10, int(gx) + 11):
-                rr = math.hypot(x + 0.5 - gx, ((y + 0.5) - gy) * ASPECT)
-                ray = abs(((math.atan2(((y + 0.5) - gy) * ASPECT, x + 0.5 - gx) + math.pi / 8) % (math.pi / 4)) - math.pi / 8) * rr
-                if rr < 3.6 or (ray < 0.9 and rr < 9.5):
-                    plates[1][y, x] = hi_s
         box = box8(min(a2[0], b2[0], gx - 10) - 1, min(a2[1], gy - 9) - 1, max(a2[0], b2[0], gx + 10) + 4, max(b2[1], gy + 9) + 2)
+        # THE STARBURST IS THE PLATE'S, pixel for pixel: the pixels of the bumper-gradient run inside
+        # this box. At rest none of them is on the band or touches it (ehart.sling_star, STAR_CLEAR)
+        b0, bn = cv.cycles["bumper gradient"]
+        inbox = np.zeros(plate.shape, bool)
+        inbox[box[1]:box[3], box[0]:box[2]] = True
+        star = inbox & (plate >= b0) & (plate < b0 + bn)
+        wl = cv.wall.reshape(H, ehart.S, W, ehart.S).mean((1, 3))
+        band = inbox & (((plate >= ehart.tidx("wall", 0)) & (plate <= ehart.tidx("wall", 6))) | (wl > 0.2))
+        near = band.copy()
+        for dy_ in (-1, 0, 1):
+            for dx_ in (-1, 0, 1):
+                near |= np.roll(np.roll(band, dy_, 0), dx_, 1)
+        assert star.sum() > 40 and not (star & near).any(), "sling %d: the starburst touches the band at rest" % k
+        # the kick: the band bulges, dragging the plastic's floor (never the starburst) out with it ...
+        bulge(plates[1], unstarred(plate, star), a2, b2, (nx, ny), 3.5)
+        bulge_m(wall1, cv.wall, a2, b2, (nx, ny), 3.5)
+        # ... and the ONE starburst lights where it is; where the bulged band covers it, the band wins
+        hi_s = int(np.argmax(lum[:ehart.N_TABLE]))
+        P1 = plates[1]
+        band1 = (P1 >= ehart.tidx("wall", 0)) & (P1 <= ehart.tidx("wall", 6)) & (P1 != plate)
+        P1[star & ~band1] = hi_s
+        left = inbox & (P1 >= b0) & (P1 < b0 + bn)
+        assert not left.any(), "sling %d: the kick pose still holds %d cycled pixels" % (k, left.sum())
+        ch = P1 != plate                                  # (only the slings have been drawn so far)
+        for r_ in props:
+            ch[r_["y"]:r_["y"] + r_["h"], r_["x"]:r_["x"] + r_["w"]] = False
+        ch[box[1]:box[3], box[0]:box[2]] = False
+        assert not ch.any(), "sling %d: the kick pose changes pixels outside its box" % k
         add("sling%d" % k, "sling", box, ["rest", "kick"], "FAST", vga="poses",
             events=[dict(ev="EV_SLING", arg=k, play=["kick", "rest"], frames=[4])],
-            note="the starburst inside rides the bumper-gradient cycle on VGA (palette, free)")
+            note="the starburst inside rides the bumper-gradient cycle on VGA (palette, free); in `kick` the band "
+                 "bulges and that same starburst, pixel for pixel, is lit white")
     # ---- bumpers: the cap and a ring light when struck
     R = float(L["bumper_r"])
     hi = max((bright(box8(bc[0] - R, bc[1] - R / ASPECT, bc[0] + R, bc[1] + R / ASPECT)) for bc in L["bumpers"]),
@@ -207,7 +270,9 @@ def main():
                 for y in range(sy - 3, sy + 4):
                     P[y, sx - 8 + (y & 1):sx + 8:2] = hi                              # too fast to see
         add("spinner%d" % k, "spinner", box, ["face", "threeq", "edge", "back", "blur"], "FAST", vga="poses",
-            state="spin_a[%d] * 4 / SPIN_UNIT: 0 face, 1 threeq, 2 edge, 3 back; blur while spin_v[%d] is over SPIN_UNIT / 8 a step" % (k, k))
+            state="face while spin_v[%d] is 0 (a spinner at rest hangs face on, wherever spin_a stopped); "
+                  "turning, spin_a[%d] * 4 / SPIN_UNIT: 0 face, 1 threeq, 2 edge, 3 back; "
+                  "blur while spin_v[%d] is over SPIN_UNIT / 8 a step" % (k, k, k))
     # ---- the plunger: pulled back as it charges
     pl = L["plunger"]
     rest = int(table["plunger"]["rest_y"] / 256.0 / ASPECT)
@@ -251,6 +316,7 @@ def main():
         ang = math.radians(L["orbit_feet"]["sweep"])
         n = (-sg * math.cos(ang), math.sin(ang))
         bulge(plates[1], plate, a, (b[0] + (b[0] - a[0]) * 0.6, b[1] + (b[1] - a[1]) * 0.6), n, 2.5, half=2.5)
+        bulge_m(wall1, cv.wall, a, (b[0] + (b[0] - a[0]) * 0.6, b[1] + (b[1] - a[1]) * 0.6), n, 2.5, half=2.5)
         box = box8(min(a[0], b[0]) - 5, a[1] - 4, max(a[0], b[0]) + 6, b[1] + 6)
         add("scoop%d" % side, "scoop", box, ["rest", "sprung"], "AMBIENT", vga="none",
             state="sprung while reg is FOOT_%s (region %d) and vy > 0 - the test the model's own damper makes "
@@ -304,7 +370,7 @@ def main():
     def master(P):
         m = rgb.copy()
         ch = np.repeat(np.repeat(P != plate, S, 0), S, 1)
-        m[ch] = np.repeat(np.repeat(pal[P].astype(np.float32), S, 0), S, 1)[ch]
+        m[ch] = np.repeat(np.repeat(pal[P].astype(np.float32) / 255.0, S, 0), S, 1)[ch]   # the master is 0..1
         return m
 
     keep = [lm["lit"] for lm in cv.lamps]                 # the plates show every lamp OFF
@@ -312,7 +378,12 @@ def main():
         lm["lit"] = False
     p_off = ehart.palette(cv, lit=lambda lm_: False)
     cga = [ehart.cga(cv, p_off, P, leds=False) for P in plates]
-    herc = [ehart.hercules(cv, master(P), P, leds=False).astype(np.uint8) for P in plates]
+    wall0 = cv.wall
+    herc = []
+    for i_, P in enumerate(plates):                       # pose 1's walls are where its bands are
+        cv.wall = wall1 if i_ == 1 else wall0
+        herc.append(ehart.hercules(cv, master(P), P, leds=False).astype(np.uint8))
+    cv.wall = wall0
     lcga, lherc = [], []
     for on in (False, True):
         for lm in cv.lamps:
@@ -390,7 +461,8 @@ def main():
         sheets["herc"].append((r, (np.hstack(hs), [0, 0, 0, 255, 255, 255], 1.5, 1.154)))
     json.dump(dict(note="see sim/props.py; boxes in world pixels (320 x 600); herc boxes in 640 x 936",
                    light_rules="steady TEST | blink RATE TEST ELSE (one rate, fast: 23 steps on, 23 off) | "
-                               "flash FRAMES EVENT ARG; TEST = [state word, ge|eq|bit|nz|z, value]",
+                               "flash FRAMES EVENT ARG [RULE while not flashing; ARG a number or any]; "
+                               "TEST = [state word, ge|eq|bit|nz|z, value]",
                    derived_states=DERIVED,
                    frame_rate=35, palette_indices=2 * len(lamps), props=props),
               open(os.path.join(OUT, "props.json"), "w"), indent=1)

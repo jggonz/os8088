@@ -21,6 +21,11 @@
   var BLINK_STEPS = 23;        // the wanted shot's lamp: on 23 steps, off 23 (3 times a second)
   var MESSAGE_STEPS = 420;     // an award's message stays up 3 seconds; later ones queue behind it
   var LOG_LINES = 4;
+  /* THE DISPLAY'S CLIPS (sim/CLIPS-RULE.md is the rule, written for the engine to port). */
+  var CLIP_FPS = 12;           // a clip's frames a second, counted off the model's steps
+  var CLIP_SHADE = [0, 5, 10, 15];   // a dot's level 0-3 as a display shade: DAC entries 80, 85, 90, 95
+  var CLIP_LEAVE = 1;          // seconds of a lock's hold left when the camera leaves the clip for the plunger
+  var CLIP_TILT = 6;           // DATA.clips, most important first: singular jackpot lock blackhol wormhole launch tilt
   var VIEW_W = 320, VIEW_H = 200, WORLD_H = 600;
 
   /* THE CAMERA (the plan, 5.2). It rests on a framing, or moves at one of a
@@ -109,6 +114,11 @@
     this.framings = [];
     for (i = 0; i < t.framings.length; i++) this.framings.push(t.framings[i][1]);
     this.dots = [new Uint8Array(64 * 24), new Uint8Array(64 * 24)];
+    this.clips = (DATA.clips || []).map(function (c) {       // four dots a byte, the first in the low bits
+      var z = blob(c.px), px = new Uint8Array(c.frames * 1536), q;
+      for (q = 0; q < px.length; q++) px[q] = (z[q >> 2] >> ((q & 3) * 2)) & 3;
+      return {name: c.name, frames: c.frames, px: px};
+    });
     this.showMap = false;
     this.freeLook = false;
     this.restart();
@@ -144,11 +154,25 @@
     this.blurred = false;
     this.bvar = 0; this.lfsr = 0xACE1;
     this.flash = {};                             // lamp number -> the step it stops flashing
-    this.evAt = {};                              // a new game's clock starts again: no event of the last one
-    (this.props || []).forEach(function (p) { p.at = -9999; });   // is "just now" on it, and no prop is mid-pose
+    this.forget();
+    this.clip = -1; this.clipT0 = 0;             // the clip the displays show (an index into this.clips), and its first step
+    this.clipWant = -1;                          // a clip that waits for the ball to stop (only the tilt's does)
+    this.clipT = -1;                             // the line the camera frames for it, or -1
     this.queue = [];                             // messages waiting: {hud, a, b}
     this.message = null; this.messageEnd = 0;
     this.log = [];                               // the last few things that scored
+  };
+
+  /* A NEW CLOCK: no event of the old one is "just now" on it, and no prop is mid-pose. Everything
+   * the page keeps as "the step it happened" is forgotten here - restart() calls it, and steps()
+   * calls it if it ever finds the model's clock behind the one it last saw. (Before this, a new
+   * game kept the last game's event times: "steps since" was negative, so the slingshots stood
+   * kicked, the bumpers' lamps lit and the stand-ups' dark until each was next struck.) */
+  G.forget = function () {
+    this.evAt = {};
+    this.flash = {};
+    (this.props || []).forEach(function (p) { p.at = -9999; });
+    this.tSeen = this.sim.t;
   };
 
   /* an award's message: `hud` for the page, `a` and `b` two lines of up to 16
@@ -167,15 +191,28 @@
   /* n steps of the model on one input byte; what happened goes to the lamps,
    * the messages and the log */
   G.steps = function (n, keys) {
-    var S = this.sim, EV = FF.EV, i, e, code, arg, before, what, K = S.K, t;
+    var S = this.sim, EV = FF.EV, i, e, code, arg, before, what, K = S.K, t, req, held;
     while (n-- > 0) {
       before = S.score;
+      if (S.t < this.tSeen) this.forget();         // the model was reset under the page
       S.step(keys);
       t = S.t;
+      this.tSeen = t;
       what = "";
+      req = 99;
       for (i = 0; i < S.ev.length; i++) {
         e = S.ev[i]; code = e >> 8; arg = e & 255;
         this.evAt[code * 256 + arg] = t;
+        this.evAt["any" + code] = t;
+        // the clip this event asks for; of two in one step the more important (the lower number)
+        if (code === EV.SINGULARITY) req = Math.min(req, 0);
+        else if (code === EV.JACKPOT && arg === 1) req = Math.min(req, 1);
+        else if (code === EV.LOCK) req = Math.min(req, 2);
+        else if (code === EV.HOLE) req = Math.min(req, 3);
+        else if (code === EV.WORM) req = Math.min(req, 4);
+        else if (code === EV.SERVE) req = Math.min(req, 5);
+        else if (code === EV.TILT) req = Math.min(req, CLIP_TILT);
+        if (code === EV.JACKPOT) this.flash[43] = t + 52 * STEPS;
         if (code === EV.SLING) this.propHit("sling", arg, t);
         else if (code === EV.KICKBACK) this.propHit("kickback", 0, t);
         if (code === EV.BUMPER) { this.flash[3 + arg] = t + 20; what = what || "BUMPER"; }
@@ -227,12 +264,103 @@
         }
       }
       if (what && S.score > before) this.note(what, S.score - before);
+      // THE CLIP: it starts the step it is asked for if no ball moves, plays while none does, and
+      // stops the step one moves. In the plunger lane, or with the ball lost, it ends after its
+      // last frame; in the hole's and a wormhole's timed holds the last frame stays until the ball
+      // is let go. Only the tilt's waits for the ball to stop (the drain).
+      held = this.ballHeld();
+      if (req < 99 && req < this.clips.length) {
+        this.clipWant = -1;
+        if (held) { this.clip = req; this.clipT0 = t; }
+        else if (req === CLIP_TILT) this.clipWant = req;
+      } else if (held && this.clipWant >= 0) {
+        this.clip = this.clipWant; this.clipT0 = t; this.clipWant = -1;
+      }
+      if (!held) this.clip = -1;
+      else if (this.clip >= 0 && S.state !== FF.ST_HOLE && S.state !== FF.ST_WORM &&
+               (t - this.clipT0) * CLIP_FPS >= this.clips[this.clip].frames * RATE) this.clip = -1;
+      if (this.message && this.clip >= 0) this.messageEnd += 1;    // a message is not spent behind a clip
       if (this.message && t >= this.messageEnd) this.message = null;
       if (!this.message && this.queue.length) {
         this.message = this.queue.shift();
         this.messageEnd = t + MESSAGE_STEPS;
       }
     }
+  };
+
+  /* NO BALL MOVES: the table holds it (the hole, a wormhole), it is lost and not yet served, the
+   * game is over - or it lies at rest in the plunger lane, by the model's own test for a plunger
+   * that may charge. A clip may show only while this is true. */
+  G.ballHeld = function () {
+    var S = this.sim;
+    if (S.state !== FF.ST_PLAY) return true;
+    return !!S.gate && S.y > this.table.plunger.rest_y - S.K.PL_REST && S.vy > -64 && S.vy < 64;
+  };
+
+  /* the frame a playing clip shows now (its last one is held), or -1 */
+  G.clipFrame = function () {
+    if (this.clip < 0) return -1;
+    var n = this.clips[this.clip].frames, k = Math.floor((this.sim.t - this.clipT0) * CLIP_FPS / RATE);
+    return k < n ? k : n - 1;
+  };
+
+  /* THE CAMERA FRAMES A DISPLAY FOR A CLIP (the plan, 5.2: the owner's rule of 2026-12-22).
+   * The line the view's top goes to while a clip shows in a timed hold, or -1 for the ordinary
+   * camera. A display is wholly in view from line y1 - VIEW_H to line y0 (its box is x0 y0 x1 y1).
+   *   places   where the ball is or will next appear: a wormhole's EXIT; the hole; for a lock the
+   *            hole and the plunger (the ball is served there)
+   *   (1)      a display is wholly in view, and a place is in view (SHOW lines inside): no move
+   *   (2)      else, of every display and place, the nearest line that shows the whole display
+   *            with the place KEEP lines inside the view - so the camera's own rules keep that
+   *            view when the ball is let go. It goes no further than that line
+   *   a lock   with CLIP_LEAVE seconds of the hold left the ordinary camera takes over, which
+   *            goes to the plunger's framing and is there before the ball is served
+   *   else     in the plunger lane, or with the ball lost, the ordinary camera already holds the
+   *            plunger's framing (the bottom one), where the lower display is whole */
+  G.clipTarget = function () {
+    var S = this.sim, T = this.table, fr = this.framings, top = fr[0], bottom = fr[fr.length - 1];
+    var cam = this.cam, places, i, j, d, p, lo, hi, t, best = -1, bd = 1e9;
+    if (this.clip < 0) return -1;
+    if (S.state === FF.ST_WORM) places = [lineOf(T.worms[S.worm_to].y)];
+    else if (S.state === FF.ST_HOLE) {
+      if (S.hole_serve && S.timer <= CLIP_LEAVE * RATE) return -1;
+      places = [lineOf(T.hole.y)];
+      if (S.hole_serve) places.push(lineOf(T.plunger.rest_y));
+    } else return -1;
+    for (i = 0; i < T.displays.length; i++) {
+      d = T.displays[i];
+      if (cam > d[1] || cam + VIEW_H < d[3]) continue;
+      for (j = 0; j < places.length; j++) {
+        if (places[j] >= cam + CAM.SHOW && places[j] < cam + VIEW_H - CAM.SHOW) return cam;
+      }
+    }
+    for (i = 0; i < T.displays.length; i++) {
+      d = T.displays[i];
+      for (j = 0; j < places.length; j++) {
+        p = places[j];
+        lo = Math.max(top, d[3] - VIEW_H, p - VIEW_H + CAM.KEEP + 1);
+        hi = Math.min(bottom, d[1], p - CAM.KEEP);
+        if (lo > hi) continue;                      // this display and this place cannot share a view
+        t = cam < lo ? lo : (cam > hi ? hi : cam);
+        if (Math.abs(t - cam) < bd) { bd = Math.abs(t - cam); best = t; }
+      }
+    }
+    return best;
+  };
+
+  /* a move to a line for a clip: in whole lines at the CHASE speed, the last step whatever is
+   * left - rest, or move fast (no ball is on the move to be judged against it, and every frame
+   * of the way is a frame of the clip with its display cut); no move against the last move
+   * inside TURN frames */
+  G.moveCameraTo = function (t) {
+    var dist = t - this.cam, ad = Math.abs(dist), dir = dist > 0 ? 1 : (dist < 0 ? -1 : 0);
+    this.camFrame = (this.camFrame || 0) + 1;
+    this.camGoal = t;                              // it rests here when the ball is let go, until the ball nears the view's edge
+    if (!dir) return;
+    if (this.camDir && dir !== this.camDir && this.camFrame - this.camMoved < CAM.TURN) return;
+    this.cam += dir * Math.min(ad, CAM.CHASE);
+    this.camDir = dir;
+    this.camMoved = this.camFrame;
   };
 
   /* one GAME frame's worth of looking: the camera moves (at most once a frame,
@@ -352,6 +480,8 @@
   function camSpeed(n) { return n >= 16 ? 16 : n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 0; }
 
   G.moveCamera = function () {
+    this.clipT = this.clipTarget();
+    if (this.clipT >= 0) { this.moveCameraTo(this.clipT); return; }
     if (this.camMode === 3) { this.moveCameraGoal(); return; }
     var S = this.sim, fr = this.framings, top = fr[0], bottom = fr[fr.length - 1];
     var line = lineOf(S.y), playing = S.state === FF.ST_PLAY, m = this.camMode;
@@ -511,12 +641,17 @@
       return v ? 0 : 1;
     }
     var blink = ((t / BLINK_STEPS) | 0) & 1;
-    for (i = 0; i < rules.length; i++) {
-      r = rules[i];
-      if (r[0] === "steady") lit.push(test(r[1]));
-      else if (r[0] === "blink") lit.push(test(r[2]) ? blink : test(r[3]));
-      else lit.push(t - (at[FF.EV[r[2].slice(3)] * 256 + r[3]] || -9999) < r[1] * STEPS ? 1 : 0);
+    function rule(r) {
+      var code, when;
+      if (!r) return 0;
+      if (r[0] === "steady") return test(r[1]);
+      if (r[0] === "blink") return test(r[2]) ? blink : test(r[3]);
+      code = FF.EV[r[2].slice(3)];                 // flash: FRAMES after the event, then the rule under it
+      when = at[r[3] === "any" ? "any" + code : code * 256 + r[3]];
+      if (when !== undefined && t - when < r[1] * STEPS) return 1;
+      return rule(r[4]);
     }
+    for (i = 0; i < rules.length; i++) lit.push(rule(rules[i]));
     return lit;
   };
 
@@ -546,6 +681,7 @@
     // THE WANTED SHOT BLINKS, three times a second: the table points at the goal
     var want = this.objective().lamps;
     for (i = 0; i < want.length; i++) lit[want[i]] = blink;
+    if (fl(43)) lit[43] = 1;                       // a jackpot lights its lamp for a second and a half
     return lit;
   };
 
@@ -625,6 +761,12 @@
   G.drawDisplays = function () {
     var S = this.sim, F3 = this.DATA.font3, F5 = this.DATA.font5, d, i, x;
     var o = this.objective(), msg = this.message;
+    var k = this.clipFrame(), px, d1;
+    if (k >= 0) {                                  // a clip: one picture, on both panels
+      px = this.clips[this.clip].px; d = this.dots[0]; d1 = this.dots[1];
+      for (i = 0; i < 1536; i++) d[i] = d1[i] = CLIP_SHADE[px[k * 1536 + i]];
+      return;
+    }
     d = this.dots[0];
     for (i = 0; i < d.length; i++) d[i] = 0;
     if (msg) {
@@ -702,6 +844,9 @@
     if (p.kind === "sling" || p.kind === "kickback") return S.t - p.at < p.frames * STEPS ? 1 : 0;
     if (p.kind === "spinner") {                    // face, three-quarter, edge, back; the last pose is the blur
       if (S.spin_v[p.n] > (K.SPIN_UNIT >> 3)) return p.poses.length - 1;
+      if (!S.spin_v[p.n]) return 0;                // AT REST IT HANGS FACE ON, wherever spin_a stopped: the angle is
+                                                   // kept from ball to ball, and a vane lying edge-on or on its back
+                                                   // until next struck read as a prop in the wrong state
       return Math.floor(S.spin_a[p.n] * 4 / K.SPIN_UNIT) & 3;
     }
     if (p.kind === "plunger") {
@@ -846,6 +991,20 @@
       if (k.length === 1) return "Key" + k.toUpperCase();
       return k;
     }
+    /* WHICH KEYS ARE DOWN, by code, so that two keys on one flipper do not let go of it together -
+     * and so that a Shift whose key-up never came can be dropped. With BOTH Shift keys down, Windows
+     * sends no key-up for the first one let go: the page then held that flipper up until the same
+     * Shift was pressed and let go again. Every key event says whether any Shift is down
+     * (e.shiftKey); when none is, neither Shift is held, whatever events were lost. */
+    var heldKeys = {}, padKeys = 0;                // (padKeys: the on-screen buttons)
+    function rekey() {
+      var c2;
+      keys = padKeys;
+      for (c2 in heldKeys) keys |= KEYMAP[c2];
+    }
+    function shifts(e) {
+      if (e.shiftKey === false) { delete heldKeys.ShiftLeft; delete heldKeys.ShiftRight; }
+    }
     function toggle(c) {                          // the page's own commands, by key or by button
       if (c === "KeyP") paused = !paused;
       else if (c === "KeyR") { game.restart(); paused = false; }
@@ -865,10 +1024,14 @@
         return;
       }
       if (bit) {
-        if (down) { keys |= bit; latch |= bit; } else keys &= ~bit;
+        if (down) { heldKeys[c] = 1; latch |= bit; } else delete heldKeys[c];
+        shifts(e);
+        rekey();
         e.preventDefault();
         return;
       }
+      shifts(e);
+      rekey();
       // EVERY key the page handles is taken from the browser, down and up: a browser with
       // find-as-you-type otherwise starts a search on B, C, L, P, R or I
       if (/^Key[PRCLIBKH]$/.test(c)) e.preventDefault(); else return;
@@ -877,7 +1040,7 @@
     }
     doc.addEventListener("keydown", function (e) { key(e, true); });
     doc.addEventListener("keyup", function (e) { key(e, false); });
-    win.addEventListener("blur", function () { keys = 0; lookDir = 0; });
+    win.addEventListener("blur", function () { heldKeys = {}; padKeys = 0; keys = 0; lookDir = 0; });
     // the picture takes the keyboard when it is clicked
     canvas.setAttribute("tabindex", "0");
     function grab() { if (canvas.focus) canvas.focus(); }
@@ -894,8 +1057,8 @@
     var pads = doc.querySelectorAll("#pad div"), i;
     function bind(pad) {
       var bit = parseInt(pad.getAttribute("data-k"), 10);
-      function on(e) { keys |= bit; latch |= bit; pad.className = "on"; e.preventDefault(); }
-      function off(e) { keys &= ~bit; pad.className = ""; e.preventDefault(); }
+      function on(e) { padKeys |= bit; latch |= bit; rekey(); pad.className = "on"; e.preventDefault(); }
+      function off(e) { padKeys &= ~bit; rekey(); pad.className = ""; e.preventDefault(); }
       if (win.PointerEvent) {
         pad.addEventListener("pointerdown", on);
         pad.addEventListener("pointerup", off);

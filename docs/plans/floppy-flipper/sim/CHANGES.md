@@ -3,6 +3,78 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - the slingshots' starbursts, props at a serve, the clips in the page (art REBUILT; three rules for the engine to port; the model did not change)
+
+`ffsim.py`, `ffsim.js`, `eh.table.json` and `eh.table.bin` are as they were.
+
+**Art (an engine must rebuild from it).**
+
+- **The slingshots' starbursts moved and shrank** (`ehart.py sling_star`,
+  `star_mask`, `STAR_RAY`, `STAR_CLEAR`): from each triangle's centroid, 7.1
+  from the long face with rays 9 long, to its incentre, 9.7 from every face,
+  with rays 7.5 long. At rest no pixel of the bumper-gradient run is on the
+  rubber or touches it (`props.py` asserts a pixel of floor between, both
+  slingshots). All three plates changed, inside the two triangles only
+  (VGA 205 + 215 pixels; CGA 66 + 77; Hercules 155 + 152).
+- **`sling0`, `sling1`, pose `kick`**: one starburst, the plate's own pixels
+  lit white; the band's bulge is the same shape, and what it drags outward
+  is the plastic's floor (`props.py unstarred`). Before, the pose drew a
+  larger starburst of its own AND the bulge dragged a copy of the plate's
+  ray tips 3 pixels out. The boxes are as they were (40 x 29).
+- **Every Hercules pose strip of a pixel prop changed** (`slingN`, `bumperN`,
+  `spinnerN`, `plunger`, `kick`, `hole`, `scoopN`, `moonN`): `props.py
+  master` wrote the palette's 0-255 into a master that is 0-1, so every
+  pixel a pose changed came out WHITE on that card - a bulged band was a
+  white lens beside the band at rest, a pulled plunger a white block, the
+  moon a white disc, the spinner's five poses nearly one. Now the poses are
+  dithered like the plate, and a band that bulges moves in the wall map too
+  (`bulge_m`). Boxes and byte counts are as they were. `left_inlane-herc.png`
+  differs by the plate under it. No CGA strip but the slingshots' changed.
+- `ehcollide.render_plate`'s cache (`eh.plate.npz`) is now keyed on
+  `ehart.py` as well as the layout: it served the old plate after the art
+  changed.
+
+**`props.json` (values; two additions to what a record can say).**
+
+- **The jackpot lamp**: `light` is `["flash", 52, "EV_JACKPOT", "any",
+  ["blink", "fast", ["want_jackpot", "nz", 0], null]]`. NEW SHAPE: a `flash`
+  rule may carry a fifth element, the rule the lamp follows while it is not
+  flashing, and its ARG may be `"any"`. 52 frames is a second and a half.
+  The engine has this flash as its own (FLIPPER-SPEC 28); `tools/fftable.py
+  prop_list` can now hold it to the record.
+- **`spinnerN.state`**: "face while spin_v[N] is 0", then as before. **A
+  rule for the engine's `FFJK_SPIN`**: the model keeps `spin_a` where the
+  spinner stopped, through a drain and a serve, so a spinner stood edge-on
+  or on its back from the start of a ball until next struck.
+
+**The page (`ffui.js`).**
+
+- **Clips**: the seven play on both displays, and the camera frames a
+  display for one. `CLIPS-RULE.md` is the rule, for the engine to port; it
+  lists what FLIPPER-SPEC 15 and 30 do differently.
+- **`Game.forget()`**: everything kept as "the step it happened" is dropped
+  in one place, by `restart()` and by `steps()` if the model's clock is ever
+  behind the one last seen.
+- **The Shift keys**: with both down, Windows sends no key-up for the first
+  let go, and the page held that flipper up until the same Shift was pressed
+  again. Keys are now held by code, and any key event that says no Shift is
+  down drops both. Browser only.
+- A message's three seconds do not run while a clip covers the display.
+- `build_web.py pack()` keeps a chain of matches (the same format, read by
+  the same `unlz`): flipper.html is 283,159 bytes with the clips in, was
+  304,566 without them.
+
+**Checked.** `checks.py` ALL HARD CHECKS PASS; `trace_check.js` identical
+over 60,000 steps; `web_check.js` no exception, 0 lamp disagreements, 0
+reversals, and two new standing blocks: every prop, lamp and the moon AS
+DRAWN against the records and the model's state over 90,000 frames with 3
+games played out, 23 restarts and 127 serves (630,000 poses, 123,860 drawn
+lamps; none wrong - and it goes red with the restart's fix taken out, or
+the spinner's); and every clip, in that autoplay and staged from every
+seventh camera line (199 captures). Not checked: the Hercules poses on a
+Hercules, and the page's keys on a Windows keyboard (the lost key-up was
+made with synthetic events in Chromium).
+
 ## 2026-12-22 - the holds are their clips' length, and the play clocks stop in a hold (the engine must port the second)
 
 The owner's decision: a hold lasts as long as its clip.
