@@ -51,6 +51,10 @@ FILES (under art/, glass layout unless named)
   eh-cga-plate.png, eh-herc-plate.png   the two reductions of that plate (no sprites, blank
                     displays): what an engine scrolls under its own flipper, moon and ball sprites
   eh-vga-plate.png  the same without sprites and with blank displays: the plate
+  eh-cover-vga.png, eh-cover-cga.png, eh-cover-herc.png, eh-cover.json   THE COVER LAYER: a bit a pixel
+                    of each plate, set where a ball ON THE FLOOR is drawn UNDER what is painted there -
+                    the ramp's rails, hoops and wires (Canvas.over, cover_layers(); sim/ffcover.py
+                    trims, checks and writes it, at the end of this run)
   eh-vga-true.png   eh-vga.png as a 4:3 tube shows it (x3 by x3.6)
   eh-views.png      the camera framings side by side at true aspect
   eh-display-options.png   the lower display under five dot grids, with a ball for scale
@@ -382,6 +386,8 @@ def mouth_open(L, s, t):
 
 
 RAIL_RUN = 30.0                          # a rail's line runs this far out of the mouth, beside the first leg
+RAMP_LIFT = 16.0                         # a rail's first units from the mouth stand ON THE DECK (the cover layer)
+RAMP_LAND = 16.0                         # ... and so do the wire's last units, where it sets the ball down
 RAIL_MERGE = 16.0                        # two bends of a rail's line closer than this are one bend
 RAIL_DENT_T = 5.0                        # the most a bend that points AWAY from the channel is rounded by
 
@@ -501,6 +507,26 @@ def ramp_between(L, X, Y):
     d_l, _, side_l = pline_stn(X, Y, left)
     d_r, _, side_r = pline_stn(X, Y, right)
     return np.minimum(d_l * side_l, -d_r * side_r), s_hand
+
+
+def ramp_lift(L, s):
+    """THE COVER LAYER'S TWO ENDS. A ball on the floor passes UNDER the ramp's rails, hoops and
+    wires (Canvas.over) - but not where the ramp meets the deck: 1 where a rail's stroke at s
+    (the ramp's own frame, ramp_frame) is off the deck, 0 where it stands on it.
+
+    Both figures are a ball's width, and are what the MODEL needs. A ball changes level in the
+    mouth's region (ehcollide's RAMP_IN, s from -5 to 7: it goes up there, and a ball that
+    rolls back comes down there), its frame reaches 8 units ahead of its centre and a rail is
+    1 wide: 7 + 8 + 1 is RAMP_LIFT. At the wire's other end the model sets the ball down when
+    its centre is within 3 units of the wire's last point (fftable's end_y), and a ball that
+    comes off the wire fast is drawn with a blur frame whose tail reaches 12 units back up the
+    wire: 3 + 12 + 0.6 is RAMP_LAND. So a ball that is changing level cannot lie on a covering
+    pixel, and the change is never seen as the ball jumping under or over a rail: the sill,
+    the two posts, each rail's first 16 units and the wire's last 16 are drawn UNDER the ball
+    whatever its level. (sim/web_check.js counts it; with the layer run to both ends every
+    ball the wire sets down was drawn under the wire's end for a frame or two.) A ramp with
+    no funnel starts at a brass lip: the same rule."""
+    return (s >= RAMP_LIFT).astype(np.float32)
 
 
 def ramp_rails(L, X, Y):
@@ -700,6 +726,15 @@ class Canvas:
     def __init__(self):
         self.rgb = np.zeros((MH, MW, 3), np.float32)
         self.cover = np.zeros((MH, MW), np.float32)     # opaque things above the floor
+        # THE COVER LAYER (cover_layers(), sim/ffcover.py): how much of each master pixel is, at
+        # the end, a stroke that a ball ON THE FLOOR passes UNDER - the ramp's rails where they
+        # are off the deck, its hoops and its wires. A stroke painted with over= puts its own
+        # coverage here; every stroke painted after it takes its share away again. `no_over`
+        # paints the same table WITHOUT those strokes (and with every other map unchanged):
+        # sim/ffcover.py compares the two to check the layer against the plate.
+        self.over = np.zeros((MH, MW), np.float32)
+        self.any_over = False
+        self.no_over = False
         self.wall = np.zeros((MH, MW), np.float32)      # what the ball bounces off
         self.lab = np.zeros((H, W), np.uint8)           # lamp / cycle / display index, or 0
         self.walls = []                                 # deferred metal jobs
@@ -716,10 +751,21 @@ class Canvas:
         self.alt_from = np.full((H, W), -1, np.int16)
         self.alt_to = np.full((H, W), -1, np.int16)
 
-    def paint(self, sl, a, c, cover=False, wall=False):
+    def paint(self, sl, a, c, cover=False, wall=False, over=None):
+        """`over`: this stroke stands above the floor where a ball on the floor can be, and the
+        ball passes UNDER it - True for the whole stroke, or the share of it (0..1 a master
+        pixel) that does."""
         a = np.clip(a, 0, 1)
         v = self.rgb[sl]
-        v += (np.asarray(c, np.float32) - v) * a[..., None]
+        if over is None:
+            v += (np.asarray(c, np.float32) - v) * a[..., None]
+            if self.any_over:
+                self.over[sl] *= 1 - a
+        else:
+            o = a if over is True else a * np.clip(over, 0, 1)
+            v += (np.asarray(c, np.float32) - v) * ((a - o) if self.no_over else a)[..., None]
+            np.maximum(self.over[sl] * (1 - a), o, out=self.over[sl])
+            self.any_over = True
         if cover:
             np.maximum(self.cover[sl], a, out=self.cover[sl])
         if wall:
@@ -1013,10 +1059,12 @@ LED_PAL = [dac((18 + (255 - 18) * (i / 15.0) ** 0.9, 6 + (176 - 6) * (i / 15.0) 
 
 
 # ======================================================================= scene
-def build(L):
-    """Paint the plate for one layout. Returns the Canvas (no sprites)."""
+def build(L, no_over=False):
+    """Paint the plate for one layout. Returns the Canvas (no sprites). `no_over`: the same
+    table without the strokes of the cover layer (Canvas.over) - a check's, never a plate."""
     rng = np.random.default_rng(SEED)
     cv = Canvas()
+    cv.no_over = no_over
     glass = L["dot"] == 2 and any(r[1] > L["playfield"][1] for r in L["displays"].values())
     pfx0, pfy0, pfx1, pfy1 = L["playfield"]
     pl = L["plunger"]
@@ -1551,8 +1599,10 @@ def build(L):
         cv.paint(rs, aa(bed + 0.6) * weave * (rise < 0.999) * (0.46 + 0.30 * rise), col("violet", 1))
     cv.paint(rs, aa(rail - 1.2) * 0.55, (0, 0, 0.03))
     gy_r, gx_r = np.gradient(lat, DY, DX)                 # (out of the channel, square to the rail)
+    # (THE COVER LAYER, Canvas.over: a ball on the floor passes under a rail from where the rail has
+    # left the deck - ramp_lift(). The sill, the posts and each rail's first units stand ON the deck)
     cv.paint(rs, aa(rail), rc("violet", 0.72 + 0.28 * np.clip(-lat / 1.0, -1, 1) * np.sign(gx_r * 0.55 + gy_r * 0.83)),
-             cover=True)
+             cover=True, over=ramp_lift(L, s_r))
     if m_len:
         # the sill: a lip of the ramp's own violet across the whole mouth, from guide to guide, a
         # line of shadow under it - where the ball leaves the deck (not steel: steel is a wall on
@@ -1580,8 +1630,9 @@ def build(L):
     hoop = np.maximum(np.abs(np.mod(s_w + 9, 30.0) - 1.0) - 0.6, d_w - 4.4)
     hoop = np.maximum(hoop, -inw)
     cv.paint(rs, aa(np.minimum(wires, hoop) - 0.8) * 0.7, (0, 0, 0.03))
-    cv.paint(rs, aa(hoop), col("violet", 2), cover=True)
-    cv.paint(rs, aa(wires), col("violet", 3), cover=True)
+    land = (g1 >= RAMP_LAND).astype(np.float32)           # (the cover layer: the wire's last units are on the deck)
+    cv.paint(rs, aa(hoop), col("violet", 2), cover=True, over=land)
+    cv.paint(rs, aa(wires), col("violet", 3), cover=True, over=land)
 
     # --------------------------------------------------- 8. labels: cycles --
     free = cv.cover_w() < 0.35
@@ -2119,6 +2170,49 @@ HERC_TONE = {"black": (0, 0, 1), "space": (0.0, 0.30, 1.2), "teal": (0.02, 0.55,
              "green": (0.20, 0.85, 1.0)}
 
 
+def herc_rs(a):
+    """A master-resolution map on the Hercules grid (the mean of what each Hercules pixel covers)."""
+    return np.asarray(Image.fromarray(a.astype(np.float32)).resize((MW, HERC_LINES), Image.BOX))
+
+
+def herc_big(a):
+    """A world-resolution map on the Hercules grid (each Hercules pixel takes the world pixel it starts in)."""
+    rows = np.minimum((np.arange(HERC_LINES) * H / HERC_LINES).astype(np.int32), H - 1)
+    return a[rows][:, np.arange(MW) // S]
+
+
+def herc_walls(cv, sprite=None):
+    """What the Hercules draws solid white, and that with the black line round it."""
+    wall = herc_rs(cv.wall if sprite is None else np.maximum(cv.wall, sprite)) > 0.5      # sprites are solid too
+    ring = wall.copy()
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (0, 2), (0, -2), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+        ring |= np.roll(np.roll(wall, dy, 0), dx, 1)
+    return wall, ring
+
+
+COVER_T = 0.5                           # a pixel is the cover layer's when over half of it is
+
+
+def cover_layers(cv):
+    """THE COVER LAYER, a bit a pixel of each card's own plate: what a ball on the floor passes
+    UNDER (Canvas.over: the ramp's rails where they are off the deck, its hoops, its wires).
+    Returns dict(vga, cga, herc) of bool arrays - 600 x 320 twice, 936 x 640 - the footprint
+    on each card AFTER ITS REDUCTION, and before any trimming (sim/ffcover.py trims it to what
+    a ball can reach, checks it against the plates and writes art/eh-cover-*.png).
+
+    A pixel is in it when more than half of it (COVER_T) is one of those strokes at the end of
+    the painting - nothing later painted over it - and no later stage of that card's reduction
+    writes it: not a label (a lamp, a cycle, a display dot), not ink, and on the Hercules not a
+    wall or the black line round one. On the CGA and the Hercules that is the stroke's whole
+    FOOTPRINT, the dots it leaves dark as well as the ones it lights: a ball is cut by the
+    rail, not speckled by it."""
+    vga = (cv.over.reshape(H, S, W, S).mean((1, 3)) >= COVER_T) & (cv.lab == 0)
+    cga = vga & (cv.ink == 0)
+    wall, ring = herc_walls(cv)
+    herc = (herc_rs(cv.over) >= COVER_T) & (herc_big(cv.lab) == 0) & (herc_big(cv.ink) == 0) & ~ring
+    return dict(vga=vga, cga=cga, herc=herc)
+
+
 def hercules(cv, rgb, idx, sprite=None, leds=True):
     """640 x 936, one bit, from the master: each pixel's material (its nearest
     table colour's ramp) sets a tone range, its luminance the level in it, and
@@ -2126,14 +2220,7 @@ def hercules(cv, rgb, idx, sprite=None, leds=True):
     Lamps, display dots and text are authored as on CGA: a lit lamp is a solid
     lens in a black ring, an unlit one a ring; a dot's brightness is its size;
     text is solid in a black surround, and the deck's stencils are left off."""
-    def rs(a):
-        return np.asarray(Image.fromarray(a.astype(np.float32)).resize((MW, HERC_LINES), Image.BOX))
-
-    rows = np.minimum((np.arange(HERC_LINES) * H / HERC_LINES).astype(np.int32), H - 1)
-    cols = np.arange(MW) // S
-
-    def big(a):                                           # a world-resolution map on the Hercules grid
-        return a[rows][:, cols]
+    rs, big = herc_rs, herc_big
 
     drop = (cv.alt_to >= 0) & (idx == cv.alt_from)
     if drop.any():
@@ -2153,10 +2240,7 @@ def hercules(cv, rgb, idx, sprite=None, leds=True):
             dens[m] = lo + (hi - lo) * ramp_pos(name, y[m]) ** gam
     thr = np.tile(BAYER8, (HERC_LINES // 8 + 1, MW // 8))[:HERC_LINES]
     bit = dens > thr * 0.94 + 0.03
-    wall = rs(cv.wall if sprite is None else np.maximum(cv.wall, sprite)) > 0.5      # sprites are solid too
-    ring = wall.copy()
-    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (0, 2), (0, -2), (1, 1), (-1, -1), (1, -1), (-1, 1)):
-        ring |= np.roll(np.roll(wall, dy, 0), dx, 1)
+    wall, ring = herc_walls(cv, sprite)
     bit[ring & ~wall] = False
     bit[wall] = True
     ih = big(idx)
@@ -2386,6 +2470,11 @@ def main():
     hpal = np.array([(0, 0, 0), (255, 255, 255)], np.uint8)
     sizes["eh-herc.png"] = save_p(os.path.join(art, "eh-herc.png"), hb, hpal, bits=1)
     sizes["eh-herc-plate.png"] = save_p(os.path.join(art, "eh-herc-plate.png"), hb_plate, hpal, bits=1)
+    # THE COVER LAYER, a bit a pixel of each plate just written: what a ball on the floor is drawn under
+    # (sim/ffcover.py - it trims the layer to where a ball can be, and checks it against these plates)
+    sys.path.insert(0, os.path.join(HERE, "sim"))
+    import ffcover
+    sizes.update(ffcover.write(L, cv))
     hfr = [(n, int(round(y0 * HERC_LINES / H))) for n, y0 in L["framings"]]
     sizes["eh-herc-views.png"] = save_p(os.path.join(art, "eh-herc-views.png"),
                                         sheet(hb, hfr, 2, 3, 1, 0, view=348, cols=2), hpal, bits=1)

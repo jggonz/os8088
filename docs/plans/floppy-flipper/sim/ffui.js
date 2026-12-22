@@ -117,7 +117,7 @@
     });
     this.evAt = {};
     this.plate = blob(DATA.plate);
-    this.over = blob(DATA.over);                 // 600 rows x 40 bytes, a bit a pixel
+    this.cover = blob(DATA.cover);               // THE COVER LAYER (sim/ffcover.py): 600 rows x 40 bytes, a bit a pixel
     this.frame = new Uint8Array(VIEW_W * VIEW_H);
     this.pal = new Uint8Array(256 * 3);
     this.pal32 = new Uint32Array(256);
@@ -910,8 +910,13 @@
     }
   };
 
-  G.drawBall = function (x, y, frame, under) {
-    // (x, y): the ball's centre in world pixels and lines. under: the ramp's rails go back over it
+  /* THE BALL, AND THE COVER LAYER. (x, y): the ball's centre in world pixels and lines. `floor`: the
+   * ball is on the floor (the model's level 0) - then a pixel of its frame that falls on a bit of the
+   * cover layer is NOT drawn, and what is there stays: the ramp's rails, hoops and wires go over the
+   * ball. On the ramp (level 1) the ball is drawn whole. The layer is art/eh-cover-vga.png, the file
+   * the engine packs (sim/ffcover.py); nothing else in the page reads it. `lastBall` is what was
+   * drawn, for web_check.js. */
+  G.drawBall = function (x, y, frame, floor) {
     var B = this.DATA.ball, f = this.frame, cam = this.cam, w = B.w, h = B.h, src = this.ballFrames, base = frame * w * h;
     var ox = x - (w >> 1), oy = y - (h >> 1), hot;
     if (frame < 0) {                              // a blur frame: -1 - (direction * 3 + variant)
@@ -920,7 +925,7 @@
       hot = B.bhot[(k / 3) | 0];
       ox = x - hot[0]; oy = y - hot[1];
     }
-    var i, j, sx, sy, v, wy, over = this.over, plate = this.plate;
+    var i, j, sx, sy, v, wy, cover = this.cover, cut = 0;
     for (j = 0; j < h; j++) {
       wy = oy + j; sy = wy - cam;
       if (sy < 0 || sy >= VIEW_H || wy < 0 || wy >= WORLD_H) continue;
@@ -928,10 +933,11 @@
         v = src[base + j * w + i];
         sx = ox + i;
         if (v === 255 || sx < 0 || sx >= VIEW_W) continue;
-        if (under && (over[wy * 40 + (sx >> 3)] & (128 >> (sx & 7)))) continue;
+        if (floor && (cover[wy * 40 + (sx >> 3)] & (128 >> (sx & 7)))) { cut += 1; continue; }
         f[sy * VIEW_W + sx] = 64 + v;
       }
     }
+    return {ox: ox, oy: oy, w: w, h: h, src: src, base: base, floor: floor, cut: cut};
   };
 
   /* THE PROPS (art/props/props.json, sim/props.py): each is a box of the plate
@@ -1014,7 +1020,7 @@
     }
     // locked probes, still, beside the hole
     var H = T.hole, hx = H.x >> 8, hy = lineOf(H.y);
-    for (i = 0; !this.attract && i < S.locks; i++) this.drawBall(hx - 20 + i * 20, hy + 20, 3 + i * 40, false);   // (AT/HP: no ball in attract)
+    for (i = 0; !this.attract && i < S.locks; i++) this.drawBall(hx - 20 + i * 20, hy + 20, 3 + i * 40, true);   // (on the floor; AT/HP: no ball in attract)
     // the moon, the flippers
     var mp = T.moon.pos[S.moon];
     this.sprite(this.moonSprite, (mp[0] >> 8) + this.moonSprite.dx, lineOf(mp[1]) + this.moonSprite.dy);
@@ -1023,7 +1029,8 @@
       var k = Math.round(S.fp[i] * (poses.length - 1) / F.swing), s = poses[k];
       this.sprite(s, (F.px >> 8) + s.dx, lineOf(F.py) + s.dy);
     }
-    // the ball
+    // the ball: under the cover layer while it is on the floor, whole on the ramp
+    this.lastBall = null;
     if (S.state === FF.ST_PLAY) {
       var B = this.DATA.ball, bx = S.x >> 8, by = lineOf(S.y) + this.ballDy(), fr;
       if (this.speed >= B.blur_on) this.blurred = true; else if (this.speed < B.blur_off) this.blurred = false;
@@ -1035,7 +1042,7 @@
       } else {
         fr = this.ballFrame();
       }
-      this.drawBall(bx, by, fr, S.level === 0);
+      this.lastBall = this.drawBall(bx, by, fr, S.level === 0);
     }
     this.buildPalette();
   };

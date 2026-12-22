@@ -9,6 +9,8 @@ It embeds, with no network access and no library:
   the art             the plate ehart paints for ehlayout's glass layout, as
                       palette indices, with its palette, lamps and colour
                       cycles. Everything the ball bounces off is in the art
+  the cover layer     art/eh-cover-vga.png (sim/ffcover.py): a bit a pixel of
+                      the plate, what a ball on the floor is drawn under
   sprites             each flipper in 9 poses and the moon, painted by
                       ehart.sprites(); the probe ball's 128 pole frames and 24
                       blur frames from ball/ffball.py (technique A)
@@ -161,22 +163,31 @@ def blob(a):
 
 
 # ------------------------------------------------------------------- art --
-def ramp_over(L):
-    """Pixels of the ramp's rails (which are its funnel guides at the mouth) and
-    its wire: drawn OVER a ball that is under the ramp. The same shapes ehart
-    paints (ehart.ramp_rails)."""
-    X, Y = ehart.XW, ehart.YW
-    _, wire = ehart.ramp_line(L)
+def cover_layer(plate, table, flips, moon):
+    """THE COVER LAYER (sim/ffcover.py, art/eh-cover-vga.png): what a ball on the floor is drawn
+    UNDER, a bit a pixel of the plate. The page reads the file the engine's packer reads - it
+    makes no layer of its own - and this holds the file to the plate the page embeds.
 
-    def cut(p, q):
-        ln = math.hypot(q[0] - p[0], q[1] - p[1])
-        return ((X - p[0]) * (q[0] - p[0]) + (Y - p[1]) * (q[1] - p[1])) / ln
+    The page leaves the picture as it is where a floor ball's pixel falls on a cover bit, and
+    by then the picture is the plate with the props, the moon and the flippers on it. So no
+    flipper pose and no place of the moon may lie on a cover bit (asserted): what stays there
+    is always the table."""
+    import ffcover
+    cov, rec = ffcover.load("vga")
+    assert rec["plate_md5"] == ffcover.md5(plate), "art/eh-cover-vga.png is not this plate's: run ehart.py (or sim/ffcover.py)"
 
-    rail = ehart.ramp_rails(L, X, Y)[5] < 0.3
-    d_w = ehart.sd_pline(X, Y, wire)
-    inw = np.minimum(cut(wire[0], wire[1]), cut(wire[-1], wire[-2]) + 2)
-    wires = (np.abs(d_w - 3.8) < 0.9) & (inw > 0)
-    return rail | wires
+    def line(y):
+        return (((y >> 2) * 54613) >> 16) >> 6
+
+    def on(sp, x, y):
+        raw = np.frombuffer(unpack(base64.b64decode(sp["px"]["z"]), sp["px"]["n"]), np.uint8).reshape(sp["h"], sp["w"])
+        x0, y0 = x + sp["dx"], y + sp["dy"]
+        return int((cov[y0:y0 + sp["h"], x0:x0 + sp["w"]] & (raw != TRANSPARENT)).sum())
+
+    n = sum(on(sp, f["px"] >> 8, line(f["py"])) for f, poses in zip(table["flippers"], flips) for sp in poses)
+    n += sum(on(moon, mp[0] >> 8, line(mp[1])) for mp in table["moon"]["pos"])
+    assert n == 0, "%d cover pixels lie under a flipper's pose or the moon" % n
+    return np.packbits(cov, axis=1)
 
 
 def sprite_crop(idx, mask, cx, cy, reach):
@@ -316,8 +327,8 @@ def build():
         assert json.load(f) == json.loads(json.dumps(tjson)), "eh.table.json is stale: run fftable.py"
     K = ffsim.build_constants(140)
     plate = P["plate"]
-    over = np.packbits(ramp_over(L), axis=1)
     flips, moon = flipper_sprites(L, tjson, K)
+    cover = cover_layer(plate, tjson, flips, moon)
     lamps = [dict(name=str(n), group=str(g), core=int(c), halo=int(h), on=list(on), off=list(off),
                   halo_on=list(hon), halo_off=list(hoff)) for n, g, c, h, on, off, hon, hoff in P["lamps"]]
     cycles = [dict(name=str(n), start=int(a), len=int(ln), turn=int(t)) for n, a, ln, t in P["cycles"]]
@@ -326,7 +337,7 @@ def build():
         blobs={k: blob(raw[o:o + n]) for k, (o, n) in tjson["blobs"].items()},
         K=K, K70=ffsim.build_constants(70), TAB=ffsim.tables(), props=page_props(), lampRules=lamp_rules(lamps),
         plate=blob(plate), pal=[[int(v) for v in c] for c in P["pal"]],
-        over=blob(over), lamps=lamps, cycles=cycles,
+        cover=blob(cover), lamps=lamps, cycles=cycles,
         flippers=flips, moon=moon, ball=ball_data(),
         font3=ehart.F3, font5=ehart.F5, led0=int(ehart.LED0), clips=page_clips(),
     )
@@ -478,7 +489,7 @@ def main():
     sizes = dict(plate=len(data["plate"]["z"]), maps=sum(len(v["z"]) for v in data["blobs"].values()),
                  ball=len(data["ball"]["frames"]["z"]) + len(data["ball"]["blur"]["z"]),
                  flippers=sum(len(p["px"]["z"]) for fl in data["flippers"] for p in fl),
-                 over=len(data["over"]["z"]), clips=sum(len(c["px"]["z"]) for c in data["clips"]),
+                 cover=len(data["cover"]["z"]), clips=sum(len(c["px"]["z"]) for c in data["clips"]),
                  attract=len(json.dumps(data["attract"], separators=(",", ":"))),
                  help=len(json.dumps(data["help"], separators=(",", ":"))))
     print("flipper.html %d bytes (data %d: %s; engine %d; page script %d, %d of it attract and help)" % (

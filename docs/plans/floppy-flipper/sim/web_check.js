@@ -13,7 +13,8 @@
  * notches to where the ball then goes, and, given an outdir, writes some frames as PPM pictures
  * (320x200; a tube shows them 1.2 times as tall). A second autoplay holds every
  * prop, lamp and clip to the records and the model's state (PROPS, LAMPS AND
- * CLIPS, below), and every clip is staged from every camera line. ATTRACT AND HELP are
+ * CLIPS, below), and every clip is staged from every camera line. THE COVER LAYER is read
+ * back off the picture on every frame of the three autoplays (coverLook). ATTRACT AND HELP are
  * attract_help_check.js, called near the end. It does not test the DOM
  * code in attach(): keys, the canvas, the HUD and the timing loop are
  * unverified until a person opens the page.
@@ -117,6 +118,56 @@ function skillLook(g, f) {
   skill.aimNow = aim;
   skill.shown[s.skill_lane + ":" + aim] = 1;
 }
+// THE COVER LAYER (sim/ffcover.py; art/eh-cover-vga.png is the page's `cover`): the picture read back after
+// a frame is drawn. With the ball ON THE FLOOR no pixel of the layer may show a ball's colour (64 to 79),
+// anywhere in the view; every other pixel of the ball's frame must show the ball; and ON THE RAMP every
+// pixel of its frame must - a ball up there is never cut. Counted besides: how often a floor ball lies on
+// the layer, and whether it does in the frame next to a change of its LEVEL - the last frame on the floor
+// before it goes up, the first on the floor after it comes down (the layer's two ends are laid so that
+// a ball changing level is out of its reach: ehart.ramp_lift).
+var cov = {floor: 0, ramp: 0, on: 0, cut: 0, most: 0, bad: [], n: 0, changes: 0, seenChange: 0, worstChange: 0, where: {}, at: []};
+function coverBad(msg) { cov.n += 1; if (cov.bad.length < 8) cov.bad.push(msg); }
+function coverLook(g, tag) {
+  var s = g.sim, b = g.lastBall, fr = g.frame, C = g.cover, cam = g.cam, st = g._cov || (g._cov = {level: -1, on: 0});
+  var x, y, q, by, v, i, j, sx, sy, wy, bit, on = 0;
+  if (g.help || g.attract || s.state !== FF.ST_PLAY || !b) { st.level = -1; return; }
+  if (b.floor !== (s.level === 0)) coverBad(tag + ": the ball is drawn as " + (b.floor ? "on the floor" : "on the ramp") + " at level " + s.level);
+  if (s.level === 0) {
+    cov.floor += 1;
+    for (y = 0; y < 200; y++) {
+      for (q = 0; q < 40; q++) {
+        by = C[(cam + y) * 40 + q];
+        if (!by) continue;
+        for (x = 0; x < 8; x++) {
+          v = fr[y * 320 + q * 8 + x];
+          if ((by & (128 >> x)) && v >= 64 && v < 80) coverBad(tag + ": a cover pixel shows the ball at x " + (q * 8 + x) + " line " + (cam + y));
+        }
+      }
+    }
+  } else cov.ramp += 1;
+  for (j = 0; j < b.h; j++) {
+    wy = b.oy + j; sy = wy - cam;
+    if (sy < 0 || sy >= 200 || wy < 0 || wy >= 600) continue;
+    for (i = 0; i < b.w; i++) {
+      v = b.src[b.base + j * b.w + i]; sx = b.ox + i;
+      if (v === 255 || sx < 0 || sx >= 320) continue;
+      bit = C[wy * 40 + (sx >> 3)] & (128 >> (sx & 7));
+      if (bit) on += 1;
+      if (bit && s.level === 0) continue;
+      if (fr[sy * 320 + sx] !== 64 + v) coverBad(tag + ": the ball " + (s.level ? "ON THE RAMP " : "") + "is cut at x " + sx + " line " + wy + (bit ? " (a cover pixel)" : " (no cover there)"));
+    }
+  }
+  if (s.level === 0 && on) { cov.on += 1; cov.cut += on; cov.most = Math.max(cov.most, on); }
+  if (s.level === 0 && b.cut !== on) coverBad(tag + ": the page left " + b.cut + " pixels to the table, " + on + " of the ball's lie on the layer");
+  if (st.level >= 0 && st.level !== s.level) {
+    cov.changes += 1;
+    var k = (s.level ? "up at the mouth" : ((s.x >> 8) < 80 ? "down at the wire's end" : "back out of the mouth"));
+    cov.where[k] = (cov.where[k] || 0) + 1;
+    var cutThen = s.level ? st.on : on;                   // (in the one of the two frames that has it on the floor)
+    if (cutThen) { cov.seenChange += 1; cov.worstChange = Math.max(cov.worstChange, cutThen); if (cov.at.length < 6) cov.at.push(tag + ", " + k + ": " + cutThen + " pixels, the ball at x " + (s.x >> 8) + " line " + lineOf(s.y)); }
+  }
+  st.level = s.level; st.on = on;
+}
 // ... and the promise the aim makes: the first top lane a plunged ball enters (or the left orbit lane,
 // if it comes round the arch and down it first) is the one the page showed on the frame before.
 var flight = null;
@@ -175,6 +226,7 @@ for (var f = 0; f < frames; f++) {
   outLook(game, f, "first autoplay,");
   if (S.state === FF.ST_PLAY) worst = Math.max(worst, game.speed);
   game.render();
+  coverLook(game, "first autoplay, frame " + f);
   skillLook(game, f);
   var o = game.objective();
   objectives[o.hud.replace(/[0-9,]+/g, "N")] = 1;
@@ -528,6 +580,7 @@ var propsFail = 0;
     if (flags.SERVE) { counts.serves += 1; look("serve"); }
     else if (fresh > 0 || flags.SLING || flags.KICKBACK || flags.JACKPOT || f % 35 === 0 || pullOf() || N - oPl.at < 12) look(fresh > 0 ? "a new game" : "sample");
     else g.render();
+    coverLook(g, "second autoplay, frame " + f);
     if (fresh > 0) fresh -= 1;
     if (flags.SLING) counts.kicks += 1;
     clipLook(cam0);
@@ -658,6 +711,8 @@ var thirdFrames = 0;
     for (i = 0; i < 4; i++) g.steps(1, tr.inputs[f + i]);
     g.rollBall();
     g.frameTick();
+    g.render();
+    coverLook(g, "the model's autoplayer, frame " + f / 4);
     outLook(g, f / 4, "the model's autoplayer,");
     thirdFrames += 1;
   }
@@ -688,6 +743,17 @@ var thirdFrames = 0;
 console.log("THE BALL AND THE VIEW, over the autoplays (" + (frames + 90000 + thirdFrames) + " frames): the ball's line outside the view on " + offscreen +
   " frames, at worst " + outWorst + " together and " + outLines + " lines out" + (outAt.length ? ":" : ""));
 outAt.forEach(function (o) { console.log("   " + o); });
+console.log("THE COVER LAYER, over the autoplays: a ball on the floor on " + cov.floor + " frames and on the ramp on " + cov.ramp +
+  "; the floor ball lay on the layer on " + cov.on + " (" + (100 * cov.on / Math.max(1, cov.floor)).toFixed(1) + "%), " + cov.cut +
+  " of its pixels left to the table, " + cov.most + " at most in a frame; " +
+  (cov.n ? cov.n + " FAULTS" : "no cover pixel showed a ball's colour, no other pixel of a floor ball was missing, no ball on the ramp was cut"));
+cov.bad.forEach(function (b) { console.log("   " + b); });
+console.log("   the ball's level changed between two frames " + cov.changes + " times (" +
+  Object.keys(cov.where).sort().map(function (k) { return cov.where[k] + " " + k; }).join(", ") + "); in the frame on the floor next to the change the ball lay on the layer at " +
+  cov.seenChange + " of them" + (cov.seenChange ? " (" + cov.worstChange + " pixels at most)" : ": no change of level shows"));
+cov.at.forEach(function (b) { console.log("      " + b); });
+if (cov.n) { console.log("FAIL: the cover layer (above)"); process.exit(1); }
+if (!cov.on || !cov.ramp) { console.log("FAIL: the cover layer was not exercised (no floor ball on it, or no ball on the ramp)"); process.exit(1); }
 if (outWorst > OUT_RUN) { console.log("FAIL: the ball stayed outside the view for " + outWorst + " frames together (more than " + OUT_RUN + ")"); process.exit(1); }
 if (skill.bad.length || skill.wrong.length) { console.log("FAIL: the skill shot's page (above)"); process.exit(1); }
 if (reversals) process.exit(1);
