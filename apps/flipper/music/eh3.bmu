@@ -1,0 +1,128 @@
+; FLOPPY FLIPPER - Event Horizon, candidate 3: "Gravity Well"
+; A fast minor-key chase: a galloping bass, an organ that will not sit still.
+;
+; A MINOR at 164 BPM, straight: a 16th is one row of FIVE sub-ticks (91.6 ms),
+; a bar of 4/4 80 sub-ticks (1.46 s), a pattern ONE bar. Natural minor, with
+; the G+ of the harmonic minor in every E chord (the pull back to A).
+;
+; THE GALLOP is the bass's from the first bar to the last: an 8th and two
+; 16ths, four to the bar, the 8ths of beats 2 and 4 an octave up. THE FIGURE
+; is the organ's: up the chord, a turn - e a C b a - said twice a bar.
+;
+; Intro (2 bars, once): the gallop alone, then the drums' pickup.
+; A  (8 bars)  the figure over Am Am F G, then Am Am F E.
+; B  (8 bars)  the lift to C: broad dotted notes over C G Am E, F C Dm E,
+;              every bar's last 8th left to the gallop.
+; A  (8 bars)  again.
+; C  (8 bars)  the chase: broken chords in 16ths, F G Em Am, then F G and two
+;              bars of E, the last a scale tearing up the harmonic minor.
+; The loop is A B A C: 32 bars, 2,560 sub-ticks, 46.9 s.
+;
+; THE SPEAKER: the organ's line is unbroken in A and C, so the speaker is the
+; tune and the beat's blips (kick on 1, snare on 2 and 4, each on a note's
+; start in A); in B the gallop answers at the end of every bar, and the
+; intro is the gallop's own. Nothing is arpeggiated: at this speed the tune
+; IS the arpeggio.
+; THE ADLIB: organ, sbass and stab for the whole song - no re-patch.
+
+song eh3 "Gravity Well"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+scale a b c d e f g g+
+voice lead organ
+voice bass sbass
+voice chord stab
+
+; --- the gallop, a bar a chord ------------------------------------------------------
+; (q0: a 16th is 5 sub-ticks, and the chip must find it still down a frame late)
+bass GAm = o2 v11 q0 l16 a8 a a >a8 <a a a8 a a >a8 <a a |
+bass GF  = o2 v11 q0 l16 f8 f f >f8 <f f f8 f f >f8 <f f |
+bass GG  = o2 v11 q0 l16 g8 g g >g8 <g g g8 g g >g8 <g g |
+bass GE  = o2 v11 q0 l16 e8 e e >e8 <e e e8 e e >e8 <e e |
+bass GC  = o2 v11 q0 l16 c8 c c >c8 <c c c8 c c >c8 <c c |
+bass GDm = o2 v11 q0 l16 d8 d d >d8 <d d d8 d d >d8 <d d |
+bass GEm = o2 v11 q0 l16 e8 e e >e8 <e e e8 e e >e8 <e e |
+; the stabs: beats 2 and 4
+chord SI  = o3 v6 [a >c e]1 |
+chord SAm = o3 v10 r4 [a >c e]8 r8 r4 [a >c e]8 r8 |
+chord SF  = o3 v10 r4 [a >c f]8 r8 r4 [a >c f]8 r8 |
+chord SG  = o3 v10 r4 [b >d g]8 r8 r4 [b >d g]8 r8 |
+chord SE  = o3 v10 r4 [g+ b >e]8 r8 r4 [g+ b >e]8 r8 |
+chord SC  = o3 v10 r4 [g >c e]8 r8 r4 [g >c e]8 r8 |
+chord SDm = o3 v10 r4 [a >d f]8 r8 r4 [a >d f]8 r8 |
+chord SEm = o3 v10 r4 [g b >e]8 r8 r4 [g b >e]8 r8 |
+; kick v14; hat v9, 3 sub-ticks; snare v13, 7 sub-ticks
+drum DI  = q7 v9 h8 h8 h8 h8 h8 h8 h8 h8 |
+drum DI2 = q7 v9 h8 h8 h8 h8 l16 q1 v11 S S S S q0 v14 T8 t8 |
+drum DR  = v14 k8 q7 v9 h8 q3 v13 s8 q7 v9 h8 q0 v14 K8 K8 q3 v13 s8 q7 v9 h8 |
+; (B's dotted notes are held across beat 2: there the snare is the chip's alone)
+drum DB  = v14 k8 q7 v9 h8 q3 v13 S8 q7 v9 h8 q0 v14 K8 q7 v9 h8 q3 v13 s8 q7 v9 h8 |
+drum DC  = v14 k8 K8 q3 v13 s8 q0 v14 K8 K8 K8 q3 v13 s8 q0 v14 K8 |
+drum DFl = v14 k8 q7 v9 h8 q3 v13 s8 q7 v9 h8 l16 q1 v11 S S S S q0 v14 T8 t8 |
+
+; --- A: the figure ------------------------------------------------------------------
+lead LA1 = o5 l16 e8 a8 >c8 <b a e8 a8 >c <b a8 |
+lead LA2 = o5 l16 e8 a8 >c8 <b a >e4 d8 c8 |
+lead LA3 = o5 l16 f8 a8 >c8 <b a f8 a8 >c <b a8 |
+lead LA4 = o5 l16 g8 b8 >d8 c <b >d4 <b8 g8 |
+lead LA6 = o5 l16 e8 a8 >c8 <b a >e4 d8 e8 |
+lead LA7 = o6 l16 f8 e d c8 <a8 f8 a8 >c8 <a8 |
+lead LA8 = o5 l16 g+8 b8 >e8 d <b g+8 b8 >e8 <b8 |
+
+; --- B: the lift --------------------------------------------------------------------
+lead LB1 = o5 g4. e8 g4 >c8 r8 |
+lead LB2 = o5 b4. g8 b4 >d8 r8 |
+lead LB3 = o6 c4. <a8 >c4 e8 r8 |
+lead LB4 = o6 e4. d8 <b4 g+8 r8 |
+lead LB5 = o5 a4. f8 a4 >c8 r8 |
+lead LB7 = o5 f4. d8 f4 a8 r8 |
+lead LB8 = o5 g+4 b4 >e4 l16 e d c <b |
+
+; --- C: the chase -------------------------------------------------------------------
+lead LC1 = o4 l16 f a >c <a f a >c <a f a >c f c <a f a |
+lead LC2 = o4 l16 g b >d <b g b >d <b g b >d g d <b g b |
+lead LC3 = o4 l16 e g b g e g b g e g b >e <b g e g |
+lead LC4 = o4 l16 a >c e c <a >c e c <a >c e a e c <a >c |
+lead LC5 = o5 l16 f a >c <a f a >c <a f a >c f c <a f a |
+lead LC6 = o5 l16 g b >d <b g b >d <b g b >d g d <b g b |
+lead LC7 = o5 l16 e g+ b g+ e g+ b g+ e g+ b >e <b g+ e g+ |
+lead LC8 = o5 l16 e f g+ a b >c d e <e f g+ a b >c d e |
+
+order -   GAm SI  DI            ; the intro (a soft chord held: every patch is written under it)
+order -   GAm SAm DI2
+order LA1 GAm SAm DR            ; 2: A - the loop comes back here
+order LA2 GAm SAm DR
+order LA3 GF  SF  DR
+order LA4 GG  SG  DR
+order LA1 GAm SAm DR
+order LA6 GAm SAm DR
+order LA7 GF  SF  DR
+order LA8 GE  SE  DFl
+order LB1 GC  SC  DB            ; B
+order LB2 GG  SG  DB
+order LB3 GAm SAm DB
+order LB4 GE  SE  DB
+order LB5 GF  SF  DB
+order LB1 GC  SC  DB
+order LB7 GDm SDm DB
+order LB8 GE  SE  DFl
+order LA1 GAm SAm DR            ; A
+order LA2 GAm SAm DR
+order LA3 GF  SF  DR
+order LA4 GG  SG  DR
+order LA1 GAm SAm DR
+order LA6 GAm SAm DR
+order LA7 GF  SF  DR
+order LA8 GE  SE  DFl
+order LC1 GF  SF  DC            ; C
+order LC2 GG  SG  DC
+order LC3 GEm SEm DC
+order LC4 GAm SAm DC
+order LC5 GF  SF  DC
+order LC6 GG  SG  DC
+order LC7 GE  SE  DC
+order LC8 GE  SE  DFl
+loop 2

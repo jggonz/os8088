@@ -1,0 +1,135 @@
+; FLOPPY FLIPPER - Event Horizon, candidate 4: "Survey Station"
+; A bright, heroic theme: a brass fanfare in leaps over a marching bass.
+;
+; C MAJOR at 149 BPM: the rows go 6 and 5 sub-ticks (the trackers' way to a
+; tempo between two speeds), so an 8th is always 11 sub-ticks (201 ms) and the
+; 16ths lilt a little; a bar of 4/4 is 88 sub-ticks (1.61 s), a pattern ONE
+; bar. B borrows one note, F+, for a D major chord under it - the lydian
+; fourth, the "wonder" colour - and gives it back.
+;
+; THE THEME leaps: C up a fifth to G, up a fourth to the high C, held - and
+; the second bar walks back down to a long D. Twice, the second time over
+; A minor and F, then a broad cadence F G C.
+;
+; Intro (2 bars, once): the bass marching, then the snare's pickup.
+; A  (8 bars)  the theme: C G Am F, C G F-G C.
+; A' (8 bars)  the theme again, its long notes handed down an octave to the
+;              bass's walk, the drums busier.
+; B  (8 bars)  the wonder: a flowing line over F D G Em, F D G G, and a
+;              scale run up out of the last bar.
+; C  (8 bars)  the lap of honour: a drummed two-note figure climbing the
+;              chords Am F C G, Am F G, and a fanfare on G back to the theme.
+; The loop is A A' B C: 32 bars, 2,816 sub-ticks, 51.6 s.
+;
+; THE SPEAKER: the theme's leaps are written short (an 8th and an 8th's
+; rest), so the bass answers between them - the fanfare and its march in one
+; voice - and its long notes ARPEGGIATE the chord under them (brass1M and its
+; family), which `spkring` keeps the drums off. The kick blips on beat 1 and
+; the snare on 2 and 4 - but not on a 4 the theme is holding a note across.
+; THE ADLIB: brass, sbass and harp for the whole song - no re-patch.
+
+song eh4 "Survey Station"
+groove 6 5
+unit 16
+rows 16
+measure 16
+spkbass
+spkring
+scale c d e f f+ g a b
+voice lead brass
+voice bass sbass
+voice chord harp
+
+; --- the march, a bar a chord -------------------------------------------------------
+bass MC  = o2 v10 l8 c c >c <c c c >c <c |
+bass MG  = o2 v10 l8 g g >g <g g g >g <g |
+bass MAm = o2 v10 l8 a a >a <a a a >a <a |
+bass MF  = o2 v10 l8 f f >f <f f f >f <f |
+bass MFG = o2 v10 l8 f f >f <f g g >g <g |
+bass MD  = o2 v10 l8 d d >d <d d d >d <d |
+bass MEm = o2 v10 l8 e e >e <e e e >e <e |
+bass MGup = o2 v10 l8 g g >g <g g a b >d |
+; the harp: the chord struck on 1 and 3, left to ring
+chord HC  = o4 v10 [c e g]2 [c e g]2 |
+chord HG  = o3 v10 [b >d g]2 [b >d g]2 |
+chord HAm = o4 v10 [c e a]2 [c e a]2 |
+chord HF  = o4 v10 [c f a]2 [c f a]2 |
+chord HFG = o4 v10 [c f a]2 <[b >d g]2 |
+chord HD  = o4 v10 [d f+ a]2 [d f+ a]2 |
+chord HEm = o3 v10 [b >e g]2 [b >e g]2 |
+; kick v14; hat v9, 3 sub-ticks; snare v13, 7 sub-ticks
+drum DI  = v14 k4 K4 K4 K4 |
+drum DI2 = v14 k4 K4 l16 q1 v10 S S v11 S S v12 S S v13 S S |
+drum DM  = v14 k8 q8 v9 h8 q4 v13 s8 q8 v9 h8 q0 v14 K8 q8 v9 h8 q4 v13 s8 q8 v9 h8 |
+; (the theme holds its high C across beat 4: there the snare is the chip's alone)
+drum DMa = v14 k8 q8 v9 h8 q4 v13 s8 q8 v9 h8 q0 v14 K8 q8 v9 h8 q4 v13 S8 q8 v9 h8 |
+drum DM2 = v14 k8 q8 v9 h8 q4 v13 s8 q8 v9 h8 q0 v14 K8 K8 q4 v13 s8 l16 q1 v11 S S |
+drum DM2a = v14 k8 q8 v9 h8 q4 v13 s8 q8 v9 h8 q0 v14 K8 K8 q4 v13 S8 l16 q1 v11 S S |
+drum DW  = v14 k8 q8 v9 h8 h8 h8 q4 v13 s8 q8 v9 h8 h8 h8 |
+drum DFl = v14 k8 q8 v9 h8 q4 v13 s8 q8 v9 h8 l16 q1 v11 S S S S q0 v14 T8 t8 |
+
+; --- A: the theme -------------------------------------------------------------------
+lead LA1 = v14 o5 c8 r8 g8 r8 >c4. <g8 |
+lead LA2 = v14 o5 b4 a8 g8 @brass5M d4. @brass r8 |
+lead LA3 = v14 o5 e8 r8 a8 r8 >c4. <a8 |
+lead LA4 = v14 o6 d4 c8 <a8 @brass1M f4. @brass r8 |
+lead LA5 = v14 o5 c8 r8 g8 r8 >c4. e8 |
+lead LA6 = v14 o6 d4. <b8 g4 b8 r8 |
+lead LA7 = v14 o6 c4 <a4 b4 >d4 |
+lead LA8 = v14 o6 @brass1M c2. @brass r4 |
+
+; --- B: the wonder ------------------------------------------------------------------
+lead LB1 = v13 o5 a4 >c8 <a8 g4 f8 r8 |
+lead LB2 = v13 o5 f+4 a8 f+8 e4 d8 r8 |
+lead LB3 = v13 o5 g4 b8 g8 >d4 <b8 r8 |
+lead LB4 = v13 o5 b4. g8 @brass1m e4. @brass r8 |
+lead LB5 = v13 o5 a4 >c8 <a8 >f4 e8 r8 |
+lead LB6 = v13 o6 d4 <a8 f+8 a4 >d8 r8 |
+lead LB7 = v13 o6 d4. <b8 a4 b4 |
+lead LB8 = v14 o5 @brass1M g2 @brass l16 g a b >c d e f g |
+
+; --- C: the lap of honour -----------------------------------------------------------
+lead LC1 = v14 o5 e8 e8 a4 >c8 <a8 e8 r8 |
+lead LC2 = v14 o5 f8 f8 a4 >c8 <a8 f8 r8 |
+lead LC3 = v14 o5 g8 g8 >c4 e8 c8 <g8 r8 |
+lead LC4 = v14 o5 g8 g8 b4 >d8 <b8 g8 r8 |
+lead LC5 = v14 o5 a8 a8 >c4 e8 c8 <a8 r8 |
+lead LC6 = v14 o5 a8 a8 >c4 f8 c8 <a8 r8 |
+lead LC7 = v14 o5 b8 b8 >d4 g8 d8 <b8 r8 |
+lead LC8 = v14 o5 l16 g8 g g g4 b4 >d4 |
+
+order -   MC  HC  DI            ; the intro
+order -   MG  HG  DI2
+order LA1 MC  HC  DMa           ; 2: A - the loop comes back here
+order LA2 MG  HG  DM
+order LA3 MAm HAm DMa
+order LA4 MF  HF  DM
+order LA5 MC  HC  DMa
+order LA6 MG  HG  DM
+order LA7 MFG HFG DM
+order LA8 MC  HC  DFl
+order LA1 MC  HC  DM2a          ; A'
+order LA2 MG  HG  DM2
+order LA3 MAm HAm DM2a
+order LA4 MF  HF  DM2
+order LA5 MC  HC  DM2a
+order LA6 MG  HG  DM2
+order LA7 MFG HFG DM2
+order LA8 MC  HC  DFl
+order LB1 MF  HF  DW            ; B
+order LB2 MD  HD  DW
+order LB3 MG  HG  DW
+order LB4 MEm HEm DW
+order LB5 MF  HF  DW
+order LB6 MD  HD  DW
+order LB7 MG  HG  DW
+order LB8 MGup HG DFl
+order LC1 MAm HAm DM            ; C
+order LC2 MF  HF  DM
+order LC3 MC  HC  DM
+order LC4 MG  HG  DM2
+order LC5 MAm HAm DM
+order LC6 MF  HF  DM
+order LC7 MG  HG  DM2
+order LC8 MG  HG  DI2
+loop 2

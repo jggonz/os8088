@@ -1,0 +1,173 @@
+; FLOPPY FLIPPER'S INSTRUMENT BANK (docs/plans/floppy-flipper/music/MUSIC.md) -
+; shared by every song, carried once in EHSND.BIN. tools/ffmusic.py packs it.
+; The FORMAT is Bounce Bonanza's bank.bmb (its contract, section 148.20.3), with one
+; word added: `spkonly`.
+;
+; `fm` is an OPL2 patch in SOUND.DRV's own order (SPEC.md 34.2): the
+; MODULATOR's 20h 40h 60h 80h E0h, a `/`, the CARRIER's five, a `/`, C0h.
+;   20h  AM | VIB | EGT(sustain) | KSR | MULT      40h  KSL | TL (0 = loudest)
+;   60h  attack | decay                              80h  sustain level | release
+;   E0h  waveform 0 sine, 1 half, 2 abs, 3 pulse     C0h  feedback<<1 | additive
+; A note's VOLUME (v0 - v15) adds (15 - v) * 2 to the CARRIER's TL.
+;
+; `macro` is a pitch offset in semitones a SUB-TICK (54.6 Hz) from the note's
+; start - `|` marks where it loops, else the last value holds. `spkonly`
+; after it (NEW here) keeps it for the SPEAKER: the AdLib holds the note.
+; Flipper sends its output once a FRAME (35, 30 or 25 a second), not once a
+; sub-tick, so every macro here holds a value for TWO sub-ticks: a frame
+; then lands on each step, in order, on every card.
+; `spk N` is a DRUM's claim on the speaker: N sub-ticks of blip ahead of the
+; lead. A drum without one is never heard there.
+; `alt` puts a drum on the AdLib's second drum channel (6).
+;
+; WHAT THESE PATCHES ARE HELD TO (measured on DOSBox's OPL2 by tools/ffmusic.py
+; and the lab notes in MUSIC.md, none of them heard):
+; - TRUE PITCH. Bonanza's second Clockwork song was written because the
+;   owner heard the first as "almost out of tune"; its sheet (KEEP.md 16)
+;   measured why: a modulator whose level DECAYS under feedback pulls the
+;   fundamental flat while it decays (pluckbass 34 cents at D2). So every
+;   pitched patch below has a modulator that holds ONE level (attack F,
+;   decay 0, sustain) - or is Bonanza's harp, which its sheet measured true,
+;   or the stab built from it. Each measures
+;   within 1 cent, D2 to A5, attack, body and release.
+; - NO VIBRATO. The chip's is 7 cents each way and costs nothing, but it is
+;   the other thing that reads as "out of tune" against a square-wave ear.
+; - ONE PATCH ID A CHANNEL where the song can help it: the four `saw`
+;   leads share their eleven bytes, kick and tom share theirs, snare and hat
+;   theirs, so a switch between them re-patches nothing (11 registers).
+
+; --- LEADS --------------------------------------------------------------------
+
+inst saw                ; the synth lead: a sawtooth's harmonics (-2 -4 -6 -10
+  fm  21 1A F0 05 00 / 21 00 F0 06 00 / 0A      ; -15 dB), held, a quick release
+; ...and the same lead ARPEGGIATED on the speaker, where there is no chord
+; voice: the note is the chord's ROOT (1), THIRD (3) or FIFTH (5), the chord
+; major (M) or minor (m); the written note comes first and comes back.
+inst saw1M              ; (the arpeggio always falls FROM the written note, so the
+  fm  21 1A F0 05 00 / 21 00 F0 06 00 / 0A      ; tune stays on top)
+  macro | 0 0 -5 -5 -8 -8
+  spkonly
+inst saw1m
+  fm  21 1A F0 05 00 / 21 00 F0 06 00 / 0A
+  macro | 0 0 -5 -5 -9 -9
+  spkonly
+inst saw3M
+  fm  21 1A F0 05 00 / 21 00 F0 06 00 / 0A
+  macro | 0 0 -4 -4 -9 -9
+  spkonly
+; (the rest of the family, when a song wants it - no song does yet, so it is
+; not carried: the third of a minor chord  | 0 0 -3 -3 -8 -8,  the fifth of a
+; major  | 0 0 -3 -3 -7 -7,  of a minor  | 0 0 -4 -4 -7 -7)
+inst sq                 ; a hollow square (the odd harmonics, -10 dB each):
+  fm  22 20 F0 05 00 / 21 00 F0 06 00 / 00      ; the modulator at twice the carrier
+inst brass              ; a half-sine carrier and a softer attack: the fanfare
+  fm  21 18 F0 05 00 / 21 00 C0 06 01 / 0A
+inst brass1M            ; ...and its long notes on the speaker, as saw's
+  fm  21 18 F0 05 00 / 21 00 C0 06 01 / 0A
+  macro | 0 0 -5 -5 -8 -8
+  spkonly
+inst brass1m
+  fm  21 18 F0 05 00 / 21 00 C0 06 01 / 0A
+  macro | 0 0 -5 -5 -9 -9
+  spkonly
+inst brass5M
+  fm  21 18 F0 05 00 / 21 00 C0 06 01 / 0A
+  macro | 0 0 -3 -3 -7 -7
+  spkonly
+inst organ              ; an organ loud enough to lead: additive, the octave stop
+  fm  22 0A D0 05 00 / 21 00 D0 05 00 / 09      ; with an edge (its feedback 4: the
+                        ; fundamental, the octave -4 dB, then -14 and -22). TITHE's
+                        ; organ, Bonanza's, is 11 dB quieter and `v` cannot raise an
+                        ; additive patch's second stop
+
+; --- ACCOMPANIMENT ------------------------------------------------------------
+
+inst poly               ; a soft poly-synth: an instant attack and a quick
+  fm  21 24 F0 05 00 / 21 08 F2 07 00 / 04      ; release, so the GATE makes it a
+                        ; stab or a held chord and one patch serves both
+inst harp               ; Bonanza's (TITHE's) harp: a soft, long pluck
+  fm  01 24 F3 54 00 / 01 06 F2 24 00 / 06
+inst stab               ; the harp damped: a short off-beat chord
+  fm  01 24 F3 54 00 / 01 06 F5 47 00 / 06
+inst clav               ; a clavinet: the modulator x3, bright and very short
+  fm  23 14 F0 07 00 / 01 00 F6 57 00 / 04
+; THE BASSES PLAY AN OCTAVE UP ON THE SPEAKER (`macro 12 spkonly`): a
+; tone there is a whole number of Hz, up to 11 cents out in the bottom octave
+; (D2 is 73, not 73.4) and under 4 from C3 up, and a 2-inch cone has no 70 Hz
+; to give anyway. The chip plays the note as written.
+inst sbass              ; the synth bass: bright, a punch that settles
+  fm  21 14 F0 05 00 / 21 00 F4 37 00 / 06
+  macro 12
+  spkonly
+inst slap               ; the funk bass: brighter, percussive, gone in 0.3 s
+  fm  21 0E F0 07 00 / 01 00 F5 58 00 / 0A
+  macro 12
+  spkonly
+
+; --- PERCUSSION ---------------------------------------------------------------
+; The KICK is TITHE's thump; its fall in pitch is the SPEAKER's alone (on the
+; speaker that fall IS the kick; on the chip it was a register batch a frame
+; for three frames of every hit, and the patch's own click does the work).
+; The TOMS are the kick's patch higher up, so a fill re-patches nothing.
+; The SNARE and the HAT are ONE patch, white noise (feedback 7 through a
+; modulator x12 at full level, FM not additive, so `v` sets its level): what
+; makes one a snare and the other a hat is the GATE. Held, it dies at the
+; decay rate (5: about 120 ms from a 6 sub-tick gate); let go, at the release
+; rate (A: about 35 ms). So write a hat SHORT (q so that 1 or 2 sub-ticks are
+; left) and quiet, a snare long and loud. The pitch does not colour the noise,
+; so both are written on one note and a hit never writes A0h.
+; kq and sq are the same drums with NO claim on the speaker: a song gives the
+; speaker's blips to the beats that carry the bar and keeps the rest of the
+; pattern off the melody.
+
+inst kick
+  fm  01 0C F8 FF 00 / 01 00 F6 F6 00 / 00
+  macro 0 0 -5 -5 -12
+  spkonly
+  spk 2
+inst kickq
+  fm  01 0C F8 FF 00 / 01 00 F6 F6 00 / 00
+inst tom
+  fm  01 0C F8 FF 00 / 01 00 F6 F6 00 / 00
+  macro 0 0 -2 -2 -4
+  spkonly
+  spk 2
+inst snare
+  fm  0C 00 F5 FA 00 / 01 00 F6 FA 00 / 0E
+  macro 19 19 7 7 0
+  spkonly
+  spk 2
+  alt
+inst snareq
+  fm  0C 00 F5 FA 00 / 01 00 F6 FA 00 / 0E
+  alt
+inst hat
+  fm  0C 00 F5 FA 00 / 01 00 F6 FA 00 / 0E
+  alt
+
+drum k kick   d2
+drum K kickq  d2
+drum s snare  d3
+drum S snareq d3
+drum h hat    d3
+drum t tom    a2
+drum T tom    d3
+
+; --- THE EFFECTS ------------------------------------------------------------------
+; NOT DESIGNED YET: the table's effects are the next piece of work. These two
+; are Bounce Bonanza's own (its bank's `bumper` voice and `r_bump`, its `zap`
+; and `fall`), here ONLY so that the effect channel - trigger, priority, the
+; speaker's fold, the AdLib's channel 7 - has something to play in the probe.
+; sfx NAME inst I prio P sens S : SEGMENT ; SEGMENT ...
+;   t= sub-ticks  n= the note (r a silent segment)  s= slide, 1/16 semitone a
+;   sub-tick  v= volume 0-15  d= volume decay, 1/16 a sub-tick  j= jitter mask
+;   `legato`: re-pitched, not struck again.  prio: the higher plays.
+
+inst fxbell             ; Bonanza's `bumper` (TITHE's bell)
+  fm  05 1C F3 04 00 / 02 02 F2 03 00 / 00
+inst fxzap              ; Bonanza's `zap`
+  fm  01 3F F2 F0 00 / 01 00 F2 F3 00 / 00
+
+sfx test_bump inst fxbell prio 4 sens 255 : t=2 n=g3 s=64 v=14 d=4 ;
+              t=6 n=e4 s=24 v=13 d=8 legato ; t=8 n=a4 s=-16 v=12 d=20 legato
+sfx test_fall inst fxzap  prio 5 sens 255 : t=24 n=c5 s=-24 v=12 d=6
