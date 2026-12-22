@@ -1,0 +1,477 @@
+#!/usr/bin/env python3
+"""Build a Floppy Flipper table file (docs/FLIPPER-SPEC.md section 6).
+
+    python3 tools/fftable.py -o build/EVENTHZN.FFT [--report]
+
+Deterministic, host only, no network. It READS the table's working files
+under docs/plans/floppy-flipper/ (another hand owns them; nothing there is
+written): the three pictures in art/, the layout in ehlayout.py and the ball
+study's renderer in ball/ffball.py. Every number shared with the guest comes
+out of apps/flipper/ffabi.inc - this file holds no copy of a layout.
+
+The file is a HEAD (header, directory and the small chunks, one read) and
+then each card's large chunks, contiguous, each an OSAPI_DECOMP LZ4 stream
+(tools/os88lz.py; SPEC.md 20.13). A machine reads the head and its own
+card's chunks and nothing else.
+
+Importable: tests/flipper/ffe1.py uses art(), ball_pixels() and the card
+records to rebuild the picture a frame should show.
+"""
+import argparse
+import math
+import re
+import struct
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PLAN = ROOT / "docs/plans/floppy-flipper"
+sys.path.insert(0, str(ROOT / "tools"))
+import os88lz                                    # noqa: E402
+
+CARDS = ("vga", "cga", "herc")
+ASPECT = 1.2                                     # a world line in square units
+ONE = 1 << 14                                    # 1.0 in 1.14
+
+
+def abi():
+    """Every `NAME equ value` of apps/flipper/ffabi.inc, evaluated in order."""
+    out = {}
+    for line in (ROOT / "apps/flipper/ffabi.inc").read_text().splitlines():
+        m = re.match(r"^(\w+)\s+equ\s+([^;]+)", line)
+        if m:
+            expr = re.sub(r"\b0([0-9A-Fa-f]+)h\b", r"0x\1", m.group(2).strip())
+            out[m.group(1)] = eval(expr, {}, out)     # noqa: S307 (our own file)
+    return out
+
+
+A = abi()
+
+
+# --------------------------------------------------------------------------
+# the pictures
+# --------------------------------------------------------------------------
+def cga_index(p):
+    """A pixel as the CGA's own value: 0 black, 1 cyan, 2 red, 3 white."""
+    r, g, b = p
+    if r + g + b < 96:
+        return 0
+    if r > 160 and g > 160 and b > 160:
+        return 3
+    return 2 if r > b else 1
+
+
+def art(card):
+    """The table as rows of the card's own pixel values, and its palette.
+    vga: 320x600 of 0..255 and 768 bytes of 6-bit DAC. cga: 320x600 of 0..3.
+    herc: 640x936 of 0..1."""
+    from PIL import Image
+    if card == "vga":
+        im = Image.open(PLAN / "art/eh-vga.png")
+        assert im.mode == "P" and im.size == (320, 600)
+        raw = im.tobytes()
+        pal = bytes(v >> 2 for v in (im.getpalette() + [0] * 768)[:768])
+        return [raw[y * 320:(y + 1) * 320] for y in range(600)], pal
+    if card == "cga":
+        im = Image.open(PLAN / "art/eh-cga.png").convert("RGB")
+        assert im.size == (320, 600)
+        px = im.load()
+        return [bytes(cga_index(px[x, y]) for x in range(320)) for y in range(600)], None
+    im = Image.open(PLAN / "art/eh-herc.png").convert("1")
+    assert im.size == (640, 936)
+    px = im.load()
+    return [bytes(1 if px[x, y] else 0 for x in range(640)) for y in range(936)], None
+
+
+def pack_rows(rows, bits):
+    """Rows of pixel values -> the card's bytes, most significant pixel first."""
+    per = 8 // bits
+    out = bytearray()
+    for row in rows:
+        for i in range(0, len(row), per):
+            v = 0
+            for p in row[i:i + per]:
+                v = v << bits | p
+            out.append(v)
+    return bytes(out)
+
+
+def vga_planar(rows):
+    """A band of 320-pixel rows as four planes, each 80 bytes a row."""
+    out = bytearray()
+    for p in range(4):
+        for row in rows:
+            out += row[p::4]
+    return bytes(out)
+
+
+# --------------------------------------------------------------------------
+# the ball: ffball.py's probe, technique A, and its 24 blur frames
+# --------------------------------------------------------------------------
+_BALL = None
+
+
+def _ball():
+    global _BALL
+    if _BALL is None:
+        sys.path.insert(0, str(PLAN / "ball"))
+        import ffball
+        _BALL = (ffball, ffball.Ball(ffball.Probe(), "A"))
+    return _BALL
+
+
+def ball_pixels(card):
+    """(roll, blur, rhot, bhot): frames as lists of rows of the card's pixel
+    values, 255 where the table shows through. roll[i] for pole i, blur[k*3+v]
+    for direction k, variant v. rhot = (x in world pixels, y in card lines) of
+    the centre in a roll frame; bhot[k] the same for a blur direction."""
+    ff, ball = _ball()
+    skin = ball.skin
+
+    def rows(a):
+        return [bytes(int(v) for v in r) for r in a]
+    if card == "vga":
+        roll = [rows(f) for f in ball.frames]
+        blur = [rows(ball.blur[k][v]) for k in range(ff.NBLUR) for v in range(ff.NVAR)]
+        return roll, blur, (ff.BW // 2, ff.BH // 2), list(ball.bhot)
+    if card == "cga":
+        roll = [rows(ff.cga_frame(ball.geo, skin, f)) for f in ball.frames]
+        blur = [rows(ff.cga_frame(ball.bgeo[k], skin, ball.blur[k][v]))
+                for k in range(ff.NBLUR) for v in range(ff.NVAR)]
+        return roll, blur, (ff.BW // 2, ff.BH // 2), list(ball.bhot)
+    roll = [rows(ff.herc_of(ball, p)) for p in ball.poles]
+    blur = [rows(ball.hblur[k][v]) for k in range(ff.NBLUR) for v in range(ff.NVAR)]
+    bhot = []
+    for k in range(ff.NBLUR):
+        g, _ = ff.blur_geo(k, W=ff.HBW, H=ff.HBH, R=ff.HR, aspect=ff.HASPECT,
+                           e=2 * ff.BLUR_E, hh=ff.HH / 2)
+        bhot.append((int(g.centre[0]) // 2, int(g.centre[1])))
+    return roll, blur, (ff.HW // 4, ff.HH // 2), bhot
+
+
+def ball_palette():
+    """The probe's 16 colours, 6 bits a gun: DAC entries 64-79."""
+    _, ball = _ball()
+    return bytes(int(v) >> 2 for c in ball.skin.pal for v in c)
+
+
+def pole_map():
+    """2 x 32 x 32 bytes: the nearest pole frame to the direction whose x and
+    y fall in a cell and whose z is positive (first half) or negative."""
+    import numpy as np
+    _, ball = _ball()
+    out = bytearray()
+    for sign in (1.0, -1.0):
+        for iy in range(32):
+            for ix in range(32):
+                x, y = (ix + 0.5) / 16 - 1, (iy + 0.5) / 16 - 1
+                r2 = x * x + y * y
+                if r2 >= 1:
+                    r = math.sqrt(r2)
+                    v = (x / r, y / r, 0.0)
+                else:
+                    v = (x, y, sign * math.sqrt(1 - r2))
+                out.append(int(np.argmax(ball.poles @ np.array(v))))
+    return bytes(out)
+
+
+def ball_head(card, roll, blur, rhot, bhot):
+    per = 4 if card != "herc" else 8             # pixels a byte or an address
+    h = bytearray(A["FFB_HEAD"])
+    h[A["FFB_RW"]] = len(roll[0][0]) // per
+    h[A["FFB_RH"]] = len(roll[0])
+    h[A["FFB_RHX"]], h[A["FFB_RHY"]] = rhot
+    h[A["FFB_BW"]] = len(blur[0][0]) // per
+    h[A["FFB_BH"]] = len(blur[0])
+    for k, (x, y) in enumerate(bhot):
+        h[A["FFB_BHOT"] + 2 * k], h[A["FFB_BHOT"] + 2 * k + 1] = x, y
+    return h
+
+
+def vga_runs(frame):
+    """A frame's run lists and pixel bytes for the unchained VGA: for each of
+    the four planes of the FRAME (a pixel column mod 4), runs of consecutive
+    addresses - (row x 80 + address, length) - ended by FFFFh; the bytes
+    follow in the same order, palette index 64 + the frame's value."""
+    runs, data = bytearray(), bytearray()
+    for p in range(4):
+        for r, row in enumerate(frame):
+            col = row[p::4]
+            a = 0
+            while a < len(col):
+                if col[a] == 255:
+                    a += 1
+                    continue
+                b = a
+                while b < len(col) and col[b] != 255:
+                    b += 1
+                runs += struct.pack("<HB", r * 80 + a, b - a)
+                data += bytes(64 + v for v in col[a:b])
+                a = b
+        runs += struct.pack("<H", 0xFFFF)
+    return bytes(runs), bytes(data)
+
+
+def ball_chunk(card):
+    """The card's ball chunk, as the file holds it (FLIPPER-SPEC 6.6, 6.7)."""
+    roll, blur, rhot, bhot = ball_pixels(card)
+    assert len(roll) == A["FFB_NROLL"] and len(blur) == A["FFB_NBLUR"]
+    head = ball_head(card, roll, blur, rhot, bhot)
+    if card == "vga":
+        rruns, _ = vga_runs(roll[0])
+        rdata = []
+        for f in roll:
+            r, d = vga_runs(f)
+            assert r == rruns, "a roll frame's outline differs from frame 0's"
+            rdata.append(d)
+        tab = A["FFBV_BLUR"] - A["FFB_HEAD"]
+        body = bytearray(tab + 4 * len(blur))
+        base = len(head) + len(body)
+        tail = bytearray(rruns)
+        off_roll = base + len(tail)
+        for d in rdata:
+            tail += d
+        for i, f in enumerate(blur):
+            r, d = vga_runs(f)
+            struct.pack_into("<HH", body, tab + 4 * i, base + len(tail), base + len(tail) + len(r))
+            tail += r + d
+        struct.pack_into("<HHH", body, 0, base, len(rdata[0]), off_roll)
+        return bytes(head + body + tail)
+    bits = 2 if card == "cga" else 1
+    keep = (1 << bits) - 1
+
+    def mask_of(f):
+        return pack_rows([bytes(keep if v == 255 else 0 for v in r) for r in f], bits)
+
+    def bits_of(f):
+        return pack_rows([bytes(0 if v == 255 else v for v in r) for r in f], bits)
+    out = bytearray(head)
+    m0 = mask_of(roll[0])
+    out += m0
+    for f in roll:
+        assert mask_of(f) == m0, "a roll frame's outline differs from frame 0's"
+        out += bits_of(f)
+    for f in blur:
+        out += mask_of(f) + bits_of(f)
+    return bytes(out)
+
+
+# --------------------------------------------------------------------------
+# the camera record, a card at a time
+# --------------------------------------------------------------------------
+def card_desc(card):
+    """A card's numbers, as a dict (the model in ffe1.py reads them) - every
+    length in CARD lines."""
+    sys.path.insert(0, str(PLAN))
+    import ehlayout
+    fr = [c for _, c in ehlayout.GLASS["framings"]]
+    if card == "herc":
+        k = 936 / 600
+        r = lambda v: int(round(v * k / 4)) * 4          # noqa: E731 (a whole row)
+        return dict(tlines=936, view=312, rowl=4, maxline=624, fr=[min(r(f), 624) for f in fr],
+                    keep=44, show=12, edge=36, edge2=76, turn=12, against=2,
+                    far=[0, 32, 88, 172], speed1=[4, 8, 12, 20, 36], speed2=[4, 4, 8, 12, 20],
+                    slack=0, topg=0, yk=int(round(936 / 720 * 65536)))
+    d = dict(tlines=600, view=200, rowl=1, maxline=400, fr=fr,
+             keep=28, show=8, edge=24, edge2=48, turn=12, against=1,
+             far=[0, 20, 56, 110], speed1=[2, 4, 8, 12, 24], speed2=[1, 2, 4, 6, 12],
+             slack=0, topg=0, yk=int(round(600 / 720 * 65536)))
+    if card == "cga":
+        # a row is 2 lines; the slack holds 2 rows and 2 more go in after the
+        # sync (docs/reports/FLIPPER-PROBE-CGA-SLACK-2026-12-22.md)
+        d.update(rowl=2, speed1=[2, 4, 8, 8, 8], speed2=[2, 2, 4, 4, 8], slack=4, topg=16)
+    return d
+
+
+def desc_chunk(card):
+    d = card_desc(card)
+    b = bytearray(A["FFP_SIZE"])
+    w = lambda off, v: struct.pack_into("<H", b, off, v)   # noqa: E731
+    w(A["FFP_TLINES"], d["tlines"]); w(A["FFP_VIEW"], d["view"]); w(A["FFP_ROWL"], d["rowl"])
+    w(A["FFP_MAXLINE"], d["maxline"]); w(A["FFP_NFR"], len(d["fr"]))
+    assert len(d["fr"]) <= 6 and all(f % d["rowl"] == 0 for f in d["fr"])
+    for i, f in enumerate(d["fr"]):
+        w(A["FFP_FR"] + 2 * i, f)
+    for n in ("keep", "show", "edge", "edge2", "turn", "against", "slack", "topg"):
+        w(A["FFP_" + n.upper()], d[n])
+    for i in range(4):
+        w(A["FFP_FAR"] + 2 * i, d["far"][i])
+    for i in range(5):
+        assert d["speed1"][i] % d["rowl"] == 0 and d["speed2"][i] % d["rowl"] == 0
+        w(A["FFP_SPEED1"] + 2 * i, d["speed1"][i])
+        w(A["FFP_SPEED2"] + 2 * i, d["speed2"][i])
+    struct.pack_into("<I", b, A["FFP_YK"], d["yk"])
+    return bytes(b)
+
+
+# --------------------------------------------------------------------------
+# the palette and its cycles (VGA)
+# --------------------------------------------------------------------------
+# (base, length, turn, period in frames): PALETTE.md's six cycles. turn +1
+# winds DOWN the indices, 0xFF up - the probe's convention (tests/ffprobe).
+CYCLES = [(184, 16, 1, 3), (200, 8, 0xFF, 3), (208, 8, 1, 3),
+          (216, 8, 0xFF, 3), (224, 8, 0xFF, 3), (232, 8, 0xFF, 6)]
+ALIGN = 1024                                     # a stored chunk starts on this (OSAPI_FILE_READ_SEQ)
+PAL_WINDOW = 49                                  # colours one blanking window takes (probe P3)
+
+
+def pal_chunk(pal):
+    """768 DAC bytes, a count, then 6 bytes a cycle: base, length, turn,
+    period, the frame in its period it steps on, 0. The steps are spread so
+    no frame owes one window more than PAL_WINDOW colours."""
+    pal = bytearray(pal)
+    pal[64 * 3:80 * 3] = ball_palette()
+    load = {}
+    out = bytearray(pal) + bytes([len(CYCLES)])
+    for base, n, turn, period in CYCLES:
+        best = min(range(period), key=lambda ph: max(
+            load.get(f, 0) + (n if f % period == ph else 0) for f in range(6)))
+        for f in range(6):
+            if f % period == best:
+                load[f] = load.get(f, 0) + n
+        out += bytes([base, n, turn, period, best, 0])
+    worst = max(load.values())
+    if worst > PAL_WINDOW:
+        raise SystemExit("fftable: a frame owes %d palette colours; a blanking window takes %d"
+                         % (worst, PAL_WINDOW))
+    return bytes(out), worst
+
+
+# --------------------------------------------------------------------------
+# E1's scripted path (a development chunk): world pixels, world lines, and a
+# speed in pixels a displayed frame at half refresh
+# --------------------------------------------------------------------------
+PATH = [((118, 552), 2), ((60, 500), 4), ((18, 420), 20), ((18, 140), 8), ((60, 40), 6),
+        ((240, 40), 8), ((282, 140), 16), ((282, 380), 3), ((200, 300), 2), ((100, 300), 5),
+        ((150, 182), 1), ((170, 200), 20), ((150, 470), 6)]
+POLE0 = (0.55, -0.45, 0.70)
+
+
+def fx(v):
+    return int(round(v * ONE)) & 0xFFFF
+
+
+def path_segments():
+    """[(halfsteps, x0, y0, hvx, hvy, tx, ty, c1, s1, c2, s2, speed, dir)] in
+    square units; the path closes on its first point."""
+    out = []
+    for i, ((x, y), speed) in enumerate(PATH):
+        nx, ny = PATH[(i + 1) % len(PATH)][0]
+        x0, y0, x1, y1 = x, y * ASPECT, nx, ny * ASPECT
+        d = math.hypot(x1 - x0, y1 - y0)
+        n = max(1, int(round(d / speed)))
+        step = d / n                              # square units a full step
+        tx, ty = (x1 - x0) / d, (y1 - y0) / d
+        th = step / 8.0                           # the ball's radius is 8
+        dirk = int(round(math.atan2(ty, tx) / (2 * math.pi / 8))) % 8
+        out.append((2 * n, int(round(x0)), int(round(y0)),
+                    int(round((x1 - x0) / n * 128)) & 0xFFFF,
+                    int(round((y1 - y0) / n * 128)) & 0xFFFF,
+                    fx(tx), fx(ty), fx(math.cos(th)), fx(math.sin(th)),
+                    fx(math.cos(th / 2)), fx(math.sin(th / 2)),
+                    min(255, int(round(step))), dirk))
+    return out
+
+
+def path_chunk():
+    segs = path_segments()
+    n = math.sqrt(sum(v * v for v in POLE0))
+    out = bytearray(struct.pack("<H3H", len(segs), *[fx(v / n) for v in POLE0]))
+    for s in segs:
+        out += struct.pack("<11HBB", *s)
+        assert len(out) % 2 == 0
+    assert A["FFA_SSIZE"] == 24 and A["FFA_SEG"] == 8
+    return bytes(out)
+
+
+# --------------------------------------------------------------------------
+# the file
+# --------------------------------------------------------------------------
+def build():
+    """-> (file bytes, report lines)."""
+    K = {c: A["FFK_" + c.upper()] for c in CARDS}
+    inline, big = [], []                          # (id, card, seq, a, b, bytes)
+    pictures = {c: art(c) for c in CARDS}
+    for c in CARDS:
+        inline.append((A["FFC_DESC"], K[c], 0, 0, 0, desc_chunk(c)))
+    pal, worst = pal_chunk(pictures["vga"][1])
+    inline.append((A["FFC_PAL"], K["vga"], 0, 0, 0, pal))
+    inline.append((A["FFC_POLE"], A["FFK_ALL"], 0, 0, 0, pole_map()))
+    inline.append((A["FFC_PATH"], A["FFK_ALL"], 0, 0, 0, path_chunk()))
+    rows = pictures["vga"][0]
+    # a card's chunks in the order a launch reads them: the ball, then the art
+    big.append((A["FFC_BALL"], K["vga"], 0, 0, 0, ball_chunk("vga")))
+    for band in range(4):                         # 150 lines: 12,000 bytes a plane
+        big.append((A["FFC_ART"], K["vga"], band, band * 150, 150,
+                    vga_planar(rows[band * 150:band * 150 + 150])))
+    big.append((A["FFC_BALL"], K["cga"], 0, 0, 0, ball_chunk("cga")))
+    big.append((A["FFC_ART"], K["cga"], 0, 0, 600, pack_rows(pictures["cga"][0], 2)))
+    rows = pictures["herc"][0]
+    big.append((A["FFC_BALL"], K["herc"], 0, 0, 0, ball_chunk("herc")))
+    for band in range(2):                         # 468 lines: 37,440 bytes, a claim each
+        big.append((A["FFC_ART"], K["herc"], band, band * 468, 468,
+                    pack_rows(rows[band * 468:band * 468 + 468], 1)))
+
+    n = len(inline) + len(big)
+    headlen = A["FFT_DIR"] + n * A["FFD_SIZE"] + sum(len(x[5]) + (len(x[5]) & 1) for x in inline)
+    head = bytearray(A["FFT_DIR"])
+    head[0:4] = b"FFT1"
+    head[A["FFT_ABI"]] = A["FF_ABI"]
+    head[A["FFT_NCARD"]] = len(CARDS)
+    struct.pack_into("<HHHH", head, A["FFT_NCHUNK"], n, headlen, 320, 600)
+    name = b"EVENT HORIZON"
+    head[A["FFT_NAME"]:A["FFT_NAME"] + len(name)] = name
+    dirb, body, report = bytearray(), bytearray(), []
+    off = A["FFT_DIR"] + n * A["FFD_SIZE"]
+    for cid, card, seq, a, b, data in inline:
+        dirb += struct.pack("<BBBBIHHHH", cid, card, A["FFDF_INLINE"], seq, off,
+                            len(data), len(data), a, b)
+        body += data + bytes(len(data) & 1)
+        report.append((cid, card, seq, len(data), len(data), "inline"))
+        off += len(data) + (len(data) & 1)
+    assert off == headlen
+    for cid, card, seq, a, b, data in big:
+        assert len(data) <= 0xF000, "a chunk and its read must fit a segment"
+        pad = -off % ALIGN                        # a read starts on a cluster
+        body += bytes(pad)
+        off += pad
+        z = os88lz.compress(data, os88lz.LZ4)
+        flags = A["FFDF_LZ4"]
+        if len(z) >= len(data):
+            z, flags = data, 0
+        dirb += struct.pack("<BBBBIHHHH", cid, card, flags, seq, off, len(z), len(data), a, b)
+        body += z
+        report.append((cid, card, seq, len(z), len(data), "lz4" if flags else "raw"))
+        off += len(z)
+    if headlen > A["FFE_HEADSZ"]:
+        raise SystemExit("fftable: the head is %d bytes; the engine's buffer is %d"
+                         % (headlen, A["FFE_HEADSZ"]))
+    return bytes(head + dirb + body), report, worst, headlen
+
+
+NAMES = {1: "DESC", 2: "PAL", 3: "ART", 4: "BALL", 5: "POLE", 6: "PATH"}
+CARDN = {0: "vga", 1: "cga", 2: "herc", 255: "all"}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("-o", "--out", required=True)
+    ap.add_argument("--report", action="store_true", help="print every chunk's size")
+    a = ap.parse_args()
+    data, report, worst, headlen = build()
+    Path(a.out).write_bytes(data)
+    if a.report:
+        print("%s: %d bytes; head %d (one read); worst palette window %d of %d colours"
+              % (Path(a.out).name, len(data), headlen, worst, PAL_WINDOW))
+        tot = {}
+        for cid, card, seq, plen, ulen, how in report:
+            print("  %-5s %-4s #%d  %6d stored  %6d unpacked  %s"
+                  % (NAMES.get(cid, cid), CARDN[card], seq, plen, ulen, how))
+            if how != "inline":
+                tot[card] = tot.get(card, 0) + plen
+        for card, n in sorted(tot.items()):
+            print("  a %s machine reads %d bytes after the head" % (CARDN[card], n))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,986 @@
+; =============================================================================
+; os8088 - apps/flipper/flipper.asm - FLOPPY FLIPPER, the SPINE
+;
+; A vertically scrolling pinball game for the 4.77 MHz 8088
+; (docs/plans/FLOPPY-FLIPPER-PLAN.md). The contract is docs/FLIPPER-SPEC.md;
+; this is milestone E1: Event Horizon shown and scrolled by the camera on
+; VGA, CGA and Hercules, with the ball drawn along a scripted path.
+;
+; THE SPINE is the primary segment (FLIPPER-SPEC 5.1): the identity, the
+; window and its callbacks, the bracket, the loop driver, every OSAPI_* call
+; and every claim. Everything that runs a frame is a PART, far-called by verb
+; (ffabi.inc): the engine (ffeng.asm), one video module for the card on the
+; glass (ffvga.asm, ffcga.asm, ffherc.asm) and the load module (ffload.asm),
+; which is dropped when loading ends.
+;
+; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md section 8):
+;   the launch   apps/1942/front.inc n_launch: pick the display, load on the
+;                desktop where a refusal can be said, run, give back.
+;   the parts    apps/wirearena/wirearena.asm wa_rbind and wa_partsmv: a
+;                part's header checked against the build, its data segment
+;                and code selector banked, and asked for again when the carve
+;                moves. CHANGED: a verb is a far call through a vector with
+;                BX = the callee's data (FLIPPER-SPEC 5.2), where Wire Arena
+;                builds each call on the stack.
+;   the release  bzvideo.inc bz_fullscreen: the launching key is given a
+;                bounded time to come up before the mode set.
+;   the keys     bzgame.inc bz_exitchk: one OSAPI_KEY_MAP a frame, and the
+;                BIOS's typed keys drained so its buffer never fills.
+;
+; In the window: Enter plays. In the game: 1 / 2 the ball at half refresh or
+; every refresh, S the fine scroll, H the path at half speed, P pauses it,
+; Esc or F leaves.
+; =============================================================================
+
+%include "os88api.inc"
+
+    OS88_HEADER 'Flipper', ff_entry, OS88_F_ICON | OS88_F_PARTS, OS88_STACK_DEFAULT
+%define OP_WANT_CSEG            ; the parts are far-called through their CODE
+%define OP_ONMOVE ff_partsmv    ; selector, and the carve may MOVE (SPEC.md
+%define OP_NO_LAZYOK            ; 20.12.12): ff_partsmv binds the engine anew
+%include "os88parts.inc"
+    OS88_ICON16                 ; a ball over a flipper (mask, then lines)
+    dw 0x0000, 0x03c0, 0x0ff0, 0x1ff8, 0x1ff8, 0x3ffc, 0x3ffc, 0x1ff8
+    dw 0x1ff8, 0x0ff0, 0x03c0, 0x0000, 0x7000, 0x7f00, 0x7ff8, 0x07fe
+    dw 0x0000, 0x03c0, 0x0c30, 0x1008, 0x1308, 0x2304, 0x2004, 0x1008
+    dw 0x1008, 0x0c30, 0x03c0, 0x0000, 0x7000, 0x4f00, 0x70f8, 0x07fe
+    OS88_ICON16_END
+
+%include "ffabi.inc"
+
+FF_CW       equ 300             ; the window's content
+FF_CH       equ 96
+FF_PENG     equ 0               ; the parts' rows (the table below)
+FF_PVIDEO   equ 1               ; ...+ FFK_*
+FF_PLOAD    equ 4
+FF_NCLAIM   equ 6               ; claims a launch may hold at once
+FF_SCRATCH  equ 48000 + 1024    ; the VGA's band buffer: a band and its read
+FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
+
+; the launch's answers ([ff_err]), each a sentence in the window and a toast
+FFERR_NONE  equ 0
+FFERR_DISP  equ 1               ; no display here offers a mode we use
+FFERR_MCGA  equ 2               ; an MCGA: no start address
+FFERR_PART  equ 3               ; a part would not come (its toast said why)
+FFERR_TABLE equ 4               ; the table file is missing or not ours
+FFERR_MEM   equ 5
+FFERR_MODE  equ 6               ; the mode or the bracket was refused
+FFERR_ABI   equ 7               ; a module is not this build's
+
+; a verb in a part: BX = its data segment, a far call through the vector the
+; binding wrote (FLIPPER-SPEC 5.2)
+%macro FF_ECALL 1
+    mov bx, [ff_eds]
+    call far [ff_ev + 4 * (%1)]
+%endmacro
+%macro FF_VCALL 1
+    mov bx, [ff_vds]
+    call far [ff_vv + 4 * (%1)]
+%endmacro
+%macro FF_LCALL 1
+    mov bx, [ff_lds]
+    call far [ff_lv + 4 * (%1)]
+%endmacro
+
+; -----------------------------------------------------------------------------
+; ff_entry - the package's entry proc: SI is the kernel's (the file's name),
+; so the parts standard first (SPEC.md 20.12)
+; -----------------------------------------------------------------------------
+ff_entry:
+    push es
+    call op_load                ; the carve: the engine
+    pop es
+    jc .out                     ; (a toast has said why)
+    mov di, ff_kmap             ; the key map, armed - and refused by
+    call OSAPI_KEY_MAP          ; kern_small, which this game refuses in turn
+    jc .small
+    call ff_ebind
+    jc .abi
+    mov al, OP_CARVE            ; the carve may move: ff_partsmv
+    call op_movable
+    mov si, ff_tpl
+    call OSAPI_WM_CREATE
+    jc .out
+    OS88_REGION_MOVABLE ff_ret  ; no word of ours names our own region
+    mov [ff_win], bx
+    clc
+.out:
+    ret
+.small:
+    mov si, ff_t_small
+    jmp short .say
+.abi:
+    mov si, ff_t_abi
+.say:
+    push es
+    push ds
+    pop es
+    xor cx, cx
+    call OSAPI_TOAST
+    pop es
+    stc
+ff_ret:
+    ret
+
+; ff_partsmv - the parts standard's hook (OP_ONMOVE): the carve moved, so the
+; engine's segment and selector are asked for again. Nothing claims inside a
+; bracket, so no move can find a frame standing in a part
+ff_partsmv:
+    call ff_ebind
+    ret
+
+; ff_ebind - the engine's header checked and its vectors written. CF = 1: it
+; is not this build's
+ff_ebind:
+    push es
+    mov ax, FF_PENG | ('E' << 8)
+    mov cl, FFE_NVERB
+    mov di, ff_ev
+    call ff_bind
+    jc .out
+    mov [ff_eds], bx
+    mov es, bx
+    mov ax, [es:FFE_HEADP]
+    mov [ff_ehead], ax
+    mov ax, [es:FFE_KMAPP]
+    mov [ff_ekmap], ax
+    clc
+.out:
+    pop es
+    ret
+
+; -----------------------------------------------------------------------------
+; ff_bind - AL = a part's row, AH = its kind letter, CL = the verbs this
+; build expects, DI = their vectors (a dword each). The header checked
+; (FLIPPER-SPEC 5.3), the vectors written through the part's CODE selector.
+; -> CF = 0, BX = its data segment. Clobbers AX, CX, DX, SI, DI
+; -----------------------------------------------------------------------------
+ff_bind:
+    push es
+    mov [ff_brow], al
+    mov dx, ax
+    call op_seg
+    mov bx, ax
+    or bx, bx
+    jz .bad
+    mov es, bx
+    cmp word [es:FFM_MAGIC], 'FF'
+    jne .bad
+    cmp byte [es:FFM_MAGIC + 2], 'M'
+    jne .bad
+    cmp [es:FFM_KIND], dh
+    jne .bad
+    cmp byte [es:FFM_ABI], FF_ABI
+    jne .bad
+    cmp [es:FFM_NVERB], cl
+    jne .bad
+    mov al, [ff_brow]
+    call op_cseg
+    or ax, ax
+    jz .bad
+    mov dx, ax
+    xor ch, ch
+    mov si, FFM_VERB
+.v:
+    mov ax, [es:si]
+    mov [di], ax
+    mov [di + 2], dx
+    inc si
+    inc si
+    add di, 4
+    loop .v
+    clc
+    jmp short .out
+.bad:
+    stc
+.out:
+    pop es
+    ret
+
+; --- the window -----------------------------------------------------------------
+; ff_paint - W_PAINT: the title, the keys, and the last launch's answer
+ff_paint:
+    push si
+    mov bx, si
+    call OSAPI_WM_CONTENT
+    mov [ff_wx], ax
+    mov [ff_wy], dx
+    mov si, ff_lines
+    mov dx, 6
+.l:
+    lodsw
+    or ax, ax
+    jz .err
+    call .line
+    jmp short .l
+.err:
+    mov bl, [ff_err]            ; the answer, or a blank line over the last
+    xor bh, bh
+    shl bx, 1
+    mov ax, [ff_errs + bx]
+    call .line
+    cmp byte [ff_abon], 0
+    je .r
+    mov bx, [ff_win]
+    mov si, ff_ablines
+    call os88ui_about_d
+.r:
+    pop si
+    ret
+.line:                          ; AX = a string, DX = its y in the content
+    push si
+    push dx
+    mov si, ax
+    mov cx, [ff_wx]
+    add cx, 6
+    add dx, [ff_wy]
+    mov ax, (CWHITE << 8) | CBLACK
+    call OSAPI_FONT_RUN
+    pop dx
+    add dx, 10
+    pop si
+    ret
+
+; ff_about - WC_ABOUT (SPEC.md 11.104)
+ff_about:
+    mov byte [ff_abon], 1
+    mov bx, [ff_win]
+    mov si, ff_ablines
+    call os88ui_about
+    ret
+
+; ff_onkey - W_ONKEY: Enter plays; any key takes the About card down
+ff_onkey:
+    push si
+    push es
+    cmp byte [ff_abon], 0
+    je .key
+    mov byte [ff_abon], 0       ; the card comes down: its ground first, the
+    mov bx, [ff_win]            ; one place a pixel here is written twice
+    call OSAPI_WM_CLIP_SET
+    jc .r
+    mov bx, [ff_win]
+    call OSAPI_WM_CONTENT
+    mov bx, dx
+    mov cx, ax
+    add cx, FF_CW - 1
+    add dx, FF_CH - 1
+    push ax
+    mov al, CWHITE
+    call OSAPI_SET_COLOR
+    pop ax
+    call OSAPI_GFX_FILL
+    jmp short .draw
+.key:
+    cmp al, 13
+    jne .r
+    call ff_launch
+.paint:
+    mov bx, [ff_win]
+    call OSAPI_WM_CLIP_SET
+    jc .r
+.draw:
+    mov si, [ff_win]
+    call ff_paint
+.r:
+    pop es
+    pop si
+    ret
+
+; -----------------------------------------------------------------------------
+; ff_launch - the display, the loads a refusal can be said for, the bracket,
+; and everything given back (n_launch's order). [ff_err] = the answer
+; -----------------------------------------------------------------------------
+ff_launch:
+    mov byte [ff_err], FFERR_DISP
+    mov bx, [ff_win]
+    mov dx, (1 << FSXM_MODEX) | (1 << FSXM_CGA320) | (1 << FSXM_HERC)
+    call fsxw_pick              ; AX = the modes, DL = the kind, CH = display
+    jc .say
+    mov [ff_fsdisp], ch
+    mov byte [ff_err], FFERR_MCGA
+    cmp dl, VID_MCGA
+    je .say
+    mov bx, FFK_VGA | (FSXM_MODEX << 8)
+    test ax, 1 << FSXM_MODEX
+    jnz .card
+    mov bx, FFK_CGA | (FSXM_CGA320 << 8)
+    test ax, 1 << FSXM_CGA320
+    jnz .card
+    mov bx, FFK_HERC | (FSXM_HERC << 8)
+.card:
+    mov [ff_card], bx           ; (and ff_mode, the byte after it)
+    mov byte [ff_err], FFERR_NONE
+..@ff_t_load0:
+    call ff_load
+    jc .back
+    mov ax, ff_main
+    mov bx, [ff_win]
+    xor cl, cl
+    mov ch, [ff_fsdisp]
+    call OSAPI_FSX_RUN
+    jnc .back
+    mov byte [ff_err], FFERR_MODE
+.back:
+    call ff_unload
+.say:
+    mov bl, [ff_err]
+    or bl, bl
+    jz .r
+    cmp bl, FFERR_PART          ; (the parts standard has said its own)
+    je .r
+    xor bh, bh
+    shl bx, 1
+    mov si, [ff_toasts + bx]
+    push ds
+    pop es
+    xor cx, cx
+    call OSAPI_TOAST
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; ff_load - on the desktop: the card's video module and the load module, the
+; table's head, and the card's chunks that live in RAM. CF = 1 and [ff_err]
+; -----------------------------------------------------------------------------
+ff_load:
+    push ds
+    pop es
+    mov di, ff_link
+    mov cx, FFL_SIZE / 2
+    xor ax, ax
+    rep stosw
+    mov di, ff_claims
+    mov cx, FF_NCLAIM
+    rep stosw
+    mov [ff_scr], ax
+    mov [ff_fetched], ax        ; (and ff_lfetched)
+    dec ax
+    mov [ff_next], ax           ; no read yet: the first one seeks
+    mov [ff_next + 2], ax
+    mov byte [ff_err], FFERR_PART
+    mov al, [ff_card]
+    add al, FF_PVIDEO
+    call op_fetch
+    jnc .f1
+    jmp .fail
+.f1:
+    mov byte [ff_fetched], 1
+    mov al, FF_PLOAD
+    call op_fetch
+    jnc .f2
+    jmp .fail
+.f2:
+    mov byte [ff_lfetched], 1
+    mov byte [ff_err], FFERR_ABI
+    mov al, [ff_card]
+    add al, FF_PVIDEO
+    mov ah, 'V'
+    mov cl, FFV_NVERB
+    mov di, ff_vv
+    call ff_bind
+    jnc .b1
+    jmp .fail
+.b1:
+    mov [ff_vds], bx
+    mov ax, [ff_vv + 2]
+    mov [ff_link + FFL_VCS], ax
+    mov [ff_link + FFL_VDS], bx
+    push ds                     ; (op_fetch left ES its own)
+    pop es
+    mov si, ff_vv               ; the video verbs' offsets, for the engine
+    mov di, ff_link + FFL_VVERB
+    mov cx, FFV_NVERB
+.vo:
+    lodsw
+    stosw
+    lodsw
+    loop .vo
+    mov ax, FF_PLOAD | ('L' << 8)
+    mov cl, FFLD_NVERB
+    mov di, ff_lv
+    call ff_bind
+    jnc .b2
+    jmp .fail
+.b2:
+    mov [ff_lds], bx
+    mov ax, [ff_eds]
+    mov [ff_link + FFL_EDS], ax
+    ; --- the table's head: one read, into the engine's own segment ----------
+    mov byte [ff_err], FFERR_TABLE
+    mov word [ff_ent + FFD_OFF], 0
+    mov word [ff_ent + FFD_OFF + 2], 0
+    mov word [ff_ent + FFD_PLEN], FFE_HEADSZ
+    mov byte [ff_ent + FFD_FLAGS], 0
+    mov dx, [ff_eds]
+    mov bx, [ff_ehead]
+    call ff_read
+    jnc .h1
+    jmp .fail
+.h1:
+    mov cx, ax
+    mov es, [ff_eds]
+    mov si, [ff_ehead]
+    FF_LCALL FFLD_CHECK
+    jnc .h2
+    jmp .fail
+.h2:
+    mov ax, [ff_ehead]
+    mov [ff_link + FFL_HEAD], ax
+    mov al, FFC_DESC            ; where the inline chunks are, in that segment
+    mov di, ff_link + FFL_DESC
+    call ff_inline
+    jc .fail
+    mov al, FFC_POLE
+    mov di, ff_link + FFL_POLE
+    call ff_inline
+    jc .fail
+    mov al, FFC_PATH
+    mov di, ff_link + FFL_PATH
+    call ff_inline
+    jc .fail
+    cmp byte [ff_card], FFK_VGA
+    jne .ram
+    mov al, FFC_PAL
+    mov di, ff_link + FFL_PAL
+    call ff_inline
+    jc .fail
+    ; --- the VGA: its ball, and a buffer for the bands the bracket uploads --
+    mov al, FFC_BALL
+    xor dl, dl
+    call ff_getchunk
+    jc .fail
+    mov [ff_link + FFL_BALL0], dx
+    mov byte [ff_err], FFERR_MEM
+    mov ax, (FF_SCRATCH + 15) / 16
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P
+    jc .fail
+    mov [ff_scr], dx
+    call ff_addclaim
+    jmp short .ok
+.ram:
+    call ff_load6845
+    jc .fail
+.ok:
+    mov byte [ff_err], FFERR_NONE
+    clc
+    ret
+.fail:
+    stc
+    ret
+
+; ff_load6845 - the CGA's and the Hercules's: the ball's frames, shifted four
+; ways by the load module into one claim or two; then the picture, a claim a
+; band; and the load module dropped, its work done. CF = 1 and [ff_err]
+ff_load6845:
+    mov al, FFC_BALL            ; the frames as the file holds them
+    xor dl, dl
+    call ff_getchunk
+    jnc .b1
+    ret
+.b1:
+    mov [ff_raw], dx
+    mov es, dx
+    FF_LCALL FFLD_BSIZE         ; AX, DX = the two segments' paragraphs
+    mov byte [ff_err], FFERR_MEM
+    push dx
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P
+    pop cx
+    jc .r
+    mov [ff_link + FFL_BALL0], dx
+    mov [ff_link + FFL_BALL1], dx
+    call ff_addclaim
+    jcxz .shift
+    mov ax, cx
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P
+    jc .r
+    mov [ff_link + FFL_BALL1], dx
+    call ff_addclaim
+.shift:
+    mov es, [ff_raw]
+    mov dx, [ff_link + FFL_BALL0]
+    xor cx, cx
+    mov ax, [ff_link + FFL_BALL1]
+    cmp ax, dx
+    je .s1
+    mov cx, ax
+.s1:
+    FF_LCALL FFLD_SHIFT
+    mov dx, [ff_raw]            ; the raw frames are done with
+    call ff_dropclaim
+    mov al, FFC_ART             ; the picture
+    xor dl, dl
+    call ff_getchunk
+    jc .r
+    mov [ff_link + FFL_IMG0], dx
+    mov [ff_link + FFL_IMG1], dx
+    mov word [ff_link + FFL_SPLIT], 0FFFFh
+    cmp byte [ff_card], FFK_HERC
+    jne .drop
+    mov al, FFC_ART
+    mov dl, 1
+    call ff_getchunk
+    jc .r
+    mov [ff_link + FFL_IMG1], dx
+    mov ax, [ff_ent + FFD_A]
+    mov [ff_link + FFL_SPLIT], ax
+.drop:
+    call ff_dropload
+    clc
+.r:
+    ret
+
+; ff_dropload - the load module given back (FLIPPER-SPEC 5.1)
+ff_dropload:
+    cmp byte [ff_lfetched], 0
+    je .r
+    mov byte [ff_lfetched], 0
+    mov al, FF_PLOAD
+    call op_drop
+.r:
+    ret
+
+; ff_unload - everything a launch took: its claims, its parts
+ff_unload:
+    mov si, ff_claims
+    mov cx, FF_NCLAIM
+.c:
+    lodsw
+    or ax, ax
+    jz .n
+    mov dx, ax
+    call OSAPI_MEM_FREE
+    mov word [si - 2], 0
+.n:
+    loop .c
+    call ff_dropload
+    cmp byte [ff_fetched], 0
+    je .r
+    mov byte [ff_fetched], 0
+    mov al, [ff_card]
+    add al, FF_PVIDEO
+    call op_drop
+.r:
+    ret
+
+; ff_addclaim - DX = a claim of this launch, remembered for ff_unload.
+; Preserves every register
+ff_addclaim:
+    push bx
+    mov bx, ff_claims
+.l:
+    cmp word [bx], 0
+    je .put
+    inc bx
+    inc bx
+    cmp bx, ff_claims + 2 * FF_NCLAIM
+    jb .l
+    pop bx                      ; (the list is sized for the worst card)
+    ret
+.put:
+    mov [bx], dx
+    pop bx
+    ret
+
+; ff_dropclaim - DX = a claim of this launch, freed now. Clobbers AX, BX
+ff_dropclaim:
+    mov bx, ff_claims
+.l:
+    cmp [bx], dx
+    je .free
+    inc bx
+    inc bx
+    cmp bx, ff_claims + 2 * FF_NCLAIM
+    jb .l
+    ret
+.free:
+    mov word [bx], 0
+    call OSAPI_MEM_FREE
+    ret
+
+; ff_find - AL = a chunk id, DL = which of several, for this launch's card:
+; its directory entry copied to ff_ent. CF = 1: the table has none
+ff_find:
+    push es
+    push si
+    push di
+    mov ah, [ff_card]
+    mov es, [ff_eds]
+    mov si, [ff_ehead]
+    FF_LCALL FFLD_FIND
+    jc .r
+    push ds
+    push es
+    pop ds
+    pop es
+    mov si, di
+    mov di, ff_ent
+    mov cx, FFD_SIZE / 2
+    rep movsw
+    push es
+    pop ds
+    clc
+.r:
+    pop di
+    pop si
+    pop es
+    ret
+
+; ff_inline - AL = an inline chunk's id, DI = the link word that takes its
+; offset in the engine's segment. CF = 1: none
+ff_inline:
+    xor dl, dl
+    call ff_find
+    jc .r
+    mov ax, [ff_ent + FFD_OFF]
+    add ax, [ff_ehead]
+    mov [di], ax
+    clc
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; ff_getchunk - AL = a chunk id, DL = which: a claim of its unpacked size
+; and a cluster of slack, the chunk read and unpacked into it.
+; -> CF = 0, DX = the segment (the chunk from offset 0), ff_ent its entry.
+; CF = 1 and [ff_err]
+; -----------------------------------------------------------------------------
+ff_gcret:
+    ret
+ff_getchunk:
+    mov byte [ff_err], FFERR_TABLE
+    call ff_find
+    jc ff_gcret
+    mov byte [ff_err], FFERR_MEM
+    mov ax, [ff_ent + FFD_ULEN]
+    add ax, 1024 + 15
+    jc ff_gcret
+    mov cl, 4
+    shr ax, cl
+    push ax
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P
+    pop ax
+    jc ff_gcret
+    call ff_addclaim
+    mov cl, 4
+    shl ax, cl                  ; AX = the claim's bytes
+    mov byte [ff_err], FFERR_TABLE
+    ; falls into ff_rdchunk
+
+; -----------------------------------------------------------------------------
+; ff_rdchunk - the chunk whose entry is ff_ent, into the buffer at DX:0 of AX
+; bytes (its unpacked size and 1,024 at least): read to the buffer's top and
+; unpacked DOWN to offset 0 (FLIPPER-SPEC 6.3; an LZ4 stream needs no margin,
+; SPEC.md 20.13.7). -> CF = 0, DX kept. No toast: it runs inside the bracket
+; too. Clobbers AX, BX, CX, SI, DI
+; -----------------------------------------------------------------------------
+ff_rdchunk:
+    push es
+    mov cx, [ff_ent + FFD_PLEN]
+    add cx, 1023
+    and cx, 0FC00h              ; the read: whole clusters
+    mov bx, ax
+    sub bx, cx
+    jc .bad                     ; (the buffer cannot hold the read)
+    push bx
+    push dx
+    call ff_read
+    pop dx
+    pop bx
+    jc .bad
+    cmp ax, [ff_ent + FFD_PLEN]
+    jb .bad
+    push dx
+    push ds
+    mov cx, [ff_ent + FFD_PLEN]
+    mov si, bx
+    test byte [ff_ent + FFD_FLAGS], FFDF_LZ4
+    mov bx, [ff_ent + FFD_ULEN]
+    mov es, dx
+    mov ds, dx
+    jz .raw
+    xor di, di
+    mov dx, bx
+    xor bx, bx
+    mov al, OSAPI_LZ_LZ4
+..@ff_t_decomp0:
+    call OSAPI_DECOMP
+..@ff_t_decomp1:
+    pop ds
+    pop dx
+    jc .bad
+    jmp short .ok
+.raw:
+    xor di, di                  ; stored as it is: moved down
+    cld
+    rep movsb
+    pop ds
+    pop dx
+.ok:
+    clc
+    pop es
+.r:
+    ret
+.bad:
+    stc
+    pop es
+    ret
+
+; -----------------------------------------------------------------------------
+; ff_read - ff_ent's bytes off the table file to DX:BX, in whole clusters
+; (OSAPI_FILE_READ_SEQ, SPEC.md 18.4.8). The chunks of a card lie in the
+; order a launch reads them, so the cursor runs on from one to the next and
+; is re-seeded only for a read that does not follow the last.
+; -> CF = 0, AX = the bytes delivered. Clobbers BX, CX, DX, SI, DI
+; -----------------------------------------------------------------------------
+ff_read:
+    push es
+    push ds
+    pop es
+    mov ax, [ff_ent + FFD_OFF]
+    mov cx, [ff_ent + FFD_OFF + 2]
+    cmp ax, [ff_next]
+    jne .seek
+    cmp cx, [ff_next + 2]
+    je .go
+.seek:
+    push ax
+    push cx
+    mov di, ff_cur
+    mov cx, FSEQ_SIZE / 2
+    xor ax, ax
+    cld
+    rep stosw
+    pop cx
+    pop ax
+    mov [ff_cur + FSEQ_OFF], ax
+    mov [ff_cur + FSEQ_OFF + 2], cx
+.go:
+    mov si, [ff_ent + FFD_PLEN]
+    add si, 1023
+    and si, 0FC00h
+    add ax, si                  ; where the next read begins, if it follows
+    adc cx, 0
+    mov [ff_next], ax
+    mov [ff_next + 2], cx
+    mov cx, si
+    mov si, ff_fname
+    mov di, ff_cur
+..@ff_t_read0:
+    call OSAPI_FILE_READ_SEQ    ; DX:BX the buffer, ES:DI the cursor
+..@ff_t_read1:
+    pop es
+    jc .r
+    or dx, dx
+    jz .r                       ; (CF = 0)
+    mov ax, 0FFFFh
+    clc
+.r:
+    ret
+
+; =============================================================================
+; ff_main - the bracket (SPEC.md 53): DS = CS = ours, SI = the window,
+; ES = KERNEL_SEG. The mode, the modules' start, the VGA's upload, then the
+; loop: one FFE_FRAME a displayed frame until it says leave
+; =============================================================================
+ff_main:
+    push es
+    cld
+    mov cx, FF_RELWAIT          ; Enter comes up before the mode set can lose
+.rel:                           ; its break (bounded: the map is advice)
+    mov al, KSC_ENTER
+    call OSAPI_KEY_DOWN
+    jnc .mode
+    mov al, FSXW_TICK
+    call OSAPI_FSX_WAIT
+    loop .rel
+.mode:
+    push ds
+    pop es
+    mov byte [ff_err], FFERR_MODE
+    mov al, [ff_mode]
+    mov di, ff_fsi
+    call OSAPI_FSX_MODE
+    jnc .m1
+    jmp .out
+.m1:
+    mov ax, [ff_fsi + FSI_SEG]
+    mov [ff_link + FFL_VSEG], ax
+    mov al, [ff_set]
+    mov [ff_link + FFL_SET], al
+    mov byte [ff_err], FFERR_ABI
+    mov di, ff_link
+    FF_VCALL FFV_INIT
+    jnc .m2
+    jmp .out
+.m2:
+    cmp byte [ff_card], FFK_VGA
+    jne .start
+    mov byte [ff_err], FFERR_TABLE
+    call ff_vgaart              ; the table, into VRAM, a band at a time
+    jnc .m3
+    jmp .done
+.m3:
+    call ff_dropload
+.start:
+    mov byte [ff_err], FFERR_NONE
+    push ds
+    pop es
+    mov di, ff_link
+    FF_ECALL FFE_INIT           ; AX = the first top line
+    FF_VCALL FFV_SHOW
+..@ff_t_loaded:
+.frame:
+..@ff_t_frame:
+    push ds                     ; the frame's keys, straight into the engine
+    mov di, [ff_ekmap]
+    mov ds, [ff_eds]
+    call OSAPI_KEY_MAP
+    pop ds
+.drain:
+    mov ah, 1                   ; typed keys are not ours: the BIOS's buffer
+    int 16h                     ; emptied, so it never fills and beeps
+    jz .go
+    xor ah, ah
+    int 16h
+    jmp short .drain
+.go:
+    FF_ECALL FFE_FRAME
+    or al, al
+    jz .frame
+.done:
+    FF_VCALL FFV_DONE
+.out:
+    pop es
+    ret
+
+; ff_vgaart - every FFC_ART band of the table: read and unpacked into the
+; scratch claim, dealt to the planes by the load module. CF = 1: a band
+; would not come
+ff_vgaart:
+    xor dl, dl
+.band:
+    push dx
+    mov al, FFC_ART
+    call ff_find
+    jc .end                     ; (no more bands)
+    mov dx, [ff_scr]
+    mov ax, FF_SCRATCH & 0FFF0h
+    call ff_rdchunk
+    jc .bad
+    mov ax, [ff_ent + FFD_A]    ; the band's first line: 80 addresses a line
+    mov cx, 80
+    mul cx
+    mov di, ax
+    mov cx, [ff_ent + FFD_ULEN] ; four planes
+    shr cx, 1
+    shr cx, 1
+    mov es, [ff_scr]
+    mov ax, [ff_fsi + FSI_SEG]
+    FF_LCALL FFLD_UPLOAD
+    pop dx
+    inc dl
+    jmp short .band
+.end:
+    pop dx
+    or dl, dl                   ; (none at all is a bad table)
+    jz .none
+    clc
+    ret
+.bad:
+    pop dx
+.none:
+    stc
+    ret
+
+; --- data -----------------------------------------------------------------------
+ff_fname:   db 'EVENTHZN.FFT', 0
+ff_tpl:
+    dw 150, 80, FF_CW + 2, FF_CH + TITLE_H + 2
+    dw ff_ttl, ff_cls
+    OS88_CLASS ff_cls, 0, PAINT, ff_paint, ONKEY, ff_onkey, ABOUT, ff_about
+ff_ttl:     db 'Floppy Flipper', 0
+ff_lines:   dw ff_l1, ff_l2, ff_l3, ff_l4, ff_l5, ff_l6, 0
+ff_l1:      db 'FLOPPY FLIPPER - Event Horizon', 0
+ff_l2:      db 'Engine milestone 1: the table,', 0
+ff_l3:      db 'the camera and the ball.', 0
+ff_l4:      db 'Enter plays.  Esc or F comes back.', 0
+ff_l5:      db '1 2 ball rate   S fine scroll', 0
+ff_l6:      db 'H half speed    P pause', 0
+ff_ablines: dw ff_ttl, ff_ab1, ff_ab2, 0
+ff_ab1:     db 'Pinball for os8088', 0
+ff_ab2:     db 'Table: Event Horizon', 0
+ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7
+ff_e0:      db '                                    ', 0
+ff_e1:      db 'No display here can run it.         ', 0
+ff_e2:      db 'An MCGA cannot scroll the table.    ', 0
+ff_e3:      db 'A part of the game would not load.  ', 0
+ff_e4:      db 'EVENTHZN.FFT is missing or damaged. ', 0
+ff_e5:      db 'Not enough memory to play.          ', 0
+ff_e6:      db 'The display mode was refused.       ', 0
+ff_e7:      db 'A module does not match this build. ', 0
+ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t_abi
+    TOASTSTR ff_t_small, 'Needs the full kernel'
+    TOASTSTR ff_t_disp, 'No display can run this'
+    TOASTSTR ff_t_mcga, 'MCGA cannot scroll it'
+    TOASTSTR ff_t_table, 'EVENTHZN.FFT not usable'
+    TOASTSTR ff_t_mem, 'Not enough memory'
+    TOASTSTR ff_t_mode, 'The mode was refused'
+    TOASTSTR ff_t_abi, 'A module does not match'
+
+    OS88_PARTS_BEGIN 5
+      OS88_PART OP_SEG, OP_COMP | OP_ZFILL  ; 0 build/flipper/ffeng.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 1 ffvga.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 2 ffcga.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 3 ffherc.bin
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 4 ffload.bin
+    OS88_PARTS_END
+
+%define OS88UI_ABOUT
+%define OS88UI_NOBTN
+%include "os88ui.inc"
+%include "os88fsxw.inc"         ; fsxw_pick (SPEC.md 53.1.2.1)
+
+; --- bss: the parts standard's first, then ours ---------------------------------
+%assign FF_NBSS OP_BSS
+%macro FFVAR 2
+    %1 equ os88_image_end + FF_NBSS
+    %assign FF_NBSS FF_NBSS + (%2)
+%endmacro
+FFVAR ff_win, 2
+FFVAR ff_wx, 2
+FFVAR ff_wy, 2
+FFVAR ff_eds, 2                 ; the engine: its data segment...
+FFVAR ff_ehead, 2               ; ...its head buffer and key map, in it
+FFVAR ff_ekmap, 2
+FFVAR ff_vds, 2                 ; the video module's data segment
+FFVAR ff_lds, 2                 ; the load module's
+FFVAR ff_ev, 4 * FFE_NVERB      ; the verbs' far vectors
+FFVAR ff_vv, 4 * FFV_NVERB
+FFVAR ff_lv, 4 * FFLD_NVERB
+FFVAR ff_link, FFL_SIZE         ; the link block (FLIPPER-SPEC 5.7)
+FFVAR ff_claims, 2 * FF_NCLAIM
+FFVAR ff_scr, 2                 ; the VGA's band buffer
+FFVAR ff_raw, 2
+FFVAR ff_next, 4                ; where the table's next read would follow
+FFVAR ff_ent, FFD_SIZE          ; a directory entry
+FFVAR ff_cur, FSEQ_SIZE         ; the table file's read cursor
+FFVAR ff_fsi, FSI_SIZE
+FFVAR ff_kmap, 16
+FFVAR ff_card, 1                ; FFK_*...
+FFVAR ff_mode, 1                ; ...and its FSXM_* (adjacent: one store)
+FFVAR ff_fetched, 1             ; the video module is here...
+FFVAR ff_lfetched, 1            ; ...the load module is (adjacent)
+FFVAR ff_fsdisp, 1
+FFVAR ff_err, 1
+FFVAR ff_set, 1
+FFVAR ff_abon, 1
+FFVAR ff_brow, 1
+FFVAR ff_pad, 1
+    align 2, db 0
+    OS88_BSS FF_NBSS
+    OS88_IMAGE_END

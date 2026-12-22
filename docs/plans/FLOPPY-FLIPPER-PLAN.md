@@ -332,6 +332,69 @@ Floppy Flipper's frame, at half refresh [estimate, every row]:
 | **subtotal** | **35-52k** | **45-68k** | |
 | left for props and the display | 85-100k | 90-115k | of 136k / 159k |
 
+### 6.2.1 Measured: the engine's first milestone
+
+`apps/flipper/` exists as a package with its parts, its table file and its
+contract (`docs/FLIPPER-SPEC.md`), and was measured on MartyPC by
+`tests/flipper/ffe1.py`: the table scrolled under the camera, the ball drawn
+along a scripted path, 378 frames a run. Clocks a frame, mean / worst. **VGA
+figures are floors.** There is no physics, wheel, display or sound in these
+frames; "path and pole" stands where the physics will.
+
+| | VGA, half | VGA, every | CGA, half | CGA, every | Hercules, half | Hercules, every |
+|---|---|---|---|---|---|---|
+| keys | 1.8k / 4.5k | same | 1.8k / 1.8k | 1.8k / 4.5k | 1.8k / 4.5k | same |
+| path and pole | 5.7k / 8.3k | 11.1k / 15.1k | same | same | same | same |
+| camera | 1.6k / 4.6k | 3.0k / 6.2k | 1.6k / 4.4k | 2.9k / 5.9k | 1.5k / 3.7k | 2.9k / 5.8k |
+| entering rows | none | none | 5.1k / 22.1k | 6.7k / 38.6k | 9.4k / 76.3k | 11.2k / 87.6k |
+| ball: compose | 21.4k / 28.0k | 39.5k / 45.6k | 9.2k / 16.1k | 21.4k / 26.2k | 15.8k / 21.5k | 29.2k / 36.4k |
+| ball: write | 3.3k / 8.1k | 5.2k / 8.3k | 3.5k / 11.3k | 7.8k / 14.2k | 6.5k / 12.4k | 11.2k / 18.8k |
+| palette | 3.1k / 5.9k | 3.1k / 4.8k | none | none | none | none |
+| **idle, mean / least** | **90.9k / 80.5k** | **68.7k / 56.0k** | **130.6k / 108.9k** | **104.5k / 68.1k** | **145.1k / 66.7k** | **117.1k / 31.3k** |
+| the frame | 136.2k | | 159.3k | | 187.7k | |
+
+"Half" draws the ball once a frame; "every" draws it at each refresh. No run
+missed a retrace, and 1,912 finished frames were checked against the picture
+with no wrong pixel.
+
+What it says:
+
+- **With the ball every refresh there is room left on every card - on the
+  worst frame 56k clocks on VGA (a floor), 68k on CGA and 31k on Hercules** -
+  but that room has to hold everything not built yet: the real physics, both
+  flippers changing pose (11-18k), the display (up to about 27k a frame in a
+  clip) and sound (3.5-6.5k). On Hercules' worst frame it will not all fit.
+  The owner's caution stands, and the setting stays.
+- **The ports held their ancestors' figures or beat them:** a CGA entering
+  row 4.2k clk (Bonanza 6.9k), the row that crosses the ring's end about 7k
+  (the probe's lazy way 27k), a Hercules row 8.0k (11.2k), the CGA box write
+  3.5k (4.1k), the CGA compose 9.2k (11.5k), a palette colour 114.
+- **The two pieces with no ancestor are the dear ones:** the VGA's compose in
+  spare VRAM, 21k at the floor against the 10-17k estimated, and the ball's
+  pole arithmetic, twelve multiplies and 5.7k. Both are candidates for a
+  pass of their own.
+- **Loading:** 11.8 s on VGA from Enter to the first frame (7.9 s of it
+  reading, 2.4 s unpacking), 6.3 s on CGA, 9.1 s on Hercules. The floppy
+  delivered about 12.5KB a second.
+- **On CGA at half refresh the camera tops out at 8 lines an image,** so a
+  ball climbing 20 pixels a frame outruns the view. The start address has to
+  change at every refresh for the fastest shots.
+
+What the engine found wrong in the plan, the reuse inventory or the probes:
+
+1. On VGA the retrace bit is high for only 303 clocks; Bonanza's sampled spin
+   missed one rise in seven. VGA waits on "not displaying" instead.
+2. The start address is written BEFORE the wait, outside any retrace - as the
+   reuse inventory says, and not as the engine's brief said.
+3. CGA rows written after the sync must go before the ball's box, or they
+   overwrite its lines.
+4. Nine Hercules rows cost 72k, so one image's work can pass a retrace; a
+   half-refresh frame is presented at the second rise, judged by the clock.
+5. A plain bracket with one clock sample a rise is enough; the fast tick is
+   not needed.
+6. A package may hold 8 claims; a Hercules launch needed 9 until the table's
+   head moved into the engine's segment.
+
 **The owner's direction after playing the model (2026-12-22):** tune the table
 a little slower, and try the ball at every refresh - but keep half rate as an
 option the engine can always fall back to, because none of the wheel's
@@ -1171,7 +1234,8 @@ while the engine is built in the OS, in parallel.
   `docs/FLIPPER-SPEC.md`, its parts and table file, and its measurements.
   Milestone E1 is the table scrolling under the plan's camera on all three
   cards with the ball drawn along a scripted path, and every part of the
-  frame measured. The physics is ported from the host model once the table
+  frame measured. **E1 is built and measured (section 6.2.1);** nothing in it
+  has run on kern_mega, an EGA, 86Box or real hardware. The physics is ported from the host model once the table
   track's constants settle; what is ported is its integer arithmetic, line
   for line.
 

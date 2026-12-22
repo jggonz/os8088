@@ -1,0 +1,7 @@
+# apps/flipper/ffdup.txt - Floppy Flipper's duplication allowance
+# (FLIPPER-SPEC 5.9; tools/ffsize.py is the gate).
+#
+# One line a pair of files: <file> <file> <runs>. A run is 8 consecutive code
+# lines that appear in both. The number can only go DOWN: ffsize fails when
+# the files share more than it, and also when they share fewer, so a cleanup
+# is banked. Share source by %include (ff6845.inc) rather than raise a line.

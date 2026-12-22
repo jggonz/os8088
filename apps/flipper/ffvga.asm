@@ -1,0 +1,919 @@
+; =============================================================================
+; os8088 - apps/flipper/ffvga.asm - Floppy Flipper's VGA video module (part 1)
+;
+; Unchained 320x200 in 256 colours: the whole 320x600 table is in VRAM from
+; address 0 (80 addresses a line), so scrolling is the CRTC start address and
+; nothing else (FLIPPER-SPEC 2, 7). An OP_SEG part at org 0, entered
+; by far call with BX = its data segment. It calls no kernel slot, reads and
+; writes nothing through CS and adds to no segment.
+;
+; EVERY FIGURE MEASURED FOR THIS MODULE IS A FLOOR: MartyPC's VGA charges no
+; ISA wait states.
+;
+; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md section 5):
+;   the mode      apps/video/video.asm vp_scrset with vp_vt200m: FSXM_MODEX,
+;                 then mode 13h's 400-line vertical timing written back.
+;                 Through tests/ffprobe/ffp1.asm fp_mode200, unchanged.
+;   the start     bzvideo.inc bz_flip's order, high byte then low, and
+;                 Bonanza's VGA rule for WHEN (its VGA plan 2.4): written
+;                 well before the display's end, so that a card that takes it
+;                 as vertical blanking begins (a real PVGA1A) and one that
+;                 takes it at the sync (MartyPC, an OTI-067) show it in the
+;                 same frame as the ball. The card block's FFKF_PRE makes the
+;                 engine call FFV_FLIP before its wait. The first build wrote
+;                 it after the edge: one image in 240 showed the new ball
+;                 over the old view. Skipped when the view did not move
+;                 (Bonanza's still camera, about 500 clk).
+;   ffv_lcopy     apps/1942/video.inc n_restore's VGA rows (:643): write
+;                 mode 1 with the 256-colour shift bit kept (4105h), all four
+;                 planes, REP MOVSB a row with the row advance inline, 4005h
+;                 after. CHANGED: source and destination share one stride,
+;                 so the advance is two ADDs and there is no ring to test.
+;   ffv_planes    apps/1942/video.inc n_sprite.plane (:474): one sequencer
+;                 write a plane, then opaque runs. CHANGED: the run lists and
+;                 the pixel bytes are two streams (every roll frame shares
+;                 one list, FLIPPER-SPEC 6.6), and the four planes' masks and
+;                 bases are pushed before DS moves, where 1942 read them
+;                 through CS - which kern_mega faults.
+;   the compose   Lemmings' rule (PERFORMANCE.md Set 161): the union of the
+;                 old and new boxes is rebuilt in spare VRAM and copied onto
+;                 the glass ONCE.
+;   ffv_step      tests/ffprobe/ffp1.asm fp_cycle's unrolled writer: 114 clk
+;                 a colour there.
+; NEW: the save areas (the table has one copy, so the pixels under the ball
+; are kept beside the compose buffer), and the palette's due list.
+; =============================================================================
+
+    cpu 8086
+    bits 16
+    org 0
+
+%include "ffabi.inc"
+
+FFV_STRIDE  equ 80
+FFV_C       equ 600 * FFV_STRIDE        ; the compose buffer: 56 lines
+FFV_CLINES  equ 56
+FFV_CW      equ 16                      ; ...and at most 16 addresses wide
+FFV_S0      equ FFV_C + FFV_CLINES * FFV_STRIDE ; two save areas of 16 lines
+FFV_SLINES  equ 16
+FFV_S1      equ FFV_S0 + FFV_SLINES * FFV_STRIDE
+FFV_TOPG    equ 24              ; a box this near the view's top goes first
+FFV_PALWIN  equ 49              ; colours a blanking window takes (probe P3)
+FFV_MAXCYC  equ 8
+FFV_RH      equ 13              ; the frames this module was built for
+FFV_BH      equ 16
+
+; --- the header and the card block (FLIPPER-SPEC 5.3, 5.6) --------------------
+ffv_hdr:
+    db 'FFM', 'V', FF_ABI, FFV_NVERB
+    dw ffv_end
+    dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
+    dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
+    times FFM_CARD - ($ - $$) db 0
+    dw FFK_VGA
+    dw 3DAh                     ; input status 1...
+    dw 0001h                    ; ...bit 0 high: not displaying - held for
+    dw 17025                    ; a refresh: 68,100 clk (probe P1)
+    dw FFKF_PAL | FFKF_CLI | FFKF_PRE
+    dw 6                        ; ...6 reads running, it is the vertical blank
+
+; -----------------------------------------------------------------------------
+; FFV_INIT - ES:DI = the link block. The mode is FSXM_MODEX as the kernel
+; left it: made 200 lines, the DAC blacked until FFV_SHOW (the table is
+; uploaded in between), the palette and its cycles copied in. CF = 1: the
+; ball chunk is not the shape this module was built for
+; -----------------------------------------------------------------------------
+ffv_v_init:
+    FF_VERB_IN
+    cld
+    mov ax, [es:di + FFL_VSEG]
+    mov [ffv_vseg], ax
+    mov ax, [es:di + FFL_BALL0]
+    mov [ffv_bseg], ax
+    mov si, [es:di + FFL_PAL]
+    mov es, [es:di + FFL_EDS]   ; ES:SI = the table's FFC_PAL chunk
+    push ds
+    push es
+    pop ds
+    pop es                      ; DS = the head's segment, ES = ours
+    mov di, ffv_pal
+    mov cx, 768 / 2
+    rep movsw
+    lodsb                       ; the cycles: 6 bytes each
+    cmp al, FFV_MAXCYC
+    jbe .nc
+    mov al, FFV_MAXCYC
+.nc:
+    xor ah, ah
+    mov [es:ffv_ncyc], ax
+    mov cx, ax
+    shl cx, 1
+    add cx, ax                  ; 3 words a cycle
+    mov di, ffv_cyc
+    rep movsw
+    push es
+    pop ds                      ; DS = ours again
+    call ffv_cycinit
+    mov es, [ffv_bseg]
+    cmp byte [es:FFB_RH], FFV_RH
+    jne .bad
+    cmp byte [es:FFB_BH], FFV_BH
+    jne .bad
+    call ffv_mode200
+    mov dx, 3C8h                ; the DAC black
+    xor al, al
+    out dx, al
+    inc dx
+    mov cx, 768
+.blk:
+    out dx, al
+    loop .blk
+    mov byte [ffv_old], 0
+    mov byte [ffv_nw], 0
+    mov word [ffv_due], 0
+    mov byte [ffv_pf], 0
+    clc
+    jmp short .out
+.bad:
+    stc
+.out:
+    FF_VERB_OUT
+
+; -----------------------------------------------------------------------------
+; FFV_SHOW - AX = the top line: the start address, then the palette
+; -----------------------------------------------------------------------------
+ffv_v_show:
+    FF_VERB_IN
+    cld
+    mov [ffv_line], ax
+    mov word [ffv_cur], 0FFFFh
+    call ffv_start
+    mov dx, 3C8h                ; the whole DAC (n_palette's plain loop)
+    xor al, al
+    out dx, al
+    inc dx
+    mov si, ffv_pal
+    mov cx, 768
+.l:
+    lodsb
+    out dx, al
+    loop .l
+    FF_VERB_OUT
+
+; FFV_ROWS - AX = the next image's top line. Nothing enters: the table is
+; all there
+ffv_v_rows:
+    FF_VERB_IN
+    mov [ffv_line], ax
+    FF_VERB_OUT
+
+; FFV_FLIP - BEFORE the wait on this card (FFKF_PRE): the start address, if
+; the view moved
+ffv_v_flip:
+    FF_VERB_IN
+    call ffv_start
+    FF_VERB_OUT
+
+; FFV_DONE - the start address home
+ffv_v_done:
+    FF_VERB_IN
+    mov word [ffv_line], 0
+    call ffv_start
+    FF_VERB_OUT
+
+; ffv_start - the CRTC start address for [ffv_line], high byte then low,
+; unless it is the one showing. Clobbers AX, BX, DX
+ffv_start:
+    mov ax, [ffv_line]
+    cmp ax, [ffv_cur]
+    je .r
+    mov [ffv_cur], ax
+    call ffv_mul80
+    mov bx, ax
+    mov dx, 3D4h
+    mov al, 0Ch
+    mov ah, bh
+    out dx, ax
+    inc al
+    mov ah, bl
+    out dx, ax
+.r:
+    ret
+
+; ffv_mul80 - AX = AX x 80, by shifts. Clobbers BX
+ffv_mul80:
+    mov bx, ax
+    shl ax, 1
+    shl ax, 1
+    add ax, bx
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    ret
+
+; ffv_mode200 - FSXM_MODEX made 320x200 (tests/ffprobe/ffp1.asm fp_mode200;
+; apps/video/video.asm vp_scrset). CR09 keeps Mode X's 41h: a row is two
+; scan lines
+ffv_mode200:
+    mov dx, 3D4h
+    mov al, 11h                 ; CR0-7 unprotected (CR11 bit 7)
+    out dx, al
+    inc dx
+    in al, dx
+    and al, 7Fh
+    out dx, al
+    dec dx
+    mov ax, 2813h               ; the Offset: 40 words, 80 bytes a row
+    out dx, ax
+    mov dx, 3C4h                ; the sync polarities, under a synchronous
+    mov ax, 0100h               ; reset of the sequencer
+    out dx, ax
+    mov dx, 3C2h
+    mov al, 63h
+    out dx, al
+    mov dx, 3C4h
+    mov ax, 0300h
+    out dx, ax
+    mov dx, 3D4h
+    mov si, ffv_vt200
+.vt:
+    lodsw                       ; AL = the register, AH = its value
+    or al, al
+    jz .r
+    out dx, ax
+    jmp short .vt
+.r:
+    ret
+
+; =============================================================================
+; THE BALL (FLIPPER-SPEC 6.6, the plan 7.5)
+; =============================================================================
+; a box: its first address in a line, its first line, addresses, lines
+%define B_A 0
+%define B_Y 2
+%define B_W 4
+%define B_H 6
+%define B_SIZE 8
+
+; -----------------------------------------------------------------------------
+; FFV_BALLC - AX = the centre's x, DX = its line, CX = the frame, SI = FFG_*.
+; Composes the image's box in spare VRAM and lists the copies FFV_BALLW makes:
+;   the old and new boxes near each other   their union: glass to the compose
+;       buffer, the old box's saved pixels over it, the new box's pixels to
+;       the other save area, the ball; ONE copy back
+;   else                                     the new box alone, the same way;
+;       the old box is restored from its save area. Two copies, top one first
+; -> AL = FFR_*
+; -----------------------------------------------------------------------------
+ffv_v_ballc:
+    FF_VERB_IN
+    cld
+..@ffv_t_comp0:
+    mov byte [ffv_nw], 0
+    mov byte [ffv_new], 0
+    mov [ffv_ax], ax
+    mov [ffv_dy], dx
+    mov [ffv_nfr], cx
+    test si, FFG_HIDE
+    jz .geo
+    jmp .placed
+.geo:
+    mov es, [ffv_bseg]
+    cmp cx, FFB_BLUR0
+    jae .blur
+    mov ax, [es:FFBV_RLEN]      ; a roll frame: the shared runs, its data
+    mul cx
+    add ax, [es:FFBV_ROLL]
+    mov [ffv_fdat], ax
+    mov ax, [es:FFBV_RUNS]
+    mov [ffv_frun], ax
+    mov bl, [es:FFB_RHX]
+    mov bh, [es:FFB_RHY]
+    mov word [ffv_n + B_W], 4
+    mov word [ffv_n + B_H], FFV_RH
+    jmp short .hot
+.blur:
+    mov bx, cx
+    sub bx, FFB_BLUR0
+    mov ax, bx
+    shl bx, 1
+    shl bx, 1
+    mov dx, [es:FFBV_BLUR + bx]
+    mov [ffv_frun], dx
+    mov dx, [es:FFBV_BLUR + bx + 2]
+    mov [ffv_fdat], dx
+    mov bl, 3
+    div bl                      ; AL = the direction
+    xor ah, ah
+    mov bx, ax
+    shl bx, 1
+    mov bx, [es:FFB_BHOT + bx]  ; BL = hot x, BH = hot y
+    mov word [ffv_n + B_W], 5
+    mov word [ffv_n + B_H], FFV_BH
+.hot:
+    mov ax, [ffv_ax]            ; the box's left pixel: its plane and address
+    xor ch, ch
+    mov cl, bl
+    sub ax, cx
+    js .placed                  ; (off the table: no ball)
+    mov cx, ax
+    and cl, 3
+    mov [ffv_nsh], cl
+    jz .w0
+    inc word [ffv_n + B_W]      ; a shifted frame spills into one more address
+.w0:
+    shr ax, 1
+    shr ax, 1
+    mov [ffv_n + B_A], ax
+    add ax, [ffv_n + B_W]
+    cmp ax, FFV_STRIDE
+    ja .placed
+    mov ax, [ffv_dy]
+    mov cl, bh
+    xor ch, ch
+    sub ax, cx
+    js .placed
+    mov [ffv_n + B_Y], ax
+    add ax, [ffv_n + B_H]
+    cmp ax, 600
+    ja .placed
+    mov byte [ffv_new], 1
+.placed:
+    mov al, [ffv_new]           ; THE IDLE TEST (bz_mkboxes): out at the first
+    cmp al, [ffv_old]           ; difference
+    jne .work
+    or al, al
+    jz .idle
+    mov ax, [ffv_n + B_A]
+    cmp ax, [ffv_o + B_A]
+    jne .work
+    mov ax, [ffv_n + B_Y]
+    cmp ax, [ffv_o + B_Y]
+    jne .work
+    mov ax, [ffv_nfr]
+    cmp ax, [ffv_ofr]
+    jne .work
+    mov al, [ffv_nsh]
+    cmp al, [ffv_osh]
+    jne .work
+.idle:
+    mov al, FFR_NONE
+    jmp .out
+.work:
+    mov dx, 3CEh                ; write mode 1: a byte moved is four pixels
+    mov ax, 4105h
+    out dx, ax
+    mov dx, 3C4h
+    mov ax, 0F02h
+    out dx, ax
+    cmp byte [ffv_new], 0
+    jne .n1
+    jmp .restore
+.n1:
+    cmp byte [ffv_old], 0
+    jne .n2
+    jmp .alone
+.n2:
+    ; --- the union of the two boxes, if the compose buffer holds it ----------
+    mov ax, [ffv_o + B_A]
+    mov bx, [ffv_n + B_A]
+    mov cx, ax
+    add cx, [ffv_o + B_W]
+    mov dx, bx
+    add dx, [ffv_n + B_W]
+    cmp ax, bx
+    jbe .u1
+    mov ax, bx
+.u1:
+    cmp cx, dx
+    jae .u2
+    mov cx, dx
+.u2:
+    sub cx, ax
+    mov [ffv_u + B_A], ax
+    mov [ffv_u + B_W], cx
+    cmp cx, FFV_CW
+    ja .alone2
+    mov ax, [ffv_o + B_Y]
+    mov bx, [ffv_n + B_Y]
+    mov cx, ax
+    add cx, [ffv_o + B_H]
+    mov dx, bx
+    add dx, [ffv_n + B_H]
+    cmp ax, bx
+    jbe .u3
+    mov ax, bx
+.u3:
+    cmp cx, dx
+    jae .u4
+    mov cx, dx
+.u4:
+    sub cx, ax
+    mov [ffv_u + B_Y], ax
+    mov [ffv_u + B_H], cx
+    cmp cx, FFV_CLINES
+    jbe .union
+.alone2:
+    jmp .both
+.union:
+    mov [ffv_top], ax
+    add ax, cx
+    mov [ffv_bot], ax
+    mov ax, [ffv_u + B_Y]       ; the glass, into the compose buffer
+    call ffv_mul80
+    add ax, [ffv_u + B_A]
+    mov [ffv_w + 2], ax         ; (and it is where the one copy goes back)
+    mov si, ax
+    mov di, FFV_C
+    mov bx, [ffv_u + B_W]
+    mov bp, [ffv_u + B_H]
+    call ffv_lcopy
+    mov ax, [ffv_o + B_Y]       ; the old box's own pixels over the old ball
+    sub ax, [ffv_u + B_Y]
+    call ffv_mul80
+    add ax, [ffv_o + B_A]
+    sub ax, [ffv_u + B_A]
+    add ax, FFV_C
+    mov di, ax
+    mov si, [ffv_sold]
+    mov bx, [ffv_o + B_W]
+    mov bp, [ffv_o + B_H]
+    call ffv_lcopy
+    mov ax, [ffv_n + B_Y]       ; the new box's pixels, kept for next time
+    sub ax, [ffv_u + B_Y]
+    call ffv_mul80
+    add ax, [ffv_n + B_A]
+    sub ax, [ffv_u + B_A]
+    add ax, FFV_C
+    mov [ffv_cpos], ax
+    mov si, ax
+    mov di, [ffv_snew]
+    mov bx, [ffv_n + B_W]
+    mov bp, [ffv_n + B_H]
+    call ffv_lcopy
+    call ffv_planes             ; ...and the ball
+    mov word [ffv_w], FFV_C
+    mov ax, [ffv_u + B_W]
+    mov [ffv_w + 4], ax
+    mov ax, [ffv_u + B_H]
+    mov [ffv_w + 6], ax
+    mov byte [ffv_nw], 1
+    jmp .done
+.both:                          ; too far apart: restore the old, compose the
+    mov ax, [ffv_n + B_Y]       ; new, the upper one first
+    cmp ax, [ffv_o + B_Y]
+    jb .newfirst
+    mov di, ffv_w
+    call ffv_wold
+    mov di, ffv_w + 8
+    call ffv_wnew
+    mov ax, [ffv_o + B_Y]
+    mov [ffv_top], ax
+    mov ax, [ffv_n + B_Y]
+    add ax, [ffv_n + B_H]
+    mov [ffv_bot], ax
+    jmp short .two
+.newfirst:
+    mov di, ffv_w
+    call ffv_wnew
+    mov di, ffv_w + 8
+    call ffv_wold
+    mov ax, [ffv_n + B_Y]
+    mov [ffv_top], ax
+    mov ax, [ffv_o + B_Y]
+    add ax, [ffv_o + B_H]
+    mov [ffv_bot], ax
+.two:
+    mov byte [ffv_nw], 2
+    jmp short .done
+.alone:                         ; no old box: the new one alone
+    mov di, ffv_w
+    call ffv_wnew
+    mov ax, [ffv_n + B_Y]
+    mov [ffv_top], ax
+    add ax, [ffv_n + B_H]
+    mov [ffv_bot], ax
+    mov byte [ffv_nw], 1
+    jmp short .done
+.restore:                       ; no new box: the old one's pixels back
+    mov di, ffv_w
+    call ffv_wold
+    mov ax, [ffv_o + B_Y]
+    mov [ffv_top], ax
+    add ax, [ffv_o + B_H]
+    mov [ffv_bot], ax
+    mov byte [ffv_nw], 1
+.done:
+    mov dx, 3CEh                ; write mode 0 again
+    mov ax, 4005h
+    out dx, ax
+    mov dx, 3C4h
+    mov ax, 0F02h
+    out dx, ax
+    mov al, [ffv_new]           ; what was drawn is the next image's old box
+    mov [ffv_old], al
+    or al, al
+    jz .ret
+    push ds
+    pop es
+    mov si, ffv_n
+    mov di, ffv_o
+    mov cx, B_SIZE / 2
+    rep movsw
+    mov ax, [ffv_nfr]
+    mov [ffv_ofr], ax
+    mov al, [ffv_nsh]
+    mov [ffv_osh], al
+    mov ax, [ffv_sold]
+    xchg ax, [ffv_snew]
+    mov [ffv_sold], ax
+.ret:
+    xor al, al                  ; near the view's top: this box goes first
+    mov bx, [ffv_bot]
+    sub bx, [ffv_line]
+    jle .out
+    mov bx, [ffv_top]
+    sub bx, [ffv_line]
+    cmp bx, FFV_TOPG
+    jge .out
+    mov al, FFR_ROW0
+.out:
+..@ffv_t_comp1:
+    FF_VERB_OUT
+
+; ffv_wnew - the new box composed alone: the glass to its save area, that to
+; the compose buffer, the ball; and its copy back listed at DI
+ffv_wnew:
+    push di
+    mov ax, [ffv_n + B_Y]
+    call ffv_mul80
+    add ax, [ffv_n + B_A]
+    mov [di + 2], ax
+    mov si, ax
+    mov di, [ffv_snew]
+    mov bx, [ffv_n + B_W]
+    mov bp, [ffv_n + B_H]
+    call ffv_lcopy
+    mov si, [ffv_snew]
+    mov di, FFV_C
+    mov bx, [ffv_n + B_W]
+    mov bp, [ffv_n + B_H]
+    call ffv_lcopy
+    mov word [ffv_cpos], FFV_C
+    call ffv_planes
+    mov dx, 3CEh                ; (the planes left write mode 0)
+    mov ax, 4105h
+    out dx, ax
+    mov dx, 3C4h
+    mov ax, 0F02h
+    out dx, ax
+    pop di
+    mov word [di], FFV_C
+    mov ax, [ffv_n + B_W]
+    mov [di + 4], ax
+    mov ax, [ffv_n + B_H]
+    mov [di + 6], ax
+    ret
+
+; ffv_wold - the old box's restore, listed at DI: its save area to the glass
+ffv_wold:
+    mov ax, [ffv_sold]
+    mov [di], ax
+    mov ax, [ffv_o + B_Y]
+    call ffv_mul80
+    add ax, [ffv_o + B_A]
+    mov [di + 2], ax
+    mov ax, [ffv_o + B_W]
+    mov [di + 4], ax
+    mov ax, [ffv_o + B_H]
+    mov [di + 6], ax
+    ret
+
+; -----------------------------------------------------------------------------
+; ffv_lcopy - a rectangle inside VRAM through the latches (n_restore's rows):
+; SI = from, DI = to, BX = addresses a line, BP = lines; write mode 1 and all
+; four planes already set. Clobbers AX, CX, DX, SI, DI, BP, ES
+; -----------------------------------------------------------------------------
+ffv_lcopy:
+    push ds
+    mov ax, [ffv_vseg]
+    mov es, ax
+    mov ds, ax
+    mov dx, FFV_STRIDE
+    sub dx, bx
+.r:
+    mov cx, bx
+    rep movsb
+    add si, dx
+    add di, dx
+    dec bp
+    jnz .r
+    pop ds
+    ret
+
+; -----------------------------------------------------------------------------
+; ffv_planes - the ball's frame into VRAM at [ffv_cpos] (n_sprite.plane): for
+; each plane of the frame, one sequencer write and its runs. A frame shifted
+; s pixels puts its plane p on the card's plane (p + s) & 3, one address on
+; when p + s passes 3. Leaves write mode 0. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+%macro FFV_PLANE 0
+    pop ax                      ; the map mask for this plane...
+    out dx, ax
+    pop bp                      ; ...and where its address 0 is
+%%run:
+    mov di, [bx]
+    cmp di, -1
+    je %%end
+    add di, bp
+    mov cl, [bx + 2]
+    add bx, 3
+    rep movsb
+    jmp short %%run
+%%end:
+    inc bx
+    inc bx
+%endmacro
+ffv_planes:
+    ; STKBALANCE-OK: the loop at .pp pushes two words a plane, four planes,
+    ; and the four FFV_PLANE expansions pop exactly those; DS is pushed under
+    ; them and popped after. Balanced, but the count is a register's.
+    mov dx, 3CEh
+    mov ax, 4005h
+    out dx, ax
+    push ds
+    mov di, 3                   ; the four planes' masks and bases, pushed
+.pp:                            ; last plane first, while DS is still ours
+    mov ax, di
+    add al, [ffv_nsh]
+    mov dx, [ffv_cpos]
+    cmp al, 4
+    jb .nc
+    inc dx
+.nc:
+    push dx
+    and al, 3
+    mov cl, al
+    mov ah, 1
+    shl ah, cl
+    mov al, 2
+    push ax
+    dec di
+    jns .pp
+    mov bx, [ffv_frun]
+    mov si, [ffv_fdat]
+    mov es, [ffv_vseg]
+    mov ds, [ffv_bseg]          ; DS = the ball's frames from here
+    mov dx, 3C4h
+    xor ch, ch
+    FFV_PLANE
+    FFV_PLANE
+    FFV_PLANE
+    FFV_PLANE
+    pop ds
+    ret
+
+; -----------------------------------------------------------------------------
+; FFV_BALLW - the listed copies, onto the glass (FLIPPER-SPEC 5.5)
+; -----------------------------------------------------------------------------
+ffv_v_ballw:
+    FF_VERB_IN
+    cld
+..@ffv_t_boxw0:
+    mov cl, [ffv_nw]
+    xor ch, ch
+    jcxz .out
+    mov dx, 3CEh
+    mov ax, 4105h
+    out dx, ax
+    mov dx, 3C4h
+    mov ax, 0F02h
+    out dx, ax
+    mov si, ffv_w
+.l:
+    push cx
+    push si
+    mov di, [si + 2]
+    mov bx, [si + 4]
+    mov bp, [si + 6]
+    mov si, [si]
+    call ffv_lcopy
+    pop si
+    pop cx
+    add si, 8
+    loop .l
+    mov dx, 3CEh
+    mov ax, 4005h
+    out dx, ax
+    mov byte [ffv_nw], 0
+.out:
+..@ffv_t_boxw1:
+    FF_VERB_OUT
+
+; =============================================================================
+; THE PALETTE (FLIPPER-SPEC 4). A cycle's record is 6 bytes: base, length,
+; turn, period, the frame of its period it steps on, and (ours) where it is
+; =============================================================================
+; ffv_cycinit - each cycle's colours TWICE over, back to back, so a rotation
+; is a run of consecutive bytes from 3 x its position (fp_cycinit); and for
+; each of the 6 frames of the longest period, which cycles fall due
+ffv_cycinit:
+    push ds
+    pop es
+    mov di, ffv_duetab
+    xor ax, ax
+    mov cx, 3
+    rep stosw
+    mov bx, ffv_cyc
+    mov di, ffv_dbl
+    mov bp, ffv_run
+    mov cx, [ffv_ncyc]
+    mov dh, 1                   ; DH = this cycle's bit
+    jcxz .r
+.c:
+    push cx
+    mov [ds:bp], di             ; this cycle's doubled run
+    mov byte [bx + 5], 0
+    mov ah, 2
+.twice:
+    mov al, [bx]                ; base index
+    push ax
+    xor ah, ah
+    mov si, ax
+    shl si, 1
+    add si, ax
+    add si, ffv_pal
+    mov al, [bx + 1]            ; length
+    mov cx, ax
+    shl cx, 1
+    add cx, ax
+    rep movsb
+    pop ax
+    dec ah
+    jnz .twice
+    mov al, [bx + 4]            ; due on frames phase, phase + period, ...
+    xor ah, ah
+    mov si, ax
+.due:
+    cmp si, 6
+    jae .dn
+    or [ffv_duetab + si], dh
+    mov al, [bx + 3]
+    or al, al
+    jz .dn
+    xor ah, ah
+    add si, ax
+    jmp short .due
+.dn:
+    add bx, 6
+    inc bp
+    inc bp
+    shl dh, 1
+    pop cx
+    loop .c
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; FFV_PAL - AL = the field, AH = 1 to hold. Field 0 is the frame's tick: the
+; cycles that fall due are marked. Then, unless held, due cycles are stepped
+; while their colours fit a blanking window; the rest wait for the next
+; -----------------------------------------------------------------------------
+ffv_v_pal:
+    FF_VERB_IN
+    cld
+..@ffv_t_pal0:
+    or al, al
+    jnz .nt
+    mov bl, [ffv_pf]
+    xor bh, bh
+    mov dl, [ffv_duetab + bx]
+    or [ffv_due], dl
+    inc bl
+    cmp bl, 6
+    jb .pf
+    xor bl, bl
+.pf:
+    mov [ffv_pf], bl
+.nt:
+    or ah, ah
+    jnz .out
+    mov dl, [ffv_due]
+    or dl, dl
+    jz .out
+    mov byte [ffv_bud], FFV_PALWIN
+    mov bx, ffv_cyc
+    mov bp, ffv_run
+    mov dh, 1
+    mov cx, [ffv_ncyc]
+.c:
+    test dl, dh
+    jz .nx
+    mov al, [bx + 1]
+    cmp al, [ffv_bud]
+    ja .nx
+    sub [ffv_bud], al
+    not dh
+    and [ffv_due], dh
+    not dh
+    push cx
+    push dx
+    call ffv_step
+    pop dx
+    pop cx
+.nx:
+    add bx, 6
+    inc bp
+    inc bp
+    shl dh, 1
+    loop .c
+.out:
+..@ffv_t_pal1:
+    FF_VERB_OUT
+
+; ffv_step - one step of the cycle at BX, its doubled run at [BP]: the
+; position moved by the turn, the DAC index, then the colours by an unrolled
+; LODSB / OUT run entered CX pairs from its end (fp_cycle: 114 clk a colour).
+; Clobbers AX, CX, DX, SI
+ffv_step:
+    mov al, [bx + 5]
+    add al, [bx + 2]            ; +1 winds down the indices, FFh up
+    jns .p1
+    add al, [bx + 1]
+.p1:
+    cmp al, [bx + 1]
+    jb .p2
+    sub al, [bx + 1]
+.p2:
+    mov [bx + 5], al
+    xor ah, ah
+    mov si, ax
+    shl si, 1
+    add si, ax
+    add si, [ds:bp]             ; SI = the run, from this position
+    mov dx, 3C8h
+    mov al, [bx]
+    out dx, al                  ; the first index; the DAC counts on
+    inc dx
+    mov al, [bx + 1]
+    xor ah, ah
+    mov cx, ax
+    shl cx, 1
+    add cx, ax                  ; CX = the bytes
+    cmp cx, 48
+    jbe .n
+    mov cx, 48
+.n:
+    mov ax, 48
+    sub ax, cx
+    shl ax, 1                   ; (a pair is two bytes of code)
+    add ax, ffv_unrolled
+    jmp ax                      ; STKBALANCE-OK: a jump into straight code
+ffv_unrolled:
+%rep 48
+    lodsb
+    out dx, al
+%endrep
+    ret
+
+; --- data -----------------------------------------------------------------------
+ffv_vt200:  db 0x06, 0xBF, 0x07, 0x1F, 0x10, 0x9C, 0x12, 0x8F
+            db 0x15, 0x96, 0x16, 0xB9, 0x11, 0x8E, 0, 0
+    align 2, db 0
+; what the host reads back (tests/flipper/ffe1.py)
+ffv_line:   dw 0                ; the top line asked for
+ffv_cur:    dw 0FFFFh           ; ...and showing
+ffv_o:      times B_SIZE db 0   ; the box on the glass
+ffv_vseg:   dw 0
+ffv_bseg:   dw 0
+ffv_n:      times B_SIZE db 0
+ffv_u:      times B_SIZE db 0
+ffv_w:      times 16 db 0       ; the copies FFV_BALLW makes: from, to, w, h
+ffv_sold:   dw FFV_S0
+ffv_snew:   dw FFV_S1
+ffv_ax:     dw 0
+ffv_dy:     dw 0
+ffv_nfr:    dw 0
+ffv_ofr:    dw 0
+ffv_frun:   dw 0
+ffv_fdat:   dw 0
+ffv_cpos:   dw 0
+ffv_top:    dw 0
+ffv_bot:    dw 0
+ffv_ncyc:   dw 0
+ffv_run:    times 2 * FFV_MAXCYC db 0
+ffv_duetab: times 6 db 0
+ffv_cyc:    times 6 * FFV_MAXCYC db 0
+ffv_old:    db 0
+ffv_new:    db 0
+ffv_nsh:    db 0
+ffv_osh:    db 0
+ffv_nw:     db 0
+ffv_due:    db 0
+ffv_pf:     db 0
+ffv_bud:    db 0
+    align 2, db 0
+ffv_pal:    times 768 db 0
+ffv_dbl:    times 6 * 64 db 0   ; the cycles' doubled runs (64 colours)
+ffv_end:

@@ -412,3 +412,28 @@ the page in a headless browser. **Not tested:** a person playing it.
   are still under the target.
 - **The owner's tap pass is real in the model, and narrow in one direction:**
   when to tap has plenty of latitude, how long to tap has almost none.
+
+### The engine's first milestone
+
+**Measured this day on MartyPC** (CGA and Hercules faithfully, VGA as a
+floor): `tests/flipper/ffe1.py`, 378 frames a run, and 1,912 finished frames
+checked against the picture with no wrong pixel. **Not run:** kern_mega, EGA,
+86Box, real hardware.
+
+![The game package on the emulated XT's VGA](floppy-flipper/probe/ffe1-vga.png)
+
+- **Floppy Flipper is a package now:** a spine, an engine part, one video
+  part per card behind one verb table, load-time code that is dropped, and
+  Event Horizon as a table file beside it. `docs/FLIPPER-SPEC.md` is its
+  contract. It scrolls the table under the camera and draws the ball along a
+  scripted path on all three cards.
+- **The ports kept their ancestors' figures or beat them.** That was the
+  point of the reuse rule, and this is the first evidence that it pays.
+- **The dear parts are the ones written new:** the VGA's off-glass compose
+  and the ball's pole arithmetic.
+- **Whether the ball can be drawn every refresh has its first real numbers:**
+  on the worst frame it leaves 56k clocks on VGA (a floor), 68k on CGA and
+  31k on Hercules, before physics, the wheel, the display or sound exist.
+- **Several things the paper stage had wrong came out in the building:** the
+  VGA's retrace bit is too brief for Bonanza's sampled wait; the fast tick is
+  not needed; a package may hold only eight claims.
