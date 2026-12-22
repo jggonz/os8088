@@ -41,6 +41,7 @@ means copying from that branch, and every Bonanza reference below is to it.
 | ball | a recognisable pattern (a globe of Earth is the example), not repeating dots. Prototype the candidates and price them before choosing |
 | LED display | 64x32 dots, two per table, part of the table so it scrolls with it; a very small number of video clips per table. The two are never on screen together - the game cannot afford to draw both - and each is set into the table's art |
 | browser build | a browser-playable build, kept working through development, and a candidate for the website later |
+| table rules | a compiled script, run by the guest, the host model and the browser build |
 | the tables | Event Horizon, then retro computing (certain), deep sea, carnival, and clockwork if its gears can be animated well (16.2 says they can) |
 | multiball | not expected. Locked balls and balls in reserve are shown, and are not live balls |
 | tables | about five, more or fewer by size, each a sidecar file; loads and disk swaps happen between games, so one disk is not a requirement |
@@ -198,6 +199,9 @@ smoothness is *"consistent timing and amount of pixels"*, not few pixels.
   nearest fixed speed rather than the ball's exact speed.
 - The flipper zone is sticky: while the ball is in the bottom third and
   slow, the camera rests there.
+- **When the ball is held** (a capture, a lock, a scoop, the video mode), the
+  camera may leave it and frame a display for the scene, and be back before
+  the ball is released.
 - Because a move is a constant amount per frame, the ball's on-screen motion
   stays even while the camera moves.
 
@@ -514,6 +518,12 @@ Multiball is not planned. Locked and reserve balls are static sprites.
   designer's, under two aims: each rest framing of the camera shows one whole
   display where the art allows, and the gap between them is as close to one
   view height as the art allows, so that part of one is usually in view.
+- **A display is a band nearly as wide as the playfield:** 256 pixels of
+  about 284 between the walls. Lanes down the sides cannot pass beside one, so
+  on the floor they would have to cross it. Above the top arch and below the
+  flippers are where a band that wide sits without a lane or a ball crossing
+  it; Event Horizon's brief proposes those two, and pays for the middle of the
+  table having neither with the held-ball camera rule (section 5.2).
 - **It is part of the table**, so scrolling it is free. A ball crossing it
   uses the same path as a ball crossing a lamp.
 - **One logical stream for every card:** frames are 2 bits a dot, decoded into
@@ -610,8 +620,8 @@ table loads, and stated in the contract.
 - A machine reads only its own card's kit. Chunks are laid out so a load is
   few, contiguous reads (an `int 13h` call is about 400 ms on the XT whatever
   it moves).
-- **Rules are a compiled script, not 8086 code** (a recommendation the browser
-  build forces; question 1 in section 20). A table's rules are events and
+- **Rules are a compiled script, not 8086 code** (the owner's decision,
+  2026-12-22; the browser build is the reason). A table's rules are events and
   actions: a switch closes, a timer ends, a mode starts; score, light a lamp,
   start a scene, drop a target, change a state. One rules source is compiled
   once and interpreted by three runtimes: the guest, the host model and the
@@ -817,6 +827,9 @@ Settle here what a prototype would otherwise settle by accident.
 
 - [ ] A1. Event Horizon design brief: shot map, rules and modes, prop list with
   positions, camera framings, lamp and cycle list, display scene list.
+  A first draft is in
+  [FLOPPY-FLIPPER-EVENT-HORIZON.md](FLOPPY-FLIPPER-EVENT-HORIZON.md); ticked
+  when the owner accepts it.
 - [ ] A2. Concept art for Event Horizon: master painting (prompt kept), a lit
   render, and mock-ups of the three reductions at real resolution, including
   the ball and the display at each candidate dot height.
@@ -871,17 +884,16 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
 
 ## 20. Open questions
 
-1. **Rules as a script.** Keeping a browser build alive argues for table rules
-   as a compiled script run by three interpreters, with native hooks as a
-   counted exception (section 14). Agreed, or should rules stay 8086 code and
-   the browser build carry its own copy of each table's rules?
-2. **Clockwork** is in on the strength of 16.2's gear answer, unless the owner
+1. **Clockwork** is in on the strength of 16.2's gear answer, unless the owner
    reads it otherwise.
-3. **Working titles:** Boot Sector, Fathom, Midway, Mainspring.
+2. **Working titles:** Boot Sector, Fathom, Midway, Mainspring.
+3. **Event Horizon's display placement and locks**, put in its design brief
+   ([FLOPPY-FLIPPER-EVENT-HORIZON.md](FLOPPY-FLIPPER-EVENT-HORIZON.md)).
 
 Answered on 2026-12-22 and folded in above: EGA gets an arm; Hercules is a
 centred 640-pixel field; the two displays are never on screen together; a
-browser build is kept through development.
+browser build is kept through development; table rules are a compiled
+script.
 
 ## 21. Sources
 

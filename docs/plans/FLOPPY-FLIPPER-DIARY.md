@@ -114,3 +114,22 @@ both cards; it has not been run. It is planned as an option behind a probe.
 
 Pitches for Boot Sector, Fathom, Midway and Mainspring (working titles), in
 the plan's section 16.2.
+
+### Later the same day: the rules script, and Event Horizon's first brief
+
+- **The owner chose the rules script.** Table rules are a compiled script run
+  by the guest, the host model and the browser build.
+- **Event Horizon has a first design brief**
+  ([FLOPPY-FLIPPER-EVENT-HORIZON.md](FLOPPY-FLIPPER-EVENT-HORIZON.md)) and a
+  layout diagram drawn by a script from the brief's positions. It is a draft
+  for argument: nothing in it has been played.
+- **Laying the table out found a fact the plan had missed.** A 64-dot display
+  at 4 pixels a dot is 256 pixels wide, and the playfield is about 284 between
+  its walls. A display on the floor cannot fit between the orbit lanes. The
+  brief therefore proposes the backboard and the apron, where no lane or ball
+  crosses a display, and adds a camera rule to pay for it: when the ball is
+  held, the camera may frame a display for the scene.
+- **A first palette count came out at 144 of the 160 colours** (44 lamps at
+  two colours each, six cycles). It is a count on paper, before any art.
+- **No multiball forces a design answer for locks.** The brief proposes that
+  three locked balls are released one at a time in the final mode.
