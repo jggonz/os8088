@@ -36,6 +36,142 @@ MPU_DSR     equ 0x80                ; status bit 7: 1 = nothing to read
 %macro MPU_ONCE 0
 mpu_bases:  dw 0x330, 0x300           ; (attach-only, with the probe)
 mpu_one:    dw 0                    ; ...or the ONE the Ports view pinned
+
+; -----------------------------------------------------------------------------
+; mpu_find - mpu_probe, and where it finds none an Avance ALS100+'s own MPU-401
+; switched on and probed (SPEC.md 34.13.4). out: CF = mpu_probe's. AX, BX,
+; CX, DX, SI clobbered
+;
+; That card's MPU is a Plug and Play device of its own, and a machine whose
+; BIOS configured only the Sound Blaster half leaves it off. The card also has
+; it in the mixer, where Avance's own A3INIT.EXE sets it: CAh bit 0 enables,
+; CCh/CDh the base, high then low, CEh the IRQ. No bus-wide PnP sequence is
+; sent, which would take every other card's configuration through a reset.
+;
+; Every gate comes before a write: a CT1745-class mixer that mix_probe
+; verified, DFh's high nibble 2 (A3INIT's test), a port pin that is not Off,
+; and a base where NOTHING answers - 330h is also an Adaptec's. A register
+; that does not read back means another chip, and all are put back.
+; -----------------------------------------------------------------------------
+ALS_ID      equ 0xDF                ; mixer: the chip, in the high nibble
+ALS_MPUEN   equ 0xCA                ; bit 0: the MPU-401 answers
+ALS_MPUHI   equ 0xCC                ; its base...
+ALS_MPULO   equ 0xCD
+ALS_MPUIRQ  equ 0xCE                ; its IRQ, 0 = none: this driver polls
+mpu_find:
+    call mpu_probe
+    jnc .ret
+    cmp byte [mix_kind], 3
+    jne .none
+    mov ah, ALS_ID
+    call mix_rd
+    and al, 0xF0
+    cmp al, 0x20
+    jne .none
+    call os88_pin
+    cmp al, DRVPIN_OFF
+    je .none                        ; Off: the user said no MPU at all
+    mov ah, ALS_MPUEN
+    call mix_rd
+    mov cl, al                      ; CL = the enable as it was
+    mov ah, ALS_MPUHI
+    call mix_rd
+    mov bh, al
+    mov ah, ALS_MPULO
+    call mix_rd
+    mov bl, al                      ; BX = the base as it was
+    call os88_pin
+    or al, al
+    jnz .pick                       ; pinned: that port or none
+    test cl, 1
+    jz .pick
+    lea dx, [bx-0x100]              ; ON ALREADY, at a base the search does
+    cmp dx, 0x2F0                   ; not try: PnP may give it any from 100h
+    ja .pick                        ; to 3F0h
+    test bl, 0x0F
+    jnz .pick
+    mov [mpu_one], bx
+    mov si, mpu_one
+    jmp short .ask
+.pick:
+    mov si, mpu_bases               ; Auto: 330h, then 300h
+    mov ch, 2
+    or al, al
+    jz .try
+    mov si, mpu_one                 ; (mpu_probe left the pinned port there)
+    mov ch, 1
+.try:
+    mov dx, [si]
+.free:
+    in al, dx                       ; eight ports, all floating
+    inc al
+    jnz .used
+    inc dx
+    test dl, 7
+    jnz .free
+    mov dx, [si]
+    call .put                       ; the base, then the enable
+    jne .undo
+    mov ax, ALS_MPUIRQ << 8         ; no IRQ
+    call .wv
+.ask:
+    mov cx, 1
+    jmp mpu_ask                     ; (its RET is ours)
+.used:
+    inc si
+    inc si
+    dec ch
+    jnz .try
+.none:
+    stc                             ; (snd_upnm reads CF)
+.ret:
+    ret
+.undo:                              ; not that chip: as it was
+    mov dx, bx
+    mov ah, ALS_MPUHI
+    mov al, dh
+    call .wv
+    mov ah, ALS_MPULO
+    mov al, dl
+    call .wv
+    mov ah, ALS_MPUEN
+    mov al, cl
+    call .wv
+    jmp short .none
+.put:                               ; DX = the base. ZF = 1: all read back
+    mov ah, ALS_MPUHI
+    mov al, dh
+    call .wv
+    jne .pr
+    mov ah, ALS_MPULO
+    mov al, dl
+    call .wv
+    jne .pr
+    mov ax, (ALS_MPUEN << 8) | 1
+    call .wv
+.pr:
+    ret
+.wv:                                ; AH <- AL, read back. ZF = 1 it took
+    push cx
+    mov ch, al
+    pushf
+    cli
+    call mix_wr
+    call mix_rd
+    popf
+    cmp al, ch
+    pop cx
+    ret
+
+; mpu_ask - mpu_probe's search over the CX bases at SI, with the frame its exit
+; pops. CF as mpu_probe's
+mpu_ask:
+    push ax
+    push cx
+    push dx
+    push si
+    jmp short mpu_probe.base
+
 ; -----------------------------------------------------------------------------
 ; mpu_probe - is an MPU-401 at 330h or 300h? If so it is put in UART mode and
 ; [mpu_base] says where. out: CF=0 found; CF=1 none, and no port was written

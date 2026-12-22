@@ -4729,3 +4729,23 @@ was.)
 **Not shown to be note 75's cause**: note 75's freezes (the 5150, the I key
 after a pick-up) stop the frame loop the same way, but nothing there is
 known to put a liveried ship and a prop in one packet.
+
+## 77. Avance Logic ALS100+ (AS004, "ASOUND 3D-PnP"): MIDIRack offers OPL2, and no MPU-401 (OPEN - fix landed, SPEC.md 34.12 and 34.13.4; awaiting the owner's run of it)
+
+**Reported 2026-12-22.** Sound works and Mixer has Bass and Treble, so the DSP
+answers 4.x and the CT1745-class mixer verified. The FM chip is taken for an
+OPL2 and no MPU-401 is found.
+
+**The OPL2 answer is our probe's error, on any genuine OPL3.** It programmed a
+timer through the second bank without setting NEW, and out of NEW mode a YMF262
+masks the bank bit. 86Box's SB16 showed the same answer.
+
+**The MPU-401 is most likely switched off.** On this card it is a separate Plug
+and Play device. Avance's setup program enables it through mixer CAh and
+CCh-CEh, and SOUND.DRV now does the same when its own search finds nothing.
+
+**What is not known**, since only the card can say: what this board's FM
+answers in status bits 1-2, whether DFh reads 2xh on it (Avance's program
+requires it), and what the machine's firmware had set. If the MPU-401 is still
+missing, read mixer DFh, CAh, CCh, CDh and CEh first; if the FM is still an
+OPL2, read port 388h.

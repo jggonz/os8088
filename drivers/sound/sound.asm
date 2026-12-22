@@ -1509,7 +1509,9 @@ snd_attach:
                                 ; DSP tier attach?", since nothing else can
                                 ; put that string on the page.
 .nosb:
-    call mpu_probe              ; THE THIRD REASON TO ATTACH (SPEC.md 34.13):
+    push si
+    call mpu_find               ; (an ALS100+'s switched on: 34.13.4)
+    pop si                      ; THE THIRD REASON TO ATTACH (SPEC.md 34.13):
     mov ax, snd_s_mpu           ; an MPU-401 alone is worth loading for - a
     call snd_upnm               ; module on the connector is a whole synth
                                 ; the package reaches through DSV_PKGCALL
@@ -1627,7 +1629,8 @@ opl_probe:
 ;      opl_probe, the one caller, banks (driver size pass 1)
 ;
 ; TWO TESTS, and an OPL3 must pass both. The first is the one every period
-; driver used: an OPL2 reads 1s in status bits 1-2 and an OPL3 0s. It is not
+; driver used: an OPL2 reads 1s in BOTH status bits 1-2 (one alone is no
+; OPL2's answer, and Linux takes it for an OPL3 too). It is not
 ; enough here, because an EMULATED OPL2 may read 0s there too (one that
 ; returns only the flag bits), and a player that then believed in a second
 ; bank would send half its voices nowhere. So the second asks the bank
@@ -1635,13 +1638,21 @@ opl_probe:
 ; unused, and the 4-op select, which is zeroed again below - and the timer
 ; never runs; on an OPL2 whose decode ALIASES 38Ah onto 388h it is 02h/04h,
 ; and it does.
+;
+; NEW (105h) IS SET FIRST. Out of NEW mode a YMF262 masks the bank bit of
+; every register but 105h, so there 38Ah IS bank 0, the timer ran and every
+; genuine OPL3 was called an OPL2 (an ALS100+, 86Box's SB16). An aliasing
+; OPL2 has no register 05h and ignores the write.
 ; -----------------------------------------------------------------------------
 opl_kind_probe:
     mov byte [opl_kind], SND_OPL2
     mov dx, 0x388
     in al, dx
-    test al, 0x06
-    jnz .out                    ; 1s in bits 1-2: an OPL2
+    and al, 0x06
+    cmp al, 0x06
+    je .out                     ; 1s in bits 1-2: an OPL2
+    mov ax, 0x0501              ; NEW, or the second bank is the first
+    call opl_wr1
     mov ax, 0x02FF              ; timer 1 through the SECOND bank's ports
     call opl_wr1
     mov ax, 0x0421
@@ -1655,6 +1666,8 @@ opl_kind_probe:
     mov ax, 0x0400              ; 104h <- 0 (or 04h on an alias: unmasked
     call opl_wr1                ; and stopped, then masked and reset below)
     mov ax, 0x0200
+    call opl_wr1
+    mov ax, 0x0500              ; OPL2 mode again, until a claim asks
     call opl_wr1
     call opl_tmrst
     and bl, 0xE0
@@ -1686,9 +1699,10 @@ opl_init:
     call opl_wr
     cmp byte [opl_kind], SND_OPL3
     jne .one
-    mov ax, 0x2000              ; an OPL3's SECOND bank too: a warm restart
-.zero1:                         ; inherits whatever the last program left
-                                ; there, and a player's claim reads it as
+    mov ax, 0x0501              ; an OPL3's SECOND bank too - in NEW mode,
+    call opl_wr1                ; or these land in bank 0: a warm restart
+    mov ax, 0x2000              ; inherits whatever the last program left
+.zero1:                         ; there, and a player's claim reads it as
     call opl_wr1                ; silence until it writes it (SPEC.md 34.12)
     inc ah
     cmp ah, 0xF6
@@ -1703,7 +1717,7 @@ opl_init:
 
     SBL_ONCE                    ; sb.inc: the reset scan and the IRQ
                                 ; discovery, through sbl_find (SPEC.md 34.5)
-    MPU_ONCE                    ; mpu.inc: mpu_probe and its three helpers
+    MPU_ONCE                    ; mpu.inc: mpu_find, mpu_probe, helpers
     OS88_PIN                    ; ...and os88_pin, whose one caller is
                                 ; mpu_probe (SPEC.md 51.9.2)
     CVX_ONCE                    ; covox.inc: cvx_probe, falling into snd_upnm
