@@ -15,14 +15,26 @@ module.exports = function (DATA, sandbox, lineOf) {
   function ok(test, what) { if (!test) bad(what); return !!test; }
   if (!AT || !HP || !DATA.attract || !DATA.help) { console.log("attract and help: NOT IN THE PAGE"); return 1; }
 
-  function robot(g, hold) {                              // web_check.js's: plunge, and flip at what comes down
+  /* web_check.js's robot: plunge, and flip at what comes down. THIS ROBOT NEED NEVER LOSE A BALL: the
+   * model is exact and the robot is a rule, so "the robot's game" is one fixed game, and how long it
+   * lasts is whatever that one game happens to be - with the plunger's notches it kept its first ball
+   * for 30 minutes and its third for more than seven hours (no ball save in it and no fault: it flips
+   * at everything that comes down, for ever). So a game that has to END is played by a robot that
+   * TIRES: with `tired` it goes on plunging and leaves the flippers alone, and every ball then drains -
+   * twice at most, the ball save being one a ball (checks.py (o)). */
+  function robot(g, hold, tired) {
     var s = g.sim, keys = 0, ln = lineOf(s.y), x = s.x >> 8;
-    if (s.reg === s.R.PLUNGER && s.gate && s.state === FF.ST_PLAY) { hold.n += 1; if (hold.n > 10 && hold.n < 40) keys |= 4; }
-    else hold.n = 0;
+    if (s.reg === s.R.PLUNGER && s.gate && s.state === FF.ST_PLAY) {
+      if (hold.n === 0) hold.serves = (hold.serves || 0) + 1;
+      hold.n += 1;                                       // (with hold.vary each serve is another pull, through every notch)
+      if (hold.n > 10 && hold.n < (hold.vary ? 13 + (hold.serves * 7) % 40 : 40)) keys |= 4;
+    } else hold.n = 0;
+    if (tired) return keys;
     if (s.state === FF.ST_PLAY && ln > 520 && ln < 566 && s.vy > 0) keys |= x < 150 ? 1 : 2;
     if (s.state === FF.ST_PLAY && ln > 345 && ln < 392 && x > 236 && x < 262 && s.vy > 0) keys |= 2;
     return keys;
   }
+  var TIRES = 2100;                                      // frames of play before the robot leaves the flippers: a minute
   /* everything a game IS: the model's own numbers and small arrays (its tables are not state),
    * and what the page keeps beside it. The picture's own clock (idle), help and attract are not
    * in it: they are what is being switched. */
@@ -150,9 +162,12 @@ module.exports = function (DATA, sandbox, lineOf) {
     ok(lineOf(DATA.table.plunger.rest_y) >= g.cam + 50 && lineOf(DATA.table.plunger.rest_y) <= g.cam + 150 || g.cam === bottom, "the game began with the plunger outside the camera's zone");
     ok(s.t === 0 && s.score === 0 && s.ball === 1, "the game that began is not a new one");
     ok(AT.key(g, "Space", true) === false, "the starting key is still swallowed after it came up and the game began");
+    var flips = 0, kk;
     for (f = 0; f < 60000 && entered < 0; f++) {
       cam0 = g.cam;
-      g.advance(robot(g, hold));
+      kk = robot(g, hold, f >= TIRES);
+      if (kk & 3) flips += 1;
+      g.advance(kk);
       if (f < 60) { maxStep = Math.max(maxStep, Math.abs(g.cam - cam0)); for (i = 0; i < s.ev.length; i++) if ((s.ev[i] >> 8) === FF.EV.SERVE) served = 1; }
       if (f === 59) {
         ok(served || s.ball === 1, "no ball was served after the start");
@@ -162,6 +177,8 @@ module.exports = function (DATA, sandbox, lineOf) {
       if (g.attract) entered = f;
     }
     ok(over > 0, "the robot's game did not end");
+    ok(flips > 20 && over > TIRES, "the robot's game was over before it had played (" + flips + " frames with a flipper key, over at frame " + over + ")");
+    ok(over < TIRES + 6 * 60 * UI.FPS, "with nobody at the flippers the game went on " + ((over - TIRES) / UI.FPS).toFixed(0) + " s");
     ok(entered > 0, "the page did not go back to attract after the game");
     ok(entered - over >= D.over - 1 && entered - over <= D.over + 110, "attract began " + (entered - over) + " frames after GAME OVER, not about " + D.over);
     ok(g.best === score && score > 0, "the best score kept is " + g.best + ", the game's was " + score);
@@ -190,7 +207,8 @@ module.exports = function (DATA, sandbox, lineOf) {
       ok(AT.key(q, "Enter", true) === true && q.sim.state !== FF.ST_OVER && q.sim.t === 0 && !q.attract, "Enter at GAME OVER did not start a game");
     }());
     console.log("attract to a game and back: asked for with the view at line " + from + " of its pan: the view went to the plunger in " + leave +
-      " images, at most " + maxStep + " lines an image, and the game began there with no cut; the robot's game ended at frame " + over + " with " + score + "; attract began " + (entered - over) +
+      " images, at most " + maxStep + " lines an image, and the game began there with no cut; the robot played " + TIRES + " frames (" + flips + " of them with a flipper key down) and then left the flippers alone: the game ended at frame " + over +
+      " (" + ((over - TIRES) / UI.FPS).toFixed(0) + " s later) with " + score + "; attract began " + (entered - over) +
       " frames after GAME OVER (" + ((entered - over) / UI.FPS).toFixed(1) + " s) and kept " + g.best + " as the best score; Enter started the next");
   }());
 
@@ -243,7 +261,7 @@ module.exports = function (DATA, sandbox, lineOf) {
 
   // ---- help in the middle of a game: opened, paged both ways, shut, and the game is what it was
   (function () {
-    var A = new UI.Game(DATA), B = new UI.Game(DATA), ha = {n: 0}, hb = {n: 0}, f, before, after, i, n = help.pages.length;
+    var A = new UI.Game(DATA), B = new UI.Game(DATA), ha = {n: 0, vary: 1}, hb = {n: 0, vary: 1}, f, before, after, i, n = help.pages.length, games = 1;
     var opened = 0, order = [], pics = {}, sig, same = 0, at = -1, flying = 0, moods = 0;
     function sign(g) {                                   // what a rendered page is: a sum over the picture's indices
       var v = 0, j;
@@ -288,6 +306,9 @@ module.exports = function (DATA, sandbox, lineOf) {
       }
       A.advance(robot(A, ha));
       B.advance(robot(B, hb));
+      // a game that ends before help has been opened three times is followed by another (and the
+      // robot's pulls go on changing, so it is another game): how long one robot's game lasts is chance
+      if (A.sim.state === FF.ST_OVER && B.sim.state === FF.ST_OVER && opened < 3) { A.restart(); B.restart(); games += 1; }
       if (f % 50 === 0 || f - at < 40) { if (snap(A) !== snap(B)) { bad("frame " + f + ": the game that was helped and its twin have parted"); break; } }
       if (opened === 3 && f > at + 3000) break;
     }
@@ -295,7 +316,7 @@ module.exports = function (DATA, sandbox, lineOf) {
     ok(same === 0, same + " pairs of help pages are drawn the same");
     console.log("help in a game: opened " + opened + " times (a ball in flight, a ball held under a clip, and later in play), each time paged forward through all " + n +
       " and round to the first, back four, with flipper keys and arrows; other keys taken and ignored; shut with Esc and with H. The model, the camera, " +
-      "the clip, the message and every prop's clock were byte for byte what they were, and " + (f + 1) + " frames on the game and a twin that never opened help are still the same game");
+      "the clip, the message and every prop's clock were byte for byte what they were, and " + (f + 1) + " frames on (" + games + " games) the game and a twin that never opened help are still the same game");
   }());
 
   // ---- help from attract: attract waits, and goes on

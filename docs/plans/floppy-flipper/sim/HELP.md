@@ -20,7 +20,7 @@ show is what the bytes say.
 | | page | picture (world pixels x lines) | letters |
 |---|---|---|---|
 | 1 | The keys | the flippers and the plunger, 320 x 64 | 188 |
-| 2 | The plunge and the skill shot | the top lanes, 320 x 48 | 371 |
+| 2 | The plunge and the skill shot | the top lanes, 320 x 40; the plunger and its brass marks, 48 x 56 | 391 |
 | 3 | The ramp | its mouth, its track and the upper flipper, 144 x 168 | 259 |
 | 4 | The black hole | the hole, the jackpot lamp, the locks, 144 x 160 | 240 |
 | 5 | The five modes | the mode lamps, 320 x 40 | 384 |
@@ -30,10 +30,12 @@ show is what the bytes say.
 | 9 | Round the flippers | slingshots, lanes, kickback, 320 x 104 | 208 |
 | 10 | Bonus, tilt and aiming | the lower display and the ladder, 144 x 72 | 400 |
 
-**4,362 bytes** as the engine holds it (3,687 of them words); **3,173 bytes
+**4,440 bytes** as the engine holds it (3,708 of them words); **3,256 bytes
 packed** by `tools/os88lz.py` as `tools/fftable.py` packs a stored chunk -
-four 1 KB clusters at most, of the 37 the 360KB disk has free. 11 pictures,
-9 boxes, 21 tags, 67 runs of text. A page is 315 to 580 bytes.
+four 1 KB clusters at most, of the 37 the 360KB disk has free. 12 pictures,
+9 boxes, 22 tags, 78 runs of text. A page is 315 to 589 bytes. (Page 2 was
+rewritten for the plunger's notches and the one ball save a ball, and page
+3's box is the ramp's whole sill, post to post: 4,362 and 3,173 before.)
 
 The words are `RULES.md`'s - with no word that names a colour, because the
 ramp is violet and the jackpot lamp pink on one card of three - and the keys
@@ -243,7 +245,7 @@ right-aligned in two columns, a slash, the count left-aligned in two.
 4. **The lamps a page lists** on CGA and Hercules (above): the wheel's walk
    against a fixed list, twice a page turn at worst. The one part that may
    be dropped.
-5. **Where the chunk lives.** 4,362 bytes in memory while help is open: kept
+5. **Where the chunk lives.** 4,440 bytes in memory while help is open: kept
    from launch, or read when H is pressed (one read, about 400 ms on the
    XT, and the game's disk must still be in the drive).
 6. **The keys**: H, Esc and both arrows on their press; H's old meaning
@@ -253,7 +255,7 @@ right-aligned in two columns, a slash, the count left-aligned in two.
 
 `node sim/web_check.js` (the lines that begin `help`): every picture is on
 the table and on the 8-pixel grid, every box and tag inside its picture, and
-none of the 2,851 letters lies on a picture, on another letter or off the
+none of the 2,871 letters lies on a picture, on another letter or off the
 grid; help opened three times in a robot's game - with a ball in flight, with
 a ball held under a clip, and later in play - paged forward through all ten
 and round to the first, back four, with flipper keys and arrows, shut with

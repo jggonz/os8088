@@ -69,7 +69,7 @@ Nothing there has a colour of its own: each takes the indices of a cycle that is
 | 116 | 117 | HORIZON 5 (Z) | HORIZON drop targets | 72 | up |
 | 118 | 119 | HORIZON 6 (O) | HORIZON drop targets | 72 | up |
 | 120 | 121 | HORIZON 7 (N) | HORIZON drop targets | 72 | up |
-| 122 | 123 | stand-up 1 | stand-up lamps | 45 | lit |
+| 122 | 123 | stand-up 1 | stand-up lamps | 44 | lit |
 | 124 | 125 | stand-up 2 | stand-up lamps | 50 | off |
 | 126 | 127 | stand-up 3 | stand-up lamps | 50 | off |
 | 128 | 129 | stand-up 4 | stand-up lamps | 50 | lit |
@@ -120,12 +120,12 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | picture | raw bytes | zlib-9 |
 |---|---|---|
-| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44272** |
-| VGA, no dither at all (flat bands) | 192000 | 37855 |
-| VGA, wide ordered dither | 192000 | 47379 |
-| VGA preview (with sprites and display content) | 192000 | 46098 |
-| CGA 320x600, two bits a pixel | 48000 | **17034** |
-| Hercules 640x936, one bit a pixel | 74880 | **25022** |
+| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44266** |
+| VGA, no dither at all (flat bands) | 192000 | 37847 |
+| VGA, wide ordered dither | 192000 | 47366 |
+| VGA preview (with sprites and display content) | 192000 | 46095 |
+| CGA 320x600, two bits a pixel | 48000 | **17035** |
+| Hercules 640x936, one bit a pixel | 74880 | **25019** |
 
 ## The display's dot grid
 
@@ -133,27 +133,27 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | option | lines of table a display takes | plate zlib-9 |
 |---|---|---|
-| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43859 |
-| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44272 |
-| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44546 |
-| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44546 |
-| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43854 |
+| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43857 |
+| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44266 |
+| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44542 |
+| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44542 |
+| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43852 |
 
 ## Files
 
 | file | bytes |
 |---|---|
-| eh-vga.png | 47047 |
-| eh-vga-plate.png | 45232 |
-| eh-vga-true.png | 75680 |
-| eh-views.png | 91665 |
-| eh-cga.png | 22024 |
-| eh-cga-plate.png | 20281 |
-| eh-cga-views.png | 34388 |
-| eh-herc.png | 30615 |
-| eh-herc-plate.png | 29675 |
-| eh-herc-views.png | 55430 |
-| eh-cycle.gif | 1108289 |
+| eh-vga.png | 47042 |
+| eh-vga-plate.png | 45223 |
+| eh-vga-true.png | 75694 |
+| eh-views.png | 91654 |
+| eh-cga.png | 22029 |
+| eh-cga-plate.png | 20270 |
+| eh-cga-views.png | 34376 |
+| eh-herc.png | 30602 |
+| eh-herc-plate.png | 29659 |
+| eh-herc-views.png | 55477 |
+| eh-cycle.gif | 1108094 |
 | eh-cycle-base.gif | 676812 |
 | eh-display-options.png | 21626 |
-| eh-views-64x24.png | 91665 |
+| eh-views-64x24.png | 91654 |

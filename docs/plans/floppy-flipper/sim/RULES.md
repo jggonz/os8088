@@ -43,7 +43,14 @@ times a second. The first row that applies is the objective.
   the ball goes: the first (a tap will do) into the right top lane, the
   second the middle, the third the left, and the fourth - a full pull, or
   one held against the stop - round the arch and down the left orbit lane.
-  It is the same four flights every time, on every card. While the ball
+  **Each notch has four places**, 70 ms of pull each, and the place is HOW
+  the ball gets there: four launch speeds a notch, each of them looked for
+  and proved to reach that notch's lane by a path of its own (one drops
+  straight in, one comes in off a guide, one overshoots and comes back).
+  So it is the same sixteen flights every time, on every card, and a harder
+  pull is never a softer launch: the sixteen speeds rise from the first
+  place to the last (`checks.txt` (n) is the table, `check-n-plunger-*.png`
+  the flights). While the ball
   waits on the plunger the lower display says PLUNGE FOR and draws the three
   top lanes, the wanted one filled and pulsing with its lamp; while the
   plunger is drawn a ball sits in the lane that pull would reach
@@ -95,8 +102,26 @@ far enough to show one - for a wormhole, the one by the exit.
 
 ## A ball, and the game
 
-- Three balls. **Ball save**: a ball that drains within 10 seconds of the
-  plunge is served again.
+- Three balls. **Ball save, once a ball**: a ball that drains within 10
+  seconds of its launch is served again - and the ball so served has no
+  save, however and however often it is launched. (The owner's rule,
+  2026-12-22: "if a ball was spawned from a ball save itself, then it
+  doesn't get a ball save." Until then every launch began a save, and a
+  ball plunged for the skill shot and left to drain came back for ever:
+  46,600 points a minute at 140 steps a second without touching a flipper,
+  against about 19,400 for the autoplayer that flips.)
+  The details:
+  - the ten seconds run from the plunger's gate shutting behind the ball,
+    and stand still while the hole or a wormhole holds it;
+  - the save is spent by the DRAIN, not by a launch: a weak launch that
+    falls back down the plunger lane starts no clock and spends nothing;
+  - a ball served for any other reason has its save: balls 1, 2 and 3, and
+    the ball served after a lock (even if the locked ball was a saved one);
+  - a tilted ball is not saved (as before);
+  - the SHOOT AGAIN lamp is lit while a save is running, so it is dark
+    for the whole of a saved ball;
+  - the skill shot is offered to a saved ball as to any other: two a ball
+    at most, six a game.
 - **End of ball**: the bonus is counted (bumpers 1, HORIZON targets 2, orbits
   3, ramps 5; times 100; times the multiplier) and held on the display for
   2.5 seconds, or until a flipper or the plunger is pressed.
@@ -104,6 +129,15 @@ far enough to show one - for a wormhole, the one by the exit.
   the flippers die and the ball's bonus is lost.
 
 ## Things in the physics that are rules of this table
+
+- **A ball that can go nowhere is thrown back.** When a step meets a wall,
+  cannot leave along its new velocity and cannot be pushed clear, the ball
+  stays where the step began AND is sent back the way it came at half its
+  speed; a HORIZON target it was against falls and scores. (It only stayed.
+  In the notch between two standing targets either side of a fallen one the
+  wall it met faced along its path, so nothing turned it, and it hung there
+  for good: the autoplayer met it once in 2,400,000 steps. Nudging did not
+  free it.)
 
 - **The orbits' feet are bent** toward the flippers (third pass). Each lane's
   outer wall, from line 350 down, is a sprung one-way wire on a 130-unit

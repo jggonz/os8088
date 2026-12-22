@@ -109,9 +109,14 @@ class Features:
             return self.box("bumper0", "bumper1", "bumper2")
         if name == "ramp_mouth":                               # the first leg of the ramp's line, as wide as the ramp
             return self.seg(L["ramp"][0], L["ramp"][1], L["ramp_w"])
-        if name == "ramp_mouth_foot":                          # where a ball goes in
-            a = L["ramp"][0]
-            return (a[0] - L["ramp_w"], a[1] - 6, a[0] + L["ramp_w"], a[1] + 10)
+        if name == "ramp_mouth_foot":                          # where a ball goes in: the sill, from post to post
+            (ax, ay), (bx, by), m = L["ramp"][0], L["ramp"][1], L.get("ramp_mouth", (0, 0))
+            ux, uy = bx - ax, (by - ay) * self.asp             # (the first leg, in true units: the sill lies square to it)
+            n = math.hypot(ux, uy)
+            px, py = -uy / n, ux / n / self.asp                # one true unit toward the right-hand post, in pixels and lines
+            if not (m[0] or m[1]):                             # (no funnel: the mouth is as wide as the ramp)
+                return (ax - L["ramp_w"], ay - 6, ax + L["ramp_w"], ay + 10)
+            return self.seg((ax - px * (m[0] + 8.8), ay - py * (m[0] + 8.8)), (ax + px * (m[1] + 8.8), ay + py * (m[1] + 8.8)), 3)
         if name == "ramp_return":                              # the wire's last leg, into the left inlane
             return self.seg(L["ramp"][-2], L["ramp"][-1], 5)
         if name in ("flipper_l", "flipper_r"):
@@ -400,30 +405,36 @@ def pages(F):
         p._text(17, 10 + i, b_)
     out.append(p)
 
-    # 2 ---- the plunge, the skill shot, the top lanes
+    # 2 ---- the plunge, the skill shot, the top lanes (sim/RULES.md: the plunger's four notches; DISPLAY-SKILL.md)
     p = Page(F, "THE PLUNGE AND THE SKILL SHOT")
-    p.pict(0, 1, 40, 6, ["group:top lanes"], up=-2)
+    p.pict(0, 1, 40, 5, ["group:top lanes"], up=-1)
     p.light("top_lane_2")
     p.box("group:top lanes")
     p.tag("1", "group:top lanes", "l", dx=-1)
-    p.text(0, 8, 40, """
-        Hold {SPACE} to pull the plunger back and let go: a longer hold, a harder shot.
-
-        {SKILL SHOT}: one of the three {TOP LANES} <1> blinks. A soft plunge drops the ball
-        into them. Through the blinking lane in the first 5 seconds: {5,000}.
-
-        Each lane lights for 500, and the flippers move the lights sideways. All three lit:
-        {2,000}, and the bonus at the end of the ball goes up a step, to x6.
-
-        {BALL SAVE}: a ball lost in its first 10 seconds comes back.""")
+    p.pict(34, 7, 6, 7, ["plunger"], up=-2)
+    p.tag("2", "plunger", "l")
+    p.text(0, 7, 33, """
+        Hold {SPACE} to pull the plunger <2> back past 3 brass marks. Let go:""")
+    for i, (a_, b_) in enumerate((("short of the marks", "RIGHT LANE"), ("past one mark", "MIDDLE LANE"),
+                                  ("past two", "LEFT LANE"), ("a full pull", "LEFT ORBIT"))):
+        p._text(1, 9 + i, a_)
+        p._text(21, 9 + i, markup("{" + b_ + "}"))
+    r = p.text(0, 14, 40, """
+        {SKILL SHOT}: the lower display shows which {TOP LANE} <1> to plunge for, and where
+        your pull is aimed. {5,000}.""")
+    p.text(0, r, 40, """
+        Each lane lights for 500; the flippers move the lights. All three: {2,000}, and the
+        bonus goes up a step, to x6.""")
+    p.text(0, 21, 40, """
+        {BALL SAVE}: a ball lost in its first 10 seconds comes back, once for each ball.""")
     out.append(p)
 
     # 3 ---- the ramp
     p = Page(F, "THE RAMP")
     p.pict(22, 1, 18, 21, ["ramp_mouth", "ramp_arrow", "flipper_u"], up=14)
     p.light("ramp_arrow")
-    p.box("ramp_mouth_foot", pad=4)
-    p.tag("1", "ramp_mouth_foot", "l", dx=-1)
+    p.box("ramp_mouth_foot", pad=3)
+    p.tag("1", "ramp_mouth_foot", "l")
     p.tag("2", "ramp_arrow", "r")
     p.text(0, 1, 21, """
         The {RAMP} is the track that climbs the right side. <1> is its mouth.

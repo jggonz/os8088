@@ -135,6 +135,7 @@
     this.next_mode = 1;
     this.kickback = 1;
     this.save_t = 0;
+    this.saved = 0;                                // 1: this ball was served by a ball save, and gets none
     this.tilt_m = 0;
     this.tilted = 0;
     this.orb_side = 0;
@@ -411,6 +412,14 @@
       if (this.cell(this.level, x1, y1) === 0) { this.x = x1; this.y = y1; return; }
       i += 1;
     }
+    // still inside something: the ball stays where the step began, and it is a HEAD-ON HIT - back
+    // the way it came at half its speed, and a drop target it was against falls (see ffsim.py)
+    this.vx = -shr(this.vx, 1);
+    this.vy = -shr(this.vy, 1);
+    if (hd >= 0 && (this.drops & (1 << hd))) {
+      this.drops &= ~(1 << hd);
+      this.emit(EV.DROP, hd);
+    }
   };
 
   P.clamp = function () {
@@ -611,12 +620,12 @@
         if (keys & K_PLUNGE) {
           if (this.charge < K.PL_MAX) this.charge += 1;
         } else if (this.charge) {
-          // the notch the pull reached picks the speed, and the launch starts where a serve puts the ball
-          var n = Math.floor((this.charge - 1) / K.PL_STEP);
+          // the place the pull reached (0..15: four to a notch) picks the speed, and the launch starts
+          // where a serve puts the ball
           this.x = PL.x;
           this.y = PL.rest_y - 512;
           this.vx = 0;
-          this.vy = -(n === 0 ? K.PL_V0 : n === 1 ? K.PL_V1 : n === 2 ? K.PL_V2 : K.PL_V3);
+          this.vy = -K.PL_V[Math.floor((this.charge - 1) / K.PL_SUB)];
           this.charge = 0;
           this.emit(EV.PLUNGE, 0);
         }
@@ -803,6 +812,7 @@
           S.locks += 1;
           add += 5000;
           S.hole_serve = 1;
+          S.saved = 0;                             // the ball served after a lock is a new one: it has its save
           S.emit(EV.LOCK, S.locks);
           if (S.locks === 3) {
             S.locks = 0;
@@ -835,7 +845,7 @@
       } else if (code === EV.SERVE) {
         S.skill_lane = S.skill_lane < 2 ? S.skill_lane + 1 : 0;
       } else if (code === EV.LAUNCH) {
-        S.save_t = K.SAVE_T;
+        S.save_t = S.saved ? 0 : K.SAVE_T;         // ONE save a ball: a ball a save served has none
         S.skill_t = K.SKILL_T;
       } else if (code === EV.NUDGE) {
         S.tilt_m += K.TILT_ADD;
@@ -845,8 +855,11 @@
         }
       } else if (code === EV.DRAIN) {
         if (S.save_t && !S.tilted) {
+          S.save_t = 0;                            // ball save: the same ball again, ONCE - the ball
+          S.saved = 1;                             // it serves is launched with no save (EV.LAUNCH)
           S.emit(EV.SAVED, 0);
         } else {
+          S.saved = 0;
           S.last_bonus = S.tilted ? 0 : S.bonus * 100 * S.mult;
           S.score += S.last_bonus;
           S.bonus = 0;

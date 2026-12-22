@@ -21,10 +21,11 @@ import checks  # noqa: E402
 import ffsim  # noqa: E402
 
 
-def record(steps=40000, seed=11):
-    # (seed 11: with the plunger's notches the autoplayer's seed-7 game is over at step 32,877 and the
-    # rest of a 60,000-step trace was an idle table; 11 plays through, 34 kinds of event, a lock and a
-    # jackpot among them)
+def record(steps=40000, seed=15):
+    # (seed 15: it plays through 60,000 steps with 33 kinds of event - a ball SAVED and the ball it
+    # serves lost, a lock, the kickback, modes begun and ended - and at step 9,522 a step that finds
+    # no way out and is thrown back, the head-on hit of move(). Seed 11's game had no save in it;
+    # seed 7's, the first, is over at step 10,688 now)
     S = checks.new_sim()
     A = checks.Auto(S, seed=seed)
     inputs, snaps, events = [], [], []

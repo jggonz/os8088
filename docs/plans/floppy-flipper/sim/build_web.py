@@ -421,7 +421,7 @@ PAGE = r"""<!DOCTYPE html>
     <table>
       <tr><td><kbd>Z</kbd> <kbd>Left Shift</kbd></td><td>left flipper</td></tr>
       <tr><td><kbd>/</kbd> <kbd>M</kbd> <kbd>Right Shift</kbd></td><td>right flipper and the upper flipper</td></tr>
-      <tr><td><kbd>Space</kbd> <kbd>Down</kbd></td><td>plunger: hold and let go. Four notches: the right, the middle and the left top lane, then the left orbit - the display by the flippers shows where a pull is aimed</td></tr>
+      <tr><td><kbd>Space</kbd> <kbd>Down</kbd></td><td>plunger: hold and let go. Four notches: the right, the middle and the left top lane, then the left orbit - the display by the flippers shows where a pull is aimed. How far into a notch the pull is picks one of four ways there</td></tr>
       <tr><td><kbd>Left</kbd> <kbd>Right</kbd> <kbd>Up</kbd><br><kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd></td><td>nudge left, right, up (too many tilts)</td></tr>
       <tr><td><kbd>Enter</kbd> <kbd>Space</kbd></td><td>start a game (the page opens in attract mode, and goes back to it)</td></tr>
       <tr><td><kbd>H</kbd></td><td>help: the table, page by page (<kbd>Left</kbd> <kbd>Right</kbd> or the flipper keys turn it, <kbd>H</kbd> or <kbd>Esc</kbd> shuts it)</td></tr>

@@ -381,13 +381,138 @@ def mouth_open(L, s, t):
     return np.where(ln > 0, np.clip((ln - s) / np.maximum(ln, 1e-6), 0, 1) ** np.where(t >= 0, p_r, p_l), 0.0)
 
 
+RAIL_RUN = 30.0                          # a rail's line runs this far out of the mouth, beside the first leg
+RAIL_MERGE = 16.0                        # two bends of a rail's line closer than this are one bend
+RAIL_DENT_T = 5.0                        # the most a bend that points AWAY from the channel is rounded by
+
+
+def _meet(p, q, a, b):
+    """Where the line through p and q meets the line through a and b (q if they are parallel)."""
+    ux, uy, vx, vy = q[0] - p[0], q[1] - p[1], b[0] - a[0], b[1] - a[1]
+    den = ux * vy - uy * vx
+    if abs(den) < 1e-6 * (math.hypot(ux, uy) * math.hypot(vx, vy) + 1e-9):
+        return q
+    k = ((a[0] - p[0]) * vy - (a[1] - p[1]) * vx) / den
+    return (p[0] + ux * k, p[1] + uy * k)
+
+
+def _turn(a, b, c):
+    """The turn at b on the way a -> b -> c: its sine (+ to the RIGHT on the screen, y being down)."""
+    ux, uy, vx, vy = b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]
+    return (ux * vy - uy * vx) / (math.hypot(ux, uy) * math.hypot(vx, vy) + 1e-12)
+
+
+def ramp_rail_lines(L):
+    """THE MOUTH'S TWO RAILS AS CURVES: (left, right, s_hand), or None for a ramp
+    with no funnel. Each is ONE smooth line of true points, from RAIL_RUN units
+    out of the mouth (beside the first leg), by the mouth's post, up the funnel
+    guide and on along the ramp's own rail to a little past s_hand - the place,
+    half way along the first straight leg after both guides have closed, where
+    the ramp's rails are simply its centre line moved rw to each side again.
+
+    A rail's line starts as the polygon the layout asks for - on each leg of the
+    ramp a straight piece that stands off the centre line by rw + the flare still
+    open there, each piece run on to meet the next - and is then made a curve:
+      1  two bends closer than RAIL_MERGE that turn the same way become one;
+      2  a bend that points INTO the channel between bends that turn the other
+         way is taken out (the right-hand rail leaned in over the ramp's first
+         bend and jogged back out where its guide closed: a wiggle);
+      3  every bend left is rounded, a parabola over 0.45 of the shorter leg
+         beside it (RAIL_DENT_T at most where the bend points away from the
+         channel, so that rounding it cannot pinch the channel).
+    The bend at the mouth's post stays a corner: the post stands on it.
+
+    (Until the sixth pass a rail was a level line of ramp_frame's t, and that
+    frame is the NEAREST point of the centre line: inside each bend of the ramp
+    it jumps, so the left rail stepped sideways there as well as turning.)"""
+    m_l, m_r, len_l, len_r = ramp_mouth(L)[3]
+    if max(len_l, len_r) <= 0:
+        return None
+    rw = float(L.get("ramp_w", 9.2))
+    pts = [T(p) for p in L["ramp"][:L["ramp_wire"] + 1]]
+    legs, acc = [], 0.0
+    for a, b in zip(pts, pts[1:]):
+        ln = math.hypot(b[0] - a[0], b[1] - a[1])
+        legs.append((a, ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln), acc, ln))
+        acc += ln
+    jh = next((j for j, lg in enumerate(legs) if lg[2] >= max(len_l, len_r)), len(legs) - 1)
+    s_hand = legs[jh][2] + legs[jh][3] / 2
+    s_end = min(s_hand + 12.0, legs[jh][2] + legs[jh][3] - 2.0)
+    out = []
+    for sg, m, glen in ((-1.0, m_l, len_l), (1.0, m_r, len_r)):
+        def at(j, s_):
+            a, u, s0, _ = legs[j]
+            h = rw + (m + 8.8 - rw) * (min(1.0, max(0.0, (glen - s_) / glen)) if glen > 0 else 0.0)
+            return (a[0] + u[0] * (s_ - s0) - u[1] * sg * h, a[1] + u[1] * (s_ - s0) + u[0] * sg * h)
+
+        post = at(0, 0.0)
+        u0 = legs[0][1]
+        pieces = [((post[0] - u0[0] * RAIL_RUN, post[1] - u0[1] * RAIL_RUN), post)]
+        for j in range(jh + 1):
+            s0, s1 = legs[j][2], (s_end if j == jh else legs[j][2] + legs[j][3])
+            cuts = [s0] + ([glen] if s0 < glen < s1 else []) + [s1]
+            pieces += [(at(j, a_), at(j, b_)) for a_, b_ in zip(cuts, cuts[1:])]
+        v = [pieces[0][0]] + [_meet(p[0], p[1], q[0], q[1]) for p, q in zip(pieces, pieces[1:])] + [pieces[-1][1]]
+        v[1] = post                                      # (index 1 is the post, and stays a corner)
+        i = 2
+        while i + 1 < len(v) - 1:                        # 1: two close bends the same way are one
+            if math.hypot(v[i + 1][0] - v[i][0], v[i + 1][1] - v[i][1]) < RAIL_MERGE and \
+                    _turn(v[i - 1], v[i], v[i + 1]) * _turn(v[i], v[i + 1], v[i + 2]) > 0:
+                v[i:i + 2] = [_meet(v[i - 1], v[i], v[i + 1], v[i + 2])]
+            else:
+                i += 1
+        i = 2
+        while i < len(v) - 1:                            # 2: no wiggle, and no bend of under half a degree
+            tn = _turn(v[i - 1], v[i], v[i + 1])
+            prev = _turn(v[i - 2], v[i - 1], v[i]) if i > 2 else 0.0
+            nxt = _turn(v[i], v[i + 1], v[i + 2]) if i + 2 < len(v) else 0.0
+            if abs(tn) < 0.0087 or (tn * sg > 0 and tn * prev <= 0 and tn * nxt <= 0 and (prev or nxt)):
+                del v[i]
+                i = 2
+            else:
+                i += 1
+        line = [v[0], v[1]]
+        for i in range(2, len(v) - 1):                   # 3: round what is left
+            a, b, c = v[i - 1], v[i], v[i + 1]
+            la, lc = math.hypot(a[0] - b[0], a[1] - b[1]), math.hypot(c[0] - b[0], c[1] - b[1])
+            t = 0.45 * min(la, lc)
+            if _turn(a, b, c) * sg < 0:
+                t = min(t, RAIL_DENT_T)
+            p0 = (b[0] + (a[0] - b[0]) * t / la, b[1] + (a[1] - b[1]) * t / la)
+            p1 = (b[0] + (c[0] - b[0]) * t / lc, b[1] + (c[1] - b[1]) * t / lc)
+            n = max(4, int(t))
+            for k in range(n + 1):
+                q = k / n
+                line.append(((1 - q) ** 2 * p0[0] + 2 * q * (1 - q) * b[0] + q * q * p1[0],
+                             (1 - q) ** 2 * p0[1] + 2 * q * (1 - q) * b[1] + q * q * p1[1]))
+        line.append(v[-1])
+        out.append(line)
+    return out[0], out[1], s_hand
+
+
+def ramp_between(L, X, Y):
+    """How far (X, Y) is INSIDE the mouth's two rails: its distance to the nearer
+    rail's line (ramp_rail_lines), + between them and - outside. Also s_hand:
+    it holds for the ramp's s under s_hand only. None for a ramp with no funnel."""
+    lines = ramp_rail_lines(L)
+    if lines is None:
+        return None
+    left, right, s_hand = lines
+    d_l, _, side_l = pline_stn(X, Y, left)
+    d_r, _, side_r = pline_stn(X, Y, right)
+    return np.minimum(d_l * side_l, -d_r * side_r), s_hand
+
+
 def ramp_rails(L, X, Y):
     """The solid ramp's two rails, each flared into its funnel guide at the
     mouth: ONE line a side from the mouth's post to the wire. Returns
     (s, t, half, lat, span, rail): the ramp's frame; `half`, where a rail's
-    centre stands off the centre line there; lat = |t| - half (negative
-    between the rails); span, positive inside the ramp's length (from 5 units
-    before the mouth to the wire); and the rails' distance field (radius 1)."""
+    centre stands off the centre line by the layout's figures (the polygon
+    ramp_rail_lines starts from); lat, the distance to the nearer rail's line,
+    negative between the rails - through the mouth that line is
+    ramp_rail_lines' curve, above it the centre line moved rw aside; span,
+    positive inside the ramp's length (from 5 units before the mouth to the
+    wire); and the rails' distance field (radius 1)."""
     solid, _ = ramp_line(L)
     rw = float(L.get("ramp_w", 9.2))
     _, _, _, (m_l, m_r, len_l, len_r) = ramp_mouth(L)
@@ -397,7 +522,10 @@ def ramp_rails(L, X, Y):
     ln = math.hypot(b[0] - a[0], b[1] - a[1])
     h1 = ((X - a[0]) * (b[0] - a[0]) + (Y - a[1]) * (b[1] - a[1])) / ln
     span = np.minimum(s + 5.0, h1)
-    lat = np.abs(t) - half
+    lat = np.abs(t) - rw
+    between = ramp_between(L, X, Y)
+    if between is not None:
+        lat = np.where(s < between[1], -between[0], lat)
     return s, t, half, lat, span, np.maximum(np.abs(lat) - 1.0, -span)
 
 
@@ -1422,7 +1550,7 @@ def build(L):
         weave = ((wx_ + wy_) % 2 == 0) & ((wy_ % 2 == 0) | (rise > 0.45))
         cv.paint(rs, aa(bed + 0.6) * weave * (rise < 0.999) * (0.46 + 0.30 * rise), col("violet", 1))
     cv.paint(rs, aa(rail - 1.2) * 0.55, (0, 0, 0.03))
-    gy_r, gx_r = np.gradient(np.abs(t_r), DY, DX)
+    gy_r, gx_r = np.gradient(lat, DY, DX)                 # (out of the channel, square to the rail)
     cv.paint(rs, aa(rail), rc("violet", 0.72 + 0.28 * np.clip(-lat / 1.0, -1, 1) * np.sign(gx_r * 0.55 + gy_r * 0.83)),
              cover=True)
     if m_len:

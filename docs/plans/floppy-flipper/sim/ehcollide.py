@@ -273,11 +273,20 @@ def build(L=None):
     # the mouth, closing to the channel over each guide's length - the guides the art paints, which
     # are the ramp's rails flared. (They ran straight on along the first leg, and ended 7 units to
     # the right of the channel they fed.)
+    # SIXTH PASS: the guides are ehart.ramp_rail_lines' two CURVES (the art's rails, each one smooth
+    # line from the mouth's post into the ramp's own rail), and the centre may come within RAIL_CLEAR
+    # of either. RAIL_CLEAR is 8.5 through the funnel - what the old rule (|t| under a width that
+    # closed in a straight line) left between the centre and a guide's line, measured square to the
+    # guide - and grows to rw - HW_RAMP by s_hand, where the funnel hands over to the channel.
     s_m, t_m = ehart.ramp_frame(L, X, Y)
-    k = ehart.mouth_open(L, s_m, t_m)
-    hw = HW_RAMP + (np.where(t_m >= 0, m_r, m_l) - HW_RAMP) * k
-    near = (s_m > -30) & (s_m < max(len_l, len_r) + 4) & (np.abs(t_m) < 36)
-    d_f = np.where(near, np.abs(t_m) - hw, 99.0)
+    between = ehart.ramp_between(L, X, Y)
+    if between is None:
+        d_f = np.full(X.shape, 99.0, np.float32)
+    else:
+        inside, s_hand = between
+        clear = 8.5 + (rw - HW_RAMP - 8.5) * ehart.smooth(max(len_l, len_r), s_hand, s_m)
+        near = (s_m > -30) & (s_m < s_hand) & (np.abs(t_m) < max(m_l, m_r) + 12)
+        d_f = np.where(near, clear - inside, 99.0)
     # negative = solid for the centre once BALL_R is added, as on level 0
     d1 = np.minimum(d_c - HW_RAMP, d_f)                            # < 0 inside the channel
     d1 = -(d1) + BALL_R                                            # < BALL_R outside it: solid

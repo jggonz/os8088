@@ -3,6 +3,248 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - sixteen launches, one ball save a ball, the ramp's two joins, and a ball that hung (THE MODEL CHANGED in three places; the art and `map1` are REBUILT; an engine must port three things)
+
+After the owner played the four-notch plunger ("Surprisingly to me, this is
+fine... could we pick, at each position depending how far you are into that
+position, from a list of exact launch speeds that result in the same upper
+lane being picked, but slightly different paths"), asked for the entrance's
+last two joins to be smoothed, and ruled on the ball save. Pictures:
+`ramp-joins-{vga,cga,herc}.png` and `ramp-joins-close.png` (before and
+after), `check-n-plunger-{140,120,100}.png` (the sixteen flights a rate).
+
+### 1. The model: the plunger has four PLACES a notch (`ffsim.py`, `ffsim.js`)
+
+- **Constants.** GONE: `PL_V0` `PL_V1` `PL_V2` `PL_V3`. NEW: `PL_SUB` (the
+  steps of pull in a place, `tim(10)`) and `PL_V` (sixteen speeds, in the
+  order of the pull). CHANGED: `PL_STEP` is `4 * PL_SUB` and `PL_MAX` is
+  `16 * PL_SUB` - the same at 140 steps a second, NOT at 120 and 100.
+
+  | steps a second | `PL_SUB` | `PL_STEP` | `PL_MAX` | `PL_V[0..15]` |
+  |---|---|---|---|---|
+  | 140 (VGA) | 10 | 40 | 160 | 1188 1200 1233 1237, 1260 1265 1267 1276, 1278 1302 1305 1316, 1322 1336 1494 1567 |
+  | 120 (CGA) | 9 | 36 (was 34) | 144 (was 136) | 1335 1340 1381 1382, 1384 1399 1411 1428, 1429 1430 1445 1464, 1482 1484 1733 1823 |
+  | 100 (Hercules) | 7 | 28 (was 29) | 112 (was 116) | 1686 1702 1703 1719, 1737 1753 1769 1770, 1791 1826 1841 1855, 1869 1897 2149 2169 |
+  | 70 (the page's trial) | 5 | 20 | 80 | 2484 2490 2524 2549, 2563 2593 2595 2607, 2627 2649 2745 2749, 2800 2890 2978 2991 |
+
+  They are `ffsim.PL_FOUND`, by rate (105, `rate_study.py`'s, is there too);
+  a rate that is not in it gets 140's scaled like a speed, unchecked.
+- **Logic, in `ball_step`'s `PLUNGER` branch, where the key is let go with a
+  charge.** Was:
+
+      n = (charge - 1) // PL_STEP
+      x = plunger.x;  y = plunger.rest_y - 512;  vx = 0
+      vy = -(PL_V0, PL_V1, PL_V2 or PL_V3 by n)
+      charge = 0;  emit(EV_PLUNGE)
+
+  Is:
+
+      i = (charge - 1) // PL_SUB                  # 0..15
+      x = plunger.x;  y = plunger.rest_y - 512;  vx = 0
+      vy = -PL_V[i]
+      charge = 0;  emit(EV_PLUNGE)
+
+  The NOTCH is `i >> 2` (where the ball goes: 0 the right top lane, 1 the
+  middle, 2 the left, 3 round the arch and down the left orbit lane) and the
+  PLACE is `i & 3` (which way it gets there). Charging, the test for the
+  release, `PL_REST` and `EV_PLUNGE`'s argument are as they were.
+- **What was looked for, and what was found.** Every speed from just enough
+  to leave the lane up to `VMAX` was flown (469 at 140 a second), and a
+  launch is FIT for a notch when it goes to that notch's place and: the ball
+  goes DOWN through the lane it enters within 286 ms of entering it (not a
+  near miss that hangs in the mouth or pops back out), and it is there
+  within 1.36 s of the plunger's gate shutting (1.86 s to line 200 of the
+  orbit lane: no rattling about first). 116 of the 469 are fit at 140. Of
+  those, four a notch were chosen so that every two of a notch are DIFFERENT
+  PATHS - one of them goes somewhere the other never comes within 8 units of
+  (`checks.paths_apart`; a ball is 16 across) - and as far apart as can be
+  had with the speeds still RISING ACROSS THE WHOLE PULL. That was possible
+  at every rate: the sixteen speeds rise from the first place to the last,
+  so a longer pull is never a softer launch, and the least distance between
+  two paths of a notch is 11 units at 140, 13 at 120, 18 at 100, 19 at 70.
+  Every notch at every rate has four places; none had to keep fewer.
+- **The paths**, 140 steps a second (`checks.txt` (n) has all four rates;
+  "in at" is where the ball enters the lane and which way it is moving,
+  "apart" how far its path gets from the nearest other of its notch):
+
+  | notch | place | pull, steps | speed | goes to | flight | comes in | touches | apart |
+  |---|---|---|---|---|---|---|---|---|
+  | 0 | 0 | 1-10 | 1188 | right lane | 2.97 s | x 192, moving left | 5 | 17.5 |
+  | 0 | 1 | 11-20 | 1200 | right lane | 2.71 s | x 184, moving right | 3 | 17.5 |
+  | 0 | 2 | 21-30 | 1233 | right lane | 2.73 s | x 188, moving right | 2 | 14.2 |
+  | 0 | 3 | 31-40 | 1237 | right lane | 2.71 s | x 185, moving right | 2 | 14.2 |
+  | 1 | 0 | 41-50 | 1260 | middle lane | 2.54 s | x 152, moving right | 1 | 14.4 |
+  | 1 | 1 | 51-60 | 1265 | middle lane | 2.43 s | x 154, moving right | 3 | 21.4 |
+  | 1 | 2 | 61-70 | 1267 | middle lane | 2.58 s | x 152, moving right | 3 | 14.4 |
+  | 1 | 3 | 71-80 | 1276 | middle lane | 2.51 s | x 152, moving right | 6 | 21.4 |
+  | 2 | 0 | 81-90 | 1278 | left lane | 2.21 s | x 106, moving right | 2 | 11.0 |
+  | 2 | 1 | 91-100 | 1302 | left lane | 1.94 s | x 108, moving right | 3 | 14.2 |
+  | 2 | 2 | 101-110 | 1305 | left lane | 2.45 s | x 109, moving right | 5 | 11.0 |
+  | 2 | 3 | 111-120 | 1316 | left lane | 2.05 s | x 113, moving right | 3 | 11.1 |
+  | 3 | 0 | 121-130 | 1322 | left orbit | 2.56 s | 3.1 units a step at line 200 | 2 | 17.5 |
+  | 3 | 1 | 131-140 | 1336 | left orbit | 2.55 s | 2.6 | 7 | 17.5 |
+  | 3 | 2 | 141-150 | 1494 | left orbit | 2.59 s | 1.8 | 8 | 17.7 |
+  | 3 | 3 | 151-160, and held | 1567 | left orbit | 2.54 s | 1.8 | 11 | 17.6 |
+
+  (About 1.4 s of every flight is the climb up the plunger lane.)
+- **`checks.py` (n) is now, at 140, 120, 100 and 70 steps a second:** every
+  charge from 1 to `PL_MAX + 8` launched from two beginnings (the key down
+  from the serve; the key down with the ball at rest), and HARD: each goes
+  to its notch's place; every charge of a place makes that place's one
+  flight; the flight is the same from both beginnings; each of the sixteen
+  is fit as above; two different speeds of a notch are different paths; a
+  notch's speeds rise. One thing it found and reports: at 100 and 70 steps
+  a second a key held from the serve and let go after exactly 7 (or 3)
+  steps launches 2 (or 3) steps late - the served ball is still dropping
+  onto the plunger, too fast for the release test - and flies the same
+  flight.
+- **Looking again** (after any change to the walls above line 150, or to a
+  constant the flight meets): `python3 sim/checks.py --plunger [RATE ...]`
+  (all five rates, 25 seconds) prints the candidates, the sixteen it chose
+  and the lines for `ffsim.PL_FOUND`; paste them, and run `checks.py`.
+  `plunger_find`'s comment is the rule it chooses by; `PL_LANE_T`,
+  `PL_TOP_T`, `PL_ORBIT_T` and `PL_APART` at the head of that section are
+  what "fit" and "different" mean.
+- The page's aim, the plunger's poses and the brass marks are as they were:
+  all are by the NOTCH, and `(2 * charge + PL_STEP - 1) / PL_STEP` still
+  gives poses 1 to 8.
+
+### 2. The model: ONE BALL SAVE A BALL (the owner's rule)
+
+"Lets limit it to once per 'real ball' - aka, if a ball was spawned from a
+ball save itself, then it doesn't get a ball save. Otherwise, it does."
+
+- **New state word `saved`** (0 at `reset`): 1 while the ball in play was
+  served by a ball save. It is not in the snapshot.
+- **Logic, in `rules`.** At `EV_LAUNCH`, was `save_t = SAVE_T`; is
+
+      save_t = 0 if saved else SAVE_T
+
+  At `EV_DRAIN`, the saved branch was `emit(EV_SAVED)`; is
+
+      save_t = 0;  saved = 1;  emit(EV_SAVED)
+
+  and the other branch (the ball ends) begins `saved = 0`. At `EV_HOLE` with
+  a lock lit, beside `hole_serve = 1`: `saved = 0` (the ball served after a
+  lock is a new one, and has its save). `skill_t` is set at every launch as
+  before.
+- **What the old rule gave away**: every launch began a save, so a ball
+  plunged for the skill shot and left alone - which drained in 4.4 to 9.4
+  seconds from ten of the twelve launches there were - was served again
+  without end: 46,630 points a minute at 140 steps a second with no flipper
+  touched (57 skill shots in ten minutes), 60,290 at 120 from the first
+  notch. `checks.py`'s autoplayer, flipping, scores about 19,400 a minute.
+- **`checks.py` (o), new and HARD**: 48 hands-off games (each of the 16
+  places, three rates) all end, the longest 81 s, each ball saved once at
+  most; plunging for the wanted lane and draining ends the game in a minute
+  with 4 to 6 skill shots; a launch that falls back to the plunger starts
+  no save and spends none; a saved ball is launched with `save_t` 0; the
+  ball after a lock with `SAVE_T`; `save_t` stands still through a hold.
+- `RULES.md` has the rule in words. The page's words for a saved ball (BALL
+  SAVED / PLUNGE AGAIN) are as they were; the SHOOT AGAIN lamp, which is
+  `save_t != 0`, is now dark for the whole of a saved ball.
+
+### 3. The model: a step with no way out is a head-on hit
+
+- **Logic, at the very end of `move`** (the new place is solid, leaving
+  along the new velocity is solid, and `PUSH_MAX` pushes along the normal
+  found nothing free: the ball stays where the step began). It only stayed.
+  Now, after the push loop:
+
+      vx = -shr(vx, 1);  vy = -shr(vy, 1)
+      if hd >= 0 and drops & (1 << hd):  drops &= ~(1 << hd);  emit(EV_DROP, hd)
+
+  (`hd` is `hitdrop` as read after the step's first lookup, as elsewhere in
+  `move`.)
+- **Why**: the ramp's new cells sent `checks.py`'s 34th game another way,
+  and at its step 39,092 the ball flew left at 4.2 units a step into the
+  gap of a fallen HORIZON target. The cell it met belonged to the target
+  below and faced UP: the ball was not moving into it, so nothing bounced;
+  the way on was solid, the push went into the target above; and the step
+  after was the same step. It hung there, with its speed, for good - a
+  nudge does not free it. `map0` is as it was, so this was always there:
+  12 other such steps in 2,400,000 cleared themselves inside a third of a
+  second. STUCK is 0 again over the 40 games.
+
+### 4. The ramp's two joins (art AND collision: `map1` changed again, `map0`, `regions` and `eh.table.json` did not)
+
+- **Each rail is ONE CURVE through the mouth** (`ehart.ramp_rail_lines`,
+  new): the layout's figures give a polygon a side - on each leg of the
+  ramp a straight piece standing off the centre line by the ramp's half
+  width plus the flare still open there - and the polygon is made a curve:
+  two bends closer than 16 units that turn the same way become one; a bend
+  that points into the channel between bends that turn the other way is
+  taken out; what is left is rounded, a parabola over 0.45 of the shorter
+  leg beside it. `ramp_mouth` is as it was, `(34, 20, 116, 66)`; the bend at
+  each post stays a corner under its post.
+- **What the two marks were.** A rail was a level line of `ramp_frame`'s
+  `t`, and that frame is the NEAREST point of the centre line: inside each
+  bend of the ramp it jumps. So the left rail (inside both bends) turned 10
+  degrees AND stepped 1.4 units sideways at the first bend, again at the
+  second, and turned 15 more where its guide closed. The right rail (outside
+  the bends) leaned in over the first bend and jogged 14 degrees back out
+  where its guide closed, 12 units on. Now the left rail turns one way all
+  the way up, 34 degrees off the ramp's line to along it; the right rail is
+  a straight line from its post to the top of the second bend - the line its
+  first 53 units always were - and turns 5 degrees into the rail there.
+- **Collision** (`ehcollide.py`): the funnel is the space between those two
+  curves, the ball's centre 8.5 units clear of either (what the old rule
+  left, measured square to a guide), growing to the channel's own 9 by the
+  place the curves hand over to the ramp's plain rails (`s_hand`, 167 units
+  up). 1,109 of `map1`'s 48,000 bytes differ: 21 cells that were solid are
+  free, NONE that was free is solid, and 1,088 solid cells have another
+  normal (the field behind the walls is a true distance now). `ramp.*`,
+  `RAMP_IN` and every other blob are byte for byte what they were.
+- **The shots** (`checks.txt`): the ramp's window from a cradle is 71 ms on
+  all three cradles, as before; over every flip a player could make, the
+  ramp is made by 15.5% (13.5%), median window 36 ms (29); the orbits and
+  the hole as they were. Autoplay: ramp complete 212 of 668 entered.
+- **Art**: the plates differ in 816 VGA pixels - 493 at the mouth, and 323
+  stars and status lights elsewhere (they are scattered over the space that
+  shows, and that set changed again). So strips with a star in them differ
+  with no change to the prop: the bumpers and their flashes, the moon,
+  stand-up 1, the jackpot lamp on Hercules. `props.json` is unchanged.
+  `eh-vga-edge.png` (the other layout) is redrawn with the same rule.
+
+### 5. The page, its checks and the help
+
+- **`attract_help_check.js`: the robot's game did not end** after the two
+  rounds before this were merged. Neither a ball save nor the plunger: the
+  model is exact and that robot is a rule (flip at whatever comes down), so
+  its game is one fixed game, and with the notches that game kept ball 1 for
+  30 minutes and ball 3 for over seven hours without a drain. Each tree
+  passed alone because its one game happened to be a short one. The game
+  that has to END is now played by a robot that TIRES: 2,100 frames at the
+  flippers, then plunging only, and (one save a ball) the game is over
+  within seconds. The help's check, which needs a ball in flight, a hold and
+  later play, starts another game when one ends early, with another pull at
+  every serve. What the check proves is what it proved.
+- **Help** (`ffhelp.py`, `help.json`, `HELP.md`'s figures): page 2 is
+  rewritten for the plunger as it is - a second picture, the plunger and its
+  brass marks; the four pulls and where each sends the ball; the display
+  showing the wanted lane and the aim; and "a ball lost in its first 10
+  seconds comes back, once for each ball". Page 3's box is the ramp's whole
+  sill from post to post (it was 24 pixels round the centre line's foot,
+  half inside the funnel). The chunk is 4,440 bytes (3,256 packed).
+- `make_trace.py`'s seed is 15: its game has a ball saved and the ball it
+  serves lost, and a head-on step (9,522).
+- `DISPLAY-SKILL.md`: a notch is 300 and 280 ms at 120 and 100 steps a
+  second (283 and 290); the place is not shown.
+
+### Checked
+
+`checks.py` ALL HARD CHECKS PASS, with (n) as above and the new (o);
+`trace_check.js` identical over 60,000 steps (960,000 values, 922 events of
+33 kinds); `props.py`'s assertions hold; `ffhelp.py --render` accepts every
+page; `web_check.js` exits 0 with attract and help in it (47 staged pulls
+each to the lane its aim showed: every place); the built page loads in
+Chromium with no console message, a pull shows its aim, a ball is plunged.
+Looked at: the entrance before and after on all three cards and at x8, the
+other layout's entrance, the sixteen flights at 140 and at 120 steps a
+second, help pages 2 and 3 on all three cards. Not checked: any of it on the
+engine or on a real card; the sixteen flights at 100 and 70 by eye; how the
+places feel to a hand.
+
 ## 2026-12-22 - the fifth play test: the plunger is four notches, the skill shot's page, the upper display 8 pixels left, the ramp's mouth (THE MODEL CHANGED; the art is REBUILT; an engine must port five things)
 
 The owner's list after playing the engine on VGA. Pictures, before and after:

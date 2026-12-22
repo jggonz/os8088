@@ -48,6 +48,8 @@ Hercules, with build_constants() scaling the constants):
      its kick. The ball then leaves FROM WHERE THE STEP BEGAN along its new
      velocity; if that cell is solid too (a corner, a stair in the map) the
      new place is pushed out along the normal half a unit at a time.
+     If no try finds free space the ball stays where the step began and is
+     thrown back the way it came at half its speed (a head-on hit).
   4  each flipper whose box holds the ball: a tapered capsule in the
      flipper's own frame (two dot products with SIN/COS). The impulse uses
      the SURFACE'S velocity at the ball (angular step x arm), so a moving
@@ -138,9 +140,17 @@ def tables():
     return dict(SIN=SIN, ATAN=ATAN)
 
 
-# the plunger's four launch speeds a rate (8.8 a step), FOUND by checks.py --plunger: see PL_STEP below
-PL_FOUND = {140: (1199, 1206, 1251, 1340), 120: (1392, 1399, 1402, 1480), 100: (1722, 1768, 1827, 1877),
-            70: (2516, 2557, 2667, 2782), 105: (1611, 1621, 1727, 1765)}      # (70: the page's trial; 105: rate_study's)
+# THE PLUNGER'S LAUNCH SPEEDS, sixteen a rate (8.8 a step): four NOTCHES of four PLACES, in the order
+# of the pull. Every speed of a notch sends the ball to that notch's destination - the right top
+# lane, the middle, the left, then round the arch and down the left orbit lane - and each by its
+# own path. FOUND, not designed, by `checks.py --plunger` (which prints this table): see PL_SUB.
+PL_FOUND = {
+    140: (1188, 1200, 1233, 1237, 1260, 1265, 1267, 1276, 1278, 1302, 1305, 1316, 1322, 1336, 1494, 1567),
+    120: (1335, 1340, 1381, 1382, 1384, 1399, 1411, 1428, 1429, 1430, 1445, 1464, 1482, 1484, 1733, 1823),
+    100: (1686, 1702, 1703, 1719, 1737, 1753, 1769, 1770, 1791, 1826, 1841, 1855, 1869, 1897, 2149, 2169),
+    70: (2484, 2490, 2524, 2549, 2563, 2593, 2595, 2607, 2627, 2649, 2745, 2749, 2800, 2890, 2978, 2991),
+    105: (1577, 1586, 1636, 1638, 1640, 1650, 1656, 1677, 1682, 1699, 1705, 1730, 1739, 1822, 1964, 2074),
+}                                                         # (70: the page's trial rate; 105: rate_study's)
 
 
 def build_constants(rate=140):
@@ -165,7 +175,7 @@ def build_constants(rate=140):
     def frac_n(n):                                       # v -= v * n / 128
         return max(1, int(round(n * v)))
 
-    plv = PL_FOUND.get(rate) or tuple(spd(x) for x in PL_FOUND[140])   # (a rate nobody looked at: scaled, unchecked)
+    plv = list(PL_FOUND.get(rate) or (spd(x) for x in PL_FOUND[140]))  # (a rate nobody looked at: scaled, unchecked)
     K = dict(
         RATE=rate,
         G=acc(4),                  # gravity down the table, 8.8 a step^2 (4/256: 306 units/s^2)
@@ -237,18 +247,23 @@ def build_constants(rate=140):
         FOOT_V=spd(256),
         # spinners
         SPIN_UNIT=13312, SPIN_DECAY=frac_sh(6),
-        # THE PLUNGER IS FOUR NOTCHES (the fifth play test: half a pull already went round to the left
-        # orbit, and the top lanes could not be chosen). A pull is PL_MAX = 4 * PL_STEP steps long and
-        # the launch speed is not a slope but one of four, by the notch the charge has reached:
-        #   notch = (charge - 1) // PL_STEP          0 a tap or a short pull ... 3 a full pull
-        # PL_V0..PL_V3 are FOUND, not designed (PL_FOUND below, by rate): what a ball does round the arch
-        # and among the lane guides turns on 1/256 of a unit a step, so no slope of speeds gives a lane
-        # a run of pulls. A launch therefore always starts from the same place (ball_step sets x and y)
-        # and each notch's speed is one that was looked for: notch 0 the right top lane, 1 the middle,
-        # 2 the left, 3 round the arch and down the left orbit lane. checks.py (n) holds every rate to
-        # it; a change to the walls above line 150 means looking again (sim/checks.py --plunger).
-        PL_STEP=tim(40), PL_MAX=4 * tim(40), PL_REST=4 * 256,
-        PL_V0=plv[0], PL_V1=plv[1], PL_V2=plv[2], PL_V3=plv[3],
+        # THE PLUNGER IS FOUR NOTCHES OF FOUR PLACES (the fifth play test: half a pull already went
+        # round to the left orbit, and the top lanes could not be chosen; then, the notches played:
+        # "pick, at each position depending how far you are into that position, from a list of exact
+        # launch speeds that result in the same upper lane"). A pull is PL_MAX = 16 * PL_SUB steps
+        # long, and the launch speed is not a slope but one of sixteen, by the place the charge has
+        # reached:
+        #   i = (charge - 1) // PL_SUB       0 a tap ... 15 a full pull;  speed PL_V[i]
+        #   the NOTCH is i >> 2 (PL_STEP = 4 * PL_SUB steps each): 0 the right top lane, 1 the
+        #   middle, 2 the left, 3 round the arch and down the left orbit lane
+        #   the PLACE in the notch is i & 3: the same destination by another path
+        # PL_V is FOUND, not designed (PL_FOUND above, by rate): what a ball does round the arch and
+        # among the lane guides turns on 1/256 of a unit a step, so no slope of speeds gives a lane a
+        # run of pulls. A launch therefore always starts from the same place (ball_step sets x and y)
+        # and every speed is one that was looked for. checks.py (n) holds every rate to it; a change
+        # to the walls above line 150 means looking again (sim/checks.py --plunger).
+        PL_SUB=tim(10), PL_STEP=4 * tim(10), PL_MAX=16 * tim(10), PL_REST=4 * 256,
+        PL_V=plv,
         KB_VY=spd(1390), KB_VX=spd(33),
         NUDGE=spd(147), NUDGE_COOL=tim(40), TILT_ADD=tim(420), TILT_MAX=tim(1000),
         SERVE_T=tim(100), BONUS_T=tim(350), BONUS_MIN=tim(70), DROP_RESET=tim(140), SAVE_T=tim(1400),
@@ -342,6 +357,7 @@ class Sim:
         self.next_mode = 1
         self.kickback = 1
         self.save_t = 0
+        self.saved = 0                                   # 1: this ball was served by a ball save, and gets none
         self.tilt_m = 0
         self.tilted = 0
         self.orb_side = 0
@@ -656,7 +672,17 @@ class Sim:
                 self.y = y1
                 return
             i += 1
-        # still inside something after 10 units: stay where the step began
+        # Still inside something after 10 units: the ball stays where the step began - and it is a
+        # HEAD-ON HIT: it goes back the way it came at half its speed, and a drop target it was
+        # against falls. (It only stayed, with its speed untouched. In a notch between two walls
+        # the cell it meets can face along its path, not against it: no bounce, no way out, and the
+        # same again next step - the ball hung there, for ever between two HORIZON targets either
+        # side of one that was down. checks.py's autoplayer met it once in 2,400,000 steps.)
+        self.vx = -shr(self.vx, 1)
+        self.vy = -shr(self.vy, 1)
+        if hd >= 0 and self.drops & (1 << hd):
+            self.drops &= ~(1 << hd)
+            self.emit(EV_DROP, hd)
 
     def clamp(self):
         vmax = self.K["VMAX"]
@@ -852,13 +878,13 @@ class Sim:
                     if self.charge < K["PL_MAX"]:
                         self.charge += 1
                 elif self.charge:
-                    # the notch the pull reached picks the speed, and the launch starts where a serve
-                    # puts the ball: the same four flights every time, whatever the ball was doing
-                    n = (self.charge - 1) // K["PL_STEP"]
+                    # the place the pull reached (0..15: four to a notch) picks the speed, and the
+                    # launch starts where a serve puts the ball: the same sixteen flights every time,
+                    # whatever the ball was doing
                     self.x = P["x"]
                     self.y = P["rest_y"] - 512
                     self.vx = 0
-                    self.vy = -(K["PL_V0"] if n == 0 else K["PL_V1"] if n == 1 else K["PL_V2"] if n == 2 else K["PL_V3"])
+                    self.vy = -K["PL_V"][(self.charge - 1) // K["PL_SUB"]]
                     self.charge = 0
                     self.emit(EV_PLUNGE)
         if r != was:
@@ -1054,6 +1080,7 @@ def rules(S, keys):
                 S.locks += 1
                 add += 5000
                 S.hole_serve = 1
+                S.saved = 0                               # the ball served after a lock is a new one: it has its save
                 S.emit(EV_LOCK, S.locks)
                 if S.locks == 3:
                     S.locks = 0
@@ -1084,7 +1111,7 @@ def rules(S, keys):
         elif code == EV_SERVE:
             S.skill_lane = S.skill_lane + 1 if S.skill_lane < 2 else 0
         elif code == EV_LAUNCH:
-            S.save_t = K["SAVE_T"]
+            S.save_t = 0 if S.saved else K["SAVE_T"]      # ONE save a ball: a ball a save served has none
             S.skill_t = K["SKILL_T"]
         elif code == EV_NUDGE:
             S.tilt_m += K["TILT_ADD"]
@@ -1093,8 +1120,11 @@ def rules(S, keys):
                 S.emit(EV_TILT)
         elif code == EV_DRAIN:
             if S.save_t and not S.tilted:
-                S.emit(EV_SAVED)                          # ball save: the same ball again
+                S.save_t = 0                              # ball save: the same ball again, ONCE - the ball
+                S.saved = 1                               # it serves is launched with no save (EV_LAUNCH)
+                S.emit(EV_SAVED)
             else:
+                S.saved = 0
                 S.last_bonus = 0 if S.tilted else S.bonus * 100 * S.mult
                 S.score += S.last_bonus
                 S.bonus = 0

@@ -31,7 +31,11 @@ plunged ball to the lane the page said it would go to.
       pull = (2 * charge + PL_STEP - 1) / PL_STEP     whole; PL_MAX is 4 * PL_STEP
 
   and the **notch** of a pull that is not 0 is `(pull - 1) >> 1`, 0 to 3 -
-  which is the model's own `(charge - 1) / PL_STEP`, the launch it will make.
+  which is the model's own `(charge - 1) / PL_STEP`, where the launch it will
+  make goes. (`PL_STEP` is `4 * PL_SUB`. The model's launch is one of four a
+  notch, by the **place** `((charge - 1) / PL_SUB) & 3` - four ways to the
+  same lane. The page does not show the place: the aim stands still while a
+  pull crosses a notch, and the plunger's pose changes half way through it.)
 
 ## When the page is up
 
@@ -135,7 +139,8 @@ run):
 
 While the plunger is drawn the page shows where that pull would send the
 ball, and the model's launch makes it true (`checks.py` (n): every length of
-pull, at 140, 120 and 100 steps a second):
+pull, at 140, 120 and 100 steps a second - all four places of a notch go to
+the notch's lane):
 
 | notch | a pull of (140 a second) | the ball goes to | the page shows |
 |---|---|---|---|
@@ -167,8 +172,8 @@ notch 3 no cell is aimed and the arrow shows.
   Without the aim at notch 3 those eight dots are dark.
 
 To make the skill shot a player holds the plunger until the ball is in the
-filled lane, and lets go. A notch is 286 ms (283 and 290 at 120 and 100
-steps a second).
+filled lane, and lets go. A notch is 286 ms (300 and 280 at 120 and 100
+steps a second: 36 and 28 steps, four places of 9 and of 7).
 
 ## What changes, and what that costs to draw
 
