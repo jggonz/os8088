@@ -1707,6 +1707,9 @@ scene there is. Modes are the things that used to go wrong: a virus to bash
 out, a disk to format against a timer, a parity error for a tilt. The sound is
 the PC speaker being a PC speaker, power-on beep included. Generic hardware
 only: no maker's name, logo or product.
+**Four larger designs for this table, painted and with their palette
+animation running, are in [FLOPPY-FLIPPER-RETRO.md](FLOPPY-FLIPPER-RETRO.md);
+the owner has not chosen one.**
 *Leans on:* text scenes, palette lamps for the board's lights, a palette cycle
 for the spinning disk and drive lamp. Nothing here is expensive on any card,
 and four colours and green-screen mono suit the subject.
