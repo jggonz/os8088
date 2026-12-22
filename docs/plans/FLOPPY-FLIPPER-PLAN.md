@@ -681,6 +681,14 @@ been played by a script and by nobody else yet, so its feel is unjudged.
     half the time.
   - Not understood: scripted ball time rose from 42 s to 71 s, and scripted
     orbit completions fell.
+- **The owner on the third pass (2026-12-22):** it "is playing pretty well".
+  The ball's speed and the roll down a flipper are right. The ramp is made
+  about two tries in three, which is kept as it is. The right orbit about one
+  in two. **The left orbit cannot be made: the ball enters, stops and rolls
+  back out.** A tap still cannot send the ball less than about two thirds of
+  the way up the table, so the flippers need a wider range of power. The
+  camera no longer judders but feels "swingy"; the owner asked for several
+  camera behaviours to choose between in the page.
 - **(Superseded) The play layout has drifted from the art's.** To make the table play, the
   model moved the upper flipper's tip, wormhole B, the slingshots' lower
   corners and the moon's arc, added one-way flaps at the orbits' feet and a
@@ -1223,6 +1231,29 @@ Settle here what a prototype would otherwise settle by accident.
   palette cycle. Its purpose is to confirm section 6.2's budget with real
   code, not to find the design.
 
+### Four tracks (later the same day)
+
+The owner widened the parallel work after the first engine build ran on
+their machines (86Box as a 5150 with a VGA, and a real 286: "it runs, and the
+ball does roll"):
+
+- **Table:** the left orbit, flipper power with a usable range, camera
+  prototypes to choose between, the ramp made to look part of the table
+  rather than pinned on top of it, and palette animation in the flipper zone
+  from existing cycles and the spare colours.
+- **Engine, milestone E2:** the physics ported from the host model line for
+  line and proved against it step for step, the flippers as sprites, real
+  keys - with everything the physics needs coming through the table file
+  from the same files the browser build uses, so both sides stay editable.
+  An optimisation pass on the VGA compose and the ball's pole arithmetic
+  follows it, and is not to hold anything up.
+- **Display:** the LED display as a module of its own
+  (`apps/flipper/ffdmd.inc`) with the minimal part of the Video Player's
+  decoder, a clip encoder that enforces a per-frame budget, and a standalone
+  probe (P6). Clips are all held in RAM; nothing streams from disk.
+- **Clips:** a wormhole flight, a fall into the black hole and a few more,
+  computed at 64x24 in four levels (`docs/plans/floppy-flipper/clips/`).
+
 ### Two tracks (from 2026-12-22)
 
 The owner's direction: work on the table and its physics in the host model
@@ -1234,8 +1265,10 @@ while the engine is built in the OS, in parallel.
   `docs/FLIPPER-SPEC.md`, its parts and table file, and its measurements.
   Milestone E1 is the table scrolling under the plan's camera on all three
   cards with the ball drawn along a scripted path, and every part of the
-  frame measured. **E1 is built and measured (section 6.2.1);** nothing in it
-  has run on kern_mega, an EGA, 86Box or real hardware. The physics is ported from the host model once the table
+  frame measured. **E1 is built and measured (section 6.2.1).** The owner ran it in
+  86Box (a 5150 with a VGA) and on a real 286, where it ran and the ball
+  rolled; it has not run on kern_mega, an EGA, or the 5150's own CGA and
+  Hercules. The physics is ported from the host model once the table
   track's constants settle; what is ported is its integer arithmetic, line
   for line.
 

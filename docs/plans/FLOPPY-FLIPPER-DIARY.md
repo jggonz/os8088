@@ -437,3 +437,23 @@ checked against the picture with no wrong pixel. **Not run:** kern_mega, EGA,
 - **Several things the paper stage had wrong came out in the building:** the
   VGA's retrace bit is too brief for Bonanza's sampled wait; the fast tick is
   not needed; a package may hold only eight claims.
+
+### The owner plays the third pass and runs the engine
+
+- **"Playing pretty well."** Ball speed and the roll down a flipper are
+  right; the ramp goes two tries in three and is to stay that hard.
+- **The left orbit cannot be made** - the ball goes in, stops, rolls back.
+  The script's own orbit count had fallen in that pass and was reported as
+  "not understood" rather than chased; a person found in minutes what that
+  number was saying.
+- **A tap is still a full shot.** The model's tap pass needed 21-43 ms taps,
+  which no hand makes. Power has to be designed around the 60-150 ms a real
+  tap lasts.
+- **The camera stopped juddering and started swinging.** The owner asked for
+  prototypes to pick between rather than another single attempt.
+- **The engine build ran on the owner's machines:** 86Box as a 5150 with a
+  VGA, and a real 286.
+- **Two art notes:** the ramp looks pinned on top of the table, and the
+  flipper zone has little palette animation where the upper table has a lot.
+- **Work fanned out to four tracks:** table, engine (physics and flippers in
+  the OS), the display module with the Video Player's decoder, and clips.
