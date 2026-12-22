@@ -1719,3 +1719,324 @@ port writes and the new verbs' arguments carry no segment.
 **Still open, not attempted:** the CGA's start address written every refresh
 (a smooth scroll at the full rate with the ball at half).
 
+
+## 36. The ball's planes as a stream, and a copy's rows as straight code (E9, VGA)
+
+Section 24's list had "the ball's planes as a stream": every VGA compose
+writes the frame's four planes into the compose buffer, 52 runs of a roll
+frame (64 of a blur frame), and a run was an address read, an end test, an
+add of the plane's base, a length, `REP MOVSB` and a jump back - about 100
+clocks beside its bytes.
+
+**The `BALL` chunk's run lists are a stream now** (`tools/fftable.py
+vga_runs`; `FF_ABI` is 3). For each of a frame's four planes: a byte, the
+runs that follow; then two bytes a run - its LENGTH, and the SKIP to its first
+address from where the last run ended (from row 0's address 0 for the first; a
+row is 80 addresses; a skip over 255 would be carried by runs of no length,
+and none is). No address, no end mark. The pixel bytes are as they were, and
+the roll frames still share one list. The chunk is 1,468 bytes smaller
+unpacked (30,004 to 28,536).
+
+**The reader is straight code** (`ffvga.asm ffv_planes`): `FFBV_MAXRUN` (20)
+blocks of twelve bytes - load the pair, add the skip, `REP MOVSB` - entered
+that many runs from its end, once a plane (`ffv_unrolled`'s way; nothing is
+written through CS and nothing is generated). The tool refuses a frame with
+more runs a plane than the reader has blocks; the build stops if a block is
+not twelve bytes.
+
+**A latch copy's rows are straight code too** (`ffv_lcopy`, `ffv_pcopy`: one
+routine now, `FFV_UCOPY` = 64 rows of eight bytes, entered by the rows asked
+for, more than 64 by going round). A row's loop was its `REP MOVSB`, two adds,
+a count and a jump back - 20 of its 50 clocks were the jump and the queue it
+empties. Every copy on the VGA goes through it: the compose's three or four,
+the ball's write, a pose's, the wheel's calibration.
+
+**Measured** (`ffe2.py --frames`, half refresh, 768 frames; and a profile by
+logged breakpoints on the routines' own labels, the same replay):
+
+| the VGA's compose, clocks an image | before | now |
+|---|---|---|
+| mean / 95th / worst | 17.8k / 26.7k / 33.5k | **15.7k / 23.5k / 29.0k** |
+| a plane of a roll frame (13 runs, 42 bytes) | about 2.4k | 1.73k |
+| the ball's write, mean / 95th / worst | 3.5k / 6.7k / 18.9k | 3.2k / 6.1k / 15.2k (with section 38) |
+
+At every refresh a frame's two composes are 30.0k (34.0k).
+
+**What a compose is made of now** (the median one, 19.0k - the mean is
+lower: an image the ball did not move in composes nothing): 2.4k to 3.8k
+before the first copy (the box's place, the idle test, the union's bounds:
+about a hundred instructions with memory operands, and the walk of the owed
+sprites when there are any), the union's copy 2.4k to 3.1k, the old box's and
+the new one's 1.5k to 1.8k each with 0.4k to 1.0k of set-up between them, the
+planes 7.8k (the first carries 0.9k of set-up), 0.9k after. **A run is still
+about 67 clocks**, not the 38 the instructions add up to: twelve code bytes
+are 48 clocks of fetch on this machine.
+
+**The next cut, measured and not built.** In the six dearest composes of the
+replay the UNION's copy was 3.8k to 7.9k: a fast ball's two boxes still meet,
+and their union is two or three boxes' area, copied in and copied out. The
+boxes cannot be written apart while they meet (the overlap would be written
+twice). What would do it: the new box composed alone - the glass under it,
+with the part the old ball is on taken from the old box's save area - and the
+old box's own strips beside the new one (two rectangles, usually) put back
+from its save area; no address is written twice and no union is copied. By
+the copies' sizes it is 3k to 5k of a strike's compose and 1k of its write,
+and nothing in an image the ball crawls in. It is `ffv_v_ballc`'s `.n2`.
+
+## 37. The faces' normals, kept (E9)
+
+A flipper's face has a normal for each PLACE of the flipper and each side,
+and nothing else changes it: the model works it out at every hit with four
+multiplies (`Sim.flipper_hit`; `ffphys.inc ffp_fnorm` is those lines). The
+port remembered the last one for each flipper, which a flipper at rest uses
+and a flipper in its stroke does not.
+
+**Now it is a table** (`ffp_ntab`, in the engine's own segment): eight bytes
+a place - nx and ny for side 1, then for side -1 - for the places 0 to
+`SWING` of each flipper, 163 + 163 + 206 of them today, 4,256 bytes of a
+4,352-byte pool. `ffp_setup` shares the pool out by the table file's `SWING`s
+and marks every entry 8000h, "not yet" (no 1.14 component is that); a flipper
+the pool has no room for is worked out at every hit as before. **Every entry
+is `ffp_fnorm`'s own answer**, from the angle the hit itself makes of the
+place - so the table holds the model's values by construction, and
+`tools/fftable.py` builds nothing. An entry is made the first time a strike
+meets it, or by `ffp_nfill`: one place, both sides, in every image that is not
+long, until all are there - 532 images, 15 to 21 seconds of a launch, about
+1.7k clocks each by the instruction count.
+
+Why not all at `FFE_INIT`: it was built that way first and 1,064 normals were
+about 0.25 s of every launch (the launch's time less its reads and its
+unpacking, before and after). Why not in the table file: 4KB more to read is
+the same quarter of a second, four clusters of the disk, and the head has no
+room for it.
+
+**Measured** (`ffe2.py --cost`, 4,096 steps, the table full; clocks, mean):
+
+| a step with a flipper struck | before (section 25) | now |
+|---|---|---|
+| VGA | 20.1k | **19.2k** |
+| CGA | 21.1k | **20.3k** |
+
+The step trace matches on all three cards (20,000 steps a card): entries met
+both ways - made by the strike, and read.
+
+**Cost:** 4,352 bytes of the carve on every card, the Hercules's too (93KB
+free at the first frame there before; about 88KB now, reckoned).
+
+## 38. A flipper's change of pose as rectangles (E9, VGA)
+
+Section 24's list had "a flipper's pose stored by its own columns". Looked at
+on the poses themselves (`tools/fftable.py`, the VGA's boxes): a lower
+flipper is a slanted bar in a box of 14 addresses by 42 lines. A change of
+pose copied the lines either pose is on, the box wide - 420 to 590 addresses -
+and the addresses in which the two poses DIFFER are 170 to 220.
+
+**What was priced and not built.** Columns: a strip of the box by its own
+lines loses - the bar is nearer level than upright, so strips of 1 to 5
+addresses cost 1.1 to 2 times the whole lines (a row's fixed 33 clocks is
+paid once a strip). Runs a line: the fewest addresses, but the copy's two
+segment registers are both VRAM's, so a list of runs is read through DS
+switched back and forth every row, and a row's block is 22 to 26 code bytes -
+about 100 clocks of fetch against the 33 it replaces. It wins on a whole
+stroke and loses on a step between neighbouring poses.
+
+**What is built: rectangles.** For each pair of a flipper's poses
+`tools/fftable.py change_rects` finds, by a search over every way of cutting
+the box into bands of rows, the cheapest cover of the addresses that differ
+by at most `FFJR_MAX` (3) bands, each as narrow as its own rows' columns, at
+the copy's measured prices (150 clocks a rectangle, 33 a row, 17 an address).
+It checks that every address that differs is in exactly one rectangle. The
+VGA's `FLIP` chunk carries them after the sprites that meet (`FFJ_BYTESV`,
+`FFJR_*`): a count of flippers, `NPOSE` x `NPOSE` words a flipper - where the
+record of (the pose on the glass, the pose wanted) is - and the records, each
+rectangle as it is copied: where in a pose's box, where on the glass, how
+wide, how many rows. 1,048 bytes of the head; `ffv_pone` pays a flipper by
+its pair's record, a prop the old way (a prop's box is small: priced, the
+rectangles buy 0 to 0.5k there).
+
+| a lower flipper's change, clocks by the copy's prices | the lines, the box wide | rectangles |
+|---|---|---|
+| to the next pose | 6.3k | 5.4k |
+| two poses on | 6.9k | 6.1k |
+| three | 8.0k | 6.8k |
+| rest to up in one image | 11.5k | 8.6k (measured: 8.7k and 1.9k of set-up, against 11.9k and 1.5k) |
+
+The upper flipper's are 5.9k to 8.6k against 4.4k to 5.7k.
+
+**The glass must show ONE pose for a pair to mean anything**
+(`[ffv_shown]`). It does not when a box of the ball's was patched to a pose
+that was then replaced before it was paid (`ffv_ppatch` sets `[ffv_ptouch]`;
+`ffv_posereq` then marks the flipper 0FFh): that change is paid the old way,
+the box wide, as the first one after `FFV_SHOW` is.
+
+**A flipper worked while out of the view costs nothing when the view comes
+back** and it is where it was: the pair is (a pose, the same pose). Before,
+the lines owed since it left were copied the box wide - 11.9k clocks, in the
+frame the camera arrived at the flippers with the ball. Four of the five
+dearest writes of the replay were that.
+
+**The ring cards: not carried.** A row of `ff6845.inc ffv_wlines` is about
+110 clocks beside its bytes and a byte 13: the bytes are under two thirds of
+a change, a rectangle's own start (a multiply, the bank, the store's line) is
+about 600, and three rectangles save 1.3k to 1.6k of bytes for 1.2k of
+starts. By the instruction count, not measured. What a ring card's change
+wants is a cheaper row, which is `ffv_wlines`' own.
+
+## 39. Loading: merged reads were built, measured and taken out (E9)
+
+Section 33's plan - a group of chunks in one `OSAPI_FILE_READ_SEQ`, into the
+last one's claim, each unpacked from there into its own (`OSAPI_DECOMP` takes
+a source in another segment, so nothing is moved) - was built: the clips and
+the two maps in one read, and on the VGA two pairs of bands in a band buffer
+made 64KB. Reads went 11 to 7 on the VGA, 7 to 5 on the CGA, 7 to 6 on the
+Hercules.
+
+**It saved nothing** (the same session, the same harness, HEAD against it;
+MartyPC, a 360KB floppy):
+
+| | HEAD | reads merged |
+|---|---|---|
+| VGA: launch to first frame / in reads / int 13h calls | 19.03 s / 12.60 s / 30 | 19.18 s / 12.49 s / 29 |
+| CGA | 12.38 s / 7.01 s / 19 | 13.09 s / 7.22 s / 18 |
+| Hercules | 15.52 s / 8.73 s / 20 | 15.99 s / 8.74 s / 20 |
+
+Four reads fewer are ONE int 13h call fewer: `OSAPI_FILE_READ_SEQ` already
+reads to a track's end, a chunk's end and the next one's start are in one
+track more often than not, and the second call for that track waits for
+nothing the first did not. Section 20's "0.22 s a call" was the calls
+themselves; the seams between a launch's reads are not where they are. The
+code is out of the tree (600 bytes of the spine and 16KB of the band buffer
+for no time).
+
+**What a launch's reads do move with** is where the file lies on the disk.
+This round's package is one cluster longer; `EVENTHZN.FFT` follows
+`FLIPPER.O88` on the floppy, so every chunk moved a cluster, and the second
+collision map's 12 sectors now cross a track they did not: 0.42 s became
+0.80 s (the CGA's and the Hercules's launches read it at that phase; the
+VGA's does not lose it). Writing the table file FIRST on the game disk
+(`tools/os88disk.py`'s argument order, in the Makefile) would pin its tracks
+whatever the package weighs. Not done: the Makefile is not the engine's.
+
+| launch to the first frame, as it is now | HEAD | now |
+|---|---|---|
+| VGA | 19.11 s, reads 12.60 s | 19.12 s, 12.61 s |
+| CGA | 12.38 s, 7.01 s | 12.71 s, 7.41 s |
+| Hercules | 15.53 s, 8.74 s | 15.93 s, 9.14 s |
+
+**Kept from it:** the VGA's band buffer is given back when the table is in
+VRAM (`ff_main`; a mem slot is legal in a bracket, SPEC.md 53.7, and a free
+moves nothing): 48KB more free for the game's length, six claims held, not
+seven.
+
+## 40. Measured with E9 in (2026-12-22)
+
+MartyPC; everything on; the VGA's figures are floors. One run each unless
+said.
+
+- **The model's trace:** 20,000 steps a card, every one of the 17 values the
+  same on all three, after the last change.
+- **The replayed frame** (`ffe2.py --frames`, 768 frames, half refresh): late
+  frames VGA 6, CGA 5, Hercules 7 (section 34: 6, 4, 7; the VGA's runs of
+  this round's builds were 6, 4, 7, 6, and HEAD's 5). The count has not
+  moved: the frames that are late are four struck steps' frames, and what
+  was cut from them is 3k to 4k of the 8k to 14k they were over by.
+- **The VGA at every refresh**, which a faster machine will be given
+  (section 17): 124 late of 768 (HEAD, the same day: 262). Composes 30.0k a
+  frame (34.0k), the ball's writes 4.9k (5.2k).
+- **The worst frame's parts, VGA** (the frames `--frames` lists as late; HEAD
+  beside them): the model's steps 68k to 76k (65k to 77k: four strikes, the
+  model's own arithmetic, 0.9k a struck step less where a stroke was under
+  it), the compose 25k to 27k (28k to 33k), the ball's write with the pose
+  copies 14k to 16k (13k to 18k), the sound 4k to 8k, the camera 3k, keys 2k:
+  141k to 146k of work in a 136k frame (144k to 150k). Section 36's union is
+  the next 3k to 5k; after it the strike is the model's.
+- **The played game against the picture** (`ffe2.py --played`, 359 images a
+  card, flippers worked every 20): 0 wrong at half refresh on all three in
+  the last run, with 221, 205 and 195 images a sprite changed pose in and 18,
+  18 and 17 of the 18 flipper poses seen. **The CGA's check is not always
+  clean, and was not before this round:** in 3 of 11 runs of this round's builds and
+  in 2 of 9 of HEAD's, one or two images had the right spinner (sprite 33, class
+  FAST, world 272 to 291 by 341 to 347) in a pose the check does not allow -
+  the module's own answer `[1, 1, 0, 0]` against a guest that asked 0, was 0,
+  is 1. The CGA's module is HEAD's byte for byte but the ABI's number. It is
+  the wheel's and the spinner's, not looked into here.
+- **The scripted path** (`ffe1.py`): 239 images a rate a card and the fine
+  scroll on the ring cards, none wrong. **`ffe7.py`:** 57 checks on the CGA,
+  55 on the VGA, none failed.
+
+**The 2 key between the two rates** (sections 18 and 34). Not found, and not
+seen: 35 presses made as `ffe2.py --frames` makes them - 24 after short
+replays, 11 after whole 768-frame replays with the same logged breakpoints
+and the same pause the model's record takes - and the fourteen `--frames`
+runs of this round, on three cards, lost none; before each of the 11 the test engine's `[ffe_tgo]`
+was 0 and its frames were counting. The engine's side reads right: a key's
+press is an edge in `ffe_keys`, which every frame that is not a test batch or
+a hold runs first. So the harness no longer ends a run on it:
+`ffe1.py Game.setting` presses up to three times and, for a press not taken,
+prints the settings, the engine's frame count across the press, the test
+engine's hold and CS:IP - and clears a hold that is still standing, since a
+holding test engine takes no key at all. The next loss will say which it was.
+`ffe2.py --frames` and `--cost` also wait for section 37's table to be full
+before they time anything.
+
+**Memory and the disk.**
+
+| | HEAD | now |
+|---|---|---|
+| the engine part | 43,248 | 47,838 (the normals' 4,352; the rest 238) |
+| the VGA's module | 14,038 | 15,596 (the copies' and the reader's straight code 752, its `FLIP` copy 512, the rest 294) |
+| the spine | 10,024 | 10,044 |
+| the CGA's, the Hercules's, the load module | 13,920, 15,254, 441 | the same |
+| the carve, every card | | 4.6KB more |
+| the VGA's ball claim | 31,028 | 29,560 |
+| the VGA's band buffer at the first frame | 49,152 | given back |
+| the head, of 20,480 | 18,590 | 19,638 |
+| `EVENTHZN.FFT` | 286,543 bytes, 280 clusters | 286,543, 280 |
+| `FLIPPER.O88` | 36,828 bytes, 36 clusters | 37,291, 37 |
+| the 360KB game disk, of 354 clusters | 317 | 318 |
+
+Free at the first frame, reckoned from those and section 23's table, not
+read off the heap: VGA about 228KB (185KB), CGA 151KB (156KB), Hercules 88KB
+(93KB). The pre-check's figures (`FF_NEEDKB_*`) stand: the carve is not in
+them, and the VGA's module and ball claim moved against each other.
+
+## 41. The engine part's split, planned (E9; nothing is moved)
+
+The engine part is 47,838 bytes of the 64KB a part may be: 17,384 of code,
+5,622 of tables and state, the normals' 4,352 and the table's head, 20,480.
+**No `FF_TEST` code is in the shipped part**: every test routine is inside
+`%ifdef FF_TEST` (the test build's part is 58KB). Seven bytes of test STATE
+are (`ffe_tgo`, `ffe_tn`, `ffe_ti`, `ffe_tjk`: the harness reads the first in
+either build).
+
+Any part's code can work on the engine's data: a verb is entered with BX =
+the callee's data segment (5.2), and the engine reads nothing through CS. So
+a split moves CODE, and what it costs is the crossing: a far call, `retf`
+and the verb's `push ds` / `mov ds, bx` / `pop ds` are about 100 clocks on
+this machine with the segment's load, 60 more for a verb that goes through
+`FF_VERB_IN` and a link word. The rule is the frame's: what an image runs
+stays; what a launch, a key or a state's change runs may go.
+
+| what | bytes | runs | where | the crossing |
+|---|---|---|---|---|
+| set-up: `ffp_setup`, `ffe_speed`, the events' reach and the first framing in `FFE_INIT` | about 1,400 | once a launch | the LOAD module, which is fetched and dropped inside a launch - so they leave memory, not only the part. They need the head and its inline chunks, which are in before the load module goes on every card; the Hercules's launch holds its eight claims by then, so they cannot be a part of their own | none in a frame |
+| `ffe_wcalib` (222) | | the first image | stays: it times the glass, and the load module is gone on the ring cards | - |
+| the scripted path: `ffe_path`, `ffe_pick`, `ffe_nextseg`, `ffe_place` | 412 | T and H, a development chunk's | a second engine part, in the carve | one an image, only while the path runs |
+| the display's words: `ffe_display`'s lines, `ffe_dcomp`, `ffe_objective` | 928 | looked at once a frame, composed when a line changes | the second part, behind the signature test, which stays | one in a frame a line changes in |
+| the rules: `ffp_rules_all` | 1,270 | a step with an event, a clock due or a flipper key pressed | the second part | one such step: 100 clocks in about 1k; a strike is an event a step, so 0.4k of the worst frame - the last to move |
+| `ffe_newgame`, the pause's and the mood's branches | about 100 | a key | the second part | none in a frame |
+| the step, the flippers' test, the move, the camera, the poses, the props' walk, the wheel, the lamps, the sound's events | about 13,000 | every image | stay | - |
+
+The second part would be about 2,700 bytes of code and costs the carve
+nothing (it holds the same bytes); the set-up's move gives 1,400 back. Both
+together take the engine to about 43.7KB.
+
+**The head is what fills the part**, and the first thing to move when the
+part is short of room: 20,480 bytes the engine reads through DS at the
+offsets the link block gives it. It cannot go to another segment without a
+segment override on every read of the camera's record, the pole map and the
+physics's constants - or the hot ones copied into the engine at `FFE_INIT`
+(the constants and props already are: `ffq`, `ffo`) and the rest (the path,
+the words, the music's and the effects' maps, `FLIP` after the modules have
+copied it) read through ES by the routines that are moving out anyway. That
+is the split that buys 10KB or more, and it is a pass of its own.

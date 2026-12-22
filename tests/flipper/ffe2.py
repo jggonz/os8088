@@ -189,6 +189,18 @@ json.dump([inputs, snaps], sys.stdout)
 """
 
 
+def normals(g):
+    """The faces' normals are made a place an image for a launch's first 532
+    images (FLIPPER-SPEC 37): what is timed after this is the game as it is
+    from then on. (The trace does not wait: its steps meet entries made both
+    ways.)"""
+    m = g.m
+    m.pause()
+    while g.word(g.eat("ffp_nfi")) < 6:
+        m.run(); m.advance(frames=120); m.pause()
+    m.run()
+
+
 def cost(card, steps=4096):
     """What a step costs: clocks between ffp_step's entry and its return, by
     logged breakpoints, each step classed by what it met."""
@@ -197,6 +209,7 @@ def cost(card, steps=4096):
         g = ffe1.Game(ui, card)
         g.start()
         m = g.m
+        normals(g)
         marks = {g.eat("..@ffp_t_step0"): "s0", g.eat("..@ffp_t_step1"): "s1",
                  g.eat("..@ffp_t_wall"): "wall", g.eat("..@ffp_t_fhit"): "flip",
                  g.eat("..@ffp_t_ball0"): "ball", g.eat("..@ffe_t_tbatch"): "end",
@@ -475,6 +488,7 @@ def frames(card, images=768):
         g.start()
         m = g.m
         names = ffe1.mark_names(g)
+        normals(g)
         print("==== %s%s" % (card, "  (VGA: FLOORS - MartyPC charges no ISA wait states)" if card == "vga" else ""))
         # (an input a FRAME at either rate: every refresh draws two images of
         # two steps each, both on the frame's keys)

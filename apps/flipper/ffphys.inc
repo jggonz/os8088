@@ -506,6 +506,112 @@ ffp_dir64:
     pop si
     ret
 
+; ffp_fnorm - a flipper's FACE's normal (Sim.flipper_hit's own lines): the
+; angle's cosine and sine in [ffp_c], [ffp_s], BX = the flipper's record, CX =
+; the side (1 or -1) -> [ffp_nx], [ffp_ny], and AX = ny. Clobbers DX, SI, DI
+ffp_fnorm:
+    or cx, cx
+    jl .fneg
+    FP_DOTS [ffp_c], word [bx + FFF_TSIN], [ffp_s], word [bx + FFF_TCOS]
+    call ffp_r14
+    mov [ffp_nx], ax
+    FP_DOT [ffp_s], word [bx + FFF_TSIN], [ffp_c], word [bx + FFF_TCOS]
+    call ffp_r14
+    mov [ffp_ny], ax
+    ret
+.fneg:
+    FP_DOT [ffp_c], word [bx + FFF_TSIN], [ffp_s], word [bx + FFF_TCOS]
+    call ffp_r14
+    mov [ffp_nx], ax
+    FP_DOTS [ffp_s], word [bx + FFF_TSIN], [ffp_c], word [bx + FFF_TCOS]
+    call ffp_r14
+    mov [ffp_ny], ax
+    ret
+
+; ffp_nfill - ONE MORE PLACE of the faces' normals, both sides (FLIPPER-SPEC
+; 37): the engine calls it once an image that is not long until every place
+; of every flipper is there - 532 images, 1.7k clocks each by the instruction
+; count - so that a launch does not wait for the table (1,064 normals were
+; 0.25 s of one) and a strike finds its entry made. The angle is the hit's
+; (.near's lines), the normal ffp_fnorm's. Clobbers everything but DS; the
+; hit's own [ffp_c], [ffp_s], [ffp_nx], [ffp_ny] are put back
+ffp_nfill:
+    mov si, [ffp_nfi]           ; SI = 2 i, the flipper
+    cmp si, 2 * 3
+    jb .f
+    ret                         ; (all there)
+.f:
+    mov bp, [ffp_nfp]           ; BP = the place
+    mov di, [ffp_ntb + si]
+    or di, di
+    jz .next                    ; (the pool had no room for this flipper)
+    mov ax, bp
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add di, ax
+    mov ax, si
+    shr ax, 1
+    mov bl, FFF_SIZE
+    mul bl
+    add ax, ffo + FFO_FLIP
+    mov bx, ax                  ; BX = the flipper's record
+    push word [ffp_c]
+    push word [ffp_s]
+    push word [ffp_nx]
+    push word [ffp_ny]
+    mov ax, bp                  ; a = (rest + dir x p) & 1023
+    cmp word [bx + FFF_DIR], 0
+    jg .a1
+    neg ax
+.a1:
+    add ax, [bx + FFF_REST]
+    and ax, 1023
+    push si
+    push di
+    mov dx, [ffe_l + FFL_TRIG]
+    mov si, ax
+    shl si, 1
+    add si, dx
+    mov cx, [si + FFG_SIN]
+    mov [ffp_s], cx
+    add ax, 256
+    and ax, 1023
+    mov si, ax
+    shl si, 1
+    add si, dx
+    mov cx, [si + FFG_SIN]
+    mov [ffp_c], cx
+    mov cx, 1
+    call ffp_fnorm
+    pop di
+    mov [di + 2], ax
+    mov ax, [ffp_nx]
+    mov [di], ax
+    push di
+    mov cx, -1
+    call ffp_fnorm
+    pop di
+    mov [di + 6], ax
+    mov ax, [ffp_nx]
+    mov [di + 4], ax
+    pop si
+    pop word [ffp_ny]
+    pop word [ffp_nx]
+    pop word [ffp_s]
+    pop word [ffp_c]
+    inc bp
+    cmp bp, [ffq + FFQ_SWING0 + si]
+    jbe .keep
+.next:
+    xor bp, bp
+    inc si
+    inc si
+    mov [ffp_nfi], si
+.keep:
+    mov [ffp_nfp], bp
+    ret
+
 ; ffp_norm - AX = a normal's index: [ffp_nx], [ffp_ny] = its 1.14 components.
 ; Clobbers AX, BX
 ffp_norm:
@@ -858,42 +964,42 @@ ffp_flipper_hit:
     mov [ffs_fside + si], cx    ; (the normal is the hit's alone)
     ret
 .fhit:
-    mov ax, [ffp_a]             ; THE FACE'S NORMAL depends on the angle and
-    cmp ax, [ffp_ca + si]       ; the side alone: a flipper that has not
-    jne .fcalc                  ; moved (a cradle, a ball rolling down it)
-    cmp cx, [ffp_csn + si]      ; has the one it had, and four multiplies
-    jne .fcalc                  ; are not made
-    mov ax, [ffp_cnx + si]
+    ; THE FACE'S NORMAL depends on the flipper's place and the side alone, so
+    ; it is KEPT (FLIPPER-SPEC 37): a table by the place, both sides, every
+    ; entry ffp_fnorm's - the model's own four multiplies, which were here,
+    ; 0.9k clocks a struck step. An entry is worked out the first time a
+    ; strike meets it or by ffp_nfill, a place an image, whichever is first;
+    ; 8000h, which no 1.14 component is, says "not yet". A flipper the table
+    ; had no room for is worked out every time, as before
+    mov di, [ffp_ntb + si]
+    or di, di
+    jz .fcalc
+    mov ax, [ffs_fp + si]       ; (the place .near made the angle from: nothing
+    shl ax, 1                   ; moves a flipper inside its own test)
+    shl ax, 1
+    shl ax, 1
+    add di, ax
+    or cx, cx
+    jge .ft1
+    add di, 4
+.ft1:
+    mov ax, [di]
+    cmp ax, 8000h
+    je .ffill
     mov [ffp_nx], ax
-    mov ax, [ffp_cny + si]
+    mov ax, [di + 2]
     mov [ffp_ny], ax
     jmp .hitq
-.fcalc:
-    mov [ffp_ca + si], ax
-    mov [ffp_csn + si], cx
-    or cx, cx
-    jl .fneg
-    FP_DOTS [ffp_c], word [bx + FFF_TSIN], [ffp_s], word [bx + FFF_TCOS]
-    call ffp_r14
-    mov [ffp_nx], ax
-    mov bx, [ffp_F]
-    FP_DOT [ffp_s], word [bx + FFF_TSIN], [ffp_c], word [bx + FFF_TCOS]
-    call ffp_r14
-    mov [ffp_ny], ax
-    jmp short .fkeep
-.fneg:
-    FP_DOT [ffp_c], word [bx + FFF_TSIN], [ffp_s], word [bx + FFF_TCOS]
-    call ffp_r14
-    mov [ffp_nx], ax
-    mov bx, [ffp_F]
-    FP_DOTS [ffp_s], word [bx + FFF_TSIN], [ffp_c], word [bx + FFF_TCOS]
-    call ffp_r14
-    mov [ffp_ny], ax
-.fkeep:
-    mov si, [ffp_i2]
-    mov [ffp_cny + si], ax
+.ffill:
+    push di
+    call ffp_fnorm
+    pop di
+    mov [di + 2], ax
     mov ax, [ffp_nx]
-    mov [ffp_cnx + si], ax
+    mov [di], ax
+    jmp .hitq
+.fcalc:
+    call ffp_fnorm
     jmp .hitq
 .ends:
     ; --- off an end: a round cap -----------------------------------------------
@@ -2761,10 +2867,38 @@ ffp_setup:
     add bp, 8
     loop .f
     mov byte [ffp_frest], 0
-    mov ax, 0FFFFh              ; no face is remembered
-    mov di, ffp_ca
-    mov cx, 3
+    ; THE FACES' NORMALS (FLIPPER-SPEC 37): a table by the flipper's place,
+    ; 0..SWING, eight bytes a place - nx, ny for side 1, then for side -1.
+    ; Here: each flipper's share of the pool ([ffp_ntb]; 0 when the pool has
+    ; no room for it) and every entry marked "not yet". A launch pays nothing
+    ; more: the entries are filled as strikes meet them and by ffp_nfill
+    mov di, ffp_ntab
+    mov cx, FFP_NTSZ / 2
+    mov ax, 8000h
     rep stosw
+    mov di, ffp_ntab
+    xor si, si                  ; SI = 2 i
+    mov [ffp_nfi], si
+    mov [ffp_nfp], si
+.fn0:
+    mov word [ffp_ntb + si], 0
+    mov ax, [ffq + FFQ_SWING0 + si]
+    inc ax
+    cmp ax, FFP_NTSZ / 8
+    ja .fn9
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add ax, di
+    cmp ax, ffp_ntab + FFP_NTSZ
+    ja .fn9
+    mov [ffp_ntb + si], di
+    mov di, ax
+.fn9:
+    inc si
+    inc si
+    cmp si, 2 * 3
+    jb .fn0
     mov cl, [ffq + FFQ_DRAG_SH] ; the least speed the drag takes anything from
     mov ax, 1
     cmp cl, 15

@@ -1209,6 +1209,14 @@ ff_main:
     jne .start
     mov byte [ff_err], FFERR_TABLE
     call ff_vgaart              ; the table, into VRAM, a band at a time
+    pushf
+    mov dx, [ff_scr]            ; (the band buffer's work is done: its 48KB
+    or dx, dx                   ; go back for the game's length - a mem slot
+    jz .m2s                     ; is legal in a bracket, SPEC.md 53.7, and a
+    call ff_dropclaim           ; free moves nothing)
+    mov word [ff_scr], 0
+.m2s:
+    popf
     jnc .m3
     jmp .done
 .m3:

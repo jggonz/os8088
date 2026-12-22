@@ -374,6 +374,9 @@ ffe_v_frame:
     jmp short ..@ffe_t_cam
 .real:
     call ffe_play               ; the model's steps, and the ball they leave
+    cmp byte [ffe_long], 0      ; (one more place of the faces' normals, in an
+    jne ..@ffe_t_cam            ; image that is not long: FLIPPER-SPEC 37)
+    call ffp_nfill
 ..@ffe_t_cam:
     call ffe_camera             ; the view's top line
 ..@ffe_t_pose:
@@ -3953,10 +3956,9 @@ ffp_dragm:  dw 0                ; 1 << DRAG_SH
 ffp_tleft:  dw 0FFFFh           ; steps until the rules' clocks must be read
 ffp_tdue0:  dw 0FFFFh           ; ... as it was set (ffrules.inc)
 ffp_a:      dw 0
-ffp_ca:     dw 0FFFFh, 0FFFFh, 0FFFFh ; a face's normal by its angle and side
-ffp_csn:    dw 0, 0, 0
-ffp_cnx:    dw 0, 0, 0
-ffp_cny:    dw 0, 0, 0
+ffp_ntb:    dw 0, 0, 0          ; each flipper's faces' normals, by its place
+ffp_nfi:    dw 2 * 3            ; ffp_nfill: the flipper (x 2) and the place it
+ffp_nfp:    dw 0                ; makes next (ffp_setup starts it)
 ffp_fany:   dw 0, 0             ; the lines any flipper's box covers
 ffp_fbox:   times 12 dw 0       ; each box from its pivot: x lo, hi, y lo, hi
 ffp_wcl:    dw 0, 0, 0          ; a capped stroke's rate (ffp_flipper_cap)
@@ -4169,6 +4171,8 @@ ffe_bvar:   db 0
 ffe_norm:   db 0
 ffe_z1:
     align 2, db 0
+FFP_NTSZ    equ 8 * 544         ; the faces' normals: 8 bytes a place, 163 +
+ffp_ntab:   times FFP_NTSZ db 0 ; 163 + 206 places today (FLIPPER-SPEC 37)
 ffe_head:   times FFE_HEADSZ db 0       ; the table's head (the spine reads it)
 %ifdef FF_TEST
 FFE_TBATCH  equ 256

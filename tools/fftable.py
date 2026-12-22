@@ -573,8 +573,90 @@ def flip_chunk(card, store):
             b += bytes([A["FFJK_" + d[0]], d[1] if len(d) > 1 else 0, 0, 0, cls, m])
     struct.pack_into("<H", b, A["FFJ_PAIR"], len(b))
     b += bytes([len(pairs)]) + bytes(v for p in pairs for v in p)
-    assert len(b) <= A["FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
+    if card == "vga":
+        b += flip_rects(fl, side, len(b))
+    assert len(b) <= A["FFJ_BYTESV" if card == "vga" else "FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
     return bytes(b)
+
+
+# what a latch copy costs on the VGA, CPU clocks (FLIPPER-SPEC 36, 38): a
+# rectangle's own start, a row beside its addresses, an address
+RECT_COST = (150, 33, 17)
+
+
+def change_rects(u, kmax):
+    """A change of pose as RECTANGLES. u[r][c] is true where the two poses'
+    boxes differ at row r, address c - exactly what a glass showing one must
+    have written to show the other. -> the cheapest cover by at most kmax
+    rectangles that are bands of rows, each as narrow as its rows' own
+    columns: [(row, past, address, past)], by RECT_COST."""
+    h = len(u)
+    span = []                                    # each row's first and past address, or None
+    for r in u:
+        xs = [c for c, v in enumerate(r) if v]
+        span.append((xs[0], xs[-1] + 1) if xs else None)
+    per_rect, per_row, per_addr = RECT_COST
+
+    def band(a, b):
+        rows = [i for i in range(a, b) if span[i]]
+        if not rows:
+            return 0, None
+        y0, y1 = rows[0], rows[-1] + 1
+        x0, x1 = min(span[i][0] for i in rows), max(span[i][1] for i in rows)
+        return per_rect + (y1 - y0) * (per_row + per_addr * (x1 - x0)), (y0, y1, x0, x1)
+    best = {(0, 0): (0, [])}
+    for k in range(1, kmax + 1):
+        for b in range(1, h + 1):
+            cands = []
+            for a in range(b):
+                if (k - 1, a) not in best:
+                    continue
+                c, rect = band(a, b)
+                c0, lst = best[(k - 1, a)]
+                cands.append((c0 + c, lst + ([rect] if rect else [])))
+            if cands:
+                best[(k, b)] = min(cands, key=lambda t: (t[0], len(t[1])))
+        best[(k, 0)] = (0, [])
+    return min((best[(k, h)] for k in range(1, kmax + 1) if (k, h) in best), key=lambda t: (t[0], len(t[1])))[1]
+
+
+def flip_rects(fl, side, at):
+    """The VGA's flippers' changes of pose as rectangles (FLIPPER-SPEC 38): a
+    count of flippers and a zero, then for each flipper NPOSE x NPOSE words -
+    where in the chunk the record of (the pose on the glass, the pose wanted)
+    is, 0 for none - and the records: a count, then for each rectangle a word
+    from the pose's box in the store, a word on the glass (VRAM), a byte of
+    addresses a row and a byte of rows. `at` is where this lands in the
+    chunk."""
+    n = A["FFJ_NFLIP"]
+    mat = bytearray(2 + n * NPOSE * NPOSE * 2)
+    mat[0] = n
+    recs = bytearray()
+    for i in range(n):
+        f = fl[i]
+        assert i not in side and len(f["data"]) == NPOSE
+        w = f["w"]
+        addr = [[row[c * 4:c * 4 + 4] for c in range(w)] for box in f["data"] for row in box]
+        h = f["h"]
+        for a in range(NPOSE):
+            for b_ in range(a + 1, NPOSE):
+                u = [[addr[a * h + r][c] != addr[b_ * h + r][c] for c in range(w)] for r in range(h)]
+                rects = change_rects(u, A["FFJR_MAX"])
+                assert 0 < len(rects) <= A["FFJR_MAX"]
+                # every address that differs is in one rectangle, and only one
+                seen = [[0] * w for _ in range(h)]
+                for y0, y1, x0, x1 in rects:
+                    for r in range(y0, y1):
+                        for c in range(x0, x1):
+                            seen[r][c] += 1
+                assert all(seen[r][c] == 1 if u[r][c] else seen[r][c] <= 1 for r in range(h) for c in range(w))
+                where = at + len(mat) + len(recs)
+                for x, y in ((a, b_), (b_, a)):
+                    struct.pack_into("<H", mat, 2 + ((i * NPOSE + x) * NPOSE + y) * 2, where)
+                recs += bytes([len(rects)])
+                for y0, y1, x0, x1 in rects:
+                    recs += struct.pack("<HHBB", y0 * w + x0, (f["y"] + y0) * 80 + f["x"] + x0, x1 - x0, y1 - y0)
+    return bytes(mat + recs)
 
 
 def pack_rows(rows, bits):
@@ -683,12 +765,18 @@ def ball_head(card, roll, blur, rhot, bhot):
 
 
 def vga_runs(frame):
-    """A frame's run lists and pixel bytes for the unchained VGA: for each of
-    the four planes of the FRAME (a pixel column mod 4), runs of consecutive
-    addresses - (row x 80 + address, length) - ended by FFFFh; the bytes
-    follow in the same order, palette index 64 + the frame's value."""
+    """A frame's run STREAM and pixel bytes for the unchained VGA (FLIPPER-SPEC
+    6.6, 36): for each of the four planes of the FRAME (a pixel column mod 4)
+    a byte - how many runs follow - and then a pair of bytes a run: its
+    length, and the SKIP to its first address from where the last run ended
+    (from row 0's address 0 for the first; a row is 80 addresses). No end
+    mark and no address: the module's reader is straight code entered that
+    many runs from its end. A skip of more than 255 is carried by runs of no
+    length. The bytes follow in the same order, palette index 64 + the
+    frame's value."""
     runs, data = bytearray(), bytearray()
     for p in range(4):
+        pl, at = bytearray(), 0
         for r, row in enumerate(frame):
             col = row[p::4]
             a = 0
@@ -699,10 +787,16 @@ def vga_runs(frame):
                 b = a
                 while b < len(col) and col[b] != 255:
                     b += 1
-                runs += struct.pack("<HB", r * 80 + a, b - a)
+                skip = r * 80 + a - at
+                while skip > 255:
+                    pl += bytes([0, 255])
+                    skip -= 255
+                pl += bytes([b - a, skip])
+                at = r * 80 + b
                 data += bytes(64 + v for v in col[a:b])
                 a = b
-        runs += struct.pack("<H", 0xFFFF)
+        assert len(pl) // 2 <= A["FFBV_MAXRUN"], "a ball frame's plane has %d runs" % (len(pl) // 2)
+        runs += bytes([len(pl) // 2]) + pl
     return bytes(runs), bytes(data)
 
 

@@ -727,6 +727,45 @@ are the contract and the full tables.
 - **Not run**: kern_mega (the far calls are argued by reading only), EGA,
   the every-refresh leg on VGA in this round.
 
+### 6.2.9 Measured: a cheaper compose, and where the late frames still are
+
+The ninth engine milestone (2026-12-22). FLIPPER-SPEC sections 36 to 41
+are the contract and the full tables. MartyPC; the VGA's figures are floors.
+
+- **The ball's planes are a stream on VGA** (a run count, then length and
+  skip pairs, read by an unrolled copy). The compose fell from 17.8k clocks
+  mean to 15.7k, and its worst from 33.5k to 29.0k.
+- **A flipper's pose is paid by the rectangles that differ between two
+  poses**, at most three, found by the table tool. Rest to up in one image
+  is 10.6k clocks, was 13.4k. A flipper worked out of view and back to the
+  same pose now copies nothing; that was an 11.9k copy and four of the five
+  dearest writes in the replay. Not carried to CGA and Hercules: by the
+  instruction count it would save about as much as it costs there.
+- **The face's normal comes from a table** (4,352 bytes in the engine,
+  exact by construction, filled a place an image after launch). A struck
+  step is 19.2k on VGA, was 20.1k; 20.3k on CGA, was 21.1k.
+- **Frames missed at half refresh did not move**: VGA 6 of 768, CGA 5,
+  Hercules 7. The late frames are four struck steps in one frame, now 141k
+  to 146k of work in a 136k frame (was 144k to 150k).
+- **Every refresh, the option for faster machines, improved**: VGA 124 late
+  of 768, was 262. CGA 71, Hercules 174.
+- **Merging disk reads was built, measured and taken out.** Four fewer
+  reads were one fewer disk call and no time saved; the seams between reads
+  are not where the load time is. The VGA band buffer is now freed once the
+  table is in video memory, which gives 48KB back while playing.
+- **The table file now comes before the package on the game disks**, so a
+  package that grows does not move the table's tracks. Not yet re-timed.
+- **Cost**: the engine part is 47.8KB (was 43.2KB) of 64KB, the VGA module
+  15.6KB (was 14.0KB); Hercules has about 88KB free at the first frame (was
+  93KB). The split of the engine part is planned in FLIPPER-SPEC 41 and
+  nothing has moved.
+- **Open**: on CGA the played check intermittently finds the right spinner
+  in a pose it does not allow (3 runs of 11, and 2 of 9 on the build
+  before), not investigated. The test harness's lost "2" key did not recur
+  in 49 presses and is unexplained. The next cut for the strike frame is to
+  compose the ball's new box alone and restore the old box's strips, an
+  estimated 3k to 5k.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half

@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 2
+FF_ABI      equ 3
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
@@ -436,10 +436,12 @@ FFB_BH      equ 5               ; byte: its lines
 FFB_BHOT    equ 6               ; 8 x (hot x, hot y): a blur direction's
 FFB_HEAD    equ 22              ; ...then the card's own layout (6.6, 6.7)
 ; the VGA's: words at FFB_HEAD
-FFBV_RUNS   equ FFB_HEAD        ; offset of the roll shape's run lists
+FFBV_RUNS   equ FFB_HEAD        ; offset of the roll shape's run stream (36)
 FFBV_RLEN   equ FFB_HEAD + 2    ; bytes of pixel data a roll frame
 FFBV_ROLL   equ FFB_HEAD + 4    ; offset of roll frame 0's data
 FFBV_BLUR   equ FFB_HEAD + 6    ; FFB_NBLUR x (runs offset, data offset)
+FFBV_MAXRUN equ 20              ; runs a plane of a frame may have (the reader's
+                                ; straight code is this many blocks)
 ; the 6845 cards', after FFLD_SHIFT: the head above, then 6 bytes a row and
 ; 4 shifts a frame - the roll masks, the roll frames, and (here or in a
 ; segment of their own) each blur frame's mask and pixels
@@ -541,6 +543,19 @@ FFJ_NLAMP   equ 44              ; the lamps, in sim/ffui.js's numbering
 FFJ_MAXSPR  equ 72              ; sprites a card may have
 FFJ_BYTES   equ 2560            ; ...and the most the chunk may be (a video
                                 ; module keeps a copy)
+FFJ_BYTESV  equ 3072            ; ...on the VGA, whose chunk goes on after the
+                                ; pairs (FLIPPER-SPEC 38): a byte, the
+                                ; flippers that follow, and a zero; for each
+                                ; FFJ_NPOSE x FFJ_NPOSE words - where in the
+                                ; chunk the record of (the pose on the glass,
+                                ; the pose wanted) is, 0 for none; a record
+                                ; is a count byte and FFJR_SIZE a rectangle
+FFJR_MAX    equ 3               ; rectangles a change of pose may be
+FFJR_SRC    equ 0               ; word: from the pose's box in the store
+FFJR_DST    equ 2               ; word: on the glass (VRAM)
+FFJR_W      equ 4               ; byte: addresses a row
+FFJR_H      equ 5               ; byte: rows
+FFJR_SIZE   equ 6
 FFJD_KIND   equ 0               ; FFJK_*
 FFJD_A      equ 1               ; EVENT: the event's code. DROP: the target
 FFJD_B      equ 2               ; EVENT: its argument

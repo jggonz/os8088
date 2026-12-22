@@ -667,3 +667,20 @@ against the picture with none wrong.
   build's check reached a second game for the first time, and every bumper
   lamp stayed lit: event times from the last game were still being
   compared with a clock that had started again.
+
+### Faster in the parts that were not the problem
+
+- **Three real cuts, and the count did not move.** The ball's compose, a
+  flipper's pose copy and a struck step all got cheaper, and VGA still
+  misses 6 frames in 768. The frames that are late hold four flipper
+  strikes each, and they were 8k to 14k over; they are now 5k to 10k over.
+- **Where it did pay:** drawing every refresh, which a faster machine would
+  choose, halved its late frames on VGA.
+- **A plan measured and thrown away.** Merging disk reads looked worth a
+  second. Built, it turned four reads into one fewer disk call and saved
+  nothing, so it came out again. The disk's time is in the sectors, not in
+  the gaps between reads.
+- **A cluster that cost 0.4 seconds.** The package grew by one cluster and
+  pushed the table file along the floppy, so one of its reads now crossed a
+  track. The table file goes first on the disk now.
+

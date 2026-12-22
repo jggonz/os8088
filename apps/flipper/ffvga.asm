@@ -64,6 +64,7 @@ FFV_PALWIN  equ 49              ; colours a blanking window takes (probe P3)
 FFV_MAXCYC  equ 8
 FFV_RH      equ 13              ; the frames this module was built for
 FFV_BH      equ 16
+FFV_UCOPY   equ 64              ; rows of a latch copy in straight code
 
 ; --- the header and the card block (FLIPPER-SPEC 5.3, 5.6) --------------------
 ffv_hdr:
@@ -148,6 +149,7 @@ ffv_v_init:
     cmp ax, FFJ_MAXSPR
     ja .bad
     mov [ffv_nspr], ax
+    call ffv_rinit              ; (the flippers' changes as rectangles)
     call ffv_moodinit           ; (the mood's colours, dimmed once)
     mov byte [ffv_mood], 0
     mov word [ffv_mnext], 0     ; (and ffv_mend: none owed)
@@ -203,6 +205,8 @@ ffv_v_show:
     mov [ffv_pp + si + 1], ah   ; (lines 0 to H, and owed)
     mov byte [ffv_po + bx], 1
     mov byte [ffv_pq + bx], 1
+    mov byte [ffv_shown + bx], 0FFh ; (no pose of it is on the glass)
+    mov byte [ffv_ptouch + bx], 0
     mov [ffv_ol + bx], bl
     mov byte [ffv_oin + bx], 1
 .fn:
@@ -771,52 +775,70 @@ ffv_wold:
 ; -----------------------------------------------------------------------------
 ; ffv_lcopy - a rectangle inside VRAM through the latches (n_restore's rows):
 ; SI = from, DI = to, BX = addresses a line, BP = lines; write mode 1 and all
-; four planes already set. Clobbers AX, CX, DX, SI, DI, BP, ES
+; four planes already set. Clobbers AX, CX, DX, SI, DI, BP, ES.
+; CHANGED from the ancestor (FLIPPER-SPEC 36): the rows are STRAIGHT CODE,
+; entered BP rows from its end (ffv_unrolled's way) - a row is its REP MOVSB
+; and two ADDs, with no count and no jump: a row's loop was about 50 clocks
+; of which the jump back and its refilled queue were 20
 ; -----------------------------------------------------------------------------
 ffv_lcopy:
+    mov ax, FFV_STRIDE
+; ffv_pcopy - the same from a place AX addresses to a line (a pose's store):
+; SI = from, DI = to (80 to a line), BX = addresses a line, BP = lines.
+; Clobbers AX, CX, DX, SI, DI, BP, ES
+ffv_pcopy:
     push ds
-    mov ax, [ffv_vseg]
-    mov es, ax
-    mov ds, ax
-    mov dx, FFV_STRIDE
+    mov dx, ax
     sub dx, bx
-.r:
+    mov ax, FFV_STRIDE
+    sub ax, bx
+    mov cx, [ffv_vseg]
+    mov es, cx
+    mov ds, cx
+.more:
+    mov cx, bp
+    cmp cx, FFV_UCOPY
+    jbe .n
+    mov cx, FFV_UCOPY
+.n:
+    sub bp, cx
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1                   ; (a row's block is 8 bytes)
+    neg cx
+    add cx, ..@ffv_ucopy1
+    jmp cx                      ; STKBALANCE-OK: a jump into straight code
+..@ffv_ucopy0:
+%rep FFV_UCOPY
     mov cx, bx
     rep movsb
     add si, dx
-    add di, dx
-    dec bp
-    jnz .r
+    add di, ax
+%endrep
+..@ffv_ucopy1:
+    or bp, bp
+    jnz .more
     pop ds
     ret
+    times (8 * FFV_UCOPY) - (..@ffv_ucopy1 - ..@ffv_ucopy0) db 0 ; (a block IS 8 bytes,
+    times (..@ffv_ucopy1 - ..@ffv_ucopy0) - (8 * FFV_UCOPY) db 0 ; or the build stops)
 
 ; -----------------------------------------------------------------------------
 ; ffv_planes - the ball's frame into VRAM at [ffv_cpos] (n_sprite.plane): for
 ; each plane of the frame, one sequencer write and its runs. A frame shifted
 ; s pixels puts its plane p on the card's plane (p + s) & 3, one address on
-; when p + s passes 3. Leaves write mode 0. Clobbers everything but DS
+; when p + s passes 3. Leaves write mode 0. Clobbers everything but DS.
+; CHANGED from the ancestor (FLIPPER-SPEC 36): a plane's runs are a STREAM -
+; a count, then (length, skip from the last run's end) - read by straight
+; code entered that many runs from its end. A run was an address, an end
+; test, an add of the base, a length and a jump back: about 100 clocks
+; beside its bytes. Here it is 38 by the instruction count
 ; -----------------------------------------------------------------------------
-%macro FFV_PLANE 0
-    pop ax                      ; the map mask for this plane...
-    out dx, ax
-    pop bp                      ; ...and where its address 0 is
-%%run:
-    mov di, [bx]
-    cmp di, -1
-    je %%end
-    add di, bp
-    mov cl, [bx + 2]
-    add bx, 3
-    rep movsb
-    jmp short %%run
-%%end:
-    inc bx
-    inc bx
-%endmacro
 ffv_planes:
     ; STKBALANCE-OK: the loop at .pp pushes two words a plane, four planes,
-    ; and the four FFV_PLANE expansions pop exactly those; DS is pushed under
-    ; them and popped after. Balanced, but the count is a register's.
+    ; and the loop at .plane pops exactly those, two a turn and four turns; DS
+    ; is pushed under them and popped after. Balanced, but the count is a
+    ; register's.
     mov dx, 3CEh
     mov ax, 4005h
     out dx, ax
@@ -844,13 +866,40 @@ ffv_planes:
     mov es, [ffv_vseg]
     mov ds, [ffv_bseg]          ; DS = the ball's frames from here
     mov dx, 3C4h
+    mov bp, 4
+.plane:
+    pop ax                      ; the map mask for this plane
+    out dx, ax
+    mov cl, [bx]                ; its runs: into the straight code that many
+    inc bx                      ; blocks of 12 bytes from its end
     xor ch, ch
-    FFV_PLANE
-    FFV_PLANE
-    FFV_PLANE
-    FFV_PLANE
+    mov di, cx
+    shl cx, 1
+    add cx, di
+    shl cx, 1
+    shl cx, 1
+    neg cx
+    add cx, ..@ffv_runs1
+    pop di                      ; where the plane's address 0 is
+    xor ax, ax                  ; (AH = 0 for every skip)
+    jmp cx                      ; STKBALANCE-OK: a jump into straight code
+..@ffv_runs0:
+%rep FFBV_MAXRUN
+    mov cx, [bx]                ; CL = the run's bytes, CH = the skip to it
+    mov al, ch
+    xor ch, ch
+    add di, ax
+    inc bx
+    inc bx
+    rep movsb
+%endrep
+..@ffv_runs1:
+    dec bp
+    jnz .plane
     pop ds
     ret
+    times (12 * FFBV_MAXRUN) - (..@ffv_runs1 - ..@ffv_runs0) db 0
+    times (..@ffv_runs1 - ..@ffv_runs0) - (12 * FFBV_MAXRUN) db 0
 
 ; -----------------------------------------------------------------------------
 ; FFV_BALLW - the listed copies, onto the glass (FLIPPER-SPEC 5.5)
@@ -1043,7 +1092,7 @@ ffv_lmode:
 ; =============================================================================
 FFV_MAXPOSE equ 8
 FFV_PM      equ 0               ; lines beyond the view a flipper is still due
-FFV_FJSZ    equ FFJ_BYTES
+FFV_FJSZ    equ FFJ_BYTESV
 
 ; FFV_POSE - AX = a flipper, DX = its pose: the lines of its box either
 ; pose's flipper is on are owed, joined to what is owed already
@@ -1129,6 +1178,16 @@ ffv_posereq:
     mov byte [ffv_lany], 1      ; the palette has (FFV_PAL)
     jmp .out
 .box:
+    cmp bx, FFJ_NFLIP           ; A FLIPPER ASKED AGAIN BEFORE IT WAS PAID,
+    jae .b1                     ; when a box of the ball's was PATCHED to the
+    cmp byte [ffv_po + bx], 0   ; pose asked for then (ffv_ppatch): that pose
+    je .b1                      ; is on the glass in part, the glass shows no
+    cmp byte [ffv_ptouch + bx], 0 ; ONE pose, and the change is paid the wide
+    je .b1                      ; way. One that nothing patched - a flipper
+    cmp cl, [ffv_shown + bx]    ; worked out of the view - still shows the
+    je .b1                      ; pose it showed
+    mov byte [ffv_shown + bx], 0FFh
+.b1:
     mov byte [ffv_anyo], 1
     mov si, [ffv_fj + FFJ_FLIP + si + FFJF_ROWS]
     add si, ffv_fj              ; SI = its poses' lines
@@ -1241,11 +1300,80 @@ ffv_posew:
 .r:
     ret
 
-; ffv_pone - sprite BX's owed lines, store to glass: ONE latch copy. Write
-; mode 1. Preserves BX
+; ffv_pone - sprite BX's owed lines, store to glass. Write mode 1. Preserves BX.
+; A FLIPPER whose pose on the glass is known is paid BY RECTANGLES (FLIPPER-
+; SPEC 38): tools/fftable.py lists, for each pair of poses, at most FFJR_MAX
+; bands of rows, each as narrow as the addresses that differ in it, that
+; hold every address the two poses' boxes differ in. A flipper is a slanted
+; bar in a box of 14 addresses by 42 lines: the lines either pose is on, the
+; box wide, were 420 to 590 addresses, and what differs is 170 to 220.
+; Anything else - a prop, a flipper whose glass holds no one pose - is ONE
+; latch copy of its owed lines, the box wide
 ffv_pone:
     mov byte [ffv_pq + bx], 0
     mov byte [ffv_po + bx], 0
+    cmp bx, FFJ_NFLIP
+    jae .wide
+    mov dl, [ffv_pose + bx]     ; DL = the pose wanted, AL = the one showing
+    mov al, [ffv_shown + bx]
+    mov [ffv_shown + bx], dl
+    mov byte [ffv_ptouch + bx], 0
+    cmp al, 0FFh
+    je .wide
+    cmp al, dl                  ; (worked out of the view and back where it
+    jne .pair                   ; was: the glass has it, and a whole box was
+    ret                         ; 12k clocks the frame the view came back)
+.pair:
+    mov si, bx
+    shl si, 1
+    mov si, [ffv_rb + si]       ; this flipper's pairs (0: the table has none)
+    or si, si
+    jz .wide
+    mul byte [ffv_fj + FFJ_NPOSE]
+    xor dh, dh
+    add ax, dx
+    shl ax, 1
+    add si, ax
+    mov si, [si]                ; the pair's record, from the chunk's start
+    or si, si
+    jz .wide
+    add si, ffv_fj
+    push bx
+    mov ax, FFJF_SIZE
+    mul bl
+    mov di, ax
+    add di, ffv_fj + FFJ_FLIP   ; DI = the flipper's record
+    mov al, [ffv_pose + bx]     ; the wanted pose's box in the store:
+    mul byte [di + FFJF_H]      ; pose x H x W, from its pose 0
+    mov cx, [di + FFJF_W]
+    mov [ffv_pstr], cx
+    mul cx
+    add ax, [di + FFJF_AT]
+    add ax, [ffv_fj + FFJ_STORE]
+    mov [ffv_rbase], ax
+    lodsb                       ; the rectangles
+    xor ah, ah
+    mov cx, ax
+.rect:
+    push cx
+    push si
+    mov di, [si + FFJR_DST]
+    mov bl, [si + FFJR_W]
+    xor bh, bh
+    mov al, [si + FFJR_H]
+    xor ah, ah
+    mov bp, ax
+    mov si, [si + FFJR_SRC]
+    add si, [ffv_rbase]
+    mov ax, [ffv_pstr]
+    call ffv_pcopy
+    pop si
+    pop cx
+    add si, FFJR_SIZE
+    loop .rect
+    pop bx
+    ret
+.wide:
     push bx
     call ffv_prec
     push ax
@@ -1262,26 +1390,43 @@ ffv_pone:
     pop bx
     ret
 
-; ffv_pcopy - as ffv_lcopy, from a place AX addresses to a line: SI = from,
-; DI = to (80 to a line), BX = addresses a line, BP = lines. Clobbers AX, CX,
-; DX, SI, DI, BP, ES
-ffv_pcopy:
-    push ds
-    mov dx, ax
-    sub dx, bx
-    mov ax, FFV_STRIDE
-    sub ax, bx
-    mov cx, [ffv_vseg]
-    mov es, cx
-    mov ds, cx
+; ffv_rinit - [ffv_rb]: where each flipper's pairs of poses are in this
+; card's FFC_FLIP (after the sprites that meet: FFJ_BYTESV), 0 when the chunk
+; carries none for it. Clobbers AX, BX, CX, SI
+ffv_rinit:
+    xor ax, ax
+    mov [ffv_rb], ax
+    mov [ffv_rb + 2], ax
+    mov [ffv_rb + 4], ax
+%if FFJ_NFLIP != 3
+ %error "ffv_rinit: three flippers"
+%endif
+    mov si, [ffv_fj + FFJ_PAIR]
+    cmp si, FFV_FJSZ - 4
+    jae .r
+    mov al, [ffv_fj + si]       ; (the pairs: a count and two bytes each)
+    shl ax, 1
+    inc ax
+    add si, ax
+    cmp si, FFV_FJSZ - 2
+    jae .r
+    mov cl, [ffv_fj + si]       ; the flippers it lists
+    xor ch, ch
+    jcxz .r
+    cmp cx, FFJ_NFLIP
+    ja .r
+    add si, ffv_fj + 2
+    mov al, [ffv_fj + FFJ_NPOSE]
+    mul al
+    shl ax, 1                   ; AX = a flipper's NPOSE x NPOSE words
+    xor bx, bx
+.f:
+    mov [ffv_rb + bx], si
+    add si, ax
+    inc bx
+    inc bx
+    loop .f
 .r:
-    mov cx, bx
-    rep movsb
-    add si, dx
-    add di, ax
-    dec bp
-    jnz .r
-    pop ds
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1335,6 +1480,7 @@ ffv_ppatch:
     cmp ax, [di + B_A]
     jbe .next
     push bx
+    mov byte [ffv_ptouch + bx], 1 ; (a box of the ball's holds this pose now)
     call ffv_prec               ; SI = record, AX = store, CX = first, DX = lines
     mov [ffv_ps], ax
     mov di, [ffv_pb]
@@ -1761,6 +1907,12 @@ ffv_pli:    dw 0
 ffv_ol:     times FFJ_MAXSPR + 1 db 0 ; ...and which
 ffv_oin:    times FFJ_MAXSPR db 0 ; (a sprite is on it)
             align 2
+ffv_rb:     dw 0, 0, 0          ; each flipper's pairs of poses (ffv_rinit)
+ffv_rbase:  dw 0                ; ffv_pone: the wanted pose's box in the store
+ffv_shown:  times FFJ_NFLIP db 0FFh ; the pose of each flipper that is on the
+            align 2, db 0       ; glass WHOLE (0FFh: none is)
+ffv_ptouch: times FFJ_MAXSPR db 0 ; a box of the ball's was patched to the pose
+                                ; a sprite is owed, since it was last paid
 ffv_pstr:   dw 0                ; the store's addresses a line, for the sprite
                                 ; ffv_prec was last asked about
 ffv_anyo:   db 0                ; a sprite's lines are owed

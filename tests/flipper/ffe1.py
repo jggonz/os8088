@@ -109,17 +109,42 @@ class Game:
                 len(spans(hits, "..@ff_t_read0", "..@ff_t_read1")))
 
     def setting(self, key, bit, on):
-        """Hold a key across a few frames until the engine's setting follows."""
+        """Hold a key across a few frames until the engine's setting follows.
+        A press the engine did not take is REPORTED and pressed again (three
+        presses at most): FLIPPER-SPEC 18 and 34 each saw one lost between
+        two rates of ffe2.py --frames, 35 presses made the same way since
+        lost none (FLIPPER-SPEC 40), and a lost press should say what the
+        engine was doing rather than end the run."""
         m = self.m
-        m.run()
-        m.key(key, down=True, up=False)
-        m.advance(frames=8)
-        m.key(key, down=False, up=True)
-        m.advance(frames=4)
-        m.pause()
-        got = m.read(self.eat("ffe_set"), 1)[0]
-        assert bool(got & bit) == on, "the engine's settings are %02x after %s" % (got, key)
-        m.run()
+        for press in range(3):
+            m.run()
+            m.pause()
+            f0 = self.word(self.eat("ffe_frames"))
+            hold = self.test_hold()
+            m.run()
+            m.key(key, down=True, up=False)
+            m.advance(frames=8)
+            m.key(key, down=False, up=True)
+            m.advance(frames=4)
+            m.pause()
+            got = m.read(self.eat("ffe_set"), 1)[0]
+            if bool(got & bit) == on:
+                m.run()
+                return
+            f1 = self.word(self.eat("ffe_frames"))
+            print("     A KEY NOT TAKEN (%s, press %d): settings %02x, the engine's frames %d -> %d over the "
+                  "press%s, CS:IP %04x:%04x" % (key, press + 1, got, f0, f1,
+                                               ", the test engine's hold %d" % hold,
+                                               m.status()["cs"], m.status()["ip"]))
+            self.lost_keys = getattr(self, "lost_keys", 0) + 1
+            if hold:                             # (a test engine still holding takes no key at all)
+                m.write(self.eat("ffe_tgo"), b"\0")
+        assert False, "the engine's settings are %02x after three presses of %s" % (got, key)
+
+    def test_hold(self):
+        """The TEST engine's batch state ([ffe_tgo]: 0 in the shipped engine,
+        which never writes it)."""
+        return self.m.read(self.eat("ffe_tgo"), 1)[0]
 
     def state(self):
         """What the engine says is on the glass: frames, misses, the view's

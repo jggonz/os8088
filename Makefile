@@ -23724,13 +23724,13 @@ $(BUILD)/EVENTHZN.FFT: tools/fftable.py tools/os88lz.py tools/ffmusic.py apps/fl
 	python3 tools/fftable.py -o $@ --report
 flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img
 $(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 1440 -o $@ $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT
+	python3 tools/os88disk.py --size 1440 -o $@ $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper720.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 720 -o $@ $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT
+	python3 tools/os88disk.py --size 720 -o $@ $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 1200 -o $@ $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT
+	python3 tools/os88disk.py --size 1200 -o $@ $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 360 -o $@ $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT
+	python3 tools/os88disk.py --size 360 -o $@ $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 
 .PHONY: wireball wireballdisk wireballtest wireball-pair
 wireball-pair:
