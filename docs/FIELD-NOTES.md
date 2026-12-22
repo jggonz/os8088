@@ -4637,6 +4637,29 @@ frame loop), and `regulus-watchdog`'s legs C and D prove both (red on
 6ce0d1a47). **The next freeze therefore says which**: `WD`/`WT`/`WH`, or a
 corner still blank after 30 s = IRQ0 itself dead - then the 86Box snapshot.
 
+**The stack lead from PR #509's review, measured and ruled out for the I key
+(2026-12-22).** The lead: an OPL batch sent from `rr_kpgo` inside `rr_unlzb`,
+deeper on task 0's stack than the 330 of 512 measured from the frame loop. An
+overrun would halt at IF = 0 with its panel on page 0, which a Hercules showing
+page 1 never displays. On MartyPC's 5150 Hercules with the Sound Blaster, with
+the unpacker patched so that every match takes the poll:
+
+- opening, working and closing the HOLD never reaches `rr_kpgo` from
+  `rr_unlzb` at all. What does run deep there is STN's own poll
+  (`RRSV_SNDPOLL`): `rr_sndpt` entered up to **158 bytes** down, against 96
+  from the frame loop;
+- a service that starts an effect and sends its OPL batch costs **122 bytes**
+  below that entry (an effect was requested through `RRSNC_FXREQ` before every
+  second service, the period marked due);
+- 330 - 96 - 122 leaves about 112 for the IRQ0 on top, so the HOLD's worst is
+  about 158 + 122 + 112 = **392 of 510**, ~118 left for a keyboard interrupt.
+
+The sum is a calculation: no single sample caught all three together. And
+report (3) was a CGA cockpit, where the panel would have shown. `rr_unlzb`'s
+callers outside the HOLD (topics, encounters, props) were not measured.
+`sch_rhook`'s busy byte was read again for a way to stay raised and none was
+found: it goes up and down at IF = 0 around one call.
+
 **What is in place to catch the next one:**
 - **THE WATCHDOG** (REGULUS-SPEC 19.10.10, build knob `RRWATCH`, ON): 3 s of
   a stopped foreground and the game paints five rows of hex starting `WD` in

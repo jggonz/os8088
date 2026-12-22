@@ -938,6 +938,34 @@ probe correctly finds nothing; a driver that failed to attach opens the
 Control Panel on its Drivers page. On MartyPC, `MARTYPC_WAV=<prefix>` writes
 one wav per source in the format `sndcheck.py` reads.
 
+### Sampled sound on the PC SPEAKER: not at QEMU's own speed
+
+A PWM player takes one IRQ0 per sample, 5,500 to 11,000 a second. QEMU 11.0.2
+on an Apple Silicon Mac delivers at most about 780 to 870. Measured 2026-12-22
+with a bare boot sector and no os8088 in it, asked against delivered:
+
+| IRQ0 asked for | Delivered, as a share of real time |
+|---|---|
+| 100 a second | 1.00 |
+| 1,000 a second | 0.79 |
+| 5,499 a second | 0.14 |
+| 11,048 a second | 0.07 |
+
+So a song that crawls there says nothing about the player. Music Wire's own,
+asked for 11,000 samples a second:
+
+| `make test`'s machine with | Samples a second of the GUEST's clock |
+|---|---|
+| nothing added | 646 (0.06) |
+| `-icount shift=3`, `shift=6` | 771, 826 (0.07) |
+| `-icount shift=auto` | 3,394 (0.31) |
+| `-icount shift=6,sleep=off` | **11,051 (1.00)** |
+
+Only `sleep=off` takes the host's timer out of it, and then the guest's clock
+runs free of real time: good for a count, useless to listen to. Judge the
+sound on 86Box or MartyPC. `tests/muswire.py`'s speaker leg asserts only that
+samples advance, never at what rate.
+
 ### The Zip drive on the parallel port (SPEC.md 138.8)
 
 MartyPC only. Patch 18 puts a VPI0 or VPI2 Zip drive on its LPT card over a

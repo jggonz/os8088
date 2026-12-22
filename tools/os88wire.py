@@ -561,6 +561,30 @@ def wrap(text, cols, lines, what):
 # =============================================================================
 # PACK
 # =============================================================================
+ROW_CELLS = 13                  # apps/thewire/thewire.asm's WR_TXN: what a
+ROW_NEW = 4                     # list row shows of a title, and what the NEW
+                                # tag takes out of it (SPEC.md 92.6)
+
+
+def row_text(title, flags):
+    """What the machine's list row shows for this title (wr_rowtext)."""
+    return title[:ROW_CELLS - (ROW_NEW if flags & WF_NEW else 0)].rstrip()
+
+
+def row_twins(blob):
+    """[(stem, stem, row)]: records a person cannot tell apart in the list."""
+    seen, out = {}, []
+    for i in range(struct.unpack_from("<H", blob, WC_N)[0]):
+        r = blob[WIRE_HDR + i * WIRE_REC:][:WIRE_REC]
+        stem = r[WC_STEM:WC_STEM + 8].rstrip(b" ").decode("latin1")
+        title = r[WC_TITLE:WC_TITLE + 24].split(b"\0")[0].decode("latin1")
+        row = row_text(title, r[WC_FLAGS])
+        if row in seen:
+            out.append((seen[row], stem, row))
+        seen.setdefault(row, stem)
+    return out
+
+
 def pack(manifest, pkgdir, picdir, date=None):
     """catalog.bin's bytes, for a manifest with no "catalogs" (pack_all is
     the whole set). Refused when the manifest names any: the extra catalogs
@@ -888,6 +912,11 @@ def _pack_cat(entries, pkgdir, picdir, date, big=False, cap=WIRE_CATMAX,
         tab += e
 
     out = bytes(hdr) + b"".join(recs) + bytes(tab)
+    for one, two, row in row_twins(out):
+        raise Refused("%s and %s both read %r in the machine's list, which "
+                      "shows %d cells of a title and %d beside the NEW tag "
+                      "(SPEC.md 92.6): retitle one"
+                      % (one, two, row, ROW_CELLS, ROW_CELLS - ROW_NEW))
     if len(out) > cap:
         if cap == WIRE_CATMAX:
             raise Refused("the catalog is %d bytes and WIRE_CATMAX is %d - "
@@ -1145,6 +1174,10 @@ def verify(blob, pkgdir=None, extra=None):
         no("the %d-entry sidecar table at %d runs past the end"
            % (scn, scoff))
         scn = 0
+
+    for one, two, row in row_twins(blob):
+        no("%s and %s both read %r in the machine's list (SPEC.md 92.6)"
+           % (one, two, row))
 
     seen = set()
     for i in range(n):

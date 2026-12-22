@@ -367,6 +367,11 @@ def fixture_pic():
     return bytes(out)
 
 
+def fixture_pic2():
+    """MINES's, which shares no row with HELLO's: whose is it, by bytes."""
+    return bytes(b ^ 0x5A for b in fixture_pic())
+
+
 def fixture_tree(root):
     """The tree the .WPK is packed from, and what every file in it must hold.
 
@@ -874,6 +879,7 @@ class Server(threading.Thread):
         threading.Thread.__init__(self, daemon=True)
         self.files = files              # path -> bytes
         self.asked = []
+        self.slow = {}                  # path -> an Event its body waits for
         self.fuse = 0.5                 # hangup(): the edge's reset, shorter
         self.s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
@@ -909,6 +915,8 @@ class Server(threading.Thread):
             line = req.split(b"\r\n")[0].decode("latin1", "replace")
             path = line.split(" ")[1] if " " in line else ""
             body = self.files.get(path)
+            if path in self.slow:
+                self.slow[path].wait(60)
             if body is None:
                 c.sendall(b"HTTP/1.0 404 Not Found\r\n"
                           b"Content-Length: 0\r\n\r\n")
@@ -1066,6 +1074,8 @@ def main():
     os.makedirs(pics, exist_ok=True)
     pic = fixture_pic()
     open(os.path.join(pics, "HELLO.PIC"), "wb").write(pic)
+    pic2 = fixture_pic2()
+    open(os.path.join(pics, "MINES.PIC"), "wb").write(pic2)
     # THE ARCHIVE IS PACKED BEFORE THE CATALOG IS, and it has to be: every
     # figure in a WF_ARC record - WC_SIZE, WC_TOTAL, WC_NEEDKB and the icon -
     # comes out of the .WPK's own header rather than out of the manifest
@@ -1188,6 +1198,7 @@ def main():
               "/wire/pkg/%s.WPK" % ARC_STEM: wpk,
               "/wire/pkg/%s.WPK" % BIG_STEM: bwpk,
               "/wire/pic/HELLO.PIC": pic,
+              "/wire/pic/MINES.PIC": pic2,
               # assertion 20's, ready but not yet in the map the server
               # answers from: /wire/wire.idx is a 404 until then
               "/wire/pkg/XHELLO.O88": hello,
@@ -1505,6 +1516,48 @@ def main():
                    "INVERSION going the other way (SPEC.md 92.3), which draws "
                    "a plausible picture in negative; a few hundred is the "
                    "block landing at the wrong x or y" % (bad, 8192))
+
+        # --- 6b: a picture that arrives late is not the next program's -------
+        # SPEC.md 92.5: HELLO's is held at the host, the selection moves on to
+        # MINES, and only then is it let go. Before the fix the machine drew
+        # HELLO's beside MINES and never asked for MINES's at all.
+        def picbuf():
+            return bytes(m.readseg(wseg(), img + off["wr_pic"],
+                                   os88wire.WIRE_PICSZ))
+        inv = lambda p: bytes(x ^ 0xFF for x in p)           # noqa: E731
+        settled()
+        mo.click(ox + 40, oy + 19 + 1 * 16 + 8)     # off HELLO first, so the
+        os88qemu.acted(m, lambda: w("wr_sel") == 1       # click back asks again
+                       and b("wr_picok")[0] == 1, secs=20,
+                       what="MINES's picture")
+        if picbuf() != inv(pic2):
+            no("MINES's picture, fetched on its own, is not MINES.PIC")
+        hold = srv.slow["/wire/pic/HELLO.PIC"] = threading.Event()
+        n0 = len(srv.asked)
+        mo.click(ox + 40, oy + 19 + 8)
+        os88qemu.acted(m, lambda: len(srv.asked) > n0, secs=20,
+                       what="HELLO's picture asked for")
+        mo.click(ox + 40, oy + 19 + 1 * 16 + 8)
+        os88qemu.acted(m, lambda: w("wr_sel") == 1, secs=4,
+                       what="[wr_sel] = 1")
+        os88qemu.ui_done(m, S, cap=1.0)
+        if b("wr_picok")[0] == 1:
+            no("a picture is claimed for MINES while HELLO's is on its way")
+        hold.set()
+        os88qemu.acted(m, lambda: b("wr_picok")[0] == 1, secs=20,
+                       what="the owed picture")
+        got = picbuf()
+        whose = ("MINES's" if got == inv(pic2) else
+                 "HELLO's" if got == inv(pic) else "nobody's")
+        late = b"".join(srv.asked[n0 + 1:]).decode("latin1", "replace")
+        say("moved on while HELLO's picture was on its way: the pane has %s"
+            % whose)
+        if whose != "MINES's" or "/wire/pic/MINES.PIC" not in late:
+            no("MINES is selected and the pane has %s picture (MINES.PIC %s "
+               "asked for after HELLO's): SPEC.md 92.5" % (
+                   whose, "was" if "/wire/pic/MINES.PIC" in late else "never"))
+        shot("06b-moved-on")
+        del srv.slow["/wire/pic/HELLO.PIC"]
 
         # --- 5: the predicate greys the right button ------------------------
         # Row 2 is BIGONE: tier 3, two files, so WF_DISK. Load Program must
