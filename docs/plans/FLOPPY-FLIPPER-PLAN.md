@@ -1005,6 +1005,27 @@ Multiball is not planned. Locked and reserve balls are static sprites.
   no fullscreen dependency; it is the candidate decoder, with a new small
   layout in `tools/os88vid.py`. At this size raw or simply packed frames may
   beat its fixed 1,214 clk per frame [measured: video plan]; P6 decides.
+- **Measured (probe P6, `docs/reports/FLIPPER-PROBE-P6-2026-12-22.md`):** the
+  module is `apps/flipper/ffdmd.inc`, 2,882 bytes for all three cards, and
+  2,880 finished frames matched a host rendering of the canvas with no wrong
+  pixel. Its costs are higher than this plan allowed for:
+  - **Decoding a clip frame** is 3.2k clocks for the lightest clip and 13.7k
+    mean, 18.0k worst, for the wormhole. The Video Player's lists were only
+    4% faster than raw spans: the per-row bookkeeping dominates.
+  - **Writing the whole display** is 48k clocks on CGA lighting every other
+    line and 84k lighting every line; 73k to 174k on Hercules; 80k to 97k on
+    VGA (floors). Through the table image and the ring, as the game must on
+    the 6845 cards, it is dearer still.
+  - **A score update** is 7.7k to draw and 8.6k-28.6k to write.
+  - **Inside a 15k-clock frame, only the lightest clip keeps up.** At that
+    budget on CGA the launch clip is whole on time for 95% of its frames, the
+    lock 72%, the wormhole none.
+  - **So clips belong where the ball is held** - a capture, a lock, a
+    wormhole's transit - when there is no ball to draw and a held ball's
+    physics is 3.6k a step, and the frame is nearly all the display's. During
+    play the display shows the score and short messages, written a few rows a
+    frame.
+  - All seven clips are 27,689 bytes together, held in RAM.
 - **Video mode:** a mini-game played on the display while the ball is held.
   With no ball to draw it is nearly free.
 
@@ -1262,7 +1283,7 @@ possibly put on the website later.
 | P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). **No flicker or shimmer on a real PVGA1A** with either writer - but in a 286, which is several times faster than the target, so its writes end sooner |
 | P4 | what do ball candidates A, B and C cost on each card, and how do they LOOK at speed? | cost by cycle count, look by frame strips |
 | P5 | what does a row stream and a ball box cost from a flat RAM image on CGA and Hercules? | **Rows: 4.2k clk a CGA row pair, 8.3k a Hercules row** (2026-12-22; Bonanza's were 6.9k and 11.2k). The ball's box is not yet measured |
-| P6 | what does the display cost: full repaint, typical scene, which decoder - and, for a glass display, a scene changing under the ball in the flipper zone? | counted; this is what chooses the placement |
+| P6 | what does the display cost: full repaint, typical scene, which decoder - and, for a glass display, a scene changing under the ball in the flipper zone? | **Measured 2026-12-22** (section 11): a clip frame's decode 3.2k-18k clk, a whole display 48k-174k. A scene changing under the ball is not measured yet; that needs the engine |
 | P7 | does the worst frame fit at the refresh rate? (section 6.3) | the gate for a refresh-rate ball |
 | P8 | does a Hercules table image over 64KB stream cleanly? | **Yes, from one claim in real mode** (2026-12-22). kern_mega needs another way to find a line |
 | P9 | do both Shift keys read cleanly through `OSAPI_KEY_MAP`, on an enhanced keyboard too? | a key probe |

@@ -1,0 +1,1452 @@
+; =============================================================================
+; os8088 - apps/flipper/ffdmd.inc - Floppy Flipper's LED DISPLAY, as SOURCE
+; (docs/plans/FLOPPY-FLIPPER-PLAN.md section 11; probe P6,
+; docs/reports/FLIPPER-PROBE-P6-2026-12-22.md). tools/ffdmd.py is its host
+; half and the authority on the clip blob's layout; tests/ffprobe/ffp3.asm
+; is a caller to copy from.
+;
+; 64 x 24 dots, 2 bits a dot (0 off, 1 dim, 2 mid, 3 bright), in ONE canvas
+; of 384 bytes - 16 a row, a byte's leftmost dot in its top two bits. One
+; clip stream serves every card. There are two such canvases: the TEXT layer
+; the canvas calls draw on, and the CLIP layer a clip decodes into; the one
+; shown is [fd_src]. A change marks its row dirty and widens the row's SPAN
+; (its first and last changed canvas byte); fd_write expands dirty spans
+; into the card's own bytes, through tables, as far as the caller's budget
+; goes, and carries the rest to the next frame.
+;
+; THE MODULE CALLS NO KERNEL SLOT, writes nothing through CS (its jump
+; tables are READ through CS, which kern_mega allows), runs no made code and
+; adds to no segment. It assumes DS = the segment it is assembled in, and
+; DF clear is its own business (it sets it).
+;
+; THE INCLUDING FILE
+;   %define fd_bss <address>    FD_BSS (2,271) bytes of its own storage, any
+;                               value: fd_init sets what matters
+;   %define FD_VGA / FD_CGA / FD_HERC   the cards' writers it wants
+;   [%define FD_NOLISTS]        without the Video Player's lists (510 bytes;
+;                               the blob packed `--codec raw`)
+;   %include "flipper/ffdmd.inc"     BEFORE its first use: fd_tcv and the
+;                               other storage names are macros
+; once:              call fd_init
+;                    mov al, FDM_ALL / FDM_ALT / FDM_ONE
+;                    call fd_vga_mode / fd_cga_mode / fd_herc_mode
+;                    [fd_gfps] = the game's frames a second (35, 30, 25)
+;                    [fd_blob] = offset, segment of the clip blob
+; whenever the display's place on the destination moves:
+;                    AX = offset, DX = segment of its first byte,
+;                    BX = bytes from a dot row to the next,
+;                    CX = bytes from a line of a dot row to the line under it
+;                    call fd_point
+; each displayed game frame:
+;                    call fd_tick        ; a clip's next frame, when due:
+;                                        ; AL = frames decoded, ZF when none
+;                    mov ax, <budget>    ; FD_ALL: everything; 0: nothing
+;                    call fd_write       ; dirty spans, top down, to budget
+; and when it likes: fd_clear, fd_text, fd_textd, fd_bar, fd_setrow (the
+;                    text layer); fd_start, fd_stop (a clip); fd_repaint
+;                    (the display has scrolled into view: every row dirty).
+;
+; WHAT A CARD'S BYTES ARE (a canvas byte is four dots and always TWO
+; destination bytes a line; a display's x is a multiple of 8 pixels):
+;   VGA   unchained 256 colours: a dot is two pixels, so two PLANES of one
+;         address. A span is written twice, under map masks 03h and 0Ch;
+;         shades are DAC entries 80, 85, 90 and 95. FDM_ALL then copies the
+;         line to the one under it through the latches (write mode 1).
+;         FDM_ALT writes the first line of each two and never the second.
+;         fd_point: VRAM, BX 160, CX 80.
+;   CGA   320x200x4: a dot is two pixels, a nibble. Dim is ONE red pixel of
+;         the two, on alternate sides on the dot's two lines; mid is red,
+;         bright white (set 1 with bit 2: cyan, red, white). FDM_ALT writes
+;         the first line only. Into the RAM image BX 160, CX 80; straight
+;         onto a plain interleaved screen BX 80, CX 2000h (the display's
+;         first line an even one).
+;   Hercules  a world pixel is two, so a dot is a nibble too, and a dot row
+;         is THREE lines (72 in all; the art's 48 world lines are 74.9).
+;         Brightness is dot SIZE: bright fills the nibble, mid is its middle
+;         two pixels, dim the middle two on ONE line. FDM_ALL writes three
+;         lines, FDM_ALT the first two, FDM_ONE the first alone (dim there
+;         is one pixel). Into a RAM image BX 240, CX 80.
+; A line a mode never writes is never touched: the table's art holds it
+; black, and a caller changing mode clears it.
+;
+; THE ROW VECTOR. fd_write hands each row it takes to [fd_wvec], which a
+; mode sets to the card's row writer ([fd_rowv] keeps a copy). A caller that
+; has more to do with a row puts its OWN routine there, calls [fd_rowv] from
+; it and then does its part: on the 6845 cards the engine copies the span
+; from the RAM image into the ring, or - writing straight into the ring -
+; splits a span that crosses the ring's end into two calls; on any card it
+; learns here that a row under the ball's box was written. fd_write's
+; header has the registers. fd_xline writes ONE line of a span at an address
+; of the caller's, for the Hercules ring (a dot row's three lines are in
+; three banks) and for the dots under the ball's box.
+;
+; MEASURED (P6; MartyPC, 4.77 MHz clocks; the VGA's are FLOORS - no ISA wait
+; states are charged there). fd_write is about a + b a row + c a canvas byte:
+;                              a      b      c    the whole display
+;   CGA, onto the screen, ALL  1.4k   720    170     84k
+;   CGA, onto the screen, ALT  1.3k   570     86     48k
+;   Hercules, into RAM, ALL    1.4k   880    218    110k  (the displays were
+;   Hercules, into RAM, ALT    1.3k   730    145     78k   timed through a
+;   Hercules, into RAM, ONE    1.3k   560     73     46k   vector of the
+;   VGA, ALL                   1.4k  1110    181     97k   probe's own: 160
+;   VGA, ALT                   1.4k   935    146     80k   a row more)
+; A clip frame's decode is about 1.9k + 370 a row + 17 a span byte RAW and
+; 2.3k + 250 a row + 0.93 x the Video Player's own figures LISTED: 7.9k
+; mean, 17k worst over P6's ten clips. A game frame with nothing due is 450
+; (fd_tick 210, an empty fd_write 240). A pair of characters is 2.5k to
+; draw; fd_clear and two lines of ten are 32k.
+;
+; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md section 8):
+;   fd_nmap   apps/video/vdec.inc vd_nmap (SPEC.md 98.1.3.2.4), the Video
+;             Player's decoder, at its MINIMAL size: the list map, the six
+;             poke lists and SLICE and RUN, each with its skip segments and
+;             its absolute ones, AH = 0 held, the map in DX and then on the
+;             stack. Its measured figures (VIDEO-PLAN 2.2, CGA 5150,
+;             clocks): P1 49.6, P2 65.2, P3 89.1, P4 104.8, P6 146.1, a
+;             16-byte slice 372, a 16-byte run 309, a skip segment's set-up
+;             about 215, a frame's ten heads 1,214. HELD: P6 fitted this
+;             port's lists at 0.93 of those figures (it writes RAM, they
+;             wrote CGA memory). CHANGED, each on a measurement or because
+;             the canvas is 384 bytes: no SLICEL or RUNL (the encoder cuts a
+;             change at 248), no in-place-XMS yield (VD_YCK), no C160
+;             doubling, no parity pads - and a round of ONE (FD_U) where
+;             vd_native's is eight: a segment here holds a few entries, so
+;             the Duff entry it saves a `loop` on costs as much as it saves.
+;             P6 measured rounds of 1, 4 and 8 at 7,936, 7,994 and 7,956
+;             clocks a frame and 510, 1,022 and 1,416 bytes.
+;   changed cells only   WireBall's wv_hud (apps/wireball/wbvideo.inc:624):
+;             fd_textd compares before it draws; fd_write counts the dirty
+;             rows and stops at the last.
+;   the latch copy   apps/1942/video.inc n_restore (:643): 4105h, map mask
+;             0Fh, REP MOVSB, 4005h.
+; NEW, with no ancestor in the tree: the table expander (fd_x16), the row
+; and span book-keeping, the player's clock, the budget and the RAW record.
+; =============================================================================
+
+%ifndef FD_U
+%define FD_U 1                  ; a poke list's round: 1, 2, 4 or 8 (P6: 510,
+%endif                          ; -, 1,022 and 1,416 bytes, and the same clocks)
+
+FD_ROWS     equ 24
+FD_ROWB     equ 16              ; canvas bytes a row
+FD_CANVAS   equ FD_ROWS * FD_ROWB
+FD_ROWC     equ 8               ; fd_write's budget: what a row costs, in bytes
+FD_ALL      equ FD_CANVAS + FD_ROWS * FD_ROWC   ; ...and the whole display
+
+FDM_ALL     equ 0               ; every line of a dot row
+FDM_ALT     equ 1               ; "every other line": the second left dark
+FDM_ONE     equ 2               ; Hercules: one line in three
+
+FDP_HOLD    equ 1               ; fd_start: the last frame stays when it ends
+FDP_LOOP    equ 2               ; ...or it starts again
+
+FDF_RAW     equ 1               ; a frame record's flags
+
+; --- the storage the includer gives ----------------------------------------------
+%define fd_tcv   (fd_bss)               ; 384: the text layer
+%define fd_ccv   (fd_bss + 384)         ; 384: the clip layer
+%define fd_span  (fd_bss + 768)         ; 24 x (first, last): 16, FFh is clean
+%define fd_rdst  (fd_bss + 816)         ; 24 words: each row on the destination
+%define fd_dbl   (fd_bss + 864)         ; 32 words: a glyph row, widened
+%define fd_dbl4  (fd_bss + 928)         ; ...and 4 bits along
+%define fd_tabs  (fd_bss + 992)         ; two tables of 512, on a 256 line
+FD_BSS      equ 992 + 1024 + 255
+
+; --- what the caller sets ----------------------------------------------------------
+fd_blob:    dw 0, 0             ; the clip blob: offset, segment
+fd_gfps:    db 30               ; the game's frames a second
+            db 0
+fd_wvec:    dw fd_ret           ; what fd_write calls a row (the card's row
+                                ; writer, [fd_rowv], unless the caller wraps it)
+; --- what the caller may read ------------------------------------------------------
+fd_play:    db 0                ; 0 no clip, 1 playing, 2 held on its last frame
+fd_nd:      db 0                ; dirty rows
+fd_mode:    db 0                ; FDM_*
+fd_wn:      dw 0                ; rows the last fd_write wrote
+fd_rowv:    dw fd_ret           ; the card's row writer, as the mode set it
+fd_dst:     dw 0, 0             ; the display's first byte (fd_point)
+fd_ls:      dw 80               ; from a line of a dot row to its next
+fd_src:     dw 0                ; the layer shown: fd_tcv or fd_ccv
+; --- its own -----------------------------------------------------------------------
+fd_ptr:     dw 0                ; the next frame record...
+fd_pseg:    dw 0                ; ...and the blob's segment again (LDS)
+fd_c0:      dw 0                ; the clip's first record
+fd_cn:      dw 0                ; its frames
+fd_left:    dw 0                ; frames not yet shown
+fd_tmask:   dw 0                ; a shade, as a mask
+fd_cfps:    db 0                ; the clip's frames a second
+fd_acc:     db 0                ; the clock: game frames x clip rate, mod
+fd_pflags:  db 0                ; FDP_*
+fd_cur:     db 0                ; the row fd_write starts at
+fd_nd0:     db 0                ; dirty rows as its call began
+fd_nl:      db 1                ; lines a dot row is written on
+fd_pg:      db 0, 0, 0          ; each line's table: its page
+fd_cnt:     db 0
+fd_tlo:     db 0
+fd_thi:     db 0
+fd_smask:   db 0x00, 0x55, 0xAA, 0xFF
+fd_lm:      db 0xFF, 0x3F, 0x0F, 0x03   ; a bar's first byte, by x and 3
+fd_rm:      db 0xC0, 0xF0, 0xFC, 0xFF   ; ...and its last
+            align 2, db 0
+
+; =============================================================================
+; fd_init - both layers black, nothing dirty, no clip, the text layer shown.
+; Clobbers AX, BX, CX, DX, DI
+; =============================================================================
+fd_init:
+    push es
+    push ds
+    pop es
+    cld
+    mov di, fd_tcv
+    mov cx, FD_CANVAS           ; both layers
+    xor ax, ax
+    rep stosw
+    mov ax, 0xFF10              ; (DI = fd_span) every row clean
+    mov cx, FD_ROWS
+    rep stosw
+    mov word [fd_src], fd_tcv
+    mov [fd_nd], cl
+    mov [fd_cur], cl
+    mov [fd_play], cl
+    mov di, fd_dbl              ; a glyph row's five bits (x 2, as fd_font
+    xor bx, bx                  ; holds them) -> ten, at the word's top
+.g:
+    mov dl, bl
+    shl dl, 1
+    shl dl, 1                   ; (BL is the row x 2: bit 5 to bit 7)
+    xor ax, ax
+    mov cx, 5
+.b:
+    shl ax, 1
+    shl ax, 1
+    shl dl, 1
+    jnc .z
+    or al, 3
+.z:
+    loop .b
+    mov cl, 6
+    shl ax, cl
+    mov [bx + di], ax
+    mov cl, 4
+    shr ax, cl
+    mov [bx + di + 64], ax
+    inc bx
+    inc bx
+    cmp bl, 64
+    jb .g
+    pop es
+fd_ret:
+    ret
+
+; -----------------------------------------------------------------------------
+; fd_point - where the display is written: AX = the offset and DX = the
+; segment of its first byte, BX = bytes from a dot row to the next, CX = from
+; a line of a dot row to the line under it. Call it whenever that moves (the
+; rows' addresses are worked out here, once, and not a row a frame).
+; Clobbers AX, CX
+; -----------------------------------------------------------------------------
+fd_point:
+    mov [fd_dst], ax
+    mov [fd_dst + 2], dx
+    mov [fd_ls], cx
+    push di
+    mov di, fd_rdst
+    mov cx, FD_ROWS
+.l:
+    mov [di], ax
+    add ax, bx
+    inc di
+    inc di
+    loop .l
+    pop di
+    ret
+
+; -----------------------------------------------------------------------------
+; fd_mark - rows DH.. (CH of them), canvas bytes DL..CL, are dirty - unless a
+; clip is showing, when the text layer is not. Clobbers CH
+; -----------------------------------------------------------------------------
+fd_mark:
+    cmp word [fd_src], fd_tcv
+    jne .r
+    push bx
+    mov bl, dh
+    xor bh, bh
+    shl bx, 1
+    add bx, fd_span
+.l:
+    cmp byte [bx + 1], 0xFF
+    jne .was
+    mov [bx], dl                ; a clean row: the span as it comes
+    mov [bx + 1], cl
+    inc byte [fd_nd]
+    jmp short .b
+.was:
+    cmp dl, [bx]
+    jae .a
+    mov [bx], dl
+.a:
+    cmp cl, [bx + 1]
+    jle .b                      ; (signed: clean is -1)
+    mov [bx + 1], cl
+.b:
+    inc bx
+    inc bx
+    dec ch
+    jnz .l
+    pop bx
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; fd_repaint - every row dirty, whole: the display has scrolled into view,
+; or what is shown has changed layer. fd_write then spreads it by its budget.
+; Clobbers AX, CX, DI
+; -----------------------------------------------------------------------------
+fd_repaint:
+    push es
+    push ds
+    pop es
+    cld
+    mov di, fd_span
+    mov ax, 0x0F00              ; bytes 0..15
+    mov cx, FD_ROWS
+    rep stosw
+    pop es
+    mov byte [fd_nd], FD_ROWS
+    mov [fd_cur], cl
+    ret
+
+; -----------------------------------------------------------------------------
+; fd_clear - the text layer black. Clobbers AX, CX, DX, DI
+; -----------------------------------------------------------------------------
+fd_clear:
+    push es
+    push ds
+    pop es
+    cld
+    mov di, fd_tcv
+    mov cx, FD_CANVAS / 2
+    xor ax, ax
+    rep stosw
+    pop es
+    cmp word [fd_src], fd_tcv
+    je fd_repaint
+    ret
+
+; -----------------------------------------------------------------------------
+; fd_setrow - AL = a dot row, SI = its 16 canvas bytes. Clobbers AX, CX, DX,
+; SI, DI
+; -----------------------------------------------------------------------------
+fd_setrow:
+    push es
+    push ds
+    pop es
+    cld
+    mov dh, al
+    xor ah, ah
+    mov cl, 4
+    shl ax, cl
+    add ax, fd_tcv
+    mov di, ax
+    mov cx, FD_ROWB / 2
+    rep movsw
+    pop es
+    xor dl, dl
+    mov cx, 1 * 256 + 15
+    jmp fd_mark
+
+; -----------------------------------------------------------------------------
+; fd_bar - a bar of one shade on the text layer: DL = its first dot (0..63),
+; DH = its top row, CL = its dots across (1..), CH = its rows (1..),
+; AL = the shade (0 erases). Clobbers AX, BX, CX, DX, DI
+; -----------------------------------------------------------------------------
+fd_bar:
+    push es
+    push ds
+    pop es
+    cld
+    mov bl, al
+    and bx, 3
+    mov al, [bx + fd_smask]
+    mov [fd_tmask], al
+    mov bl, dl
+    and bx, 3
+    mov ah, [bx + fd_lm]        ; AH = the first byte's dots
+    add cl, dl
+    dec cl                      ; CL = the last dot
+    mov bl, cl
+    and bx, 3
+    mov al, [bx + fd_rm]        ; AL = the last byte's
+    shr dl, 1
+    shr dl, 1                   ; DL = the first canvas byte
+    shr cl, 1
+    shr cl, 1                   ; CL = the last
+    push cx
+    push dx
+    mov bl, dh
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    add bl, dl
+    add bx, fd_tcv              ; BX = the bar's first byte
+    sub cl, dl                  ; CL = bytes after the first
+    mov dh, [fd_tmask]
+    jnz .row
+    and ah, al                  ; one byte holds it all
+.row:
+    mov di, bx
+    mov dl, ah
+    call .put
+    or cl, cl
+    jz .next
+    push cx
+    xor ch, ch
+    dec cx
+    mov dl, al
+    mov al, dh
+    rep stosb                   ; the bytes between
+    mov al, dl
+    pop cx
+    call .put
+.next:
+    add bx, FD_ROWB
+    dec ch
+    jnz .row
+    pop dx
+    pop cx
+    pop es
+    jmp fd_mark
+.put:                           ; the shade into [DI] under DL
+    push ax
+    mov al, dl
+    not al
+    and al, [di]
+    and dl, dh
+    or al, dl
+    stosb
+    pop ax
+    ret
+
+; -----------------------------------------------------------------------------
+; fd_text - SI = text, 0 ends it (' '..'Z'; lower case is folded), DL = the
+; canvas byte it starts at (0..13: the dot column is 4 x DL), DH = its top
+; row (0..17), AL = its shade (1..3). Characters are 5 x 7 on a pitch of 6
+; and drawn in PAIRS - twelve dots, three canvas bytes exactly, stored whole
+; with their ground, so nothing is read back and nothing is written twice.
+; Ten characters fill a line (dots 0..59 at DL = 0); an odd one out is drawn
+; with a space. Clobbers AX, BX, CX, DX, SI, DI
+; fd_textd - the same, and DI = the caller's copy of what this text last
+; was (as long as the text, rounded up to pairs): only a pair that differs
+; is drawn, and the copy is brought up to date. A score's digits.
+; -----------------------------------------------------------------------------
+fd_text:
+    xor di, di
+fd_textd:
+    push es
+    push bp
+    push ds
+    pop es
+    cld
+    mov bl, al
+    and bx, 3
+    mov al, [bx + fd_smask]
+    mov ah, al
+    mov [fd_tmask], ax
+    mov byte [fd_tlo], 0xFF
+.pair:
+    cmp dl, FD_ROWB - 3
+    ja .end
+    lodsb
+    or al, al
+    jz .end
+    mov ah, [si]
+    or ah, ah
+    jnz .two
+    mov ah, ' '
+    dec si                      ; (the 0 again, next time round)
+.two:
+    inc si
+    or di, di
+    jz .draw
+    cmp ax, [di]
+    lea di, [di + 2]
+    je .next
+    mov [di - 2], ax
+.draw:
+    cmp dl, [fd_tlo]
+    jae .ext
+    mov [fd_tlo], dl
+.ext:
+    mov [fd_thi], dl
+    push si
+    push di
+    push dx
+    call fd_pair
+    pop dx
+    pop di
+    pop si
+.next:
+    add dl, 3
+    jmp short .pair
+.end:
+    pop bp
+    pop es
+    mov dl, [fd_tlo]
+    cmp dl, 0xFF
+    je .r                       ; nothing was drawn
+    mov cl, [fd_thi]
+    add cl, 2
+    mov ch, 7
+    jmp fd_mark
+.r:
+    ret
+
+; fd_pair - AL, AH = two characters, to canvas byte DL of row DH on the text
+; layer; ES = DS. About 180 clocks a row of the pair
+fd_pair:
+    push ax
+    call fd_glyph
+    mov si, bx                  ; SI = the first's rows
+    pop ax
+    mov al, ah
+    call fd_glyph
+    sub bx, si
+    mov bp, bx                  ; [DS:BP + SI] = the second's
+    mov al, dh
+    xor ah, ah
+    mov cl, 4
+    shl ax, cl
+    or al, dl
+    add ax, fd_tcv
+    mov di, ax
+    mov cx, [fd_tmask]
+    mov byte [fd_cnt], 7
+    xor bh, bh
+.row:
+    mov bl, [si]
+    mov ax, [bx + fd_dbl]       ; AH = byte 0, AL = byte 1's top nibble
+    mov bl, [ds:bp + si]
+    mov dx, [bx + fd_dbl4]      ; DH = byte 1's low nibble, DL = byte 2
+    or al, dh
+    and ax, cx
+    and dl, cl
+    xchg al, ah
+    stosw
+    mov al, dl
+    stosb
+    add di, FD_ROWB - 3
+    inc si
+    dec byte [fd_cnt]
+    jnz .row
+    ret
+
+; fd_glyph - AL = a character -> BX = its seven rows
+fd_glyph:
+    cmp al, 'a'
+    jb .u
+    sub al, 32
+.u:
+    sub al, 32
+    cmp al, FD_NGLYPH
+    jb .ok
+    xor al, al
+.ok:
+    xor ah, ah
+    mov bx, ax
+    shl bx, 1
+    shl bx, 1
+    shl bx, 1
+    sub bx, ax
+    add bx, fd_font
+    ret
+
+; =============================================================================
+; THE PLAYER
+; =============================================================================
+; fd_start - AL = a clip's id, AH = FDP_* (0: when it ends, the text layer is
+; shown again). The clip layer is cleared and shown; the first frame comes
+; at the next fd_tick. CF = 1: no blob there, no such clip, or an empty one.
+; Clobbers AX, BX, CX, DI
+; -----------------------------------------------------------------------------
+fd_start:
+    push es
+    les bx, [fd_blob]
+    cmp word [es:bx], 'FD'
+    jne .bad
+    cmp al, [es:bx + 3]
+    jae .bad
+    mov [fd_pflags], ah
+    xor ah, ah
+    mov cl, 3
+    shl ax, cl
+    add bx, ax                  ; (the directory is 6 on)
+    mov ax, [es:bx + 8]
+    or ax, ax
+    jz .bad
+    mov [fd_cn], ax
+    mov ax, [es:bx + 6]
+    add ax, [fd_blob]
+    mov [fd_c0], ax
+    mov al, [es:bx + 10]
+    mov [fd_cfps], al
+    mov [fd_pseg], es
+    pop es
+    call fd_rewind
+    mov word [fd_src], fd_ccv
+    mov byte [fd_play], 1
+    clc
+    ret
+.bad:
+    pop es
+    stc
+    ret
+
+; fd_rewind - the clip's first frame next, onto a black clip layer; every
+; row dirty. Clobbers AX, CX, DI
+fd_rewind:
+    mov ax, [fd_c0]
+    mov [fd_ptr], ax
+    mov ax, [fd_cn]
+    mov [fd_left], ax
+    mov al, [fd_gfps]           ; due at the next tick
+    sub al, [fd_cfps]
+    jnc .a
+    xor al, al
+.a:
+    mov [fd_acc], al
+    push es
+    push ds
+    pop es
+    cld
+    mov di, fd_ccv
+    mov cx, FD_CANVAS / 2
+    xor ax, ax
+    rep stosw
+    pop es
+    jmp fd_repaint
+
+; -----------------------------------------------------------------------------
+; fd_stop - no clip: the text layer is shown again, every row dirty.
+; Clobbers AX, CX, DI
+; -----------------------------------------------------------------------------
+fd_stop:
+    mov byte [fd_play], 0
+    cmp word [fd_src], fd_tcv
+    je fd_ret
+    mov word [fd_src], fd_tcv
+    jmp fd_repaint
+
+; -----------------------------------------------------------------------------
+; fd_tick - once a displayed game frame. The clip advances at ITS rate from
+; the game's: [fd_acc] gains the clip's frames a second each call and gives
+; up the game's each time a frame is due - whole numbers, so a clip never
+; drifts (12 on 35 holds a frame 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 2 ...).
+; out: AL = frames decoded (0 on most calls), ZF set when none.
+; Clobbers AX, BX, CX, DX, SI, DI
+; -----------------------------------------------------------------------------
+fd_tick:
+    xor ax, ax
+    cmp byte [fd_play], 1
+    jne .r
+    mov ah, [fd_acc]
+    add ah, [fd_cfps]
+.w:
+    cmp ah, [fd_gfps]
+    jb .st
+    sub ah, [fd_gfps]
+    push ax
+    call fd_next
+    pop ax
+    inc al
+    cmp byte [fd_play], 1
+    je .w
+.st:
+    mov [fd_acc], ah
+.r:
+    or al, al
+    ret
+
+; fd_next - the clip's next frame, or its end
+fd_next:
+    cmp word [fd_left], 0
+    jne .go
+    test byte [fd_pflags], FDP_LOOP
+    jz .end
+    call fd_rewind
+    jmp short .go
+.end:
+    test byte [fd_pflags], FDP_HOLD
+    jz fd_stop
+    mov byte [fd_play], 2
+    ret
+.go:
+    dec word [fd_left]          ; (and on into the frame)
+
+; -----------------------------------------------------------------------------
+; fd_dframe - the frame record at [fd_ptr], into the clip layer: each row it
+; names marked and its span widened, a RAW record's bytes copied as its rows
+; are walked, a listed one's handed to fd_nmap. tools/ffdmd.py's
+; decode_frame() is the reference. Clobbers AX, BX, CX, DX, SI, DI
+; -----------------------------------------------------------------------------
+fd_dframe:
+    push es
+    push bp
+    push ds
+    push ds
+    pop es                      ; ES = ours: the layer, the spans
+    cld
+    lds si, [fd_ptr]            ; DS:SI = the record, in the blob
+    lodsw
+    mov dx, ax                  ; DL = rows 0-7, DH = rows 8-15
+    lodsw
+    mov cx, ax                  ; CL = rows 16-23, CH = its flags
+    mov bx, fd_span
+    mov di, fd_ccv
+    mov al, dl
+    call .byte
+    mov al, dh
+    call .byte
+    mov al, cl
+    call .byte
+    test ch, FDF_RAW
+    jnz .done
+%ifndef FD_NOLISTS
+    or dl, dh
+    or dl, cl
+    jz .done                    ; no row: no lists
+    mov bp, fd_ccv
+    call fd_nmap
+%endif
+.done:
+    mov ax, si
+    pop ds
+    mov [fd_ptr], ax
+    pop bp
+    pop es
+    ret
+.byte:                          ; AL = eight rows; BX their spans, DI the first
+    or al, al
+    jnz .some
+    add bx, 16
+    add di, 8 * FD_ROWB
+    ret
+.some:
+    mov ah, 1                   ; (a 1 above the eight: BP = 1 is the end)
+    mov bp, ax
+.bit:
+    shr bp, 1
+    jnc .nx
+    lodsb                       ; the row's span: first << 4 | last
+    mov ah, al
+    and ah, 0x0F
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    cmp byte [es:bx + 1], 0xFF
+    jne .was
+    mov [es:bx], ax             ; a clean row: the span as it comes
+    inc byte [es:fd_nd]
+    jmp short .b
+.was:
+    cmp al, [es:bx]
+    jae .a
+    mov [es:bx], al
+.a:
+    cmp ah, [es:bx + 1]
+    jle .b
+    mov [es:bx + 1], ah
+.b:
+    test ch, FDF_RAW
+    jz .nx
+    push cx
+    push di
+    sub ah, al
+    inc ah
+    mov cl, ah
+    xor ch, ch
+    xor ah, ah
+    add di, ax
+    rep movsb                   ; the span as it is to be
+    pop di
+    pop cx
+.nx:
+    inc bx
+    inc bx
+    add di, FD_ROWB
+    cmp bp, 1
+    jne .bit
+    ret
+
+; =============================================================================
+; fd_nmap - THE VIDEO PLAYER'S DECODER, minimal (the header says what was
+; kept and what was not; apps/video/vdec.inc is the original).
+; in:       DS:SI = a list map (bit k: list k is there) and those lists,
+;           ES = the canvas's segment, BP = added to every segment address
+; out:      SI past the last list
+; clobbers: AX, BX, CX, DX, DI, flags. DS, ES and BP are preserved.
+; FD_NOLISTS leaves it out (1,022 bytes): the blob must then be packed
+; `--codec raw`, which P6 measured at 4% more decode clocks.
+; =============================================================================
+%ifndef FD_NOLISTS
+%macro FD_ST1 0
+    movsb
+%endmacro
+%macro FD_ST2 0
+    movsw
+%endmacro
+%macro FD_ST3 0
+    movsw
+    movsb
+%endmacro
+%macro FD_ST4 0
+    movsw
+    movsw
+%endmacro
+%macro FD_ST5 0
+    movsw
+    movsw
+    movsb
+%endmacro
+%macro FD_ST6 0
+    movsw
+    movsw
+    movsw
+%endmacro
+
+; FD_SHRU - CX / FD_U
+%macro FD_SHRU 0
+%assign fd_k FD_U
+%rep 4
+%if fd_k > 1
+    shr cx, 1
+%assign fd_k fd_k / 2
+%endif
+%endrep
+%endmacro
+
+; FD_COUNT tab - a segment's count in AL (AH = 0, CX = 0) into rounds in CX,
+; and into the round by the count mod FD_U (vd_native's Duff entry)
+%macro FD_COUNT 1
+%if FD_U > 1
+    mov bx, ax
+    add al, FD_U - 1
+%endif
+    xchg ax, cx                 ; (AX = CX's 0)
+    FD_SHRU
+%endmacro
+%macro FD_ENTER 1
+%if FD_U > 1
+    and bx, FD_U - 1
+    shl bx, 1
+    jmp [cs:bx + %1]
+%endif
+%endmacro
+
+; FD_NPOKE name, store, next - VD_NPOKE with VD_GATE: the list's bit of the
+; map, then its skip segments and its absolute ones
+%macro FD_NPOKE 3
+%1:
+    shr dx, 1                   ; (the map: no poke list touches DX)
+    jc .seg
+.done:
+    jmp %3
+.seg:
+    lodsb
+    or al, al
+    jz .done
+    js .abs
+    FD_COUNT .tab
+    lodsw
+    add ax, bp
+    xchg ax, di
+    xor ax, ax
+    FD_ENTER .tab
+%assign fd_i FD_U
+%rep FD_U
+.r %+ fd_i:
+    lodsb
+    add di, ax                  ; the skip (AH = 0)
+    %2
+%assign fd_i fd_i - 1
+%endrep
+    loop .r %+ FD_U
+    jmp .seg
+.abs:
+    and al, 0x7F                ; (80h: a count of 0 is no segment)
+    jz .seg
+    FD_COUNT .atab
+    FD_ENTER .atab
+%assign fd_i FD_U
+%rep FD_U
+.a %+ fd_i:
+    lodsw
+    add ax, bp
+    xchg ax, di
+    %2
+%assign fd_i fd_i - 1
+%endrep
+    loop .a %+ FD_U
+    xor ax, ax                  ; the invariant, back
+    jmp .seg
+%if FD_U > 1
+.tab:
+    dw .r %+ FD_U
+%assign fd_i 1
+%rep FD_U - 1
+    dw .r %+ fd_i
+%assign fd_i fd_i + 1
+%endrep
+.atab:
+    dw .a %+ FD_U
+%assign fd_i 1
+%rep FD_U - 1
+    dw .a %+ fd_i
+%assign fd_i fd_i + 1
+%endrep
+%endif
+%endmacro
+
+; a SLICE: skip, len8, the bytes
+%macro FD_SLICE 0
+    lodsb
+    add di, ax
+    lodsb
+    mov cx, ax
+    shr cx, 1
+    rep movsw
+    adc cx, cx
+    rep movsb
+%endmacro
+
+; a RUN: skip, then len8 and the value in ONE word
+%macro FD_RUN 0
+    lodsb
+    add di, ax
+    lodsw                       ; AL = the length, AH = the value
+    mov cl, al                  ; (CH = 0: the last rep left CX = 0)
+    mov al, ah
+    shr cx, 1
+    rep stosw
+    adc cx, cx
+    rep stosb
+    xor ah, ah
+%endmacro
+
+; FD_NSPAN name, entry, next - VD_NSPAN: four spans a round, the rounds in DX
+; (a span's rep needs CX), so the map is on the stack from the first of them
+%macro FD_NSPAN 3
+.seg:
+    lodsb
+    or al, al
+    jz %3
+    mov bx, ax
+    add al, 3
+    xchg ax, dx
+    shr dx, 1
+    shr dx, 1
+    lodsw
+    add ax, bp
+    xchg ax, di
+    xor ax, ax
+    and bx, 3
+    shl bx, 1
+    jmp [cs:bx + .tab]
+.r4:
+    %2
+.r3:
+    %2
+.r2:
+    %2
+.r1:
+    %2
+    dec dx
+    jnz .r4
+    jmp .seg
+.tab:
+    dw .r4, .r1, .r2, .r3
+%endmacro
+
+fd_nmap:
+    cld
+    lodsw
+    xchg ax, dx                 ; DX = the map
+    xor ax, ax
+    xor cx, cx                  ; (the run list sets only CL)
+    FD_NPOKE fd_n_p1, FD_ST1, fd_n_p2
+    FD_NPOKE fd_n_p2, FD_ST2, fd_n_p3
+    FD_NPOKE fd_n_p3, FD_ST3, fd_n_p4
+    FD_NPOKE fd_n_p4, FD_ST4, fd_n_p5
+    FD_NPOKE fd_n_p5, FD_ST5, fd_n_p6
+    FD_NPOKE fd_n_p6, FD_ST6, fd_n_slice
+fd_n_slice:
+    shr dx, 1
+    push dx                     ; (flags kept: the jnc tests the shr)
+    jnc fd_n_run
+    FD_NSPAN fd_n_slice, FD_SLICE, fd_n_run
+fd_n_run:
+    pop dx
+    shr dx, 1
+    push dx
+    jnc fd_n_end
+    FD_NSPAN fd_n_run, FD_RUN, fd_n_end
+fd_n_end:
+    pop dx                      ; STKBALANCE-OK: the list map, pushed by
+    ret                         ; fd_n_slice's gate (vdec.inc's VD_MRET)
+%endif
+
+; =============================================================================
+; fd_write - THE BUDGETED WRITER. AX = the budget this frame, in canvas
+; bytes, a row costing FD_ROWC (8) more than its bytes - which is what a
+; row costs beside a byte on every card (P6) - so 24 is one whole row and
+; 576 the display, and a frame's clocks are near enough a card's figure a
+; unit whatever the rows' widths. Dirty rows go top down from
+; where the last call stopped (so a display that is always behind is still
+; written evenly), each as its span, never split; the first goes whatever
+; it costs - unless AX is 0, which writes nothing (a frame that has just
+; decoded). A row that does not fit stays dirty for the next call. Each row
+; taken is handed to [fd_wvec] there and then:
+;     AL = the span's first canvas byte, AH = its bytes (1..16),
+;     BX = the dot row x 2, SI = the row in the layer shown,
+;     DI = the row on the destination ([fd_rdst + BX]), ES = its segment;
+;     it keeps BX, CX and DX, and may use AX, SI, DI and BP.
+; That is the card's row writer - or the caller's own routine, which calls
+; [fd_rowv] and then does what it must with the row just written (the 6845
+; cards' engine: copy the span from the RAM image to the ring).
+; out: AX = [fd_wn] = rows written, ZF set when none.
+; Clobbers AX, BX, CX, DX, SI, DI
+; =============================================================================
+fd_write:
+    mov dx, ax                  ; DX = the budget left
+    xor ax, ax
+    or dx, dx
+    jz .none                    ; (a budget of nothing: nothing)
+    mov al, [fd_nd]
+    mov [fd_nd0], al
+    or al, al
+    jz .none
+    push bp
+    push es
+    mov es, [fd_dst + 2]
+    mov bl, [fd_cur]
+    xor bh, bh
+    shl bx, 1                   ; BX = the row x 2
+    mov cx, 2 * FD_ROWS         ; ...and where this stretch ends
+.row:
+    mov ax, [bx + fd_span]      ; AL = first, AH = last (FFh: clean)
+    or ah, ah
+    js .nx
+    sub ah, al
+    inc ah                      ; AH = its bytes
+    sub dx, FD_ROWC             ; what the row costs: itself...
+    jc .over
+    sub dl, ah                  ; ...and its bytes
+    sbb dh, 0
+    jnc .take
+.over:
+    push ax
+    mov al, [fd_nd]
+    cmp al, [fd_nd0]
+    pop ax
+    jne .stop                   ; over, and something has gone
+    xor dx, dx
+.take:
+    mov word [bx + fd_span], 0xFF10
+    mov si, bx
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    add si, [fd_src]
+    mov di, [bx + fd_rdst]
+    call [fd_wvec]
+    dec byte [fd_nd]
+    jz .all
+.nx:
+    inc bx
+    inc bx
+    cmp bx, cx
+    jb .row
+    cmp cx, 2 * FD_ROWS
+    jne .stop                   ; (the second stretch: BX is where we began)
+    xor bx, bx                  ; round to the top, as far as the start
+    mov cl, [fd_cur]
+    xor ch, ch
+    shl cx, 1
+    jnz .row
+    jmp short .stop
+.all:
+    xor bx, bx
+.stop:
+    shr bx, 1
+    mov [fd_cur], bl            ; the row to start at next time
+    pop es
+    pop bp
+    mov al, [fd_nd0]
+    sub al, [fd_nd]
+    xor ah, ah
+.none:
+    mov [fd_wn], ax
+    or ax, ax
+    ret
+
+; FD_SPAN - a row writer's head, from fd_write's registers: BP = the
+; expander's entry for AH bytes, SI = the span in the layer, DI = its first
+; line on the destination. Uses BX (the writer has saved it)
+%macro FD_SPAN 0
+    mov bl, ah
+    xor bh, bh
+    shl bx, 1
+    mov bp, [bx + fd_xent]
+    xor ah, ah
+    add si, ax
+    shl ax, 1                   ; two destination bytes a canvas byte
+    add di, ax
+%endmacro
+
+; -----------------------------------------------------------------------------
+; fd_x16 - THE EXPANDER: canvas bytes at DS:SI through the table whose page
+; is BH (its low bytes there, its high bytes 256 on) into words at ES:DI.
+; Entered at fd_x<n> for n bytes, through fd_xent. A unit is 10 bytes of
+; code: a canvas byte read, two table bytes read, a word written - 73 clocks
+; into RAM and 85 into CGA memory, measured (P6).
+; Clobbers AX, BL, SI, DI
+; -----------------------------------------------------------------------------
+fd_x16:
+%assign fd_i 16
+%rep 16
+fd_x %+ fd_i:
+    lodsb
+    mov bl, al
+    mov al, [bx]
+    mov ah, [bx + 256]
+    stosw
+%assign fd_i fd_i - 1
+%endrep
+fd_x0:
+    ret
+fd_xent:
+%assign fd_i 0
+%rep 17
+    dw fd_x %+ fd_i
+%assign fd_i fd_i + 1
+%endrep
+
+; -----------------------------------------------------------------------------
+; fd_mktab - a table of 512 at ES:DI (ES = DS; DI on a 256 line) from the
+; nine bytes at SI: a rotation, then what a dot's level is as a HIGH nibble
+; (x 4) and as a low one (x 4). A canvas byte v, rotated left by the first,
+; is dots a b c d: its low byte is high[a] | low[b], its high byte
+; high[c] | low[d]. Clobbers AX, BX, CX, DX
+; -----------------------------------------------------------------------------
+fd_mktab:
+    xor dx, dx
+.v:
+    mov al, dl
+    mov cl, [si]
+    rol al, cl
+    mov ah, al
+    call .two
+    mov bx, dx
+    mov [bx + di + 256], ch
+    mov al, ah
+    mov cl, 4
+    shr al, cl
+    call .two
+    mov bx, dx
+    mov [bx + di], ch
+    inc dl
+    jnz .v
+    ret
+.two:                           ; AL's low four bits -> CH
+    mov bl, al
+    and bx, 3
+    mov ch, [bx + si + 5]
+    mov bl, al
+    shr bl, 1
+    shr bl, 1
+    and bx, 3
+    or ch, [bx + si + 1]
+    ret
+
+; fd_setmode - AL = FDM_*, SI = a card's modes (FDS_SIZE each): its tables
+; built, its lines and its writer set. About 0.2M clocks a table.
+; Clobbers AX, BX, CX, DX, SI, DI
+FDS_NL      equ 0               ; byte: lines written a dot row
+FDS_PG      equ 1               ; 3 bytes: each line's table, 0 or 1
+FDS_T0      equ 4               ; word: the first table's nine bytes
+FDS_T1      equ 6               ; word: the second's, or 0
+FDS_W       equ 8               ; word: the row writer
+FDS_SIZE    equ 10
+fd_setmode:
+    mov [fd_mode], al
+    mov ah, FDS_SIZE
+    mul ah
+    add si, ax
+    mov ax, [si + FDS_W]
+    mov [fd_rowv], ax
+    mov [fd_wvec], ax
+    mov al, [si + FDS_NL]
+    mov [fd_nl], al
+    mov ax, fd_tabs + 255
+    mov dh, ah                  ; DH = the first table's page
+    mov bx, 2
+.pg:
+    mov al, [bx + si + FDS_PG]
+    shl al, 1
+    add al, dh
+    mov [bx + fd_pg], al
+    dec bx
+    jns .pg
+    push es
+    push ds
+    pop es
+    xor dl, dl
+    mov di, dx
+    push si
+    mov si, [si + FDS_T0]
+    push di
+    call fd_mktab
+    pop di
+    pop si
+    mov si, [si + FDS_T1]
+    or si, si
+    jz .one
+    add di, 512
+    call fd_mktab
+.one:
+    pop es
+    ret
+
+; -----------------------------------------------------------------------------
+; fd_xline - ONE line of a span, for a caller that places lines itself (the
+; Hercules ring, whose three lines a dot row are in three banks; the ball's
+; box, which wants the dots under it): AL = the span's first canvas byte,
+; AH = its bytes, SI = the row in the layer, ES:DI = that line's first byte
+; for canvas byte 0, CL = which of the dot row's lines (0 .. [fd_nl] - 1).
+; Clobbers AX, SI, DI, BP
+; -----------------------------------------------------------------------------
+fd_xline:
+    push bx
+    FD_SPAN
+    mov bl, cl
+    xor bh, bh
+    mov bh, [bx + fd_pg]
+    call bp
+    pop bx
+    ret
+
+; =============================================================================
+; THE 6845 CARDS' ROW WRITERS: a span on one, two or three lines [fd_ls]
+; apart, a line through its own table, at ES:DI - the RAM image, or a plain
+; screen. fd_write's contract: BX, CX and DX kept
+; =============================================================================
+%macro FD_RLN 1
+fd_r_ln %+ %1:
+    push bx
+    FD_SPAN
+%assign fd_i 0
+%rep %1
+    mov bh, [fd_pg + fd_i]
+%if fd_i < %1 - 1
+    push si
+    push di
+    call bp
+    pop di
+    pop si
+    add di, [fd_ls]
+%else
+    call bp
+%endif
+%assign fd_i fd_i + 1
+%endrep
+    pop bx
+    ret
+%endmacro
+
+%ifdef FD_CGA
+%define FD_LN
+%endif
+%ifdef FD_HERC
+%define FD_LN
+%endif
+%ifdef FD_LN
+    FD_RLN 1
+    FD_RLN 2
+%endif
+
+%ifdef FD_CGA
+; fd_cga_mode - AL = FDM_ALL or FDM_ALT
+fd_cga_mode:
+    mov si, fd_s_cga
+    jmp fd_setmode
+fd_s_cga:
+    db 2, 0, 1, 0
+    dw fd_d_cga0, fd_d_cga1, fd_r_ln2
+    db 1, 0, 0, 0
+    dw fd_d_cga0, 0, fd_r_ln1
+; a dot's two pixels, by level: black, red and black, red, white - and on
+; the dot's second line the dim one's red pixel is the other
+fd_d_cga0:  db 0, 0x00, 0x80, 0xA0, 0xF0, 0x0, 0x8, 0xA, 0xF
+fd_d_cga1:  db 0, 0x00, 0x20, 0xA0, 0xF0, 0x0, 0x2, 0xA, 0xF
+%endif
+
+%ifdef FD_HERC
+    FD_RLN 3
+; fd_herc_mode - AL = FDM_ALL, FDM_ALT or FDM_ONE
+fd_herc_mode:
+    mov si, fd_s_herc
+    jmp fd_setmode
+fd_s_herc:
+    db 3, 0, 1, 0               ; no dim, dim, no dim
+    dw fd_d_ha, fd_d_hb, fd_r_ln3
+    db 2, 1, 0, 0               ; dim, then no dim; the third line dark
+    dw fd_d_ha, fd_d_hb, fd_r_ln2
+    db 1, 0, 0, 0               ; one line: brightness is width alone
+    dw fd_d_hw, 0, fd_r_ln1
+; a dot's four pixels, by level
+fd_d_ha:    db 0, 0x00, 0x00, 0x60, 0xF0, 0x0, 0x0, 0x6, 0xF
+fd_d_hb:    db 0, 0x00, 0x60, 0x60, 0xF0, 0x0, 0x6, 0x6, 0xF
+fd_d_hw:    db 0, 0x00, 0x40, 0x60, 0xF0, 0x0, 0x4, 0x6, 0xF
+%endif
+
+; =============================================================================
+; THE VGA'S ROW WRITER. Unchained, an address is four pixels - two dots -
+; and a dot is two PLANES, so a span is expanded twice: under map mask 03h
+; (the first and third dot of each canvas byte) and under 0Ch (the second
+; and fourth). FDM_ALL then copies it to the line under it with the latches
+; (n_restore's way: 4105h, map mask 0Fh, REP MOVSB, 4005h), which costs a
+; quarter of expanding it again. Leaves the map mask 0Fh and write mode 0.
+; fd_write's registers are kept
+; =============================================================================
+%ifdef FD_VGA
+fd_r_vga:
+    push cx
+    push dx
+    push bx
+    mov cl, ah                  ; CL = the span's bytes
+    FD_SPAN
+    mov dx, 0x3C4
+    mov ax, 0x0302
+    out dx, ax
+    mov bh, [fd_pg]
+    push si
+    push di
+    call bp
+    pop di
+    pop si
+    push di
+    mov ax, 0x0C02
+    out dx, ax
+    mov bh, [fd_pg + 1]
+    call bp
+    mov ax, 0x0F02
+    out dx, ax
+    pop si                      ; SI = the span's line, as written
+    cmp byte [fd_nl], 2
+    jb .r
+    mov dl, 0xCE
+    mov ax, 0x4105
+    out dx, ax
+    mov di, si
+    add di, [fd_ls]
+    xor ch, ch
+    shl cx, 1
+    push ds
+    push es
+    pop ds
+    rep movsb
+    pop ds
+    mov ax, 0x4005
+    out dx, ax
+.r:
+    pop bx
+    pop dx
+    pop cx
+    ret
+
+; fd_vga_mode - AL = FDM_ALL or FDM_ALT
+fd_vga_mode:
+    mov si, fd_s_vga
+    jmp fd_setmode
+fd_s_vga:
+    db 2, 0, 1, 0               ; (two "lines": the second is the latch copy)
+    dw fd_d_vga0, fd_d_vga1, fd_r_vga
+    db 1, 0, 1, 0
+    dw fd_d_vga0, fd_d_vga1, fd_r_vga
+; DAC entries 80, 85, 90, 95: 5xh, the level x 5 in the low nibble. Planes
+; 0 and 1 take the first and third dot (the byte rotated so that they fall
+; where the low nibbles are read), planes 2 and 3 the second and fourth
+fd_d_vga0:  db 6, 0x50, 0x50, 0x50, 0x50, 0x0, 0x5, 0xA, 0xF
+fd_d_vga1:  db 0, 0x50, 0x50, 0x50, 0x50, 0x0, 0x5, 0xA, 0xF
+%endif
+
+; -----------------------------------------------------------------------------
+; fd_font - 5 x 7, ' ' to 'Z': seven rows a character, a row's five bits
+; TWICE over (the offset of its word in fd_dbl). tools/ffdmd.py holds the
+; drawing (`ffdmd.py font` prints this)
+; -----------------------------------------------------------------------------
+FD_NGLYPH   equ 59
+fd_font:
+    db  0,  0,  0,  0,  0,  0,  0 ; space
+    db  8,  8,  8,  8,  8,  0,  8 ; !
+    db 20, 20, 20,  0,  0,  0,  0 ; "
+    db 20, 20, 62, 20, 62, 20, 20 ; #
+    db  8, 30, 40, 28, 10, 60,  8 ; $
+    db 48, 50,  4,  8, 16, 38,  6 ; %
+    db 24, 36, 40, 16, 42, 36, 26 ; &
+    db 24,  8, 16,  0,  0,  0,  0 ; '
+    db  4,  8, 16, 16, 16,  8,  4 ; (
+    db 16,  8,  4,  4,  4,  8, 16 ; )
+    db  0,  8, 42, 28, 42,  8,  0 ; *
+    db  0,  8,  8, 62,  8,  8,  0 ; +
+    db  0,  0,  0,  0, 24,  8, 16 ; ,
+    db  0,  0,  0, 62,  0,  0,  0 ; -
+    db  0,  0,  0,  0,  0, 24, 24 ; .
+    db  0,  2,  4,  8, 16, 32,  0 ; /
+    db 28, 34, 38, 42, 50, 34, 28 ; 0
+    db  8, 24,  8,  8,  8,  8, 28 ; 1
+    db 28, 34,  2,  4,  8, 16, 62 ; 2
+    db 62,  4,  8,  4,  2, 34, 28 ; 3
+    db  4, 12, 20, 36, 62,  4,  4 ; 4
+    db 62, 32, 60,  2,  2, 34, 28 ; 5
+    db 12, 16, 32, 60, 34, 34, 28 ; 6
+    db 62,  2,  4,  8, 16, 16, 16 ; 7
+    db 28, 34, 34, 28, 34, 34, 28 ; 8
+    db 28, 34, 34, 30,  2,  4, 24 ; 9
+    db  0, 24, 24,  0, 24, 24,  0 ; :
+    db  0, 24, 24,  0, 24,  8, 16 ; ;
+    db  4,  8, 16, 32, 16,  8,  4 ; <
+    db  0,  0, 62,  0, 62,  0,  0 ; =
+    db 16,  8,  4,  2,  4,  8, 16 ; >
+    db 28, 34,  2,  4,  8,  0,  8 ; ?
+    db 28, 34,  2, 26, 42, 42, 28 ; @
+    db 28, 34, 34, 34, 62, 34, 34 ; A
+    db 60, 34, 34, 60, 34, 34, 60 ; B
+    db 28, 34, 32, 32, 32, 34, 28 ; C
+    db 56, 36, 34, 34, 34, 36, 56 ; D
+    db 62, 32, 32, 60, 32, 32, 62 ; E
+    db 62, 32, 32, 60, 32, 32, 32 ; F
+    db 28, 34, 32, 46, 34, 34, 30 ; G
+    db 34, 34, 34, 62, 34, 34, 34 ; H
+    db 28,  8,  8,  8,  8,  8, 28 ; I
+    db 14,  4,  4,  4,  4, 36, 24 ; J
+    db 34, 36, 40, 48, 40, 36, 34 ; K
+    db 32, 32, 32, 32, 32, 32, 62 ; L
+    db 34, 54, 42, 42, 34, 34, 34 ; M
+    db 34, 34, 50, 42, 38, 34, 34 ; N
+    db 28, 34, 34, 34, 34, 34, 28 ; O
+    db 60, 34, 34, 60, 32, 32, 32 ; P
+    db 28, 34, 34, 34, 42, 36, 26 ; Q
+    db 60, 34, 34, 60, 40, 36, 34 ; R
+    db 30, 32, 32, 28,  2,  2, 60 ; S
+    db 62,  8,  8,  8,  8,  8,  8 ; T
+    db 34, 34, 34, 34, 34, 34, 28 ; U
+    db 34, 34, 34, 34, 34, 20,  8 ; V
+    db 34, 34, 34, 42, 42, 42, 20 ; W
+    db 34, 34, 20,  8, 20, 34, 34 ; X
+    db 34, 34, 34, 20,  8,  8,  8 ; Y
+    db 62,  2,  4,  8, 16, 32, 62 ; Z
+fd_end:

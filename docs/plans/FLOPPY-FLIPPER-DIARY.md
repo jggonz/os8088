@@ -498,3 +498,21 @@ flippers as sprites, a status display, the optimisation pass.
   done every step whether or not the ball is near them.
 - **The guard between model and engine earned its keep:** it stopped the
   build three times when the table's constants changed underneath the port.
+
+### The display module, measured
+
+**Measured on MartyPC** (`tests/ffprobe/ffp3.py`,
+`docs/reports/FLIPPER-PROBE-P6-2026-12-22.md`): 2,880 finished frames, every
+clip on every card and mode, matched a host rendering with no wrong pixel.
+
+- **The LED display exists as a module** with the Video Player's lists, a
+  dot font, a clip player and per-card dot writers, in under 3KB.
+- **The Video Player's decoder bought almost nothing here.** At 384 bytes of
+  canvas the lists were 4% faster than raw spans; what costs is the
+  bookkeeping per row. The owner asked for its minimal part and that is what
+  went in - a 510-byte version of a 1,416-byte routine at the same speed.
+- **A full display is dear:** 48k clocks on CGA at its cheapest, with every
+  other line lit. A clip cannot play in the corner of a busy frame.
+- **Which settles when clips play:** while the ball is held. That is when a
+  real machine plays its animations too, and here it is also when the frame
+  is nearly empty.
