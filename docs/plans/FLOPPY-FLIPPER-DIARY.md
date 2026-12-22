@@ -740,3 +740,27 @@ against the picture with none wrong.
 - **The price of this round:** CGA misses 7 frames in 768 where it missed
   5, and the cause was not found.
 
+### The camera that had to fit three cards
+
+- **The dead zone went into the engine as written**, with a host copy of
+  the rule that is fed what the game's camera was fed. They agree on every
+  one of 6,144 images a card.
+- **CGA could not follow the ball.** Its screen memory left two spare rows,
+  so the view could climb four rows an image and the ball outran it on one
+  image in twenty. Showing 96 rows instead of 100 leaves six spare. That is
+  four black lines top and bottom, and it is the owner's to accept or not.
+- **Hercules cannot outrun the ball at any price it can pay**, so it starts
+  the chase early, while the ball is still in the half of the view it is
+  leaving.
+- **Looking for late frames found three bugs that were not about speed.**
+  The game sometimes waited a whole refresh for nothing. A clip frame's
+  decode was counted in no budget. And one instruction that cleared a
+  register also cleared the flag the next line tested, so the display had
+  been forcing lines out since half a second into every game.
+- **That last one explains the weak test of the round before.** The
+  starved case could not be reproduced because the starving was being
+  overridden. With it fixed the test starves on every image, and with the
+  whole-line rule removed it fails at the second.
+- **Still short:** Hercules misses 8 frames in 768, and on VGA the ball's
+  line left the view by three or four lines twice in 5,391 images, which is
+  a gap in the rule itself.

@@ -852,34 +852,88 @@ def ball_chunk(card):
 # --------------------------------------------------------------------------
 # the camera record, a card at a time
 # --------------------------------------------------------------------------
+# THE CUT (the rule's step 9) is the VGA's alone: there a new view is a start
+# address. A ring card would write its whole view - 96 rows, 400k clocks, on
+# the CGA and 78 rows, 620k, on the Hercules: three frames of a picture half
+# written - so on those a ball that was MOVED (nothing in play moves one: a
+# held ball's next place is where the view already goes) is gone after at
+# the fourth speed, as a ball at the screen's edge is. A line no table has:
+NOCUT = 0x7000
+
+
 def card_desc(card):
-    """A card's numbers, as a dict (the model in ffe1.py reads them) - every
-    length in CARD lines."""
-    sys.path.insert(0, str(PLAN))
-    import ehlayout
-    fr = [c for _, c in ehlayout.GLASS["framings"]]
+    """A card's numbers, as a dict (the model in ffe1.py reads them, and
+    tests/flipper/ffcam.py the camera's) - every length in CARD lines.
+
+    THE CAMERA is the owner's DEAD ZONE (sim/CAMERA.md; FLIPPER-SPEC 49). The
+    rule's numbers are the VGA's, a view of 200 lines at 35 frames a second:
+    the zone lines 50 to 150, the screen's edge 10, EDGE 24, the steps 2, 4,
+    8 and 16 lines a frame, CHASE 24, TURN 12 frames, the cut 40 lines out.
+    A LENGTH is scaled to the card's lines and a SPEED to its lines AND its
+    frames (a frame is 1/35, 1/30 and 1/25 s), in whole scroll rows; a card
+    whose ring cannot gain the rows of a speed has the fastest it can, and
+    its chase starts EARLIER instead (`fastu`, `edgeu`).
+
+      cam1, cam2   the speeds at half refresh and at every refresh (half of
+                   them an image, and TURN twice as many images):
+        s          the rule's 2, 4, 8, 16
+        up, dn     the card's TOP SPEED each way: the rule's CHASE, and the
+                   move for a held ball or a clip
+        fastu, fastd   lines an image: a ball faster than this is chased
+                   (step 7) when it is within edgeu, edged of that edge
+        tv         a ball faster than this may turn the camera back (step 8)
+        turn       images before a move against the last
+    """
+    def cam(s, up, dn, fastu, fastd, tv, turn):
+        return dict(s=s, up=up, dn=dn, fastu=fastu, fastd=fastd, tv=tv, turn=turn)
     if card == "herc":
-        k = 936 / 600
-        r = lambda v: int(round(v * k / 4)) * 4          # noqa: E731 (a whole row)
-        return dict(tlines=936, view=312, rowl=4, maxline=624, fr=[min(r(f), 624) for f in fr],
-                    keep=44, show=12, edge=36, edge2=76, turn=12, against=2,
-                    # (the chase is 32 lines an image, 8 rows: 9 rows were 72k to
-                    # 95k clocks before one wait, and with a row's sprites brought
-                    # up to date in the picture those images missed their retrace -
-                    # FLIPPER-SPEC 24. The hardest flip climbs 30 lines an image)
-                    far=[0, 32, 88, 172], speed1=[4, 8, 12, 20, 32], speed2=[4, 4, 8, 12, 20],
+        # 312 lines of 936 at 25 frames a second, a row 4 lines. A row gained
+        # is 8.0k clocks (FLIPPER-SPEC 10), and more when the picture must
+        # first be brought up to date for a sprite: SEVEN rows an image is
+        # the top speed. Eight was the old camera's chase, which was rare;
+        # as this camera's fourth speed it was one image in eight (58k to
+        # 92k clocks of a 188k frame), and of twelve late frames in a
+        # replayed 768 nine were late by under 6k - less than a row
+        # (FLIPPER-SPEC 50). 28 lines an image is short of the rule's 16
+        # here (16 x 1.56 x 35/25 = 35), far short of its CHASE (52), and
+        # the model's fastest ball is 43. So the chase is the fourth speed
+        # begun EARLY: a ball faster than 24 lines an image in the HALF of
+        # the view it is heading out of, where the rule waits for one faster
+        # than the camera 24 lines from the edge. 120,000 images of the
+        # model's autoplay: never out of view.
+        return dict(tlines=936, view=312, rowl=4, top=0, maxline=624,
+                    zt=78, zb=234, near=16, edgeu=156, edged=156, cut=NOCUT, keep=44, show=12,
+                    cam1=cam([4, 8, 16, 28], 28, 28, 24, 24, 8, 9),
+                    cam2=cam([4, 4, 8, 16], 16, 16, 12, 12, 4, 18),
                     slack=0, topg=0, yk=int(round(936 / 720 * 65536)),
                     # (ART: CLIPS-RULE's 6 lines are 9.4 here - three whole rows)
                     art=12, dres=DRES[card], dmode=1, disp=[(x // 4, herc_line(y)) for x, y in DISPLAYS])
-    d = dict(tlines=600, view=200, rowl=1, maxline=400, fr=fr,
-             keep=28, show=8, edge=24, edge2=48, turn=12, against=1,
-             far=[0, 20, 56, 110], speed1=[2, 4, 8, 12, 24], speed2=[1, 2, 4, 6, 12],
+    d = dict(tlines=600, view=200, rowl=1, top=0, maxline=400,
+             zt=50, zb=150, near=10, edgeu=24, edged=24, cut=40, keep=28, show=8,
+             cam1=cam([2, 4, 8, 16], 24, 24, 16, 16, 4, 12),
+             cam2=cam([1, 2, 4, 8], 12, 12, 8, 8, 2, 24),
              slack=0, topg=0, yk=int(round(600 / 720 * 65536)),
              art=6, dres=DRES[card], dmode=0 if card == "vga" else 1, disp=[(x // 4, y) for x, y in DISPLAYS])
     if card == "cga":
-        # a row is 2 lines; the slack holds 2 rows and 2 more go in after the
-        # sync (docs/reports/FLIPPER-PROBE-CGA-SLACK-2026-12-22.md)
-        d.update(rowl=2, speed1=[2, 4, 8, 8, 8], speed2=[2, 2, 4, 4, 8], slack=4, topg=16)
+        # 30 frames a second, a row 2 lines - and THE VIEW IS 96 ROWS, 192
+        # LINES, centred in the mode's 200 as the Hercules's field is in its
+        # 348 (apps/flipper/ffcga.asm). The ring is 8,192 bytes a bank and a
+        # row is 80: with 100 rows shown the slack held 2 rows, two more went
+        # in after the sync, and the view moved 8 lines an image - under
+        # which the model's ball (23 lines an image at its fastest, 17 to 19
+        # off a flipper) was out of the view on 5% of the images it was in
+        # play (one image in twenty). Four rows fewer shown is 6 rows of
+        # slack: 8 rows an image going UP (6 and the 2 after the sync, 4.2k
+        # clocks a row), so the rule's 16 - its CHASE cannot be had that way,
+        # and is 16 begun early: a ball rising faster than 12 lines an image
+        # in the view's upper half. Going DOWN the rows the slack has no room
+        # for are the view's last and the beam is 60k clocks from them: 12
+        # rows, the rule's 24. 120,000 images of the model's autoplay: never
+        # out of view.
+        d.update(view=192, rowl=2, maxline=408, zt=48, zb=144, edgeu=96, cut=NOCUT,
+                 cam1=cam([2, 4, 8, 16], 16, 24, 12, 16, 4, 10),
+                 cam2=cam([2, 2, 4, 8], 8, 12, 6, 8, 2, 20),
+                 slack=12, topg=16)
     return d
 
 
@@ -887,19 +941,26 @@ def desc_chunk(card):
     d = card_desc(card)
     b = bytearray(A["FFP_SIZE"])
     w = lambda off, v: struct.pack_into("<H", b, off, v)   # noqa: E731
-    w(A["FFP_TLINES"], d["tlines"]); w(A["FFP_VIEW"], d["view"]); w(A["FFP_ROWL"], d["rowl"])
-    w(A["FFP_MAXLINE"], d["maxline"]); w(A["FFP_NFR"], len(d["fr"]))
-    assert len(d["fr"]) <= 6 and all(f % d["rowl"] == 0 for f in d["fr"])
-    for i, f in enumerate(d["fr"]):
-        w(A["FFP_FR"] + 2 * i, f)
-    for n in ("keep", "show", "edge", "edge2", "turn", "against", "slack", "topg"):
+    rowl = d["rowl"]
+    w(A["FFP_TLINES"], d["tlines"]); w(A["FFP_VIEW"], d["view"]); w(A["FFP_ROWL"], rowl)
+    assert d["top"] % rowl == 0 and d["maxline"] % rowl == 0 and d["maxline"] == d["tlines"] - d["view"]
+    assert 0 < d["near"] < d["zt"] < d["zb"] < d["view"] - d["near"]
+    for n in ("maxline", "top", "zt", "zb", "near", "edgeu", "edged", "cut", "keep", "show", "slack", "topg"):
         w(A["FFP_" + n.upper()], d[n])
-    for i in range(4):
-        w(A["FFP_FAR"] + 2 * i, d["far"][i])
-    for i in range(5):
-        assert d["speed1"][i] % d["rowl"] == 0 and d["speed2"][i] % d["rowl"] == 0
-        w(A["FFP_SPEED1"] + 2 * i, d["speed1"][i])
-        w(A["FFP_SPEED2"] + 2 * i, d["speed2"][i])
+    for key, c in (("FFP_CAM1", d["cam1"]), ("FFP_CAM2", d["cam2"])):
+        o = A[key]
+        s = c["s"]
+        # the steps are whole rows and climb; no step is past the card's top
+        # speed either way, so the rule's "never past the zone's edge" is the
+        # only thing that slows one; the speeds fit the 1/256 line compare
+        assert len(s) == 4 and all(v % rowl == 0 and v > 0 for v in s + [c["up"], c["dn"]])
+        assert all(x <= y for x, y in zip(s, s[1:])) and s[3] <= min(c["up"], c["dn"]) < 128
+        assert d["slack"] == 0 or d["slack"] % rowl == 0
+        for i in range(4):
+            w(o + A["FFPC_S"] + 2 * i, s[i])
+        w(o + A["FFPC_UP"], c["up"]); w(o + A["FFPC_DN"], c["dn"])
+        w(o + A["FFPC_FASTU"], c["fastu"] * 256); w(o + A["FFPC_FASTD"], c["fastd"] * 256)
+        w(o + A["FFPC_TV"], c["tv"] * 256); w(o + A["FFPC_TURN"], c["turn"])
     struct.pack_into("<I", b, A["FFP_YK"], d["yk"])
     w(A["FFP_RATE"], RATES[card]); w(A["FFP_FPS"], FPS[card])
     w(A["FFP_DRES"], d["dres"]); w(A["FFP_DMODE"], d["dmode"]); w(A["FFP_DPOSE"], DPOSE[card])

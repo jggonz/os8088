@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 4
+FF_ABI      equ 5
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
@@ -376,54 +376,73 @@ FFT_MAPB    equ 48000           ; a level's map bytes: 160 x 300 cells
 FFT_REGB    equ 12000           ; the regions grid's: 80 x 150
 
 ; --- FFC_DESC: a card's table and camera record, all words, card LINES -------
+; THE CAMERA is the owner's DEAD ZONE (sim/CAMERA.md; FLIPPER-SPEC 49): the
+; view stands while the ball is in the zone and moves, in whole scroll rows
+; at one of four speeds, when it is not. tools/fftable.py card_desc has each
+; card's numbers and why.
 FFP_TLINES  equ 0               ; the table's lines on this card
 FFP_VIEW    equ 2               ; lines shown
 FFP_ROWL    equ 4               ; lines a scroll row (1, 2, 4)
-FFP_MAXLINE equ 6               ; the camera's last top line
-FFP_NFR     equ 8               ; framings...
-FFP_FR      equ 10              ; ...up to 6 top lines
-FFP_KEEP    equ 22              ; a framing is kept until the ball is this
-                                ; near its edge
-FFP_SHOW    equ 24              ; a framing shows a ball this far inside it
-FFP_EDGE    equ 26              ; following starts this near the view's edge
-FFP_EDGE2   equ 28              ; ...and ends this far inside
-FFP_TURN    equ 30              ; frames before a move against the last one
-FFP_AGAINST equ 32              ; no move toward a framing while the ball
-                                ; goes the other way faster than this
-FFP_FAR     equ 34              ; 4 distances: beyond FAR[i], SPEED[i]
-FFP_SPEED1  equ 42              ; 4 speeds and the chase, lines an image, at
-                                ; half refresh...
-FFP_SPEED2  equ 52              ; ...and at every refresh
-FFP_SLACK   equ 62              ; lines an image the ring's slack takes with
+FFP_MAXLINE equ 6               ; the camera's last top line (the rule's bottom)
+FFP_TOP     equ 8               ; ...and its first (the rule's top)
+FFP_ZT      equ 10              ; THE ZONE: the view's lines from this...
+FFP_ZB      equ 12              ; ...to this (its middle half)
+FFP_NEAR    equ 14              ; the screen's edge (the rule's step 6): a ball
+                                ; this near the view's top or foot is gone
+                                ; after at the fourth speed
+FFP_EDGEU   equ 16              ; THE CHASE (step 7): a ball faster than
+FFP_EDGED   equ 18              ; FFPC_FASTU within EDGEU lines of the view's
+                                ; top - FFPC_FASTD, EDGED of its foot - is
+                                ; followed at the card's top speed that way
+FFP_CUT     equ 20              ; a ball in play this far OUTSIDE the view was
+                                ; moved, not rolled: the view is centred on
+                                ; it (step 9)
+FFP_KEEP    equ 22              ; the clip's camera (FLIPPER-SPEC 43): a line
+                                ; is good with the place this far inside...
+FFP_SHOW    equ 24              ; ...and the view stands with it this far in
+FFP_SLACK   equ 26              ; lines an image the ring's slack takes with
                                 ; no row left for after the sync (0: no limit)
-FFP_TOPG    equ 64              ; a ball this near the new view's top holds
+FFP_TOPG    equ 28              ; a ball this near the new view's top holds
                                 ; an upward step to FFP_SLACK
-FFP_YK      equ 66              ; 16.16: card line = square y times this
-FFP_RATE    equ 70              ; the model's steps a second on this card
-FFP_FPS     equ 72              ; displayed frames a second
-FFP_DRES    equ 74              ; THE DISPLAY'S RESERVE (FLIPPER-SPEC 15): PIT
+FFP_CAM1    equ 30              ; the speeds (FFPC_*) at half refresh...
+FFP_CAM2    equ 50              ; ...and at every refresh
+FFP_YK      equ 70              ; 16.16: card line = square y times this
+FFP_RATE    equ 74              ; the model's steps a second on this card
+FFP_FPS     equ 76              ; displayed frames a second
+FFP_DRES    equ 78              ; THE DISPLAY'S RESERVE (FLIPPER-SPEC 15): PIT
                                 ; counts of a frame kept for what follows
                                 ; the display's write - rows, the ball, the
                                 ; sound - from the frame's measured parts
-FFP_DMODE   equ 76              ; the display's lines to begin with (ffdmd's
+FFP_DMODE   equ 80              ; the display's lines to begin with (ffdmd's
                                 ; FDM_*: 0 every line, 1 every other)
-FFP_DISP    equ 78              ; two displays, upper then lower: a pair of
+FFP_DISP    equ 82              ; two displays, upper then lower: a pair of
                                 ; words each - its first byte in a line
                                 ; (a VGA address), its first card line
-FFP_DPOSE   equ 86              ; ...and the reserve MORE in a frame a flipper
+FFP_DPOSE   equ 90              ; ...and the reserve MORE in a frame a flipper
                                 ; changes pose in
-FFP_DSHIFT  equ 88              ; ...and what a unit of fd_write's budget is
+FFP_DSHIFT  equ 92              ; ...and what a unit of fd_write's budget is
                                 ; taken to cost: 4 << this clocks (the
                                 ; module's unit, and on the 6845 cards the
                                 ; row's lines to the ring after it)
-FFP_DLINES  equ 90              ; a display's lines on this card (48, or the
+FFP_DLINES  equ 94              ; a display's lines on this card (48, or the
                                 ; Hercules's 72): with FFP_DISP its box, for
                                 ; "a display is whole in view" (FLIPPER-SPEC 43)
-FFP_ART     equ 92              ; lines of the table a display is shown with,
+FFP_ART     equ 96              ; lines of the table a display is shown with,
                                 ; above and below its dots: its frame and two
                                 ; more (sim/CLIPS-RULE.md's ART: 6; on the
                                 ; Hercules 12, whole rows)
-FFP_SIZE    equ 94
+FFP_SIZE    equ 98
+; the camera's speeds at one ball rate, lines an IMAGE (whole rows)
+FFPC_S      equ 0               ; the four steps (the rule's 2, 4, 8, 16)
+FFPC_UP     equ 8               ; THE TOP SPEED going up: the chase's, and a
+FFPC_DN     equ 10              ; held ball's or a clip's move - and down
+FFPC_FASTU  equ 12              ; a ball faster than this, in 1/256 line an
+FFPC_FASTD  equ 14              ; image, is chased (the rule's 16; less on a
+                                ; card whose top speed no ball is slower than)
+FFPC_TV     equ 16              ; ...and one faster than this may turn the
+                                ; camera back at once (step 8's 4), 1/256 line
+FFPC_TURN   equ 18              ; images before a move against the last one
+FFPC_SIZE   equ 20
 
 ; --- FFC_PATH: the scripted path (square units, 8.8 a HALF step) ---------------
 FFA_NSEG    equ 0               ; word

@@ -53,7 +53,8 @@
 ;
 ; The including file defines: FV_KIND, FV_RB (ring bytes a row), FV_LEFT
 ; (blank bytes before the picture), FV_RL and FV_LSH (lines a row), FV_ROWS
-; (rows shown), FV_TLINES, FV_CRTC, FV_R5 (R5 as the mode leaves it),
+; (rows shown) and FV_R7 (the sync's row that centres them), FV_TLINES,
+; FV_CRTC, FV_R5 (R5 as the mode leaves it),
 ; FV_SLACK (rows the slack takes), FV_RH and FV_BH (a roll and a blur
 ; frame's lines), FV_TOPG, FV_VRPORT, FV_VRBITS, FV_REFP.
 ; =============================================================================
@@ -159,13 +160,12 @@ ffv_v_init:
     inc dx
     mov al, 30h                 ; ...bright
     out dx, al
-%else
-    mov dx, FV_CRTC             ; FV_ROWS rows shown, the sync moved up to
-    mov ax, FV_ROWS * 256 + 6   ; centre them (bz_vinit's two writes)
-    out dx, ax
-    mov ax, 83 * 256 + 7
-    out dx, ax
 %endif
+    mov dx, FV_CRTC             ; FV_ROWS rows shown, the sync moved up to
+    mov ax, FV_ROWS * 256 + 6   ; centre them (bz_vinit's two writes). Fewer
+    out dx, ax                  ; rows than the mode's is what gives the ring
+    mov ax, FV_R7 * 256 + 7     ; its slack (FLIPPER-SPEC 7, 49)
+    out dx, ax
     mov byte [ffv_r5now], 0FFh
     mov byte [ffv_old], 0
     mov word [ffv_nbox], 0
@@ -384,6 +384,13 @@ ffv_v_pal:
 ; FFV_DONE - the start address and R5 home
 ffv_v_done:
     FF_VERB_IN
+%if FV_KIND = FFK_CGA
+    mov dx, FV_CRTC             ; (the mode's own 100 rows and its sync's row:
+    mov ax, 100 * 256 + 6       ; the three CGA modes share their timings, and
+    out dx, ax                  ; whoever sets the next one may not write them)
+    mov ax, 112 * 256 + 7
+    out dx, ax
+%endif
     xor ax, ax
     call ffv_start
     mov byte [ffv_set], 0
@@ -1781,14 +1788,25 @@ ffv_v_ballw:
     FF_VERB_IN
     cld
 ..@ffv_t_boxw0:
-    cmp byte [ffv_nowed], 0     ; the sprites and the display first: the
-    je .box                     ; ball's box holds their new lines under it
-..@ffv_t_posew0:
-    call ffv_posew
+    cmp byte [ffv_nowed], 0     ; the sprites and the display first - unless
+    je .box                     ; ALL OF THEM BEGIN BELOW THE BALL (ffv_clear):
+    call ffv_clear              ; then THE BALL FIRST, as the beam comes to
+    jc .owed                    ; it. Three flippers' lines are 26k to 48k
+    call ffv_boxes              ; clocks, and behind them a ball in the view's
+.owed:                          ; upper half was written after the beam had
+..@ffv_t_posew0:                ; passed it - the old ball stood a refresh
+    call ffv_posew              ; under the new view (FLIPPER-SPEC 52)
 ..@ffv_t_posew1:
 .box:
+    call ffv_boxes
+..@ffv_t_boxw1:
+    call ffv_pend
+    FF_VERB_OUT
+
+; ffv_boxes - the ball's boxes to the ring, once. Clobbers everything but DS
+ffv_boxes:
     mov cx, [ffv_nbox]
-    jcxz .rows
+    jcxz .x
     mov di, ffv_bx0
     call ffv_boxw
     cmp word [ffv_nbox], 2
@@ -1797,10 +1815,59 @@ ffv_v_ballw:
     call ffv_boxw
 .w1:
     mov word [ffv_nbox], 0
-.rows:
-..@ffv_t_boxw1:
-    call ffv_pend
-    FF_VERB_OUT
+.x:
+    ret
+
+; ffv_clear - CF = 0 when everything owed to the glass - a sprite's box, the
+; display's rows - BEGINS BELOW the ball's boxes: none of it has a line in
+; them (its box holds their new lines under it, so those go first), and the
+; beam reaches the ball before any of it. By lines alone. Clobbers AX, BX,
+; CX, DX, SI, DI
+ffv_clear:
+    cmp word [ffv_nbox], 0
+    je .meets                   ; (no box: nothing to put first)
+    xor di, di
+.s:
+    cmp di, [ffv_gln]
+    jae .disp
+    mov bl, [ffv_gl + di]
+    xor bh, bh
+    inc di
+    cmp byte [ffv_gowe + bx], 0
+    je .s
+    call ffv_recsi
+    mov ax, [si + FFJF_Y]
+    call .box
+    jc .meets
+    jmp short .s
+.disp:
+    cmp word [ffv_pp + FV_DOWE + 2], 0
+    je .none
+    mov ax, [ffv_pp + FV_DOWE]
+    call .box
+    jc .meets
+.none:
+    clc
+    ret
+.meets:
+    stc
+    ret
+.box:                           ; first line AX (the view's first, if it is
+    cmp ax, [ffv_vt]            ; above that) against each box's end: CF = 1
+    jae .b0                     ; when it is not below them all
+    mov ax, [ffv_vt]
+.b0:
+    mov si, ffv_bx0
+    mov cx, [ffv_nbox]
+.b:
+    mov bx, [si + BX_Y]
+    add bx, [si + BX_H]
+    cmp ax, bx
+    jb .meets
+    add si, BX_SIZE
+    loop .b
+    clc
+    ret
 
 ; -----------------------------------------------------------------------------
 ; ffv_boxw - the box at DI from its buffer into the ring (bz_boxw): a card

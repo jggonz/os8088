@@ -35,11 +35,12 @@ the camera stands, the place the ball comes out in view when it does, the
 mode's clock standing through the hold - and how many of a clip's frames were
 shown with no display whole in view.
 
-`--only words` (and every run without --only) is FLIPPER-SPEC 48's: the words
-change while the display's budget is starved, and at every image each line's
-dot rows are all written or all waiting (never a line half the old words);
-then, a second after, every dot of the three lines is what the words compose
-to and the glass is the canvas. On the VGA the music run also reads the DAC:
+`--only words` (and every run without --only) is FLIPPER-SPEC 48's and 51's:
+the words change under a ball cradled on a raised flipper - a strike every
+step, which is what starves the display - and on every image each line ON
+THE GLASS is wholly one text (never a line half the old words); then, a
+second after, every dot of the three lines is what the words compose to and
+the glass is the canvas. On the VGA the music run also reads the DAC:
 entries 0 to 95 are the table's at every state (0 to 63 dimmed in Lights Out).
 
 `fm` is the Hercules machine with a Sound Blaster (the AdLib arm); it also
@@ -531,8 +532,8 @@ def clips(card):
         end = g.eat("..@ffe_t_end")
 
         def stage(to):
-            """The camera brought to rest by its own rules on the framing that
-            shows a place: the ball `held` with no event (so no clip), to come
+            """The camera brought to rest by its own rules where it shows a
+            place: the ball `held` with no event (so no clip), to come
             out of wormhole `to` (0, 1) or thrown back by the hole (None)."""
             R.frame()
             m.write(g.eat("ffs_timer"), struct.pack("<H", 30000))
@@ -577,7 +578,7 @@ def clips(card):
             say("...and its last frame (%d) is on the glass before the ball is let go, %d images of it"
                 % (frames, len(last)), len(last) >= 1, (len(hold), [r["k"] for r in hold[-4:]]))
             # the camera standing: the same line as the image before, the first TURN images apart
-            still = [r for i, r in enumerate(shown) if i >= d["turn"] and i and shown[i - 1]["cam"] == r["cam"]]
+            still = [r for i, r in enumerate(shown) if i >= d["cam1"]["turn"] and i and shown[i - 1]["cam"] == r["cam"]]
             say("...a display is whole in view on every image the camera stands (%d of them)" % len(still),
                 bool(still) and all(whole(R, r["cam"]) for r in still),
                 [r["cam"] for r in still if not whole(R, r["cam"])][:6])
@@ -593,7 +594,7 @@ def clips(card):
         HELD = (A["FFST_HOLE"], A["FFST_WORM"])
         released = lambda rows: len(rows) > 3 and rows[-1]["state"] == A["FFST_PLAY"] and rows[-2]["state"] == A["FFST_PLAY"]  # noqa: E731
         worst = {}
-        # --- the hole, from the framing the camera has it in: nothing moves ------
+        # --- the hole, from where the camera has it: nothing moves, or a row ------
         stage(None)
         cam0 = R.w("ffe_cam")
         R.frame(); R.poke(lock_lit=0, hole_lit=0, mode=0, mode_t=0, timer=1, state=A["FFST_PLAY"])
@@ -601,9 +602,18 @@ def clips(card):
         rows = watch("the hole", T.CLIPS.index("blackhol"), hline, released)
         worst["the hole"] = judge("the hole (blackhol), the view at %d" % cam0, rows, T.CLIPS.index("blackhol"),
                                   36, hline, HELD)
-        say("...and the view did not move: a display was whole in view (the owner's rule)",
-            all(r["cam"] == cam0 for r in rows if r["state"] in HELD), sorted(set(r["cam"] for r in rows)))
-        # --- the Gravity Shift jackpot in the hole, from the framing below: the
+        # (the dead zone leaves the view where the hole is at the zone's edge:
+        # on the VGA that line has the upper display whole and nothing moves;
+        # on the CGA and the Hercules it is a row short of the display's frame,
+        # and the view goes that row and then stands)
+        hold = [r for r in rows if r["state"] in HELD]
+        first = next((i for i, r in enumerate(hold) if whole(R, r["cam"])), len(hold))
+        say("...and from the image a display is whole in view the view does not move (the owner's rule): "
+            "whole from image %d of %d, the view %d -> %d" % (first, len(hold), cam0, hold[-1]["cam"]),
+            first < len(hold) and len(set(r["cam"] for r in hold[first:])) == 1
+            and (first == 0 or not whole(R, cam0)) and abs(hold[-1]["cam"] - cam0) <= 2 * d["art"],
+            [r["cam"] for r in hold[:first + 2]])
+        # --- the Gravity Shift jackpot in the hole, from a view below: the
         # view comes up only as far as shows the upper display whole; the clip
         # (2.5 s) stays on its last frame; the mode's clock stands ---------------
         stage(1)
@@ -658,8 +668,10 @@ def clips(card):
                                 pline, (A["FFST_HOLE"],))
         hold = [r for r in rows if r["state"] == A["FFST_HOLE"]]
         early = [r for r in hold if r["timer"] > R.rate + 8]
-        say("...the view stands by the hole until a second of the hold is left",
-            bool(early) and all(r["cam"] == cam0 for r in early), sorted(set(r["cam"] for r in early)))
+        first = next((i for i, r in enumerate(early) if whole(R, r["cam"])), len(early))
+        say("...the view stands by the hole, a display whole in view, until a second of the hold is left",
+            first < len(early) // 4 and len(set(r["cam"] for r in early[first:])) == 1,
+            (first, sorted(set(r["cam"] for r in early))))
         after = [r for r in rows if r["state"] == A["FFST_PLAY"]]
         launch = [r for r in after if r["clip"] == T.CLIPS.index("launch")]
         say("...the ball served, `launch` plays to its last frame (%d images) and the words come back"
@@ -745,51 +757,136 @@ def words(card):
             m.run()
 
         judged("at rest")
-        # THE WORDS CHANGE WHILE THE BUDGET IS STARVED: the reserve raised until
-        # a frame has room for a line's words and a row or two, as a frame of
-        # play has - then for a unit or none, as a ball rolling on a wall has.
-        # (The words: the tilt's objective and the plunge's, turn about)
+        # THE WORDS CHANGE UNDER A BALL CRADLED ON A RAISED FLIPPER - the
+        # owner's screenshot: a strike every step, so a frame has room for
+        # nothing, or for a dot row or two, and a line of words is five. The
+        # left flipper is held up and the ball put where the model says it
+        # comes to rest on it; the objective is changed five times (the lock's,
+        # the hole's, the ramp's) and the status page made to take its turn;
+        # the reserve is lowered until a frame of the cradle has room for a
+        # row or two and not for a line. ON EVERY IMAGE every line ON THE
+        # GLASS is wholly one text: its lines in the view are the lines of
+        # ONE of the canvases the module has held. A line being written may
+        # be caught part way down by the one refresh it is written in; one
+        # that is a mixture on two images running, or while rows of it still
+        # wait, is part written - which is what FD_GROUPS is there to stop
+        # (break it and this goes red: FLIPPER-SPEC 51).
+        sim, tab = T.simmods()
+        K = sim.build_constants(R.rate)
+        S = sim.Sim(tab, K)
+        S.step(0)
+        F = S.FL[0]
+        S.x, S.y, S.vx, S.vy, S.state, S.gate = F["px"] + 14 * 256, F["py"] - 30 * 256, 0, 0, sim.ST_PLAY, 0
+        struck = 0
+        for i in range(1200):
+            S.step(sim.K_LEFT)
+            struck += i >= 1000 and S.state == sim.ST_PLAY and abs(S.vx) + abs(S.vy) < 256
+        cradle = struct.pack("<ii", S.x, S.y)
+        gate0 = R.w("ffs_gate")
         dres, shift = R.w("ffe_dres"), R.b("ffe_dshift")
-        g.stop(end); m.bp_exec()
-        left0 = R.w("ffe_dleft")
-        m.run()
-        split, waited, frames, lefts = [], 0, 0, []
-        for k, room in enumerate((7000, 5200, 3600, 7000, 4400)):
-            tight = struct.pack("<H", max(0, min(65000, dres + 4 * (left0 - room * (2 if card == "herc" else 1)))))
-            R.frame()
-            m.write(g.eat("ffe_dres"), tight)
-            R.poke(tilted=k & 1 ^ 1)
-            m.write(g.eat("ffe_rot"), struct.pack("<H", 0))
-            m.bp_exec(end)
-            for f in range(70):
-                m.run()
-                assert m.wait_stop(60) == "breakpoint"
-                if f == 12:                       # ...and then a unit a frame, for a second
-                    m.write(g.eat("ffe_dshift"), bytes([15]))
-                if f == 12 + T.FPS[card]:
-                    m.write(g.eat("ffe_dshift"), bytes([shift]))
-                sp = m.read(bss + 768, 48)
-                lefts.append(R.w("ffe_dbud"))
-                if k == 0 and f < 30:
-                    print("        dbg f%d bud %d dleft %d pend %d sig %04x nd %d starve %d tilted %d" % (
-                        f, R.w("ffe_dbud"), R.w("ffe_dleft"), R.b("ffe_dpend"), R.w("ffe_dsig"),
-                        m.read(g.vat("fd_nd"), 1)[0], m.read(g.vat("fd_starve"), 1)[0], R.w("ffs_tilted")))
-                dirty = [sp[2 * r + 1] != 0xFF for r in range(24)]
-                frames += 1
-                waited += any(dirty)
-                for a, b in GROUPS:
-                    if len(set(dirty[a:b])) > 1:
-                        split.append((k, f, a, [int(v) for v in dirty[a:b]]))
-            m.bp_exec()
+        n, px = (72, 8) if card == "herc" else (48, 4)
+        per = n // 24                                  # the glass's lines a dot row
+        m.key("ShiftLeft", down=True, up=False)
+        R.frame(); R.ball_to(cradle); R.poke(gate=0, lock_lit=0, hole_lit=0, mode=0, mode_t=0)
+        m.run(); m.advance(frames=3 * T.FPS[card]); m.run()
+        R.frame()
+        bx_, by_ = struct.unpack("<ii", m.read(g.eat("ffs_x"), 8))
+        say("the ball is cradled on the raised left flipper (%d, %d; the model's %d, %d: at rest there on %d of "
+            "its last 200 steps)" % (bx_ >> 8, by_ >> 8, S.x >> 8, S.y >> 8, struck),
+            R.w("ffs_state") == A["FFST_PLAY"] and abs(bx_ - S.x) < 512 and abs(by_ - S.y) < 512 and struck > 150,
+            (bx_, by_, S.x, S.y, struck))
+        # what a frame of the cradle has left with NO reserve (PIT counts)
+        m.write(g.eat("ffe_dres"), struct.pack("<H", 0))
+        room = []
+        m.bp_exec(end)
+        for _ in range(24):
             m.run()
-        lefts.sort()
-        say("the words changed five times with the budget starved (the budget's median %d units, a line is "
-            "120; %d of %d images had rows waiting): no line was ever part written"
-            % (lefts[len(lefts) // 2], waited, frames), not split, (split[:4], left0, lefts[::40]))
-        if waited < 20:
-            print("       (ONLY %d images had rows waiting: the starving did not hold rows back for long on this "
-                  "card, so this run says little about a line's rows going together)" % waited)
-        R.frame(); m.write(g.eat("ffe_dres"), struct.pack("<H", dres)); R.poke(tilted=0); m.run()
+            assert m.wait_stop(60) == "breakpoint"
+            room.append(R.w("ffe_dleft"))
+        m.bp_exec()
+        room.sort()
+        left0 = room[len(room) // 2]
+        seen, order = {}, []                           # the canvases the module has held, drawn as the card shows them
+
+        def drawn(canvas, dmode):
+            key = (bytes(canvas), dmode)
+            if key not in seen:
+                seen[key] = pic.np.array(ffdmd.render(card, canvas, dmode, 80 if card == "vga" else 0),
+                                         dtype=pic.np.uint8)
+                order.append(key)
+                for old in order[:-12]:
+                    seen.pop(old, None)
+                del order[:-12]
+            return seen[key]
+
+        def same(o, e):
+            """The glass's lines are this drawing's."""
+            if card != "vga":
+                return bool((o == e).all())
+            cols = {int(i): set(int(v) for v in o[e == i].ravel()) for i in set(int(v) for v in e.ravel())}
+            return all(len(v) == 1 for v in cols.values()) and len(set(map(frozenset, cols.values()))) == len(cols)
+
+        OBJ = (dict(lock_lit=1, hole_lit=0), dict(lock_lit=0, hole_lit=1), dict(lock_lit=0, hole_lit=0),
+               dict(lock_lit=1, hole_lit=0), dict(lock_lit=0, hole_lit=1))
+        UNITS = (60, 30, 90, 45, 70)                   # what a frame is let have: a row is 24 and up, a line 120
+        images = waited = starved = wrote = 0
+        torn, part, runs, texts, buds = {}, [], 0, set(), []
+        dcur = m.read(g.vat("ffv_dcur"), 1)[0]
+        dx0, dy0 = pic.d["disp"][dcur]
+        for k in range(5):
+            want_left = UNITS[k] << shift
+            tight = struct.pack("<H", max(0, left0 - want_left))
+            for f in range(48):
+                R.frame()
+                m.write(g.eat("ffe_dres"), tight)
+                R.poke(**OBJ[k])
+                if f == 24:                           # (the status page's turn, and back)
+                    m.write(g.eat("ffe_rot"), struct.pack("<H", R.w("ffe_rot4")))
+                g.stop(end); m.bp_exec()
+                st = g.state()
+                canvas = m.read(bss, 384)
+                dmode = m.read(g.vat("ffv_dmode"), 1)[0]
+                drawn(canvas, dmode)
+                sp = m.read(bss + 768, 48)
+                dirty = [sp[2 * r + 1] != 0xFF for r in range(24)]
+                bud = R.w("ffe_dbud")
+                buds.append(bud)
+                images += 1
+                waited += any(dirty)
+                starved += bud < 120
+                texts.add(m.read(g.vat("ffv_dshad"), 12 + 2 * A["FFW_COLS"])[12:])
+                obs = pic.observed(m)
+                if card == "herc" and pic.yoff is None:
+                    pic.wrong(obs, pic.expect(dict(st, canvas=canvas, craw=canvas, dcur=dcur, dmode=dmode)), False)
+                y0, x0 = pic.yoff if card == "herc" and pic.yoff is not None else (0, 0)
+                top = pic.top(st)
+                for gi, (ra, rb) in enumerate(GROUPS):
+                    la, lb = dy0 - top + ra * per, dy0 - top + rb * per
+                    if la < 0 or lb > pic.d["view"]:
+                        continue
+                    o = obs[y0 + la:y0 + lb, x0 + dx0 * px:x0 + dx0 * px + 32 * px]
+                    whole_ = any(same(o, e[ra * per:rb * per]) for e in seen.values())
+                    mixed = len(set(dirty[ra:rb])) > 1
+                    if mixed:
+                        part.append((k, f, gi, "rows of it waiting and rows written", [int(v) for v in dirty[ra:rb]]))
+                    if not whole_:
+                        if any(dirty[ra:rb]):
+                            part.append((k, f, gi, "a mixture on the glass with rows of it waiting"))
+                        if torn.get(gi) == images - 1:
+                            part.append((k, f, gi, "a mixture on the glass on two images running"))
+                        torn[gi] = images
+                        runs += 1
+        m.key("ShiftLeft", down=False, up=True)
+        buds.sort()
+        say("the words changed under the cradled ball: %d images, %d texts on the display, rows waiting on %d, "
+            "the display given less than a line (120 units; median %d) on %d: every line on the glass was "
+            "wholly one text (%d captures caught a line in the refresh it was written in)"
+            % (images, len(texts), waited, buds[len(buds) // 2], starved, runs), not part, part[:4])
+        say("...and the test bit: rows waited on at least 20 images and at least three texts were shown",
+            waited >= 20 and len(texts) >= 3, (waited, len(texts), left0, buds[::30]))
+        R.frame(); m.write(g.eat("ffe_dres"), struct.pack("<H", dres))
+        R.ball_to(R.lane); R.poke(gate=gate0, lock_lit=0, hole_lit=0); m.run()
+        m.advance(frames=T.FPS[card]); m.run()
         judged("after the starved changes")
         m.key("Escape")
         m.advance(frames=30)

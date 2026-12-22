@@ -19,7 +19,8 @@ FV_RB       equ 90              ; ring bytes a row
 FV_LEFT     equ 5               ; blank bytes before the picture
 FV_RL       equ 4               ; lines a row
 FV_LSH      equ 2
-FV_ROWS     equ 78              ; rows shown
+FV_ROWS     equ 78              ; rows shown (of the mode's 87)
+FV_R7       equ 83              ; ...and the sync's row, moved up to centre them
 FV_TLINES   equ 936             ; the table's lines on this card
 FV_CRTC     equ 3B4h
 FV_B0       equ 38              ; scan lines from the sync's start to the view's first

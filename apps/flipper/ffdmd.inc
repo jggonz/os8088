@@ -1315,11 +1315,11 @@ fd_write:
     pop bp
     mov al, [fd_nd0]
     sub al, [fd_nd]
-    xor ah, ah
-    jz .hungry
-    mov byte [fd_starve], 0
-    jmp short .none
-.hungry:
+    mov ah, 0                   ; (MOV: the flags are the SUB's. It was XOR,
+    jz .hungry                  ; which made every call a hungry one - the
+    mov byte [fd_starve], 0     ; count never came back to 0, and half a
+    jmp short .none             ; second into a game every group that did not
+.hungry:                        ; fit went "all the same": FLIPPER-SPEC 51)
     cmp byte [fd_starve], 0xFF
     je .none
     inc byte [fd_starve]

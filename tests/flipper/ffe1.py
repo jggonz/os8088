@@ -249,7 +249,9 @@ class Picture:
             s = a.sum(-1)
             out = np.where(a[..., 0] > a[..., 2], 2, 1)
             out = np.where((a[..., 0] > 160) & (a[..., 1] > 160) & (a[..., 2] > 160), 3, out)
-            return np.where(s < 96, 0, out).astype(np.uint8)
+            # (the view is 96 rows centred in the mode's 100: FLIPPER-SPEC 49)
+            y0 = (ht - self.d["view"]) // 2
+            return np.where(s < 96, 0, out).astype(np.uint8)[y0:y0 + self.d["view"]]
         return (a.sum(-1) > 384).astype(np.uint8)
 
     def undisplay(self, obs, exp, top):
@@ -355,6 +357,7 @@ def build():
 
 PARTS = ["keys", "path", "(physics)", "camera", "rows before", "display", "compose", "flip",
          "rows after", "palette", "ball write", "sound", "idle", "frame"]
+MORE = ["since", "wait 1", "wait 2", "period"]             # (the late frames' pacing: ffe2.py --frames)
 
 
 def spans(hits, a, b):
@@ -401,9 +404,19 @@ def frame_parts(hits):
     whole of the ball's step (the model's steps and the pole); "(physics)"
     the model's steps inside it."""
     cut = [i for i, (n, _) in enumerate(hits) if n == "frame"]
-    out = {p: [] for p in PARTS}
+    out = {p: [] for p in PARTS + MORE}
     for i, j in zip(cut[1:-1], cut[2:]):
         fr = hits[i:j + 1]
+        # (how the frame was paced: clocks from the last present to the
+        # look at the clock that decides whether the first rise has passed,
+        # and each of its two waits)
+        last = [c for n, c in hits[max(0, i - 400):i] if n == "flip"]
+        mid = [c for n, c in fr if n == "mid"]
+        out["since"].append(mid[0] - last[-1] if last and mid else 0)
+        pres = [c for n, c in fr if n == "flip"]
+        out["period"].append(pres[-1] - last[-1] if last and pres else 0)
+        out["wait 1"].append(sum(spans(fr, "mid", "mrise")))
+        out["wait 2"].append(sum(spans(fr, "wait", "flip")))
         sp = lambda a, b: sum(spans(fr, a, b))          # noqa: E731
         idle = sp("mid", "mrise") + sp("wait", "flip")
         pal = sp("v_pal0", "v_pal1")

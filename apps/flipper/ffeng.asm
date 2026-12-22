@@ -23,10 +23,10 @@
 ;              the wait, the start address, boxes. No columns, no wheel yet.
 ;   the miss   bz_presented's period: this rise's sample less the last
 ;              frame's.
-; NEW here, with no ancestor: the camera (FLIPPER-SPEC 8.4; its rules are the
-; browser model's, docs/plans/floppy-flipper/sim/ffui.js moveCamera, with the
-; cut to a ball outside the view REMOVED and following made to hold one fixed
-; speed), the path and the pole (BALL-STUDY.md's roll_pole in 1.14).
+; NEW here, with no ancestor: the camera (FLIPPER-SPEC 49: the owner's DEAD
+; ZONE, docs/plans/floppy-flipper/sim/CAMERA.md, which is sim/ffui.js
+; moveCamera in its mode 1, ported line for line), the path and the pole
+; (BALL-STUDY.md's roll_pole in 1.14).
 ;
 ; MEASURED by tests/flipper/ffe1.py at the ..@ffe_t_* labels, which cost the
 ; guest nothing: they are addresses (and `..@` keeps them out of the local
@@ -311,21 +311,14 @@ ffe_v_init:
     call ffe_nextseg
     call ffe_place
     call ffe_pick
-    mov bx, [ffe_l + FFL_DESC]  ; the camera rests on the framing that shows
-    mov ax, [ffe_bcy]           ; the ball: the last whose top is above it
-    mov [ffe_prevl], ax
-    mov cx, [bx + FFP_NFR]
-    lea si, [bx + FFP_FR]
-    mov dx, [si]
-.fr:
-    lodsw
-    cmp ax, [ffe_bcy]
-    ja .got
-    mov dx, ax
-    loop .fr
-.got:
+    mov bx, [ffe_l + FFL_DESC]  ; the camera begins at the table's foot (the
+    mov ax, [ffe_bcy]           ; page's restart), where the lane and the
+    mov [ffe_prevl], ax         ; path's first place are
+    mov dx, [bx + FFP_MAXLINE]
     mov [ffe_cam], dx
+%ifdef FF_TEST
     mov [ffe_goal], dx
+%endif
     call ffe_clk
     mov ax, dx
     FF_VERB_OUT
@@ -354,6 +347,20 @@ ffe_v_frame:
     je .thold
     call ffe_tbatch
 .thold:
+    ; (A HOLD KEEPS THE FRAME'S CLOCK: it waits a rise and makes that the
+    ; last present's. The first image after a hold was reckoned from a
+    ; present seconds old - whether its first rise had passed was read off a
+    ; count that had wrapped - and two or three frames of every replayed
+    ; run were "late" with 130k clocks idle: the test's, not the engine's -
+    ; FLIPPER-SPEC 50)
+    mov byte [ffe_cliw], 0
+    call ffe_vr
+    mov ax, [ffe_vsubs]
+    mov [ffe_psubs], ax
+    mov [ffe_fsubs], ax
+    mov ax, [ffe_vpit]
+    mov [ffe_ppit], ax
+    mov [ffe_fpit], ax
     xor al, al
     jmp .out
 .notest:
@@ -422,7 +429,7 @@ ffe_v_frame:
     mov [ffe_cliw], al
     mov ax, [ffe_kel]           ; (the Shifts sampled while it waits)
     call ffe_kwait
-    call ffe_vr
+    call ffe_vrmid
 ..@ffe_t_mrise:
     test byte [ffe_k + FFK_FLAGS], FFKF_PAL
     jz .mid1
@@ -1780,6 +1787,22 @@ ffe_display:
 .ck:
     mov [ffe_clipk], ax
 .text:
+    ; --- THE CLIP'S FRAME FIRST (FLIPPER-SPEC 50). FFV_DSHOW decodes a frame of
+    ; the clip that is due before it writes, and what that cost was in no
+    ; budget: the display was given what the frame had left as the clock
+    ; stood BEFORE the decode, wrote all of it, and a frame a clip's frame
+    ; fell in ran 6k to 13k clocks over (the CGA, the VGA: a retrace missed
+    ; with no ball moving). So when a frame is due the module is asked for
+    ; it alone - a budget of nothing writes nothing - and the clock is looked
+    ; at after. One compare an image with no frame due
+    mov cx, [ffe_clipk]
+    cmp cx, [ffe_clipkd]
+    je .tk
+    mov [ffe_clipkd], cx
+    jcxz .tk
+    xor ax, ax
+    FFE_VCALL FFV_DSHOW
+.tk:
     ; --- what the frame has left (PIT counts) ---------------------------------
     call ffe_clk
     mov ax, [ffe_ppit]          ; counts since the last present (they run DOWN)
@@ -2468,6 +2491,40 @@ ffe_vr:
     mov ax, [ffe_pitl]
     mov [ffe_vpit], ax
     ret
+
+; -----------------------------------------------------------------------------
+; ffe_vrmid - THE WAIT FOR A HALF-REFRESH FRAME'S FIRST RISE (FLIPPER-SPEC 50).
+; ffe_passed has just said that rise is still to come, by the clock - but the
+; clock's base is the last present's sample, and a present's rise found LATE
+; (an interrupt's handler across the retrace's start: the sample is taken
+; when the handler returns, up to the retrace's length after the rise) puts
+; the next rise that much before a refresh of the base. A frame whose work
+; ended in that stretch - one with the ball at rest on the plunger ends there
+; frame after frame on the VGA - was told "not passed" with the card already
+; IN the retrace; ffe_vr waited that one out as "already begun" and took the
+; NEXT rise for the first: a refresh lost with the frame nearly idle (waits
+; of 69k and 60k clocks on the VGA, 94k and 93k on the Hercules, measured).
+; So here a retrace that has ALREADY BEGUN IS the first rise - when at least
+; half a refresh has gone since the present, so it cannot be the present's
+; own on a machine that does a frame's work inside one. Else, ffe_vr.
+; Registers and [ffe_cliw] as ffe_vr
+; -----------------------------------------------------------------------------
+ffe_vrmid:
+    mov dx, [ffe_k + FFK_REFP]
+    shr dx, 1
+    cmp [ffe_kel], dx
+    jb ffe_vr
+    mov dx, [ffe_k + FFK_VRPORT]
+    mov bx, [ffe_k + FFK_VRBITS]
+    mov ah, [ffe_k + FFK_VRHOLD]
+.in:
+    in al, dx
+    xor al, bh
+    test al, bl
+    jz ffe_vr                   ; (displaying: the rise is still to come)
+    dec ah
+    jnz .in
+    jmp ffe_vr.rose
 
 ; -----------------------------------------------------------------------------
 ; ffe_kwait - A WAIT'S FIRST PART, SPENT SAMPLING THE SHIFTS (FLIPPER-SPEC 27).
@@ -3607,15 +3664,30 @@ ffe_tmoved:
 %endif
 
 %ifdef FF_TEST
-; ffe_tlogcam - a replayed frame's top line, logged; at the script's end the
-; game holds ([ffe_tgo] = 4) until the host has read the log and written the
-; next inputs
+; ffe_tlogcam - a replayed image's camera, logged: FFE_TCAM bytes - the top
+; line, the line the rule was given, the ball's speed (1/256 line an image),
+; flags (1 a ball in play, 2 a clip's line; 80h the ball going up) and the
+; clip's line. tests/flipper/ffcam.py is given the same and must answer the
+; same top line. At the script's end the game holds ([ffe_tgo] = 4) until the
+; host has read the log and written the next inputs
+FFE_TCAM    equ 10
 ffe_tlogcam:
-    mov bx, [ffe_ti]
-    shl bx, 1
+    mov ax, FFE_TCAM
+    mul word [ffe_ti]
+    mov bx, ax
     mov ax, [ffe_cam]
     mov [ffe_tlog + bx], ax
-    shr bx, 1
+    mov ax, [ffe_bcy]
+    mov [ffe_tlog + bx + 2], ax
+    mov ax, [ffe_av]
+    mov [ffe_tlog + bx + 4], ax
+    mov al, [ffe_vup]
+    and al, 80h
+    or al, [ffe_tcf]
+    mov [ffe_tlog + bx + 6], al
+    mov ax, [ffe_tct]
+    mov [ffe_tlog + bx + 8], ax
+    mov bx, [ffe_ti]
     inc bx
     cmp bx, [ffe_tn]
     jb .more
@@ -3643,7 +3715,7 @@ ffe_tlogcam:
 ;   places   ST_WORM: the exit. ST_HOLE: the hole - and for a lock the
 ;            plunger too, until a second of the hold is left, when the
 ;            ordinary camera takes it to the plunger. Any other state: the
-;            ordinary camera (it holds the bottom framing)
+;            ordinary camera (the plunger's line is in its zone at the foot)
 ;   rule 3   a display is whole in view and a place is in view, SHOW inside:
 ;            the line it is on. No move
 ;   rule 4   else, of every display and place, lo = max(top, y1 + ART - VIEW,
@@ -3738,9 +3810,9 @@ ffe_cliptgt:
     jge .l1
     mov ax, cx
 .l1:
-    cmp ax, [bx + FFP_FR]       ; the top framing
+    cmp ax, [bx + FFP_TOP]      ; the camera's first top line
     jge .l2
-    mov ax, [bx + FFP_FR]
+    mov ax, [bx + FFP_TOP]
 .l2:
     mov cx, [bx + FFP_ROWL]     ; (up to a whole row)
     dec cx
@@ -3755,7 +3827,7 @@ ffe_cliptgt:
     jle .h1
     mov ax, dx
 .h1:
-    cmp ax, [bx + FFP_MAXLINE]  ; the bottom framing
+    cmp ax, [bx + FFP_MAXLINE]  ; ...and its last
     jle .h2
     mov ax, [bx + FFP_MAXLINE]
 .h2:
@@ -3817,317 +3889,383 @@ ffe_yline:
     ret
 
 ; =============================================================================
-; THE CAMERA (FLIPPER-SPEC 8.4). Every length is a card line and every
-; constant the table's (FFC_DESC, at BX). In [ffe_bcy] the ball's line; out
-; [ffe_cam], the next image's top line. Clobbers everything but DS, ES
+; THE CAMERA: the owner's DEAD ZONE (sim/CAMERA.md, which is sim/ffui.js
+; moveCamera in its mode 1 and moveCameraTo, PORTED LINE FOR LINE; FLIPPER-SPEC
+; 49). The view stands while the ball is in the zone - the middle half of the
+; view - and moves, in whole scroll rows at one of four speeds, when it is
+; not. No framings to rest on, no goal, no look-ahead. Every length is a card
+; line and every constant the table's (FFC_DESC at BX; this ball rate's
+; speeds, FFPC_*, at SI: tools/fftable.py card_desc says what each card's are
+; and why). Once an image, the rule's steps in the rule's order:
+;   1  a clip's camera first (ffe_cliptgt): the view goes to its line by THE
+;      MOVE and nothing else here runs
+;   2  [ffe_bcy] is the ball's line - or, for a ball HELD, the line it will
+;      next appear on (ffe_play)
+;   3  no ball in play: the nearest line that puts that line in the zone,
+;      brought to a whole row and kept inside top..bottom, by THE MOVE - the
+;      card's top speed that way, the last step whatever is left, and none
+;      against the camera's last move inside TURN images
+;   4  a ball in play, in the zone: nothing
+;   5  outside it by d: nothing if |d| is under the first speed; else the
+;      largest speed that is not over the ball's own (its speed in whole
+;      lines, rounded up, kept to the four) - one faster if the ball is
+;      faster than that, so the zone catches it - and then the next slower
+;      until it is not past the zone's edge
+;   6  at the screen's edge (NEAR): the fourth speed toward the ball
+;   7  a ball faster than FAST within EDGE of the edge it heads for: the top
+;      speed that way (the CHASE)
+;   8  a step against the camera's last move inside TURN images is dropped -
+;      unless 6 or 7 made it and the ball goes that way faster than TV
+;   9  kept inside top..bottom; a ball more than CUT lines outside the view
+;      was MOVED, not rolled, and the view is centred on it
+; and one thing the rule has not, which is the ring's (FLIPPER-SPEC 7): an
+; upward step past the slack, with the ball near the new view's top, is the
+; slack's (FFP_SLACK, FFP_TOPG).
+; THE BALL'S SPEED is the model's own, as the page reads it: |vy| x the
+; image's steps x the card's lines a unit (FFP_YK), in 1/256 line an image;
+; on the scripted path, which has no model, the lines it moved this image.
+; In [ffe_bcy] the line; out [ffe_cam], the next image's top line. Clobbers
+; everything but DS, ES
 ; =============================================================================
 ffe_camera:
     mov bx, [ffe_l + FFL_DESC]
-    test byte [ffe_set], FFS_FINE ; without the fine scroll the view stands
-    jnz .fine                   ; on a row
-    mov ax, [bx + FFP_ROWL]
-    dec ax
-    not ax
-    and [ffe_cam], ax
-.fine:
-    mov di, [ffe_bcy]           ; DI = the ball's line
-    mov si, di
-    sub si, [ffe_prevl]         ; SI = lines it moved this image
-    mov [ffe_prevl], di
-    mov [ffe_vl], si
-    ; --- A CLIP SHOWS IN A TIMED HOLD (FLIPPER-SPEC 43): the view goes to the
-    ; line ffe_cliptgt answers - the nearest that has a display whole in view
-    ; and the place the ball will come out - at the chase speed, the last
-    ; step whatever is left, and not against its last move inside TURN
-    ; (sim/ffui.js moveCameraTo). One compare an image when no clip shows -
-    ; or is about to: one asked for by this image's steps is started by
+    lea si, [bx + FFP_CAM1]
+    test byte [ffe_set], FFS_RATE2
+    jz .r1
+    lea si, [bx + FFP_CAM2]
+.r1:
+    cmp word [ffe_since], 0FFFFh ; images since the camera last moved
+    je .s1
+    inc word [ffe_since]
+.s1:
+    mov di, [ffe_bcy]           ; DI = the line (step 2)
+    mov ax, di
+    xchg ax, [ffe_prevl]
+    sub ax, di
+    neg ax
+    mov [ffe_dl], ax            ; (lines it moved this image: the path's speed)
+%ifdef FF_TEST
+    mov word [ffe_tcf], 0       ; (the test build's log: what the rule was
+    mov ax, [ffe_cam]           ; given, for tests/flipper/ffcam.py - and
+    mov [ffe_goal], ax          ; where the view is going, for ffe7.py)
+%endif
+    ; --- 1: a clip's camera. One compare an image when no clip shows - or is
+    ; about to: one asked for by this image's steps is started by
     ; ffe_display, after this, and the page's camera already goes by it
     cmp word [ffe_clipq], 0FFFFh
-    je .ball
+    je .noclip
+    push si
     call ffe_cliptgt            ; CF = 1: the ordinary camera
-    jc .ball0
-    mov [ffe_goal], ax          ; (it rests here when the ball is let go, until
-    mov byte [ffe_fol], 0       ; the ball nears the view's edge: rule 1)
+    pop si
+    jc .noclip
+%ifdef FF_TEST
+    or byte [ffe_tcf], 2
+    mov [ffe_tct], ax
+%endif
+    jmp .moveto
+.noclip:
+    test byte [ffe_set], FFS_PATH ; (the scripted path is a ball in play)
+    jnz .vpath
+    cmp word [ffs_state], FFST_PLAY
+    je .vgame
+    ; --- 3: no ball in play ----------------------------------------------------
+    mov ax, di
+    sub ax, [ffe_cam]           ; AX = where the line is in the view
+    mov cx, [bx + FFP_ROWL]
+    dec cx
+    cmp ax, [bx + FFP_ZT]
+    jge .h1
+    mov ax, di                  ; above the zone: line - ZT, down to a row
+    sub ax, [bx + FFP_ZT]
+    jmp short .h2
+.h1:
+    cmp ax, [bx + FFP_ZB]
+    jg .h1a
+    jmp .ret                    ; in the zone: the view stands
+.h1a:
+    mov ax, di                  ; below it: line - ZB, up to a row
+    sub ax, [bx + FFP_ZB]
+    add ax, cx
+.h2:
+    not cx
+    and ax, cx
+    cmp ax, [bx + FFP_TOP]
+    jge .h3
+    mov ax, [bx + FFP_TOP]
+.h3:
+    cmp ax, [bx + FFP_MAXLINE]
+    jle .moveto
+    mov ax, [bx + FFP_MAXLINE]
+    ; --- THE MOVE to line AX (the page's moveCameraTo) -------------------------
+.moveto:
+%ifdef FF_TEST
+    mov [ffe_goal], ax
+%endif
     mov cx, ax
     sub cx, [ffe_cam]
-    jnz .ct1
-    jmp .rest
-.ct1:
+    jnz .m0
+    jmp .ret
+.m0:
     mov dl, 1
-    jns .ct2
+    mov ax, [si + FFPC_DN]
+    jns .m1
     neg cx
     mov dl, 0FFh
-.ct2:
-    lea si, [bx + FFP_SPEED1]
-    test byte [ffe_set], FFS_RATE2
-    jz .ct3
-    lea si, [bx + FFP_SPEED2]
-.ct3:
-    mov ax, [si + 8]
-    jmp .g7
-.ball0:
-    mov si, [ffe_vl]
-.ball:
-    ; --- rule 1: the goal, kept until the ball nears its edge ----------------
-    mov ax, [ffe_goal]
-    add ax, [bx + FFP_KEEP]
-    cmp di, ax
-    jl .repick
-    mov ax, [ffe_goal]
-    add ax, [bx + FFP_VIEW]
-    sub ax, [bx + FFP_KEEP]
-    cmp di, ax
-    jl .goal
-.repick:
-    mov cl, 3                   ; where the ball will be 8 frames on
-    test byte [ffe_set], FFS_RATE2
-    jz .la
-    inc cl
-.la:
-    mov ax, si
-    sal ax, cl
-    add ax, di
-    mov [ffe_pred], ax
-    mov word [ffe_bd], 7FFFh
-    mov word [ffe_ad], 7FFFh
-    mov cx, [bx + FFP_NFR]
-    lea si, [bx + FFP_FR]
-.fr:
-    lodsw                       ; AX = a framing's top
-    mov bp, ax
-    mov dx, [bx + FFP_VIEW]
-    shr dx, 1
-    add dx, ax                  ; DX = its middle
-    push dx
-    sub dx, di
-    jns .a1
-    neg dx
-.a1:
-    cmp dx, [ffe_ad]            ; the nearest to the ball, if none shows it
-    jae .a2
-    mov [ffe_ad], dx
-    mov [ffe_any], bp
-.a2:
-    pop dx
-    add ax, [bx + FFP_SHOW]
-    cmp di, ax
-    jl .nf
-    mov ax, bp
-    add ax, [bx + FFP_VIEW]
-    sub ax, [bx + FFP_SHOW]
-    cmp di, ax
-    jge .nf
-    sub dx, [ffe_pred]          ; it shows the ball: the nearest to where the
-    jns .b1                     ; ball is going
-    neg dx
-.b1:
-    cmp dx, [ffe_bd]
-    jae .nf
-    mov [ffe_bd], dx
-    mov [ffe_best], bp
-.nf:
-    loop .fr
-    mov ax, [ffe_best]
-    cmp word [ffe_bd], 7FFFh
-    jne .gset
-    mov ax, [ffe_any]
-.gset:
-    mov [ffe_goal], ax
-.goal:
-    ; --- the speeds: this rate's five, and the one at or above the ball's ----
-    lea si, [bx + FFP_SPEED1]
-    test byte [ffe_set], FFS_RATE2
-    jz .sp
-    lea si, [bx + FFP_SPEED2]
-.sp:
-    mov [ffe_spt], si
-    mov ax, [ffe_vl]
-    or ax, ax
-    jns .q0
-    neg ax
-.q0:
-    mov cx, 4                   ; DX = the first speed that is no less; the
-.q:                             ; chase if none is
-    mov dx, [si]
-    cmp dx, ax
-    jae .qd
-    inc si
-    inc si
-    loop .q
-    mov dx, [si]
-.qd:
-    mov [ffe_q], dx
-    ; --- rule 3: following -----------------------------------------------------
-    mov ax, di
-    sub ax, [ffe_cam]           ; AX = the ball's line in the view
-    mov [ffe_on], ax
-    mov cx, [bx + FFP_VIEW]
-    mov si, [ffe_vl]
-    mov dl, [ffe_fol]
-    or dl, dl
-    jz .f0
-    js .fup
-    mov dx, cx                  ; following down: until EDGE2 inside, or the
-    sub dx, [bx + FFP_EDGE2]    ; ball turned back and is inside SHOW
-    cmp ax, dx
-    jl .foff
-    or si, si
-    jg .fkeep
-    mov dx, cx
-    sub dx, [bx + FFP_SHOW]
-    cmp ax, dx
-    jl .foff
-    jmp short .fkeep
-.fup:
-    cmp ax, [bx + FFP_EDGE2]
-    jge .foff
-    or si, si
-    jl .fkeep
-    cmp ax, [bx + FFP_SHOW]
-    jge .foff
-    jmp short .fkeep
-.foff:
-    mov byte [ffe_fol], 0
-.f0:
-    cmp ax, [bx + FFP_SHOW]     ; within SHOW of an edge, or within EDGE and
-    jl .fu                      ; heading for it
-    cmp ax, [bx + FFP_EDGE]
-    jge .f1
-    or si, si
-    jns .f1
-.fu:
-    mov byte [ffe_fol], 0FFh
-    jmp short .fkeep
-.f1:
-    mov dx, cx
-    sub dx, [bx + FFP_SHOW]
-    cmp ax, dx
-    jge .fd
-    mov dx, cx
-    sub dx, [bx + FFP_EDGE]
-    cmp ax, dx
-    jl .fkeep
-    or si, si
-    jle .fkeep
-.fd:
-    mov byte [ffe_fol], 1
-.fkeep:
-    ; --- the move: DL = its way, AX = its speed, CX = the room ---------------
-    mov dl, [ffe_fol]
-    or dl, dl
-    jz .togoal
-    mov ax, [ffe_q]             ; following: the fixed speed at or above the
-    mov si, [ffe_on]            ; ball's, the chase when it is nearly out
-    cmp si, [bx + FFP_SHOW]
-    jl .chase
-    mov cx, [bx + FFP_VIEW]
-    sub cx, [bx + FFP_SHOW]
-    cmp si, cx
-    jl .froom
-.chase:
-    mov si, [ffe_spt]
-    mov ax, [si + 8]
-.froom:
-    mov cx, [ffe_cam]           ; the room: to the table's end
-    or dl, dl
-    js .move
-    mov cx, [bx + FFP_MAXLINE]
-    sub cx, [ffe_cam]
-    jmp .move
-.togoal:
-    mov cx, [ffe_goal]
-    sub cx, [ffe_cam]
-    jnz .g1
-    jmp .rest
-.g1:
-    mov dl, 1
-    jns .g2
-    neg cx
-    mov dl, 0FFh
-.g2:                            ; CX = the distance: its speed by FAR
-    mov si, [ffe_spt]
-    mov ax, [si]
-    test byte [ffe_set], FFS_FINE ; (with the fine scroll the last approach
-    jz .g3                      ; is a line an image)
-    mov ax, 1
-.g3:
-    cmp cx, [bx + FFP_FAR + 2]
-    jbe .g4
-    mov ax, [si + 2]
-    cmp cx, [bx + FFP_FAR + 4]
-    jbe .g4
-    mov ax, [si + 4]
-    cmp cx, [bx + FFP_FAR + 6]
-    jbe .g4
-    mov ax, [si + 6]
-    cmp byte [ffe_hide], 0      ; A HELD BALL, and far: the chase - be where it
-    je .g4                      ; will come out before it does (sim/ffui.js
-    mov ax, [si + 8]            ; moveCameraGoal; a lock leaves the hole with a
-.g4:                            ; second of its hold left)
-    mov si, [ffe_vl]            ; rule 2: no slower than a ball going the
-    or dl, dl                   ; same way; rule 4: none while it goes the
-    jns .g5                     ; other way
-    neg si
-.g5:                            ; SI = the ball's speed ALONG the move
-    or si, si
-    jle .g6
-    cmp ax, [ffe_q]
-    jae .g7
-    mov ax, [ffe_q]
-    jmp short .g7
-.g6:
-    neg si
-    cmp si, [bx + FFP_AGAINST]
-    jg .rest
-.g7:
-    mov dh, [ffe_cdir]          ; rule 4: no move against the last within TURN
+    mov ax, [si + FFPC_UP]
+.m1:                            ; CX = how far, DL = which way, AX = the speed
+    mov dh, [ffe_cdir]
     or dh, dh
-    jz .move
+    jz .m2
     cmp dh, dl
-    je .move
-    mov si, [bx + FFP_TURN]
-    test byte [ffe_set], FFS_RATE2
-    jz .g8
-    shl si, 1
-.g8:
-    cmp [ffe_since], si
-    jb .rest
-.move:
+    je .m2
+    mov bp, [ffe_since]         ; against its last move, inside TURN: wait
+    cmp bp, [si + FFPC_TURN]
+    jae .m2
+    jmp .ret
+.m2:
     cmp ax, cx
-    jbe .m1
-    mov ax, cx
-.m1:
-    or ax, ax
-    jz .rest
+    jbe .m3
+    mov ax, cx                  ; (the last step: whatever is left)
+.m3:
     or dl, dl
-    jns .down
-    mov cx, [bx + FFP_SLACK]    ; UP on a card whose slack is short: with the
-    jcxz .up                    ; ball near the new view's top, only the rows
-    cmp ax, cx                  ; the slack takes (FLIPPER-SPEC 7) - a ball
-    jbe .up                     ; that is DRAWN: a held one has no box for the
-    cmp byte [ffe_hide], 0      ; rows after the sync to race, and the view
-    jne .up                     ; going up for a clip went 4 lines an image
-    mov si, [ffe_cam]
-    sub si, ax
-    mov bp, di
-    sub bp, si
-    cmp bp, [bx + FFP_TOPG]
-    jge .up
-    mov ax, cx
-.up:
-    sub [ffe_cam], ax
-    jmp short .moved
-.down:
+    jns .m4
+    neg ax
+.m4:
     add [ffe_cam], ax
-.moved:
     mov [ffe_cdir], dl
     mov word [ffe_since], 0
-    ret
-.rest:
-    cmp word [ffe_since], 0FFFFh
-    je .r
-    inc word [ffe_since]
-.r:
+    jmp .ret
+    ; --- the ball's speed: AX = its size, 1/256 line an image; DL's top bit
+    ; set = going up ------------------------------------------------------------
+.vpath:
+    mov ax, [ffe_dl]
+    mov dl, ah
+    or ax, ax
+    jns .vp1
+    neg ax
+.vp1:
+    cmp ax, 127
+    jbe .vp2
+    mov ax, 127
+.vp2:
+    mov ah, al
+    xor al, al
+    jmp short .vhave
+.vgame:
+    mov ax, [ffs_vy]
+    mov dl, ah
+    or ax, ax
+    jns .vg1
+    neg ax
+.vg1:
+    mov cx, [ffq + FFQ_STEPS]
+    test byte [ffe_set], FFS_RATE2
+    jz .vg2
+    shr cx, 1
+.vg2:
+    push dx
+    mul cx                      ; |vy| x steps: units an image, 8.8
+    mov cx, ax
+    mul word [bx + FFP_YK]      ; ...x lines a unit, 16.16
+    cmp word [bx + FFP_YK + 2], 0
+    je .vg3
+    add dx, cx
+.vg3:
+    mov ax, dx
+    pop dx
+.vhave:
+    mov [ffe_av], ax
+    mov [ffe_vup], dl
+%ifdef FF_TEST
+    or byte [ffe_tcf], 1
+%endif
+    mov ax, di
+    sub ax, [ffe_cam]
+    mov [ffe_on], ax            ; where the ball is in the view
+    xor cx, cx                  ; CX = the step, down positive (0: none)
+    mov byte [ffe_must], 0
+    ; --- 5: outside the zone by BP ---------------------------------------------
+    mov bp, ax
+    sub bp, [bx + FFP_ZT]
+    js .out
+    mov bp, ax
+    sub bp, [bx + FFP_ZB]
+    jle .edge
+.out:
+    mov dx, bp
+    or dx, dx
+    jns .o1
+    neg dx
+.o1:                            ; DX = |d|
+    cmp dx, [si + FFPC_S]
+    jb .edge
+    push di
+    push bp
+    mov di, si                  ; DI = at a speed: the largest that is not
+    lea bp, [si + 6]            ; over the ball's own, rounded up
+.o2:
+    cmp di, bp
+    jae .o4
+    mov ax, [di + FFPC_S + 2]
+    dec ax
+    mov ah, al
+    xor al, al
+    cmp [ffe_av], ax
+    jbe .o3
+    inc di
+    inc di
+    jmp short .o2
+.o3:
+    mov ax, [di + FFPC_S]       ; ...and one faster if the ball is faster
+    mov ah, al                  ; than that, so the zone catches it
+    xor al, al
+    cmp ax, [ffe_av]
+    jae .o4
+    inc di
+    inc di
+.o4:
+    mov cx, [di + FFPC_S]       ; ...and never past the zone's edge
+    cmp cx, dx
+    jbe .o5
+    dec di
+    dec di
+    jmp short .o4
+.o5:
+    pop bp
+    pop di
+    or bp, bp
+    jns .edge
+    neg cx
+.edge:
+    ; --- 6: at the screen's edge -----------------------------------------------
+    mov ax, [ffe_on]
+    cmp ax, [bx + FFP_NEAR]
+    jge .e1
+    mov cx, [si + FFPC_S + 6]
+    neg cx
+    jmp short .e1a
+.e1:
+    mov dx, [bx + FFP_VIEW]
+    sub dx, [bx + FFP_NEAR]
+    cmp ax, dx
+    jl .e2
+    mov cx, [si + FFPC_S + 6]
+.e1a:
+    mov byte [ffe_must], 1
+.e2:
+    ; --- 7: a ball faster than the camera, about to leave: the chase -----------
+    mov dx, [ffe_av]
+    test byte [ffe_vup], 80h
+    jz .c1
+    cmp dx, [si + FFPC_FASTU]
+    jbe .c3
+    cmp ax, [bx + FFP_EDGEU]
+    jge .c3
+    mov cx, [si + FFPC_UP]
+    neg cx
+    jmp short .c2
+.c1:
+    cmp dx, [si + FFPC_FASTD]
+    jbe .c3
+    mov dx, [bx + FFP_VIEW]
+    sub dx, [bx + FFP_EDGED]
+    cmp ax, dx
+    jl .c3
+    mov cx, [si + FFPC_DN]
+.c2:
+    mov byte [ffe_must], 1
+.c3:
+    ; --- 8: no turning back at once --------------------------------------------
+    or cx, cx
+    jz .t9
+    mov dl, 1
+    jns .t1
+    mov dl, 0FFh
+.t1:
+    mov dh, [ffe_cdir]
+    or dh, dh
+    jz .t9
+    cmp dh, dl
+    je .t9
+    mov ax, [ffe_since]
+    cmp ax, [si + FFPC_TURN]
+    jae .t9
+    cmp byte [ffe_must], 0      ; (unless 6 or 7 made it and the ball goes
+    je .drop                    ; that way faster than TV)
+    mov ax, [ffe_av]
+    cmp ax, [si + FFPC_TV]
+    jbe .drop
+    mov al, [ffe_vup]
+    xor al, dl
+    jns .t9
+.drop:
+    xor cx, cx
+.t9:
+    ; --- 9: inside top..bottom; the ring's slack; the cut ----------------------
+    mov ax, [ffe_cam]
+    add ax, cx
+    cmp ax, [bx + FFP_TOP]
+    jge .k1
+    mov ax, [bx + FFP_TOP]
+.k1:
+    cmp ax, [bx + FFP_MAXLINE]
+    jle .k2
+    mov ax, [bx + FFP_MAXLINE]
+.k2:
+    mov dx, [ffe_cam]           ; UP on a card whose slack is short, with the
+    sub dx, ax                  ; ball near the new view's top: only the rows
+    jle .k3                     ; the slack takes (the rows after the sync
+    mov cx, [bx + FFP_SLACK]    ; would race the ball's box: FLIPPER-SPEC 7)
+    jcxz .k3
+    cmp dx, cx
+    jbe .k3
+    mov dx, di
+    sub dx, ax
+    cmp dx, [bx + FFP_TOPG]
+    jge .k3
+    mov ax, [ffe_cam]
+    sub ax, cx
+.k3:
+    cmp ax, [ffe_cam]
+    je .k5
+    mov dl, 1
+    jg .k4
+    mov dl, 0FFh
+.k4:
+    mov [ffe_cdir], dl
+    mov word [ffe_since], 0
+.k5:
+    mov dx, ax                  ; a ball that was MOVED: the view centred on
+    sub dx, [bx + FFP_CUT]      ; it, on a whole row
+    cmp di, dx
+    jl .cut
+    mov dx, ax
+    add dx, [bx + FFP_VIEW]
+    add dx, [bx + FFP_CUT]
+    cmp di, dx
+    jl .set
+.cut:
+    mov ax, [bx + FFP_VIEW]
+    shr ax, 1
+    neg ax
+    add ax, di
+    mov cx, [bx + FFP_ROWL]
+    dec cx
+    not cx
+    and ax, cx
+    cmp ax, [bx + FFP_TOP]
+    jge .u1
+    mov ax, [bx + FFP_TOP]
+.u1:
+    cmp ax, [bx + FFP_MAXLINE]
+    jle .set
+    mov ax, [bx + FFP_MAXLINE]
+.set:
+    mov [ffe_cam], ax
+%ifdef FF_TEST
+    mov [ffe_goal], ax
+%endif
+.ret:
     ret
 
 ; =============================================================================
@@ -4359,6 +4497,7 @@ ffe_clipt0: dw 0                ; the showing clip's first step
 ffe_clipn:  dw 0                ; ...its frames
 ffe_clipk:  dw 0                ; ...and how many are to have been decoded by
                                 ; now (FFV_DSHOW's CX; 0 with no clip)
+ffe_clipkd: dw 0                ; ...as the module was last asked for them
 ffe_ctp:    dw 0, 0             ; the clip's camera: the places (ffe_cliptgt)
 ffe_ctn:    dw 0
 ffe_ctb:    dw 0                ; ...the best line, and how far it is
@@ -4486,20 +4625,19 @@ ffe_pz:     dw 0
 ffe_csp:    dw 0
 ffe_lfsr:   dw 0
 ; the camera
-ffe_goal:   dw 0
-ffe_prevl:  dw 0
-ffe_vl:     dw 0
-ffe_pred:   dw 0
-ffe_bd:     dw 0
-ffe_ad:     dw 0
-ffe_best:   dw 0
-ffe_any:    dw 0
-ffe_spt:    dw 0
-ffe_q:      dw 0
-ffe_on:     dw 0
-ffe_since:  dw 0
-ffe_cdir:   db 0
-ffe_fol:    db 0
+ffe_prevl:  dw 0                ; the line, the image before
+ffe_dl:     dw 0                ; ...and the lines it moved this image
+ffe_av:     dw 0                ; the ball's speed, 1/256 line an image
+ffe_on:     dw 0                ; where the ball is in the view
+ffe_since:  dw 0                ; images since the camera last moved...
+ffe_cdir:   db 0                ; ...and which way (1 down, 0FFh up; 0: never)
+ffe_vup:    db 0                ; the ball is going up (the top bit)
+ffe_must:   db 0                ; the edge's step, or the chase's (steps 6, 7)
+%ifdef FF_TEST
+ffe_tcf:    db 0, 0             ; (the camera's log: 1 a ball in play, 2 a
+ffe_tct:    dw 0                ; clip's line - and the line)
+ffe_goal:   dw 0                ; (where THE MOVE is going; else the view)
+%endif
 ffe_field:  db 0
 ffe_drew:   db 0
 ffe_r:      db 0

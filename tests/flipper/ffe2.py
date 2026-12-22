@@ -19,7 +19,8 @@ and logs each step's snapshot; the shipped engine has none of that.
 
     python3 tests/flipper/ffe2.py [vga|cga|herc ...] [--steps N]
     python3 tests/flipper/ffe2.py cga --cost          # what a step costs
-    python3 tests/flipper/ffe2.py cga --frames        # the frame, the camera
+    python3 tests/flipper/ffe2.py cga --frames        # the frame, part by part
+    python3 tests/flipper/ffe2.py cga --camera        # the camera against its rule
 """
 import argparse
 import json
@@ -34,14 +35,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import os88marty as M      # noqa: E402
 import os88ui              # noqa: E402
 import ffe1                # noqa: E402
+import ffcam               # noqa: E402
 
 SIM = ROOT / "docs/plans/floppy-flipper/sim"
-TEST = ROOT / "build" / "fftest"
+# (FF_TESTDIR: another test tree, already built - an older engine's, to hold a
+# count beside this one's. With FF_NOBUILD)
+TEST = Path(__import__("os").environ.get("FF_TESTDIR") or ROOT / "build" / "fftest")
 RATE = {"vga": 140, "cga": 120, "herc": 100}
 FIELDS = ["x", "y", "vx", "vy", "level", "state", "fp0", "fp1", "fp2", "score",
           "drops", "gate", "ball", "mode", "locks", "mult"]
 SNAP = struct.Struct("<iihhHHHHHIHHHHHHH")          # the 16, and the step count's low word
 BATCH = 256
+TCAM = struct.Struct("<HHHBxH")                     # ffe_tlogcam's record: FFE_TCAM bytes
 
 # The model's trace, made in a process of its own: sim/ has modules whose
 # names tools/ also uses.
@@ -551,7 +556,7 @@ def frames(card, images=768):
                         m.advance(frames=20)
                 m.pause()
                 hits += [(names[h["addr"]], h["cycles"]) for h in tr.hits if h["addr"] in names]
-                cams += list(struct.unpack("<%dH" % len(chunk), m.read(g.eat("ffe_tlog"), 2 * len(chunk))))
+                cams += list(TCAM.iter_unpack(m.read(g.eat("ffe_tlog"), TCAM.size * len(chunk))))
                 got = list(SNAP.unpack(m.read(g.eat("ffs_x"), SNAP.size)))[:16]
                 want = snaps[i + len(chunk) - 1]
                 synced += got == [v & 0xFFFF if n in "H" else v for v, n in zip(want, "iihhHHHHHIHHHHHH")]
@@ -565,28 +570,111 @@ def frames(card, images=768):
                   for k in ("ffe_wcom", "ffe_wover", "ffe_wstop", "ffe_wlate", "ffe_wmarg")]
             print("    the wheel: %d commits, %d past the deadline, %d stops; %d walks put off; margin %d counts"
                   % tuple(wh))
-            # the late frames, part by part: what was in them
-            lim = sorted(parts["frame"])[len(parts["frame"]) // 2] * 1.2
-            late = [j for j in live if parts["frame"][j] > lim][:12]
-            for j in late:
-                print("      late: " + "  ".join("%s %dk" % (k.split()[0][:7], parts[k][j] // 1000)
-                                                 for k in ffe1.PARTS if parts[k][j] >= 1000))
+            # THE LATE FRAMES: those whose present came more than 2.5 refreshes
+            # after the one before (what [ffe_miss] counts), part by part -
+            # with what the frame BEFORE did after its own present, which is
+            # this frame's time too
+            per = sorted(v for v in parts["period"] if v)
+            lim = per[len(per) // 2] * 1.25
+            late = [j for j in live if lim < parts["period"][j] < 3 * lim]   # (not a script's hold)
+            k1 = lambda v: "%dk" % (v // 1000)       # noqa: E731
+            print("    %d frames presented late (a period over %dk clocks):" % (len(late), lim // 1000))
+            for j in late[:16]:
+                pre = ("keys", "path", "(physics)", "camera", "rows before", "display", "compose")
+                tail = ("flip", "rows after", "palette", "ball write", "sound")
+                print("      late: " + "  ".join("%s %s" % (k.split()[0][:7], k1(parts[k][j]))
+                                                 for k in pre if parts[k][j] >= 1000)
+                      + "  | the frame before, after its present: "
+                      + "  ".join("%s %s" % (k.split()[0][:7], k1(parts[k][j - 1]))
+                                  for k in tail if j and parts[k][j - 1] >= 1000)
+                      + "  | %s from the present to the clock's look; waits %s and %s; period %s"
+                      % tuple(k1(parts[k][j]) for k in ffe1.MORE))
             print("    the guest's game against the model's at each script's end: %d of %d the same"
                   % (synced, (len(inputs) + BATCH - 1) // BATCH))
-            # the camera: direction reversals, and the most inside any 12 frames
-            turns, last = [], 0
-            for j in range(1, len(cams)):
-                d = (cams[j] > cams[j - 1]) - (cams[j] < cams[j - 1])
-                if d and last and d != last:
-                    turns.append(j)
-                if d:
-                    last = d
-            worst = max([sum(1 for t in turns if j <= t < j + 12) for j in range(len(cams))] or [0])
-            print("    camera: %d reversals in %d frames; the most inside 12 frames: %d%s"
-                  % (len(turns), len(cams), worst, "  JUDDER" if worst >= 2 else ""))
+            # the camera: where the ball's line was in the view at each frame's
+            # end (--camera holds every image to the rule)
+            j = ffcam.Judge(ffe1.T.card_desc(card))
+            for i in range(1, len(cams)):
+                j.image(i, cams[i - 1][0], cams[i][0], cams[i][1], cams[i][3] & 1, "cut")
+            print("    camera: a ball in play on %d frames, its line out of the view on %d (worst %d lines); "
+                  "the view moved on %d frames" % (j.play, j.out, j.worst, j.moves))
             m.write(g.eat("ffe_tgo"), b"\0")
             m.run()
         m.key("Escape"); m.advance(frames=30)
+
+
+def camera(card, images=6144):
+    """THE CAMERA AGAINST ITS RULE (FLIPPER-SPEC 49): a played game replayed
+    an image at a time through the real frame at half refresh, the camera's
+    log read back - the top line, and what the rule was given: the line, the
+    ball's speed, a ball in play or not, a clip's line. tests/flipper/ffcam.py
+    is given the same and must answer the same top line on EVERY image; and
+    on what the guest did the rule's promises are counted: the ball's line
+    in the view on every image a ball is in play, no move against the last
+    inside TURN but by step 8, none over the card's top speed but a cut."""
+    steps = 4
+    d = ffe1.T.card_desc(card)
+    with boot(card) as ui:
+        g = ffe1.Game(ui, card)
+        g.start()
+        m = g.m
+        out = subprocess.run([sys.executable, "-c", RECORD2, str(SIM), str(RATE[card]),
+                              str(images), str(steps)], check=True, capture_output=True, text=True).stdout
+        inputs, snaps = json.loads(out)
+        g.setting("Digit1", ffe1.T.A["FFS_RATE2"], False)
+        m.pause()
+        m.write(g.eat("ffe_tn"), struct.pack("<H", 0))       # a new game
+        m.write(g.eat("ffe_tgo"), b"\2")
+        m.bp_exec(g.eat("..@ffe_t_tbatch")); m.run()
+        assert m.wait_stop(60) == "breakpoint"
+        m.bp_exec()
+        s0 = g.state()
+        c = dict(cam=g.word(g.eat("ffe_cam")), dir=(m.read(g.eat("ffe_cdir"), 1)[0] ^ 0x80) - 0x80,
+                 since=g.word(g.eat("ffe_since")))
+        j = ffcam.Judge(d)
+        n, bad, synced, clips, said = 0, 0, 0, 0, []
+        for i in range(0, len(inputs), BATCH):
+            chunk = inputs[i:i + BATCH]
+            m.pause()
+            m.write(g.eat("ffe_tin"), bytes(chunk))
+            m.write(g.eat("ffe_tn"), struct.pack("<H", len(chunk)))
+            m.write(g.eat("ffe_ti"), struct.pack("<H", 0))
+            m.write(g.eat("ffe_tgo"), b"\3")
+            m.run()
+            while m.read(g.eat("ffe_tgo"), 1)[0] != 4:
+                m.advance(frames=20)
+            m.pause()
+            for cam, line, av, fl, tct in TCAM.iter_unpack(m.read(g.eat("ffe_tlog"), TCAM.size * len(chunk))):
+                cam0 = c["cam"]
+                want = ffcam.step(d, c, line, av, bool(fl & 0x80), bool(fl & 1), tct if fl & 2 else None)
+                clips += bool(fl & 2)
+                if want != cam:
+                    bad += 1
+                    if len(said) < 6:
+                        said.append("image %d: the guest's view is at line %d, the rule's at %d (from %d; line %d, "
+                                    "speed %.2f %s, flags %02x, clip %d; %s)"
+                                    % (n, cam, want, cam0, line, av / 256, "up" if fl & 0x80 else "down", fl, tct, c["why"]))
+                    c["cam"] = cam                        # (go on from the guest's)
+                j.image(n, cam0, cam, line, fl & 1, c["why"])
+                n += 1
+            got = list(SNAP.unpack(m.read(g.eat("ffs_x"), SNAP.size)))[:16]
+            want = snaps[i + len(chunk) - 1]
+            synced += got == [v & 0xFFFF if k in "H" else v for v, k in zip(want, "iihhHHHHHIHHHHHH")]
+        s1 = g.state()
+        print("==== %s: the camera against the rule (tests/flipper/ffcam.py), a played game replayed at half refresh"
+              % card)
+        print("     %d images, %d with a clip's camera: the guest's top line is not the rule's on %d"
+              % (n, clips, bad))
+        print("     " + j.report())
+        for line in said + j.said[:8]:
+            print("       " + line)
+        print("     the guest's game against the model's at each script's end: %d of %d the same; "
+              "%d retraces missed in %d frames"
+              % (synced, (len(inputs) + BATCH - 1) // BATCH, s1["miss"] - s0["miss"], s1["frames"] - s0["frames"]))
+        m.write(g.eat("ffe_tgo"), b"\0")
+        m.run()
+        m.key("Escape"); m.advance(frames=30)
+    return not bad and j.ok()
 
 
 if __name__ == "__main__":
@@ -597,12 +685,15 @@ if __name__ == "__main__":
     ap.add_argument("--frames", action="store_true", help="the frame with the real ball, replayed")
     ap.add_argument("--poses", action="store_true", help="what a flipper's change of pose costs")
     ap.add_argument("--played", action="store_true", help="the played game's frames against the picture")
+    ap.add_argument("--camera", action="store_true", help="the camera against its rule, image by image")
     ap.add_argument("--images", type=int, default=360, help="with --played: images a rate")
     a = ap.parse_args()
     build()
     ok = True
     for c in a.cards:
-        if a.played:
+        if a.camera:
+            ok = camera(c, a.images if a.images != 360 else 6144) and ok
+        elif a.played:
             played(c, a.images)
         elif a.poses:
             poses(c)

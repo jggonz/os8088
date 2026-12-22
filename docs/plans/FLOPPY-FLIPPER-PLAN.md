@@ -294,6 +294,10 @@ leave the view is chased at 24 lines a frame, and with no ball in play the
 view goes at that speed to where the ball will next appear. The other four
 cameras stay in the browser build for comparison.
 
+It is in the engine from the eleventh milestone (6.2.11), with speeds set
+per card and one change the owner has still to rule on: CGA shows 192 of its
+200 lines so that its view can keep up.
+
 ### 5.3 Fine scroll by R5 (vertical total adjust)
 
 The owner found this. 6845 register R5 adds scan lines at the end of the
@@ -839,6 +843,57 @@ the contract. MartyPC; the VGA's figures are floors.
   it still carries the earlier camera. At every refresh the played check
   found 1 wrong image on VGA and 3 on Hercules; not investigated.
 - **The table's ABI number is 4.** Engine part 48.5KB of 64KB.
+
+### 6.2.11 Measured: the DEAD ZONE camera in the engine
+
+The eleventh engine milestone (2026-12-22). FLIPPER-SPEC sections 49 to 53
+are the contract. MartyPC; the VGA's figures are floors.
+
+- **The engine's camera is the owner's DEAD ZONE** (5.2), ported from
+  `floppy-flipper/sim/CAMERA.md` step for step; the goal-and-framing camera
+  is gone. `tests/flipper/ffcam.py` is the rule as a host model, and
+  `ffe2.py --camera` gives it what the guest's camera was given and requires
+  the same top line: 0 different in 6,144 images on each card.
+- **Speeds per card, in lines an image** (half refresh): VGA 2, 4, 8, 16 and
+  a chase of 24; CGA the same with 16 going up and 24 down; Hercules 4, 8,
+  16, 28. A ring card's speed is what its rows cost, so CGA and Hercules
+  begin the chase early (a ball rising fast in the upper half of the view)
+  where VGA begins it at the edge. The cut for a ball that jumped is VGA's
+  alone; a ring card follows at its fourth speed.
+- **CGA SHOWS 192 LINES, NOT 200, AND THE OWNER HAS NOT AGREED TO IT YET.**
+  96 rows centred in the mode's 100 (4 black lines above and below), as the
+  Hercules field already is in its 348. With 100 rows the ring has 2 rows of
+  slack and the view can gain 4 rows an image going up; the model put the
+  ball out of view on 1,585 of 32,515 images. With 96 it has 6 and gains 8.
+  It is four constants in `ffcga.asm` and one in `card_desc` to undo.
+- **The ball's line was in view** on every in-play image on CGA (4,014) and
+  Hercules (3,929), and out by 3 or 4 lines on 2 of 5,391 on VGA. Those two
+  are the rule as written, not the port: a ball creeping up at the top edge
+  inside the no-reversal time after a downward move has its edge step
+  dropped. The page has the same gap. Open.
+- **CGA's clip camera** is fixed by the same slack: clip images with no
+  display whole in view, worst case, CGA 6, 9, 6 (was 17, 21, 18),
+  Hercules 5, 8, 8, VGA 4, 6, 6.
+- **Three faults behind late frames, found and fixed.** A refresh found late
+  made the next wait sit out a whole refresh with nothing to do (waits of
+  130k and 187k clocks with the ball at rest). A clip frame's decode was in
+  nobody's budget. And the display's starve count never reset, so from half
+  a second into every game each line that did not fit was forced.
+- **Late frames, half refresh, of 768: VGA 4, CGA 5, Hercules 8** (6 to 9,
+  7 and 8 before). VGA's and CGA's are struck steps of 61k to 88k. Hercules
+  is not better: every one is the view's 7 rows (56k to 92k) on top of the
+  frame before's sprite lines. Counts move by a few between runs.
+- **The garbled-line test now bites.** It cradles the ball, changes the
+  objective five times and gives the display less than a line on 240 of 240
+  images (CGA, Hercules). With the whole-line rule taken out on purpose it
+  goes red at the second image.
+- **Every refresh**: the Hercules ball was written after all owed sprite
+  lines and so behind the beam; it now goes first when it can. 1 image
+  wrong by 1 pixel on Hercules; VGA 0 in the last run and 1 and 2 in two
+  earlier ones, in frames already late.
+- **Not done**: the fine-scroll key shows nothing now, every speed being
+  whole rows. Nothing on kern_mega, EGA or a real machine.
+- **The table's ABI number is 5.** Engine part 48,512 bytes of 64KB.
 
 ### 6.3 The ball-at-refresh gate
 

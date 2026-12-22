@@ -42,7 +42,7 @@ Source is `apps/flipper/`; labels are `ff_` (spine), `ffe_` (engine), `ffv_`
 | card | mode | field | refresh | scroll row |
 |---|---|---|---|---|
 | VGA | `FSXM_MODEX`, then mode 13h's 400-line timing written back: unchained 320x200 in 256 colours (the Video Player's way, SPEC.md 98.1.3.1.1) | 320x200 | 70 Hz | 1 line |
-| CGA | `FSXM_CGA320`, mode control 2Eh and colour select 30h: black, light cyan, light red, white | 320x200 | 60 Hz | 2 lines |
+| CGA | `FSXM_CGA320`, mode control 2Eh and colour select 30h: black, light cyan, light red, white; R6 = 96 and R7 = 110 (section 49) | 320x192 of the mode's 200 | 60 Hz | 2 lines |
 | Hercules | `FSXM_HERC`, R6 = 78 and R7 = 83: 312 lines of a 640-pixel field, 40 pixels blank each side | 640x312 | 50 Hz | 4 lines |
 
 - **Choice:** `fsxw_pick` (SPEC.md 53.1.2.1) over those three modes. A
@@ -300,6 +300,8 @@ the whole of a change.
 
 ## 7. Scrolling
 
+*(The CGA shows 96 rows, its slack holds 6 and its view moves 16 lines an image up, 24 down: section 49 replaces the three CGA paragraphs below.)*
+
 - **VGA:** the table is whole in VRAM from address 0, 80 a line. Lines 600 up
   are the engine's: the compose buffer (56 lines) and two save areas (16
   lines each) that hold the table's pixels under the ball, since the table
@@ -378,6 +380,8 @@ Keys are read once a frame through `OSAPI_KEY_MAP`; a setting changes on a
 key's press. (The two Shifts are also sampled in the frame's waits: section 27.)
 
 ### 8.4 The camera
+
+*(Replaced by section 49: the camera is the owner's DEAD ZONE. Nothing below is in the engine.)*
 
 Constants are the table's (`FFC_DESC`), in card lines.
 
@@ -1252,6 +1256,8 @@ three or four strikes. What can wait an image waits:
   the display is also what points at the display the view gains, so there it
   is still called.
 
+*(Section 49: the Hercules's top speed is 7 rows an image now.)*
+
 **The Hercules's chase is 8 rows an image, not 9** (`tools/fftable.py`,
 `speed1`: 32 lines; the hardest flip climbs 30). Nine rows were 72k to 95k
 clocks before one wait, and once section 26's fix made the picture catch up
@@ -1550,6 +1556,8 @@ character drawn is about 330 clocks and one looked at 100 - not measured
 apart.
 
 ## 30. The camera frames a display for a clip (E8)
+
+*(Replaced by section 43, and the camera under it by section 49.)*
 
 **What it did:** the camera followed the ball's place, and a held ball's
 place is where it was caught. In the hole that is the HOLE framing, which
@@ -2165,6 +2173,8 @@ image; the table's 92 (`hi`) is not reached unless a step lands on it, by
 the page either. From there the ball comes out a few lines down the view
 and the ordinary camera moves at once.
 
+*(Section 49: it is ported, and this paragraph and the next are replaced.)*
+
 **The ordinary camera is still the goal-and-framing one** (section 8.4).
 The owner chose the page's DEAD ZONE camera on 2026-12-22
 (`sim/CAMERA.md`); it is not ported - this round had no room to do it well
@@ -2335,6 +2345,8 @@ wormhole's six frames) inside the same claim.
 
 ## 48. A line of the display is written whole (E10)
 
+*(Section 51: the bounded wait below never came back to 0, and the check below starved nothing; both are put right there.)*
+
 **Seen** in the owner's screenshot from 86Box: under the score, `TAE' nOLE
 IS OrEn` where THE HOLE IS OPEN belonged, with SHOOT THE HOLE clean under
 it. Read dot by dot it is two texts: dot rows 10 and 11 of the line are
@@ -2375,3 +2387,333 @@ at every image each group's rows are all waiting or all written. A second
 after the display catches up, every dot of the three lines is what the
 words compose to (the module's own copy of each line, drawn by
 `tools/ffdmd.py`'s fonts) and the glass is the canvas.
+
+## 49. The camera is the owner's DEAD ZONE (E11)
+
+The owner played five cameras in the browser build and chose this one
+("what feels natural", not the least movement). `sim/CAMERA.md` is the
+rule, written from `sim/ffui.js moveCamera` (its mode 1) and `moveCameraTo`;
+`ffe_camera` is that rule ported line for line, and the goal-and-framing
+camera of section 8.4 is out of the engine with every constant only it
+used (the framings, `FAR`, `EDGE2`, `AGAINST`, the look-ahead). It REPLACES
+section 8.4, the CGA's paragraphs of section 7, the Hercules's chase of
+section 24 and the last paragraphs of section 43. The clip's camera
+(`ffe_cliptgt`, section 43) is as it was and still runs first.
+
+**The rule, in card lines** (`FFC_DESC`: `FFP_*`, and `FFPC_*` for the
+speeds at each ball rate; `FF_ABI` is 5). Once an image:
+
+1. a clip's camera first: the view goes to its line by THE MOVE and nothing
+   else runs;
+2. the line is the ball's - or, for a ball held, the line it will next
+   appear on (`ffe_play`: a wormhole's exit; the plunger for a ball lost,
+   or locked);
+3. no ball in play: the nearest line that puts that line in the ZONE
+   (`FFP_ZT` to `FFP_ZB`, the view's middle half), on a whole row and
+   inside top..bottom, by THE MOVE - the card's top speed that way
+   (`FFPC_UP`, `FFPC_DN`), the last step whatever is left, none against the
+   camera's last move inside `FFPC_TURN` images;
+4. a ball in play, in the zone: nothing;
+5. outside it by d: nothing under the first speed; else the largest of the
+   four speeds (`FFPC_S`) not over the ball's own, rounded up - one faster
+   if the ball is faster than that - and then the next slower until it is
+   not past the zone's edge;
+6. within `FFP_NEAR` of the view's top or foot: the fourth speed toward it;
+7. THE CHASE: a ball faster than `FFPC_FASTU` within `FFP_EDGEU` lines of
+   the top (`FASTD`, `EDGED` of the foot): the top speed that way;
+8. a step against the camera's last move inside TURN is dropped - unless 6
+   or 7 made it and the ball goes that way faster than `FFPC_TV`;
+9. kept inside top..bottom; a ball more than `FFP_CUT` lines outside the
+   view was MOVED, and the view is centred on it.
+
+And one thing the rule has not, which is the ring's (section 7): an upward
+step past the slack with the ball within `FFP_TOPG` of the new view's top
+is the slack's (`FFP_SLACK`).
+
+**The ball's speed is the model's own, as the page reads it**: |vy| x the
+image's steps x the card's lines a unit (`FFP_YK`), in 1/256 line an image.
+The old camera used the lines the ball had moved, which lags a bounce by an
+image; the scripted path has no model and still does. "Inside TURN" is
+counted as the page counts it: `[ffe_since]` goes up once a call and is 0
+at a move (the old test was one image longer).
+
+**Each card's numbers** (`tools/fftable.py card_desc`, which says why at
+each). A length is scaled to the card's lines; a speed to its lines AND its
+frames (35, 30, 25 a second), in whole rows:
+
+| | VGA (the rule's own) | CGA | Hercules |
+|---|---|---|---|
+| view, a row | 200 lines, 1 | **192 lines**, 2 | 312 lines, 4 |
+| the zone | 50 to 150 | 48 to 144 | 78 to 234 |
+| the screen's edge (`NEAR`) | 10 | 10 | 16 |
+| the four speeds | 2, 4, 8, 16 | 2, 4, 8, 16 | 4, 8, 16, **28** |
+| top speed up, down | 24, 24 | **16**, 24 | **28, 28** |
+| the chase: a ball faster than | 16 | **12** rising; 16 falling | **24** |
+| ...within this of the edge | 24 | **96** of the top; 24 of the foot | **156** (half the view) |
+| a turn back: faster than (`TV`) | 4 | 4 | 8 |
+| `TURN`, images | 12 | 10 | 9 |
+| the cut | 40 lines out | none | none |
+| at every refresh | 1, 2, 4, 8; 12 | 2, 2, 4, 8; 8 up, 12 down | 4, 4, 8, 16; 16 |
+
+`TURN` is the rule's 12 frames as a time (0.34 s). At every refresh the
+speeds are an image's - half - and `TURN` twice the images.
+
+**The CGA shows 96 rows, 192 lines, centred in the mode's 200** (R6 = 96,
+R7 = 110: what the Hercules's module already does with 78 rows of 87, and
+`FFV_DONE` writes the mode's 100 and 112 back, because the three CGA modes
+share their timings and whoever sets the next may not write them). The
+ring is 8,192 bytes a bank and a row is 80: with 100 rows shown the slack
+held 2 rows, two more went in after the sync, and the view moved 8 lines an
+image. The model's ball is 23 lines an image at its fastest there and 17 to
+19 off a flipper: at 8 lines an image its line was OUT OF THE VIEW on 1,585
+of 32,515 images it was in play (the rule as `tests/flipper/ffcam.py` has
+it, with a top speed of 8; starting the chase early took that to 1,338),
+and at 12 with the chase begun from line 150 on 255. So four rows are
+given up: the slack holds 6, the view gains 8 rows an image
+going up (6 and the 2 after the sync, 4.2k clocks a row) - the rule's 16 -
+and its chase, which cannot be had that way, is 16 begun early: a ball
+rising faster than 12 lines an image in the view's upper half. Going down,
+the rows the slack has no room for are the view's last and the beam is 60k
+clocks from them: 12 rows, the rule's 24. **A decision for the owner**: the
+picture is 4% shorter; the other ways found to keep the ball in view on
+this card were a beam-timed write of rows between the last displayed line
+and the sync (by the row's cost, 10 lines an image at most - not built,
+and under 12 the ball still leaves the view) or blanking the view's foot
+for a refresh while it chases (not built).
+
+**The Hercules's top speed is 7 rows an image, 28 lines.** A row gained is
+8.0k clocks (section 10), more when the picture is first brought up to date
+for a sprite. The rule's 16 is 35 lines here, its chase 52, and the model's
+fastest ball 43: no speed this card can pay for outruns the ball, so the
+chase is the fourth speed begun early - a ball faster than 24 lines an
+image in the half of the view it is heading out of. Eight rows were tried
+first (section 50 has why they went).
+
+**The cut is the VGA's alone.** A ring card would write its whole view (96
+rows, 400k clocks; 78 rows, 620k): there a moved ball is gone after at the
+fourth speed. Nothing in play moves a ball - a held ball's next place is
+where the view already goes - and no run below made a cut.
+
+**The fine scroll (S) has nothing to show now**: every speed is whole rows
+and the clip's lines are rows, so the view always stands on a row. The
+module's R5 code and `ffe1.py`'s pass with it on are as they were.
+
+**Checked.** `tests/flipper/ffcam.py` is the rule as a model, in card lines
+from the same constants. `python3 tests/flipper/ffcam.py` runs it alone on
+the model's autoplay (no emulator): 120,000 images a card over three
+games' seeds - the ball's line out of the view on 0 images on the CGA and
+the Hercules, and on the VGA 3 of 102,879 by 3 lines at most. THAT ONE IS
+THE RULE'S OWN: a ball creeping up at under 4 lines a frame at the view's
+top, inside TURN of a move down - step 8 drops the edge's step, and the
+ball's centre is a few lines over the top until TURN is out. The page's
+check (another robot) did not meet it; it is ported as written and
+reported, not patched. `ffe2.py <card> --camera` replays a played game
+through the guest's frame at half refresh, reads back what the guest's
+camera was given on each image (the test build logs it: `ffe_tlogcam`) and
+gives the model the same:
+
+| 6,144 images a card | VGA | CGA | Hercules |
+|---|---|---|---|
+| the guest's top line is not the rule's | 0 | 0 | 0 |
+| images with a clip's camera | 665 | 1,245 | 425 |
+| a ball in play | 5,391 | 4,014 | 3,929 |
+| ...its line out of the view | 2 (4 lines; the rule's, above) | 0 | 0 |
+| the view moved | 2,350 | 2,243 | 1,772 |
+| turned back inside TURN by step 8's exception | 27 | 16 | 24 |
+| ...against the rule | 0 | 0 | 0 |
+| moves over the card's top speed; cuts | 0; 0 | 0; 0 | 0; 0 |
+
+The clip's camera hands over with no jump and no turn: the 2,335 images
+with a clip's line are in those rows, and THE MOVE and the ball's steps
+share `[ffe_cdir]` and `[ffe_since]`.
+
+**The CGA's clip camera** (section 47 had 17, 21 and 18 images of a clip
+with no display whole in view, of 90, 75 and 90): 6, 9 and 6 now, beside
+the Hercules's 5, 8, 8 and the VGA's 4, 6, 6 (`ffe7.py --only clips`, 29
+checks a card, none failed). Nothing was done for a held ball apart: the
+slack is what limited the step, for any ball.
+
+## 50. The late frames (E11)
+
+Section 47 had 9 and 6 late frames of 768 on the VGA, 7 on the CGA and 8 on
+the Hercules and did not know what the idle ones were. `ffe2.py --frames`
+now lists a frame as late when its PRESENT came more than 2.5 refreshes
+after the one before (what `[ffe_miss]` counts; it listed frames whose
+start-to-start was long, which a long write after the present makes of a
+frame that was on time), with what the frame before did after its own
+present, and how the frame was paced: the clocks from the present to the
+look that decides whether the first rise has passed, and both waits.
+
+**What was found, and cut:**
+
+- **The idle ones were two things.** Three a run were THE TEST'S: the
+  first image after a script's hold was reckoned from a present seconds
+  old (a count that had wrapped). A hold keeps the frame's clock now
+  (`ffe_v_frame`'s `.thold`, the test build only), so every count below is
+  the engine's. The rest were THE ENGINE'S, and a real fault
+  (`ffe_vrmid`): the clock's base is the last present's sample, and a
+  present found late - an interrupt's handler across the retrace's start -
+  puts the next rise that much before a refresh of the base. A frame whose
+  work ended in that stretch was told "not passed" with the card already
+  in the retrace; `ffe_vr` waited that one out as "already begun" and took
+  the next for the first. Measured: waits of 69k and 60k clocks in a VGA
+  frame with 60k of work (the ball at rest on the plunger ends its work
+  there frame after frame), 94k and 93k on the Hercules. Now a retrace
+  already begun at the first wait IS the first rise, when half a refresh
+  has gone since the present (so it is not the present's own on a machine
+  that does a frame inside one).
+- **A clip's frame was in nobody's budget** (`ffe_display`): `FFV_DSHOW`
+  decodes a due frame before it writes, the budget was reckoned before the
+  decode, and the frame ran 6k to 13k over (display 46k on the CGA, 58k on
+  the VGA, with no ball moving). The module is asked for the frame alone
+  first - a budget of nothing writes nothing - and the clock looked at
+  after.
+- **Every group that did not fit went "all the same"** from half a second
+  into a game: `fd_write`'s count of hungry calls never came back to 0
+  (section 51). A line of words is 30k clocks on the VGA.
+- **The Hercules's eight rows.** With the rule's fourth speed at 32 lines
+  every late frame of a run (10 to 12 of 768) had rows of 58k to 92k and
+  the frame before's lines to the glass of 11k to 53k after its present,
+  and nine of twelve were late by under 6k. Built and taken out: a step
+  held to 6 rows in an image a flipper moved in, and the one after - it
+  met 28 of 512 top-speed steps and the count did not move (the lines owed
+  are props' and the display's as often as a flipper's). What is in: 7
+  rows, the chase begun earlier (section 49).
+
+**Measured after the last change** (MartyPC; half refresh, everything on,
+768 frames; the VGA's figures are floors; the same replayed game as
+section 47's):
+
+| | late | what they are |
+|---|---|---|
+| VGA | **4** (3 and 5 in two runs while the cuts went in) | four struck steps: the model's steps 62k to 78k, the compose 27k to 29k, the frame before's write 12k to 20k and its sound 5k to 14k |
+| CGA | **5** (4 and 4 in the two runs before) | four struck steps: 61k to 88k, the compose 26k to 38k, the frame before's write 6k to 42k |
+| Hercules | **8** (5 in the run before section 52's change to the write's order, which moves no row) | the view's 7 rows, 56k to 92k, with the frame before's lines to the glass 24k to 50k |
+
+Over 6,144 frames of the same game (`--camera`): VGA 39 (0.63%), CGA 24
+(0.39%), Hercules 49 (0.80%); before these cuts, with the camera in, 61,
+42 and 75. The count moves by a few from run to run of one build (the
+Hercules's 5 and 8): the harness's keys and stops are not on the guest's
+clock. The engine before this round, run today on the Hercules by the
+same script: 8, one of them the test's. **Not cut**: the
+four struck steps (section 24's list stands) and, on the Hercules, a row's
+8k and three flippers' lines.
+
+The worst frame, part by part (half refresh; clocks, mean / 95th / worst):
+VGA - the model's steps 20.6k / 36.4k / 78.7k, the camera and the poses
+6.2k / 18.4k / 30.1k, the display 9.2k / 36.7k / 79.5k, the compose 14.1k
+/ 22.6k / 30.5k, the ball's write 3.1k / 8.1k / 20.0k, the sound 4.8k /
+13.2k / 16.0k, of 136.2k. Hercules - the steps 23.0k / 38.7k / 83.5k, the
+camera and the poses 7.7k / 19.0k / 29.9k, the rows 18.4k / 64.1k / 88.8k,
+the display 9.3k / 33.2k / 58.4k, the compose 17.2k / 28.1k / 48.7k, the
+ball's write with the sprites' lines 13.1k / 39.4k / 60.7k, the sound 6.5k
+/ 13.6k / 20.3k, of 187.7k. CGA - the steps 22.0k / 36.4k / 88.2k, the
+camera and the poses 7.6k / 19.7k / 34.1k, the rows before the wait 8.4k /
+27.8k / 60.5k and after the sync 0.9k / 8.0k / 10.8k, the display 7.8k /
+27.1k / 50.5k, the compose 12.6k / 24.1k / 38.3k, the ball's write with
+the sprites' lines 8.7k / 27.3k / 46.9k, the sound 4.6k / 12.2k / 16.6k,
+of 159.3k. (A display of 50k to 79k in a frame is one no ball moves in,
+which has the room. The CGA's worst rows before a wait, 60k, are more than
+its six rows' 25k: not looked into - the picture brought up to date for
+sprites, `ffv_fresh`, is in that span.)
+
+## 51. The display's bounded wait, and a test that starves it (E11)
+
+**`fd_write`'s hungry count never came back to 0** (`ffdmd.inc`, with
+`FD_GROUPS`). Its last lines were `sub al, [fd_nd]` / `xor ah, ah` / `jz
+.hungry`: the XOR set the zero flag, so EVERY call counted as one that
+wrote nothing and `[fd_starve]` only rose. Half a second into a game it
+was past `[fd_gfps] / 2` for good, and from then on the first group of
+every call that did not fit went "whatever it costs" - section 48's rule
+held for half a second a game, and a frame with room for a row was given a
+line (30k clocks on the VGA). It is `mov ah, 0` now. This is why section
+47's starved phase "held rows back on 0, 0 and 3 images of 350".
+
+**The check bites now** (`ffe7.py --only words`). The ball is cradled on a
+raised flipper, as in the owner's screenshot: the left flipper is held up
+and the ball put where the MODEL comes to rest on it (the host runs
+`ffsim` for 1,200 steps with the key down; the guest's ball is then within
+two units of it). The objective is changed five times (the lock's, the
+hole's, the ramp's) and the status page made to take its turn, with the
+reserve lowered so that a frame of the cradle has room for a row or two
+and not a line. On EVERY image each group's lines ON THE GLASS - the
+emulator's finished frame, not the module's flags - are the lines of ONE
+of the canvases the module has held. A group being written can be caught
+part way down by the one refresh it is written in; a group that is a
+mixture on two images running, or while rows of it still wait, fails.
+
+| 240 images a card | VGA | CGA | Hercules |
+|---|---|---|---|
+| the display given less than a line | 39 | 240 | 240 |
+| rows waiting | 42 | 167 | 231 |
+| texts shown | 11 | 10 | 10 |
+| a line part written | 0 | 0 | 0 |
+| caught in its own refresh | 10 | 0 | 0 |
+
+(The VGA's cradle leaves a frame more room - its figures are floors.)
+**Broken on purpose, once**: with `%define FD_GROUPS` taken out of
+`ffvdisp.inc` the CGA's run failed - "rows of it waiting and rows written"
+from the second image, a mixture on the glass with rows waiting, 72
+captures - and passed again with it back. Before the fix above the same
+run had rows waiting on 1 image of 240.
+
+## 52. The ball before sprites that begin below it (E11, CGA and Hercules)
+
+**Found** at every refresh (section 47's "ball climbing the plunger's
+lane, up to 440 pixels"): `FFV_BALLW` wrote everything owed to the glass
+before the ball's box, because the box holds their new lines under it
+where they meet. Three flippers' lines are 26k to 48k clocks on the
+Hercules, the beam reaches line 124 of the view 41k after the sync, and a
+ball above the flippers was written behind the beam: the old ball stood a
+refresh under the new view. At half refresh the second refresh puts it
+right and no check sees it; a player does, as the ball a refresh behind
+whenever the flippers move.
+
+**Now** (`ff6845.inc ffv_clear`): when EVERYTHING owed - each sprite's
+box, the display's rows - begins below the ball's boxes, the ball goes
+first, as the beam comes to it. Anything owed that has a line in a box or
+begins above it goes first, as before.
+
+**At every refresh** (the setting for faster machines; `ffe2.py --played`,
+359 images): the Hercules had 2 or 3 wrong images, all the ball's box in
+the lane; after this 0, and in the last run 1 image with 1 pixel of a
+sprite at the view's top (92 retraces missed in that run). The CGA 0. The
+VGA 0 in the last run and 1 or 2 in two earlier runs of this round's
+engine: a sprite's lines in the view's top 8 lines (66 pixels) and the
+ball's box (127) in frames that were late (156 to 166 retraces missed of
+359 - the 8088 does not hold this setting). Those are writes behind the
+beam in late frames, and the VGA's module is not changed.
+
+## 53. Measured with E11 in (2026-12-22)
+
+MartyPC; everything on; the VGA's figures are floors; one run each after
+the last change to what the run reads, unless said.
+
+- **The model's trace** (`ffe2.py`): 60,000 steps a card, every one of the
+  17 values the same on all three.
+- **The camera** (`ffe2.py --camera`): section 49's table.
+- **The played game against the picture** (`ffe2.py --played`, 359 images
+  a rate a card): 0 wrong at half refresh on all three (2, 5 and 23
+  retraces missed with all three flippers worked every 20 images; the
+  engine before this round missed 31 on the Hercules in the same check).
+  Every refresh: section 52.
+- **The scripted path** (`ffe1.py`): 239 images a rate a card and the fine
+  scroll on the ring cards, none wrong; no retrace missed. Launch to the
+  first frame 19.3 s, 12.5 s and 16.2 s, as section 47.
+- **Late frames**: section 50. **Clips**: 29 checks a card, none failed;
+  section 49 has the CGA's images. **Music, the DAC, a new game**
+  (`ffe7.py`): 71, 63 and 61 checks, none failed. **The words**: section
+  51.
+
+| | section 47 | now |
+|---|---|---|
+| the engine part | 48,508 | 48,512 |
+| the VGA's module | 16,310 | the same |
+| the CGA's, the Hercules's | 14,158, 15,492 | 14,290, 15,598 |
+| the spine, the load module | 10,044, 441 | the same |
+| `EVENTHZN.FFT` | 284,497 bytes, 278 clusters | the same |
+| `FLIPPER.O88` | 38,604 bytes, 38 clusters | 38,747, 38 |
+| the 360KB game disk, of 354 clusters | 317 | 317 |
+
+No claim moved. The card's record is 98 bytes (94).
+
