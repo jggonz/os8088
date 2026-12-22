@@ -1930,6 +1930,21 @@ ZONE camera - "We are getting decently close to a playable game!":
   gets no save of its own. Draining on purpose after a few points and being
   served again "almost seems like a way to cheat".
 
+**Display faults the owner reported (2026-12-22), for the next engine
+round:**
+
+- After a clip the display keeps the clip's last frame. The owner offered
+  a clear built into the engine or a clear at the end of every clip; it is
+  to be the engine's, so that a clip cut short is covered too.
+- The display does not return to its right state unless something on it
+  changes: a rule line alone, or a mode's name and "THE HOLE IS OPEN"
+  standing for the whole mode.
+- The upper and lower displays are often out of step. By FLIPPER-SPEC 15
+  only the display in view is written and the other is repainted over
+  several frames when the view reaches it. Both are to be kept current,
+  the hidden one in spare time: in video memory on VGA, in the RAM picture
+  on CGA and Hercules.
+
 **Hercules height** is taken as about 312 of the 348 lines, so circles stay
 round (section 4). The owner was told and may still overturn it; the art
 already assumes it.
