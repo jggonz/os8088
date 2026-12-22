@@ -420,6 +420,7 @@ def mapsyms(path="build/muswire.map", check=True):
     if not check:
         return out
     for want in ("mw_n", "mw_sel", "mw_page", "mw_lib", "mw_iok", "mw_dl",
+                 "mw_infoid", "mw_lseg",
                  "mw_nodrv", "mw_grey", "mw_rects", "mw_ox", "mw_oy",
                  "wr_state", "wr_msg", "mw_stop", "mw_have", "mw_lay",
                  "mw_hy", "mw_rp", "mw_srows", "mw_ssb", "mw_pkind",
@@ -427,6 +428,23 @@ def mapsyms(path="build/muswire.map", check=True):
         if want not in out:
             sys.exit("muswire: %s is not in build/muswire.map" % want)
     return out
+
+
+def info_landed(m, b):
+    """The SELECTED song's MWI1 is in - and [mw_iok] alone does not say so.
+
+    mw_selset writes [mw_sel], repaints two rows and the bar, and only then
+    clears [mw_iok] (mw_infowant). The UI task does both, so no click falls
+    in between; a poll from out here does, and reads the new selection with
+    the LAST song's flag. The next press then found Download... greyed, or
+    `the search's first song` not loaded: this row, red in most runs on
+    2026-12-22. So the flag counts when the id it was asked for
+    ([mw_infoid], mw_infogo) is the selected record's own."""
+    sel = u16(b("mw_sel", 2))
+    if b("mw_iok")[0] != 1 or sel >= u16(b("mw_n", 2)):
+        return False
+    rec = m.readseg(u16(b("mw_lseg", 2)), 16 + 64 * sel, 4)     # MR_ID
+    return rec == b("mw_infoid", 4)
 
 
 def main():
@@ -548,7 +566,7 @@ def main():
             mo.click((r[0] + r[2]) // 2, (r[1] + r[3]) // 2)
 
         def got_info():
-            return b("mw_iok")[0] == 1 and idle()
+            return info_landed(m, b) and idle()
 
         title = thewire.win_title(m, ww)
         say("window %d: %r, layout %d" % (ww, title, b("mw_lay")[0]))
@@ -1003,7 +1021,7 @@ class Ctx(object):
         return self.b("wr_state")[0] in (0, WS_DONE, WS_FAIL)
 
     def got_info(self):
-        return self.b("mw_iok")[0] == 1 and self.idle()
+        return info_landed(self.m, self.b) and self.idle()
 
     def lcdmsg(self):
         p = self.w("wr_msg")
