@@ -1529,23 +1529,23 @@ def main():
         mo.click(ox + 40, oy + 19 + 1 * 16 + 8)     # off HELLO first, so the
         os88qemu.acted(m, lambda: w("wr_sel") == 1       # click back asks again
                        and b("wr_picok")[0] == 1, secs=20,
-                       what="MINES's picture", poll=0.2)
+                       what="MINES's picture")
         if picbuf() != inv(pic2):
             no("MINES's picture, fetched on its own, is not MINES.PIC")
         hold = srv.slow["/wire/pic/HELLO.PIC"] = threading.Event()
         n0 = len(srv.asked)
         mo.click(ox + 40, oy + 19 + 8)
         os88qemu.acted(m, lambda: len(srv.asked) > n0, secs=20,
-                       what="HELLO's picture asked for", poll=0.1)
+                       what="HELLO's picture asked for")
         mo.click(ox + 40, oy + 19 + 1 * 16 + 8)
         os88qemu.acted(m, lambda: w("wr_sel") == 1, secs=4,
-                       what="[wr_sel] = 1", poll=0.1)
+                       what="[wr_sel] = 1")
         os88qemu.ui_done(m, S, cap=1.0)
         if b("wr_picok")[0] == 1:
             no("a picture is claimed for MINES while HELLO's is on its way")
         hold.set()
         os88qemu.acted(m, lambda: b("wr_picok")[0] == 1, secs=20,
-                       what="the owed picture", poll=0.1)
+                       what="the owed picture")
         got = picbuf()
         whose = ("MINES's" if got == inv(pic2) else
                  "HELLO's" if got == inv(pic) else "nobody's")
