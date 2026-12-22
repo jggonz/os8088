@@ -933,7 +933,10 @@ owner saw the fault.
   could be shown. CGA and Hercules are estimates (about 0.8k and 0.9k a
   frame, 36KB of the Hercules's 88KB). The risk is the upper flipper
   beside the ramp's rails, so the smallest version skips cover in a long
-  image. Not built for shipping; the owner decides.
+  image. **The owner (2026-12-22): "Build occlusion, then do an
+  optimization pass on it as well."** It needs the real cover layer from
+  the table track first (the prototype's is a stand-in), then the build on
+  all three cards, then the pass.
 - **The table's ABI number is 6.** Engine part 48,646 bytes; the package
   crossed a cluster (the 360KB disk is 318 of 354).
 
