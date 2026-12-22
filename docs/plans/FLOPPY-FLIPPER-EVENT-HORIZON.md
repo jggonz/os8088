@@ -218,7 +218,69 @@ Decided by the owner on 2026-12-22:
 
 Still open: nothing that blocks the concept art.
 
-## 10. A sketch of the rules script
+## 10. First art
+
+**Computed, not painted.** This session had no image-generation tool, so the
+first art is drawn by a script, `docs/plans/floppy-flipper/ehart.py`, from the
+positions in `ehlayout.py`. It runs in about nine seconds and writes the same
+bytes every time. It is concept art: a look to argue over, at the real
+resolution and under the real palette rules.
+
+The four camera framings on VGA, each a 320x200 screen shown at its true
+shape:
+
+![The four framings, VGA](floppy-flipper/art/eh-views.png)
+
+The palette cycles running in the HOLE framing (the accretion disk, the chase
+lights, the star twinkle). Nothing in this animation redraws a pixel:
+
+![Palette cycles](floppy-flipper/art/eh-cycle.gif)
+
+The same framings reduced for CGA and for Hercules:
+
+![The four framings, CGA](floppy-flipper/art/eh-cga-views.png)
+
+![The four framings, Hercules](floppy-flipper/art/eh-herc-views.png)
+
+Other files in `floppy-flipper/art/`: the whole table (`eh-vga.png`, and
+`eh-vga-true.png` at its true shape), the plate with no sprites
+(`eh-vga-plate.png`), the edge layout (`eh-vga-edge.png`), and the palette
+allocation the script actually used (`PALETTE.md`).
+
+What it shows, as counted by the script:
+
+- **60 of the 64 table colours used**, in 13 material ramps.
+- **All 44 lamps placed** (88 colours) and **six cycles** (56 colours):
+  144 of the 160, as section 7 counted.
+- **Packed size of the plate** (zlib, level 9, as a rough guide to disk):
+  39,770 bytes for VGA, 15,331 for CGA, 22,188 for Hercules. With flat
+  bands in place of dither the VGA plate is 33,513.
+
+What is weak in it, by the artist's own account:
+
+- The deck plating away from the hole is plain, and the top corners and the
+  area under the flippers have little designed art.
+- The wormholes are small and muddy.
+- Lamps are plain discs and arrows.
+- On CGA the drop targets' letters are illegible, and CGA and Hercules lamps
+  are dithered from the colour art rather than drawn as poses.
+- A glass display's 2-pixel dots have no gap, so it reads as blocks, not dots.
+- Nothing yet shows the ball against the bright disk.
+
+Drawing it moved some positions, all now in `ehlayout.py`: the orbit lanes
+are 20 wide (they were exactly the ball's width), the slingshots moved in and
+up to make room for an inlane and an outlane, the ramp's return became a wire
+rail over the left guide, and the glass displays are centred on the playfield
+at x 84-212.
+
+**The ball** has its own study:
+[floppy-flipper/ball/BALL-STUDY.md](floppy-flipper/ball/BALL-STUDY.md).
+Event Horizon's candidate is the survey probe, a steel sphere with a lit band
+and a red lens:
+
+![The probe, ten frames at each speed](floppy-flipper/ball/strip-probe.png)
+
+## 11. A sketch of the rules script
 
 Not a grammar - the contract pins that (story A9). It shows the shape: a
 table's rules are events and actions over named switches, lamps and states,

@@ -354,7 +354,45 @@ stutter.
 - Each table may name its ball skin; a chrome ball with a fixed highlight is
   the cheapest skin and cannot alias at all.
 
-### 7.4 Drawing
+### 7.4 What the host study found
+
+A study on the host
+([floppy-flipper/ball/BALL-STUDY.md](floppy-flipper/ball/BALL-STUDY.md),
+`ffball.py`) rendered three skins and compared the techniques on strips of
+consecutive frames. **It measures nothing on the 8088,** and its verdicts are
+from still frames: nobody has yet watched the animations it writes. Speeds
+are world pixels per displayed frame.
+
+| | reads as rolling | then |
+|---|---|---|
+| probe, a steel sphere with a lit band and a red lens (A, 128 frames) | clearly to 6, still at 8, marginal at 12 | flicker at 16, strobe at 24 |
+| banded planet (A, 128 frames) | the same | the same |
+| Earth-like globe (B live, or C at 256 phases) | clearly to 4, still at 6, a guess at 8 | does not read from 12 |
+
+- **Blur frames should take over at about 13-14 pixels a frame** and hand
+  back at 10-11. That is 455-490 pixels a second at 35 fps.
+- **16 by 13 looks round; 16 by 14 looks like an egg.**
+- **Bytes** (one frame is 208 on VGA, 52 on CGA, 84 on Hercules at 32 by 21):
+  A with 16 blur frames is 34,304 / 8,576 / 13,824. C is 60,928 / 15,232 /
+  24,576. B is about 4KB of map and lookups on any card.
+- **C ticks at slow speed:** it holds each picture for three frames at 1
+  pixel a frame. From 4 pixels a frame up, B and C look alike.
+- **The globe reads as a planet, less surely as Earth,** and its coastlines
+  cannot be followed at speed. It wants one unmistakable mark.
+- **The probe survives the CGA and Hercules reductions well; the banded
+  planet does not** on CGA, where its warm bands collapse together.
+- **Rules for any later skin:** one or two big marks per turn, two different
+  poles, nothing finer than 3 pixels. A pattern that looks the same upside
+  down aliases at half the speed.
+- **The blur box came out 24 by 20,** because the streak's tail can point any
+  way. That is larger than the ball's own box and P4 has to price it.
+- **A pole skin stops changing** when its pole lies along the roll axis. That
+  is geometry, and it has not been looked at.
+
+The study recommends the probe by technique A for Event Horizon, with the
+globe as an optional skin. The owner has not yet seen it.
+
+### 7.5 Drawing
 
 - **VGA:** save-under. Copy the ball's box to spare VRAM with the latches
   before drawing; copy it back to erase. The disc's outline is the same in
@@ -457,6 +495,11 @@ are pixels on every card.
   diffs them to find each lamp's pixels.
 - **VGA:** reduce to 320x600 and quantise to the 64 table colours; assign lamp
   and cycle pixels their own indices.
+- **CGA's palette is chosen per table.** Event Horizon's first art uses black,
+  cyan, red and white (the card's third set), because a red and white disk
+  reads as hot. Whether `FSXM_CGA320` can be put into that set, and what an
+  EGA or VGA shows for it, is unchecked; cyan, magenta and white is the
+  fallback and the same pixels.
 - **CGA:** each of the 64 table colours belongs to a material group. The
   group's hue pair and dither pattern are pinned by hand; the level within the
   group follows luminance. Regulus found that a fully automatic search maps
@@ -867,7 +910,9 @@ Settle here what a prototype would otherwise settle by accident.
   when the owner accepts it.
 - [ ] A2. Concept art for Event Horizon: master painting (prompt kept), a lit
   render, and mock-ups of the three reductions at real resolution, including
-  the ball and the display at each candidate dot height.
+  the ball and the display at each candidate dot height. A first pass exists,
+  computed by scripts rather than painted (`floppy-flipper/ehart.py`,
+  `floppy-flipper/ball/ffball.py`); the brief shows it.
 - [ ] A3. The palette map filled in from A1's counts (section 9.2).
 - [ ] A4. Sizes pinned: table height, ball diameter per card, display
   placement under section 11's rule.

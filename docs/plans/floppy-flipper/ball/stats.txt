@@ -1,0 +1,32 @@
+COMPUTED figures (ffball.py). Bytes are raw pixels in the box; no masks, no
+pre-shifted copies, no index tables. Nothing here is a speed on the 8088.
+
+box bytes a frame:  VGA 16x13 = 208   CGA 52   Hercules 32x21 = 84
+blur box bytes:     VGA 24x20 = 480   CGA 120   Hercules 48x32 = 192
+
+A pole frames      128 frames: VGA  26624  CGA   6656  Hercules  10752
+                   with 4 pre-shifted copies (5 bytes wide): CGA  33280  Hercules  53760
+C texture phases   256 frames: VGA  53248  CGA  13312  Hercules  21504
+                   with 4 pre-shifted copies (5 bytes wide): CGA  66560  Hercules 107520
+B live texture     map 64x64 = 4096 bytes + two 16-entry lookups; no frames
+blur frames         16 frames: VGA   7680  CGA   1920  Hercules   3072
+
+turn of the ball a displayed frame (circumference 50.3 px):
+   1 px/frame =   7.2 deg; a pattern that repeats every half turn sees   7.2 of 180
+   2 px/frame =  14.3 deg; a pattern that repeats every half turn sees  14.3 of 180
+   4 px/frame =  28.6 deg; a pattern that repeats every half turn sees  28.6 of 180
+   6 px/frame =  43.0 deg; a pattern that repeats every half turn sees  43.0 of 180
+   8 px/frame =  57.3 deg; a pattern that repeats every half turn sees  57.3 of 180
+  12 px/frame =  85.9 deg; a pattern that repeats every half turn sees  85.9 of 180
+  16 px/frame = 114.6 deg; a pattern that repeats every half turn sees 114.6 of 180
+  24 px/frame = 171.9 deg; a pattern that repeats every half turn sees 171.9 of 180
+
+probe   A rolling right   : a new frame every 2.25 px on average (shortest 1.0, longest 4.0)
+probe   A rolling down    : a new frame every 2.63 px on average (shortest 1.0, longest 4.0)
+probe   A rolling diagonal: a new frame every 3.01 px on average (shortest 1.0, longest 5.0)
+planet  A rolling right   : a new frame every 2.25 px on average (shortest 1.0, longest 4.0)
+planet  A rolling down    : a new frame every 2.63 px on average (shortest 1.0, longest 4.0)
+planet  A rolling diagonal: a new frame every 3.01 px on average (shortest 1.0, longest 5.0)
+globe   C rolling right   : a new frame every 3.14 px on average (shortest 3.0, longest 4.0)
+globe   C rolling down    : a new frame every 3.14 px on average (shortest 3.0, longest 4.0)
+globe   C rolling diagonal: a new frame every 2.49 px on average (shortest 1.0, longest 4.0)

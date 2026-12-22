@@ -160,3 +160,28 @@ the plan's section 16.2.
 - **Two agents were set on first concept art,** procedurally: one on the
   table, one on the ball. This session has no image-generation tool, so the
   art is computed by scripts kept in the tree.
+
+### First art, and what the ball study says
+
+**Looked at this day:** the table art on all three cards, and strips of the
+ball's frames. **Not watched:** any animation. **Measured on the 8088:**
+nothing.
+
+- **Event Horizon has a first picture.** `ehart.py` computes a 320x600 table
+  in 256 colours under the palette map, with CGA and Hercules reductions. It
+  placed all 44 lamps and six cycles in 144 of the 160 colours, and used 60
+  of the 64 table colours. Packed, the plate is about 40KB for VGA, 15KB for
+  CGA and 22KB for Hercules.
+- **Drawing the table found what the diagram had hidden:** orbit lanes
+  exactly as wide as the ball, 32 pixels asked to hold both an outlane and an
+  inlane, and a ramp running over the drop targets. The positions moved.
+- **The ball study compared three skins and three techniques.** A steel probe
+  with a lit band and a red lens, drawn from 128 pole frames, reads as rolling
+  to about 8 pixels a frame and is marginal at 12. An Earth-like globe reads
+  to about 6. Blur frames should take over at about 13-14.
+- **A lesson for any skin:** one or two big marks per turn, two different
+  poles, nothing finer than 3 pixels. A pattern that looks the same upside
+  down aliases at half the speed.
+- **The round ball is 16 by 13.** At 14 lines it looks like an egg.
+- **The agents could not watch their own animations.** Every verdict on
+  motion is from still frames, and is the owner's to confirm or overturn.

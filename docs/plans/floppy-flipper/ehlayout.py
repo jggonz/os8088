@@ -33,54 +33,67 @@ def mirror(tri):
     return [(W - 20 - x, y) for x, y in tri]     # about the playfield's centre, x = 150
 
 
+# Revised by the concept-art pass (ehart.py), where the first draft could not
+# be drawn round a 16-pixel ball. In both variants: the orbit lanes are 20 wide
+# (were 16, the ball's own width); the HORIZON bank, the upper stand-ups and
+# the ramp moved inward to clear them and each other; the slingshots moved in
+# and up so an outlane AND an inlane fit beside each and a ball passes between
+# a slingshot and its flipper; the ramp's return is a wire rail over the left
+# orbit's guide and ends in the left inlane (`ramp_wire` is where it starts).
+# glass: the panels are centred on the playfield (x 84-212), not the screen;
+# bumper 3 is 4 lines higher, clear of the ramp's crossing. edge: the arch
+# starts 6 lines under the backboard display and everything above the hole
+# moved down to suit; the plunger lane's top is at 126.
 GLASS = dict(
     name="glass",
     playfield=(8, 4, 292, 578),                  # the floor between the walls
     apron=(8, 578, 292, 600),
     plunger=(298, 60, 316, 596),
-    displays={"G1 scanner": (96, 150, 224, 214), "G2 helm": (96, 448, 224, 512)},
+    displays={"G1 scanner": (84, 150, 212, 214), "G2 helm": (84, 448, 212, 512)},
     dot=2,                                       # a dot's width in pixels
     framings=[("TOP", 0), ("HOLE", 150), ("LOWER", 290), ("BASE", 400)],
     top_lanes=[(112, 39), (150, 39), (188, 39)],             # centres; 18 x 22
-    bumpers=[(112, 84), (178, 78), (146, 112)], bumper_r=13,
+    bumpers=[(112, 84), (178, 78), (146, 108)], bumper_r=13,
     hole=(150, 300), hole_r=9, disk_r=40, well_r=62,
     moon_orbit_r=70, moon_arc=(200, 340), moon_r=8,
-    drops=[(34, 262 + 11 * i) for i in range(7)], drop_word="HORIZON",
-    standups=[(246, 268), (250, 292), (70, 404), (90, 394)],
-    ramp=[(236, 410), (266, 350), (266, 240), (250, 170), (214, 132), (86, 132),
-          (50, 170), (34, 250), (26, 360), (24, 440), (24, 476)],
-    wormholes={"A": (38, 128), "B": (252, 438)}, wormhole_r=9,
-    orbits=[(8, 130, 24, 410), (276, 130, 292, 410)],
-    spinners=[(16, 410), (284, 410)],
+    drops=[(39, 262 + 11 * i) for i in range(7)], drop_word="HORIZON",
+    standups=[(238, 266), (238, 290), (70, 404), (90, 394)],
+    ramp=[(232, 410), (258, 352), (258, 240), (244, 172), (214, 134), (86, 134),
+          (52, 170), (30, 250), (30, 430), (40, 464)],
+    ramp_wire=5,                                 # ramp[5:] is the wire rail
+    wormholes={"A": (46, 122), "B": (252, 438)}, wormhole_r=9,
+    orbits=[(8, 130, 28, 410), (272, 130, 292, 410)],
+    spinners=[(18, 410), (282, 410)],
     slow_zone=(60, 372, 240, 440),
-    slings=[[(40, 478), (40, 526), (86, 538)], mirror([(40, 478), (40, 526), (86, 538)])],
+    slings=[[(50, 470), (50, 514), (84, 526)], mirror([(50, 470), (50, 514), (84, 526)])],
     flippers=[((100, 548), (137, 566)), ((200, 548), (163, 566))],
-    kickback=(16, 528),
+    kickback=(17, 548),
 )
 
 EDGE = dict(
     name="edge",
     playfield=(8, 64, 292, 536),
     apron=(8, 536, 292, 600),
-    plunger=(298, 100, 316, 596),
+    plunger=(298, 126, 316, 596),
     displays={"D1 scanner (backboard)": (32, 0, 288, 64), "D2 helm (apron)": (32, 536, 288, 600)},
     dot=4,
     framings=[("TOP", 0), ("HOLE", 200), ("BASE", 400)],
-    top_lanes=[(112, 104), (150, 104), (188, 104)],
-    bumpers=[(112, 150), (178, 142), (146, 182)], bumper_r=13,
-    hole=(150, 290), hole_r=9, disk_r=40, well_r=62,
+    top_lanes=[(112, 108), (150, 108), (188, 108)],
+    bumpers=[(112, 152), (178, 146), (146, 178)], bumper_r=13,
+    hole=(150, 296), hole_r=9, disk_r=40, well_r=62,
     moon_orbit_r=70, moon_arc=(200, 340), moon_r=8,
-    drops=[(34, 250 + 11 * i) for i in range(7)], drop_word="HORIZON",
-    standups=[(264, 262), (268, 288), (70, 410), (90, 400)],
-    ramp=[(232, 392), (262, 330), (256, 240), (204, 206), (112, 206),
-          (60, 246), (36, 330), (24, 420), (24, 452)],
-    wormholes={"A": (38, 196), "B": (250, 430)}, wormhole_r=9,
-    orbits=[(8, 150, 24, 400), (276, 150, 292, 400)],
-    spinners=[(16, 400), (284, 400)],
-    slow_zone=(60, 350, 240, 430),
-    slings=[[(40, 452), (40, 500), (86, 512)], mirror([(40, 452), (40, 500), (86, 512)])],
-    flippers=[((100, 514), (135, 534)), ((200, 514), (165, 534))],
-    kickback=(16, 500),
+    drops=[(39, 256 + 11 * i) for i in range(7)], drop_word="HORIZON",
+    standups=[(238, 262), (238, 286), (70, 406), (90, 396)],
+    ramp=[(232, 392), (258, 334), (258, 246), (204, 206), (112, 206),
+          (58, 216), (30, 246), (30, 406), (40, 428)],
+    ramp_wire=4,
+    wormholes={"A": (46, 176), "B": (254, 410)}, wormhole_r=9,
+    orbits=[(8, 150, 28, 396), (272, 150, 292, 396)],
+    spinners=[(18, 396), (282, 396)],
+    slow_zone=(60, 360, 240, 436),
+    slings=[[(50, 432), (50, 476), (84, 488)], mirror([(50, 432), (50, 476), (84, 488)])],
+    flippers=[((100, 510), (135, 528)), ((200, 510), (165, 528))],
+    kickback=(17, 510),
 )
 
 LAYOUTS = {"glass": GLASS, "edge": EDGE}

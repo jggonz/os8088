@@ -1,0 +1,3 @@
+# The roll animations are 7MB and ffball.py rewrites them in ten seconds,
+# byte for byte. They are regenerated, not tracked.
+roll-*.gif
