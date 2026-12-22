@@ -111,6 +111,21 @@
 
   var G = Game.prototype;
 
+  /* THE STEP RATE, a trial (key H): the same table at 70 steps a second - two a
+   * game frame - with ffsim's constants built for that rate (DATA.K70). The
+   * default, and what the engine is ported from, is 140. */
+  G.setRate = function (rate) {
+    var K = rate === 140 ? this.DATA.K : this.DATA["K" + rate];
+    if (!K) return;
+    RATE = rate;
+    STEPS = rate / FPS;
+    BLINK_STEPS = Math.round(rate / 6);
+    MESSAGE_STEPS = 3 * rate;
+    this.rate = rate;
+    this.sim = new FF.Sim(this.table, K, this.DATA.TAB);
+    this.restart();
+  };
+
   G.restart = function () {
     this.sim.reset();
     this.cam = this.framings[this.framings.length - 1];
@@ -739,6 +754,7 @@
       else if (c === "KeyI") debug = !debug;
       else if (c === "KeyB") everyRefresh = !everyRefresh;
       else if (c === "KeyK") game.camMode = (game.camMode + 1) % CAM_MODES.length;
+      else if (c === "KeyH") { game.setRate(game.rate === 70 ? 140 : 70); owed = 0; }
     }
     function key(e, down) {
       var c = codeOf(e), bit = KEYMAP[c];
@@ -755,7 +771,7 @@
       }
       // EVERY key the page handles is taken from the browser, down and up: a browser with
       // find-as-you-type otherwise starts a search on B, C, L, P, R or I
-      if (/^Key[PRCLIBK]$/.test(c)) e.preventDefault(); else return;
+      if (/^Key[PRCLIBKH]$/.test(c)) e.preventDefault(); else return;
       if (!down || e.repeat) return;
       toggle(c);
     }
@@ -820,6 +836,8 @@
       el("log").textContent = game.log.join("\n");
       el("draw").textContent = "draw: " + (everyRefresh ? "every refresh" : "every other refresh") +
         " (" + drawRate.toFixed(0) + " a second here; the game: 35, or the ball at 70) - B changes it" +
+        "\nphysics: " + (game.rate || 140) + " steps a second" + (game.rate === 70 ? " (A TRIAL: two a frame)" : "") +
+        " - H changes it" +
         "\ncamera: " + CAM_MODES[game.camMode] + " (" + (game.camMode + 1) + " of " + CAM_MODES.length + ") - K changes it";
       el("dbg").textContent = !debug ? "" :
         "ball " + game.speed.toFixed(1) + " px a game frame   " + rate.toFixed(0) + " steps/s\n" +

@@ -148,8 +148,10 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 | eh-vga-true.png | 75875 |
 | eh-views.png | 91576 |
 | eh-cga.png | 22074 |
+| eh-cga-plate.png | 21629 |
 | eh-cga-views.png | 34492 |
 | eh-herc.png | 30518 |
+| eh-herc-plate.png | 30152 |
 | eh-herc-views.png | 55493 |
 | eh-cycle.gif | 1104373 |
 | eh-cycle-base.gif | 684532 |

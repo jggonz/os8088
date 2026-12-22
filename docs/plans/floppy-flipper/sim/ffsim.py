@@ -147,6 +147,14 @@ def build_constants(rate=140):
     def tim(x):
         return max(1, int(round(x / v)))
 
+    # per-step FRACTIONS (a shift, or n/128) do not scale like speeds: at half the rate a step must
+    # take twice the fraction. These give exactly the 140 Hz values at 140.
+    def frac_sh(sh):                                     # v -= v >> sh
+        return max(1, sh - int(round(math.log(v, 2))))
+
+    def frac_n(n):                                       # v -= v * n / 128
+        return max(1, int(round(n * v)))
+
     K = dict(
         RATE=rate,
         G=acc(4),                  # gravity down the table, 8.8 a step^2 (4/256: 306 units/s^2)
@@ -158,7 +166,7 @@ def build_constants(rate=140):
                                    # part-way and rolls back out. The table's gravity is sized for the
                                    # scroll, not for a 380-line climb; this is what the climb costs.
         RAMP_AX=acc(2),            # the ramp's own slope, along -x, on its crossing
-        DRAG_SH=11,                # v -= v / 2048 a step (toward zero)
+        DRAG_SH=frac_sh(11),              # v -= v / 2048 a step (toward zero)
         VMAX=spd(1568),            # 6.1 units a step
         SUB_V=1930,                # above 7.5 a step moves in two halves (never at 140 Hz)
         E_WALL=115,                # restitution x 256: 0.45
@@ -167,7 +175,7 @@ def build_constants(rate=140):
         E_FLIP=90,                 # 0.35 off a flipper
         SKIN=24,                   # a ball within 0.09 of a flipper's face is on it
         FLIP_REST=spd(128),        # a ball landing on a still flipper at under 0.5 a step does not bounce
-        FRIC_N=2,                  # a flipper's rubber takes 2/128 of the sliding speed a step in
+        FRIC_N=frac_n(2),               # a flipper's rubber takes 2/128 of the sliding speed a step in
                                    # contact. It was 5, and it was a BRAKE: a ball crept down a flipper
                                    # in a second. At 2 it comes down a resting flipper in 0.58 s and a
                                    # held one in 0.72 s; a ball sliding with no grip at all takes 0.50
@@ -195,7 +203,7 @@ def build_constants(rate=140):
         # tip's hard shot are untouched. A stroke that starts with the ball outside the box (a
         # flipper already moving when the ball arrives) is capped by where it was then all the same.
         # CAP0 = 0 switches the whole thing off.
-        CAP0=spd(230), CAP_U1=8 * 256, CAP_K1=58, CAP_K2=141,
+        CAP0=spd(230), CAP_U1=8 * 256, CAP_K1=spd(58), CAP_K2=spd(141),
         WCAP_K=17, WCAP_MIN=spd(4),
         W_SOFT=spd(0), ACC_UP2=acc(5),   # a SOFT START, off: below the rate W_SOFT a held flipper gains
                                    # ACC_UP a step, above it ACC_UP2. (2, 14, 6) puts the tap pass at
@@ -213,7 +221,7 @@ def build_constants(rate=140):
         # the scoop at an orbit lane's foot: a falling ball is slowed to this
         FOOT_V=spd(256),
         # spinners
-        SPIN_UNIT=13312, SPIN_DECAY=6,
+        SPIN_UNIT=13312, SPIN_DECAY=frac_sh(6),
         # the plunger
         PL_MAX=tim(140), PL_V0=spd(940), PL_K=max(1, int(round(4 * v))), PL_REST=4 * 256,
         KB_VY=spd(1390), KB_VX=spd(33),

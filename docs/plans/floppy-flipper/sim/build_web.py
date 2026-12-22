@@ -259,7 +259,7 @@ def build():
     data = dict(
         table=tjson,
         blobs={k: blob(raw[o:o + n]) for k, (o, n) in tjson["blobs"].items()},
-        K=K, TAB=ffsim.tables(),
+        K=K, K70=ffsim.build_constants(70), TAB=ffsim.tables(),
         plate=blob(plate), pal=[[int(v) for v in c] for c in P["pal"]],
         over=blob(over), lamps=lamps, cycles=cycles,
         flippers=flips, moon=moon, ball=ball_data(),
@@ -321,6 +321,7 @@ PAGE = r"""<!DOCTYPE html>
       <button data-t="KeyL">free look</button>
       <button data-t="KeyI">debug line</button>
       <button data-t="KeyK">camera: next</button>
+      <button data-t="KeyH">physics 140 / 70 steps a second</button>
     </div>
   </div>
   <div id="side">

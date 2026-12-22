@@ -48,6 +48,8 @@ THE PALETTE (the plan, 9.2)
 FILES (under art/, glass layout unless named)
   eh-vga.png        320x600 indexed, lamps in an attract state, cycles at phase 0,
                     flippers and moon drawn in (they are sprites in the game)
+  eh-cga-plate.png, eh-herc-plate.png   the two reductions of that plate (no sprites, blank
+                    displays): what an engine scrolls under its own flipper, moon and ball sprites
   eh-vga-plate.png  the same without sprites and with blank displays: the plate
   eh-vga-true.png   eh-vga.png as a 4:3 tube shows it (x3 by x3.6)
   eh-views.png      the camera framings side by side at true aspect
@@ -2138,6 +2140,7 @@ def main():
     c_idx = cga(cv, pal, idx)
     c_plate = cga(cv, pal, plate)
     sizes["eh-cga.png"] = save_p(os.path.join(art, "eh-cga.png"), c_idx, cpal[:4], bits=2)
+    sizes["eh-cga-plate.png"] = save_p(os.path.join(art, "eh-cga-plate.png"), c_plate, cpal[:4], bits=2)
     sizes["eh-cga-views.png"] = save_p(os.path.join(art, "eh-cga-views.png"),
                                        sheet(c_idx, L["framings"], 2, 2.4, 3, 0), cpal[:4], bits=2)
     # Hercules
@@ -2146,6 +2149,7 @@ def main():
     hb_plate = hercules(cv, rgb_p, plate).astype(np.uint8)
     hpal = np.array([(0, 0, 0), (255, 255, 255)], np.uint8)
     sizes["eh-herc.png"] = save_p(os.path.join(art, "eh-herc.png"), hb, hpal, bits=1)
+    sizes["eh-herc-plate.png"] = save_p(os.path.join(art, "eh-herc-plate.png"), hb_plate, hpal, bits=1)
     hfr = [(n, int(round(y0 * HERC_LINES / H))) for n, y0 in L["framings"]]
     sizes["eh-herc-views.png"] = save_p(os.path.join(art, "eh-herc-views.png"),
                                         sheet(hb, hfr, 2, 3, 1, 0, view=348, cols=2), hpal, bits=1)

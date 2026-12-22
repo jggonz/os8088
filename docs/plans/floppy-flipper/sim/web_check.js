@@ -168,4 +168,21 @@ for (cm = 0; cm < UI.CAM_MODES.length; cm++) {
   if (cr.rev) badCam = 1;
 }
 if (badCam) { console.log("FAIL: a camera reverses inside 12 frames"); process.exit(1); }
+// the 70 steps a second trial (key H): it must run, and come back
+(function () {
+  var g = new UI.Game(DATA), f, hold = 0, s, keys, off = 0;
+  g.setRate(70);
+  for (f = 0; f < 6000; f++) {
+    s = g.sim; keys = 0;
+    if (s.reg === s.R.PLUNGER && s.gate && s.state === FF.ST_PLAY) { hold += 1; if (hold > 10 && hold < 40) keys |= 4; } else hold = 0;
+    if (s.state === FF.ST_PLAY && lineOf(s.y) > 520 && lineOf(s.y) < 566 && s.vy > 0) keys |= (s.x >> 8) < 150 ? 1 : 2;
+    g.advance(keys);
+    if (s.state === FF.ST_PLAY && (lineOf(s.y) < g.cam || lineOf(s.y) >= g.cam + 200)) off += 1;
+  }
+  console.log("70 steps a second: 6000 frames, " + g.sim.t + " steps, score " + g.sim.score + ", ball off the view on " + off + " frames");
+  if (g.sim.t !== 12000) { console.log("FAIL: the 70 Hz trial did not take two steps a frame"); process.exit(1); }
+  g.setRate(140);
+  g.advance(0);
+  if (g.sim.t !== 4) { console.log("FAIL: back at 140 the game does not take four steps a frame"); process.exit(1); }
+}());
 if (offscreen || reversals) process.exit(1);

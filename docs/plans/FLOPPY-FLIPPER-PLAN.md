@@ -443,6 +443,26 @@ A frame with physics in it, over 768 replayed frames (VGA is a floor):
   files, and the build fails if the two disagree. That guard fired three
   times while the table was being retuned.
 
+**The half-rate study** (`floppy-flipper/sim/rate_study.py`, `STEP-COST.md`):
+the model takes its step rate as a parameter and was run at 140, 105 and 70
+steps a second.
+
+- **70 steps a second runs clean** - nothing stuck, tunnelled or escaped in
+  54 minutes of scripted play - and needed no new swept test, because the
+  model already moves in two halves above 7.5 units a step.
+- **It is not the same table without a tuning pass of its own.** Windows
+  come in 14 ms units; the orbits' are two steps wide; the soft zone near the
+  flipper's hub is coarser (8 units out is a 293-line shot whatever the tap);
+  the roll down a flipper is a fifth slower; scripted games were about 40%
+  shorter.
+- **105 is the worse trade:** three steps do not divide a frame of two
+  refreshes, and the orbits' windows fall to one step.
+- **Result-preserving savings on the step,** ranked, come to an estimated
+  5.8k of the 13.5k: a row test before the flipper tests, the pinch test
+  only when something displaced the ball, an early exit from the region
+  chain, idle flippers skipped, rules skipped when nothing happened.
+- The page has a key (H) to compare 140 and 70; the default stays 140.
+
 **The owner's direction after playing the model (2026-12-22):** tune the table
 a little slower, and try the ball at every refresh - but keep half rate as an
 option the engine can always fall back to, because none of the wheel's

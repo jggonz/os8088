@@ -3,6 +3,28 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - fifth pass (step-rate study, plates) - NOTHING AT 140 Hz CHANGED
+
+`build_constants(140)` returns exactly the same dictionary as before and the
+60,000-step trace is byte-identical. No constant, state word, event, material
+or region was added, removed or renamed.
+
+- `ffsim.build_constants(rate)`: four values that were plain numbers are now
+  functions of the rate - `DRAG_SH` (11 at 140 and 105, 10 at 70), `FRIC_N`
+  (2 / 3 / 4), `SPIN_DECAY` (6 / 6 / 5), `CAP_K1`, `CAP_K2` (58, 141 at 140;
+  scaled like a speed). An engine built for 140 sees no difference.
+- New art files: `art/eh-cga-plate.png` (320 x 600, 2 bits) and
+  `art/eh-herc-plate.png` (640 x 936, 1 bit): each card's plate WITHOUT
+  sprites and with blank displays, the reductions of `eh-vga-plate.png`.
+  `eh-cga.png`, `eh-herc.png` and the views are byte-for-byte what they were.
+- New: `sim/rate_study.py` (measures the table at any rate) and
+  `sim/STEP-COST.md` (the study: 70 and 105 Hz, and a ranked list of what a
+  step need not do).
+- Page only: `DATA.K70`, `Game.setRate(140 | 70)`, key H and a button.
+
+**The rule from here on**: every constant, state word, event, material or
+region added, removed or renamed gets its line in this file in the same edit.
+
 ## 2026-12-22 - fourth pass (flipper range, lane assist, cameras, art)
 
 **No format changed**: `eh.table.json` / `eh.table.bin` keep their layout and
