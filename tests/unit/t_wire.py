@@ -457,6 +457,20 @@ def refusals(tmp):
     refuse("a title over 23 characters",
            lambda m: m["entries"][0].__setitem__("title", "x" * 24),
            "24 bytes with no NUL inside them is a title the reader runs past")
+    def twins(new):
+        def go(m):
+            for e, t in zip(m["entries"], ("Volt Rally for CGA",
+                                           "Volt Rally for VGA")):
+                e["title"] = t
+                e["flags"] = {"new": new}
+        return go
+    refuse("two titles the list cuts to the same row", twins(False),
+           "a row shows 13 cells of a title (SPEC.md 92.6), so both read "
+           "'Volt Rally fo'")
+    refuse("two NEW titles the list cuts to the same row",
+           lambda m: (twins(True)(m), m["entries"][0].__setitem__(
+               "title", "Volt Rallye")),
+           "the NEW tag leaves 9 cells, so both read 'Volt Rall'")
     refuse("a stem with a dot in it",
            lambda m: m["entries"][0].__setitem__("stem", "HEL.LO"),
            "the stem composes /wire/pkg/<STEM>.O88 and <STEM>.PIC")

@@ -187114,6 +187114,14 @@ mid-picture writes the rest of that chunk into a buffer the UI task has
 already freed — the check at the top of the pass is true when the pass starts
 and stale 512 stores later.
 
+**A picture belongs to the selection that asked for it.** Moving down the list
+faster than the pictures arrive leaves one on its way for a program that is no
+longer selected. It is let finish rather than abandoned, so a held arrow key
+does not open and drop a connection per row, and `wr_picok` = 2 records that
+the selection has moved: the handler then never shows it, and fetches the
+picture of whatever is selected by then. Up to v1.0.20261220 the late picture
+was drawn beside the new selection, whose own was never asked for.
+
 #### 92.5.1 The catalog and the transfer claim MOVE (NO-PINNING)
 
 **Both of the package's claims are declared movable** (§66.2), with one proc,
@@ -187198,6 +187206,12 @@ can read it.
 What it costs is three cells off a list row, 13 rather than 16, and that is
 the right side to lose them on: a list row is an *index* and the detail pane
 is where the title is shown in full.
+
+**So a title has to be told apart by what its row shows**: 13 cells, and 9
+while the record is marked `NEW` (the tag and the space before it take four).
+`tools/os88wire.py` refuses a catalog in which two rows would read the same,
+when it packs one and when it verifies one. v1.0.20261220's four editions of
+Volt Rally were four rows of `Volt Rall NEW`.
 
 `y2 = 18 + PH - 1` and `PH = ch - 29`, so the visible row count is
 `(PH - 2) / 16`: **12 rows on VGA and Hercules, 6 on CGA**, which is the
@@ -278303,6 +278317,13 @@ height in desktop modes. Mode 13h always uses 200 lines.
   stage the desktop pixels and palette before the first window repaint.
   All three detail levels sample 160 consecutive sky columns across the
   viewport, wrapping at 256. High detail clips each pixel independently.
+- **The opening view.** A mission starts high enough to see over the ridge
+  between the pad and the first radar, which is above what hover assist
+  would hold (40 above the ground at the starting collective). The hover
+  keeps that height until the pilot changes the collective or turns the
+  assist off, and gives it up slowly once the helicopter flies off. That
+  height is also in sight of the missiles, so no enemy fires until the pilot
+  first flies or shoots. Turning on the spot does neither.
 - **Controls.** Keyboard (WASD/Arrows, Q/E collective, Z/X strafe, H hover,
   Space/Ctrl Vulcan, Enter/Tab Hydra rockets, M/LShift Hellfire, R radar zoom,
   1–4 mission briefing, F1 detail tier, F2 cockpit toggle, F3 telemetry, F4 music, F8
