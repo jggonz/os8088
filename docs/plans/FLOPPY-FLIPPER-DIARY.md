@@ -342,3 +342,10 @@ to cut the CGA's view if anything else would do. Something else does: entering
 rows beyond the ring's slack are written after vertical sync begins, over rows
 the finished frame no longer needs. Measured at 8 lines a frame, with 120
 consecutive frames each checked against the picture and none wrong.
+
+- **The owner's rule on difficulty:** no shot may need frame-perfect timing;
+  the game should feel fun, not punishing. They valued the watch on
+  difficulty, which they called one of the hardest things to tune, and
+  described how they made the ramp repeatedly: cradle, let the flipper down,
+  flip as the ball reaches its end, catch the return and do it again. The
+  model's windows are now measured that way.

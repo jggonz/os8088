@@ -530,8 +530,20 @@ been played by a script and by nobody else yet, so its feel is unjudged.
   escaped; a ball cradles on each flipper; every shot in the brief was
   reached; the upper flipper hits six of the seven HORIZON targets from a
   cradle.
-- **Shots are hard:** from a cradle the ramp and each orbit have a window one
-  or two steps (7-14 ms) wide.
+- **A first report that shots were hard was wrong.** A script that flipped a
+  fixed delay after a release put the ramp's and orbits' windows at 7-14 ms.
+  The owner, playing the same way - cradle, let the flipper down, flip as the
+  ball reaches its end - made the ramp five times running, so the window is
+  wider than the script said. The retune measures windows the way a person
+  plays.
+- **The rule for shots (the owner's):** no shot may need frame-perfect
+  timing. The game should feel fun, not punishing. The working target is a
+  window of at least about 60 ms - several frames - for the ramp, both orbits
+  and HORIZON from the upper flipper, measured from the cradle. The hole may
+  stay partly luck, which the owner found true to a real table. A shot that
+  falls short is widened by geometry, not by slowing the ball. A ball that
+  returns from the ramp to a cradle, so the shot can be repeated, is to be
+  kept.
 - **A hard flip leaves at 6.4-7.2 units a step: 26-29 pixels a displayed
   frame at half refresh.** That is above the ball's own diameter and well
   into the blur regime (section 7.4), on every hard shot rather than rarely.
