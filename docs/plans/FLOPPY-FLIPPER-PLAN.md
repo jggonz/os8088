@@ -39,7 +39,8 @@ means copying from that branch, and every Bonanza reference below is to it.
 | EGA | gets an arm of its own, checked on 86Box |
 | camera | targets an area from where the ball is and where it is going; follows the ball only when it is moving fast enough. It never tracks the ball one-to-one |
 | ball | a recognisable pattern (a globe of Earth is the example), not repeating dots. Prototype the candidates and price them before choosing |
-| LED display | 64x32 dots, two per table, part of the table so it scrolls with it; a very small number of video clips per table. The two are never on screen together - the game cannot afford to draw both - and each is set into the table's art. WHERE is not chosen: a glass panel in the floor that the ball rolls over, and a band at the table's edge, are both prototyped, and the choice follows the measured cost |
+| LED display | 64x32 dots, two per table, part of the table so it scrolls with it; a very small number of video clips per table. The two are never on screen together - the game cannot afford to draw both - and each is set into the table's art. WHERE: the owner prefers a glass panel in the floor that the ball rolls over - it feels part of the table and leaves more playfield - over a band at the table's edge. Glass is the working design; both are still prototyped, and the edge band is the fallback if a glass display measures too dear. A display may sit anywhere on the floor with its left edge on a multiple of 8 pixels, and may be less than 32 dots tall |
+| the ball | Event Horizon's is the probe (section 7.4). Blur frames vary from frame to frame, so the blur looks alive |
 | locks | a table's goal may be to lock three balls and then release them one at a time; there is still one live ball |
 | art | decently complex: a table is scrolled, so what its pixels are does not change a frame's cost |
 | browser build | a browser-playable build, kept working through development, and a candidate for the website later |
@@ -389,8 +390,32 @@ are world pixels per displayed frame.
 - **A pole skin stops changing** when its pole lies along the roll axis. That
   is geometry, and it has not been looked at.
 
-The study recommends the probe by technique A for Event Horizon, with the
-globe as an optional skin. The owner has not yet seen it.
+**The owner watched the animations (2026-12-22):** both balls work; the probe
+fits Event Horizon better and is its ball; 12 pixels a frame still reads for
+the probe; the blur regime is a speed the game will rarely reach; and
+identical blur frames do not look like an animation, so they must vary.
+
+So the blur set becomes a few variants per direction, cycled or picked so
+that none repeats twice running, with nothing in them that could read as a
+direction of roll. Because blur is rare, eight directions are enough, and the
+threshold moves up to about 15-16.
+
+The study's second pass built that:
+
+- **24 blur frames:** 8 directions by 3 variants, shuffled so none repeats
+  twice running. Streak ends and the glint change line by line and no two
+  lines move together, so there is no phase to alias.
+- **The box is 20 by 16** (it was 24 by 20), drawn offset toward the tail by
+  a few pixels that depend on direction. 320 bytes a frame on VGA; the 24 are
+  7,680 / 1,920 / 3,120 bytes on VGA, CGA and Hercules.
+- **Blur on at 16 pixels a frame, off below 13.**
+- **The probe reads over the real table art,** the bright disk and a lit
+  display included (looked at on stills). Its weak ground is steel rails,
+  which share its shell's colour.
+- **A pole skin slides when its pole lies on the roll axis:** twelve frames
+  the same. 15 degrees off is a wobble, 30 degrees off reads as rolling. So
+  the game starts each ball with the pole off every axis and tips it on a
+  bounce. That remedy is reasoned, not yet simulated.
 
 ### 7.5 Drawing
 
@@ -578,8 +603,19 @@ Multiball is not planned. Locked and reserve balls are static sprites.
     passes under two plane masks; on CGA and Hercules two dots share a byte,
     so a row is 32. No gap fits, so it looks like a small panel rather than a
     dot matrix.
-  - Dot height (2 or 3 lines, and whether a dark line separates rows) is
+  - Dot height (1 or 2 lines, and whether a dark line separates rows) is
     chosen from mock-ups in the concept phase.
+- **A display may be shorter than 32 dots.** The owner's point: a glass
+  display takes floor, and less height leaves more for mechanics and art.
+  The candidates are fewer rows (64x24 is 48 lines, 64x16 is 32) or dots one
+  line tall (64x32 in 32 lines, with wide dots and half the writes). The art
+  mocks each up; the choice is the owner's.
+- **A display may sit anywhere on the floor, on an 8-pixel boundary.** Eight,
+  not four, because of the EGA arm: a planar byte there is 8 pixels, while
+  VGA's address, CGA's byte and Hercules's byte are each 4 world pixels. On
+  that boundary a row of dots is whole bytes on every card, so an offset
+  costs nothing. It need not be centred, which frees a table's centre lane or
+  lets a display sit beside a toy rather than under it.
 - **Never both on screen** (the owner's rule: the game cannot afford to draw
   two). The two displays sit at least one view height (200 lines) apart, so no
   camera position shows both, and the dot budget is one display's.

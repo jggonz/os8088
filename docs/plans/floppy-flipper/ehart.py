@@ -25,6 +25,15 @@ HOW THE PICTURE IS MADE
   Hercules 640 x 936 from the master (1.56 lines a world line keeps round
            things round on a 720x348 tube), ordered dither by luminance with
            the walls forced to solid white inside a black line.
+  On both small cards three things are AUTHORED, never dithered: a lamp is two
+  flat poses (a HORIZON target a flat card with a solid letter), a display dot's
+  shade is a fixed dot pattern or a dot size, and text meant to be read is
+  solid ink in a black surround. The deck's stencilled labels are left off.
+
+THE DISPLAYS' DOT GRID is a layout parameter (ehlayout: display_dots,
+dot_lines, dot_gap; ehlayout.check holds a glass display to 8-pixel x):
+    python3 docs/plans/floppy-flipper/ehart.py --dots 64x24     # art/eh-views-64x24.png
+    ... --dots 64x32 --dot-lines 1 [--dot-gap 1]                # wide dots, or a dark line a row
 
 THE PALETTE (the plan, 9.2)
     0-63   table art            64-79  the ball (not used here)
@@ -42,12 +51,15 @@ FILES (under art/, glass layout unless named)
   eh-vga-plate.png  the same without sprites and with blank displays: the plate
   eh-vga-true.png   eh-vga.png as a 4:3 tube shows it (x3 by x3.6)
   eh-views.png      the camera framings side by side at true aspect
+  eh-display-options.png   the lower display under five dot grids, with a ball for scale
+  eh-views-64x24.png       the framings with 64x24 displays (16 lines a display given back)
   eh-cga.png, eh-cga-views.png, eh-herc.png, eh-herc-views.png   the reductions
   eh-cycle.gif      the HOLE framing with the palette cycles running
   eh-vga-edge.png   the edge layout's 320x600
   PALETTE.md        the allocation and the compressed sizes, written by this run
 """
 import argparse
+import copy
 import math
 import os
 import sys
@@ -58,7 +70,7 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-from ehlayout import ASPECT, H, LAYOUTS, VIEW, W  # noqa: E402
+from ehlayout import ASPECT, H, LAYOUTS, VIEW, W, check  # noqa: E402
 
 S = 2                                   # master pixels per world pixel
 MW, MH = W * S, H * S
@@ -97,8 +109,10 @@ def dac(c):
 TABLE = []                              # index -> rgb
 GROUP = []                              # index -> ramp name
 R = {}                                  # ramp name -> float array (n, 3), 0..1
+RAMP0 = {}                              # ramp name -> its first index
 for _n, _cols in RAMPS:
     _cols = [dac(c) for c in _cols]
+    RAMP0[_n] = len(TABLE)
     R[_n] = np.array(_cols, np.float32) / 255.0
     for _c in _cols:
         TABLE.append(_c)
@@ -119,6 +133,10 @@ def rc(name, t):
 
 def col(name, i):
     return R[name][i]
+
+
+def tidx(name, i):
+    return RAMP0[name] + i
 
 
 # ------------------------------------------------------------------ grids --
@@ -327,6 +345,13 @@ class Canvas:
         self.next_lamp = LAMP0
         self.cycles = {}                                # name -> (first index, length)
         self.turn = {}                                  # name -> +1 or -1
+        # For the CGA and Hercules reductions only. INK is text that must be read
+        # there: it is drawn solid (1 white, 2 black, 3 cyan, 4 red/magenta), never
+        # dithered. ALT is text those cards drop: where the picture shows index
+        # alt_from, they see alt_to (the plate under the lettering) instead.
+        self.ink = np.zeros((H, W), np.uint8)
+        self.alt_from = np.full((H, W), -1, np.int16)
+        self.alt_to = np.full((H, W), -1, np.int16)
 
     def paint(self, sl, a, c, cover=False, wall=False):
         a = np.clip(a, 0, 1)
@@ -353,6 +378,25 @@ class Canvas:
         if centre:
             x -= m.shape[1] // 2
         self.stamp(int(round(x)), int(round(y)), m, c, a)
+
+    def read_text(self, x, y, s, c, ink=1, font=F3, centre=False, sx=1, sy=1):
+        """Text a player reads: the VGA colour `c`, and solid `ink` in a black
+        surround on the four-colour and one-bit cards."""
+        m = scale_mask(text_mask(s, font), sx, sy)
+        if centre:
+            x -= m.shape[1] // 2
+        x, y = int(round(x)), int(round(y))
+        self.stamp(x, y, m, c)
+        big = np.zeros((m.shape[0] + 2, m.shape[1] + 2), bool)
+        for dy in (0, 1, 2):
+            for dx in (0, 1, 2):
+                big[dy:dy + m.shape[0], dx:dx + m.shape[1]] |= m
+        y0, x0 = max(0, y - 1), max(0, x - 1)
+        v = self.ink[y0:y - 1 + big.shape[0], x0:x - 1 + big.shape[1]]
+        b = big[y0 - (y - 1):, x0 - (x - 1):][:v.shape[0], :v.shape[1]]
+        v[b & (v == 0)] = 2
+        v = self.ink[y:y + m.shape[0], x:x + m.shape[1]]
+        v[m[:v.shape[0], :v.shape[1]]] = ink
 
     def px(self, x, y, c, a=1.0):
         if 0 <= x < W and 0 <= y < H:
@@ -385,8 +429,10 @@ class Canvas:
         return self.cover.reshape(H, S, W, S).mean((1, 3))
 
     def lamp(self, name, group, sl, d, on, lit, off=None, halo=1.6, halo_on=None, halo_off=None,
-             free=None, hole=None):
-        """Two indices: `core` where d < 0, `halo` in a ring of `halo` true units."""
+             free=None, hole=None, bezel=1.3, kind="insert"):
+        """Two indices: `core` where d < 0, `halo` in a ring of `halo` true units -
+        the lens and its rim. Outside them a static `bezel`, lit from the upper
+        left, makes the pair an insert set in the deck."""
         on = np.array(on, np.float32)
         off = on * 0.20 + np.array((6, 6, 10), np.float32) if off is None else np.array(off, np.float32)
         halo_on = on * 0.62 if halo_on is None else np.array(halo_on, np.float32)
@@ -394,6 +440,14 @@ class Canvas:
         i = self.next_lamp
         self.next_lamp += 2
         core, ring = d < 0, (d >= 0) & (d < halo)
+        if bezel:
+            bz = (d >= halo) & (d < halo + bezel)
+            if free is not None:
+                bz &= free[sl]
+            gy, gx = np.gradient(d.astype(np.float32), ASPECT, 1.0)
+            up_left = (gx * 0.55 + gy * 0.83) < 0
+            self.stamp(sl[1].start, sl[0].start, bz & up_left, col("wall", 2))
+            self.stamp(sl[1].start, sl[0].start, bz & ~up_left, col("hull", 0))
         if hole is not None:
             core &= ~hole
         if free is not None:
@@ -406,7 +460,7 @@ class Canvas:
         self.pal[i + 1] = halo_on if lit else halo_off
         self.lamps.append(dict(name=name, group=group, core=i, halo=i + 1, lit=lit,
                                on=on, off=off, halo_on=halo_on, halo_off=halo_off,
-                               pixels=int(core.sum() + ring.sum())))
+                               pixels=int(core.sum() + ring.sum()), kind=kind))
         return i
 
     def cycle(self, name, colours, turn=1):
@@ -433,9 +487,12 @@ def wave(stops, n, power=1.0, phase=0.0):
 
 
 # -------------------------------------------------------- the deck plates --
-def deck(rng, shades, weights, rich=True, ramp="hull"):
+def deck(rng, shades, weights, rich=True, ramp="hull", alts=None):
     """Hull plating at world resolution: a random subdivision into plates, each
-    a flat palette colour, with a seam, a lit inner edge, rivets and fittings."""
+    a flat palette colour, with a seam, a lit inner edge, rivets and fittings -
+    vents, hatches, grilles, pipe runs, caution strips, status lights, stencils.
+    `alts` collects the stencils (window, mask, shown index, plate index) so the
+    CGA and Hercules reductions can leave them off."""
     hull = R[ramp]
     img = np.zeros((H, W, 3), np.float32)
     leaves = []
@@ -455,6 +512,14 @@ def deck(rng, shades, weights, rich=True, ramp="hull"):
             split(x0, y0, x1, c, dep + 1)
             split(x0, c, x1, y1, dep + 1)
 
+    def stencil(x, y, m, s, scale=1, lift=2):
+        m = scale_mask(m, scale, scale)
+        v = img[y:y + m.shape[0], x:x + m.shape[1]]
+        m = m[:v.shape[0], :v.shape[1]]
+        v[m] = hull[s + lift]
+        if alts is not None:
+            alts.append((x, y, m, tidx(ramp, s + lift), tidx(ramp, s)))
+
     split(0, 0, W, H, 0)
     for x0, y0, x1, y1 in leaves:
         k = rng.choice(len(shades), p=weights)
@@ -473,30 +538,52 @@ def deck(rng, shades, weights, rich=True, ramp="hull"):
         if not rich:
             continue
         u = rng.random()
-        if u < 0.16 and w >= 20 and h >= 14:              # a vent
+        if u < 0.13 and w >= 20 and h >= 14:              # a vent
             vx0, vx1 = x0 + 6, x1 - 6
-            vy0 = y0 + 5
-            for j in range(vy0, min(y1 - 5, vy0 + 10), 2):
+            for j in range(y0 + 5, min(y1 - 5, y0 + 15), 2):
                 img[j, vx0:vx1] = hull[0]
                 img[j + 1, vx0:vx1] = hull[s + 2]
-        elif u < 0.30 and w >= 22 and h >= 16:            # a hatch
+        elif u < 0.25 and w >= 22 and h >= 16:            # a hatch
             hx0, hy0, hx1, hy1 = x0 + 6, y0 + 5, x1 - 6, y1 - 5
             img[hy0, hx0 + 1:hx1 - 1] = hull[s + 2]
             img[hy1 - 1, hx0 + 1:hx1 - 1] = hull[0]
             img[hy0 + 1:hy1 - 1, hx0] = hull[s + 2]
             img[hy0 + 1:hy1 - 1, hx1 - 1] = hull[0]
             img[(hy0 + hy1) // 2, hx1 - 4:hx1 - 2] = R["brass"][1]
-        elif u < 0.42 and w >= 18 and h >= 12:            # a stencil
-            word = ["A-%02d" % rng.integers(1, 99), "EVA", "H2O", "PWR", "N2", "KEEP OUT"[:4],
+        elif u < 0.35 and w >= 18 and h >= 12:            # a stencil
+            word = ["A-%02d" % rng.integers(1, 99), "EVA", "H2O", "PWR", "N2", "KEEP",
                     "%03d" % rng.integers(100, 999), "LOX", "DECK %d" % rng.integers(1, 9)][rng.integers(0, 9)]
             m = text_mask(word)
             if m.shape[1] + 8 <= w:
-                tx, ty = x0 + 5, y1 - 9
-                v = img[ty:ty + 5, tx:tx + m.shape[1]]
-                v[m] = hull[s + 2]
-        elif u < 0.50 and w >= 16 and h >= 12:            # a pair of status lights
+                stencil(x0 + 5, y1 - 9, m, s)
+        elif u < 0.42 and w >= 16 and h >= 12:            # a pair of status lights
             img[y0 + 5, x0 + 5:x0 + 7] = R["cyan"][1]
             img[y0 + 5, x0 + 9:x0 + 11] = R["red"][1]
+        elif u < 0.52 and w >= 18 and h >= 12:            # a grille
+            gx0, gx1, gy0, gy1 = x0 + 5, x1 - 5, y0 + 4, y1 - 4
+            img[gy0:gy1:2, gx0:gx1:2] = hull[0]
+            img[gy0 + 1:gy1:2, gx0 + 1:gx1:2] = hull[s + 1]
+        elif u < 0.66 and w >= 24 and h >= 10:            # a pipe run along the plate's head
+            py_ = y0 + 3
+            img[py_, x0 + 2:x1 - 2] = hull[s + 2]
+            img[py_ + 1, x0 + 2:x1 - 2] = hull[s + 1]
+            img[py_ + 2, x0 + 2:x1 - 2] = hull[0]
+            for jx in range(x0 + 6, x1 - 6, 12):
+                img[py_ - 1:py_ + 3, jx:jx + 2] = R["brass"][1]
+                img[py_ + 2, jx:jx + 2] = R["brass"][0]
+        elif u < 0.76 and h >= 26 and w >= 12:            # a pipe run down the plate's side
+            px_ = x1 - 5
+            img[y0 + 2:y1 - 2, px_] = hull[s + 2]
+            img[y0 + 2:y1 - 2, px_ + 1] = hull[s + 1]
+            img[y0 + 2:y1 - 2, px_ + 2] = hull[0]
+            for jy in range(y0 + 6, y1 - 6, 10):
+                img[jy:jy + 2, px_ - 1:px_ + 3] = R["brass"][1]
+        elif u < 0.82 and w >= 20 and h >= 12:            # a caution strip along the foot
+            yy, xx = np.mgrid[y1 - 5:y1 - 2, x0 + 3:x1 - 3]
+            img[y1 - 5:y1 - 2, x0 + 3:x1 - 3] = np.where(((xx + yy) % 6 < 3)[..., None], R["brass"][1], hull[0])
+        elif u < 0.88 and w >= 22 and h >= 22:            # a plate number, painted large
+            m = text_mask("%d" % rng.integers(1, 10), F5)
+            stencil(x0 + (w - 10) // 2, y0 + (h - 14) // 2, m, s, 2, lift=1)
     return img
 
 
@@ -505,43 +592,53 @@ def up(a):
 
 
 # --------------------------------------------------------- the dot scenes --
-def led_scene(which):
-    """A 32 x 64 dot canvas of shades 0..15, as a display would hold it."""
-    c = np.zeros((32, 64), np.float32)
+def led_scene(which, rows=32, squat=False):
+    """A rows x 64 dot canvas of shades 0..15, as a display would hold it.
+    Text is laid out for the grid: 32, 24 or 16 text rows. `squat` dots (two
+    pixels by ONE line, so wider than tall) take a font twice as tall in dots -
+    a step of one column every two rows is then a true diagonal - and the
+    pictures use the extra rows."""
+    v = 2 if squat else 1
+    ru = rows // v                                        # rows, counted in text rows
+    c = np.zeros((rows, 64), np.float32)
 
-    def put(x, y, m, v=15):
+    def put(x, y, m, s_=15):
+        m = np.repeat(m, v, 0)
         h, w = m.shape
-        c[y:y + h, x:x + w] = np.where(m, v, c[y:y + h, x:x + w])
+        y *= v
+        c[y:y + h, x:x + w] = np.where(m, s_, c[y:y + h, x:x + w])
 
+    yy, xx = np.mgrid[0:rows, 0:64].astype(np.float32)
+    yu = (yy + 0.5) / v - 0.5                             # a fine row's place in text rows
     if which == 0:                                        # the scanner: the title and the hole
         m = text_mask("EVENT HORIZON")
-        put((64 - m.shape[1]) // 2, 1, m)
-        yy, xx = np.mgrid[0:32, 0:64].astype(np.float32)
-        ex, ey = (xx - 31.5) / 25.0, (yy - 19.5) / 8.0
+        put((64 - m.shape[1]) // 2, 1 if ru > 16 else 0, m)
+        cy_, ry_ = {32: (19.5, 8.0), 24: (15.0, 6.2), 16: (10.8, 4.3)}[ru]
+        ex, ey = (xx - 31.5) / 25.0, (yu - cy_) / ry_
         r = np.hypot(ex, ey)
         disk = np.clip(1.25 - r, 0, 1) * (r > 0.30) * (0.55 + 0.45 * np.cos(np.arctan2(ey, ex) * 2 + r * 9))
-        c[:] = np.maximum(c, np.round(15 * np.clip(disk, 0, 1) * (yy > 8)))
-        hole = np.hypot((xx - 31.5) / 6.0, (yy - 19.5) / 5.0)
+        c[:] = np.maximum(c, np.round(15 * np.clip(disk, 0, 1) * (yu > (7 if ru > 16 else 5.6))))
+        hole = np.hypot((xx - 31.5) / 6.0, (yu - cy_) / (ry_ * 0.62))
         c[hole < 1.0] = 0
-        c[(hole >= 1.0) & (hole < 1.22)] = 15
-        for x in (2, 3, 60, 61):
-            c[11:29:2, x] = 6
-        c[30, 2:62:3] = 4
-    else:                                                 # the helm: the score and the ball
-        parts, x = [], 0
-        for ch in "1,250,000":
-            parts.append(text_mask(ch, F5))
-        wid = sum(p.shape[1] + 1 for p in parts) - 1
-        x = (64 - wid) // 2
+        c[(hole >= 1.0) & (hole < 1.24)] = 15
+        if ru > 16:
+            for x in (2, 3, 60, 61):
+                c[11 * v:(ru - 3) * v:2, x] = 6
+            c[(ru - 2) * v, 2:62:3] = 4
+    else:                                                 # the helm: the score, the ball, a timer
+        ys, yr, yt, yb = {32: (3, 13, 17, (25, 29)), 24: (2, 10, 12, (19, 22)), 16: (0, None, 8, (14, 16))}[ru]
+        parts = [text_mask(ch, F5) for ch in "1,250,000"]
+        x = (64 - (sum(p.shape[1] + 1 for p in parts) - 1)) // 2
         for p in parts:
-            put(x, 3, p)
+            put(x, ys, p)
             x += p.shape[1] + 1
-        c[13, 2:62] = 5
-        put(2, 17, text_mask("BALL 1"), 12)
+        if yr is not None:
+            c[yr * v:yr * v + 1, 2:62] = 5
+        put(2, yt, text_mask("BALL 1"), 12)
         m = text_mask("LOCK 0")
-        put(62 - m.shape[1], 17, m, 12)
+        put(62 - m.shape[1], yt, m, 12)
         for i in range(60):                               # a mode timer, shaded
-            c[25:29, 2 + i] = max(2, round(15 * (1 - i / 60.0) ** 0.8)) if i < 44 else 1
+            c[int(yb[0] * v):int(yb[1] * v), 2 + i] = max(2, round(15 * (1 - i / 60.0) ** 0.8)) if i < 44 else 1
     g = np.zeros_like(c)                                  # a little glow round lit dots
     for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0)):
         g = np.maximum(g, np.roll(np.roll(c, dy, 0), dx, 1))
@@ -573,6 +670,7 @@ def build(L):
     o_l, o_r = L["orbits"]
     sl_l, sl_r = L["slings"]
     ay = L["apron"][1]
+    WORM_R = L["wormhole_r"] + 11.0                       # the vortex round a scoop
 
     # ------------------------------------------------------------ 1. space
     n1, n2, n3, n4 = fbm(rng, 90, 6), fbm(rng, 70, 5), fbm(rng, 60, 5), fbm(rng, 40, 4)
@@ -680,10 +778,12 @@ def build(L):
     side_bays = []
     if glass:                                             # open bays beside the scanner
         D = disp[0]
-        side_bays = [(pfx0 + 34, D[1] - 8, D[0] - 13, D[3] + 8), (D[2] + 13, D[1] - 8, pfx1 - 30, D[3] + 8)]
+        bt, bb = L["ramp"][L["ramp_wire"]][1] + 8, int(hy - Rring / ASPECT) - 3
+        side_bays = [(pfx0 + 34, bt, D[0] - 13, bb), (D[2] + 13, bt, pfx1 - 30, bb)]
         for bx0, by0, bx1, by1 in side_bays:
             d_bay = np.minimum(d_bay, sd_box(XM, YM, bx0 + 4, by0 * ASPECT + 4, bx1 - 4, by1 * ASPECT - 4) - 4)
-    deck_img = deck(rng, [2, 3, 1], [0.50, 0.32, 0.18])
+    alts = []
+    deck_img = deck(rng, [2, 3, 1], [0.50, 0.32, 0.18], alts=alts)
     a_hull = 1 - aa(d_bay)
     cv.paint(FULL, a_hull, up(deck_img))
     space_vis = (1 - a_hull)
@@ -705,20 +805,20 @@ def build(L):
 
     cv.paint(FULL, aa(np.abs(r_h - (Rv + 1.0)) - 0.75), rc("warm", 0.42))      # the disk's light on the lip
     # four struts tie the frame to the hull
-    for a_ in (45, 135, 225, 315):
+    for a_ in (135, 225, 315):                             # the fourth corner is the ramp's mouth
         t_ = math.radians(a_)
         p0_ = (hc[0] + (Rring + 0.5) * math.cos(t_), hc[1] + (Rring + 0.5) * math.sin(t_))
-        p1_ = (hc[0] + (Rring + 34) * math.cos(t_), hc[1] + (Rring + 34) * math.sin(t_))
+        p1_ = (hc[0] + (Rring + 22) * math.cos(t_), hc[1] + (Rring + 22) * math.sin(t_))
         ss = bwin([(p0_[0], p0_[1] / ASPECT), (p1_[0], p1_[1] / ASPECT)], 9)
         Xs, Ys = XM[ss], YM[ss]
         s_ = (Xs - p0_[0]) * math.cos(t_) + (Ys - p0_[1]) * math.sin(t_)
         w_ = -(Xs - p0_[0]) * math.sin(t_) + (Ys - p0_[1]) * math.cos(t_)
-        on = a_hull[ss] * (s_ > 0) * (s_ < 34)
+        on = a_hull[ss] * (s_ > 0) * (s_ < 22)
         cv.paint(ss, aa(np.abs(w_) - 5.6) * on, col("hull", 0))
         cv.paint(ss, aa(np.abs(w_) - 4.6) * on, col("hull", 4))
         cv.paint(ss, aa(np.abs(np.abs(w_) - 3.0) - 0.45) * on, col("hull", 6))
         cv.paint(ss, aa(np.abs(np.mod(s_, 8.0) - 4.0) - 0.5) * (np.abs(w_) < 2.4) * on, col("hull", 2))
-        cv.paint(ss, aa(np.abs(s_ - 32.5) - 1.6) * (np.abs(w_) < 6.6) * a_hull[ss], col("brass", 1))
+        cv.paint(ss, aa(np.abs(s_ - 20.5) - 1.6) * (np.abs(w_) < 6.6) * a_hull[ss], col("brass", 1))
     # trusses and conduits across the side bays
     def truss(a, b, wid, c0, c1):
         a, b = T(a), T(b)
@@ -791,8 +891,8 @@ def build(L):
     for i, word in enumerate(("EVENT", "HORIZON")):
         m = scale_mask(text_mask(word, F5), 2, 2)
         cv.stamp(int(cx - m.shape[1] // 2) + 1, ty + 16 * i + 1, m, col("hull", 0))
-        cv.stamp(int(cx - m.shape[1] // 2), ty + 16 * i, m, col("teal", 3))
-    cv.text(cx, z[3] - 7, "TIME DILATION ZONE", col("teal", 2), centre=True)
+        cv.read_text(cx, ty + 16 * i, word, col("teal", 3), ink=3, font=F5, centre=True, sx=2, sy=2)
+    cv.read_text(cx, z[3] - 7, "TIME DILATION ZONE", col("teal", 2), ink=3, centre=True)
 
     if not glass:                                         # the station's mark, where glass has the helm
         ec = T((cx, (sl_l[0][1] + sl_l[1][1]) / 2.0 - 4))
@@ -823,18 +923,41 @@ def build(L):
     else:
         d_apron = ay * ASPECT - YM
     d_main = np.maximum(d_main, -d_apron)
+    # a caution band on the floor along the apron: the last thing under the flippers
+    hz = aa(np.maximum(d_apron - 7.5, 2.0 - d_apron)) * (XM > pfx0) * (XM < pfx1) * (YM > (ay - 30) * ASPECT)
+    cv.paint(FULL, hz, np.where((np.mod(XM + YM, 7.0) < 3.5)[..., None], col("brass", 1), col("hull", 0)))
+    cv.paint(FULL, aa(np.abs(d_apron - 8.2) - 0.4) * (XM > pfx0) * (XM < pfx1) * (YM > (ay - 30) * ASPECT),
+             col("brass", 2))
     d_in = np.minimum(d_main, sd_box(XM, YM, pl[0], yr - 4, pl[2], pl[3] * ASPECT))
     d_out = -d_in
-    ext = deck(np.random.default_rng(SEED + 1), [0, 0, 1], [0.5, 0.2, 0.3], rich=False, ramp="wall")
+    ext = deck(np.random.default_rng(SEED + 1), [0, 0, 1], [0.5, 0.2, 0.3], rich=True, ramp="wall", alts=alts)
     ext[(np.arange(H)[:, None] + np.arange(W)[None]) % 2 == 0] *= 0.86      # a woven tooth: not floor
+    for x_, y_, m_, a_from, a_to in alts:                 # lettering the small cards leave off
+        cv.alt_from[y_:y_ + m_.shape[0], x_:x_ + m_.shape[1]][m_] = a_from
+        cv.alt_to[y_:y_ + m_.shape[0], x_:x_ + m_.shape[1]][m_] = a_to
     ext = up(ext)
     cv.paint(FULL, aa(d_out), ext, cover=True)
+    # the hull outside the rail: a flange with a bolt circle, and a running light in each top corner
+    cv.paint(FULL, aa(np.abs(d_out + 7.0) - 0.45) * aa(d_out + 5.5), col("hull", 0))
+    cv.paint(FULL, aa(np.abs(d_out + 8.0) - 0.45) * aa(d_out + 5.5), col("wall", 2))
+    dw_ = d_out.reshape(H, S, W, S).mean((1, 3))
+    bolt = (np.abs(dw_ + 11.0) < 0.75) & ((np.arange(W)[None] % 9 == 4) | (np.arange(H)[:, None] % 8 == 4))
+    cv.stamp(0, 0, bolt, col("wall", 4))
+    cv.stamp(0, 1, bolt, col("hull", 0))
+    for lx_, ly_ in ((pfx0 + 13, arch_top + 9), (pl[2] - 12, arch_top + 10)):
+        ls_ = bwin([(lx_, ly_)], 10)
+        rl_ = np.hypot(XM[ls_] - lx_, YM[ls_] - ly_ * ASPECT)
+        cv.paint(ls_, aa(rl_ - 6.2), col("hull", 0))
+        cv.paint(ls_, aa(np.abs(rl_ - 5.0) - 0.7), col("wall", 4))
+        cv.paint(ls_, aa(rl_ - 3.4), rc("cyan", 0.95 - 0.22 * rl_))
     band = np.maximum(d_out, -(d_out + 4.2))
     cv.metal(FULL, band, ao=0.6)
     if glass:
-        cv.text(pfx0 + 10, H - 9, "FLOPPY FLIPPER", col("wall", 3))
-        m_ = text_mask("EVENT HORIZON")
-        cv.stamp(int(pfx1 - 10 - m_.shape[1]), H - 9, m_, col("wall", 3))
+        for nx0, nw in ((pfx0 + 7, 61), (pfx1 - 65, 58)):   # two name plates, clear of the fittings
+            cv.stamp(int(nx0), H - 12, np.ones((10, nw), bool), col("hull", 0))
+            cv.stamp(int(nx0) + 1, H - 11, np.ones((8, nw - 2), bool), col("wall", 0))
+        cv.read_text(pfx0 + 10, H - 9, "FLOPPY FLIPPER", col("wall", 3))
+        cv.read_text(int(pfx1 - 10 - text_mask("EVENT HORIZON").shape[1]), H - 9, "EVENT HORIZON", col("wall", 3))
     if glass:                                             # the drain between the apron's wedges
         ds = mwin(125, ay - 4, 175, H)
         g = smooth(ay - 6, ay + 10, YM[ds] / ASPECT)
@@ -884,6 +1007,10 @@ def build(L):
         sl = bwin([p0, p1, p2], 8)
         cv.metal(sl, sd_pline(XM[sl], YM[sl], [T(p0), T(p1), T(p2)]) - 2.0)
         post(p0, 3.0)
+    # the third flipper's feed: a wall the right-hand stand-ups hang on; the lane is behind it
+    fw0, fw1 = L["feed_wall"]
+    capsule(fw0, fw1, 1.6)
+    post(fw0, 2.6)
     # the kickback: a small sprung chevron at the foot of the left outlane
     kx, ky = L["kickback"]
     sl = bwin([(kx - 7, ky - 3), (kx + 7, ky + 5)], 5)
@@ -922,7 +1049,7 @@ def build(L):
         X, Y = XM[sl], YM[sl]
         r = np.hypot(X - w_[0], Y - w_[1])
         back = (X - w_[0]) * nx + (Y - w_[1]) * ny
-        cv.metal(sl, np.maximum(np.abs(r - (L["wormhole_r"] + 2.6)) - 1.4, -(back + 1.5)), top=0.7)
+        cv.metal(sl, np.maximum(np.abs(r - (L["wormhole_r"] + 2.4)) - 1.2, -(back - 1.0)), top=0.8, ao=0.3)
         scoops.append((name, wp, (nx, ny)))
     # the plunger's cap
     pcx = (pl[0] + pl[2]) / 2.0
@@ -949,10 +1076,13 @@ def build(L):
         sl = bwin([b], L["bumper_r"] + 2)
         r = np.hypot(XM[sl] - T(b)[0], YM[sl] - T(b)[1])
         cv.paint(sl, aa(r - (L["bumper_r"] - 1.5)), col("red", 0), cover=True)
-    for name, wp, n in scoops:                            # the scoops' mouths
-        sl = bwin([wp], L["wormhole_r"] + 3)
+    for name, wp, n in scoops:                            # the scoops' mouths, in a dark dial
+        sl = bwin([wp], WORM_R + 4)
         r = np.hypot(XM[sl] - T(wp)[0], YM[sl] - T(wp)[1])
-        cv.paint(sl, aa(r - L["wormhole_r"] - 0.4), col("cyan", 1), cover=True)
+        dial = aa(r - WORM_R) * (cv.cover[sl] < 0.5)
+        cv.paint(sl, dial, col("space", 0))
+        cv.paint(sl, aa(np.abs(r - WORM_R) - 0.7) * (cv.cover[sl] < 0.5), col("cyan", 1))
+        cv.paint(sl, aa(r - L["wormhole_r"] - 0.4), col("cyan", 2), cover=True)
         cv.paint(sl, aa(r - L["wormhole_r"] + 1.2), (0, 0, 0), cover=True)
     for sx, sy in L["spinners"]:                          # the spinners' flags
         cv.stamp(int(sx) - 2, int(sy) - 1, np.ones((2, 4), bool), col("red", 3), cover=True)
@@ -1066,16 +1196,15 @@ def build(L):
         m = (r >= 6.2) & (r < L["bumper_r"] - 1.5)
         lab[sl][m] = B0 + (np.floor(f * 8).astype(np.int32) % 8)[m]
     # wormholes: a two-armed spiral round each mouth, both from one run
-    W0 = cv.cycle("wormhole pulse", wave([(0, (8, 30, 66)), (0.45, (70, 50, 190)), (1, (110, 250, 235))], 8, 1.2),
+    W0 = cv.cycle("wormhole pulse", wave([(0, (4, 14, 40)), (0.5, (58, 40, 168)), (1, (136, 255, 242))], 8, 1.7),
                   turn=-1)
     for name, wp, n in scoops:
-        sl = bwin([wp], L["wormhole_r"] + 11, "w")
+        sl = bwin([wp], WORM_R + 2, "w")
         X, Y = XW[sl], YW[sl]
         r = np.hypot(X - T(wp)[0], Y - T(wp)[1])
         th = np.arctan2(Y - T(wp)[1], X - T(wp)[0])
-        b4 = BAYER4[(np.arange(sl[0].start, sl[0].stop) % 4)[:, None], (np.arange(sl[1].start, sl[1].stop) % 4)[None]]
-        f = 0.5 * (r - L["wormhole_r"]) / 5.0 + 2 * th / (2 * math.pi)
-        m = (r >= L["wormhole_r"] + 0.6) & (smooth(L["wormhole_r"] + 10.0, L["wormhole_r"] + 5.0, r) > b4) & free[sl]
+        f = (r - L["wormhole_r"]) / 13.0 + th / math.pi  # two arms, wide enough to read as arms
+        m = (r >= L["wormhole_r"] + 0.6) & (r < WORM_R - 1.2) & free[sl]
         lab[sl][m] = W0 + (np.floor(f * 8).astype(np.int32) % 8)[m]
     # the orbit chase: chevrons up each lane, lights over the arch
     C0 = cv.cycle("orbit chase", [(0, 14, 24)] * 4 + [(0, 28, 44), (10, 70, 96), (40, 150, 190), (130, 232, 255)])
@@ -1147,7 +1276,18 @@ def build(L):
             oy = int(round(p[1] - 2.5)) - sl[0].start
             hole[oy:oy + 5, ox:ox + tm.shape[1]] = tm
             cv.stamp(sl[1].start, sl[0].start, hole, (0, 0, 0.02))
+            cv.ink[sl][hole] = 2 if lit else 4            # dark on a lit insert, coloured on a dark one
         return cv.lamp(name, group, sl, d, on, lit, free=free, hole=hole, **k)
+
+    def hexa(name, group, p, r, on, lit, **k):
+        sl = bwin([p], r + 4, "w")
+        ax, ay_ = np.abs(XW[sl] - p[0]), np.abs(YW[sl] - p[1] * ASPECT)
+        return cv.lamp(name, group, sl, np.maximum(ax * 0.866 + ay_ * 0.5, ay_) - r, on, lit, free=free, **k)
+
+    def diamond(name, group, p, r, on, lit, **k):
+        sl = bwin([p], r + 4, "w")
+        d = (np.abs(XW[sl] - p[0]) + np.abs(YW[sl] - p[1] * ASPECT)) * 0.7071 - r
+        return cv.lamp(name, group, sl, d, on, lit, free=free, **k)
 
     def arrow(name, group, p, u, ln, wd, on, lit, **k):
         c = T(p)
@@ -1170,7 +1310,7 @@ def build(L):
         r = np.hypot(XW[sl] - T(b)[0], YW[sl] - T(b)[1])
         d = np.where(r < 5.4, r - 5.4, np.where((r >= L["bumper_r"] + 0.7) & (r < L["bumper_r"] + 2.6), 0.5, 9.0))
         cv.lamp("bumper %d flash" % (i + 1), "bumper flashes", sl, d, (255, 250, 220), i != 1, off=(150, 120, 70),
-                halo=1.0, halo_on=(255, 190, 90), halo_off=(40, 6, 12), free=None)
+                halo=1.0, halo_on=(255, 190, 90), halo_off=(40, 6, 12), free=None, bezel=0, kind="bumper")
     for i, ((x, y), ch) in enumerate(zip(dr, L["drop_word"])):
         sl = wwin(x - 4, y, x + 4, y + 9)
         face = np.ones((sl[0].stop - sl[0].start, sl[1].stop - sl[1].start), bool)
@@ -1186,38 +1326,38 @@ def build(L):
         cv.lamps.append(dict(name="HORIZON %d (%s)" % (i + 1, ch), group="HORIZON drop targets", core=j, halo=j + 1,
                              lit=up_, on=np.array(YE, np.float32), off=R["hull"][1] * 255,
                              halo_on=np.array((70, 44, 0), np.float32), halo_off=R["hull"][3] * 255,
-                             pixels=int(face.sum()), pose=True))
+                             pixels=int(face.sum()), pose=True, kind="pose"))
     for i, (a, b) in enumerate(standups):
         sl = bwin([L["standups"][i]], 12, "w")
         cv.lamp("stand-up %d" % (i + 1), "stand-up lamps", sl, sd_seg(XW[sl], YW[sl], a, b) - 1.5, GR, i in (0, 3),
-                free=free, halo=1.3)
+                free=free, halo=1.3, bezel=0, kind="target")
     for i, o in enumerate(L["orbits"]):
         ocx = (o[0] + o[2]) / 2.0
-        arrow(("left", "right")[i] + " orbit arrow", "orbit, ramp and spinner arrows", (ocx, o[3] + 17), (0, -1),
+        arrow(("left", "right")[i] + " orbit arrow", "orbit, ramp and spinner arrows", (ocx, o[3] + 22), (0, -1),
               13, 12, CY, i == 0)
     e0, e1 = L["ramp"][0], L["ramp"][1]
     u = (e1[0] - e0[0], (e1[1] - e0[1]) * ASPECT)
     un = math.hypot(*u)
     arrow("ramp arrow", "orbit, ramp and spinner arrows",
-          (e0[0] - u[0] / un * 15, e0[1] - u[1] / un * 15 / ASPECT), u, 14, 12, VI, True)
+          (e0[0] - u[0] / un * 13, e0[1] - u[1] / un * 13 / ASPECT), u, 14, 12, VI, True)
     for i, (sx, sy) in enumerate(L["spinners"]):
         sgn = 1 if i == 0 else -1
-        circ(("left", "right")[i] + " spinner lamp", "orbit, ramp and spinner arrows", (sx + 22 * sgn, sy + 9),
-             3.6, WH, i == 1)
+        circ(("left", "right")[i] + " spinner lamp", "orbit, ramp and spinner arrows", (sx, sy + 7),
+             3.0, WH, i == 1, halo=1.2)
     for i, a in enumerate((118, 90, 62)):
         t = math.radians(a)
-        circ("lock %d" % (i + 1), "lock lamps", (hx + (Rv + 5.6) * math.cos(t), hy + (Rv + 5.6) * math.sin(t) / ASPECT),
-             3.6, RD, i == 0, halo=1.2)
+        diamond("lock %d" % (i + 1), "lock lamps", (hx + (Rv + 5.6) * math.cos(t), hy + (Rv + 5.6) * math.sin(t) / ASPECT),
+                3.0, RD, i == 0, halo=1.2, bezel=1.1)
     for i, (name, wp, n) in enumerate(scoops):
-        p = (wp[0] - n[0] * 21, wp[1] - n[1] * 21 / ASPECT)
+        p = (wp[0] - n[0] * (WORM_R + 8), wp[1] - n[1] * (WORM_R + 8) / ASPECT)
         arrow("wormhole %s lamp" % name, "wormhole lamps", p, n, 11, 11, TE, i == 0)
     modes = [("TIME", "time dilation", (96, 170, 255)), ("GRAV", "gravity shift", VI), ("DARK", "lights out", WH),
              ("HAWK", "hawking radiation", AM), ("SPAG", "spaghettification", MG)]
     for i, (word, name, c) in enumerate(modes):
         t = math.radians(126 - 18 * i)
         p = (hx + (Rring + 12) * math.cos(t), hy + (Rring + 12) * math.sin(t) / ASPECT)
-        circ("mode: " + name, "mode lamps", p, 5.6, c, i in (0, 3))
-        cv.text(p[0], p[1] + 8, word, col("hull", 6), centre=True)
+        hexa("mode: " + name, "mode lamps", p, 5.2, c, i in (0, 3))
+        cv.read_text(p[0], p[1] + 9, word, col("hull", 6), centre=True)
     lady = (disp[-1][3] + 12) if glass else sl_l[2][1] - 2
     for i in range(5):
         rbox("bonus %dX" % (i + 2), "bonus ladder", (cx - 40 + 20 * i, lady), 7, 4.5, AM, i < 2, word="%dX" % (i + 2))
@@ -1236,9 +1376,13 @@ def build(L):
 
     # ------------------------------------------------- 10. the display dots --
     cv.leds = []
+    cols_, rows_ = L["display_dots"]
+    dl, dg = L["dot_lines"], L["dot_gap"]
     for i, (x0, y0, x1, y1) in enumerate(disp):
-        dw, dh = (x1 - x0) // 64, (y1 - y0) // 32
-        cv.leds.append(((x0, y0, x1, y1), np.repeat(np.repeat(led_scene(min(i, 1)), dh, 0), dw, 1)))
+        dots = led_scene(min(i, 1), rows_, squat=(dl == 1 and dg == 0))
+        px_ = np.repeat(np.repeat(dots, dl + dg, 0), L["dot"], 1)
+        lit_ = np.repeat((np.arange((dl + dg) * rows_) % (dl + dg) < dl)[:, None], x1 - x0, 1)
+        cv.leds.append(((x0, y0, x1, y1), px_, lit_, dots))
         lab[y0:y1, x0:x1] = LED0
     cv.geo = dict(hc=hc, Rv=Rv, fmid=fmid)
     return cv
@@ -1255,13 +1399,14 @@ def sprites(L, rgb, lab):
         v += (np.asarray(c, np.float32) - v) * a[..., None]
         np.maximum(alpha[sl], a, out=alpha[sl])
 
-    for piv, tip in L["flippers"]:
+    for piv, tip in L["flippers"] + [L["upper_flipper"]]:
         a, b = T(piv), T(tip)
         sl = bwin([piv, tip], 11)
         X, Y = XM[sl], YM[sl]
         vx, vy = b[0] - a[0], b[1] - a[1]
         t = np.clip(((X - a[0]) * vx + (Y - a[1]) * vy) / (vx * vx + vy * vy), 0, 1)
-        d = np.hypot(X - (a[0] + t * vx), Y - (a[1] + t * vy)) - (6.6 - 3.2 * t)
+        fl = min(1.0, math.hypot(vx, vy) / 42.0) ** 0.5
+        d = np.hypot(X - (a[0] + t * vx), Y - (a[1] + t * vy)) - (6.6 - 3.2 * t) * fl
         gy, gx = np.gradient(d, DY, DX)
         lit = -(gx * 0.55 + gy * 0.83) / (np.hypot(gx, gy) + 1e-6)
         paint(sl, aa(d - 1.0), (0, 0, 0.02))
@@ -1288,6 +1433,7 @@ def sprites(L, rgb, lab):
     paint(sl, aa(r - mr), rc("grey", shade))
     cover = alpha.reshape(H, S, W, S).mean((1, 3)) > 0.4
     lab[cover] = 0
+    return alpha
 
 
 # ----------------------------------------------------- VGA: the 64 colours --
@@ -1358,13 +1504,13 @@ def palette(cv, phase=0, lit=None):
 def finish(L, cv, pal, with_sprites, with_leds, gain=1.0):
     """Master RGB (lamps baked in) and the 320x600 index picture."""
     rgb, lab = cv.rgb.copy(), cv.lab.copy()
-    for (x0, y0, x1, y1), dots in cv.leds:
-        lab[y0:y1, x0:x1] = LED0 + (dots if with_leds else 0)
+    for (x0, y0, x1, y1), dots, lit_, _ in cv.leds:          # a dark line between dot rows is plain black
+        lab[y0:y1, x0:x1] = np.where(lit_, LED0 + (dots if with_leds else 0), 0)
     u = up(lab)
     m = u > 0
     rgb[m] = pal[u[m]] / 255.0
     if with_sprites:
-        sprites(L, rgb, lab)
+        cv.sprite = sprites(L, rgb, lab)
     idx = quantise(reduce2(rgb), gain)
     idx[lab > 0] = lab[lab > 0]
     return rgb, idx
@@ -1423,9 +1569,26 @@ def label_groups(cv):
     return g
 
 
+CGA_INK = {1: 3, 2: 0, 3: 1, 4: 2}        # Canvas.ink -> a CGA colour
+LED_CLASS = np.array([0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 5])
+
+
+def lamp_hue(cv):
+    """Each lamp's CGA colour: 1 cyan for the cool ones, 2 red/magenta for the rest."""
+    lg = label_groups(cv)
+    return {lm["core"]: (1 if lg[lm["core"]] == "cyan" else 2) for lm in cv.lamps}
+
+
 def cga(cv, pal, idx):
     """320x600 in four colours from the index picture: the material of an index
-    picks the run and the pattern, its level along the ramp picks the mix."""
+    picks the run and the pattern, its level along the ramp picks the mix.
+    Three things are AUTHORED instead, because a dither would spoil them:
+      lamps   two flat poses - lit is a white lens in a ring of the lamp's
+              colour, unlit a black lens in a checkered ring; a HORIZON target
+              is a flat white card with a solid black letter
+      dots    a display dot's shade picks one of six fixed dot patterns
+      text    anything meant to be read is solid ink in a black surround, and
+              the deck's stencils are left off."""
     lg = label_groups(cv)
     names = list(CGA_RUNS)
     gid, lev = np.zeros(256, np.int32), np.zeros(256, np.float32)
@@ -1434,6 +1597,7 @@ def cga(cv, pal, idx):
         gid[i] = names.index(name)
         y = lum(pal[i].astype(np.float32) / 255.0)
         lev[i] = ramp_pos(name, y) if i < N_TABLE else y ** 0.8
+    src = np.where((cv.alt_to >= 0) & (idx == cv.alt_from), cv.alt_to, idx).astype(np.uint8)
     out = np.zeros(idx.shape, np.uint8)
     b4 = np.tile(BAYER4, (H // 4, W // 4))
     yy, xx = np.mgrid[0:H, 0:W]
@@ -1444,15 +1608,39 @@ def cga(cv, pal, idx):
     pats = {"b": b4, "g": grid, "l": lines}
     for k, name in enumerate(names):
         run, lo, hi, pat = CGA_RUNS[name]
-        m = gid[idx] == k
+        m = gid[src] == k
         if not m.any() or len(run) == 1:
             continue
-        v = np.clip(lo + (hi - lo) * lev[idx], 0, 1) * (len(run) - 1)
+        v = np.clip(lo + (hi - lo) * lev[src], 0, 1) * (len(run) - 1)
         i0 = np.minimum(v.astype(np.int32), len(run) - 2)
         f = v - i0
         run_a = np.array(run, np.uint8)
         pick = run_a[np.minimum(i0 + (f > pats[pat]), len(run) - 1)]
         out[m] = pick[m]
+    check = (xx + yy) % 2 == 0
+    hue = lamp_hue(cv)
+    for lm in cv.lamps:
+        c, h_, h = idx == lm["core"], idx == lm["halo"], hue[lm["core"]]
+        if lm["kind"] == "pose":
+            out[c], out[h_] = 3, 0
+        elif lm["lit"]:
+            out[c], out[h_] = 3, h
+        else:
+            out[c] = np.where(check, h, 0)[c] if lm["kind"] in ("target", "bumper") else 0
+            out[h_] = np.where(check, h, 0)[h_]
+    for (x0, y0, x1, y1), px_, lit_, _ in cv.leds:
+        cls = LED_CLASS[px_]
+        dw, pitch = (x1 - x0) // px_.shape[1] or 1, 1
+        ly, lx = np.mgrid[0:y1 - y0, 0:x1 - x0]
+        ch = (lx + ly) % 2 == 0
+        first = (lx % 2 == 0) & (ly % 2 == 0)
+        v = np.select([cls == 0, cls == 1, cls == 2, cls == 3, cls == 4],
+                      [0, np.where(first, 2, 0), np.where(ch, 2, 0), 2, np.where(ch, 3, 2)], 3)
+        v = np.where(lit_, v, 0)
+        on = (idx[y0:y1, x0:x1] >= LED0) & (idx[y0:y1, x0:x1] < LED0 + 16) | ~lit_
+        out[y0:y1, x0:x1] = np.where(on, v, out[y0:y1, x0:x1])
+    for k, c in CGA_INK.items():
+        out[cv.ink == k] = c
     return out
 
 
@@ -1466,13 +1654,27 @@ HERC_TONE = {"black": (0, 0, 1), "space": (0.0, 0.30, 1.2), "teal": (0.02, 0.55,
              "green": (0.20, 0.85, 1.0)}
 
 
-def hercules(cv, rgb):
+def hercules(cv, rgb, idx, sprite=None):
     """640 x 936, one bit, from the master: each pixel's material (its nearest
     table colour's ramp) sets a tone range, its luminance the level in it, and
-    an 8x8 ordered dither does the rest. Walls are solid white in a black line."""
+    an 8x8 ordered dither does the rest. Walls are solid white in a black line.
+    Lamps, display dots and text are authored as on CGA: a lit lamp is a solid
+    lens in a black ring, an unlit one a ring; a dot's brightness is its size;
+    text is solid in a black surround, and the deck's stencils are left off."""
     def rs(a):
         return np.asarray(Image.fromarray(a.astype(np.float32)).resize((MW, HERC_LINES), Image.BOX))
 
+    rows = np.minimum((np.arange(HERC_LINES) * H / HERC_LINES).astype(np.int32), H - 1)
+    cols = np.arange(MW) // S
+
+    def big(a):                                           # a world-resolution map on the Hercules grid
+        return a[rows][:, cols]
+
+    drop = (cv.alt_to >= 0) & (idx == cv.alt_from)
+    if drop.any():
+        rgb = rgb.copy()
+        u = up(drop)
+        rgb[u] = (np.array(TABLE, np.float32) / 255.0)[up(np.maximum(cv.alt_to, 0))[u]]
     small = np.stack([rs(rgb[..., k]) for k in range(3)], -1)
     y = lum(small)
     near = nearest(oklab(small.reshape(-1, 3))).reshape(y.shape)
@@ -1486,12 +1688,42 @@ def hercules(cv, rgb):
             dens[m] = lo + (hi - lo) * ramp_pos(name, y[m]) ** gam
     thr = np.tile(BAYER8, (HERC_LINES // 8 + 1, MW // 8))[:HERC_LINES]
     bit = dens > thr * 0.94 + 0.03
-    wall = rs(cv.wall) > 0.5
+    wall = rs(cv.wall if sprite is None else np.maximum(cv.wall, sprite)) > 0.5      # sprites are solid too
     ring = wall.copy()
     for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (0, 2), (0, -2), (1, 1), (-1, -1), (1, -1), (-1, 1)):
         ring |= np.roll(np.roll(wall, dy, 0), dx, 1)
     bit[ring & ~wall] = False
     bit[wall] = True
+    ih = big(idx)
+    hy_, hx_ = np.mgrid[0:HERC_LINES, 0:MW]
+    check = (hx_ // 2 + hy_ // 2) % 2 == 0
+    for lm in cv.lamps:
+        c, h_ = ih == lm["core"], ih == lm["halo"]
+        if lm["kind"] == "pose":
+            bit[c], bit[h_] = True, False
+        elif lm["lit"]:
+            bit[c], bit[h_] = True, False
+        else:
+            bit[c] = check[c] if lm["kind"] in ("target", "bumper") else False
+            bit[h_] = True
+    for (x0, y0, x1, y1), px_, lit_, dots in cv.leds:      # brightness is dot size
+        nr, nc = dots.shape
+        pitch = (y1 - y0) / float(nr)
+        share = lit_[:, 0].mean()
+        wy = (hy_ + 0.5) * H / HERC_LINES - y0
+        wx = (hx_ + 0.5) / S - x0
+        inside = (wy >= 0) & (wy < y1 - y0) & (wx >= 0) & (wx < x1 - x0)
+        r_ = np.clip((wy / pitch).astype(np.int32), 0, nr - 1)
+        c_ = np.clip((wx / ((x1 - x0) / float(nc))).astype(np.int32), 0, nc - 1)
+        yn = (wy / pitch - r_) / share
+        xn = wx / ((x1 - x0) / float(nc)) - c_
+        size = np.sqrt(dots[r_, c_] / 15.0) * 1.2 * (dots[r_, c_] >= 4)   # the glow is too faint to print
+        v = (np.maximum(np.abs(xn - 0.5), np.abs(yn - 0.5)) < 0.5 * size) & (yn < 1.0)
+        on = inside & (((ih >= LED0) & (ih < LED0 + 16)) | (yn >= 1.0))
+        bit = np.where(on, v, bit)
+    ink = big(cv.ink)
+    bit[(ink == 1) | (ink == 3) | (ink == 4)] = True
+    bit[ink == 2] = False
     return bit
 
 
@@ -1560,8 +1792,68 @@ def pack_bits(a, bits):
     return out
 
 
+def variant(L, dots, dot_lines=2, dot_gap=0):
+    """A layout with another dot grid. The displays keep their x and change
+    height: the upper one stays centred between the ramp and the hole's frame,
+    the lower one keeps its top edge, so the lines it gives up open in front of
+    the flippers, where the player is looking."""
+    V = copy.deepcopy(L)
+    h = dots[1] * (dot_lines + dot_gap)
+    tag = "" if (dot_lines, dot_gap) == (2, 0) else "-%dlit%ddark" % (dot_lines, dot_gap)
+    V.update(name="%s-%dx%d%s" % (L["name"], dots[0], dots[1], tag), display_dots=tuple(dots),
+             dot_lines=dot_lines, dot_gap=dot_gap)
+    for i, (k, (x0, y0, x1, y1)) in enumerate(sorted(L["displays"].items(), key=lambda kv: kv[1][1])):
+        top = y0 + ((y1 - y0 - h) // 2 if i == 0 else 0)
+        V["displays"][k] = (x0, top, x1, top + h)
+    check(V)
+    return V
+
+
+OPTIONS = [  # letter, dots, lit lines, dark lines, two caption lines
+    ("A", (64, 32), 2, 0, "A  64X32 DOTS  DOT 2 PX X 2 LINES", "128X64 PX  64 LINES OF TABLE"),
+    ("B", (64, 24), 2, 0, "B  64X24 DOTS  DOT 2 PX X 2 LINES", "128X48 PX  48 LINES OF TABLE"),
+    ("C", (64, 16), 2, 0, "C  64X16 DOTS  DOT 2 PX X 2 LINES", "128X32 PX  32 LINES OF TABLE"),
+    ("D", (64, 32), 1, 0, "D  64X32 DOTS  DOT 2 PX X 1 LINE", "128X32 PX  32 LINES OF TABLE"),
+    ("E", (64, 32), 1, 1, "E  64X32 DOTS  1 LINE LIT 1 DARK", "128X64 PX  64 LINES OF TABLE"),
+]
+
+
+def ball_disc(idx, bx, by):
+    """A plain 16-pixel ball for scale, in the ball's own colours (64-79)."""
+    sl = wwin(bx - 9, by - 8, bx + 9, by + 8)
+    nx, ny = (XW[sl] - bx) / 8.0, (YW[sl] - by * ASPECT) / 8.0
+    r = np.hypot(nx, ny)
+    lam = np.clip(-0.45 * nx - 0.55 * ny + 0.70 * np.sqrt(np.clip(1 - r * r, 0, 1)), 0, 1)
+    v = idx[sl]
+    v[r < 1.0] = (BALL0 + np.round(3 + 12 * lam ** 0.8)).astype(np.uint8)[r < 1.0]
+    v[(r >= 0.86) & (r < 1.0)] = 0
+
+
+def options_sheet(path, L, renders, pal, ink):
+    """The lower display under each option, at true aspect, with a ball beside
+    it and one on the glass."""
+    x0, x1, y0, y1 = 56, 248, 436, 572
+    tiles = []
+    for (letter, dots, dl, dg, cap1, cap2), (V, idx) in zip(OPTIONS, renders):
+        idx = idx.copy()
+        dx0, dy0, dx1, dy1 = sorted(V["displays"].values(), key=lambda r: r[1])[-1]
+        ball_disc(idx, dx1 + 17, dy0 + 7)
+        ball_disc(idx, dx1 - 20, dy1 - 9)
+        t = scale_true(idx[y0:y1, x0:x1], 3, 3.6)
+        caps = np.concatenate([label_strip([c], [t.shape[1]], 20, ink, 0) for c in (cap1, cap2)], 0)
+        tiles.append(np.concatenate([caps, np.zeros((4, t.shape[1]), np.uint8), t], 0))
+        tiles.append(np.zeros((tiles[-1].shape[0], 10), np.uint8))
+    out = np.concatenate(tiles[:-1], 1)
+    out = np.pad(out, 8)
+    return save_p(path, out, pal)
+
+
 def main():
     ap = argparse.ArgumentParser(description="Event Horizon's concept art.")
+    ap.add_argument("--dots", help="another dot grid for the displays, as COLSxROWS (e.g. 64x24): "
+                                   "writes art/eh-views-<grid>.png and nothing else")
+    ap.add_argument("--dot-lines", type=int, default=2, help="with --dots: lit lines a dot row")
+    ap.add_argument("--dot-gap", type=int, default=0, help="with --dots: dark lines under each dot row")
     ap.add_argument("--layout", choices=sorted(LAYOUTS), default="glass")
     ap.add_argument("--cga", choices=sorted(CGA_PALS), default="2h", help="the CGA palette of the reduction")
     ap.add_argument("--scratch", help="a directory for the master and review crops (never the repository)")
@@ -1569,6 +1861,15 @@ def main():
     L = LAYOUTS[a.layout]
     art = os.path.join(HERE, "art")
     os.makedirs(art, exist_ok=True)
+    white = TABLE.index(dac((255, 255, 255)))
+    if a.dots:
+        V = variant(L, tuple(int(v) for v in a.dots.lower().split("x")), a.dot_lines, a.dot_gap)
+        cv = build(V)
+        pal = palette(cv)
+        _, idx = finish(V, cv, pal, True, True)
+        name = "eh-views-%s.png" % V["name"].split("-", 1)[1]
+        print(name, save_p(os.path.join(art, name), sheet(idx, V["framings"], 2, 2.4, white, 0), pal), "bytes")
+        return
     cv = build(L)
     pal = palette(cv)
     rgb, idx = finish(L, cv, pal, True, True)
@@ -1595,8 +1896,7 @@ def main():
     _, plate0 = finish(L, cv, pal, False, False, gain=0.0)
     _, plate3 = finish(L, cv, pal, False, False, gain=4.0)
     sizes["eh-vga-true.png"] = save_p(os.path.join(art, "eh-vga-true.png"), scale_true(idx, 3, 3.6), pal)
-    sizes["eh-views.png"] = save_p(os.path.join(art, "eh-views.png"),
-                                   sheet(idx, L["framings"], 2, 2.4, TABLE.index(dac((255, 255, 255))), 0), pal)
+    sizes["eh-views.png"] = save_p(os.path.join(art, "eh-views.png"), sheet(idx, L["framings"], 2, 2.4, white, 0), pal)
     # CGA
     cpal = np.zeros((256, 3), np.uint8)
     cpal[:4] = CGA_PALS[a.cga]
@@ -1606,9 +1906,9 @@ def main():
     sizes["eh-cga-views.png"] = save_p(os.path.join(art, "eh-cga-views.png"),
                                        sheet(c_idx, L["framings"], 2, 2.4, 3, 0), cpal[:4], bits=2)
     # Hercules
-    hb = hercules(cv, rgb).astype(np.uint8)
+    hb = hercules(cv, rgb, idx, cv.sprite).astype(np.uint8)
     rgb_p, _ = finish(L, cv, pal, False, False)
-    hb_plate = hercules(cv, rgb_p).astype(np.uint8)
+    hb_plate = hercules(cv, rgb_p, plate).astype(np.uint8)
     hpal = np.array([(0, 0, 0), (255, 255, 255)], np.uint8)
     sizes["eh-herc.png"] = save_p(os.path.join(art, "eh-herc.png"), hb, hpal, bits=1)
     hfr = [(n, int(round(y0 * HERC_LINES / H))) for n, y0 in L["framings"]]
@@ -1616,10 +1916,20 @@ def main():
                                         sheet(hb, hfr, 2, 3, 1, 0, view=348, cols=2), hpal, bits=1)
     # the cycles, running
     sizes["eh-cycle.gif"] = cycle_gif(os.path.join(art, "eh-cycle.gif"), L, cv, idx)
+    # the display options: the same table under each dot grid
+    renders, opt_figs = [(L, idx)], [zsize(plate)]
+    for letter, dots, dl, dg, _, _ in OPTIONS[1:]:
+        V = variant(L, dots, dl, dg)
+        cvv = build(V)
+        renders.append((V, finish(V, cvv, pal, True, True)[1]))
+        opt_figs.append(zsize(finish(V, cvv, pal, False, False)[1]))
+    sizes["eh-display-options.png"] = options_sheet(os.path.join(art, "eh-display-options.png"), L, renders, pal, white)
+    sizes["eh-views-64x24.png"] = save_p(os.path.join(art, "eh-views-64x24.png"),
+                                         sheet(renders[1][1], L["framings"], 2, 2.4, white, 0), pal)
     figs = dict(
         vga=zsize(plate), vga_flat=zsize(plate0), vga_wide=zsize(plate3), vga_preview=zsize(idx),
         cga=zsize(pack_bits(c_plate, 2)), herc=zsize(np.packbits(hb_plate.astype(bool), axis=1)),
-        raw_vga=plate.size, raw_cga=plate.size // 4, raw_herc=MW * HERC_LINES // 8)
+        raw_vga=plate.size, raw_cga=plate.size // 4, raw_herc=MW * HERC_LINES // 8, options=opt_figs)
     write_palette_md(os.path.join(art, "PALETTE.md"), a, cv, pal, (np.unique(plate), np.unique(idx)), figs, sizes)
     for k, v in sizes.items():
         print("%-20s %8d bytes" % (k, v))
@@ -1711,6 +2021,15 @@ def write_palette_md(path, a, cv, pal, used, figs, sizes):
     o.append("| VGA preview (with sprites and display content) | %d | %d |" % (figs["raw_vga"], figs["vga_preview"]))
     o.append("| CGA 320x600, two bits a pixel | %d | **%d** |" % (figs["raw_cga"], figs["cga"]))
     o.append("| Hercules 640x936, one bit a pixel | %d | **%d** |" % (figs["raw_herc"], figs["herc"]))
+    o.append("\n## The display's dot grid\n")
+    o.append("`display_dots`, `dot_lines` and `dot_gap` in ehlayout.py; `--dots 64x24` renders the table with "
+             "another. A glass display's x0 and width are multiples of 8 (ehlayout.check). Here: %s.\n" %
+             ", ".join("%s at x %d-%d, y %d-%d" % ((k,) + (r[0], r[2], r[1], r[3]))
+                       for k, r in LAYOUTS[a.layout]["displays"].items()))
+    o.append("| option | lines of table a display takes | plate zlib-9 |\n|---|---|---|")
+    for (letter, dots, dl, dg, c1, c2), z in zip(OPTIONS, figs["options"]):
+        o.append("| %s: %dx%d dots, %d lit + %d dark lines a row%s | %d | %d |" % (
+            letter, dots[0], dots[1], dl, dg, " (the default)" if letter == "A" else "", dots[1] * (dl + dg), z))
     o.append("\n## Files\n")
     o.append("| file | bytes |\n|---|---|")
     for k, v in sizes.items():

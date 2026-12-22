@@ -62,9 +62,15 @@ the left inlane.
 
 ## 3. The displays
 
-**Undecided, on purpose.** The owner wants both placements prototyped and the
-choice made on what an in-table display measurably costs. Both are in
-`ehlayout.py` and the concept art is drawn for both.
+**Glass is the working design.** After seeing the first art the owner
+preferred the in-table displays: they feel part of the table and leave more
+room on the playfield. Both placements are still prototyped, and edge is the
+fallback if a glass display measures too dear. Both are in `ehlayout.py`.
+
+Two refinements from the owner, both being mocked up: the displays may be
+**less tall** than 32 dots, to give floor back to mechanics and art; and a
+display may be **offset** anywhere on the floor, as long as its left edge is
+on a multiple of 8 pixels (the plan, section 11).
 
 | | glass | edge |
 |---|---|---|
@@ -115,12 +121,27 @@ glass displays it rarely needs to.
 | right orbit | left flipper | the mirror; alternating the two is a combo |
 | the ramp | left flipper | slingshot behind the hole; lights the hole for a mode |
 | the hole | either flipper, through the well | starts the lit mode, or locks a probe |
-| HORIZON targets | right flipper | seven drop targets; completing them lights a lock |
+| HORIZON targets | the upper flipper | seven drop targets; completing them lights a lock |
 | wormhole A | an orbit that falls short, or the bumpers | sends the ball to wormhole B |
 | wormhole B | left flipper | sends the ball to wormhole A |
 | top lanes | the plunger (skill shot), the orbits | three lanes, steered with the flippers |
 | stand-ups | either flipper | relight the kickback; advance the moon |
 | the moon | any ball passing the hole | a bumper on a fixed arc; a jackpot target in one mode |
+
+**The upper flipper** (the owner's addition): a third flipper mid-table on the
+right, so that HORIZON, on the left, can be aimed at rather than hoped for
+from the bottom of the table. It works off the right flipper key. It needs a
+feed - a short guide that brings a ball down the right side onto it - and a
+miss has to fall on toward the main flippers. It is never on screen with the
+two main flippers, so no frame has more than two flippers changing pose.
+
+In the second art pass it sits at pivot (263, 362), tip (236, 377), about
+three quarters of a main flipper's length, in view in the LOWER framing. Its
+feed is a short lane between a new wall carrying the right stand-ups and the
+right orbit's guide; a miss rolls off the tip onto open floor. Making room
+moved the ramp's entrance up beside the hole's frame. One thing to settle in
+play: the ramp crosses over the top of that feed lane, so a ball in it is
+under the ramp until the last 25 lines or so.
 
 ## 6. Rules
 
@@ -273,12 +294,38 @@ up to make room for an inlane and an outlane, the ramp's return became a wire
 rail over the left guide, and the glass displays are centred on the playfield
 at x 84-212.
 
+**The second pass** (after the owner's verdict on the first):
+
+The display's height options, each with a ball for scale. From the left: the
+64x32 the first art used; 64x24; 64x16; 64x32 with dots one line tall; and
+64x32 with a dark line under each row of dots.
+
+![Display height options](floppy-flipper/art/eh-display-options.png)
+
+The whole table with 64x24 displays, which the artist preferred: score,
+status line and bar still read as three rows, and each display gives 16 lines
+back to the floor.
+
+![The four framings with 64x24 displays](floppy-flipper/art/eh-views-64x24.png)
+
+Also in that pass: the glass displays moved to x 88-216, the only 8-pixel
+boundary that clears both slingshots; the upper flipper went in; the
+wormholes became larger vortices; the deck gained pipes, grilles and caution
+strips; lamps gained bezels; and on CGA and Hercules the HORIZON targets are
+solid cards with solid letters, lamps are flat poses, and text meant to be
+read is solid ink or dropped. The plate now packs to 42,343 bytes for VGA,
+17,432 for CGA and 24,614 for Hercules.
+
 **The ball** has its own study:
 [floppy-flipper/ball/BALL-STUDY.md](floppy-flipper/ball/BALL-STUDY.md).
 Event Horizon's candidate is the survey probe, a steel sphere with a lit band
 and a red lens:
 
 ![The probe, ten frames at each speed](floppy-flipper/ball/strip-probe.png)
+
+The probe on the table, crossing the accretion disk:
+
+![The probe over the table art](floppy-flipper/ball/over-table-1.png)
 
 ## 11. A sketch of the rules script
 

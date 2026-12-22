@@ -9,8 +9,8 @@ LOOKING. BALL-STUDY.md beside it is what was seen. Nothing here measures the
 
     python3 docs/plans/floppy-flipper/ball/ffball.py     # writes everything
 
-Deterministic (no random numbers, no clock), numpy + Pillow only, about a
-minute. Outputs, all beside this file:
+Deterministic (no random numbers, no clock), numpy + Pillow only, about ten
+seconds. Outputs, all beside this file:
 
     sheet-<skin>.png           every frame, VGA size, x6 wide and x7.2 tall
     cards-<skin>.png           twelve frames as VGA, CGA and Hercules, on a
@@ -18,6 +18,8 @@ minute. Outputs, all beside this file:
     strip-<skin>.png           ten consecutive displayed frames at each speed
     roll-<skin>-<t>.gif        the ball crossing a floor at each speed, with
     roll-<skin>-<t>-noblur.gif and without the blur regime
+    over-table.gif, -N.png     the probe over the real Event Horizon art
+                               (../art/eh-vga-plate.png; skipped if absent)
     extra-*.png                the comparisons the study's choices rest on
     stats.txt                  the computed figures BALL-STUDY.md quotes
 
@@ -41,12 +43,14 @@ THE THREE TECHNIQUES (plan 7.3).
                     circumference. (ox,oy) is exact.
   C  texture phases B with (ox,oy) rounded to a 16x16 grid: 256 frames, one
                     step every 4 texels = 3.14 pixels of travel.
-  blur              above a speed threshold (on at 14 pixels a frame, off
-                    below 11), a frame chosen by direction only, 16
-                    directions: the pattern averaged along the travel and
-                    drawn as streaks, with a 4-pixel comb tail behind the
-                    ball, in a box of 24 x 20 that holds the ball and its
-                    tail whichever way it points.
+  blur              above a speed threshold (on at 16 pixels a frame, off
+                    below 13), a frame chosen by direction only: 8 directions
+                    x 3 variants. The pattern is averaged along the travel and
+                    drawn as streaks, with a comb tail of up to 4 pixels
+                    behind the ball. The box is 20 x 16 and is drawn OFFSET
+                    toward the tail (blur_hot()). The variants differ line by
+                    line and are shown in a shuffled order, never the same one
+                    twice running, so the regime shimmers but has no phase.
 
 COLOUR. A skin is 4 materials x 4 shades = 16 palette entries (VGA 64-79),
 index = material*4 + shade. THE SHADE OF A PIXEL NEVER CHANGES: it is a fixed
@@ -72,11 +76,12 @@ MAPP = 64                   # texels round the ball (B and C)
 TEX = MAPP / (2 * math.pi * BR)           # texels per pixel of travel
 NPOLE = 128                 # pole frames (A)
 NPH = 16                    # phases per axis (C)
-NBLUR = 16                  # blur directions
+NBLUR = 8                   # blur directions
+NVAR = 3                    # variants of each, shown in a shuffled order
 BLUR_E = 4.0                # blur stretch: the tail, in pixels, behind the ball
-BBW, BBH = 24, 20           # the blur box (VGA/CGA): the ball and its tail any way round
-HBH = 32                    # the Hercules blur box is 48 x 32
-BLUR_ON, BLUR_OFF = 14.0, 11.0            # the regime's hysteresis, pixels/frame
+BBW, BBH = 20, 16           # the blur box (VGA/CGA), drawn OFFSET toward the tail
+HBW, HBH = 40, 26           # the Hercules blur box
+BLUR_ON, BLUR_OFF = 16.0, 13.0            # the regime's hysteresis, pixels/frame
 SS = 6                      # supersampling for coverage and area sampling
 LIGHT = np.array([-0.50, -0.62, 0.60])
 LIGHT = LIGHT / np.linalg.norm(LIGHT)
@@ -103,12 +108,15 @@ K, C, M, Wh = 0, 1, 2, 3
 class Geo:
     """A box of W x H pixels showing a ball of radius R (in pixels), pixel
     height/width = aspect. With d and e the disc's trailing half is stretched
-    by e pixels against the unit direction of travel d, for the blur frames."""
+    by e pixels against the unit direction of travel d, for the blur frames;
+    centre is then where in the box the ball's centre sits."""
 
-    def __init__(self, W, H, R, aspect, d=None, e=0.0, ss=SS):
+    def __init__(self, W, H, R, aspect, d=None, e=0.0, centre=None, ss=SS):
         self.W, self.H, self.R, self.aspect, self.ss = W, H, R, aspect, ss
-        xs = ((np.arange(W * ss) + 0.5) / ss - W / 2) / R
-        ys = ((np.arange(H * ss) + 0.5) / ss - H / 2) * aspect / R
+        hx, hy = (W / 2, H / 2) if centre is None else centre
+        self.centre = (hx, hy)
+        xs = ((np.arange(W * ss) + 0.5) / ss - hx) / R
+        ys = ((np.arange(H * ss) + 0.5) / ss - hy) * aspect / R
         X, Y = np.meshgrid(xs, ys)
         if d is not None and e > 0:
             X, Y = self._squeeze(X, Y, d, e)
@@ -120,8 +128,8 @@ class Geo:
         self.cov = cov
         self.mask = cov >= 0.5
         # pixel-centre normals (clamped to the sphere) for shading and for B
-        cx = ((np.arange(W) + 0.5) - W / 2) / R
-        cy = ((np.arange(H) + 0.5) - H / 2) * aspect / R
+        cx = ((np.arange(W) + 0.5) - hx) / R
+        cy = ((np.arange(H) + 0.5) - hy) * aspect / R
         PX, PY = np.meshgrid(cx, cy)
         if d is not None and e > 0:
             PX, PY = self._squeeze(PX, PY, d, e)
@@ -442,13 +450,36 @@ def tex_share(geo, skin, ox, oy, tmap=None):
     return geo.area(m)
 
 
-def blur_geo(k, W=BBW, H=BBH, R=BR, aspect=ASPECT, e=BLUR_E):
+def blur_hot(k, W=BBW, H=BBH, R=BR, hh=BH / 2):
+    """Where the ball's centre sits in blur box k. The box is only 4 pixels
+    wider and 3 lines taller than the ball, so it is drawn offset toward the
+    tail: the centre is R from the leading side. Every offset is a whole
+    number of bytes across (0 or 4 pixels), and the disc lands on the same
+    pixels as in an ordinary frame."""
+    a = 2 * math.pi * k / NBLUR
+    dx, dy = math.cos(a), math.sin(a)
+    hx = W - R if dx > 0.3 else R
+    hy = H - hh if dy > 0.3 else (hh if dy < -0.3 else (H - 2 * hh) // 2 + hh)
+    return hx, hy
+
+
+def blur_geo(k, W=BBW, H=BBH, R=BR, aspect=ASPECT, e=BLUR_E, hh=BH / 2):
     a = 2 * math.pi * k / NBLUR
     d = (math.cos(a), math.sin(a))
-    return Geo(W, H, R, aspect, d=d, e=e), d
+    return Geo(W, H, R, aspect, d=d, e=e, centre=blur_hot(k, W, H, R, hh)), d
 
 
-def streak(geo, skin, d, share, comb=True):
+def jitter(a, b):
+    """A fixed pseudo-random number in 0..1 for each integer in a, salted by
+    b. Integer arithmetic only, so it is the same on every host."""
+    h = (np.asarray(a).astype(np.int64) + 1000) * 7919 + b * 104729 + 12345
+    h = (h * 2654435761) % 4294967296
+    h = h ^ (h >> 15)
+    h = (h * 2246822519) % 4294967296
+    return ((h >> 8) % 4096) / 4096.0
+
+
+def streak(geo, skin, d, share, v=0):
     """Material shares of a blur frame -> palette indices, as STREAKS. A
     16-entry palette has no blends, so a pixel cannot show the average; each
     2-pixel line along the travel instead takes ONE material, the lines
@@ -456,61 +487,73 @@ def streak(geo, skin, d, share, comb=True):
     drifting slowly along it so a streak has ends; the shares are sharpened
     first so the commonest material keeps most lines and the frame stays a
     ball). The tail, the part of the stretched disc behind the round ball, is
-    a comb of every other 1-pixel line."""
+    a comb of every other 1-pixel line.
+
+    v picks one of NVAR variants of the same frame. What differs is drawn
+    from jitter(), independently for every line: where each streak ends (up
+    to 5 pixels either way), a nudge to its threshold (so a line near a
+    boundary changes material), how long each tooth of the comb is, and the
+    size of the glint. No two lines move together, so a run of variants shimmers
+    and cannot read as a turn in either direction."""
     H, W = geo.H, geo.W
     sc = geo.R / BR                                   # Hercules is twice the size
-    x = (np.arange(W) + 0.5) - W / 2
-    y = ((np.arange(H) + 0.5) - H / 2) * geo.aspect
+    hx, hy = geo.centre
+    x = (np.arange(W) + 0.5) - hx
+    y = ((np.arange(H) + 0.5) - hy) * geo.aspect
     X, Y = np.meshgrid(x, y)
     par = (X * d[0] + Y * d[1]) / sc
     perp = (-X * d[1] + Y * d[0]) / sc
-    line = np.floor(perp / 2.2 + 0.5)
-    t = (line * 0.6180339887 + 0.31 + 0.012 * par) % 1.0
+    line = np.floor(perp / 2.2 + 0.5).astype(int)
+    slip = (jitter(line, v) - 0.5) * 10.0
+    wob = (jitter(line, v + 80) - 0.5) * 0.10
+    t = (line * 0.6180339887 + 0.31 + wob + 0.020 * (par + slip)) % 1.0
     sh = share / np.maximum(share.sum(-1, keepdims=True), 1e-9)
     sh = sh ** 1.6
     sh = sh / np.maximum(sh.sum(-1, keepdims=True), 1e-9)
     m = np.minimum((np.cumsum(sh, -1) < t[..., None]).sum(-1), 3)
-    idx = np.where(geo.mask, m * 4 + geo.shade, 255)
-    if comb:
-        edge = np.sqrt(np.clip(BR ** 2 - perp ** 2, 0, None))
-        tail = par < -(edge - 1.0)
-        idx = np.where(tail & (np.floor(perp / 1.1 + 0.5).astype(int) & 1 == 1), 255, idx)
-    return idx.astype(np.uint8)
+    shade = geo.shade
+    if v % NVAR == 1:                                 # the glint shrinks to its core
+        core = geo.light >= geo.light[geo.mask].max() - 1e-9
+        shade = np.where((shade == 3) & ~core, 2, shade)
+    idx = np.where(geo.mask, m * 4 + shade, 255)
+    tooth = np.floor(perp / 1.1 + 0.5).astype(int)
+    edge = np.sqrt(np.clip(BR ** 2 - perp ** 2, 0, None))
+    reach = 4.5 * jitter(tooth, v + 40) - 0.5         # a tooth is 0 to 4 pixels long
+    gone = (par < -(edge - 1.0)) & ((tooth & 1 == 1) | (par < -(edge + reach)))
+    return np.where(gone, 255, idx).astype(np.uint8)
 
 
-def blur_frames_pole(skin, W=BBW, H=BBH, R=BR, aspect=ASPECT, e=BLUR_E, shares=False):
+def blur_frames_pole(skin, W=BBW, H=BBH, R=BR, aspect=ASPECT, e=BLUR_E, hh=BH / 2):
     """Blur frames for a pole skin: the pattern averaged over a whole turn
     about the roll axis, the pole tumbling end over end (the liveliest case).
-    shares: return (geo, d, share) instead, for the Hercules reduction."""
+    Returns, for each direction, (geo, d, [NVAR frames])."""
     out = []
     for k in range(NBLUR):
-        geo, d = blur_geo(k, W, H, R, aspect, e)
+        geo, d = blur_geo(k, W, H, R, aspect, e, hh)
         share = np.zeros((H, W, 4))
         nturn = 48
         for j in range(nturn):
             th = 2 * math.pi * (j + 0.5) / nturn
             pole = np.array([d[0] * math.cos(th), d[1] * math.cos(th), math.sin(th)])
             share += geo.area(skin.material((geo.n * pole).sum(-1)))
-        out.append((geo, d, share) if shares else streak(geo, skin, d, share))
+        out.append((geo, d, [streak(geo, skin, d, share, v) for v in range(NVAR)]))
     return out
 
 
-def blur_frames_tex(skin, W=BBW, H=BBH, R=BR, aspect=ASPECT, e=BLUR_E, shares=False,
-                    tmap=None, span=None):
+def blur_frames_tex(skin, W=BBW, H=BBH, R=BR, aspect=ASPECT, e=BLUR_E, hh=BH / 2):
     """Blur frames for the map: the map averaged along the travel over most of
-    a turn, from a fixed place."""
-    tmap = skin.map if tmap is None else tmap
-    P = tmap.shape[0]
-    span = P * 0.75 if span is None else span
+    a turn, from a fixed place. Returns as blur_frames_pole()."""
+    P = skin.map.shape[0]
+    span = P * 0.75
     out = []
     for k in range(NBLUR):
-        geo, d = blur_geo(k, W, H, R, aspect, e)
+        geo, d = blur_geo(k, W, H, R, aspect, e, hh)
         share = np.zeros((H, W, 4))
         nstep = 48
         for j in range(nstep):
             t = ((j + 0.5) / nstep - 0.5) * span
-            share += tex_share(geo, skin, P * 0.5 + d[0] * t, P * 0.25 + d[1] * t, tmap)
-        out.append((geo, d, share) if shares else streak(geo, skin, d, share))
+            share += tex_share(geo, skin, P * 0.5 + d[0] * t, P * 0.25 + d[1] * t)
+        out.append((geo, d, [streak(geo, skin, d, share, v) for v in range(NVAR)]))
     return out
 
 
@@ -628,7 +671,7 @@ class Ball:
         if tech == "A":
             self.poles = fib_poles(NPOLE)
             self.frames = [pole_frame(g, skin, p) for p in self.poles]
-            self.blur = blur_frames_pole(skin)
+            make = blur_frames_pole
         else:
             self.poles = None
             self.frames = None
@@ -636,11 +679,14 @@ class Ball:
                 st = MAPP // NPH
                 self.frames = [[tex_frame(g, skin, i * st, j * st) for i in range(NPH)]
                                for j in range(NPH)]
-            self.blur = blur_frames_tex(skin)
-        hb = dict(W=2 * BBW, H=HBH, R=HR, aspect=HASPECT, e=2 * BLUR_E, shares=True)
-        hs = blur_frames_pole(skin, **hb) if tech == "A" else blur_frames_tex(skin, **hb)
-        self.hblur = [herc_idx(g2, skin, streak(g2, skin, d, sh)) for g2, d, sh in hs]
-        self.bgeo = [blur_geo(k)[0] for k in range(NBLUR)]
+            make = blur_frames_tex
+        # blur[k][v]: direction k (0 = right, clockwise on screen), variant v
+        bl = make(skin)
+        self.bgeo = [g2 for g2, d, fr in bl]
+        self.blur = [fr for g2, d, fr in bl]
+        self.bhot = [(int(g2.centre[0]), int(g2.centre[1])) for g2 in self.bgeo]
+        hb = make(skin, W=HBW, H=HBH, R=HR, aspect=HASPECT, e=2 * BLUR_E, hh=HH / 2)
+        self.hblur = [[herc_idx(g2, skin, f) for f in fr] for g2, d, fr in hb]
         self.reset()
 
     def reset(self):
@@ -648,7 +694,8 @@ class Ball:
         self.pole /= np.linalg.norm(self.pole)
         self.ox, self.oy = MAPP * 0.5, MAPP * 0.25        # the equator, Africa up front
         self.blurred = False
-        self.last = None
+        self.bvar, self.lfsr = 0, 0xACE1
+        self.hot = (BW // 2, BH // 2)
 
     def advance(self, dx, dy_lines):
         """Roll by a world step (pixels, lines)."""
@@ -682,7 +729,11 @@ class Ball:
 
     def shown(self, blur=True):
         """The frame the game would show after advance(): a blur frame above
-        the threshold, with hysteresis."""
+        the threshold, with hysteresis. Sets self.hot, where the ball's centre
+        is in that frame's box. A blur frame's variant is stepped by one or
+        two (a 16-bit shift register picks), so the same variant never shows
+        twice running and the order has no direction."""
+        self.hot = (BW // 2, BH // 2)
         if blur:
             if self.speed >= BLUR_ON:
                 self.blurred = True
@@ -690,7 +741,11 @@ class Ball:
                 self.blurred = False
             if self.blurred:
                 k = int(round(self.dir / (2 * math.pi / NBLUR))) % NBLUR
-                return self.blur[k]
+                bit = self.lfsr & 1
+                self.lfsr = (self.lfsr >> 1) ^ (0xB400 if bit else 0)
+                self.bvar = (self.bvar + 1 + bit) % NVAR
+                self.hot = self.bhot[k]
+                return self.blur[k][self.bvar]
         return self.frame()
 
 
@@ -705,19 +760,19 @@ def out_sheet(ball):
         frames = ball.frames
         cols = 16
         title = "%s - technique A, %d pole frames (16x13), then %d blur frames (%dx%d)" % (
-            skin.name, len(frames), NBLUR, BBW, BBH)
+            skin.name, len(frames), NBLUR * NVAR, BBW, BBH)
     else:
         frames = [f for row in ball.frames for f in row]
         cols = 16
         title = "%s - technique C, %dx%d phases = %d frames (16x13; B shows the same pixels " \
                 "at any offset), then %d blur frames (%dx%d)" % (
-                    skin.name, NPH, NPH, len(frames), NBLUR, BBW, BBH)
+                    skin.name, NPH, NPH, len(frames), NBLUR * NVAR, BBW, BBH)
     c0 = cell(frames[0], skin.pal, FLOOR_DARK, sx, sy)
     ch, cw = c0.shape[:2]
     rows = (len(frames) + cols - 1) // cols
-    b0 = cell(ball.blur[0], skin.pal, FLOOR_DARK, sx, sy)
+    b0 = cell(ball.blur[0][0], skin.pal, FLOOR_DARK, sx, sy)
     bh, bw = b0.shape[:2]
-    brow = (NBLUR + 7) // 8
+    brow = NVAR
     W = max(cols * cw, 8 * bw) + 8
     Himg = 24 + rows * ch + 24 + brow * bh + 60
     img = Image.new("RGB", (W, Himg), tuple(int(v) for v in FLOOR_DARK))
@@ -726,10 +781,12 @@ def out_sheet(ball):
         c = cell(f, skin.pal, FLOOR_DARK, sx, sy)
         img.paste(Image.fromarray(c), (4 + (i % cols) * cw, 24 + (i // cols) * ch))
     y0 = 24 + rows * ch
-    label(img, (6, y0 + 4), "blur frames, by direction of travel (0 = right, clockwise on screen)")
-    for i, f in enumerate(ball.blur):
-        c = cell(f, skin.pal, FLOOR_DARK, sx, sy)
-        img.paste(Image.fromarray(c), (4 + (i % 8) * bw, y0 + 24 + (i // 8) * bh))
+    label(img, (6, y0 + 4), "blur frames: a column for each direction of travel (right, then "
+          "clockwise on screen), a row for each variant")
+    for k in range(NBLUR):
+        for v in range(NVAR):
+            c = cell(ball.blur[k][v], skin.pal, FLOOR_DARK, sx, sy)
+            img.paste(Image.fromarray(c), (4 + k * bw, y0 + 24 + v * bh))
     # the palette
     y1 = y0 + 24 + brow * bh + 4
     label(img, (6, y1 + 8), "palette 64-79:")
@@ -798,11 +855,12 @@ def out_cards(ball):
         chs.append(max(c.shape[0] for c in line))
     W = 12 * (cw + 4) + 8
     bl = []
-    for k in (0, 2, 4, 10):
-        bl.append(cell(ball.blur[k], skin.pal, FLOOR_DARK, 6, 7.2, pad=1))
-        bl.append(cell(cga_frame(ball.bgeo[k], skin, ball.blur[k]), CGA,
+    for k in (0, 1, 2, 5):
+        bl.append(cell(ball.blur[k][0], skin.pal, FLOOR_DARK, 6, 7.2, pad=1))
+        bl.append(cell(cga_frame(ball.bgeo[k], skin, ball.blur[k][0]), CGA,
                        lambda w, h: cga_floor(w, h, False), 6, 7.2, pad=1))
-        bl.append(cell(ball.hblur[k], HPAL, lambda w, h: herc_floor(w, h, False), 3, 3 * HASPECT, pad=2))
+        bl.append(cell(ball.hblur[k][0], HPAL, lambda w, h: herc_floor(w, h, False), 3, 3 * HASPECT,
+                       pad=2))
     blh = max(c.shape[0] for c in bl)
     Himg = 26 + sum(h + 22 for h in chs) + blh + 26
     img = Image.new("RGB", (W, Himg), (16, 16, 20))
@@ -861,8 +919,8 @@ def out_strip(balls):
         label(img, (6, y + 46), "%d px/s at 35 fps" % (v * 35))
         if blur:
             label(img, (6, y + 62), "BLUR REGIME", fill=(255, 210, 90))
-            label(img, (6, y + 78), "7 frames; all the same,")
-            label(img, (6, y + 94), "by construction")
+            label(img, (6, y + 78), "7 frames: one direction,")
+            label(img, (6, y + 94), "3 variants, shuffled")
         for bi, (b, exact, name) in enumerate(blocks):
             if blur and exact:
                 continue
@@ -924,12 +982,12 @@ def gif_passes():
     out.append(("diagonal, 10 px/frame", [(330 - i * 9.0, 20 + i * 1.9) for i in range(n)]))
     # a lob: fast, slowing over the top, fast again (crosses the blur threshold)
     path = []
-    x, y, vx, vy = 6.0, 92.0, 7.0, -7.4
+    x, y, vx, vy = 6.0, 92.0, 11.0, -10.0
     while x < GW + 10 and len(path) < 200:
         path.append((x, y))
         x += vx
         y += vy
-        vy += 0.42
+        vy += 0.7
         if y > 92:
             y, vy = 92, -abs(vy) * 0.78
     out.append(("a lob (speed varies)", path))
@@ -973,7 +1031,7 @@ def out_gif(ball, blur, name, keep=None):
             f = ball.shown(blur)
             scene = floor.copy()
             H, W = f.shape
-            x0, y0 = xr - W // 2, yr - H // 2
+            x0, y0 = xr - ball.hot[0], yr - ball.hot[1]
             xa, ya = max(x0, 0), max(y0, 0)
             xb, yb = min(x0 + W, GW), min(y0 + H, GH)
             if xa < xb and ya < yb:
@@ -1069,6 +1127,255 @@ def out_extra_shade(ball):
     return save(img, "extra-shade.png")
 
 
+# ---- the case a pole skin cannot show ----------------------------------------
+def out_extra_pole_axis(ball):
+    """A pole skin is a function of latitude about its pole, so a pole lying
+    ALONG the roll axis (across the travel, in the table's plane) is turned
+    about itself and the picture cannot change. Rows: the pole on the axis,
+    then tilted off it by 15, 30, 45 and 90 degrees; 12 frames at 4 px/frame."""
+    skin = ball.skin
+    sx, sy = 6, 7.2
+    cw, ch = int((BW + 2) * sx), int(round((BH + 2) * sy))
+    rows = [(0, "pole ON the roll axis"), (15, "15 degrees off it"), (30, "30 degrees off it"),
+            (45, "45 degrees off it"), (90, "90: end over end")]
+    lw = 190
+    img = Image.new("RGB", (lw + 12 * cw + 8, 44 + len(rows) * (ch + 4) + 6), (12, 12, 16))
+    label(img, (6, 4), "%s - rolling RIGHT at 4 px/frame, 12 frames; the roll axis is vertical on "
+          "screen. The pole starts on it, or tilted off it" % skin.name, font=FONTB)
+    label(img, (lw, 24), "exact pole (128 stored frames can only do worse)")
+    for ri, (deg, name) in enumerate(rows):
+        y = 44 + ri * (ch + 4)
+        label(img, (6, y + 8), name, font=FONTB)
+        a = math.radians(deg)
+        frac = 1 - math.cos(a)
+        if 0 < deg < 90:
+            label(img, (6, y + 30), "%.1f%% of all poles are" % (100 * frac))
+            label(img, (6, y + 46), "this close to the axis or closer")
+        # tilt toward the viewer and a little along the travel, off every axis
+        pole = np.array([math.sin(a) * 0.5, -math.cos(a), math.sin(a) * 0.866])
+        for i in range(12):
+            c = cell(pole_frame(ball.geo, skin, pole), skin.pal, FLOOR_DARK, sx, sy, pad=1)
+            img.paste(Image.fromarray(c), (lw + i * cw, y))
+            pole = roll_pole(pole, 4, 0)
+    return save(img, "extra-pole-axis.png")
+
+
+# ---- the probe over the real table -------------------------------------------
+PLATE = os.path.join(HERE, "..", "art", "eh-vga-plate.png")
+# What ehlayout.py's LAYOUTS["glass"] said when this was written; read from
+# there when it can be, so a moved framing is followed.
+TABLE_FALLBACK = dict(framings=[("TOP", 0), ("HOLE", 150), ("LOWER", 290), ("BASE", 400)], dot=2)
+
+
+def table_layout():
+    """The glass layout out of ../ehlayout.py, without leaving a .pyc there."""
+    import importlib.util
+    import sys
+    path = os.path.join(HERE, "..", "ehlayout.py")
+    old = sys.dont_write_bytecode
+    try:
+        sys.dont_write_bytecode = True
+        spec = importlib.util.spec_from_file_location("ehlayout_for_ffball", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        L = mod.LAYOUTS["glass"]
+        return dict(framings=list(L["framings"]), dot=L.get("dot", 2))
+    except Exception:                                # absent or mid-edit: use the note above
+        return TABLE_FALLBACK
+    finally:
+        sys.dont_write_bytecode = old
+
+
+def plate_displays(plate):
+    """The displays' rectangles, found IN THE PLATE: the only pixels it has in
+    the display shades (80-95). The art and ehlayout.py are edited by other
+    hands and can be a step apart; the picture is what the ball is drawn on."""
+    mask = (plate >= 80) & (plate <= 95)
+    rows = np.flatnonzero(mask.any(1))
+    out = []
+    if len(rows):
+        for run in np.split(rows, np.flatnonzero(np.diff(rows) > 1) + 1):
+            cols = np.flatnonzero(mask[run[0]:run[-1] + 1].any(0))
+            out.append((int(cols[0]), int(run[0]), int(cols[-1]) + 1, int(run[-1]) + 1))
+    return out
+
+
+def light_display(plate, rect, lines, dot, invert):
+    """Fill a display's rectangle with a LIT picture, in the display shades
+    (palette 80-95): the plate's displays are dark, and a lit one is the
+    harder floor for the ball. The picture is a stand-in, not the game's."""
+    x0, y0, x1, y1 = rect
+    dw, dh = (x1 - x0) // dot, (y1 - y0) // dot
+    t = Image.new("L", (dw, dh), 0)
+    d = ImageDraw.Draw(t)
+    f = ImageFont.load_default(size=max(8, dh // 2 - 3))
+    for i, txt in enumerate(lines):
+        d.text((2, i * (dh // 2) - 1), txt, fill=255, font=f)
+    on = np.asarray(t) > 110
+    yy, xx = np.mgrid[0:dh, 0:dw]
+    if invert:                                       # the lower half as a lit block
+        on = np.where(yy >= dh // 2, ~on, on)
+    edge = (yy == 0) | (yy == dh - 1) | (xx == 0) | (xx == dw - 1)
+    dots = np.where(on, 95, np.where(edge, 86, 81)).astype(np.uint8)
+    plate[y0:y0 + dh * dot, x0:x0 + dw * dot] = np.repeat(np.repeat(dots, dot, 0), dot, 1)
+
+
+def polyline(points, step):
+    """Positions along a polyline every `step` PHYSICAL pixels (a line is
+    ASPECT of them), as (x, y_lines)."""
+    out, carry = [], 0.0
+    for (xa, ya), (xb, yb) in zip(points, points[1:]):
+        seg = math.hypot(xb - xa, (yb - ya) * ASPECT)
+        t = carry
+        while t <= seg:
+            out.append((xa + (xb - xa) * t / seg, ya + (yb - ya) * t / seg))
+            t += step
+        carry = t - seg
+    return out
+
+
+TABLE_PASSES = [
+    # (framing, name, polyline in world pixels and lines, still: (speed, x, y))
+    ("HOLE", "across the accretion disk", [(34, 322), (104, 300), (150, 286), (200, 292), (266, 312)],
+     (8, 172, 288)),
+    ("HOLE", "up the right orbit lane", [(282, 352), (282, 144)], (8, 282, 250)),
+    ("HOLE", "across the lit scanner display", [(66, 236), (120, 196), (176, 172), (232, 146)],
+     (8, 150, 184)),
+    ("BASE", "across the lit helm display", [(56, 436), (110, 468), (160, 492), (246, 474)],
+     (8, 150, 488)),
+    ("BASE", "through the flipper zone", [(30, 466), (56, 522), (118, 552), (160, 562),
+                                           (202, 550), (252, 500)], (8, 130, 556)),
+]
+
+
+def table_plate(skin):
+    """The table's plate with both displays lit, its palette with the skin in
+    64-79, and the layout; None if the art is not there or not as expected."""
+    if not os.path.exists(PLATE):
+        return None
+    im = Image.open(PLATE)
+    if im.mode != "P" or im.size != (320, 600):
+        return None
+    plate = np.asarray(im).copy()
+    L = table_layout()
+    rects = plate_displays(plate)
+    words = [(["LOCK 2", "SCAN"], False), (["1250000", "BALL 2"], True)]
+    for rect, (lines, inv) in zip(rects, words):
+        light_display(plate, rect, lines, L["dot"], inv)
+    pal = im.getpalette()
+    pal = pal + [0] * (768 - len(pal))
+    for i in range(16):
+        pal[3 * (64 + i):3 * (64 + i) + 3] = [int(v) for v in skin.pal[i]]
+    return plate, pal, L
+
+
+RIM_SPOTS = [(86, 468), (150, 548), (268, 560), (40, 512), (150, 496), (118, 462), (150, 290),
+             (134, 296), (282, 300), (24, 250), (146, 558), (240, 520), (84, 244), (206, 212)]
+
+
+def out_extra_rim(ball):
+    """The one palette-free tweak tried for the table: the disc's edge ring
+    never brighter than shade 1. Top row as shipped, bottom row with it, the
+    ball set down on the hardest floors (rails, lamps, lit displays, the disk)."""
+    got = table_plate(ball.skin)
+    if got is None:
+        return None
+    plate, pal, L = got
+    rgb = np.array(pal, dtype=np.uint8).reshape(256, 3)
+    g = ball.geo
+    dark = Geo(BW, BH, BR, ASPECT)
+    dark.shade = np.where(g.ring & (g.shade > 1), 1, g.shade)
+    rows = []
+    for geo in (g, dark):
+        row = []
+        for i, (x, y) in enumerate(RIM_SPOTS):
+            f = pole_frame(geo, ball.skin, ball.poles[(i * 37) % NPOLE])
+            sc = plate[y - 14:y + 14, x - 16:x + 16].copy()
+            sub = sc[8:8 + BH, 8:8 + BW]
+            m = f != 255
+            sub[m] = f[m] + 64
+            row.append(mag(rgb[sc], 5, 6))
+        rows.append(np.hstack(row))
+    a = np.vstack(rows)
+    img = Image.new("RGB", (a.shape[1], a.shape[0] + 22), (12, 12, 16))
+    label(img, (6, 3), "the probe on the table's hardest floors: as shipped (top), and with the edge "
+          "ring held to shade 1 (bottom)")
+    img.paste(Image.fromarray(a), (0, 22))
+    return save(img, "extra-rim.png")
+
+
+def out_over_table(ball):
+    """The probe rolling over the real Event Horizon art, if it is there."""
+    got = table_plate(ball.skin)
+    if got is None:
+        return None
+    plate, pal, L = got
+    rgb = np.array(pal, dtype=int).reshape(256, 3)
+    used = [i for i in range(64)]                    # caption colours out of the table's own
+
+    def near(c):
+        return used[int(np.argmin(((rgb[used] - np.array(c)) ** 2).sum(-1)))]
+
+    c_text, c_dim, c_back = near((255, 255, 255)), near((120, 140, 180)), near((0, 0, 0))
+    frm = dict((n, y) for n, y in L["framings"])
+    CAP = 26
+    OW, OH = 320 * 3, int(200 * 3.6)
+    yi = np.minimum((np.arange(OH) / 3.6).astype(int), 199)
+    xi = np.arange(OW) // 3
+    frames, stills, caps = [], [], {}
+    for fname, pname, pts, (sv, sx_, sy_) in TABLE_PASSES:
+        top = frm.get(fname, 0)
+        view = plate[top:top + 200]
+        for v in (4, 8, 12):
+            path = polyline(pts, v)
+            if v == 4:                               # the slow pass: the middle of the path
+                path = path[len(path) // 5:len(path) - len(path) // 5]
+            ball.reset()
+            px, py = int(round(path[0][0])), int(round(path[0][1]))
+            best = None
+            for (x, y) in path:
+                xr, yr = int(round(x)), int(round(y))
+                ball.advance(xr - px, yr - py)
+                px, py = xr, yr
+                f = ball.shown(True)
+                scene = view.copy()
+                H, W = f.shape
+                x0, y0 = xr - ball.hot[0], yr - top - ball.hot[1]
+                xa, ya, xb, yb = max(x0, 0), max(y0, 0), min(x0 + W, 320), min(y0 + H, 200)
+                if xa < xb and ya < yb:
+                    sub = f[ya - y0:yb - y0, xa - x0:xb - x0]
+                    dst = scene[ya:yb, xa:xb]
+                    m = sub != 255
+                    dst[m] = sub[m] + 64
+                big = np.full((CAP + OH, OW), c_back, dtype=np.uint8)
+                big[CAP:] = scene[yi][:, xi]
+                key = (fname, pname, v)
+                if key not in caps:
+                    t = Image.new("L", (OW, CAP), 0)
+                    ImageDraw.Draw(t).text((8, 4), "%s framing: %s, %d px/frame" % (fname, pname, v),
+                                           fill=255, font=FONTB)
+                    caps[key] = np.asarray(t) > 110
+                big[:CAP][caps[key]] = c_text
+                pim = Image.fromarray(big, "P")
+                pim.putpalette(pal)
+                frames.append(pim)
+                if v == sv:
+                    dist = math.hypot(x - sx_, (y - sy_) * ASPECT)
+                    if best is None or dist < best[0]:
+                        best = (dist, pim)
+            if v == sv:
+                stills.append(best[1])
+    path = os.path.join(HERE, "over-table.gif")
+    frames[0].save(path, save_all=True, append_images=frames[1:], duration=30, loop=0,
+                   optimize=False, disposal=1)
+    for i, st in enumerate(stills[:1] + stills[2:]):  # the disk, both displays, the flippers
+        st.convert("RGB").save(os.path.join(HERE, "over-table-%d.png" % (i + 1)), optimize=True)
+    # the orbit lane's still is the least interesting: it goes in as number 5
+    stills[1].convert("RGB").save(os.path.join(HERE, "over-table-5.png"), optimize=True)
+    return path, len(frames)
+
+
+
 # ---- computed figures ------------------------------------------------------
 def stats(balls):
     L = []
@@ -1077,11 +1384,11 @@ def stats(balls):
     vga = BW * BH
     cga = (BW // 4) * BH
     her = (HW // 8) * HH
-    bv, bc, bh = BBW * BBH, (BBW // 4) * BBH, ((2 * BBW) // 8) * HBH
+    bv, bc, bh = BBW * BBH, (BBW // 4) * BBH, (HBW // 8) * HBH
     L.append("box bytes a frame:  VGA %dx%d = %d   CGA %d   Hercules %dx%d = %d" % (
         BW, BH, vga, cga, HW, HH, her))
     L.append("blur box bytes:     VGA %dx%d = %d   CGA %d   Hercules %dx%d = %d\n" % (
-        BBW, BBH, bv, bc, 2 * BBW, HBH, bh))
+        BBW, BBH, bv, bc, HBW, HBH, bh))
     for nm, n in (("A pole frames", NPOLE), ("C texture phases", NPH * NPH)):
         L.append("%-18s %3d frames: VGA %6d  CGA %6d  Hercules %6d" % (nm, n, n * vga, n * cga, n * her))
         L.append("%-18s with 4 pre-shifted copies (5 bytes wide): CGA %6d  Hercules %6d" % (
@@ -1089,7 +1396,7 @@ def stats(balls):
     L.append("%-18s map %dx%d = %d bytes + two %d-entry lookups; no frames" % (
         "B live texture", MAPP, MAPP, MAPP * MAPP, BW))
     L.append("%-18s %3d frames: VGA %6d  CGA %6d  Hercules %6d\n" % (
-        "blur frames", NBLUR, NBLUR * bv, NBLUR * bc, NBLUR * bh))
+        "blur frames", NBLUR * NVAR, NBLUR * NVAR * bv, NBLUR * NVAR * bc, NBLUR * NVAR * bh))
     L.append("turn of the ball a displayed frame (circumference %.1f px):" % (2 * math.pi * BR))
     for v in SPEEDS:
         d = math.degrees(v / BR)
@@ -1128,6 +1435,7 @@ def main():
     out_extra_size([probe, planet, globe])
     out_extra_map(globe)
     out_extra_shade(bp)
+    out_extra_pole_axis(bp)
     for b in (bp, bl, bc):
         out_sheet(b)
         out_cards(b)
@@ -1140,6 +1448,13 @@ def main():
             nm = "roll-%s-%s%s.gif" % (b.skin.name, b.tech, "" if blur else "-noblur")
             p, n, _ = out_gif(b, blur, nm)
             print("%s: %d frames, %d bytes" % (nm, n, os.path.getsize(p)))
+    out_extra_rim(bp)
+    got = out_over_table(bp)
+    if got is None:
+        print("over-table.gif: skipped, ../art/eh-vga-plate.png is not there as a 320x600 "
+              "indexed picture")
+    else:
+        print("over-table.gif: %d frames, %d bytes" % (got[1], os.path.getsize(got[0])))
 
 
 if __name__ == "__main__":

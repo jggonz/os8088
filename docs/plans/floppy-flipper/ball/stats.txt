@@ -2,14 +2,14 @@ COMPUTED figures (ffball.py). Bytes are raw pixels in the box; no masks, no
 pre-shifted copies, no index tables. Nothing here is a speed on the 8088.
 
 box bytes a frame:  VGA 16x13 = 208   CGA 52   Hercules 32x21 = 84
-blur box bytes:     VGA 24x20 = 480   CGA 120   Hercules 48x32 = 192
+blur box bytes:     VGA 20x16 = 320   CGA 80   Hercules 40x26 = 130
 
 A pole frames      128 frames: VGA  26624  CGA   6656  Hercules  10752
                    with 4 pre-shifted copies (5 bytes wide): CGA  33280  Hercules  53760
 C texture phases   256 frames: VGA  53248  CGA  13312  Hercules  21504
                    with 4 pre-shifted copies (5 bytes wide): CGA  66560  Hercules 107520
 B live texture     map 64x64 = 4096 bytes + two 16-entry lookups; no frames
-blur frames         16 frames: VGA   7680  CGA   1920  Hercules   3072
+blur frames         24 frames: VGA   7680  CGA   1920  Hercules   3120
 
 turn of the ball a displayed frame (circumference 50.3 px):
    1 px/frame =   7.2 deg; a pattern that repeats every half turn sees   7.2 of 180

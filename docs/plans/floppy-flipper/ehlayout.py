@@ -40,17 +40,32 @@ def mirror(tri):
 # and up so an outlane AND an inlane fit beside each and a ball passes between
 # a slingshot and its flipper; the ramp's return is a wire rail over the left
 # orbit's guide and ends in the left inlane (`ramp_wire` is where it starts).
-# glass: the panels are centred on the playfield (x 84-212), not the screen;
+# glass: the panels sit near the playfield's centre (x 88-216), not the screen's;
 # bumper 3 is 4 lines higher, clear of the ramp's crossing. edge: the arch
 # starts 6 lines under the backboard display and everything above the hole
 # moved down to suit; the plunger lane's top is at 126.
+#
+# The THIRD FLIPPER (`upper_flipper`, rest pose, pivot then tip) is on the
+# right below the hole, pointing down-left: it swings up and sends the ball
+# left and a little upward at the HORIZON bank. It is fed by a short lane
+# (`feed_wall` is its left wall, with the right-hand stand-ups mounted on it;
+# the right orbit's guide is its right wall) that catches a ball coming down
+# the right side and drops it on the flipper's heel. A ball that misses rolls
+# off the tip onto the open floor above the main flippers. To make room the
+# ramp's entrance moved up beside the hole's frame (it was at 232,410) and its
+# right leg now leans in to it; the ramp passes over the top of the feed lane,
+# not over the flipper.
+# Wormhole A moved 6 right and the spinner lamps into the lane mouths, to give
+# each wormhole a vortex of radius 20 on the floor.
 GLASS = dict(
     name="glass",
     playfield=(8, 4, 292, 578),                  # the floor between the walls
     apron=(8, 578, 292, 600),
     plunger=(298, 60, 316, 596),
-    displays={"G1 scanner": (84, 150, 212, 214), "G2 helm": (84, 448, 212, 512)},
+    displays={"G1 scanner": (88, 150, 216, 214), "G2 helm": (88, 448, 216, 512)},
     dot=2,                                       # a dot's width in pixels
+    display_dots=(64, 32),                       # the dot grid: columns, rows
+    dot_lines=2, dot_gap=0,                      # lit lines a dot row, dark lines under it
     framings=[("TOP", 0), ("HOLE", 150), ("LOWER", 290), ("BASE", 400)],
     top_lanes=[(112, 39), (150, 39), (188, 39)],             # centres; 18 x 22
     bumpers=[(112, 84), (178, 78), (146, 108)], bumper_r=13,
@@ -58,10 +73,12 @@ GLASS = dict(
     moon_orbit_r=70, moon_arc=(200, 340), moon_r=8,
     drops=[(39, 262 + 11 * i) for i in range(7)], drop_word="HORIZON",
     standups=[(238, 266), (238, 290), (70, 404), (90, 394)],
-    ramp=[(232, 410), (258, 352), (258, 240), (244, 172), (214, 134), (86, 134),
+    ramp=[(234, 342), (252, 300), (258, 270), (258, 240), (244, 172), (214, 134), (86, 134),
           (52, 170), (30, 250), (30, 430), (40, 464)],
-    ramp_wire=5,                                 # ramp[5:] is the wire rail
-    wormholes={"A": (46, 122), "B": (252, 438)}, wormhole_r=9,
+    ramp_wire=6,                                 # ramp[6:] is the wire rail
+    upper_flipper=((263, 362), (236, 377)),
+    feed_wall=((245, 256), (245, 348)),
+    wormholes={"A": (52, 120), "B": (252, 438)}, wormhole_r=9,
     orbits=[(8, 130, 28, 410), (272, 130, 292, 410)],
     spinners=[(18, 410), (282, 410)],
     slow_zone=(60, 372, 240, 440),
@@ -77,6 +94,7 @@ EDGE = dict(
     plunger=(298, 126, 316, 596),
     displays={"D1 scanner (backboard)": (32, 0, 288, 64), "D2 helm (apron)": (32, 536, 288, 600)},
     dot=4,
+    display_dots=(64, 32), dot_lines=2, dot_gap=0,
     framings=[("TOP", 0), ("HOLE", 200), ("BASE", 400)],
     top_lanes=[(112, 108), (150, 108), (188, 108)],
     bumpers=[(112, 152), (178, 146), (146, 178)], bumper_r=13,
@@ -84,10 +102,12 @@ EDGE = dict(
     moon_orbit_r=70, moon_arc=(200, 340), moon_r=8,
     drops=[(39, 256 + 11 * i) for i in range(7)], drop_word="HORIZON",
     standups=[(238, 262), (238, 286), (70, 406), (90, 396)],
-    ramp=[(232, 392), (258, 334), (258, 246), (204, 206), (112, 206),
+    ramp=[(234, 338), (252, 296), (258, 268), (258, 246), (204, 206), (112, 206),
           (58, 216), (30, 246), (30, 406), (40, 428)],
-    ramp_wire=4,
-    wormholes={"A": (46, 176), "B": (254, 410)}, wormhole_r=9,
+    ramp_wire=5,
+    upper_flipper=((263, 358), (236, 373)),
+    feed_wall=((245, 252), (245, 344)),
+    wormholes={"A": (52, 176), "B": (252, 412)}, wormhole_r=9,
     orbits=[(8, 150, 28, 396), (272, 150, 292, 396)],
     spinners=[(18, 396), (282, 396)],
     slow_zone=(60, 360, 240, 436),
@@ -97,6 +117,24 @@ EDGE = dict(
 )
 
 LAYOUTS = {"glass": GLASS, "edge": EDGE}
+
+
+def check(L):
+    """The rules a layout's displays must keep. A display is its dot grid
+    exactly. A GLASS display may sit anywhere on the floor - it need not be
+    centred - but its left edge and its width are multiples of 8 pixels: the
+    EGA arm writes 8 pixels a byte, and 8 serves VGA, CGA and Hercules (which
+    need 4) as well."""
+    cols, rows = L["display_dots"]
+    for name, (x0, y0, x1, y1) in L["displays"].items():
+        assert x1 - x0 == cols * L["dot"], (L["name"], name, "width is not the dot grid's")
+        assert y1 - y0 == rows * (L["dot_lines"] + L["dot_gap"]), (L["name"], name, "height is not the dot grid's")
+        if L["name"].startswith("glass"):
+            assert x0 % 8 == 0 and (x1 - x0) % 8 == 0, (L["name"], name, "x0 and width must be multiples of 8")
+
+
+for _L in LAYOUTS.values():
+    check(_L)
 
 C = dict(bg=(10, 10, 22), floor=(22, 24, 46), wall=(150, 160, 190),
          disp=(255, 170, 40), disk=(200, 90, 30), well=(120, 90, 160),
@@ -176,13 +214,16 @@ def draw(L, out):
         d.line([p(s[0] - 7, s[1]), p(s[0] + 7, s[1])], fill=C["spin"], width=3)
     for t in L["slings"]:
         d.polygon([p(*q) for q in t], outline=C["sling"])
-    for a_, b_ in L["flippers"]:
+    for a_, b_ in L["flippers"] + [L["upper_flipper"]]:
         d.line([p(*a_), p(*b_)], fill=C["flip"], width=8)
+    d.line([p(*q) for q in L["feed_wall"]], fill=C["wall"], width=2)
+    label(L["upper_flipper"][1][0] - 46, L["upper_flipper"][1][1] + 6, "third flipper", "flip")
+    label(L["feed_wall"][0][0] + 3, L["feed_wall"][0][1] + 30, "feed", "dim")
     for n, r_ in L["displays"].items():
         box(r_, fill=(40, 22, 0), outline=C["disp"], width=2)
         label(r_[0] + 6, r_[1] + 6, n, "disp", fb)
-        label(r_[0] + 6, r_[1] + 22, "%d x %d, dots of %d px" %
-              (r_[2] - r_[0], r_[3] - r_[1], L["dot"]), "disp")
+        label(r_[0] + 6, r_[1] + 22, "%d x %d: %d x %d dots, x0 = %d" %
+              ((r_[2] - r_[0], r_[3] - r_[1]) + tuple(L["display_dots"]) + (r_[0],)), "disp")
 
     for i, (n, c) in enumerate(L["framings"]):
         x = 26 + i * 36

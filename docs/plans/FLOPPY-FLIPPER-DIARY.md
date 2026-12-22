@@ -185,3 +185,39 @@ nothing.
 - **The round ball is 16 by 13.** At 14 lines it looks like an egg.
 - **The agents could not watch their own animations.** Every verdict on
   motion is from still frames, and is the owner's to confirm or overturn.
+
+### The owner's verdict on the first art
+
+- **The art style and the palette animation are what was hoped for.**
+- **In-table displays work better:** more integrated, and more playfield. They
+  could be less tall, and could be offset rather than centred. An offset is
+  free on an 8-pixel boundary - eight because of the EGA arm's 8-pixel byte.
+- **CGA's drop-target letters need the dither around them removed.**
+- **Both balls work, and the probe is Event Horizon's.** 12 pixels a frame
+  still read as rolling to the owner, who watched the animation - further
+  than the study's still frames had suggested ("marginal at 12").
+- **The blur regime is a speed the game will rarely reach,** and identical
+  blur frames do not look like an animation, so they are to vary.
+- A second pass on both was started with those points.
+- **A third flipper, mid-table on the right,** was added by the owner so that
+  HORIZON can be hit accurately. It is never in view with the two main
+  flippers, so the worst frame still has two flippers changing pose.
+
+### The second pass
+
+**Looked at:** stills of the new art on all three cards, the display options
+side by side, and a still of the probe over the table. **Not watched:** the
+new animations. **Measured on the 8088:** nothing.
+
+- **Five display heights were drawn side by side.** The artist's pick is
+  64x24: three rows still read, and each display gives back 16 lines.
+- **Only one 8-pixel position cleared both slingshots** for a centred glass
+  display: x 88-216.
+- **The third flipper went in** on the right at about line 362, with a feed
+  lane. It cost the ramp its old entrance, and the ramp now crosses over the
+  feed, hiding a ball there for part of the way.
+- **Blur frames now vary:** 8 directions by 3 variants in a 20 by 16 box.
+- **The probe stays readable over the real art,** the bright disk included.
+- **A pole-patterned ball slides when its pole lies on the roll axis.** The
+  game should start the pole tilted and tip it on a bounce.
+- **CGA's HORIZON letters are legible** as solid letters on solid cards.
