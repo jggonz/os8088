@@ -1,16 +1,305 @@
-# Event Horizon: four candidates for the table's music
+# Event Horizon: the music and the sounds
+
+The table's music is **Gravity Well**: the owner heard the four candidates and
+chose it ("Eh3 can be our music; the pc speaker of it is also very good"), and
+asked for cut-in music for the modes. This page is that soundtrack - the six
+cut-ins, the stings, the attract loop and the 41 sound effects - and under it
+the first round, the four candidates, as it was delivered.
+
+**Nobody has heard any of the new material.** It was written on paper, held
+to a model of the sequencer, played by the real sequencer on an emulated
+5150, and measured from the audio that came out. What the engine calls is in
+[INTERFACE.md](INTERFACE.md).
+
+## Listen
+
+Emulator captures (MartyPC's AdLib and its PC speaker) at the VGA game's 35
+frames a second, as before. MP3, mono, 245 to 530 KB.
+
+| | what | AdLib | PC speaker |
+|---|---|---|---|
+| **all of it together** | 45 s of Gravity Well under a recorded stretch of play: 48 effects, a mode starting at 0:11 (the sting, then Time Dilation's music from 0:14), the mode ending at 0:31 (the sting, then Gravity Well again at 0:34 from where it left off) | [demo-adlib.mp3](demo-adlib.mp3) | [demo-speaker.mp3](demo-speaker.mp3) |
+| mode 1 | **Time Dilation**, its loop twice | [mdilate-adlib.mp3](mdilate-adlib.mp3) | [mdilate-speaker.mp3](mdilate-speaker.mp3) |
+| mode 2 | **Gravity Shift**, twice | [mgravity-adlib.mp3](mgravity-adlib.mp3) | [mgravity-speaker.mp3](mgravity-speaker.mp3) |
+| mode 3 | **Lights Out**, twice | [mlights-adlib.mp3](mlights-adlib.mp3) | [mlights-speaker.mp3](mlights-speaker.mp3) |
+| mode 4 | **Hawking Radiation**, twice | [mhawking-adlib.mp3](mhawking-adlib.mp3) | [mhawking-speaker.mp3](mhawking-speaker.mp3) |
+| mode 5 | **Spaghettification**, twice | [mspag-adlib.mp3](mspag-adlib.mp3) | [mspag-speaker.mp3](mspag-speaker.mp3) |
+| the finish | **Singularity**, once and 5 s of the repeat | [msingul-adlib.mp3](msingul-adlib.mp3) | [msingul-speaker.mp3](msingul-speaker.mp3) |
+| the stings | six, 4.0 s apart: mode start 0:00, mode end 0:04, jackpot 0:08, lock 0:12, ball lost 0:16, game over 0:20 | [stings-adlib.mp3](stings-adlib.mp3) | [stings-speaker.mp3](stings-speaker.mp3) |
+| the title | the **attract** loop, twice | [attract-adlib.mp3](attract-adlib.mp3) | [attract-speaker.mp3](attract-speaker.mp3) |
+| the effects | the **sound check**: every effect twice, in the order of the table below | [soundcheck-adlib.mp3](soundcheck-adlib.mp3) | [soundcheck-speaker.mp3](soundcheck-speaker.mp3) |
+
+The demo is the one that shows whether it works together. Its events are a
+recording of the physics model being played by its autoplayer, which makes
+about one sound a second; a person flips more.
+
+## The cut-ins
+
+All six are in A minor (the Singularity ends in A major and falls back), on
+Gravity Well's instruments and its drum kit, at its tempo or half of it - so
+a cut reloads no patch on the AdLib and lands on a downbeat.
+
+| mode | song | loop | bytes | what it is | on the speaker (lead / bass / drums / silent) |
+|---|---|---|---|---|---|
+| Time Dilation | `mdilate` | 4 bars at 82 BPM, 11.7 s | 271 | **Gravity Well's own figure at half speed**, note for note; the gallop gone, the bass walking in quarters, half-time drums | 91 / 0 / 3 / 6% |
+| Gravity Shift | `mgravity` | 8 bars at 164, 11.7 s | 359 | **heavy and falling**: every bar walks down the scale over a bass that drops an octave, down the chords Am G F E; kick doubled, snare on 3 | 76 / 10 / 5 / 9% |
+| Lights Out | `mlights` | 8 bars, 11.7 s | 257 | **sparse and tense**: a kick-kick heartbeat, a bass that taps E and will not settle on A, one or two high notes a bar (an F against that E), one tritone chord | 19 / 16 / 3 / 62% |
+| Hawking Radiation | `mhawking` | 8 bars, 11.7 s | 653 | **fast and percussive**: one note hammered in 16ths with its fourth popping out, a kick on every beat, 16th hats | 65 / 4 / 10 / 20% |
+| Spaghettification | `mspag` | 8 bars, 11.7 s | 588 | **frantic**: harmonic-minor scales in 16ths that never rest, over Gravity Well's gallop; it ends on that song's own tearing scale | 75 / 0 / 5 / 20% |
+| the Singularity | `msingul` | 16 bars, 23.4 s | 774 | **triumphant, and not safe**: a fanfare climbing each chord over the gallop, and four last bars that reach A MAJOR - the only C sharp in the soundtrack - before the loop drops back to A minor | 75 / 10 / 8 / 7% |
+| (the title) | `attract` | 8 bars, 11.7 s | 434 | Gravity Well's lift without the chase: its broad tune, the bass in quarters, kick and hats, no snare | 80 / 10 / 3 / 8% |
+
+Lights Out is 62% silence on the speaker and that is the design. Its
+dissonances (F over E, the tritone chord) are deliberate and are the only
+ones in the soundtrack.
+
+## The stings
+
+A sting is a short song played ONCE over whatever is playing; the music
+resumes on a bar line when it ends. Each is two bars (2.9 s) but the last.
+
+| sting | song | bytes | what it is |
+|---|---|---|---|
+| a mode starts | `sstart` | 222 | the scale run up two octaves over a drummed E, and three notes landing on A minor |
+| a mode ends | `send` | 167 | the scale falling from a high E, and a held E over E major: the way back to A minor |
+| jackpot | `sjackpot` | 199 | C major: the chord thrown up three octaves in 16ths, two held Cs |
+| a probe locked | `slock` | 156 | two low knocks and a third that holds, then the answer above |
+| ball lost | `sdrain` | 139 | an octave down the scale, and a fall through G sharp to a low A |
+| game over | `sover` | 141 | three bars, 4.4 s: a slow falling line, a bar on E, A minor held |
+
+## How a song changes
+
+Three calls were added to the module (INTERFACE.md has the registers):
+
+- **cut** to a song, at once or **at the next bar line**, optionally
+  remembering the song being left;
+- **back** to the remembered song, **where it left off** (the start of the
+  bar after the one it was left in) or from its top - both were built;
+- **sting**: a song once, then whatever it interrupted, on a bar line.
+
+A mode start is "sting, then cut to the mode's music holding the main song";
+its end is "sting, then back". In the demo the mode starts at 0:11.2, Time
+Dilation begins at 0:14.1 when the sting's two bars are over, the mode ends
+at 0:31.1 and Gravity Well comes back at 0:34.1 at its bar 9 - the bar after
+the one it was playing when the mode began.
+
+## The effects
+
+41 effects, each with a priority and - for all but four - a second version
+written for the speaker. `apps/flipper/music/sfx.map` says which of the
+physics model's events plays which; INTERFACE.md has the full table.
+
+How they are built:
+
+- **On the AdLib the effects have one channel, and a change of instrument on
+  it costs eleven register writes** (two frames late, about 14,000 clocks -
+  the mistake Bonanza first made with its drums). So everything that fires
+  often - flippers, bumpers, slings, targets, lanes, the spinner - is ONE
+  instrument, a glockenspiel that is a thock low down and a ting high up,
+  and differs by pitch and length. Two more instruments serve the rare
+  sounds: a sine for sweeps (ramp, hole, wormholes, drain) and a buzz for
+  the two alarms. An AdLib effect is one to three notes; a slide is used
+  only where the slide is the sound.
+- **On the speaker an effect takes the one voice**, so the tune stops while
+  it lasts. The speaker versions are their own designs, made of what a
+  square wave does well - arpeggiated blips, sweeps, jittered pitch for a
+  growl - and are short: the constant ones are a single frame.
+- **The pitches are A minor's**, so a hit is never a wrong note over the
+  music. The two alarms (outlane, tilt) are a tritone on purpose.
+- **Priorities** run from 1 (flippers, which can never cut anything) to 7
+  (drain, tilt, the Singularity). A bumper (3) cannot cut a jackpot (6).
+- **Nothing is shorter than two sequencer steps.** The first build had
+  one-step blips; at one output a frame, half of them fell between two
+  frames and were never heard (measured: 4 triggers of 10). The model now tries every
+  effect at twelve phases of the frame clock, on both devices, at 35, 30 and
+  25 frames a second, on the AdLib straight after a change of instrument:
+  all sound, except that at 25 a second the six one-frame speaker blips are
+  missed at one phase in twelve.
+
+### The sound check, in order
+
+`soundcheck-adlib.mp3` and `soundcheck-speaker.mp3`: every effect, twice, 0.7 s apart, a new effect every 1.6 s, no music. The time is where the effect's first hit is in the file (within a frame).
+
+| at | effect | what it is for | AdLib | speaker |
+|---|---|---|---|---|
+| 0:00.1 | `flipl` | left flipper up | a soft low thock (A2) | one frame's blip |
+| 0:01.7 | `flipr` | right flippers up | the same a tone lower (G2) | one frame's blip |
+| 0:03.3 | `flipdn` | a flipper let go | a quieter, lower thock | nothing |
+| 0:04.9 | `spin` | one spin of a spinner | a high tick (C6); the rate is the speed | a high blip |
+| 0:06.5 | `lanechg` | lane change | a higher, softer tick | a blip |
+| 0:08.1 | `nudge` | nudge | a low thump | a short falling blip |
+| 0:09.7 | `bonus` | one count of the bonus | a tick on A5 | a blip |
+| 0:11.3 | `bump` | bumper | two notes, E5 slurred up to A5: ba-DING | three blips up an octave and a half |
+| 0:12.9 | `sling` | slingshot | A4 slurred down to D4: a thwack | a fast sweep down two octaves |
+| 0:14.5 | `moon` | the moon | one ringing high C | three blips climbing an octave |
+| 0:16.1 | `standup` | stand-up target | E5 then B5: di-ding | two blips |
+| 0:17.7 | `drop` | drop target down | G5 slurred down to C5 | three falling blips |
+| 0:19.3 | `toplane` | top lane | a ringing A5 | two blips, a fifth up |
+| 0:20.9 | `inlane` | inlane | a soft D5 | two blips |
+| 0:22.5 | `rampin` | ramp entered | a rising sweep, 180 ms | a faster rising sweep |
+| 0:24.1 | `rampback` | rolled back off the ramp | a soft falling sweep | a falling sweep |
+| 0:25.7 | `orbit` | orbit lane entered | a short rising sweep | a short rising sweep |
+| 0:27.3 | `hole` | hole capture | a falling sweep, 220 ms | a falling warble |
+| 0:28.9 | `eject` | the hole's eject | a low pop and its octave | a fast rising sweep |
+| 0:30.5 | `wormin` | wormhole in | a long fall from a high E | a falling, jittering warble |
+| 0:32.1 | `wormout` | wormhole out | the same, rising | a rising warble |
+| 0:33.7 | `kickback` | kickback fired | a low thud and a note two octaves up | a rising sweep |
+| 0:35.3 | `plunge` | plunger released (twice: soft, then full strength) | a thock and a higher one; stronger is higher | a rising sweep; stronger is higher |
+| 0:36.9 | `launch` | ball leaves the plunger lane | a soft rising whoosh | nothing |
+| 0:38.5 | `serve` | ball served | two soft notes, a fourth up | two blips |
+| 0:40.1 | `rampmade` | ramp made | three notes up: E A E' | four blips up |
+| 0:41.7 | `orbmade` | orbit made | three notes up the C chord | four blips up |
+| 0:43.3 | `lanes` | all top lanes | three notes up: A C E | five blips, a turn at the top |
+| 0:44.9 | `horizon` | HORIZON bank complete | five notes up two octaves, the last held | eight blips up and a turn |
+| 0:46.5 | `skill` | skill shot | four quick notes to a high A | a five-blip sparkle |
+| 0:48.1 | `saved` | ball saved | four notes up the C chord | four blips up |
+| 0:49.7 | `mode` | a mode starts | a rising sweep | a faster rising sweep |
+| 0:51.3 | `modeend` | a mode ends | a falling sweep | a falling sweep |
+| 0:52.9 | `outlane` | outlane: the warning | a buzzing two-note alarm, a tritone | the same alarm in blips |
+| 0:54.5 | `lock` | probe locked | two low knocks and a ding | two low blips, a gap each, two high |
+| 0:56.1 | `jackpot` | jackpot | a fast high trill to a top E | a high trill |
+| 0:57.7 | `extra` | extra ball | six notes, a call and its answer higher | eight blips |
+| 0:59.3 | `tiltwarn` | tilt warning | two low buzzes | two low growls (jitter) |
+| 1:00.9 | `tilt` | tilt | a long buzz that drops and sags | a long growl, falling |
+| 1:02.5 | `drain` | drain | a half-second fall | a half-second fall with a shake |
+| 1:04.1 | `singul` | the Singularity begins | a long rising siren, 0.7 s | a rising siren |
+
+## What was measured this round
+
+- **The guest plays what the model says, switches included.** A script of
+  every kind of switch (a cut at the bar with a hold, a sting over it, a
+  back at the bar, a cut at once, a sting with a cut named after it, a back
+  from the top, a sting over a sting, a stop) and the demo's recorded play
+  were run on the emulated machine and stopped inside 63 frames; the
+  sequencer's whole state matched the model's on both devices, 0 differences.
+  The comparison found two real things on the way: a volume left turned down
+  by the previous script, and that the model forgot which drum channel a
+  silenced drum voice had been on (the guest remembers; the model now does).
+- **The cut-ins' notes.** Speaker: every tone of at least 85 ms in every
+  capture is on the model's pitch (56 to 127 a song, 678 in all). AdLib:
+  the lead's notes, in the mix: 75/75, 83/84, 29/29, 142/142, 148/148,
+  96/96, attract 67/67, the stings 60/61, the demo 154/155.
+- **The effects.** In the sound check's capture every trigger makes sound
+  within 120 ms of where the model puts it: 82 of 82 on the AdLib, 78 of 82
+  on the speaker (the other four are the two effects the speaker is meant
+  not to play). Every effect note or tone long enough to measure is on
+  pitch (109 on the AdLib, 60 on the speaker).
+- **Scores.** Every note of every cut-in and sting is in its declared scale;
+  the lead never crosses the bass; apart from Lights Out no two voices hold a
+  minor ninth. Checked as they are played - cut in from Gravity Well - no
+  note in any of them is dropped or more than two frames late on the AdLib
+  (one chord note of the jackpot sting is three frames late at the
+  Hercules' 25 a second).
+
+## What it costs with effects
+
+One call to the module a frame, 35 a second, 45 s (1,576 frames) each, on
+MartyPC's 4.77 MHz 5150s. "Play" is the demo: Gravity Well, the recorded
+events, the mode's stings and cut-in. "Two streams" overlays a second
+recorded stretch, twice the autoplayer's rate of events.
+
+| | AdLib: mean / 95% / 99% / worst | of the machine | speaker: mean / 95% / 99% / worst | of the machine |
+|---|---|---|---|---|
+| Gravity Well alone | 7,959 / 22,570 / 28,011 / 30,125 clk | 5.9% | 4,494 / 12,013 / 14,348 / 15,740 clk | 3.3% |
+| play | 6,658 / 21,690 / 24,843 / 28,650 | 4.9% | 3,894 / 11,579 / 14,315 / 17,310 | 2.9% |
+| play, two streams of events | 7,250 / 22,002 / 25,444 / 32,226 | 5.3% | 4,060 / 11,560 / 14,417 / 17,310 | 3.0% |
+| the effects alone, two streams | 2,558 / 10,373 / 15,612 / 17,706 | 1.9% | 1,582 / 5,369 / 5,945 / 7,629 | 1.2% |
+
+- **Effects add little.** Their own cost is 1.2 to 1.9% of the machine at
+  twice the recorded rate, and the mean with them is LOWER than Gravity Well
+  alone only because twenty of the demo's seconds are the slow Time
+  Dilation.
+- **The worst call is about 32,000 clocks on the AdLib and 17,000 on the
+  speaker, with or without effects.** On the AdLib 14 to 33 frames in 1,576
+  pass 25,000. What bounds it: a call steps at most two sequencer steps at
+  this frame rate (three on the Hercules), each at most one row's reads and
+  key-ons on four channels; then ONE batch of at most 8 registers. In the
+  worst frames measured the batch was 8,800 to 12,700 of the total (the
+  sound driver's write delays; a full batch has measured up to 14,600) and
+  the rest, about 20,000, was the two steps: a bar's first row loading four
+  phrases and keying six voices, and working out their frequencies. An
+  effect cannot raise that ceiling: its registers go into the same capped
+  batch, first, and what does not fit waits a frame. On the speaker the
+  bound is the two steps and one tone.
+- The cap of 8 is the lever if the worst AdLib frame has to come down: each
+  register less is about 1,050 clocks, and the chord's notes a frame later.
+- Not in these figures: the calls that trigger an effect or a switch
+  (`fs_sfx` and the others run when the rules call them, outside `fs_frame`).
+  They were not measured; each is a table lookup and a few stores.
+
+## What is weak, or not verified
+
+- **Nobody has heard any of it.** Whether the cut-ins sound like one
+  soundtrack with Gravity Well, whether each has its mode's character,
+  whether the stings are satisfying, whether the effects are - only ears.
+- **The effects' levels against the music** were not tuned by ear. On the
+  AdLib an effect is at most as loud as one voice can be, about the level of
+  the lead; whether a flipper's thock is too much, or a jackpot too little,
+  under a full arrangement is a listening question.
+- **The speaker under heavy play.** Every effect stops the tune while it
+  sounds. The constant ones are one frame, but a bumper frenzy is a bumper
+  effect (110 ms) every hit; Hawking Radiation's music will be mostly
+  effects on the speaker. If that is too much, the bumper's speaker version
+  can be shortened or dropped per effect in `bank.bmb` (`sfxspk bump : none`).
+- **A sting and an effect at once** (a lock, a drain, a mode's start): on
+  the AdLib they layer; on the speaker the effect is heard and then the
+  sting from where the effect ends. The engine may prefer one or the other.
+- **The recorded play is the autoplayer's**: about one sound a second. The
+  "two streams" row is the allowance for a person; nothing heavier was run.
+- **Timing grain**, as in round one: a note or an effect starts on a frame.
+  An effect can be up to a frame (29 ms; 40 on the Hercules) after its
+  event, and on the AdLib two more after a sweep or an alarm has changed the
+  effect channel's instrument.
+- The CGA's and the Hercules' frame rates were modelled (every effect at
+  every phase; every song's lateness) and not captured. A real YM3812 and a
+  real speaker: not at all.
+
+## What was built
+
+| file | what it is |
+|---|---|
+| `apps/flipper/music/eh3.bmu` | Gravity Well, the table's music (`eh1`, `eh2`, `eh4`: the candidates not chosen) |
+| `apps/flipper/music/mdilate.bmu` `mgravity` `mlights` `mhawking` `mspag` `msingul` | the cut-ins |
+| `apps/flipper/music/sstart.bmu` `send` `sjackpot` `slock` `sdrain` `sover`, `attract.bmu` | the stings, and the attract loop |
+| `apps/flipper/music/bank.bmb` | the instruments and the 41 effects |
+| `apps/flipper/music/sfx.map` | which event plays which effect, and what the music does |
+| `tools/ffmusic.py` | the compiler, the sequencer's model, the host preview, `check` |
+| `apps/flipper/ffsnd.inc` | the sound module (3,230 bytes of code, 350 of working memory) |
+| `tests/ffprobe/ffp4.asm`, `ffp4.py`, `ffp4.evt` | the standalone player, its driver, and the two recorded stretches of play |
+| `docs/plans/floppy-flipper/music/INTERFACE.md` | what the engine calls |
+
+What the game carries - the bank, Gravity Well, six cut-ins, six stings and
+the attract loop - is **8,114 bytes** before compression.
+
+To make everything on this page again (the MartyPC build and `ffmpeg`):
+
+    python3 tests/ffprobe/ffp4.py                       # switches held to the model, cost under play, captures, samples
+    python3 tests/ffprobe/ffp4.py --do model,cost,capture,report    # round one's: the songs alone
+
+To hear anything on the host without an emulator: `python3 tools/ffmusic.py
+wav --fps 35 -o DIR` (every song), `... wav --sfx` (every effect);
+`python3 tools/ffmusic.py check` prints the analysis each song is held to.
+
+## Not done
+
+- **The game does not make a sound yet.** The module, the parts and the map
+  are ready for the engine to include; nothing outside the files above was
+  changed.
+- **Pause and a fade** (`fs_stop` and `fs_vol` exist; a pause that resumes
+  mid-bar does not - `fs_cut` with a hold and `fs_back` resume on a bar).
+- **Effects for events the model does not raise yet** (lane change, bonus
+  count, extra ball, tilt warning, jackpot) are written and unwired.
+- No cut-in was written for a second table, and the candidates not chosen
+  have no cut-ins.
+
+# Round one: the four candidates (as delivered)
 
 The owner asked for four options for the table's music, on the AdLib and on
 the PC speaker, upbeat and energetic, built on Bounce Bonanza's music system.
-These are the four, with a listening sample of each on both devices and what
-was measured about them.
+These were the four. What follows is that round's account, unchanged but for
+its file list; its cost table is for the songs alone, before the effects.
 
-**Nobody has heard them.** They were written on paper, checked against a
-model of the sequencer, played by the real sequencer on an emulated 5150, and
-measured from the audio that came out. Whether any of them is a good tune is
-the one thing here only ears can tell, and it is the thing that matters.
-
-## Listen
+### Listen
 
 Each sample is the emulator's own output: MartyPC's AdLib and its PC speaker,
 recorded while the game's sound module played the song at the VGA game's
@@ -34,7 +323,7 @@ level, with nothing standing in for a cone: a real 5150's speaker is duller
 and quieter. The AdLib samples are scaled to one peak level and have DC
 removed. All are MP3, mono, 80 kbit/s, 550 to 667 KB.
 
-## The four
+### The four
 
 | | title | key | tempo | loop | one pass | song data |
 |---|---|---|---|---|---|---|
@@ -74,7 +363,7 @@ and rhythm (straight, swung, galloped, marched). Each keeps one instrument on
 each channel from start to finish, so the chip is never re-patched after the
 first bar.
 
-## How the music system is really used
+### How the music system is really used
 
 The owner remembered Bonanza's system as three channels for music and a
 fourth mostly for effects. It is close, but not that:
@@ -92,7 +381,7 @@ fourth mostly for effects. It is close, but not that:
   the lead's rests. The chord channel is never played there. So on the
   speaker an effect interrupts the music and the music resumes after it.
 
-## What the speaker does to each song
+### What the speaker does to each song
 
 The songs were written for the one-voice fold from the start: a lead line
 that carries the tune alone, rests the bass can answer in, and drum blips
@@ -120,7 +409,7 @@ Three things in the bank exist for the speaker (all are in
   speaker's blips to the beats that carry the bar (kick on 1, snare on 2 and
   4) and keeps the rest of the pattern off the melody.
 
-## Timing: the one thing to decide by ear
+### Timing: the one thing to decide by ear
 
 The sequencer's clock is Bonanza's (54.6 steps a second), but the module's
 output goes out **once a call**, and the game calls it once a displayed
@@ -148,7 +437,7 @@ dropped (at the Hercules' 25, up to 4.1% are two frames late). Only the first
 bar of a song is slower, while the patches are written (up to 11 frames for
 the first chord, once).
 
-## What was measured
+### What was measured
 
 **The guest plays what the model says.** `tests/ffprobe/ffp4.py` stops the
 emulated machine inside chosen frames of each song and compares the
@@ -195,7 +484,7 @@ captures the snares are noise bursts as designed and the kicks are there.
 meets or crosses the bass; no two voices hold a minor ninth; each loop is a
 whole number of bars.
 
-### What was not verified, and cannot be without ears or hardware
+#### What was not verified, and cannot be without ears or hardware
 
 - Whether the tunes are good, whether the mix balance is pleasant (it was set
   by measured levels: the bass 3 to 4.5 dB under the lead, the kick about 9
@@ -209,7 +498,7 @@ whole number of bars.
   periods, which it takes (it steps the sub-ticks owed, up to 8, then drops
   the rest).
 
-## What it costs
+### What it costs
 
 Measured on MartyPC's 4.77 MHz 5150s, the whole of one call to the module
 (`fs_frame`), one full pass of each song. A call a frame at the VGA's 35:
@@ -249,59 +538,3 @@ figure:
 
 The module is 2,736 bytes of code and 338 bytes of working memory.
 
-## What was built
-
-| file | what it is |
-|---|---|
-| `apps/flipper/music/eh1.bmu` .. `eh4.bmu` | the four songs, in Bonanza's text format, each with its own notes at the top |
-| `apps/flipper/music/bank.bmb` | the instruments, and two of Bonanza's effects as placeholders for testing the effect channel |
-| `tools/ffmusic.py` | the song compiler (a port of Bonanza's `bbmusic.py`), a Python model of the sequencer, the host preview, and `check` |
-| `apps/flipper/ffsnd.inc` | the sound module: Bonanza's sequencer ported, as an include for the game's spine |
-| `tests/ffprobe/ffp4.asm`, `ffp4.py` | a standalone player and the driver that produced everything on this page |
-
-The compiler packs Bonanza's own bank and all thirty of its songs to the same
-bytes as Bonanza's tool, and its model gives the same speaker tones and
-register writes, so nothing was lost in the port. What was added: `spkonly`,
-a `scale` line for the checker, effects triggered by number with a priority,
-and a model of the AdLib arm exact enough to predict a late or dropped note
-under the 8-register cap (Bonanza's model had no cap).
-
-To make everything again (it needs the MartyPC build and `ffmpeg`):
-
-    python3 tests/ffprobe/ffp4.py                    # model, cost, captures, samples: 5 minutes
-    python3 tests/ffprobe/ffp4.py --do cost --fps 30 # ...and --fps 25, --fps 70: the cost table's other rows
-    python3 tests/ffprobe/ffp4.py --fps 70 --songs 3 --do capture,report --tag=-70hz
-
-To hear a song on the host without an emulator:
-`python3 tools/ffmusic.py wav --fps 35 -o DIR` (the AdLib render wants
-`pip install pyopl`; without it a rougher approximation is used).
-`python3 tools/ffmusic.py check` prints the analysis a song is held to.
-
-### What the engine has to do
-
-The module goes in the spine (it calls the OS; the engine part may not).
-
-1. Include `drivers/sound/sndpkg.inc` and `ffsnd.inc`; define `FSVAR` as the
-   spine's `FFVAR` and place `FS_VARS` in the bss.
-2. Have the bank (`EHSND.BIN`) and a song (`EHM<n>.BIN`) each at offset 0 of
-   a segment (the table file's reserved music chunk is the place).
-3. Inside the bracket: `fs_open` with the bank's segment, then `fs_song` with
-   the song's. The player's choice goes in `[fs_mode]` first (AdLib if there
-   is one, speaker, effects only, off).
-4. Once a displayed frame: `fs_frame` with the frame's period in timer counts
-   (the engine already computes it as `ffe_per`; it has to be handed to the
-   spine).
-5. For an effect: `fs_sfx` with its number and, if wanted, a priority.
-6. `fs_vol` for the music's volume; `fs_close` on every way out.
-
-## Not done
-
-- **Sound effects.** That is the next request. The effect channel is built
-  and tested with two borrowed effects; the table's own are not designed.
-- **The game does not play music yet.** Nothing outside the files above was
-  changed: the module is not in the build, the songs are not in the table
-  file, and no SPEC section was written.
-- **Pause, and a fade.** `fs_stop` and `fs_vol` exist; a pause that resumes
-  where it stopped does not.
-- **No capture at the CGA's or the Hercules' frame rate.** Their timing was
-  modelled and their cost measured; the samples are the VGA's.

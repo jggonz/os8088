@@ -153,21 +153,147 @@ drum h hat    d3
 drum t tom    a2
 drum T tom    d3
 
-; --- THE EFFECTS ------------------------------------------------------------------
-; NOT DESIGNED YET: the table's effects are the next piece of work. These two
-; are Bounce Bonanza's own (its bank's `bumper` voice and `r_bump`, its `zap`
-; and `fall`), here ONLY so that the effect channel - trigger, priority, the
-; speaker's fold, the AdLib's channel 7 - has something to play in the probe.
+; --- THE EFFECTS (MUSIC.md, INTERFACE.md) ------------------------------------------
 ; sfx NAME inst I prio P sens S : SEGMENT ; SEGMENT ...
 ;   t= sub-ticks  n= the note (r a silent segment)  s= slide, 1/16 semitone a
 ;   sub-tick  v= volume 0-15  d= volume decay, 1/16 a sub-tick  j= jitter mask
-;   `legato`: re-pitched, not struck again.  prio: the higher plays.
+;   (0,1,3,..127, in 1/16 semitone)  `legato`: re-pitched, not struck again.
+;   prio: the higher plays; an equal one replaces.  sens: the trigger's
+;   strength >> sens semitones are added (7 at most), half that in volume.
+; sfxspk NAME : SEGMENTS (NEW) is the SPEAKER's own version of effect NAME
+;   (`none`: the speaker plays nothing for it); without one it plays the
+;   effect's own segments.  An effect's NUMBER is its place among the `sfx`
+;   lines (ffsndgen.inc's FSX_<NAME>); sfx.map says which event plays which.
+;
+; HOW THEY ARE BUILT.
+; - The AdLib has ONE effect channel (7), and a change of patch on it is
+;   eleven registers - two frames late, about 14,000 clocks. So everything
+;   that fires OFTEN shares one patch, `fxhit` (the glockenspiel: a thock low
+;   down, a ting high up), and differs by pitch and length. Two more are
+;   for the rare ones: `fxsyn` for the sweeps and `fxbuzz` for the alarms.
+; - An AdLib version is as few register writes as the sound allows: one or
+;   two notes, no jitter (jitter is a write every frame), a slide only where
+;   the slide IS the sound (the ramp, the wormholes, the drain).
+; - A speaker version is its own design, because there the effect TAKES the
+;   one voice and the tune stops for as long as it lasts: short, and made of
+;   what a square wave is good at - arpeggiated blips, sweeps, and jitter for
+;   noise. The ones that fire constantly are two sub-ticks: one frame.
+; - NOTHING IS SHORTER THAN TWO SUB-TICKS. The output goes out once a frame,
+;   and a frame is one or two sub-ticks at 35 a second (two or three at 25):
+;   a one-sub-tick segment falls between two frames about half the time and
+;   is never heard (measured: the first build's 1-sub-tick blips sounded on
+;   4 triggers of 8). On the AdLib the constant ones hold the channel three
+;   or four sub-ticks for the same reason - and because the first effect
+;   after a change of patch is keyed two frames late.
+; - The pitches are A minor's (the table's key), so a hit is never a wrong
+;   note; the two alarms (outlane, tilt) are a tritone on purpose.
+; PRIORITIES: 1 flippers; 2 spinner, lane change, nudge; 3 bumpers, slings,
+; targets, lanes; 4 the shots' starts (ramp, orbit, hole, wormhole, plunger);
+; 5 the shots made, the outlane's warning; 6 lock, jackpot, extra ball, tilt
+; warning; 7 drain, tilt, the Singularity.
 
-inst fxbell             ; Bonanza's `bumper` (TITHE's bell)
-  fm  05 1C F3 04 00 / 02 02 F2 03 00 / 00
-inst fxzap              ; Bonanza's `zap`
+inst fxhit              ; Bonanza's glockenspiel: modulator x7, percussive
+  fm  07 1E F6 55 00 / 01 00 F4 26 00 / 04
+inst fxsyn              ; Bonanza's `zap`: a sine that sustains, for sweeps
   fm  01 3F F2 F0 00 / 01 00 F2 F3 00 / 00
+inst fxbuzz             ; the saw lead's patch: a held buzz, for the alarms
+  fm  21 1A F0 05 00 / 21 00 F0 06 00 / 0A
 
-sfx test_bump inst fxbell prio 4 sens 255 : t=2 n=g3 s=64 v=14 d=4 ;
-              t=6 n=e4 s=24 v=13 d=8 legato ; t=8 n=a4 s=-16 v=12 d=20 legato
-sfx test_fall inst fxzap  prio 5 sens 255 : t=24 n=c5 s=-24 v=12 d=6
+; --- the flippers, the spinner: constant, so tiny -----------------------------------
+sfx flipl    inst fxhit prio 1 sens 255 : t=5 n=a2 v=10
+sfxspk flipl : t=2 n=a2
+sfx flipr    inst fxhit prio 1 sens 255 : t=5 n=g2 v=10
+sfxspk flipr : t=2 n=g2
+sfx flipdn   inst fxhit prio 1 sens 255 : t=5 n=d2 v=6
+sfxspk flipdn : none
+sfx spin     inst fxhit prio 2 sens 255 : t=5 n=c6 v=10
+sfxspk spin : t=2 n=c6
+sfx lanechg  inst fxhit prio 2 sens 255 : t=5 n=e6 v=8
+sfxspk lanechg : t=2 n=e6
+sfx nudge    inst fxhit prio 2 sens 255 : t=5 n=d2 v=14
+sfxspk nudge : t=2 n=d3 s=-48
+sfx bonus    inst fxhit prio 3 sens 255 : t=5 n=a5 v=11
+sfxspk bonus : t=2 n=a5
+
+; --- what the ball hits ----------------------------------------------------------------
+sfx bump     inst fxhit prio 3 sens 255 : t=2 n=e5 v=14 ; t=6 n=a5 v=14 legato
+sfxspk bump : t=2 n=a4 ; t=2 n=e5 ; t=2 n=e6
+sfx sling    inst fxhit prio 3 sens 255 : t=2 n=a4 v=13 ; t=3 n=d4 v=13 legato
+sfxspk sling : t=4 n=a5 s=-96
+sfx moon     inst fxhit prio 3 sens 255 : t=8 n=c6 v=12
+sfxspk moon : t=2 n=c6 ; t=2 n=g6 ; t=2 n=c7
+sfx standup  inst fxhit prio 3 sens 255 : t=2 n=e5 v=13 ; t=6 n=b5 v=13
+sfxspk standup : t=2 n=e6 ; t=3 n=b6
+sfx drop     inst fxhit prio 3 sens 255 : t=2 n=g5 v=13 ; t=5 n=c5 v=13 legato
+sfxspk drop : t=2 n=g5 ; t=2 n=e5 ; t=2 n=c5
+sfx toplane  inst fxhit prio 3 sens 255 : t=6 n=a5 v=12
+sfxspk toplane : t=2 n=a5 ; t=3 n=e6
+sfx inlane   inst fxhit prio 3 sens 255 : t=5 n=d5 v=10
+sfxspk inlane : t=2 n=d5 ; t=2 n=a5
+
+; --- the shots: their starts... --------------------------------------------------------
+sfx rampin   inst fxsyn prio 4 sens 255 : t=10 n=a3 s=24 v=11
+sfxspk rampin : t=10 n=a4 s=32
+sfx rampback inst fxsyn prio 4 sens 255 : t=8 n=c5 s=-24 v=9
+sfxspk rampback : t=6 n=c5 s=-48
+sfx orbit    inst fxsyn prio 4 sens 255 : t=5 n=e4 s=32 v=10
+sfxspk orbit : t=4 n=e5 s=48
+sfx hole     inst fxsyn prio 4 sens 255 : t=12 n=a4 s=-24 v=12
+sfxspk hole : t=12 n=a5 s=-32 j=7
+sfx eject    inst fxhit prio 4 sens 255 : t=2 n=e3 v=15 ; t=4 n=e4 v=13
+sfxspk eject : t=4 n=e4 s=96
+sfx wormin   inst fxsyn prio 4 sens 255 : t=14 n=e6 s=-32 v=11
+sfxspk wormin : t=12 n=e6 s=-40 j=15
+sfx wormout  inst fxsyn prio 4 sens 255 : t=10 n=e4 s=40 v=11
+sfxspk wormout : t=8 n=e4 s=56 j=15
+sfx kickback inst fxhit prio 4 sens 255 : t=2 n=a2 v=15 ; t=4 n=e4 v=13
+sfxspk kickback : t=6 n=a3 s=64
+; the plunger: the trigger's STRENGTH (0 - 255, the charge) raises it up to
+; seven semitones
+sfx plunge   inst fxhit prio 4 sens 5 : t=2 n=d3 v=13 ; t=5 n=a3 v=12
+sfxspk plunge : t=7 n=d4 s=48
+sfx launch   inst fxsyn prio 3 sens 255 : t=6 n=c5 s=40 v=9
+sfxspk launch : none
+sfx serve    inst fxhit prio 4 sens 255 : t=3 n=e4 v=11 ; t=5 n=a4 v=11
+sfxspk serve : t=2 n=e4 ; t=2 n=a4
+
+; --- ...and the shots made ---------------------------------------------------------------
+sfx rampmade inst fxhit prio 5 sens 255 : t=3 n=e5 v=14 ; t=3 n=a5 v=14 ; t=8 n=e6 v=14
+sfxspk rampmade : t=2 n=e5 ; t=2 n=a5 ; t=2 n=c6 ; t=4 n=e6
+sfx orbmade  inst fxhit prio 5 sens 255 : t=3 n=c5 v=13 ; t=3 n=e5 v=13 ; t=8 n=g5 v=14
+sfxspk orbmade : t=2 n=c5 ; t=2 n=e5 ; t=2 n=g5 ; t=3 n=c6
+sfx lanes    inst fxhit prio 5 sens 255 : t=3 n=a5 v=13 ; t=3 n=c6 v=13 ; t=8 n=e6 v=14
+sfxspk lanes : t=2 n=a5 ; t=2 n=c6 ; t=2 n=e6 ; t=2 n=c6 ; t=3 n=e6
+sfx horizon  inst fxhit prio 5 sens 255 : t=3 n=a4 v=14 ; t=3 n=c5 v=14 ; t=3 n=e5 v=14 ;
+             t=3 n=a5 v=14 ; t=10 n=e6 v=15
+sfxspk horizon : t=2 n=a4 ; t=2 n=c5 ; t=2 n=e5 ; t=2 n=a5 ; t=2 n=c6 ; t=2 n=e6 ; t=2 n=a6 ; t=3 n=e6
+sfx skill    inst fxhit prio 5 sens 255 : t=2 n=a5 v=14 ; t=2 n=c6 v=14 ; t=2 n=e6 v=14 ; t=8 n=a6 v=15
+sfxspk skill : t=2 n=a5 ; t=2 n=e6 ; t=2 n=a6 ; t=2 n=e6 ; t=3 n=a6
+sfx saved    inst fxhit prio 5 sens 255 : t=3 n=c5 v=13 ; t=3 n=e5 v=13 ; t=3 n=g5 v=13 ; t=8 n=c6 v=14
+sfxspk saved : t=2 n=c5 ; t=2 n=e5 ; t=2 n=g5 ; t=4 n=c6
+sfx mode     inst fxsyn prio 5 sens 255 : t=8 n=e4 s=48 v=13
+sfxspk mode : t=8 n=e4 s=64
+sfx modeend  inst fxsyn prio 5 sens 255 : t=8 n=e5 s=-48 v=12
+sfxspk modeend : t=8 n=e6 s=-64
+; the outlane: an alarm, a tritone
+sfx outlane  inst fxbuzz prio 5 sens 255 : t=4 n=a5 v=13 ; t=4 n=d+5 v=13 legato ;
+             t=4 n=a5 v=13 legato ; t=4 n=d+5 v=13 legato
+sfxspk outlane : t=3 n=a5 ; t=3 n=d+5 ; t=3 n=a5 ; t=3 n=d+5
+
+; --- the big ones --------------------------------------------------------------------------
+sfx lock     inst fxhit prio 6 sens 255 : t=3 n=a2 v=15 ; t=3 n=a2 v=15 ; t=10 n=e5 v=14
+sfxspk lock : t=2 n=a3 ; t=2 n=r ; t=2 n=a3 ; t=2 n=r ; t=3 n=e5 ; t=4 n=a5
+sfx jackpot  inst fxhit prio 6 sens 255 : t=2 n=a5 v=15 ; t=2 n=e6 v=15 ; t=2 n=a6 v=15 ;
+             t=2 n=e6 v=15 ; t=2 n=a6 v=15 ; t=10 n=e7 v=15
+sfxspk jackpot : t=2 n=a5 ; t=2 n=e6 ; t=2 n=a6 ; t=2 n=e6 ; t=2 n=a6 ; t=4 n=e7
+sfx extra    inst fxhit prio 6 sens 255 : t=3 n=e5 v=15 ; t=3 n=a5 v=15 ; t=3 n=e5 v=15 ;
+             t=3 n=a5 v=15 ; t=3 n=c6 v=15 ; t=12 n=e6 v=15
+sfxspk extra : t=2 n=e5 ; t=2 n=a5 ; t=2 n=e5 ; t=2 n=a5 ; t=2 n=c6 ; t=2 n=e6 ; t=2 n=c6 ; t=5 n=e6
+sfx tiltwarn inst fxbuzz prio 6 sens 255 : t=4 n=a2 v=15 ; t=2 n=r ; t=4 n=a2 v=15
+sfxspk tiltwarn : t=4 n=a2 j=31 ; t=2 n=r ; t=4 n=a2 j=31
+sfx tilt     inst fxbuzz prio 7 sens 255 : t=10 n=a3 v=15 ; t=10 n=d+3 v=15 legato ; t=20 n=a2 s=-8 v=15 legato
+sfxspk tilt : t=8 n=a3 j=31 ; t=8 n=d+3 j=31 ; t=20 n=a2 s=-8 j=63
+sfx drain    inst fxsyn prio 7 sens 255 : t=30 n=a4 s=-12 v=13
+sfxspk drain : t=28 n=a4 s=-16 j=3
+sfx singul   inst fxsyn prio 7 sens 255 : t=40 n=a2 s=20 v=15
+sfxspk singul : t=30 n=a2 s=28 j=7

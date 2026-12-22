@@ -7,7 +7,7 @@ A PORT of Bounce Bonanza's tools/bbmusic.py (branch bounce-bonanza, its SPEC.md
 the guest's sequencer (Seq) are Bonanza's, kept byte for byte where nothing
 below says otherwise, so a song written for one plays on the other.
 
-    python3 tools/ffmusic.py emit [-o build/ffp]     # EHSND.BIN, EHM<n>.BIN, ffsndgen.inc
+    python3 tools/ffmusic.py emit [-o build/ffp]     # EHSND.BIN, EHM<n>.BIN, EHEVM.BIN, ffsndgen.inc
     python3 tools/ffmusic.py --selfcheck             # the packed notes == the source's
     python3 tools/ffmusic.py wav -o DIR [--arm spk|fm] [--song N] [--secs S] [--fps 35]
     python3 tools/ffmusic.py sizes                   # bytes a part
@@ -31,8 +31,21 @@ the bytes bbmusic.py gives it):
     of the record's byte 14 (Bonanza's is always 0).
   * `scale` in a song: its pitch classes, for `check` alone. Not packed.
   * an EFFECT is triggered by its number (ffsndgen.inc's FSX_<NAME>), with an
-    optional priority; Bonanza's event map (material x event) is not built:
-    the part's map is empty.
+    optional priority. It may have a version of its own for the SPEAKER
+    (`sfxspk NAME : segments`, or `: none`): Bonanza's event map (material x
+    event) is not built, and where it was the part carries the ARM MAP - two
+    bytes an effect, the record the AdLib plays and the one the speaker
+    plays. The part's version byte is 2. An effect's instrument may be past
+    the bank's 32nd (a song's may not).
+  * sfx.map (apps/flipper/music/) says which of the physics model's events
+    plays which effect at which priority; `emit` packs it (EHEVM.BIN, and
+    FS_EVMAP in ffsndgen.inc) and the selfcheck holds it to the model's EV_*
+    numbers and to the bank.
+  * the model follows ffsnd.inc's song SWITCHES: Seq.cut, Seq.back and
+    Seq.sting are fs_cut, fs_back and fs_sting, and `play` takes a script of
+    calls. A song with no intro of its own (a mode's cut-in, a sting) is
+    checked as it is played - cut in from the main song, its patches already
+    on the chip. `dissonant` in a song says its minor ninths are meant.
   * Chip models the guest's AdLib arm REGISTER FOR REGISTER, the cap of
     FMCAP a frame and a patch written across frames included (bbmusic.py's
     flushed everything at once), so a note the cap delays or drops is found
@@ -57,7 +70,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MUSDIR = os.path.join(ROOT, "apps", "flipper", "music")
 BANK = os.path.join(MUSDIR, "bank.bmb")
 # THE MANIFEST: song S is SONGS[S]. APPEND, never insert.
-SONGS = ["eh1.bmu", "eh2.bmu", "eh3.bmu", "eh4.bmu"]
+SONGS = ["eh1.bmu", "eh2.bmu", "eh3.bmu", "eh4.bmu",       # the four candidates; eh3 is the table's
+         # the modes' cut-ins, in the modes' order, then the Singularity's
+         "mdilate.bmu", "mgravity.bmu", "mlights.bmu", "mhawking.bmu", "mspag.bmu", "msingul.bmu",
+         # the stings (one-shots: fs_sting plays one to its end and the music resumes)
+         "sstart.bmu", "send.bmu", "sjackpot.bmu", "slock.bmu", "sdrain.bmu", "sover.bmu",
+         "attract.bmu"]
+SFXMAP = os.path.join(MUSDIR, "sfx.map")
+FSC_BAR, FSC_HOLD, FSC_TOP = 1, 2, 4    # fs_cut's and fs_back's flags (ffsnd.inc)
 
 PIT_HZ = 1193182
 SUB = 21845
@@ -85,7 +105,9 @@ NOTE_PC = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}
 PC_NAME = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
 # Bonanza's event map is material x event. Flipper triggers an effect by its
-# number, so there are no events and the part's map is empty.
+# number; the part's map is instead the ARM's: two bytes an effect, the record
+# the AdLib plays and the one the speaker plays (an effect may have a version
+# of its own for the speaker: `sfxspk`).
 EVENTS = []
 MATS = []
 SONG_FLAG_SPKBASS = 1
@@ -207,6 +229,7 @@ class Sfx:
         self.prio = 1
         self.sens = 255
         self.segs = []                   # (ticks, note|0x80 legato|0, slide, vol, decay, jitter)
+        self.spk = None                  # NEW: the speaker's own segments (`sfxspk`), or None
 
 
 class Bank:
@@ -264,6 +287,37 @@ def hexbytes(toks, n, where):
     if len(v) != n or any(not 0 <= x <= 255 for x in v):
         raise ScoreError("%s: want %d hex bytes" % (where, n))
     return v
+
+
+def parse_segs(segs, where):
+    """an effect's segments -> [(ticks, note|0x80 legato|0, slide, vol, decay, jitter)]"""
+    out = []
+    for seg in segs.split(";"):
+        if not seg.strip():
+            continue
+        d = {"t": 1, "n": None, "s": 0, "v": 15, "d": 0, "j": 0, "leg": 0}
+        for kv in seg.split():
+            if kv == "legato":
+                d["leg"] = 1
+                continue
+            kk, _, vv = kv.partition("=")
+            if kk == "n":
+                d["n"] = 0 if vv == "r" else parse_abs_note(vv, where)
+            elif kk in d:
+                d[kk] = int(vv)
+            else:
+                raise ScoreError("%s: a segment is t= n= s= v= d= j= [legato]" % where)
+        if d["n"] is None:
+            raise ScoreError("%s: a segment wants its n=" % where)
+        if not (1 <= d["t"] <= 255 and -128 <= d["s"] <= 127 and 0 <= d["v"] <= 15
+                and 0 <= d["d"] <= 255 and d["j"] in (0, 1, 3, 7, 15, 31, 63, 127)):
+            raise ScoreError("%s: t 1..255, s -128..127, v 0..15, d 0..255, "
+                             "j a mask (0,1,3,..127)" % where)
+        note = d["n"] | (0x80 if d["leg"] and d["n"] else 0)
+        out.append((d["t"], note, d["s"] & 0xFF, d["v"], d["d"], d["j"]))
+    if not out:
+        raise ScoreError("%s: an effect wants a segment" % where)
+    return out
 
 
 def parse_bank(path=BANK):
@@ -342,32 +396,15 @@ def parse_bank(path=BANK):
                     raise ScoreError("%s: sfx NAME inst I prio P sens S : segments" % where)
             if s.inst is None:
                 raise ScoreError("%s: an effect wants its inst" % where)
-            for seg in segs.split(";"):
-                if not seg.strip():
-                    continue
-                d = {"t": 1, "n": None, "s": 0, "v": 15, "d": 0, "j": 0, "leg": 0}
-                for kv in seg.split():
-                    if kv == "legato":
-                        d["leg"] = 1
-                        continue
-                    kk, _, vv = kv.partition("=")
-                    if kk == "n":
-                        d["n"] = 0 if vv == "r" else parse_abs_note(vv, where)
-                    elif kk in d:
-                        d[kk] = int(vv)
-                    else:
-                        raise ScoreError("%s: a segment is t= n= s= v= d= j= [legato]" % where)
-                if d["n"] is None:
-                    raise ScoreError("%s: a segment wants its n=" % where)
-                if not (1 <= d["t"] <= 255 and -128 <= d["s"] <= 127 and 0 <= d["v"] <= 15
-                        and 0 <= d["d"] <= 255 and d["j"] in (0, 1, 3, 7, 15, 31, 63, 127)):
-                    raise ScoreError("%s: t 1..255, s -128..127, v 0..15, d 0..255, "
-                                     "j a mask (0,1,3,..127)" % where)
-                note = d["n"] | (0x80 if d["leg"] and d["n"] else 0)
-                s.segs.append((d["t"], note, d["s"] & 0xFF, d["v"], d["d"], d["j"]))
-            if not s.segs:
-                raise ScoreError("%s: an effect wants a segment" % where)
+            s.segs = parse_segs(segs, where)
             b.sfx[t[1]] = s
+        elif k == "sfxspk":                 # NEW: `sfxspk NAME : segments` - the
+            if len(t) < 2 or t[1] not in b.sfx:     # speaker's own version of effect NAME
+                raise ScoreError("%s: sfxspk NAME : segments, after NAME's sfx" % where)
+            if b.sfx[t[1]].spk is not None:
+                raise ScoreError("%s: effect %s has its speaker version twice" % (where, t[1]))
+            body = line.partition(":")[2]
+            b.sfx[t[1]].spk = [] if body.strip() == "none" else parse_segs(body, where)
         elif k == "event":
             if t[1] not in EVENTS:
                 raise ScoreError("%s: Flipper has no event map: an effect is triggered "
@@ -383,10 +420,12 @@ def parse_bank(path=BANK):
                     b.emap[(m, t[1])] = vv
         else:
             raise ScoreError("%s: what is %s?" % (where, k))
-    if len(b.insts) > 32:
-        raise ScoreError("more than 32 instruments")
-    if len(b.sfx) > 254:
-        raise ScoreError("more than 254 effects")
+    # a SONG names an instrument in five bits; an effect in a byte. So the
+    # songs' instruments come first, and the effects' own may follow past 32
+    if len(b.insts) > 255:
+        raise ScoreError("more than 255 instruments")
+    if len(b.sfx) + sum(1 for x in b.sfx.values() if x.spk) > 254:
+        raise ScoreError("more than 254 effect records")
     return b
 
 
@@ -415,6 +454,7 @@ class Song:
         self.loop = 0
         self.flags = 0
         self.scale = None               # NEW: pitch classes, for `check`
+        self.dissonant = False          # NEW: its minor ninths are meant (`check`)
 
 
 TOKEN = re.compile(r"\s*(?:"
@@ -579,6 +619,8 @@ def parse_song(path, bank):
             s.flags |= SONG_FLAG_SPKBASS
         elif k == "spkring":
             s.flags |= SONG_FLAG_SPKRING
+        elif k == "dissonant":            # NEW, not packed: `check` counts its
+            s.dissonant = True            # minor ninths and does not report them
         elif k == "scale":                # NEW, not packed: `scale d e f g a b- c`
             s.scale = set()
             for x in t[1:]:
@@ -649,6 +691,9 @@ def pack_phrase(kind, evs, song, iidx, shapes):
             out += bytes([EV_REST, e.rows])
             continue
         if e.inst != cur_inst:
+            if iidx[e.inst] > 31:
+                raise ScoreError("%s: instrument %s is number %d in the bank; a song's must be "
+                                 "among the first 32" % (song.id, e.inst, iidx[e.inst]))
             out.append(EV_INST | iidx[e.inst])
             cur_inst = e.inst
         if kind == CH_CHORD:
@@ -749,11 +794,26 @@ def build_snd(bank):
         fm = bytes(bank.insts[n].fm)    # between them re-patches nothing
         if fm not in pids:
             pids.append(fm)
+    # the effect RECORDS: every effect's own, then the speaker versions; the
+    # MAP (where Bonanza's event map was): two bytes an effect, the record the
+    # AdLib plays and the record the speaker plays
+    recs, amap = [], []
+    for n in sfxn:
+        recs.append((bank.sfx[n], bank.sfx[n].segs))
+    for n in sfxn:
+        x = bank.sfx[n]
+        if x.spk == []:                 # `none`: the speaker plays nothing for it
+            amap.append((sfxn.index(n), 0xFF))
+        elif x.spk is not None:
+            amap.append((sfxn.index(n), len(recs)))
+            recs.append((x, x.spk))
+        else:
+            amap.append((sfxn.index(n), sfxn.index(n)))
     xoff = moff + len(macros)
-    emoff = xoff + 2 * len(sfxn)
-    fxoff = emoff + len(MATS) * len(EVENTS)
+    emoff = xoff + 2 * len(recs)
+    fxoff = emoff + 2 * len(sfxn)
     out = bytearray(b"BS")
-    out += bytes([1, len(names)])
+    out += bytes([2, len(names) & 0xFF])
     out += struct.pack("<HHHHHH", hzoff, opoff, ioff, xoff, emoff, moff)
     assert len(out) == SND_HEAD
     out += b"".join(struct.pack("<H", h) for h in HTOP)
@@ -767,17 +827,14 @@ def build_snd(bank):
                       i.spk | (i.alt << 7)])
     out += macros
     fxbytes = bytearray()
-    for n in sfxn:
+    for x, segs in recs:
         out += struct.pack("<H", fxoff + len(fxbytes))
-        s = bank.sfx[n]
-        fxbytes += bytes([iidx[s.inst], s.prio, s.sens])
-        for seg in s.segs:
+        fxbytes += bytes([iidx[x.inst], x.prio, x.sens])
+        for seg in segs:
             fxbytes += bytes(seg)
         fxbytes.append(0)
-    for m in MATS:
-        for e in EVENTS:
-            nm = bank.emap.get((m, e))
-            out.append(0xFF if nm is None else sfxn.index(nm))
+    for fm, spk in amap:
+        out += bytes([fm, spk])
     assert len(out) == fxoff
     out += fxbytes
     return bytes(out)
@@ -876,19 +933,38 @@ class Seq:
         self.mvol = mvol
         self.frame_no = 0        # (check's)
         self.dropped = []        # (check's) keys the chip never struck
-        self.live = song is not None
-        if self.live:
+        self.live = False
+        self.ord = 0
+        # the switching state (fs_cut, fs_back, fs_sting): a STING playing and
+        # the song it interrupted (the CONTEXT, and the order row it resumes
+        # at), the HELD song (fs_back's), and a cut waiting for the bar
+        self.stg = 0
+        self.cseg, self.cord = None, 0
+        self.hseg, self.hord = None, 0
+        self.pend = None         # (song, order row, flags)
+        if song is not None:
             self.restart()
 
     # --- the song ---------------------------------------------------------
-    def restart(self):
+    def restart(self, ord0=0):
+        """fs_rstart: the song self.s from order row ord0 (None: no song)"""
         s = self.s
+        for vo in self.v:               # (the guest clears a voice's first 12
+            ir = vo.irec                # bytes: its instrument's record stays,
+            vo.__init__()               # and with it WHICH drum channel a
+            vo.irec = ir                # silenced drum voice's key-off goes to)
+        self.dirty |= 0x3F
+        self.live = False
+        if s is None:
+            return
+        self.live = True
+        self.t = 0
         self.glen = u8(s, 3)
         self.groove = list(s[4:8])
         self.rows = u8(s, 8)
         self.olen, self.loop, self.flags = u8(s, 9), u8(s, 10), u8(s, 11)
         self.ooff, self.poff, self.soff = u16(s, 12), u16(s, 14), u16(s, 16)
-        self.ord = 0
+        self.ord = ord0 if ord0 < self.olen else 0
         self.row = 0                  # rows begun in this pattern
         self.gi = 0
         self.rtick = 0
@@ -899,10 +975,75 @@ class Seq:
         self.cshape = [0] * 4
         self.cslur = [0] * 4
         self.started = False
-        self.t = 0
-        self.dirty |= 0x3F
-        for vo in self.v:
-            vo.__init__()
+
+    def song(self, sp):
+        """fs_song: this song at once, from its top (None: fs_stop).  Ends a
+           sting and forgets a cut that was waiting; the held song is kept"""
+        self.s, self.stg, self.pend = sp, 0, None
+        self.restart()
+
+    def next_ord(self):
+        """the order row the playing song would play next (0 with none)"""
+        if not self.live:
+            return 0
+        n = self.ord + 1
+        return self.loop if n >= self.olen else n
+
+    def cut(self, sp, flags=0):
+        """fs_cut: to song sp from its top - at the next bar (FSC_BAR: the end
+           of the pattern playing) or at once; FSC_HOLD keeps the song being
+           left, and the bar it would have played next, for fs_back.  While a
+           sting plays the cut is to what follows the sting."""
+        if self.stg:
+            if flags & FSC_HOLD:
+                self.hseg, self.hord = self.cseg, self.cord
+            self.cseg, self.cord = sp, 0
+            if not flags & FSC_BAR:
+                self.stg = 0
+                self.s = self.cseg
+                self.restart(self.cord)
+            return
+        if flags & FSC_BAR and self.live:
+            self.pend = (sp, 0, flags)
+            return
+        if flags & FSC_HOLD:
+            self.hseg, self.hord = self.s, self.next_ord()
+        self.s, self.pend = sp, None
+        self.restart()
+
+    def back(self, flags=0):
+        """fs_back: to the held song, where it left off (the bar after the one
+           it was cut in) or, FSC_TOP, from its top; at the next bar (FSC_BAR)
+           or at once"""
+        o = 0 if flags & FSC_TOP else self.hord
+        if self.stg:
+            self.cseg, self.cord = self.hseg, o
+            if not flags & FSC_BAR:
+                self.stg = 0
+                self.s = self.cseg
+                self.restart(self.cord)
+            return
+        if flags & FSC_BAR and self.live:
+            self.pend = (self.hseg, o, 0)
+            return
+        self.s, self.pend = self.hseg, None
+        self.restart(o)
+
+    def sting(self, sp):
+        """fs_sting: song sp ONCE, at once; at its end the song it interrupted
+           resumes at its next bar (or whatever a cut or a back has put in its
+           place since).  A sting over a sting replaces it."""
+        if not self.stg:
+            if self.pend is not None:       # a cut was waiting: it is what follows
+                sp2, o2, fl = self.pend
+                if fl & FSC_HOLD:
+                    self.hseg, self.hord = self.s, self.next_ord()
+                self.cseg, self.cord, self.pend = sp2, o2, None
+            else:
+                self.cseg, self.cord = self.s, self.next_ord()
+        self.stg = 1
+        self.s = sp
+        self.restart()
 
     def set_vol(self, v):
         """fs_vol: the music's volume, 0 - 15; the voices sounding take it too"""
@@ -911,10 +1052,7 @@ class Seq:
 
     def stop(self):
         """fs_stop: the music's keys up, the effects go on"""
-        self.live = False
-        for vo in self.v:
-            vo.__init__()
-        self.dirty |= 0x3F
+        self.song(None)
 
     def load_pattern(self):
         o = self.ooff + 4 * self.ord
@@ -1001,6 +1139,14 @@ class Seq:
             vo.mpos = 0
             vo.age = 0
 
+    def swapped(self, ord0):
+        """a song changed on a bar line, inside a sub-tick: that sub-tick is
+           the new song's first"""
+        self.restart(ord0)
+        if self.live:
+            self.t = 1
+            self.music_tick()
+
     def inst_rec(self, i):
         return u16(self.p, 8) + 16 * i
 
@@ -1009,11 +1155,22 @@ class Seq:
             self.started = True
             self.load_pattern()
         if self.rtick == 0:                 # a ROW begins
-            if self.row == self.rows:
+            if self.row == self.rows:       # ...past the pattern's last: A BAR LINE
+                nxt = self.ord + 1
+                if nxt >= self.olen:
+                    if self.stg:            # the sting is over: what it interrupted
+                        self.stg = 0
+                        self.s = self.cseg
+                        return self.swapped(self.cord)
+                    nxt = self.loop
+                if self.pend is not None:   # a cut waited for this
+                    sp, o, fl = self.pend
+                    if fl & FSC_HOLD:
+                        self.hseg, self.hord = self.s, nxt
+                    self.s, self.pend = sp, None
+                    return self.swapped(o)
                 self.row = 0
-                self.ord += 1
-                if self.ord == self.olen:
-                    self.ord = self.loop
+                self.ord = nxt
                 self.load_pattern()
             for c in range(4):
                 if self.cwait[c] == 0:
@@ -1068,6 +1225,9 @@ class Seq:
     def trigger(self, n, strength=0, prio=0):
         """fs_sfx: effect N into the slot, at its own priority or `prio`: it
            plays when the slot is idle or holds nothing ABOVE it"""
+        n = self.p[u16(self.p, 12) + 2 * n + (1 if self.spk else 0)]   # the arm's record
+        if n == 0xFF:                       # (none on this arm)
+            return False
         rec = u16(self.p, u16(self.p, 10) + 2 * n)
         p0, sens = self.p[rec + 1], self.p[rec + 2]
         if prio:
@@ -1292,6 +1452,35 @@ class Chip:
         return batch
 
 
+MAIN = "eh3"                            # the table's song: what a cut-in cuts in from
+
+
+def fm_run(snd, sp, secs, fps, warm=None):
+    """the AdLib arm's model for `secs` of song sp -> (batches, Seq, Chip).
+       `warm`: the main song's part - it plays three bars first and sp is cut
+       in at once, as a cut-in or a sting is in the game: the patches are on
+       the chip already (every song of the soundtrack keeps the main song's
+       instruments on its channels), so this is what its first bar costs."""
+    if warm is None or warm is sp:
+        return play(snd, sp, "fm", secs, fps, want_seq=True)
+    q = Seq(snd, warm, "fm")
+    chip = Chip(q, FMCAP if fps else None)
+    period = FPS_PERIOD[fps] if fps else SUB
+    for _ in range(int(4.5 * PIT_HZ / period)):
+        q.frame(period)
+        chip.frame()
+    q.cut(sp, 0)
+    chip.late, q.dropped = [], []
+    out, n = [], 0
+    while (n + 1) * period / PIT_HZ <= secs:
+        q.frame(period)
+        b = chip.frame()
+        if b:
+            out.append(((n + 1) * period / PIT_HZ, b))
+        n += 1
+    return out, q, chip
+
+
 def load_parts():
     bank, songs = load_all()
     return build_snd(bank), [build_song(s, bank) for s in songs], bank, songs
@@ -1305,13 +1494,34 @@ def song_ticks(sp, loop_only=False):
     return sum(g[r % glen] for r in range(rows)) * (olen - loop if loop_only else olen)
 
 
+def apply_op(q, op):
+    """one call of the module on the model: ("fx", effect, strength, prio),
+       ("song", part), ("cut", part, flags), ("back", flags), ("sting", part),
+       ("vol", v).  A bare tuple (effect, strength, prio) is an effect."""
+    k = op[0]
+    if k == "fx":
+        q.trigger(*op[1:])
+    elif k == "song":
+        q.song(op[1])
+    elif k == "cut":
+        q.cut(op[1], op[2])
+    elif k == "back":
+        q.back(op[1])
+    elif k == "sting":
+        q.sting(op[1])
+    elif k == "vol":
+        q.set_vol(op[1])
+    else:
+        q.trigger(*op)
+
+
 def play(snd, sp, arm, secs, fps=0, events=(), cap=FMCAP, mvol=15, want_seq=False):
     """Run the model for `secs` seconds.  -> [(time s, action)]: for 'spk' an
        action is (Hz, duration in system ticks), Hz 0 off; for 'fm' a batch
        [(register, value)].  fps 35/30/25: the output once a FRAME (the
        game's); 0: once a sub-tick (the ideal, Bonanza's model, no cap unless
-       `cap` is given).  events: {frame or sub-tick index: [(effect, strength,
-       prio)]}"""
+       `cap` is given).  events: {frame or sub-tick index (from 0): [op]},
+       each applied BEFORE that frame's fs_frame (apply_op's forms)"""
     q = Seq(snd, sp, arm, mvol)
     chip = Chip(q, cap if fps else None) if arm == "fm" else None
     period = FPS_PERIOD[fps] if fps else SUB
@@ -1321,7 +1531,7 @@ def play(snd, sp, arm, secs, fps=0, events=(), cap=FMCAP, mvol=15, want_seq=Fals
         if t > secs:
             break
         for e in ev.get(n, []):
-            q.trigger(*e)
+            apply_op(q, e)
         q.frame(period)
         if arm == "spk":
             a = q.spk_out()
@@ -1587,9 +1797,86 @@ def wav_cmd(args):
 # EMIT, SIZES, SELFCHECK
 # ---------------------------------------------------------------------------
 
+def parse_sfxmap(bank, path=SFXMAP):
+    """sfx.map -> [(event name, number or None, effect name or None, prio,
+       music hint)].  Every effect it names must be the bank's."""
+    rows = []
+    base = os.path.basename(path)
+    for n, raw in enumerate(open(path, encoding="utf-8"), 1):
+        line = raw.split(";")[0].strip()
+        if not line:
+            continue
+        t = line.split()
+        if len(t) != 5:
+            raise ScoreError("%s:%d: EVENT NO EFFECT PRIO MUSIC" % (base, n))
+        no = None if t[1] == "-" else int(t[1])
+        fx = None if t[2] == "-" else t[2]
+        if fx is not None and fx not in bank.sfx:
+            raise ScoreError("%s:%d: no effect %s in the bank" % (base, n, fx))
+        if not 0 <= int(t[3]) <= 255:
+            raise ScoreError("%s:%d: a priority is 0..255" % (base, n))
+        rows.append((t[0], no, fx, int(t[3]), t[4]))
+    return rows
+
+
+def model_events():
+    """{name: number} of the physics model's EV_* (ffsim.py's tuple), or None
+       if the model is not in this tree"""
+    path = os.path.join(ROOT, "docs", "plans", "floppy-flipper", "sim", "ffsim.py")
+    if not os.path.exists(path):
+        return None
+    m = re.search(r"^\((EV_[A-Z_0-9,\s]+)\)\s*=\s*range\(1,\s*(\d+)\)", open(path).read(), re.M)
+    if not m:
+        return None
+    names = [x.strip() for x in m.group(1).split(",") if x.strip()]
+    return {nm: i + 1 for i, nm in enumerate(names)}
+
+
+def sfxmap_problems(bank):
+    """the map against the model and the bank -> problems (strings)"""
+    out = []
+    rows = parse_sfxmap(bank)
+    ev = model_events()
+    seen, used = set(), set()
+    for name, no, fx, prio, music in rows:
+        if fx:
+            used.add(fx)
+        if no is None:
+            continue
+        seen.add(name)
+        if ev is not None and ev.get(name) != no:
+            out.append("sfx.map: %s is %s in the model, %d here" % (name, ev.get(name), no))
+        for w in music.split(","):
+            k, _, v = w.partition("=")
+            if k in ("sting", "cut") and v != "mode" and v + ".bmu" not in SONGS:
+                out.append("sfx.map: %s names the song %s, which is not in the manifest" % (name, v))
+    if ev is not None:
+        for nm in ev:
+            if nm not in seen:
+                out.append("sfx.map: the model's %s has no row" % nm)
+    for nm in bank.sfx:
+        if nm not in used:
+            out.append("sfx.map: the effect %s is played by nothing" % nm)
+    return out
+
+
+def build_evmap(bank):
+    """EHEVM.BIN: two bytes an event number from 0 - the effect's number (FFh
+       none) and the priority (0: the effect's own)"""
+    rows = [r for r in parse_sfxmap(bank) if r[1] is not None]
+    n = max(r[1] for r in rows) + 1
+    out = bytearray([0xFF, 0] * n)
+    fxn = list(bank.sfx)
+    for name, no, fx, prio, music in rows:
+        out[2 * no] = 0xFF if fx is None else fxn.index(fx)
+        out[2 * no + 1] = prio
+    return bytes(out), rows
+
+
 def emit(outdir):
-    """EHSND.BIN (the bank and the effects), EHM<n>.BIN (a song each) and
-       ffsndgen.inc (the counts, an effect's number by name, each song's size)"""
+    """EHSND.BIN (the bank and the effects), EHM<n>.BIN (a song each),
+       EHEVM.BIN (sfx.map packed) and ffsndgen.inc (the counts, a song's and
+       an effect's number by name, the event map as a macro, the sizes)"""
     snd, parts, bank, songs = load_parts()
     os.makedirs(outdir, exist_ok=True)
     with open(os.path.join(outdir, "EHSND.BIN"), "wb") as f:
@@ -1603,13 +1890,30 @@ def emit(outdir):
         "FS_NINST        equ %d" % len(bank.insts),
         "FS_NFX          equ %d" % len(bank.sfx),
         "FS_SNDBYTES     equ %d     ; EHSND.BIN" % len(snd),
+        "; an EFFECT's number: fs_sfx's AL",
     ]
     for i, n in enumerate(bank.sfx):
         lines.append("FSX_%-11s equ %d" % (n.upper(), i))
+    lines.append("; a SONG's number: EHM<n>.BIN")
     for si, (s, sp) in enumerate(zip(songs, parts)):
-        lines.append("FS_SONG%dBYTES   equ %d      ; %s: %.1f s a pass, the loop %.1f s"
-                     % (si, len(sp), s.name, song_ticks(sp) / TICK_HZ,
+        lines.append("FS_SONG_%-9s equ %-3d ; %s: %d bytes, %.1f s a pass, the loop %.1f s"
+                     % (s.id.upper(), si, s.name, len(sp), song_ticks(sp) / TICK_HZ,
                         song_ticks(sp, True) / TICK_HZ))
+    if os.path.exists(SFXMAP):
+        evm, rows = build_evmap(bank)
+        with open(os.path.join(outdir, "EHEVM.BIN"), "wb") as f:
+            f.write(evm)
+        lines += ["; THE EVENT MAP (sfx.map; EHEVM.BIN is the same bytes): the model's event",
+                  "; number x 2 -> the effect's number (0FFh: none), its priority (0: its own)",
+                  "FS_NEV          equ %d" % (len(evm) // 2),
+                  "%macro FS_EVMAP 0"]
+        byno = {r[1]: r for r in rows}
+        fxn = list(bank.sfx)
+        for no in range(len(evm) // 2):
+            r = byno.get(no)
+            lines.append("    db %3d, %d %s; %d %s" % (evm[2 * no], evm[2 * no + 1], " " * 8, no,
+                                                      ("%s: %s" % (r[0], r[2] or "-")) if r else "-"))
+        lines.append("%endmacro")
     lines.append("")
     with open(os.path.join(outdir, "ffsndgen.inc"), "w") as f:
         f.write("\n".join(lines))
@@ -1671,11 +1975,17 @@ def seg_problems(bank, path=BANK):
             continue
         t = st.split()
         if raw[0] not in " \t":
-            cur = t[1] if t[0] == "sfx" else None
+            cur = t[1] if t[0] == "sfx" else (t[1] + " (speaker)" if t[0] == "sfxspk" else None)
         if cur is not None:
             want[cur] = want.get(cur, 0) + len(re.findall(r"(?:^|[\s:;])n=", st))
     for nm, n in want.items():
-        got = len(bank.sfx[nm].segs) if nm in bank.sfx else 0
+        base = nm.replace(" (speaker)", "")
+        if base not in bank.sfx:
+            got = 0
+        elif nm != base:
+            got = len(bank.sfx[base].spk or [])
+        else:
+            got = len(bank.sfx[nm].segs)
         if got != n:
             out.append("effect %s keeps %d segment(s), its source writes %d" % (nm, got, n))
     return out
@@ -1701,6 +2011,8 @@ def selfcheck():
             bad("OPL note %d: %.2f Hz against %.2f" % (n, fhz, hz))
         if abs(pitch_hz(n << 8) / hz - 1) > 0.02:
             bad("Hz note %d" % n)
+    ids = [x.id for x in songs]
+    main = parts[ids.index(MAIN)] if MAIN in ids else None
     # 2. every song: the notes the part keys are the source's, tick for tick,
     # instruments and volumes too
     for si, (s, sp) in enumerate(zip(songs, parts)):
@@ -1726,7 +2038,8 @@ def selfcheck():
                 bad("%s: the speaker never sounds (fps %d)" % (s.id, fps))
             if any(a[0] and not 19 <= a[0] <= 20000 for _, a in acts):
                 bad("%s: a tone outside 19..20000 Hz" % s.id)
-            acts, q, chip = play(snd, sp, "fm", secs, fps, want_seq=True)
+            warm = main if s.loop == 0 else None
+            acts, q, chip = fm_run(snd, sp, secs, fps, warm)
             if any((r & 0xF0) in (0xA0, 0xB0) and (r & 0x0F) > 7 for _, regs in acts for r, v in regs):
                 bad("%s: a write to channel 8 (the tone tier's)" % s.id)
             if fps and any(len(regs) > FMCAP for _, regs in acts):
@@ -1735,17 +2048,20 @@ def selfcheck():
             # registers are still going out when its three sub-ticks end.
             # Once, at the song's start; the loop is held to none)
             intro_t = song_ticks(sp) - song_ticks(sp, True)
-            drops = [d for d in q.dropped if d[0] > intro_t]
+            drops = [d for d in q.dropped if warm is not None or d[0] > intro_t]
             if drops:
                 bad("%s: %d key(s) the chip never struck in the loop at %d fps, the first %s"
                     % (s.id, len(drops), fps, drops[0]))
     # 4. the effects are well formed, and each sounds on both arms
     for msg in seg_problems(bank):
         bad(msg)
+    if os.path.exists(SFXMAP):              # ...and the event map names them all
+        for msg in sfxmap_problems(bank):
+            bad(msg)
     for i, nm in enumerate(bank.sfx):
         for arm in ("spk", "fm"):
             acts = play(snd, None, arm, 3.0, 35, {2: [(i, 0, 0)]})
-            if not acts:
+            if not acts and not (arm == "spk" and bank.sfx[nm].spk == []):
                 bad("effect %s never sounds on %s" % (nm, arm))
     # 5. the packing is deterministic
     if build_snd(bank) != snd or [build_song(s, bank) for s in songs] != parts:
@@ -1788,7 +2104,7 @@ def timeline(s, bank, passes=1):
     return sorted(out), ptick * len(seq)
 
 
-def check_song(s, sp, snd, bank, fps_list, verbose=True):
+def check_song(s, sp, snd, bank, fps_list, verbose=True, warm=None):
     """-> the findings (strings); prints the report"""
     finds = []
     rt = row_ticks(s.groove, s.rows)
@@ -1856,7 +2172,7 @@ def check_song(s, sp, snd, bank, fps_list, verbose=True):
                                               for c in clash[:6])))
     if cross:
         finds.append("%s: the lead meets or crosses the bass %d time(s)" % (s.id, cross))
-    if clash:
+    if clash and not s.dissonant:
         finds.append("%s: %d minor ninth(s)" % (s.id, len(clash)))
     # the speaker's fold, and the chip's cap, a frame rate at a time
     secs = (song_ticks(sp) + song_ticks(sp, True)) / TICK_HZ
@@ -1888,7 +2204,7 @@ def check_song(s, sp, snd, bank, fps_list, verbose=True):
         if len(heard) < 0.9 * keyed:
             finds.append("%s: the speaker sounds only %d of %d lead notes at %s fps"
                          % (s.id, len(heard), keyed, fps))
-        acts, q, chip = play(snd, sp, "fm", secs, fps, want_seq=True)
+        acts, q, chip = fm_run(snd, sp, secs, fps, warm)
         nreg = [len(b) for _, b in acts]
         frames = int(secs * PIT_HZ / period)
         intro_t = song_ticks(sp) - song_ticks(sp, True)
@@ -1896,12 +2212,12 @@ def check_song(s, sp, snd, bank, fps_list, verbose=True):
         for v, l, t in chip.late:
             if v >= 6:
                 continue
-            if t <= intro_t + 12:       # the intro, and the loop's first beat:
-                lvi = max(lvi, l)       # every patch is written there, once
+            if warm is None and t <= intro_t + 12:  # the intro, and the loop's first
+                lvi = max(lvi, l)       # beat: every patch is written there, once
                 continue
             hist[l] = hist.get(l, 0) + 1
             lv[v] = max(lv.get(v, 0), l)
-        drops = [d for d in q.dropped if d[0] > intro_t]
+        drops = [d for d in q.dropped if warm is not None or d[0] > intro_t]
         P("   AdLib   @%s: %.1f registers/s in %.1f batches/s (%.0f%% of frames), the fullest %d;"
           "\n            in the loop, keys struck late by frames %s; worst by voice %s; never struck %d"
           " (%s); the intro's worst %d"
@@ -1923,10 +2239,13 @@ def check_cmd(args):
     snd, parts, bank, songs = load_parts()
     finds = []
     fl = [args.fps] if args.fps else [0, 35, 30, 25]
+    ids = [x.id for x in songs]
+    main = parts[ids.index(MAIN)] if MAIN in ids else None
     for si, (s, sp) in enumerate(zip(songs, parts)):
         if args.song is not None and si != args.song:
             continue
-        finds += check_song(s, sp, snd, bank, fl)
+        # a song with no intro of its own is cut in from the main song
+        finds += check_song(s, sp, snd, bank, fl, warm=main if s.loop == 0 else None)
     print("ffmusic check: %d finding(s)" % len(finds))
     for f in finds:
         print("  " + f)

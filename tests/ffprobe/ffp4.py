@@ -56,6 +56,9 @@ def build():
     OUT.mkdir(parents=True, exist_ok=True)
     run = lambda *a: subprocess.run(a, cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     F.emit(str(OUT))
+    with open(OUT / "ffp4blobs.inc", "w") as f:     # the songs, a paragraph-aligned blob each
+        for i in range(len(F.SONGS)):
+            f.write('    align 16, db 0\nfp4_b_m%d: incbin "EHM%d.BIN"\n' % (i, i))
     run("nasm", "-f", "bin", "-w+error", "-I", "apps/", "-I", "apps/flipper/", "-I", "build/ffp/",
         "--before", "[map symbols %s]" % (OUT / "ffp4.map"),
         "-o", str(OUT / "ffp4.bin"), "tests/ffprobe/ffp4.asm")
@@ -163,21 +166,208 @@ class Rig:
 
 
 # ---------------------------------------------------------------------------
+# SCRIPTS: calls made to the frame, on the guest and on the model alike
+# ---------------------------------------------------------------------------
+OPS = {"song": 0, "cut": 1, "back": 2, "sting": 3, "fx": 4, "vol": 5, "fxp": 6}
+SMAX = 700
+
+
+def pack_script(sc):
+    """[(frame, op, a, b)] -> the probe's bytes (fp4_script)"""
+    out = bytearray()
+    for f, op, a, b in sorted(sc, key=lambda e: e[0]):
+        out += struct.pack("<HBBB", f, OPS[op], a, b)
+    assert len(sc) <= SMAX, "the script is %d entries; the probe holds %d" % (len(sc), SMAX)
+    return bytes(out) + b"\xff\xff"
+
+
+def model_ops(sc, parts):
+    """the same script as tools/ffmusic.py's calls: {frame: [op]}"""
+    ev = {}
+    part = lambda a: parts[a - 1] if a else None
+    for f, op, a, b in sorted(sc, key=lambda e: e[0]):
+        if op == "song":
+            o = ("song", part(a))
+        elif op == "cut":
+            o = ("cut", part(a), b)
+        elif op == "back":
+            o = ("back", b)
+        elif op == "sting":
+            o = ("sting", part(a))
+        elif op == "fx":
+            o = ("fx", a, b, 0)
+        elif op == "fxp":
+            o = ("fx", a, 0, b)
+        else:
+            o = ("vol", a)
+        ev.setdefault(f, []).append(o)
+    return ev
+
+
+def arm_script(r, sc):
+    """Stop the music, give the AdLib a fresh chip, and start script sc at a
+       frame's top with the sequencer in the state the model starts in.
+       -> the guest's cycles there (the script's frame 0 ends one period on)"""
+    m = r.m
+    m.bp_exec()
+    m.run()
+    r.play(0)
+    if r.arm == "fm":                   # closed and opened: nothing written to the chip
+        for _ in range(2):
+            m.key("KeyS")
+            M.guest_sleep(m, 0.3)
+    M.guest_sleep(m, 0.9)
+    st = r.stop_at("fp4_frame")
+    m.write(r.at("fp4_script"), pack_script(sc))
+    for n, v in (("fp4_sptr", 0), ("fp4_sfn", 0), ("fs_acc", 0), ("fs_lfsr", 0xACE1)):
+        m.write(r.at(n), struct.pack("<H", v))
+    m.write(r.at("fs_matt"), b"\x00")       # (the music's volume as written, whatever
+    m.write(r.at("fp4_vol"), b"\x0f")       # the last script left it)
+    m.write(r.at("fp4_srun"), b"\x01")
+    m.bp_exec()
+    return st["cycles"]
+
+
+def script_model(snd, parts, arm, fps, sc, frames):
+    q = F.Seq(snd, None, arm)
+    chip = F.Chip(q) if arm == "fm" else None
+    ev = model_ops(sc, parts)
+    for n in range(frames):
+        for o in ev.get(n, []):
+            F.apply_op(q, o)
+        q.frame(F.FPS_PERIOD[fps])
+        if arm == "spk":
+            q.spk_out()
+        else:
+            chip.frame()
+    return q, chip
+
+
+def script_check(r, snd, parts, fps, sc, stops, name):
+    """Run script sc and hold the guest to the model inside the frames in
+       `stops` (script frames, from 0).  -> the differences"""
+    r.fps(fps)
+    arm_script(r, sc)
+    bad = seen = 0
+    for want in stops:
+        while True:
+            r.stop_at("fs_tp")
+            k = r.w("fp4_sfn")
+            if k >= want:
+                break
+        q, chip = script_model(snd, parts, r.arm, fps, sc, k + 1)
+        diffs = compare(r, guest_state(r), q, chip)
+        seen += 1
+        if diffs:
+            bad += len(diffs)
+            print("   %s frame %4d: %s" % (name, k, "; ".join(diffs[:4])))
+    r.m.bp_exec()
+    r.m.run()
+    print("  MODEL  %s, the %s script @%d fps: %d frames compared with the model, %d difference(s)"
+          % (ARMNAME[r.arm], name, fps, seen, bad))
+    return bad
+
+
+# the scripts -----------------------------------------------------------------
+def song_no(name):
+    return [x[:-4] for x in F.SONGS].index(name) + 1        # the probe's: 1-based
+
+
+def load_events(stream):
+    """tests/ffprobe/ffp4.evt -> [(step, name, arg)] of one stream"""
+    out = []
+    for line in open(Path(__file__).with_name("ffp4.evt")):
+        t = line.split("#")[0].split()
+        if len(t) == 4 and int(t[0]) == stream:
+            out.append((int(t[1]), t[2], int(t[3])))
+    return out
+
+
+def play_script(bank, streams=(1,), fps=35, music=True):
+    """A recorded stretch of play as the module's calls: Gravity Well from its
+       top, every event's effect by sfx.map (the flipper keys' thunks too), the
+       mode's start as its effect, the start sting and a cut at the bar to the
+       mode's cut-in (the main song held), its end as the end sting and
+       fs_back.  A frame is 4 of the model's steps at 35 a second."""
+    rows = F.parse_sfxmap(bank)
+    fxn = list(bank.sfx)
+    fx = {r[0]: (fxn.index(r[2]) if r[2] else None, r[3]) for r in rows}
+    keymap = {"KEY_UP_L": "KEY_FLIP_L", "KEY_UP_R": "KEY_FLIP_R", "KEY_DN_L": "KEY_FLIP_DOWN",
+              "KEY_DN_R": "KEY_FLIP_DOWN"}
+    per = 140.0 / fps
+    sc = [(0, "song", song_no(F.MAIN), 0)] if music else []
+    for st in streams:
+        for step, name, arg in load_events(st):
+            f = int(step / per)
+            name = keymap.get(name, name)
+            if name == "EV_EJECT" and arg:          # a wormhole's, not the hole's
+                name = "WORMHOLE_OUT"
+            e, prio = fx.get(name, (None, 0))
+            if e is not None:
+                sc.append((f, "fxp", e, prio) if prio else (f, "fx", e, 0))
+            if music and st == streams[0]:
+                if name == "EV_MODE":
+                    sc.append((f, "sting", song_no("sstart"), 0))
+                    sc.append((f, "cut", song_no("mdilate") + arg - 1, F.FSC_BAR | F.FSC_HOLD))
+                elif name == "EV_MODE_END":
+                    sc.append((f, "sting", song_no("send"), 0))
+                    sc.append((f, "back", 0, F.FSC_BAR))
+    return sorted(sc, key=lambda e: e[0])
+
+
+STING_GAP = 140                         # frames between stings: 4.0 s
+STINGS = ["sstart", "send", "sjackpot", "slock", "sdrain", "sover"]
+FX_SLOT, FX_AGAIN = 56, 24              # the sound check: an effect every 1.6 s, again 0.69 s on
+
+
+def stings_script():
+    return [(i * STING_GAP, "sting", song_no(n), 0) for i, n in enumerate(STINGS)]
+
+
+def soundcheck_script(bank):
+    sc = []
+    for i, n in enumerate(bank.sfx):
+        sc.append((i * FX_SLOT, "fx", i, 0))
+        sc.append((i * FX_SLOT + FX_AGAIN, "fx", i, 255 if n == "plunge" else 0))
+    return sc
+
+
+def switch_script():
+    """every switch the module has, for the model check: a song, a cut at the
+       bar with a hold, a sting over it, a back at the bar, a cut at once, a
+       sting with a cut named after it, a back from the top, a sting over a
+       sting, and effects through it all"""
+    g, d, h = song_no(F.MAIN), song_no("mdilate"), song_no("mhawking")
+    return [(0, "song", g, 0), (40, "fx", 7, 0),
+            (100, "cut", d, F.FSC_BAR | F.FSC_HOLD), (130, "fx", 9, 0),
+            (300, "sting", song_no("slock"), 0), (310, "fx", 33, 0),
+            (520, "back", 0, F.FSC_BAR), (700, "cut", h, F.FSC_HOLD),
+            (760, "fxp", 0, 9), (820, "sting", song_no("sstart"), 0),
+            (830, "cut", song_no("mspag"), F.FSC_BAR), (1100, "back", 0, F.FSC_TOP),
+            (1250, "sting", song_no("sjackpot"), 0), (1270, "sting", song_no("send"), 0),
+            (1290, "back", 0, F.FSC_BAR), (1500, "vol", 11, 0), (1520, "song", 0, 0),
+            (1540, "fx", 38, 0)]
+
+
+SWITCH_STOPS = (2, 39, 41, 60, 101, 131, 150, 170, 301, 305, 311, 330, 400, 521, 560, 600, 701, 705,
+                761, 770, 821, 831, 880, 930, 1000, 1101, 1110, 1251, 1271, 1291, 1330, 1380, 1450,
+                1501, 1505, 1521, 1541, 1560)
+
+
+# ---------------------------------------------------------------------------
 # MODEL: the guest's state at a frame against tools/ffmusic.py's
 # ---------------------------------------------------------------------------
 
 def model_state(snd, sp, arm, fps, frames, script=()):
-    """the model after `frames` frames; script: {frame: [("fx", n) | ("vol", v)]},
-       each applied BEFORE that frame's fs_frame (as a key the probe reads)"""
+    """the model after `frames` frames of song sp; script: {frame (from 1):
+       [op]}, each applied BEFORE that frame's fs_frame (as a key the probe
+       reads; tools/ffmusic.py's apply_op forms)"""
     q = F.Seq(snd, sp, arm)
     chip = F.Chip(q) if arm == "fm" else None
     ev = dict(script)
     for n in range(1, frames + 1):
-        for what, v in ev.get(n, []):
-            if what == "fx":
-                q.trigger(v)
-            else:
-                q.set_vol(v)
+        for op in ev.get(n, []):
+            F.apply_op(q, op)
         q.frame(F.FPS_PERIOD[fps])
         if arm == "spk":
             q.spk_out()
@@ -192,16 +382,20 @@ def guest_state(r):
     return {"nsub": r.w("fs_nsub"), "ord": r.b("fs_ord"), "row": r.b("fs_row"),
             "acc": r.w("fs_acc"), "dirty": r.b("fs_dirty"),
             "spit": r.w("fs_spit"), "shz": r.w("fs_shz"), "v": raw,
-            "fx": m.read(r.at("fs_fx"), 22)}
+            "fx": m.read(r.at("fs_fx"), 22), "live": r.b("fs_live"), "stg": r.b("fs_stg")}
 
 
 def compare(r, g, q, chip):
     """the guest's state against the model's -> the differences, as strings"""
     diffs = []
-    if g["nsub"] != (q.t & 0xFFFF):
+    if g["live"] != (1 if q.live else 0):
+        diffs.append("a song playing %d, model %d" % (g["live"], q.live))
+    if q.live and g["nsub"] != (q.t & 0xFFFF):
         diffs.append("nsub %d, model %d" % (g["nsub"], q.t))
-    if g["ord"] != q.ord or g["row"] != q.row:
+    if q.live and (g["ord"] != q.ord or g["row"] != q.row):
         diffs.append("order %d row %d, model %d %d" % (g["ord"], g["row"], q.ord, q.row))
+    if g["stg"] != q.stg:
+        diffs.append("a sting playing %d, model %d" % (g["stg"], q.stg))
     if g["acc"] != q.acc:
         diffs.append("acc %d, model %d" % (g["acc"], q.acc))
     for vi in range(6):
@@ -242,8 +436,12 @@ def model_check(r, snd, parts, song, fps, stops=(3, 9, 40, 77, 151, 300, 471, 80
        then an EFFECT triggered (key X) and the VOLUME taken down (key -),
        each held to the model over the frames after.  -> the differences"""
     sp = parts[song - 1]
+    fxn = list(F.parse_bank().sfx)
+    fx_x, fx_z = fxn.index("bump"), fxn.index("drain")   # the probe's X and Z keys
     r.fps(fps)
     bad = 0
+    for n_, v_ in (("fs_matt", b"\x00"), ("fp4_vol", b"\x0f")):
+        r.m.write(r.at(n_), v_)
     if r.arm == "fm":               # a fresh chip: close and open, twice (back to this arm)
         r.m.key("KeyS")
         M.guest_sleep(r.m, 0.3)
@@ -275,18 +473,18 @@ def model_check(r, snd, parts, song, fps, stops=(3, 9, 40, 77, 151, 300, 471, 80
     if extras:
         n = to_frame(stops[-1] + 30)
         r.m.key("KeyX")                 # read by the NEXT frame, before its fs_frame
-        script[n + 1] = [("fx", 0)]
+        script[n + 1] = [("fx", fx_x, 0, 0)]
         for k in (1, 2, 3, 5, 8, 12, 17, 30):
-            hold(to_frame(n + k), " (effect 0)")
+            hold(to_frame(n + k), " (the bumper's effect)")
         n = to_frame(n + 40)
         r.m.key("KeyZ")
-        script[n + 1] = [("fx", 1)]
-        hold(to_frame(n + 4), " (effect 1)")
+        script[n + 1] = [("fx", fx_z, 0, 0)]
+        hold(to_frame(n + 4), " (the drain's)")
         n = to_frame(n + 6)
-        r.m.key("KeyX")                 # effect 0 (priority 4) against 1's 5: refused
-        script[n + 1] = [("fx", 0)]
+        r.m.key("KeyX")                 # the bumper's (priority 3) under the drain's 7: refused
+        script[n + 1] = [("fx", fx_x, 0, 0)]
         for k in (1, 3, 9, 40):
-            hold(to_frame(n + k), " (effect 0 under effect 1)")
+            hold(to_frame(n + k), " (the bumper's under the drain's)")
         vol = 15
         for i in range(4):
             n = to_frame(n + 50)
@@ -367,9 +565,92 @@ def cost(r, song, fps, frames):
     return res
 
 
+def cost_script(r, fps, sc, frames, name):
+    """fs_frame to its end, a frame at a time, while script sc runs (a song,
+       the effects, the switches): what the game's frames would pay"""
+    r.fps(fps)
+    arm_script(r, sc)
+    a0, ae = r.at("fs_frame"), r.at("..@fs_t_end")
+    ac, ab = r.at("..@fs_t_call"), r.at("..@fs_t_back")
+    r.m.bp_exec(a0, ae, ac, ab)
+    costs, drv, t0, tc, d, first = [], [], None, None, 0, None
+    while len(costs) < frames:
+        r.m.run()
+        if r.m.wait_stop(60) != "breakpoint":
+            raise SystemExit("the guest stopped answering")
+        st = r.m.status()
+        ip, cyc = (st["cs"] << 4) + st["ip"], st["cycles"]
+        if ip == a0:
+            t0, d = cyc, 0
+            first = first or cyc
+        elif ip == ac:
+            tc = cyc
+        elif ip == ab and tc is not None:
+            d += cyc - tc
+            tc = None
+        elif ip == ae and t0 is not None:
+            costs.append(cyc - t0)
+            drv.append(d)
+            t0 = None
+    span = r.cycles() - first
+    r.m.bp_exec()
+    r.m.run()
+    worst = max(range(len(costs)), key=lambda i: costs[i])
+    res = {"script": name, "fps": fps, "arm": r.arm, "frames": len(costs),
+           "mean": sum(costs) / len(costs), "median": pct(costs, 50), "p95": pct(costs, 95),
+           "p99": pct(costs, 99), "worst": costs[worst], "worst_frame": worst,
+           "worst_driver": drv[worst], "share": 100.0 * sum(costs) / span,
+           "over20k": sum(1 for c in costs if c > 20000), "over25k": sum(1 for c in costs if c > 25000),
+           "batches": sum(1 for x in drv if x)}
+    print("  COST   %s, the %s script @%d fps, %d frames: mean %.0f  median %d  p95 %d  p99 %d  "
+          "worst %d clk (frame %d, %d of it the driver's batch);  %.2f%% of the machine;  "
+          "frames over 20k: %d, over 25k: %d"
+          % (ARMNAME[r.arm], name, fps, res["frames"], res["mean"], res["median"], res["p95"], res["p99"],
+             res["worst"], worst, drv[worst], res["share"], res["over20k"], res["over25k"]))
+    return res
+
+
 # ---------------------------------------------------------------------------
 # CAPTURE: what the emulator's card and speaker put out
 # ---------------------------------------------------------------------------
+def jobs(bank, parts):
+    """the scripted captures: [(name, script, seconds, kind)]"""
+    out = []
+    for n in ("mdilate", "mgravity", "mlights", "mhawking", "mspag"):
+        one = F.song_ticks(parts[song_no(n) - 1]) / F.TICK_HZ
+        out.append((n, [(0, "song", song_no(n), 0)], 2 * one + 1.0, "song"))
+    one = F.song_ticks(parts[song_no("msingul") - 1]) / F.TICK_HZ
+    out.append(("msingul", [(0, "song", song_no("msingul"), 0)], one + 5.0, "song"))
+    out.append(("attract", [(0, "song", song_no("attract"), 0)], 2 * 11.72 + 1.0, "song"))
+    out.append(("stings", stings_script(), (len(STINGS) - 1) * STING_GAP / 35.0 + 5.4, "song"))
+    out.append(("soundcheck", soundcheck_script(bank), len(bank.sfx) * FX_SLOT / 35.0 + 0.3, "fx"))
+    out.append(("demo", play_script(bank), 45.0, "song"))
+    return out
+
+
+def capture_scripts(arm, sym, fps, todo):
+    """each script played from a quiet start while MartyPC records -> the marks"""
+    cap = str(OUT / ("capx-%s" % arm))
+    for f in OUT.glob("capx-%s.*.wav" % arm):
+        f.unlink()
+    marks = {}
+    with Rig(arm, sym, cap) as r:
+        r.fps(fps)
+        for name, sc, secs, kind in todo:
+            c0 = arm_script(r, sc)
+            r.m.run()
+            M.guest_sleep(r.m, secs + 0.4)
+            marks[name] = (c0, r.cycles())
+            print("  CAPTURE %s %s: %.1f s of guest time" % (ARMNAME[arm], name, secs))
+        r.play(0)
+        M.guest_sleep(r.m, 1.0)
+        end, stalls = r.cycles(), r.w("fp4_stalls")
+    wavs = sorted(str(f) for f in OUT.glob("capx-%s.*.wav" % arm))
+    print("  CAPTURE %s: the probe's clock stalled %d time(s)" % (ARMNAME[arm], stalls))
+    with open(OUT / ("capx-%s.json" % arm), "w") as f:
+        json.dump({"marks": marks, "end": end, "wavs": wavs, "fps": fps}, f)
+
+
 
 def capture(arm, sym, songs, fps, parts, extra=6.0, tag=""):
     """-> {song: (wav path, start s, seconds)} of the raw capture"""
@@ -513,6 +794,96 @@ def report(arms, songs, parts, snd, extra=5.0, tag=""):
     path.write_text(json.dumps(keep + rows, indent=1))
 
 
+def report_scripts(arms, todo, parts, snd, bank):
+    """the scripted captures: each cut out, measured against the model's
+       notes, and written as a listening sample"""
+    import numpy as np
+    DOC.mkdir(parents=True, exist_ok=True)
+    rows = []
+    fxn = list(bank.sfx)
+    for arm in arms:
+        js = json.loads((OUT / ("capx-%s.json" % arm)).read_text())
+        fps = js["fps"]
+        per = F.FPS_PERIOD[fps] / F.PIT_HZ
+        pick = "adlib" if arm == "fm" else "pc_speaker"
+        rate, x = F.read_wav([w for w in js["wavs"] if pick in w][0])
+        print("==== %s: %.1f s of capture ====" % (ARMNAME[arm], len(x) / rate))
+        for name, sc, secs, kind in todo:
+            if name not in js["marks"]:
+                continue
+            c0, c1 = js["marks"][name]
+            t0 = c0 / M.GUEST_HZ
+            acts = F.play(snd, None, arm, secs, fps, events=model_ops(sc, parts))
+            seg = x[int(t0 * rate):int((t0 + secs + 0.3) * rate)]
+            if arm == "spk":
+                first = min(t for t, a in acts if a[0])
+                on = F.onset(x, rate, t0, 0.02)
+                segs = F.spk_segments(acts, secs)
+            else:
+                ch = FX_CH if kind == "fx" else 0
+                first = min(t for t, regs in acts if any((r_ & 0xF0) == 0xB0 and v & 0x20 for r_, v in regs))
+                on = F.onset(x, rate, t0, 0.02 * float(np.abs(seg).max()))
+                segs = F.fm_segments(acts, secs, ch)
+            off = on - first
+            m = F.measure(x, rate, segs, off, minlen=0.045 if kind == "fx" else 0.085)
+            good = [q for q in m if abs(q[3]) <= (10.0 if kind == "fx" else 5.0)]
+            line = ("  %s %-10s start found %.3f s after the script was armed (a frame is %.3f); "
+                    "%d %s measured, %d on pitch (%.1f%%)"
+                    % (ARMNAME[arm], name, on - t0, per, len(m),
+                       "tones" if arm == "spk" else ("effect notes" if kind == "fx" else "lead notes"),
+                       len(good), 100.0 * len(good) / max(1, len(m))))
+            extra = {}
+            if kind == "fx":            # every trigger: is there sound where the model says?
+                body = x[int(off * rate):int((off + secs) * rate)]
+                body = body - (0.0 if arm == "fm" else float(np.mean(body)))
+                quiet = float(np.sqrt(np.mean(body[int(0.9 * rate):int(1.2 * rate)] ** 2)))
+                ref = float(np.sqrt(np.mean(body ** 2)))
+                heard, silent = 0, []
+                for i, nm in enumerate(fxn):
+                    for k, f in enumerate((i * FX_SLOT, i * FX_SLOT + FX_AGAIN)):
+                        a = int((f + 1) * per * rate)
+                        w = x[int(off * rate) + a:int(off * rate) + a + int(0.12 * rate)]
+                        e = float(np.sqrt(np.mean((w - np.mean(w)) ** 2))) if len(w) else 0.0
+                        if e > 0.1 * ref:
+                            heard += 1
+                        else:
+                            silent.append("%s/%d" % (nm, k + 1))
+                line += "; %d of %d triggers sound within 120 ms (silent: %s)" % (
+                    heard, 2 * len(fxn), " ".join(silent) or "none")
+                extra = {"heard": heard, "triggers": 2 * len(fxn), "silent": silent}
+            print(line)
+            y = x[int((off - 0.15) * rate):int((off + secs) * rate)].astype(np.float64)
+            pk = float(np.abs(y - (0.5 if arm == "spk" else 0.0)).max())
+            if arm == "spk":
+                gain, af = 0.5, ["-af", "highpass=f=25,volume=0.5"]
+            else:
+                gain = 0.75 / max(1e-6, float(np.abs(y).max()))
+                af = ["-af", "highpass=f=15"]
+                y = y * gain
+            k = int(0.8 * rate)
+            y[-k:] *= np.linspace(1, 0, k)
+            tmp = OUT / ("%s-%s.wav" % (name, ARMNAME[arm]))
+            F.write_wav(str(tmp), y.astype(np.float32), rate)
+            dst = DOC / ("%s-%s.mp3" % (name, ARMNAME[arm]))
+            rate_k = "64k" if len(y) / rate > 60 else "80k"
+            subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(tmp)]
+                           + af + ["-ac", "1", "-ar", "44100", "-b:a", rate_k, str(dst)], check=True)
+            print("       %s: %.1f s, %d bytes; the capture's peak %.3f of full scale"
+                  % (dst.name, len(y) / rate, dst.stat().st_size, pk))
+            row = {"name": name, "arm": arm, "fps": fps, "measured": len(m), "good": len(good),
+                   "file": dst.name, "bytes": dst.stat().st_size, "secs": len(y) / rate, "peak": pk,
+                   "start": on - t0}
+            row.update(extra)
+            rows.append(row)
+    path = OUT / "ffp4-audit2.json"
+    old = json.loads(path.read_text()) if path.exists() else []
+    keep = [o for o in old if not any(o["name"] == n["name"] and o["arm"] == n["arm"] for n in rows)]
+    path.write_text(json.dumps(keep + rows, indent=1))
+
+
+FX_CH = 7
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--arm", choices=["fm", "spk", "both"], default="both")
@@ -521,7 +892,11 @@ def main():
                     help="the frame: 35, 30, 25 a second (two refreshes of the VGA, CGA, "
                          "Hercules), or 70: fs_frame at every refresh of the VGA")
     ap.add_argument("--tag", default="", help="capture, report: a suffix for the files (-70hz)")
-    ap.add_argument("--do", default="model,cost,capture,report")
+    ap.add_argument("--do", default="switch,fxcost,fxcapture,fxreport",
+                    help="the songs alone: model,cost,capture,report (with --songs); the "
+                         "soundtrack: switch (every song switch held to the model), fxcost (a "
+                         "frame's cost under a recorded stretch of play), fxcapture, fxreport")
+    ap.add_argument("--only", default="", help="fxcapture, fxreport: these scripts (comma-separated)")
     ap.add_argument("--frames", type=int, default=0, help="cost: frames a song (0: one whole pass)")
     args = ap.parse_args()
     songs = [int(x) for x in args.songs.split(",")]
@@ -530,9 +905,29 @@ def main():
     snd, parts, bank, sgs = F.load_parts()
     print("ffsnd.inc: %d bytes of code; the bank %d bytes; the songs %s"
           % (sym["#code"], len(snd), [len(p) for p in parts]))
-    results = []
+    results, fxres = [], []
+    todo = [j for j in jobs(bank, parts) if not args.only or j[0] in args.only.split(",")]
     for arm in (["fm", "spk"] if args.arm == "both" else [args.arm]):
         print("==== %s (%s) ====" % (ARMNAME[arm], MACHINE[arm]))
+        if "switch" in do or "fxcost" in do:
+            with Rig(arm, sym) as r:
+                if "switch" in do:
+                    script_check(r, snd, parts, args.fps, switch_script(), SWITCH_STOPS, "switch")
+                    demo = play_script(bank)
+                    script_check(r, snd, parts, args.fps, demo,
+                                 sorted(set([e[0] + 1 for e in demo][::3] + [384, 386, 388, 460, 500, 1086,
+                                                                           1090, 1150, 1200])), "play")
+                if "fxcost" in do:
+                    n = int(45.0 * F.PIT_HZ / F.FPS_PERIOD[args.fps])
+                    fxres.append(cost_script(r, args.fps, [(0, "song", song_no(F.MAIN), 0)], n,
+                                             "music alone"))
+                    fxres.append(cost_script(r, args.fps, play_script(bank), n, "play"))
+                    fxres.append(cost_script(r, args.fps, play_script(bank, (1, 2)), n,
+                                             "play, two streams of events"))
+                    fxres.append(cost_script(r, args.fps, play_script(bank, (1, 2), music=False), n,
+                                             "effects alone, two streams"))
+        if "fxcapture" in do:
+            capture_scripts(arm, sym, args.fps, todo)
         if "model" in do or "cost" in do:
             with Rig(arm, sym) as r:
                 if "model" in do:
@@ -547,6 +942,14 @@ def main():
             capture(arm, sym, songs, args.fps, parts, tag=args.tag)
     if "report" in do:
         report(["fm", "spk"] if args.arm == "both" else [args.arm], songs, parts, snd, tag=args.tag)
+    if "fxreport" in do:
+        report_scripts(["fm", "spk"] if args.arm == "both" else [args.arm], todo, parts, snd, bank)
+    if fxres:
+        path = OUT / "ffp4-fxcost.json"
+        old = json.loads(path.read_text()) if path.exists() else []
+        keep = [o for o in old if not any(o["script"] == n["script"] and o["arm"] == n["arm"]
+                                          and o["fps"] == n["fps"] for n in fxres)]
+        path.write_text(json.dumps(keep + fxres, indent=1))
     if results:
         path = OUT / "ffp4-cost.json"
         old = json.loads(path.read_text()) if path.exists() else []

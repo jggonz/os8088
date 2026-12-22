@@ -1,0 +1,69 @@
+; FLOPPY FLIPPER - Event Horizon, the music of THE SINGULARITY
+; Triumphant, and not safe: a fanfare over Gravity Well's gallop that ends
+; in A MAJOR and falls straight back into A minor.
+;
+; A MINOR at 164 BPM, the gallop and the beat Gravity Well's own. The
+; fanfare climbs a chord in each bar - a quarter, two 8ths, a held top note -
+; over Am F G; the second time it is an octave up and stops on E. The middle
+; broadens over C G F E. The last four bars are the triumph: arpeggios over
+; F and G and then A MAJOR, the one C+ in the whole soundtrack, held for two
+; bars - and the loop drops back to A minor under it.
+; The loop is 16 bars, 1,280 sub-ticks, 23.4 s.
+; THE SPEAKER: the fanfare, and the gallop in each bar's last 8th.
+
+song msingul "Singularity"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead organ
+voice bass sbass
+voice chord stab
+scale a b c c+ d e f g g+
+
+lead N1  = o4 a4 >c8 e8 a4 e8 r8 |
+lead N2  = o5 f4 a8 >c8 f4 c8 r8 |
+lead N3  = o5 g4 b8 >d8 g4 d8 r8 |
+lead N4  = o6 e2 c4 <a8 r8 |
+lead N5  = o5 a4 >c8 e8 a4 e8 r8 |
+lead N8  = o6 e4 d8 <b8 g+4 b8 r8 |
+lead N9  = o6 c4. <g8 >e4 c8 r8 |
+lead N10 = o5 b4. g8 >d4 <b8 r8 |
+lead N11 = o5 a4. f8 >c4 <a8 r8 |
+lead N12 = o5 g+4 b8 >e8 g+4 e8 r8 |
+lead N13 = o5 l8 f a >c f e c <a f |
+lead N14 = o5 l8 g b >d g f d <b g |
+lead N15 = o5 a8 >c+8 e8 a8 a4. r8 |
+lead N16 = o6 a4 e4 c+4 <a8 r8 |
+bass GAm = o2 v11 q0 l16 a8 a a >a8 <a a a8 a a >a8 <a a |
+bass GF  = o2 v11 q0 l16 f8 f f >f8 <f f f8 f f >f8 <f f |
+bass GG  = o2 v11 q0 l16 g8 g g >g8 <g g g8 g g >g8 <g g |
+bass GE  = o2 v11 q0 l16 e8 e e >e8 <e e e8 e e >e8 <e e |
+bass GC  = o2 v11 q0 l16 c8 c c >c8 <c c c8 c c >c8 <c c |
+chord SAm = o3 v10 r4 [a >c e]8 r8 r4 [a >c e]8 r8 |
+chord SF  = o3 v10 r4 [a >c f]8 r8 r4 [a >c f]8 r8 |
+chord SG  = o3 v10 r4 [b >d g]8 r8 r4 [b >d g]8 r8 |
+chord SE  = o3 v10 r4 [g+ b >e]8 r8 r4 [g+ b >e]8 r8 |
+chord SC  = o3 v10 r4 [g >c e]8 r8 r4 [g >c e]8 r8 |
+chord SA  = o3 v11 [a >c+ e]4 [a >c+ e]8 r8 [a >c+ e]4 [a >c+ e]8 r8 |
+drum DR  = v14 k8 q7 v9 h8 q3 v13 s8 q7 v9 h8 q0 v14 K8 K8 q3 v13 s8 q7 v9 h8 |
+drum DFl = v14 k8 q7 v9 h8 q3 v13 s8 q7 v9 h8 l16 q1 v11 S S S S q0 v14 T8 t8 |
+
+order N1  GAm SAm DR
+order N2  GF  SF  DR
+order N3  GG  SG  DR
+order N4  GAm SAm DFl
+order N5  GAm SAm DR
+order N2  GF  SF  DR
+order N3  GG  SG  DR
+order N8  GE  SE  DFl
+order N9  GC  SC  DR
+order N10 GG  SG  DR
+order N11 GF  SF  DR
+order N12 GE  SE  DFl
+order N13 GF  SF  DR
+order N14 GG  SG  DR
+order N15 GAm SA  DR
+order N16 GAm SA  DFl
+loop 0

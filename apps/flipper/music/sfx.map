@@ -1,0 +1,65 @@
+; FLOPPY FLIPPER - Event Horizon: which sound an event makes (INTERFACE.md).
+; tools/ffmusic.py reads this, holds it to the model's event numbers
+; (docs/plans/floppy-flipper/sim/ffsim.py's EV_*) and to the bank's effects,
+; and writes it as EHEVM.BIN (two bytes an event number: the effect's number
+; or FFh, and the priority) and as the FS_EVMAP table in ffsndgen.inc.
+;
+; EVENT       the model's event, and its number
+; EFFECT      the bank's effect (bank.bmb's `sfx`), or - for none
+; PRIO        0: the effect's own (bank.bmb); else the priority to give fs_sfx
+; MUSIC       what the music does, for the rules to act on - not packed:
+;             sting=NAME  fs_sting that song          cut=NAME   fs_cut to it
+;             back        fs_back to the main song    mode       the mode's own cut-in
+;
+; EVENT            NO  EFFECT    PRIO  MUSIC
+EV_WALL             1  -         0     -
+EV_BUMPER           2  bump      0     -
+EV_SLING            3  sling     0     -
+EV_STANDUP          4  standup   0     -
+EV_DROP             5  drop      0     -
+EV_TOPLANE          6  toplane   0     -
+EV_SPIN             7  spin      0     -
+EV_ORBIT            8  orbit     0     -
+EV_ARCH             9  -         0     -
+EV_HOLE            10  hole      0     -
+EV_WORM            11  wormin    0     -
+EV_RAMP_IN         12  rampin    0     -
+EV_RAMP_DONE       13  rampmade  0     -
+EV_RAMP_BACK       14  rampback  0     -
+EV_INLANE          15  inlane    0     -
+EV_OUTLANE         16  outlane   0     -
+EV_KICKBACK        17  kickback  0     -
+EV_DRAIN           18  drain     0     sting=sdrain
+EV_LAUNCH          19  launch    0     -
+EV_MOON            20  moon      0     -
+EV_FLIP            21  -         0     -
+EV_FEED            22  -         0     -
+EV_NUDGE           23  nudge     0     -
+EV_EJECT           24  eject     0     -
+EV_SERVE           25  serve     0     -
+EV_LOCK            26  lock      0     sting=slock
+EV_MODE            27  mode      0     sting=sstart,cut=mode
+EV_SINGULARITY     28  singul    0     sting=sjackpot,cut=msingul
+EV_HORIZON         29  horizon   0     -
+EV_LANES           30  lanes     0     -
+EV_ORBIT_DONE      31  orbmade   0     -
+EV_OVER            32  -         0     sting=sover
+EV_SAVED           33  saved     0     -
+EV_TILT            34  tilt      0     -
+EV_PLUNGE          35  plunge    0     -
+EV_SKILL           36  skill     0     -
+EV_MODE_END        37  modeend   0     sting=send,back
+EV_BALL_END        38  -         0     -
+; --- the engine's own: not events of the model, so they have no number --------
+; (EV_FLIP is the ball struck by a flipper, many a second while it is
+; cradled, and makes no sound; the flipper's thunk is the KEY going down.
+; EV_EJECT's argument tells a hole's eject, 0, from a wormhole's, 1 and 2.)
+KEY_FLIP_L          -  flipl     0     -
+KEY_FLIP_R          -  flipr     0     -
+KEY_FLIP_DOWN       -  flipdn    0     -
+LANE_CHANGE         -  lanechg   0     -
+WORMHOLE_OUT        -  wormout   0     -
+BONUS_TICK          -  bonus     0     -
+EXTRA_BALL          -  extra     0     -
+TILT_WARNING        -  tiltwarn  0     -
+JACKPOT             -  jackpot   0     sting=sjackpot

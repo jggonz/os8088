@@ -48,6 +48,20 @@
 ;               sub-tick for every FS_SUB counts and sends the arm's output
 ;               ONCE. Once a displayed frame
 ;   fs_close    silence, and the chip given back. Every way out
+; ADDED for the modes' cut-ins and the stings (INTERFACE.md; none of the
+; above changed):
+;   fs_cut      DX = a song's segment, AL = FSC_ flags: to that song from its
+;               top - at the NEXT BAR (FSC_BAR: when the pattern playing
+;               ends; every song here is a bar a pattern) or at once (0).
+;               FSC_HOLD keeps the song being left, and the bar it would
+;               have played next, for fs_back
+;   fs_back     AL = FSC_ flags: back to the held song WHERE IT LEFT OFF (the
+;               bar after the one it was cut in) or, FSC_TOP, from its top;
+;               at the next bar (FSC_BAR) or at once
+;   fs_sting    DX = a song's segment: that song ONCE, at once; at its end
+;               the song it interrupted resumes at its next bar - or the
+;               song an fs_cut or fs_back has named since (so "sting, then
+;               the mode's music" is fs_sting and fs_cut, in that order)
 ; The includer defines FSVAR (name, bytes) and places FS_VARS in its bss, and
 ; includes drivers/sound/sndpkg.inc first.
 ;
@@ -81,6 +95,13 @@
 ;   fs_fmv      bzs_fmv :1806      CHANGED: +4 instructions - the music's
 ;                                  volume (fs_vol) taken off a music voice's
 ;   fs_vol      NEW, no ancestor
+;   fs_cut, fs_back, fs_sting, fs_nxord, fs_ctx   NEW, no ancestor: they set
+;               up fs_rstart, which now starts at an order row (fs_ord0), and
+;               fs_mtick's bar line, which now ends a sting and takes a cut
+;               that waited (+12 instructions on the bar's sub-tick, 2 tests)
+;   fs_trig     also: the effect's number is looked up in the part's ARM MAP
+;               (where Bonanza's event map was) - the record the AdLib plays
+;               or the one the speaker plays (+3 instructions)
 ;
 ; WHAT IT COSTS, MEASURED (tests/ffprobe/ffp4.py: fs_frame to ..@fs_t_end by
 ; breakpoints, guest cycles, MartyPC's 4.77 MHz 5150s, one whole pass of each
@@ -109,8 +130,18 @@
 ; which is the frame being two refreshes and nothing else.  The AdLib's worst
 ; frame is the driver: a full batch of 8 registers measures 12.7 - 14.6k of
 ; it (SOUND.DRV's write delays), a batch 5.4 - 6.3k on average.
-; The image: 2,736 bytes of code (Bonanza's module with its events, 3.5KB),
-; 338 bytes of bss (FS_VARS).
+; WITH THE EFFECTS AND THE SWITCHES (the second round: 45 s of Gravity Well
+; under a recorded stretch of play - 48 effects, a mode's stings and its
+; cut-in - a call a frame at 35): AdLib mean 6,658 / 95% 21,690 / worst
+; 28,650 clk; speaker 3,894 / 11,579 / 17,310.  At twice that rate of events:
+; AdLib 7,250 / 22,002 / 32,226, speaker 4,060 / 11,560 / 17,310.  The
+; effects alone: AdLib 2,558 mean, 17,706 worst; speaker 1,582 and 7,629.
+; So the worst call is the same with effects as without: about 32k on the
+; AdLib (two sub-ticks of a bar's first row, about 20k, and the capped
+; batch) and 17k on the speaker.  An effect's registers go into the same
+; batch of 8, first.
+; The image: 3,230 bytes of code (2,736 before the switches and the arm map;
+; Bonanza's module with its events, 3.5KB), 350 bytes of bss (FS_VARS).
 ; =============================================================================
 
 FS_SUB      equ 21845           ; a sub-tick, PIT counts: 54.6 Hz (Bonanza's BZ_SUB)
@@ -128,6 +159,9 @@ FS_M_AUTO   equ 0               ; [fs_mode]: the AdLib where there is one
 FS_M_SPK    equ 1               ; the speaker (or the driver's tone voice)
 FS_M_FX     equ 2               ; effects only: fs_song plays nothing
 FS_M_OFF    equ 3
+FSC_BAR     equ 1               ; fs_cut, fs_back: at the next bar, not at once
+FSC_HOLD    equ 2               ; fs_cut: keep the song being left for fs_back
+FSC_TOP     equ 4               ; fs_back: from the held song's top
 FS_A_NONE   equ 0               ; [fs_arm]
 FS_A_SPK    equ 1
 FS_A_FM     equ 2
@@ -137,7 +171,9 @@ FSP_HZT     equ 4
 FSP_OPT     equ 6
 FSP_INS     equ 8
 FSP_FXT     equ 10
-FSP_EMAP    equ 12              ; (Bonanza's event map: empty here)
+FSP_EMAP    equ 12              ; THE ARM MAP (where Bonanza's event map was):
+                                ; two bytes an effect, the record the AdLib
+                                ; plays and the record the speaker plays
 FSP_MAC     equ 14
 ; an instrument record
 FSN_CAR20   equ 5
@@ -254,6 +290,18 @@ FSVAR fs_stok,2                 ; ...and what sounded it: a source and its note
 FSVAR fs_spit,2                 ; ...and its pitch word (0 off): the compare
 FSVAR fs_fmn,2                  ; the batch's registers
 FSVAR fs_fmb,2 * FS_FMBUF
+FSVAR fs_stg,1                  ; 1: the song playing is a STING (fs_sting)
+FSVAR fs_nfl,1                  ; a cut waiting for the bar: 80h | its FSC_ flags
+FSVAR fs_ord0,1                 ; the order row fs_rstart starts at
+FSVAR fs_cord,1                 ; the CONTEXT (what a sting interrupted): its order row...
+FSVAR fs_hord,1                 ; the HELD song's (fs_back's)
+FSVAR fs_nord,1                 ; the waiting cut's
+FSVAR fs_cseg,2                 ; ...and their segments
+FSVAR fs_hseg,2
+FSVAR fs_nseg,2
+%if fs_nfl != fs_stg + 1
+ %error "fs_song clears fs_stg and fs_nfl as one word"
+%endif
 %if fs_dirty != fs_dynm + 1
  %error "fs_kv moves fs_dynm and fs_dirty as one word"
 %endif
@@ -284,6 +332,10 @@ fs_open:
     mov [fs_arm], bl            ; FS_A_NONE
     mov [fs_mseg], bx
     mov [fs_acc], bx
+    mov [fs_stg], bx            ; (fs_stg, fs_nfl: no sting, no cut waiting)
+    mov [fs_ord0], bl
+    mov [fs_cseg], bx
+    mov [fs_hseg], bx
     or ax, ax
     jz .out
     call fs_ptab
@@ -358,10 +410,179 @@ fs_stop:
     ret
 fs_song:
     mov [fs_mseg], dx
+    mov word [fs_stg], 0        ; (it ends a sting and forgets a waiting cut;
+    mov byte [fs_ord0], 0       ; the held song is kept)
     cmp byte [fs_arm], FS_A_NONE
     je .r
     call fs_rstart
 .r:
+    ret
+
+; -----------------------------------------------------------------------------
+; THE SWITCHES (NEW): fs_cut, fs_back, fs_sting.  Three songs are remembered
+; besides the one playing: the CONTEXT (what a sting interrupted, and the
+; order row it resumes at), the HELD song (what fs_cut's FSC_HOLD kept, for
+; fs_back) and a cut WAITING for the bar.  A pattern is a bar in every song
+; of this game, so "the next bar" is the end of the pattern playing
+; (fs_mtick); "where it left off" is the bar after the one it was left in.
+; Each preserves all.  Nothing with no arm open.
+; -----------------------------------------------------------------------------
+
+; fs_nxord - AL = the order row the playing song would play next (0 with no
+; song playing).  Clobbers AX.
+fs_nxord:
+    xor al, al
+    cmp byte [fs_live], 0
+    je .r
+    mov al, [fs_ord]
+    inc ax
+    cmp al, [fs_olen]
+    jb .r
+    mov al, [fs_loop]
+.r:
+    ret
+
+; fs_cut - to the song at segment DX (0: silence) from its top; AL = FSC_BAR
+; at the next bar, else at once; FSC_HOLD keeps the song being left for
+; fs_back.  While a sting plays the cut is to what follows the sting.
+fs_cut:
+    cmp byte [fs_arm], FS_A_NONE
+    je .q
+    push ax
+    push bx
+    mov bl, al                  ; BL = the flags
+    cmp byte [fs_stg], 0
+    je .play
+    test bl, FSC_HOLD           ; a sting is playing: the context is what is
+    jz .s1                      ; left, and what is cut to
+    mov ax, [fs_cseg]
+    mov [fs_hseg], ax
+    mov al, [fs_cord]
+    mov [fs_hord], al
+.s1:
+    mov [fs_cseg], dx
+    mov byte [fs_cord], 0
+    jmp short fs_ctx
+.play:
+    test bl, FSC_BAR
+    jz .now
+    cmp byte [fs_live], 0
+    je .now
+    mov [fs_nseg], dx           ; at the bar: it waits (fs_mtick takes it)
+    mov byte [fs_nord], 0
+    or bl, 80h
+    mov [fs_nfl], bl
+    jmp short .out
+.now:
+    test bl, FSC_HOLD
+    jz .n1
+    call fs_nxord
+    mov [fs_hord], al
+    mov ax, [fs_mseg]
+    mov [fs_hseg], ax
+.n1:
+    mov [fs_mseg], dx
+    mov byte [fs_nfl], 0
+    mov byte [fs_ord0], 0
+    call fs_rstart
+.out:
+    pop bx
+    pop ax
+.q:
+    ret
+
+; fs_ctx - fs_cut's and fs_back's tail while a sting plays (AX and BX pushed,
+; BL = the flags): at the bar the new context waits for the sting's end; at
+; once, the sting ends here and the context plays.
+fs_ctx:
+    test bl, FSC_BAR
+    jnz .out
+    mov byte [fs_stg], 0
+    mov ax, [fs_cseg]
+    mov [fs_mseg], ax
+    mov al, [fs_cord]
+    mov [fs_ord0], al
+    call fs_rstart
+.out:
+    pop bx
+    pop ax
+    ret
+
+; fs_back - back to the held song: where it left off or (FSC_TOP) from its
+; top; at the next bar (FSC_BAR) or at once.  AL = the flags.
+fs_back:
+    cmp byte [fs_arm], FS_A_NONE
+    je .q
+    push ax
+    push bx
+    mov bl, al
+    mov bh, [fs_hord]           ; BH = the order row to start at
+    test bl, FSC_TOP
+    jz .o
+    xor bh, bh
+.o:
+    mov ax, [fs_hseg]
+    cmp byte [fs_stg], 0
+    je .play
+    mov [fs_cseg], ax           ; a sting is playing: the held song follows it
+    mov [fs_cord], bh
+    jmp short fs_ctx
+.play:
+    test bl, FSC_BAR
+    jz .now
+    cmp byte [fs_live], 0
+    je .now
+    mov [fs_nseg], ax
+    mov [fs_nord], bh
+    mov byte [fs_nfl], 80h | FSC_BAR
+    jmp short .out
+.now:
+    mov [fs_mseg], ax
+    mov byte [fs_nfl], 0
+    mov [fs_ord0], bh
+    call fs_rstart
+.out:
+    pop bx
+    pop ax
+.q:
+    ret
+
+; fs_sting - the song at segment DX ONCE, at once: when its order ends, the
+; song it interrupted resumes at its next bar (the context), or the song a
+; cut or a back has named since.  A cut that was waiting for the bar becomes
+; the context.  A sting over a sting replaces it.
+fs_sting:
+    cmp byte [fs_arm], FS_A_NONE
+    je .q
+    push ax
+    cmp byte [fs_stg], 0
+    jne .go
+    call fs_nxord               ; AL = the playing song's next bar
+    test byte [fs_nfl], 80h
+    jz .ctx
+    test byte [fs_nfl], FSC_HOLD ; a cut was waiting: it is what follows, and
+    jz .p1                      ; its hold is taken now
+    mov [fs_hord], al
+    mov ax, [fs_mseg]
+    mov [fs_hseg], ax
+.p1:
+    mov byte [fs_nfl], 0
+    mov ax, [fs_nseg]
+    mov [fs_cseg], ax
+    mov al, [fs_nord]
+    mov [fs_cord], al
+    jmp short .go
+.ctx:
+    mov [fs_cord], al
+    mov ax, [fs_mseg]
+    mov [fs_cseg], ax
+.go:
+    mov byte [fs_stg], 1
+    mov [fs_mseg], dx
+    mov byte [fs_ord0], 0
+    call fs_rstart
+    pop ax
+.q:
     ret
 
 ; fs_vol - the music's volume AL, 0 - 15 (15: as written).  On the AdLib each
@@ -487,6 +708,16 @@ fs_trig:
     je .r
     mov es, [fs_pseg]
     mov bl, al
+    xor bh, bh
+    shl bx, 1
+    cmp byte [fs_arm], FS_A_SPK ; (NEW) THE ARM MAP: the record the AdLib
+    jne .fmr                    ; plays, or the one the speaker plays
+    inc bx
+.fmr:
+    add bx, [fs_emap]
+    mov bl, [es:bx]
+    cmp bl, 0FFh                ; (none on this arm)
+    je .r
     xor bh, bh
     shl bx, 1
     add bx, [fs_fxt]
@@ -618,11 +849,16 @@ fs_rstart:
     add di, FSC_SIZE
     loop .ch
     xor ax, ax
-    mov [fs_ord], al
     mov [fs_row], al
     mov [fs_gi], al
     mov [fs_rtick], al
     mov [fs_start], al
+    mov al, [fs_ord0]           ; (NEW) from the order row asked for (fs_back's
+    cmp al, [fs_olen]           ; "where it left off"), 0 if the song has not
+    jb .o0                      ; that many
+    xor al, al
+.o0:
+    mov [fs_ord], al
     mov word [fs_nsub], 0
     mov byte [fs_live], 1
 .out:
@@ -736,13 +972,17 @@ fs_mtick:
     mov al, [fs_row]           ; A ROW BEGINS: past the pattern's last, the
     cmp al, [fs_rows]          ; next order row (the loop row after the last)
     jne .rd
-    mov byte [fs_row], 0
-    mov al, [fs_ord]
+    mov al, [fs_ord]           ; A BAR LINE
     inc ax
     cmp al, [fs_olen]
     jb .o
+    cmp byte [fs_stg], 0        ; (NEW) the order's end, and it was a sting:
+    jne .stend                  ; what it interrupted resumes
     mov al, [fs_loop]
 .o:
+    test byte [fs_nfl], 80h     ; (NEW) a cut waited for this bar
+    jnz .cut
+    mov byte [fs_row], 0
     mov [fs_ord], al
     call fs_pattern
 .rd:
@@ -797,6 +1037,34 @@ fs_mtick:
     or al, al
     jnz .d
 .r:
+    ret
+
+; ...fs_mtick's bar line, continued (NEW): a sting's end, a cut that waited.
+; The new song starts in THIS sub-tick: its first.
+.stend:
+    mov byte [fs_stg], 0
+    mov ax, [fs_cseg]
+    mov bl, [fs_cord]
+    jmp short .swap
+.cut:                           ; AL = the bar the song being left would play next
+    test byte [fs_nfl], FSC_HOLD
+    jz .c1
+    mov [fs_hord], al
+    mov ax, [fs_mseg]
+    mov [fs_hseg], ax
+.c1:
+    mov byte [fs_nfl], 0
+    mov ax, [fs_nseg]
+    mov bl, [fs_nord]
+.swap:
+    mov [fs_mseg], ax
+    mov [fs_ord0], bl
+    call fs_rstart
+    cmp byte [fs_live], 0       ; (no song there: silence)
+    je .sw0
+    mov word [fs_nsub], 1
+    jmp fs_mtick
+.sw0:
     ret
 
 ; fs_offs - the deadline: every key whose end is now goes up (its pitch
