@@ -133,3 +133,30 @@ the plan's section 16.2.
   two colours each, six cycles). It is a count on paper, before any art.
 - **No multiball forces a design answer for locks.** The brief proposes that
   three locked balls are released one at a time in the final mode.
+
+### Later again: the display question reopened, and first art begun
+
+- **The owner did not accept displays at the table's edges.** Two concerns:
+  they would be off the screen for almost all of active play, and they spend a
+  large part of the screen on something that is not table. A glass panel the
+  ball rolls over is more in-world. The suggestion was to make the dots
+  smaller so a display fits the centre.
+- **At 2 pixels a dot the display is 128 wide and does fit:** one above the
+  hole and one between the slingshots, in view in every framing.
+- **Both placements are to be prototyped,** and the choice made when code
+  says what an in-table display costs. The layout file and the concept art
+  carry both.
+- **Locks and the word were settled:** three locked balls released one at a
+  time, and HORIZON.
+- **The owner asked for decently complex art,** on the grounds that a scrolled
+  table's pixels do not change a frame's cost. That is right for cycles; the
+  plan records what detail does cost (disk, legibility, flat ground under
+  palette-posed props).
+- **A fact found while preparing the art brief: pixels are not square.** At
+  320x200 a pixel is 1.2 times as tall as wide, so a round 16-pixel ball is
+  about 13 lines tall and physics has to run in square units. On Hercules a
+  640-pixel field keeps circles round only if it also uses about 312 of the
+  348 lines.
+- **Two agents were set on first concept art,** procedurally: one on the
+  table, one on the ball. This session has no image-generation tool, so the
+  art is computed by scripts kept in the tree.

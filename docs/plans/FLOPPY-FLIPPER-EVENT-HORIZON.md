@@ -11,10 +11,15 @@ Event Horizon is the first Floppy Flipper table: an original deep-space table
 built around a black hole. It is the general idea of one, not any film, book
 or game.
 
-![The first-draft layout](floppy-flipper/eh-layout.png)
+![The first-draft layout, glass displays](floppy-flipper/eh-layout-glass.png)
 
-The diagram is drawn by `docs/plans/floppy-flipper/ehlayout.py` from the
-positions in this file. It is a planning picture, not an asset.
+`docs/plans/floppy-flipper/ehlayout.py` holds the draft positions and draws
+this diagram from them; the concept art reads the same positions. There are
+two layouts in it, because the display's placement is undecided (section 3):
+this one, **glass**, and
+[**edge**](floppy-flipper/eh-layout-edge.png). The diagrams are planning
+pictures, not assets. They are drawn to the table's true shape: a pixel on a
+320x200 screen is 1.2 times as tall as it is wide.
 
 ## 1. The idea
 
@@ -36,70 +41,71 @@ What the theme gives the engine to show off:
 
 ## 2. The layout
 
-Top to bottom. "y" is lines from the top of the table.
+Top to bottom, in the glass layout. "y" is lines from the top of the table.
 
 | y | zone | what is there |
 |---|---|---|
-| 0-64 | the backboard | display D1, the station's long-range scanner |
-| 64-130 | the arch | the top arch; three top lanes at y 92-116 |
-| 130-200 | the star cluster | three pop bumpers; wormhole A, a scoop, on the left |
-| 200-390 | the hole | the black hole at (150, 290): capture, accretion disk, gravity well; a moon on an arc above it; the HORIZON drop targets down the left; two stand-up targets on the right |
-| 150-400, both edges | the orbits | a lane up each side and over the arch, a spinner at each entrance |
-| 350-430 | open floor | the time-dilation zone when its mode runs; two stand-ups; the ramp entrance and wormhole B on the right |
-| 440-536 | the flipper zone | slingshots, inlanes and outlanes, a kickback on the left, two flippers |
-| 536-600 | the apron | display D2, the helm console; the drain runs under it |
-| 100-596, right edge | the plunger lane | |
+| 0-60 | the arch | the top arch; three top lanes at y 28-50 |
+| 60-130 | the star cluster | three pop bumpers; wormhole A, a scoop, on the left |
+| 150-214 | the scanner | display G1, a glass panel in the floor |
+| 230-370 | the hole | the black hole at (150, 300): capture, accretion disk, gravity well; a moon on an arc above it; the HORIZON drop targets down the left; two stand-up targets on the right |
+| 130-410, both edges | the orbits | a lane up each side and over the arch, a spinner at each entrance |
+| 372-440 | open floor | the time-dilation zone when its mode runs; two stand-ups; the ramp entrance and wormhole B on the right |
+| 448-512 | the helm | display G2, a glass panel between the slingshots |
+| 478-570 | the flipper zone | slingshots, inlanes and outlanes, a kickback on the left, two flippers |
+| 578-600 | the apron | the drain runs under it |
+| 60-596, right edge | the plunger lane | |
 
-**The ramp** enters on the lower right, climbs up the right side, crosses
-behind the hole on the second layer, and comes down the left as a wire rail
-into the left inlane.
+**The ramp** enters on the lower right, climbs the right side, crosses above
+the scanner on the second layer, and comes down the left as a wire rail into
+the left inlane.
 
 ## 3. The displays
 
-**Proposed: D1 in the backboard, D2 in the apron.** This is the brief's main
-question for the owner (section 9).
+**Undecided, on purpose.** The owner wants both placements prototyped and the
+choice made on what an in-table display measurably costs. Both are in
+`ehlayout.py` and the concept art is drawn for both.
 
-A display is 256 pixels wide. The playfield between the walls is about 284,
-and the orbit lanes take 16 from each side, so a display on the floor cannot
-fit between the lanes: the lanes would have to cross it. Above the arch and
-below the flippers are the two places a band that wide belongs, and they are
-where a real table carries its sign and its card.
+| | glass | edge |
+|---|---|---|
+| where | set into the floor: G1 above the hole, G2 between the slingshots | outside the playfield: the backboard and the apron |
+| size | 128x64: a dot is 2 pixels wide | 256x64: a dot is 4 pixels wide |
+| in view | in every framing | TOP and BASE only; nothing while the ball is around the hole |
+| the ball | rolls over it, so the display is drawn around the ball | never crosses it |
+| table given up | none: it is floor the ball uses | 128 of 600 lines are not playfield |
+| the dot | small, no room for a dark gap between dots | larger, with a gap, so it looks like a dot matrix |
 
-What this placement buys:
+The owner's two concerns with edge are the middle two rows: a display at the
+very top or bottom is off the screen for almost all of active play, and it
+spends a large part of the screen on something that is not table. A glass
+panel is also more in-world: it is part of the station's floor.
 
-- **Never both on screen:** they are 472 lines apart.
-- **No ball ever crosses a display,** so the dot writer never has to work
-  around the ball, in the framing where the flippers are busiest least of all.
-- **D2 is whole in the BASE framing,** where the player spends most of a game
-  and where a glance is safe.
-- **Seamless in the art:** a scanner over the station's arch; a console under
-  the pilot's hands.
+Why glass needs smaller dots: a 4-pixel dot makes a 256-pixel band, and the
+playfield is about 284 between its walls with a 16-pixel lane down each side.
+At 2 pixels a dot the display is 128 wide and fits the centre.
 
-What it costs: in the HOLE framing neither display is on screen.
+What the prototype has to price for glass (the plan, probe P6): the display
+changing under the ball, in the flipper zone where frames are already the
+busiest. On VGA that is a restore, a dot write, a save and a redraw of the
+ball on the frames where they overlap.
 
-The answer to that cost is a camera rule: **when the ball is held, the camera
-may frame a display.** A capture, a lock, a mode start at a scoop and the
-video mode all hold the ball, which is when a real machine plays its
-animations. The camera glides to TOP, D1 plays the scene, and the camera is
-back before the ball is released. Scores and short messages show on whichever
-display next comes into view.
-
-The alternative is a glass panel in the floor, which the ball rolls across and
-the lanes cross. It would put a display in the HOLE framing, at the cost of
-drawing the display around the ball and of the lane walls running over its
-ends.
+Either way the two displays are never on screen together: G1 and G2 are 234
+lines apart, the edge pair 472.
 
 ## 4. Camera framings
 
+Glass layout:
+
 | framing | shows lines | holds |
 |---|---|---|
-| TOP | 0-200 | D1, the arch, the top lanes, the bumpers |
-| HOLE | 200-400 | the hole, the moon, the drop targets, the orbits' entrances |
-| BASE | 400-600 | the ramp entrance, the flipper zone, D2 |
+| TOP | 0-200 | the arch, the top lanes, the bumpers, most of G1 |
+| HOLE | 150-350 | G1 whole, the hole, the moon, the drop targets |
+| LOWER | 290-490 | the hole, the open floor, most of G2 |
+| BASE | 400-600 | G2 whole, the flipper zone |
 
-Three framings that tile the table exactly leave no overlap, so a ball
-hovering at a boundary needs hysteresis, or the framings need to overlap (four
-of them, about 135 lines apart). That is a browser-build question.
+The edge layout has three (TOP 0, HOLE 200, BASE 400). When the ball is held,
+the camera may frame a display for the scene (the plan, section 5.2); with
+glass displays it rarely needs to.
 
 ## 5. Shots
 
@@ -139,14 +145,12 @@ of them, about 135 lines apart). That is a browser-build question.
 
 ### 6.3 Singularity, the final mode
 
-There is no multiball (the plan, section 1). When the third probe locks, the
-table goes to lights-out and the three locked probes are released **one at a
-time**: each is played until it drains or falls into the hole, with every
-jackpot lit and no ball lost from the game's count. Falling into the hole on
-purpose is the big award.
-
-This is the brief's second question (section 9): it is the one place the
-table promises several balls, and it keeps the promise with one live ball.
+**Decided by the owner:** the table's goal is to lock three probes and then
+release them. There is no multiball (the plan, section 1), so when the third
+probe locks the hole opens, the table goes to lights-out, and the three are
+released **one at a time**: each is played until it drains or falls into the
+open hole, with every jackpot lit and no ball lost from the game's count.
+Falling into the hole on purpose is the big award.
 
 ### 6.4 The rest
 
@@ -201,15 +205,18 @@ are the ambient class: the disk in two to four poses, the rest still.
   jackpot, the start of Singularity.
 - **Video mode:** Spaghettification.
 
-## 9. Questions for the owner
+## 9. Decided, and still open
 
-1. **Display placement:** backboard and apron, with the camera framing a
-   display while the ball is held (section 3)? Or a glass panel in the floor
-   so the HOLE framing has one?
-2. **Locks without multiball:** is Singularity's one-at-a-time release
-   (section 6.3) the right way to pay off three locks?
-3. **The table's word:** HORIZON on seven drop targets, or a shorter bank
-   (EVENT, on five)?
+Decided by the owner on 2026-12-22:
+
+- **The word is HORIZON,** on seven drop targets.
+- **Locks pay off as section 6.3 says.**
+- **Display placement is not chosen yet.** Both are prototyped; the choice
+  follows the measured cost of an in-table display.
+- **The art is to be decently complex.** The table is scrolled, so what the
+  pixels are does not change the cost of a frame.
+
+Still open: nothing that blocks the concept art.
 
 ## 10. A sketch of the rules script
 

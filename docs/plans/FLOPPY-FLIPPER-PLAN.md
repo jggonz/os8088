@@ -39,7 +39,9 @@ means copying from that branch, and every Bonanza reference below is to it.
 | EGA | gets an arm of its own, checked on 86Box |
 | camera | targets an area from where the ball is and where it is going; follows the ball only when it is moving fast enough. It never tracks the ball one-to-one |
 | ball | a recognisable pattern (a globe of Earth is the example), not repeating dots. Prototype the candidates and price them before choosing |
-| LED display | 64x32 dots, two per table, part of the table so it scrolls with it; a very small number of video clips per table. The two are never on screen together - the game cannot afford to draw both - and each is set into the table's art |
+| LED display | 64x32 dots, two per table, part of the table so it scrolls with it; a very small number of video clips per table. The two are never on screen together - the game cannot afford to draw both - and each is set into the table's art. WHERE is not chosen: a glass panel in the floor that the ball rolls over, and a band at the table's edge, are both prototyped, and the choice follows the measured cost |
+| locks | a table's goal may be to lock three balls and then release them one at a time; there is still one live ball |
+| art | decently complex: a table is scrolled, so what its pixels are does not change a frame's cost |
 | browser build | a browser-playable build, kept working through development, and a candidate for the website later |
 | table rules | a compiled script, run by the guest, the host model and the browser build |
 | the tables | Event Horizon, then retro computing (certain), deep sea, carnival, and clockwork if its gears can be animated well (16.2 says they can) |
@@ -108,7 +110,7 @@ games that already scroll. Still forbidden: PIT channel 0, the sound ports, and
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| mode | 320x200, 256 colours, unchained (`FSXM_VGA13`, then unchained by the package) | `FSXM_CGA320`, 4 colours | `FSXM_HERC`, a centred 640x348 field |
+| mode | 320x200, 256 colours, unchained (`FSXM_VGA13`, then unchained by the package) | `FSXM_CGA320`, 4 colours | `FSXM_HERC`, a centred 640-pixel field (section 4) |
 | refresh | 70 Hz | 60 Hz | 50 Hz |
 | paced frame (section 6) | 35 fps | 30 fps | 25 fps |
 | where the table lives | VRAM, whole | RAM; rows streamed into an 8KB-per-bank ring | RAM; rows streamed into the ring |
@@ -150,11 +152,23 @@ games that already scroll. Still forbidden: PIT channel 0, the sound ports, and
   plane holds 65,536, so 819 lines. A 600-line table leaves **219 lines** for
   the prop sheet and the ball's save-under. There is no room for a second copy
   of the table.
-- **Hercules scales.** One world line is 1.74 Hercules lines (348/200).
+- **A pixel is not square.** A 320x200 screen fills a 4:3 tube, so a pixel is
+  1.2 times as tall as it is wide. A round ball 16 pixels wide is about 13
+  lines tall, and every circle in the art is an ellipse in pixels. Physics
+  therefore runs in square units, and a position is scaled to lines when it
+  is drawn and when the map is read; the build tool grows walls by the ball's
+  true (elliptical) footprint. A 600-line table is 320 by 720 in square units,
+  1 : 2.25, close to a real playfield's 1 : 2.07.
+- **Hercules scales.** One world line is 1.74 Hercules lines (348/200) if the
+  field uses all 348 lines, but a 640-pixel field is only eight ninths of the
+  screen's width, so that would draw every circle 12% too tall. Keeping
+  shapes true means using eight ninths of the height too: about 312 lines (78
+  rows of 4), 1.56 lines per world line, with 18 blank lines above and below.
+  Question 1 in section 20.
   Horizontally one world pixel is exactly two Hercules pixels: a centred
   640-pixel field with 40 black pixels each side (the owner's choice). Four
   world pixels are one byte on all three cards, so the ball is 4 bytes wide
-  and a display dot is one byte everywhere.
+  and a 4-pixel display dot is one byte everywhere.
 - Whether the Hercules CRTC is reprogrammed to a 640-pixel window (80-byte
   ring rows) or the borders are streamed with each row (90-byte rows) is probe
   P5's to settle. The ring reuses memory across rows, so a border that is
@@ -331,7 +345,8 @@ stutter.
   that is far outside the budget.
 - C advances the pattern in steps of about 3 pixels of travel, which may tick
   at slow speeds. Only looking will tell.
-- On Hercules at native size a ball is about 700 pixels, which rules out B
+- On Hercules at native size a ball is 32 by about 21, over 500 pixels,
+  which rules out B
   there. Hercules takes A or C, or B at half horizontal resolution.
 - Frames can no longer be locked to their x-shift the way Bonanza's were
   (frame and shift both came from position). CGA and Hercules need a shift at
@@ -383,6 +398,12 @@ stutter.
 The 256-colour VGA table is the game. CGA and Hercules are reductions made on
 the host at build time. Regulus Run's version of the rule: colour added later
 ends up as four colours and a few add-ons.
+
+**Detail is free at run time, and not free elsewhere.** The table is scrolled
+by the hardware, and a streamed row costs the same whatever is in it, so rich
+art costs no cycles. It does cost: disk, since busy art packs worse;
+legibility, since the ball and the walls must stand out from the floor on
+every card; and flat ground wherever a palette-posed prop sits (9.3).
 
 ### 9.2 The palette map
 
@@ -505,11 +526,17 @@ Multiball is not planned. Locked and reserve balls are static sprites.
 
 ## 11. The LED display
 
-- **64x32 dots**, two per table. One dot is 4 pixels wide, which is exactly
-  one byte on both VGA (one address across four planes) and CGA (four 2-bit
-  pixels), so the display is 256 pixels wide on both and shares its geometry.
-  Dot height (2 or 3 lines, and whether a dark line separates rows) is chosen
-  from mock-ups in the concept phase.
+- **64x32 dots**, two per table, in one of two sizes, chosen with the
+  placement:
+  - **4 pixels a dot, 256 wide.** One dot is exactly one byte on VGA (one
+    address across four planes) and on CGA (four 2-bit pixels). There is room
+    for a dark gap, so it looks like a dot matrix.
+  - **2 pixels a dot, 128 wide.** On VGA a row is still 64 writes, in two
+    passes under two plane masks; on CGA and Hercules two dots share a byte,
+    so a row is 32. No gap fits, so it looks like a small panel rather than a
+    dot matrix.
+  - Dot height (2 or 3 lines, and whether a dark line separates rows) is
+    chosen from mock-ups in the concept phase.
 - **Never both on screen** (the owner's rule: the game cannot afford to draw
   two). The two displays sit at least one view height (200 lines) apart, so no
   camera position shows both, and the dot budget is one display's.
@@ -518,12 +545,20 @@ Multiball is not planned. Locked and reserve balls are static sprites.
   designer's, under two aims: each rest framing of the camera shows one whole
   display where the art allows, and the gap between them is as close to one
   view height as the art allows, so that part of one is usually in view.
-- **A display is a band nearly as wide as the playfield:** 256 pixels of
-  about 284 between the walls. Lanes down the sides cannot pass beside one, so
-  on the floor they would have to cross it. Above the top arch and below the
-  flippers are where a band that wide sits without a lane or a ball crossing
-  it; Event Horizon's brief proposes those two, and pays for the middle of the
-  table having neither with the held-ball camera rule (section 5.2).
+- **Two placements are prototyped, and the choice is made on measured cost**
+  (the owner's decision):
+  - **Glass:** a 128-wide panel set into the floor, which the ball rolls
+    over. It is in view during play and gives up no playfield, and it is part
+    of the table's world. Its cost is the display changing under the ball:
+    on those frames the ball is restored, the dots written, and the ball saved
+    and redrawn.
+  - **Edge:** a 256-wide band above the top arch and below the flippers. No
+    ball or lane crosses it, so it is the cheapest to draw. Its costs are the
+    owner's two concerns: it is off the screen for most of active play, and
+    it spends screen on something that is not table. The held-ball camera
+    rule (section 5.2) is what it leans on.
+  - A 256-wide band cannot sit on the floor: the playfield is about 284
+    between its walls, with a lane down each side.
 - **It is part of the table**, so scrolling it is free. A ball crossing it
   uses the same path as a ball crossing a lamp.
 - **One logical stream for every card:** frames are 2 bits a dot, decoded into
@@ -604,7 +639,7 @@ These are Regulus Run's lessons, each of which it learned by retrofit
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| table image in RAM | none after upload | 48KB | about 84KB at 80 bytes a row (over one segment; rows never straddle 64KB) |
+| table image in RAM | none after upload | 48KB | about 75KB at 80 bytes a row and 1.56 lines a line (over one segment; rows never straddle 64KB) |
 | collision map | 12-48KB | 12-48KB | 12-48KB |
 | ball frames | up to 51KB | up to 16KB | up to 30KB |
 | engine, video, rules, canvas, music | about 80KB | about 80KB | about 80KB |
@@ -800,7 +835,7 @@ possibly put on the website later.
 | P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | a counted loop; sparkle needs real cards |
 | P4 | what do ball candidates A, B and C cost on each card, and how do they LOOK at speed? | cost by cycle count, look by frame strips |
 | P5 | what does a row stream and a ball box cost from a flat RAM image on CGA and Hercules? | Hercules ring wrap is covered by no existing test |
-| P6 | what does the display cost: full repaint, typical scene, and which decoder? | counted |
+| P6 | what does the display cost: full repaint, typical scene, which decoder - and, for a glass display, a scene changing under the ball in the flipper zone? | counted; this is what chooses the placement |
 | P7 | does the worst frame fit at the refresh rate? (section 6.3) | the gate for a refresh-rate ball |
 | P8 | does a Hercules table image over 64KB stream cleanly? | with P5 |
 | P9 | do both Shift keys read cleanly through `OSAPI_KEY_MAP`, on an enhanced keyboard too? | a key probe |
@@ -884,16 +919,16 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
 
 ## 20. Open questions
 
-1. **Clockwork** is in on the strength of 16.2's gear answer, unless the owner
-   reads it otherwise.
+1. **Hercules height.** A centred 640-pixel field keeps circles round only if
+   it also uses about 312 of the 348 lines (section 4). Letterbox it, or use
+   all 348 lines and accept a table drawn 12% too tall?
 2. **Working titles:** Boot Sector, Fathom, Midway, Mainspring.
-3. **Event Horizon's display placement and locks**, put in its design brief
-   ([FLOPPY-FLIPPER-EVENT-HORIZON.md](FLOPPY-FLIPPER-EVENT-HORIZON.md)).
 
-Answered on 2026-12-22 and folded in above: EGA gets an arm; Hercules is a
-centred 640-pixel field; the two displays are never on screen together; a
-browser build is kept through development; table rules are a compiled
-script.
+Decided on 2026-12-22 and folded in above: EGA gets an arm; Hercules is a
+centred 640-pixel field; the two displays are never on screen together and
+their placement is chosen after both are prototyped; a browser build is kept
+through development; table rules are a compiled script; clockwork is in;
+locks release one at a time; Event Horizon's word is HORIZON.
 
 ## 21. Sources
 
