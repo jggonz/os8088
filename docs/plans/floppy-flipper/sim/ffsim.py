@@ -138,6 +138,11 @@ def tables():
     return dict(SIN=SIN, ATAN=ATAN)
 
 
+# the plunger's four launch speeds a rate (8.8 a step), FOUND by checks.py --plunger: see PL_STEP below
+PL_FOUND = {140: (1199, 1206, 1251, 1340), 120: (1392, 1399, 1402, 1480), 100: (1722, 1768, 1827, 1877),
+            70: (2516, 2557, 2667, 2782), 105: (1611, 1621, 1727, 1765)}      # (70: the page's trial; 105: rate_study's)
+
+
 def build_constants(rate=140):
     """Every tunable, for a step rate. Tuned at 140; a speed (units a step)
     scales by 140/rate, an acceleration by its square, a time by rate/140."""
@@ -160,6 +165,7 @@ def build_constants(rate=140):
     def frac_n(n):                                       # v -= v * n / 128
         return max(1, int(round(n * v)))
 
+    plv = PL_FOUND.get(rate) or tuple(spd(x) for x in PL_FOUND[140])   # (a rate nobody looked at: scaled, unchecked)
     K = dict(
         RATE=rate,
         G=acc(4),                  # gravity down the table, 8.8 a step^2 (4/256: 306 units/s^2)
@@ -231,8 +237,18 @@ def build_constants(rate=140):
         FOOT_V=spd(256),
         # spinners
         SPIN_UNIT=13312, SPIN_DECAY=frac_sh(6),
-        # the plunger
-        PL_MAX=tim(140), PL_V0=spd(940), PL_K=max(1, int(round(4 * v))), PL_REST=4 * 256,
+        # THE PLUNGER IS FOUR NOTCHES (the fifth play test: half a pull already went round to the left
+        # orbit, and the top lanes could not be chosen). A pull is PL_MAX = 4 * PL_STEP steps long and
+        # the launch speed is not a slope but one of four, by the notch the charge has reached:
+        #   notch = (charge - 1) // PL_STEP          0 a tap or a short pull ... 3 a full pull
+        # PL_V0..PL_V3 are FOUND, not designed (PL_FOUND below, by rate): what a ball does round the arch
+        # and among the lane guides turns on 1/256 of a unit a step, so no slope of speeds gives a lane
+        # a run of pulls. A launch therefore always starts from the same place (ball_step sets x and y)
+        # and each notch's speed is one that was looked for: notch 0 the right top lane, 1 the middle,
+        # 2 the left, 3 round the arch and down the left orbit lane. checks.py (n) holds every rate to
+        # it; a change to the walls above line 150 means looking again (sim/checks.py --plunger).
+        PL_STEP=tim(40), PL_MAX=4 * tim(40), PL_REST=4 * 256,
+        PL_V0=plv[0], PL_V1=plv[1], PL_V2=plv[2], PL_V3=plv[3],
         KB_VY=spd(1390), KB_VX=spd(33),
         NUDGE=spd(147), NUDGE_COOL=tim(40), TILT_ADD=tim(420), TILT_MAX=tim(1000),
         SERVE_T=tim(100), BONUS_T=tim(350), BONUS_MIN=tim(70), DROP_RESET=tim(140), SAVE_T=tim(1400),
@@ -836,8 +852,13 @@ class Sim:
                     if self.charge < K["PL_MAX"]:
                         self.charge += 1
                 elif self.charge:
-                    self.vy = -(K["PL_V0"] + (m32(self.charge * K["PL_K"])))
+                    # the notch the pull reached picks the speed, and the launch starts where a serve
+                    # puts the ball: the same four flights every time, whatever the ball was doing
+                    n = (self.charge - 1) // K["PL_STEP"]
+                    self.x = P["x"]
+                    self.y = P["rest_y"] - 512
                     self.vx = 0
+                    self.vy = -(K["PL_V0"] if n == 0 else K["PL_V1"] if n == 1 else K["PL_V2"] if n == 2 else K["PL_V3"])
                     self.charge = 0
                     self.emit(EV_PLUNGE)
         if r != was:

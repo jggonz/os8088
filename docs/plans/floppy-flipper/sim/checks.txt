@@ -1,5 +1,5 @@
 Floppy Flipper, Event Horizon: checks on the host model (ffsim.py), 140 steps a second
-constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900, CAP0=230, CAP_K1=58, CAP_K2=141, CAP_R=1792, CAP_SCALE=0, CAP_U1=2048, CAP_V=1140, CREEP_V=52, DISK_R=10240, DRAG_SH=11, DROP_RESET=140, EJECT_VX=78, EJECT_VY=313, E_FLIP=90, E_KICK=128, E_RUBBER=166, E_WALL=115, FBOX=17408, FBOX_FIT=1, FBOX_PAD=5632, FLIP_REST=128, FOOT_V=256, FRIC_N=2, G=4, G_LANE=1, G_RAMP=4, HOLE_COOL=110, HOLE_HOLD=420, KB_VX=33, KB_VY=1390, KICK_MIN=52, K_W=402, MODE_T=2800, MOON_V=730, NUDGE=147, NUDGE_COOL=40, ORBIT_WIN=520, PL_K=4, PL_MAX=140, PL_REST=1024, PL_V0=940, PUSH_MAX=20, PUSH_SH=7, RAMP_AX=2, RAMP_VMIN=104, RATE=140, REST_V=33, SAVE_T=1400, SERVE_T=100, SKILL_T=700, SKIN=24, SLING_MIN=300, SLING_V=700, SPIN_DECAY=6, SPIN_UNIT=13312, SUB_V=1930, SWING=[162, 162, 205], TILT_ADD=420, TILT_MAX=1000, VMAX=1568, WCAP_K=17, WCAP_MIN=4, WELL_G=1, WELL_G_IN=3, WORM_COOL=140, WORM_HOLD=350, WORM_R=2304, WORM_V=522, W_DN=7, W_SOFT=1, W_UP=26
+constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900, CAP0=230, CAP_K1=58, CAP_K2=141, CAP_R=1792, CAP_SCALE=0, CAP_U1=2048, CAP_V=1140, CREEP_V=52, DISK_R=10240, DRAG_SH=11, DROP_RESET=140, EJECT_VX=78, EJECT_VY=313, E_FLIP=90, E_KICK=128, E_RUBBER=166, E_WALL=115, FBOX=17408, FBOX_FIT=1, FBOX_PAD=5632, FLIP_REST=128, FOOT_V=256, FRIC_N=2, G=4, G_LANE=1, G_RAMP=4, HOLE_COOL=110, HOLE_HOLD=420, KB_VX=33, KB_VY=1390, KICK_MIN=52, K_W=402, MODE_T=2800, MOON_V=730, NUDGE=147, NUDGE_COOL=40, ORBIT_WIN=520, PL_MAX=160, PL_REST=1024, PL_STEP=40, PL_V0=1199, PL_V1=1206, PL_V2=1251, PL_V3=1340, PUSH_MAX=20, PUSH_SH=7, RAMP_AX=2, RAMP_VMIN=104, RATE=140, REST_V=33, SAVE_T=1400, SERVE_T=100, SKILL_T=700, SKIN=24, SLING_MIN=300, SLING_V=700, SPIN_DECAY=6, SPIN_UNIT=13312, SUB_V=1930, SWING=[162, 162, 205], TILT_ADD=420, TILT_MAX=1000, VMAX=1568, WCAP_K=17, WCAP_MIN=4, WELL_G=1, WELL_G_IN=3, WORM_COOL=140, WORM_HOLD=350, WORM_R=2304, WORM_V=522, W_DN=7, W_SOFT=1, W_UP=26
 
 (a) wrote check-a-plunges.png
 (a) wrote check-a-drops.png
@@ -34,15 +34,15 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
       throws of over 3 units a step: from -88 to -43 degrees from straight up (+ is to the right), fastest 5.96 units a step
       HORIZON 1 (H)            first at N = 73, 84-87
       HORIZON 2 (O)            first at N = 71
-      HORIZON 3 (R)            first at N = 68-70, 88-91
+      HORIZON 3 (R)            first at N = 68, 70, 88-91
       HORIZON 4 (I)            first at N = 92-93
       HORIZON 5 (Z)            first at N = 66, 94-95
       HORIZON 6 (O)            first at N = 96
       HORIZON 7 (N)            first at N = 64, 98
-      bumper 3                 first at N = 78-82
-      hole                     first at N = 72, 74-77
+      bumper 3                 first at N = 78, 80-82
+      hole                     first at N = 74, 76-77
       left orbit lane          first at N = 104
-      ramp                     first at N = 65, 67
+      ramp                     first at N = 65, 67, 69, 72, 75, 79
       stand-up 1               first at N = 99
       top lane 3               first at N = 83
       wormhole B               first at N = 103
@@ -59,7 +59,7 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
       right    left orbit entered   window  45 ms (43/43/50 over three cradles); ball 35 to 39 units along the flipper
       right    left orbit           window  36 ms (29/36/43 over three cradles); ball 36 to 39 units along the flipper
       right    hole                 window  21 ms (21/21/21 over three cradles); ball 8 to 43 units along the flipper
-      upper    HORIZON              window 171 ms (171/171/171 over three cradles); ball -0 to 36 units along the flipper
+      upper    HORIZON              window 164 ms (164/164/164 over three cradles); ball -0 to 36 units along the flipper
       NOTE: the right orbit window is 43 ms, short of the 60 ms working target (see RULES.md, 'orbits')
       NOTE: the left orbit window is 36 ms, short of the 60 ms working target (see RULES.md, 'orbits')
 
@@ -90,11 +90,37 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
       left orbit, from the right flipper   .........s.##s#.#......... | ...........s.####.#....... | ...........s.######.......   round the arch: 15 of 19 that went in; 15 of 18 flips inside the window
       right orbit, from the left flipper   ...........s.######....... | ............s.######...... | ........s.######..........   round the arch: 18 of 21 that went in; 18 of 18 flips inside the window
 
+(n) THE PLUNGER: a pull is four notches, and the notch the pull has reached when the key is let go
+    picks the launch (ffsim: PL_STEP, PL_V0..PL_V3). For every length of pull, where the ball goes -
+    the first top lane it enters, or the left orbit lane if it rounds the arch and comes down it:
+      140 steps a second (speeds 1199 1206 1251 1340; a notch is 40 steps, 286 ms; full at 160 steps, 1.14 s):
+          pull of   1- 40 steps (   0- 286 ms)  top lane 3
+          pull of  41- 80 steps ( 286- 571 ms)  top lane 2
+          pull of  81-120 steps ( 571- 857 ms)  top lane 1
+          pull of 121-168 steps ( 857-1200 ms) and held at the stop  left orbit lane
+      120 steps a second (speeds 1392 1399 1402 1480; a notch is 34 steps, 283 ms; full at 136 steps, 1.13 s):
+          pull of   1- 34 steps (   0- 283 ms)  top lane 3
+          pull of  35- 68 steps ( 283- 567 ms)  top lane 2
+          pull of  69-102 steps ( 567- 850 ms)  top lane 1
+          pull of 103-144 steps ( 850-1200 ms) and held at the stop  left orbit lane
+      100 steps a second (speeds 1722 1768 1827 1877; a notch is 29 steps, 290 ms; full at 116 steps, 1.16 s):
+          pull of   1- 29 steps (   0- 290 ms)  top lane 3
+          pull of  30- 58 steps ( 290- 580 ms)  top lane 2
+          pull of  59- 87 steps ( 580- 870 ms)  top lane 1
+          pull of  88-124 steps ( 870-1240 ms) and held at the stop  left orbit lane
+      70 steps a second (speeds 2516 2557 2667 2782; a notch is 20 steps, 286 ms; full at 80 steps, 1.14 s):
+          pull of   1- 20 steps (   0- 286 ms)  top lane 3
+          pull of  21- 40 steps ( 286- 571 ms)  top lane 2
+          pull of  41- 60 steps ( 571- 857 ms)  top lane 1
+          pull of  61- 88 steps ( 857-1257 ms) and held at the stop  left orbit lane
+    the skill shot: with each top lane wanted in turn, a pull let go in that lane's notch makes it: 3 of 3
+    a launch too weak to leave the lane (two thirds of the first notch's speed): the ball comes back to the plunger; a full pull after it: left orbit lane
+
 (f) HOW HARD IS A SHOT: not one scripted flip but every flip a player could make. For each way a ball
     comes to a flipper, a flip is tried at EVERY step the ball is on or just over it.
 (f) left flipper: 296 flips over 8 situations (released from a cradle; down the inlane at 0 to 3 units a step; falling onto it from the open floor)
-      ramp entered          16.2% of flips; makeable in 8 of 8 situations; widest timing window 50/7/43/43/43/36/29/21 ms (median 43 ms)
-      ramp                  12.5% of flips; makeable in 8 of 8 situations; widest timing window 50/7/21/14/36/36/14/14 ms (median 21 ms)
+      ramp entered          16.6% of flips; makeable in 8 of 8 situations; widest timing window 50/14/43/43/43/36/29/21 ms (median 43 ms)
+      ramp                  13.5% of flips; makeable in 8 of 8 situations; widest timing window 50/14/29/29/36/29/21/21 ms (median 29 ms)
       right orbit entered    8.4% of flips; makeable in 8 of 8 situations; widest timing window 43/36/21/29/7/14/7/7 ms (median 21 ms)
       right orbit            6.1% of flips; makeable in 7 of 8 situations; widest timing window 43/21/7/14/7/14/7/0 ms (median 14 ms)
       hole                   5.1% of flips; makeable in 7 of 8 situations; widest timing window 7/7/14/7/7/7/0/14 ms (median 7 ms)
@@ -105,127 +131,126 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
       hole                   5.6% of flips; makeable in 6 of 8 situations; widest timing window 14/21/7/7/0/7/0/14 ms (median 7 ms)
       wormhole A             5.3% of flips; makeable in 7 of 8 situations; widest timing window 29/7/21/7/7/21/7/0 ms (median 7 ms)
 (f) upper flipper: 176 flips over 5 situations (released from a cradle; down the feed lane at 0.3 to 3 units a step)
-      HORIZON               22.7% of flips; makeable in 2 of 5 situations; widest timing window 93/0/121/0/0 ms (median 0 ms)
-      ramp entered           1.7% of flips; makeable in 1 of 5 situations; widest timing window 7/0/0/0/0 ms (median 0 ms)
+      HORIZON               22.2% of flips; makeable in 2 of 5 situations; widest timing window 93/0/121/0/0 ms (median 0 ms)
+      ramp entered           4.0% of flips; makeable in 1 of 5 situations; widest timing window 7/0/0/0/0 ms (median 0 ms)
 
-(b) autoplayer, 2 x 2 map: 40 games, 91 balls drained
-  ball time, seconds: median 67.7, mean 84.7, shortest 2.1, longest 292.7; under 5 s: 4%
-  score: median 118280, best 281400
+(b) autoplayer, 2 x 2 map: 40 games, 85 balls drained
+  ball time, seconds: median 62.6, mean 84.6, shortest 10.8, longest 320.9; under 5 s: 0%
+  score: median 143760, best 312080
   fastest axis speed seen: 6.11 units a step
-  STUCK 0   TUNNEL 0   ESCAPE 0   in 2774428 steps (330 minutes of play)
-  steps that fell back to where they began (pinched): 0; steps whose straight path cut a rounded corner: 7569, the longest chord 9.00 units
+  STUCK 0   TUNNEL 0   ESCAPE 0   in 2735276 steps (326 minutes of play)
+  steps that fell back to where they began (pinched): 0; steps whose straight path cut a rounded corner: 8481, the longest chord 9.50 units
   reached:
-    left orbit (lane entered)        31
-    right orbit (lane entered)       58
-    left orbit complete              27
-    right orbit complete             46
-    ramp entered                    757
-    ramp complete                   191
-    ramp rolled back                565
-    hole                            315
-    wormhole A                      146
-    wormhole B                      116
-    top lane 1                      177
-    top lane 2                      134
-    top lane 3                       95
-    bumper 1                        642
-    bumper 2                        533
-    bumper 3                        694
-    HORIZON H                        93
-    HORIZON O                        86
-    HORIZON R                        97
-    HORIZON I                        98
-    HORIZON Z                        94
-    HORIZON O2                      104
-    HORIZON N                       107
-    HORIZON complete                 79
-    stand-up 1                      162
-    stand-up 2                       87
-    stand-up 3                      208
-    stand-up 4                      212
-    sling L                         858
-    sling R                         868
-    spinner L spins                 694
-    spinner R spins                 419
-    moon                            663
-    upper flipper feed               99
-    inlane L                        286
-    inlane R                        106
+    left orbit (lane entered)        57
+    right orbit (lane entered)       60
+    left orbit complete              46
+    right orbit complete             49
+    ramp entered                    708
+    ramp complete                   236
+    ramp rolled back                472
+    hole                            333
+    wormhole A                      111
+    wormhole B                      119
+    top lane 1                      140
+    top lane 2                      279
+    top lane 3                      204
+    bumper 1                        714
+    bumper 2                        817
+    bumper 3                        792
+    HORIZON H                        89
+    HORIZON O                        83
+    HORIZON R                        86
+    HORIZON I                        91
+    HORIZON Z                        96
+    HORIZON O2                       96
+    HORIZON N                        98
+    HORIZON complete                 70
+    stand-up 1                      137
+    stand-up 2                      101
+    stand-up 3                      204
+    stand-up 4                      219
+    sling L                         790
+    sling R                         847
+    spinner L spins                 882
+    spinner R spins                 748
+    moon                            654
+    upper flipper feed              111
+    inlane L                        376
+    inlane R                         74
     outlane L                        43
-    outlane R                        32
+    outlane R                        37
     kickback                         26
-    lock                             69
-    mode start                       88
-    singularity                       9
-    drain                            91
-    ball saved                        7
+    lock                             57
+    mode start                      110
+    singularity                       6
+    drain                            85
+    ball saved                        0
 
-(d) autoplayer, 4 x 4 map: 20 games, 1 balls drained
-  ball time, seconds: median 2.0, mean 2.0, shortest 2.0, longest 2.0; under 5 s: 100%
-  score: median 100810, best 108530
-  fastest axis speed seen: 6.12 units a step
-  STUCK 989   TUNNEL 0   ESCAPE 563   in 1680000 steps (200 minutes of play)
-  steps that fell back to where they began (pinched): 140459; steps whose straight path cut a rounded corner: 570, the longest chord 8.50 units
-    game 2: stuck at step 2351, x 174.2 line 572.0
-    game 2: stuck at step 3281, x 174.3 line 572.0
-    game 2: stuck at step 3983, x 174.3 line 572.0
-    game 2: stuck at step 4913, x 174.3 line 571.9
-    game 2: stuck at step 5615, x 174.3 line 571.9
-    game 2: stuck at step 6542, x 174.1 line 572.0
-    game 2: stuck at step 7244, x 174.1 line 572.0
-    game 2: stuck at step 8173, x 174.3 line 571.9
-    game 2: stuck at step 8875, x 174.3 line 571.9
-    game 2: stuck at step 9817, x 174.1 line 572.0
-    game 2: stuck at step 10519, x 174.1 line 572.0
-    game 2: stuck at step 11448, x 174.3 line 571.9
+(d) autoplayer, 4 x 4 map: 20 games, 0 balls drained
+  score: median 7390, best 104800
+  fastest axis speed seen: 6.09 units a step
+  STUCK 1370   TUNNEL 0   ESCAPE 282   in 1680000 steps (200 minutes of play)
+  steps that fell back to where they began (pinched): 0; steps whose straight path cut a rounded corner: 238, the longest chord 8.25 units
+    game 1: stuck at step 3773, x 41.3 line 467.7
+    game 1: stuck at step 4475, x 41.3 line 467.7
+    game 1: stuck at step 5177, x 41.3 line 467.7
+    game 1: stuck at step 5879, x 41.3 line 467.7
+    game 1: stuck at step 6581, x 41.3 line 467.7
+    game 1: stuck at step 7283, x 41.3 line 467.7
+    game 1: stuck at step 7985, x 41.3 line 467.7
+    game 1: stuck at step 8687, x 41.3 line 467.7
+    game 1: stuck at step 9389, x 41.3 line 467.7
+    game 1: stuck at step 10091, x 41.3 line 467.7
+    game 1: stuck at step 10793, x 41.3 line 467.7
+    game 1: stuck at step 11495, x 41.3 line 467.7
   reached:
-    left orbit (lane entered)         1
-    right orbit (lane entered)        1
-    left orbit complete               1
-    right orbit complete              0
-    ramp entered                     19
-    ramp complete                     3
-    ramp rolled back                 16
-    hole                           1097
-    wormhole A                        7
-    wormhole B                        0
-    top lane 1                        1
-    top lane 2                        2
-    top lane 3                        7
-    bumper 1                          8
-    bumper 2                         26
-    bumper 3                         16
-    HORIZON H                         6
-    HORIZON O                         0
+    left orbit (lane entered)         0
+    right orbit (lane entered)        2
+    left orbit complete               0
+    right orbit complete              2
+    ramp entered                     28
+    ramp complete                    11
+    ramp rolled back                 17
+    hole                            800
+    wormhole A                        6
+    wormhole B                        2
+    top lane 1                        3
+    top lane 2                        1
+    top lane 3                        8
+    bumper 1                          5
+    bumper 2                         14
+    bumper 3                         14
+    HORIZON H                         2
+    HORIZON O                         1
     HORIZON R                         2
     HORIZON I                         3
-    HORIZON Z                         3
-    HORIZON O2                        5
-    HORIZON N                         7
+    HORIZON Z                         2
+    HORIZON O2                        2
+    HORIZON N                         5
     HORIZON complete                  0
-    stand-up 1                        5
-    stand-up 2                        5
-    stand-up 3                        9
-    stand-up 4                       11
-    sling L                          27
-    sling R                          27
-    spinner L spins                  22
-    spinner R spins                  13
-    moon                             29
-    upper flipper feed                5
+    stand-up 1                        4
+    stand-up 2                        1
+    stand-up 3                        7
+    stand-up 4                        2
+    sling L                          17
+    sling R                          19
+    spinner L spins                   5
+    spinner R spins                  49
+    moon                             23
+    upper flipper feed                7
     inlane L                          0
     inlane R                          0
     outlane L                         0
-    outlane R                         1
+    outlane R                         0
     kickback                          0
     lock                              0
     mode start                        0
     singularity                       0
-    drain                             1
-    ball saved                        1
+    drain                             0
+    ball saved                        0
   VERDICT on 4 x 4: NOT good enough for this table. Its lanes are 18 to 22 pixels wide for a 16-pixel ball, so the centre's channel is 2 to 6 pixels: under one 4-pixel cell, and lanes pinch shut or trap the ball
 
-(e) the same constants scaled to 120 steps a second (NOT tuned, a sanity run): 18 balls, median ball 36 s, STUCK 0 TUNNEL 0 ESCAPE 0
-(e) the same constants scaled to 100 steps a second (NOT tuned, a sanity run): 14 balls, median ball 46 s, STUCK 0 TUNNEL 0 ESCAPE 0
+(e) the same constants scaled to 120 steps a second (NOT tuned, a sanity run): 17 balls, median ball 56 s, STUCK 0 TUNNEL 0 ESCAPE 0
+(e) the same constants scaled to 100 steps a second (NOT tuned, a sanity run): 10 balls, median ball 81 s, STUCK 0 TUNNEL 0 ESCAPE 0
 
 ALL HARD CHECKS PASS

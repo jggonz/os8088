@@ -75,11 +75,25 @@ def mirror(tri):
 #   ramp_w       the ramp's half width, rail to rail centre: 12 (was 9.2,
 #                which left a 16-pixel ball 0.2 either side).
 #   ramp_fillet  the radius its corners are rounded to.
-#   ramp_mouth   the mouth is a funnel: (left, right, length) - a ball whose
-#                CENTRE crosses the mouth within `left` / `right` units of the
-#                ramp's axis goes up, and the guides close to the ramp's own
-#                width over `length` units. A long, gentle funnel: a ball that
-#                meets a guide at 17 degrees keeps its speed and makes the top.
+#   ramp_mouth   the mouth is a funnel: (left, right, length[, right length])
+#                - a ball whose CENTRE crosses the mouth within `left` /
+#                `right` units of the ramp's axis goes up, and each guide
+#                closes to the ramp's own rail over its length, MEASURED ALONG
+#                THE RAMP'S CENTRE LINE (ehart.ramp_frame), so a guide IS the
+#                ramp's rail, flared: it ends on the rail, wherever the ramp
+#                has bent to by then. (Until the fifth play test the funnel
+#                ran straight on along the first leg for all 92 units while
+#                the ramp bent left under it, and its guides ended 7 pixels
+#                to the right of the rails they were meant to join - over the
+#                right orbit lane.) Both guides close at about 18 degrees:
+#                the right-hand one over 50 units, so that it stands clear of
+#                the orbit lane's inner guide all the way down.
+#   displays     THE UPPER DISPLAY IS AT x = 80 (was 88): its frame, 4 pixels
+#                wider each side, stood 4.8 units into the ramp's left rail at
+#                its top right corner. At 80 it clears that rail by 1.9 and
+#                the wire rail on its left by 2.6; at 72 (the owner's first
+#                figure, 16 pixels) it would stand 3.7 into the wire rail. 8
+#                is also the grid a display's x must keep (check(), below).
 #   orbit_feet   THE BEND at the foot of each orbit lane (third pass). From
 #                line `top` (the foot of the `orbits` rectangle) the lane
 #                curves inward on a circle whose centre is level with `top`:
@@ -109,7 +123,7 @@ GLASS = dict(
     playfield=(8, 4, 292, 578),                  # the floor between the walls
     apron=(8, 578, 292, 600),
     plunger=(296, 60, 318, 596),
-    displays={"G1 scanner": (88, 158, 216, 206), "G2 helm": (88, 448, 216, 496)},
+    displays={"G1 scanner": (80, 158, 208, 206), "G2 helm": (88, 448, 216, 496)},
     dot=2,                                       # a dot's width in pixels
     display_dots=(64, 24),                       # the dot grid: columns, rows
     dot_lines=2, dot_gap=0,                      # lit lines a dot row, dark lines under it
@@ -123,7 +137,7 @@ GLASS = dict(
     ramp=[(234, 342), (252, 300), (258, 270), (258, 240), (244, 172), (214, 134), (86, 134),
           (52, 170), (30, 250), (30, 430), (40, 464)],
     ramp_wire=6,                                 # ramp[6:] is the wire rail
-    ramp_w=12.0, ramp_fillet=22.0, ramp_mouth=(34.0, 20.0, 92.0),
+    ramp_w=12.0, ramp_fillet=22.0, ramp_mouth=(34.0, 20.0, 116.0, 66.0),
     upper_flipper=((263, 362), (248, 386)),
     feed_wall=((245, 256), (245, 336)),
     wormholes={"A": (52, 120), "B": (88, 402)}, wormhole_r=9,

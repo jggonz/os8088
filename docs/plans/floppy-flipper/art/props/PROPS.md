@@ -13,7 +13,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | bumper2 | bumper | FAST | 32 x 24 | idle, struck | lamp | 0 / 384 / 624 |
 | spinner0 | spinner | FAST | 24 x 9 | face, threeq, edge, back, blur | poses | 1080 / 270 / 450 |
 | spinner1 | spinner | FAST | 24 x 9 | face, threeq, edge, back, blur | poses | 1080 / 270 / 450 |
-| plunger | plunger | FAST | 24 x 30 | rest, half, full | poses | 2160 / 540 / 864 |
+| plunger | plunger | FAST | 24 x 24 | rest, pull1, pull2, pull3, pull4, pull5, pull6, pull7, pull8 | poses | 5184 / 1296 / 2052 |
 | kick | kickback | FAST | 24 x 14 | armed, fired | poses | 672 / 168 / 276 |
 | hole | hole | SLOW | 32 x 24 | shut, open | poses | 1536 / 384 / 608 |
 | scoop0 | scoop | AMBIENT | 32 x 26 | rest, sprung | none | 0 / 416 / 656 |
@@ -71,7 +71,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | shoot_again | lamp | SLOW | 24 x 12 | off, on | indices 180, 181 | 0 / 144 / 228 |
 | jackpot | lamp | SLOW | 32 x 11 | off, on | indices 182, 183 | 0 / 176 / 304 |
 
-**Totals**: 64 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 24 pixel poses on VGA in 12248 bytes; 112 poses on CGA in 14370 bytes; on Hercules 23256 bytes.
+**Totals**: 64 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 30 pixel poses on VGA in 15272 bytes; 118 poses on CGA in 15126 bytes; on Hercules 24444 bytes.
 
 ## Not a pixel prop, and why
 
@@ -82,7 +82,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 
 - **Bumpers on VGA** are their flash lamps (`vga: lamp`); the pose pair is for CGA and Hercules. **Scoop ends** are not drawn on VGA (`vga: none`).
 
-VGA if a prop's first pose is taken from the plate instead of stored: 7312 bytes.
+VGA if a prop's first pose is taken from the plate instead of stored: 10480 bytes.
 
 ## Clearance
 

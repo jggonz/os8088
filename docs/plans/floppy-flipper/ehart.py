@@ -324,12 +324,81 @@ def ramp_line(L):
 
 def ramp_mouth(L):
     """The mouth's frame: its point, the unit vector up the ramp, the unit
-    vector across it (toward the right-hand rail), and (left, right, length)."""
+    vector across it (toward the right-hand rail), and (left, right, the left
+    guide's length, the right guide's length)."""
     solid, _ = ramp_line(L)
     e0 = solid[0]
     ln = math.hypot(solid[1][0] - e0[0], solid[1][1] - e0[1])
     d = ((solid[1][0] - e0[0]) / ln, (solid[1][1] - e0[1]) / ln)
-    return e0, d, (-d[1], d[0]), L.get("ramp_mouth", (0.0, 0.0, 0.0))
+    m = tuple(L.get("ramp_mouth", (0.0, 0.0, 0.0)))
+    return e0, d, (-d[1], d[0]), (m if len(m) == 4 else m + (m[2],))
+
+
+def pline_stn(X, Y, pts):
+    """pline_st with a side: the distance to a polyline, the arc length of the
+    nearest point on it, and +1 or -1 - which side of it (X, Y) lies on, +1 the
+    right-hand side of someone walking it from its first point (y is DOWN)."""
+    best = np.full(X.shape, 1e9, np.float32)
+    s = np.zeros(X.shape, np.float32)
+    side = np.ones(X.shape, np.float32)
+    acc = 0.0
+    for a, b in zip(pts, pts[1:]):
+        vx, vy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(vx, vy)
+        t = np.clip(((X - a[0]) * vx + (Y - a[1]) * vy) / max(ln * ln, 1e-9), 0, 1)
+        d = np.hypot(X - (a[0] + t * vx), Y - (a[1] + t * vy))
+        m = d < best
+        best = np.where(m, d, best)
+        s = np.where(m, acc + t * ln, s)
+        side = np.where(m, np.where(-(X - a[0]) * vy + (Y - a[1]) * vx >= 0, 1.0, -1.0), side)
+        acc += ln
+    return best, s, side
+
+
+PLUNGER_TRAVEL = 16                      # lines the plunger's cap is drawn back at a full pull (sim/props.py)
+RAMP_BACK = 60.0                         # the ramp's frame runs this far out of the mouth, along the first leg
+
+
+def ramp_frame(L, X, Y):
+    """THE RAMP'S OWN COORDINATES over its solid part: s, how far along its
+    centre line from the mouth (negative before the mouth, on the first leg's
+    line), and t, how far off that line (+ toward the right-hand rail). The
+    mouth's funnel is laid out in these, so a guide follows the ramp round
+    its bends and ends ON the rail it turns into."""
+    solid, _ = ramp_line(L)
+    e0, d, _, _ = ramp_mouth(L)
+    back = (e0[0] - d[0] * RAMP_BACK, e0[1] - d[1] * RAMP_BACK)
+    dist, s, side = pline_stn(X, Y, [back] + list(solid))
+    return s - RAMP_BACK, dist * side
+
+
+def mouth_open(L, s, t):
+    """How much of its flare a funnel guide still has at s, on t's side: 1 at
+    the mouth (and before it), 0 from that guide's length on."""
+    _, _, _, (m_l, m_r, len_l, len_r) = ramp_mouth(L)
+    ln = np.where(t >= 0, len_r, len_l)
+    p_l, p_r = L.get("ramp_flare", (1.0, 1.0))
+    return np.where(ln > 0, np.clip((ln - s) / np.maximum(ln, 1e-6), 0, 1) ** np.where(t >= 0, p_r, p_l), 0.0)
+
+
+def ramp_rails(L, X, Y):
+    """The solid ramp's two rails, each flared into its funnel guide at the
+    mouth: ONE line a side from the mouth's post to the wire. Returns
+    (s, t, half, lat, span, rail): the ramp's frame; `half`, where a rail's
+    centre stands off the centre line there; lat = |t| - half (negative
+    between the rails); span, positive inside the ramp's length (from 5 units
+    before the mouth to the wire); and the rails' distance field (radius 1)."""
+    solid, _ = ramp_line(L)
+    rw = float(L.get("ramp_w", 9.2))
+    _, _, _, (m_l, m_r, len_l, len_r) = ramp_mouth(L)
+    s, t = ramp_frame(L, X, Y)
+    half = rw + (np.where(t >= 0, m_r, m_l) + 8.8 - rw) * mouth_open(L, s, t)
+    a, b = solid[-1], solid[-2]
+    ln = math.hypot(b[0] - a[0], b[1] - a[1])
+    h1 = ((X - a[0]) * (b[0] - a[0]) + (Y - a[1]) * (b[1] - a[1])) / ln
+    span = np.minimum(s + 5.0, h1)
+    lat = np.abs(t) - half
+    return s, t, half, lat, span, np.maximum(np.abs(lat) - 1.0, -span)
 
 
 def foot_arc(L, side, n=16):
@@ -1223,10 +1292,12 @@ def build(L):
         back = (X - w_[0]) * nx + (Y - w_[1]) * ny
         cv.metal(sl, np.maximum(np.abs(r - (L["wormhole_r"] + 2.4)) - 1.2, -(back - 6.0)), top=0.8, ao=0.3)
         scoops.append((name, wp, (nx, ny)))
-    # the plunger's cap
+    # the plunger's cap: 14 pixels wide about the lane's centre line, so that cap, rod and spring
+    # all lie in the 16 pixels from x = pl[0] + 4 (300 to 316: four bytes on every card), which is
+    # all that the plunger's poses redraw (sim/props.py)
     pcx = (pl[0] + pl[2]) / 2.0
     sl = mwin(pl[0], pl[3] - 44, pl[2], pl[3] - 30)
-    cv.metal(sl, sd_box(XM[sl], YM[sl], pl[0] + 3.5, (pl[3] - 40) * ASPECT, pl[2] - 3.5, (pl[3] - 36) * ASPECT) - 1.0,
+    cv.metal(sl, sd_box(XM[sl], YM[sl], pcx - 5.5, (pl[3] - 40) * ASPECT, pcx + 5.5, (pl[3] - 36) * ASPECT) - 1.0,
              top=0.85, ao=0.4)
 
     cv.flush_walls()
@@ -1267,6 +1338,12 @@ def build(L):
     for j in range(int(pl[3]) - 34, int(pl[3]) - 1, 3):
         cv.stamp(int(pcx) - 5, j, np.ones((1, 10), bool), col("wall", 3))
         cv.stamp(int(pcx) - 5, j + 1, np.ones((1, 10), bool), col("wall", 1))
+    # the pull's notches: a brass mark each side of the lane where the cap's top edge stands as
+    # the pull goes from one notch to the next (PLUNGER_TRAVEL lines of pull, four notches)
+    for k_ in (1, 2, 3):
+        j = int(pl[3]) - 41 + 1 + k_ * PLUNGER_TRAVEL // 4
+        cv.stamp(int(pl[0]) + 1, j, np.ones((1, 2), bool), col("brass", 3))
+        cv.stamp(int(pl[2]) - 2, j, np.ones((1, 2), bool), col("brass", 3))
     # the one-way gate at the top of the plunger lane
     if L.get("gate_arc"):                                 # a sprung wire along the mirror of the left arch
         ga = gate_arc(L)
@@ -1292,79 +1369,9 @@ def build(L):
     cv.stamp(strip[1].start, strip[0].start, np.ones((strip[0].stop - strip[0].start,
                                                       strip[1].stop - strip[1].start), bool), col("hull", 1))
 
-    # ------------------------------------------------------------ 6. the ramp
-    solid, wire = ramp_line(L)
-    rw = float(L.get("ramp_w", 9.2))                     # rail centre to the ramp's centre line
-    rs = bwin(L["ramp"], 30)
-    X, Y = XM[rs], YM[rs]
-
-    def cut(p, q):                                        # > 0 on q's side of a line across p
-        ln = math.hypot(q[0] - p[0], q[1] - p[1])
-        return ((X - p[0]) * (q[0] - p[0]) + (Y - p[1]) * (q[1] - p[1])) / ln
-
-    d_s, s_s = pline_st(X, Y, solid)
-    h0, h1 = cut(solid[0], solid[1]), cut(solid[-1], solid[-2])
-    inb = np.minimum(h0, h1)
-    # the mouth is a funnel: its guides stand `left` / `right` + a ball's radius off the
-    # axis at the mouth and close to the ramp's own rails over `length`
-    e0, md, mp_, (m_l, m_r, m_len) = ramp_mouth(L)
-    t_m = (X - e0[0]) * mp_[0] + (Y - e0[1]) * mp_[1]
-    if m_len:
-        k = np.clip((m_len - h0) / m_len, 0, 1)
-        half = np.where(t_m >= 0, rw + (m_r + 8.8 - rw) * k, rw + (m_l + 8.8 - rw) * k)
-        zone = (h0 > -5.0) & (h0 < m_len) & (np.abs(t_m) < half + 6)
-        lat = np.where(zone, np.abs(t_m) - half, 9.0)    # < 0 between the guides
-        keep = np.where(zone, 9.0, -9.0)                  # the plain rails stop where the funnel is
-    else:
-        lat = np.full(X.shape, 9.0, np.float32)
-        keep = np.full(X.shape, -9.0, np.float32)
-    bed = np.minimum(np.maximum(np.maximum(d_s - (rw + 0.8), -inb), keep), lat + 0.8)
-    # the ramp RISES from the deck: its shadow falls on the floor beside it, further off the
-    # higher it is, and the bed is bare deck at the mouth and its own colour only as it climbs
-    rise = np.clip(h0 / max(m_len, 1.0), 0.0, 1.0) if m_len else np.ones(X.shape, np.float32)
-    shx, shy = int(round(3.0 / DX)), int(round(4.0 / DY))
-    shadow = np.roll(np.roll(aa(bed) * (0.25 + 0.75 * rise), shy, 0), shx, 1) * (1 - aa(bed))
-    cv.paint(rs, shadow * 0.55, (0, 0, 0.02))
-    cv.paint(rs, aa(bed) * (0.12 + 0.38 * rise), col("violet", 0))
-    rail = np.minimum(np.maximum(np.maximum(np.abs(d_s - rw) - 1.0, -inb), keep), np.abs(lat) - 1.0)
-    cv.paint(rs, aa(rail - 1.2) * 0.55, (0, 0, 0.03))
-    edge = np.where(keep > 0, lat, d_s - rw)              # which side of the rail's centre faces the bed
-    cv.paint(rs, aa(rail), rc("violet", 0.72 + 0.28 * np.clip(-edge / 1.0, -1, 1) *
-                                 np.sign(np.gradient(d_s, DY, DX)[1] * 0.55 + np.gradient(d_s, DY, DX)[0] * 0.83)),
-             cover=True)
-    if m_len:                                             # the flap at the entrance, across the funnel
-        mouth = np.maximum(np.abs(h0 + 3.0) - 1.3, np.where(zone | (np.abs(h0 + 3.0) < 3), np.abs(t_m) -
-                           np.where(t_m >= 0, m_r + 8.8, m_l + 8.8), 9.0))
-    else:
-        mouth = np.maximum(np.abs(h0) - 1.3, d_s - (rw + 1.0))
-    if m_len:
-        # the entrance: no brass line across the deck (it read as a stray wire). A steel sill
-        # between two posts, and a post where each guide joins the ramp's rail: the guides stand
-        # on the deck
-        cv.paint(rs, np.roll(aa(mouth), int(round(2.0 / DY)), 0) * 0.5, (0, 0, 0.02))
-        cv.paint(rs, aa(mouth - 0.6), (0, 0, 0.03))
-        cv.paint(rs, aa(mouth), rc("violet", 0.50), cover=True)
-        for sg_, hw in ((1, m_r + 8.8), (-1, m_l + 8.8)):
-            for pp, pr in (((e0[0] + sg_ * mp_[0] * hw - md[0] * 3.0, e0[1] + sg_ * mp_[1] * hw - md[1] * 3.0), 2.4),
-                           ((e0[0] + sg_ * mp_[0] * rw + md[0] * m_len, e0[1] + sg_ * mp_[1] * rw + md[1] * m_len), 2.0)):
-                dp = np.hypot(X - pp[0], Y - pp[1]) - pr
-                cv.paint(rs, np.roll(np.roll(aa(dp), shy, 0), shx, 1) * 0.5, (0, 0, 0.02))
-                cv.paint(rs, aa(dp - 0.8), (0, 0, 0.03))
-                cv.paint(rs, aa(dp), rc("violet", 0.92 - 0.30 * np.clip((X - pp[0] + Y - pp[1]) / (2 * pr), -1, 1)), cover=True)
-    else:
-        cv.paint(rs, aa(mouth - 0.7), (0, 0, 0.03))
-        cv.paint(rs, aa(mouth), col("brass", 3), cover=True)
-    d_w, s_w = pline_st(X, Y, wire)
-    g0, g1 = cut(wire[0], wire[1]), cut(wire[-1], wire[-2])
-    inw = np.minimum(g0, g1 + 2)
-    wires = np.maximum(np.abs(d_w - 3.8) - 0.6, -inw)
-    hoop = np.maximum(np.abs(np.mod(s_w + 9, 30.0) - 1.0) - 0.6, d_w - 4.4)
-    hoop = np.maximum(hoop, -inw)
-    cv.paint(rs, aa(np.minimum(wires, hoop) - 0.8) * 0.7, (0, 0, 0.03))
-    cv.paint(rs, aa(hoop), col("violet", 2), cover=True)
-    cv.paint(rs, aa(wires), col("violet", 3), cover=True)
-
-    # ------------------------------------------------ 7. the displays' frames
+    # ------------------------------------------------ 5b. the displays' frames
+    # (before the ramp: a frame is set into the floor, and the ramp and its shadow pass OVER
+    # whatever they reach. The upper display stands between the ramp's two legs, clear of both)
     for i, (x0, y0, x1, y1) in enumerate(disp):
         fw = 4 if glass else 3
         sl = mwin(x0 - fw - 1, y0 - fw - 1, x1 + fw + 1, y1 + fw + 1)
@@ -1379,6 +1386,74 @@ def build(L):
         for sx_, sy_ in ((x0 - fw + 1, y0 - fw + 1), (x1 + fw - 3, y0 - fw + 1), (x0 - fw + 1, y1 + fw - 3),
                          (x1 + fw - 3, y1 + fw - 3)):
             cv.stamp(int(sx_), int(sy_), np.ones((2, 2), bool), col("brass", 0))
+
+    # ------------------------------------------------------------ 6. the ramp
+    solid, wire = ramp_line(L)
+    rw = float(L.get("ramp_w", 9.2))                     # rail centre to the ramp's centre line
+    rs = bwin(L["ramp"], 30)
+    X, Y = XM[rs], YM[rs]
+
+    def cut(p, q):                                        # > 0 on q's side of a line across p
+        ln = math.hypot(q[0] - p[0], q[1] - p[1])
+        return ((X - p[0]) * (q[0] - p[0]) + (Y - p[1]) * (q[1] - p[1])) / ln
+
+    d_s, s_s = pline_st(X, Y, solid)
+    # THE MOUTH IS THE RAMP'S OWN RAILS, FLARED (ramp_rails): each rail runs on down past the
+    # ramp's last bend and opens to its funnel guide, so there is ONE violet line a side from
+    # the mouth's post to the wire rail, and the bed and its bars run down between them to the
+    # sill. (The funnel was a second, straight pair of rods laid beside the ramp's rails, with a
+    # post where each stopped: 7 pixels off the rails at their upper ends, over the orbit lane.)
+    e0, md, mp_, (m_l, m_r, len_l, len_r) = ramp_mouth(L)
+    m_len = max(len_l, len_r)
+    s_r, t_r, half, lat, span, rail = ramp_rails(L, X, Y)
+    bed = np.maximum(lat + 0.8, -span)
+    # the ramp RISES from the deck: its shadow falls on the floor beside it, further off the
+    # higher it is. The bed is the ramp's own colour all the way down - thinner toward the
+    # mouth, where it is a clear apron and what lies under it still shows - and a dither of
+    # the bed's colour is laid over the apron at world resolution, so the reduction to 64
+    # colours cannot wash it back into the deck
+    rise = np.clip(s_r / max(m_len, 1.0), 0.0, 1.0) if m_len else np.ones(X.shape, np.float32)
+    shx, shy = int(round(3.0 / DX)), int(round(4.0 / DY))
+    shadow = np.roll(np.roll(aa(bed) * (0.25 + 0.75 * rise), shy, 0), shx, 1) * (1 - aa(bed))
+    cv.paint(rs, shadow * 0.55, (0, 0, 0.02))
+    cv.paint(rs, aa(bed) * (0.30 + 0.20 * rise), col("violet", 0))
+    if m_len:
+        wx_, wy_ = np.floor(X / 1.0).astype(np.int32), np.floor(Y / ASPECT).astype(np.int32)
+        weave = ((wx_ + wy_) % 2 == 0) & ((wy_ % 2 == 0) | (rise > 0.45))
+        cv.paint(rs, aa(bed + 0.6) * weave * (rise < 0.999) * (0.46 + 0.30 * rise), col("violet", 1))
+    cv.paint(rs, aa(rail - 1.2) * 0.55, (0, 0, 0.03))
+    gy_r, gx_r = np.gradient(np.abs(t_r), DY, DX)
+    cv.paint(rs, aa(rail), rc("violet", 0.72 + 0.28 * np.clip(-lat / 1.0, -1, 1) * np.sign(gx_r * 0.55 + gy_r * 0.83)),
+             cover=True)
+    if m_len:
+        # the sill: a lip of the ramp's own violet across the whole mouth, from guide to guide, a
+        # line of shadow under it - where the ball leaves the deck (not steel: steel is a wall on
+        # this table). A post ends each guide there, and nowhere else: up the ramp a guide simply
+        # IS the rail
+        wide = np.where(t_r >= 0, m_r, m_l) + 8.8
+        sill = np.maximum(np.abs(s_r + 3.0) - 1.2, np.abs(t_r) - wide)
+        cv.paint(rs, np.roll(aa(sill), int(round(2.0 / DY)), 0) * 0.55, (0, 0, 0.02))
+        cv.paint(rs, aa(sill - 0.6), (0, 0, 0.03))
+        cv.paint(rs, aa(sill), rc("violet", 0.86 - 0.22 * np.clip((s_r + 3.0) / 1.2, -1, 1)), cover=True)
+        for sg_, hw in ((1, m_r + 8.8), (-1, m_l + 8.8)):
+            pp, pr = (e0[0] + sg_ * mp_[0] * hw - md[0] * 3.0, e0[1] + sg_ * mp_[1] * hw - md[1] * 3.0), 2.6
+            dp = np.hypot(X - pp[0], Y - pp[1]) - pr
+            cv.paint(rs, np.roll(np.roll(aa(dp), shy, 0), shx, 1) * 0.5, (0, 0, 0.02))
+            cv.paint(rs, aa(dp - 0.8), (0, 0, 0.03))
+            cv.paint(rs, aa(dp), rc("violet", 0.92 - 0.30 * np.clip((X - pp[0] + Y - pp[1]) / (2 * pr), -1, 1)), cover=True)
+    else:
+        mouth = np.maximum(np.abs(s_r) - 1.3, d_s - (rw + 1.0))
+        cv.paint(rs, aa(mouth - 0.7), (0, 0, 0.03))
+        cv.paint(rs, aa(mouth), col("brass", 3), cover=True)
+    d_w, s_w = pline_st(X, Y, wire)
+    g0, g1 = cut(wire[0], wire[1]), cut(wire[-1], wire[-2])
+    inw = np.minimum(g0, g1 + 2)
+    wires = np.maximum(np.abs(d_w - 3.8) - 0.6, -inw)
+    hoop = np.maximum(np.abs(np.mod(s_w + 9, 30.0) - 1.0) - 0.6, d_w - 4.4)
+    hoop = np.maximum(hoop, -inw)
+    cv.paint(rs, aa(np.minimum(wires, hoop) - 0.8) * 0.7, (0, 0, 0.03))
+    cv.paint(rs, aa(hoop), col("violet", 2), cover=True)
+    cv.paint(rs, aa(wires), col("violet", 3), cover=True)
 
     # --------------------------------------------------- 8. labels: cycles --
     free = cv.cover_w() < 0.35

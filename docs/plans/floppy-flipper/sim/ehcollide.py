@@ -258,7 +258,7 @@ def build(L=None):
 
     # --------------------------------------------------------- the ramp ----
     solid, wire = ehart.ramp_line(L)
-    e0, mdir, mperp, (m_l, m_r, m_len) = ehart.ramp_mouth(L)
+    e0, mdir, mperp, (m_l, m_r, len_l, len_r) = ehart.ramp_mouth(L)
     rw = float(L["ramp_w"])
     HW_RAMP = rw - 1.0 - BALL_R                                    # rail's inner face less the ball: 3.0
     tail = (e0[0] - mdir[0] * 26, e0[1] - mdir[1] * 26)            # the channel runs out past the mouth
@@ -268,13 +268,15 @@ def build(L=None):
     end = (last[0] + edir[0] * 10, last[1] + edir[1] * 10)
     centre = [tail] + solid + wire[1:] + [end]
     d_c = ehart.sd_pline(X, Y, centre)
-    s_m = (X - e0[0]) * mdir[0] + (Y - e0[1]) * mdir[1]            # along the mouth's axis, + up the ramp
-    t_m = (X - e0[0]) * mperp[0] + (Y - e0[1]) * mperp[1]          # across it, + toward the right-hand rail
-    # the funnel the art paints: the CENTRE may be m_l / m_r off the axis at the mouth,
-    # closing to the channel over m_len
-    k = np.clip((m_len - s_m) / m_len, 0, 1)
-    hw = np.where(t_m >= 0, HW_RAMP + (m_r - HW_RAMP) * k, HW_RAMP + (m_l - HW_RAMP) * k)
-    near = (s_m > -30) & (s_m < m_len + 4) & (np.abs(t_m) < 34)
+    # THE FUNNEL, IN THE RAMP'S OWN COORDINATES (ehart.ramp_frame): s along the centre line from the
+    # mouth, t across it (+ toward the right-hand rail). The CENTRE may be m_l / m_r off the line at
+    # the mouth, closing to the channel over each guide's length - the guides the art paints, which
+    # are the ramp's rails flared. (They ran straight on along the first leg, and ended 7 units to
+    # the right of the channel they fed.)
+    s_m, t_m = ehart.ramp_frame(L, X, Y)
+    k = ehart.mouth_open(L, s_m, t_m)
+    hw = HW_RAMP + (np.where(t_m >= 0, m_r, m_l) - HW_RAMP) * k
+    near = (s_m > -30) & (s_m < max(len_l, len_r) + 4) & (np.abs(t_m) < 36)
     d_f = np.where(near, np.abs(t_m) - hw, 99.0)
     # negative = solid for the centre once BALL_R is added, as on level 0
     d1 = np.minimum(d_c - HW_RAMP, d_f)                            # < 0 inside the channel

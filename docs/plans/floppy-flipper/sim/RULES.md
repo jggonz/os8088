@@ -11,7 +11,7 @@ times a second. The first row that applies is the objective.
 
 | state | objective | lamp that blinks |
 |---|---|---|
-| ball in the plunger lane | hold Space and let go; a soft plunge drops into the blinking top lane | that top lane |
+| ball in the plunger lane | hold Space to the notch that sends the ball to the blinking top lane, and let go (the lower display shows which lane, and where the pull is aimed) | that top lane |
 | a mode is running | the mode's one thing to do, with seconds left | the mode's shots |
 | a lock is lit | shoot the hole to lock probe N of 3 | the next lock lamp, the jackpot lamp |
 | the hole is open | shoot the hole to start the next mode | the jackpot lamp, the next mode's lamp |
@@ -38,6 +38,18 @@ times a second. The first row that applies is the objective.
   **end-of-ball bonus multiplier** goes up one (to x6 at most).
 - **Skill shot**: each ball, one top lane blinks for 5 seconds after the
   plunge; through it is 5,000.
+- **The plunger has four notches**, a little over a quarter of a second
+  each, and the notch the pull has reached when the key is let go is where
+  the ball goes: the first (a tap will do) into the right top lane, the
+  second the middle, the third the left, and the fourth - a full pull, or
+  one held against the stop - round the arch and down the left orbit lane.
+  It is the same four flights every time, on every card. While the ball
+  waits on the plunger the lower display says PLUNGE FOR and draws the three
+  top lanes, the wanted one filled and pulsing with its lamp; while the
+  plunger is drawn a ball sits in the lane that pull would reach
+  (`DISPLAY-SKILL.md`). The plunger's cap is drawn back two lines a step,
+  eight steps, with the ball on it; three brass marks each side of the
+  lane stand where one notch gives way to the next.
 - **Orbits** (the lanes up each side, through the spinner, round the arch):
   1,000; 2,000 if the last orbit was the other side. Each spin of a spinner
   is 100.

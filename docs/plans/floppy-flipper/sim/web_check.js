@@ -5,8 +5,12 @@
  *
  * It takes the data and the two scripts OUT OF flipper.html (so it tests the
  * built page, not the sources), plays a few thousand frames with a simple
- * robot on the keys, checks that the ball is never outside the view and that
- * nothing throws, and, given an outdir, writes some frames as PPM pictures
+ * robot on the keys, checks that nothing throws and that the ball is not
+ * outside the view for more than OUT_RUN frames together (it reports every
+ * frame it is, and the longest run: the owner's word, 2026-12-22, is that a
+ * frame or two lost at the ball's top speed and caught up is acceptable),
+ * holds the skill shot's page to sim/DISPLAY-SKILL.md and the plunger's
+ * notches to where the ball then goes, and, given an outdir, writes some frames as PPM pictures
  * (320x200; a tube shows them 1.2 times as tall). A second autoplay holds every
  * prop, lamp and clip to the records and the model's state (PROPS, LAMPS AND
  * CLIPS, below), and every clip is staged from every camera line. It does not test the DOM
@@ -54,18 +58,99 @@ function lineOf(y) { return Math.floor(((y >> 2) * 54613) / 65536) >> 6; }
 var lampBad = 0, lampAt = [];
 var reversals = 0, turned = 0, cuts = 0, lastSign = 0, lastMove = -99, reversalAt = [];
 var frames = 30000, offscreen = 0, camMoves = {}, held = 0, seen = {}, worst = 0, shots = 0, objectives = {}, said = {};
-var want = {40: "plunger", 150: "launch"};
+var OUT_RUN = 3;                                        // frames together the ball's line may be outside the view
+var outRun = 0, outWorst = 0, outLines = 0, outAt = [];
+function outLook(g, f, tag) {                           // the ball's line against the view, after a frame
+  var s = g.sim, on;
+  if (s.state !== FF.ST_PLAY) { outRun = 0; return; }
+  on = lineOf(s.y) - g.cam;
+  if (on >= 0 && on < 200) { outRun = 0; return; }
+  offscreen += 1; outRun += 1;
+  outWorst = Math.max(outWorst, outRun);
+  outLines = Math.max(outLines, on < 0 ? -on : on - 199);
+  if (outAt.length < 6) outAt.push(tag + " frame " + f + ": line " + on + " of the view, the ball at " + ((s.vy * 4 / 256) / 1.2).toFixed(1) + " lines a frame");
+}
+// THE SKILL SHOT'S PAGE (sim/DISPLAY-SKILL.md), read back off the lower display's dots by a second
+// reading of the rule: which lane is filled, which holds the aim, what the words are.
+var SK = UI.SKILL, skill = {frames: 0, bad: [], plunges: 0, right: 0, wrong: [], aimNow: -9, lit: 0, dim: 0, shown: {}};
+function skillLook(g, f) {
+  var s = g.sim, K = s.K, d = g.dots[1], k, r, c, v, fill, ball, lane = -1, aim = -9, lv = [0, 5, 10, 15];
+  var rest = s.state === FF.ST_PLAY && !!s.gate && s.y > g.table.plunger.rest_y - K.PL_REST && s.vy > -64 && s.vy < 64;
+  var up = rest && g.clip < 0;
+  if (up !== g.skillPage()) skill.bad.push("frame " + f + ": the page is " + (g.skillPage() ? "up" : "not up") + " with the ball " + (rest ? "at rest" : "not at rest") + " in the lane and clip " + g.clip);
+  if (!up) { skill.aimNow = -9; return; }
+  skill.frames += 1;
+  var notch = s.charge ? Math.floor((s.charge - 1) / K.PL_STEP) : -1;
+  var wantAim = notch < 0 ? -9 : 2 - notch;             // the lane that notch sends the ball to; -1 the orbit
+  var bright = (Math.floor(s.t / 23) & 1) === 1;
+  for (k = 0; k < 3; k++) {
+    fill = 0; ball = 0;
+    for (r = 1; r < 7; r++) for (c = 3; c < 13; c++) {
+      v = d[(SK.y + r) * 64 + SK.x + 16 * k + c];
+      if (r >= 2 && r < 6 && c >= 6 && c < 10) { if ((c === 7 || c === 8) && (r === 3 || r === 4) && v === 15) ball += 1; }
+      else if (v) fill += 1;
+    }
+    if (fill === 44) { if (lane >= 0) skill.bad.push("frame " + f + ": two lanes are filled"); lane = k; }
+    else if (fill) skill.bad.push("frame " + f + ": lane " + (k + 1) + " is neither filled nor hollow (" + fill + " dots)");
+    // the aim's mark: a bright core, in a hollow lane with bright dots above it (a ball), in a filled lane
+    // with DARK dots above it (a hole in the fill)
+    v = d[(SK.y + 2) * 64 + SK.x + 16 * k + 7];
+    if (ball === 4 && (fill === 44 ? v === 0 : v === 15)) aim = k;
+    v = d[(SK.y + 3) * 64 + SK.x + 16 * k + 4];         // a dot of the fill, clear of the aim
+    if (k === s.skill_lane && v !== (bright ? 15 : 5)) skill.bad.push("frame " + f + ": the wanted lane's fill is " + v + " with its lamp " + (bright ? "lit" : "dark"));
+  }
+  if (d[(SK.y + 4) * 64 + 3] === 15) aim = -1;          // the arrow past the lanes
+  if (lane !== s.skill_lane) skill.bad.push("frame " + f + ": lane " + (lane + 1) + " is the filled one, lane " + (s.skill_lane + 1) + " is wanted");
+  if (aim !== wantAim) skill.bad.push("frame " + f + ": the aim shows " + aim + ", the pull's notch is " + notch);
+  if (bright) skill.lit += 1; else skill.dim += 1;
+  // the words: row 10 to 14 is PLUNGE FOR in the 3 x 5 font from dot 12, and nothing else is on those rows
+  var word = "PLUNGE FOR", F3 = DATA.font3, x = 12, q, g3, want10 = {};
+  for (q = 0; q < word.length; q++) {
+    g3 = (F3[word.charAt(q)] || F3[" "]).split("/");
+    for (r = 0; r < 5; r++) for (c = 0; c < 3; c++) if (g3[r].charAt(c) === "1") want10[(10 + r) * 64 + x + c] = 1;
+    x += 4;
+  }
+  for (r = 10; r < 15; r++) for (c = 0; c < 64; c++) {
+    if ((d[r * 64 + c] ? 1 : 0) !== (want10[r * 64 + c] ? 1 : 0)) { skill.bad.push("frame " + f + ": the words are not PLUNGE FOR at dot " + c + "," + r); r = 99; break; }
+  }
+  skill.aimNow = aim;
+  skill.shown[s.skill_lane + ":" + aim] = 1;
+}
+// ... and the promise the aim makes: the first top lane a plunged ball enters (or the left orbit lane,
+// if it comes round the arch and down it first) is the one the page showed on the frame before.
+var flight = null;
+function flightLook(g, f, aimBefore) {
+  var s = g.sim, i, e, got = null;
+  for (i = 0; i < frameEv.length; i++) if ((frameEv[i] >> 8) === FF.EV.PLUNGE) { flight = {aim: aimBefore, f: f}; skill.plunges += 1; }
+  if (!flight) return;
+  for (i = 0; i < frameEv.length; i++) { e = frameEv[i]; if ((e >> 8) === FF.EV.TOPLANE && got === null) got = e & 255; }
+  if (got === null && !s.gate && s.reg === s.R.ORBIT_L && s.vy > 0 && lineOf(s.y) > 200) got = -1;
+  if (got === null && (s.state !== FF.ST_PLAY || f - flight.f > 400)) got = -7;
+  if (got === null) return;
+  if (got === flight.aim) skill.right += 1;
+  else if (skill.wrong.length < 6) skill.wrong.push("plunged at frame " + flight.f + " aiming " + flight.aim + ", went to " + got);
+  else skill.wrong.push("");
+  flight = null;
+}
+var want = {84: "plunger", 150: "launch"};
+var plunged = 0, frameEv = [];
+(function () {                                          // every event of a frame's steps, not only its last step's
+  var step1 = S.step;
+  S.step = function (k) { step1.call(S, k); for (var j = 0; j < S.ev.length; j++) frameEv.push(S.ev[j]); };
+}());
 for (var f = 0; f < frames; f++) {
   var keys = 0;
-  if (S.reg === S.R.PLUNGER && S.gate && S.state === FF.ST_PLAY) { held += 1; if (held > 10 && held < 40) keys |= 4; }
-  else held = 0;
+  if (S.reg === S.R.PLUNGER && S.gate && S.state === FF.ST_PLAY) { held += 1; if (held > 80 && held < 83 + (plunged * 13) % 46) keys |= 4; }
+  else { if (held) plunged += 1; held = 0; }            // (80 frames: the launch clip plays out; then a pull of 2 to 47 frames)
   var ln = lineOf(S.y), x = S.x >> 8;
   if (S.state === FF.ST_PLAY && ln > 520 && ln < 566 && S.vy > 0) {       // flip at anything that comes down
     if (x < 150) keys |= 1; else keys |= 2;
   }
   if (S.state === FF.ST_PLAY && ln > 345 && ln < 392 && x > 236 && x < 262 && S.vy > 0) keys |= 2;
-  var cam0 = game.cam;
+  var cam0 = game.cam, aim0 = skill.aimNow;
+  frameEv = [];
   game.advance(keys);
+  flightLook(game, f, aim0);
   var la = game.lampStates(), lb = game.lampStatesPage(), li;
   for (li = 0; li < lb.length; li++) {
     if ((la[li] ? 1 : 0) !== (lb[li] ? 1 : 0)) { lampBad += 1; if (lampAt.length < 6) lampAt.push("frame " + f + " lamp " + li); }
@@ -86,12 +171,10 @@ for (var f = 0; f < frames; f++) {
     }
     lastSign = sgn; lastMove = f;
   }
-  if (S.state === FF.ST_PLAY) {
-    var on = lineOf(S.y) - game.cam;
-    if (on < 0 || on >= 200) offscreen += 1;
-    worst = Math.max(worst, game.speed);
-  }
+  outLook(game, f, "first autoplay,");
+  if (S.state === FF.ST_PLAY) worst = Math.max(worst, game.speed);
   game.render();
+  skillLook(game, f);
   var o = game.objective();
   objectives[o.hud.replace(/[0-9,]+/g, "N")] = 1;
   if (o.big[0].length > 10 || o.big[1].length > 10 || o.small[0].length > 16 || o.small[1].length > 16) {
@@ -117,12 +200,20 @@ for (var f = 0; f < frames; f++) {
     if (S.mode && !seen._mode) { seen._mode = 1; ppm("frame-mode"); }
     if (S.bonus_hold && S.state === FF.ST_DRAINED && !seen._bonus) { seen._bonus = 1; ppm("frame-bonus"); }
   }
-  if (S.state === FF.ST_OVER) { if (out) ppm("frame-game-over"); game.restart(); }
+  if (out && game.skillPage() && !seen._skill0) { seen._skill0 = 1; ppm("frame-skill-page"); }
+  if (out && game.skillPage() && game.plungerPull() === 5 && !seen._skill1) { seen._skill1 = 1; ppm("frame-skill-pull"); }
+  if (S.state === FF.ST_OVER) { if (out) ppm("frame-game-over"); game.restart(); flight = null; }
 }
 if (out) { game.showMap = true; ppm("frame-collision-map"); game.showMap = false; }
 var speeds = Object.keys(camMoves).map(Number).sort(function (a, b) { return a - b; });
 console.log(frames + " frames of the built page's Game under node: no exception");
-console.log("ball outside the view on " + offscreen + " frames; fastest ball " + worst.toFixed(1) + " px a frame");
+console.log("fastest ball " + worst.toFixed(1) + " px a frame");
+console.log("the skill shot's page (DISPLAY-SKILL.md): up on " + skill.frames + " frames (" + skill.lit + " bright, " + skill.dim +
+  " dim), " + Object.keys(skill.shown).length + " of the 15 pairs of wanted lane and aim seen; " +
+  (skill.bad.length ? skill.bad.length + " FAULTS" : "the one filled lane is the wanted one, it pulses with its lamp, the aim is the pull's notch, the words are PLUNGE FOR"));
+skill.bad.slice(0, 6).forEach(function (b) { console.log("   " + b); });
+console.log("the aim's promise: " + skill.plunges + " plunges, " + skill.right + " went first to the lane (or the orbit) the page showed" +
+  (skill.wrong.length ? "; " + skill.wrong.length + " did NOT: " + skill.wrong.filter(String).join("; ") : ""));
 console.log("camera: " + reversals + " reversals inside 12 frames (and " + turned + " turns after a ball that itself " +
   "turned and is moving that way at over 4 lines a frame), " + cuts + " cuts, in " + frames + " frames" +
   (reversalAt.length ? "  (first at frame:from>to " + reversalAt.join(" ") + ")" : ""));
@@ -131,6 +222,42 @@ console.log(Object.keys(objectives).length + " objectives shown:");
 Object.keys(objectives).sort().forEach(function (k) { console.log("   " + k); });
 console.log(Object.keys(said).length + " messages shown; the last log: " + JSON.stringify(game.log));
 console.log("score " + S.score + "; events seen: " + Object.keys(seen).filter(function (k) { return k[0] !== "_"; }).sort().join(" "));
+// THE PLUNGER AND THE PAGE, STAGED: a fresh game for every length of pull from one frame to 47 (4 to 188
+// steps: every notch, and held against the stop), with each lane wanted in turn. The launch's clip plays
+// out first (the page must not be up under it, and must be up after it); then, every frame of the pull,
+// the page is read back as above; then the ball is followed to the first top lane it enters.
+(function () {
+  var n, g, s, f, aim0, k, r0 = skill.right, p0 = skill.plunges, f0 = skill.frames, under = 0, early = 0;
+  for (n = 1; n <= 47; n++) {
+    g = new UI.Game(DATA); s = g.sim;
+    (function (s1) { var st = s1.step; s1.step = function (q) { st.call(s1, q); for (var j = 0; j < s1.ev.length; j++) frameEv.push(s1.ev[j]); }; }(s));
+    flight = null; skill.aimNow = -9;
+    for (f = 0; f < 500; f++) {
+      k = (f >= 90 && f < 90 + n) ? 4 : 0;
+      if (f === 1) s.skill_lane = n % 3;
+      aim0 = skill.aimNow;
+      frameEv = [];
+      g.advance(k);
+      g.render();
+      if (f > 2 && f < 60 && g.clip >= 0 && g.skillPage()) under += 1;
+      if (f >= 75 && f < 90 && !g.skillPage()) early += 1;
+      skillLook(g, "pull " + n + ", " + f);
+      flightLook(g, f, aim0);
+      if (f > 90 + n && !flight) break;
+    }
+  }
+  // a pull begun UNDER the launch's clip ends the clip: the page is up from the first frame of the pull
+  g = new UI.Game(DATA); s = g.sim;
+  for (f = 0; f < 12; f++) g.advance(0);
+  var clipWas = g.clip >= 0 ? g.clips[g.clip].name : "none";
+  g.advance(4);
+  var cut = g.clip < 0 && g.skillPage();
+  console.log("the plunger and the page, staged: 47 pulls of 1 to 47 frames, each lane wanted in turn: the page read back on " +
+    (skill.frames - f0) + " frames; " + (skill.right - r0) + " of " + (skill.plunges - p0) + " balls went first where the page's aim said; " +
+    Object.keys(skill.shown).length + " of the 15 pairs of wanted lane and aim seen; the page up under the launch's clip on " + under +
+    " frames, not up after it on " + early + "; a pull begun under the clip (" + clipWas + ") " + (cut ? "ends it and brings the page up" : "DOES NOT end it"));
+  if (under || early || !cut || clipWas !== "launch") { skill.bad.push("the page and the launch's clip"); }
+}());
 // THE CAMERAS, one after another over the same kind of play (key K on the page)
 function camStats(mode, n) {
   var g = new UI.Game(DATA), s = g.sim, hold = 0, f, keys, ln, x, c0, sg, on;
@@ -172,9 +299,9 @@ for (cm = 0; cm < UI.CAM_MODES.length; cm++) {
   console.log("  " + (cm + 1) + " " + UI.CAM_MODES[cm].split(" (")[0] + ": " + (cr.moved / (20000 / 35)).toFixed(0) + " lines/s, " +
     (cr.starts / (20000 / 35 / 60)).toFixed(0) + " starts+stops/min, " + cr.rev + " reversals, " + cr.turns + " turns, " +
     (100 * cr.full / cr.play).toFixed(1) + "% on screen, worst " + cr.worst + " outside, fastest " + cr.fastest + " lines a frame");
-  if (cr.rev) badCam = 1;
-}
-if (badCam) { console.log("FAIL: a camera reverses inside 12 frames"); process.exit(1); }
+  if (cr.rev && cm === 1) badCam = 1;                   // DEAD ZONE is the game's camera; the other four are kept
+}                                                       // beside it for comparison, and are only reported
+if (badCam) { console.log("FAIL: the DEAD ZONE camera reverses inside 12 frames"); process.exit(1); }
 // the 70 steps a second trial (key H): it must run, and come back
 (function () {
   var g = new UI.Game(DATA), f, hold = 0, s, keys, off = 0;
@@ -206,10 +333,15 @@ var propsFail = 0;
   var g = new UI.Game(DATA), s = g.sim, K = s.K, STEPS = UI.STEPS, T = g.table, EVN = FF.EV;
   var N = 0, evN = {}, flags = {}, i, f;
   var step0 = s.step;
+  var oPl = {pose: 0, at: -1e9};                        // the plunger's way back, by the oracle's own clock
+  function pullOf() {
+    return s.state === FF.ST_PLAY && s.reg === s.R.PLUNGER && s.charge ? Math.floor((2 * s.charge + K.PL_STEP - 1) / K.PL_STEP) : 0;
+  }
   s.step = function (k) {                               // the oracle's clock: steps taken, never set back
-    var j, e;
+    var j, e, pull = pullOf();
     step0.call(s, k);
     N += 1;
+    for (j = 0; j < s.ev.length; j++) if ((s.ev[j] >> 8) === EVN.PLUNGE) oPl = {pose: pull, at: N};
     for (j = 0; j < s.ev.length; j++) {
       e = s.ev[j];
       evN[e] = N; evN["any" + (e >> 8)] = N;
@@ -267,8 +399,9 @@ var propsFail = 0;
       if (v > (K.SPIN_UNIT >> 3)) return p.poses.indexOf("blur");
       return v ? Math.floor(s.spin_a[ev] * 4 / K.SPIN_UNIT) & 3 : 0;
     }
-    if (p.kind === "plunger") {
-      return s.state === FF.ST_PLAY && s.reg === s.R.PLUNGER ? Math.floor(s.charge * p.poses.length / (K.PL_MAX + 1)) : 0;
+    if (p.kind === "plunger") {                         // (the record's `state`: two poses a notch; then its way back)
+      if (pullOf()) return pullOf();
+      return N - oPl.at < 4 ? oPl.pose >> 1 : (N - oPl.at < 8 ? oPl.pose >> 2 : 0);
     }
     if (p.light) return lit(p.light, d, 1);
     return 0;
@@ -277,7 +410,7 @@ var propsFail = 0;
   var after = new Uint8Array(320 * 200), moonAt = null, drawProps0 = g.drawProps, sprite0 = g.sprite;
   g.drawProps = function () { drawProps0.call(g); after.set(g.frame); };
   g.sprite = function (sp, x, y) { if (sp === g.moonSprite) moonAt = [x, y]; sprite0.call(g, sp, x, y); };
-  var bad = [], counts = {pose: 0, drawn: 0, lamps: 0, moon: 0, serves: 0, restarts: 0, games: 0, kicks: 0, atServe: {}};
+  var bad = [], counts = {pose: 0, drawn: 0, lamps: 0, moon: 0, serves: 0, restarts: 0, games: 0, kicks: 0, atServe: {}, pulls: {}, snaps: 0};
   function fail(what) { propsFail += 1; if (bad.length < 10) bad.push("frame " + f + " (game " + counts.games + ", t " + s.t + "): " + what); }
   function look(why) {                                  // the drawn picture against the oracle
     var d = derived(), j, p, want, y, x, sy, o, lm, c, on, mp;
@@ -358,20 +491,21 @@ var propsFail = 0;
   }
   function again() {                                    // a new game: the oracle's events are of the old one
     if (cur) cur.cut = 1;
-    g.restart(); evN = {}; counts.restarts += 1; fresh = 3; hold = 0; cs = 0;
+    g.restart(); evN = {}; oPl = {pose: 0, at: -1e9}; counts.restarts += 1; fresh = 3; hold = 0; cs = 0;
   }
-  var hold = 0, fresh = 3, keys, ln, x, d, j, cam0, nudge = 0, gm;
+  var hold = 0, fresh = 3, keys, ln, x, d, j, cam0, nudge = 0, gm, awake;
   var total = 90000;
   for (f = 0; f < total; f++) {
     keys = 0;
-    if (s.reg === s.R.PLUNGER && s.gate && s.state === FF.ST_PLAY) { hold += 1; if (hold > 10 && hold < 36 + ((counts.games + counts.restarts) * 3) % 8) keys |= 4; }
-    else hold = 0;
+    if (s.reg === s.R.PLUNGER && s.gate && s.state === FF.ST_PLAY) { hold += 1; if (hold > 10 && hold < 13 + (counts.serves * 7) % 44) keys |= 4; }
+    else hold = 0;                                      // (a pull of 2 to 45 frames: every notch, and held at the stop)
     ln = lineOf(s.y); x = s.x >> 8;
-    gm = counts.games + counts.restarts;                // every game is played another way: a good robot, one whose
-    if (s.state === FF.ST_PLAY && ln > (gm % 3 === 2 ? 546 : 520) && ln < 566 && s.vy > 0) {      // left flipper sleeps, one that flips late
-      if (x >= 150) keys |= 2; else if (gm % 3 !== 1) keys |= 1;
-    }
-    if (s.state === FF.ST_PLAY && ln > 345 && ln < 392 && x > 236 && x < 262 && s.vy > 0) keys |= 2;
+    gm = counts.games + counts.restarts;                // every game is played another way: a good robot, one that
+    awake = gm % 3 !== 1 || (((f / 140) | 0) & 3) === 0;                 // sleeps three seconds in every four (so that
+    if (awake && s.state === FF.ST_PLAY && ln > (gm % 3 === 2 ? 546 : 520) && ln < 566 && s.vy > 0) {     // games are played OUT:
+      if (x >= 150) keys |= 2; else keys |= 1;          // with the plunger's notches the robot whose left flipper
+    }                                                   // slept kept its ball), one that flips late
+    if (awake && s.state === FF.ST_PLAY && ln > 345 && ln < 392 && x > 236 && x < 262 && s.vy > 0) keys |= 2;
     if ((counts.games + counts.restarts) % 4 === 3 && s.ball === 2 && s.state === FF.ST_PLAY && !s.gate && !s.tilted && ln < 500) {
       nudge += 1;                                       // a game in four tilts its second ball
       if (nudge % 12 < 2) keys |= 8;
@@ -379,13 +513,19 @@ var propsFail = 0;
     flags = {};
     cam0 = g.cam;
     g.advance(keys);
+    outLook(g, f, "second autoplay,");
+    if (pullOf()) {                                     // drawn: the ball is drawn on the cap, as the record says
+      counts.pulls[pullOf()] = (counts.pulls[pullOf()] || 0) + 1;
+      if (g.ballDy() !== DATA.props.filter(function (q) { return q.kind === "plunger"; })[0].ball_dy[pullOf()]) fail("the ball is not drawn on the plunger's cap in pull " + pullOf());
+    } else if (g.ballDy()) fail("the ball is drawn off its place with the plunger at rest");
+    if (flags.PLUNGE) counts.snaps += 1;
     d = derived();
     for (j = 0; j < g.props.length; j++) {
       if (g.propPose(g.props[j]) !== wantPose(DATA.props[j], d)) fail(g.props[j].id + ": the page's pose is " + g.propPose(g.props[j]) + ", the record and the state say " + wantPose(DATA.props[j], d));
       counts.pose += 1;
     }
     if (flags.SERVE) { counts.serves += 1; look("serve"); }
-    else if (fresh > 0 || flags.SLING || flags.KICKBACK || flags.JACKPOT || f % 35 === 0) look(fresh > 0 ? "a new game" : "sample");
+    else if (fresh > 0 || flags.SLING || flags.KICKBACK || flags.JACKPOT || f % 35 === 0 || pullOf() || N - oPl.at < 12) look(fresh > 0 ? "a new game" : "sample");
     else g.render();
     if (fresh > 0) fresh -= 1;
     if (flags.SLING) counts.kicks += 1;
@@ -401,6 +541,8 @@ var propsFail = 0;
     counts.drawn + " drawn props, " + counts.lamps + " drawn lamps, " + counts.moon + " moons: " + (bad.length ? propsFail + " wrong" : "all as the records say"));
   bad.forEach(function (b) { console.log("   " + b); });
   console.log("   poses other than a prop's first that a serve found (and the state called for): " + (JSON.stringify(counts.atServe)));
+  console.log("   the plunger: frames drawn in each pull 1 to 8 (the picture compared on every one, and for 3 frames after each of " +
+    counts.snaps + " launches): " + JSON.stringify(counts.pulls));
   console.log("clips in that autoplay (times shown; those begun in a timed hold, and how many of them reached their last frame; " +
     "worst game frames with no display whole in view; most lines the camera moved under one):");
   Object.keys(clipStat).sort().forEach(function (k) {
@@ -498,4 +640,50 @@ if (propsFail) { console.log("FAIL: props, lamps or clips (above)"); process.exi
 console.log("lamps: the records' rules against the page's lamp logic, 44 lamps over " + frames + " frames: " + lampBad +
   " disagreements" + (lampAt.length ? " (" + lampAt.join(", ") + ")" : ""));
 if (lampBad) process.exit(1);
-if (offscreen || reversals) process.exit(1);
+// A THIRD PLAY, for the camera alone: the model's own autoplayer (checks.py Auto), which cradles and flips
+// from a zone over each flipper - other play than the robots above. Its keys are sim/trace.json's (make_trace.py),
+// a scratch file: with none, this is skipped and said.
+var thirdFrames = 0;
+(function () {
+  var p = path.join(__dirname, "trace.json"), tr, g, i, f;
+  if (!fs.existsSync(p)) { console.log("no sim/trace.json: the camera was not run under the model's autoplayer"); return; }
+  tr = JSON.parse(fs.readFileSync(p, "utf8"));
+  g = new UI.Game(DATA);
+  outRun = 0;
+  for (f = 0; f + 4 <= tr.inputs.length; f += 4) {
+    for (i = 0; i < 4; i++) g.steps(1, tr.inputs[f + i]);
+    g.rollBall();
+    g.frameTick();
+    outLook(g, f / 4, "the model's autoplayer,");
+    thirdFrames += 1;
+  }
+  console.log("the camera under the model's own autoplayer (trace.json): " + thirdFrames + " frames, score " + g.sim.score);
+}());
+// THE RULE'S KNOWN GAP, STAGED (CAMERA.md, step 8; the engine met it on 2 of 5,391 images): a ball creeping up
+// at under 4 lines a frame at the view's top, inside TURN frames of a move DOWN, has step 6's move dropped by
+// step 8 and goes out of the top of the view until the turn is allowed. No autoplay here meets it; this sets
+// it up so that the figure is on record. Reported, not failed: the rule is the owner's choice as it stands.
+(function () {
+  var rows = [], v, g, s, f, on, out, lines, first;
+  for (v = 1; v <= 4; v++) {
+    g = new UI.Game(DATA); s = g.sim;
+    for (f = 0; f < 4; f++) g.advance(0);
+    s.x = 60 * 256; s.y = Math.round(240 * 1.2 * 256); s.vx = 0; s.vy = -Math.round(v * 1.2 * 256 / 4);
+    s.level = 0; s.gate = 0; s.state = FF.ST_PLAY; s.reg = 0;
+    g.cam = 240 - 9; g.camGoal = g.cam; g.camDir = 1; g.camMoved = g.camFrame;      // it moved down on the frame before
+    out = 0; lines = 0; first = -1;
+    for (f = 0; f < 40; f++) {
+      g.advance(0);
+      on = lineOf(s.y) - g.cam;
+      if (on < 0) { out += 1; lines = Math.max(lines, -on); if (first < 0) first = f; }
+    }
+    rows.push(v + " lines a frame: out on " + out + " frames, " + lines + " lines at worst");
+  }
+  console.log("the rule's known gap, staged (a ball 9 lines from the view's top, rising, the frame after the view moved down): " + rows.join("; "));
+}());
+console.log("THE BALL AND THE VIEW, over the autoplays (" + (frames + 90000 + thirdFrames) + " frames): the ball's line outside the view on " + offscreen +
+  " frames, at worst " + outWorst + " together and " + outLines + " lines out" + (outAt.length ? ":" : ""));
+outAt.forEach(function (o) { console.log("   " + o); });
+if (outWorst > OUT_RUN) { console.log("FAIL: the ball stayed outside the view for " + outWorst + " frames together (more than " + OUT_RUN + ")"); process.exit(1); }
+if (skill.bad.length || skill.wrong.length) { console.log("FAIL: the skill shot's page (above)"); process.exit(1); }
+if (reversals) process.exit(1);

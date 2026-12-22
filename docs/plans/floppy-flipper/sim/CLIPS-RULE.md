@@ -78,7 +78,12 @@ for (or none):
 4. Else, if a clip shows and the state is NOT a timed hold, it ends when
    `(t - clipT0) * 12 >= frames * RATE`: its last frame has had its twelfth
    of a second, and the display goes back to its words. In the plunger lane
-   that is what uncovers "HOLD SPACE".
+   that is what uncovers the skill shot's page (`DISPLAY-SKILL.md`).
+   **4b (new, 2026-12-22). A plunger being drawn ends the clip:** if a clip
+   shows, the state is `ST_PLAY` and `charge > 0`, it stops this step. The
+   launch's clip is two seconds at every serve and a pull is over in one, and
+   the display owes the player the skill shot's page while the plunger is
+   drawn.
 5. In a timed hold a clip that has ended **keeps its last frame** until the
    ball is let go. So `lock` (2.17 s) and `singular` and `jackpot` (2.5 s)
    stand on their last frame for the rest of the hole's 3.0 s; `blackhol`
@@ -101,6 +106,9 @@ steps a second the holds and the clip are the same seconds).
 - While a clip shows, the message on the display is not spent: its three
   seconds do not run (`messageEnd` moves on a step a step). "TIME DILATION /
   ALL SHOTS X2" is read after the black hole's clip, not under it.
+- **With no clip and the ball at rest on the plunger the display shows the
+  skill shot's page**, and a message neither shows nor waits while it does
+  (`DISPLAY-SKILL.md`: the page's dots, its blink and its start and end).
 
 ## The camera
 
@@ -194,6 +202,10 @@ view - all of them frames the camera was on its way:
 | 90,000 frames of autoplay: `blackhol` 102 times | 5 | 1.7 |
 | `wormhole` 15 times | 7 | 2.4 |
 | `launch` 127 times, `tilt` twice | 0 | 0 |
+
+(Measured before the plunger's notches, 4b and the upper display's move 8
+pixels to the left; the display's lines did not move, so the staged rows
+stand as they are, and `web_check.js` prints today's.)
 
 Every clip begun in a timed hold reached its last frame (the two the
 autoplay's own restarts cut apart). On every frame the camera was still

@@ -157,25 +157,17 @@ def blob(a):
 
 # ------------------------------------------------------------------- art --
 def ramp_over(L):
-    """Pixels of the ramp's rails, funnel guides and wire: drawn OVER a ball
-    that is under the ramp. The same shapes ehart paints."""
+    """Pixels of the ramp's rails (which are its funnel guides at the mouth) and
+    its wire: drawn OVER a ball that is under the ramp. The same shapes ehart
+    paints (ehart.ramp_rails)."""
     X, Y = ehart.XW, ehart.YW
-    solid, wire = ehart.ramp_line(L)
-    rw = float(L["ramp_w"])
+    _, wire = ehart.ramp_line(L)
 
     def cut(p, q):
         ln = math.hypot(q[0] - p[0], q[1] - p[1])
         return ((X - p[0]) * (q[0] - p[0]) + (Y - p[1]) * (q[1] - p[1])) / ln
 
-    d_s = ehart.sd_pline(X, Y, solid)
-    h0 = cut(solid[0], solid[1])
-    inb = np.minimum(h0, cut(solid[-1], solid[-2]))
-    e0, md, mp, (m_l, m_r, m_len) = ehart.ramp_mouth(L)
-    t_m = (X - e0[0]) * mp[0] + (Y - e0[1]) * mp[1]
-    k = np.clip((m_len - h0) / m_len, 0, 1)
-    half = np.where(t_m >= 0, rw + (m_r + 8.8 - rw) * k, rw + (m_l + 8.8 - rw) * k)
-    zone = (h0 > -5.0) & (h0 < m_len) & (np.abs(t_m) < half + 6)
-    rail = np.where(zone, np.abs(np.abs(t_m) - half) < 1.3, (np.abs(d_s - rw) < 1.3) & (inb > 0))
+    rail = ehart.ramp_rails(L, X, Y)[5] < 0.3
     d_w = ehart.sd_pline(X, Y, wire)
     inw = np.minimum(cut(wire[0], wire[1]), cut(wire[-1], wire[-2]) + 2)
     wires = (np.abs(d_w - 3.8) < 0.9) & (inw > 0)
@@ -269,7 +261,7 @@ def page_props():
         assert px.shape == (r["h"], r["w"] * len(r["poses"])), (r["id"], px.shape)
         out.append(dict(id=r["id"], kind=r["kind"], x=r["x"], y=r["y"], w=r["w"], h=r["h"], poses=r["poses"],
                         events=r.get("events", []), state=r.get("state", ""), light=r.get("light"),
-                        px=blob(px.tobytes())))
+                        ball_dy=r.get("ball_dy"), px=blob(px.tobytes())))
     return out
 
 
@@ -415,7 +407,7 @@ PAGE = r"""<!DOCTYPE html>
     <table>
       <tr><td><kbd>Z</kbd> <kbd>Left Shift</kbd></td><td>left flipper</td></tr>
       <tr><td><kbd>/</kbd> <kbd>M</kbd> <kbd>Right Shift</kbd></td><td>right flipper and the upper flipper</td></tr>
-      <tr><td><kbd>Space</kbd> <kbd>Down</kbd></td><td>plunger: hold to charge, let go</td></tr>
+      <tr><td><kbd>Space</kbd> <kbd>Down</kbd></td><td>plunger: hold and let go. Four notches: the right, the middle and the left top lane, then the left orbit - the display by the flippers shows where a pull is aimed</td></tr>
       <tr><td><kbd>Left</kbd> <kbd>Right</kbd> <kbd>Up</kbd><br><kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd></td><td>nudge left, right, up (too many tilts)</td></tr>
       <tr><td><kbd>P</kbd></td><td>pause</td></tr>
       <tr><td><kbd>R</kbd></td><td>restart</td></tr>

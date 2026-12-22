@@ -611,8 +611,12 @@
         if (keys & K_PLUNGE) {
           if (this.charge < K.PL_MAX) this.charge += 1;
         } else if (this.charge) {
-          this.vy = -(K.PL_V0 + this.charge * K.PL_K);
+          // the notch the pull reached picks the speed, and the launch starts where a serve puts the ball
+          var n = Math.floor((this.charge - 1) / K.PL_STEP);
+          this.x = PL.x;
+          this.y = PL.rest_y - 512;
           this.vx = 0;
+          this.vy = -(n === 0 ? K.PL_V0 : n === 1 ? K.PL_V1 : n === 2 ? K.PL_V2 : K.PL_V3);
           this.charge = 0;
           this.emit(EV.PLUNGE, 0);
         }
