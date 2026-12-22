@@ -1,0 +1,618 @@
+#!/usr/bin/env python3
+"""Proof by simulation: nobody can play the model on the host, so it is run.
+
+    python3 docs/plans/floppy-flipper/sim/checks.py            # everything, a minute or two
+    python3 docs/plans/floppy-flipper/sim/checks.py --quick    # fewer balls
+
+Writes sim/checks.txt (the figures) and sim/check-*.png (trajectories drawn
+over the art at the tube's true shape), and exits 1 if a hard check fails:
+
+  (a) scripted launches and drops, plotted
+  (b) an autoplayer (it flips when the ball comes into a zone over a flipper,
+      with the zone's depth varied so that shots spread) for many balls:
+      how often each shot in the brief's table is reached, how long a ball
+      lasts, and three counts that must be ZERO:
+        STUCK   a ball in play that has not moved 4 units in 5 seconds
+        TUNNEL  a step that ended with the ball's centre inside a solid cell
+                (a wall is 16 units thick once grown by the ball and a step
+                is under 8, so a ball cannot pass one without ending a step
+                inside it; chords cut through rounded corners are counted
+                apart, with the longest)
+        ESCAPE  a ball outside the cells a flood fill can reach from the
+                plunger lane
+  (c) a ball cradled on a raised flipper rests there; and timed flips from a
+      cradle reach the ramp and both orbits, and timed flips of the upper
+      flipper reach the HORIZON targets
+  (d) the same autoplayer on a 4 x 4 map, for the cell-size verdict
+  (e) a sanity run at 120 and at 100 steps a second (CGA, Hercules)
+
+The JavaScript port has its own check: make_trace.py, then node trace_check.js.
+"""
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import ffsim  # noqa: E402
+import fftable  # noqa: E402
+from ffsim import (K_LEFT, K_NL, K_NR, K_NU, K_PLUNGE, K_RIGHT, ST_DRAINED, ST_OVER, ST_PLAY, Sim)  # noqa: E402
+
+ASPECT = 1.2
+SX, SY = 2.0, 2.4
+OUT = []
+
+
+def say(s=""):
+    print(s)
+    OUT.append(s)
+
+
+# ----------------------------------------------------------------- drawing --
+_PLATE = None
+
+
+def plate_rgb():
+    global _PLATE
+    if _PLATE is None:
+        z = np.load(os.path.join(HERE, "eh.plate.npz"), allow_pickle=True)
+        rgb = z["pal"][z["plate"]].astype(np.float32) * 0.5
+        rows = np.minimum((np.arange(int(600 * SY)) / SY).astype(int), 599)
+        _PLATE = np.repeat(rgb[rows], int(SX), 1).astype(np.uint8)
+    return _PLATE
+
+
+def plot(paths, name, marks=(), title=None):
+    """paths: [(colour, [(x8, y8, level), ...]), ...] in the sim's 8.8 units."""
+    img = Image.fromarray(plate_rgb().copy())
+    d = ImageDraw.Draw(img)
+    for col, pts in paths:
+        seg = []
+        last = None
+        for x, y, lv in pts:
+            p = (x / 256.0 * SX, y / 256.0 / ASPECT * SY)
+            if last is not None and (abs(p[0] - last[0]) > 40 or abs(p[1] - last[1]) > 40):
+                if len(seg) > 1:
+                    d.line(seg, fill=col, width=1)
+                seg = []
+            seg.append(p)
+            last = p
+        if len(seg) > 1:
+            d.line(seg, fill=col, width=1)
+        for i in range(0, len(pts), 35):                 # a dot every quarter second
+            x, y, lv = pts[i]
+            p = (x / 256.0 * SX, y / 256.0 / ASPECT * SY)
+            c = (255, 255, 255) if lv == 0 else (200, 120, 255)
+            d.ellipse([p[0] - 1.5, p[1] - 1.5, p[0] + 1.5, p[1] + 1.5], fill=c)
+    for (x, y, text) in marks:
+        d.text((x * SX, y * SY), text, fill=(255, 255, 0))
+    if title:
+        d.text((6, 4), title, fill=(255, 255, 255))
+    path = os.path.join(HERE, name)
+    img.save(path, optimize=True)
+    return path
+
+
+# -------------------------------------------------------------- utilities --
+def new_sim(cell=(2, 2), K=None, table=None):
+    t = table or (fftable.load() if cell == (2, 2) else fftable.in_memory(cell))
+    return Sim(t, K or ffsim.build_constants(140))
+
+
+def place(S, x, line, vx=0.0, vy=0.0, level=0):
+    """Put a ball in play at a world position (pixels, lines)."""
+    S.step(0)                                            # the serve
+    S.x, S.y = int(x * 256), int(line * ASPECT * 256)
+    S.vx, S.vy = int(vx * 256), int(vy * 256)
+    S.level = level
+    S.state = ST_PLAY
+    S.gate = 0
+    S.reg = S.region(S.x, S.y)
+    S.save_t = 0
+    assert S.cell(level, S.x, S.y) == 0, ("placed in a wall", x, line)
+
+
+def reach_mask(S):
+    """Cells a ball's centre can be in: a flood fill of level 0 from the
+    plunger lane with every patch out of the way."""
+    cols, rows = S.COLS, S.ROWS
+    free = np.frombuffer(S.MAP0, np.uint8).reshape(rows, cols) == 0
+    seen = np.zeros_like(free)
+    P = S.T["plunger"]
+    cx, cy = P["x"] >> S.CSH, S.line(P["rest_y"] - 1024) >> {7: 1, 8: 2}[S.RSH]
+    stack = [(cy, cx)]
+    seen[cy, cx] = True
+    while stack:
+        r, c = stack.pop()
+        for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            rr, cc = r + dr, c + dc
+            if 0 <= rr < rows and 0 <= cc < cols and free[rr, cc] and not seen[rr, cc]:
+                seen[rr, cc] = True
+                stack.append((rr, cc))
+    return seen
+
+
+class Watch:
+    """The three hard counts, kept step by step."""
+
+    def __init__(self, S):
+        self.S = S
+        self.reach = reach_mask(S)
+        self.stuck = self.tunnel = self.escape = 0
+        self.clips = 0
+        self.clip_max = 0.0
+        self.where = []
+        self.anchor = None
+        self.anchor_t = 0
+        self.prev = None
+        self.hits = 0
+
+    def step(self, keys):
+        S = self.S
+        before = (S.x, S.y, S.level, S.state, S.vx, S.vy)
+        S.step(keys)
+        if S.state != ST_PLAY or before[3] != ST_PLAY:
+            self.anchor = None
+            return
+        # ESCAPE / ending inside a solid cell
+        cx = S.x >> S.CSH
+        row = (((S.y >> 2) * 54613) >> 16) >> S.RSH
+        if not (0 <= cx < S.COLS and 0 <= row < S.ROWS):
+            self.escape += 1
+            self.where.append(("escape", S.t, S.x / 256, S.y / 256 / ASPECT))
+        elif S.cell(S.level, S.x, S.y):
+            self.tunnel += 1
+            self.where.append(("inside", S.t, S.x / 256, S.y / 256 / ASPECT))
+        elif S.level == 0 and not self.reach[row, cx]:
+            self.escape += 1
+            self.where.append(("escape", S.t, S.x / 256, S.y / 256 / ASPECT))
+        # CLIP: solid along the way with no collision seen. A wall is 16 units thick once
+        # grown and a step is under 8, so this can only be the chord of a rounded corner;
+        # the longest chord is kept, as a measure of how much corner a ball can cut
+        if before[2] == S.level:
+            dx, dy = S.x - before[0], S.y - before[1]
+            n = max(abs(dx), abs(dy)) // 64 + 1          # samples a quarter unit apart
+            if n < 200:                                  # not a teleport
+                run = best = 0
+                for i in range(1, n):
+                    if S.cell(S.level, before[0] + dx * i // n, before[1] + dy * i // n):
+                        run += 1
+                        best = max(best, run)
+                    else:
+                        run = 0
+                if best:
+                    self.clips += 1
+                    self.clip_max = max(self.clip_max, best / 4.0)
+        # STUCK
+        held = (keys & (K_LEFT | K_RIGHT)) != 0
+        at_plunger = S.reg == S.R["PLUNGER"]
+        if self.anchor is None or held or at_plunger or \
+                abs(S.x - self.anchor[0]) + abs(S.y - self.anchor[1]) > 4 * 256:
+            self.anchor = (S.x, S.y)
+            self.anchor_t = S.t
+        elif S.t - self.anchor_t > 5 * S.K["RATE"]:
+            self.stuck += 1
+            self.where.append(("stuck", S.t, S.x / 256, S.y / 256 / ASPECT))
+            self.anchor = None
+            # a ball search, so the run goes on: knock it loose
+            S.vx += 300 if (self.stuck & 1) else -300
+            S.vy -= 500
+
+
+# ------------------------------------------------------------- autoplayer --
+class Auto:
+    """Flip when the ball comes into a zone over a flipper. The zone's depth
+    and the plunge change from a small generator, so shots spread."""
+
+    def __init__(self, S, seed=1):
+        self.S = S
+        self.r = seed * 2654435761 & 0xFFFFFFFF
+        self.hold = [0, 0, 0]
+        self.rest = [0, 0, 0]
+        self.thr = [self.rnd(6, 20) * 256 for _ in range(3)]
+        self.plunge = self.rnd(30, 140)
+        self.ptime = 0
+
+    def rnd(self, a, b):
+        self.r = (self.r * 1103515245 + 12345) & 0x7FFFFFFF
+        return a + (self.r >> 8) % (b - a + 1)
+
+    def keys(self):
+        S = self.S
+        k = 0
+        if S.state != ST_PLAY:
+            self.ptime = 0
+            return 0
+        if S.reg == S.R["PLUNGER"] and S.gate:
+            self.ptime += 1
+            if self.ptime < 30 + self.plunge:
+                if self.ptime > 30:
+                    k |= K_PLUNGE
+            elif self.ptime > 30 + self.plunge + 200:
+                self.ptime = 0
+                self.plunge = self.rnd(30, 140)
+        else:
+            if self.ptime:
+                self.plunge = self.rnd(30, 140)
+            self.ptime = 0
+        for i in range(3):
+            F = S.FL[i]
+            if self.hold[i]:
+                self.hold[i] -= 1
+                k |= F["key"]
+                if self.hold[i] == 0:
+                    self.rest[i] = 12
+                    self.thr[i] = self.rnd(4, 22) * 256
+                continue
+            if self.rest[i]:
+                self.rest[i] -= 1
+                continue
+            rx, ry = S.x - F["px"], S.y - F["py"]
+            if abs(rx) > 70 * 256 or abs(ry) > 70 * 256 or S.level:
+                continue
+            a = F["rest"] & 1023
+            c, s = ffsim.COS[a], ffsim.SIN[a]
+            u = (rx * c + ry * s) >> 14
+            top = ((ry * c - rx * s) >> 14) * F["dir"]
+            if 4 * 256 < u < F["len"] + 5 * 256 and 0 < top < F["rb"] + self.thr[i]:
+                k |= F["key"]
+                self.hold[i] = 28
+        return k
+
+
+SHOTS = ["left orbit (lane entered)", "right orbit (lane entered)", "left orbit complete", "right orbit complete",
+         "ramp entered", "ramp complete", "ramp rolled back", "hole", "wormhole A", "wormhole B",
+         "top lane 1", "top lane 2", "top lane 3", "bumper 1", "bumper 2", "bumper 3",
+         "HORIZON H", "HORIZON O", "HORIZON R", "HORIZON I", "HORIZON Z", "HORIZON O2", "HORIZON N",
+         "HORIZON complete", "stand-up 1", "stand-up 2", "stand-up 3", "stand-up 4", "sling L", "sling R",
+         "spinner L spins", "spinner R spins", "moon", "upper flipper feed", "inlane L", "inlane R",
+         "outlane L", "outlane R", "kickback", "lock", "mode start", "singularity", "drain", "ball saved"]
+
+
+def tally(counts, ev):
+    E = ffsim
+    for e in ev:
+        code, arg = e >> 8, e & 255
+        k = None
+        if code == E.EV_ORBIT:
+            k = SHOTS[arg]
+        elif code == E.EV_ORBIT_DONE:
+            k = SHOTS[2 + arg]
+        elif code == E.EV_RAMP_IN:
+            k = "ramp entered"
+        elif code == E.EV_RAMP_DONE:
+            k = "ramp complete"
+        elif code == E.EV_RAMP_BACK:
+            k = "ramp rolled back"
+        elif code == E.EV_HOLE:
+            k = "hole"
+        elif code == E.EV_WORM:
+            k = "wormhole " + "AB"[arg]
+        elif code == E.EV_TOPLANE:
+            k = "top lane %d" % (arg + 1)
+        elif code == E.EV_BUMPER:
+            k = "bumper %d" % (arg + 1)
+        elif code == E.EV_DROP:
+            k = SHOTS[16 + arg]
+        elif code == E.EV_HORIZON:
+            k = "HORIZON complete"
+        elif code == E.EV_STANDUP:
+            k = "stand-up %d" % (arg + 1)
+        elif code == E.EV_SLING:
+            k = "sling " + "LR"[arg]
+        elif code == E.EV_SPIN:
+            k = "spinner %s spins" % "LR"[arg]
+        elif code == E.EV_MOON:
+            k = "moon"
+        elif code == E.EV_FEED:
+            k = "upper flipper feed"
+        elif code == E.EV_INLANE:
+            k = "inlane " + "LR"[arg]
+        elif code == E.EV_OUTLANE:
+            k = "outlane " + "LR"[arg]
+        elif code == E.EV_KICKBACK:
+            k = "kickback"
+        elif code == E.EV_LOCK:
+            k = "lock"
+        elif code == E.EV_MODE:
+            k = "mode start"
+        elif code == E.EV_SINGULARITY:
+            k = "singularity"
+        elif code == E.EV_DRAIN:
+            k = "drain"
+        elif code == E.EV_SAVED:
+            k = "ball saved"
+        if k:
+            counts[k] = counts.get(k, 0) + 1
+
+
+def autoplay(games, cell=(2, 2), K=None, max_steps=140 * 600, table=None, trace_game=None):
+    """Play whole games. Returns the figures."""
+    counts = {}
+    ball_times = []
+    hard = dict(stuck=0, tunnel=0, escape=0, reverts=0, clips=0, clip_max=0.0, steps=0)
+    where = []
+    scores = []
+    path = []
+    vmax = 0
+    for g in range(games):
+        S = new_sim(cell, K, table)
+        W = Watch(S)
+        A = Auto(S, seed=g + 1)
+        t_ball = None
+        for _ in range(max_steps):
+            k = A.keys()
+            W.step(k)
+            tally(counts, S.ev)
+            for e in S.ev:
+                code = e >> 8
+                if code == ffsim.EV_LAUNCH:
+                    t_ball = S.t
+                elif code == ffsim.EV_DRAIN and t_ball is not None:
+                    ball_times.append((S.t - t_ball) / S.K["RATE"])
+                    t_ball = None
+            if S.state == ST_PLAY:
+                sp = max(abs(S.vx), abs(S.vy))
+                vmax = max(vmax, sp)
+                if g == trace_game:
+                    path.append((S.x, S.y, S.level))
+            if S.state == ST_OVER:
+                break
+        scores.append(S.score)
+        hard["stuck"] += W.stuck
+        hard["tunnel"] += W.tunnel
+        hard["escape"] += W.escape
+        hard["reverts"] += S.reverts
+        hard["clips"] += W.clips
+        hard["clip_max"] = max(hard["clip_max"], W.clip_max)
+        hard["steps"] += S.t
+        where += [(g,) + w for w in W.where]
+    return dict(counts=counts, ball_times=ball_times, hard=hard, where=where, scores=scores, path=path, vmax=vmax)
+
+
+def report_autoplay(R, label):
+    bt = sorted(R["ball_times"])
+    say("%s: %d games, %d balls drained" % (label, len(R["scores"]), len(bt)))
+    if bt:
+        say("  ball time, seconds: median %.1f, mean %.1f, shortest %.1f, longest %.1f; under 5 s: %d%%" % (
+            bt[len(bt) // 2], sum(bt) / len(bt), bt[0], bt[-1], 100 * sum(1 for b in bt if b < 5) // len(bt)))
+    say("  score: median %d, best %d" % (sorted(R["scores"])[len(R["scores"]) // 2], max(R["scores"])))
+    say("  fastest axis speed seen: %.2f units a step" % (R["vmax"] / 256.0))
+    say("  STUCK %d   TUNNEL %d   ESCAPE %d   in %d steps (%.0f minutes of play)" % (
+        R["hard"]["stuck"], R["hard"]["tunnel"], R["hard"]["escape"], R["hard"]["steps"],
+        R["hard"]["steps"] / 140.0 / 60))
+    say("  steps that fell back to where they began (pinched): %d; steps whose straight path cut a rounded "
+        "corner: %d, the longest chord %.2f units" % (R["hard"]["reverts"], R["hard"]["clips"], R["hard"]["clip_max"]))
+    for w in R["where"][:12]:
+        say("    game %d: %s at step %d, x %.1f line %.1f" % w)
+    say("  reached:")
+    for k in SHOTS:
+        say("    %-28s %6d" % (k, R["counts"].get(k, 0)))
+
+
+# ------------------------------------------------------------ (a) scripted --
+def scripted():
+    paths = []
+    cols = [(255, 80, 80), (255, 200, 60), (120, 255, 120), (90, 200, 255), (255, 120, 255)]
+    marks = []
+    for i, hold in enumerate((20, 50, 80, 110, 140)):
+        S = new_sim()
+        keys = [0] * 30 + [K_PLUNGE] * hold + [0] * (140 * 8)
+        pts = []
+        for k in keys:
+            S.step(k)
+            if S.state == ST_PLAY:
+                pts.append((S.x, S.y, S.level))
+            elif pts and S.state == ST_DRAINED:
+                break
+        paths.append((cols[i], pts))
+        marks.append((200, 8 + 10 * i, "plunger held %d steps" % hold))
+    say("(a) wrote " + os.path.basename(plot(paths, "check-a-plunges.png", marks, "five plunges, no flipping")))
+    paths = []
+    for i, x in enumerate((60, 100, 150, 200, 240)):
+        S = new_sim()
+        place(S, x, 230, 0.0, 0.0)
+        pts = []
+        for _ in range(140 * 8):
+            S.step(0)
+            if S.state != ST_PLAY:
+                break
+            pts.append((S.x, S.y, S.level))
+        paths.append((cols[i], pts))
+    say("(a) wrote " + os.path.basename(plot(paths, "check-a-drops.png", (), "five balls dropped at line 230, no flipping")))
+
+
+# --------------------------------------------------------------- (c) aim --
+def cradle(i):
+    """Hold flipper i up with a ball over it; returns (rests, sim)."""
+    S = new_sim()
+    F = S.FL[i]
+    key = F["key"]
+    for _ in range(40):
+        S.step(key)
+    a = (F["rest"] + F["dir"] * F["swing"]) & 1023
+    c, s = ffsim.COS[a], ffsim.SIN[a]
+    # 16 units along the raised flipper, 16 above it
+    u, top = 20.0, 16.0
+    nx, ny = (-s * F["dir"]) / 16384.0, (c * F["dir"]) / 16384.0
+    x = F["px"] / 256.0 + u * c / 16384.0 + top * nx
+    y = F["py"] / 256.0 + u * s / 16384.0 + top * ny
+    S.x, S.y, S.vx, S.vy = int(x * 256), int(y * 256), 0, 0
+    S.state, S.gate, S.level, S.save_t = ST_PLAY, 0, 0, 0
+    S.reg = S.region(S.x, S.y)
+    last = None
+    for t in range(140 * 4):
+        S.step(key)
+        if t == 140 * 3:
+            last = (S.x, S.y)
+    still = abs(S.x - last[0]) + abs(S.y - last[1]) < 256 and abs(S.vx) + abs(S.vy) < 40
+    rx, ry = S.x - F["px"], S.y - F["py"]
+    u = (rx * c + ry * s) >> 14
+    top = ((ry * c - rx * s) >> 14) * F["dir"]
+    on = S.state == ST_PLAY and -4 * 256 < u < F["len"] and 0 < top < F["rb"] + 3 * 256
+    return still and on, S, (u / 256.0, top / 256.0)
+
+
+FIRST = {ffsim.EV_ORBIT: "orbit lane", ffsim.EV_RAMP_IN: "ramp", ffsim.EV_HOLE: "hole", ffsim.EV_WORM: "wormhole",
+         ffsim.EV_DROP: "HORIZON", ffsim.EV_TOPLANE: "top lane", ffsim.EV_BUMPER: "bumper",
+         ffsim.EV_STANDUP: "stand-up", ffsim.EV_FEED: "feed lane", ffsim.EV_SLING: "sling", ffsim.EV_MOON: "moon"}
+
+
+def first_name(e):
+    code, arg = e >> 8, e & 255
+    n = FIRST[code]
+    if code == ffsim.EV_ORBIT:
+        n = ("left ", "right ")[arg] + n
+    elif code == ffsim.EV_WORM:
+        n += " " + "AB"[arg]
+    elif code == ffsim.EV_DROP:
+        n += " %d (%s)" % (arg + 1, "HORIZON"[arg])
+    elif code in (ffsim.EV_BUMPER, ffsim.EV_STANDUP, ffsim.EV_TOPLANE):
+        n += " %d" % (arg + 1)
+    return n
+
+
+def shoot(S0, key, d, flipper, hold=40, seconds=4):
+    """From state S0: press `key` at step d for `hold` steps. Returns what the
+    ball reached FIRST after the flip, whether a ramp or an orbit it began was
+    completed, its speed and heading 14 steps after the flip, and its path."""
+    import copy
+    import math
+    S = copy.deepcopy(S0)
+    first, done, pts = None, [], []
+    sp = ang = 0.0
+    for t in range(140 * seconds):
+        S.step(key if (d <= t < d + hold) else 0)
+        if S.state == ST_PLAY:
+            pts.append((S.x, S.y, S.level))
+        if t == d + 14:
+            sp = math.hypot(S.vx, S.vy) / 256.0
+            ang = math.degrees(math.atan2(S.vx, -S.vy))
+        for e in S.ev:
+            code = e >> 8
+            if t >= d and first is None and code in FIRST:
+                first = first_name(e)
+            if code == ffsim.EV_RAMP_DONE and "ramp" not in done:
+                done.append("ramp")
+            if code == ffsim.EV_ORBIT_DONE:
+                done.append(("left orbit", "right orbit")[e & 255])
+        if S.state != ST_PLAY and t > d + 60:
+            break
+    return first, done, sp, ang, pts
+
+
+def aim_table(i, name, S0, delays, plot_name, title):
+    """Every flip delay in `delays`: the table of what is reached first."""
+    key = S0.FL[i]["key"]
+    rows = {}
+    paths = []
+    fan = []
+    for d in delays:
+        first, done, sp, ang, pts = shoot(S0, key, d, i)
+        tag = first or "nothing"
+        rows.setdefault(tag, []).append(d)
+        for k in done:
+            rows.setdefault(k.upper() + " COMPLETED", []).append(d)
+        if sp > 3.0:
+            fan.append((ang, sp))
+        paths.append(((255, 60 + (d * 6) % 190, 255 - (d * 9) % 200), pts[:140 * 2]))
+    plot(paths, plot_name, (), title)
+    say("(c) %s:" % title)
+    if fan:
+        say("      throws of over 3 units a step: from %+.0f to %+.0f degrees from straight up (+ is to the "
+            "right), fastest %.2f units a step" % (min(a for a, _ in fan), max(a for a, _ in fan),
+                                                   max(s for _, s in fan)))
+    for k in sorted(rows):
+        if k not in ("nothing", "sling 1", "sling 2", "sling"):
+            say("      %-24s first at N = %s" % (k, compact(rows[k])))
+    return rows
+
+
+def main():
+    quick = "--quick" in sys.argv
+    fail = []
+    say("Floppy Flipper, Event Horizon: checks on the host model (ffsim.py), 140 steps a second")
+    K = ffsim.build_constants(140)
+    say("constants: " + ", ".join("%s=%s" % (k, K[k]) for k in sorted(K)))
+    say()
+    scripted()
+    say()
+    # (c)
+    for i, name in ((0, "left"), (1, "right"), (2, "upper")):
+        ok, S, (u, top) = cradle(i)
+        say("(c) cradle, %s flipper held up: the ball %s (%.1f units along it, %.1f off its centre line)" % (
+            name, "RESTS on it" if ok else "does NOT rest on it", u, top))
+        if not ok and i < 2:
+            fail.append("cradle " + name)
+    ok, S0, _ = cradle(0)
+    r0 = aim_table(0, "left", S0, range(20, 126), "check-c-aim-left.png",
+                   "left flipper: a cradled ball is released, and flipped again N steps later (N = 20..125)")
+    ok, S0, _ = cradle(1)
+    r1 = aim_table(1, "right", S0, range(20, 126), "check-c-aim-right.png",
+                   "right flipper: a cradled ball is released, and flipped again N steps later (N = 20..125)")
+    ok, S0, _ = cradle(2)
+    r2 = aim_table(2, "upper", S0, range(30, 100), "check-c-aim-upper.png",
+                   "upper flipper: a cradled ball is released, and flipped again N steps later (N = 30..99)")
+    S0 = new_sim()
+    place(S0, 257, 262, 0.0, 0.5)
+    r3 = aim_table(2, "upper", S0, range(60, 110), "check-c-aim-upper-feed.png",
+                   "upper flipper: a ball rolls down the feed lane, flipped once N steps after it enters (N = 60..109)")
+    if "RAMP COMPLETED" not in r0:
+        fail.append("the left flipper cannot make the ramp from a cradle")
+    if "right orbit lane" not in r0:
+        fail.append("the left flipper cannot reach the right orbit from a cradle")
+    if "left orbit lane" not in r1:
+        fail.append("the right flipper cannot reach the left orbit from a cradle")
+    if not any(k.startswith("HORIZON") for k in r2):
+        fail.append("the upper flipper reaches no HORIZON target from a cradle")
+    hz = sorted(k for k in r2 if k.startswith("HORIZON"))
+    say("(c) HORIZON targets the upper flipper reaches first from a cradle: %d of 7 (%s)" % (
+        len(hz), ", ".join(k[-2] for k in hz)))
+    say()
+    # (b)
+    n = 6 if quick else 40
+    R = autoplay(n, trace_game=0)
+    report_autoplay(R, "(b) autoplayer, 2 x 2 map")
+    plot([((120, 255, 160), R["path"][:140 * 60])], "check-b-autoplay.png", (), "the autoplayer's first minute")
+    if R["hard"]["stuck"] or R["hard"]["tunnel"] or R["hard"]["escape"]:
+        fail.append("stuck/tunnel/escape on the 2 x 2 map")
+    say()
+    R4 = autoplay(max(3, n // 2), cell=(4, 4))
+    report_autoplay(R4, "(d) autoplayer, 4 x 4 map")
+    v4 = R4["hard"]
+    say("  VERDICT on 4 x 4: %s" % ("usable" if not (v4["stuck"] or v4["tunnel"] or v4["escape"]) else
+        "NOT good enough for this table. Its lanes are 18 to 22 pixels wide for a 16-pixel ball, so the "
+        "centre's channel is 2 to 6 pixels: under one 4-pixel cell, and lanes pinch shut or trap the ball"))
+    say()
+    for rate in (120, 100):
+        Rr = autoplay(2 if quick else 6, K=ffsim.build_constants(rate), max_steps=rate * 400)
+        say("(e) the same constants scaled to %d steps a second (NOT tuned, a sanity run): %d balls, median "
+            "ball %.0f s, STUCK %d TUNNEL %d ESCAPE %d" % (
+                rate, len(Rr["ball_times"]),
+                sorted(Rr["ball_times"])[len(Rr["ball_times"]) // 2] if Rr["ball_times"] else 0,
+                Rr["hard"]["stuck"], Rr["hard"]["tunnel"], Rr["hard"]["escape"]))
+    say()
+    say("FAILED: " + "; ".join(fail) if fail else "ALL HARD CHECKS PASS")
+    with open(os.path.join(HERE, "checks.txt"), "w") as f:
+        f.write("\n".join(OUT) + "\n")
+    return 1 if fail else 0
+
+
+def compact(ds):
+    """A sorted list of integers as ranges."""
+    out = []
+    a = b = ds[0]
+    for d in ds[1:]:
+        if d == b + 1:
+            b = d
+        else:
+            out.append((a, b))
+            a = b = d
+    out.append((a, b))
+    return ", ".join("%d" % a if a == b else "%d-%d" % (a, b) for a, b in out)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

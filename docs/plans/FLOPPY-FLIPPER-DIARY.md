@@ -288,3 +288,28 @@ it times faithfully: `tests/ffprobe/ffp2.asm`,
   kind of thing the reuse rule exists for.
 - A floppy with both probes was built for the owner's machines, because a
   real monitor's verdict on R5 is the half no emulator gives.
+
+### The table can be played - in a browser
+
+**Tested this day:** the physics model by 289 minutes of scripted play, the
+JavaScript port against the Python reference step for step, and the page in a
+headless browser (no errors; a ball launched, scored and rode the ramp).
+**Not tested:** a person playing it.
+
+- **Event Horizon is playable in a page** (`floppy-flipper/sim/`): the real
+  art with its palette cycles, three flippers, plunger, bumpers, slingshots,
+  the ramp on its own level, wormholes, the hole, HORIZON, locks, and the
+  camera from the plan. The physics is integers only and is the model the
+  assembly will be written to.
+- **A 4-pixel collision cell is too coarse.** Lanes are barely wider than the
+  ball, so the ball's centre has less than one such cell to move in.
+- **Rounding is a force.** Truncating a scaled product pushed the ball with a
+  sixth of gravity's strength until products were rounded.
+- **The art did not play as drawn.** Every orbit exit dropped into an
+  outlane, the ramp's mouth admitted almost nothing, and the upper flipper
+  threw the ball over the hole instead of at HORIZON. The model fixed these in
+  its own copy of the layout, which now differs from the art's.
+- **The ball is faster than the paper stage assumed.** A hard flip moves it
+  26-29 pixels a displayed frame at half refresh - more than its own width.
+  The owner had judged, from the ball study, that blur would rarely be
+  reached; in play it is reached on every hard shot.

@@ -1,0 +1,181 @@
+Floppy Flipper, Event Horizon: checks on the host model (ffsim.py), 140 steps a second
+constants: ACC_DN=3, ACC_UP=8, BUMP_V=1100, CAP_R=1792, CAP_V=1400, CREEP_V=64, DISK_R=10240, DRAG_SH=11, DROP_RESET=140, EJECT_VX=96, EJECT_VY=384, E_FLIP=90, E_KICK=128, E_RUBBER=166, E_WALL=115, FBOX=17408, FRIC_SH=6, G=6, G_LANE=2, G_RAMP=6, HOLE_COOL=90, HOLE_HOLD=210, KB_VX=40, KB_VY=1700, KICK_MIN=64, K_W=402, MODE_T=2800, MOON_V=900, NUDGE=180, NUDGE_COOL=40, ORBIT_WIN=420, PL_K=5, PL_MAX=140, PL_REST=1024, PL_V0=1150, PUSH_MAX=20, PUSH_SH=7, RAMP_AX=3, RAMP_VMIN=128, RATE=140, REST_V=40, SAVE_T=1400, SERVE_T=100, SLING_V=1150, SPIN_DECAY=6, SPIN_UNIT=16384, SUB_V=1930, SWING=[162, 162, 188], TILT_ADD=420, TILT_MAX=1000, VMAX=1920, WELL_G=2, WELL_G_IN=4, WORM_COOL=120, WORM_HOLD=100, WORM_R=2304, WORM_V=640, W_DN=9, W_UP=32
+
+(a) wrote check-a-plunges.png
+(a) wrote check-a-drops.png
+
+(c) cradle, left flipper held up: the ball RESTS on it (7.1 units along it, 14.1 off its centre line)
+(c) cradle, right flipper held up: the ball RESTS on it (7.1 units along it, 14.1 off its centre line)
+(c) cradle, upper flipper held up: the ball RESTS on it (3.8 units along it, 13.5 off its centre line)
+(c) left flipper: a cradled ball is released, and flipped again N steps later (N = 20..125):
+      throws of over 3 units a step: from -4 to +60 degrees from straight up (+ is to the right), fastest 7.22 units a step
+      HORIZON 6 (O)            first at N = 116
+      RAMP COMPLETED           first at N = 105-106
+      RIGHT ORBIT COMPLETED    first at N = 113-114
+      bumper 2                 first at N = 83-91, 96-99, 101
+      bumper 3                 first at N = 78-82, 92, 95
+      feed lane                first at N = 107
+      moon                     first at N = 59-77, 93-94
+      ramp                     first at N = 105-106
+      right orbit lane         first at N = 113-114
+      stand-up 1               first at N = 103
+      stand-up 2               first at N = 104
+      stand-up 4               first at N = 50, 55-58
+      wormhole B               first at N = 111
+(c) right flipper: a cradled ball is released, and flipped again N steps later (N = 20..125):
+      throws of over 3 units a step: from -61 to +4 degrees from straight up (+ is to the right), fastest 7.18 units a step
+      LEFT ORBIT COMPLETED     first at N = 115
+      bumper 2                 first at N = 94
+      bumper 3                 first at N = 66-86, 93, 95-96, 112
+      hole                     first at N = 64
+      left orbit lane          first at N = 115
+      moon                     first at N = 87-92, 97-101, 113
+      ramp                     first at N = 117
+      stand-up 2               first at N = 59
+      stand-up 3               first at N = 109-111
+      stand-up 4               first at N = 105-108
+      wormhole A               first at N = 102-104
+(c) upper flipper: a cradled ball is released, and flipped again N steps later (N = 30..99):
+      throws of over 3 units a step: from -128 to +87 degrees from straight up (+ is to the right), fastest 7.31 units a step
+      HORIZON 1 (H)            first at N = 68-73
+      HORIZON 2 (O)            first at N = 74
+      HORIZON 3 (R)            first at N = 75
+      HORIZON 4 (I)            first at N = 76
+      HORIZON 5 (Z)            first at N = 77
+      HORIZON 7 (N)            first at N = 78-79
+      bumper 1                 first at N = 65
+      bumper 3                 first at N = 66-67
+      moon                     first at N = 58-59, 61-64
+      ramp                     first at N = 39, 41-57, 60
+      stand-up 4               first at N = 82
+(c) upper flipper: a ball rolls down the feed lane, flipped once N steps after it enters (N = 60..109):
+      throws of over 3 units a step: from -57 to +58 degrees from straight up (+ is to the right), fastest 6.87 units a step
+      HORIZON 1 (H)            first at N = 96
+      RAMP COMPLETED           first at N = 87
+      bumper 3                 first at N = 95
+      feed lane                first at N = 70
+      moon                     first at N = 93-94
+      ramp                     first at N = 76-92
+(c) HORIZON targets the upper flipper reaches first from a cradle: 6 of 7 (H, O, R, I, Z, N)
+
+(b) autoplayer, 2 x 2 map: 40 games, 93 balls drained
+  ball time, seconds: median 44.3, mean 50.4, shortest 2.6, longest 153.1; under 5 s: 1%
+  score: median 175800, best 382540
+  fastest axis speed seen: 7.46 units a step
+  STUCK 0   TUNNEL 0   ESCAPE 0   in 2424971 steps (289 minutes of play)
+  steps that fell back to where they began (pinched): 1; steps whose straight path cut a rounded corner: 5262, the longest chord 9.25 units
+  reached:
+    left orbit (lane entered)        58
+    right orbit (lane entered)       23
+    left orbit complete              10
+    right orbit complete             14
+    ramp entered                    300
+    ramp complete                    71
+    ramp rolled back                229
+    hole                            273
+    wormhole A                      156
+    wormhole B                     1148
+    top lane 1                      292
+    top lane 2                      194
+    top lane 3                      171
+    bumper 1                       1031
+    bumper 2                        807
+    bumper 3                        856
+    HORIZON H                       107
+    HORIZON O                       101
+    HORIZON R                       106
+    HORIZON I                       107
+    HORIZON Z                        99
+    HORIZON O2                      101
+    HORIZON N                        99
+    HORIZON complete                 77
+    stand-up 1                      292
+    stand-up 2                      249
+    stand-up 3                      145
+    stand-up 4                      360
+    sling L                        2640
+    sling R                         679
+    spinner L spins                 686
+    spinner R spins                 268
+    moon                           1014
+    upper flipper feed              157
+    inlane L                        183
+    inlane R                         57
+    outlane L                        73
+    outlane R                        52
+    kickback                         38
+    lock                             68
+    mode start                       47
+    singularity                      11
+    drain                            93
+    ball saved                        6
+
+(d) autoplayer, 4 x 4 map: 20 games, 10 balls drained
+  ball time, seconds: median 86.0, mean 68.6, shortest 5.4, longest 181.7; under 5 s: 0%
+  score: median 46900, best 311800
+  fastest axis speed seen: 7.43 units a step
+  STUCK 1503   TUNNEL 0   ESCAPE 3467   in 1680000 steps (200 minutes of play)
+  steps that fell back to where they began (pinched): 1009444; steps whose straight path cut a rounded corner: 4673, the longest chord 9.75 units
+    game 0: stuck at step 6652, x 125.8 line 572.0
+    game 0: stuck at step 7354, x 125.8 line 572.0
+    game 0: stuck at step 8253, x 125.8 line 572.0
+    game 0: stuck at step 8955, x 125.8 line 572.0
+    game 0: stuck at step 9854, x 125.8 line 572.0
+    game 0: stuck at step 10556, x 125.8 line 572.0
+    game 0: stuck at step 11455, x 125.8 line 572.0
+    game 0: stuck at step 12157, x 125.8 line 572.0
+    game 0: stuck at step 13056, x 125.8 line 572.0
+    game 0: stuck at step 13758, x 125.8 line 572.0
+    game 0: stuck at step 14657, x 125.8 line 572.0
+    game 0: stuck at step 15359, x 125.8 line 572.0
+  reached:
+    left orbit (lane entered)        10
+    right orbit (lane entered)        8
+    left orbit complete               5
+    right orbit complete              2
+    ramp entered                     85
+    ramp complete                    23
+    ramp rolled back                 62
+    hole                            109
+    wormhole A                       62
+    wormhole B                       29
+    top lane 1                       63
+    top lane 2                       14
+    top lane 3                       58
+    bumper 1                        223
+    bumper 2                        202
+    bumper 3                        164
+    HORIZON H                        31
+    HORIZON O                        25
+    HORIZON R                        25
+    HORIZON I                        21
+    HORIZON Z                        24
+    HORIZON O2                       23
+    HORIZON N                        27
+    HORIZON complete                 19
+    stand-up 1                       74
+    stand-up 2                       62
+    stand-up 3                       31
+    stand-up 4                      124
+    sling L                         158
+    sling R                         183
+    spinner L spins                 161
+    spinner R spins                 107
+    moon                            276
+    upper flipper feed               32
+    inlane L                         46
+    inlane R                         12
+    outlane L                        22
+    outlane R                        10
+    kickback                         12
+    lock                             17
+    mode start                       16
+    singularity                       1
+    drain                            10
+    ball saved                        2
+  VERDICT on 4 x 4: NOT good enough for this table. Its lanes are 18 to 22 pixels wide for a 16-pixel ball, so the centre's channel is 2 to 6 pixels: under one 4-pixel cell, and lanes pinch shut or trap the ball
+
+(e) the same constants scaled to 120 steps a second (NOT tuned, a sanity run): 17 balls, median ball 55 s, STUCK 0 TUNNEL 0 ESCAPE 0
+(e) the same constants scaled to 100 steps a second (NOT tuned, a sanity run): 17 balls, median ball 45 s, STUCK 0 TUNNEL 0 ESCAPE 0
+
+ALL HARD CHECKS PASS

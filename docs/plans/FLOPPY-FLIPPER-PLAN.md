@@ -490,6 +490,44 @@ The study's second pass built that:
 - Cell size (2 or 4 pixels) is a host-model question, settled before the
   prototype. At 2 pixels a 320x600 table is 48KB of map.
 
+### 8.1 The model as built on the host
+
+`docs/plans/floppy-flipper/sim/`: `ffsim.py` is the reference, in integers
+only; `ffsim.js` is its port, which reproduces it over 60,000 steps (780,000
+values and 611 events identical); `flipper.html` is the browser build. It has
+been played by a script and by nobody else yet, so its feel is unjudged.
+
+- **Formats:** position 16.8 in square units, velocity signed 8.8 a step,
+  angles in 1024ths of a turn, normals 64 directions in 1.14. A map cell is a
+  byte: material in the top two bits, normal in the low six.
+- **The map is 2 by 2 cells, 48,000 bytes a level.** 4 by 4 was tried and is
+  not good enough: lanes are 18-22 pixels for a 16-pixel ball, so the centre's
+  channel is narrower than one 4-pixel cell, and balls stuck and escaped.
+- **Rounding matters:** a plain shift's floor acted as a force a sixth the
+  size of gravity. Scaled products are rounded.
+- **Constants at 140 steps a second:** gravity 6/256 a step squared; drag
+  v/2048; restitution 0.45 off a wall, 0.65 off rubber, 0.35 off a flipper;
+  speed clamped at 7.5 units a step; main flippers swing 57 degrees in about
+  47 ms.
+- **Checks, 289 minutes of scripted play:** no ball stuck, tunnelled or
+  escaped; a ball cradles on each flipper; every shot in the brief was
+  reached; the upper flipper hits six of the seven HORIZON targets from a
+  cradle.
+- **Shots are hard:** from a cradle the ramp and each orbit have a window one
+  or two steps (7-14 ms) wide.
+- **A hard flip leaves at 6.4-7.2 units a step: 26-29 pixels a displayed
+  frame at half refresh.** That is above the ball's own diameter and well
+  into the blur regime (section 7.4), on every hard shot rather than rarely.
+  It is the strongest argument yet for drawing the ball every refresh (13-14
+  pixels an image), and it is question 3 in section 20.
+- **The play layout has drifted from the art's.** To make the table play, the
+  model moved the upper flipper's tip, wormhole B, the slingshots' lower
+  corners and the moon's arc, added one-way flaps at the orbits' feet and a
+  funnel at the ramp's mouth, and added a weaker gravity inside the orbit
+  lanes without which no orbit completes. `ehlayout.py` does not have these
+  yet; folding them back, and flaring the orbit mouths so the lane gravity
+  can go, is owed before the art is redrawn.
+
 ## 9. Colour and art
 
 ### 9.1 The rule
@@ -995,14 +1033,17 @@ Settle here what a prototype would otherwise settle by accident.
 - [ ] A4. Sizes pinned: table height, ball diameter per card, display
   placement under section 11's rule.
 - [ ] A5. The physics model on the host, with the flipper, and the map cell
-  size chosen from it.
+  size chosen from it. Built (section 8.1), with 2 by 2 cells; ticked when
+  the owner has played it.
 - [ ] A6. The contract drafted: `docs/FLIPPER-SPEC.md`, outside SPEC.md on the
   Regulus precedent - coordinates, the table file, the rules hooks, the module
   header, the prop catalogue's verbs.
 - [ ] A7. Pitches for the other four tables (16.2 has them; ticked when the
   owner has read and accepted them).
 - [ ] A8. The browser build's first form (16.4): Event Horizon's concept art,
-  a collision mask and the flipper model, playable in a page.
+  a collision mask and the flipper model, playable in a page. Built
+  (`floppy-flipper/sim/flipper.html`) and run in a headless browser with no
+  errors; ticked when the owner has played it.
 - [ ] A9. The rules script: its events and actions, written out for Event
   Horizon before any interpreter exists.
 
@@ -1044,6 +1085,10 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
 ## 20. Open questions
 
 1. **Working titles:** Boot Sector, Fathom, Midway, Mainspring.
+3. **How fast should the ball be?** The model's hard shots move 26-29 pixels
+   a frame at half refresh, so blur frames show on every one (section 8.1).
+   Either the ball is drawn every refresh, or the table is tuned slower, or
+   blur on hard shots is accepted. The browser build is where to judge it.
 2. **The CGA camera's speed.** The ring's slack lets only two rows enter per
    start-address change, which caps the camera at 240 lines a second - 1.7
    seconds to cross the table. Showing 192 lines instead of 200 trebles the

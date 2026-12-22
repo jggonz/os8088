@@ -1,0 +1,621 @@
+/* Floppy Flipper: the browser page's own code - camera, palette, drawing, keys.
+ *
+ * THE PHYSICS IS NOT HERE. ffsim.py is the reference model; ffsim.js (above
+ * this script in the page) is its line-for-line port, checked step for step by
+ * trace_check.js. This file only LOOKS at the model: it may use floats, and
+ * nothing it computes goes back into a step.
+ *
+ * Game is free of the DOM (web_check.js drives it under node and writes
+ * frames out); attach() at the bottom is the page.
+ */
+(function (root) {
+  "use strict";
+  var FF = root.FFSim || (typeof require !== "undefined" ? require("./ffsim.js").FFSim : null);
+
+  // ------------------------------------------------------------ tunables --
+  var FPS = 35;                // displayed frames a second (half of VGA's 70 Hz)
+  var STEPS = 4;               // physics steps a frame: 140 a second, never caught up
+  var CYCLE_HZ = 12;           // palette cycle steps a second (the twinkle at half that)
+  var VIEW_W = 320, VIEW_H = 200, WORLD_H = 600;
+
+  /* THE CAMERA (the plan, 5.2). It rests on a framing, or moves at one of a
+   * few fixed speeds in whole lines; it never tracks the ball one to one. */
+  var CAM = {
+    LOOKAHEAD: 10,             // frames ahead: where the ball will be is what gets framed
+    SPEEDS: [2, 4, 8, 12, 20], // lines a frame; the last is only for a ball about to leave the view
+    FAR: [0, 20, 56, 110],     // a move longer than FAR[i] lines uses SPEEDS[i]
+    FOLLOW_V: 5,               // lines a frame: a faster ball is followed, not framed
+    FOLLOW_AHEAD: 18,          // frames of lead while following
+    MARGIN: 34,                // a framing is kept while the predicted ball is this far inside it
+    STICKY_LINE: 440,          // below this line and slow, the camera rests on the lowest framing
+    EDGE: 14                   // the ball is never left this close to the view's edge
+  };
+
+  // --------------------------------------------------------------- blobs --
+  function b64(s) {
+    if (typeof atob === "function") {
+      var bin = atob(s), n = bin.length, out = new Uint8Array(n);
+      for (var i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+    return new Uint8Array(Buffer.from(s, "base64"));
+  }
+
+  /* the LZ4-style block build_web.py's pack() writes */
+  function unlz(src, n) {
+    var out = new Uint8Array(n), i = 0, o = 0, t, ll, ml, b, off, p;
+    while (i < src.length) {
+      t = src[i++];
+      ll = t >> 4;
+      if (ll === 15) { do { b = src[i++]; ll += b; } while (b === 255); }
+      while (ll-- > 0) out[o++] = src[i++];
+      if (i >= src.length) break;
+      off = src[i] | (src[i + 1] << 8);
+      i += 2;
+      ml = t & 15;
+      if (ml === 15) { do { b = src[i++]; ml += b; } while (b === 255); }
+      ml += 4;
+      p = o - off;
+      while (ml-- > 0) out[o++] = out[p++];
+    }
+    return out;
+  }
+
+  function blob(b) { return unlz(b64(b.z), b.n); }
+
+  function lineOf(y) { return Math.floor(((y >> 2) * 54613) / 65536) >> 6; }
+
+  // ---------------------------------------------------------------- game --
+  function Game(DATA) {
+    var t = DATA.table, k, i, j;
+    this.DATA = DATA;
+    t.data = {};
+    for (k in DATA.blobs) t.data[k] = blob(DATA.blobs[k]);
+    this.table = t;
+    this.sim = new FF.Sim(t, DATA.K, DATA.TAB);
+    this.plate = blob(DATA.plate);
+    this.over = blob(DATA.over);                 // 600 rows x 40 bytes, a bit a pixel
+    this.frame = new Uint8Array(VIEW_W * VIEW_H);
+    this.pal = new Uint8Array(256 * 3);
+    this.pal32 = new Uint32Array(256);
+    this.flips = [];
+    for (i = 0; i < DATA.flippers.length; i++) {
+      var poses = [];
+      for (j = 0; j < DATA.flippers[i].length; j++) {
+        var s = DATA.flippers[i][j];
+        poses.push({dx: s.dx, dy: s.dy, w: s.w, h: s.h, px: blob(s.px)});
+      }
+      this.flips.push(poses);
+    }
+    var m = DATA.moon;
+    this.moonSprite = {dx: m.dx, dy: m.dy, w: m.w, h: m.h, px: blob(m.px)};
+    var B = DATA.ball;
+    this.ballFrames = blob(B.frames);
+    this.ballBlur = blob(B.blur);
+    this.framings = [];
+    for (i = 0; i < t.framings.length; i++) this.framings.push(t.framings[i][1]);
+    this.dots = [new Uint8Array(64 * 24), new Uint8Array(64 * 24)];
+    this.showMap = false;
+    this.freeLook = false;
+    this.restart();
+  }
+
+  var G = Game.prototype;
+
+  G.restart = function () {
+    this.sim.reset();
+    this.tick = 0;
+    this.cam = this.framings[this.framings.length - 1];
+    this.camGoal = this.cam;
+    this.pole = [0.55, -0.45, 0.70];
+    this.lastX = -1; this.lastY = -1;
+    this.speed = 0;                              // world pixels a frame, for the ball's frame and the HUD
+    this.heading = 0;
+    this.blurred = false;
+    this.bvar = 0; this.lfsr = 0xACE1;
+    this.flash = {};                             // lamp number -> frames left
+    this.message = ""; this.messageT = 0;
+    this.status = "";
+  };
+
+  G.say = function (text, frames) { this.message = text; this.messageT = frames || 70; };
+
+  /* one displayed frame: STEPS steps of the model on one input byte each */
+  G.advance = function (keys) {
+    var S = this.sim, EV = FF.EV, n, i, e, code, arg;
+    for (n = 0; n < STEPS; n++) {
+      S.step(keys);
+      for (i = 0; i < S.ev.length; i++) {
+        e = S.ev[i]; code = e >> 8; arg = e & 255;
+        if (code === EV.BUMPER) this.flash[3 + arg] = 5;
+        else if (code === EV.STANDUP) this.flash[13 + arg] = 8;
+        else if (code === EV.INLANE) this.flash[37 + arg] = 12;
+        else if (code === EV.OUTLANE) this.flash[39 + arg] = 20;
+        else if (code === EV.ORBIT) this.flash[17 + arg] = 30;
+        else if (code === EV.RAMP_DONE) this.say("RAMP - HOLE IS LIT");
+        else if (code === EV.ORBIT_DONE) this.say(arg ? "RIGHT ORBIT" : "LEFT ORBIT");
+        else if (code === EV.HORIZON) this.say("HORIZON - LOCK IS LIT", 100);
+        else if (code === EV.LOCK) this.say("PROBE " + arg + " LOCKED", 100);
+        else if (code === EV.SINGULARITY) this.say("SINGULARITY 100000", 160);
+        else if (code === EV.MODE) this.say(FF.MODE_NAMES[arg], 100);
+        else if (code === EV.LANES) this.say("BONUS X" + S.mult);
+        else if (code === EV.WORM) this.say("WORMHOLE " + "AB".charAt(arg));
+        else if (code === EV.KICKBACK) this.say("KICKBACK");
+        else if (code === EV.SAVED) this.say("BALL SAVED");
+        else if (code === EV.TILT) this.say("TILT", 140);
+        else if (code === EV.OVER) this.say("GAME OVER", 100000);
+        else if (code === EV.HOLE && !S.hole_serve && S.mode === 0) this.say("HOLE 1000");
+      }
+    }
+    this.tick += 1;
+    for (i in this.flash) if (this.flash[i] > 0) this.flash[i] -= 1;
+    if (this.messageT > 0) this.messageT -= 1;
+    this.rollBall();
+    if (!this.freeLook) this.moveCamera();
+  };
+
+  // ------------------------------------------------------------- the ball --
+  /* technique A (BALL-STUDY.md): the pattern has one axis, the pole; a roll of
+   * d turns it by d / R about the level axis across the travel. */
+  G.rollBall = function () {
+    var S = this.sim, x = S.x / 256, y = S.y / 256;
+    if (this.lastX < 0 || S.state !== FF.ST_PLAY) { this.lastX = x; this.lastY = y; this.speed = 0; return; }
+    var dx = x - this.lastX, dy = y - this.lastY, d = Math.sqrt(dx * dx + dy * dy);
+    this.lastX = x; this.lastY = y;
+    if (d > 60) { this.speed = 0; return; }       // it was moved, not rolled
+    this.speed = d;
+    if (d < 0.01) return;
+    this.heading = Math.atan2(dy, dx);
+    var p = this.pole, tx = dx / d, ty = dy / d, th = d / this.DATA.ball.radius;
+    var par = p[0] * tx + p[1] * ty, perp = -p[0] * ty + p[1] * tx;
+    var par2 = par * Math.cos(th) + p[2] * Math.sin(th), z2 = -par * Math.sin(th) + p[2] * Math.cos(th);
+    var q0 = par2 * tx - perp * ty, q1 = par2 * ty + perp * tx, nn = Math.sqrt(q0 * q0 + q1 * q1 + z2 * z2);
+    this.pole = [q0 / nn, q1 / nn, z2 / nn];
+  };
+
+  G.ballFrame = function () {
+    var B = this.DATA.ball, p = this.pole, best = 0, bd = -2, i, d;
+    for (i = 0; i < B.n; i++) {
+      d = B.poles[i][0] * p[0] + B.poles[i][1] * p[1] + B.poles[i][2] * p[2];
+      if (d > bd) { bd = d; best = i; }
+    }
+    return best;
+  };
+
+  // ----------------------------------------------------------- the camera --
+  G.moveCamera = function () {
+    var S = this.sim, fr = this.framings, top = fr[0], bottom = fr[fr.length - 1];
+    var line = lineOf(S.y), playing = S.state === FF.ST_PLAY;
+    var vl = playing ? (S.vy * STEPS / 256) / 1.2 : 0;                    // lines a frame
+    // a held ball is not followed: the camera goes where the ball will next appear, and is there first
+    if (S.state === FF.ST_WORM) line = lineOf(this.table.worms[S.worm_to].y);
+    else if (S.state === FF.ST_DRAINED || (S.state === FF.ST_HOLE && S.hole_serve)) line = lineOf(this.table.plunger.rest_y);
+    var goal = this.camGoal, i, best, d, bd;
+    if (Math.abs(vl) >= CAM.FOLLOW_V) {
+      // follow: aim ahead of the ball, and still move only at a fixed speed
+      goal = Math.round(line + vl * CAM.FOLLOW_AHEAD - VIEW_H / 2);
+    } else if (line > CAM.STICKY_LINE) {
+      goal = bottom;                              // the flipper zone is sticky
+    } else {
+      var pred = line + vl * CAM.LOOKAHEAD;
+      var held = -1;
+      for (i = 0; i < fr.length; i++) if (fr[i] === goal) held = i;
+      if (held < 0 || pred < goal + CAM.MARGIN || pred > goal + VIEW_H - CAM.MARGIN) {
+        best = 0; bd = 1e9;
+        for (i = 0; i < fr.length; i++) {
+          d = Math.abs(fr[i] + VIEW_H / 2 - pred);
+          if (d < bd) { bd = d; best = i; }
+        }
+        goal = fr[best];
+      }
+    }
+    if (goal < top) goal = top;
+    if (goal > bottom) goal = bottom;
+    this.camGoal = goal;
+    var dist = goal - this.cam, ad = Math.abs(dist), sp = CAM.SPEEDS[0];
+    for (i = 0; i < CAM.FAR.length; i++) if (ad > CAM.FAR[i]) sp = CAM.SPEEDS[i];
+    // the ball must stay in the picture: if it is at the edge, use the emergency speed toward it
+    var on = line - this.cam;
+    if (on < CAM.EDGE && this.cam > top) { dist = -1; ad = this.cam - top; sp = CAM.SPEEDS[CAM.SPEEDS.length - 1]; }
+    else if (on > VIEW_H - CAM.EDGE && this.cam < bottom) { dist = 1; ad = bottom - this.cam; sp = CAM.SPEEDS[CAM.SPEEDS.length - 1]; }
+    if (ad) this.cam += (dist > 0 ? 1 : -1) * Math.min(ad, sp);
+    if (playing && (line < this.cam || line >= this.cam + VIEW_H)) {      // a ball in play is never off the screen
+      this.cam = Math.max(top, Math.min(bottom, line - VIEW_H / 2));
+    }
+  };
+
+  // ----------------------------------------------------------- the lamps --
+  G.lampStates = function () {
+    var S = this.sim, lit = [], i, blink = (this.tick >> 3) & 1, f = this.flash;
+    for (i = 0; i < 44; i++) lit.push(0);
+    for (i = 0; i < 3; i++) lit[i] = (S.lanes >> i) & 1;
+    for (i = 0; i < 3; i++) lit[3 + i] = f[3 + i] > 0 ? 1 : 0;
+    for (i = 0; i < 7; i++) lit[6 + i] = (S.drops >> i) & 1;                 // a target that is up shows its card
+    for (i = 0; i < 4; i++) lit[13 + i] = f[13 + i] > 0 ? ((f[13 + i] >> 1) & 1) : 1;
+    lit[17] = f[17] > 0 ? blink : 1;
+    lit[18] = f[18] > 0 ? blink : 1;
+    lit[19] = S.hole_lit ? 0 : 1;                                            // the ramp is the shot until the hole is lit
+    lit[20] = S.spin_v[0] > 0 ? 1 : 0;
+    lit[21] = S.spin_v[1] > 0 ? 1 : 0;
+    for (i = 0; i < 3; i++) lit[22 + i] = i < S.locks ? 1 : (i === S.locks && S.lock_lit ? blink : 0);
+    lit[25] = S.cool_worm ? 0 : 1;
+    lit[26] = S.cool_worm ? 0 : 1;
+    for (i = 0; i < 5; i++) lit[27 + i] = (S.mode === i + 1) ? 1 : (S.hole_lit && S.next_mode === i + 1 ? blink : 0);
+    for (i = 0; i < 5; i++) lit[32 + i] = S.mult >= i + 2 ? 1 : 0;
+    for (i = 0; i < 4; i++) lit[37 + i] = f[37 + i] > 0 ? 1 : 0;
+    lit[41] = S.kickback;
+    lit[42] = S.save_t > 0 ? blink : 0;
+    lit[43] = (S.hole_lit || S.lock_lit) ? blink : 0;
+    return lit;
+  };
+
+  /* the 256 colours for this frame: the table's, the ball's, the lamps as the
+   * rules have them, and each cycle's run turned (PALETTE.md) */
+  G.buildPalette = function () {
+    var D = this.DATA, pal = this.pal, src = D.pal, i, k, c, lm, n, a, step, turn, to, dim;
+    for (i = 0; i < 256; i++) { pal[i * 3] = src[i][0]; pal[i * 3 + 1] = src[i][1]; pal[i * 3 + 2] = src[i][2]; }
+    if (this.sim.mode === 3) {                    // Lights Out is a palette mood: the table's 64 colours go dim
+      for (i = 0; i < 64 * 3; i++) pal[i] = (pal[i] * 5) >> 4;
+    }
+    for (i = 0; i < 16; i++) {
+      c = D.ball.pal[i];
+      pal[(64 + i) * 3] = c[0]; pal[(64 + i) * 3 + 1] = c[1]; pal[(64 + i) * 3 + 2] = c[2];
+    }
+    var lit = this.lampStates();
+    for (i = 0; i < D.lamps.length; i++) {
+      lm = D.lamps[i];
+      c = lit[i] ? lm.on : lm.off;
+      pal[lm.core * 3] = c[0]; pal[lm.core * 3 + 1] = c[1]; pal[lm.core * 3 + 2] = c[2];
+      c = lit[i] ? lm.halo_on : lm.halo_off;
+      pal[lm.halo * 3] = c[0]; pal[lm.halo * 3 + 1] = c[1]; pal[lm.halo * 3 + 2] = c[2];
+    }
+    var phase = Math.floor(this.tick * CYCLE_HZ / FPS);
+    for (i = 0; i < D.cycles.length; i++) {
+      c = D.cycles[i]; n = c.len; a = c.start; turn = c.turn;
+      step = c.name === "starfield twinkle" ? phase >> 1 : phase;
+      for (k = 0; k < n; k++) {
+        to = (((k + step * turn) % n) + n) % n;
+        pal[(a + to) * 3] = src[a + k][0]; pal[(a + to) * 3 + 1] = src[a + k][1]; pal[(a + to) * 3 + 2] = src[a + k][2];
+      }
+    }
+    for (i = 0; i < 256; i++) {
+      this.pal32[i] = (255 << 24) | (pal[i * 3 + 2] << 16) | (pal[i * 3 + 1] << 8) | pal[i * 3];
+    }
+  };
+
+  // ---------------------------------------------------------- the displays --
+  function glyph(font, ch) { return font[ch] || font[" "]; }
+
+  G.text = function (dots, font, x, y, str, shade) {
+    var i, r, c, rows, g;
+    for (i = 0; i < str.length; i++) {
+      g = glyph(font, str.charAt(i));
+      rows = g.split("/");
+      for (r = 0; r < rows.length; r++) {
+        for (c = 0; c < rows[r].length; c++) {
+          if (rows[r].charAt(c) === "1" && x + c >= 0 && x + c < 64 && y + r >= 0 && y + r < 24) dots[(y + r) * 64 + x + c] = shade;
+        }
+      }
+      x += rows[0].length + 1;
+    }
+  };
+
+  G.textWidth = function (font, str) {
+    var w = 0, i;
+    for (i = 0; i < str.length; i++) w += glyph(font, str.charAt(i)).split("/")[0].length + 1;
+    return w - 1;
+  };
+
+  G.centre = function (dots, font, y, str, shade) {
+    this.text(dots, font, (64 - this.textWidth(font, str)) >> 1, y, str, shade);
+  };
+
+  function commas(n) {
+    var s = String(n), out = "";
+    while (s.length > 3) { out = "," + s.slice(-3) + out; s = s.slice(0, -3); }
+    return s + out;
+  }
+
+  G.statusLine = function () {
+    var S = this.sim;
+    if (S.state === FF.ST_OVER) return "GAME OVER";
+    if (S.tilted) return "TILT";
+    if (S.mode) return FF.MODE_NAMES[S.mode];
+    if (S.lock_lit) return "LOCK IS LIT";
+    if (S.hole_lit) return "HOLE IS LIT";
+    if (S.reg === S.R.PLUNGER && S.gate) return "PLUNGE";
+    return "SHOOT THE RAMP";
+  };
+
+  G.drawDisplays = function () {
+    var S = this.sim, F3 = this.DATA.font3, F5 = this.DATA.font5, d, i, x, w;
+    // the scanner (upper): the table's name, the state of play, the last thing that happened
+    d = this.dots[0];
+    for (i = 0; i < d.length; i++) d[i] = 0;
+    this.centre(d, F3, 1, "EVENT HORIZON", 15);
+    for (x = 2; x < 62; x += 3) d[8 * 64 + x] = 4;
+    this.centre(d, F3, 10, this.statusLine().slice(0, 16), 12);
+    if (this.messageT > 0) this.centre(d, F3, 18, this.message.replace(/[^A-Z0-9 .:>-]/g, " ").slice(0, 16), 15);
+    // the helm (lower): the score, the ball and the locks, a mode timer
+    d = this.dots[1];
+    for (i = 0; i < d.length; i++) d[i] = 0;
+    this.centre(d, F5, 1, commas(S.score), 15);
+    for (x = 2; x < 62; x++) d[9 * 64 + x] = 5;
+    this.text(d, F3, 2, 11, "BALL " + S.ball, 12);
+    w = this.textWidth(F3, "LOCK " + S.locks);
+    this.text(d, F3, 62 - w, 11, "LOCK " + S.locks, 12);
+    var left = S.mode_t ? Math.ceil(60 * S.mode_t / S.K.MODE_T) : 0;
+    for (x = 0; x < 60; x++) {
+      var sh = x < left ? 15 - ((x * 10 / 60) | 0) : 1;
+      d[19 * 64 + 2 + x] = sh; d[20 * 64 + 2 + x] = sh; d[21 * 64 + 2 + x] = sh;
+    }
+  };
+
+  // -------------------------------------------------------------- drawing --
+  G.sprite = function (s, x, y) {
+    var f = this.frame, cam = this.cam, w = s.w, h = s.h, px = s.px, i, j, sy, sx, v;
+    for (j = 0; j < h; j++) {
+      sy = y + j - cam;
+      if (sy < 0 || sy >= VIEW_H) continue;
+      for (i = 0; i < w; i++) {
+        v = px[j * w + i];
+        sx = x + i;
+        if (v !== 255 && sx >= 0 && sx < VIEW_W) f[sy * VIEW_W + sx] = v;
+      }
+    }
+  };
+
+  G.drawBall = function (x, y, frame, under) {
+    // (x, y): the ball's centre in world pixels and lines. under: the ramp's rails go back over it
+    var B = this.DATA.ball, f = this.frame, cam = this.cam, w = B.w, h = B.h, src = this.ballFrames, base = frame * w * h;
+    var ox = x - (w >> 1), oy = y - (h >> 1), hot;
+    if (frame < 0) {                              // a blur frame: -1 - (direction * 3 + variant)
+      var k = -1 - frame;
+      w = B.bw; h = B.bh; src = this.ballBlur; base = k * w * h;
+      hot = B.bhot[(k / 3) | 0];
+      ox = x - hot[0]; oy = y - hot[1];
+    }
+    var i, j, sx, sy, v, wy, over = this.over, plate = this.plate;
+    for (j = 0; j < h; j++) {
+      wy = oy + j; sy = wy - cam;
+      if (sy < 0 || sy >= VIEW_H || wy < 0 || wy >= WORLD_H) continue;
+      for (i = 0; i < w; i++) {
+        v = src[base + j * w + i];
+        sx = ox + i;
+        if (v === 255 || sx < 0 || sx >= VIEW_W) continue;
+        if (under && (over[wy * 40 + (sx >> 3)] & (128 >> (sx & 7)))) continue;
+        f[sy * VIEW_W + sx] = 64 + v;
+      }
+    }
+  };
+
+  G.render = function () {
+    var S = this.sim, T = this.table, f = this.frame, cam = this.cam, i, j, x, y, r, d, v, sy;
+    f.set(this.plate.subarray(cam * VIEW_W, (cam + VIEW_H) * VIEW_W));
+    // the displays' dots: 2 pixels by 2 lines each
+    this.drawDisplays();
+    var led0 = this.DATA.led0;
+    for (i = 0; i < 2; i++) {
+      r = T.displays[i]; d = this.dots[i];
+      if (r[3] <= cam || r[1] >= cam + VIEW_H) continue;
+      for (y = 0; y < 24; y++) {
+        for (j = 0; j < 2; j++) {
+          sy = r[1] + y * 2 + j - cam;
+          if (sy < 0 || sy >= VIEW_H) continue;
+          for (x = 0; x < 64; x++) {
+            v = d[y * 64 + x];
+            if (v) { f[sy * VIEW_W + r[0] + x * 2] = led0 + v; f[sy * VIEW_W + r[0] + x * 2 + 1] = led0 + v; }
+          }
+        }
+      }
+    }
+    // locked probes, still, beside the hole
+    var H = T.hole, hx = H.x >> 8, hy = lineOf(H.y);
+    for (i = 0; i < S.locks; i++) this.drawBall(hx - 20 + i * 20, hy + 20, 3 + i * 40, false);
+    // the moon, the flippers
+    var mp = T.moon.pos[S.moon];
+    this.sprite(this.moonSprite, (mp[0] >> 8) + this.moonSprite.dx, lineOf(mp[1]) + this.moonSprite.dy);
+    for (i = 0; i < 3; i++) {
+      var poses = this.flips[i], F = S.FL[i];
+      var k = Math.round(S.fp[i] * (poses.length - 1) / F.swing), s = poses[k];
+      this.sprite(s, (F.px >> 8) + s.dx, lineOf(F.py) + s.dy);
+    }
+    // the ball
+    if (S.state === FF.ST_PLAY) {
+      var B = this.DATA.ball, bx = S.x >> 8, by = lineOf(S.y), fr;
+      if (this.speed >= B.blur_on) this.blurred = true; else if (this.speed < B.blur_off) this.blurred = false;
+      if (this.blurred) {
+        var dir = Math.round(this.heading / (Math.PI / 4)) & 7, bit = this.lfsr & 1;
+        this.lfsr = (this.lfsr >> 1) ^ (bit ? 0xB400 : 0);
+        this.bvar = (this.bvar + 1 + bit) % 3;
+        fr = -1 - (dir * 3 + this.bvar);
+      } else {
+        fr = this.ballFrame();
+      }
+      this.drawBall(bx, by, fr, S.level === 0);
+    }
+    this.buildPalette();
+  };
+
+  /* palette the frame into 32-bit pixels; with showMap, tint what the map says is solid */
+  G.toRGBA = function (out32) {
+    var f = this.frame, p = this.pal32, i, n = VIEW_W * VIEW_H;
+    for (i = 0; i < n; i++) out32[i] = p[f[i]];
+    if (!this.showMap) return;
+    var S = this.sim, x, y, row, c, c1, cam = this.cam, g = S.GATE, dr, k, col, q, px;
+    for (y = 0; y < VIEW_H; y++) {
+      row = (cam + y) >> 1;
+      for (x = 0; x < VIEW_W; x++) {
+        col = x >> 1;
+        c = S.MAP0[row * 160 + col];
+        if (!c && S.gate === 0 && col >= g[0] && row >= g[1] && col < g[0] + g[2] && row < g[1] + g[3]) {
+          c = g[4][(row - g[1]) * g[2] + col - g[0]];
+        }
+        if (!c) {
+          for (k = 0; k < 7; k++) {
+            if (S.drops & (1 << k)) {
+              dr = S.DROPS[k];
+              if (col >= dr[0] && row >= dr[1] && col < dr[0] + dr[2] && row < dr[1] + dr[3]) {
+                c = dr[4][(row - dr[1]) * dr[2] + col - dr[0]];
+                if (c) break;
+              }
+            }
+          }
+        }
+        c1 = S.MAP1[row * 160 + col];
+        q = y * VIEW_W + x; px = out32[q];
+        if (c) {
+          var m = c >> 6;                          // wall red, rubber pink, kicker yellow
+          px = mix(px, m === 3 ? 0x00D8FF : (m === 2 ? 0xC878FF : 0x3C3CFF), 110);
+        }
+        if (!c1 && ((x + y) & 3) === 0) px = mix(px, 0xFF78C0, 150);        // the ramp's channel, dotted
+        out32[q] = px;
+      }
+    }
+  };
+
+  function mix(a, b, t) {                          // 0xAABBGGRR colours; t of 256 toward b
+    var r = ((a & 255) * (256 - t) + (b & 255) * t) >> 8;
+    var g = (((a >> 8) & 255) * (256 - t) + ((b >> 8) & 255) * t) >> 8;
+    var bl = (((a >> 16) & 255) * (256 - t) + ((b >> 16) & 255) * t) >> 8;
+    return (255 << 24) | (bl << 16) | (g << 8) | r;
+  }
+
+  // ------------------------------------------------------------- the page --
+  function attach(doc, win) {
+    var DATA = JSON.parse(doc.getElementById("data").textContent);
+    var game = new Game(DATA);
+    var canvas = doc.getElementById("screen"), ctx = canvas.getContext("2d");
+    var img = ctx.createImageData(VIEW_W, VIEW_H);
+    var out32 = new Uint32Array(img.data.buffer);
+    var keys = 0, paused = false, debug = true, lookDir = 0;
+    var el = function (id) { return doc.getElementById(id); };
+    var KEYMAP = {
+      KeyZ: 1, ShiftLeft: 1, Slash: 2, KeyM: 2, ShiftRight: 2, Space: 4, ArrowDown: 4, Enter: 4,
+      ArrowLeft: 8, KeyA: 8, ArrowRight: 16, KeyD: 16, ArrowUp: 32, KeyW: 32
+    };
+    function codeOf(e) {
+      if (e.code) return e.code;
+      var k = e.key || "";                         // an old browser: make a code out of the key
+      if (k === " ") return "Space";
+      if (k === "/") return "Slash";
+      if (k === "Shift") return e.location === 2 ? "ShiftRight" : "ShiftLeft";
+      if (k.length === 1) return "Key" + k.toUpperCase();
+      return k;
+    }
+    function key(e, down) {
+      var c = codeOf(e), bit = KEYMAP[c];
+      if (game.freeLook && (c === "ArrowUp" || c === "ArrowDown")) {
+        lookDir = down ? (c === "ArrowUp" ? -1 : 1) : 0;
+        e.preventDefault();
+        return;
+      }
+      if (bit) {
+        if (down) keys |= bit; else keys &= ~bit;
+        e.preventDefault();
+        return;
+      }
+      if (!down || e.repeat) return;
+      if (c === "KeyP") paused = !paused;
+      else if (c === "KeyR") { game.restart(); paused = false; }
+      else if (c === "KeyC") game.showMap = !game.showMap;
+      else if (c === "KeyL") { game.freeLook = !game.freeLook; lookDir = 0; }
+      else if (c === "KeyI") debug = !debug;
+    }
+    doc.addEventListener("keydown", function (e) { key(e, true); });
+    doc.addEventListener("keyup", function (e) { key(e, false); });
+    win.addEventListener("blur", function () { keys = 0; lookDir = 0; });
+
+    // the on-screen buttons: touch, pen or mouse
+    var pads = doc.querySelectorAll("#pad div"), i;
+    function bind(pad) {
+      var bit = parseInt(pad.getAttribute("data-k"), 10);
+      function on(e) { keys |= bit; pad.className = "on"; e.preventDefault(); }
+      function off(e) { keys &= ~bit; pad.className = ""; e.preventDefault(); }
+      if (win.PointerEvent) {
+        pad.addEventListener("pointerdown", on);
+        pad.addEventListener("pointerup", off);
+        pad.addEventListener("pointercancel", off);
+        pad.addEventListener("pointerleave", off);
+      } else {
+        pad.addEventListener("touchstart", on);
+        pad.addEventListener("touchend", off);
+        pad.addEventListener("touchcancel", off);
+        pad.addEventListener("mousedown", on);
+        pad.addEventListener("mouseup", off);
+        pad.addEventListener("mouseleave", off);
+      }
+    }
+    for (i = 0; i < pads.length; i++) bind(pads[i]);
+
+    // a 320x200 picture on a 4:3 tube: every pixel 1.2 times as tall as wide
+    function size() {
+      var w = win.innerWidth || 640, h = win.innerHeight || 480;
+      var s = Math.min((w - 16) / 320, (h - 100) / 240);
+      if (w > 760) s = Math.min((w - 380) / 320, (h - 100) / 240);
+      s = s >= 1 ? Math.floor(s * 2) / 2 : Math.max(0.5, s);   // half steps: 1.5x on a small screen
+      canvas.style.width = Math.round(320 * s) + "px";
+      canvas.style.height = Math.round(240 * s) + "px";
+    }
+    win.addEventListener("resize", size);
+    size();
+
+    var frames = 0, t0 = 0, rate = 0;
+    function hud() {
+      var S = game.sim;
+      el("score").textContent = commas(S.score);
+      el("ball").textContent = S.ball;
+      el("locks").textContent = S.locks + (S.lock_lit ? " (lit)" : "");
+      el("mult").textContent = S.mult;
+      el("mode").textContent = S.mode ? FF.MODE_NAMES[S.mode] + "  " + Math.ceil(S.mode_t / 140) + " s"
+        : game.statusLine();
+      el("msg").textContent = paused ? "PAUSED" : (game.messageT > 0 ? game.message : "") +
+        (S.state === FF.ST_OVER ? " - press R" : "");
+      el("dbg").textContent = !debug ? "" :
+        "ball " + game.speed.toFixed(1) + " px/frame   " + rate.toFixed(0) + " steps/s\n" +
+        "x " + (S.x >> 8) + " line " + lineOf(S.y) + " level " + S.level + "   view " + game.cam +
+        (game.freeLook ? " FREE" : "") + (game.showMap ? " MAP" : "");
+    }
+
+    var last = 0, acc = 0, FRAME = 1000 / FPS;
+    function loop(now) {
+      if (!last) { last = now; t0 = now; }
+      var dt = now - last, n = 0;
+      last = now;
+      if (dt > 250) dt = 250;                      // a hidden tab: do not try to catch up
+      acc += dt;
+      while (acc >= FRAME && n < 3) {
+        if (!paused) { game.advance(keys); frames += 1; }
+        if (game.freeLook && lookDir) game.cam = Math.max(0, Math.min(WORLD_H - VIEW_H, game.cam + lookDir * 6));
+        acc -= FRAME;
+        n += 1;
+      }
+      if (acc > FRAME) acc = 0;
+      if (n) {
+        game.render();
+        game.toRGBA(out32);
+        ctx.putImageData(img, 0, 0);
+        if (now - t0 >= 1000) { rate = frames * STEPS * 1000 / (now - t0); frames = 0; t0 = now; }
+        hud();
+      }
+      win.requestAnimationFrame(loop);
+    }
+    game.render();
+    game.toRGBA(out32);
+    ctx.putImageData(img, 0, 0);
+    hud();
+    win.requestAnimationFrame(loop);
+    return game;
+  }
+
+  root.FFUI = {Game: Game, attach: attach, CAM: CAM, FPS: FPS, STEPS: STEPS, VIEW_W: VIEW_W, VIEW_H: VIEW_H};
+  if (typeof document !== "undefined" && document.getElementById("data")) {
+    try {
+      root.game = attach(document, window);
+    } catch (err) {
+      var m = document.getElementById("msg");
+      if (m) m.textContent = "The page failed to start: " + err;
+      throw err;
+    }
+  }
+})(typeof module !== "undefined" && module.exports ? module.exports : this);

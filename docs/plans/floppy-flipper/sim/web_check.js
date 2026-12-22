@@ -1,0 +1,91 @@
+/* Drive the page's own Game object under node: there is no browser on the
+ * build machine, so this is the only look at what flipper.html draws.
+ *
+ *     node docs/plans/floppy-flipper/sim/web_check.js [outdir]
+ *
+ * It takes the data and the two scripts OUT OF flipper.html (so it tests the
+ * built page, not the sources), plays a few thousand frames with a simple
+ * robot on the keys, checks that the ball is never outside the view and that
+ * nothing throws, and, given an outdir, writes some frames as PPM pictures
+ * (320x200; a tube shows them 1.2 times as tall). It does not test the DOM
+ * code in attach(): keys, the canvas, the HUD and the timing loop are
+ * unverified until a person opens the page.
+ */
+"use strict";
+var fs = require("fs");
+var path = require("path");
+var vm = require("vm");
+var html = fs.readFileSync(path.join(__dirname, "flipper.html"), "utf8");
+function between(a, b, from) {
+  var i = html.indexOf(a, from || 0), j = html.indexOf(b, i + a.length);
+  return [html.slice(i + a.length, j), j];
+}
+var d = between('<script id="data" type="application/json">', "</script>");
+var e = between("<script>", "</script>", d[1]);
+var u = between("<script>", "</script>", e[1]);
+var DATA = JSON.parse(d[0]);
+var sandbox = {console: console, Buffer: Buffer, Math: Math};
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(e[0], sandbox, {filename: "ffsim.js (from flipper.html)"});
+vm.runInContext(u[0], sandbox, {filename: "ffui.js (from flipper.html)"});
+var FF = sandbox.FFSim, UI = sandbox.FFUI;
+var game = new UI.Game(DATA);
+var S = game.sim;
+var out = process.argv[2];
+var out32 = new Uint32Array(320 * 200);
+
+function ppm(name) {
+  game.render();
+  game.toRGBA(out32);
+  var buf = Buffer.alloc(15 + 320 * 200 * 3);
+  buf.write("P6\n320 200\n255\n", 0, "ascii");
+  for (var i = 0; i < 64000; i++) {
+    buf[15 + i * 3] = out32[i] & 255;
+    buf[15 + i * 3 + 1] = (out32[i] >> 8) & 255;
+    buf[15 + i * 3 + 2] = (out32[i] >> 16) & 255;
+  }
+  fs.writeFileSync(path.join(out, name + ".ppm"), buf);
+}
+
+function lineOf(y) { return Math.floor(((y >> 2) * 54613) / 65536) >> 6; }
+var frames = 6000, offscreen = 0, camMoves = {}, held = 0, seen = {}, worst = 0, shots = 0;
+var want = {40: "plunger", 150: "launch"};
+for (var f = 0; f < frames; f++) {
+  var keys = 0;
+  if (S.reg === S.R.PLUNGER && S.gate && S.state === FF.ST_PLAY) { held += 1; if (held > 10 && held < 40) keys |= 4; }
+  else held = 0;
+  var ln = lineOf(S.y), x = S.x >> 8;
+  if (S.state === FF.ST_PLAY && ln > 520 && ln < 566 && S.vy > 0) {       // flip at anything that comes down
+    if (x < 150) keys |= 1; else keys |= 2;
+  }
+  if (S.state === FF.ST_PLAY && ln > 345 && ln < 385 && x > 236 && x < 262 && S.vy > 0) keys |= 2;
+  var cam0 = game.cam;
+  game.advance(keys);
+  var dc = Math.abs(game.cam - cam0);
+  camMoves[dc] = (camMoves[dc] || 0) + 1;
+  if (S.state === FF.ST_PLAY) {
+    var on = lineOf(S.y) - game.cam;
+    if (on < 0 || on >= 200) offscreen += 1;
+    worst = Math.max(worst, game.speed);
+  }
+  game.render();
+  for (var i = 0; i < S.ev.length; i++) seen[FF.EV_NAMES[S.ev[i] >> 8]] = 1;       // (the frame's last step only)
+  if (S.state === FF.ST_WORM) seen.WORM = 1;
+  if (S.state === FF.ST_DRAINED) seen.DRAIN = 1;
+  if (out) {
+    if (want[f]) ppm("frame-" + want[f]);
+    if (f % 400 === 399 && shots < 12) { ppm("frame-" + (f + 1)); shots += 1; }
+    if (S.level === 1 && !seen._ramp) { seen._ramp = 1; ppm("frame-on-ramp"); }
+    if (S.state === FF.ST_HOLE && !seen._hole) { seen._hole = 1; ppm("frame-in-hole"); }
+    if (game.blurred && !seen._blur) { seen._blur = 1; ppm("frame-blur"); }
+  }
+  if (S.state === FF.ST_OVER) { if (out) ppm("frame-game-over"); game.restart(); }
+}
+if (out) { game.showMap = true; ppm("frame-collision-map"); game.showMap = false; }
+var speeds = Object.keys(camMoves).map(Number).sort(function (a, b) { return a - b; });
+console.log(frames + " frames of the built page's Game under node: no exception");
+console.log("ball outside the view on " + offscreen + " frames; fastest ball " + worst.toFixed(1) + " px a frame");
+console.log("camera moved by (lines a frame: frames): " + speeds.map(function (s) { return s + ": " + camMoves[s]; }).join(", "));
+console.log("score " + S.score + "; events seen: " + Object.keys(seen).filter(function (k) { return k[0] !== "_"; }).sort().join(" "));
+if (offscreen) process.exit(1);

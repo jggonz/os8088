@@ -1,0 +1,1023 @@
+{
+ "abi": 1,
+ "ball_r": 2048,
+ "blobs": {
+  "map0": [
+   3737,
+   48000
+  ],
+  "map1": [
+   51737,
+   48000
+  ],
+  "patch:drop 1": [
+   0,
+   121
+  ],
+  "patch:drop 2": [
+   121,
+   121
+  ],
+  "patch:drop 3": [
+   242,
+   121
+  ],
+  "patch:drop 4": [
+   363,
+   121
+  ],
+  "patch:drop 5": [
+   484,
+   121
+  ],
+  "patch:drop 6": [
+   605,
+   121
+  ],
+  "patch:drop 7": [
+   726,
+   121
+  ],
+  "patch:plunger gate": [
+   847,
+   2890
+  ],
+  "regions": [
+   99737,
+   12000
+  ]
+ },
+ "bumpers": [
+  [
+   28672,
+   25805
+  ],
+  [
+   45568,
+   23962
+  ],
+  [
+   37376,
+   33178
+  ]
+ ],
+ "cell": [
+  2,
+  2
+ ],
+ "cols": 160,
+ "displays": [
+  [
+   88,
+   158,
+   216,
+   206
+  ],
+  [
+   88,
+   448,
+   216,
+   496
+  ]
+ ],
+ "divergences": [
+  [
+   "plunger lane",
+   "collision lane is x 296-318 (22 wide), the art's is 298-316 (18): an 18-pixel lane leaves a 16-pixel ball a 2-pixel channel, one map cell. The right arch's semi-axis is 168 (art 166) to meet it, and the gate post is r=2 at x=294 (art r=3 at 295)."
+  ],
+  [
+   "plunger gate",
+   "the art's gate is a short brass flap from (295,61) to (314,50). Collision closes the lane with the MIRROR OF THE LEFT ARCH (centre (150,47), 142 x 43) once the ball has left it, so an orbit ball follows a smooth arch down into the right orbit lane instead of meeting the lane's mouth. The area right of that arch (about x 275-318, y 25-61) is then solid though the art shows floor."
+  ],
+  [
+   "spinners",
+   "the art's spinner plates are metal with the wall flag; in collision a spinner is a region the ball passes through."
+  ],
+  [
+   "kickback",
+   "the art's chevron at (17,548) carries the wall flag and would close the left outlane; in collision it is a region (a kick when lit)."
+  ],
+  [
+   "plunger cap",
+   "not a wall: the lane's floor is at y 555 and the plunger is a launch."
+  ],
+  [
+   "bumpers",
+   "whole discs of radius 13 with the kicker material (the art flags only the skirt ring)."
+  ],
+  [
+   "slingshots",
+   "the art flags the rubber band only; collision is the whole triangle. The side facing the inlane is cut flush at the triangle's own edge (x=50 / x=250), not the band's (x=48 / 252), and the inlane/outlane divider is r=1.5 one pixel inward (x=29 / 271; art r=2 at 28 / 272) with a r=2 top post (art r=3): as drawn the inlane is 17.3 wide at the sling's posts and the outlane 18, against a 16-pixel ball. The guide's lower leg runs tangent onto the flipper's hub and ends inside it, at about (102,544) / (198,544); as drawn it stops 7 pixels short and 2.3 lines below the hub's top, a step a rolling ball stops in."
+  ],
+  [
+   "ramp",
+   "level 1 is a channel for the ball's CENTRE, 3.5 either side of the ramp's centre line with the corners filleted (radius 22): the art's bed is 16.4 between rails, 0.2 either side for a 16-pixel ball, with sharp corners. THE MOUTH IS A FUNNEL the art does not have: a ball whose centre crosses the mouth line within 12 units of the ramp's axis goes up (the art's mouth admits 0.2), and the channel narrows to 3.5 over the next 30 units, so a ball at the funnel's edge is drawn over the ramp's rail. On level 0 the ramp is no wall at all: a ball passes under it everywhere, and goes up only through the mouth."
+  ],
+  [
+   "HORIZON targets",
+   "walls while up (the art paints them as lamps with no wall flag), with their corners rounded to radius 3.5 so that the top of the bank is not a flat shelf a ball can sit on."
+  ],
+  [
+   "stand-ups",
+   "bracket and face are both solid (the art flags the bracket only)."
+  ],
+  [
+   "orbit feet",
+   "ADDED, not in the art: a one-way flap at the foot of each orbit lane, (8,418)-(20,436) and (292,418)-(280,436), solid to a falling ball and open to a rising one. As drawn, each orbit lane (x 8-28) stands exactly over its outlane (x 8-26) and every completed orbit drains."
+  ],
+  [
+   "wormholes",
+   "each horseshoe's arms are cut 5 units shorter than the art's (the cut is 6 units behind the centre, not 1), so the mouth is wide enough to be shot at."
+  ]
+ ],
+ "drops": [
+  {
+   "patch": 0,
+   "rect": [
+    35,
+    262,
+    43,
+    271
+   ]
+  },
+  {
+   "patch": 1,
+   "rect": [
+    35,
+    273,
+    43,
+    282
+   ]
+  },
+  {
+   "patch": 2,
+   "rect": [
+    35,
+    284,
+    43,
+    293
+   ]
+  },
+  {
+   "patch": 3,
+   "rect": [
+    35,
+    295,
+    43,
+    304
+   ]
+  },
+  {
+   "patch": 4,
+   "rect": [
+    35,
+    306,
+    43,
+    315
+   ]
+  },
+  {
+   "patch": 5,
+   "rect": [
+    35,
+    317,
+    43,
+    326
+   ]
+  },
+  {
+   "patch": 6,
+   "rect": [
+    35,
+    328,
+    43,
+    337
+   ]
+  }
+ ],
+ "flippers": [
+  {
+   "art_rb": 6.6,
+   "art_rt": 3.4,
+   "dir": -1,
+   "key": "L",
+   "len": 10968,
+   "name": "left",
+   "px": 25600,
+   "py": 168346,
+   "rb": 3738,
+   "rest": 86,
+   "rt": 2918,
+   "taper": 4895
+  },
+  {
+   "art_rb": 6.6,
+   "art_rt": 3.4,
+   "dir": 1,
+   "key": "R",
+   "len": 10968,
+   "name": "right",
+   "px": 51200,
+   "py": 168346,
+   "rb": 3738,
+   "rest": 426,
+   "rt": 2918,
+   "taper": 4895
+  },
+  {
+   "art_rb": 5.803296479977705,
+   "art_rt": 2.9895769745339695,
+   "dir": 1,
+   "key": "R",
+   "len": 8313,
+   "name": "upper",
+   "px": 67328,
+   "py": 111206,
+   "rb": 3534,
+   "rest": 334,
+   "rt": 2813,
+   "taper": 5679
+  }
+ ],
+ "framings": [
+  [
+   "TOP",
+   0
+  ],
+  [
+   "HOLE",
+   150
+  ],
+  [
+   "LOWER",
+   290
+  ],
+  [
+   "BASE",
+   400
+  ]
+ ],
+ "hole": {
+  "r": 2304,
+  "well_r": 15872,
+  "x": 38400,
+  "y": 92160
+ },
+ "kickback": [
+  4352,
+  168346
+ ],
+ "layout_moves": [
+  [
+   "wormholes.B",
+   "(252, 438)",
+   "(234, 430)",
+   "as drawn its horseshoe is 14 from the right orbit's foot and 15.4 from the right divider's post: the right orbit lane ends in a pocket. 18 left and 8 up it clears both, and sits under the upper flipper's tip, so a miss there lands on its roof"
+  ],
+  [
+   "slings, lower two corners",
+   "(50,514) (84,526)",
+   "(50,504) (84,516)",
+   "and the mirror. As drawn the corner over the flipper and the inlane guide under it leave 16.8 for a 16-pixel ball (the way out of the inlane); 10 lines higher they leave 24. The guide's bend follows, to (28,518)"
+  ],
+  [
+   "upper_flipper tip (its rest pose)",
+   "(236, 377)",
+   "(248, 386)",
+   "at rest it pointed 34 degrees below level, and a flipper throws along its face's normal: about 34 degrees left of straight up at most, over the hole, never at the HORIZON bank, which is 58 to 80 degrees left of up from there. It also stood in the way of a left-flipper shot at the ramp. At 62 degrees below level its late throws reach the bank. Its swing is 66 degrees, to 4 above level, so that a held flipper cradles a ball against the orbit guide"
+  ],
+  [
+   "moon_arc",
+   "(200, 340)",
+   "(200, 320)",
+   "at 340 degrees the moon stands 11 pixels from the right-hand stand-ups, and a ball wedges between them (the autoplayer found it); at 320 the gap is 23"
+  ],
+  [
+   "feed_wall end",
+   "(245, 348)",
+   "(245, 336)",
+   "the wall's last 12 lines stand in the ramp's mouth, where the ramp's own right rail would be"
+  ]
+ ],
+ "moon": {
+  "art_r": 8.0,
+  "pos": [
+   [
+    21561,
+    86031
+   ],
+   [
+    24115,
+    81340
+   ],
+   [
+    27939,
+    77610
+   ],
+   [
+    32693,
+    75173
+   ],
+   [
+    37953,
+    74246
+   ],
+   [
+    43253,
+    74910
+   ],
+   [
+    48122,
+    77107
+   ],
+   [
+    52128,
+    80641
+   ]
+  ],
+  "r": 4096
+ },
+ "name": "EVENT HORIZON",
+ "normals": [
+  [
+   16384,
+   0
+  ],
+  [
+   16305,
+   1606
+  ],
+  [
+   16069,
+   3196
+  ],
+  [
+   15679,
+   4756
+  ],
+  [
+   15137,
+   6270
+  ],
+  [
+   14449,
+   7723
+  ],
+  [
+   13623,
+   9102
+  ],
+  [
+   12665,
+   10394
+  ],
+  [
+   11585,
+   11585
+  ],
+  [
+   10394,
+   12665
+  ],
+  [
+   9102,
+   13623
+  ],
+  [
+   7723,
+   14449
+  ],
+  [
+   6270,
+   15137
+  ],
+  [
+   4756,
+   15679
+  ],
+  [
+   3196,
+   16069
+  ],
+  [
+   1606,
+   16305
+  ],
+  [
+   0,
+   16384
+  ],
+  [
+   -1606,
+   16305
+  ],
+  [
+   -3196,
+   16069
+  ],
+  [
+   -4756,
+   15679
+  ],
+  [
+   -6270,
+   15137
+  ],
+  [
+   -7723,
+   14449
+  ],
+  [
+   -9102,
+   13623
+  ],
+  [
+   -10394,
+   12665
+  ],
+  [
+   -11585,
+   11585
+  ],
+  [
+   -12665,
+   10394
+  ],
+  [
+   -13623,
+   9102
+  ],
+  [
+   -14449,
+   7723
+  ],
+  [
+   -15137,
+   6270
+  ],
+  [
+   -15679,
+   4756
+  ],
+  [
+   -16069,
+   3196
+  ],
+  [
+   -16305,
+   1606
+  ],
+  [
+   -16384,
+   0
+  ],
+  [
+   -16305,
+   -1606
+  ],
+  [
+   -16069,
+   -3196
+  ],
+  [
+   -15679,
+   -4756
+  ],
+  [
+   -15137,
+   -6270
+  ],
+  [
+   -14449,
+   -7723
+  ],
+  [
+   -13623,
+   -9102
+  ],
+  [
+   -12665,
+   -10394
+  ],
+  [
+   -11585,
+   -11585
+  ],
+  [
+   -10394,
+   -12665
+  ],
+  [
+   -9102,
+   -13623
+  ],
+  [
+   -7723,
+   -14449
+  ],
+  [
+   -6270,
+   -15137
+  ],
+  [
+   -4756,
+   -15679
+  ],
+  [
+   -3196,
+   -16069
+  ],
+  [
+   -1606,
+   -16305
+  ],
+  [
+   0,
+   -16384
+  ],
+  [
+   1606,
+   -16305
+  ],
+  [
+   3196,
+   -16069
+  ],
+  [
+   4756,
+   -15679
+  ],
+  [
+   6270,
+   -15137
+  ],
+  [
+   7723,
+   -14449
+  ],
+  [
+   9102,
+   -13623
+  ],
+  [
+   10394,
+   -12665
+  ],
+  [
+   11585,
+   -11585
+  ],
+  [
+   12665,
+   -10394
+  ],
+  [
+   13623,
+   -9102
+  ],
+  [
+   14449,
+   -7723
+  ],
+  [
+   15137,
+   -6270
+  ],
+  [
+   15679,
+   -4756
+  ],
+  [
+   16069,
+   -3196
+  ],
+  [
+   16305,
+   -1606
+  ]
+ ],
+ "patches": [
+  {
+   "blob": "patch:drop 1",
+   "ch": 11,
+   "cw": 11,
+   "cx0": 14,
+   "cy0": 128,
+   "kind": "drop",
+   "name": "drop 1"
+  },
+  {
+   "blob": "patch:drop 2",
+   "ch": 11,
+   "cw": 11,
+   "cx0": 14,
+   "cy0": 133,
+   "kind": "drop",
+   "name": "drop 2"
+  },
+  {
+   "blob": "patch:drop 3",
+   "ch": 11,
+   "cw": 11,
+   "cx0": 14,
+   "cy0": 139,
+   "kind": "drop",
+   "name": "drop 3"
+  },
+  {
+   "blob": "patch:drop 4",
+   "ch": 11,
+   "cw": 11,
+   "cx0": 14,
+   "cy0": 144,
+   "kind": "drop",
+   "name": "drop 4"
+  },
+  {
+   "blob": "patch:drop 5",
+   "ch": 11,
+   "cw": 11,
+   "cx0": 14,
+   "cy0": 150,
+   "kind": "drop",
+   "name": "drop 5"
+  },
+  {
+   "blob": "patch:drop 6",
+   "ch": 11,
+   "cw": 11,
+   "cx0": 14,
+   "cy0": 155,
+   "kind": "drop",
+   "name": "drop 6"
+  },
+  {
+   "blob": "patch:drop 7",
+   "ch": 11,
+   "cw": 11,
+   "cx0": 14,
+   "cy0": 161,
+   "kind": "drop",
+   "name": "drop 7"
+  },
+  {
+   "blob": "patch:plunger gate",
+   "ch": 34,
+   "cw": 85,
+   "cx0": 75,
+   "cy0": 0,
+   "kind": "gate",
+   "name": "plunger gate"
+  }
+ ],
+ "plunger": {
+  "lane": [
+   75776,
+   18432,
+   81408,
+   170496
+  ],
+  "rest_y": 168448,
+  "x": 78592
+ },
+ "ramp": {
+  "centre": [
+   [
+    225.26,
+    362.4
+   ],
+   [
+    234.0,
+    342.0
+   ],
+   [
+    251.34,
+    301.54
+   ],
+   [
+    251.55,
+    301.02
+   ],
+   [
+    251.74,
+    300.51
+   ],
+   [
+    251.92,
+    299.98
+   ],
+   [
+    252.07,
+    299.45
+   ],
+   [
+    252.21,
+    298.92
+   ],
+   [
+    252.32,
+    298.39
+   ],
+   [
+    257.7,
+    271.5
+   ],
+   [
+    257.79,
+    271.0
+   ],
+   [
+    257.87,
+    270.5
+   ],
+   [
+    257.93,
+    269.99
+   ],
+   [
+    257.97,
+    269.49
+   ],
+   [
+    257.99,
+    268.99
+   ],
+   [
+    258.0,
+    268.48
+   ],
+   [
+    258.0,
+    241.56
+   ],
+   [
+    257.99,
+    241.04
+   ],
+   [
+    257.96,
+    240.52
+   ],
+   [
+    257.92,
+    240.01
+   ],
+   [
+    257.86,
+    239.49
+   ],
+   [
+    257.78,
+    238.97
+   ],
+   [
+    257.68,
+    238.46
+   ],
+   [
+    244.78,
+    175.78
+   ],
+   [
+    244.47,
+    174.53
+   ],
+   [
+    244.06,
+    173.32
+   ],
+   [
+    243.56,
+    172.14
+   ],
+   [
+    242.96,
+    171.0
+   ],
+   [
+    242.27,
+    169.88
+   ],
+   [
+    241.47,
+    168.8
+   ],
+   [
+    220.52,
+    142.26
+   ],
+   [
+    218.2,
+    139.73
+   ],
+   [
+    215.58,
+    137.67
+   ],
+   [
+    212.66,
+    136.06
+   ],
+   [
+    209.45,
+    134.92
+   ],
+   [
+    205.94,
+    134.23
+   ],
+   [
+    202.14,
+    134.0
+   ],
+   [
+    96.68,
+    134.0
+   ],
+   [
+    93.23,
+    134.19
+   ],
+   [
+    90.01,
+    134.78
+   ],
+   [
+    87.02,
+    135.75
+   ],
+   [
+    84.25,
+    137.11
+   ],
+   [
+    81.71,
+    138.86
+   ],
+   [
+    79.39,
+    140.99
+   ],
+   [
+    55.05,
+    166.77
+   ],
+   [
+    54.09,
+    167.87
+   ],
+   [
+    53.23,
+    169.01
+   ],
+   [
+    52.49,
+    170.19
+   ],
+   [
+    51.85,
+    171.42
+   ],
+   [
+    51.32,
+    172.7
+   ],
+   [
+    50.9,
+    174.01
+   ],
+   [
+    30.56,
+    247.98
+   ],
+   [
+    30.39,
+    248.65
+   ],
+   [
+    30.25,
+    249.33
+   ],
+   [
+    30.14,
+    250.01
+   ],
+   [
+    30.06,
+    250.7
+   ],
+   [
+    30.02,
+    251.38
+   ],
+   [
+    30.0,
+    252.07
+   ],
+   [
+    30.0,
+    427.79
+   ],
+   [
+    30.02,
+    428.52
+   ],
+   [
+    30.07,
+    429.25
+   ],
+   [
+    30.16,
+    429.98
+   ],
+   [
+    30.28,
+    430.71
+   ],
+   [
+    30.44,
+    431.43
+   ],
+   [
+    30.63,
+    432.15
+   ],
+   [
+    40.0,
+    464.0
+   ],
+   [
+    42.38,
+    472.09
+   ]
+  ],
+  "cross_y": 45466,
+  "dx": 5511,
+  "dy": -15429,
+  "end_y": 141773,
+  "mx": 59904,
+  "my": 105062
+ },
+ "reg_cell": 4,
+ "reg_cols": 80,
+ "reg_rows": 150,
+ "regions": {
+  "ARCH_TOP": 16,
+  "BUMPER1": 4,
+  "BUMPER2": 5,
+  "BUMPER3": 6,
+  "DRAIN": 17,
+  "FEED": 20,
+  "INLANE_L": 27,
+  "INLANE_R": 28,
+  "KICKBACK": 22,
+  "NONE": 0,
+  "ORBIT_L": 14,
+  "ORBIT_R": 15,
+  "OUTLANE_L": 29,
+  "OUTLANE_R": 30,
+  "PLUNGER": 18,
+  "RAMP_IN": 21,
+  "SLING_L": 7,
+  "SLING_R": 8,
+  "SPIN_L": 12,
+  "SPIN_R": 13,
+  "STANDUP1": 23,
+  "STANDUP2": 24,
+  "STANDUP3": 25,
+  "STANDUP4": 26,
+  "TOPLANE1": 1,
+  "TOPLANE2": 2,
+  "TOPLANE3": 3,
+  "WELL": 9,
+  "WORM_A": 10,
+  "WORM_B": 11
+ },
+ "rows": 300,
+ "slow_zone": [
+  15360,
+  114278,
+  61440,
+  135168
+ ],
+ "world": [
+  320,
+  600
+ ],
+ "worms": [
+  {
+   "name": "A",
+   "ox": 2951,
+   "oy": 16116,
+   "x": 13312,
+   "y": 36864
+  },
+  {
+   "name": "B",
+   "ox": -7498,
+   "oy": 14568,
+   "x": 59904,
+   "y": 132096
+  }
+ ]
+}
