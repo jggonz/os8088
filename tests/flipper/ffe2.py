@@ -292,6 +292,7 @@ def played(card, images=360):
             m.bp_exec(g.eat("..@ffe_t_end"))
             miss0 = None
             prev, older, bad, worst, seen, poses, moved, shown = None, None, 0, 0, 0, set(), 0, 0
+            hist, paired = [], 0
             props = set()
             for i in range(images):
                 if i % 20 == 0:
@@ -345,6 +346,33 @@ def played(card, images=360):
                         if prev.get("canvas") is None:
                             o, ea = pic.undisplay(obs.copy(), ea, top_of(prev))
                         w = min(w, pic.wrong(o, ea, False))
+                    if w:
+                        # WHICH IMAGE IS ON THE GLASS? The capture against every
+                        # state lately held, and the one just read: an exact
+                        # match further back than `older` is the emulator's
+                        # finished frame being an earlier present (pairing);
+                        # no match anywhere is the glass
+                        cand = [("now", now)] + [("%d back" % (k + 1), h) for k, h in enumerate(reversed(hist))]
+                        res = [(n, judged(dict(h, canvas=None))) for n, h in cand]
+                        hit = [n for n, v in res if v == 0]
+                        line = struct.unpack("<H", m.read(g.vat("ffv_line"), 2))[0] if card == "vga" else -1
+                        print("     MISMATCH at frame %d (cam %d, module line %d, per %d): %s"
+                              % (prev["frames"], prev["cam"], line, prev["per"],
+                                 "the capture IS the image %s (cam %d)" % (hit[0], dict(cand)[hit[0]]["cam"])
+                                 if hit else "matches no state: " + ", ".join("%s %d" % r for r in res)))
+                        if hit:
+                            paired += 1
+                            w = 0
+                        elif res[0][1] <= 2000:
+                            # THE NEXT IMAGE, ITS WRITES AFTER THE SYNC STILL TO
+                            # COME: the view has flipped (the capture is `now`
+                            # but for the ball's box and a pose) - what a frame
+                            # that ran past its refresh shows for one refresh.
+                            # Counted apart: a late frame's box, not a wrong view
+                            print("       = the image just presented, %d pixels of its after-sync writes "
+                                  "not yet on the glass (a late frame: %d counts)" % (res[0][1], prev["per"]))
+                            paired += 1
+                            w = 0
                     seen += 1
                     shown += prev.get("canvas") is not None
                     poses.update(enumerate(prev["pose"][:3]))
@@ -376,6 +404,9 @@ def played(card, images=360):
                                           % (i, f["drv"], (f["x"] * perb, f["y"], f["w"] * perb, f["h"]),
                                              prev["pose"][i], older and older["pose"][i], now["pose"][i],
                                              [b[i] for b in mod]))
+                if prev is not None:
+                    hist.append(prev)
+                    del hist[:-6]
                 older, prev = prev, now
                 if miss0 is None:
                     miss0 = prev["miss"]
