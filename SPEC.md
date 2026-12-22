@@ -80308,13 +80308,21 @@ that sets 105h writes C8h ← 30h, and the release puts back 00h. Every
 single-write key-off silences the note the package actually played.
 
 **Which chip: two tests, and an OPL3 must pass both** (`opl_kind_probe`).
-Status bits 1-2 read 1 on an OPL2 and 0 on an OPL3 - every period driver's
-test - but an EMULATED OPL2 may answer 0s there too, and a player that then
+Status bits 1-2 both read 1 on an OPL2 and 0 on an OPL3 - every period
+driver's test, and one bit alone is not an OPL2's answer (Linux's rule) - but an EMULATED OPL2 may answer 0s there too, and a player that then
 believed in a second bank would send half its voices nowhere. So the second
 test asks the bank: timer 1 programmed through 38Ah runs on an OPL2 whose
 decode aliases 38Ah onto 388h, and never on an OPL3, where those are 102h and
 104h. An OPL3's second bank is zeroed at init as the first always was: a warm
 restart inherits whatever the last program left there.
+
+**Both the test and that zeroing set NEW (105h ← 1) first and clear it
+after.** Out of NEW mode a YMF262 masks the bank bit of every register except
+105h, so 38Ah is bank 0 there. Until 2026-12-22 the test did not set it, so
+the timer ran and a genuine OPL3 was reported as an OPL2. An Avance ALS100+
+was reported so from the field, and 86Box's Sound Blaster 16 had been put
+down to the emulator. The zeroing had the same fault and cleared bank 0
+twice. An aliasing OPL2 has no register 05h and ignores the write.
 
 **Cost: 603 bytes of `SOUND.DRV`** (6,686 → 7,289), no kernel byte. The
 allocator's two tables grew from 9 entries to 18, `opl_wr` became the bank-0
@@ -80329,10 +80337,9 @@ with 35 - the YM3812's 3.3 us and 23 us, with room, at an ISA read's ~1 us.
 either write. The chip is taken to be one when `opl_kind_probe` says so
 (both of its tests: the status bits and the timer through 38Ah) OR when the
 Sound Blaster beside it answers DSP version 4 or later - an SB16 or a true
-compatible, every one of which carries an OPL3-class chip. The second is
-not a guess at the bank: 86Box's SB16, a YMF262, fails the probe's
-second-bank test and stays `SND_OPL2` for the claim, which is what that test
-is for, while its delays are an OPL3's. It is what RealDMG's FM sound costs, a few
+compatible, every one of which carries an OPL3-class chip. The second
+decides the delays alone and never the claim's mode; it dates from when the
+probe called 86Box's SB16, a YMF262, an OPL2 (§34.12). It is what RealDMG's FM sound costs, a few
 registers a channel each frame: on `286-mega`'s Sound Blaster 16 the
 writes' delays were ~2% of the machine in Kirby's Dream Land, which a
 profile that sorted every address at or above F0000h as the BIOS had been
@@ -80452,6 +80459,44 @@ Three changes, with no new verb:
 
 `tests/essaux.py` (row `essaux`) runs the shipped routines against a model
 that does not ACK in UART mode, and runs a `--break` arm itself.
+
+#### 34.13.4 An Avance ALS100+'s MPU-401 is switched on
+
+**The card has an MPU-401 and a machine can leave it off.** It is a Plug and
+Play logical device of its own, beside the Sound Blaster, the FM and the game
+port, so firmware or a tool that configured the Sound Blaster has not
+necessarily configured it. The mixer then works and neither base answers.
+
+The card has the same setting in its mixer, and Avance's own DOS setup
+(`A3INIT.EXE`, the ALS100+ package) uses that and never selects the MPU's
+logical device:
+
+| mixer index | what |
+|---|---|
+| `DFh` | the chip, in the high nibble; A3INIT refuses any but 2 |
+| `CAh` | bit 0: the MPU-401 is enabled |
+| `CCh`, `CDh` | its base, high byte then low |
+| `CEh` | its IRQ, low nibble; A3INIT writes 0 when it disables the interface |
+
+`mpu_find` runs `mpu_probe` and, only when that finds nothing, asks this card.
+**Every gate is before the first write**: a CT1745-class mixer (`[mix_kind]`
+3), `DFh`'s high nibble 2, a port pin that is not Off, and a base where eight
+ports read FFh, since 330h is also an Adaptec's. An interface already on at a
+base the search does not try (Plug and Play may choose 100h-3F0h) is probed
+there, and nothing is written. Otherwise it is enabled at 330h, or 300h, or
+the pinned port alone, with **no IRQ**, since this driver polls. A register
+that does not read back means another chip: all three are put back and there
+is no MPU-401. The card is left enabled at detach, as the mixer's levels are
+(§34.15).
+
+No bus-wide Plug and Play sequence is sent: isolation would reassign every
+other card's select number for the sake of one card's MIDI port.
+
+**Cost, with §34.12's probe fix: 237 bytes of `SOUND.DRV`** (10,944 → 11,181;
+185 on the disk under `PKGZ`), all attach-only, so no machine keeps them.
+`tests/als100.py` (row `als100`) runs the shipped routines against models of
+the FM chips and of this card, and breaks each fix itself. **No physical
+ALS100+ has run it** (docs/FIELD-NOTES.md 77).
 
 ### 34.14 The Covox Speech Thing — a DAC on the parallel port (`SOUND.DRV`, `drivers/sound/covox.inc`, `apps/os88spk.inc`)
 

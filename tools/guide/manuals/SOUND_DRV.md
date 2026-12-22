@@ -17,7 +17,8 @@ The driver knows these kinds of sound hardware:
   module, and recording from the card's input.
 - **MPU-401**, a MIDI interface. Notes go out to a synthesizer on the
   interface, such as a Roland module or a Waveblaster daughterboard on the
-  card, which plays them with its own instruments.
+  card, which plays them with its own instruments. On an Avance Logic
+  ALS100+ card the driver switches the interface on if nothing else has.
 - **Covox Speech Thing**, a small sound plug on a printer port.
 - **PicoMEM**, a card that can act as an AdLib and a Sound Blaster. The
   driver switches those sounds on for you, which on DOS needs a separate
