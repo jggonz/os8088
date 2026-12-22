@@ -86,6 +86,7 @@
       return {id: p.id, kind: p.kind, n: parseInt(p.id.replace(/[^0-9]/g, ""), 10) || 0, x: p.x, y: p.y, w: p.w, h: p.h,
               poses: p.poses, frames: p.events.length ? p.events[0].frames[0] : 0, px: blob(p.px), at: -9999};
     });
+    this.evAt = {};
     this.plate = blob(DATA.plate);
     this.over = blob(DATA.over);                 // 600 rows x 40 bytes, a bit a pixel
     this.frame = new Uint8Array(VIEW_W * VIEW_H);
@@ -172,12 +173,13 @@
       what = "";
       for (i = 0; i < S.ev.length; i++) {
         e = S.ev[i]; code = e >> 8; arg = e & 255;
+        this.evAt[code * 256 + arg] = t;
         if (code === EV.SLING) this.propHit("sling", arg, t);
         else if (code === EV.KICKBACK) this.propHit("kickback", 0, t);
         if (code === EV.BUMPER) { this.flash[3 + arg] = t + 20; what = what || "BUMPER"; }
         else if (code === EV.STANDUP) { this.flash[13 + arg] = t + 32; what = "TARGET " + (arg + 1); }
         else if (code === EV.DROP) what = "HORIZON " + "HORIZON".charAt(arg);
-        else if (code === EV.INLANE) { this.flash[37 + arg] = t + 50; what = what || "INLANE"; }
+        else if (code === EV.INLANE) { this.flash[37 + arg] = t + 52; what = what || "INLANE"; }
         else if (code === EV.OUTLANE) { this.flash[39 + arg] = t + 80; what = "OUTLANE"; }
         else if (code === EV.ORBIT) this.flash[17 + arg] = t + 120;
         else if (code === EV.TOPLANE) what = "TOP LANE " + (arg + 1);
@@ -467,7 +469,56 @@
   };
 
   // ----------------------------------------------------------- the lamps --
+  /* THE LAMPS, FROM THE RECORDS (art/props/props.json, `light`): the page draws
+   * what the records say. lampStatesPage below is the page's first lamp logic,
+   * kept as the check: web_check.js runs both over a long autoplay. */
+  G.lampDerived = function () {
+    var S = this.sim, EV = FF.EV, t = S.t, at = this.evAt, m = S.mode, o, i, d;
+    if (S.state === FF.ST_OVER || (S.bonus_hold && S.state === FF.ST_DRAINED) || S.tilted) o = 0;
+    else if (S.state === FF.ST_PLAY && S.reg === S.R.PLUNGER && S.gate) o = 1;
+    else if (m) o = 2;
+    else if (S.lock_lit) o = 3;
+    else if (S.hole_lit) o = 4;
+    else if (S.skill_t && S.state === FF.ST_PLAY) o = 5;
+    else o = 6;
+    d = {always: 1, obj: o,
+         want_lane: (o === 1 || o === 5) ? S.skill_lane : -1,
+         want_arrows: (o === 2 && (m === 1 || m === 3)) ? 1 : 0,
+         want_ramp: (o === 6 || (o === 2 && (m === 1 || m === 3))) ? 1 : 0,
+         want_jackpot: (o === 3 || o === 4 || (o === 2 && m === 2)) ? 1 : 0,
+         want_bumpers: (o === 2 && m === 4) ? 1 : 0,
+         want_standups: (o === 2 && m === 5) ? 1 : 0,
+         want_lock: (S.lock_lit && (o === 2 || o === 3)) ? S.locks + 1 : 0,
+         want_mode: o === 4 ? S.next_mode : 0};
+    for (i = 0; i < 3; i++) d["hit_bumper_" + i] = t - (at[EV.BUMPER * 256 + i] || -9999) < 20 ? 1 : 0;
+    for (i = 0; i < 4; i++) d["hit_standup_" + i] = t - (at[EV.STANDUP * 256 + i] || -9999) < 32 ? 1 : 0;
+    return d;
+  };
   G.lampStates = function () {
+    var rules = this.DATA.lampRules, S = this.sim, t = S.t, d, lit = [], i, r, at = this.evAt;
+    if (!rules) return this.lampStatesPage();
+    d = this.lampDerived();
+    function test(T) {
+      if (!T) return 0;
+      var n = T[0], k = n.indexOf("["), v;
+      v = n in d ? d[n] : (k > 0 ? S[n.slice(0, k)][parseInt(n.slice(k + 1), 10)] : S[n]);
+      if (T[1] === "ge") return v >= T[2] ? 1 : 0;
+      if (T[1] === "eq") return v === T[2] ? 1 : 0;
+      if (T[1] === "bit") return (v >> T[2]) & 1;
+      if (T[1] === "nz") return v ? 1 : 0;
+      return v ? 0 : 1;
+    }
+    var blink = ((t / BLINK_STEPS) | 0) & 1;
+    for (i = 0; i < rules.length; i++) {
+      r = rules[i];
+      if (r[0] === "steady") lit.push(test(r[1]));
+      else if (r[0] === "blink") lit.push(test(r[2]) ? blink : test(r[3]));
+      else lit.push(t - (at[FF.EV[r[2].slice(3)] * 256 + r[3]] || -9999) < r[1] * STEPS ? 1 : 0);
+    }
+    return lit;
+  };
+
+  G.lampStatesPage = function () {
     var S = this.sim, lit = [], i, t = S.t, f = this.flash;
     var blink = ((t / BLINK_STEPS) | 0) & 1;
     function fl(n) { return f[n] > t; }
@@ -475,7 +526,7 @@
     for (i = 0; i < 3; i++) lit[i] = (S.lanes >> i) & 1;
     for (i = 0; i < 3; i++) lit[3 + i] = fl(3 + i) ? 1 : 0;
     for (i = 0; i < 7; i++) lit[6 + i] = (S.drops >> i) & 1;                 // a target that is up shows its card
-    for (i = 0; i < 4; i++) lit[13 + i] = fl(13 + i) ? ((t >> 3) & 1) : 1;
+    for (i = 0; i < 4; i++) lit[13 + i] = fl(13 + i) ? 0 : 1;               // lit; dark while it was just hit
     lit[17] = 1;
     lit[18] = 1;
     lit[19] = 0;

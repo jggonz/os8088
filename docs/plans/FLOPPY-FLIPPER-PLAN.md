@@ -595,6 +595,32 @@ are the contract.
   mismatches that were not reproduced.
 - **Load time is up, not down**: VGA 19.9 s, CGA 12.8, Hercules 16.0.
 
+### 6.2.6 Measured: loading, pause and keys
+
+The sixth engine milestone (2026-12-22). FLIPPER-SPEC sections 20 to 23
+are the contract and the full tables.
+
+- **Loading is shown and accounted for, not cut.** VGA 20.3 s, CGA 13.1,
+  Hercules 16.6. On VGA the table's reads are 13.6 s of it (32 disk calls
+  for 363 sectors; the controller's transfer alone is 5.9 s), unpacking 3.9
+  and the rest 2.3. The disk is the floor; merging reads to the 21-call
+  minimum would save about 2 s and is not done. The player sees a bar in
+  the window, and on VGA the picture arriving band by band.
+- **Pause** stops the model's clock and the sound and resumes without a
+  lurch; Esc leaves from a pause and from a clip. Checked on all three
+  cards by `tests/flipper/ffe6.py`.
+- **A tap shorter than a frame was never seen**, because the engine read
+  the key map once a frame. Every key typed since the last frame now counts
+  in that frame: 60 taps of 4 ms each give 59 or 60 flips on every card.
+  **Shift is the exception** - it types nothing, so a Shift tap under one
+  frame can still be lost (8 of 60 at 4 ms, 46 to 60 of 60 at 30 ms).
+- **Memory, at the first frame on a 640KB machine**: VGA 288KB in 7 claims,
+  CGA 335KB in 8, Hercules 406KB in 8, with 185KB, 156KB and 93KB free. A
+  pre-check refuses before touching the disk and names the amount needed.
+- **Still open**: VGA misses 1.3% of frames; a whole-view mismatch on VGA
+  about once in 150 images is suspected to be the check pairing the wrong
+  frames, and that is not proven.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half

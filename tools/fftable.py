@@ -162,9 +162,15 @@ def flips():
     L = ehart.LAYOUTS["glass"]
     cv = ehart.build(L)
     pal = ehart.palette(cv)
-    rgb_p, plate = ehart.finish(L, cv, pal, False, False)
-    # (the glass of the displays is empty in a plate: leds=False)
-    base = {"vga": plate, "cga": ehart.cga(cv, pal, plate, leds=False),
+    _, plate = ehart.finish(L, cv, pal, False, False)
+    # THE PLATES AND THE POSES SHOW EVERY LAMP OFF, as ehart.py's own plates do
+    # (and the glass of the displays empty: leds=False): the engine lights
+    # what the state says
+    for lm in cv.lamps:
+        lm["lit"] = False
+    off = ehart.palette(cv, lit=lambda lm_: False)
+    rgb_p, _ = ehart.finish(L, cv, pal, False, False)
+    base = {"vga": plate, "cga": ehart.cga(cv, off, plate, leds=False),
             "herc": ehart.hercules(cv, rgb_p, plate, leds=False).astype(np.uint8)}
     for c, name in (("vga", "eh-vga-plate.png"), ("cga", "eh-cga-plate.png"), ("herc", "eh-herc-plate.png")):
         ref = np.array(Image.open(PLAN / "art" / name))
@@ -183,7 +189,7 @@ def flips():
         V["flippers"], V["upper_flipper"] = ends[:2], ends[2]
         rgb, idx = ehart.finish(V, cv, pal, True, False)
         poses["vga"].append(idx)
-        poses["cga"].append(ehart.cga(cv, pal, idx, leds=False))
+        poses["cga"].append(ehart.cga(cv, off, idx, leds=False))
         poses["herc"].append(ehart.hercules(cv, rgb, idx, cv.sprite, leds=False).astype(np.uint8))
     # a flipper's own window in world pixels and lines: its pivot and every
     # tip, 12 round them; the lower pair parted half way between their pivots
@@ -244,6 +250,38 @@ def prop_list(card, recs):
     not what the page does (FLIPPER-SPEC 16.3 lists the differences)."""
     lamps = [r["id"] for r in recs.values() if "indices" in r]
     assert len(lamps) == NLAMP, len(lamps)
+    # THE RECORDS' RULES ARE READ - against what the engine does: each lamp's
+    # `light` must be the rule ffe_lamps carries for its number, or the build
+    # stops (the engine evaluates the page's lampStates and objective in
+    # code; a record that says something else is a lamp that would not do
+    # what the record says)
+    B = lambda test, other: ["blink", "fast", test, other]       # noqa: E731
+    want = ([B(["want_lane", "eq", i], ["lanes", "bit", i]) for i in range(3)]
+            + [B(["want_bumpers", "nz", 0], ["hit_bumper_%d" % i, "nz", 0]) for i in range(3)]
+            + [["steady", ["drops", "bit", i]] for i in range(7)]
+            + [B(["want_standups", "nz", 0], ["hit_standup_%d" % i, "z", 0]) for i in range(4)]
+            + [B(["want_arrows", "nz", 0], ["always", "nz", 0])] * 2
+            + [B(["want_ramp", "nz", 0], None)]
+            + [["steady", ["spin_v[%d]" % i, "nz", 0]] for i in range(2)]
+            + [B(["want_lock", "eq", i], ["locks", "ge", i]) for i in (1, 2, 3)]
+            + [["steady", ["cool_worm", "z", 0]]] * 2
+            + [B(["want_mode", "eq", i], ["mode", "eq", i]) for i in range(1, 6)]
+            + [["steady", ["mult", "ge", i]] for i in range(2, 7)]
+            + [["flash", None, "EV_INLANE", i] for i in range(2)]
+            + [["flash", None, "EV_OUTLANE", i] for i in range(2)]
+            + [["steady", ["kickback", "nz", 0]], ["steady", ["save_t", "nz", 0]],
+               B(["want_jackpot", "nz", 0], None)])
+    for n, rid in enumerate(lamps):
+        got = list(recs[rid]["light"])
+        if got[0] == "flash":
+            got[1] = None
+        if got != want[n]:
+            raise SystemExit("fftable: lamp %d (%s) has the rule %r; apps/flipper/ffeng.asm "
+                             "ffe_lamps carries %r" % (n, rid, recs[rid]["light"], want[n]))
+    if recs["hole"]["light"] != ["blink", "slow", ["lock_lit", "nz", 0], ["hole_lit", "nz", 0]]:
+        raise SystemExit("fftable: the hole's rule is not the one ffe_props carries")
+    global FLASH
+    FLASH = {"INLANE": recs[lamps[37]]["light"][1], "OUTLANE": recs[lamps[39]]["light"][1]}
     out = [("sling%d" % i, ("EVENT", "SLING", i)) for i in range(2)]
     out += [("spinner%d" % i, ("SPIN", i)) for i in range(2)]
     out += [("plunger", ("PLUNGE",)), ("kick", ("EVENT", "KICKBACK", 255)), ("hole", ("HOLE",))]
@@ -332,6 +370,10 @@ def sprites(card):
         # pose is the plate but for the prop, so nothing else need be kept
         # or moved (the export's boxes are generous: 35KB of poses on the
         # Hercules as given)
+        plate = art(card)[0]
+        if any(data[0][j] != plate[y + j][x:x + w] for j in range(h)):
+            raise SystemExit("fftable: %s's pose 0 on the %s is not the plate (the engine "
+                             "starts every prop from the plate)" % (r["id"], card))
         dif = [j for j in range(h) if any(data[k][j] != data[0][j] for k in range(1, n))] or [0]
         cols = [i for i in range(w) if any(data[k][j][i] != data[0][j][i]
                                            for k in range(1, n) for j in range(h))] or [0]
@@ -394,6 +436,7 @@ def sprites(card):
     return out
 
 
+FLASH = {}
 SIDE_X, SIDE_W, SIDE_Y, SIDE_H = 16, 64, 600, 72  # the VGA: beside the compose buffer
 
 
@@ -477,10 +520,14 @@ def flip_chunk(card, store):
                      max(1, round(rate / 6)),    # the wanted shot blinks 3 times a second
                      q, K["SPIN_UNIT"] // 8,
                      -(-(K["PL_MAX"] + 1) // 3), -(-2 * (K["PL_MAX"] + 1) // 3))
-    fl_rows = (("BUMPER", 3, 20), ("STANDUP", 13, 32), ("INLANE", 37, 50), ("OUTLANE", 39, 80))
+    # (a bumper's and a stand-up's are the page's steps - props.json's
+    # hit_bumper_N, hit_standup_N; the lanes' are the records' frames at 35)
+    fl_rows = (("BUMPER", 3, secs(20)), ("STANDUP", 13, secs(32)),
+               ("INLANE", 37, max(1, round(FLASH["INLANE"] * rate / 35))),
+               ("OUTLANE", 39, max(1, round(FLASH["OUTLANE"] * rate / 35))))
     assert A["FFJ_FLIP"] - A["FFJ_FL"] == 4 * len(fl_rows)
     for i, (ev, base, steps) in enumerate(fl_rows):
-        struct.pack_into("<BBH", b, A["FFJ_FL"] + 4 * i, A["FFEV_" + ev], base, secs(steps))
+        struct.pack_into("<BBH", b, A["FFJ_FL"] + 4 * i, A["FFEV_" + ev], base, steps)
     box = lambda f: "lamp" not in f                              # noqa: E731
     pairs = [(i, j) for i in range(n) for j in range(i + 1, n) if box(fl[i]) and box(fl[j])
              and fl[i]["x"] < fl[j]["x"] + fl[j]["w"] and fl[j]["x"] < fl[i]["x"] + fl[i]["w"]

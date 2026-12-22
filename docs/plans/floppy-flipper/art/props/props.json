@@ -1,10 +1,19 @@
 {
  "note": "see sim/props.py; boxes in world pixels (320 x 600); herc boxes in 640 x 936",
- "light_rules": "steady TEST | blink RATE TEST ELSE (slow: 12 frames on, 12 off; fast: 6 and 6) | flash FRAMES EVENT ARG; TEST = [state word, ge|eq|bit|nz|z, value]",
+ "light_rules": "steady TEST | blink RATE TEST ELSE (one rate, fast: 23 steps on, 23 off) | flash FRAMES EVENT ARG; TEST = [state word, ge|eq|bit|nz|z, value]",
  "derived_states": {
-  "skill_lane_wanted": "skill_lane while skill_t > 0, else -1",
-  "locks_next_lit": "locks + 1 while lock_lit, else 0",
-  "next_mode_open": "next_mode while hole_lit, else 0"
+  "always": "1",
+  "obj": "the objective's number, as above",
+  "want_lane": "skill_lane while obj is 1 or 5, else -1",
+  "want_arrows": "1 while obj is 2 and mode is 1 or 3",
+  "want_ramp": "1 while obj is 6, or obj is 2 and mode is 1 or 3",
+  "want_jackpot": "1 while obj is 3 or 4, or obj is 2 and mode is 2",
+  "want_bumpers": "1 while obj is 2 and mode is 4",
+  "want_standups": "1 while obj is 2 and mode is 5",
+  "want_lock": "locks + 1 while lock_lit and obj is 2 or 3, else 0",
+  "want_mode": "next_mode while obj is 4, else 0",
+  "hit_bumper_N": "nonzero for 20 steps after EV_BUMPER N",
+  "hit_standup_N": "nonzero for 32 steps after EV_STANDUP N (the lamp is LIT, and dark while this runs)"
  },
  "frame_rate": 35,
  "palette_indices": 88,
@@ -331,9 +340,9 @@
    "id": "hole",
    "kind": "hole",
    "x": 136,
-   "y": 290,
+   "y": 288,
    "w": 32,
-   "h": 20,
+   "h": 24,
    "poses": [
     "shut",
     "open"
@@ -356,14 +365,14 @@
    ],
    "herc": {
     "x": 272,
-    "y": 452,
+    "y": 449,
     "w": 64,
-    "h": 32
+    "h": 38
    },
    "bytes": {
-    "vga": 1280,
-    "cga": 320,
-    "herc": 512
+    "vga": 1536,
+    "cga": 384,
+    "herc": 608
    }
   },
   {
@@ -379,7 +388,7 @@
    ],
    "class": "AMBIENT",
    "vga": "none",
-   "state": "sprung for 4 frames after the ball leaves region FOOT_L going down",
+   "state": "sprung while reg is FOOT_L (region 31) and vy > 0 - the test the model's own damper makes there every step; no event exists for it, and none is needed",
    "herc": {
     "x": 32,
     "y": 619,
@@ -405,7 +414,7 @@
    ],
    "class": "AMBIENT",
    "vga": "none",
-   "state": "sprung for 4 frames after the ball leaves region FOOT_R going down",
+   "state": "sprung while reg is FOOT_R (region 32) and vy > 0 - the test the model's own damper makes there every step; no event exists for it, and none is needed",
    "herc": {
     "x": 512,
     "y": 619,
@@ -820,7 +829,7 @@
     "blink",
     "fast",
     [
-     "skill_lane_wanted",
+     "want_lane",
      "eq",
      0
     ],
@@ -892,7 +901,7 @@
     "blink",
     "fast",
     [
-     "skill_lane_wanted",
+     "want_lane",
      "eq",
      1
     ],
@@ -964,7 +973,7 @@
     "blink",
     "fast",
     [
-     "skill_lane_wanted",
+     "want_lane",
      "eq",
      2
     ],
@@ -1033,10 +1042,18 @@
     ]
    },
    "light": [
-    "flash",
-    5,
-    "EV_BUMPER",
-    0
+    "blink",
+    "fast",
+    [
+     "want_bumpers",
+     "nz",
+     0
+    ],
+    [
+     "hit_bumper_0",
+     "nz",
+     0
+    ]
    ],
    "herc": {
     "x": 176,
@@ -1097,10 +1114,18 @@
     ]
    },
    "light": [
-    "flash",
-    5,
-    "EV_BUMPER",
-    1
+    "blink",
+    "fast",
+    [
+     "want_bumpers",
+     "nz",
+     0
+    ],
+    [
+     "hit_bumper_1",
+     "nz",
+     0
+    ]
    ],
    "herc": {
     "x": 320,
@@ -1161,10 +1186,18 @@
     ]
    },
    "light": [
-    "flash",
-    5,
-    "EV_BUMPER",
-    2
+    "blink",
+    "fast",
+    [
+     "want_bumpers",
+     "nz",
+     0
+    ],
+    [
+     "hit_bumper_2",
+     "nz",
+     0
+    ]
    ],
    "herc": {
     "x": 256,
@@ -1687,10 +1720,18 @@
     ]
    },
    "light": [
-    "flash",
-    8,
-    "EV_STANDUP",
-    0
+    "blink",
+    "fast",
+    [
+     "want_standups",
+     "nz",
+     0
+    ],
+    [
+     "hit_standup_0",
+     "z",
+     0
+    ]
    ],
    "herc": {
     "x": 464,
@@ -1751,10 +1792,18 @@
     ]
    },
    "light": [
-    "flash",
-    8,
-    "EV_STANDUP",
-    1
+    "blink",
+    "fast",
+    [
+     "want_standups",
+     "nz",
+     0
+    ],
+    [
+     "hit_standup_1",
+     "z",
+     0
+    ]
    ],
    "herc": {
     "x": 464,
@@ -1815,10 +1864,18 @@
     ]
    },
    "light": [
-    "flash",
-    8,
-    "EV_STANDUP",
-    2
+    "blink",
+    "fast",
+    [
+     "want_standups",
+     "nz",
+     0
+    ],
+    [
+     "hit_standup_2",
+     "z",
+     0
+    ]
    ],
    "herc": {
     "x": 464,
@@ -1879,10 +1936,18 @@
     ]
    },
    "light": [
-    "flash",
-    8,
-    "EV_STANDUP",
-    3
+    "blink",
+    "fast",
+    [
+     "want_standups",
+     "nz",
+     0
+    ],
+    [
+     "hit_standup_3",
+     "z",
+     0
+    ]
    ],
    "herc": {
     "x": 496,
@@ -1946,11 +2011,15 @@
     "blink",
     "fast",
     [
-     "mode",
-     "eq",
-     3
+     "want_arrows",
+     "nz",
+     0
     ],
-    null
+    [
+     "always",
+     "nz",
+     0
+    ]
    ],
    "herc": {
     "x": 80,
@@ -2014,11 +2083,15 @@
     "blink",
     "fast",
     [
-     "mode",
-     "eq",
-     3
+     "want_arrows",
+     "nz",
+     0
     ],
-    null
+    [
+     "always",
+     "nz",
+     0
+    ]
    ],
    "herc": {
     "x": 464,
@@ -2035,8 +2108,8 @@
   {
    "id": "ramp_arrow",
    "kind": "lamp",
-   "x": 216,
-   "y": 344,
+   "x": 192,
+   "y": 373,
    "w": 24,
    "h": 18,
    "poses": [
@@ -2082,15 +2155,15 @@
     "blink",
     "fast",
     [
-     "hole_lit",
-     "z",
+     "want_ramp",
+     "nz",
      0
     ],
     null
    ],
    "herc": {
-    "x": 432,
-    "y": 536,
+    "x": 384,
+    "y": 581,
     "w": 48,
     "h": 29
    },
@@ -2280,9 +2353,9 @@
    },
    "light": [
     "blink",
-    "slow",
+    "fast",
     [
-     "locks_next_lit",
+     "want_lock",
      "eq",
      1
     ],
@@ -2352,9 +2425,9 @@
    },
    "light": [
     "blink",
-    "slow",
+    "fast",
     [
-     "locks_next_lit",
+     "want_lock",
      "eq",
      2
     ],
@@ -2424,9 +2497,9 @@
    },
    "light": [
     "blink",
-    "slow",
+    "fast",
     [
-     "locks_next_lit",
+     "want_lock",
      "eq",
      3
     ],
@@ -2495,10 +2568,12 @@
     ]
    },
    "light": [
-    "flash",
-    12,
-    "EV_WORM",
-    0
+    "steady",
+    [
+     "cool_worm",
+     "z",
+     0
+    ]
    ],
    "herc": {
     "x": 96,
@@ -2559,10 +2634,12 @@
     ]
    },
    "light": [
-    "flash",
-    12,
-    "EV_WORM",
-    1
+    "steady",
+    [
+     "cool_worm",
+     "z",
+     0
+    ]
    ],
    "herc": {
     "x": 176,
@@ -2624,9 +2701,9 @@
    },
    "light": [
     "blink",
-    "slow",
+    "fast",
     [
-     "next_mode_open",
+     "want_mode",
      "eq",
      1
     ],
@@ -2696,9 +2773,9 @@
    },
    "light": [
     "blink",
-    "slow",
+    "fast",
     [
-     "next_mode_open",
+     "want_mode",
      "eq",
      2
     ],
@@ -2768,9 +2845,9 @@
    },
    "light": [
     "blink",
-    "slow",
+    "fast",
     [
-     "next_mode_open",
+     "want_mode",
      "eq",
      3
     ],
@@ -2840,9 +2917,9 @@
    },
    "light": [
     "blink",
-    "slow",
+    "fast",
     [
-     "next_mode_open",
+     "want_mode",
      "eq",
      4
     ],
@@ -2912,9 +2989,9 @@
    },
    "light": [
     "blink",
-    "slow",
+    "fast",
     [
-     "next_mode_open",
+     "want_mode",
      "eq",
      5
     ],
@@ -3314,7 +3391,7 @@
    },
    "light": [
     "flash",
-    12,
+    13,
     "EV_INLANE",
     0
    ],
@@ -3378,7 +3455,7 @@
    },
    "light": [
     "flash",
-    12,
+    13,
     "EV_INLANE",
     1
    ],
@@ -3592,9 +3669,9 @@
    "id": "shoot_again",
    "kind": "lamp",
    "x": 136,
-   "y": 542,
+   "y": 577,
    "w": 24,
-   "h": 16,
+   "h": 12,
    "poses": [
     "off",
     "on"
@@ -3635,25 +3712,23 @@
     ]
    },
    "light": [
-    "blink",
-    "fast",
+    "steady",
     [
      "save_t",
      "nz",
      0
-    ],
-    null
+    ]
    ],
    "herc": {
     "x": 272,
-    "y": 845,
+    "y": 900,
     "w": 48,
-    "h": 26
+    "h": 19
    },
    "bytes": {
     "vga": 0,
-    "cga": 192,
-    "herc": 312
+    "cga": 144,
+    "herc": 228
    }
   },
   {
@@ -3706,15 +3781,11 @@
     "blink",
     "fast",
     [
-     "lock_lit",
+     "want_jackpot",
      "nz",
      0
     ],
-    [
-     "hole_lit",
-     "nz",
-     0
-    ]
+    null
    ],
    "herc": {
     "x": 272,

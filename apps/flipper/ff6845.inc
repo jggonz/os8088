@@ -76,7 +76,7 @@ ffv_hdr:
     dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
     dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
     dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
-    dw ffv_v_commit, ffv_v_wcal
+    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek
     times FFM_CARD - ($ - $$) db 0
     dw FV_KIND
     dw FV_VRPORT
@@ -182,10 +182,10 @@ ffv_v_init:
     mov [ffv_sln], ax
     xor bx, bx
 .fl:
-    mov byte [ffv_pose + bx], 0FFh ; (every one: the plate has no flipper,
-    call ffv_stales             ; and it has some of the lamps LIT)
-    inc bx
-    cmp bx, [ffv_nspr]
+    mov byte [ffv_pose + bx], 0FFh ; (the flippers: the plate has none. A
+    call ffv_stales             ; prop's pose 0 IS the plate - tools/fftable.py
+    inc bx                      ; refuses one that is not)
+    cmp bx, FFJ_NFLIP
     jb .fl
     xor ax, ax
     mov dx, 0FFFFh              ; (every line)
@@ -546,6 +546,10 @@ FV_FJSZ     equ FFJ_BYTES
 ; first. A sprite that flaps with the ball elsewhere and the view still costs
 ; one copy a change, not two (E3: 8.2k of 17k on the CGA, 12.9k of 26k on the
 ; Hercules, were the picture's).
+ffv_v_peek:                     ; (the picture is in RAM: nothing to watch)
+    FF_VERB_IN
+    FF_VERB_OUT
+
 ffv_v_pose:
     FF_VERB_IN
     mov bx, ax

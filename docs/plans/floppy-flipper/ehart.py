@@ -1576,7 +1576,8 @@ def build(L):
     u = (e1[0] - e0[0], (e1[1] - e0[1]) * ASPECT)
     un = math.hypot(*u)
     arrow("ramp arrow", "orbit, ramp and spinner arrows",
-          (e0[0] - u[0] / un * 13, e0[1] - u[1] / un * 13 / ASPECT), u, 14, 12, VI, True)
+          (e0[0] - u[0] / un * 50 - 14, e0[1] - u[1] / un * 50 / ASPECT), u, 14, 12, VI, True)   # clear of the
+    # upper flipper's whole sweep (it lay under the flipper held up)
     for i, (sx, sy) in enumerate(L["spinners"]):
         sgn = 1 if i == 0 else -1
         circ(("left", "right")[i] + " spinner lamp", "orbit, ramp and spinner arrows", (sx, sy + 7),
@@ -1606,7 +1607,7 @@ def build(L):
     circ("left outlane", "inlane, outlane, kickback, shoot-again, jackpot", (outx, lny + 8), 4.2, RD, False)
     circ("right outlane", "inlane, outlane, kickback, shoot-again, jackpot", (2 * cx - outx, lny + 8), 4.2, RD, True)
     rbox("kickback", "inlane, outlane, kickback, shoot-again, jackpot", (outx, lny - 14), 5, 5, GR, True, rad=2.0)
-    circ("shoot again", "inlane, outlane, kickback, shoot-again, jackpot", (cx, fmid[1] - 16), 6.4, YE, True)
+    circ("shoot again", "inlane, outlane, kickback, shoot-again, jackpot", (cx, fmid[1] + 17), 5.0, YE, True)       # below the flippers' sweep (it lay in both their boxes)
     t = math.radians(270)
     rbox("jackpot", "inlane, outlane, kickback, shoot-again, jackpot",
          (hx, hy + (Rv + 5.6) * math.sin(t) / ASPECT), 9, 3.2, MG, True, rad=2.0)
@@ -2142,15 +2143,21 @@ def main():
     cpal = np.zeros((256, 3), np.uint8)
     cpal[:4] = CGA_PALS[a.cga]
     c_idx = cga(cv, pal, idx)
-    c_plate = cga(cv, pal, plate, leds=False)
+    # THE PLATES SHOW EVERY LAMP OFF (and every display dot off): an engine lights what the state says
+    lit_keep = [lm["lit"] for lm in cv.lamps]
+    for lm in cv.lamps:
+        lm["lit"] = False
+    c_plate = cga(cv, palette(cv, lit=lambda lm_: False), plate, leds=False)
     sizes["eh-cga.png"] = save_p(os.path.join(art, "eh-cga.png"), c_idx, cpal[:4], bits=2)
     sizes["eh-cga-plate.png"] = save_p(os.path.join(art, "eh-cga-plate.png"), c_plate, cpal[:4], bits=2)
     sizes["eh-cga-views.png"] = save_p(os.path.join(art, "eh-cga-views.png"),
                                        sheet(c_idx, L["framings"], 2, 2.4, 3, 0), cpal[:4], bits=2)
     # Hercules
-    hb = hercules(cv, rgb, idx, cv.sprite).astype(np.uint8)
     rgb_p, _ = finish(L, cv, pal, False, False)
     hb_plate = hercules(cv, rgb_p, plate, leds=False).astype(np.uint8)
+    for lm, k_ in zip(cv.lamps, lit_keep):
+        lm["lit"] = k_
+    hb = hercules(cv, rgb, idx, cv.sprite).astype(np.uint8)
     hpal = np.array([(0, 0, 0), (255, 255, 255)], np.uint8)
     sizes["eh-herc.png"] = save_p(os.path.join(art, "eh-herc.png"), hb, hpal, bits=1)
     sizes["eh-herc-plate.png"] = save_p(os.path.join(art, "eh-herc-plate.png"), hb_plate, hpal, bits=1)

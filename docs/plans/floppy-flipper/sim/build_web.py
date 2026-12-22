@@ -228,6 +228,13 @@ def flipper_sprites(L, table, K):
     return out, moon
 
 
+def lamp_rules(lamps):
+    """Each lamp's `light` rule from art/props/props.json, in the page's lamp order."""
+    d = os.path.join(os.path.dirname(HERE), "art", "props")
+    by = {r["state"]: r["light"] for r in json.load(open(os.path.join(d, "props.json")))["props"] if r["vga"] == "palette"}
+    return [by[lm["name"]] for lm in lamps]
+
+
 def page_props():
     """The pixel props the page draws, from art/props (sim/props.py): the same records and the same
     VGA strips the engine packs. Lamps stay palette; the moon stays the page's sprite."""
@@ -275,7 +282,7 @@ def build():
     data = dict(
         table=tjson,
         blobs={k: blob(raw[o:o + n]) for k, (o, n) in tjson["blobs"].items()},
-        K=K, K70=ffsim.build_constants(70), TAB=ffsim.tables(), props=page_props(),
+        K=K, K70=ffsim.build_constants(70), TAB=ffsim.tables(), props=page_props(), lampRules=lamp_rules(lamps),
         plate=blob(plate), pal=[[int(v) for v in c] for c in P["pal"]],
         over=blob(over), lamps=lamps, cycles=cycles,
         flippers=flips, moon=moon, ball=ball_data(),

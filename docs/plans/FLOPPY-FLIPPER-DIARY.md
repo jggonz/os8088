@@ -590,3 +590,18 @@ against the picture with none wrong.
   compared each with the browser build's logic and overrode seven.
 - **Still over:** VGA misses 1.4% of frames on an emulator that flatters
   it. The strike, the compose and the ball's write are what is left.
+
+### What a player meets first
+
+- **The lost key had a plain cause.** The engine looked at the keyboard
+  once a frame, so a tap shorter than a frame never happened as far as the
+  game knew. Counting every key typed since the last frame fixed it for the
+  flipper keys. Shift types nothing, so it still needs another answer.
+- **Loading cannot be made short by cleverness.** Two thirds of VGA's 20
+  seconds is the floppy itself. What could be done was to show it: a bar,
+  and on VGA the table appearing band by band.
+- **Lamp rules, second time right.** The table's records were re-derived
+  from the browser build's logic, a check compared the two over 30,000
+  frames, and the engine dropped every override. The build now stops if a
+  record and the engine's rule differ.
+- **Pause** works on all three cards and silences the sound without a click.

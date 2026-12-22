@@ -61,6 +61,8 @@ FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket
 FFX_WINDOW  equ 2               ; ...Alt+Enter: back to the window
 FFX_SND     equ 3               ; ...N: the next sound device (and go on)
 FFX_MUS     equ 4               ; ...U: the music on or off (and go on)
+FFX_PAUSE   equ 5               ; ...P: paused - the sound is to be silenced
+FFX_RESUME  equ 6               ; ...P again: on from where it stopped
 
 ; --- a video module's verbs (FFM_KIND 'V'): ONE table for every card ----------
 FFV_INIT    equ 0               ; after the mode set. ES:DI = the link block
@@ -99,7 +101,12 @@ FFV_WCAL    equ 13              ; the calibration: AX = a card line of the view
                                 ; shown, CX = lines, DX = bytes from the
                                 ; line's first: that rectangle through the commit's own path
                                 ; onto itself (the engine times the call)
-FFV_NVERB   equ 14
+FFV_PEEK    equ 14              ; while the table loads (FLIPPER-SPEC 20): AX =
+                                ; a top line to show as it is, no ball - the
+                                ; VGA's bands arrive in the bracket, and the
+                                ; player watches the table come down the glass.
+                                ; Nothing on a card whose picture is in RAM
+FFV_NVERB   equ 15
 FFV_DALL    equ 576             ; a budget that writes the whole display
                                 ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)
 FFG_NEWVIEW equ 1               ; FFV_BALLC SI bit 0: clip to the view

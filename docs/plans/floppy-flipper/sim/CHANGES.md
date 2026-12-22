@@ -21,6 +21,32 @@ a table field, a constant, a region, the meaning of a layout key.
 - `apps/flipper/music/sfx.map` has the row `EV_JACKPOT 39 jackpot 0
   sting=sjackpot` (the effect's own priority, 6, is the top band).
 
+## 2026-12-22 - eighth pass: props VALUES changed, the record's shape did not; the model did not change
+
+- **`light` rules are now the page's lamp logic** (derived from `ffui.js`
+  `lampStates()` and `objective()`, not from names) and the page draws its
+  lamps from them; `web_check.js` runs both over 30,000 frames and fails on a
+  disagreement. One blink rate (`"fast"`: 23 steps on, 23 off). The wanted
+  lamps use derived names defined in `props.json` `derived_states` (`obj`,
+  `want_lane`, `want_arrows`, `want_ramp`, `want_jackpot`, `want_bumpers`,
+  `want_standups`, `want_lock`, `want_mode`, `hit_bumper_N`,
+  `hit_standup_N`, `always`). The engine's overrides of FLIPPER-SPEC 16.3 are
+  all in the records now.
+- **The card plates show every lamp OFF** (`eh-cga-plate.png`,
+  `eh-herc-plate.png`), and pose 0 of every record equals the plate on every
+  card: `props.py` asserts it a record a card.
+- **Two lamps moved (art only; no collision, region or trigger moved)**: the
+  ramp arrow is 50 units down the ramp's axis and 14 pixels left (box 192..216 x 373..391), clear of the upper flipper's
+  sweep; shoot-again is below the lower flippers, radius 5 (box 136..160 x 577..589). `props.py`
+  asserts neither meets a flipper's swept box and lists what still does.
+- `scoopN.state` names the model's own test (region FOOT_L/R and vy > 0); no
+  event is proposed.
+- Poses redrawn: `hole` open (a white ring inside a dark one), `moonN` hit
+  (dark disc, white rim). `bumperN-vga.png` and `scoopN-vga.png` are no longer
+  written (`vga` is "lamp" / "none").
+- Page only: stand-up lamps are dark (not flickering) while just hit, and the
+  inlane flash is 52 steps (13 frames), to match the records.
+
 ## 2026-12-22 - seventh pass, item 3: `art/props/` CHANGED SHAPE (an engine reading props.json must follow)
 
 - **Lamp records: `events` and `blink` are gone; `light` replaces them**, a

@@ -72,7 +72,7 @@ ffv_hdr:
     dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
     dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
     dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
-    dw ffv_v_commit, ffv_v_wcal
+    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek
     times FFM_CARD - ($ - $$) db 0
     dw FFK_VGA
     dw 3DAh                     ; input status 1...
@@ -212,7 +212,28 @@ ffv_v_show:
     mov dx, 3CEh
     mov ax, 4005h
     out dx, ax
-    mov dx, 3C8h                ; the whole DAC (n_palette's plain loop)
+    call ffv_dacall
+    FF_VERB_OUT
+
+; FFV_PEEK - AX = a top line: shown as VRAM has it, with the table's colours
+; (FLIPPER-SPEC 20: the bands of the picture arrive in the bracket, and each
+; is looked at as it lands)
+ffv_v_peek:
+    FF_VERB_IN
+    cld
+    mov [ffv_line], ax
+    mov word [ffv_cur], 0FFFFh
+    call ffv_start
+    cmp byte [ffv_peeked], 0
+    jne .r
+    mov byte [ffv_peeked], 1
+    call ffv_dacall
+.r:
+    FF_VERB_OUT
+
+; ffv_dacall - the whole DAC (n_palette's plain loop). Clobbers AX, CX, DX, SI
+ffv_dacall:
+    mov dx, 3C8h
     xor al, al
     out dx, al
     inc dx
@@ -222,7 +243,7 @@ ffv_v_show:
     lodsb
     out dx, al
     loop .l
-    FF_VERB_OUT
+    ret
 
 ; FFV_ROWS - AX = the next image's top line. Nothing enters: the table is
 ; all there
@@ -1544,6 +1565,7 @@ ffv_pq:     times FFJ_MAXSPR db 0 ; ...and whether they are due this image
 ffv_lq:     times FFJ_MAXSPR db 0 ; a lamp's colours are owed to the palette
 ffv_nspr:   dw 0                ; sprites this card has
 ffv_wcx:    dw 0
+ffv_peeked: db 0, 0
 ffv_oln:    dw 0                ; the sprites owed to the glass: how many...
 ffv_olw:    dw 0
 ffv_pli:    dw 0

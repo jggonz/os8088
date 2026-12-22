@@ -918,30 +918,24 @@ second**: the lamps of the objective (`ffe_objective`, RULES.md's table), on
 and off for `FFJ_BLINK` steps of the model's clock - a count of steps, so the
 rate is the same at any frame rate.
 
-### 16.3 Where the export's `light` rules are not the page's
+### 16.3 The records' rules, and two boxes that meet
 
-The engine follows the page, as the brief asked. The records differ:
+The export's `light` rules were corrected (the table's eighth pass) to the
+page's `lampStates` and `objective`, which is what `ffe_lamps` carries in
+code. They are READ as a guard: `tools/fftable.py prop_list` holds the rule
+the engine implements for each lamp number and stops the build when a record
+says anything else; a flash's length (the lanes') is taken from the record.
+Nothing is overridden any more. The hole's ring follows its record too:
+blinking while a lock is lit, else open while the hole is.
 
-| lamp | the export's rule | the page (and the engine) |
-|---|---|---|
-| stand-ups 1-4 | off; a flash on `EV_STANDUP` | LIT; dark for the flash (the page flickers it at 8 steps; here dark - a walk every other image otherwise); wanted in Spaghettification |
-| orbit arrows | blink in mode 3, else off | LIT; wanted in Time Dilation and Lights Out |
-| ramp arrow | blink while the hole is not lit | off; wanted when the ramp is the objective, and in those two modes |
-| wormhole lamps | a flash on `EV_WORM` | lit unless `cool_worm` runs |
-| shoot again | blink while `save_t` | steady while `save_t` |
-| jackpot | blink for a lock, else the hole | wanted in Gravity Shift, for a lock, for the hole |
-| bumper flashes | a flash only | and wanted in Hawking Radiation |
-| every wanted lamp | slow or fast | one rate, the page's 23 steps at 138 a second |
-
-**Two boxes that meet.** The ball saver's lamp lies in both lower flippers'
-boxes, and the moon's places overlap one another. `FFJ_PAIR` lists the pairs;
-the video module puts back what a write may have covered (`ff6845.inc
-ffv_remark`: the higher sprite on top, pose 0 under everything; the VGA writes
-pose 0 first) and such a sprite is never the wheel's. The ramp arrow's lamp
-lay under the upper flipper when it is HELD UP, where no order of two
-rectangles is right: the tool cuts the lamp's box back to its rows above the
-flipper's (47 of its lit pixels remain on the CGA, 184 on the Hercules).
-REQUEST to the table: move that lamp clear of the flipper's box.
+Every plate shows every lamp off, and a prop's pose 0 IS the plate (the tool
+refuses one that is not), so a launch copies only the flippers into the
+picture. With the boxes cut to what a pose changes, no prop's box meets a
+flipper's on any card; the moon's places still meet one another. `FFJ_PAIR`
+lists such pairs; the video module puts back what a write may have covered
+(`ff6845.inc ffv_remark`: the higher sprite on top, pose 0 under everything;
+the VGA writes pose 0 first) and such a sprite is never the wheel's. The
+tool still cuts a lamp's box back if a held flipper ever lies in it.
 
 ### 16.4 Memory
 
@@ -1098,3 +1092,118 @@ What the VGA's late frames are made of: the model's steps in a strike (36-49k,
 87k in the worst), the off-glass compose (23-31k) and the ball's write with
 the pose copies (16-30k). Not done: the capped stroke remembered, the flipper
 test's front in registers, the compose and the pose copy sharing work.
+
+## 20. Loading (E6)
+
+**Where the time goes** (MartyPC, a 360KB floppy; the VGA's figures are floors):
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| launch to the first frame | 19.8 s | 13.1 s | 16.0 s |
+| the table's reads (`OSAPI_FILE_READ_SEQ`) | 13.6 s | 7.4 s | 9.1 s |
+| unpacking (LZ4) | 3.9 s | 1.7 s | 2.1 s |
+| the rest: the package's parts off the disk, the ball's frames shifted, set-up | 2.3 s | 4.0 s | 4.8 s |
+| int 13h calls / sectors (parts included) | 32 / 363 | 18 / 218 | - |
+
+The disk is the floor: the controller's own transfer is 5.9 s of the VGA's
+13.6 (181KB at a 360KB drive's rate) and the rest is about 0.22 s a call. A
+read ends at a cylinder (18 sectors), so the fewest calls is sectors / 18 -
+21 for the VGA against 32: merging a chunk's read with the next one's would
+take about 2 s off the VGA and 1 s off the others, and wants two chunks in
+one buffer. Not done. The ball's frames shifted at load are 1.8 s on the CGA;
+stored shifted they are four times the bytes to read, which is no gain.
+
+**What the player sees.** In the window, "Loading the table..." and a bar that
+grows as each read comes back - by the clusters read of those this card
+reads on the desktop, summed off the directory (`flipper.asm ff_ptotal`,
+`ff_prog`: each read draws only the part of the bar it adds). On the VGA the
+picture's bands arrive inside the bracket, and there the table is its own
+bar: each band is shown as it lands (`FFV_PEEK`), its last line at the
+glass's foot, so the table comes down the screen and the fourth band leaves
+the view the game starts on. The OS's busy pointer (`OSAPI_CUR_BUSY`) is for a
+hold of the graphics lock and a launch holds none.
+
+## 21. The pause, and leaving (E6)
+
+P sets `FFS_STILL`: no step of the model is taken, so its clock - and every
+clock read off it: the rules', the blink, a flash - stands and goes on
+without a lurch (measured: 72 steps in the 0.58 s after P on the CGA, at 120
+a second). The frame goes on: the keys are read, the palette's cycles turn,
+the display says PAUSED / P RESUMES. `FFE_FRAME` answers `FFX_PAUSE` and
+`FFX_RESUME` on the two presses and the spine calls `fs_pause` and
+`fs_resume` (ffsnd.inc: silent at once, on from the same row). A flipper
+held across the pause is still held after it.
+
+Esc or F leaves from any state - a pause, the middle of a clip - through the
+one way out: `fs_close`, `FFV_DONE`, the bracket's return (the kernel puts
+back the desktop, the mode and the clock, SPEC.md 53). **Alt+Enter**: no XT
+BIOS delivers it (SPEC.md 9.7.1), so an app that wants it reads the key map;
+the engine does, and it leaves the bracket for the window, as Esc does.
+
+`tests/flipper/ffe6.py` checks each of these by state.
+
+## 22. The keys (E6)
+
+The engine's keys are `OSAPI_KEY_MAP` (SPEC.md 9.7.3), asked once a frame: the
+keys HELD at that instant. So a key pressed and let go between two frames
+was never in the map - a flipper that did not flip - and a long frame makes
+the gap longer. Two things follow:
+
+- **A typed key cannot be lost.** The spine drains the BIOS's buffer every
+  frame (it must, or it fills and beeps) and sets each typed key's scancode
+  in that frame's copy of the map: one frame of the key, whenever it was
+  pressed. Z, /, Space, P and every toggle are typed keys.
+- **A Shift types nothing**, so a Shift tap shorter than a frame can be lost.
+
+Measured (`ffe6.py`, 60 taps a row at random phases over 4,129 frames of a
+played CGA game):
+
+| held | 4 ms | 12 ms | 30 ms | 60 ms | 120 ms |
+|---|---|---|---|---|---|
+| Z, / | 59 of 60 | 59 | 60 | 60 | 60 |
+| a Shift | 8 | 20 | 55 | 60 | 60 |
+
+(The two typed taps not counted fell a frame after another tap of the same
+key: one press to the model, which is what two taps 50 ms apart are.) Both
+flippers and the plunger held at once all read (the map is a bit a key; what
+a real XT keyboard's matrix passes is the keyboard's). REQUEST to the kernel:
+a "made since last asked" latch beside the map would close the Shift's gap;
+nothing a package can do reaches it.
+
+## 23. Memory (E6)
+
+**Claims at the first frame** (kern_big, a 640KB machine; bytes; an owner may
+hold 8, SPEC.md 50):
+
+| claim | VGA | CGA | Hercules |
+|---|---|---|---|
+| the carve: spine, engine, the table's head | 42,496 | 42,496 | 42,496 |
+| the video module | 13,312 | 13,312 | 14,848 |
+| collision map 0, with the sound's bank and songs | 61,440 | 61,440 | 61,440 |
+| collision map 1, with the regions | 61,440 | 61,440 | 61,440 |
+| the ball's frames | 31,232 | 58,880 | 65,536 + 30,208 |
+| the picture | (VRAM) | 49,152 | 64,000 (with the clips) + 65,536 (with the poses) |
+| the poses | (VRAM) | 18,944 | (in the picture's second) |
+| the clips | 29,184 | 29,184 | (in the picture's first) |
+| the VGA's band buffer (could go back after the upload) | 49,152 | | |
+| claims / bytes | 7 / 288,256 | 8 / 334,848 | 8 / 405,504 |
+| free in the arena after | 185KB | 156KB | 93KB |
+
+**Free inside them.** The two maps' claims have 1.4KB each. The Hercules's
+picture claims are full: 46 bytes in the second, 1.7KB in the first. **The
+next Hercules byte goes in the ball's second claim**: it is 30KB of a
+possible 64KB, so 34KB can ride it - the pose store whole (29KB), as the
+sound rides map 0 - which empties the picture's second claim of 29KB for
+the scoops, the moods and the next table's props. That move is not made yet
+(a rider's chunk read into a sub-segment of the ball's claim, and the store's
+segment told to the module apart from the picture's). After it, the next
+thing is the flippers' poses stored by their own rows (4.8KB back).
+The CGA and the VGA have no claim left over either (8 and 7 of 8), but the
+CGA's pose claim can grow to 64KB (45KB more) and the VGA's VRAM has 11
+lines of the store and 1,100 addresses beside the compose buffer.
+
+**The pre-check.** Before the disk is touched a launch asks what the heap
+can deliver (`MEMP_AVAIL`'s total: every claim is under 64KB) and refuses
+when it is under what its card claims at its most - 252KB, 310KB, 386KB
+(`FF_NEEDKB_*`: the table above less the carve, plus what is held only while
+it loads) - saying both: "Needs 386K of free memory: has 212K."

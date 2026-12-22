@@ -15,7 +15,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | spinner1 | spinner | FAST | 24 x 9 | face, threeq, edge, back, blur | poses | 1080 / 270 / 450 |
 | plunger | plunger | FAST | 24 x 30 | rest, half, full | poses | 2160 / 540 / 864 |
 | kick | kickback | FAST | 24 x 14 | armed, fired | poses | 672 / 168 / 276 |
-| hole | hole | SLOW | 32 x 20 | shut, open | poses | 1280 / 320 / 512 |
+| hole | hole | SLOW | 32 x 24 | shut, open | poses | 1536 / 384 / 608 |
 | scoop0 | scoop | AMBIENT | 32 x 26 | rest, sprung | none | 0 / 416 / 656 |
 | scoop1 | scoop | AMBIENT | 32 x 26 | rest, sprung | none | 0 / 416 / 656 |
 | moon0 | moon | SLOW | 24 x 15 | away, here, hit | poses | 1080 / 270 / 450 |
@@ -68,10 +68,10 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | left_outlane | lamp | SLOW | 24 x 12 | off, on | indices 174, 175 | 0 / 144 / 240 |
 | right_outlane | lamp | SLOW | 24 x 12 | off, on | indices 176, 177 | 0 / 144 / 240 |
 | kickback | lamp | SLOW | 24 x 14 | off, on | indices 178, 179 | 0 / 168 / 276 |
-| shoot_again | lamp | SLOW | 24 x 16 | off, on | indices 180, 181 | 0 / 192 / 312 |
+| shoot_again | lamp | SLOW | 24 x 12 | off, on | indices 180, 181 | 0 / 144 / 228 |
 | jackpot | lamp | SLOW | 32 x 11 | off, on | indices 182, 183 | 0 / 176 / 304 |
 
-**Totals**: 64 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 24 pixel poses on VGA in 11992 bytes; 112 poses on CGA in 14354 bytes; on Hercules 23244 bytes.
+**Totals**: 64 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 24 pixel poses on VGA in 12248 bytes; 112 poses on CGA in 14370 bytes; on Hercules 23256 bytes.
 
 ## Not a pixel prop, and why
 
@@ -82,7 +82,15 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 
 - **Bumpers on VGA** are their flash lamps (`vga: lamp`); the pose pair is for CGA and Hercules. **Scoop ends** are not drawn on VGA (`vga: none`).
 
-VGA if a prop's first pose is taken from the plate instead of stored: 7184 bytes.
+VGA if a prop's first pose is taken from the plate instead of stored: 7312 bytes.
+
+## Clearance
+
+Flippers' swept boxes (x0, y0, x1, y1): [(80, 522, 160, 576), (144, 522, 216, 576), (216, 348, 280, 396)]. No lamp's box meets one (asserted). Props that do: spinner1 (flipper 2), right_spinner_lamp (flipper 2), mode__spaghettification (flipper 2).
+
+Those that remain touch the upper flipper's box only through the 8-pixel alignment of the two boxes (a line or a column at a corner); whether any lit pixel is under the flipper was not checked pixel by pixel. They were not moved.
+
+Pose 0 of every record equals the card's plate over its box, on all three cards (asserted); the plates show every lamp off.
 
 The CGA pose 0 of every pixel prop equals `eh-cga-plate.png`: True; Hercules against `eh-herc-plate.png`: True.
 

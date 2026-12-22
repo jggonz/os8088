@@ -62,6 +62,11 @@ FF_PVIDEO   equ 1               ; ...+ FFK_*
 FF_PLOAD    equ 4
 FF_NCLAIM   equ 8               ; claims a launch may hold at once
 FF_SCRATCH  equ 48000 + 1024    ; the VGA's band buffer: a band and its read
+; what a launch claims at its most, KB (FLIPPER-SPEC 23's table, measured on
+; the first frame, plus what is held only while it loads): the pre-check's
+FF_NEEDKB_VGA  equ 252
+FF_NEEDKB_CGA  equ 310
+FF_NEEDKB_HERC equ 386
 FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
 
 ; the launch's answers ([ff_err]), each a sentence in the window and a toast
@@ -221,6 +226,17 @@ ff_paint:
     call .line
     jmp short .l
 .err:
+    mov al, CWHITE              ; (the load's bar, gone: FLIPPER-SPEC 20)
+    call OSAPI_SET_COLOR
+    mov ax, [ff_wx]
+    add ax, FF_BARX
+    mov cx, ax
+    add cx, FF_BARW - 1
+    mov bx, [ff_wy]
+    add bx, FF_BARY
+    mov dx, bx
+    add dx, FF_BARH - 1
+    call OSAPI_GFX_FILL
     mov bl, [ff_err]            ; the answer, or a blank line over the last
     xor bh, bh
     shl bx, 1
@@ -317,9 +333,59 @@ ff_launch:
     mov bx, FFK_HERC | (FSXM_HERC << 8)
 .card:
     mov [ff_card], bx           ; (and ff_mode, the byte after it)
+    ; THE MEMORY, ASKED BEFORE THE DISK IS TOUCHED (FLIPPER-SPEC 23; the SDK's
+    ; rule: refusing after ten seconds of motor is not refusing). What this
+    ; card's launch claims, against what the heap can deliver (MEMP_AVAIL's
+    ; total: every claim here is under 64KB, so the total is what binds), and
+    ; the refusal says both figures
+    mov bl, MEMP_AVAIL
+    call OSAPI_MEM_P            ; BX = the total, paragraphs
+    mov cl, 6
+    shr bx, cl                  ; ...KB
+    mov al, [ff_card]
+    xor ah, ah
+    shl ax, 1
+    mov si, ax
+    mov ax, [ff_needkb + si]
+    mov di, ff_e5 + 6
+    call .dec3
+    xchg ax, bx
+    cmp ax, 999
+    jbe .m1
+    mov ax, 999
+.m1:
+    mov di, ff_e5 + 31
+    call .dec3
+    cmp ax, bx                  ; (has, needs)
+    jae .mem
+    mov byte [ff_err], FFERR_MEM
+    jmp .say
+.dec3:                          ; AX (under 1000) in three figures at DI
+    push ax
+    push bx
+    mov bl, 10
+    div bl                      ; AL = tens and hundreds, AH = units
+    add ah, '0'
+    mov [di + 2], ah
+    xor ah, ah
+    div bl
+    add ah, '0'
+    mov [di + 1], ah
+    add al, '0'
+    cmp al, '0'
+    jne .d1
+    mov al, ' '
+.d1:
+    mov [di], al
+    pop bx
+    pop ax
+    ret
+.mem:
     mov byte [ff_err], FFERR_NONE
 ..@ff_t_load0:
+    call ff_pstart              ; "Loading", and the bar's ground
     call ff_load
+    mov byte [ff_pon], 0
     jc .back
     mov ax, ff_main
     mov bx, [ff_win]
@@ -432,6 +498,7 @@ ff_load:
     jnc .h2
     jmp .fail
 .h2:
+    call ff_ptotal              ; (the bar's whole length, off the directory)
     mov ax, [ff_ehead]
     mov [ff_link + FFL_HEAD], ax
     mov al, FFC_DESC            ; where the inline chunks are, in that segment
@@ -867,11 +934,154 @@ ff_read:
 ..@ff_t_read1:
     pop es
     jc .r
+    call ff_prog                ; (the bar: preserves everything)
     or dx, dx
     jz .r                       ; (CF = 0)
     mov ax, 0FFFFh
     clc
 .r:
+    ret
+
+; -----------------------------------------------------------------------------
+; THE LOAD'S BAR (FLIPPER-SPEC 20). A launch reads 70KB to 170KB off a floppy
+; and unpacks it: 13 to 20 seconds in which the desktop used to show nothing.
+; In the window: "Loading the table..." where an answer is said, and under it
+; a bar that grows as the reads come back - by the CLUSTERS read of those this
+; card reads on the desktop, summed off the directory once the head is in
+; (ff_ptotal). Each read draws only the part of the bar it adds. (The pointer's
+; clock, OSAPI_CUR_BUSY, is for a hold of the graphics lock; a launch holds
+; none.) On the VGA the picture's bands arrive inside the bracket, where the
+; table itself is the bar (FFV_PEEK).
+; -----------------------------------------------------------------------------
+FF_BARX     equ 6
+FF_BARY     equ 80
+FF_BARW     equ FF_CW - 12
+FF_BARH     equ 6
+ff_pstart:
+    xor ax, ax
+    mov [ff_ptot], ax
+    mov [ff_pdone], ax
+    mov [ff_px], ax
+    mov byte [ff_pon], 1
+    mov bx, [ff_win]
+    call OSAPI_WM_CLIP_SET
+    jc .r
+    mov bx, [ff_win]
+    call OSAPI_WM_CONTENT
+    mov [ff_wx], ax
+    mov [ff_wy], dx
+    mov ax, ff_ldmsg
+    mov dx, 66
+    call ff_paint.line
+.r:
+    ret
+
+; ff_ptotal - the head is in: [ff_ptot] = the clusters this card's launch
+; reads on the desktop, [ff_pdone] = the head's. Clobbers AX, BX, CX
+ff_ptotal:
+    push es
+    push si
+    mov es, [ff_eds]
+    mov si, [ff_ehead]
+    mov cx, [es:si + FFT_NCHUNK]
+    mov bx, [es:si + FFT_HEADLEN]
+    mov ax, FFE_HEADSZ / 1024
+    mov [ff_pdone], ax
+    mov [ff_ptot], ax
+    add si, FFT_DIR
+.e:
+    mov al, [es:si + FFD_CARD]
+    cmp al, [ff_card]
+    je .ours
+    cmp al, FFK_ALL
+    jne .n
+.ours:
+    cmp word [es:si + FFD_OFF + 2], 0
+    jne .big
+    cmp [es:si + FFD_OFF], bx   ; (in the head: read already)
+    jb .n
+.big:
+    cmp byte [ff_card], FFK_VGA ; (the VGA's picture: in the bracket)
+    jne .cnt
+    cmp byte [es:si + FFD_ID], FFC_ART
+    je .n
+.cnt:
+    mov ax, [es:si + FFD_PLEN]
+    add ax, 1023
+    mov al, ah
+    xor ah, ah
+    shr ax, 1
+    shr ax, 1
+    add [ff_ptot], ax
+.n:
+    add si, FFD_SIZE
+    loop .e
+    pop si
+    pop es
+    ret
+
+; ff_prog - a read has come back (ff_ent's): the bar grows. Preserves
+; everything, flags too
+ff_prog:
+    pushf
+    cmp byte [ff_pon], 0
+    je .x
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push es
+    mov ax, [ff_ent + FFD_PLEN]
+    add ax, 1023
+    mov al, ah
+    xor ah, ah
+    shr ax, 1
+    shr ax, 1
+    add ax, [ff_pdone]
+    mov [ff_pdone], ax
+    mov cx, [ff_ptot]
+    jcxz .out
+    cmp ax, cx
+    jbe .in
+    mov ax, cx
+.in:
+    mov dx, FF_BARW
+    mul dx
+    div cx                      ; AX = the bar's pixels by now
+    cmp ax, [ff_px]
+    jbe .out
+    push ax
+    mov bx, [ff_win]
+    call OSAPI_WM_CLIP_SET
+    jc .hid
+    mov al, CBLACK
+    call OSAPI_SET_COLOR
+    pop cx                      ; CX = the new end
+    push cx
+    mov ax, [ff_px]
+    add ax, [ff_wx]
+    add ax, FF_BARX
+    add cx, [ff_wx]
+    add cx, FF_BARX - 1
+    mov bx, [ff_wy]
+    add bx, FF_BARY
+    mov dx, bx
+    add dx, FF_BARH - 1
+    call OSAPI_GFX_FILL
+.hid:
+    pop word [ff_px]
+.out:
+    pop es
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+.x:
+    popf
     ret
 
 ; =============================================================================
@@ -942,6 +1152,27 @@ ff_main:
     int 16h
     cmp al, 27
     je .done
+    ; A TAP SHORTER THAN A FRAME (FLIPPER-SPEC 22): the map is the keys held
+    ; at one instant, so a key pressed and let go between two frames was
+    ; never in it - a flipper that did not flip. A typed key is its press,
+    ; whenever it came: its scancode is set in this frame's copy of the map,
+    ; and the engine sees one frame of it. (A Shift types nothing: those two
+    ; are only ever the map's.)
+    push ax
+    mov bl, ah
+    and bx, 7Fh
+    mov cl, bl
+    and cl, 7
+    mov al, 1
+    shl al, cl
+    mov cl, 3
+    shr bx, cl
+    push ds
+    mov di, [ff_ekmap]
+    mov ds, [ff_eds]
+    or [di + bx], al
+    pop ds
+    pop ax
     or al, 20h
     cmp al, 'f'
     je .done
@@ -989,6 +1220,16 @@ ff_main:
     call ff_sndopen
     jmp .frame
 .c2:
+    cmp al, FFX_PAUSE           ; P: silent at once, everything where it is
+    jne .c3                     ; (FLIPPER-SPEC 21; ffsnd.inc fs_pause)
+    call fs_pause
+    jmp .frame
+.c3:
+    cmp al, FFX_RESUME
+    jne .c4
+    call fs_resume
+    jmp .frame
+.c4:
     cmp al, FFX_MUS
     jne .done
     xor byte [ff_nomus], 1      ; U: the music
@@ -1162,6 +1403,16 @@ ff_vgaart:
     mov es, [ff_scr]
     mov ax, [ff_fsi + FSI_SEG]
     FF_LCALL FFLD_UPLOAD
+    mov ax, [ff_ent + FFD_A]    ; THE PLAYER WATCHES IT COME (FLIPPER-SPEC 20):
+    add ax, [ff_ent + FFD_B]    ; each band of the table shown as it lands,
+    cmp ax, 600                 ; its last line at the glass's foot - the
+    ja .nopeek                  ; fourth leaves the view the game starts on
+    sub ax, 200
+    jnc .peek
+    xor ax, ax
+.peek:
+    FF_VCALL FFV_PEEK
+.nopeek:
     pop dx
     inc dl
     jmp short .band
@@ -1179,6 +1430,11 @@ ff_vgaart:
 
 ; --- data -----------------------------------------------------------------------
 ff_fname:   db 'EVENTHZN.FFT', 0
+ff_ldmsg:   db 'Loading the table...                ', 0
+ff_ptot:    dw 0                ; the bar: clusters to read, read, its pixels
+ff_pdone:   dw 0
+ff_px:      dw 0
+ff_pon:     db 0, 0
 ff_tpl:
     dw 150, 80, FF_CW + 2, FF_CH + TITLE_H + 2
     dw ff_ttl, ff_cls
@@ -1200,7 +1456,11 @@ ff_e1:      db 'No display here can run it.         ', 0
 ff_e2:      db 'An MCGA cannot scroll the table.    ', 0
 ff_e3:      db 'A part of the game would not load.  ', 0
 ff_e4:      db 'EVENTHZN.FFT is missing or damaged. ', 0
-ff_e5:      db 'Not enough memory to play.          ', 0
+ff_e5:      db 'Needs 000K of free memory: has 000K.', 0
+ff_needkb:  dw FF_NEEDKB_VGA, FF_NEEDKB_CGA, FF_NEEDKB_HERC
+%if FFK_VGA != 0 || FFK_CGA != 1 || FFK_HERC != 2
+ %error "ff_needkb is indexed by FFK_*"
+%endif
 ff_e6:      db 'The display mode was refused.       ', 0
 ff_e7:      db 'A module does not match this build. ', 0
 ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t_abi

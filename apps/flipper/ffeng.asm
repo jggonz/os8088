@@ -634,8 +634,6 @@ ffe_props:
 .bh:
     cmp word [ffs_lock_lit], 0  ; ...and the hole's ring, blinking for a lock
     je .q1
-    cmp word [ffs_hole_lit], 0
-    jne .q1
     mov bl, [ffe_holes]
     cmp bl, 0FFh
     je .q1
@@ -795,14 +793,14 @@ ffe_props:
     jb .have
     inc ax
     jmp short .have
-.k5:                            ; (FFJK_HOLE) open; and blinking for a lock
-    cmp word [ffs_hole_lit], 0
-    jne .h1
-    cmp word [ffs_lock_lit], 0
-    je .have
+.k5:                            ; (FFJK_HOLE) blinking for a lock; else open
+    cmp word [ffs_lock_lit], 0  ; while the hole is lit (the record's rule)
+    je .h1
     mov al, [ffe_bk]
     jmp short .have
 .h1:
+    cmp word [ffs_hole_lit], 0
+    je .have
     inc ax
 .have:
     push si
@@ -881,6 +879,10 @@ ffe_inview:
     mul di
     mov bx, ax
     add bx, [ffe_l + FFL_FLIP]
+    mov cx, [bx + FFJ_FLIP + FFJF_X]
+    mov [ffe_ix0], cx           ; (its bytes across, for the ball's test)
+    add cx, [bx + FFJ_FLIP + FFJF_W]
+    mov [ffe_ix1], cx
     mov cx, [bx + FFJ_FLIP + FFJF_Y]
     mov dx, cx
     add dx, [bx + FFJ_FLIP + FFJF_H]
@@ -927,6 +929,24 @@ ffe_queue:
     add dx, FFW_BALL
     mov [ffe_wb0], ax
     mov [ffe_wb1], dx
+    mov ax, [ffe_bcx]           ; ...and the bytes across (a byte - a VGA
+    mov dx, [ffe_pbx]           ; address - is four of the world's pixels on
+    mov [ffe_pbx], ax           ; every card)
+    cmp ax, dx
+    jbe .b3
+    xchg ax, dx
+.b3:
+    sub ax, FFW_BALL
+    jnc .b4
+    xor ax, ax
+.b4:
+    add dx, FFW_BALL
+    shr ax, 1
+    shr ax, 1
+    shr dx, 1
+    shr dx, 1
+    mov [ffe_wx0], ax
+    mov [ffe_wx1], dx
     xor si, si                  ; SI = the entry read, [ffe_qw] the one written
     mov word [ffe_qw], 0
 .q:
@@ -987,10 +1007,16 @@ ffe_queue:
     inc word [ffe_qw]
     cmp byte [ffe_meets + di], 0 ; one whose box meets another's: FFV_POSE's,
     jne .next                   ; which writes them in order
-    cmp cx, [ffe_wb1]           ; on the ball's lines: never the wheel's
-    jae .c1
-    cmp dx, [ffe_wb0]
-    ja .next
+    cmp cx, [ffe_wb1]           ; where the ball's boxes may be - its lines
+    jae .c1                     ; AND its bytes across: never the wheel's
+    cmp dx, [ffe_wb0]           ; (the ball's compose reads the picture there)
+    jbe .c1
+    mov cx, [ffe_ix0]
+    cmp cx, [ffe_wx1]
+    ja .c1
+    mov cx, [ffe_ix1]
+    cmp cx, [ffe_wx0]
+    jae .next
 .c1:
     mov bl, [ffe_wcn]
     cmp bl, FFW_MAXC
@@ -1200,6 +1226,14 @@ ffe_lamps:
 ; the lamps a mode wants (sim/ffui.js objective): Time Dilation and Lights
 ; Out the ramp and the orbits, Gravity Shift the hole, Hawking Radiation the
 ; bumpers, Spaghettification the stand-ups
+%ifdef FF_TEST
+ffe_tfl:    dw 0, 0             ; presses of the left flipper, of the right
+ffe_tprev:  db 0, 0
+%endif
+ffe_ptext:  db '  PAUSED  ', 'P RESUMES '
+%if $ - ffe_ptext != 2 * FFW_LINE
+ %error "the pause's text is two lines of FFW_LINE"
+%endif
 ffe_wantm:  db 0, 4, 0, 6, 10
 ffe_wantl:  db 19, 17, 18, 0FFh, 43, 0FFh, 3, 4, 5, 0FFh, 13, 14, 15, 16, 0FFh
 
@@ -1612,6 +1646,12 @@ ffe_display:
 .sc:
     or byte [ffe_dpend], 1
 .l12:
+    test byte [ffe_set], FFS_STILL ; paused: the display says so (and a
+    jz .l13                     ; message's seconds do not run)
+    mov ax, 0200h
+    xor dx, dx
+    jmp short .sig
+.l13:
     cmp word [ffe_msgt], 0
     je .obj
     dec word [ffe_msgt]
@@ -1671,6 +1711,10 @@ ffe_display:
     mov bl, 2 * FFW_LINE
     mul bl
     add si, ax
+    cmp byte [ffe_dsig + 1], 2  ; (the pause's two lines are ours)
+    jne .d1b
+    mov si, ffe_ptext
+.d1b:
     push ds
     pop es
     mov di, ffe_dline
@@ -2140,6 +2184,14 @@ ffe_keys:
     xor ah, FFS_PATH
 .k7:
     mov [ffe_set], ah
+    test al, 16                 ; P: THE PAUSE (FLIPPER-SPEC 21). No step is
+    jz .none                    ; taken while FFS_STILL stands, so the model's
+    mov al, FFX_PAUSE           ; clock - and every clock read off it: the
+    test ah, FFS_STILL          ; rules', the blink, a flash - stops with it
+    jnz .pr                     ; and goes on without a lurch; the spine
+    mov al, FFX_RESUME          ; silences the sound and wakes it
+.pr:
+    ret
 .none:
     test byte [ffe_kmap + (KS_ALT >> 3)], 1 << (KS_ALT & 7)
     jz .go                      ; Alt+Enter: back to the window
@@ -2661,6 +2713,18 @@ ffe_play:
     mov bx, [ffe_ti]
     mov al, [ffe_tin + bx]
 .keys:
+    mov ah, al                  ; (the key test's count: each flipper's
+    xchg ah, [ffe_tprev]        ; presses, as the model is handed them)
+    not ah
+    and ah, al
+    test ah, FFI_LEFT
+    jz .tk1
+    inc word [ffe_tfl]
+.tk1:
+    test ah, FFI_RIGHT
+    jz .tk2
+    inc word [ffe_tfl + 2]
+.tk2:
 %endif
     mov [ffe_in], al
     mov cx, [ffq + FFQ_STEPS]
@@ -3364,6 +3428,11 @@ ffe_sig:    dw 0                ; the hash of what the poses read
 ffe_bkt:    dw 0                ; the step the blink last turned at
 ffe_blinkn: dw 0                ; steps it stays (FFJ_BLINK)
 ffe_pby:    dw 0                ; the ball's line, the last walk
+ffe_pbx:    dw 0                ; ...and its x
+ffe_wx0:    dw 0                ; the ball's bytes across, with FFW_BALL
+ffe_wx1:    dw 0
+ffe_ix0:    dw 0                ; a sprite's bytes across (ffe_inview)
+ffe_ix1:    dw 0
 ffe_wb0:    dw 0                ; the ball's lines, with FFW_BALL either side
 ffe_wb1:    dw 0
 ffe_wv0:    dw 0                ; the view's

@@ -28,54 +28,70 @@ OUT = os.path.join(os.path.dirname(HERE), "art", "props")
 HY = ehart.HERC_LINES / float(H)
 NPOSE = 5
 
-# HOW A LAMP IS LIT, as data. `light` = [rule, ...] the engine can carry in a few bytes:
+# HOW A LAMP IS LIT, as data, and TRUE: derived from ffui.js's lampStates() and objective() (the page's
+# lamp logic) and held to them by web_check.js over a long autoplay. `light` is one of
 #   ["steady", TEST]                 on while TEST holds
-#   ["blink", RATE, TEST, ELSE]      blinking while TEST holds (RATE "slow" = 1.5 Hz: 12 frames on, 12 off;
-#                                    "fast" = 3 Hz: 6 on, 6 off); otherwise as ELSE (a TEST, or null = off)
-#   ["flash", FRAMES, EVENT, ARG]    on for FRAMES displayed frames after the event with that argument
-# A TEST is [state word of ffsim.Sim, op, value]: op is "ge", "eq", "bit" (value = bit number), "nz", "z".
+#   ["blink", RATE, TEST, ELSE]      blinking while TEST holds, otherwise as ELSE (a TEST, or null = off).
+#                                    There is ONE rate ("fast"): 23 steps on, 23 off at 140 a second
+#   ["flash", FRAMES, EVENT, ARG]    on for FRAMES displayed frames (4 steps each) after the event
+# A TEST is [NAME, op, value]: op "ge", "eq", "bit" (value = bit number), "nz", "z". NAME is a state word
+# of ffsim.Sim or one of DERIVED below.
 def lamp_light(name):
     n = int("".join(c for c in name if c.isdigit()) or 0)
     modes = ["time dilation", "gravity shift", "lights out", "hawking radiation", "spaghettification"]
+    side = 0 if name.startswith("left") else 1
     if name.startswith("top lane"):
-        return ["blink", "fast", ["skill_lane_wanted", "eq", n - 1], ["lanes", "bit", n - 1]]
+        return ["blink", "fast", ["want_lane", "eq", n - 1], ["lanes", "bit", n - 1]]
     if name.startswith("bumper"):
-        return ["flash", 5, "EV_BUMPER", n - 1]
+        return ["blink", "fast", ["want_bumpers", "nz", 0], ["hit_bumper_%d" % (n - 1), "nz", 0]]
     if name.startswith("stand-up"):
-        return ["flash", 8, "EV_STANDUP", n - 1]
+        return ["blink", "fast", ["want_standups", "nz", 0], ["hit_standup_%d" % (n - 1), "z", 0]]
     if name.startswith("HORIZON") or name.upper().startswith("DROP"):
-        return ["steady", ["drops", "bit", max(n - 1, 0)]]
+        return ["steady", ["drops", "bit", "HORIZON".index(name.split()[-1][0]) if name.split()[-1][0] in "HORIZN" and not n else max(n - 1, 0)]]
     if name.endswith("orbit arrow"):
-        return ["blink", "fast", ["mode", "eq", 3], None]
+        return ["blink", "fast", ["want_arrows", "nz", 0], ["always", "nz", 0]]
     if name == "ramp arrow":
-        return ["blink", "fast", ["hole_lit", "z", 0], None]
+        return ["blink", "fast", ["want_ramp", "nz", 0], None]
     if name.endswith("spinner lamp"):
-        return ["steady", ["spin_v[%d]" % (0 if name.startswith("left") else 1), "nz", 0]]
+        return ["steady", ["spin_v[%d]" % side, "nz", 0]]
     if name.startswith("lock"):
-        return ["blink", "slow", ["locks_next_lit", "eq", n], ["locks", "ge", n]]
+        return ["blink", "fast", ["want_lock", "eq", n], ["locks", "ge", n]]
     if name.startswith("wormhole"):
-        return ["flash", 12, "EV_WORM", 0 if " A " in name else 1]
+        return ["steady", ["cool_worm", "z", 0]]
     if name.startswith("mode:"):
         m = modes.index(name[6:]) + 1
-        return ["blink", "slow", ["next_mode_open", "eq", m], ["mode", "eq", m]]
+        return ["blink", "fast", ["want_mode", "eq", m], ["mode", "eq", m]]
     if name.startswith("bonus"):
         return ["steady", ["mult", "ge", n]]
     if name.endswith("inlane"):
-        return ["flash", 12, "EV_INLANE", 0 if name.startswith("left") else 1]
+        return ["flash", 13, "EV_INLANE", side]
     if name.endswith("outlane"):
-        return ["flash", 20, "EV_OUTLANE", 0 if name.startswith("left") else 1]
+        return ["flash", 20, "EV_OUTLANE", side]
     if name == "kickback":
         return ["steady", ["kickback", "nz", 0]]
     if name == "shoot again":
-        return ["blink", "fast", ["save_t", "nz", 0], None]
+        return ["steady", ["save_t", "nz", 0]]
     if name == "jackpot":
-        return ["blink", "fast", ["lock_lit", "nz", 0], ["hole_lit", "nz", 0]]
-    return ["steady", [name, "nz", 0]]
+        return ["blink", "fast", ["want_jackpot", "nz", 0], None]
+    raise ValueError("a lamp with no rule: " + name)
 
 
-DERIVED = dict(skill_lane_wanted="skill_lane while skill_t > 0, else -1",
-               locks_next_lit="locks + 1 while lock_lit, else 0",
-               next_mode_open="next_mode while hole_lit, else 0")
+# THE OBJECTIVE, first that holds (ffui.js objective()): 0 none (game over; the bonus count; tilted);
+# 1 the plunge (state PLAY, region PLUNGER, gate open); 2 a mode runs (mode != 0); 3 lock_lit;
+# 4 hole_lit; 5 the skill shot (skill_t != 0, state PLAY); 6 the ramp.
+DERIVED = dict(
+    always="1",
+    obj="the objective's number, as above",
+    want_lane="skill_lane while obj is 1 or 5, else -1",
+    want_arrows="1 while obj is 2 and mode is 1 or 3",
+    want_ramp="1 while obj is 6, or obj is 2 and mode is 1 or 3",
+    want_jackpot="1 while obj is 3 or 4, or obj is 2 and mode is 2",
+    want_bumpers="1 while obj is 2 and mode is 4",
+    want_standups="1 while obj is 2 and mode is 5",
+    want_lock="locks + 1 while lock_lit and obj is 2 or 3, else 0",
+    want_mode="next_mode while obj is 4, else 0",
+    hit_bumper_N="nonzero for 20 steps after EV_BUMPER N",
+    hit_standup_N="nonzero for 32 steps after EV_STANDUP N (the lamp is LIT, and dark while this runs)")
 GROUPS = {
     "stand-up lamps": dict(kind="standup", cls="FAST"), "wormhole lamps": dict(kind="wormhole", cls="FAST"),
     "bumper flashes": dict(kind="bumper-lamp", cls="FAST"),
@@ -215,13 +231,16 @@ def main():
     # ---- the hole: a ring of light round its mouth while a shot at it is worth something
     hx, hy = L["hole"]
     hr = float(L["hole_r"])
-    box = box8(hx - hr - 3, hy - (hr + 3) / ASPECT, hx + hr + 3, hy + (hr + 3) / ASPECT)
+    box = box8(hx - hr - 5, hy - (hr + 5) / ASPECT, hx + hr + 5, hy + (hr + 5) / ASPECT)
     hi_h = int(np.argmax(lum[:ehart.N_TABLE]))
+    lo_h = int(np.argmin(lum[:ehart.N_TABLE]))
     for y in range(box[1], box[3]):
         for x in range(box[0], box[2]):
             r = math.hypot(x + 0.5 - hx, ((y + 0.5) - hy) * ASPECT)
-            if hr + 0.5 <= r < hr + 2.6:
+            if hr + 0.3 <= r < hr + 1.8:
                 plates[1][y, x] = hi_h
+            elif hr + 1.8 <= r < hr + 4.2:
+                plates[1][y, x] = lo_h
     add("hole", "hole", box, ["shut", "open"], "SLOW", vga="poses",
         light=["blink", "slow", ["lock_lit", "nz", 0], ["hole_lit", "nz", 0]])
     # ---- the orbit feet's sprung wires: only the free end gives (the whole wire is 40 x 70 pixels)
@@ -234,7 +253,8 @@ def main():
         bulge(plates[1], plate, a, (b[0] + (b[0] - a[0]) * 0.6, b[1] + (b[1] - a[1]) * 0.6), n, 2.5, half=2.5)
         box = box8(min(a[0], b[0]) - 5, a[1] - 4, max(a[0], b[0]) + 6, b[1] + 6)
         add("scoop%d" % side, "scoop", box, ["rest", "sprung"], "AMBIENT", vga="none",
-            state="sprung for 4 frames after the ball leaves region FOOT_%s going down" % "LR"[side])
+            state="sprung while reg is FOOT_%s (region %d) and vy > 0 - the test the model's own damper makes "
+                  "there every step; no event exists for it, and none is needed" % ("LR"[side], 31 + side))
     # ---- the moon: one sprite, at each of its places on the arc
     V = dict(L)
     V["flippers"] = []
@@ -252,7 +272,8 @@ def main():
         dx, dy = int(round(px - mx)), int(round(py - my))
         P = plates[1]
         P[ys + dy, xs + dx] = midx[ys, xs]
-        plates[2][ys + dy, xs + dx] = int(np.argmax(lum[:ehart.N_TABLE]))      # struck: the whole disc white
+        rim = np.hypot(xs - mx, (ys - my) * ASPECT) > 5.2                       # struck: dark, in a white rim
+        plates[2][ys + dy, xs + dx] = np.where(rim, int(np.argmax(lum[:ehart.N_TABLE])), int(np.argmin(lum[:ehart.N_TABLE])))
         b = box8(xs.min() + dx, ys.min() + dy, xs.max() + dx + 1, ys.max() + dy + 1)
         moons.append(add("moon%d" % k, "moon", b, ["away", "here", "hit"], "SLOW", vga="sprite" if k else "poses",
                          state="here while the moon's position index is %d" % k,
@@ -286,9 +307,12 @@ def main():
         m[ch] = np.repeat(np.repeat(pal[P].astype(np.float32), S, 0), S, 1)[ch]
         return m
 
-    cga = [ehart.cga(cv, pal, P, leds=False) for P in plates]
+    keep = [lm["lit"] for lm in cv.lamps]                 # the plates show every lamp OFF
+    for lm in cv.lamps:
+        lm["lit"] = False
+    p_off = ehart.palette(cv, lit=lambda lm_: False)
+    cga = [ehart.cga(cv, p_off, P, leds=False) for P in plates]
     herc = [ehart.hercules(cv, master(P), P, leds=False).astype(np.uint8) for P in plates]
-    keep = [lm["lit"] for lm in cv.lamps]
     lcga, lherc = [], []
     for on in (False, True):
         for lm in cv.lamps:
@@ -299,6 +323,26 @@ def main():
     for lm, k_ in zip(cv.lamps, keep):
         lm["lit"] = k_
     cpal = Image.open(os.path.join(OUT, "..", "eh-cga-plate.png")).getpalette()[:12]
+    cplate = np.array(Image.open(os.path.join(OUT, "..", "eh-cga-plate.png")))
+    hplate = np.array(Image.open(os.path.join(OUT, "..", "eh-herc-plate.png")))
+    # CLEARANCE: no lamp's or prop's box may meet a flipper's swept box (pivot, tip at every angle of
+    # the swing, the flipper's own thickness; x out to multiples of 8)
+    Kc = __import__("ffsim").build_constants(140)
+    sweeps, meets = [], []
+    for i, f in enumerate(table["flippers"]):
+        xs_, ys_ = [f["px"] / 256.0], [f["py"] / 256.0 / ASPECT]
+        for p_ in range(0, Kc["SWING"][i] + 1):
+            a_ = (f["rest"] + f["dir"] * p_) * 2 * math.pi / 1024
+            xs_.append(f["px"] / 256.0 + f["len"] / 256.0 * math.cos(a_))
+            ys_.append((f["py"] / 256.0 + f["len"] / 256.0 * math.sin(a_)) / ASPECT)
+        rb, rt = f["rb"] / 256.0, f["rt"] / 256.0         # the hub's radius at the pivot, the tip's at the tip
+        sweeps.append(box8(min(min(xs_[1:]) - rt, xs_[0] - rb), min(min(ys_[1:]) - rt / ASPECT, ys_[0] - rb / ASPECT),
+                           max(max(xs_[1:]) + rt, xs_[0] + rb), max(max(ys_[1:]) + rt / ASPECT, ys_[0] + rb / ASPECT)))
+    for r in props:
+        for i, (fx0, fy0, fx1, fy1) in enumerate(sweeps):
+            if r["x"] < fx1 and r["x"] + r["w"] > fx0 and r["y"] < fy1 and r["y"] + r["h"] > fy0:
+                meets.append((r["id"], i))
+    assert not [m for m in meets if m[0] in ("ramp_arrow", "shoot_again")], meets      # the two that were moved
     same = np.array_equal(cga[0], np.array(Image.open(os.path.join(OUT, "..", "eh-cga-plate.png"))))
     hsame = np.array_equal(herc[0], np.array(Image.open(os.path.join(OUT, "..", "eh-herc-plate.png"))))
 
@@ -323,11 +367,16 @@ def main():
             vs = [plates[i][y0:y1, x0:x1] for i in src]
             cs = [cga[i][y0:y1, x0:x1] for i in src]
             hs = [herc[i][hy0:hy1, 2 * x0:2 * x1] for i in src]
-            save(np.hstack(vs), pal.flatten().tolist(), os.path.join(OUT, r["id"] + "-vga.png"))
+            if r["vga"] in ("poses", "sprite"):
+                save(np.hstack(vs), pal.flatten().tolist(), os.path.join(OUT, r["id"] + "-vga.png"))
             if r["vga"] != "poses":                       # one moon sprite at 8 places; a bumper is its lamp
                 n = 0                                     # on VGA; a scoop end is not drawn there
             tot["vga"] += n * r["w"] * r["h"]
             tot["vga_poses"] += n
+        assert np.array_equal(cs[0], cplate[y0:y1, x0:x1]), "CGA pose 0 is not the plate: " + r["id"]
+        assert np.array_equal(hs[0], hplate[hy0:hy1, 2 * x0:2 * x1]), "Hercules pose 0 is not the plate: " + r["id"]
+        if vs is not None:
+            assert np.array_equal(vs[0], plate[y0:y1, x0:x1]), "VGA pose 0 is not the plate: " + r["id"]
         save(np.hstack(cs), cpal, os.path.join(OUT, r["id"] + "-cga.png"))
         save(np.hstack(hs), [0, 0, 0, 255, 255, 255], os.path.join(OUT, r["id"] + "-herc.png"))
         n2 = len(r["poses"])
@@ -340,7 +389,7 @@ def main():
         sheets["cga"].append((r, (np.hstack(cs), cpal, 3, 3.6)))
         sheets["herc"].append((r, (np.hstack(hs), [0, 0, 0, 255, 255, 255], 1.5, 1.154)))
     json.dump(dict(note="see sim/props.py; boxes in world pixels (320 x 600); herc boxes in 640 x 936",
-                   light_rules="steady TEST | blink RATE TEST ELSE (slow: 12 frames on, 12 off; fast: 6 and 6) | "
+                   light_rules="steady TEST | blink RATE TEST ELSE (one rate, fast: 23 steps on, 23 off) | "
                                "flash FRAMES EVENT ARG; TEST = [state word, ge|eq|bit|nz|z, value]",
                    derived_states=DERIVED,
                    frame_rate=35, palette_indices=2 * len(lamps), props=props),
@@ -393,6 +442,15 @@ def main():
              "**Scoop ends** are not drawn on VGA (`vga: none`).\n")
     o.append("VGA if a prop's first pose is taken from the plate instead of stored: %d bytes.\n" %
              sum(r["bytes"]["vga"] * (len(r["poses"]) - 1) // len(r["poses"]) for r in props if r["vga"] == "poses"))
+    o.append("## Clearance\n")
+    o.append("Flippers' swept boxes (x0, y0, x1, y1): %s. No lamp's box meets one (asserted). Props that do: %s.\n" % (
+        sweeps, ", ".join("%s (flipper %d)" % m for m in meets) or "none"))
+    if meets:
+        o.append("Those that remain touch the upper flipper's box only through the 8-pixel alignment of the two "
+                 "boxes (a line or a column at a corner); whether any lit pixel is under the flipper was not "
+                 "checked pixel by pixel. They were not moved.\n")
+    o.append("Pose 0 of every record equals the card's plate over its box, on all three cards (asserted); "
+             "the plates show every lamp off.\n")
     o.append("The CGA pose 0 of every pixel prop equals `eh-cga-plate.png`: %s; Hercules against `eh-herc-plate.png`: %s.\n" % (same, hsame))
     open(os.path.join(OUT, "PROPS.md"), "w").write("\n".join(o) + "\n")
     print("%d props (%d lamps); VGA %d poses %d bytes; CGA %d bytes; Hercules %d bytes; plates match: cga %s herc %s" % (

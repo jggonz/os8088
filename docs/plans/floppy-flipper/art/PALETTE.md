@@ -75,7 +75,7 @@ Nothing there has a colour of its own: each takes the indices of a cycle that is
 | 128 | 129 | stand-up 4 | stand-up lamps | 50 | lit |
 | 130 | 131 | left orbit arrow | orbit, ramp and spinner arrows | 105 | lit |
 | 132 | 133 | right orbit arrow | orbit, ramp and spinner arrows | 105 | off |
-| 134 | 135 | ramp arrow | orbit, ramp and spinner arrows | 115 | lit |
+| 134 | 135 | ramp arrow | orbit, ramp and spinner arrows | 112 | lit |
 | 136 | 137 | left spinner lamp | orbit, ramp and spinner arrows | 44 | off |
 | 138 | 139 | right spinner lamp | orbit, ramp and spinner arrows | 44 | lit |
 | 140 | 141 | lock 1 | lock lamps | 60 | lit |
@@ -98,7 +98,7 @@ Nothing there has a colour of its own: each takes the indices of a cycle that is
 | 174 | 175 | left outlane | inlane, outlane, kickback, shoot-again, jackpot | 92 | off |
 | 176 | 177 | right outlane | inlane, outlane, kickback, shoot-again, jackpot | 92 | lit |
 | 178 | 179 | kickback | inlane, outlane, kickback, shoot-again, jackpot | 156 | lit |
-| 180 | 181 | shoot again | inlane, outlane, kickback, shoot-again, jackpot | 172 | lit |
+| 180 | 181 | shoot again | inlane, outlane, kickback, shoot-again, jackpot | 112 | lit |
 | 182 | 183 | jackpot | inlane, outlane, kickback, shoot-again, jackpot | 186 | lit |
 
 ## Cycles
@@ -120,12 +120,12 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | picture | raw bytes | zlib-9 |
 |---|---|---|
-| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44457** |
-| VGA, no dither at all (flat bands) | 192000 | 37787 |
-| VGA, wide ordered dither | 192000 | 47565 |
-| VGA preview (with sprites and display content) | 192000 | 46287 |
-| CGA 320x600, two bits a pixel | 48000 | **17249** |
-| Hercules 640x936, one bit a pixel | 74880 | **24931** |
+| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44436** |
+| VGA, no dither at all (flat bands) | 192000 | 37748 |
+| VGA, wide ordered dither | 192000 | 47514 |
+| VGA preview (with sprites and display content) | 192000 | 46274 |
+| CGA 320x600, two bits a pixel | 48000 | **16995** |
+| Hercules 640x936, one bit a pixel | 74880 | **25043** |
 
 ## The display's dot grid
 
@@ -133,27 +133,27 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | option | lines of table a display takes | plate zlib-9 |
 |---|---|---|
-| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43967 |
-| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44457 |
-| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44763 |
-| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44763 |
-| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43958 |
+| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43938 |
+| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44436 |
+| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44741 |
+| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44741 |
+| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43930 |
 
 ## Files
 
 | file | bytes |
 |---|---|
-| eh-vga.png | 47233 |
-| eh-vga-plate.png | 45415 |
-| eh-vga-true.png | 75875 |
-| eh-views.png | 91576 |
-| eh-cga.png | 22074 |
-| eh-cga-plate.png | 20528 |
-| eh-cga-views.png | 34492 |
-| eh-herc.png | 30518 |
-| eh-herc-plate.png | 29406 |
-| eh-herc-views.png | 55493 |
-| eh-cycle.gif | 1104373 |
-| eh-cycle-base.gif | 684532 |
-| eh-display-options.png | 21776 |
-| eh-views-64x24.png | 91576 |
+| eh-vga.png | 47224 |
+| eh-vga-plate.png | 45395 |
+| eh-vga-true.png | 75844 |
+| eh-views.png | 91516 |
+| eh-cga.png | 22056 |
+| eh-cga-plate.png | 20318 |
+| eh-cga-views.png | 34471 |
+| eh-herc.png | 30514 |
+| eh-herc-plate.png | 29590 |
+| eh-herc-views.png | 55462 |
+| eh-cycle.gif | 1103984 |
+| eh-cycle-base.gif | 681343 |
+| eh-display-options.png | 21654 |
+| eh-views-64x24.png | 91516 |

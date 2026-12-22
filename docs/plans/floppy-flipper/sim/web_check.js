@@ -49,6 +49,7 @@ function ppm(name) {
 }
 
 function lineOf(y) { return Math.floor(((y >> 2) * 54613) / 65536) >> 6; }
+var lampBad = 0, lampAt = [];
 var reversals = 0, turned = 0, cuts = 0, lastSign = 0, lastMove = -99, reversalAt = [];
 var frames = 30000, offscreen = 0, camMoves = {}, held = 0, seen = {}, worst = 0, shots = 0, objectives = {}, said = {};
 var want = {40: "plunger", 150: "launch"};
@@ -63,6 +64,10 @@ for (var f = 0; f < frames; f++) {
   if (S.state === FF.ST_PLAY && ln > 345 && ln < 392 && x > 236 && x < 262 && S.vy > 0) keys |= 2;
   var cam0 = game.cam;
   game.advance(keys);
+  var la = game.lampStates(), lb = game.lampStatesPage(), li;
+  for (li = 0; li < lb.length; li++) {
+    if ((la[li] ? 1 : 0) !== (lb[li] ? 1 : 0)) { lampBad += 1; if (lampAt.length < 6) lampAt.push("frame " + f + " lamp " + li); }
+  }
   var dc = Math.abs(game.cam - cam0);
   camMoves[dc] = (camMoves[dc] || 0) + 1;
   // THE JUDDER CHECK: the camera may rest, or move one way. A move against the last move's
@@ -185,4 +190,7 @@ if (badCam) { console.log("FAIL: a camera reverses inside 12 frames"); process.e
   g.advance(0);
   if (g.sim.t !== 4) { console.log("FAIL: back at 140 the game does not take four steps a frame"); process.exit(1); }
 }());
+console.log("lamps: the records' rules against the page's lamp logic, 44 lamps over " + frames + " frames: " + lampBad +
+  " disagreements" + (lampAt.length ? " (" + lampAt.join(", ") + ")" : ""));
+if (lampBad) process.exit(1);
 if (offscreen || reversals) process.exit(1);
