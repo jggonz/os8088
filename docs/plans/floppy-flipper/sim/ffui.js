@@ -477,6 +477,12 @@
   var CAM_MODES = ["LATTICE (rest, or one fast move)", "DEAD ZONE (still while the ball is mid-screen)",
                    "LOOK-AHEAD (centres where the ball is going)", "GOAL + LOCK (the third pass's)",
                    "LEAD (ball low when rising, high when falling)"];
+  /* what each camera does, in a line a player can tell apart on the screen (the settings panel) */
+  var CAM_NOTES = ["the view rests on fixed framings and jumps between them in one fast move",
+                   "the view stays still while the ball is mid-screen and moves only near an edge",
+                   "the view centres on where the ball is heading",
+                   "the view goes to the area the ball is in and stays there - the game disks use this one",
+                   "the ball sits low on the screen while it rises and high while it falls"];
   function camSpeed(n) { return n >= 16 ? 16 : n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 0; }
 
   G.moveCamera = function () {
@@ -1013,7 +1019,49 @@
       else if (c === "KeyI") debug = !debug;
       else if (c === "KeyB") everyRefresh = !everyRefresh;
       else if (c === "KeyK") game.camMode = (game.camMode + 1) % CAM_MODES.length;
+      else if (/^Digit[1-5]$/.test(c)) game.camMode = parseInt(c.slice(5), 10) - 1;     // a camera by its number
       else if (c === "KeyH") { game.setRate(game.rate === 70 ? 140 : 70); owed = 0; }
+      said(c);
+    }
+    /* what a key just changed, over the picture for two seconds: the eye is on the table */
+    var toastEnd = 0;
+    function said(c) {
+      var t = el("toast"), w = "";
+      if (c === "KeyK" || /^Digit[1-5]$/.test(c)) w = "CAMERA " + (game.camMode + 1) + ": " + camName(game.camMode);
+      else if (c === "KeyH") w = "PHYSICS " + (game.rate || 140) + " STEPS A SECOND";
+      else if (c === "KeyB") w = "DRAW " + (everyRefresh ? "EVERY REFRESH" : "EVERY OTHER REFRESH");
+      else if (c === "KeyL") w = "FREE LOOK " + (game.freeLook ? "ON" : "OFF");
+      else if (c === "KeyC") w = "COLLISION MAP " + (game.showMap ? "ON" : "OFF");
+      if (!t || !w) return;
+      t.textContent = w;
+      t.style.display = "block";
+      toastEnd = Date.now() + 2000;
+    }
+    function camName(i) { return CAM_MODES[i].replace(/ *\(.*$/, ""); }
+    function esc(x) { return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+    var panelWas = "";
+    function panel() {
+      var i, h, rows = [], p = el("settings"), t = el("toast");
+      if (t && toastEnd && Date.now() > toastEnd) { t.style.display = "none"; toastEnd = 0; }
+      if (!p) return;
+      function row(name, value, keys, note) {
+        rows.push("<tr><td>" + name + "</td><td><b>" + esc(value) + "</b>" + (note ? "<br><span>" + esc(note) + "</span>" : "") +
+                  "</td><td>" + keys + "</td></tr>");
+      }
+      row("camera", (game.camMode + 1) + " of " + CAM_MODES.length + ": " + camName(game.camMode),
+          "<kbd>K</kbd> next<br><kbd>1</kbd>-<kbd>" + CAM_MODES.length + "</kbd> pick", CAM_NOTES[game.camMode]);
+      row("physics", (game.rate || 140) + " steps a second" + (game.rate === 70 ? " (a trial: two a frame)" : ""), "<kbd>H</kbd>", "");
+      row("draw", (everyRefresh ? "every refresh" : "every other refresh") + ", " + drawRate.toFixed(0) + " a second here",
+          "<kbd>B</kbd>", "the game: 35 a second, or the ball at 70");
+      row("free look", game.freeLook ? "ON" : "off", "<kbd>L</kbd>", "");
+      row("collision map", game.showMap ? "ON" : "off", "<kbd>C</kbd>", "");
+      h = "<table>" + rows.join("") + "</table><div class=\"cams\">";
+      for (i = 0; i < CAM_MODES.length; i++) {
+        h += "<span data-c=\"" + (i + 1) + "\"" + (i === game.camMode ? " class=\"on\"" : "") + ">" + (i + 1) + " " +
+             esc(camName(i)) + "</span>";
+      }
+      h += "</div>";
+      if (h !== panelWas) { p.innerHTML = h; panelWas = h; }
     }
     function key(e, down) {
       var c = codeOf(e), bit = KEYMAP[c];
@@ -1034,7 +1082,7 @@
       rekey();
       // EVERY key the page handles is taken from the browser, down and up: a browser with
       // find-as-you-type otherwise starts a search on B, C, L, P, R or I
-      if (/^Key[PRCLIBKH]$/.test(c)) e.preventDefault(); else return;
+      if (/^(Key[PRCLIBKH]|Digit[1-5])$/.test(c)) e.preventDefault(); else return;
       if (!down || e.repeat) return;
       toggle(c);
     }
@@ -1047,6 +1095,10 @@
     canvas.addEventListener("mousedown", grab);
     canvas.addEventListener("touchstart", grab);
     grab();
+    if (el("settings")) el("settings").addEventListener("click", function (e) {      // a camera's name picks it
+      var c = e.target && e.target.getAttribute && e.target.getAttribute("data-c");
+      if (c) { toggle("Digit" + c); grab(); }
+    });
     var tg = doc.querySelectorAll("#toggles button"), ti;
     function bindToggle(b) {
       b.addEventListener("click", function (e) { toggle(b.getAttribute("data-t")); e.preventDefault(); grab(); });
@@ -1097,11 +1149,7 @@
       el("obj").textContent = o.hud;
       el("msg").textContent = paused ? "PAUSED" : (game.message ? game.message.hud : "");
       el("log").textContent = game.log.join("\n");
-      el("draw").textContent = "draw: " + (everyRefresh ? "every refresh" : "every other refresh") +
-        " (" + drawRate.toFixed(0) + " a second here; the game: 35, or the ball at 70) - B changes it" +
-        "\nphysics: " + (game.rate || 140) + " steps a second" + (game.rate === 70 ? " (A TRIAL: two a frame)" : "") +
-        " - H changes it" +
-        "\ncamera: " + CAM_MODES[game.camMode] + " (" + (game.camMode + 1) + " of " + CAM_MODES.length + ") - K changes it";
+      panel();                                    // camera, physics, draw rate: the panel under the picture
       el("dbg").textContent = !debug ? "" :
         "ball " + game.speed.toFixed(1) + " px a game frame   " + rate.toFixed(0) + " steps/s\n" +
         "x " + (S.x >> 8) + " line " + lineOf(S.y) + " level " + S.level + "   view " + game.cam +

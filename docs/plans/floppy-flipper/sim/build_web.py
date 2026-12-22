@@ -355,7 +355,17 @@ PAGE = r"""<!DOCTYPE html>
   #obj { color: #8ae6ff; min-height: 2.8em; font-weight: bold; margin-top: 4px; }
   #log { color: #b8c0d8; white-space: pre; min-height: 5.6em; font-size: 12px; border-top: 1px solid #2a3350;
          margin-top: 4px; padding-top: 4px; }
-  #draw { color: #7d86a0; font-size: 12px; }
+  #shot { position: relative; }
+  #toast { position: absolute; left: 0; right: 0; top: 6px; text-align: center; display: none; pointer-events: none;
+           font: bold 15px monospace; color: #ffd070; text-shadow: 0 0 4px #000, 0 0 2px #000, 1px 1px 0 #000; }
+  #settings { border: 1px solid #2a3350; padding: 6px 8px; margin: 8px 0; font-size: 12px; }
+  #settings td { padding: 2px 10px 2px 0; }
+  #settings td:first-child { color: #7d86a0; white-space: nowrap; }
+  #settings b { color: #ffd070; font-size: 13px; }
+  #settings span { color: #9aa3bd; }
+  #settings .cams { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  #settings .cams span { border: 1px solid #2a3350; border-radius: 3px; padding: 1px 6px; color: #7d86a0; cursor: pointer; }
+  #settings .cams span.on { border-color: #ffd070; color: #ffd070; }
   #dbg { color: #7d86a0; white-space: pre; min-height: 2.8em; font-size: 12px; }
   #msg { color: #ffd070; min-height: 2.8em; }
   kbd { border: 1px solid #44507a; border-radius: 3px; padding: 0 4px; color: #e8ecf8; background: #151a2c; }
@@ -375,7 +385,8 @@ PAGE = r"""<!DOCTYPE html>
 <body>
 <div id="wrap">
   <div>
-    <canvas id="screen" width="320" height="200"></canvas>
+    <div id="shot"><canvas id="screen" width="320" height="200"></canvas><div id="toast"></div></div>
+    <div id="settings"></div>
     <div id="pad">
       <div data-k="1">LEFT<br>flipper</div>
       <div data-k="4">PLUNGER<br>hold, let go</div>
@@ -399,7 +410,6 @@ PAGE = r"""<!DOCTYPE html>
       <div id="obj"></div>
       <div id="msg"></div>
       <div id="log"></div>
-      <div id="draw"></div>
       <div id="dbg"></div>
     </div>
     <table>
@@ -409,6 +419,8 @@ PAGE = r"""<!DOCTYPE html>
       <tr><td><kbd>Left</kbd> <kbd>Right</kbd> <kbd>Up</kbd><br><kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd></td><td>nudge left, right, up (too many tilts)</td></tr>
       <tr><td><kbd>P</kbd></td><td>pause</td></tr>
       <tr><td><kbd>R</kbd></td><td>restart</td></tr>
+      <tr><td><kbd>K</kbd> or <kbd>1</kbd>-<kbd>5</kbd></td><td>the camera: next, or by its number</td></tr>
+      <tr><td><kbd>H</kbd></td><td>physics at 140 or 70 steps a second</td></tr>
       <tr><td><kbd>B</kbd></td><td>draw on every refresh, or every other one</td></tr>
       <tr><td><kbd>C</kbd></td><td>show the collision map</td></tr>
       <tr><td><kbd>L</kbd></td><td>free look (Up / Down move the view)</td></tr>

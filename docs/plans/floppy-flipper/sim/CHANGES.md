@@ -3,6 +3,19 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - the page says which settings are in use
+
+The owner asked, to choose between the cameras. Nothing in the model, the
+table or the rules moved.
+
+- A panel under the picture names the camera (its number of five, its name
+  and one line on what it does), the physics rate, the draw rate, free look
+  and the collision map, each with its key.
+- `1` to `5` pick a camera by number (K still steps to the next); a
+  camera's name in the panel can be clicked.
+- A change is named over the picture for two seconds.
+- Camera 4, GOAL + LOCK, is the one the engine ports and the page starts on.
+
 ## 2026-12-22 - the slingshots' starbursts, props at a serve, the clips in the page (art REBUILT; three rules for the engine to port; the model did not change)
 
 `ffsim.py`, `ffsim.js`, `eh.table.json` and `eh.table.bin` are as they were.
