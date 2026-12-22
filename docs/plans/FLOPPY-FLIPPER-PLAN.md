@@ -295,8 +295,8 @@ view goes at that speed to where the ball will next appear. The other four
 cameras stay in the browser build for comparison.
 
 It is in the engine from the eleventh milestone (6.2.11), with speeds set
-per card and one change the owner has still to rule on: CGA shows 192 of its
-200 lines so that its view can keep up.
+per card, and CGA shows 192 of its 200 lines so that its view can keep up
+(the owner played it: "192 lines is fine").
 
 ### 5.3 Fine scroll by R5 (vertical total adjust)
 
@@ -860,7 +860,7 @@ are the contract. MartyPC; the VGA's figures are floors.
   begin the chase early (a ball rising fast in the upper half of the view)
   where VGA begins it at the edge. The cut for a ball that jumped is VGA's
   alone; a ring card follows at its fourth speed.
-- **CGA SHOWS 192 LINES, NOT 200, AND THE OWNER HAS NOT AGREED TO IT YET.**
+- **CGA shows 192 lines, not 200** (the owner agreed after playing it).
   96 rows centred in the mode's 100 (4 black lines above and below), as the
   Hercules field already is in its 348. With 100 rows the ring has 2 rows of
   slack and the view can gain 4 rows an image going up; the model put the
@@ -1945,13 +1945,10 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
    half rate kept as an option throughout: the owner is wary of a real
    machine's speed once the wheel and its animations exist (section 6.3).
 
-3. **CGA at 192 lines - REMIND THE OWNER BEFORE SHIP.** Section 5.1 kept
-   all 200 lines at the owner's request, with two more rows written after
-   sync. The DEAD ZONE camera wants 16 lines an image going up and that
-   mechanism gives 8, so milestone 6.2.11 went to 192 without asking. The
-   owner (2026-12-22): "I'll need to test it. My testing has been VGA
-   focused... remind me before we ship." It is undecided until they have
-   played it on CGA.
+3. **CGA at 192 lines: decided.** Section 5.1 had kept all 200 at the
+   owner's request; the DEAD ZONE camera wants 16 lines an image going up
+   and that mechanism gives 8, so milestone 6.2.11 went to 192. The owner
+   played it on a CGA machine in 86Box (2026-12-22): "192 lines is fine".
 
 **The owner's fifth play test (2026-12-22, VGA in 86Box)**, with the DEAD
 ZONE camera - "We are getting decently close to a playable game!":
@@ -2014,6 +2011,18 @@ round:**
   themselves ("one gets 4x or 5x"), which makes that pull the best shot
   whichever lane is lit. "A bit is ok." The search is to limit what a
   launch can collect unaided. Table track.
+
+**The owner's first play on CGA (2026-12-22, 86Box):**
+
+- On a VGA machine with the desktop set to CGA, opening the package and
+  pressing Enter does nothing (a VGA game had been played earlier in that
+  session). On a real CGA machine it loads. For an engine round: find it,
+  and whatever the cause, a refusal must say why.
+- The HORIZON letters do not change when hit. The CGA and Hercules strips
+  of all seven hold two identical poses; the other 57 strips a card
+  differ. Table track.
+- The guards above the wormholes all but vanish on CGA. Table track.
+- "The rest of the table reads quite well."
 
 **Hercules height** is taken as about 312 of the 348 lines, so circles stay
 round (section 4). The owner was told and may still overturn it; the art
