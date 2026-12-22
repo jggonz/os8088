@@ -61,6 +61,11 @@ FFV_S1      equ FFV_S0 + 8      ; (a box is 6 addresses at most: side by
                                 ; pose store's - FLIPPER-SPEC 16)
 FFV_TOPG    equ 24              ; a box this near the view's top goes first
 FFV_PALWIN  equ 49              ; colours a blanking window takes (probe P3)
+%macro FFV_COVER 0              ; (the occlusion study's prototype, after the
+%ifdef FF_OCC                   ; ball is composed: ffv_cover. Nothing in the
+    call ffv_cover              ; shipped build)
+%endif
+%endmacro
 FFV_MAXCYC  equ 8
 FFV_RH      equ 13              ; the frames this module was built for
 FFV_BH      equ 16
@@ -164,8 +169,14 @@ ffv_v_init:
     loop .blk
     mov byte [ffv_old], 0
     mov byte [ffv_nw], 0
-    mov word [ffv_due], 0
-    mov byte [ffv_pf], 0
+    mov word [ffv_now], 0       ; (ffv_cycinit set each cycle's first step)
+    mov word [ffv_tick], 0
+    mov byte [ffv_lln], 0       ; (no lamp owed, none listed)
+    mov bx, FFJ_MAXSPR - 1
+.lq0:
+    mov byte [ffv_lq + bx], 0
+    dec bx
+    jns .lq0
     clc
     jmp short .out
 .bad:
@@ -202,8 +213,7 @@ ffv_v_show:
                                 ; hole's centre and the displays' frames went
                                 ; green until the first Lights Out put the
                                 ; table's colours back: FLIPPER-SPEC 45)
-    mov byte [ffv_lq + bx], 1
-    mov byte [ffv_lany], 1
+    call ffv_lowe
     jmp short .fn
 .fbox:
     cmp bx, FFJ_NFLIP           ; (a prop's pose 0 IS the plate)
@@ -375,6 +385,13 @@ ffv_v_ballc:
     mov [ffv_ax], ax
     mov [ffv_dy], dx
     mov [ffv_nfr], cx
+%ifdef FF_OCC
+    mov byte [ffv_under], 0     ; (the occlusion study: a ball on the floor)
+    test si, FFG_FLOOR
+    jz .occ0
+    inc byte [ffv_under]
+.occ0:
+%endif
     mov byte [ffv_pdue], 0
     cmp byte [ffv_anyo], 0      ; a sprite owed to the glass: is it DUE - in
     je .nodue                   ; the view? One that is not waits: nobody can
@@ -643,6 +660,7 @@ ffv_v_ballc:
     mov bp, [ffv_n + B_H]
     call ffv_lcopy
     call ffv_planes             ; ...and the ball
+    FFV_COVER
     mov word [ffv_w], FFV_C
     mov ax, [ffv_u + B_W]
     mov [ffv_w + 4], ax
@@ -730,6 +748,7 @@ ffv_v_ballc:
     call ffv_lcopy
     mov word [ffv_cpos], FFV_C
     call ffv_planes             ; ...and the ball
+    FFV_COVER
     ; the copies, top one first: the strip above, the new box, the strips
     ; beside it, the strip below
     mov di, ffv_w
@@ -917,6 +936,7 @@ ffv_wnew:
     call ffv_lcopy
     mov word [ffv_cpos], FFV_C
     call ffv_planes
+    FFV_COVER
     mov dx, 3CEh                ; (the planes left write mode 0)
     mov ax, 4105h
     out dx, ax
@@ -1000,6 +1020,185 @@ ffv_pcopy:
     ret
     times (8 * FFV_UCOPY) - (..@ffv_ucopy1 - ..@ffv_ucopy0) db 0 ; (a block IS 8 bytes,
     times (..@ffv_ucopy1 - ..@ffv_ucopy0) - (8 * FFV_UCOPY) db 0 ; or the build stops)
+
+; -----------------------------------------------------------------------------
+; ffv_cover - THE OCCLUSION STUDY'S PROTOTYPE, built only with FF_OCC (never
+; by the Makefile: docs/reports/FLIPPER-OCCLUSION-2026-12-22.md has the
+; command and what it measured). A ball ON THE FLOOR ([ffv_under], the
+; engine's FFG_FLOOR) whose new box meets the cover map has the plate's
+; pixels put back over it where the map says something stands above the
+; floor there: for each covered address of the box, the sequencer's map mask
+; is that address's covered pixels - a pixel is a plane - and one latched
+; byte goes from the box's save area (the plate under the box, [ffv_snew])
+; to the composed box ([ffv_cpos]). Nothing else changes: the erase is the
+; save area's as before, and a blur frame is a box like any other.
+; [ffv_cov] is a byte an address - the low four bits, a bit a pixel - over
+; addresses FFV_COVX0 on, FFV_COVW across, lines [ffv_cy0] to [ffv_cy1]; the
+; test writes it (the table file has no cover chunk). Leaves write mode 0,
+; as ffv_planes does. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+%ifdef FF_OCC
+FFV_COVX0   equ 6
+FFV_COVW    equ 64
+FFV_COVH    equ 344
+FFV_CTW     equ FFV_STRIDE / 4  ; the coarse map: a byte a tile of 4 addresses
+FFV_CTH     equ 600 / 8         ; by 8 lines, not 0 where any cover is
+%macro FFV_COVPUT 0             ; AL = the address's covered pixels, not 0
+    mov ah, al                  ; (their planes)
+    mov al, 2
+    out dx, ax
+    mov al, [es:bx + di]        ; the latches: the plate's byte...
+    mov [es:bp + di], al        ; ...onto the ball, those planes only
+%endmacro
+ffv_cover:
+..@ffv_t_cov0:
+    cmp byte [ffv_under], 0
+    je .r0
+    mov ax, [ffv_n + B_Y]       ; the box's lines inside the map: AX, DX of them
+    mov dx, ax
+    add dx, [ffv_n + B_H]
+    cmp ax, [ffv_cy0]
+    jae .y0
+    mov ax, [ffv_cy0]
+.y0:
+    cmp dx, [ffv_cy1]
+    jbe .y1
+    mov dx, [ffv_cy1]
+.y1:
+    sub dx, ax
+    jbe .r0
+    mov bx, [ffv_n + B_A]       ; ...and its addresses: BX, CX of them
+    mov cx, bx
+    add cx, [ffv_n + B_W]
+    cmp bx, FFV_COVX0
+    jae .x0
+    mov bx, FFV_COVX0
+.x0:
+    cmp cx, FFV_COVX0 + FFV_COVW
+    jbe .x1
+    mov cx, FFV_COVX0 + FFV_COVW
+.x1:
+    sub cx, bx
+    ja .in
+.r0:
+    jmp .r
+.in:
+    mov [ffv_cvn], cx
+    mov [ffv_cvl], dx
+    ; THE COARSE TEST: the tiles those lines and addresses lie in. Most
+    ; boxes inside the map's rectangle are nowhere near a rail (the ramp goes
+    ; round the whole table), and a scan of every address of such a box was
+    ; 6k clocks an image
+    push ax
+    push bx
+    mov si, ax                  ; SI = the first line, DX = the lines
+    add dx, ax
+    dec dx                      ; DX = the last line
+    mov cl, 3
+    shr si, cl
+    shr dx, cl
+    sub dx, si                  ; DX = tile rows less one
+    mov ax, FFV_CTW
+    push dx
+    mul si
+    pop dx
+    mov si, ax
+    mov ax, bx
+    add bx, [ffv_cvn]
+    dec bx                      ; BX = the last address
+    shr ax, 1
+    shr ax, 1
+    shr bx, 1
+    shr bx, 1
+    sub bx, ax                  ; BX = tile columns less one
+    add si, ax
+    add si, ffv_ctile
+    xor al, al
+.tr:
+    mov cx, bx
+    mov di, si
+.tc:
+    or al, [di]
+    inc di
+    dec cx
+    jns .tc
+    add si, FFV_CTW
+    dec dx
+    jns .tr
+    pop bx
+    or al, al
+    pop ax
+    jz .r0
+..@ffv_t_cov2:
+    push ax
+    sub ax, [ffv_cy0]           ; the map's byte: FFV_COVW a line
+    mov cl, 6
+    shl ax, cl
+    add ax, bx
+    add ax, ffv_cov - FFV_COVX0
+    mov si, ax
+    pop ax
+    sub ax, [ffv_n + B_Y]       ; the box's: FFV_STRIDE a line
+    push bx
+    call ffv_mul80
+    pop bx
+    add ax, bx
+    sub ax, [ffv_n + B_A]
+    mov di, ax
+    mov es, [ffv_vseg]
+    mov dx, 3CEh
+    mov ax, 4105h               ; write mode 1: a byte moved is the latches
+    out dx, ax
+    mov dx, 3C4h
+    mov bx, [ffv_snew]
+    mov bp, [ffv_cpos]
+.l:
+    mov cx, [ffv_cvn]
+    push si
+    push di
+    shr cx, 1                   ; two addresses a look
+    jz .odd
+.a:
+    lodsw
+    or ax, ax
+    jz .n
+    or al, al
+    jz .hi
+    push ax
+    FFV_COVPUT
+    pop ax
+.hi:
+    or ah, ah
+    jz .n
+    mov al, ah
+    inc di
+    FFV_COVPUT
+    dec di
+.n:
+    inc di
+    inc di
+    loop .a
+.odd:
+    test byte [ffv_cvn], 1
+    jz .ln
+    lodsb
+    or al, al
+    jz .ln
+    FFV_COVPUT
+.ln:
+    pop di
+    pop si
+    add si, FFV_COVW
+    add di, FFV_STRIDE
+    dec word [ffv_cvl]
+    jnz .l
+    mov dx, 3CEh
+    mov ax, 4005h
+    out dx, ax
+.r:
+..@ffv_t_cov1:
+    ret
+%endif
 
 ; -----------------------------------------------------------------------------
 ; ffv_planes - the ball's frame into VRAM at [ffv_cpos] (n_sprite.plane): for
@@ -1353,9 +1552,8 @@ ffv_posereq:
     mov [ffv_mood], dl
     jmp .out
 .lamp:
-    mov byte [ffv_lq + bx], 1   ; a LAMP: its two colours, at the next window
-    mov byte [ffv_lany], 1      ; the palette has (FFV_PAL)
-    jmp .out
+    call ffv_lowe               ; a LAMP: its two colours, at the next window
+    jmp .out                    ; the palette has (FFV_PAL)
 .box:
     cmp bx, FFJ_NFLIP           ; A FLIPPER ASKED AGAIN BEFORE IT WAS PAID,
     jae .b1                     ; when a box of the ball's was PATCHED to the
@@ -1727,24 +1925,30 @@ ffv_ppatch:
     jmp .next
 
 ; =============================================================================
-; THE PALETTE (FLIPPER-SPEC 4). A cycle's record is 6 bytes: base, length,
-; turn, period, the frame of its period it steps on, and (ours) where it is
+; THE PALETTE (FLIPPER-SPEC 4, 54). A cycle's record is 6 bytes: base, length,
+; turn, period, the frame of its period it steps on, and (ours) where it is.
+;
+; A CYCLE IS DRIVEN BY TIME, NOT BY IMAGES (FLIPPER-SPEC 54). [ffv_now] is a
+; clock in REFRESHES, moved on by what FFV_PAL's tick is told has gone since
+; the last one; each cycle has the time its next step is due ([ffv_cnext])
+; and is stepped once for every period that time is behind the clock - a
+; rotation by two places is the same DAC writes as a rotation by one, so a
+; late frame costs the animation nothing: the next step catches up.
+; A step may wait ONE window - the budget's, or a long image's - and no more:
+; a cycle that was due at the tick before goes first, whatever the budget and
+; whatever the engine asked to hold.
 ; =============================================================================
 ; ffv_cycinit - each cycle's colours TWICE over, back to back, so a rotation
-; is a run of consecutive bytes from 3 x its position (fp_cycinit); and for
-; each of the 6 frames of the longest period, which cycles fall due
+; is a run of consecutive bytes from 3 x its position (fp_cycinit); and when
+; each first steps: 2 x (its frame + 1) refreshes on, which is the spread
+; tools/fftable.py gave them (pal_chunk: no window owes more than it takes)
 ffv_cycinit:
     push ds
     pop es
-    mov di, ffv_duetab
-    xor ax, ax
-    mov cx, 3
-    rep stosw
     mov bx, ffv_cyc
     mov di, ffv_dbl
     mov bp, ffv_run
     mov cx, [ffv_ncyc]
-    mov dh, 1                   ; DH = this cycle's bit
     jcxz .r
 .c:
     push cx
@@ -1767,34 +1971,33 @@ ffv_cycinit:
     pop ax
     dec ah
     jnz .twice
+    cmp byte [bx + 3], 0        ; (a period of no frames is one of one)
+    jne .per
+    inc byte [bx + 3]
+.per:
     mov al, [bx + 4]            ; due on frames phase, phase + period, ...
     xor ah, ah
-    mov si, ax
-.due:
-    cmp si, 6
-    jae .dn
-    or [ffv_duetab + si], dh
-    mov al, [bx + 3]
-    or al, al
-    jz .dn
-    xor ah, ah
-    add si, ax
-    jmp short .due
-.dn:
+    inc ax
+    shl ax, 1
+    mov [ds:bp + ffv_cnext - ffv_run], ax
     add bx, 6
     inc bp
     inc bp
-    shl dh, 1
     pop cx
     loop .c
 .r:
     ret
 
 ; -----------------------------------------------------------------------------
-; FFV_PAL - AL = the field, AH = 1 to hold all, 2 to hold the cycles (the
-; lamps' colours still go). Field 0 is the frame's tick: the
-; cycles that fall due are marked. Then, unless held, due cycles are stepped
-; while their colours fit a blanking window; the rest wait for the next
+; FFV_PAL - AL = the field, AH = FFVP_*, CL = with field 0, the refreshes that
+; have gone since the last field 0 (FLIPPER-SPEC 54). Field 0 is the frame's
+; TICK: the cycles' clock moves on by CL. Then, in this window:
+;   the cycles that were due at an EARLIER tick, whatever is asked or left;
+;   the lamps' colours (FLIPPER-SPEC 16), while the window has room;
+;   - unless AH = FFVP_LONG, a long image -
+;   the mood's next colours (32), and the cycles due since this tick while
+;   their colours fit. One that does not fit, or is held, is first next time.
+; AH = FFVP_HOLD: the tick alone.
 ; -----------------------------------------------------------------------------
 ffv_v_pal:
     FF_VERB_IN
@@ -1802,68 +2005,109 @@ ffv_v_pal:
 ..@ffv_t_pal0:
     or al, al
     jnz .nt
-    mov bl, [ffv_pf]
-    xor bh, bh
-    mov dl, [ffv_duetab + bx]
-    or [ffv_due], dl
-    inc bl
-    cmp bl, 6
-    jb .pf
-    xor bl, bl
-.pf:
-    mov [ffv_pf], bl
+    xor ch, ch
+    add [ffv_now], cx
+    mov [ffv_tick], cx
 .nt:
-    cmp ah, 1
-    je .out
+    cmp ah, FFVP_HOLD
+    jne .go
+    jmp .out
+.go:
     mov byte [ffv_bud], FFV_PALWIN
-    cmp byte [ffv_lany], 0      ; THE LAMPS FIRST (FLIPPER-SPEC 16): what
-    je .cyc                     ; changed is what the player is told by, and
+    mov byte [ffv_due], 0
+    mov dl, [ffv_mnext]         ; THIS TICK'S CYCLES GO IN THE ONE PASS below
+    xor dl, [ffv_mend]          ; when nothing is to go before them: no lamp
+    or dl, [ffv_lln]            ; owed, no mood, not a long image. (They are
+    or dl, ah                   ; listed otherwise, [ffv_due], and follow)
+    mov [ffv_defer], dl
+    mov di, [ffv_ncyc]          ; the cycles, last to first: DI = 2 x one.
+    shl di, 1                   ; (BP, BX and DI are not ffv_step's: nothing
+    mov bp, [ffv_now]           ; is saved round it. A cycle that is not due
+    jmp short .dn               ; is 12 bytes of code here, about 55 clocks)
+.d:
+    mov cx, bp
+    sub cx, [ffv_cnext + di]    ; refreshes past its time (the clock wraps: a
+    js .dn                      ; difference, and signed)
+    mov bx, di
+    shl bx, 1
+    add bx, di
+    add bx, ffv_cyc             ; BX = its record
+    cmp cx, [ffv_tick]
+    jae .st                     ; DUE AT AN EARLIER TICK: now, and it is not
+    cmp byte [ffv_defer], 0     ; asked whether it fits
+    jne .wait
+    mov cl, [bx + 1]
+    cmp cl, [ffv_bud]
+    jbe .st
+.wait:
+    mov cx, di
+    shr cx, 1
+    mov ch, 1
+    shl ch, cl
+    or [ffv_due], ch
+    jmp short .dn
+.st:
+    mov cl, [bx + 1]
+    sub [ffv_bud], cl
+    jnc .s1
+    mov byte [ffv_bud], 0
+.s1:
     push ax
-    call ffv_lamps              ; the cycles take what the window has left
+    call ffv_step
+    pop ax
+.dn:
+    dec di
+    dec di
+    jns .d
+.lamps:
+    cmp byte [ffv_defer], 0
+    je .out
+    cmp byte [ffv_lln], 0       ; THE LAMPS (FLIPPER-SPEC 16): what changed is
+    je .cyc                     ; what the player is told by, and the cycles
+    push ax                     ; of this tick take what the window has left
+    call ffv_lamps
     pop ax
 .cyc:
-    cmp ah, 2                   ; (a long image: the cycles wait a window)
-    je .out
+    cmp ah, FFVP_LONG           ; (a long image: this tick's cycles wait a
+    je .out                     ; window - one, FLIPPER-SPEC 54)
     mov dl, [ffv_mnext]         ; THE MOOD, when one is owed: FFV_MOODN colours
     cmp dl, [ffv_mend]          ; a window, before the cycles (their colours
     je .nomood                  ; are not the table's 64: the two never meet)
     cmp byte [ffv_bud], FFV_MOODN
     jb .nomood
-    push ax
     call ffv_moodw
-    pop ax
 .nomood:
     mov dl, [ffv_due]
     or dl, dl
     jz .out
+    call ffv_cycs
+.out:
+..@ffv_t_pal1:
+    FF_VERB_OUT
+
+; ffv_cycs - the cycles of the mask DL, those whose colours the window still
+; has room for, each stepped to where the time has it. Clobbers AX, BX, CX,
+; DX, SI, DI
+ffv_cycs:
     mov bx, ffv_cyc
-    mov bp, ffv_run
-    mov dh, 1
-    mov cx, [ffv_ncyc]
+    xor di, di                  ; DI = 2 x the cycle
 .c:
-    test dl, dh
-    jz .nx
+    shr dl, 1
+    jnc .nx
     mov al, [bx + 1]
     cmp al, [ffv_bud]
     ja .nx
     sub [ffv_bud], al
-    not dh
-    and [ffv_due], dh
-    not dh
-    push cx
     push dx
     call ffv_step
     pop dx
-    pop cx
 .nx:
     add bx, 6
-    inc bp
-    inc bp
-    shl dh, 1
-    loop .c
-.out:
-..@ffv_t_pal1:
-    FF_VERB_OUT
+    inc di
+    inc di
+    or dl, dl
+    jnz .c
+    ret
 
 ; ffv_moodw - THE MOOD's next FFV_MOODN colours (FLIPPER-SPEC 32): DAC entries
 ; [ffv_mnext] on, as the table has them ([ffv_pal]) or DIMMED ([ffv_dim], made
@@ -1954,23 +2198,49 @@ ffv_moodinit:
     jnz .c
     ret
 
+; ffv_lowe - lamp BX's colours are owed to the palette: flagged, and LISTED
+; ([ffv_ll]: a walk of every sprite's flag was 6k clocks of each window a
+; lamp changed in, and the window is 7k - FLIPPER-SPEC 54). Preserves all
+ffv_lowe:
+    cmp byte [ffv_lq + bx], 0
+    jne .r
+    mov byte [ffv_lq + bx], 1
+    push si
+    push ax
+    mov al, [ffv_lln]
+    xor ah, ah
+    mov si, ax
+    mov [ffv_ll + si], bl
+    inc byte [ffv_lln]
+    pop ax
+    pop si
+.r:
+    ret
+
 ; ffv_lamps - every lamp whose colours are owed: its two DAC entries, core
 ; and halo, in the colours of its pose, two colours off the window's budget
-; each; one the window has no room for waits for the next. Clobbers AX, BX,
-; CX, DX, SI
+; each; one the window has no room for stays listed for the next. Clobbers
+; AX, BX, CX, DX, SI, DI
 ffv_lamps:
-    mov byte [ffv_lany], 0
-    xor bx, bx
+    mov cl, [ffv_lln]
+    xor ch, ch
+    mov byte [ffv_lln], 0
+    mov di, ffv_ll
 .l:
-    cmp byte [ffv_lq + bx], 0
-    je .n
+    mov bl, [di]
+    xor bh, bh
     cmp byte [ffv_bud], 2
     jae .go
-    mov byte [ffv_lany], 1      ; (the next window)
+    mov al, [ffv_lln]           ; (the next window: it keeps its place)
+    xor ah, ah
+    mov si, ax
+    mov [ffv_ll + si], bl
+    inc byte [ffv_lln]
     jmp short .n
 .go:
     sub byte [ffv_bud], 2
     mov byte [ffv_lq + bx], 0
+    push cx
     mov ax, FFJF_SIZE
     mul bl
     mov si, ax
@@ -2003,32 +2273,44 @@ ffv_lamps:
     out dx, al
     lodsb
     out dx, al
+    pop cx
 .n:
-    inc bx
-    cmp bx, [ffv_nspr]
-    jb .l
+    inc di
+    loop .l
     ret
 
-; ffv_step - one step of the cycle at BX, its doubled run at [BP]: the
-; position moved by the turn, the DAC index, then the colours by an unrolled
-; LODSB / OUT run entered CX pairs from its end (fp_cycle: 114 clk a colour).
-; Clobbers AX, CX, DX, SI
+; ffv_step - the cycle at BX (DI = 2 x its number) stepped to where the TIME
+; has it: once, and once more for every period its time is behind the clock
+; (a late frame, a window it waited) - the position moved by the turn each,
+; the DAC index, then the colours by an unrolled LODSB / OUT run entered CX
+; pairs from its end (fp_cycle: 114 clk a colour), the same writes however
+; many steps they stand for. Clobbers AX, CX, DX, SI
 ffv_step:
-    mov al, [bx + 5]
-    add al, [bx + 2]            ; +1 winds down the indices, FFh up
+    mov ax, [ffv_now]
+    sub ax, [ffv_cnext + di]    ; AX = refreshes past its time
+    mov cl, [bx + 3]
+    xor ch, ch
+    shl cx, 1                   ; CX = its period, refreshes
+    mov dl, [bx + 5]
+.t:
+    add [ffv_cnext + di], cx
+    add dl, [bx + 2]            ; +1 winds down the indices, FFh up
     jns .p1
-    add al, [bx + 1]
+    add dl, [bx + 1]
 .p1:
-    cmp al, [bx + 1]
+    cmp dl, [bx + 1]
     jb .p2
-    sub al, [bx + 1]
+    sub dl, [bx + 1]
 .p2:
-    mov [bx + 5], al
+    sub ax, cx
+    jns .t
+    mov [bx + 5], dl
+    mov al, dl
     xor ah, ah
     mov si, ax
     shl si, 1
     add si, ax
-    add si, [ds:bp]             ; SI = the run, from this position
+    add si, [ffv_run + di]      ; SI = the run, from this position
     mov dx, 3C8h
     mov al, [bx]
     out dx, al                  ; the first index; the DAC counts on
@@ -2084,6 +2366,7 @@ ffv_pp:     times 2 * FFJ_MAXSPR db 0 ; a sprite's owed lines: first, past
 ffv_po:     times FFJ_MAXSPR db 0 ; ...and whether any are
 ffv_pq:     times FFJ_MAXSPR db 0 ; ...and whether they are due this image
 ffv_lq:     times FFJ_MAXSPR db 0 ; a lamp's colours are owed to the palette
+ffv_ll:     times FFJ_MAXSPR db 0 ; ...and which lamps those are, as asked
 ffv_nspr:   dw 0                ; sprites this card has
 ffv_wcx:    dw 0
 ffv_peeked: db 0, 0
@@ -2102,7 +2385,7 @@ ffv_ptouch: times FFJ_MAXSPR db 0 ; a box of the ball's was patched to the pose
 ffv_pstr:   dw 0                ; the store's addresses a line, for the sprite
                                 ; ffv_prec was last asked about
 ffv_anyo:   db 0                ; a sprite's lines are owed
-ffv_lany:   db 0                ; a lamp's colours are
+ffv_lln:    db 0                ; lamps whose colours are owed ([ffv_ll])
 ffv_pdue:   db 0
 ffv_pmin:   dw 0FFFFh          ; the first line of the highest box that is due
 ffv_pose:   times FFJ_MAXSPR db 0 ; the pose each is to show
@@ -2121,15 +2404,17 @@ ffv_top:    dw 0
 ffv_bot:    dw 0
 ffv_ncyc:   dw 0
 ffv_run:    times 2 * FFV_MAXCYC db 0
-ffv_duetab: times 6 db 0
+ffv_cnext:  times FFV_MAXCYC dw 0 ; the time each cycle's next step is due
+ffv_now:    dw 0                ; the cycles' clock: refreshes (it wraps)
+ffv_tick:   dw 0                ; ...and what the last tick moved it by
 ffv_cyc:    times 6 * FFV_MAXCYC db 0
 ffv_old:    db 0
 ffv_new:    db 0
 ffv_nsh:    db 0
 ffv_osh:    db 0
 ffv_nw:     db 0
-ffv_due:    db 0
-ffv_pf:     db 0
+ffv_due:    db 0                ; this tick's cycles that wait (a mask)
+ffv_defer:  db 0                ; ...because something goes before them
 ffv_bud:    db 0
 ffv_mood:   db 0                ; the mood asked for (0: the table's colours)
 ffv_mnext:  db 0                ; its next DAC entry to write...
@@ -2138,5 +2423,15 @@ FFV_MOODMAX equ 64              ; colours a mood may dim (the table art's)
 ffv_dim:    times 3 * FFV_MOODMAX db 0 ; those colours dimmed (ffv_moodinit)
     align 2, db 0
 ffv_pal:    times 768 db 0
+%ifdef FF_OCC
+ffv_under:  db 0                ; (the occlusion study's prototype: ffv_cover)
+            align 2, db 0
+ffv_cy0:    dw 0
+ffv_cy1:    dw 0
+ffv_cvn:    dw 0
+ffv_cvl:    dw 0
+ffv_cov:    times FFV_COVW * FFV_COVH db 0
+ffv_ctile:  times FFV_CTW * FFV_CTH db 0
+%endif
 ffv_dbl:    times 6 * 64 db 0   ; the cycles' doubled runs (64 colours)
 ffv_end:

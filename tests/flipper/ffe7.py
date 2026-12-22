@@ -796,16 +796,6 @@ def words(card):
             R.w("ffs_state") == A["FFST_PLAY"] and abs(bx_ - S.x) < 512 and abs(by_ - S.y) < 512 and struck > 150,
             (bx_, by_, S.x, S.y, struck))
         # what a frame of the cradle has left with NO reserve (PIT counts)
-        m.write(g.eat("ffe_dres"), struct.pack("<H", 0))
-        room = []
-        m.bp_exec(end)
-        for _ in range(24):
-            m.run()
-            assert m.wait_stop(60) == "breakpoint"
-            room.append(R.w("ffe_dleft"))
-        m.bp_exec()
-        room.sort()
-        left0 = room[len(room) // 2]
         seen, order = {}, []                           # the canvases the module has held, drawn as the card shows them
 
         def drawn(canvas, dmode):
@@ -818,6 +808,27 @@ def words(card):
                     seen.pop(old, None)
                 del order[:-12]
             return seen[key]
+
+        # (THE CANVASES HELD WHILE THE ROOM IS MEASURED COUNT TOO. The status
+        # page takes its turn four seconds after the words last changed, which
+        # is about here, and the engine counts those seconds in images that
+        # are not long - so which image it falls in moves with anything that
+        # changes which images are long. When it fell inside these 24, a line
+        # of it was on the glass at the first judged image with its rows
+        # waiting, and no canvas this test had seen was it: three "mixtures"
+        # at k = 0, on whichever card the count happened to land so -
+        # FLIPPER-SPEC 54)
+        m.write(g.eat("ffe_dres"), struct.pack("<H", 0))
+        room = []
+        m.bp_exec(end)
+        for _ in range(24):
+            m.run()
+            assert m.wait_stop(60) == "breakpoint"
+            room.append(R.w("ffe_dleft"))
+            drawn(m.read(bss, 384), m.read(g.vat("ffv_dmode"), 1)[0])
+        m.bp_exec()
+        room.sort()
+        left0 = room[len(room) // 2]
 
         def same(o, e):
             """The glass's lines are this drawing's."""

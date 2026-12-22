@@ -84,7 +84,9 @@ Source is `apps/flipper/`; labels are `ff_` (spine), `ffe_` (engine), `ffv_`
 A cycle is (base, length, turn, period in frames, the frame of its period it
 steps on). `tools/fftable.py` spreads the steps over frames and refuses a
 table whose worst frame owes more than 49 colours, which is what one blanking
-window takes (probe P3).
+window takes (probe P3). *(Section 54: a "frame" here is TIME - two
+refreshes - not an image presented, and a step is never more than an image
+late.)*
 
 ## 5. Segments and parts
 
@@ -147,7 +149,7 @@ engine's 16 bytes, the BIOS's typed keys drained, `FFE_FRAME`.
 | `FFV_FLIP` | the start address, R5 for the fine scroll, and rows beyond the slack. Right after the rise on the 6845 cards; **before the wait** on a card whose block says `FFKF_PRE` (VGA, section 7) |
 | `FFV_BALLC` | compose the ball's box off the glass |
 | `FFV_BALLW` | write the composed box once |
-| `FFV_PAL` | palette steps that are due. Called only when the card block says so |
+| `FFV_PAL` | palette steps that are due: the tick is told the refreshes that have gone (section 54). Called only when the card block says so |
 | `FFV_DONE` | registers home before the mode goes |
 | `FFV_POSE` | a flipper is to be shown in another pose (section 13). Asked before the image it changes in is composed |
 
@@ -1252,6 +1254,9 @@ three or four strikes. What can wait an image waits:
   by the travel of both (`ffe_rox`, `ffe_roy`, `ffe_trav`);
 - the palette's cycles (`FFV_PAL` with AH = 2: the lamps' colours still go);
 - the props' walk, when the drop bank is as it was (`ffe_props`);
+
+  *(Section 54: the cycles wait one image and no more; the walk three at
+  most, and the blink in it none.)*
 - on the VGA, the display's look for a line to write (3k). On the ring cards
   the display is also what points at the display the view gains, so there it
   is still called.
@@ -1351,6 +1356,10 @@ the VGA module, both contained:
 - **a sprite due within `FFV_TOPG` lines of the view's top leads the beam as
   a box there does** (`FFR_ROW0`: `FFV_BALLW` first, interrupts off, the
   palette at the next window).
+
+*(Section 54: there is no next window in a played game. The palette now
+follows the box in the same window, and in such an image part of it is
+written with the beam in the picture.)*
 
 The palette is written only in the window after a rise (the mid rise, or the
 present's), with interrupts off: no path writes it mid-scan. At half refresh
@@ -2717,3 +2726,175 @@ the last change to what the run reads, unless said.
 
 No claim moved. The card's record is 98 bytes (94).
 
+## 54. What runs on a clock never stops (E12)
+
+The owner, playing the VGA: *"The palette swap animation is pausing
+sometimes for 1/3rd to 1/2 a second - usually when I'm at the top of the
+screen and hitting the bumpers up there... it 'freezes up' the whole
+table."* `tests/flipper/ffe8.py` is the measurement, and now the check: a
+played game replayed through the real frame, then a ball cradled on a raised
+flipper, the guest stopped at the end of every image and the glass read -
+each cycle's place (the module's, and the DAC's own entry at the cycle's
+base, which must agree), the lamps whose colours are owed, each sprite's
+pose on the glass against the pose worked out for it, the blink against the
+step clock, and every call of the sound's frame.
+
+**Measured before** (MartyPC; the VGA; a frame is 28.5 ms; two runs):
+
+| | the replayed game, 768 images | the cradle, 96 images |
+|---|---|---|
+| a cycle's longest wait (it is due every 3 images, the sixth every 6) | **17 to 26 images, 483 to 742 ms** | 7 to 19 images, 200 to 543 ms |
+| steps the time asked for and the cycle did not make | 4 to 10 of each cycle's 124 to 253 | **6 to 17 of 13 to 32** |
+| a lamp's colours owed to the DAC, images running | 13, 14 | 0 |
+| the blink's longest turn (23 steps is on time; 30 is an image late) | 32 steps | 32, 36 |
+
+The stall is one stretch: images 180 to 200, the ball going round the top
+arch after its launch, at lines 10 to 35 of a view standing at line 0.
+CGA: the blink's longest turn 28 steps (20 is on time, 27 an image late),
+nothing else. Hercules: nothing.
+
+**The cause is three holds that each say "the next window" and get none.**
+
+1. **A box at the view's top** (`FFR_ROW0`: the ball's box, or a sprite
+   due, within 24 lines of it) is written first, to lead the beam, and the
+   palette was held whole for "the next window" - the first rise of the two
+   an image has. A played image's work ends 66k to 104k clocks after its
+   present and that rise is at 68k: **the window is behind it on every
+   image**. So for as long as the ball stayed at the top of the screen - the
+   top lanes and the arch, or a ball outrunning the camera upward - no cycle
+   stepped and no lamp changed colour.
+2. **A long image** held the cycles for the next window; a ball cradled on
+   a flipper is a strike every step and every other image is long, so the
+   cycles lost a fifth to a half of their steps for as long as it was held.
+3. **The cycles were counted in images**: a cycle due twice while held had
+   one bit to say so, and an image that took three refreshes still counted
+   one. Every hold and every late frame slowed the animation for good.
+
+The props' walk had the same shape (a long image skipped it, and the next
+long image skipped it again): that is the blink's late turns, on all three
+cards. So had the display's words on the VGA, the pole's turn and the
+Shifts' sample: everything section 24 lets "wait an image".
+
+**What changed.**
+
+- **A cycle is TIME's** (`ffvga.asm`). `[ffv_now]` is a clock in refreshes;
+  `FFV_PAL`'s tick is told in CL how many have gone since the last one
+  (`ffeng.asm ffe_palt`: this present's rise against the last frame's, the
+  pair `ffe_period` keeps, to the nearest refresh - 2 on time, 3 for a late
+  frame, 6 at most); each cycle has the time its next step is due
+  (`[ffv_cnext]`, set from the table's spread) and is stepped once for every
+  period that is behind the clock. A rotation by two places is the same DAC
+  writes as a rotation by one, so catching up costs nothing.
+- **A step waits one window at most.** A cycle due since this tick may
+  still wait - for the window's budget, or because the image is long
+  (`FFVP_LONG`) - but one that was due at an earlier tick goes first,
+  whatever is asked and whatever the budget has left.
+- **At the view's top the palette follows the box in the same window**
+  (`ffe_v_frame`): `FFV_BALLW`, then `FFV_PAL`, interrupts still off.
+- **The owed lamps are a list** (`ffv_ll`, `ffv_lowe`). `ffv_lamps` walked
+  every sprite's flag: 6k clocks of each window a lamp changed in, where the
+  window is 7.4k - so the palette ran into the picture on 120 images of 768
+  before any of this, and the ball's box was written that much later.
+- **The blink has its own look in a long image** (`ffe_props`,
+  `[ffe_lonly]`): a turn that was due an image ago is made, with the wanted
+  shot's lamps as the last walk listed them, and nothing else is looked at.
+- **No more than three images running are called long** (`ffe_play`,
+  `FFE_LMAX`, `[ffe_lrun]`): the fourth is not, whatever its steps took. So
+  what section 24 puts off and no clock drives - the props' walk, the pole's
+  turn, the VGA display's look, the Shifts' sample - waits three images at
+  most and not for ever; and a full walk that late frames have put off three
+  images running is made in the fourth (`[ffe_wput]`).
+
+`FF_ABI` is 6: `FFV_PAL` takes a register it did not.
+
+**The first build of this starved the VGA's display, and `ffe7.py --only
+words` said so.** With the cycles no longer skipped, every image of the
+cradle was long on the VGA (100 of 100; 48 of 99 before - a long image had
+been leaving the next one room by what it skipped, which is all that had
+kept them apart), and the VGA's display, which a long image does not look
+at, was looked at on none: one text in 240 images. That is the owner's
+fault with another face, and it is what the run's bound is for. (It also
+says what a VGA slower than MartyPC's does to the tree before: there every
+image of a cradle is long without any help, and nothing section 24 puts off
+ever happens.) **Why three and not one:** with "the image after a long one
+is never long" the played check's stress - all three flippers worked every
+20 images - missed 13 and 28 retraces of 359 on the CGA and the Hercules,
+where the tree before misses 5 and 21: every second long image was doing a
+whole image's deferred work. The clocks do not need it (the cycles and the
+blink are brought up to time on their own), and what is left can wait a
+tenth of a second.
+
+**`ffe7.py`'s words check had a blind spot, found the same way.** It holds
+every line on the glass to "one of the canvases the module has held", and
+it did not record the canvases held during the 24 images in which it
+measures the room. The status page takes its turn four seconds after the
+words last changed - about then - and the engine counts those seconds in
+images that are not long, so which image it falls in moves with anything
+that changes which images are long. When it fell inside the 24 a line of it
+stood on the glass at the first judged image, whole, and was called a
+mixture: three failures at the first change, on the CGA with one build and
+on the Hercules with the next, 18 to 20 "captures". The 24 are recorded
+now; all three cards pass, with 0 to 3 captures.
+
+**Measured after** (the same check, all three cards, two runs of the last
+build): all 52 lines hold. A cycle's longest wait is 4 images (114 to 145
+ms) and the sixth's 7 (199 to 215 ms) - its period and one image, in the
+replay and in the cradle - and no step the time asked for is missing; no
+lamp's colours
+are owed for two images running; the blink's longest turn is 28 steps on the
+VGA, 24 on the CGA, 20 on the Hercules; a sprite in the view is behind its
+pose 1, 2 and 4 images at most for FAST, SLOW and AMBIENT, which is each
+class's own wait. The check run on the tree before the change says NO 28
+times of the 52.
+
+**The sound was never the fault.** `fs_frame` is called once for every
+frame presented - 765 of 765 in the replay and every one of the cradle's, on
+each card - and its clock is the period it is handed, so a late frame's
+sub-ticks are made up at the next call. The longest gap between two calls
+is a late frame's three refreshes: 203k to 211k clocks (43 to 44 ms) on the
+VGA, 267k (56 ms) on the CGA, 310k to 322k (65 to 68 ms) on the Hercules.
+
+**What it costs, and what was given up.**
+
+| VGA, clocks a frame (`ffe2.py --frames`) | before | after |
+|---|---|---|
+| the palette: mean / 95th / worst | 4,282 / 10,126 / 13,871 | 3,980 / 5,453 / 7,981 |
+| images whose palette ended after the blank (7.4k clocks from the rise) | 120 of 768 | 39 of 768 |
+
+A window with cycles alone is about 500 clocks dearer than it was (the scan
+of six times, the step's own arithmetic) and a window with a lamp 6k
+cheaper. **Given up: in an image with a box at the view's top - 36 of
+768 - the palette's writes come after the box's, so they end 8.5k to 12.4k
+clocks after the rise in 28 of them (the beam on the view's first 4 to 16
+lines), and 15k to 25k in the eight where a flipper's copy led (line 58 at
+the worst).** A cycle's or a lamp's colour that changes there shows a
+refresh late on the lines above the beam, which nobody will see; a DAC that
+sparkles when it is written mid-scan will sparkle there. Before, those images wrote no palette
+at all, which is the fault. The palette first would put that risk on the
+ball instead (a torn box at the view's top on a card whose memory is slower
+than MartyPC's), and was not taken.
+
+**Late frames** (`ffe2.py --frames`, half refresh, 768 frames, the tree
+before run three times and the last build twice): VGA 4, 4, 3 before and 4,
+4 after; CGA 4, 5, 5 and 4, 4; Hercules 7, 8, 5 and 8, 8. No change is
+shown. The played check's stress (`--played`, 359 images, flippers every
+20): 2, 5 and 21 retraces missed before, 2, 6 and 22 after, none wrong.
+
+| | section 53 | now |
+|---|---|---|
+| the engine part | 48,512 | 48,646 |
+| the VGA's module | 16,310 | 16,536 |
+| the CGA's, the Hercules's, the spine, the load module | | the same |
+| `FLIPPER.O88` | 38,747 bytes, 38 clusters | 38,987, **39** |
+| the 360KB game disk, of 354 clusters | 317 | 318 |
+
+Not done: nothing here was run on a real VGA or in 86Box, where the owner
+saw it; MartyPC's VGA charges no wait states, so there a played image's work
+ends later still and the first rise is further behind it. The CGA and the
+Hercules have no palette; their share of this is the walk. The display's
+status page still takes its turn by a count of images that are not long
+(`[ffe_rot]`), so it turns more slowly under a cradled ball; that is a
+rate, not a stop, and is as it was. The occlusion study's prototype
+(`FF_OCC`, `ffv_cover`; docs/reports/FLIPPER-OCCLUSION-2026-12-22.md) is in
+`ffvga.asm` and `ffeng.asm` behind a define no rule sets: with it undefined
+both modules assemble to the bytes they did before it was written.

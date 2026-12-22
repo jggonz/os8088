@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 5
+FF_ABI      equ 6
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
@@ -84,9 +84,13 @@ FFV_BALLC   equ 4               ; AX = the centre's x (world pixels), DX = its
                                 ; FFB_BLUR0.. blur), SI = FFG_*: compose the
                                 ; ball's box off the glass. -> AL = FFR_*
 FFV_BALLW   equ 5               ; the composed box, onto the glass, once
-FFV_PAL     equ 6               ; AL = the field (0: the frame's tick), AH = 1
-                                ; to hold, 2 to hold the cycles alone (a
-                                ; long image): palette steps that are due
+FFV_PAL     equ 6               ; AL = the field (0: the frame's TICK, and CL
+                                ; = the refreshes gone since the last one),
+                                ; AH = FFVP_*: palette steps that are due
+                                ; (FLIPPER-SPEC 54: a cycle is time's)
+FFVP_HOLD   equ 1               ; ...AH: nothing is written (the tick falls)
+FFVP_LONG   equ 2               ; ...a long image: the cycles due since this
+                                ; tick wait a window - one
 FFV_DONE    equ 7               ; before the mode goes: registers home
 FFV_POSE    equ 8               ; AX = a flipper, DX = the pose it is to be
                                 ; shown in (FLIPPER-SPEC 13): before FFV_ROWS
@@ -129,6 +133,10 @@ FFV_DALL    equ 576             ; a budget that writes the whole display
 FFG_NEWVIEW equ 1               ; FFV_BALLC SI bit 0: clip to the view
                                 ; FFV_ROWS was last told (else the one shown)
 FFG_HIDE    equ 2               ; ...bit 1: no ball; restore what it covered
+FFG_FLOOR   equ 4               ; ...bit 2, ONLY in a build with FF_OCC (the
+                                ; occlusion study's prototype, docs/reports/
+                                ; FLIPPER-OCCLUSION-2026-12-22.md): the ball
+                                ; is on the floor, not on the ramp
 FFR_ROW0    equ 1               ; FFV_BALLC's AL bit 0: the box is near the
                                 ; view's top; write it first, interrupts off
 FFR_NONE    equ 2               ; ...bit 1: nothing to write this image

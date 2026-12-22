@@ -895,6 +895,48 @@ are the contract. MartyPC; the VGA's figures are floors.
   whole rows. Nothing on kern_mega, EGA or a real machine.
 - **The table's ABI number is 5.** Engine part 48,512 bytes of 64KB.
 
+### 6.2.12 Measured: the palette that stopped, and what occlusion would cost
+
+The twelfth engine milestone (2026-12-22). FLIPPER-SPEC section 54 is the
+contract; `docs/reports/FLIPPER-OCCLUSION-2026-12-22.md` is the study.
+MartyPC; the VGA's figures are floors. Nothing was run in 86Box, where the
+owner saw the fault.
+
+- **The owner's stall was real and worse than reported**: on VGA a cycle
+  waited 17 to 26 images (483 to 742 ms) where it is due every 3, in one
+  stretch - the ball rounding the top arch after the launch, with the view
+  at line 0. `tests/flipper/ffe8.py` measures it and was red on the build
+  before (28 of 52 lines).
+- **Cause**: with a box at the view's top the engine wrote the ball first
+  and put the whole palette off to the next blank, which a played image
+  always misses; a long image put the cycles off too; and cycles were
+  counted in images, so every step put off was lost for good.
+- **Now** cycles run on a clock in refreshes and catch up in one write, a
+  cycle that is overdue goes first whatever the budget, and owed lamps are
+  a list instead of a walk over every sprite. Longest wait 4 images (114
+  to 145 ms), no step lost, no lamp owed. The blink's longest turn went
+  from 32-36 steps to 28 on VGA and 28 to 24 on CGA.
+- **Given up for it**: in an image with a box at the view's top (36 of
+  768) the palette is written after the ball's box with the beam already
+  in the picture, at view lines 4 to 16 mostly and line 58 at worst. A DAC
+  that sparkles when written in the picture would show it there. Not seen
+  on a real card.
+- **Sound** is serviced once a presented frame on every card (765 of 765);
+  its longest gap is a late frame's three refreshes. Nothing to fix.
+- **Late frames, of 768**: VGA 4, CGA 4, Hercules 8. No change shown.
+- **Occlusion is affordable on all three cards** by the study: the model
+  already carries the ball's level, and what is missing is a one-bit cover
+  layer per card. A VGA prototype (behind `FF_OCC`, off in the shipped
+  build) puts the plate's pixels back over the ball: about 1.0k clocks a
+  frame over a played game, 8k at a rail and 13k to 16k at worst, 332
+  bytes of code, about 22KB of memory, and no change in late frames that
+  could be shown. CGA and Hercules are estimates (about 0.8k and 0.9k a
+  frame, 36KB of the Hercules's 88KB). The risk is the upper flipper
+  beside the ramp's rails, so the smallest version skips cover in a long
+  image. Not built for shipping; the owner decides.
+- **The table's ABI number is 6.** Engine part 48,646 bytes; the package
+  crossed a cluster (the 360KB disk is 318 of 354).
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half

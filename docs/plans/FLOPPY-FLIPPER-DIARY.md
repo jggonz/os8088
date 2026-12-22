@@ -764,3 +764,22 @@ against the picture with none wrong.
 - **Still short:** Hercules misses 8 frames in 768, and on VGA the ball's
   line left the view by three or four lines twice in 5,391 images, which is
   a gap in the rule itself.
+
+### The table that froze
+
+- **The owner saw the palette animation stop for a third to half a second**
+  near the bumpers. Measured, it was worse: up to three quarters of a
+  second, always while the ball rounded the top arch after a launch.
+- **Three polite rules, each putting the palette off to "the next
+  chance".** A ball at the top of the view went first and the palette
+  waited for the next blank, which never came in time. A busy frame put it
+  off again. And the animation was counted in frames, so a step put off was
+  a step lost.
+- **The fix is a clock.** The cycles now ask how much time has passed and
+  catch up in one write, and one that is overdue goes ahead of everything.
+- **Two tries failed first.** One starved the display's words, and a test
+  written the round before caught it. The next cost late frames on CGA and
+  Hercules. The third bounds how long anything can be put off.
+- **A study, not a build: can the ball go under the rail?** Yes, on every
+  card, for about one part in a hundred of a frame. The physics already
+  knows which level the ball is on. A VGA prototype shows it.

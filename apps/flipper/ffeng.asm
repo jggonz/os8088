@@ -414,6 +414,12 @@ ffe_v_frame:
     je .shown
     or si, FFG_HIDE
 .shown:
+%ifdef FF_OCC
+    cmp word [ffs_level], 0     ; (the occlusion study's prototype: the model
+    jne .occ                    ; knows which level the ball is on)
+    or si, FFG_FLOOR
+.occ:
+%endif
     FFE_VCALL FFV_BALLC
     mov [ffe_r], al
 ..@ffe_t_mid:
@@ -483,28 +489,16 @@ ffe_v_frame:
     FFE_VCALL FFV_FLIP
 .flipped:
     test byte [ffe_r], FFR_ROW0 ; a box near the view's top goes FIRST, with
-    jz .pal                     ; interrupts still off, and the palette waits
-    FFE_VCALL FFV_BALLW         ; for the next window
+    jz .pal                     ; interrupts still off - AND THE PALETTE AFTER
+    FFE_VCALL FFV_BALLW         ; IT, in the same window. It used to wait
+.pal:                           ; "for the next window", which a played image
+    test byte [ffe_k + FFK_FLAGS], FFKF_PAL ; has none of: a ball kept at the
+    jz .nopal                   ; view's top stopped every cycle and every
+    call ffe_palt               ; lamp for as long as it stayed there - the
+    FFE_VCALL FFV_PAL           ; owner's "freezes up the whole table"
+.nopal:                         ; (FLIPPER-SPEC 54)
     popf
-    test byte [ffe_k + FFK_FLAGS], FFKF_PAL
-    jz ..@ffe_t_end
-    mov al, [ffe_field]         ; (its tick still falls: AH = 1 holds)
-    mov ah, 1
-    FFE_VCALL FFV_PAL
-    jmp short ..@ffe_t_end
-.pal:
-    test byte [ffe_k + FFK_FLAGS], FFKF_PAL
-    jz .nopal
-    mov al, [ffe_field]
-    xor ah, ah
-    cmp byte [ffe_long], 0      ; (a long image: the lamps' colours alone -
-    je .pal1                    ; the cycles step at the next window)
-    mov ah, 2
-.pal1:
-    FFE_VCALL FFV_PAL
-.nopal:
-    popf
-    test byte [ffe_r], FFR_NONE
+    test byte [ffe_r], FFR_NONE | FFR_ROW0
     jnz ..@ffe_t_end
 ..@ffe_t_ballw:
     FFE_VCALL FFV_BALLW
@@ -543,6 +537,52 @@ ffe_v_frame:
     mov cx, [ffe_per]
     mov dx, [ffe_per + 2]
     FF_VERB_OUT
+
+; -----------------------------------------------------------------------------
+; ffe_palt - FFV_PAL's arguments at a present (FLIPPER-SPEC 54): AL = the
+; field, AH = FFVP_LONG in a long image, and with field 0 - the frame's tick -
+; CL = THE REFRESHES THAT HAVE GONE since the last field 0's rise, by the
+; clock: this rise's sample against that one's (ffe_period's own pair, read
+; before it moves them), to the nearest refresh. Two when the frame was on
+; time, three when it was late: the cycles are time's, so a late frame's
+; step catches up. FFE_PALMAX at most - a launch's first frame, a hold: what
+; is over that is dropped, not chased. Clobbers BX, CX, DX
+; -----------------------------------------------------------------------------
+FFE_PALMAX  equ 6
+FFE_LMAX    equ 3               ; images running that may be called long, or
+                                ; a full walk put off (ffe_play, ffe_props)
+ffe_palt:
+    mov al, [ffe_field]
+    xor ah, ah
+    cmp byte [ffe_long], 0
+    je .h
+    mov ah, FFVP_LONG
+.h:
+    xor cx, cx
+    or al, al
+    jnz .r
+    mov bx, [ffe_fpit]          ; (the count runs DOWN: old - new, borrowed
+    sub bx, [ffe_vpit]          ; from the ticks)
+    mov dx, [ffe_vsubs]
+    sbb dx, [ffe_fsubs]
+    mov cx, [ffe_k + FFK_REFP]
+    shr cx, 1
+    add bx, cx                  ; (to the nearest)
+    adc dx, 0
+    xor cx, cx
+.c:
+    or dx, dx
+    jnz .s
+    cmp bx, [ffe_k + FFK_REFP]
+    jb .r
+.s:
+    sub bx, [ffe_k + FFK_REFP]
+    sbb dx, 0
+    inc cx
+    cmp cl, FFE_PALMAX
+    jb .c
+.r:
+    ret
 
 ; -----------------------------------------------------------------------------
 ; ffe_poses - THE FLIPPERS AS SPRITES (FLIPPER-SPEC 13): for each, the pose
@@ -641,8 +681,29 @@ ffe_props:
     mov ax, [ffs_drops]         ; and a struck prop's count are a step clock's
     cmp ax, [ffe_pdrops]        ; and a walk's, and the next image finds them
     jne .nl                     ; - and what is waiting still ages
+    ; ...BUT THE BLINK IS A CLOCK'S (FLIPPER-SPEC 54): a turn that was due
+    ; an image ago is made now, with the wanted shot's lamps as the last walk
+    ; listed them, and nothing else is looked at. It waited for "the next
+    ; image", which a run of long images has none of
+    mov ax, [ffs_t]
+    sub ax, [ffe_bkt]
+    sub ax, [ffe_blinkn]
+    jb .lq
+    mov dx, [ffq + FFQ_STEPS]   ; (an image's steps)
+    test byte [ffe_set], FFS_RATE2
+    jz .l0
+    shr dx, 1
+.l0:
+    cmp ax, dx
+    jae .lb
+.lq:
     jmp ffe_queue
+.lb:
+    mov byte [ffe_lonly], 1
+    jmp short .nl0
 .nl:
+    mov byte [ffe_lonly], 0
+.nl0:
     ; the blink, off the step clock
     mov ax, [ffs_t]
     mov dx, ax
@@ -665,6 +726,10 @@ ffe_props:
     xor byte [ffe_bk], 1
     mov byte [ffe_btog], 1
 .nb:
+    cmp byte [ffe_lonly], 0
+    je .nb1
+    jmp .quiet
+.nb1:
     ; THE SCOOPS (FLIPPER-SPEC 32): a ball being fed - over an orbit's foot
     ; and going down, the test the model's own damper makes there - springs
     ; that side's for its frames, counted as a struck prop's are (below). No
@@ -772,6 +837,8 @@ ffe_props:
     xor ah, ah
     call ffe_due
 .q1:
+    cmp byte [ffe_lonly], 0     ; (a long image: the blink was all)
+    jne .done
     xor bx, bx                  ; a spinner turning: its quarter, or a blur
 .sn:
     cmp word [ffs_spin_v + bx], 0
@@ -814,15 +881,19 @@ ffe_props:
     mov ax, [ffs_drops]
     cmp ax, [ffe_pdrops]
     jne .now
+    cmp byte [ffe_wput], FFE_LMAX ; (put off that many images running: now)
+    jae .now
     call ffe_wnow
     jc .late
     cmp ax, [ffe_k + FFK_REFP]
     jbe .now
 .late:
     mov byte [ffe_pdirty], 1
+    inc byte [ffe_wput]
     inc word [ffe_wlate]
     jmp ffe_queue
 .now:
+    mov byte [ffe_wput], 0
 ..@ffe_t_walk0:
     mov ax, [ffs_drops]
     mov [ffe_pdrops], ax
@@ -3437,7 +3508,15 @@ ffe_play:
     ; A LONG IMAGE (FLIPPER-SPEC 24): its steps ended more than a refresh
     ; after the last present (half a refresh, with an image a refresh) -
     ; three or four strikes. What can wait an image waits: the pole's turn
-    ; (below), the palette's cycles (FFE_FRAME)
+    ; (below), the palette's cycles (FFE_FRAME), the props' walk, the
+    ; display's words.
+    ; NOT FOR EVER (FLIPPER-SPEC 54): after FFE_LMAX images running that
+    ; were called long, the next is not, whatever its steps took. A ball
+    ; cradled on a raised flipper strikes every step - every image is long
+    ; for as long as it is held - and everything that "waited an image"
+    ; stood: the lamps, the display's words. (What is on a CLOCK does not
+    ; wait even that: the palette's cycles are the video module's to bring
+    ; up to time, and the blink is ffe_props's own look.)
     mov byte [ffe_long], 0
     call ffe_wnow               ; AX = counts since the last present
     jc .lng
@@ -3449,9 +3528,13 @@ ffe_play:
     cmp ax, dx
     jbe .nl
 .lng:
+    inc byte [ffe_lrun]
+    cmp byte [ffe_lrun], FFE_LMAX
+    ja .nl
     inc byte [ffe_long]
     jmp short .nk
 .nl:
+    mov byte [ffe_lrun], 0
     call ffe_ksamp              ; (an image that is not long: the Shifts are
 .nk:                            ; sampled here, 1.3k clocks - FLIPPER-SPEC 27)
     xor al, al
@@ -4527,6 +4610,11 @@ ffe_ka:     times FFJ_MAXSPR db 0
 ffe_wl:     times 8 db 0        ; the wanted shot's lamps, as the last walk had
 ffe_wln:    db 0, 0             ; them
 ffe_btog:   db 0                ; the blink turned this image
+ffe_wput:   db 0                ; images running a full walk has been put
+                                ; off (ffe_props: FFE_LMAX at most)
+ffe_lrun:   db 0                ; images running that were called long
+                                ; (ffe_play: FFE_LMAX at most)
+ffe_lonly:  db 0                ; ffe_props: a long image, the blink alone
 ffe_oq:     db 0                ; the props' loop: only those that count
 ffe_spi:    db 0FFh, 0FFh       ; the spinners' sprites, the hole's
 ffe_holes:  db 0FFh
