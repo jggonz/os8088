@@ -3,6 +3,53 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - fourth pass (flipper range, lane assist, cameras, art)
+
+**No format changed**: `eh.table.json` / `eh.table.bin` keep their layout and
+every field its meaning; the snapshot is the same 16 integers; no region id,
+event number or key bit moved. **But `ffsim.py` has new physics an engine port
+must add**, all of it in the two flipper routines:
+
+### 1. A stroke's speed cap (new state: `fcap[3]`, one word a flipper, 0 = none)
+
+- `flipper_hit(i)`, right after `u` and `wv` are computed (past the box test,
+  before the hit test): **if `fd[i] > 0` and `fcap[i] == 0` and `CAP0 != 0`**,
+  set `uu = max(u, 0)` and
+  `fcap[i] = CAP0 + (uu*CAP_K1 >> 8)` when `uu <= CAP_U1`, else
+  `CAP0 + (CAP_U1*CAP_K1 >> 8) + ((uu - CAP_U1)*CAP_K2 >> 8)`.
+- `flipper_hit(i)`, in the `vn < 0` branch after the grip lines: **if
+  `fd[i] > 0` and `fcap[i] != 0`**, while `fcap[i] < VMAX` and the ball's speed
+  measure `m` (the same max + 3/8 min that `clamp` uses) is above `fcap[i]`,
+  take 1/8 off `vx` and `vy` (`v -= shr(v, 3)`).
+- `flippers_move`: after `fd[i] = p - p0`, **if `p <= p0` then `fcap[i] = 0`**.
+- `flippers_move`, key held, after the `W_UP` limit: **if `fcap[i] != 0` and
+  `WCAP_K != 0`**: `wl = max(WCAP_MIN, fcap[i]*WCAP_K >> 10)`; `w = min(w, wl)`.
+  A capped stroke is a slow stroke.
+- New constants: `CAP0` 230, `CAP_U1` 2048, `CAP_K1` 58, `CAP_K2` 141,
+  `WCAP_K` 17, `WCAP_MIN` 4. `CAP0 = 0` switches all of it off and gives the
+  third pass's flipper exactly. `fcap` is not in the snapshot.
+
+### 2. `G_LANE` 4 -> 1
+
+The branch in `forces` is live again: a ball RISING in an orbit lane gets
+`G_LANE`, anything else `G`.
+
+### 3. Table content (rebuild anything derived)
+
+- `standups` 3 and 4 are at (240, 124) and (254, 108) (were (56, 382), (70, 370)).
+- Art only: the ramp's mouth (no brass line; posts, a shadow, a bed that fades
+  to deck) and new palette-cycle pixels in the lower table - all on indices of
+  cycles that already exist (see `art/PALETTE.md`); 144 of 160 as before. The
+  raw art files and the plate changed; collision did not, apart from the two
+  stand-ups.
+- New art file `art/eh-cycle-base.gif` (the BASE framing with the cycles turning).
+
+### 4. Page only (`ffui.js`, `build_web.py`)
+
+- Five cameras, key K or the button; `Game.camMode` survives a restart.
+  `FFUI.CAM_MODES` names them. The third pass's is mode 4 and the default.
+- The soft-start trial (key T) is gone; `W_SOFT` / `ACC_UP2` stay inert.
+
 ## 2026-12-22 - third pass (camera, roll, tap, bent orbits)
 
 **No format changed.** `eh.table.json` and `eh.table.bin` keep their layout

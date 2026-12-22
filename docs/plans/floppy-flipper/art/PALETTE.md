@@ -6,7 +6,7 @@ Written by `ehart.py`; do not edit by hand. Layout: **glass**. CGA palette: **th
 
 | indices | use | used here |
 |---|---|---|
-| 0-63 | table art | 61 colours defined; **60 used** by the plate, 60 with the flipper and moon sprites drawn in |
+| 0-63 | table art | 61 colours defined; **58 used** by the plate, 60 with the flipper and moon sprites drawn in |
 | 64-79 | the ball | none (reserved) |
 | 80-95 | display shades, off to full | 16 |
 | 96-183 | lamps, two each: core, halo | 44 lamps, 88 colours |
@@ -19,6 +19,18 @@ Written by `ehart.py`; do not edit by hand. Layout: **glass**. CGA palette: **th
 | 240-255 | spare | 16 |
 
 **144 of the 160 lamp-and-cycle colours are allocated** (88 lamp + 56 cycle).
+
+### What turns in the lower table (the BASE framing)
+
+Nothing there has a colour of its own: each takes the indices of a cycle that is already turning, so it costs no palette write at run time.
+
+| what | cycle it rides |
+|---|---|
+| running lights inside both inlane guides | orbit chase |
+| running lights along the apron's two edges, toward the drain | orbit chase |
+| lights up the plunger lane | orbit chase |
+| the two slingshots' starbursts (core and rays) | bumper gradient |
+| 34 status lights on the deck plates round the flippers | starfield twinkle |
 
 ## Table colours (0-60)
 
@@ -59,8 +71,8 @@ Written by `ehart.py`; do not edit by hand. Layout: **glass**. CGA palette: **th
 | 120 | 121 | HORIZON 7 (N) | HORIZON drop targets | 72 | up |
 | 122 | 123 | stand-up 1 | stand-up lamps | 50 | lit |
 | 124 | 125 | stand-up 2 | stand-up lamps | 41 | off |
-| 126 | 127 | stand-up 3 | stand-up lamps | 58 | off |
-| 128 | 129 | stand-up 4 | stand-up lamps | 56 | lit |
+| 126 | 127 | stand-up 3 | stand-up lamps | 50 | off |
+| 128 | 129 | stand-up 4 | stand-up lamps | 50 | lit |
 | 130 | 131 | left orbit arrow | orbit, ramp and spinner arrows | 105 | lit |
 | 132 | 133 | right orbit arrow | orbit, ramp and spinner arrows | 105 | off |
 | 134 | 135 | ramp arrow | orbit, ramp and spinner arrows | 115 | lit |
@@ -108,12 +120,12 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | picture | raw bytes | zlib-9 |
 |---|---|---|
-| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **43702** |
-| VGA, no dither at all (flat bands) | 192000 | 36998 |
-| VGA, wide ordered dither | 192000 | 46669 |
-| VGA preview (with sprites and display content) | 192000 | 45521 |
-| CGA 320x600, two bits a pixel | 48000 | **17726** |
-| Hercules 640x936, one bit a pixel | 74880 | **25215** |
+| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44457** |
+| VGA, no dither at all (flat bands) | 192000 | 37787 |
+| VGA, wide ordered dither | 192000 | 47565 |
+| VGA preview (with sprites and display content) | 192000 | 46287 |
+| CGA 320x600, two bits a pixel | 48000 | **17996** |
+| Hercules 640x936, one bit a pixel | 74880 | **25515** |
 
 ## The display's dot grid
 
@@ -121,24 +133,25 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | option | lines of table a display takes | plate zlib-9 |
 |---|---|---|
-| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43253 |
-| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 43702 |
-| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 43997 |
-| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 43997 |
-| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43244 |
+| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43967 |
+| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44457 |
+| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44763 |
+| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44763 |
+| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43958 |
 
 ## Files
 
 | file | bytes |
 |---|---|
-| eh-vga.png | 46505 |
-| eh-vga-plate.png | 44699 |
-| eh-vga-true.png | 74967 |
-| eh-views.png | 90429 |
-| eh-cga.png | 21718 |
-| eh-cga-views.png | 33963 |
-| eh-herc.png | 30279 |
-| eh-herc-views.png | 55050 |
-| eh-cycle.gif | 1099315 |
-| eh-display-options.png | 21411 |
-| eh-views-64x24.png | 90429 |
+| eh-vga.png | 47233 |
+| eh-vga-plate.png | 45415 |
+| eh-vga-true.png | 75875 |
+| eh-views.png | 91576 |
+| eh-cga.png | 22074 |
+| eh-cga-views.png | 34492 |
+| eh-herc.png | 30518 |
+| eh-herc-views.png | 55493 |
+| eh-cycle.gif | 1104373 |
+| eh-cycle-base.gif | 684532 |
+| eh-display-options.png | 21776 |
+| eh-views-64x24.png | 91576 |

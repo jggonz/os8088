@@ -79,20 +79,20 @@ again during a mode; the next mode then replaces it.
   wire up; a ball coming DOWN the lane rides it out toward that flipper,
   slowed to 1 unit a step on the way; a ball rising under the wire (the
   kickback, or a shot a little low) lifts it and joins the lane. The lane's
-  gravity is the table's: the pass-2 crutch (no gravity for a ball rising in
-  a lane) is gone. Wormhole B crossed to the left to clear the right orbit's
-  line, and the lower stand-ups sit above it.
+  gravity on a ball going UP it is a quarter of the table's - an assist,
+  named as one: at full gravity only a tip shot timed inside 40 ms climbs
+  the 380 lines to the arch, and anything else stops and rolls back out. Wormhole B crossed to the left to clear the right orbit's
+  line; stand-ups 3 and 4 are up by the bumpers, on the right.
 - **Slingshots** fire only when hit at 1.2 units a step or more, and throw at
   2.7; a ball settling near the flippers is not batted about.
-- **Flippers.** A flipper's surface moves at its turning rate times the
-  distance from its pivot, so the tip hits hard and the hub softly. The rate
-  builds while the key is held and is gone the step the key is let go (the
-  flipper starts back down): a short tap is a weak, low hit. A ball rolls
-  down a flipper under gravity with a little grip: 0.6 s down a resting one,
-  0.7 s back down a held one.
-- **The tap pass.** Cradle, let the flipper down, and tap it while the ball
-  is still near the hub: the ball hops to the other flipper, which catches
-  it if raised as the ball crosses the middle. `checks.txt` (i) has the grid
-  of when and how long. With the flippers as tuned the tap must be short
-  (20-45 ms); the page's "soft-start flippers" button tries a slower first
-  40 ms of stroke, which moves it to 36-64 ms and narrows the orbits.
+- **Flippers: where the ball is, is how hard it is hit.** A stroke lasts 60
+  ms, less than a person's tap, so the length of a tap cannot choose the
+  strength on a fast stroke. Where the ball is when the key goes down does:
+  with the ball within 14 units of the pivot the stroke is capped and SLOW -
+  0.9 units a step over the pivot, 1.8 at 4 units out, 2.7 at 8, 4.9 at 12 -
+  and from 14 units out it is the full stroke (5.9 at the tip). On a slow
+  stroke the length of the tap does count: 60-150 ms with the ball 4 units
+  out lifts it 7 to 81 lines and drops it over the other flipper.
+- **The tap pass.** Cradle, let the flipper down, and press again while the
+  ball is still high on the flipper: it hops across. Hold instead and the
+  flipper carries it back up into the cradle. `checks.txt` (l) is the grid.

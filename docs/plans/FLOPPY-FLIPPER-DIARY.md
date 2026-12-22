@@ -457,3 +457,22 @@ checked against the picture with no wrong pixel. **Not run:** kern_mega, EGA,
   flipper zone has little palette animation where the upper table has a lot.
 - **Work fanned out to four tracks:** table, engine (physics and flippers in
   the OS), the display module with the Video Player's decoder, and clips.
+
+### The fourth pass on the table
+
+**Tested:** 334 minutes of scripted play; the JavaScript against the Python;
+the page in a headless browser. **Not tested:** a person playing it.
+
+- **The model and the owner disagree about the left orbit again,** and this
+  time the model contains the owner's experience: flips a little early go in
+  slowly, stop and roll back. The agent could not make that go away by moving
+  walls, and brought back a quarter of the lane crutch it had retired a pass
+  earlier.
+- **A flipper's stroke is faster than a finger.** Sixty milliseconds is over
+  before the shortest human tap ends, so "tap for a soft shot" cannot come
+  from tap length. The owner's own suggestion was the answer: let where the
+  ball sits on the flipper set the strength.
+- **Every fix moved something else.** Softening the hub side cut the hole's
+  windows by more than half.
+- **Five cameras to choose from,** because the owner could not say what was
+  wrong with one and should not have to.

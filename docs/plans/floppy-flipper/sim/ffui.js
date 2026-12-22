@@ -115,7 +115,8 @@
     this.sim.reset();
     this.cam = this.framings[this.framings.length - 1];
     this.camGoal = this.cam;
-    this.camDir = 0; this.camMoved = -99; this.camFrame = 0;
+    this.camDir = 0; this.camMoved = -99; this.camFrame = 0; this.camLead = 1;
+    if (this.camMode === undefined) this.camMode = 3;
     this.pole = [0.55, -0.45, 0.70];
     this.lastX = -1; this.lastY = -1; this.rollT = 0;
     this.speed = 0;                              // world pixels a game frame, for the ball's frame and the HUD
@@ -316,7 +317,83 @@
    *   - a move against the last move's direction waits TURN frames;
    *   - the one override is the chase: a ball about to leave the view is
    *     followed at CHASE, which no ball outruns. */
+  /* CAMERAS TO CHOOSE BETWEEN (key K). All move in whole lines at a few fixed
+   * speeds, none faster than 16 lines a game frame (8 a refresh) except the
+   * pass-3 one, kept as it was. Every one: no move against the last move
+   * inside CAM.TURN frames unless the ball is at the picture's edge. */
+  var CAM_MODES = ["LATTICE (rest, or one fast move)", "DEAD ZONE (still while the ball is mid-screen)",
+                   "LOOK-AHEAD (centres where the ball is going)", "GOAL + LOCK (the third pass's)",
+                   "LEAD (ball low when rising, high when falling)"];
+  function camSpeed(n) { return n >= 16 ? 16 : n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 0; }
+
   G.moveCamera = function () {
+    if (this.camMode === 3) { this.moveCameraGoal(); return; }
+    var S = this.sim, fr = this.framings, top = fr[0], bottom = fr[fr.length - 1];
+    var line = lineOf(S.y), playing = S.state === FF.ST_PLAY, m = this.camMode;
+    var vl = playing ? (S.vy * STEPS / 256) / 1.2 : 0, av = vl < 0 ? -vl : vl;
+    if (S.state === FF.ST_WORM) line = lineOf(this.table.worms[S.worm_to].y);
+    else if (S.state === FF.ST_DRAINED || (S.state === FF.ST_HOLE && S.hole_serve)) line = lineOf(this.table.plunger.rest_y);
+    var cam = this.cam, on = line - cam, step = 0, i, d, a, bd, best, t, sp;
+    this.camFrame = (this.camFrame || 0) + 1;
+    if (m === 0) {                                 // LATTICE
+      if ((cam === this.camGoal && (on < 26 || on >= VIEW_H - 26)) || (playing && (on < 10 || on >= VIEW_H - 10))) {
+        bd = 1e9; best = -1;
+        for (i = 0; i < fr.length; i++) {
+          d = Math.abs(fr[i] + VIEW_H / 2 - (line + vl * 8));
+          if (line >= fr[i] + 30 && line < fr[i] + VIEW_H - 30 && d < bd) { bd = d; best = i; }
+        }
+        if (best < 0) for (i = 0; i < fr.length; i++) {
+          d = Math.abs(fr[i] + VIEW_H / 2 - line);
+          if (d < bd) { bd = d; best = i; }
+        }
+        this.camGoal = fr[best];
+      }
+      d = this.camGoal - cam;
+      step = d > 0 ? Math.min(16, d) : -Math.min(16, -d);
+    } else if (m === 1) {                          // DEAD ZONE: the middle half of the screen
+      d = on < 50 ? on - 50 : (on > 150 ? on - 150 : 0);
+      a = d < 0 ? -d : d;
+      if (a >= 2) {
+        sp = camSpeed(Math.max(2, Math.min(16, Math.ceil(av))));
+        if (sp < 16 && sp < av) sp *= 2;
+        while (sp > a) sp >>= 1;
+        step = d < 0 ? -sp : sp;
+      }
+    } else if (m === 2) {                          // LOOK-AHEAD
+      t = line + Math.max(-60, Math.min(60, vl * 8)) - VIEW_H / 2;
+      if (line > 440 && vl > -3) t = bottom;       // the flipper zone is sticky
+      t = Math.max(top, Math.min(bottom, Math.round(t)));
+      d = t - cam; a = d < 0 ? -d : d;
+      sp = a >= 96 ? 16 : a >= 44 ? 8 : a >= 18 ? 4 : a >= 8 ? 2 : 0;       // nearer is slower: no overshoot
+      if (sp === 0 && this.camDir && a >= 2 && this.camFrame - this.camMoved < 2) sp = 2;   // finish the move
+      step = d < 0 ? -Math.min(sp, a) : Math.min(sp, a);
+    } else {                                       // LEAD
+      if (vl < -1.5) this.camLead = -1; else if (vl > 1.5) this.camLead = 1;
+      t = line - (this.camLead < 0 ? 134 : 66);
+      if (line > 440 && this.camLead > 0) t = bottom;
+      t = Math.max(top, Math.min(bottom, t));
+      d = t - cam; a = d < 0 ? -d : d;
+      sp = a >= 40 ? 16 : a >= 12 ? 4 : 0;
+      if (sp === 0 && a >= 4 && this.camFrame - this.camMoved < 2) sp = 4;
+      step = d < 0 ? -Math.min(sp, a) : Math.min(sp, a);
+    }
+    var must = playing && (on < 10 || on >= VIEW_H - 10);
+    if (must && m !== 0) step = on < 10 ? -16 : 16;   // the ball is at the edge: go with it (the lattice re-aims)
+    if (!(must && (on < 10 ? vl < -4 : vl > 4)) && step && this.camDir && (step > 0 ? 1 : -1) !== this.camDir &&
+        this.camFrame - this.camMoved < CAM.TURN) step = 0;      // it moved the other way a moment ago: wait
+    cam += step;
+    if (cam < top) cam = top;
+    if (cam > bottom) cam = bottom;
+    if (cam !== this.cam) { this.camDir = cam > this.cam ? 1 : -1; this.camMoved = this.camFrame; }
+    this.cam = cam;
+    if (playing && (line < cam - 40 || line >= cam + VIEW_H + 40)) {       // a ball that was MOVED: a cut
+      this.cam = Math.max(top, Math.min(bottom, line - VIEW_H / 2));
+      this.camGoal = this.cam;
+    }
+    if (m !== 0) this.camGoal = this.cam;
+  };
+
+  G.moveCameraGoal = function () {
     var S = this.sim, fr = this.framings, top = fr[0], bottom = fr[fr.length - 1];
     var line = lineOf(S.y), playing = S.state === FF.ST_PLAY;
     var vl = playing ? (S.vy * STEPS / 256) / 1.2 : 0;                    // lines a game frame
@@ -638,7 +715,7 @@
     var img = ctx.createImageData(VIEW_W, VIEW_H);
     var out32 = new Uint32Array(img.data.buffer);
     var keys = 0, paused = false, debug = true, lookDir = 0;
-    var softStart = false, hard = null, latch = 0;
+    var latch = 0;
     var everyRefresh = false;                      // key B: draw on every refresh, or on every other one
     var el = function (id) { return doc.getElementById(id); };
     var KEYMAP = {
@@ -661,12 +738,7 @@
       else if (c === "KeyL") { game.freeLook = !game.freeLook; lookDir = 0; }
       else if (c === "KeyI") debug = !debug;
       else if (c === "KeyB") everyRefresh = !everyRefresh;
-      else if (c === "KeyT") {                    // a trial: the flippers' soft start (ffsim.py, W_SOFT)
-        softStart = !softStart;
-        var K = game.sim.K;
-        if (softStart) { hard = [K.ACC_UP, K.W_SOFT, K.ACC_UP2]; K.ACC_UP = 2; K.W_SOFT = 14; K.ACC_UP2 = 6; }
-        else { K.ACC_UP = hard[0]; K.W_SOFT = hard[1]; K.ACC_UP2 = hard[2]; }
-      }
+      else if (c === "KeyK") game.camMode = (game.camMode + 1) % CAM_MODES.length;
     }
     function key(e, down) {
       var c = codeOf(e), bit = KEYMAP[c];
@@ -683,7 +755,7 @@
       }
       // EVERY key the page handles is taken from the browser, down and up: a browser with
       // find-as-you-type otherwise starts a search on B, C, L, P, R or I
-      if (/^Key[PRCLIBT]$/.test(c)) e.preventDefault(); else return;
+      if (/^Key[PRCLIBK]$/.test(c)) e.preventDefault(); else return;
       if (!down || e.repeat) return;
       toggle(c);
     }
@@ -748,7 +820,7 @@
       el("log").textContent = game.log.join("\n");
       el("draw").textContent = "draw: " + (everyRefresh ? "every refresh" : "every other refresh") +
         " (" + drawRate.toFixed(0) + " a second here; the game: 35, or the ball at 70) - B changes it" +
-        (softStart ? "\nflippers: SOFT START (a trial) - T changes it" : "");
+        "\ncamera: " + CAM_MODES[game.camMode] + " (" + (game.camMode + 1) + " of " + CAM_MODES.length + ") - K changes it";
       el("dbg").textContent = !debug ? "" :
         "ball " + game.speed.toFixed(1) + " px a game frame   " + rate.toFixed(0) + " steps/s\n" +
         "x " + (S.x >> 8) + " line " + lineOf(S.y) + " level " + S.level + "   view " + game.cam +
@@ -810,7 +882,7 @@
     return game;
   }
 
-  root.FFUI = {Game: Game, attach: attach, CAM: CAM, FPS: FPS, STEPS: STEPS, VIEW_W: VIEW_W, VIEW_H: VIEW_H};
+  root.FFUI = {Game: Game, attach: attach, CAM: CAM, CAM_MODES: CAM_MODES, FPS: FPS, STEPS: STEPS, VIEW_W: VIEW_W, VIEW_H: VIEW_H};
   if (typeof document !== "undefined" && document.getElementById("data")) {
     try {
       root.game = attach(document, window);

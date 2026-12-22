@@ -91,6 +91,7 @@
     this.fp = [0, 0, 0];
     this.fw = [0, 0, 0];
     this.fd = [0, 0, 0];
+    this.fcap = [0, 0, 0];
     this.fside = [0, 0, 0];
     this.keys = 0;
     this.lastkeys = 0;
@@ -191,13 +192,18 @@
 
   // ---------------------------------------------------------- flippers --
   P.flippers_move = function (keys) {
-    var K = this.K, i, F, w, p0, p;
+    var K = this.K, i, F, w, p0, p, wl;
     for (i = 0; i < 3; i++) {
       F = this.FL[i];
       w = this.fw[i];
       if ((keys & F.key) && !this.tilted) {
         w += w < K.W_SOFT ? K.ACC_UP : K.ACC_UP2;
         if (w > K.W_UP) w = K.W_UP;
+        if (this.fcap[i] && K.WCAP_K) {            // a capped stroke is a slow stroke
+          wl = (this.fcap[i] * K.WCAP_K) >> 10;
+          if (wl < K.WCAP_MIN) wl = K.WCAP_MIN;
+          if (w > wl) w = wl;
+        }
       } else {
         if (w > 0) w = 0;                          // let go: the drive is gone at once, it starts back down
         w -= K.ACC_DN;
@@ -210,6 +216,7 @@
       this.fp[i] = p;
       this.fw[i] = w;
       this.fd[i] = p - p0;
+      if (p <= p0) this.fcap[i] = 0;               // the stroke is over
     }
   };
 
@@ -222,7 +229,13 @@
     var u = r14(rx * c + ry * s);
     var wv = r14(ry * c - rx * s);
     var aw = wv >= 0 ? wv : -wv;
-    var ln = F.len, side = this.fside[i];
+    var ln = F.len, side, uu, cap, cax, cay, cm;
+    if (this.fd[i] > 0 && this.fcap[i] === 0 && K.CAP0) {      // a stroke begins: where the ball is sets its cap
+      uu = u > 0 ? u : 0;
+      if (uu <= K.CAP_U1) this.fcap[i] = K.CAP0 + ((uu * K.CAP_K1) >> 8);
+      else this.fcap[i] = K.CAP0 + ((K.CAP_U1 * K.CAP_K1) >> 8) + (((uu - K.CAP_U1) * K.CAP_K2) >> 8);
+    }
+    side = this.fside[i];
     var hit = 0, nx = 0, ny = 0, depth = 0, r, sn, du, ad, dxw, dyw, n;
     if (u >= 0 && u <= ln) {
       r = F.rb - r16(u * F.taper);
@@ -262,6 +275,11 @@
     }
     if (!hit) return;
     var wk = F.dir * this.fd[i] * K.K_W;
+    if (K.HUB_K) {                                 // less of it near the hub
+      var pw = (u * K.HUB_K) >> 8;
+      if (pw < K.HUB_MIN) pw = K.HUB_MIN;
+      if (pw < 256) wk = r8(wk * pw);
+    }
     var vsx = r16(-ry * wk);
     var vsy = r16(rx * wk);
     var rvx = this.vx - vsx, rvy = this.vy - vsy;
@@ -279,6 +297,17 @@
       var ty = rvy - r14(vn * ny);
       this.vx -= shr(tx * K.FRIC_N, 7);
       this.vy -= shr(ty * K.FRIC_N, 7);
+      cap = this.fcap[i];
+      if (this.fd[i] > 0 && cap) {
+        while (cap < K.VMAX) {
+          cax = this.vx >= 0 ? this.vx : -this.vx;
+          cay = this.vy >= 0 ? this.vy : -this.vy;
+          cm = cax > cay ? cax + ((cay * 3) >> 3) : cay + ((cax * 3) >> 3);
+          if (cm <= cap) break;
+          this.vx -= shr(this.vx, 3);
+          this.vy -= shr(this.vy, 3);
+        }
+      }
       if (this.fd[i] > 0) {
         this.emit(EV.FLIP, i);
       } else if (this.fd[i] === 0 && vn0 > -K.REST_V && this.vx > -K.CREEP_V && this.vx < K.CREEP_V) {

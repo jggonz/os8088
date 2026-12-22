@@ -1292,7 +1292,13 @@ def build(L):
         lat = np.full(X.shape, 9.0, np.float32)
         keep = np.full(X.shape, -9.0, np.float32)
     bed = np.minimum(np.maximum(np.maximum(d_s - (rw + 0.8), -inb), keep), lat + 0.8)
-    cv.paint(rs, aa(bed) * 0.50, col("violet", 0))
+    # the ramp RISES from the deck: its shadow falls on the floor beside it, further off the
+    # higher it is, and the bed is bare deck at the mouth and its own colour only as it climbs
+    rise = np.clip(h0 / max(m_len, 1.0), 0.0, 1.0) if m_len else np.ones(X.shape, np.float32)
+    shx, shy = int(round(3.0 / DX)), int(round(4.0 / DY))
+    shadow = np.roll(np.roll(aa(bed) * (0.25 + 0.75 * rise), shy, 0), shx, 1) * (1 - aa(bed))
+    cv.paint(rs, shadow * 0.55, (0, 0, 0.02))
+    cv.paint(rs, aa(bed) * (0.12 + 0.38 * rise), col("violet", 0))
     rail = np.minimum(np.maximum(np.maximum(np.abs(d_s - rw) - 1.0, -inb), keep), np.abs(lat) - 1.0)
     cv.paint(rs, aa(rail - 1.2) * 0.55, (0, 0, 0.03))
     edge = np.where(keep > 0, lat, d_s - rw)              # which side of the rail's centre faces the bed
@@ -1304,8 +1310,23 @@ def build(L):
                            np.where(t_m >= 0, m_r + 8.8, m_l + 8.8), 9.0))
     else:
         mouth = np.maximum(np.abs(h0) - 1.3, d_s - (rw + 1.0))
-    cv.paint(rs, aa(mouth - 0.7), (0, 0, 0.03))
-    cv.paint(rs, aa(mouth), col("brass", 3), cover=True)
+    if m_len:
+        # the entrance: no brass line across the deck (it read as a stray wire). A steel sill
+        # between two posts, and a post where each guide joins the ramp's rail: the guides stand
+        # on the deck
+        cv.paint(rs, np.roll(aa(mouth), int(round(2.0 / DY)), 0) * 0.5, (0, 0, 0.02))
+        cv.paint(rs, aa(mouth - 0.6), (0, 0, 0.03))
+        cv.paint(rs, aa(mouth), rc("violet", 0.50), cover=True)
+        for sg_, hw in ((1, m_r + 8.8), (-1, m_l + 8.8)):
+            for pp, pr in (((e0[0] + sg_ * mp_[0] * hw - md[0] * 3.0, e0[1] + sg_ * mp_[1] * hw - md[1] * 3.0), 2.4),
+                           ((e0[0] + sg_ * mp_[0] * rw + md[0] * m_len, e0[1] + sg_ * mp_[1] * rw + md[1] * m_len), 2.0)):
+                dp = np.hypot(X - pp[0], Y - pp[1]) - pr
+                cv.paint(rs, np.roll(np.roll(aa(dp), shy, 0), shx, 1) * 0.5, (0, 0, 0.02))
+                cv.paint(rs, aa(dp - 0.8), (0, 0, 0.03))
+                cv.paint(rs, aa(dp), rc("violet", 0.92 - 0.30 * np.clip((X - pp[0] + Y - pp[1]) / (2 * pr), -1, 1)), cover=True)
+    else:
+        cv.paint(rs, aa(mouth - 0.7), (0, 0, 0.03))
+        cv.paint(rs, aa(mouth), col("brass", 3), cover=True)
     d_w, s_w = pline_st(X, Y, wire)
     g0, g1 = cut(wire[0], wire[1]), cut(wire[-1], wire[-2])
     inw = np.minimum(g0, g1 + 2)
@@ -1425,6 +1446,50 @@ def build(L):
                 yy, xx = y + ddy, x + ddx
                 if 0 <= yy < H and 0 <= xx < W and okst[yy, xx] and lab[yy, xx] == 0:
                     lab[yy, xx] = T0 + (k_ + 2) % 8
+
+    # ------------------------------------- 8b. the lower table's lights --
+    # Nothing here adds a colour: every pixel takes an index of a cycle that is already turning.
+    okl = free & (lab == 0)
+
+    def dot(x, y, c, n=2):
+        x, y = int(round(x)), int(round(y))
+        if 0 <= x < W - n and 0 <= y < H - n and okl[y:y + n, x:x + n].all():
+            lab[y:y + n, x:x + n] = c
+            return True
+        return False
+
+    for side in (0, 1):                                   # running lights inside each inlane guide
+        sg_ = 1 if side == 0 else -1
+        pts_ = divider(L, side)
+        i_ = 0
+        for a_, b_ in zip(pts_[:-1], pts_[1:]):
+            ln_ = math.hypot(b_[0] - a_[0], (b_[1] - a_[1]) * ASPECT)
+            for k_ in range(int(ln_ // 6) + 1):
+                t_ = k_ * 6 / max(ln_, 1e-6)
+                if dot(a_[0] + (b_[0] - a_[0]) * t_ + sg_ * 5, a_[1] + (b_[1] - a_[1]) * t_ - 3, C0 + i_ % 8):
+                    i_ += 1
+    for sg_ in (1, -1):                                   # ... along the apron's caution band, toward the drain
+        for k_ in range(20):
+            x_ = pfx0 + 4 + k_ * 6
+            y_ = ay - 22 + (x_ - (pfx0 - 12)) * 24.0 / (125 - (pfx0 - 12)) + 4
+            dot(x_ if sg_ > 0 else 2 * cx - x_ - 2, y_, C0 + k_ % 8)
+    for k_ in range(14):                                  # ... and up the plunger lane
+        dot((pl[0] + pl[2]) / 2.0 - 1, pl[3] - 40 - k_ * 10, C0 + k_ % 8)
+    for tri in (sl_l, sl_r):                              # the slingshots' starbursts burn on the bumpers' gradient
+        gcx = sum(p[0] for p in tri) / 3.0
+        gcy = sum(p[1] for p in tri) / 3.0 * ASPECT
+        rr_ = np.hypot(XW - gcx, YW - gcy)
+        ray_ = np.abs(np.mod(np.arctan2(YW - gcy, XW - gcx) + math.pi / 8, math.pi / 4) - math.pi / 8) * rr_
+        m_ = ((rr_ < 3.2) | ((ray_ < 0.75) & (rr_ > 3.2) & (rr_ < 9))) & (lab == 0)
+        lab[m_] = B0 + (7 - np.floor(rr_[m_] * 0.9).astype(np.int32)) % 8
+    rl = np.random.RandomState(11)                        # the station's status lights: the twinkle
+    yl_, xl_ = np.nonzero(okl & (lab == 0) & (YW > 452 * ASPECT) & (YW < 588 * ASPECT) &
+                          ~((XW > 84) & (XW < 220) & (YW > 444 * ASPECT) & (YW < 500 * ASPECT)))
+    for k_, j in enumerate(rl.choice(len(yl_), size=min(34, len(yl_)), replace=False)):
+        y_, x_ = int(yl_[j]), int(xl_[j])
+        lab[y_, x_] = T0 + k_ % 8
+        if x_ + 1 < W and okl[y_, x_ + 1] and lab[y_, x_ + 1] == 0:
+            lab[y_, x_ + 1] = T0 + k_ % 8
 
     # ---------------------------------------------------- 9. labels: lamps --
     def circ(name, group, p, r, on, lit, **k):
@@ -2086,6 +2151,7 @@ def main():
                                         sheet(hb, hfr, 2, 3, 1, 0, view=348, cols=2), hpal, bits=1)
     # the cycles, running
     sizes["eh-cycle.gif"] = cycle_gif(os.path.join(art, "eh-cycle.gif"), L, cv, idx)
+    sizes["eh-cycle-base.gif"] = cycle_gif(os.path.join(art, "eh-cycle-base.gif"), L, cv, idx, "BASE")
     # the display options: the same table under each dot grid
     renders, opt_figs = [], []
     for letter, dots, dl, dg, _, _ in OPTIONS:
@@ -2110,9 +2176,9 @@ def main():
     print(figs)
 
 
-def cycle_gif(path, L, cv, idx):
-    """The HOLE framing with every cycle turning: one palette step a frame."""
-    y0 = dict(L["framings"])["HOLE"]
+def cycle_gif(path, L, cv, idx, framing="HOLE"):
+    """One framing with every cycle turning: one palette step a frame."""
+    y0 = dict(L["framings"])[framing]
     view = scale_true(idx[y0:y0 + VIEW], 2, 2.4)
     frames = [palette(cv, phase=t)[view] for t in range(16)]
     cols = np.unique(np.concatenate([f.reshape(-1, 3) for f in frames]), axis=0)
@@ -2155,6 +2221,15 @@ def write_palette_md(path, a, cv, pal, used, figs, sizes):
     o.append("| %d-255 | spare | %d |" % (top, 256 - top))
     o.append("\n**%d of the 160 lamp-and-cycle colours are allocated** (%d lamp + %d cycle).\n" %
              (2 * len(cv.lamps) + cyc_n, 2 * len(cv.lamps), cyc_n))
+    o.append("### What turns in the lower table (the BASE framing)\n")
+    o.append("Nothing there has a colour of its own: each takes the indices of a cycle that is already "
+             "turning, so it costs no palette write at run time.\n")
+    o.append("| what | cycle it rides |\n|---|---|")
+    o.append("| running lights inside both inlane guides | orbit chase |")
+    o.append("| running lights along the apron's two edges, toward the drain | orbit chase |")
+    o.append("| lights up the plunger lane | orbit chase |")
+    o.append("| the two slingshots' starbursts (core and rays) | bumper gradient |")
+    o.append("| 34 status lights on the deck plates round the flippers | starfield twinkle |\n")
     o.append("## Table colours (0-%d)\n" % (N_TABLE - 1))
     o.append("| indices | material | colours | CGA run | pattern |\n|---|---|---|---|---|")
     i = 0

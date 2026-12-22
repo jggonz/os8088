@@ -124,4 +124,48 @@ console.log(Object.keys(objectives).length + " objectives shown:");
 Object.keys(objectives).sort().forEach(function (k) { console.log("   " + k); });
 console.log(Object.keys(said).length + " messages shown; the last log: " + JSON.stringify(game.log));
 console.log("score " + S.score + "; events seen: " + Object.keys(seen).filter(function (k) { return k[0] !== "_"; }).sort().join(" "));
+// THE CAMERAS, one after another over the same kind of play (key K on the page)
+function camStats(mode, n) {
+  var g = new UI.Game(DATA), s = g.sim, hold = 0, f, keys, ln, x, c0, sg, on;
+  var r = {moved: 0, starts: 0, rev: 0, turns: 0, play: 0, full: 0, worst: 0, fastest: 0};
+  var ls = 0, lm = -99, moving = false;
+  g.camMode = mode;
+  for (f = 0; f < n; f++) {
+    keys = 0;
+    if (s.reg === s.R.PLUNGER && s.gate && s.state === FF.ST_PLAY) { hold += 1; if (hold > 10 && hold < 40) keys |= 4; } else hold = 0;
+    ln = lineOf(s.y); x = s.x >> 8;
+    if (s.state === FF.ST_PLAY && ln > 520 && ln < 566 && s.vy > 0) keys |= x < 150 ? 1 : 2;
+    if (s.state === FF.ST_PLAY && ln > 345 && ln < 392 && x > 236 && x < 262 && s.vy > 0) keys |= 2;
+    c0 = g.cam;
+    g.advance(keys);
+    sg = g.cam > c0 ? 1 : (g.cam < c0 ? -1 : 0);
+    r.moved += Math.abs(g.cam - c0);
+    r.fastest = Math.max(r.fastest, Math.abs(g.cam - c0) > 40 ? 0 : Math.abs(g.cam - c0));
+    if ((sg !== 0) !== moving) { moving = sg !== 0; r.starts += 1; }
+    if (sg) {
+      if (ls && sg !== ls && f - lm < 12) {
+        if (s.state === FF.ST_PLAY && ((s.vy * 4 / 256) / 1.2) * sg > 4) r.turns += 1; else r.rev += 1;
+      }
+      ls = sg; lm = f;
+    }
+    if (s.state === FF.ST_PLAY) {
+      on = lineOf(s.y) - g.cam;
+      r.play += 1;
+      if (on >= 6 && on < 194) r.full += 1;
+      r.worst = Math.max(r.worst, on < 0 ? -on : (on > 199 ? on - 199 : 0));
+    }
+  }
+  return r;
+}
+var badCam = 0, cm;
+console.log("cameras over 20000 frames of autoplay each (lines a second; starts and stops a minute; reversals " +
+  "inside 12 frames; turns after a ball that turned; ball fully on screen; worst lines outside; fastest move):");
+for (cm = 0; cm < UI.CAM_MODES.length; cm++) {
+  var cr = camStats(cm, 20000);
+  console.log("  " + (cm + 1) + " " + UI.CAM_MODES[cm].split(" (")[0] + ": " + (cr.moved / (20000 / 35)).toFixed(0) + " lines/s, " +
+    (cr.starts / (20000 / 35 / 60)).toFixed(0) + " starts+stops/min, " + cr.rev + " reversals, " + cr.turns + " turns, " +
+    (100 * cr.full / cr.play).toFixed(1) + "% on screen, worst " + cr.worst + " outside, fastest " + cr.fastest + " lines a frame");
+  if (cr.rev) badCam = 1;
+}
+if (badCam) { console.log("FAIL: a camera reverses inside 12 frames"); process.exit(1); }
 if (offscreen || reversals) process.exit(1);

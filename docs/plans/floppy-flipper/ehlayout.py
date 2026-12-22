@@ -119,7 +119,7 @@ GLASS = dict(
     hole=(150, 300), hole_r=9, disk_r=40, well_r=62,
     moon_orbit_r=70, moon_arc=(200, 320), moon_r=8,
     drops=[(39, 262 + 11 * i) for i in range(7)], drop_word="HORIZON",
-    standups=[(238, 266), (238, 290), (56, 382), (70, 370)],
+    standups=[(238, 266), (238, 290), (240, 124), (254, 108)],
     ramp=[(234, 342), (252, 300), (258, 270), (258, 240), (244, 172), (214, 134), (86, 134),
           (52, 170), (30, 250), (30, 430), (40, 464)],
     ramp_wire=6,                                 # ramp[6:] is the wire rail

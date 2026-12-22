@@ -690,6 +690,67 @@ def report_tap(good, name):
     return (round(w * step * 1000 / 140.0), round(h * 1000 / 140.0)) if w else (0, 0)
 
 
+# ------------------------------------------------ (l) the flipper's range --
+TAP_MS = (60, 80, 100, 120, 150, 0)                  # 0: held
+TAP_U = (0, 4, 8, 12, 24, 36)                      # units from the pivot when the key goes down
+
+
+def tap_grid(K=None, i=0):
+    """Cradle on flipper i, let it down, and press the key when the rolling ball
+    is u units from the pivot, for each tap length. Returns {(ms, u): (rise,
+    what)}: how many table lines the ball rose above where it was hit within
+    four seconds, the speed it left at (units a step) and the first thing it met."""
+    import copy
+    import math
+    ok, S0, _ = cradle(i, 560, K)
+    F = S0.FL[i]
+    key = F["key"]
+    out = {}
+    for u_want in TAP_U:
+        S1 = copy.deepcopy(S0)
+        for t in range(400):                         # roll to the place
+            S1.step(0)
+            if flipper_uv(S1, i, False)[0] >= u_want:
+                break
+        for ms in TAP_MS:
+            T = 10 ** 6 if ms == 0 else int(round(ms * 140 / 1000.0))
+            S = copy.deepcopy(S1)
+            y0 = S.line(S.y)
+            top = y0
+            what = None
+            vmax = 0.0
+            for t in range(140 * 3):                 # the first flight only; nobody touches a key after
+                S.step(key if t < min(T, 40) else 0)
+                if t < 30:
+                    vmax = max(vmax, math.hypot(S.vx, S.vy) / 256.0)
+                top = min(top, S.line(S.y))
+                for e in S.ev:
+                    if what is None and (e >> 8) in FIRST and (e >> 8) != ffsim.EV_SLING:
+                        what = first_name(e)
+                if what or S.state != ST_PLAY:
+                    break
+                if t > 12 and S.vy > 0 and S.line(S.y) >= y0 - 4:
+                    x = S.x >> 8
+                    far = S.FL[1 - i]["px"] >> 8
+                    what = ("PASS, x=%d" % x) if abs(x - far) < 44 and abs(x - (S.FL[i]["px"] >> 8)) > 50 else "down at x=%d" % x
+                    break
+            out[(ms, u_want)] = (y0 - top, vmax, what or "-")
+    return out
+
+
+def report_tap_grid(g, name):
+    say("(l) THE FLIPPER'S RANGE, %s: lines the ball rises on its first flight (the speed it leaves at; what it "
+        "meets, or where it comes down - PASS = over the other flipper), by how long the key is down and how far "
+        "from the pivot the ball is when it goes down" % name)
+    say("      key down     " + "".join(("u=%d" % u).center(26) for u in TAP_U))
+    for ms in TAP_MS:
+        row = ""
+        for u in TAP_U:
+            r, v, w = g[(ms, u)]
+            row += ("%3d (%.1f) %s" % (r, v, w[:14])).ljust(26)
+        say("      %s  %s" % (("%3d ms" % ms) if ms else "held  ", row))
+
+
 # ------------------------------------------- (j) the roll, (k) catch and hold --
 def flipper_uv(S, i, raised):
     """The ball in flipper i's frame, units: along it from the pivot, and above its centre line."""
@@ -766,6 +827,37 @@ def catch_basics(K=None):
             tried += 1
             got += 1 if held_at(S, i) else 0
     return got, tried
+
+
+# ------------------------------------------------------------ (m) orbits --
+def orbit_rows(fl, K=None, settles=(560, 563, 566), delays=range(124, 150)):
+    """Cradle on flipper fl, let go, flip D steps later and hold: one character a D."""
+    import copy
+    rows = []
+    went = made = inw = inw_n = 0
+    for st in settles:
+        ok, S0, _ = cradle(fl, st, K)
+        key = S0.FL[fl]["key"]
+        row = ""
+        for D in delays:
+            S = copy.deepcopy(S0)
+            ent = done = False
+            for t in range(D + 700):
+                S.step(key if D <= t < D + 40 else 0)
+                for e in S.ev:
+                    ent = ent or (e >> 8) == ffsim.EV_ORBIT
+                    done = done or (e >> 8) == ffsim.EV_ORBIT_DONE
+                if S.state != ST_PLAY:
+                    break
+            row += "#" if done else ("s" if ent else ".")
+        rows.append(row)
+        went += len(row) - row.count(".")
+        made += row.count("#")
+        if "#" in row:
+            w = row[row.index("#"):row.rindex("#") + 1]
+            inw += w.count("#")
+            inw_n += len(w)
+    return rows, went, made, inw, inw_n
 
 
 # ------------------------------------------------- (f) how hard is a shot --
@@ -986,11 +1078,15 @@ def main():
     if got < tried - 2:
         fail.append("a held flipper kept only %d of %d slow balls" % (got, tried))
     say()
-    tap = report_tap(tap_pass(), "left to right")
-    Ks = ffsim.build_constants(140)
-    Ks.update(ACC_UP=2, W_SOFT=14, ACC_UP2=6)
-    say("    ... and with the SOFT START (ACC_UP 2 below W_SOFT 14, then 6; the page's trial button):")
-    report_tap(tap_pass(Ks), "left to right, soft start")
+    report_tap_grid(tap_grid(), "left flipper")
+    report_tap(tap_pass(taps=(8, 11, 14, 17, 21)), "left to right, with taps a hand can make (57-150 ms)")
+    say()
+    say("(m) ORBITS, shot from a cradle at every delay across the tip (three cradles, D 124-149): # round the arch, "
+        "s went in and came back, . did not go in")
+    for fl, nm in ((1, "left orbit, from the right flipper"), (0, "right orbit, from the left flipper")):
+        rows, went, made, inw, inw_n = orbit_rows(fl)
+        say("      %-36s %s   round the arch: %d of %d that went in; %d of %d flips inside the window" % (
+            nm, " | ".join(rows), made, went, inw, inw_n))
     say()
     say("(f) HOW HARD IS A SHOT: not one scripted flip but every flip a player could make. For each way a ball")
     say("    comes to a flipper, a flip is tried at EVERY step the ball is on or just over it.")

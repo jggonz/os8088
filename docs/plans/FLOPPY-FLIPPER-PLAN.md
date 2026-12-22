@@ -689,6 +689,37 @@ been played by a script and by nobody else yet, so its feel is unjudged.
   the way up the table, so the flippers need a wider range of power. The
   camera no longer judders but feels "swingy"; the owner asked for several
   camera behaviours to choose between in the page.
+- **The fourth pass (2026-12-22):**
+  - **The left orbit was not fixed by geometry.** The model could not
+    reproduce "never completes": from a cradle it completes 15 of 18
+    in-window flips on the left and 18 of 18 on the right. It does show the
+    owner's failure for flips that are a little early: the ball goes in
+    slowly, stops near line 216 and rolls back. Three geometry trials only
+    moved which delays fail. What changed is that the lane assist came back
+    at a quarter of gravity, because at full gravity a shot needs 4 of the
+    flipper's 5.9 units a step just to reach the arch. Of balls that enter,
+    82% now complete on the left (62% before) and 73% on the right (64%).
+    The crutch is therefore back, smaller.
+  - **Flipper power follows where the ball is.** A 60 ms stroke is shorter
+    than any human tap, so tap length alone cannot set strength; slowing
+    every stroke cut the orbits' windows to nothing. Instead, the ball's
+    distance from the pivot when the key goes down caps the stroke's speed,
+    and a capped stroke is slow enough that tap length counts. A ball in the
+    hub-side third gets a pass or a soft lob (7-163 lines for 60-80 ms taps);
+    from 12 units out the shot is full. The hardest flip is 5.78.
+  - **Cost of that:** the hole's windows fell to 26 and 21 ms (66 and 84
+    before), because its shots came from the hub side, which is now soft.
+  - **Five cameras** can be switched in the page (K): lattice, dead zone,
+    look-ahead, the third pass's goal-and-lock, and a lead camera. None
+    reverses inside 12 frames over 20,000 frames of scripted play.
+  - **The "purple thing pinned on top"** was the ramp's mouth funnel, which
+    the third pass had enlarged. It lost its brass line and gained a sill,
+    posts and a cast shadow. The lead's view of the result is that it still
+    reads as laid over the hole's frame; the owner is asked.
+  - **The lower table** has chase lights in the inlane guides, along the
+    apron and up the plunger lane, slingshot starbursts on the bumper cycle
+    and 34 status lights on the twinkle - all on existing colours, so they
+    cost nothing more at run time. Still 144 of 160.
 - **(Superseded) The play layout has drifted from the art's.** To make the table play, the
   model moved the upper flipper's tip, wormhole B, the slingshots' lower
   corners and the moon's arc, added one-way flaps at the orbits' feet and a

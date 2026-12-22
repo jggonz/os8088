@@ -40,7 +40,7 @@ Hercules, with build_constants() scaling the constants):
      so it rides, and leaves along the face's normal where it finally gets
      ahead - early for a ball near the tip (thrown across the table), late
      for one near the hub (thrown straight up the table)
-  2  gravity (G; G_RAMP on the ramp; G_LANE, now equal to G, in an orbit lane), the hole's
+  2  gravity (G; G_RAMP on the ramp; G_LANE on a ball rising in an orbit lane), the hole's
      pull, drag (v -= v / 2^DRAG_SH, toward zero), the speed clamp
   3  move, then ONE map lookup at the new place. Solid, and moving into the
      surface: reflect about the stored normal with the material's
@@ -151,10 +151,12 @@ def build_constants(rate=140):
         RATE=rate,
         G=acc(4),                  # gravity down the table, 8.8 a step^2 (4/256: 306 units/s^2)
         G_RAMP=acc(4),             # the same on the ramp level
-        G_LANE=acc(4),             # gravity on a ball RISING in an orbit lane. It was 0, a crutch for a
-                                   # lane a shot entered at 35 degrees; the lanes' feet are BENT toward
-                                   # the flippers now (third pass) and it is G. Kept as a name so that a
-                                   # reader of this table does not break; the branch can go.
+        G_LANE=acc(1),             # gravity on a ball RISING in an orbit lane: a QUARTER of G. An ASSIST,
+                                   # named as one. It was 0 in pass 2 and G in pass 3, and at G a shot
+                                   # must enter a lane at 4 units a step of a flipper's 5.9 to make the
+                                   # arch: only a tip shot timed inside 40 ms does, anything else stops
+                                   # part-way and rolls back out. The table's gravity is sized for the
+                                   # scroll, not for a 380-line climb; this is what the climb costs.
         RAMP_AX=acc(2),            # the ramp's own slope, along -x, on its crossing
         DRAG_SH=11,                # v -= v / 2048 a step (toward zero)
         VMAX=spd(1568),            # 6.1 units a step
@@ -183,6 +185,18 @@ def build_constants(rate=140):
         # flippers: progress p runs 0 (rest) .. SWING (up), in 1024ths of a turn
         SWING=[162, 162, 205],     # 57, 57 and 72 degrees
         W_UP=spd(26), ACC_UP=acc(5), W_DN=spd(7), ACC_DN=acc(2),
+        # THE FLIPPER'S RANGE (fourth pass). A person cannot tap shorter than the 60 ms stroke, so the
+        # length of a tap cannot be the control; WHERE the ball is on the flipper is. On the first
+        # step of a stroke with the ball in the flipper's box, u - the ball's distance from the pivot
+        # along the flipper (8.8, never below 0) - fixes a CAP on the speed that stroke may leave the
+        # ball with:  CAP0 + u*CAP_K1/256 up to CAP_U1, and CAP_K2/256 a unit beyond. 0.9 a step
+        # over the pivot, 1.8 at 4 units, 2.7 at 8 (a lob a third of the table high), 4.9 at 12, and
+        # past VMAX - no cap - from 14 units out: the hole's shots, the ramp, the orbits and the
+        # tip's hard shot are untouched. A stroke that starts with the ball outside the box (a
+        # flipper already moving when the ball arrives) is capped by where it was then all the same.
+        # CAP0 = 0 switches the whole thing off.
+        CAP0=spd(230), CAP_U1=8 * 256, CAP_K1=58, CAP_K2=141,
+        WCAP_K=17, WCAP_MIN=spd(4),
         W_SOFT=spd(0), ACC_UP2=acc(5),   # a SOFT START, off: below the rate W_SOFT a held flipper gains
                                    # ACC_UP a step, above it ACC_UP2. (2, 14, 6) puts the tap pass at
                                    # taps of 36-64 ms, which a hand can do, and costs the orbits' windows;
@@ -256,6 +270,7 @@ class Sim:
         self.fp = [0, 0, 0]                              # flipper progress, 0..SWING
         self.fw = [0, 0, 0]                              # its rate, signed
         self.fd = [0, 0, 0]                              # what it moved this step
+        self.fcap = [0, 0, 0]                            # this stroke's speed cap, 0 until it meets the ball
         self.fside = [0, 0, 0]                           # the side the ball was on: -1, 0 (unknown), +1
         self.keys = 0
         self.lastkeys = 0
@@ -366,6 +381,12 @@ class Sim:
                 w += K["ACC_UP"] if w < K["W_SOFT"] else K["ACC_UP2"]
                 if w > K["W_UP"]:
                     w = K["W_UP"]
+                if self.fcap[i] and K["WCAP_K"]:         # a capped stroke is a SLOW stroke (see CAP0)
+                    wl = (self.fcap[i] * K["WCAP_K"]) >> 10
+                    if wl < K["WCAP_MIN"]:
+                        wl = K["WCAP_MIN"]
+                    if w > wl:
+                        w = wl
             else:
                 if w > 0:
                     w = 0                                # let go: the drive is gone at once, it starts back down
@@ -383,6 +404,8 @@ class Sim:
             self.fp[i] = p
             self.fw[i] = w
             self.fd[i] = p - p0
+            if p <= p0:
+                self.fcap[i] = 0                         # the stroke is over: the next one sets its own cap
 
     def flipper_hit(self, i):
         K = self.K
@@ -400,6 +423,14 @@ class Sim:
         wv = r14(ry * c - rx * s)                  # across it; + is the side the angle grows toward
         aw = wv if wv >= 0 else -wv
         ln = F["len"]
+        if self.fd[i] > 0 and self.fcap[i] == 0 and K["CAP0"]:
+            # A STROKE BEGINS with the ball in this flipper's box: where the ball is along it sets
+            # the most speed this stroke may leave it with (see CAP0)
+            uu = u if u > 0 else 0
+            if uu <= K["CAP_U1"]:
+                self.fcap[i] = K["CAP0"] + ((uu * K["CAP_K1"]) >> 8)
+            else:
+                self.fcap[i] = K["CAP0"] + ((K["CAP_U1"] * K["CAP_K1"]) >> 8) + (((uu - K["CAP_U1"]) * K["CAP_K2"]) >> 8)
         side = self.fside[i]
         hit = 0
         nx = ny = depth = 0
@@ -462,6 +493,16 @@ class Sim:
             ty = rvy - (r14(vn * ny))
             self.vx -= shr(tx * K["FRIC_N"], 7)
             self.vy -= shr(ty * K["FRIC_N"], 7)
+            cap = self.fcap[i]
+            if self.fd[i] > 0 and cap:                   # this stroke's cap (set where the stroke began)
+                while cap < K["VMAX"]:
+                    ax = self.vx if self.vx >= 0 else -self.vx
+                    ay = self.vy if self.vy >= 0 else -self.vy
+                    m = ax + ((ay * 3) >> 3) if ax > ay else ay + ((ax * 3) >> 3)
+                    if m <= cap:
+                        break
+                    self.vx -= shr(self.vx, 3)
+                    self.vy -= shr(self.vy, 3)
             if self.fd[i] > 0:
                 self.emit(EV_FLIP, i)
             elif self.fd[i] == 0 and vn0 > -K["REST_V"] and self.vx > -K["CREEP_V"] and self.vx < K["CREEP_V"]:
@@ -638,7 +679,7 @@ class Sim:
             if self.y < T["ramp"]["cross_y"]:
                 self.vx -= K["RAMP_AX"]
         elif self.reg == R["ORBIT_L"] or self.reg == R["ORBIT_R"]:
-            # the orbit lanes' field. G_LANE is G since the third pass: this branch does nothing
+            # the orbit lanes' assist: a ball going UP one is slowed a quarter as much (see G_LANE)
             self.vy += K["G_LANE"] if self.vy < 0 else K["G"]
         else:
             self.vy += K["G"]

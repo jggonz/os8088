@@ -320,7 +320,7 @@ PAGE = r"""<!DOCTYPE html>
       <button data-t="KeyC">collision map</button>
       <button data-t="KeyL">free look</button>
       <button data-t="KeyI">debug line</button>
-      <button data-t="KeyT">soft-start flippers (trial)</button>
+      <button data-t="KeyK">camera: next</button>
     </div>
   </div>
   <div id="side">
