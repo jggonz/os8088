@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 3
+FF_ABI      equ 4
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
@@ -92,10 +92,14 @@ FFV_POSE    equ 8               ; AX = a flipper, DX = the pose it is to be
                                 ; shown in (FLIPPER-SPEC 13): before FFV_ROWS
                                 ; and FFV_BALLC of the image it changes in
 FFV_DSHOW   equ 9               ; THE DISPLAY, once a frame, before FFV_ROWS
-                                ; (FLIPPER-SPEC 15): a clip's next frame if
-                                ; due, then dirty rows to AX units of budget.
-                                ; -> AL = the clip's state (ffdmd's fd_play:
-                                ; 0 none, 1 playing, 2 held on its last frame)
+                                ; (FLIPPER-SPEC 15): the clip decoded on to
+                                ; its frame CX - 1 (CX = how many of its
+                                ; frames are to have been decoded by now, the
+                                ; ENGINE's reckoning off the model's steps,
+                                ; FLIPPER-SPEC 43; 0 with no clip), then dirty
+                                ; rows to AX units of budget.
+                                ; -> AL = ffdmd's fd_play (0 no clip), AH =
+                                ; the display's rows still waiting
 FFV_DTEXT   equ 10              ; AL = a line, AH = its shade (1..3), ES:SI =
                                 ; its characters: onto the text layer, only
                                 ; what changed (FLIPPER-SPEC 29). Line 0 is
@@ -103,8 +107,10 @@ FFV_DTEXT   equ 10              ; AL = a line, AH = its shade (1..3), ES:SI =
                                 ; score); lines 1 and 2 are FFW_COLS of the
                                 ; 3 x 5. AL = 3: the mode's clock, CX of its
                                 ; FFW_BAR dots lit (nothing at ES:SI)
-FFV_DCLIP   equ 11              ; AL = a clip to start (AH = ffdmd's FDP_*),
-                                ; 0FFh stop the clip, 0FEh the next line mode
+FFV_DCLIP   equ 11              ; AL = a clip to start (FFCL_*; AH = ffdmd's
+                                ; FDP_*) -> AX = its frames, 0 when the card
+                                ; has not got it; 0FFh stop the clip (the
+                                ; words show again), 0FEh the next line mode
 FFV_COMMIT  equ 12              ; THE WHEEL's (FLIPPER-SPEC 19): AX = a sprite,
                                 ; DX = its pose - onto the glass NOW, in the
                                 ; wait's time, by the engine's deadline test
@@ -322,6 +328,17 @@ FFW_LINE    equ 10              ; characters of the score's line (5 x 7 on 6)
 FFW_COLS    equ 16              ; ...and of a line of words (3 x 5 on 4): an
                                 ; objective or a message is two of these
 FFW_BAR     equ 60              ; dots of the mode's clock (FFV_DTEXT, AL = 3)
+; the clips, in the blob's order (tools/fftable.py CLIPS, which the tool
+; holds to these), and ffeng.asm's ffe_cliprk: which of two asked for in one
+; step is shown (sim/CLIPS-RULE.md's table)
+FFCL_BLACKHOL equ 0
+FFCL_JACKPOT equ 1
+FFCL_LAUNCH equ 2
+FFCL_LOCK   equ 3
+FFCL_SINGULAR equ 4
+FFCL_TILT   equ 5
+FFCL_WORMHOLE equ 6
+FFCL_N      equ 7
 FFWF_ARG    equ 1               ; the message is this one + the event's argument
 FFWF_ARG1   equ 4               ; the event shows - message and clip - only
                                 ; with argument 1 (the jackpot that is not
@@ -399,7 +416,14 @@ FFP_DSHIFT  equ 88              ; ...and what a unit of fd_write's budget is
                                 ; taken to cost: 4 << this clocks (the
                                 ; module's unit, and on the 6845 cards the
                                 ; row's lines to the ring after it)
-FFP_SIZE    equ 90
+FFP_DLINES  equ 90              ; a display's lines on this card (48, or the
+                                ; Hercules's 72): with FFP_DISP its box, for
+                                ; "a display is whole in view" (FLIPPER-SPEC 43)
+FFP_ART     equ 92              ; lines of the table a display is shown with,
+                                ; above and below its dots: its frame and two
+                                ; more (sim/CLIPS-RULE.md's ART: 6; on the
+                                ; Hercules 12, whole rows)
+FFP_SIZE    equ 94
 
 ; --- FFC_PATH: the scripted path (square units, 8.8 a HALF step) ---------------
 FFA_NSEG    equ 0               ; word

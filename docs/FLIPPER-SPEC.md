@@ -2040,3 +2040,338 @@ physics's constants - or the hot ones copied into the engine at `FFE_INIT`
 the words, the music's and the effects' maps, `FLIP` after the modules have
 copied it) read through ES by the routines that are moving out anyway. That
 is the split that buys 10KB or more, and it is a pass of its own.
+
+## 42. The play clocks stand in a hold; a new game forgets the old clock (E10)
+
+**The model's rule** (`sim/ffsim.py rules`, 2026-12-22): on a step whose
+state - as the rules find it, after the step's physics - is `ST_HOLE` or
+`ST_WORM`, `mode_t`, `save_t` and `skill_t` lose nothing; `tilt_m` still
+counts. The holds are their clips' length (`HOLE_HOLD` 3.0 s, `WORM_HOLD`
+2.5 s; constants, read from the table file).
+
+**In the engine the four clocks are owed, not counted** (`ffrules.inc`), and
+the rule is three facts and no test in the usual step:
+
+- **The capture's step** is an event's (`EV_HOLE`, `EV_WORM`), so it runs
+  the rules in full. Every step owed before it is paid to all four; its own
+  is paid to `tilt_m` alone (`ffp_rules_all`'s first lines: CX the play
+  clocks' steps, DX the tilt's).
+- **A hold's step** does not come through `ffp_rules` at all
+  (`ffp_step.held`: the state after `ffp_held` is still the hole or a
+  wormhole) but through `ffp_rules_hold`: `[ffp_tleft]` does not move, so
+  nothing is owed to anybody, and `tilt_m` is counted as it goes. An event
+  in a hold (a spinner still turning) or a flipper's press (the lanes' turn)
+  runs the rules with nothing owed.
+- **The release's step** is an event's too (`EV_EJECT`; `EV_SERVE` for a
+  ball locked) and by then the state is `ST_PLAY`: it is the first step
+  owed. A game cannot end in a hold: only a drain ends it.
+
+So whoever reads a clock as "what is stored less what is owed" - the
+display's seconds and its bar (`ffe_msecs`), the ball saver's lamp, the
+skill shot's - reads one that stands still through a hold, with no change
+to any of them. The usual step costs what it did; an event's step costs
+four instructions more (the state's test); a hold's step is a compare and
+a decrement.
+
+**A new game** (`ffe_newgame`: R or Enter with the game over). The model's
+step clock starts again from 0, and what the engine kept as "until step N"
+of the old clock stood for thousands of steps: a lamp's flash (`[ffe_fl]` -
+a bumper's lamp lit and a stand-up's dark until next struck, which is what
+`sim/ffui.js` had and `web_check.js` found). Now: every flash off
+(`[ffe_flon]`, `[ffe_flact]`), every struck prop's count spent
+(`[ffe_pt]`), the message, the clip showing and the clip waiting forgotten
+(the module is told to stop it), the event's own song forgotten, and the
+props' walk made full, so every sprite's pose is judged against the reset
+state - on the CGA and the Hercules the picture still holds the old
+game's. Looked at and right as they were: the blink (`ffe_props` restarts
+it from "far behind"), the wheel's queue (it ages in images), the message's
+and the status page's clocks (frames), the keys' edges. **A new ball**
+invalidates nothing: the clock runs on across it, and the model keeps
+`spin_a`, the moon, the drops and the lanes.
+
+**A spinner at rest hangs face on** (`ffe_spinp`: pose 0 while `spin_v` is
+0; the record's rule since the table's ninth pass). The model keeps
+`spin_a` where it stopped, and a vane left edge-on until next struck read
+as a prop in the wrong state.
+
+## 43. A clip is the model's clock's, and the camera frames a display by the owner's rule (E10)
+
+`sim/CLIPS-RULE.md` is the rule, written from the page (`sim/ffui.js`) for
+the engine to port; this section says where each part of it is. It
+REPLACES section 30 and the clip's paragraphs of section 15: a clip no
+longer waits for the camera, the camera no longer goes to a framing for it,
+and the module's own clock is not used.
+
+**Which clip** (`ffe_sfxev`, `ffe_clipreq`). Each event's clip is the
+table's (`FFW_EV`); of two asked for in one step the one the rule's table
+puts first is kept (`ffe_cliprk`, by `FFCL_*`: singular, jackpot, lock,
+blackhol, wormhole, launch, tilt). With the state as that step left it: if
+no ball moves it is to start and that step is its first; if one moves it is
+dropped - but `tilt`, which waits for the drain.
+
+**No ball moves** (`ffe_held`, the page's `ballHeld`): the state is not
+`ST_PLAY`, or the ball lies at rest in the plunger lane by the model's own
+test (the gate open, y > rest_y - `PL_REST`, |vy| < 64). The region and the
+gate alone, which is what it was, stayed true while a plunged ball climbed
+the lane.
+
+**Start, stop, end** (`ffe_display`, once an image): a clip asked for is
+started in the image of its step; one that waited starts when no ball
+moves; a ball that moves stops it (the words show again); outside a timed
+hold it ends when its last frame has had its twelfth of a second; in the
+hole or a wormhole its last frame stays until the ball is let go. A
+message's three seconds do not run while a clip shows.
+
+**The frame shown is `floor((t - t0) x 12 / RATE)`**, the model's step
+clock (`[ffe_clipt0]`, `[ffe_clipk]`). `FFV_DSHOW` takes in CX how many of
+the clip's frames are to have been decoded and the module decodes on to
+that (`ffvdisp.inc ffv_dfront`); `FFV_DCLIP` answers the clip's frames (0
+when the card has not got it: the Hercules's `tilt`). `ffdmd.inc`'s own
+clock (`fd_tick`) counted the calls made of it: a frame that made none - a
+long image on the VGA - left the clip a frame behind a hold that is now
+exactly its length. `tools/fftable.py` refuses a clip that is not twelve
+frames a second.
+
+**The camera** (`ffe_cliptgt`, the page's `clipTarget`; `ffe_camera`'s
+first lines, its `moveCameraTo`). While a clip shows - or is about to, in
+the image of its step - and the state is a timed hold:
+
+- places: a wormhole's exit; the hole; for a lock the hole and the plunger,
+  until a second of the hold is left, when the ordinary camera takes the
+  view to the plunger's framing (and a held ball that is far is CHASED:
+  `ffe_camera`'s `.g3`, the page's `moveCameraGoal`);
+- **a display is shown with its frame** (the owner: at the dots' own edge
+  the panel "looks cut off even though it isn't"): whole in view is
+  `cam <= y0 - ART` and `cam + VIEW >= y1 + ART`. `FFP_DISP`, `FFP_DLINES`
+  and `FFP_ART` are the card's record's - two new words, so `FF_ABI` is 4 -
+  and `ART` is the rule's 6 lines on the VGA and the CGA and 12 on the
+  Hercules (9.4 there; three whole scroll rows);
+- a display whole in view and a place in view, `FFP_SHOW` inside: no move;
+- else the nearest line that has a display whole in view and a place
+  `FFP_KEEP` inside - `lo = max(top, y1 + ART - VIEW, p - VIEW + KEEP + 1)`,
+  `hi = min(bottom, y0 - ART, p - KEEP)`, each brought to a whole scroll row
+  - at the chase speed, the last step whatever is left, not against the
+  camera's last move inside `FFP_TURN`; the goal is that line.
+
+In any other state (the plunger lane, a ball lost) the ordinary camera
+holds the bottom framing. The rule holds nothing from image to image, and
+is one compare an image when no clip shows.
+
+**As the page's code has it, which is not quite the rule's table:** coming
+UP to wormhole A's exit (line 119 here) the view stops at the first line
+where the upper display is whole in view and the exit is `SHOW` inside,
+because "a display already whole in view means no move" is asked every
+image; the table's 92 (`hi`) is not reached unless a step lands on it, by
+the page either. From there the ball comes out a few lines down the view
+and the ordinary camera moves at once.
+
+**The ordinary camera is still the goal-and-framing one** (section 8.4).
+The owner chose the page's DEAD ZONE camera on 2026-12-22
+(`sim/CAMERA.md`); it is not ported - this round had no room to do it well
+- and the clip's camera above does not depend on which of the two follows
+the ball.
+
+**The CGA's view going up** was held to 4 lines an image by the rule for a
+ball near the new view's top (section 7). A held ball has no box for the
+rows after the sync to race, so the rule is a drawn ball's only.
+
+**The display's budget in a frame no ball moves in** (`ffe_display`,
+`[ffe_dheld]`): a quarter of the card's reserve. The reserve is the compose,
+the ball's write and the pose copies at their 95th centile, and none is
+coming. Measured on the VGA with the ball at rest in the lane, where
+`launch` plays and HOLD SPACE is read: the model's steps 36.6k clocks an
+image (a ball lying on the plunger is a contact every step), 60k of the
+frame idle, and the display given 2k - ten units, where a line of words is
+120 (section 48). With the quarter it is given 212. In a hold the whole
+reserve let the Hercules write 30% of a display an image, and a wormhole's
+last frame was half written when its hold ended.
+
+**Checked** (`tests/flipper/ffe7.py --only clips`, the table's own holds,
+the model's own captures; the view brought to rest first by the camera's
+own rules): the hole from its framing, the Gravity Shift jackpot from the
+framing below, each wormhole, and a lock - 29 checks a card. On every card
+the clip starts in the image of the capture; its last frame is on the glass
+(decoded, no row of it waiting, a display in the view) before the ball is
+let go; a display is whole in view on every image the camera stands; the
+place the ball comes out is in view, `SHOW` inside, when it does; a
+jackpot's clip stays on its last frame for the rest of the hold; for a lock
+the view stands by the hole until a second is left, is on the plunger when
+the ball is served, and `launch` then plays on the lower display to its end
+and the words come back; the mode's clock, seconds and bar stand through a
+hold. Section 47 has the counts.
+
+## 44. The played check judges each prop on its own (E10)
+
+Section 40's CGA mismatch - the right spinner (sprite 33, FAST) "in a pose
+the check does not allow", one or two images in a run, some runs - is THE
+CHECK's. `ffe2.py --played` allowed an image to show every prop as the
+state before has it, or EVERY prop as the next image has it (the wheel
+commits a refresh early). But the wheel takes its candidates a class at a
+time: a spinner struck starts to turn and its lamp lights in the same
+image; the spinner is FAST and is committed in that image's wait, the lamp
+is SLOW and may wait two more. The glass then holds the spinner as the
+next image has it and the lamp as this one does, which is neither of the
+two pictures the check made - and the pixels that differ from the first are
+the spinner's, which is how it was read as the spinner's fault. The module
+agreed with the engine throughout (`[1, 1, 0, 0]`: the pose set and on the
+glass). The check now tries each changed prop alone and keeps it where it
+makes the capture righter; what is wrong after that is wrong. It prints how
+many images needed it. The CGA is where it shows because a lamp is a pose
+there and the wheel is busiest (61 commits in 768 frames against the
+Hercules's 18); the VGA's lamps are the palette's.
+
+## 45. The mood was owed as a lamp: the green hole (E10, VGA)
+
+Seen in `build/flipper/e8-vga-jackpot.png`: the black hole's centre solid
+green and a green frame round the display. Neither is art, and neither is
+the jackpot's lamp (entries 182 and 183; the flash row's `80h | 43` is
+masked before it indexes anything). **`FFV_SHOW` owed every sprite of no
+width to the palette as a lamp, and the MOOD is one** (`FFJF_W` 0, `FFJF_H`
+0FFFFh; its X and Y are a first colour and a count, 0 and 64): at the
+first palette window `ffv_lamps` wrote DAC entries 0 and 64 from six bytes
+of the `FLIP` chunk's head - entry 0 got (0, the chunk's length's low
+byte, its high byte), green for this table. The hole's centre and the
+displays' frames are index 0. It stood from the first frame until the
+first Lights Out, whose end writes the table's 64 colours back, which is
+why only some pictures had it. `FFV_SHOW` leaves the mood out now.
+
+## 46. The strike's compose: the new box alone (E10, VGA)
+
+Section 36's next cut, built. When the ball's old and new boxes meet and
+their union is HALF A BOX MORE than the new box (by area, two byte
+multiplies), `ffv_v_ballc` does not copy the union (`.split`):
+
+- the old box's save area is brought to the new pose where a flipper
+  changes under it (`ffv_ppatch`, as a restore does);
+- the glass under the new box goes to the new box's save area, and the part
+  of it the old ball is on is taken from the old box's save area instead
+  (one small copy: the meeting of the two);
+- that is patched, copied to the compose buffer, and the planes written;
+- `FFV_BALLW`'s list is the new box and the old box's own strips beside it
+  - above, left, right, below, each from the old box's save area - top one
+  first. `ffv_w` holds five copies.
+
+No address is written twice and no union is copied: three copies of a box,
+the meeting and the strips, where the union's way is two of the union and
+two of a box. Under the threshold the union stays (a ball that crawls: its
+union is hardly more than a box, and one copy back beats a box and two
+strips).
+
+**The ring cards do not have this cut to make.** There a box is composed
+in RAM from the picture and written to the ring once; nothing is copied
+out of video memory and back, so the union is one write of its area, not
+two copies of it. Written apart when they meet, the two boxes would save
+the union's surplus once, in `rep movsw` at 18 clocks a byte, against a
+second box's set-up: not built, not measured.
+
+## 47. Measured with E10 in (2026-12-22)
+
+MartyPC; everything on; the VGA's figures are floors. One run each, after
+the last change, unless said. **The replayed game is not the one sections
+24 to 40 replayed**: the model's holds are longer and its play clocks stop
+in them, so the autoplayer's games run differently, and a count here is
+not a like-for-like against a count there.
+
+- **The model's trace** (`ffe2.py`, after the last change): 60,000 steps a
+  card, every one of the 17 values the same on all three - with the holds
+  three seconds long and the play clocks stopped in them (section 42).
+- **The played game against the picture** (`ffe2.py --played`, 359 images a
+  card, flippers worked every 20): 0 wrong at half refresh on all three,
+  with 162, 278 and 259 images judging a display. Six more runs on the CGA
+  with the check's new rule: 0 wrong in each, and two of the six had 2
+  images that showed some props as the next image has them and others not
+  (section 44's case, which was the "wrong spinner"). At every refresh,
+  which does not ship: VGA 1 image wrong (8 pixels), Hercules 3 (the ball
+  climbing the plunger's lane, up to 440 pixels; 89 retraces missed in that
+  run) - seen, not looked into.
+- **The replayed frame** (`ffe2.py --frames`, 768 frames, half refresh),
+  retraces missed: VGA 9 and 6 (two runs; a third lost a batch of its
+  script - 512 frames, the camera's log garbage - and is not counted), CGA
+  7, Hercules 8. Sections 34 and 40 had 6, 4 or 5, and 7: the CGA's and one
+  VGA run are over them. The late frames are four struck steps' frames, as
+  before (the model's steps 53k to 77k, the compose 25k to 31k, the ball's
+  write 12k to 16k on the VGA) and a few that waited a refresh too long
+  with little work in them (idle 130k); none of the listed misses is a
+  frame no ball moves in.
+- **The VGA's compose** with section 46's cut: 12.0k to 14.2k / 22.7k /
+  28.7k clocks an image (mean / 95th / worst; section 36: 15.7k / 23.5k /
+  29.0k); the ball's write 2.6k to 3.1k / 6.0k to 7.6k / 16.9k to 18.0k.
+  **The late count did not move:** a four-strike frame's compose is not a
+  union's - the ball on a flipper hardly moves, and its 25k to 31k is the
+  planes and the flipper's pose patched under the box.
+- **Clips and the camera** (`ffe7.py --only clips`): 29 checks a card, none
+  failed. Images of a clip shown with no display whole in view (its frame
+  with it), worst case: VGA the hole 5, a wormhole 6, a lock 6 (the page:
+  6, 7, 10, at the same 35 a second); Hercules 8, 7, 7 of 75, 62 and 75
+  images; CGA 17, 21, 18 of 90, 75 and 90 - its view moves 8 lines an
+  image (the ring's slack), a third of the VGA's chase.
+- **The music by state, the DAC and a new game** (`ffe7.py`): 71 checks on
+  the VGA (ten of them the DAC's entries 0 to 95 read at ten states), 63 on
+  the CGA, 61 on the Hercules: none failed. **The words** (section 48): the
+  dots and the glass right on all three; the starved part held rows back
+  on 0, 0 and 3 images of 350 - less than it was written to, so it is not
+  the proof of section 48 it was meant to be, and the rule stands on
+  `fd_write`'s code.
+- **The scripted path** (`ffe1.py`): 239 images a rate a card and the fine
+  scroll on the ring cards, none wrong. **Launch to the first frame** with
+  the table before the package on the disk: VGA 19.3 s (12.8 s in 11 reads), CGA 12.6 s (7.2 s in 7), Hercules 16.2 s
+  (9.3 s in 7) - section 33 had 19.0, 12.9 and 16.1: the order moved
+  nothing a launch can feel.
+
+**Memory and the disk.**
+
+| | section 40 | now |
+|---|---|---|
+| the engine part | 47,838 | 48,508 |
+| the VGA's module | 15,596 | 16,310 |
+| the CGA's, the Hercules's | 13,920, 15,254 | 14,158, 15,492 |
+| the spine, the load module | 10,044, 441 | the same |
+| `EVENTHZN.FFT` | 286,543 bytes, 280 clusters | 284,497, 278 |
+| `FLIPPER.O88` | 37,291 bytes, 37 clusters | 38,604, 38 |
+| the 360KB game disk, of 354 clusters | 318 | 317 |
+
+No claim moved: the clips' blob is 1,317 bytes smaller unpacked (the
+wormhole's six frames) inside the same claim.
+
+## 48. A line of the display is written whole (E10)
+
+**Seen** in the owner's screenshot from 86Box: under the score, `TAE' nOLE
+IS OrEn` where THE HOLE IS OPEN belonged, with SHOOT THE HOLE clean under
+it. Read dot by dot it is two texts: dot rows 10 and 11 of the line are
+`BALL 1 LOCK 0 X1` - the status page, which takes turns with the objective
+- and rows 12 to 14 are THE HOLE IS OPEN. No row was lost and nothing was
+written wrong: **the display's writer gave a frame what it had room for, a
+dot row or two, top down, and a line of words is five.** While frames have
+room the mixture lasts an image or two. The ball in the picture lay on a
+raised flipper, which is a strike every step: those frames give the display
+nothing, and the line stood half written for as long as the ball was held.
+The played check did not see it: it judges the glass against the canvas
+only when no row is waiting.
+
+**Now** (`ffdmd.inc fd_write` with `FD_GROUPS`; the tables are
+`ffvdisp.inc`'s `ffv_dgs` and `ffv_dge`): the canvas's rows are in groups -
+the score's seven, each line of words' five, the mode's clock's two, every
+other row alone - and **a group's dirty rows are written together or not at
+all**. A group is taken only when what is left of the budget covers it (the
+first of a call too: one row could go whatever it cost, a line is 30k
+clocks on the VGA); one that does not fit waits whole, the groups after it
+are still tried, and the next call begins at the first that waited. So
+under a held ball the display keeps the OLD words, whole. **A wait is
+bounded**: after half a second of calls that had some budget and wrote
+nothing, the first waiting group goes whatever it costs - one frame may run
+over. A frame with no budget at all is not a call and forces nothing. A
+clip's rows go by the same groups.
+
+What it costs: a line needs 120 units in one frame (7,680 PIT counts on the
+VGA and the CGA, twice that on the Hercules, whose unit is 512 clocks). A
+quiet frame of play has that; a frame with a strike has not, and the words
+then change a frame or a few later than their first rows used to. The
+quarter reserve of section 43 is what makes it fit where no ball moves.
+
+**Checked** (`ffe7.py --only words`, every card): with the ball at rest in
+the lane the words are changed five times while the reserve is raised until
+a frame has room for less than a line, then for a unit, for a second each:
+at every image each group's rows are all waiting or all written. A second
+after the display catches up, every dot of the three lines is what the
+words compose to (the module's own copy of each line, drawn by
+`tools/ffdmd.py`'s fonts) and the glass is the canvas.

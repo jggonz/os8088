@@ -723,3 +723,20 @@ against the picture with none wrong.
   display's dots were in view, with its frame sliced by the screen's edge.
   It now stops with the frame and two more lines showing.
 
+### What one screenshot held
+
+- **The owner's 86Box screenshot showed green where black belongs.** The
+  guess was the hole's light. The cause was elsewhere: the record that
+  carries the Lights Out mood has no width, the VGA code took every record
+  with no width for a lamp, and it wrote the lamp's "colour" - six bytes of
+  something else - into colour 0. It had been wrong from the first frame of
+  every game until the first Lights Out happened to repair it.
+- **No check could have seen it.** The picture checks compare which colour
+  number is where, not what the colour numbers look like.
+- **The same picture had a line of nonsense on the display.** Read dot by
+  dot it was two rows of one message and three of another. The display is
+  written a little each frame, and a ball held on a raised flipper strikes
+  every step and leaves no time for the rest.
+- **The price of this round:** CGA misses 7 frames in 768 where it missed
+  5, and the cause was not found.
+

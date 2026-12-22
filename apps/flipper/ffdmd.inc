@@ -179,6 +179,8 @@ fd_acc:     db 0                ; the clock: game frames x clip rate, mod
 fd_pflags:  db 0                ; FDP_*
 fd_cur:     db 0                ; the row fd_write starts at
 fd_nd0:     db 0                ; dirty rows as its call began
+fd_skip:    db 0                ; the first group a call left waiting (FD_GROUPS)
+fd_starve:  db 0                ; calls in a row that wrote nothing (FD_GROUPS)
 fd_nl:      db 1                ; lines a dot row is written on
 fd_pg:      db 0, 0, 0          ; each line's table: its page
 fd_cnt:     db 0
@@ -1098,6 +1100,7 @@ fd_n_end:
 ; out: AX = [fd_wn] = rows written, ZF set when none.
 ; Clobbers AX, BX, CX, DX, SI, DI
 ; =============================================================================
+%ifndef FD_GROUPS
 fd_write:
     mov dx, ax                  ; DX = the budget left
     xor ax, ax
@@ -1170,6 +1173,161 @@ fd_write:
     mov [fd_wn], ax
     or ax, ax
     ret
+
+%else
+; fd_write WITH GROUPS (the includer defines FD_GROUPS and two tables of
+; FD_ROWS bytes: fd_gs, each row's group's FIRST row, and fd_ge, the row past
+; its group's last). A GROUP'S DIRTY ROWS GO TOGETHER OR NOT AT ALL: a line
+; of words is five dot rows and the score seven, and written a row or two a
+; frame - which is all a frame of play gives - a line stood half the old
+; words and half the new, a dot row from each, for as long as the frames
+; that followed gave nothing: a ball held on a raised flipper strikes every
+; step, and the owner's screenshot had BALL 1 LOCK 0 X1 in the top two rows
+; of THE HOLE IS OPEN (FLIPPER-SPEC 48). So a group is taken only when what
+; is left of the budget covers it - the first of a call too: a row could go
+; whatever it cost, a whole line cannot (30k clocks) - and one that does not
+; fit waits, whole: the groups after it are still tried (a line's five rows
+; fit where the score's seven do not), and the next call begins at the first
+; that waited. A WAIT IS BOUNDED: after half a second of calls that had some
+; budget and wrote nothing ([fd_starve] against [fd_gfps] / 2), the first
+; group that waits goes whatever it costs - one frame may run over, where a
+; ball rolling along a wall gave every frame a row's worth and the words
+; would never have changed. A frame with no budget at all (a strike; a ball
+; held up on a flipper) is not a call and forces nothing.
+; Registers and results as above
+fd_write:
+    mov dx, ax                  ; DX = the budget left
+    xor ax, ax
+    or dx, dx
+    jz .none
+    mov al, [fd_nd]
+    mov [fd_nd0], al
+    or al, al
+    jz .none
+    push bp
+    push es
+    mov es, [fd_dst + 2]
+    mov bl, [fd_cur]
+    xor bh, bh
+    mov bl, [bx + fd_gs]        ; (a group is begun at its first row)
+    mov [fd_cur], bl
+    mov byte [fd_skip], 0xFF    ; (no group has waited yet)
+    shl bx, 1                   ; BX = the row x 2
+    mov cx, 2 * FD_ROWS         ; ...and where this stretch ends
+.row:
+    mov ax, [bx + fd_span]      ; AL = first, AH = last (FFh: clean)
+    or ah, ah
+    js .nx
+    push bx                     ; what the group's dirty rows cost, from this
+    mov si, bx                  ; one to its end
+    shr si, 1
+    mov al, [si + fd_ge]
+    xor ah, ah
+    shl ax, 1
+    mov si, ax                  ; SI = the row past the group, x 2
+    xor bp, bp
+.gc:
+    mov ax, [bx + fd_span]
+    or ah, ah
+    js .gn
+    sub ah, al
+    mov al, ah
+    xor ah, ah
+    add ax, FD_ROWC + 1
+    add bp, ax
+.gn:
+    inc bx
+    inc bx
+    cmp bx, si
+    jb .gc
+    pop bx
+    cmp dx, bp
+    jae .fits
+    mov al, [fd_gfps]           ; it does not fit. Waited half a second, and
+    shr al, 1                   ; nothing written yet in this call? Then it
+    cmp [fd_starve], al         ; goes all the same
+    jb .wait
+    mov al, [fd_nd]
+    cmp al, [fd_nd0]
+    jne .wait
+    mov bp, dx
+    jmp short .fits
+.wait:
+    cmp byte [fd_skip], 0xFF    ; it waits, whole
+    jne .sk
+    mov ax, bx
+    shr ax, 1
+    mov [fd_skip], al
+.sk:
+    mov bx, si
+    jmp short .nx2
+.fits:
+    sub dx, bp
+.gw:
+    mov ax, [bx + fd_span]
+    or ah, ah
+    js .gwn
+    sub ah, al
+    inc ah                      ; AH = its bytes
+    mov word [bx + fd_span], 0xFF10
+    push si
+    mov si, bx
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    add si, [fd_src]
+    mov di, [bx + fd_rdst]
+    call [fd_wvec]
+    pop si
+    dec byte [fd_nd]
+.gwn:
+    inc bx
+    inc bx
+    cmp bx, si
+    jb .gw
+    cmp byte [fd_nd], 0
+    je .all
+    jmp short .nx2
+.nx:
+    inc bx
+    inc bx
+.nx2:
+    cmp bx, cx
+    jb .row
+    cmp cx, 2 * FD_ROWS
+    jne .stop                   ; (the second stretch: BX is where we began)
+    xor bx, bx                  ; round to the top, as far as the start
+    mov cl, [fd_cur]
+    xor ch, ch
+    shl cx, 1
+    jnz .row
+    jmp short .stop
+.all:
+    xor bx, bx
+.stop:
+    shr bx, 1
+    cmp byte [fd_skip], 0xFF
+    je .cur
+    mov bl, [fd_skip]
+.cur:
+    mov [fd_cur], bl            ; the row to start at next time
+    pop es
+    pop bp
+    mov al, [fd_nd0]
+    sub al, [fd_nd]
+    xor ah, ah
+    jz .hungry
+    mov byte [fd_starve], 0
+    jmp short .none
+.hungry:
+    cmp byte [fd_starve], 0xFF
+    je .none
+    inc byte [fd_starve]
+.none:
+    mov [fd_wn], ax
+    or ax, ax
+    ret
+%endif
 
 ; FD_SPAN - a row writer's head, from fd_write's registers: BP = the
 ; expander's entry for AH bytes, SI = the span in the layer, DI = its first

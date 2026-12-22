@@ -13,6 +13,9 @@
 ; FV_DDATA in its data.
 ; =============================================================================
 %define fd_bss ffv_dbss
+%define FD_GROUPS               ; a line's dot rows are written together or
+%define fd_gs ffv_dgs           ; not at all (ffdmd.inc fd_write; FLIPPER-SPEC 48)
+%define fd_ge ffv_dge
 %include "flipper/ffdmd.inc"
 %if FD_ALL != FFV_DALL
  %error "ffabi.inc's FFV_DALL is not ffdmd.inc's FD_ALL"
@@ -23,6 +26,16 @@ ffv_dtop:   db 0, 10, 16        ; a text line's top dot row: the score's, big;
                                 ; the two lines of words, small (sim/ffui.js's
                                 ; helm: a rule under the score on row 8, the
                                 ; mode's clock on rows 22 and 23)
+; the canvas's rows in GROUPS that are written whole (fd_write): the score's
+; seven, a line of words' five, the mode's clock's two; any other row alone.
+; ffv_dgs: a row's group's first row; ffv_dge: the row past its last
+ffv_dgs:    db 0, 0, 0, 0, 0, 0, 0, 7, 8, 9, 10, 10, 10, 10, 10, 15
+            db 16, 16, 16, 16, 16, 21, 22, 22
+ffv_dge:    db 7, 7, 7, 7, 7, 7, 7, 8, 9, 10, 15, 15, 15, 15, 15, 16
+            db 21, 21, 21, 21, 21, 22, 24, 24
+%if FD_ROWS != 24 || FV_BARROW != 22
+ %error "ffv_dgs and ffv_dge are the display's 24 rows"
+%endif
 ffv_dcur:   db 0FFh             ; the display fd_point was last told (0FFh: none)
 ffv_dnone:  db 1                ; no display is in the view
 ffv_dmode:  db 0                ; FDM_*
@@ -77,12 +90,33 @@ ffv_dinit:
     ret
 
 ; ffv_dfront - FFV_DSHOW's first part on every card: the display the view
-; shows pointed at (the module's ffv_dpick), then a clip's next frame when it
-; is due. ZF = 0: no display is in the view. Preserves AX
+; shows pointed at (the module's ffv_dpick), then THE CLIP BROUGHT ON TO THE
+; FRAME THE ENGINE SAYS: CX of its frames are to have been decoded (0: no
+; clip). The clock is the engine's, off the model's steps (FLIPPER-SPEC 43) -
+; fd_tick's own counted the calls made of it, and a frame that made none (a
+; long image on the VGA) put the clip a frame behind a hold that is exactly
+; its length. A clip that is behind is caught up here, a frame after a frame.
+; ZF = 0: no display is in the view. Preserves AX
 ffv_dfront:
     push ax
+    push cx
     call ffv_dpick
-    call fd_tick
+    pop cx
+    jcxz .nc
+.d:
+    cmp byte [fd_play], 1
+    jne .nc
+    mov ax, [fd_cn]
+    sub ax, [fd_left]           ; AX = its frames decoded
+    cmp ax, cx
+    jae .nc
+    cmp word [fd_left], 0       ; (its last frame stays: its end is the
+    je .nc                      ; engine's to call, FFV_DCLIP)
+    push cx
+    call fd_next
+    pop cx
+    jmp short .d
+.nc:
     pop ax
     cmp byte [ffv_dnone], 0
     ret
@@ -204,7 +238,8 @@ ffv_v_dtext:
 .out:
     FF_VERB_OUT
 
-; FFV_DCLIP - AL = a clip to start (AH = FDP_*), 0FFh: stop the clip, 0FEh:
+; FFV_DCLIP - AL = a clip to start (AH = FDP_*) -> AX = its frames, 0 when
+; there is no such clip here (the Hercules's tilt); 0FFh: stop the clip, 0FEh:
 ; the next way of writing lines (every line, every other, ...)
 ffv_v_dclip:
     FF_VERB_IN
@@ -213,6 +248,9 @@ ffv_v_dclip:
     je .mode
     ja .stop
     call fd_start
+    mov ax, 0
+    jc .out
+    mov ax, [fd_cn]
     jmp short .out
 .stop:
     call fd_stop

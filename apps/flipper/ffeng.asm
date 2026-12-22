@@ -153,7 +153,8 @@ ffe_v_init:
     mov byte [ffe_dpend], 7
     mov [ffe_msg], al
     mov [ffe_clipq], al
-    mov [ffe_clipw], al
+    mov [ffe_clipwant], al
+    mov [ffe_clip], al
     mov [ffe_csong], al
     mov [ffe_robj], al
     mov [ffe_mwl], al
@@ -948,10 +949,12 @@ ffe_spinp:
     mov dx, [ffs_spin_v + bx]
     cmp dx, [si + FFJ_SPINB]
     ja .sp
-    mov dx, [ffs_spin_a + bx]
-    mov cx, [si + FFJ_SPINQ]
     xor ax, ax
-.sq:
+    or dx, dx                   ; AT REST IT HANGS FACE ON, wherever spin_a
+    jz .sp                      ; stopped (the record's rule since the table's
+    mov dx, [ffs_spin_a + bx]   ; ninth pass: the model keeps the angle from
+    mov cx, [si + FFJ_SPINQ]    ; ball to ball, and a vane left edge-on read
+.sq:                            ; as a prop in the wrong state)
     sub dx, cx
     jb .sp
     inc ax
@@ -1714,65 +1717,68 @@ FFE_DLINEC  equ 3200            ; PIT counts a line may take (the score's five
                                 ; pairs at 2.5k clocks; a line of words is
                                 ; sixteen characters at 0.33k)
 ffe_display:
-    ; --- the clip, and the camera that frames it (FLIPPER-SPEC 30) -------------
-    mov cl, 1                   ; CL = a clip may run: no ball moves
-    cmp word [ffs_state], FFST_PLAY
-    jne .c0
-    mov al, [ffs_reg]
-    cmp al, [ffo + FFO_R_PLUNGER]
-    jne .cno
-    cmp word [ffs_gate], 0
-    jne .c0
-.cno:
-    xor cl, cl
-.c0:
+    ; --- THE CLIP (sim/CLIPS-RULE.md "Start, wait, stop, end", ported:
+    ; FLIPPER-SPEC 43). What the steps asked for is ffe_clipreq's; here, once
+    ; an image: it STARTS (the step it was asked for is its first), one that
+    ; waited for the ball to stop starts, a ball that moves STOPS it, and
+    ; outside a timed hold it ENDS when its last frame has had its twelfth
+    ; of a second - in the hole or a wormhole the last frame stays
+    call ffe_held               ; CL = 1: no ball moves
+    mov [ffe_dheld], cl
     mov al, [ffe_clipq]
-    cmp al, 0FFh
-    je .c1
+    mov dx, [ffe_clipqt]
     mov byte [ffe_clipq], 0FFh
     or cl, cl
-    jz .c1
-    mov [ffe_clipw], al         ; IT WAITS FOR THE CAMERA, which from the next
-    cmp word [ffs_state], FFST_WORM ; image frames the display nearer the ball
-    je .c1                      ; (ffe_camera) - but for a wormhole's transit,
-    mov byte [ffe_cliptg], 1    ; 0.7 s: that one starts now, on whichever
-    jmp short .text             ; display the view has
-.c1:
-    mov al, [ffe_clipw]
+    jz .cmv
     cmp al, 0FFh
-    jne .c2
-    cmp word [ffe_clipon], 0    ; (and ffe_cliptg: nothing waits or plays)
+    jne .cst
+    mov al, [ffe_clipwant]      ; (the tilt's, and the ball has drained)
+    cmp al, 0FFh
+    je .cfr
+    mov dx, [ffs_t]
+.cst:
+    mov byte [ffe_clipwant], 0FFh
+    mov [ffe_clipt0], dx
+    push ax
+    xor ah, ah
+    FFE_VCALL FFV_DCLIP         ; -> AX = its frames (0: this card has not
+    pop dx                      ; got it - the Hercules's tilt)
+    mov [ffe_clipn], ax
+    or ax, ax
+    jz .cstop
+    mov [ffe_clip], dl
+    jmp short .cfr
+.cmv:
+    cmp byte [ffe_clip], 0FFh
     je .text
-.c2:
-    or cl, cl
-    jnz .c3
-    mov byte [ffe_clipw], 0FFh  ; A BALL MOVES: no clip, and the camera is the
-    mov byte [ffe_cliptg], 0    ; ball's again
-    cmp byte [ffe_clipon], 0
-    je .text
-    mov byte [ffe_clipon], 0
+.cstop:
+    mov byte [ffe_clip], 0FFh   ; no clip: the words show again
+    mov word [ffe_clipk], 0
     mov al, 0FFh
     FFE_VCALL FFV_DCLIP
     jmp short .text
-.c3:
-    cmp al, 0FFh
-    je .c4
-    cmp byte [ffe_cliptg], 0
-    je .cs
-    mov dx, [ffe_cam]           ; (waiting: until the camera rests on the
-    cmp dx, [ffe_goal]          ; framing its rules chose for the display)
-    jne .text
-.cs:
-    mov byte [ffe_clipw], 0FFh
-    xor ah, ah
-    FFE_VCALL FFV_DCLIP
-    mov byte [ffe_clipon], 1
-    mov byte [ffe_dplay], 1
-    jmp short .text
-.c4:
-    cmp byte [ffe_dplay], 0     ; playing: when the module says it has ended
-    jne .text                   ; (FFV_DSHOW's answer), the camera goes back to
-    mov word [ffe_clipon], 0    ; where the ball will next appear
+.cfr:
+    cmp byte [ffe_clip], 0FFh
+    je .text
+    mov ax, [ffs_t]             ; THE FRAME IT SHOWS is the model's clock's:
+    sub ax, [ffe_clipt0]        ; floor(steps x 12 / RATE), its last at most
+    cmp ax, 2048                ; (a hold the test made long: no overflow)
+    jb .cf1
+    mov ax, 2048
+.cf1:
+    mov dx, FFE_CLIPFPS
+    mul dx
+    div word [ffe_rate]
+    inc ax                      ; AX = frames that are to have been decoded
+    cmp ax, [ffe_clipn]
+    jbe .ck
+    mov ax, [ffs_state]         ; past its last: it ends - but in a TIMED
+    dec ax                      ; HOLD (the hole, a wormhole) the last frame
+    cmp ax, FFST_WORM - FFST_HOLE ; stays until the ball is let go
+    ja .cstop
+    mov ax, [ffe_clipn]
+.ck:
+    mov [ffe_clipk], ax
 .text:
     ; --- what the frame has left (PIT counts) ---------------------------------
     call ffe_clk
@@ -1783,6 +1789,18 @@ ffe_display:
     jnz .none                   ; (over a tick: nothing is left)
     mov dx, [ffe_k + FFK_REFP]
     mov bx, [ffe_dres]
+    ; NO BALL MOVES (ffe_held: held, lost, at rest in the plunger's lane): a
+    ; quarter of the reserve. The reserve is the compose, the ball's write
+    ; and the pose copies at their 95th centile, and none is coming: a ball
+    ; at rest in the lane left 60k clocks of a VGA frame idle while the
+    ; display was given 2k, and a line of words - five dot rows that go
+    ; together or not at all, FLIPPER-SPEC 48 - never fitted (measured:
+    ; FLIPPER-SPEC 43). These are the frames a clip plays in
+    cmp byte [ffe_dheld], 0
+    je .b2
+    shr bx, 1
+    shr bx, 1
+.b2:
     cmp byte [ffe_posed], 0     ; (a flipper changes pose in this frame)
     je .b2a
     mov byte [ffe_posed], 0
@@ -1835,8 +1853,11 @@ ffe_display:
 .l13:
     cmp word [ffe_msgt], 0
     je .obj
+    cmp byte [ffe_clip], 0FFh   ; (a message is not spent behind a clip: its
+    jne .msg                    ; seconds do not run - CLIPS-RULE, What shows)
     dec word [ffe_msgt]
     jz .obj0
+.msg:
     mov al, [ffe_msg]
     mov ah, 1
     jmp short .sig
@@ -1970,9 +1991,72 @@ ffe_display:
     mov ax, FFV_DALL
 .s1:
     mov [ffe_dbud], ax
+    mov cx, [ffe_clipk]         ; (the clip's frame: the engine's reckoning)
     FFE_VCALL FFV_DSHOW
-    mov [ffe_dplay], al
     ret
+
+; ffe_held - NO BALL MOVES (sim/ffui.js ballHeld): the state is not ST_PLAY -
+; the hole, a wormhole, a ball lost and not yet served, the game over - or the
+; ball lies at rest in the plunger lane, by the model's own test for a
+; plunger that may charge: the gate open, y > rest_y - PL_REST, |vy| < 64.
+; (The region and the gate alone, which is what this was, stayed true while
+; a plunged ball climbed the lane.) -> CL = 1 when none moves. Clobbers BX,
+; CH, DX
+ffe_held:
+    mov cx, 1
+    cmp word [ffs_state], FFST_PLAY
+    jne .r
+    dec cx
+    cmp word [ffs_gate], 0
+    je .r
+    mov bx, [ffs_vy]
+    add bx, 63
+    cmp bx, 126
+    ja .r
+    mov bx, [ffo + FFO_PL_RESTY]
+    mov dx, [ffo + FFO_PL_RESTY + 2]
+    sub bx, [ffq + FFQ_PL_REST]
+    sbb dx, 0
+    sub bx, [ffs_y]
+    sbb dx, [ffs_y + 2]
+    jge .r
+    inc cx
+.r:
+    ret
+
+; ffe_clipreq - THE CLIP A STEP'S EVENTS ASK FOR ([ffe_creq], ffe_sfxev's: of
+; two in one step the one sim/CLIPS-RULE.md's table puts first), with the
+; state as that step left it: anything waiting is forgotten; if no ball moves
+; it is to start, and this step is its first ([ffe_clipq], [ffe_clipqt]:
+; ffe_display starts it, in this image); if one moves it is dropped - but the
+; tilt's, which WAITS for the drain. Clobbers AX, BX, CX, DX
+ffe_clipreq:
+    mov al, [ffe_creq]
+    cmp al, 0FFh
+    je .r
+    mov byte [ffe_clipwant], 0FFh
+    call ffe_held
+    or cl, cl
+    jz .mv
+    mov [ffe_clipq], al
+    mov dx, [ffs_t]
+    mov [ffe_clipqt], dx
+    ret
+.mv:
+    mov byte [ffe_clipq], 0FFh
+    cmp al, FFCL_TILT
+    jne .r
+    mov [ffe_clipwant], al
+.r:
+    ret
+; a clip's place in sim/CLIPS-RULE.md's table, by FFCL_*: singular, jackpot,
+; lock, blackhol, wormhole, launch, tilt
+ffe_cliprk: db 3, 1, 5, 2, 0, 6, 4
+%if FFCL_N != 7 || FFCL_SINGULAR != 4 || FFCL_TILT != 5 || FFCL_LAUNCH != 2
+ %error "ffe_cliprk is by FFCL_*"
+%endif
+FFE_CLIPFPS equ 12              ; a clip's frames a second (tools/fftable.py
+                                ; refuses a clip made at another rate)
 
 ; ffe_dsend - AL = the display's line, AH = its shade: [ffe_dline] to it
 ffe_dsend:
@@ -2554,10 +2638,40 @@ ffe_keys:
 ; forgotten. Clobbers AX, CX, DI, ES
 ffe_newgame:
     call ffp_reset
-    mov byte [ffe_csong], 0FFh
-    mov byte [ffe_msg], 0FFh
-    mov word [ffe_msgt], 0
+    ; A NEW CLOCK (FLIPPER-SPEC 42): the model's steps start at 0 again, and
+    ; whatever is kept as "until step N" of the old clock would stand for
+    ; thousands of steps - a lamp's flash ([ffe_fl]: a bumper's lamp lit, a
+    ; stand-up's dark, until next struck), the event's own song ([ffe_cend]).
+    ; So: every flash off, every struck prop's count spent (its pose comes
+    ; home in the walk below), the message, the clip showing and the one
+    ; waiting forgotten - and the walk made full, so every sprite's pose is
+    ; judged against the reset state (on the CGA and the Hercules the
+    ; picture still holds the old game's). The blink finds its own way
+    ; (ffe_props: "far behind"), and the wheel's queue ages in images
+    push ds
+    pop es
+    xor ax, ax
+    mov di, ffe_flon
+    mov cx, FFJ_NLAMP
+    rep stosb
+    mov di, ffe_pt
+    mov cx, FFJ_MAXSPR
+    rep stosb
+    mov [ffe_flact], al
+    mov [ffe_msgt], ax
+    mov [ffe_rot], ax
+    dec ax
+    mov [ffe_csong], al
+    mov [ffe_msg], al
+    mov [ffe_clipq], al
+    mov [ffe_clipwant], al
     mov byte [ffe_pdirty], 1
+    cmp [ffe_clip], al          ; (the display's clip goes at the next image:
+    je .r                       ; ffe_display, with no ball moving, would keep
+    mov [ffe_clip], al          ; it - so it is stopped here)
+    mov word [ffe_clipk], 0
+    FFE_VCALL FFV_DCLIP
+.r:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2694,6 +2808,7 @@ ffe_warn:
 ; bzs_events turns them into sound once a frame). Clobbers AX, BX, SI
 ; -----------------------------------------------------------------------------
 ffe_sfxev:
+    mov byte [ffe_creq], 0FFh
     xor si, si
 .e:
     mov ax, [ffs_ev + si]       ; AH = the code, AL = its argument
@@ -2747,10 +2862,19 @@ ffe_sfxev:
     mov dx, [ffe_msgf]
     mov [ffe_msgt], dx
 .nm:
-    mov dl, [bx + 2]
-    cmp dl, 0FFh
-    je .n2
-    mov [ffe_clipq], dl
+    mov dl, [bx + 2]            ; its clip: the step keeps the one the rule's
+    cmp dl, FFCL_N              ; table puts first (ffe_cliprk)
+    jae .n2
+    mov bl, dl
+    xor bh, bh
+    mov dh, [ffe_cliprk + bx]
+    mov bl, [ffe_creq]
+    cmp bl, FFCL_N
+    jae .nq
+    cmp dh, [ffe_cliprk + bx]
+    jae .n2
+.nq:
+    mov [ffe_creq], dl
 .n2:
     mov bl, ah                  ; ...what the music does (FFC_MUSIC): a song
     xor bh, bh                  ; ONCE over whatever plays - the frame keeps
@@ -2847,7 +2971,7 @@ ffe_sfxev:
     inc si
     cmp si, [ffs_nev]
     jb .e
-    ret
+    jmp ffe_clipreq
 
 ; =============================================================================
 ; THE PATH AND THE POLE
@@ -3509,6 +3633,190 @@ ffe_tlogcam:
 %include "ffrules.inc"
 
 ; =============================================================================
+; ffe_cliptgt - THE CAMERA FRAMES A DISPLAY FOR A CLIP (the owner's rule of
+; 2026-12-22; sim/CLIPS-RULE.md "The camera" and sim/ffui.js clipTarget,
+; ported line for line; FLIPPER-SPEC 43). Asked once an image while a clip
+; shows; it holds nothing from image to image. BX = the card's FFC_DESC, DI =
+; the line of the place ffe_play chose (a wormhole's exit; the plunger for a
+; lock). -> CF = 1: the ordinary camera; else AX = the line the view's top
+; goes to:
+;   places   ST_WORM: the exit. ST_HOLE: the hole - and for a lock the
+;            plunger too, until a second of the hold is left, when the
+;            ordinary camera takes it to the plunger. Any other state: the
+;            ordinary camera (it holds the bottom framing)
+;   rule 3   a display is whole in view and a place is in view, SHOW inside:
+;            the line it is on. No move
+;   rule 4   else, of every display and place, lo = max(top, y1 + ART - VIEW,
+;            p - VIEW + KEEP + 1) and hi = min(bottom, y0 - ART, p - KEEP) - each
+;            brought to a whole scroll row - and the camera's line brought
+;            into lo..hi; the nearest of them, the first found of two as near
+;   rule 5   no display and place share a view: the ordinary camera
+; A DISPLAY IS SHOWN WITH ITS FRAME (the owner: at the dots' own edge the
+; panel "looks cut off even though it isn't"): whole in view is from line
+; y1 + ART - VIEW to line y0 - ART (FFP_DISP, FFP_DLINES, FFP_ART). Clobbers
+; CX, DX, SI
+; =============================================================================
+ffe_cliptgt:
+    mov ax, [ffs_state]
+    mov [ffe_ctp], di
+    mov word [ffe_ctn], 2
+    cmp ax, FFST_WORM
+    je .have
+    cmp ax, FFST_HOLE
+    jne .ord
+    mov ax, [ffo + FFO_HOLE_X + 5] ; (its y in whole units: 16.8)
+    call ffe_yline
+    mov [ffe_ctp], ax
+    cmp word [ffs_hole_serve], 0
+    je .have
+    mov ax, [ffs_timer]
+    cmp ax, [ffe_rate]
+    jbe .ord
+    mov [ffe_ctp + 2], di
+    mov word [ffe_ctn], 4
+.have:
+    ; rule 3
+    lea si, [bx + FFP_DISP + 2]
+    mov cx, 2
+.w:
+    mov ax, [ffe_cam]
+    add ax, [bx + FFP_ART]
+    cmp ax, [si]                ; cam <= y0 - ART ...
+    ja .wn
+    sub ax, [bx + FFP_ART]
+    add ax, [bx + FFP_VIEW]
+    mov dx, [si]
+    add dx, [bx + FFP_DLINES]
+    add dx, [bx + FFP_ART]
+    cmp ax, dx                  ; ... and cam + VIEW >= y1 + ART
+    jb .wn
+    push si
+    xor si, si
+.wp:
+    mov dx, [ffe_ctp + si]
+    mov ax, [ffe_cam]
+    add ax, [bx + FFP_SHOW]
+    cmp dx, ax
+    jl .wpn
+    sub ax, [bx + FFP_SHOW]
+    sub ax, [bx + FFP_SHOW]
+    add ax, [bx + FFP_VIEW]
+    cmp dx, ax
+    jge .wpn
+    pop si
+    mov ax, [ffe_cam]
+    clc
+    ret
+.wpn:
+    inc si
+    inc si
+    cmp si, [ffe_ctn]
+    jb .wp
+    pop si
+.wn:
+    add si, 4
+    loop .w
+    ; rule 4
+    mov word [ffe_ctd], 7FFFh
+    lea si, [bx + FFP_DISP + 2]
+    mov cx, 2
+.d:
+    push cx
+    push si
+    xor di, di
+.p:
+    mov dx, [ffe_ctp + di]      ; DX = the place
+    mov ax, [si]
+    add ax, [bx + FFP_DLINES]
+    add ax, [bx + FFP_ART]
+    sub ax, [bx + FFP_VIEW]     ; y1 + ART - VIEW
+    mov cx, dx
+    sub cx, [bx + FFP_VIEW]
+    add cx, [bx + FFP_KEEP]
+    inc cx                      ; p - VIEW + KEEP + 1
+    cmp ax, cx
+    jge .l1
+    mov ax, cx
+.l1:
+    cmp ax, [bx + FFP_FR]       ; the top framing
+    jge .l2
+    mov ax, [bx + FFP_FR]
+.l2:
+    mov cx, [bx + FFP_ROWL]     ; (up to a whole row)
+    dec cx
+    add ax, cx
+    not cx
+    and ax, cx
+    mov [ffe_ctlo], ax
+    mov ax, [si]                ; y0 - ART
+    sub ax, [bx + FFP_ART]
+    sub dx, [bx + FFP_KEEP]     ; p - KEEP
+    cmp ax, dx
+    jle .h1
+    mov ax, dx
+.h1:
+    cmp ax, [bx + FFP_MAXLINE]  ; the bottom framing
+    jle .h2
+    mov ax, [bx + FFP_MAXLINE]
+.h2:
+    and ax, cx                  ; (down to a whole row)
+    cmp ax, [ffe_ctlo]
+    jl .pn                      ; they cannot share a view
+    mov dx, [ffe_cam]
+    cmp dx, ax
+    jg .t1                      ; above hi: hi
+    mov ax, [ffe_ctlo]
+    cmp dx, ax
+    jl .t1                      ; below lo: lo
+    mov ax, dx
+.t1:
+    sub dx, ax
+    jns .t2
+    neg dx
+.t2:
+    cmp dx, [ffe_ctd]
+    jae .pn
+    mov [ffe_ctd], dx
+    mov [ffe_ctb], ax
+.pn:
+    inc di
+    inc di
+    cmp di, [ffe_ctn]
+    jb .p
+    pop si
+    pop cx
+    add si, 4
+    dec cx
+    jz .dd
+    jmp .d
+.dd:
+    mov di, [ffe_bcy]
+    cmp word [ffe_ctd], 7FFFh
+    je .ord
+    mov ax, [ffe_ctb]
+    clc
+    ret
+.ord:
+    mov di, [ffe_bcy]
+    stc
+    ret
+
+; ffe_yline - AX = a y in whole square units: AX = its card line (the card's
+; 16.16 factor, FFP_YK: ffe_place's arithmetic). BX = the card's FFC_DESC.
+; Clobbers CX, DX
+ffe_yline:
+    mov cx, ax
+    mul word [bx + FFP_YK]
+    mov ax, cx
+    mov cx, dx
+    cmp word [bx + FFP_YK + 2], 0
+    je .set
+    add cx, ax
+.set:
+    mov ax, cx
+    ret
+
+; =============================================================================
 ; THE CAMERA (FLIPPER-SPEC 8.4). Every length is a card line and every
 ; constant the table's (FFC_DESC, at BX). In [ffe_bcy] the ball's line; out
 ; [ffe_cam], the next image's top line. Clobbers everything but DS, ES
@@ -3523,30 +3831,43 @@ ffe_camera:
     and [ffe_cam], ax
 .fine:
     mov di, [ffe_bcy]           ; DI = the ball's line
-    cmp byte [ffe_cliptg], 0    ; A CLIP WAITS OR PLAYS, and no ball moves
-    je .ball                    ; (FLIPPER-SPEC 30): the line the camera frames
-    mov ax, [bx + FFP_DISP + 2] ; is the middle of the display nearer the ball
-    mov dx, [bx + FFP_DISP + 6] ; - the rules below then choose the framing
-    mov cx, [bx + FFP_VIEW]     ; that shows it, as they do for a ball, and
-    shr cx, 1                   ; ffe_display starts the clip when the camera
-    shr cx, 1                   ; rests there
-    shr cx, 1                   ; (CX = half a display's lines, near enough)
-    mov si, ax
-    add si, dx
-    shr si, 1
-    add si, cx                  ; SI = the line half way between the two
-    cmp di, si
-    jb .dsp
-    mov ax, dx
-.dsp:
-    add ax, cx
-    mov di, ax
-    mov [ffe_prevl], di         ; (it stands: no speed is read off the change)
-.ball:
     mov si, di
     sub si, [ffe_prevl]         ; SI = lines it moved this image
     mov [ffe_prevl], di
     mov [ffe_vl], si
+    ; --- A CLIP SHOWS IN A TIMED HOLD (FLIPPER-SPEC 43): the view goes to the
+    ; line ffe_cliptgt answers - the nearest that has a display whole in view
+    ; and the place the ball will come out - at the chase speed, the last
+    ; step whatever is left, and not against its last move inside TURN
+    ; (sim/ffui.js moveCameraTo). One compare an image when no clip shows -
+    ; or is about to: one asked for by this image's steps is started by
+    ; ffe_display, after this, and the page's camera already goes by it
+    cmp word [ffe_clipq], 0FFFFh
+    je .ball
+    call ffe_cliptgt            ; CF = 1: the ordinary camera
+    jc .ball0
+    mov [ffe_goal], ax          ; (it rests here when the ball is let go, until
+    mov byte [ffe_fol], 0       ; the ball nears the view's edge: rule 1)
+    mov cx, ax
+    sub cx, [ffe_cam]
+    jnz .ct1
+    jmp .rest
+.ct1:
+    mov dl, 1
+    jns .ct2
+    neg cx
+    mov dl, 0FFh
+.ct2:
+    lea si, [bx + FFP_SPEED1]
+    test byte [ffe_set], FFS_RATE2
+    jz .ct3
+    lea si, [bx + FFP_SPEED2]
+.ct3:
+    mov ax, [si + 8]
+    jmp .g7
+.ball0:
+    mov si, [ffe_vl]
+.ball:
     ; --- rule 1: the goal, kept until the ball nears its edge ----------------
     mov ax, [ffe_goal]
     add ax, [bx + FFP_KEEP]
@@ -3712,7 +4033,7 @@ ffe_camera:
     js .move
     mov cx, [bx + FFP_MAXLINE]
     sub cx, [ffe_cam]
-    jmp short .move
+    jmp .move
 .togoal:
     mov cx, [ffe_goal]
     sub cx, [ffe_cam]
@@ -3739,7 +4060,10 @@ ffe_camera:
     cmp cx, [bx + FFP_FAR + 6]
     jbe .g4
     mov ax, [si + 6]
-.g4:
+    cmp byte [ffe_hide], 0      ; A HELD BALL, and far: the chase - be where it
+    je .g4                      ; will come out before it does (sim/ffui.js
+    mov ax, [si + 8]            ; moveCameraGoal; a lock leaves the hole with a
+.g4:                            ; second of its hold left)
     mov si, [ffe_vl]            ; rule 2: no slower than a ball going the
     or dl, dl                   ; same way; rule 4: none while it goes the
     jns .g5                     ; other way
@@ -3779,8 +4103,10 @@ ffe_camera:
     jns .down
     mov cx, [bx + FFP_SLACK]    ; UP on a card whose slack is short: with the
     jcxz .up                    ; ball near the new view's top, only the rows
-    cmp ax, cx                  ; the slack takes (FLIPPER-SPEC 7)
-    jbe .up
+    cmp ax, cx                  ; the slack takes (FLIPPER-SPEC 7) - a ball
+    jbe .up                     ; that is DRAWN: a held one has no box for the
+    cmp byte [ffe_hide], 0      ; rows after the sync to race, and the view
+    jne .up                     ; going up for a clip went 4 lines an image
     mov si, [ffe_cam]
     sub si, ax
     mov bp, di
@@ -4018,13 +4344,26 @@ ffe_dleft:  dw 0                ; PIT counts the frame has left for the display
 ffe_dpend:  db 0                ; lines to send: 1 the score, 2 and 4 the text
     align 2, db 0
 ffe_msg:    db 0                ; the message showing (0FFh: none)
-ffe_clipq:  db 0                ; a clip an event asked for (0FFh: none)
-ffe_clipw:  db 0                ; ...one waiting for the camera (0FFh: none)
+ffe_clipq:  db 0                ; a clip to START (0FFh: none): a step asked
+                                ; for it with no ball moving (ffe_clipreq)
+ffe_clip:   db 0                ; THE CLIP SHOWING (FFCL_*; 0FFh: none).
+                                ; (Adjacent: the camera reads the two as a word)
+ffe_clipwant: db 0              ; ...one waiting for the ball to stop (the
+                                ; tilt's; 0FFh: none)
 ffe_robj:   db 0                ; the objective the status page's turn began on
-ffe_clipon: db 0                ; a clip is playing...
-ffe_cliptg: db 0                ; ...and the camera frames its display
-                                ; (adjacent: read as one word)
-ffe_dplay:  db 0                ; the module's clip state (FFV_DSHOW's answer)
+ffe_creq:   db 0                ; the clip a step's events ask for (ffe_sfxev)
+ffe_dheld:  db 0                ; no ball moves, as ffe_display last found it
+    align 2, db 0
+ffe_clipqt: dw 0                ; [ffe_clipq]'s first step, the model's clock
+ffe_clipt0: dw 0                ; the showing clip's first step
+ffe_clipn:  dw 0                ; ...its frames
+ffe_clipk:  dw 0                ; ...and how many are to have been decoded by
+                                ; now (FFV_DSHOW's CX; 0 with no clip)
+ffe_ctp:    dw 0, 0             ; the clip's camera: the places (ffe_cliptgt)
+ffe_ctn:    dw 0
+ffe_ctb:    dw 0                ; ...the best line, and how far it is
+ffe_ctd:    dw 0
+ffe_ctlo:   dw 0
 ffe_mwl:    db 0                ; the song last handed to the spine as wanted
     align 2, db 0
 ffe_csong:  db 0                ; an event's own song, wanted (0FFh: none)...

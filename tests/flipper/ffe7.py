@@ -2,7 +2,7 @@
 """Floppy Flipper, E8: WHICH MUSIC PLAYS IN EACH STATE (FLIPPER-SPEC 28), and
 what the display and the lamps do with it.
 
-    python3 tests/flipper/ffe7.py [cga|vga|herc|fm ...] [--only music|pause]
+    python3 tests/flipper/ffe7.py [cga|vga|herc|fm ...] [--only music|pause|clips|words]
     python3 tests/flipper/ffe7.py --only refuse      (the memory refusal, 256KB)
 
 The game is driven through its states and at each the sound module's own
@@ -27,6 +27,20 @@ award, the engine's frame hands the spine the effect, the sting and the song
 the state wants. The hole's hold is made long (the table's constant, in the
 guest) so a state stands still while it is read. FFEV_JACKPOT is reached this
 way for the first time: no replay ever raised it.
+
+`--only clips` (and every run without --only) is FLIPPER-SPEC 43's check: the
+hole, each wormhole and a lock with the table's own holds - the clip's last
+frame on the glass before the ball is let go, a display whole in view while
+the camera stands, the place the ball comes out in view when it does, the
+mode's clock standing through the hold - and how many of a clip's frames were
+shown with no display whole in view.
+
+`--only words` (and every run without --only) is FLIPPER-SPEC 48's: the words
+change while the display's budget is starved, and at every image each line's
+dot rows are all written or all waiting (never a line half the old words);
+then, a second after, every dot of the three lines is what the words compose
+to and the glass is the canvas. On the VGA the music run also reads the DAC:
+entries 0 to 95 are the table's at every state (0 to 63 dimmed in Lights Out).
 
 `fm` is the Hercules machine with a Sound Blaster (the AdLib arm); it also
 prices fs_pause's batch. Run by hand; it boots MartyPC. Not a suite row.
@@ -58,7 +72,7 @@ FSC_BAR, FSC_HOLD = 1, 2
 
 
 class Run:
-    def __init__(self, g, card):
+    def __init__(self, g, card, long_hold=True):
         self.g, self.m, self.card = g, g.m, card
         self.ok = []
         m = self.m
@@ -70,8 +84,12 @@ class Run:
         self.calls = {g.at("..@ff_t_sfx"): "sfx", g.at("fs_sting"): "sting", g.at("fs_cut"): "cut",
                       g.at("fs_back"): "back", g.at("fs_song"): "song"}
         # the hole's hold made long, so a state stands while it is read
-        m.write(g.eat("ffq") + A["FFQ_HOLE_HOLD"], struct.pack("<H", 30000))
+        if long_hold:
+            m.write(g.eat("ffq") + A["FFQ_HOLE_HOLD"], struct.pack("<H", 30000))
         self.hole = m.read(g.eat("ffo") + A["FFO_HOLE_X"], 8)
+        # the plunger's lane, the ball on the plunger (Sim.serve's place)
+        px, py = struct.unpack("<ii", m.read(g.eat("ffo") + A["FFO_PL_X"], 8))
+        self.lane = struct.pack("<ii", px, py - 512)
         self.rate = T.RATES[card]
         # (everything slow on the host is worked out HERE, with the guest
         # stopped: its clocks run while the host thinks, and a mode is 20 s)
@@ -96,6 +114,31 @@ class Run:
                     held=name(self.w("fs_hseg", True)), want=STEM[self.b("ff_muscur", True)],
                     cutin=self.b("ff_cutin", True))
 
+    def dac(self, what):
+        """THE DAC, READ (VGA): entries 0 to 95 - the table art's 64, the
+        ball's and the display's 80 to 95 - are the table's own, or the art's
+        64 dimmed while Lights Out is on. A lamp is two entries of 96 to 183
+        and may write no other: one that did - the mood owed as a lamp,
+        FLIPPER-SPEC 45 - made entry 0 green, and no picture check sees an
+        entry's colour (ffe2.py --played asks only that one index shows one
+        colour). At a frame's start, where no palette write is half made."""
+        if self.card != "vga":
+            return
+        g, m = self.g, self.m
+        self.frame()
+        got = []
+        for i in range(96):
+            m.outb(0x3C7, i)
+            got.append(bytes(m.inb(0x3C9) & 63 for _ in range(3)))
+        pal = m.read(g.vat("ffv_pal"), 288)
+        dim = m.read(g.vat("ffv_dim"), 192)
+        mood = m.read(g.vat("ffv_mood"), 1)[0]
+        want = [(dim if mood and i < 64 else pal)[3 * i:3 * i + 3] for i in range(96)]
+        bad = [(i, tuple(got[i]), tuple(want[i])) for i in range(96) if got[i] != want[i]]
+        self.say("...the DAC's entries 0 to 95 are the table's (%s%s)" % (what, ", dimmed" if mood else ""),
+                 not bad, bad[:4])
+        m.run()
+
     def say(self, what, v, got=None):
         self.ok.append((what, bool(v)))
         print("     %-66s %s%s" % (what, "yes" if v else "NO", "" if v or got is None else "   <- %s" % (got,)))
@@ -115,6 +158,13 @@ class Run:
         g, m = self.g, self.m
         m.write(g.eat("ffs_x"), xy + struct.pack("<hhHH", 0, vy, 0, A["FFST_PLAY"]))
         m.write(g.eat("ffe_tjk"), b"\1")
+
+    def park(self):
+        """The ball out of the hole and at rest in the plunger's lane, its gate
+        shut (so it is a ball in PLAY: the play clocks run again - they stand
+        while the hole holds it, FLIPPER-SPEC 42). At a frame's start."""
+        self.ball_to(self.lane)
+        self.poke(gate=0)
 
     def until(self, cond, what, limit=40.0):
         try:
@@ -212,6 +262,7 @@ def music(card):
         m.run()
         u = R.music()
         say("the first frame: the table's song", u["play"] == MAIN and u["live"] and not u["sting"], u)
+        R.dac("the first frames")
 
         # --- a ball served and plunged ------------------------------------------
         m.pause()
@@ -228,8 +279,9 @@ def music(card):
             R.has(c, ("sfx", "lock"), ("sting", "slock")) and u["sting"] and u["play"] == "slock"
             and u["after"] == MAIN, (c, u))
         say("...its words and its clip", R.b("ffe_msg") != 0xFF and
-            (R.b("ffe_clipw") == T.CLIPS.index("lock") or R.b("ffe_clipon")), (R.b("ffe_msg"), R.b("ffe_clipw")))
+            R.b("ffe_clip") == T.CLIPS.index("lock"), (R.b("ffe_msg"), R.b("ffe_clip")))
         R.settle(MAIN, "...and the table's song again after it")
+        R.dac("a lock")
 
         # --- each mode starts and ends ------------------------------------------
         for mode in range(1, 6):
@@ -240,6 +292,8 @@ def music(card):
                 R.has(c, ("sfx", "mode"), ("sting", "sstart"), ("cut", song, FSC_BAR | FSC_HOLD))
                 and u["play"] == "sstart" and u["after"] == song and u["held"] == MAIN, (c, u))
             R.settle(song, "...%s plays when the sting ends" % song)
+            m.advance(frames=20); m.run()
+            R.dac("mode %d, the hole open before it" % mode)
             lit = m.read(g.eat("ffe_lit"), A["FFJ_NLAMP"])
             say("...the mode's lamp is lit and the display's clock runs",
                 lit[26 + mode] == 1 and R.w("ffe_dbar") > 0, (lit[27:32], R.w("ffe_dbar")))
@@ -267,13 +321,15 @@ def music(card):
                     and u["play"] == "sjackpot" and u["after"] == song, (s1 - s0, c, u))
                 say("...its lamp flashes, its words and its clip are asked for",
                     R.b("ffe_flon") is not None and m.read(g.eat("ffe_flon") + 43, 1)[0] == 1
-                    and (R.b("ffe_clipw") == T.CLIPS.index("jackpot") or R.b("ffe_clipon")),
-                    (m.read(g.eat("ffe_flon") + 43, 1)[0], R.b("ffe_clipw"), R.b("ffe_clipon")))
-                R.until(lambda: R.b("ffe_clipon") == 1, "the jackpot's clip to start", 8)
-                say("...the clip plays (the camera on the display's framing)",
-                    R.b("ffe_clipon") == 1 and R.w("ffe_cam") == R.w("ffe_goal"),
-                    (R.b("ffe_clipon"), R.w("ffe_cam"), R.w("ffe_goal")))
+                    and R.b("ffe_clip") == T.CLIPS.index("jackpot"),
+                    (m.read(g.eat("ffe_flon") + 43, 1)[0], R.b("ffe_clip")))
+                R.until(lambda: R.w("ffe_clipk") == R.w("ffe_clipn") and R.w("ffe_cam") == R.w("ffe_goal"),
+                        "the jackpot's clip to reach its last frame", 8)
+                say("...the clip plays to its last frame and stays on it, a display whole in view",
+                    R.b("ffe_clip") == T.CLIPS.index("jackpot") and R.w("ffe_clipk") == R.w("ffe_clipn")
+                    and whole(R), (R.b("ffe_clip"), R.w("ffe_clipk"), R.w("ffe_clipn"), R.w("ffe_cam")))
                 g.shot("e8-%s-jackpot.png" % card)
+                R.dac("the jackpot's lamp flashing")
                 R.settle(song, "...and the mode's song again after the sting")
             if mode == 4:
                 # a lock in the middle of a mode: the ball is SERVED again, and
@@ -292,8 +348,16 @@ def music(card):
                 R.settle("mspag", "...the new mode's song plays")
                 R.frame(); R.poke(mode=4); m.run()           # (back to the mode this round is about)
                 R.settle(song, "...and the old mode's when it is the mode again")
-            # the mode ends: its clock's last steps
+            # the mode's clock STANDS while the hole holds the ball
+            # (FLIPPER-SPEC 42): the same seconds a second apart
+            t0 = (R.w("ffs_mode_t"), R.w("ffe_dbar"), R.w("ffs_t"))
+            R.until(lambda: (R.w("ffs_t") - t0[2]) & 0xFFFF >= R.rate, "a second of the hold", 5)
+            t1 = (R.w("ffs_mode_t"), R.w("ffe_dbar"), R.w("ffs_t"))
+            say("...and its clock stands while the hole holds the ball",
+                t0[:2] == t1[:2] and t0[0] > 0, (t0, t1))
+            # the mode ends: its clock's last steps, with the ball in play
             R.frame()
+            R.park()
             m.write(g.eat("ffp_tleft"), struct.pack("<H", 3))
             c = R.traced(lambda: R.w("ffs_mode") == 0, "mode %d to end" % mode, 10)
             u = R.music()
@@ -320,14 +384,14 @@ def music(card):
             and u["after"] == "msingul" and u["held"] == MAIN, (s1 - s0, c, u))
         say("...the jackpot's lamp flashes; the Singularity's own words and clip",
             m.read(g.eat("ffe_flon") + 43, 1)[0] == 1
-            and (R.b("ffe_clipw") == T.CLIPS.index("singular") or R.b("ffe_clipon")),
-            (R.b("ffe_clipw"), R.b("ffe_clipon")))
+            and R.b("ffe_clip") == T.CLIPS.index("singular"), R.b("ffe_clip"))
         R.settle("msingul", "...msingul plays when the sting ends")
         g.shot("e8-%s-singular.png" % card)
         R.frame()                                                # its pass, cut short
         m.write(g.eat("ffe_cend"), struct.pack("<H", (R.w("ffs_t") + 20) & 0xFFFF))
         m.run()
         R.settle(MAIN, "...and the table's song when its pass is over", 9.0)
+        R.dac("after the Singularity")
 
         # --- a drain, and a drain in the middle of a mode -----------------------
         # --- the scoops (the 6845 cards): a ball fed down an orbit's foot -------
@@ -381,6 +445,22 @@ def music(card):
             struct.unpack("<I", m.read(g.eat("ffe_hi"), 4))[0] == score and score > 0)
         m.advance(frames=40); m.run()
         g.shot("e8-%s-over.png" % card)
+        # A NEW GAME FORGETS THE OLD CLOCK (FLIPPER-SPEC 42): a bumper's lamp
+        # flashing and a slingshot struck when R is pressed - the flash's end
+        # is a step of the clock that is about to start again from 0
+        sling = [i for i, f in enumerate(T.sprites(R.card)) if f["drv"][:2] == ("EVENT", "SLING")][0]
+        R.frame()
+        t = R.w("ffs_t")
+        m.write(g.eat("ffe_fl") + 2 * 3, struct.pack("<H", (t + 6000) & 0xFFFF))
+        m.write(g.eat("ffe_flon") + 3, b"\1")
+        m.write(g.eat("ffe_flmin"), struct.pack("<H", (t + 6000) & 0xFFFF))
+        m.write(g.eat("ffe_flact"), b"\1")
+        m.write(g.eat("ffe_pt") + sling, bytes([250]))
+        m.write(g.eat("ffe_pact"), b"\1")
+        m.write(g.eat("ffe_pdirty"), b"\1")
+        m.run()
+        lit = R.until(lambda: m.read(g.eat("ffe_lit") + 3, 1)[0] == 1
+                      and g.word(g.eat("ffe_pose") + 2 * sling) == 1, "the lamp lit and the sling struck", 3)
         with M.bp_trace(m, *R.calls, regs=True) as tr:
             m.key("KeyR")
             tr.until(lambda: R.w("ffs_ball") == 1 and R.w("ffs_state") != A["FFST_OVER"], "a new game", 10,
@@ -392,6 +472,325 @@ def music(card):
             and u["play"] == MAIN and not u["sting"] and not u["cutin"]
             and any(R.calls[h["addr"]] == "song" for h in tr.hits), u)
         m.run()
+        m.advance(frames=12); m.run()
+        R.dac("a new game")
+        m.pause()
+        n = A["FFJ_MAXSPR"]
+        rest = (m.read(g.eat("ffe_flon"), A["FFJ_NLAMP"]), m.read(g.eat("ffe_pt"), n),
+                m.read(g.eat("ffe_lit") + 3, 3), g.word(g.eat("ffe_pose") + 2 * sling),
+                R.b("ffe_msg"), R.b("ffe_clipwant"))
+        # (a new game's ball is served: `launch` is the one clip that may show)
+        say("a new game with a bumper's lamp flashing and a slingshot struck: every flash off, "
+            "every struck prop home, no clip waiting",
+            lit and not any(rest[0]) and not any(rest[1]) and not any(rest[2]) and rest[3] == 0
+            and rest[5] == 0xFF
+            and R.b("ffe_clip") in (0xFF, T.CLIPS.index("launch")),
+            (lit, [i for i, v in enumerate(rest[0]) if v], [i for i, v in enumerate(rest[1]) if v],
+             rest[2:], R.b("ffe_clip")))
+        m.run()
+        m.key("Escape")
+        m.advance(frames=30)
+    bad = [w for w, v in R.ok if not v]
+    print("     %d checks, %d failed" % (len(R.ok), len(bad)))
+    return not bad
+
+
+def whole(R, cam=None):
+    """Is a display whole in the view at this line (the engine's now)?"""
+    d = T.card_desc(R.card)
+    cam = R.w("ffe_cam") if cam is None else cam
+    n = 72 if R.card == "herc" else 48
+    return any(cam <= y - d["art"] and cam + d["view"] >= y + n + d["art"] for _, y in d["disp"])
+
+
+def clips(card):
+    """FLIPPER-SPEC 43: a clip plays to its end inside its hold, and the camera
+    follows the owner's rule. The table's own holds; the model's own capture."""
+    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "flipper360.img"),
+                     machine=MACHINE[card], quick=True) as ui:
+        g = ffe1.Game(ui, CARD.get(card, card))
+        g.start()
+        R = Run(g, CARD.get(card, card), long_hold=False)
+        m, say, card = R.m, R.say, R.card
+        d = T.card_desc(card)
+        view, show, keep = d["view"], d["show"], d["keep"]
+        sim, tab = T.simmods()
+        K = sim.build_constants(R.rate)
+        yk = d["yk"]
+        line = lambda y: ((y >> 8) * yk) >> 16                    # noqa: E731 (ffe_yline)
+        worms = [struct.pack("<ii", w["x"], w["y"]) for w in tab["worms"]]
+        wline = [line(w["y"]) for w in tab["worms"]]
+        hline = line(struct.unpack("<ii", R.hole)[1])
+        pline = line(struct.unpack("<ii", R.lane)[1] + 512)
+        fps = T.FPS[card]
+        print("==== %s: clips and the camera (FLIPPER-SPEC 43): view %d, displays at %s, the hole at line %d, "
+              "wormholes %s, the plunger %d" % (card, view, [y for _, y in d["disp"]], hline, wline, pline))
+        m.advance(frames=20); m.run()
+        m.pause(); ffe6_tap(m, "Space", 0.7, 0.2); m.run()
+        R.until(lambda: R.w("ffs_gate") == 0 and R.w("ffs_state") == A["FFST_PLAY"], "the ball to leave the lane", 20)
+        end = g.eat("..@ffe_t_end")
+
+        def stage(to):
+            """The camera brought to rest by its own rules on the framing that
+            shows a place: the ball `held` with no event (so no clip), to come
+            out of wormhole `to` (0, 1) or thrown back by the hole (None)."""
+            R.frame()
+            m.write(g.eat("ffs_timer"), struct.pack("<H", 30000))
+            if to is None:
+                m.write(g.eat("ffs_x"), R.hole + struct.pack("<hhHH", 0, 0, 0, A["FFST_HOLE"]))
+                R.poke(hole_serve=0)
+            else:
+                R.poke(state=A["FFST_WORM"], worm_to=to)
+            m.run()
+            R.until(lambda: R.w("ffe_cam") == R.w("ffe_goal") and R.b("ffe_clip") == 0xFF, "the camera to rest", 12)
+            m.advance(frames=14); m.run()
+
+        def watch(what, clip, place, stop, limit=260):
+            """An image at a time from the capture until `stop`: -> the rows
+            (cam, the clip, frames decoded, the clip's frames, rows waiting,
+            a display in the view, state, timer)."""
+            rows = []
+            m.bp_exec(end)
+            for _ in range(limit):
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+                cn, left = g.word(g.vat("fd_cn")), g.word(g.vat("fd_left"))
+                rows.append(dict(cam=R.w("ffe_cam"), clip=R.b("ffe_clip"), k=cn - left, n=cn,
+                                 nd=m.read(g.vat("fd_nd"), 1)[0], none=m.read(g.vat("ffv_dnone"), 1)[0],
+                                 state=R.w("ffs_state"), timer=R.w("ffs_timer"), t=R.w("ffs_t"),
+                                 mode_t=R.w("ffs_mode_t"), bar=R.w("ffe_dbar"), secs=R.w("ffe_dsecs"),
+                                 play=m.read(g.vat("fd_play"), 1)[0]))
+                if stop(rows):
+                    break
+            m.bp_exec()
+            m.run()
+            return rows
+
+        def judge(what, rows, clip, frames, place, held):
+            """The owner's rule and the clip's end, off the rows of one hold."""
+            hold = [r for r in rows if r["state"] in held]
+            shown = [r for r in hold if r["clip"] == clip]
+            last = [r for r in shown if r["k"] == frames and r["n"] == frames and r["nd"] == 0 and not r["none"]]
+            out = [r for r in rows if r["state"] not in held]
+            say("%s: the clip starts in the image of the capture" % what,
+                bool(hold) and hold[0]["clip"] == clip and hold[0]["k"] >= 1, hold[:1])
+            say("...and its last frame (%d) is on the glass before the ball is let go, %d images of it"
+                % (frames, len(last)), len(last) >= 1, (len(hold), [r["k"] for r in hold[-4:]]))
+            # the camera standing: the same line as the image before, the first TURN images apart
+            still = [r for i, r in enumerate(shown) if i >= d["turn"] and i and shown[i - 1]["cam"] == r["cam"]]
+            say("...a display is whole in view on every image the camera stands (%d of them)" % len(still),
+                bool(still) and all(whole(R, r["cam"]) for r in still),
+                [r["cam"] for r in still if not whole(R, r["cam"])][:6])
+            dark = [r for r in shown if not whole(R, r["cam"])]
+            if out:
+                c = out[0]["cam"]
+                say("...the place the ball comes out (line %d) is in view when it does (the view at %d)"
+                    % (place, c), c + show <= place < c + view - show, (c, place))
+            print("       %s: %d images of the clip, %d with NO display whole in view; the view %d -> %d"
+                  % (what, len(shown), len(dark), rows[0]["cam"], hold[-1]["cam"] if hold else -1))
+            return len(dark)
+
+        HELD = (A["FFST_HOLE"], A["FFST_WORM"])
+        released = lambda rows: len(rows) > 3 and rows[-1]["state"] == A["FFST_PLAY"] and rows[-2]["state"] == A["FFST_PLAY"]  # noqa: E731
+        worst = {}
+        # --- the hole, from the framing the camera has it in: nothing moves ------
+        stage(None)
+        cam0 = R.w("ffe_cam")
+        R.frame(); R.poke(lock_lit=0, hole_lit=0, mode=0, mode_t=0, timer=1, state=A["FFST_PLAY"])
+        R.ball_to(R.hole)
+        rows = watch("the hole", T.CLIPS.index("blackhol"), hline, released)
+        worst["the hole"] = judge("the hole (blackhol), the view at %d" % cam0, rows, T.CLIPS.index("blackhol"),
+                                  36, hline, HELD)
+        say("...and the view did not move: a display was whole in view (the owner's rule)",
+            all(r["cam"] == cam0 for r in rows if r["state"] in HELD), sorted(set(r["cam"] for r in rows)))
+        # --- the Gravity Shift jackpot in the hole, from the framing below: the
+        # view comes up only as far as shows the upper display whole; the clip
+        # (2.5 s) stays on its last frame; the mode's clock stands ---------------
+        stage(1)
+        cam0 = R.w("ffe_cam")
+        R.frame(); R.poke(lock_lit=0, hole_lit=0, mode=2, mode_t=10 * R.rate, timer=1, state=A["FFST_PLAY"])
+        m.write(g.eat("ffp_tleft"), struct.pack("<H", 10 * R.rate))
+        m.write(g.eat("ffp_tdue0"), struct.pack("<H", 10 * R.rate))
+        R.ball_to(R.hole)
+        rows = watch("the jackpot", T.CLIPS.index("jackpot"), hline, released)
+        n = judge("the hole's jackpot (jackpot), the view from %d" % cam0, rows, T.CLIPS.index("jackpot"),
+                  30, hline, HELD)
+        worst["the hole"] = max(worst["the hole"], n)
+        hold = [r for r in rows if r["state"] in HELD]
+        tail = [r for r in hold if r["k"] == 30]
+        say("...the clip stays on its last frame until the ball is let go (%d images)" % len(tail),
+            len(tail) > fps // 3 and hold[-1]["clip"] == T.CLIPS.index("jackpot") and hold[-1]["play"] == 1,
+            (len(tail), hold[-1]))
+        y0 = d["disp"][0][1]
+        y0 -= d["art"]
+        say("...the view went no further than shows the display and its frame (to line %d: the display's "
+            "first less ART is %d)" % (hold[-1]["cam"], y0), y0 - d["rowl"] < hold[-1]["cam"] <= y0, hold[-1]["cam"])
+        say("...the mode's clock, its seconds and its bar stand through the hold",
+            len(set((r["mode_t"], r["bar"], r["secs"]) for r in hold[2:])) == 1 and hold[-1]["mode_t"] > 0,
+            sorted(set((r["mode_t"], r["bar"], r["secs"]) for r in hold)))
+        R.frame(); R.poke(mode=0, mode_t=0); m.run()
+        # --- each wormhole: the view leaves at once for the display by the EXIT --
+        for a, name in ((0, "A"), (1, "B")):
+            stage(a)                                         # (at rest where mouth `a` shows)
+            cam0 = R.w("ffe_cam")
+            R.frame(); R.poke(timer=1, state=A["FFST_PLAY"])
+            R.ball_to(worms[a])
+            rows = watch("wormhole " + name, T.CLIPS.index("wormhole"), wline[1 - a], released)
+            n = judge("wormhole %s (wormhole), the view from %d" % (name, cam0), rows,
+                      T.CLIPS.index("wormhole"), 30, wline[1 - a], HELD)
+            worst["a wormhole"] = max(worst.get("a wormhole", 0), n)
+            hold = [r for r in rows if r["state"] in HELD]
+            dn = 1 if wline[1 - a] > d["disp"][0][1] + 40 else 0
+            yd = d["disp"][dn][1]
+            n_ = 72 if card == "herc" else 48
+            say("...it rests with the display by the exit whole in view (the view at %d)" % hold[-1]["cam"],
+                hold[-1]["cam"] <= yd - d["art"] and hold[-1]["cam"] + view >= yd + n_ + d["art"],
+                (hold[-1]["cam"], yd))
+        # --- a lock: the clip by the hole with no scroll; the ordinary camera
+        # leaves for the plunger with a second of the hold left; `launch` there --
+        stage(None)
+        cam0 = R.w("ffe_cam")
+        R.frame(); R.poke(lock_lit=1, locks=0, hole_lit=0, mode=0, mode_t=0, timer=1, state=A["FFST_PLAY"])
+        R.ball_to(R.hole)
+        served = lambda rows: len(rows) > 3 and rows[-1]["state"] == A["FFST_PLAY"] and rows[-1]["clip"] == 0xFF  # noqa: E731
+        rows = watch("a lock", T.CLIPS.index("lock"), pline, served, limit=400)
+        worst["a lock"] = judge("a lock (lock), the view at %d" % cam0, rows, T.CLIPS.index("lock"), 26,
+                                pline, (A["FFST_HOLE"],))
+        hold = [r for r in rows if r["state"] == A["FFST_HOLE"]]
+        early = [r for r in hold if r["timer"] > R.rate + 8]
+        say("...the view stands by the hole until a second of the hold is left",
+            bool(early) and all(r["cam"] == cam0 for r in early), sorted(set(r["cam"] for r in early)))
+        after = [r for r in rows if r["state"] == A["FFST_PLAY"]]
+        launch = [r for r in after if r["clip"] == T.CLIPS.index("launch")]
+        say("...the ball served, `launch` plays to its last frame (%d images) and the words come back"
+            % len(launch), bool(launch) and max(r["k"] for r in launch) == 24 and after[-1]["clip"] == 0xFF
+            and after[-1]["play"] == 0, (len(launch), after[-1] if after else None))
+        say("...on the lower display, whole in view, from the first image the camera stands",
+            all(whole(R, r["cam"]) for i, r in enumerate(launch) if i and launch[i - 1]["cam"] == r["cam"]),
+            [r["cam"] for r in launch][:8])
+        print("     clip images shown with NO display whole in view, worst: %s   (the page, at 35 a second: "
+              "the hole 6, a lock 10, a wormhole 7)" % ", ".join("%s %d" % kv for kv in worst.items()))
+        m.key("Escape")
+        m.advance(frames=30)
+    bad = [w for w, v in R.ok if not v]
+    print("     %d checks, %d failed" % (len(R.ok), len(bad)))
+    return not bad
+
+
+GROUPS = ((0, 7), (10, 15), (16, 21), (22, 24))     # ffvdisp.inc ffv_dgs / ffv_dge
+
+
+def words(card):
+    """FLIPPER-SPEC 48: a line of the display is written whole or not at all,
+    and what stands when the display has caught up is the words."""
+    import ffdmd
+    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "flipper360.img"),
+                     machine=MACHINE[card], quick=True) as ui:
+        g = ffe1.Game(ui, CARD.get(card, card))
+        g.start()
+        R = Run(g, CARD.get(card, card))
+        m, say, card = R.m, R.say, R.card
+        pic = ffe1.Picture(card)
+        bss = g.vat("ffv_dbss")
+        end = g.eat("..@ffe_t_end")
+        print("==== %s: the display's words (FLIPPER-SPEC 48)" % card)
+        # (the ball stays where it was served, at rest in the plunger's lane:
+        # the frames `launch` plays in and HOLD SPACE is read in)
+        m.advance(frames=20); m.run()
+        R.until(lambda: R.b("ffe_clip") == 0xFF, "`launch` to end", 6)
+
+        def idle(what, secs=6):
+            return R.until(lambda: m.read(g.vat("fd_nd"), 1)[0] == 0 and R.b("ffe_dpend") == 0
+                           and not m.read(g.vat("ffv_dnone"), 1)[0], what, secs)
+
+        def judged(what):
+            """The display a second idle: the canvas against the words, the
+            glass against the canvas."""
+            ok = idle("the display to catch up (%s)" % what)
+            m.advance(frames=T.FPS[card]); m.run()
+            g.stop(end); m.bp_exec()
+            st = g.state()
+            dcur = m.read(g.vat("ffv_dcur"), 1)[0]
+            nd, pend = m.read(g.vat("fd_nd"), 1)[0], R.b("ffe_dpend")
+            canvas = m.read(bss, 384)
+            shad = m.read(g.vat("ffv_dshad"), 12 + 2 * A["FFW_COLS"])
+            dots = [[0] * 64 for _ in range(24)]
+            ffdmd.text_onto(dots, shad[:10].decode("ascii", "replace"), 0, 0, 3)
+            ffdmd.small_onto(dots, shad[12:28].decode("ascii", "replace"), 10, 3)
+            ffdmd.small_onto(dots, shad[28:44].decode("ascii", "replace"), 16, 2)
+            want = ffdmd.pack([v for row in dots for v in row])
+            rows = [r for a, b in GROUPS[:3] for r in range(a, b)]
+            badc = [r for r in rows if canvas[16 * r:16 * r + 16] != want[16 * r:16 * r + 16]]
+            say("%s: nothing waits, and every dot of the three lines is the words' (%r / %r)"
+                % (what, shad[12:28].decode("ascii", "replace").strip(), shad[28:44].decode("ascii", "replace").strip()),
+                ok and nd == 0 and pend == 0 and not badc, (nd, pend, badc))
+            obs = pic.observed(m)
+            st.update(canvas=canvas, craw=canvas, dcur=dcur, dmode=m.read(g.vat("ffv_dmode"), 1)[0])
+            exp = pic.expect(st)
+            if card == "herc" and pic.yoff is None:
+                pic.wrong(obs, exp, False)
+            y0, x0 = pic.yoff if card == "herc" and pic.yoff is not None else (0, 0)
+            n, px = (72, 8) if card == "herc" else (48, 4)
+            bx, by = pic.d["disp"][dcur]
+            a, b = max(by - pic.top(st), 0), min(by + n - pic.top(st), pic.d["view"])
+            e = exp[a:b, bx * px:bx * px + 32 * px]
+            o = obs[y0 + a:y0 + b, x0 + bx * px:x0 + bx * px + 32 * px]
+            if card == "vga":                    # (an index is one colour, and two are two)
+                cols = {int(i): set(int(v) for v in o[e == i].ravel()) for i in set(int(v) for v in e.ravel())}
+                bad = sum(len(v) != 1 for v in cols.values()) + (len(set(map(frozenset, cols.values()))) != len(cols))
+            else:
+                bad = int((o != e).sum())
+            say("...and the glass is the canvas (%d lines of the display in the view)" % (b - a),
+                b - a == n and bad == 0, (a, b, bad))
+            m.run()
+
+        judged("at rest")
+        # THE WORDS CHANGE WHILE THE BUDGET IS STARVED: the reserve raised until
+        # a frame has room for a line's words and a row or two, as a frame of
+        # play has - then for a unit or none, as a ball rolling on a wall has.
+        # (The words: the tilt's objective and the plunge's, turn about)
+        dres, shift = R.w("ffe_dres"), R.b("ffe_dshift")
+        g.stop(end); m.bp_exec()
+        left0 = R.w("ffe_dleft")
+        m.run()
+        split, waited, frames, lefts = [], 0, 0, []
+        for k, room in enumerate((7000, 5200, 3600, 7000, 4400)):
+            tight = struct.pack("<H", max(0, min(65000, dres + 4 * (left0 - room * (2 if card == "herc" else 1)))))
+            R.frame()
+            m.write(g.eat("ffe_dres"), tight)
+            R.poke(tilted=k & 1 ^ 1)
+            m.write(g.eat("ffe_rot"), struct.pack("<H", 0))
+            m.bp_exec(end)
+            for f in range(70):
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+                if f == 12:                       # ...and then a unit a frame, for a second
+                    m.write(g.eat("ffe_dshift"), bytes([15]))
+                if f == 12 + T.FPS[card]:
+                    m.write(g.eat("ffe_dshift"), bytes([shift]))
+                sp = m.read(bss + 768, 48)
+                lefts.append(R.w("ffe_dbud"))
+                if k == 0 and f < 30:
+                    print("        dbg f%d bud %d dleft %d pend %d sig %04x nd %d starve %d tilted %d" % (
+                        f, R.w("ffe_dbud"), R.w("ffe_dleft"), R.b("ffe_dpend"), R.w("ffe_dsig"),
+                        m.read(g.vat("fd_nd"), 1)[0], m.read(g.vat("fd_starve"), 1)[0], R.w("ffs_tilted")))
+                dirty = [sp[2 * r + 1] != 0xFF for r in range(24)]
+                frames += 1
+                waited += any(dirty)
+                for a, b in GROUPS:
+                    if len(set(dirty[a:b])) > 1:
+                        split.append((k, f, a, [int(v) for v in dirty[a:b]]))
+            m.bp_exec()
+            m.run()
+        lefts.sort()
+        say("the words changed five times with the budget starved (the budget's median %d units, a line is "
+            "120; %d of %d images had rows waiting): no line was ever part written"
+            % (lefts[len(lefts) // 2], waited, frames), not split, (split[:4], left0, lefts[::40]))
+        if waited < 20:
+            print("       (ONLY %d images had rows waiting: the starving did not hold rows back for long on this "
+                  "card, so this run says little about a line's rows going together)" % waited)
+        R.frame(); m.write(g.eat("ffe_dres"), struct.pack("<H", dres)); R.poke(tilted=0); m.run()
+        judged("after the starved changes")
         m.key("Escape")
         m.advance(frames=30)
     bad = [w for w, v in R.ok if not v]
@@ -510,7 +909,7 @@ def refuse(machine="os8088_5150_cga_gla_256k", card="cga"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*", default=["cga"])
-    ap.add_argument("--only", choices=("music", "pause", "refuse"))
+    ap.add_argument("--only", choices=("music", "pause", "refuse", "clips", "words"))
     a = ap.parse_args()
     ffe2.build()
     ffe1.OUT.mkdir(parents=True, exist_ok=True)
@@ -520,6 +919,10 @@ def main():
     for card in a.cards:
         if a.only in (None, "music"):
             ok &= music(card)
+        if a.only in (None, "clips") and card != "fm":
+            ok &= clips(card)
+        if a.only in (None, "words") and card != "fm":
+            ok &= words(card)
         if a.only in (None, "pause"):
             ok &= pause(card)
     return 0 if ok else 1

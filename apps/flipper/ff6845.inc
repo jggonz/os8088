@@ -1231,7 +1231,8 @@ ffv_v_dshow:
     jne .out
     call fd_write
 .out:
-    mov al, [fd_play]           ; (the clip's state, for the engine's director)
+    mov al, [fd_play]           ; (the clip's state, and the rows still
+    mov ah, [fd_nd]             ; waiting: the engine's director's)
 ..@ffv_t_disp1:
     FF_VERB_OUT
 

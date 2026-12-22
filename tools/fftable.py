@@ -270,7 +270,10 @@ def prop_list(card, recs):
             + [["flash", None, "EV_INLANE", i] for i in range(2)]
             + [["flash", None, "EV_OUTLANE", i] for i in range(2)]
             + [["steady", ["kickback", "nz", 0]], ["steady", ["save_t", "nz", 0]],
-               B(["want_jackpot", "nz", 0], None)])
+               # (the jackpot's: lit for the record's frames after EITHER
+               # jackpot - ARG "any" - and the wanted shot's blink under it:
+               # a flash's fifth element is the rule while it is not flashing)
+               ["flash", None, "EV_JACKPOT", "any", B(["want_jackpot", "nz", 0], None)]])
     for n, rid in enumerate(lamps):
         got = list(recs[rid]["light"])
         if got[0] == "flash":
@@ -281,7 +284,8 @@ def prop_list(card, recs):
     if recs["hole"]["light"] != ["blink", "slow", ["lock_lit", "nz", 0], ["hole_lit", "nz", 0]]:
         raise SystemExit("fftable: the hole's rule is not the one ffe_props carries")
     global FLASH
-    FLASH = {"INLANE": recs[lamps[37]]["light"][1], "OUTLANE": recs[lamps[39]]["light"][1]}
+    FLASH = {"INLANE": recs[lamps[37]]["light"][1], "OUTLANE": recs[lamps[39]]["light"][1],
+             "JACKPOT": recs[lamps[43]]["light"][1]}
     out = [("sling%d" % i, ("EVENT", "SLING", i)) for i in range(2)]
     out += [("spinner%d" % i, ("SPIN", i)) for i in range(2)]
     out += [("plunger", ("PLUNGE",)), ("kick", ("EVENT", "KICKBACK", 255)), ("hole", ("HOLE",))]
@@ -544,13 +548,14 @@ def flip_chunk(card, store):
                      -(-(K["PL_MAX"] + 1) // 3), -(-2 * (K["PL_MAX"] + 1) // 3))
     # (a bumper's and a stand-up's are the page's steps - props.json's
     # hit_bumper_N, hit_standup_N; the lanes' are the records' frames at 35)
-    # (...and THE JACKPOT'S LAMP, lit for a second and a half after either
-    # jackpot - bit 7: that lamp whatever the event's argument. The engine's
-    # own: the record's rule is the wanted shot's blink alone, FLIPPER-SPEC 28)
+    # (...and THE JACKPOT'S LAMP, lit for its record's frames - 52 at 35, a
+    # second and a half - after either jackpot: bit 7 is the record's ARG
+    # "any", that lamp whatever the event's argument. The record's since the
+    # table's ninth pass; it was the engine's own, FLIPPER-SPEC 28)
     fl_rows = (("BUMPER", 3, secs(20)), ("STANDUP", 13, secs(32)),
                ("INLANE", 37, max(1, round(FLASH["INLANE"] * rate / 35))),
                ("OUTLANE", 39, max(1, round(FLASH["OUTLANE"] * rate / 35))),
-               ("JACKPOT", 0x80 | 43, rate * 3 // 2))
+               ("JACKPOT", 0x80 | 43, max(1, round(FLASH["JACKPOT"] * rate / 35))))
     assert A["FFJ_FLIP"] - A["FFJ_FL"] == 4 * len(fl_rows)
     for i, (ev, base, steps) in enumerate(fl_rows):
         struct.pack_into("<BBH", b, A["FFJ_FL"] + 4 * i, A["FFEV_" + ev], base, steps)
@@ -864,12 +869,13 @@ def card_desc(card):
                     # FLIPPER-SPEC 24. The hardest flip climbs 30 lines an image)
                     far=[0, 32, 88, 172], speed1=[4, 8, 12, 20, 32], speed2=[4, 4, 8, 12, 20],
                     slack=0, topg=0, yk=int(round(936 / 720 * 65536)),
-                    dres=DRES[card], dmode=1, disp=[(x // 4, herc_line(y)) for x, y in DISPLAYS])
+                    # (ART: CLIPS-RULE's 6 lines are 9.4 here - three whole rows)
+                    art=12, dres=DRES[card], dmode=1, disp=[(x // 4, herc_line(y)) for x, y in DISPLAYS])
     d = dict(tlines=600, view=200, rowl=1, maxline=400, fr=fr,
              keep=28, show=8, edge=24, edge2=48, turn=12, against=1,
              far=[0, 20, 56, 110], speed1=[2, 4, 8, 12, 24], speed2=[1, 2, 4, 6, 12],
              slack=0, topg=0, yk=int(round(600 / 720 * 65536)),
-             dres=DRES[card], dmode=0 if card == "vga" else 1, disp=[(x // 4, y) for x, y in DISPLAYS])
+             art=6, dres=DRES[card], dmode=0 if card == "vga" else 1, disp=[(x // 4, y) for x, y in DISPLAYS])
     if card == "cga":
         # a row is 2 lines; the slack holds 2 rows and 2 more go in after the
         # sync (docs/reports/FLIPPER-PROBE-CGA-SLACK-2026-12-22.md)
@@ -898,6 +904,9 @@ def desc_chunk(card):
     w(A["FFP_RATE"], RATES[card]); w(A["FFP_FPS"], FPS[card])
     w(A["FFP_DRES"], d["dres"]); w(A["FFP_DMODE"], d["dmode"]); w(A["FFP_DPOSE"], DPOSE[card])
     w(A["FFP_DSHIFT"], DSHIFT[card])
+    w(A["FFP_DLINES"], 72 if card == "herc" else 48)  # (the modules' FV_DLINES)
+    assert d["art"] % d["rowl"] == 0
+    w(A["FFP_ART"], d["art"])
     for i, (x, y) in enumerate(d["disp"]):
         assert y % d["rowl"] in (0, 2) or card == "herc"
         w(A["FFP_DISP"] + 4 * i, x); w(A["FFP_DISP"] + 4 * i + 2, y)
@@ -1139,6 +1148,8 @@ DPOSE = {"vga": 6000, "cga": 13000, "herc": 19500}
 # row's three lines to the ring as whole 4-line rows, about as much again
 DSHIFT = {"vga": 6, "cga": 6, "herc": 7}
 CLIPS = ["blackhol", "jackpot", "launch", "lock", "singular", "tilt", "wormhole"]
+assert CLIPS == sorted(CLIPS, key=lambda n: A["FFCL_" + n.upper()]) and len(CLIPS) == A["FFCL_N"], \
+    "ffabi.inc's FFCL_* are not the blob's order"
 HERC_DROPS = ["tilt"]                            # no room on the Hercules (the owner's choice)
 
 
@@ -1152,6 +1163,9 @@ def clip_blob(card):
     room for stays in the directory, empty (fd_start refuses it)."""
     import ffdmd
     blob, clips = ffdmd.build([PLAN / "clips" / (n + ".json") for n in CLIPS], quiet=True)
+    # (the engine reckons a clip's frame off the model's steps at ONE rate,
+    # ffeng.asm FFE_CLIPFPS: sim/CLIPS-RULE.md's twelve a second)
+    assert all(m["fps"] == 12 for m, _, _ in clips), "a clip is not 12 frames a second"
     if card != "herc":
         return blob
     return ffdmd.blob([(dict(m, frames=0), b"") if n in HERC_DROPS else (m, s)

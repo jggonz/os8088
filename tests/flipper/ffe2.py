@@ -305,7 +305,7 @@ def played(card, images=360):
             m.bp_exec(g.eat("..@ffe_t_end"))
             miss0 = None
             prev, older, bad, worst, seen, poses, moved, shown = None, None, 0, 0, 0, set(), 0, 0
-            hist, paired = [], 0
+            hist, paired, split = [], 0, 0
             props = set()
             for i in range(images):
                 if i % 20 == 0:
@@ -351,14 +351,34 @@ def played(card, images=360):
                         # show a prop as the next image has it, a refresh early
                         # (where the next image's view has it: a row that is
                         # leaving keeps the pose it had)
-                        ea, eb = pic.expect(prev), pic.expect(dict(prev, pose=prev["pose"][:3] + now["pose"][3:]))
-                        cut = max(0, min(ea.shape[0], top_of(now) + ea.shape[0] - top_of(prev)))
-                        lo = max(0, min(ea.shape[0], top_of(now) - top_of(prev)))
-                        ea[lo:cut] = eb[lo:cut]
-                        o = obs
-                        if prev.get("canvas") is None:
-                            o, ea = pic.undisplay(obs.copy(), ea, top_of(prev))
-                        w = min(w, pic.wrong(o, ea, False))
+                        def early(pose):
+                            ea, eb = pic.expect(prev), pic.expect(dict(prev, pose=pose))
+                            cut = max(0, min(ea.shape[0], top_of(now) + ea.shape[0] - top_of(prev)))
+                            lo = max(0, min(ea.shape[0], top_of(now) - top_of(prev)))
+                            ea[lo:cut] = eb[lo:cut]
+                            o = obs
+                            if prev.get("canvas") is None:
+                                o, ea = pic.undisplay(obs.copy(), ea, top_of(prev))
+                            return pic.wrong(o, ea, False)
+                        w = min(w, early(prev["pose"][:3] + now["pose"][3:]))
+                        if w:
+                            # ...AND EACH PROP ON ITS OWN. The wheel takes its
+                            # candidates one at a time and a class at a time: a
+                            # FAST prop (a spinner) is committed in the image
+                            # its change is due and a SLOW one due in the same
+                            # image (the spinner's lamp) may wait two more. So
+                            # the glass may hold SOME of the props as the next
+                            # image has them. Each changed prop is tried alone
+                            # and kept where it makes the capture righter; what
+                            # is left wrong after that is wrong
+                            pose = list(prev["pose"])
+                            for k in range(3, len(pose)):
+                                if pose[k] != now["pose"][k]:
+                                    trial = pose[:k] + [now["pose"][k]] + pose[k + 1:]
+                                    wt = early(trial)
+                                    if wt < w:
+                                        w, pose = wt, trial
+                            split += w == 0
                     if w:
                         # WHICH IMAGE IS ON THE GLASS? The capture against every
                         # state lately held, and the one just read: an exact
@@ -430,6 +450,8 @@ def played(card, images=360):
                   "pixels); %d retraces missed"
                   % (rate, seen, moved, len(poses), 3 * ffe1.T.NPOSE, len(props), shown, bad, worst,
                      g.state()["miss"] - miss0))
+            print("     %-22s %d images showed SOME props as the next image has them and others not "
+                  "(the wheel's classes: FLIPPER-SPEC 44)" % ("", split))
         m.run(); m.key("Escape"); m.advance(frames=30)
 
 

@@ -45,6 +45,7 @@ ffp_rules:
     ; here (or 65535 steps when it is not running, which the others are held
     ; at 0 through). ANYTHING ELSE THAT READS ONE OF THE FOUR MUST COME
     ; THROUGH HERE FIRST
+.arm0:
     mov ax, [ffs_mode_t]
     or ax, ax
     jnz .arm
@@ -54,14 +55,60 @@ ffp_rules:
     mov [ffp_tdue0], ax
     ret
 
+; ffp_rules_hold - the rules on a step that ENDS with the ball still held in
+; the hole or a wormhole (ffp_step; the state as the model's rules find it).
+; THE PLAY CLOCKS STAND IN A HOLD: mode_t, save_t and skill_t lose nothing,
+; tilt_m still counts. Owed clocks make that three facts and no test in the
+; usual step:
+;   - the CAPTURE's step is an event's (EV_HOLE, EV_WORM), so it runs the
+;     rules in full: every step owed before it is paid, and its own is paid
+;     to tilt_m alone (ffp_rules_all's first lines);
+;   - a hold's step comes HERE, not through ffp_rules: [ffp_tleft] does not
+;     move, so nothing is owed to anybody and whoever reads a clock as "what
+;     is stored less what is owed" (the display's seconds, the lamps) reads
+;     one that stands still. tilt_m is counted as it goes;
+;   - the RELEASE's step is an event's too (EV_EJECT, EV_SERVE) and by then
+;     the state is ST_PLAY: it comes through ffp_rules and is the first step
+;     owed.
+; A hold's step with an event (a spinner still turning) or a flipper's press
+; (the lanes' turn) runs the rules with nothing owed
+ffp_rules_hold:
+    cmp word [ffs_tilt_m], 0
+    je .h1
+    dec word [ffs_tilt_m]
+.h1:
+    cmp word [ffs_nev], 0
+    jne .hf
+    test byte [ffs_keys], FFI_LEFT | FFI_RIGHT
+    jz .hr
+    mov al, [ffs_lastkeys]
+    not al
+    and al, [ffs_keys]
+    test al, FFI_LEFT | FFI_RIGHT
+    jz .hr
+.hf:
+    xor cx, cx                  ; (nothing owed: the hold's steps are not)
+    xor dx, dx
+    call ffp_rules_all.m0
+    jmp ffp_rules.arm0
+.hr:
+    ret
+
 ffp_rules_all:
+    mov cx, [ffp_tdue0]         ; CX = the steps owed, this one with them;
+    sub cx, [ffp_tleft]         ; DX = the same, for the tilt's meter
+    mov dx, cx
+    mov ax, [ffs_state]         ; THE CAPTURE'S OWN STEP is not the play
+    dec ax                      ; clocks': the model's rules find the state
+    cmp ax, FFST_WORM - FFST_HOLE ; held and count tilt_m alone (CX is 1 or
+    ja .m0                      ; more here: ffp_rules took this step off)
+    dec cx
+.m0:
     mov word [ffp_mul], 1       ; Time Dilation doubles everything
     cmp word [ffs_mode], 1
     jne .m1
     inc word [ffp_mul]
 .m1:
-    mov cx, [ffp_tdue0]         ; CX = the steps owed, this one with them
-    sub cx, [ffp_tleft]
     mov ax, [ffs_mode_t]
     or ax, ax
     jz .t1
@@ -79,6 +126,7 @@ ffp_rules_all:
     call .owe
     mov bx, ffs_skill_t
     call .owe
+    mov cx, dx
     mov bx, ffs_tilt_m
     call .owe
     jmp short .t4

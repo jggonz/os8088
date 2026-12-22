@@ -194,6 +194,14 @@ ffv_v_show:
     mov byte [ffv_pq + bx], 0
     cmp word [ffv_fj + FFJ_FLIP + di + FFJF_W], 0
     jne .fbox
+    cmp word [ffv_fj + FFJ_FLIP + di + FFJF_H], 0FFFFh
+    je .fn                      ; (THE MOOD is no lamp: its record's X and Y
+                                ; are a first colour and a count, and owed as
+                                ; a lamp's it had DAC entries 0 and 64 written
+                                ; from six bytes of the chunk's head - the
+                                ; hole's centre and the displays' frames went
+                                ; green until the first Lights Out put the
+                                ; table's colours back: FLIPPER-SPEC 45)
     mov byte [ffv_lq + bx], 1
     mov byte [ffv_lany], 1
     jmp short .fn
@@ -583,6 +591,22 @@ ffv_v_ballc:
     mov [ffv_top], ax
     add ax, cx
     mov [ffv_bot], ax
+    ; A UNION OF HALF A BOX MORE THAN THE NEW BOX IS NOT COPIED (FLIPPER-SPEC
+    ; 46): it goes glass to buffer and buffer to glass, and a fast ball's is
+    ; two or three boxes. Under that the union is still the cheaper (a ball
+    ; that crawls: one copy back, no strips)
+    mov al, [ffv_u + B_W]
+    mul byte [ffv_u + B_H]
+    mov bx, ax
+    mov al, [ffv_n + B_W]
+    mul byte [ffv_n + B_H]
+    mov dx, ax
+    shr dx, 1
+    add ax, dx
+    cmp bx, ax
+    jb .un1
+    jmp .split
+.un1:
     mov ax, [ffv_u + B_Y]       ; the glass, into the compose buffer
     call ffv_mul80
     add ax, [ffv_u + B_A]
@@ -626,6 +650,160 @@ ffv_v_ballc:
     mov [ffv_w + 6], ax
     mov byte [ffv_nw], 1
     jmp .done
+.split:
+    ; THE NEW BOX COMPOSED ALONE WHILE THE BOXES MEET: the glass under it,
+    ; with the part the old ball is on taken from the old box's save area;
+    ; and the old box's own strips beside the new one - above, left, right,
+    ; below - put back from that save area. No address is written twice and
+    ; no union is copied: three copies of a box, the meeting and the strips,
+    ; where the union's way is two of the union and two of a box
+    mov ax, [ffv_o + B_A]       ; the MEETING: [ffv_ix0] to [ffv_ix1] by
+    mov bx, [ffv_n + B_A]       ; [ffv_iy0] to [ffv_iy1]
+    mov cx, ax
+    add cx, [ffv_o + B_W]
+    mov dx, bx
+    add dx, [ffv_n + B_W]
+    cmp ax, bx
+    jae .i1
+    mov ax, bx
+.i1:
+    cmp cx, dx
+    jbe .i2
+    mov cx, dx
+.i2:
+    mov [ffv_ix0], ax
+    mov [ffv_ix1], cx
+    mov ax, [ffv_o + B_Y]
+    mov bx, [ffv_n + B_Y]
+    mov cx, ax
+    add cx, [ffv_o + B_H]
+    mov dx, bx
+    add dx, [ffv_n + B_H]
+    cmp ax, bx
+    jae .i3
+    mov ax, bx
+.i3:
+    cmp cx, dx
+    jbe .i4
+    mov cx, dx
+.i4:
+    mov [ffv_iy0], ax
+    mov [ffv_iy1], cx
+    mov bx, ffv_o               ; (a flipper changing pose under the old box:
+    mov di, [ffv_sold]          ; what goes back is the new pose)
+    call ffv_ppatch
+    mov ax, [ffv_n + B_Y]       ; the glass under the new box, to its save area
+    call ffv_mul80
+    add ax, [ffv_n + B_A]
+    mov [ffv_ng], ax
+    mov si, ax
+    mov di, [ffv_snew]
+    mov bx, [ffv_n + B_W]
+    mov bp, [ffv_n + B_H]
+    call ffv_lcopy
+    mov ax, [ffv_iy0]           ; ...and where the old ball is on it, the old
+    sub ax, [ffv_o + B_Y]       ; box's own pixels
+    call ffv_mul80
+    add ax, [ffv_ix0]
+    sub ax, [ffv_o + B_A]
+    add ax, [ffv_sold]
+    mov si, ax
+    mov ax, [ffv_iy0]
+    sub ax, [ffv_n + B_Y]
+    call ffv_mul80
+    add ax, [ffv_ix0]
+    sub ax, [ffv_n + B_A]
+    add ax, [ffv_snew]
+    mov di, ax
+    mov bx, [ffv_ix1]
+    sub bx, [ffv_ix0]
+    mov bp, [ffv_iy1]
+    sub bp, [ffv_iy0]
+    call ffv_lcopy
+    mov bx, ffv_n               ; (a flipper changing pose under the new one)
+    mov di, [ffv_snew]
+    call ffv_ppatch
+    mov si, [ffv_snew]
+    mov di, FFV_C
+    mov bx, [ffv_n + B_W]
+    mov bp, [ffv_n + B_H]
+    call ffv_lcopy
+    mov word [ffv_cpos], FFV_C
+    call ffv_planes             ; ...and the ball
+    ; the copies, top one first: the strip above, the new box, the strips
+    ; beside it, the strip below
+    mov di, ffv_w
+    mov byte [ffv_nw], 0
+    mov ax, [ffv_o + B_Y]
+    mov cx, [ffv_iy0]
+    sub cx, ax
+    jbe .s1
+    mov bx, [ffv_o + B_A]
+    mov dx, [ffv_o + B_W]
+    call .strip
+.s1:
+    mov word [di], FFV_C
+    mov ax, [ffv_ng]
+    mov [di + 2], ax
+    mov ax, [ffv_n + B_W]
+    mov [di + 4], ax
+    mov ax, [ffv_n + B_H]
+    mov [di + 6], ax
+    add di, 8
+    inc byte [ffv_nw]
+    mov bx, [ffv_o + B_A]       ; left of the meeting
+    mov dx, [ffv_ix0]
+    sub dx, bx
+    jbe .s2
+    mov ax, [ffv_iy0]
+    mov cx, [ffv_iy1]
+    sub cx, ax
+    call .strip
+.s2:
+    mov bx, [ffv_ix1]           ; right of it
+    mov dx, [ffv_o + B_A]
+    add dx, [ffv_o + B_W]
+    sub dx, bx
+    jbe .s3
+    mov ax, [ffv_iy0]
+    mov cx, [ffv_iy1]
+    sub cx, ax
+    call .strip
+.s3:
+    mov ax, [ffv_iy1]           ; below
+    mov cx, [ffv_o + B_Y]
+    add cx, [ffv_o + B_H]
+    sub cx, ax
+    jbe .s4
+    mov bx, [ffv_o + B_A]
+    mov dx, [ffv_o + B_W]
+    call .strip
+.s4:
+    jmp .done
+; a strip of the OLD box - AX = its first line, CX = lines, BX = its first
+; address, DX = addresses - from the old box's save area to the glass, listed
+; at DI. -> DI the next entry. Clobbers AX, BX
+.strip:
+    mov [di + 4], dx
+    mov [di + 6], cx
+    push ax
+    push bx
+    call ffv_mul80
+    pop bx
+    add ax, bx
+    mov [di + 2], ax
+    pop ax
+    sub ax, [ffv_o + B_Y]
+    push bx
+    call ffv_mul80
+    pop bx
+    sub bx, [ffv_o + B_A]
+    add ax, bx
+    add ax, [ffv_sold]
+    mov [di], ax
+    add di, 8
+    inc byte [ffv_nw]
+    ret
 .both:                          ; too far apart: restore the old, compose the
     mov ax, [ffv_n + B_Y]       ; new, the upper one first
     cmp ax, [ffv_o + B_Y]
@@ -1040,7 +1218,8 @@ ffv_v_dshow:
 .w:
     call fd_write
 .out:
-    mov al, [fd_play]           ; (the clip's state, for the engine's director)
+    mov al, [fd_play]           ; (the clip's state, and the rows still
+    mov ah, [fd_nd]             ; waiting: the engine's director's)
 ..@ffv_t_disp1:
     FF_VERB_OUT
 
@@ -1887,7 +2066,14 @@ ffv_vseg:   dw 0
 ffv_bseg:   dw 0
 ffv_n:      times B_SIZE db 0
 ffv_u:      times B_SIZE db 0
-ffv_w:      times 16 db 0       ; the copies FFV_BALLW makes: from, to, w, h
+ffv_w:      times 40 db 0       ; the copies FFV_BALLW makes: from, to, w, h
+                                ; (five: the new box and the old one's four
+                                ; strips, FLIPPER-SPEC 46)
+ffv_ix0:    dw 0                ; where two boxes meet (ffv_v_ballc's .split)
+ffv_ix1:    dw 0
+ffv_iy0:    dw 0
+ffv_iy1:    dw 0
+ffv_ng:     dw 0                ; the new box's first address on the glass
     FV_DDATA
 ffv_pb:     dw 0                ; ffv_ppatch: the box, the buffer, ...
 ffv_pd:     dw 0

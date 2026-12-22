@@ -2567,8 +2567,7 @@ ffp_step:
     jne .hold
     jmp .play
 .hold:
-    call ffp_held
-    jmp .rules
+    jmp .held
 .count:
     cmp word [ffs_cool_hole], 0
     je .c1
@@ -2654,8 +2653,14 @@ ffp_step:
     mov [ffp_busy], al
     cmp word [ffs_state], FFST_PLAY
     je .play
+.held:
     call ffp_held
-    jmp .rules
+    mov ax, [ffs_state]         ; the state as the rules find it: still in
+    dec ax                      ; the hole or a wormhole is a HOLD's step,
+    cmp ax, FFST_WORM - FFST_HOLE ; whose play clocks stand (ffrules.inc);
+    ja .rules                   ; served, let out or drained is a step as ever
+    call ffp_rules_hold
+    jmp .last
 .play:
     test byte [ffs_keys], FFI_NL | FFI_NR | FFI_NU
     jz .slow

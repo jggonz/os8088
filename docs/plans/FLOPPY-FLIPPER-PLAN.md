@@ -797,6 +797,49 @@ are the contract and the full tables. MartyPC; the VGA's figures are floors.
   compose the ball's new box alone and restore the old box's strips, an
   estimated 3k to 5k.
 
+### 6.2.10 Measured: holds, clips to their end, and two faults from a screenshot
+
+The tenth engine milestone (2026-12-22). FLIPPER-SPEC sections 42 to 48 are
+the contract. MartyPC; the VGA's figures are floors.
+
+- **The play clocks stop in a hold** in the engine as in the model, without
+  cost to the usual step. The step trace matches over 60,000 steps a card
+  on all three cards.
+- **Clips play to their last frame** in the hole and both wormholes on all
+  three cards, the camera goes to a display with its frame in view, a lock's
+  clip stands by the hole until a second is left, and the mode clock stands
+  still through a hold. 29 checks a card, none failed.
+- **Clip images shown while the camera is still on its way**, worst case:
+  VGA 5 (hole), 6 (wormhole), 6 (lock); Hercules 8, 7, 7. **CGA 17, 21 and
+  18**, of 90, 75 and 90: its view moves 8 lines an image. That is too many
+  and is open.
+- **Green where black belongs** (the owner's 86Box screenshot): the VGA
+  module treated every zero-width sprite record as a palette lamp, and the
+  Lights Out mood record is one, so colour 0 and colour 64 were written
+  from unrelated bytes at the first frame and stayed wrong until the first
+  Lights Out put them back. Fixed. The picture checks never looked at
+  palette values; a check now reads entries 0 to 95 back at ten game states.
+- **The garbled display line** (same screenshot) was two messages' rows in
+  one line: the display was written a row or two a frame, and a ball
+  cradled on a raised flipper starved the rest. A line's rows are now
+  written together or not at all, and a waiting line is forced after half a
+  second. Words can change later in busy play. The test of the starved case
+  is weak (it starved on 0 to 3 images of 350) and says so.
+- **A new game** clears every timer that was counted against the old
+  clock, and a spinner at rest shows its face.
+- **The CGA spinner mismatch was the check's fault**, not the engine's: the
+  wheel commits props by class, so some can be a step ahead of others.
+- **The strike compose is cheaper again on VGA** (mean 12.0k to 14.2k, was
+  15.7k) and the late count still did not move.
+- **Late frames, half refresh, of 768: VGA 9 and 6, CGA 7, Hercules 8.**
+  CGA was 5 and Hercules 7, so this round is over the line it was given.
+  The replayed game is not the same one as before (the holds and clocks
+  changed it), and which change moved CGA was not found.
+- **Not done**: the owner's DEAD ZONE camera (5.2) is not in the engine;
+  it still carries the earlier camera. At every refresh the played check
+  found 1 wrong image on VGA and 3 on Hercules; not investigated.
+- **The table's ABI number is 4.** Engine part 48.5KB of 64KB.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half
