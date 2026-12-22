@@ -15,6 +15,9 @@ It embeds, with no network access and no library:
   the clips           the display's seven clips from ../clips/, two bits a dot
   the engine          ffsim.js, the checked port of ffsim.py
   the page            ffui.js: camera, palette cycling, drawing, keys, HUD
+  attract and help    ffattract.js and ffhelp.js, ahead of ffui.js in its script, with the
+                      table's lamp show (ffattract.py) and help pages (ffhelp.py) as the
+                      same bytes the engine is to get
 
 Blobs are packed with an LZ4-style block coder (pack()/the page's unlz()) and
 base64. Nothing here runs in `make`.
@@ -35,6 +38,8 @@ sys.path.insert(0, PLAN)
 sys.path.insert(0, os.path.join(PLAN, "ball"))
 import ehart  # noqa: E402
 import ehcollide as EC  # noqa: E402
+import ffattract  # noqa: E402
+import ffhelp  # noqa: E402
 import ffsim  # noqa: E402
 import fftable  # noqa: E402
 from ehlayout import ASPECT, H, W  # noqa: E402
@@ -325,6 +330,14 @@ def build():
         flippers=flips, moon=moon, ball=ball_data(),
         font3=ehart.F3, font5=ehart.F5, led0=int(ehart.LED0), clips=page_clips(),
     )
+    # ATTRACT AND HELP (sim/ATTRACT.md, sim/HELP.md): each as the chunk the engine is to get, with the
+    # written-out attract.json and help.json held to what their generators say now
+    for mod, name in ((ffattract, "attract.json"), (ffhelp, "help.json")):
+        with open(os.path.join(HERE, name)) as f:
+            assert f.read() == (mod.text if mod is ffattract else mod.text_out)(mod.make()), "%s is stale: run %s" % (name, mod.__name__ + ".py")
+    data["attract"] = ffattract.page_data()
+    data["help"] = ffhelp.page_data()
+    assert data["attract"]["names"] == [lm["name"] for lm in lamps], "attract.json numbers the lamps another way"
     return data
 
 
@@ -392,7 +405,8 @@ PAGE = r"""<!DOCTYPE html>
       <button data-t="KeyL">free look</button>
       <button data-t="KeyI">debug line</button>
       <button data-t="KeyK">camera: next</button>
-      <button data-t="KeyH">physics 140 / 70 steps a second</button>
+      <button data-t="KeyH">help</button>
+      <button data-t="KeyT">physics 140 / 70 steps a second</button>
     </div>
   </div>
   <div id="side">
@@ -409,10 +423,12 @@ PAGE = r"""<!DOCTYPE html>
       <tr><td><kbd>/</kbd> <kbd>M</kbd> <kbd>Right Shift</kbd></td><td>right flipper and the upper flipper</td></tr>
       <tr><td><kbd>Space</kbd> <kbd>Down</kbd></td><td>plunger: hold and let go. Four notches: the right, the middle and the left top lane, then the left orbit - the display by the flippers shows where a pull is aimed</td></tr>
       <tr><td><kbd>Left</kbd> <kbd>Right</kbd> <kbd>Up</kbd><br><kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd></td><td>nudge left, right, up (too many tilts)</td></tr>
+      <tr><td><kbd>Enter</kbd> <kbd>Space</kbd></td><td>start a game (the page opens in attract mode, and goes back to it)</td></tr>
+      <tr><td><kbd>H</kbd></td><td>help: the table, page by page (<kbd>Left</kbd> <kbd>Right</kbd> or the flipper keys turn it, <kbd>H</kbd> or <kbd>Esc</kbd> shuts it)</td></tr>
       <tr><td><kbd>P</kbd></td><td>pause</td></tr>
       <tr><td><kbd>R</kbd></td><td>restart</td></tr>
       <tr><td><kbd>K</kbd> or <kbd>1</kbd>-<kbd>5</kbd></td><td>the camera: next, or by its number</td></tr>
-      <tr><td><kbd>H</kbd></td><td>physics at 140 or 70 steps a second</td></tr>
+      <tr><td><kbd>T</kbd></td><td>physics at 140 or 70 steps a second (a trial)</td></tr>
       <tr><td><kbd>B</kbd></td><td>draw on every refresh, or every other one</td></tr>
       <tr><td><kbd>C</kbd></td><td>show the collision map</td></tr>
       <tr><td><kbd>L</kbd></td><td>free look (Up / Down move the view)</td></tr>
@@ -449,6 +465,11 @@ def main():
         engine = f.read()
     with open(os.path.join(HERE, "ffui.js")) as f:
         ui = f.read()
+    extra = ""
+    for name in ("ffattract.js", "ffhelp.js"):       # ahead of ffui.js in the one script: it calls them (AT/HP)
+        with open(os.path.join(HERE, name)) as f:
+            extra += f.read() + "\n"
+    ui = extra + ui
     js = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     html = PAGE.replace("__DATA__", js).replace("__ENGINE__", engine).replace("__UI__", ui)
     path = os.path.join(HERE, "flipper.html")
@@ -457,9 +478,11 @@ def main():
     sizes = dict(plate=len(data["plate"]["z"]), maps=sum(len(v["z"]) for v in data["blobs"].values()),
                  ball=len(data["ball"]["frames"]["z"]) + len(data["ball"]["blur"]["z"]),
                  flippers=sum(len(p["px"]["z"]) for fl in data["flippers"] for p in fl),
-                 over=len(data["over"]["z"]), clips=sum(len(c["px"]["z"]) for c in data["clips"]))
-    print("flipper.html %d bytes (data %d: %s; engine %d; page script %d)" % (
-        os.path.getsize(path), len(js), ", ".join("%s %d" % kv for kv in sizes.items()), len(engine), len(ui)))
+                 over=len(data["over"]["z"]), clips=sum(len(c["px"]["z"]) for c in data["clips"]),
+                 attract=len(json.dumps(data["attract"], separators=(",", ":"))),
+                 help=len(json.dumps(data["help"], separators=(",", ":"))))
+    print("flipper.html %d bytes (data %d: %s; engine %d; page script %d, %d of it attract and help)" % (
+        os.path.getsize(path), len(js), ", ".join("%s %d" % kv for kv in sizes.items()), len(engine), len(ui), len(extra)))
 
 
 if __name__ == "__main__":

@@ -203,6 +203,67 @@ mouth, the plunger's nine poses on each card, the page at the display's
 size. Not checked: any of it on the engine or on a real card; the page's
 keys by hand.
 
+## 2026-12-22 - attract mode and the help screens (two things for the engine to build; the model did not change)
+
+The owner's two asks. `ffsim.py`, `ffsim.js`, `ehart.py`, `ehlayout.py`, the
+plates, the strips, `props.json`, `eh.table.json` and `eh.table.bin` are as
+they were; `checks.txt` is unchanged.
+
+**New files.**
+
+- `ATTRACT.md` - the rule, for the engine: when attract runs, each image's
+  order (camera, lamps, display), how a game begins from it, the lamp show's
+  bytes, Event Horizon's eleven groups, what it costs on each card and which
+  groups a short card drops first.
+- `ffattract.py` -> `attract.json` - the table's lamp show and display
+  pages as data, from `props.json`'s lamp ids (a group's sequence is sorted
+  by where its lamps are now). `chunk.b64` is the 237 bytes the engine gets.
+- `HELP.md` - the help format byte for byte, the grid and colours on each
+  card, the keys, what the engine has to add.
+- `ffhelp.py` -> `help.json` - Event Horizon's ten pages, from named
+  features of the layout and the props (no pixel position is typed in).
+  `chunk` is the 4,362 bytes the engine gets (3,173 packed). `--render`
+  writes `../art/help/help-vga.png`, `help-cga.png`, `help-herc.png`: every
+  page on each card, drawn from the decoded bytes.
+- `ffattract.js`, `ffhelp.js` - the page's two halves, each a reader of its
+  chunk; `attract_help_check.js` - their check, called by `web_check.js`.
+
+**The page (`ffui.js`, at the places marked `AT/HP`).**
+
+- It opens in attract and goes back to it five seconds after a game ends.
+  Enter or Space starts a game; the view runs to the plunger first (the
+  camera's own move for no ball in play) and the ball is served there.
+- **H is help** (H was the 70-steps-a-second trial: that is **T** now).
+  Left and right, or the flipper keys, turn the page; H or Esc shuts it.
+- `Game.steps` takes no step in attract or under help; `frameTick` hands
+  the image to attract; `lampStates`, `drawDisplays`, `objective`,
+  `propPose`, `render` and `rollBall` each ask first. The palette's cycles
+  run off the model's steps PLUS the images spent in attract and help
+  (`idle`), so they keep turning. Under help Lights Out's dimming is lifted.
+- A `Game` made without the page (`web_check.js`'s) is never in attract
+  unless asked (`FFAttract.enter`, or `autoAttract`): the standing checks
+  play as they did, and their output is line for line what it was.
+
+**For the engine**, beside the two documents: attract and help both want a
+second source for "what each lamp wants" beside the rules' (the show's
+masks; a help page's fixed list). Help is the pause with another picture.
+VGA has no 200 spare lines of VRAM for a help page today, and what is in
+the lines after the table has to survive one (`HELP.md`, "What the engine
+has to add, and what will be awkward", 1): not settled here.
+
+**Checked.** `web_check.js` no exception, 0 lamp disagreements, 0
+reversals, its first 45 lines identical to the run before; and its new
+lines: attract over 3,370 images (every move 2 lines, every rest 18 images
+at an end, each of 11 groups on its own beat, at most 4 lamps changed an
+image, 15,048 drawn lamps as the show has them, no ball pixel); a game
+begun from mid pan with no cut and attract come back to after it; the help
+chunk's 2,851 letters none on a picture or off the grid; help opened three
+times in a game and the game byte for byte what it was, and the same game
+as a twin's thousands of frames on. `checks.py` ALL HARD CHECKS PASS with
+`checks.txt` unchanged. A Chromium run of the built page: no console
+message. flipper.html is 318,527 bytes, was 288,493. Not checked: anything
+on an 8088; the Hercules and CGA help pages exist only as mock-ups.
+
 ## 2026-12-22 - the camera is DEAD ZONE, and a display is shown with its frame (an engine must port both)
 
 The owner's two decisions after playing the five cameras.

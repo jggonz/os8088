@@ -13,7 +13,8 @@
  * notches to where the ball then goes, and, given an outdir, writes some frames as PPM pictures
  * (320x200; a tube shows them 1.2 times as tall). A second autoplay holds every
  * prop, lamp and clip to the records and the model's state (PROPS, LAMPS AND
- * CLIPS, below), and every clip is staged from every camera line. It does not test the DOM
+ * CLIPS, below), and every clip is staged from every camera line. ATTRACT AND HELP are
+ * attract_help_check.js, called near the end. It does not test the DOM
  * code in attach(): keys, the canvas, the HUD and the timing loop are
  * unverified until a person opens the page.
  */
@@ -636,6 +637,9 @@ var propsFail = 0;
   bad.slice(0, 12).forEach(function (b) { console.log("   " + b); });
   propsFail += bad.length;
 }());
+// ATTRACT AND HELP (sim/ATTRACT.md, sim/HELP.md): attract_help_check.js, on the same built page
+var extraFail = require("./attract_help_check.js")(DATA, sandbox, lineOf);
+if (extraFail) { console.log("FAIL: attract or help (above): " + extraFail + " wrong"); process.exitCode = 1; }
 if (propsFail) { console.log("FAIL: props, lamps or clips (above)"); process.exitCode = 1; }
 console.log("lamps: the records' rules against the page's lamp logic, 44 lamps over " + frames + " frames: " + lampBad +
   " disagreements" + (lampAt.length ? " (" + lampAt.join(", ") + ")" : ""));

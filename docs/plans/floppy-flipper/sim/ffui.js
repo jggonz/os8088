@@ -12,6 +12,11 @@
 (function (root) {
   "use strict";
   var FF = root.FFSim || (typeof require !== "undefined" ? require("./ffsim.js").FFSim : null);
+  /* ATTRACT AND HELP (sim/ATTRACT.md, sim/HELP.md) are ffattract.js and ffhelp.js, which the page loads before this
+   * file in the same script. They take over the lamps, the displays, the camera, the keys and the picture at the
+   * places marked AT/HP below; with neither loaded every one of those places does what it did. */
+  function AT() { return root.FFAttract; }
+  function HP() { return root.FFHelp; }
 
   // ------------------------------------------------------------ tunables --
   var FPS = 35;                // the game's frames a second (half of VGA's 70 Hz)
@@ -181,6 +186,7 @@
     this.queue = [];                             // messages waiting: {hud, a, b}
     this.message = null; this.messageEnd = 0;
     this.log = [];                               // the last few things that scored
+    if (AT()) AT().reset(this);                  // AT/HP: a game begun is not attract
   };
 
   /* A NEW CLOCK: no event of the old one is "just now" on it, and no prop is mid-pose. Everything
@@ -213,6 +219,7 @@
    * the messages and the log */
   G.steps = function (n, keys) {
     var S = this.sim, EV = FF.EV, i, e, code, arg, before, what, K = S.K, t, req, held, pull;
+    if (this.attract || this.help) return;         // AT/HP: no step of the model in attract or under help
     while (n-- > 0) {
       before = S.score;
       if (S.t < this.tSeen) this.forget();         // the model was reset under the page
@@ -410,6 +417,7 @@
   /* one GAME frame's worth of looking: the camera moves (at most once a frame,
    * whatever the draw rate) */
   G.frameTick = function () {
+    if (AT() && AT().frame(this, STEPS)) return;   // AT/HP: attract's image (its camera, its lamps); nothing under help
     if (!this.freeLook) this.moveCamera();
   };
 
@@ -431,6 +439,8 @@
    * blink to point at it. sim/RULES.md is the table this is read from. */
   G.objective = function () {
     var S = this.sim, K = S.K, secs = Math.ceil(S.mode_t / RATE), n;
+    if (this.help) return HP().objective(this);    // AT/HP
+    if (this.attract) return AT().objective(this);
     if (S.state === FF.ST_OVER) {
       return {hud: "GAME OVER - FINAL SCORE " + commas(S.score) + " - PRESS R FOR A NEW GAME",
               big: ["GAME OVER", "PRESS R"], small: ["GAME OVER", "PRESS R"], lamps: []};
@@ -476,6 +486,7 @@
    * d turns it by d / R about the level axis across the travel. */
   G.rollBall = function () {
     var S = this.sim, x = S.x / 256, y = S.y / 256;
+    if (this.help) return;                         // AT/HP: under help the ball has not been "drawn": nothing of the roll moves
     if (this.lastX < 0 || S.state !== FF.ST_PLAY) {
       this.lastX = x; this.lastY = y; this.rollT = S.t; this.speed = 0;
       return;
@@ -689,6 +700,8 @@
   };
   G.lampStates = function () {
     var rules = this.DATA.lampRules, S = this.sim, t = S.t, d, lit = [], i, r, at = this.evAt;
+    if (this.help) return HP().lamps(this);        // AT/HP: a help page's lamps; attract's show
+    if (this.attract) return AT().lamps(this);
     if (!rules) return this.lampStatesPage();
     d = this.lampDerived();
     function test(T) {
@@ -751,7 +764,8 @@
   G.buildPalette = function () {
     var D = this.DATA, pal = this.pal, src = D.pal, i, k, c, lm, n, a, step, turn, to;
     for (i = 0; i < 256; i++) { pal[i * 3] = src[i][0]; pal[i * 3 + 1] = src[i][1]; pal[i * 3 + 2] = src[i][2]; }
-    if (this.sim.mode === 3) {                    // Lights Out is a palette mood: the table's 64 colours go dim
+    if (this.sim.mode === 3 && !this.help) {      // Lights Out is a palette mood: the table's 64 colours go dim
+                                                  // (AT/HP: a help page shows the table at full)
       for (i = 0; i < 64 * 3; i++) pal[i] = (pal[i] * 5) >> 4;
     }
     for (i = 0; i < 16; i++) {
@@ -766,7 +780,7 @@
       c = lit[i] ? lm.halo_on : lm.halo_off;
       pal[lm.halo * 3] = c[0]; pal[lm.halo * 3 + 1] = c[1]; pal[lm.halo * 3 + 2] = c[2];
     }
-    var phase = Math.floor(this.sim.t * CYCLE_HZ / RATE);
+    var phase = Math.floor((this.sim.t + (this.idle || 0)) * CYCLE_HZ / RATE);   // (AT/HP: idle is attract's and help's images, as steps)
     for (i = 0; i < D.cycles.length; i++) {
       c = D.cycles[i]; n = c.len; a = c.start; turn = c.turn;
       step = c.name === "starfield twinkle" ? phase >> 1 : phase;
@@ -823,6 +837,7 @@
     var S = this.sim, F3 = this.DATA.font3, F5 = this.DATA.font5, d, i, x;
     var o = this.objective(), msg = this.message;
     var k = this.clipFrame(), px, d1;
+    if (this.attract) { AT().display(this); return; }     // AT/HP
     if (k >= 0) {                                  // a clip: one picture, on both panels
       px = this.clips[this.clip].px; d = this.dots[0]; d1 = this.dots[1];
       for (i = 0; i < 1536; i++) d[i] = d1[i] = CLIP_SHADE[px[k * 1536 + i]];
@@ -929,6 +944,7 @@
   };
   G.propPose = function (p) {
     var S = this.sim, K = S.K;
+    if (this.attract) return 0;                    // AT/HP: in attract every prop but the lamps rests
     if (p.kind === "sling" || p.kind === "kickback") return S.t - p.at < p.frames * STEPS ? 1 : 0;
     if (p.kind === "spinner") {                    // face, three-quarter, edge, back; the last pose is the blur
       if (S.spin_v[p.n] > (K.SPIN_UNIT >> 3)) return p.poses.length - 1;
@@ -976,6 +992,7 @@
 
   G.render = function () {
     var S = this.sim, T = this.table, f = this.frame, cam = this.cam, i, j, x, y, r, d, v, sy;
+    if (this.help) { HP().render(this); return; }  // AT/HP: a help page is the whole picture
     f.set(this.plate.subarray(cam * VIEW_W, (cam + VIEW_H) * VIEW_W));
     this.drawProps();
     // the displays' dots: 2 pixels by 2 lines each
@@ -997,7 +1014,7 @@
     }
     // locked probes, still, beside the hole
     var H = T.hole, hx = H.x >> 8, hy = lineOf(H.y);
-    for (i = 0; i < S.locks; i++) this.drawBall(hx - 20 + i * 20, hy + 20, 3 + i * 40, false);
+    for (i = 0; !this.attract && i < S.locks; i++) this.drawBall(hx - 20 + i * 20, hy + 20, 3 + i * 40, false);   // (AT/HP: no ball in attract)
     // the moon, the flippers
     var mp = T.moon.pos[S.moon];
     this.sprite(this.moonSprite, (mp[0] >> 8) + this.moonSprite.dx, lineOf(mp[1]) + this.moonSprite.dy);
@@ -1071,6 +1088,7 @@
   function attach(doc, win) {
     var DATA = JSON.parse(doc.getElementById("data").textContent);
     var game = new Game(DATA);
+    if (AT() && DATA.attract) { game.autoAttract = true; AT().enter(game); }   // AT/HP: the page opens in attract, and goes back to it
     var canvas = doc.getElementById("screen"), ctx = canvas.getContext("2d");
     var img = ctx.createImageData(VIEW_W, VIEW_H);
     var out32 = new Uint32Array(img.data.buffer);
@@ -1114,7 +1132,12 @@
       else if (c === "KeyB") everyRefresh = !everyRefresh;
       else if (c === "KeyK") game.camMode = (game.camMode + 1) % CAM_MODES.length;
       else if (/^Digit[1-5]$/.test(c)) game.camMode = parseInt(c.slice(5), 10) - 1;     // a camera by its number
-      else if (c === "KeyH") { game.setRate(game.rate === 70 ? 140 : 70); owed = 0; }
+      else if (c === "KeyH") { if (HP() && DATA.help) HP().toggle(game); }       // AT/HP: H is help (the trial moved to T)
+      else if (c === "KeyT") {
+        var was = game.attract;
+        game.setRate(game.rate === 70 ? 140 : 70); owed = 0;
+        if (was && AT()) AT().enter(game);
+      }
       said(c);
     }
     /* what a key just changed, over the picture for two seconds: the eye is on the table */
@@ -1122,7 +1145,7 @@
     function said(c) {
       var t = el("toast"), w = "";
       if (c === "KeyK" || /^Digit[1-5]$/.test(c)) w = "CAMERA " + (game.camMode + 1) + ": " + camName(game.camMode);
-      else if (c === "KeyH") w = "PHYSICS " + (game.rate || 140) + " STEPS A SECOND";
+      else if (c === "KeyT") w = "PHYSICS " + (game.rate || 140) + " STEPS A SECOND";
       else if (c === "KeyB") w = "DRAW " + (everyRefresh ? "EVERY REFRESH" : "EVERY OTHER REFRESH");
       else if (c === "KeyL") w = "FREE LOOK " + (game.freeLook ? "ON" : "OFF");
       else if (c === "KeyC") w = "COLLISION MAP " + (game.showMap ? "ON" : "OFF");
@@ -1144,7 +1167,7 @@
       }
       row("camera", (game.camMode + 1) + " of " + CAM_MODES.length + ": " + camName(game.camMode),
           "<kbd>K</kbd> next<br><kbd>1</kbd>-<kbd>" + CAM_MODES.length + "</kbd> pick", CAM_NOTES[game.camMode]);
-      row("physics", (game.rate || 140) + " steps a second" + (game.rate === 70 ? " (a trial: two a frame)" : ""), "<kbd>H</kbd>", "");
+      row("physics", (game.rate || 140) + " steps a second" + (game.rate === 70 ? " (a trial: two a frame)" : ""), "<kbd>T</kbd>", "");
       row("draw", (everyRefresh ? "every refresh" : "every other refresh") + ", " + drawRate.toFixed(0) + " a second here",
           "<kbd>B</kbd>", "the game: 35 a second, or the ball at 70");
       row("free look", game.freeLook ? "ON" : "off", "<kbd>L</kbd>", "");
@@ -1160,6 +1183,11 @@
     function key(e, down) {
       var c = codeOf(e), bit = KEYMAP[c];
       if (e.ctrlKey || e.metaKey || e.altKey) return;      // the browser's own shortcuts stay the browser's
+      // AT/HP: an open help page takes every key; attract takes the keys that start a game
+      if ((HP() && HP().key(game, c, down, e.repeat)) || (AT() && AT().key(game, c, down))) {
+        shifts(e); rekey(); e.preventDefault();
+        return;
+      }
       if (game.freeLook && (c === "ArrowUp" || c === "ArrowDown")) {
         lookDir = down ? (c === "ArrowUp" ? -1 : 1) : 0;
         e.preventDefault();
@@ -1176,7 +1204,7 @@
       rekey();
       // EVERY key the page handles is taken from the browser, down and up: a browser with
       // find-as-you-type otherwise starts a search on B, C, L, P, R or I
-      if (/^(Key[PRCLIBKH]|Digit[1-5])$/.test(c)) e.preventDefault(); else return;
+      if (/^(Key[PRCLIBKHT]|Digit[1-5])$/.test(c)) e.preventDefault(); else return;
       if (!down || e.repeat) return;
       toggle(c);
     }
@@ -1203,7 +1231,10 @@
     var pads = doc.querySelectorAll("#pad div"), i;
     function bind(pad) {
       var bit = parseInt(pad.getAttribute("data-k"), 10);
-      function on(e) { padKeys |= bit; latch |= bit; rekey(); pad.className = "on"; e.preventDefault(); }
+      function on(e) {
+        if ((HP() && HP().pad(game, bit)) || (AT() && AT().pad(game, bit))) { e.preventDefault(); return; }   // AT/HP
+        padKeys |= bit; latch |= bit; rekey(); pad.className = "on"; e.preventDefault();
+      }
       function off(e) { padKeys &= ~bit; rekey(); pad.className = ""; e.preventDefault(); }
       if (win.PointerEvent) {
         pad.addEventListener("pointerdown", on);
