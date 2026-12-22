@@ -178,8 +178,8 @@ If the website repo has uncommitted changes, stop and ask; the release commits
 to a fresh branch off `main` and would otherwise sweep unrelated work into it.
 
 **BLOCKING: Regulus Run's WATCHDOG (`RRWATCH`).** While docs/FIELD-NOTES.md
-note 75 (the Regulus hard freeze) is open, the Makefile ships the watchdog
-ON (`RRWATCH ?= 1`, REGULUS-SPEC 19.10.10). Check it:
+note 75 (the Regulus hard freeze) is open, a branch may turn the watchdog
+ON (`RRWATCH ?= 1`, REGULUS-SPEC 19.10.10). Main carries it off. Check it:
 
 ```bash
 grep -n '^RRWATCH ?=' Makefile
@@ -395,6 +395,9 @@ make 2basicdisk boratypedisk          # 2basic*.img, boratype*.img -- 2BASIC
 make xmastreedisk                     # xmastree*.img -- Christmas Tree
                                       # Decorator, eight disks, PROGRAMS/XMASTREE
 make printworksdisk robochesdisk      # printwrk*.img, roboches*.img
+make deskcalc deskmix deskcd          # the Sticky Apps only The Wire carries:
+                                      # in no zip, and step 4's release.py
+                                      # refuses without them
 make doomhdd                          # doomhdd.img, PROGRAMS/DOOM; needs clang
 make apple2rom && make apple2disk     # apple2*.img -- apple2rom fetches the
                                       # ROM once; `make clean` spares it

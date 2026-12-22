@@ -1,9 +1,9 @@
 # Volt Rally
 
 Volt Rally is a top-down combat racing game. Four cars race three laps of a
-circuit, and every car carries five rockets a lap. Pass the gates in order,
-stay on the road, and use the striped ramps to fly over the traffic. Win a
-race and the next circuit opens.
+circuit, and you have five rockets a lap to fire at the other three. Pass the
+gates in order, stay on the road, and use the striped ramps to fly over the
+traffic. After a race, whatever your place, Enter moves on to the next circuit.
 
 The game comes in four editions, one for each kind of display. This page is
 the manual for all four:
@@ -115,4 +115,6 @@ longer songs.
   in white.
 - Music, sound, color and car settings last until you close the game.
 - In The Wire, put the game and its circuits on the same disk. They share
-  the `VOLT` folder.
+  the `VOLT` folder. After the first one the Save dialog opens inside that
+  folder: double-click `..` to leave it before you save the next, or the
+  circuit goes into a second `VOLT` folder and the game does not find it.
