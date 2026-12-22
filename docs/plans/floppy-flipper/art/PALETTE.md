@@ -61,16 +61,16 @@ Written by `ehart.py`; do not edit by hand. Layout: **glass**. CGA palette: **th
 | 124 | 125 | stand-up 2 | stand-up lamps | 50 | off |
 | 126 | 127 | stand-up 3 | stand-up lamps | 58 | off |
 | 128 | 129 | stand-up 4 | stand-up lamps | 53 | lit |
-| 130 | 131 | left orbit arrow | orbit, ramp and spinner arrows | 110 | lit |
-| 132 | 133 | right orbit arrow | orbit, ramp and spinner arrows | 110 | off |
-| 134 | 135 | ramp arrow | orbit, ramp and spinner arrows | 116 | lit |
+| 130 | 131 | left orbit arrow | orbit, ramp and spinner arrows | 99 | lit |
+| 132 | 133 | right orbit arrow | orbit, ramp and spinner arrows | 99 | off |
+| 134 | 135 | ramp arrow | orbit, ramp and spinner arrows | 115 | lit |
 | 136 | 137 | left spinner lamp | orbit, ramp and spinner arrows | 44 | off |
 | 138 | 139 | right spinner lamp | orbit, ramp and spinner arrows | 44 | lit |
 | 140 | 141 | lock 1 | lock lamps | 60 | lit |
 | 142 | 143 | lock 2 | lock lamps | 60 | off |
 | 144 | 145 | lock 3 | lock lamps | 60 | off |
 | 146 | 147 | wormhole A lamp | wormhole lamps | 92 | lit |
-| 148 | 149 | wormhole B lamp | wormhole lamps | 89 | off |
+| 148 | 149 | wormhole B lamp | wormhole lamps | 77 | off |
 | 150 | 151 | mode: time dilation | mode lamps | 132 | lit |
 | 152 | 153 | mode: gravity shift | mode lamps | 137 | off |
 | 154 | 155 | mode: lights out | mode lamps | 140 | off |
@@ -108,37 +108,37 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | picture | raw bytes | zlib-9 |
 |---|---|---|
-| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **42343** |
-| VGA, no dither at all (flat bands) | 192000 | 36053 |
-| VGA, wide ordered dither | 192000 | 45309 |
-| VGA preview (with sprites and display content) | 192000 | 44246 |
-| CGA 320x600, two bits a pixel | 48000 | **17432** |
-| Hercules 640x936, one bit a pixel | 74880 | **24614** |
+| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **43481** |
+| VGA, no dither at all (flat bands) | 192000 | 37014 |
+| VGA, wide ordered dither | 192000 | 46540 |
+| VGA preview (with sprites and display content) | 192000 | 45262 |
+| CGA 320x600, two bits a pixel | 48000 | **17724** |
+| Hercules 640x936, one bit a pixel | 74880 | **25074** |
 
 ## The display's dot grid
 
-`display_dots`, `dot_lines` and `dot_gap` in ehlayout.py; `--dots 64x24` renders the table with another. A glass display's x0 and width are multiples of 8 (ehlayout.check). Here: G1 scanner at x 88-216, y 150-214, G2 helm at x 88-216, y 448-512.
+`display_dots`, `dot_lines` and `dot_gap` in ehlayout.py; `--dots 64x24` renders the table with another. A glass display's x0 and width are multiples of 8 (ehlayout.check). Here: G1 scanner at x 88-216, y 158-206, G2 helm at x 88-216, y 448-496.
 
 | option | lines of table a display takes | plate zlib-9 |
 |---|---|---|
-| A: 64x32 dots, 2 lit + 0 dark lines a row (the default) | 64 | 42343 |
-| B: 64x24 dots, 2 lit + 0 dark lines a row | 48 | 42749 |
-| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 43007 |
-| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 43007 |
-| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 42335 |
+| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43029 |
+| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 43481 |
+| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 43770 |
+| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 43770 |
+| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43020 |
 
 ## Files
 
 | file | bytes |
 |---|---|
-| eh-vga.png | 45248 |
-| eh-vga-plate.png | 43341 |
-| eh-vga-true.png | 73430 |
-| eh-views.png | 89309 |
-| eh-cga.png | 21323 |
-| eh-cga-views.png | 33680 |
-| eh-herc.png | 29478 |
-| eh-herc-views.png | 53503 |
-| eh-cycle.gif | 1083218 |
-| eh-display-options.png | 21476 |
-| eh-views-64x24.png | 89769 |
+| eh-vga.png | 46257 |
+| eh-vga-plate.png | 44479 |
+| eh-vga-true.png | 74948 |
+| eh-views.png | 90983 |
+| eh-cga.png | 21676 |
+| eh-cga-views.png | 34287 |
+| eh-herc.png | 30112 |
+| eh-herc-views.png | 54431 |
+| eh-cycle.gif | 1094669 |
+| eh-display-options.png | 21479 |
+| eh-views-64x24.png | 90983 |

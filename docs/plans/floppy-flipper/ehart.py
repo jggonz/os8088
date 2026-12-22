@@ -30,7 +30,7 @@ HOW THE PICTURE IS MADE
   shade is a fixed dot pattern or a dot size, and text meant to be read is
   solid ink in a black surround. The deck's stencilled labels are left off.
 
-THE DISPLAYS' DOT GRID is a layout parameter (ehlayout: display_dots,
+THE DISPLAYS' DOT GRID is a layout parameter, 64 x 24 by default (ehlayout: display_dots,
 dot_lines, dot_gap; ehlayout.check holds a glass display to 8-pixel x):
     python3 docs/plans/floppy-flipper/ehart.py --dots 64x24     # art/eh-views-64x24.png
     ... --dots 64x32 --dot-lines 1 [--dot-gap 1]                # wide dots, or a dark line a row
@@ -250,6 +250,121 @@ def sd_ell(X, Y, c, a, b):
     f = np.sqrt(px * px + py * py) + 1e-6
     g = np.sqrt((px / a) ** 2 + (py / b) ** 2) / f + 1e-9
     return (f - 1) / g
+
+
+# ------------------------------------------- shapes the collision shares --
+# sim/ehcollide.py builds the collision layer from these SAME functions, so
+# that the picture and what the ball bounces off cannot drift apart.
+def fillet(pts, radius, n=6):
+    """Round a true-space polyline's corners (a quadratic curve through each,
+    `radius` at most, less where a leg is short). Returns the points and, for
+    each corner of `pts`, the index of the rounded corner's middle point."""
+    out = [pts[0]]
+    mids = [0]
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        ux, uy = a[0] - b[0], a[1] - b[1]
+        vx, vy = c[0] - b[0], c[1] - b[1]
+        lu, lv = math.hypot(ux, uy), math.hypot(vx, vy)
+        ux, uy, vx, vy = ux / lu, uy / lu, vx / lv, vy / lv
+        half = math.acos(max(-1.0, min(1.0, ux * vx + uy * vy))) / 2
+        if half > math.radians(88):
+            mids.append(len(out))
+            out.append(b)
+            continue
+        t = min(radius / math.tan(half), 0.45 * lu, 0.45 * lv)
+        p0 = (b[0] + ux * t, b[1] + uy * t)
+        p1 = (b[0] + vx * t, b[1] + vy * t)
+        mids.append(len(out) + n // 2)
+        for k in range(n + 1):
+            q = k / n
+            out.append(((1 - q) ** 2 * p0[0] + 2 * q * (1 - q) * b[0] + q * q * p1[0],
+                        (1 - q) ** 2 * p0[1] + 2 * q * (1 - q) * b[1] + q * q * p1[1]))
+    mids.append(len(out))
+    out.append(pts[-1])
+    return out, mids
+
+
+def ramp_line(L):
+    """The ramp's centre line, true units, corners rounded: (solid, wire)."""
+    pts = [T(p) for p in L["ramp"]]
+    rad = L.get("ramp_fillet", 0)
+    if not rad:
+        return pts[:L["ramp_wire"] + 1], pts[L["ramp_wire"]:]
+    fp, mids = fillet(pts, rad)
+    k = mids[L["ramp_wire"]]
+    return fp[:k + 1], fp[k:]
+
+
+def ramp_mouth(L):
+    """The mouth's frame: its point, the unit vector up the ramp, the unit
+    vector across it (toward the right-hand rail), and (left, right, length)."""
+    solid, _ = ramp_line(L)
+    e0 = solid[0]
+    ln = math.hypot(solid[1][0] - e0[0], solid[1][1] - e0[1])
+    d = ((solid[1][0] - e0[0]) / ln, (solid[1][1] - e0[1]) / ln)
+    return e0, d, (-d[1], d[0]), L.get("ramp_mouth", (0.0, 0.0, 0.0))
+
+
+def foot_arc(L, side, n=10):
+    """The one-way scoop at an orbit lane's foot, world units: side 0 left, 1 right."""
+    f = L.get("orbit_feet")
+    if not f:
+        return None
+    pfx0, _, pfx1, _ = L["playfield"]
+    pts = []
+    for k in range(n + 1):
+        a = math.radians(f["sweep"]) * k / n
+        dx, dy = f["r"] * (1 - math.cos(a)), f["r"] * math.sin(a)
+        pts.append(((pfx0 + dx) if side == 0 else (pfx1 - dx), f["top"] + dy / ASPECT))
+    return pts
+
+
+def orbit_guide(L, side):
+    """An orbit lane's inner guide (0 left, 1 right), world units, radius 2:
+    straight, then leaning `orbit_flare` = (pixels, lines) inward at its foot,
+    so that the lane's mouth opens toward the flippers."""
+    o = L["orbits"][side]
+    sgn = 1 if side == 0 else -1
+    gx = (o[2] + 2) if side == 0 else (o[0] - 2)
+    fl = L.get("orbit_flare")
+    if not fl:
+        return [(gx, o[1] + 3), (gx, o[3] - 3)]
+    return [(gx, o[1] + 3), (gx, o[3] - 3 - fl[1]), (gx + sgn * fl[0], o[3] - 3)]
+
+
+def gate_arc(L, n=24):
+    """The plunger lane's gate wire: the mirror of the left arch, from where it
+    parts from the right arch down to the lane's divider. World units."""
+    pfx0, pfy0, pfx1, _ = L["playfield"]
+    pl = L["plunger"]
+    disp = L["displays"].values()
+    arch_top = pfy0 + (6 if any(r[3] <= pfy0 for r in disp) else 0)
+    cx = (pfx0 + pfx1) / 2.0
+    pts = []
+    for k in range(n + 1):
+        t = math.radians(56 + 34.0 * k / n)
+        pts.append((cx + (pfx1 - cx) * math.sin(t), arch_top + 43.0 - 43.0 * math.cos(t)))
+    pts.append((pfx1, pl[1]))
+    return pts
+
+
+def divider(L, side):
+    """The inlane guide on one side (0 left, 1 right): top, bend, and the end
+    of its lower leg, which runs TANGENT onto the flipper's hub (radius 6.6)
+    so that a ball rolls from guide to flipper. World units; radius 1.5."""
+    sgn = 1 if side == 0 else -1
+    tri = L["slings"][side]
+    piv = L["flippers"][side][0]
+    dvx = tri[0][0] - 23 * sgn
+    p0, p1 = (dvx, tri[0][1] - 14), (dvx, tri[1][1] + 14)
+    t1, hub = T(p1), T(piv)
+    end = (hub[0] - 7 * sgn, hub[1] - 4.0)
+    for _ in range(4):
+        ux, uy = end[0] - t1[0], end[1] - t1[1]
+        ln = math.hypot(ux, uy)
+        nx, ny = uy / ln * sgn, -ux / ln * sgn                   # the leg's upper normal
+        end = (hub[0] + (6.6 - 1.5) * nx, hub[1] + (6.6 - 1.5) * ny)
+    return p0, p1, (end[0], end[1] / ASPECT)
 
 
 # ------------------------------------------------------------------ fonts --
@@ -973,12 +1088,12 @@ def build(L):
         cv.metal(sl, sd_circle(XM[sl], YM[sl], T(p), r), top=0.95, bevel=2.2)
 
     # the orbit lanes' inner guides
-    g_l, g_r = o_l[2] + 2, o_r[0] - 2
-    capsule((g_l, o_l[1] + 3), (g_l, o_l[3] - 3), 2.0)
-    capsule((g_r, o_r[1] + 3), (g_r, o_r[3] - 3), 2.0)
-    for gx, o in ((g_l, o_l), (g_r, o_r)):
-        post((gx, o[1] + 2), 3.0)
-        post((gx, o[3] - 2), 3.0)
+    for side in (0, 1):
+        og = orbit_guide(L, side)
+        sl = bwin(og, 8)
+        cv.metal(sl, sd_pline(XM[sl], YM[sl], [T(p) for p in og]) - 2.0)
+        post((og[0][0], og[0][1] - 1), 3.0)
+        post((og[-1][0], og[-1][1] + 1), 3.0)
     # the top lanes' guides
     lanes = L["top_lanes"]
     step = lanes[1][0] - lanes[0][0]
@@ -987,7 +1102,7 @@ def build(L):
         ly = lanes[0][1]
         capsule((gx, ly - 6), (gx, ly + 6), 6.0, top=0.42, bevel=2.4)
     # the plunger lane's gate
-    capsule((pfx1 + 3, pl[1] + 2), (pfx1 + 3, pl[1] + 3), 3.0)
+    capsule(((pfx1 + pl[0]) / 2.0, pl[1] + 2), ((pfx1 + pl[0]) / 2.0, pl[1] + 3), (pl[0] - pfx1) / 2.0)
     # slingshots: a rubber band round three posts, a plastic over them
     sling_faces = []
     for tri in (sl_l, sl_r):
@@ -1000,13 +1115,18 @@ def build(L):
             post(p, 2.7)
     # inlane guides and the dividers between inlane and outlane
     fmid = ((L["flippers"][0][0][0] + L["flippers"][1][0][0]) / 2.0, L["flippers"][0][1][1])
-    for sgn, tri, fl in ((1, sl_l, L["flippers"][0]), (-1, sl_r, L["flippers"][1])):
-        dvx = tri[0][0] - 22 * sgn
-        piv = fl[0]
-        p0, p1, p2 = (dvx, tri[0][1] - 14), (dvx, tri[1][1] + 14), (piv[0] - 7 * sgn, piv[1] - 1.5)
+    for side in (0, 1):
+        p0, p1, p2 = divider(L, side)
         sl = bwin([p0, p1, p2], 8)
-        cv.metal(sl, sd_pline(XM[sl], YM[sl], [T(p0), T(p1), T(p2)]) - 2.0)
-        post(p0, 3.0)
+        cv.metal(sl, sd_pline(XM[sl], YM[sl], [T(p0), T(p1), T(p2)]) - 1.5)
+        post(p0, 2.0)
+    # a one-way wire scoop at the foot of each orbit lane
+    for side in (0, 1):
+        arc = foot_arc(L, side)
+        if arc:
+            sl = bwin(arc, 6)
+            cv.metal(sl, sd_pline(XM[sl], YM[sl], [T(p) for p in arc]) - 1.0, top=0.85, bevel=0.9, ao=0.45)
+            post(arc[0], 2.0)
     # the third flipper's feed: a wall the right-hand stand-ups hang on; the lane is behind it
     fw0, fw1 = L["feed_wall"]
     capsule(fw0, fw1, 1.6)
@@ -1049,7 +1169,7 @@ def build(L):
         X, Y = XM[sl], YM[sl]
         r = np.hypot(X - w_[0], Y - w_[1])
         back = (X - w_[0]) * nx + (Y - w_[1]) * ny
-        cv.metal(sl, np.maximum(np.abs(r - (L["wormhole_r"] + 2.4)) - 1.2, -(back - 1.0)), top=0.8, ao=0.3)
+        cv.metal(sl, np.maximum(np.abs(r - (L["wormhole_r"] + 2.4)) - 1.2, -(back - 6.0)), top=0.8, ao=0.3)
         scoops.append((name, wp, (nx, ny)))
     # the plunger's cap
     pcx = (pl[0] + pl[2]) / 2.0
@@ -1096,8 +1216,13 @@ def build(L):
         cv.stamp(int(pcx) - 5, j, np.ones((1, 10), bool), col("wall", 3))
         cv.stamp(int(pcx) - 5, j + 1, np.ones((1, 10), bool), col("wall", 1))
     # the one-way gate at the top of the plunger lane
-    gs = mwin(pfx1 - 2, pl[1] - 16, pl[2] + 2, pl[1] + 6)
-    gd = sd_seg(XM[gs], YM[gs], T((pfx1 + 3, pl[1] + 1)), T((pl[2] - 2, pl[1] - 10))) - 0.6
+    if L.get("gate_arc"):                                 # a sprung wire along the mirror of the left arch
+        ga = gate_arc(L)
+        gs = bwin(ga, 5)
+        gd = sd_pline(XM[gs], YM[gs], [T(p) for p in ga]) - 0.6
+    else:
+        gs = mwin(pfx1 - 2, pl[1] - 16, pl[2] + 2, pl[1] + 6)
+        gd = sd_seg(XM[gs], YM[gs], T((pfx1 + 3, pl[1] + 1)), T((pl[2] - 2, pl[1] - 10))) - 0.6
     cv.paint(gs, aa(gd - 0.7) * 0.8, (0, 0, 0.02))
     cv.paint(gs, aa(gd), col("brass", 3), cover=True)
     # the black hole itself: the shadow, and the ring of light round it
@@ -1116,10 +1241,9 @@ def build(L):
                                                       strip[1].stop - strip[1].start), bool), col("hull", 1))
 
     # ------------------------------------------------------------ 6. the ramp
-    pts = [T(p) for p in L["ramp"]]
-    kw = L["ramp_wire"]
-    solid, wire = pts[:kw + 1], pts[kw:]
-    rs = bwin(L["ramp"], 16)
+    solid, wire = ramp_line(L)
+    rw = float(L.get("ramp_w", 9.2))                     # rail centre to the ramp's centre line
+    rs = bwin(L["ramp"], 30)
     X, Y = XM[rs], YM[rs]
 
     def cut(p, q):                                        # > 0 on q's side of a line across p
@@ -1129,14 +1253,32 @@ def build(L):
     d_s, s_s = pline_st(X, Y, solid)
     h0, h1 = cut(solid[0], solid[1]), cut(solid[-1], solid[-2])
     inb = np.minimum(h0, h1)
-    bed = np.maximum(d_s - 10.0, -inb)
+    # the mouth is a funnel: its guides stand `left` / `right` + a ball's radius off the
+    # axis at the mouth and close to the ramp's own rails over `length`
+    e0, md, mp_, (m_l, m_r, m_len) = ramp_mouth(L)
+    t_m = (X - e0[0]) * mp_[0] + (Y - e0[1]) * mp_[1]
+    if m_len:
+        k = np.clip((m_len - h0) / m_len, 0, 1)
+        half = np.where(t_m >= 0, rw + (m_r + 8.8 - rw) * k, rw + (m_l + 8.8 - rw) * k)
+        zone = (h0 > -5.0) & (h0 < m_len) & (np.abs(t_m) < half + 6)
+        lat = np.where(zone, np.abs(t_m) - half, 9.0)    # < 0 between the guides
+        keep = np.where(zone, 9.0, -9.0)                  # the plain rails stop where the funnel is
+    else:
+        lat = np.full(X.shape, 9.0, np.float32)
+        keep = np.full(X.shape, -9.0, np.float32)
+    bed = np.minimum(np.maximum(np.maximum(d_s - (rw + 0.8), -inb), keep), lat + 0.8)
     cv.paint(rs, aa(bed) * 0.50, col("violet", 0))
-    cv.paint(rs, aa(np.maximum(np.abs(d_s - 9.2) - 2.2, -inb)) * 0.55, (0, 0, 0.03))
-    rail = np.maximum(np.abs(d_s - 9.2) - 1.0, -inb)
-    cv.paint(rs, aa(rail), rc("violet", 0.72 + 0.28 * np.clip((9.2 - d_s) / 1.0, -1, 1) *
+    rail = np.minimum(np.maximum(np.maximum(np.abs(d_s - rw) - 1.0, -inb), keep), np.abs(lat) - 1.0)
+    cv.paint(rs, aa(rail - 1.2) * 0.55, (0, 0, 0.03))
+    edge = np.where(keep > 0, lat, d_s - rw)              # which side of the rail's centre faces the bed
+    cv.paint(rs, aa(rail), rc("violet", 0.72 + 0.28 * np.clip(-edge / 1.0, -1, 1) *
                                  np.sign(np.gradient(d_s, DY, DX)[1] * 0.55 + np.gradient(d_s, DY, DX)[0] * 0.83)),
              cover=True)
-    mouth = np.maximum(np.abs(h0) - 1.3, d_s - 10.2)       # the flap at the entrance
+    if m_len:                                             # the flap at the entrance, across the funnel
+        mouth = np.maximum(np.abs(h0 + 3.0) - 1.3, np.where(zone | (np.abs(h0 + 3.0) < 3), np.abs(t_m) -
+                           np.where(t_m >= 0, m_r + 8.8, m_l + 8.8), 9.0))
+    else:
+        mouth = np.maximum(np.abs(h0) - 1.3, d_s - (rw + 1.0))
     cv.paint(rs, aa(mouth - 0.7), (0, 0, 0.03))
     cv.paint(rs, aa(mouth), col("brass", 3), cover=True)
     d_w, s_w = pline_st(X, Y, wire)
@@ -1917,8 +2059,12 @@ def main():
     # the cycles, running
     sizes["eh-cycle.gif"] = cycle_gif(os.path.join(art, "eh-cycle.gif"), L, cv, idx)
     # the display options: the same table under each dot grid
-    renders, opt_figs = [(L, idx)], [zsize(plate)]
-    for letter, dots, dl, dg, _, _ in OPTIONS[1:]:
+    renders, opt_figs = [], []
+    for letter, dots, dl, dg, _, _ in OPTIONS:
+        if (tuple(dots), dl, dg) == (tuple(L["display_dots"]), L["dot_lines"], L["dot_gap"]):
+            renders.append((L, idx))                      # the layout's own grid
+            opt_figs.append(zsize(plate))
+            continue
         V = variant(L, dots, dl, dg)
         cvv = build(V)
         renders.append((V, finish(V, cvv, pal, True, True)[1]))
@@ -2029,7 +2175,9 @@ def write_palette_md(path, a, cv, pal, used, figs, sizes):
     o.append("| option | lines of table a display takes | plate zlib-9 |\n|---|---|---|")
     for (letter, dots, dl, dg, c1, c2), z in zip(OPTIONS, figs["options"]):
         o.append("| %s: %dx%d dots, %d lit + %d dark lines a row%s | %d | %d |" % (
-            letter, dots[0], dots[1], dl, dg, " (the default)" if letter == "A" else "", dots[1] * (dl + dg), z))
+            letter, dots[0], dots[1], dl, dg,
+            " (the default)" if (tuple(dots), dl, dg) == (tuple(LAYOUTS[a.layout]["display_dots"]), 2, 0) else "",
+            dots[1] * (dl + dg), z))
     o.append("\n## Files\n")
     o.append("| file | bytes |\n|---|---|")
     for k, v in sizes.items():

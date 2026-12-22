@@ -57,32 +57,71 @@ def mirror(tri):
 # not over the flipper.
 # Wormhole A moved 6 right and the spinner lamps into the lane mouths, to give
 # each wormhole a vortex of radius 20 on the floor.
+# The THIRD PASS folded the play layout back in (sim/ehcollide.py had kept
+# it as overrides): what the host model needed in order to PLAY is now what
+# the art paints.
+#   plunger      22 wide (was 18: a 16-pixel ball's centre had a 2-pixel lane).
+#   displays     64 x 24 dots, the owner's choice: 48 lines each.
+#   upper_flipper  rests 62 degrees below level (was 34): a flipper throws
+#                along its face's normal, and at 34 that is over the hole,
+#                never at the HORIZON bank.
+#   feed_wall    ends at 336 (was 348), clear of the ramp's mouth.
+#   wormhole B   26 left and 18 up: where it was, it closed the right orbit's
+#                foot into a pocket, and it stood in the line of the left
+#                flipper's shot at the right orbit.
+#   slings       2 pixels inward and their lower corners 10 lines higher:
+#                the inlane is 19 wide and its way out under the sling 24.
+#   moon_arc     ends at 320 degrees (340 wedged a ball against the stand-ups).
+#   ramp_w       the ramp's half width, rail to rail centre: 12 (was 9.2,
+#                which left a 16-pixel ball 0.2 either side).
+#   ramp_fillet  the radius its corners are rounded to.
+#   ramp_mouth   the mouth is a funnel: (left, right, length) - a ball whose
+#                CENTRE crosses the mouth within `left` / `right` units of the
+#                ramp's axis goes up, and the guides close to the ramp's own
+#                width over `length` units. A long, gentle funnel: a ball that
+#                meets a guide at 17 degrees keeps its speed and makes the top.
+#   orbit_feet   a one-way wire scoop at the foot of each orbit lane: an arc
+#                tangent to the outer wall at line `top`, of radius `r` (true
+#                units), swept `sweep` degrees inward. A ball falling down the
+#                lane rides it toward the inlane (and the scoop's spring
+#                takes its speed); a ball shot at the lane from the far
+#                flipper rides it up; a ball rising under it (the kickback)
+#                lifts it.
+#   orbit_flare  (pixels, lines): each orbit lane's inner guide leans that far
+#                inward over its last lines, so the mouth opens toward the
+#                flipper that shoots it.
+#   gate_arc     the plunger lane's one-way gate is a sprung wire along the
+#                mirror of the left arch: shut, the right orbit has a smooth
+#                outer wall like the left's.
 GLASS = dict(
     name="glass",
     playfield=(8, 4, 292, 578),                  # the floor between the walls
     apron=(8, 578, 292, 600),
-    plunger=(298, 60, 316, 596),
-    displays={"G1 scanner": (88, 150, 216, 214), "G2 helm": (88, 448, 216, 512)},
+    plunger=(296, 60, 318, 596),
+    displays={"G1 scanner": (88, 158, 216, 206), "G2 helm": (88, 448, 216, 496)},
     dot=2,                                       # a dot's width in pixels
-    display_dots=(64, 32),                       # the dot grid: columns, rows
+    display_dots=(64, 24),                       # the dot grid: columns, rows
     dot_lines=2, dot_gap=0,                      # lit lines a dot row, dark lines under it
     framings=[("TOP", 0), ("HOLE", 150), ("LOWER", 290), ("BASE", 400)],
     top_lanes=[(112, 39), (150, 39), (188, 39)],             # centres; 18 x 22
     bumpers=[(112, 84), (178, 78), (146, 108)], bumper_r=13,
     hole=(150, 300), hole_r=9, disk_r=40, well_r=62,
-    moon_orbit_r=70, moon_arc=(200, 340), moon_r=8,
+    moon_orbit_r=70, moon_arc=(200, 320), moon_r=8,
     drops=[(39, 262 + 11 * i) for i in range(7)], drop_word="HORIZON",
     standups=[(238, 266), (238, 290), (70, 404), (90, 394)],
     ramp=[(234, 342), (252, 300), (258, 270), (258, 240), (244, 172), (214, 134), (86, 134),
           (52, 170), (30, 250), (30, 430), (40, 464)],
     ramp_wire=6,                                 # ramp[6:] is the wire rail
-    upper_flipper=((263, 362), (236, 377)),
-    feed_wall=((245, 256), (245, 348)),
-    wormholes={"A": (52, 120), "B": (252, 438)}, wormhole_r=9,
+    ramp_w=12.0, ramp_fillet=22.0, ramp_mouth=(18.0, 10.0, 48.0),
+    upper_flipper=((263, 362), (248, 386)),
+    feed_wall=((245, 256), (245, 336)),
+    wormholes={"A": (52, 120), "B": (226, 420)}, wormhole_r=9,
     orbits=[(8, 130, 28, 410), (272, 130, 292, 410)],
+    orbit_feet=dict(top=412, r=60.0, sweep=33.0), orbit_flare=(12, 50),
+    gate_arc=True,
     spinners=[(18, 410), (282, 410)],
     slow_zone=(60, 372, 240, 440),
-    slings=[[(50, 470), (50, 514), (84, 526)], mirror([(50, 470), (50, 514), (84, 526)])],
+    slings=[[(52, 470), (52, 504), (86, 516)], mirror([(52, 470), (52, 504), (86, 516)])],
     flippers=[((100, 548), (137, 566)), ((200, 548), (163, 566))],
     kickback=(17, 548),
 )
@@ -91,27 +130,30 @@ EDGE = dict(
     name="edge",
     playfield=(8, 64, 292, 536),
     apron=(8, 536, 292, 600),
-    plunger=(298, 126, 316, 596),
-    displays={"D1 scanner (backboard)": (32, 0, 288, 64), "D2 helm (apron)": (32, 536, 288, 600)},
+    plunger=(296, 126, 318, 596),
+    displays={"D1 scanner (backboard)": (32, 8, 288, 56), "D2 helm (apron)": (32, 544, 288, 592)},
     dot=4,
-    display_dots=(64, 32), dot_lines=2, dot_gap=0,
+    display_dots=(64, 24), dot_lines=2, dot_gap=0,
     framings=[("TOP", 0), ("HOLE", 200), ("BASE", 400)],
     top_lanes=[(112, 108), (150, 108), (188, 108)],
     bumpers=[(112, 152), (178, 146), (146, 178)], bumper_r=13,
     hole=(150, 296), hole_r=9, disk_r=40, well_r=62,
-    moon_orbit_r=70, moon_arc=(200, 340), moon_r=8,
+    moon_orbit_r=70, moon_arc=(200, 320), moon_r=8,
     drops=[(39, 256 + 11 * i) for i in range(7)], drop_word="HORIZON",
     standups=[(238, 262), (238, 286), (70, 406), (90, 396)],
     ramp=[(234, 338), (252, 296), (258, 268), (258, 246), (204, 206), (112, 206),
           (58, 216), (30, 246), (30, 406), (40, 428)],
     ramp_wire=5,
-    upper_flipper=((263, 358), (236, 373)),
-    feed_wall=((245, 252), (245, 344)),
-    wormholes={"A": (52, 176), "B": (252, 412)}, wormhole_r=9,
+    ramp_w=12.0, ramp_fillet=22.0, ramp_mouth=(18.0, 10.0, 48.0),
+    upper_flipper=((263, 358), (248, 382)),
+    feed_wall=((245, 252), (245, 332)),
+    wormholes={"A": (52, 176), "B": (226, 394)}, wormhole_r=9,
     orbits=[(8, 150, 28, 396), (272, 150, 292, 396)],
+    orbit_feet=dict(top=398, r=60.0, sweep=33.0), orbit_flare=(12, 50),
+    gate_arc=True,
     spinners=[(18, 396), (282, 396)],
     slow_zone=(60, 360, 240, 436),
-    slings=[[(50, 432), (50, 476), (84, 488)], mirror([(50, 432), (50, 476), (84, 488)])],
+    slings=[[(52, 432), (52, 466), (86, 478)], mirror([(52, 432), (52, 466), (86, 478)])],
     flippers=[((100, 510), (135, 528)), ((200, 510), (165, 528))],
     kickback=(17, 510),
 )
@@ -214,6 +256,26 @@ def draw(L, out):
         d.line([p(s[0] - 7, s[1]), p(s[0] + 7, s[1])], fill=C["spin"], width=3)
     for t in L["slings"]:
         d.polygon([p(*q) for q in t], outline=C["sling"])
+    ft = L.get("orbit_feet")
+    if ft:                                       # the one-way scoops at the orbits' feet
+        for side, x0 in ((1, pf[0]), (-1, pf[2])):
+            arc = []
+            for k in range(11):
+                a_ = math.radians(ft["sweep"]) * k / 10
+                arc.append(p(x0 + side * ft["r"] * (1 - math.cos(a_)), ft["top"] + ft["r"] * math.sin(a_) / ASPECT))
+            d.line(arc, fill=C["lane"], width=2)
+        label(pf[0] + 22, ft["top"] + 6, "scoop", "lane")
+    fl = L.get("orbit_flare")
+    if fl:                                       # the orbit guides lean in at the foot
+        for side, o in ((1, L["orbits"][0]), (-1, L["orbits"][1])):
+            gx = o[2] + 2 if side == 1 else o[0] - 2
+            d.line([p(gx, o[3] - 3 - fl[1]), p(gx + side * fl[0], o[3] - 3)], fill=C["wall"], width=2)
+    if L.get("gate_arc"):                        # the plunger gate: the mirror of the left arch
+        cx_ = (pf[0] + pf[2]) / 2.0
+        arc = [p(cx_ + (pf[2] - cx_) * math.sin(math.radians(56 + 34 * k / 12.0)),
+                 pf[1] + 43 - 43 * math.cos(math.radians(56 + 34 * k / 12.0))) for k in range(13)]
+        d.line(arc + [p(pf[2], L["plunger"][1])], fill=C["disp"], width=2)
+        label(pf[2] - 52, pf[1] + 50, "gate", "disp")
     for a_, b_ in L["flippers"] + [L["upper_flipper"]]:
         d.line([p(*a_), p(*b_)], fill=C["flip"], width=8)
     d.line([p(*q) for q in L["feed_wall"]], fill=C["wall"], width=2)

@@ -8,7 +8,7 @@ The input script is a whole game played by checks.py's autoplayer, with
 nudges thrown in, so the trace crosses every part of the model: plunges,
 flips, the ramp level, the hole, wormholes, drop targets, drains, game over.
 trace.json holds the constants, the engine's tables, one input byte a step,
-ffsim.py's snapshot after every step (13 integers) and its events. It is a
+ffsim.py's snapshot after every step (16 integers) and its events. It is a
 scratch file (about 2MB): sim/.gitignore leaves it out.
 """
 import json
@@ -41,7 +41,7 @@ def record(steps=40000, seed=7):
 def main():
     steps = int(sys.argv[1]) if len(sys.argv) > 1 else 40000
     S, inputs, snaps, events = record(steps)
-    out = dict(K=S.K, TAB=ffsim.tables(), inputs=inputs, snapshots=snaps, events=events, fields=13)
+    out = dict(K=S.K, TAB=ffsim.tables(), inputs=inputs, snapshots=snaps, events=events, fields=len(S.snapshot()))
     path = os.path.join(HERE, "trace.json")
     with open(path, "w") as f:
         json.dump(out, f, separators=(",", ":"))

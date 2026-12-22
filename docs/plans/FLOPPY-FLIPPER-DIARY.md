@@ -349,3 +349,24 @@ consecutive frames each checked against the picture and none wrong.
   described how they made the ramp repeatedly: cradle, let the flipper down,
   flip as the ball reaches its end, catch the return and do it again. The
   model's windows are now measured that way.
+
+### The retune
+
+**Tested:** 305 minutes of scripted play, the JavaScript against the Python
+step for step, the page in a headless browser. **Not tested:** a person
+playing this version.
+
+- **Slower by about a fifth.** A hard flip from a cradle now moves the ball
+  23 pixels a frame at half refresh, down from 26-29.
+- **Windows were measured the owner's way,** and most widened: the ramp from
+  14 ms to 62. Both orbits are still short of the 60 ms target, at 38 and 45.
+- **The disagreement stands unexplained.** The model still says the version
+  the owner played had a 14 ms band for the ramp, and the owner made it five
+  times running. The page reads its keys once a frame, which the model does
+  not; nobody has shown that this is the whole answer.
+- **The orbits need the layout to change,** not the physics: the lanes' feet
+  want bending toward the flippers.
+- **The table now says what it wants:** one objective, its lamp blinking, on
+  the page and on both in-table displays.
+- **Art and collision were made to agree,** with the play layout folded back
+  into the art's and the added pieces drawn.

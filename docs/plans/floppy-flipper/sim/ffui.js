@@ -6,16 +6,21 @@
  * nothing it computes goes back into a step.
  *
  * Game is free of the DOM (web_check.js drives it under node and writes
- * frames out); attach() at the bottom is the page.
+ * frames out); attach() at the bottom is the page. Every clock in Game is the
+ * model's step count, so what it shows does not depend on how often it draws.
  */
 (function (root) {
   "use strict";
   var FF = root.FFSim || (typeof require !== "undefined" ? require("./ffsim.js").FFSim : null);
 
   // ------------------------------------------------------------ tunables --
-  var FPS = 35;                // displayed frames a second (half of VGA's 70 Hz)
-  var STEPS = 4;               // physics steps a frame: 140 a second, never caught up
+  var FPS = 35;                // the game's frames a second (half of VGA's 70 Hz)
+  var STEPS = 4;               // physics steps a game frame: 140 a second
+  var RATE = 140;              // steps a second; every clock below is counted in steps
   var CYCLE_HZ = 12;           // palette cycle steps a second (the twinkle at half that)
+  var BLINK_STEPS = 23;        // the wanted shot's lamp: on 23 steps, off 23 (3 times a second)
+  var MESSAGE_STEPS = 420;     // an award's message stays up 3 seconds; later ones queue behind it
+  var LOG_LINES = 4;
   var VIEW_W = 320, VIEW_H = 200, WORLD_H = 600;
 
   /* THE CAMERA (the plan, 5.2). It rests on a framing, or moves at one of a
@@ -104,54 +109,161 @@
 
   G.restart = function () {
     this.sim.reset();
-    this.tick = 0;
     this.cam = this.framings[this.framings.length - 1];
     this.camGoal = this.cam;
     this.pole = [0.55, -0.45, 0.70];
-    this.lastX = -1; this.lastY = -1;
-    this.speed = 0;                              // world pixels a frame, for the ball's frame and the HUD
+    this.lastX = -1; this.lastY = -1; this.rollT = 0;
+    this.speed = 0;                              // world pixels a game frame, for the ball's frame and the HUD
     this.heading = 0;
     this.blurred = false;
     this.bvar = 0; this.lfsr = 0xACE1;
-    this.flash = {};                             // lamp number -> frames left
-    this.message = ""; this.messageT = 0;
-    this.status = "";
+    this.flash = {};                             // lamp number -> the step it stops flashing
+    this.queue = [];                             // messages waiting: {hud, a, b}
+    this.message = null; this.messageEnd = 0;
+    this.log = [];                               // the last few things that scored
   };
 
-  G.say = function (text, frames) { this.message = text; this.messageT = frames || 70; };
+  /* an award's message: `hud` for the page, `a` and `b` two lines of up to 16
+   * characters for the glass displays. It is shown for MESSAGE_STEPS, after
+   * whatever is already showing. */
+  G.say = function (hud, a, b) {
+    if (this.queue.length >= 4) this.queue.shift();
+    this.queue.push({hud: hud, a: a || "", b: b || ""});
+  };
 
-  /* one displayed frame: STEPS steps of the model on one input byte each */
-  G.advance = function (keys) {
-    var S = this.sim, EV = FF.EV, n, i, e, code, arg;
-    for (n = 0; n < STEPS; n++) {
+  G.note = function (text, points) {
+    this.log.unshift(text + (points ? "  +" + commas(points) : ""));
+    if (this.log.length > LOG_LINES) this.log.pop();
+  };
+
+  /* n steps of the model on one input byte; what happened goes to the lamps,
+   * the messages and the log */
+  G.steps = function (n, keys) {
+    var S = this.sim, EV = FF.EV, i, e, code, arg, before, what, K = S.K, t;
+    while (n-- > 0) {
+      before = S.score;
       S.step(keys);
+      t = S.t;
+      what = "";
       for (i = 0; i < S.ev.length; i++) {
         e = S.ev[i]; code = e >> 8; arg = e & 255;
-        if (code === EV.BUMPER) this.flash[3 + arg] = 5;
-        else if (code === EV.STANDUP) this.flash[13 + arg] = 8;
-        else if (code === EV.INLANE) this.flash[37 + arg] = 12;
-        else if (code === EV.OUTLANE) this.flash[39 + arg] = 20;
-        else if (code === EV.ORBIT) this.flash[17 + arg] = 30;
-        else if (code === EV.RAMP_DONE) this.say("RAMP - HOLE IS LIT");
-        else if (code === EV.ORBIT_DONE) this.say(arg ? "RIGHT ORBIT" : "LEFT ORBIT");
-        else if (code === EV.HORIZON) this.say("HORIZON - LOCK IS LIT", 100);
-        else if (code === EV.LOCK) this.say("PROBE " + arg + " LOCKED", 100);
-        else if (code === EV.SINGULARITY) this.say("SINGULARITY 100000", 160);
-        else if (code === EV.MODE) this.say(FF.MODE_NAMES[arg], 100);
-        else if (code === EV.LANES) this.say("BONUS X" + S.mult);
-        else if (code === EV.WORM) this.say("WORMHOLE " + "AB".charAt(arg));
-        else if (code === EV.KICKBACK) this.say("KICKBACK");
-        else if (code === EV.SAVED) this.say("BALL SAVED");
-        else if (code === EV.TILT) this.say("TILT", 140);
-        else if (code === EV.OVER) this.say("GAME OVER", 100000);
-        else if (code === EV.HOLE && !S.hole_serve && S.mode === 0) this.say("HOLE 1000");
+        if (code === EV.BUMPER) { this.flash[3 + arg] = t + 20; what = what || "BUMPER"; }
+        else if (code === EV.STANDUP) { this.flash[13 + arg] = t + 32; what = "TARGET " + (arg + 1); }
+        else if (code === EV.DROP) what = "HORIZON " + "HORIZON".charAt(arg);
+        else if (code === EV.INLANE) { this.flash[37 + arg] = t + 50; what = what || "INLANE"; }
+        else if (code === EV.OUTLANE) { this.flash[39 + arg] = t + 80; what = "OUTLANE"; }
+        else if (code === EV.ORBIT) this.flash[17 + arg] = t + 120;
+        else if (code === EV.TOPLANE) what = "TOP LANE " + (arg + 1);
+        else if (code === EV.SPIN) what = what || "SPINNER";
+        else if (code === EV.MOON) what = what || "MOON";
+        else if (code === EV.SLING) what = what || "SLINGSHOT";
+        else if (code === EV.SKILL) { what = "SKILL SHOT"; this.say("SKILL SHOT 5000", "SKILL SHOT", "5000"); }
+        else if (code === EV.RAMP_DONE) {
+          what = "RAMP";
+          this.say("RAMP - THE HOLE IS OPEN: SHOOT IT TO START A MODE", "RAMP 2500", "THE HOLE IS OPEN");
+        } else if (code === EV.ORBIT_DONE) {
+          what = arg ? "RIGHT ORBIT" : "LEFT ORBIT";
+          this.say(what + " - SHOOT THE OTHER ONE FOR DOUBLE", what, "OTHER SIDE X2");
+        } else if (code === EV.HORIZON) {
+          what = "HORIZON COMPLETE";
+          this.say("HORIZON COMPLETE - LOCK IS LIT: SHOOT THE HOLE", "HORIZON COMPLETE", "LOCK IS LIT");
+        } else if (code === EV.LOCK) {
+          what = "PROBE " + arg + " LOCKED";
+          if (arg < 3) this.say("PROBE " + arg + " LOCKED - " + (3 - arg) + " MORE FOR SINGULARITY", what, (3 - arg) + " MORE TO GO");
+        } else if (code === EV.SINGULARITY) {
+          what = "SINGULARITY";
+          this.say("SINGULARITY - THREE PROBES RELEASED: 100,000", "SINGULARITY", "100000");
+        } else if (code === EV.MODE) {
+          what = FF.MODE_NAMES[arg];
+          this.say(what + " - " + FF.MODE_GOALS[arg] + " FOR " + Math.round(K.MODE_T / RATE) + " SECONDS",
+                   MODE_SHORT[arg], MODE_SMALL[arg]);
+        } else if (code === EV.MODE_END) {
+          this.say(FF.MODE_NAMES[arg] + " IS OVER - SHOOT THE RAMP FOR THE NEXT MODE", MODE_SHORT[arg], "IS OVER");
+        } else if (code === EV.LANES) {
+          what = "TOP LANES";
+          this.say("ALL THREE TOP LANES - END OF BALL BONUS IS NOW X" + S.mult, "TOP LANES DONE", "BONUS X" + S.mult);
+        } else if (code === EV.WORM) { what = "WORMHOLE " + "AB".charAt(arg); }
+        else if (code === EV.KICKBACK) {
+          what = "KICKBACK";
+          this.say("KICKBACK - THE LOWER LEFT TARGETS RELIGHT IT", "KICKBACK", "TARGETS RELIGHT");
+        } else if (code === EV.SAVED) this.say("BALL SAVED - PLUNGE AGAIN", "BALL SAVED", "PLUNGE AGAIN");
+        else if (code === EV.TILT) this.say("TILT - FLIPPERS ARE DEAD UNTIL THE BALL DRAINS", "TILT", "");
+        else if (code === EV.HOLE) what = "HOLE";
+        else if (code === EV.BALL_END) {
+          this.queue = [];
+          this.message = null;
+          this.note("BALL " + arg + " BONUS", S.last_bonus);
+        }
+      }
+      if (what && S.score > before) this.note(what, S.score - before);
+      if (this.message && t >= this.messageEnd) this.message = null;
+      if (!this.message && this.queue.length) {
+        this.message = this.queue.shift();
+        this.messageEnd = t + MESSAGE_STEPS;
       }
     }
-    this.tick += 1;
-    for (i in this.flash) if (this.flash[i] > 0) this.flash[i] -= 1;
-    if (this.messageT > 0) this.messageT -= 1;
-    this.rollBall();
+  };
+
+  /* one GAME frame's worth of looking: the camera moves (at most once a frame,
+   * whatever the draw rate) */
+  G.frameTick = function () {
     if (!this.freeLook) this.moveCamera();
+  };
+
+  /* one game frame, as web_check.js and the 35 fps reckoning use it */
+  G.advance = function (keys) {
+    this.steps(STEPS, keys);
+    this.rollBall();
+    this.frameTick();
+  };
+
+  var MODE_SHORT = ["", "TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING", "SPAGHETTI"];
+  var MODE_BIG = [["", ""], ["DILATE", "ALL X2"], ["GRAVITY", "SHOOT HOLE"], ["DARK", "RAMP X5"],
+                  ["HAWKING", "BUMPERS"], ["SPAGHET", "TARGETS"]];
+  var MODE_SMALL = ["", "ALL SHOTS X2", "HOLE IS 10000", "RAMP ORBITS X5", "BUMPERS 500 UP", "TARGETS 2500"];
+
+  /* THE OBJECTIVE: one plain line saying what to shoot now. `hud` is the page's
+   * line; `big` two lines of up to 10 characters (the 5x7 font) and `small` two
+   * of up to 16 (the 3x5 font) for the glass displays; `lamps` the lamps that
+   * blink to point at it. sim/RULES.md is the table this is read from. */
+  G.objective = function () {
+    var S = this.sim, K = S.K, secs = Math.ceil(S.mode_t / RATE), n;
+    if (S.state === FF.ST_OVER) {
+      return {hud: "GAME OVER - FINAL SCORE " + commas(S.score) + " - PRESS R FOR A NEW GAME",
+              big: ["GAME OVER", "PRESS R"], small: ["GAME OVER", "PRESS R"], lamps: []};
+    }
+    if (S.bonus_hold && S.state === FF.ST_DRAINED) {
+      n = S.ball - 1;
+      return {hud: "BALL " + n + " OVER - BONUS " + commas(S.last_bonus) + " - PRESS A FLIPPER",
+              big: ["BONUS", commas(S.last_bonus)], small: ["BALL " + n + " OVER", "BONUS " + S.last_bonus], lamps: []};
+    }
+    if (S.tilted) return {hud: "TILT - THIS BALL IS LOST", big: ["TILT", ""], small: ["TILT", "BALL IS LOST"], lamps: []};
+    if (S.state === FF.ST_PLAY && S.reg === S.R.PLUNGER && S.gate) {
+      return {hud: "HOLD SPACE AND LET GO - A SOFT PLUNGE FOR THE BLINKING TOP LANE (SKILL SHOT 5000)",
+              big: ["HOLD SPACE", "LET GO"], small: ["PLUNGE FOR THE", "BLINKING LANE"], lamps: [S.skill_lane]};
+    }
+    if (S.mode) {
+      return {hud: FF.MODE_NAMES[S.mode] + " " + secs + "s - " + FF.MODE_GOALS[S.mode],
+              big: [MODE_BIG[S.mode][0] + " " + secs, MODE_BIG[S.mode][1]],
+              small: [MODE_SHORT[S.mode] + " " + secs, MODE_SMALL[S.mode]],
+              lamps: [[19, 17, 18], [43], [19, 17, 18], [3, 4, 5], [13, 14, 15, 16]][S.mode - 1].concat(
+                S.lock_lit ? [22 + S.locks] : [])};
+    }
+    if (S.lock_lit) {
+      n = S.locks + 1;
+      return {hud: "LOCK IS LIT - SHOOT THE HOLE TO LOCK PROBE " + n + " OF 3",
+              big: ["LOCK LIT", "SHOOT HOLE"], small: ["LOCK IS LIT", "SHOOT THE HOLE"], lamps: [22 + S.locks, 43]};
+    }
+    if (S.hole_lit) {
+      return {hud: "THE HOLE IS OPEN - SHOOT THE HOLE TO START " + FF.MODE_NAMES[S.next_mode],
+              big: ["HOLE OPEN", "SHOOT IT"], small: ["THE HOLE IS OPEN", "SHOOT THE HOLE"], lamps: [43, 26 + S.next_mode]};
+    }
+    if (S.skill_t && S.state === FF.ST_PLAY) {
+      return {hud: "SKILL SHOT - DROP INTO THE BLINKING TOP LANE FOR 5000",
+              big: ["SKILL SHOT", "TOP LANE"], small: ["SKILL SHOT", "BLINKING LANE"], lamps: [S.skill_lane]};
+    }
+    return {hud: "SHOOT THE RAMP TO OPEN THE HOLE - OR SPELL HORIZON TO LIGHT A LOCK",
+            big: ["SHOOT THE", "RAMP"], small: ["SHOOT THE RAMP", "TO OPEN THE HOLE"], lamps: [19]};
   };
 
   // ------------------------------------------------------------- the ball --
@@ -159,11 +271,15 @@
    * d turns it by d / R about the level axis across the travel. */
   G.rollBall = function () {
     var S = this.sim, x = S.x / 256, y = S.y / 256;
-    if (this.lastX < 0 || S.state !== FF.ST_PLAY) { this.lastX = x; this.lastY = y; this.speed = 0; return; }
+    if (this.lastX < 0 || S.state !== FF.ST_PLAY) {
+      this.lastX = x; this.lastY = y; this.rollT = S.t; this.speed = 0;
+      return;
+    }
     var dx = x - this.lastX, dy = y - this.lastY, d = Math.sqrt(dx * dx + dy * dy);
-    this.lastX = x; this.lastY = y;
-    if (d > 60) { this.speed = 0; return; }       // it was moved, not rolled
-    this.speed = d;
+    var dt = S.t - this.rollT;                     // steps since the ball was last drawn
+    this.lastX = x; this.lastY = y; this.rollT = S.t;
+    if (d > 60 || dt <= 0) { this.speed = 0; return; }   // it was moved, not rolled
+    this.speed = d * STEPS / dt;                   // as pixels a game frame, whatever the draw rate
     if (d < 0.01) return;
     this.heading = Math.atan2(dy, dx);
     var p = this.pole, tx = dx / d, ty = dy / d, th = d / this.DATA.ball.radius;
@@ -226,33 +342,38 @@
 
   // ----------------------------------------------------------- the lamps --
   G.lampStates = function () {
-    var S = this.sim, lit = [], i, blink = (this.tick >> 3) & 1, f = this.flash;
+    var S = this.sim, lit = [], i, t = S.t, f = this.flash;
+    var blink = ((t / BLINK_STEPS) | 0) & 1;
+    function fl(n) { return f[n] > t; }
     for (i = 0; i < 44; i++) lit.push(0);
     for (i = 0; i < 3; i++) lit[i] = (S.lanes >> i) & 1;
-    for (i = 0; i < 3; i++) lit[3 + i] = f[3 + i] > 0 ? 1 : 0;
+    for (i = 0; i < 3; i++) lit[3 + i] = fl(3 + i) ? 1 : 0;
     for (i = 0; i < 7; i++) lit[6 + i] = (S.drops >> i) & 1;                 // a target that is up shows its card
-    for (i = 0; i < 4; i++) lit[13 + i] = f[13 + i] > 0 ? ((f[13 + i] >> 1) & 1) : 1;
-    lit[17] = f[17] > 0 ? blink : 1;
-    lit[18] = f[18] > 0 ? blink : 1;
-    lit[19] = S.hole_lit ? 0 : 1;                                            // the ramp is the shot until the hole is lit
+    for (i = 0; i < 4; i++) lit[13 + i] = fl(13 + i) ? ((t >> 3) & 1) : 1;
+    lit[17] = 1;
+    lit[18] = 1;
+    lit[19] = 0;
     lit[20] = S.spin_v[0] > 0 ? 1 : 0;
     lit[21] = S.spin_v[1] > 0 ? 1 : 0;
-    for (i = 0; i < 3; i++) lit[22 + i] = i < S.locks ? 1 : (i === S.locks && S.lock_lit ? blink : 0);
+    for (i = 0; i < 3; i++) lit[22 + i] = i < S.locks ? 1 : 0;
     lit[25] = S.cool_worm ? 0 : 1;
     lit[26] = S.cool_worm ? 0 : 1;
-    for (i = 0; i < 5; i++) lit[27 + i] = (S.mode === i + 1) ? 1 : (S.hole_lit && S.next_mode === i + 1 ? blink : 0);
+    for (i = 0; i < 5; i++) lit[27 + i] = (S.mode === i + 1) ? 1 : 0;
     for (i = 0; i < 5; i++) lit[32 + i] = S.mult >= i + 2 ? 1 : 0;
-    for (i = 0; i < 4; i++) lit[37 + i] = f[37 + i] > 0 ? 1 : 0;
+    for (i = 0; i < 4; i++) lit[37 + i] = fl(37 + i) ? 1 : 0;
     lit[41] = S.kickback;
-    lit[42] = S.save_t > 0 ? blink : 0;
-    lit[43] = (S.hole_lit || S.lock_lit) ? blink : 0;
+    lit[42] = S.save_t > 0 ? 1 : 0;
+    lit[43] = 0;
+    // THE WANTED SHOT BLINKS, three times a second: the table points at the goal
+    var want = this.objective().lamps;
+    for (i = 0; i < want.length; i++) lit[want[i]] = blink;
     return lit;
   };
 
   /* the 256 colours for this frame: the table's, the ball's, the lamps as the
    * rules have them, and each cycle's run turned (PALETTE.md) */
   G.buildPalette = function () {
-    var D = this.DATA, pal = this.pal, src = D.pal, i, k, c, lm, n, a, step, turn, to, dim;
+    var D = this.DATA, pal = this.pal, src = D.pal, i, k, c, lm, n, a, step, turn, to;
     for (i = 0; i < 256; i++) { pal[i * 3] = src[i][0]; pal[i * 3 + 1] = src[i][1]; pal[i * 3 + 2] = src[i][2]; }
     if (this.sim.mode === 3) {                    // Lights Out is a palette mood: the table's 64 colours go dim
       for (i = 0; i < 64 * 3; i++) pal[i] = (pal[i] * 5) >> 4;
@@ -269,7 +390,7 @@
       c = lit[i] ? lm.halo_on : lm.halo_off;
       pal[lm.halo * 3] = c[0]; pal[lm.halo * 3 + 1] = c[1]; pal[lm.halo * 3 + 2] = c[2];
     }
-    var phase = Math.floor(this.tick * CYCLE_HZ / FPS);
+    var phase = Math.floor(this.sim.t * CYCLE_HZ / RATE);
     for (i = 0; i < D.cycles.length; i++) {
       c = D.cycles[i]; n = c.len; a = c.start; turn = c.turn;
       step = c.name === "starfield twinkle" ? phase >> 1 : phase;
@@ -316,38 +437,38 @@
     return s + out;
   }
 
-  G.statusLine = function () {
-    var S = this.sim;
-    if (S.state === FF.ST_OVER) return "GAME OVER";
-    if (S.tilted) return "TILT";
-    if (S.mode) return FF.MODE_NAMES[S.mode];
-    if (S.lock_lit) return "LOCK IS LIT";
-    if (S.hole_lit) return "HOLE IS LIT";
-    if (S.reg === S.R.PLUNGER && S.gate) return "PLUNGE";
-    return "SHOOT THE RAMP";
-  };
+  function clean(s, n) { return s.replace(/[^A-Z0-9 .:>,-]/g, " ").slice(0, n); }
 
+  /* Both displays say what to do; the one in view is the one that matters.
+   *   the scanner (upper): the objective in big letters, then ball, locks, bonus
+   *   the helm (lower):    the score, the objective in small letters, a mode's timer
+   * A message takes over both for its three seconds. */
   G.drawDisplays = function () {
-    var S = this.sim, F3 = this.DATA.font3, F5 = this.DATA.font5, d, i, x, w;
-    // the scanner (upper): the table's name, the state of play, the last thing that happened
+    var S = this.sim, F3 = this.DATA.font3, F5 = this.DATA.font5, d, i, x;
+    var o = this.objective(), msg = this.message;
     d = this.dots[0];
     for (i = 0; i < d.length; i++) d[i] = 0;
-    this.centre(d, F3, 1, "EVENT HORIZON", 15);
-    for (x = 2; x < 62; x += 3) d[8 * 64 + x] = 4;
-    this.centre(d, F3, 10, this.statusLine().slice(0, 16), 12);
-    if (this.messageT > 0) this.centre(d, F3, 18, this.message.replace(/[^A-Z0-9 .:>-]/g, " ").slice(0, 16), 15);
-    // the helm (lower): the score, the ball and the locks, a mode timer
+    if (msg) {
+      this.centre(d, F3, 3, clean(msg.a, 16), 15);
+      this.centre(d, F3, 11, clean(msg.b, 16), 12);
+    } else {
+      this.centre(d, F5, 0, clean(o.big[0], 10).replace(/[.:>]/g, " "), 15);
+      this.centre(d, F5, 8, clean(o.big[1], 10).replace(/[.:>]/g, " "), 13);
+    }
+    for (x = 2; x < 62; x += 3) d[17 * 64 + x] = 4;
+    this.centre(d, F3, 19, "BALL " + S.ball + " LOCK " + S.locks + " X" + S.mult, 9);
     d = this.dots[1];
     for (i = 0; i < d.length; i++) d[i] = 0;
-    this.centre(d, F5, 1, commas(S.score), 15);
-    for (x = 2; x < 62; x++) d[9 * 64 + x] = 5;
-    this.text(d, F3, 2, 11, "BALL " + S.ball, 12);
-    w = this.textWidth(F3, "LOCK " + S.locks);
-    this.text(d, F3, 62 - w, 11, "LOCK " + S.locks, 12);
-    var left = S.mode_t ? Math.ceil(60 * S.mode_t / S.K.MODE_T) : 0;
-    for (x = 0; x < 60; x++) {
-      var sh = x < left ? 15 - ((x * 10 / 60) | 0) : 1;
-      d[19 * 64 + 2 + x] = sh; d[20 * 64 + 2 + x] = sh; d[21 * 64 + 2 + x] = sh;
+    this.centre(d, F5, 0, commas(S.score), 15);
+    for (x = 2; x < 62; x++) d[8 * 64 + x] = 4;
+    this.centre(d, F3, 10, clean(msg ? msg.a : o.small[0], 16), msg ? 15 : 12);
+    this.centre(d, F3, 16, clean(msg ? msg.b : o.small[1], 16), 12);
+    if (S.mode_t) {
+      var left = Math.ceil(60 * S.mode_t / S.K.MODE_T);
+      for (x = 0; x < 60; x++) {
+        var sh = x < left ? 15 - ((x * 10 / 60) | 0) : 1;
+        d[22 * 64 + 2 + x] = sh; d[23 * 64 + 2 + x] = sh;
+      }
     }
   };
 
@@ -489,6 +610,7 @@
     var img = ctx.createImageData(VIEW_W, VIEW_H);
     var out32 = new Uint32Array(img.data.buffer);
     var keys = 0, paused = false, debug = true, lookDir = 0;
+    var everyRefresh = false;                      // key B: draw on every refresh, or on every other one
     var el = function (id) { return doc.getElementById(id); };
     var KEYMAP = {
       KeyZ: 1, ShiftLeft: 1, Slash: 2, KeyM: 2, ShiftRight: 2, Space: 4, ArrowDown: 4, Enter: 4,
@@ -521,6 +643,7 @@
       else if (c === "KeyC") game.showMap = !game.showMap;
       else if (c === "KeyL") { game.freeLook = !game.freeLook; lookDir = 0; }
       else if (c === "KeyI") debug = !debug;
+      else if (c === "KeyB") everyRefresh = !everyRefresh;
     }
     doc.addEventListener("keydown", function (e) { key(e, true); });
     doc.addEventListener("keyup", function (e) { key(e, false); });
@@ -560,49 +683,66 @@
     win.addEventListener("resize", size);
     size();
 
-    var frames = 0, t0 = 0, rate = 0;
+    var rate = 0, drawn = 0, drawRate = 0, stepCount = 0, t0 = 0;
     function hud() {
-      var S = game.sim;
+      var S = game.sim, o = game.objective();
       el("score").textContent = commas(S.score);
       el("ball").textContent = S.ball;
       el("locks").textContent = S.locks + (S.lock_lit ? " (lit)" : "");
       el("mult").textContent = S.mult;
-      el("mode").textContent = S.mode ? FF.MODE_NAMES[S.mode] + "  " + Math.ceil(S.mode_t / 140) + " s"
-        : game.statusLine();
-      el("msg").textContent = paused ? "PAUSED" : (game.messageT > 0 ? game.message : "") +
-        (S.state === FF.ST_OVER ? " - press R" : "");
+      el("obj").textContent = o.hud;
+      el("msg").textContent = paused ? "PAUSED" : (game.message ? game.message.hud : "");
+      el("log").textContent = game.log.join("\n");
+      el("draw").textContent = "draw: " + (everyRefresh ? "every refresh" : "every other refresh") +
+        " (" + drawRate.toFixed(0) + " a second here; the game: 35, or the ball at 70) - B changes it";
       el("dbg").textContent = !debug ? "" :
-        "ball " + game.speed.toFixed(1) + " px/frame   " + rate.toFixed(0) + " steps/s\n" +
+        "ball " + game.speed.toFixed(1) + " px a game frame   " + rate.toFixed(0) + " steps/s\n" +
         "x " + (S.x >> 8) + " line " + lineOf(S.y) + " level " + S.level + "   view " + game.cam +
         (game.freeLook ? " FREE" : "") + (game.showMap ? " MAP" : "");
     }
 
-    var last = 0, acc = 0, FRAME = 1000 / FPS;
+    function present() {
+      game.rollBall();
+      game.render();
+      game.toRGBA(out32);
+      ctx.putImageData(img, 0, 0);
+      drawn += 1;
+    }
+
+    /* THE LOOP. The model takes its 140 steps a second off the clock, the same
+     * in both draw modes. A "game frame" is two refreshes: the camera moves once
+     * in it. The picture is drawn on every refresh, or on every other one - an
+     * APPROXIMATION of the machine's choice between the ball at 70 a second and
+     * everything at 35, on a monitor that is usually 60 Hz. */
+    var last = 0, owed = 0, refresh = 0;
     function loop(now) {
       if (!last) { last = now; t0 = now; }
-      var dt = now - last, n = 0;
+      var dt = now - last, n;
       last = now;
-      if (dt > 250) dt = 250;                      // a hidden tab: do not try to catch up
-      acc += dt;
-      while (acc >= FRAME && n < 3) {
-        if (!paused) { game.advance(keys); frames += 1; }
+      if (dt > 100) dt = 100;                      // a hidden tab: do not try to catch up
+      refresh += 1;
+      if (!paused) {
+        owed += dt * RATE / 1000;
+        n = Math.floor(owed);
+        owed -= n;
+        if (n > 16) n = 16;
+        game.steps(n, keys);
+        stepCount += n;
+      }
+      if ((refresh & 1) === 0) {
+        if (!paused) game.frameTick();
         if (game.freeLook && lookDir) game.cam = Math.max(0, Math.min(WORLD_H - VIEW_H, game.cam + lookDir * 6));
-        acc -= FRAME;
-        n += 1;
       }
-      if (acc > FRAME) acc = 0;
-      if (n) {
-        game.render();
-        game.toRGBA(out32);
-        ctx.putImageData(img, 0, 0);
-        if (now - t0 >= 1000) { rate = frames * STEPS * 1000 / (now - t0); frames = 0; t0 = now; }
-        hud();
+      if (everyRefresh || (refresh & 1) === 0) present();
+      if (now - t0 >= 1000) {
+        rate = stepCount * 1000 / (now - t0);
+        drawRate = drawn * 1000 / (now - t0);
+        stepCount = 0; drawn = 0; t0 = now;
       }
+      if ((refresh & 1) === 0) hud();
       win.requestAnimationFrame(loop);
     }
-    game.render();
-    game.toRGBA(out32);
-    ctx.putImageData(img, 0, 0);
+    present();
     hud();
     win.requestAnimationFrame(loop);
     return game;

@@ -19,7 +19,7 @@ Object.keys(table.blobs).forEach(function (k) {
 });
 var tr = JSON.parse(fs.readFileSync(path.join(here, "trace.json"), "utf8"));
 var S = new FF.Sim(table, tr.K, tr.TAB);
-var names = ["x", "y", "vx", "vy", "level", "state", "flipper0", "flipper1", "flipper2", "score", "drops", "gate", "ball"];
+var names = ["x", "y", "vx", "vy", "level", "state", "flipper0", "flipper1", "flipper2", "score", "drops", "gate", "ball", "mode", "locks", "mult"];
 var n = tr.inputs.length, F = tr.fields, bad = 0, evs = 0;
 for (var t = 0; t < n && !bad; t++) {
   S.step(tr.inputs[t]);

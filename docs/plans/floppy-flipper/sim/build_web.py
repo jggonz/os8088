@@ -6,11 +6,9 @@
 It embeds, with no network access and no library:
   the compiled table  eh.table.json + eh.table.bin, exactly as ffsim.py loads them
   the constants       ffsim.build_constants(140), and ffsim's SIN/ATAN tables
-  the art             the plate ehart paints for the play layout, as palette
-                      indices, with its palette, lamps and colour cycles; the
-                      collision layer's additions (ehcollide.DIVERGENCES) are
-                      drawn on it as plain light lines, so that nothing the
-                      ball bounces off is invisible
+  the art             the plate ehart paints for ehlayout's glass layout, as
+                      palette indices, with its palette, lamps and colour
+                      cycles. Everything the ball bounces off is in the art
   sprites             each flipper in 9 poses and the moon, painted by
                       ehart.sprites(); the probe ball's 128 pole frames and 24
                       blur frames from ball/ffball.py (technique A)
@@ -41,7 +39,6 @@ import fftable  # noqa: E402
 from ehlayout import ASPECT, H, W  # noqa: E402
 
 NPOSE = 9
-ADD_INDEX = ehart.tidx("wall", 4)          # the colour collision-only additions are drawn in
 TRANSPARENT = 255
 
 
@@ -138,49 +135,26 @@ def blob(a):
 
 
 # ------------------------------------------------------------------- art --
-def additions(C):
-    """Lines (world pixels, lines) for what the collision layer adds to the art."""
-    L = C["L"]
-    pfx0, pfy0, pfx1, _ = L["playfield"]
-    cx = (pfx0 + pfx1) / 2.0
-    out = [[(pfx0, 418), (pfx0 + 12, 436)], [(pfx1, 418), (pfx1 - 12, 436)]]
-    arc = []
-    for k in range(40, 65):
-        t = math.pi / 2 * k / 64
-        arc.append((cx + (pfx1 - cx) * math.sin(t), pfy0 + 43.0 - 43.0 * math.cos(t)))
-    arc.append((pfx1, L["plunger"][1]))
-    out.append(arc)
-    e0 = C["props"]["ramp"]["mouth"]
-    dx, dy = C["props"]["ramp"]["dir"]
-    for sgn in (-1, 1):
-        a = (e0[0] - 5 * dx - sgn * 12 * dy, e0[1] - 5 * dy + sgn * 12 * dx)
-        b = (e0[0] + 30 * dx - sgn * 3.5 * dy, e0[1] + 30 * dy + sgn * 3.5 * dx)
-        out.append([(a[0], a[1] / ASPECT), (b[0], b[1] / ASPECT)])
-    return out
-
-
-def draw_additions(plate, lines):
-    im = Image.fromarray(plate.copy(), "P")
-    d = ImageDraw.Draw(im)
-    for ln in lines:
-        d.line([(float(x), float(y)) for x, y in ln], fill=ADD_INDEX, width=1)
-    return np.asarray(im).copy()
-
-
 def ramp_over(L):
-    """Pixels of the ramp's rails and wire: drawn OVER a ball that is under the ramp."""
+    """Pixels of the ramp's rails, funnel guides and wire: drawn OVER a ball
+    that is under the ramp. The same shapes ehart paints."""
     X, Y = ehart.XW, ehart.YW
-    pts = [ehart.T(p) for p in L["ramp"]]
-    kw = L["ramp_wire"]
-    solid, wire = pts[:kw + 1], pts[kw:]
+    solid, wire = ehart.ramp_line(L)
+    rw = float(L["ramp_w"])
 
     def cut(p, q):
         ln = math.hypot(q[0] - p[0], q[1] - p[1])
         return ((X - p[0]) * (q[0] - p[0]) + (Y - p[1]) * (q[1] - p[1])) / ln
 
     d_s = ehart.sd_pline(X, Y, solid)
-    inb = np.minimum(cut(solid[0], solid[1]), cut(solid[-1], solid[-2]))
-    rail = (np.abs(d_s - 9.2) < 1.3) & (inb > 0)
+    h0 = cut(solid[0], solid[1])
+    inb = np.minimum(h0, cut(solid[-1], solid[-2]))
+    e0, md, mp, (m_l, m_r, m_len) = ehart.ramp_mouth(L)
+    t_m = (X - e0[0]) * mp[0] + (Y - e0[1]) * mp[1]
+    k = np.clip((m_len - h0) / m_len, 0, 1)
+    half = np.where(t_m >= 0, rw + (m_r + 8.8 - rw) * k, rw + (m_l + 8.8 - rw) * k)
+    zone = (h0 > -5.0) & (h0 < m_len) & (np.abs(t_m) < half + 6)
+    rail = np.where(zone, np.abs(np.abs(t_m) - half) < 1.3, (np.abs(d_s - rw) < 1.3) & (inb > 0))
     d_w = ehart.sd_pline(X, Y, wire)
     inw = np.minimum(cut(wire[0], wire[1]), cut(wire[-1], wire[-2]) + 2)
     wires = (np.abs(d_w - 3.8) < 0.9) & (inw > 0)
@@ -250,7 +224,7 @@ def build():
     with open(os.path.join(HERE, "eh.table.json")) as f:
         assert json.load(f) == json.loads(json.dumps(tjson)), "eh.table.json is stale: run fftable.py"
     K = ffsim.build_constants(140)
-    plate = draw_additions(P["plate"], additions(C))
+    plate = P["plate"]
     over = np.packbits(ramp_over(L), axis=1)
     flips, moon = flipper_sprites(L, tjson, K)
     lamps = [dict(name=str(n), group=str(g), core=int(c), halo=int(h), on=list(on), off=list(off),
@@ -263,7 +237,7 @@ def build():
         plate=blob(plate), pal=[[int(v) for v in c] for c in P["pal"]],
         over=blob(over), lamps=lamps, cycles=cycles,
         flippers=flips, moon=moon, ball=ball_data(),
-        font3=ehart.F3, font5=ehart.F5, led0=int(ehart.LED0), add_index=int(ADD_INDEX),
+        font3=ehart.F3, font5=ehart.F5, led0=int(ehart.LED0),
     )
     return data
 
@@ -284,9 +258,12 @@ PAGE = r"""<!DOCTYPE html>
   #hud { border: 1px solid #2a3350; padding: 6px 8px; margin-bottom: 8px; }
   #hud b { color: #ffd070; }
   #score { font-size: 24px; color: #ffb030; }
-  #mode { color: #8ae6ff; min-height: 1.4em; }
+  #obj { color: #8ae6ff; min-height: 2.8em; font-weight: bold; margin-top: 4px; }
+  #log { color: #b8c0d8; white-space: pre; min-height: 5.6em; font-size: 12px; border-top: 1px solid #2a3350;
+         margin-top: 4px; padding-top: 4px; }
+  #draw { color: #7d86a0; font-size: 12px; }
   #dbg { color: #7d86a0; white-space: pre; min-height: 2.8em; font-size: 12px; }
-  #msg { color: #ff8a8a; }
+  #msg { color: #ffd070; min-height: 2.8em; }
   kbd { border: 1px solid #44507a; border-radius: 3px; padding: 0 4px; color: #e8ecf8; background: #151a2c; }
   table { border-collapse: collapse; }
   td { padding: 1px 8px 1px 0; vertical-align: top; }
@@ -311,8 +288,10 @@ PAGE = r"""<!DOCTYPE html>
     <div id="hud">
       <div id="score">0</div>
       <div><b>BALL</b> <span id="ball">1</span> of 3 &nbsp; <b>LOCKS</b> <span id="locks">0</span> &nbsp; <b>BONUS</b> x<span id="mult">1</span></div>
-      <div id="mode"></div>
+      <div id="obj"></div>
       <div id="msg"></div>
+      <div id="log"></div>
+      <div id="draw"></div>
       <div id="dbg"></div>
     </div>
     <table>
@@ -322,16 +301,19 @@ PAGE = r"""<!DOCTYPE html>
       <tr><td><kbd>Left</kbd> <kbd>Right</kbd> <kbd>Up</kbd><br><kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd></td><td>nudge left, right, up (too many tilts)</td></tr>
       <tr><td><kbd>P</kbd></td><td>pause</td></tr>
       <tr><td><kbd>R</kbd></td><td>restart</td></tr>
+      <tr><td><kbd>B</kbd></td><td>draw on every refresh, or every other one</td></tr>
       <tr><td><kbd>C</kbd></td><td>show the collision map</td></tr>
       <tr><td><kbd>L</kbd></td><td>free look (Up / Down move the view)</td></tr>
       <tr><td><kbd>I</kbd></td><td>the debug line</td></tr>
     </table>
-    <p class="note">The flippers also change the lit top lane. The ramp lights the hole; the hole then starts
-    a mode (scores doubled; Time Dilation slows the open floor). All of HORIZON lights a lock; three locks
-    are the Singularity. This is the host model of a game for a 4.77 MHz 8088: the physics is the integer
-    model the assembly will be written to, at 140 steps and 35 frames a second.</p>
-    <p class="note">Plain light lines on the table (a flap at each orbit's foot, the arc at the top right,
-    the funnel at the ramp's mouth) are walls the collision layer adds to the art.</p>
+    <p class="note"><b>The line in blue is what to shoot now</b>, and its lamp on the table blinks. The ramp
+    (the violet track, from the left flipper) opens the hole; the hole then starts a mode for 20 seconds.
+    Spelling HORIZON (the yellow targets, from the upper right flipper) lights a lock; the hole then locks
+    a probe; three locks are the Singularity. The three top lanes raise the end-of-ball bonus; the flippers
+    move their lights. sim/RULES.md has all of it.</p>
+    <p class="note">The physics is the integer model the 8088 assembly will be written to, at 140 steps a
+    second. <kbd>B</kbd> is an approximation: the game will show 35 frames a second, with the option of the
+    ball at 70; a browser shows its own refresh rate (usually 60), or half of it.</p>
   </div>
 </div>
 <script id="data" type="application/json">__DATA__</script>

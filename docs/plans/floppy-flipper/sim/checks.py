@@ -25,6 +25,11 @@ over the art at the tube's true shape), and exits 1 if a hard check fails:
       flipper reach the HORIZON targets
   (d) the same autoplayer on a 4 x 4 map, for the cell-size verdict
   (e) a sanity run at 120 and at 100 steps a second (CGA, Hercules)
+  (g) the timing window of each main shot from the cradle technique
+  (h) how fast a hard flip is, and how fast an orbit lane hands a ball over
+  (f) how hard each shot is: over a spread of ways a ball reaches a flipper,
+      a flip at every step it is over the flipper; the fraction that make
+      the shot, and the timing window
 
 The JavaScript port has its own check: make_trace.py, then node trace_check.js.
 """
@@ -425,9 +430,9 @@ def scripted():
 
 
 # --------------------------------------------------------------- (c) aim --
-def cradle(i):
-    """Hold flipper i up with a ball over it; returns (rests, sim)."""
-    S = new_sim()
+def cradle(i, settle=560, K=None):
+    """Hold flipper i up with a ball over it for `settle` steps; returns (rests, sim, where)."""
+    S = new_sim(K=K)
     F = S.FL[i]
     key = F["key"]
     for _ in range(40):
@@ -443,9 +448,9 @@ def cradle(i):
     S.state, S.gate, S.level, S.save_t = ST_PLAY, 0, 0, 0
     S.reg = S.region(S.x, S.y)
     last = None
-    for t in range(140 * 4):
+    for t in range(settle):
         S.step(key)
-        if t == 140 * 3:
+        if t == settle - 140:
             last = (S.x, S.y)
     still = abs(S.x - last[0]) + abs(S.y - last[1]) < 256 and abs(S.vx) + abs(S.vy) < 40
     rx, ry = S.x - F["px"], S.y - F["py"]
@@ -530,6 +535,193 @@ def aim_table(i, name, S0, delays, plot_name, title):
     return rows
 
 
+# ------------------------------------- (g) the window, the way it is played --
+def cradle_windows(i, name, shots, K=None, settles=(560, 563, 566)):
+    """THE OWNER'S TECHNIQUE: cradle the ball on flipper i until it is still,
+    let the flipper down, and flip again D steps after letting go - for every
+    D across the roll down the flipper. A shot MAKES only if it completes (the
+    ramp to its end, an orbit round the arch, the hole's capture, a HORIZON
+    target hit before anything else). The window is the number of D that
+    make it, in milliseconds, with where on the flipper the ball was (u, in
+    units from the pivot). Three cradles a few steps apart are averaged: the
+    ball settles a hair differently each time."""
+    import copy
+    res = {k: [] for k in shots}
+    where = {k: [] for k in shots}
+    for settle in settles:
+        ok, S0, _ = cradle(i, settle, K)
+        key = S0.FL[i]["key"]
+        F = S0.FL[i]
+        hits = {k: 0 for k in shots}
+        for d in range(0, 260):
+            S = copy.deepcopy(S0)
+            got = set()
+            first = None
+            u = 0.0
+            gone = False
+            for t in range(140 * 5):
+                S.step(key if d <= t < d + 40 else 0)
+                if t == d - 1:
+                    rx, ry = S.x - F["px"], S.y - F["py"]
+                    a = F["rest"] & 1023
+                    u = ((rx * ffsim.COS[a] + ry * ffsim.SIN[a]) >> 14) / 256.0
+                    gone = u > F["len"] / 256.0 + 6 or S.state != ST_PLAY
+                    if gone:
+                        break
+                for e in S.ev:
+                    code, arg = e >> 8, e & 255
+                    if t < d:
+                        continue
+                    if code == ffsim.EV_RAMP_DONE:
+                        got.add("ramp")
+                    elif code == ffsim.EV_ORBIT:
+                        got.add(("left", "right")[arg] + " orbit entered")
+                    elif code == ffsim.EV_ORBIT_DONE:
+                        got.add(("left", "right")[arg] + " orbit")
+                    elif code == ffsim.EV_HOLE and t < d + 400:
+                        got.add("hole")
+                    if first is None and code in FIRST and code != ffsim.EV_SLING:
+                        first = code
+                        if code == ffsim.EV_DROP:
+                            got.add("HORIZON")
+                if S.state not in (ST_PLAY, ffsim.ST_HOLE, ffsim.ST_WORM):
+                    break
+                if t > d + 220 and S.level == 0 and S.line(S.y) > 505 and S.reg not in (S.R["ORBIT_L"], S.R["ORBIT_R"]):
+                    break
+            if gone:
+                break
+            for k in shots:
+                if k in got:
+                    hits[k] += 1
+                    where[k].append(u)
+        for k in shots:
+            res[k].append(hits[k])
+    out = {}
+    for k in shots:
+        ms = [round(v * 1000 / 140.0) for v in res[k]]
+        out[k] = sum(ms) / float(len(ms))
+        say("      %-8s %-20s window %3.0f ms (%s over three cradles)%s" % (
+            name, k, out[k], "/".join(str(v) for v in ms),
+            "; ball %.0f to %.0f units along the flipper" % (min(where[k]), max(where[k])) if where[k] else ""))
+    return out
+
+
+# ------------------------------------------------- (f) how hard is a shot --
+def situations(i):
+    """A spread of ways a ball comes to flipper i (0 left, 1 right, 2 upper),
+    as (name, sim ready to run with no key held)."""
+    import copy
+    out = []
+    ok, S0, _ = cradle(i)
+    out.append(("released from a cradle", S0))
+    if i < 2:
+        for v0 in (0.0, 1.0, 2.0, 3.0):                   # down the inlane, slow to fast
+            S = new_sim()
+            place(S, 40 if i == 0 else 260, 472, 0.0, v0)
+            out.append(("down the inlane at %.0f" % v0, S))
+        for x, v0 in ((112, 1.0), (124, 2.0), (106, 2.5)):  # falling onto the flipper from the open floor
+            S = new_sim()
+            place(S, x if i == 0 else 300 - x, 500, 0.15 if i == 0 else -0.15, v0)
+            out.append(("falling on it at x %d, %.1f" % (x if i == 0 else 300 - x, v0), S))
+    else:
+        for v0 in (0.3, 1.0, 2.0, 3.0):
+            S = new_sim()
+            place(S, 257, 262, 0.0, v0)
+            out.append(("down the feed lane at %.1f" % v0, S))
+    return out
+
+
+def over_flipper(S, i):
+    """Is the ball on or just over flipper i's face (at rest), where a player would flip?"""
+    F = S.FL[i]
+    rx, ry = S.x - F["px"], S.y - F["py"]
+    if abs(rx) > 70 * 256 or abs(ry) > 70 * 256 or S.level or S.state != ST_PLAY:
+        return False
+    a = F["rest"] & 1023
+    c, s = ffsim.COS[a], ffsim.SIN[a]
+    u = (rx * c + ry * s) >> 14
+    top = ((ry * c - rx * s) >> 14) * F["dir"]
+    if i == 2:                                            # the feed lane lands a ball on the upper flipper's hub
+        return -14 * 256 < u < F["len"] + 3 * 256 and 0 < top < F["rb"] + 14 * 256
+    return 2 * 256 < u < F["len"] + 3 * 256 and 0 < top < F["rb"] + 9 * 256
+
+
+def flip_outcome(S0, key, t_flip, t_now):
+    """Copy S0 (already at step t_now), flip at once, and see what the ball does in 3.5 s."""
+    import copy
+    S = copy.deepcopy(S0)
+    got = set()
+    first = None
+    for t in range(490):
+        S.step(key if t < 40 else 0)
+        for e in S.ev:
+            code, arg = e >> 8, e & 255
+            if code == ffsim.EV_RAMP_IN and t < 220:
+                got.add("ramp entered")
+            elif code == ffsim.EV_RAMP_DONE and "ramp entered" in got:
+                got.add("ramp")
+            elif code == ffsim.EV_ORBIT and t < 300:
+                got.add(("left", "right")[arg] + " orbit entered")
+            elif code == ffsim.EV_ORBIT_DONE:
+                got.add(("left", "right")[arg] + " orbit")
+            elif code == ffsim.EV_HOLE and t < 350:
+                got.add("hole")
+            elif code == ffsim.EV_WORM and t < 300:
+                got.add("wormhole " + "AB"[arg])
+            if first is None and code in FIRST and code != ffsim.EV_SLING:
+                first = code
+                if code == ffsim.EV_DROP:
+                    got.add("HORIZON")
+        if S.state != ST_PLAY and S.state != ffsim.ST_HOLE and S.state != ffsim.ST_WORM:
+            break
+        if t > 150 and S.level == 0 and S.line(S.y) > 505 and S.vy > 0 and not got:
+            break                                         # back at the flippers with nothing made
+    return got
+
+
+def shot_stats(i, name, shots):
+    """Every situation, a flip at every step the ball is over the flipper:
+    the FRACTION of those flips that make each shot, and how long the longest
+    unbroken run of making flips lasts (a player's timing window)."""
+    key = new_sim().FL[i]["key"]
+    total = 0
+    made = {k: 0 for k in shots}
+    window = {k: [] for k in shots}
+    for sname, S in situations(i):
+        hits = {k: [] for k in shots}
+        seen = 0
+        for t in range(140 * 4):
+            if over_flipper(S, i):
+                seen += 1
+                got = flip_outcome(S, key, t, t)
+                for k in shots:
+                    hits[k].append(k in got)
+            elif seen and (S.state != ST_PLAY or S.line(S.y) > 580):
+                break
+            S.step(0)
+        total += seen
+        for k in shots:
+            made[k] += sum(hits[k])
+            run = best = 0
+            for h in hits[k]:
+                run = run + 1 if h else 0
+                best = max(best, run)
+            window[k].append(best)
+    say("(f) %s flipper: %d flips over %d situations (released from a cradle; %s)" % (
+        name, total, len(window[shots[0]]),
+        "down the inlane at 0 to 3 units a step; falling onto it from the open floor" if i < 2
+        else "down the feed lane at 0.3 to 3 units a step"))
+    res = {}
+    for k in shots:
+        w = window[k]
+        res[k] = made[k] / float(max(1, total))
+        say("      %-20s %5.1f%% of flips; makeable in %d of %d situations; widest timing window %s ms "
+            "(median %d ms)" % (k, 100.0 * res[k], sum(1 for v in w if v), len(w),
+                                "/".join("%d" % round(v * 1000 / 140.0) for v in w),
+                                round(sorted(w)[len(w) // 2] * 1000 / 140.0)))
+    return res
+
+
 def main():
     quick = "--quick" in sys.argv
     fail = []
@@ -547,18 +739,18 @@ def main():
         if not ok and i < 2:
             fail.append("cradle " + name)
     ok, S0, _ = cradle(0)
-    r0 = aim_table(0, "left", S0, range(20, 126), "check-c-aim-left.png",
-                   "left flipper: a cradled ball is released, and flipped again N steps later (N = 20..125)")
+    r0 = aim_table(0, "left", S0, range(20, 230), "check-c-aim-left.png",
+                   "left flipper: a cradled ball is released, and flipped again N steps later (N = 20..229)")
     ok, S0, _ = cradle(1)
-    r1 = aim_table(1, "right", S0, range(20, 126), "check-c-aim-right.png",
-                   "right flipper: a cradled ball is released, and flipped again N steps later (N = 20..125)")
+    r1 = aim_table(1, "right", S0, range(20, 230), "check-c-aim-right.png",
+                   "right flipper: a cradled ball is released, and flipped again N steps later (N = 20..229)")
     ok, S0, _ = cradle(2)
-    r2 = aim_table(2, "upper", S0, range(30, 100), "check-c-aim-upper.png",
-                   "upper flipper: a cradled ball is released, and flipped again N steps later (N = 30..99)")
+    r2 = aim_table(2, "upper", S0, range(20, 170), "check-c-aim-upper.png",
+                   "upper flipper: a cradled ball is released, and flipped again N steps later (N = 20..169)")
     S0 = new_sim()
     place(S0, 257, 262, 0.0, 0.5)
-    r3 = aim_table(2, "upper", S0, range(60, 110), "check-c-aim-upper-feed.png",
-                   "upper flipper: a ball rolls down the feed lane, flipped once N steps after it enters (N = 60..109)")
+    r3 = aim_table(2, "upper", S0, range(60, 170), "check-c-aim-upper-feed.png",
+                   "upper flipper: a ball rolls down the feed lane, flipped once N steps after it enters (N = 60..169)")
     if "RAMP COMPLETED" not in r0:
         fail.append("the left flipper cannot make the ramp from a cradle")
     if "right orbit lane" not in r0:
@@ -570,6 +762,64 @@ def main():
     hz = sorted(k for k in r2 if k.startswith("HORIZON"))
     say("(c) HORIZON targets the upper flipper reaches first from a cradle: %d of 7 (%s)" % (
         len(hz), ", ".join(k[-2] for k in hz)))
+    say()
+    say("(g) THE TIMING WINDOW, the way the table is played: cradle the ball until it is still, let the flipper")
+    say("    down, flip again D steps later, for every D. A shot makes only if it COMPLETES. (The page reads")
+    say("    the keys once a displayed frame, so to a player a window is a whole number of 29 ms frames.)")
+    w0 = cradle_windows(0, "left", ["ramp", "right orbit entered", "right orbit", "hole"])
+    w1 = cradle_windows(1, "right", ["left orbit entered", "left orbit", "hole"])
+    w2 = cradle_windows(2, "upper", ["HORIZON"])
+    for nm, w, target in (("ramp", w0["ramp"], 55), ("HORIZON from the upper flipper", w2["HORIZON"], 55)):
+        if w < target:
+            fail.append("the %s window is %d ms" % (nm, w))
+    for nm, w in (("right orbit", w0["right orbit"]), ("left orbit", w1["left orbit"])):
+        if w < 60:
+            say("      NOTE: the %s window is %d ms, short of the 60 ms working target (see RULES.md, 'orbits')" % (nm, w))
+    say()
+    # how fast a hard flip is, and how fast an orbit lane hands the ball to the flippers
+    import copy
+    import math
+    ok, S0, _ = cradle(0)
+    best = (0, 0)
+    for d in range(60, 200, 2):
+        S = copy.deepcopy(S0)
+        v0 = 0
+        for t in range(d + 260):
+            S.step(K_LEFT if d <= t < d + 40 else 0)
+            if t == d + 12:
+                v0 = math.hypot(S.vx, S.vy) / 256.0
+            if t > d and S.line(S.y) < 100:
+                if v0 > best[0]:
+                    best = (v0, (t - d) / 140.0)
+                break
+    say("(h) the hardest flip from a cradle leaves the left flipper at %.2f units a step (%.0f pixels a "
+        "35 fps frame) and is 450 lines up the table %.2f s later" % (best[0], best[0] * 4, best[1]))
+    for side, x in (("left", 18), ("right", 282)):
+        worst = 0.0
+        for v0 in (1.0, 3.0, 5.0):
+            S = new_sim()
+            place(S, x, 150, 0.0, v0)
+            for t in range(140 * 6):
+                S.step(0)
+                if S.state != ST_PLAY or S.line(S.y) > 532:
+                    break
+            worst = max(worst, math.hypot(S.vx, S.vy) / 256.0)
+        say("(h) a ball coming down the %s orbit lane (at 1, 3 and 5 units a step) reaches the flippers' "
+            "height at no more than %.2f units a step" % (side, worst))
+        if worst > 3.2:
+            fail.append("the %s orbit lane hands the ball over at %.1f a step" % (side, worst))
+    say()
+    say("(f) HOW HARD IS A SHOT: not one scripted flip but every flip a player could make. For each way a ball")
+    say("    comes to a flipper, a flip is tried at EVERY step the ball is on or just over it.")
+    f0 = shot_stats(0, "left", ["ramp entered", "ramp", "right orbit entered", "right orbit", "hole", "wormhole B"])
+    f1 = shot_stats(1, "right", ["left orbit entered", "left orbit", "hole", "wormhole A"])
+    f2 = shot_stats(2, "upper", ["HORIZON", "ramp entered"])
+    if not f0["ramp"]:
+        fail.append("no flip makes the ramp")
+    if not f0["right orbit entered"] or not f1["left orbit entered"]:
+        fail.append("an orbit cannot be reached")
+    if not f2["HORIZON"]:
+        fail.append("the upper flipper reaches no HORIZON target")
     say()
     # (b)
     n = 6 if quick else 40

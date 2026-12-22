@@ -549,7 +549,35 @@ been played by a script and by nobody else yet, so its feel is unjudged.
   into the blur regime (section 7.4), on every hard shot rather than rarely.
   It is the strongest argument yet for drawing the ball every refresh (13-14
   pixels an image), and it is question 3 in section 20.
-- **The play layout has drifted from the art's.** To make the table play, the
+- **The retune after the owner's play test** (second pass, same day):
+  gravity 6 to 4, the speed clamp 7.5 to 6.1 units a step, the flippers' swing
+  47 ms to 64, bumper and moon kicks down by a fifth, the slingshots' kick 4.5
+  to 2.7 and their trigger raised. The hardest flip from a cradle is now 5.85
+  units a step - 23 pixels a frame at half refresh, down from 26-29 - and the
+  ball climbs 450 lines in 0.78 s. A ball now rolls along a still flipper
+  rather than hopping. The orbit feet are one-way sprung scoops that slow a
+  falling ball, which reaches the flippers at 2.0 units a step. 305 minutes of
+  scripted play: nothing stuck, tunnelled or escaped; the JavaScript still
+  matches over 60,000 steps.
+- **Timing windows from a cradle, before and after:** ramp 14 ms to 62;
+  right orbit 12 to 38; left orbit 7 to 45; the hole 45 to 64 (left flipper)
+  and 43 to 52 (right); HORIZON from the upper flipper 121 to 179. The ramp,
+  the hole and HORIZON meet the 60 ms target; **both orbits fall short.**
+- **The model could not explain the owner's five ramps in a row** against its
+  own 14 ms band. One thing it does not model: the page reads the keys once a
+  29 ms frame, so a press anywhere in a frame acts at the same instant.
+- **The orbits still lean on a crutch:** a ball rising in an orbit lane feels
+  no gravity. Geometry within this layout did not replace it. The fix the
+  model proposes is to bend each lane's lowest 90 lines inward toward the
+  flippers, which moves the lower stand-ups, wormhole B and the upper
+  flipper's wall - a layout change for the owner to accept.
+- **The rules are written down** in `floppy-flipper/sim/RULES.md`, and the
+  page now states one objective at a time, blinks that shot's lamp, holds
+  messages long enough to read and keeps a short log.
+- **The art and the collision agree again:** the layout is folded back into
+  `ehlayout.py`, the art draws the scoops, the ramp's funnel, the gate and the
+  flared guides, and the collision overlay finds no unexplained pixel.
+- **(Superseded) The play layout has drifted from the art's.** To make the table play, the
   model moved the upper flipper's tip, wormhole B, the slingshots' lower
   corners and the moon's arc, added one-way flaps at the orbits' feet and a
   funnel at the ramp's mouth, and added a weaker gravity inside the orbit

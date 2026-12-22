@@ -142,6 +142,7 @@ def compile_table(cell=(2, 2), C=None):
                              rest=ang(math.atan2(ty - py, tx - px)), dir=-1 if f["name"] == "left" else 1,
                              rb=f8(rb + BALL_R), rt=f8(rt + BALL_R),
                              taper=int(round((rb - rt) / ln * 65536)),
+                             tsin=u14((rb - rt) / ln), tcos=u14(math.sqrt(1 - ((rb - rt) / ln) ** 2)),
                              art_rb=rb, art_rt=rt))
     hc = P["hole"]
     moon = []
@@ -177,7 +178,7 @@ def compile_table(cell=(2, 2), C=None):
         framings=[[n, y] for n, y in P["framings"]],
         displays=[list(r) for _, r in sorted(P["displays"].items(), key=lambda kv: kv[1][1])],
         divergences=[list(d) for d in EC.DIVERGENCES],
-        layout_moves=[[n, str(a), str(b), why] for n, a, b, why in EC.LAYOUT_MOVES],
+        layout_moves=[],
     )
     return table, blobs
 

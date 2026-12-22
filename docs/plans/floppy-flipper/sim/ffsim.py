@@ -34,13 +34,13 @@ THE STEP (fixed; a whole number of them a displayed frame, never caught up
 from a clock: 140 a second on VGA = 4 a frame at 35 fps; 120 on CGA, 100 on
 Hercules, with build_constants() scaling the constants):
   1  flippers move. Key held: the rate grows by ACC_UP a step up to W_UP and
-     the flipper stops dead at the top (8, 16, 24, 32, 32... of 162: 47 ms).
+     the flipper stops dead at the top (5, 10, 15, 20, 25, 26... of 162: 64 ms).
      Released: it falls back at W_DN. The ACCELERATION is what gives aim: a
      ball on the flipper is hit again every step while the rate still grows,
      so it rides, and leaves along the face's normal where it finally gets
      ahead - early for a ball near the tip (thrown across the table), late
      for one near the hub (thrown straight up the table)
-  2  gravity (G; G_LANE in an orbit lane; G_RAMP on the ramp), the hole's
+  2  gravity (G; G_LANE on a ball rising in an orbit lane; G_RAMP on the ramp), the hole's
      pull, drag (v -= v / 2^DRAG_SH, toward zero), the speed clamp
   3  move, then ONE map lookup at the new place. Solid, and moving into the
      surface: reflect about the stored normal with the material's
@@ -59,11 +59,11 @@ Hercules, with build_constants() scaling the constants):
      mouth, drain...), the plunger
   6  the rules, on the events the step produced
 
-SPEED    |v| is held under VMAX (7.5 units a step at 140 Hz = 1050 units a
-         second: the table's height in 0.7 s). The thinnest wall is 16 units
+SPEED    |v| is held under VMAX (6.1 units a step at 140 Hz = 860 units a
+         second: the table's height in 0.85 s). The thinnest wall is 16 units
          thick once grown by the ball and its normal faces back through its
          first 8, so a step of under 8 cannot tunnel. A rate whose VMAX would
-         pass 7.5 a step moves in two half steps (SUBSTEP).
+         pass 7.5 a step moves in two half steps (SUB_V).
 
 INPUT    one byte a step: K_LEFT 1, K_RIGHT 2 (both right flippers),
          K_PLUNGE 4, K_NUDGE_L 8, K_NUDGE_R 16, K_NUDGE_U 32.
@@ -83,9 +83,11 @@ MAT_WALL, MAT_RUBBER, MAT_KICK = 1, 2, 3
 (EV_WALL, EV_BUMPER, EV_SLING, EV_STANDUP, EV_DROP, EV_TOPLANE, EV_SPIN, EV_ORBIT, EV_ARCH, EV_HOLE,
  EV_WORM, EV_RAMP_IN, EV_RAMP_DONE, EV_RAMP_BACK, EV_INLANE, EV_OUTLANE, EV_KICKBACK, EV_DRAIN,
  EV_LAUNCH, EV_MOON, EV_FLIP, EV_FEED, EV_NUDGE, EV_EJECT, EV_SERVE, EV_LOCK, EV_MODE, EV_SINGULARITY,
- EV_HORIZON, EV_LANES, EV_ORBIT_DONE, EV_OVER, EV_SAVED, EV_TILT, EV_PLUNGE) = range(1, 36)
+ EV_HORIZON, EV_LANES, EV_ORBIT_DONE, EV_OVER, EV_SAVED, EV_TILT, EV_PLUNGE, EV_SKILL, EV_MODE_END,
+ EV_BALL_END) = range(1, 39)
 EV_NAMES = {v: k for k, v in list(globals().items()) if k.startswith("EV_")}
 MODE_NAMES = ["", "TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING RADIATION", "SPAGHETTIFICATION"]
+MODE_GOALS = ["", "ALL SHOTS X2", "SHOOT THE HOLE 10000", "RAMP AND ORBITS X5", "BUMPERS 500 AND UP", "TARGETS 2500 EACH"]
 
 CHECK = False                      # --check: assert every product stays in 32 bits
 
@@ -147,47 +149,56 @@ def build_constants(rate=140):
 
     K = dict(
         RATE=rate,
-        G=acc(6),                  # gravity down the table, 8.8 a step^2 (6/256: 459 units/s^2)
-        G_RAMP=acc(6),             # the same on the ramp level
-        G_LANE=acc(2),             # in an orbit lane: a third of it. A FIELD, and a play aid: a ball
-                                   # enters a lane at 40 degrees and under 6 a step, loses a fifth of
-                                   # that on the lane's walls, and at full gravity stops at the arch
-        RAMP_AX=acc(3),            # the ramp's own slope, along -x, on its crossing
+        G=acc(4),                  # gravity down the table, 8.8 a step^2 (4/256: 306 units/s^2)
+        G_RAMP=acc(4),             # the same on the ramp level
+        G_LANE=0,                  # gravity on a ball RISING in an orbit lane, spinner to arch: none.
+                                   # A CRUTCH, named as one: a flipper's tip shot enters a lane at 35
+                                   # degrees and keeps about 3 units a step of climb, half what the
+                                   # 380 lines to the arch cost at G. See checks.txt and RULES.md
+        RAMP_AX=acc(2),            # the ramp's own slope, along -x, on its crossing
         DRAG_SH=11,                # v -= v / 2048 a step (toward zero)
-        VMAX=spd(1920),            # 7.5 units a step
-        SUB_V=1930,                # above this a step moves in two halves (never at 140 Hz)
+        VMAX=spd(1568),            # 6.1 units a step
+        SUB_V=1930,                # above 7.5 a step moves in two halves (never at 140 Hz)
         E_WALL=115,                # restitution x 256: 0.45
         E_RUBBER=166,              # 0.65
         E_KICK=128,
         E_FLIP=90,                 # 0.35 off a flipper
-        FRIC_SH=6,                 # a flipper takes 1/64 of the sliding speed a step in contact
-        KICK_MIN=spd(64),          # a kicker fires when hit at 0.25 a step or more
-        BUMP_V=spd(1100),          # a bumper's exit speed along its normal: 4.3
-        SLING_V=spd(1150),         # a slingshot's: 4.5
-        MOON_V=spd(900),
-        REST_V=spd(40),            # slower than this into a surface: it does not bounce
-        CREEP_V=spd(64),           # ... and under this across it, it is eased downhill (see move)
+        SKIN=24,                   # a ball within 0.09 of a flipper's face is on it
+        FLIP_REST=spd(128),        # a ball landing on a still flipper at under 0.5 a step does not bounce
+        FRIC_N=5,                  # a flipper's rubber takes 3/128 of the sliding speed a step in
+                                   # contact: a ball ROLLS down a flipper at about a third of a unit
+                                   # a step, and that is what a player's timing window is made of
+        KICK_MIN=spd(52),          # a bumper fires when hit at 0.2 a step or more
+        BUMP_V=spd(900),           # a bumper's exit speed along its normal: 3.5
+        SLING_MIN=spd(300),        # a slingshot fires only when hit at 1.2 a step or more
+        SLING_V=spd(700),          # ... and then throws at 2.7
+        MOON_V=spd(730),
+        REST_V=spd(33),            # slower than this into a surface: it does not bounce
+        CREEP_V=spd(52),           # ... and under this across it, it is eased downhill (see move)
         PUSH_SH=7,                 # push out half a unit a try (16384 >> 7 = 128)
         PUSH_MAX=20,
         # flippers: progress p runs 0 (rest) .. SWING (up), in 1024ths of a turn
-        SWING=[162, 162, 188],     # 57, 57 and 66 degrees
-        W_UP=spd(32), ACC_UP=acc(8), W_DN=spd(9), ACC_DN=acc(3),
+        SWING=[162, 162, 205],     # 57, 57 and 72 degrees
+        W_UP=spd(26), ACC_UP=acc(5), W_DN=spd(7), ACC_DN=acc(2),
         K_W=402,                   # 2 pi / 1024 in 0.16: angle units a step -> radians a step
         FBOX=68 * 256,             # a flipper's test box, either side of its pivot
         # the hole
-        CAP_R=7 * 256, CAP_V=spd(1400), WELL_G=acc(2), WELL_G_IN=acc(4), DISK_R=40 * 256,
-        HOLE_HOLD=tim(210), HOLE_COOL=tim(90), EJECT_VX=spd(96), EJECT_VY=spd(384),
+        CAP_R=7 * 256, CAP_V=spd(1140), WELL_G=acc(1), WELL_G_IN=acc(3), DISK_R=40 * 256,
+        HOLE_HOLD=tim(210), HOLE_COOL=tim(110), EJECT_VX=spd(78), EJECT_VY=spd(313),
         # wormholes
-        WORM_R=9 * 256, WORM_HOLD=tim(100), WORM_COOL=tim(120), WORM_V=spd(640),
+        WORM_R=9 * 256, WORM_HOLD=tim(100), WORM_COOL=tim(140), WORM_V=spd(522),
         # the ramp
-        RAMP_VMIN=spd(128),
+        RAMP_VMIN=spd(104),
+        # the scoop at an orbit lane's foot: a falling ball is slowed to this
+        FOOT_V=spd(256),
         # spinners
-        SPIN_UNIT=16384, SPIN_DECAY=6,
+        SPIN_UNIT=13312, SPIN_DECAY=6,
         # the plunger
-        PL_MAX=tim(140), PL_V0=spd(1150), PL_K=int(round(5.4 * v)), PL_REST=4 * 256,
-        KB_VY=spd(1700), KB_VX=spd(40),
-        NUDGE=spd(180), NUDGE_COOL=tim(40), TILT_ADD=tim(420), TILT_MAX=tim(1000),
-        SERVE_T=tim(100), DROP_RESET=tim(140), SAVE_T=tim(1400), MODE_T=tim(2800), ORBIT_WIN=tim(420),
+        PL_MAX=tim(140), PL_V0=spd(940), PL_K=max(1, int(round(4 * v))), PL_REST=4 * 256,
+        KB_VY=spd(1390), KB_VX=spd(33),
+        NUDGE=spd(147), NUDGE_COOL=tim(40), TILT_ADD=tim(420), TILT_MAX=tim(1000),
+        SERVE_T=tim(100), BONUS_T=tim(350), BONUS_MIN=tim(70), DROP_RESET=tim(140), SAVE_T=tim(1400),
+        MODE_T=tim(2800), SKILL_T=tim(700), ORBIT_WIN=tim(520),
     )
     return K
 
@@ -220,7 +231,8 @@ class Sim:
         self.FL = []
         for i, f in enumerate(t["flippers"]):
             self.FL.append(dict(px=f["px"], py=f["py"], len=f["len"], rest=f["rest"], dir=f["dir"], rb=f["rb"],
-                                rt=f["rt"], taper=f["taper"], key=K_LEFT if f["key"] == "L" else K_RIGHT,
+                                rt=f["rt"], taper=f["taper"], tsin=f["tsin"], tcos=f["tcos"],
+                                key=K_LEFT if f["key"] == "L" else K_RIGHT,
                                 swing=self.K["SWING"][i]))
         self.reset()
 
@@ -273,6 +285,11 @@ class Sim:
         self.orb_t = 0
         self.last_orbit = -1
         self.bonus = 0
+        self.last_bonus = 0
+        self.bonus_hold = 0                              # the end-of-ball count is on show: a key ends it
+        self.skill_t = 0
+        self.skill_lane = 0
+        self.hawk = 1
 
     # ----------------------------------------------------------- lookups --
     def line(self, y):
@@ -384,15 +401,16 @@ class Sim:
                 sn = side
                 depth = r + aw
                 hit = 1
-            elif aw < r:
-                depth = r - aw
+            elif aw < r + K["SKIN"]:                     # touching, or a hair off: still in contact
+                depth = r - aw if aw < r else 0
                 hit = 1
+            # the face's normal: square to the centre line, leant toward the tip by the taper
             if sn > 0:
-                nx = -s
-                ny = c
+                nx = r14(c * F["tsin"] - s * F["tcos"])
+                ny = r14(s * F["tsin"] + c * F["tcos"])
             else:
-                nx = s
-                ny = -c
+                nx = r14(c * F["tsin"] + s * F["tcos"])
+                ny = r14(s * F["tsin"] - c * F["tcos"])
             self.fside[i] = sn
         else:
             self.fside[i] = 0
@@ -422,7 +440,10 @@ class Sim:
         vn = r14(rvx * nx + rvy * ny)
         if vn < 0:
             vn0 = vn
-            j = r8(vn * (256 + K["E_FLIP"]))
+            if self.fd[i] == 0 and vn > -K["FLIP_REST"]:
+                j = vn                                   # resting on a still flipper: no bounce, so it rolls
+            else:
+                j = r8(vn * (256 + K["E_FLIP"]))
             self.vx -= r14(j * nx)
             self.vy -= r14(j * ny)
             rvx = self.vx - vsx                          # and a little grip: the sliding speed decays
@@ -430,8 +451,8 @@ class Sim:
             vn = r14(rvx * nx + rvy * ny)
             tx = rvx - (r14(vn * nx))
             ty = rvy - (r14(vn * ny))
-            self.vx -= shr(tx, K["FRIC_SH"])
-            self.vy -= shr(ty, K["FRIC_SH"])
+            self.vx -= shr(tx * K["FRIC_N"], 7)
+            self.vy -= shr(ty * K["FRIC_N"], 7)
             if self.fd[i] > 0:
                 self.emit(EV_FLIP, i)
             elif self.fd[i] == 0 and vn0 > -K["REST_V"] and self.vx > -K["CREEP_V"] and self.vx < K["CREEP_V"]:
@@ -487,8 +508,11 @@ class Sim:
             if mat == MAT_KICK and -vn >= K["KICK_MIN"]:
                 r = self.region(x1, y1)
                 if r == self.R["SLING_L"] or r == self.R["SLING_R"]:
-                    self.bounce(n, K["E_KICK"], K["SLING_V"])
-                    self.emit(EV_SLING, r - self.R["SLING_L"])
+                    if -vn >= K["SLING_MIN"]:
+                        self.bounce(n, K["E_KICK"], K["SLING_V"])
+                        self.emit(EV_SLING, r - self.R["SLING_L"])
+                    else:
+                        self.bounce(n, K["E_WALL"], 0)   # too gentle to fire it: a soft rubber
                 else:
                     self.bounce(n, K["E_KICK"], K["BUMP_V"])
                     b = r - self.R["BUMPER1"]
@@ -558,12 +582,16 @@ class Sim:
         self.charge = 0
         self.reg = 0
         self.fside = [0, 0, 0]
+        self.bonus_hold = 0
         self.emit(EV_SERVE)
 
     def held(self):
         """The ball is in the hole, a wormhole, or waiting to be served."""
         K = self.K
         self.timer -= 1
+        if self.bonus_hold and self.timer < K["BONUS_T"] - K["BONUS_MIN"] and \
+                (self.keys & ~self.lastkeys & (K_LEFT | K_RIGHT | K_PLUNGE)):
+            self.timer = 0                               # a key cuts the end-of-ball count short
         if self.timer > 0:
             return
         if self.state == ST_HOLE:
@@ -601,7 +629,8 @@ class Sim:
             if self.y < T["ramp"]["cross_y"]:
                 self.vx -= K["RAMP_AX"]
         elif self.reg == R["ORBIT_L"] or self.reg == R["ORBIT_R"]:
-            self.vy += K["G_LANE"]                       # the orbit lanes are a field: nearly level
+            # the orbit lanes' FIELD: a ball going UP one is not slowed (a falling one falls as anywhere)
+            self.vy += K["G_LANE"] if self.vy < 0 else K["G"]
         else:
             self.vy += K["G"]
             if self.reg == R["WELL"] and self.cool_hole == 0:
@@ -612,11 +641,17 @@ class Sim:
                 adx = dx if dx >= 0 else -dx
                 ady = dy if dy >= 0 else -dy
                 g = K["WELL_G_IN"] if (adx < K["DISK_R"] and ady < K["DISK_R"]) else K["WELL_G"]
+                if self.mode == 2:
+                    g += g + g                           # Gravity Shift: the hole pulls three times as hard
                 self.vx += r14(self.NORMX[n] * g)
                 self.vy += r14(self.NORMY[n] * g)
         self.vx -= shr(self.vx, K["DRAG_SH"])
         self.vy -= shr(self.vy, K["DRAG_SH"])
         m = self.clamp()
+        if (self.reg == R["FOOT_L"] or self.reg == R["FOOT_R"]) and self.vy > 0 and m > K["FOOT_V"] \
+                and self.level == 0:
+            self.vx -= shr(self.vx, 2)                   # the scoop at an orbit's foot is sprung: it takes a
+            self.vy -= shr(self.vy, 2)                   # quarter of a falling ball's speed a step
         # 3. move
         if m > K["SUB_V"]:
             hx = self.vx >> 1
@@ -812,7 +847,7 @@ class Sim:
 
     def snapshot(self):
         return (self.x, self.y, self.vx, self.vy, self.level, self.state, self.fp[0], self.fp[1], self.fp[2],
-                self.score, self.drops, self.gate, self.ball)
+                self.score, self.drops, self.gate, self.ball, self.mode, self.locks, self.mult)
 
     def run(self, inputs):
         """Play a list of input bytes; the trace is one snapshot a step."""
@@ -828,15 +863,19 @@ class Sim:
 # and write the score, the lamps' state and a few commands (hole_serve,
 # kickback, moon, drop_t). They will become the compiled rules script.
 def rules(S, keys):
+    """sim/RULES.md is this function in plain words."""
     K = S.K
-    mul = 2 if S.mode else 1
+    mul = 2 if S.mode == 1 else 1                         # Time Dilation doubles everything
     add = 0
     if S.mode_t:
         S.mode_t -= 1
         if S.mode_t == 0:
+            S.emit(EV_MODE_END, S.mode)
             S.mode = 0
     if S.save_t:
         S.save_t -= 1
+    if S.skill_t:
+        S.skill_t -= 1
     if S.tilt_m:
         S.tilt_m -= 1
     press = keys & ~S.lastkeys
@@ -851,18 +890,23 @@ def rules(S, keys):
         code = e >> 8
         arg = e & 255
         if code == EV_BUMPER:
-            add += 100
+            if S.mode == 4:                               # Hawking Radiation: each hit is worth more
+                add += 500 * S.hawk
+                if S.hawk < 10:
+                    S.hawk += 1
+            else:
+                add += 100
             S.bonus += 1
         elif code == EV_SLING:
             add += 10
         elif code == EV_STANDUP:
-            add += 500
+            add += 2500 if S.mode == 5 else 500
             if arg >= 2:
                 S.kickback = 1
             else:
                 S.moon = (S.moon + 1) & 7
         elif code == EV_DROP:
-            add += 500
+            add += 2500 if S.mode == 5 else 500
             S.bonus += 2
             if S.drops == 0:
                 add += 5000
@@ -871,6 +915,10 @@ def rules(S, keys):
                 S.emit(EV_HORIZON)
         elif code == EV_TOPLANE:
             add += 500
+            if S.skill_t and arg == S.skill_lane:
+                S.skill_t = 0
+                add += 5000
+                S.emit(EV_SKILL)
             S.lanes |= 1 << arg
             if S.lanes == 7:
                 S.lanes = 0
@@ -885,13 +933,14 @@ def rules(S, keys):
             S.orb_t = S.t
         elif code == EV_ARCH:
             if S.orb_t and S.t - S.orb_t < K["ORBIT_WIN"] and arg != S.orb_side:
-                add += 2000 if (S.last_orbit >= 0 and S.last_orbit != S.orb_side) else 1000
+                v = 2000 if (S.last_orbit >= 0 and S.last_orbit != S.orb_side) else 1000
+                add += v * 5 if S.mode == 3 else v
                 S.last_orbit = S.orb_side
                 S.bonus += 3
                 S.emit(EV_ORBIT_DONE, S.orb_side)
             S.orb_t = 0
         elif code == EV_RAMP_DONE:
-            add += 2500
+            add += 12500 if S.mode == 3 else 2500
             S.hole_lit = 1
             S.bonus += 5
         elif code == EV_HOLE:
@@ -910,8 +959,11 @@ def rules(S, keys):
                 S.mode = S.next_mode
                 S.next_mode = S.next_mode + 1 if S.next_mode < 5 else 1
                 S.mode_t = K["MODE_T"]
+                S.hawk = 1
                 add += 2000
                 S.emit(EV_MODE, S.mode)
+            elif S.mode == 2:
+                add += 10000                              # Gravity Shift: the hole is the jackpot
             else:
                 add += 1000
         elif code == EV_WORM:
@@ -922,8 +974,11 @@ def rules(S, keys):
             add += 1000
         elif code == EV_MOON:
             add += 250
+        elif code == EV_SERVE:
+            S.skill_lane = S.skill_lane + 1 if S.skill_lane < 2 else 0
         elif code == EV_LAUNCH:
             S.save_t = K["SAVE_T"]
+            S.skill_t = K["SKILL_T"]
         elif code == EV_NUDGE:
             S.tilt_m += K["TILT_ADD"]
             if S.tilt_m > K["TILT_MAX"] and not S.tilted:
@@ -933,13 +988,17 @@ def rules(S, keys):
             if S.save_t and not S.tilted:
                 S.emit(EV_SAVED)                          # ball save: the same ball again
             else:
-                S.score += S.bonus * 100 * S.mult
+                S.last_bonus = 0 if S.tilted else S.bonus * 100 * S.mult
+                S.score += S.last_bonus
                 S.bonus = 0
                 S.tilted = 0
                 S.tilt_m = 0
                 S.mode = 0
                 S.mode_t = 0
                 S.kickback = 1
+                S.timer = K["BONUS_T"]                    # the count stays up to be read
+                S.bonus_hold = 1
+                S.emit(EV_BALL_END, S.ball)
                 S.ball += 1
                 if S.ball > 3:
                     S.ball = 3

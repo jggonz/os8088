@@ -23,10 +23,11 @@
   var EV_NAMES = ["", "WALL", "BUMPER", "SLING", "STANDUP", "DROP", "TOPLANE", "SPIN", "ORBIT", "ARCH", "HOLE",
     "WORM", "RAMP_IN", "RAMP_DONE", "RAMP_BACK", "INLANE", "OUTLANE", "KICKBACK", "DRAIN",
     "LAUNCH", "MOON", "FLIP", "FEED", "NUDGE", "EJECT", "SERVE", "LOCK", "MODE", "SINGULARITY",
-    "HORIZON", "LANES", "ORBIT_DONE", "OVER", "SAVED", "TILT", "PLUNGE"];
+    "HORIZON", "LANES", "ORBIT_DONE", "OVER", "SAVED", "TILT", "PLUNGE", "SKILL", "MODE_END", "BALL_END"];
   var EV = {};
   for (var _i = 1; _i < EV_NAMES.length; _i++) EV[EV_NAMES[_i]] = _i;
   var MODE_NAMES = ["", "TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING RADIATION", "SPAGHETTIFICATION"];
+  var MODE_GOALS = ["", "ALL SHOTS X2", "SHOOT THE HOLE 10000", "RAMP AND ORBITS X5", "BUMPERS 500 AND UP", "TARGETS 2500 EACH"];
 
   function r14(v) { return (v + 8192) >> 14; }
   function r16(v) { return (v + 32768) >> 16; }
@@ -70,7 +71,7 @@
     for (i = 0; i < t.flippers.length; i++) {
       var f = t.flippers[i];
       this.FL.push({px: f.px, py: f.py, len: f.len, rest: f.rest, dir: f.dir, rb: f.rb, rt: f.rt,
-        taper: f.taper, key: f.key === "L" ? K_LEFT : K_RIGHT, swing: K.SWING[i]});
+        taper: f.taper, tsin: f.tsin, tcos: f.tcos, key: f.key === "L" ? K_LEFT : K_RIGHT, swing: K.SWING[i]});
     }
     this.reset();
   }
@@ -126,6 +127,11 @@
     this.orb_t = 0;
     this.last_orbit = -1;
     this.bonus = 0;
+    this.last_bonus = 0;
+    this.bonus_hold = 0;
+    this.skill_t = 0;
+    this.skill_lane = 0;
+    this.hawk = 1;
   };
 
   // ----------------------------------------------------------- lookups --
@@ -224,11 +230,17 @@
         sn = side;
         depth = r + aw;
         hit = 1;
-      } else if (aw < r) {
-        depth = r - aw;
+      } else if (aw < r + K.SKIN) {
+        depth = aw < r ? r - aw : 0;
         hit = 1;
       }
-      if (sn > 0) { nx = -s; ny = c; } else { nx = s; ny = -c; }
+      if (sn > 0) {
+        nx = r14(c * F.tsin - s * F.tcos);
+        ny = r14(s * F.tsin + c * F.tcos);
+      } else {
+        nx = r14(c * F.tsin + s * F.tcos);
+        ny = r14(s * F.tsin - c * F.tcos);
+      }
       this.fside[i] = sn;
     } else {
       this.fside[i] = 0;
@@ -254,8 +266,9 @@
     var rvx = this.vx - vsx, rvy = this.vy - vsy;
     var vn = r14(rvx * nx + rvy * ny);
     if (vn < 0) {
-      var vn0 = vn;
-      var j = r8(vn * (256 + K.E_FLIP));
+      var vn0 = vn, j;
+      if (this.fd[i] === 0 && vn > -K.FLIP_REST) j = vn;
+      else j = r8(vn * (256 + K.E_FLIP));
       this.vx -= r14(j * nx);
       this.vy -= r14(j * ny);
       rvx = this.vx - vsx;
@@ -263,8 +276,8 @@
       vn = r14(rvx * nx + rvy * ny);
       var tx = rvx - r14(vn * nx);
       var ty = rvy - r14(vn * ny);
-      this.vx -= shr(tx, K.FRIC_SH);
-      this.vy -= shr(ty, K.FRIC_SH);
+      this.vx -= shr(tx * K.FRIC_N, 7);
+      this.vy -= shr(ty * K.FRIC_N, 7);
       if (this.fd[i] > 0) {
         this.emit(EV.FLIP, i);
       } else if (this.fd[i] === 0 && vn0 > -K.REST_V && this.vx > -K.CREEP_V && this.vx < K.CREEP_V) {
@@ -310,8 +323,12 @@
       if (mat === MAT_KICK && -vn >= K.KICK_MIN) {
         r = this.region(x1, y1);
         if (r === R.SLING_L || r === R.SLING_R) {
-          this.bounce(n, K.E_KICK, K.SLING_V);
-          this.emit(EV.SLING, r - R.SLING_L);
+          if (-vn >= K.SLING_MIN) {
+            this.bounce(n, K.E_KICK, K.SLING_V);
+            this.emit(EV.SLING, r - R.SLING_L);
+          } else {
+            this.bounce(n, K.E_WALL, 0);
+          }
         } else {
           this.bounce(n, K.E_KICK, K.BUMP_V);
           b = r - R.BUMPER1;
@@ -371,12 +388,15 @@
     this.charge = 0;
     this.reg = 0;
     this.fside = [0, 0, 0];
+    this.bonus_hold = 0;
     this.emit(EV.SERVE, 0);
   };
 
   P.held = function () {
     var K = this.K, w;
     this.timer -= 1;
+    if (this.bonus_hold && this.timer < K.BONUS_T - K.BONUS_MIN &&
+        (this.keys & ~this.lastkeys & (K_LEFT | K_RIGHT | K_PLUNGE))) this.timer = 0;
     if (this.timer > 0) return;
     if (this.state === ST_HOLE) {
       if (this.hole_serve) { this.hole_serve = 0; this.serve(); return; }
@@ -409,7 +429,7 @@
       this.vy += K.G_RAMP;
       if (this.y < T.ramp.cross_y) this.vx -= K.RAMP_AX;
     } else if (this.reg === R.ORBIT_L || this.reg === R.ORBIT_R) {
-      this.vy += K.G_LANE;
+      this.vy += this.vy < 0 ? K.G_LANE : K.G;
     } else {
       this.vy += K.G;
       if (this.reg === R.WELL && this.cool_hole === 0) {
@@ -420,6 +440,7 @@
         adx = dx >= 0 ? dx : -dx;
         ady = dy >= 0 ? dy : -dy;
         g = (adx < K.DISK_R && ady < K.DISK_R) ? K.WELL_G_IN : K.WELL_G;
+        if (this.mode === 2) g += g + g;
         this.vx += r14(this.NORMX[n] * g);
         this.vy += r14(this.NORMY[n] * g);
       }
@@ -427,6 +448,10 @@
     this.vx -= shr(this.vx, K.DRAG_SH);
     this.vy -= shr(this.vy, K.DRAG_SH);
     m = this.clamp();
+    if ((this.reg === R.FOOT_L || this.reg === R.FOOT_R) && this.vy > 0 && m > K.FOOT_V && this.level === 0) {
+      this.vx -= shr(this.vx, 2);
+      this.vy -= shr(this.vy, 2);
+    }
     // 3. move
     if (m > K.SUB_V) {
       this.move(this.vx >> 1, this.vy >> 1, 1);
@@ -636,19 +661,23 @@
 
   P.snapshot = function () {
     return [this.x, this.y, this.vx, this.vy, this.level, this.state, this.fp[0], this.fp[1], this.fp[2],
-      this.score, this.drops, this.gate, this.ball];
+      this.score, this.drops, this.gate, this.ball, this.mode, this.locks, this.mult];
   };
 
   // ================================================================== rules ==
   function rules(S, keys) {
     var K = S.K;
-    var mul = S.mode ? 2 : 1;
-    var add = 0;
+    var mul = S.mode === 1 ? 2 : 1;
+    var add = 0, v;
     if (S.mode_t) {
       S.mode_t -= 1;
-      if (S.mode_t === 0) S.mode = 0;
+      if (S.mode_t === 0) {
+        S.emit(EV.MODE_END, S.mode);
+        S.mode = 0;
+      }
     }
     if (S.save_t) S.save_t -= 1;
+    if (S.skill_t) S.skill_t -= 1;
     if (S.tilt_m) S.tilt_m -= 1;
     var press = keys & ~S.lastkeys;
     if (press & K_LEFT) S.lanes = ((S.lanes << 1) | (S.lanes >> 2)) & 7;
@@ -660,16 +689,21 @@
       code = e >> 8;
       arg = e & 255;
       if (code === EV.BUMPER) {
-        add += 100;
+        if (S.mode === 4) {
+          add += 500 * S.hawk;
+          if (S.hawk < 10) S.hawk += 1;
+        } else {
+          add += 100;
+        }
         S.bonus += 1;
       } else if (code === EV.SLING) {
         add += 10;
       } else if (code === EV.STANDUP) {
-        add += 500;
+        add += S.mode === 5 ? 2500 : 500;
         if (arg >= 2) S.kickback = 1;
         else S.moon = (S.moon + 1) & 7;
       } else if (code === EV.DROP) {
-        add += 500;
+        add += S.mode === 5 ? 2500 : 500;
         S.bonus += 2;
         if (S.drops === 0) {
           add += 5000;
@@ -679,6 +713,11 @@
         }
       } else if (code === EV.TOPLANE) {
         add += 500;
+        if (S.skill_t && arg === S.skill_lane) {
+          S.skill_t = 0;
+          add += 5000;
+          S.emit(EV.SKILL, 0);
+        }
         S.lanes |= 1 << arg;
         if (S.lanes === 7) {
           S.lanes = 0;
@@ -693,14 +732,15 @@
         S.orb_t = S.t;
       } else if (code === EV.ARCH) {
         if (S.orb_t && S.t - S.orb_t < K.ORBIT_WIN && arg !== S.orb_side) {
-          add += (S.last_orbit >= 0 && S.last_orbit !== S.orb_side) ? 2000 : 1000;
+          v = (S.last_orbit >= 0 && S.last_orbit !== S.orb_side) ? 2000 : 1000;
+          add += S.mode === 3 ? v * 5 : v;
           S.last_orbit = S.orb_side;
           S.bonus += 3;
           S.emit(EV.ORBIT_DONE, S.orb_side);
         }
         S.orb_t = 0;
       } else if (code === EV.RAMP_DONE) {
-        add += 2500;
+        add += S.mode === 3 ? 12500 : 2500;
         S.hole_lit = 1;
         S.bonus += 5;
       } else if (code === EV.HOLE) {
@@ -720,8 +760,11 @@
           S.mode = S.next_mode;
           S.next_mode = S.next_mode < 5 ? S.next_mode + 1 : 1;
           S.mode_t = K.MODE_T;
+          S.hawk = 1;
           add += 2000;
           S.emit(EV.MODE, S.mode);
+        } else if (S.mode === 2) {
+          add += 10000;
         } else {
           add += 1000;
         }
@@ -733,8 +776,11 @@
         add += 1000;
       } else if (code === EV.MOON) {
         add += 250;
+      } else if (code === EV.SERVE) {
+        S.skill_lane = S.skill_lane < 2 ? S.skill_lane + 1 : 0;
       } else if (code === EV.LAUNCH) {
         S.save_t = K.SAVE_T;
+        S.skill_t = K.SKILL_T;
       } else if (code === EV.NUDGE) {
         S.tilt_m += K.TILT_ADD;
         if (S.tilt_m > K.TILT_MAX && !S.tilted) {
@@ -745,13 +791,17 @@
         if (S.save_t && !S.tilted) {
           S.emit(EV.SAVED, 0);
         } else {
-          S.score += S.bonus * 100 * S.mult;
+          S.last_bonus = S.tilted ? 0 : S.bonus * 100 * S.mult;
+          S.score += S.last_bonus;
           S.bonus = 0;
           S.tilted = 0;
           S.tilt_m = 0;
           S.mode = 0;
           S.mode_t = 0;
           S.kickback = 1;
+          S.timer = K.BONUS_T;
+          S.bonus_hold = 1;
+          S.emit(EV.BALL_END, S.ball);
           S.ball += 1;
           if (S.ball > 3) {
             S.ball = 3;
@@ -764,7 +814,7 @@
     if (!S.tilted) S.score += add * mul;
   }
 
-  root.FFSim = {Sim: Sim, rules: rules, EV: EV, EV_NAMES: EV_NAMES, MODE_NAMES: MODE_NAMES,
+  root.FFSim = {Sim: Sim, rules: rules, EV: EV, EV_NAMES: EV_NAMES, MODE_NAMES: MODE_NAMES, MODE_GOALS: MODE_GOALS,
     K_LEFT: K_LEFT, K_RIGHT: K_RIGHT, K_PLUNGE: K_PLUNGE, K_NL: K_NL, K_NR: K_NR, K_NU: K_NU,
     ST_PLAY: ST_PLAY, ST_HOLE: ST_HOLE, ST_WORM: ST_WORM, ST_DRAINED: ST_DRAINED, ST_OVER: ST_OVER};
 })(typeof module !== "undefined" && module.exports ? module.exports : this);

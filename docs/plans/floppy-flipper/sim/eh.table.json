@@ -82,52 +82,24 @@
  ],
  "divergences": [
   [
-   "plunger lane",
-   "collision lane is x 296-318 (22 wide), the art's is 298-316 (18): an 18-pixel lane leaves a 16-pixel ball a 2-pixel channel, one map cell. The right arch's semi-axis is 168 (art 166) to meet it, and the gate post is r=2 at x=294 (art r=3 at 295)."
+   "props that are not walls",
+   "the spinner plates, the kickback's chevron and the plunger's cap carry the art's wall flag (it drives the Hercules outline); here a spinner and the kickback are regions the ball passes over, and the plunger is a launch from the lane's floor."
   ],
   [
-   "plunger gate",
-   "the art's gate is a short brass flap from (295,61) to (314,50). Collision closes the lane with the MIRROR OF THE LEFT ARCH (centre (150,47), 142 x 43) once the ball has left it, so an orbit ball follows a smooth arch down into the right orbit lane instead of meeting the lane's mouth. The area right of that arch (about x 275-318, y 25-61) is then solid though the art shows floor."
+   "solid props",
+   "bumpers are whole discs with the kicker material, slingshots whole triangles, the stand-ups' faces and the seven HORIZON targets are walls (targets only while up, with corners rounded to 3.5 so the bank's top is no shelf). The art flags only a bumper's skirt, a sling's band and a stand-up's bracket."
   ],
   [
-   "spinners",
-   "the art's spinner plates are metal with the wall flag; in collision a spinner is a region the ball passes through."
+   "the ramp",
+   "is level 1: a channel for the ball's centre between the painted rails and funnel guides. On level 0 it is no wall at all - a ball passes under it everywhere and goes up only through the mouth."
   ],
   [
-   "kickback",
-   "the art's chevron at (17,548) carries the wall flag and would close the left outlane; in collision it is a region (a kick when lit)."
+   "the plunger gate",
+   "the art paints the gate WIRE; shut, the whole corner behind the wire is solid."
   ],
   [
-   "plunger cap",
-   "not a wall: the lane's floor is at y 555 and the plunger is a launch."
-  ],
-  [
-   "bumpers",
-   "whole discs of radius 13 with the kicker material (the art flags only the skirt ring)."
-  ],
-  [
-   "slingshots",
-   "the art flags the rubber band only; collision is the whole triangle. The side facing the inlane is cut flush at the triangle's own edge (x=50 / x=250), not the band's (x=48 / 252), and the inlane/outlane divider is r=1.5 one pixel inward (x=29 / 271; art r=2 at 28 / 272) with a r=2 top post (art r=3): as drawn the inlane is 17.3 wide at the sling's posts and the outlane 18, against a 16-pixel ball. The guide's lower leg runs tangent onto the flipper's hub and ends inside it, at about (102,544) / (198,544); as drawn it stops 7 pixels short and 2.3 lines below the hub's top, a step a rolling ball stops in."
-  ],
-  [
-   "ramp",
-   "level 1 is a channel for the ball's CENTRE, 3.5 either side of the ramp's centre line with the corners filleted (radius 22): the art's bed is 16.4 between rails, 0.2 either side for a 16-pixel ball, with sharp corners. THE MOUTH IS A FUNNEL the art does not have: a ball whose centre crosses the mouth line within 12 units of the ramp's axis goes up (the art's mouth admits 0.2), and the channel narrows to 3.5 over the next 30 units, so a ball at the funnel's edge is drawn over the ramp's rail. On level 0 the ramp is no wall at all: a ball passes under it everywhere, and goes up only through the mouth."
-  ],
-  [
-   "HORIZON targets",
-   "walls while up (the art paints them as lamps with no wall flag), with their corners rounded to radius 3.5 so that the top of the bank is not a flat shelf a ball can sit on."
-  ],
-  [
-   "stand-ups",
-   "bracket and face are both solid (the art flags the bracket only)."
-  ],
-  [
-   "orbit feet",
-   "ADDED, not in the art: a one-way flap at the foot of each orbit lane, (8,418)-(20,436) and (292,418)-(280,436), solid to a falling ball and open to a rising one. As drawn, each orbit lane (x 8-28) stands exactly over its outlane (x 8-26) and every completed orbit drains."
-  ],
-  [
-   "wormholes",
-   "each horseshoe's arms are cut 5 units shorter than the art's (the cut is 6 units behind the centre, not 1), so the mouth is wide enough to be shot at."
+   "the orbit scoops",
+   "one-way: only the upper side of each wire is in the map, so a ball rising under it passes."
   ]
  ],
  "drops": [
@@ -208,7 +180,9 @@
    "rb": 3738,
    "rest": 86,
    "rt": 2918,
-   "taper": 4895
+   "taper": 4895,
+   "tcos": 16338,
+   "tsin": 1224
   },
   {
    "art_rb": 6.6,
@@ -222,7 +196,9 @@
    "rb": 3738,
    "rest": 426,
    "rt": 2918,
-   "taper": 4895
+   "taper": 4895,
+   "tcos": 16338,
+   "tsin": 1224
   },
   {
    "art_rb": 5.803296479977705,
@@ -236,7 +212,9 @@
    "rb": 3534,
    "rest": 334,
    "rt": 2813,
-   "taper": 5679
+   "taper": 5679,
+   "tcos": 16322,
+   "tsin": 1420
   }
  ],
  "framings": [
@@ -267,38 +245,7 @@
   4352,
   168346
  ],
- "layout_moves": [
-  [
-   "wormholes.B",
-   "(252, 438)",
-   "(234, 430)",
-   "as drawn its horseshoe is 14 from the right orbit's foot and 15.4 from the right divider's post: the right orbit lane ends in a pocket. 18 left and 8 up it clears both, and sits under the upper flipper's tip, so a miss there lands on its roof"
-  ],
-  [
-   "slings, lower two corners",
-   "(50,514) (84,526)",
-   "(50,504) (84,516)",
-   "and the mirror. As drawn the corner over the flipper and the inlane guide under it leave 16.8 for a 16-pixel ball (the way out of the inlane); 10 lines higher they leave 24. The guide's bend follows, to (28,518)"
-  ],
-  [
-   "upper_flipper tip (its rest pose)",
-   "(236, 377)",
-   "(248, 386)",
-   "at rest it pointed 34 degrees below level, and a flipper throws along its face's normal: about 34 degrees left of straight up at most, over the hole, never at the HORIZON bank, which is 58 to 80 degrees left of up from there. It also stood in the way of a left-flipper shot at the ramp. At 62 degrees below level its late throws reach the bank. Its swing is 66 degrees, to 4 above level, so that a held flipper cradles a ball against the orbit guide"
-  ],
-  [
-   "moon_arc",
-   "(200, 340)",
-   "(200, 320)",
-   "at 340 degrees the moon stands 11 pixels from the right-hand stand-ups, and a ball wedges between them (the autoplayer found it); at 320 the gap is 23"
-  ],
-  [
-   "feed_wall end",
-   "(245, 348)",
-   "(245, 336)",
-   "the wall's last 12 lines stand in the ramp's mouth, where the ramp's own right rail would be"
-  ]
- ],
+ "layout_moves": [],
  "moon": {
   "art_r": 8.0,
   "pos": [
@@ -968,6 +915,8 @@
   "BUMPER3": 6,
   "DRAIN": 17,
   "FEED": 20,
+  "FOOT_L": 31,
+  "FOOT_R": 32,
   "INLANE_L": 27,
   "INLANE_R": 28,
   "KICKBACK": 22,
@@ -1014,10 +963,10 @@
   },
   {
    "name": "B",
-   "ox": -7498,
-   "oy": 14568,
-   "x": 59904,
-   "y": 132096
+   "ox": -6520,
+   "oy": 15031,
+   "x": 57856,
+   "y": 129024
   }
  ]
 }

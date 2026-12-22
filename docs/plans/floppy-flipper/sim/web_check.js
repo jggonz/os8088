@@ -49,7 +49,7 @@ function ppm(name) {
 }
 
 function lineOf(y) { return Math.floor(((y >> 2) * 54613) / 65536) >> 6; }
-var frames = 6000, offscreen = 0, camMoves = {}, held = 0, seen = {}, worst = 0, shots = 0;
+var frames = 9000, offscreen = 0, camMoves = {}, held = 0, seen = {}, worst = 0, shots = 0, objectives = {}, said = {};
 var want = {40: "plunger", 150: "launch"};
 for (var f = 0; f < frames; f++) {
   var keys = 0;
@@ -59,7 +59,7 @@ for (var f = 0; f < frames; f++) {
   if (S.state === FF.ST_PLAY && ln > 520 && ln < 566 && S.vy > 0) {       // flip at anything that comes down
     if (x < 150) keys |= 1; else keys |= 2;
   }
-  if (S.state === FF.ST_PLAY && ln > 345 && ln < 385 && x > 236 && x < 262 && S.vy > 0) keys |= 2;
+  if (S.state === FF.ST_PLAY && ln > 345 && ln < 392 && x > 236 && x < 262 && S.vy > 0) keys |= 2;
   var cam0 = game.cam;
   game.advance(keys);
   var dc = Math.abs(game.cam - cam0);
@@ -70,15 +70,30 @@ for (var f = 0; f < frames; f++) {
     worst = Math.max(worst, game.speed);
   }
   game.render();
+  var o = game.objective();
+  objectives[o.hud.replace(/[0-9,]+/g, "N")] = 1;
+  if (o.big[0].length > 10 || o.big[1].length > 10 || o.small[0].length > 16 || o.small[1].length > 16) {
+    console.log("an objective line is too long for the display: " + JSON.stringify(o));
+    process.exit(1);
+  }
+  if (game.message) {
+    said[game.message.hud] = 1;
+    if (game.message.a.length > 16 || game.message.b.length > 16) {
+      console.log("a message line is too long for the display: " + JSON.stringify(game.message));
+      process.exit(1);
+    }
+  }
   for (var i = 0; i < S.ev.length; i++) seen[FF.EV_NAMES[S.ev[i] >> 8]] = 1;       // (the frame's last step only)
   if (S.state === FF.ST_WORM) seen.WORM = 1;
   if (S.state === FF.ST_DRAINED) seen.DRAIN = 1;
   if (out) {
     if (want[f]) ppm("frame-" + want[f]);
-    if (f % 400 === 399 && shots < 12) { ppm("frame-" + (f + 1)); shots += 1; }
+    if (f % 600 === 599 && shots < 12) { ppm("frame-" + (f + 1)); shots += 1; }
     if (S.level === 1 && !seen._ramp) { seen._ramp = 1; ppm("frame-on-ramp"); }
     if (S.state === FF.ST_HOLE && !seen._hole) { seen._hole = 1; ppm("frame-in-hole"); }
-    if (game.blurred && !seen._blur) { seen._blur = 1; ppm("frame-blur"); }
+    if (game.message && !seen._msg && game.cam > 300) { seen._msg = 1; ppm("frame-message"); }
+    if (S.mode && !seen._mode) { seen._mode = 1; ppm("frame-mode"); }
+    if (S.bonus_hold && S.state === FF.ST_DRAINED && !seen._bonus) { seen._bonus = 1; ppm("frame-bonus"); }
   }
   if (S.state === FF.ST_OVER) { if (out) ppm("frame-game-over"); game.restart(); }
 }
@@ -87,5 +102,8 @@ var speeds = Object.keys(camMoves).map(Number).sort(function (a, b) { return a -
 console.log(frames + " frames of the built page's Game under node: no exception");
 console.log("ball outside the view on " + offscreen + " frames; fastest ball " + worst.toFixed(1) + " px a frame");
 console.log("camera moved by (lines a frame: frames): " + speeds.map(function (s) { return s + ": " + camMoves[s]; }).join(", "));
+console.log(Object.keys(objectives).length + " objectives shown:");
+Object.keys(objectives).sort().forEach(function (k) { console.log("   " + k); });
+console.log(Object.keys(said).length + " messages shown; the last log: " + JSON.stringify(game.log));
 console.log("score " + S.score + "; events seen: " + Object.keys(seen).filter(function (k) { return k[0] !== "_"; }).sort().join(" "));
 if (offscreen) process.exit(1);
