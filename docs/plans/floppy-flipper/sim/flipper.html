@@ -2598,7 +2598,7 @@
       row("camera", (game.camMode + 1) + " of " + CAM_MODES.length + ": " + camName(game.camMode),
           "<kbd>K</kbd> next<br><kbd>1</kbd>-<kbd>" + CAM_MODES.length + "</kbd> pick", CAM_NOTES[game.camMode]);
       row("physics", (game.rate || 140) + " steps a second" + (game.rate === 70 ? " (a trial: two a frame)" : ""), "<kbd>T</kbd>", "");
-      row("draw", (everyRefresh ? "every refresh" : "every other refresh") + ", " + drawRate.toFixed(0) + " a second here",
+      row("draw", (everyRefresh ? "every refresh" : "every game frame") + ", " + drawRate.toFixed(0) + " a second here",
           "<kbd>B</kbd>", "the game: 35 a second, or the ball at 70");
       row("free look", game.freeLook ? "ON" : "off", "<kbd>L</kbd>", "");
       row("collision map", game.showMap ? "ON" : "off", "<kbd>C</kbd>", "");
@@ -2724,13 +2724,20 @@
      * in it. The picture is drawn on every refresh, or on every other one - an
      * APPROXIMATION of the machine's choice between the ball at 70 a second and
      * everything at 35, on a monitor that is usually 60 Hz. */
-    var last = 0, owed = 0, refresh = 0;
+    var last = 0, owed = 0, fowed = 0;
     function loop(now) {
       if (!last) { last = now; t0 = now; }
-      var dt = now - last, n;
+      var dt = now - last, n, ticks;
       last = now;
       if (dt > 100) dt = 100;                      // a hidden tab: do not try to catch up
-      refresh += 1;
+      // GAME FRAMES ARE COUNTED IN TIME, not in the monitor's refreshes: the
+      // camera, attract's pan and its lamps, and help's clock all move once a
+      // game frame, and "every other refresh" ran them at double speed on a
+      // 120 Hz or 144 Hz monitor (the owner, 2026-12-22: attract at twice the pace)
+      fowed += dt * RATE / STEPS / 1000;
+      ticks = Math.floor(fowed);
+      fowed -= ticks;
+      if (ticks > 4) ticks = 4;
       if (!paused) {
         owed += dt * RATE / 1000;
         n = Math.floor(owed);
@@ -2747,17 +2754,17 @@
         game.steps(n, keys);
         stepCount += n;
       }
-      if ((refresh & 1) === 0) {
+      for (n = 0; n < ticks; n++) {
         if (!paused) game.frameTick();
         if (game.freeLook && lookDir) game.cam = Math.max(0, Math.min(WORLD_H - VIEW_H, game.cam + lookDir * 6));
       }
-      if (everyRefresh || (refresh & 1) === 0) present();
+      if (everyRefresh || ticks > 0) present();
       if (now - t0 >= 1000) {
         rate = stepCount * 1000 / (now - t0);
         drawRate = drawn * 1000 / (now - t0);
         stepCount = 0; drawn = 0; t0 = now;
       }
-      if ((refresh & 1) === 0) hud();
+      if (ticks > 0) hud();
       win.requestAnimationFrame(loop);
     }
     present();

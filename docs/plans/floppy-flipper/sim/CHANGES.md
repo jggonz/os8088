@@ -3,6 +3,18 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - the page counts game frames in time, not in the monitor's refreshes (the page only; nothing for an engine)
+
+The owner: "attract mode is running the entire machine at double-ish speed."
+`attach()`'s loop ran `frameTick` on every other `requestAnimationFrame`, so
+the camera, attract's pan and lamps and help's clock went at 30 a second on a
+60 Hz monitor and at 60 or 72 on a 120 or 144 Hz one. The model's steps were
+always counted in time and were right. A game frame is now owed by elapsed
+time (RATE / STEPS a second) like the steps are. Measured with
+`requestAnimationFrame` on a timer at 60, 120 and 144 Hz: attract's clock 140
+steps a second and its pan 70 lines a second at all three. `web_check.js`
+does not run the loop (it calls `advance`), so it could not have seen this.
+
 ## 2026-12-22 - THE COVER LAYER: what a ball on the floor is drawn UNDER (new files for the engine's packer; the page draws by it; the model, the maps and the plates did NOT change)
 
 The owner: *"Right now we have no vertical occlusion, so when the ball is
