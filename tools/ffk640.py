@@ -1108,7 +1108,7 @@ def pal_block(base):
     """ffvpal.inc's block, to lie at `base` in the ball's chunk."""
     six = lambda f: bytes(v >> 2 for v in f)                      # noqa: E731
     ticks = lambda ms: max(1, min(255, round(ms * 70 / 1000)))    # noqa: E731
-    head, tail, seen = bytearray(4 + 14 * len(LOOKS)), bytearray(), {}
+    head, tail, seen = bytearray(6 + 14 * len(LOOKS)), bytearray(), {}
 
     def put(c):
         if c not in seen:
@@ -1130,10 +1130,13 @@ def pal_block(base):
             else:
                 t += struct.pack("<HBB", put(b"".join(fr)), len(fr), ticks(ms))
         before = b"".join(six(asleep[n] or bytes(3 * runs_n[n])) for n in RUN_ORDER)
-        struct.pack_into("<HHHHHHBB", head, 4 + 14 * i, put(six(art)), put(six(led)), put(bytes(t)), put(before),
+        struct.pack_into("<HHHHHHBB", head, 6 + 14 * i, put(six(art)), put(six(led)), put(bytes(t)), put(before),
                          put(six(on)), put(six(off)), int(smooth), row)
+    tail += bytes(len(tail) & 1)                   # the module's own: the lamps' colours, the second ball's (FFV_PST)
+    room = base + len(head) + len(tail)
+    tail += bytes(3 * 98 + 48)
     p = base + len(head) + len(tail)
-    struct.pack_into("<HH", head, 0, p, second_ball()[1])
+    struct.pack_into("<HHH", head, 0, p, second_ball()[1], room)
     return bytes(head + tail) + ball_programs(ball_(), p)
 
 

@@ -262,6 +262,7 @@ ffv_v_show:
     mov dx, 3CEh
     mov ax, 4005h
     out dx, ax
+    call ffv_psync              ; (a palette by state: as it stands)
     call ffv_dacall
     FF_VERB_OUT
 
