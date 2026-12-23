@@ -496,7 +496,7 @@ def store6(card):
     if card in _STORE:
         return _STORE[card]
     bits = 2 if card == "cga" else 1
-    out, at, seen = bytearray(), {}, {}
+    out, at, seen, boxes = bytearray(), {}, {}, []
     for i, f in enumerate(sprites(card)):
         if "loose" in f:
             continue
@@ -507,6 +507,7 @@ def store6(card):
         if b not in seen:
             seen[b] = len(out)
             out += b
+            boxes.append((f["w"], f["h"], len(f["data"])))
         at[i] = seen[b]
     pics = {}
     for k, (px, hx, hy, hole) in enumerate(loose_pics(card)):
@@ -514,6 +515,7 @@ def store6(card):
         pics[k] = len(out)
         out += F.pack_rows([[keep if v == hole else 0 for v in r] for r in px.tolist()], bits)
         out += F.pack_rows([[0 if v == hole else v for v in r] for r in px.tolist()], bits)
+        boxes.append((px.shape[1] // PERB[card], px.shape[0], 2))
     cells = {}
     for n in SLOTS:
         cw, ch = CELL[card][n]
@@ -521,11 +523,23 @@ def store6(card):
         assert w <= cw and h <= ch
         cells[n] = [len(out), 0, 0]               # (the plate is the picture's: nothing to keep)
         out += bytes(cw * ch)
+    _BOXES[card] = boxes
     _STORE[card] = (bytes(out), at, pics, cells)
     return _STORE[card]
 
 
-_STORE, _LOOSE = {}, {}
+def pose_boxes(card):
+    """store6()'s pictures as boxes, for the file (FLIPPER-SPEC 102.3)."""
+    store6(card)
+    return _BOXES[card]
+
+
+def pose_boxes6():
+    """flip_store6()'s."""
+    return [(f["w"], f["h"], len(f["data"])) for f in sprites("herc")[:NFLIP]]
+
+
+_STORE, _LOOSE, _BOXES = {}, {}, {}
 BUGS = ("e0", "e1", "ne0", "ne1", "se0", "se1", "s0", "s1", "w0", "w1", "sw0", "sw1", "squash", "puff", "fixed", "hole")
 CARDN = ("video", "sound", "memory", "disk", "turbo")
 
@@ -1334,7 +1348,8 @@ def describe():
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,
           clip_blob=clip_blob, attract_chunk=attract_chunk, help_words=help_words,
           ball_pixels=ball_pixels, ball_chunk=ball_chunk, ball_palette=ball_palette, _ball=lambda: (None, _Poles()),
-          POLE0=tuple(ball_()["start"]), flip_store6=flip_store6, second_ball=lambda: second_ball()[0], keep_whole=keep_whole)
+          POLE0=tuple(ball_()["start"]), flip_store6=flip_store6,
+          pose_boxes=pose_boxes, pose_boxes6=pose_boxes6, second_ball=lambda: second_ball()[0], keep_whole=keep_whole)
     return F
 
 

@@ -305,10 +305,10 @@ def damage(card):
             r.press("play", "Enter")
             r.say("a byte wrong in %s: refused, nothing kept" % name, r.sh("FFSB_ERR") == 4 and r.claims() == c1, (r.sh("FFSB_ERR"), r.claims()))
         r.shot("damaged")
-        # the load's reads: a group of chunks each, 18KB at a time (FLIPPER-SPEC 93.2)
+        # the load's reads: a group of chunks each, 18KB at a time (FLIPPER-SPEC 93.2, 102.2)
         runs, piece = [], 18432
         for c in sorted((c for c in mine if c[0] != A["FFC_CODE"]), key=lambda c: c[4]):
-            if runs and runs[-1][1] == c[4]:
+            if runs and runs[-1][1] == c[4] and not c[2] & A["FFDF_GROUP"]:
                 runs[-1][1] = c[4] + c[5]
             else:
                 runs.append([c[4], c[4] + c[5]])
