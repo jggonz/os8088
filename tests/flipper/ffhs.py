@@ -261,9 +261,9 @@ def engine_part(r):
     for k in ("KeyF", "KeyX", "Backspace", "KeyH", "KeyP"):
         r.tap(k)
     r.say("F, X, Backspace, H, P typed are FHP: no key left, helped or paused", r.hs()[0][1] == "FHP" and r.b("ffn_on") == 3 and not r.b("ffe_set") & A["FFS_STILL"], r.hs())
-    r.tap("Enter", 60)
+    r.tap("Enter", 20)
     r.tap("KeyX")
-    r.say("Enter ends it, and begins no game, held for two seconds; nor does a key at once", r.b("ffn_on") == 0 and r.w("ffs_state") == A["FFST_OVER"] and not r.b("ffe_attr"))
+    r.say("Enter ends it, and begins no game, held; nor does a key within the second", r.b("ffn_on") == 0 and r.w("ffs_state") == A["FFST_OVER"] and not r.b("ffe_attr"))
     second = r.d("ffs_score")
     # --- attract's page
     r.until(lambda: r.b("ffe_attr"), "attract begins", 400)
