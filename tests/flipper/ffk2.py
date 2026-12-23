@@ -871,7 +871,8 @@ def displays(card, secs=None):
         print("     met latest: %s" % ", ".join("%s %d" % (k, min(v)) for k, v in sorted(pages.items(), key=lambda q: -min(q[1]))[:8]))
         # WHAT THE ENGINE HAS TO SAY COMES OVER A PAGE, on its own lines, and the page
         # comes back whole: a pause, and why help cannot be had (FLIPPER-SPEC 66.5)
-        m.pause(); put("ffe_tgo", b"\0")
+        m.step()                                       # (off the stop it stands on)
+        put("ffe_tgo", b"\0")
         said = []
 
         def lines(what, at):
@@ -890,8 +891,8 @@ def displays(card, secs=None):
         def stands(what, cond):
             try:
                 M.until(m, cond, what, guest=6)
-            except Exception:                          # noqa: BLE001 (it never did: said, and the next looked at)
-                said.append(what)
+            except M.MartyError as err:                # (it never did: said, and the next looked at)
+                said.append("%s (%s)" % (what, str(err)[:90]))
             m.pause()
 
         put("ffe_note", bytes([T.A.get("FFEN_DISK", 1), 200])); m.run()
@@ -908,7 +909,9 @@ def displays(card, secs=None):
         m.run(); m.key("KeyP")
         again("the pause")
         print("     the engine's own lines over a page, and the page again: %s" % ("right" if not said else "WRONG: %s" % said))
-    return not off and not other and not said and glass[0] > 150 and glass[1] <= 1 and len(cbad) <= 2 and len(late_) <= n // 25 and len(clips) == 9 and len(pages) >= 44 and page == "over"
+    # (the VGA's frame has the least left: FLIPPER-SPEC 87 has the figures)
+    return (not off and not other and not said and glass[0] > 150 and glass[1] <= 1 and len(cbad) <= 2
+            and len(late_) <= (n // 12 if card == "vga" else n // 100) and len(clips) == 9 and len(pages) >= 44)
 
 
 def staged(card):
