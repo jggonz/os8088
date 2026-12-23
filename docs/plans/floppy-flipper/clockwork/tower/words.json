@@ -1,0 +1,56 @@
+{
+ "escapement": {
+  "big": "Your flippers work the points. The shot is not over when the ball leaves the flipper: you choose its way while it climbs.",
+  "h": [
+   [
+    "The rail",
+    "Shoot the ramp in the middle. Each flip throws the points: left sends the ball over the music box and home, right sends it round the clock. Trapdoors in both can drop it on the way."
+   ],
+   [
+    "What she wants",
+    "The owl looks at one of three things: up at the clock, across at the music box, or down at the ramp. Give her all three and the cuckoo comes out. Hit it and you keep a turn back."
+   ],
+   [
+    "What she hunts",
+    "Three clockwork mice peek out across from her claw. Catch all three and a latch shuts the drop on the left for half a minute."
+   ],
+   [
+    "Her own way up",
+    "A siding faces her claw. Send the ball up it with the points set right and the trapdoor brings it back to her, for more each time round. When she wants the clock the trapdoor is shut, and the ball goes on up."
+   ],
+   [
+    "The music box",
+    "Land in its open lid or its drawer. It holds the ball while you choose a song with the flippers, and scores are doubled while the song plays."
+   ],
+   [
+    "The strike, and turning back",
+    "The pendulum guards the foot of the clock. Get past it and the hour strikes. Drain with a turn back in hand and time runs backwards: the ball comes up out of the drain. You start with one."
+   ]
+  ]
+ },
+ "overwound": {
+  "big": "Two great wheels throw the ball up the tower. Wind them, and they throw harder. Wind them too far, and it is overwound.",
+  "h": [
+   [
+    "The mill",
+    "Shoot between the wheels and they hurl the ball upward. Each throw, key and spin winds them a turn. A weak throw reaches the owl, a good one the rail, a full one the clock."
+   ],
+   [
+    "Overwound",
+    "At twelve turns everything runs at double speed for twenty seconds, and a pawl stands up between the flippers. Then the spring runs down to nothing."
+   ],
+   [
+    "The rail",
+    "A good throw is caught at the head of the shaft and rides down one side of the tower. Your last flip set the points. One trapdoor is over the owl's claw, the other over the music box."
+   ],
+   [
+    "What she wants",
+    "The owl looks up at the clock, across at the music box or down at the mill. Three wishes bring out the cuckoo, and the cuckoo is worth a turn back."
+   ],
+   [
+    "The clock",
+    "Its glass is part of the floor. Light all twelve numerals by rolling over them."
+   ]
+  ]
+ }
+}

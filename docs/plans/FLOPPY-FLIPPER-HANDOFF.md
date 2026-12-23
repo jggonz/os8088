@@ -160,9 +160,7 @@ sitting fetches it: 2.8 s more on a CGA floppy, by that session's figure).
 - **Attract is finished** (reported 2026-12-23, FLIPPER-SPEC 64 and 65):
   `ffe10.py` holds on all three cards with nothing wrong and no late
   frame, a game ended with locked balls shows none in attract, and its
-  frame idles 60 to 73%. Left as it is: a bar of the table's song plays at
-  launch before the attract song (the fix is the song `ff_main` opens
-  with); the test engine (`FFTEST=1`) does not open in attract, so attract
+  frame idles 60 to 73%. Left as it is: the test engine (`FFTEST=1`) does not open in attract, so attract
   is tested on the shipped engine only; `ffe1.py`'s `Game.start` turns
   fine scroll off for the older checks; a settings file already on a disk
   keeps fine scroll off.
@@ -170,54 +168,29 @@ sitting fetches it: 2.8 s more on a CGA floppy, by that session's figure).
 If a round's report is missing, read `git log` and the FLIPPER-SPEC section
 above for what it finished; nothing else of it exists.
 
-## What is left to close (survey of 2026-12-23, at 49a9cb2f8)
+## The round in hand (from 2026-12-23, on 51a8a1d0f, the speed round in)
 
-Read from the plans, the model, the page and the game's code; nothing was run
-for it. **The design brief asked for more than either version has**, so the
-statement below that nothing of the browser build is missing is true and is
-not the whole of it.
+Four pieces, each in a worktree of its own, merged here as they are done:
 
-**In the design, in neither the browser build nor the game:**
+| piece | what |
+|---|---|
+| finale | the Singularity as the owner decided it: the third lock begins it, the disk turns back, dims and comes up in other colours, and the three locked probes are played one after another from their locks. FLIPPER-SPEC 94 |
+| scores | for every table: the bonus counted out, the three best scores with initials, and options made real (balls a game 3 or 5, tilt, a second set of keys with the arrows as flippers); Camera and Difficulty leave the window. FLIPPER-SPEC 95 |
+| web | one browser page for every table, in the style of 640K's, with a table picker for about ten |
+| gaps | what no trace reaches, in both tables, staged and compared; the game looked at on 86Box's EGA, CGA, Hercules and VGA machines. FLIPPER-SPEC 97 |
 
-- **The Singularity as decided** (brief 6.3, "Decided by the owner"): three
-  locked probes released one at a time, the hole open, every jackpot lit. Built:
-  100,000 points and the locks start again (`ffsim.py` `rules`).
-- Spaghettification as a video mode (targets score 2,500 instead); an extra
-  ball and the wormhole's mystery award; the moon as a jackpot target; a combo
-  that says so; high-score entry; the bonus counted out (its sound and the extra
-  ball's are in the file with no caller).
-- A self-playing demo, and up to four players.
+**The owner's answers of 2026-12-23** to the survey of what was left: no video game
+on the display, no demos and no second player for the first release; the hole's
+ring blinks fast, as the game has it; the newest message replaces the last, as the
+game has it; rules stay code in each table's file; the game does not ship until
+the tables are done and it has videos and a manual.
 
-**In the window, greyed with nothing behind them:** balls a game, difficulty,
-tilt sensitivity, camera, flipper keys.
-
-**The browser build and the game differ, not by intent:**
-
-- The hole's ring while a lock is lit: the page blinks it slowly, the game at the
-  lamps' fast rate (`ffehf.inc`).
-- The page queues up to four messages; the game's newest replaces the last.
-- The page has no sound and no tilt warning, draws one moon pose, and loses a
-  best score if Enter comes within the five seconds after a game ends.
-
-**Proof that is thinner than it reads:** the step trace never runs modes 3, 4 or
-5, a second or third lock, a tilt or a multiplier over 3. `ffe7.py` starts and
-ends each mode; nothing checks their scoring in the game.
-
-**Never run on:** kern_mega, an EGA (it gets the CGA's module; its own arm is not
-begun), a real 5150, a real 6845 (which the default fine scroll rests on).
-
-**To decide:** a compiled rules script, or each table's code in its own file
-(what is built, FLIPPER-SPEC 85); whether and how the game ships
-(`apps/RETIRED.txt` still says "not a game yet"; README and SPEC.md do not name it).
-
-**To correct when the plans are closed:** the plan's status line and its story
-boxes (most are done and unticked), the brief's status line, REUSE's, and
-FLIPPER-SPEC 1 to 5, 11, 15 and 57.8 where they call built things missing.
+**Still nobody's:** an EGA arm of its own; a real 5150 and a real 6845; the extra ball,
+the mystery award and the moon as a jackpot, which the brief had.
 
 ## Not done
 
-Nothing of the browser build is missing from the game, and nothing the owner
-has asked for on Event Horizon is unbuilt.
+See the round in hand, above.
 
 **Faults and debts:**
 
@@ -251,23 +224,19 @@ has asked for on Event Horizon is unbuilt.
 - On CGA a lamp on the view's edge rows can show two poses for one
   refresh while the view scrolls (12 of 286 images).
 - The window: 9.0 s to open against 7.0 before; coming back from a game
-  2.3 to 3.4 s; the spine reads the engine's score through offsets taken
-  off the engine's map (`build/fflink.inc`) where two words in the
-  engine's header are the proper way; EGA not looked at; best scores are
+  2.3 to 3.4 s; EGA not looked at; best scores are
   per disk; no scroll bar past 8 tables; a real game over has not been
   driven through it by a test.
 - The camera's rule lets the ball's line leave the view for 8 to 10 frames
   in one staged case (the owner: least important).
 - A ball rolling back down the ramp is on the floor's rules up to 12 units
   before it has re-crossed the sill (model; hidden by the cover's trim).
-- Not run anywhere: kern_mega, EGA, a real 5150, 86Box after the last
+- Not run anywhere: EGA, a real 5150, 86Box after the last
   three rounds.
 
 ## Planned, not started
 
-- Table rules as a compiled script (they are `ffrules.inc` by hand today).
 - The EGA arm (86Box only).
-- kern_mega arms and verification.
 - The other tables. A sister session is taking a second table, 640K, to
   production under `docs/plans/floppy-flipper/k640/` with engine hooks of
   its own and FLIPPER-SPEC sections from 70 up; this document does not

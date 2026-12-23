@@ -56,10 +56,10 @@ ffa_init:
     mov di, ffa_z0
     mov cx, ffa_z1 - ffa_z0
     rep stosb
-    mov di, ffe_kold            ; (a key held as the game opens asks nothing)
-    mov cx, 8
-    dec ax
-    rep stosw
+    mov di, ffe_kold            ; (a key held as the game opens asks nothing - every
+    mov cx, 8                   ; byte: what goes down is worked out of it - and the
+    dec ax                      ; first map is new, whatever it holds: FLIPPER-SPEC
+    rep stosw                   ; 92.4)
     mov si, [ffe_l + FFL_HEAD]
     mov cx, [si + FFT_NCHUNK]
     add si, FFT_DIR
