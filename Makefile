@@ -23712,7 +23712,7 @@ $(BUILD)/wirerena360.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 #> [Applications] flipperdisk :: its own floppies: flipper.img and flipper120.img with both tables, flipper{720,360}.img with Event Horizon, k640-360.img with 640K
 #> [Knobs] FFTEST=1 :: Floppy Flipper's TEST engine - a batch of the model's steps from inputs the host writes, each step's snapshot logged for tests/flipper/ffe2.py - a knob build, into a private tree (make BUILD=build/fftest FFTEST=1 build/fftest/flipper360.img)
 .PHONY: flipper flipperdisk
-FF_MODS := ffeng ffvga ffcga ffherc ffload ffshell
+FF_MODS := ffeng ffvga ffcga ffherc ffshell
 FF_TABLES := ffeh ffk640
 FF_BINS := $(addprefix $(BUILD)/,$(addsuffix .bin,$(FF_MODS)))
 FF_TBINS := $(addprefix $(BUILD)/,$(addsuffix .bin,$(FF_TABLES)))
@@ -23722,10 +23722,10 @@ flipper: $(BUILD)/flipper.o88 $(FF_TBINS)
 	python3 tools/ffsize.py --build $(BUILD) --tables
 $(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm $(FF_INC) | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(FFTEST),-DFF_TEST) -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/$*.map]" -o $@ $<
-# the engine's names by number, for the load module and for every table
+# the engine's names by number, for the spine's linker and for every table
 $(BUILD)/ffexpt.inc: $(BUILD)/ffeng.bin tools/fftlink.py
 	python3 tools/fftlink.py --names $(BUILD)/ffeng.map -d $(BUILD)
-$(BUILD)/ffload.bin: $(BUILD)/ffexpt.inc
+$(BUILD)/flipper.bin: $(BUILD)/ffexpt.inc
 $(FF_TBINS): $(BUILD)/%.bin: apps/flipper/%.asm $(FF_INC) $(BUILD)/ffexpt.inc
 	python3 tools/fftlink.py --code $< -I $(BUILD) $(if $(FFTEST),-D FF_TEST) -o $@ --map $(BUILD)/$*.map
 # SHELL: the desktop window (FLIPPER-SPEC 57). ffshell.bin is its part: the
@@ -23736,9 +23736,9 @@ $(BUILD)/ffshart.inc: tools/ffshart.py tools/ffdmd.py tools/os88lz.py docs/plans
 	python3 tools/ffshart.py --selfcheck --inc $@
 $(BUILD)/flipper.bin: apps/flipper/flipper.asm $(FF_INC) drivers/sound/sndpkg.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88fsxw.inc apps/os88data.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
-$(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP) $(PKGZBSTAMP)
+$(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP)
 	python3 tools/ffsize.py --build $(BUILD)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-compress $(PKGZBFMT)
+	$(OS88PKG) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-compress lz4
 FF_FFT := tools/fftable.py tools/os88lz.py tools/ffmusic.py tools/ffshart.py tools/ffdmd.py apps/flipper/ffabi.inc $(FF_TABLESRC) $(wildcard apps/flipper/music/*)
 $(BUILD)/EVENTHZN.FFT: $(FF_FFT) $(BUILD)/ffeh.bin docs/plans/floppy-flipper/art/eh-vga.png
 	python3 tools/fftable.py --build $(BUILD) -o $@ --report
