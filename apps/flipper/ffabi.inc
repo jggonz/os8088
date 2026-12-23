@@ -391,6 +391,26 @@ FFC_RULES   equ 18              ; reserved: the compiled rules script
 FFC_SCENES  equ 19              ; reserved: display scenes and clips
 FFC_MUSIC   equ 20              ; reserved: music
 FFC_LAMPS   equ 21              ; reserved: the lamp list
+; --- ATTRACT (FLIPPER-SPEC 64; apps/flipper/ffattr.inc) -------------------------
+FFC_ATTRACT equ 27              ; a table's ATTRACT SHOW, inline, every card's:
+                                ; sim/ATTRACT.md's bytes as sim/ffattract.py
+                                ; wrote them - byte 1 (the format), byte G,
+                                ; then G groups (FFAG_*) - and after the last
+                                ; group THE DISPLAY'S PAGES: byte P, then P
+                                ; pages of FFAP_SIZE bytes. A table file with
+                                ; no such chunk has no lamp show and no pages
+FFAG_N      equ 0               ; byte: the group's lamps (1 to 16)
+FFAG_PERIOD equ 1               ; byte: images between two steps
+FFAG_PHASE  equ 2               ; byte: 0 to the period - 1
+FFAG_STEPS  equ 3               ; byte: its steps
+FFAG_PAY    equ 4               ; byte: the image of attract its lamps are
+                                ; first set on (1 first: the entry is spread)
+FFAG_LAMPS  equ 5               ; FFAG_N lamp numbers, then FFAG_STEPS words
+                                ; of mask: bit i set = lamp i of the list lit
+FFA_MAXG    equ 16              ; groups the engine runs
+FFAP_WHEN   equ 0               ; byte: 1 = only once a game has been played
+FFAP_TEXT   equ 1               ; two lines of FFW_COLS, as an objective's
+FFAP_SIZE   equ 1 + 2 * FFW_COLS
 FFC_REGIONS equ FFC_COLL        ; (the regions ride in FFC_COLL #1)
 FFT_MAPB    equ 48000           ; a level's map bytes: 160 x 300 cells
 FFT_REGB    equ 12000           ; the regions grid's: 80 x 150

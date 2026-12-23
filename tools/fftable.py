@@ -1455,6 +1455,49 @@ def text_chunk():
 
 
 # --------------------------------------------------------------------------
+# ATTRACT (FLIPPER-SPEC 64): the table track's lamp show, as its tool wrote
+# it (sim/attract.json's chunk: sim/ATTRACT.md "The bytes"), and the display's
+# pages behind it
+# --------------------------------------------------------------------------
+ATTRACT_JSON = PLAN / "sim/attract.json"
+# STOPGAP: the help pages are not in the engine yet (H is still a development
+# key there), so the page that says PRESS H FOR HELP is left out. Remove this
+# with the help port.
+HELP_UNPORTED = True
+
+
+def attract_chunk():
+    """FFC_ATTRACT: the show's bytes unchanged, then byte P and P pages of
+    a flag byte (1: only once a game has been played) and two lines of words."""
+    import base64
+    import json
+    d = json.loads(ATTRACT_JSON.read_text())
+    show = base64.b64decode(d["chunk"]["b64"])
+    assert len(show) == d["chunk"]["bytes"] and show[0] == 1, "sim/attract.json: not format 1"
+    g, o, seen, pays = show[1], 2, [], []
+    if not 0 < g <= A["FFA_MAXG"]:
+        raise SystemExit("fftable: the attract show has %d groups; the engine runs %d" % (g, A["FFA_MAXG"]))
+    for _ in range(g):
+        n, period, phase, steps, pay = show[o:o + 5]
+        assert 1 <= n <= 16 and period and phase < period and steps >= 2, "sim/attract.json: a group's head"
+        seen += list(show[o + 5:o + 5 + n])
+        pays.append(pay)
+        o += 5 + n + 2 * steps
+    assert o == len(show), "sim/attract.json: the chunk's length"
+    if sorted(seen) != list(range(NLAMP)):
+        raise SystemExit("fftable: the attract show does not have every lamp in exactly one group")
+    if sorted(pays) != list(range(1, g + 1)):
+        raise SystemExit("fftable: the attract show's groups are not paid 1 to %d" % g)
+    pages = [p for p in d["display"] if not (HELP_UNPORTED and "HELP" in p["a"] + p["b"])]
+    out = bytearray(show) + bytes([len(pages)])
+    for p in pages:
+        assert p["when"] in ("", "high"), p
+        out += bytes([p["when"] == "high"]) + text_line(p["a"]) + text_line(p["b"])
+    assert len(out) == len(show) + 1 + len(pages) * A["FFAP_SIZE"]
+    return bytes(out)
+
+
+# --------------------------------------------------------------------------
 # the sound (FLIPPER-SPEC 14)
 # --------------------------------------------------------------------------
 PLAY_SONG = "Gravity Well"                       # the table's music (eh3)
@@ -1684,6 +1727,7 @@ def build():
     inline.append((A["FFC_SCENES"], A["FFK_ALL"], 0, 0, 0, text_chunk()))
     inline.append((A["FFC_MUSIC"], A["FFK_ALL"], 0, 0, 0, mus))
     inline.append((A["FFC_SFX"], A["FFK_ALL"], 0, 0, 0, sfx))
+    inline.append((A["FFC_ATTRACT"], A["FFK_ALL"], 0, 0, 0, attract_chunk()))   # ATTRACT
     n = len(inline) + len(big)
     headlen = A["FFT_DIR"] + n * A["FFD_SIZE"] + sum(len(x[5]) + (len(x[5]) & 1) for x in inline)
     head = bytearray(A["FFT_DIR"])
@@ -1731,7 +1775,8 @@ def build():
 
 NAMES = {1: "DESC", 2: "PAL", 3: "ART", 4: "BALL", 5: "POLE", 6: "PATH",
          16: "COLL", 17: "PROPS", 19: "SCENES", 20: "MUSIC", 22: "KONST", 23: "TRIG", 24: "FLIP", 25: "SFX",
-         26: "SHOT"}                              # SHELL
+         26: "SHOT",                              # SHELL
+         27: "ATTR"}                              # ATTRACT
 CARDN = {0: "vga", 1: "cga", 2: "herc", 255: "all"}
 
 
