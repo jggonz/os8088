@@ -376,6 +376,7 @@ ffe_v_frame:
 ..@ffe_t_dlate:
     call ffe_dlate              ; ...and THE DISPLAYS, in what is left of it
 ..@ffe_t_dlate1:
+    call ffe_ahead              ; ...and the ring's rows beside the view (90)
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
     jz ..@ffe_t_wait            ; a card that takes its start address as the
     call ffe_vout               ; retrace begins gets it now, well before -
@@ -1502,6 +1503,38 @@ ffe_dlate:
     jz .r
     call ffe_ksamp
     jmp .write
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_ahead - ROWS AHEAD (FLIPPER-SPEC 90): what the frame still has goes to the
+; ring's rows beside the view, a call at a time, the Shifts sampled between them
+; and in what is left after. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+FFE_AHMARG  equ 1600            ; counts kept before the sync (the wheel's)
+ffe_ahead:
+    test byte [ffe_k + FFK_FLAGS], FFKF_PRE
+    jnz .r
+.l:
+    mov ax, FFE_AHMARG
+    xchg ax, [ffe_dlmarg]
+    push ax
+    call ffe_dtime
+    pop word [ffe_dlmarg]
+    or ax, ax
+    jz .e
+    mov cx, 4
+    FFE_VCALL FFV_HALF
+    jc .e
+    or byte [ffe_dlw], 2
+    call ffe_ksamp
+    jmp short .l
+.e:
+    test byte [ffe_dlw], 2
+    jz .r
+    call ffe_wnow
+    jc .r
+    jmp ffe_kwait
 .r:
     ret
 
