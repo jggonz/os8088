@@ -45,6 +45,11 @@ on the right wall (right key), `upper` at the end of the memory board's roof
 | halt | a stop | HLT stops the machine: ball, bug, lights and music, for one clip, then all go on from where they were |
 | slide, inlane, outlane, sling | as drawn | the right side has no outlane |
 
+**Accepted by the owner (2026-12-23):** no one-way wires on this table. The
+straight drop is turned aside by the processor's own leg, and the drive loads
+from the top off its tray: "Solid version is good, let's keep it." The wires,
+and diodes drawn in their place, were the alternatives.
+
 ## 3. Cards
 
 Levels 0 to 3 each, kept for the whole game (as the owner decided for Event
