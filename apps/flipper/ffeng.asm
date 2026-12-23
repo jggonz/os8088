@@ -391,8 +391,8 @@ ffe_v_frame:
 ..@ffe_t_dlate:
     call ffe_dlate              ; ...and THE DISPLAYS, in what is left of it
 ..@ffe_t_dlate1:
-    call ffe_early              ; ...and THE NEXT IMAGE'S FIRST STEP, in what is
-..@ffe_t_early1:                ; left after that (FLIPPER-SPEC 92.8)
+    call ffe_ahead              ; ...and, before the sync, the ring's rows beside the
+..@ffe_t_early1:                ; view (90) and the next image's first step (92.8)
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
     jz ..@ffe_t_wait            ; a card that takes its start address as the
     call ffe_vout               ; retrace begins gets it now, well before -
@@ -1525,6 +1525,41 @@ ffe_dlate:
     jz .r
     call ffe_ksamp
     jmp .write
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_ahead - ROWS AHEAD (FLIPPER-SPEC 90): what the frame still has goes to the
+; ring's rows beside the view, a call at a time, the Shifts sampled between them
+; and in what is left after. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+FFE_AHMARG  equ 2400            ; counts kept before the sync: a timer tick in it too
+ffe_ahead:
+    test byte [ffe_k + FFK_FLAGS], FFKF_PRE
+    jnz ffe_early               ; (no ring: the step alone)
+.l:
+    mov byte [ffe_elw], 1       ; (the next image's step when its moment comes
+    call ffe_early              ; between two calls...
+    mov ax, FFE_AHMARG
+    xchg ax, [ffe_dlmarg]
+    push ax
+    call ffe_dtime
+    pop word [ffe_dlmarg]
+    or ax, ax
+    jz .e
+    mov cx, 4
+    FFE_VCALL FFV_HALF
+    jc .e
+    or byte [ffe_dlw], 2
+    call ffe_ksamp
+    jmp short .l
+.e:
+    call ffe_early              ; ...or waited for, when the rows are all there)
+    test byte [ffe_dlw], 2
+    jz .r
+    call ffe_wnow
+    jc .r
+    jmp ffe_kwait
 .r:
     ret
 
@@ -2675,7 +2710,8 @@ ffe_step:
 ; game. Clobbers all but DS, ES
 ; -----------------------------------------------------------------------------
 FFE_ELG     equ 9000            ; PIT counts there must be: 36k clocks
-FFE_ELS     equ 10200           ; ...and at which it is begun
+FFE_ELS     equ 10200           ; ...and at which it is begun...
+FFE_ELR     equ 12000           ; ...or, between two calls for the ring's rows, this
 ffe_early:
     test byte [ffe_set], FFS_PATH | FFS_RATE2 | FFS_STILL
     jnz .r
@@ -2703,6 +2739,12 @@ ffe_early:
     jb .r
     cmp dx, FFE_ELS
     jbe .go
+    cmp byte [ffe_elw], 0       ; (rows still to go: only if it is near enough that
+    je .smp                     ; the next call would run past it)
+    cmp dx, FFE_ELR
+    jbe .go
+    jmp short .r
+.smp:
     call ffe_ksamp              ; (a round of the wait's own: ffe_kwait)
     call ffp_nfill
     jmp short .l
@@ -2726,8 +2768,9 @@ ffe_early:
 .on:
     call ffe_step
     inc byte [ffe_eln]
-    jmp short .l
+    jmp .l
 .r:
+    mov byte [ffe_elw], 0
     ret
 
 %ifdef FF_TEST
@@ -3409,6 +3452,7 @@ ffe_oy:     dw 0
 ffe_in:     db 0
 ffe_eln:    db 0                ; steps of the next image made already...
 ffe_els:    db 0                ; ...of this many
+ffe_elw:    db 0                ; the ring's rows are still going
 ffe_hide:   db 0
 ffe_long:   db 0                ; a long image (ffe_play)
 %ifdef FF_TEST

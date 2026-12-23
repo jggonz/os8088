@@ -33,6 +33,10 @@ FV_HMAX     equ 13              ; steps of 4 to 24 lines are halved; the chase's
                                 ; 28 is not (its 7 rows leave no room for a
                                 ; second box: FLIPPER-SPEC 67.5)
 FV_TOPG     equ 48              ; a box this near the view's top goes first
+FV_ROWC     equ 2400            ; PIT counts a row is given (ffv_ahead)
+FV_ROWL     equ 1200            ; ...and a loose thing over it
+FV_ROWMIN   equ 1400            ; ...and the least it takes
+FV_AHN      equ 2               ; rows a call of it
 FV_VRPORT   equ 3BAh            ; bit 7 low: in the vertical sync
 FV_VRBITS   equ 8080h
 FV_REFP     equ 23465           ; a refresh: 93,860 clk (measured)

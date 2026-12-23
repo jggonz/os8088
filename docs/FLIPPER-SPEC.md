@@ -337,6 +337,7 @@ the whole of a change.
   at (row bytes x R) mod 8192 in every bank whatever the scroll; the start
   address is (row words x top row) mod 4096. Row bytes are 80 on CGA and 90
   on Hercules (5 blank, 80 of picture, 5 blank).
+- *(Section 90: the ring keeps what it holds, and rows are written ahead of the view.)*
 - **Order:** entering rows into the slack, the wait, the start address, then
   the ball's box.
 - **The CGA's slack holds 2 rows.** A third and fourth are written after the
@@ -1111,6 +1112,8 @@ hash of the state words a pose reads. Not ported: the lead (a commit carried
 across the sync), the clock group.
 
 ### 19.3 The picture is left behind (CGA, Hercules)
+
+*(Section 90: it is brought up to date in a frame's slack too, and the list's walk is two compares an entry.)*
 
 A change goes to the glass straight from the pose store; the RAM picture is
 brought up to date only where something reads it - the ball's box
@@ -1941,7 +1944,7 @@ the lines owed since it left were copied the box wide - 11.9k clocks, in the
 frame the camera arrived at the flippers with the ball. Four of the five
 dearest writes of the replay were that.
 
-**The ring cards: not carried.** A row of `ff6845.inc ffv_wlines` is about
+**The ring cards: not carried** *(they are now: section 90.3)*. A row of `ff6845.inc ffv_wlines` is about
 110 clocks beside its bytes and a byte 13: the bytes are under two thirds of
 a change, a rectangle's own start (a multiply, the bank, the store's line) is
 about 600, and three rectangles save 1.3k to 1.6k of bytes for 1.2k of
@@ -2325,7 +2328,7 @@ two of a box. Under the threshold the union stays (a ball that crawls: its
 union is hardly more than a box, and one copy back beats a box and two
 strips).
 
-**The ring cards do not have this cut to make.** There a box is composed
+**The ring cards do not have this cut to make.** *(Section 90.4 is what their compose got.)* There a box is composed
 in RAM from the picture and written to the ring once; nothing is copied
 out of video memory and back, so the union is one write of its area, not
 two copies of it. Written apart when they meet, the two boxes would save
@@ -4519,6 +4522,8 @@ Both looks and writes are made with interrupts off.
 
 ### 67.4 In the ring
 
+*(Section 90: rows the ring already holds are not written, and some are written ahead.)*
+
 - The rows of the whole step are written before the present and, past the
   CGA's slack, just after it, as before: the half-view shows none of the
   latter (a step of 8 rows up or 12 down is at most 6 past it, and the
@@ -5385,6 +5390,119 @@ CGA 8 and 13, Hercules 9 and 12; `--displays`' game, VGA 335 and 409 of 7,572, C
 112 of 6,490, Hercules 83 and 105 of 5,408. A row of a display in the view waited over
 half a second in 836 images on the VGA (501 before), 25 on the CGA, 71 on the Hercules;
 661 to 766, 25 and 91 with 87.1's last.
+
+## 90. The ring's rows ahead, and a cheaper line (CGA, Hercules; 2026-12-23)
+
+`ff6845.inc`, one call in `ffeng.asm`. The 6845 cards' late frames were peaks: seven
+rows before one wait on the Hercules, three flippers' lines after it, while the mean
+frame stood 55k clocks in its waits.
+
+### 90.1 The rows the ring holds
+
+The ring has room for `FV_CAP` whole rows, 102 on the CGA and 91 on the Hercules, and
+the view is 96 and 78 of them. `[ffv_vlo]` to `[ffv_vhi]` are the rows it HOLDS: in the
+ring as the picture has them, with every sprite in the pose it was asked for. The view
+is always among them, but for rows left for after the sync (section 7).
+
+- **`FFV_ROWS` writes only rows that are not held.** A view that turns back finds the
+  rows it left.
+- **Rows ahead** (`ffv_ahead`: `FFV_HALF` with CX = 4, AX = the PIT counts there are).
+  The engine's `ffe_ahead` calls it after the displays' late pass, until it answers
+  CF = 1 or the sync is `FFE_AHMARG` counts off; the Shifts are sampled between calls
+  and in what is left. One thing a call, the first of these there is time for: rows on
+  the side the view is going, or on both sides of one that stands (6 and 3 a side); a
+  sprite the picture is behind for (19.3); a flipper's spans (90.3); a blur frame's
+  outline (90.4). A row on the glass, or about to be, is never written over.
+- **What changes a line beside the view cuts the range back** to the view's side of it
+  (`ffv_vtrim`): a sprite told or committed, a loose thing's cell, a display's row, the
+  ball's old box where the view has left it. A sprite owed when the view moves does so
+  for the rows the view leaves (`ffv_leave`). Those rows are written again before they
+  show.
+- **`FFV_HALF` CX = 3** (67.4) waits only for rows that are still to be written.
+- `FFV_SHOW` starts the range at the view alone.
+
+**A Hercules row's sides** are written once, by `FFV_SHOW` (`ffv_sides`). Where row R
+goes lies row R - 91 or R + 91, two bytes along, so all but a word a side is blank.
+
+### 90.2 The line
+
+`ffv_wlines` is the one writer of a rectangle: a pose, a cell, the display, the
+calibration. A whole row's lines are straight code, one copy for an even width and one
+for an odd: about 45 clocks a line beside its bytes, by the instruction count, where it
+was about 110. The display's rows go by the bytes that were written (`ffv_dsp`, a span a
+card row) and not 32 a line from the first dirty row to the last. The list of sprites
+the picture is behind for is walked with two compares an entry, off tables by a sprite's
+number.
+
+### 90.3 A flipper's change by the bytes that differ
+
+Section 38 left this out for the ring cards: a row cost too much. With 90.2's it pays.
+For each pair of a flipper's poses and each 8 lines of its box, the first byte that
+differs and the one past the last. Rest to up, priced on the poses at 18 clocks a byte:
+
+| | whole lines, before | spans |
+|---|---|---|
+| Event Horizon's lower flippers, CGA / Hercules | 15.2k / 24.6k to 25.8k | 8.3k to 8.8k / 13.4k to 13.6k |
+| 640K's middle one, CGA / Hercules | 26.3k / 41.4k | 11.2k / 17.1k |
+
+They are worked out from the poses in the module, in slack, from the first image on (a
+second or two, reckoned and not timed); until a pair is there its lines go whole. Nothing is in the table file.
+
+### 90.4 The ball
+
+A frame's rows are few shapes (a word masked, all ball, or empty) in runs. `ffv_blit`
+lays a whole, uncovered frame a run at a time by code for its shape (`ffv_ol`; the roll
+frames' at `FFV_INIT`, the blur frames' in slack), and the box is filled by straight
+rows, a block a width.
+
+### 90.5 Measured (MartyPC)
+
+A replayed game of 512 images at half refresh, sampled about every 1,150 clocks, WITH
+THE FINE SCROLL ON as it ships. Work is a frame less its waits and what is done only in
+its slack.
+
+| clocks a frame | mean, before / now | the dearest 5%, before / now | late of 512 |
+|---|---|---|---|
+| Event Horizon, CGA | 111.5k / 103.6k | 162.8k / 157.2k | 7 / 2 |
+| Event Horizon, Hercules | 127.8k / 106.0k | 202.2k / 169.3k | 9 / 0 |
+| 640K, CGA | 92.0k / 87.1k | 161.4k / 158.5k | 5 / 3 |
+| 640K, Hercules | 110.1k / 97.9k | 198.8k / 180.9k | 7 / 5 |
+
+One run each. 640K's work differs by 4.7k with where PRESS ANY KEY's blink stood when
+the replay began (`ffk_boxes`); these pairs have it the same. What is left in the late
+frames is a strike's steps, and on 640K a chase with three flippers in it.
+
+**Checked** with scripts that are not in the tree, not by the suite's rows: at 704 stops
+between images every row held, in the view and beside it, is the picture's, every whole
+ball is its frame over the picture, every loose thing its cell. With `ffv_gowes`' cut
+left out, 90.1's first build failed it: the check found 506 wrong lines in 640K and 4 in Event Horizon. At 88
+images a table and card the view is the engine's before this section, but for sprites
+asked for in another pose and loose things elsewhere, and for the displays and the
+ball's boxes, which that comparison leaves out.
+
+| | before | now |
+|---|---|---|
+| the CGA's module, the Hercules's | 35,344, 44,992 | 43,696, 53,568 |
+| the engine | | 64 bytes more |
+| `FLIPPER.O88` | 56,397 | 60,077, 3 clusters |
+| the launch, CGA / Hercules | 17.6 s / 20.9 s | 17.6 s / 21.4 s |
+
+Over 5KB of a module's 8.5KB is tables that are 0 or FFh on the disk. A launch asks
+for 9KB more on those cards (`NEEDKB`). By that arithmetic Event Horizon on a Hercules
+has about 32KB free at its first frame, where it had 41KB; not read off the heap.
+
+**Tried, and what it taught.**
+
+- `ffv_ahead` with the wheel's margin, 1,600 counts, and the stale list's walk not
+  charged to it: Event Horizon on a Hercules had five late frames of 512 where it had
+  had six, and most of the five were its own, a whole refresh lost by a little. The walk is charged, and the margin (2,400) has a timer tick
+  in it.
+- Bands of 4 lines for the spans: up to a sixth fewer clocks on a step between
+  neighbouring poses, none on a stroke, and twice the table. Not built.
+- The CGA gains least: its ring has 6 rows over, and a view that moves 8 rows an image
+  has no room for one ahead.
+
+Not run: a real 6845, kern_mega, an EGA.
 
 ## 91. The step and the tables' code, a second pass (2026-12-23)
 

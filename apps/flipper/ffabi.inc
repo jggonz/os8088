@@ -189,6 +189,8 @@ FFV_HALF    equ 16              ; THE SCROLL IN HALF-STEPS (FLIPPER-SPEC 67; the
                                 ; in the way; 3 (after a halved image): AX =
                                 ; the line FFV_ROWS will be told -> AX = the
                                 ; count its rows must wait for (0: none)
+                                ; 4: ROWS AHEAD (90), AX = the PIT counts there
+                                ; are: one thing done, or CF = 1
 FFV_HELP    equ 17              ; THE HELP PAGES (FLIPPER-SPEC 66), AH = FFHV_*,
                                 ; from the spine's own loop with no FFE_FRAME
                                 ; between OPEN and SHUT. The chunk is in the
