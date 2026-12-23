@@ -1156,6 +1156,12 @@ ffw_list:
     mov di, ffw_s_none
     cmp byte [es:bx + FFSB_NTAB], 0
     je .h1
+    mov di, ffw_s_chg           ; (what "Reload tables" waits for, where it is seen)
+    cmp byte [es:bx + FFSB_MSG], FFSM_CHANGE
+    je .h1
+    mov di, ffw_s_oth
+    cmp byte [es:bx + FFSB_MSG], FFSM_GAME
+    je .h1
     mov di, ffw_s_one
 .h1:
     mov si, [di]
@@ -1834,10 +1840,16 @@ ffw_s_logo: db 'FLOPPY FLIPPER', 0
 ffw_s_cap:  db 'Tables on this disk', 0
 ffw_s_one:  dw ffw_s_one1, ffw_s_one2
 ffw_s_none: dw ffw_s_non1, ffw_s_non2
+ffw_s_chg:  dw ffw_s_chg1, ffw_s_chg2
+ffw_s_oth:  dw ffw_s_oth1, ffw_s_oth2
 ffw_s_one1: db 'The one table on this disk.', 0
 ffw_s_one2: db 'Others come on other disks.', 0
 ffw_s_non1: db 'No table is on this disk.', 0
 ffw_s_non2: db 'Put another in, then Reload.', 0
+ffw_s_chg1: db 'Ready for another disk: put', 0
+ffw_s_chg2: db 'it in, then Reload again.', 0
+ffw_s_oth1: db 'NOT RELOADED: this disk has', 0
+ffw_s_oth2: db 'no game, or another version.', 0
 ffw_s_keys: db 'Enter plays.  O: options.  R: reload tables', 0
 ffw_s_notab: db 'A table is a file: its name ends in .FFT', 0
 ffw_s_read: db 'Reading the disk...                                ', 0

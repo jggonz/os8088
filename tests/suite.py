@@ -28371,6 +28371,11 @@ SOAK += (
           "for the game's own - whose FLIPPER.CFG alone is written "
           "(FLIPPER-SPEC 85.5)",
           (("vga", 95), ("cga", 70), ("herc", 80)), needs=("mtools",))
+    + _ff("reload-swapped", ("ffe15.py", "--only", "swapped"), _FF_BOTH,
+          "...the disk changed BEFORE the first press: any disk with the same "
+          "FLIPPER.O88 is listed and played by that one press, one without or of "
+          "another build is refused; the score goes to the game's own",
+          (("vga", 90), ("cga", 70), ("herc", 80)), needs=("mtools",))
     + _ff("reload-states", ("ffe15.py", "--only", "states"), _FF_BOTH,
           "...what the window says of the wrong disk, one that cannot be read, "
           "one with no table, damaged and foreign ones, a table whose disk is "

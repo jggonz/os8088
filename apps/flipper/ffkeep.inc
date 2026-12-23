@@ -233,7 +233,7 @@ ff_kin:
 .r:
     ret
 
-; ff_keep - the engine here, and the two parts kept. The disk is the game's. A video
+; ff_keep - the engine here, and the two parts kept, off the disk we stand on. A video
 ; module that was made ready goes: it comes from here in a quarter of a second, and
 ; stands in the kept claim, which may not move while it does. CF = 1: not, and nothing
 ; is kept
@@ -267,7 +267,13 @@ ff_keep:
     mov bl, MEMP_REGROW
     call OSAPI_MEM_P
     call ff_kfree
-    clc
+    mov al, [ff_sh + FFSB_CARD] ; unpacked once and added up now, while a disk can still
+    add al, FF_PVIDEO           ; be asked for: it may be another build's, of one size
+    call ff_kchk
+    jc .bad
+    mov al, FF_PSHELL
+    call ff_kchk
+    jc .bad
 .r:
     ret
 .bad:
@@ -275,6 +281,21 @@ ff_keep:
     xchg dx, [ff_kc]
     call OSAPI_MEM_FREE
     stc
+    ret
+
+; ff_kchk - AL = a kept part: CF = 1, it does not unpack to what the build added up
+ff_kchk:
+    push ax
+    call ff_fetch
+    pop ax
+    jc .r
+    push ax
+    call ff_psum
+    pop ax
+    pushf
+    call ff_drop
+    popf
+.r:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -571,9 +592,14 @@ ff_reload:
     mov byte [ff_moved], 1
     cmp word [ff_kc], 0
     jne .list
-    mov ah, FFSM_GAME           ; THE FIRST: from the game's own disk
-    or al, al
-    jnz .say
+    mov word [op_clb], 0        ; (another disk's clusters may be another size)
+    or al, al                   ; THE FIRST: the parts are read, off the game's own disk
+    jnz .other                  ; or off any with the same FLIPPER.O88 in its root
+    call ff_shselrec
+    jc .own
+    call ff_there1              ; (a disk may look like the game's by that file, and the
+    jc .other                   ; table that is listed not be on it)
+.own:
     call ff_keep
     mov ah, FFSM_PART
     jc .say
@@ -581,6 +607,23 @@ ff_reload:
 .say:
     mov [ff_sh + FFSB_MSG], ah
     ret
+.other:                         ; the disk was changed BEFORE the press: that is the
+    xor dx, dx                  ; second press too
+    call ff_stand0
+    jc .game
+    mov si, op_name
+    call ff_dfind
+    jc .game
+    mov bx, ff_osize
+    call ff_szeq
+    jne .game
+    call ff_keep
+    mov byte [ff_err], FFERR_NONE ; (ff_engine's: the sentence says it)
+    mov al, 0FFh
+    jnc .list
+.game:
+    mov ah, FFSM_GAME
+    jmp short .say
 .none:
     cmp word [ff_kc], 0
     mov ah, FFSM_GAME

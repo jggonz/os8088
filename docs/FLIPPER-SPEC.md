@@ -5290,10 +5290,17 @@ a Hercules launch and a VGA's load hold the eight claims an owner may (5.1). So 
 game costs 20KB more, not the 28 of the window's part and not a ninth claim.
 At the desktop the claim may move (SPEC.md 66). It goes with the window.
 
-**Two presses on a disk that can be changed** (`OSAPI_VOL_KIND`: not `VK_FIXED`):
+**One press or two on a disk that can be changed** (`OSAPI_VOL_KIND`: not `VK_FIXED`):
 
-1. The disk must be the game's own. What is not kept yet is read; the window says to
-   change the disk and press again.
+1. What is not kept yet is read, off the disk that is in. With the game's own in, the
+   window says to change the disk and press again. **The disk may be changed before
+   the press** (the owner did, on 2026-12-23, and the old table stayed listed): one with a
+   `FLIPPER.O88` of the game's size in its root gives the parts as well, and its tables are
+   listed by that same press. A disk is taken for another one, too, when the listed
+   table's file is not on it: two disks may have the package in the same clusters. Any
+   other disk is refused, and the window says so beside its list as well as on
+   the status line. Whatever disk they came from, the two kept parts are unpacked once
+   and added up there and then (`ff_kchk`), so another build's are not kept.
 2. The volume is mounted afresh and its tables listed: in the game's folder when it is
    the game's disk, in the ROOT of any other. Every later press is this one alone. The
    selected table's picture and its code follow by themselves (93.4); between the first
@@ -5355,7 +5362,7 @@ Hercules, 640K, the kept bytes and the window's part (not the Hercules's) among 
 the others 2, and 5 where scores are written. 640K with no `FLIPPER.O88` in the drive: 22 s on the VGA, 12.3 on
 the CGA.
 
-**Held to** `tests/flipper/ffe15.py` (rows `flipper-reload-*`): `flow`, `states`,
+**Held to** `tests/flipper/ffe15.py` (rows `flipper-reload-*`): `flow`, `swapped`, `states`,
 `damage`, `scores`, `ready` (93.4), `fixed`, and the VGA's first four on kern_mega under Bochs
 (`mega-flipper-reload-*`). Each was seen to fail with what it is about taken out. A
 disk is changed by MartyPC's `mount`, which an XT's drive does not announce either.
