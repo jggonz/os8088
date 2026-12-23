@@ -376,9 +376,9 @@
         const t = this.clipLine(next, S.state === ST_CARRY ? S.legn + (S.path ? S.K.UNDER_LEGS : S.K.LAUNCH_LEGS).slice(S.leg + 1).reduce((a, g) => a + g[0], 0) : S.timer);
         return t < 0 ? C.held(next) : C.to(t);
       }
-      if (st === ST_WAIT || st === ST_DRAINED || st === ST_OVER) return C.to(T.displays[1][1] - 6);       // the foot of the table, and the lower display whole over it
-      if (st === ST_PLAY) return C.follow(l, S.vy * 4 / 307.2);
-      C.held(l);
+      if (st === ST_WAIT || st === ST_DRAINED || st === ST_OVER) return C.to(T.displays[1][1] - 14);      // the foot of the table, and the lower display whole over it, its name too
+      if (st === ST_CATCH) return C.held(l);
+      C.follow(l, (st === ST_PLAY ? S.vy : st === ST_BACK ? S.dy : S.v / 8 * T.segs[S.seg].uy / 16384) * 4 / 307.2);      // loose, riding or going back: a ball that moves
     }
     /* a display whole in the view beside line `p`. Where none is near enough the view goes to the one nearest it, and is back
      * in time for the ball: `left` is the steps until it is let go. -1: the ordinary camera */
@@ -395,7 +395,7 @@
     loose(x, y, vx = 0, vy = 0) {                  // the ball put somewhere on the table, in play
       if (this.S.state === ST_OVER) this.reset(this.robot);
       const S = this.S;
-      S.tilted = S.tilt_m = S.charge = 0; S.loose(x * 256, Math.round(y * 307.2), vx, vy); S.rn = 0; this.ball.x = null; this.msg = null;
+      S.tilted = S.tilt_m = S.charge = 0; S.loose(x * 256, Math.round(y * 307.2), vx, vy); this.ball.x = null; this.msg = null;
     }
     inPlay() { const st = this.S.state; if (st !== ST_PLAY && st !== ST_RAIL) this.loose(232, 30, -200, 329); }
     job(i) { this.inPlay(); this.raise(S => { while (!S.mid && S.did[i] < this.night[i]) { if (i === 1) S.levs = 7; E.job(S, i); } }); }
