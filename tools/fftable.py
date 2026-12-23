@@ -961,7 +961,7 @@ def cover_block(card):
     bw = A["FFCV_BOXW"]
     assert A["FFCV_PAD"] == bw - 1 and max(len(roll[0][0]), len(blur[0][0])) + per - 1 <= bw * per
     nb = A["FFCV_NEARB"]
-    assert nb == 10 and h % 4 == 0
+    assert nb == 16 and h % 4 == 0
     anyb = fine != 0
     # a box beginning at (address a, line y) holds cover: any of [a, a+bw) x [y, y+tall)
     acc = np.zeros((h + tall + 3, 80 + bw), bool)
@@ -970,9 +970,14 @@ def cover_block(card):
     for dy in range(tall + 3):                    # (+3: the lines of a near row)
         for dx in range(bw):
             box |= acc[dy:dy + h, dx:dx + 80]
-    near_rows = box[0::4]                         # the row's first line reaches the rest
-    near = np.packbits(near_rows, axis=1, bitorder="little").tobytes()
-    assert len(near) == nb * (h // 4)
+    allrows = box[0::4]                           # the row's first line reaches the rest
+    live = np.nonzero(allrows.any(1))[0]
+    ny0, nyh = 4 * int(live.min()), 4 * int(live.max() - live.min() + 1)
+    near_rows = allrows[ny0 // 4:(ny0 + nyh) // 4]   # (only the lines a box can reach the map from)
+    wide = np.zeros((len(near_rows), 8 * nb), bool)
+    wide[:, :80] = near_rows
+    near = np.packbits(wide, axis=1, bitorder="little").tobytes()
+    assert len(near) == nb * (nyh // 4)
     rows = bytearray()
     spans = 0
     for y in range(y0, y1):
@@ -990,13 +995,13 @@ def cover_block(card):
             assert b - a < 256 and a < 256
             rows += bytes([a, b - a]) + r[a:b].tobytes()
         spans += len(runs)
-    head = struct.pack("<HHHHH", y0, y1 - y0, x0, stride, A["FFCV_NEAR"] + len(near))
+    head = struct.pack("<HHHHHHH", y0, y1 - y0, x0, stride, A["FFCV_NEAR"] + len(near), ny0, nyh)
     assert len(head) == A["FFCV_NEAR"]
     blk = head + near + bytes(rows)
     blk += bytes(len(blk) & 1)
     info = dict(pixels=int(cov.sum()), addresses=int(anyb.sum()), y0=y0, y1=y1, x0=x0, x1=x1,
                 stride=stride, unpacked=A["FFCV_PAD"] + stride * (y1 - y0), near=len(near),
-                near_set=int(near_rows.sum()), near_cells=near_rows.size, packed=len(rows), runs=spans,
+                near_set=int(near_rows.sum()), near_cells=near_rows.size, ny0=ny0, nyh=nyh, packed=len(rows), runs=spans,
                 block=len(blk), tall=tall)
     return blk, info
 

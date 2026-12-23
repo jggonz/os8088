@@ -3568,10 +3568,12 @@ card reads anyway - the VGA's `BALL`, the other cards' first `ART` band -
 so a launch makes **no new read and no new claim** (a Hercules launch holds
 all eight an owner may); `FFP_COV` in the card's `DESC` is its offset there.
 
-- **The near map**, read where it is: 10 bytes for every 4 lines of the
-  table, a bit an address - set where a box that begins at that address and
-  in those lines (six addresses, the tallest frame's lines) holds a cover
-  byte. One look answers the usual image.
+- **The near map**, read where it is: 16 bytes (10 used: a row is found by
+  shifts) for every 4 lines from which a box can reach the map, a bit an
+  address - set where a box that begins at that address and in those lines
+  (six addresses, the tallest frame's lines) holds a cover byte. One look
+  answers the usual image; a box that begins outside its lines is out before
+  the map is read.
 - **The fine map**, packed as runs a line and unpacked ONCE by the video
   module (`ffcov.inc ffv_covinit`) into its own segment: the cover in the
   card's own bytes over the addresses and lines that hold some, with
@@ -3586,8 +3588,8 @@ left for it. It is the module's last bytes and all 0 on the disk.
 | | VGA | CGA | Hercules |
 |---|---|---|---|
 | the layer | 2,114 pixels, 1,285 addresses | the same bits | 6,295 pixels, 1,891 addresses |
-| the block (resident, in the chunk it rides) | 4,834 bytes | 4,834 | 7,140 |
-| ...stored (lz4, with its chunk) | +1,640 | +1,626 | +2,609 |
+| the block (resident, in the chunk it rides) | 4,714 bytes | 4,714 | 6,980 |
+| ...stored (lz4, with its chunk) | +1,645 | +1,654 | +2,622 |
 | the fine map unpacked / the module's room | 22,048 / 22,528 | 22,048 / 22,528 | 33,863 / 34,304 |
 
 `python3 tests/flipper/ffocc.py --count` unpacks each block the module's way
@@ -3631,6 +3633,56 @@ in the picture's claim a CGA launch holds 28KB more and a Hercules launch
 41KB more (`FF_NEEDKB_*` 280, 338, 434). **Free in the arena at the first
 frames, read off `mem_tab` on MartyPC's 640KB machines: VGA 142KB, CGA
 114KB, Hercules 33KB.** The Hercules's is the figure to watch.
+
+### 60.6 The optimisation pass (2026-12-23)
+
+Measured with `ffocc.py --price`: the replayed game of `ffe8.py`, 768 images
+at half refresh, the cover switched off in the running module
+(`[ffv_cvmask]` = 0) and then on, the same boot. CPU clocks, MartyPC; the
+VGA's are floors (no ISA wait states there). The marks themselves and the
+flag's test are about 45 of every "look" figure (what a build with the cover
+switched off reads).
+
+| | before | after | what changed |
+|---|---|---|---|
+| the look, a ball below or above the map's lines | 290 to 320 | **137** | the near map has rows only for the lines a box can reach cover from, and one compare (`sub`, `cmp`, a line above wraps) is out before it is read. The lower flippers are below every rail |
+| the look, inside those lines, nothing in eight addresses | 290 to 320 | about 320 | the row by shifts (16 bytes a row for 10), and the byte tested before its bit is found; the compare above costs here what those give back |
+| the look, the mean of every compose | VGA 276, CGA 293, Hercules 301 | **210, 237, 221** | both |
+| VGA, `ffv_cover` with rows under cover (39 calls) | mean 7,907, 95th 8,882, worst 8,882 | **5,140, 7,088, 7,095** | the scan by WORDS, straight code for each width a box has (4, 5, 6 addresses), the puts by displacement: a line of six was 330 clocks of looking, and is about 150 |
+| CGA, the blit with rows under cover (111 calls) | 6,457 (plain: 3,600) | 6,534 (3,582) | nothing: see below |
+| Hercules, the same (56 calls) | 10,535 (plain: 5,859) | 10,632 (5,830) | nothing |
+| the cover in all, a frame over the run | VGA 634, CGA 707, Hercules 638 | **445, 662, 566** | |
+| retraces missed in 768, cover on / off | VGA 6 / 6 and 7 / 6; CGA 0 / 0; Hercules 11 / 8 and 10 / 8 | VGA 7 / 7, 6 / 7; CGA 0 / 1, 0 / 0; Hercules 12 / 8, 10 / 8, 14 / 8 | under what a run can show: an experiment that added 60 clocks to the ENGINE moved the Hercules's count with the cover OFF from 8 to 16 |
+
+The study's prototype paid 1,105 clocks at the median of every compose (its
+rectangle and its coarse map) and 7,992 under a rail; 1,140 a frame.
+
+**Tried or weighed, and not kept:**
+
+- *The ring cards' covered row.* It is 17 bytes of code a word where the
+  plain row is 7, and the 8088 pays by the byte; the same merge written with
+  XOR, or from an inverted map, is 17 too. Of the rows laid under cover in
+  an autoplayed game a quarter hold no cover (a test a row loses) and 68% of
+  the WORDS hold none: a test a word would give back about a seventh of the
+  covered blit (0.4k CGA, 0.7k Hercules, by its bytes; not built - it is
+  the next thing to try if the Hercules needs it).
+- *Withholding the cover in an image that is three quarters of the way to
+  long* (built on the Hercules, measured, taken out): 2 of 56 covered blits
+  withheld, and no fewer late frames.
+- *A put by MOVSB on the VGA*: the pointers it needs are more bytes than the
+  two moves it replaces.
+- *Spans a line in place of the bitmap* (the Hercules's 34KB): a covered
+  blit would first build the box's cover from the spans, about 5k clocks
+  where the bitmap's cost is the 4.8k above. Not built: the bitmap fits.
+  If the Hercules's 33KB free is wanted back, the cheaper cut is the map
+  kept as three rectangles (the top crossing, the left and right rails:
+  21KB for 34KB, 12KB back) - planned, not built.
+
+**The worst frame.** A flipper's strike is a long image and a long image has
+no cover (60.1): the dearest frame the game has pays the engine's two
+compares and the module's flag test, about 45 clocks. A frame that is NOT
+long with the ball under a rail pays 5k (VGA), 2.9k (CGA) or 4.8k
+(Hercules) once.
 
 ## 64. Attract mode
 
