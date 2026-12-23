@@ -1,5 +1,9 @@
 # Event Horizon: when a clip plays, and where the camera goes
 
+> The page this file speaks of was `sim/flipper.html`, with `ffattract.js`, `ffhelp.js` and
+> `web_check.js`; since 2026-12-23 it is `../web/` (`web/tables/event-horizon/table.js`, checked by
+> `web/webcheck.js`). The rule below is the same.
+
 This is what `ffui.js` does with the display's seven clips (`../clips/`), written
 so that an engine can port it line for line. The functions are `steps` (the
 part headed THE CLIP), `ballHeld`, `clipFrame`, `clipTarget`, `moveCameraTo` and

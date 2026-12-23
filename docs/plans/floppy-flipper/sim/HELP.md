@@ -1,5 +1,9 @@
 # Event Horizon: the help screens
 
+> The page this file speaks of was `sim/flipper.html`, with `ffattract.js`, `ffhelp.js` and
+> `web_check.js`; since 2026-12-23 it is `../web/` (`web/tables/event-horizon/table.js`, checked by
+> `web/webcheck.js`). The rule below is the same.
+
 The owner asked for them (2026-12-22): "When they hit H, show a set of help
 screens they can page through. ... reuse [the table's artwork] so we don't
 store hundreds of k of help artwork? Aka, 'draw this rect of the board at

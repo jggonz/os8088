@@ -1,5 +1,9 @@
 # Event Horizon: the skill shot's page on the display
 
+> The page this file speaks of was `sim/flipper.html`, with `ffattract.js`, `ffhelp.js` and
+> `web_check.js`; since 2026-12-23 it is `../web/` (`web/tables/event-horizon/table.js`, checked by
+> `web/webcheck.js`). The rule below is the same.
+
 The owner, after the fifth play test (2026-12-22): "'Plunge for the blinking
 lane' - I can't see which lane is blinking, so can that show like 'Plunge
 for' and then three lanes, one of which is lit, on the lower led display?"
