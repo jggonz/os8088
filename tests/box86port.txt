@@ -52,4 +52,4 @@ mcgaext secs=30 +--machine +ps2_m30_herc +--detect   # SPEC.md 39.35.1 on the Mo
 
 # FLOPPY FLIPPER ON A VGA (FLIPPER-SPEC 99): MartyPC's VGA charges no wait states and the owner plays on 86Box. What is asserted is whole refreshes a frame, not cycles
 flipper-feel-vga secs=60   # Event Horizon's flips on time; red: FFE_OWMAX equ 0 in ffeng.asm - no step waits
-flipper-k640-feel-vga secs=90   # 640K's; red: the same
+flipper-k640-feel-vga secs=90   # 640K's; red: the same (0.94 for 0.98)

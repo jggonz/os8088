@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Floppy Flipper: A FLIP WITH THE BALL ON IT, timed (FLIPPER-SPEC 99).
 
-    python3 tests/flipper/fffeel.py [vga|cga|herc ...] [--table eh|k640] [--cards] [--turbo] [--parts] [--every]
+    python3 tests/flipper/fffeel.py [vga|cga|herc ...] [--table eh|k640] [--all-cards] [--turbo] [--parts] [--every]
 
 A replay's late frames say little of the feel: they are few, and they all fall where the
 player looks - a flipper struck under the ball. So: the shipped engine, the ball put on each
@@ -226,14 +226,25 @@ if __name__ == "__main__":
     ap.add_argument("--parts", action="store_true")
     ap.add_argument("--every", action="store_true", help="the ball at every refresh")
     a = ap.parse_args()
-    # what it is held to: (frames late of a hundred, the worst flip's clock, flips the flipper answers a refresh late).
-    # The ring cards have rows to write as the view goes after the ball, and their late frames are most of what is left
-    LIMITS = {"vga": (4, .90, 2), "cga": (14, .75, 6), "herc": (16, .70, 6)}
+    # what it is held to: frames late of a hundred, the clock's mean and its worst flip, flips answered late. Each is
+    # between what the engine did before FLIPPER-SPEC 99 and what it does since, but for Event Horizon on the Hercules,
+    # which was as good before. The ring cards' late frames are their rows', and the clock is what they are judged by
+    LIMITS = {("vga", "k640"): (4, .98, .98, 2), ("vga", "eh"): (4, .98, .98, 2),
+              ("cga", "k640"): (14, .97, .85, 6), ("cga", "eh"): (6, .98, .97, 4),
+              ("herc", "k640"): (18, .96, .70, 6), ("herc", "eh"): (6, .96, .85, 4)}
     ok = True
     for c in a.cards:
         q = run(c, a.table, a.all_cards, a.turbo, a.parts, a.every)
-        late, pace, slow = LIMITS[c] if not a.turbo else (max(8, LIMITS[c][0]), .75, 6)     # (five steps a frame; and it goes out)
-        good = a.every or (100 * q["late"] <= late * q["of"] and q["pace"] >= pace and q["slow"] <= slow)
-        print("     %s: %s" % (c, "within its limits" if good else "OVER ITS LIMITS (%d late of 100, a clock of %.2f, %d slow answers)" % (late, pace, slow)))
+        if a.every:
+            print("     %s: no limits at every refresh: read the figures" % c)
+            continue
+        late, mean, worst, slow = LIMITS[c, a.table]
+        if a.turbo:                                         # five steps a frame: a long strike still owes some at the end
+            late, mean, worst, slow = max(9, late), min(.95, mean), min(.75, worst), 6
+        elif a.all_cards:
+            worst = min(.90, worst)
+        good = 100 * q["late"] <= late * q["of"] and q["pacem"] >= mean and q["pace"] >= worst and q["slow"] <= slow
+        print("     %s: %s" % (c, "within its limits" if good else
+                               "OVER ITS LIMITS (%d late of 100, a clock of %.2f, %.2f at worst, %d slow answers)" % (late, mean, worst, slow)))
         ok = ok and good
     sys.exit(0 if ok else 1)

@@ -191,7 +191,8 @@ def flow(card):
         c1 = r.claims()
         r.say("the first press, on the button: change the disk (%.1f s)" % t, r.st() == ("CHANGE", 1, 0), r.st())
         kept = sum(c1) - -(-(B / "ffshell.bin").stat().st_size // 512) * 512       # (the window's part apart)
-        r.say("...and what is held is the engine and under 22KB", len(c1) == 3 and 54 * 1024 < kept < 77 * 1024, c1)
+        eng = -(-(B / "ffeng.bin").stat().st_size // 1024) * 1024
+        r.say("...and what is held is the engine and under 22KB", len(c1) == 3 and eng <= kept < eng + 22 * 1024, (c1, eng))
         r.shot("change")
         r.swap(tabs)
         t = r.press("second")

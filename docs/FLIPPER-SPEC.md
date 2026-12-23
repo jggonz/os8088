@@ -6832,28 +6832,42 @@ key down by then moves the flipper in that frame's image, two refreshes on.
 
 ### 99.3 Now
 
-Late frames, the game's clock against time over a flip (mean, worst), before / now:
+Before is the same tree without this section's change; late frames, and the game's clock against
+time over a flip (mean, worst). The ranges are two runs or three:
 
-| | late | clock |
+| | late, before / now | clock, before / now |
 |---|---|---|
-| 640K, VGA on 86Box | 14 / 0 of 144 | 0.95, 0.90 / 1.00, 1.00 |
-| 640K, VGA on MartyPC | 15 / 1 | 0.95, 0.90 / 1.00, 1.00 |
-| ...every card fitted | 19 / 3 | 0.94, 0.90 / 1.00, 0.95 |
-| ...Turbo | 27 / 7 (86Box: 7) | 0.92, 0.86 / 0.97, 0.80 |
-| 640K, CGA | 15 / 16 | 0.95, 0.81 / 0.99, 0.90 |
-| 640K, Hercules | 15 / 18 | 0.95, 0.81 / 0.97, 0.81 |
-| Event Horizon, VGA on 86Box | - / 0 of 108 | - / 1.00, 1.00 |
-| ...VGA, CGA, Hercules on MartyPC | 1, 1, 2 / 0, 2, 4 | 1.00, 0.99, 0.99 / 1.00, 1.00, 0.98 |
+| 640K, VGA on 86Box | 14-16 / 0-3 of 144 | 0.95, 0.90 / 1.00, 1.00 |
+| 640K, VGA on MartyPC | 15-16 / 1 | 0.95, 0.90 / 1.00, 1.00 |
+| ...every card fitted (86Box now: 2) | 19 / 0-3 | 0.94, 0.90 / 1.00, 0.95 |
+| ...Turbo (86Box now: 7-15) | 27-29 / 7-10 | 0.91, 0.82 / 0.97, 0.76 |
+| 640K, CGA | 15-16 / 13 | 0.95, 0.81 / 0.99, 0.93 |
+| 640K, Hercules | 15 / **21** | 0.95, 0.81 / 0.97, **0.78** |
+| Event Horizon, VGA on 86Box | 2-3 / 0 of 108 | 0.99, 0.95 / 1.00, 1.00 |
+| ...VGA on MartyPC | 1 / 0 | 1.00, 0.95 / 1.00, 1.00 |
+| ...CGA | 1 / 1-4 | 0.99, 0.94 / 1.00, 1.00 |
+| ...Hercules | 1-2 / 2-4 | 0.99, 0.90 / 0.98, 0.92 |
 
-(Turbo's worst clocks are flips in which it went out: four steps then, counted as five.) One run each;
-the ring cards' differ by a few from run to run. 1,200 images of 640K played by
-`kchecks.py`'s hand on the VGA had 11 late (98.4) and have 2.
+**What is not better.** 640K on the Hercules has more late frames than it had, and Turbo's worst flip
+is slower: a ball lying on the middle flipper is struck for so long that eight steps are still
+owed when the nine frames are over. Turbo does not go out there.
 
-**Left: the ring cards.** They keep time now, and are as often late as they were. What is dear there is
-not the strike but the rows as the view goes after the ball: 25k to 40k clocks of an image on the
-CGA, 50k to 85k on the Hercules, and the flippers' spans written after the sync, 20k to 45k. Every
-refresh: a frame costs what it did (100 and 95 late of 144), and nothing is made up for there, for
-nothing fits.
+1,200 images of 640K played by `kchecks.py`'s hand: 4 late on the VGA, 2 on the CGA, 5 on the
+Hercules, no wrong pixel. In one other run on the Hercules ONE pixel of one image was wrong, (240, 125) in
+image 1002, and it has not come back; its cause is not known.
+
+**Left: the ring cards.** What is dear there is not the strike but the rows as the view goes after the
+ball: 8k to 44k clocks of a late image on the CGA, 39k to 85k on the Hercules, and the sprites' spans,
+15k to 31k and 14k to 49k. At every refresh the VGA's 144 images had 100 late and have 95, the clock 0.66
+and 0.68: an image still has its two steps, and there is no time to pay a debt in.
+
+**`fffeel.py`'s limits** are between the two columns, so what was there before fails every row but Event
+Horizon's on the Hercules, which was as good. With `FFE_OWMAX` 0 (no step waits, none is made up
+for) both tables' VGA rows fail, on MartyPC and on 86Box.
+
+**A Shift tapped between two readings of the key map is lost**, as it was before (12 of 80 such taps on
+the VGA, 1 of 80 on the CGA; 13 and 4 now): the other keys are caught by the keyboard's buffer, which
+has no Shifts. `flipper-k640-attract-*` taps so once, and fails for it now and then.
 
 The engine is 320 bytes bigger. The test engine's batch is 48 steps for 64: with its log it is
 near a part's 65,024 bytes.
