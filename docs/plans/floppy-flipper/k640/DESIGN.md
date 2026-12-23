@@ -132,6 +132,13 @@ SOUND card changes the fitting on the next bar without the tune stopping:
 Five short program cut-ins, a BOOT theme, and stings for the events of
 section 6. Speaker and AdLib both, as `apps/flipper/music/` does.
 
+**Accepted by the owner (2026-12-23):** "Music is good; the idea of build-up
+with a sound card is well executed." Weaker on the PC speaker, "but that is
+the nature of the actual hardware". Fitting 0 is "simple, but it's not
+annoying; just simple. **That is the whole design of the table (visually
+also).**" So the plain start is meant: nothing is to be added to fitting 0 or
+to the mono table to make them richer.
+
 ## 9. The ball
 
 **The owner, on the five of `ball/BALLS.md` (2026-12-23):** the 0/1 bit
