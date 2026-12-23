@@ -281,6 +281,19 @@ ff_step:
     jc .lost
     call ff_table
     jc .lost
+    call ff_shselrec            ; IS IT OURS? A disk changed as it was read may have
+    push es                     ; another table where ours lay, whole and with its
+    mov es, [ff_eds]            ; sums right: its name says
+    mov di, [ff_ehead]
+    add di, FFT_NAME
+    lea si, [bx + FFYT_NAME]
+    mov cx, 7
+    cld
+    repe cmpsw
+    pop es
+    je .r
+    mov byte [ff_tabin], 0
+    jmp short .lost
 .r:
     ret
 .lost:

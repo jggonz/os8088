@@ -1,0 +1,115 @@
+# Floppy Flipper in a browser: one page, every table
+
+`site/index.html` opens in any browser, from the folder or from a server. The picker at the top
+chooses a table, and the address says which (`#event-horizon`, `#640k`), so a link opens it.
+
+    python3 docs/plans/floppy-flipper/web/mkpage.py          # builds site/ (about 20 s; name a table to build it alone)
+    node docs/plans/floppy-flipper/web/webcheck.js           # proves it in Chromium (about 3 minutes; Playwright)
+
+| | |
+|---|---|
+| `shell/page.src.html`, `shell/shell.js` | the page: layout, picker, loop, keys, touch, sound's plumbing, scores. It knows nothing of any one table |
+| `shell/sound.js` | the player: the game's sequencer, an OPL2 and a PC speaker, for any table's bank |
+| `shell/kit.js` | what a table's glue may use |
+| `tables/<id>/table.js` | a table's glue |
+| `tables/<id>/data.py` | what its data file is made of; `pagelib.py` has the shared parts |
+| `mkpage.py` | builds `site/`: the page, and one file a table |
+| `webcheck.js`, `traces.py`, `soundref.py` | the check, and the two references it holds the page to |
+
+**Loading.** The page is one small file with the shared engine (`../sim/ffsim.js`) and a picture of
+each table. A table's own file is fetched by a `<script>` tag when it is chosen. A script tag works
+from a folder, where `fetch` does not, and from an artifact made of several files. Publish `site/`
+as it is: `index.html` and the tables' files beside it. Nothing else is needed but a web font.
+
+## Adding a table
+
+1. Make `tables/<id>/` with a `data.py` and a `table.js`, and put `<id>` in `mkpage.py`'s `TABLES`.
+2. Add its model's trace to `traces.py`, and its bank to `soundref.py`.
+3. Run `mkpage.py <id>` and `webcheck.js`. Its `same`, `sound`, `play` and `page` parts go through
+   every table in the picker; where they need a table's own names (its robot, its states) there is
+   a line that asks for the id.
+
+The id is the address: small letters, digits and hyphens. A table not in `TABLES` is not in the picker.
+
+### A table's data: `data.py`
+
+`NAME`; `CODE`, its scripts in order, the model first if it is not `ffsim.js`; `card()`, the
+picker's picture (`thumb`); and `build()`, a dict for JSON. The dict is the table's own but for one
+entry the page reads: `music`, `{snd: the bank, songs: {name: the song}}` in base64.
+
+### A table's glue: `table.js`
+
+It calls `Flip.table(id, {...})` once with:
+
+| | |
+|---|---|
+| `load(data)` | a promise of the game: an object with the functions below |
+| `accent` | two colours, a pressed button's and its edge's. White words go on the first |
+| `act` | the key that is this table's own (plunger, Turbo): `name`, `bit`, `keys`, `game` (the keys under "Arrows nudge", if others), `does`; `short` and `tip` for the help page |
+| `flippers` | what the left key works, and the right |
+| `about`, `play` | a paragraph of HTML, and the lines of "How to play" |
+| `touch` | a sentence for a phone, or none |
+| `stats(g)` | the score line: `[[name, value], ...]`, always the same names |
+| `goal(g)` | one sentence: what to shoot now |
+| `any(g)` | the bit any other key stands for now, or 0. Leave it out if there is none |
+| `extras(section, g, store)` | more closed sections, or none (640K's choice of ball) |
+| `test(box, g, add)` | the panel for testing, or none. `add(title, [[label, function], ...])`. It may return a function that is called to keep the panel right |
+
+**The game** is the whole table, 320 x 600, and says which 200 lines of it the tube shows:
+
+| | |
+|---|---|
+| `start(robot)` | a new game, played by a person or by the robot |
+| `robot` | true while the robot plays |
+| `run(dt, keys)` | that many seconds, with these keys down |
+| `tap(bit)` | a key went down: it counts even if it is up again before the next step |
+| `render()`, `paint(out)` | draw, then put 320 x 600 pixels in a `Uint32Array` |
+| `top()` | the first of the 200 lines |
+| `sway()` | pixels the tube's picture is pushed sideways by a nudge. Leave it out if it never is |
+| `score()`, `ended()` | |
+| `best` | the page sets it before a game; the table's displays read it |
+| `floor` | a best score the table has before anybody plays, if any |
+| `sound(...)` | set by the page. The game calls it with one of the messages below |
+| `tune()` | the messages that bring a sound just turned on to where the game is |
+| `enter()`, `show` | the show between games, if the table has one. `show` is truthy while it runs |
+| `openHelp(keys)`, `closeHelp()`, `turnHelp(by)`, `help`, `paintTube(out)` | the help pages, if it has them; `paintTube` fills 320 x 200 and answers true while one is up. `keys` is `[[what, which keys], ...]`: draw those and nothing else about keys |
+
+The bits: 1 and 2 the flippers, 4 the table's own key, 8, 16 and 32 a nudge left, right and up.
+
+**Sound** is told, never timed: `("song", name)` from its top; `("cut", name, flags)`, 1 at the
+bar, 2 remember where this one was; `("back", 1)` to the one remembered; `("sting", name)` once
+over it; `("fx", number)` by its place in the bank. A bank of version 3 (640K's) also has
+`("fit", 0 to 3)`, `("hang", ticks)` and `("fxlate", number)`.
+
+### The kit
+
+`FlipKit`: `W`, `H`, `VIEW`; `line(y)`, the model's y as a line; `commas`, `b64`, `inflate`;
+`Rolling`, the ball's roll; `Camera`, the owner's DEAD ZONE (`follow` a ball, `held` for one that
+waits, `frame` a display for a clip); `Dots`, a 64 x 24 display and its words.
+
+## What the page does for every table
+
+- **Keys.** Two sets, as the game is to have: "Arrows flip", and "Arrows nudge", which are the
+  game's keys. The list on the page, the help's first page and what a key does come from one table
+  (`rows()` in `shell.js`), so none can say what another does not do.
+- **Any key** starts a game when a robot, the show or a finished game is on, and is then let go.
+- **The best score** is written as soon as it is one, so a restart, a change of table or a closed
+  page loses nothing. The robot's and a game helped from "For testing" do not count.
+- **A game you leave waits**, paused, until you come back to its table.
+- **Between games** a table with a show runs it five seconds after the end, and then the robot plays.
+
+## Event Horizon
+
+The words, clips and sound map are read out of the game's own tables (`tools/fftable.py`,
+`sfx.map`) at every build, so a rule's new words need no change here but a name in `data.py`'s
+`words()` and a sentence in `GOAL`; both stop the build or the check if they are forgotten. The
+Singularity's finale (FLIPPER-SPEC 94) is in the glue already and does nothing until the model
+has it.
+
+Left out: the old page's other cameras, the 70-step trial, the collision map, free look and the
+debug line. The page draws at the screen's rate, where the game draws 35 images a second.
+
+## 640K
+
+`kpage.js`, `kprops.js` and `kpropsin.py` are copies of `../k640/page/`'s, byte for byte, and
+`webcheck.js` says when they no longer are. Copy them again, build and check. `table.js` is the glue.

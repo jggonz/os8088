@@ -5970,11 +5970,11 @@ Every script of all twelve runs ended where the model has it.
 
 | late frames of 768 | Event Horizon, VGA | CGA | Hercules | 640K, VGA | CGA | Hercules |
 |---|---|---|---|---|---|---|
-| half refresh, as this machine plays, before / now | 11 / 3 | 3 / 0 | 19 / 1 | 42 / 6 | 12 / 2 | 11 / 0 |
-| every refresh | 250 / 47 | 260 / 75 | 279 / 98 | 526 / 217 | 173 / 67 | 186 / 102 |
+| half refresh, as this machine plays, before / now | 11 / 2 | 3 / 0 | 19 / 0 | 42 / 5 | 12 / 1 | 11 / 0 |
+| every refresh | 250 / 37 | 260 / 87 | 279 / 107 | 526 / 184 | 173 / 70 | 186 / 99 |
 
 Work is a frame less its waits and what is done in them, by a profile of 512 frames at
-half refresh (`FFS_FINE` off):
+half refresh (`FFS_FINE` off), taken before the blur's repair in 92.2:
 
 | clocks a frame, before / now | mean | the dearest 5% |
 |---|---|---|
@@ -6001,6 +6001,13 @@ Held on the host to an exact rotation, 18,000 turns a speed: wrong by 0.7 of a d
 the mean at a travel of 5, 1.5 at 10, 4.1 at 15; the frames stand some 18 degrees apart.
 The length stays within 3% of 1.
 
+- The travel's length, which also picks the blur frame, is `ffp_limit.m`'s: it takes the
+  two SIZES with the greater in AX, and answers in BX. For a day it was handed the signed
+  travel and read in AX: any travel to the left was the top speed, one straight up or
+  down was none (the owner: the "super fast" ball "even when it is barely moving").
+  `tests/flipper/ffroll.py` (`flipper-roll-<card>`) holds speed, blur, direction and turn
+  to the model's travel on every image: the turn is 0.4 to 0.9 of a degree out in the
+  mean, 8.9 at most.
 - While a blur frame shows, the pole is on no glass and is not turned.
 - A long image (section 24) does not turn it, and that image's turn is not made up.
 - The scripted path turns by the same routine; its segments' cosines are read by nobody.
@@ -6173,6 +6180,10 @@ kernel may take back.
 `[ff_tabin]` says whose code stands linked, by its record. A game writes among it, so `ff_main`
 clears it.
 
+A table read this way is kept only when its head has the name the list has for it: a
+disk changed during the read can hold another table on the same sectors, whole and
+with its sums right (a floppy with `640K.FFT` alone, in Event Horizon's place).
+
 ### 93.5 The window after a game
 
 The shell's part stays through a game. A claim that is refused - the ninth, or
@@ -6258,6 +6269,22 @@ first frame with the build before, on all six: the same bytes.
 - Not run: kern_mega, a real machine, 86Box, an EGA.
 - With no press made, a disk changed while Enter's own load runs is met as it always was:
   by a chunk that will not unpack.
+
+## 96. The browser page
+
+`docs/plans/floppy-flipper/web/`: one page that plays every table, with the game's own models,
+art, words, clips, bank and songs. `web/README.md` says what the page asks of a table, and how
+one is added. Nothing in `make`, `apps/` or `tools/` uses it.
+
+What it takes from here and is held to (`web/webcheck.js`): the models, step for step against
+the Python (12, 73); the sequencer, register for register against `tools/ffmusic.py` and
+`kmusic.py` (14, 88); which song a state wants (28); the display's words, out of
+`tools/fftable.py`'s OBJECTIVES and MESSAGES (29); the clips and the camera that frames them
+(30, 43, 49); the skill shot's page (61); the show and the help pages (64, 66); the finale (94)
+when the model has it.
+
+Where it differs: it draws at the screen's rate; "Arrows flip" is its first set of keys, and the
+game's are the second; the help's first page names the page's own keys; a game starts by any key.
 
 ## 98. Any key, a look a page, and Turbo that pays (2026-12-23)
 
@@ -6349,8 +6376,4 @@ it): the window says it, LAST, when the table is left from there; it said 0. `ff
 directory's order, so Event Horizon is still first on the disks that have both. The settings go by
 the file's name: a best score kept under `K640` is not 640K's any more.
 
-Red, and not this section's: `flipper-displays-herc` (63), and `flipper-reload-ready-*` on the
-three cards, in one case of six - the disk changed for one with 640K alone while Event Horizon's
-code is read by itself: 640K's file lies on the same clusters, is whole, and is kept. The press
-that follows looks again (`ff_still`) and the right table plays. The tree before this section has
-it too (CGA).
+Red, and not this section's: `flipper-displays-herc` (63).

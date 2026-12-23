@@ -101,7 +101,7 @@ class Escapement(TK.Tower):
         super().__init__(*a, **k)
         self.n1, self.n2, self.n3 = (E.fbm(np.random.default_rng(SEED + q), b, o) for q, (b, o) in enumerate(((70, 5), (22, 4), (7, 3))))
         self.may = []                                                  # (world mask, ramps): what may be used where
-        self.rich = [(40, 244, 126, 316), (0, 62, 48, 136), (92, 184, 117, 206), (266, 220, 320, 334), (224, 340, 290, 414), (311, 350, 320, 359), (268, 620, 292, 638)]
+        self.rich = [(40, 244, 126, 316), (0, 62, 48, 136), (109, 167, 136, 190), (266, 220, 320, 338), (224, 340, 290, 414), (311, 350, 320, 359), (268, 620, 292, 638), (36, 316, 132, 376)]
 
     def index(self, gain=0.9):
         rgb = E.reduce2(self.rgb)
@@ -317,20 +317,20 @@ def depths(t, group, sl, d, gears, frames=16, n=16, ms=90, ground=(0.010, 0.012,
         t.animate(group, sl, lambda X_, Y_, k: (fr[k], a), frames, n, ms, free=move)
 
 
-def ticker(t, sl, d, gears, light, move=None):
+def ticker(t, sl, d, gears, light, move=None, run="train", beat=(0, 0, 0, 0, 0, 1, 2, 3), ms=70):
     """depths(), for the big wheels of the common lines: they TICK, a tooth at a time, all together, on eight
     colours. Four are a tooth's quarters, which run on in three short steps and wait; four are the quarters of an
     arm's spacing, one tooth each, so an arm goes to its next place as the teeth pass half way."""
     depths(t, None, sl, d, gears, 1)
-    if "train" not in t.runs:
+    if run not in t.runs:
         on, off = tuple(255 * light * rc("brass", 0.62)), (4, 3, 5)
         edge = tuple(255 * light * rc("brass", 0.50))
         fr = []
         for tick in range(4):
-            for q in (0, 0, 0, 0, 0, 1, 2, 3):
+            for q in beat:
                 fr.append([edge if (i - q) % 4 in (1, 2) else off for i in range(4)] + [on if i == (tick + (q >= 2)) % 4 else off for i in range(4)])
-        t.run("train", 8, fr, 70)
-    i = t.runs["train"]["start"]
+        t.run(run, 8, fr, ms)
+    i = t.runs[run]["start"]
     w = (slice(sl[0].start // 2, sl[0].stop // 2), slice(sl[1].start // 2, sl[1].stop // 2))
     dw = d[::2, ::2]
     for g, _ in gears:
@@ -339,6 +339,7 @@ def ticker(t, sl, d, gears, light, move=None):
         ok = dw < -0.5
         if move is not None:
             ok &= move[w]
+        t.lab[w][ok & (r < g.tip) & (t.lab[w] >= i) & (t.lab[w] < i + 8)] = 0                                      # it lies over those before it
         rim = ok & (r > g.root + 0.2) & (r < g.tip)
         t.lab[w][rim] = (i + np.floor(np.mod(turn * g.N + 0.5, 1) * 4).astype(int) % 4)[rim]
         if g.spokes:
@@ -464,7 +465,7 @@ def dial(t):
     t.paint(sl, E.aa(q - RC + 0.2), rc("brass", np.clip(0.24 + 0.10 * -(np.cos(th) * 0.55 + np.sin(th) * 0.83), 0, 1)))
     g = Gear(CLOCK, 44, 2.4, ramp="brass", inner=R_CH + 2.0, top=0.86, dark=(0.10, 0.055, 0.025))
     t.zone = "top"
-    t.animate("clockrim", g.win(), lambda X_, Y_, k: g.draw(X_, Y_, k / 8.0), 8, 8, 70)
+    t.animate("clockrim", g.win(), lambda X_, Y_, k: g.draw(X_, Y_, k / 8.0), 8, 7, 70)
     t.zone = None
     # the hoop
     hoop = np.maximum(R_CH - q, q - (R_CH + 4.2))
@@ -620,9 +621,11 @@ def arch(t):
 
 def cups(t):
     """Three bells seen from above, each on its post, with a ring of light round its lip."""
+    t.zone = "top"
     i = t.lamprun("cups", 3, [(255, 214, 110), (255, 150, 90), (150, 236, 206)], [(92, 58, 22), (88, 40, 24), (24, 66, 62)],
                   [[1, 0, 0], [0.4, 0, 0], [0, 0, 1], [0, 0, 0.4], [0, 1, 0], [0, 0.4, 0]], 150)
-    for n, (p, ramp) in enumerate((((66, 162), "brass"), ((110, 146), "copper"), ((104, 194), "verd"))):
+    t.zone = None
+    for n, (p, ramp) in enumerate(zip(CUPS, ("brass", "copper", "verd"))):
         c = T(p)
         sl = E.bwin([p], 26)
         X, Y = E.XM[sl] - c[0], E.YM[sl] - c[1]
@@ -790,12 +793,7 @@ def drive(t):
     c = ring.drive(12, 92, ramp="copper")
     a2 = a.drive(12, 88, ramp="wall")
     b2 = b.drive(20, 50, ramp="brass")
-    e = Gear((74, 166), 28, 2.6, "brass", way=-1)
-    f = e.drive(16, -42, ramp="copper")
-    g = e.drive(20, 22, ramp="wall")
-    h = f.drive(12, 6, ramp="brass")
-    i = e.drive(12, 172, ramp="wall")
-    for w in (a, b, c, a2, b2, e, f, g, h, i):
+    for w in (a, b, c, a2, b2):
         dress(w)
     t.zone = "top"
     # below the clock: the pendulum's fan, and round each wheel that drives the rim
@@ -814,16 +812,28 @@ def drive(t):
         d = np.minimum(d, np.hypot(X - T(w.c)[0], Y - T(w.c)[1]) - w.tip - 3)
     d = np.maximum(d, X - 309)
     t.case[s4] = d
-    depths(t, "works", s4, d, [(b2, 0.34), (a2, 0.40), (a, 0.55), (b, 0.50), (c, 0.62)], 16, 13, 90, move=(E.YW < 199 * ASP) & ~t.swept)
+    ticker(t, s4, d, [(b2, 0.50), (a2, 0.50), (a, 0.52), (b, 0.52), (c, 0.55)], 0.52, (E.YW < 199 * ASP) & ~t.swept, "works", (0, 1, 2, 3), 85)
     lip(t, s4, d, "brass", 2.0, 0.34)
-    # and under the bells: a round hole
-    s5 = E.mwin(28, 126, 150, 212)
-    X5, Y5 = E.XM[s5], E.YM[s5]
-    d5 = E.sd_poly(X5, Y5, lines([(44, 148), (90, 132), (128, 134), (136, 158), (130, 182), (104, 192), (58, 196), (38, 178)])) - 5
-    move = E.YW < 199 * ASP
-    depths(t, "works", s5, d5, [(i, 0.40), (g, 0.42), (h, 0.50), (f, 0.52), (e, 0.52)], 16, 13, 90, move=move)
-    lip(t, s5, d5, "iron", 2.4, 0.72)
     t.zone = None
+    # under the bells: each stands on the arbor of a wheel, and the wheels are geared together
+    e = wheel(CUPS[0], 20, 2.6, "brass", way=-1)
+    q0, q1 = T(CUPS[0]), T(CUPS[1])
+    away, need = math.hypot(q1[0] - q0[0], q1[1] - q0[1]), (16 * 2.6 + 0.25, 12 * 2.6 + 0.25)
+    turn = math.acos((need[0] ** 2 + away ** 2 - need[1] ** 2) / (2 * need[0] * away)) if away < sum(need) else 0.0
+    f = dress(e.drive(12, math.degrees(math.atan2(q1[1] - q0[1], q1[0] - q0[0]) + turn)))
+    fc = T(f.c)
+    g = dress(f.drive(12, math.degrees(math.atan2(q1[1] - fc[1], q1[0] - fc[0]))))
+    h = wheel(CUPS[2], 16, 2.6, "brass", way=1)
+    s5 = E.mwin(8, 74, 156, 212)
+    X5, Y5 = E.XM[s5], E.YM[s5]
+    d5 = np.min([np.hypot(X5 - T(w.c)[0], Y5 - T(w.c)[1]) - w.tip - 2.6 for w in (e, f, g, h)], 0)
+    d5 = np.maximum(d5, -E.sd_box(X5, Y5, 34, 98 * ASP, 65, 121.5 * ASP))       # the cuckoo keeps its piece of floor
+    bird = (E.XW < 66) & (E.YW > 98 * ASP) & (E.YW < 122 * ASP)
+    ticker(t, s5, d5, [(f, 0.5), (e, 0.5), (g, 0.5), (h, 0.5)], 0.5, move=~bird)
+    lip(t, s5, d5, "iron", 2.4, 0.72)
+
+
+CUPS = ((46, 156), (82, 104), (122, 178))
 
 
 def pendulum(t):
@@ -989,7 +999,7 @@ def barrel(t):
 
 
 # =========================================================================== the owl ==
-OWLUP = 24                                                               # her numbers are the first layout's; she sits this much higher
+OWLUP, OWLX = 20, 3                                                               # her numbers are the first layout's; she sits this much higher, and to the right
 OX, OY = 296.5, 279.0                                                   # between her eyes
 EYES = ((285.6, 280), (307.4, 280))
 REYE = 8.6
@@ -999,7 +1009,7 @@ def owl(t):
     """She leans out of her niche to look: her head is over the floor, her folded wing is the wall."""
     sl = E.mwin(240, 236, 320, 372)
     X, Y = E.XM[sl], E.YM[sl]
-    niche = E.sd_poly(X, Y, lines([(330, 254), (312, 262), (290, 274), (284, 300), (288, 346), (312, 364), (330, 368)]))
+    niche = E.sd_poly(X, Y, lines([own(p) for p in ((330, 228), (312, 236), (286, 250), (284, 276), (288, 322), (312, 340), (330, 344))]))
     t.paint(sl, 0.6 * np.clip(1 - slide(niche, 4, 8) / 8, 0, 1), (0, 0, 0.02))
     t.paint(sl, E.aa(niche), rc("oak", np.clip(0.10 + 0.2 * (t.n2[sl] - 0.4) + 0.10 * (np.mod(Y, 8) < 0.8), 0, 1)), cover=True)
     # the head's shadow on the floor, well below it: she is above
@@ -1045,38 +1055,61 @@ def owl(t):
             dd = E.sd_seg(E.XM[sl4], E.YM[sl4], T((fx + dx, 351)), T((fx + dx, 353.4))) - 0.8
             t.paint(sl4, E.aa(dd), rc("wall", 0.9), cover=True)
     # her other leg goes down the wall to the claw you play with
-    for a, b in (((316, 352), (316.5, 378)), ((316.5, 378), (302, 395))):
+    for a, b in (((313.4, 354), (313.6, 374)), ((313.6, 374), (299, 393))):
         bar(t, a, b, 2.4, "brass", 0.62)
-    for a in ((316.4, 358), (316.5, 364), (316.5, 370)):
+    for a in ((313.4, 359), (313.5, 364), (313.5, 369)):
         s4 = E.bwin([a], 6)
         d4 = E.sd_box(E.XM[s4], E.YM[s4], a[0] - 3.4, a[1] * ASP - 1.0, a[0] + 3.4, a[1] * ASP + 1.0)
         solid(t, s4, d4, "copper", 0.7, 0.8, sh=0)
-    t.jewel((316.5, 378), 2.2, cover=True)
+    t.jewel((313.6, 374), 2.2, cover=True)
     owlhead(t, sl)
 
 
 def raised(t, fn):
-    """Run a painter whose numbers are OWLUP lines too low."""
+    """Run a painter whose numbers are the owl's old ones: OWLUP lines too low, OWLX too far left."""
     a = [t.rgb, t.cover, t.wall, t.lab]
-    k = (2 * OWLUP, 2 * OWLUP, 2 * OWLUP, OWLUP)
-    t.rgb, t.cover, t.wall, t.lab = (np.roll(q, n, 0) for q, n in zip(a, k))
+    k = (2, 2, 2, 1)
+    edge = [q[:, :OWLX * n].copy() for q, n in zip(a, k)]                    # what she has past the table's right side
+    t.rgb, t.cover, t.wall, t.lab = (np.roll(q, (OWLUP * n, -OWLX * n), (0, 1)) for q, n in zip(a, k))
     fn(t)
-    t.rgb, t.cover, t.wall, t.lab = (np.roll(q, -n, 0) for q, n in zip((t.rgb, t.cover, t.wall, t.lab), k))
+    t.rgb, t.cover, t.wall, t.lab = (np.roll(q, (-OWLUP * n, OWLX * n), (0, 1)) for q, n in zip((t.rgb, t.cover, t.wall, t.lab), k))
+    for q, e, n in zip((t.rgb, t.cover, t.wall, t.lab), edge, k):
+        q[:, :OWLX * n] = e
+
+
+def own(p):
+    """A place on the table in the owl's own numbers."""
+    return (p[0] - OWLX, p[1] + OWLUP)
 
 
 def owlhead(t, sl):
     X, Y = E.XM[sl], E.YM[sl]
     before = t.rgb[sl].copy()
-    # tufts first, then the crown, then the discs of her face
-    for bx, by, tx, ty, w, rp, v, b in ((283, 270, 273, 253, 9, "copper", (0.2, 0.62), 2), (288, 266, 279, 250, 10, "copper", (0.22, 0.7), 2), (284, 268, 270.5, 248.5, 8.5, "brass", (0.3, 0.85), 2.5),
-                                        (310, 270, 321, 253, 9, "copper", (0.2, 0.6), -2), (305, 266, 314.5, 250, 10, "copper", (0.22, 0.66), -2), (309, 268, 322, 247, 8.5, "brass", (0.3, 0.8), -2.5)):
+    # her crown is the wall the ball knocks on: a brass skullcap, its rim along the niche's top edge
+    A, B = T(own((286, 250))), T(own((312, 236)))
+    ln = math.hypot(B[0] - A[0], B[1] - A[1])
+    ux, uy = (B[0] - A[0]) / ln, (B[1] - A[1]) / ln
+    along, deep = (X - A[0]) * ux + (Y - A[1]) * uy, -(X - A[0]) * uy + (Y - A[1]) * ux      # deep > 0 is inside her
+    for bx, by, tx, ty, w, rp, v, b in ((284, 274, 270, 262, 9, "copper", (0.22, 0.66), 2), (285, 277, 268.5, 267.5, 8.5, "brass", (0.3, 0.85), 2.5),
+                                        (309, 268, 318.5, 243, 9, "copper", (0.2, 0.6), -2), (310, 268, 320, 247, 8, "brass", (0.3, 0.8), -2)):
         feather(t, (bx, by), (tx, ty), w, rp, v, bend=b, point=True, tipr=0.85, neck=0.8, sh=0.4)
-    head = np.minimum(E.sd_ell(X, Y, (OX, OY * ASP), 25.4, 20.5), E.sd_ell(X, Y, (OX, OY * ASP - 9), 17, 15))
+    head = np.maximum(np.minimum(E.sd_ell(X, Y, (OX, OY * ASP), 25.4, 20.5), E.sd_seg(X, Y, (A[0] + 8, A[1] + 12), (B[0] + 6, B[1] + 12)) - 13), -deep - 1.8)
     t.paint(sl, E.aa(head - 0.9), (0.02, 0.01, 0.01), cover=True)
     ha = np.arctan2(Y - OY * ASP - 14, X - OX)
     t.paint(sl, E.aa(head), rc("copper", np.clip(0.30 + 0.14 * np.sin(ha * 34) - 0.012 * (X - OX) - 0.010 * (Y - OY * ASP), 0, 1)), cover=True)
-    for k in range(-3, 4):                                                 # the crown's plates
-        feather(t, (OX + k * 3.6, 272), (OX + k * 6.2, 261.6 + 0.42 * k * k), 8.5, "copper", (0.2, 0.62), sh=0.4, tipr=0.7, verd=0.35)
+    cap = np.maximum(np.maximum(-deep - 2.0, deep - 13.0 + 0.020 * (along - ln / 2) ** 2), np.maximum(-along - 2.0, along - ln - 9))
+    t.paint(sl, E.aa(cap - 0.9), (0.02, 0.01, 0.01), cover=True)
+    v = 0.86 - 0.032 * deep - 0.012 * np.abs(along - 13)
+    t.paint(sl, E.aa(cap), rc("brass", np.clip(v, 0.1, 1)), cover=True)
+    t.paint(sl, E.aa(np.abs(deep - 2.7) - 0.55) * E.aa(cap), rc("brass", 0.30), cover=True)
+    for q0 in (4.4, 26.8):
+        p = (A[0] + ux * q0 - uy * 5.6, A[1] + uy * q0 + ux * 5.6)
+        rivet(t, p[0], p[1] / ASP, 1.1, "copper")
+    p = (A[0] + ux * 15.6 - uy * 5.8, A[1] + uy * 15.6 + ux * 5.8)               # and a bell push in the middle of it
+    q = np.hypot(X - p[0], Y - p[1])
+    t.paint(sl, E.aa(q - 5.6), (0.02, 0.01, 0.01), cover=True)
+    t.paint(sl, E.aa(np.abs(q - 4.5) - 0.8), rc("wall", np.clip(0.8 - 0.06 * (X - p[0] + Y - p[1]), 0, 1)), cover=True)
+    t.paint(sl, E.aa(q - 3.4), rc("ruby", np.clip(0.75 - 0.12 * (X - p[0] + Y - p[1]), 0, 1)), cover=True)
     for c in EYES:
         cx, cy = T(c)
         q, th = np.hypot(X - cx, Y - cy), np.arctan2(Y - cy, X - cx)
@@ -1092,8 +1125,8 @@ def owlhead(t, sl):
         t.paint(sl, E.aa(r), C.shade(r, 0.9, "wall", 0.55), cover=True)
         t.paint(sl, E.aa(q - 8.7), (0.02, 0.01, 0.01), cover=True)
     # brows, from the beak up into the tufts: they give her that look
-    for sg, x1 in ((-1, 273.5), (1, 319.5)):
-        feather(t, (OX + sg * 1.5, 277), (x1, 265.5), 6.4, "brass", (0.45, 0.88), bend=sg * 2.2, point=True, tipr=0.7, neck=0.8, sh=0.6)
+    for sg, x1 in ((-1, 274.5), (1, 318.0)):
+        feather(t, (OX + sg * 1.5, 278), (x1, 268.5), 5.6, "brass", (0.45, 0.88), bend=sg * 2.2, point=True, tipr=0.7, neck=0.8, sh=0.6)
     # beak: two facets of blued steel
     pts = [(OX, 278.5), (OX + 3.2, 283), (OX + 2.4, 288), (OX, 293), (OX - 2.4, 288), (OX - 3.2, 283)]
     d = E.sd_poly(X, Y, lines(pts)) - 0.4
@@ -1357,10 +1390,10 @@ def gearfloor(t):
     """Wheels three deep. Those wholly below line 424 turn on the foot's own colours. Those above stand
     still, but for the great wheel and its train, which are on common ones."""
     X, Y = E.XM, E.YM
-    great = wheel((92, 370), 40, 2.6, "brass", way=1)
+    great = wheel((86, 392), 32, 2.6, "brass", way=1)
     p1 = dress(great.drive(16, 8, ramp="brass"))
     p2 = dress(great.drive(12, 150, ramp="brass"))
-    p3 = dress(great.drive(20, -152, ramp="brass"))
+    p3 = dress(great.drive(12, 197, ramp="brass"))
     ow = wheel((254, 284), 32, 2.6, "brass", way=-1)
     o2 = dress(ow.drive(16, 57, ramp="brass"))
     t.owlgear = ow
@@ -1388,7 +1421,7 @@ def gearfloor(t):
     print("  gear floor: %d wheels, %d of them turning; %d stand" % (count, sum(len(q) for q in low), len(still)))
     # 1: the whole floor, the foot's wheels moving
     t.zone = "low"
-    depths(t, "floor", sl, d, [q for L in low for q in L], 16, 38, 110, move=(E.YW > 424 * ASP) & (np.min([np.hypot(E.XW - x, E.YW - y * ASP) - r for x, y, r in ((92, 524, 19), (246, 500, 17))], 0) > 0))
+    depths(t, "floor", sl, d, [q for L in low for q in L], 16, 34, 110, move=(E.YW > 424 * ASP) & (np.min([np.hypot(E.XW - x, E.YW - y * ASP) - r for x, y, r in ((92, 524, 19), (246, 500, 17))], 0) > 0))
     t.zone = None
     # 2: the ones that stand, over them
     for g, light in still:
@@ -1403,12 +1436,12 @@ def gearfloor(t):
         w = E.bwin([g.c], g.tip + 1.5)
         c = T(g.c)
         clr[w] |= np.hypot(X[w] - c[0], Y[w] - c[1]) < g.tip + 1.2
-    t.cover[clr & (Y < 423 * ASP)] = 0
-    s3 = E.mwin(28, 312, 168, 424)
+    t.cover[clr] = 0
+    s3 = E.mwin(10, 312, 180, 446)
     f = np.full(X.shape, 9.0, np.float32)
     f[sl] = d
     circ = np.min([np.hypot(X[s3] - T(g.c)[0], Y[s3] - T(g.c)[1]) - g.tip - 0.8 for g, _ in movers], 0)
-    ticker(t, s3, np.maximum(f[s3], circ), movers, 0.5, move=E.YW < 424 * ASP)
+    ticker(t, s3, np.maximum(f[s3], circ), movers, 0.5)
     # 4: the wheel behind the owl's side
     s4 = E.mwin(200, 236, 318, 362)
     d4 = np.minimum(np.hypot(X[s4] - T(ow.c)[0], Y[s4] - T(ow.c)[1]) - ow.tip - 3.5, np.minimum(np.hypot(X[s4] - T(o2.c)[0], Y[s4] - T(o2.c)[1]) - o2.tip - 3, 99))
@@ -1442,7 +1475,7 @@ def proud(t, L):
         X, Y = E.XM[sl], E.YM[sl]
         t.paint(sl, 0.85 * np.clip(1 - (np.hypot(X - c[0] - 5, Y - c[1] - 8) - g.tip) / 8, 0, 1), (0, 0, 0.01))
         t.paint(sl, E.aa(np.hypot(X - c[0], Y - c[1]) - g.tip - 0.8), (0.012, 0.01, 0.014))
-        t.animate("fling", g.win(), lambda X_, Y_, k, g=g: g.draw(X_, Y_, k / 4.0), 24, 14, 45)
+        t.animate("fling", g.win(), lambda X_, Y_, k, g=g: g.draw(X_, Y_, k / 4.0), 24, 12, 45)
     t.zone = None
     m = np.zeros((H, W), bool)
     for g in gs:
@@ -1467,7 +1500,7 @@ def insert(t, w, d, i, bez=1.4, ramp="wall"):
 def wish_lamps(t):
     """Her wish: an owl's eye let into the floor, and a point toward the thing she wants."""
     i = t.lamprun("wish", 3, (255, 176, 40), (52, 28, 14), [[1, 0, 0], [0.5, 0, 0], [0, 1, 0], [0, 0.5, 0], [0, 0, 1], [0, 0, 0.5]], 260)
-    for k, (c, ang) in enumerate((((150, 118), -18), ((140, 266), 180), ((191, 411), -90))):
+    for k, (c, ang) in enumerate((((150, 118), -18), ((140, 266), 180), ((139, 344), 176))):
         w = E.bwin([c], 18, "w")
         x, y = E.XW[w] - c[0], E.YW[w] - c[1] * ASP
         a = math.radians(ang)
@@ -1484,7 +1517,7 @@ def song_lamps(t):
     """Three songs under the box: a clock, a crown, a leaf."""
     i = t.lamprun("songs", 3, [(255, 206, 90), (255, 84, 62), (96, 224, 160)], [(56, 38, 16), (56, 14, 18), (14, 48, 44)],
                   [[1, 0, 0], [1, 0, 0], [0, 1, 0], [0, 1, 0], [0, 0, 1], [0, 0, 1]], 420)
-    for k, c in enumerate(((68, 324), (92, 317.5), (116, 311))):
+    for k, c in enumerate(((66, 320.5), (91, 313), (116, 305.5))):
         w = E.bwin([c], 11, "w")
         x, y = E.XW[w] - c[0], E.YW[w] - c[1] * ASP
         insert(t, w, np.hypot(x, y) - 7.2, i + k)
@@ -1500,14 +1533,10 @@ def song_lamps(t):
 
 
 def back_lamps(t):
-    """Turn-backs you hold: three arrows that go round the wrong way, on a crescent of iron over the wheels."""
-    sl = E.mwin(114, 534, 206, 584)
-    X, Y = E.XM[sl], E.YM[sl]
-    d = E.sd_pline(X, Y, lines([(134, 555), (160, 562), (186, 555)])) - 12.5
-    t.paint(sl, E.aa(d - 0.8), (0.01, 0.01, 0.02), cover=True)
-    t.paint(sl, E.aa(d), rc("iron", np.clip(0.36 + C.perlage(X, Y, 6.5) + 0.25 * (d > -1.3) * np.where(X * 0.5 + Y < 690, 1, -1), 0, 1)), cover=True)
-    t.may.append(("low", E.reduce2(_full(sl, E.aa(d - 0.8)))[..., 0] > 0.5, PLAIN))
+    """Turn-backs you hold: three arrows that go round the wrong way."""
+    t.zone = "low"
     i = t.lamprun("back", 3, (120, 206, 255), (16, 32, 60), [[1, 1, 1], [1, 1, 0], [1, 0, 0], [0, 0, 0], [1, 0, 0], [1, 1, 0]], 300)
+    t.zone = None
     for k, c in enumerate(((134, 555), (160, 562), (186, 555))):
         w = E.bwin([c], 11, "w")
         x, y = E.XW[w] - c[0], E.YW[w] - c[1] * ASP
@@ -1525,18 +1554,231 @@ def _full(sl, a):
 
 
 def key_walls(t, L):
-    """Three winding keys on the wall. Each lights when it has been struck."""
-    i = t.lamprun("keys", 3, (255, 196, 84), (70, 40, 20), [[1, 0, 0], [1, 1, 0], [1, 1, 1], [0, 0, 0]], 380)
+    """Six winding keys stuck in the two walls: the bow stands out over the stone, the boss is what the ball hits,
+    and the keyhole in it is the lamp. On the left, where the rail runs in front, each has a pointer beside it."""
+    i = t.lamprun("keys", 6, (255, 196, 84), (74, 42, 20), [[1.0 if k % 3 == f else 0.0 for k in range(6)] for f in range(3)], 330)
     for w_ in L["walls"]:
         if w_["id"] != "key":
             continue
         a, b, n = w_["a"], w_["b"], w_["n"]
-        sl = E.bwin([a, b], 12)
-        d = E.sd_seg(E.XM[sl], E.YM[sl], T(a), T(b)) - 4
-        solid(t, sl, d, "brass", 0.62, 1.4, wall=True)
+        out = -1 if a[0] < 160 else 1                                      # which way the stone is
+        cy = (a[1] + b[1]) / 2 * ASP
+        sl = E.bwin([a, b], 14)
+        X, Y = E.XM[sl], E.YM[sl]
+        ex = a[0] + out * 6.6
+        bow = np.minimum(np.abs(np.hypot(X - ex, Y - cy + 4.1) - 2.9) - 1.2, np.abs(np.hypot(X - ex, Y - cy - 4.1) - 2.9) - 1.2)
+        solid(t, sl, bow, "brass", 0.74, 1.0, sh=0.7, by=(2, 3), soft=3)
+        d = E.sd_seg(X, Y, T(a), T(b)) - 4
+        solid(t, sl, d, "brass", 0.66, 1.3, wall=True, sh=0.4)
         w = E.bwin([a, b], 6, "w")
-        dw = E.sd_seg(E.XW[w], E.YW[w], T(a), T(b)) - 2.0
-        t.label(w, dw < 0, i + n)
+        x, y = E.XW[w] - a[0], E.YW[w] - cy
+        hole = np.minimum(np.hypot(x, y + 2.6) - 2.6, np.maximum(np.abs(x) - 0.9 - 0.16 * (y + 2), np.maximum(-y - 2, y - 5.4)))
+        t.stamp(w[1].start, w[0].start, hole < 0.9, (0.02, 0.01, 0.01), cover=True)
+        t.label(w, hole < 0, i + n)
+        if out < 0:
+            c = (33.5, cy / ASP)
+            w = E.bwin([c], 9, "w")
+            x, y = E.XW[w] - c[0], E.YW[w] - cy
+            insert(t, w, E.sd_poly(x, y, [(-5.0, 0), (3.4, -4.6), (3.4, 4.6)]) - 0.6, i + n, 1.0)
+
+
+# =============================================================== the signal frame ==
+ENAMEL = ("ruby", "brass", "blue")
+LEVERS = ((60, 359.45), (84, 355.85), (108, 352.25))                       # the middles of the three plates on its underside
+SIGNS = ("""
+...######..
+...######..
+...#....#..
+...#....#..
+...#....#..
+.###..###..
+.###..###..
+""", """
+##.......##
+###########
+#...###...#
+#.#.###.#.#
+#...#.#...#
+.####.####.
+..#######..
+""", """
+...#####...
+..#..#..#..
+.#...#...#.
+.#...###.#.
+.#.......#.
+..#.....#..
+...#####...
+""")
+
+
+def signals(t):
+    """A railway lever frame, under the music box: an iron case with three enamel signs on its face, a lever
+    for each with a lamp for its knob, and the coloured plate you hit below. Rodding runs from it to the points."""
+    # the rodding, two rods and their cranks, over the floor's own shafts
+    for off in (0.0, 3.4):
+        P = [(119, 337 - off), (131, 325 - off), (167.4 - off, 325 - off), (167.4 - off, 275), (173, 267 - off)]
+        sl = E.bwin(P, 6)
+        d = E.sd_pline(E.XM[sl], E.YM[sl], lines(P)) - 0.75
+        t.paint(sl, 0.5 * np.clip(1 - slide(d, 2, 3) / 2.5, 0, 1), (0, 0, 0.01))
+        t.paint(sl, E.aa(d - 0.6), (0.01, 0.01, 0.02), cover=True)
+        t.paint(sl, E.aa(d), rc("wall", 0.42), cover=True)
+    for c in ((131.5, 323.4), (165.6, 323.4), (165.6, 276)):
+        t.screw(c, 2.6, "brass", 0.5, cover=True)
+    sl = E.mwin(36, 318, 134, 374)
+    X, Y = E.XM[sl], E.YM[sl]
+    body = E.sd_poly(X, Y, lines([(46, 346), (120, 334), (120, 347), (46, 358)])) - 2
+    before = t.rgb[sl].copy()
+    # levers first: they stand behind the case
+    for k, (x, y) in enumerate(LEVERS):
+        ft, kn = (x + 1.0, y - 14), (x + (-1.6, 0.6, 2.4)[k], y - 27.2)
+        bar(t, ft, kn, 1.5, "wall", 0.72, sh=0.5)
+        m = ((ft[0] + kn[0]) / 2, (ft[1] + kn[1]) / 2 + 1.0)
+        bar(t, (m[0] - 1.8, m[1]), (m[0] + 1.8, m[1]), 1.0, "brass", 0.8, sh=0)
+        s2 = E.bwin([kn], 10)
+        q = np.hypot(E.XM[s2] - kn[0], E.YM[s2] - kn[1] * ASP)
+        solid(t, s2, q - 5.9, "brass", 0.62, 1.4, sh=0.55, by=(3, 4), soft=3)
+        t.paint(s2, E.aa(q - 4.5), (0.02, 0.01, 0.01), cover=True)
+    t.leverheads = [(x + (-1.6, 0.6, 2.4)[k], y - 27.2) for k, (x, y) in enumerate(LEVERS)]
+    t.levermask = (sl, (np.abs(t.rgb[sl] - before).max(-1) > 0.004) & (body > 0))
+    # the case
+    solid(t, sl, body, "iron", 0.60, 1.6, wall=True, sh=0.75, by=(6, 9), soft=7)
+    t.paint(sl, E.aa(np.abs(body + 0.9) - 0.75), rc("wall", np.clip(0.72 - 0.004 * (X - 60), 0, 1)), cover=True, wall=True)
+    # the plates you hit
+    for k, (x, y) in enumerate(LEVERS):
+        d = E.sd_seg(X, Y, T((x - 7, y + 1.05)), T((x + 7, y - 1.05))) - 3
+        solid(t, sl, d, ENAMEL[k], (0.80, 0.86, 0.72)[k], 1.2, wall=True, sh=0.6, by=(4, 6))
+        t.paint(sl, E.aa(E.sd_seg(X, Y, T((x - 6, y + 0.4)), T((x + 6, y - 1.4))) - 0.5) * 0.8, rc("wall", 0.95), cover=True)
+    for k, (x, y) in enumerate(LEVERS):                                    # signs, in whole pixels: white enamel, a coloured edge
+        g = np.array([[c == "#" for c in r] for r in SIGNS[k].split()])
+        x0, y0 = int(x) - 7, int(round(y)) - 14
+        one = lambda n: np.ones((11 - 2 * n, 17 - 2 * n), bool)              # noqa: E731
+        t.stamp(x0 - 1, y0 - 1, np.ones((13, 19), bool), (0.01, 0.01, 0.02), cover=True)
+        t.stamp(x0, y0, one(0), rc(ENAMEL[k], (0.62, 0.75, 0.66)[k]), cover=True)
+        t.stamp(x0 + 1, y0 + 1, one(1), rc("wall", 0.80), cover=True)
+        t.stamp(x0 + 3, y0 + 2, g, (0.02, 0.02, 0.05), cover=True)
+    for x, y in ((49, 351.8), (72.5, 348.0), (96.5, 344.2), (117.6, 341.0)):
+        rivet(t, x, y, 1.1)
+
+
+def lever_lamps(t):
+    i = t.lamprun("levers", 3, [(255, 90, 70), (255, 206, 84), (110, 180, 255)], [(74, 14, 18), (78, 48, 18), (16, 34, 80)], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 700)
+    for k, c in enumerate(t.leverheads):
+        w = E.bwin([c], 8, "w")
+        q = np.hypot(E.XW[w] - c[0], E.YW[w] - c[1] * ASP)
+        t.label(w, q < 4.3, i + k)
+
+
+# ========================================================================= the vane ==
+VANE = (180, 189.5)
+
+
+def vane(t):
+    """A governor on a wire across the mice's run: four cups that spin when a ball goes by."""
+    bar(t, (161, 190), (205, 190), 0.7, "brass", 0.62, sh=0.45)
+    t.zone = "top"
+    lit = [(255, 236, 170), (206, 158, 66), (122, 80, 28), (52, 32, 16), (52, 32, 16)]
+    i = t.run("vane", 5, K.rotate([lit[-k % 5] for k in range(5)]), 70)
+    t.zone = None
+    w = E.bwin([VANE], 13, "w")
+    x, y = E.XW[w] - VANE[0], E.YW[w] - VANE[1] * ASP
+    q, th = np.hypot(x, y), np.arctan2(y, x)
+    u = np.mod(th * 4 / TAU, 1) * 5
+    m = (q < 10.6) & (E.YW[w] < 199 * ASP)
+    cup = (q > 6.0) | (np.abs(np.mod(u, 1) - 0.5) * TAU / 20 * q < 0.8)
+    t.stamp(w[1].start, w[0].start, (q < 11.4) & (E.YW[w] < 199 * ASP), (0.012, 0.012, 0.026), cover=True)
+    t.lab[w][m] = 0
+    t.lab[w][m & cup] = (i + np.floor(u).astype(int) % 5)[m & cup]
+    s2 = E.bwin([VANE], 6)
+    q = np.hypot(E.XM[s2] - VANE[0], E.YM[s2] - VANE[1] * ASP)
+    t.lab[w][np.hypot(x, y) < 3.0] = 0
+    solid(t, s2, q - 2.7, "ruby", 0.8, 1.2, sh=0)
+
+
+# =================================================================== the night's work ==
+JOBS = ((120, 533.5), (140, 526.5), (160, 524), (180, 526.5), (200, 533.5))
+PICTURES = ("""
+....#####....
+..##.....##..
+.#..####...#.
+.#.#....#..#.
+.#.#.##.#..#.
+.#.#..#.#..#.
+.#..#...#.#..
+..#..###..#..
+...##....#...
+""", """
+..##.........
+.########....
+.#########...
+..##..#####..
+..##.........
+..##.........
+..##.........
+..##.........
+.######......
+""", """
+.....#######.
+.....#######.
+.....#.....#.
+.....#.....#.
+.....#.....#.
+...###...###.
+..####..####.
+..####..####.
+...##....##..
+""", """
+.......##....
+......####...
+...######.##.
+..##########.
+.############
+.##########..
+#............
+.##..........
+...#####.....
+""", """
+....#####....
+..##..#..##..
+.#....#....#.
+.#....#....#.
+#.....#.....#
+.#....####.#.
+.#.........#.
+..##.....##..
+....#####....
+""")
+
+
+def jobs(t):
+    """The night's work: five pictures in an arc over the turn-backs. One lights for each job done."""
+    sl = E.mwin(98, 500, 222, 584)
+    X, Y = E.XM[sl], E.YM[sl]
+    d = np.minimum(E.sd_pline(X, Y, lines(JOBS)) - 12.0, E.sd_pline(X, Y, lines([(134, 555), (160, 562), (186, 555)])) - 12.5)
+    d = np.minimum(d, E.sd_poly(X, Y, lines([JOBS[0], JOBS[2], JOBS[4], (186, 555), (160, 562), (134, 555)])))
+    d = np.minimum(d, E.sd_box(X, Y, 124, 505.6 * ASP, 196, 516 * ASP) - 1.5)
+    t.paint(sl, E.aa(d - 0.8), (0.01, 0.01, 0.02), cover=True)
+    v = 0.27 + 0.6 * C.perlage(X, Y, 6.5)
+    e = np.abs(d + 1.5) - 0.6
+    t.paint(sl, E.aa(d), rc("iron", np.clip(v, 0, 1)), cover=True)
+    t.paint(sl, E.aa(e), rc("brass", 0.52), cover=True)
+    word(t, 160, 508, "THE NIGHT'S WORK", "brass", 0.92, font=F3Q)
+    t.zone = "low"
+    i = t.lamprun("jobs", 5, [(110, 176, 255), (255, 96, 74), (120, 240, 170), (255, 170, 120), (255, 214, 96)],
+                  [(20, 34, 72), (66, 20, 22), (18, 52, 44), (70, 38, 26), (66, 46, 20)], [[1.0 if k <= f else 0.0 for k in range(5)] for f in range(-1, 5)], 420)
+    t.zone = None
+    for k, c in enumerate(JOBS):
+        w = E.bwin([c], 12, "w")
+        x, y = E.XW[w] - c[0], E.YW[w] - c[1] * ASP
+        insert(t, w, np.hypot(x, y) - 8.9, i + k, 1.3)
+        g = np.array([[ch == "#" for ch in r] for r in PICTURES[k].split()])
+        x0, y0 = int(round(c[0] - 6.5)), int(round(c[1] - 4.5))
+        t.lab[y0:y0 + 9, x0:x0 + 13][g] = 0
+        t.stamp(x0, y0, g, (0.01, 0.01, 0.02), cover=True)
+
+
+F3Q = dict(E.F3)
+F3Q["'"] = "010/010/000/000/000"
 
 
 def ramp_arrow(t):
@@ -1552,6 +1794,21 @@ def ramp_arrow(t):
     a, b = x * u[0] + y * u[1], np.abs(-x * u[1] + y * u[0])               # a: out of the mouth, b: off its line
     for k, a0 in enumerate((6.5, 19.0, 31.5)):
         t.label(w, (np.abs(a - a0 - b * 0.75) < 2.5) & (b < 7.6 + 0.8 * k) & ok, i + k)
+
+
+def lane_arrows(t):
+    """From the top flipper, up between the bells and round over the clock: six chevrons, the ramp's own three colours."""
+    i = t.runs["climb"]["start"]
+    P = [(86, 167), (103, 147), (118, 127), (130, 104), (136, 80), (149, 58), (172, 41)]
+    for k, (a, b) in enumerate(zip(P, P[1:])):
+        A, B = T(a), T(b)
+        ln = math.hypot(B[0] - A[0], B[1] - A[1])
+        u = ((B[0] - A[0]) / ln, (B[1] - A[1]) / ln)
+        w = E.bwin([a], 12, "w")
+        x, y = E.XW[w] - A[0], E.YW[w] - A[1]
+        f, q = x * u[0] + y * u[1], np.abs(-x * u[1] + y * u[0])
+        m = (np.abs(f + q * 0.75) < 2.3) & (q < 7.4) & (t.cover_w()[w] < 0.5)
+        t.lab[w][m] = i + 2 - k % 3
 
 
 MOUTHWAY = (0.495, 0.869)                                                 # from the siding's mouth to the middle of the claw's stroke
@@ -1639,7 +1896,7 @@ def wedge(t):
     t.screw((13.5, 449), 4.4, "brass", 0.6, cover=True)
 
 
-GATE = ((8, 478), (36, 496))
+GATE = ((8, 478), (34, 495))
 
 
 def latch(t):
@@ -1773,7 +2030,7 @@ def lift(t):
     t.paint(sl, E.aa(g - 1.6), rc("iron", 0.86), cover=True)
     t.paint(sl, E.aa(g), (0.012, 0.012, 0.02), cover=True)
     t.zone = "low"
-    t.rope("chain", [(304.6, 488), (304.6, 606)], 5.4, 2.1, "brass", 6, 6, 95)
+    t.rope("chain", [(304.6, 488), (304.6, 606)], 5.4, 2.1, "brass", 6, 4, 95)
     t.zone = None
     t.jobs["chain"]["items"][0] = t.jobs["chain"]["items"][0][:3] + (True,)
     s2 = E.mwin(240, 584, 296, 640)                                     # the maker's lantern stands on the apron
@@ -1916,20 +2173,11 @@ def papers(t):
     t.stamp(0, 0, draw & sheet, ln)
     for p in ((3.5, 3.5), (SW - 4, 3.5), (3.5, SH - 4)):
         rivet(t, o[0] + p[0] * u[0] - p[1] * u[1], (o[1] * ASP + p[0] * u[1] + p[1] * u[0]) / ASP, 1.5, "brass", cover=False)
-    # chalk, on the plates left of the clock: the clock's wheel worked out
+    # chalk, on the plates left of the clock
     ch = tuple(rc("iron", 0.93))
-    X, Y = E.XW, E.YW
-    p = (112, 100)
-    g = Gear(p, 12, 3.1, off=0.2)
-    d = np.abs(g.field(X, Y, 0))
-    q = np.hypot(X - p[0], Y - p[1] * ASP)
-    m = (d < 0.62) | (np.abs(q - 4) < 0.5) | (np.abs((X - p[0]) * 0.62 + (Y - p[1] * ASP) * 0.78) < 0.5) & (X > p[0]) & (q < 24)
-    m |= (np.abs(X - p[0]) < 0.6) & (np.abs(Y - p[1] * ASP) < 28) & (np.mod(Y, 5) < 3) | (np.abs(Y - p[1] * ASP) < 0.6) & (np.abs(X - p[0]) < 24) & (np.mod(X, 5) < 3)
-    rough = np.random.default_rng(3).random((H, W)) < 0.93
-    t.stamp(0, 0, m & rough, ch, 0.72)
-    for x, y, w_ in ((52, 77, "44:12"), (52, 85, "3.66")):
+    for x, y, w_ in ((104, 74, "44:12"), (104, 82, "3.66")):
         t.stamp(x, y, E.text_mask(w_, E.F3), ch, 0.95)
-    t.stamp(52, 92, np.ones((1, 15), bool), ch, 0.7)
+    t.stamp(104, 89, np.ones((1, 15), bool), ch, 0.7)
 
 
 def displays(t):
@@ -1967,7 +2215,11 @@ def walls(t, L):
             ramp = "brass"
         else:
             ramp = "wall"
-        if (a, b) in (([312, 238], [290, 250]), ([290, 250], [284, 276])):
+        if w["id"] == "lever":
+            continue
+        if w["id"] == "owl":
+            ramp = "brass"
+        if (a, b) in (([286, 250], [284, 276]),):
             continue                                                     # her head hangs over these two: see owl()
         for a, b in ([((8, 636), (8, 135)), ((8, 84), (8, 72))] if a[1] == 636 else [(a, b)]):             # (the chalet stands before it)
             sl = E.bwin([a, b], r + 6)
@@ -1977,9 +2229,9 @@ def walls(t, L):
 
 def posts(t):
     for p, r in (((8, 72), 3.2), ((34, 92), 2.6), ((34, 126), 2.6), ((288, 322), 2.8), ((160, 398), 3.2), ((222, 398), 3.2), ((173, 354), 2.8), ((209, 354), 2.8),
-                 ((36, 496), 3.4), ((24, 449), 2.6), ((312, 354), 2.6)):
+                 ((33, 494), 3.2), ((24, 449), 2.6), ((312, 354), 2.6)):
         s = E.bwin([p], r + 5)
-        t.metal(s, E.sd_circle(E.XM[s], E.YM[s], T(p), r), "wall" if p[0] not in (36, 34) else "brass", r * 0.9, 0.95)
+        t.metal(s, E.sd_circle(E.XM[s], E.YM[s], T(p), r), "wall" if p[0] not in (33, 34) else "brass", r * 0.9, 0.95)
 
 
 # ============================================================================== moods ==
@@ -2045,7 +2297,7 @@ CITY = {"king": [(20, 4, 10), (50, 12, 16), (90, 28, 24)], "green": [(8, 20, 30)
 OPAL = {"king": [(150, 60, 36), (206, 104, 48), (246, 164, 78), (255, 216, 140)], "green": [(84, 130, 122), (132, 180, 160), (190, 224, 196), (236, 250, 226)],
         "back": [(140, 128, 160), (180, 170, 196), (216, 208, 226), (246, 242, 252)], "midnight": [(232, 150, 44), (255, 192, 74), (255, 224, 130), (255, 248, 206)]}
 SKYRUNS = ("hand",)
-KEEPRUNS = ("wish", "songs", "back", "keys", "cups", "climb")
+KEEPRUNS = ("wish", "songs", "back", "keys", "cups", "climb", "levers", "jobs")
 
 
 def graded(t, sid, fn, speed=1.0):
@@ -2082,26 +2334,23 @@ def graded(t, sid, fn, speed=1.0):
 PATH = """
 304,600,0 305.6,532.7,0.1 307.2,465.3,0.2 308,398,0.3 308,330.6,0.4 308,263.2,0.5 305.8,195.9,0.6 304,128.6,0.7 295.5,61.9,0.8 232,24,0.9 222.3,30.9,1
 213.1,36.4,1.1 203.4,42.3,1.2 191.5,43.7,1.3 179.7,47.7,1.4 168,54.1,1.5 156.4,63.1,1.6 144.9,74.5,1.7 133.4,88.4,1.8 122,104.7,1.9 110.7,123.5,2
-94.2,114.3,2.1 75.6,94.6,2.2 57.2,77.5,2.3 41.7,86.4,2.4 48.3,82.2,2.5 54.8,80.7,2.6 61.3,81.7,2.7 67.8,85.2,2.8 74.2,91.2,2.9 80.6,99.7,3
-86.9,110.8,3.1 93.2,124.3,3.2 87.3,128.5,3.3 63.6,118.1,3.4 45.5,110.3,3.5 56,105.2,3.6 66.4,102.6,3.7 76.8,102.6,3.8 87.1,105.1,3.9 97.3,110.1,4
-107.5,117.7,4.1 117.5,127.7,4.2 136.3,130.1,4.3 160.7,128.1,4.4 174.8,135.8,4.5 178.8,152.9,4.6 182.7,172.5,4.7 186.7,194.4,4.8 190.5,218.8,4.9
-194.4,245.5,5 198.2,274.6,5.1 202.1,306.1,5.2 205.8,339.9,5.3 196.5,335.9,5.4 184.4,325.9,5.5 172.4,318.4,5.6 160.4,313.6,5.7 148.6,311.3,5.8
-136.8,311.6,5.9 125.1,314.5,6 113.5,319.8,6.1 101.9,327.7,6.2 90.5,338,6.3 79.1,350.9,6.4 67.8,366.1,6.5 56.5,383.8,6.6 45.4,404,6.7 34.3,426.5,6.8
-35.7,440.9,6.9 54.2,443,7 72.6,447.7,7.1 90.8,454.8,7.2 109,464.5,7.3 127,476.6,7.4 144.9,491.2,7.5 162.6,508.3,7.6 180.3,527.8,7.7 197.8,549.6,7.8
-215.2,573.9,7.9 203.5,568.5,8 190.5,564.1,8.1 177.6,562.3,8.2 164.7,563.1,8.3 152,566.4,8.4 139.3,572.3,8.5 126.7,580.6,8.6 120.4,582.6,8.7
-119.8,579,8.8 119.2,578,8.9 118.6,579.6,9 118.1,583.6,9.1 122,584.9,9.2 128.7,564.1,9.3 132.9,529.9,9.4 137.1,498.4,9.5 141.2,469.7,9.6
-145.3,443.7,9.7 149.4,420.4,9.8 149.5,402.8,9.9 133.2,400.1,10 117.1,399.9,10.1 101.1,402.4,10.2 85.2,407.3,10.3 69.4,414.7,10.4 53.7,424.7,10.5
-38.1,437.1,10.6 36.4,441.3,10.7 45.7,439.5,10.8 54.9,440.2,10.9 64,443.5,11 73.1,449.3,11.1 82.1,457.7,11.2 91,468.5,11.3 99.9,481.7,11.4
-108.7,497.5,11.5 117.5,515.6,11.6 126.2,536.2,11.7 134.8,559.2,11.8 143.4,584.5,11.9 171.1,544.7,12 205.1,485.1,12.1 238.8,428.4,12.2 235.6,387.1,12.3
-220.1,353.5,12.4 217.3,319,12.5 214.5,287.2,12.6 211.8,258.1,12.7 209,231.8,12.8 206.3,208.3,12.9 203.6,187.4,13 201,169.2,13.1 198.3,153.7,13.2
-194.5,143,13.3 184.8,146.1,13.4 175.1,151.8,13.5 165.5,159.9,13.6 170.2,160.5,13.7 177,162.1,13.8 183.7,166.3,13.9 190.4,172.9,14 197.1,182.1,14.1
-203.7,193.8,14.2 210.2,207.9,14.3 216.7,224.4,14.4 223.2,243.4,14.5 229.6,264.8,14.6 236,288.6,14.7 242.3,314.8,14.8 248.6,343.4,14.9 254.8,374.3,15
-218,349.4,15.1 188.1,276.3,15.2 205.3,229.1,15.3 274.1,214,15.4 283,216.6,15.5 290.3,222.7,15.6 297.5,231.4,15.7 296.8,232.5,15.8 292.3,231.4,15.9
-287.9,232.9,16 283.5,236.8,16.1 279.1,243.3,16.2 274.8,252.3,16.3 270.5,263.7,16.4 266.2,277.6,16.5 262,294,16.6 257.7,312.8,16.7 253.6,334,16.8
-249.4,357.6,16.9 245.3,383.6,17 241.2,412,17.1 237.1,442.7,17.2 233,475.7,17.3 208.4,486.6,17.4 176.4,490.8,17.5 144.5,497.6,17.6 112.9,506.8,17.7
-117.4,497.1,17.8 127.8,486.6,17.9 138.1,478.7,18
+99.5,144.7,2.1 88.3,168.3,2.2 77.2,194.2,2.3 101.6,187.5,2.4 65.9,211,2.5 140.3,276,5 153.3,279.1,5.1 166.1,284.6,5.2 178.9,292.7,5.3 191.6,303.2,5.4
+204.2,316.2,5.5 216.7,331.7,5.6 229.2,349.6,5.7 241.5,369.9,5.8 223.9,358.5,5.9 248.1,314.4,6 272.2,273.1,6.1 269.1,233.2,6.2 292.8,214.4,6.3
+289.5,207,6.4 284,199.9,6.5 290.7,193.1,6.6 297.3,188.9,6.7 301.2,187.2,6.8 298.3,188.1,6.9 295.4,191.6,7 292.5,197.5,7.1 289.6,206,7.2 286.8,217,7.3
+283.9,230.4,7.4 277.6,241.7,7.5 259.2,239.9,7.6 240.9,240.6,7.7 222.7,243.8,7.8 204.6,249.5,7.9 186.7,257.8,8 168.9,268.5,8.1 151.2,281.7,8.2
+133.6,297.4,8.3 116.2,315.5,8.4 96.6,326.6,8.5 73.6,324.5,8.6 50.7,324.9,8.7 27.9,327.9,8.8 23.6,333.4,8.9 33.7,341.4,9 30.9,349.4,9.1 23.3,359,9.2
+24.7,371,9.3 28.1,385.5,9.4 31.4,402.5,9.5 34.7,421.8,9.6 38,443.6,9.7 41.2,467.8,9.8 44.4,494.3,9.9 61.7,517.7,10 58.5,534.1,10.1 47.2,547.5,10.2
+52,541.4,10.3 56.8,537.9,10.4 61.5,537,10.5 66.2,538.6,10.6 70.9,542.8,10.7 75.5,549.4,10.8 80.1,558.6,10.9 87.1,566.9,11 99.2,570.8,11.1
+111.1,577.1,11.2 123,585.9,11.3 143.6,555.9,11.4 157.6,492.5,11.5 171.6,432.1,11.6 190.8,366.3,11.7 188.1,311.6,11.8 175.3,260.9,11.9 134.4,226.8,12
+76.5,224.9,12.1 26.1,245.2,12.2 20,294.4,12.3 20,345.7,12.4 20,398.3,12.5 41.6,445.6,12.6 71.9,488.9,12.7 81.1,498.3,12.8 79.3,481.5,12.9
+77.4,467.3,13 75.5,455.8,13.1 73.7,446.9,13.2 71.9,440.6,13.3 70.1,436.9,13.4 68.3,435.7,13.5 66.5,437.1,13.6 64.7,441,13.7 62.9,447.5,13.8
+61.2,456.4,13.9 59.4,467.8,14 57.7,481.7,14.1 56,498.1,14.2 54.3,516.8,14.3 52.6,538,14.4 59.7,549.5,14.5 76.9,549.7,14.6 93.9,552.5,14.7
+110.8,557.7,14.8 127.6,565.5,14.9 144.3,575.7,15 165.5,555.1,15.1 193.1,490.5,15.2 220.6,428.9,15.3 247.8,370.2,15.4 274.9,314.5,15.5 260,264.1,15.6
+241.5,217,15.7 223.1,172.6,15.8 200.8,152,15.9 172.1,167.7,16 177.4,185.8,16.1 190.1,206.4,16.2 202.8,229.4,16.3 215.4,254.7,16.4 227.9,282.4,16.5
+240.3,312.5,16.6 252.6,344.9,16.7 256.9,365.8,16.8 204.8,312.9,16.9 170.6,253.9,17 109.1,222.8,17.1 36.3,236.4,17.2 20,294.9,17.3 20,359.8,17.4
+21.4,425.4,17.5 66.5,480.5,17.6 81.3,499.3,17.7 78.9,479.6,17.8 76.6,462.6,17.9 74.2,448.2,18
 """
-FLIPS = [(9.21, 'left'), (11.91, 'left'), (15.03, 'right'), (17.01, 'right')]
+FLIPS = [(2.35, 'left'), (5.84, 'right'), (11.32, 'left'), (12.59, 'left'), (15.03, 'left'), (16.79, 'right')]
 
 
 def programme(t):
@@ -2142,6 +2391,23 @@ def claw(X, Y, a, b):
     return d, np.where((h < 1.2)[..., None], rc("ruby", 0.2), rgb)
 
 
+def pallet(X, Y, a, b):
+    """The top flipper is a pallet out of an escapement: an arm of blued steel with a brass spine and a ruby at its beak."""
+    vx, vy = b[0] - a[0], b[1] - a[1]
+    f = np.clip(((X - a[0]) * vx + (Y - a[1]) * vy) / (vx * vx + vy * vy), 0, 1)
+    ox, oy = X - a[0] - f * vx, Y - a[1] - f * vy
+    d = np.hypot(ox, oy) - (6.6 - 3.0 * f)
+    lit = -(ox * 0.55 + oy * 0.83) / 5
+    rgb = rc("blue", np.clip(0.70 + 0.55 * lit, 0.15, 1))
+    rgb = np.where((d > -1.3)[..., None], rc("wall", np.clip(0.72 + 0.6 * lit, 0.2, 1)), rgb)
+    rgb = np.where(((np.hypot(ox, oy) < 1.1) & (f < 0.74))[..., None], rc("brass", 0.86), rgb)
+    rgb = np.where((f > 0.80)[..., None], rc("ruby", np.clip(0.72 + 0.5 * lit, 0.2, 1)), rgb)
+    rgb = np.where((np.abs(f - 0.80) < 0.022)[..., None], rc("brass", 0.95), rgb)
+    h = np.hypot(X - a[0], Y - a[1])
+    rgb = np.where((h < 4.4)[..., None], rc("brass", np.clip(0.72 - 0.08 * (X - a[0] + Y - a[1]), 0, 1)), rgb)
+    return d, np.where((h < 1.6)[..., None], rc("brass", 0.05), rgb)
+
+
 def flipper(X, Y, a, b):
     """Polished steel with a ruby rubber."""
     vx, vy = b[0] - a[0], b[1] - a[1]
@@ -2154,6 +2420,12 @@ def flipper(X, Y, a, b):
     h = np.hypot(X - a[0], Y - a[1])
     rgb = np.where((h < 3.6)[..., None], rc("brass", np.clip(0.75 - 0.1 * (X - a[0] + Y - a[1]), 0, 1)), rgb)
     return d, np.where((h < 1.4)[..., None], rc("brass", 0.1), rgb)
+
+
+def clear_under(t):
+    """No wheel or shaft turns on top of what covers it."""
+    for n in ("shaft", "train", "works"):
+        t.lab[(t.cover_w() > 0.5) & (t.lab >= t.runs[n]["start"]) & (t.lab < t.runs[n]["start"] + t.runs[n]["n"])] = 0
 
 
 def build():
@@ -2193,19 +2465,23 @@ def build():
     walls(t, L)
     posts(t)
     t.flush_walls()
-    for n in ("shaft", "train"):
-        t.lab[(t.cover_w() > 0.5) & (t.lab >= t.runs[n]["start"]) & (t.lab < t.runs[n]["start"] + t.runs[n]["n"])] = 0
+    clear_under(t)
     spinner(t)
     key_walls(t, L)
+    signals(t)
+    clear_under(t)
+    lever_lamps(t)
     wish_lamps(t)
     song_lamps(t)
+    jobs(t)
     back_lamps(t)
+    vane(t)
     rail(t, L)
     t.lab[t.overhead] = 0
     gable(t)
     points(t)
     traps(t, L)
-    spokes(t, (303, 321 - OWLUP), 6.8, 2.6, 6)
+    spokes(t, (303 + OWLX, 321 - OWLUP), 6.8, 2.6, 6)
     spokes(t, CHWIN, 6.8, 2.4, 6)
     raised(t, gaze)
     barrel(t)
@@ -2213,6 +2489,7 @@ def build():
     mice(t, L)
     latch(t)
     ramp_arrow(t)
+    lane_arrows(t)
     rings(t)
     pendulum(t)
     displays(t)
@@ -2220,16 +2497,18 @@ def build():
     # she is above the floor too, and so is the cock the pendulum hangs from
     x, y = E.XW - PIV[0], E.YW / ASP
     t.overhead |= (y > 143) & (y < 157) & (np.abs(x) < 17 - np.clip(y - 146, 0, 9) * 1.1)
-    s = (slice(236 - OWLUP, 372 - OWLUP), slice(240, 320))
-    m = E.scale_mask(t.owlmask, 1, 1)[::2, ::2]
+    s = (slice(236 - OWLUP, 372 - OWLUP), slice(240 + OWLX, 320))
+    m = t.owlmask[::2, ::2][:, :80 - OWLX]
     t.overhead[s] |= m
+    sl, m = t.levermask                                                     # and the levers stand over the gap behind their case
+    t.overhead[sl[0].start // 2:sl[0].stop // 2, sl[1].start // 2:sl[1].stop // 2] |= m[::2, ::2]
     sl, m = t.roofmask
     t.overhead[sl[0].start // 2:sl[0].stop // 2, sl[1].start // 2:sl[1].stop // 2] |= m[::2, ::2]
     f = {q["name"]: q for q in L["flippers"]}
     t.flippers = [dict(key=n, piv=tuple(f[n]["piv"]), len=f[n]["len"], rest=f[n]["rest"], up=f[n]["rest"] + f[n]["swing"], r0=6.6, r1=3.4,
-                       draw=claw if n == "claw" else flipper) for n in ("left", "right", "claw")]
+                       draw=dict(claw=claw, top=pallet).get(n, flipper)) for n in ("left", "right", "claw", "top")]
     programme(t)
-    for n, y in (("The clock", 0), ("The pendulum", 100), ("The mice", 130), ("The points", 220), ("The owl's claw", 264), ("The gear floor", 440)):
+    for n, y in (("The clock", 0), ("The pendulum", 100), ("The top flipper", 60), ("The mice", 130), ("The points", 220), ("The signals", 300), ("The gear floor", 440)):
         t.view(n, y)
     t.ball([[float(v) for v in p.split(",")] for p in PATH.split()])
     t.flips = FLIPS
