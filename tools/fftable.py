@@ -1249,7 +1249,7 @@ def pal_chunk(pal):
             if f % period == best:
                 load[f] = load.get(f, 0) + n
         out += bytes([base, n, turn, period, best, 0])
-    worst = max(load.values())
+    worst = max(load.values(), default=0)
     if worst > PAL_WINDOW:
         raise SystemExit("fftable: a frame owes %d palette colours; a blanking window takes %d"
                          % (worst, PAL_WINDOW))
@@ -1798,6 +1798,11 @@ def flip_store6():
     return b""
 
 
+def second_ball():
+    """A VGA's second ball chunk, or nothing (FLIPPER-SPEC 83)."""
+    return b""
+
+
 def keep_whole():
     """[(first, past) Hercules line] no claim of the picture may end in, beside
     the sprites' boxes and the displays."""
@@ -1859,6 +1864,8 @@ def build():
     big.append((A["FFC_COLL"], A["FFK_ALL"], 1, 0, 0, m1))
     rows = pictures["vga"][0]
     big.append((A["FFC_BALL"], K["vga"], 0, 0, 0, vball + covers["vga"][0]))
+    if second_ball():
+        big.append((A["FFC_BALL"], K["vga"], 1, 0, 0, second_ball()))
     for band in range(4):                         # 150 lines: 12,000 bytes a plane
         big.append((A["FFC_ART"], K["vga"], band, band * 150, 150,
                     vga_band(rows[band * 150:band * 150 + 150])))

@@ -347,6 +347,13 @@ ffv_v_flip:
     out dx, al
     mov byte [ffv_moodq], 0
 .nomood:
+    mov ax, [ffv_cset]          ; (another look: its two registers together)
+    or ax, ax
+    jz .nocs
+    mov word [ffv_cset], 0
+    mov dx, 3D8h
+    out dx, ax                  ; (AL there, AH to 3D9h)
+.nocs:
 %endif
     cmp word [ffv_pendn], 0
     je .r
@@ -648,7 +655,20 @@ ffv_v_pose:
     FF_VERB_OUT
 .loose:
     cld
+    cmp ah, FFV_CSET
+    je .cset
     call ffv_loose              ; (FFV_LOOSE: ffloose.inc)
+    FF_VERB_OUT
+.cset:                          ; THE LOOK'S TWO REGISTERS (FLIPPER-SPEC 82), at
+%if FV_KIND = FFK_CGA           ; the next sync (FFV_FLIP)
+    mov bx, [ffv_fj + FFJ_FLS]
+    mov bx, [ffv_fj + bx + FFBK_PAL]
+    xor ah, ah
+    shl ax, 1
+    add bx, ax
+    mov ax, [ffv_fj + bx]
+    mov [ffv_cset], ax
+%endif
     FF_VERB_OUT
 
 ; ffv_gowes - sprite BX is owed to the glass; ffv_stales - the picture is
@@ -2240,6 +2260,7 @@ ffv_sseg:   dw 0
     FFLO_VARS
 ffv_pseg:   dw 0                ; the pose store's segment (FFL_POSE)
 ffv_moodq:  db 0, 0             ; the CGA's mood owed to the sync: its pose + 1
+ffv_cset:   dw 0                ; the CGA's 3D8h and 3D9h owed to the sync (0: not)
 ffv_split:  dw 0
 ffv_ball0:  dw 0
 ffv_ball1:  dw 0

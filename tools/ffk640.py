@@ -294,8 +294,7 @@ def layers():
 
 
 def art(card):
-    pal = bytes(v >> 2 for v in picture()[1].reshape(-1).tolist())
-    return [bytes(r) for r in layers()[card][0]], pal if card == "vga" else None
+    return [bytes(r) for r in layers()[card][0]], first_palette() if card == "vga" else None
 
 
 PERB = {"vga": 4, "cga": 4, "herc": 8}            # pixels a byte (a VGA address)
@@ -724,6 +723,7 @@ def play_block(card):
     import json
     pc = json.loads((DIR / "k640.table.json").read_text())["pc"]
     struct.pack_into("<H", head, y("PCX"), pc["x"] >> 8)
+    head[y("WAKES"):y("WAKES") + 26] = wakes()
     poles = F.pole_map()
     for i in range(16):
         a = 2 * math.pi * i / 16
@@ -855,7 +855,7 @@ def flip_chunk(card, store):
     struct.pack_into("<H", b, A["FFJ_FLS"], len(b))
     at = len(b)
     b += bytes(A["FFBK_SIZE"])
-    struct.pack_into("<HHH", b, at, NFLIP, len(ball_chunk(card, False)) if card == "vga" else 0, len(b))
+    struct.pack_into("<HH", b, at, NFLIP, len(ball_chunk(card, False)) if card == "vga" else 0)
     struct.pack_into("<H", b, at + A["FFBK_SEG"], card == "herc")
     if card == "vga":
         base = len(ball_chunk(card, False)) + len(change_table(card))
@@ -865,7 +865,14 @@ def flip_chunk(card, store):
         pics, cells = store6(card)[2:]
         pics = {k: v + store for k, v in pics.items()}
         cells = {k: [c + store for c in v] for k, v in cells.items()}
+    if card == "vga":
+        ball_chunk(card)
+        struct.pack_into("<H", b, at + A["FFBK_PAL"], build_json()["pal_at"])
+    elif card == "cga":
+        struct.pack_into("<H", b, at + A["FFBK_PAL"], len(b))
+        b += cga_sets()
     los = len(b)
+    struct.pack_into("<H", b, at + A["FFBK_LOOSE"], los)
     b += struct.pack("<HBBH", A["FFKS_LOOSE"], len(SLOTS), len(pics), los + A["FFLO_SLOTS"] + len(SLOTS) * A["FFLS_SIZE"])
     for k in SLOTS:
         b += struct.pack("<BBHHH", *CELL[card][k], *cells[k])
@@ -897,32 +904,88 @@ def cover_bits(card):
 # The free runs the VGA module turns, first come first kept: eight cycles, 64
 # colours. The four that always run; then as many of those a card wakes as
 # there is room for, FOR NOW all awake (FLIPPER-SPEC 78)
-RUNS = ("packet", "core", "fan", "ribbon", "rippleA", "rippleB", "wind", "sound")
 
 
-def cycles():
-    """RUNS as the module's cycles: (base, length, turn, period in frames).
-    Each must be ONE TURNING PATTERN."""
-    import base64
-    runs = {r["name"]: r for r in picture()[2]["runs"]}
-    out = []
-    for name in RUNS:
-        r = runs[name]
-        fr, n = [base64.b64decode(v) for v in r["frames"]], r["n"]
-
-        def turns(k):
-            return all(fr[i] == fr[0][-3 * k * i % (3 * n):] + fr[0][:-3 * k * i % (3 * n)] for i in range(n))
-        if len(fr) != n or not (turns(1) or turns(-1)):
-            raise SystemExit("ffk640: the run %s is not one pattern turning" % name)
-        out.append((r["start"], n, 1 if turns(1) else 0xFF, max(1, round(r["ms"] * 35 / 1000))))
-    assert len(out) <= 8 and sum(c[1] for c in out) <= 64
-    return out
+def first_palette():
+    """The 256 entries a launch begins with: MONO, everything asleep and dark."""
+    art_, led, runs, asleep, on, off, _, _ = look_colours("mono")
+    pal = bytearray(768)
+    pal[0:192], pal[240:288], pal[3 * CHIP0:] = art_, led, off
+    for n in RUN_ORDER:
+        s = 3 * build_json()["runs"][n]["start"]
+        c = asleep[n] or runs[n][1][0]
+        pal[s:s + len(c)] = c
+    return bytes(v >> 2 for v in pal)
 
 
 # --------------------------------------------------------------------------
 # the ball: the bit
 # --------------------------------------------------------------------------
 _BALL = {}
+_PHOS = {}
+
+
+def phosphor_():
+    if not _PHOS:
+        import base64
+        d = json.loads((DIR / "ball/out3/k640-ball-phosphor.json").read_text())
+        _PHOS.update(d, blob=lambda b: F.os88lz.lz4_decompress(base64.b64decode(b["z"]), b["n"], tail=False))
+        assert all(d[k] == ball_()[k] for k in ("poles", "start", "bhot", "w", "h", "bw", "bh")), \
+            "the two balls do not roll alike: a swap would turn the ball"
+    return _PHOS
+
+
+def redden(a, b, t, up):
+    """kpage.js redden(): colour a on its way to b, t of it, by hue."""
+    def hsv(p):
+        r, g, l = (v / 255 for v in p)
+        x = max(r, g, l)
+        d = x - min(r, g, l)
+        h = -1 if not d else ((g - l) / d + 6) % 6 if x == r else (l - r) / d + 2 if x == g else (r - g) / d + 4
+        return [h, d / x if x else 0, x]
+    if t <= 0 or a == b:
+        return bytes(a)
+    p, q = hsv(a), hsv(b)
+    p[0] = q[0] if p[0] < 0 else p[0]
+    q[0] = p[0] if q[0] < 0 else q[0]
+    d = q[0] - p[0]
+    d = d - 6 if d > 3 else d + 6 if d < -3 else d
+    d = d + 6 if up and p[0] > 2 and d < 0 else d
+    h, s, v = (p[0] + d * t + 6) % 6, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t
+    return bytes(max(0, min(255, int(255 * (v - v * s * max(0, min(k, 4 - k, 1)))))) for k in ((n + h) % 6 for n in (5, 3, 1)))
+
+
+def embers(h, video, fr):
+    """The phosphor's idle and flare frames at heat h of 0 to 3: on their way to
+    Turbo's ember."""
+    import base64
+    if not h:
+        return fr["idle"], fr["flare"]
+    hot = phosphor_()["glow"]["states"]["turbo"]
+    out = []
+    for k in ("idle", "flare"):
+        to = [base64.b64decode(f) for f in hot[k]["frames"]]
+        out.append([b"".join(redden(f[j:j + 3], g[j:j + 3], h / 3, video == "vga") for j in range(0, 48, 3))
+                    for f, g in zip(fr[k], to)])
+    return out[0][::2], out[1]                    # (every other idle frame, for twice as long)
+
+
+def _as_phosphor(f):
+    """f() with the phosphor in the bit's place."""
+    g = globals()
+    keep, g["ball_"] = g["ball_"], phosphor_
+    try:
+        return f()
+    finally:
+        g["ball_"] = keep
+
+
+def second_ball():
+    """The VGA's phosphor: a ball chunk of its own, its colours behind it ->
+    (bytes, where those are)."""
+    b = _as_phosphor(lambda: _BALL_CHUNK("vga"))
+    b += bytes(len(b) & 1)
+    return b + ball_programs(phosphor_(), len(b), embers), len(b)
 
 
 def ball_():
@@ -956,11 +1019,165 @@ def ball_chunk(card, changes=True):
     if card != "vga" or not changes:
         return b
     b += change_table(card)
-    return b + loose_chunk(card, len(b))[0]
+    b += loose_chunk(card, len(b))[0]
+    b += bytes(len(b) & 1)
+    _BUILD["pal_at"] = len(b)
+    return b + pal_block(len(b))
+
+
+# --------------------------------------------------------------------------
+# the colours: ffvpal.inc's block, and a real CGA's registers
+# --------------------------------------------------------------------------
+VIDEO = ("mono", "cga", "ega", "vga")
+LOOKS = VIDEO + ("turbo", "boot") + tuple("saver-" + v for v in VIDEO) + ("parity",)
+RUN_ORDER = ("packet", "rippleA", "rippleB", "sound", "disk", "mem", "wind", "chase", "core", "city", "fan", "ribbon",
+             "charge")
+LAMP_ORDER = ("chips", "mem640", "launch", "load", "want", "cards", "bay", "parts", "op", "extra", "heat", "drive", "prog",
+              "boot", "switch", "turbo", "anykey", "save", "speaker")
+CARD_NO = dict(VIDEO=0, SOUND=1, MEMORY=2, DISK=3, TURBO=4)
+SAVER_KEEP = 0.35                                 # kpage.js dark(): in the saver a lamp shows so much of itself
+_BUILD = {}
+
+
+def build_json():
+    if not _BUILD:
+        _BUILD.update(json.loads((OUT / "k640-build.json").read_text()))
+    return _BUILD
+
+
+def remap(p, video):
+    """kpage.js remap(): colours as a lesser card shows them, k640.json's own rule."""
+    rule = [s for s in picture()[2]["scenes"] if s["id"] == video][0].get("remap")
+    if not rule:
+        return bytes(p)
+    out, (how, c) = bytearray(), rule
+    for i in range(0, len(p), 3):
+        r, g, b = p[i:i + 3]
+        if how == "lum":
+            k = min(len(c) - 1, int(((0.3 * r + 0.59 * g + 0.11 * b) / 255) ** 0.8 * len(c)))
+        else:
+            k = min(range(len(c)), key=lambda j: 0.3 * (r - c[j][0]) ** 2 + 0.59 * (g - c[j][1]) ** 2 + 0.11 * (b - c[j][2]) ** 2)
+        out += bytes(c[k])
+    return bytes(out)
+
+
+def look_colours(look):
+    """One look as 8-bit colours: art, the displays' sixteen, {run: (ms, frames)},
+    {run: asleep}, the lamps lit, the lamps dark, whether halves are shown, and
+    the row of the ball's colours."""
+    import base64
+    b, rec, hx = build_json(), picture()[2], bytes.fromhex
+    pal = base64.b64decode(rec["pal"])
+    if look in VIDEO or look in ("turbo", "boot"):
+        v = look if look in VIDEO else "vga"
+        runs = {n: (r["after"][look]["ms"], [hx(f) for f in r["after"][look]["frames"]]) for n, r in b["runs"].items()}
+        asleep = {n: hx(r["before"][v]) if r["before"] else None for n, r in b["runs"].items()}
+        on = b"".join(hx(b["lamps"][n][v]["on"]) for n in LAMP_ORDER)
+        off = b"".join(hx(b["lamps"][n][v]["off"]) for n in LAMP_ORDER)
+        return hx(b["art"][look]), remap(pal[240:288], v), runs, asleep, on, off, v in ("mono", "vga"), VIDEO.index(v)
+    # the scenes that are a picture of their own: every run stands, a lamp's dark is the scene's
+    scene, v = look.split("-") if "-" in look else (look, "mono")
+    sc = [s for s in rec["scenes"] if s["id"] == scene][0]
+    part = lambda n: remap(base64.b64decode(sc["runs"][n]["frames"][0]), v)           # noqa: E731
+    runs = {n: (1000, [part(n)]) for n in RUN_ORDER}
+    off = b"".join(part(n) for n in LAMP_ORDER)
+    lit = b"".join(hx(b["lamps"][n][v]["on"]) for n in LAMP_ORDER)
+    keep = 1.0 if scene == "saver" else 0.0
+    on = bytes(round(o + (w - o) * keep) for o, w in zip(off, lit))
+    return (remap(base64.b64decode(sc["art"]), v), remap(pal[240:288], v), runs, {n: runs[n][1][0] for n in runs}, on, off,
+            v in ("mono", "vga"), VIDEO.index(v))
+
+
+def ball_programs(d, base, heats=None):
+    """A ball's colours as ffvpal.inc's BP_* reads them, to lie at `base`: 4
+    heats x VIDEO's four; the bit has one heat."""
+    import base64
+    six = lambda f: bytes(v >> 2 for v in f)                      # noqa: E731
+    head, tail, seen = bytearray(4 * 4 * 8), bytearray(), {}
+
+    def put(frames):
+        c = b"".join(map(six, frames))
+        if c not in seen:
+            seen[c] = base + len(head) + len(tail)
+            tail.extend(c)
+        return seen[c]
+    for h in range(4):
+        for i, v in enumerate(VIDEO):
+            s = d["glow"]["states"][v]
+            fr = {k: [base64.b64decode(f) for f in s[k]["frames"]] for k in ("idle", "flare")}
+            n_idle = len(fr["idle"])
+            idle, flare = heats(h, v, fr) if heats else (fr["idle"], fr["flare"])
+            ticks = lambda ms: max(1, round(ms * 70 / 1000))      # noqa: E731
+            if len(idle) == 1:
+                t = 250
+            else:
+                t = max(1, round(ticks(s["idle"]["ms"]) * n_idle / len(idle) / (1 + h / 3)))
+            struct.pack_into("<HHBBBB", head, (h * 4 + i) * 8, put(idle), put(flare), len(idle), len(flare),
+                             t, ticks(s["flare"]["ms"]))
+    return bytes(head + tail)
+
+
+def pal_block(base):
+    """ffvpal.inc's block, to lie at `base` in the ball's chunk."""
+    six = lambda f: bytes(v >> 2 for v in f)                      # noqa: E731
+    ticks = lambda ms: max(1, min(255, round(ms * 70 / 1000)))    # noqa: E731
+    head, tail, seen = bytearray(4 + 14 * len(LOOKS)), bytearray(), {}
+
+    def put(c):
+        if c not in seen:
+            seen[c] = base + len(head) + len(tail)
+            tail.extend(c)
+        return seen[c]
+    runs_n = {n: build_json()["runs"][n]["n"] for n in RUN_ORDER}
+    assert [build_json()["runs"][n]["start"] for n in RUN_ORDER] == sorted(r["start"] for r in build_json()["runs"].values())
+    assert build_json()["lamps"]["chips"]["start"] == CHIP0 and sum(build_json()["lamps"][n]["n"] for n in LAMP_ORDER) == 98
+    for i, look in enumerate(LOOKS):
+        art, led, runs, asleep, on, off, smooth, row = look_colours(look)
+        t = bytearray()
+        for n in RUN_ORDER:
+            ms, fr = runs[n]
+            fr, k = [six(f) for f in fr], 3 * runs_n[n]
+            assert all(len(f) == k for f in fr) and len(fr) < 128
+            if len(fr) == runs_n[n] and all(f == fr[0][k - 3 * j:] + fr[0][:k - 3 * j] for j, f in enumerate(fr)) and len(fr) > 1:
+                t += struct.pack("<HBB", put(fr[0] * 2), len(fr) | 0x80, ticks(ms))
+            else:
+                t += struct.pack("<HBB", put(b"".join(fr)), len(fr), ticks(ms))
+        before = b"".join(six(asleep[n] or bytes(3 * runs_n[n])) for n in RUN_ORDER)
+        struct.pack_into("<HHHHHHBB", head, 4 + 14 * i, put(six(art)), put(six(led)), put(bytes(t)), put(before),
+                         put(six(on)), put(six(off)), int(smooth), row)
+    p = base + len(head) + len(tail)
+    struct.pack_into("<HH", head, 0, p, second_ball()[1])
+    return bytes(head + tail) + ball_programs(ball_(), p)
+
+
+def wakes():
+    """What the engine reads of the runs: (card, level) each, a level of 0 for
+    one that is always awake."""
+    out = b""
+    for n in RUN_ORDER:
+        w = build_json()["runs"][n]["wakes"]
+        out += bytes([CARD_NO[w["card"]], w["level"]]) if w else b"\0\0"
+    return out
+
+
+# KPROPS.md, "The CGA's colours are two registers": 3D8h, 3D9h
+CGA_SETS = dict(mono=(0x1E, 0x0F), cga=(0x2A, 0x30), ega=(0x2A, 0x10), vga=(0x2E, 0x30), turbo=(0x2E, 0x30),
+                boot=(0x2E, 0x31), parity=(0x1E, 0x07))
+
+
+def cga_sets():
+    out = b""
+    for look in LOOKS:
+        if look.startswith("saver"):              # (the set's dark half: less 10h; black and white, grey ink)
+            a, b = CGA_SETS[look.split("-")[1]]
+            out += bytes([a, b & ~0x10 if a != 0x1E else 0x07])
+        else:
+            out += bytes(CGA_SETS[look])
+    return out
 
 
 def ball_palette():
-    return bytes(v >> 2 for c in ball_()["pals"]["vga"] for v in c)
+    return bytes(v >> 2 for c in ball_()["pals"]["mono"] for v in c)
 
 
 class _Poles:
@@ -1025,13 +1242,13 @@ F_EV["last"] = F.A["FFEV_LAST"]
 
 def describe():
     """This table into fftable: from here fftable.build() is 640K's."""
-    F.use(A=A, TABLE=dict(name=b"640K", engine=A["FFENG_K640"]), DISPLAYS=DISPLAYS, CYCLES=cycles(),
+    F.use(A=A, TABLE=dict(name=b"640K", engine=A["FFENG_K640"]), DISPLAYS=DISPLAYS, CYCLES=[],
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk,
           coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store,
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,
           clip_blob=lambda card=None: None, attract_chunk=lambda: None,
           ball_pixels=ball_pixels, ball_chunk=ball_chunk, ball_palette=ball_palette, _ball=lambda: (None, _Poles()),
-          POLE0=tuple(ball_()["start"]), flip_store6=flip_store6, keep_whole=keep_whole)
+          POLE0=tuple(ball_()["start"]), flip_store6=flip_store6, second_ball=lambda: second_ball()[0], keep_whole=keep_whole)
     return F
 
 

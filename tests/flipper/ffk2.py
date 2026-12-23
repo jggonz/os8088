@@ -96,6 +96,7 @@ class Game(ffe1.Game):
         k = T.A["FFKO_N"]
         a = struct.unpack("<%dH" % (3 * k), m.read(self.eat("ffk_lp"), 6 * k))
         st["loose"] = [(a[i], a[k + i], a[2 * k + i]) for i in range(k)]
+        st["look"], st["skin"] = m.read(self.eat("ffk_pl"), 1)[0], m.read(self.eat("ffk_skinw"), 1)[0]
         return st
 
 
@@ -254,9 +255,15 @@ class Picture(ffe1.Picture):
         finally:
             T.sprites = real
         self.loose = ffk640.loose_pics(card)
+        self.balls = [self.frames, self.frames]
+        if card == "vga":                         # (the phosphor: FLIPPER-SPEC 83)
+            roll, blur = ffk640._as_phosphor(lambda: ffk640.ball_pixels("vga"))[:2]
+            self.balls[1] = [self.np.array([list(r) for r in f], dtype=self.np.uint8) for f in roll + blur]
+        self.sets, self.regs = ffk640.cga_sets(), (0x2E, 0x30)
 
     def expect(self, st, fine=False):
         np, top = self.np, self.top(st, fine)
+        self.frames = self.balls[st["skin"]]
         pic = super().expect(dict(st, hide=1), fine)
         for p, x, ln in st["loose"]:
             if p == 0xFF:
@@ -273,6 +280,47 @@ class Picture(ffe1.Picture):
             hx, hy = self.rhot if st["bfr"] < nroll else self.bhot[(st["bfr"] - nroll) // 3]
             self.lay(pic, np.where(f == 255, 255, f + (64 if self.card == "vga" else 0)), 255, st["bx"] - hx, st["by"] - hy - top)
         return pic
+
+    def seen(self, m, g):
+        """The last finished frame and the state now. (The look is told in the
+        image before its registers go: the one before is the glass's)"""
+        now = g.state()
+        look = getattr(self, "look", now["look"])
+        self.regs = tuple(self.sets[2 * look:2 * look + 2]) if look < 11 else (0x2E, 0x30)
+        self.look = now["look"]
+        return self.observed(m), now
+
+    # a real CGA's sets (FLIPPER-SPEC 82): the colours of 0 to 3
+    SETS = {0x30: ((0, 0, 0), (85, 255, 255), (255, 85, 255), (255, 255, 255)),
+            0x10: ((0, 0, 0), (85, 255, 85), (255, 85, 85), (255, 255, 85)),
+            0x2E30: ((0, 0, 0), (85, 255, 255), (255, 85, 85), (255, 255, 255)),
+            0x2E31: ((0, 0, 170), (85, 255, 255), (255, 85, 85), (255, 255, 255)),
+            0x20: ((0, 0, 0), (0, 170, 170), (170, 0, 170), (170, 170, 170)),
+            0x00: ((0, 0, 0), (0, 170, 0), (170, 0, 0), (170, 85, 0)),
+            0x2E20: ((0, 0, 0), (0, 170, 170), (170, 0, 0), (170, 170, 170))}
+
+    def observed(self, m):
+        """ffe1's; a CGA's by the look the guest says it is in: 640 x 200 in
+        black and white has colour 1 as the right dot of a pair, 2 the left."""
+        if self.card != "cga":
+            return super().observed(m)
+        np = self.np
+        a, b = self.regs
+        wd, ht, rgb = m.fbuf()
+        v = np.frombuffer(rgb, dtype=np.uint8).reshape(ht, wd, 3).astype(np.int32)
+        if a == 0x1E:
+            lit = v.sum(-1) > 96
+            out = (lit[:, ::2] * 2 + lit[:, 1::2]).astype(np.uint8)
+            # (in this mode MartyPC paints what it draws while a write to the card
+            # catches it up in a colour of its own, CGA_DEBUG2_COLOR: not judged)
+            odd = v[..., 0] > v[..., 2] + 50
+            out[odd[:, ::2] | odd[:, 1::2]] = 9
+        else:
+            v = v[:, ::2] if wd == 640 else v
+            pal = np.array(self.SETS.get(a << 8 | b, self.SETS.get(b)))
+            out = ((v[:, :, None, :] - pal[None, None]) ** 2).sum(-1).argmin(-1)
+        y0 = (ht - self.d["view"]) // 2
+        return out.astype(np.uint8)[y0:y0 + self.d["view"]]
 
     def judge(self, obs, st, after):
         """Pixels wrong of a glass that shows state `st` - or, a sprite at a
@@ -310,6 +358,9 @@ class Picture(ffe1.Picture):
         return obs, exp
 
     def wrong(self, obs, exp, fine=False):
+        np = self.np
+        if self.card == "cga":
+            obs = np.where(obs[:exp.shape[0]] == 9, exp, obs[:exp.shape[0]]) if (obs == 9).any() else obs
         if self.card != "vga":
             return super().wrong(obs, exp, fine)
         np, bad = self.np, 0
@@ -387,7 +438,7 @@ def played(card, images, shots=True, seed=0):
                         down[k] = want
                 m.run()
                 assert m.wait_stop(60) == "breakpoint"
-                obs, now = pic.observed(m), g.state()
+                obs, now = pic.seen(m, g)
                 now["st"], now["dr"] = g.word(g.eat("ffs_state")), drops()
                 fp = struct.unpack("<4H", m.read(g.eat("ffs_fp"), 8))  # (each flipper's pose, all of its sprites)
                 want = [(p * 5 + f["swing"] // 2) // f["swing"] for p, f in zip(fp, swing)]
@@ -469,7 +520,7 @@ def staged(card):
                 put("ffs_drops", struct.pack("<I", drops))
             m.run()
             assert m.wait_stop(60) == "breakpoint"
-            obs, now = pic.observed(m), g.state()
+            obs, now = pic.seen(m, g)
             gone = [now["pose"][first + k] for k in range(24)]
             waves.append(sum(gone))
             if prev is not None:
@@ -489,6 +540,78 @@ def staged(card):
     return not bad and waves[-1] == 0 and max(waves) == 24
 
 
+LOOKS = (("mono", (0, 0, 0, 0, 0), 0, 0, 0), ("cga", (1, 1, 0, 0, 0), 0, 0, 0), ("ega", (2, 1, 1, 1, 0), 0, 0, 0),
+         ("vga", (3, 3, 3, 3, 3), 0, 0, 0), ("turbo", (3, 3, 3, 3, 3), 0, 1, 0), ("boot", (3, 3, 3, 3, 3), 6, 0, 0),
+         ("saver-vga", (3, 3, 3, 3, 3), 5, 0, 0), ("saver-mono", (0, 0, 0, 0, 0), 5, 0, 0),
+         ("parity", (3, 3, 3, 3, 3), 0, 0, 1), ("vga", (3, 0, 0, 0, 0), 0, 0, 0))
+
+
+def looks(card):
+    """THE COLOURS BY STATE (FLIPPER-SPEC 82, 83): the ball stopped (the model's
+    ST_FREEZE), the cards, the program, Turbo and the tilt written by the host,
+    a look after another; the picture every frame of the way, and on the VGA
+    the art, the chips and the ball against k640-build.json's and the ball's
+    own colours 24 images on."""
+    import base64
+    import numpy as np
+    ok = True
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m, pic = g.m, Picture(card)
+        m.pause()
+        put = lambda n, *v: m.write(g.eat(n), struct.pack("<%dH" % len(v), *v))    # noqa: E731
+        m.write(g.eat("ffs_x"), struct.pack("<iihh", 176 * 256, int(150 * 1.2 * 256), 0, 0))
+        put("ffs_state", 7)
+        put("ffs_clip", 0)
+        m.bp_exec(g.eat("..@ffe_t_end"))
+        prev = older = None
+        for look, cards, mode, turbo, tilt in LOOKS:
+            put("ffs_timer", 30000)
+            put("ffs_cards", *cards)
+            put("ffs_mode", mode)
+            put("ffs_mode_t", 9000)
+            put("ffs_turbo", turbo)
+            put("ffs_tilted", tilt)
+            bad = 0
+            for i in range(24):
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+                obs, now = pic.seen(m, g)
+                if prev:
+                    if card == "herc" and pic.yoff is None:
+                        pic.wrong(obs, pic.expect(prev))
+                    w = pic.judge(obs, prev, now)
+                    if w and older:
+                        w = min(w, pic.judge(obs, older, prev))
+                    bad += w > 0
+                older, prev = prev, now
+            g.shot("k640-%s-look-%s.png" % (card, look))
+            off = []
+            if card == "vga":
+                e = pic.expect(now)
+                art, _, _, _, on, dark, _, row = ffk640.look_colours(look)
+                balls = [ffk640.ball_()["glow"], ffk640.phosphor_()["glow"]][now["skin"]]["states"]
+                want = {v: [art[3 * v:3 * v + 3]] for v in range(64)}
+                want.update({158 + k: [on[3 * k:3 * k + 3], dark[3 * k:3 * k + 3]] for k in range(24)})
+                fr = [base64.b64decode(f) for q in balls[ffk640.VIDEO[row]].values() for f in q["frames"]]
+                want.update({64 + k: [f[3 * k:3 * k + 3] for f in fr] for k in range(16)})
+                for v in np.unique(e):
+                    if int(v) in want:
+                        u, c = np.unique(obs[:e.shape[0]][e == v], return_counts=True)
+                        q = int(u[c.argmax()])
+                        q = [q >> s & 63 for s in (18, 10, 2)]
+                        if q not in [[x >> 2 for x in w] for w in want[int(v)]]:
+                            off.append((int(v), q))
+            print("     %-10s look %2d, ball %d: %d of 24 images wrong%s" % (
+                look, now["look"], now["skin"], bad, "; colours not the look's: %s" % off if card == "vga" else ""))
+            ok = ok and not bad and not off and now["look"] == ffk640.LOOKS.index(look)
+        m.bp_exec()
+        m.run()
+    print("==== %s: %s" % (card, "every look is its own" if ok else "FAILED"))
+    return ok
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
@@ -499,13 +622,14 @@ if __name__ == "__main__":
     ap.add_argument("--hand", type=int, default=0, metavar="SEED", help="--played by kchecks.py's player")
     ap.add_argument("--frames", action="store_true", help="the frame, part by part, by ffe2's own way")
     ap.add_argument("--chips", action="store_true", help="the shipped engine: the bank knocked out and stood up again")
+    ap.add_argument("--looks", action="store_true", help="the shipped engine: the colours by state")
     a = ap.parse_args()
-    if a.played or a.chips:
+    if a.played or a.chips or a.looks:
         if not os.environ.get("FF_NOBUILD"):
             subprocess.run(["make", "build/k640-360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         TEST = ROOT / "build"
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
-        sys.exit(0 if all([staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
+        sys.exit(0 if all([looks(c) if a.looks else staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
     build()
     ok = True
     for c in a.cards:

@@ -4532,3 +4532,28 @@ refresh; wrong 1 on VGA, 1 on CGA, 0 on Hercules.
 **A defect of Event Horizon's found by it.** `ffv_ppatch` stepped down a store kept
 beside the compose buffer by the box's width and not by 80. A ball over such a
 prop, its box beginning below the prop's first line, got another line's pixels.
+
+## 82. The palette by state (`ffvpal.inc`, `ffk640c.inc`): NOT FINISHED
+
+What a VIDEO card changes on the VGA: eleven looks (mono, CGA, EGA, VGA, Turbo,
+BOOT, SCREEN SAVER for each VIDEO card, tilt), each its art's 64 colours, the
+displays' sixteen, thirteen runs awake or asleep, and 98 lamps on or off
+(`k640-build.json`, packed by `tools/ffk640.py pal_block` behind the ball's
+frames). The engine tells the module once an image which look, which runs are
+awake, how fast, and how lit each lamp is (`FFVP_LOOK`, `FFPL_*`); the module
+makes groups of colours in the engine's time and writes them in the blanking
+windows, so a card's change goes over the table in some eight images. A real CGA
+has two registers a look, written in the retrace (`FFV_CSET`); a Hercules none.
+
+The glass is right in every look on the three cards (`ffk2.py --looks`), but for
+an image or two of a change on the VGA whose colours land after the blank. **The
+VGA pays too much for it: 46 late frames of 768 at half refresh, 4 without.** The
+window's walk over the groups and the engine's lamps want a cheaper form first.
+
+## 83. Two balls
+
+The VGA holds the bit and the phosphor, a claim each (`FFC_BALL` #1, `FFL_BALL1`),
+with the same 128 poles. `FFV_POSE` with AH = `FFV_SKIN` changes the segment the
+frames are read from, at an image's edge: place and roll go on. The phosphor while
+Turbo is in and through SCREEN SAVER; the change is a flare, and so is a hit. Its
+colours go to ember by quarters of the heat. The small cards have the bit alone.

@@ -157,6 +157,8 @@ FFKY_%1 equ FFKY_AT
     FFKY SEAT, 2                ; byte: the disk's picture in the drive
     FFKY PCX, 2                 ; the captive ball's x, and its frames as it
     FFKY PCFR, 16               ; rolls up: sixteen, a turn
+    FFKY WAKES, 13 * 2          ; a run of the palette: the card that wakes it,
+                                ; its level (0: always awake)
 FFKY_SIZE   equ FFKY_AT
 
 ; --- the region ids 640K's own step names, in the order it tests them

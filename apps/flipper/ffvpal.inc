@@ -11,12 +11,15 @@
 ; which runs are awake, how fast, and how lit each lamp is (FFPL_*).
 ;
 ; The 256 entries are GROUPS of 16 colours at most ([ffv_pgt]). A group is first
-; COMPUTED into [ffv_pal] - in the engine's time, FFV_PN of them an image - and
+; COMPUTED into [ffv_pal] - in the engine's time, FFV_PN an image and the runs - and
 ; then WRITTEN in a blanking window, those there is room for, the lamps first.
 ; So a card put in turns the table's colours over some eight images, and no window
 ; is ever asked for more than it takes.
 ; =============================================================================
 FFV_PN      equ 8               ; groups computed an image
+FFV_PBUD    equ 38              ; colours a window: fewer than the cycles' 49, for
+                                ; the look at every group is 1.8k clocks of it
+FFV_PGC     equ 2               ; ...and what a group costs beside its colours
 FFV_NRUN    equ 13
 FFV_NLQ     equ 98              ; lamps' entries, from 158
 FFV_LAMP0   equ 158
@@ -34,7 +37,7 @@ PL_SMOOTH   equ 12              ; byte: colours between on and off are shown
 PL_BALL     equ 13              ; byte: the row of the ball's programs
 PL_SIZE     equ 14
 ; the block: a word, the ball's programs; a word, those of the second ball, in
-; its own segment (step 4: the swap); then the looks
+; its own segment (FFL_BALL1); then the looks
 ; a ball's programs: 4 heats x 4 rows of 8 bytes
 BP_IDLE     equ 0               ; words: 48 bytes a frame
 BP_FLARE    equ 2
@@ -165,6 +168,11 @@ ffv_pset:
     push bx
     call ffv_pmake
     pop bx
+    cmp bl, 15                  ; (a run's step is a short copy, and with Turbo
+    jb .cnt                     ; in most of them are due in every image: they
+    cmp bl, 15 + FFV_NRUN       ; are not counted, or the art waits for ever)
+    jb .m1
+.cnt:
     dec byte [ffv_pcnt]
     jz .r
 .m1:
@@ -271,7 +279,9 @@ ffv_pruns:
     xor ah, ah
     add ax, [ffv_now]
     mov [ffv_pbn], ax
-    mov byte [ffv_pgf + 15 + FFV_NRUN], 1
+    mov bx, 15 + FFV_NRUN       ; (made now and written first: a ball swapped
+    mov byte [ffv_pgf + bx], 2  ; is in its own colours in the image it appears)
+    jmp ffv_pmake
 .b:
     ret
 
@@ -498,20 +508,28 @@ ffv_pwin:
     xor ch, ch
     add [ffv_now], cx
 .nt:
-    mov byte [ffv_bud], FFV_PALWIN
+    mov byte [ffv_bud], FFV_PBUD
+    mov bx, 15 + FFV_NRUN       ; the ball's; then the rest
+    call .one
     xor bx, bx
 .g:
+    call .one
+    inc bx
+    cmp bl, FFV_PGN
+    jb .g
+    ret
+.one:
     cmp byte [ffv_pgf + bx], 2
     jne .n
     mov di, bx
     shl di, 1
     mov ax, [ffv_pgt + di]
     mov cl, ah
-    inc cl                      ; (a group's own cost: a colour's)
+    add cl, FFV_PGC
     cmp cl, [ffv_bud]
     ja .n
     sub [ffv_bud], cl
-    dec cl
+    sub cl, FFV_PGC
     mov byte [ffv_pgf + bx], 0
     xor ah, ah
     mov si, ax
@@ -529,11 +547,8 @@ ffv_pwin:
     sub ax, cx
     shl ax, 1
     add ax, ffv_unrolled
-    call ax                     ; STKBALANCE-OK: straight code, and its RET
+    jmp ax                      ; STKBALANCE-OK: straight code, and its RET is ours
 .n:
-    inc bx
-    cmp bl, FFV_PGN
-    jb .g
     ret
 
 ; the groups: first entry, colours. The lamps, the runs, the ball, the art, the

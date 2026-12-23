@@ -102,6 +102,9 @@ ffv_v_init:
     mov ax, [es:di + FFL_BALL0]
     mov [ffv_bseg], ax
     mov [ffv_dseg], ax
+    mov ax, [es:di + FFL_BALL1]
+    mov [ffv_b2seg], ax
+    mov ax, [ffv_dseg]
     push es                     ; the table's cover (FLIPPER-SPEC 60): its
     push di                     ; block rides the ball's chunk, FFP_COV says
     mov bx, [es:di + FFL_DESC]  ; where
@@ -1536,7 +1539,22 @@ ffv_v_pose:
 ..@ffv_t_pose1:
     FF_VERB_OUT
 .loose:
+    cmp ah, FFV_SKIN
+    je .skin
     call ffv_loose              ; (FFV_LOOSE: ffloose.inc)
+    FF_VERB_OUT
+.skin:                          ; ANOTHER BALL: its frames' segment, and what is
+    mov bx, [ffv_b2seg]         ; there is made again whether or not it moves
+    or bx, bx
+    jz .sk1
+    mov [ffv_skin], al
+    or al, al
+    jnz .sk0
+    mov bx, [ffv_dseg]
+.sk0:
+    mov [ffv_bseg], bx
+    mov word [ffv_ofr], 0FFFFh
+.sk1:
     FF_VERB_OUT
 
 ; FFV_COMMIT - AX = a sprite, DX = its pose: on the glass NOW (the wheel's
@@ -2601,6 +2619,7 @@ ffv_cur:    dw 0FFFFh           ; ...and showing
 ffv_o:      times B_SIZE db 0   ; the box on the glass
 ffv_vseg:   dw 0
 ffv_bseg:   dw 0                ; the ball's frames...
+ffv_b2seg:  dw 0                ; ...the second ball's (0: there is none)...
 ffv_dseg:   dw 0                ; ...and what else rides the first ball's chunk
 ffv_n:      times B_SIZE db 0
 ffv_u:      times B_SIZE db 0

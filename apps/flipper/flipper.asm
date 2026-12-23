@@ -578,6 +578,15 @@ ff_load:
     call ff_getchunk
     jc .fail
     mov [ff_link + FFL_BALL0], dx
+    mov word [ff_link + FFL_BALL1], 0
+    mov al, FFC_BALL            ; (a table's second ball: FLIPPER-SPEC 83)
+    mov dl, 1
+    call ff_find
+    jc .oneb
+    call ff_getent
+    jc .fail
+    mov [ff_link + FFL_BALL1], dx
+.oneb:
     mov byte [ff_err], FFERR_MEM
     mov ax, (FF_SCRATCH + 15) / 16
     mov bl, MEMP_CLAIM

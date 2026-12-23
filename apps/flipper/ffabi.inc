@@ -227,7 +227,8 @@ FFL_VSEG    equ 16              ; the card's framebuffer segment (FSI_SEG)
 FFL_IMG0    equ 18              ; the table image in RAM (the 6845 cards)...
 FFL_IMG1    equ 20              ; ...and its second half (the Hercules)
 FFL_BALL0   equ 22              ; the ball's frames...
-FFL_BALL1   equ 24              ; ...and the blur frames' segment
+FFL_BALL1   equ 24              ; ...and the blur frames' segment; on the VGA a
+                                ; table's second ball (0: it has one)
 FFL_SPLIT   equ 26              ; the first line held in FFL_IMG1
 FFL_SET     equ 28              ; the settings (FFS_*), low byte
 FFL_MAP0    equ 30              ; the collision map, level 0 (48,000 bytes)
@@ -750,11 +751,15 @@ FFPL_HOLD   equ 1               ; byte: no run moves (HALT)
 FFPL_WAKE   equ 2               ; word: the runs awake, a bit each
 FFPL_HIT    equ 4               ; byte: another number each time the ball is struck
 FFPL_HEAT   equ 5               ; byte: 0 to 3
-FFPL_SKIN   equ 6               ; byte: which ball
+FFPL_RSVD   equ 6               ; byte
 FFPL_MUL    equ 7               ; 13 bytes: a run's time a step, in sixteenths
 FFPL_Q      equ 20              ; 98 bytes: entries 158 up, how lit: 0 to
 FFPL_LIT    equ 16              ; ...this; more: halfway to white
 FFPL_SIZE   equ FFPL_Q + 98
+FFV_SKIN    equ 82h             ; FFV_POSE with AH this, the VGA's: AL = which ball
+                                ; is drawn from this image on, 0 or 1 (FLIPPER-
+                                ; SPEC 83; FFL_BALL1 is the second's frames, the
+                                ; same poles). Before FFV_BALLC
 FFV_CSET    equ 81h             ; FFV_POSE with AH this, the CGA's: AL = the look,
                                 ; whose two registers go at the next sync
 FFLO_FIRST  equ 0               ; word: the first sprite of theirs, two a slot

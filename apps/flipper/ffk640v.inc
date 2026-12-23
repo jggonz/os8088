@@ -105,6 +105,23 @@ ffk_pose:
 ; -----------------------------------------------------------------------------
 ffk_event:
     push si
+    mov si, .hits               ; what strikes the ball lights it (its flare, on
+.h:                             ; the VGA) - one in 0.06 s
+    cmp [si], ah
+    je .hit
+    inc si
+    cmp si, .hits + .nhits
+    jb .h
+    jmp short .nh
+.hit:
+    mov bx, [ffk_t]
+    sub bx, [ffk_hitt]
+    cmp bx, 8
+    jb .nh
+    mov bx, [ffk_t]
+    mov [ffk_hitt], bx
+    inc byte [ffk_pl + FFPL_HIT]
+.nh:
     mov si, .tab
 .f:
     cmp byte [si], 0
@@ -154,6 +171,9 @@ ffk_event:
     mov al, [si + 1]
     call ffk_start
     jmp short .r
+.hits:      db FFEV_BUMPER, FFEV_SLING, FFEV_DROP, FFEV_PCHIT, FFEV_SPEAKER, FFEV_DRIVESHUT
+            db FFEV_FAN, FFEV_BUG, FFEV_KICKBACK, FFEV_FLIP, FFEV_CARD
+.nhits      equ $ - .hits
 .who:       db 0, FFKB_SLING, FFKB_SPEAKER, FFKB_SWITCH, FFKB_SWITCH, 0, 0, 0, 0, FFKB_ANYKEY
 .bug:
     mov al, [ffs_bug_i]         ; (where it was caught)
@@ -220,10 +240,13 @@ ffe_props:
     jne .go
     cmp word [ffs_state], FFST_FREEZE
     jne .go
+    mov byte [ffk_halt], 1
     call ffk_haltop             ; (HLT blinks, and nothing else)
     jmp short .q
 .go:
+    mov byte [ffk_halt], 0
     add [ffk_t], ax
+    call ffk_skin
     call ffk_chips              ; first: a chip's socket is what is under it
     cmp byte [ffe_long], 0      ; (a long image: the rest an image later)
     jne .q
@@ -251,6 +274,7 @@ ffe_props:
     mov byte [ffk_lwait], 0
     xor byte [ffk_turn], 1
     jz .lo
+    inc byte [ffk_lnow]         ; (the VGA's: ffk_colours)
     cmp byte [ffk_lamps], 0
     je .q
     call ffk_lampw
@@ -260,6 +284,31 @@ ffe_props:
 .q:
     call ffe_queue
     mov byte [ffe_posed], 0
+    jmp ffk_colours
+
+; ffk_skin - WHICH BALL (FLIPPER-SPEC 83): the bit; the phosphor while Turbo is in
+; and through SCREEN SAVER. The change is a flare; where it lies and how it has
+; rolled are the ball's own and go on. The captive ball is drawn from the same
+; frames, so it is told again. Clobbers AX, BX
+ffk_skin:
+    xor al, al
+    cmp word [ffs_turbo], 0
+    jne .p
+    cmp word [ffs_mode], FFKP_SAVER
+    jne .s
+.p:
+    inc ax
+.s:
+    cmp al, [ffk_skinw]
+    je .r
+    mov [ffk_skinw], al
+    cmp byte [ffk_lamps], 0     ; (the small cards have the bit alone)
+    jne .r
+    inc byte [ffk_pl + FFPL_HIT]
+    mov word [ffk_lp + 2 * FFKO_PC], 0FFh
+    mov ah, FFV_SKIN
+    FFE_VCALL FFV_POSE
+.r:
     ret
 
 ; ffk_begin - everything as a new game has it
@@ -570,6 +619,8 @@ ffk_lampw:
     mov [ffk_lsig], ax
     je .fan
     call ffk_lampv
+    cmp byte [ffk_lamps], 0
+    je .r
     mov si, ffk_lit             ; those whose answer changed
     mov di, ffk_litp
     mov cx, FFKL_FAN
@@ -592,6 +643,8 @@ ffk_lampw:
     or cx, cx
     jnz .d
 .fan:
+    cmp byte [ffk_lamps], 0
+    je .r
     mov bx, FFKN_FAN
     call ffk_pose
     jc .r
@@ -819,8 +872,6 @@ ffk_lampv:
 ; ffk_haltop - HALT: HLT goes on and off by the MODEL's clock, 140 ms each, and
 ; the four steps under it stay lit
 ffk_haltop:
-    cmp byte [ffk_lamps], 0
-    je .r
     inc word [ffk_lsig]         ; (and the lamps are worked out again after it)
     mov ax, [ffs_t]
     xor dx, dx
@@ -830,6 +881,9 @@ ffk_haltop:
     shr cx, 1
     div cx
     and ax, 1
+    mov [ffk_lit + FFKL_OP + 4], al
+    cmp byte [ffk_lamps], 0     ; (the VGA's are colours: ffk_colours)
+    je .r
     mov di, FFKS_LAMP + FFKL_OP + 4
 .l:
     mov [ffk_litp + di - FFKS_LAMP], al
@@ -1110,6 +1164,11 @@ ffk_vinit:
     inc ax
 .v:
     mov [ffk_lamps], al
+    mov byte [ffk_pl + FFPL_LOOK], 0FFh
+    mov byte [ffk_pl + FFPL_HIT], 0
+    mov byte [ffk_skinw], 0
+    mov word [ffk_csig], 0
+    mov word [ffk_cq + 2], 0FFFFh
     mov di, ffk_litp            ; (every lamp is dark on the plate)
     mov cx, FFKL_N
     xor al, al
@@ -1129,6 +1188,7 @@ ffk_bt:     dw 0
 ffk_bsig:   dw 0FFFFh
 ffk_lsig:   dw 0
 ffk_chipv:  dw 0
+ffk_hitt:   dw 0                ; when the ball was last struck
 ffk_pcl:    dw 0                ; the captive ball's height as it was last told
 ffk_lp:     times FFKO_N dw 0FFh ; the loose things, as the module was told
 ffk_lx:     times FFKO_N dw 0
@@ -1139,10 +1199,12 @@ ffk_kn:     db 0
 ffk_ost:    db 0FFh             ; the state as the boxes last had it
 ffk_dout:   db 0
 ffk_dirty:  db 0
+ffk_skinw:  db 0                ; the ball as the module was last told
 ffk_lamps:  db 0                ; this card's lamps are boxes
 ffk_fposed: db 0
 ffk_lwait:  db 0
 ffk_turn:   db 0
+ffk_lnow:   db 0
 ffk_lnext:  db 0
 ffk_bugat:  db 0
 ffk_cardn:  db 0

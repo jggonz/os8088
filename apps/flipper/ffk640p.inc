@@ -10,6 +10,7 @@ FFE_ROT4    equ 73              ; ...and the status page's turn)
 FFE_ROT6    equ 109
 
 %include "ffk640v.inc"
+%include "ffk640c.inc"
 
 ; ffe_ride - (Event Horizon's: the ball on a drawn plunger)
 ffe_ride:
