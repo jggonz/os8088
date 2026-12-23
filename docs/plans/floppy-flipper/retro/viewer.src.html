@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retro table designs</title>
+<meta name="claude:search" content="Four pinball table concepts on a retro computer theme for the Floppy Flipper game: 640K, NO CARRIER, VBLANK and SIDE B. Each is a playable-looking pixel art table with live VGA palette animation. Pick a table, switch its states, fire effects, follow the ball or scroll the camera, and compare the designs.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d3cab2,#2b2822);--panel:light-dark(#c2b89d,#38342c);--ink:light-dark(#1c1a15,#efe8d6);--soft:light-dark(#4c473a,#bdb49d);--key:light-dark(#ece5d2,#4a453a);--edge:light-dark(#8f866d,#14120f);--on:#c8321e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,Arial,sans-serif;overflow-x:clip}
+main,header{max-width:1240px;margin:auto;padding:0 max(16px,3vw)}
+header{padding-top:22px;display:flex;flex-wrap:wrap;gap:6px 28px;align-items:baseline}
+h1{font:800 clamp(30px,4vw,44px)/1.05 Archivo,Arial;font-stretch:115%;margin:0}
+header p{margin:0;color:var(--soft);max-width:62ch}
+h2{font:800 clamp(28px,3.4vw,40px)/1.05 Archivo,Arial;font-stretch:115%;margin:0 0 8px}
+h3{font-size:17px;margin:22px 0 4px}
+button{font:600 15px/1.2 Archivo,Arial;color:var(--ink);background:var(--key);border:0;border-bottom:4px solid var(--edge);border-radius:5px;min-height:44px;padding:8px 14px;cursor:pointer}
+button:active{border-bottom-width:1px;translate:0 3px}
+button[aria-pressed=true]{background:var(--on);color:#fff;border-bottom-color:#7d1b0f}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#tabs{margin:18px 0}
+#tabs button{font-size:18px;font-stretch:110%;flex:1 1 130px}
+#rig{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"v w" "c w";grid-template-rows:auto 1fr;gap:22px 44px;align-items:start}
+#rig>:nth-child(1){grid-area:v}#rig>:nth-child(2){grid-area:w}#ctl{grid-area:c}
+.tube{background:#0b0b0b;border-radius:16px;padding:clamp(8px,1.6vw,20px);box-shadow:inset 0 0 0 3px #000,0 0 0 clamp(6px,1.2vw,14px) var(--panel)}
+.tube canvas{display:block;image-rendering:pixelated;background:#000}
+#view{width:100%;aspect-ratio:4/3;touch-action:none;cursor:grab}
+#whole{height:min(92vh,860px);width:auto;touch-action:none;cursor:pointer}
+.panel{margin:14px 0 0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.panel b{display:block;font-size:14px;color:var(--soft);margin-bottom:6px;font-weight:600}
+#note{min-height:3em;margin:0;color:var(--soft)}
+#pal{width:100%;height:44px;image-rendering:pixelated;display:block;border-radius:4px}
+#text{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:4px 44px;margin:44px 0 0}
+#text p{margin:0 0 12px;max-width:68ch}
+.big{font-size:20px;line-height:1.4}
+.wide{grid-column:1/-1}
+section.end{background:var(--panel);margin-top:48px;padding:36px 0 56px}
+section.end p{max-width:70ch}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}
+td,th{text-align:start;padding:9px 14px 9px 0;border-bottom:1px solid var(--edge);vertical-align:top}
+tbody th{font-weight:600}
+@media(max-width:640px){#rig{grid-template-columns:minmax(0,1fr) 72px;grid-template-areas:"v w" "c c";gap:20px 22px}#whole{height:auto;width:100%}.tube+.tube{padding:4px;border-radius:8px}table{font-size:13px;min-width:560px}}
+</style></head><body>
+<header><h1>Four retro computer tables</h1><p>First-pass concepts for Floppy Flipper. Everything that moves, except the ball and the displays' dots, is VGA palette animation: no pixel is redrawn.</p></header>
+<main>
+<div id="tabs" class="row" role="group" aria-label="Table"></div>
+<div id="rig"><div class="tube"><canvas id="view" width="320" height="200" tabindex="0" aria-label="The game's view of the table. Drag, scroll or use the arrow keys to move the camera."></canvas></div>
+<div class="tube"><canvas id="whole" width="320" height="600" aria-label="The whole table. Click to move the camera."></canvas></div>
+<div id="ctl"><p id="note" role="status"></p>
+<div class="panel">
+<div><b>State of the table</b><div class="row" id="scenes"></div></div>
+<div><b>Fire once</b><div class="row" id="events"></div></div>
+<div><b>View</b><div class="row"><button id="follow" aria-pressed="true">Follow the ball</button><button id="freeze" aria-pressed="false">Freeze the palette</button></div></div>
+<div class="wide"><b>The 256 colours, live. The first quarter is the painted art; from three eighths on, everything that moves.</b><canvas id="pal" width="128" height="2"></canvas></div>
+</div></div></div>
+<div id="text"></div>
+</main>
+<section class="end"><main>
+<h2>Which one</h2>
+<p class="big">I would build 640K next. NO CARRIER runs it close, and closer now that both are painted.</p>
+<div class="scroll"><table><thead><tr><th></th><th>640K</th><th>NO CARRIER</th><th>VBLANK</th><th>SIDE B</th></tr></thead><tbody>
+<tr><th>New in the play</th><td>You choose what to build; a Turbo button you can press</td><td>A drain has two depths; Mom is the tilt</td><td>Shots on the beat; shots un-mute the song</td><td>The target moves, spreads and fights back</td></tr>
+<tr><th>New on the screen</th><td>The table's own graphics improve as you play</td><td>A city you have to reach</td><td>One patch of floor plays any effect</td><td>The table turns over to a hidden picture</td></tr>
+<tr><th>How busy</th><td>High, and it grows</td><td>Medium</td><td>Highest</td><td>High in the middle</td></tr>
+<tr><th>Asked of the engine</th><td>Least: a recolour of the whole palette</td><td>Most: a second playfield and a tall table</td><td>Sound events, then palette time</td><td>A turntable, and colours set by the rules</td></tr>
+<tr><th>On CGA and Hercules</th><td>Best: they are its early graphics cards</td><td>Good</td><td>Weakest</td><td>Middling</td></tr>
+</tbody></table></div>
+<p>640K is the one only this game could make: software that runs on everything from a mono PC to a VGA, about a machine that grows from one to the other. NO CARRIER has the best picture and the best story, and it is the pick if the second table should feel like a different game from Event Horizon. It also asks the most of the engine. SIDE B's flip would work on any table, 640K's virus mode included. The pictures are computed concept art, and no layout here has been played.</p>
+</main></section>
+<script>
+{
+const DATA=/*DATA*/[];
+const TEXT={
+k640:{big:'Every table lets you win points. This one lets you win parts.',h:[
+['The hook','You start with a bare 1981 machine and a green screen. Earn a video card and the whole table bursts into four colours, then sixteen, then 256. Nothing is redrawn. The song does the same: speaker beeps first, then the sound card brings in the full version of the same tune.'],
+['How it plays','The top lanes are five card slots, and the flippers move the light between them, so your plunge chooses your build: video, sound, memory, disk or turbo. Turbo is a real button. Press it and the ball and the scoring both speed up until you press it again.'],
+['The toy','An open processor whose die is lit like a city from the air. It starts jobs: Compile, Recalculate, Parity Error, Screen Saver.'],
+['The ending','With every track full, the machine boots, and what it boots is os8088. The score runs past the 640K mark up the wall and into the arch.']]},
+nocarrier:{big:'2:47 AM, 1987. Get the ball down the phone line and onto the board before Mom picks up.',h:[
+['The hook','Two playfields joined by a wire. The top is a neon city with its own flippers and the best scoring. Lose the ball up there and it is not over: it is NO CARRIER, and you fall back to the bedroom to dial again.'],
+['How it plays','Dial on the keypad, then hit CONNECT in time. The faster you do it, the better your speed, and you can see it: speed is how fast the bits run along the wires. Different numbers reach different boards.'],
+['The toy','The download. It arrives a block for each shot and carries on from ball to ball, and losing the line can cost you the lot.'],
+['The villain','Noise wakes the house. The light under the door grows, and when it is full Mom picks up the phone. She is the tilt.']]},
+vblank:{big:'The table is a demo, and playing it well is what makes the music and the pictures.',h:[
+['The hook','The song has four channels: drums, bass, chords, lead. Each belongs to a side of the table, and shooting it un-mutes it. All four playing is the reward and the multiplier.'],
+['How it plays','A shot made on the beat scores double, and a run of them is a skill of its own.'],
+['The toy','The stage: 64 colours laid out by distance and angle. The same painted pixels play a tunnel, plasma, fire, rays or a checkerboard. Try the states above.'],
+['The ending','The demo itself, playing back every effect you finished, with the shots called by the music.']]},
+sideb:{big:'The game is called Floppy Flipper. So flip it.',h:[
+['The hook','The playfield is a spinning disk of forty sectors, each with a state of its own. What a shot hits is whichever sector is passing the head, so you wait for the one you want to come round.'],
+['How it plays','You write sectors. A virus eats them, spreading while you play, and it goes for your bonus in front of you.'],
+['The other side','Fill side A and the table turns over: the same pixels, a different palette, and a second picture that was in the metal all along. Press Side B.'],
+['The ending','The thing on the disk has a face, and it is forty sectors wide.']]}};
+// a scene that recolours the glass displays too (entries 80-95): dark to bright
+const GLASS={crash:[[16,2,4],[255,40,40]],b:[[14,4,22],[190,255,70]]},THEN={flip:{a:'b',virus:'b',format:'b',b:'a'},upgrade:{post:'mono',mono:'cga',cga:'ega',ega:'vga'}};
+const $=i=>document.getElementById(i),b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const inflate=async s=>new Uint8Array(await new Response(new Blob([b64(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let T,scene,ev=null,cam=0,follow=true,frozen=still,clock=0,last=0,drag=null;
+const vc=$('view').getContext('2d'),wc=$('whole').getContext('2d'),pc=$('pal').getContext('2d');
+const lut=new Uint32Array(256),pal=new Float32Array(768);
+const ball=[];for(let j=0;j<14;j++)for(let i=0;i<16;i++){const x=i+.5-8,y=(j+.5-7)*1.2,q=Math.hypot(x,y);if(q>=8)continue;const nz=Math.sqrt(1-(q/8)**2);let l=Math.min(1,Math.max(0,.15+.85*(-x*.45-y*.6)/8+.35*nz));l=Math.max(l,1.2*Math.exp(-((x+2.6)**2+(y+3.2)**2)/3.2));ball.push([i-8,j-7,64+Math.min(15,Math.max(1,l*15|0))])}
+async function prep(d){if(d.ready)return d;d.px=await inflate(d.idx);d.base=b64(d.pal);const f=p=>p.frames=p.frames.map(b64);d.runs.forEach(f);
+for(const s of [...d.scenes,...d.events]){Object.values(s.runs).forEach(f);if(s.art)s.art=b64(s.art)}
+for(const l of d.leds)l.frames=await Promise.all(l.frames.map(inflate));d.ready=1;return d}
+function colours(t){pal.set(T.base);if(scene?.art)pal.set(scene.art);
+const gl=GLASS[scene?.id];if(gl)for(let i=0;i<16;i++)for(let k=0;k<3;k++)pal[240+i*3+k]=gl[0][k]+(gl[1][k]-gl[0][k])*(i/15)**1.2;
+for(const r of T.runs){const p=scene?.runs[r.name]||r;let f=p.frames[Math.floor(t*1000/p.ms)%p.frames.length];
+if(ev){const q=ev.e.runs[r.name],k=q?Math.floor((t-ev.t)*1000/q.ms):-1;if(k>=0&&k<q.frames.length)f=q.frames[k]}
+pal.set(f,r.start*3)}
+if(scene?.remap){const [m,c]=scene.remap;for(let i=0;i<256;i++){const r=pal[i*3],g=pal[i*3+1],b=pal[i*3+2];let k=0;
+if(m=='lum')k=Math.min(c.length-1,((.3*r+.59*g+.11*b)/255)**.8*c.length|0);else{let bd=1e9;c.forEach((q,j)=>{const d=.3*(r-q[0])**2+.59*(g-q[1])**2+.11*(b-q[2])**2;if(d<bd){bd=d;k=j}})}pal.set(c[k],i*3)}}
+for(let i=0;i<256;i++)lut[i]=0xff000000|pal[i*3+2]<<16|pal[i*3+1]<<8|pal[i*3]}
+function where(t){const p=T.path;if(!p||p.length<2)return null;const n=p[p.length-1][2]+1;t%=n;for(let i=1;i<p.length;i++)if(t<=p[i][2]){const a=p[i-1],b=p[i],f=(t-a[2])/Math.max(1e-6,b[2]-a[2]);return[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f]}return null}
+function draw(now){requestAnimationFrame(draw);if(!T)return;if(now-last<26)return;const dt=Math.min(.1,(now-last)/1000);last=now;if(!frozen)clock+=dt;
+if(ev&&clock-ev.t>=ev.len){const n=THEN[ev.e.id]?.[scene.id];ev=null;if(n)[...$('scenes').children][T.scenes.findIndex(s=>s.id==n)].click()}
+colours(clock);const w=T.w,h=T.h,buf=T.buf;buf.set(T.px);
+for(const l of T.leds){const f=l.frames[Math.floor(clock*1000/l.ms)%l.frames.length];for(let y=0;y<48;y++)for(let x=0;x<128;x++)buf[(l.y+y)*w+l.x+x]=80+f[(y>>1)*64+(x>>1)]}
+const b=where(clock);if(b){for(const[i,j,c]of ball){const x=Math.round(b[0])+i,y=Math.round(b[1])+j;if(x>=0&&x<w&&y>=0&&y<h)buf[y*w+x]=c}
+if(follow){const y=b[1]-cam;const to=y<70?b[1]-70:y>130?b[1]-130:cam;cam+=(to-cam)*.35}}
+cam=Math.max(0,Math.min(h-200,cam));const top=Math.round(cam),o=T.out;for(let i=0;i<buf.length;i++)o[i]=lut[buf[i]];
+vc.putImageData(T.img,0,-top);wc.putImageData(T.img,0,0);wc.strokeStyle='#fff';wc.lineWidth=2;wc.strokeRect(1,top+1,w-2,198);
+const pi=pc.createImageData(128,2),pp=new Uint32Array(pi.data.buffer);pp.set(lut);pc.putImageData(pi,0,0)}
+const press=(box,b)=>box.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+function btn(box,label,fn,on){const b=document.createElement('button');b.textContent=label;if(on!==undefined)b.setAttribute('aria-pressed',on);b.onclick=()=>fn(b);box.append(b);return b}
+function setFollow(v){follow=v;$('follow').setAttribute('aria-pressed',v)}
+async function pick(d){await prep(d);d.buf??=new Uint8Array(d.w*d.h);if(!d.img){d.img=new ImageData(d.w,d.h);d.out=new Uint32Array(d.img.data.buffer)}
+$('whole').height=d.h;$('whole').style.aspectRatio=d.w+'/'+d.h*1.2;T=d;ev=null;clock=0;cam=d.h-200;scene=d.scenes[0];$('note').textContent=scene?.note||'';
+const S=$('scenes'),E=$('events');S.replaceChildren();E.replaceChildren();
+d.scenes.forEach((s,i)=>btn(S,s.label,b=>{scene=s;press(S,b);$('note').textContent=s.note},i==0));
+d.events.forEach(e=>btn(E,e.label,()=>{ev={e,t:clock,len:Math.max(...Object.values(e.runs).map(q=>q.frames.length*q.ms))/1000};$('note').textContent=e.note}));
+const x=TEXT[d.name];$('text').innerHTML=`<div class="wide"><h2>${d.title}</h2><p class="big">${x.big}</p></div>`+x.h.map(([a,b])=>`<div><h3>${a}</h3><p>${b}</p></div>`).join('')}
+const tabs=$('tabs');const go=(d,b)=>{press(tabs,b);pick(d)};
+DATA.forEach((d,i)=>{const b=btn(tabs,d.title,b=>{history.replaceState(null,'','#'+d.name);go(d,b)},false);b.id='tab-'+d.name});
+const first=()=>{const d=DATA.find(d=>'#'+d.name==location.hash)||DATA[0];go(d,$('tab-'+d.name))};
+addEventListener('hashchange',first);
+$('follow').onclick=()=>setFollow(!follow);
+$('freeze').onclick=()=>{frozen=!frozen;$('freeze').setAttribute('aria-pressed',frozen)};$('freeze').setAttribute('aria-pressed',frozen);
+const v=$('view');v.onpointerdown=e=>{drag=[e.clientY,cam];setFollow(false);v.setPointerCapture(e.pointerId)};
+v.onpointermove=e=>{if(drag)cam=drag[1]-(e.clientY-drag[0])*200/v.clientHeight};v.onpointerup=v.onpointercancel=()=>drag=null;
+v.addEventListener('wheel',e=>{e.preventDefault();setFollow(false);cam+=e.deltaY*.4},{passive:false});
+v.onkeydown=e=>{const k={ArrowUp:-24,ArrowDown:24}[e.key];if(k){e.preventDefault();setFollow(false);cam+=k}};
+const wh=$('whole'),jump=e=>{if(e.buttons||e.type=='pointerdown'){setFollow(false);cam=(e.clientY-wh.getBoundingClientRect().top)/wh.clientHeight*T.h-100}};wh.onpointerdown=jump;wh.onpointermove=jump;
+first();requestAnimationFrame(draw);
+}
+</script></body></html>
