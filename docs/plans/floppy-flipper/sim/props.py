@@ -27,6 +27,13 @@ from ehlayout import ASPECT, H, LAYOUTS, W  # noqa: E402
 OUT = os.path.join(os.path.dirname(HERE), "art", "props")
 HY = ehart.HERC_LINES / float(H)
 NPOSE = 9                                # plates kept: the most poses any pixel prop has (the plunger's)
+POSE_APART = 16                          # two poses of a prop are two pictures: they differ in at least this many of the
+                                         # card's own pixels (a 4 x 4 patch; the least any pair has is 19, on Hercules)
+POSE_SAME = {                            # ... but for these, which are one picture, and why:
+    # one bit cannot tell a vane's lit side from its dark side, three-quarters on. The spin is face, threeq,
+    # edge, back, so the picture still changes at every quarter turn. (Not restyled: see CHANGES.md)
+    ("herc", "spinner", "threeq", "back"),
+}
 PL_POSES = 8                             # the plunger's pulled poses: two to each of its four notches
 
 # HOW A LAMP IS LIT, as data, and TRUE: derived from ffui.js's lampStates() and objective() (the page's
@@ -460,6 +467,7 @@ def main():
         return im
 
     sheets = dict(vga=[], cga=[], herc=[])
+    apart = {}
     tot = dict(vga=0, cga=0, herc=0, vga_poses=0, poses=0)
     for r in props:
         x0, y0, x1, y1 = r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]
@@ -484,6 +492,19 @@ def main():
         assert np.array_equal(hs[0], hplate[hy0:hy1, 2 * x0:2 * x1]), "Hercules pose 0 is not the plate: " + r["id"]
         if vs is not None:
             assert np.array_equal(vs[0], plate[y0:y1, x0:x1]), "VGA pose 0 is not the plate: " + r["id"]
+        # EVERY POSE IS ANOTHER PICTURE: on every card each two poses of a prop differ in POSE_APART pixels
+        # or more (the seven HORIZON targets had two poses that were one picture on CGA and on Hercules,
+        # so an engine drew a fallen target as a standing one)
+        for card, ps in (("vga", vs), ("cga", cs), ("herc", hs)):
+            for a_ in range(len(ps or [])):
+                for b_ in range(a_ + 1, len(ps)):
+                    d_ = int((ps[a_] != ps[b_]).sum())
+                    apart.setdefault(card, []).append((d_, r["id"], r["poses"][a_], r["poses"][b_]))
+                    known = (card, r["kind"], r["poses"][a_], r["poses"][b_]) in POSE_SAME
+                    assert known or d_ >= POSE_APART, "%s: poses %s and %s differ in %d pixels on %s (under %d)" % (
+                        r["id"], r["poses"][a_], r["poses"][b_], d_, card, POSE_APART)
+                    assert not known or d_ < POSE_APART, "%s: poses %s and %s differ on %s now: take the pair out of POSE_SAME" % (
+                        r["id"], r["poses"][a_], r["poses"][b_], card)
         save(np.hstack(cs), cpal, os.path.join(OUT, r["id"] + "-cga.png"))
         save(np.hstack(hs), [0, 0, 0, 255, 255, 255], os.path.join(OUT, r["id"] + "-herc.png"))
         n2 = len(r["poses"])
@@ -558,7 +579,14 @@ def main():
                  "boxes (a line or a column at a corner); whether any lit pixel is under the flipper was not "
                  "checked pixel by pixel. They were not moved.\n")
     o.append("Pose 0 of every record equals the card's plate over its box, on all three cards (asserted); "
-             "the plates show every lamp off.\n")
+             "the plates show every lamp off - so on CGA and Hercules the plate has the seven HORIZON targets "
+             "FALLEN (`off`: an empty slot), and `on` is the target standing with its letter (the rule: on while "
+             "its bit of `drops` is set, which is while it stands).\n")
+    o.append("Every two poses of a prop differ in at least %d of the card's pixels, on every card (asserted). The least: %s. "
+             "One picture all the same, and listed as such: %s.\n" % (
+                 POSE_APART, "; ".join("%s %d (%s, %s/%s)" % (c_, min(v_)[0], min(v_)[1], min(v_)[2], min(v_)[3])
+                                       for c_, v_ in ((c_, [x for x in apart[c_] if x[0] >= POSE_APART]) for c_ in ("vga", "cga", "herc"))),
+                 ", ".join("%s %s %s/%s" % q for q in sorted(POSE_SAME))))
     o.append("The CGA pose 0 of every pixel prop equals `eh-cga-plate.png`: %s; Hercules against `eh-herc-plate.png`: %s.\n" % (same, hsame))
     open(os.path.join(OUT, "PROPS.md"), "w").write("\n".join(o) + "\n")
     print("%d props (%d lamps); VGA %d poses %d bytes; CGA %d bytes; Hercules %d bytes; plates match: cga %s herc %s" % (

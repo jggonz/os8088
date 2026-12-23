@@ -589,7 +589,8 @@ var propsFail = 0;
     else if (flags.SLING && counts.kicks % 40 === 7) again();        // R while a slingshot stands kicked
     else if (f % 4999 === 2500) again();                             // R at any moment
   }
-  clipDone();
+  if (cur) cur.cut = 1;                                 // a clip still running when the frames run out was not cut short
+  clipDone();                                           // by the page (the run once ended 23 frames into a wormhole's)
   console.log("props, lamps and the moon against the records and the model's state, " + total + " frames, " + counts.games +
     " games played out, " + counts.restarts + " restarts, " + counts.serves + " serves: " + counts.pose + " poses compared, " +
     counts.drawn + " drawn props, " + counts.lamps + " drawn lamps, " + counts.moon + " moons: " + (bad.length ? propsFail + " wrong" : "all as the records say"));

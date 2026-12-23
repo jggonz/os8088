@@ -509,6 +509,29 @@ def ramp_between(L, X, Y):
     return np.minimum(d_l * side_l, -d_r * side_r), s_hand
 
 
+RAMP_ARROW = (17.0, 19.0)             # the ramp's lit arrow: true units BEFORE the mouth's point along the first
+                                      # leg, and to the LEFT of that leg
+
+
+def ramp_arrow(L, way=False):
+    """Where the ramp's arrow lamp is (world pixels, lines), or with `way` the
+    way it points (true units): along the ramp's first leg, into the mouth. It
+    lies in front of the mouth's left half - the funnel is 34 units wide on
+    that side - because the right half of the floor before the mouth is the
+    upper flipper's: a lamp may not lie in a flipper's swept box (props.py
+    asserts it: a pose is the plate over the prop's box), and that box begins
+    at x = 216, line 348. (It was 50 units back and 14 pixels left, on the
+    label of the last mode lamp.)"""
+    e0, e1 = L["ramp"][0], L["ramp"][1]
+    u = (e1[0] - e0[0], (e1[1] - e0[1]) * ASPECT)
+    un = math.hypot(*u)
+    ux, uy = u[0] / un, u[1] / un
+    if way:
+        return (ux, uy)
+    back, left = RAMP_ARROW
+    return (e0[0] - ux * back + uy * left, e0[1] + (-uy * back - ux * left) / ASPECT)
+
+
 def ramp_lift(L, s):
     """THE COVER LAYER'S TWO ENDS. A ball on the floor passes UNDER the ramp's rails, hoops and
     wires (Canvas.over) - but not where the ramp meets the deck: 1 where a rail's stroke at s
@@ -736,6 +759,8 @@ class Canvas:
         self.any_over = False
         self.no_over = False
         self.wall = np.zeros((MH, MW), np.float32)      # what the ball bounces off
+        self.keyed = np.zeros((MH, MW), np.float32)     # strokes the FOUR-COLOUR card draws solid white in a black
+                                                        # line, as the Hercules draws every wall (cga_keyed)
         self.lab = np.zeros((H, W), np.uint8)           # lamp / cycle / display index, or 0
         self.walls = []                                 # deferred metal jobs
         self.lamps = []                                 # dicts, in index order
@@ -1466,8 +1491,10 @@ def build(L, no_over=False):
         X, Y = XM[sl], YM[sl]
         r = np.hypot(X - w_[0], Y - w_[1])
         back = (X - w_[0]) * nx + (Y - w_[1]) * ny
-        cv.metal(sl, np.maximum(np.abs(r - (L["wormhole_r"] + 2.4)) - 1.2, -(back - 6.0)), top=0.8, ao=0.3)
-        scoops.append((name, wp, (nx, ny)))
+        d = np.maximum(np.abs(r - (L["wormhole_r"] + 2.4)) - 1.2, -(back - 6.0))
+        cv.metal(sl, d, top=0.8, ao=0.3)
+        np.maximum(cv.keyed[sl], aa(d), out=cv.keyed[sl])     # the guard behind the mouth: bright metal on VGA, and in
+        scoops.append((name, wp, (nx, ny)))                   # the CGA's dither it was lost in the spiral round it
     # the plunger's cap: 14 pixels wide about the lane's centre line, so that cap, rod and spring
     # all lie in the 16 pixels from x = pl[0] + 4 (300 to 316: four bytes on every card), which is
     # all that the plunger's poses redraw (sim/props.py)
@@ -1848,12 +1875,7 @@ def build(L, no_over=False):
             mp, md = ((o[0] + o[2]) / 2.0, o[3] + 22), (0, -1)
         arrow(("left", "right")[i] + " orbit arrow", "orbit, ramp and spinner arrows", mp, md,
               13, 12, CY, i == 0)
-    e0, e1 = L["ramp"][0], L["ramp"][1]
-    u = (e1[0] - e0[0], (e1[1] - e0[1]) * ASPECT)
-    un = math.hypot(*u)
-    arrow("ramp arrow", "orbit, ramp and spinner arrows",
-          (e0[0] - u[0] / un * 50 - 14, e0[1] - u[1] / un * 50 / ASPECT), u, 14, 12, VI, True)   # clear of the
-    # upper flipper's whole sweep (it lay under the flipper held up)
+    arrow("ramp arrow", "orbit, ramp and spinner arrows", ramp_arrow(L), ramp_arrow(L, True), 14, 12, VI, True)
     for i, (sx, sy) in enumerate(L["spinners"]):
         sgn = 1 if i == 0 else -1
         circ(("left", "right")[i] + " spinner lamp", "orbit, ramp and spinner arrows", (sx, sy + 7),
@@ -2087,10 +2109,33 @@ CGA_INK = {1: 3, 2: 0, 3: 1, 4: 2}        # Canvas.ink -> a CGA colour
 LED_CLASS = np.array([0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 5])
 
 
+def rim(m):
+    """The pixels of a mask that have a neighbour (left, right, above, below) outside it."""
+    inner = m.copy()
+    inner[1:] &= m[:-1]
+    inner[:-1] &= m[1:]
+    inner[:, 1:] &= m[:, :-1]
+    inner[:, :-1] &= m[:, 1:]
+    inner[0] = inner[-1] = False
+    inner[:, 0] = inner[:, -1] = False
+    return m & ~inner
+
+
 def lamp_hue(cv):
     """Each lamp's CGA colour: 1 cyan for the cool ones, 2 red/magenta for the rest."""
     lg = label_groups(cv)
     return {lm["core"]: (1 if lg[lm["core"]] == "cyan" else 2) for lm in cv.lamps}
+
+
+def cga_keyed(cv):
+    """What the four-colour card draws solid white, and that with the black line
+    round it (Canvas.keyed): a stroke whose metal the dither gives the same
+    cyan-and-white as what lies behind it. -> (the strokes, strokes and line)."""
+    key = cv.keyed.reshape(H, S, W, S).mean((1, 3)) >= 0.5
+    line = key.copy()
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+        line |= np.roll(np.roll(key, dy, 0), dx, 1)
+    return key, line
 
 
 def cga(cv, pal, idx, leds=True):
@@ -2099,10 +2144,13 @@ def cga(cv, pal, idx, leds=True):
     Three things are AUTHORED instead, because a dither would spoil them:
       lamps   two flat poses - lit is a white lens in a ring of the lamp's
               colour, unlit a black lens in a checkered ring; a HORIZON target
-              is a flat white card with a solid black letter
+              standing (lit) is a flat white card with a solid black letter,
+              fallen (unlit) an empty black slot in a line of that colour
       dots    a display dot's shade picks one of six fixed dot patterns
       text    anything meant to be read is solid ink in a black surround, and
-              the deck's stencils are left off."""
+              the deck's stencils are left off.
+    And the strokes of Canvas.keyed (the guard behind each wormhole's mouth)
+    are solid white in a black line, as the Hercules draws every wall."""
     lg = label_groups(cv)
     names = list(CGA_RUNS)
     gid, lev = np.zeros(256, np.int32), np.zeros(256, np.float32)
@@ -2131,12 +2179,19 @@ def cga(cv, pal, idx, leds=True):
         run_a = np.array(run, np.uint8)
         pick = run_a[np.minimum(i0 + (f > pats[pat]), len(run) - 1)]
         out[m] = pick[m]
+    key, line = cga_keyed(cv)                             # the wormholes' guards: solid white in a black line
+    out[line] = 0
+    out[key] = 3
     check = (xx + yy) % 2 == 0
     hue = lamp_hue(cv)
     for lm in cv.lamps:
         c, h_, h = idx == lm["core"], idx == lm["halo"], hue[lm["core"]]
-        if lm["kind"] == "pose":
-            out[c], out[h_] = 3, 0
+        if lm["kind"] == "pose":                          # a HORIZON target: STANDING (lit) a flat white card with
+            if lm["lit"]:                                 # its letter solid black; FALLEN (unlit) the empty slot it
+                out[c], out[h_] = 3, 0                    # left - black, in a line of the lamps' colour, no letter
+            else:
+                out[c | h_] = 0
+                out[rim(c | h_)] = h
         elif lm["lit"]:
             out[c], out[h_] = 3, h
         else:
@@ -2202,12 +2257,12 @@ def cover_layers(cv):
 
     A pixel is in it when more than half of it (COVER_T) is one of those strokes at the end of
     the painting - nothing later painted over it - and no later stage of that card's reduction
-    writes it: not a label (a lamp, a cycle, a display dot), not ink, and on the Hercules not a
-    wall or the black line round one. On the CGA and the Hercules that is the stroke's whole
+    writes it: not a label (a lamp, a cycle, a display dot), not ink, on the Hercules not a
+    wall or the black line round one, and on the CGA not a keyed stroke or its line (cga_keyed). On the CGA and the Hercules that is the stroke's whole
     FOOTPRINT, the dots it leaves dark as well as the ones it lights: a ball is cut by the
     rail, not speckled by it."""
     vga = (cv.over.reshape(H, S, W, S).mean((1, 3)) >= COVER_T) & (cv.lab == 0)
-    cga = vga & (cv.ink == 0)
+    cga = vga & (cv.ink == 0) & ~cga_keyed(cv)[1]
     wall, ring = herc_walls(cv)
     herc = (herc_rs(cv.over) >= COVER_T) & (herc_big(cv.lab) == 0) & (herc_big(cv.ink) == 0) & ~ring
     return dict(vga=vga, cga=cga, herc=herc)
@@ -2248,8 +2303,18 @@ def hercules(cv, rgb, idx, sprite=None, leds=True):
     check = (hx_ // 2 + hy_ // 2) % 2 == 0
     for lm in cv.lamps:
         c, h_ = ih == lm["core"], ih == lm["halo"]
-        if lm["kind"] == "pose":
-            bit[c], bit[h_] = True, False
+        if lm["kind"] == "pose":                          # a HORIZON target: standing a white card, a black letter;
+            if lm["lit"]:                                 # fallen the empty slot, black inside a DOTTED line (a
+                bit[c], bit[h_] = True, False             # solid one made a fallen target a standing O at a glance)
+            else:
+                ys_, xs_ = np.nonzero(c | h_)
+                if len(ys_):
+                    ya, yb, xa, xb = ys_.min(), ys_.max(), xs_.min(), xs_.max()
+                    bit[c | h_] = False
+                    dash = np.arange(xa, xb + 1) // 2 % 2 == 0          # two dots on, two off, round the card's box
+                    bit[ya, xa:xb + 1] = bit[yb, xa:xb + 1] = dash
+                    dash = (np.arange(ya, yb + 1) - ya) // 2 % 2 == 0
+                    bit[ya:yb + 1, xa] = bit[ya:yb + 1, xa + 1] = bit[ya:yb + 1, xb - 1] = bit[ya:yb + 1, xb] = dash
         elif lm["lit"]:
             bit[c], bit[h_] = True, False
         else:

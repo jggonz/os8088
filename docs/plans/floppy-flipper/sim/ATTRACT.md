@@ -190,11 +190,11 @@ among the fast ones.
 | lamps that change on one image, at most | **4** (one fast group's 2 and one slower group's 2) |
 | ... on average | 3.00 |
 | VGA: DAC entries an image, at most | 8 (a lamp is two entries); 6 on average. The blanking window takes 49 (probe P3), and the cycles' own writes come out of the same window |
-| CGA: bytes of pose rewritten an image, whole table | at most 660, 274 on average |
+| CGA: bytes of pose rewritten an image, whole table | at most 660, 269 on average |
 | CGA: lamps changed inside any one view | at most 3 (660 bytes) |
-| Hercules: bytes an image, whole table | at most 1,054, 444 on average |
+| Hercules: bytes an image, whole table | at most 1,054, 436 on average |
 | Hercules: lamps changed inside any one view | at most 3 (1,050 bytes) |
-| the image attract begins | all 44 lamps are set at once: 3,672 bytes on CGA, 5,964 on Hercules (88 DAC entries on VGA: two windows) |
+| the image attract begins | all 44 lamps are set at once: 3,636 bytes on CGA, 5,906 on Hercules (88 DAC entries on VGA: two windows) |
 | the chunk | 237 bytes |
 
 Bytes are a lamp's one pose in `props.json` (`bytes` over two). On CGA and

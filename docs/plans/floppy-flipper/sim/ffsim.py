@@ -144,12 +144,17 @@ def tables():
 # of the pull. Every speed of a notch sends the ball to that notch's destination - the right top
 # lane, the middle, the left, then round the arch and down the left orbit lane - and each by its
 # own path. FOUND, not designed, by `checks.py --plunger` (which prints this table): see PL_SUB.
+# Each is also a FAIR START: by itself the ball goes down its notch's lane, at most once more back
+# through it, into no other, and collects no more than half a skill shot before it has left the
+# top (checks.py: PL_ENTRIES, PL_POINTS; three at 120 do "a bit" more - 1338, 1367, 1428 - because
+# that rate has no four such paths a notch otherwise). Where a notch has fewer than four paths that
+# are fair, a speed stands in two places: 1302 at 140, 1358 at 120.
 PL_FOUND = {
-    140: (1188, 1200, 1233, 1237, 1260, 1265, 1267, 1276, 1278, 1302, 1305, 1316, 1322, 1336, 1494, 1567),
-    120: (1335, 1340, 1381, 1382, 1384, 1399, 1411, 1428, 1429, 1430, 1445, 1464, 1482, 1484, 1733, 1823),
-    100: (1686, 1702, 1703, 1719, 1737, 1753, 1769, 1770, 1791, 1826, 1841, 1855, 1869, 1897, 2149, 2169),
-    70: (2484, 2490, 2524, 2549, 2563, 2593, 2595, 2607, 2627, 2649, 2745, 2749, 2800, 2890, 2978, 2991),
-    105: (1577, 1586, 1636, 1638, 1640, 1650, 1656, 1677, 1682, 1699, 1705, 1730, 1739, 1822, 1964, 2074),
+    140: (1200, 1203, 1220, 1234, 1264, 1266, 1268, 1280, 1302, 1302, 1305, 1317, 1322, 1336, 1494, 1567),
+    120: (1338, 1347, 1358, 1358, 1364, 1367, 1368, 1428, 1440, 1445, 1458, 1461, 1482, 1484, 1733, 1823),
+    100: (1692, 1703, 1718, 1719, 1730, 1743, 1749, 1753, 1807, 1809, 1814, 1828, 1845, 1869, 1903, 2169),
+    70: (2491, 2508, 2525, 2549, 2556, 2563, 2634, 2656, 2658, 2682, 2749, 2769, 2800, 2890, 2978, 2991),
+    105: (1586, 1587, 1635, 1638, 1656, 1658, 1691, 1701, 1705, 1706, 1735, 1736, 1739, 1822, 1964, 2074),
 }                                                         # (70: the page's trial rate; 105: rate_study's)
 
 
@@ -1046,10 +1051,11 @@ def rules(S, keys):
                 S.emit(EV_HORIZON)
         elif code == EV_TOPLANE:
             add += 500
-            if S.skill_t and arg == S.skill_lane:
-                S.skill_t = 0
-                add += 5000
-                S.emit(EV_SKILL)
+            if S.skill_t:                                 # THE FIRST top lane after a launch settles the skill
+                S.skill_t = 0                             # shot: the wanted one makes it, another ends the offer
+                if arg == S.skill_lane:                   # (a ball that rattled on into the wanted lane had it
+                    add += 5000                           # all the same, whatever the pull was aimed at)
+                    S.emit(EV_SKILL)
             S.lanes |= 1 << arg
             if S.lanes == 7:
                 S.lanes = 0

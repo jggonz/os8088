@@ -37,7 +37,13 @@ times a second. The first row that applies is the objective.
   lights (lane change). All three: 2,000, the lights clear, and the
   **end-of-ball bonus multiplier** goes up one (to x6 at most).
 - **Skill shot**: each ball, one top lane blinks for 5 seconds after the
-  plunge; through it is 5,000.
+  plunge; through it is 5,000. **The first top lane the ball goes into
+  settles it**: the blinking one makes the shot, any other ends the offer
+  (the lamp stops blinking). Until 2026-12-22 the offer stood for the whole
+  5 seconds, and a ball that went down one lane and rattled on into the
+  blinking one had the 5,000 whatever the pull was aimed at: at 140 steps a
+  second 9 of the 36 pulls that were NOT aimed at the wanted lane made the
+  shot, and one place of the middle notch made it for all three lanes.
 - **The plunger has four notches**, a little over a quarter of a second
   each, and the notch the pull has reached when the key is let go is where
   the ball goes: the first (a tap will do) into the right top lane, the
@@ -50,7 +56,25 @@ times a second. The first row that applies is the objective.
   So it is the same sixteen flights every time, on every card, and a harder
   pull is never a softer launch: the sixteen speeds rise from the first
   place to the last (`checks.txt` (n) is the table, `check-n-plunger-*.png`
-  the flights). While the ball
+  the flights).
+  **And every launch is a fair start.** (The owner, 2026-12-22: "A few too
+  many of the plunger positions end up getting massive bonus counts from
+  the top lights ... it means the 'best shot' is that one, regardless of
+  what is actually 'lit'.") Left alone, the ball goes down its notch's lane,
+  at most once more back through it off the bumper below, into no other
+  lane, and has left the top of the table (under the bumpers) within six
+  seconds with at most 2,500 points - half a skill shot - to show for it.
+  So a launch lights ONE lane's lamp; it cannot complete the three by
+  itself; whatever was lit before and however the lights are moved under
+  it, it steps the bonus multiplier once at most; and the skill shot is
+  made by the pull aimed at the blinking lane and by no other. The price:
+  launches like that are fewer and more alike, so at 140 steps a second
+  the left lane's notch has three paths, not four (its first two places
+  are the same launch); at 120 the right lane's has three (its last two
+  places), and three of that rate's sixteen do "a bit" more, the least
+  that gives the middle notch four paths: one goes through its own lane
+  three times, two go on through the lane to the left (three entries in
+  all, 2,400 points). At 100 and 70 every notch has four. While the ball
   waits on the plunger the lower display says PLUNGE FOR and draws the three
   top lanes, the wanted one filled and pulsing with its lamp; while the
   plunger is drawn a ball sits in the lane that pull would reach

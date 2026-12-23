@@ -776,10 +776,12 @@
         }
       } else if (code === EV.TOPLANE) {
         add += 500;
-        if (S.skill_t && arg === S.skill_lane) {
-          S.skill_t = 0;
-          add += 5000;
-          S.emit(EV.SKILL, 0);
+        if (S.skill_t) {                                  // THE FIRST top lane after a launch settles the skill
+          S.skill_t = 0;                                  // shot: the wanted one makes it, another ends the offer
+          if (arg === S.skill_lane) {
+            add += 5000;
+            S.emit(EV.SKILL, 0);
+          }
         }
         S.lanes |= 1 << arg;
         if (S.lanes === 7) {

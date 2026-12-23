@@ -68,8 +68,8 @@
  ],
  "figures": {
   "cga": {
-   "entry_bytes": 3672,
-   "mean_bytes_an_image": 273.9,
+   "entry_bytes": 3636,
+   "mean_bytes_an_image": 269.4,
    "worst_bytes_an_image": 660,
    "worst_bytes_in_view": 660,
    "worst_lamps_in_view": 3
@@ -77,8 +77,8 @@
   "cycle_images": 3360,
   "entry_lamps": 44,
   "herc": {
-   "entry_bytes": 5964,
-   "mean_bytes_an_image": 443.7,
+   "entry_bytes": 5906,
+   "mean_bytes_an_image": 436.4,
    "worst_bytes_an_image": 1054,
    "worst_bytes_in_view": 1050,
    "worst_lamps_in_view": 3
@@ -133,7 +133,7 @@
    "width": 1
   },
   {
-   "cga_bytes_an_image": 35.2,
+   "cga_bytes_an_image": 31.6,
    "ids": [
     "left_spinner_lamp",
     "left_orbit_arrow",
