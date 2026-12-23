@@ -1030,6 +1030,23 @@ VGA's figures are floors.
   19. The Hercules's chase is left whole; halving it cost 26, 19 and 25.
 - 640K's test engine has 878 bytes left of its segment.
 
+### 6.2.16 Measured: the finale, scores, and what the tests reach
+
+The sixteenth milestone (2026-12-23). FLIPPER-SPEC 94, 95 and 97; after the speed
+round (92.1), whose late frames it keeps.
+
+- **The finale** plays from the third lock to the serve in step with its model on all
+  three cards (124,000 staged steps). An autoplayer's is worth 146,000 to 392,000 points.
+- **Late frames of 768**, half refresh, with finale and scores in: Event Horizon 3, 0 and
+  0 on the VGA, the CGA and the Hercules; 640K 6, 1 and 0.
+- **Staged tests** start both tables from 288 and 294 chosen states and find every value
+  and event the model's; 890 and 972 things a table can do are listed, all but 24 and 20 met,
+  each of those with its reason.
+- **Machines**, on 86Box: XT, 5150, 286 and 386, with CGA, EGA, Hercules and VGA. The EGA was
+  black, and shows the CGA's picture now.
+- **Room**: the 360KB disks are at 350 and 351 of 354 clusters. The next thing added to
+  either table wants something taken out.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half
@@ -1202,7 +1219,8 @@ The study's second pass built that:
 
 `docs/plans/floppy-flipper/sim/`: `ffsim.py` is the reference, in integers
 only; `ffsim.js` is its port, which reproduces it over 60,000 steps (780,000
-values and 611 events identical); `flipper.html` is the browser build. It has
+values and 611 events identical); `flipper.html` was the first browser build (`web/`
+is the one now). It has
 been played by a script and by nobody else yet, so its feel is unjudged.
 
 - **Formats:** position 16.8 in square units, velocity signed 8.8 a step,
@@ -1946,8 +1964,8 @@ A story is ticked only when it works and its check has been run.
 
 - [x] A1. Event Horizon's design brief
   ([FLOPPY-FLIPPER-EVENT-HORIZON.md](FLOPPY-FLIPPER-EVENT-HORIZON.md)): built,
-  but for its finale (section 6.3 there), which is under way, and what the owner
-  has since left out (section 17 here).
+  its finale included (FLIPPER-SPEC 94), but for what the owner has since left out
+  (section 17 here).
 - [x] A2. Concept art: `floppy-flipper/ehart.py`, computed, for all three cards.
 - [x] A3. The palette map (FLIPPER-SPEC 4).
 - [x] A4. Sizes: 600 lines, the ball per card, the displays' places.
@@ -2020,12 +2038,14 @@ while the engine is built in the OS, in parallel.
 - [x] W2. Ball, physics and flippers.
 - [x] W3. The wheel and the prop catalogue; the palette wheel.
 - [x] W4. The display: scenes and clips. The video mode is parked (section 17).
-- [ ] W5. Rules and scoring; Event Horizon complete: its finale is under way.
+- [x] W5. Rules and scoring; Event Horizon complete, its finale with it
+  (FLIPPER-SPEC 94).
 - [x] W6. Sound and music.
-- [ ] W7. The shell: attract, table select and best scores are in; the options and
-  scores with initials are under way.
-- [ ] W8. The remaining tables: 640K plays; clockwork is designed.
-- [ ] W9. The EGA arm.
+- [x] W7. The shell: attract, table select, options, and three best scores a table
+  with initials (FLIPPER-SPEC 57, 64, 85.5, 95).
+- [ ] W8. The remaining tables: 640K plays; ESCAPEMENT, the clockwork table, is going
+  into the engine.
+- [ ] W9. The EGA arm. (An EGA plays the CGA's picture since FLIPPER-SPEC 97.7.)
 - [ ] Final pass, when the tables are done and the game ships: the soak rows and
   `test-full` once, every card and sound device, and a real 5150.
 

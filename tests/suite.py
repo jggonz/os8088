@@ -28360,6 +28360,19 @@ SOAK += (
           "model's from a new game, and its first images show nothing of the "
           "show (FLIPPER-SPEC 64.7)",
           (("vga", 35), ("cga", 20), ("herc", 21)))
+    + _ff("feel", ("fffeel.py", "--table", "eh"), _FF_SHIPPED,
+          "A flipper struck under the ball, twelve ways: is the flip on time, "
+          "does the game keep its clock through it, and does the flipper answer "
+          "in the next image (FLIPPER-SPEC 99)? A replay's late frames say "
+          "little: they fall on the flip, a few in 768. The VGA's are floors "
+          "here; box-flipper-feel-vga is 86Box's",
+          (("vga", 45), ("cga", 45), ("herc", 45)))
+    + _ff("k640-feel", ("fffeel.py", "--table", "k640"), _FF_K640_SHIPPED,
+          "The same on 640K's four flippers, sixteen flips",
+          (("vga", 60), ("cga", 60), ("herc", 60)))
+    + _ff("k640-feel-turbo", ("fffeel.py", "--table", "k640", "--turbo"), _FF_K640_SHIPPED,
+          "...in Turbo, every card fitted: five steps a frame",
+          (("vga", 60),))
     + _ff("rise", ("ffe16.py",), _FF_SHIPPED,
           "Is the blank a VGA frame waits for the one it takes, the wait begun "
           "at every 20 clocks of the last 1,000 before it (FLIPPER-SPEC 87.2)? "
@@ -28371,6 +28384,11 @@ SOAK += (
           "for the game's own - whose FLIPPER.CFG alone is written "
           "(FLIPPER-SPEC 85.5)",
           (("vga", 95), ("cga", 70), ("herc", 80)), needs=("mtools",))
+    + _ff("reload-swapped", ("ffe15.py", "--only", "swapped"), _FF_BOTH,
+          "...the disk changed BEFORE the first press: any disk with the same "
+          "FLIPPER.O88 is listed and played by that one press, one without or of "
+          "another build is refused; the score goes to the game's own",
+          (("vga", 90), ("cga", 70), ("herc", 80)), needs=("mtools",))
     + _ff("reload-states", ("ffe15.py", "--only", "states"), _FF_BOTH,
           "...what the window says of the wrong disk, one that cannot be read, "
           "one with no table, damaged and foreign ones, a table whose disk is "

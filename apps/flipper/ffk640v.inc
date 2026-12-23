@@ -24,7 +24,7 @@ FFK_NCHIP   equ 24
 FFK_RUNS    equ 2               ; [ffk_dirty]: a box's list is running, and no more
 FFK_STAND   equ 2               ; chips the refill stands up an image
 FFK_FAR     equ 5               ; lines the view moves in an image that is full
-FFK_CWAITS  equ 3
+FFK_CWAITS  equ 6               ; (a flip is two or three images: FLIPPER-SPEC 99)
 FFK_WAITS   equ 2               ; ...and the images running that may be
 FFK_NEAR    equ 64              ; lines past the view a loose thing is kept up to
                                 ; date in: four images of the camera's best
@@ -340,7 +340,7 @@ ffe_props:
     mov al, [ffk_lnow]          ; (nor with the lamps' own work, for a while)
     or al, [ffk_lqd]
     jz .rel
-    cmp byte [ffk_cwait], 3 * FFK_CWAITS
+    cmp byte [ffk_cwait], 9
     jb .col
 .rel:
     mov byte [ffk_busy], 0
