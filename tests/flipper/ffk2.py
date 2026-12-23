@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Floppy Flipper's 640K: the guest's physics against its model, STEP FOR STEP.
 
-Not a suite row. docs/plans/floppy-flipper/k640/ksim.py is the specification
+Not a suite row (640K's table file does not build yet). docs/plans/floppy-flipper/k640/ksim.py is the specification
 and apps/flipper/ffk640.inc, ffk640r.inc and the shared half of ffphys.inc its
 port (FLIPPER-SPEC 73); this is tests/flipper/ffe2.py for that table. One input
 script goes through both, and EVERY value of the model's snapshot - 28 fields
@@ -43,7 +43,7 @@ KDIR = ROOT / "docs/plans/floppy-flipper/k640"
 TEST = Path(os.environ.get("FF_TESTDIR") or ROOT / "build/fftest")
 RATE = T.RATES
 STEPS = {"vga": 60000, "cga": 20000, "herc": 20000}
-SEEDS = {"vga": 8, "cga": 8, "herc": 382}     # ktrace.py's pair, which between them cross every event
+SEEDS = {"vga": 68, "cga": 470, "herc": 68}     # ktrace.py's pair, which between them cross every event
 BATCH = 64                                    # ffeng.asm's FFE_TBATCH for this table
 FIELDS = ["x", "y", "vx", "vy", "state", "timer", "fp0", "fp1", "fp2", "fp3", "pch", "pcv", "bug", "score", "drops",
           "gate", "ball", "mode", "mode_t", "cards", "lit", "turbo", "heat", "clip", "progs", "kb", "found|dlit|kick",

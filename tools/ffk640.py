@@ -742,7 +742,7 @@ BOXES_POSES = dict(cap0=("rest", "up", "down"), cap1=("rest", "up", "down"), cap
 # the small cards' lamps, FFKL_*'s order: how many, what moves them (FFJC_*)
 LAMPS = (("level", 15, "SLOW"), ("want", 5, "SLOW"), ("parts", 9, "SLOW"), ("op", 5, "MUST"), ("prog", 5, "SLOW"),
          ("drive", 1, "SLOW"), ("boot", 1, "SLOW"), ("heat", 7, "SLOW"), ("extra", 1, "SLOW"), ("sign", 1, "SLOW"),
-         ("save", 1, "SLOW"), ("fan", 1, "AMB"))
+         ("save", 1, "SLOW"), ("drive_in", 1, "SLOW"), ("fan", 1, "AMB"))
 
 
 # what the VGA has not the room for (the first to go by KPROPS.md: the door has

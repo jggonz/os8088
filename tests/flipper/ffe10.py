@@ -13,6 +13,8 @@ each image must agree:
 
   the launch     attract runs from the first frame; no step of the model is
                  ever taken (its clock stands), no ball is asked for
+  the song       the sound opens with the attract song, before the first
+                 frame: no cut is ever queued, and N reopens it (68)
   the view       its line is the rule's on every image: one step of the
                  card's first speed, a rest of exactly HOLD images at each
                  end and nowhere else
@@ -42,8 +44,8 @@ each image must agree:
                  itself from where the view is, keeps the best score and
                  shows its page; Enter starts the next game
 
-Run by hand; it boots MartyPC. Not a suite row. Exit status 1 when anything
-is wrong.
+It boots MartyPC. Suite rows flipper-attract-<card> (soak). Exit status 1 when
+anything is wrong.
 """
 import argparse
 import json
@@ -82,15 +84,14 @@ class Rule:
         c = RULE["camera"][card]
         self.top, self.bottom, self.speed = c["top"], c["bottom"], c["speed"]
         self.hold, self.over, self.page = c["hold_images"], c["over_images"], c["page_images"]
-        self.rowl = T.card_desc(card)["rowl"]
         self.groups = RULE["groups"]
         self.pages = [p for p in RULE["display"] if not (T.HELP_UNPORTED and "HELP" in p["a"] + p["b"])]
 
-    def enter(self, cam, lit, fine=False):
-        """Attract begins with the view at `cam` and the lamps as `lit`.
-        fine: with the fine scroll a card whose rows are more than a line
-        pans half a row an image (FLIPPER-SPEC 65)."""
-        self.step = self.speed // 2 if fine and self.rowl > 1 else self.speed
+    def enter(self, cam, lit):
+        """Attract begins with the view at `cam` and the lamps as `lit`. The
+        pan is one scroll row an image on every card, with the fine scroll or
+        without (FLIPPER-SPEC 65)."""
+        self.step = self.speed
         self.cam = cam
         self.dir, self.rest = (-1, 0) if cam > self.top else (1, self.hold)
         self.lit = list(lit)
@@ -174,7 +175,8 @@ class Watch:
         o = lambda n: g.e[n] - g.e["ffa_z0"]                  # noqa: E731
         for n in ("at", "hold", "over", "pgc"):
             s[n] = struct.unpack_from("<H", z, o("ffa_" + n))[0]
-        for n in ("on", "leave", "dir", "pgi", "new", "pmask"):
+        s["on"] = m.read(g.eat("ffe_attr"), 1)[0]
+        for n in ("leave", "dir", "pgi", "new", "pmask"):
             s[n] = z[o("ffa_" + n)]
         s["gs"] = z[o("ffa_gs"):o("ffa_gs") + A["FFA_MAXG"]]
         s["lit"] = m.read(g.eat("ffe_lit"), NLAMP)
@@ -306,13 +308,27 @@ def step(g):
     assert m.wait_stop(120) == "breakpoint", "the frame never ended"
 
 
+def song(w, name):
+    """THE SONG PLAYING is attract's and no cut waits (FLIPPER-SPEC 68)."""
+    g, m = w.g, w.m
+    mus = g.word(g.eat("ffe_l") + A["FFL_MUS"])
+    attr = m.read(g.ebase + mus + A["FFU_ATTR"], 1)[0]
+    want = g.word(g.at("ff_songs") + 2 * attr)
+    play, nfl = g.word(g.at("fs_mseg")), m.read(g.at("fs_nfl"), 1)[0]
+    if not want or play != want or nfl & 0x80:
+        w.fail(0, "%s: the song playing is at %04x (attract's, %d, is at %04x), a cut waiting: %d"
+               % (name, play, attr, want, nfl >> 7))
+    else:
+        print("  %s: the attract song (%d) plays and no cut waits" % (name, attr))
+
+
 def attract(w, R, images, first, name):
     """`images` images of attract against the rule. `first`: the state at
     the image attract began on."""
     g, m, card = w.g, w.m, w.card
     fine = bool(first["set"] & A["FFS_FINE"]) and card != "vga"
     w.fine = fine
-    R.enter(first["cam"], [None if v == 0xFF else v for v in first["lit"]], fine)
+    R.enter(first["cam"], [None if v == 0xFF else v for v in first["lit"]])
     hist = [list(R.lit)]
     t0, miss0 = first["t"], first["miss"]
     seen = [set() for _ in range(NLAMP)]
@@ -487,6 +503,8 @@ def run(card, images, every, cost):
         first = w.state()
         if not first["on"] or first["at"]:
             w.fail(0, "the game does not open in attract")
+        if not cost:
+            song(w, "at the launch, before the first frame")
         m.bp_exec(g.eat("..@ffe_t_end"))                # (attract began in FFE_INIT: the first frame is image 1)
         if cost:
             m.bp_exec()
@@ -519,6 +537,14 @@ def run(card, images, every, cost):
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         s = attract(w, R, images, dict(first, at=0), "from the launch")
         M.write_png_rgb(str(ffe1.OUT / ("attract-%s.png" % card)), *m.fbuf())
+        song(w, "after those images")
+        m.key("KeyN", down=True, up=False)              # (the sound reopened)
+        for _ in range(3):
+            step(g)
+        m.key("KeyN", down=False, up=True)
+        for _ in range(3):
+            step(g)
+        song(w, "after N")
         # --- a game from attract: Space, held -----------------------------------
         s = begin(w, R, "Space", "Space")
         # ...and pressed again it is the plunger

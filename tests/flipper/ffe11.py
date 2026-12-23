@@ -48,6 +48,7 @@ def pick(ui, g, want):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("cards", nargs="*", help="herc, the one card there is a 720KB machine of")
     ap.add_argument("--steps", type=int, default=3000)
     a = ap.parse_args()
     if not os.environ.get("FF_NOBUILD"):

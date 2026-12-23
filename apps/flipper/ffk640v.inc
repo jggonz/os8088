@@ -597,7 +597,6 @@ ffk_lampw:
     FFK_SG ffs_mode
     FFK_SG ffs_progs
     FFK_SG ffs_dlit
-    FFK_SG ffs_gate
     FFK_SG ffs_recalc
     FFK_SG ffs_state
     FFK_SG ffs_xlit
@@ -800,9 +799,7 @@ ffk_lampv:
     jnz .dr
     cmp word [ffs_state], FFST_DRIVE
     je .dr
-    xor al, al
-    cmp word [ffs_gate], 0
-    je .dr
+    xor al, al                  ; (the door does not matter: its top is open)
     cmp word [ffs_cards + 2 * FFKD_DISK], 3
     jne .d3
     inc ax
@@ -813,6 +810,7 @@ ffk_lampv:
     mov al, [ffk_b4]
 .dr:
     stosb
+    mov [ffk_lit + FFKL_DRIVEIN], al ; (its two arrows are one lamp)
     mov al, 1
     cmp word [ffs_mode], FFKP_BOOTED
     je .bt

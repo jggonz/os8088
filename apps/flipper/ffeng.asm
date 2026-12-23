@@ -95,6 +95,9 @@ ffe_v_init:
     mov di, ffe_z0              ; every counter and the camera's state
     mov cx, (ffe_z1 - ffe_z0) / 2
     rep stosw
+    mov di, ffp_z0              ; the physics' words: what another table set there
+    mov cx, (ffp_z1 - ffp_z0) / 2 ; is not this one's
+    rep stosw
     mov word [ffe_lfsr], 0ACE1h
     mov si, [ffe_l + FFL_KONST] ; the model's constants and props, where the
     mov di, ffq                 ; physics reads them (ffphys.inc)
@@ -177,7 +180,6 @@ ffe_v_init:
     push ds
     pop es
     call [ffth + FFTH_INIT]     ; ...and what the table makes of them
-    call ffa_init               ; attract, when its file has a show
     call ffp_setup
     call ffp_reset
     call ffe_speed              ; (the ball's rate, by this machine's speed)
@@ -200,8 +202,17 @@ ffe_v_init:
 %ifdef FF_TEST
     mov [ffe_goal], dx
 %endif
+    push dx                     ; ATTRACT (ffattr.inc): the table's show, and
+    call ffa_init               ; the game opens in it
+    pop dx
     call ffe_clk
     mov ax, dx
+    mov cl, 0FFh                ; CL = the song to open with (FLIPPER-SPEC 68):
+    cmp byte [ffe_attr], 0      ; attract's where the game opens in it, so no
+    je .song                    ; bar of the table's plays first; else the
+    mov bx, [ffe_l + FFL_MUS]   ; table's (0FFh)
+    mov cl, [bx + FFU_ATTR]
+.song:
     FF_VERB_OUT
 
 ; -----------------------------------------------------------------------------
@@ -2935,6 +2946,7 @@ ffq:        times FFQ_CAP db 0          ; the card's FFC_KONST (ffphys.inc)
 ffo:        times FFO_CAP db 0          ; FFC_PROPS' fixed part
 %include "ffstate.inc"
 ; the port's scratch (locals of the model's methods)
+ffp_z0:                         ; zeroed by a launch: another table's may be here
 ffp_qx:     dd 0
 ffp_qy:     dd 0
 ffp_x0:     dd 0
@@ -3004,6 +3016,9 @@ ffp_fany:   dw 0, 0             ; the lines any flipper's box covers
 ffp_fbox:   times 4 * FFE_NFLMAX dw 0 ; each box from its pivot: x lo, hi, y lo, hi
 ffp_wcl:    times FFE_NFLMAX dw 0  ; a capped stroke's rate (ffp_flipper_cap)
 ffp_fband:  times 4 * FFE_NFLMAX dw 0 ; each box: lines lo, hi, columns lo, hi
+ffp_rcl:    times 256 db 0      ; the class of each region id (FFRC_*)
+    align 2, db 0
+ffp_z1:
 ffp_ftab:   dw ffo + FFO_FLIP, ffo + FFO_FLIP + FFF_SIZE, ffo + FFO_FLIP + 2 * FFF_SIZE
             dw ffo + FFO_FLIP + 3 * FFF_SIZE
 ffp_r160:                       ; row x 160, the collision map's row address
@@ -3012,7 +3027,6 @@ ffp_r160:                       ; row x 160, the collision map's row address
     dw ffp_i_ * 160
 %assign ffp_i_ ffp_i_ + 1
 %endrep
-ffp_rcl:    times 256 db 0      ; the class of each region id (FFRC_*)
 ffp_rowf:   times 300 db 0      ; rows the gate's patch (1), the bank (2) are on
 ffp_rowt:   times 2048 db 0     ; the row of a place (ffp_setup)
 ffp_half:   db 0
@@ -3233,7 +3247,7 @@ ffe_z1:
 FFE_TBATCH  equ 64
 FFE_TSNAPM  equ 128             ; (a step's log, at most)
 ffe_tlist:  dw 0                ; the table's (its FFTH_INIT)
-ffe_tin:    times FFE_TBATCH db 0
+ffe_tin:    times 256 db 0       ; (a replay's: an input an image, a byte's count of them)
 ffe_tlog:   times FFE_TBATCH * FFE_TSNAPM db 0
 %endif
 ; THE TABLE (FLIPPER-SPEC 85): its code and words, from here; its head - the

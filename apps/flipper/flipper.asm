@@ -1269,7 +1269,8 @@ ff_main:
     push ds
     pop es
     mov di, ff_link
-    FF_ECALL FFE_INIT           ; AX = the first top line
+    FF_ECALL FFE_INIT           ; AX = the first top line, CL = the song
+    mov [ff_muscur], cl         ; the sound opens with (FLIPPER-SPEC 68)
     FF_VCALL FFV_SHOW
     call ff_shdline             ; SHELL: the display's lines, as the options say
     call ff_sndopen
@@ -1392,8 +1393,8 @@ ff_main:
 .c5:
     cmp al, FFX_MUS
     jne .done
-    xor byte [ff_nomus], 1      ; U: the music
-    call ff_sndsong
+    xor byte [ff_nomus], 1      ; U: the music, back with the song wanted
+    call ff_sndwant
     jmp .frame
 .done:
     call fs_close
@@ -1482,7 +1483,7 @@ ff_sndsegs:
 ; own. Nothing when the music is off. Preserves all but AX, BX
 ff_music:
     cmp byte [ff_nomus], 0
-    jne .r
+    jne .off
     push dx
     mov bx, si
     cmp bl, FFUC_NONE
@@ -1532,26 +1533,63 @@ ff_music:
     pop dx
 .r:
     ret
+.off:                           ; (the music off: what the state wants is
+    mov bx, si                  ; still kept, for U and N to open with)
+    cmp bh, FFU_MAXSONG
+    jae .r
+    mov [ff_muscur], bh
+    ret
 
-; ff_sndopen - the device [fs_mode] asks for, and the table's song. Inside
-; the bracket
+; ff_sndopen - the device [fs_mode] asks for, and the song wanted now
+; ([ff_muscur]: at a launch the engine's answer, after N the one playing).
+; Inside the bracket
 ff_sndopen:
     mov ax, [ff_bank]
     call fs_open
-; ff_sndsong - the table's song from its top, or none ([ff_nomus]): it is
-; the song asked for from here (ff_music)
+    jmp short ff_sndwant
+
+; ff_sndsong - the table's song from its top (a new game)
 ff_sndsong:
     push dx
     mov dl, [ff_play]
     mov [ff_muscur], dl
+    pop dx
+
+; ff_sndwant - the song [ff_muscur] from its top, or none ([ff_nomus]). One
+; that is not the table's own is a cut away with the table's song held at its
+; top, so ff_music's way back finds it; one the table left out is the table's.
+; Preserves all but AX
+ff_sndwant:
+    push bx
+    push dx
     mov byte [ff_cutin], 0
-    xor dx, dx
-    cmp byte [ff_nomus], 0
-    jne .s
+    mov bl, [ff_muscur]
+    cmp bl, [ff_play]
+    je .tab
+    cmp bl, FFU_MAXSONG
+    jae .tab
+    xor bh, bh
+    shl bx, 1
+    mov dx, [ff_songs + bx]
+    or dx, dx
+    jz .tab
+    mov byte [ff_cutin], 1
+    mov ax, [ff_song]
+    mov [fs_hseg], ax
+    mov byte [fs_hord], 0
+    jmp short .play
+.tab:
+    mov bl, [ff_play]
+    mov [ff_muscur], bl
     mov dx, [ff_song]
+.play:
+    cmp byte [ff_nomus], 0
+    je .s
+    xor dx, dx
 .s:
     call fs_song
     pop dx
+    pop bx
     ret
 
 %include "ffsnd.inc"
@@ -1620,7 +1658,7 @@ ff_tpl:                         ; SHELL: placed and sized by ff_shopen
     OS88_CLASS ff_cls, 0, PAINT, ff_paint, ONKEY, ff_onkey, ONCLICK, ff_onclick, \
                ABOUT, ff_about, ONMOUSEUP, ff_onup, ONDRAG, ff_ondrag
 ff_ttl:     db 'Floppy Flipper', 0
-ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7
+ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7, ff_e8
 ff_e0:      db '                                    ', 0
 ff_e1:      db 'No display here can run it.         ', 0
 ff_e2:      db 'An MCGA cannot scroll the table.    ', 0
@@ -1636,7 +1674,10 @@ ff_last:    db 0                ; the table last launched: its place in the list
 %endif
 ff_e6:      db 'The display mode was refused.       ', 0
 ff_e7:      db 'A module does not match this build. ', 0
-ff_e8:      db 'This table wants another version.    ', 0
+ff_e8:      db 'This table wants another version.   ', 0
+%if $ - ff_e8 != ff_e8 - ff_e7
+ %error "the sentences are of one length"
+%endif
 ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t_abi, ff_t_tver
     TOASTSTR ff_t_tver, 'Table: other version'
     TOASTSTR ff_t_small, 'Needs the full kernel'

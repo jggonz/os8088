@@ -71,6 +71,8 @@ SH = B_["shaft"]
 CPX, CPY = SH["x"], 276                                    # the processor's middle
 PCR, PCT = B_["pc"]["rest"], B_["pc"]["top"]
 DR = B_["drive"]
+TRAY, TRR = B_["tray"], B_["tray_r"]                       # the drive's loading tray: from its lip down to the drive's mouth
+TOE = SH["toe"]                                            # the package's drawn out corner
 CHIPS = B_["chips"]
 KBY = 575                                                 # the keyboard's upper edge
 SLIDE = WALLS["slide"]["pts"]
@@ -237,8 +239,6 @@ def shape(w, X, Y):
 
 SOLID = np.full((H, 320), 1e9, np.float32)
 for w in B_["walls"]:
-    if w.get("oneway"):                                    # the flap: a wall to a falling ball and nothing to a rising
-        continue                                           # one, so it is a wire here, and no solid thing
     SOLID = np.minimum(SOLID, shape(w, XW, YW))
 for b in BUMP:
     SOLID = np.minimum(SOLID, np.hypot(XW - b[0], YW - b[1] * A) - BR)
@@ -315,11 +315,12 @@ keep(10, CHIPS[0][1] - 10, 156, MB + 7)                    # the bank and its go
 keep(18, 233, 74, 268)                                     # its name
 keep(SH["x"] - 41, 224, SH["x"] + 41, 352)                 # the processor
 HX, HY0, HCELL = 281, 256, 10                              # its thermometer: 7 cells
+keepc(TOE, 7)
 keep(HX - 8, HY0 - 13, HX + 10, HY0 + 7 * HCELL + 5)
 keepc(SPK, SPK_R + 4)
 keep(10, 355, 92, 442)                                     # the drive, and the programs beside it
 occ |= walkd < 17
-keep(163, 341, 184, 361)                                  # the arrows under the flap
+keep(10, TRAY[1][1] - 6, 46, 366)                          # the drive's mouth, under its tray
 keep(136, 396, 184, 407)                                  # its label
 keep(D2[0] - 8, D2[1] - 5, D2[0] + 136, D2[1] + 58)        # the front panel
 keep(10, 498, 38, 545)                                     # the switch
@@ -488,8 +489,8 @@ resistor(16, 193), disc(38, 192), silk(48, 192, "R14"), can(74, 197, 4.6, "plum"
 # on the memory's board
 dip(82, 254, 33, 10, "PARITY"), smd(122, 260), smd(130, 263), can(146, 244, 4.6), smd(138, 236, True), smd(146, 232, True)
 # between memory and drive
-dip(76, 334, 28, 11, "DMA"), dip(116, 334, 32, 11, "TIMER"), silk(76, 349, "U3"), silk(116, 349, "U8")
-can(182, 330, 4.6), smd(168, 322, True), smd(174, 322, True)
+dip(62, 352, 26, 10, "DMA"), dip(129, 333, 30, 11, "TIMER"), silk(132, 348, "U8")
+can(170, 334, 4.6), smd(168, 322, True), smd(174, 322, True)
 # down on the open board
 dip(108, 495, 40, 11, "KEYBD"), dip(170, 495, 38, 11, "DISK IO"), silk(108, 512, "U88"), silk(190, 512, "U27")
 can(232, 492, 4.6, "plum"), smd(226, 505), smd(234, 505), resistor(240, 482, bands=("blue", "red", "gold"))
@@ -794,10 +795,10 @@ lt = -(X * 0.55 + Y * 0.83) / np.maximum(q, 1)
 t.paint(sl, aa(q - SPK_R - 1.2), BLK)
 t.paint(sl, aa(q - SPK_R), rq("wall", 0.42 + 0.22 * lt, sl))
 t.paint(sl, aa(np.abs(q - SPK_R + 0.6) - 0.5), rc("wall", 0.60 + 0.35 * lt))
-t.paint(sl, aa(q - SPK_R + 3.0), C("chip", 0))
+t.paint(sl, aa(q - SPK_R + 2.4), C("chip", 0))
 for k in range(8):
     a = math.pi / 8 + k * math.pi / 4
-    px_, py_ = SPK[0] + 15.4 * math.cos(a), SPK[1] + 15.4 * math.sin(a) / A
+    px_, py_ = SPK[0] + (SPK_R - 1.6) * math.cos(a), SPK[1] + (SPK_R - 1.6) * math.sin(a) / A
     P(px_ - 1, py_ - 1, px_ + 1, py_ + 1, C("wall", 0))
 
 # ---- the coprocessor's empty socket
@@ -815,9 +816,24 @@ text((x0 + x1) // 2 + 1, y0 + 10, "MATH", C("silk", 1), centre=True), text((x0 +
 # The door is a sprite (its strip of floor is flat black); a disk slides in over the turntable
 (dx0, dy0, dx1, dy1), HOLD = DR["box"], DR["hold"]
 dx1 = DR["door"][0][0]
-bay = (xx >= 8) & (xx < dx1 + 3) & (YW > (DR["top"][0][1] + (XW - 8) * 6 / 32.0) * A) & (yy < DR["foot"][0][1] + 1)
+# It is loaded from above: over the bay, from the tray's low end to the post at the door's head, is a moulded mouth
+MOUTH = [(8, TRAY[1][1] - 3), (TRAY[1][0] - 1, TRAY[1][1]), (TRAY[1][0] - 1, 369), (8, 369)]
+INTO = (21, 357.5)                                         # an arrow down into it, lit with the drive
+bay = (xx >= 8) & (xx < dx1 + 3) & (YW > 366 * A) & (yy < DR["foot"][0][1] + 1)
 t.stamp(0, 0, bay, C("chip", 0)), FIT.__ior__(bay)
-P(11, 368, 34, 369, C("chip", 1)), P(12, 372, 35, 373, C("chip", 1))
+sl = mwin(8, TRAY[0][1] - 3, TRAY[0][0] + 5, 370)
+q = E.sd_poly(XM[sl], YM[sl], [T(p) for p in [(8, TRAY[1][1] - 1), TRAY[1], TRAY[0], (TRAY[0][0] + 1, TRAY[0][1] + 6),
+                                                      (dx1 + 7, 363), (dx1, 367), (8, 367)]])
+t.paint(sl, aa(q - 0.8), BLK), t.paint(sl, aa(q), C("beige", 0))                         # its plastic, flat, a step down from the tray
+t.paint(sl, aa(np.abs(q + 0.7) - 0.6) * (q < 0), C("beige", 2))
+for k in range(4):                                         # with ribs under the tray, as such a moulding has
+    x = TRAY[1][0] + 8 + 7 * k
+    P(x, TRAY[1][1] + 3 - 3 * k, x + 1, TRAY[1][1] + 9 - 3 * k, C("beige", 1))
+q = E.sd_poly(XM[sl], YM[sl], [T(p) for p in MOUTH])
+t.paint(sl, aa(q), C("chip", 0))
+FIT[wwin(8, TRAY[1][1] - 3, dx1 + 2, 367)] = True
+FIT |= E.sd_poly(XW, YW, [T(p) for p in [TRAY[1], TRAY[0], (TRAY[0][0] + 1, TRAY[0][1] + 6), (dx1 + 7, 363), (dx1, 367)]]) < 1
+P(TRAY[1][0] - 1, TRAY[1][1] + 2, TRAY[1][0], 366, C("beige", 4))                         # and the slot's lit edge
 DSK = (21, HOLD[1] - 2)
 DSR = 14.5
 sl = mwin(8, 366, dx1 + 3, 434)
@@ -882,7 +898,7 @@ warm = 0.60 * np.exp(-box_(194, 244, 264, 330) / 18.0) + 0.45 * np.exp(-box_(176
     0.45 * np.exp(-box_(96, 412, 224, 460) / 12.0) + 0.5 * np.exp(-box_(110, KBY, 210, 600) / 14.0)
 cool = 0.5 * np.exp(-np.hypot(np.maximum(280 - XM, 0) / 2.2, YM - 142 * A) / 22.0)
 for bx in ((CX0, CTOP, CX1, 41), (170, 45, 311, 110), (90, 408, 230, 469), (SPK[0] - 19, SPK[1] - 16, SPK[0] + 19, SPK[1] + 16),
-           (8, 360, 43, 434), (43, 365, 91, 441), TAPE, (HX - 6, HY0 - 4, HX + 6, HY1 + 4)):
+           (8, TRAY[1][1] - 3, 43, 434), (43, 365, 91, 441), TAPE, (HX - 6, HY0 - 4, HX + 6, HY1 + 4)):
     b_ = mwin(*bx)                                         # made things keep their own colours
     fl[b_], warm[b_], cool[b_] = 1, 0, 0
 cm = E.up(CALM)
@@ -1010,12 +1026,16 @@ t.rgb[m] = front_[m]                                      # it goes under the ca
 # ================================================================= 6. what the ball meets
 # ---- the processor: a ceramic body with a gold rim; its foot is a bell, and out of the bell's roof looks
 # the captive ball. Its shaft is a slot of dark glass (flat: the ball in it is a sprite)
-sl = mwin(182, 220, 276, 348)
+sl = mwin(176, 220, 276, 348)
 dcp = shape(WALLS["shaft"], XM[sl], YM[sl])
 t.paint(sl, 0.55 * aa(np.roll(np.roll(dcp, 10, 0), 9, 1) - 0.5) * (dcp > 0), BLK)
 fx0, fx1 = SH["x"] - SH["half"], SH["x"] + SH["half"]
+q = np.hypot(XM[sl] - TOE[0] - 0.5, YM[sl] - (TOE[1] + 0.5) * A)                           # the pad its bent leg stands on
+t.paint(sl, aa(q - 6.2), BLK), t.paint(sl, aa(q - 5.2), C("gold", 1)), t.paint(sl, aa(np.abs(q - 4.7) - 0.5), C("gold", 2))
 for j in range(250, 330, 4):                               # its legs
     for x0, x1 in ((fx0 - 4, fx0), (fx1, fx1 + 4)):
+        if x0 < fx0 and j > SH["foot"] - SH["knee"] - 6:   # (there the package itself runs out: its corner)
+            continue
         P(x0, j, x1, j + 2, C("gold", 2)), P(x0, j + 1, x1, j + 2, C("gold", 1))
 t.paint(sl, aa(dcp), rq("plum", 0.30 + 0.16 * E.fbm(np.random.default_rng(9), 9, 3)[sl], sl), cover=True)
 bell = (xx > fx0) & (xx < fx1) & (yy >= SH["roof"]) & (yy < SH["foot"] + 2) & (SOLID > 0)
@@ -1040,15 +1060,14 @@ for n_, w in WALLS.items():
         SLW = s_
         continue
     pts = w["pts"]
-    if n_ == "flap":                                       # a gate of thin wire on a pin: up through it, not down
-        s_ = bwin(pts, 9)
-        for q_ in (0.36, 0.56):                            # and printed under it, the way it lets a ball go
-            ax, ay = pts[0][0] + (pts[1][0] - pts[0][0]) * q_, pts[0][1] + (pts[1][1] - pts[0][1]) * q_ + 11
-            for j in range(4):
-                for x_ in ({int(ax) - j, int(ax) + j}):
-                    P(x_, int(ay) + j, x_ + 1, int(ay) + j + 2, C("silk", 2))
-        t.metal(s_, shape(w, XM[s_], YM[s_]), ramp="gold", top=0.95, bevel=0.8, ao=0.7)
-        t.metal(s_, np.hypot(XM[s_] - pts[0][0], YM[s_] - pts[0][1] * A) - 2.6, ramp="gold", top=0.95, bevel=1.2, ao=0.7)
+    if n_ == "drive post":
+        s_ = bwin(pts, 7)
+        t.metal(s_, shape(w, XM[s_], YM[s_]), ramp="beige", top=0.95, bevel=1.3, ao=0.7)
+        continue
+    if n_ == "tray":                                       # the drive's own plastic, and its shadow on the board
+        s_ = bwin(pts, 12)
+        t.paint(s_, 0.6 * aa(shape(w, XM[s_] - 4, YM[s_] - 5)) * (XM[s_] > pts[1][0]), BLK)
+        t.metal(s_, shape(w, XM[s_], YM[s_]), ramp="beige", top=0.95, bevel=1.5, ao=0.7)
         continue
     s_ = bwin(pts, w["r"] + 7)
     d = shape(w, XM[s_], YM[s_])
@@ -1096,6 +1115,20 @@ under = t.rgb.copy()
 t.flush_walls()
 m = (XM < 9.5) | (XM > CX1) | (YM < (CTOP - 1) * A) | (E.up(pw) < -3) & (XM < 319)       # the case's plastic keeps its colour beside a wall
 t.rgb[m] = under[m]
+
+# ---- the tray, from above: a groove along it with a disk's edge standing in it, and the lip that holds it there
+(tx0, ty0), (tx1, ty1) = TRAY
+s_ = bwin(TRAY, 6)
+at = lambda u: (tx0 + (tx1 - tx0) * u, ty0 + (ty1 - ty0) * u)                              # noqa: E731
+t.paint(s_, aa(E.sd_seg(XM[s_], YM[s_], T(at(0.10)), T(at(0.97))) - 0.75), C("beige", 0))
+t.paint(s_, aa(E.sd_seg(XM[s_], YM[s_], T(at(0.20)), T(at(0.86))) - 0.6), C("blue", 2))
+t.paint(s_, aa(E.sd_seg(XM[s_], YM[s_], T(at(0.42)), T(at(0.58))) - 0.6), C("wall", 5))    # (its shutter)
+# ---- the package's corner: a leg of it, bent out and soldered down; a score where it leaves the body
+s_ = mwin(TOE[0] - 3, SH["foot"] - SH["knee"] - 4, fx0 + 8, TOE[1] + 3)
+q = shape(WALLS["shaft"], XM[s_], YM[s_])
+t.paint(s_, aa(q + 1.5) * (YM[s_] > (SH["foot"] - SH["knee"] - 1) * A + (XM[s_] - fx0) * 0.6), C("gold", 3))
+for k in range(3):
+    P(fx0 + 1 + k, SH["foot"] - SH["knee"] - 1 + 2 * k, fx0 + 3 + k, SH["foot"] - SH["knee"] + 2 * k, C("gold", 1))
 
 # ---- the drive's wedge: its plate and two screws
 text(15, 440, "A", C("wall", 5)), P(21, 440, 27, 441, C("wall", 3)), P(21, 442, 25, 443, C("wall", 3))
@@ -1557,6 +1590,7 @@ for k in range(7):
 # ---- the drive lit; its programs; the system disk
 rDv = lamps("drive", 1, GR, None, breathe(12, 0.2), 90, "the drive is lit: its arrow, and the light on the case's own drive")
 lamp_arrow((52, 373), (-1, 0), 16, 15, rDv, halo=1.0, rim=0.8, bezel=1.0, glint=False)
+lamp_arrow(INTO, (0, 1), 10, 12, rDv, halo=0, rim=0.8, bezel=1.0, glint=False)          # and one down into its mouth
 lab[366:382, :44] = np.where(lab[366:382, :44] == rDv, 0, lab[366:382, :44])            # not over the door
 P(FDX1 - 12, FDY0 + 19, FDX1 - 4, FDY0 + 23, BLK), lab.__setitem__((slice(FDY0 + 20, FDY0 + 22), slice(FDX1 - 11, FDX1 - 5)), rDv)
 PRC = [RD, CY, GR, AM, VI]
@@ -1614,11 +1648,11 @@ rSp = lamps("speaker", 3, (236, 208, 160), (74, 60, 52), [[max(0.0, 1 - abs((f %
             "the cone, from the middle out: lit in turn when it throws the ball; steady at a third from SOUND 1")
 sl = bwin([SPK], SPK_R, "w")
 q = np.hypot(XW[sl] - SPK[0], YW[sl] - SPK[1] * A)
-for k, (a, b) in enumerate(((4.6, 6.8), (7.9, 10.1), (11.2, 13.4))):
+for k, (a, b) in enumerate(((4.0, 5.9), (7.0, 8.9), (SPK_R - 5.0, SPK_R - 3.1))):
     t.label(sl, (q >= a) & (q < b), rSp + k)
 s_ = bwin([SPK], 7)
 X, Y = XM[s_] - SPK[0], YM[s_] - SPK[1] * A
-t.paint(s_, aa(np.hypot(X, Y) - 4.2), rc("chip", 0.66 - 0.08 * (X + Y)))
+t.paint(s_, aa(np.hypot(X, Y) - 3.6), rc("chip", 0.66 - 0.08 * (X + Y)))
 P(SPK[0] - 2, SPK[1] - 2, SPK[0], SPK[1] - 1, C("wall", 4))
 
 # ==================================================================== 9. the displays
@@ -2028,8 +2062,7 @@ def overlay():
     raw = open(os.path.join(HERE, "k640.table.bin"), "rb").read()
     o, n = tab["blobs"]["map0"]
     m0 = np.frombuffer(raw[o:o + n], np.uint8).reshape(300, 160) > 0
-    gate = shape(WALLS["flap"], XW, YW) if "flap" in WALLS else np.full(SOLID.shape, 1e9)       # (judged by itself: it is one-way)
-    drawn = (t.cover_w() >= 0.5) & ~((gate < 2.6) & (SOLID > 0))
+    drawn = t.cover_w() >= 0.5
     model = SOLID < 0
     miss, extra = model & ~drawn, drawn & ~model
     far = lambda m, d: float(np.abs(d[m]).max()) if m.any() else 0.0            # noqa: E731
@@ -2042,7 +2075,7 @@ def overlay():
         best[a0:a1, b0:b1] = np.minimum(best[a0:a1, b0:b1], q)
     dc = drawn[1::2, 1::2]
     hit = dc | (best < 8.0 + 0.5)
-    bad = (hit != m0) & ~((gate[1::2, 1::2] < 9.6) & ~hit)
+    bad = hit != m0
     slack = np.where(m0, best - 8.5, 8.5 - best)[bad & ~dc]
     res = dict(solid=int(model.sum()), missing=int(miss.sum()), extra=int(extra.sum()), missing_far=round(far(miss, SOLID), 2), extra_far=round(far(extra, SOLID), 2),
                cells=int(bad.sum()), of=int(m0.sum()), worst=round(float(slack.max()), 2) if slack.size else 0.0)

@@ -95,8 +95,9 @@ FFKL_HEAT   equ 41              ; 7
 FFKL_EXTRA  equ 48
 FFKL_SIGN   equ 49
 FFKL_SAVE   equ 50
-FFKL_FAN    equ 51              ; (three poses)
-FFKL_N      equ 52
+FFKL_DRIVEIN equ 51             ; (DRIVE's other arrow, in the drive's open top)
+FFKL_FAN    equ 52              ; (three poses)
+FFKL_N      equ 53
 
 ; --- the loose pictures' numbers ---------------------------------------------------
 FFKX_BUG    equ 0               ; by twos: e ne se s w sw

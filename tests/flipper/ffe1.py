@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drive Floppy Flipper's milestone E1 on MartyPC and MEASURE it.
 
-Not a suite row. It boots build/flipper360.img on MartyPC's XT with a VGA,
+Suite rows flipper-frames-vs-picture-<card> (soak). It boots build/flipper360.img on MartyPC's XT with a VGA,
 5150 with a CGA and 5150 with a Hercules, starts the game, and reports per
 card: the load, the frame's period at each ball rate, CPU clocks for each
 part of a frame (mean, 95th percentile, worst) with nothing instrumented in
@@ -394,9 +394,9 @@ def check(g, pic, n, fine=False):
 
 def build():
     OUT.mkdir(parents=True, exist_ok=True)
-    if os.environ.get("FF_NOBUILD"):                      # (a batch of runs on one build)
+    if os.environ.get("FF_NOBUILD"):             # (a batch of runs on one build)
         return
-    subprocess.run(["make", "flipperdisk"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["make", "build/flipper360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
 
 PARTS = ["keys", "path", "(physics)", "camera", "rows before", "display", "compose", "displays late", "flip",
@@ -516,6 +516,7 @@ def run(card, frames, images):
               % g.start())
         m = g.m
         pic = Picture(card)
+        wrong = 0
         g.setting("KeyT", T.A["FFS_PATH"], True)      # THE SCRIPTED PATH (the game is the default)
         for rate, key, on in (("ball at half refresh", "Digit1", False),
                               ("ball at every refresh", "Digit2", True)):
@@ -527,6 +528,7 @@ def run(card, frames, images):
             print("    missed retraces %d, waits that gave up %d, in %d frames"
                   % (s1["miss"] - s0["miss"], s1["tos"] - s0["tos"], s1["frames"] - s0["frames"]))
             seen, bad, worst = check(g, pic, images)
+            wrong += bad + (not seen)
             print("    %d images checked against the picture: %d wrong%s"
                   % (seen, bad, " (worst %d pixels)" % worst if bad else ""))
             g.shot("e1-%s-%s.png" % (card, key[-1]))
@@ -534,11 +536,13 @@ def run(card, frames, images):
             g.setting("Digit1", T.A["FFS_RATE2"], False)
             g.setting("KeyS", T.A["FFS_FINE"], True)
             seen, bad, worst = check(g, pic, images, fine=True)
+            wrong += bad + (not seen)
             print("  fine scroll on: %d images checked against the picture: %d wrong%s"
                   % (seen, bad, " (worst %d pixels)" % worst if bad else ""))
             g.setting("KeyS", T.A["FFS_FINE"], False)
         m.run(); m.key("Escape"); m.advance(frames=30); m.pause()
         g.shot("e1-%s-after.png" % card)
+    return not wrong
 
 
 def look(card, frames):
@@ -567,8 +571,10 @@ if __name__ == "__main__":
     ap.add_argument("--images", type=int, default=240, help="images to check at each rate")
     a = ap.parse_args()
     build()
+    ok = True
     for c in a.cards:
         if a.look:
             look(c, a.frames)
         else:
-            run(c, a.n, a.images)
+            ok = run(c, a.n, a.images) and ok
+    sys.exit(0 if ok else 1)          # (an image not the picture: a suite row)

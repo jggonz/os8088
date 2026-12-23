@@ -44,7 +44,8 @@ the glass is the canvas. On the VGA the music run also reads the DAC:
 entries 0 to 95 are the table's at every state (0 to 63 dimmed in Lights Out).
 
 `fm` is the Hercules machine with a Sound Blaster (the AdLib arm); it also
-prices fs_pause's batch. Run by hand; it boots MartyPC. Not a suite row.
+prices fs_pause's batch. It boots MartyPC. Suite rows flipper-states-<card>
+(soak); the `fm` and `refuse` arms are run by hand.
 """
 import argparse
 import struct
@@ -158,6 +159,7 @@ class Run:
         """The ball put somewhere, at a frame's start (ffe_tmoved)."""
         g, m = self.g, self.m
         m.write(g.eat("ffs_x"), xy + struct.pack("<hhHH", 0, vy, 0, A["FFST_PLAY"]))
+        self.poke(cool_hole=0, cool_worm=0)      # (the table's own: ffe_tmoved clears what is the engine's)
         m.write(g.eat("ffe_tjk"), b"\1")
 
     def park(self):

@@ -27,7 +27,8 @@ rails (FLIPPER-SPEC 60) - counted, checked, looked at and priced.
 
 The guest is the TEST engine (make FFTEST=1, build/fftest/): it lets the host
 put the ball somewhere. MartyPC's VGA charges no ISA wait states: the VGA's
-clocks are floors. Run by hand. Not a suite row.
+clocks are floors. Suite rows flipper-cover-<card> (soak) run --check; --count
+and --price are run by hand.
 """
 import argparse
 import json
