@@ -72,6 +72,9 @@ FV_BL       equ 24 * FV_RL      ; ...and its lines: 24 card rows
 FV_SPB      equ 6               ; a stored sprite row's bytes (FFB6_ROWB)
 FV_RSZ      equ FV_RH * FV_SPB  ; a roll frame at one shift
 FV_BSZ      equ FV_BH * FV_SPB  ; a blur frame's mask, or its pixels
+FV_HLEAD    equ 2304            ; counts ahead of the beam a box must start (it
+                                ; is written top down, about as fast)
+FV_HSLK     equ (FV_RING / FV_RB - FV_ROWS) * FV_RL ; lines the ring has over
 FV_MASK     equ FFB_HEAD        ; the roll segment: the four roll masks...
 FV_ROLL     equ FV_MASK + 4 * FV_RSZ ; ...then the frames, four shifts each
 FV_BLURO    equ FV_ROLL + FFB_NROLL * 4 * FV_RSZ ; blur, when it shares
@@ -367,19 +370,26 @@ ffv_at:
     call ffv_start
 .still:
     pop bx
-    jmp short ffv_fine.at
+    jmp ffv_fine.at
 
 ; -----------------------------------------------------------------------------
 ; FFV_HALF - THE SCROLL IN HALF-STEPS (FLIPPER-SPEC 67). CX = 0: AX = the line
 ; the next FFV_FLIP shows the view from; 1: the CRTC to the whole step's, for
 ; the next refresh (the engine has judged that the half-view's frame has
-; begun); 2: the second box to the glass (it has judged the beam)
+; begun); 2: the second box to the glass, AX = the count now: not (CF = 1)
+; before the beam is past its last line in the half-view, nor when it is
+; about to reach its first in the next refresh - then not until it has passed
+; again; 3 (after a halved image): when the rows of the view from line AX may
+; be written.
+; Counts are from the present's rise: the beam is on line L of the view
+; (FV_B0 + L) lines after it, up to a row later with the fine scroll
 ; -----------------------------------------------------------------------------
 ffv_v_half:
     FF_VERB_IN
     cld
     jcxz .set
-    loop .box
+    dec cx
+    jnz .n1
 ..@ffv_t_hview:
     mov bx, [ffv_line]
     call ffv_at
@@ -388,14 +398,101 @@ ffv_v_half:
     mov [ffv_hline], ax
     mov byte [ffv_hset], 1
     FF_VERB_OUT
-.box:
+.n1:
+    dec cx
+    jnz .n2
+    cmp ax, [ffv_bo]
+    jb .no
+    cmp ax, [ffv_bc]
+    jbe .now
+    sub ax, FV_REFP
+    jc .no
+    cmp ax, [ffv_bo]
+    jb .no
+.now:
 ..@ffv_t_hbox0:
     xor cx, cx
     xchg cx, [ffv_nbox2]
     mov di, ffv_bx2
     call ffv_boxes.of
 ..@ffv_t_hbox1:
+    clc
     FF_VERB_OUT
+.no:
+    stc
+    FF_VERB_OUT
+.n2:
+    ; the rows the view gains fall in the ring FV_HSLK lines past the view
+    ; it leaves, and the half-view shows as many of the far end's as its
+    ; half-step was
+    mov cx, [ffv_line]
+    mov dx, cx
+    sub dx, [ffv_hline]
+    jns .d1
+    neg dx
+.d1:                            ; DX = the last half-step
+    sub ax, cx
+    mov cx, dx
+    jns .dn                     ; (down: the view's first DX lines)
+    neg ax
+    mov cx, FV_ROWS * FV_RL     ; (up: its last)
+.dn:
+    cmp ax, FV_SLACK * FV_RL
+    jbe .d2
+    mov ax, FV_SLACK * FV_RL
+.d2:
+    add dx, ax
+    or ax, ax
+    jz .none
+    cmp dx, FV_HSLK
+    jbe .none
+    mov ax, cx
+    add ax, FV_RL + 1
+    call ffv_beam
+    FF_VERB_OUT
+.none:
+    xor ax, ax
+    FF_VERB_OUT
+
+; ffv_hwin - WHEN THE SECOND BOX MAY GO DOWN: [ffv_bo], [ffv_bc]. Clobbers
+; AX, BX, DX, SI
+ffv_hwin:
+    mov si, ffv_bx2             ; its lines (the upper box is the first)
+    mov ax, [si + BX_Y]         ; it must be started before the beam is on its
+    sub ax, [ffv_line]          ; first line in the next refresh, the whole
+    call ffv_beam               ; step's...
+    add ax, FV_REFP - FV_HLEAD
+    mov [ffv_bc], ax
+    cmp word [ffv_nbox2], 2
+    jb .o1
+    add si, BX_SIZE
+.o1:
+    mov ax, [si + BX_Y]         ; ...and not before it is past the last in this
+    add ax, [si + BX_H]         ; one, the half-view
+    sub ax, [ffv_hline]
+    cmp ax, FV_ROWS * FV_RL
+    jle .o2
+    mov ax, FV_ROWS * FV_RL
+.o2:
+    add ax, FV_RL + 2
+    call ffv_beam
+    mov [ffv_bo], ax
+    ret
+
+; ffv_beam - AX = a line of the view (from FV_B0 above it on) -> the count the
+; beam is there at. Clobbers BX, DX
+ffv_beam:
+    add ax, FV_B0
+    jns .b1
+    xor ax, ax
+.b1:
+    mov bx, (FV_REFP * 16 + FV_SCAN / 2) / FV_SCAN
+    mul bx                      ; (1/16 counts)
+%rep 4
+    shr dx, 1
+    rcr ax, 1
+%endrep
+    ret
 
 ; ffv_fine - R5, the vertical total adjust: with the fine scroll the picture
 ; is drawn lower by the lines of this row not yet scrolled (the probe's
@@ -1746,6 +1843,7 @@ ffv_v_ballc:
     mov word [ffv_bs1], ffv_bx1
     mov word [ffv_bp0], ffv_buf0
     mov word [ffv_bp1], ffv_buf1
+    call ffv_hwin
 .out3:
 ..@ffv_t_comp1:
     FF_VERB_OUT
@@ -2252,6 +2350,8 @@ ffv_pendr:  dw 0                ; rows left for after the sync: the first...
 ffv_pendn:  dw 0                ; ...and how many
 ffv_hline:  dw 0                ; the half-view's line (FLIPPER-SPEC 67)
 ffv_hset:   db 0                ; ...the next FFV_FLIP shows it
+ffv_bo:     dw 0                ; the second box: not before this count, nor...
+ffv_bc:     dw 0                ; ...after this
 ffv_b2:     db 0                ; the second box is being composed
 ffv_crow:   dw 0FFFFh           ; the row the CRTC was last told
 FV_DOWE     equ 0

@@ -156,7 +156,12 @@ FFV_HALF    equ 16              ; THE SCROLL IN HALF-STEPS (FLIPPER-SPEC 67; the
                                 ; the view from line AX, not FFV_ROWS's; 1:
                                 ; FFV_ROWS's, from the next refresh (written
                                 ; with the half-view's frame begun); 2: the
-                                ; box FFG_BOX2 composed, onto the glass
+                                ; box FFG_BOX2 composed, onto the glass, AX =
+                                ; the PIT counts since the present's rise: CF
+                                ; = 1 and nothing written while the beam is
+                                ; in the way; 3 (after a halved image): AX =
+                                ; the line FFV_ROWS will be told -> AX = the
+                                ; count its rows must wait for (0: none)
 FFV_NVERB   equ 17
 FFV_DALL    equ 576             ; a budget that writes the whole display
                                 ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)

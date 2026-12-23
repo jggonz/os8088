@@ -29,7 +29,9 @@ FV_R5       equ 2               ; R5 as the mode leaves it
 FV_SLACK    equ 9               ; rows written before the wait (of 13)
 FV_RH       equ 21              ; a roll frame's lines, and a blur frame's
 FV_BH       equ 26
-FV_FLAGS    equ FFKF_BOX2
+FV_FLAGS    equ 0               ; (FFKF_BOX2 here halves a played scroll too: 6
+                                ; in 10 of the images whose view moves and 5
+                                ; more late frames of 768 - FLIPPER-SPEC 67.5)
 FV_TOPG     equ 48              ; a box this near the view's top goes first
 FV_VRPORT   equ 3BAh            ; bit 7 low: in the vertical sync
 FV_VRBITS   equ 8080h

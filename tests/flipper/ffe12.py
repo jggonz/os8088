@@ -174,11 +174,17 @@ def fine(g, on):
     g.m.write(g.eat("ffe_set"), bytes([cur | A["FFS_FINE"] if on else cur & ~A["FFS_FINE"]]))
 
 
-def run(card, images, first):
+def run(card, images, first, box2=False):
     with ffe2.boot(card) as ui:
         g = ffe1.Game(ui, card)
         g.start()
         m = g.m
+        fl = g.eat("ffe_k") + A["FFK_FLAGS"]
+        if box2:                                   # (a card whose module does not ask for the ball's
+            m.pause()                              # second box, given it)
+            m.write(fl, bytes([m.read(fl, 1)[0] | A["FFKF_BOX2"]]))
+            m.run()
+        ball = bool(m.read(fl, 1)[0] & A["FFKF_BOX2"])
         pic = ffe1.Picture(card)
         ffe1.check(g, pic, 4)                      # (finds where the Hercules's field sits)
         glass = Glass(g, pic)
@@ -213,7 +219,9 @@ def run(card, images, first):
             tot = c if tot is None else {n: tot[n] + c[n] for n in c}
             at += k
         report("the game", tot)
-        ok &= not tot["torn"] and tot["half"] > 0
+        ok &= not tot["torn"] and bool(tot["ball"]) == ball
+        if not ball:
+            print("     (this card's module does not halve a view with a ball moving on the table)")
         # the option off: one step, as it always was
         fine(g, False)
         script(g, inputs[at:at + 40])
@@ -253,10 +261,12 @@ if __name__ == "__main__":
     ap.add_argument("cards", nargs="*", default=["cga", "herc"])
     ap.add_argument("--images", type=int, default=256)
     ap.add_argument("--from", dest="first", type=int, default=0, help="images of the game played unread first")
+    ap.add_argument("--box2", action="store_true",
+                    help="halve the played scroll on a card whose module does not ask for it (the Hercules)")
     a = ap.parse_args()
     ffe1.OUT.mkdir(parents=True, exist_ok=True)
     ffe2.build()
     ok = True
     for card in a.cards:
-        ok = run(card, a.images, a.first) and ok
+        ok = run(card, a.images, a.first, a.box2) and ok
     sys.exit(0 if ok else 1)
