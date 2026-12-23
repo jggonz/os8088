@@ -3608,6 +3608,23 @@ save area, which never held the ball.
 - `ffocc.py --check`: a ball PUT at places where its frame lies on cover,
   on the floor and as on the ramp, each finished frame against the picture.
 
+### 60.5 The CGA and the Hercules: the cover in the ball's mask
+
+`ff6845.inc`: the same look in `FFV_BALLC` (the sprite's first byte and
+line; the near map is in the picture's first claim). `ffv_blit` lays the
+ball's rows that lie inside the fine map's lines with the cover's word ORed
+into the mask - the table is kept there - and taken out of the frame; rows
+above and below the map are the plain ones. The box was refilled from the
+picture, which holds the props' poses, so what stands over the ball is the
+plate as it is now. Eight instructions a word where the plain row has four.
+
+Memory: the module is 38,064 bytes on the CGA (15,084 before) and 51,148 on
+the Hercules (16,392), all but 0.5KB of the growth the map; with the block
+in the picture's claim a CGA launch holds 28KB more and a Hercules launch
+41KB more (`FF_NEEDKB_*` 280, 338, 434). **Free in the arena at the first
+frames, read off `mem_tab` on MartyPC's 640KB machines: VGA 142KB, CGA
+114KB, Hercules 33KB.** The Hercules's is the figure to watch.
+
 ## 64. Attract mode
 
 The owner's request (2026-12-22): "When a game is not playing, scroll up at
