@@ -3408,7 +3408,7 @@ that is kept.
 The table track's rounds of 2026-12-22 (`sim/CHANGES.md`, the four newest
 entries) changed the model in four places, and for a round the engine ran
 on the old ones behind a stopgap in `tools/fftable.py`. This section is
-the port. `FF_ABI` is 8.
+the port. `FF_ABI` is 9 (this round and the cover layer each took it to 8; merged, 9).
 
 ### 58.1 The four changes, and where each is
 
