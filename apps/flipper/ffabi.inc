@@ -322,7 +322,9 @@ FFL_KCB     equ 52              ; THE SPINE'S KEY SAMPLER (FLIPPER-SPEC 27): a
 FFL_SCS     equ 54              ; far proc, its offset and its code segment
 FFL_SDS     equ 56              ; (adjacent: one far pointer), entered with BX
                                 ; = the spine's data segment. It keeps every
-                                ; register; the engine calls it from its waits
+                                ; register; the engine calls it from its waits.
+                                ; Its offset 0: there is none (real mode has int
+                                ; 09h instead, FLIPPER-SPEC 100)
 FFL_POSE    equ 58              ; THE POSE STORE's segment (the 6845 cards;
                                 ; FFJ_STORE is an offset in it): the CGA's
                                 ; second claim, and on the Hercules a segment

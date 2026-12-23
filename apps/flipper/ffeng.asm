@@ -2015,10 +2015,13 @@ ffe_kwait:
 ; ffe_ksamp - the spine's key sampler (FFL_KCB): the Shifts held NOW are
 ; remembered for the next frame's keys. Keeps every register
 ffe_ksamp:
+    cmp word [ffe_l + FFL_KCB], 0
+    je .r                       ; (real mode: int 09h has the presses, 100)
     push bx
     mov bx, [ffe_l + FFL_SDS]
     call far [ffe_l + FFL_KCB]
     pop bx
+.r:
     ret
 
 ; -----------------------------------------------------------------------------
