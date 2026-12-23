@@ -1,0 +1,338 @@
+; THE 640K TABLE'S INSTRUMENT BANK (KMUSIC.md): every song's, carried once.
+; The FORMAT is apps/flipper/music/bank.bmb's, unchanged; that file's head is its
+; description and its measured lessons (true pitch, no vibrato, macros that
+; hold a value for two sub-ticks) are followed here. ONE LINE IS NEW:
+;
+;   fitting F lead <as-written | +N | =INST> bass INST chord INST channels <l b c d>
+;
+; the SOUND card's four steps, applied by the sequencer to EVERY song of this
+; bank (KMUSIC.md, "The switch"): what becomes of a LEAD instrument, what the
+; bass and the chords are played on whatever a song says, and which channels
+; a fitting keeps of a song that has no order table of its own.
+;   as-written   the instrument the phrase names
+;   +N           ...N further down this file, for the first nine instruments
+;   =INST        that one instrument for every lead note, its macros gone
+; Because every song of a fitting is on the same patches, a cut or a sting
+; never loads one on the AdLib; only a change of fitting does, once.
+; So the ORDER of the first seventeen instruments is part of the format:
+; 0 the beep, 1 - 8 the `p` family, 9 - 16 the `x` family, member for member.
+
+; --- LEADS --------------------------------------------------------------------
+; FITTING 0: a hollow square and nothing else. No macro, ever: a program in
+; BASIC says SOUND and gets a tone.
+inst beep
+  fm  22 20 F0 05 00 / 21 04 F0 06 00 / 00
+
+; FITTINGS 1 AND 2: `p`, a clean saw. On the speaker a LONG note is the chord
+; under it, three notes falling from the written one and round again; the
+; name says what the written note is to the chord: the root (1), third (3),
+; fifth (5) or seventh (7), of a major (M) or a minor (m) chord.
+inst p
+  fm  21 18 F0 05 00 / 21 02 F0 06 00 / 08
+inst p1M
+  fm  21 18 F0 05 00 / 21 02 F0 06 00 / 08
+  macro | 0 0 -5 -5 -8 -8
+  spkonly
+inst p1m
+  fm  21 18 F0 05 00 / 21 02 F0 06 00 / 08
+  macro | 0 0 -5 -5 -9 -9
+  spkonly
+inst p3M
+  fm  21 18 F0 05 00 / 21 02 F0 06 00 / 08
+  macro | 0 0 -4 -4 -9 -9
+  spkonly
+inst p3m
+  fm  21 18 F0 05 00 / 21 02 F0 06 00 / 08
+  macro | 0 0 -3 -3 -8 -8
+  spkonly
+inst p5M
+  fm  21 18 F0 05 00 / 21 02 F0 06 00 / 08
+  macro | 0 0 -3 -3 -7 -7
+  spkonly
+inst p5m
+  fm  21 18 F0 05 00 / 21 02 F0 06 00 / 08
+  macro | 0 0 -4 -4 -7 -7
+  spkonly
+inst p7
+  fm  21 18 F0 05 00 / 21 02 F0 06 00 / 08
+  macro | 0 0 -3 -3 -6 -6
+  spkonly
+
+; FITTING 3: `x`, brighter and struck - its carrier starts full and settles
+; 3 dB lower - and on the speaker every note is struck too: one frame of the
+; octave above, then the note. A long note is the chord over TWO octaves.
+inst x
+  fm  21 14 F0 05 00 / 21 00 F4 16 00 / 08
+  macro 12 12 0
+  spkonly
+inst x1M
+  fm  21 14 F0 05 00 / 21 00 F4 16 00 / 08
+  macro 12 12 | 0 0 -5 -5 -8 -8 -12 -12
+  spkonly
+inst x1m
+  fm  21 14 F0 05 00 / 21 00 F4 16 00 / 08
+  macro 12 12 | 0 0 -5 -5 -9 -9 -12 -12
+  spkonly
+inst x3M
+  fm  21 14 F0 05 00 / 21 00 F4 16 00 / 08
+  macro 12 12 | 0 0 -4 -4 -9 -9 -12 -12
+  spkonly
+inst x3m
+  fm  21 14 F0 05 00 / 21 00 F4 16 00 / 08
+  macro 12 12 | 0 0 -3 -3 -8 -8 -12 -12
+  spkonly
+inst x5M
+  fm  21 14 F0 05 00 / 21 00 F4 16 00 / 08
+  macro 12 12 | 0 0 -3 -3 -7 -7 -12 -12
+  spkonly
+inst x5m
+  fm  21 14 F0 05 00 / 21 00 F4 16 00 / 08
+  macro 12 12 | 0 0 -4 -4 -7 -7 -12 -12
+  spkonly
+inst x7
+  fm  21 14 F0 05 00 / 21 00 F4 16 00 / 08
+  macro 12 12 | 0 0 -3 -3 -6 -6 -10 -10
+  spkonly
+
+fitting 0 lead =beep      bass sbass chord harp channels l
+fitting 1 lead as-written bass sbass chord harp channels l b c
+fitting 2 lead as-written bass sbass chord harp channels l b c d
+fitting 3 lead +8         bass slap  chord poly channels l b c d
+
+; --- ACCOMPANIMENT ------------------------------------------------------------
+; (all Event Horizon's, by their measured patches)
+inst harp               ; the arpeggios of fittings 1 and 2: a soft, long pluck
+  fm  01 24 F3 54 00 / 01 06 F2 24 00 / 06
+inst poly               ; fitting 3's chords: the GATE makes it a stab or a pad
+  fm  21 24 F0 05 00 / 21 08 F2 07 00 / 04
+inst sbass              ; an octave up on the speaker, as Event Horizon's
+  fm  21 14 F0 05 00 / 21 00 F4 37 00 / 06
+  macro 12
+  spkonly
+inst slap               ; fitting 3's: on the speaker it POPS, an octave higher
+  fm  21 0E F0 07 00 / 01 00 F5 58 00 / 0A      ; for a frame
+  macro 24 24 12
+  spkonly
+
+; --- PERCUSSION ---------------------------------------------------------------
+inst kick
+  fm  01 0C F8 FF 00 / 01 00 F6 F6 00 / 00
+  macro 0 0 -5 -5 -12
+  spkonly
+  spk 2
+inst kickq
+  fm  01 0C F8 FF 00 / 01 00 F6 F6 00 / 00
+inst tom
+  fm  01 0C F8 FF 00 / 01 00 F6 F6 00 / 00
+  macro 0 0 -2 -2 -4
+  spkonly
+  spk 2
+inst snare
+  fm  0C 00 F5 FA 00 / 01 00 F6 FA 00 / 0E
+  macro 19 19 7 7 0
+  spkonly
+  spk 2
+  alt
+inst snareq
+  fm  0C 00 F5 FA 00 / 01 00 F6 FA 00 / 0E
+  alt
+inst hat
+  fm  0C 00 F5 FA 00 / 01 00 F6 FA 00 / 0E
+  alt
+
+drum k kick   d2
+drum K kickq  d2
+drum s snare  d3
+drum S snareq d3
+drum h hat    d3
+drum t tom    a2
+drum T tom    d3
+
+; --- THE EFFECTS (sfx.map says which event plays which) ----------------------------
+; Built by Event Horizon's rules: on the AdLib one patch, `fxhit`, for all that
+; fires often; `fxsyn` for sweeps, `fxbuzz` for alarms; nothing shorter than
+; two sub-ticks; on the speaker short, because there an effect takes the one
+; voice. The pitches are C major's, the tune's key.
+; PRIORITIES: 1 keys, bus steps, the bug's feet; 2 nudge, fan, the drive's
+; head; 3 capacitors, slings, chips, lanes, the processor struck; 4 a journey's
+; start (launch, on and off the bus, the slide, the speaker, the switch lit);
+; 5 a shot made (slots, processor steps, a bank, turbo, programs, saved, the
+; outlane's warning); 6 cards, 640K, the bug, the switch, extra ball, overheat,
+; tilt warning; 7 drain, tilt, HLT, the boot.
+
+inst fxhit
+  fm  07 1E F6 55 00 / 01 00 F4 26 00 / 04
+inst fxsyn
+  fm  01 3F F2 F0 00 / 01 00 F2 F3 00 / 00
+inst fxbuzz
+  fm  21 1A F0 05 00 / 21 00 F0 06 00 / 0A
+
+; --- constant, so tiny -------------------------------------------------------------
+; the flippers are KEYS: a clack going down, a lighter one coming up
+sfx keyl     inst fxhit prio 1 sens 255 : t=5 n=c4 v=9
+sfxspk keyl : t=2 n=c3
+sfx keyr     inst fxhit prio 1 sens 255 : t=5 n=d4 v=9
+sfxspk keyr : t=2 n=d3
+sfx keyup    inst fxhit prio 1 sens 255 : t=5 n=g4 v=4
+sfxspk keyup : none
+sfx busstep  inst fxhit prio 1 sens 255 : t=5 n=c6 v=6
+sfxspk busstep : t=2 n=c6
+sfx bugstep  inst fxhit prio 1 sens 255 : t=5 n=b6 v=4
+sfxspk bugstep : none
+sfx nudge    inst fxhit prio 2 sens 255 : t=5 n=c2 v=14
+sfxspk nudge : t=2 n=c3 s=-48
+sfx fan      inst fxsyn prio 2 sens 255 : t=14 n=c4 s=10 v=5
+sfxspk fan : none
+sfx headstep inst fxhit prio 2 sens 255 : t=5 n=d2 v=13
+sfxspk headstep : t=2 n=d3 j=31
+sfx bonus    inst fxhit prio 3 sens 255 : t=5 n=g5 v=11
+sfxspk bonus : t=2 n=g5
+
+; --- the wire and the bus ----------------------------------------------------------------
+; the signal: 1.3 s, the chord of C climbing three octaves, each step quicker
+sfx launch   inst fxhit prio 4 sens 255 : t=11 n=c4 v=11 ; t=10 n=e4 v=11 ; t=9 n=g4 v=11 ;
+             t=8 n=c5 v=11 ; t=7 n=e5 v=12 ; t=6 n=g5 v=12 ; t=5 n=c6 v=12 ; t=5 n=e6 v=12 ;
+             t=4 n=g6 v=12 ; t=6 n=c7 v=12
+; ...and on the speaker the bits themselves: a rising warble, as a modem's
+sfxspk launch : t=40 n=c4 s=6 j=63 ; t=28 n=e5 s=11 j=31 legato
+sfx post     inst fxhit prio 4 sens 255 : t=14 n=c6 v=14
+sfxspk post : t=12 n=c6
+sfx onbus    inst fxhit prio 4 sens 255 : t=3 n=g5 v=12 ; t=8 n=c6 v=13
+sfxspk onbus : t=2 n=g5 ; t=3 n=c6
+sfx offbus   inst fxhit prio 4 sens 255 : t=2 n=g5 v=12 ; t=5 n=c5 v=12 legato
+sfxspk offbus : t=2 n=g5 ; t=2 n=c5
+; the five slots, left to right: C D E G A, each with its octave
+sfx slot0    inst fxhit prio 5 sens 255 : t=2 n=c5 v=13 ; t=5 n=c6 v=13
+sfx slot1    inst fxhit prio 5 sens 255 : t=2 n=d5 v=13 ; t=5 n=d6 v=13
+sfx slot2    inst fxhit prio 5 sens 255 : t=2 n=e5 v=13 ; t=5 n=e6 v=13
+sfx slot3    inst fxhit prio 5 sens 255 : t=2 n=g5 v=13 ; t=5 n=g6 v=13
+sfx slot4    inst fxhit prio 5 sens 255 : t=2 n=a5 v=13 ; t=5 n=a6 v=13
+; a card pushed home: two low knocks and the contact
+sfx card     inst fxhit prio 6 sens 255 : t=3 n=g2 v=15 ; t=3 n=c3 v=15 ; t=3 n=g5 v=14 ; t=9 n=c6 v=15
+sfxspk card : t=2 n=g3 ; t=2 n=r ; t=2 n=c4 ; t=2 n=g5 ; t=4 n=c6
+sfx cardfull inst fxhit prio 6 sens 255 : t=3 n=c5 v=14 ; t=3 n=e5 v=14 ; t=3 n=g5 v=14 ; t=3 n=c6 v=14 ; t=10 n=e6 v=15
+sfxspk cardfull : t=2 n=c5 ; t=2 n=e5 ; t=2 n=g5 ; t=2 n=c6 ; t=2 n=e6 ; t=2 n=g6 ; t=4 n=e6
+
+; --- what the ball hits ----------------------------------------------------------------
+; a capacitor lets go: the note jumps a fifth as it is struck. Three of them, C E G
+sfx cap0     inst fxhit prio 3 sens 255 : t=2 n=c5 v=14 ; t=5 n=g5 v=14 legato
+sfxspk cap0 : t=2 n=c5 ; t=2 n=g5 ; t=2 n=g6
+sfx cap1     inst fxhit prio 3 sens 255 : t=2 n=e5 v=14 ; t=5 n=b5 v=14 legato
+sfxspk cap1 : t=2 n=e5 ; t=2 n=b5 ; t=2 n=b6
+sfx cap2     inst fxhit prio 3 sens 255 : t=2 n=g5 v=14 ; t=5 n=d6 v=14 legato
+sfxspk cap2 : t=2 n=g5 ; t=2 n=d6 ; t=2 n=d7
+sfx sling    inst fxhit prio 3 sens 255 : t=2 n=g4 v=13 ; t=3 n=c4 v=13 legato
+sfxspk sling : t=4 n=g5 s=-96
+sfx inlane   inst fxhit prio 3 sens 255 : t=5 n=d5 v=10
+sfxspk inlane : t=2 n=d5 ; t=2 n=g5
+sfx roof     inst fxhit prio 3 sens 255 : t=5 n=a4 v=9
+sfxspk roof : t=2 n=a4
+sfx slide    inst fxsyn prio 4 sens 255 : t=9 n=c6 s=-24 v=9
+sfxspk slide : t=7 n=c6 s=-36
+; the speaker throws the ball: a cone's thump
+sfx thump    inst fxhit prio 4 sens 255 : t=2 n=g3 v=15 ; t=6 n=c2 v=15 legato
+sfxspk thump : t=2 n=c4 ; t=5 n=g2 s=-24
+; the outlane: a tritone, the one in the chord that leads home (B and F)
+sfx outlane  inst fxbuzz prio 5 sens 255 : t=4 n=b5 v=12 ; t=4 n=f5 v=12 legato ;
+             t=4 n=b5 v=12 legato ; t=4 n=f5 v=12 legato
+sfxspk outlane : t=3 n=b5 ; t=3 n=f5 ; t=3 n=b5 ; t=3 n=f5
+; the big red switch: ka-CHUNK
+sfx switch   inst fxhit prio 6 sens 255 : t=3 n=c4 v=15 ; t=3 n=c2 v=15 ; t=6 n=c5 v=13
+sfxspk switch : t=2 n=c4 ; t=2 n=r ; t=5 n=c4 s=72
+sfx switchlit inst fxhit prio 4 sens 255 : t=3 n=e5 v=12 ; t=6 n=g5 v=12
+sfxspk switchlit : t=2 n=e5 ; t=3 n=g5
+
+; --- MEMORY: a note a chip ----------------------------------------------------------------
+; the chip's own number (../../retro/play/tables.js: 0 - 7 the top row, left to
+; right, 16 - 23 the bottom one). A row is an octave of C major, do to do;
+; the bottom row is the low one, so a wall knocked down from below climbs
+sfx chip0    inst fxhit prio 3 sens 255 : t=5 n=c6 v=13
+sfx chip1    inst fxhit prio 3 sens 255 : t=5 n=d6 v=13
+sfx chip2    inst fxhit prio 3 sens 255 : t=5 n=e6 v=13
+sfx chip3    inst fxhit prio 3 sens 255 : t=5 n=f6 v=13
+sfx chip4    inst fxhit prio 3 sens 255 : t=5 n=g6 v=13
+sfx chip5    inst fxhit prio 3 sens 255 : t=5 n=a6 v=13
+sfx chip6    inst fxhit prio 3 sens 255 : t=5 n=b6 v=13
+sfx chip7    inst fxhit prio 3 sens 255 : t=5 n=c7 v=13
+sfx chip8    inst fxhit prio 3 sens 255 : t=5 n=c5 v=13
+sfx chip9    inst fxhit prio 3 sens 255 : t=5 n=d5 v=13
+sfx chip10   inst fxhit prio 3 sens 255 : t=5 n=e5 v=13
+sfx chip11   inst fxhit prio 3 sens 255 : t=5 n=f5 v=13
+sfx chip12   inst fxhit prio 3 sens 255 : t=5 n=g5 v=13
+sfx chip13   inst fxhit prio 3 sens 255 : t=5 n=a5 v=13
+sfx chip14   inst fxhit prio 3 sens 255 : t=5 n=b5 v=13
+sfx chip15   inst fxhit prio 3 sens 255 : t=5 n=c6 v=13
+sfx chip16   inst fxhit prio 3 sens 255 : t=5 n=c4 v=13
+sfx chip17   inst fxhit prio 3 sens 255 : t=5 n=d4 v=13
+sfx chip18   inst fxhit prio 3 sens 255 : t=5 n=e4 v=13
+sfx chip19   inst fxhit prio 3 sens 255 : t=5 n=f4 v=13
+sfx chip20   inst fxhit prio 3 sens 255 : t=5 n=g4 v=13
+sfx chip21   inst fxhit prio 3 sens 255 : t=5 n=a4 v=13
+sfx chip22   inst fxhit prio 3 sens 255 : t=5 n=b4 v=13
+sfx chip23   inst fxhit prio 3 sens 255 : t=5 n=c5 v=13
+sfx bank     inst fxhit prio 5 sens 255 : t=3 n=g5 v=13 ; t=3 n=c6 v=13 ; t=8 n=e6 v=14
+sfxspk bank : t=2 n=g5 ; t=2 n=c6 ; t=2 n=e6 ; t=3 n=g6
+; RECALC's three slots added up: the cash drawer
+sfx total    inst fxhit prio 6 sens 255 : t=3 n=g5 v=14 ; t=3 n=g5 v=14 ; t=3 n=c6 v=14 ; t=10 n=g6 v=15
+sfxspk total : t=2 n=g5 ; t=2 n=r ; t=2 n=g5 ; t=2 n=c6 ; t=4 n=g6
+sfx memfull  inst fxhit prio 6 sens 255 : t=3 n=c5 v=14 ; t=3 n=e5 v=14 ; t=3 n=g5 v=14 ; t=3 n=c6 v=14 ;
+             t=3 n=e6 v=14 ; t=3 n=g6 v=14 ; t=12 n=c7 v=15
+sfxspk memfull : t=2 n=c5 ; t=2 n=e5 ; t=2 n=g5 ; t=2 n=c6 ; t=2 n=e6 ; t=2 n=g6 ; t=5 n=c7
+
+; --- the PROCESSOR: struck, and how high the captive ball rose ------------------------------
+sfx pchit    inst fxhit prio 3 sens 255 : t=2 n=c3 v=14 ; t=4 n=g3 v=13
+sfxspk pchit : t=2 n=c4 ; t=2 n=g3
+sfx pc0      inst fxhit prio 5 sens 255 : t=5 n=c5 v=12
+sfx pc1      inst fxhit prio 5 sens 255 : t=6 n=e5 v=13
+sfx pc2      inst fxhit prio 5 sens 255 : t=7 n=g5 v=13
+sfx pc3      inst fxhit prio 5 sens 255 : t=8 n=c6 v=14
+sfx pc4      inst fxhit prio 6 sens 255 : t=2 n=e6 v=15 ; t=2 n=g6 v=15 ; t=2 n=e6 v=15 ; t=8 n=g6 v=15
+; HLT itself: the machine runs down. (On the speaker the stuck note is all of it)
+sfx halt     inst fxsyn prio 7 sens 255 : t=16 n=c6 s=-48 v=12
+sfxspk halt : none
+
+; --- the DRIVE -------------------------------------------------------------------------------
+sfx driveshut inst fxhit prio 3 sens 255 : t=3 n=c3 v=14 ; t=2 n=r ; t=4 n=c3 v=14
+sfxspk driveshut : t=2 n=c3 ; t=2 n=r ; t=2 n=c3
+; the disk goes in: the latch, then the head hunting for its track
+sfx disk     inst fxhit prio 6 sens 255 : t=3 n=c4 v=14 ; t=5 n=c3 v=15 ; t=4 n=d2 v=13 ; t=4 n=d2 v=13 ;
+             t=4 n=d2 v=13 ; t=7 n=r ; t=4 n=e2 v=13 ; t=4 n=e2 v=13
+sfxspk disk : t=2 n=c4 ; t=3 n=c3 ; t=2 n=d3 j=31 ; t=2 n=r ; t=2 n=d3 j=31 ; t=2 n=r ; t=2 n=d3 j=31 ;
+             t=5 n=r ; t=2 n=e3 j=31 ; t=2 n=r ; t=2 n=e3 j=31
+sfx diskspin inst fxsyn prio 2 sens 255 : t=40 n=c3 s=2 v=6
+sfxspk diskspin : t=12 n=g2 s=8 j=7
+sfx program  inst fxsyn prio 5 sens 255 : t=9 n=c4 s=42 v=12
+sfxspk program : t=8 n=c4 s=64
+sfx progend  inst fxsyn prio 5 sens 255 : t=9 n=g5 s=-42 v=11
+sfxspk progend : t=8 n=g6 s=-64
+; the machine starts: a PC's one short beep
+sfx boot     inst fxbuzz prio 7 sens 255 : t=16 n=c6 v=11
+sfxspk boot : t=16 n=c6
+
+; --- the BUG ------------------------------------------------------------------------------------
+sfx bug      inst fxhit prio 6 sens 255 : t=2 n=b6 v=14 ; t=2 n=g6 v=14 ; t=2 n=b6 v=14 ; t=3 n=g3 v=15 ; t=8 n=c6 v=14
+sfxspk bug : t=2 n=b6 ; t=2 n=g6 ; t=2 n=b6 ; t=2 n=g3 ; t=2 n=r ; t=4 n=c6
+
+; --- TURBO -----------------------------------------------------------------------------------------
+sfx turboon  inst fxsyn prio 5 sens 255 : t=16 n=c4 s=28 v=12
+sfxspk turboon : t=6 n=c4 s=32 ; t=6 n=c5 s=32 ; t=4 n=c6 s=32
+sfx turbooff inst fxsyn prio 5 sens 255 : t=16 n=c6 s=-28 v=10
+sfxspk turbooff : t=6 n=c6 s=-32 ; t=6 n=c5 s=-32
+sfx hot      inst fxbuzz prio 6 sens 255 : t=5 n=f5 v=13 ; t=2 n=r ; t=5 n=f5 v=13 ; t=2 n=r ; t=18 n=f5 s=-20 v=13
+sfxspk hot : t=4 n=f5 ; t=2 n=r ; t=4 n=f5 ; t=2 n=r ; t=16 n=f5 s=-24 j=15
+
+; --- the ball ---------------------------------------------------------------------------------------
+sfx serve    inst fxhit prio 4 sens 255 : t=3 n=g4 v=11 ; t=5 n=c5 v=11
+sfxspk serve : t=2 n=g4 ; t=2 n=c5
+sfx saved    inst fxhit prio 5 sens 255 : t=3 n=g4 v=13 ; t=3 n=c5 v=13 ; t=3 n=e5 v=13 ; t=8 n=g5 v=14
+sfxspk saved : t=2 n=g4 ; t=2 n=c5 ; t=2 n=e5 ; t=4 n=g5
+sfx extra    inst fxhit prio 6 sens 255 : t=3 n=g5 v=15 ; t=3 n=c6 v=15 ; t=3 n=g5 v=15 ; t=3 n=c6 v=15 ;
+             t=3 n=e6 v=15 ; t=12 n=g6 v=15
+sfxspk extra : t=2 n=g5 ; t=2 n=c6 ; t=2 n=g5 ; t=2 n=c6 ; t=2 n=e6 ; t=2 n=g6 ; t=2 n=e6 ; t=5 n=g6
+sfx tiltwarn inst fxbuzz prio 6 sens 255 : t=4 n=c3 v=15 ; t=2 n=r ; t=4 n=c3 v=15
+sfxspk tiltwarn : t=4 n=c3 j=31 ; t=2 n=r ; t=4 n=c3 j=31
+; PARITY CHECK 1
+sfx tilt     inst fxbuzz prio 7 sens 255 : t=10 n=f4 v=15 ; t=10 n=b3 v=15 legato ; t=20 n=f3 s=-8 v=15 legato
+sfxspk tilt : t=8 n=f4 j=31 ; t=8 n=b3 j=31 ; t=20 n=f3 s=-8 j=63
+sfx drain    inst fxsyn prio 7 sens 255 : t=28 n=g4 s=-12 v=13
+sfxspk drain : t=24 n=g4 s=-16 j=3

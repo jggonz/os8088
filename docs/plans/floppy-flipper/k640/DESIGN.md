@@ -110,19 +110,19 @@ SAVED EXTRA DRAIN BALLEND GAMEOVER SERVE FLIP`
 
 64x24 dots, four shades, as Event Horizon's (`../clips/`). **A clip plays only
 while the ball is held** (`../sim/CLIPS-RULE.md`), and the hold lasts as long
-as the clip.
+as the clip (12 frames a second, so lengths are whole frames).
 
 | clip | when | seconds |
 |---|---|---|
-| post | LAUNCH, the first ball of a game: a cursor, the memory count, a beep's flash | 1.3 |
-| signal | LAUNCH after that: the bit racing along a trace | 1.3 |
-| video | VIDEO fitted, played while the ball rides on (the bus holds it): a test card gaining colours | 1.5 |
+| post | LAUNCH, the first ball of a game: a cursor, the memory count, a beep's flash | 1.33 |
+| signal | LAUNCH after that: the bit racing along a trace | 1.33 |
+| video | VIDEO fitted, played while the ball rides on (the bus holds it): a chameleon taking on patterns (colour bars read only as brightness on one hue) | 1.5 |
 | disk | DISK: the head steps in over a turning disk, a file name | 2.0 |
-| halt | HALT: the picture tears, the pipeline stops, `HLT` | 1.6 |
-| memfull | MEMFULL: 24 chips light in a wave, 640K | 1.8 |
-| parity | TILT | 1.6 |
+| halt | HALT: the picture tears, the pipeline stops, `HLT` | 1.67 |
+| memfull | MEMFULL: 24 chips light in a wave, 640K | 1.83 |
+| parity | TILT | 1.67 |
 | boot | BOOT: os8088 starts, its desktop draws, a window opens | 3.5 |
-| gameover | GAMEOVER: the tube is switched off, the line, the dot | 1.8 |
+| gameover | GAMEOVER: the tube is switched off, the line, the dot | 1.83 |
 
 ## 8. The music
 
@@ -134,8 +134,12 @@ section 6. Speaker and AdLib both, as `apps/flipper/music/` does.
 
 ## 9. The ball
 
-Its own, not Event Horizon's probe. Candidates are to be shown on this table
-in all four of its colour states; it must read as a rolling thing in mono.
+**The owner, on the five of `ball/BALLS.md` (2026-12-23):** the 0/1 bit
+"probably" for 640K; the smiley is "more of an internet thing", and may do,
+recoloured, for NO CARRIER; the globe of phosphor to be seen in motion, with
+its lines made to **glow by palette** on VGA. The ball has sixteen colours of
+its own (64 to 79), so a glow is a few colour writes a step and no pixels.
+Until the owner chooses, everything is built to take any of them.
 
 ## 10. Where things live
 
