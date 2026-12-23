@@ -82,15 +82,14 @@ class Rule:
         c = RULE["camera"][card]
         self.top, self.bottom, self.speed = c["top"], c["bottom"], c["speed"]
         self.hold, self.over, self.page = c["hold_images"], c["over_images"], c["page_images"]
-        self.rowl = T.card_desc(card)["rowl"]
         self.groups = RULE["groups"]
         self.pages = [p for p in RULE["display"] if not (T.HELP_UNPORTED and "HELP" in p["a"] + p["b"])]
 
-    def enter(self, cam, lit, fine=False):
-        """Attract begins with the view at `cam` and the lamps as `lit`.
-        fine: with the fine scroll a card whose rows are more than a line
-        pans half a row an image (FLIPPER-SPEC 65)."""
-        self.step = self.speed // 2 if fine and self.rowl > 1 else self.speed
+    def enter(self, cam, lit):
+        """Attract begins with the view at `cam` and the lamps as `lit`. The
+        pan is one scroll row an image on every card, with the fine scroll or
+        without (FLIPPER-SPEC 65)."""
+        self.step = self.speed
         self.cam = cam
         self.dir, self.rest = (-1, 0) if cam > self.top else (1, self.hold)
         self.lit = list(lit)
@@ -312,7 +311,7 @@ def attract(w, R, images, first, name):
     g, m, card = w.g, w.m, w.card
     fine = bool(first["set"] & A["FFS_FINE"]) and card != "vga"
     w.fine = fine
-    R.enter(first["cam"], [None if v == 0xFF else v for v in first["lit"]], fine)
+    R.enter(first["cam"], [None if v == 0xFF else v for v in first["lit"]])
     hist = [list(R.lit)]
     t0, miss0 = first["t"], first["miss"]
     seen = [set() for _ in range(NLAMP)]

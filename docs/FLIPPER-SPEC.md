@@ -3994,8 +3994,8 @@ rate), in place of `ffe_play` and `ffe_camera`, in the rule's order:
 1. **The clock** `[ffa_at]` goes up one.
 2. **The view** (`ffa_cam`): leaving for a game, THE MOVE below; else a rest
    counts down; else one step of `FFP_CAM1`'s first speed (`FFPC_S`: VGA 2,
-   CGA 2, Hercules 4 lines - one scroll row on every card; HALF of it on
-   the CGA and the Hercules while the fine scroll is on, section 65), and at
+   CGA 2, Hercules 4 lines - one scroll row on every card, with the fine
+   scroll or without, section 65), and at
    `FFP_TOP` or `FFP_MAXLINE` the view stands on it, turns and rests
    `(FFP_FPS + 1) / 2` frames (18, 15, 13). On entry the view is left where
    it is and goes up - or, at the top already, rests and goes down.
@@ -4156,20 +4156,12 @@ picture sits ONE line lower on the CGA and TWO on the Hercules, for the
 whole game, and scrolls exactly as it does with the option off. Section
 49's "nothing to show" still holds for play.
 
-**Where it earns its place today: attract's pan.** With the fine scroll on,
-`ffa_cam` pans HALF a row an image on a card whose rows are more than a
-line: the CGA 1 line, the Hercules 2, R5 placing the half row. So the pan
-is half as coarse and takes twice as long (CGA 408 images, 13.6 s; Hercules
-312 images, 12.5 s; the VGA is unchanged at 200 images, 5.7 s). With the
-option off the pan is `ATTRACT.md`'s. **This is a change to the owner's
-"1x speed" that the owner has not seen**: one `shr` in `ffa_cam` (and one
-line of `ffe10.py`'s rule) takes it out.
-
-Measured with it on (`tests/flipper/ffe10.py`, the shipped default, MartyPC,
-2026-12-23): CGA 480 + 380 images and Hercules 480 + 320, the view's line
-the rule's on every image, the glass read on every third - the table from
-the line R5 puts first, at odd lines on the CGA and at every line mod 4 on
-the Hercules - nothing wrong, no frame late, no retrace missed.
+**Attract's pan is a whole row an image on every card**, fine scroll or not
+(the CGA 408 lines in 204 images, 6.8 s; the Hercules 624 in 156, 6.3 s; the
+VGA 400 in 200, 5.7 s: `ATTRACT.md`'s). For a day `ffa_cam` panned HALF a row
+with the fine scroll on, and the owner found 13 s a pass too slow ("6s is
+about right", 2026-12-23): that branch is gone, and `tests/flipper/ffe10.py`
+holds the view to a whole row an image.
 
 **The tests.** `ffe1.py`'s `Game.start`, which every older check launches
 through, turns the fine scroll off after the launch (they judge the picture
@@ -4196,12 +4188,6 @@ owner's chosen feel).**
   where they now have until the second, a new video verb at the mid rise,
   and the ball's box moved with the picture - a round of its own, and the
   frames that are late today would be the ones at risk.
-
-**With the half-row pan** (the shipped default; `ffe10.py --cost 440`, CGA
-and Hercules, clocks a frame): the rows the pan brings in fall to 11,465
-and 14,497 mean (a row every other image), idle rises to 102,344 (64%) and
-127,433 (68%), attract's own part is as in 64.6; no frame of three
-refreshes in 448 a card.
 
 **Probes locked when a game ended are not shown in attract** (section 62
 left it open): they are props that are not lamps, so the entry asks their
