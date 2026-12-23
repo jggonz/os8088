@@ -4987,22 +4987,43 @@ refresh; wrong 1 on VGA, 1 on CGA, 0 on Hercules.
 beside the compose buffer by the box's width and not by 80. A ball over such a
 prop, its box beginning below the prop's first line, got another line's pixels.
 
-## 82. The palette by state (`ffvpal.inc`, `ffk640c.inc`): NOT FINISHED
+## 82. The palette by state (`ffvpal.inc`, `ffk640c.inc`)
 
 What a VIDEO card changes on the VGA: eleven looks (mono, CGA, EGA, VGA, Turbo,
 BOOT, SCREEN SAVER for each VIDEO card, tilt), each its art's 64 colours, the
 displays' sixteen, thirteen runs awake or asleep, and 98 lamps on or off
 (`k640-build.json`, packed by `tools/ffk640.py pal_block` behind the ball's
-frames). The engine tells the module once an image which look, which runs are
-awake, how fast, and how lit each lamp is (`FFVP_LOOK`, `FFPL_*`); the module
-makes groups of colours in the engine's time and writes them in the blanking
-windows, so a card's change goes over the table in some eight images. A real CGA
+frames). The table's code tells the module once an image which look, which
+runs are awake and how fast, and how lit each lamp is (`FFVP_LOOK`, `FFPL_*`),
+with what of it may have changed (`FFPL_NEW`): only that is compared. A real CGA
 has two registers a look, written in the retrace (`FFV_CSET`); a Hercules none.
 
-The glass is right in every look on the three cards (`ffk2.py --looks`), but for
-an image or two of a change on the VGA whose colours land after the blank. **The
-VGA pays too much for it: 46 late frames of 768 at half refresh, 4 without.** The
-window's walk over the groups and the engine's lamps want a cheaper form first.
+**Two queues.** The 256 entries are 38 groups of 16 colours at most. A group is
+made in the engine's time (a run when its step is due, four of the rest an image)
+and joins the queue of those to be written; a blanking window writes from the
+head of that queue, 48 colours' worth, the ball's own first. So a card's change
+goes over the table in some seven images, none waits for ever, and no window is
+spent looking.
+
+| what was wrong before (2026-12-23) | why |
+|---|---|
+| 1 or 2 images of a change with their first lines in the old colours | a window looked at all 38 groups (1.8k clocks) and then wrote 38 colours at 115 clocks: up to 8.5k clocks of a blank of 7.4k |
+| Turbo: colours 33 to 63 never the look's | groups were written in a fixed order and the turning runs, due in every image, filled each window before the art |
+| 68 late frames of 768 at half refresh (9 with no colours at all) | 18k clocks an image, most of it comparing 118 bytes and looking for what is due |
+| 1 to 3 images of 1,200 with the NEXT image's view | not the colours: the VGA takes its start address before the wait, and a blank that began between the two was waited out as another's (`ffe_vrown`: it is the image's own). Event Horizon's frame has the same mend |
+
+- **How late in the blank a window is comes with it** (DX of `FFV_PAL`): an
+  interrupt in the wait, a frame that ended inside its blank, or a box at the view's
+  top that went first. It then writes fewer, or none.
+- **A full image makes no colours** - a long one, a flipper or the view on the
+  move, a loose thing's cell - for three images running at most; a run then takes
+  the steps it is behind by, so its pace is time's. The lamps are worked out in one
+  image and their light in the next.
+
+Measured (MartyPC, floors: a real VGA's port is slower, and the 48 leaves 0.6k
+clocks at a present on the slower figure): every look its own on the three cards
+(`ffk2.py --looks`), no wrong image in 6,000 played ones, 19 to 23 late frames of
+768, the replayed game of `--frames`; the colours are 9k clocks an image.
 
 ## 83. Two balls
 

@@ -11,15 +11,23 @@
 ; which runs are awake, how fast, and how lit each lamp is (FFPL_*).
 ;
 ; The 256 entries are GROUPS of 16 colours at most ([ffv_pgt]). A group is first
-; COMPUTED into [ffv_pal] - in the engine's time, FFV_PN an image and the runs - and
-; then WRITTEN in a blanking window, those there is room for, the lamps first.
-; So a card put in turns the table's colours over some eight images, and no window
-; is ever asked for more than it takes.
+; COMPUTED into [ffv_pal] - in the engine's time: a run whose step is due, and of
+; the rest FFV_PN an image - and then WRITTEN in a blanking window. Both are QUEUES,
+; first come first served, a group in each once: so no window is spent looking for
+; what is owed (that was 1.8k clocks of the blank's 7.4k, and its last colours came
+; after it), and none waits for ever behind those that are due in every image (with
+; Turbo in, the runs filled the windows and the art stayed the last look's). A
+; group made again while it waits is written as it then is. The ball's goes first:
+; swapped, it is in its own colours in the image it appears.
+; A card put in turns the table's colours over in some seven images.
 ; =============================================================================
-FFV_PN      equ 8               ; groups computed an image
-FFV_PBUD    equ 38              ; colours a window: fewer than the cycles' 49, for
-                                ; the look at every group is 1.8k clocks of it
-FFV_PGC     equ 2               ; ...and what a group costs beside its colours
+FFV_PN      equ 4               ; groups computed an image, the runs' beside
+FFV_PBUD    equ 48              ; colours a window, at 115 clocks each: with the way
+FFV_PGC     equ 2               ; to it (1.0k at a present) some 6.8k of the blank's
+                                ; 7.4k. A group costs two more
+FFV_PLAT    equ 60              ; PIT counts that are no lateness: the engine's sum
+FFV_PCNT    equ 29              ; ...and a colour's
+FFV_PQ      equ 64              ; a queue's places: more than there are groups
 FFV_NRUN    equ 13
 FFV_NLQ     equ 98              ; lamps' entries, from 158
 FFV_LAMP0   equ 158
@@ -66,6 +74,42 @@ ffv_pinit:
 .r:
     ret
 
+; ffv_pask - group BL is to be made; ffv_powe - it is made, and to be written.
+; Once each. Keep every register
+ffv_pask:
+    test byte [ffv_pgf + bx], 1
+    jnz .r
+    or byte [ffv_pgf + bx], 1
+    push di
+    mov di, [ffv_pmt]
+    mov [ffv_pmq + di], bl
+    inc di
+    and di, FFV_PQ - 1
+    mov [ffv_pmt], di
+    pop di
+.r:
+    ret
+ffv_powe:
+    test byte [ffv_pgf + bx], 2
+    jnz .r
+    or byte [ffv_pgf + bx], 2
+    push di
+    push bx
+    shl bx, 1                   ; (its record, as the window reads it)
+    shl bx, 1
+    shl bx, 1
+    add bx, ffv_pgw
+    mov di, [ffv_pwt]
+    mov [ffv_pwq + di], bx
+    inc di
+    inc di
+    and di, 2 * FFV_PQ - 1
+    mov [ffv_pwt], di
+    pop bx
+    pop di
+.r:
+    ret
+
 ; -----------------------------------------------------------------------------
 ; ffv_pset - FFV_PAL with AL = FFVP_LOOK: ES:SI = what the engine wants
 ; (FFPL_*). Before the sync, once an image. Clobbers everything but DS
@@ -78,8 +122,10 @@ ffv_pset:
     mov al, [es:si + FFPL_LOOK]
     cmp al, [ffv_pwant + FFPL_LOOK]
     je .look
+..@ffv_t_look:
+    mov [ffv_pwant + FFPL_LOOK], al
     push es                     ; ANOTHER LOOK: its record here, and every group
-    push si                     ; to be made again
+    push si                     ; to be made again, the art first
     push ds
     pop es
     mov ah, PL_SIZE
@@ -93,92 +139,112 @@ ffv_pset:
     mov ds, [ffv_dseg]
     rep movsw
     pop ds
-    mov di, ffv_pgf
-    mov cx, FFV_PGN
-    mov al, 1
-    rep stosb
+    mov bx, 15 + FFV_NRUN + 1
+.a:
+    call ffv_pask
+    inc bx
+    cmp bl, FFV_PGN
+    jb .a
+    xor bx, bx
+.b:
+    call ffv_pask
+    inc bx
+    cmp bl, 15 + FFV_NRUN
+    jb .b
     pop si
     pop es
+    mov ax, [ffv_now]           ; (the ball's own at once)
+    mov [ffv_pbn], ax
     mov byte [ffv_pper], 1
 .look:
-    mov ax, [es:si + FFPL_WAKE] ; the runs that wake or go to sleep
-    mov dx, ax
-    xor dx, [ffv_pwant + FFPL_WAKE]
-    mov bx, ffv_pgf + 15
+    mov ax, [es:si + FFPL_HIT]  ; (and FFPL_HEAT)
+    mov [ffv_pwant + FFPL_HIT], ax
+    mov al, [es:si + FFPL_HOLD]
+    mov [ffv_pwant + FFPL_HOLD], al
+    mov al, [es:si + FFPL_NEW]
+    and al, FFPL_BUSY
+    mov [ffv_pbusy], al
+    test byte [es:si + FFPL_NEW], FFPL_NRUN
+    jz .nrun
+    mov ax, [es:si + FFPL_WAKE] ; THE RUNS that wake or go to sleep, and all
+    mov dx, ax                  ; their speeds
+    xchg ax, [ffv_pwant + FFPL_WAKE]
+    xor dx, ax
+    mov bx, 15
 .wk:
     shr dx, 1
     jnc .w1
-    mov byte [bx], 1
+    call ffv_pask
 .w1:
     inc bx
     or dx, dx
     jnz .wk
-    ; the rest of it, against what was wanted: the speeds, then the lamps
-    push ds
-    pop es
-    ; (ES:SI and DS change places for the compares)
-    mov bx, [ffv_peng]
-    push ds
-    mov ds, bx
-    mov di, ffv_pwant
-    mov cx, FFPL_Q / 2
-    push si
-    repe cmpsw
-    pop si
-    je .q
-    mov di, ffv_pwant
-    mov cx, FFPL_Q / 2
-    push si
-    rep movsw
-    pop si
-    mov byte [es:ffv_pper], 1
-.q:
-    add si, FFPL_Q
-    mov di, ffv_pwant + FFPL_Q
+    xor bx, bx
+.sp:
+    mov al, [es:si + bx + FFPL_MUL]
+    mov [ffv_pwant + FFPL_MUL + bx], al
+    inc bx
+    cmp bl, FFV_NRUN
+    jb .sp
+    mov byte [ffv_pper], 1
+.nrun:
+    test byte [es:si + FFPL_NEW], FFPL_NLAMP
+    jz .step
+    add si, FFPL_Q              ; THE LAMPS, against what was wanted: each that
+    mov di, ffv_pwant + FFPL_Q  ; differs, its group
     mov cx, FFV_NLQ
+    push ds
+    push es
+    pop ds
+    pop es                      ; (DS the engine's, ES ours)
 .lq:
     repe cmpsb
     je .lqe
     mov al, [si - 1]
     mov [es:di - 1], al
-    mov bx, di                  ; its group
+    mov bx, di
     mov bl, [es:bx - 1 - ffv_pwant - FFPL_Q + ffv_pgl]
     xor bh, bh
-    mov byte [es:ffv_pgf + bx], 1
+    push ds
+    push es
+    pop ds
+    call ffv_pask
+    pop ds
     or cx, cx
     jnz .lq
 .lqe:
+    push es
     pop ds
+.step:
     cmp byte [ffv_pper], 0
-    je .step
+    je .st1
     mov byte [ffv_pper], 0
     call ffv_pspeed
-.step:
+    mov ax, [ffv_now]           ; (and each is looked at)
+    mov [ffv_prx], ax
+.st1:
+    mov byte [ffv_pcnt], 1
+    cmp byte [ffv_pbusy], 0
+    jne .m
     cmp byte [ffv_pwant + FFPL_HOLD], 0
     jne .make
     call ffv_pruns
-.make:
-    ; the groups to be made, FFV_PN of them
+.make:                          ; the queue's groups, FFV_PN of them
     mov byte [ffv_pcnt], FFV_PN
-    xor bx, bx
 .m:
-    cmp byte [ffv_pgf + bx], 1
-    jne .m1
-    mov byte [ffv_pgf + bx], 2
-    push bx
+    mov di, [ffv_pmh]
+    cmp di, [ffv_pmt]
+    je .r
+    mov bl, [ffv_pmq + di]
+    xor bh, bh
+    inc di
+    and di, FFV_PQ - 1
+    mov [ffv_pmh], di
+    and byte [ffv_pgf + bx], ~1
+    call ffv_powe
     call ffv_pmake
-    pop bx
-    cmp bl, 15                  ; (a run's step is a short copy, and with Turbo
-    jb .cnt                     ; in most of them are due in every image: they
-    cmp bl, 15 + FFV_NRUN       ; are not counted, or the art waits for ever)
-    jb .m1
-.cnt:
     dec byte [ffv_pcnt]
-    jz .r
-.m1:
-    inc bx
-    cmp bx, FFV_PGN
-    jb .m
+    jnz .m
 .r:
     ret
 
@@ -207,8 +273,12 @@ ffv_pspeed:
 ; ffv_pruns - the runs that are awake and whose time has come are a step on, and
 ; the ball's own. Clobbers AX, BX, CX, DX, SI, DI, ES
 ffv_pruns:
+    mov ax, [ffv_now]           ; (none is due before [ffv_prx])
+    sub ax, [ffv_prx]
+    js .ball
     mov es, [ffv_dseg]
     mov dx, [ffv_pwant + FFPL_WAKE]
+    mov word [ffv_prx], 7FFFh   ; (the soonest, as ticks from now)
     xor bx, bx
     mov si, [ffv_plk + PL_RUNS]
 .r:
@@ -218,30 +288,60 @@ ffv_pruns:
     shl di, 1
     mov ax, [ffv_now]
     sub ax, [ffv_prn + di]
-    js .n
+    js .soon
     mov cl, [ffv_prt + bx]
     xor ch, ch
     cmp ax, 64                  ; (far behind: from now)
     jb .t
     mov ax, [ffv_now]
     mov [ffv_prn + di], ax
+    xor ax, ax
 .t:
-    add [ffv_prn + di], cx
-    mov al, [ffv_prp + bx]
-    inc ax
-    mov ah, [es:si + 2]
-    and ah, 7Fh
-    cmp al, ah
+    push dx
+    mov dl, [es:si + 2]
+    and dl, 7Fh                 ; DL = its frames
+    mov dh, [ffv_prp + bx]
+.st:                            ; A STEP FOR EACH THAT IS DUE: images were full,
+    add [ffv_prn + di], cx      ; and its pace is time's
+    inc dh
+    cmp dh, dl
     jb .p
-    xor al, al
+    xor dh, dh
 .p:
+    sub ax, cx
+    jns .st
+    mov al, dh
+    pop dx
     mov [ffv_prp + bx], al
-    mov byte [ffv_pgf + 15 + bx], 1
+    push bx
+    push dx
+    push si
+    push di
+    add bx, 15
+    call ffv_powe
+    call ffv_pmake
+    pop di
+    pop si
+    pop dx
+    pop bx
+    mov es, [ffv_dseg]
+    mov ax, [ffv_now]
+    sub ax, [ffv_prn + di]
+.soon:                          ; (AX = less the ticks to its next)
+    neg ax
+    cmp ax, [ffv_prx]
+    jge .n
+    mov [ffv_prx], ax
 .n:
     add si, 4
     inc bx
     cmp bl, FFV_NRUN
-    jb .r
+    jae .rd
+    jmp .r
+.rd:
+    mov ax, [ffv_now]
+    add [ffv_prx], ax
+.ball:
     ; THE BALL: struck, its flare once from its first frame; else its idle ones
     mov al, [ffv_pwant + FFPL_HIT]
     cmp al, [ffv_phit]
@@ -279,8 +379,8 @@ ffv_pruns:
     xor ah, ah
     add ax, [ffv_now]
     mov [ffv_pbn], ax
-    mov bx, 15 + FFV_NRUN       ; (made now and written first: a ball swapped
-    mov byte [ffv_pgf + bx], 2  ; is in its own colours in the image it appears)
+    mov byte [ffv_pbo], 1       ; (made now, and written first)
+    mov bx, 15 + FFV_NRUN
     jmp ffv_pmake
 .b:
     ret
@@ -498,8 +598,8 @@ ffv_pmake:
     jmp .l
 
 ; -----------------------------------------------------------------------------
-; ffv_pwin - a blanking window: the groups that are made and not yet written, in
-; [ffv_pgt]'s order, as many colours as it takes. AL, AH, CL are FFV_PAL's.
+; ffv_pwin - a blanking window: the ball's colours if they are owed, then the
+; queue's groups in their order, as many as it takes. AL, AH, CL, DX are FFV_PAL's.
 ; Clobbers everything but DS
 ; -----------------------------------------------------------------------------
 ffv_pwin:
@@ -508,59 +608,80 @@ ffv_pwin:
     xor ch, ch
     add [ffv_now], cx
 .nt:
-    mov byte [ffv_bud], FFV_PBUD
-    mov bx, 15 + FFV_NRUN       ; the ball's; then the rest
-    call .one
-    xor bx, bx
-.g:
-    call .one
-    inc bx
-    cmp bl, FFV_PGN
-    jb .g
-    ret
-.one:
-    cmp byte [ffv_pgf + bx], 2
-    jne .n
-    mov di, bx
-    shl di, 1
-    mov ax, [ffv_pgt + di]
-    mov cl, ah
-    add cl, FFV_PGC
-    cmp cl, [ffv_bud]
-    ja .n
-    sub [ffv_bud], cl
-    sub cl, FFV_PGC
-    mov byte [ffv_pgf + bx], 0
-    xor ah, ah
-    mov si, ax
-    shl si, 1
-    add si, ax
-    add si, ffv_pal
+    mov cl, FFV_PBUD            ; CL = the colours there is room for yet: fewer
+    cmp dx, FFV_PLAT            ; when the window comes late in the blank (DX, the
+    jbe .in                     ; engine's: PIT counts)
+    mov ax, dx
+    mov dl, FFV_PCNT
+    cmp ax, FFV_PBUD * FFV_PCNT
+    jae .r
+    div dl
+    sub cl, al
+.in:
     mov dx, 3C8h
+    cmp byte [ffv_pbo], 0
+    je .q
+    cmp cl, 16 + FFV_PGC
+    jb .r
+    mov byte [ffv_pbo], 0
+    mov bx, ffv_pgw + 8 * (15 + FFV_NRUN)
+    sub cl, [bx + 1]
+    call .out
+.q:
+    mov di, [ffv_pwh]
+.g:
+    cmp di, [ffv_pwt]
+    je .d
+    mov bx, [ffv_pwq + di]
+    sub cl, [bx + 1]
+    jc .d                       ; (no room: it is the next window's first)
+    mov si, [bx + 6]
+    and byte [si], ~2
+    inc di
+    inc di
+    and di, 2 * FFV_PQ - 1
+    call .out
+    jmp short .g
+.d:
+    mov [ffv_pwh], di
+.r:
+    ret
+.out:                           ; the group of record BX to the DAC
+    mov al, [bx]
     out dx, al
     inc dx
-    xor ch, ch
-    mov ax, cx
-    shl cx, 1
-    add cx, ax                  ; bytes, and a pair of them is two of code
-    mov ax, 48
-    sub ax, cx
-    shl ax, 1
-    add ax, ffv_unrolled
-    jmp ax                      ; STKBALANCE-OK: straight code, and its RET is ours
-.n:
+    mov si, [bx + 2]
+    call [bx + 4]
+    dec dx
     ret
+
+; a group as a window writes it: byte its first entry, byte what it costs; words:
+; its colours in [ffv_pal], where in the straight code its bytes begin, its flags
+%macro FFV_PGWS 0-*
+%assign ffv_pg_ 0
+%rep %0 / 2
+    db %1, %2 + FFV_PGC
+    dw ffv_pal + 3 * %1, ffv_unrolled + 2 * (48 - 3 * %2), ffv_pgf + ffv_pg_
+%assign ffv_pg_ ffv_pg_ + 1
+%rotate 2
+%endrep
+%if ffv_pg_ != FFV_PGN
+ %error "ffv_pgw: a record for each group"
+%endif
+%endmacro
+%define FFV_PGROUPS 158, 8, 166, 8, 174, 8, 182, 1, 183, 8, 191, 4, 195, 5, 200, 8, 208, 7, \
+    215, 5, 220, 8, 228, 6, 234, 8, 242, 7, 249, 7, \
+    96, 6, 102, 6, 108, 6, 114, 4, 118, 4, 122, 4, 126, 5, 131, 3, 134, 6, \
+    140, 3, 143, 6, 149, 6, 155, 3, \
+    64, 16, \
+    0, 8, 8, 8, 16, 8, 24, 8, 32, 8, 40, 8, 48, 8, 56, 8, \
+    80, 16
+    align 2, db 0
+ffv_pgw:    FFV_PGWS FFV_PGROUPS
 
 ; the groups: first entry, colours. The lamps, the runs, the ball, the art, the
 ; displays
-ffv_pgt:
-    db 158, 8, 166, 8, 174, 8, 182, 1, 183, 8, 191, 4, 195, 5, 200, 8, 208, 7
-    db 215, 5, 220, 8, 228, 6, 234, 8, 242, 7, 249, 7
-    db 96, 6, 102, 6, 108, 6, 114, 4, 118, 4, 122, 4, 126, 5, 131, 3, 134, 6
-    db 140, 3, 143, 6, 149, 6, 155, 3
-    db 64, 16
-    db 0, 8, 8, 8, 16, 8, 24, 8, 32, 8, 40, 8, 48, 8, 56, 8
-    db 80, 16
+ffv_pgt:    db FFV_PGROUPS
 ; each run's bytes into PL_BEFORE's
 ffv_pra:
     db 0, 18, 36, 54, 66, 78, 90, 105, 114, 132, 141, 159, 177
@@ -597,9 +718,18 @@ ffv_prn:    times FFV_NRUN dw 0 ; a run's next step, by [ffv_now]
 ffv_pbn:    dw 0                ; the ball's
 ffv_prt:    times FFV_NRUN db 0 ; a run's ticks a step
 ffv_prp:    times FFV_NRUN db 0 ; ...and its frame
-ffv_pgf:    times FFV_PGN db 0  ; a group: 1 to be made, 2 to be written
+ffv_prx:    dw 0                ; the tick the first of them is due at
+ffv_pmh:    dw 0                ; the groups to be made: the queue's head, its
+ffv_pmt:    dw 0                ; tail, and its places
+ffv_pwh:    dw 0                ; ...and those to be written
+ffv_pwt:    dw 0
+ffv_pbo:    dw 0                ; the ball's are to be written
+ffv_pmq:    times FFV_PQ db 0
+ffv_pwq:    times FFV_PQ dw 0      ; (each its record's place)
+ffv_pgf:    times FFV_PGN db 0  ; a group: 1 in the first queue, 2 in the second
 ffv_pper:   db 0
 ffv_pcnt:   db 0
+ffv_pbusy:  db 0
 ffv_phit:   db 0
 ffv_pbf:    db 0                ; the ball is in its flare
 ffv_pbp:    db 0                ; its frame

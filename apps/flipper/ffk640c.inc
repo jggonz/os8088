@@ -18,6 +18,8 @@ ffk_colours:
     ret
 .vga:
     mov [ffk_pl + FFPL_LOOK], al
+    mov ah, [ffk_busy]
+    mov [ffk_pl + FFPL_NEW], ah
     mov ax, [ffs_cards]         ; the runs awake, and how fast each goes: when a
     FFK_SG ffs_cards + 2        ; card or Turbo has changed
     FFK_SG ffs_cards + 2
@@ -32,6 +34,7 @@ ffk_colours:
     cmp ax, [ffk_csig]
     je .nw
     mov [ffk_csig], ax
+    or byte [ffk_pl + FFPL_NEW], FFPL_NRUN
     call ffk_wakes
 .nw:
     mov al, [ffk_halt]
@@ -48,9 +51,18 @@ ffk_colours:
     cmp byte [ffk_halt], 0      ; HALT: every lamp stands but the top step
     jne .haltq
     cmp byte [ffk_lnow], 0      ; (the lamps' turn: ffe_props; the chips in the
-    je .nl                      ; image they go in)
+    je .second                  ; image they go in)
     mov byte [ffk_lnow], 0
     call ffk_lampw              ; [ffk_lit], as the small cards have it
+    call ffk_lampn
+    je .nl
+    mov byte [ffk_lqd], 1       ; (and how lit each is in the NEXT image: the two are
+    jmp short .nl               ; 10k and 11k clocks at their worst)
+.second:
+    cmp byte [ffk_lqd], 0
+    je .nl
+    mov byte [ffk_lqd], 0
+    or byte [ffk_pl + FFPL_NEW], FFPL_NLAMP
     call ffk_lampq
 .nl:
     call ffk_chipc
@@ -62,6 +74,7 @@ ffk_colours:
     FFE_VCALL FFV_PAL
     ret
 .haltq:
+    or byte [ffk_pl + FFPL_NEW], FFPL_NLAMP
     mov al, [ffk_lit + FFKL_OP + 4]
     mov ah, FFPL_LIT
     mul ah
@@ -165,6 +178,7 @@ ffk_chipc:
     mov [ffk_cq], ax
     mov [ffk_cq + 2], dx
     mov [ffk_cqs], bx
+    or byte [ffk_pl + FFPL_NEW], FFPL_NLAMP
     mov di, ffk_pl + FFPL_Q
     mov cx, FFK_NCHIP
     push ds
@@ -186,6 +200,39 @@ ffk_chipc:
     xor bh, bh
     mov byte [ffk_pl + FFPL_Q + bx], 2 * FFPL_LIT
 .r:
+    ret
+
+; ffk_lampn - ZF = 1: nothing ffk_lampq reads has changed since it last ran - the
+; lamps' own signature (ffk_lampw), the state, a signal going along its line, the
+; beat of the drive's cable, the switch's and the cone's poses, Turbo. Clobbers AX,
+; BX, CX, DX
+ffk_lampn:
+    mov ax, [ffk_lsig]
+    FFK_SG ffs_state
+    cmp word [ffs_state], FFST_CARRY
+    jne .still
+    add ax, [ffk_t]             ; (it moves in every image)
+.still:
+    FFK_SG ffk_sq + 2 * FFKB_SWITCH
+    FFK_SG ffk_sq + 2 * FFKB_SPEAKER
+    FFK_SG ffs_kickback
+    FFK_SG ffs_turbo
+    push ax
+    xor ax, ax
+    cmp word [ffs_cards + 2 * FFKD_DISK], 2
+    jb .beat
+    mov ax, [ffk_t]
+    xor dx, dx
+    mov bx, [ffe_rate]
+    mov cl, 3
+    shr bx, cl
+    div bx
+.beat:
+    pop bx
+    rol bx, 1
+    xor ax, bx
+    cmp ax, [ffk_lq]
+    mov [ffk_lq], ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -381,6 +428,8 @@ ffk_lampq:
     ret
 
 ffk_csig:   dw 0
+ffk_lq:     dw 0FFFFh           ; ffk_lampn's
+ffk_lqd:    db 0                ; ffk_lampq is due
 ffk_cq:     dw 0FFFFh, 0FFFFh
 ffk_cqs:    dw 0
 ffk_halt:   db 0

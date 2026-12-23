@@ -353,6 +353,11 @@ ffe_v_frame:
 ..@ffe_t_mrise:
     test byte [ffe_k + FFK_FLAGS], FFKF_PAL
     jz .mid1
+    call ffe_wnow               ; DX = HOW LATE IN THE BLANK this window is (PIT
+    sub ax, [ffe_k + FFK_REFP]  ; counts): a frame's work can end inside the one
+    cwd                         ; it is in time for
+    not dx
+    and dx, ax
     mov ax, 0001h               ; (not the frame's tick)
     FFE_VCALL FFV_PAL
 .mid1:
@@ -397,7 +402,13 @@ ffe_v_frame:
 .w1:
     call ffe_kwait
 .w2:
+    test byte [ffe_k + FFK_FLAGS], FFKF_PRE
+    jz .w3
+    call ffe_vrown
+    jmp short .w4
+.w3:
     call ffe_vr
+.w4:
     mov ax, [ffe_vsubs]         ; the present's rise: ffe_passed's base
     mov [ffe_psubs], ax
     mov ax, [ffe_vpit]
@@ -414,7 +425,16 @@ ffe_v_frame:
     test byte [ffe_k + FFK_FLAGS], FFKF_PAL ; has none of: a ball kept at the
     jz .nopal                   ; view's top stopped every cycle and every
     call ffe_palt               ; lamp for as long as it stayed there - the
-    FFE_VCALL FFV_PAL           ; owner's "freezes up the whole table"
+    test byte [ffe_r], FFR_ROW0 ; owner's "freezes up the whole table"
+    jz .pal1                    ; (DX, how late the rise was seen, and with it
+    push ax                     ; what the box took)
+    push dx
+    call ffe_wnow
+    pop dx
+    add dx, ax
+    pop ax
+.pal1:
+    FFE_VCALL FFV_PAL
 .nopal:                         ; (FLIPPER-SPEC 54)
     popf
     test byte [ffe_r], FFR_NONE | FFR_ROW0
@@ -485,7 +505,7 @@ ffe_v_frame:
 ; before it moves them), to the nearest refresh. Two when the frame was on
 ; time, three when it was late: the cycles are time's, so a late frame's
 ; step catches up. FFE_PALMAX at most - a launch's first frame, a hold: what
-; is over that is dropped, not chased. Clobbers BX, CX, DX
+; is over that is dropped, not chased. DX = FFV_PAL's. Clobbers BX
 ; -----------------------------------------------------------------------------
 FFE_PALMAX  equ 6
 ffe_palt:
@@ -519,6 +539,15 @@ ffe_palt:
     cmp cl, FFE_PALMAX
     jb .c
 .r:
+    mov dx, [ffe_k + FFK_REFP]  ; DX = how much later in its refresh this rise was
+    shr dx, 1                   ; seen than the last (an interrupt in the wait
+    sub bx, dx                  ; for it), or 0
+    mov dx, 0
+    jbe .on
+    or al, al
+    jnz .on
+    mov dx, bx
+.on:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1775,6 +1804,12 @@ ffe_vrmid:
     shr dx, 1
     cmp [ffe_kel], dx
     jb ffe_vr
+; ffe_vrown - ...and A PRESENT'S, on a card that was given the start address before
+; the wait: a retrace that has begun already began after that (ffe_vout), so it is
+; the one that takes it. Waited out as another's, the view changed in it and the
+; ball, the sprites and the palette a refresh later (640K: 1 to 3 images of 1,200,
+; those whose work ended within 600 clocks of the rise). Clobbers as ffe_vr
+ffe_vrown:
     mov dx, [ffe_k + FFK_VRPORT]
     mov bx, [ffe_k + FFK_VRBITS]
     mov ah, [ffe_k + FFK_VRHOLD]

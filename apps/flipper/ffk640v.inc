@@ -23,6 +23,7 @@ FFKN_N      equ 18
 FFK_NCHIP   equ 24
 FFK_STAND   equ 2               ; chips the refill stands up an image
 FFK_FAR     equ 5               ; lines the view moves in an image that is full
+FFK_CWAITS  equ 3
 FFK_WAITS   equ 2               ; ...and the images running that may be
 FFK_NEAR    equ 64              ; lines past the view a loose thing is kept up to
                                 ; date in: four images of the camera's best
@@ -241,6 +242,7 @@ ffe_props:
     cmp word [ffs_state], FFST_FREEZE
     jne .go
     mov byte [ffk_halt], 1
+    mov byte [ffk_busy], 0
     call ffk_haltop             ; (HLT blinks, and nothing else)
     jmp short .q
 .go:
@@ -248,6 +250,7 @@ ffe_props:
     add [ffk_t], ax
     call ffk_skin
     call ffk_chips              ; first: a chip's socket is what is under it
+    mov byte [ffk_busy], 0
     cmp byte [ffe_long], 0      ; (a long image: the rest an image later)
     jne .q
     call ffk_boxes
@@ -269,7 +272,7 @@ ffe_props:
     jz .turn
     inc byte [ffk_lwait]
     cmp byte [ffk_lwait], FFK_WAITS
-    jbe .q
+    jbe .bq
 .turn:
     mov byte [ffk_lwait], 0
     xor byte [ffk_turn], 1
@@ -281,9 +284,29 @@ ffe_props:
     jmp short .q
 .lo:
     call ffk_loosew
+    jmp short .q
+.bq:
+    mov byte [ffk_busy], FFPL_BUSY
 .q:
     call ffe_queue
     mov byte [ffe_posed], 0
+    mov al, [ffe_long]          ; NO COLOUR TURNS in an image that is full - long,
+    or al, [ffk_busy]           ; a flipper or the view on the move, a cell made -
+    jz .free                    ; but not FFK_CWAITS of them running
+    mov byte [ffk_busy], FFPL_BUSY
+    inc byte [ffk_cwait]
+    cmp byte [ffk_cwait], FFK_CWAITS
+    jb .col
+    mov al, [ffk_lnow]          ; (nor with the lamps' own work, for a while)
+    or al, [ffk_lqd]
+    jz .rel
+    cmp byte [ffk_cwait], 3 * FFK_CWAITS
+    jb .col
+.rel:
+    mov byte [ffk_busy], 0
+.free:
+    mov byte [ffk_cwait], 0
+.col:
     jmp ffk_colours
 
 ; ffk_skin - WHICH BALL (FLIPPER-SPEC 83): the bit; the phosphor while Turbo is in
@@ -964,6 +987,7 @@ ffk_tell:
     mov [ffk_lp + di], dx
     mov [ffk_lx + di], cx
     mov [ffk_ll + di], si
+    mov byte [ffk_busy], FFPL_BUSY
     mov ax, FFV_LOOSE * 256
     mov al, bl
 ..@ffe_t_loose0:
@@ -1188,6 +1212,8 @@ ffk_kt:     dw 0                ; the keys nobody presses: the next, and which
 ffk_opt:    dw 0
 ffk_bt:     dw 0
 ffk_bsig:   dw 0FFFFh
+ffk_busy:   db 0                ; FFPL_BUSY: this image has much to do
+ffk_cwait:  db 0                ; ...and those running that had
 ffk_lsig:   dw 0
 ffk_chipv:  dw 0
 ffk_hitt:   dw 0                ; when the ball was last struck

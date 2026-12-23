@@ -106,6 +106,9 @@ FFV_PAL     equ 6               ; AL = the field (0: the frame's TICK, and CL
                                 ; = the refreshes gone since the last one),
                                 ; AH = FFVP_*: palette steps that are due
                                 ; (FLIPPER-SPEC 54: a cycle is time's)
+                                ; DX = how late in the blank this window is, PIT
+                                ; counts, over a present's usual (a palette by
+                                ; state's: FLIPPER-SPEC 82)
 FFVP_HOLD   equ 1               ; ...AH: nothing is written (the tick falls)
 FFVP_LONG   equ 2               ; ...a long image: the cycles due since this
                                 ; tick wait a window - one
@@ -834,7 +837,11 @@ FFPL_HOLD   equ 1               ; byte: no run moves (HALT)
 FFPL_WAKE   equ 2               ; word: the runs awake, a bit each
 FFPL_HIT    equ 4               ; byte: another number each time the ball is struck
 FFPL_HEAT   equ 5               ; byte: 0 to 3
-FFPL_RSVD   equ 6               ; byte
+FFPL_NEW    equ 6               ; byte: what may differ from the last image's -
+FFPL_NRUN   equ 1               ; ...the runs, their times
+FFPL_NLAMP  equ 2               ; ...the lamps
+FFPL_BUSY   equ 4               ; ...and this image has much to do: no run steps in
+                                ; it, and one group of the rest is made
 FFPL_MUL    equ 7               ; 13 bytes: a run's time a step, in sixteenths
 FFPL_Q      equ 20              ; 98 bytes: entries 158 up, how lit: 0 to
 FFPL_LIT    equ 16              ; ...this; more: halfway to white

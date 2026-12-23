@@ -28257,13 +28257,12 @@ SOAK += (
           (("vga", 76), ("cga", 51), ("herc", 50)))
     + _ff("k640-played", ("ffk2.py", "--played", "1200", "--hand", "8"), _FF_K640_SHIPPED,
           "640K played with real keys, every finished frame against the "
-          "picture. Not on the VGA: a VIDEO card's change shows an image or "
-          "two of old colours there (FLIPPER-SPEC 82)",
-          (("cga", 38), ("herc", 50)))
+          "picture: every colour of it on the VGA (FLIPPER-SPEC 81, 82)",
+          (("vga", 55), ("cga", 38), ("herc", 50)))
     + _ff("k640-looks", ("ffk2.py", "--looks"), _FF_K640_SHIPPED,
           "Is every look a VIDEO card, Turbo, BOOT and the saver give 640K the "
           "one its page has (FLIPPER-SPEC 82)?",
-          (("cga", 20), ("herc", 17)))
+          (("vga", 25), ("cga", 20), ("herc", 17)))
     + _ff("k640-help", ("ffk2.py", "--pages"), _FF_K640,
           "640K's five help pages against sim/ffhelp.py's own render of its "
           "chunk, and the game as it was when they shut (FLIPPER-SPEC 66.8)",
