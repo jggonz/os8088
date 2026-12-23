@@ -949,7 +949,7 @@ page("newhigh", "the end", LOW, "GAMEOVER with a score past the best", "a key",
      SCORE="702,900")
 # ATTRACT's (k640/ATTRACT.md): three seconds each, `high` between the second and the third
 page("atitle", "attract", ANY, "attract, by turns", "3 s", [mid("640K", 4, 3, "5x7"), mid("FLOPPY FLIPPER", 15, 2)])
-page("atkey", "attract", ANY, "attract, by turns", "3 s", [mid("PRESS ANY KEY", 6, blink="on"), mid("(THAT IS ENTER)", 14, 2)])
+page("atkey", "attract", ANY, "attract, by turns", "3 s", [mid("PRESS ANY KEY", 6, blink="on"), mid("(WHERE IS IT?)", 14, 2)])
 page("atplay", "attract", ANY, "attract, by turns", "3 s", [mid("ABORT, RETRY,", 6), mid("PLAY?", 13, blink="on")])
 page("athelp", "attract", ANY, "attract, by turns", "3 s", [mid("PRESS H", 6), mid("FOR HELP", 13, 2)])
 

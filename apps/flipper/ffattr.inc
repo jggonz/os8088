@@ -12,9 +12,9 @@
 ;                                   ffe_camera - or the count to it after a
 ;                                   game is over
 ;   the frame's end     ffa_code    FFX_NEW in the image a game begins in
-;   ffe_keys            ffa_keys    Enter, R or Space asks for a game
-;   ffe_input           ffa_input   the plunger's key is nobody's until it
-;                                   has come up
+;   ffe_keys            ffa_keys    any key asks for a game
+;   ffe_input           ffa_input   a key held as a game begins is nobody's
+;                                   until it has come up
 ;   ffe_props           (a compare) no walk: the lamps' wants are the show's
 ;   ffe_display         ffa_words   the page of words that shows
 ;   ffe_dline1          ffa_text    ...and where its two lines are
@@ -56,7 +56,10 @@ ffa_init:
     mov di, ffa_z0
     mov cx, ffa_z1 - ffa_z0
     rep stosb
-    mov byte [ffa_kprev], 0FFh  ; (a key held as the game opens asks nothing)
+    mov di, ffa_kprev           ; (a key held as the game opens asks nothing)
+    mov cx, 8
+    dec ax
+    rep stosw
     mov si, [ffe_l + FFL_HEAD]
     mov cx, [si + FFT_NCHUNK]
     add si, FFT_DIR
@@ -363,8 +366,8 @@ ffa_cam:
 ; new game (ffe_newgame: its walk gives the lamps back to the rules), the
 ; key's own image or later - [ffa_wait] is the table's: images it still wants,
 ; the view standing, before its show is out of the way - the
-; frame to answer FFX_NEW (the spine starts the table's song from its top),
-; and the plunger's key masked until it has come up. Clobbers everything but
+; frame to answer FFX_NEW (the spine starts the table's song from its top).
+; Clobbers everything but
 ; DS; ES = DS
 ffa_begin:
     cmp byte [ffa_wait], 0
@@ -379,7 +382,6 @@ ffa_begin:
     mov [ffe_cdir], al
     inc ax
     mov [ffa_new], al
-    mov [ffa_pmask], al
     call ffe_newgame
     mov byte [ffe_mwl], 0FFh
     ret
@@ -477,51 +479,101 @@ ffa_apply:
     ret
 
 ; -----------------------------------------------------------------------------
-; ffa_keys - ffe_keys's: Enter, R or Space going down in attract ASKS FOR A
-; GAME (ATTRACT.md "A game begins"): the pan stops and the view leaves for
-; the plunger. Alt+Enter never comes here (it is the window's). The keys'
-; last state is kept whatever runs, so one held from a game asks nothing.
-; Clobbers AX
+; ffa_keys - ffe_keys's: PRESS ANY KEY. A key going down that has no work of its own
+; ([ffa_any]) asks for a game in attract (ATTRACT.md "A game begins": the pan
+; stops and the view leaves for the plunger), and begins one when a game has been
+; over for FFA_OVERK - whoever still works the flippers as the last ball drains is
+; to see the score; Enter and R do not wait (ffe_keys). Not with Alt held (the
+; window's) nor in a pause. [ffa_down] = one went down in this frame, for a table
+; whose ball waits for a key (640K's). The keys are looked at while no ball is in
+; play and in attract alone; what was down a frame before is kept, so one held from
+; a game asks nothing.
+; -> CF = 1: a new game, now. Clobbers AX, BX, DX
 ; -----------------------------------------------------------------------------
 ffa_keys:
-    xor al, al
-    test byte [ffe_kmap + (KS_ENTER >> 3)], 1 << (KS_ENTER & 7)
-    jz .k1
-    or al, 1
-.k1:
-    test byte [ffe_kmap + (KS_R >> 3)], 1 << (KS_R & 7)
-    jz .k2
-    or al, 1
-.k2:
-    test byte [ffe_kmap + (KS_SPACE >> 3)], 1 << (KS_SPACE & 7)
-    jz .k3
-    or al, 2
-.k3:
-    mov ah, al
-    xchg ah, [ffa_kprev]
-    not ah
-    and al, ah
-    jz .r
+    xor dx, dx
+    cmp byte [ffe_attr], dl
+    jne .look
+    cmp word [ffs_state], FFST_PLAY
+    jne .look
+.none:
+    mov byte [ffa_down], 0
+.no:
+    clc
+    ret
+.look:
+    xor bx, bx
+.k:
+    mov ax, [ffe_kmap + bx]
+    push ax
+    xchg ax, [ffa_kprev + bx]
+    not ax
+    and ax, [ffa_any + bx]
+    pop word [ffa_kt]
+    and ax, [ffa_kt]
+    or dx, ax                   ; DX = any that went down
+    inc bx
+    inc bx
+    cmp bl, 16
+    jb .k
+    test byte [ffe_set], FFS_STILL
+    jnz .none
+    test byte [ffe_kmap + (KS_ALT >> 3)], 1 << (KS_ALT & 7)
+    jnz .none
+    or dl, dh
+    mov [ffa_down], dl
     cmp byte [ffe_attr], 0
-    je .r
+    jne .attr
+    inc word [ffa_ovk]
+    cmp word [ffs_state], FFST_OVER
+    je .over
+    mov word [ffa_ovk], 0
+    jmp short .no
+.over:
+    or dl, dl
+    jz .no
+    mov bx, [ffe_l + FFL_DESC]
+    mov ax, [bx + FFP_FPS]
+    mov bx, ax
+    shr bx, 1
+    add ax, bx                  ; (a second and a half)
+    cmp ax, [ffa_ovk]
+    ret                         ; (CF = 1: longer than that)
+.attr:
+    or dl, dl
+    jz .no
     mov byte [ffa_leave], 1
-.r:
-    ret
+    ret                         ; (CF = 0)
 
-; ffa_input - ffe_input's last word: AL = the frame's input. THE KEY THAT
-; STARTED THE GAME IS NOBODY'S UNTIL IT HAS COME UP: the plunger's bit is
-; masked from the image a game begins until an image has seen it clear, so a
-; Space still held from the start does not charge it. Preserves all but AL
+; every key but those the engine and the spine have work for: Esc, 1, 2, T, U, P, S, F,
+; H, L, N, Alt
+%macro FFA_ANY 1-*
+%assign ffa_i_ 0
+%rep 8
+ %assign ffa_w_ 0FFFFh
+ %rep %0
+  %if ((%1) >> 4) = ffa_i_
+   %assign ffa_w_ ffa_w_ & ~(1 << ((%1) & 15))
+  %endif
+  %rotate 1
+ %endrep
+    dw ffa_w_ & 0FFFFh
+ %assign ffa_i_ ffa_i_ + 1
+%endrep
+%endmacro
+ffa_any:    FFA_ANY KS_ESC, KS_1, KS_2, KS_T, KS_U, KS_P, KS_S, KS_F, KS_H, KS_L, KS_N, KS_ALT
+
+; ffa_input - ffe_input's last word: AL = the frame's input. WHAT WAS HELD AS THE GAME
+; BEGAN IS NOBODY'S UNTIL IT HAS COME UP: the key that started it, or a flipper's, does
+; not charge the plunger or send the ball that waits. [ffa_pmask] = those bits (all, as
+; ffe_newgame leaves it), each until an image has seen it clear. Preserves all but AL
 ffa_input:
-    cmp byte [ffa_pmask], 0
-    je .r
-    test al, FFI_PLUNGE
-    jnz .m
-    mov byte [ffa_pmask], 0
-.r:
-    ret
-.m:
-    and al, ~FFI_PLUNGE
+    push bx
+    mov bl, [ffa_pmask]
+    and bl, al
+    mov [ffa_pmask], bl
+    xor al, bl
+    pop bx
     ret
 
 ; ffa_code - the frame's answer: FFX_NEW in the frame a game began in, else
@@ -582,8 +634,12 @@ ffa_pgi:    db 0                ; the page that shows
 ffa_wait:   db 0                ; images a table keeps a game waiting (ffa_begin)
 ffa_ng:     db 0                ; the show's groups
 ffa_new:    db 0                ; a game began in this frame (ffa_code)
-ffa_pmask:  db 0                ; the plunger's key has not come up (ffa_input)
-ffa_kprev:  db 0                ; the start keys last frame: 1 Enter or R, 2 Space
+ffa_down:   db 0                ; a key of no other work went down (ffa_keys)
+ffa_pmask:  db 0                ; the inputs that have not come up (ffa_input)
+    align 2, db 0
+ffa_ovk:    dw 0                ; frames a game has been over
+ffa_kt:     dw 0
+ffa_kprev:  times 8 dw 0        ; the keys as ffa_keys last saw them
 ffa_pp:     dw 0                ; the pages: byte P, P x FFAP_SIZE (0: none)
 ffa_gp:     times FFA_MAXG dw 0 ; a group's record in the head
 ffa_gc:     times FFA_MAXG db 0 ; ...images to its next step

@@ -266,6 +266,7 @@ ffkw_event:
     mov word [ffkw_turn], 0
     ret
 .hot:
+    mov word [ffkw_turn], 0
     FFKW_SAY HOT, 3, 6
 .mem:
     cmp word [ffs_xlit], 0
@@ -592,9 +593,13 @@ ffkw_page:
     jb .t
     sub cx, si
 .t:
+    mov al, FFWP_HOT            ; (overheated, until it has cooled)
+    cmp word [ffs_hot], 0
+    jne .heat
     cmp word [ffs_turbo], 0
     je .n5
     mov al, FFWP_TURBO
+.heat:
     mov dx, si
     shr dx, 1
     cmp cx, dx

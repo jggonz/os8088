@@ -27,6 +27,13 @@
 %ifdef FD_VGA
  %define HP_VGA
 %endif
+%ifdef HP_VGA                   ; a card a table's looks are something on
+ %define FV_LOOKS 1
+%elif FV_KIND = FFK_CGA
+ %define FV_LOOKS 1
+%else
+ %define FV_LOOKS 0
+%endif
 
 ; --- the room's end: the glyphs, and what help keeps while it is open --------
 FHP_GLY     equ ffv_cov + FFCOV_ROOM - FFH_GLYB
@@ -48,7 +55,11 @@ FHP_BY1     equ FHP_SAV - 22
 FHP_BX0     equ FHP_SAV - 24    ; ...its first unit, and its units
 FHP_BW      equ FHP_SAV - 26
 FHP_VCOL    equ FHP_SAV - 30    ; the VGA's: the four roles' DAC entries
-%if HP_NSPR + 30 + FFH_GLYB > FFH_TAIL
+FHP_WAS     equ FHP_SAV - 32    ; the look the game is in, and whether its runs
+                                ; stood (FFPL_LOOK, FFPL_HOLD)
+FHP_PAGE    equ FHP_SAV - 34    ; the page
+FHP_PL      equ FHP_SAV - 34 - FFPL_SIZE ; the VGA's: what is asked of its palette
+%if HP_NSPR + 34 + FFPL_SIZE + FFH_GLYB > FFH_TAIL
  %error "ffabi.inc's FFH_TAIL is short of help's notes"
 %endif
 
@@ -280,13 +291,22 @@ fhp_page:
     mov [si + 3], ax
     mov byte [si + 5], 0
     pop bx
+    mov [FHP_PAGE], bl
     shl bx, 1
     mov si, [ffv_cov + FFHC_PAGE + bx]
     add si, ffv_cov             ; SI = the page
     mov [FHP_LIT], si
     push si
+ %if FV_LOOKS
+    cmp byte [ffv_cov + FFHC_OWN], 2
+    jne .plain
+    call fhp_look               ; (dark, then the page's look, and only then it)
+    jmp short .dark
+.plain:
+ %endif
     call fhp_poses
     call fhp_clear
+.dark:
     pop si
     lodsb                       ; (its lamps)
     xor ah, ah
@@ -325,6 +345,7 @@ fhp_page:
     mov dl, HP_ACCENT
     call fhp_text
 %ifdef HP_VGA
+fhp_show:                       ; the VGA's: the page's lines on the glass
     mov dx, 3C4h                ; (all four planes, as the game's copies do)
     mov ax, 0F02h
     out dx, ax
@@ -337,6 +358,94 @@ fhp_page:
 .r:
 %endif
     ret
+
+%if FV_LOOKS
+; -----------------------------------------------------------------------------
+; fhp_look - THE PAGE'S LOOK (FLIPPER-SPEC 66.8): the screen all ground first, so
+; that no picture is ever seen in another's colours, then the look, whole.
+; Clobbers everything but DS
+; -----------------------------------------------------------------------------
+fhp_look:
+    mov al, [FHP_PAGE]
+    mov ah, FFHL_SIZE
+    mul ah
+    mov si, ax
+    add si, [ffv_cov + FFHC_LOOKS]
+    add si, ffv_cov
+    lodsb
+    push ax
+ %ifdef HP_VGA
+    lodsw
+    mov [FHP_VCOL], ax
+    lodsw
+    mov [FHP_VCOL + 2], ax
+    call fhp_clear
+    call fhp_blank              ; (the first page's view comes with it)
+    call fhp_show
+    pop ax
+    ; falls into fhp_colour
+
+; fhp_colour - AL = a look: every colour of it on the card, some seven refreshes,
+; and the runs as they stand
+fhp_colour:
+    mov ah, 1
+    mov [FHP_PL + FFPL_LOOK], ax
+  %if FFPL_HOLD != FFPL_LOOK + 1
+   %error "fhp_colour writes the look and the hold together"
+  %endif
+    mov cx, 40                  ; (bounded: a queue is 64 long at most)
+.p:
+    push cx
+    push ds
+    pop es
+    mov si, FHP_PL
+    call ffv_pset
+    call fhp_tick
+    pop cx
+    mov ax, [ffv_pmh]
+    xor ax, [ffv_pmt]
+    mov bx, [ffv_pwh]
+    xor bx, [ffv_pwt]
+    or ax, bx
+    or ax, [ffv_pbo]
+    loopnz .p
+    ret
+ %else
+    call fhp_clear
+    pop ax
+    ; falls into fhp_colour
+
+; fhp_colour - AL = a look: its two registers, now, and the accent it has: its
+; colour 1 - or white where that is every other dot of 640
+fhp_colour:
+    call ffv_setof
+    push ax
+    call fhp_blank
+    pop ax
+    mov dx, 3D8h
+    out dx, al
+    inc dx
+    xchg al, ah
+    out dx, al
+    mov bx, 5555h
+    test ah, 10h
+    jz .c
+    mov bx, 0FFFFh
+.c:
+    mov [fhp_ink + 2 * HP_ACCENT], bx
+    ret
+
+; ffv_setof - AL = a look -> AX = its two registers. Clobbers BX
+ffv_setof:
+    mov bx, [ffv_fj + FFJ_FLS]
+    mov bx, [ffv_fj + bx + FFBK_PAL]
+    xor ah, ah
+    shl ax, 1
+    add bx, ax
+    mov ax, [ffv_fj + bx]
+    ret
+ %endif
+%endif
 
 ; -----------------------------------------------------------------------------
 ; fhp_text - characters from SI to a 0, from cell AL, AH (column, row), in
@@ -895,16 +1004,24 @@ fhp_open:
     out dx, ax
 .nob:
     call fhp_blank
-    mov ax, [ffv_cov + FFHC_RGB] ; THE FOUR COLOURS: entries of the table's own,
-    mov dx, [ffv_cov + FFHC_RGB + 2] ; which it has none to spare beside...
-    cmp byte [ffv_cov + FFHC_OWN], 0
-    jne .own
-    mov ax, HP_DAC + 256 * (HP_DAC + 1) ; ...or 240 to 243, and the chunk's in them
-    mov dx, HP_DAC + 2 + 256 * (HP_DAC + 3)
-.own:
-    mov [FHP_VCOL], ax
-    mov [FHP_VCOL + 2], dx
-    jne .cd
+    cmp byte [ffv_cov + FFHC_OWN], 2 ; A PAGE HAS A LOOK of the table's: what is
+    jne .four                   ; asked of the palette is kept, whole
+    push ds
+    pop es
+    mov si, ffv_pwant
+    mov di, FHP_PL
+    mov cx, FFPL_SIZE / 2
+  %if FFPL_SIZE & 1
+   %error "fhp_open copies words"
+  %endif
+    rep movsw
+    mov byte [FHP_PL + FFPL_NEW], 0
+    mov ax, [ffv_pwant + FFPL_LOOK]
+    mov [FHP_WAS], ax
+    ret
+.four:                          ; THE FOUR COLOURS: 240 to 243, the chunk's in them
+    mov word [FHP_VCOL], HP_DAC + 256 * (HP_DAC + 1)
+    mov word [FHP_VCOL + 2], HP_DAC + 2 + 256 * (HP_DAC + 3)
     mov dx, 3C8h
     mov al, HP_DAC
     out dx, al
@@ -915,14 +1032,8 @@ fhp_open:
     lodsb
     out dx, al
     loop .c
-.cd:
 %elif FV_KIND = FFK_CGA
-    mov ax, 5555h               ; the accent: the table's colour 1 - or white, for a
-    cmp byte [ffv_cov + FFHC_OWN], 0 ; table that may be in 640 dots of one, where 1
-    je .ink                     ; is every other dot
-    mov ax, 0FFFFh
-.ink:
-    mov [fhp_ink + 2 * HP_ACCENT], ax
+    mov word [fhp_ink + 2 * HP_ACCENT], 5555h ; (the accent: the table's colour 1)
 %endif
     ret
 
@@ -934,6 +1045,14 @@ fhp_shut:
     mov word [FHP_LIT], 0       ; the lamps and the mood as the engine has them
     call fhp_poses
 %ifdef HP_VGA
+    cmp byte [ffv_cov + FFHC_OWN], 2
+    jne .same                   ; the game's look back, behind a screen of ground
+    call fhp_clear
+    mov al, [FHP_WAS]
+    call fhp_colour
+    mov al, [FHP_WAS + 1]
+    mov [ffv_pwant + FFPL_HOLD], al
+.same:
     mov al, 1                   ; the ball, on the table; the game's view; and
     call fhp_ball               ; once the page is off the glass, its lines
     call ffv_start
@@ -959,6 +1078,13 @@ fhp_shut:
     mov [ffv_nowed], al
     mov [ffv_old], al           ; (the ball's next image is a new one)
     call fhp_ground             ; black, the view's own start, then its rows
+%if FV_LOOKS
+    cmp byte [ffv_cov + FFHC_OWN], 2
+    jne .same
+    mov al, [ffv_look]
+    call fhp_colour
+.same:
+%endif
     mov ax, [ffv_line]          ; down the glass
     mov cl, FV_LSH
     shr ax, cl
@@ -1040,6 +1166,7 @@ fhp_tick:
     pushf
     call fhp_blank
     cli
+    xor dx, dx                  ; (the blank has only begun: all of it)
     mov ax, 0
     mov cl, 1
     mov bx, ds

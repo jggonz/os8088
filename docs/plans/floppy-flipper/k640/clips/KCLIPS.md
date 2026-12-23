@@ -235,7 +235,7 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 | `high` | BEST SCORE / {HIGH} / 640K IS ENOUGH | lower | GAMEOVER, by turns with `over` | a key |
 | `newhigh` | NEW HIGH SCORE / {SCORE} | lower | GAMEOVER with a score past the best | a key |
 | `atitle` | 640K / FLOPPY FLIPPER | either | attract, by turns | 3 s |
-| `atkey` | PRESS ANY KEY / (THAT IS ENTER) | either | attract, by turns | 3 s |
+| `atkey` | PRESS ANY KEY / (WHERE IS IT?) | either | attract, by turns | 3 s |
 | `atplay` | ABORT, RETRY, / PLAY? | either | attract, by turns | 3 s |
 | `athelp` | PRESS H / FOR HELP | either | attract, by turns | 3 s |
 

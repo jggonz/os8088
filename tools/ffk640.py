@@ -1310,13 +1310,17 @@ def attract_chunk():
     return m.chunk()
 
 
-def help_words():
-    """The help pages (k640/khelp.py: its words, FLIPPER-SPEC 66.8)."""
+def load_khelp():
     import importlib.util
     spec = importlib.util.spec_from_file_location("khelp", DIR / "khelp.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    return m.chunk()
+    return m
+
+
+def help_words():
+    """The help pages (k640/khelp.py: its words, FLIPPER-SPEC 66.8)."""
+    return load_khelp().chunk()
 
 
 def shots():

@@ -8,9 +8,11 @@ The bytes, the grid and the page's items are Event Horizon's (../sim/HELP.md) an
 so is the code that makes them (../sim/ffhelp.py: Page, compile_chunk). What is
 this table's is here: the features, by their names in k640-props.json and
 klayout's numbers in k640.table.json; the words, which are DESIGN.md's rules; and
-the four colours, which are ENTRIES OF THE TABLE'S OWN PALETTE and not colours
-(byte 3 of the chunk 1): 640K has none to spare, and its displays' own sixteen
-follow the VIDEO card, so the pages do too. No page lists a lamp: which are lit is
+EACH PAGE'S LOOK: MONO, CGA, EGA, VGA and Turbo's, one after another, whatever look
+the game is in (byte 3 of the chunk 2; the word at 4 is where LOOKS are). A page's
+four colours are ENTRIES OF THE TABLE'S OWN PALETTE, as that look has them: 640K has
+none to spare. The CGA's are its colour 0, 3 and 1, in the look's own set, and there
+Turbo's look is the VGA's; a Hercules has no colours. No page lists a lamp: which are lit is
 this table's code's to say, and they stand as the game has them.
 
 tools/ffk640.py help_chunk() calls chunk() at every build; nothing is kept.
@@ -21,7 +23,13 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DAC = (80, 93, 95, 95)                 # ground, words, accent, mark: the displays' darkest and lightest
+LOOKS = [                              # a page: its look (FFPL_LOOK); ground, words, accent, mark (k640-build.json's art)
+    (0, 0, 17, 19, 19),                # MONO: green, and its palest
+    (1, 0, 19, 6, 22),                 # CGA: white, cyan, magenta
+    (2, 0, 17, 31, 8),                 # EGA: grey, yellow, green
+    (3, 0, 18, 31, 46),                # VGA: silver, gold, pale blue
+    (4, 0, 26, 38, 42),                # Turbo: cream, orange, red
+]
 
 
 def _ffhelp():
@@ -143,10 +151,12 @@ def pages(H, F):
 
 def chunk():
     H = _ffhelp()
-    raw = bytearray(H.compile_chunk(pages(H, Features())))
-    raw[3] = 1
-    raw[4:16] = bytes(DAC) + bytes(8)
-    return bytes(raw)
+    pgs = pages(H, Features())
+    raw = bytearray(H.compile_chunk(pgs))
+    assert len(pgs) == len(LOOKS)
+    raw[3] = 2
+    raw[4:16] = len(raw).to_bytes(2, "little") + bytes(10)
+    return bytes(raw) + b"".join(map(bytes, LOOKS))
 
 
 if __name__ == "__main__":

@@ -493,7 +493,7 @@
   {"name": "atkey", "group": "attract", "display": "either", "when": "attract, by turns", "until": "3 s", "example": {}, "note": "",
    "elements": [
     {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "PRESS ANY KEY", "level": 3, "align": "center", "blink": "on"},
-    {"op": "text", "font": "3x5", "x": null, "y": 14, "s": "(THAT IS ENTER)", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 14, "s": "(WHERE IS IT?)", "level": 2, "align": "center"}
    ]},
   {"name": "atplay", "group": "attract", "display": "either", "when": "attract, by turns", "until": "3 s", "example": {}, "note": "",
    "elements": [

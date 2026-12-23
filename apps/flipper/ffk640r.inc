@@ -323,6 +323,11 @@ ffp_rules:
     mov ax, [ffp_add]
     mul word [ffk_mul]
     add dx, cx
+    cmp word [ffs_hot], 0       ; OVERHEATED: half, until the bar is empty
+    je .whole
+    shr dx, 1
+    rcr ax, 1
+.whole:
     add ax, [ffs_score]
     adc dx, [ffs_score + 2]
     cmp dx, 9999999 >> 16

@@ -67,7 +67,7 @@
     if (e.code === "KeyP" || e.code === "Escape") { if (!e.repeat) { snd.wake(); pause(!paused); } return; }
     if (e.code === "KeyM") { if (!e.repeat) mute(); return; }
     let k = KEY[e.code];
-    if (!k && !game.robot && !paused && game.S.state === M.ST_WAIT && /^(Key|Digit|Enter|Period|Comma|Semicolon)/.test(e.code)) k = 4;       // it does say ANY key
+    if (!k && !paused && (game.robot || game.S.state === M.ST_WAIT || game.S.state === M.ST_OVER) && /^(Key|Digit|Enter|Period|Comma|Semicolon)/.test(e.code)) k = 4;       // it does say ANY key
     if (!k) return;
     e.preventDefault();
     if (e.repeat || down[e.code]) return;

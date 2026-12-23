@@ -205,7 +205,7 @@ FFHV_TICK   equ 4               ; the next retrace waited for, and the
                                 ; palette's cycles in it
 FFV_NVERB   equ 18
 FFH_GLYB    equ 95 * 8
-FFH_TAIL    equ 896             ; the room's end: the glyphs, the module's notes
+FFH_TAIL    equ 1024            ; the room's end: the glyphs, the module's notes
 FFH_VGAB    equ 64384           ; 200 lines of 320, and the ball's box
 FFV_DALL    equ 576             ; a budget that writes the whole display
                                 ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)
@@ -535,9 +535,13 @@ FFC_CODE    equ 29              ; THE TABLE'S OWN CODE, every card's: an image a
 FFC_HELP    equ 28              ; the help pages, stored, every card's: read
                                 ; when H is pressed, by no launch
 FFHC_N      equ 1               ; byte: pages (byte 0 is the format, 1)
-FFHC_OWN    equ 3               ; byte: 1, the VGA's colours are entries of the
-                                ; table's own palette, not colours for 240 to 243
-FFHC_RGB    equ 4               ; ...the four: 12 bytes of colours, or 4 entries
+FFHC_OWN    equ 3               ; byte: 2, EACH PAGE IN A LOOK OF THE TABLE'S OWN
+                                ; (FLIPPER-SPEC 66.8); else its colours are here
+FFHC_RGB    equ 4               ; 12 bytes: the VGA's four, for 240 to 243 -
+FFHC_LOOKS  equ 4               ; or a word, where FFHL_SIZE bytes a page are:
+FFHL_LOOK   equ 0               ; ...byte: the look (FFPL_LOOK's; FFV_CSET's)
+FFHL_VGA    equ 1               ; ...and the four as entries of the VGA's palette
+FFHL_SIZE   equ 5
 FFHC_FOOT   equ 16              ; word: the foot line
 FFHC_PAGE   equ 18              ; a word a page; behind them the glyphs, 80h up
 FFHI_PICT   equ 1               ; an item's kind
