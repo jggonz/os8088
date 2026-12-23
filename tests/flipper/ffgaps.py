@@ -3,7 +3,7 @@
 reach the rest (FLIPPER-SPEC 97). HOST ONLY: the two models and nothing else.
 
     python3 tests/flipper/ffgaps.py [eh|k640] [vga|cga|herc] [--all] [--quick]
-    python3 tests/flipper/ffgaps.py --mutants [eh|k640] [--card vga]
+    python3 tests/flipper/ffgaps.py --mutants [eh|k640] [vga]   # (minutes)
     python3 tests/flipper/ffgaps.py --record eh vga       # (JSON, for ffstage.py)
 
 A step trace (ffe2.py, ffk2.py) proves the guest is the model on the steps its
@@ -1277,6 +1277,89 @@ def survey(table, card, steps, only=None):
     return out, domain(table, mod), asked(table, mod), misses, D
 
 
+def breaks_of(path):
+    """Every single break of a model's step: [(line, what, change(tree))]"""
+    src = path.read_text()
+    out = []
+
+    def nodes(tree):
+        for f in ast.walk(tree):
+            if isinstance(f, ast.FunctionDef) and f.name not in NOTRULES and f.name not in ("place", "tdiv"):
+                yield from ((f.name, n) for n in ast.walk(f))
+    FLIP = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq}
+    for i, (fn, n) in enumerate(nodes(ast.parse(src))):
+        text = " ".join((ast.get_source_segment(src, n) or "").split())
+        if isinstance(n, (ast.If, ast.While, ast.IfExp)):
+            t = " ".join((ast.get_source_segment(src, n.test) or "").split())
+
+            def turn(tree, i=i):
+                m = [x for _, x in nodes(tree)][i]
+                m.test = ast.UnaryOp(ast.Not(), m.test)
+            out.append((n.lineno, "%s: %s, turned round" % (fn, t), turn))
+        elif isinstance(n, ast.Compare) and type(n.ops[0]) in FLIP:
+            def end(tree, i=i):
+                m = [x for _, x in nodes(tree)][i]
+                m.ops[0] = FLIP[type(m.ops[0])]()
+            out.append((n.lineno, "%s: %s, its %s one off" % (fn, text, "end" if not isinstance(n.ops[0], (ast.Eq, ast.NotEq)) else "sense"), end))
+        elif isinstance(n, ast.Constant) and type(n.value) is int and n.value not in (256,):
+            def off(tree, i=i):
+                [x for _, x in nodes(tree)][i].value += 1
+            line = src.splitlines()[n.lineno - 1].split("#")[0].strip()
+            out.append((n.lineno, "%s: the %d in %s" % (fn, n.value, line), off))
+    return out
+
+
+def lived(job):
+    """One break: -> its name when every step of every script is as it was"""
+    import signal
+    table, name, i = job
+    path = SIM / "ffsim.py" if name == "ffsim" else KDIR / "ksim.py"
+    line, what, change = breaks_of(path)[i]
+
+    def bell(*a):
+        raise TimeoutError
+    signal.signal(signal.SIGALRM, bell)
+    signal.alarm(20)
+    try:
+        mod = load(table, {name: change}, plain=True)
+        S = object.__new__(mod.Sim if table == "eh" else mod.KSim)
+        S.__dict__.update(JOB["base"].__dict__)
+        for st in JOB["stages"]:
+            for seg in st["segs"]:
+                it = iter(seg["state"])
+                for n in JOB["names"]:
+                    v = getattr(JOB["base"], n)
+                    setattr(S, n, [next(it) for _ in v] if isinstance(v, list) else next(it))
+                S.ev = []
+                for k, w, e in zip(seg["keys"], seg["snaps"], seg["events"]):
+                    S.step(k)
+                    if S.ev != e or flat(S, JOB["names"]) != w:
+                        return None
+    except Exception:                                  # noqa: BLE001 (a break that stops the model is seen)
+        return None
+    finally:
+        signal.alarm(0)
+    return "%s:%d  %s" % (name, line, what)
+
+
+JOB = {}
+
+
+def mutants(table, card, jobs):
+    import multiprocessing as mp
+    mod = load(table)
+    D = staged(table, card, mod)
+    JOB.update(base=D.base, stages=D.stages, names=[n for n in D.names if n != "hitdrop"])
+    name = "ffsim" if table == "eh" else "ksim"
+    todo = [(table, name, i) for i in range(len(breaks_of(SIM / "ffsim.py" if table == "eh" else KDIR / "ksim.py")))]
+    with mp.get_context("fork").Pool(jobs) as pool:
+        left = [r for r in pool.imap(lived, todo, 4) if r]
+    print("==== %s, %s: the model's step broken in %d places, one at a time: %d seen by the staged scripts, %d not"
+          % (table, card, len(todo), len(todo) - len(left), len(left)))
+    for r in left:
+        print("     " + r)
+
+
 def report(table, cards, steps, everything):
     bad = 0
     res = {}
@@ -1331,6 +1414,8 @@ def main():
     ap.add_argument("--record", action="store_true", help="a card's staged scripts as JSON")
     ap.add_argument("--steps", type=int, default=60000)
     ap.add_argument("--all", action="store_true", help="every line of the table, not the unmet alone")
+    ap.add_argument("--mutants", action="store_true", help="break the models a place at a time: which breaks no script shows")
+    ap.add_argument("--jobs", type=int, default=2)
     a = ap.parse_args()
     tables = [t for t in ("eh", "k640") if t in a.what] or ["eh", "k640"]
     cards = [c for c in CARDS if c in a.what] or list(CARDS)
@@ -1339,6 +1424,10 @@ def main():
         D = staged(tables[0], cards[0], mod)
         json.dump(dict(fields=[[n, len(getattr(D.base, n)) if isinstance(getattr(D.base, n), list) else 0] for n in D.names],
                        stages=D.stages), sys.stdout, separators=(",", ":"))
+        return 0
+    if a.mutants:
+        for t in tables:
+            mutants(t, cards[0], a.jobs)
         return 0
     ok = True
     for t in tables:
