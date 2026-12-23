@@ -811,3 +811,28 @@ against the picture with none wrong.
 - **A stopgap keeps the game whole**: the packer hands the engine the old
   plunger's numbers until the new plunger is ported. The handoff document
   says what is owed.
+
+### Half a step at a time
+
+- **The scroll was to be made twice as smooth by showing the view halfway
+  between two pictures.** Priced first, on the real game: the ball is painted
+  on the glass, so in that half-view it would ride with the table and then
+  jump back. The fix for a jerky table would have been a shaking ball.
+- **What works is showing both late.** The picture that is ready is shown with
+  the table and the ball halfway, and a refresh later both arrive. It costs
+  one refresh of delay while the view moves.
+- **The Hercules could not afford it everywhere.** At its fastest chase there
+  is no time to draw the ball twice, and trying cost more late frames than it
+  gave smooth ones. Left whole there, 93 in 100 of the slower steps are
+  smooth. The owner's reading: the slow scrolling is what stuttered.
+- **Help has no pictures in it.** A page is words and the places on the table
+  to copy from, 4KB for ten pages. The game cannot move under a page because
+  the engine is simply not called.
+- **A lamp that lit its neighbour.** Each lit lamp was cut out of a picture
+  with every lamp lit, so 3X also painted 4X. Nobody had seen it; a check that
+  tried every pair in every state did.
+- **Two of the checks could not fail.** They printed "wrong" and reported
+  success. The earlier runs were read again: none had been wrong.
+- **One key release that goes missing** on the VGA was chased for an hour and
+  not caught. Help was made not to need it.
+
