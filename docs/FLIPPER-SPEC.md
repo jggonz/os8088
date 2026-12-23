@@ -49,8 +49,9 @@ Source is `apps/flipper/`; labels are `ff_` (spine), `ffe_` (engine), `ffv_`
 - **Choice:** `fsxw_pick` (SPEC.md 53.1.2.1) over those three modes. A
   display offering `FSXM_MODEX` runs the VGA module; else `FSXM_CGA320` the
   CGA module; else the Hercules one.
-- **EGA** runs the CGA module until its own arm exists (the plan, section 3).
-  Unchecked on an EGA.
+- **EGA** runs the CGA module, with the EGA's own registers where the two cards
+  differ (section 97.6), until its own arm exists (the plan, section 3). No fine
+  scroll. Checked on 86Box alone.
 - **Refused, with a sentence:** `kern_small` (`OSAPI_KEY_MAP` refuses there,
   SPEC.md 9.7.3) and MCGA (`VID_MCGA`: no start address, SPEC.md 39.35.4).
 - **kern_mega:** the shipped build is meant to run there; section 9 lists
@@ -6354,3 +6355,30 @@ game's own end, attract by itself, Esc, the score in the window, the best in
 score with it, and the spine takes the last game's score from the model when the table is
 left; so once attract has begun after a game the window says LAST 0. Red until
 `ffka_begin` keeps the two words.
+
+### 97.6 An EGA
+
+The CGA's module had never been run on one. On 86Box's the game played and **the screen
+was black from the first frame to Esc**: the module wrote the CRTC's R5, R6 and R7 as a
+6845 has them (the vertical adjust, the rows shown, the sync's row), and on an EGA those
+are the end of the horizontal retrace, the vertical total and the overflow bits. A
+monitor was being given a frame of 964 lines.
+
+The spine tells the module (`FFL_EGA`, by the display's kind: `ff_pick`), and there:
+
+| | a CGA | an EGA |
+|---|---|---|
+| 96 rows shown, centred | R6 = 96, R7 = 110 | 12h = 191 (the display's end), 10h = 220 and 11h = 2Fh (the sync, five lines sooner: 42 lines before the view, as `FV_B0` has it) |
+| the scroll | R12, R13 | the same: with mode 4's mode control the counter's bit 12 is not an address line, so the ring wraps at 4,096 words as a 6845's does |
+| the fine scroll | R5 | none: `FFS_FINE` is cleared at a launch, S does nothing, the options grey the box. `[ffv_r5now]` begins at the value asked for, so R5 is never written and an image has no test for it |
+| cyan, red, white | 3D8h, 3D9h | the palette's registers 1 to 3 (13h, 14h, 17h; the mode has magenta in 2) |
+| Lights Out | 3D9h's bright bit | the same three without theirs (03h, 04h, 07h) |
+| on leaving | R5 to R7 put back | nothing: the next mode's set writes every register |
+
+One word in the link block's end, 5 bytes of the spine's launch, and nothing in an image.
+640K's looks by VIDEO card are 3D8h and 3D9h alone and do not show on an EGA: it keeps
+cyan, red and white.
+
+86Box, an XT with an EGA: 59 finished frames of the scripted path, the view over the
+whole table, against the picture for the guest's state: none wrong, every pixel. Attract,
+a game, help, the desktop after it.

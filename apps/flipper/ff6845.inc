@@ -120,6 +120,10 @@ ffv_hdr:
 ffv_v_init:
     FF_VERB_IN
     cld
+%if FV_KIND = FFK_CGA
+    mov al, [es:di + FFL_EGA]
+    mov [ffv_ega], al
+%endif
     mov bx, [es:di + FFL_DESC]  ; the table's cover (FLIPPER-SPEC 60): its
     push es                     ; block rides the picture's first band,
     mov es, [es:di + FFL_EDS]   ; FFP_COV says where
@@ -210,12 +214,33 @@ ffv_v_init:
     mov al, 30h                 ; ...bright
     out dx, al
 %endif
+    mov byte [ffv_r5now], 0FFh
+%if FV_KIND = FFK_CGA
+    cmp byte [ffv_ega], 0
+    je .m6845
+    ; ON AN EGA (FLIPPER-SPEC 97.6) R5, R6 and R7 are other registers, so none of
+    ; them is written: R5 is said to be as it should. Its own say the same: the
+    ; display's end after the view's rows, the sync's start and end five lines up,
+    ; which is where FV_B0 has them
+    mov byte [ffv_r5now], FV_R5
+    mov dx, FV_CRTC
+    mov ax, (FV_ROWS * FV_RL - 1) * 256 + 12h
+    out dx, ax
+    mov ax, 0DC10h
+    out dx, ax
+    mov ax, 2F11h
+    out dx, ax
+    mov ah, 10h
+    call ffv_epal
+    jmp short .crt
+.m6845:
+%endif
     mov dx, FV_CRTC             ; FV_ROWS rows shown, the sync moved up to
     mov ax, FV_ROWS * 256 + 6   ; centre them (bz_vinit's two writes). Fewer
     out dx, ax                  ; rows than the mode's is what gives the ring
     mov ax, FV_R7 * 256 + 7     ; its slack (FLIPPER-SPEC 7, 49)
     out dx, ax
-    mov byte [ffv_r5now], 0FFh
+.crt:
     mov byte [ffv_old], 0
     mov word [ffv_nbox], 0
     mov word [ffv_pendn], 0
@@ -666,6 +691,11 @@ ffv_v_flip:
     mov dx, 3D9h
     out dx, al
     mov byte [ffv_moodq], 0
+    cmp byte [ffv_ega], 0       ; (an EGA has no such port: its palette)
+    je .nomood
+    mov ah, al
+    and ah, 10h
+    call ffv_epal
 .nomood:
     mov ax, [ffv_cset]          ; (another look: its two registers together)
     or ax, ax
@@ -915,15 +945,40 @@ ffv_start:
 ffv_v_pal:
     retf
 
+%if FV_KIND = FFK_CGA
+; ffv_epal - an EGA's four colours: black, cyan, RED (its mode has magenta) and
+; white, AH = 10h bright or 0. The mode set on leaving puts its own back.
+; Clobbers AX, DX
+ffv_epal:
+    mov dx, 3DAh                ; (the next write to 3C0h is an index)
+    in al, dx
+    mov dx, 3C0h
+%assign FV_I 1
+%rep 3
+    mov al, FV_I
+    out dx, al
+    mov al, 3 * (FV_I == 1) + 4 * (FV_I == 2) + 7 * (FV_I == 3)
+    or al, ah
+    out dx, al
+ %assign FV_I FV_I + 1
+%endrep
+    mov al, 20h                 ; the picture on again
+    out dx, al
+    ret
+%endif
+
 ; FFV_DONE - the start address and R5 home
 ffv_v_done:
     FF_VERB_IN
 %if FV_KIND = FFK_CGA
+    cmp byte [ffv_ega], 0       ; (an EGA's next mode writes every register)
+    jne .ega
     mov dx, FV_CRTC             ; (the mode's own 100 rows and its sync's row:
     mov ax, 100 * 256 + 6       ; the three CGA modes share their timings, and
     out dx, ax                  ; whoever sets the next one may not write them)
     mov ax, 112 * 256 + 7
     out dx, ax
+.ega:
 %endif
     xor ax, ax
     call ffv_start
@@ -3913,6 +3968,7 @@ ffv_fh:     dw 0
 ffv_fd:     dw 0
 ffv_set:    db 0
 ffv_r5now:  db 0FFh
+ffv_ega:    db 0                ; (the CGA's module on an EGA)
 ffv_old:    db 0
 ffv_r0:     db 0
 ffv_nv:     db 0

@@ -2046,6 +2046,8 @@ ffe_keys:
 .k3:
     test al, 4
     jz .k5
+    cmp byte [ffe_l + FFL_EGA], 0 ; (an EGA has no fine scroll)
+    jne .k5
     xor ah, FFS_FINE
 .k5:
     test al, 16

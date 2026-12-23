@@ -640,6 +640,10 @@ ff_shopen:
     jc .card
     cmp dl, VID_MCGA
     je .card
+    cmp dl, VID_EGA
+    jne .nega
+    or byte [ff_sh + FFSB_FLAGS], FFSBF_NOFINE
+.nega:
     mov bl, FFK_VGA
     test ax, 1 << FSXM_MODEX
     jnz .card
