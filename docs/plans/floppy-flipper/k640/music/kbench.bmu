@@ -1,0 +1,48 @@
+; 640K - the program BENCHMARK (disk 3: strike the processor)
+; It gets faster. The beat is 164 BPM - quicker than the tune - and the NOTES
+; double every bar: quarters, 8ths, 16ths, then a run off the top; four bars
+; for each of two tries, the second a third higher.
+; A minor, Am G F E. Eight bars, 11.7 s.
+song kbench "Benchmark"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+scale a b c d e f g g+
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+lead L1 = o4 q3 l4 a >e a e |
+lead L2 = o4 q2 l8 g b >d g d <b >d <b |
+lead L3 = o4 q1 l16 f a >c f <f a >c f <f a >c f <f a >c f |
+lead L4 = o4 q1 l16 e g+ b >d <g+ b >d e <b >d e g+ d e g+ b |
+lead L5 = o5 q3 l4 c a >c <a |
+lead L6 = o4 q2 l8 b >d g b g d g d |
+lead L7 = o5 q1 l16 c f a >c <c f a >c <c f a >c <c f a >c |
+lead L8 = o5 q2 e8 r8 g+8 r8 b8 r8 q1 l16 b g+ e d |
+bass BA = o2 q0 v12 l8 a a a a a a a a |
+bass BG = o2 q0 v12 l8 g g g g g g g g |
+bass BF = o2 q0 v12 l8 f f f f f f f f |
+bass BE = o2 q0 v12 l8 e e e e e e e e |
+bass BX = o2 q2 v12 l8 e r e r e r e g+ |
+chord CA = o3 q2 v11 [a>ce]4 r4 [a>ce]4 r4 |
+chord CG = o3 q2 v11 [b>dg]4 r4 [b>dg]4 r4 |
+chord CF = o3 q2 v11 [a>cf]4 r4 [a>cf]4 r4 |
+chord CE = o3 q2 v11 [g+b>e]4 r4 [g+b>e]4 r4 |
+chord CX = o3 q4 v12 [g+b>e]8 r8 [g+b>e]8 r8 [g+b>e]8 r8 r4 |
+drum D1 = v14 k4 k4 k4 k4 |
+drum D2 = v14 k8 q7 v9 h8 q0 v14 k8 q7 v9 h8 q0 v14 k8 q7 v9 h8 q0 v14 k8 q7 v9 h8 |
+drum D3 = l16 v14 k8 q2 v8 h h q3 v13 s8 q2 v8 h h q0 v14 K8 q2 v8 h h q3 v13 s8 q2 v8 h h |
+drum D4 = l16 q1 v9 S S S S v10 S S S S v11 S S S S v13 S S S S |
+drum DX = v14 k8 r8 k8 r8 k8 r8 l16 q1 v13 S S S S |
+order L1 BA CA D1
+order L2 BG CG D2
+order L3 BF CF D3
+order L4 BE CE D4
+order L5 BA CA D1
+order L6 BG CG D2
+order L7 BF CF D3
+order L8 BX CX DX
+loop 0

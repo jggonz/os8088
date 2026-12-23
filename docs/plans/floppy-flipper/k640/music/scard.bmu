@@ -1,0 +1,19 @@
+; 640K - a STING: a CARD is fitted. One bar, 1.5 s: two pushes and the
+; contact, sol sol - do mi sol DO. (Not for a SOUND card: KMUSIC.md.)
+song scard "Card"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+scale c d e f g a b
+lead L1 = o4 q1 g8 r16 g16 l16 >c e g8 @p1M >c4 r4 |
+bass B1 = o2 q2 v12 g8 r16 g16 r4 c4 r4 |
+chord C1 = o3 q2 v12 r2 [g>ce]4 r4 |
+drum D1 = v14 k8 r16 k16 r4 q0 k8 q3 v13 s8 r4 |
+order L1 B1 C1 D1
+loop 0
