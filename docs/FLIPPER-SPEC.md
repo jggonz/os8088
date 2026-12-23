@@ -3576,10 +3576,10 @@ all eight an owner may); `FFP_COV` in the card's `DESC` is its offset there.
   the map is read.
 - **The fine map**, packed as runs a line and unpacked ONCE by the video
   module (`ffcov.inc ffv_covinit`) into its own segment: the cover in the
-  card's own bytes over the addresses and lines that hold some, with
-  `FFCV_PAD` (5) empty bytes after every line and before the first, so a
-  box that hangs off a side of the map reads nothing there. On the VGA bit
-  p of a byte is the address's pixel p - its plane.
+  card's own bytes, in one or two ZONES (60.7), with `FFCV_PAD` (5) empty
+  bytes after every line and before the first, so a box that hangs off a
+  side of the map reads nothing there. On the VGA bit p of a byte is the
+  address's pixel p - its plane.
 
 In the module's segment because the ring cards' blit has no segment register
 to spare (DS its frames, ES the box buffer), and because no card has a claim
@@ -3588,13 +3588,15 @@ left for it. It is the module's last bytes and all 0 on the disk.
 | | VGA | CGA | Hercules |
 |---|---|---|---|
 | the layer | 2,114 pixels, 1,285 addresses | the same bits | 6,295 pixels, 1,891 addresses |
-| the block (resident, in the chunk it rides) | 4,714 bytes | 4,714 | 6,980 |
-| ...stored (lz4, with its chunk) | +1,645 | +1,654 | +2,622 |
-| the fine map unpacked / the module's room | 22,048 / 22,528 | 22,048 / 22,528 | 33,863 / 34,304 |
+| the block (resident, in the chunk it rides) | 4,736 bytes | 4,736 | 7,002 |
+| ...stored (lz4, with its chunk) | about +1,680 | +1,680 | +2,680 |
+| the fine map unpacked / the module's room | 13,368 / 13,824 | 13,368 / 13,824 | 20,316 / 20,992 |
+| ...as one zone (the first build) | 22,048 | 22,048 | 33,863 |
 
 `python3 tests/flipper/ffocc.py --count` unpacks each block the module's way
-and compares it with the layer bit for bit, and proves the near map misses
-no box that holds cover.
+and makes EVERY READ a box can make of the map - six bytes from every first
+address on every line of every zone, by the zone's rule - against the
+layer's bytes there, and proves the near map misses no box that holds cover.
 
 ### 60.3 The VGA: the plate put back over the ball
 
@@ -3627,12 +3629,7 @@ above and below the map are the plain ones. The box was refilled from the
 picture, which holds the props' poses, so what stands over the ball is the
 plate as it is now. Eight instructions a word where the plain row has four.
 
-Memory: the module is 38,064 bytes on the CGA (15,084 before) and 51,148 on
-the Hercules (16,392), all but 0.5KB of the growth the map; with the block
-in the picture's claim a CGA launch holds 28KB more and a Hercules launch
-41KB more (`FF_NEEDKB_*` 280, 338, 434). **Free in the arena at the first
-frames, read off `mem_tab` on MartyPC's 640KB machines: VGA 142KB, CGA
-114KB, Hercules 33KB.** The Hercules's is the figure to watch.
+Memory: 60.7 has it, after the zones.
 
 ### 60.6 The optimisation pass (2026-12-23)
 
@@ -3674,9 +3671,7 @@ rectangle and its coarse map) and 7,992 under a rail; 1,140 a frame.
 - *Spans a line in place of the bitmap* (the Hercules's 34KB): a covered
   blit would first build the box's cover from the spans, about 5k clocks
   where the bitmap's cost is the 4.8k above. Not built: the bitmap fits.
-  If the Hercules's 33KB free is wanted back, the cheaper cut is the map
-  kept as three rectangles (the top crossing, the left and right rails:
-  21KB for 34KB, 12KB back) - planned, not built.
+  What was built for the memory is 60.7's zones.
 
 **The worst frame.** A flipper's strike is a long image and a long image has
 no cover (60.1): the dearest frame the game has pays the engine's two
@@ -3793,6 +3788,54 @@ are 198 more. The buffer is the engine's own (`ffe_head`), so the price is
 1,024 bytes of the engine part on every card: 52,234 bytes of 64KB. The
 Hercules, the card with least free at a launch, launches and plays with it.
 The head is 20,652 of 21,504 now.
+
+### 60.7 The map in two zones: 9KB and 13.5KB back (2026-12-23)
+
+The first build kept the fine map as one rectangle and left the Hercules
+33KB free at its first frames, with help pages still to fit. The ramp goes
+round the table: under its top crossing the cover is two rails with nothing
+between them. So the map is kept in **zones** (`ffabi.inc FFCZ_*`), top one
+first, each beginning on the line the last ended:
+
+- the first zone, down to the line the crossing ends on, is every address
+  from the cover's first to its last;
+- the second keeps the two sides alone, a pad between: a box whose first
+  address is under `FFCZ_MID` reads its line at that address less
+  `FFCZ_XL`, one from `FFCZ_SPLIT` on at it less `FFCZ_XR`, and one between
+  them - the middle - has no cover in this zone and is laid plain.
+
+`tools/fftable.py` chooses the line and the gap that keep the fewest bytes
+(this table: VGA and CGA lines 123-171 at 67 bytes and 172-451 at 36;
+Hercules 192-267 at 66 and 268-704 at 35), or one zone when two save
+nothing. The VGA's `ffv_cover` and the ring cards' blit take a zone at a
+time; a ball across the line two zones meet on is laid part in each
+(`ffocc.py --check` puts balls there, left, middle and right).
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| the module's map | 22,528 -> 13,824 | 22,528 -> 13,824 | 34,304 -> 20,992 |
+| the module | 40,622 -> 32,144 | 38,096 -> 29,736 | 51,180 -> 38,212 (17,318, 15,084 and 16,392 before the cover) |
+| `FF_NEEDKB_*` (252, 310, 392 before the cover) | 272 | 330 | 421 |
+| free in the arena at the first frames, read off `mem_tab` on MartyPC's 640KB machines | 147.5KB | 118.5KB | **41KB** (33KB with one zone, before this round's other 5KB of engine and head) |
+| what it costs: the cover's work in an image under a rail (60.6's "after") | 5,140 -> 5,748 | 6,534 -> 7,292 | 10,632 -> 11,346 |
+| the cover in all, a frame over the run | 445 -> 469 | 662 -> 774 | 566 -> 615 |
+| retraces missed in 768, cover on / off, the same boot | 10 / 9 | 1 / 2 | 15 / 13 |
+
+The 0.6k to 0.8k more under a rail is the second zone's setup (the same
+compares and one multiply again, through a segment prefix on the ring
+cards). It could be halved by working both zones' rows out before DS goes
+to the frames; not built.
+
+**Measured at the end** (`ffe2.py --frames`, 768 replayed images at half
+refresh, the build of 60.6, the cover on and then switched off with
+`FF_NOCOVER=1`): compose mean / 95th / worst VGA 12,549 / 24,651 / 31,139
+(off: 12,136 / 22,252 / 32,880), CGA 15,745 / 24,615 / 33,326 (14,829 /
+24,462 / 33,218), Hercules 21,980 / 30,458 / 58,402 (21,444 / 29,657 /
+58,402); the frame's mean 137,001 (136,927), 159,544 (159,528), 189,315
+(189,473); retraces missed 9 (8), 2 (2), 13 (14). A launch: no read more
+(11, 7 and 8 reads); 19.3, 14.3 and 17.7 s of guest time on a 360KB floppy
+(19.4, 13.9 and 17.2 with the block in the file and nothing reading it; no
+launch was timed on this tree before the block).
 
 ## 64. Attract mode
 
@@ -4065,6 +4108,18 @@ owner's chosen feel).**
   where they now have until the second, a new video verb at the mid rise,
   and the ball's box moved with the picture - a round of its own, and the
   frames that are late today would be the ones at risk.
+
+**With the half-row pan** (the shipped default; `ffe10.py --cost 440`, CGA
+and Hercules, clocks a frame): the rows the pan brings in fall to 11,465
+and 14,497 mean (a row every other image), idle rises to 102,344 (64%) and
+127,433 (68%), attract's own part is as in 64.6; no frame of three
+refreshes in 448 a card.
+
+**Probes locked when a game ended are not shown in attract** (section 62
+left it open): they are props that are not lamps, so the entry asks their
+first pose. `ffe10.py` ends its game with two locked and holds every such
+prop to its first pose on every image of attract (Hercules: poses 1, 1, 0
+while GAME OVER stood; 0, 0, 0 from the image attract began).
 
 ## 63. The round's whole pass, and what it found (E14)
 

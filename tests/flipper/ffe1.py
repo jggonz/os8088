@@ -102,6 +102,10 @@ class Game:
         assert err == 0, "the launch answered error %d" % err
         self.ebase = self.word(self.at("ff_eds")) << 4
         self.vbase = self.word(self.at("ff_vds")) << 4
+        # (FF_NOCOVER=1: the cover switched off in the running module, to hold
+        # a figure beside the same build's with it - FLIPPER-SPEC 60.6)
+        if __import__("os").environ.get("FF_NOCOVER") and "ffv_cvmask" in self.v:
+            m.write(self.vat("ffv_cvmask"), b"\0")
         # THE FINE SCROLL IS ON BY DEFAULT (FLIPPER-SPEC 65) and every check
         # that starts here judges the picture without it (R5 draws the table
         # a line or two lower): turned off, as the S key would. A check that
