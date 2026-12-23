@@ -3,6 +3,152 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-23 - the ramp's arrow before the MIDDLE of the mouth; a lamp must be clear of what a flipper PAINTS (the plates of all three cards CHANGED round the arrow; one record of `props.json`; the model, the maps, the table file and the cover layer did NOT change; an engine rebuilds its table file and ports nothing)
+
+The owner, of the arrow as the last entry left it: *"I think the purple ramp
+arrow might should be centered to the ramp it is pointing at, instead of
+offset; that center area is still clear of other things."* Pictures, a world
+pixel 4 by 4.8: `centre-vga.png` (before and after, lit, the upper flipper at
+rest and raised; the mouth's centre line drawn over one; the arrow dark),
+`centre-cga.png` and `centre-herc.png` (the same on those cards).
+
+### A. Where it is (`ehart.py`: `RAMP_ARROW`, `ramp_arrow()`)
+
+THE MOUTH'S CENTRE LINE is the line along the ramp's first leg through the
+point half way between the mouth's two posts. The funnel is wider on the left
+(34 against 20), so that line is 7 units left of the ramp's AXIS, which is
+what `RAMP_ARROW` used to be measured from. `RAMP_ARROW` is now (how far
+before the mouth's line, how far left of the mouth's centre line), in true
+units: (17.2, 2.1).
+
+| | was | is |
+|---|---|---|
+| off the mouth's centre line | 12 units to the left | 2.1 units to the left (two pixels) |
+| before the mouth's line | 17 units | 17.2 units (its point about 6 lines under the sill, as it was) |
+| centre, world pixel and line | 210.4, 350.0 | 219.6, 352.9 |
+| its pixels on VGA and CGA | x 201 to 214, lines 343 to 358 | x 210 to 223, lines 346 to 360 |
+| its pixels on Hercules | x 402 to 429, rows 536 to 560 | x 420 to 447, rows 540 to 563 |
+| `ramp_arrow` in `props.json` (x, y, w, h) | 200, 342, 16, 18 | 208, 346, 16, 15 |
+| ... on Hercules | 400, 533, 32, 29 | 416, 539, 32, 25 |
+| pose bytes, CGA / Hercules | 144 / 232 | 120 / 200 |
+
+It is NOT dead on the line, and the two pixels are these, both on the cards
+where a lamp is a rectangle put down whole:
+
+- **the upper flipper, raised, paints from x 226** (lines 358 to 365). On
+  the Hercules a lamp is whole bytes, eight of its pixels, four of the
+  world's: an arrow that reached x 224 has its last byte under the flipper's
+  tip, though no pixel of the two coincides. So the arrow ends at x 223.
+- **the last mode lamp's box begins at line 362**, which on the Hercules is
+  row 564, and row 564 is also the foot of line 361. An arrow that reached it
+  is in that lamp's strip and is lit and put out with it. So the arrow ends at
+  line 360.
+
+On the line itself the first wants the arrow 23.1 units or more before the
+mouth and the second 16.5 or less; 2.1 units to the left is the least that
+meets both (2.0 does not: x 224). On the VGA alone, where a lamp is two
+palette entries and has no box, it could be on the line (19 to 21 units
+before the mouth no pixel of it is under the flipper at any angle); the one
+place is kept for all three cards.
+
+### B. The rule about flippers was a box with the ball's radius in it (`props.py`)
+
+`props.py` forbade a lamp's box to meet a flipper's "swept box": pivot, every
+tip, the table file's `rb` and `rt` round them, x out to eights. **`rb` and
+`rt` are the art's radii plus the ball's (8 units)** - they are what the
+ball's centre may not enter (`sim/fftable.py`) - so the upper flipper's box
+began at x 216, line 348, where the first pixel it paints is x 226, line 354.
+That box was the whole reason the arrow stood before the mouth's left half.
+And only the two lamps that had been moved were held to it; `PROPS.md` said
+"no lamp's box meets one (asserted)" while two lamps' boxes did.
+
+The rule now, for every lamp, on every card (asserted):
+
+- `flipper_sweeps()`: every world pixel `ehart.sprites()` gives any coverage
+  of a flipper, at EVERY step of its swing (163, 163 and 206 angles), and one
+  pixel round those. That is what a flipper CAN COVER.
+- The flippers are also rendered as each card shows them, in every pose they
+  are shown in (the engine's 6 and the page's 9, rest to up), by ehart's own
+  reductions as `tools/fftable.py` does it; every pixel those pictures have
+  different from the plate is inside "can cover" (asserted, three cards).
+  `PROPS.md` has what each flipper paints, card by card.
+- **No lamp's box holds a pixel a flipper can cover.** What it protects: on
+  CGA and Hercules a lamp is its box rewritten from a strip that knows no
+  flipper, and a flipper's pose is its own box rewritten from a picture that
+  knows no lit lamp, so a shared pixel is wrong after one write or the other.
+- A lamp's box is its pixels and one more all round, out to eights. Where
+  that one pixel would put the box under a flipper, the box is the lamp's own
+  pixels out to eights. One lamp today: `ramp_arrow` (to x 224, not 232).
+
+Checked apart from `props.py`, with every one of the 206 angles rendered on
+each card: no pixel of the arrow under the flipper and no pixel of the
+flipper in the arrow's box, on VGA, CGA or Hercules.
+
+### C. A lamp in another record's box (`props.py`: `LAMP_SHARED`)
+
+Found on the way: the arrow first stood where 9 of its pixels were in the last
+mode lamp's box and 13 of that lamp's in its own. A lamp's `on` strip is the
+card with EVERY lamp lit and a pose's is the card with every lamp off, so in
+such a box the neighbour is shown in the strip's state, not its own.
+`props.py` now lists every (record, lamp) pair of that kind and holds the
+list to exactly what there is - on Hercules rows too, where a box is whole
+rows and a row can be part of two lines. The arrow is in none. **Nine pairs
+were there already and are still there** (`PROPS.md` names them, and a tenth
+that is on Hercules rows only, between two bumper flashes that card does not
+use): bonus 3X
+and 4X in each other's boxes (30 pixels each way), 5X and 6X the same, the
+first mode lamp in `lock_1`'s, each spinner's lamp in its spinner's, the left
+orbit arrow in `scoop0`'s, the right inlane's lamp in `sling1`'s. The last
+entry called these "8-pixel alignment, not pixels drawn over each other";
+for these nine that was wrong. Nothing was moved: whether the engine shows
+them right is for its own check to say (its builder cuts a box to what its
+poses change, and pairs boxes that meet).
+
+### D. What the engine's builder makes of it (`tools/fftable.py`, read, not changed)
+
+`sprites()` run on the export before and after:
+
+| | before | after |
+|---|---|---|
+| the arrow's rectangle, CGA | x 200 to 216, lines 343 to 359: 128 bytes | x 208 to 224, lines 346 to 361: 120 bytes |
+| the arrow's rectangle, Hercules | x 400 to 432, rows 536 to 561: 200 bytes | x 416 to 448, rows 540 to 564: 192 bytes |
+| the upper flipper's box | VGA x 224 to 272, lines 354 to 390; CGA from x 228; Hercules x 448 to 544, rows 552 to 612 | the same |
+| pose store, CGA / Hercules | 18,583 / 30,744 bytes | 18,575 / 30,736 |
+| pairs of boxes that meet | 8 on CGA, 9 on Hercules, none with a flipper | the same pairs |
+
+No other sprite's box or bytes changed. The upper flipper's pose PICTURES on
+VGA and Hercules did (13 and 6 pixels of the arrow's bezel, which is plate
+and does not light, are in the flipper's box; none is under a pixel the
+flipper paints) and so did the last mode lamp's Hercules strip outside what
+it changes: all of it comes with a rebuild. No lamp is cut back.
+
+**For the arrow to be exactly on the line** an engine would need one of:
+a Hercules lamp put down through a mask on its last byte (or the flipper's
+poses kept with the lamp lit as well as dark), so that a lamp and a flipper
+may share a byte; and the last mode lamp's strip cut to its own rows on
+Hercules. Neither is asked for.
+
+### E. Help's third page (`ffhelp.py`)
+
+The outline round the mouth <1> holds the arrow too (it was the sill alone,
+and its foot would have been a line through the lamp). Tag <2> is still the
+arrow's, to its right. The chunk's size and every page's are what they were.
+
+### F. Regenerated
+
+`art/eh-*.png` and `eh-cover.json` (`ehart.py`; the three `eh-cover-*.png`
+are unchanged), `art/PALETTE.md`, `art/props/*` (`props.py`: `props.json`,
+`PROPS.md`, the two contact sheets, `ramp_arrow-*.png` and
+`mode__spaghettification-herc.png`), `art/help/help-*.png` and `help.json`,
+`attract.json` and `ATTRACT.md`'s two figures (3,624 bytes on CGA and 5,890
+on Hercules to set all 44 lamps; were 3,636 and 5,906), `eh-collision.png`
+and `eh.plate.npz` (`ehcollide.py`; `eh.table.bin` and `eh.table.json` are
+byte for byte what they were), `flipper.html`, `check-*.png` (`checks.txt`
+is unchanged: ALL HARD CHECKS PASS). The lamp is otherwise what it was:
+indices 134 and 135, its rule (`want_ramp`), its group, its place in
+attract's "shot arrows" sweep, help's tag <2> on page 3. `props.py` takes
+about 35 seconds now (it was 13: the real poses).
+
 ## 2026-12-22 - a launch is a fair start, the ramp's arrow, HORIZON's fallen pose, the wormholes' guards (THE MODEL CHANGED: one line of the skill shot's rule and all of `PL_FOUND`; the plates of all three cards CHANGED; an engine ports the rule, the speeds and takes the new art)
 
 Four things from the owner's play: *"A few too many of the plunger positions

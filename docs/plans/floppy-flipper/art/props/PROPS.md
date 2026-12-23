@@ -45,7 +45,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | stand_up_4 | standup | FAST | 8 x 14 | off, on | indices 128, 129 | 0 / 56 / 92 |
 | left_orbit_arrow | lamp | SLOW | 24 x 15 | off, on | indices 130, 131 | 0 / 180 / 288 |
 | right_orbit_arrow | lamp | SLOW | 24 x 15 | off, on | indices 132, 133 | 0 / 180 / 288 |
-| ramp_arrow | lamp | SLOW | 16 x 18 | off, on | indices 134, 135 | 0 / 144 / 232 |
+| ramp_arrow | lamp | SLOW | 16 x 15 | off, on | indices 134, 135 | 0 / 120 / 200 |
 | left_spinner_lamp | lamp | SLOW | 16 x 8 | off, on | indices 136, 137 | 0 / 64 / 104 |
 | right_spinner_lamp | lamp | SLOW | 16 x 8 | off, on | indices 138, 139 | 0 / 64 / 104 |
 | lock_1 | lamp | SLOW | 24 x 12 | off, on | indices 140, 141 | 0 / 144 / 240 |
@@ -71,7 +71,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | shoot_again | lamp | SLOW | 24 x 12 | off, on | indices 180, 181 | 0 / 144 / 228 |
 | jackpot | lamp | SLOW | 32 x 11 | off, on | indices 182, 183 | 0 / 176 / 304 |
 
-**Totals**: 64 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 30 pixel poses on VGA in 15272 bytes; 118 poses on CGA in 15054 bytes; on Hercules 24328 bytes.
+**Totals**: 64 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 30 pixel poses on VGA in 15272 bytes; 118 poses on CGA in 15030 bytes; on Hercules 24296 bytes.
 
 ## Not a pixel prop, and why
 
@@ -86,9 +86,23 @@ VGA if a prop's first pose is taken from the plate instead of stored: 10480 byte
 
 ## Clearance
 
-Flippers' swept boxes (x0, y0, x1, y1): [(80, 522, 160, 576), (144, 522, 216, 576), (216, 348, 280, 396)]. No lamp's box meets one (asserted). Props that do: spinner1 (flipper 2), right_spinner_lamp (flipper 2), mode__spaghettification (flipper 2).
+**No lamp's box holds a pixel a flipper can cover, on any card** (asserted, all 44 lamps). On CGA and Hercules a lamp is its box rewritten from a strip that knows no flipper, and a flipper's pose is its own box rewritten from a picture that knows no lit lamp; so the two may not share a pixel. "Can cover" is the flipper's sprite (`ehart.sprites`) at every one of the model's steps of its swing (163, 163, 206 steps), with 1 pixel round it. The table file's `rb` and `rt` are NOT the painted flipper: they have the ball's radius (8 units) added.
 
-Those that remain touch the upper flipper's box only through the 8-pixel alignment of the two boxes (a line or a column at a corner); whether any lit pixel is under the flipper was not checked pixel by pixel. They were not moved.
+What each flipper paints, over the poses it is shown in (the engine's 6 and the page's 9, rest to up) - the pixels that differ from the plate, as (x0, y0, x1, y1) in the card's own pixels and lines, x1 and y1 one past:
+
+| flipper | VGA | CGA | Hercules |
+|---|---|---|---|
+| 0 (lower left) | (92, 528, 148, 570) | (92, 529, 147, 569) | (184, 824, 295, 889) |
+| 1 (lower right) | (152, 528, 208, 570) | (154, 529, 207, 569) | (304, 824, 417, 889) |
+| 2 (upper) | (226, 354, 270, 390) | (226, 354, 269, 389) | (452, 552, 541, 609) |
+
+Every one of those pixels is inside what the flipper can cover (asserted).
+
+A lamp's box is its pixels and one more all round, out to eights. Where that one pixel would put the box under a flipper the box is the lamp's own pixels, out to eights: `ramp_arrow` (208, 346, 16 x 15; its lit pixels are x 210 to 223).
+
+Props that are not lamps and whose box does hold such a pixel: none.
+
+**A lamp's pixels in ANOTHER record's box** (that record's strip then shows the lamp in the strip's own state - a lamp's `on` is the card with every lamp lit, a pose is the card with every lamp off - so whoever writes that box last decides those pixels): bonus_4x in `bonus_3x`'s; bonus_3x in `bonus_4x`'s; bonus_6x in `bonus_5x`'s; bonus_5x in `bonus_6x`'s; bumper_3_flash in `bumper_1_flash`'s; mode__time_dilation in `lock_1`'s; left_orbit_arrow in `scoop0`'s; right_inlane in `sling1`'s; left_spinner_lamp in `spinner0`'s; right_spinner_lamp in `spinner1`'s. The list is held to exactly this (`LAMP_SHARED`, asserted), and it is what there was; the ramp's arrow is in no other record's box and no other lamp is in its box.
 
 Pose 0 of every record equals the card's plate over its box, on all three cards (asserted); the plates show every lamp off - so on CGA and Hercules the plate has the seven HORIZON targets FALLEN (`off`: an empty slot), and `on` is the target standing with its letter (the rule: on while its bit of `drops` is set, which is while it stands).
 
