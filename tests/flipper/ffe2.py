@@ -54,33 +54,99 @@ RECORD = r'''
 import json, sys
 sys.path.insert(0, sys.argv[1])
 import checks, ffsim
-rate, steps, seed = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+rate, steps = int(sys.argv[2]), int(sys.argv[3])
+seeds = [int(v) for v in sys.argv[4].split(",")]
+rattle = int(sys.argv[5])
 games = []
+cov = dict(saved=0, drain2=0, wrong=0, headon=0, lock=0, skill=0, rattle=0)
 left = steps
 while left > 0:
-    S = checks.new_sim(K=ffsim.build_constants(rate))
+    seed = seeds.pop(0) if seeds else seed + 1
+    K = ffsim.build_constants(rate)
+    S = checks.new_sim(K=K)
     A = checks.Auto(S, seed=seed)
-    r = 12345 + seed
+    # (what the game met, for the coverage line: a step of move() that looks
+    # the map up 2 + PUSH_MAX times and leaves the ball where it was is the
+    # head-on step at its end. Counting changes nothing the model does)
+    looks, cell0, move0 = [0], S.cell, S.move
+    def cell(*a):
+        looks[0] += 1
+        return cell0(*a)
+    def move(dx, dy, half):
+        looks[0] = 0
+        at = (S.x, S.y)
+        move0(dx, dy, half)
+        cov["headon"] += looks[0] == 2 + K["PUSH_MAX"] and (S.x, S.y) == at
+    S.cell, S.move = cell, move
+    r = 12345                                     # (sim/make_trace.py's nudges)
     inputs, snaps, kinds, over = [], [], [], 0
     while left > 0 and over < 300:
         k = A.keys()
         r = (r * 1103515245 + 12345) & 0x7FFFFFFF
         if (r >> 8) % 5000 == 0:
             k |= (ffsim.K_NL, ffsim.K_NR, ffsim.K_NU)[(r >> 20) % 3]
+        sk, sl, sv = S.skill_t, S.skill_lane, S.saved
         S.step(k)
+        for e in S.ev:
+            c = e >> 8
+            cov["saved"] += c == ffsim.EV_SAVED
+            cov["drain2"] += c == ffsim.EV_DRAIN and sv == 1
+            cov["wrong"] += c == ffsim.EV_TOPLANE and sk > 1 and (e & 255) != sl
+            cov["lock"] += c == ffsim.EV_LOCK
+            cov["skill"] += c == ffsim.EV_SKILL
         inputs.append(k)
         snaps.append(list(S.snapshot()) + [S.t & 0xFFFF])
         kinds.append(sorted(set(e >> 8 for e in S.ev)))
         over += S.state == ffsim.ST_OVER
         left -= 1
-    games.append([inputs, snaps, kinds])
-    seed += 1
-json.dump(games, sys.stdout)
+    games.append([inputs, snaps, kinds, None])
+# THE RATTLE (sim/make_trace.py's record_rattle, at this card's rate): every
+# place of the plunger launches at one speed that sends the ball down one top
+# lane and on into the WANTED one inside the skill shot's time. The first lane
+# settles it, so there is no skill shot: the old rule differs here, and no
+# launch of PL_V shows it
+K = ffsim.build_constants(rate)
+K["PL_V"] = [rattle] * 16
+S = checks.new_sim(K=K)
+n = 1300 * rate // 140
+inputs = [0] * 80 + [ffsim.K_PLUNGE] * 5 + [0] * (n - 85)
+snaps, kinds, lanes, launch = [], [], [], None
+for t, k in enumerate(inputs):
+    S.step(k)
+    if t == 0:
+        want = S.skill_lane
+    snaps.append(list(S.snapshot()) + [S.t & 0xFFFF])
+    kinds.append(sorted(set(e >> 8 for e in S.ev)))
+    for e in S.ev:
+        if e >> 8 == ffsim.EV_LAUNCH:
+            launch = t
+        elif e >> 8 == ffsim.EV_TOPLANE and launch is not None and t - launch < K["SKILL_T"]:
+            lanes.append(e & 255)
+        assert e >> 8 != ffsim.EV_SKILL, "the model paid a ball that went into another lane first"
+assert lanes and lanes[0] != want and want in lanes, ("this launch no longer rattles into the wanted lane", rattle, lanes, want)
+cov["rattle"] = 1
+games.append([inputs, snaps, kinds, K["PL_V"]])
+json.dump([games, cov], sys.stdout)
 '''
 
+# The games of the trace, by card: the autoplayer's seeds, played one after
+# another (then the seeds that follow) until the steps asked for are played.
+# CHOSEN SO THAT 60,000 STEPS MEET WHAT THE MODEL GAINED ON 2026-12-22 - a ball
+# saved, the ball that save served lost (it has no save), a top lane that is
+# not the wanted one settling the skill shot, and the head-on step at the end
+# of move() - which trace() requires of the script and prints. On the VGA the
+# second game is sim/make_trace.py's (seed 98; its head-on step is 17,366).
+# A trace's games are other games whenever PL_V or a wall moves: when the
+# coverage line fails, look for seeds again. RATTLE is the speed of the short
+# last trace (above).
+SEEDS = {"vga": (112, 98), "cga": (64, 120), "herc": (15, 21)}
+RATTLE = {"vga": 1188, "cga": 1335, "herc": 1699}
+NEED = ("saved", "drain2", "wrong", "headon", "rattle")
 
-def record(card, steps, seed=7):
-    out = subprocess.run([sys.executable, "-c", RECORD, str(SIM), str(RATE[card]), str(steps), str(seed)],
+
+def record(card, steps):
+    out = subprocess.run([sys.executable, "-c", RECORD, str(SIM), str(RATE[card]), str(steps),
+                          ",".join(str(v) for v in SEEDS[card]), str(RATTLE[card])],
                          check=True, capture_output=True, text=True).stdout
     return json.loads(out)
 
@@ -118,8 +184,13 @@ def play(g, games, cost=None):
             want = ((y >> 2) * 54613) >> 23
             assert row + (lo >= thr) == want, "ffp_rowt is wrong at y = %d: %d, the model %d" % (
                 y, row + (lo >= thr), want)
-    for inputs, snaps, kinds in games:
+    plv = g.eat("ffq") + ffe1.T.A["FFQ_PL_V0"]
+    for inputs, snaps, kinds, speeds in games:
         first = True
+        if speeds:                                # (a game with launch speeds of its own)
+            m.pause()
+            keep = m.read(plv, 32)
+            m.write(plv, struct.pack("<16H", *speeds))
         for i in range(0, len(inputs), BATCH):
             chunk = inputs[i:i + BATCH]
             m.pause()
@@ -145,6 +216,9 @@ def play(g, games, cost=None):
                     return done + j, dict(step=i + j, key=chunk[j], fields=bad,
                                           before=snaps[i + j - 1] if i + j else None)
             done += len(chunk)
+        if speeds:
+            m.pause()
+            m.write(plv, keep)
     m.pause()
     m.write(g.eat("ffe_tgo"), b"\0")
     m.bp_exec()
@@ -153,7 +227,7 @@ def play(g, games, cost=None):
 
 
 def trace(card, steps):
-    games = record(card, steps)
+    games, cov = record(card, steps)
     with boot(card) as ui:
         g = ffe1.Game(ui, card)
         g.start()
@@ -163,6 +237,13 @@ def trace(card, steps):
               % (card, RATE[card], n, len(games), len(FIELDS) + 1))
         print("     events the script raised: %d kinds of the model's %d" % (len(kinds), ffe1.T.A["FFEV_LAST"]))
         print("     " + " ".join(str(k) for k in kinds))
+        print("     the script met: %d ball(s) saved, %d saved ball(s) lost, %d skill shot(s) settled by "
+              "another lane, %d head-on step(s), %d lock(s), %d skill shot(s); the last game is the rattle at %d"
+              % (cov["saved"], cov["drain2"], cov["wrong"], cov["headon"], cov["lock"], cov["skill"], RATTLE[card]))
+        lacks = [k for k in NEED if not cov[k]]
+        if lacks:
+            print("  THE SCRIPT DOES NOT MEET: %s (look for seeds again: SEEDS)" % ", ".join(lacks))
+            return False
         if bad:
             print("  MISMATCH at step %d (input %02x): %s" % (bad["step"], bad["key"],
                   ", ".join("%s model %d guest %d" % f for f in bad["fields"])))
@@ -209,7 +290,7 @@ def normals(g):
 def cost(card, steps=4096):
     """What a step costs: clocks between ffp_step's entry and its return, by
     logged breakpoints, each step classed by what it met."""
-    games = record(card, steps)
+    games = record(card, steps)[0]
     with boot(card) as ui:
         g = ffe1.Game(ui, card)
         g.start()

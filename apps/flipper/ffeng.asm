@@ -4682,6 +4682,7 @@ ffs_bonus_hold: dw 0
 ffs_skill_t: dw 0
 ffs_skill_lane: dw 0
 ffs_hawk:   dw 0
+ffs_saved:  dw 0               ; 1: this ball was served by a ball save
 ffs_nev:    dw 0
 ffs_ev:     times 2 * FFP_MAXEV db 0
 ffs_z1:
