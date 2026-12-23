@@ -6873,6 +6873,12 @@ them. `FFV_FLIP` is told every image's line, and decides:
 The camera's top speed here is 24 lines an image and the gap is 25 lines, so a chase always
 has an image in the gap and rule 3 is for the cut (49, step 9) and for a view that turns.
 
+`tests/flipper/ffs1.py vga --cross` drives the view over the gap at 1 to 24 lines an image, turns
+it back there, jumps it and shakes it between the ends, and judges every colour of every image,
+at both ball rates: none of the other end's. A turn or a jump holds the view 1 or 2 images; shaken
+from end to end EVERY image it stands for 15. With the rule taken out (`FF_SPLITBREAK=1`) 34 of
+its 35 runs are red: the one that is not turns back up before it has left the gap.
+
 **Only the runs of the end in view turn.** A bank begins its runs at their first frame: nobody
 saw where they stopped. What the game's STATE sets (the hands, the cuckoo, the mice: `kind`
 "state" and "lamp" in `out/escapement.json`) will be written into its end's bank as it

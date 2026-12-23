@@ -28221,16 +28221,16 @@ SOAK += (
           "on the VGA, 20,000 at each other rate from a later night, 75 values "
           "and the events after every step: the rail, time turned back, the "
           "wheels, the pendulum, the mice, midnight",
-          (("vga", 130), ("cga", 60), ("herc", 60)))
+          (("vga", 91), ("cga", 33), ("herc", 30)))
     + _ff("esc-picture", ("ffs1.py",), _FF_ESC,
           "ESCAPEMENT, 640 lines tall (FLIPPER-SPEC 110): both refreshes of "
           "every image against its picture, every colour of the VGA judged",
-          (("vga", 150), ("cga", 70), ("herc", 75)))
+          (("vga", 63), ("cga", 40), ("herc", 35)))
     + _ff("esc-split", ("ffs1.py", "--cross"), _FF_ESC,
           "THE SPLIT PALETTE (FLIPPER-SPEC 111): the view sent across lines "
           "200 to 224 at every speed, turned back there, jumped: never one end "
           "in the other's colours. Red with FF_SPLITBREAK=1",
-          (("vga", 280),))
+          (("vga", 126),))
     + _ff("whole-game", ("ffe18.py",), _FF_SHIPPED,
           "A game by keys alone to its own end: attract after it by itself, "
           "the window with its score, FLIPPER.CFG with the best, the window "
