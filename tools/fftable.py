@@ -113,7 +113,7 @@ A = abi()
 # module that puts its own in their place with use() and calls build():
 # tools/ffk640.py. clip_blob() and attract_chunk() may answer None: that table
 # has none, and the file no such chunk.
-TABLE = dict(name=b"EVENT HORIZON", engine=A["FFENG_EH"])
+TABLE = dict(name=b"EVENT HORIZON", engine=A["FFENG_EH"], help=True)
 
 
 def use(**names):
@@ -1629,10 +1629,26 @@ def text_chunk():
 # pages behind it
 # --------------------------------------------------------------------------
 ATTRACT_JSON = PLAN / "sim/attract.json"
-# STOPGAP: the help pages are not in the engine yet (H is still a development
-# key there), so the page that says PRESS H FOR HELP is left out. Remove this
-# with the help port.
-HELP_UNPORTED = True
+
+
+# --------------------------------------------------------------------------
+# HELP (FLIPPER-SPEC 66): the table track's pages, as its tool wrote them
+# (sim/help.json's chunk: sim/HELP.md "The bytes")
+# --------------------------------------------------------------------------
+HELP_JSON = PLAN / "sim/help.json"
+
+
+def help_chunk():
+    """FFC_HELP, unchanged. The module reads it into its cover map's room, in
+    front of the glyphs and its notes: the smallest room is the CGA's."""
+    import base64
+    import json
+    raw = base64.b64decode(json.loads(HELP_JSON.read_text())["chunk"])
+    assert raw[0] == 1 and 0 < raw[A["FFHC_N"]] < 100, "sim/help.json: not format 1"
+    room = min(A["FFCV_FINEV"], A["FFCV_FINEC"], A["FFCV_FINEH"]) - A["FFH_TAIL"]
+    if len(raw) > room:
+        raise SystemExit("fftable: the help pages are %d bytes; a module's room takes %d" % (len(raw), room))
+    return raw
 
 
 def attract_chunk():
@@ -1657,7 +1673,7 @@ def attract_chunk():
         raise SystemExit("fftable: the attract show does not have every lamp in exactly one group")
     if sorted(pays) != list(range(1, g + 1)):
         raise SystemExit("fftable: the attract show's groups are not paid 1 to %d" % g)
-    pages = [p for p in d["display"] if not (HELP_UNPORTED and "HELP" in p["a"] + p["b"])]
+    pages = d["display"]
     out = bytearray(show) + bytes([len(pages)])
     for p in pages:
         assert p["when"] in ("", "high"), p
@@ -1888,6 +1904,10 @@ def build():
     big.append((A["FFC_ART"], K["herc"], 0, 0, split, pack_rows(rows[:split], 1) + covers["herc"][0]))
     big.append((A["FFC_ART"], K["herc"], 1, split, 936 - split, pack_rows(rows[split:], 1)))
 
+    # HELP: read when H is pressed, by no launch (FLIPPER-SPEC 66)
+    if TABLE.get("help"):
+        big.append((A["FFC_HELP"], A["FFK_ALL"], 0, 0, 0, help_chunk()))
+
     # SHELL: the desktop window's pictures, one a desktop, the file's LAST
     # chunks - no launch reads them (FLIPPER-SPEC 57; tools/ffshart.py)
     for c, (w, h, data) in shots().items():
@@ -1952,7 +1972,8 @@ def build():
 NAMES = {1: "DESC", 2: "PAL", 3: "ART", 4: "BALL", 5: "POLE", 6: "PATH",
          16: "COLL", 17: "PROPS", 19: "SCENES", 20: "MUSIC", 22: "KONST", 23: "TRIG", 24: "FLIP", 25: "SFX",
          26: "SHOT",                              # SHELL
-         27: "ATTR"}                              # ATTRACT
+         27: "ATTR",                              # ATTRACT
+         28: "HELP"}
 CARDN = {0: "vga", 1: "cga", 2: "herc", 255: "all"}
 
 
@@ -1970,7 +1991,7 @@ def main():
         for cid, card, seq, plen, ulen, how in report:
             print("  %-5s %-4s #%d  %6d stored  %6d unpacked  %s"
                   % (NAMES.get(cid, cid), CARDN[card], seq, plen, ulen, how))
-            if how != "inline" and cid != A["FFC_SHOT"]:     # SHELL: the window's, not a launch's
+            if how != "inline" and cid not in (A["FFC_SHOT"], A["FFC_HELP"]):   # the window's, H's: not a launch's
                 tot[card] = tot.get(card, 0) + plen
         for card, n in sorted(tot.items()):
             if card != 255:

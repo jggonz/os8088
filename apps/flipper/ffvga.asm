@@ -70,13 +70,7 @@ FFV_UCOPY   equ 64              ; rows of a latch copy in straight code
 
 ; --- the header and the card block (FLIPPER-SPEC 5.3, 5.6) --------------------
 ffv_hdr:
-    db 'FFM', 'V', FF_ABI, FFV_NVERB
-    dw ffv_end
-    dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
-    dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
-    dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
-    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate
-    times FFM_CARD - ($ - $$) db 0
+    FFV_HEADER                  ; (ffabi.inc: the verbs, help's room)
     dw FFK_VGA
     dw 3DAh                     ; input status 1...
     dw 0001h                    ; ...bit 0 high: not displaying - held for
@@ -2375,6 +2369,8 @@ ffv_unrolled:
 %endrep
     ret
 
+%include "ffhelp.inc"           ; THE HELP PAGES (FLIPPER-SPEC 66)
+
 ; --- data -----------------------------------------------------------------------
 ffv_vt200:  db 0x06, 0xBF, 0x07, 0x1F, 0x10, 0x9C, 0x12, 0x8F
             db 0x15, 0x96, 0x16, 0xB9, 0x11, 0x8E, 0, 0
@@ -2464,6 +2460,6 @@ ffv_dim:    times 3 * FFV_MOODMAX db 0 ; those colours dimmed (ffv_moodinit)
 ffv_pal:    times 768 db 0
     FFCOV_VARS
 ffv_dbl:    times 6 * 64 db 0   ; the cycles' doubled runs (64 colours)
-    align 2, db 0
+    align 16, db 0              ; (a segment is laid over it: ffhelp.inc)
     FFCOV_MAP                   ; (last: the cover's fine map, 22KB of 0 on the disk)
 ffv_end:

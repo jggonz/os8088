@@ -84,7 +84,7 @@ class Rule:
         self.hold, self.over, self.page = c["hold_images"], c["over_images"], c["page_images"]
         self.rowl = T.card_desc(card)["rowl"]
         self.groups = RULE["groups"]
-        self.pages = [p for p in RULE["display"] if not (T.HELP_UNPORTED and "HELP" in p["a"] + p["b"])]
+        self.pages = RULE["display"]
 
     def enter(self, cam, lit, fine=False):
         """Attract begins with the view at `cam` and the lamps as `lit`.
