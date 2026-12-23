@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""ESCAPEMENT's ball: eight candidates, their scores, and three of them finished.
+"""ESCAPEMENT's ball: this round's four (a crescent moon and the great wheel), the first
+round's eight, their scores, and the three to choose from finished.
 
-    python3 eball.py        out/ and choose.html (about 35 s on four cores)
+    python3 eball.py        out/ and choose.html (under two minutes on four free cores)
 
 It IMPORTS the ball studies and changes nothing in them: ../../ball/ffball.py for
 the box, the sphere, the 128 pole directions and the blur's box; ../../k640/ball/
@@ -39,8 +40,11 @@ F = B.F
 OUT = os.path.join(HERE, "out")
 R = F.BR
 local, stroke, near, cells = B.local, K3.stroke, K3.near, K3.Q.cells
-# the card's four as the engine sets them (FLIPPER-SPEC 37: 2Eh and 30h)
-CGA = np.array([(0, 0, 0), (85, 255, 255), (255, 85, 85), (255, 255, 255)], np.uint8)
+# the CGA's four in each mood, as ../ecards.py's SETS has them (../CARDS.md): the workshop's first
+E16 = B.EG
+MOODS = dict(work=(0, 10, 12, 14), king=(0, 2, 4, 6), green=(0, 11, 13, 15), back=(0, 3, 5, 7), midnight=(0, 11, 12, 15))
+CGAS = {m: np.array([E16[i] for i in q], np.uint8) for m, q in MOODS.items()}
+CGA = CGAS["work"]
 RIMS, SHADOW, BODY, LIT, GLINT, RIML = range(6)
 
 # the light on the ball, drawn by hand on its 16 x 13; it never moves
@@ -80,12 +84,14 @@ def shade_of(geo):
 class Skin:
     """draw(n, p) -> the material at each normal of a ball whose pole is p.
     pal    16 colours; mats: name -> the six entries of a material
-    cga    name -> six pairs of k c r w; herc: name -> six tones 0-4"""
+    cga    name -> six pairs of k g r y (the card's 0 to 3); herc: name -> six tones 0-4"""
     pal = ""
     mats, cga_, herc_ = {}, {}, {}
     half = {}
     weigh = {}
     dark = ()                                                   # which materials take the white line on Hercules
+    line = .83
+    streak_ = {}                                                # on the small cards' blurs, instead of the black: name -> pairs, tone
     hit = {}                                                    # entry -> its colour the moment the ball is struck
     spark = (1, 2, 3)
 
@@ -96,7 +102,7 @@ class Skin:
         self.names = list(self.mats)
         self.m = {n: i for i, n in enumerate(self.names)}
         self.tab = np.array([self.mats[n] for n in self.names])
-        self.ctab = np.array([[["kcrw".index(c) for c in q] for q in self.cga_[n].split()] for n in self.names])
+        self.ctab = np.array([[["kgry".index(c) for c in q] for q in self.cga_[n].split()] for n in self.names])
         self.htab = np.array([[int(c) for c in self.herc_[n]] for n in self.names])
         self.inner = np.array([n in self.dark for n in self.names])
         g = lambda t: np.repeat(np.asarray(t, float)[:, None], 3, 1)             # noqa: E731
@@ -145,16 +151,20 @@ class Skin:
             o = np.where(k & (q[..., -1] < .66) & (sh >= SHADOW) & (sh <= LIT), e, o)
         return np.where(geo.mask, o, 255).astype(np.uint8)
 
-    def on_card(self, geo, m, sh, card):
+    def on_card(self, geo, m, sh, card, blur=False):
+        ct, ht = self.ctab.copy(), self.htab.copy()
+        for k, (c, h) in self.streak_.items() if blur else ():
+            ct[self.m[k], SHADOW:RIML] = ["kgry".index(x) for x in c]
+            ht[self.m[k], SHADOW:RIML] = h
         yy, xx = np.mgrid[0:geo.H, 0:geo.W]
         m0 = np.maximum(m, 0)
         if card == "cga":
-            o = self.ctab[m0, sh, (xx + yy) & 1]
+            o = ct[m0, sh, (xx + yy) & 1]
         else:
             # a black line all round, and inside it, on a dark side, a white one: on
             # one bit a pixel nothing else parts a dark ball from a dotted floor
             r = np.hypot(geo.pn[..., 0], geo.pn[..., 1])
-            t = np.where(geo.ring, 0, np.where((r > .83) & self.inner[m0], 4, self.htab[m0, sh]))
+            t = np.where(geo.ring, 0, np.where((r > self.line) & self.inner[m0], 4, ht[m0, sh]))
             o = F.herc_levels(geo.H, geo.W)[t, yy, xx]
         return np.where(m >= 0, o, 255).astype(np.uint8)
 
@@ -172,7 +182,7 @@ class Skin:
             for v in range(F.NVAR):
                 w = [1 + .75 * math.cos(2 * math.pi * ((j + .5) / N - .25 - v / F.NVAR)) for j in range(N)]
                 m = streaks(geo, d, sum(a * b for a, b in zip(w, each)), v)
-                fr.append(np.where(m >= 0, self.tab[np.maximum(m, 0), sh], 255).astype(np.uint8) if card == "vga" else self.on_card(geo, m, sh, card))
+                fr.append(np.where(m >= 0, self.tab[np.maximum(m, 0), sh], 255).astype(np.uint8) if card == "vga" else self.on_card(geo, m, sh, card, True))
             out.append((geo, fr))
         return out
 
@@ -225,7 +235,7 @@ class Jewel(Skin):
     pal = "#1a2030 #60708c #b0c0d8 #e0ecfc #ffffff #6c0820 #d41438 #ff7088 #a06810 #ffc848 #182c80 #2850d8 #5c90ff #98c4ff #707c98 #ffc0cc"
     mats = dict(steel=(0, 1, 2, 3, 4, 1), ruby=(5, 5, 6, 7, 15, 6), gold=(8, 8, 9, 9, 4, 8), blue=(10, 10, 11, 12, 13, 13), ink=(0, 0, 0, 0, 1, 0))
     half = {("steel", "ink"): 14}
-    cga_ = dict(steel="kk cc ww ww ww cc", ruby="rr rr rr rr ww rr", gold="kk kk kk kk kk kk", blue="kk cc cc cc ww ww", ink="kk kk kk kk kk kk")
+    cga_ = dict(steel="kk gg yy yy yy gg", ruby="rr rr rr rr yy rr", gold="kk kk kk kk kk kk", blue="kk gg gg gg yy yy", ink="kk kk kk kk kk kk")
     herc_ = dict(steel="034444", ruby="111124", gold="000000", blue="000000", ink="000000")
     dark = ("blue",)
     spark = (6, 9, 3)
@@ -255,7 +265,7 @@ class Hours(Skin):
     pal = "#181420 #7c7068 #dcd0b8 #fff4dc #ffffff #40081c #8c1430 #c02848 #f08890 #c88828 #ffdc70 #887c74 #c86838 #181420 #584c50 #fff0b0"
     mats = dict(enamel=(1, 1, 2, 3, 4, 1), ink=(0, 0, 0, 0, 0, 0), red=(5, 5, 6, 7, 8, 8), gold=(9, 9, 10, 10, 15, 10), line=(0, 14, 14, 14, 14, 14))
     half = {("enamel", "ink"): 11, ("red", "gold"): 12}
-    cga_ = dict(enamel="kk cc ww ww ww cc", ink="kk kk kk kk kk kk", red="kk rr rr rr rr ww", gold="ww ww ww ww ww ww", line="kk kk kk kk kk kk")
+    cga_ = dict(enamel="kk gg yy yy yy gg", ink="kk kk kk kk kk kk", red="kk rr rr rr rr yy", gold="yy yy yy yy yy yy", line="kk kk kk kk kk kk")
     herc_ = dict(enamel="034444", ink="000000", red="000000", gold="444444", line="000000")
     dark = ("red", "line")
     spark = (9, 10, 3)
@@ -277,7 +287,7 @@ class Gear(Skin):
     pal = "#101820 #2c3848 #68788c #b8c8d8 #e8f4ff #ffffff #08382c #107858 #20a878 #80e8c0 #b8a050 #f4e8a0 #8090a0 #48b890 #101820 #101820"
     mats = dict(silver=(2, 2, 3, 4, 5, 2), ink=(0, 0, 0, 1, 2, 0), green=(6, 6, 7, 8, 9, 9), brass=(10, 10, 11, 11, 5, 11))
     half = {("silver", "ink"): 12}
-    cga_ = dict(silver="kk cc ww ww ww cc", ink="kk kk kk kk kk kk", green="kk cc cc cc ww ww", brass="ww ww ww ww ww ww")
+    cga_ = dict(silver="kk gg yy yy yy gg", ink="kk kk kk kk kk kk", green="kk gg gg gg yy yy", brass="yy yy yy yy yy yy")
     herc_ = dict(silver="034444", ink="000001", green="000000", brass="444444")
     dark = ("green",)
     spark = (7, 8, 11)
@@ -307,7 +317,7 @@ class Eye(Skin):
     pal = "#140c14 #706c88 #ccc8dc #f4f0ff #ffffff #b04808 #ff9c14 #ffdc50 #180c38 #38206c #5c3ca0 #a890f0 #fff0c8 #80440c #8c88a0 #140c14"
     mats = dict(white=(1, 1, 2, 3, 4, 1), ink=(0, 0, 0, 0, 4, 0), amber=(5, 5, 6, 7, 4, 6), lid=(8, 8, 9, 10, 11, 11), lash=(12, 12, 12, 12, 4, 12))
     half = {("amber", "ink"): 13, ("white", "ink"): 14}
-    cga_ = dict(white="kk cc ww ww ww cc", ink="kk kk kk kk ww kk", amber="rr rr rr rr ww rr", lid="kk cc cc cc cc ww", lash="ww ww ww ww ww ww")
+    cga_ = dict(white="kk gg yy yy yy gg", ink="kk kk kk kk yy kk", amber="rr rr rr rr yy rr", lid="kk gg gg gg gg yy", lash="yy yy yy yy yy yy")
     herc_ = dict(white="034444", ink="000004", amber="222224", lid="000000", lash="444444")
     dark, weigh = ("lid",), {"lash": 1.25}
     spark = (5, 6, 7)
@@ -331,7 +341,7 @@ class Moon(Skin):
     pal = "#5c5068 #a89880 #8c7c84 #ac9c8c #f0e0b4 #fff8d8 #ffffff #101458 #2028a0 #3c44d8 #88a0ff #ffc030 #fff090 #a07850 #c0b098 #5c58a0"
     mats = dict(moon=(2, 3, 4, 5, 6, 3), sea=(0, 0, 2, 2, 3, 0), night=(7, 7, 8, 9, 10, 10), star=(11, 11, 12, 12, 6, 12), shore=(11, 11, 11, 12, 6, 12))
     half = {("moon", "sea"): 14}
-    cga_ = dict(moon="kk cc ww ww ww cc", sea="kk rr rr rr rr rr", night="kk cc cc cc cc ww", star="ww ww ww ww ww ww", shore="kk kk kk kk kk kk")
+    cga_ = dict(moon="kk gg yy yy yy gg", sea="kk rr rr rr rr rr", night="kk gg gg gg gg yy", star="yy yy yy yy yy yy", shore="kk kk kk kk kk kk")
     herc_ = dict(moon="034444", sea="122222", night="000000", star="444444", shore="000000")
     dark = ("night", "shore")
     spark = (11, 12, 5)
@@ -356,7 +366,7 @@ class Key(Skin):
     pal = "#0c1018 #58687c #a8b8c8 #dceaf4 #ffffff #0c4040 #148074 #28b09c #90f0d8 #c89838 #ffe088 #fff8d0 #6c5428 #d8a850 #606c80 #60c0a0"
     mats = dict(steel=(1, 1, 2, 3, 4, 1), ink=(0, 0, 0, 0, 0, 0), green=(5, 5, 6, 7, 8, 8), key=(9, 9, 10, 10, 11, 10), plate=(12, 12, 13, 13, 11, 13))
     half = {("steel", "ink"): 14, ("green", "key"): 15}
-    cga_ = dict(steel="kk cc ww ww ww cc", ink="kk kk kk kk kk kk", green="kk cc cc cc cc ww", key="ww ww ww ww ww ww", plate="rr rr rr rr rr rr")
+    cga_ = dict(steel="kk gg yy yy yy gg", ink="kk kk kk kk kk kk", green="kk gg gg gg gg yy", key="yy yy yy yy yy yy", plate="rr rr rr rr rr rr")
     herc_ = dict(steel="034444", ink="000000", green="000000", key="444444", plate="222222")
     dark = ("green",)
     spark = (9, 10, 11)
@@ -384,7 +394,7 @@ class Porcelain(Skin):
     pal = "#101c50 #2438a0 #7088b8 #c8d8f0 #f4f8ff #ffffff #182880 #2444d0 #4878ff #a0c8ff #8098d0 #e8f0ff #c0d4f8 #101c50 #101c50 #101c50"
     mats = dict(white=(2, 2, 3, 4, 5, 2), line=(0, 0, 1, 1, 8, 1), cobalt=(6, 6, 7, 8, 9, 9), flower=(12, 12, 11, 11, 5, 11))
     half = {("white", "line"): 10}
-    cga_ = dict(white="kk cw ww ww ww cc", line="cc cc cc cc cc cc", cobalt="kk cc cc cc cc ww", flower="ww ww ww ww ww ww")
+    cga_ = dict(white="kk gy yy yy yy gg", line="gg gg gg gg gg gg", cobalt="kk gg gg gg gg yy", flower="yy yy yy yy yy yy")
     herc_ = dict(white="034444", line="000000", cobalt="000000", flower="444444")
     dark = ("cobalt",)
     spark = (7, 8, 11)
@@ -413,7 +423,7 @@ class Bell(Skin):
     pal = "#100c18 #646c84 #b4bcd0 #e8f0fc #ffffff #500818 #b01828 #e83840 #ff9890 #b0bcd0 #f4f8ff #ffd868 #a87820 #6c7088 #100c18 #d87070"
     mats = dict(silver=(1, 1, 2, 3, 4, 1), ink=(0, 0, 0, 0, 0, 0), red=(5, 5, 6, 7, 8, 8), loop=(9, 9, 10, 10, 4, 10), belt=(12, 12, 11, 11, 4, 11))
     half = {("silver", "ink"): 13, ("red", "loop"): 15}
-    cga_ = dict(silver="kk cc ww ww ww cc", ink="kk kk kk kk kk kk", red="kk rr rr rr rr ww", loop="ww ww ww ww ww ww", belt="kk kk kk kk kk kk")
+    cga_ = dict(silver="kk gg yy yy yy gg", ink="kk kk kk kk kk kk", red="kk rr rr rr rr yy", loop="yy yy yy yy yy yy", belt="kk kk kk kk kk kk")
     herc_ = dict(silver="034444", ink="000000", red="000000", loop="444444", belt="000000")
     dark = ("red",)
     spark = (6, 7, 10)
@@ -431,8 +441,86 @@ class Bell(Skin):
         return m
 
 
-SKINS = [Jewel, Hours, Gear, Eye, Moon, Key, Porcelain, Bell]
-CHOSEN = ["moon", "hours", "eye"]                             # in the order of my liking
+# --------------------------------------------------------------------------
+# the second round: a crescent on one side, the great wheel on the other
+# --------------------------------------------------------------------------
+class Night(Skin):
+    """The moon is a disc round the pole with a second disc bitten out of it, low on
+    the right, so that what is left lies in the light; the wheel is one cog of eight
+    teeth round the far pole, with a hole. What varies:
+    disc, bite   (u, v, r): how deep the crescent is
+    shine        the bite is not sky but the moon's own dark side, faint
+    stars        (u, v, r) in the sky: they are the island on the side of the ball
+                 that the bite leaves empty
+    the sixteen  0-3 the moon, 4 its edge, 5-8 the sky and the lit rim, 9 the star,
+                 10-12 the wheel, 13 14 the wheel's ground, 15 earthshine"""
+    disc, bite, shine, stars = (-1.2, -1.0, 10.2), (3.9, 3.3, 7.6), False, ()
+    cog, cogh = (5.7, 8.9, 2.3), (5.0, 7.5, 1.9)                # on Hercules short of the white line, or it is a football
+    mats = dict(moon=(0, 0, 1, 2, 3, 1), sky=(5, 5, 6, 7, 8, 8), shine=(5, 5, 15, 15, 8, 8), star=(9, 9, 9, 9, 3, 9),
+                wheel=(10, 10, 11, 12, 3, 12), ground=(14, 13, 14, 14, 7, 7), shore=(13, 13, 13, 13, 13, 13))
+    half = {("moon", "sky"): 4, ("moon", "shine"): 4}
+    # a yellow crescent on black in a green ring; a green wheel on black in a red one
+    cga_ = dict(moon="kk yy yy yy yy yy", sky="gg kk kk kk kk gg", shine="gg kg kg kg kg gg", star="yy yy yy yy yy yy",
+                wheel="gg gg gg gg gg gg", ground="rr kk kk kk kk rr", shore="kk kk kk kk kk kk")
+    # white on black, in a white line; the faint side of the moon one dot in four
+    herc_ = dict(moon="034444", sky="000000", shine="111111", star="444444", wheel="444444", ground="000000", shore="000000")
+    dark, line = ("sky", "shine", "ground", "shore"), .87
+    streak_ = dict(sky=("kg", 1), shine=("kg", 1), ground=("kr", 1), shore=("kr", 1))
+    weigh = {"star": 1.5}
+    spark = (11, 9, 3)
+    hit = {0: "#f0d890", 1: "#ffffff", 2: "#ffffff", 6: "#4858ff", 7: "#80a0ff", 9: "#ffffff", 10: "#c0d0ff", 11: "#ffffff", 12: "#ffffff"}
+
+    def draw(self, n, p):
+        u, v, r, a, b, q = sides(n, p)
+        m = np.where(r < HALFWAY, 1, 5)
+        m[np.abs(r - HALFWAY) < .55] = 6
+        moon = near(u, v, *self.disc) & (r < HALFWAY - .5)
+        bite = near(u, v, *self.bite)
+        m[moon & ~bite] = 0
+        if self.shine:
+            m[moon & bite] = 2
+        for st in self.stars:
+            m[near(u, v, *st)] = 3
+        root, tip, hole = self.cog if n.shape[1] <= F.BBW * F.SS else self.cogh
+        t = np.arctan2(b, a)
+        m[(q < root) | ((q < tip) & (np.cos(8 * t) > .1))] = 4
+        m[q < hole] = 5
+        return m
+
+
+#            moon                                    edge    sky                             star    wheel                   ground          shine
+class Crescent(Night):
+    name, title = "crescent", "CRESCENT AND GREAT WHEEL"
+    story = "A fat crescent on a blue sky with one star; on the far side the great wheel, blued silver on midnight."
+    pal = "#b49c80 #ecdcb0 #fff8d8 #ffffff #a0987c #141c70 #2430a8 #4050e0 #90a8ff #ffd860 #40588c #7c98cc #b0c8f0 #080c28 #101840 #1c2860"
+    stars = ((6.8, 5.6, 2.6),)
+
+
+class Old(Night):
+    name, title = "old-moon", "OLD MOON, BRASS ON BOTTLE GREEN"
+    story = "The shallowest bite: most of the moon is there, and nothing in the sky. The great wheel in brass on bottle green."
+    pal = "#b49c80 #ecdcb0 #fff8d8 #ffffff #a0987c #141c70 #2430a8 #4050e0 #90a8ff #ffd860 #7c5010 #c08828 #f0c050 #04201c #0c3830 #5c6c98"
+    disc, bite = (-.6, -.5, 10.8), (6.2, 5.0, 7.0)
+
+
+class Shine(Night):
+    name, title = "earthshine", "EARTHSHINE, BRASS ON VIOLET"
+    story = "A fat crescent with the rest of the moon faint in its arms, as it is a few nights after new. The great wheel in brass on deep violet."
+    pal = "#b49c80 #ecdcb0 #fff8d8 #ffffff #a0987c #141c50 #20307c #3850b4 #98b0ff #ffd860 #885c20 #c89838 #f0c860 #180830 #301050 #6474a4"
+    disc, bite, shine = (-.8, -.7, 10.4), (3.9, 3.2, 7.9), True
+
+
+class Stars(Night):
+    name, title = "two-stars", "THIN CRESCENT, SILVER ON OXBLOOD"
+    story = "The deepest bite, a true crescent with two stars by it. The great wheel in grey silver on oxblood."
+    pal = "#b49c80 #ecdcb0 #fff8d8 #ffffff #a0987c #141c70 #2430a8 #4050e0 #90a8ff #ffe080 #545c78 #8c98b4 #c4d0e4 #30081c #601030 #802040"
+    disc, bite, stars = (-.8, -.6, 9.8), (2.9, 2.4, 7.9), ((3.4, -1.6, 1.6), (4.8, 5.4, 2.1))
+
+
+SKINS = [Crescent, Old, Shine, Stars, Jewel, Hours, Gear, Eye, Moon, Key, Porcelain, Bell]
+PICK, SECOND = "crescent", "earthshine"
+CHOSEN = [PICK, SECOND, "moon"]
+ROUND2 = ["crescent", "earthshine", "old-moon", "two-stars"]
 
 
 # --------------------------------------------------------------------------
@@ -463,8 +551,8 @@ LOWLINE = 212
 
 
 class Plate:
-    """../../clockwork/tower/out/escapement.json, and STAND-INS for its two small cards'
-    pictures (the real ones are ecards.py's, being drawn)."""
+    """../../clockwork/tower/out/escapement.json for the VGA, ../out/esc-*-plate.png and their
+    cover layers, ../ecards.py's, for the two small cards."""
 
     def __init__(self):
         with open(os.path.join(PLAN, "clockwork/tower/out/escapement.json")) as f:
@@ -485,17 +573,8 @@ class Plate:
                 self.runs.append(dict(start=r["start"], n=r["n"], ms=r["ms"], zone=r["zone"], frames=fr))
         self.rgb = np.concatenate([self.pal["top"][self.idx[:LOWLINE]], self.pal["low"][self.idx[LOWLINE:]]])
         self.moods = {q["id"]: self.mood(q) for q in d["scenes"]}
-        L = self.rgb.astype(float) @ K3.LUM
-        bayer = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16
-        t = np.tile(bayer, (self.h // 4, self.w // 4))
-        v = np.clip((L - 14) / 190, 0, 1) ** .8 * 2
-        warm = self.rgb[..., 0].astype(int) > self.rgb[..., 2]
-        lev = np.floor(v + t * .98).astype(int)
-        self.cga = np.where(lev <= 0, 0, np.where(lev >= 2, 3, np.where(warm, 2, 1))).astype(np.uint8)
-        q = F.mag(np.digitize(L, [22, 48, 92, 150]), 2, HY)
-        yy, xx = np.mgrid[0:q.shape[0], 0:q.shape[1]]
-        self.herc = F.herc_levels(*q.shape)[q, yy, xx].astype(np.uint8)
-        self.hover = F.mag(self.over, 2, HY)
+        rd = lambda n: np.asarray(Image.open(os.path.join(HERE, "../out/esc-%s.png" % n))).astype(np.uint8)   # noqa: E731
+        self.cga, self.herc, self.cover, self.hover = rd("cga-plate"), rd("herc-plate"), rd("cga-over").astype(bool), rd("herc-over").astype(bool)
 
     def mood(self, q):
         """A scene's two palettes, and what cycles in it."""
@@ -529,9 +608,9 @@ class Plate:
             px, py = int(round(cx * 2)) - wx - hx, int(round(cy * HY)) - wy - hy
             a = pal[a].copy()
         else:
-            pal = CGA if card == "cga" else ball.skin.pal if pal16 is None else pal16
-            a = (CGA[self.cga] if card == "cga" else self.moods[mood]["rgb"] if mood else self.rgb)[y0:y0 + hh, x0:x0 + w].copy()
-            ov = self.over[y0:y0 + hh, x0:x0 + w]
+            pal = CGAS[mood or "work"] if card == "cga" else ball.skin.pal if pal16 is None else pal16
+            a = (pal[self.cga] if card == "cga" else self.moods[mood]["rgb"] if mood else self.rgb)[y0:y0 + hh, x0:x0 + w].copy()
+            ov = (self.cover if card == "cga" else self.over)[y0:y0 + hh, x0:x0 + w]
             px, py = int(round(cx)) - x0 - hx, int(round(cy)) - y0 - hy
         was = a.copy()
         B.put(a, f, px, py, pal)
@@ -559,7 +638,7 @@ def stands_out(ball, plate):
     """Of the ball's pixels, the share plainly unlike the ground it lies on (over 70
     from the ground's mean, colour weighed as the eye does): its worst twentieth of
     the frames, at the worst of the eight places. On the VGA in every mood."""
-    looks = [("vga", m, plate.moods[m]["rgb"], ball.frames, ball.skin.pal) for m in plate.moods] + [("cga", "", CGA[plate.cga], ball.cframes, CGA)]
+    looks = [("vga", m, plate.moods[m]["rgb"], ball.frames, ball.skin.pal) for m in plate.moods] + [("cga", m, c[plate.cga], ball.cframes, c) for m, c in CGAS.items()]
     out = {}
     for card, mood, art, fr, pal in looks:
         for say, x, y in PLACES:
@@ -604,7 +683,7 @@ def block(ball, plate):
     pk = 3
     top = 48
     img = B.sheet(170 + n * cw + len(RUNS) * 10, top + 6 * ch + 26 + 14)
-    F.label(img, (6, 4), s.title + ("   - one of the three" if s.name in CHOSEN else ""), fill=(255, 220, 120), font=F.FONTB)
+    F.label(img, (6, 4), s.title + {PICK: "   - THE PICK", SECOND: "   - runner-up", "moon": "   - the last round's pick"}.get(s.name, ""), fill=(255, 220, 120), font=F.FONTB)
     for j, c in enumerate(CARDS):
         F.label(img, (6, top + 24 + j * ch), SAY[c])
         x = 170
@@ -638,7 +717,10 @@ def strip(ball, plate):
             ("18 px: blur, right", 18, 1, 0, "vga", (44, 540), 0, None), ("18 px: blur, down left", 18, -.7, .7, "vga", (250, 440), 0, None),
             ("4 px, STRUCK on\nthe 4th image", 4, .3, .95, "vga", (208, 490), 3, None)]
     rows += [("6 px: " + plate.moods[m]["label"], 6, .3, .95, "vga", (208, 490), 0, m) for m in plate.moods if m != "work"]
-    rows += [("4 px: " + SAY[c], 4, .3, .95, c, (208, 490), 0, None) for c in ("cga", "herc")]
+    rows += [("4 px: a real CGA,\n" + plate.moods[m]["label"], 4, .3, .95, "cga", (208, 490), 0, m) for m in plate.moods]
+    rows += [("8 px, up: " + SAY[c], 8, .1, -.99, c, (92, 600), 0, None) for c in ("cga", "herc")]
+    rows += [("4 px: " + SAY["herc"], 4, .3, .95, "herc", (208, 490), 0, None), ("4 px, right, over the\nowl's wheel: Hercules", 4, 1, .1, "herc", (222, 300), 0, None),
+             ("the same: CGA", 4, 1, .1, "cga", (222, 300), 0, None)]
     rows += [("18 px: " + SAY[c], 18, 1, 0, c, (44, 540), 0, None) for c in ("cga", "herc")]
     img = B.sheet(170 + n * cw, 30 + len(rows) * ch)
     F.label(img, (6, 6), s.title + " - %d images running, 35 a second, read left to right" % n, fill=(255, 220, 120), font=F.FONTB)
@@ -684,7 +766,7 @@ def z64(a):
 def page_ball(ball):
     s = ball.skin
     flat = lambda q: np.stack([f for v in q for f in v])                          # noqa: E731
-    return dict(name=s.name, title=s.title, story=s.story, final=s.name in CHOSEN, pal=s.pal.tolist(), flare=s.flare("vga")["frames"],
+    return dict(name=s.name, title=s.title, story=s.story, final=s.name in CHOSEN, now=s.name in ROUND2, tag={PICK: "My pick", SECOND: "Runner-up", "moon": "Last round's pick"}.get(s.name, ""), pal=s.pal.tolist(), flare=s.flare("vga")["frames"],
                 vga=z64(np.stack(ball.frames)), vb=z64(flat(ball.blur)), cga=z64(np.stack(ball.cframes)), cb=z64(flat(ball.cblur)),
                 herc=z64(np.stack(ball.hframes)), hb=z64(flat(ball.hblur)), hot=ball.bhot, hhot=ball.hbhot)
 
@@ -703,8 +785,8 @@ def page(balls):
     pl = Plate()
     ink = lambda m: dict(label=m["label"], top=z64(m["pal"]["top"]), low=z64(m["pal"]["low"]),  # noqa: E731
                          runs=[dict(at=r["start"], n=r["n"], ms=r["ms"], zone=r["zone"], f=z64(np.stack(r["frames"])), k=len(r["frames"])) for r in m["runs"]])
-    data = dict(w=pl.w, h=pl.h, split=LOWLINE, idx=z64(pl.idx), over=z64(np.packbits(pl.over)), cga=z64(pl.cga), herc=z64(np.packbits(pl.herc)), hh=pl.herc.shape[0],
-                hy=HY, cgapal=CGA.tolist(), moods=[ink(m) for m in pl.moods.values()], balls=balls, start=list(B.START))
+    data = dict(w=pl.w, h=pl.h, split=LOWLINE, idx=z64(pl.idx), over=z64(np.packbits(pl.over)), cga=z64(pl.cga), cover=z64(np.packbits(pl.cover)),
+                herc=z64(np.packbits(pl.herc)), hover=z64(np.packbits(pl.hover)), hy=HY, cgapal=[CGAS[m].tolist() for m in pl.moods], moods=[ink(m) for m in pl.moods.values()], balls=balls, start=list(B.START))
     with open(os.path.join(HERE, "choose.src.html")) as f:
         src = f.read()
     assert src.count("/*DATA*/null") == 1
@@ -714,7 +796,8 @@ def page(balls):
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    sk = sorted(SKINS, key=lambda c: CHOSEN.index(c.name) if c.name in CHOSEN else 9)
+    order = ROUND2 + ["moon"]
+    sk = sorted(SKINS, key=lambda c: order.index(c.name) if c.name in order else 9)
     with ProcessPoolExecutor(4) as pool:
         got = list(pool.map(one, sk))
     B.save(Image.fromarray(np.concatenate([g[0] for g in got])), "candidates.png", OUT)
