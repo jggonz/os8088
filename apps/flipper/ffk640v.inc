@@ -21,6 +21,7 @@ FFKN_CHIP   equ 16
 FFKN_FAN    equ 17
 FFKN_N      equ 18
 FFK_NCHIP   equ 24
+FFK_RUNS    equ 2               ; [ffk_dirty]: a box's list is running, and no more
 FFK_STAND   equ 2               ; chips the refill stands up an image
 FFK_FAR     equ 5               ; lines the view moves in an image that is full
 FFK_CWAITS  equ 3
@@ -105,36 +106,32 @@ ffk_pose:
 ; DX; preserves SI
 ; -----------------------------------------------------------------------------
 ffk_event:
+    mov bl, ah                  ; what of it is ours, by its code: [.by] = 80h, it
+    xor bh, bh                  ; strikes the ball, and the place in .tab of what it
+    mov bl, [.by + bx]          ; plays. A strike of a flipper's is an event a step
+    or bl, bl
+    jz .no
     push si
-    mov si, .hits               ; what strikes the ball lights it (its flare, on
-.h:                             ; the VGA) - one in 0.06 s
-    cmp [si], ah
-    je .hit
-    inc si
-    cmp si, .hits + .nhits
-    jb .h
-    jmp short .nh
-.hit:
-    mov bx, [ffk_t]
-    sub bx, [ffk_hitt]
-    cmp bx, 8
+    jns .nh
+    and bl, 7Fh
+    mov dx, [ffk_t]             ; what strikes the ball lights it (its flare, on
+    mov si, dx                  ; the VGA) - one in 0.06 s
+    sub si, [ffk_hitt]
+    cmp si, 8
     jb .nh
-    mov bx, [ffk_t]
-    mov [ffk_hitt], bx
+    mov [ffk_hitt], dx
     inc byte [ffk_pl + FFPL_HIT]
 .nh:
-    mov si, .tab
-.f:
-    cmp byte [si], 0
-    je .r
-    cmp [si], ah
-    je .got
-    add si, 4
-    jmp short .f
-.got:
+    or bl, bl
+    jz .r
+    mov si, bx
+    shl si, 1
+    shl si, 1
+    add si, .tab - 4
     jmp [si + 2]
 .r:
     pop si
+.no:
     ret
 .tab:                           ; the event, its play list, its code
     db FFEV_BUMPER, FFKQ_CAP
@@ -159,7 +156,6 @@ ffk_event:
     dw .chip
     db FFEV_PC, 0
     dw .pc
-    db 0
 .cap:
     mov bl, al
     jmp short .go
@@ -172,9 +168,6 @@ ffk_event:
     mov al, [si + 1]
     call ffk_start
     jmp short .r
-.hits:      db FFEV_BUMPER, FFEV_SLING, FFEV_DROP, FFEV_PCHIT, FFEV_SPEAKER, FFEV_DRIVESHUT
-            db FFEV_FAN, FFEV_BUG, FFEV_KICKBACK, FFEV_FLIP, FFEV_CARD
-.nhits      equ $ - .hits
 .who:       db 0, FFKB_SLING, FFKB_SPEAKER, FFKB_SWITCH, FFKB_SWITCH, 0, 0, 0, 0, FFKB_ANYKEY
 .bug:
     mov al, [ffs_bug_i]         ; (where it was caught)
@@ -219,6 +212,40 @@ ffk_event:
     mov [ffk_opt], ax
     mov byte [ffk_opon], 1
     jmp .r
+
+%macro FFK_BY 3                 ; an event, its place in .tab (0: none), 80h: it strikes
+ %if FFEV_%1 == ffk_i
+    db %2 | %3
+  %assign ffk_f 1
+ %endif
+%endmacro
+.by:
+%assign ffk_i 0
+%rep FFEV_LAST + 1
+ %assign ffk_f 0
+    FFK_BY BUMPER, 1, 80h
+    FFK_BY SLING, 2, 80h
+    FFK_BY SPEAKER, 3, 80h
+    FFK_BY KICKBACK, 4, 80h
+    FFK_BY SWITCHLIT, 5, 0
+    FFK_BY LAUNCH, 6, 0
+    FFK_BY BUG, 7, 80h
+    FFK_BY CARD, 8, 80h
+    FFK_BY PART, 9, 0
+    FFK_BY DROP, 10, 80h
+    FFK_BY PC, 11, 0
+    FFK_BY PCHIT, 0, 80h
+    FFK_BY DRIVESHUT, 0, 80h
+    FFK_BY FAN, 0, 80h
+    FFK_BY FLIP, 0, 80h
+ %if ffk_f == 0
+    db 0
+ %endif
+ %assign ffk_i ffk_i + 1
+%endrep
+%if ($ - .by) != FFEV_LAST + 1
+ %error "ffk_event has two lines for one event"
+%endif
 
 ; -----------------------------------------------------------------------------
 ; ffe_props - THE WALK, in every image. Clobbers everything but DS
@@ -526,19 +553,31 @@ ffk_boxes:
     xor ax, [ffs_gate]
     shl ax, 1
     xor ax, [ffs_turbo]
-    cmp ax, [ffk_bsig]
-    mov [ffk_bsig], ax
-    jne .walk
-    cmp byte [ffk_dirty], 0
-    jne .walk
+    mov dl, [ffk_dirty]         ; 1: something began, or a state changed: all of
+    cmp ax, [ffk_bsig]          ; them; FFK_RUNS: nothing did, and only a box with a
+    mov [ffk_bsig], ax          ; list running can have another pose
+    je .d
+    mov dl, 1
+.d:
+    or dl, dl
+    jnz .walk
     ret
 .walk:
+    mov [ffk_only], dl
     mov byte [ffk_dirty], 0
     xor bx, bx
 .b:
+    mov si, bx
+    shl si, 1
+    cmp word [ffk_sq + si], 0   ; (ffk_pose's own first test)
+    jne .run
+    cmp byte [ffk_only], FFK_RUNS
+    je .n1
+    jmp short .rest
+.run:
     call ffk_pose
     jc .rest
-    mov byte [ffk_dirty], 1     ; (it is running: come again)
+    mov byte [ffk_dirty], FFK_RUNS ; (it is running: come again)
     jmp short .have
 .rest:
     xor al, al
@@ -578,6 +617,7 @@ ffk_boxes:
     call ffe_due
 .n:
     pop bx
+.n1:
     inc bx
     cmp bl, FFKB_N
     jb .b
@@ -1253,7 +1293,8 @@ ffk_b8:     db 0
 ffk_kn:     db 0
 ffk_ost:    db 0FFh             ; the state as the boxes last had it
 ffk_dout:   db 0
-ffk_dirty:  db 0
+ffk_dirty:  db 0                ; the boxes are to be looked at: 1, or FFK_RUNS
+ffk_only:   db 0                ; ...as this walk was asked
 ffk_skinw:  db 0                ; the ball as the module was last told
 ffk_lamps:  db 0                ; this card's lamps are boxes
 ffk_fposed: db 0
