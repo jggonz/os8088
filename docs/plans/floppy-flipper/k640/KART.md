@@ -16,7 +16,7 @@ Left to right: mono, cga, ega, vga, post, turbo, saver, parity, boot.
 | `k640-props-ground.json` | the boxes left for sprites, and what is in each |
 | `k640-scenes.png` | the nine scenes, with sample text on the displays |
 
-**Budget:** the plate is 35,988 bytes at zlib level 9 (limit about 45,000); 64 art
+**Budget:** the plate is 36,145 bytes at zlib level 9 (limit about 45,000); 64 art
 colours, all 160 run colours. 64 to 79 (the ball) and 80 to 95 (the displays)
 are free: only the two blank displays use 80.
 
@@ -88,12 +88,14 @@ steps want spreading.
 
 Checked against `klayout.py`'s shapes and against `map0` in `k640.table.bin`:
 
-- of 36,049 solid pixels **none is undrawn**; 105 are drawn past the edge, by at
+- of 35,721 solid pixels **none is undrawn**; 105 are drawn past the edge, by at
   most 0.02 of a pixel;
-- a ball stopped by the drawn walls stops where the map says, in all but 75 of
-  the map's 17,528 solid cells, and there by at most **0.51 of a pixel**.
+- a ball stopped by the drawn walls stops where the map says, in all but 70 of
+  the map's 17,314 solid cells, and there by at most **0.50 of a pixel**.
 
-The door is a sprite and the chips are lamps, so neither is in that count; both
+The flap (the one-way wire under the channel) is judged by itself, not in these
+counts: it is a wall only to a falling ball, and is drawn as a thin wire on a pin
+with two arrows, in links on the CGA and the Hercules. The door is a sprite and the chips are lamps, so neither is in that count; both
 are drawn from `klayout.py`'s numbers. The regions blob was not compared cell by
 cell: the slots, speaker, drive and switch are placed by `klayout.py`.
 

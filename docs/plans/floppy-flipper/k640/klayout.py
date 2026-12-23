@@ -41,17 +41,18 @@ def hub_end(q, piv, r=5.1):
 def layout():
     """The numbers a tuning run may change, then everything built from them."""
     return dict(
-        slot_x=list(SLOT_X), slot_r=2.0, slot_y=(46, 128), slot_foot=[128, 128, 128, 128, 120], duct=(188, 152), gate=(76, 84),
+        slot_x=list(SLOT_X), slot_r=2.0, slot_y=(46, 128), slot_foot=[128, 106, 108, 130, 120], duct=(188, 152), gate=(76, 84),
         lid=((168, 44), (312, 40)),
         bus_y=24, bus=(24, 152), bus_line=38, drop_y=44,
         displays=[(176, 54, 304, 102), (96, 412, 224, 460)],
         fan=[(312, 112), (286, 126), (280, 142), (286, 158), (312, 168)],
         wind=(160, 104, 276, 250),
         caps=[(222, 142), (258, 184), (204, 196)], cap_r=12.0,
-        roof=[(8, 206)],
-        board=[(85, 227), (145, 229), (156, 244), (156, 296), (150, 308)],
+        roof=[(8, 208.3), (54, 217.9)],
+        board=[(78, 232), (130, 253.5), (156, 266), (156, 296), (150, 308)],
+        flap=[(154, 324), (194, 356)],
         chip0=(20, 278), chip_pitch=(18, 16), chip_half=5.0, chip_r=3.4,
-        shaft=dict(x=229, peak=229, top=230, eave=246, foot=332, half=37, roof=311, room=20.0, mouth=33.0),
+        shaft=dict(x=231, peak=231, top=230, eave=246, foot=328, half=37, roof=311, room=20.0, mouth=33.0),
         pc=dict(rest=316, top=250),                       # the captive ball's centre, at rest and at its highest
         drive=dict(top=((8, 358), (40, 364)), foot=((8, 434), (40, 436), (8, 460)), door=((40, 366), (40, 434)),
                    box=(8, 364, 28, 434), hold=(18, 405)),
@@ -63,9 +64,9 @@ def layout():
         slide=[(312, 446), (304, 482), (286, 510), (256, 530)],
         switch=(10, 525, 35, 537), kick_at=(23, 517),
         flippers=dict(left=((106, 553), (143, 571)), right=((214, 553), (177, 571)),
-                      upper=((92, 222), (142, 224.5)), middle=((300, 378), (270, 405))),
+                      upper=((85, 227), (127, 249)), middle=((300, 378), (270, 405))),
         middle_guide=[(312, 346)],
-        swing=dict(left=162, right=162, upper=220, middle=190),
+        swing=dict(left=162, right=162, upper=268, middle=190),
         launch=[(160, 566), (160, 480), (236, 440), (236, 430), (250, 424), (306, 370), (306, 44), (300, 24), (152, 24)],
         load=[(18, 405), (4, 396), (4, 30), (24, 24)],
         wait=(160, 566),
@@ -91,11 +92,13 @@ def build(L=None):
     wall("lid", L["lid"])
     wall("fan", L["fan"], mat=RUBBER, closed=True)
     F = L["flippers"]
-    # the roof runs on over the upper flipper's hub and a shade above it: that flipper lies almost level,
-    # and a slow ball that touched the near side of its hub was held there, pushed back as hard as it rolled
+    # the roof runs on over the upper flipper's hub and a shade above it: a slow ball that
+    # touched the near side of the hub was held there, pushed back as hard as it rolled
     hx, hy = F["upper"][0]
     wall("roof", L["roof"] + [(hx + 4, hy - 5.1)], r=1.5)
     wall("board", L["board"])
+    if L["flap"]:                                        # a one-way wire: a ball rises through it, a falling one rolls
+        wall("flap", L["flap"], r=1.0, oneway=True)      # down it (as Event Horizon's scoops at its orbits' feet)
     s = L["shaft"]
     x, b, m, h, y = s["x"], s["room"] + 2, s["mouth"] + 2, s["half"] - 2, s["roof"] - 2 / ASPECT
     wall("shaft", [(x - m, s["foot"]), (x - h, s["foot"]), (x - h, s["eave"]), (s["peak"], s["top"]), (x + h, s["eave"]),

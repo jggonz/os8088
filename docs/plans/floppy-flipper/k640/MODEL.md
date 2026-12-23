@@ -147,12 +147,12 @@ at, `E_PC` 64/256; the ball takes `PC_BALL` 208/256 of the blow; the part of
 the blow along the shaft, times `PC_S` 128 / 110 / 91 and down 14 bits, is a
 place in **`PC_LIFT`**, 13 speeds, and the captive ball gets that speed if it
 has less. A table and not a gain, because the blows bunch at the soft end: a
-gain gave 41% NOP and 23% HLT with little between.
+gain gave 41% NOP and 23% HLT with little between. HLT is the last place alone.
 
 **The bug**: 13 places, one every `BUG_T` (0.5 s; half that in DEBUG). Struck, it
 is off for `BUG_BACK` (3 s; half that in DEBUG) and begins again at place 0.
 
-**Parts** (`earn`, `fit`, `relight`). `parts` is 0 to 9 and starts at 1; past 9 a
+**Parts** (`earn`, `fit`, `relight`). `parts` is 0 to 9 and starts at 0; past 9 a
 part is lost. Earned, with `PART(count now)`: every 8th chip 1, every
 `BUG_PART`th bug (1) 1, the processor at MUL or JMP 1 and at HLT 2, every disk
 read 1. A slot used at level c < 3 with parts > c pays c + 1 and fits
@@ -161,7 +161,16 @@ to 3 and how many are missing in bits 4 to 7, and 500 points; at 3 it is
 `CARDFULL`, 1,000, doubled from below. **The lit slot**, `lit`, is worked out only
 when the parts or the cards change: the cheapest card the parts can buy, and
 of two at one price the first of VIDEO, SOUND, DISK, TURBO, MEMORY; 7 when
-nothing can be bought.
+nothing can be bought, which is how a game begins. So the first drop can only be
+`NEEDPARTS` with 1 missing: 500 points and the lesson, "a part is earned below".
+
+**The flap** is a wire under the channel between the memory board and the
+processor, and it is ONE WAY, as Event Horizon's scoops are: `ktable.py` bakes
+only its upper side into the map (cells whose normal looks up), so a rising ball
+moves away from every cell of it and goes through, and a falling one rolls off
+its right end toward the middle flipper. No line of `ksim.py` knows of it. It
+is drawn as a thin gold wire on a pin with two arrows under it, in links on the
+CGA and the Hercules.
 
 **The switch**: region under the outlane, `kickback` lit, ball going down: put at
 (23, 517) with `KB_VY` 1280 / 1493 / 1792 up and `KB_VX` 20 / 23 / 28. The
@@ -182,7 +191,7 @@ turned off early, it can be turned on at once.
 **Tilt**: the base's. A tilted machine's bus and drive only lose the ball, so a
 tilt ends the ball soon.
 
-**The upper flipper lies on the memory board**, almost level, so there is no
+**The upper flipper lies on the memory board**, so there is no
 under for a ball to be in. If a ball is there when it comes down and the pinch
 test puts the ball back, `fside[2]` is forgotten: next step the ball counts as
 over it and is lifted out.
@@ -191,7 +200,7 @@ over it and is lifted out.
 a stroke near the hub may throw harder, or the upper flipper cannot reach
 VIDEO from where the roof feeds it.
 
-**Swings** (1,024ths): lower 162 (57 degrees), upper 220 (77), middle 190 (67).
+**Swings** (1,024ths): lower 162 (57 degrees), upper 268 (94), middle 190 (67).
 
 ## 5. Positions that moved from the play layout
 
@@ -199,13 +208,14 @@ World pixels and lines. "Up to about 20": the ones past that are in bold.
 
 | what | was | is | why |
 |---|---|---|---|
-| upper flipper | (110,226)-(147,244) | (92,222)-(142,224.5) | from there and sloping 30 degrees it threw right of every slot but TURBO. Nearly level, 7 longer and with a wider swing it has all five |
-| the roof | from (8,194), to the hub | from (8,206), over the hub | a slower roll is a wider window; ending over the hub, because a slow ball stuck against the hub's near side |
-| the memory board | (100,234) (156,262) (156,338) | (85,227) (145,229) (156,244) **(156,296) (150,308)** | follows the flipper. 30 shorter, so the middle flipper reaches the chips, and its foot turns in, so a rising ball goes up the channel instead of dying on it |
-| card dividers | r 3 | r 2 | more balls go in |
+| upper flipper | (110,226)-(147,244) | **(85,227)**-(127,249) | with its swing at 57 degrees it threw right of every slot but TURBO. 7 longer and with a swing of 94 it has all five. It was nearly level for a time, and a ball took 1.4 s to roll off it |
+| the roof | from (8,194), to the hub | from **(8,208.3)** by (54,217.9), over the hub | steep, then easy, so that a dropped ball does not bounce over the flipper; ending over the hub, because a slow ball stuck against the hub's near side |
+| the memory board | (100,234) (156,262) (156,338) | (78,232) (130,253.5) (156,266) **(156,296) (150,308)** | follows the flipper. 30 shorter, so the middle flipper reaches the chips, and its foot turns in, so a rising ball goes up the channel instead of dying on it |
+| card dividers | r 3, feet at 128 | r 2, feet at 128 106 108 130 | more balls go in; where each foot is decides which slot has how wide a window |
+| the flap | none | (154,324)-(194,356), one way | a ball that left the upper flipper fell dead centre |
 | TURBO's right wall | (168,128) | (168,120) (188,152) | the foot turns out: a duct. It gives TURBO a window and sends balls that rise in the channel back to the upper flipper |
 | chips | pitch 17 | 18 | one patch for all 24 |
-| the processor | x 241, lines 250-346 | x 229, lines 230-332 | the left flipper's shot; clear of the middle flipper |
+| the processor | x 241, lines 250-346 | x 231, lines 230-328 | the left flipper's shot; clear of the middle flipper |
 | its mouth | 18 wide | a bell, 66 to 40 | 7 ms was the window; and glancing blows are what fill NOP to JMP |
 | captive ball | 345 up to 272 | 316 up to 250 | in the bell's roof, half showing |
 | the wind | from x 176, to line 232 | from x 160, to 250 | it covers the channel |
@@ -247,8 +257,8 @@ The displays did not move: (176,54) and (96,412).
 
 ## 7. Measured (`kchecks.txt`)
 
-**Hard checks**: STUCK, TUNNEL and ESCAPE 0 in 35 hours of scripted play at 140
-steps a second, 13.7 at 120 and 12.1 at 100. A ball lies still on each of the
+**Hard checks**: STUCK, TUNNEL and ESCAPE 0 in 64 hours of scripted play at 140
+steps a second, 34.5 at 120 and 23.4 at 100. A ball lies still on each of the
 four flippers held up, at each rate. Every hold is as long as its clip, at
 each rate (BOOT's, and most of 640K OK's, staged: few games reach them). Every
 gap passes a ball 20 across.
@@ -258,78 +268,93 @@ gap passes a ball 20 across.
 
 | shot | from | 140 | 120 | 100 |
 |---|---|---|---|---|
-| VIDEO / SOUND / MEMORY / DISK / TURBO, singly | upper | 150 / 107 / 93 / 136 / 164 | 158 / 42 / 67 / 75 / 108 | 130 / 80 / 170 / 170 / 110 |
-| any slot | upper | 164 | 158 | 170 |
-| the chips | right | 129 | 125 | 160 |
-| | middle | 57 | 58 | 60 |
-| | left | 71 | 58 | 20 |
-| the processor | middle | 179 | 133 | 170 |
+| VIDEO / SOUND / MEMORY / DISK / TURBO, singly | upper | 71 / 64 / 57 / 57 / 79 | 58 / 58 / 67 / 58 / 75 | 40 / 40 / 50 / 60 / 80 |
+| any slot | upper | 79 | 75 | 80 |
+| the chips | right | 129 | 133 | 160 |
+| | middle | 43 | 33 | 30 |
+| | left | 36 | 50 | 10 |
+| the processor | middle | 207 | 142 | 170 |
 | | left | 64 | 75 | 80 |
 | the drive | right | 64 | 58 | 40 |
-| the way back up | left | 86 | 58 | 100 |
-| | right | 57 | 50 | 20 |
+| the way back up | left | 71 | 33 | 90 |
+| | right | 64 | 92 | 60 |
 | the capacitors | left | 50 | 33 | 40 |
 
 **A ball on the move gives less time**: off the inlane or the slide at 0 to 3
 units a step the lower flippers' windows are mostly 14 to 50 ms, and the upper
-flipper's single slots 50 to 164 off the roof. `kchecks.txt` has each feed.
+flipper's single slots 29 to 86 off the roof. `kchecks.txt` has each feed.
+
+**The roll-off**, by Event Horizon's own measure (0.58 s there): the upper flipper
+0.65 / 0.68 / 0.71 s at 140 / 120 / 100 (it was 1.42 / 1.45 / 1.39), the middle one
+0.53 / 0.55 / 0.57, the bottom pair 0.58 / 0.61 / 0.67. From the far end of the
+roof to off the flipper is 1.9 s, and was 2.0.
+
+**The drop.** The five balls the bus can let go always fall the same way. Left alone,
+three of the five used to come down at x 157 to 162, between the bottom
+flippers, at 450 to 520 units a second, with 0 to 43 ms in which a key could save
+them. Now all five meet a bottom flipper at 226 to 348 and can be saved for
+1.3 s or more, at every rate. In scripted play, balls down the channel:
+
+| | before | now | Event Horizon, past line 400 (its worst column) |
+|---|---|---|---|
+| no key saves it for 60 ms, 140 / 120 / 100 | 9.1 / 8.1 / 14.1% | 0 / 0 / 0.5% | 0% (0%) |
+| meets no bottom flipper, hands off | 18 / 32 / 25% | 6 / 5 / 7% | 6% (17%) |
+| speed at the flippers, units a second | 485 / 488 / 479 | 342 / 329 / 344 | 328 (327) |
+| of the balls lost, straight from there | 17 of 94, 33 of 108, 28 of 108 | 0 of 59, 2 of 70, 1 of 92 | |
 
 **The play**, by one script on both tables, at 140 steps a second:
 
 | | Event Horizon | 640K |
 |---|---|---|
-| nothing touched for over 1.5 s | 58% | 47% |
-| waits of over 3 s for a flipper | 49% | 30% |
-| between flipper touches, median | 2.54 s | 1.90 s |
-| events a minute, flips apart | 36 | 58 |
-| a ball, median | 113 s | 64 s |
-| time by 100 lines, % | 6 10 14 25 33 13 | 18 21 11 17 22 11 |
+| nothing touched for over 1.5 s | 58% | 52% |
+| waits of over 3 s for a flipper | 49% | 37% |
+| between flipper touches, median | 2.54 s | 2.05 s |
+| events a minute, flips apart | 36 | 53 |
+| a ball, median | 113 s | 119 s |
+| time by 100 lines, % | 6 10 14 25 33 13 | 13 13 15 24 22 13 |
 
-The captive ball: NOP 30, ADD 18, MUL 23, JMP 15, HLT 14% of strikes.
+The captive ball: NOP 36, ADD 7, MUL 27, JMP 24, HLT 6% of strikes.
 
 **How soon**, in minutes: the middle of the games that got there, and how many
-did. A game of the script's is 4.4 minutes. The middling player goes for a slot
+did. A game of the script's is 8.4 minutes. The middling player goes for a slot
 it can afford 60 times in 100, the lit one; the other 20 times in 100.
 
 | | middling | drops anywhere |
 |---|---|---|
-| VIDEO 1 | 0.1, 99% | 0.5, 92% |
-| VIDEO 2 | 1.5, 93% | 1.8, 75% |
-| VIDEO 3 | 2.9, 68% | 2.7, 58% |
-| the drive open / the first program | 1.1, 95% / 1.5, 84% | 0.9, 92% / 1.4, 79% |
-| every card at 1 | 1.7, 92% | 2.1, 73% |
-| all fifteen | 5.0, 32% | 4.8, 31% |
-| 640K OK | 4.8, 15% | 4.0, 17% |
-| BOOT | 7.9, 8% | 7.4, 8% |
-| cards fitted at the end, median | 13 | 12 |
-| score, median | 414,000 | 342,000 |
+| VIDEO 1 | 0.8, 99% | 0.9, 96% |
+| VIDEO 2 | 1.8, 94% | 2.3, 88% |
+| VIDEO 3 | 3.3, 88% | 3.6, 75% |
+| the drive open / the first program | 1.4, 98% / 2.1, 91% | 1.3, 90% / 2.2, 81% |
+| every card at 1 | 1.7, 97% | 2.0, 88% |
+| all fifteen | 4.7, 77% | 5.5, 58% |
+| 640K OK | 5.3, 60% | 3.9, 44% |
+| BOOT | 9.1, 33% | 10.7, 23% |
+| cards fitted at the end, median | 15 | |
+| score, median | 1,251,000 | 833,000 |
 
-Parts are earned by 3.8 bugs a minute, 1.1 disks, 0.7 strikes at MUL or better and
-0.6 banks; about one a minute is lost with nine already in hand. A slot is used
-10 times a minute, and 4.4 of those are short of parts. What was tried for the middling player, 160 games each:
-
-| the bug: a part each | away | VIDEO 2 | VIDEO 3 | all fifteen | BOOT |
-|---|---|---|---|---|---|
-| 1 bug | 1 s | 1.5 | 2.4, 81% | 48% | 8% |
-| **1 bug** | **3 s** | 1.6 | 3.0, 68% | 40% | 13% |
-| 1 bug | 7 s | 1.7 | 3.0, 58% | 34% | 11% |
-| 2 bugs | 1 s | 1.8 | 3.2, 57% | 26% | 6% |
-
-(The shares move by about 8 in 100 from one set of games to another.)
+The minutes are what a game begun with no parts gives; the SHARES are higher than
+they were because a ball now lasts twice as long. Parts are earned by 3.9 bugs a
+minute, 2.3 strikes at MUL or better, 0.9 disks and 0.7 banks.
 
 ## 8. What is weak
 
-- **A third of the middling games never see 256 colours**. To let more see it, `BUG_BACK`
-  1 s; to make all fifteen cards rarer, `BUG_PART` 2. One pulls against the other.
-- **The bug earns most of the parts.** A part's worth of chips is eight of them.
-- **At 120 and 100 steps a second the table is harder**: a median ball is 39 and
-  36 s, SOUND's slot is 42 ms at 120, and the drive 40 and the left flipper's
-  chips 20 at 100. All was tuned at 140 and scaled.
-- **The middle flipper is little used**: 1.7 strokes a minute of 20. Its lane is fed
-  from the capacitors, where 2% of play is spent. It hardly has the drive (14 ms).
-- **The capacitors and the fan** are the least visited place for the same reason.
-- **The upper left is now the busiest**: the upper flipper, a slot, the bus and
-  back is a loop worth keeping, and 39% of play is above line 200.
+- **A ball of the script's lasts as long as Event Horizon's**, and was half that. If
+  it is too long, the lever is the bottom flippers' hubs: 104 and 216 (2 wider each
+  side) gave 82 s against 116, in trials with the same flap.
+- **The score is over DESIGN's 100,000 to 500,000** for this script, by the same cause.
+- **All fifteen cards come in 77% of the script's games.** `BUG_PART` 2 makes them rarer
+  and VIDEO 3 later.
+- **The upper flipper's shots are harder than they were**: about 60 ms a slot from a
+  cradle, not 100 to 160, which is what the quicker roll costs. At 100 steps a
+  second VIDEO and SOUND have four steps, 40 ms. The script makes 3.3 slots a minute from
+  below, and made 4.2.
+- **The middle and left flippers' chips** are 43 and 36 ms (57 and 71 before), and the
+  left's way back up 33 ms at 120: the flap and the processor's 2 pixels.
+- **A slot's window moves with half a line of the roof.** The numbers in `klayout.py`
+  were searched for, not drawn: after any change up there, run `kchecks.py shots`.
+- **The middle flipper is the busiest now** (6.2 strokes a minute of 22): the flap feeds it. It
+  hardly has the drive (14 ms).
+- **The capacitors and the fan** are the least visited place.
 - **The slide feeds the right flipper fast**; of slow balls down it, held, 4 of 7
   stay.
 - The script's player flips at whatever comes. It says nothing about fun.

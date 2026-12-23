@@ -69,15 +69,16 @@ seconds. The owner on what the table is: it starts simple and builds up,
 
 - **Earned** in the lower two thirds: a bank of eight chips 1, the bug 1, the
   processor at MUL or better 1 and at HLT 2, a disk read 1. A game starts with
-  1, so the first ball always fits something.
+  none, so the first drop asks for one: earn it below, bring it up (the owner,
+  having played it).
 - **Spent** in any slot, from the bus or from below: the first level costs 1,
   the second 2, the third 3. The player chooses. Too few: 500 points and how
   many are missing. Six parts fill a slot, thirty the machine.
 - **The lit slot** is a hint: the cheapest card that can be bought now, VIDEO
   first among equals. Fitting it scores 5,000 rather than 1,000, double from
   below.
-- **Paced for a middling player:** four colours in the first half minute,
-  sixteen by about a minute and a half, 256 at about three, everything only in
+- **Paced for a middling player:** four colours inside the first
+  minute, sixteen at about two, 256 at a little over three, everything only in
   a long good game.
 
 ## 4. Programs (the modes)

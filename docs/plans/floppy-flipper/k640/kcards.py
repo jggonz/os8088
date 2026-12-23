@@ -329,6 +329,11 @@ def wall_field(X, Y):
         if n.startswith("case") or n in ("slide", "sling face"):
             continue
         q = k.shape(w, X, Y)
+        if n == "flap":                                    # a gate of wire, one way: in links, so that it is no rail
+            (ax, ay), (bx, by) = w["pts"][0], w["pts"][-1]
+            ln = np.hypot(bx - ax, (by - ay) * A)
+            u = ((X - ax) * (bx - ax) + (Y - ay * A) * (by - ay) * A) / ln
+            q = np.where((u % 8.0) < 5.2, q, 9.0)
         if n in ("shaft", "fan"):
             q = np.maximum(q, -q - 4.0)
             if n == "fan":                                 # (its back is the case's side)

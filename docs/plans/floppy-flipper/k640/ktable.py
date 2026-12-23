@@ -43,8 +43,11 @@ REG = dict(NONE=0, SLING_L=1, STANDUP1=2, STANDUP2=3, STANDUP3=4, STANDUP4=5, IN
 
 def fields(B):
     """The solid field and its materials, and the regions, from a built layout."""
-    shapes = []
+    shapes, flaps = [], []
     for w in B["walls"]:
+        if w.get("oneway"):                               # baked apart: its upper side only (compile_table)
+            flaps.append(ehart.sd_pline(X, Y, [ehart.T(p) for p in w["pts"]]) - w["r"])
+            continue
         if w["closed"]:
             d = np.minimum(poly(w["pts"]), 1e9) - w["r"]
         elif len(w["pts"]) == 2:
@@ -64,7 +67,7 @@ def fields(B):
             u = ((X - a[0]) * (b[0] - a[0]) + (Y - a[1]) * (b[1] - a[1])) / ln
             mat = np.where((d <= d0 + 0.3) & (u > 7) & (u < ln - 7), klayout.KICK,
                            np.where(d <= d0 + 0.3, klayout.RUBBER, mat))
-    return dict(d0=d0, mat0=mat, shapes={s[0]: s[2] for s in shapes})
+    return dict(d0=d0, mat0=mat, flaps=flaps, shapes={s[0]: s[2] for s in shapes})
 
 
 def regions(B, F):
@@ -117,6 +120,10 @@ def compile_table(L=None):
     F = fields(B)
     cell = (2, 2)
     m0 = FT.compile_field(F["d0"], F["mat0"], cell)
+    for d in F["flaps"]:                                  # a flap is the cells whose normal looks up: a rising ball
+        full = FT.compile_field(d, klayout.WALL, cell)    # moves away from every one of them and goes through
+        keep = (full != 0) & ((full & 63) > 32) & (m0 == 0)
+        m0[keep] = full[keep]
     m0[0, :] = np.where(m0[0, :] == 0, (1 << 6) | 16, m0[0, :])
     blobs = {"map0": m0.tobytes()}
     rm = regions(B, F)
