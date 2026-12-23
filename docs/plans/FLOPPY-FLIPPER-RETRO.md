@@ -1,5 +1,10 @@
 # The retro computer table - four designs to choose from (first pass)
 
+**The owner's answer to this first pass (2026-12-23): 640K is closest to what
+they meant, NO CARRIER is second and "we might end up just doing both", and
+all but NO CARRIER sit too close to Event Horizon's shape. Section 9 is the
+second pass on those two: new layouts, playable.**
+
 **Status: blue sky, for argument.** The owner asked for a first design pass
 that is not held to the engine as it stands, at Event Horizon's quality of
 art, with a lot of palette animation, and free to leave the plan's pitch
@@ -392,3 +397,144 @@ engine or in an emulator.
 3. The layout goes into the host model and the browser build, and is played,
    before any more art.
 4. The engine asks it needs go to the engine track as a list with prices.
+
+## 9. The second pass: 640K and NO CARRIER, on tables of their own
+
+`floppy-flipper/retro/play.html` plays both, with the pictures and the palette
+running. Its physics is a play model for trying layouts
+(`retro/play/engine.js`), with Event Horizon's gravity, bounce and flippers
+but not its integer code: it proves a layout, not the 8088.
+
+### 9.1 What Event Horizon was missing
+
+The owner asked what fun pinball idea it lacks. Measured before guessing: its
+own model and scripted player, 42 minutes of play.
+
+- **66% of play is stretches of more than 1.5 s in which the ball touches
+  nothing but plain wall**, and 58% is stretches of more than 3 s between
+  flipper touches. A shot goes up, and the player watches it come back. Three
+  of its flippers are in the lowest 240 lines of 600.
+
+So the first thing it lacks is **something to do while the ball is up the
+table**. The rest of the list, with what these two take:
+
+| missing from Event Horizon | 640K | NO CARRIER |
+|---|---|---|
+| **a flipper on every screen** | top, middle, bottom | city, town, bedroom |
+| **something to break through**, and room behind it | the memory chips | |
+| **a ball that hits a ball** | the processor's captive ball | |
+| **a table that changes shape** as you play | the cards | Mom's door, the cat |
+| **choosing where the ball goes** while it is carried | the bus | the dial |
+| **a target that moves** | the bug | the `@` |
+| a push you can feel but not see | the fan's wind | |
+| falling through a field of things | | the town's roofs |
+| losing the ball without *losing* the ball | | the line drops |
+| a lopsided bottom, not a mirror | an outlane on the left only | on the right only, when the door is open |
+| no plunger | any key sends it | the first digit |
+
+Thought of and not used: a magnet the player fires; a cannon that sweeps and
+is shot by hand; a gap between flippers that closes; a target that gives way
+further the harder it is hit; a loop an upper flipper can repeat for ever.
+
+### 9.2 640K
+
+![640K, second pass: mono, four colours, sixteen, VGA, power-on, Turbo](floppy-flipper/retro/out/k640b-scenes.png)
+
+**The shape** is a computer with its lid off, square and the whole width of
+the table: no arch, no orbits, no ramp, no plunger lane. 600 lines, not the
+first pass's 640: the forty were empty floor.
+
+- **The bus** runs along the top. A ball on it rides to and fro until the
+  player flips, and drops into the slot it is over. PRESS ANY KEY serves the
+  ball: it goes up a trace as a pulse of light and arrives on the bus, so the
+  first thing a player does is choose. (It also ends the fault the owner
+  found in Event Horizon, a plunge that scores by itself.)
+- **Five slots, and each card changes the table.** VIDEO redraws everything
+  in more colours. SOUND wakes the speaker lying in the floor, which then
+  kicks. DISK opens the drive. TURBO gives you the button. MEMORY is worth
+  more a chip. The lit slot counts double. A shot up through a slot goes back
+  on the bus, so slot, bus, slot is a loop you can keep going.
+- **Memory is a wall to break.** Three rows of eight chips at 16K; with the
+  256K on the board they make 640K, which is how the real machine got there.
+  Every eight chips fit the lit card, so breaking and building are one job.
+  Get the ball through the wall and it rattles about behind it.
+- **The processor holds a captive ball.** The harder you hit it the further
+  it climbs: NOP, ADD, MUL, JMP, HLT.
+- **The fan blows across the capacitors**, and pushes the ball toward the
+  slots.
+- **The drive loads the ball onto the bus**: the way from the bottom of the
+  table to the top.
+- **Turbo** is a button: faster and double, until the heat bar fills.
+- **The bug** walks about the board.
+
+### 9.3 NO CARRIER
+
+![NO CARRIER, second pass: offline, online, and Mom on the line](floppy-flipper/retro/out/nocarrierb-scenes.png)
+
+**The shape** is three places, each with a different kind of play.
+
+- **The bedroom is for aiming.** The toy is a **rotary dial** the ball drops
+  into and is carried round by, the longer for a higher digit, as they really
+  were. Three digits light the modem; after one good call, any digit redials.
+- **The line.** The ball is a spark and a pulse of light on the wire while it
+  travels, which is cheaper than drawing it.
+- **The board is for speed**: a whole small table with a tower to loop, three
+  doors, four callers and an `@` that walks the street. Triple score.
+- **Mom is the clock.** Being online ties up the phone. Her light fills the
+  bedroom floor; when it is full she picks up, the city's flippers go dead and
+  the ball falls. It answers "how long may I stay" with something you can see.
+- **The town is for falling.** Seen from the side: the ball goes down it roof
+  to roof, lighting windows. One flipper on the way has one shot, at the
+  telephone exchange, which puts you straight back on.
+- **Her door is the outlane.** It is shut until she wakes, and there is no
+  other.
+- **The cat** gets up when you pet it and sits in the drain.
+
+### 9.4 Measured by script
+
+Scripted play, about three hours of table time each. The script flips when the
+ball is over a flipper and knows nothing about shots.
+
+| | Event Horizon | 640K | NO CARRIER |
+|---|---|---|---|
+| play with nothing touched for over 1.5 s | 66% | 45% | 29% |
+| play in waits of over 3 s for a flipper | 58% | 48% | 28% |
+| a ball lasts, median | 71 s (the plan, 8.1) | 62 s | 103 s |
+| stuck, escaped | none | none | one ball, on the cat |
+
+Event Horizon's column is its own model and player; the other two are the play
+model's. Large against small is a fair reading; the exact percent is not.
+Whether any of it is *fun* is the owner's to say, by playing it.
+
+**Not yet good enough, by the script's account:** 640K's lower middle, round
+the bug, is still the quietest place on it; the two outer city doors are hit
+about once every two minutes each; and the full 256 colours take the script
+several games to reach, which may be too far for the best thing on the table.
+
+What the pictures use: 160 of the 160 moving colours each, 40 (640K) and 42
+(NO CARRIER) colour writes a 35 Hz frame on average, and plates of 38,525 and
+49,022 bytes packed. The game's own state drives 98 of 640K's and 72 of NO
+CARRIER's: chips, cards, the bug, birds, windows and Mom's light are all
+palette, and nothing is drawn for them.
+
+### 9.5 What these two ask of the engine now
+
+Section 7 still stands, less a second playfield for 640K and a tall table for
+it. New:
+
+| ask | for | the hard part |
+|---|---|---|
+| a ball **carried** along a line, let go by a key | the bus | little: a held ball already exists, this one moves |
+| a ball that becomes a **palette pulse** | launch, load, the phone line | none: a spark of a few pixels and a run of colours, cheaper than a ball |
+| a **captive ball** | 640K | a second ball that only moves up and down a line. It is drawn, so it costs a ball's box while it moves |
+| 24 walls that go away one at a time | the chips | the drop targets' patches, three times as many |
+| a **moving target** | the bug, the `@` | the moon already is one; these are palette poses, so no pixels |
+| wind | the fan | the gravity well's force, in a box |
+| flippers the rules can switch off | Mom | one test |
+| 4 flippers on 640K, 5 on NO CARRIER, never more than 2 in view | both | three today |
+| 700 lines | NO CARRIER | 119 lines of video memory left for sprites; still the tightest item |
+
+### 9.6 If the owner likes how they play
+
+Fix what play finds, then move a layout into the reference model
+(`../sim`), prove its shots there, and paint it once more against that.
