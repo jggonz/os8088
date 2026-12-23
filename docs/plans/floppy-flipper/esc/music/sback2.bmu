@@ -1,0 +1,17 @@
+; ESCAPEMENT - a STING: TIME TURNS BACK, while Greensleeves is the song (sback0's head): five
+; turns, six to a turn; a row is half an eighth, 4 4 4 5: 255 sub-ticks, 4.67 s.
+song sback2 "Sleeves the green"
+groove 4 4 4 5
+unit 16
+rows 60
+measure 12
+scale e f+ g a b c+ d d+
+voice lead xob
+voice bass bow
+voice chord com
+voice drum tick
+lead L = o5 q3 v15 @xob4 e4. @xob d+8 @xob4 d+4 | @xob e8 @xob4 g4 @xob b8 >c+8 <b8 | @xob a8 @xob4 g4 @xob f+8 e8 d8 | @xob f+8 @xob4 a4 @xob b8 >c+8 <b8 | @xob a8 @xob4 g4 e4. |
+bass B = o2 q3 v8 e4. <b4. | >e4. e4. | e4. d4. | d4. e4. | e2. |
+drum D = v12 n4 I8 i4 N8 | n4 I8 i4 N8 | n4 I8 i4 N8 | n4 I8 i4 N8 | n4 I8 v14 i4. |
+order L B - D
+loop 0
