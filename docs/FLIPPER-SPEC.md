@@ -3682,6 +3682,54 @@ compares and the module's flag test, about 45 clocks. A frame that is NOT
 long with the ball under a rail pays 5k (VGA), 2.9k (CGA) or 4.8k
 (Hercules) once.
 
+### 60.7 The map in two zones: 9KB and 13.5KB back (2026-12-23)
+
+The first build kept the fine map as one rectangle and left the Hercules
+33KB free at its first frames, with help pages still to fit. The ramp goes
+round the table: under its top crossing the cover is two rails with nothing
+between them. So the map is kept in **zones** (`ffabi.inc FFCZ_*`), top one
+first, each beginning on the line the last ended:
+
+- the first zone, down to the line the crossing ends on, is every address
+  from the cover's first to its last;
+- the second keeps the two sides alone, a pad between: a box whose first
+  address is under `FFCZ_MID` reads its line at that address less
+  `FFCZ_XL`, one from `FFCZ_SPLIT` on at it less `FFCZ_XR`, and one between
+  them - the middle - has no cover in this zone and is laid plain.
+
+`tools/fftable.py` chooses the line and the gap that keep the fewest bytes
+(this table: VGA and CGA lines 123-171 at 67 bytes and 172-451 at 36;
+Hercules 192-267 at 66 and 268-704 at 35), or one zone when two save
+nothing. The VGA's `ffv_cover` and the ring cards' blit take a zone at a
+time; a ball across the line two zones meet on is laid part in each
+(`ffocc.py --check` puts balls there, left, middle and right).
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| the module's map | 22,528 -> 13,824 | 22,528 -> 13,824 | 34,304 -> 20,992 |
+| the module | 40,622 -> 32,144 | 38,096 -> 29,736 | 51,180 -> 38,212 (17,318, 15,084 and 16,392 before the cover) |
+| `FF_NEEDKB_*` (252, 310, 392 before the cover) | 272 | 330 | 421 |
+| free in the arena at the first frames, read off `mem_tab` on MartyPC's 640KB machines | 147.5KB | 118.5KB | **41KB** (33KB with one zone, before this round's other 5KB of engine and head) |
+| what it costs: the cover's work in an image under a rail (60.6's "after") | 5,140 -> 5,748 | 6,534 -> 7,292 | 10,632 -> 11,346 |
+| the cover in all, a frame over the run | 445 -> 469 | 662 -> 774 | 566 -> 615 |
+| retraces missed in 768, cover on / off, the same boot | 10 / 9 | 1 / 2 | 15 / 13 |
+
+The 0.6k to 0.8k more under a rail is the second zone's setup (the same
+compares and one multiply again, through a segment prefix on the ring
+cards). It could be halved by working both zones' rows out before DS goes
+to the frames; not built.
+
+**Measured at the end** (`ffe2.py --frames`, 768 replayed images at half
+refresh, the build of 60.6, the cover on and then switched off with
+`FF_NOCOVER=1`): compose mean / 95th / worst VGA 12,549 / 24,651 / 31,139
+(off: 12,136 / 22,252 / 32,880), CGA 15,745 / 24,615 / 33,326 (14,829 /
+24,462 / 33,218), Hercules 21,980 / 30,458 / 58,402 (21,444 / 29,657 /
+58,402); the frame's mean 137,001 (136,927), 159,544 (159,528), 189,315
+(189,473); retraces missed 9 (8), 2 (2), 13 (14). A launch: no read more
+(11, 7 and 8 reads); 19.3, 14.3 and 17.7 s of guest time on a 360KB floppy
+(19.4, 13.9 and 17.2 with the block in the file and nothing reading it; no
+launch was timed on this tree before the block).
+
 ## 61. The skill shot's page, and a plunger that ends a clip (E14)
 
 `sim/DISPLAY-SKILL.md` and `sim/CLIPS-RULE.md` 4b, ported. (This is
@@ -3792,53 +3840,90 @@ are 198 more. The buffer is the engine's own (`ffe_head`), so the price is
 Hercules, the card with least free at a launch, launches and plays with it.
 The head is 20,652 of 21,504 now.
 
-### 60.7 The map in two zones: 9KB and 13.5KB back (2026-12-23)
+## 63. The round's whole pass, and what it found (E14)
 
-The first build kept the fine map as one rectangle and left the Hercules
-33KB free at its first frames, with help pages still to fit. The ramp goes
-round the table: under its top crossing the cover is two rails with nothing
-between them. So the map is kept in **zones** (`ffabi.inc FFCZ_*`), top one
-first, each beginning on the line the last ended:
+Run 2026-12-23 on MartyPC, on the merged tree: this round's port and
+display work, the cover on all three cards, attract, the fine scroll on by
+default (the checks turn it off at a launch, `ffe1.py`'s `Game.start`).
+VGA figures are floors.
 
-- the first zone, down to the line the crossing ends on, is every address
-  from the cover's first to its last;
-- the second keeps the two sides alone, a pad between: a box whose first
-  address is under `FFCZ_MID` reads its line at that address less
-  `FFCZ_XL`, one from `FFCZ_SPLIT` on at it less `FFCZ_XR`, and one between
-  them - the middle - has no cover in this zone and is laid plain.
+**Two faults the pass found, fixed here.**
 
-`tools/fftable.py` chooses the line and the gap that keep the fewest bytes
-(this table: VGA and CGA lines 123-171 at 67 bytes and 172-451 at 36;
-Hercules 192-267 at 66 and 268-704 at 35), or one zone when two save
-nothing. The VGA's `ffv_cover` and the ring cards' blit take a zone at a
-time; a ball across the line two zones meet on is laid part in each
-(`ffocc.py --check` puts balls there, left, middle and right).
+1. **The page coming up ran three serves late on the VGA.** Its picture
+   and words go onto the text layer at once (61), 26k clocks, and the rows'
+   budget had been reckoned before them. What the frame has left is read
+   again after them. Late frames from it: 3 of 768 -> 2.
+2. **The score never came back after a clip cut by the plunger.** A clip's
+   stop owes the glass every row; the score's group is seven rows, 168
+   units; a frame of a pull (the ball on the plunger is a contact every
+   step, 36k clocks of physics an image) gives 124 to 162. The wait's
+   bound (55: half a second of images with nothing written) began again
+   whenever FEWER rows waited, and the page's blink writes a few rows six
+   times a second - so the score's rows never aged, and the launch clip's
+   top seven rows stood over the page for the whole pull (`ffe9.py`, VGA:
+   15 images past the second it is given, in every run). The age now
+   starts again only when NOTHING waits. VGA and CGA hold every verdict
+   after it.
+
+**Two faults of the checks, fixed.** `ffe7.py`'s words check rendered
+"the words" from the module's copy of line 2, which the page forgets: with
+the ball parked on the plunger it now expects the page's lanes, and looks
+at up to eight images for one not caught mid-blink. `ffe9.py` found where
+the Hercules's field sits at image 0, when the fine scroll that a launch
+begins with may still be on the glass: a run could begin with every band
+"not on the glass" (1,606 images of 1,649). It finds it again at image 12.
+
+**The invariants.**
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| the module's map | 22,528 -> 13,824 | 22,528 -> 13,824 | 34,304 -> 20,992 |
-| the module | 40,622 -> 32,144 | 38,096 -> 29,736 | 51,180 -> 38,212 (17,318, 15,084 and 16,392 before the cover) |
-| `FF_NEEDKB_*` (252, 310, 392 before the cover) | 272 | 330 | 421 |
-| free in the arena at the first frames, read off `mem_tab` on MartyPC's 640KB machines | 147.5KB | 118.5KB | **41KB** (33KB with one zone, before this round's other 5KB of engine and head) |
-| what it costs: the cover's work in an image under a rail (60.6's "after") | 5,140 -> 5,748 | 6,534 -> 7,292 | 10,632 -> 11,346 |
-| the cover in all, a frame over the run | 445 -> 469 | 662 -> 774 | 566 -> 615 |
-| retraces missed in 768, cover on / off, the same boot | 10 / 9 | 1 / 2 | 15 / 13 |
+| `ffe2.py` step trace, every value | 61,300 steps, all matched | 61,114, all matched | 60,928, all matched |
+| `--played`, half refresh / every refresh, images wrong | 0 / 0 | 0 / 0 | 0 / 0 |
+| ...the plunger: poses asked, against the rule | 0 to 8, none | 0 to 8, none | 0 to 8, none |
+| `--camera`: the top line not the rule's, of 6,144 images | 0 | 0 | 0 |
+| ...the ball's line out of the view | 0 images | 20 images, worst 28 lines | 0 |
+| `ffe1.py`, 239 images (and again with the fine scroll on) | 0 wrong | 0 wrong | 0 wrong |
+| `ffe8.py` | all held | all held | all held |
+| `ffe9.py` | holds | holds | does NOT: 7 images |
 
-The 0.6k to 0.8k more under a rail is the second zone's setup (the same
-compares and one multiply again, through a segment prefix on the ring
-cards). It could be halved by working both zones' rows out before DS goes
-to the frames; not built.
+The CGA's 20 images are the camera's rule doing what `sim/CAMERA.md` says
+(0 images differ from the rule): the gap the owner called least important,
+met in this game and not in the last round's.
 
-**Measured at the end** (`ffe2.py --frames`, 768 replayed images at half
-refresh, the build of 60.6, the cover on and then switched off with
-`FF_NOCOVER=1`): compose mean / 95th / worst VGA 12,549 / 24,651 / 31,139
-(off: 12,136 / 22,252 / 32,880), CGA 15,745 / 24,615 / 33,326 (14,829 /
-24,462 / 33,218), Hercules 21,980 / 30,458 / 58,402 (21,444 / 29,657 /
-58,402); the frame's mean 137,001 (136,927), 159,544 (159,528), 189,315
-(189,473); retraces missed 9 (8), 2 (2), 13 (14). A launch: no read more
-(11, 7 and 8 reads); 19.3, 14.3 and 17.7 s of guest time on a 360KB floppy
-(19.4, 13.9 and 17.2 with the block in the file and nothing reading it; no
-launch was timed on this tree before the block).
+**The Hercules and `ffe9.py`, on a quiet machine**: 7 images of 1,660 with
+a band more than a second behind - 4 are the arrival at the other display
+in a wormhole's clip that section 55 left, 3 are line B after a mode's
+end. With two other emulators running beside it the same run gave 10 to
+14: the check's count moves with the host, so the verdict is the quiet
+one. It is real, it is small, and it was not there in section 55's run;
+whether this round's code or its different game made it is not found.
+
+**Late frames, half refresh, of 768** (`ffe2.py --frames`): see the table
+after this section's last runs, below.
+
+| late frames of 768, half refresh | VGA | CGA | Hercules |
+|---|---|---|---|
+| before this round (55) | 4 or 5 | 4 or 5 | 12 to 16 |
+| the round whole, before fault 2's fix | 8 | 2 | 18 |
+| after it | 12 | 2 | 10 |
+| the display's part, clocks a frame, mean / 95th / worst | 10,893 / 49,433 / 68,597 | 6,355 / 18,254 / 50,692 | 6,344 / 18,263 / 57,633 |
+| the displays' late pass | 4,654 / 26,939 / 54,614 | 3,057 / 18,823 / 48,943 | 4,842 / 28,519 / 64,241 |
+
+On the VGA the round costs 7 late frames of 768: 2 are the page coming
+up, about 4 are fault 2's fix (a group forced through after half a second
+of rows waiting, where it used to wait for ever), and one frame of 148k
+clocks in the keys' part came with the other rounds' merges and is theirs
+to say. The Hercules gained by the same fix: rows that waited were being
+retried image after image.
+
+`ffe7.py` whole: music 71, 63 and 61 checks, clips 29, words 7 on the
+VGA, the CGA and the Hercules, none failed. A launch, Enter to the first
+frame, guest seconds: VGA 19.3 (11 reads), CGA 14.4 (7), Hercules 16.9
+(8). The parts, bytes: the engine 52,252 of 64KB (49,156 before the round:
+1,024 are the head's buffer, the rest this round's code and the rounds
+merged beside it), `ffvga` 40,708, `ffcga` 38,182, `ffherc` 51,266, the
+spine 11,586, the shell 27,922; `FLIPPER.O88` 49,373; the table file
+260,085; the 360KB disk 306 of 354 clusters (294 before).
 
 ## 64. Attract mode
 
@@ -4123,91 +4208,6 @@ left it open): they are props that are not lamps, so the entry asks their
 first pose. `ffe10.py` ends its game with two locked and holds every such
 prop to its first pose on every image of attract (Hercules: poses 1, 1, 0
 while GAME OVER stood; 0, 0, 0 from the image attract began).
-
-## 63. The round's whole pass, and what it found (E14)
-
-Run 2026-12-23 on MartyPC, on the merged tree: this round's port and
-display work, the cover on all three cards, attract, the fine scroll on by
-default (the checks turn it off at a launch, `ffe1.py`'s `Game.start`).
-VGA figures are floors.
-
-**Two faults the pass found, fixed here.**
-
-1. **The page coming up ran three serves late on the VGA.** Its picture
-   and words go onto the text layer at once (61), 26k clocks, and the rows'
-   budget had been reckoned before them. What the frame has left is read
-   again after them. Late frames from it: 3 of 768 -> 2.
-2. **The score never came back after a clip cut by the plunger.** A clip's
-   stop owes the glass every row; the score's group is seven rows, 168
-   units; a frame of a pull (the ball on the plunger is a contact every
-   step, 36k clocks of physics an image) gives 124 to 162. The wait's
-   bound (55: half a second of images with nothing written) began again
-   whenever FEWER rows waited, and the page's blink writes a few rows six
-   times a second - so the score's rows never aged, and the launch clip's
-   top seven rows stood over the page for the whole pull (`ffe9.py`, VGA:
-   15 images past the second it is given, in every run). The age now
-   starts again only when NOTHING waits. VGA and CGA hold every verdict
-   after it.
-
-**Two faults of the checks, fixed.** `ffe7.py`'s words check rendered
-"the words" from the module's copy of line 2, which the page forgets: with
-the ball parked on the plunger it now expects the page's lanes, and looks
-at up to eight images for one not caught mid-blink. `ffe9.py` found where
-the Hercules's field sits at image 0, when the fine scroll that a launch
-begins with may still be on the glass: a run could begin with every band
-"not on the glass" (1,606 images of 1,649). It finds it again at image 12.
-
-**The invariants.**
-
-| | VGA | CGA | Hercules |
-|---|---|---|---|
-| `ffe2.py` step trace, every value | 61,300 steps, all matched | 61,114, all matched | 60,928, all matched |
-| `--played`, half refresh / every refresh, images wrong | 0 / 0 | 0 / 0 | 0 / 0 |
-| ...the plunger: poses asked, against the rule | 0 to 8, none | 0 to 8, none | 0 to 8, none |
-| `--camera`: the top line not the rule's, of 6,144 images | 0 | 0 | 0 |
-| ...the ball's line out of the view | 0 images | 20 images, worst 28 lines | 0 |
-| `ffe1.py`, 239 images (and again with the fine scroll on) | 0 wrong | 0 wrong | 0 wrong |
-| `ffe8.py` | all held | all held | all held |
-| `ffe9.py` | holds | holds | does NOT: 7 images |
-
-The CGA's 20 images are the camera's rule doing what `sim/CAMERA.md` says
-(0 images differ from the rule): the gap the owner called least important,
-met in this game and not in the last round's.
-
-**The Hercules and `ffe9.py`, on a quiet machine**: 7 images of 1,660 with
-a band more than a second behind - 4 are the arrival at the other display
-in a wormhole's clip that section 55 left, 3 are line B after a mode's
-end. With two other emulators running beside it the same run gave 10 to
-14: the check's count moves with the host, so the verdict is the quiet
-one. It is real, it is small, and it was not there in section 55's run;
-whether this round's code or its different game made it is not found.
-
-**Late frames, half refresh, of 768** (`ffe2.py --frames`): see the table
-after this section's last runs, below.
-
-| late frames of 768, half refresh | VGA | CGA | Hercules |
-|---|---|---|---|
-| before this round (55) | 4 or 5 | 4 or 5 | 12 to 16 |
-| the round whole, before fault 2's fix | 8 | 2 | 18 |
-| after it | 12 | 2 | 10 |
-| the display's part, clocks a frame, mean / 95th / worst | 10,893 / 49,433 / 68,597 | 6,355 / 18,254 / 50,692 | 6,344 / 18,263 / 57,633 |
-| the displays' late pass | 4,654 / 26,939 / 54,614 | 3,057 / 18,823 / 48,943 | 4,842 / 28,519 / 64,241 |
-
-On the VGA the round costs 7 late frames of 768: 2 are the page coming
-up, about 4 are fault 2's fix (a group forced through after half a second
-of rows waiting, where it used to wait for ever), and one frame of 148k
-clocks in the keys' part came with the other rounds' merges and is theirs
-to say. The Hercules gained by the same fix: rows that waited were being
-retried image after image.
-
-`ffe7.py` whole: music 71, 63 and 61 checks, clips 29, words 7 on the
-VGA, the CGA and the Hercules, none failed. A launch, Enter to the first
-frame, guest seconds: VGA 19.3 (11 reads), CGA 14.4 (7), Hercules 16.9
-(8). The parts, bytes: the engine 52,252 of 64KB (49,156 before the round:
-1,024 are the head's buffer, the rest this round's code and the rounds
-merged beside it), `ffvga` 40,708, `ffcga` 38,182, `ffherc` 51,266, the
-spine 11,586, the shell 27,922; `FLIPPER.O88` 49,373; the table file
-260,085; the 360KB disk 306 of 354 clusters (294 before).
 
 ## 70. A second table: one source, two engines
 
