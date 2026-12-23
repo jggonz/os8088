@@ -204,8 +204,7 @@ ffe_display:
     jmp .show
 .look:
     ; --- the text (FLIPPER-SPEC 29): what is not what the display holds -------
-    mov ax, [ffs_score]
-    mov dx, [ffs_score + 2]
+    call ffn_score              ; (less a bonus that is not counted yet: 95.2)
     cmp ax, [ffe_dscore]
     jne .sc
     cmp dx, [ffe_dscore + 2]
@@ -242,6 +241,12 @@ ffe_display:
 .l13m:
     mov byte [ffe_note], 0
 .l13n:
+    cmp byte [ffn_on], 0        ; THE BONUS COUNTED, A NAME ASKED FOR (ffhigh.inc)
+    je .l13a
+    call ffn_words
+    jnc .l13a
+    jmp .sigc
+.l13a:
     call ffa_words              ; ATTRACT (ffattr.inc): its page of words
     jc .sig
     call [ffth + FFTH_PAGEQ]    ; A PAGE OF THE TABLE'S OWN, for a ball that waits:
@@ -295,14 +300,21 @@ ffe_display:
     cmp dx, [ffe_dsig + 2]
     je .draw
 .new:
-    cmp byte [ffe_dsig + 1], 6  ; AFTER A TABLE'S OWN: the layer as it began, and
-    jne .n0                     ; every line on it
-    mov [ffe_dsig], ax
-    mov [ffe_dsig + 2], dx
+    mov bl, [ffe_dsig + 1]      ; AFTER A TABLE'S OWN PAGE, and into and out of the three
+    cmp ah, 8                   ; best scores': the layer as it began, and every line
+    je .anew                    ; on it
+    cmp bl, 8
+    je .anew
+    cmp bl, 6
+    jne .n0
+.anew:
+    push ax
+    push dx
     mov al, 6
     FFE_VCALL FFV_DTEXT
     call ffe_dowe
-    jmp short .draw
+    pop dx
+    pop ax
 .n0:
     mov bl, 6                   ; the two lines of words...
     cmp ah, 4
@@ -421,8 +433,9 @@ ffe_dline1:
     test al, 1
     jz .d1
     and byte [ffe_dpend], ~1    ; the score, centred in its ten
-    mov ax, [ffs_score]
-    mov dx, [ffs_score + 2]
+    call ffn_big                ; (or what stands in its place: 95)
+    jc .dno
+    call ffn_score
     mov [ffe_dscore], ax
     mov [ffe_dscore + 2], dx
     call ffe_fmt                ; SI = its figures, CX = how many
@@ -484,6 +497,10 @@ ffe_dline1:
     add si, 2 * FFW_COLS
 .d1c:
     call ffa_text               ; ATTRACT (ffattr.inc): a page's two lines
+    cmp byte [ffe_dsig + 1], 7
+    jb .d1e
+    call ffn_lines              ; (the count's, the name's, the best scores')
+.d1e:
     mov ax, 0301h               ; the first line, bright...
     test byte [ffe_dpend], 2
     jnz .d2
@@ -683,7 +700,8 @@ ffe_sfxev:
     jb .mm
     jne .nm                     ; (0FFh: it has no words)
     mov word [ffe_msgt], 1      ; 0FEh: the message showing comes down (a
-    jmp short .nm               ; ball's end: the page empties its queue)
+    call ffn_down               ; ball's end: the page empties its queue), and
+    jmp short .nm               ; its bonus is counted out
 .mm:
     test dh, FFWF_ARG
     jz .m1

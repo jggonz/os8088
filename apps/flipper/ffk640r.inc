@@ -670,7 +670,8 @@ ffp_rules:
     dec word [ffs_extra]
     jmp short .bz
 .bx:
-    cmp word [ffs_ball], 3
+    mov ax, [ffe_balls]
+    cmp [ffs_ball], ax
     je .over
     inc word [ffs_ball]
     jmp short .bz

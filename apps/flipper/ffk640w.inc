@@ -696,9 +696,9 @@ ffkw_val:
     mov al, [ffkw_lball]
     ret
 .b1:
-    cmp al, 3
+    cmp ax, [ffe_balls]
     jbe .r
-    mov al, 3
+    mov ax, [ffe_balls]
     ret
 .kb:
     mov al, [ffkw_pg]

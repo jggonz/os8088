@@ -554,12 +554,6 @@ ff_table:
     pop si
     mov cx, [ff_ent + FFD_ULEN]
     mov bl, al
-    cmp al, [ff_last]           ; (by its record: a place in the list is another
-    mov [ff_last], al           ; disk's table after "Reload tables")
-    mov al, 0
-    je .h3
-    inc ax                      ; (another table than the last)
-.h3:
     mov dx, [ff_eds]
     mov byte [ff_err], FFERR_TVER
     push bx
@@ -1779,6 +1773,8 @@ ff_main:
 .start:
     mov byte [ff_err], FFERR_NONE
     mov byte [ff_tabin], 0      ; (a game writes among the table's code)
+    mov ah, 0                   ; SHELL: the best scores it is to beat
+    call ff_shthree
     push ds
     pop es
     mov di, ff_link
@@ -1846,12 +1842,16 @@ ff_main:
     mov al, dl
     or al, 20h
     cmp al, 'f'
-    je .done
-    jmp short .drain
+    jne .drain
+    call ff_named               ; (a letter, when a name is asked for)
+    jnc .drain
+    jmp .done
 .go:
     cmp word [ff_hent + FFD_ULEN], 0 ; H: THE HELP PAGES (FLIPPER-SPEC 66),
     je .nohelp                  ; where the table has them
     call ff_hkey
+    jnc .nohelp
+    call ff_named               ; (...and so is H)
     jnc .nohelp
     call ff_help
     jmp .frame
@@ -1955,6 +1955,18 @@ ff_kbit:
     shl al, cl
     mov cl, 3
     shr bx, cl
+    ret
+
+; ff_named - CF = 0: the display asks for a name, or is about to, and a key is a letter
+; (FLIPPER-SPEC 95.3). Keeps every register
+ff_named:
+    push es
+    push bx
+    mov es, [ff_eds]
+    mov bx, [es:FFE_HSP]
+    cmp byte [es:bx + FFE_HSLEN], 2
+    pop bx
+    pop es
     ret
 
 ; ff_fresh - a key has been typed: CF = 1 when it is a PRESS WHATEVER THE KEY
@@ -2114,6 +2126,10 @@ ff_help:
     mov ax, [ff_hroom]
     call ff_rdchunk
     jc .bad
+    test byte [ff_set + 1], FFYO_KEYS2
+    jz .set1
+    call ff_hset2
+.set1:
     call OSAPI_FONT_GLYPHS      ; DX:SI = 32 to 126, eight bytes each
     mov es, [ff_hseg]
     mov di, [ff_hroom]
@@ -2204,6 +2220,50 @@ ff_help:
     call OSAPI_MEM_FREE
 .f:
     ret
+
+; ff_hset2 - the help pages just read name the flippers' keys: they are the other set
+; (FLIPPER-SPEC 95.5; every table's page has these words). ES:0 = the chunk is read
+; there. Clobbers all but DS, ES
+ff_hset2:
+    push es
+    mov es, [ff_hseg]
+    mov bx, ff_hwords
+    xor ch, ch
+.w:
+    mov cl, [bx]                ; so many letters, and as many in their place
+    inc bx
+    jcxz .r
+    xor di, di
+.f:
+    push cx
+    push di
+    mov si, bx
+    repe cmpsb
+    pop di
+    pop cx
+    je .got
+    inc di
+    cmp di, [ff_hent + FFD_ULEN]
+    jb .f
+    jmp short .n
+.got:
+    push cx
+    mov si, bx
+    add si, cx
+    rep movsb
+    pop cx
+.n:
+    add bx, cx
+    add bx, cx
+    jmp short .w
+.r:
+    pop es
+    ret
+ff_hwords:
+    db 10, 'Shift or Z', 'Shift or ', FFHG_LEFT
+    db 13, 'Shift, / or M', 'Shift or ', FFHG_RIGHT, '   '
+    db 5, FFHG_LEFT, ' ', FFHG_RIGHT, ' ', FFHG_UP, 'Z / ', FFHG_UP
+    db 0
 
 ; ff_hread - the map and the typed keys: AX = help's own keys that have gone
 ; down since the last look, a bit each in ff_hkeys's order. [ff_kmap] is left
@@ -2494,7 +2554,6 @@ ff_need:    db 0, 0, 0, 0       ; what the selected table's launch claims by car
                                 ; in 2KB, and its first read, KB (FFT_NEED:
                                 ; ff_shpic)
 ff_eng:     db 0                ; the engine is here
-ff_last:    db 0                ; the table last launched: its place in the list + 1
 %if FFK_VGA != 0 || FFK_CGA != 1 || FFK_HERC != 2
  %error "ff_need is indexed by FFK_*"
 %endif

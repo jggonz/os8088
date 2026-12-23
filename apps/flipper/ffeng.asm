@@ -53,7 +53,8 @@ ffe_hdr:
                                 ; 16 bytes before every FFE_FRAME
     dw ffs_score, ffe_hi        ; FFE_SCOREP: the last game's, the sitting's best
     dw ffe_note                 ; FFE_NOTEP: where it asks for a line of ours
-%if $ - ffe_hdr != FFE_NOTEP + 2
+    dw ffe_hs                   ; FFE_HSP: the three best scores
+%if $ - ffe_hdr != FFE_HSP + 2
  %error "ffeng: its pointers follow the verbs"
 %endif
 
@@ -110,6 +111,7 @@ ffe_v_init:
     mov cx, [ffth + FFTH_FFO]
     shr cx, 1
     rep movsw
+    call ffn_init               ; the options, the best score (95)
     mov bx, [ffe_l + FFL_DESC]  ; the display: the model's rate, a message's
     mov ax, [bx + FFP_RATE]     ; three seconds in frames, the reserve
     mov [ffe_rate], ax
@@ -201,6 +203,7 @@ ffe_v_init:
     call [ffth + FFTH_INIT]     ; ...and what the table makes of them
     call ffp_setup
     call ffp_reset
+    call ffn_seed
     call ffe_speed              ; (the ball's rate, by this machine's speed)
     mov si, [ffe_l + FFL_PATH]  ; the path: its pole, its first segment
     mov ax, [si + FFA_POLE]
@@ -482,16 +485,7 @@ ffe_v_frame:
     jnz .nomw
     cmp word [ffs_state], FFST_OVER ; the best score since the program was opened
     jne .nohi
-    mov ax, [ffs_score]
-    mov dx, [ffs_score + 2]
-    cmp dx, [ffe_hi + 2]
-    jb .nohi
-    ja .hi
-    cmp ax, [ffe_hi]
-    jbe .nohi
-.hi:
-    mov [ffe_hi], ax
-    mov [ffe_hi + 2], dx
+    call ffn_end                ; ...and the three best ever (FLIPPER-SPEC 95.3)
 .nohi:
     call [ffth + FFTH_MUSWANT]  ; (the song the state wants: FLIPPER-SPEC 28)
 .nomw:
@@ -2003,6 +1997,12 @@ ffe_ksamp:
 %%up:
 %endmacro
 ffe_keys:
+    cmp byte [ffn_on], 0        ; THE COUNT OR A NAME IS UP (95): over a game that has
+    je .game                    ; ended every key is theirs
+    cmp word [ffs_state], FFST_OVER
+    jne .game
+    jmp ffn_keys
+.game:
     mov si, ffe_kmap            ; THE MAP AS IT WAS (most frames): no key went down
     mov di, ffe_kold            ; or came up, so there is no edge to find and the
     mov cx, 8                   ; model's input is the last one (FLIPPER-SPEC 92.4)
@@ -2133,6 +2133,9 @@ ffe_newgame:
     push ds
     pop es
     xor ax, ax
+    mov [ffn_on], al            ; (95: this game's score is to be looked at)
+    mov [ffn_done], ax
+    mov [ffn_pg], al
     mov [ffe_msgt], ax
     mov [ffe_rot], ax
     dec ax
@@ -2532,9 +2535,7 @@ ffe_input:
     cmp byte [ffe_ksame], 0
     jne .same
     xor al, al
-    FFE_IN KS_LSHIFT, FFI_LEFT
     FFE_IN KS_Z, FFI_LEFT
-    FFE_IN KS_RSHIFT, FFI_RIGHT
     FFE_IN KS_SLASH, FFI_RIGHT
     FFE_IN KS_M, FFI_RIGHT
     FFE_IN KS_SPACE, FFI_PLUNGE
@@ -2542,6 +2543,21 @@ ffe_input:
     FFE_IN KS_LEFT, FFI_NL
     FFE_IN KS_RIGHT, FFI_NR
     FFE_IN KS_UP, FFI_NU
+    test byte [ffe_opt], FFYO_KEYS2
+    jz .set1                    ; THE OTHER SET (95.5): what the flipper keys and the
+    mov ah, al                  ; left and right arrows say, exchanged; and the Shifts
+    and al, FFI_PLUNGE | FFI_NU ; flip in both
+    mov dl, ah
+    mov cl, 3
+    shr dl, cl
+    and dl, FFI_LEFT | FFI_RIGHT
+    or al, dl
+    and ah, FFI_LEFT | FFI_RIGHT
+    shl ah, cl
+    or al, ah
+.set1:
+    FFE_IN KS_LSHIFT, FFI_LEFT
+    FFE_IN KS_RSHIFT, FFI_RIGHT
     mov [ffe_kin], al
 .same:
     jmp ffa_input               ; ATTRACT (ffattr.inc): the key that started
@@ -3238,6 +3254,7 @@ ffe_camera:
 
 %include "ffdisp.inc"           ; the displays, the clips, a step's events
 %include "ffattr.inc"           ; ATTRACT MODE (FLIPPER-SPEC 64)
+%include "ffhigh.inc"           ; the bonus counted, the best scores, the options (95)
 
 ; =============================================================================
 ; data. Everything from ffe_z0 to ffe_z1 is zeroed by FFE_INIT
@@ -3564,6 +3581,7 @@ ffe_dsecs:  dw 0                ; a mode's seconds left, as the display has them
 ffe_dbar:   dw 0                ; ...and its clock's dots lit
 ffe_dline:  times FFW_COLS + 2 db 0
     align 2, db 0
+    FFN_STATE                   ; (ffhigh.inc)
 ffe_z1:
     align 2, db 0
 %ifdef FF_TEST

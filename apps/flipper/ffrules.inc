@@ -483,9 +483,10 @@ ffp_rules_all:
     mov al, [ffs_ball]
     FP_EMIT FFEV_BALL_END, al
     inc word [ffs_ball]
-    cmp word [ffs_ball], 3
+    mov ax, [ffe_balls]
+    cmp [ffs_ball], ax
     jle .dn3
-    mov word [ffs_ball], 3
+    mov [ffs_ball], ax
     mov word [ffs_state], FFST_OVER
     FP_EMIT FFEV_OVER
 .dn3:

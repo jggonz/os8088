@@ -77,6 +77,11 @@ FFE_SCOREP  equ FFE_KMAPP + 2   ; ...and two words: where the score is, and the
 FFE_NOTEP   equ FFE_SCOREP + 4  ; ...and of a word the spine sets to have the
                                 ; display say a line of the engine's own: low
                                 ; which (FFEN_*), high the frames it stays
+FFE_HSP     equ FFE_NOTEP + 2   ; ...and where THE THREE BEST are (FLIPPER-SPEC 95.3):
+FFE_HSLEN   equ 21              ; a dword and three letters each, the best first; the
+                                ; spine's to write before FFE_INIT and to read after a
+                                ; game. The byte behind them: 2 and up, every key is a
+                                ; name's
 FFEN_DISK   equ 1               ; help is not on the disk in the drive
 FFEN_MEM    equ 2               ; no memory for it
 FFE_HEADSZ  equ 21504           ; 42 sectors: the head is read in one read
@@ -512,6 +517,9 @@ FFHC_OWN    equ 3               ; byte: 1, the VGA's colours are entries of the
 FFHC_RGB    equ 4               ; ...the four: 12 bytes of colours, or 4 entries
 FFHC_FOOT   equ 16              ; word: the foot line
 FFHC_PAGE   equ 18              ; a word a page; behind them the glyphs, 80h up
+FFHG_LEFT   equ 80h             ; the first of the glyphs, every table's (sim/ffhelp.py)
+FFHG_RIGHT  equ 81h
+FFHG_UP     equ 82h
 FFHI_PICT   equ 1               ; an item's kind
 FFHI_BOX    equ 2
 FFHI_TAG    equ 3
