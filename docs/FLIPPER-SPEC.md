@@ -300,6 +300,8 @@ unchanged. It stays the fallback if the memory is wanted back.
 
 ### 6.8 The pole and the frame
 
+*(Section 92.2: the turn is three shears now.)*
+
 The ball's orientation is a unit vector in 1.14. Rolling (dx, dy) turns it by
 distance / 8 about the axis across the travel. The frame is the pole map's
 byte at (z < 0, (y + 1) x 16, (x + 1) x 16). Above 16 pixels an image the
@@ -1860,6 +1862,8 @@ the copies' sizes it is 3k to 5k of a strike's compose and 1k of its write,
 and nothing in an image the ball crawls in. It is `ffv_v_ballc`'s `.n2`.
 
 ## 37. The faces' normals, kept (E9)
+
+*(Section 92.3: a place a round of the wait, not one an image.)*
 
 *(Section 91: the hit reads an entry into registers and keeps its angle's cosine
 and sine as well.)*
@@ -5760,6 +5764,107 @@ clocks a strike on average, what the one in five costs now, and some 140 bytes; 
 random strikes a speed differs, by 1, in one of 230 with `FRIC_N` 2 and one of 150
 with 3); one strike a frame for a ball that lies on a flipper
 (section 12.5's list has the others).
+
+## 92. The frame round the model (2026-12-23)
+
+`ffeng.asm`, `ffdisp.inc`. What every frame pays whatever happens in it, and two
+budgets. Sections 89, 90, 91 and 93 are the same round's: the VGA's module, the ring
+cards', the step, the launch.
+
+### 92.1 The round, measured
+
+The replayed games of `ffe2.py --frames` and `ffk2.py --frames`, 768 frames, MartyPC,
+the engine before the round and after it, one run each; the VGA's figures are floors.
+Every script of all twelve runs ended where the model has it.
+
+| late frames of 768 | Event Horizon, VGA | CGA | Hercules | 640K, VGA | CGA | Hercules |
+|---|---|---|---|---|---|---|
+| half refresh, as this machine plays, before / now | 11 / 3 | 3 / 1 | 19 / 0 | 42 / 8 | 12 / 1 | 11 / 2 |
+| every refresh | 250 / 51 | 260 / 80 | 279 / 102 | 526 / 222 | 173 / 68 | 186 / 100 |
+
+Work is a frame less its waits and what is done in them, by a profile of 512 frames at
+half refresh (`FFS_FINE` off):
+
+| clocks a frame, before / now | mean | the dearest 5% |
+|---|---|---|
+| Event Horizon, VGA | 81.7k / 69.4k | 134.9k / 120.9k |
+| ...CGA | 99.7k / 81.4k | 152.7k / 126.8k |
+| ...Hercules | 118.2k / 87.4k | 186.7k / 154.7k |
+| 640K, VGA | 90.4k / 75.6k | 157.7k / 128.0k |
+| ...CGA | 83.3k / 73.4k | 154.4k / 134.3k |
+| ...Hercules | 108.8k / 85.5k | 198.9k / 166.6k |
+
+A ball at every refresh still does not hold on a 4.77 MHz machine, and section 17's test
+still keeps it at half: its piece of arithmetic takes 20,352 counts (20,357 before).
+
+### 92.2 The pole by shears (`ffe_turn`)
+
+The ball's turn was twelve 16-bit products, a direction, a sine and a cosine, about 4.5k
+clocks, to pick one of 128 frames. It is THREE SHEARS now: xy += z v/16,
+z -= xy.v/8, xy += z v/16, v the travel in whole units - six 8-bit products on the pole's
+high bytes, and no direction at all. A travel over 5 is made in halves. Back to length 1
+by one Newton step, six 8-bit products more, every eighth turn and after each long one.
+About 1.3k clocks an image in the mean.
+
+Held on the host to an exact rotation, 18,000 turns a speed: wrong by 0.7 of a degree in
+the mean at a travel of 5, 1.5 at 10, 4.1 at 15; the frames stand some 18 degrees apart.
+The length stays within 3% of 1.
+
+- While a blur frame shows, the pole is on no glass and is not turned.
+- A long image (section 24) does not turn it, and that image's turn is not made up.
+- The scripted path turns by the same routine; its segments' cosines are read by nobody.
+
+### 92.3 The normals fill in the waits
+
+`ffp_nfill` (section 37) is asked once a round of `ffe_kwait` and not once an image. The
+table is full sooner and no frame's work pays for it.
+
+### 92.4 Keys
+
+A key map that is the last frame's word for word - most frames - has no edge in it, and
+the model's input is the last one: one compare of eight words for thirty-one tests.
+
+### 92.5 The camera
+
+A ball in play, in the zone, at a |vy| no faster than `[ffe_vth]` (the slower of the two
+speeds it is chased at, less what five steps an image and 1.3 lines a unit make of it):
+steps 4 to 9 of the rule all say no step, so none is looked at. `ffe2.py --camera` holds
+every image to the rule.
+
+### 92.6 The display's words
+
+In play they are looked at every other frame, unless a step had an event, something is
+owed, a note or attract is up, or a message is in its last frame. A mode's seconds can
+be a frame late.
+
+### 92.7 The reserve under a pulled plunger
+
+Section 43 gives the display all but a quarter of the reserve when no ball moves. A ball
+on a plunger that is being pulled is drawn lower each image, and its compose is 20k to
+30k clocks on the VGA: four of eleven late frames of 768 were these. It is half then.
+
+### 92.8 Built, measured and taken out: a step ahead
+
+The next image's first step was made in this one's wait, on keys read there, when 36k
+clocks were left: an idle frame lending to a strike's. With the old step it took Event
+Horizon's late frames on the VGA from 7 to 4. On the merged tree it changed none on any
+card (3 and 3, 0 and 0, 0 and 3 of 512), and a key pressed in the last 9 ms before a
+frame reached one step in four late. A second step ahead bought nothing at any time.
+
+### 92.9 What is left
+
+- The late frames of the VGA: three or four strikes in a frame with a flipper's
+  pose under the ball, and now and then a call of the displays' late pass that takes
+  twice what it was given (2 of 1,200 calls: not explained).
+- The sequencer, 6k clocks a frame in the mean with the kernel's tone calls. It steps
+  once or twice a frame, so there is nothing to batch.
+
+| free memory in play, KB, 640KB machines | VGA | CGA | Hercules |
+|---|---|---|---|
+| before / now | 129 / 80.5 | 102 / 68 | 53 / 48.5 |
+
+27.5KB of the VGA's and the CGA's is the window's part, which stays for the way back and
+goes when a launch wants the room (93).
 
 ## 93. A launch in half the time (2026-12-23)
 
