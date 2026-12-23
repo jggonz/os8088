@@ -268,6 +268,13 @@ ffe_props:
     jb .d1
     inc ax
 .d1:
+    mov ah, [ffg_st]            ; ...nor, on the VGA, when a page of the displays is
+    or ah, [ffe_dwait]          ; on its way, or its rows: what is left here is
+    jz .d2                      ; their time
+    cmp byte [ffk_lamps], 0
+    jne .d2
+    inc ax
+.d2:
     or al, al
     jz .turn
     inc byte [ffk_lwait]

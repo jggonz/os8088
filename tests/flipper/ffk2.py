@@ -735,7 +735,7 @@ def displays(card, secs=None):
         stage, edges = {}, struct.unpack("<HH", m.read(g.eat("ffp_sg1"), 2) + m.read(g.eat("ffp_sb1"), 2))
         for i, f in ref["stage"]:
             stage.setdefault(i, {}).update(f)
-        bss, lag, bad, pages, clips, cbad, hist, off, late_, most, other, apart, glass, was_, shot, before = g.vat("ffv_dbss"), {}, 0, {}, {}, [], [], 0, [], RATE[card] // 8, [], None, [0, 0], None, {}, None
+        bss, lag, bad, pages, clips, cbad, hist, off, late_, most, other, apart, glass, was_, shot, before, owed, waits = g.vat("ffv_dbss"), {}, 0, {}, {}, [], [], 0, [], RATE[card] // 8, [], None, [0, 0], None, {}, None, 0, {}
         for i, (keys, page, a, b, state, x, y, score, over_, dots, more) in enumerate(ref["images"]):
             if i in stage:
                 f = stage[i]
@@ -796,6 +796,9 @@ def displays(card, secs=None):
                     cbad.append((i, over_, clip))
                 else:
                     clips[name] = clips.get(name, 0) + 1
+            nd = m.read(g.vat("fd_nd"), 1)[0] if clip == 0xFF else 0
+            owed = owed + 1 if nd else 0
+            waits[owed // most] = waits.get(owed // most, 0) + 1
             # THE GLASS, one image in five: a display in the view whose rows have all
             # been written, over two images that changed nothing, is the layer's dots
             if i % 5 < 2:
@@ -865,7 +868,8 @@ def displays(card, secs=None):
             else:
                 runs.append((i, i, page, k))
         print("     more than half a second behind: %d images, in %d runs: %s" % (len(late_), len(runs), runs[:40]))
-        print("     the glass: %d looks at a display that stands, %d not the layer's" % tuple(glass))
+        print("     the glass: %d looks at a display that stands, %d not the layer's; images with rows of it waiting, by how many half "
+              "seconds they had: %s" % (*glass, dict(sorted(waits.items()))))
         print("     the clips, images right: %s; wrong: %d%s" % (clips, len(cbad), " (image, the page's, the guest's: %s)" % cbad[:12] if cbad else ""))
         print("     never met: %s" % ", ".join(sorted(set(names) - set(pages))))
         print("     met latest: %s" % ", ".join("%s %d" % (k, min(v)) for k, v in sorted(pages.items(), key=lambda q: -min(q[1]))[:8]))

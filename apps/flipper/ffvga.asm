@@ -1434,6 +1434,7 @@ ffv_v_dshow:
     call ffv_dball
     pop ax
     jnz .out
+    call ffv_dbud
     call fd_write
 .out:
     mov al, [fd_play]           ; (the clip's state, and the rows still
@@ -1456,6 +1457,7 @@ ffv_v_half:
 ffv_v_dlate:
     FF_VERB_IN
     cld
+    call ffv_dbud
 ..@ffv_t_dlate0:
     push ax
     cmp byte [ffv_dcur], 0FFh
@@ -1475,6 +1477,18 @@ ffv_v_dlate:
     and al, 6                   ; (nothing is owed: the rows are on the glass)
 ..@ffv_t_dlate1:
     FF_VERB_OUT
+
+; ffv_dbud - AX = a budget in the engine's units, 256 clocks each: in the VGA's, half
+; as many again while a dot row is one line. Such a unit is 67 to 120 clocks here
+; (measured, a floor) and is reckoned at 171 (FLIPPER-SPEC 87.1). Clobbers BX
+ffv_dbud:
+    cmp byte [fd_nl], 1
+    jne .r
+    mov bx, ax
+    shr bx, 1
+    add ax, bx
+.r:
+    ret
 
 ; ffv_dblank - both displays black on the glass (a way of writing lines leaves
 ; the lines it does not write as they are). Clobbers everything but DS

@@ -15,13 +15,13 @@
 ; blinks is drawn again when what it shows changes, and its rows alone go. The
 ; module marks the dots that differ and pays for them as for its own lines.
 ; =============================================================================
-FFG_LIVE    equ 0               ; [ffg_st]: the page stands
+FFG_LIVE    equ 0               ; [ffg_st]: the page stands (0, and asked as that)
 FFG_DRAW    equ 1               ; its ops are being drawn
-FFG_SEND    equ 2               ; its rows go, eight a time
+FFG_SEND    equ 2               ; its rows go, four a time
 FFG_NDYN    equ 12              ; ops of a page that may change, at most
 FFG_OPS     equ 144             ; bytes of a page's ops, at most (ffpages.py)
 FFG_CNEW    equ 1700            ; PIT counts: a page's ops fetched, its canvas dark;
-FFG_CSEND   equ 3200            ; eight rows sent
+FFG_CSEND   equ 1600            ; four rows sent
 FFG_CLOOK   equ 400             ; the look at what stands
 
 ; -----------------------------------------------------------------------------
@@ -69,9 +69,9 @@ ffg_run:
     call ffg_time
     jc .done
     mov dh, [ffg_y]
-    mov ch, 8
+    mov ch, 4
     call ffg_rows
-    add byte [ffg_y], 8
+    add byte [ffg_y], 4
     cmp byte [ffg_y], 24
     jb .send
     mov byte [ffg_st], FFG_LIVE
@@ -160,6 +160,14 @@ ffg_cost:
     mov bx, 4900
     ret
 .n:
+    cmp byte [si + 1], 1        ; (small letters that do not change: by how many)
+    jne .n1
+    mov al, [si]
+    mov ah, 125
+    mul ah
+    mov bx, ax
+    ret
+.n1:
     mov bl, [.t - 1 + bx]
     mov cl, 5
     cmp byte [ffg_st], FFG_LIVE ; (a figure on a page that stands: what differs)
