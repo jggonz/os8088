@@ -141,7 +141,18 @@ def cga_index(p):
     return 2 if r > b else 1
 
 
+_ART = {}
+
+
 def art(card):
+    """_art(card), drawn once a run: the rows are bytes, the list the caller's own."""
+    if card not in _ART:
+        _ART[card] = _art(card)
+    rows, pal = _ART[card]
+    return list(rows), pal
+
+
+def _art(card):
     """The table as rows of the card's own pixel values, and its palette.
     vga: 320x600 of 0..255 and 768 bytes of 6-bit DAC. cga: 320x600 of 0..3.
     herc: 640x936 of 0..1."""
