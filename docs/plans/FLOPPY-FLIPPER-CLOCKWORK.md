@@ -597,3 +597,64 @@ wheels, which now tick a tooth at a time on 8 colours.
 Open: the claw gets the ball about three times a minute against the lower
 flippers' twenty-nine, and a third of its flips still reach nothing of note.
 Both are for play to judge.
+
+## 13. After the owner played it
+
+**Good (the owner, 2026-12-23):** "the gears look great"; the centre entrance
+to the ramp "is good, and feels good"; the owl's flipper entering the ramp
+from another side; the music box's exit "and general feel". None of those is
+touched.
+
+**Weak:** the owl's flipper, "better, but not great"; "hitting the top of the
+owl should do something"; "stuff to do" from the bottom, "maybe something
+below the music box to switch the ramp?"; control at the very top. "So we need
+a few more targets, and a bit more story and controllability."
+
+| the note | what was done |
+|---|---|
+| control at the top | **a fourth flipper** under the cuckoo's house, on the left key. Its best shot goes up the side of the clock, round over it and down onto the owl. Also the bell cups and the cuckoo |
+| the top of the owl | **her head is a target.** Knock and she hoots, thinks again, and asks for another job: the player's way of choosing the order. It also drops the ball onto her claw |
+| something below the music box to switch the ramp | **the signal frame**: three levers on its underside, for the lower flippers. Each sends the rail to one place: the music box, the owl's claw, the clock. They hold until another is hit |
+| more to do from the bottom | the levers; three more winding keys on the right wall; the ramp now has a destination you chose |
+| her claw | it hung so steeply that the ball slid off before a player could act: a third of all flips came too late. It hangs at 34 degrees, not 45, and **held up it catches the ball** (38 of 40 tries, as every flipper does). A vane that whirls as a ball passes fills the gap between the mice and the pendulum |
+| story | below |
+
+**The points:** a flip used to throw them at any time, so the flip that made the
+shot also set the points, and always the same way for each flipper. Now the
+levers hold them, and a flip throws them only while a ball is on the rail.
+
+### 13.1 The story
+
+*The tower has stopped at seven.*
+
+Five jobs, in any order. Each one done moves the clock on an hour, strikes it,
+and brings out the cuckoo; hit the cuckoo and a turn back is yours.
+
+| job | how |
+|---|---|
+| wind the spring | four of the six keys |
+| set the signals | all three levers |
+| wake the music | the music box |
+| catch the mice | all three (which also latches the left drop) |
+| start the clock | twice, by any of: the strike past the pendulum, the rail round it, the top flipper's shot over it |
+
+The owl looks at the job she wants, and the upper display says it: up, across
+or down. With all five done it is **midnight**: 45 seconds to land twelve
+strokes on anything that counts. Make it and the tower runs, for 100,000 and
+three turn-backs, and the next night begins. Miss it and it is seven again.
+
+A script that aims at nothing gets a job done every fifty seconds or so and
+sees midnight about once in ten minutes, and usually makes it.
+`tower/tstory.js` drives every path.
+
+### 13.2 Measured
+
+| | section 12's table | now |
+|---|---|---|
+| nothing touched for over 1.5 s | 39% | 31% |
+| the claw is flipped, a minute | 3.1 | 3.1, and the top flipper 2.1 |
+| the right flipper's flips that find a lever | | 18%, all three by timing |
+| the claw's flips that reach nothing of note | 34% | 16% |
+| a ball lasts, median | 81 s | 72 s |
+| stuck, escaped | none | none |
+
