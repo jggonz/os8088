@@ -324,7 +324,8 @@ FFL_POSE    equ 58              ; THE POSE STORE's segment (the 6845 cards;
                                 ; over the store where it rides the ball's
                                 ; blur frames' claim (FLIPPER-SPEC 31)
 FFL_VVERB   equ 60              ; FFV_NVERB word offsets of the video verbs
-FFL_SIZE    equ 60 + 2 * FFV_NVERB
+FFL_EGA     equ 60 + 2 * FFV_NVERB ; word: 1 where the CGA's module runs on an EGA
+FFL_SIZE    equ FFL_EGA + 2     ; (FLIPPER-SPEC 97.6)
 
 ; --- settings (FLIPPER-SPEC 8.3) ------------------------------------------------
 FFS_RATE2   equ 1               ; the ball drawn every refresh (else half)
@@ -1111,6 +1112,7 @@ FFSM_CLOSE  equ 6               ; ...and the window is closing on them
 FFSM_PART   equ 7               ; ...the game's parts would not come
 FFSM_N      equ 7
 FFSBF_PLAYED equ 1              ; FFSB_LAST is a game's
+FFSBF_NOFINE equ 4              ; the card has no fine scroll: an EGA
 FFSBF_EGA   equ 2               ; the desktop is 350 lines: the picture's rows
                                 ; were thinned to three in four
 

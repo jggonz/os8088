@@ -5,8 +5,9 @@ Suite rows flipper-trace-, -played- and -camera-<card> (soak). docs/plans/floppy
 and apps/flipper/ffphys.inc its port; this plays one input script through
 both and requires EVERY value of the model's snapshot to match after EVERY
 step (x, y, vx, vy, level, state, the three flippers, score, drops, gate,
-ball, mode, locks, mult, the Singularity's two, and the step count). A mismatch is a bug in the
-port - there is no tolerance.
+ball, mode, locks, mult, the Singularity's two, and the step count) and the step's own EVENTS, in
+their order. A mismatch is a bug in the port - there is no tolerance. What no
+game of a script meets is tests/flipper/ffstage.py's (FLIPPER-SPEC 97).
 
 The script is the model's own autoplayer's (sim/checks.py's Auto, with
 nudges thrown in, as sim/make_trace.py records it): whole games, at the
@@ -46,6 +47,7 @@ FIELDS = ["x", "y", "vx", "vy", "level", "state", "fp0", "fp1", "fp2", "score",
           "drops", "gate", "ball", "mode", "locks", "mult", "fin", "fin_v"]
 SNAP = struct.Struct("<iihhHHHHHIHHHHHHHIH")        # the 18, and the step count's low word
 BATCH = 48                                    # ffeng.asm FFE_TBATCH
+NEV = 8                                       # a step's events that are compared one by one (their count always)
 TCAM = struct.Struct("<HHHBxH")                     # ffe_tlogcam's record: FFE_TCAM bytes
 
 # The model's trace, made in a process of its own: sim/ has modules whose
@@ -79,7 +81,7 @@ while left > 0:
         cov["headon"] += looks[0] == 2 + K["PUSH_MAX"] and (S.x, S.y) == at
     S.cell, S.move = cell, move
     r = 12345                                     # (sim/make_trace.py's nudges)
-    inputs, snaps, kinds, over = [], [], [], 0
+    inputs, snaps, kinds, events, over = [], [], [], [], 0
     while left > 0 and over < 300:
         k = A.keys()
         r = (r * 1103515245 + 12345) & 0x7FFFFFFF
@@ -97,9 +99,10 @@ while left > 0:
         inputs.append(k)
         snaps.append(list(S.snapshot()) + [S.t & 0xFFFF])
         kinds.append(sorted(set(e >> 8 for e in S.ev)))
+        events.append(list(S.ev))
         over += S.state == ffsim.ST_OVER
         left -= 1
-    games.append([inputs, snaps, kinds, None])
+    games.append([inputs, snaps, kinds, None, events])
 # THE RATTLE (sim/make_trace.py's record_rattle, at this card's rate): every
 # place of the plunger launches at one speed that sends the ball down one top
 # lane and on into the WANTED one inside the skill shot's time. The first lane
@@ -110,13 +113,14 @@ K["PL_V"] = [rattle] * 16
 S = checks.new_sim(K=K)
 n = 1300 * rate // 140
 inputs = [0] * 80 + [ffsim.K_PLUNGE] * 5 + [0] * (n - 85)
-snaps, kinds, lanes, launch = [], [], [], None
+snaps, kinds, events, lanes, launch = [], [], [], [], None
 for t, k in enumerate(inputs):
     S.step(k)
     if t == 0:
         want = S.skill_lane
     snaps.append(list(S.snapshot()) + [S.t & 0xFFFF])
     kinds.append(sorted(set(e >> 8 for e in S.ev)))
+    events.append(list(S.ev))
     for e in S.ev:
         if e >> 8 == ffsim.EV_LAUNCH:
             launch = t
@@ -125,7 +129,7 @@ for t, k in enumerate(inputs):
         assert e >> 8 != ffsim.EV_SKILL, "the model paid a ball that went into another lane first"
 assert lanes and lanes[0] != want and want in lanes, ("this launch no longer rattles into the wanted lane", rattle, lanes, want)
 cov["rattle"] = 1
-games.append([inputs, snaps, kinds, K["PL_V"]])
+games.append([inputs, snaps, kinds, K["PL_V"], events])
 json.dump([games, cov], sys.stdout)
 '''
 
@@ -197,7 +201,16 @@ def play(g, games, cost=None):
             assert row + (lo >= thr) == want, "ffp_rowt is wrong at y = %d: %d, the model %d" % (
                 y, row + (lo >= thr), want)
     plv = g.eat("ffq") + ffe1.T.A["FFQ_PL_V0"]
-    for inputs, snaps, kinds, speeds in games:
+    # the table's list of what a step logs, with the step's events behind it: it is
+    # written after the inputs of a batch, and the engine told of it
+    lst = struct.unpack("<40H", m.read(g.ebase + g.word(g.eat("ffe_tlist")), 80))
+    lst = lst[:2 * lst[1::2].index(0)] + (g.e["ffs_nev"], 2 + 2 * NEV, 0, 0)
+    size = sum(lst[1::2])
+    assert size == SNAP.size + 2 + 2 * NEV <= 104 and g.e["ffs_ev"] == g.e["ffs_nev"] + 2
+    list0 = m.read(g.eat("ffe_tlist"), 2)
+    m.write(g.eat("ffe_tin") + BATCH, struct.pack("<%dH" % len(lst), *lst))
+    m.write(g.eat("ffe_tlist"), struct.pack("<H", g.e["ffe_tin"] + BATCH))
+    for inputs, snaps, kinds, speeds, events in games:
         first = True
         if speeds:                                # (a game with launch speeds of its own)
             m.pause()
@@ -218,13 +231,16 @@ def play(g, games, cost=None):
                 m.bp_exec(stop)
                 m.run()
                 assert m.wait_stop(120) == "breakpoint", "the batch never ended"
-            log = m.read(g.eat("ffe_tlog"), len(chunk) * SNAP.size)
+            log = m.read(g.eat("ffe_tlog"), len(chunk) * size)
             for j in range(len(chunk)):
-                got = list(SNAP.unpack_from(log, j * SNAP.size))
+                got = list(SNAP.unpack_from(log, j * size))
+                ev = struct.unpack_from("<%dH" % (1 + NEV), log, j * size + SNAP.size)
+                n, we = ev[0] // 2, events[i + j]
                 want = [v & 0xFFFF if n in "HI" and f not in ("score", "fin_v") else v
                         for v, n, f in zip(snaps[i + j], SNAP.format.lstrip("<"), FIELDS + ["t"])]
-                if got != want:
+                if got != want or n != len(we) or list(ev[1:1 + min(n, NEV)]) != we[:NEV]:
                     bad = [(f, w, gt) for f, w, gt in zip(FIELDS + ["t"], want, got) if w != gt]
+                    bad += [("events", we, list(ev[1:1 + n]))]
                     return done + j, dict(step=i + j, key=chunk[j], fields=bad,
                                           before=snaps[i + j - 1] if i + j else None)
             done += len(chunk)
@@ -232,6 +248,7 @@ def play(g, games, cost=None):
             m.pause()
             m.write(plv, keep)
     m.pause()
+    m.write(g.eat("ffe_tlist"), list0)
     m.write(g.eat("ffe_tgo"), b"\0")
     m.bp_exec()
     m.run()
@@ -245,7 +262,7 @@ def trace(card, steps):
         g.start()
         n, bad = play(g, games)
         kinds = sorted(set(k for gm in games for ks in gm[2] for k in ks))
-        print("==== %s, %d steps a second: %d steps in %d game(s) compared, every one of %d values"
+        print("==== %s, %d steps a second: %d steps in %d game(s) compared, every one of %d values and its events"
               % (card, RATE[card], n, len(games), len(FIELDS) + 1))
         print("     events the script raised: %d kinds of the model's %d" % (len(kinds), ffe1.T.A["FFEV_LAST"]))
         print("     " + " ".join(str(k) for k in kinds))
@@ -255,7 +272,7 @@ def trace(card, steps):
         # (a mismatch first: a short script's missing events must not hide one)
         if bad:
             print("  MISMATCH at step %d (input %02x): %s" % (bad["step"], bad["key"],
-                  ", ".join("%s model %d guest %d" % f for f in bad["fields"])))
+                  ", ".join("%s model %s guest %s" % f for f in bad["fields"])))
             print("     the step before: %s" % dict(zip(FIELDS, bad["before"] or [])))
             return False
         lacks = [k for k in NEED if not cov[k]]

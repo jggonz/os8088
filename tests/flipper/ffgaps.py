@@ -148,7 +148,16 @@ def asked(table, mod):
     ids = IDS["ffsim"]
     if table == "k640":
         own = {k for k in vars(mod.KSim)}
-        base = {k for k in vars(sys.modules["ffsim"].Sim)}
+        # (a method of Event Horizon's that nothing of 640K's calls is not its)
+        body = {f.name: ast.unparse(f) for c in ast.parse((SIM / "ffsim.py").read_text()).body
+                if isinstance(c, ast.ClassDef) and c.name == "Sim" for f in c.body if isinstance(f, ast.FunctionDef)}
+        text, base = (KDIR / "ksim.py").read_text(), set()
+        while True:
+            more_ = {k for k in body if k not in own and k not in base and re.search(r"\b(self|S)\.%s\b" % k, text)}
+            if not more_:
+                break
+            base |= more_
+            text += "".join(body[k] for k in more_)
         free = {"r14", "r16", "r8", "shr", "tdiv"}
         ids = [i for i in ids if (i[1] in base and i[1] not in own or i[1] in free)] + IDS["ksim"]
     return [i for i in ids]
@@ -502,6 +511,23 @@ class Director:
             ON[0] = True
         raise AssertionError("%s %s: nowhere to stand for %s %s" % (self.table, self.card, event, arg))
 
+    def count(self, event):
+        """Steps from here, no key, until the event"""
+        C, code, was = self.clone(self.S), self.ev[event], ON[0]
+        ON[0] = False
+        for n in range(1, 400):
+            C.step(0)
+            if any(e >> 8 == code for e in C.ev):
+                ON[0] = was
+                return n
+        raise AssertionError("no %s" % event)
+
+    def aim_on(self, *a, **k):
+        """aim from the state as it has become: a segment of its own"""
+        self.S = self.clone(self.S)
+        self.open()
+        self.aim(*a, **k)
+
     def need(self, cond, box, v=4.0, keys=0, within=12, tries=4000, then=6, level=0, seed=7, **f):
         """A segment for ONE ANSWER OF ONE CONDITION ("function: its text = true"):
         starts are drawn in a box of the table (x0, x1 in pixels, y0, y1 in lines),
@@ -610,7 +636,6 @@ def stages_eh(D):
         D.run(4, k)
         D.run(K["NUDGE_COOL"] + 2)
     D.run(20, L)
-    D.S.keys = D.S.keys
     seg = D.clone(D.S)
     assert seg.tilted
     D.S = seg
@@ -687,10 +712,10 @@ def stages_eh(D):
     D.stage("the multiplier to its end, and every bonus", "multiplier x6", "the lanes at x6",
             *["a bonus counted at x%d" % i for i in range(1, 7)] + ["the bonus's hold cut short"])
     for m in range(1, 7):
-        for lane in ((m - 1) % 3,):
-            D.put(mult=m, lanes=7 & ~(1 << lane), bonus=700 * m, skill_t=50, skill_lane=lane if m & 1 else (lane + 1) % 3)
-            D.aim("TOPLANE", lane, at="TOPLANE%d" % (lane + 1))
-            D.until("LANES", 40, then=20)
+        lane = (m - 1) % 3
+        D.put(mult=m, lanes=7 & ~(1 << lane), bonus=700 * m, skill_t=50, skill_lane=lane if m & 1 else (lane + 1) % 3)
+        D.aim("TOPLANE", lane, at="TOPLANE%d" % (lane + 1))
+        D.until("LANES", 40, then=20)
         D.put(mult=m, bonus=700 * m, score=65000 * m)
         D.aim("DRAIN", at="DRAIN")
         D.until("DRAIN", 40, then=K["BONUS_MIN"] - 6)
@@ -777,6 +802,37 @@ def stages_eh(D):
     D.aim("KICKBACK", at="KICKBACK", up=False)
     D.until("KICKBACK", 40, then=30)
 
+    D.stage("the exact limits, and each side of them", "TILT", "LANES", "RAMP_IN", "RAMP_BACK", "SERVE")
+    for v in range(1, 7):
+        for k in (L, Rt, L | Rt):
+            D.put(lanes=v)
+            D.run(4, [k, k, 0, 0])
+    D.put(lanes=5)
+    D.run(2, L)                                        # (the lit lamps moved: the lane under the ball is the third)
+    D.aim_on("TOPLANE", 2, at="TOPLANE3")
+    D.until("LANES", 40, then=4)
+    for i in range(3):
+        D.put(state=M.ST_DRAINED, timer=2, skill_lane=i)
+        D.run(4)
+    for more in (1, 2):
+        D.put(tilt_m=K["TILT_MAX"] - K["TILT_ADD"] + more)
+        D.run(6, [NL, 0, 0])
+        D.put(state=M.ST_DRAINED, timer=K["BONUS_T"] - K["BONUS_MIN"] + more - 1, bonus_hold=1)
+        D.run(6, [P, 0, 0])
+        D.put(orb_side=0)
+        D.aim("ARCH", 1, at="ARCH_TOP", ds=(6, 12, 18), speeds=(2.5,))
+        n = D.count("ARCH")
+        D.S.orb_t = D.S.t + n - K["ORBIT_WIN"] + more - 1
+        D.run(n + 4)
+    D.put()
+    D.aim("RAMP_IN", at="RAMP_IN", up=True, speeds=(3.0, 4.5))
+    D.until("RAMP_IN", 40, then=60)
+    D.put()
+    D.aim("RAMP_BACK", at="RAMP_IN", level=1, up=False, speeds=(1.0, 2.0))
+    D.until("RAMP_BACK", 40, then=30)
+    D.need("ball_step: (r14(self.vx * T[\"ramp\"][\"dx\"] + self.vy * T[\"ramp\"][\"dy\"])) > K[\"RAMP_VMIN\"] = false",
+           box=(200, 256, 328, 352), v=1.0)
+
     # THE PHYSICS' OWN BRANCHES: a start for each, looked for (Director.need)
     D.stage("the step's own branches")
     near = lambda p, a: (p[0] / 256 - a, p[0] / 256 + a, p[1] / 307.2 - a, p[1] / 307.2 + a)       # noqa: E731
@@ -836,7 +892,6 @@ def physics(D, near, swing, f, two):
 
 def each(D, f, hole, worm, drop, moon, bump, ramp, arch, everything=False):
     """One of each award with the fields f: what a mode pays for it."""
-    K = D.base.K
     def go(ev, arg=None, then=12, **k):                                              # noqa: E306
         D.put(**dict(dict(kickback=0), **f))
         D.aim(ev, arg, **k)
@@ -844,14 +899,12 @@ def each(D, f, hole, worm, drop, moon, bump, ramp, arch, everything=False):
     go("HOLE", at=hole)
     for i in (0, 1) if everything else (0,):
         go("WORM", i, at=worm(i))
-        go("SPIN" if everything else "INLANE", i, at="SPIN_LR"[:5] + "LR"[i] if everything else "INLANE_" + "LR"[i], speeds=(4.0, 5.5), within=45)
+        go("SPIN", i, at="SPIN_" + "LR"[i], speeds=(4.0, 5.5), within=45)
         go("OUTLANE", i, at="OUTLANE_" + "LR"[i], up=False)
         go("SLING", i, at="SLING_" + "LR"[i], ds=(18, 24, 30))
         D.put(**f)
         arch(i)
         D.until("ORBIT_DONE", 45, then=12)
-    if not everything:
-        go("SPIN", 0, at="SPIN_L", speeds=(4.0, 5.5), within=45)
     for i in range(7) if everything else (1, 4):
         go("DROP", i, at=drop(i), ds=(6, 12))
     for i in range(4) if everything else (0, 3):
@@ -1132,15 +1185,30 @@ def stages_k640(D):
     D.run(K["HOLD_HALT"] + 20)
     put(drops=1 << 20, **OPEN)
     D.aim("CHIP", 20, at=chip(20))
-    C = D.clone(D.S)
-    ON[0], n = False, 0
-    while not any(e >> 8 == M.EV_CHIP for e in C.ev):
-        C.step(0)
-        n += 1
-    ON[0] = True
+    n = D.count("CHIP")
     D.S.pcup, D.S.pcv = 1, 300 + n * G                 # (at its top on the step the last chip falls)
     D.S.pch = top - sum(D.S.pcv - G * i for i in range(1, n + 1))
     D.run(n + K["HOLD_MEMFULL"] + 20)
+    D.stage("the exact limits, and each side of them", "TILT", "HOT", "HALT")
+    for more in (1, 2):
+        put(tilt_m=K["TILT_MAX"] - K["TILT_ADD"] + more)
+        D.run(6, [NL, 0, 0])
+        put(state=M.ST_DRAINED, timer=K["BONUS_T"] - K["BONUS_MIN"] + more - 1, bonus_hold=K["BONUS_T"] - K["BONUS_MIN"])
+        D.run(6, [P, 0, 0])
+        put(score=9999898 + more, pcup=1, pch=5, pcv=K["G"])            # (NOP: 100)
+        D.run(4)
+        put(turbo=1, cards=cards(TURBO=1), heat=K["HEAT_MAX"] - K["HEAT_UP"][1] - 2 + more)
+        D.run(4)
+        put(cards=cards(TURBO=1), hot=1, heat=K["HEAT_DN"] - 1 + more)
+        D.run(4)
+        put(parts=6 + more, pcup=1, pch=top - 2, pcv=60)
+        D.run(4)
+        for i in range(4):                             # (half way from a slot to the next)
+            put(state=M.ST_BUS, x=T["slots"][i] + 4095 + more - K["BUS_V"], y=T["bus"]["y"], reg=R["BUS"])
+            D.run(4, [L, 0, 0, 0])
+    put(**sv)                                          # (what is no touch is not paid as one)
+    D.aim("INLANE", at="INLANE")
+    D.until("INLANE", 40, then=6)
     D.stage("a tilt's own corners")
     tl.pop("cards"); tl.pop("parts")
     for k in range(5):
@@ -1166,6 +1234,7 @@ def stages_k640(D):
             ("move: i < K[\"PUSH_MAX\"] = false", bank), ("move: hd >= 0 #2 = true", bank),
             ("move: hd >= 0 #2 = false", dict(box=(0, 320, 40, 580), v=6, tries=20000)),
             ("move: self.drops & (1 << hd) = true", dict(bank, tries=20000)), ("move: self.drops & (1 << hd) = false", bank),
+            ("cell: i >= 0 = false", dict(box=(2, 40, 262, 330), v=2, drops=0xFEFEFE)),
             ("cell: row >= self.ROWS = true", dict(box=(0, 320, 580, 599), v=6)),
             ("region: i >= 12000 = true", dict(box=(0, 320, 580, 599), v=6)),
             ("pc_hit: dx <= -r = true", dict(OPEN, box=near(pc, 34))),
@@ -1288,7 +1357,6 @@ def breaks_of(path):
                 yield from ((f.name, n) for n in ast.walk(f))
     FLIP = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq}
     for i, (fn, n) in enumerate(nodes(ast.parse(src))):
-        text = " ".join((ast.get_source_segment(src, n) or "").split())
         if isinstance(n, (ast.If, ast.While, ast.IfExp)):
             t = " ".join((ast.get_source_segment(src, n.test) or "").split())
 
@@ -1300,6 +1368,7 @@ def breaks_of(path):
             def end(tree, i=i):
                 m = [x for _, x in nodes(tree)][i]
                 m.ops[0] = FLIP[type(m.ops[0])]()
+            text = " ".join((ast.get_source_segment(src, n) or "").split())
             out.append((n.lineno, "%s: %s, its %s one off" % (fn, text, "end" if not isinstance(n.ops[0], (ast.Eq, ast.NotEq)) else "sense"), end))
         elif isinstance(n, ast.Constant) and type(n.value) is int and n.value not in (256,):
             def off(tree, i=i):
@@ -1313,13 +1382,12 @@ def lived(job):
     """One break: -> its name when every step of every script is as it was"""
     import signal
     table, name, i = job
-    path = SIM / "ffsim.py" if name == "ffsim" else KDIR / "ksim.py"
-    line, what, change = breaks_of(path)[i]
+    line, what, change = JOB["breaks"][i]
 
     def bell(*a):
         raise TimeoutError
     signal.signal(signal.SIGALRM, bell)
-    signal.alarm(20)
+    signal.alarm(6)                                    # (a whole play takes a second: longer is a step that never ends)
     try:
         mod = load(table, {name: change}, plain=True)
         S = object.__new__(mod.Sim if table == "eh" else mod.KSim)
@@ -1349,15 +1417,20 @@ def mutants(table, card, jobs):
     import multiprocessing as mp
     mod = load(table)
     D = staged(table, card, mod)
-    JOB.update(base=D.base, stages=D.stages, names=[n for n in D.names if n != "hitdrop"])
+    JOB.update(base=D.base, stages=D.stages, names=D.names)
     name = "ffsim" if table == "eh" else "ksim"
-    todo = [(table, name, i) for i in range(len(breaks_of(SIM / "ffsim.py" if table == "eh" else KDIR / "ksim.py")))]
+    JOB["breaks"] = breaks_of(SIM / "ffsim.py" if table == "eh" else KDIR / "ksim.py")
+    todo = [(table, name, i) for i in range(len(JOB["breaks"]))]
+    JOB["breaks"].append((0, "nothing at all", lambda tree: None))
+    assert lived((table, name, len(todo))), "a model with no break in it is not itself"
+    left = []
     with mp.get_context("fork").Pool(jobs) as pool:
-        left = [r for r in pool.imap(lived, todo, 4) if r]
-    print("==== %s, %s: the model's step broken in %d places, one at a time: %d seen by the staged scripts, %d not"
+        for r in pool.imap(lived, todo, 4):
+            if r:
+                left.append(r)
+                print("     " + r, flush=True)
+    print("==== %s, %s: the model's step broken in %d places, one at a time: %d seen by the staged scripts, %d not (above)"
           % (table, card, len(todo), len(todo) - len(left), len(left)))
-    for r in left:
-        print("     " + r)
 
 
 def report(table, cards, steps, everything):

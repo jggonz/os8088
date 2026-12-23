@@ -232,8 +232,8 @@ if __name__ == "__main__":
     ok = True
     for c in a.cards:
         q = run(c, a.table, a.all_cards, a.turbo, a.parts, a.every)
-        late, pace, slow = LIMITS[c]
+        late, pace, slow = LIMITS[c] if not a.turbo else (max(8, LIMITS[c][0]), .75, 6)     # (five steps a frame; and it goes out)
         good = a.every or (100 * q["late"] <= late * q["of"] and q["pace"] >= pace and q["slow"] <= slow)
-        print("     %s: %s" % (c, "within its limits" if good else "OVER ITS LIMITS (%d late of 100, a clock of %.2f, %d slow answers)" % LIMITS[c]))
+        print("     %s: %s" % (c, "within its limits" if good else "OVER ITS LIMITS (%d late of 100, a clock of %.2f, %d slow answers)" % (late, pace, slow)))
         ok = ok and good
     sys.exit(0 if ok else 1)
