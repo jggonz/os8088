@@ -389,10 +389,18 @@ def music(card):
             and R.b("ffe_clip") == T.CLIPS.index("singular"), R.b("ffe_clip"))
         R.settle("msingul", "...msingul plays when the sting ends")
         g.shot("e8-%s-singular.png" % card)
-        R.frame()                                                # its pass, cut short
-        m.write(g.eat("ffe_cend"), struct.pack("<H", (R.w("ffs_t") + 20) & 0xFFFF))
+        # (the finale the third lock begins, FLIPPER-SPEC 94, is fffin.py's; its song is
+        # this one to its end, whatever one pass of it is)
+        R.frame()
+        m.write(g.eat("ffe_cend"), struct.pack("<H", (R.w("ffs_t") - 20) & 0xFFFF))
+        t0 = R.w("ffs_t")
         m.run()
-        R.settle(MAIN, "...and the table's song when its pass is over", 9.0)
+        R.until(lambda: (R.w("ffs_t") - t0) & 0xFFFF > R.rate, "a second more of it", 5)
+        say("...and still, a pass of it over, while the finale runs", R.music()["want"] == "msingul", R.music())
+        R.frame()
+        R.poke(fin=0, locks=0)
+        m.run()
+        R.settle(MAIN, "...and the table's song when the finale is over", 9.0)
         R.dac("after the Singularity")
 
         # --- a drain, and a drain in the middle of a mode -----------------------

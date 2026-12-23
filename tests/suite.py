@@ -28209,6 +28209,12 @@ SOAK += (
           "picture: flippers, props, plunger poses, the ball under the rails "
           "(FLIPPER-SPEC 44, 58.3, 60)",
           (("vga", 63), ("cga", 72), ("herc", 80)))
+    + _ff("roll", ("ffroll.py",), _FF_TEST,
+          "The ball's animation against its travel, image by image: its speed "
+          "whichever way it goes, the blur frame's switch and direction, the "
+          "pole's turn (FLIPPER-SPEC 92.2). A travel to the left was once the "
+          "top speed: a ball barely moving showed the blur",
+          (("vga", 25), ("cga", 25), ("herc", 25)))
     + _ff("camera", ("ffe2.py", "--camera"), _FF_TEST,
           "Is the view's line the dead-zone rule's on every one of 6,144 "
           "images (FLIPPER-SPEC 49)? tests/flipper/ffcam.py is the rule",
@@ -28222,6 +28228,12 @@ SOAK += (
           "Which song plays in each state of the game, what the clips and the "
           "display's words do (FLIPPER-SPEC 28, 43, 48)",
           (("vga", 144), ("cga", 113), ("herc", 115)))
+    + _ff("finale", ("fffin.py",), _FF_TEST,
+          "The Singularity from the third lock to the serve, played through the "
+          "real frame and stopped in each of its stages: the probes left, the "
+          "disk, the lamps, the mood, the words, the song, the glass "
+          "(FLIPPER-SPEC 94). The rule itself is ffstg_fin.py's, step for step",
+          (("vga", 75), ("cga", 58), ("herc", 45)))
     + _ff("clocks", ("ffe8.py",), _FF_TEST,
           "What runs on a clock never stops: palette cycles, lamps, blinks and "
           "the sound's frame through a replay and a cradled ball "

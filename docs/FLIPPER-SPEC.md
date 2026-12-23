@@ -5971,11 +5971,11 @@ Every script of all twelve runs ended where the model has it.
 
 | late frames of 768 | Event Horizon, VGA | CGA | Hercules | 640K, VGA | CGA | Hercules |
 |---|---|---|---|---|---|---|
-| half refresh, as this machine plays, before / now | 11 / 3 | 3 / 0 | 19 / 0 | 42 / 8 | 12 / 1 | 11 / 2 |
-| every refresh | 250 / 50 | 260 / 70 | 279 / 95 | 526 / 208 | 173 / 66 | 186 / 98 |
+| half refresh, as this machine plays, before / now | 11 / 2 | 3 / 0 | 19 / 0 | 42 / 5 | 12 / 1 | 11 / 0 |
+| every refresh | 250 / 37 | 260 / 87 | 279 / 107 | 526 / 184 | 173 / 70 | 186 / 99 |
 
 Work is a frame less its waits and what is done in them, by a profile of 512 frames at
-half refresh (`FFS_FINE` off):
+half refresh (`FFS_FINE` off), taken before the blur's repair in 92.2:
 
 | clocks a frame, before / now | mean | the dearest 5% |
 |---|---|---|
@@ -6002,6 +6002,13 @@ Held on the host to an exact rotation, 18,000 turns a speed: wrong by 0.7 of a d
 the mean at a travel of 5, 1.5 at 10, 4.1 at 15; the frames stand some 18 degrees apart.
 The length stays within 3% of 1.
 
+- The travel's length, which also picks the blur frame, is `ffp_limit.m`'s: it takes the
+  two SIZES with the greater in AX, and answers in BX. For a day it was handed the signed
+  travel and read in AX: any travel to the left was the top speed, one straight up or
+  down was none (the owner: the "super fast" ball "even when it is barely moving").
+  `tests/flipper/ffroll.py` (`flipper-roll-<card>`) holds speed, blur, direction and turn
+  to the model's travel on every image: the turn is 0.4 to 0.9 of a degree out in the
+  mean, 8.9 at most.
 - While a blur frame shows, the pole is on no glass and is not turned.
 - A long image (section 24) does not turn it, and that image's turn is not made up.
 - The scripted path turns by the same routine; its segments' cosines are read by nobody.
@@ -6263,6 +6270,96 @@ first frame with the build before, on all six: the same bytes.
 - Not run: kern_mega, a real machine, 86Box, an EGA.
 - With no press made, a disk changed while Enter's own load runs is met as it always was:
   by a chunk that will not unpack.
+
+## 94. The Singularity: Event Horizon's finale
+
+What the third lock begins. `sim/RULES.md` ("The Singularity") is the rule in words and
+`ffsim.py` the specification; this is what the engine and the cards do with it.
+
+### 94.1 The state
+
+Three words of the model, in `ffehd.inc`:
+
+| word | |
+|---|---|
+| `ffs_fin` | 0: no finale. 1 to 3: the probe in play, or the next to be let go. 4: its total is on show |
+| `ffs_fin_v` (dword) | what the open hole pays now; at 4, the total |
+| `ffs_fin_s0` (dword) | the score as the third lock found it |
+
+`locks` stays 3 at the third lock and goes to 2, 1 and 0 as a probe is let go, so the
+sprites of 62 leave one by one with no code of their own. The other words the finale
+moves are ones there were. No state is new: the beat between two probes and the total
+are `FFST_DRAINED` with a timer (`FIN_T`, `FIN_TOT`), so everything that asks "does a
+ball move" is right already. `FFST_DRAINED` no longer means that a serve follows:
+**ask `ffs_fin` first** (0, or 4: a serve).
+
+- **One event is new**, `FFEV_FINALE` (40, Event Horizon's own: `ffeha.inc`). Its
+  argument: 0 the total begins; 1 to 3 that probe is let go; 4 the ramp, 5 and 6 the
+  left and the right orbit, 7 HORIZON, 8 the hole. 4 to 8 come with `FFEV_JACKPOT` (3, or
+  4 for the hole), which has the sound and the lamp's flash.
+- **A probe's fall** (`ffp_free`): from the hole's place, 20 pixels apart and 20 lines
+  under it. `FREE_VY`, `FREE_VX`, and `HOLE_COOL` as after an eject.
+- One ball is live at a time, as ever.
+
+### 94.2 What is seen
+
+*Dark* is the third lock's hold and the beat after it: `ffs_fin` 1 and no ball in play.
+
+| | the VGA | the CGA | the Hercules |
+|---|---|---|---|
+| the third lock's hold (3.0 s) | the disk's colours turn BACKWARDS, three times as fast, and fade to 3/16; the table is dark (the mood of 32); no lamp but HORIZON's standing targets | the disk turns by its poses; the mood; no lamp | the disk turns; no lamp |
+| the beat (1.5 s) | the disk comes up in the finale's own colours | it turns | it turns |
+| a probe in play | those colours, still backwards; the table lit; the lit shots and the hole's ring blink | the table lit; the disk stands; the lamps and ring blink | the same |
+| the next beats, and the hole's hold | the same | the disk turns | the disk turns |
+| the total (4 s) | the table's own colours come up, turning their own way | the disk stands | the disk stands |
+
+- **The disk's poses on the CGA and the Hercules** are new (94.4): neither had any. They
+  are run only while no ball moves, which is when the view is by the hole and the frame
+  has time: a turn in play would be a pose of a kilobyte every few images under a ball.
+- **The camera, between two probes,** goes to line 200 and not to the hole's own, 300: the
+  dead zone's rule then stops a view that comes up from the drain with the upper display
+  whole in it, which says which probe is next, and the locked probes in it too. With 300 it
+  stopped at 250, where no display is.
+- The displays: an objective with the probe's number and what the hole pays, GET READY
+  between two, a message at each jackpot, the total. The upper line is the score, as ever.
+- The song is `msingul` from the third lock to the serve after the total, with stings
+  over it: 23 s of the model's clock was one pass of it and could end in the finale.
+
+### 94.3 A cycle told what to do: `FFVP_CYC`
+
+`FFV_PAL` with AL = `FFVP_CYC` (83h) and ES:SI = a record of six bytes (`FFCY_*`), at
+any time but inside a window. The cycle's turn, its period in refreshes, how bright its
+colours are (0 to 16 sixteenths), and where in ES its colours are (3 bytes each; 0: the
+file's own). Any table may use it; one that does not pays a compare in a window that is
+not a frame's first.
+
+The module makes the cycle's doubled run again and changes nothing of its clock
+(54): the step that is due is due when it was, and goes to the DAC by the same writes.
+So a cycle never stops for it, and a fade is a call a level. The engine's side is
+`ffe_disk`, asked once a frame; with no finale that is one compare.
+
+### 94.4 The disk's poses (CGA, Hercules)
+
+The disk's index is the phase of a three-armed spiral, so a pose is the plate with the
+index moved on: `sim/props.py` makes two, 11 and 5 of the 16, a third of the run apart, in
+the order that turns it backwards. The bright arms alone, 56 pixels by 44 lines (the rim is
+an even tone on both cards). A driver of its own, `FFJK_DISK` (11): its poses in turn,
+seven a second by the model's clock, while the Singularity runs and no ball moves; it
+counts as a struck prop does, so the quiet walk of 19 looks at it and at little else. Its
+box holds the ring's and the probes', which the module puts back over it (16.3); the ring
+is still while it turns.
+
+### 94.5 What it is held to
+
+- `sim/checks.py` (p): each probe's fall at 140, 120, 100 and 70 steps a second, and the rule.
+- `tests/flipper/ffstg_fin.py`, played by `ffstage.py` (97) in the guest and the model
+  together: whole finales that meet every argument of the event, the third lock in Time
+  Dilation, each jackpot with the hole at its most, a tilt, the total's key. Every word of
+  the model and every event, after every step, on the three cards.
+- `tests/flipper/fffin.py` (rows `flipper-finale-*`): a finale through the real frame, stopped
+  in fifteen places: the model's values, the glass against the picture, the lamps, the mood,
+  the disk's pose and the DAC's sixteen entries, the words, the song, a display whole in the
+  view between two probes; and the late frames.
 
 ## 96. The browser page
 

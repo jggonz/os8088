@@ -510,7 +510,25 @@ def pages(F):
         Aim at HORIZON with the small {UPPER FLIPPER} <2>, on the right. The right flipper
         key works it.
 
-        No ball is lost by a lock. The third lock is the {SINGULARITY}: {100,000}.""")
+        No ball is lost by a lock. The third lock is the {SINGULARITY}: the next page.""")
+    out.append(p)
+
+    # 7 ---- the Singularity (sim/RULES.md)
+    p = Page(F, "THE SINGULARITY")
+    p.pict(0, 1, 16, 12, ["hole", "lock_1", "lock_3"])
+    p.light("lock_1", "lock_2", "lock_3", "jackpot")
+    p.tag("1", "hole", "c")
+    p.text(17, 1, 23, """
+        The third lock: {100,000}. The table goes dark, the hole <1> is open, and the three
+        probes are let go, one at a time.
+
+        One you lose is no ball lost, and there is no ball save.""")
+    p.text(0, 14, 40, """
+        With each probe the {RAMP}, both {ORBITS} and all of {HORIZON} are jackpots:
+        {10,000}. A HORIZON target is 2,500.
+
+        {THE HOLE} takes the probe and pays {20,000}, and 10,000 more for each jackpot that
+        probe has made, to {60,000}. So: one more shot, or the hole now?""")
     out.append(p)
 
     # 7 ---- orbits and spinners

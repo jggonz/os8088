@@ -22,6 +22,7 @@
   var FPS = 35;                // the game's frames a second (half of VGA's 70 Hz)
   var STEPS = 4;               // physics steps a game frame: 140 a second
   var RATE = 140;              // steps a second; every clock below is counted in steps
+  var FIN_LINE = 200;          // between two probes of the Singularity: the view with the upper display and the hole
   var CYCLE_HZ = 12;           // palette cycle steps a second (the twinkle at half that)
   var BLINK_STEPS = 23;        // the wanted shot's lamp: on 23 steps, off 23 (3 times a second)
   var MESSAGE_STEPS = 420;     // an award's message stays up 3 seconds; later ones queue behind it
@@ -270,7 +271,14 @@
           if (arg < 3) this.say("PROBE " + arg + " LOCKED - " + (3 - arg) + " MORE FOR SINGULARITY", what, (3 - arg) + " MORE TO GO");
         } else if (code === EV.SINGULARITY) {
           what = "SINGULARITY";
-          this.say("SINGULARITY - THREE PROBES RELEASED: 100,000", "SINGULARITY", "100000");
+          this.say("SINGULARITY: 100,000 - THE THREE PROBES ARE LET GO, ONE AT A TIME", "SINGULARITY", "100000");
+        } else if (code === EV.FINALE) {
+          what = arg > 7 ? "INTO THE HOLE" : arg > 3 ? ["RAMP", "LEFT ORBIT", "RIGHT ORBIT", "HORIZON"][arg - 4] + " JACKPOT" : "";
+          this.queue = [];                         // (the newest is what matters in it)
+          this.message = null;
+          if (arg > 7) this.say("THE HOLE PAID " + commas(S.fin_v), what, commas(S.fin_v));
+          else if (arg > 3) this.say(what + ": 10,000 - AND THE HOLE IS WORTH MORE", ["THE RAMP", "LEFT ORBIT", "RIGHT ORBIT", "HORIZON"][arg - 4], "JACKPOT 10000");
+          else if (arg) this.say("PROBE " + arg + " OF 3 - JACKPOTS ARE LIT", "PROBE " + arg + " OF 3", "JACKPOTS ARE LIT");
         } else if (code === EV.MODE) {
           what = FF.MODE_NAMES[arg];
           this.say(what + " - " + FF.MODE_GOALS[arg] + " FOR " + Math.round(K.MODE_T / RATE) + " SECONDS",
@@ -451,6 +459,15 @@
               big: ["BONUS", commas(S.last_bonus)], small: ["BALL " + n + " OVER", "BONUS " + S.last_bonus], lamps: []};
     }
     if (S.tilted) return {hud: "TILT - THIS BALL IS LOST", big: ["TILT", ""], small: ["TILT", "BALL IS LOST"], lamps: []};
+    if (S.fin === 4) return {hud: "THE SINGULARITY PAID " + commas(S.fin_v), big: ["TOTAL", commas(S.fin_v)],
+                             small: ["SINGULARITY", "TOTAL " + commas(S.fin_v)], lamps: []};
+    if (S.fin) {                                   // the Singularity: which probe, and what the open hole pays now
+      if (S.state !== FF.ST_PLAY) return {hud: "PROBE " + S.fin + " OF 3 - GET READY", big: ["PROBE " + S.fin, "GET READY"],
+                                          small: ["PROBE " + S.fin + " OF 3", "GET READY"], lamps: []};
+      return {hud: "PROBE " + S.fin + " OF 3 - RAMP, ORBITS AND HORIZON PAY 10,000; THE HOLE PAYS " + commas(S.fin_v) + " AND TAKES THE PROBE",
+              big: ["PROBE " + S.fin, "HOLE " + S.fin_v / 1000 + "K"], small: ["PROBE " + S.fin + " OF 3", "HOLE PAYS " + commas(S.fin_v)],
+              lamps: [19, 17, 18, 43]};
+    }
     if (S.state === FF.ST_PLAY && S.reg === S.R.PLUNGER && S.gate) {
       // (`small` shows only while the ball is on its way up the lane: at rest the skill shot's page is up)
       return {hud: "SKILL SHOT 5000: HOLD SPACE TO NOTCH " + (3 - S.skill_lane) + " OF 4 AND LET GO, FOR THE " +
@@ -550,6 +567,7 @@
     var line = lineOf(S.y), playing = S.state === FF.ST_PLAY, m = this.camMode;
     var vl = playing ? (S.vy * STEPS / 256) / 1.2 : 0, av = vl < 0 ? -vl : vl;
     if (S.state === FF.ST_WORM) line = lineOf(this.table.worms[S.worm_to].y);
+    else if (S.state === FF.ST_DRAINED && S.fin && S.fin < 4) line = FIN_LINE;
     else if (S.state === FF.ST_DRAINED || (S.state === FF.ST_HOLE && S.hole_serve)) line = lineOf(this.table.plunger.rest_y);
     var cam = this.cam, on = line - cam, step = 0, i, d, a, bd, best, t, sp;
     if (m === 1 && !playing) {                     // DEAD ZONE, no ball in play: nothing on the picture is judged
@@ -626,6 +644,7 @@
     var vl = playing ? (S.vy * STEPS / 256) / 1.2 : 0;                    // lines a game frame
     // a held ball is not followed: the camera goes where the ball will next appear, and is there first
     if (S.state === FF.ST_WORM) line = lineOf(this.table.worms[S.worm_to].y);
+    else if (S.state === FF.ST_DRAINED && S.fin && S.fin < 4) line = FIN_LINE;
     else if (S.state === FF.ST_DRAINED || (S.state === FF.ST_HOLE && S.hole_serve)) line = lineOf(this.table.plunger.rest_y);
     var goal = this.camGoal, i, d, bd, best = -1, any = -1, ad_, pred;
     this.camFrame = (this.camFrame || 0) + 1;
@@ -966,7 +985,7 @@
       return 0;
     }
     if (p.kind === "hole") {                       // light: blink slow while a lock is lit, steady while the hole is open
-      if (S.lock_lit) return (Math.floor(S.t / (12 * STEPS)) & 1) ? 0 : 1;
+      if (S.lock_lit || (S.fin && S.state === FF.ST_PLAY)) return (Math.floor(S.t / (12 * STEPS)) & 1) ? 0 : 1;
       return S.hole_lit ? 1 : 0;
     }
     return 0;
