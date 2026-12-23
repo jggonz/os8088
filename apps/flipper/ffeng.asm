@@ -1617,7 +1617,6 @@ ffe_wantl:  db 19, 17, 18, 0FFh, 43, 0FFh, 3, 4, 5, 0FFh, 13, 14, 15, 16, 0FFh
 ; =============================================================================
 FFE_HMARG   equ 2100            ; PIT counts to spare after both composes
 FFE_HOPEN   equ 3700            ; the half-view's frame has begun on either card
-FFE_HSHUT   equ 1800            ; ...and the next, a refresh on, has not
 
 ; -----------------------------------------------------------------------------
 ; ffe_half - THIS IMAGE'S STEP IN TWO, when it can be. SI = FFV_BALLC's FFG_*
@@ -1639,15 +1638,18 @@ ffe_half:
 .no:
     ret
 .go:
-    mov di, [ffe_kel]           ; DI = two composes, by the last image's: the
-    sub di, [ffe_ct]            ; two it made, or the one twice
+    xor di, di                  ; [ffe_cc] = what two composes take, by the
+    xchg di, [ffe_ct]           ; last image that read the clock: the two it
+    or di, di                   ; made, or its one twice
+    jz .old
+    sub di, [ffe_kel]
+    neg di
     test bl, 1
     jnz .two
     shl di, 1
 .two:
-    call ffe_wnow
-    mov [ffe_ct], ax
-    jc .no                      ; (over a tick since the present: no reckoning)
+    mov [ffe_cc], di
+.old:
     mov cx, [ffe_shown]
     cmp cx, [ffe_cam]
     je .no
@@ -1663,14 +1665,22 @@ ffe_half:
     cmp dx, [ffe_dcy]
     je .view                    ; (it lies on the table: it moves with it)
 .ball:
-    test byte [ffe_k + FFK_FLAGS], FFKF_BOX2
-    jz .no
+    mov ax, [ffe_cam]
+    sub ax, cx
+    jns .h
+    neg ax
+.h:
+    cmp ax, [ffe_k + FFK_HMAX]  ; (a step this card has no time to halve: out
+    ja .no                      ; before the clock is read)
+    push dx
+    call ffe_wnow
+    pop dx
+    mov [ffe_ct], ax
     cmp byte [ffe_hf], 0        ; (the last one's second box is not down yet)
     jne .no
-    add di, ax
-    jc .no
+    mov di, [ffe_cc]
+    add di, ax                  ; (past a word, the image is late already)
     add di, FFE_HMARG
-    jc .no
     mov ax, [ffe_k + FFK_REFP]
     shl ax, 1
     cmp di, ax
@@ -1732,10 +1742,8 @@ ffe_sec:
     jz .box
     cmp ax, FFE_HOPEN           ; the 6845 has begun the half-view's frame...
     jb .x
-    mov dx, [ffe_k + FFK_REFP]
-    add dx, FFE_HSHUT
     and byte [ffe_hf], ~1
-    cmp ax, dx                  ; ...and is not about to begin the next (then
+    cmp ax, [ffe_k + FFK_REFP]  ; ...and is not about to begin the next (then
     jae .box                    ; FFV_FLIP sets both, for the next image)
     push ax
     mov cx, 1
@@ -5500,6 +5508,8 @@ ffe_hf:     db 0                ; THE HALF-STEP (FLIPPER-SPEC 67), still to do:
 ffe_two:    db 0                ; the last image: 2 its view was halved, 1 and
                                 ; its ball, with two composes
 ffe_ct:     dw 0                ; its composes began, counts from the present
+                                ; (0: it did not ask the clock)
+ffe_cc:     dw 0                ; two composes, PIT counts
 ffe_mx:     dw 0                ; the ball's place halfway
 ffe_my:     dw 0
 ffe_shown:  dw 0                ; the top line of the view on the glass

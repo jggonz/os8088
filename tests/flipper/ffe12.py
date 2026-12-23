@@ -77,11 +77,11 @@ class Glass:
                   % (st["frames"], what, w, st["cam"], st["bx"], st["by"], extra, name))
 
 
-def follow(g, glass, n, halves=True):
+def follow(g, glass, n, hmax=0):
     """n images: the frame at P(N) + 1 refresh and at + 2. -> counts."""
     m = g.m
     end, wait = g.eat("..@ffe_t_end"), g.eat("..@ffe_t_wait")
-    c = dict(images=0, moved=0, half=0, ball=0, frames=0, torn=0, behind=0, behindh=0, miss=g.state()["miss"])
+    c = dict(images=0, moved=0, can=0, half=0, ball=0, frames=0, torn=0, behind=0, behindh=0, miss=g.state()["miss"])
     prev = None
     poses = []
     for i_ in range(n):
@@ -115,6 +115,7 @@ def follow(g, glass, n, halves=True):
                                % (h["bx"], h["by"], prev["bx"], prev["by"]), 0, now)
         c["images"] += 1
         c["moved"] += moved
+        c["can"] += moved and abs(now["cam"] - prev["cam"]) <= 2 * hmax
         c["half"] += bool(hf)
         c["ball"] += bool(hf & 2)
         # the wait for the next present: the first rise has gone, and the frame
@@ -124,7 +125,7 @@ def follow(g, glass, n, halves=True):
         assert m.wait_stop(60) == "breakpoint", "image %d of %d never came" % (i_, n)
         obs, nx = glass.pic.observed(m), g.state()
         per = m.read(g.eat("ffe_kmid"), 1)[0]
-        if prev is not None and (hf or not moved or not halves or per):
+        if prev is not None and (hf or not moved or per):
             c["frames"] += 1
             pp = poses + [nx["pose"]]
             w = glass.wrong(obs, h, pp)
@@ -155,9 +156,9 @@ def follow(g, glass, n, halves=True):
 
 
 def report(name, c):
-    print("     %-28s %d images, the view moved on %d: halved on %d (%d%%), the ball with it on %d; "
+    print("     %-28s %d images, the view moved on %d (%d by a step the card halves): halved on %d (%d%% of them), the ball with it on %d; "
           "%d frames read, %d wrong; the ball's box behind the beam at a present: %d (%d halved); %d late"
-          % (name, c["images"], c["moved"], c["half"], 100 * c["half"] // max(1, c["moved"]), c["ball"],
+          % (name, c["images"], c["moved"], c["can"], c["half"], 100 * c["half"] // max(1, c["can"] or c["moved"]), c["ball"],
              c["frames"], c["torn"], c["behind"], c["behindh"], c["late"]))
 
 
@@ -175,17 +176,12 @@ def fine(g, on):
     g.m.write(g.eat("ffe_set"), bytes([cur | A["FFS_FINE"] if on else cur & ~A["FFS_FINE"]]))
 
 
-def run(card, images, first, box2=False):
+def run(card, images, first):
     with ffe2.boot(card) as ui:
         g = ffe1.Game(ui, card)
         g.start()
         m = g.m
-        fl = g.eat("ffe_k") + A["FFK_FLAGS"]
-        if box2:                                   # (a card whose module does not ask for the ball's
-            m.pause()                              # second box, given it)
-            m.write(fl, bytes([m.read(fl, 1)[0] | A["FFKF_BOX2"]]))
-            m.run()
-        ball = bool(m.read(fl, 1)[0] & A["FFKF_BOX2"])
+        hmax = g.word(g.eat("ffe_k") + A["FFK_HMAX"]) if "FFK_HMAX" in A and "ffe_hf" in g.e else 0
         pic = ffe1.Picture(card)
         ffe1.check(g, pic, 4)                      # (finds where the Hercules's field sits)
         glass = Glass(g, pic)
@@ -214,15 +210,14 @@ def run(card, images, first, box2=False):
         while at < first + images:
             k = min(ffe2.BATCH, first + images - at)
             script(g, inputs[at:at + k])
-            c = follow(g, glass, k - 2)
+            c = follow(g, glass, k - 2, hmax)
             while m.read(g.eat("ffe_tgo"), 1)[0] != 4:
                 m.run(); m.advance(frames=4); m.pause()
             tot = c if tot is None else {n: tot[n] + c[n] for n in c}
             at += k
         report("the game", tot)
-        ok &= not tot["torn"] and bool(tot["ball"]) == ball
-        if not ball:
-            print("     (this card's module does not halve a view with a ball moving on the table)")
+        # (nine in ten of the steps a card halves; the CGA's 16 lines is two in three)
+        ok &= not tot["torn"] and (not tot["can"] or tot["ball"] >= 0.6 * tot["can"])
         # the option off: one step, as it always was
         fine(g, False)
         script(g, inputs[at:at + 40])
@@ -249,7 +244,7 @@ def run(card, images, first, box2=False):
         else:
             assert False, "attract did not begin"
         m.run(); m.advance(frames=20); m.pause()
-        c = follow(g, glass, 60)
+        c = follow(g, glass, 60, hmax)
         report("attract's pan", c)
         ok &= not c["torn"] and c["half"] == c["moved"] and not c["late"]
         # ...and the pan made to go at 16 lines an image: no step of the model
@@ -267,7 +262,7 @@ def run(card, images, first, box2=False):
                 cam.append(g.state()["cam"])
             if 16 in [abs(a - b) for a, b in zip(cam, cam[1:])]:
                 break
-        c = follow(g, glass, 90)
+        c = follow(g, glass, 90, hmax)
         m.write(s1, old)
         report("the pan at 16 lines an image", c)
         ok &= not c["torn"] and c["half"] == c["moved"] and not c["late"]
@@ -281,12 +276,10 @@ if __name__ == "__main__":
     ap.add_argument("cards", nargs="*", default=["cga", "herc"])
     ap.add_argument("--images", type=int, default=256)
     ap.add_argument("--from", dest="first", type=int, default=0, help="images of the game played unread first")
-    ap.add_argument("--box2", action="store_true",
-                    help="halve the played scroll on a card whose module does not ask for it (the Hercules)")
     a = ap.parse_args()
     ffe1.OUT.mkdir(parents=True, exist_ok=True)
     ffe2.build()
     ok = True
     for card in a.cards:
-        ok = run(card, a.images, a.first, a.box2) and ok
+        ok = run(card, a.images, a.first) and ok
     sys.exit(0 if ok else 1)

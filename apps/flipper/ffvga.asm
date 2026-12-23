@@ -87,6 +87,7 @@ ffv_hdr:
                                 ; 49 scan lines of 449, in the view's lines
                                 ; (a line of the view is two scan lines)
     dw (17025 * 32 + 224) / 449 ; a line of the view, 1/16 PIT counts
+    dw 0                        ; (no half-steps: FLIPPER-SPEC 67)
 
 ; -----------------------------------------------------------------------------
 ; FFV_INIT - ES:DI = the link block. The mode is FSXM_MODEX as the kernel

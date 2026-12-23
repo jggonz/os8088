@@ -32,7 +32,7 @@ FV_R5       equ 6               ; R5 as the mode leaves it
 FV_SLACK    equ 6               ; rows the slack takes (512 bytes)
 FV_RH       equ 13              ; a roll frame's lines, and a blur frame's
 FV_BH       equ 16
-FV_FLAGS    equ FFKF_BOX2
+FV_HMAX     equ 12              ; every step of the camera is halved, to 24
 FV_TOPG     equ 32              ; a box this near the view's top goes first
 FV_VRPORT   equ 3DAh            ; bit 3 high: in the vertical sync
 FV_VRBITS   equ 0008h

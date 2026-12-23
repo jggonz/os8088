@@ -217,17 +217,16 @@ FFK_VRHOLD  equ 10              ; word: reads running the bit must stay set
 FFK_B0      equ 12              ; word: scan lines from the rise the wait
                                 ; takes to the view's first line
 FFK_LINE    equ 14              ; word: a scan line, in 1/16 PIT counts
-FFK_SIZE    equ 16
+FFK_HMAX    equ 16              ; word: the largest HALF-step, in lines, a view
+                                ; is given under a ball that moves
+                                ; (FLIPPER-SPEC 67; 0: none)
+FFK_SIZE    equ 18
 FFKF_PAL    equ 1               ; has palette steps (FFV_PAL is worth calling)
 FFKF_CLI    equ 2               ; interrupts off from the rise through the
                                 ; palette, every image (the VGA)
 FFKF_PRE    equ 4               ; FFV_FLIP goes BEFORE the wait: the card
                                 ; takes its start address at the retrace's
                                 ; start or earlier (the VGA: FLIPPER-SPEC 7)
-FFKF_BOX2   equ 8               ; a ball that moves is halved too, its second
-                                ; box written in the next frame's time
-                                ; (FLIPPER-SPEC 67); clear: a view is halved
-                                ; only when no ball moves on the table
 
 ; --- the link block: the words the spine fills and hands to FFE_INIT and
 ; FFV_INIT. Segments are asked for at the launch, after the last claim -------

@@ -92,11 +92,12 @@ ffv_hdr:
     dw FV_VRPORT
     dw FV_VRBITS
     dw FV_REFP
-    dw FV_FLAGS                 ; no palette steps; interrupts as they are
+    dw 0                        ; no palette steps; interrupts as they are
     dw 1                        ; the bit is the sync itself
     dw FV_B0                    ; scan lines from the sync's start to the
                                 ; view's first (the 6845's R4, R7 and R9)
     dw (FV_REFP * 16 + FV_SCAN / 2) / FV_SCAN ; a scan line, 1/16 PIT counts
+    dw FV_HMAX
 
 ; a box: its first byte in a line (even), its first line (a row's first),
 ; its words a line, its lines (whole rows), its buffer

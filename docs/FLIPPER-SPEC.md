@@ -4254,33 +4254,40 @@ at its place.
 
 - **no ball drawn in this image or the last, or a ball that has not moved
   on the table**: the view alone is halved. One box as before; the ball
-  moves with the table, which is where it is;
-- **a ball that moved**: both boxes are composed before the present, when
-  the clock says there is room: the time since the last present, twice the
-  last image's compose, and `FFE_HMARG`, inside two refreshes. When there
-  is not, **the image is shown as it always was**: L(N) and b(N) at P(N), one
-  step.
+  moves with the table, which is where it is. Attract's pan is this case,
+  and goes through the same frame with nothing of its own, whatever step it
+  has;
+- **a ball that moved**, on a card whose module asks for it (`FFKF_BOX2` in
+  the card block): both boxes are composed before the present, when the
+  clock says there is room: the time since the last present, two composes
+  by what the last image's took, and `FFE_HMARG`, inside two refreshes.
+  When there is not, **the image is shown as it always was**: L(N) and b(N)
+  at P(N), one step. The CGA's module asks; **the Hercules's does not**
+  (67.5), so on that card a view that moves under a ball in play still
+  moves in whole steps.
 
-Off (the option, or the S key), every path is the one before this section.
-Attract's pan goes through the same frame and needs nothing of its own.
+Off (the option, or the S key), no image is halved: every image is composed
+and shown by the path that was there before this section.
 
 ### 67.3 The second half, in the next frame's time
 
-`ffe_sec` does what is pending ([ffe_hf]) when the beam allows, and is asked
-after the keys, after each step of the model, after the camera, and until
-nothing is pending before the next image's compose:
+`ffe_sec` does what is pending ([ffe_hf]) when the beam allows. It is asked
+after the keys, after every second step of the model, before and after the
+view's rows, and until nothing is pending before the present (or before
+another half-view is asked for):
 
 - **the view** (`FFV_HALF`, CX = 1): L(N)'s start address and R5. The 6845
   takes both at the end of the frame it is showing, so they are written any
-  time after the half-view's frame has begun (`FFK_B0` lines after the
-  rise, and 6 to spare) and land together at the next one. Nobody waits for
-  a rise. Past the last safe moment they are not written at all: the half
-  line stands a second refresh and `FFV_FLIP` sets both for the next image;
-- **the ball's second box** (CX = 2): after the beam has passed its lines
-  in the half-view and before it reaches them in the next refresh - a
-  window of more than half a refresh. A step is 5k clocks and a strike 21k,
-  so a look after each step does not miss it; if it is missed the box waits
-  until the beam has passed again.
+  time after the half-view's frame has begun and land together at the next
+  one. Nobody waits for a rise. Past the last safe moment they are not
+  written at all: the half line stands a second refresh and `FFV_FLIP` sets
+  both for the next image;
+- **the ball's second box** (CX = 2, AX = the time): after the beam has
+  passed its last line in the half-view and before it reaches its first in
+  the next refresh - a window of more than half a refresh, which the module
+  works out from the box itself when it is composed (`ffv_hwin`). A step is
+  5k clocks and a strike 21k, so the looks do not miss it but in a frame
+  with 90k of rows; then the box waits until the beam has passed again.
 
 Both looks and writes are made with interrupts off.
 
@@ -4293,17 +4300,18 @@ Both looks and writes are made with interrupts off.
 - **The CGA's next rows.** The next image's rows can be written while the
   half-view is still on the glass, and on the CGA (6 rows of slack) they
   can fall on lines it is showing: at the view's foot going up, at its top
-  going down. `ffe_rowsw` waits for the beam to pass them; it waits only
-  when the last half-step and the new rows are more than the slack
-  together. The Hercules has 13 rows and never meets it.
-- `FFV_BALLC` with `FFG_HALF` clips to the half-view and with `FFG_BOX2`
+  going down. `ffe_rowsw` asks the module (CX = 3) for the count at which
+  the beam is past them, less the time of the rows that go first and fall
+  on none, and waits for it. The Hercules has 13 rows and never meets it.
+- `FFV_BALLC` with `FFG_HALF` clips to the half-view, and with `FFG_BOX2`
   composes into a second pair of buffers, leaving the first pair's boxes to
-  be written by `FFV_BALLW`. Both boxes are made from the picture as it is
-  for image N, so a flipper's new pose is in both, and the lines owed to
-  the glass are paid at P(N) as before.
+  `FFV_BALLW`. Both boxes are made from the picture as it is for image N,
+  so a flipper's new pose is in both, and the lines owed to the glass are
+  paid at P(N) as before.
 - The displays' late pass (55) treats the midpoint as a third place of the
   ball. The wheel's candidates already avoid all that lies between two
-  places of the ball (19), and the wheel runs after the second box is down.
+  places of the ball (19), and the wheel runs after the last image's second
+  box is down.
 - `FFV_SHOW` forgets a half-view and a second box. Whatever else takes the
   glass (a page over the view) calls `ffe_sdrain` first.
 
