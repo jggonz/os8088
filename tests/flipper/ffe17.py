@@ -32,6 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests" / "flipper")]
+import os88marty as M      # noqa: E402
 import os88ui              # noqa: E402
 import ffk2                # noqa: E402  (ffe1's Picture is 640K's from here)
 import ffe1                # noqa: E402
@@ -308,7 +309,35 @@ def show(card):
         ffe10.anykey(w, A["FFST_WAIT"])
         if len(w.late) > max(2, legs * 3 // 200):
             w.fail(n, "%d late frames: %s" % (len(w.late), w.late))
+        # --- the last game's score is the window's LAST, though the show stands on a model reset
+        score = lambda: struct.unpack("<I", m.read(g.eat("ffs_score"), 4))[0]      # noqa: E731
+        for again in (True, False):
+            m.write(g.eat("ffs_score"), struct.pack("<I", 123450)); m.write(g.eat("ffs_state"), struct.pack("<H", A["FFST_OVER"]))
+            m.write(g.eat("ffa_over"), struct.pack("<H", 1000)); m.write(g.eat("ffe_clip"), b"\xff")
+            for _ in range(60):
+                ffe10.step(g)
+            if not w.byte("ffe_attr") or score() != 123450:
+                w.fail(n, "in attract after a game of 123,450 the score is %d (running %d)" % (score(), w.byte("ffe_attr")))
+            if again:                              # (a game begun from there is a new one's)
+                m.key("Enter", down=True, up=False)
+                k = 0
+                while w.byte("ffe_attr") and k < 200:
+                    ffe10.step(g)
+                    k += 1
+                m.key("Enter", down=False, up=True)
+                if k >= 200 or score():
+                    w.fail(n, "the game begun from attract starts at %d" % score())
+                for _ in range(8):
+                    ffe10.step(g)
         m.bp_exec()
+        m.key("Escape")
+        m.run()
+        last = lambda _: struct.unpack("<I", m.read(g.at("ff_sh") + A["FFSB_LAST"], 4))[0] == 123450      # noqa: E731
+        try:
+            M.until(m, last, "LAST", guest=15)
+            print("  Esc from attract: the window's LAST is that game's, 123,450")
+        except Exception:
+            w.fail(n, "Esc from attract: the window's LAST is %d" % struct.unpack("<I", m.read(g.at("ff_sh") + A["FFSB_LAST"], 4))[0])
     for b in w.bad:
         print("  WRONG  " + b)
     print("  %s: %s" % (card, "attract holds to the rule" if not w.bad else "%d THINGS WRONG" % len(w.bad)))

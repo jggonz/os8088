@@ -5260,7 +5260,7 @@ Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 |---|---|
 | the shared engine, unpacked | 20,400 and the table's room |
 | Event Horizon's code | 8,190, about 8,030 as it is in the file with its fixups |
-| 640K's | 15,180, and 14,600 (its displays: 5,400; its attract: 300 and a show of 332 in the head); with its head some 1,100 of the table's room are left |
+| 640K's | 15,476 (its displays: 5,400; its attract: 300 and a show of 332 in the head); with its head some 1,040 of the table's room are left on the VGA |
 | `FLIPPER.O88` | 57,683, for any number of tables (the help pages and the half-steps are 4,600 of it) |
 | `EVENTHZN.FFT`, `640K.FFT` | 272,384 and 277,504 (its clips and pages, 18,600; its music, 13,081 unpacked; its code) |
 | a 360KB floppy with the package and one table | 326 clusters of 354, or 330 |
@@ -6325,4 +6325,32 @@ off in time it empties in 12. The page `hot` takes turns with the objective unti
 
 ### 98.4 Measured, and what is red
 
-@@
+On the merged tree (with 89 to 93), MartyPC, one run each:
+
+| late frames | VGA | CGA | Hercules |
+|---|---|---|---|
+| 640K played by `kchecks.py`'s hand, of 1,200 (0 wrong images on each) | 11 | 6 | 4 |
+| 640K, the replayed game at half refresh, of 768 | 7 | 1 | 2 |
+| 640K's attract | 2 of 1,308 | 0 of 1,314 | 0 of 1,014 |
+
+| bytes | |
+|---|---|
+| the engine | 21,136 and a table's room |
+| the video modules: VGA, CGA, Hercules | 43,136, 44,080, 53,856 |
+| 640K's code | 15,476; of the table's room some 1,040 are left on the VGA, 1,380 on the others |
+| `FLIPPER.O88`, `EVENTHZN.FFT`, `640K.FFT` | 73,801, 272,384, 279,552 |
+| clusters of a 360KB disk's 354 | Event Horizon's 342, 640K's 349 |
+
+**The last game's score stands through 640K's attract** (`ffka_begin` resets the model and keeps
+it): the window says it, LAST, when the table is left from there; it said 0. `ffe17.py` plays it.
+
+**The names a person sees begin with the digits**: `640K.FFT`, `640k-360.img` (they were
+`K640.FFT`, `k640-360.img`). Labels, sources and rows keep `k640`. The window lists tables in the
+directory's order, so Event Horizon is still first on the disks that have both. The settings go by
+the file's name: a best score kept under `K640` is not 640K's any more.
+
+Red, and not this section's: `flipper-displays-herc` (63), and `flipper-reload-ready-*` on the
+three cards, in one case of six - the disk changed for one with 640K alone while Event Horizon's
+code is read by itself: 640K's file lies on the same clusters, is whole, and is kept. The press
+that follows looks again (`ff_still`) and the right table plays. The tree before this section has
+it too (CGA).
