@@ -54,23 +54,61 @@ PER = {"vga": 4, "cga": 4, "herc": 8}
 # ------------------------------------------------------------------- host --
 def unpack(card):
     """The card's block as the module unpacks it (ffcov.inc ffv_covinit).
-    -> (the fine map: {(line, address): byte}, the near map's rows, its head)."""
+    -> (the module's map bytes, the near map a row every 4 lines of the
+    table, its zones as the module keeps them, fftable's account)."""
     blk, info = T.cover_block(card)
-    y0, lines, x0, stride, rows, ny0, nyh = struct.unpack_from("<HHHHHHH", blk, 0)
+    ny0, nyh, rows, nz = struct.unpack_from("<HHHH", blk, 0)
     part = np.frombuffer(blk[A["FFCV_NEAR"]:rows], np.uint8).reshape(-1, A["FFCV_NEARB"])
     assert ny0 % 4 == 0 and len(part) == nyh // 4
-    near = np.zeros((T.cover_bits(card).shape[0] // 4, A["FFCV_NEARB"]), np.uint8)   # (a row every 4 lines of the table)
+    near = np.zeros((T.cover_bits(card).shape[0] // 4, A["FFCV_NEARB"]), np.uint8)
     near[ny0 // 4:ny0 // 4 + len(part)] = part
     room = bytearray(A["FFCV_FINE" + card[0].upper()])
-    at, line = rows, A["FFCV_PAD"]
-    for _ in range(lines):
-        n = blk[at]; at += 1
-        for _ in range(n):
-            a, k = blk[at], blk[at + 1]
-            room[line + a:line + a + k] = blk[at + 2:at + 2 + k]
-            at += 2 + k
-        line += stride
-    return bytes(room), near, dict(y0=y0, lines=lines, x0=x0, stride=stride), info
+    at, base, zones = rows, A["FFCV_PAD"], []
+    for i in range(nz):
+        y0, lines, stride, xl, mid, split, xr = struct.unpack_from("<HHHHHHH", blk, A["FFCV_ZONE"] + i * A["FFCZ_SIZE"])
+        zones.append(dict(y0=y0, y1=y0 + lines, stride=stride, xl=xl, mid=mid, split=split, xr=xr, base=base))
+        line = base
+        for _ in range(lines):
+            n = blk[at]; at += 1
+            for _ in range(n):
+                a, k = blk[at], blk[at + 1]
+                room[line + a:line + a + k] = blk[at + 2:at + 2 + k]
+                at += 2 + k
+            line += stride
+        base = line
+    assert base <= len(room)
+    return bytes(room), near, zones, info
+
+
+def reads(room, zones, want):
+    """Every read the module can make of its map - a box's six bytes from
+    every first address, on every line of every zone, by the zone's own rule
+    (left of the middle, the middle, right of it) - against the layer's
+    bytes there. -> (reads made, reads that are not the layer's)."""
+    h = want.shape[0]
+    wide = np.zeros((h, 80 + 12), np.uint8)
+    wide[:, 6:86] = want                           # (addresses -6 .. 85)
+    r = np.frombuffer(room, np.uint8)
+    n = bad = 0
+    cols = wide.any(0)
+    for z in zones:
+        for y in range(z["y0"], z["y1"]):
+            rowp = z["base"] + (y - z["y0"]) * z["stride"]
+            for a in range(0, 80 - 5):
+                if not cols[a + 6:a + 12].any():   # (no line has cover there: the near map never sends it)
+                    continue
+                box = wide[y, a + 6:a + 12]
+                if a < z["mid"]:
+                    p = rowp + a - z["xl"]
+                elif a < z["split"]:
+                    n += 1
+                    bad += bool(box.any())
+                    continue
+                else:
+                    p = rowp + a - z["xr"]
+                n += 1
+                bad += not np.array_equal(r[p:p + 6], box)
+    return n, bad
 
 
 def frames_of(card):
@@ -88,20 +126,17 @@ def frames_of(card):
 def count():
     for card in T.CARDS:
         cov = T.cover_bits(card)
-        room, near, hd, info = unpack(card)
+        room, near, zones, info = unpack(card)
         h, w = cov.shape
         per = PER[card]
         wt = {"vga": [1, 2, 4, 8], "cga": [0xC0, 0x30, 0x0C, 0x03],
               "herc": [0x80 >> p for p in range(8)]}[card]
         want = (cov.reshape(h, 80, per) * np.array(wt, np.uint16)).sum(2).astype(np.uint8)
-        got = np.zeros((h, 80), np.uint8)
-        for y in range(hd["lines"]):
-            o = A["FFCV_PAD"] + y * hd["stride"]
-            n = hd["stride"] - A["FFCV_PAD"]
-            got[hd["y0"] + y, hd["x0"]:hd["x0"] + n] = np.frombuffer(room[o:o + n], np.uint8)
-        pads = all(not any(room[A["FFCV_PAD"] + y * hd["stride"] + hd["stride"] - A["FFCV_PAD"]:
-                                A["FFCV_PAD"] + (y + 1) * hd["stride"]]) for y in range(hd["lines"]))
-        ok = np.array_equal(got, want) and pads and not any(room[:A["FFCV_PAD"]])
+        nread, badread = reads(room, zones, want)
+        covered = np.zeros(h, bool)
+        for z in zones:
+            covered[z["y0"]:z["y1"]] = True
+        ok = badread == 0 and not want[~covered].any()
         # the near map against every box a frame can make: no box that holds
         # cover may be missed (the reverse costs clocks, not pixels)
         anyb = want != 0
@@ -124,9 +159,10 @@ def count():
                 miss += int((true & ~said).sum())
                 extra += int((said & ~true).sum())
                 hits += int(true.sum())
-        print("%-4s the layer %d pixels in %d addresses; the block %d bytes, unpacked %d of %d; "
-              "the module's map IS the layer: %s" % (card, info["pixels"], info["addresses"], info["block"],
-                                                     info["unpacked"], len(room), "yes" if ok else "NO"))
+        print("%-4s the layer %d pixels in %d addresses; the block %d bytes; the map unpacked %d of %d bytes in "
+              "%d zone(s) (%d as one); every read a box can make of it (%d) IS the layer's bytes: %s"
+              % (card, info["pixels"], info["addresses"], info["block"], info["unpacked"], len(room),
+                 len(zones), info["whole"], nread, "yes" if ok else "NO (%d)" % badread))
         print("     the near map: %d of %d cells set; boxes on cover it misses: %d (must be 0); "
               "set with no cover under the frame: %.0f%% of its looks"
               % (info["near_set"], info["near_cells"], miss, 100.0 * extra / max(1, extra + hits)))
@@ -198,7 +234,15 @@ def places(card, want):
         left = [t for t in v if t[1] < 160][:1]
         right = [t for t in v if t[1] >= 160][:1]
         out += left + right
-    return sorted(out, key=lambda t: t[2])[:want]
+    out = out[:want]
+    # ...and balls that lie ACROSS the line two zones meet on (FLIPPER-SPEC
+    # 60.7): left, middle and right of the table
+    zs = unpack(card)[2]
+    for z in zs[1:]:
+        v = [t for t in cand if t[2] - hy < z["y0"] < t[2] - hy + f.shape[0] - 1]
+        for lo, hi in ((0, 107), (107, 214), (214, 320)):
+            out += sorted(t for t in v if lo <= t[1] < hi)[-1:]
+    return sorted(set(out), key=lambda t: t[2])
 
 
 # ------------------------------------------------------------------ guest --

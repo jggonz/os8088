@@ -1099,44 +1099,69 @@ ffv_pcopy:
 ffv_cover:
 ..@ffv_t_cov0:
     cmp byte [ffv_under], 0
-    jne .in
-.r0:
-    jmp .r
-.in:
-    mov ax, [ffv_n + B_Y]       ; the box's lines inside the map: AX, DX of them
+    je .r
+    mov es, [ffv_vseg]
+    mov dx, 3CEh                ; write mode 1: a byte moved is the latches
+    mov ax, 4105h
+    out dx, ax
+    mov bx, ffv_cz              ; a zone at a time (FLIPPER-SPEC 60.7)
+.z:
+    push bx
+    call ffv_covzone
+    pop bx
+    add bx, Z_SIZE
+    cmp bx, [ffv_cze]
+    jb .z
+    mov dx, 3CEh
+    mov ax, 4005h
+    out dx, ax
+.r:
+..@ffv_t_cov1:
+    ret
+
+; ffv_covzone - the new box's lines in the zone at BX, its covered addresses
+; put back. ES = the card's, write mode 1. Clobbers everything but DS, ES
+ffv_covzone:
+    mov ax, [ffv_n + B_Y]       ; the box's lines inside the zone: AX, DX of them
     mov dx, ax
     add dx, [ffv_n + B_H]
-    cmp ax, [ffv_cy0]
+    cmp ax, [bx + Z_Y0]
     jae .y0
-    mov ax, [ffv_cy0]
+    mov ax, [bx + Z_Y0]
 .y0:
-    cmp dx, [ffv_cy1]
+    cmp dx, [bx + Z_Y1]
     jbe .y1
-    mov dx, [ffv_cy1]
+    mov dx, [bx + Z_Y1]
 .y1:
     sub dx, ax
-    jbe .r0
+    jbe .none
+    mov cx, [ffv_n + B_A]       ; where its first address is in a line: the
+    cmp cx, [bx + Z_MID]        ; left side's place, the right side's, or
+    jb .left                    ; the middle, where the zone has nothing
+    cmp cx, [bx + Z_SPLIT]
+    jb .none
+    sub cx, [bx + Z_XR]
+    jmp short .at
+.none:
+    ret
+.left:
+    sub cx, [bx + Z_XL]
+.at:
 ..@ffv_t_cov2:
     mov [ffv_cvl], dx
-    mov bx, [ffv_n + B_W]
     push ax
-    sub ax, [ffv_cy0]           ; the map's byte: [ffv_cstr] a line
-    mul word [ffv_cstr]
-    add ax, [ffv_n + B_A]
-    sub ax, [ffv_cx0]
-    add ax, ffv_cov
+    sub ax, [bx + Z_Y0]         ; the map's byte: the zone's stride a line
+    mul word [bx + Z_STRIDE]
+    add ax, cx
+    add ax, [bx + Z_BASE]
     mov si, ax
-    mov ax, [ffv_cstr]
-    sub ax, bx
+    mov ax, [bx + Z_STRIDE]
+    sub ax, [ffv_n + B_W]
     mov [ffv_cskip], ax
     pop ax
     sub ax, [ffv_n + B_Y]       ; the box's: FFV_STRIDE a line
     call ffv_mul80
     mov di, ax
-    mov es, [ffv_vseg]
-    mov dx, 3CEh                ; write mode 1: a byte moved is the latches
-    mov ax, 4105h
-    out dx, ax
     mov dx, 3C4h
     mov ch, [ffv_cvl]
     cmp byte [ffv_n + B_W], 5
@@ -1148,7 +1173,7 @@ ffv_cover:
 .j5:
     jmp .l5
 .d4:
-    jmp .done
+    ret
 .l4:
     FFV_COVW 0
     FFV_COVW 2
@@ -1170,11 +1195,6 @@ ffv_cover:
     jz .done
     jmp .l6
 .done:
-    mov dx, 3CEh
-    mov ax, 4005h
-    out dx, ax
-.r:
-..@ffv_t_cov1:
     ret
 
     FFCOV_CODE

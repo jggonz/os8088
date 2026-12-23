@@ -387,11 +387,12 @@ function K640SoundLib() {
     constructor(rate, data) {
       this.rate = rate; this.songs = data.songs; this.q = new Seq(data.snd, "fm"); this.chip = new Chip(this.q); this.opl = new Opl2();
       [0x21, 0x28, 0xF0, 7, 0, 0x21, 0, 0xF0, 7, 1].forEach((v, k) => { for (let c = 0; c < 9; c++) this.opl.write(OPREG[k % 5] + SLOT[c] + (k > 4 ? 3 : 0), v); });
-      this.gain = {fm: 1.7, spk: 0.09}; this.next = 0; this.pos = 0; this.a = 0; this.b = 0; this.hz = 0; this.until = 0; this.ph = 0; this.lp = 0; this.on = true; this.log = null;
+      this.gain = {fm: 1.7, spk: 0.09}; this.next = 0; this.pos = 0; this.a = 0; this.b = 0; this.hz = 0; this.until = 0; this.ph = 0; this.lp = 0; this.on = true; this.log = null; this.late = -1;
     }
     op(m) {
       const q = this.q, s = this.songs, k = m[0];
       if (k === "fx") q.trigger(m[1]);
+      else if (k === "fxlate") this.late = m[1];               // a part's notes: when what earned it has been heard
       else if (k === "song") { q.hung = 0; q.song(s[m[1]] || null); }
       else if (k === "cut") q.cut(s[m[1]], m[2]);
       else if (k === "back") q.back(m[1]);
@@ -408,6 +409,7 @@ function K640SoundLib() {
     hush() { for (let c = 0; c < 8; c++) { const h = this.chip.have[c]; if (h.b0 & 0x20) { h.b0 &= 0xDF; this.opl.write(0xB0 + c, h.b0); } } this.hz = 0; this.q.spkPit = 0; }
     tick() {
       const q = this.q;
+      if (this.late >= 0 && !q.fx.ptr && !q.paused) { q.trigger(this.late); this.late = -1; }
       q.frame(PERIOD);
       if (q.paused) return;
       if (q.spk) { const a = q.spkOut(); if (a) { this.hz = a[0] ? PIT / Math.floor(PIT / a[0]) : 0; this.until = this.pos + a[1] * 65536 / PIT * this.rate; } if (this.log) this.log.push(a); }

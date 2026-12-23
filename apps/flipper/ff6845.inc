@@ -1864,39 +1864,66 @@ ffv_blit:
     mov bx, ax
 ..@ffv_t_blit0:
     cmp byte [es:ffv_under], 0
-    je .plain
-    mov ax, [es:ffv_cy0]        ; rows above the map: plain
-    sub ax, [es:ffv_cvl]
-    jle .cin
+    jne .cov
+    jmp .plain
+.cov:
+    ; A ZONE AT A TIME (FLIPPER-SPEC 60.7), top one first: the rows above it
+    ; plain, its rows covered - or plain, where the ball is in the middle
+    ; the zone keeps nothing of. [ffv_cvl] = the next row's line, [ffv_cvn]
+    ; = rows still to lay
+    mov [es:ffv_cvn], cx
+    mov word [es:ffv_czp], ffv_cz
+.zone:
+    mov bp, [es:ffv_czp]
+    mov cx, [es:ffv_cvn]
+    mov ax, [es:bp + Z_Y0]
+    sub ax, [es:ffv_cvl]        ; rows above the zone
+    jle .zin
     cmp ax, cx
-    jae .plain
-    sub cx, ax
-    push cx
+    jb .zb
+    mov ax, cx
+.zb:
+    sub [es:ffv_cvn], ax
+    add [es:ffv_cvl], ax
     mov cx, ax
     FV_PLAINROWS
-    pop cx
-    xor ax, ax
-    jmp short .cin2
-.cin:
-    neg ax                      ; AX = the first row's line in the map
-.cin2:
-    mov dx, [es:ffv_cy1]
-    sub dx, [es:ffv_cy0]
-    sub dx, ax                  ; DX = the map's lines from there
-    jbe .plain                  ; (below it)
+    mov cx, [es:ffv_cvn]
+    or cx, cx
+    jnz .zin
+    jmp .none
+.zin:
+    mov ax, [es:bp + Z_Y1]
+    sub ax, [es:ffv_cvl]        ; the zone's lines from the next row
+    jle .znext
+    cmp ax, cx
+    jb .zc
+    mov ax, cx
+.zc:
+    mov dx, ax                  ; DX = rows to lay in this zone
+    sub [es:ffv_cvn], ax
+    mov ax, [es:ffv_n + SP_B]   ; where the ball's first byte is in a line
+    cmp ax, [es:bp + Z_MID]
+    jb .zl
+    cmp ax, [es:bp + Z_SPLIT]
+    jb .zplain
+    sub ax, [es:bp + Z_XR]
+    jmp short .zo
+.zl:
+    sub ax, [es:bp + Z_XL]
+.zo:
+    push ax
     push dx
-    mul word [es:ffv_cstr]
+    mov ax, [es:ffv_cvl]
+    sub ax, [es:bp + Z_Y0]
+    mul word [es:bp + Z_STRIDE]
     pop dx
-    add ax, [es:ffv_n + SP_B]
-    sub ax, [es:ffv_cx0]
-    add ax, ffv_cov
+    pop cx
+    add ax, cx
+    add ax, [es:bp + Z_BASE]
+    add [es:ffv_cvl], dx
+    mov cx, [es:bp + Z_STRIDE]
+    mov [es:ffv_cskip], cx
     mov bp, ax                  ; ES:BP = the cover under the row's 6 bytes
-    cmp dx, cx
-    jb .cn
-    mov dx, cx
-.cn:
-    sub cx, dx                  ; CX = rows below the map
-    push cx
     mov cx, dx
 ..@ffv_t_cov2:
 .crow:
@@ -1913,10 +1940,21 @@ ffv_blit:
 %assign fv_i fv_i + 2
 %endrep
     add di, FV_BW - FV_SPB
-    add bp, [es:ffv_cstr]
+    add bp, [es:ffv_cskip]
     loop .crow
-    pop cx
+    jmp short .znext
+.zplain:
+    add [es:ffv_cvl], dx
+    mov cx, dx
+    FV_PLAINROWS
+.znext:
+    mov cx, [es:ffv_cvn]        ; (no row left: done)
     jcxz .none
+    add word [es:ffv_czp], Z_SIZE
+    mov ax, [es:ffv_czp]
+    cmp ax, [es:ffv_cze]
+    jae .plain
+    jmp .zone
 .plain:
     FV_PLAINROWS
 .none:

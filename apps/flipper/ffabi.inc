@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 10
+FF_ABI      equ 11
 
 ; WHICH TABLE'S ENGINE this is assembled for (FLIPPER-SPEC 70): 1 Event
 ; Horizon, 2 640K (-DFF_TABLE=2, the engine alone). What a table has of its
@@ -64,7 +64,7 @@ FFE_HEADP   equ FFM_VERB + 2 * FFE_NVERB ; the engine's header: word, the
                                 ; the table's head
 FFE_KMAPP   equ FFE_HEADP + 2   ; ...and of the 16 bytes OSAPI_KEY_MAP fills
                                 ; before every FFE_FRAME
-FFE_HEADSZ  equ 20480           ; 40 sectors: the head is read in one read
+FFE_HEADSZ  equ 21504           ; 42 sectors: the head is read in one read
 FFX_GO      equ 0               ; FFE_FRAME: go on
 FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket
 FFX_WINDOW  equ 2               ; ...Alt+Enter: back to the window
@@ -502,21 +502,20 @@ FFP_SIZE    equ 100
 ; --- THE COVER BLOCK (FLIPPER-SPEC 60): what stands above the floor, a bit a
 ; pixel in the card's own bytes. A ball ON THE FLOOR is not drawn where a bit
 ; is set. The block is the tail of a chunk the card reads anyway (FFP_COV)
-FFCV_Y0     equ 0               ; word: the fine map's first line...
-FFCV_LINES  equ 2               ; word: ...and its lines
-FFCV_X0     equ 4               ; word: its first byte in a line (an address)
-FFCV_STRIDE equ 6               ; word: the bytes a line of the map as the
-                                ; video module keeps it: its addresses and
-                                ; FFCV_PAD of nothing, so that a box that
-                                ; hangs off either side reads nothing there
-FFCV_ROWS   equ 8               ; word: offset in the block of the packed
-                                ; lines - for each: byte n, then n runs of
-                                ; (byte address less FFCV_X0, byte bytes,
-                                ; the bytes). The module unpacks them once
-FFCV_NY0    equ 10              ; word: the near map's first line (a
+FFCV_NY0    equ 0               ; word: the near map's first line (a
                                 ; multiple of 4)...
-FFCV_NYH    equ 12              ; word: ...and the lines it has rows for
-FFCV_NEAR   equ 14              ; THE NEAR MAP, here: FFCV_NEARB bytes for
+FFCV_NYH    equ 2               ; word: ...and the lines it has rows for
+FFCV_ROWS   equ 4               ; word: offset in the block of the packed
+                                ; lines, zone after zone - for each line:
+                                ; byte n, then n runs of (byte place in the
+                                ; line, byte bytes, the bytes). The module
+                                ; unpacks them once
+FFCV_NZONE  equ 6               ; word: zones (1 or FFCV_MAXZ)
+FFCV_ZONE   equ 8               ; the zones, FFCZ_SIZE each, top one first,
+                                ; each beginning on the line the last ended
+FFCV_MAXZ   equ 2
+FFCV_NEAR   equ 36              ; (FFCV_ZONE + FFCV_MAXZ x FFCZ_SIZE)
+                                ; THE NEAR MAP, here: FFCV_NEARB bytes for
                                 ; every 4 lines from FFCV_NY0, a bit an
                                 ; address (bit 0 the first of eight): SET
                                 ; where a ball's box whose first address and
@@ -525,13 +524,26 @@ FFCV_NEAR   equ 14              ; THE NEAR MAP, here: FFCV_NEARB bytes for
                                 ; is read where it is
 FFCV_NEARB  equ 16              ; (10 hold the 80 addresses: 16, so that a row
                                 ; is found by shifts)
+; A ZONE: lines of the fine map kept with one layout. The ramp goes round the
+; table, so under its top crossing the map is two rails with nothing between:
+; the second zone keeps the two sides and not the middle (FLIPPER-SPEC 60.7)
+FFCZ_Y0     equ 0               ; word: its first line...
+FFCZ_LINES  equ 2               ; ...and its lines
+FFCZ_STRIDE equ 4               ; word: bytes a line as the module keeps it
+FFCZ_XL     equ 6               ; word: a box whose first address A is under
+                                ; FFCZ_MID reads its line at A - FFCZ_XL...
+FFCZ_MID    equ 8               ; word: ...from FFCZ_MID to under FFCZ_SPLIT
+                                ; there is no cover in this zone...
+FFCZ_SPLIT  equ 10              ; word: ...and from FFCZ_SPLIT at
+FFCZ_XR     equ 12              ; word: A - FFCZ_XR
+FFCZ_SIZE   equ 14
 FFCV_PAD    equ 5               ; (a box is 6 addresses at most)
 FFCV_BOXW   equ 6
 ; a VGA map byte: bit p = the address's pixel p (its plane). CGA: the two
 ; bits of each covered pixel. Hercules: a bit a pixel
-FFCV_FINEV  equ 22528           ; the unpacked map's room in each module,
-FFCV_FINEC  equ 22528           ; bytes: FFCV_PAD + FFCV_STRIDE x FFCV_LINES
-FFCV_FINEH  equ 34304           ; must fit (tools/fftable.py refuses)
+FFCV_FINEV  equ 13824           ; the unpacked map's room in each module,
+FFCV_FINEC  equ 13824           ; bytes: FFCV_PAD and every zone's lines
+FFCV_FINEH  equ 20992           ; must fit (tools/fftable.py refuses)
 ; the camera's speeds at one ball rate, lines an IMAGE (whole rows)
 FFPC_S      equ 0               ; the four steps (the rule's 2, 4, 8, 16)
 FFPC_UP     equ 8               ; THE TOP SPEED going up: the chase's, and a
@@ -743,6 +755,8 @@ FFJK_MOOD   equ 8               ; THE TABLE'S MOOD (FLIPPER-SPEC 32): pose 1
 FFJK_SCOOP  equ 9               ; an orbit foot's scoop, FFJD_A its side: pose
                                 ; 1 for FFJD_C frames from a ball being fed -
                                 ; over that foot and going down
+FFJK_LOCK   equ 10              ; a LOCKED PROBE beside the hole, FFJD_A which:
+                                ; pose 1 while FFJD_A < locks (FLIPPER-SPEC 62)
 FFJF_X      equ 0               ; the box: its first byte...
 FFJF_Y      equ 2               ; ...its first line (whole card rows)...
 FFJF_W      equ 4               ; ...bytes a line...

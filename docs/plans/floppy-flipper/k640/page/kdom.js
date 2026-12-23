@@ -11,11 +11,12 @@
   const snd = {ctx: null, send: null, on: store.get("sound", "1") === "1", arm: store.get("card", "fm"),
     data: () => ({snd: b64(DATA.music.snd), songs: Object.fromEntries(Object.entries(DATA.music.songs).map(([k, v]) => [k, b64(v)]))}),
     async wake() {
-      if (this.ctx) { this.ctx.resume?.(); return; }
+      if (this.ctx) { this.ctx.resume?.(); muteSays(); return; }
       const A = window.AudioContext || window.webkitAudioContext;
       if (!A) return;
       const ctx = this.ctx = new A({latencyHint: "interactive"});
       ctx.resume?.();
+      muteSays();
       try {
         const src = "const L=(" + K640SoundLib + ")();registerProcessor('k640',class extends AudioWorkletProcessor{constructor(o){super();this.e=new L.Engine(sampleRate,o.processorOptions);this.port.onmessage=m=>this.e.op(m.data)}process(i,o){this.e.render(o[0][0]);return true}})";
         try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src], {type: "text/javascript"}))); }
@@ -95,10 +96,14 @@
     b.onpointerdown = e => { e.preventDefault(); go(); };
     b.onkeydown = e => { if ((e.code === "Space" || e.code === "Enter") && !e.repeat) { e.preventDefault(); go(); } };
   });
-  function mute() { snd.on = !snd.on; store.set("sound", snd.on ? "1" : "0"); snd.wake(); snd.send?.(["on", snd.on]); $("mute").setAttribute("aria-pressed", snd.on); $("mute").textContent = snd.on ? "Sound on" : "Sound off"; }
+  function muteSays() {                            // what is so, in words: silent till the first key, on, or off
+    $("mute").textContent = !snd.on ? "Sound is off" : snd.ctx ? "Sound is on" : "Sound starts with the first key";
+    $("mute").setAttribute("aria-pressed", snd.on && !!snd.ctx);
+  }
+  function mute() { if (snd.ctx || !snd.on) { snd.on = !snd.on; store.set("sound", snd.on ? "1" : "0"); } snd.wake(); snd.send?.(["on", snd.on]); muteSays(); }
   function card(a) { snd.arm = a; store.set("card", a); snd.wake(); snd.send?.(["arm", a]); $("fm").setAttribute("aria-pressed", a === "fm"); $("spk").setAttribute("aria-pressed", a === "spk"); }
   $("mute").onclick = mute; $("fm").onclick = () => card("fm"); $("spk").onclick = () => card("spk");
-  $("mute").setAttribute("aria-pressed", snd.on); $("mute").textContent = snd.on ? "Sound on" : "Sound off"; $(snd.arm).setAttribute("aria-pressed", true); $(snd.arm === "fm" ? "spk" : "fm").setAttribute("aria-pressed", false);
+  muteSays(); $(snd.arm).setAttribute("aria-pressed", true); $(snd.arm === "fm" ? "spk" : "fm").setAttribute("aria-pressed", false);
   $("play").onclick = () => { snd.wake(); start(false); view.focus({preventScroll: true}); };
   $("auto").onclick = () => { snd.wake(); start(true); };
   $("pause").onclick = () => { snd.wake(); pause(!paused); };
