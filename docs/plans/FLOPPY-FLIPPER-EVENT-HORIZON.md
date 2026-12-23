@@ -1,11 +1,19 @@
 # Event Horizon - the design brief (first draft)
 
-**Status: a draft for argument. No art, no code, and no position below has
-been played.** It is story A1 of
-[FLOPPY-FLIPPER-PLAN.md](FLOPPY-FLIPPER-PLAN.md); the plan's sections are
-cited as "the plan, section N". Positions are in world pixels (320 wide, 600
-tall, a view of 200 lines) and are there to be moved: the browser build is
-where they get tuned.
+**Status (2026-12-23): built, and played by the owner on VGA and CGA. Story A1 of
+[FLOPPY-FLIPPER-PLAN.md](FLOPPY-FLIPPER-PLAN.md).** What follows is the brief as it
+was argued; positions and rules moved in play, and what the table does now is
+`floppy-flipper/sim/RULES.md` and FLIPPER-SPEC. Of the brief:
+
+- **Under way:** the finale of section 6.3; the bonus counted out; high scores
+  with initials.
+- **Left out by the owner:** Spaghettification as a video game (its targets score
+  2,500 each instead), for want of memory and disk.
+- **Not built, and nobody has asked for them since:** the extra ball and the
+  wormhole's mystery award, the moon as one mode's jackpot target.
+
+The plan's sections are cited as "the plan, section N". Positions are in world
+pixels (320 wide, 600 tall, a view of 200 lines).
 
 Event Horizon is the first Floppy Flipper table: an original deep-space table
 built around a black hole. It is the general idea of one, not any film, book

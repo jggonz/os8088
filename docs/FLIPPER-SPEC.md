@@ -1,29 +1,20 @@
 # FLIPPER-SPEC - Floppy Flipper's contract
 
-**A draft. It pins what milestone E1 implements and reserves what later
-milestones need.** Outside SPEC.md on the Regulus and Weave precedent; cited
-as `FLIPPER-SPEC N`. The plan is
-[plans/FLOPPY-FLIPPER-PLAN.md](plans/FLOPPY-FLIPPER-PLAN.md), the port
+**What the game does and what its pieces promise each other.** Outside SPEC.md on
+the Regulus and Weave precedent; cited as `FLIPPER-SPEC N`. The plan is
+[plans/FLOPPY-FLIPPER-PLAN.md](plans/FLOPPY-FLIPPER-PLAN.md), where the work stands
+[plans/FLOPPY-FLIPPER-HANDOFF.md](plans/FLOPPY-FLIPPER-HANDOFF.md), the port
 inventory [plans/FLOPPY-FLIPPER-REUSE.md](plans/FLOPPY-FLIPPER-REUSE.md).
 `apps/flipper/ffabi.inc` holds every number below that two separately built
 things share; where this text and that file disagree, the file is the build's
 and this text is the defect.
 
-**E1** is: the package, its parts and the table file; Event Horizon shown and
-scrolled on VGA, CGA and Hercules by the camera; the ball drawn every
-displayed image along a scripted path; palette cycles on VGA; every cost
-measured (section 10).
-
-**E2**, as far as it has got (section 12): the model's physics ported line
-for line and proved step for step against it; the table file carries
-everything the physics reads, written from the model's own files; the game
-is played with the real ball and the keys.
-
-**E3** (sections 12.5 and 13): the step made cheap without changing one
-result - a free-flight step is a third of what it was - and the flippers
-drawn as sprites on all three cards. **Not yet:** the moon drawn (the plate
-has none; the model moves it and bounces the ball off it), a status display,
-props, the display (`ffdmd.inc` is built and measured, not joined), sound.
+**How to read it.** The sections are in the order they were written, one or more a
+milestone (E1 to E14, then named rounds), and a later one overrules an earlier one
+where they meet. For the game as it stands begin with 84 and 85 (one engine, each
+table's code in its file), then 8 (the frame), 55 and 86 (the displays), 57 (the
+window), 64 (attract), 66 (help), 67 (the half-step scroll) and 89 to 93 (the
+speed round, whose measurements are the ones that hold).
 
 ## 1. Identity and files
 
@@ -113,7 +104,8 @@ bracket ends: the table image (CGA one, Hercules two), the ball frames
 (Hercules two), the two collision maps, and on VGA a 48KB scratch for the
 upload.
 
-**Reserved:** a rules part from the table file, sound. (The shell part is
+**Reserved then:** a rules part from the table file (it is the table's code now,
+section 85) and sound (in the spine, sections 14 and 28). (The shell part is
 row 5: section 55.)
 
 ### 5.2 Crossing between parts
@@ -524,11 +516,9 @@ Clocks a frame, mean / 95th percentile / worst:
 
 ## 11. Reserved for later milestones
 
-The moon's eight places (drawn as the flippers are, section 13), the wheel
-and the prop catalogue's verbs, the palette wheel's lamps and moods, the display, the rules as a
-compiled script (the model's are ported as assembly for now, section 12),
-sound, the shell's pages, settings and scores in `SYSTEM\APPDATA`, the EGA
-arm. Each gets its section here before its code.
+Of what this once listed only **the EGA's arm** is not built: the moon is section 16,
+the wheel 19, the lamps and moods 16 and 54, the display 15 and 55, the rules 85,
+sound 14 and 28, the window and its settings 57.
 
 ## 12. The physics
 
@@ -899,8 +889,7 @@ replaces the three text lines below, and section 30 says when a clip starts.
   served `launch`, tilt `tilt`. **A clip starts only while no ball moves -
   held, or at rest in the plunger lane - and is stopped the frame one does**:
   a clip frame's decode is 3k to 18k clocks and is not budgeted by anything.
-  `jackpot` has no event yet: every jackpot-class award of the model is made
-  with the ball in play.
+  (`jackpot` had no event then; it is `EV_JACKPOT`'s since section 28.)
 
 The display's lines are TEN characters (the module's font is 5 x 7 on a
 pitch of 6). The objectives are `ffui.js`'s `big` pairs as they are; its
@@ -3458,19 +3447,15 @@ that is kept.
 
 ### 57.8 Not done
 
-- **Not seen on an EGA**, nor in 86Box at all. kern_mega: by reading only -
-  the part is entered through its code selector and stores through DS, as
-  the engine is.
+- **Not seen on an EGA.**
 - **The best score is the disk's**: a table's record is in the settings
   file of the volume the package is on. A table played from another disk
   has another record there.
-- **The list is read when the window opens.** A disk swapped under it is
-  not looked at again until the package is opened again.
 - **More than five tables** scroll the list by the selection; there is no
-  scroll bar. More than eight are not listed.
-- The picture's fallback where the planes are refused (57.2), and the
-  engine's two words named in its header (57.5).
-- No attract picture and no Help pages: the plan's, for other rounds.
+  scroll bar.
+
+(Since done: help, section 66; the engine's words named in its header; a disk of
+tables changed under the window, 85.5; the file's twenty records, 85.5.)
 
 ## 58. The model of 2026-12-22 in the engine (E14)
 
@@ -3889,8 +3874,7 @@ image, three compares a walk.
 | `FFC_FLIP`, bytes more | 66 | 66 | 66 |
 
 Looked at on each card with `locks` poked to 0, 1, 2 and 0: none, one,
-two, none. Not done: they are still drawn in attract if a game ended with
-probes locked (the page draws none there).
+two, none. (In attract none is drawn: section 65.)
 
 **The head's buffer is 21,504 bytes** (`FFE_HEADSZ`, was 20,480: 42
 sectors, still one read). The head - every card's inline chunks - stood at
