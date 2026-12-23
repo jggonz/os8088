@@ -6,9 +6,10 @@ what the owner has still to decide. Kept current as work lands; the plan
 (`FLOPPY-FLIPPER-PLAN.md`) is the design record and the diary
 (`FLOPPY-FLIPPER-DIARY.md`) how it was built. Last updated 2026-12-23,
 after the help pages and the half-step scroll; nothing is in flight here.
-**The sister session (640K) is about to push a split**: one shared engine in
-the package and each table's code in its `.FFT`. File names below are those
-before it.
+**The engine is split since 96f758b7d** (the 640K session's work, FLIPPER-SPEC
+84, 85): one shared engine in the package, each table's code in its `.FFT`;
+Event Horizon's is `ffeh.asm`, `ffehp.inc`, `ffehf.inc`, `ffehd.inc`. File names
+below may be those before it.
 
 ## Where things are
 
@@ -64,8 +65,11 @@ On `floppy-flipper` at e89acf925. FLIPPER-SPEC 66, 67 and 68.
 | VGA (one run) | 9 | 10 |
 
 The 35 rows at e89acf925: 33 pass. Red: the displays on Hercules (known) and
-one frame of the CGA's half-steps (the check's, below). `test-full` has not
-been run for this round.
+one frame of the CGA's half-steps (the check's, below). After
+the split (96f758b7d) the 640K session ran all 48: 45 passed, and the two of
+those three that were not the known one pass now. `test-full` was run on it:
+three gates had never met this game (host waits, pins, high memory) and are
+registered or mended; the rest passed.
 
 ## What the game on this branch does (as of cec034f95, 2026-12-23)
 
@@ -157,18 +161,27 @@ has asked for on Event Horizon is unbuilt.
 
 **Faults and debts:**
 
-- **Hercules `ffe9.py`: 9 to 15 images of 1,659 wrong**, and it varies from
-  run to run: the arrival at the other display in wormhole B's clip, and a
-  display line over a second behind when a mode ends. The cause of the second
-  was not found. (The VGA had 4 images of 551 of the skill page two images
-  behind before the half-steps were merged, and has none after.)
+- **Hercules `ffe9.py`: 9 to 15 images of 1,659 wrong, and the cause is one**
+  (2026-12-23, `--dump`): every one is while the camera chases at 28 lines an
+  image or the image or two after it (views 212 to 156 in wormhole B's clip, 460
+  to 516 in a mode, 492 to 436 when one ends). Those images have seven scroll
+  rows each and no idle time, so rows wait past the second the check gives, by
+  5 to 8 images (0.2 to 0.3 s). Writing them by force was built once and taken
+  out: the Hercules's late frames went from 8 to 15 (FLIPPER-SPEC 55). Leaving
+  it is the recommendation; the row then wants images of a chase counted
+  apart, as the arrival already is in words. The owner has not said. (The VGA
+  had 4 images of 551 of the skill page two images behind before the
+  half-steps were merged, and has none after.)
 - **A lost key release under help, unexplained**: on the VGA, H's release was
   not seen in 7 of about 31 runs. Help no longer needs it (FLIPPER-SPEC 66), but
   a flipper Shift held as help opens and let go under it, its release lost,
   stays up until it is tapped.
-- `ffe12.py` on the CGA can fail on one frame: the ball at its previous place
-  for one refresh, on an image that ran long (section 52's case, older than
-  the half-steps). The check wants loosening to count it and allow two.
+- `ffe7.py --only refuse` (not a row) says the disk is touched by a refused
+  launch: the reads are the window's part and picture coming back after the
+  refusal, which the check is older than.
+- **Two pins are debts** (`tests/pins.txt`, N): the engine, kept from game to
+  game while the window is up, and the window's own part. Both look able to
+  move; neither has been tried.
 - Late frames vary by six or so from run to run of one build: compare several
   runs, never one.
 - On CGA the ball's line was out of the view on 20 of 6,144 images, worst

@@ -13,14 +13,11 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 12
+FF_ABI      equ 13
 
-; WHICH TABLE'S ENGINE this is assembled for (FLIPPER-SPEC 70): 1 Event
-; Horizon, 2 640K (-DFF_TABLE=2, the engine alone). What a table has of its
-; own is behind %if FF_TABLE; 640K's half of this file is ffk640a.inc
-%ifndef FF_TABLE
- %define FF_TABLE 1
-%endif
+; WHAT A TABLE ADDS (its constants, props, regions, events) is a file of its own,
+; FF_TABINC, which the table's program names (ffeh.asm, ffk640.asm) and nothing
+; in the package does: FLIPPER-SPEC 85
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
@@ -64,12 +61,16 @@ FFE_FRAME   equ 1               ; one displayed frame. -> AL = FFX_*; BL = the
                                 ; STATE WANTS playing (FLIPPER-SPEC 28; 0FFh:
                                 ; no opinion this frame)
 FFE_NVERB   equ 2
-FFE_HEADP   equ FFM_VERB + 2 * FFE_NVERB ; the engine's header: word, the
-                                ; offset of its FFE_HEADSZ-byte buffer for
-                                ; the table's head
-FFE_KMAPP   equ FFE_HEADP + 2   ; ...and of the 16 bytes OSAPI_KEY_MAP fills
+FFE_TABP    equ FFM_VERB + 2 * FFE_NVERB ; the engine's header: word, the
+                                ; offset of the FFE_TABSZ bytes it keeps for a
+                                ; table's code and head (FLIPPER-SPEC 85), the
+                                ; last of its segment
+FFE_TABSZ   equ 34816           ; (the whole head is read there first)
+FFE_KMAPP   equ FFE_TABP + 2    ; ...and of the 16 bytes OSAPI_KEY_MAP fills
                                 ; before every FFE_FRAME
-FFE_NOTEP   equ FFE_HEADP + 4   ; ...and of a word the spine sets to have the
+FFE_SCOREP  equ FFE_KMAPP + 2   ; ...and two words: where the score is, and the
+                                ; best since the game was opened (dwords)
+FFE_NOTEP   equ FFE_SCOREP + 4  ; ...and of a word the spine sets to have the
                                 ; display say a line of the engine's own: low
                                 ; which (FFEN_*), high the frames it stays
 FFEN_DISK   equ 1               ; help is not on the disk in the drive
@@ -222,7 +223,19 @@ FFLD_UPLOAD equ 3               ; ES = a band of VGA art (planar), AX = the
 FFLD_BSIZE  equ 4               ; ES = a raw 6845 ball chunk -> AX = the roll
                                 ; segment's paragraphs, DX = the blur
                                 ; segment's (0: the roll segment holds both)
-FFLD_NVERB  equ 5
+FFLD_HEAD   equ 5               ; ES:SI = a whole head, checked, where it was
+                                ; read: the first of the FFE_TABSZ bytes the
+                                ; engine keeps for a table; AL = the card. What
+                                ; that card reads of it goes to the far end of
+                                ; them, the directory's places with it (FLIPPER-
+                                ; SPEC 85). -> SI = the head now; CF = 1: a
+                                ; directory that is not one
+FFLD_LINK   equ 6               ; ES:0 = the table's code (FFC_CODE), CX = its
+                                ; bytes, SI = the head, DX = the engine's data
+                                ; segment, AL = 1 when it is another table's
+                                ; than the last: put in its place and linked.
+                                ; CF = 1: not for this engine
+FFLD_NVERB  equ 7
 
 ; --- a video module's header, up to its card block: the same in every one, by
 ; the names each gives its verbs -----------------------------------------------
@@ -288,7 +301,8 @@ FFL_VSEG    equ 16              ; the card's framebuffer segment (FSI_SEG)
 FFL_IMG0    equ 18              ; the table image in RAM (the 6845 cards)...
 FFL_IMG1    equ 20              ; ...and its second half (the Hercules)
 FFL_BALL0   equ 22              ; the ball's frames...
-FFL_BALL1   equ 24              ; ...and the blur frames' segment
+FFL_BALL1   equ 24              ; ...and the blur frames' segment; on the VGA a
+                                ; table's second ball (0: it has one)
 FFL_SPLIT   equ 26              ; the first line held in FFL_IMG1
 FFL_SET     equ 28              ; the settings (FFS_*), low byte
 FFL_MAP0    equ 30              ; the collision map, level 0 (48,000 bytes)
@@ -335,11 +349,11 @@ FFT_HEADLEN equ 8               ; word: bytes of the HEAD - this header, the
 FFT_W       equ 10              ; word: the table's width, world pixels
 FFT_H       equ 12              ; word: ...and height, world lines
 FFT_NAME    equ 14              ; 16 bytes, NUL padded
-FFT_ENG     equ 30              ; byte: the engine that plays it (FFENG_*) ...
-FFENG_EH    equ 0               ; ...Event Horizon's
-FFENG_K640  equ 1               ; ...640K's (FLIPPER-SPEC 71)
-FFT_RSVD    equ 31
-FFT_DIR     equ 32              ; the directory: FFD_SIZE bytes an entry
+FFT_RSVD    equ 30              ; two bytes, 0
+FFT_NEED    equ 32              ; a byte a card (FFK_*): what a launch claims, in
+                                ; 2KB, the engine apart; and a byte, the KB of a
+                                ; launch's first read: the head and FFC_CODE
+FFT_DIR     equ 36              ; the directory: FFD_SIZE bytes an entry
 
 FFD_ID      equ 0               ; byte FFC_*
 FFD_CARD    equ 1               ; byte FFK_*
@@ -492,11 +506,16 @@ FFA_MAXG    equ 16              ; groups the engine runs
 FFAP_WHEN   equ 0               ; byte: 1 = only once a game has been played
 FFAP_TEXT   equ 1               ; two lines of FFW_COLS, as an objective's
 FFAP_SIZE   equ 1 + 2 * FFW_COLS
+FFC_CODE    equ 29              ; THE TABLE'S OWN CODE, every card's: an image and
+                                ; its fixups (tools/fftlink.py, fftab.inc), read
+                                ; into a claim, linked, and the claim given back
 ; --- HELP (FLIPPER-SPEC 66; sim/HELP.md has the bytes) -------------------------
 FFC_HELP    equ 28              ; the help pages, stored, every card's: read
                                 ; when H is pressed, by no launch
 FFHC_N      equ 1               ; byte: pages (byte 0 is the format, 1)
-FFHC_RGB    equ 4               ; the VGA's four colours, 12 bytes
+FFHC_OWN    equ 3               ; byte: 1, the VGA's colours are entries of the
+                                ; table's own palette, not colours for 240 to 243
+FFHC_RGB    equ 4               ; ...the four: 12 bytes of colours, or 4 entries
 FFHC_FOOT   equ 16              ; word: the foot line
 FFHC_PAGE   equ 18              ; a word a page; behind them the glyphs, 80h up
 FFHI_PICT   equ 1               ; an item's kind
@@ -692,30 +711,23 @@ FFQ_%1 equ FFQ_N
   %rotate 1
  %endrep
 %endmacro
-%if FF_TABLE = 1                ; (640K's own two lists: ffk640a.inc, below)
+; THE LIST BEGINS WITH WHAT THE ENGINE READS, for every table alike; a table's
+; own follow (FF_TABINC: its half of this file). A name here is never moved
     FFQ STEPS                   ; (ours: steps a displayed frame, rate / fps)
-    FFQ G, G_RAMP, G_LANE, RAMP_AX, DRAG_SH, VMAX, SUB_V
+    FFQ G, DRAG_SH, VMAX, SUB_V
     FFQ E_WALL, E_RUBBER, E_KICK, E_FLIP, SKIN, FLIP_REST, FRIC_N
-    FFQ KICK_MIN, BUMP_V, SLING_MIN, SLING_V, MOON_V, REST_V, CREEP_V
-    FFQ PUSH_SH, PUSH_MAX, SWING0, SWING1, SWING2
+    FFQ KICK_MIN, BUMP_V, SLING_MIN, SLING_V, REST_V, CREEP_V
+    FFQ PUSH_SH, PUSH_MAX, SWING0, SWING1, SWING2, SWING3
     FFQ W_UP, ACC_UP, W_DN, ACC_DN, W_SOFT, ACC_UP2, K_W, FBOX
     FFQ CAP0, CAP_U1, CAP_K1, CAP_K2, WCAP_K, WCAP_MIN
-    FFQ CAP_R, CAP_V, WELL_G, WELL_G_IN, DISK_R, HOLE_HOLD, HOLE_COOL
-    FFQ EJECT_VX, EJECT_VY, WORM_R, WORM_HOLD, WORM_COOL, WORM_V
-    FFQ RAMP_VMIN, FOOT_V, SPIN_UNIT, SPIN_DECAY
-    FFQ PL_MAX, PL_SUB, PL_STEP, PL_REST, KB_VY, KB_VX
-    ; the sixteen launches, in the order of the pull (ffsim's PL_V[0..15])
-    FFQ PL_V0, PL_V1, PL_V2, PL_V3, PL_V4, PL_V5, PL_V6, PL_V7
-    FFQ PL_V8, PL_V9, PL_V10, PL_V11, PL_V12, PL_V13, PL_V14, PL_V15
-    FFQ NUDGE, NUDGE_COOL, TILT_ADD, TILT_MAX, SERVE_T, BONUS_T, BONUS_MIN
-    FFQ DROP_RESET, SAVE_T, MODE_T, SKILL_T, ORBIT_WIN
+    FFQ NUDGE, NUDGE_COOL, TILT_ADD, TILT_MAX
     ; the model's cheaper-strike switches (sim/CHANGES.md, seventh pass).
     ; FBOX_FIT is ported: ffphys.inc builds either box from these (FLIPPER-SPEC
     ; 25), so the switch is the model's (on since 2026-12-22). CAP_SCALE is not, and
     ; tools/fftable.py refuses a table built with it on
     FFQ FBOX_FIT, FBOX_PAD, CAP_SCALE
-FFQ_SIZE    equ FFQ_N
-%endif
+FFQ_SHARED  equ FFQ_N
+FFQ_CAP     equ 320             ; the room the engine has for a table's
 
 ; --- FFC_PROPS: the table's props, as the model's compiled table has them ------
 ; a flipper (FFO_FLIP, three of them)
@@ -767,7 +779,9 @@ FFJ_PLDY    equ 14              ; word: offset in the chunk of nine bytes, a
                                 ; while that pose shows and it lies on the
                                 ; plunger (props.json's ball_dy; FLIPPER-SPEC
                                 ; 58.3)
-FFJ_SPARE   equ 16              ; word: 0
+FFJ_FLS     equ 16              ; word: offset in the chunk of FFBK_* (FLIPPER-
+                                ; SPEC 80), or 0: the first FFJ_NFLIP sprites
+                                ; are not on the plate, in whole boxes
 FFJ_PAIR    equ 18              ; word: offset in the chunk of the sprites
                                 ; whose boxes MEET: a count byte, then a
                                 ; pair of sprite numbers each, low first
@@ -778,7 +792,9 @@ FFJ_FL      equ 20              ; five rows of 4 bytes: an event, the first
 FFJ_NFLIP   equ 3               ; the flippers
 FFJ_NLAMP   equ 44              ; the lamps, in sim/ffui.js's numbering
 FFJ_MAXSPR  equ 72              ; sprites a card may have
-FFJ_BYTES   equ 2560            ; ...and the most the chunk may be (a video
+FFJ_MAXSPR2 equ 104             ; ...and a CGA or a Hercules, whose lamps are
+                                ; boxes, in a table with 640K's engine
+FFJ_BYTES   equ 3072            ; ...and the most the chunk may be (a video
                                 ; module keeps a copy)
 FFJ_BYTESV  equ 3072            ; ...on the VGA, whose chunk goes on after the
                                 ; pairs (FLIPPER-SPEC 38): a byte, the
@@ -787,6 +803,94 @@ FFJ_BYTESV  equ 3072            ; ...on the VGA, whose chunk goes on after the
                                 ; chunk the record of (the pose on the glass,
                                 ; the pose wanted) is, 0 for none; a record
                                 ; is a count byte and FFJR_SIZE a rectangle
+FFBK_N      equ 0               ; word: how many sprites are not on the plate, the
+                                ; first ones, flippers all (FFJ_MAXFL at most)
+FFBK_PAIR   equ 2               ; word: 0, or - the VGA alone - THEIR POSES ARE
+                                ; KEPT IN BANDS (ffband.inc): FFJF_AT of one is
+                                ; its box CLEAN, the plate with no flipper, and
+                                ; after the pairs at FFJF_ROWS come FFBD_SIZE
+                                ; bytes a pose. This is where the CHANGES are,
+                                ; an offset in the ball's chunk: for each
+                                ; sprite FFJ_NPOSE x FFJ_NPOSE words, by (the
+                                ; pose showing, the pose wanted), an offset
+                                ; from there: a count byte, then FFBC_SIZE a
+                                ; rectangle. None holds a byte another does
+FFBK_LOOSE  equ 4               ; word: 0, or offset of THE LOOSE SPRITES
+                                ; (FLIPPER-SPEC 81; ffloose.inc), FFLO_*
+FFBK_PLAY   equ 6               ; word: what only the engine reads (past what
+                                ; a module copies: FFKY_*, ffk640a.inc)
+FFBK_SEG    equ 8               ; word: 1, on the Hercules: those sprites' poses
+                                ; are in FFL_MAP1's segment, behind the regions
+FFBK_PAL    equ 10              ; word: the VGA: 0, or THE PALETTE BY STATE's
+                                ; block in the ball's chunk (FLIPPER-SPEC 82;
+                                ; ffvpal.inc). The CGA: 0, or offset here of a
+                                ; pair of bytes a look - 3D8h, 3D9h
+FFBK_SIZE   equ 12
+FFVP_LOOK   equ 80h             ; FFV_PAL with AL this, before the sync: ES:SI =
+                                ; FFPL_*, what the state wants of the colours
+FFPL_LOOK   equ 0               ; byte: 0 to 3 VIDEO's four, 4 Turbo, 5 BOOT, 6 to
+                                ; 9 SCREEN SAVER by VIDEO, 10 tilt
+FFPL_HOLD   equ 1               ; byte: no run moves (HALT)
+FFPL_WAKE   equ 2               ; word: the runs awake, a bit each
+FFPL_HIT    equ 4               ; byte: another number each time the ball is struck
+FFPL_HEAT   equ 5               ; byte: 0 to 3
+FFPL_RSVD   equ 6               ; byte
+FFPL_MUL    equ 7               ; 13 bytes: a run's time a step, in sixteenths
+FFPL_Q      equ 20              ; 98 bytes: entries 158 up, how lit: 0 to
+FFPL_LIT    equ 16              ; ...this; more: halfway to white
+FFPL_SIZE   equ FFPL_Q + 98
+FFV_SKIN    equ 82h             ; FFV_POSE with AH this, the VGA's: AL = which ball
+                                ; is drawn from this image on, 0 or 1 (FLIPPER-
+                                ; SPEC 83; FFL_BALL1 is the second's frames, the
+                                ; same poles). Before FFV_BALLC
+FFV_CSET    equ 81h             ; FFV_POSE with AH this, the CGA's: AL = the look,
+                                ; whose two registers go at the next sync
+FFLO_FIRST  equ 0               ; word: the first sprite of theirs, two a slot
+FFLO_NSLOT  equ 2               ; byte: slots (FFLO_MAX at most)
+FFLO_NPIC   equ 3               ; byte: pictures
+FFLO_PICS   equ 4               ; word: offset of FFLP_SIZE bytes a picture
+FFLO_SLOTS  equ 6               ; ...then the slots, FFLS_SIZE bytes each
+FFLO_MAX    equ 5
+FFLS_CW     equ 0               ; byte: THE CELL, where a slot's picture is made:
+FFLS_CH     equ 1               ; ...bytes a line, lines...
+FFLS_C      equ 2               ; ...word: its place - on the VGA in VRAM, 80 to
+                                ; a line; else in the pose store's segment
+FFLS_S0     equ 4               ; words, the VGA's: two places, in turn, for the
+FFLS_S1     equ 6               ; plate under the thing
+FFLS_SIZE   equ 8
+FFLP_W      equ 0               ; a picture: bytes a line, lines...
+FFLP_H      equ 1
+FFLP_HX     equ 2               ; signed bytes: from its left edge to its place,
+FFLP_HY     equ 3               ; world pixels; from its first line, card lines
+FFLP_DATA   equ 4               ; word: the VGA, in the ball's chunk: byte n, n x
+                                ; words (first row x 80, runs, pixels), each a
+                                ; frame as ffv_planes reads one. The others, in
+                                ; the pose store's segment: W x H of mask (a
+                                ; set bit keeps the table), then of picture
+FFLP_SIZE   equ 6
+FFV_LOOSE   equ 80h             ; FFV_POSE with AH this: AL = a slot, DX = the
+                                ; picture (0FFh: away; FFLX_BALL + n: frame n
+                                ; of the ball), CX = its place's x, world
+                                ; pixels, SI = its card line. BEFORE FFV_ROWS
+                                ; and FFV_BALLC, as a pose is
+FFLX_BALL   equ 0100h
+FFBC_SRC    equ 0               ; word: from FFJ_STORE
+FFBC_DST    equ 2               ; word: on the glass (VRAM)
+FFBC_W      equ 4               ; byte: addresses a row
+FFBC_H      equ 5               ; byte: rows
+FFBC_ST     equ 6               ; byte: the store's addresses a row
+FFBC_SIZE   equ 7
+FFBD_N      equ 0               ; a pose's bands: byte, how many (1 up)
+FFBD_B      equ 2               ; ...FFBD_MAX of FFBB_SIZE, top first
+FFBD_MAX    equ 3
+FFBB_X      equ 0               ; a band: byte, byte: its first byte and line
+FFBB_Y      equ 1               ; in the flipper's box...
+FFBB_W      equ 2               ; ...its bytes a line, its lines
+FFBB_H      equ 3
+FFBB_AT     equ 4               ; ...word: its bytes, from FFJ_STORE
+FFBB_SIZE   equ 6
+FFBD_SIZE   equ FFBD_B + FFBD_MAX * FFBB_SIZE
+FFJ_MAXFL   equ 4               ; sprites that are not on the plate, at most
 FFJR_MAX    equ 3               ; rectangles a change of pose may be
 FFJR_SRC    equ 0               ; word: from the pose's box in the store
 FFJR_DST    equ 2               ; word: on the glass (VRAM)
@@ -846,26 +950,11 @@ FFJF_SIZE   equ 12
 FFO_%1 equ FFO_N
  %assign FFO_N FFO_N + (%2)
 %endmacro
-%if FF_TABLE = 1
-    FFO FLIP, 3 * FFF_SIZE
-    FFO HOLE_X, 4
-    FFO HOLE_Y, 4
-    FFO WORM, 2 * 12            ; two wormholes: x, y (dwords), ox, oy (1.14)
-    FFO MOON_R, 2
-    FFO MOON_POS, 8 * 8         ; eight places: x, y (dwords)
-    FFO PL_X, 4
-    FFO PL_RESTY, 4
-    FFO RAMP_DX, 2
-    FFO RAMP_DY, 2
-    FFO RAMP_ENDY, 4
-    FFO RAMP_CROSSY, 4
-    FFO SLOW, 16                ; the slow zone: x0, y0, x1, y1 (dwords)
-    FFO COLS, 2
-    FFO ROWS, 2
-    FFO GATE, FFH_SIZE
-    FFO DROPS, 7 * FFH_SIZE
-    FFO BANK, 8                 ; the drop bank's cells: x0, y0, x1, y1
-%endif
+    ; what the engine reads, for every table alike; a table's own follow
+    FFO FLIP, 4 * FFF_SIZE      ; (a table with three leaves the last)
+    FFO GATE, FFH_SIZE          ; a patch over the map that comes and goes: its
+                                ; rows are the ones a fast move asks about...
+    FFO BANK, 8                 ; ...and the drop bank's: x0, y0, x1, y1
 ; the region ids the model names (ehcollide.REG), a byte each
 %macro FFOR 1-*
  %rep %0
@@ -873,16 +962,10 @@ FFO_%1 equ FFO_N
   %rotate 1
  %endrep
 %endmacro
-%if FF_TABLE = 2
-%include "ffk640a.inc"
-%else
-    FFOR ORBIT_L, ORBIT_R, WELL, FOOT_L, FOOT_R, RAMP_IN, WORM_A, WORM_B
-    FFOR DRAIN, KICKBACK, PLUNGER, TOPLANE1, TOPLANE3, SPIN_L, SPIN_R
-    FFOR ARCH_TOP, INLANE_L, INLANE_R, OUTLANE_L, OUTLANE_R, FEED
     FFOR SLING_L, SLING_R, BUMPER1, STANDUP1, STANDUP4
-    FFO PAD, FFO_N & 1
-FFO_SIZE    equ FFO_N           ; ...then the patches' bytes
-%endif
+    FFO PAD0, FFO_N & 1
+FFO_SHARED  equ FFO_N
+FFO_CAP     equ 640             ; the room the engine has for a table's
 
 ; --- FFC_TRIG ------------------------------------------------------------------
 FFG_SIN     equ 0               ; 1024 words, 1.14 (COS is SIN a quarter on)
@@ -919,9 +1002,9 @@ FFEV_%1 equ FFEV_N
     FFEV LAUNCH, MOON, FLIP, FEED, NUDGE, EJECT, SERVE, LOCK, MODE, SINGULARITY
     FFEV HORIZON, LANES, ORBIT_DONE, OVER, SAVED, TILT, PLUNGE, SKILL, MODE_END
     FFEV BALL_END, JACKPOT
-%if FF_TABLE = 1                ; (640K's go on from here: ffk640a.inc)
-FFEV_LAST   equ FFEV_JACKPOT    ; the tables an event indexes run 0 to this
-%endif
+%ifdef FF_TABINC
+%include FF_TABINC              ; the table's half: its constants, its props' places,
+%endif                          ; its events from 40
 FFMAT_WALL  equ 1               ; a cell's material (bits 7-6)
 FFMAT_RUBBER equ 2
 FFMAT_KICK  equ 3

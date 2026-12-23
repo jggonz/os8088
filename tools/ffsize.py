@@ -10,6 +10,11 @@ from its package header. A part past WATCH (40KB) is reported so that a split
 can be planned; one past LIMIT (64KB, a segment) fails the build. A module
 whose header does not carry this build's FF_ABI fails it too.
 
+NO TABLE IN THE PACKAGE (FLIPPER-SPEC 85). A table's own source is what its
+program (a .asm that defines FF_TABINC) includes and the engine does not; when a
+part of the package includes one of those files, or holds a table's name as its
+file has it, the build fails. --tables prints each table's code beside the parts.
+
 DUPLICATION: every run of RUN consecutive code lines (comments, blank lines
 and labels dropped) is hashed across apps/flipper/. A run that appears in two
 DIFFERENT files counts against the pair's allowance in
@@ -27,8 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "apps/flipper"
 WATCH, LIMIT, RUN = 40 * 1024, 64 * 1024, 8
 MODS = [("ffeng", b"E"), ("ffvga", b"V"), ("ffcga", b"V"), ("ffherc", b"V"), ("ffload", b"L"),
-        ("ffshell", b"S"),             # SHELL: the desktop window (FLIPPER-SPEC 57)
-        ("ffk640", b"E")]              # 640K's engine: ffeng.asm again (FLIPPER-SPEC 70)
+        ("ffshell", b"S")]             # SHELL: the desktop window (FLIPPER-SPEC 57)
 
 
 def abi():
@@ -60,9 +64,68 @@ def sizes(build):
         note = ""
         if size >= LIMIT:
             note, bad = "  OVER A SEGMENT", bad + 1
+        elif name == "ffeng":         # (the room it keeps for a table is no code of its own)
+            room = int(re.search(r"^FFE_TABSZ\s+equ\s+(\d+)", (SRC / "ffabi.inc").read_text(), re.M).group(1))
+            note = "  %d and a table's room" % (size - room) + ("  WATCH: plan its split" if size - room >= WATCH else "")
         elif size >= WATCH:
             note = "  WATCH: plan its split"
         print("  %-7s %6d bytes%s%s" % (name, size, "" if verbs is None else "  %d verbs" % verbs, note))
+    return bad
+
+
+def closure(path, seen=None):
+    """The apps/flipper files a source includes, itself with them."""
+    seen = set() if seen is None else seen
+    if path.name in seen:
+        return seen
+    seen.add(path.name)
+    text = path.read_text()
+    names = re.findall(r'^\s*%include\s+"([^"]+)"', text, re.M) + re.findall(r'^%define FF_TABINC "([^"]+)"', text, re.M)
+    for n in names:
+        if (SRC / n).exists():
+            closure(SRC / n, seen)
+    return seen
+
+
+def programs():
+    """Every table's program, and the name its file is known by."""
+    out = {}
+    for p in sorted(SRC.glob("*.asm")):
+        if re.search(r"^%define FF_TABINC", p.read_text(), re.M):
+            m = re.search(r"([A-Z0-9][A-Z0-9 ]*)'S OWN CODE", p.read_text())
+            if not m:
+                sys.exit("ffsize: %s does not say in its head WHOSE OWN CODE it is" % p.name)
+            out[p] = m.group(1)
+    return out
+
+
+def tables(build, show):
+    """The guard, and with `show` each table's code. -> how many wrongs."""
+    bad, parts = 0, [SRC / (n + ".asm") for n, _ in MODS] + [SRC / "flipper.asm"]
+    engine, own = closure(SRC / "ffeng.asm"), {}
+    for p, name in programs().items():
+        for f in closure(p) - engine:
+            if not f.startswith("fft"):           # (the interface's: fftbegin, ffthead, fftend)
+                own.setdefault(f, name)
+    for p in parts:
+        for f in sorted(closure(p) & set(own)):
+            print("ffsize: %s includes %s, which is %s's: a table's code goes in its file" % (p.name, f, own[f]))
+            bad += 1
+        b = (build / (p.stem + ".bin")).read_bytes().upper()
+        for name in programs().values():
+            if name.encode() in b:
+                print("ffsize: %s.bin has the name of a table in it: %s" % (p.stem, name))
+                bad += 1
+        for name in re.findall(rb"[A-Z0-9_]{1,8}\.FFT", b):
+            print("ffsize: %s.bin has a table's file name in it: %s" % (p.stem, name.decode()))
+            bad += 1
+    if show:
+        print("The tables' code (in their files; behind the engine when one is played):")
+        for p in programs():
+            b = (build / (p.stem + ".bin")).read_bytes()
+            n, z = struct.unpack_from("<HH", b, 4)
+            print("  %-7s %6d bytes, %d of zeros, %d of fixups; %d as stored" % (p.stem, n, z, len(b) - n, len(
+                __import__("os88lz").compress(b, __import__("os88lz").LZ4))))
     return bad
 
 
@@ -113,8 +176,9 @@ def dup():
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--build", default="build")
+    ap.add_argument("--tables", action="store_true", help="each table's code too (they are built after the package)")
     a = ap.parse_args()
-    bad = sizes(Path(a.build)) + dup()
+    bad = sizes(Path(a.build)) + tables(Path(a.build), a.tables) + dup()
     sys.exit(1 if bad else 0)
 
 

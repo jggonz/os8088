@@ -1,0 +1,609 @@
+; =============================================================================
+; os8088 - apps/flipper/ffvpal.inc - THE VGA'S PALETTE BY STATE (FLIPPER-SPEC
+; 82): 640K's, whose whole look is what its cards have bought. Included by
+; ffvga.asm; a table that has no such block (FFBK_PAL) keeps the cycles and
+; lamps of FLIPPER-SPEC 54 and costs a compare a call.
+;
+; THE BLOCK (tools/ffk640.py pal_block) has, for each LOOK - mono, CGA, EGA, VGA,
+; Turbo, BOOT, SCREEN SAVER four times, tilt - the 64 colours of the art, the
+; displays' sixteen, every run's frames and what it stands at while its card is
+; not in, and each lamp's colour on and off. THE ENGINE says, an image, which look,
+; which runs are awake, how fast, and how lit each lamp is (FFPL_*).
+;
+; The 256 entries are GROUPS of 16 colours at most ([ffv_pgt]). A group is first
+; COMPUTED into [ffv_pal] - in the engine's time, FFV_PN an image and the runs - and
+; then WRITTEN in a blanking window, those there is room for, the lamps first.
+; So a card put in turns the table's colours over some eight images, and no window
+; is ever asked for more than it takes.
+; =============================================================================
+FFV_PN      equ 8               ; groups computed an image
+FFV_PBUD    equ 38              ; colours a window: fewer than the cycles' 49, for
+                                ; the look at every group is 1.8k clocks of it
+FFV_PGC     equ 2               ; ...and what a group costs beside its colours
+FFV_NRUN    equ 13
+FFV_NLQ     equ 98              ; lamps' entries, from 158
+FFV_LAMP0   equ 158
+FFV_PGN     equ 15 + FFV_NRUN + 1 + 8 + 1
+; a look's record: words, places in the block's segment
+PL_ART      equ 0
+PL_LED      equ 2
+PL_RUNS     equ 4               ; FFV_NRUN x (word frames, byte how many, byte
+                                ; ticks each; bit 7 of how many: each is the last
+                                ; turned by one, the colours twice over)
+PL_BEFORE   equ 6               ; the runs' colours asleep, one after another
+PL_ON       equ 8
+PL_OFF      equ 10
+PL_SMOOTH   equ 12              ; byte: colours between on and off are shown
+PL_BALL     equ 13              ; byte: the row of the ball's programs
+PL_SIZE     equ 14
+; the block: a word, the ball's programs; a word, those of the second ball, in
+; its own segment (FFL_BALL1); then the looks
+; a ball's programs: 4 heats x 4 rows of 8 bytes
+BP_IDLE     equ 0               ; words: 48 bytes a frame
+BP_FLARE    equ 2
+BP_NIDLE    equ 4               ; bytes: frames, ticks a frame
+BP_NFLARE   equ 5
+BP_TIDLE    equ 6
+BP_TFLARE   equ 7
+BP_SIZE     equ 8
+
+; ffv_pinit - the block found: [ffv_pbk] (0: the table has none). Clobbers AX,
+; BX, CX, DI, ES
+ffv_pinit:
+    mov word [ffv_pbk], 0
+    mov bx, [ffv_fj + FFJ_FLS]
+    or bx, bx
+    jz .r
+    mov bx, [ffv_fj + bx + FFBK_PAL]
+    mov [ffv_pbk], bx
+    push ds
+    pop es
+    xor ax, ax
+    mov di, ffv_p0
+    mov cx, (ffv_p1 - ffv_p0) / 2
+    rep stosw
+    mov byte [ffv_pwant + FFPL_LOOK], 0FFh
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; ffv_pset - FFV_PAL with AL = FFVP_LOOK: ES:SI = what the engine wants
+; (FFPL_*). Before the sync, once an image. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffv_pset:
+    cmp word [ffv_pbk], 0
+    jne .go
+    ret
+.go:
+    mov al, [es:si + FFPL_LOOK]
+    cmp al, [ffv_pwant + FFPL_LOOK]
+    je .look
+    push es                     ; ANOTHER LOOK: its record here, and every group
+    push si                     ; to be made again
+    push ds
+    pop es
+    mov ah, PL_SIZE
+    mul ah
+    mov si, ax
+    add si, [ffv_pbk]
+    add si, 4
+    mov di, ffv_plk
+    mov cx, PL_SIZE / 2
+    push ds
+    mov ds, [ffv_dseg]
+    rep movsw
+    pop ds
+    mov di, ffv_pgf
+    mov cx, FFV_PGN
+    mov al, 1
+    rep stosb
+    pop si
+    pop es
+    mov byte [ffv_pper], 1
+.look:
+    mov ax, [es:si + FFPL_WAKE] ; the runs that wake or go to sleep
+    mov dx, ax
+    xor dx, [ffv_pwant + FFPL_WAKE]
+    mov bx, ffv_pgf + 15
+.wk:
+    shr dx, 1
+    jnc .w1
+    mov byte [bx], 1
+.w1:
+    inc bx
+    or dx, dx
+    jnz .wk
+    ; the rest of it, against what was wanted: the speeds, then the lamps
+    push ds
+    pop es
+    ; (ES:SI and DS change places for the compares)
+    mov bx, [ffv_peng]
+    push ds
+    mov ds, bx
+    mov di, ffv_pwant
+    mov cx, FFPL_Q / 2
+    push si
+    repe cmpsw
+    pop si
+    je .q
+    mov di, ffv_pwant
+    mov cx, FFPL_Q / 2
+    push si
+    rep movsw
+    pop si
+    mov byte [es:ffv_pper], 1
+.q:
+    add si, FFPL_Q
+    mov di, ffv_pwant + FFPL_Q
+    mov cx, FFV_NLQ
+.lq:
+    repe cmpsb
+    je .lqe
+    mov al, [si - 1]
+    mov [es:di - 1], al
+    mov bx, di                  ; its group
+    mov bl, [es:bx - 1 - ffv_pwant - FFPL_Q + ffv_pgl]
+    xor bh, bh
+    mov byte [es:ffv_pgf + bx], 1
+    or cx, cx
+    jnz .lq
+.lqe:
+    pop ds
+    cmp byte [ffv_pper], 0
+    je .step
+    mov byte [ffv_pper], 0
+    call ffv_pspeed
+.step:
+    cmp byte [ffv_pwant + FFPL_HOLD], 0
+    jne .make
+    call ffv_pruns
+.make:
+    ; the groups to be made, FFV_PN of them
+    mov byte [ffv_pcnt], FFV_PN
+    xor bx, bx
+.m:
+    cmp byte [ffv_pgf + bx], 1
+    jne .m1
+    mov byte [ffv_pgf + bx], 2
+    push bx
+    call ffv_pmake
+    pop bx
+    cmp bl, 15                  ; (a run's step is a short copy, and with Turbo
+    jb .cnt                     ; in most of them are due in every image: they
+    cmp bl, 15 + FFV_NRUN       ; are not counted, or the art waits for ever)
+    jb .m1
+.cnt:
+    dec byte [ffv_pcnt]
+    jz .r
+.m1:
+    inc bx
+    cmp bx, FFV_PGN
+    jb .m
+.r:
+    ret
+
+; ffv_pspeed - each run's ticks a step: the look's, by the engine's sixteenths.
+; Clobbers AX, BX, CX, SI, ES
+ffv_pspeed:
+    mov es, [ffv_dseg]
+    mov si, [ffv_plk + PL_RUNS]
+    xor bx, bx
+.r:
+    mov al, [es:si + 3]
+    mul byte [ffv_pwant + FFPL_MUL + bx]
+    add ax, 8
+    mov cl, 4
+    shr ax, cl
+    jnz .o
+    inc ax
+.o:
+    mov [ffv_prt + bx], al
+    add si, 4
+    inc bx
+    cmp bl, FFV_NRUN
+    jb .r
+    ret
+
+; ffv_pruns - the runs that are awake and whose time has come are a step on, and
+; the ball's own. Clobbers AX, BX, CX, DX, SI, DI, ES
+ffv_pruns:
+    mov es, [ffv_dseg]
+    mov dx, [ffv_pwant + FFPL_WAKE]
+    xor bx, bx
+    mov si, [ffv_plk + PL_RUNS]
+.r:
+    shr dx, 1
+    jnc .n
+    mov di, bx
+    shl di, 1
+    mov ax, [ffv_now]
+    sub ax, [ffv_prn + di]
+    js .n
+    mov cl, [ffv_prt + bx]
+    xor ch, ch
+    cmp ax, 64                  ; (far behind: from now)
+    jb .t
+    mov ax, [ffv_now]
+    mov [ffv_prn + di], ax
+.t:
+    add [ffv_prn + di], cx
+    mov al, [ffv_prp + bx]
+    inc ax
+    mov ah, [es:si + 2]
+    and ah, 7Fh
+    cmp al, ah
+    jb .p
+    xor al, al
+.p:
+    mov [ffv_prp + bx], al
+    mov byte [ffv_pgf + 15 + bx], 1
+.n:
+    add si, 4
+    inc bx
+    cmp bl, FFV_NRUN
+    jb .r
+    ; THE BALL: struck, its flare once from its first frame; else its idle ones
+    mov al, [ffv_pwant + FFPL_HIT]
+    cmp al, [ffv_phit]
+    je .nh
+    mov [ffv_phit], al
+    mov byte [ffv_pbf], 1       ; (in its flare: frame 0, now)
+    mov byte [ffv_pbp], 0FFh
+    mov ax, [ffv_now]
+    mov [ffv_pbn], ax
+.nh:
+    mov ax, [ffv_now]
+    sub ax, [ffv_pbn]
+    js .b
+    call ffv_pbrec              ; ES:DI = its program
+    mov al, [ffv_pbp]
+    inc al
+    cmp byte [ffv_pbf], 0
+    je .idle
+    cmp al, [es:di + BP_NFLARE]
+    jb .fl
+    mov byte [ffv_pbf], 0
+    xor al, al
+.idle:
+    cmp al, [es:di + BP_NIDLE]
+    jb .i1
+    xor al, al
+.i1:
+    mov ah, [es:di + BP_TIDLE]
+    jmp short .set
+.fl:
+    mov ah, [es:di + BP_TFLARE]
+.set:
+    mov [ffv_pbp], al
+    mov al, ah
+    xor ah, ah
+    add ax, [ffv_now]
+    mov [ffv_pbn], ax
+    mov bx, 15 + FFV_NRUN       ; (made now and written first: a ball swapped
+    mov byte [ffv_pgf + bx], 2  ; is in its own colours in the image it appears)
+    jmp ffv_pmake
+.b:
+    ret
+
+; ffv_pbrec - ES:DI = the ball's program: by its heat, and the look's row.
+; Clobbers AX
+ffv_pbrec:
+    mov al, [ffv_pwant + FFPL_HEAT]
+    shl al, 1
+    shl al, 1
+    add al, [ffv_plk + PL_BALL]
+    xor ah, ah
+    mov di, ax
+    shl di, 1
+    shl di, 1
+    shl di, 1
+    mov es, [ffv_dseg]
+    push bx
+    mov bx, [ffv_pbk]
+    cmp byte [ffv_skin], 0
+    je .one
+    mov ax, [es:bx + 2]
+    mov es, [ffv_bseg]
+    jmp short .a
+.one:
+    mov ax, [es:bx]
+.a:
+    pop bx
+    add di, ax
+    ret
+
+; -----------------------------------------------------------------------------
+; ffv_pmake - group BX's colours into [ffv_pal]. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffv_pmake:
+    mov si, bx
+    shl si, 1
+    mov ax, [ffv_pgt + si]      ; AL = its first entry, AH = how many
+    mov cl, ah
+    xor ch, ch
+    xor ah, ah
+    mov di, ax
+    shl di, 1
+    add di, ax
+    add di, ffv_pal             ; DI = where they go
+    cmp bl, 15
+    jae .nl
+    jmp .lamps
+.nl:
+    sub bl, 15
+    cmp bl, FFV_NRUN
+    jb .run
+    je .ball
+    cmp bl, FFV_NRUN + 9
+    je .led
+    mov dx, ax                  ; the art: entry by entry its own
+    shl dx, 1
+    add dx, ax
+    add dx, [ffv_plk + PL_ART]
+    mov si, dx
+    mov ax, [ffv_dseg]
+.copy:                          ; CX colours from AX:SI
+    mov dx, cx
+    shl cx, 1
+    add cx, dx
+    push ds
+    pop es
+    push ds
+    mov ds, ax
+    rep movsb
+    pop ds
+    ret
+.led:
+    mov si, [ffv_plk + PL_LED]
+    mov ax, [ffv_dseg]
+    jmp short .copy
+.ball:
+    push di
+    push cx
+    call ffv_pbrec
+    mov si, [es:di + BP_IDLE]
+    cmp byte [ffv_pbf], 0
+    je .bi
+    mov si, [es:di + BP_FLARE]
+.bi:
+    mov al, [ffv_pbp]
+    cmp al, 0FFh
+    jne .b0
+    xor al, al
+.b0:
+    mov ah, 48
+    mul ah
+    add si, ax
+    mov ax, es
+    pop cx
+    pop di
+    jmp short .copy
+.run:
+    mov es, [ffv_dseg]
+    mov si, bx
+    push cx
+    mov cl, bl
+    mov ax, 1
+    shl ax, cl
+    pop cx
+    test [ffv_pwant + FFPL_WAKE], ax
+    jnz .awake
+    mov bl, [ffv_pra + bx]      ; asleep: its one colour
+    add bx, [ffv_plk + PL_BEFORE]
+    mov si, bx
+    mov ax, es
+    jmp short .copy
+.awake:
+    mov al, [ffv_prp + si]
+    shl si, 1
+    shl si, 1
+    add si, [ffv_plk + PL_RUNS]
+    mov ah, cl
+    test byte [es:si + 2], 80h
+    jnz .turn
+    push cx
+    mov cl, ah                  ; frame x colours x 3
+    xor ah, ah
+    mul cl
+    pop cx
+    jmp short .f
+.turn:
+    or al, al                   ; turned by AL: from the colour that many from
+    jz .f0                      ; the end
+    sub ah, al
+    mov al, ah
+.f0:
+    xor ah, ah
+.f:
+    mov dx, ax
+    shl ax, 1
+    add ax, dx
+    add ax, [es:si]
+    mov si, ax
+    mov ax, es
+    jmp .copy
+.lamps:                         ; CX lamps from entry AL
+    mov es, [ffv_dseg]
+    sub ax, FFV_LAMP0
+    mov bx, ax
+    mov si, ax
+    shl si, 1
+    add si, ax                  ; SI = the lamp's three bytes, in either list
+.l:
+    push cx
+    mov al, [ffv_pwant + FFPL_Q + bx]
+    cmp byte [ffv_plk + PL_SMOOTH], 0
+    jne .sm
+    cmp al, FFPL_LIT / 2        ; (four or sixteen colours have no half)
+    mov al, 0
+    jb .sm
+    mov al, FFPL_LIT
+.sm:
+    push bx
+    mov bx, [ffv_plk + PL_OFF]
+    or al, al
+    jz .flat
+    cmp al, FFPL_LIT
+    jb .mix
+    mov bx, [ffv_plk + PL_ON]
+    ja .white
+.flat:
+    mov ax, [es:bx + si]
+    mov [di], ax
+    mov al, [es:bx + si + 2]
+    mov [di + 2], al
+    add si, 3
+    add di, 3
+    jmp short .ln
+.white:                         ; past lit: halfway to white
+    mov cx, 3
+.wh:
+    mov al, [es:bx + si]
+    add al, 63
+    shr al, 1
+    mov [di], al
+    inc si
+    inc di
+    loop .wh
+    jmp short .ln
+.mix:                           ; off + (on - off) x AL / FFPL_LIT
+    mov dl, al
+    mov cx, 3
+.mx:
+    mov bx, [ffv_plk + PL_OFF]
+    mov dh, [es:bx + si]
+    mov bx, [ffv_plk + PL_ON]
+    mov al, [es:bx + si]
+    sub al, dh
+    imul dl
+%if FFPL_LIT != 16
+ %error "ffv_pmake: a lamp's light is in sixteenths"
+%endif
+    sar ax, 1
+    sar ax, 1
+    sar ax, 1
+    sar ax, 1
+    add al, dh
+    mov [di], al
+    inc si
+    inc di
+    loop .mx
+.ln:
+    pop bx
+    pop cx
+    inc bx
+    loop .lj
+    ret
+.lj:
+    jmp .l
+
+; -----------------------------------------------------------------------------
+; ffv_pwin - a blanking window: the groups that are made and not yet written, in
+; [ffv_pgt]'s order, as many colours as it takes. AL, AH, CL are FFV_PAL's.
+; Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffv_pwin:
+    or al, al
+    jnz .nt
+    xor ch, ch
+    add [ffv_now], cx
+.nt:
+    mov byte [ffv_bud], FFV_PBUD
+    mov bx, 15 + FFV_NRUN       ; the ball's; then the rest
+    call .one
+    xor bx, bx
+.g:
+    call .one
+    inc bx
+    cmp bl, FFV_PGN
+    jb .g
+    ret
+.one:
+    cmp byte [ffv_pgf + bx], 2
+    jne .n
+    mov di, bx
+    shl di, 1
+    mov ax, [ffv_pgt + di]
+    mov cl, ah
+    add cl, FFV_PGC
+    cmp cl, [ffv_bud]
+    ja .n
+    sub [ffv_bud], cl
+    sub cl, FFV_PGC
+    mov byte [ffv_pgf + bx], 0
+    xor ah, ah
+    mov si, ax
+    shl si, 1
+    add si, ax
+    add si, ffv_pal
+    mov dx, 3C8h
+    out dx, al
+    inc dx
+    xor ch, ch
+    mov ax, cx
+    shl cx, 1
+    add cx, ax                  ; bytes, and a pair of them is two of code
+    mov ax, 48
+    sub ax, cx
+    shl ax, 1
+    add ax, ffv_unrolled
+    jmp ax                      ; STKBALANCE-OK: straight code, and its RET is ours
+.n:
+    ret
+
+; the groups: first entry, colours. The lamps, the runs, the ball, the art, the
+; displays
+ffv_pgt:
+    db 158, 8, 166, 8, 174, 8, 182, 1, 183, 8, 191, 4, 195, 5, 200, 8, 208, 7
+    db 215, 5, 220, 8, 228, 6, 234, 8, 242, 7, 249, 7
+    db 96, 6, 102, 6, 108, 6, 114, 4, 118, 4, 122, 4, 126, 5, 131, 3, 134, 6
+    db 140, 3, 143, 6, 149, 6, 155, 3
+    db 64, 16
+    db 0, 8, 8, 8, 16, 8, 24, 8, 32, 8, 40, 8, 48, 8, 56, 8
+    db 80, 16
+; each run's bytes into PL_BEFORE's
+ffv_pra:
+    db 0, 18, 36, 54, 66, 78, 90, 105, 114, 132, 141, 159, 177
+; each lamp's group
+ffv_pgl:
+    times 8 db 0
+    times 8 db 1
+    times 8 db 2
+    db 3
+    times 8 db 4
+    times 4 db 5
+    times 5 db 6
+    times 8 db 7
+    times 7 db 8
+    times 5 db 9
+    times 8 db 10
+    times 6 db 11
+    times 8 db 12
+    times 7 db 13
+    times 7 db 14
+%if $ - ffv_pgl != FFV_NLQ
+ %error "ffv_pgl: a group for each lamp"
+%endif
+
+%macro FFVPAL_VARS 0
+    align 2, db 0
+ffv_pbk:    dw 0                ; the block, in [ffv_dseg] (0: none)
+ffv_peng:   dw 0                ; the engine's segment
+ffv_p0:
+ffv_plk:    times PL_SIZE db 0  ; the look's record
+ffv_pwant:  times FFPL_SIZE db 0 ; what the engine last asked for
+    align 2, db 0
+ffv_prn:    times FFV_NRUN dw 0 ; a run's next step, by [ffv_now]
+ffv_pbn:    dw 0                ; the ball's
+ffv_prt:    times FFV_NRUN db 0 ; a run's ticks a step
+ffv_prp:    times FFV_NRUN db 0 ; ...and its frame
+ffv_pgf:    times FFV_PGN db 0  ; a group: 1 to be made, 2 to be written
+ffv_pper:   db 0
+ffv_pcnt:   db 0
+ffv_phit:   db 0
+ffv_pbf:    db 0                ; the ball is in its flare
+ffv_pbp:    db 0                ; its frame
+ffv_skin:   db 0                ; which ball (0: the first)
+    align 2, db 0
+ffv_p1:
+%endmacro

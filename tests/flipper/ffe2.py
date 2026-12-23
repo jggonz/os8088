@@ -45,7 +45,7 @@ RATE = {"vga": 140, "cga": 120, "herc": 100}
 FIELDS = ["x", "y", "vx", "vy", "level", "state", "fp0", "fp1", "fp2", "score",
           "drops", "gate", "ball", "mode", "locks", "mult"]
 SNAP = struct.Struct("<iihhHHHHHIHHHHHHH")          # the 16, and the step count's low word
-BATCH = 256
+BATCH = 64                                    # ffeng.asm FFE_TBATCH
 TCAM = struct.Struct("<HHHBxH")                     # ffe_tlogcam's record: FFE_TCAM bytes
 
 # The model's trace, made in a process of its own: sim/ has modules whose
@@ -167,6 +167,18 @@ def boot(card):
     return ui
 
 
+def now(g):
+    """The model's state as it stands, a snapshot's bytes: gathered off the
+    table's list of places and bytes, as ffe_tbatch logs one (FLIPPER-SPEC 85)."""
+    m, out = g.m, b""
+    lst = struct.unpack("<40H", m.read(g.ebase + g.word(g.eat("ffe_tlist")), 80))
+    for a, n in zip(lst[::2], lst[1::2]):
+        if not n:
+            break
+        out += m.read(g.ebase + a, n)
+    return out[:SNAP.size]
+
+
 def play(g, games, cost=None):
     """Every game's inputs through the guest, a batch at a time. -> (steps
     compared, the first mismatch or None)."""
@@ -240,14 +252,15 @@ def trace(card, steps):
         print("     the script met: %d ball(s) saved, %d saved ball(s) lost, %d skill shot(s) settled by "
               "another lane, %d head-on step(s), %d lock(s), %d skill shot(s); the last game is the rattle at %d"
               % (cov["saved"], cov["drain2"], cov["wrong"], cov["headon"], cov["lock"], cov["skill"], RATTLE[card]))
-        lacks = [k for k in NEED if not cov[k]]
-        if lacks:
-            print("  THE SCRIPT DOES NOT MEET: %s (look for seeds again: SEEDS)" % ", ".join(lacks))
-            return False
+        # (a mismatch first: a short script's missing events must not hide one)
         if bad:
             print("  MISMATCH at step %d (input %02x): %s" % (bad["step"], bad["key"],
                   ", ".join("%s model %d guest %d" % f for f in bad["fields"])))
             print("     the step before: %s" % dict(zip(FIELDS, bad["before"] or [])))
+            return False
+        lacks = [k for k in NEED if not cov[k]]
+        if lacks:
+            print("  THE SCRIPT DOES NOT MEET: %s (look for seeds again: SEEDS)" % ", ".join(lacks))
             return False
         print("     all matched")
         g.m.key("Escape")
@@ -722,7 +735,7 @@ def frames(card, images=768):
                 m.pause()
                 hits += [(names[h["addr"]], h["cycles"]) for h in tr.hits if h["addr"] in names]
                 cams += list(TCAM.iter_unpack(m.read(g.eat("ffe_tlog"), TCAM.size * len(chunk))))
-                got = list(SNAP.unpack(m.read(g.eat("ffs_x"), SNAP.size)))[:16]
+                got = list(SNAP.unpack(now(g)))[:16]
                 want = snaps[i + len(chunk) - 1]
                 synced += got == [v & 0xFFFF if n in "H" else v for v, n in zip(want, "iihhHHHHHIHHHHHH")]
             s1 = g.state()
@@ -731,7 +744,7 @@ def frames(card, images=768):
             ffe1.table(rate, {k: [v[j] for j in live] for k, v in parts.items()})
             print("    missed retraces %d, waits that gave up %d, in %d frames"
                   % (s1["miss"] - s0["miss"], s1["tos"] - s0["tos"], s1["frames"] - s0["frames"]))
-            wh = [struct.unpack("<H", m.read(g.eat(k), 2))[0]
+            wh = [struct.unpack("<H", m.read(g.eat(k), 2))[0] if k in g.e else 0      # (a table's own: EH's walks)
                   for k in ("ffe_wcom", "ffe_wover", "ffe_wstop", "ffe_wlate", "ffe_wmarg")]
             print("    the wheel: %d commits, %d past the deadline, %d stops; %d walks put off; margin %d counts"
                   % tuple(wh))
@@ -823,7 +836,7 @@ def camera(card, images=6144):
                     c["cam"] = cam                        # (go on from the guest's)
                 j.image(n, cam0, cam, line, fl & 1, c["why"])
                 n += 1
-            got = list(SNAP.unpack(m.read(g.eat("ffs_x"), SNAP.size)))[:16]
+            got = list(SNAP.unpack(now(g)))[:16]
             want = snaps[i + len(chunk) - 1]
             synced += got == [v & 0xFFFF if k in "H" else v for v, k in zip(want, "iihhHHHHHIHHHHHH")]
         s1 = g.state()

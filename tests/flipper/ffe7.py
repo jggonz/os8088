@@ -50,7 +50,6 @@ prices fs_pause's batch. It boots MartyPC. Suite rows flipper-states-<card>
 import argparse
 import struct
 import sys
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -159,6 +158,7 @@ class Run:
         """The ball put somewhere, at a frame's start (ffe_tmoved)."""
         g, m = self.g, self.m
         m.write(g.eat("ffs_x"), xy + struct.pack("<hhHH", 0, vy, 0, A["FFST_PLAY"]))
+        self.poke(cool_hole=0, cool_worm=0)      # (the table's own: ffe_tmoved clears what is the engine's)
         m.write(g.eat("ffe_tjk"), b"\1")
 
     def park(self):
@@ -181,7 +181,7 @@ class Run:
         g, m = self.g, self.m
         with M.bp_trace(m, *self.calls, regs=True) as tr:
             ok = tr.until(cond, what, limit, required=False)
-            time.sleep(0.15)                     # (the frame's own calls, to its end)
+            M.guest_sleep(m, 0.3)                     # (the frame's own calls, to its end)
         if not ok:
             print("       (waited for %s and it did not come)" % what)
         out = []
@@ -467,7 +467,7 @@ def music(card):
             m.key("KeyR")
             tr.until(lambda: R.w("ffs_ball") == 1 and R.w("ffs_state") != A["FFST_OVER"], "a new game", 10,
                      required=False)
-            time.sleep(0.15)
+            M.guest_sleep(m, 0.3)
         u = R.music()
         say("R: a new game - ball 1, no score, the table's song from its top",
             R.w("ffs_ball") == 1 and R.score() == 0
@@ -1012,7 +1012,7 @@ def refuse(machine="os8088_5150_cga_gla_256k", card="cga"):
             d0 = m.disk()
             with M.bp_trace(m, g.at("..@ff_t_read0"), g.at("ff_load"), log=False) as tr:
                 m.key("Enter")
-                time.sleep(1.5)
+                M.guest_sleep(m, 6.0)
                 reads = tr.n
             d1 = m.disk()
             m.pause()

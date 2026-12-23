@@ -490,7 +490,7 @@ def run(card, look):
 
         # --- from attract ----------------------------------------------------
         s = h.open("attract, its image %d" % g.word(g.eat("ffa_at")))
-        if not m.read(g.eat("ffa_on"), 1)[0]:
+        if not m.read(g.eat("ffe_attr"), 1)[0]:
             h.fail("the game is not in attract")
         h.page(0, s["st"]["pose"])
         if look:
@@ -577,7 +577,7 @@ def run(card, look):
         m.key("Enter")
         for _ in range(400):
             m.advance(frames=10)
-            if not m.read(g.eat("ffa_on"), 1)[0] and g.word(g.eat("ffs_state")) == A["FFST_PLAY"]:
+            if not m.read(g.eat("ffe_attr"), 1)[0] and g.word(g.eat("ffs_state")) == A["FFST_PLAY"]:
                 break
         m.advance(frames=60)
         m.key("Space", down=True, up=False)

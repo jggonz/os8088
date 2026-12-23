@@ -55,6 +55,7 @@ T = ffe1.T
 A = T.A
 HZ = M.GUEST_HZ
 NSPR = A["FFJ_MAXSPR"]
+ENS = A["FFJ_MAXSPR2"]        # (what the engine has room for, whatever the card and the table)
 STEPS = 4                                           # the model's steps an image, half refresh
 # images a change may wait for the wheel, by class (ffeng.asm ffe_queue: FAST
 # 1, SLOW FFW_PRO, AMBIENT twice that), and the image it is then written in
@@ -94,7 +95,7 @@ class Watch:
         self.recs, self.marks = [], []
         self.part = 0
         # (one read takes ffe_pose, ffe_pt, ffe_page and ffe_ptru: they stand so)
-        assert (g.e["ffe_page"] - g.e["ffe_pose"], g.e["ffe_ptru"] - g.e["ffe_pose"]) == (3 * NSPR, 4 * NSPR), \
+        assert (g.e["ffe_page"] - g.e["ffe_pose"], g.e["ffe_ptru"] - g.e["ffe_pose"]) == (3 * ENS, 4 * ENS), \
             "ffeng.asm's ffe_pose, ffe_pt, ffe_page, ffe_ptru are no longer one after another"
         if card == "vga":
             m.pause()
@@ -112,8 +113,8 @@ class Watch:
         x["r"] = m.read(g.eat("ffe_r"), 1)[0]
         x["t"] = struct.unpack("<I", m.read(g.eat("ffs_t"), 4))[0]
         x["bk"] = m.read(g.eat("ffe_bk"), 1)[0]
-        blk = m.read(g.eat("ffe_pose"), 5 * NSPR)                    # ffe_pose, _pt, _page, _ptru
-        x["pose"], x["page"], x["ptru"] = blk[0:2 * NSPR:2], blk[3 * NSPR:4 * NSPR], blk[4 * NSPR:5 * NSPR]
+        blk = m.read(g.eat("ffe_pose"), 4 * ENS + NSPR)              # ffe_pose, _pt, _page, _ptru
+        x["pose"], x["page"], x["ptru"] = blk[0:2 * NSPR:2], blk[3 * ENS:3 * ENS + NSPR], blk[4 * ENS:4 * ENS + NSPR]
         if self.card == "vga":
             raw = m.read(g.vat("ffv_cyc"), 6 * len(self.cyc))
             x["pos"] = [raw[6 * i + 5] for i in range(len(self.cyc))]

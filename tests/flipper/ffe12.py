@@ -29,6 +29,7 @@ import ffe2                # noqa: E402
 import os88marty as M      # noqa: E402
 
 A = ffe1.T.A
+BEHINDH = 2          # halved images of a run whose ball may stand a refresh at its last place
 
 
 class Glass:
@@ -133,12 +134,14 @@ def follow(g, glass, n, hmax=0):
             # second refresh, whole)
             if w and hf and not per:
                 w = min(w, glass.wrong(obs, now, pp))
-            if w and (not hf or now["pose"] != prev["pose"]) and not glass.wrong(obs, h, pp, (prev, h)):
+            if w and not glass.wrong(obs, h, pp, (prev, h)):
                 # right but for the ball's box, still or partly the last
-                # image's: sprites' lines went first and the beam was at the
-                # ball (FLIPPER-SPEC 52: for one refresh, and the engine
-                # before the half-steps does it too). In a halved image that
-                # is excused only when a sprite did change pose in it
+                # image's: sprites' lines went first, or the image's work ran
+                # past the first rise, and the beam was at the ball
+                # (FLIPPER-SPEC 52: for one refresh, and the engine before the
+                # half-steps does it too). Counted, and in halved images
+                # BEHINDH at most: a second box written whatever the beam is
+                # 19 of 109
                 c["behind"] += 1
                 c["behindh"] += bool(hf)
                 w = 0
@@ -176,7 +179,7 @@ def fine(g, on):
     g.m.write(g.eat("ffe_set"), bytes([cur | A["FFS_FINE"] if on else cur & ~A["FFS_FINE"]]))
 
 
-def run(card, images, first):
+def run(card, images, first, attract=True):
     with ffe2.boot(card) as ui:
         g = ffe1.Game(ui, card)
         g.start()
@@ -217,7 +220,8 @@ def run(card, images, first):
             at += k
         report("the game", tot)
         # (nine in ten of the steps a card halves; the CGA's 16 lines is two in three)
-        ok &= not tot["torn"] and (not tot["can"] or tot["ball"] >= 0.6 * tot["can"])
+        ok &= tot["behindh"] <= BEHINDH
+        ok &= not tot["torn"] and (not tot["can"] or tot["ball" if attract else "half"] >= 0.6 * tot["can"])   # (640K's ball lies on the table as the view moves)
         # the option off: one step, as it always was
         fine(g, False)
         script(g, inputs[at:at + 40])
@@ -230,6 +234,10 @@ def run(card, images, first):
         m.bp_exec()
         print("     the fine scroll off: %d of 38 images halved" % hon)
         ok &= not hon
+        if not attract:                            # (640K has no show: ffk2.py --halves)
+            m.run(); m.key("Escape"); m.advance(frames=30)
+            print("     %s: %s" % (card, "every frame is the table at its line" if ok else "FAILED"))
+            return ok
         # attract, which this engine does not open in: asked for
         fine(g, True)
         m.write(g.eat("ffe_tgo"), b"\0")
@@ -239,7 +247,7 @@ def run(card, images, first):
         m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
         for _ in range(40):
             m.run(); m.advance(frames=4); m.pause()
-            if m.read(g.eat("ffa_on"), 1)[0]:
+            if m.read(g.eat("ffe_attr"), 1)[0]:
                 break
         else:
             assert False, "attract did not begin"

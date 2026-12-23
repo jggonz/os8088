@@ -1,8 +1,8 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffk640r.inc - 640K's RULES: ksim.py's krules, relight,
 ; earn, fit, program and turbo_off, ported line for line (FLIPPER-SPEC 74).
-; Part of the engine assembled with FF_TABLE = 2; ffp_step calls ffp_rules
-; once a step, after the ball.
+; Part of the table's own code (ffk640.asm); ffp_step calls ffp_rules once a
+; step, after the ball.
 ;
 ; The step's events are the list ([ffs_ev]), and what the rules raise joins
 ; its end and is read in its turn, as the model's is. The points of a step
@@ -112,7 +112,7 @@ ffk_fit:
     cmp cl, FFKD_DISK
     jne .nd
     mov word [ffs_gate], 1      ; the drive opens, and is lit
-    mov word [ffk_gx1], 0
+    mov word [ffp_sg1], 0
     mov word [ffs_dlit], 1
 .nd:
     call ffk_relight
@@ -359,7 +359,7 @@ ffp_rules:
     mov ax, 1
     call ffk_earn
 .ch2:
-    cmp word [ffk_bx1], 0       ; (no chip stands)
+    cmp word [ffp_sb1], 0       ; (no chip stands)
     jne .end1
     cmp word [ffs_drop_t], 0
     jne .end1

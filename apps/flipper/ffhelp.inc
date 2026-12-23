@@ -30,7 +30,12 @@
 
 ; --- the room's end: the glyphs, and what help keeps while it is open --------
 FHP_GLY     equ ffv_cov + FFCOV_ROOM - FFH_GLYB
-FHP_SAV     equ FHP_GLY - FFJ_MAXSPR    ; the poses the engine last asked for
+%ifdef HP_VGA
+HP_NSPR     equ FFJ_MAXSPR      ; the sprites this card's module has room for
+%else
+HP_NSPR     equ FFJ_MAXSPR2
+%endif
+FHP_SAV     equ FHP_GLY - HP_NSPR ; the poses the engine last asked for
 FHP_PX      equ FHP_SAV - 2     ; the last picture: its first unit less its x...
 FHP_PY      equ FHP_SAV - 4     ; ...its first line less its y, card lines
 FHP_ROLE    equ FHP_SAV - 6     ; TEXT: the colour (0..3; 4 the chip)
@@ -42,7 +47,8 @@ FHP_BY0     equ FHP_SAV - 20    ; a box: its first line, the one past its last
 FHP_BY1     equ FHP_SAV - 22
 FHP_BX0     equ FHP_SAV - 24    ; ...its first unit, and its units
 FHP_BW      equ FHP_SAV - 26
-%if FFJ_MAXSPR + 26 + FFH_GLYB > FFH_TAIL
+FHP_VCOL    equ FHP_SAV - 30    ; the VGA's: the four roles' DAC entries
+%if HP_NSPR + 30 + FFH_GLYB > FFH_TAIL
  %error "ffabi.inc's FFH_TAIL is short of help's notes"
 %endif
 
@@ -57,7 +63,7 @@ HP_ROWS     equ 24
 HP_LINE0    equ 604             ; the grid's first line: 192 centred in 200
 HP_CELL     equ 8
 HP_PAGE     equ 600             ; ...and the screen's
-HP_DAC      equ 240             ; the four colours
+HP_DAC      equ 240             ; the four colours, when the chunk brings its own
  %macro HP_NEXT 0               ; DI: the same unit, a line down
     add di, FFV_STRIDE
  %endmacro
@@ -465,7 +471,8 @@ fhp_char:
     out dx, ax
     jne .plain
     push di
-    mov ax, (HP_DAC + HP_MARK) * 257
+    mov al, [FHP_VCOL + HP_MARK]
+    mov ah, al
  %rep 8
     mov [es:di], ax
     add di, FFV_STRIDE
@@ -473,7 +480,9 @@ fhp_char:
     pop di
     xor cl, cl
 .plain:
-    add cl, HP_DAC              ; CL = the colour
+    mov bl, cl                  ; CL = the colour
+    xor bh, bh
+    mov cl, [FHP_VCOL + bx]
     inc dx
     mov bx, fhp_nib             ; a nibble's four pixels as planes
 .row:
@@ -676,19 +685,19 @@ fhp_box:
 .v:
     mov ax, 0102h               ; the outer pixel each side: planes 0 and 3
     out dx, ax
-    mov al, HP_DAC + HP_MARK
+    mov al, [FHP_VCOL + HP_MARK]
     mov [es:di], al
     mov ax, 0802h
     out dx, ax
-    mov al, HP_DAC + HP_MARK
+    mov al, [FHP_VCOL + HP_MARK]
     mov [es:di + bx], al
     mov ax, 0202h               ; ...the one inside it: 1 and 2
     out dx, ax
-    mov al, HP_DAC + HP_GROUND
+    mov al, [FHP_VCOL + HP_GROUND]
     mov [es:di], al
     mov ax, 0402h
     out dx, ax
-    mov al, HP_DAC + HP_GROUND
+    mov al, [FHP_VCOL + HP_GROUND]
     mov [es:di + bx], al
 %else
 .v:
@@ -716,12 +725,12 @@ fhp_box:
     call fhp_at
     pop ax
 %ifdef HP_VGA
-    push ax
+    mov bx, ax
+    xor bh, bh
     mov dx, 3C4h
     mov ax, 0F02h
     out dx, ax
-    pop ax
-    add al, HP_DAC
+    mov al, [FHP_VCOL + bx]
 %else
     neg al                      ; (0 black; 3 white on either card)
     sbb al, al
@@ -863,7 +872,7 @@ fhp_open:
     mov si, ffv_poset
 %endif
     mov di, FHP_SAV
-    mov cx, FFJ_MAXSPR
+    mov cx, HP_NSPR
     rep movsb
 %ifdef HP_VGA
     xor al, al
@@ -886,6 +895,16 @@ fhp_open:
     out dx, ax
 .nob:
     call fhp_blank
+    mov ax, [ffv_cov + FFHC_RGB] ; THE FOUR COLOURS: entries of the table's own,
+    mov dx, [ffv_cov + FFHC_RGB + 2] ; which it has none to spare beside...
+    cmp byte [ffv_cov + FFHC_OWN], 0
+    jne .own
+    mov ax, HP_DAC + 256 * (HP_DAC + 1) ; ...or 240 to 243, and the chunk's in them
+    mov dx, HP_DAC + 2 + 256 * (HP_DAC + 3)
+.own:
+    mov [FHP_VCOL], ax
+    mov [FHP_VCOL + 2], dx
+    jne .cd
     mov dx, 3C8h
     mov al, HP_DAC
     out dx, al
@@ -896,6 +915,14 @@ fhp_open:
     lodsb
     out dx, al
     loop .c
+.cd:
+%elif FV_KIND = FFK_CGA
+    mov ax, 5555h               ; the accent: the table's colour 1 - or white, for a
+    cmp byte [ffv_cov + FFHC_OWN], 0 ; table that may be in 640 dots of one, where 1
+    je .ink                     ; is every other dot
+    mov ax, 0FFFFh
+.ink:
+    mov [fhp_ink + 2 * HP_ACCENT], ax
 %endif
     ret
 
@@ -918,14 +945,14 @@ fhp_shut:
     pop es                      ; every sprite on it in the pose asked for,
     mov si, ffv_poset           ; and nothing owed
     mov di, ffv_gp
-    mov cx, FFJ_MAXSPR
+    mov cx, HP_NSPR
     rep movsb
     xor ax, ax
     mov di, ffv_gowe
-    mov cx, FFJ_MAXSPR
+    mov cx, HP_NSPR
     rep stosb
     mov di, ffv_gin
-    mov cx, FFJ_MAXSPR
+    mov cx, HP_NSPR
     rep stosb
     mov [ffv_gln], ax
     mov [ffv_pp + FV_DOWE + 2], ax
@@ -954,7 +981,8 @@ fhp_clear:
     mov ax, 0F02h
     out dx, ax
     mov di, HP_VRAM
-    mov ax, (HP_DAC + HP_GROUND) * 257
+    mov al, [FHP_VCOL + HP_GROUND]
+    mov ah, al
     mov cx, HP_LINES * FFV_STRIDE / 2
     rep stosw
     ret

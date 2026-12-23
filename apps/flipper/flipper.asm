@@ -56,21 +56,14 @@
 %include "drivers/sound/sndpkg.inc" ; SOUND.DRV's FM door (ffsnd.inc)
 
 ; SHELL: the window's content is the shell's to size (ffshell.inc ff_shopen)
-FF_PENG     equ 0               ; the parts' rows (the table below): the
-FF_PENG2    equ 6               ; engines, Event Horizon's and 640K's
+FF_PENG     equ 0               ; the parts' rows (the table below): the engine
 FF_PVIDEO   equ 1               ; ...+ FFK_*
 FF_PLOAD    equ 4
 FF_NCLAIM   equ 8               ; claims a launch may hold at once
 FF_SCRATCH  equ 48000 + 1024    ; the VGA's band buffer: a band and its read
 ; what a launch claims at its most, KB (FLIPPER-SPEC 23's table, measured on
 ; the first frame, plus what is held only while it loads): the pre-check's
-FF_NEEDKB_VGA  equ 274
-FF_NEEDKB_CGA  equ 332
-FF_NEEDKB_HERC equ 423
-FF_NEEDKB2_VGA  equ 178         ; ...640K's: no level 1 of the collision map
-FF_NEEDKB2_CGA  equ 220         ; and no clips (FLIPPER-SPEC 77)
-FF_NEEDKB2_HERC equ 302
-FF_ENGKB    equ 52              ; ...and an engine, when it is not here yet
+FF_ENGKB    equ 54              ; what the engine takes, when it is not here yet
 FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
 
 ; the launch's answers ([ff_err]), each a sentence in the window and a toast
@@ -82,6 +75,7 @@ FFERR_TABLE equ 4               ; the table file is missing or not ours
 FFERR_MEM   equ 5
 FFERR_MODE  equ 6               ; the mode or the bracket was refused
 FFERR_ABI   equ 7               ; a module is not this build's
+FFERR_TVER  equ 8               ; the table's code is for another engine
 
 ; a verb in a part: BX = its data segment, a far call through the vector the
 ; binding wrote (FLIPPER-SPEC 5.2)
@@ -133,68 +127,40 @@ ff_ret:
     ret
 
 ; -----------------------------------------------------------------------------
-; ff_engine - THE ENGINE THE TABLE NAMES (FLIPPER-SPEC 71): its header's byte
-; FFT_ENG, read with the table's picture ([ff_teng]). Fetched when it is not
-; here, and kept from game to game until a table wants the other. CF = 1: it
-; would not come, or it is not this build's ([ff_err])
+; ff_engine - THE ENGINE, every table's (FLIPPER-SPEC 85). Fetched by the first
+; launch and kept. CF = 1: it would not come, or it is not this build's
+; ([ff_err])
 ; -----------------------------------------------------------------------------
 ff_engine:
-    mov byte [ff_err], FFERR_TABLE
-    mov al, [ff_teng]
-    cmp al, FFENG_K640
-    ja .bad                     ; (an engine this build has not got)
-    cmp al, [ff_eng]
-    je .here
-    call ff_engdrop
+    cmp byte [ff_eng], 0
+    jne .here
     mov byte [ff_err], FFERR_PART
-    mov al, [ff_teng]
-    call ff_engrow
+    mov al, FF_PENG
     call op_fetch
     jc .r
-    mov al, [ff_teng]
-    mov [ff_eng], al
+    mov byte [ff_eng], 1
 .here:
     mov byte [ff_err], FFERR_ABI
     push es
-    mov al, [ff_eng]
-    call ff_engrow
-    mov ah, 'E'
+    mov ax, FF_PENG | ('E' << 8)
     mov cl, FFE_NVERB
     mov di, ff_ev
     call ff_bind
     jc .out
     mov [ff_eds], bx
     mov es, bx
-    mov ax, [es:FFE_HEADP]
-    mov [ff_ehead], ax
+    mov ax, [es:FFE_TABP]
+    mov [ff_etab], ax
     mov ax, [es:FFE_KMAPP]
     mov [ff_ekmap], ax
     clc
 .out:
     pop es
     jnc .r
-    call ff_engdrop
-.bad:
-    stc
-.r:
-    ret
-
-; ff_engrow - AL = FFENG_* -> AL = its part's row
-ff_engrow:
-    or al, al
-    jz .r                       ; (FF_PENG)
-    mov al, FF_PENG2
-.r:
-    ret
-
-; ff_engdrop - no engine is here. Clobbers AX
-ff_engdrop:
-    mov al, 0FFh
-    xchg al, [ff_eng]
-    cmp al, 0FFh
-    je .r
-    call ff_engrow
+    mov byte [ff_eng], 0
+    mov al, FF_PENG
     call op_drop
+    stc
 .r:
     ret
 
@@ -320,16 +286,11 @@ ff_launch:
     shr bx, cl                  ; ...KB
     mov al, [ff_card]
     xor ah, ah
-    cmp byte [ff_teng], FFENG_EH
-    je .m0
-    add al, 3
-.m0:
-    shl ax, 1
     mov si, ax
-    mov ax, [ff_needkb + si]
-    mov dl, [ff_teng]
-    cmp dl, [ff_eng]
-    je .m00
+    mov al, [ff_need + si]
+    shl ax, 1
+    cmp byte [ff_eng], 0
+    jne .m00
     add ax, FF_ENGKB
 .m00:
     mov di, ff_e5 + 6
@@ -477,27 +438,71 @@ ff_load:
     mov byte [ff_err], FFERR_TABLE
     mov word [ff_ent + FFD_OFF], 0
     mov word [ff_ent + FFD_OFF + 2], 0
-    mov word [ff_ent + FFD_PLEN], FFE_HEADSZ
+    mov ah, [ff_need + 3]       ; the head and, straight behind it, the table's
+    or ah, ah                   ; code: ONE READ, as long as the window has seen
+    jz .hdef                    ; this file say (FFT_NEED)
+    cmp ah, FFE_TABSZ / 1024
+    jbe .hlen
+.hdef:
+    mov ah, FFE_HEADSZ / 1024
+.hlen:
+    xor al, al
+    shl ax, 1
+    shl ax, 1
+    mov [ff_ent + FFD_PLEN], ax
     mov byte [ff_ent + FFD_FLAGS], 0
-    mov dx, [ff_eds]
-    mov bx, [ff_ehead]
+    mov dx, [ff_eds]            ; (over the table's code: this launch's follows)
+    mov bx, [ff_etab]
     call ff_read
     jnc .h1
     jmp .fail
 .h1:
+    mov [ff_hgot], ax
     mov cx, ax
     mov es, [ff_eds]
-    mov si, [ff_ehead]
+    mov si, [ff_etab]
+    mov [ff_ehead], si
     FF_LCALL FFLD_CHECK
     jc .hbad
-    mov al, [es:si + FFT_ENG]   ; (the file is the one whose picture was read)
-    cmp al, [ff_eng]
-    je .h2
+    call ff_ptotal              ; (the bar's whole length, off the directory)
+    ; --- the table's own code (FLIPPER-SPEC 85), linked to this engine --------
+    mov al, FFC_CODE
+    xor dl, dl
+    call ff_getchunk
+    jc .hbad
+    push dx
+    mov es, [ff_eds]
+    mov si, [ff_etab]
+    mov al, [ff_card]           ; what this card reads of the head, to the far
+    FF_LCALL FFLD_HEAD          ; end of the room; the code to its beginning
+    pop dx
+    jnc .h2
 .hbad:
     jmp .fail
 .h2:
+    mov [ff_ehead], si
+    push dx
+    mov es, dx
+    mov cx, [ff_ent + FFD_ULEN]
+    mov si, [ff_ehead]
+    mov al, [ff_sh + FFSB_SEL]
+    inc ax
+    cmp al, [ff_last]
+    mov [ff_last], al
+    mov al, 0
+    je .h3
+    inc ax                      ; (another table than the last)
+.h3:
+    mov dx, [ff_eds]
+    mov byte [ff_err], FFERR_TVER
+    FF_LCALL FFLD_LINK
+    pop dx
+    pushf
+    call ff_dropclaim
+    popf
+    jc .hbad
+    mov byte [ff_err], FFERR_TABLE
     call ff_hfind               ; (its help pages: where, for H)
-    call ff_ptotal              ; (the bar's whole length, off the directory)
     mov ax, [ff_ehead]
     mov [ff_link + FFL_HEAD], ax
     mov al, FFC_DESC            ; where the inline chunks are, in that segment
@@ -581,6 +586,15 @@ ff_load:
     call ff_getchunk
     jc .fail
     mov [ff_link + FFL_BALL0], dx
+    mov word [ff_link + FFL_BALL1], 0
+    mov al, FFC_BALL            ; (a table's second ball: FLIPPER-SPEC 83)
+    mov dl, 1
+    call ff_find
+    jc .oneb
+    call ff_getent
+    jc .fail
+    mov [ff_link + FFL_BALL1], dx
+.oneb:
     mov byte [ff_err], FFERR_MEM
     mov ax, (FF_SCRATCH + 15) / 16
     mov bl, MEMP_CLAIM
@@ -984,7 +998,10 @@ ff_rdchunk:
     jc .bad                     ; (the buffer cannot hold the read)
     push bx
     push dx
+    call ff_had                 ; (the table's code: with the head, already)
+    jnc .in
     call ff_read
+.in:
     pop dx
     pop bx
     jc .bad
@@ -1024,6 +1041,38 @@ ff_rdchunk:
 .bad:
     stc
     pop es
+    ret
+
+; ff_had - ff_ent is the table's code and came with the head's read ([ff_hgot]
+; bytes, still where they were read): moved to DX:BX. -> CF = 0, AX = its bytes;
+; CF = 1: it is to be read. Clobbers CX, SI, DI
+ff_had:
+    cmp byte [ff_ent + FFD_ID], FFC_CODE
+    jne .no
+    cmp word [ff_ent + FFD_OFF + 2], 0
+    jne .no
+    mov si, [ff_ent + FFD_OFF]
+    mov cx, [ff_ent + FFD_PLEN]
+    mov ax, si
+    add ax, cx
+    jc .no
+    cmp ax, [ff_hgot]
+    ja .no
+    mov ax, cx
+    push es
+    push ds
+    mov es, dx
+    mov di, bx
+    add si, [ff_etab]
+    mov ds, [ff_eds]
+    cld
+    rep movsb
+    pop ds
+    pop es
+    clc
+    ret
+.no:
+    stc
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1117,8 +1166,12 @@ ff_ptotal:
     mov es, [ff_eds]
     mov si, [ff_ehead]
     mov cx, [es:si + FFT_NCHUNK]
-    mov bx, [es:si + FFT_HEADLEN]
-    mov ax, FFE_HEADSZ / 1024
+    mov bx, [ff_hgot]
+    mov ax, bx
+    mov al, ah
+    xor ah, ah
+    shr ax, 1
+    shr ax, 1
     mov [ff_pdone], ax
     mov [ff_ptot], ax
     add si, FFT_DIR
@@ -1131,7 +1184,7 @@ ff_ptotal:
 .ours:
     cmp word [es:si + FFD_OFF + 2], 0
     jne .big
-    cmp [es:si + FFD_OFF], bx   ; (in the head: read already)
+    cmp [es:si + FFD_OFF], bx   ; (read already, with the head)
     jb .n
 .big:
     cmp byte [es:si + FFD_ID], FFC_HELP ; (H's to read, and no launch's)
@@ -1981,7 +2034,7 @@ ff_vgaart:
     ret
 
 ; --- data -----------------------------------------------------------------------
-ff_fname:   db 'EVENTHZN.FFT', 0 ; SHELL: the selected table's (ff_shfname)
+ff_fname:   times 13 db 0       ; SHELL: the selected table's (ff_shfname): 8.3 and its 0
 ff_ldmsg:   db 'Loading the table...', 0 ; SHELL: on the status line
 ff_ptot:    dw 0                ; the bar: clusters to read, read, its pixels
 ff_pdone:   dw 0
@@ -1993,23 +2046,29 @@ ff_tpl:                         ; SHELL: placed and sized by ff_shopen
     OS88_CLASS ff_cls, 0, PAINT, ff_paint, ONKEY, ff_onkey, ONCLICK, ff_onclick, \
                ABOUT, ff_about, ONMOUSEUP, ff_onup, ONDRAG, ff_ondrag
 ff_ttl:     db 'Floppy Flipper', 0
-ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7
+ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7, ff_e8
 ff_e0:      db '                                    ', 0
 ff_e1:      db 'No display here can run it.         ', 0
 ff_e2:      db 'An MCGA cannot scroll the table.    ', 0
 ff_e3:      db 'A part of the game would not load.  ', 0
 ff_e4:      db 'The table file is damaged.          ', 0 ; SHELL
 ff_e5:      db 'Needs 000K of free memory: has 000K.', 0
-ff_needkb:  dw FF_NEEDKB_VGA, FF_NEEDKB_CGA, FF_NEEDKB_HERC
-            dw FF_NEEDKB2_VGA, FF_NEEDKB2_CGA, FF_NEEDKB2_HERC
-ff_eng:     db 0FFh             ; the engine that is here (FFENG_*; 0FFh none)...
-ff_teng:    db 0                ; ...and the selected table's (ff_shpic)
+ff_need:    db 0, 0, 0, 0       ; what the selected table's launch claims by card,
+                                ; in 2KB, and its first read, KB (FFT_NEED:
+                                ; ff_shpic)
+ff_eng:     db 0                ; the engine is here
+ff_last:    db 0                ; the table last launched: its place in the list + 1
 %if FFK_VGA != 0 || FFK_CGA != 1 || FFK_HERC != 2
- %error "ff_needkb is indexed by FFK_*"
+ %error "ff_need is indexed by FFK_*"
 %endif
 ff_e6:      db 'The display mode was refused.       ', 0
 ff_e7:      db 'A module does not match this build. ', 0
-ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t_abi
+ff_e8:      db 'This table wants another version.   ', 0
+%if $ - ff_e8 != ff_e8 - ff_e7
+ %error "the sentences are of one length"
+%endif
+ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t_abi, ff_t_tver
+    TOASTSTR ff_t_tver, 'Table: other version'
     TOASTSTR ff_t_small, 'Needs the full kernel'
     TOASTSTR ff_t_disp, 'No display can run this'
     TOASTSTR ff_t_mcga, 'MCGA cannot scroll it'
@@ -2018,20 +2077,18 @@ ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t
     TOASTSTR ff_t_mode, 'The mode was refused'
     TOASTSTR ff_t_abi, 'A module does not match'
 
-    OS88_PARTS_BEGIN 7
+    OS88_PARTS_BEGIN 6
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 0 build/flipper/ffeng.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 1 ffvga.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 2 ffcga.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 3 ffherc.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 4 ffload.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 5 ffshell.bin (SHELL)
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 6 ffk640.bin (640K's engine)
     OS88_PARTS_END
 
 ; SHELL: os88ui.inc is the shell part's now (the About card went with it)
 %include "os88fsxw.inc"         ; fsxw_pick (SPEC.md 53.1.2.1)
 %include "os88data.inc"         ; SHELL: od_read, od_write (SPEC.md 19.9.1)
-%include "fflink.inc"           ; SHELL: the engine's score words (build/)
 %if FS_M_AUTO != 0 || FS_M_SPK != 1 || FS_M_OFF != 3
  %error "SHELL: ffshell.asm's ffw_sndmap is ffsnd.inc's FS_M_*"
 %endif
@@ -2047,6 +2104,8 @@ FFVAR ff_wx, 2
 FFVAR ff_wy, 2
 FFVAR ff_eds, 2                 ; the engine: its data segment...
 FFVAR ff_ehead, 2               ; ...its head buffer and key map, in it
+FFVAR ff_hgot, 2                ; ...the bytes of the file that are in that room
+FFVAR ff_etab, 2                ; ...and the room it keeps for a table: its offset
 FFVAR ff_ekmap, 2
 FFVAR ff_vds, 2                 ; the video module's data segment
 FFVAR ff_lds, 2                 ; the load module's

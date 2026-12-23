@@ -96,6 +96,10 @@ ffv_v_init:
     mov [ffv_vseg], ax
     mov ax, [es:di + FFL_BALL0]
     mov [ffv_bseg], ax
+    mov [ffv_dseg], ax
+    mov ax, [es:di + FFL_BALL1]
+    mov [ffv_b2seg], ax
+    mov ax, [ffv_dseg]
     push es                     ; the table's cover (FLIPPER-SPEC 60): its
     push di                     ; block rides the ball's chunk, FFP_COV says
     mov bx, [es:di + FFL_DESC]  ; where
@@ -152,6 +156,11 @@ ffv_v_init:
     jne .bad
     cmp word [ffv_fj + FFJ_NPOSE], FFV_MAXPOSE
     ja .bad
+    call ffv_binit              ; (its flippers: FLIPPER-SPEC 80)
+    jc .bad
+    mov word [ffv_bput], ffv_vband
+    call ffv_linit
+    call ffv_pinit
     mov ax, [ffv_fj + FFJ_NSPR]
     cmp ax, FFJ_MAXSPR
     ja .bad
@@ -218,7 +227,7 @@ ffv_v_show:
     call ffv_lowe
     jmp short .fn
 .fbox:
-    cmp bx, FFJ_NFLIP           ; (a prop's pose 0 IS the plate)
+    cmp bx, [ffv_nfl]           ; (a prop's pose 0 IS the plate)
     jae .fn
     mov ah, [ffv_fj + FFJ_FLIP + di + FFJF_H]
     mov word [ffv_pp + si], 0
@@ -233,7 +242,8 @@ ffv_v_show:
     inc bx
     cmp bx, [ffv_nspr]
     jb .fl
-    mov word [ffv_oln], FFJ_NFLIP
+    mov ax, [ffv_nfl]
+    mov [ffv_oln], ax
     call ffv_lmode
     call ffv_posew
     mov dx, 3CEh
@@ -423,11 +433,11 @@ ffv_v_ballc:
     mov dx, [ffv_line]
     add dx, 200 + FFV_PM
     cmp ax, dx
-    jae .due
+    jae .out0
     add ax, [si + FFJF_H]
     add ax, FFV_PM
     cmp ax, [ffv_line]
-    jbe .due
+    jbe .out0
     mov byte [ffv_pq + bx], 1
     mov byte [ffv_pdue], 1
     sub ax, FFV_PM              ; (the line past its box; its first is above
@@ -435,6 +445,12 @@ ffv_v_ballc:
     cmp ax, [ffv_pmin]
     jae .due
     mov [ffv_pmin], ax
+    jmp .due
+.out0:
+    cmp bx, [ffv_lfst]          ; (A LOOSE THING'S TWO GO TOGETHER, in view or
+    jb .due                     ; not: they may be on the same lines, and the
+    mov byte [ffv_pq + bx], 1   ; one that waited went down over the other)
+    mov byte [ffv_pdue], 1
     jmp .due
 .dd:
     mov ax, [ffv_olw]
@@ -1514,9 +1530,30 @@ FFV_FJSZ    equ FFJ_BYTESV
 ; pose's flipper is on are owed, joined to what is owed already
 ffv_v_pose:
     FF_VERB_IN
+    cld
 ..@ffv_t_pose0:
+    or ah, ah
+    jnz .loose
     call ffv_posereq
 ..@ffv_t_pose1:
+    FF_VERB_OUT
+.loose:
+    cmp ah, FFV_SKIN
+    je .skin
+    call ffv_loose              ; (FFV_LOOSE: ffloose.inc)
+    FF_VERB_OUT
+.skin:                          ; ANOTHER BALL: its frames' segment, and what is
+    mov bx, [ffv_b2seg]         ; there is made again whether or not it moves
+    or bx, bx
+    jz .sk1
+    mov [ffv_skin], al
+    or al, al
+    jnz .sk0
+    mov bx, [ffv_dseg]
+.sk0:
+    mov [ffv_bseg], bx
+    mov word [ffv_ofr], 0FFFFh
+.sk1:
     FF_VERB_OUT
 
 ; FFV_COMMIT - AX = a sprite, DX = its pose: on the glass NOW (the wheel's
@@ -1590,10 +1627,12 @@ ffv_posereq:
     mov [ffv_mood], dl
     jmp .out
 .lamp:
+    cmp word [ffv_pbk], 0       ; (a palette by state has them all: ffvpal.inc)
+    jne .out
     call ffv_lowe               ; a LAMP: its two colours, at the next window
     jmp .out                    ; the palette has (FFV_PAL)
 .box:
-    cmp bx, FFJ_NFLIP           ; A FLIPPER ASKED AGAIN BEFORE IT WAS PAID,
+    cmp bx, [ffv_nfl]           ; A FLIPPER ASKED AGAIN BEFORE IT WAS PAID,
     jae .b1                     ; when a box of the ball's was PATCHED to the
     cmp byte [ffv_po + bx], 0   ; pose asked for then (ffv_ppatch): that pose
     je .b1                      ; is on the glass in part, the glass shows no
@@ -1688,7 +1727,7 @@ ffv_posew:
     xor bh, bh
     mov bl, [ffv_ol + di]
     inc di
-    cmp bx, FFJ_NFLIP
+    cmp bx, [ffv_nfl]
     jb .f0
     cmp byte [ffv_pq + bx], 0
     je .f0
@@ -1727,12 +1766,14 @@ ffv_posew:
 ffv_pone:
     mov byte [ffv_pq + bx], 0
     mov byte [ffv_po + bx], 0
-    cmp bx, FFJ_NFLIP
+    cmp bx, [ffv_nfl]
     jae .wide
     mov dl, [ffv_pose + bx]     ; DL = the pose wanted, AL = the one showing
     mov al, [ffv_shown + bx]
     mov [ffv_shown + bx], dl
     mov byte [ffv_ptouch + bx], 0
+    cmp bx, [ffv_nbd]
+    jb .bands
     cmp al, 0FFh
     je .wide
     cmp al, dl                  ; (worked out of the view and back where it
@@ -1788,6 +1829,23 @@ ffv_pone:
     loop .rect
     pop bx
     ret
+.bands:                         ; KEPT IN BANDS: the clean copy where the old
+    cmp al, dl                  ; pose was and this one is not, then this
+    je .br                      ; one's own bytes (ffband.inc)
+    push bx
+    mov cl, al
+    mov ch, dl
+    mov ax, FFJF_SIZE
+    mul bl
+    mov si, ax
+    add si, ffv_fj + FFJ_FLIP
+    mov byte [ffv_blo], 0       ; (ffv_bands: all of its box)
+    mov al, [si + FFJF_H]
+    mov [ffv_bhi], al
+    call ffv_bchg
+    pop bx
+.br:
+    ret
 .wide:
     push bx
     call ffv_prec
@@ -1804,6 +1862,161 @@ ffv_pone:
     call ffv_pcopy
     pop bx
     ret
+
+; ffv_vband - a rectangle of a flipper kept in bands, store to glass
+; (ffband.inc's [ffv_bput]). Write mode 1. Clobbers everything but DS
+ffv_vband:
+    mov si, [ffv_bsi]
+    mov ax, [si + FFJF_Y]
+    add ax, [ffv_by]
+    call ffv_mul80              ; (clobbers BX)
+    add ax, [si + FFJF_X]
+    add ax, [ffv_bx]
+    mov di, ax
+    mov si, [ffv_bs]
+    mov bx, [ffv_bw]
+    mov bp, [ffv_bh]
+    mov ax, [ffv_bst]
+    jmp ffv_pcopy
+
+; ffv_bpatch - ffv_ppatch's work for a flipper kept in bands: BX = the sprite,
+; SI = its record, whose box meets the box at [ffv_pb]: the lines it is owed,
+; in the buffer at [ffv_pd], as they will be - the clean copy, then the pose's
+; own bytes over it (nobody sees the buffer: a byte may be written twice).
+; Clobbers everything but DS
+ffv_bpatch:
+    mov [ffv_bsi], si
+    mov di, bx
+    shl di, 1
+    mov ax, [ffv_pp + di]       ; its owed lines...
+    mov cl, [ffv_pose + bx]     ; ...and the pose it is to have
+    mov di, [ffv_pb]
+    mov dx, [di + B_Y]          ; both boxes' lines in common, in the flipper's:
+    sub dx, [si + FFJF_Y]       ; [ffv_blo] to [ffv_bhi]
+    jle .y1
+    cmp al, dl
+    jae .y1
+    mov al, dl
+.y1:
+    add dx, [di + B_H]
+    or dh, dh
+    jnz .y2
+    cmp ah, dl
+    jbe .y2
+    mov ah, dl
+.y2:
+    cmp al, ah
+    jb .some
+    ret
+.some:
+    mov [ffv_blo], al
+    mov [ffv_bhi], ah
+    mov dx, [di + B_A]          ; ...and their addresses: [ffv_bl] to [ffv_br]
+    sub dx, [si + FFJF_X]
+    xor al, al
+    or dx, dx
+    jle .x1
+    mov al, dl
+.x1:
+    add dx, [di + B_W]
+    mov ah, [si + FFJF_W]
+    cmp dl, ah
+    jae .x2
+    mov ah, dl
+.x2:
+    mov [ffv_bl], ax            ; (and [ffv_br])
+    push cx
+    xor cl, cl                  ; the clean copy: a band as wide as the box
+    mov ch, [si + FFJF_W]
+    mov dh, [si + FFJF_H]
+    xor dl, dl
+    mov di, [si + FFJF_AT]
+    call .cut
+    pop cx
+    mov si, [ffv_bsi]
+    mov al, cl
+    call ffv_bent
+    mov al, [bx + FFBD_N]
+    lea bx, [bx + FFBD_B]
+.b:
+    push ax
+    push bx
+    mov cx, [bx + FFBB_X]       ; CL = x, CH = y
+    mov dx, [bx + FFBB_W]       ; DL = w, DH = h
+    xchg ch, dl                 ; CH = w, DL = y
+    mov di, [bx + FFBB_AT]
+    call .cut
+    pop bx
+    pop ax
+    add bx, FFBB_SIZE
+    dec al
+    jnz .b
+    ret
+.cut:                           ; a band - CL its x, CH its w, DL its y, DH its h,
+    mov al, cl                  ; DI its bytes - cut to the common part and
+    mov ah, cl                  ; copied
+    add ah, ch
+    cmp al, [ffv_bl]
+    jae .c1
+    mov al, [ffv_bl]
+.c1:
+    cmp ah, [ffv_br]
+    jbe .c2
+    mov ah, [ffv_br]
+.c2:
+    sub ah, al
+    jbe .cr
+    mov [ffv_bx], al
+    mov [ffv_bw], ah
+    mov bl, dl
+    mov bh, dl
+    add bh, dh
+    cmp bl, [ffv_blo]
+    jae .c3
+    mov bl, [ffv_blo]
+.c3:
+    cmp bh, [ffv_bhi]
+    jbe .c4
+    mov bh, [ffv_bhi]
+.c4:
+    sub bh, bl
+    jbe .cr
+    mov [ffv_bh], bh
+    sub al, cl                  ; from: (line - y) x w + (x's) ...
+    add di, [ffv_fj + FFJ_STORE]
+    xor ah, ah
+    add di, ax
+    mov al, bl
+    sub al, dl
+    mul ch
+    add di, ax
+    push di
+    push cx
+    mov si, [ffv_bsi]           ; ...to: the buffer's place of it
+    mov di, [ffv_pb]
+    xor bh, bh
+    mov ax, bx
+    add ax, [si + FFJF_Y]
+    sub ax, [di + B_Y]
+    call ffv_mul80              ; (clobbers BX)
+    add ax, [ffv_bx]
+    add ax, [si + FFJF_X]
+    sub ax, [di + B_A]
+    add ax, [ffv_pd]
+    mov di, ax
+    pop cx
+    pop si
+    mov al, ch
+    xor ah, ah
+    mov bx, [ffv_bw]
+    mov bp, [ffv_bh]
+    jmp ffv_pcopy
+.cr:
+    ret
+
+%include "ffband.inc"
+%define FFLO_VGA
+%include "ffloose.inc"
 
 ; ffv_rinit - [ffv_rb]: where each flipper's pairs of poses are in this
 ; card's FFC_FLIP (after the sprites that meet: FFJ_BYTESV), 0 when the chunk
@@ -1894,8 +2107,13 @@ ffv_ppatch:
     add ax, [si + FFJF_W]
     cmp ax, [di + B_A]
     jbe .next
-    push bx
     mov byte [ffv_ptouch + bx], 1 ; (a box of the ball's holds this pose now)
+    cmp bx, [ffv_nbd]
+    jae .whole
+    call ffv_bpatch
+    jmp .next
+.whole:
+    push bx
     call ffv_prec               ; SI = record, AX = store, CX = first, DX = lines
     mov [ffv_ps], ax
     mov di, [ffv_pb]
@@ -1923,8 +2141,11 @@ ffv_ppatch:
     sub ax, bx                  ; ... AX lines into the buffer's
     push ax
     mov ax, cx
-    mul word [si + FFJF_W]
-    add [ffv_ps], ax
+    mul word [ffv_pstr]         ; (the store's addresses a line: 80 for a pose
+    add [ffv_ps], ax            ; kept beside the compose buffer. It was the
+                                ; box's width, and a ball over such a prop,
+                                ; its box beginning below the prop's first
+                                ; line, was given another line's pixels)
     pop ax
     call ffv_mul80              ; (clobbers BX)
     mov [ffv_pd2], ax
@@ -2041,6 +2262,17 @@ ffv_v_pal:
     FF_VERB_IN
     cld
 ..@ffv_t_pal0:
+    cmp word [ffv_pbk], 0       ; (a palette by state: ffvpal.inc)
+    je .old
+    cmp al, FFVP_LOOK
+    je .look
+    call ffv_pwin
+    jmp .out
+.look:
+    mov [ffv_peng], es
+    call ffv_pset
+    jmp .out
+.old:
     or al, al
     jnz .nt
     xor ch, ch
@@ -2374,6 +2606,7 @@ ffv_unrolled:
 %endrep
     ret
 
+%include "ffvpal.inc"
 %include "ffhelp.inc"           ; THE HELP PAGES (FLIPPER-SPEC 66)
 
 ; --- data -----------------------------------------------------------------------
@@ -2385,7 +2618,9 @@ ffv_line:   dw 0                ; the top line asked for
 ffv_cur:    dw 0FFFFh           ; ...and showing
 ffv_o:      times B_SIZE db 0   ; the box on the glass
 ffv_vseg:   dw 0
-ffv_bseg:   dw 0
+ffv_bseg:   dw 0                ; the ball's frames...
+ffv_b2seg:  dw 0                ; ...the second ball's (0: there is none)...
+ffv_dseg:   dw 0                ; ...and what else rides the first ball's chunk
 ffv_n:      times B_SIZE db 0
 ffv_u:      times B_SIZE db 0
 ffv_w:      times 40 db 0       ; the copies FFV_BALLW makes: from, to, w, h
@@ -2418,8 +2653,13 @@ ffv_oin:    times FFJ_MAXSPR db 0 ; (a sprite is on it)
             align 2
 ffv_rb:     dw 0, 0, 0          ; each flipper's pairs of poses (ffv_rinit)
 ffv_rbase:  dw 0                ; ffv_pone: the wanted pose's box in the store
-ffv_shown:  times FFJ_NFLIP db 0FFh ; the pose of each flipper that is on the
+ffv_shown:  times FFJ_MAXFL db 0FFh ; the pose of each flipper that is on the
             align 2, db 0       ; glass WHOLE (0FFh: none is)
+    FFBAND_VARS
+    FFLO_VARS
+    FFVPAL_VARS
+ffv_bl:     db 0                ; ffv_bpatch: the common part's addresses
+ffv_br:     db 0
 ffv_ptouch: times FFJ_MAXSPR db 0 ; a box of the ball's was patched to the pose
                                 ; a sprite is owed, since it was last paid
 ffv_pstr:   dw 0                ; the store's addresses a line, for the sprite

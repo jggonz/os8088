@@ -42,7 +42,7 @@ PAIRS = [("bonus_3x", "bonus_4x"), ("bonus_5x", "bonus_6x"), ("lock_1", "mode__t
 # each combination, reached by each lamp changing last
 WALK = [(0, 0), (0, 1), (1, 1), (1, 0), (0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]
 PERIOD = 60                # images between the group's steps: the host reads between two
-SPARE = 21300              # bytes into the head's buffer: past any head's chunks
+SPARE = 256                # bytes before the head: between it and the table's code nothing is (FLIPPER-SPEC 85)
 
 
 class Lamps:
@@ -118,7 +118,7 @@ def run(card, settle):
             # one group of the two lamps, a mask a step of the walk
             rec = bytes([2, PERIOD, 0, len(WALK), 1, L.sprite(a)[0], L.sprite(b)[0]])
             rec += b"".join(struct.pack("<H", va | vb << 1) for va, vb in WALK)
-            at = g.e["ffe_head"] + SPARE
+            at = g.word(g.eat("ffe_l") + A["FFL_HEAD"]) - SPARE
             m.write(g.ebase + at, rec)
             m.write(g.eat("ffa_gp"), struct.pack("<H", at))
             m.write(g.eat("ffa_gc"), b"\1")             # (its first step is the next image)

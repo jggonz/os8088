@@ -38,19 +38,16 @@ def abi(own=None):
     """Every `NAME equ value` of apps/flipper/ffabi.inc, evaluated in order,
     and the places its FFQ / FFO / FFOR lines lay out (the physics's
     constants and props: FFQ_<name>, FFO_<name>), as the assembler does.
-    `own`: another table's half of it (ffk640a.inc), whose lists stand in
-    place of Event Horizon's - the order starts again there."""
+    `own`: the table's half of it (ffeha.inc, ffk640a.inc), whose lists go on
+    from the ones every table has."""
     out = {}
     qn = on = 0
     out["FFQ_ORDER"], out["FFO_ORDER"] = [], []
     lines = (ROOT / "apps/flipper/ffabi.inc").read_text().splitlines()
     if own:
-        lines += [None] + (ROOT / "apps/flipper" / own).read_text().splitlines()
+        lines += (ROOT / "apps/flipper" / own).read_text().splitlines()
+        out["FFQA"], out["FFEK_ORDER"] = {}, []
     for line in lines:
-        if line is None:
-            qn = on = 0
-            out["FFQ_ORDER"], out["FFO_ORDER"], out["FFQA"], out["FFEK_ORDER"] = [], [], {}, []
-            continue
         code = line.split(";", 1)[0]
         m = re.match(r"^\s+FFQA\s+(\w+),\s*(.+)$", code)      # (an array of words)
         if m:
@@ -102,7 +99,7 @@ def abi(own=None):
     return out
 
 
-A = abi()
+A = abi("ffeha.inc")
 
 # A TABLE'S DESCRIPTION (FLIPPER-SPEC 71.2). What build() takes from a table it
 # takes from the names of this file: the pictures (art, flips, sprites,
@@ -113,7 +110,9 @@ A = abi()
 # module that puts its own in their place with use() and calls build():
 # tools/ffk640.py. clip_blob() and attract_chunk() may answer None: that table
 # has none, and the file no such chunk.
-TABLE = dict(name=b"EVENT HORIZON", engine=A["FFENG_EH"], help=True)
+TABLE = dict(name=b"EVENT HORIZON", code="ffeh")
+NEEDKB = dict(vga=274, cga=318, herc=405)         # what a launch claims at most, the engine apart, and 6 (FLIPPER-SPEC 85)
+BUILD = ROOT / "build"                            # where the table's code is (main: --build)
 
 
 def use(**names):
@@ -1293,7 +1292,7 @@ def pal_chunk(pal):
             if f % period == best:
                 load[f] = load.get(f, 0) + n
         out += bytes([base, n, turn, period, best, 0])
-    worst = max(load.values())
+    worst = max(load.values(), default=0)
     if worst > PAL_WINDOW:
         raise SystemExit("fftable: a frame owes %d palette colours; a blanking window takes %d"
                          % (worst, PAL_WINDOW))
@@ -1405,7 +1404,7 @@ def konst_chunk(card):
     ffsim, _ = simmods()
     K = ffsim.build_constants(RATES[card])
     vals = dict(K, STEPS=RATES[card] // FPS[card],
-                SWING0=K["SWING"][0], SWING1=K["SWING"][1], SWING2=K["SWING"][2])
+                SWING0=K["SWING"][0], SWING1=K["SWING"][1], SWING2=K["SWING"][2], SWING3=0)
     out = bytearray()
     for i, v in enumerate(K["PL_V"]):            # the sixteen launches, a word each
         vals["PL_V%d" % i] = v
@@ -1451,7 +1450,7 @@ def props_chunk():
                + w(f["rt"]) + w(f["taper"]) + w(f["tsin"]) + w(f["tcos"])
                + w(ffsim.K_LEFT if f["key"] == "L" else ffsim.K_RIGHT))
     vals = dict(
-        FLIP=fl, HOLE_X=d(t["hole"]["x"]), HOLE_Y=d(t["hole"]["y"]),
+        FLIP=fl + bytes(A["FFF_SIZE"]), HOLE_X=d(t["hole"]["x"]), HOLE_Y=d(t["hole"]["y"]),
         WORM=b"".join(d(k["x"]) + d(k["y"]) + w(k["ox"]) + w(k["oy"]) for k in t["worms"]),
         MOON_R=w(t["moon"]["r"]), MOON_POS=b"".join(d(x) + d(y) for x, y in t["moon"]["pos"]),
         PL_X=d(t["plunger"]["x"]), PL_RESTY=d(t["plunger"]["rest_y"]),
@@ -1465,7 +1464,7 @@ def props_chunk():
         PAD=b"\0")
     out = bytearray()
     for n, size in A["FFO_ORDER"]:
-        b = bytes([R[n[2:]]]) if n.startswith("R_") else vals[n][:size] if n == "PAD" else vals[n]
+        b = bytes([R[n[2:]]]) if n.startswith("R_") else b"\0" * size if n.startswith("PAD") else vals[n]
         assert len(b) == size, "FFO_%s is %d bytes in ffabi.inc and %d here" % (n, size, len(b))
         out += b
     assert len(out) == A["FFO_SIZE"]
@@ -1682,13 +1681,21 @@ ATTRACT_JSON = PLAN / "sim/attract.json"
 HELP_JSON = PLAN / "sim/help.json"
 
 
+def help_words():
+    """The table's help pages as their tool wrote them; None: it has none, and
+    H does nothing."""
+    import base64
+    import json
+    return base64.b64decode(json.loads(HELP_JSON.read_text())["chunk"])
+
+
 def help_chunk():
     """FFC_HELP, unchanged. The module reads it into its cover map's room, in
     front of the glyphs and its notes: the smallest room is the CGA's."""
-    import base64
-    import json
-    raw = base64.b64decode(json.loads(HELP_JSON.read_text())["chunk"])
-    assert raw[0] == 1 and 0 < raw[A["FFHC_N"]] < 100, "sim/help.json: not format 1"
+    raw = help_words()
+    if raw is None:
+        return None
+    assert raw[0] == 1 and 0 < raw[A["FFHC_N"]] < 100, "the help pages: not format 1"
     room = min(A["FFCV_FINEV"], A["FFCV_FINEC"], A["FFCV_FINEH"]) - A["FFH_TAIL"]
     if len(raw) > room:
         raise SystemExit("fftable: the help pages are %d bytes; a module's room takes %d" % (len(raw), room))
@@ -1852,6 +1859,23 @@ def sound():
 # --------------------------------------------------------------------------
 # the file
 # --------------------------------------------------------------------------
+def flip_store6():
+    """The poses a Hercules keeps behind the regions grid, in that claim: none
+    (640K's flippers: FLIPPER-SPEC 81)."""
+    return b""
+
+
+def second_ball():
+    """A VGA's second ball chunk, or nothing (FLIPPER-SPEC 83)."""
+    return b""
+
+
+def keep_whole():
+    """[(first, past) Hercules line] no claim of the picture may end in, beside
+    the sprites' boxes and the displays."""
+    return []
+
+
 def build():
     """-> (file bytes, report lines)."""
     K = {c: A["FFK_" + c.upper()] for c in CARDS}
@@ -1864,6 +1888,7 @@ def build():
     herc_rows = pictures["herc"][0]
     boxes = [(f["y"], f["y"] + f["h"]) for f in sprites("herc") if "lamp" not in f]
     boxes += [(herc_line(y), herc_line(y) + 72) for _, y in DISPLAYS]
+    boxes += keep_whole()
     clips = clip_blob()
     ok = [y for y in range(4, 936, 4)
           if not any(a < y < b for a, b in boxes)
@@ -1899,9 +1924,15 @@ def build():
     for n in notes:
         print("fftable: " + n)
     big.append((A["FFC_COLL"], A["FFK_ALL"], 0, 0, 0, m0 + rider))
+    more = flip_store6()
+    if more:                                      # (the Hercules's own copy, first: the finder takes the first
+        assert len(m1) == A["FFT_REGB"] and len(m1) + len(more) + 1024 + 15 <= 0xFFF0   # that is its card's or
+        big.append((A["FFC_COLL"], K["herc"], 1, 0, 0, m1 + more))                      # every card's)
     big.append((A["FFC_COLL"], A["FFK_ALL"], 1, 0, 0, m1))
     rows = pictures["vga"][0]
     big.append((A["FFC_BALL"], K["vga"], 0, 0, 0, vball + covers["vga"][0]))
+    if second_ball():
+        big.append((A["FFC_BALL"], K["vga"], 1, 0, 0, second_ball()))
     for band in range(4):                         # 150 lines: 12,000 bytes a plane
         big.append((A["FFC_ART"], K["vga"], band, band * 150, 150,
                     vga_band(rows[band * 150:band * 150 + 150])))
@@ -1949,8 +1980,9 @@ def build():
     big.append((A["FFC_ART"], K["herc"], 1, split, 936 - split, pack_rows(rows[split:], 1)))
 
     # HELP: read when H is pressed, by no launch (FLIPPER-SPEC 66)
-    if TABLE.get("help"):
-        big.append((A["FFC_HELP"], A["FFK_ALL"], 0, 0, 0, help_chunk()))
+    pages = help_chunk()
+    if pages is not None:
+        big.append((A["FFC_HELP"], A["FFK_ALL"], 0, 0, 0, pages))
 
     # SHELL: the desktop window's pictures, one a desktop, the file's LAST
     # chunks - no launch reads them (FLIPPER-SPEC 57; tools/ffshart.py)
@@ -1963,6 +1995,8 @@ def build():
     show = attract_chunk()                        # ATTRACT
     if show is not None:
         inline.append((A["FFC_ATTRACT"], A["FFK_ALL"], 0, 0, 0, show))
+    # the table's own code, first: a launch's first read takes it with the head
+    big.insert(0, (A["FFC_CODE"], A["FFK_ALL"], 0, 0, 0, (BUILD / (TABLE["code"] + ".bin")).read_bytes()))
     n = len(inline) + len(big)
     headlen = A["FFT_DIR"] + n * A["FFD_SIZE"] + sum(len(x[5]) + (len(x[5]) & 1) for x in inline)
     head = bytearray(A["FFT_DIR"])
@@ -1971,7 +2005,8 @@ def build():
     head[A["FFT_NCARD"]] = len(CARDS)
     struct.pack_into("<HHHH", head, A["FFT_NCHUNK"], n, headlen, 320, 600)
     name = TABLE["name"]
-    head[A["FFT_ENG"]] = TABLE["engine"]
+    for c in CARDS:
+        head[A["FFT_NEED"] + K[c]] = -(-NEEDKB[c] // 2)
     head[A["FFT_NAME"]:A["FFT_NAME"] + len(name)] = name
     dirb, body, report = bytearray(), bytearray(), []
     off = A["FFT_DIR"] + n * A["FFD_SIZE"]
@@ -1995,6 +2030,10 @@ def build():
         body += z
         report.append((cid, card, seq, len(z), len(data), "lz4" if flags else "raw"))
         off += len(z)
+        if cid == A["FFC_CODE"]:                  # (a launch's first read takes it with the head)
+            first = -(-off // ALIGN) * ALIGN
+            assert len(report) == len(inline) + 1 and first <= A["FFE_TABSZ"], "the code stands behind the head"
+            head[A["FFT_NEED"] + 3] = first // 1024
     if headlen > A["FFE_HEADSZ"]:
         raise SystemExit("fftable: the head is %d bytes; the engine's buffer is %d"
                          % (headlen, A["FFE_HEADSZ"]))
@@ -2016,8 +2055,7 @@ def build():
 NAMES = {1: "DESC", 2: "PAL", 3: "ART", 4: "BALL", 5: "POLE", 6: "PATH",
          16: "COLL", 17: "PROPS", 19: "SCENES", 20: "MUSIC", 22: "KONST", 23: "TRIG", 24: "FLIP", 25: "SFX",
          26: "SHOT",                              # SHELL
-         27: "ATTR",                              # ATTRACT
-         28: "HELP"}
+         27: "ATTR", 28: "HELP", 29: "CODE"}                              # ATTRACT
 CARDN = {0: "vga", 1: "cga", 2: "herc", 255: "all"}
 
 
@@ -2025,7 +2063,9 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--report", action="store_true", help="print every chunk's size")
+    ap.add_argument("--build", type=Path, default=BUILD, help="where the table's linked code is (tools/fftlink.py)")
     a = ap.parse_args()
+    globals()["BUILD"] = a.build
     data, report, worst, headlen = build()
     Path(a.out).write_bytes(data)
     if a.report:

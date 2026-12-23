@@ -175,7 +175,8 @@ class Watch:
         o = lambda n: g.e[n] - g.e["ffa_z0"]                  # noqa: E731
         for n in ("at", "hold", "over", "pgc"):
             s[n] = struct.unpack_from("<H", z, o("ffa_" + n))[0]
-        for n in ("on", "leave", "dir", "pgi", "new", "pmask"):
+        s["on"] = m.read(g.eat("ffe_attr"), 1)[0]
+        for n in ("leave", "dir", "pgi", "new", "pmask"):
             s[n] = z[o("ffa_" + n)]
         s["gs"] = z[o("ffa_gs"):o("ffa_gs") + A["FFA_MAXG"]]
         s["lit"] = m.read(g.eat("ffe_lit"), NLAMP)

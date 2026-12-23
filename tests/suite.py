@@ -28179,11 +28179,12 @@ SOAK += _mega_ports(_PORTED_FROM) + _box86_ports(_PORTED_FROM)
 # tests/flipper/, a row a card. THE SECS were taken on MartyPC with three
 # lanes running in parallel (ffe6 and ffe13 alone), not at 1.25x.
 # FF_NOBUILD=1: the images are wants=, built before any row, and no script
-# makes its own. 640K's checks (ffk2.py) are not here: its table file does not
-# build. ffe2.py's --frames, --cost and --poses are measurements and judge
+# makes its own. ffe2.py's and ffk2.py's --frames, --cost and --poses are measurements and judge
 # nothing.
 _FF_SHIPPED = ("build/flipper360.img", "build/os8088-360.img")
 _FF_TEST = ("build/fftest/flipper360.img", "build/os8088-360.img")
+_FF_K640 = ("build/fftest/k640-360.img", "build/os8088-360.img")
+_FF_K640_SHIPPED = ("build/k640-360.img", "build/os8088-360.img")
 
 
 def _ff(name, args, wants, why, secs):
@@ -28231,9 +28232,9 @@ SOAK += (
           (("vga", 47), ("cga", 52), ("herc", 58)))
     + _ff("displays", ("ffe9.py",), _FF_TEST,
           "Do both displays show what the game wants, image by image "
-          "(FLIPPER-SPEC 55)? KNOWN RED on the VGA and the Hercules at "
-          "2026-12-23 (one verdict NO each, and its count moves with the "
-          "host's load: FLIPPER-SPEC 63); the CGA holds",
+          "(FLIPPER-SPEC 55)? KNOWN RED on the Hercules at 2026-12-23 "
+          "(rows wait while the view travels: FLIPPER-SPEC 63); the CGA and "
+          "the VGA hold",
           (("vga", 141), ("cga", 100), ("herc", 101)))
     + _ff("cover", ("ffocc.py", "--check"), _FF_TEST,
           "A ball on the floor is drawn under the ramp's rails and a ball on "
@@ -28249,6 +28250,33 @@ SOAK += (
           "combinations: a lamp's lit pose painted the other lit where their "
           "boxes met (FLIPPER-SPEC 68.2)",
           (("cga", 57), ("herc", 56)))
+    + _ff("k640-trace", ("ffk2.py", "--steps", "60000"), _FF_K640,
+          "640K's physics and rules against k640/ksim.py: 28 values and the "
+          "events after every one of 60,000 steps (FLIPPER-SPEC 73). Its code "
+          "is in its table file, linked at the launch (85)",
+          (("vga", 76), ("cga", 51), ("herc", 50)))
+    + _ff("k640-played", ("ffk2.py", "--played", "1200", "--hand", "8"), _FF_K640_SHIPPED,
+          "640K played with real keys, every finished frame against the "
+          "picture. Not on the VGA: a VIDEO card's change shows an image or "
+          "two of old colours there (FLIPPER-SPEC 82)",
+          (("cga", 38), ("herc", 50)))
+    + _ff("k640-looks", ("ffk2.py", "--looks"), _FF_K640_SHIPPED,
+          "Is every look a VIDEO card, Turbo, BOOT and the saver give 640K the "
+          "one its page has (FLIPPER-SPEC 82)?",
+          (("cga", 20), ("herc", 17)))
+    + _ff("k640-help", ("ffk2.py", "--pages"), _FF_K640,
+          "640K's five help pages against sim/ffhelp.py's own render of its "
+          "chunk, and the game as it was when they shut (FLIPPER-SPEC 66.8)",
+          (("vga", 40), ("cga", 40), ("herc", 45)))
+    + _ff("k640-half-steps", ("ffk2.py", "--halves"), _FF_K640,
+          "The scroll in half-steps over 640K's game, with its loose things "
+          "(FLIPPER-SPEC 67)",
+          (("cga", 45), ("herc", 45)))
+    + _ff("turns", ("ffe14.py",), _FF_TEST + _FF_K640 + ("build/os8088-720.img",),
+          "Event Horizon, 640K and both again on ONE engine, each held to its "
+          "model: does a table find anything the last one left in the engine "
+          "(FLIPPER-SPEC 85.3)? ffp_sg0 was",
+          (("herc", 55),))
     + _ff("help", ("ffe11.py",), _FF_SHIPPED,
           "The ten help pages pixel for pixel against sim/ffhelp.py's own "
           "render, opened from attract, a ball in flight and a pause, and the "

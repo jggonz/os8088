@@ -8,8 +8,8 @@
 ; segment bytes bought there).
 ;
 ; The spine does every read, claim and OSAPI_DECOMP; this module is handed
-; segments and works inside them. It calls no kernel slot, keeps no data of
-; its own and writes nothing through CS.
+; segments and works inside them. It calls no kernel slot and writes nothing
+; through CS.
 ;
 ; PORTED: the upload is apps/1942/video.inc n_loadgfx's way - one sequencer
 ; write a plane and a stride-4 loop: the file holds each band in PIXEL
@@ -23,11 +23,13 @@
     org 0
 
 %include "ffabi.inc"
+%include "fftab.inc"
 
 ffl_hdr:
     db 'FFM', 'L', FF_ABI, FFLD_NVERB
     dw ffl_end
     dw ffl_v_check, ffl_v_find, ffl_v_shift, ffl_v_upload, ffl_v_bsize
+    dw ffl_v_head, ffl_v_link
 
 ; -----------------------------------------------------------------------------
 ; FFLD_CHECK - ES:SI = the head, CX = the bytes read. CF = 1: not a table
@@ -313,5 +315,243 @@ ffl_v_upload:
     mov ax, 0F02h               ; all four planes again
     out dx, ax
     FF_VERB_OUT
+
+; -----------------------------------------------------------------------------
+; FFLD_HEAD - what this card reads of a head to the far end of the table's room
+; (FLIPPER-SPEC 85). A head holds the inline chunks of three cards: 20KB of
+; which a card reads 13 to 15, and the table's code wants the room. The chunks go
+; last one first and from their ends, as each goes up into what may still be
+; the one's before it. The directory's own bytes are fenced here
+; -----------------------------------------------------------------------------
+ffl_v_head:
+    FF_VERB_IN
+    push bp
+    push ds
+    push es
+    pop ds                      ; DS = ES = the engine's
+    mov ah, al                  ; AH = the card
+    mov bp, si                  ; BP = the head
+    mov cx, [si + FFT_NCHUNK]
+    mov dx, cx
+%rep 4
+    shl dx, 1
+%endrep
+    add dx, FFT_DIR             ; DX = the header and the directory...
+    mov bx, dx                  ; BX = where the last chunk ended
+    lea si, [bp + FFT_DIR]
+    jcxz .sized
+.size:
+    test byte [si + FFD_FLAGS], FFDF_INLINE
+    jz .sn
+    cmp word [si + FFD_OFF + 2], 0
+    jne .bad
+    mov di, [si + FFD_OFF]
+    cmp di, bx                  ; (in order, and inside the head)
+    jb .bad
+    mov bx, [si + FFD_ULEN]
+    add bx, di
+    jc .bad
+    cmp bx, [ds:bp + FFT_HEADLEN]
+    ja .bad
+    call .ours
+    jne .sn
+    add dx, [si + FFD_ULEN]     ; ...and this card's chunks, whole words
+    inc dx
+    and dl, 0FEh
+.sn:
+    add si, FFD_SIZE
+    loop .size
+.sized:
+    mov di, bp
+    add di, FFE_TABSZ           ; DI = the end of the room
+    mov bx, di
+    sub bx, dx                  ; BX = the head's place now
+    cmp bx, bp
+    jb .bad
+    push dx
+    mov cx, [ds:bp + FFT_NCHUNK]
+    std
+    jcxz .dir
+.mv:                            ; the last chunk first: SI = its entry's end
+    sub si, FFD_SIZE
+    test byte [si + FFD_FLAGS], FFDF_INLINE
+    jz .mn
+    call .ours
+    jne .mn
+    push cx
+    push si
+    mov cx, [si + FFD_ULEN]
+    mov dx, cx
+    inc dx
+    and dl, 0FEh
+    sub di, dx                  ; DI = its place
+    mov dx, di
+    sub dx, bx
+    xchg dx, [si + FFD_OFF]     ; (from the head's start; DX = where it was)
+    push di
+    mov si, dx
+    add si, bp
+    add si, cx
+    add di, cx
+    dec si
+    dec di
+    rep movsb
+    pop di
+    pop si
+    pop cx
+.mn:
+    loop .mv
+.dir:                           ; SI = the directory: with the header, behind it
+    mov cx, di
+    sub cx, bx                  ; (their bytes: what is left)
+    mov si, bp
+    add si, cx
+    dec si
+    dec di
+    rep movsb
+    cld
+    pop dx
+    mov [bx + FFT_HEADLEN], dx
+    mov si, bx
+    clc
+    jmp short .out
+.bad:
+    cld
+    stc
+.out:
+    pop ds
+    pop bp
+    FF_VERB_OUT
+.ours:                          ; ZF = 1: entry SI is card AH's, or every card's
+    cmp [si + FFD_CARD], ah
+    je .or
+    cmp byte [si + FFD_CARD], FFK_ALL
+.or:
+    ret
+
+; -----------------------------------------------------------------------------
+; FFLD_LINK - a table's code into the engine's segment, behind the engine, and
+; every engine's name in it given this engine's address (fftab.inc; the chunk's
+; shape is tools/fftlink.py's). All of it is written through the engine's DATA
+; selector: on kern_mega its code's cannot be
+; -----------------------------------------------------------------------------
+ffl_v_link:
+    FF_VERB_IN
+    push bp
+    mov [ffl_hi], al
+    cmp word [es:FFTH_IFACE], FF_IFACE
+    jne .bad
+    cmp word [es:FFTH_NEXP], FFX_COUNT
+    ja .bad                     ; (built against a newer engine)
+    mov ax, [es:FFTH_LEN]
+    mov bx, ax
+    add bx, 6
+    jc .bad
+    cmp bx, cx                  ; (the image, and three counts at least)
+    ja .bad
+    cmp ax, FFTH_SIZE
+    jb .bad
+    mov bx, ax
+    add bx, [es:FFTH_BSS]
+    jc .bad
+    add bx, FFX_ffe_tab
+    jc .bad
+    cmp bx, si                  ; ...under the head
+    ja .bad
+    cmp word [es:FFTH_FFQ], FFQ_CAP
+    ja .bad
+    cmp word [es:FFTH_FFO], FFO_CAP
+    ja .bad
+    push ds
+    push es
+    pop ds
+    mov es, dx
+    xor si, si
+    mov di, FFX_ffe_tab
+    mov cx, ax
+    rep movsb                   ; the image
+    mov cx, [si]                ; the fixups: how many of each kind
+    mov bx, [si + 2]
+    mov bp, [si + 4]
+    add si, 6
+    mov di, FFX_ffe_tab         ; ITS OWN ADDRESSES
+    jcxz .own9
+.own:
+    call .place
+    add word [es:di], FFX_ffe_tab
+    inc di
+    inc di
+    loop .own
+.own9:
+    pop dx                      ; DX = this module's data
+    mov cx, bx
+    xor bx, bx                  ; AN ENGINE'S
+    call .names
+    mov cx, bp
+    mov bx, FFX_ffe_tab         ; A CALL TO ONE: from there
+    call .names
+    mov ds, dx
+    push es                     ; its head, where the engine reads it
+    pop ds
+    mov si, FFX_ffe_tab
+    mov di, FFX_ffth
+    mov cx, FFTH_SIZE / 2
+    rep movsw
+    mov ax, [FFX_ffe_tab + FFTH_NFL]
+    shl ax, 1
+    mov [FFX_ffe_nfl2], ax
+    mov ds, dx
+    cmp byte [ffl_hi], 0
+    je .ok
+    xor ax, ax                  ; (another table: no best score yet)
+    mov [es:FFX_ffe_hi], ax
+    mov [es:FFX_ffe_hi + 2], ax
+.ok:
+    clc
+    jmp short .out
+.bad:
+    stc
+.out:
+    pop bp
+    FF_VERB_OUT
+.names:                         ; CX places from the image's start, less BX
+    mov di, FFX_ffe_tab
+    jcxz .n9
+.n:
+    call .place
+    push bx
+    lodsb
+    xor bh, bh
+    mov bl, al
+    test al, 80h
+    jz .n1
+    and al, 7Fh
+    mov bh, al
+    lodsb
+    mov bl, al
+.n1:
+    shl bx, 1
+    push ds
+    mov ds, dx
+    mov ax, [ffl_exp + bx]
+    pop ds
+    pop bx
+    sub ax, bx
+    add [es:di], ax
+    inc di
+    inc di
+    loop .n
+.n9:
+    ret
+.place:                         ; DI on to the next place
+    xor ah, ah
+.p:
+    lodsb
+    add di, ax
+    cmp al, 0FFh
+    je .p
+    ret
+ffl_hi:     db 0, 0
+%include "ffexpt.inc"           ; ffl_exp: this engine's addresses, by number
 
 ffl_end:

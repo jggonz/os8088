@@ -57,12 +57,12 @@ ffa_init:
     mov cx, ffa_z1 - ffa_z0
     rep stosb
     mov byte [ffa_kprev], 0FFh  ; (a key held as the game opens asks nothing)
-    mov si, ffe_head
+    mov si, [ffe_l + FFL_HEAD]
     mov cx, [si + FFT_NCHUNK]
     add si, FFT_DIR
     jcxz .auto
 .f:
-    cmp si, ffe_head + FFE_HEADSZ - FFD_SIZE ; (bytes off a disk: fenced)
+    cmp si, ffe_tab + FFE_TABSZ - FFD_SIZE ; (bytes off a disk: fenced)
     jae .auto
     cmp byte [si + FFD_ID], FFC_ATTRACT
     je .got
@@ -80,9 +80,9 @@ ffa_init:
     jc .auto
     cmp ax, FFE_HEADSZ
     ja .auto
-    add ax, ffe_head
+    add ax, [ffe_l + FFL_HEAD]
     mov dx, ax                  ; DX = the chunk's end
-    add si, ffe_head
+    add si, [ffe_l + FFL_HEAD]
     cmp byte [si], 1            ; (the format)
     jne .auto
     mov cl, [si + 1]
@@ -117,6 +117,8 @@ ffa_init:
     jne .a1
     mov byte [ffa_ng], 0
 .a1:
+    cmp word [ffa_pp], 0        ; (a table with no show has no attract)
+    je .r
     cmp byte [ffa_auto], 0
     je .r
     call ffa_enter
@@ -132,7 +134,7 @@ ffa_init:
 ; moon, which stands where it is. Clobbers everything but DS, ES
 ; -----------------------------------------------------------------------------
 ffa_enter:
-    mov byte [ffa_on], 1
+    mov byte [ffe_attr], 1
     xor ax, ax
     mov [ffa_at], ax
     mov [ffa_over], ax
@@ -179,26 +181,7 @@ ffa_enter:
     FFE_VCALL FFV_DCLIP
     call ffe_dowe
 .nc:
-    xor si, si                  ; the props that are not lamps: at rest
-.o:
-    mov ax, si
-    cmp al, [ffe_oln]
-    jae .od
-    mov bl, [ffe_ol + si]
-    xor bh, bh
-    mov di, bx
-    mov byte [ffe_pt + di], 0
-    cmp byte [ffe_kind + di], FFJK_MOON
-    je .on
-    xor ax, ax
-    push si
-    call ffe_due
-    pop si
-.on:
-    inc si
-    jmp short .o
-.od:
-    mov byte [ffe_pact], 0
+    call [ffth + FFTH_ABEGIN]   ; the props that are not lamps: at rest
     mov byte [ffe_hide], 1
     ret
 
@@ -253,9 +236,11 @@ ffa_nextpg:
 ; Clobbers everything but DS, ES
 ; -----------------------------------------------------------------------------
 ffa_image:
-    cmp byte [ffa_on], 0
+    cmp byte [ffe_attr], 0
     jne .on
     cmp byte [ffa_auto], 0
+    je .no
+    cmp word [ffa_pp], 0
     je .no
     cmp word [ffs_state], FFST_OVER
     jne .z
@@ -290,7 +275,7 @@ ffa_image:
     jnz .done
     inc word [ffa_at]
     call ffa_cam
-    cmp byte [ffa_on], 0        ; (the view was at the plunger: a game began)
+    cmp byte [ffe_attr], 0        ; (the view was at the plunger: a game began)
     je .done
     call ffa_lamps
     dec word [ffa_pgc]
@@ -377,7 +362,7 @@ ffa_cam:
 ; DS; ES = DS
 ffa_begin:
     xor ax, ax
-    mov [ffa_on], al
+    mov [ffe_attr], al
     mov [ffa_leave], al
     mov [ffa_over], ax
     mov [ffe_cdir], al
@@ -392,7 +377,7 @@ ffa_begin:
 ; rule 3 for its rest line (ffe_zone). BX = the card's FFC_DESC, kept.
 ; Clobbers CX, DX, DI
 ffa_target:
-    mov ax, [ffo + FFO_PL_RESTY + 1]
+    call [ffth + FFTH_ATARGET]
     call ffe_yline
     mov di, ax
     jmp ffe_zone
@@ -471,18 +456,10 @@ ffa_apply:
     xor ah, ah
     xor bh, bh
     xchg ax, bx                 ; BX = the lamp, AX = lit or not
-    cmp al, [ffe_litp + bx]
-    je .n
-    mov [ffe_lit + bx], al
-    mov [ffe_litp + bx], al
-    mov bl, [ffe_lspr + bx]
-    cmp bl, 0FFh
-    je .n
-    mov di, bx
     push cx
     push dx
     push si
-    call ffe_due
+    call [ffth + FFTH_ALAMP]
     pop si
     pop dx
     pop cx
@@ -517,7 +494,7 @@ ffa_keys:
     not ah
     and al, ah
     jz .r
-    cmp byte [ffa_on], 0
+    cmp byte [ffe_attr], 0
     je .r
     mov byte [ffa_leave], 1
 .r:
@@ -553,7 +530,7 @@ ffa_code:
 ; an attract page, AL = which) while attract runs and the table has pages.
 ; Preserves all but AX
 ffa_words:
-    cmp byte [ffa_on], 0
+    cmp byte [ffe_attr], 0
     je .no
     cmp word [ffa_pp], 0
     je .no
@@ -586,7 +563,6 @@ ffa_at:     dw 0                ; attract's clock: images since it began
 ffa_hold:   dw 0                ; images the view still rests
 ffa_over:   dw 0                ; images the game has been over, no clip showing
 ffa_pgc:    dw 0                ; images until the display's page turns
-ffa_on:     db 0                ; attract runs
 ffa_leave:  db 0                ; ...and a game was asked for: the view leaves
 ffa_dir:    db 0                ; the pan: 1 down, 0FFh up
 ffa_pgi:    db 0                ; the page that shows
