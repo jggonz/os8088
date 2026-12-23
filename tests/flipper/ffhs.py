@@ -162,20 +162,23 @@ class Run:
 
     def lose(self, **words):
         """The ball in play is lost, with those words set: stopped as its end has been told."""
-        g, m = self.g, self.m
+        # (640K counts its own bonus, so its hold says it, and a saved ball's has none)
+        gone = lambda: self.b("ffn_on") or self.w("ffs_state") == A["FFST_OVER"] or \
+            self.w("ffs_state") == A["FFST_DRAINED"] and self.w("ffs_bonus_hold")      # noqa: E731
         for _ in range(40):                          # (plunged, or let go of the bus, and never flipped)
             self.put(**words)
-            st = self.w("ffs_state")
             self.put(ffs_save_t=0)
-            if self.b("ffn_on") or st == A["FFST_OVER"]:
+            if gone():
                 return True
             key = "Space" if self.stem == "EVENTHZN" else "ShiftLeft"
             for i in range(42):
-                if i in (0, 12):
-                    self.m.key(key, down=not i, up=bool(i))
+                if i == 0 and (self.stem == "EVENTHZN" or self.w("ffs_state") != A["FFST_PLAY"]):
+                    self.m.key(key, down=True, up=False)   # (a flipper is not moved with 640K's ball in play)
+                if i == 12:
+                    self.m.key(key, down=False, up=True)
                 self.frame()
                 self.put(ffs_save_t=0)
-                if self.b("ffn_on") or self.w("ffs_state") == A["FFST_OVER"]:
+                if gone():
                     self.m.key(key, down=False, up=True)
                     return True
         self.say("the ball is lost", False)

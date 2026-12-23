@@ -841,8 +841,8 @@ def page(name, group, display, when, until, els, note="", **ex):
 page("anykey", "waiting", LOW, "SERVE: the ball lies on the keyboard", "LAUNCH (the clip)",
      SCORE[:1] + [dict(op="sprite", name="key", x=26, y=8, blink="on"), dict(op="sprite", name="keydown", x=26, y=8, blink="off"),
                   T("PRESS", 4, 10), T("ANY", 28, 10, 3, blink="on"), T("ANY", 28, 10, 0, blink="off"), T("KEY", 44, 10),
-                  mid("BALL {BALL} OF 3", 19, 2)],
-     "The ANY key goes down and up at the lamps' blink. No rule: the key's frame stands where it was.", SCORE="188,400", BALL="2")
+                  mid("BALL {BALL} OF {BALLS}", 19, 2)],
+     "The ANY key goes down and up at the lamps' blink. No rule: the key's frame stands where it was.", SCORE="188,400", BALL="2", BALLS="3")
 page("onbus", "waiting", UP, "ONBUS: the ball rides the bus, from the launch, a slot or the drive", "OFFBUS",
      [T("FLIP TO GET OFF", 0, 0), dict(op="box", x=0, y=8, w=64, h=1, level=1), dict(op="ball", y=6, value="BALLX"),
       dict(op="slots", y=12, lit="LIT", levels="LEVELS")],

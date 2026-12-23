@@ -274,10 +274,11 @@ FFWV_MULT   equ 08Dh
 FFWV_N      equ 08Eh
 FFWV_BALLX  equ 08Fh
 FFWV_STEP   equ 090h
-FFWV_CARD   equ 091h            ; (words from here)
-FFWV_PROGRAM equ 092h
-FFWV_OP     equ 093h
-FFWV_S      equ 094h
-FFWV_VWORD  equ 095h            ; what a VIDEO card has brought, by the machine's
-FFWV_LITWORD equ 096h           ; SWITCH LIT, if it came with the bug
-FFWV_ENOUGH equ 097h            ; 640K IS ENOUGH, while the best is the table's own
+FFWV_BALLS  equ 091h            ; (a game's: the options)
+FFWV_CARD   equ 092h            ; (words from here)
+FFWV_PROGRAM equ 093h
+FFWV_OP     equ 094h
+FFWV_S      equ 095h
+FFWV_VWORD  equ 096h            ; what a VIDEO card has brought, by the machine's
+FFWV_LITWORD equ 097h           ; SWITCH LIT, if it came with the bug
+FFWV_ENOUGH equ 098h            ; 640K IS ENOUGH, while the best is the table's own

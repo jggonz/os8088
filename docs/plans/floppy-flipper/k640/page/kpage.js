@@ -335,7 +335,7 @@
     }
     values(name, m) {
       const S = this.S, v = {
-        SCORE: commas(S.score), BALL: Math.min(3, S.ball), KB: 256 + 16 * S.found, HIGH: commas(this.high), SECS: Math.ceil(S.mode_t / this.rate), HEAT: Math.round(100 * S.heat / S.K.HEAT_MAX),
+        SCORE: commas(S.score), BALL: Math.min(S.balls, S.ball), BALLS: S.balls, KB: 256 + 16 * S.found, HIGH: commas(this.high), SECS: Math.ceil(S.mode_t / this.rate), HEAT: Math.round(100 * S.heat / S.K.HEAT_MAX),
         CARD: M.CARD_NAMES[S.lit] || "", PROGRAM: SAY[S.next_mode], BALLX: Math.round(5 + 13 * (S.x / 256 - 24) / 32), LIT: S.lit, LEVELS: S.cards, LEFT: 24 - S.found, NEXT: 8 - S.chipn, CHIPS: 16 + S.found,
         SLOTS: (S.recalc & 1) + (S.recalc >> 1 & 1) + (S.recalc >> 2 & 1) + (S.recalc >> 3 & 1) + (S.recalc >> 4)};
       if (name === "bootrun") { v.KB = this.bootKb; v.PAST = this.bootKb - 640; }
