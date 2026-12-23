@@ -7,13 +7,14 @@
 ; ([ff_sh], ffabi.inc FFSB_*); and every FILE and every CLAIM the window
 ; needs, because the spine makes all of those (FLIPPER-SPEC 5.1) - the tables
 ; found beside the package, a table's name and picture read off its file, the
-; settings in SYSTEM\APPDATA (SPEC.md 19.9, apps/os88data.inc), and the play:
-; the shell dropped, the launch, the score brought back, the shell again.
+; settings in SYSTEM\APPDATA (SPEC.md 19.9, apps/os88data.inc), what a launch
+; wants made ready while the window stands (ff_ontimer), and the play: the
+; launch, the score brought back, the window as it was.
 ;
 ; %included by flipper.asm, after its macros. Labels are ff_sh*, ff_cfg*.
 ; =============================================================================
 
-FF_PSHELL   equ 5               ; the shell's row in the parts table
+FF_PSHELL   equ 4               ; the shell's row in the parts table
 FF_SHMODES  equ (1 << FSXM_MODEX) | (1 << FSXM_CGA320) | (1 << FSXM_HERC)
 
 ; --- the window's callbacks: a thunk each. BP = the verb's vector; AX, CX, DX
@@ -45,6 +46,7 @@ ff_about:
     push bp
     mov bp, 4 * FFSH_ABOUT
 ff_shgo:
+    mov byte [ff_tin], 1        ; (ff_ontimer: not now)
     push es
     push si
     call ff_shverb              ; AX = what the shell asks for (FFSA_*)
@@ -94,20 +96,144 @@ ff_shact:
     dec ax
     jz .sel
     dec ax
-    jnz .r
+    jz .save
+    ret
+.save:
     jmp ff_cfgsave              ; FFSA_SAVE
 .sel:                           ; FFSA_SEL: the new table's picture
+    mov al, FFPR_READY
+    call ff_shsoon
+ff_shnewp:
     call ff_shpic
     mov bp, 4 * FFSH_NEWPIC
     mov si, [ff_win]
-    call ff_shverb
+    jmp ff_shverb
+
+; -----------------------------------------------------------------------------
+; WHAT IS DONE WHILE THE PLAYER LOOKS AT THE WINDOW (FLIPPER-SPEC 93.4). The
+; window comes up with its picture still to be read, and Enter used to begin
+; with seven seconds of the package's own parts. WC_ONTIMER takes one step a
+; time ([ff_pre]): the picture; the three things of a launch that are no table's
+; memory but the engine's - ff_engine, ff_video, ff_table; and last the settings,
+; where a table's name is new (a write is a second and a half). A step is a second or two of the disk with the
+; graphics lock held (the kernel's pointer goes on and its bar says what the
+; disk is doing), so one begins only when the pointer has stood and no key or
+; button has been touched since the last look and the window is in front, and
+; none where the launch would be refused for memory. A press meanwhile waits for the step and no longer:
+; ff_launch finds done what is done
+; -----------------------------------------------------------------------------
+FFPR_PIC    equ 0
+FFPR_READY  equ 1               ; ...the engine, + 1 the video module, + 2 the table
+FFPR_CFG    equ 4
+FFPR_DONE   equ 5
+FFPR_LOOK   equ 7               ; ticks between two looks
+
+; ff_shsoon - AL = the step to go on from. Keeps everything but AX, BX
+ff_shsoon:
+    mov [ff_pre], al
+    mov byte [ff_tin], 1
+ff_sharm:
+    mov ax, FFPR_LOOK
+    mov bx, [ff_win]
+    call OSAPI_WM_TIMER
+    ret
+
+ff_ontimer:
+    push es
+    push bp
+    push si
+    cmp byte [ff_shon], 0       ; (a launch is on: ff_shplay asks again)
+    je .r
+    mov al, [ff_pre]
+    cmp al, FFPR_PIC
+    je .pic
+    cmp al, FFPR_DONE
+    jae .r
+    call OSAPI_MOUSE            ; CX, DX = the pointer, AL = its buttons
+    mov bl, [ff_tin]
+    mov byte [ff_tin], 0
+    or bl, al
+    cmp cx, [ff_tmx]
+    je .x
+    mov bl, 1
+.x:
+    cmp dx, [ff_tmy]
+    je .y
+    mov bl, 1
+.y:
+    mov [ff_tmx], cx
+    mov [ff_tmy], dx
+    or bl, bl
+    jnz .again
+    call OSAPI_WM_TOP           ; (another program's window in front: its keys
+    cmp bx, [ff_win]            ; are not made to wait for ours)
+    jne .again
+    mov al, [ff_pre]
+    inc byte [ff_pre]
+    cmp al, FFPR_CFG
+    je .cfg
+    cmp al, FFPR_READY
+    jne .on
+    call ff_pick                ; (which card, and whether it has the memory:
+    jc .stop                    ; the launch will say so)
+    call ff_memory
+    jb .stop
+    mov al, FFPR_READY
+.on:
+    mov bx, ff_engine
+    cmp al, FFPR_READY
+    je .do
+    mov bx, ff_video
+    cmp al, FFPR_READY + 1
+    je .do
+    mov bx, ff_table
+.do:
+    push bx
+    call ff_shselrec
+    pop bx
+    jc .stop
+    call bx
+    jnc .again
+.stop:                          ; (no launch to make ready for: on to the settings)
+    mov byte [ff_pre], FFPR_CFG
+    jmp short .again
+.cfg:
+    call ff_cfgflush
+    jmp short .again
+.pic:
+    inc byte [ff_pre]
+    call ff_shnewp
+.again:
+    call ff_sharm
+.r:
+    pop si
+    pop bp
+    pop es
+    ret
+
+; ff_shselrec - the selected table: [ff_fname] and what a launch of it takes
+; ([ff_need]) as its record has them. -> BX = the record. CF = 1: no table
+ff_shselrec:
+    mov al, [ff_sh + FFSB_SEL]
+    cmp al, [ff_sh + FFSB_NTAB]
+    cmc
+    jc .r
+    call ff_shrec
+    call ff_shfname
+    mov ax, [bx + FFYT_NEED]
+    mov [ff_need], ax
+    mov ax, [bx + FFYT_NEED + 2]
+    mov [ff_need + 2], ax
+    clc
 .r:
     ret
 
 ; -----------------------------------------------------------------------------
-; ff_shplay - PLAY: the settings to where the game reads them, the shell
-; given back for the game's length (its claim is one a Hercules launch has
-; not got, FLIPPER-SPEC 5.7), the launch, the score, and the window again
+; ff_shplay - PLAY: the settings to where the game reads them, the launch, and
+; the window again. The shell's part stays where a claim and the memory allow
+; it (ff_claimp takes it for a launch that needs either: a Hercules's does);
+; then ff_shback, in the bracket's last moments, has the face ready for the
+; kernel's own repaint and there is nothing to read
 ; -----------------------------------------------------------------------------
 ff_shplay:
     mov al, [ff_sh + FFSB_CFG + FFY_SND]
@@ -118,31 +244,59 @@ ff_shplay:
     mov al, [ff_sh + FFSB_CFG + FFY_SET]
     and al, FFS_RATE2 | FFS_FINE
     mov [ff_set], al
-    call ff_shseln              ; the table selected: the one to open on, and
-    call ff_shfname             ; the file a launch reads
-    call ff_cfgflush
-    mov byte [ff_shon], 0
-    mov al, FF_PSHELL
-    call op_drop
+    call ff_shselrec            ; the table selected: the file a launch reads,
+    jc .r                       ; and what it takes; and the one to open on
+    call ff_shseln              ; (a new name is written after the game: a write is
+    mov byte [ff_shon], 0       ; a second and a half, and Enter wants the table)
+    ; (its callbacks are nothing while a launch is on)
+    mov byte [ff_shsaid], 0
     call ff_launch
-    call ff_shscore
-    call ff_cfgflush
+    cmp byte [ff_shon], 0
+    jne .back                   ; (painted, with the desktop)
+    call ff_shback              ; the shell went, or no bracket ran
+    cmp byte [ff_shon], 0
+    jne .paint
     call ff_shfetch
     jc .r                       ; (its toast said why: the window stays bare)
-    call ff_shpic
-    mov bl, [ff_err]            ; the launch's answer, as the status line
+    mov word [ff_sh + FFSB_PICH], 0 ; (its picture went with it: ff_ontimer)
+.paint:
+    mov bx, [ff_win]
+    call OSAPI_WM_CLIP_SET
+    jc .back
+    mov bp, 4 * FFSH_PAINT
+    mov ax, 1                   ; (its ground first: the bar stood there)
+    mov si, [ff_win]
+    call ff_shverb
+.back:
+    call ff_cfgflush            ; (a best score: written with the face up)
+    mov al, FFPR_READY          ; what the next launch wants, by and by
+    cmp word [ff_sh + FFSB_PICH], 0
+    jne .soon
+    mov al, FFPR_PIC            ; (Enter came before the picture)
+.soon:
+    jmp ff_shsoon
+.r:
+    ret
+
+; ff_shback - the launch is over, whatever its answer ([ff_err]): the score, the
+; answer for the status line, and the shell's callbacks again if its part is
+; still here. Once a launch
+ff_shback:
+    cmp byte [ff_shon], 0
+    jne .r
+    cmp byte [ff_shsaid], 0
+    jne .on
+    inc byte [ff_shsaid]
+    call ff_shscore
+    mov bl, [ff_err]
     mov [ff_sh + FFSB_ERR], bl
     xor bh, bh
     shl bx, 1
     mov ax, [ff_errs + bx]
     mov [ff_sh + FFSB_EMSG], ax
-    mov bx, [ff_win]
-    call OSAPI_WM_CLIP_SET
-    jc .r
-    mov bp, 4 * FFSH_PAINT
-    mov ax, 1                   ; (its ground first: the bar stood there)
-    mov si, [ff_win]
-    call ff_shverb
+.on:
+    mov al, [ff_shin]
+    mov [ff_shon], al
 .r:
     ret
 
@@ -244,8 +398,7 @@ ff_shdline:
 ; -----------------------------------------------------------------------------
 ; ff_shopen - at the entry, before the window: the shell fetched, the screen
 ; measured for the window's size and for which picture it shows, the settings
-; read, the tables found and the selected one's picture read. CF = 1: the
-; shell would not come (its toast said why)
+; read, the tables found. CF = 1: the shell would not come (its toast said why)
 ; -----------------------------------------------------------------------------
 ff_shopen:
     push ds
@@ -330,10 +483,8 @@ ff_shopen:
     je .np
     call ff_shseln              ; (with the names' write, where there is one:
 .np:                            ; the first Play then writes nothing)
-    call ff_shpic
-    call ff_cfgflush            ; (a table's name read for the first time)
-    clc
-    ret
+    clc                         ; (the picture, and a new name's write: ff_ontimer,
+    ret                         ; with the window up)
 
 ; ff_shfetch - the shell's part, here and bound. CF = 1: not (a toast said)
 ff_shfetch:
@@ -351,6 +502,7 @@ ff_shfetch:
     mov ax, [es:FFSH_BUFP]
     mov [ff_wbuf], ax
     pop es
+    mov byte [ff_shin], 1
     mov byte [ff_shon], 1
     clc
 .r:
@@ -554,6 +706,7 @@ ff_shadd:
     call ff_shhead              ; ES:SI = its head
     pop dx
     jc .bad
+    call ff_shkeep              ; what a launch takes, where the picture is
     push ds
     push es
     pop ds
@@ -702,56 +855,80 @@ ff_shhead:
 .r:
     ret
 
-; -----------------------------------------------------------------------------
-; ff_shpic - the selected table's picture for this desktop (FFC_SHOT, the
-; card FFSB_ART): its file's head read for the directory, then the chunk,
-; unpacked to the front of the shell's buffer - read at the buffer's top and
-; decoded down, as a launch's chunks are (ff_rdchunk). Two reads. The block
-; says how big it is, or that there is none
-; -----------------------------------------------------------------------------
-ff_shpic:
-    mov word [ff_sh + FFSB_PICH], 0
-    cmp byte [ff_shon], 0
-    je .r0
-    mov al, [ff_sh + FFSB_SEL]
-    cmp al, [ff_sh + FFSB_NTAB]
-    jae .r0
-    call ff_shrec
-    call ff_shfname
-    call ff_shhead              ; ES:SI = the head
-    jc .r0
-    mov ax, [es:si + FFT_NEED]  ; what a launch of it takes
-    mov [ff_need], ax
+; ff_shkeep - ES:SI = a table's head, BX = its record: FFT_NEED and the directory
+; entry of its picture for this desktop (FFC_SHOT, the card FFSB_ART), kept in
+; the record. Keeps BX, SI, ES
+ff_shkeep:
+    push si
+    mov ax, [es:si + FFT_NEED]
+    mov [bx + FFYT_NEED], ax
     mov ax, [es:si + FFT_NEED + 2]
-    mov [ff_need + 2], ax
+    mov [bx + FFYT_NEED + 2], ax
+    mov byte [bx + FFYT_PIC + FFD_ID], 0
     mov cx, [es:si + FFT_NCHUNK]
     cmp cx, (FFSH_HEADB - FFT_DIR) / FFD_SIZE
     jbe .n
     mov cx, (FFSH_HEADB - FFT_DIR) / FFD_SIZE
 .n:
-    jcxz .r0
+    jcxz .r
     add si, FFT_DIR
-    mov al, [ff_sh + FFSB_ART]
+    mov al, FFC_SHOT
+    mov ah, [ff_sh + FFSB_ART]
 .e:
-    cmp byte [es:si + FFD_ID], FFC_SHOT
-    jne .ne
-    cmp [es:si + FFD_CARD], al
+    cmp [es:si + FFD_ID], ax    ; (the id, and the card behind it)
     je .got
-.ne:
     add si, FFD_SIZE
     loop .e
+    jmp short .r
+.got:
+    lea di, [bx + FFYT_PIC]
+    mov cx, FFD_SIZE / 2
+.w:
+    mov ax, [es:si]
+    mov [di], ax
+    inc si
+    inc si
+    inc di
+    inc di
+    loop .w
+.r:
+    pop si
+    ret
+
+; -----------------------------------------------------------------------------
+; ff_shpic - the selected table's picture for this desktop (FFC_SHOT, the
+; card FFSB_ART): its chunk, unpacked to the front of the shell's buffer - read
+; at the buffer's top and decoded down, as a launch's chunks are. One read; or
+; its file's head first, where the record has no picture of this desktop's. The
+; block says how big it is, or that there is none
+; -----------------------------------------------------------------------------
+ff_shpic:
+    mov word [ff_sh + FFSB_PICH], 0
+    cmp byte [ff_shon], 0
+    je .r0
+    call ff_shselrec            ; BX = its record
+    jc .r0
+    mov ah, [ff_sh + FFSB_ART]
+    mov al, FFC_SHOT
+    cmp [bx + FFYT_PIC + FFD_ID], ax
+    je .got
+    call ff_shhead              ; ES:SI = the head
+    jc .r0
+    call ff_shkeep
+    mov byte [ff_cfgdirty], 1
+    cmp byte [bx + FFYT_PIC + FFD_ID], 0
+    jne .got
 .r0:
     ret
 .got:
-    push ds                     ; its entry, kept: the read lands on the head
+    lea si, [bx + FFYT_PIC]     ; (the entry in hand)
     push es
-    pop ds
+    push ds
     pop es
     mov di, ff_ent
     mov cx, FFD_SIZE / 2
     rep movsw
-    push es
-    pop ds
+    pop es
     mov ax, [ff_ent + FFD_ULEN]
     cmp ax, FFSH_BUFSZ - FFSH_HEADB
     ja .r0
@@ -856,5 +1033,11 @@ ff_backmsg: db 'Back from the table...', 0
 ff_cfgname: db 'FLIPPER.CFG', 0
 ff_cfgst:   db 0                ; apps/os88data.inc's byte for that file
 ff_cfgdirty: db 0               ; the settings changed since they were written
-ff_shon:    db 0                ; the shell's part is here
+ff_shon:    db 0                ; the shell's callbacks are to be made...
+ff_shin:    db 0                ; ...its part is here (through a game, where it can be)
+ff_shsaid:  db 0                ; this launch's score and answer are taken (ff_shback)
+ff_pre:     db FFPR_PIC         ; what ff_ontimer does next
+ff_tin:     db 0                ; a key or a button since it last looked
+ff_tmx:     dw 0                ; ...and where the pointer was
+ff_tmy:     dw 0
 ff_shega:   db 0                ; a 350-line colour desktop

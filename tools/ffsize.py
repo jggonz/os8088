@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "apps/flipper"
 WATCH, LIMIT, RUN = 40 * 1024, 64 * 1024, 8
-MODS = [("ffeng", b"E"), ("ffvga", b"V"), ("ffcga", b"V"), ("ffherc", b"V"), ("ffload", b"L"),
+MODS = [("ffeng", b"E"), ("ffvga", b"V"), ("ffcga", b"V"), ("ffherc", b"V"),
         ("ffshell", b"S")]             # SHELL: the desktop window (FLIPPER-SPEC 57)
 
 

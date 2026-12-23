@@ -1,42 +1,34 @@
 ; =============================================================================
-; os8088 - apps/flipper/ffload.asm - Floppy Flipper's LOAD module (part 4)
+; os8088 - apps/flipper/ffload.inc - what a launch needs once and play never:
+; the table file's directory walk, the 6845 cards' pre-shifted ball copies, the
+; VGA's upload, a table's code linked to the engine
 ;
-; Code a launch needs once and play never does: the table file's directory
-; walk, the 6845 cards' pre-shifted ball copies and the VGA's upload. Fetched
-; at a launch and DROPPED when loading ends (FLIPPER-SPEC 5.1) -
-; Bonanza's BZLOAD shape (bzload.asm on the bounce-bonanza branch: 2,605
-; segment bytes bought there).
-;
-; The spine does every read, claim and OSAPI_DECOMP; this module is handed
-; segments and works inside them. It calls no kernel slot and writes nothing
-; through CS.
+; %included by flipper.asm. It was a part of its own, fetched at a launch and
+; dropped (FLIPPER-SPEC 93.3 has why it is not): 1.2KB of the spine against a
+; read of a track and one of the eight claims an owner may hold. Near routines,
+; ffl_*; each keeps DS, and none calls the kernel or writes through CS.
 ;
 ; PORTED: the upload is apps/1942/video.inc n_loadgfx's way - one sequencer
 ; write a plane and a stride-4 loop: the file holds each band in PIXEL
 ; order, which packs a third smaller than four planes (FLIPPER-SPEC 56).
-; NEW: the shifted copies (FFLD_SHIFT). Bonanza's frames were locked to the
+; NEW: the shifted copies (ffl_v_shift). Bonanza's frames were locked to the
 ; ball's x, so it never shifted one.
 ; =============================================================================
 
-    cpu 8086
-    bits 16
-    org 0
-
-%include "ffabi.inc"
-%include "fftab.inc"
-
-ffl_hdr:
-    db 'FFM', 'L', FF_ABI, FFLD_NVERB
-    dw ffl_end
-    dw ffl_v_check, ffl_v_find, ffl_v_shift, ffl_v_upload, ffl_v_bsize
-    dw ffl_v_head, ffl_v_link
+%macro FFL_IN 0
+    push ds
+%endmacro
+%macro FFL_OUT 0
+    pop ds
+    ret
+%endmacro
 
 ; -----------------------------------------------------------------------------
-; FFLD_CHECK - ES:SI = the head, CX = the bytes read. CF = 1: not a table
+; ffl_v_check - ES:SI = the head, CX = the bytes read. CF = 1: not a table
 ; this build reads (magic, ABI, a directory that runs past the read)
 ; -----------------------------------------------------------------------------
 ffl_v_check:
-    FF_VERB_IN
+    FFL_IN
     cmp word [es:si], 'FF'
     jne .bad
     cmp word [es:si + 2], 'T1'
@@ -59,15 +51,15 @@ ffl_v_check:
 .bad:
     stc
 .out:
-    FF_VERB_OUT
+    FFL_OUT
 
 ; -----------------------------------------------------------------------------
-; FFLD_FIND - ES:SI = the head (checked), AL = FFC_*, AH = the card, DL =
+; ffl_v_find - ES:SI = the head (checked), AL = FFC_*, AH = the card, DL =
 ; which of several. CF = 0: ES:DI = the directory entry. A chunk for every
 ; card (FFK_ALL) answers any card
 ; -----------------------------------------------------------------------------
 ffl_v_find:
-    FF_VERB_IN
+    FFL_IN
     mov cx, [es:si + FFT_NCHUNK]
     lea di, [si + FFT_DIR]
     jcxz .none
@@ -89,16 +81,16 @@ ffl_v_find:
 .got:
     clc
 .out:
-    FF_VERB_OUT
+    FFL_OUT
 
 ; -----------------------------------------------------------------------------
-; FFLD_BSIZE - ES = a raw 6845 ball chunk. -> AX = the roll segment's
+; ffl_v_bsize - ES = a raw 6845 ball chunk. -> AX = the roll segment's
 ; paragraphs, DX = the blur segment's, or 0 when the roll segment holds both
 ; (FLIPPER-SPEC 6.7): the chunk's head, then 6 bytes a row and 4 shifts: the
 ; roll masks, the roll frames; a blur frame its mask and then its pixels
 ; -----------------------------------------------------------------------------
 ffl_v_bsize:
-    FF_VERB_IN
+    FFL_IN
     call ffl_sizes              ; AX = roll bytes, DX = blur bytes
     mov bx, ax
     add bx, dx
@@ -116,7 +108,7 @@ ffl_v_bsize:
     add ax, 15
     mov cl, 4
     shr ax, cl
-    FF_VERB_OUT
+    FFL_OUT
 
 ; ffl_sizes - ES = the raw chunk. -> AX = FFB_HEAD + (FFB_NROLL + 1) x 24 x
 ; roll lines, DX = FFB_NBLUR x 48 x blur lines. Clobbers BX, CX
@@ -135,132 +127,148 @@ ffl_sizes:
     ret
 
 ; -----------------------------------------------------------------------------
-; FFLD_SHIFT - ES = the raw ball chunk, DX = the roll segment, CX = the blur
+; ffl_v_shift - ES = the raw ball chunk, DX = the roll segment, CX = the blur
 ; segment (0: the blur frames follow the roll frames in DX). Writes every
 ; frame and mask four times, shifted right 0, 1, 2 and 3 WORLD pixels - two
 ; bits each on both cards - into rows of 6 bytes. A mask's shifted-in bits
 ; are SET (keep the table); a frame's are clear.
 ; -----------------------------------------------------------------------------
 ffl_v_shift:
-    FF_VERB_IN
+    FFL_IN
     cld
     push es
     pop ds                      ; DS = the raw chunk from here
     push cx                     ; (the blur segment, until the roll is done)
     push dx
-    call ffl_sizes              ; AX = the roll segment's bytes
-    pop dx
-    mov bp, ax                  ; BP = where blur starts if it shares
+    call ffl_sizes              ; AX = the roll segment's bytes: where blur
+    pop dx                      ; starts if it shares
+    pop cx
+    push ax
+    push cx
     mov es, dx
     xor di, di
     xor si, si                  ; the chunk's head first: the hot spots
     mov cx, FFB_HEAD / 2
     rep movsw
-    mov bl, [FFB_RW]
-    mov dl, 0FFh                ; the roll mask, four ways
-    call ffl_four_r
-    mov ax, FFB_NROLL
+    mov al, FFB6_ROWB
+    mul byte [FFB_RH]
+    mov bp, ax                  ; BP = from a row's copy to its next, less a row
+    sub bp, FFB6_ROWB
+    mov ax, FFB_NROLL + 1       ; the roll mask, then every roll frame
+    mov ch, 0FFh
 .roll:
     push ax
-    xor dl, dl
-    call ffl_four_r
+    mov cl, [FFB_RH]
+    call ffl_four
     pop ax
+    xor ch, ch
     dec ax
     jnz .roll
     pop cx
+    pop dx
     jcxz .same
     mov es, cx
-    xor bp, bp
+    xor dx, dx
 .same:
-    mov di, bp
-    mov bl, [FFB_BW]
+    mov di, dx
+    mov al, FFB6_ROWB * 2       ; (a blur frame: for each shift its mask and
+    mul byte [FFB_BH]           ; then its pixels)
+    mov bp, ax
+    sub bp, FFB6_ROWB
     mov ax, FFB_NBLUR
 .blur:
     push ax
-    xor bh, bh                  ; a blur frame: for each shift, its mask and
-.bs:                            ; then its pixels
-    push si
-    mov dl, 0FFh
+    push di
+    mov cx, 0FF00h | FFL_FIVE   ; the four masks...
+    or cl, [FFB_BH]
+    call ffl_four
+    pop di
+    push di
+    mov ax, bp                  ; ...and the four pictures, each behind its mask
+    add ax, FFB6_ROWB
+    shr ax, 1
+    add di, ax
     mov cl, [FFB_BH]
-    call ffl_rows
-    xor dl, dl
-    mov cl, [FFB_BH]
-    call ffl_rows
-    pop ax                      ; (the frame's start, for the next shift)
-    inc bh
-    cmp bh, 4
-    jae .bn
-    mov si, ax
-    jmp short .bs
-.bn:
+    or cl, FFL_FIVE
+    xor ch, ch
+    call ffl_four
+    pop di
+    mov ax, bp
+    add ax, FFB6_ROWB
+    shl ax, 1
+    shl ax, 1
+    add di, ax
     pop ax
     dec ax
     jnz .blur
-    FF_VERB_OUT
+    FFL_OUT
 
-; ffl_four_r - the FFB_RH rows of BL bytes at DS:SI, four times over at the
-; four shifts, to ES:DI. DL = 0FFh a mask, 0 a frame. Advances SI past the
-; rows and DI past the four copies. Clobbers AX, BH, CL
-ffl_four_r:
-    xor bh, bh
-.s:
-    push si
-    mov cl, [FFB_RH]
-    call ffl_rows
-    pop ax
-    inc bh
-    cmp bh, 4
-    jae .r
-    mov si, ax
-    jmp short .s
-.r:
-    ret
-
-; ffl_rows - CL rows of BL bytes from DS:SI, each shifted right 2 x BH bits
-; into 6 bytes at ES:DI. DL = 0FFh: a mask (its vacated bits set). Advances
-; SI and DI. Clobbers AX, CX
-ffl_rows:
-    push dx
-    push bp
-    mov ch, cl                  ; CH = the rows
-    mov cl, bh
-    shl cl, 1                   ; CL = the shift
+; ffl_four - CL rows (FFL_FIVE: of five bytes, else of four) from DS:SI, each
+; written four times, shifted right 0, 2, 4 and 6 bits, as 6 bytes at ES:DI,
+; + BP + 6, + 2 (BP + 6), + 3 (BP + 6); the next row 6 bytes on. CH = 0FFh a
+; mask: ones come in from the left and stand behind it; 0 a frame: zeros. The
+; row is held in AX BX DX, first byte highest, so a shift is six register
+; rotates: 230 clocks a copy, where a shifted OR a byte into memory was 850.
+; -> SI past the rows, DI past the last copy of the last row. Clobbers AX
+; BX CX DX
+FFL_FIVE    equ 80h
+%macro FFL_PUT 0                ; AX, BX, DX to ES:DI, bytes in the file's order
+    xchg al, ah
+    stosw
+    xchg al, ah                 ; (kept for the next shift)
+    xchg ax, bx
+    xchg al, ah
+    stosw
+    xchg al, ah
+    xchg ax, bx
+    xchg ax, dx
+    xchg al, ah
+    stosw
+    xchg al, ah
+    xchg ax, dx
+%endmacro
+ffl_four:
 .row:
-    xor ax, ax
-    mov [es:di], ax
-    mov [es:di + 2], ax
-    mov [es:di + 4], ax
-    push bx
-    xor bh, bh
-    mov bp, bx                  ; BP = the bytes
-    xor bx, bx
-.b:
+    lodsw
+    xchg al, ah
+    mov bx, ax
+    lodsw
+    xchg al, ah
+    xchg ax, bx                 ; AX = bytes 0, 1; BX = 2, 3
+    mov dl, ch
+    mov dh, ch
+    test cl, FFL_FIVE
+    jz .four
+    xchg ax, dx
     mov ah, [si]
     inc si
-    xor ah, dl                  ; (a mask goes through inverted, so the bits
-    xor al, al                  ; shifted in come out set)
-    shr ax, cl
-    or [es:di + bx], ah
-    or [es:di + bx + 1], al
-    inc bx
-    cmp bx, bp
-    jb .b
-    pop bx
-    or dl, dl
-    jz .next
-    not word [es:di]
-    not word [es:di + 2]
-    not word [es:di + 4]
-.next:
+    xchg ax, dx
+.four:
+    push di
+    FFL_PUT
+%rep 3
+  %rep 2
+    rol ch, 1                   ; CF = a mask's one, a frame's zero
+    rcr ax, 1
+    rcr bx, 1
+    rcr dx, 1
+  %endrep
+    add di, bp
+    FFL_PUT
+%endrep
+    mov ax, di
+    pop di
     add di, FFB6_ROWB
-    dec ch
-    jnz .row
-    pop bp
-    pop dx
+    dec cl
+    test cl, 7Fh
+    jz .r
+    jmp .row
+.r:
+    mov di, ax
     ret
 
 ; -----------------------------------------------------------------------------
-; FFLD_UPLOAD - ES = a band of VGA art IN PIXEL ORDER from offset 0 (a byte a
+; ffl_v_upload - ES = a band of VGA art IN PIXEL ORDER from offset 0 (a byte a
 ; pixel, as the picture has them: FLIPPER-SPEC 6.5), CX = its bytes a plane
 ; (a quarter of it); AX = the video segment, DI = the band's first address.
 ; THE PIXELS ARE DEALT TO THE PLANES: one sequencer write a plane, then every
@@ -270,7 +278,7 @@ ffl_rows:
 ; (FLIPPER-SPEC 56 has both sides measured).
 ; -----------------------------------------------------------------------------
 ffl_v_upload:
-    FF_VERB_IN
+    FFL_IN
     cld
     push es
     pop ds                      ; DS = the band
@@ -314,17 +322,19 @@ ffl_v_upload:
     mov dx, 3C4h
     mov ax, 0F02h               ; all four planes again
     out dx, ax
-    FF_VERB_OUT
+    FFL_OUT
 
 ; -----------------------------------------------------------------------------
-; FFLD_HEAD - what this card reads of a head to the far end of the table's room
+; ffl_v_head - ES:SI = a whole head, checked, where it was read, AL = the card. What
+; this card reads of it to the far end of the table's room, -> SI = the head now;
+; CF = 1: a directory that is not one
 ; (FLIPPER-SPEC 85). A head holds the inline chunks of three cards: 20KB of
 ; which a card reads 13 to 15, and the table's code wants the room. The chunks go
 ; last one first and from their ends, as each goes up into what may still be
 ; the one's before it. The directory's own bytes are fenced here
 ; -----------------------------------------------------------------------------
 ffl_v_head:
-    FF_VERB_IN
+    FFL_IN
     push bp
     push ds
     push es
@@ -421,7 +431,7 @@ ffl_v_head:
 .out:
     pop ds
     pop bp
-    FF_VERB_OUT
+    FFL_OUT
 .ours:                          ; ZF = 1: entry SI is card AH's, or every card's
     cmp [si + FFD_CARD], ah
     je .or
@@ -430,13 +440,15 @@ ffl_v_head:
     ret
 
 ; -----------------------------------------------------------------------------
-; FFLD_LINK - a table's code into the engine's segment, behind the engine, and
+; ffl_v_link - ES:0 = the table's code (FFC_CODE), CX = its bytes, SI = the head,
+; DX = the engine's data segment, AL = 1 when it is another table's than the last:
+; a table's code into the engine's segment, behind the engine, and
 ; every engine's name in it given this engine's address (fftab.inc; the chunk's
 ; shape is tools/fftlink.py's). All of it is written through the engine's DATA
-; selector: on kern_mega its code's cannot be
+; selector: on kern_mega its code's cannot be. CF = 1: not for this engine
 ; -----------------------------------------------------------------------------
 ffl_v_link:
-    FF_VERB_IN
+    FFL_IN
     push bp
     mov [ffl_hi], al
     cmp word [es:FFTH_IFACE], FF_IFACE
@@ -483,7 +495,7 @@ ffl_v_link:
     inc di
     loop .own
 .own9:
-    pop dx                      ; DX = this module's data
+    pop dx                      ; DX = our data
     mov cx, bx
     xor bx, bx                  ; AN ENGINE'S
     call .names
@@ -513,7 +525,7 @@ ffl_v_link:
     stc
 .out:
     pop bp
-    FF_VERB_OUT
+    FFL_OUT
 .names:                         ; CX places from the image's start, less BX
     mov di, FFX_ffe_tab
     jcxz .n9
@@ -553,5 +565,3 @@ ffl_v_link:
     ret
 ffl_hi:     db 0, 0
 %include "ffexpt.inc"           ; ffl_exp: this engine's addresses, by number
-
-ffl_end:

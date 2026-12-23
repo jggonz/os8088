@@ -13,8 +13,8 @@
 ; window and its callbacks, the bracket, the loop driver, every OSAPI_* call
 ; and every claim. Everything that runs a frame is a PART, far-called by verb
 ; (ffabi.inc): the engine (ffeng.asm), one video module for the card on the
-; glass (ffvga.asm, ffcga.asm, ffherc.asm) and the load module (ffload.asm),
-; which is dropped when loading ends.
+; glass (ffvga.asm, ffcga.asm, ffherc.asm) and the window's (ffshell.asm). What
+; a launch alone needs is here too (ffload.inc; FLIPPER-SPEC 93.3).
 ;
 ; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md section 8):
 ;   the launch   apps/1942/front.inc n_launch: pick the display, load on the
@@ -53,14 +53,14 @@
     OS88_ICON16_END
 
 %include "ffabi.inc"
+%include "fftab.inc"             ; (a table's code: what ffl_v_link holds it to)
 %include "drivers/sound/sndpkg.inc" ; SOUND.DRV's FM door (ffsnd.inc)
 
 ; SHELL: the window's content is the shell's to size (ffshell.inc ff_shopen)
 FF_PENG     equ 0               ; the parts' rows (the table below): the engine
 FF_PVIDEO   equ 1               ; ...+ FFK_*
-FF_PLOAD    equ 4
 FF_NCLAIM   equ 8               ; claims a launch may hold at once
-FF_SCRATCH  equ 48000 + 1024    ; the VGA's band buffer: a band and its read
+FF_SCRATCH  equ 0FE00h          ; the VGA's staging buffer: a band and the next, packed (tools/fftable.py's STAGE)
 ; what a launch claims at its most, KB (FLIPPER-SPEC 23's table, measured on
 ; the first frame, plus what is held only while it loads): the pre-check's
 FF_ENGKB    equ 54              ; what the engine takes, when it is not here yet
@@ -87,10 +87,6 @@ FFERR_TVER  equ 8               ; the table's code is for another engine
     mov bx, [ff_vds]
     call far [ff_vv + 4 * (%1)]
 %endmacro
-%macro FF_LCALL 1
-    mov bx, [ff_lds]
-    call far [ff_lv + 4 * (%1)]
-%endmacro
 
 ; -----------------------------------------------------------------------------
 ; ff_entry - the package's entry proc: SI is the kernel's (the file's name),
@@ -111,6 +107,8 @@ ff_entry:
     jc .out
     OS88_REGION_MOVABLE ff_ret  ; no word of ours names our own region
     mov [ff_win], bx
+    mov ax, 1                   ; SHELL: the picture, as soon as the window is up
+    call OSAPI_WM_TIMER         ; (ff_ontimer)
     clc
 .out:
     ret
@@ -253,19 +251,20 @@ ff_bind:
 %include "ffshell.inc"
 
 ; -----------------------------------------------------------------------------
-; ff_launch - the display, the loads a refusal can be said for, the bracket,
-; and everything given back (n_launch's order). [ff_err] = the answer
+; ff_pick - the display the window is on, and the card the game runs on there:
+; [ff_card], [ff_mode], [ff_fsdisp]. CF = 1 and [ff_err]
 ; -----------------------------------------------------------------------------
-ff_launch:
+ff_pick:
     mov byte [ff_err], FFERR_DISP
     mov bx, [ff_win]
     mov dx, (1 << FSXM_MODEX) | (1 << FSXM_CGA320) | (1 << FSXM_HERC)
     call fsxw_pick              ; AX = the modes, DL = the kind, CH = display
-    jc .say
+    jc .r
     mov [ff_fsdisp], ch
     mov byte [ff_err], FFERR_MCGA
     cmp dl, VID_MCGA
-    je .say
+    stc
+    je .r
     mov bx, FFK_VGA | (FSXM_MODEX << 8)
     test ax, 1 << FSXM_MODEX
     jnz .card
@@ -275,24 +274,69 @@ ff_launch:
     mov bx, FFK_HERC | (FSXM_HERC << 8)
 .card:
     mov [ff_card], bx           ; (and ff_mode, the byte after it)
-    ; THE MEMORY, ASKED BEFORE THE DISK IS TOUCHED (FLIPPER-SPEC 23; the SDK's
-    ; rule: refusing after ten seconds of motor is not refusing). What this
-    ; card's launch claims, against what the heap can deliver (MEMP_AVAIL's
-    ; total: every claim here is under 64KB, so the total is what binds), and
-    ; the refusal says both figures
+    clc
+.r:
+    ret
+
+; ff_memory - what a launch of the selected table still has to claim, against
+; what the heap can deliver (MEMP_AVAIL's total: every claim here is under
+; 64KB, so the total is what binds): AX = needs, BX = has, KB. The engine and
+; the video module count only while they are not here; the shell's own claim
+; counts as free, for a launch that wants it takes it (ff_claimp). CF = 1: it
+; does not fit
+ff_memory:
     mov bl, MEMP_AVAIL
     call OSAPI_MEM_P            ; BX = the total, paragraphs
     mov cl, 6
     shr bx, cl                  ; ...KB
+    cmp byte [ff_shin], 0
+    je .w
+    mov ax, [ff_wds]
+    call .part
+    add bx, ax
+.w:
     mov al, [ff_card]
     xor ah, ah
     mov si, ax
     mov al, [ff_need + si]
     shl ax, 1
     cmp byte [ff_eng], 0
-    jne .m00
+    jne .v
     add ax, FF_ENGKB
-.m00:
+.v:
+    cmp byte [ff_fetched], 0
+    je .c
+    push ax
+    mov ax, [ff_vds]
+    call .part
+    mov dx, ax
+    pop ax
+    sub ax, dx
+.c:
+    cmp bx, ax                  ; (has, needs)
+    ret
+.part:                          ; AX = a part's segment -> its KB, whole ones
+    push es
+    mov es, ax
+    mov al, [es:FFM_SIZE + 1]
+    pop es
+    shr al, 1
+    shr al, 1
+    xor ah, ah
+    ret
+
+; -----------------------------------------------------------------------------
+; ff_launch - the display, the loads a refusal can be said for, the bracket,
+; and everything given back (n_launch's order). [ff_err] = the answer
+; -----------------------------------------------------------------------------
+ff_launch:
+    call ff_pick
+    jc .say
+    ; THE MEMORY, ASKED BEFORE THE DISK IS TOUCHED (FLIPPER-SPEC 23; the SDK's
+    ; rule: refusing after ten seconds of motor is not refusing), and the
+    ; refusal says both figures
+    call ff_memory
+    pushf
     mov di, ff_e5 + 6
     call .dec3
     xchg ax, bx
@@ -302,7 +346,7 @@ ff_launch:
 .m1:
     mov di, ff_e5 + 31
     call .dec3
-    cmp ax, bx                  ; (has, needs)
+    popf
     jae .mem
     mov byte [ff_err], FFERR_MEM
     jmp .say
@@ -359,8 +403,146 @@ ff_launch:
     ret
 
 ; -----------------------------------------------------------------------------
-; ff_load - on the desktop: the card's video module and the load module, the
-; table's head, and the card's chunks that live in RAM. CF = 1 and [ff_err]
+; WHAT A LAUNCH WANTS THAT THE WINDOW CAN HAVE READY (FLIPPER-SPEC 93.4): the
+; engine, the card's video module, and the table's head with its code linked
+; behind the engine. Each is a step of its own and does nothing when its work
+; is done: ff_ontimer (ffshell.inc) takes one at a time while the player
+; looks at the window, and ff_load all that are left. CF = 1 and [ff_err]
+; -----------------------------------------------------------------------------
+ff_video:
+    mov byte [ff_err], FFERR_PART
+    mov al, [ff_card]
+    cmp byte [ff_fetched], 0
+    je .get
+    cmp al, [ff_vcard]
+    je .here
+    call ff_dropvid             ; (the window is on another card's display now)
+    mov al, [ff_card]
+.get:
+    mov [ff_vcard], al
+    mov byte [ff_tabin], 0      ; (the head is kept as one card reads it)
+    add al, FF_PVIDEO
+    call op_fetch
+    jc .r
+    mov byte [ff_fetched], 1
+.here:
+    mov byte [ff_err], FFERR_ABI
+    mov al, [ff_card]
+    add al, FF_PVIDEO
+    mov ah, 'V'
+    mov cl, FFV_NVERB
+    mov di, ff_vv
+    push ds                     ; (op_fetch left ES its own)
+    pop es
+    call ff_bind
+    jc .r
+    mov [ff_vds], bx
+.r:
+    ret
+
+ff_dropvid:
+    cmp byte [ff_fetched], 0
+    je .r
+    mov byte [ff_fetched], 0
+    mov al, [ff_vcard]
+    add al, FF_PVIDEO
+    call op_drop
+.r:
+    ret
+
+; ff_table - the selected table's head and code, into the engine's room and
+; linked. [ff_tabin] = its place in the list + 1 while they stand there as they
+; were linked: a game takes that away (ff_main), for it writes among them
+ff_table:
+    mov al, [ff_sh + FFSB_SEL]
+    inc ax
+    cmp al, [ff_tabin]
+    jne .read
+    clc
+    ret
+.bad:
+    stc
+    ret
+.read:
+    mov byte [ff_tabin], 0
+    mov ax, 0FFFFh              ; no read yet: the first one seeks
+    mov [ff_next], ax
+    mov [ff_next + 2], ax
+    ; --- the table's head: one read, into the engine's own segment ----------
+    mov byte [ff_err], FFERR_TABLE
+    mov ah, [ff_need + 3]       ; the head and, straight behind it, the table's
+    or ah, ah                   ; code: ONE READ, as long as the window has seen
+    jz .hdef                    ; this file say (FFT_NEED)
+    cmp ah, FFE_TABSZ / 1024
+    jbe .hlen
+.hdef:
+    mov ah, FFE_HEADSZ / 1024
+.hlen:
+    xor al, al
+    shl ax, 1
+    shl ax, 1
+    mov si, ax
+    xor ax, ax
+    xor cx, cx
+    mov dx, [ff_eds]            ; (over the last table's code)
+    mov bx, [ff_etab]
+    call ff_readat
+    jc .bad
+    mov [ff_hgot], ax
+    mov cx, ax
+    mov es, [ff_eds]
+    mov si, [ff_etab]
+    mov [ff_ehead], si
+    call ffl_v_check
+    jc .bad
+    ; --- the table's own code (FLIPPER-SPEC 85), linked to this engine --------
+    mov al, FFC_CODE
+    xor dl, dl
+    call ff_getchunk
+    jc .bad
+    push dx
+    mov es, [ff_eds]
+    mov si, [ff_etab]
+    mov al, [ff_card]           ; what this card reads of the head, to the far
+    call ffl_v_head             ; end of the room; the code to its beginning
+    pop dx
+    jnc .h2
+    call ff_dropclaim
+    stc
+    ret
+.h2:
+    mov [ff_ehead], si
+    push dx
+    mov es, dx
+    mov cx, [ff_ent + FFD_ULEN]
+    mov al, [ff_sh + FFSB_SEL]
+    inc ax
+    mov bl, al
+    cmp al, [ff_last]
+    mov [ff_last], al
+    mov al, 0
+    je .h3
+    inc ax                      ; (another table than the last)
+.h3:
+    mov dx, [ff_eds]
+    mov byte [ff_err], FFERR_TVER
+    push bx
+    call ffl_v_link
+    pop bx
+    pop dx
+    pushf
+    push bx
+    call ff_dropclaim
+    pop bx
+    popf
+    jc .r
+    mov [ff_tabin], bl
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; ff_load - on the desktop: what the window had not ready, the claims, and the
+; groups of chunks (ff_groups) that live in RAM. CF = 1 and [ff_err]
 ; -----------------------------------------------------------------------------
 ff_load:
     push ds
@@ -373,44 +555,22 @@ ff_load:
     mov cx, FF_NCLAIM
     rep stosw
     mov [ff_scr], ax
-    mov [ff_fetched], ax        ; (and ff_lfetched)
-    dec ax
-    mov [ff_next], ax           ; no read yet: the first one seeks
-    mov [ff_next + 2], ax
+    mov [ff_hp2], ax
     call ff_engine
-    jnc .f0
+    jc .no
+    call ff_video
+    jc .no
+    call ff_table
+    jnc .ready
+.no:
     jmp .fail
-.f0:
-    mov byte [ff_err], FFERR_PART
-    mov al, [ff_card]
-    add al, FF_PVIDEO
-    call op_fetch
-    jnc .f1
-    jmp .fail
-.f1:
-    mov byte [ff_fetched], 1
-    mov al, FF_PLOAD
-    call op_fetch
-    jnc .f2
-    jmp .fail
-.f2:
-    mov byte [ff_lfetched], 1
-    mov byte [ff_err], FFERR_ABI
-    mov al, [ff_card]
-    add al, FF_PVIDEO
-    mov ah, 'V'
-    mov cl, FFV_NVERB
-    mov di, ff_vv
-    call ff_bind
-    jnc .b1
-    jmp .fail
-.b1:
-    mov [ff_vds], bx
+.ready:
+    push ds
+    pop es
     mov ax, [ff_vv + 2]
     mov [ff_link + FFL_VCS], ax
-    mov [ff_link + FFL_VDS], bx
-    push ds                     ; (op_fetch left ES its own)
-    pop es
+    mov ax, [ff_vds]
+    mov [ff_link + FFL_VDS], ax
     mov si, ff_vv               ; the video verbs' offsets, for the engine
     mov di, ff_link + FFL_VVERB
     mov cx, FFV_NVERB
@@ -419,14 +579,6 @@ ff_load:
     stosw
     lodsw
     loop .vo
-    mov ax, FF_PLOAD | ('L' << 8)
-    mov cl, FFLD_NVERB
-    mov di, ff_lv
-    call ff_bind
-    jnc .b2
-    jmp .fail
-.b2:
-    mov [ff_lds], bx
     mov ax, [ff_eds]
     mov [ff_link + FFL_EDS], ax
     mov word [ff_link + FFL_KCB], ff_ksamp ; the key sampler, for the engine's
@@ -434,232 +586,49 @@ ff_load:
     mov [ff_link + FFL_SDS], ds
     mov word [ff_klat], 0
     mov word [ff_khand], 0
-    ; --- the table's head: one read, into the engine's own segment ----------
-    mov byte [ff_err], FFERR_TABLE
-    mov word [ff_ent + FFD_OFF], 0
-    mov word [ff_ent + FFD_OFF + 2], 0
-    mov ah, [ff_need + 3]       ; the head and, straight behind it, the table's
-    or ah, ah                   ; code: ONE READ, as long as the window has seen
-    jz .hdef                    ; this file say (FFT_NEED)
-    cmp ah, FFE_TABSZ / 1024
-    jbe .hlen
-.hdef:
-    mov ah, FFE_HEADSZ / 1024
-.hlen:
-    xor al, al
-    shl ax, 1
-    shl ax, 1
-    mov [ff_ent + FFD_PLEN], ax
-    mov byte [ff_ent + FFD_FLAGS], 0
-    mov dx, [ff_eds]            ; (over the table's code: this launch's follows)
-    mov bx, [ff_etab]
-    call ff_read
-    jnc .h1
-    jmp .fail
-.h1:
-    mov [ff_hgot], ax
-    mov cx, ax
-    mov es, [ff_eds]
-    mov si, [ff_etab]
-    mov [ff_ehead], si
-    FF_LCALL FFLD_CHECK
-    jc .hbad
+    mov ax, 0FFFFh              ; (the first read seeks)
+    mov [ff_next], ax
+    mov [ff_next + 2], ax
     call ff_ptotal              ; (the bar's whole length, off the directory)
-    ; --- the table's own code (FLIPPER-SPEC 85), linked to this engine --------
-    mov al, FFC_CODE
-    xor dl, dl
-    call ff_getchunk
-    jc .hbad
-    push dx
-    mov es, [ff_eds]
-    mov si, [ff_etab]
-    mov al, [ff_card]           ; what this card reads of the head, to the far
-    FF_LCALL FFLD_HEAD          ; end of the room; the code to its beginning
-    pop dx
-    jnc .h2
-.hbad:
-    jmp .fail
-.h2:
-    mov [ff_ehead], si
-    push dx
-    mov es, dx
-    mov cx, [ff_ent + FFD_ULEN]
-    mov si, [ff_ehead]
-    mov al, [ff_sh + FFSB_SEL]
-    inc ax
-    cmp al, [ff_last]
-    mov [ff_last], al
-    mov al, 0
-    je .h3
-    inc ax                      ; (another table than the last)
-.h3:
-    mov dx, [ff_eds]
-    mov byte [ff_err], FFERR_TVER
-    FF_LCALL FFLD_LINK
-    pop dx
-    pushf
-    call ff_dropclaim
-    popf
-    jc .hbad
-    mov byte [ff_err], FFERR_TABLE
     call ff_hfind               ; (its help pages: where, for H)
+    mov byte [ff_err], FFERR_TABLE
     mov ax, [ff_ehead]
     mov [ff_link + FFL_HEAD], ax
-    mov al, FFC_DESC            ; where the inline chunks are, in that segment
-    mov di, ff_link + FFL_DESC
-    call ff_inline
-    jc .fail
-    mov al, FFC_POLE
-    mov di, ff_link + FFL_POLE
-    call ff_inline
-    jc .fail
-    mov al, FFC_PATH
-    mov di, ff_link + FFL_PATH
-    call ff_inline
-    jc .fail
-    mov al, FFC_KONST           ; the model's numbers for this card's rate
-    mov di, ff_link + FFL_KONST
-    call ff_inline
-    jc .fail
-    mov al, FFC_PROPS
-    mov di, ff_link + FFL_PROPS
-    call ff_inline
-    jc .fail
-    mov al, FFC_TRIG
-    mov di, ff_link + FFL_TRIG
-    call ff_inline
-    jc .fail
-    mov al, FFC_FLIP            ; the flippers' poses: where, how big
-    mov di, ff_link + FFL_FLIP
-    call ff_inline
-    jc .fail
-    mov al, FFC_SFX             ; an event's effect (FLIPPER-SPEC 14)
-    mov di, ff_link + FFL_SFX
-    call ff_inline
-    jc .fail
-    mov al, FFC_SCENES          ; the display's words
-    mov di, ff_link + FFL_TEXT
-    call ff_inline
-    jc .fail
-    mov word [ff_link + FFL_CLIPO], 0FFFFh
-    mov word [ff_hp2], 0
-    cmp byte [ff_card], FFK_HERC ; ...and its clips, in a claim of their own -
-    jne .clipc                  ; but the Hercules has none left (ff_hclips)
-    call ff_hclips
-    jc .fail
-    jmp short .noclip
-.clipc:
-    mov word [ff_hlen], 0
-    ; THE SECOND MAP GOES BEHIND THE CLIPS, in one claim: a program may hold
-    ; eight (SPEC.md 50), the window's own among them, and a VGA table with a
-    ; second ball would have a ninth (FLIPPER-SPEC 56)
-    mov al, FFC_COLL
-    mov dl, 1
-    call ff_find
-    jc .fail
-    mov bx, [ff_ent + FFD_ULEN]
-    add bx, 1024 + 15
-    mov al, FFC_SCENES
-    mov dl, 1
-    push bx
-    call ff_find
-    pop bx
-    jc .noclip                  ; (a table with no clips)
-    mov byte [ff_err], FFERR_MEM
-    mov ax, [ff_ent + FFD_ULEN]
-    add ax, 1024 + 15
-    and al, 0F0h
-    mov [ff_hlen], ax           ; the clips and their read's cluster
-    add ax, bx
-    jnc .both
-    mov word [ff_hlen], 0       ; (a table with a level above has a map of 48,000
-    call ff_getent              ; bytes there: a claim each)
-    jc .fail
-    mov [ff_link + FFL_CLIPS], dx
-    mov word [ff_link + FFL_CLIPO], 0
-    jmp short .noclip
-.both:
-    mov cl, 4
-    shr ax, cl
-    mov bl, MEMP_CLAIM
-    call OSAPI_MEM_P
-    jc .fail
-    call ff_addclaim
-    mov [ff_link + FFL_CLIPS], dx
-    mov word [ff_link + FFL_CLIPO], 0
-    mov byte [ff_err], FFERR_TABLE
-    mov ax, [ff_hlen]
-    call ff_rdchunk
-    jc .fail
-.noclip:
-    mov al, FFC_MUSIC           ; where the bank and the songs are
-    mov di, ff_link + FFL_MUS
-    call ff_inline
-    jc .fail
-    mov al, FFC_COLL            ; the collision maps: level 0; level 1 with
-    xor dl, dl                  ; the regions grid after it
-    call ff_getchunk
-    jc .fail
-    mov [ff_link + FFL_MAP0], dx
-    call ff_sndsegs             ; (the sound rides that chunk)
-    jc .fail
-    mov al, FFC_COLL
-    mov dl, 1
-    call ff_find
-    jc .fail
-    cmp byte [ff_card], FFK_HERC
-    je .own
-    cmp word [ff_hlen], 0
-    je .own
-    mov dx, [ff_link + FFL_CLIPS]
-    mov ax, [ff_hlen]
-    mov cl, 4
-    shr ax, cl
-    xor cx, cx
-    mov bl, SEG_SUB
-    call OSAPI_SEG              ; DX = a segment over what is behind the clips
-    jc .fail
-    mov ax, [ff_ent + FFD_ULEN]
-    add ax, 1024
-    call ff_rdchunk
-    jmp short .map1
-.own:
-    call ff_getent
-.map1:
-    jc .fail
-    mov [ff_link + FFL_MAP1], dx
+    mov si, ff_inl              ; where the inline chunks are, in that segment
+.inl:
+    lodsw                       ; AL = the chunk, AH = its link word
+    or al, al
+    jz .links
+    cmp al, FFC_PAL             ; (the VGA's alone)
+    jne .i1
     cmp byte [ff_card], FFK_VGA
-    jne .ram
-    mov al, FFC_PAL
-    mov di, ff_link + FFL_PAL
-    call ff_inline
-    jc .fail
-    ; --- the VGA: its ball, and a buffer for the bands the bracket uploads --
-    mov al, FFC_BALL
+    jne .inl
+.i1:
+    push si
+    mov bl, ah
+    xor bh, bh
+    lea di, [bx + ff_link]
     xor dl, dl
-    call ff_getchunk
-    jc .fail
-    mov [ff_link + FFL_BALL0], dx
-    mov word [ff_link + FFL_BALL1], 0
-    mov al, FFC_BALL            ; (a table's second ball: FLIPPER-SPEC 83)
-    mov dl, 1
     call ff_find
-    jc .oneb
-    call ff_getent
+    pop si
     jc .fail
-    mov [ff_link + FFL_BALL1], dx
-.oneb:
-    mov byte [ff_err], FFERR_MEM
-    mov ax, (FF_SCRATCH + 15) / 16
-    mov bl, MEMP_CLAIM
-    call OSAPI_MEM_P
+    mov ax, [ff_ent + FFD_OFF]
+    add ax, [ff_ehead]
+    mov [di], ax
+    jmp short .inl
+.links:
+    call ff_claimall
     jc .fail
-    mov [ff_scr], dx
-    call ff_addclaim
-    jmp short .ok
-.ram:
-    call ff_load6845
+    mov dx, [ff_link + FFL_MAP0]
+    call ff_sndsegs             ; (the sound rides the first map)
     jc .fail
+    mov word [ff_gi], 0
+    mov byte [ff_inbr], 0
+    call ff_groups
+    jc .fail
+    cmp byte [ff_card], FFK_VGA
+    je .ok
+    call ff_image
 .ok:
     mov byte [ff_err], FFERR_NONE
     clc
@@ -667,246 +636,640 @@ ff_load:
 .fail:
     stc
     ret
+ff_inl:
+    db FFC_DESC, FFL_DESC, FFC_POLE, FFL_POLE, FFC_PATH, FFL_PATH
+    db FFC_KONST, FFL_KONST     ; the model's numbers for this card's rate
+    db FFC_PROPS, FFL_PROPS, FFC_TRIG, FFL_TRIG
+    db FFC_FLIP, FFL_FLIP       ; the flippers' poses: where, how big
+    db FFC_SFX, FFL_SFX         ; an event's effect (FLIPPER-SPEC 14)
+    db FFC_SCENES, FFL_TEXT     ; the display's words
+    db FFC_MUSIC, FFL_MUS       ; where the bank and the songs are
+    db FFC_PAL, FFL_PAL
+    dw 0
 
-; ff_load6845 - the CGA's and the Hercules's: the ball's frames, shifted four
-; ways by the load module into one claim or two; then the picture, a claim a
-; band; and the load module dropped, its work done. CF = 1 and [ff_err]
-ff_load6845:
-    mov al, FFC_BALL            ; the frames as the file holds them
-    xor dl, dl
-    cmp word [ff_hp2], 0
-    jne .bh
-    call ff_getchunk
-    jnc .b1
-    ret
-.bh:                            ; (the Hercules: in the picture's second
-    mov byte [ff_err], FFERR_TABLE ; claim, which is empty until its band is
-    call ff_find                ; read - a claim of their own would be a ninth)
-    jc .bhr
-    mov ax, [ff_ent + FFD_ULEN]
-    cmp ax, [ff_hlen]
-    ja .bhbad
-    mov dx, [ff_hp2]
-    mov ax, [ff_hlen]
-    add ax, 1024
-    call ff_rdchunk
-    jnc .b1
-.bhr:
-    ret
-.bhbad:
-    stc
-    ret
-.b1:
-    mov [ff_raw], dx
-    mov es, dx
-    FF_LCALL FFLD_BSIZE         ; AX, DX = the two segments' paragraphs
-    ; THE POSE STORE RIDES THE BLUR FRAMES' CLAIM (FLIPPER-SPEC 31) where the
-    ; table has it as a band of its own that holds no line (FFC_ART #2: the
-    ; Hercules, whose launch holds all eight claims and whose picture claims
-    ; are full): that claim is made the store's size bigger, and the store is
-    ; read into a segment over its tail (OSAPI_SEG, SEG_SUB: nothing here
-    ; adds to a segment)
-    mov [ff_bpar], dx
-    mov word [ff_ppar], 0
-    or dx, dx
-    jz .nor
-    push ax
-    mov al, FFC_ART
-    mov dl, 2
-    call ff_find                ; (ff_ent: kept to the read, below)
-    pop ax
-    jc .nor
-    mov cx, [ff_ent + FFD_ULEN]
-    add cx, 1024 + 15
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-    shr cx, 1
-    mov [ff_ppar], cx
-.nor:
-    mov byte [ff_err], FFERR_MEM
-    mov bl, MEMP_CLAIM
-    call OSAPI_MEM_P
+; -----------------------------------------------------------------------------
+; ff_claimall - every claim whose size the directory says, before a chunk is
+; read (the ball's, ff_ball, wait for its frames' height). An owner may hold
+; EIGHT (SPEC.md 50), the engine, the video module and the shell among them:
+;       all        the STAGING buffer (ff_scr, [ff_scrb] bytes): where a group is
+;                  read. The ring cards' is the picture's own claim, whose
+;                  chunk is the last read; the VGA's goes back when its bands
+;                  are in VRAM
+;                  the first map (with the sound)
+;       Hercules   the picture's second band with the clips behind it, the
+;                  second map; two for the ball, the poses behind the second
+;       the others the clips with the second map behind them, or, that not
+;                  fitting 64KB, a CGA's poses; what is left over by itself
+; CF = 1 and [ff_err]
+; -----------------------------------------------------------------------------
+ff_claimall:
+    cmp byte [ff_card], FFK_HERC
+    jne .keep
+    call ff_dropshell           ; (its eight are its own. A ninth asked for and
+.keep:                          ; refused empties the kernel's caches first)
+    mov ax, FF_SCRATCH
+    cmp byte [ff_card], FFK_VGA
+    je .scr
+    mov ax, FFC_ART
+    call ff_ulen
+    add ax, 1024 + 511          ; (the chunk and a read's last cluster, whole
+    and ax, 0FE00h              ; sectors: a page's end cuts a read clean)
+.scr:
+    mov [ff_scrb], ax
+    call ff_claimb
     jc .r0
-    mov [ff_link + FFL_BALL0], dx
-    mov [ff_link + FFL_BALL1], dx
-    call ff_addclaim
-    mov ax, [ff_bpar]
-    or ax, ax
-    jz .shift
-    add ax, [ff_ppar]
-    mov bl, MEMP_CLAIM
-    call OSAPI_MEM_P
-    jnc .b2
+    mov [ff_scr], dx
+    mov ax, FFC_COLL
+    call ff_ulen
+    call ff_claimb
+    jc .r0
+    mov [ff_link + FFL_MAP0], dx
+    mov word [ff_link + FFL_CLIPO], 0FFFFh
+    mov ax, FFC_SCENES | 0100h
+    call ff_ulen
+    mov cx, ax                  ; CX = the clips (0: a table with none)
+    jcxz .nc
+    mov word [ff_link + FFL_CLIPO], 0
+.nc:
+    cmp byte [ff_card], FFK_HERC
+    jne .two
+    mov ax, FFC_ART | 0100h     ; the Hercules: its second band, whole
+    call ff_ulen                ; paragraphs (80 bytes a line), then the clips
+    mov [ff_hlen], ax
+    test al, 15
+    jnz .bad
+    call .behind                ; DX = the claim, BX = the segment behind
+    jc .r0
+    mov [ff_hp2], dx
+    jcxz .map1
+    mov [ff_link + FFL_CLIPS], bx
+    jmp short .map1
 .r0:
     ret
-.b2:
-    mov [ff_link + FFL_BALL1], dx
-    call ff_addclaim
-.shift:
-    mov es, [ff_raw]
-    mov dx, [ff_link + FFL_BALL0]
-    xor cx, cx
-    mov ax, [ff_link + FFL_BALL1]
-    cmp ax, dx
-    je .s1
+.bad:
+    mov byte [ff_err], FFERR_TABLE
+    stc
+    ret
+.two:
+    jcxz .map1
+    push cx
+    mov ax, FFC_COLL | 0100h
+    call ff_ulen
+    pop cx
+    xchg ax, cx                 ; AX = the clips, CX = what goes behind them
+    push ax
+    call .behind
+    pop ax
+    jnc .cm
+    cmp byte [ff_card], FFK_CGA
+    jne .clips
+    push ax
+    mov ax, FFC_ART | 0100h
+    call ff_ulen
     mov cx, ax
-.s1:
-    FF_LCALL FFLD_SHIFT
-    mov dx, [ff_raw]            ; the raw frames are done with (the Hercules's
-    cmp dx, [ff_hp2]            ; were in the picture's claim: nothing to give
-    je .nodrop                  ; back)
-    call ff_dropclaim
-.nodrop:
-    mov cx, [ff_ppar]           ; ...and the pose store, behind the blur frames
-    jcxz .nop
-    mov dx, [ff_link + FFL_BALL1]
-    mov ax, [ff_bpar]
-    mov bl, SEG_SUB
-    call OSAPI_SEG              ; DX = a segment over the claim's tail
-    mov byte [ff_err], FFERR_MEM
+    pop ax
+    push ax
+    call .behind
+    pop ax
+    jc .clips
+    mov [ff_link + FFL_CLIPS], dx
+    mov [ff_link + FFL_POSE], bx
+    jmp short .map1
+.cm:
+    mov [ff_link + FFL_CLIPS], dx
+    mov [ff_link + FFL_MAP1], bx
+    jmp short .rest
+.clips:
+    call ff_claimb
     jc .r0
-    mov [ff_link + FFL_POSE], dx
-    mov ax, [ff_ppar]
-    mov cl, 4
-    shl ax, cl
-    mov byte [ff_err], FFERR_TABLE
-    call ff_rdchunk             ; (ff_ent is still the store's band)
+    mov [ff_link + FFL_CLIPS], dx
+.map1:
+    mov ax, FFC_COLL | 0100h
+    call ff_ulen
+    call ff_claimb
     jc .r0
-.nop:
-    ; the picture. Its directory entries are found FIRST and the load module
-    ; dropped before its claims: an owner holds 8 claims (SPEC.md 50), and a
-    ; Hercules launch's are the carve, the video module, two maps, two ball
-    ; segments and two halves of the picture
-    mov byte [ff_err], FFERR_TABLE
-    mov al, FFC_ART
-    mov dl, 1
-    call ff_find
-    mov byte [ff_two], 0
-    jc .one
-    mov byte [ff_two], 1
-    mov si, ff_ent
-    mov di, ff_ent2
-    mov cx, FFD_SIZE / 2
-    push ds
-    pop es
-    rep movsw
-.one:
-    mov al, FFC_ART
-    xor dl, dl
-    call ff_find
-    jc .r
-    call ff_dropload
-    call ff_getent
-    jc .r
-    mov [ff_link + FFL_IMG0], dx
-    mov [ff_link + FFL_IMG1], dx
-    mov word [ff_link + FFL_SPLIT], 0FFFFh
-    cmp byte [ff_two], 0
-    je .ok
-    mov si, ff_ent2
-    mov di, ff_ent
-    mov cx, FFD_SIZE / 2
-    push ds
-    pop es
-    rep movsw
-    mov dx, [ff_hp2]            ; (the Hercules: its claim was made with the
-    or dx, dx                   ; clips', ff_hclips - the band below them)
-    jz .own
-    mov ax, [ff_hlen]
-    add ax, 1024
-    call ff_rdchunk
-    jmp short .got
-.own:
-    call ff_getent
-.got:
-    jc .r
-    mov [ff_link + FFL_IMG1], dx
-    mov ax, [ff_ent + FFD_A]
-    mov [ff_link + FFL_SPLIT], ax
-    cmp word [ff_ppar], 0       ; (the CGA: its second band IS the pose store)
+    mov [ff_link + FFL_MAP1], dx
+.rest:
+    cmp byte [ff_card], FFK_CGA
+    jb .vga
+    ja .ok
+    cmp word [ff_link + FFL_POSE], 0
     jne .ok
+    mov ax, FFC_ART | 0100h
+    call ff_ulen
+    or ax, ax
+    jz .ok
+    call ff_claimb
+    jc .r
     mov [ff_link + FFL_POSE], dx
 .ok:
     clc
 .r:
     ret
-
-; -----------------------------------------------------------------------------
-; ff_hclips - THE HERCULES'S CLIPS ARE THE TABLE'S ONE COPY (FLIPPER-SPEC 56):
-; the chunk every card reads, which the others have a claim for. A Hercules
-; launch holds eight claims without one (SPEC.md 50), so THE PICTURE'S SECOND
-; BAND'S CLAIM IS MADE NOW, with room behind the band for the clips:
-;       the band (its bytes), a cluster for its read,
-;       the clips, a cluster for theirs
-; and the clips are read into a segment over that tail (OSAPI_SEG, SEG_SUB:
-; nothing here adds to a segment) - first, as the file has them first, so a
-; launch's reads still run forward. The band's own place stays empty until
-; the picture is read: THE RAW BALL FRAMES ARE READ THERE (ff_load6845),
-; which is the claim the early one would otherwise have made a ninth.
-; (The clips rode the first band's own chunk: a second copy of 15.8KB in the
-; file, without the tilt's.) CF = 1 and [ff_err]
-; -----------------------------------------------------------------------------
-ff_hclips:
-    mov byte [ff_err], FFERR_TABLE
-    mov al, FFC_ART
-    mov dl, 1
-    call ff_find
+.vga:
+    mov ax, FFC_BALL
+    call ff_ulen
+    call ff_claimb
     jc .r
-    mov ax, [ff_ent + FFD_ULEN]
-    test al, 15                 ; (80 bytes a line: whole paragraphs)
-    jnz .bad
-    mov [ff_hlen], ax
-    mov al, FFC_SCENES
-    mov dl, 1
-    call ff_find
-    jnc .clips
-    mov word [ff_ent + FFD_ULEN], 0 ; (a table with no clips)
-.clips:
-    mov byte [ff_err], FFERR_MEM
-    mov ax, [ff_hlen]
-    add ax, 2 * 1024 + 15
-    jc .bad
-    add ax, [ff_ent + FFD_ULEN]
-    jc .bad
+    mov [ff_link + FFL_BALL0], dx
+    mov ax, FFC_BALL | 0100h    ; (a table's second ball: FLIPPER-SPEC 83)
+    call ff_ulen
+    or ax, ax
+    jz .ok
+    call ff_claimb
+    jc .r
+    mov [ff_link + FFL_BALL1], dx
+    clc
+    ret
+; AX bytes and, behind them from the next paragraph on, CX: one claim. -> DX its
+; segment, BX a segment over the second (OSAPI_SEG, SEG_SUB: nothing here adds to
+; a segment). CF = 1: over 64KB together, or refused. Keeps CX
+.behind:
+    add ax, 15
+    jc .br
+    and al, 0F0h
+    push ax
+    add ax, cx
+    jc .bp
+    cmp ax, 0FFE0h
+    cmc
+    jc .bp
+    push cx
+    call ff_claimb
+    pop cx
+    jc .bp
+    pop ax
+    push dx
+    push cx
     mov cl, 4
     shr ax, cl
+    xor cx, cx
+    mov bl, SEG_SUB
+    call OSAPI_SEG
+    mov bx, dx
+    pop cx
+    pop dx
+    ret
+.bp:
+    pop ax
+    stc
+.br:
+    ret
+
+; ff_ulen - AL = a chunk id, AH = which: AX = its unpacked bytes, 0 when this
+; card has none. Clobbers DX, SI
+ff_ulen:
+    push cx
+    mov dl, ah
+    call ff_find
+    mov ax, [ff_ent + FFD_ULEN]
+    jnc .r
+    xor ax, ax
+.r:
+    pop cx
+    ret
+
+; ff_claimb - AX bytes, ff_claimp - AX paragraphs: a claim of this launch, DX.
+; THE SHELL'S PART STAYS THROUGH A GAME WHERE IT CAN (FLIPPER-SPEC 93.5): a
+; refusal - the heap's or the eighth claim's - takes it and asks again. CF = 1
+; and [ff_err]. Clobbers AX, BX, CX
+ff_claimb:
+    add ax, 15
+    mov cl, 4
+    rcr ax, 1
+    dec cl
+    shr ax, cl
+ff_claimp:
+    push ax
     mov bl, MEMP_CLAIM
     call OSAPI_MEM_P
-    jc .r
-    mov [ff_hp2], dx
+    pop ax
+    jnc .got
+    call ff_dropshell
+    jnc ff_claimp
+    mov byte [ff_err], FFERR_MEM
+    ret
+.got:
     call ff_addclaim
-    cmp word [ff_ent + FFD_ULEN], 0
-    je .r                       ; (CF = 0)
-    mov ax, [ff_hlen]
-    add ax, 1024
+    mov byte [ff_err], FFERR_TABLE
+    clc
+    ret
+
+; ff_dropshell - the shell's part given back. CF = 1: it was not here. Keeps AX
+ff_dropshell:
+    cmp byte [ff_shin], 0
+    stc
+    je .r
+    push ax
+    mov byte [ff_shin], 0
+    mov byte [ff_shon], 0
+    mov al, FF_PSHELL
+    call op_drop
+    push ds
+    pop es
+    pop ax
+    clc
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; THE CHUNKS, A GROUP AT A TIME (FLIPPER-SPEC 93.2). A read off a floppy costs a
+; turn of the disk whatever it brings, and a turn more for every nine sectors:
+; so chunks this card reads one after another, that lie in the file with nothing
+; between them, are ONE read, to the end of the staging buffer, and each is
+; unpacked from there - into its own claim, or, the ring cards' picture and
+; the VGA's bands, down to the buffer's own front. tools/fftable.py packs the
+; groups and holds each to the two rules that makes: the group fits the
+; buffer, and what an unpacked chunk covers is no chunk still to come.
+; ff_groups - from the directory's entry [ff_gi] on. On the desktop ([ff_inbr] 0)
+; it stops before a group with a band for VRAM; the bracket goes on from there
+; (ff_vgaart). CF = 1 and [ff_err]
+; -----------------------------------------------------------------------------
+FF_PIECE    equ 18432           ; two cylinders of a 360KB disk: the bar moves
+ff_groups:
+    mov si, [ff_gi]
+    call ff_gnext
+    jnc .group
+    clc
+    ret
+.group:
+    mov byte [ff_err], FFERR_TABLE
+    mov ax, [ff_ent + FFD_OFF]
+    mov dx, [ff_ent + FFD_OFF + 2]
+    mov bx, ax
+    and bx, 1023                ; BX = the group's bytes, from its first
+    sub ax, bx                  ; cluster's beginning; DX:AX where it ends
+    mov [ff_goff], ax
+    mov [ff_goff + 2], dx
+    add ax, bx
+.scan:
+    cmp ax, [ff_ent + FFD_OFF]
+    jne .scanned
+    cmp dx, [ff_ent + FFD_OFF + 2]
+    jne .scanned
+    cmp byte [ff_inbr], 0
+    jne .in
+    cmp byte [ff_card], FFK_VGA
+    jne .in
+    cmp byte [ff_ent + FFD_ID], FFC_ART
+    je .later
+.in:
+    add bx, [ff_ent + FFD_PLEN]
+    jc .bad
+    add ax, [ff_ent + FFD_PLEN]
+    adc dx, 0
+    push ax
+    push bx
+    push dx
+    call ff_gnext
+    pop dx
+    pop bx
+    pop ax
+    jnc .scan
+.scanned:
+    add bx, 1023
+    jc .bad
+    and bx, 0FC00h
+    mov ax, [ff_scrb]
+    sub ax, bx
+    jc .bad                     ; (the buffer cannot hold it)
+    mov [ff_gbase], ax
+    mov [ff_gend], bx
+    ; the read, in pieces that end where a cylinder does in a file laid from
+    ; one's beginning, as make flipperdisk's 360KB disks have it
+    mov di, ax                  ; DI = where in the buffer
+    mov ax, [ff_goff]
+    mov dx, [ff_goff + 2]
+    mov cx, FF_PIECE
+    div cx
+    sub cx, dx                  ; CX = to the next such place
+    mov ax, [ff_goff]
+    mov dx, [ff_goff + 2]
+    mov si, bx                  ; SI = bytes to come
+.piece:
+    cmp cx, si
+    jbe .p1
+    mov cx, si
+.p1:
+    push ax
+    push dx
+    push si
+    push di
+    push cx
+    mov si, cx
+    mov cx, dx
+    mov bx, di
+    mov dx, [ff_scr]
+    call ff_readat              ; -> AX = the bytes
+    pop cx
+    pop di
+    pop si
+    jc .p9
+    cmp ax, cx
+.p9:
+    pop dx
+    pop ax
+    jc .bad
+    add ax, cx
+    adc dx, 0
+    add di, cx
+    sub si, cx
+    mov cx, FF_PIECE
+    jnz .piece
+    ; ...and each chunk of it to its place
+    mov si, [ff_gi]
+.chunk:
+    call ff_gnext
+    jc .all
+    mov ax, [ff_ent + FFD_OFF]
+    mov dx, [ff_ent + FFD_OFF + 2]
+    sub ax, [ff_goff]
+    sbb dx, [ff_goff + 2]
+    jnz .all                    ; (another group's, further on or back)
+    cmp ax, [ff_gend]
+    jae .all
+    mov [ff_gi], si             ; (where the next look begins)
+    push si
+    add ax, [ff_gbase]
+    call ff_put
+    pop si
+    jnc .chunk
+.bad:
+    stc
+    ret
+.all:
+    jmp ff_groups
+.later:
+    clc
+    ret
+
+; ff_gnext - SI = how far into the directory: the next entry from there that is
+; a launch's to read, copied to ff_ent, SI on past it. CF = 1: none
+ff_gnext:
+    mov es, [ff_eds]
+    mov di, [ff_ehead]
+    mov cx, [es:di + FFT_NCHUNK]
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    lea bx, [di + FFT_DIR]
+.l:
+    cmp si, cx
+    jae .none
+    mov ax, [es:bx + si + FFD_ID]
+    test byte [es:bx + si + FFD_FLAGS], FFDF_INLINE
+    jnz .n
+    cmp al, FFC_CODE
+    je .n
+    cmp al, FFC_HELP
+    je .n
+    cmp al, FFC_SHOT
+    je .n
+    cmp ah, [ff_card]
+    je .got
+    cmp ah, FFK_ALL
+    je .got
+.n:
+    add si, FFD_SIZE
+    jmp short .l
+.none:
+    push ds
+    pop es
+    stc
+    ret
+.got:
+    push si
+    add si, bx
+    mov di, ff_ent
+    mov cx, FFD_SIZE / 2
+    push ds
+    push es
+    pop ds
+    pop es                      ; (ES = ours from here)
+    rep movsw
+    push es
+    pop ds
+    pop si
+    add si, FFD_SIZE
+    clc
+    ret
+
+; ff_put - ff_ent's chunk, packed at AX in the staging buffer, unpacked to where
+; it lives, and what follows from its being there. CF = 1 and [ff_err]
+ff_put:
+    push ax
+    mov al, [ff_ent + FFD_ID]
+    mov ah, [ff_ent + FFD_SEQ]
+    mov si, ff_dest
+.f:
+    cmp byte [si], 0
+    je .none
+    cmp [si], ax
+    jne .fn
+    mov bl, [ff_card]
+    cmp [si + 2], bl
+    je .f1
+    cmp byte [si + 2], FFK_ALL
+    je .f1
+.fn:
+    add si, 5
+    jmp short .f
+.none:
+    pop ax
+    stc
+    ret
+.f1:
+    mov bx, [si + 3]
+    mov dx, [bx]                ; DX = its segment
+    pop si                      ; SI = where it is packed
+    or dx, dx
+    jz .bad
+    mov ax, [ff_ent + FFD_ULEN]
+    mov cx, [ff_scrb]
+    cmp bx, ff_scr              ; (what goes into a buffer that is not of its
+    je .fit                     ; own size)
+    mov cx, [ff_hlen]
+    cmp bx, ff_hp2
+    jne .fits
+.fit:
+    cmp cx, ax
+    jb .bad
+.fits:
+    push dx
+    push ds
+    mov es, dx
+    mov cx, [ff_ent + FFD_PLEN]
+    test byte [ff_ent + FFD_FLAGS], FFDF_LZ4
+    mov ds, [ff_scr]
+    jz .raw
+    mov dx, ax
+    call ff_lz4
+    jmp short .un
+.raw:
+    xor di, di                  ; stored as it is: moved down
+    cld
+    rep movsb
+    clc
+.un:
+    pop ds
+    pop dx
+    jc .r
+    push ds
+    pop es
+    mov al, [ff_ent + FFD_ID]
+    cmp byte [ff_card], FFK_VGA
+    jne .ring
+    cmp al, FFC_ART
+    jne .ok
+    jmp ff_band
+.ring:
+    cmp al, FFC_BALL
+    jne .ok
+    jmp ff_ball
+.ok:
+    clc
+.r:
+    ret
+.bad:
+    stc
+    ret
+; (id, which, card, the word its segment is in: the first that fits is it)
+%macro FF_DEST 4
+    db %1, %2, %3
+    dw %4
+%endmacro
+ff_dest:
+    FF_DEST FFC_SCENES, 1, FFK_ALL, ff_link + FFL_CLIPS
+    FF_DEST FFC_COLL, 0, FFK_ALL, ff_link + FFL_MAP0
+    FF_DEST FFC_COLL, 1, FFK_ALL, ff_link + FFL_MAP1
+    FF_DEST FFC_BALL, 0, FFK_VGA, ff_link + FFL_BALL0
+    FF_DEST FFC_BALL, 1, FFK_VGA, ff_link + FFL_BALL1
+    FF_DEST FFC_BALL, 0, FFK_CGA, ff_scr     ; the raw frames: under what is
+    FF_DEST FFC_BALL, 0, FFK_HERC, ff_hp2    ; packed; where the second band
+    FF_DEST FFC_ART, 0, FFK_ALL, ff_scr      ; will be
+    FF_DEST FFC_ART, 1, FFK_HERC, ff_hp2
+    FF_DEST FFC_ART, 1, FFK_CGA, ff_link + FFL_POSE
+    FF_DEST FFC_ART, 2, FFK_HERC, ff_link + FFL_POSE
+%assign FF_DI 1
+%rep 7
+    FF_DEST FFC_ART, FF_DI, FFK_VGA, ff_scr
+%assign FF_DI FF_DI + 1
+%endrep
+    db 0
+
+; ff_band - a band of the VGA's picture is at the staging buffer's front: dealt
+; to the planes, and shown. CF = 0
+ff_band:
+    mov ax, [ff_ent + FFD_A]    ; the band's first line: 80 addresses a line
+    mov cx, 80
+    mul cx
+    mov di, ax
+    mov cx, [ff_ent + FFD_ULEN] ; four planes
+    shr cx, 1
+    shr cx, 1
+    mov es, [ff_scr]
+    mov ax, [ff_fsi + FSI_SEG]
+..@ff_t_up0:
+    call ffl_v_upload
+..@ff_t_up1:
+    inc byte [ff_nband]
+    mov ax, [ff_ent + FFD_A]    ; THE PLAYER WATCHES IT COME (FLIPPER-SPEC 20):
+    add ax, [ff_ent + FFD_B]    ; each band of the table shown as it lands,
+    cmp ax, 600                 ; its last line at the glass's foot - the
+    ja .no                      ; fourth leaves the view the game starts on
+    sub ax, 200
+    jnc .peek
+    xor ax, ax
+.peek:
+    FF_VCALL FFV_PEEK
+    push ds
+    pop es
+.no:
+    clc
+    ret
+
+; ff_ball - a ring card's raw ball frames are at DX: shifted four ways into a
+; claim or two. THE POSE STORE RIDES THE BLUR FRAMES' CLAIM (FLIPPER-SPEC 31)
+; where the table has it as a band of its own that holds no line (FFC_ART #2:
+; the Hercules, whose launch holds all eight claims): that claim is made the
+; store's size bigger, and [FFL_POSE] is a segment over its tail. CF = 1 and
+; [ff_err]
+ff_ball:
+    mov [ff_raw], dx
+    mov es, dx
+    call ffl_v_bsize            ; AX, DX = the two segments' paragraphs
+    mov [ff_bpar], dx
+    push ax
+    xor ax, ax
+    or dx, dx
+    jz .nor
+    mov ax, FFC_ART | 0200h
+    call ff_ulen
+    add ax, 15
     mov cl, 4
     shr ax, cl
+.nor:
+    mov [ff_ppar], ax
+    pop ax
+    call ff_claimp
+    jc .r
+    mov [ff_link + FFL_BALL0], dx
+    mov [ff_link + FFL_BALL1], dx
+    xor cx, cx
+    mov ax, [ff_bpar]
+    or ax, ax
+    jz .shift
+    add ax, [ff_ppar]
+    call ff_claimp
+    jc .r
+    mov [ff_link + FFL_BALL1], dx
+    mov cx, dx
+.shift:
+    mov es, [ff_raw]
+    mov dx, [ff_link + FFL_BALL0]
+..@ff_t_shift0:
+    call ffl_v_shift
+..@ff_t_shift1:
+    cmp word [ff_ppar], 0
+    je .ok
+    mov dx, [ff_link + FFL_BALL1]
+    mov ax, [ff_bpar]
+    xor cx, cx
     mov bl, SEG_SUB
     call OSAPI_SEG              ; DX = a segment over the claim's tail
     jc .r
-    mov [ff_link + FFL_CLIPS], dx
-    mov word [ff_link + FFL_CLIPO], 0
-    mov ax, [ff_ent + FFD_ULEN]
-    add ax, 1024
-    mov byte [ff_err], FFERR_TABLE
-    jmp ff_rdchunk              ; (ff_ent is the clips')
-.bad:
-    stc
+    mov [ff_link + FFL_POSE], dx
+.ok:
+    clc
+.r:
+    push ds
+    pop es
+    ret
+
+; ff_image - the ring cards: every chunk is in; the picture's segments and the
+; line its bands part on, as the engine and the module read them
+ff_image:
+    mov dx, [ff_scr]
+    mov [ff_link + FFL_IMG0], dx
+    mov [ff_link + FFL_IMG1], dx
+    mov word [ff_link + FFL_SPLIT], 0FFFFh
+    mov ax, FFC_ART | 0100h
+    call ff_ulen
+    or ax, ax
+    jz .r
+    mov ax, [ff_ent + FFD_A]
+    mov [ff_link + FFL_SPLIT], ax
+    mov dx, [ff_hp2]
+    or dx, dx                   ; (the CGA's second band holds no line: it IS
+    jnz .i1                     ; the pose store)
+    mov dx, [ff_link + FFL_POSE]
+.i1:
+    mov [ff_link + FFL_IMG1], dx
 .r:
     ret
 
-; ff_dropload - the load module given back (FLIPPER-SPEC 5.1)
-ff_dropload:
-    cmp byte [ff_lfetched], 0
-    je .r
-    mov byte [ff_lfetched], 0
-    mov al, FF_PLOAD
-    call op_drop
-.r:
-    ret
-
-; ff_unload - everything a launch took: its claims, its parts
+; ff_unload - everything a launch took: its claims, the video module
 ff_unload:
     mov si, ff_claims
     mov cx, FF_NCLAIM
@@ -919,15 +1282,7 @@ ff_unload:
     mov word [si - 2], 0
 .n:
     loop .c
-    call ff_dropload
-    cmp byte [ff_fetched], 0
-    je .r
-    mov byte [ff_fetched], 0
-    mov al, [ff_card]
-    add al, FF_PVIDEO
-    call op_drop
-.r:
-    ret
+    jmp ff_dropvid
 
 ; ff_addclaim - DX = a claim of this launch, remembered for ff_unload.
 ; Preserves every register
@@ -973,7 +1328,7 @@ ff_find:
     mov ah, [ff_card]
     mov es, [ff_eds]
     mov si, [ff_ehead]
-    FF_LCALL FFLD_FIND
+    call ffl_v_find
     jc .r
     push ds
     push es
@@ -992,19 +1347,6 @@ ff_find:
     pop es
     ret
 
-; ff_inline - AL = an inline chunk's id, DI = the link word that takes its
-; offset in the engine's segment. CF = 1: none
-ff_inline:
-    xor dl, dl
-    call ff_find
-    jc .r
-    mov ax, [ff_ent + FFD_OFF]
-    add ax, [ff_ehead]
-    mov [di], ax
-    clc
-.r:
-    ret
-
 ; -----------------------------------------------------------------------------
 ; ff_getchunk - AL = a chunk id, DL = which: a claim of its unpacked size
 ; and a cluster of slack, the chunk read and unpacked into it.
@@ -1017,22 +1359,16 @@ ff_getchunk:
     mov byte [ff_err], FFERR_TABLE
     call ff_find
     jc ff_gcret
-ff_getent:                      ; (...the chunk whose entry is already ff_ent)
     mov byte [ff_err], FFERR_MEM
     mov ax, [ff_ent + FFD_ULEN]
     add ax, 1024 + 15
     jc ff_gcret
     mov cl, 4
     shr ax, cl
-    push ax
-    mov bl, MEMP_CLAIM
-    call OSAPI_MEM_P
-    pop ax
+    call ff_claimp              ; (keeps AX)
     jc ff_gcret
-    call ff_addclaim
     mov cl, 4
     shl ax, cl                  ; AX = the claim's bytes
-    mov byte [ff_err], FFERR_TABLE
     ; falls into ff_rdchunk
 
 ; -----------------------------------------------------------------------------
@@ -1070,13 +1406,8 @@ ff_rdchunk:
     mov es, dx
     mov ds, dx
     jz .raw
-    xor di, di
     mov dx, bx
-    xor bx, bx
-    mov al, OSAPI_LZ_LZ4
-..@ff_t_decomp0:
-    call OSAPI_DECOMP
-..@ff_t_decomp1:
+    call ff_lz4
     pop ds
     pop dx
     jc .bad
@@ -1095,6 +1426,16 @@ ff_rdchunk:
 .bad:
     stc
     pop es
+    ret
+
+; ff_lz4 - CX bytes at DS:SI unpacked to DX at ES:0. CF = 1: not a stream
+ff_lz4:
+    xor bx, bx
+    xor di, di
+    mov al, OSAPI_LZ_LZ4
+..@ff_t_decomp0:
+    call OSAPI_DECOMP
+..@ff_t_decomp1:
     ret
 
 ; ff_had - ff_ent is the table's code and came with the head's read ([ff_hgot]
@@ -1130,18 +1471,20 @@ ff_had:
     ret
 
 ; -----------------------------------------------------------------------------
-; ff_read - ff_ent's bytes off the table file to DX:BX, in whole clusters
-; (OSAPI_FILE_READ_SEQ, SPEC.md 18.4.8). The chunks of a card lie in the
-; order a launch reads them, so the cursor runs on from one to the next and
-; is re-seeded only for a read that does not follow the last.
-; -> CF = 0, AX = the bytes delivered. Clobbers BX, CX, DX, SI, DI
+; ff_read - ff_ent's bytes off the table file to DX:BX; ff_readat - SI bytes of
+; it from CX:AX. In whole clusters (OSAPI_FILE_READ_SEQ, SPEC.md 18.4.8). The
+; groups of a card lie in the order a launch reads them, so the cursor runs on
+; from one to the next and is re-seeded only for a read that does not follow
+; the last. -> CF = 0, AX = the bytes delivered. Clobbers BX, CX, DX, SI, DI
 ; -----------------------------------------------------------------------------
 ff_read:
+    mov ax, [ff_ent + FFD_OFF]
+    mov cx, [ff_ent + FFD_OFF + 2]
+    mov si, [ff_ent + FFD_PLEN]
+ff_readat:
     push es
     push ds
     pop es
-    mov ax, [ff_ent + FFD_OFF]
-    mov cx, [ff_ent + FFD_OFF + 2]
     cmp ax, [ff_next]
     jne .seek
     cmp cx, [ff_next + 2]
@@ -1159,9 +1502,9 @@ ff_read:
     mov [ff_cur + FSEQ_OFF], ax
     mov [ff_cur + FSEQ_OFF + 2], cx
 .go:
-    mov si, [ff_ent + FFD_PLEN]
     add si, 1023
     and si, 0FC00h
+    mov [ff_rdn], si
     add ax, si                  ; where the next read begins, if it follows
     adc cx, 0
     mov [ff_next], ax
@@ -1186,9 +1529,8 @@ ff_read:
 ; THE LOAD'S BAR (FLIPPER-SPEC 20). A launch reads 70KB to 170KB off a floppy
 ; and unpacks it: 13 to 20 seconds in which the desktop used to show nothing.
 ; In the window: "Loading the table..." where an answer is said, and under it
-; a bar that grows as the reads come back - by the CLUSTERS read of those this
-; card reads on the desktop, summed off the directory once the head is in
-; (ff_ptotal). Each read draws only the part of the bar it adds. (The pointer's
+; a bar that grows as the reads come back - by the bytes read of those this
+; card reads on the desktop, summed off the directory (ff_ptotal). Each read draws only the part of the bar it adds. (The pointer's
 ; clock, OSAPI_CUR_BUSY, is for a hold of the graphics lock; a launch holds
 ; none.) On the VGA the picture's bands arrive inside the bracket, where the
 ; table itself is the bar (FFV_PEEK).
@@ -1212,57 +1554,31 @@ ff_pstart:
 .r:
     ret
 
-; ff_ptotal - the head is in: [ff_ptot] = the clusters this card's launch
-; reads on the desktop, [ff_pdone] = the head's. Clobbers AX, BX, CX
+; ff_ptotal - [ff_ptot] = what this card's launch reads on the desktop after the
+; head, in 256 bytes; [ff_pdone] = 0. The VGA's picture comes in the bracket,
+; and its ball with it. Clobbers AX, BX, CX, DX, SI, DI
 ff_ptotal:
-    push es
-    push si
-    mov es, [ff_eds]
-    mov si, [ff_ehead]
-    mov cx, [es:si + FFT_NCHUNK]
-    mov bx, [ff_hgot]
-    mov ax, bx
-    mov al, ah
-    xor ah, ah
-    shr ax, 1
-    shr ax, 1
-    mov [ff_pdone], ax
-    mov [ff_ptot], ax
-    add si, FFT_DIR
+    xor si, si
+    mov [ff_ptot], si
+    mov [ff_pdone], si
 .e:
-    mov al, [es:si + FFD_CARD]
-    cmp al, [ff_card]
-    je .ours
-    cmp al, FFK_ALL
-    jne .n
-.ours:
-    cmp word [es:si + FFD_OFF + 2], 0
-    jne .big
-    cmp [es:si + FFD_OFF], bx   ; (read already, with the head)
-    jb .n
-.big:
-    cmp byte [es:si + FFD_ID], FFC_HELP ; (H's to read, and no launch's)
-    je .n
-    cmp byte [ff_card], FFK_VGA ; (the VGA's picture: in the bracket)
+    call ff_gnext
+    jc .r
+    cmp byte [ff_card], FFK_VGA
     jne .cnt
-    cmp byte [es:si + FFD_ID], FFC_ART
-    je .n
+    cmp byte [ff_ent + FFD_ID], FFC_ART
+    je .e
+    cmp byte [ff_ent + FFD_ID], FFC_BALL
+    je .e
 .cnt:
-    mov ax, [es:si + FFD_PLEN]
-    add ax, 1023
-    mov al, ah
+    mov al, [ff_ent + FFD_PLEN + 1]
     xor ah, ah
-    shr ax, 1
-    shr ax, 1
     add [ff_ptot], ax
-.n:
-    add si, FFD_SIZE
-    loop .e
-    pop si
-    pop es
+    jmp short .e
+.r:
     ret
 
-; ff_prog - a read has come back (ff_ent's): the bar grows. Preserves
+; ff_prog - a read has come back ([ff_rdn] bytes): the bar grows. Preserves
 ; everything, flags too
 ff_prog:
     pushf
@@ -1275,12 +1591,8 @@ ff_prog:
     push si
     push di
     push es
-    mov ax, [ff_ent + FFD_PLEN]
-    add ax, 1023
-    mov al, ah
+    mov al, [ff_rdn + 1]
     xor ah, ah
-    shr ax, 1
-    shr ax, 1
     add ax, [ff_pdone]
     mov [ff_pdone], ax
     mov cx, [ff_ptot]
@@ -1368,19 +1680,14 @@ ff_main:
     mov byte [ff_err], FFERR_TABLE
     call ff_vgaart              ; the table, into VRAM, a band at a time
     pushf
-    mov dx, [ff_scr]            ; (the band buffer's work is done: its 48KB
-    or dx, dx                   ; go back for the game's length - a mem slot
-    jz .m2s                     ; is legal in a bracket, SPEC.md 53.7, and a
-    call ff_dropclaim           ; free moves nothing)
-    mov word [ff_scr], 0
-.m2s:
-    popf
-    jnc .m3
+    mov dx, [ff_scr]            ; (the staging buffer's work is done: its 64KB
+    call ff_dropclaim           ; go back for the game's length - a mem slot is
+    popf                        ; legal in a bracket, SPEC.md 53.7, and a free
+    jnc .start                  ; moves nothing)
     jmp .done
-.m3:
-    call ff_dropload
 .start:
     mov byte [ff_err], FFERR_NONE
+    mov byte [ff_tabin], 0      ; (a game writes among the table's code)
     push ds
     pop es
     mov di, ff_link
@@ -1542,7 +1849,8 @@ ff_main:
     call fs_close
     FF_VCALL FFV_DONE
 .out:
-    pop es
+    call ff_shback              ; SHELL: the face as it will be, before the
+    pop es                      ; kernel puts the desktop back and paints it
     ret
 
 ; ff_kbit - AH = a scancode: AL = its bit in the key map's byte BX. Clobbers
@@ -1689,10 +1997,15 @@ ff_help:
     cmp byte [ff_card], FFK_VGA
     jne .rd
     mov ax, (FFH_VGAB + 15) / 16
+.ask:
+    push ax
     mov bl, MEMP_CLAIM
     call OSAPI_MEM_P
-    mov al, FFEN_MEM
+    pop ax
     jnc .got
+    call ff_dropshell           ; (SHELL: its part, if it stayed, is worth less)
+    jnc .ask
+    mov al, FFEN_MEM
     jmp .no
 .got:
     mov [ff_hclm], dx
@@ -2051,56 +2364,19 @@ ff_sndwant:
 
 %include "ffsnd.inc"
 
-; ff_vgaart - every FFC_ART band of the table: read and unpacked into the
-; scratch claim, dealt to the planes by the load module. CF = 1: a band
-; would not come
+; ff_vgaart - the groups the desktop left: the VGA's ball and every band of the
+; table, unpacked at the staging buffer's front and dealt to the planes
+; (ff_band). CF = 1: one would not come, or there was no band
 ff_vgaart:
-    xor dl, dl
-.band:
-    push dx
-    mov al, FFC_ART
-    call ff_find
-    jc .end                     ; (no more bands)
-    mov dx, [ff_scr]
-    mov ax, FF_SCRATCH & 0FFF0h
-    call ff_rdchunk
-    jc .bad
-    mov ax, [ff_ent + FFD_A]    ; the band's first line: 80 addresses a line
-    mov cx, 80
-    mul cx
-    mov di, ax
-    mov cx, [ff_ent + FFD_ULEN] ; four planes
-    shr cx, 1
-    shr cx, 1
-    mov es, [ff_scr]
-    mov ax, [ff_fsi + FSI_SEG]
-..@ff_t_up0:
-    FF_LCALL FFLD_UPLOAD
-..@ff_t_up1:
-    mov ax, [ff_ent + FFD_A]    ; THE PLAYER WATCHES IT COME (FLIPPER-SPEC 20):
-    add ax, [ff_ent + FFD_B]    ; each band of the table shown as it lands,
-    cmp ax, 600                 ; its last line at the glass's foot - the
-    ja .nopeek                  ; fourth leaves the view the game starts on
-    sub ax, 200
-    jnc .peek
-    xor ax, ax
-.peek:
-    FF_VCALL FFV_PEEK
-.nopeek:
-    pop dx
-    inc dl
-    jmp short .band
-.end:
-    pop dx
-    or dl, dl                   ; (none at all is a bad table)
-    jz .none
-    clc
+    mov byte [ff_nband], 0
+    mov byte [ff_inbr], 1
+    call ff_groups
+    jc .r
+    cmp byte [ff_nband], 1      ; (none at all is a bad table)
+.r:
     ret
-.bad:
-    pop dx
-.none:
-    stc
-    ret
+
+%include "ffload.inc"           ; ffl_*: the directory, the shifts, the upload, the link
 
 ; --- data -----------------------------------------------------------------------
 ff_fname:   times 13 db 0       ; SHELL: the selected table's (ff_shfname): 8.3 and its 0
@@ -2113,7 +2389,8 @@ ff_tpl:                         ; SHELL: placed and sized by ff_shopen
     dw 16, 24, FFSH_CW + 2, FFSH_HT + TITLE_H + 2
     dw ff_ttl, ff_cls
     OS88_CLASS ff_cls, 0, PAINT, ff_paint, ONKEY, ff_onkey, ONCLICK, ff_onclick, \
-               ABOUT, ff_about, ONMOUSEUP, ff_onup, ONDRAG, ff_ondrag
+               ABOUT, ff_about, ONMOUSEUP, ff_onup, ONDRAG, ff_ondrag, \
+               ONTIMER, ff_ontimer
 ff_ttl:     db 'Floppy Flipper', 0
 ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7, ff_e8
 ff_e0:      db '                                    ', 0
@@ -2146,13 +2423,12 @@ ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t
     TOASTSTR ff_t_mode, 'The mode was refused'
     TOASTSTR ff_t_abi, 'A module does not match'
 
-    OS88_PARTS_BEGIN 6
+    OS88_PARTS_BEGIN 5
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 0 build/flipper/ffeng.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 1 ffvga.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 2 ffcga.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 3 ffherc.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 4 ffload.bin
-      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 5 ffshell.bin (SHELL)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 4 ffshell.bin (SHELL)
     OS88_PARTS_END
 
 ; SHELL: os88ui.inc is the shell part's now (the About card went with it)
@@ -2177,19 +2453,22 @@ FFVAR ff_hgot, 2                ; ...the bytes of the file that are in that room
 FFVAR ff_etab, 2                ; ...and the room it keeps for a table: its offset
 FFVAR ff_ekmap, 2
 FFVAR ff_vds, 2                 ; the video module's data segment
-FFVAR ff_lds, 2                 ; the load module's
 FFVAR ff_ev, 4 * FFE_NVERB      ; the verbs' far vectors
 FFVAR ff_vv, 4 * FFV_NVERB
-FFVAR ff_lv, 4 * FFLD_NVERB
 FFVAR ff_link, FFL_SIZE         ; the link block (FLIPPER-SPEC 5.7)
 FFVAR ff_claims, 2 * FF_NCLAIM
-FFVAR ff_scr, 2                 ; the VGA's band buffer
+FFVAR ff_scr, 2                 ; the staging buffer: its segment...
+FFVAR ff_scrb, 2                ; ...and bytes
+FFVAR ff_gi, 2                  ; the groups (ff_groups): how far into the directory,
+FFVAR ff_goff, 4                ; where in the file this one begins,
+FFVAR ff_gbase, 2               ; where in the buffer,
+FFVAR ff_gend, 2                ; and its bytes, whole clusters
+FFVAR ff_rdn, 2                 ; the last read's bytes
 FFVAR ff_raw, 2
 FFVAR ff_bpar, 2                ; the blur frames' paragraphs (0: with the roll)
 FFVAR ff_ppar, 2                ; ...and the pose store's behind them (0: none)
 FFVAR ff_next, 4                ; where the table's next read would follow
 FFVAR ff_ent, FFD_SIZE          ; a directory entry
-FFVAR ff_ent2, FFD_SIZE         ; ...and one kept across the load module's drop
 FFVAR ff_hent, FFD_SIZE         ; HELP (ff_help): its chunk's directory entry
 FFVAR ff_hseg, 2                ; ...a segment over the module's room...
 FFVAR ff_hroom, 2               ; ...the room's bytes
@@ -2203,8 +2482,8 @@ FFVAR ff_hmon, 1                ; (there is one)
 FFVAR ff_hprev, 1               ; H, last frame
 FFVAR ff_hpage, 1               ; the page it was last shut on
 FFVAR ff_hn, 1                  ; its pages
-FFVAR ff_hp2, 2                 ; the Hercules's picture's second claim, made
-FFVAR ff_hlen, 2                ; early with its clips (ff_hclips); its band's bytes
+FFVAR ff_hp2, 2                 ; the Hercules's picture's second claim,
+FFVAR ff_hlen, 2                ; with its clips behind it; its band's bytes
 FFVAR ff_cur, FSEQ_SIZE         ; the table file's read cursor
 FFVAR ff_fsi, FSI_SIZE
 FFVAR ff_kmap, 16
@@ -2213,12 +2492,14 @@ FFVAR ff_khand, 2               ; ...and the Shifts the engine was handed last f
 FFVAR ff_card, 1                ; FFK_*...
 FFVAR ff_mode, 1                ; ...and its FSXM_* (adjacent: one store)
 FFVAR ff_fetched, 1             ; the video module is here...
-FFVAR ff_lfetched, 1            ; ...the load module is (adjacent)
+FFVAR ff_vcard, 1               ; ...for this card
+FFVAR ff_tabin, 1               ; the table whose code is linked, ready: + 1 (ff_table)
+FFVAR ff_inbr, 1                ; ff_groups is in the bracket
+FFVAR ff_nband, 1               ; bands of the VGA's picture that have come
 FFVAR ff_fsdisp, 1
 FFVAR ff_err, 1
 FFVAR ff_set, 1
 FFVAR ff_brow, 1
-FFVAR ff_two, 1
 FFVAR ff_nomus, 1               ; the music is off (U)
 FFVAR ff_cutin, 1               ; the music is cut away from the main song
 FFVAR ff_play, 1                ; the table's song, its number...

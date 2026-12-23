@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 13
+FF_ABI      equ 14
 
 ; WHAT A TABLE ADDS (its constants, props, regions, events) is a file of its own,
 ; FF_TABINC, which the table's program names (ffeh.asm, ffk640.asm) and nothing
@@ -21,7 +21,7 @@ FF_ABI      equ 13
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
-FFM_KIND    equ 3               ; 'E' engine, 'V' video, 'L' load
+FFM_KIND    equ 3               ; 'E' engine, 'V' video, 'S' the shell
 FFM_ABI     equ 4               ; byte FF_ABI
 FFM_NVERB   equ 5               ; byte: verbs in the table that follows
 FFM_SIZE    equ 6               ; word: image + bss, bytes (derived: the
@@ -224,36 +224,6 @@ FFG_BOX2    equ 16              ; ...bit 4: compose the SECOND box: the first
 FFR_ROW0    equ 1               ; FFV_BALLC's AL bit 0: the box is near the
                                 ; view's top; write it first, interrupts off
 FFR_NONE    equ 2               ; ...bit 1: nothing to write this image
-
-; --- the load module's verbs (FFM_KIND 'L'), dropped after loading ------------
-FFLD_CHECK  equ 0               ; ES:SI = the table's head, CX = its bytes read
-                                ; -> CF = 1: not a table this build can read
-FFLD_FIND   equ 1               ; ES:SI = the head, AL = FFC_*, AH = the card
-                                ; (FFK_VGA..), DL = which of them (0..)
-                                ; -> CF = 0, ES:DI = its directory entry
-FFLD_SHIFT  equ 2               ; ES = a raw 6845 ball chunk, DX = the roll
-                                ; segment, CX = the blur segment (may be the
-                                ; same): the four pre-shifted copies
-                                ; -> AX = bytes used in the roll segment
-FFLD_UPLOAD equ 3               ; ES = a band of VGA art (planar), AX = the
-                                ; video segment, DI = its first address,
-                                ; CX = bytes a plane
-FFLD_BSIZE  equ 4               ; ES = a raw 6845 ball chunk -> AX = the roll
-                                ; segment's paragraphs, DX = the blur
-                                ; segment's (0: the roll segment holds both)
-FFLD_HEAD   equ 5               ; ES:SI = a whole head, checked, where it was
-                                ; read: the first of the FFE_TABSZ bytes the
-                                ; engine keeps for a table; AL = the card. What
-                                ; that card reads of it goes to the far end of
-                                ; them, the directory's places with it (FLIPPER-
-                                ; SPEC 85). -> SI = the head now; CF = 1: a
-                                ; directory that is not one
-FFLD_LINK   equ 6               ; ES:0 = the table's code (FFC_CODE), CX = its
-                                ; bytes, SI = the head, DX = the engine's data
-                                ; segment, AL = 1 when it is another table's
-                                ; than the last: put in its place and linked.
-                                ; CF = 1: not for this engine
-FFLD_NVERB  equ 7
 
 ; --- a video module's header, up to its card block: the same in every one, by
 ; the names each gives its verbs -----------------------------------------------
@@ -717,7 +687,7 @@ FFBV_PAIR   equ FFBV_AREA + 4 * FFBV_NAREA ; words: where THE FLIPPERS' CHANGES 
 FFBV_BODY   equ FFBV_PAIR + 6
 FFBV_SHW    equ 5               ; a shape's rectangle: addresses a row, at most...
 FFBV_SHH    equ 16              ; ...and rows
-; the 6845 cards', after FFLD_SHIFT: the head above, then 6 bytes a row and
+; the 6845 cards', after ffl_v_shift: the head above, then 6 bytes a row and
 ; 4 shifts a frame - the roll masks, the roll frames, and (here or in a
 ; segment of their own) each blur frame's mask and pixels
 FFB6_ROWB   equ 6
@@ -1106,7 +1076,7 @@ FFSBF_EGA   equ 2               ; the desktop is 350 lines: the picture's rows
 
 ; --- the settings file, SYSTEM\APPDATA\FLIPPER.CFG (SPEC.md 19.9) --------------
 FFY_MAGIC   equ 0               ; 'FFY', then FFY_VER
-FFY_VER     equ 1
+FFY_VER     equ 2
 FFY_SND     equ 4               ; byte: ffsnd.inc's FS_M_* (the device)
 FFY_MUS     equ 5               ; byte: 1 the music plays
 FFY_SET     equ 6               ; byte: FFS_RATE2 | FFS_FINE, as the link takes
@@ -1122,7 +1092,12 @@ FFYT_FILE   equ 0               ; 8 bytes: the file's stem, space padded (a 0
 FFYT_FSIZE  equ 8               ; dword: the file's size when the name was read
 FFYT_BEST   equ 12              ; dword: the best score on it
 FFYT_NAME   equ 16              ; 16 bytes: the table's name, NUL padded
-FFYT_SIZE   equ 32
-FFY_SIZE    equ FFY_TAB + FFY_NTAB * FFYT_SIZE ; 272: not a sector multiple, so
-                                ; a rewrite is one sector (apps/os88data.inc)
+FFYT_NEED   equ 32              ; 4 bytes: the file's FFT_NEED...
+FFYT_PIC    equ 36              ; FFD_SIZE bytes: ...and the directory entry of
+                                ; its picture for the desktop that last read
+                                ; it (FFD_ID 0: none kept) - so a table seen
+                                ; before costs its picture's read alone
+FFYT_SIZE   equ FFYT_PIC + FFD_SIZE
+FFY_SIZE    equ FFY_TAB + FFY_NTAB * FFYT_SIZE ; 432: under a sector, so a
+                                ; rewrite is one (apps/os88data.inc)
 FFSB_SIZE   equ FFSB_CFG + FFY_SIZE
