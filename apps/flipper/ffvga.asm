@@ -310,6 +310,10 @@ ffv_v_peek:
     cld
     mov [ffv_line], ax
     mov word [ffv_cur], 0FFFFh
+    cmp word [ffv_zbk], 0
+    je .p
+    call ffv_zpeek
+.p:
     call ffv_start
     cmp byte [ffv_peeked], 0
     jne .r
@@ -343,7 +347,12 @@ ffv_v_rows:
 ; the view moved
 ffv_v_flip:
     FF_VERB_IN
+    cmp word [ffv_zbk], 0       ; (a table whose ends have the same entries: which
+    jne .ends                   ; line may be shown is the palette's to say)
     call ffv_start
+    FF_VERB_OUT
+.ends:
+    call ffv_sflip
     FF_VERB_OUT
 
 ; FFV_DONE - the start address home
@@ -1040,6 +1049,7 @@ ffv_v_ballc:
     jge .o9                     ; the view changed pose a refresh late in a
     or al, FFR_ROW0             ; frame that ran long (FLIPPER-SPEC 26)
 .o9:
+    mov [ffv_zrow0], al
 ..@ffv_t_comp1:
     FF_VERB_OUT
 
@@ -3019,6 +3029,10 @@ ffv_step:
     out dx, al                  ; the first index; the DAC counts on
     inc dx
     jmp [ffv_cent + di]         ; STKBALANCE-OK: a jump into straight code
+%rep 24                         ; (up to 24 colours at once: ffvsplit.inc's runs)
+    lodsb
+    out dx, al
+%endrep
 ffv_unrolled:
 %rep 48
     lodsb
@@ -3027,6 +3041,7 @@ ffv_unrolled:
     ret
 
 %include "ffvpal.inc"
+%include "ffvsplit.inc"         ; ...a table whose two ends share entries (111)
 %include "ffhelp.inc"           ; THE HELP PAGES (FLIPPER-SPEC 66)
 
 ; --- data -----------------------------------------------------------------------
@@ -3093,6 +3108,7 @@ ffv_shown:  times FFJ_MAXFL db 0FFh ; the pose of each flipper that is on the
     FFBAND_VARS
     FFLO_VARS
     FFVPAL_VARS
+    FFVSPLIT_VARS
 ffv_bl:     db 0                ; ffv_bpatch: the common part's addresses
 ffv_br:     db 0
 ffv_ptouch: times FFJ_MAXSPR db 0 ; a box of the ball's was patched to the pose
