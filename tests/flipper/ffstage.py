@@ -26,6 +26,7 @@ stops this with its name.
 import argparse
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -38,7 +39,10 @@ import ffe1                # noqa: E402
 import ffe2                # noqa: E402
 
 A = ffe1.T.A
-LOGSIZE = 64 * 128                         # ffeng.asm: FFE_TBATCH x FFE_TSNAPM
+# the test engine's log: ffeng.asm's FFE_TBATCH steps of FFE_TSNAPM bytes
+LOGSIZE = 1
+for _k in ("FFE_TBATCH", "FFE_TSNAPM"):
+    LOGSIZE *= int(re.search(r"^%s\s+equ\s+(\d+)" % _k, (ROOT / "apps/flipper/ffeng.asm").read_text(), re.M).group(1))
 # What a model has and the guest has not, a table: `hitdrop` is written by the
 # guest's cell test alone, so between steps it says nothing; `fup` and `band` are
 # the model's own way of skipping
@@ -291,7 +295,6 @@ BREAKS = {
 
 def patch(g, label, pat, nth, how):
     """The instruction found in the guest and changed. -> (its place, its bytes, as they were)"""
-    import re
     import tempfile
     a = g.eat(label)
     code = g.m.read(a, 200)

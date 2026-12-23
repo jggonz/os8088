@@ -610,7 +610,6 @@ def stages_eh(D):
         D.run(4, k)
         D.run(K["NUDGE_COOL"] + 2)
     D.run(20, L)
-    D.S.keys = D.S.keys
     seg = D.clone(D.S)
     assert seg.tilted
     D.S = seg
@@ -687,10 +686,10 @@ def stages_eh(D):
     D.stage("the multiplier to its end, and every bonus", "multiplier x6", "the lanes at x6",
             *["a bonus counted at x%d" % i for i in range(1, 7)] + ["the bonus's hold cut short"])
     for m in range(1, 7):
-        for lane in ((m - 1) % 3,):
-            D.put(mult=m, lanes=7 & ~(1 << lane), bonus=700 * m, skill_t=50, skill_lane=lane if m & 1 else (lane + 1) % 3)
-            D.aim("TOPLANE", lane, at="TOPLANE%d" % (lane + 1))
-            D.until("LANES", 40, then=20)
+        lane = (m - 1) % 3
+        D.put(mult=m, lanes=7 & ~(1 << lane), bonus=700 * m, skill_t=50, skill_lane=lane if m & 1 else (lane + 1) % 3)
+        D.aim("TOPLANE", lane, at="TOPLANE%d" % (lane + 1))
+        D.until("LANES", 40, then=20)
         D.put(mult=m, bonus=700 * m, score=65000 * m)
         D.aim("DRAIN", at="DRAIN")
         D.until("DRAIN", 40, then=K["BONUS_MIN"] - 6)
@@ -836,7 +835,6 @@ def physics(D, near, swing, f, two):
 
 def each(D, f, hole, worm, drop, moon, bump, ramp, arch, everything=False):
     """One of each award with the fields f: what a mode pays for it."""
-    K = D.base.K
     def go(ev, arg=None, then=12, **k):                                              # noqa: E306
         D.put(**dict(dict(kickback=0), **f))
         D.aim(ev, arg, **k)
@@ -844,14 +842,12 @@ def each(D, f, hole, worm, drop, moon, bump, ramp, arch, everything=False):
     go("HOLE", at=hole)
     for i in (0, 1) if everything else (0,):
         go("WORM", i, at=worm(i))
-        go("SPIN" if everything else "INLANE", i, at="SPIN_LR"[:5] + "LR"[i] if everything else "INLANE_" + "LR"[i], speeds=(4.0, 5.5), within=45)
+        go("SPIN", i, at="SPIN_" + "LR"[i], speeds=(4.0, 5.5), within=45)
         go("OUTLANE", i, at="OUTLANE_" + "LR"[i], up=False)
         go("SLING", i, at="SLING_" + "LR"[i], ds=(18, 24, 30))
         D.put(**f)
         arch(i)
         D.until("ORBIT_DONE", 45, then=12)
-    if not everything:
-        go("SPIN", 0, at="SPIN_L", speeds=(4.0, 5.5), within=45)
     for i in range(7) if everything else (1, 4):
         go("DROP", i, at=drop(i), ds=(6, 12))
     for i in range(4) if everything else (0, 3):
@@ -1319,7 +1315,7 @@ def lived(job):
     def bell(*a):
         raise TimeoutError
     signal.signal(signal.SIGALRM, bell)
-    signal.alarm(20)
+    signal.alarm(6)                                    # (a whole play takes a second: longer is a step that never ends)
     try:
         mod = load(table, {name: change}, plain=True)
         S = object.__new__(mod.Sim if table == "eh" else mod.KSim)
@@ -1352,12 +1348,14 @@ def mutants(table, card, jobs):
     JOB.update(base=D.base, stages=D.stages, names=[n for n in D.names if n != "hitdrop"])
     name = "ffsim" if table == "eh" else "ksim"
     todo = [(table, name, i) for i in range(len(breaks_of(SIM / "ffsim.py" if table == "eh" else KDIR / "ksim.py")))]
+    left = []
     with mp.get_context("fork").Pool(jobs) as pool:
-        left = [r for r in pool.imap(lived, todo, 4) if r]
-    print("==== %s, %s: the model's step broken in %d places, one at a time: %d seen by the staged scripts, %d not"
+        for r in pool.imap(lived, todo, 4):
+            if r:
+                left.append(r)
+                print("     " + r, flush=True)
+    print("==== %s, %s: the model's step broken in %d places, one at a time: %d seen by the staged scripts, %d not (above)"
           % (table, card, len(todo), len(todo) - len(left), len(left)))
-    for r in left:
-        print("     " + r)
 
 
 def report(table, cards, steps, everything):

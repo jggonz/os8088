@@ -206,7 +206,7 @@ def play(g, games, cost=None):
     lst = struct.unpack("<40H", m.read(g.ebase + g.word(g.eat("ffe_tlist")), 80))
     lst = lst[:2 * lst[1::2].index(0)] + (g.e["ffs_nev"], 2 + 2 * NEV, 0, 0)
     size = sum(lst[1::2])
-    assert size == SNAP.size + 2 + 2 * NEV <= 128 and g.e["ffs_ev"] == g.e["ffs_nev"] + 2
+    assert size == SNAP.size + 2 + 2 * NEV <= 104 and g.e["ffs_ev"] == g.e["ffs_nev"] + 2
     list0 = m.read(g.eat("ffe_tlist"), 2)
     m.write(g.eat("ffe_tin") + BATCH, struct.pack("<%dH" % len(lst), *lst))
     m.write(g.eat("ffe_tlist"), struct.pack("<H", g.e["ffe_tin"] + BATCH))
