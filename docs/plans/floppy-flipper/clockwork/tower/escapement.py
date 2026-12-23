@@ -1,0 +1,2247 @@
+#!/usr/bin/env python3
+"""ESCAPEMENT: the tower table whose flippers work the points (../../../FLOPPY-FLIPPER-CLOCKWORK.md, 11.1).
+
+    python3 docs/plans/floppy-flipper/clockwork/tower/escapement.py [OUTDIR]
+
+A PLANNING file. 320 x 640, painted from layouts.json. Warm brass and lamplight on a blue-black iron
+tower. From the top: the clock, a drum the ball runs round, with the city in its glass; the pendulum;
+the music box and the owl, with the rail's points between them; and the gear floor over the drain.
+
+What is done here beside the kit:
+  * depths(): every place where the iron floor is cut away is ONE picture of wheels, drawn in all its
+    frames with the shadow of the floor's edge on it, and handed to the compiler. The same wheels are
+    painted still where a colour of the zone may not go.
+  * pick(): a thing with poses (the owl's eyes, the cuckoo, a trapdoor) is painted in few flat colours
+    and its pixels are grouped by their exact history, so that no pose leaves a ghost of another.
+  * index(): each part of the plate says which ramps it may use, so a scene that turns the sky blue
+    cannot turn a wheel blue with it.
+  * mood(): a scene is a function of a COLOUR. Art and moving colours go through the same one.
+"""
+import os
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+import math  # noqa: E402
+import sys  # noqa: E402
+
+import numpy as np  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import towerkit as TK  # noqa: E402
+
+C, E, K, TAU = TK.C, TK.E, TK.K, TK.TAU
+Gear = TK.Gear
+W, H, ASP = 320, 640, E.ASPECT
+SEED = 8088
+rc = E.rc
+
+COMMON = [
+    ("black", [(0, 0, 0)]),
+    ("iron", [(8, 10, 19), (14, 18, 31), (22, 28, 45), (33, 42, 62), (49, 61, 84), (74, 89, 113), (110, 127, 149)]),
+    ("wall", [(38, 44, 62), (84, 98, 124), (130, 148, 176), (180, 196, 218), (224, 234, 246), (255, 255, 255)]),
+    ("brass", [(26, 14, 8), (54, 32, 13), (92, 59, 20), (136, 93, 31), (182, 133, 48), (220, 176, 82), (246, 218, 138), (255, 245, 204)]),
+    ("copper", [(38, 13, 11), (78, 29, 19), (126, 51, 30), (176, 83, 49), (222, 128, 82), (252, 186, 140)]),
+    ("verd", [(10, 34, 36), (22, 68, 66), (52, 114, 104), (122, 178, 156)]),
+    ("oak", [(22, 13, 13), (42, 25, 20), (68, 42, 28), (100, 64, 40), (140, 94, 58)]),
+    ("amber", [(96, 38, 6), (186, 88, 10), (250, 166, 38), (255, 228, 132)]),
+    ("ruby", [(70, 8, 20), (170, 24, 38), (246, 92, 78)]),
+    ("blue", [(14, 26, 66), (26, 56, 124), (62, 110, 190), (150, 196, 240)]),
+]
+TOP = [
+    ("sky", [(24, 26, 78), (42, 40, 106), (70, 50, 128), (110, 62, 138), (158, 80, 136), (206, 104, 118), (240, 142, 98), (254, 190, 108), (255, 234, 166)]),
+    ("city", [(30, 22, 50), (58, 42, 80), (96, 66, 104)]),
+    ("opal", [(150, 104, 100), (206, 154, 122), (244, 208, 158), (255, 240, 208)]),
+]
+LOW = [
+    ("deep", [(10, 7, 9), (20, 13, 12), (33, 21, 15), (48, 31, 18), (66, 44, 23), (88, 60, 30)]),
+    ("under", [(8, 10, 16), (14, 18, 28), (22, 28, 42), (32, 41, 58), (45, 56, 76)]),
+    ("rust", [(28, 11, 10), (50, 20, 15), (78, 34, 22)]),
+    ("moss", [(14, 40, 38), (28, 62, 56)]),
+]
+CN = [n for n, _ in COMMON]
+PLAIN = ["black", "iron", "wall", "brass", "copper", "oak", "amber"]   # what a floor or a rail may be made of
+
+
+def T(p):
+    return E.T(p)
+
+
+def lines(pts):
+    return [T(p) for p in pts]
+
+
+def slide(d, dx, dy):
+    """A field moved right and down by master pixels: a shape's shadow."""
+    p = np.pad(d, ((dy, 0), (dx, 0)), mode="edge")
+    return p[:d.shape[0], :d.shape[1]]
+
+
+def norm(f):
+    gy, gx = np.gradient(f, E.DY, E.DX)
+    return f / np.maximum(np.hypot(gx, gy), 0.35)
+
+
+def arc(c, r, a0, a1, n=24):
+    return [(c[0] + r * math.cos(math.radians(a0 + (a1 - a0) * k / n)), c[1] + r * math.sin(math.radians(a0 + (a1 - a0) * k / n)) / ASP) for k in range(n + 1)]
+
+
+def spline(pts, n=8):
+    p = [np.array(q, float) for q in pts]
+    p = [2 * p[0] - p[1]] + p + [2 * p[-1] - p[-2]]
+    out = []
+    for a, b, c, d in zip(p, p[1:], p[2:], p[3:]):
+        for k in range(n):
+            f = k / n
+            out.append(tuple(0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f ** 3)))
+    return out + [tuple(p[-2])]
+
+
+# ================================================================== the canvas ==
+class Escapement(TK.Tower):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+        self.n1, self.n2, self.n3 = (E.fbm(np.random.default_rng(SEED + q), b, o) for q, (b, o) in enumerate(((70, 5), (22, 4), (7, 3))))
+        self.may = []                                                  # (world mask, ramps): what may be used where
+        self.rich = [(40, 244, 126, 316), (0, 62, 48, 136), (92, 184, 117, 206), (266, 220, 320, 334), (224, 340, 290, 414), (311, 350, 320, 359), (268, 620, 292, 638)]
+
+    def index(self, gain=0.9):
+        rgb = E.reduce2(self.rgb)
+        a, b, c = self.pad_
+        com = list(E.TABLE[:a])
+        names = [g for g in E.GROUP[:a]]
+        tabs = {"top": (com + list(E.TABLE[TK.ART:TK.ART + b]), names + [n for n, q in TOP for _ in q]),
+                "low": (com + self.low_art, names + [n for n, q in LOW for _ in q])}
+        out = np.zeros(rgb.shape[:2], np.uint8)
+        keep = E.PAL_LAB
+        cov = self.cover_w()
+        rich = np.zeros(out.shape, bool)
+        for x0, y0, x1, y1 in self.rich:
+            rich[max(0, int(y0)):int(y1), max(0, int(x0)):int(x1)] = True
+        for zone, mask, ramps in [(None, np.ones(out.shape, bool), PLAIN), (None, rich, CN)] + self.may:
+            tab, nm = tabs[zone or "top"]
+            ok = [i for i, n in enumerate(nm) if n in ramps]
+            ix = np.array([i if i < a else TK.ART + i - a for i in ok], np.uint8)
+            E.PAL_LAB = E.oklab(np.array([tab[i] for i in ok], np.float32) / 255.0)
+            bed = zone == "low" and mask is self.bedmask
+            q = ix[E.quantise(rgb, 0.25 if bed else gain)]
+            m = mask & (cov < 0.4) if bed else mask.copy()
+            if zone == "top":
+                m[TK.TOP1:] = False
+            if zone == "low":
+                m[:TK.LOW0] = False
+            out[m] = q[m]
+        E.PAL_LAB = keep
+        out[self.lab > 0] = self.lab[self.lab > 0]
+        assert not (self.lab[TK.TOP1:TK.LOW0] >= TK.BANK).any()
+        return out
+
+    def screw(self, c, r=2.8, ramp="blue", angle=0.5, cover=False):
+        super().screw(c, r, ramp, angle, cover)
+        self.rich.append((c[0] - r - 1, c[1] - r, c[0] + r + 2, c[1] + r + 1))
+
+    def poses(self, name, sl, frames, n, ms=400, kind="state", free=None, key=()):
+        """frames: list of (rgb, alpha) over master window sl, over the finished art (covers too). Pixels are
+        grouped by exact history (pick()); what never changes becomes art. key: colours too small to lose."""
+        w = (slice(sl[0].start // 2, sl[0].stop // 2), slice(sl[1].start // 2, sl[1].stop // 2))
+        h, wd = w[0].stop - w[0].start, w[1].stop - w[1].start
+        b = self.rgb[sl].copy()
+        fr = np.array([(b * (1 - np.clip(a, 0, 1)[..., None]) + rgb * np.clip(a, 0, 1)[..., None]).reshape(h, 2, wd, 2, 3).mean((1, 3)) for rgb, a in frames])
+        ok = self.lab[w] == 0
+        if free is not None:
+            ok &= free[w]
+        sp = (fr.max(0) - fr.min(0)).max(-1)
+        still = ok & (sp < 0.05)
+        m2 = E.scale_mask(still, 2, 2)
+        mean = np.repeat(np.repeat(fr[0], 2, 0), 2, 1)
+        self.rgb[sl][m2] = mean[m2]
+        mv = ok & ~still
+        P = fr[:, mv].transpose(1, 0, 2)
+        wt = np.ones(len(P))
+        for c in key:
+            wt[(np.abs(P - c).max(-1) < 0.2).any(1)] = 9.0
+        lab, cen = pick(P, n, wt)
+        i = self.run(name, len(cen), [[tuple(255 * c) for c in cen[:, k]] for k in range(len(frames))], ms, kind)
+        self.lab[w][mv] = i + lab
+        print("  %-10s %5d px, %d poses, %2d colours, rms %.3f" % (name, mv.sum(), len(frames), len(cen), np.sqrt(((P - cen[lab]) ** 2).mean())))
+        return i
+
+
+def pick(P, n, wt=None):
+    """n real histories that stand best for all, k-medoids by greedy choice and swaps."""
+    A = E.oklab(P.reshape(-1, 3)).reshape(len(P), -1) / math.sqrt(P.shape[1])
+    idx = np.random.default_rng(SEED).permutation(len(A))[:1800]
+    S = A[idx]
+    wt = np.ones(len(S)) if wt is None else wt[idx]
+    sq = (S ** 2).sum(1)
+    D = np.maximum(sq[:, None] + sq[None] - 2 * S @ S.T, 0) * wt[:, None]
+    med, near = [], np.full(len(S), 9.0, np.float32)
+    for _ in range(min(n, len(S))):
+        med.append(int(np.minimum(near[:, None], D).sum(0).argmin()))
+        near = np.minimum(near, D[:, med[-1]])
+    for _ in range(4):
+        moved = False
+        for k in range(len(med)):
+            rest = D[:, med[:k] + med[k + 1:]].min(1)
+            cost = np.minimum(rest[:, None], D).sum(0)
+            c = int(cost.argmin())
+            if cost[c] < cost[med[k]] - 1e-5:
+                med[k], moved = c, True
+        if not moved:
+            break
+    B = S[med]
+    lab = ((A ** 2).sum(1)[:, None] - 2 * A @ B.T + (B ** 2).sum(1)[None]).argmin(1)
+    return lab, P[idx[med]]
+
+
+def pick_sets(P, n, wt):
+    """The n sets of places (rows of 0 and 1) nearest to all the others."""
+    u, inv = np.unique(P, axis=0, return_inverse=True)
+    inv = inv.reshape(-1)
+    cnt = np.bincount(inv, wt)
+    D = np.abs(u[:, None] - u[None]).sum(-1) ** 1.5 * cnt[:, None]
+    med, near = [], np.full(len(u), 99.0) * cnt
+    for _ in range(min(n, len(u))):
+        med.append(int(np.minimum(near[:, None], D).sum(0).argmin()))
+        near = np.minimum(near, D[:, med[-1]])
+    for _ in range(4):
+        for k in range(len(med)):
+            rest = D[:, med[:k] + med[k + 1:]].min(1)
+            med[k] = int(np.minimum(rest[:, None], D).sum(0).argmin())
+    D0 = np.abs(u[:, None] - u[None]).sum(-1)
+    diff = np.abs(u[:, None] - u[None]) * cnt[:, None, None]                 # [set, stand-in, place]
+    size = (u * cnt[:, None]).sum(0)
+    row = np.arange(len(u))
+
+    def cost(m):                                                            # no ONE place may come out badly
+        m = np.array(m)
+        return (((diff[row, m[D0[:, m].argmin(1)]]).sum(0) / size) ** 3).sum()
+    best = cost(med)
+    for _ in range(6):
+        was = best
+        for k in range(len(med)):
+            for c in range(len(u)):
+                q = cost(med[:k] + [c] + med[k + 1:])
+                if q < best - 1e-9:
+                    best, med[k] = q, c
+        if best == was:
+            break
+    print("  pendulum: worst place %.0f%% out" % (100 * (diff[row, np.array(med)[D0[:, med].argmin(1)]].sum(0) / size).max()))
+    return D0[:, med].argmin(1)[inv], u[med]
+
+
+# --------------------------------------------------------------- small paint tools --
+def solid(t, sl, d, ramp, top=0.6, bevel=1.3, cover=True, sh=0.55, by=(3, 5), soft=5.0, wall=False, lo=0.05, hi=1.0, out=0.8):
+    """A raised thing from its distance field: shadow, dark line, bevelled metal."""
+    if sh:
+        t.paint(sl, sh * np.clip(1 - slide(d, *by) / soft, 0, 1), (0, 0, 0.02))
+    if out:
+        t.paint(sl, E.aa(d - out), (0.01, 0.01, 0.02), cover=cover, wall=wall)
+    t.paint(sl, E.aa(d), C.shade(d, bevel, ramp, top, lo, hi), cover=cover, wall=wall)
+
+
+def rivet(t, x, y, r=1.4, ramp="brass", cover=True, k=1.0):
+    sl = E.bwin([(x, y)], r + 3)
+    X, Y = E.XM[sl] - x, E.YM[sl] - y * ASP
+    q = np.hypot(X, Y)
+    t.paint(sl, E.aa(np.hypot(X - 0.6, Y - 0.8) - r - 0.4) * 0.75, (0, 0, 0.01), cover=cover)
+    t.paint(sl, E.aa(q - r), rc(ramp, np.clip(0.66 - 0.42 * (X * 0.55 + Y * 0.83) / r, 0, 1)) * k, cover=cover)
+
+
+def bar(t, a, b, r, ramp, top=0.6, cover=True, sh=0.5, bevel=None, wall=False):
+    sl = E.bwin([a, b], r + 8)
+    solid(t, sl, E.sd_seg(E.XM[sl], E.YM[sl], T(a), T(b)) - r, ramp, top, bevel or r * 0.95, cover, sh, wall=wall)
+
+
+def feather(t, base, tip, w, ramp, v=(0.3, 0.62), bend=0.0, tipr=0.5, neck=0.6, point=False, sh=0.55, verd=0.0, cover=True, barb=0.05):
+    """One plate of a feather (after ../minerva.py): vanes either side of a quill, a bevel, a shadow."""
+    B, P = T(base), T(tip)
+    ln = math.hypot(P[0] - B[0], P[1] - B[1])
+    u = ((P[0] - B[0]) / ln, (P[1] - B[1]) / ln)
+    sl = E.bwin([base, tip], w * 0.75 + abs(bend) + 6)
+    X, Y = E.XM[sl], E.YM[sl]
+    s = ((X - B[0]) * u[0] + (Y - B[1]) * u[1]) / ln
+    q = -(X - B[0]) * u[1] + (Y - B[1]) * u[0] + bend * np.sin(math.pi * np.clip(s, 0, 1))
+    k = np.clip((s - (1 - tipr)) / tipr, 0, 1.6)
+    prof = (1 - np.clip(k, 0, 1) ** 1.25) if point else np.sqrt(np.clip(1 - k ** 2, 0, 1))
+    hw = np.maximum(w / 2 * prof * (neck + (1 - neck) * E.smooth(0, 0.42, s)), 0.01)
+    d = norm(np.maximum(np.abs(q) - hw, np.maximum(-s, s - 1) * ln))
+    if sh:
+        t.paint(sl, sh * np.clip(1 - slide(d, 2, 3) / 3.0, 0, 1) * (d > -2), (0.01, 0, 0.01), cover=False)
+    side = -u[1] * C.LIGHT[0] + u[0] * C.LIGHT[1]
+    e = np.clip(np.abs(q) / np.maximum(hw, 1), 0, 1)
+    val = v[0] + (v[1] - v[0]) * np.clip(s, 0, 1) + 0.15 * side * np.sign(q) * (0.35 + 0.65 * e)
+    val = val + barb * np.sin(TAU * (s * ln - np.abs(q) * 1.15) / 3.4)
+    val = np.where(np.abs(q) < 0.5, val + 0.2, val)
+    c = C.shade(d, 1.2, ramp, np.clip(val, 0, 1))
+    if verd:
+        g = np.clip((t.n2[sl] - 0.42) * 3 + 0.8 * (0.45 - s), 0, 1) * verd
+        c = c * (1 - g[..., None]) + rc("verd", np.clip(val, 0, 1)) * g[..., None]
+    t.paint(sl, E.aa(d - 0.8), (0.02, 0.01, 0.015), cover=cover)
+    t.paint(sl, E.aa(d), c, cover=cover)
+
+
+def oak(t, X, Y, u, w, v, sl):
+    """Oak whose grain runs along u."""
+    g = np.sin(w * 1.7 + 3.0 * t.n2[sl] + 1.5 * np.sin(u * 0.11)) * 0.10 + (t.n3[sl] - 0.5) * 0.25 + 0.06 * np.sin(w * 4.1 + u * 0.12)
+    return rc("oak", np.clip(v + g, 0, 1))
+
+
+# ======================================================== what is under the floor ==
+def depths(t, group, sl, d, gears, frames=16, n=16, ms=90, ground=(0.010, 0.012, 0.022), move=None, edge=7.0):
+    """The floor is cut away where d < 0 (window sl). gears: (Gear, light), back to front. They turn a
+    quarter tooth a frame. move: world mask of where they may move (else they are painted, standing)."""
+    X, Y = E.XM[sl], E.YM[sl]
+    fr = np.empty((frames,) + X.shape + (3,), np.float32)
+    fr[:] = np.array(ground, np.float32)
+    fr *= 1 + 1.2 * (t.n2[sl] - 0.5)[..., None]
+    for g, light in gears:
+        c = T(g.c)
+        w = E.bwin([g.c], g.tip + 7)
+        a0, a1 = max(w[0].start, sl[0].start), min(w[0].stop, sl[0].stop)
+        b0, b1 = max(w[1].start, sl[1].start), min(w[1].stop, sl[1].stop)
+        if a1 - a0 < 4 or b1 - b0 < 4:
+            continue
+        sub = (slice(a0 - sl[0].start, a1 - sl[0].start), slice(b0 - sl[1].start, b1 - sl[1].start))
+        GX, GY = X[sub], Y[sub]
+        shd = 1 - 0.66 * np.clip(0.5 - (np.hypot(GX - c[0] - 2.2, GY - c[1] - 3.2) - g.root) / 5, 0, 1)
+        g.see = 1.0
+        for k in range(frames):
+            rgb, a = g.draw(GX, GY, k / 4.0)
+            v = fr[k][sub]
+            v *= shd[..., None]
+            v += (rgb * light - v) * np.clip(a, 0, 1)[..., None]
+    lip = np.clip((-slide(d, 3, 6) - 0.5) / edge, 0.12, 1)[..., None]   # the shadow the floor's edge throws in
+    fr *= lip
+    a = E.aa(d)
+    t.paint(sl, a, fr[0])
+    if frames > 1:
+        t.animate(group, sl, lambda X_, Y_, k: (fr[k], a), frames, n, ms, free=move)
+
+
+def ticker(t, sl, d, gears, light, move=None):
+    """depths(), for the big wheels of the common lines: they TICK, a tooth at a time, all together, on eight
+    colours. Four are a tooth's quarters, which run on in three short steps and wait; four are the quarters of an
+    arm's spacing, one tooth each, so an arm goes to its next place as the teeth pass half way."""
+    depths(t, None, sl, d, gears, 1)
+    if "train" not in t.runs:
+        on, off = tuple(255 * light * rc("brass", 0.62)), (4, 3, 5)
+        edge = tuple(255 * light * rc("brass", 0.50))
+        fr = []
+        for tick in range(4):
+            for q in (0, 0, 0, 0, 0, 1, 2, 3):
+                fr.append([edge if (i - q) % 4 in (1, 2) else off for i in range(4)] + [on if i == (tick + (q >= 2)) % 4 else off for i in range(4)])
+        t.run("train", 8, fr, 70)
+    i = t.runs["train"]["start"]
+    w = (slice(sl[0].start // 2, sl[0].stop // 2), slice(sl[1].start // 2, sl[1].stop // 2))
+    dw = d[::2, ::2]
+    for g, _ in gears:
+        x, y = E.XW[w] - g.c[0], E.YW[w] - g.c[1] * ASP
+        r, turn = np.hypot(x, y), g.way * (np.arctan2(y, x) - g.off) / TAU
+        ok = dw < -0.5
+        if move is not None:
+            ok &= move[w]
+        rim = ok & (r > g.root + 0.2) & (r < g.tip)
+        t.lab[w][rim] = (i + np.floor(np.mod(turn * g.N + 0.5, 1) * 4).astype(int) % 4)[rim]
+        if g.spokes:
+            arm = ok & (r > g.hub + 0.3) & (r < g.root - g.rim)
+            t.lab[w][arm] = (i + 4 + np.floor(np.mod(turn * g.spokes + 0.125, 1) * 4).astype(int) % 4)[arm]
+
+
+def wheel(c, N, m, ramp, way=1, off=0.0, arms=True, **kw):
+    g = Gear(c, N, m, ramp, way=way, off=off, **kw)
+    dress(g, arms)
+    return g
+
+
+def dress(g, arms=True):
+    g.rim, g.hub = max(2.2, g.r * 0.15), max(2.6, g.r * 0.22)
+    if arms and g.N % 4 == 0 and g.N >= 16:
+        g.spokes = g.N // 4
+    return g
+
+
+def lip(t, sl, d, ramp="iron", w=2.4, v=0.62, every=None):
+    """The rolled edge of a hole in the floor: flat, so not bright."""
+    e = np.abs(d - w / 2) - w / 2
+    gy, gx = np.gradient(d, E.DY, E.DX)
+    lit = -(gx * C.LIGHT[0] + gy * C.LIGHT[1]) / (np.hypot(gx, gy) + 1e-6)     # a hole: its far edge faces the light
+    t.paint(sl, E.aa(e - 0.6) * 0.8, (0, 0, 0.02), cover=True)
+    t.paint(sl, E.aa(e), rc(ramp, np.clip(v + 0.2 * lit, 0, 1)), cover=True)
+
+
+# ====================================================================== the floor ==
+CLOCK, RC = (222, 94), 56.0
+PIV, PLEN, BOB, AMP = (226, 152), 76.0, 11.0, 0.5
+
+
+def paint_floor(t):
+    """Blue-black iron laid in courses, some plates plain, some chequered, some ruled; flat, so that things show."""
+    x, y = np.meshgrid(np.arange(W), np.arange(H))
+    PW, PH = 41, 33
+    row = y // PH
+    xs = x + (row % 2) * 21 + 6
+    cx, ex, ey = xs // PW, xs % PW, y % PH
+    kind = ((cx * 7 + row * 5 + (cx * row) % 3) % 5)
+    v = np.where((cx * 3 + row * 7) % 4 == 0, 2.0, 1.45)
+    tread = (kind == 1) | (kind == 4)
+    u = (ex // 4 + ey // 3) % 2
+    dash = np.where(u == 0, (ex % 4 == ey % 3) | (ex % 4 == ey % 3 + 1), (ex % 4 == 2 - ey % 3) | (ex % 4 == 3 - ey % 3))
+    inn = (ex > 3) & (ex < PW - 3) & (ey > 3) & (ey < PH - 3)
+    v = np.where(tread & inn & dash, v + 0.75, v)
+    ruled = (kind == 2) & inn
+    d = np.hypot(ex - PW / 2, (ey - PH / 2) * ASP)
+    v = np.where(ruled & (np.abs(np.mod(d, 5.0) - 2.5) < 0.55), v + 0.75, v)       # turned on the lathe
+    v = np.where((ey == 1) | (ex == 1), v + 0.8, v)
+    v = np.where((ey == 0) | (ex == 0), 0.0, v)
+    for rx, ry in ((4, 4), (PW - 4, 4), (4, PH - 4), (PW - 4, PH - 4)):
+        v = np.where((ex == rx) & (ey == ry), 4.0, np.where((ex == rx) & (ey == ry + 1), 0.4, v))
+    q = np.hypot(E.XW - CLOCK[0], E.YW - CLOCK[1] * ASP)                          # round the clock the lane is one smooth ring
+    v = np.where(q < 92, np.where(np.abs(q - 90.5) < 1, 0.2, 1.3), v)
+    glow = 0.9 * np.exp(-(np.hypot(E.XW - 150, E.YW - 300 * ASP) / 62) ** 2) + 0.5 * np.exp(-(np.hypot(E.XW - 70, E.YW - 200 * ASP) / 50) ** 2)
+    c = rc("iron", np.clip((v + 0.8 * glow) / 6.0, 0, 1))
+    w = np.clip(glow * 0.32, 0, 0.36)[..., None]
+    c = c * (1 - w) + rc("oak", np.clip((v + glow) / 4.0, 0, 1)) * w
+    t.rgb[:] = np.repeat(np.repeat(c, 2, 0), 2, 1)
+
+
+def rings(t):
+    """Five hair lines of brass let into the lane round the clock: a strike runs out along them."""
+    t.zone = "top"
+    dim = [tuple(255 * c for c in rc("brass", v)) for v in (0.27, 0.25, 0.23, 0.21, 0.19)]
+    on = [(255, 250, 224), (255, 232, 160), (255, 204, 104), (240, 160, 60), (196, 112, 40)]
+    fr = [[K.lerp(dim[k], on[k], 0.34 * max(0.0, 1 - abs(f - 2 * k - 2) / 3.0)) for k in range(5)] for f in range(16)]
+    i = t.run("rings", 5, fr, 125)
+    t.ringcols = (dim, on)
+    q = np.hypot(E.XW - CLOCK[0], E.YW - CLOCK[1] * ASP)
+    th = np.arctan2(E.YW - CLOCK[1] * ASP, E.XW - CLOCK[0])
+    free = (t.cover_w() < 0.3) & (t.lab == 0) & (E.YW < 199 * ASP)
+    for k, r in enumerate((61.5, 67, 72.5, 78, 83.5)):
+        m = (np.abs(q - r) < 0.62) & free
+        if k % 2:
+            m = (np.abs(q - r) < 1.1) & free & (np.abs(((th * 60 / TAU) % 1) - 0.5) < 0.2)
+        t.lab[m & (E.reduce2(t.case[..., None])[..., 0] > 2.5)] = i + k
+    t.zone = None
+
+
+# ====================================================================== the clock ==
+def skyline(x):
+    """The city's roofs as a height over the river for x from the dial's middle (true units)."""
+    h = np.zeros(x.shape, np.float32)
+    far = np.zeros(x.shape, np.float32)
+
+    def box(o, c, w, top):
+        np.maximum(o, np.where(np.abs(x - c) < w / 2, top, 0), out=o)
+
+    def gable(o, c, w, e, r):
+        np.maximum(o, np.where(np.abs(x - c) < w / 2, e + (r - e) * (1 - np.abs(x - c) / (w / 2)), 0), out=o)
+
+    def dome(o, c, w, base, k=1.0):
+        np.maximum(o, np.where(np.abs(x - c) < w / 2, base + k * np.sqrt(np.clip((w / 2) ** 2 - (x - c) ** 2, 0, None)), 0), out=o)
+    for c, w, tp in ((-31, 7, 11), (-24, 6, 14), (-10, 7, 12), (-3, 6, 15), (5, 7, 12), (27, 7, 13), (33, 5, 10)):
+        box(far, c, w, tp)
+    box(far, 16, 11, 14), dome(far, 16, 10, 14, 1.2), box(far, 16, 2, 25), gable(far, 16, 1.8, 24, 29)
+    gable(far, -17, 4.0, 14, 28), box(far, -17, 4, 14), gable(far, 29, 3.4, 12, 22)
+    for c, w, e, r in ((-29, 8, 5, 9), (-20, 9, 6, 10), (-11, 7, 5, 8), (-3, 9, 6, 10.5), (7, 8, 5, 9), (24, 9, 5, 9), (32, 7, 6, 9)):
+        gable(h, c, w, e, r)
+        box(h, c - w * 0.28, 1.2, r + 0.8)
+    dome(h, 15.5, 13, 1.5, 0.8)
+    box(h, -7, 1.6, 16), box(h, 2, 1.6, 14)
+    return h, far
+
+
+R_GL, R_CH = 36.0, 47.0
+ROMAN = ["XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI"]
+
+
+def dial(t):
+    """The drum: a turning toothed rim, an iron hoop, the chapter ring, and the evening in the glass."""
+    c = T(CLOCK)
+    sl = E.bwin([CLOCK], RC + 16)
+    X, Y = E.XM[sl] - c[0], E.YM[sl] - c[1]
+    q, th = np.hypot(X, Y), np.arctan2(Y, X)
+    # it stands tall: a long soft shadow, and warm light from its glass on the lane
+    t.paint(sl, 0.62 * np.clip(1 - (np.hypot(X - 5, Y - 9) - RC) / 11, 0, 1), (0, 0, 0.02))
+    t.paint(sl, E.aa(q - RC - 0.9), (0.01, 0.01, 0.02), cover=False)
+    t.paint(sl, E.aa(q - RC + 0.2), rc("brass", np.clip(0.24 + 0.10 * -(np.cos(th) * 0.55 + np.sin(th) * 0.83), 0, 1)))
+    g = Gear(CLOCK, 44, 2.4, ramp="brass", inner=R_CH + 2.0, top=0.86, dark=(0.10, 0.055, 0.025))
+    t.zone = "top"
+    t.animate("clockrim", g.win(), lambda X_, Y_, k: g.draw(X_, Y_, k / 8.0), 8, 8, 70)
+    t.zone = None
+    # the hoop
+    hoop = np.maximum(R_CH - q, q - (R_CH + 4.2))
+    t.paint(sl, E.aa(hoop - 0.7), (0.01, 0.01, 0.02), cover=True)
+    t.paint(sl, E.aa(hoop), C.shade(hoop, 1.7, "wall", 0.42), cover=True)
+    for k in range(24):
+        a = (k + 0.5) * TAU / 24
+        rivet(t, CLOCK[0] + (R_CH + 2.1) * math.cos(a), CLOCK[1] + (R_CH + 2.1) * math.sin(a) / ASP, 0.9, "brass")
+    # the sky in the glass
+    inside = q < R_CH + 0.4
+    sx, sy = -11.0, 6.0                                                # the sun, going down
+    s = np.hypot(X - sx, (Y - sy) * 1.15)
+    hy = np.clip((Y + 34) / 44, 0, 1)
+    v = 0.10 + 0.62 * hy ** 1.2 + 0.46 * np.exp(-s / 11.0) + 0.05 * (t.n2[sl] - 0.5)
+    for x0, y0, a, b in ((-14, -19, 17, 1.7), (13, -12, 16, 1.5), (-9, -8, 14, 1.2), (17, -1, 13, 1.1), (8, -25, 11, 1.3)):     # bars of cloud, lit from below
+        u = (X - x0) / a
+        yy = (Y - y0 - 0.9 * np.sin(X * 0.3 + y0)) / (b * np.sqrt(np.clip(1 - u * u, 0.02, 1)))
+        v = np.where((np.abs(u) < 1) & (np.abs(yy) < 1), v + 0.16 + 0.16 * yy, v)
+    t.paint(sl, inside * 1.0, rc("sky", np.clip(v, 0, 1)), cover=True)
+    t.paint(sl, E.aa(s - 4.2), rc("sky", 1.0))
+    base = 17.0                                                         # the river's line
+    h, far = skyline(X)
+    up = base - Y
+    warm = np.exp(-s / 13.0)
+    t.paint(sl, np.clip((far - up) * 0.9 + 0.5, 0, 1) * (up > -0.5) * (q < R_GL), rc("city", 0.98) * 0.72 + rc("sky", 0.5 + 0.35 * warm) * 0.28)
+    t.paint(sl, np.clip((h - up) * 0.9 + 0.5, 0, 1) * (up > -0.5) * (q < R_GL), rc("city", 0.42))
+    riv = np.clip((Y - base) / 18, 0, 1)
+    rip = np.sin(Y * 2.6 + np.sin(X * 0.3)) > 0.1
+    v = 0.60 - 0.36 * riv + 0.10 * rip + 0.42 * np.exp(-((X - sx) / (3 + 0.25 * (Y - base))) ** 2) * (0.5 + 0.5 * rip)
+    t.paint(sl, ((Y > base) & (q < R_GL)) * 1.0, rc("sky", np.clip(v, 0, 1)))
+    ar = np.abs(np.mod(X + 4, 11) - 5.5)                                 # a bridge
+    br = (Y > base - 0.6) & (Y < base + 6) & ((Y < base + 2.0) | (ar > 3.4 - 0.5 * np.clip(base + 4 - Y, 0, 2)))
+    t.paint(sl, (br & (q < R_GL)) * 1.0, rc("city", 0.12))
+    # the glass's iron: twelve small arches round the edge
+    an = (np.mod(th / (TAU / 12) + 0.5, 1) - 0.5) * TAU / 12
+    px, py = q * np.cos(an) - 31.0, q * np.sin(an)
+    tr = np.where(px > -1, np.abs(np.hypot(px, py) - 7.4) - 0.30, 9)
+    tr = np.where(px <= -1, np.abs(np.hypot(px, py) - 7.4) - 0.30, tr)
+    t.paint(sl, E.aa(tr) * (q < R_GL) * (q > 23.4) * 0.75, rc("city", 0.55))
+    # the chapter ring
+    near = np.exp(-np.hypot(X - sx * 3, Y - 20) / 30)
+    v = 0.52 + 0.22 * np.clip((Y + 30) / 60, 0, 1) + 0.42 * near - 0.10 * (np.abs(q - 41.5) > 4.6)
+    t.paint(sl, (inside & (q > R_GL)) * 1.0, rc("opal", np.clip(v, 0, 1)))
+    t.paint(sl, E.aa(np.abs(q - R_GL) - 0.9), rc("city", 0.1))
+    mt = (np.abs(np.mod(th * 60 / TAU + 0.5, 1) - 0.5) * TAU / 60 * q < 0.42) & (q > 45.2) & (q < 47)
+    t.paint(sl, mt * 0.8, rc("city", 0.1))
+    for k in range(12):
+        a = -math.radians(30 * k)                                       # from behind, the hours go round to the left
+        t.roman((CLOCK[0] + 41.0 * math.sin(a), (c[1] - 41.0 * math.cos(a)) / ASP), ROMAN[k], 7.6, "city", 0.0, math.degrees(a), True, bold=2.0)
+    # a gloss across the glass, and its inner edge in shade
+    t.paint(sl, 0.30 * np.clip((q - 30) / 6, 0, 1) * (q < R_GL) * ((X * 0.55 + Y * 0.83) < 0), (0.05, 0.03, 0.12))
+    m = np.hypot(E.XW - c[0], E.YW - c[1]) < R_CH + 0.2
+    t.may.append(("top", m, ["black", "city", "opal"]))
+    t.may.append(("top", np.hypot(E.XW - c[0], E.YW - c[1]) < R_GL - 0.6, ["black", "sky", "city"]))
+
+
+HANDC = (12, 8, 22)
+
+
+def spade(x, y, deg, length, neck, wide, back, r0=5.0):
+    a = math.radians(deg)
+    s, q = x * math.sin(a) - y * math.cos(a), np.abs(x * math.cos(a) + y * math.sin(a))
+    stem = np.where((s > r0) & (s < neck + 2), 1.15, -9)
+    leaf = np.where((s > neck) & (s < length), wide * np.interp((s - neck) / (length - neck), [0, 0.18, 0.40, 0.66, 1], [0.3, 0.86, 1, 0.55, 0.05]), -9)
+    tail = np.where((s < -r0) & (s > -back), 1.0 + 0.9 * (-s > back - 3.6), -9)
+    return q - np.maximum(np.maximum(stem, leaf), tail)
+
+
+def hands(t):
+    """The minute hand stands at twelve, art. The hour hand has twelve places: under each its pixels know the
+    two shades of evening they hide, so it is a whole hand in one place and nothing in the other eleven."""
+    c = T(CLOCK)
+    sl = E.bwin([CLOCK], R_GL + 1, "w")
+    x, y = E.XW[sl] - c[0], E.YW[sl] - c[1]
+    ms = E.bwin([CLOCK], R_CH)
+    X, Y = E.XM[ms] - c[0], E.YM[ms] - c[1]
+    d = spade(X, Y, 0.0, 43, 31, 2.2, 0)
+    small = E.reduce2(t.rgb)
+    L = E.oklab(small[sl].reshape(-1, 3)).reshape(small[sl].shape)[..., 0]
+    thr = np.tile(E.BAYER4, (H // 4 + 1, 81))[:H, :320][sl]
+    mh = spade(x, y, 0.0, 43, 31, 2.2, 0) < 0.4
+    taken = mh.copy()
+    parts, cols, who = [], [], []
+    for k in range(12):
+        m = (spade(x, y, -30.0 * k, 27.5, 12, 4.3, 0, 6.0) < 0.05) & ~taken
+        taken |= m
+        v = L[m]
+        o = np.argsort(v)
+        half = len(o) // 2
+        lo, hi = v[o[:half]].mean(), v[o[half:]].mean() + 1e-4
+        f = ((v - lo) / (hi - lo) > 0.25 + 0.5 * thr[m]).astype(int)
+        parts.append((m, len(cols) + f))
+        cols += [small[sl][m][o[:half]].mean(0) * 255, small[sl][m][o[half:]].mean(0) * 255]
+        who += [k, k]
+    t.zone = "top"
+    i = t.run("hand", 24, [[HANDC if w == p else tuple(q) for q, w in zip(cols, who)] for p in range(12)], 500, "state")
+    t.zone = None
+    for m, f in parts:
+        v = t.lab[sl]
+        v[m] = i + f
+    t.paint(ms, E.aa(d - 0.2), np.array(HANDC) / 255.0)
+    r = np.hypot(X, Y)
+    t.paint(ms, E.aa(r - 6.0), (0.03, 0.02, 0.06))
+    t.paint(ms, E.aa(r - 5.0), C.shade(r - 5.0, 1.5, "brass", C.brushed(X, Y, (0, 0), 0.6)))
+    t.paint(ms, E.aa(r - 1.9), rc("ruby", np.clip(0.6 - 0.3 * (X + Y), 0, 1)))
+    m = np.hypot(E.XW - c[0], E.YW - c[1]) < 6.4
+    t.may.append(("top", m, CN))
+    lab = np.hypot(x, y) < 6.0
+    t.lab[sl][lab] = 0
+
+
+def arch(t):
+    """The riveted brass arch over the clock, and what is above and beside it: sky, and the roof's iron."""
+    c = T(CLOCK)
+    sl = E.mwin(0, 0, 320, 100)
+    X, Y = E.XM[sl], E.YM[sl]
+    x, y = X - c[0], Y - c[1]
+    q, th = np.hypot(x, y), np.arctan2(y, x)
+    left = E.sd_poly(X, Y, lines([(-9, 71), (8, 70), (132, 62), (138.5, 66), (146, 52), (160, 38), (150, -9), (-9, -9)]))
+    outside = ((q > 90) & (th < 0) & (th > math.radians(-160))) | ((left < 0) & (X > 132)) | ((X > 312) & (y < 6))
+    v = 0.05 + 0.42 * np.clip(Y / 95, 0, 1) + 0.10 * (t.n1[sl] - 0.4)
+    t.paint(sl, outside * 1.0, rc("sky", np.clip(v, 0, 1)), cover=True)
+    rng = np.random.default_rng(5)
+    for _ in range(46):
+        sx, sy = int(rng.integers(136, 320)), int(rng.integers(0, 60))
+        t.px(sx, sy, rc("opal", float(rng.uniform(0.5, 1.0))) if (math.hypot(sx - c[0], sy * ASP - c[1]) > 99) else t.rgb[sy * 2, sx * 2])
+    m = np.zeros((H, W), bool)
+    m[:100] = E.reduce2(np.pad((outside * 1.0)[..., None], ((0, E.MH - outside.shape[0]), (0, 0), (0, 0))))[:100, :, 0] > 0.5
+    t.may.append(("top", m & (E.XW > 134), ["black", "sky", "city", "opal", "iron", "wall", "brass", "copper", "verd"]))
+    # the roof's ribs, going up into the dark from the arch
+    for a in (-22, -38, -54, -70, -90, -110, -126, -140):
+        p0, p1 = arc(CLOCK, 96, a, a + 1, 1)[0], arc(CLOCK, 170, a, a + 1, 1)[0]
+        s2 = E.mwin(134, 0, 320, 70)
+        d = E.sd_seg(E.XM[s2], E.YM[s2], T(p0), T(p1)) - 1.7
+        o2 = outside[:s2[0].stop, s2[1]]
+        t.paint(s2, E.aa(d - 0.7) * o2, (0, 0, 0.03), cover=True)
+        t.paint(s2, E.aa(d) * o2, C.shade(d, 1.4, "iron", 0.62), cover=True)
+    for r in (116, 140):
+        d = np.abs(q - r) - 1.2
+        t.paint(sl, E.aa(d - 0.7) * outside * (X > 146), (0, 0, 0.03), cover=True)
+        t.paint(sl, E.aa(d) * outside * (X > 146), C.shade(d, 1.0, "iron", 0.55), cover=True)
+    # the arch itself: a band of brass, 9 thick, its inner edge the wall
+    on = (y < 8) & ((X > 300) | (th < math.radians(-0)) ) & (th > math.radians(-163))
+    d = np.where(on, np.maximum(88.2 - q, q - 98.0), 9)
+    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True, wall=True)
+    lit = -(np.cos(th) * 0.55 + np.sin(th) * 0.83)
+    prof = 0.52 + 0.10 * np.cos(3 * th + 0.6) + 0.34 * lit * np.where(q > 95.6, 1, 0) - 0.30 * lit * ((q > 91) & (q < 92.6)) - 0.12 * (np.abs(q - 95.3) < 0.5)
+    t.paint(sl, E.aa(d), rc("brass", np.clip(prof, 0.05, 1)), cover=True, wall=True)
+    t.arch_rivets = [arc(CLOCK, 94, a, a + 1, 1)[0] for a in np.arange(-158, 1, 9.0)]
+    for p in t.arch_rivets:
+        rivet(t, p[0], p[1], 1.25, "copper")
+
+
+def cups(t):
+    """Three bells seen from above, each on its post, with a ring of light round its lip."""
+    i = t.lamprun("cups", 3, [(255, 214, 110), (255, 150, 90), (150, 236, 206)], [(92, 58, 22), (88, 40, 24), (24, 66, 62)],
+                  [[1, 0, 0], [0.4, 0, 0], [0, 0, 1], [0, 0, 0.4], [0, 1, 0], [0, 0.4, 0]], 150)
+    for n, (p, ramp) in enumerate((((66, 162), "brass"), ((110, 146), "copper"), ((104, 194), "verd"))):
+        c = T(p)
+        sl = E.bwin([p], 26)
+        X, Y = E.XM[sl] - c[0], E.YM[sl] - c[1]
+        q = np.hypot(X, Y)
+        t.paint(sl, 0.75 * np.clip(1 - (np.hypot(X - 4, Y - 7) - 11.5) / 6, 0, 1), (0, 0, 0.02))
+        d = q - 12.0
+        t.paint(sl, E.aa(d - 0.8), (0.01, 0.01, 0.02), cover=True, wall=True)
+        t.paint(sl, E.aa(d), C.shade(d, 1.5, "wall", 0.72), cover=True, wall=True)
+        t.paint(sl, E.aa(q - 10.2), (0.02, 0.01, 0.02))
+        dm = q - 7.4                                                    # the dome
+        lit = -(X * 0.55 + Y * 0.83) / 7.4
+        v = 0.50 + 0.42 * lit - 0.22 * (q / 7.4) ** 3 + 0.16 * (np.abs(q - 5.2) < 0.5) + 0.6 * np.exp(-((X + 2.6) ** 2 + (Y + 3.2) ** 2) / 2.2)
+        t.paint(sl, E.aa(dm - 0.6), (0.02, 0.01, 0.01))
+        t.paint(sl, E.aa(dm), rc(ramp, np.clip(v, 0.05, 1)))
+        t.paint(sl, E.aa(q - 1.7), rc("brass", np.clip(0.7 + 0.4 * lit * 3, 0, 1)))
+        w = E.bwin([p], 13, "w")
+        qw = np.hypot(E.XW[w] - c[0], E.YW[w] - c[1])
+        t.label(w, (qw > 7.9) & (qw < 10.3), i + n)
+
+
+# ================================================================ the cuckoo's house ==
+def chalet(t):
+    """A carved chalet hung on the tower's wall: a gable of green copper shingles that stands out over the floor,
+    oak below it, a works behind the round window, and a door in its side."""
+    house = [(-4, 84), (8, 87), (35, 91), (35, 127), (8, 133), (-4, 133)]
+    sl = E.mwin(0, 60, 52, 142)
+    X, Y = E.XM[sl], E.YM[sl]
+    d = E.sd_poly(X, Y, lines(house)) - 0.8
+    t.paint(sl, 0.65 * np.clip(1 - slide(d, 6, 9) / 7, 0, 1), (0, 0, 0.02))
+    t.paint(sl, E.aa(d - 0.8), (0.01, 0.01, 0.02), cover=True, wall=True)
+    e = np.mod(X, 6.5)
+    v = 0.56 - 0.34 * (e < 0.8) + 0.12 * (e > 5.4)
+    t.paint(sl, E.aa(d), oak(t, X, Y, Y, X, v, sl), cover=True, wall=True)
+    # carved bargeboard along the foot
+    ft = (133 - np.clip(X - 8, 0, 27) * 6 / 27) * ASP
+    k2 = ft - Y
+    sc = 4.4 + 1.8 * np.cos(X * TAU / 5.4)
+    t.paint(sl, ((k2 < sc) & (d < 0)) * 1.0, rc("copper", np.clip(0.62 + 0.3 * (np.abs(k2 - sc + 0.8) < 0.8) - 0.2 * (k2 < 1), 0, 1)))
+    # the round window
+    p = CHWIN
+    s2 = E.bwin([p], 13)
+    X2, Y2 = E.XM[s2] - p[0], E.YM[s2] - p[1] * ASP
+    q = np.hypot(X2, Y2)
+    t.paint(s2, E.aa(q - 9.6), (0.01, 0.01, 0.02), cover=True)
+    r = np.abs(q - 8.6) - 1.4
+    t.paint(s2, E.aa(r), C.shade(r, 1.2, "brass", 0.78), cover=True)
+    # the doorway
+    s3 = E.mwin(20, 94, 37, 126)
+    X3, Y3 = E.XM[s3], E.YM[s3]
+    dw = E.sd_box(X3, Y3, 25.0, 103 * ASP, 34.4, 118 * ASP) - 0.6
+    t.paint(s3, E.aa(dw - 1.8), rc("copper", 0.85), cover=True)
+    t.paint(s3, E.aa(dw - 0.4), (0.01, 0.005, 0.01), cover=True)
+
+
+CHWIN = (13, 113)
+
+
+def gable(t):
+    """The chalet's roof, over the wall and over the ball."""
+    sl = E.mwin(0, 58, 56, 112)
+    X, Y = E.XM[sl], E.YM[sl]
+    before = t.rgb[sl].copy()
+    ax, ay = 15.0, 73.5 * ASP
+    slope = 0.92
+    k = Y - ay - np.abs(X - ax) * slope                                    # down from the ridge, straight down the glass
+    d = np.maximum(np.maximum(-k, k - 13.5) * 0.74, np.abs(X - ax) - 28)
+    t.paint(sl, 0.7 * np.clip(1 - slide(d, 3, 12) / 5, 0, 1), (0, 0, 0.02))
+    in_ = (k > 6) & (Y < 103 * ASP) & (X < 34)                              # the gable's face under it
+    face = np.maximum(np.maximum(-k, Y - 99 * ASP), X - 35)
+    t.paint(sl, E.aa(face) * in_, oak(t, X, Y, X, Y, 0.50 - 0.3 * (np.mod(Y, 6) < 0.8), sl), cover=True)
+    q = np.hypot(X - ax, Y - 97 * ASP)
+    t.paint(sl, ((q < 5.6) & (Y < 97.6 * ASP)) * 1.0, rc("brass", np.clip(0.5 + 0.5 * (np.mod(np.arctan2(Y - 97 * ASP, X - ax) * 14 / TAU, 1) > 0.5), 0, 1)), cover=True)
+    t.paint(sl, (q < 2.2) * 1.0, rc("ruby", 0.8), cover=True)
+    t.paint(sl, ((k > 13) & (k < 17)) * E.aa(face) * 0.6, (0, 0, 0.01))
+    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True)
+    s = (X - ax) / 0.74
+    v = np.zeros(X.shape, np.float32)
+    for r in (2, 1, 0):
+        u = np.mod(s + 3.5 * (r % 2), 7.0) - 3.5
+        edge = 4.8 + 4.4 * r - 1.8 * (np.abs(u) / 3.5) ** 2
+        m = k < edge
+        g = 0.44 + 0.13 * (X < ax) + 0.22 * (k - 4.4 * r) / 4.6 - 0.45 * (np.abs(k - edge) < 0.7) - 0.25 * (np.abs(np.abs(u) - 3.5) < 0.45)
+        v = np.where(m, g, v)
+    v = np.where(k > 13.5 - 1.8, 0.96, v)
+    t.paint(sl, E.aa(d), rc("verd", np.clip(v, 0, 1)), cover=True)
+    # the ridge: a brass cap and a ball
+    s2 = E.bwin([(15, 73)], 9)
+    X2, Y2 = E.XM[s2] - ax, E.YM[s2] - ay
+    b = np.minimum(np.hypot(X2, Y2 + 3.6) - 2.4, np.maximum(np.abs(X2) - 1.3, np.abs(Y2 + 0.5) - 3))
+    solid(t, s2, b, "brass", 0.78, 1.2, sh=0)
+    t.roofmask = (sl, np.abs(t.rgb[sl] - before).max(-1) > 0.02)
+
+
+BIRD = (52, 110)
+
+
+def cuckoo(t):
+    """Four poses: shut, ajar, half out, right out on its lazy tongs with its beak open."""
+    sl = E.mwin(20, 94, 66, 126)
+    X, Y = E.XM[sl], E.YM[sl]
+    cy = 110.5 * ASP
+    DK = np.array((0.02, 0.01, 0.02))
+    BL, BD, CR, RD, BR, OK, OH = (rc("blue", 0.72), rc("blue", 0.36), rc("brass", 0.95), rc("ruby", 0.95), rc("brass", 0.62), rc("oak", 0.95), rc("oak", 0.45))
+
+    def bird(x0, gape):
+        """Cuckoo in profile, facing right; x0 is its middle. Few flat colours."""
+        x, y = X - x0, Y - cy
+        rgb = np.zeros(X.shape + (3,), np.float32) + DK
+        body = E.sd_ell(x, y, (-0.5, 1.8), 8.2, 5.4)
+        head = np.hypot(x - 3.8, y + 4.0) - 4.6
+        tail = np.maximum(np.abs(y - 1.5 + 0.5 * (x + 8)) - 1.8, np.maximum(x + 5, -x - 12))
+        d = np.minimum(np.minimum(body, head), tail)
+        bk = np.minimum(E.sd_poly(x, y, [(6.6, -7.4), (13.0, -6.6 - gape), (7.4, -3.4)]), E.sd_poly(x, y, [(7.0, -4.4), (12.0, -2.8 + gape), (6.4, -0.6)]))
+        a = E.aa(np.minimum(d, bk) - 1.0)
+        rgb = np.where((d < 0)[..., None], np.where(((x * 0.4 + y) < -1.0)[..., None], BL, BD), rgb)
+        rgb = np.where(((d < 0) & (y > 1.6) & (x > -2.5 - 0.0 * y) & (body < -0.4) | ((d < 0) & (x > 4.4) & (y > -2.8)))[..., None], CR, rgb)
+        wing = E.sd_ell(x, y, (-3.0, 1.6), 5.0, 2.6)
+        rgb = np.where((np.abs(wing) < 0.5)[..., None], DK, np.where((wing < 0)[..., None], BL, rgb))
+        rgb = np.where((bk < 0)[..., None], RD, rgb)
+        eye = np.hypot(x - 4.9, y + 4.9)
+        rgb = np.where((eye < 1.7)[..., None], CR, rgb)
+        rgb = np.where((eye < 0.9)[..., None], DK, rgb)
+        return rgb, a
+    fr = []
+    for k in range(4):
+        rgb, al = np.zeros(X.shape + (3,), np.float32) + DK, np.zeros(X.shape, np.float32)
+
+        def lay(c, a):
+            nonlocal rgb, al
+            rgb = np.where((a > 0.02)[..., None], c, rgb) if np.ndim(c) == 3 else np.where((a > 0.5)[..., None], np.asarray(c), rgb)
+            al = np.maximum(al, a)
+        door = E.sd_box(X, Y, 25.0, 103 * ASP, 34.4, 118 * ASP)
+        lay(DK, (door < 0.4) * 1.0)
+        if k >= 2:
+            x1 = {2: 41.0, 3: 51.6}[k]
+            z = np.abs(np.mod((X - 28) / 5.0, 2.0) - 1.0) * 5 - 2.5         # the lazy tongs
+            tong = np.minimum(np.abs(Y - cy - 2 - z), np.abs(Y - cy - 2 + z)) - 0.8
+            lay(BR, ((tong < 0) & (X > 28) & (X < x1 - 3)) * 1.0)
+            c, a = bird(x1, 2.0 if k == 3 else 0.0)
+            lay(c, a)
+        if k <= 1:                                                         # two leaves, a heart cut in them
+            w = 9.4 / 2 if k == 0 else 2.6
+            for sg, x0 in ((1, 25.0), (-1, 34.4)):
+                u = (X - x0) * sg
+                m = (door < 0) & (u > 0) & (u < w)
+                lay(np.where((np.abs(u - w + 0.4) < 0.45)[..., None], OH, OK), m * 1.0)
+                lay(OH, (m & (np.abs(np.abs(Y - cy) - 5.4) < 0.5)) * 1.0)
+            if k == 0:
+                x, y = np.abs(X - 29.7), Y - cy + 1.5
+                lay(RD, ((np.hypot(x - 1.2, y + 0.4) < 1.5) | ((y > -0.2) & (x + y * 0.9 < 2.8))) * 1.0)
+            else:                                                          # an eye, waiting
+                lay(CR, (np.hypot(X - 29.9, Y - cy + 3) < 1.3) * 1.0)
+        fr.append((rgb, al))
+    t.zone = "top"
+    t.poses("cuckoo", sl, fr, 12, 220, key=(RD, CR))
+    t.zone = None
+
+
+# =============================================================== the pendulum's case ==
+def drive(t):
+    """The works between the clock and the pendulum: the wheels that turn the clock's rim, in a cut-away."""
+    ring = Gear(CLOCK, 44, 2.4, way=1)
+    a = ring.drive(20, 45, ramp="brass")
+    b = ring.drive(16, 139, ramp="wall")
+    c = ring.drive(12, 92, ramp="copper")
+    a2 = a.drive(12, 88, ramp="wall")
+    b2 = b.drive(20, 50, ramp="brass")
+    e = Gear((74, 166), 28, 2.6, "brass", way=-1)
+    f = e.drive(16, -42, ramp="copper")
+    g = e.drive(20, 22, ramp="wall")
+    h = f.drive(12, 6, ramp="brass")
+    i = e.drive(12, 172, ramp="wall")
+    for w in (a, b, c, a2, b2, e, f, g, h, i):
+        dress(w)
+    t.zone = "top"
+    # below the clock: the pendulum's fan, and round each wheel that drives the rim
+    cx, cy = T(CLOCK)
+    p = T(PIV)
+    x, y = E.XW - p[0], E.YW - p[1]
+    r, an = np.hypot(x, y), np.abs(np.arctan2(x, y))
+    t.swept = ((r > PLEN - BOB - 1) & (r < PLEN + BOB + 1) & (an < AMP)) | (np.hypot(np.abs(x) - PLEN * math.sin(AMP), y - PLEN * math.cos(AMP)) < BOB + 1) | ((r < PLEN) & (an < AMP + 3.0 / (r + 1)))
+    t.case = np.full((E.MH, E.MW), 9.0, np.float32)
+    s4 = E.mwin(128, 96, 320, 234)
+    X, Y = E.XM[s4], E.YM[s4]
+    fan = np.hypot(X - p[0], Y - p[1] + 2) - (PLEN + 15)
+    ang = np.arctan2(X - p[0], Y - p[1] + 30)
+    d = np.maximum(np.maximum(fan, (np.abs(ang) - 0.56) * np.hypot(X - p[0], Y - p[1] + 30)), 126 * ASP - Y)
+    for w in (a, b, a2, b2):
+        d = np.minimum(d, np.hypot(X - T(w.c)[0], Y - T(w.c)[1]) - w.tip - 3)
+    d = np.maximum(d, X - 309)
+    t.case[s4] = d
+    depths(t, "works", s4, d, [(b2, 0.34), (a2, 0.40), (a, 0.55), (b, 0.50), (c, 0.62)], 16, 13, 90, move=(E.YW < 199 * ASP) & ~t.swept)
+    lip(t, s4, d, "brass", 2.0, 0.34)
+    # and under the bells: a round hole
+    s5 = E.mwin(28, 126, 150, 212)
+    X5, Y5 = E.XM[s5], E.YM[s5]
+    d5 = E.sd_poly(X5, Y5, lines([(44, 148), (90, 132), (128, 134), (136, 158), (130, 182), (104, 192), (58, 196), (38, 178)])) - 5
+    move = E.YW < 199 * ASP
+    depths(t, "works", s5, d5, [(i, 0.40), (g, 0.42), (h, 0.50), (f, 0.52), (e, 0.52)], 16, 13, 90, move=move)
+    lip(t, s5, d5, "iron", 2.4, 0.72)
+    t.zone = None
+
+
+def pendulum(t):
+    """Drawn to the layout's numbers: frame k is amp * sin(2 pi k / 24). It has eleven places. A pixel is known by
+    WHICH places it is brass in; twenty-two such sets draw it whole everywhere, and each set's colour is what a lens
+    lit from the upper left has there at that moment, so that the light stays put while the brass goes by."""
+    p = T(PIV)
+    w = E.wwin(150, 140, 294, 234)
+    X, Y = E.XM[E.mwin(150, 140, 294, 234)], E.YM[E.mwin(150, 140, 294, 234)]
+    on, lit = [], []
+    for k in range(-6, 7):
+        a = AMP * math.sin(TAU * k / 24)
+        x, y = X - p[0], Y - p[1]
+        x, y = x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a)
+        q = np.hypot(x, y - PLEN)
+        rod = np.maximum(np.abs(x) - 2.0, np.maximum(4 - y, y - PLEN))
+        d = np.minimum(rod, q - BOB)
+        l2 = -((X - p[0] - PLEN * math.sin(a)) * 0.55 + (Y - p[1] - PLEN * math.cos(a)) * 0.83) / BOB
+        v = np.where(q < BOB, 0.62 + 0.72 * l2, 0.70 - 0.10 * x)
+        sh = (X.shape[0] // 2, 2, X.shape[1] // 2, 2)
+        on.append((d < 0).reshape(sh).mean((1, 3)) > 0.5)
+        lit.append(v.reshape(sh).mean((1, 3)))
+    on, lit = np.array(on), np.array(lit)
+    ground = np.array((0.012, 0.012, 0.026))
+    m = on.any(0) & (t.cover_w()[w] < 0.5) & (t.lab[w] == 0)
+    t.stamp(w[1].start, w[0].start, t.swept[w] & (t.cover_w()[w] < 0.5), ground)      # an even dark: no edge shows where it has been
+    on[0], on[12], lit[0], lit[12] = on[1], on[11], lit[1], lit[11]         # the last place at each end is a pixel from the one before: one place
+    P = on[:, m].T.astype(np.float32)
+    wt = np.where(np.hypot(X - p[0], Y - p[1])[::2, ::2] < PLEN - BOB, 1.3, 1.0)      # the rod is thin: it cannot spare a pixel
+    lab, cen = pick_sets(P, 22, wt[m])
+    L = lit[:, m].T
+    cols = np.zeros((len(cen), 13, 3))
+    for k in range(len(cen)):
+        for q in range(13):
+            if cen[k][q] < 0.5:
+                cols[k, q] = ground
+            else:
+                mm = (lab == k) & (P[:, q] > 0.5)
+                cols[k, q] = rc("brass", np.clip(L[mm, q].mean() if mm.any() else 0.6, 0.3, 1))
+    order = [6 + (k if k <= 6 else 12 - k if k <= 18 else k - 24) for k in range(24)]
+    i = t.run("pendulum", len(cen), [[tuple(255 * c) for c in cols[:, q]] for q in order], 83)
+    t.lab[w][m] = i + lab
+    print("  pendulum   %5d px, %d colours, %.1f%% of its pixels right at every place" % (m.sum(), len(cen), 100 * (np.abs(P - cen[lab]).sum(1) < 0.5).mean()))
+
+
+def pend_top(t):
+    """The bracket it hangs from: a cock of blued steel and brass between the clock and the case."""
+    p = T(PIV)
+    sl = E.mwin(202, 138, 250, 162)
+    X, Y = E.XM[sl], E.YM[sl]
+    d = E.sd_poly(X, Y, lines([(210, 145), (242, 145), (234, 151), (231, 156), (221, 156), (218, 151)])) - 1.0
+    solid(t, sl, d, "iron", 0.72, 1.4)
+    for x in (213.5, 238.5):
+        rivet(t, x, 147, 1.4)
+    t.screw((PIV[0], PIV[1]), 3.0, "brass", 0.4, cover=True)
+
+
+# ==================================================================== the music box ==
+BOX = [(42, 266), (114, 246), (124, 292), (52, 314)]
+
+
+def boxframe(sl, grid="m"):
+    """The box's own coordinates: a (0..1) along it, b (0..1) from the lid's edge down its front."""
+    X, Y = (E.XM[sl], E.YM[sl]) if grid == "m" else (E.XW[sl], E.YW[sl])
+    o = T(BOX[0])
+    e1, e2 = (72.0, -25.2), (10.0, 56.4)
+    det = e1[0] * e2[1] - e1[1] * e2[0]
+    x, y = X - o[0], Y - o[1]
+    return (x * e2[1] - y * e2[0]) / det, (e1[0] * y - e1[1] * x) / det
+
+
+LA, LB = 76.3, 57.3                                                     # its sides, true units
+
+
+def musicbox(t):
+    sl = E.bwin(BOX, 14)
+    X, Y = E.XM[sl], E.YM[sl]
+    a, b = boxframe(sl)
+    u, w = a * LA, b * LB
+    d = E.sd_poly(X, Y, lines(BOX))
+    t.paint(sl, 0.8 * np.clip(1 - slide(d, 9, 13) / 9, 0, 1), (0, 0, 0.02))
+    t.paint(sl, E.aa(d), oak(t, X, Y, u, w, 0.62, sl), cover=True)
+    on = d < 0
+
+    def put(m, c, k=1.0):
+        t.paint(sl, (m & on) * k, c, cover=True)
+    # the lid, thrown back: ruby silk inside an oak frame, a brass sun on it
+    lid = E.sd_box(u, w, 4.5, 4.0, LA - 4.5, 17.5)
+    put(w < 21, oak(t, X, Y, u, w, 0.78 - 0.02 * w, sl))
+    put(lid < 0.7, rc("oak", 0.05))
+    fold = 0.42 + 0.26 * np.sin(u * 0.95 + 0.5 * np.sin(w * 0.5)) + 0.012 * (w - 9)
+    put(lid < 0, rc("ruby", np.clip(fold, 0, 1)))
+    ox, oy = u - LA / 2, w - 17.0
+    q, th = np.hypot(ox, oy), np.arctan2(oy, ox)
+    ray = (np.abs(np.mod(th * 22 / TAU, 1) - 0.5) < np.interp(q, [6, 15], [0.42, 0.10])) & (q < 12.5 + 3 * (np.mod(np.floor(th * 22 / TAU), 2) == 0)) & (q > 6)
+    put(ray & (lid < 0), rc("brass", 0.84))
+    put((q < 5.4) & (lid < 0), rc("brass", np.clip(0.95 - 0.05 * (ox + oy), 0, 1)))
+    for sx in (13, LA - 13):                                             # and two stars
+        s_ = np.hypot(u - sx, w - 9.0)
+        st = s_ < 2.0 + 2.4 * np.abs(np.cos(2.5 * np.arctan2(w - 9.0, u - sx))) ** 3
+        put(st & (lid < 0), rc("brass", 0.88))
+    put(np.abs(w - 20.2) < 0.9, rc("brass", 0.7))                        # hinge
+    put(np.abs(w - 21.7) < 0.8, (0.01, 0.005, 0.01))
+    # the well: a brass bedplate, the barrel, the comb
+    well = E.sd_box(u, w, 4.0, 23.0, LA - 4.0, 43.5)
+    put(well < 0.8, (0.01, 0.005, 0.01))
+    put(well < 0, rc("brass", np.clip(0.26 + 0.10 * np.sin(u * 2.2) * np.sin(w * 1.9) - 0.018 * (30 - w), 0, 1)))
+    r, bc = 6.6, 31.0                                                    # the barrel, lying along u
+    barrel = E.sd_box(u, w, 13.0, bc - r, 62.0, bc + r)
+    put((barrel < 3.5) & (w > bc) & (u < 65), (0.01, 0.005, 0.01), 0.7)
+    z = np.clip((w - bc) / r, -1, 1)
+    v = 0.54 - 0.36 * z - 0.16 * z ** 2 + 0.25 * np.exp(-((z + 0.42) / 0.16) ** 2)
+    put(barrel < 0, rc("brass", np.clip(v, 0.04, 1)))
+    for x0 in (13.6, 61.4):                                               # its ends
+        put((np.abs(u - x0) < 1.1) & (np.abs(w - bc) < r + 0.9), rc("copper", np.clip(v + 0.05, 0, 1)))
+    put((np.abs(w - bc) < 1.1) & (((u > 6) & (u < 12.4)) | ((u > 62.6) & (u < 70))), rc("wall", np.clip(0.8 - 0.4 * (w - bc), 0, 1)))
+    t.barrel = (r, bc)
+    # the comb: steel teeth, longer to the bass
+    cu = np.mod(u - 14.0, 2.2)
+    ct = 38.2
+    comb = (u > 14) & (u < 61.2) & (w > ct) & (w < 44.0)
+    put(comb, (0.03, 0.03, 0.05))
+    put(comb & (cu < 1.45), rc("wall", np.clip(0.88 - 0.05 * (w - ct), 0, 1)))
+    put((u > 13) & (u < 62.4) & (w > 42.2) & (w < 44.6), rc("wall", np.clip(0.75 - 0.25 * (w - 42.2) / 2.4, 0, 1)))
+    # the governor at the right: a little gear, on edge (it turns: barrel())
+    # the front: walnut with an inlaid band and a gear of holly
+    front = w > 45.5
+    put(front, oak(t, X, Y, u, w, 0.80 - 0.035 * (w - 45.5), sl))
+    put(np.abs(w - 45.9) < 0.6, (0.01, 0.005, 0.01))
+    put(np.abs(w - 47.2) < 0.55, rc("brass", 0.85))
+    put((np.abs(E.sd_box(u, w, 9.5, 49.8, LA - 9.5, 55.0)) < 0.45), rc("brass", 0.80))
+    for k in range(-3, 4):
+        e = np.abs(u - LA / 2 - 7.6 * k) * 0.62 + np.abs(w - 52.4)
+        put(e < 2.2, rc("brass" if k % 2 else "ruby", 0.90))
+    # brass corners
+    for cx, cy_ in ((0, 0), (LA, 0), (0, LB), (LA, LB)):
+        k = np.abs(u - cx) + np.abs(w - cy_)
+        put(k < 8.0, (0.01, 0.005, 0.01))
+        put(k < 7.0, rc("brass", np.clip(0.80 - 0.03 * k, 0, 1)))
+
+
+def barrel(t):
+    """The pins come up over the barrel and strike the comb: six steps from one row to the next."""
+    sl = E.bwin(BOX, 2)
+    a, b = boxframe(sl)
+    u, w = a * LA, b * LB
+    r, bc = t.barrel
+    z = np.clip((w - bc) / r, -1, 1)
+    phi = np.arcsin(z)                                                    # -pi/2 at the back, +pi/2 at the comb
+    first = np.random.default_rng(12).integers(0, 6, 40) / 6.0
+    col = np.clip(np.floor((u - 14.6) / 2.6).astype(int), 0, 39)
+    on = (u > 14.6) & (u < 59.4) & (np.abs(z) < 0.86) & (np.mod(u - 14.6, 2.6) < 1.7)
+
+    def fn(k):
+        s = np.mod(phi / 1.25 - k / 6.0 - first[col], 1.0)
+        rgb = np.where((s < 0.25)[..., None], rc("wall", 1.0), np.where((s < 0.42)[..., None], rc("brass", 0.12), rc("brass", 0.52)))
+        gz = (w - bc) / 7.6                                               # the governor's wheel, seen on edge
+        gear = (np.abs(u - 67.5) < 2.6) & (np.abs(gz) < 1)
+        gt = np.floor(np.mod(np.arcsin(np.clip(gz, -1, 1)) * 1.6 - k / 6.0, 1.0) * 6) < 3
+        rgb = np.where(gear[..., None], np.where(gt[..., None], rc("wall", 1.0), rc("brass", 0.12)), rgb)
+        return rgb, (on | gear) * 1.0
+    t.poses("barrel", sl, [fn(k) for k in range(6)], 6, 125, "cycle")
+
+
+# =========================================================================== the owl ==
+OWLUP = 24                                                               # her numbers are the first layout's; she sits this much higher
+OX, OY = 296.5, 279.0                                                   # between her eyes
+EYES = ((285.6, 280), (307.4, 280))
+REYE = 8.6
+
+
+def owl(t):
+    """She leans out of her niche to look: her head is over the floor, her folded wing is the wall."""
+    sl = E.mwin(240, 236, 320, 372)
+    X, Y = E.XM[sl], E.YM[sl]
+    niche = E.sd_poly(X, Y, lines([(330, 254), (312, 262), (290, 274), (284, 300), (288, 346), (312, 364), (330, 368)]))
+    t.paint(sl, 0.6 * np.clip(1 - slide(niche, 4, 8) / 8, 0, 1), (0, 0, 0.02))
+    t.paint(sl, E.aa(niche), rc("oak", np.clip(0.10 + 0.2 * (t.n2[sl] - 0.4) + 0.10 * (np.mod(Y, 8) < 0.8), 0, 1)), cover=True)
+    # the head's shadow on the floor, well below it: she is above
+    head = E.sd_ell(X, Y, (OX, OY * ASP), 26, 21.5)
+    t.paint(sl, 0.62 * np.clip(1 - slide(head, 0, 22) / 7, 0, 1) * (niche > 0), (0, 0, 0.02))
+    # body: an egg of small brass plates, rows over rows
+    bx, by = 303.0, 322 * ASP
+    body = np.maximum(E.sd_ell(X, Y, (bx, by), 20.5, 34.0), -E.sd_poly(X, Y, lines([(278, 250), (290, 274), (284, 300), (288, 346), (278, 350)])) * 0 - 99)
+    t.paint(sl, E.aa(body - 1), (0.02, 0.01, 0.01), cover=True)
+    row = np.floor((Y - by) / 5.6)
+    val = np.full(X.shape, 0.2, np.float32)
+    done = np.zeros(X.shape, bool)
+    for dj in (-1, 0, 1):
+        j = row + dj
+        off = np.mod(j, 2) * 3.7
+        cx = np.round((X - bx - off) / 7.4) * 7.4 + off + bx
+        q = np.hypot(X - cx, (Y - by - j * 5.6) * 0.86) / 5.0
+        m = (q < 1) & ~done & (Y > by + j * 5.6 - 3)
+        v = 0.40 + 0.26 * q - 0.40 * (q > 0.88) + 0.22 * ((q > 0.66) & (q < 0.84)) - 0.05 * (X - cx)
+        val = np.where(m, v, val)
+        done |= m
+    rnd = -((X - bx) * 0.55 + (Y - by) * 0.5) / 30.0
+    t.paint(sl, E.aa(body), rc("brass", np.clip(val + 0.26 * rnd, 0, 1)), cover=True)
+    # the wings: long copper feathers with verdigris, folded; the near one's edge is the wall
+    for x0, y0, x1, y1, w, rp, v, vd in ((318, 300, 317.5, 354, 8.5, "copper", (0.30, 0.66), 0.3), (320, 298, 321, 346, 8.5, "copper", (0.34, 0.72), 0.3), (320, 294, 319.5, 324, 11, "brass", (0.34, 0.78), 0),
+                                         (293, 300, 295.5, 355, 8.0, "copper", (0.26, 0.62), 0.3), (289.6, 298, 291.6, 348, 8.0, "copper", (0.34, 0.76), 0.3), (289.5, 292, 288.6, 322, 11, "brass", (0.36, 0.86), 0)):
+        feather(t, (x0, y0), (x1, y1), w, rp, v, verd=vd, tipr=0.35, sh=0.7, barb=0.09)
+    # the window in her breast
+    p = (303, 321)
+    s2 = E.bwin([p], 14)
+    X2, Y2 = E.XM[s2] - p[0], E.YM[s2] - p[1] * ASP
+    q = np.hypot(X2, Y2)
+    t.paint(s2, E.aa(q - 10.4), (0.02, 0.01, 0.01), cover=True)
+    r = np.abs(q - 9.0) - 1.4
+    t.paint(s2, E.aa(r), C.shade(r, 1.3, "wall", 0.66), cover=True)
+    t.paint(s2, E.aa(q - 7.6), (0.03, 0.012, 0.012), cover=True)
+    # her perch and her feet
+    bar(t, (290, 349), (322, 349), 2.2, "iron", 0.75)
+    for fx in (297, 309):
+        for dx in (-2.8, 0, 2.8):
+            bar(t, (fx + dx * 0.4, 344), (fx + dx, 350.5), 1.35, "brass", 0.75, sh=0.0)
+            sl4 = E.bwin([(fx + dx, 352)], 5)
+            dd = E.sd_seg(E.XM[sl4], E.YM[sl4], T((fx + dx, 351)), T((fx + dx, 353.4))) - 0.8
+            t.paint(sl4, E.aa(dd), rc("wall", 0.9), cover=True)
+    # her other leg goes down the wall to the claw you play with
+    for a, b in (((316, 352), (316.5, 378)), ((316.5, 378), (302, 395))):
+        bar(t, a, b, 2.4, "brass", 0.62)
+    for a in ((316.4, 358), (316.5, 364), (316.5, 370)):
+        s4 = E.bwin([a], 6)
+        d4 = E.sd_box(E.XM[s4], E.YM[s4], a[0] - 3.4, a[1] * ASP - 1.0, a[0] + 3.4, a[1] * ASP + 1.0)
+        solid(t, s4, d4, "copper", 0.7, 0.8, sh=0)
+    t.jewel((316.5, 378), 2.2, cover=True)
+    owlhead(t, sl)
+
+
+def raised(t, fn):
+    """Run a painter whose numbers are OWLUP lines too low."""
+    a = [t.rgb, t.cover, t.wall, t.lab]
+    k = (2 * OWLUP, 2 * OWLUP, 2 * OWLUP, OWLUP)
+    t.rgb, t.cover, t.wall, t.lab = (np.roll(q, n, 0) for q, n in zip(a, k))
+    fn(t)
+    t.rgb, t.cover, t.wall, t.lab = (np.roll(q, -n, 0) for q, n in zip((t.rgb, t.cover, t.wall, t.lab), k))
+
+
+def owlhead(t, sl):
+    X, Y = E.XM[sl], E.YM[sl]
+    before = t.rgb[sl].copy()
+    # tufts first, then the crown, then the discs of her face
+    for bx, by, tx, ty, w, rp, v, b in ((283, 270, 273, 253, 9, "copper", (0.2, 0.62), 2), (288, 266, 279, 250, 10, "copper", (0.22, 0.7), 2), (284, 268, 270.5, 248.5, 8.5, "brass", (0.3, 0.85), 2.5),
+                                        (310, 270, 321, 253, 9, "copper", (0.2, 0.6), -2), (305, 266, 314.5, 250, 10, "copper", (0.22, 0.66), -2), (309, 268, 322, 247, 8.5, "brass", (0.3, 0.8), -2.5)):
+        feather(t, (bx, by), (tx, ty), w, rp, v, bend=b, point=True, tipr=0.85, neck=0.8, sh=0.4)
+    head = np.minimum(E.sd_ell(X, Y, (OX, OY * ASP), 25.4, 20.5), E.sd_ell(X, Y, (OX, OY * ASP - 9), 17, 15))
+    t.paint(sl, E.aa(head - 0.9), (0.02, 0.01, 0.01), cover=True)
+    ha = np.arctan2(Y - OY * ASP - 14, X - OX)
+    t.paint(sl, E.aa(head), rc("copper", np.clip(0.30 + 0.14 * np.sin(ha * 34) - 0.012 * (X - OX) - 0.010 * (Y - OY * ASP), 0, 1)), cover=True)
+    for k in range(-3, 4):                                                 # the crown's plates
+        feather(t, (OX + k * 3.6, 272), (OX + k * 6.2, 261.6 + 0.42 * k * k), 8.5, "copper", (0.2, 0.62), sh=0.4, tipr=0.7, verd=0.35)
+    for c in EYES:
+        cx, cy = T(c)
+        q, th = np.hypot(X - cx, Y - cy), np.arctan2(Y - cy, X - cx)
+        me = (X < OX) if c[0] < OX else (X >= OX)
+        for r1, n, base, rp in ((15.6, 26, 0.34, "copper"), (12.4, 22, 0.46, "brass")):
+            f = np.mod(th * n / TAU + (0.5 if rp == "brass" else 0), 1.0) - 0.5
+            edge = r1 - 2.6 * (np.abs(f) * 2) ** 2
+            v = base + 0.20 * -(np.cos(th) * 0.55 + np.sin(th) * 0.83) - 0.22 * f + 0.22 * (q > edge - 1.5)
+            t.paint(sl, E.aa(q - edge - 0.7) * me, (0.03, 0.01, 0.01), cover=True)
+            t.paint(sl, E.aa(q - edge) * me, rc(rp, np.clip(v, 0.02, 1)), cover=True)
+        r = np.maximum(q - 10.3, 8.4 - q)
+        t.paint(sl, E.aa(r - 0.5), (0.02, 0.01, 0.01), cover=True)
+        t.paint(sl, E.aa(r), C.shade(r, 0.9, "wall", 0.55), cover=True)
+        t.paint(sl, E.aa(q - 8.7), (0.02, 0.01, 0.01), cover=True)
+    # brows, from the beak up into the tufts: they give her that look
+    for sg, x1 in ((-1, 273.5), (1, 319.5)):
+        feather(t, (OX + sg * 1.5, 277), (x1, 265.5), 6.4, "brass", (0.45, 0.88), bend=sg * 2.2, point=True, tipr=0.7, neck=0.8, sh=0.6)
+    # beak: two facets of blued steel
+    pts = [(OX, 278.5), (OX + 3.2, 283), (OX + 2.4, 288), (OX, 293), (OX - 2.4, 288), (OX - 3.2, 283)]
+    d = E.sd_poly(X, Y, lines(pts)) - 0.4
+    t.paint(sl, 0.6 * np.clip(1 - slide(d, 2, 3) / 3, 0, 1), (0, 0, 0))
+    t.paint(sl, E.aa(d - 0.8), (0.01, 0.01, 0.02), cover=True)
+    t.paint(sl, E.aa(d), np.where((X < OX)[..., None], rc("wall", np.clip(0.95 - 0.02 * (Y - 278 * ASP), 0, 1)), rc("wall", np.clip(0.42 - 0.01 * (Y - 278 * ASP), 0, 1))), cover=True)
+    t.owlmask = np.abs(t.rgb[sl] - before).max(-1) > 0.004
+
+
+def gaze(t):
+    """Six poses. 0 shut, 1 half, 2 at you, 3 up at the clock, 4 across at the box, 5 down-left at the ramp. Flat
+    colours, whole pixels: a pixel's history is then which poses it is black in, and few colours tell them all."""
+    w = (slice(266, 294), slice(272, 320))
+    sl = (slice(532, 588), slice(544, 640))
+    X, Y = E.XW[w], E.YW[w]
+    look = [None, (0, 0.2), (0, 0.2), (-0.8, -4.0), (-4.4, 0.6), (-3.4, 3.8)]
+    A0, A1, GL, LD, DK = rc("amber", 0.40), rc("amber", 0.70), rc("wall", 1.0), rc("copper", 0.62), np.array((0.02, 0.01, 0.01))
+    fr = []
+    for k, g in enumerate(look):
+        rgb, al = np.zeros(X.shape + (3,), np.float32) + DK, np.zeros(X.shape, np.float32)
+        for c in EYES:
+            x, y = X - (round(c[0] * 2) / 2), Y - T(c)[1]
+            q = np.hypot(x, y)
+            if g:
+                e = np.where((q > 7.1)[..., None], A0, A1)
+                e = np.where((np.hypot(x - g[0], y - g[1]) < 4.1)[..., None], DK, e)
+                e = np.where((np.hypot(x + 2.4, y + 2.6) < 1.3)[..., None], GL, e)    # the lamp's glint stays where it is
+                if k == 1:
+                    e = np.where((y < 0.4)[..., None], LD, e)
+            else:
+                e = np.zeros(X.shape + (3,), np.float32) + LD
+                e = np.where((y >= 0.4)[..., None], rc("copper", 0.40), e)             # the lower lid, in shade
+            m = q < 8.5
+            rgb = np.where(m[..., None], e, rgb)
+            al = np.where(m, 1.0, al)
+        fr.append((np.repeat(np.repeat(rgb, 2, 0), 2, 1), E.scale_mask(al, 2, 2)))
+    t.lab[w][:] = 0
+    t.poses("owl", sl, fr, 13, 700, key=(GL,))
+
+
+# ========================================================================= the rails ==
+GAUGE = 6.5
+
+
+def rail_lines(L):
+    r = {q["id"]: [T(p) for p in q["pts"]] for q in L["rails"]}
+    j = r["up"][-1]
+    up = r["up"]
+    left, _ = E.fillet([up[-2]] + r["left"], 26)
+    right, _ = E.fillet([up[-2]] + r["right"], 26)
+    return dict(up=E.fillet(up, 26)[0], left=list(left), right=list(right), siding=E.fillet(r["siding"], 26)[0]), j
+
+
+def rail(t, L):
+    """Two brass wires on sleepers, over the floor. The points and the trapdoors are poses."""
+    R, j = rail_lines(L)
+    X, Y = E.XM, E.YM
+    f = {n: E.pline_stn(X, Y, R[n]) for n in ("up", "left", "right", "siding")}
+    before = t.rgb.copy()
+    dl, sl_, sdl = f["left"]
+    dr, sr, sdr = f["right"]
+    du, su, sdu = f["up"]
+    dd, ss, sdd = f["siding"]
+    lens = {n: sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(R[n], R[n][1:])) for n in R}
+    ol, or_ = dl * sdl, dr * sdr                                         # + is the right-hand side going up
+    cap = lambda s, n: (s > 0.02) & (s < lens[n] - 0.02)                 # noqa: E731
+    # shadows on the floor
+    shw = np.zeros(X.shape, np.float32)
+    for n in R:
+        d, s, sd = f[n]
+        w = np.clip(1 - (np.abs(d - GAUGE) - 1.0) / 2.6, 0, 1) * cap(s, n)
+        tie = np.clip(1 - (np.abs(np.mod(s, 9.0) - 4.5) - 0.9) / 1.6, 0, 1) * (d < GAUGE + 1) * 0.7 * cap(s, n)
+        shw = np.maximum(shw, np.maximum(w, tie))
+    t.paint(E.FULL, 0.62 * slide(shw, 7, 12) * (t.wall < 0.5), (0, 0, 0.015))
+    over = np.zeros(X.shape, bool)
+    BRT = "brass"
+
+    def stroke(d, ramp, top, m, bev=1.0, lo=0.05):
+        a = m & (d < 1.2)
+        t.paint(E.FULL, E.aa(d - 0.75) * m, (0.02, 0.01, 0.01), cover=True)
+        t.paint(E.FULL, E.aa(d) * m, C.shade(d, bev, ramp, top, lo), cover=True)
+        over[:] |= a & (d < 0.6)
+    # sleepers
+    for n in ("up", "siding", "left", "right"):
+        d, s, sd = f[n]
+        m = cap(s, n) & (d < GAUGE + 2.4)
+        tie = np.maximum(np.abs(np.mod(s, 9.0) - 4.5) - 1.0, d - GAUGE - 2.0)
+        if n == "right":
+            m &= dl > GAUGE
+        if n == "siding":
+            m &= du > GAUGE + 0.5
+        stroke(tie, "copper", 0.42, m)
+    # the wires. Where a branch's wire lies inside the OTHER branch's track it is a blade of the points
+    inL, inR = (dl < GAUGE - 0.2), (dr < GAUGE - 0.2)
+    toe = Y < j[1] + 1
+    bl0 = (np.abs(ol - GAUGE) - 1.5, (ol > 0) & inR & toe & (Y > 225 * ASP))       # set LEFT: the left road's right-hand wire is closed
+    bl1 = (np.abs(or_ + GAUGE) - 1.5, (or_ < 0) & inL & toe & (Y > 225 * ASP))     # set RIGHT: the right road's left-hand wire
+    wires = []
+    for n, (o, d, s, other) in dict(left=(ol, dl, sl_, inR), right=(or_, dr, sr, inL)).items():
+        for sg in (-1, 1):
+            blade = other & toe & (Y > 225 * ASP)
+            below = Y > j[1] + 1
+            wires.append((np.abs(o - sg * GAUGE) - 1.05, cap(s, n) & ~blade & ~(below & (np.abs(X - 188) < 40))))
+    # the siding comes in from the right: where the two roads lie over each other, neither's wire crosses the other's way
+    lo = Y > j[1] + 0.5
+    wide = GAUGE + 5.5 * np.clip(1 - ss / 13.0, 0, 1) ** 1.6                 # its wires open out at the mouth
+    wires.append((np.abs(du - GAUGE) - 1.05, cap(su, "up") & lo & ~((dd < GAUGE - 0.2) & cap(ss, "siding") & (du * sdu > 0))))
+    wires.append((np.abs(dd - wide) - 1.05, cap(ss, "siding") & lo & ~((du < GAUGE - 0.2) & (dd * sdd < 0))))
+    for d, m in wires:
+        stroke(d, BRT, 0.86, m, 1.0, 0.2)
+    # stanchions
+    for n, at in (("left", (28, 62, 96, 128, 168, 208, 248, 288, 328, 352)), ("right", (60, 92, 128, 156, 190, 230, 268, 306, 344))):
+        P = R[n]
+        for s0 in at:
+            if s0 > lens[n] - 12:
+                continue
+            acc = 0
+            for a, b in zip(P, P[1:]):
+                ln = math.hypot(b[0] - a[0], b[1] - a[1])
+                if acc + ln >= s0:
+                    g = (s0 - acc) / ln
+                    ux, uy = (b[0] - a[0]) / ln, (b[1] - a[1]) / ln
+                    for sg in (-1, 1):
+                        p = (a[0] + ux * g * ln - uy * sg * (GAUGE + 0.2), (a[1] + uy * g * ln + ux * sg * (GAUGE + 0.2)) / ASP)
+                        if 9 < p[0] < 311:
+                            rivet(t, p[0], p[1], 2.0, "copper")
+                    break
+                acc += ln
+    # what a ball on the floor goes under
+    ov = np.abs(t.rgb - before).max(-1) > 0
+    ov &= (np.min([np.where(cap(su, "up"), du, 99), np.where(cap(ss, "siding"), dd - 4, 99), dl, dr], 0) < GAUGE + 2.6) & over
+    y = Y / ASP
+    ov &= ~((np.abs(X - 191) < 20) & (y > 358)) & ~((y > 298) & (du > GAUGE + 2.2) & (X > 188) & (X < 226)) & ~((y > 468) & (X < 100)) & ~((X < 192) & (y < 54))
+    t.overhead = E.reduce2(np.repeat(ov[..., None], 1, 2).astype(np.float32))[..., 0] > 0.4
+    t.railpix = E.reduce2(over[..., None].astype(np.float32))[..., 0] > 0.3
+    t.blades = (bl0, bl1)
+    t.railf = f
+    t.railR = R
+
+
+def points(t):
+    """The switch, big: the road that is set shines, and the target on its lever points that way."""
+    sl = E.mwin(136, 226, 224, 284)
+    X, Y = E.XM[sl], E.YM[sl]
+    # the lever's stand, on the floor beside the toe
+    pv = (213, 254)
+    bar(t, (189, 252), (205, 254), 1.1, "iron", 0.7, sh=0.0)
+    s2 = E.bwin([pv], 14)
+    q = np.hypot(E.XM[s2] - pv[0], E.YM[s2] - pv[1] * ASP)
+    lit = -((E.XM[s2] - pv[0]) * 0.55 + (E.YM[s2] - pv[1] * ASP) * 0.83) / 9
+    t.paint(s2, E.aa(q - 10.0), (0.01, 0.01, 0.02), cover=True)              # flush with the floor, so lit as a hole is
+    t.paint(s2, E.aa(np.abs(q - 8.6) - 0.9), rc("wall", np.clip(0.48 - 0.16 * lit, 0, 1)), cover=True)
+    t.paint(s2, E.aa(q - 7.8), (0.015, 0.012, 0.02), cover=True)
+    fr = []
+    for k in (0, 1):
+        rgb, al = np.zeros(X.shape + (3,), np.float32), np.zeros(X.shape, np.float32)
+        for i, (d, m) in enumerate(t.blades):
+            d, m = d[sl], m[sl]
+            hit = m & (d < 0.5)
+            col = np.where((np.abs(d + 1.5) < 0.9)[..., None], rc("wall", 1.0), rc("amber", 0.95)) if i == k else np.zeros(X.shape + (3,)) + rc("brass", 0.16)
+            rgb = np.where(hit[..., None], col, rgb)
+            al = np.where(hit, 1.0, al)
+        x, y = (X - pv[0]) * (1 if k == 0 else -1), Y - pv[1] * ASP       # an arrow in the lamp
+        ar = np.minimum(np.maximum(np.abs(y) - 1.6, np.maximum(-x - 1, x - 5.5)), E.sd_poly(x, y, [(-6.2, 0), (-0.4, -5.0), (-0.4, 5.0)]))
+        disc = np.hypot(x, y) < 7.6
+        rgb = np.where(disc[..., None], np.where((ar < 0)[..., None], rc("amber", 1.0), rc("amber", 0.04) * 0.6), rgb)
+        al = np.where(disc, 1.0, al)
+        fr.append((rgb, al))
+    t.poses("points", sl, fr, 5, 900)
+    for d, m in t.blades:                                                  # the blades are rail: over the ball's head
+        t.overhead |= E.reduce2(((d < 0.5) & m)[..., None].astype(np.float32))[..., 0] > 0.4
+
+
+def traps(t, L):
+    """A plate between the wires. Shut, brass and a cross; open, a black hole, its leaves down, its edge lit."""
+    for name, rl in (("trapbox", "left"), ("trapclaw", "right")):
+        q = next(r for r in L["rails"] if r["id"] == rl)["traps"][0]
+        P = t.railR[rl]
+        c = T((q["x"], q["y"]))
+        best, u = 1e9, (1, 0)
+        for a, b in zip(P, P[1:]):
+            dd = float(E.sd_seg(np.array(c[0]), np.array(c[1]), a, b))
+            if dd < best:
+                ln = math.hypot(b[0] - a[0], b[1] - a[1])
+                best, u = dd, ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln)
+        sl = E.bwin([(q["x"], q["y"])], 22)
+        X, Y = E.XM[sl] - c[0], E.YM[sl] - c[1]
+        s, w = X * u[0] + Y * u[1], -X * u[1] + Y * u[0]
+        if u[0] < 0:
+            s, w = -s, -w                                                 # w + is down the glass
+        plate = np.maximum(np.abs(s) - 10.0, np.abs(w) - 5.2)
+        fr = []
+        # shut
+        v = 0.62 - 0.05 * w - 0.02 * s
+        rgb = rc("brass", np.clip(v, 0, 1))
+        rgb = np.where((np.abs(np.abs(s) * 0.52 - np.abs(w)) < 0.55)[..., None], rc("brass", 0.3), rgb)
+        rgb = np.where((np.abs(s) < 0.5)[..., None], np.zeros(3), rgb)
+        rgb = np.where((plate > -1.0)[..., None], np.where((w + s * 0.3 < 0)[..., None], rc("brass", 0.95), rc("brass", 0.25)), rgb)
+        fr.append((rgb, E.aa(plate)))
+        # open
+        rgb = np.zeros(X.shape + (3,), np.float32) + np.array((0.01, 0.0, 0.01))
+        rgb = np.where((np.abs(s) > 8.2)[..., None], rc("amber", 1.0), rgb)
+        rgb = np.where(((np.abs(np.abs(w) - 4.4) < 0.8) & (np.abs(s) < 8.2))[..., None], rc("ruby", 0.9), rgb)
+        leaf = np.maximum(np.abs(np.abs(s) - 6.6) - 1.4, np.abs(w) - 3.2)
+        rgb = np.where((leaf < 0)[..., None], rc("brass", 0.42), rgb)
+        if name == "trapclaw":                                            # an arrow in the hole: it falls to her
+            ar = np.minimum(np.maximum(np.abs(X) - 1.6, np.abs(Y + 3.4) - 3.0), E.sd_poly(X, Y, [(-5.6, -1.2), (5.6, -1.2), (0, 5.2)]))
+            rgb = np.where((plate < -1.1)[..., None], np.zeros(3), rc("brass", 0.42))
+            rgb = np.where((ar < 0)[..., None], rc("amber", 1.0), rgb)
+        fr.append((rgb, E.aa(plate)))
+        t.poses(name, sl, fr, 3, 1300)
+        t.overhead[slice(sl[0].start // 2, sl[0].stop // 2), slice(sl[1].start // 2, sl[1].stop // 2)] |= E.scale_mask(plate < 0.3, 1, 1)[::2, ::2]
+
+
+# ============================================================================= shafts ==
+def shafts(t):
+    """The line shaft that carries the drive up from the gear floor: a turning rod in a groove, with bevel
+    wheels where it gives power away: to the box, to the owl, and to the clock's works above."""
+    br = [tuple(255 * c) for c in (rc("iron", 1.0), rc("iron", 0.62), rc("iron", 0.28))]
+    i = t.run("shaft", 3, K.rotate(br), 95)
+    free = (t.cover_w() < 0.4) & (t.lab == 0)
+
+    def rod(a, b, r=2.1):
+        A, B = T(a), T(b)
+        sl = E.bwin([a, b], 9)
+        d = E.sd_seg(E.XM[sl], E.YM[sl], A, B)
+        t.paint(sl, E.aa(d - 5.6) * (t.cover[sl] < 0.4), rc("iron", 0.62))
+        t.paint(sl, E.aa(d - 4.6) * (t.cover[sl] < 0.4), (0.008, 0.01, 0.02))
+        w = E.bwin([a, b], 6, "w")
+        dw, s, side = E.pline_stn(E.XW[w], E.YW[w], [A, B])
+        ph = np.floor((s * 0.22 + side * dw * 0.55)).astype(int) % 3
+        t.label(w, (dw < r) & free[w] & (t.lab[w] == 0), (i + ph).astype(np.uint8))
+
+    def bevel(c, r, ang, ramp="copper"):
+        """A bevel wheel on edge, square to its shaft."""
+        sl = E.bwin([c], r + 6)
+        X, Y = E.XM[sl] - c[0], E.YM[sl] - c[1] * ASP
+        a = math.radians(ang)
+        s, q = X * math.cos(a) + Y * math.sin(a), -X * math.sin(a) + Y * math.cos(a)
+        d = np.maximum(np.abs(s) - 2.6, np.abs(q) - r + 0.9 * (s + 2.6))
+        solid(t, sl, d, ramp, 0.62, 1.0, cover=True, sh=0.5, by=(2, 3), soft=3)
+        t.paint(sl, E.aa(d + 0.6) * (np.mod(q, 2.4) < 0.9), rc(ramp, 0.12), cover=True)
+
+    def bearing(c, ang):
+        sl = E.bwin([c], 10)
+        X, Y = E.XM[sl] - c[0], E.YM[sl] - c[1] * ASP
+        a = math.radians(ang)
+        s, q = X * math.cos(a) + Y * math.sin(a), -X * math.sin(a) + Y * math.cos(a)
+        d = E.sd_box(s, q, -2.6, -6.6, 2.6, 6.6)
+        solid(t, sl, d, "iron", 0.72, 1.2, sh=0.4, by=(2, 3), soft=3)
+        for g in (-4.6, 4.6):
+            rivet(t, c[0] - g * math.sin(a), c[1] + g * math.cos(a) / ASP, 0.9)
+    return rod, bevel, bearing
+
+
+# ====================================================================== the gear floor ==
+OPEN = [(8, 416), (30, 416), (44, 402), (140, 404), (152, 420), (236, 420), (250, 408), (286, 408), (300, 418), (312, 418), (312, 660), (8, 660)]
+
+
+def gearfloor(t):
+    """Wheels three deep. Those wholly below line 424 turn on the foot's own colours. Those above stand
+    still, but for the great wheel and its train, which are on common ones."""
+    X, Y = E.XM, E.YM
+    great = wheel((92, 370), 40, 2.6, "brass", way=1)
+    p1 = dress(great.drive(16, 8, ramp="brass"))
+    p2 = dress(great.drive(12, 150, ramp="brass"))
+    p3 = dress(great.drive(20, -152, ramp="brass"))
+    ow = wheel((254, 284), 32, 2.6, "brass", way=-1)
+    o2 = dress(ow.drive(16, 57, ramp="brass"))
+    t.owlgear = ow
+    sl = E.mwin(0, 312, 320, 640)
+    d = E.sd_poly(X[sl], Y[sl], lines(OPEN)) - 2
+    c = T(great.c)
+    d = np.minimum(d, np.hypot(X[sl] - c[0], Y[sl] - c[1]) - great.tip - 4)
+    d = np.minimum(d, np.hypot(X[sl] - T(p1.c)[0], Y[sl] - T(p1.c)[1]) - p1.tip - 3)
+    t.openf = (sl, d)
+    lay = []
+    movers = [(p2, 0.48), (p3, 0.48), (p1, 0.48), (great, 0.48)]
+    for li, (m, sizes, ramps, light) in enumerate((
+            (2.3, [8, 9, 10, 12, 16, 20], ["wall", "wall", "verd"], 0.13),
+            (2.5, [8, 9, 10, 12, 16, 20, 24], ["brass", "wall", "copper", "brass"], 0.24),
+            (3.0, [8, 9, 12, 12, 16, 16, 20, 24, 28], ["brass", "brass", "copper", "wall", "brass", "verd"], 0.44))):
+        gs = TK.pack(lambda x, y: 404 < y < 640 and 6 < x < 314, 40 + li, m, sizes)
+        rng = np.random.default_rng(90 + li)
+        for g in gs:
+            g.ramp = ramps[int(rng.integers(len(ramps)))]
+            dress(g)
+        lay.append([(g, light * (1.0 if g.ramp != "wall" else 0.85)) for g in gs])
+    count = sum(len(q) for q in lay)
+    low = [[q for q in L if q[0].c[1] - q[0].tip / ASP > 424.5] for L in lay]
+    still = [q for L in lay for q in L if q[0].c[1] - q[0].tip / ASP <= 424.5 and not any(math.hypot(q[0].c[0] - g.c[0], (q[0].c[1] - g.c[1]) * ASP) < q[0].tip + g.tip - 3 for g in (great, p1))]
+    print("  gear floor: %d wheels, %d of them turning; %d stand" % (count, sum(len(q) for q in low), len(still)))
+    # 1: the whole floor, the foot's wheels moving
+    t.zone = "low"
+    depths(t, "floor", sl, d, [q for L in low for q in L], 16, 38, 110, move=(E.YW > 424 * ASP) & (np.min([np.hypot(E.XW - x, E.YW - y * ASP) - r for x, y, r in ((92, 524, 19), (246, 500, 17))], 0) > 0))
+    t.zone = None
+    # 2: the ones that stand, over them
+    for g, light in still:
+        w = E.bwin([g.c], g.tip + 6)
+        c = T(g.c)
+        t.paint(w, 0.6 * np.clip(0.5 - (np.hypot(X[w] - c[0] - 2.2, Y[w] - c[1] - 3.2) - g.root) / 5, 0, 1) * E.aa(_at(t, w)), (0, 0, 0.01))
+        rgb, a = g.draw(X[w], Y[w], 0)
+        t.paint(w, a * E.aa(_at(t, w)), rgb * light * 0.95, cover=True)
+    # 3: the great wheel and its train, over those
+    clr = np.zeros(X.shape, bool)
+    for g, _ in movers:
+        w = E.bwin([g.c], g.tip + 1.5)
+        c = T(g.c)
+        clr[w] |= np.hypot(X[w] - c[0], Y[w] - c[1]) < g.tip + 1.2
+    t.cover[clr & (Y < 423 * ASP)] = 0
+    s3 = E.mwin(28, 312, 168, 424)
+    f = np.full(X.shape, 9.0, np.float32)
+    f[sl] = d
+    circ = np.min([np.hypot(X[s3] - T(g.c)[0], Y[s3] - T(g.c)[1]) - g.tip - 0.8 for g, _ in movers], 0)
+    ticker(t, s3, np.maximum(f[s3], circ), movers, 0.5, move=E.YW < 424 * ASP)
+    # 4: the wheel behind the owl's side
+    s4 = E.mwin(200, 236, 318, 362)
+    d4 = np.minimum(np.hypot(X[s4] - T(ow.c)[0], Y[s4] - T(ow.c)[1]) - ow.tip - 3.5, np.minimum(np.hypot(X[s4] - T(o2.c)[0], Y[s4] - T(o2.c)[1]) - o2.tip - 3, 99))
+    ticker(t, s4, d4, [(o2, 0.48), (ow, 0.48)], 0.5)
+    lip(t, s4, d4, "iron", 2.4, 0.74)
+    # the broken edge of the iron: a rolled lip
+    lip(t, sl, d, "iron", 2.6, 0.78)
+    m = np.zeros((H, W), bool)
+    m[TK.LOW0:] = True
+    m2 = E.reduce2(np.where(f < 0, 1.0, 0.0)[..., None])[..., 0] > 0.5
+    t.bedmask = m & m2
+    t.may.append(("low", t.bedmask, ["black", "deep", "under", "rust", "moss"]))
+
+
+def _at(t, w):
+    """The opening's field on another window."""
+    if not hasattr(t, "_openfull"):
+        t._openfull = np.full((E.MH, E.MW), 9.0, np.float32)
+        t._openfull[t.openf[0]] = t.openf[1]
+    return t._openfull[w]
+
+
+def proud(t, L):
+    """The two wheels that fling the ball: cast brass, bright, a hand's breadth above the rest."""
+    t.zone = "low"
+    gs = [Gear((92, 524), 12, 17 / 6.95, "brass", spokes=4, way=1, rim=3.2, hub=5.4, top=0.78, see=1.0),
+          Gear((246, 500), 10, 15 / 5.95, "brass", spokes=5, way=-1, rim=3.0, hub=4.8, top=0.78, see=1.0)]
+    for g in gs:
+        c = T(g.c)
+        sl = E.bwin([g.c], g.tip + 14)
+        X, Y = E.XM[sl], E.YM[sl]
+        t.paint(sl, 0.85 * np.clip(1 - (np.hypot(X - c[0] - 5, Y - c[1] - 8) - g.tip) / 8, 0, 1), (0, 0, 0.01))
+        t.paint(sl, E.aa(np.hypot(X - c[0], Y - c[1]) - g.tip - 0.8), (0.012, 0.01, 0.014))
+        t.animate("fling", g.win(), lambda X_, Y_, k, g=g: g.draw(X_, Y_, k / 4.0), 24, 14, 45)
+    t.zone = None
+    m = np.zeros((H, W), bool)
+    for g in gs:
+        m |= np.hypot(E.XW - g.c[0], E.YW - g.c[1] * ASP) < g.tip + 1.5
+        t.cover[E.bwin([g.c], g.root * 0.0 + 5.0)] = 0
+    t.may.append(("low", m, CN + ["deep"]))
+    t.proud = gs
+
+
+# ======================================================================== lamps, words ==
+def insert(t, w, d, i, bez=1.4, ramp="wall"):
+    """A lens let into the floor: a lit bezel (art), then the run's own pixels. d: field on world window w."""
+    t.lab[w][d < bez + 0.9] = 0
+    gy, gx = np.gradient(d.astype(np.float32), ASP, 1.0)
+    up = (gx * 0.55 + gy * 0.83) < 0
+    t.stamp(w[1].start, w[0].start, (d >= 0) & (d < bez + 0.9), (0.01, 0.01, 0.02), cover=True)
+    t.stamp(w[1].start, w[0].start, (d >= 0) & (d < bez) & up, rc(ramp, 0.34))
+    t.stamp(w[1].start, w[0].start, (d >= 0) & (d < bez) & ~up, rc(ramp, 0.62))
+    t.label(w, d < 0, i)
+
+
+def wish_lamps(t):
+    """Her wish: an owl's eye let into the floor, and a point toward the thing she wants."""
+    i = t.lamprun("wish", 3, (255, 176, 40), (52, 28, 14), [[1, 0, 0], [0.5, 0, 0], [0, 1, 0], [0, 0.5, 0], [0, 0, 1], [0, 0, 0.5]], 260)
+    for k, (c, ang) in enumerate((((150, 118), -18), ((140, 266), 180), ((191, 411), -90))):
+        w = E.bwin([c], 18, "w")
+        x, y = E.XW[w] - c[0], E.YW[w] - c[1] * ASP
+        a = math.radians(ang)
+        s, q = x * math.cos(a) + y * math.sin(a), -x * math.sin(a) + y * math.cos(a)
+        eye = np.hypot(x, y) - 7.6
+        tip = E.sd_poly(s, q, [(3.4, -6.8), (15.5, 0), (3.4, 6.8)])
+        insert(t, w, np.minimum(eye, tip), i + k)
+        for m, c2 in (((np.abs(np.hypot(x, y) - 5.6) < 0.55), rc("oak", 0.1)), (np.hypot(x, y) < 3.0, (0.01, 0.01, 0.01)), (np.hypot(x + 1.2, y + 1.4) < 0.9, rc("wall", 0.95))):
+            t.lab[w][m] = 0
+            t.stamp(w[1].start, w[0].start, m, c2, cover=True)
+
+
+def song_lamps(t):
+    """Three songs under the box: a clock, a crown, a leaf."""
+    i = t.lamprun("songs", 3, [(255, 206, 90), (255, 84, 62), (96, 224, 160)], [(56, 38, 16), (56, 14, 18), (14, 48, 44)],
+                  [[1, 0, 0], [1, 0, 0], [0, 1, 0], [0, 1, 0], [0, 0, 1], [0, 0, 1]], 420)
+    for k, c in enumerate(((68, 324), (92, 317.5), (116, 311))):
+        w = E.bwin([c], 11, "w")
+        x, y = E.XW[w] - c[0], E.YW[w] - c[1] * ASP
+        insert(t, w, np.hypot(x, y) - 7.2, i + k)
+        if k == 0:
+            m = (np.abs(np.hypot(x, y) - 4.6) < 0.6) | ((np.abs(x) < 0.6) & (y < 0.5) & (y > -3.6)) | ((np.abs(y) < 0.7) & (x > 0) & (x < 3.0))
+        elif k == 1:
+            m = (np.abs(y - 2.6) < 1.1) & (np.abs(x) < 4.2) | ((y < 1.6) & (y > -3.8 + 2.4 * np.abs(np.mod(x + 5.2, 3.4) - 1.7)) & (np.abs(x) < 4.4))
+        else:
+            q = (x + y) / 1.414, (x - y) / 1.414
+            m = (np.abs(q[0]) < 2.9 * np.sqrt(np.clip(1 - (q[1] / 5.0) ** 2, 0, 1))) & (np.abs(q[0]) > 0.45) | ((np.abs(q[0]) < 0.5) & (q[1] < -4) & (q[1] > -6))
+        t.lab[w][m] = 0
+        t.stamp(w[1].start, w[0].start, m, (0.02, 0.012, 0.015), cover=True)
+
+
+def back_lamps(t):
+    """Turn-backs you hold: three arrows that go round the wrong way, on a crescent of iron over the wheels."""
+    sl = E.mwin(114, 534, 206, 584)
+    X, Y = E.XM[sl], E.YM[sl]
+    d = E.sd_pline(X, Y, lines([(134, 555), (160, 562), (186, 555)])) - 12.5
+    t.paint(sl, E.aa(d - 0.8), (0.01, 0.01, 0.02), cover=True)
+    t.paint(sl, E.aa(d), rc("iron", np.clip(0.36 + C.perlage(X, Y, 6.5) + 0.25 * (d > -1.3) * np.where(X * 0.5 + Y < 690, 1, -1), 0, 1)), cover=True)
+    t.may.append(("low", E.reduce2(_full(sl, E.aa(d - 0.8)))[..., 0] > 0.5, PLAIN))
+    i = t.lamprun("back", 3, (120, 206, 255), (16, 32, 60), [[1, 1, 1], [1, 1, 0], [1, 0, 0], [0, 0, 0], [1, 0, 0], [1, 1, 0]], 300)
+    for k, c in enumerate(((134, 555), (160, 562), (186, 555))):
+        w = E.bwin([c], 11, "w")
+        x, y = E.XW[w] - c[0], E.YW[w] - c[1] * ASP
+        q, th = np.hypot(x, y), np.degrees(np.arctan2(y, x))
+        insert(t, w, q - 8.4, i + k, 1.4)
+        m = (np.abs(q - 4.6) < 1.15) & ~((th > -175) & (th < -80)) | (E.sd_poly(x, y, [(1.2, -8.2), (1.2, -0.9), (-4.6, -4.6)]) < 0)
+        t.lab[w][m] = 0
+        t.stamp(w[1].start, w[0].start, m, (0.01, 0.015, 0.03), cover=True)
+
+
+def _full(sl, a):
+    o = np.zeros((E.MH, E.MW, 1), np.float32)
+    o[sl] = a[..., None]
+    return o
+
+
+def key_walls(t, L):
+    """Three winding keys on the wall. Each lights when it has been struck."""
+    i = t.lamprun("keys", 3, (255, 196, 84), (70, 40, 20), [[1, 0, 0], [1, 1, 0], [1, 1, 1], [0, 0, 0]], 380)
+    for w_ in L["walls"]:
+        if w_["id"] != "key":
+            continue
+        a, b, n = w_["a"], w_["b"], w_["n"]
+        sl = E.bwin([a, b], 12)
+        d = E.sd_seg(E.XM[sl], E.YM[sl], T(a), T(b)) - 4
+        solid(t, sl, d, "brass", 0.62, 1.4, wall=True)
+        w = E.bwin([a, b], 6, "w")
+        dw = E.sd_seg(E.XW[w], E.YW[w], T(a), T(b)) - 2.0
+        t.label(w, dw < 0, i + n)
+
+
+def ramp_arrow(t):
+    """Three chevrons that climb the ramp, and three that lead from her claw to the siding's mouth."""
+    i = t.run("climb", 3, [[K.lerp((14, 52, 54), (150, 255, 214), v) for v in p] for p in ((0.1, 0.2, 1), (0.2, 1, 0.4), (1, 0.4, 0.1), (0.4, 0.1, 0))], 130)
+    w = E.wwin(166, 316, 246, 402)
+    x, y = E.XW[w] - 191, E.YW[w] / ASP
+    ok = (t.lab[w] == 0) & ~t.railpix[w]
+    for k, y0 in enumerate((364, 377, 389)):
+        t.label(w, (np.abs(y - y0 - np.abs(x) * 0.62) < 2.1) & (np.abs(x) < 9.0 + 0.8 * k) & ok, i + k)
+    u = MOUTHWAY
+    x, y = E.XW[w] - 206, E.YW[w] - 316 * ASP
+    a, b = x * u[0] + y * u[1], np.abs(-x * u[1] + y * u[0])               # a: out of the mouth, b: off its line
+    for k, a0 in enumerate((6.5, 19.0, 31.5)):
+        t.label(w, (np.abs(a - a0 - b * 0.75) < 2.5) & (b < 7.6 + 0.8 * k) & ok, i + k)
+
+
+MOUTHWAY = (0.495, 0.869)                                                 # from the siding's mouth to the middle of the claw's stroke
+
+
+def siding_mouth(t):
+    """A tongue of copper, let into the floor, that takes the claw's ball up onto the siding."""
+    sl = E.mwin(180, 294, 240, 348)
+    X, Y = E.XM[sl], E.YM[sl]
+    x, y = X - 206, Y - 316 * ASP
+    u = MOUTHWAY
+    a, b = x * u[0] + y * u[1], -x * u[1] + y * u[0]
+    w = np.interp(a, [-24, -6, 12], [7.4, 9.0, 15.5])
+    d = np.maximum(np.abs(b) - w, np.maximum(a - 12 + 0.010 * b * b, -24 - a))
+    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True)
+    v = np.clip(0.36 - 0.012 * a - 0.10 * (np.mod(a, 5) < 0.9) - 0.006 * b, 0.05, 0.6)
+    t.paint(sl, E.aa(d), rc("copper", v), cover=True)
+    t.paint(sl, E.aa(np.abs(d + 1.3) - 0.6) * (a > -8), rc("brass", 0.72), cover=True)
+    for q in (-12.0, 0.0, 12.0):
+        p = (206 + u[0] * 9.2 - u[1] * q, 316 + (u[1] * 9.2 + u[0] * q) / ASP)
+        rivet(t, p[0], p[1], 0.9)
+
+
+def ramp(t):
+    """Its flared mouth: a tongue of copper that rises between two cheeks."""
+    sl = E.mwin(146, 338, 238, 410)
+    X, Y = E.XM[sl], E.YM[sl]
+    y = Y / ASP
+    d = E.sd_poly(X, Y, lines([(173, 350), (209, 350), (212, 378), (222, 399), (191, 403), (160, 399), (170, 378)]))
+    v = np.clip((403 - y) / 52, 0, 1)
+    band = 0.05 * (np.mod(y, 5) < 1)
+    t.paint(sl, E.aa(d), rc("copper", np.clip(0.20 + 0.30 * v - band - 0.16 * np.clip((X - 191) / 24, 0, 1) + 0.10 * (t.n3[sl] - 0.5), 0, 1)), cover=True)
+    t.paint(sl, E.aa(np.abs(d + 1.5) - 0.5) * (y > 397), rc("brass", 0.8))
+    for x in (166, 191, 216):
+        rivet(t, x, 400 if x != 191 else 401.4, 1.0, cover=False)
+    # its far end drops away into the dark
+    t.paint(sl, E.aa(d) * np.clip((362 - y) / 12, 0, 1) * 0.85, (0.01, 0.01, 0.02))
+
+
+# ============================================================================ the rest ==
+def stone(t):
+    """The tower's own wall, down each side of the table: dressed blue stone, and an iron strap."""
+    for x0, x1 in ((0, 8), (312, 320)):
+        sl = E.mwin(x0, 66 if x0 == 0 else 86, x1, 640)
+        X, Y = E.XM[sl], E.YM[sl]
+        row = np.floor(Y / 19)
+        e = np.mod(Y, 19)
+        v = 0.40 + 0.16 * np.mod(np.sin(row * 7.7 + x0) * 99, 1) + (t.n1[sl] - 0.5) * 0.5 + 0.20 * (e < 1.6) - 0.34 * (e > 17.6)
+        t.paint(sl, np.ones(v.shape), rc("iron", np.clip(v, 0, 1)), cover=True)
+
+
+def spinner(t):
+    """A vane on a wire across the alley behind the box."""
+    bar(t, (9, 285), (44, 285), 0.8, "wall", 0.8, sh=0.4)
+    i = t.runs["shaft"]["start"]
+    w = E.wwin(24, 277, 44, 294)
+    x, y = E.XW[w], E.YW[w] / ASP
+    t.stamp(w[1].start, w[0].start, (np.abs(x - 33) < 5.6) & (np.abs(y - 285) < 6.4), (0.01, 0.01, 0.02), cover=True)
+    t.label(w, (np.abs(x - 33) < 4.6) & (np.abs(y - 285) < 5.4), i + (np.floor((y - 279.6) / 3.7).astype(int)) % 3)
+
+
+def spokes(t, c, r, hub, teeth):
+    """A small wheel in a window, its teeth going round in the shaft's own four colours."""
+    i = t.runs["shaft"]["start"]
+    sl = E.bwin([c], r + 3)
+    X, Y = E.XM[sl] - c[0], E.YM[sl] - c[1] * ASP
+    q = np.hypot(X, Y)
+    t.paint(sl, E.aa(q - r - 0.4), (0.03, 0.012, 0.012), cover=True)
+    t.paint(sl, E.aa(q - hub), C.shade(q - hub, 1.0, "brass", 0.72), cover=True)
+    t.paint(sl, E.aa(q - hub * 0.35), (0.02, 0.01, 0.01), cover=True)
+    w = E.bwin([c], r + 2, "w")
+    x, y = E.XW[w] - c[0], E.YW[w] - c[1] * ASP
+    q = np.hypot(x, y)
+    m = (q < r) & (q > hub + 0.2)
+    t.lab[w][m] = (i + np.floor(np.arctan2(y, x) * teeth * 3 / TAU + 0.5).astype(int) % 3)[m]
+
+
+def wedge(t):
+    """The small solid corner on the left: an iron bracket and the bolt that holds it."""
+    sl = E.mwin(0, 426, 44, 474)
+    X, Y = E.XM[sl], E.YM[sl]
+    d = E.sd_poly(X, Y, lines([(4, 434), (8, 436), (24, 449), (8, 462), (4, 464)]))
+    t.paint(sl, 0.75 * np.clip(1 - slide(d, 6, 9) / 7, 0, 1), (0, 0, 0.01))
+    t.paint(sl, E.aa(d), rc("iron", np.clip(0.50 + C.perlage(X, Y, 6), 0, 1)), cover=True)
+    t.screw((13.5, 449), 4.4, "brass", 0.6, cover=True)
+
+
+GATE = ((8, 478), (36, 496))
+
+
+def latch(t):
+    """The gate that shuts the drop. Open, it hangs down flat against the wall; shut, it is a bright bar from the
+    wall to the divider with a green lamp over it. It moves over an iron sill, so that no wheel shows through."""
+    A, B = T(GATE[0]), T(GATE[1])
+    ln = math.hypot(B[0] - A[0], B[1] - A[1])
+    u = ((B[0] - A[0]) / ln, (B[1] - A[1]) / ln)
+    sl = E.mwin(4, 456, 48, 516)
+    X, Y = E.XM[sl], E.YM[sl]
+    c = (25, 474)
+    lamp = np.hypot(X - c[0], Y - c[1] * ASP)
+    fold = E.sd_seg(X, Y, (12.4, A[1] + 2), (12.4, A[1] + 32)) - 3.6
+    d = np.minimum(np.minimum(E.sd_seg(X, Y, A, B) - 4.2, fold), lamp - 9.4)
+    d = np.maximum(d, 9.5 - X)
+    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True)
+    sill = np.array((0.022, 0.020, 0.030))
+    t.paint(sl, E.aa(d), sill, cover=True)
+    t.paint(sl, E.aa(np.abs(lamp - 8.0) - 0.8), rc("wall", 0.50), cover=True)
+    fr = []
+    w = (slice(456, 516), slice(4, 48))
+    X, Y = E.XW[w], E.YW[w]
+    WH, MD, BR, DK = rc("wall", 1.0), rc("wall", 0.42), rc("brass", 0.80), np.array((0.01, 0.01, 0.02))
+    ON, OFF, INK = np.array((0.38, 1.0, 0.50)), np.array((0.03, 0.12, 0.09)), np.array((0.01, 0.04, 0.03))
+    x, y = X - c[0], Y - c[1] * ASP
+    lamp = np.hypot(x, y)
+    lock = np.minimum(E.sd_box(x, y, -3.6, -0.6, 3.6, 4.6), np.maximum(np.abs(np.hypot(x, y + 1.2) - 2.7) - 0.75, y + 0.6))
+    t.stamp(w[1].start, w[0].start, (lamp < 7.3) & (lock < 0), INK, cover=True)
+    for k in (0, 1):
+        rgb, al = np.zeros(X.shape + (3,), np.float32) + sill, np.zeros(X.shape, np.float32)
+        a, b = (A, B) if k else ((12.4, A[1] + 1), (12.4, A[1] + 1 + 30))
+        q = E.sd_seg(X, Y, a, b)
+        s = (X - a[0]) * (b[0] - a[0]) / ln + (Y - a[1]) * (b[1] - a[1]) / ln
+        up = (X - a[0]) * u[1] - (Y - a[1]) * u[0] > -1.0                      # its upper edge
+        g = np.where((np.mod(s + 1, 11.0) < 3.4)[..., None], BR, np.where(up[..., None], WH, MD)) if k else np.zeros(X.shape + (3,)) + MD
+        r = 2.7 if k else 1.5
+        rgb = np.where((q < r + (1.0 if k else 0))[..., None], np.where((q < r)[..., None], g, DK), rgb)
+        m = (lamp < 7.3) & (lock >= 0)
+        rgb = np.where(m[..., None], ON if k else OFF, rgb)
+        al = np.where(m | (q < r + (1.0 if k else 0)), 1.0, al) * (X > 10)
+        fr.append((np.repeat(np.repeat(rgb, 2, 0), 2, 1), E.scale_mask(al, 2, 2)))
+    t.zone = "low"
+    t.poses("latch", sl, fr, 6, 1500, key=(ON,))
+    t.zone = None
+
+
+# ==================================================================== what she hunts ==
+MOUSE = """
+..WW..WW........
+..W.WW.W........
+..WW..WW.PPPP...
+....WW..PPLLPP..
+...LLLLLPLLLLP..
+..LLLLLLPPLLPP..
+.LLLLLLLLPPL..L.
+.LLLLLLLLLLLLLLP
+DDLLLLLLLLLLLLL.
+P.DDDDDDDDDDD...
+.P..DD...DD.....
+"""                                                                       # a brass mouse and its key: W steel, L lit, D shade, P copper
+
+
+def mice(t, L):
+    """The skirting board: oak, a wall, and three holes cut through it; and what looks out of them."""
+    BG = np.array((0.02, 0.015, 0.02))
+    sl = E.mwin(138, 152, 178, 232)
+    X, Y = E.XM[sl], E.YM[sl]
+    d = E.sd_box(X, Y, 150, 160.4 * ASP, 157.4, 223.6 * ASP)
+    hole, worn = np.full(X.shape, 9.0, np.float32), np.full(X.shape, 9.0, np.float32)
+    for k in range(3):
+        cy = (173 + 20 * k) * ASP
+        hole = np.minimum(hole, np.maximum(np.minimum(np.hypot(X - 158.4, Y - cy) - 7.4, np.maximum(np.abs(Y - cy) - 7.4, 158.4 - X)), np.maximum(X - 160, 151.8 - X)))
+        worn = np.minimum(worn, np.maximum(E.sd_box(X, Y, 156, cy - 6.4, 165, cy + 6.4) - 1.6, 157 - X))
+    t.paint(sl, 0.6 * np.clip(1 - slide(d, 4, 7) / 6, 0, 1), (0, 0, 0.02))
+    t.paint(sl, E.aa(worn - 1.2), rc("iron", 0.60), cover=True)             # a little dark mat before each: flush
+    t.paint(sl, E.aa(worn), BG, cover=True)
+    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True, wall=True)
+    t.paint(sl, E.aa(d), oak(t, X, Y, Y, X, 0.86, sl), cover=True, wall=True)
+    t.paint(sl, E.aa(np.abs(X - 151.0) - 0.7) * E.aa(d), rc("brass", 0.93), cover=True, wall=True)       # a brass bead down its back
+    t.paint(sl, E.aa(np.abs(X - 156.8) - 0.6) * E.aa(d), rc("oak", 0.30), cover=True)
+    t.paint(sl, E.aa(hole - 1.5) * (X < 157.6) * E.aa(d), rc("brass", 0.70), cover=True)                 # each with a rubbed edge
+    t.paint(sl, E.aa(hole), BG, cover=True)
+    for yy in (163, 183, 203, 221):
+        rivet(t, 154.2, yy, 0.9)
+    art = MOUSE.split()
+    col = dict(W=rc("wall", 0.86), L=rc("brass", 0.76), D=rc("brass", 0.42), P=rc("copper", 0.86))
+    for k in range(3):
+        w = (slice(166 + 20 * k, 180 + 20 * k), slice(152, 169))
+        fr = []
+        for p in range(3):
+            g = np.zeros((14, 17, 3), np.float32) + BG
+            if p:
+                for j, row in enumerate(art):
+                    for i, ch in enumerate(row):
+                        if ch != ".":
+                            g[j + 1, i] = col[ch]
+                if p == 2:                                                  # whiskers
+                    for j, i in ((6, 15), (5, 16), (9, 15), (10, 16)):
+                        g[j, i] = rc("wall", 1.0)
+            fr.append(g)
+        m = np.array([np.abs(g - BG).sum(-1) > 0.01 for g in fr]).any(0)
+        t.lab[w][m] = 0
+        t.stamp(w[1].start, w[0].start, m, BG, cover=True)
+        ws = (slice(w[0].start * 2, w[0].stop * 2), slice(w[1].start * 2, w[1].stop * 2))
+        t.poses("mouse%d" % k, ws, [(np.repeat(np.repeat(g, 2, 0), 2, 1), E.scale_mask(m, 2, 2) * 1.0) for g in fr], 5, 600)
+
+
+def tail(t):
+    """Somebody lives behind the lantern."""
+    sl = E.mwin(264, 616, 296, 640)
+    X, Y = E.XM[sl], E.YM[sl]
+    base = 635 * ASP
+    h = np.maximum(np.minimum(np.hypot(X - 284, Y - (base - 4)) - 5.0, np.maximum(np.abs(X - 284) - 5.0, np.abs(Y - base + 2) - 2)), Y - base)
+    t.paint(sl, E.aa(h - 1.8), rc("oak", 0.95), cover=True)
+    t.paint(sl, E.aa(h - 0.4), (0.0, 0.0, 0.0), cover=True)
+    p = spline([(284, base - 3), (279, base - 1.6), (275, base - 3.4), (271.5, base - 6.5), (268.5, base - 4.0)], 8)
+    t.paint(sl, E.aa(E.sd_pline(X, Y, p) - 0.85), rc("copper", 0.95), cover=True)
+
+
+def lift(t):
+    """The launching side, behind the long guide: an iron apron, and a chain that takes the ball up."""
+    sl = E.mwin(196, 436, 320, 640)
+    X, Y = E.XM[sl], E.YM[sl]
+    P = [(312, 440), (308, 478), (294, 516), (262, 556), (207, 590.6), (200, 600), (206, 640), (330, 640), (330, 440)]
+    d = E.sd_poly(X, Y, lines(P))
+    t.paint(sl, 0.7 * np.clip(1 - slide(d, 0, 0) / 5, 0, 1) * 0.6, (0, 0, 0.01))
+    v = 0.30 + 0.5 * C.perlage(X, Y, 8) + 0.10 * (t.n1[sl] - 0.5)
+    t.paint(sl, E.aa(d), rc("iron", np.clip(v, 0, 1)), cover=True)
+    g = E.sd_box(X, Y, 296.5, 486 * ASP, 313.0, 618 * ASP) - 1
+    g = np.maximum(g, d + 2)
+    t.paint(sl, E.aa(g - 1.6), rc("iron", 0.86), cover=True)
+    t.paint(sl, E.aa(g), (0.012, 0.012, 0.02), cover=True)
+    t.zone = "low"
+    t.rope("chain", [(304.6, 488), (304.6, 606)], 5.4, 2.1, "brass", 6, 6, 95)
+    t.zone = None
+    t.jobs["chain"]["items"][0] = t.jobs["chain"]["items"][0][:3] + (True,)
+    s2 = E.mwin(240, 584, 296, 640)                                     # the maker's lantern stands on the apron
+    X2, Y2 = E.XM[s2], E.YM[s2]
+    lx, ly = 262.0, 612 * ASP
+    gl = np.exp(-(np.hypot(X2 - lx, Y2 - ly) / 17) ** 2)
+    t.paint(s2, gl * 0.55 * E.aa(d[(slice(s2[0].start - sl[0].start, s2[0].stop - sl[0].start), slice(s2[1].start - sl[1].start, s2[1].stop - sl[1].start))]), rc("amber", 0.25))
+    for f, rp, v in ((E.sd_box(X2, Y2, lx - 8, ly + 11, lx + 8, ly + 15) - 1, "brass", 0.6), (E.sd_poly(X2, Y2, [(lx - 8.5, ly - 10), (lx - 3, ly - 16), (lx + 3, ly - 16), (lx + 8.5, ly - 10)]) - 0.6, "brass", 0.7),
+                     (np.abs(np.hypot(X2 - lx, (Y2 - ly + 17) * 0.8) - 5.0) - 0.8, "wall", 0.7)):
+        solid(t, s2, f, rp, v, 1.2, sh=0.4)
+    q = E.sd_box(X2, Y2, lx - 7, ly - 9.6, lx + 7, ly + 10)
+    t.paint(s2, E.aa(q - 0.8), (0.01, 0, 0), cover=True)
+    fl = np.hypot((X2 - lx) / (1 + 0.0 * Y2), (Y2 - ly - 2) * 0.62)
+    t.paint(s2, E.aa(q), rc("amber", np.clip(1.05 - fl / 11, 0, 1)), cover=True)
+    fl = np.hypot((X2 - lx) * (1.0 + 0.10 * np.clip(ly + 3 - Y2, 0, 9)), (Y2 - ly - 3) * 0.55)
+    t.paint(s2, E.aa(fl - 3.4), rc("wall", 1.0), cover=True)
+    for gx in (-7, 0, 7):
+        t.paint(s2, E.aa(np.maximum(np.abs(X2 - lx - gx) - 0.7, q - 0.5)), rc("brass", 0.55 if gx else 0.35), cover=True)
+    for p, n, m, rp, a0 in (((226, 612), 10, 1.75, "copper", 0.2), ((242, 601), 12, 1.75, "brass", 0.5)):     # spare wheels
+        g = Gear(p, n, m, rp, off=a0, hub=2.4, top=0.62)
+        t.shadow(p, g.tip, 0.7)
+        rgb, al = g.draw(E.XM[g.win()], E.YM[g.win()], 0)
+        t.paint(g.win(), al, rgb, cover=True)
+    for a, b, r, rp in (((285, 562), (277, 590), 1.5, "brass"), ((285, 562), (291, 592), 1.5, "brass"), ((277, 590), (275.6, 597), 0.8, "wall"), ((291, 592), (292, 599), 0.8, "wall")):
+        bar(t, a, b, r, rp, 0.8)                                           # and a pair of dividers
+    s3 = E.bwin([(285, 562)], 8)
+    solid(t, s3, np.hypot(E.XM[s3] - 285, E.YM[s3] - 562 * ASP) - 4.0, "brass", 0.75, 1.4, sh=0.4)
+    rivet(t, 285, 562, 1.4, "wall")
+    for px_, py_, w_ in ((226, 628, "OS8088"),):
+        m = E.text_mask(w_, E.F3)
+        s3 = E.mwin(px_ - 5, py_ - 4, px_ + m.shape[1] + 5, py_ + 9)
+        b = E.sd_box(E.XM[s3], E.YM[s3], px_ - 3, (py_ - 2) * ASP, px_ + m.shape[1] + 3, (py_ + 7) * ASP)
+        solid(t, s3, b, "brass", 0.55, 1.0, sh=0.4)
+        t.stamp(px_, py_, m, (0.03, 0.02, 0.02), cover=True)
+    t.may.append(("low", E.reduce2(_full(sl, E.aa(d - 1.0)))[..., 0] > 0.5, PLAIN))
+
+
+def plunger(t):
+    """The cup the ball waits in, on a spring."""
+    s2 = E.mwin(290, 604, 320, 640)
+    X, Y = E.XM[s2], E.YM[s2]
+    t.coil((304.6, 613), (304.6, 634), 5.6, 6, "wall")
+    d = E.sd_box(X, Y, 296.4, 607.5 * ASP, 312.8, 611 * ASP) - 0.6
+    solid(t, s2, d, "brass", 0.8, 1.2)
+    d = E.sd_box(X, Y, 294, 634 * ASP, 316, 640 * ASP)
+    solid(t, s2, d, "iron", 0.7, 1.4)
+
+
+def shaft_mouth(t):
+    """The drain: a well with a brass kerb, and no bottom."""
+    sl = E.mwin(90, 596, 232, 640)
+    X, Y = E.XM[sl], E.YM[sl]
+    d = E.sd_ell(X, Y, (160, 648 * ASP), 58, 40)
+    t.paint(sl, 0.8 * np.clip(1 - d / 16, 0, 1), (0, 0, 0.01))
+    lip(t, sl, d, "brass", 2.6, 0.42)
+    dep = np.clip(-d / 26, 0, 1)
+    th = np.arctan2(Y - 648 * ASP, X - 160)
+    lit = np.clip(0.55 + 0.45 * np.cos(th - 0.9), 0, 1)                     # its far side catches the lamps
+    brick = (np.mod(-d, 6.5) < 1.0) | (np.abs(np.mod(th * 34 / TAU + 0.5 * np.mod(np.floor(-d / 6.5), 2), 1) - 0.5) < 0.05)
+    c = rc("iron", np.clip((0.52 - 0.34 * brick) * lit * (1 - dep) ** 1.3 + 0.02, 0, 1))
+    t.paint(sl, E.aa(d), c, cover=True)
+    for dx in (-5.5, 5.5):                                                  # a ladder goes down it
+        t.paint(sl, E.aa(np.abs(X - 160 - dx * (1 - 0.35 * dep)) - 0.8) * (d < -1) * (1 - dep), rc("brass", 0.42))
+    t.paint(sl, (np.abs(X - 160) < 5.5 * (1 - 0.35 * dep)) * (np.mod(-d, 5.0) < 1.2) * (d < -1) * (1 - dep), rc("brass", 0.42))
+    t.may.append(("low", E.reduce2(_full(sl, E.aa(d - 3.2)))[..., 0] > 0.5, CN + ["under", "deep"]))
+
+
+def bezels(t, L):
+    # display 1: an instrument panel let into the tower
+    sl = E.mwin(0, 0, 150, 68)
+    X, Y = E.XM[sl], E.YM[sl]
+    d = E.sd_poly(X, Y, lines([(-4, -4), (142, -4), (142, 44), (134, 60.5), (8, 69), (-4, 70)]))
+    t.paint(sl, 0.6 * np.clip(1 - slide(d, 4, 4) / 6, 0, 1), (0, 0, 0.02))
+    t.paint(sl, E.aa(d - 0.9), (0, 0, 0.02), cover=True)
+    t.paint(sl, E.aa(d), oak(t, X, Y, X, Y, 0.62 - 0.2 * (np.mod(Y, 16) < 0.9), sl), cover=True)
+    e = np.abs(d + 2.2) - 1.0
+    t.paint(sl, E.aa(e), C.shade(e, 1.0, "brass", 0.62), cover=True)
+    t.may.append(("top", E.reduce2(_full(sl, E.aa(d - 0.9)))[..., 0] > 0.5, PLAIN))
+    bz = E.sd_box(X, Y, 5.0, 5.0 * ASP, 139.0, 58.4 * ASP)
+    t.paint(sl, E.aa(bz - 0.9), (0, 0, 0.02), cover=True)
+    t.paint(sl, E.aa(bz), C.shade(bz, 1.8, "brass", 0.62), cover=True)
+    q = E.sd_box(X, Y, 7.4, 7.5 * ASP, 136.6, 56.5 * ASP)
+    t.paint(sl, E.aa(q), (0.01, 0.005, 0.01), cover=True)
+    for x, y in ((3.6, 4), (3.6, 60)):
+        t.screw((x, y), 2.0, "blue", 0.6, cover=True)
+    # display 2: iron over the wheels
+    sl = E.mwin(84, 420, 252, 504)
+    X, Y = E.XM[sl], E.YM[sl]
+    d = E.sd_poly(X, Y, lines([(97, 437), (103, 428), (120, 426), (216, 426), (233, 428), (239, 437), (239, 492), (233, 497), (103, 497), (97, 492)]))
+    t.paint(sl, 0.5 * np.clip(1 - slide(d, 3, 4) / 5, 0, 1), (0, 0, 0.01))
+    t.paint(sl, E.aa(d - 0.9), (0, 0, 0.02), cover=True)
+    t.paint(sl, E.aa(d), C.shade(d, 1.0, "iron", np.clip(0.52 + 0.8 * C.perlage(X, Y, 6), 0, 1)), cover=True)
+    q = E.sd_box(X, Y, 101.6, 438.2 * ASP, 234.4, 489.8 * ASP)
+    t.paint(sl, E.aa(q - 0.8), (0, 0, 0.02), cover=True)
+    t.paint(sl, E.aa(q), C.shade(q, 1.4, "brass", 0.62), cover=True)
+    q = E.sd_box(X, Y, 103.4, 439.5 * ASP, 232.6, 488.5 * ASP)
+    t.paint(sl, E.aa(q), (0.01, 0.005, 0.01), cover=True)
+    for x, y in ((100, 494), (236, 494), (100, 436), (236, 436)):
+        t.screw((x, y), 1.9, "blue", 0.6, cover=True)
+    t.may.append(("low", E.reduce2(_full(sl, E.aa(d - 0.9)))[..., 0] > 0.5, PLAIN))
+    word(t, 168, 429, "ESCAPEMENT", "brass", 0.95, gap=3)
+
+
+def word(t, x, y, s, ramp, v, gap=1, font=None):
+    m = E.text_mask(s, font or E.F5, gap)
+    x -= m.shape[1] // 2
+    t.stamp(x + 1, y + 1, m, (0, 0, 0.02), cover=True)
+    t.stamp(x, y, m, rc(ramp, v), cover=True)
+
+
+def papers(t):
+    """What the maker has left about, flat on the floor: her drawing, and sums in chalk."""
+    o, u = (228, 357), (0.985, -0.17)                                       # a corner of the sheet, and which way it lies
+    x, y = E.XW - o[0], E.YW - o[1] * ASP
+    a, b = x * u[0] + y * u[1], -x * u[1] + y * u[0]
+    SW, SH = 54, 50
+    sheet = (a > 0) & (a < SW) & (b > 0) & (b < SH) & (a + b < SW + SH - 9)
+    curl = (a + b >= SW + SH - 9) & (a > SW - 9) & (b > SH - 9) & (a + b < SW + SH - 4)
+    sh = np.zeros((H, W), bool)
+    sh[2:, 2:] = (sheet | curl)[:-2, :-2]
+    c = lambda n, v: tuple(rc(n, v))                                         # noqa: E731
+    t.stamp(0, 0, sh, (0, 0, 0.01), 0.6)
+    t.stamp(0, 0, sheet, c("blue", 0.0))
+    t.stamp(0, 0, sheet & (((np.mod(a, 9) < 0.9) & (np.mod(b, 3) < 1.1)) | ((np.mod(b, 9) < 0.9) & (np.mod(a, 3) < 1.1))), c("blue", 0.333))
+    t.stamp(0, 0, curl, c("blue", 0.95))
+    ln = c("blue", 0.98)
+    cx, cy = 25.0, 17.0
+    q = [np.hypot(a - cx + e, b - cy) for e in (6.6, -6.6)]
+    draw = np.zeros((H, W), bool)
+    for r in (6.0, 2.6):
+        draw |= (np.abs(q[0] - r) < 0.55) | (np.abs(q[1] - r) < 0.55)
+    draw |= (np.abs(np.hypot((a - cx) / 1.0, (b - cy - 1) * 1.15) - 15.0) < 0.6) & (b < cy + 8)
+    draw |= (np.abs(np.hypot((a - cx) * 1.25, (b - cy - 17) * 0.8) - 13.4) < 0.7) & (b > cy + 8)
+    for sg in (-1, 1):
+        draw |= (np.abs(np.abs(a - cx) - 10 - (cy - 9 - b) * 0.7) < 0.7) & (b < cy - 8) & (b > 2) & (np.sign(a - cx) == sg)
+    draw |= (np.abs(np.abs(a - cx) * 2.0 - (cy + 8 - b)) < 0.9) & (b > cy + 1) & (b < cy + 8)
+    draw |= (np.abs(np.hypot(a - cx, b - cy - 17) - 4.6) < 0.55)
+    draw |= (np.abs(a - 45.5) < 0.5) & (b > 6) & (b < 42) | (np.abs(a - 45.5) < 2) & ((np.abs(b - 6) < 0.5) | (np.abs(b - 42) < 0.5))
+    draw |= (np.abs(a - cx) < 0.45) & (np.mod(b, 5) < 3)
+    t.stamp(0, 0, draw & sheet, ln)
+    for p in ((3.5, 3.5), (SW - 4, 3.5), (3.5, SH - 4)):
+        rivet(t, o[0] + p[0] * u[0] - p[1] * u[1], (o[1] * ASP + p[0] * u[1] + p[1] * u[0]) / ASP, 1.5, "brass", cover=False)
+    # chalk, on the plates left of the clock: the clock's wheel worked out
+    ch = tuple(rc("iron", 0.93))
+    X, Y = E.XW, E.YW
+    p = (112, 100)
+    g = Gear(p, 12, 3.1, off=0.2)
+    d = np.abs(g.field(X, Y, 0))
+    q = np.hypot(X - p[0], Y - p[1] * ASP)
+    m = (d < 0.62) | (np.abs(q - 4) < 0.5) | (np.abs((X - p[0]) * 0.62 + (Y - p[1] * ASP) * 0.78) < 0.5) & (X > p[0]) & (q < 24)
+    m |= (np.abs(X - p[0]) < 0.6) & (np.abs(Y - p[1] * ASP) < 28) & (np.mod(Y, 5) < 3) | (np.abs(Y - p[1] * ASP) < 0.6) & (np.abs(X - p[0]) < 24) & (np.mod(X, 5) < 3)
+    rough = np.random.default_rng(3).random((H, W)) < 0.93
+    t.stamp(0, 0, m & rough, ch, 0.72)
+    for x, y, w_ in ((52, 77, "44:12"), (52, 85, "3.66")):
+        t.stamp(x, y, E.text_mask(w_, E.F3), ch, 0.95)
+    t.stamp(52, 92, np.ones((1, 15), bool), ch, 0.7)
+
+
+def displays(t):
+    d1 = []
+    for k in range(4):
+        d = K.dots()
+        K.dot_text(d, 32, 1, "ESCAPEMENT", 15, E.F3, True)
+        d[8, 4:60] = 5
+        K.dot_text(d, 32, 11, "SHE WANTS", 9, E.F3, True)
+        K.dot_text(d, 32, 17, ("THE CLOCK", "THE BOX", "THE RAIL", "THE RAIL")[k], 15, E.F3, True)
+        d1.append(d)
+    d2 = []
+    for k in range(4):
+        d = K.dots()
+        K.dot_text(d, 32, 2, "1,250,000", 15, E.F5, True)
+        d[10, 2:62] = 5
+        K.dot_text(d, 2, 12, "BALL 1", 11)
+        K.dot_text(d, 39, 12, "BACK %d" % (1 + k % 3), 11)
+        for x in range(12):
+            d[19:22, 3 + 5 * x:6 + 5 * x] = 14 if x < 5 + k else 3
+        d2.append(d)
+    t.display(8, 8, d1, 900)
+    t.display(104, 440, d2, 700)
+
+
+def walls(t, L):
+    X, Y = E.XM, E.YM
+    for w in L["walls"]:
+        if w["id"] in ("key", "latch") or (w["id"] or "").startswith("mouse") or w["a"][0] == 152:
+            continue
+        a, b, r = w["a"], w["b"], w["r"]
+        if a[1] < 90 and a[0] > 136 and b[1] < 95 and w["r"] == 2:
+            ramp = "brass"
+        elif r == 1.5 or w["id"] == "box" or (a[1] > 240 and a[1] < 320 and a[0] < 130) or (80 < a[1] < 130 and a[0] < 40):
+            ramp = "brass"
+        else:
+            ramp = "wall"
+        if (a, b) in (([312, 238], [290, 250]), ([290, 250], [284, 276])):
+            continue                                                     # her head hangs over these two: see owl()
+        for a, b in ([((8, 636), (8, 135)), ((8, 84), (8, 72))] if a[1] == 636 else [(a, b)]):             # (the chalet stands before it)
+            sl = E.bwin([a, b], r + 6)
+            d = E.sd_seg(X[sl], Y[sl], T(a), T(b)) - r
+            t.metal(sl, d, ramp, r * 0.95, 0.773 if ramp == "wall" else 0.838, lo=0.12)
+
+
+def posts(t):
+    for p, r in (((8, 72), 3.2), ((34, 92), 2.6), ((34, 126), 2.6), ((288, 322), 2.8), ((160, 398), 3.2), ((222, 398), 3.2), ((173, 354), 2.8), ((209, 354), 2.8),
+                 ((36, 496), 3.4), ((24, 449), 2.6), ((312, 354), 2.6)):
+        s = E.bwin([p], r + 5)
+        t.metal(s, E.sd_circle(E.XM[s], E.YM[s], T(p), r), "wall" if p[0] not in (36, 34) else "brass", r * 0.9, 0.95)
+
+
+# ============================================================================== moods ==
+def lum(c):
+    return c @ np.array((0.30, 0.59, 0.11), np.float32)
+
+
+def split(c, lo, mid, hi, keep=0.0):
+    """A colour by its light: lo..mid..hi, keeping a share of its own hue."""
+    v = lum(c)[..., None]
+    g = np.where(v < 0.5, np.array(lo) + (np.array(mid) - np.array(lo)) * v * 2, np.array(mid) + (np.array(hi) - np.array(mid)) * (v - 0.5) * 2)
+    return g * (1 - keep) + c * keep
+
+
+def warm(c):
+    """0..1: how much of a brass-and-flame colour it is."""
+    return np.clip((c[..., 0] - c[..., 2]) / (c.max(-1) + 0.04) * 1.6 - 0.1, 0, 1)[..., None]
+
+
+def m_king(c):
+    w = warm(c)
+    hot = np.clip(c * np.array((1.12, 0.72, 0.45)) + np.array((0.02, 0, 0)), 0, 1)
+    cold = split(c, (0.01, 0.0, 0.02), (0.36, 0.12, 0.13), (1.0, 0.80, 0.60), 0.15)
+    return hot * w + cold * (1 - w)
+
+
+def m_green(c):
+    w = warm(c)
+    a = split(c, (0.0, 0.02, 0.06), (0.22, 0.52, 0.50), (0.90, 1.0, 0.94), 0.30)
+    b = np.clip(c * np.array((0.60, 0.98, 1.05)) + np.array((0.0, 0.02, 0.05)), 0, 1)
+    return a * w + b * (1 - w)
+
+
+def m_back(c):
+    w = warm(c) ** 1.4
+    v = lum(c)[..., None]
+    grey = split(c, (0.05, 0.03, 0.09), (0.47, 0.44, 0.54), (0.97, 0.95, 1.0), 0.0)
+    return grey * (1 - 0.75 * w) + np.clip(c * 0.92 + 0.02, 0, 1) * 0.75 * w + 0 * v
+
+
+def m_mid(c):
+    v = lum(c)[..., None]
+    dark = split(c, (0.0, 0.0, 0.02), (0.10, 0.17, 0.36), (0.80, 0.90, 1.0), 0.0)
+    e = np.clip((v - 0.30) / 0.45, 0, 1) ** 1.2                          # what was bright is an edge of light
+    gold = np.clip(c * 1.12, 0, 1)
+    return dark * (1 - e) * 0.85 + (gold * 0.62 + dark * 0.45) * e
+
+
+def m_edge(c):
+    """Midnight, for the wheels in the dark: what little light a tooth had is moonlight on its edge."""
+    e = np.clip((lum(c)[..., None] - 0.085) / 0.13, 0, 1) ** 1.3
+    return np.array((0.005, 0.01, 0.035)) * (1 - e) + np.array((0.25, 0.36, 0.57)) * e
+
+
+SKY = {
+    "king": [(18, 4, 14), (44, 6, 20), (84, 12, 24), (132, 24, 24), (178, 44, 22), (216, 74, 22), (242, 116, 32), (255, 168, 62), (255, 224, 130)],
+    "green": [(6, 22, 44), (10, 38, 62), (18, 60, 82), (30, 86, 100), (52, 116, 118), (88, 150, 140), (136, 186, 166), (188, 220, 192), (240, 252, 226)],
+    "back": [(52, 40, 92), (78, 62, 120), (108, 90, 146), (138, 120, 168), (166, 150, 188), (190, 178, 206), (212, 204, 222), (232, 228, 240), (252, 250, 255)],
+    "midnight": [(10, 22, 78), (18, 40, 116), (32, 66, 156), (56, 100, 194), (92, 138, 220), (134, 176, 238), (178, 208, 250), (216, 234, 255), (255, 255, 255)],
+}
+CITY = {"king": [(20, 4, 10), (50, 12, 16), (90, 28, 24)], "green": [(8, 20, 30), (16, 42, 54), (36, 74, 82)],
+        "back": [(40, 30, 66), (76, 64, 104), (120, 106, 144)], "midnight": [(6, 10, 34), (16, 28, 74), (40, 62, 124)]}
+OPAL = {"king": [(150, 60, 36), (206, 104, 48), (246, 164, 78), (255, 216, 140)], "green": [(84, 130, 122), (132, 180, 160), (190, 224, 196), (236, 250, 226)],
+        "back": [(140, 128, 160), (180, 170, 196), (216, 208, 226), (246, 242, 252)], "midnight": [(232, 150, 44), (255, 192, 74), (255, 224, 130), (255, 248, 206)]}
+SKYRUNS = ("hand",)
+KEEPRUNS = ("wish", "songs", "back", "keys", "cups", "climb")
+
+
+def graded(t, sid, fn, speed=1.0):
+    def art(cols):
+        return [tuple(255 * v) for v in np.clip(fn(np.array(cols, np.float32) / 255.0), 0, 1)]
+    a = art(E.TABLE[:TK.ART]) + list(SKY[sid]) + list(CITY[sid]) + list(OPAL[sid])
+    runs = {}
+    src = np.array(E.TABLE[TK.ART:TK.ART + 12], np.float32)              # sky and city: what the hour hand hides
+    dst = np.array(a[TK.ART:TK.ART + 12], np.float32)
+    for n, r in t.runs.items():
+        if n in KEEPRUNS:
+            continue
+        f = np.array(r["frames"], np.float32)
+        if n in SKYRUNS:                                                # glass follows the sky, not the room
+            d = ((f[:, :, None] - src[None, None]) ** 2).sum(-1)
+            w = 1 / (d + 30.0) ** 2
+            g = (w[..., None] * dst).sum(2) / w.sum(2)[..., None]
+            dark = (np.abs(f - np.array(HANDC)).sum(-1) < 6)
+            g[dark] = HANDC if sid != "midnight" else (2, 4, 18)
+            f = g
+        else:
+            f = np.clip((m_edge if sid == "midnight" and n in ("floor", "train", "works") else fn)(f / 255.0), 0, 1) * 255
+        if n == "latch":
+            q = np.array(r["frames"], np.float32)
+            f = np.where((q[..., 1] > q[..., 0] + 90)[..., None], q, f)
+        ms = r["ms"]
+        if r["kind"] == "cycle" and speed != 1.0 and n != "pendulum":
+            ms = max(30, int(r["ms"] / speed))
+        runs[n] = ([[tuple(c) for c in q] for q in f], ms)
+    return dict(runs=runs, art=a, art_low=art(t.low_art))
+
+
+# A ball from the play model (tengine.js, scripted flips): x, line, seconds.
+PATH = """
+304,600,0 305.6,532.7,0.1 307.2,465.3,0.2 308,398,0.3 308,330.6,0.4 308,263.2,0.5 305.8,195.9,0.6 304,128.6,0.7 295.5,61.9,0.8 232,24,0.9 222.3,30.9,1
+213.1,36.4,1.1 203.4,42.3,1.2 191.5,43.7,1.3 179.7,47.7,1.4 168,54.1,1.5 156.4,63.1,1.6 144.9,74.5,1.7 133.4,88.4,1.8 122,104.7,1.9 110.7,123.5,2
+94.2,114.3,2.1 75.6,94.6,2.2 57.2,77.5,2.3 41.7,86.4,2.4 48.3,82.2,2.5 54.8,80.7,2.6 61.3,81.7,2.7 67.8,85.2,2.8 74.2,91.2,2.9 80.6,99.7,3
+86.9,110.8,3.1 93.2,124.3,3.2 87.3,128.5,3.3 63.6,118.1,3.4 45.5,110.3,3.5 56,105.2,3.6 66.4,102.6,3.7 76.8,102.6,3.8 87.1,105.1,3.9 97.3,110.1,4
+107.5,117.7,4.1 117.5,127.7,4.2 136.3,130.1,4.3 160.7,128.1,4.4 174.8,135.8,4.5 178.8,152.9,4.6 182.7,172.5,4.7 186.7,194.4,4.8 190.5,218.8,4.9
+194.4,245.5,5 198.2,274.6,5.1 202.1,306.1,5.2 205.8,339.9,5.3 196.5,335.9,5.4 184.4,325.9,5.5 172.4,318.4,5.6 160.4,313.6,5.7 148.6,311.3,5.8
+136.8,311.6,5.9 125.1,314.5,6 113.5,319.8,6.1 101.9,327.7,6.2 90.5,338,6.3 79.1,350.9,6.4 67.8,366.1,6.5 56.5,383.8,6.6 45.4,404,6.7 34.3,426.5,6.8
+35.7,440.9,6.9 54.2,443,7 72.6,447.7,7.1 90.8,454.8,7.2 109,464.5,7.3 127,476.6,7.4 144.9,491.2,7.5 162.6,508.3,7.6 180.3,527.8,7.7 197.8,549.6,7.8
+215.2,573.9,7.9 203.5,568.5,8 190.5,564.1,8.1 177.6,562.3,8.2 164.7,563.1,8.3 152,566.4,8.4 139.3,572.3,8.5 126.7,580.6,8.6 120.4,582.6,8.7
+119.8,579,8.8 119.2,578,8.9 118.6,579.6,9 118.1,583.6,9.1 122,584.9,9.2 128.7,564.1,9.3 132.9,529.9,9.4 137.1,498.4,9.5 141.2,469.7,9.6
+145.3,443.7,9.7 149.4,420.4,9.8 149.5,402.8,9.9 133.2,400.1,10 117.1,399.9,10.1 101.1,402.4,10.2 85.2,407.3,10.3 69.4,414.7,10.4 53.7,424.7,10.5
+38.1,437.1,10.6 36.4,441.3,10.7 45.7,439.5,10.8 54.9,440.2,10.9 64,443.5,11 73.1,449.3,11.1 82.1,457.7,11.2 91,468.5,11.3 99.9,481.7,11.4
+108.7,497.5,11.5 117.5,515.6,11.6 126.2,536.2,11.7 134.8,559.2,11.8 143.4,584.5,11.9 171.1,544.7,12 205.1,485.1,12.1 238.8,428.4,12.2 235.6,387.1,12.3
+220.1,353.5,12.4 217.3,319,12.5 214.5,287.2,12.6 211.8,258.1,12.7 209,231.8,12.8 206.3,208.3,12.9 203.6,187.4,13 201,169.2,13.1 198.3,153.7,13.2
+194.5,143,13.3 184.8,146.1,13.4 175.1,151.8,13.5 165.5,159.9,13.6 170.2,160.5,13.7 177,162.1,13.8 183.7,166.3,13.9 190.4,172.9,14 197.1,182.1,14.1
+203.7,193.8,14.2 210.2,207.9,14.3 216.7,224.4,14.4 223.2,243.4,14.5 229.6,264.8,14.6 236,288.6,14.7 242.3,314.8,14.8 248.6,343.4,14.9 254.8,374.3,15
+218,349.4,15.1 188.1,276.3,15.2 205.3,229.1,15.3 274.1,214,15.4 283,216.6,15.5 290.3,222.7,15.6 297.5,231.4,15.7 296.8,232.5,15.8 292.3,231.4,15.9
+287.9,232.9,16 283.5,236.8,16.1 279.1,243.3,16.2 274.8,252.3,16.3 270.5,263.7,16.4 266.2,277.6,16.5 262,294,16.6 257.7,312.8,16.7 253.6,334,16.8
+249.4,357.6,16.9 245.3,383.6,17 241.2,412,17.1 237.1,442.7,17.2 233,475.7,17.3 208.4,486.6,17.4 176.4,490.8,17.5 144.5,497.6,17.6 112.9,506.8,17.7
+117.4,497.1,17.8 127.8,486.6,17.9 138.1,478.7,18
+"""
+FLIPS = [(9.21, 'left'), (11.91, 'left'), (15.03, 'right'), (17.01, 'right')]
+
+
+def programme(t):
+    t.scene("work", "The workshop", "Lamplight on brass, and the evening in the clock's glass.")
+    t.scene("king", "Mountain King", "Embers and shadow. Everything runs faster.", **graded(t, "king", m_king, 1.4))
+    t.scene("green", "Greensleeves", "A cold moon, green copper, and all of it slower.", **graded(t, "green", m_green, 0.75))
+    t.scene("back", "Turning back", "The colour has gone out of everything but the brass.", **graded(t, "back", m_back))
+    t.scene("midnight", "Midnight", "The tower is dark, the clock blazes, and the wheels are edged in light.", **graded(t, "midnight", m_mid))
+    dim, on = t.ringcols
+    fr = []
+    for f in range(18):
+        fr.append([K.lerp(dim[k], on[k], max(0.0, 1 - max(0, (f - 2 * k)) / 7.0) if f >= 2 * k else 0.0) for k in range(5)])
+    t.event("strike", "The clock strikes", {"rings": (fr + [dim], 55)}, "A ring of light runs out round the clock.")
+    q = t.runs["cuckoo"]["frames"]
+    t.event("cuckoo", "Cuckoo", {"cuckoo": ([q[k] for k in (0, 1, 2, 3, 3, 3, 2, 1, 0)], 170)}, "Three wishes granted: the bird comes out.")
+    r = t.runs["wish"]
+    t.event("wishes", "Three wishes", {"wish": ([[r["on"][k] if (f % 3) == k or f > 8 and f % 2 else r["off"][k] for k in range(3)] for f in range(14)], 110)}, "The three lamps chase.")
+
+
+# =============================================================================== build ==
+def claw(X, Y, a, b):
+    """Her foot: a jointed toe of brass, and a steel talon."""
+    vx, vy = b[0] - a[0], b[1] - a[1]
+    L2 = vx * vx + vy * vy
+    f = ((X - a[0]) * vx + (Y - a[1]) * vy) / L2
+    g = np.clip(f, 0, 1)
+    ox, oy = X - a[0] - g * vx, Y - a[1] - g * vy
+    lob = 0.7 * np.cos(np.clip(g, 0, 0.66) / 0.66 * TAU * 2)
+    r = 6.0 - 2.4 * g + np.where(g < 0.66, lob * 0.8, 0)
+    r = np.where(g > 0.66, 4.6 * np.clip(1.12 - (g - 0.66) / 0.34 * 0.42, 0, 2) * 0.96, r)
+    d = np.hypot(ox, oy) - r
+    lit = -(ox * 0.55 + oy * 0.83) / 5
+    rgb = np.where((g > 0.66)[..., None], rc("wall", np.clip(0.66 + 0.5 * lit, 0.1, 1)), rc("brass", np.clip(0.58 + 0.5 * lit, 0.08, 1)))
+    for j in (0.24, 0.45, 0.66):
+        rgb = np.where((np.abs(g - j) < 0.014)[..., None], 0.03, rgb)
+    h = np.hypot(X - a[0], Y - a[1])
+    rgb = np.where((h < 3.2)[..., None], rc("ruby", 0.8), rgb)
+    return d, np.where((h < 1.2)[..., None], rc("ruby", 0.2), rgb)
+
+
+def flipper(X, Y, a, b):
+    """Polished steel with a ruby rubber."""
+    vx, vy = b[0] - a[0], b[1] - a[1]
+    f = np.clip(((X - a[0]) * vx + (Y - a[1]) * vy) / (vx * vx + vy * vy), 0, 1)
+    ox, oy = X - a[0] - f * vx, Y - a[1] - f * vy
+    d = np.hypot(ox, oy) - (6.6 - 3.0 * f)
+    lit = -(ox * 0.55 + oy * 0.83) / 5
+    rgb = rc("wall", np.clip(0.80 + 0.5 * lit, 0.3, 1))
+    rgb = np.where((d > -1.7)[..., None], rc("ruby", np.clip(0.62 + 0.6 * lit, 0.2, 1)), rgb)
+    h = np.hypot(X - a[0], Y - a[1])
+    rgb = np.where((h < 3.6)[..., None], rc("brass", np.clip(0.75 - 0.1 * (X - a[0] + Y - a[1]), 0, 1)), rgb)
+    return d, np.where((h < 1.4)[..., None], rc("brass", 0.1), rgb)
+
+
+def build():
+    t = Escapement("escapement", COMMON, TOP, LOW)
+    t.title = "ESCAPEMENT"
+    L = TK.layout("escapement")
+    paint_floor(t)
+    papers(t)
+    gearfloor(t)
+    drive(t)
+    stone(t)
+    rod, bevel, bearing = shafts(t)
+    rod((156, 412), (156, 226))
+    rod((156, 281), (118, 275))
+    rod((156, 314), (214, 302))
+    ramp(t)
+    siding_mouth(t)
+    arch(t)
+    bezels(t, L)
+    lift(t)
+    shaft_mouth(t)
+    wedge(t)
+    dial(t)
+    chalet(t)
+    cups(t)
+    hands(t)
+    musicbox(t)
+    for c, a in (((156, 254), 90), ((156, 300), 90), ((156, 352), 90), ((156, 402), 90)):
+        bearing(c, a)
+    for c, r, a in (((156, 286), 7, 90), ((149, 279.6), 6, 188), ((156, 319), 7, 90), ((163, 312.5), 6, -13), ((156, 231), 8, 90)):
+        bevel(c, r, a)
+    raised(t, owl)
+    proud(t, L)
+    plunger(t)
+    tail(t)
+    pend_top(t)
+    walls(t, L)
+    posts(t)
+    t.flush_walls()
+    for n in ("shaft", "train"):
+        t.lab[(t.cover_w() > 0.5) & (t.lab >= t.runs[n]["start"]) & (t.lab < t.runs[n]["start"] + t.runs[n]["n"])] = 0
+    spinner(t)
+    key_walls(t, L)
+    wish_lamps(t)
+    song_lamps(t)
+    back_lamps(t)
+    rail(t, L)
+    t.lab[t.overhead] = 0
+    gable(t)
+    points(t)
+    traps(t, L)
+    spokes(t, (303, 321 - OWLUP), 6.8, 2.6, 6)
+    spokes(t, CHWIN, 6.8, 2.4, 6)
+    raised(t, gaze)
+    barrel(t)
+    cuckoo(t)
+    mice(t, L)
+    latch(t)
+    ramp_arrow(t)
+    rings(t)
+    pendulum(t)
+    displays(t)
+    t.compile()
+    # she is above the floor too, and so is the cock the pendulum hangs from
+    x, y = E.XW - PIV[0], E.YW / ASP
+    t.overhead |= (y > 143) & (y < 157) & (np.abs(x) < 17 - np.clip(y - 146, 0, 9) * 1.1)
+    s = (slice(236 - OWLUP, 372 - OWLUP), slice(240, 320))
+    m = E.scale_mask(t.owlmask, 1, 1)[::2, ::2]
+    t.overhead[s] |= m
+    sl, m = t.roofmask
+    t.overhead[sl[0].start // 2:sl[0].stop // 2, sl[1].start // 2:sl[1].stop // 2] |= m[::2, ::2]
+    f = {q["name"]: q for q in L["flippers"]}
+    t.flippers = [dict(key=n, piv=tuple(f[n]["piv"]), len=f[n]["len"], rest=f[n]["rest"], up=f[n]["rest"] + f[n]["swing"], r0=6.6, r1=3.4,
+                       draw=claw if n == "claw" else flipper) for n in ("left", "right", "claw")]
+    programme(t)
+    for n, y in (("The clock", 0), ("The pendulum", 100), ("The mice", 130), ("The points", 220), ("The owl's claw", 264), ("The gear floor", 440)):
+        t.view(n, y)
+    t.ball([[float(v) for v in p.split(",")] for p in PATH.split()])
+    t.flips = FLIPS
+    return t, L
+
+
+if __name__ == "__main__":
+    out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "out")
+    t, L = build()
+    idx = t.save(out)
+    if len(sys.argv) > 1:
+        np.save(os.path.join(out, "idx.npy"), idx)
+        t.framings(idx, os.path.join(out, "fr.png"), sec=0.3)
+        t.picture(t.with_flippers(idx), 0.3, sx=2).save(os.path.join(out, "whole.png"))
+        K.overlay(t, idx, L, os.path.join(out, "over.png"), sx=3)

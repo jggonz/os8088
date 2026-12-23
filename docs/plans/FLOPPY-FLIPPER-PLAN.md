@@ -1861,7 +1861,7 @@ still. The pendulum is five or so poses and must-draw, like a gate.
 palette poses (the clock hand, one colour per position), a turntable.
 **Four larger designs for this table, painted and with their palette
 animation running, are in [FLOPPY-FLIPPER-CLOCKWORK.md](FLOPPY-FLIPPER-CLOCKWORK.md);
-the owner has not chosen one.**
+the owner chose a fifth, ESCAPEMENT, made from the best of them (its sections 11 and 12).**
 
 ### 16.3 The pipeline
 

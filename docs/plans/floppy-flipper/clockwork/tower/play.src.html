@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clockwork tower tables</title>
+<meta name="claude:search" content="Two playable pinball tables set in a clockwork scientist's tower, for the Floppy Flipper game: Escapement and Overwound. Play with the arrow or shift keys or on-screen buttons. Pixel art at 320 by 200 with live VGA palette animation: a floor of over a hundred turning gears, a watching owl, a music box that grabs the ball and plays a song, a railway with switchable points, and time that turns back.">
+<link href="https://fonts.googleapis.com/css2?family=Rozha+One&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#16232b;--panel:#22363f;--ink:#fbeed6;--soft:#b9cbc9;--key:#365662;--edge:#081014;--on:#e9b44c;--onink:#1a1206}
+[data-t=overwound]{--bg:#2b1410;--panel:#43211a;--soft:#e0b9a4;--key:#6d3626;--edge:#120604;--on:#ff9a3c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",Candara,sans-serif;overflow-x:clip}
+main,header{max-width:1240px;margin:auto;padding:0 max(16px,3vw)}
+header{padding-top:18px;display:flex;flex-wrap:wrap;gap:4px 28px;align-items:baseline}
+h1,h2{font:400 clamp(30px,4vw,44px)/1.05 "Rozha One",Georgia,serif;margin:0}h2{margin-bottom:8px}h3{font-size:19px;margin:18px 0 4px}
+header p{margin:0;color:var(--soft);max-width:64ch}
+button{font:700 16px/1.2 "Alegreya Sans",Candara,sans-serif;color:var(--ink);background:var(--key);border:0;border-bottom:4px solid var(--edge);border-radius:6px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button:active{border-bottom-width:1px;translate:0 3px}button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}#tabs{margin:14px 0}#tabs button{font-size:18px;flex:1 1 140px}
+#rig{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:20px 40px;align-items:start}
+.tube{background:#050505;border-radius:14px;padding:clamp(5px,1vw,14px);box-shadow:inset 0 0 0 3px #000,0 0 0 clamp(5px,1vw,11px) var(--panel);position:relative}
+.tube canvas{display:block;image-rendering:pixelated;background:#000}
+#view{width:100%;aspect-ratio:4/3;touch-action:none}
+#whole{height:min(88vh,860px);width:auto}
+#big{position:absolute;inset:0;margin:auto;width:max-content;height:max-content;font-size:24px;padding:16px 26px;background:var(--on);color:var(--onink)}#big[hidden]{display:none}
+#pads{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:18px 0 12px}#pads button{min-height:64px;font-size:18px}
+#keys{color:var(--soft);margin:12px 0 0}kbd{font:700 14px "Alegreya Sans",sans-serif;background:var(--panel);border-radius:4px;padding:2px 7px}
+#text{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:2px 44px;margin:40px 0 60px}
+#text p{margin:0 0 10px;max-width:66ch}.big{font-size:22px;line-height:1.35}.wide{grid-column:1/-1}
+@media(max-width:640px){#rig{grid-template-columns:minmax(0,1fr) 64px;gap:16px}#whole{height:auto;width:100%}.tube+.tube{padding:3px;border-radius:7px}#big{font-size:18px;padding:10px 16px}}
+</style></head><body data-t="escapement">
+<header><h1>The clockwork tower</h1><p>Two tables to play. Everything that turns is palette animation; only the ball, flippers and display dots are drawn.</p></header>
+<main><div id="tabs" class="row" role="group" aria-label="Table"></div>
+<div id="rig"><div><div class="tube"><canvas id="view" width="320" height="200" tabindex="0" aria-label="The game"></canvas><button id="big" type="button">Play</button></div>
+<div id="pads"><button id="pl" type="button">Left</button><button id="ps" type="button">Launch</button><button id="pr" type="button">Right</button></div>
+<div class="row"><button id="mute" type="button" aria-pressed="true">Sound</button><button id="tb" type="button">Turn back time</button><button id="auto" type="button" aria-pressed="false">Watch it play</button><button id="look" type="button" aria-pressed="false">Look round</button><button id="again" type="button">New game</button></div>
+<p id="keys"><kbd>←</kbd> <kbd>→</kbd> or both <kbd>Shift</kbd> keys flip. Hold <kbd>Space</kbd> and let go to launch. <kbd>T</kbd> turns time back, if you hold one. The owl's claw answers the flipper on her own side.</p></div>
+<div class="tube"><canvas id="whole" width="320" height="640" aria-label="The whole table"></canvas></div></div>
+<div id="text"></div></main>
+<script>
+/*ENGINE*/
+</script><script>
+{
+const DATA=/*DATA*/[],TEXT=/*TEXT*/{},FONT=/*FONT*/{},{Game,Auto,HZ,A}=TF,SONGS=TTABLES.SONGS;
+const $=i=>document.getElementById(i),b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0)),mod=(a,n)=>((a%n)+n)%n;
+const inflate=async s=>new Uint8Array(await new Response(new Blob([b64(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+let D,g,keys=0,pad=0,auto=null,on=false,acc=0,last=0,cam=440,look=false,snd=true,ph={},cuck=0,seen=0,ac=null,flash={},drag=null,wake=0;
+const vc=$('view').getContext('2d'),wc=$('whole').getContext('2d'),lutT=new Uint32Array(256),lutL=new Uint32Array(256),pal=new Float32Array(768);
+const ball=[];for(let j=0;j<14;j++)for(let i=0;i<16;i++){const x=i+.5-8,y=(j+.5-7)*1.2,q=Math.hypot(x,y);if(q>=8)continue;const nz=Math.sqrt(1-(q/8)**2);let l=Math.min(1,Math.max(0,.15+.85*(-x*.45-y*.6)/8+.35*nz));l=Math.max(l,1.2*Math.exp(-((x+2.6)**2+(y+3.2)**2)/3.2));ball.push([i-8,j-7,64+Math.min(15,Math.max(1,l*15|0))])}
+// ---- the music box. Tunes: [midi, eighths]; all three are out of copyright
+const N=s=>s.trim().split(/\s+/).map(q=>{const[a,b]=q.split(':');return[a==='-'?0:+a,+b||1]});
+const TUNES=[{bpm:104,t:N(`62 67:2 66 67 69:2 67 69 71:2 72 71 64:2 69 69 67:2 67 67 66:2 64 66 67:6 - 62 67:2 66 67 69:2 67 69 71:2 72 71 64:2 69 69 67:2 67 67 66:2 64 66 67:6 -:2 79:2 74:2 79:2 74:2 71:2 67:2 71:2 67:2`)},
+{bpm:132,t:N(`57 59 60 62 64 60 64:2 63 59 63:2 62 58 62:2 57 59 60 62 64 60 64 69 67 64 60 64 67:4 57 59 60 62 64 60 64:2 63 59 63:2 62 58 62:2 57 59 60 62 64 60 64 69 67 64 60 64 67:4 64 66 68 69 71 68 71:2 72 68 72:2 71 68 71:2 64 66 68 69 71 68 71:2 72 68 72:2 71:4`)},
+{bpm:112,t:N(`69 72:2 74 76:1.5 78:.5 76 74:2 71 67:1.5 69:.5 71 72:2 69 69:1.5 68:.5 69 71:2 68 64:2 69 72:2 74 76:1.5 78:.5 76 74:2 71 67:1.5 69:.5 71 72:1.5 71:.5 69 68:1.5 66:.5 68 69:3 69:3 79:3 79:1.5 78:.5 76 74:2 71 67:1.5 69:.5 71 72:2 69 69:1.5 68:.5 69 71:2 68 64:3 79:3 79:1.5 78:.5 76 74:2 71 67:1.5 69:.5 71 72:1.5 71:.5 69 68:1.5 66:.5 68 69:3 69:2`)}];
+const mb={song:0,i:0,next:0};
+function tone(f,v,d,when=0,type='sine'){if(!ac||!snd)return;const t=Math.max(ac.currentTime,when),o=ac.createOscillator(),q=ac.createGain();o.type=type;o.frequency.value=f;q.gain.setValueAtTime(0,t);q.gain.linearRampToValueAtTime(v,t+.003);q.gain.exponentialRampToValueAtTime(.0003,t+d);o.connect(q).connect(ac.destination);o.start(t);o.stop(t+d+.02)}
+const pluck=(m,v,when)=>{const f=440*2**((m-69)/12)*2;tone(f,v,1.3,when);tone(f*3.01,v*.28,.4,when);tone(f*6.2,v*.12,.12,when)};
+function music(){if(!ac||!snd||!on||g.over)return;const want=g.song?g.song-1:mb.idle||0,loud=g.song?.16:.055;if(want!==mb.song){mb.song=want;mb.i=0}
+if(g.rew>0){if(ac.currentTime>mb.next){mb.i=mod(mb.i-1,TUNES[mb.song].t.length);const[m]=TUNES[mb.song].t[mb.i];if(m)pluck(m-12,.08,0);mb.next=ac.currentTime+.13}return}
+if(g.b.st==='hold')return;if(mb.next<ac.currentTime-.3)mb.next=ac.currentTime+.05;
+while(mb.next<ac.currentTime+.12){const T=TUNES[mb.song],[m,d]=T.t[mb.i];if(m){pluck(m,loud,mb.next);if(g.song&&mb.i%4===0)pluck(m-24,.07,mb.next)}mb.next+=d*30/T.bpm/(g.song?1:.7)/(g.gear>1?1.7:1);mb.i=(mb.i+1)%T.t.length}}
+const noise=(f,v,d)=>tone(f,v,d,0,'triangle'),FX={flip:()=>noise(130,.09,.05),cup:()=>{tone(1320,.1,.5);tone(1980,.05,.3)},gear:()=>noise(210,.1,.09),key:()=>noise(880,.09,.08),clock:()=>noise(170,.08,.08),bob:()=>noise(320,.12,.15),strike:()=>{for(const k of[1,2.76,5.4])tone(330*k,.13/k,2.2)},cuckoo:()=>{tone(740,.16,.35);tone(587,.16,.5,ac?.currentTime+.38)},rail:()=>noise(520,.09,.2),trap:()=>noise(240,.12,.16),grab:()=>{[72,76,79,84].forEach((m,i)=>pluck(m,.09,ac?.currentTime+i*.07))},pick:()=>pluck(84,.1),throw:()=>{noise(110,.18,.25);noise(440,.07,.3)},spin:()=>noise(660,.06,.06),bird:()=>[79,83,86,91].forEach((m,i)=>pluck(m,.12,ac?.currentTime+i*.06)),overwound:()=>[60,64,67,72,76,79].forEach((m,i)=>pluck(m,.1,ac?.currentTime+i*.05)),turnback:()=>[84,79,76,72,67,60].forEach((m,i)=>pluck(m,.09,ac?.currentTime+i*.06)),squeak:()=>{tone(2300,.09,.07);tone(2900,.08,.09,ac?.currentTime+.08)},latched:()=>{noise(180,.16,.2);[67,72,76].forEach((m,i)=>pluck(m,.1,ac?.currentTime+.1+i*.07))},hunt:()=>noise(600,.1,.12),saved:()=>[72,79].forEach((m,i)=>pluck(m,.1,ac?.currentTime+i*.08)),lost:()=>[64,60,55].forEach((m,i)=>pluck(m,.1,ac?.currentTime+i*.16)),num:()=>pluck(88,.07),wish:()=>[76,83].forEach((m,i)=>pluck(m,.1,ac?.currentTime+i*.09))};
+
+async function prep(d){if(d.ready)return;d.px=await inflate(d.idx);d.base=b64(d.pal);d.lowart=d.low_art?b64(d.low_art):null;if(d.over){const u=b64(d.over);d.ov=new Uint8Array(d.w*d.h);for(let i=0;i<d.ov.length;i++)d.ov[i]=u[i>>3]>>(7-(i&7))&1}
+const f=p=>p.frames=p.frames.map(b64);d.runs.forEach(r=>{f(r);if(r.on){r.on=b64(r.on);r.off=b64(r.off)}});for(const s of[...d.scenes,...d.events]){Object.values(s.runs).forEach(f);if(s.art)s.art=b64(s.art);if(s.art_low)s.art_low=b64(s.art_low)}
+for(const q of d.flippers)for(const p of q.poses)p.px=b64(p.px);d.buf=new Uint8Array(d.w*d.h);d.img=new ImageData(d.w,d.h);d.out=new Uint32Array(d.img.data.buffer);d.led=[new Uint8Array(1536),new Uint8Array(1536)];d.ready=1}
+const sceneId=()=>g.rew>0?'back':g.over12?'overwound':g.song===2?'king':g.song===3?'green':D.name==='escapement'&&g.hour===12?'midnight':'work';
+// what each named run shows, from the game's state
+function pose(n){switch(n){case'owl':{if(g.over)return 0;const t=g.t-(flash.wish??-9);if(t<1.6)return t%.5<.1?1:2;const q=wake%4.7;return q<.08?1:q<.15?0:q<.22?1:wake%11<1?2:3+g.want}
+case'cuckoo':return Math.round(cuck);case'points':return g.points;case'trapbox':return+trap('box');case'trapclaw':return+trap('claw');case'hand':return mod(D.name==='escapement'?g.hour:Object.keys(g.nums||{}).length,12);case'pawl':return+!!g.over12;case'mouse0':case'mouse1':case'mouse2':return g.mice?.[+n[5]]?((wake*1.3+n[5]*.37)%1<.25?2:1):0;case'latch':return+(g.t<g.latch)}return-1}
+const trap=id=>Object.values(g.T.rails).some(r=>r.traps.some(t=>t.id===id&&t.open));
+function lamps(n){const bl=wake%.5<.25;switch(n){case'wish':return i=>i===g.want&&bl||flash['w'+i]>g.t-.5;case'songs':return i=>g.song?g.song-1===i:g.b.st==='hold'?g.pick===i&&bl:false;case'back':return i=>i<g.back;case'keys':return i=>flash['key'+i]>g.t-.4;case'nums':return i=>!!g.nums?.[i||12];case'wind':return i=>i<g.wind&&(g.wind<12||bl);case'cups':return i=>flash['cup'+i]>g.t-.2}return null}
+function colours(dt){const sc=D.scenes.find(s=>s.id===sceneId())||D.scenes[0];
+for(const z of['top','low']){pal.set(D.base);if(sc.art)pal.set(sc.art);const la=sc.art_low||D.lowart;if(z==='low'&&la)pal.set(la,48*3);
+for(const r of D.runs){if(r.zone&&r.zone!==z)continue;const p=sc.runs[r.name]||r;let k=pose(r.name),f;const L=r.on&&lamps(r.name);
+if(L){f=p.frames[0].slice();for(let i=0;i<r.n;i++)f.set((L(i)?r.on:r.off).subarray(i*3,i*3+3),i*3)}
+else{if(k<0){if(r.name==='pendulum')k=mod(Math.round(g.t2/(2/p.frames.length)),p.frames.length);else{if(z==='top'||r.zone==='low'){const go=!on?1:r.name==='barrel'?(g.song||g.b.st==='hold'?1:0):1;ph[r.name]=(ph[r.name]||0)+dt*1000/p.ms*go*(g.dir||1)*(g.gear||1)}k=mod(Math.floor(ph[r.name]||0),p.frames.length)}}
+f=p.frames[Math.min(k,p.frames.length-1)]}
+pal.set(f,r.start*3)}
+const lut=z==='top'?lutT:lutL;for(let i=0;i<256;i++)lut[i]=0xff000000|pal[i*3+2]<<16|pal[i*3+1]<<8|pal[i*3]}}
+function words(b,x,y,s,v,F,mid){s=String(s).toUpperCase();if(mid){let w=-1;for(const c of s)w+=(F[c]||F[' '])[0].length+1;x-=w>>1}for(const c of s){const m=F[c]||F[' '];m.forEach((r,j)=>{for(let i=0;i<r.length;i++)if(r[i]==='1'&&x+i>=0&&x+i<64&&y+j<24)b[(y+j)*64+x+i]=v});x+=m[0].length+1}}
+const fmt=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g,','),WANT={escapement:['THE CLOCK','THE MUSIC BOX','THE RAMP'],overwound:['THE CLOCK','THE MUSIC BOX','THE MILL']};
+function displays(){const[a,b]=D.led;a.fill(0);b.fill(0);const m=g.b.st==='hold'?SONGS[g.pick]:g.msg;
+if(m){const w=m.split(' '),h=[];for(const q of w){if(h.length&&(h[h.length-1]+' '+q).length<=15)h[h.length-1]+=' '+q;else h.push(q)}h.slice(0,3).forEach((l,i)=>words(a,32,12-h.length*3.5+i*7|0,l,15,FONT.F3,1))}
+else{words(a,32,3,'SHE WANTS',8,FONT.F3,1);words(a,32,12,WANT[D.name][g.want],15,FONT.F3,1)}
+words(b,32,2,fmt(g.score),15,FONT.F5,1);for(let i=2;i<62;i++)b[11*64+i]=5;words(b,2,14,g.over?'GAME OVER':'BALL '+g.ballno,10,FONT.F3);if(!g.over)words(b,36,14,'BACK '+g.back,10,FONT.F3);
+const bar=g.b.st==='wait'?g.pull:g.song?(g.songt-g.t)/30:g.over12?(g.over12-g.t)/20:D.name==='overwound'?g.wind/12:g.hour/12;for(let i=0;i<60;i++)b[21*64+2+i]=b[22*64+2+i]=i<bar*60?12:3}
+function sound(){if(g.t2===seen)return;for(const[id,n]of g.ev){if(id==='wish'){flash.wish=g.t;flash['w'+n]=g.t}if(id==='key'||id==='cup')flash[id+n]=g.t;if(id==='song')mb.idle=n,mb.i=0,mb.next=0;const f=FX[id];if(f&&(id!=='gear'||!(flash.gr>g.t-.12))&&(id!=='clock'||!(flash.ck>g.t-.1))){if(id==='gear')flash.gr=g.t;if(id==='clock')flash.ck=g.t;if(ac&&snd&&on)f()}}}
+function frame(now){requestAnimationFrame(frame);if(!D)return;const dt=Math.min(.05,(now-last)/1000);if(now-last<14)return;last=now;wake+=dt;
+if(on){acc+=dt;while(acc>1/HZ){acc-=1/HZ;g.step(auto?auto.keys()|(g.b.st==='wait'?(g.pull<.3+.6*(g.ballno%2)?1:0):0):keys|pad);sound()}if(g.over&&on){$('big').hidden=false;$('big').textContent='Play again'}music()}
+cuck+=Math.sign((g.bird?3:0)-cuck)*Math.min(Math.abs((g.bird?3:0)-cuck),dt*9);
+colours(dt);displays();const w=320,h=D.h,buf=D.buf;buf.set(D.px);
+g.T.displays.forEach(([x0,y0],k)=>{const f=D.led[k];for(let y=0;y<48;y++)for(let x=0;x<128;x++)buf[(y0+y)*w+x0+x]=80+f[(y>>1)*64+(x>>1)]});
+D.flippers.forEach(q=>{const f=g.T.flips.find(f=>f.name===q.key);if(!f)return;const p=q.poses[Math.round(f.t*4)];for(let y=0;y<p.h;y++)for(let x=0;x<p.w;x++){const c=p.px[y*p.w+x],Y=p.y+y,X=p.x+x;if(c&&Y>=0&&Y<h&&X>=0&&X<w&&!(D.ov?.[Y*w+X]))buf[Y*w+X]=c}});
+const b=g.b,bl=b.y/A;if(b.st!=='hold'&&b.st!=='over'&&!(b.st==='rail'&&D.extra?.hide?.some(q=>b.x>q[0]&&b.x<q[2]&&bl>q[1]&&bl<q[3]))){const low=b.st==='free';for(const[i,j,c]of ball){const x=Math.round(b.x)+i,y=Math.round(bl)+j;if(x>=0&&x<w&&y>=0&&y<h&&!(low&&D.ov?.[y*w+x]))buf[y*w+x]=c}}
+if(!look){const lead=b.st==='free'||b.st==='rail'?Math.max(-34,Math.min(34,(b.vy||0)*.06)):0,y=bl+lead-cam,to=y<74?bl+lead-74:y>126?bl+lead-126:cam;cam+=(to-cam)*Math.min(1,dt*9)}
+cam=Math.max(0,Math.min(h-200,cam));const top=Math.round(cam),o=D.out,cut=312*w;for(let i=0;i<cut;i++)o[i]=lutT[buf[i]];for(let i=cut;i<buf.length;i++)o[i]=lutL[buf[i]];
+vc.putImageData(D.img,0,-top);if((frame.n=(frame.n||0)+1)%3===0){wc.putImageData(D.img,0,0);wc.strokeStyle='#fff';wc.lineWidth=2;wc.strokeRect(1,top+1,w-2,198)}}
+function start(){g=new Game(TTABLES[D.name],Date.now()%9973);flash={};mb.idle=0;acc=0;if(auto)auto=new Auto(g,Date.now()%997)}
+function play(){ac??=new AudioContext();ac.resume();if(!on||g.over)start();on=true;$('big').hidden=true;$('view').focus({preventScroll:true})}
+function back(){if(on&&g.back>0&&g.b.st!=='wait'&&!g.rew&&g.trail.length>60){g.back--;g.say('TIME TURNS BACK');g.rewind(3.5);if(ac)FX.turnback()}}
+async function pick(d){await prep(d);D=d;document.body.dataset.t=d.name;ph={};cuck=0;cam=440;on=false;start();$('big').hidden=false;$('big').textContent='Play';$('whole').height=d.h;$('whole').style.aspectRatio='320/'+d.h*1.2;
+$('tabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===d.name));const x=TEXT[d.name];$('text').innerHTML=`<div class="wide"><h2>${d.title}</h2><p class="big">${x.big}</p></div>`+x.h.map(([a,b])=>`<div><h3>${a}</h3><p>${b}</p></div>`).join('')}
+DATA.forEach(d=>{const b=document.createElement('button');b.type='button';b.dataset.t=d.name;b.textContent=d.title;b.onclick=()=>{history.replaceState(null,'','#'+d.name);pick(d)};$('tabs').append(b)});
+const K={ArrowLeft:1,ShiftLeft:1,KeyZ:1,ArrowRight:2,ShiftRight:2,Slash:2,Space:4};
+addEventListener('keydown',e=>{if(e.target.closest?.('button')&&e.code==='Space')return;const k=K[e.code];if(k){keys|=k;if(on)e.preventDefault()}if(e.code==='KeyT'&&!e.repeat)back();if(e.code==='Enter'&&(!on||g.over)&&!e.target.closest?.('button'))play()});
+addEventListener('keyup',e=>{const k=K[e.code];if(k)keys&=~k});addEventListener('blur',()=>keys=pad=0);
+for(const[id,k]of[['pl',1],['pr',2],['ps',4]]){const b=$(id);b.onpointerdown=e=>{pad|=k;b.setPointerCapture(e.pointerId)};b.onpointerup=b.onpointercancel=()=>pad&=~k;b.oncontextmenu=e=>e.preventDefault()}
+$('big').onclick=play;$('again').onclick=()=>{on=false;play()};$('tb').onclick=back;
+$('mute').onclick=()=>{snd=!snd;$('mute').setAttribute('aria-pressed',snd)};
+$('auto').onclick=()=>{auto=auto?null:new Auto(g,7);$('auto').setAttribute('aria-pressed',!!auto);if(auto)play()};
+$('look').onclick=()=>{look=!look;$('look').setAttribute('aria-pressed',look)};
+const setLook=v=>{look=v;$('look').setAttribute('aria-pressed',v)};
+$('view').onpointerdown=e=>{drag=[e.clientY,cam];setLook(true);e.currentTarget.setPointerCapture(e.pointerId)};$('view').onpointermove=e=>{if(drag)cam=drag[1]-(e.clientY-drag[0])*200/e.currentTarget.clientHeight};$('view').onpointerup=$('view').onpointercancel=()=>drag=null;
+$('whole').onpointerdown=$('whole').onpointermove=e=>{if(e.buttons){setLook(true);const r=e.currentTarget.getBoundingClientRect();cam=(e.clientY-r.top)/r.height*D.h-100}};
+const first=()=>pick(DATA.find(d=>'#'+d.name===location.hash)||DATA[0]);addEventListener('hashchange',first);if(DATA.length){first();requestAnimationFrame(frame)}
+self.__t={g:()=>g,cam:c=>{setLook(true);cam=c},play,back,keys:k=>keys=k,force:f=>f(g)};
+}
+</script></body></html>
