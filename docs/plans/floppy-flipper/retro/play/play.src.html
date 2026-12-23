@@ -86,7 +86,7 @@ async function dress(b){if(b.ready)return;for(const k of['frames','blur','spark'
 function stamp(px,o,w,h,X,Y){for(let j=0;j<h;j++){const y=Y+j;if(y<0||y>=D.h)continue;for(let i=0;i<w;i++){const v=px[o+j*w+i],x=X+i;if(v!==255&&x>=0&&x<D.w)D.buf[y*D.w+x]=64+v}}}
 function rolling(r,x,yt,dt){r.to(x,yt,dt);const X=Math.round(x),Y=Math.round(yt/1.2);if(!skin.frames)return ball(x,yt/1.2);const f=r.frame(clock);if(f>=0)stamp(skin.frames,f*208,16,13,X-8,Y-6);else{const i=-1-f,h=skin.bhot[i/3|0];stamp(skin.blur,i*320,20,16,X-h[0],Y-h[1])}}
 // its 16 colours: the video card's set, or the glow program - an idle cycle, and a flare from the moment of a hit
-function ballColours(){if(!skin.pals)return;const k=D.t==='k640'?['mono','cga','ega','vga'][g.fit[0]]:'vga',G=skin.glow;let c=skin.pals[k];
+function ballColours(){if(!skin.pals)return;const G=skin.glow,k=D.t==='k640'?['mono','cga','ega','vga'][g.fit[0]]:G?.[scene?.id]?scene.id:'vga';let c=skin.pals[k];
 if(G){const s=G[g.turbo&&k==='vga'&&G.turbo?'turbo':k],i=Math.floor((clock-hitAt)*1000/s.flare.ms),n=g.turbo&&k!=='vga'?1.6:1;c=i>=0&&i<s.flare.frames.length?s.flare.frames[i]:s.idle.frames[Math.floor(clock*n*1000/s.idle.ms)%s.idle.frames.length];for(let j=0;j<48;j++)pal[192+j]=c[j];return}
 for(let j=0;j<16;j++)for(let q=0;q<3;q++)pal[192+j*3+q]=c[j][q]}
 const STRUCK=/^(cap|sling|speaker|chip|pc:hit|flip|bug|drivedoor|card|caller|roof|bird|at|cat|post|trunk|connect|switch)\d*$/;
@@ -94,7 +94,7 @@ const STEEL={id:'steel',label:'Plain steel',note:'No pattern, so it cannot be se
 async function chooseBall(id){const me=D,row=[...BALLS.tables[D.t],STEEL],b=row.find(q=>q.id===id)||row[0];chosen[D.t]=b.id;if(b.frames)await dress(b);if(D!==me)return;skin=b;fresh();$('ballsay').textContent=b.note;$('balls').querySelectorAll('button').forEach(e=>e.setAttribute('aria-pressed',e.dataset.b===b.id))}
 function fresh(){rolls=[new Rolling(skin?.start||[.3,-.26,.92]),...(g?g.T.captives.map(()=>new Rolling([.02,-.02,-1])):[])];hitAt=-9}
 async function ballRow(){const me=D,all=[];for(const b of[...BALLS.tables[D.t],STEEL]){const e=document.createElement('button'),c=document.createElement('canvas');e.dataset.b=b.id;c.width=16;c.height=13;c.setAttribute('aria-hidden','true');e.append(c,b.label);e.onclick=()=>chooseBall(b.id);all.push(e);
-const x=c.getContext('2d'),im=x.createImageData(16,13);if(b.frames){await dress(b);const p=b.glow?b.glow.vga.idle.frames[0]:b.pals.vga.flat();const r=new Rolling(b.start),f=r.frame(0);for(let i=0;i<208;i++){const v=b.frames[f*208+i];if(v===255)continue;for(let q=0;q<3;q++)im.data[i*4+q]=p[v*3+q];im.data[i*4+3]=255}}
+const x=c.getContext('2d'),im=x.createImageData(16,13);if(b.frames){await dress(b);const p=b.glow?(me.t==='nocarrier'&&b.glow.offline||b.glow.vga).idle.frames[0]:b.pals.vga.flat();const r=new Rolling(b.start),f=r.frame(0);for(let i=0;i<208;i++){const v=b.frames[f*208+i];if(v===255)continue;for(let q=0;q<3;q++)im.data[i*4+q]=p[v*3+q];im.data[i*4+3]=255}}
 else for(const[i,j,v]of BALL){if(j>5)continue;const o=((j+7)*16+i+8)*4,l=(v-64)*17;im.data[o]=l;im.data[o+1]=l;im.data[o+2]=Math.min(255,l+16);im.data[o+3]=255}x.putImageData(im,0,0)}if(D===me)$('balls').replaceChildren(...all)}
 async function prep(d){if(d.ready)return d;d.px=await inflate(d.idx);d.base=b64(d.pal);for(const r of d.runs){r.frames=r.frames.map(b64);if(r.on){r.on=b64(r.on);r.off=b64(r.off)}}
 for(const s of[...d.scenes,...d.events]){for(const r of Object.values(s.runs))r.frames=r.frames.map(b64);if(s.art)s.art=b64(s.art)}

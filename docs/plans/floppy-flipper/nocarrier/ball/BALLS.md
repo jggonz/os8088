@@ -32,4 +32,7 @@ dark with a lit rim, which is the character the other way round.
 display it is green on green, and only its edge parts it. The halves differ less than yellow and blue do, so the roll is
 a little softer. The table has no CGA or Hercules plate yet, so the ball was not looked at on them.
 
+**The other candidate: phosphor**, 640K's glowing ball with its new pattern, green offline, cyan online and red
+when Mom picks up. It is in the page's chooser here; its pictures are `../../k640/ball/out3/on-no-carrier.png`.
+
 `python3 nball.py` rewrites `out/`. The drawing is `../../k640/ball/kball.py`'s.
