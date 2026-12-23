@@ -148,115 +148,137 @@ ffl_v_shift:
     pop ds                      ; DS = the raw chunk from here
     push cx                     ; (the blur segment, until the roll is done)
     push dx
-    call ffl_sizes              ; AX = the roll segment's bytes
-    pop dx
-    mov bp, ax                  ; BP = where blur starts if it shares
+    call ffl_sizes              ; AX = the roll segment's bytes: where blur
+    pop dx                      ; starts if it shares
+    pop cx
+    push ax
+    push cx
     mov es, dx
     xor di, di
     xor si, si                  ; the chunk's head first: the hot spots
     mov cx, FFB_HEAD / 2
     rep movsw
-    mov bl, [FFB_RW]
-    mov dl, 0FFh                ; the roll mask, four ways
-    call ffl_four_r
-    mov ax, FFB_NROLL
+    mov al, FFB6_ROWB
+    mul byte [FFB_RH]
+    mov bp, ax                  ; BP = from a row's copy to its next, less a row
+    sub bp, FFB6_ROWB
+    mov ax, FFB_NROLL + 1       ; the roll mask, then every roll frame
+    mov ch, 0FFh
 .roll:
     push ax
-    xor dl, dl
-    call ffl_four_r
+    mov cl, [FFB_RH]
+    call ffl_four
     pop ax
+    xor ch, ch
     dec ax
     jnz .roll
     pop cx
+    pop dx
     jcxz .same
     mov es, cx
-    xor bp, bp
+    xor dx, dx
 .same:
-    mov di, bp
-    mov bl, [FFB_BW]
+    mov di, dx
+    mov al, FFB6_ROWB * 2       ; (a blur frame: for each shift its mask and
+    mul byte [FFB_BH]           ; then its pixels)
+    mov bp, ax
+    sub bp, FFB6_ROWB
     mov ax, FFB_NBLUR
 .blur:
     push ax
-    xor bh, bh                  ; a blur frame: for each shift, its mask and
-.bs:                            ; then its pixels
-    push si
-    mov dl, 0FFh
+    push di
+    mov cx, 0FF00h | FFL_FIVE   ; the four masks...
+    or cl, [FFB_BH]
+    call ffl_four
+    pop di
+    push di
+    mov ax, bp                  ; ...and the four pictures, each behind its mask
+    add ax, FFB6_ROWB
+    shr ax, 1
+    add di, ax
     mov cl, [FFB_BH]
-    call ffl_rows
-    xor dl, dl
-    mov cl, [FFB_BH]
-    call ffl_rows
-    pop ax                      ; (the frame's start, for the next shift)
-    inc bh
-    cmp bh, 4
-    jae .bn
-    mov si, ax
-    jmp short .bs
-.bn:
+    or cl, FFL_FIVE
+    xor ch, ch
+    call ffl_four
+    pop di
+    mov ax, bp
+    add ax, FFB6_ROWB
+    shl ax, 1
+    shl ax, 1
+    add di, ax
     pop ax
     dec ax
     jnz .blur
     FF_VERB_OUT
 
-; ffl_four_r - the FFB_RH rows of BL bytes at DS:SI, four times over at the
-; four shifts, to ES:DI. DL = 0FFh a mask, 0 a frame. Advances SI past the
-; rows and DI past the four copies. Clobbers AX, BH, CL
-ffl_four_r:
-    xor bh, bh
-.s:
-    push si
-    mov cl, [FFB_RH]
-    call ffl_rows
-    pop ax
-    inc bh
-    cmp bh, 4
-    jae .r
-    mov si, ax
-    jmp short .s
-.r:
-    ret
-
-; ffl_rows - CL rows of BL bytes from DS:SI, each shifted right 2 x BH bits
-; into 6 bytes at ES:DI. DL = 0FFh: a mask (its vacated bits set). Advances
-; SI and DI. Clobbers AX, CX
-ffl_rows:
-    push dx
-    push bp
-    mov ch, cl                  ; CH = the rows
-    mov cl, bh
-    shl cl, 1                   ; CL = the shift
+; ffl_four - CL rows (FFL_FIVE: of five bytes, else of four) from DS:SI, each
+; written four times, shifted right 0, 2, 4 and 6 bits, as 6 bytes at ES:DI,
+; + BP + 6, + 2 (BP + 6), + 3 (BP + 6); the next row 6 bytes on. CH = 0FFh a
+; mask: ones come in from the left and stand behind it; 0 a frame: zeros. The
+; row is held in AX BX DX, first byte highest, so a shift is six register
+; rotates, where a shifted OR a byte into memory was 1,250 clocks a copy; about
+; 200. -> SI past the rows, DI past the last copy of the last row. Clobbers AX
+; BX CX DX
+FFL_FIVE    equ 80h
+%macro FFL_PUT 1                ; AX, BX, DX to ES:DI, bytes in the file's order
+    xchg al, ah
+    stosw
+  %if %1                        ; (kept for the next shift)
+    xchg al, ah
+  %endif
+    xchg ax, bx
+    xchg al, ah
+    stosw
+  %if %1
+    xchg al, ah
+  %endif
+    xchg ax, bx
+    xchg ax, dx
+    xchg al, ah
+    stosw
+  %if %1
+    xchg al, ah
+  %endif
+    xchg ax, dx
+%endmacro
+ffl_four:
 .row:
-    xor ax, ax
-    mov [es:di], ax
-    mov [es:di + 2], ax
-    mov [es:di + 4], ax
-    push bx
-    xor bh, bh
-    mov bp, bx                  ; BP = the bytes
-    xor bx, bx
-.b:
+    lodsw
+    xchg al, ah
+    mov bx, ax
+    lodsw
+    xchg al, ah
+    xchg ax, bx                 ; AX = bytes 0, 1; BX = 2, 3
+    mov dl, ch
+    mov dh, ch
+    test cl, FFL_FIVE
+    jz .four
+    xchg ax, dx
     mov ah, [si]
     inc si
-    xor ah, dl                  ; (a mask goes through inverted, so the bits
-    xor al, al                  ; shifted in come out set)
-    shr ax, cl
-    or [es:di + bx], ah
-    or [es:di + bx + 1], al
-    inc bx
-    cmp bx, bp
-    jb .b
-    pop bx
-    or dl, dl
-    jz .next
-    not word [es:di]
-    not word [es:di + 2]
-    not word [es:di + 4]
-.next:
+    xchg ax, dx
+.four:
+    push di
+    FFL_PUT 1
+%rep 3
+  %rep 2
+    rol ch, 1                   ; CF = a mask's one, a frame's zero
+    rcr ax, 1
+    rcr bx, 1
+    rcr dx, 1
+  %endrep
+    add di, bp
+    FFL_PUT 1
+%endrep
+    mov ax, di
+    pop di
     add di, FFB6_ROWB
-    dec ch
-    jnz .row
-    pop bp
-    pop dx
+    dec cl
+    test cl, 7Fh
+    jz .r
+    jmp .row
+.r:
+    mov di, ax
     ret
 
 ; -----------------------------------------------------------------------------
