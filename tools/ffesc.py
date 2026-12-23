@@ -37,7 +37,7 @@ TOP1, LOW0 = 200, 424                              # the ends: `top` above the o
 NFLIP, NPOSE = 4, dict(vga=5, cga=6, herc=6)       # (a flipper's poses, as each card's art has them)
 FLIPS = ("left", "right", "top", "claw")           # in the model's order everywhere: sprites, its records
 DISPLAYS = [(8, 8), (104, 440)]
-BALL = "esc-ball-crescent.json"                    # (the likely choice; -earthshine and -moon have the same keys)
+BALL = "esc-ball-earthshine.json"                  # (the owner, 2026-12-23: "its a bit clearer in a fast roll")
 _P, _SPR = {}, {}
 
 
