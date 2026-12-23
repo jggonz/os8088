@@ -6334,13 +6334,13 @@ that gives an answer of a condition. A wall that moves moves them.
 
 After every step every word of the model but `hitdrop` is compared (66 values and 84),
 clocks that are owed taken as what they stand for, and the step's events in order. Rows
-`flipper-staged-*`, `flipper-k640-staged-*`: 288 states and 13,500 to 15,800 steps, 293
+`flipper-staged-*`, `flipper-k640-staged-*`: 288 states and 13,500 to 15,800 steps, 294
 and 15,000 to 17,800. **All the same, on every card and both tables: no fault was found
 in either table's rules or physics.**
 
 `ffstage.py --breaks` takes a rule of each stage in the running guest, changes one
-instruction of it - a constant by one, a jump the other way - and plays the stage: 25
-rules of Event Horizon's and 20 of 640K's, every one seen, and the stages pass again when
+instruction of it - a constant by one, a jump the other way - and plays the stage: 26
+rules of Event Horizon's and 21 of 640K's, every one seen, and the stages pass again when
 it is put back.
 
 `ffe2.py`'s trace compares each step's events too, as 640K's always has.

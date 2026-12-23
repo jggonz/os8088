@@ -268,6 +268,7 @@ BREAKS = {
         ("sixteen launches", "ffp_ball_step.rel", r"dec ax", 1, "nop"),
         ("what is struck", "ffp_rules_all.moon", r"add word .*,0xfa", 1, "imm"),
         ("the rules' own", "ffp_rules_all.arch", r"jnc .*", 1, "turn"),
+        ("the exact limits", "ffp_rules_all.t4", r"and al,0x7", 1, "imm"),
         ("the step's own", "ffp_mhit.j", r"mov ax,0x2", 1, "imm")),
     "k640": (
         ("the fifteen cards", "ffk_fit.has", r"mov ax,0x1388", 1, "imm"),
@@ -288,6 +289,7 @@ BREAKS = {
         ("the switch", "ffp_ball_step.switch", r"mov word .*,0x0", 1, "imm"),
         ("the score's end", "ffp_rules.top", r"mov ax,0x967f", 1, "imm"),
         ("two holds", "ffp_freeze", r"jnl .*", 1, "turn"),
+        ("the exact limits", "ffp_rules.heat", r"jnc .*", 1, "turn"),
         ("a tilt's own", "ffp_rules.pc2", r"jnz .*", 1, "turn"),
         ("the step's own", "ffp_mhit.j", r"mov ax,0x2", 1, "imm")),
 }
@@ -314,7 +316,7 @@ def patch(g, label, pat, nth, how):
                     assert b[0] & 0xF0 == 0x70, line
                     b[0] ^= 1
                 else:
-                    b[-1 if "byte +" in t[2] or t[2][:6] in ("mov al", "cmp al", "cmp bl") else -2] += 1
+                    b[-1 if "byte +" in t[2] or t[2][:6] in ("mov al", "cmp al", "cmp bl", "and al") else -2] += 1
                 g.m.write(a + o, bytes(b))
                 return a + o, was
     raise AssertionError("no %r in %s" % (pat, label))

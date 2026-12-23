@@ -28211,7 +28211,7 @@ SOAK += (
           "model and every event after every step (FLIPPER-SPEC 97)",
           (("vga", 48), ("cga", 38), ("herc", 36)))
     + _ff("k640-staged", ("ffstage.py", "--table", "k640"), _FF_K640,
-          "The same for 640K, 293 states: fifteen cards, the programs and "
+          "The same for 640K, 294 states: fifteen cards, the programs and "
           "BOOT, Turbo's heat, the tilt, memory full (FLIPPER-SPEC 97)",
           (("vga", 65), ("cga", 50), ("herc", 46)))
     + _ff("whole-game", ("ffe18.py",), _FF_SHIPPED,
