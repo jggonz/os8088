@@ -13,14 +13,11 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 11
+FF_ABI      equ 12
 
 ; WHICH TABLE'S ENGINE this is assembled for (FLIPPER-SPEC 70): 1 Event
 ; Horizon, 2 640K (-DFF_TABLE=2, the engine alone). What a table has of its
 ; own is behind %if FF_TABLE; 640K's half of this file is ffk640a.inc
-%ifndef FF_TABLE
- %define FF_TABLE 1
-%endif
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
@@ -59,11 +56,15 @@ FFE_FRAME   equ 1               ; one displayed frame. -> AL = FFX_*; BL = the
                                 ; STATE WANTS playing (FLIPPER-SPEC 28; 0FFh:
                                 ; no opinion this frame)
 FFE_NVERB   equ 2
-FFE_HEADP   equ FFM_VERB + 2 * FFE_NVERB ; the engine's header: word, the
-                                ; offset of its FFE_HEADSZ-byte buffer for
-                                ; the table's head
-FFE_KMAPP   equ FFE_HEADP + 2   ; ...and of the 16 bytes OSAPI_KEY_MAP fills
+FFE_TABP    equ FFM_VERB + 2 * FFE_NVERB ; the engine's header: word, the
+                                ; offset of the FFE_TABSZ bytes it keeps for a
+                                ; table's code and head (FLIPPER-SPEC 85), the
+                                ; last of its segment
+FFE_TABSZ   equ 34816           ; (the whole head is read there first)
+FFE_KMAPP   equ FFE_TABP + 2    ; ...and of the 16 bytes OSAPI_KEY_MAP fills
                                 ; before every FFE_FRAME
+FFE_SCOREP  equ FFE_KMAPP + 2   ; ...and two words: where the score is, and the
+                                ; best since the game was opened (dwords)
 FFE_HEADSZ  equ 21504           ; 42 sectors: the head is read in one read
 FFX_GO      equ 0               ; FFE_FRAME: go on
 FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket
@@ -181,7 +182,19 @@ FFLD_UPLOAD equ 3               ; ES = a band of VGA art (planar), AX = the
 FFLD_BSIZE  equ 4               ; ES = a raw 6845 ball chunk -> AX = the roll
                                 ; segment's paragraphs, DX = the blur
                                 ; segment's (0: the roll segment holds both)
-FFLD_NVERB  equ 5
+FFLD_HEAD   equ 5               ; ES:SI = a whole head, checked, where it was
+                                ; read: the first of the FFE_TABSZ bytes the
+                                ; engine keeps for a table; AL = the card. What
+                                ; that card reads of it goes to the far end of
+                                ; them, the directory's places with it (FLIPPER-
+                                ; SPEC 85). -> SI = the head now; CF = 1: a
+                                ; directory that is not one
+FFLD_LINK   equ 6               ; ES:0 = the table's code (FFC_CODE), CX = its
+                                ; bytes, SI = the head, DX = the engine's data
+                                ; segment, AL = 1 when it is another table's
+                                ; than the last: put in its place and linked.
+                                ; CF = 1: not for this engine
+FFLD_NVERB  equ 7
 
 ; --- cards --------------------------------------------------------------------
 FFK_VGA     equ 0
@@ -275,11 +288,10 @@ FFT_HEADLEN equ 8               ; word: bytes of the HEAD - this header, the
 FFT_W       equ 10              ; word: the table's width, world pixels
 FFT_H       equ 12              ; word: ...and height, world lines
 FFT_NAME    equ 14              ; 16 bytes, NUL padded
-FFT_ENG     equ 30              ; byte: the engine that plays it (FFENG_*) ...
-FFENG_EH    equ 0               ; ...Event Horizon's
-FFENG_K640  equ 1               ; ...640K's (FLIPPER-SPEC 71)
-FFT_RSVD    equ 31
-FFT_DIR     equ 32              ; the directory: FFD_SIZE bytes an entry
+FFT_RSVD    equ 30              ; two bytes, 0
+FFT_NEED    equ 32              ; a byte a card (FFK_*): what a launch claims, in
+                                ; 2KB, the engine apart; and a byte 0
+FFT_DIR     equ 36              ; the directory: FFD_SIZE bytes an entry
 
 FFD_ID      equ 0               ; byte FFC_*
 FFD_CARD    equ 1               ; byte FFK_*
@@ -432,6 +444,9 @@ FFA_MAXG    equ 16              ; groups the engine runs
 FFAP_WHEN   equ 0               ; byte: 1 = only once a game has been played
 FFAP_TEXT   equ 1               ; two lines of FFW_COLS, as an objective's
 FFAP_SIZE   equ 1 + 2 * FFW_COLS
+FFC_CODE    equ 28              ; THE TABLE'S OWN CODE, every card's: an image and
+                                ; its fixups (tools/fftlink.py, fftab.inc), read
+                                ; into a claim, linked, and the claim given back
 FFC_REGIONS equ FFC_COLL        ; (the regions ride in FFC_COLL #1)
 FFT_MAPB    equ 48000           ; a level's map bytes: 160 x 300 cells
 FFT_REGB    equ 12000           ; the regions grid's: 80 x 150
@@ -621,30 +636,23 @@ FFQ_%1 equ FFQ_N
   %rotate 1
  %endrep
 %endmacro
-%if FF_TABLE = 1                ; (640K's own two lists: ffk640a.inc, below)
+; THE LIST BEGINS WITH WHAT THE ENGINE READS, for every table alike; a table's
+; own follow (FF_TABINC: its half of this file). A name here is never moved
     FFQ STEPS                   ; (ours: steps a displayed frame, rate / fps)
-    FFQ G, G_RAMP, G_LANE, RAMP_AX, DRAG_SH, VMAX, SUB_V
+    FFQ G, DRAG_SH, VMAX, SUB_V
     FFQ E_WALL, E_RUBBER, E_KICK, E_FLIP, SKIN, FLIP_REST, FRIC_N
-    FFQ KICK_MIN, BUMP_V, SLING_MIN, SLING_V, MOON_V, REST_V, CREEP_V
-    FFQ PUSH_SH, PUSH_MAX, SWING0, SWING1, SWING2
+    FFQ KICK_MIN, BUMP_V, SLING_MIN, SLING_V, REST_V, CREEP_V
+    FFQ PUSH_SH, PUSH_MAX, SWING0, SWING1, SWING2, SWING3
     FFQ W_UP, ACC_UP, W_DN, ACC_DN, W_SOFT, ACC_UP2, K_W, FBOX
     FFQ CAP0, CAP_U1, CAP_K1, CAP_K2, WCAP_K, WCAP_MIN
-    FFQ CAP_R, CAP_V, WELL_G, WELL_G_IN, DISK_R, HOLE_HOLD, HOLE_COOL
-    FFQ EJECT_VX, EJECT_VY, WORM_R, WORM_HOLD, WORM_COOL, WORM_V
-    FFQ RAMP_VMIN, FOOT_V, SPIN_UNIT, SPIN_DECAY
-    FFQ PL_MAX, PL_SUB, PL_STEP, PL_REST, KB_VY, KB_VX
-    ; the sixteen launches, in the order of the pull (ffsim's PL_V[0..15])
-    FFQ PL_V0, PL_V1, PL_V2, PL_V3, PL_V4, PL_V5, PL_V6, PL_V7
-    FFQ PL_V8, PL_V9, PL_V10, PL_V11, PL_V12, PL_V13, PL_V14, PL_V15
-    FFQ NUDGE, NUDGE_COOL, TILT_ADD, TILT_MAX, SERVE_T, BONUS_T, BONUS_MIN
-    FFQ DROP_RESET, SAVE_T, MODE_T, SKILL_T, ORBIT_WIN
+    FFQ NUDGE, NUDGE_COOL, TILT_ADD, TILT_MAX
     ; the model's cheaper-strike switches (sim/CHANGES.md, seventh pass).
     ; FBOX_FIT is ported: ffphys.inc builds either box from these (FLIPPER-SPEC
     ; 25), so the switch is the model's (on since 2026-12-22). CAP_SCALE is not, and
     ; tools/fftable.py refuses a table built with it on
     FFQ FBOX_FIT, FBOX_PAD, CAP_SCALE
-FFQ_SIZE    equ FFQ_N
-%endif
+FFQ_SHARED  equ FFQ_N
+FFQ_CAP     equ 320             ; the room the engine has for a table's
 
 ; --- FFC_PROPS: the table's props, as the model's compiled table has them ------
 ; a flipper (FFO_FLIP, three of them)
@@ -867,26 +875,11 @@ FFJF_SIZE   equ 12
 FFO_%1 equ FFO_N
  %assign FFO_N FFO_N + (%2)
 %endmacro
-%if FF_TABLE = 1
-    FFO FLIP, 3 * FFF_SIZE
-    FFO HOLE_X, 4
-    FFO HOLE_Y, 4
-    FFO WORM, 2 * 12            ; two wormholes: x, y (dwords), ox, oy (1.14)
-    FFO MOON_R, 2
-    FFO MOON_POS, 8 * 8         ; eight places: x, y (dwords)
-    FFO PL_X, 4
-    FFO PL_RESTY, 4
-    FFO RAMP_DX, 2
-    FFO RAMP_DY, 2
-    FFO RAMP_ENDY, 4
-    FFO RAMP_CROSSY, 4
-    FFO SLOW, 16                ; the slow zone: x0, y0, x1, y1 (dwords)
-    FFO COLS, 2
-    FFO ROWS, 2
-    FFO GATE, FFH_SIZE
-    FFO DROPS, 7 * FFH_SIZE
-    FFO BANK, 8                 ; the drop bank's cells: x0, y0, x1, y1
-%endif
+    ; what the engine reads, for every table alike; a table's own follow
+    FFO FLIP, 4 * FFF_SIZE      ; (a table with three leaves the last)
+    FFO GATE, FFH_SIZE          ; a patch over the map that comes and goes: its
+                                ; rows are the ones a fast move asks about...
+    FFO BANK, 8                 ; ...and the drop bank's: x0, y0, x1, y1
 ; the region ids the model names (ehcollide.REG), a byte each
 %macro FFOR 1-*
  %rep %0
@@ -894,16 +887,10 @@ FFO_%1 equ FFO_N
   %rotate 1
  %endrep
 %endmacro
-%if FF_TABLE = 2
-%include "ffk640a.inc"
-%else
-    FFOR ORBIT_L, ORBIT_R, WELL, FOOT_L, FOOT_R, RAMP_IN, WORM_A, WORM_B
-    FFOR DRAIN, KICKBACK, PLUNGER, TOPLANE1, TOPLANE3, SPIN_L, SPIN_R
-    FFOR ARCH_TOP, INLANE_L, INLANE_R, OUTLANE_L, OUTLANE_R, FEED
     FFOR SLING_L, SLING_R, BUMPER1, STANDUP1, STANDUP4
-    FFO PAD, FFO_N & 1
-FFO_SIZE    equ FFO_N           ; ...then the patches' bytes
-%endif
+    FFO PAD0, FFO_N & 1
+FFO_SHARED  equ FFO_N
+FFO_CAP     equ 640             ; the room the engine has for a table's
 
 ; --- FFC_TRIG ------------------------------------------------------------------
 FFG_SIN     equ 0               ; 1024 words, 1.14 (COS is SIN a quarter on)
@@ -940,9 +927,9 @@ FFEV_%1 equ FFEV_N
     FFEV LAUNCH, MOON, FLIP, FEED, NUDGE, EJECT, SERVE, LOCK, MODE, SINGULARITY
     FFEV HORIZON, LANES, ORBIT_DONE, OVER, SAVED, TILT, PLUNGE, SKILL, MODE_END
     FFEV BALL_END, JACKPOT
-%if FF_TABLE = 1                ; (640K's go on from here: ffk640a.inc)
-FFEV_LAST   equ FFEV_JACKPOT    ; the tables an event indexes run 0 to this
-%endif
+%ifdef FF_TABINC
+%include FF_TABINC              ; the table's half: its constants, its props' places,
+%endif                          ; its events from 40
 FFMAT_WALL  equ 1               ; a cell's material (bits 7-6)
 FFMAT_RUBBER equ 2
 FFMAT_KICK  equ 3

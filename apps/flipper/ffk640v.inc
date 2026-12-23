@@ -634,7 +634,8 @@ ffk_lampw:
     push cx
     push si
     push di
-    lea di, [si - ffk_lit - 1 + FFKS_LAMP]
+    mov di, si
+    sub di, ffk_lit + 1 - FFKS_LAMP
     xor ah, ah
     call ffe_due
     pop di
@@ -1145,6 +1146,9 @@ ffk_chippl:
 
 ; ffa_init's: every chip is on the plate, nothing loose has been told
 ffk_vinit:
+%ifdef FF_TEST
+    mov word [ffe_tlist], ffk_tlist
+%endif
     push ds
     pop es
     mov word [ffk_shown], 0FFFFh

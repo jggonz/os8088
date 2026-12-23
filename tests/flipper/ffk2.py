@@ -83,9 +83,7 @@ def record(card, steps):
 class Game(ffe1.Game):
     """The game's window open on 640K's own floppy: its engine's symbols."""
 
-    def __init__(self, ui, card):
-        super().__init__(ui, card)
-        self.e = ffe1.syms("ffk640")
+    TABLE = "ffk640"
 
     def state(self):
         """ffe1's, with every sprite's pose (a small card has more than Event
@@ -115,9 +113,20 @@ def boot(card):
 def reader(g):
     """bytes of a logged step -> (the 28 values, as KSim.snapshot packs them,
     the step count's low word, its events)."""
-    x = g.e["ffs_x"]
-    size = g.e["ffs_ev"] + 16 - x
-    at = {n: g.e["ffs_" + n] - x for n in (
+    at_, size = [], 0                                # (the table's list of places and bytes: ffk640.asm)
+    lst = struct.unpack("<40H", g.m.read(g.eat("ffk_tlist"), 80))
+    for a, n in zip(lst[::2], lst[1::2]):
+        if not n:
+            break
+        at_.append((a, n, size))
+        size += n
+
+    def where(name):
+        for a, n, o in at_:
+            if a <= g.e["ffs_" + name] < a + n:
+                return o + g.e["ffs_" + name] - a
+        raise KeyError(name)
+    at = {n: where(n) for n in (
         "y vx vy state timer fp pch pcv bug_i bug_on score drops gate ball mode mode_t cards lit turbo heat clip progs "
         "kb found dlit kickback parts bugn t nev ev").split()}
     U = struct.unpack_from

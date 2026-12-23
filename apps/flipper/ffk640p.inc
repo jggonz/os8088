@@ -5,10 +5,6 @@
 ; sound of its events, and - places kept, nothing in them yet - the displays,
 ; the music, attract mode and a clip's camera.
 ; =============================================================================
-FFE_DLINEC  equ 3200            ; (ffeng.asm's: PIT counts a line may take...
-FFE_ROT4    equ 73              ; ...and the status page's turn)
-FFE_ROT6    equ 109
-
 %include "ffk640v.inc"
 %include "ffk640c.inc"
 
@@ -100,6 +96,3 @@ ffa_image:
 ffe_cliptgt:                    ; a clip's camera: the ordinary one
     stc
     ret
-ffa_init equ ffk_vinit          ; FFE_INIT's
-
-ffa_on:     db 0, 0             ; (attract is never on)

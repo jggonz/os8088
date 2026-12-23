@@ -45,7 +45,7 @@ RATE = {"vga": 140, "cga": 120, "herc": 100}
 FIELDS = ["x", "y", "vx", "vy", "level", "state", "fp0", "fp1", "fp2", "score",
           "drops", "gate", "ball", "mode", "locks", "mult"]
 SNAP = struct.Struct("<iihhHHHHHIHHHHHHH")          # the 16, and the step count's low word
-BATCH = 256
+BATCH = 64                                    # ffeng.asm FFE_TBATCH
 TCAM = struct.Struct("<HHHBxH")                     # ffe_tlogcam's record: FFE_TCAM bytes
 
 # The model's trace, made in a process of its own: sim/ has modules whose

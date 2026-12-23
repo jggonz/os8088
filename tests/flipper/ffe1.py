@@ -16,6 +16,7 @@ WAIT STATES: every VGA figure here is a FLOOR.
     python3 tests/flipper/ffe1.py cga --look        # pictures only
 """
 import argparse
+import os
 import struct
 import subprocess
 import sys
@@ -50,6 +51,8 @@ def syms(name):
 class Game:
     """A booted machine with the game's window open, and its symbols."""
 
+    TABLE = "ffeh"                                # the table's own code (its map in build/)
+
     def __init__(self, ui, card):
         self.ui, self.m, self.card = ui, ui.m, card
         m = self.m
@@ -59,7 +62,7 @@ class Game:
         raw = m.read(m.sym("wm_wins"), G.MAX_WIN * G.WIN_SIZE)
         self.base = struct.unpack_from("<H", raw, w.i * G.WIN_SIZE + G.W_SEG)[0] << 4
         self.s = syms("flipper")
-        self.e = syms("ffeng")
+        self.e = {**syms("ffeng"), **syms(self.TABLE)}   # (one segment: FLIPPER-SPEC 85)
         self.v = syms(MODULE[card])
         self.ebase = self.vbase = None
 
@@ -391,6 +394,8 @@ def check(g, pic, n, fine=False):
 
 def build():
     OUT.mkdir(parents=True, exist_ok=True)
+    if os.environ.get("FF_NOBUILD"):                      # (a batch of runs on one build)
+        return
     subprocess.run(["make", "flipperdisk"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
 

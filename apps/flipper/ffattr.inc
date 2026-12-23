@@ -57,12 +57,12 @@ ffa_init:
     mov cx, ffa_z1 - ffa_z0
     rep stosb
     mov byte [ffa_kprev], 0FFh  ; (a key held as the game opens asks nothing)
-    mov si, ffe_head
+    mov si, [ffe_l + FFL_HEAD]
     mov cx, [si + FFT_NCHUNK]
     add si, FFT_DIR
     jcxz .auto
 .f:
-    cmp si, ffe_head + FFE_HEADSZ - FFD_SIZE ; (bytes off a disk: fenced)
+    cmp si, fft_base + FFE_TABSZ - FFD_SIZE ; (bytes off a disk: fenced)
     jae .auto
     cmp byte [si + FFD_ID], FFC_ATTRACT
     je .got
@@ -80,9 +80,9 @@ ffa_init:
     jc .auto
     cmp ax, FFE_HEADSZ
     ja .auto
-    add ax, ffe_head
+    add ax, [ffe_l + FFL_HEAD]
     mov dx, ax                  ; DX = the chunk's end
-    add si, ffe_head
+    add si, [ffe_l + FFL_HEAD]
     cmp byte [si], 1            ; (the format)
     jne .auto
     mov cl, [si + 1]
@@ -132,7 +132,7 @@ ffa_init:
 ; moon, which stands where it is. Clobbers everything but DS, ES
 ; -----------------------------------------------------------------------------
 ffa_enter:
-    mov byte [ffa_on], 1
+    mov byte [ffe_attr], 1
     xor ax, ax
     mov [ffa_at], ax
     mov [ffa_over], ax
@@ -253,7 +253,7 @@ ffa_nextpg:
 ; Clobbers everything but DS, ES
 ; -----------------------------------------------------------------------------
 ffa_image:
-    cmp byte [ffa_on], 0
+    cmp byte [ffe_attr], 0
     jne .on
     cmp byte [ffa_auto], 0
     je .no
@@ -290,7 +290,7 @@ ffa_image:
     jnz .done
     inc word [ffa_at]
     call ffa_cam
-    cmp byte [ffa_on], 0        ; (the view was at the plunger: a game began)
+    cmp byte [ffe_attr], 0        ; (the view was at the plunger: a game began)
     je .done
     call ffa_lamps
     dec word [ffa_pgc]
@@ -386,7 +386,7 @@ ffa_cam:
 ; DS; ES = DS
 ffa_begin:
     xor ax, ax
-    mov [ffa_on], al
+    mov [ffe_attr], al
     mov [ffa_leave], al
     mov [ffa_over], ax
     mov [ffe_cdir], al
@@ -526,7 +526,7 @@ ffa_keys:
     not ah
     and al, ah
     jz .r
-    cmp byte [ffa_on], 0
+    cmp byte [ffe_attr], 0
     je .r
     mov byte [ffa_leave], 1
 .r:
@@ -562,7 +562,7 @@ ffa_code:
 ; an attract page, AL = which) while attract runs and the table has pages.
 ; Preserves all but AX
 ffa_words:
-    cmp byte [ffa_on], 0
+    cmp byte [ffe_attr], 0
     je .no
     cmp word [ffa_pp], 0
     je .no
@@ -595,7 +595,6 @@ ffa_at:     dw 0                ; attract's clock: images since it began
 ffa_hold:   dw 0                ; images the view still rests
 ffa_over:   dw 0                ; images the game has been over, no clip showing
 ffa_pgc:    dw 0                ; images until the display's page turns
-ffa_on:     db 0                ; attract runs
 ffa_leave:  db 0                ; ...and a game was asked for: the view leaves
 ffa_dir:    db 0                ; the pan: 1 down, 0FFh up
 ffa_pgi:    db 0                ; the page that shows

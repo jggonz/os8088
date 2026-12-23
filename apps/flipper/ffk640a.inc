@@ -16,19 +16,10 @@
 FFQ_%1 equ FFQ_N
  %assign FFQ_N FFQ_N + 2 * (%2)
 %endmacro
-    FFQ STEPS, STEPS_TURBO      ; steps a frame, and with Turbo on
-    FFQ PARTS0                  ; (KSim.reset's own: parts a game starts with)
-    ; the ones the shared physics reads, ffsim's own
-    FFQ G, DRAG_SH, VMAX, SUB_V
-    FFQ E_WALL, E_RUBBER, E_KICK, E_FLIP, SKIN, FLIP_REST, FRIC_N
-    FFQ KICK_MIN, BUMP_V, SLING_MIN, SLING_V, REST_V, CREEP_V
-    FFQ PUSH_SH, PUSH_MAX, SWING0, SWING1, SWING2, SWING3
-    FFQ W_UP, ACC_UP, W_DN, ACC_DN, W_SOFT, ACC_UP2, K_W, FBOX
-    FFQ CAP0, CAP_U1, CAP_K1, CAP_K2, WCAP_K, WCAP_MIN
-    FFQ NUDGE, NUDGE_COOL, TILT_ADD, TILT_MAX, SERVE_T, BONUS_T, BONUS_MIN
+    FFQ STEPS_TURBO
+    FFQ PARTS0
+    FFQ SERVE_T, BONUS_T, BONUS_MIN
     FFQ DROP_RESET, SAVE_T, MODE_T, KB_VY, KB_VX
-    FFQ FBOX_FIT, FBOX_PAD, CAP_SCALE
-    ; 640K's
     FFQ G_LANE, WIND, WIND_T, SPK_V, BUG_V, E_PC, PC_BALL, PC_S
     FFQ BUS_V, BUS_TURNS, DROP_V, BOOT_T, BUG_T, BUG_BACK, BUG_PART
     FFQ HOLD_VIDEO, HOLD_DISK, HOLD_HALT, HOLD_MEMFULL, HOLD_BOOT, HOLD_PARITY
@@ -42,10 +33,7 @@ FFQ_SIZE    equ FFQ_N
 FFK_LEGSZ   equ 6
 
 ; --- FFC_PROPS -------------------------------------------------------------------
-    FFO FLIP, 4 * FFF_SIZE      ; left, right, upper, middle
-    FFO GATE, FFH_SIZE          ; the drive's door
     FFO CHIP, FFH_SIZE          ; ONE chip's patch (its place 0: see CHIPX)
-    FFO BANK, 8                 ; the bank's cells: x0, y0, x1, y1
     FFO CHIPX, 8 * 2            ; a column's first cell, a row's
     FFO CHIPY, 3 * 2
     FFO BCOL, 79                ; for a cell of the bank: the last column and
@@ -70,8 +58,6 @@ FFK_LEGSZ   equ 6
     FFO PC_TOP, 2
     FFO COLS, 2
     FFO ROWS, 2
-    ; the region ids the SHARED physics names (ffp_move)
-    FFOR SLING_L, SLING_R, BUMPER1, STANDUP1, STANDUP4
     FFO PAD, FFO_N & 1
 FFO_SIZE    equ FFO_N           ; ...then the two patches' bytes
 

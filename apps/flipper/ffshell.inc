@@ -187,13 +187,8 @@ ff_shscore:
     push es
     mov es, [ff_eds]
     push si
-    mov si, FFLK_SCORE
-    mov di, FFLK_HI
-    cmp byte [ff_eng], FFENG_EH
-    je .e
-    mov si, FFLK2_SCORE
-    mov di, FFLK2_HI
-.e:
+    mov si, [es:FFE_SCOREP]
+    mov di, [es:FFE_SCOREP + 2]
     mov ax, [es:si]
     mov dx, [es:si + 2]
     mov cx, [es:di]
@@ -726,8 +721,10 @@ ff_shpic:
     call ff_shfname
     call ff_shhead              ; ES:SI = the head
     jc .r0
-    mov al, [es:si + FFT_ENG]   ; the engine that plays it (ff_engine)
-    mov [ff_teng], al
+    mov ax, [es:si + FFT_NEED]  ; what a launch of it takes
+    mov [ff_need], ax
+    mov al, [es:si + FFT_NEED + 2]
+    mov [ff_need + 2], al
     mov cx, [es:si + FFT_NCHUNK]
     cmp cx, (FFSH_HEADB - FFT_DIR) / FFD_SIZE
     jbe .n

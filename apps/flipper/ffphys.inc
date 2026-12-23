@@ -32,58 +32,6 @@
 ; shift arithmetically - or toward zero where the model says shr().
 ; =============================================================================
 
-; DX:AX = %1 x %2 + %3 x %4, signed words (%2 and %4 not AX or DX). Clobbers
-; SI, DI
-%macro FP_DOT 4
-    mov ax, %1
-    imul %2
-    mov si, ax
-    mov di, dx
-    mov ax, %3
-    imul %4
-    add ax, si
-    adc dx, di
-%endmacro
-; DX:AX = %1 x %2 - %3 x %4
-%macro FP_DOTS 4
-    mov ax, %3
-    imul %4
-    mov si, ax
-    mov di, dx
-    mov ax, %1
-    imul %2
-    sub ax, si
-    sbb dx, di
-%endmacro
-; an event: code, argument in AL (or none)
-%macro FP_EMIT 1-2 0
- %ifnidni %2, al
-    mov al, %2
- %endif
-    mov ah, %1
-    call ffp_emit
-%endmacro
-; (v + 8192) >> 14 of DX:AX -> DX, inline (ffp_r14 without its call)
-%macro FP_R14D 0
-    add ax, 2000h
-    adc dx, 0
-    shl ax, 1
-    rcl dx, 1
-    shl ax, 1
-    rcl dx, 1
-%endmacro
-; the model's shr(v, n): AX / 2^CL toward zero
-%macro FP_SHRZ 0
-    or ax, ax
-    jns %%p
-    neg ax
-    shr ax, cl
-    neg ax
-    jmp short %%d
-%%p:
-    shr ax, cl
-%%d:
-%endmacro
 
 ; (v + 8192) >> 14, (v + 32768) >> 16, (v + 128) >> 8 of DX:AX -> AX
 ffp_r14:
@@ -164,139 +112,6 @@ ffp_cxrow:
     stc
     ret
 
-; -----------------------------------------------------------------------------
-; FP_MFAST - THE MOVE'S USUAL CASE, in registers: SI = dx, DI = dy, the floor
-; (level 0). The ball goes to the new place and CF = 0 when that place is a
-; FREE cell that neither the plunger gate's patch nor the drop bank can be on;
-; else nothing is changed, CF = 1 and ffp_move does the whole of it. The
-; start is kept at %1 (8 bytes) either way. What it leaves is what ffp_move
-; leaves on its free path: the place, [ffp_clean], [ffp_ckey].
-;
-; Ancestor: ffp_move's own front, ffp_cell and ffp_take (E2), which made this
-; trip through memory - 24 words read or written where this has 16, and a
-; multiply where this has ffp_rowt. Measured, CGA: the move 1,977 clocks ->
-; see FLIPPER-SPEC 12.5.
-; -----------------------------------------------------------------------------
-%macro FP_MFAST 2
-    mov ax, di
-    cwd
-    mov bx, [ffs_y]
-    mov cx, [ffs_y + 2]
-    mov [%1 + 4], bx
-    mov [%1 + 6], cx
-    add ax, bx
-    adc dx, cx
-    mov [ffs_y], ax
-    mov [ffs_y + 2], dx
-    cmp dx, 3
-    ja %%by
-    mov bl, ah
-    mov bh, dl
-    shl bx, 1
-    and bl, 0FCh
-    and ax, 1FFh
-    mov di, [ffp_rowt + bx]
-    cmp ax, [ffp_rowt + bx + 2]
-    jb %%r
-    inc di
-%%r:
-    cmp di, 300
-    jae %%by
-    mov ax, si
-    cwd
-    mov bx, [ffs_x]
-    mov cx, [ffs_x + 2]
-    mov [%1], bx
-    mov [%1 + 2], cx
-    add ax, bx
-    adc dx, cx
-    mov [ffs_x], ax
-    mov [ffs_x + 2], dx
-    or dh, dh
-    jnz %%bx
-    mov al, ah
-    mov ah, dl
-    shr ax, 1
-    cmp ax, 160
-    jae %%bx
-    mov si, ax
-    mov bx, di
-    shl bx, 1
-    mov bx, [ffp_r160 + bx]
-    add bx, si
-    mov es, [ffe_l + FFL_MAP0]
-    cmp byte [es:bx], 0
- %if %2 >= 0
-    jne %%hit
- %else
-    jne %%bx
- %endif
-    test byte [ffp_rowf + di], 3
-    jnz %%sp
-%%free:
-    mov ax, di                  ; the regions' cell: (row >> 1, column >> 1)
-    shr ax, 1
-    mov ah, al
-    mov bx, si
-    shr bx, 1
-    mov al, bl
-    mov [ffp_ckey], ax
-    mov byte [ffp_clean], 1
-    clc
-    ret
-%%sp:                           ; a row the gate's patch or the bank is on
- %if FF_TABLE = 2               ; (640K's: the door and the bank, by the
-    test byte [ffp_rowf + di], 1 ; column each ends at - 0 while there is
-    jz %%sp2                    ; nothing there to meet)
-    cmp si, [ffk_gx1]
-    jb %%bx
-%%sp2:
-    test byte [ffp_rowf + di], 2
-    jz %%free
-    cmp si, [ffk_bx1]
-    jae %%free
- %else
-    test byte [ffp_rowf + di], 1
-    jz %%sp2
-    cmp si, [ffo + FFO_GATE + FFH_CX0]
-    jae %%bx
-%%sp2:
-    test byte [ffp_rowf + di], 2
-    jz %%free
-    cmp si, [ffo + FFO_BANK + 4]
-    jae %%free
- %endif
-%%bx:
-    mov ax, [%1]
-    mov [ffs_x], ax
-    mov ax, [%1 + 2]
-    mov [ffs_x + 2], ax
-    jmp short %%by2
-%%by:
-    mov ax, [ffs_x]
-    mov [%1], ax
-    mov ax, [ffs_x + 2]
-    mov [%1 + 2], ax
-%%by2:
-    mov ax, [%1 + 4]
-    mov [ffs_y], ax
-    mov ax, [%1 + 6]
-    mov [ffs_y + 2], ax
-    mov al, 1                   ; CF = 1, ZF = 0: ffp_move's to do
-    or al, al
-    stc
-    ret
- %if %2 >= 0
-%%hit:                          ; SOLID, and the map's own cell (no patch can
-    mov al, [es:bx]             ; be the reason): straight to the bounce,
-    mov byte [ffp_half], %2     ; with no second look
-    mov bx, %1
-    call ffp_mhit
-    xor ax, ax                  ; CF = 1, ZF = 1: the move is made
-    stc
-    ret
- %endif
-%endmacro
 ffp_mfastw:
     FP_MFAST ffp_x0, 0          ; a whole move: where the step began
 ffp_mfast0:
@@ -389,44 +204,8 @@ ffp_cell:
     mov al, [es:bx]
     or al, al
     jnz .ret
-%if FF_TABLE = 2
-    jmp ffk_patches             ; (640K's door and its 24 chips: ffk640.inc)
-%else
-    cmp word [ffs_gate], 0
-    jne .drops
-    mov bx, ffo + FFO_GATE
-    call ffp_patch
-    jnz .ret
-.drops:
-    cmp word [ffs_drops], 0
-    je .zero
-    cmp si, [ffo + FFO_BANK]
-    jb .zero
-    cmp di, [ffo + FFO_BANK + 2]
-    jb .zero
-    cmp si, [ffo + FFO_BANK + 4]
-    jae .zero
-    cmp di, [ffo + FFO_BANK + 6]
-    jae .zero
-    mov bx, ffo + FFO_DROPS
-    xor cx, cx                  ; CL = i, CH = 1 << i
-    mov ch, 1
-.d:
-    test [ffs_drops], ch
-    jz .dn
-    call ffp_patch
-    jz .dn
-    xor ch, ch
-    mov [ffs_hitdrop], cx
-    or al, al
-    ret
-.dn:
-    add bx, FFH_SIZE
-    shl ch, 1
-    inc cl
-    cmp cl, 7
-    jb .d
-%endif
+    jmp [ffth + FFTH_CELL]        ; (what a table has over the map: its gate, its
+                                ; bank: AL, ZF as this routine's)
 .zero:
     xor al, al
 .ret:
@@ -437,11 +216,6 @@ ffp_cell:
 ; regions grid's byte at (line >> 2) x 80 + (x >> 10), 0 off it.
 ; Clobbers AX, BX, CX, DX, ES
 ; -----------------------------------------------------------------------------
-%if FF_TABLE = 2
-FFP_REGO    equ 0               ; (640K has no level 1: the grid alone is in
-%else                           ; FFL_MAP1's segment)
-FFP_REGO    equ FFT_MAPB
-%endif
 ffp_region:
     mov dx, [ffp_qy + 2]
     or dx, dx
@@ -474,7 +248,8 @@ ffp_region:
     cmp bx, FFT_REGB
     jae .off
     mov es, [ffe_l + FFL_MAP1]
-    mov al, [es:bx + FFP_REGO]
+    add bx, [ffth + FFTH_REGO]  ; (behind a table's second map, or alone)
+    mov al, [es:bx]
     ret
 .off:
     xor al, al
@@ -558,7 +333,7 @@ ffp_fnorm:
 ; hit's own [ffp_c], [ffp_s], [ffp_nx], [ffp_ny] are put back
 ffp_nfill:
     mov si, [ffp_nfi]           ; SI = 2 i, the flipper
-    cmp si, 2 * FFE_NFL
+    cmp si, [ffe_nfl2]
     jb .f
     ret                         ; (all there)
 .f:
@@ -733,7 +508,7 @@ ffp_flippers_move:
     add si, FFF_SIZE
     inc bx
     inc bx
-    cmp bx, 2 * FFE_NFL
+    cmp bx, [ffe_nfl2]
     jae .p5
     jmp .f
 .p5:
@@ -1464,15 +1239,7 @@ ffp_move:
     mov ax, [ffp_hd]
     or ax, ax
     js .stand
-%if FF_TABLE = 2
-    call ffk_chipdn
-%else
-    mov cl, al                  ; a drop target goes down
-    mov bl, 1
-    shl bl, cl
-    not bl
-    and [ffs_drops], bl
-%endif
+    call [ffth + FFTH_DROPDN]     ; a drop target goes down (AL, kept)
     FP_EMIT FFEV_DROP, al
     jmp short .leave
 .stand:
@@ -1571,19 +1338,9 @@ ffp_move:
     mov ax, [ffp_hd]
     or ax, ax
     js .st1
-%if FF_TABLE = 2
-    call ffk_chipq              ; (ZF = 1: it is down already)
+    call [ffth + FFTH_DROPQ]      ; (ZF = 1: it is down already)
     jz .st1
-    call ffk_chipdn
-%else
-    mov cl, al
-    mov bl, 1
-    shl bl, cl
-    test [ffs_drops], bl
-    jz .st1
-    not bl
-    and [ffs_drops], bl
-%endif
+    call [ffth + FFTH_DROPDN]
     FP_EMIT FFEV_DROP, al
 .st1:
     ret
@@ -1737,123 +1494,6 @@ ffp_slow:
     sub [ffs_vy], ax
     ret
 
-%if FF_TABLE = 1                ; EVENT HORIZON'S OWN, to ffp_near
-; ffp_plplace - the ball put where a serve puts it: plunger.x, plunger.rest_y
-; - 512 (a serve's place and a launch's). Clobbers AX, DX
-ffp_plplace:
-    mov ax, [ffo + FFO_PL_X]
-    mov [ffs_x], ax
-    mov ax, [ffo + FFO_PL_X + 2]
-    mov [ffs_x + 2], ax
-    mov ax, [ffo + FFO_PL_RESTY]
-    mov dx, [ffo + FFO_PL_RESTY + 2]
-    sub ax, 512
-    sbb dx, 0
-    mov [ffs_y], ax
-    mov [ffs_y + 2], dx
-    ret
-
-; =============================================================================
-; ffp_serve - Sim.serve()
-; =============================================================================
-ffp_serve:
-    call ffp_plplace
-    xor ax, ax
-    mov [ffs_vx], ax
-    mov [ffs_vy], ax
-    mov [ffs_level], ax
-    mov word [ffs_state], FFST_PLAY
-    mov word [ffs_gate], 1
-    mov [ffs_charge], ax
-    mov [ffs_reg], ax
-    mov word [ffp_rkey], 0FFFEh
-    mov bl, [ffp_rcl]           ; (region 0's class)
-    mov [ffp_rc], bl
-    mov [ffs_fside], ax
-    mov [ffs_fside + 2], ax
-    mov [ffs_fside + 4], ax
-    mov [ffs_bonus_hold], ax
-    FP_EMIT FFEV_SERVE
-    ret
-
-; =============================================================================
-; ffp_held - Sim.held(): the ball is in the hole, a wormhole, or waiting
-; =============================================================================
-ffp_held:
-    dec word [ffs_timer]
-    cmp word [ffs_bonus_hold], 0
-    je .t
-    mov ax, [ffq + FFQ_BONUS_T]
-    sub ax, [ffq + FFQ_BONUS_MIN]
-    cmp [ffs_timer], ax
-    jge .t
-    mov al, [ffs_lastkeys]
-    not al
-    and al, [ffs_keys]
-    test al, FFI_LEFT | FFI_RIGHT | FFI_PLUNGE
-    jz .t
-    mov word [ffs_timer], 0     ; a key cuts the end-of-ball count short
-.t:
-    cmp word [ffs_timer], 0
-    jg .r
-    mov ax, [ffs_state]
-    cmp ax, FFST_HOLE
-    jne .worm
-    cmp word [ffs_hole_serve], 0
-    je .eject
-    mov word [ffs_hole_serve], 0
-    jmp ffp_serve
-.eject:
-    inc word [ffs_ejects]
-    mov ax, [ffq + FFQ_EJECT_VX]
-    test byte [ffs_ejects], 1
-    jnz .e1
-    neg ax
-.e1:
-    mov [ffs_vx], ax
-    mov ax, [ffq + FFQ_EJECT_VY]
-    mov [ffs_vy], ax
-    mov ax, [ffq + FFQ_HOLE_COOL]
-    mov [ffs_cool_hole], ax
-    mov byte [ffp_busy], 1
-    mov word [ffs_state], FFST_PLAY
-    FP_EMIT FFEV_EJECT
-    ret
-.worm:
-    cmp ax, FFST_WORM
-    jne .drained
-    mov ax, [ffs_worm_to]
-    mov bx, 12
-    mul bx
-    add ax, ffo + FFO_WORM
-    mov bx, ax
-    mov si, bx
-    call ffp_at
-    call ffp_take
-    mov ax, [bx + 8]
-    imul word [ffq + FFQ_WORM_V]
-    call ffp_r14
-    mov [ffs_vx], ax
-    mov ax, [bx + 10]
-    imul word [ffq + FFQ_WORM_V]
-    call ffp_r14
-    mov [ffs_vy], ax
-    mov ax, [ffq + FFQ_WORM_COOL]
-    mov [ffs_cool_worm], ax
-    mov byte [ffp_busy], 1
-    mov word [ffs_state], FFST_PLAY
-    mov al, [ffs_worm_to]
-    inc al
-    FP_EMIT FFEV_EJECT, al
-    ret
-.drained:
-    cmp ax, FFST_DRAINED
-    jne .r
-    jmp ffp_serve
-.r:
-    ret
-
-%endif
 ; ffp_near - is the ball within CX of the place at BX (two dwords), in the
 ; model's way: |dx| < r, |dy| < r and dx^2 + dy^2 < r^2. CF = 1: yes, and
 ; [ffp_dx], [ffp_dy] = the ball less the place. Clobbers AX, DX, SI, DI
@@ -1908,907 +1548,6 @@ ffp_near:
     stc
     ret
 
-%if FF_TABLE = 1                ; EVENT HORIZON'S OWN, to ffp_setup
-; =============================================================================
-; ffp_ball_step - Sim.ball_step(keys)
-; =============================================================================
-ffp_ball_step:
-    mov word [ffp_vdirty], 0    ; (and [ffp_clean]: see .cl)
-    ; --- 2. forces --------------------------------------------------------------
-    cmp word [ffs_level], 0
-    je .f0
-    mov ax, [ffq + FFQ_G_RAMP]
-    add [ffs_vy], ax
-    mov ax, [ffs_y]             ; y < the ramp's crossing: its own slope
-    mov dx, [ffs_y + 2]
-    sub ax, [ffo + FFO_RAMP_CROSSY]
-    sbb dx, [ffo + FFO_RAMP_CROSSY + 2]
-    jge .drag0
-    mov ax, [ffq + FFQ_RAMP_AX]
-    sub [ffs_vx], ax
-.drag0:
-    jmp .drag
-.f0:
-    mov bx, [ffs_reg]           ; ONE TEST of the region's class (ffp_setup):
-    test byte [ffp_rcl + bx], FFRC_FORCE ; most of the table is none of the
-    jnz .f0s                    ; five this part of the step knows, and for
-    mov si, [ffs_vx]            ; those it is plain gravity, the drag and
-    mov ax, si                  ; the limit - IN REGISTERS. And the drag is
-    or ax, ax                   ; v >> DRAG_SH toward zero, NOTHING for a
-    jns .sx                     ; speed under 1 << DRAG_SH ([ffp_dragm]),
-    neg ax                      ; which at this table's limit is nearly
-.sx:                            ; every step: neither shift is made
-    cmp ax, [ffp_dragm]
-    jae .f0s                    ; (the long way; nothing is written yet)
-    mov di, [ffs_vy]
-    add di, [ffq + FFQ_G]
-    mov dx, di
-    or dx, dx
-    jns .sy
-    neg dx
-.sy:
-    cmp dx, [ffp_dragm]
-    jae .f0s
-    mov [ffs_vy], di
-    cmp ax, dx                  ; (ffp_speed's lines, on the registers)
-    ja .sm
-    xchg ax, dx
-.sm:
-    mov bx, dx
-    shl dx, 1
-    add dx, bx
-    mov cl, 3
-    shr dx, cl
-    add ax, dx
-    cmp ax, [ffq + FFQ_VMAX]
-    ja .slim
-    mov [ffp_m], ax
-    jmp .mv1
-.slim:
-    call ffp_clamp              ; over the limit: slowed until it is not
-    mov [ffp_m], ax
-    jmp .mv
-.f0s:
-    mov al, [ffs_reg]
-    cmp al, [ffo + FFO_R_ORBIT_L]
-    je .lane
-    cmp al, [ffo + FFO_R_ORBIT_R]
-    jne .open
-.lane:
-    mov ax, [ffq + FFQ_G]
-    cmp word [ffs_vy], 0
-    jge .l1
-    mov ax, [ffq + FFQ_G_LANE]
-.l1:
-    add [ffs_vy], ax
-    jmp .drag
-.open:
-    mov bx, [ffq + FFQ_G]
-    add [ffs_vy], bx
-    cmp al, [ffo + FFO_R_WELL]
-    jne .drag
-    cmp word [ffs_cool_hole], 0
-    jne .drag
-    mov ax, [ffo + FFO_HOLE_X]  ; the hole's pull
-    sub ax, [ffs_x]
-    mov [ffp_dx], ax
-    mov dx, [ffo + FFO_HOLE_Y]
-    sub dx, [ffs_y]
-    mov [ffp_dy], dx
-    call ffp_dir64
-    call ffp_norm
-    mov cx, [ffq + FFQ_WELL_G]
-    mov ax, [ffp_dx]
-    or ax, ax
-    jns .w1
-    neg ax
-.w1:
-    cmp ax, [ffq + FFQ_DISK_R]
-    jge .w3
-    mov ax, [ffp_dy]
-    or ax, ax
-    jns .w2
-    neg ax
-.w2:
-    cmp ax, [ffq + FFQ_DISK_R]
-    jge .w3
-    mov cx, [ffq + FFQ_WELL_G_IN]
-.w3:
-    cmp word [ffs_mode], 2
-    jne .w4
-    mov ax, cx                  ; Gravity Shift: three times as hard
-    shl cx, 1
-    add cx, ax
-.w4:
-    mov ax, [ffp_nx]
-    imul cx
-    call ffp_r14
-    add [ffs_vx], ax
-    mov ax, [ffp_ny]
-    imul cx
-    call ffp_r14
-    add [ffs_vy], ax
-.drag:
-    mov cl, [ffq + FFQ_DRAG_SH]
-    mov ax, [ffs_vx]
-    FP_SHRZ
-    sub [ffs_vx], ax
-    mov ax, [ffs_vy]
-    FP_SHRZ
-    sub [ffs_vy], ax
-    call ffp_clamp
-    mov [ffp_m], ax
-    mov bl, [ffs_reg]           ; the scoop at an orbit's foot is sprung
-    cmp bl, [ffo + FFO_R_FOOT_L]
-    je .foot
-    cmp bl, [ffo + FFO_R_FOOT_R]
-    jne .mv
-.foot:
-    cmp word [ffs_vy], 0
-    jle .mv
-    cmp ax, [ffq + FFQ_FOOT_V]
-    jle .mv
-    cmp word [ffs_level], 0
-    jne .mv
-    mov cl, 2
-    mov ax, [ffs_vx]
-    FP_SHRZ
-    sub [ffs_vx], ax
-    mov ax, [ffs_vy]
-    FP_SHRZ
-    sub [ffs_vy], ax
-.mv:
-    cmp word [ffs_level], 0
-    je .mv0
-    mov ax, [ffs_x]             ; the ramp: the long way, as it was. x0, y0
-    mov [ffp_x0], ax
-    mov ax, [ffs_x + 2]
-    mov [ffp_x0 + 2], ax
-    mov ax, [ffs_y]
-    mov [ffp_y0], ax
-    mov ax, [ffs_y + 2]
-    mov [ffp_y0 + 2], ax
-    mov ax, [ffp_m]
-    cmp ax, [ffq + FFQ_SUB_V]
-    jle .gone
-    mov ax, [ffs_vx]
-    sar ax, 1
-    mov dx, [ffs_vy]
-    sar dx, 1
-    mov cl, 1
-    call ffp_move
-    jmp short .ghalf
-.gone:
-    mov ax, [ffs_vx]
-    mov dx, [ffs_vy]
-    xor cl, cl
-    call ffp_move
-    jmp .cl                     ; (no flipper and no moon up there)
-.mv0:
-    mov si, [ffs_vx]
-    mov di, [ffs_vy]
-    mov ax, [ffp_m]
-.mv1:
-..@ffp_t_mv:
-    ; --- 3. move: FP_MFAST's way first, ffp_move's when that will not do ------
-    cmp ax, [ffq + FFQ_SUB_V]
-    jg .two
-    call ffp_mfastw
-    jnc .flf
-    jz .fl
-    mov ax, [ffs_vx]
-    mov dx, [ffs_vy]
-    xor cl, cl
-    call ffp_move
-    jmp short .fl
-.two:
-    sar si, 1
-    sar di, 1
-    call ffp_mfast0
-    jnc .half
-    jz .half
-    mov ax, [ffs_vx]
-    sar ax, 1
-    mov dx, [ffs_vy]
-    sar dx, 1
-    mov cl, 1
-    call ffp_move
-.half:
-    cmp word [ffs_level], 0
-    jne .ghalf
-    mov si, [ffs_vx]            ; the second half, on the velocity as the
-    mov bx, si                  ; first left it
-    sar bx, 1
-    sub si, bx
-    mov di, [ffs_vy]
-    mov bx, di
-    sar bx, 1
-    sub di, bx
-    call ffp_mfast1
-    jnc .fl
-    jz .fl
-.ghalf:
-    mov ax, [ffs_vx]
-    mov bx, ax
-    sar bx, 1
-    sub ax, bx
-    mov dx, [ffs_vy]
-    mov bx, dx
-    sar bx, 1
-    sub dx, bx
-    mov cl, 1
-    call ffp_move
-.fl:
-    ; --- 4. flippers, 5. the moon ------------------------------------------------
-    cmp word [ffs_level], 0
-    je .fl0
-    jmp .cl
-.fl0:
-..@ffp_t_flip0:
-    mov al, [ffs_x + 3]         ; THE FLIPPERS' BOXES, in whole units first
-    or al, [ffs_y + 3]          ; (ffp_setup's bands; a place whose whole
-    jz .fl1                     ; part is not a word goes the long way)
-    jmp .fall
-.flf:                           ; (from FP_MFAST: both whole parts are words)
-..@ffp_t_flip0f:
-.fl1:
-    mov dx, [ffs_y + 1]
-    cmp dx, [ffp_fany]          ; outside every box's lines: all three are
-    jb .fnone                   ; away, which is what the test would say
-    cmp dx, [ffp_fany + 2]
-    ja .fnone
-    mov si, ffp_fband
-    xor ax, ax
-.fb:
-    cmp dx, [si]
-    jb .faway
-    cmp dx, [si + 2]
-    ja .faway
-    mov cx, [ffs_x + 1]
-    cmp cx, [si + 4]
-    jb .faway
-    cmp cx, [si + 6]
-    ja .faway
-    push ax
-    push si
-    call ffp_flipper_hit        ; (its own test is the exact one)
-    pop si
-    pop ax
-    mov dx, [ffs_y + 1]         ; (it may have moved the ball)
-    jmp short .fnext
-.faway:
-    mov bx, ax
-    shl bx, 1
-    mov word [ffs_fside + bx], 0
-.fnext:
-    add si, 8
-    inc ax
-    cmp ax, 3
-    jb .fb
-    jmp short .fdone
-.fall:
-    xor ax, ax
-    call ffp_flipper_hit
-    mov ax, 1
-    call ffp_flipper_hit
-    mov ax, 2
-    call ffp_flipper_hit
-..@ffp_t_flip1a:
-    jmp short .moon
-.fnone:
-    cmp byte [ffp_fsz], 0       ; (the three sides are 0 already: the usual
-    jne .fdone                  ; step writes nothing)
-    xor ax, ax
-    mov [ffs_fside], ax
-    mov [ffs_fside + 2], ax
-    mov [ffs_fside + 4], ax
-    mov byte [ffp_fsz], 1
-.fdone:
-..@ffp_t_flip1:
-    cmp dx, [ffp_mband]         ; THE MOON'S LINES (DX = the ball's): off
-    jb .cl                      ; them it is not near, whichever of its
-    cmp dx, [ffp_mband + 2]     ; places it is at
-    ja .cl
-.moon:
-    mov bx, [ffs_moon]
-    mov cl, 3
-    shl bx, cl
-    add bx, ffo + FFO_MOON_POS
-    mov cx, [ffo + FFO_MOON_R]
-    call ffp_near
-    jnc .cl
-    mov ax, [ffp_dx]
-    mov dx, [ffp_dy]
-    call ffp_dir64
-    mov [ffp_mn], ax
-    mov byte [ffp_vdirty], 1
-    mov byte [ffp_clean], 0
-    mov bx, [ffq + FFQ_E_KICK]
-    mov cx, [ffq + FFQ_MOON_V]
-    call ffp_bounce
-    FP_DOT [ffp_dx], word [ffp_nx], [ffp_dy], word [ffp_ny]
-    call ffp_r14
-    neg ax
-    add ax, [ffo + FFO_MOON_R]  ; d = r - r14(dx nx + dy ny)
-    jle .mo
-    mov cx, ax
-    imul word [ffp_nx]
-    call ffp_r14
-    cwd
-    add [ffs_x], ax
-    adc [ffs_x + 2], dx
-    mov ax, cx
-    imul word [ffp_ny]
-    call ffp_r14
-    cwd
-    add [ffs_y], ax
-    adc [ffs_y + 2], dx
-.mo:
-    FP_EMIT FFEV_MOON
-.cl:
-..@ffp_t_cl:
-    cmp word [ffp_vdirty], 0100h ; THE USUAL STEP: nothing touched the
-    jne .cls                    ; velocity after the limit, and the ball is
-.ckq:                           ; where the move found a free cell. The pinch
-    mov ax, [ffp_ckey]          ; test would find that cell free again, and
-    cmp ax, [ffp_rkey]          ; the regions' cell is the one it was in: no
-    jne .rnew                   ; lookup at all, and nothing to enter
-    test byte [ffp_rc], FFRC_FLOOR
-    jnz .rsame
-    jmp .gate
-.rsame:
-    mov ax, [ffs_reg]
-    mov [ffp_was], ax
-    mov [ffp_r], ax
-    jmp .floor
-.rnew:
-    mov [ffp_rkey], ax
-    cmp ah, 150
-    jae .roff
-    mov bl, ah                  ; (row >> 1) x 80 + (column >> 1)
-    xor bh, bh
-    shl bx, 1
-    mov bx, [ffp_r160 + bx]
-    shr bx, 1
-    xor ah, ah
-    add bx, ax
-    mov es, [ffe_l + FFL_MAP1]
-    mov al, [es:bx + FFT_MAPB]
-.rq:
-    cmp al, [ffs_reg]           ; another cell of the region it was in, on
-    jne .over1                  ; the floor (FFRC_UP: the class is not the
-    mov ah, [ffp_rc]            ; floor's): the same as the same cell
-    test ah, FFRC_UP | FFRC_FLOOR
-    jnz .rq1
-    jmp .gate
-.rq1:
-    js .over1
-    jmp .rsame
-.roff:
-    xor al, al
-    jmp short .rq
-.cls:
-    cmp byte [ffp_vdirty], 0    ; nothing has touched the velocity since it
-    je .cl1                     ; was last held to the limit
-    call ffp_clamp              ; a flipper or a kicker may have passed the limit
-.cl1:
-    cmp byte [ffp_clean], 0
-    jne .ckq
-    call ffp_here
-    jnz .pinch
-    call ffp_key                ; (free: its cell is the regions' as well)
-    jmp .ckq
-.pinch:
-    mov ax, [ffp_x0]            ; pinched: it stays put
-    mov [ffs_x], ax
-    mov ax, [ffp_x0 + 2]
-    mov [ffs_x + 2], ax
-    mov ax, [ffp_y0]
-    mov [ffs_y], ax
-    mov ax, [ffp_y0 + 2]
-    mov [ffs_y + 2], ax
-    inc word [ffs_reverts]
-.over:
-    ; --- 5. what the ball is over -------------------------------------------------
-    mov word [ffp_rkey], 0FFFEh ; (the long way: no cell is remembered)
-    mov si, ffs_x
-    call ffp_at
-    call ffp_region
-.over1:
-    xor ah, ah
-    mov bx, [ffs_reg]
-    mov [ffp_was], bx
-    mov [ffs_reg], ax
-    mov [ffp_r], ax
-    cmp word [ffs_level], 0
-    jne .up
-    mov bx, ax                  ; the region's class: most are none of the
-    mov bl, [ffp_rcl + bx]      ; seven the floor knows, and when the ball
-    mov [ffp_rc], bl            ; has not crossed into another the step is
-    test bl, FFRC_FLOOR         ; over but for the gate
-    jz .edge
-    jmp .floor
-.up:                            ; on the ramp: back out of its mouth, or off its end
-    mov word [ffp_rkey], 0FFFEh ; (the class below is the floor's alone)
-    mov byte [ffp_rc], FFRC_UP
-    cmp al, [ffo + FFO_R_RAMP_IN]
-    jne .end
-    FP_DOT [ffs_vx], word [ffo + FFO_RAMP_DX], [ffs_vy], word [ffo + FFO_RAMP_DY]
-    or dx, dx
-    jns .end
-    xor al, al
-    call ffp_herel
-    jnz .upr
-    mov word [ffs_level], 0
-    FP_EMIT FFEV_RAMP_BACK
-.upr:
-    ret
-.end:
-    mov ax, [ffo + FFO_RAMP_ENDY] ; y > the ramp's end and x < 80
-    mov dx, [ffo + FFO_RAMP_ENDY + 2]
-    sub ax, [ffs_y]
-    sbb dx, [ffs_y + 2]
-    jge .upr
-    cmp word [ffs_x + 2], 0
-    jne .upr
-    cmp word [ffs_x], 80 * 256
-    jae .upr
-    xor al, al
-    call ffp_herel
-    jnz .upr
-    mov word [ffs_level], 0
-    mov cl, 1
-    mov ax, [ffs_vx]
-    FP_SHRZ
-    mov [ffs_vx], ax
-    mov ax, [ffs_vy]
-    FP_SHRZ
-    mov [ffs_vy], ax
-    FP_EMIT FFEV_RAMP_DONE
-    ret
-.floor:
-    cmp al, [ffo + FFO_R_WELL]
-    jne .nwell
-    cmp word [ffs_cool_hole], 0
-    jne .edge0
-    mov bx, ffo + FFO_HOLE_X
-    mov cx, [ffq + FFQ_CAP_R]
-    call ffp_near
-    jnc .edge0
-    mov ax, [ffp_m]
-    cmp ax, [ffq + FFQ_CAP_V]
-    jge .edge0
-    mov si, ffo + FFO_HOLE_X
-    call ffp_at
-    call ffp_take
-    xor ax, ax
-    mov [ffs_vx], ax
-    mov [ffs_vy], ax
-    mov word [ffs_state], FFST_HOLE
-    mov ax, [ffq + FFQ_HOLE_HOLD]
-    mov [ffs_timer], ax
-    FP_EMIT FFEV_HOLE
-    ret
-.edge0:
-    jmp .edge
-.nwell:
-    cmp al, [ffo + FFO_R_WORM_A]
-    je .wormq
-    cmp al, [ffo + FFO_R_WORM_B]
-    jne .nworm
-.wormq:
-    cmp word [ffs_cool_worm], 0
-    jne .edge0
-    sub al, [ffo + FFO_R_WORM_A]
-    xor ah, ah
-    mov [ffp_kk], ax            ; k
-    mov bx, 12
-    mul bx
-    add ax, ffo + FFO_WORM
-    mov bx, ax
-    mov cx, [ffq + FFQ_WORM_R]
-    call ffp_near
-    jnc .edge0
-    mov si, bx
-    call ffp_at
-    call ffp_take
-    xor ax, ax
-    mov [ffs_vx], ax
-    mov [ffs_vy], ax
-    mov word [ffs_state], FFST_WORM
-    mov ax, 1
-    sub ax, [ffp_kk]
-    mov [ffs_worm_to], ax
-    mov ax, [ffq + FFQ_WORM_HOLD]
-    mov [ffs_timer], ax
-    mov al, [ffp_kk]
-    FP_EMIT FFEV_WORM, al
-    ret
-.nworm:
-    cmp al, [ffo + FFO_R_RAMP_IN]
-    jne .nramp
-    FP_DOT [ffs_vx], word [ffo + FFO_RAMP_DX], [ffs_vy], word [ffo + FFO_RAMP_DY]
-    call ffp_r14
-    cmp ax, [ffq + FFQ_RAMP_VMIN]
-    jle .edge0
-    mov al, 1
-    call ffp_herel
-    jnz .edge0
-    mov word [ffp_rkey], 0FFFEh
-    mov byte [ffp_rc], FFRC_UP
-    mov word [ffs_level], 1
-    FP_EMIT FFEV_RAMP_IN
-    jmp .edge
-.nramp:
-    cmp al, [ffo + FFO_R_DRAIN]
-    jne .ndrain
-    mov word [ffs_state], FFST_DRAINED
-    mov ax, [ffq + FFQ_SERVE_T]
-    mov [ffs_timer], ax
-    FP_EMIT FFEV_DRAIN
-    ret
-.ndrain:
-    cmp al, [ffo + FFO_R_KICKBACK]
-    jne .nkick
-    cmp word [ffs_kickback], 0
-    je .edge1
-    cmp word [ffs_vy], 0
-    jle .edge1
-    mov word [ffs_kickback], 0
-    mov ax, [ffq + FFQ_KB_VY]
-    neg ax
-    mov [ffs_vy], ax
-    mov ax, [ffq + FFQ_KB_VX]
-    mov [ffs_vx], ax
-    FP_EMIT FFEV_KICKBACK
-.edge1:
-    jmp .edge
-.nkick:
-    cmp al, [ffo + FFO_R_PLUNGER]
-    jne .edge
-    mov ax, [ffo + FFO_PL_RESTY] ; y > rest_y - PL_REST, and nearly still
-    mov dx, [ffo + FFO_PL_RESTY + 2]
-    sub ax, [ffq + FFQ_PL_REST]
-    sbb dx, 0
-    sub ax, [ffs_y]
-    sbb dx, [ffs_y + 2]
-    jge .edge
-    mov ax, [ffs_vy]
-    cmp ax, -64
-    jle .edge
-    cmp ax, 64
-    jge .edge
-    test byte [ffs_keys], FFI_PLUNGE
-    jz .rel
-    mov ax, [ffs_charge]
-    cmp ax, [ffq + FFQ_PL_MAX]
-    jge .edge
-    inc word [ffs_charge]
-    jmp short .edge
-.rel:
-    mov ax, [ffs_charge]
-    or ax, ax
-    jz .edge
-    ; the PLACE the pull reached (0..15, four to a notch) picks the speed,
-    ; and the launch starts where a serve puts the ball: the same sixteen
-    ; flights every time (sim/CHANGES.md, "sixteen launches")
-    mov [ffe_plrel], ax         ; (the picture's: the cap's way back,
-    mov dx, [ffs_t]             ; FLIPPER-SPEC 58.3; not the model's state)
-    mov [ffe_plt], dx
-    dec ax
-    xor dx, dx
-    div word [ffq + FFQ_PL_SUB]
-    shl ax, 1
-    mov bx, ax
-    mov ax, [ffq + FFQ_PL_V0 + bx]
-    neg ax
-    mov [ffs_vy], ax
-    call ffp_plplace
-    xor ax, ax
-    mov [ffs_vx], ax
-    mov [ffs_charge], ax
-    mov word [ffp_rkey], 0FFFEh ; (the ball was put somewhere: no cell is remembered)
-    FP_EMIT FFEV_PLUNGE
-.edge:
-    ; --- entering a region ----------------------------------------------------------
-    mov ax, [ffp_r]
-    mov bx, [ffp_was]
-    cmp ax, bx
-    jne .ed0
-    jmp .gate
-.ed0:
-    test byte [ffp_rc], FFRC_EDGE
-    jnz .ed1
-    jmp .gate
-.ed1:
-    cmp al, [ffo + FFO_R_TOPLANE1]
-    jb .nlane
-    cmp al, [ffo + FFO_R_TOPLANE3]
-    ja .nlane
-    sub al, [ffo + FFO_R_TOPLANE1]
-    FP_EMIT FFEV_TOPLANE, al
-    jmp .gate
-.nlane:
-    cmp al, [ffo + FFO_R_SPIN_L]
-    je .spin
-    cmp al, [ffo + FFO_R_SPIN_R]
-    jne .nspin
-.spin:
-    sub al, [ffo + FFO_R_SPIN_L]
-    xor ah, ah
-    mov si, ax
-    shl si, 1
-    mov ax, [ffs_vy]
-    or ax, ax
-    jns .sp1
-    neg ax
-.sp1:
-    cmp ax, [ffs_spin_v + si]
-    jle .gate0
-    mov [ffs_spin_v + si], ax
-    mov byte [ffp_busy], 1
-.gate0:
-    jmp .gate
-.nspin:
-    cmp al, [ffo + FFO_R_ORBIT_L]
-    je .orb
-    cmp al, [ffo + FFO_R_ORBIT_R]
-    jne .norb
-.orb:
-    cmp word [ffs_vy], 0
-    jge .norb
-    cmp bl, [ffo + FFO_R_SPIN_L]
-    je .orb1
-    cmp bl, [ffo + FFO_R_SPIN_R]
-    jne .norb
-.orb1:
-    sub al, [ffo + FFO_R_ORBIT_L]
-    FP_EMIT FFEV_ORBIT, al
-    jmp short .gate
-.norb:
-    mov ax, [ffp_r]
-    cmp al, [ffo + FFO_R_ARCH_TOP]
-    jne .narch
-    xor al, al
-    cmp word [ffs_vx], 0
-    jle .ar1
-    inc al
-.ar1:
-    FP_EMIT FFEV_ARCH, al
-    jmp short .gate
-.narch:
-    cmp al, [ffo + FFO_R_INLANE_L]
-    je .inl
-    cmp al, [ffo + FFO_R_INLANE_R]
-    jne .ninl
-.inl:
-    sub al, [ffo + FFO_R_INLANE_L]
-    FP_EMIT FFEV_INLANE, al
-    jmp short .gate
-.ninl:
-    cmp al, [ffo + FFO_R_OUTLANE_L]
-    je .outl
-    cmp al, [ffo + FFO_R_OUTLANE_R]
-    jne .noutl
-.outl:
-    sub al, [ffo + FFO_R_OUTLANE_L]
-    FP_EMIT FFEV_OUTLANE, al
-    jmp short .gate
-.noutl:
-    cmp al, [ffo + FFO_R_FEED]
-    jne .gate
-    cmp word [ffs_vy], 0
-    jle .gate
-    FP_EMIT FFEV_FEED
-.gate:
-    ; --- the plunger gate shuts behind the ball -------------------------------------
-    cmp word [ffs_gate], 0
-    je .r
-    mov ax, [ffs_reg]
-    cmp al, [ffo + FFO_R_PLUNGER]
-    je .r
-    mov si, ffs_x
-    call ffp_at
-    call ffp_cxrow
-    jc .shut
-    mov bx, ffo + FFO_GATE
-    call ffp_patch
-    jnz .r
-.shut:
-    mov word [ffs_gate], 0
-    FP_EMIT FFEV_LAUNCH
-.r:
-    ret
-
-; =============================================================================
-; ffp_step - Sim.step(keys): AL = the step's input byte (FFI_*)
-; =============================================================================
-ffp_step:
-..@ffp_t_step0:
-    inc word [ffs_t]
-    jnz .t
-    inc word [ffs_t + 2]
-.t:
-    mov word [ffs_nev], 0
-    mov [ffs_keys], al
-    call ffp_flippers_move
-..@ffp_t_fm1:
-    mov dx, [ffs_state]
-    cmp dx, FFST_OVER
-    jne .live
-    jmp .last
-.live:
-    cmp byte [ffp_busy], 0      ; NOTHING IS COUNTING ([ffp_busy], kept at
-    jne .count                  ; .st): the usual step
-    cmp dx, FFST_PLAY
-    jne .hold
-    jmp .play
-.hold:
-    jmp .held
-.count:
-    cmp word [ffs_cool_hole], 0
-    je .c1
-    dec word [ffs_cool_hole]
-.c1:
-    cmp word [ffs_cool_worm], 0
-    je .c2
-    dec word [ffs_cool_worm]
-.c2:
-    cmp word [ffs_nudge_cool], 0
-    je .c3
-    dec word [ffs_nudge_cool]
-.c3:
-    xor si, si                  ; the spinners turn on their own
-.spin:
-    mov ax, [ffs_spin_v + si]
-    or ax, ax
-    jz .sn
-    add [ffs_spin_a + si], ax
-    mov dx, [ffs_spin_a + si]
-    cmp dx, [ffq + FFQ_SPIN_UNIT]
-    jl .s1
-    sub dx, [ffq + FFQ_SPIN_UNIT]
-    mov [ffs_spin_a + si], dx
-    push ax
-    mov ax, si
-    shr al, 1
-    FP_EMIT FFEV_SPIN, al
-    pop ax
-.s1:
-    mov dx, ax                  ; v -= (v >> SPIN_DECAY) + 1, not under 0
-    mov cl, [ffq + FFQ_SPIN_DECAY]
-    sar dx, cl
-    inc dx
-    sub ax, dx
-    jg .s2
-    xor ax, ax
-.s2:
-    mov [ffs_spin_v + si], ax
-.sn:
-    inc si
-    inc si
-    cmp si, 4
-    jb .spin
-    cmp word [ffs_drop_t], 0    ; the bank resets once the ball is clear of it
-    je .st
-    dec word [ffs_drop_t]
-    jnz .st
-    mov si, ffs_x
-    call ffp_at
-    call ffp_cxrow
-    jc .dclear
-    mov ax, [ffo + FFO_BANK]
-    sub ax, 2
-    cmp si, ax
-    jl .dclear
-    mov ax, [ffo + FFO_BANK + 2]
-    sub ax, 2
-    cmp di, ax
-    jl .dclear
-    mov ax, [ffo + FFO_BANK + 4]
-    add ax, 2
-    cmp si, ax
-    jge .dclear
-    mov ax, [ffo + FFO_BANK + 6]
-    add ax, 2
-    cmp di, ax
-    jge .dclear
-    mov word [ffs_drop_t], 1
-    jmp short .st
-.dclear:
-    mov word [ffs_drops], 7Fh
-.st:
-    mov ax, [ffs_cool_hole]     ; [ffp_busy]: one of the five is still running
-    or ax, [ffs_cool_worm]      ; (whatever sets one after this raises it)
-    or ax, [ffs_nudge_cool]
-    or ax, [ffs_spin_v]
-    or ax, [ffs_spin_v + 2]
-    or ax, [ffs_drop_t]
-    jz .st1
-    mov al, 1
-.st1:
-    mov [ffp_busy], al
-    cmp word [ffs_state], FFST_PLAY
-    je .play
-.held:
-    call ffp_held
-    mov ax, [ffs_state]         ; the state as the rules find it: still in
-    dec ax                      ; the hole or a wormhole is a HOLD's step,
-    cmp ax, FFST_WORM - FFST_HOLE ; whose play clocks stand (ffrules.inc);
-    ja .rules                   ; served, let out or drained is a step as ever
-    call ffp_rules_hold
-    jmp .last
-.play:
-    test byte [ffs_keys], FFI_NL | FFI_NR | FFI_NU
-    jz .slow
-    mov al, [ffs_lastkeys]      ; a nudge, on its press
-    not al
-    and al, [ffs_keys]
-    mov bl, al
-    test al, FFI_NL | FFI_NR | FFI_NU
-    jz .slow
-    cmp word [ffs_nudge_cool], 0
-    jne .slow
-    cmp word [ffs_level], 0
-    jne .slow
-    mov ax, [ffq + FFQ_NUDGE_COOL]
-    mov [ffs_nudge_cool], ax
-    mov byte [ffp_busy], 1
-    mov ax, [ffq + FFQ_NUDGE]
-    test bl, FFI_NL
-    jz .n1
-    sub [ffs_vx], ax
-.n1:
-    test bl, FFI_NR
-    jz .n2
-    add [ffs_vx], ax
-.n2:
-    test bl, FFI_NU
-    jz .n3
-    sub [ffs_vy], ax
-.n3:
-    FP_EMIT FFEV_NUDGE
-.slow:
-    cmp word [ffs_mode], 1      ; time dilation: in the slow zone the ball
-    jne .go                     ; takes every other step
-    test byte [ffs_t], 1
-    jz .go
-    cmp word [ffs_level], 0
-    jne .go
-    mov bx, ffo + FFO_SLOW
-    mov ax, [ffs_x]
-    mov dx, [ffs_x + 2]
-    sub ax, [bx]
-    sbb dx, [bx + 2]
-    jl .go
-    mov ax, [ffs_y]
-    mov dx, [ffs_y + 2]
-    sub ax, [bx + 4]
-    sbb dx, [bx + 6]
-    jl .go
-    mov ax, [ffs_x]
-    mov dx, [ffs_x + 2]
-    sub ax, [bx + 8]
-    sbb dx, [bx + 10]
-    jge .go
-    mov ax, [ffs_y]
-    mov dx, [ffs_y + 2]
-    sub ax, [bx + 12]
-    sbb dx, [bx + 14]
-    jl .rules
-.go:
-..@ffp_t_ball0:
-    call ffp_ball_step
-..@ffp_t_ball1:
-.rules:
-    call ffp_rules
-.last:
-    mov al, [ffs_keys]
-    mov [ffs_lastkeys], al
-..@ffp_t_step1:
-    ret
-
-%endif
 ; =============================================================================
 ; ffp_setup - what the step's coarse tests read, built once from the table's
 ; props (after they are copied): the flippers' boxes as bands of whole units,
@@ -2816,40 +1555,9 @@ ffp_step:
 ; test that says "the exact test below would find nothing", and the exact
 ; test is still the one that decides. Clobbers everything but DS
 ; =============================================================================
-FFRC_FORCE  equ 1               ; the forces know it (orbits, well, feet)
-FFRC_FLOOR  equ 2               ; the floor's cases (well ... plunger)
-FFRC_EDGE   equ 4               ; entering it is an event
-FFRC_UP     equ 80h             ; [ffp_rc] alone: the ball is on the ramp
 ffp_setup:
     push ds
     pop es
-%if FF_TABLE = 1
-    mov di, ffp_rcl
-    mov cx, 128
-    xor ax, ax
-    rep stosw
-    mov si, .cls
-.c:
-    lodsw                       ; the id's place in the props, then its class
-    mov bx, ax
-    lodsw
-    or ax, ax
-    jz .c9
-    mov bl, [ffo + bx]
-    xor bh, bh
-    or [ffp_rcl + bx], al
-    jmp short .c
-.c9:
-    mov bl, [ffo + FFO_R_TOPLANE1] ; the top lanes are a run of ids
-    xor bh, bh
-.tl:
-    cmp bl, [ffo + FFO_R_TOPLANE3]
-    ja .tl9
-    or byte [ffp_rcl + bx], FFRC_EDGE
-    inc bl
-    jnz .tl
-.tl9:
-%endif
     ; EACH FLIPPER'S BOX, [ffp_fbox]: x lo, x hi, y lo, y hi from its pivot.
     ; The model's FBOX either side - or, with its switch FBOX_FIT, the box
     ; that fits the flipper's sweep (Sim.__init__: the tip at every fourth
@@ -2923,14 +1631,14 @@ ffp_setup:
     add di, 8
     inc bx
     inc bx
-    cmp bx, 2 * FFE_NFL
+    cmp bx, [ffe_nfl2]
     jb .bx
     mov word [ffp_fany], 0FFFFh
     mov word [ffp_fany + 2], 0
     mov si, ffo + FFO_FLIP
     mov di, ffp_fband
     mov bp, ffp_fbox
-    mov cx, FFE_NFL
+    mov cx, [ffth + FFTH_NFL]
 .f:
     mov bx, FFF_PY              ; lines, then columns
     add bp, 4                   ; (BP = the flipper's box: its y pair)
@@ -2957,11 +1665,12 @@ ffp_setup:
     ; Here: each flipper's share of the pool ([ffp_ntb]; 0 when the pool has
     ; no room for it) and every entry marked "not yet". A launch pays nothing
     ; more: the entries are filled as strikes meet them and by ffp_nfill
-    mov di, ffp_ntab
-    mov cx, FFP_NTSZ / 2
+    mov di, [ffth + FFTH_NTAB]  ; (its room is the table's)
+    mov cx, [ffth + FFTH_NTSZ]
+    shr cx, 1
     mov ax, 8000h
     rep stosw
-    mov di, ffp_ntab
+    mov di, [ffth + FFTH_NTAB]
     xor si, si                  ; SI = 2 i
     mov [ffp_nfi], si
     mov [ffp_nfp], si
@@ -2969,20 +1678,20 @@ ffp_setup:
     mov word [ffp_ntb + si], 0
     mov ax, [ffq + FFQ_SWING0 + si]
     inc ax
-    cmp ax, FFP_NTSZ / 8
-    ja .fn9
-    shl ax, 1
+    shl ax, 1                   ; (a swing is under 8K places)
     shl ax, 1
     shl ax, 1
     add ax, di
-    cmp ax, ffp_ntab + FFP_NTSZ
+    mov dx, [ffth + FFTH_NTAB]
+    add dx, [ffth + FFTH_NTSZ]
+    cmp ax, dx
     ja .fn9
     mov [ffp_ntb + si], di
     mov di, ax
 .fn9:
     inc si
     inc si
-    cmp si, 2 * FFE_NFL
+    cmp si, [ffe_nfl2]
     jb .fn0
     mov cl, [ffq + FFQ_DRAG_SH] ; the least speed the drag takes anything from
     mov ax, 1
@@ -2994,44 +1703,6 @@ ffp_setup:
 .dm:
     mov word [ffp_dragm], 0
 .dm1:
-%if FF_TABLE = 1
-    ; the moon's lines, all eight of its places
-    mov word [ffp_mband], 0FFFFh
-    mov word [ffp_mband + 2], 0
-    mov si, ffo + FFO_MOON_POS
-    mov cx, 8
-.mb:
-    mov ax, [si + 4]
-    mov dx, [si + 6]
-    sub ax, [ffo + FFO_MOON_R]
-    sbb dx, 0
-    js .mboff
-    mov al, ah
-    mov ah, dl
-    cmp ax, [ffp_mband]
-    jae .mb1
-    mov [ffp_mband], ax
-.mb1:
-    mov ax, [si + 4]
-    mov dx, [si + 6]
-    add ax, [ffo + FFO_MOON_R]
-    adc dx, 0
-    or dh, dh
-    jnz .mboff
-    mov al, ah
-    mov ah, dl
-    cmp ax, [ffp_mband + 2]
-    jbe .mb2
-    mov [ffp_mband + 2], ax
-.mb2:
-    add si, 8
-    loop .mb
-    jmp short .rf
-.mboff:
-    mov word [ffp_mband], 0     ; (a place the band cannot hold: no band)
-    mov word [ffp_mband + 2], 0FFFFh
-.rf:
-%endif
     ; the rows the gate's patch (1) and the drop bank (2) are on
     mov di, ffp_rowf
     mov cx, 150
@@ -3093,7 +1764,7 @@ ffp_setup:
     adc bx, 006Ah
     cmp di, ffp_rowt + 2048
     jb .rt
-    ret
+    jmp [ffth + FFTH_SETUP]     ; (what the table's own step reads)
 ; [di], [di + 2] = (p + lo) >> 8 (0 when under it), (p + hi) >> 8, p the
 ; dword at [si + bx] and lo, hi the box's pair at [ds:bp]: a place inside the
 ; box has its whole part in the band
@@ -3135,59 +1806,26 @@ ffp_setup:
     pop bx
     imul word [si + FFF_LEN]
     jmp ffp_r14
-%if FF_TABLE = 1
-.cls:
-    dw FFO_R_ORBIT_L, FFRC_FORCE | FFRC_EDGE
-    dw FFO_R_ORBIT_R, FFRC_FORCE | FFRC_EDGE
-    dw FFO_R_WELL, FFRC_FORCE | FFRC_FLOOR
-    dw FFO_R_FOOT_L, FFRC_FORCE
-    dw FFO_R_FOOT_R, FFRC_FORCE
-    dw FFO_R_WORM_A, FFRC_FLOOR
-    dw FFO_R_WORM_B, FFRC_FLOOR
-    dw FFO_R_RAMP_IN, FFRC_FLOOR
-    dw FFO_R_DRAIN, FFRC_FLOOR
-    dw FFO_R_KICKBACK, FFRC_FLOOR
-    dw FFO_R_PLUNGER, FFRC_FLOOR
-    dw FFO_R_SPIN_L, FFRC_EDGE
-    dw FFO_R_SPIN_R, FFRC_EDGE
-    dw FFO_R_ARCH_TOP, FFRC_EDGE
-    dw FFO_R_INLANE_L, FFRC_EDGE
-    dw FFO_R_INLANE_R, FFRC_EDGE
-    dw FFO_R_OUTLANE_L, FFRC_EDGE
-    dw FFO_R_OUTLANE_R, FFRC_EDGE
-    dw FFO_R_FEED, FFRC_EDGE
-    dw 0, 0
 
 ; =============================================================================
-; ffp_reset - Sim.reset(): a new game
+; ffp_reset - a new game: every word of the model 0, the engine's and the table's,
+; and what the physics kept of the last one forgotten; the rest is the table's
 ; =============================================================================
 ffp_reset:
     mov byte [ffp_frest], 0
-    mov byte [ffp_busy], 1      ; (.st finds out)
-    mov ax, 0FFFFh              ; the rules' clocks: none running, none owed
+    mov byte [ffp_busy], 1      ; (a step finds out)
+    mov ax, 0FFFFh              ; rules' clocks: none running, none owed
     mov [ffp_tleft], ax
     mov [ffp_tdue0], ax
     mov word [ffp_rkey], 0FFFEh
     push ds
     pop es
+    xor ax, ax
     mov di, ffs_z0
     mov cx, (ffs_z1 - ffs_z0) / 2
-    xor ax, ax
     rep stosw
-    mov word [ffs_state], FFST_DRAINED
-    inc ax
-    mov [ffs_timer], ax         ; serve on the first step
-    mov [ffs_gate], ax
-    mov [ffs_ball], ax
-    mov [ffs_mult], ax
-    mov [ffs_next_mode], ax
-    mov [ffs_kickback], ax
-    mov [ffs_hawk], ax
-    mov word [ffs_drops], 7Fh
-    mov word [ffs_moon], 3
-    mov word [ffs_hitdrop], -1
-    mov word [ffs_last_orbit], -1
-    ret
-%else
-%include "ffk640.inc"             ; 640K's: the step, the held states, the reset
-%endif
+    mov di, [ffth + FFTH_Z0]
+    mov cx, [ffth + FFTH_ZN]
+    shr cx, 1
+    rep stosw
+    jmp [ffth + FFTH_RESET]

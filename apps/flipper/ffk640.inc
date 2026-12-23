@@ -23,7 +23,7 @@
 ;   the clamp      not made again when nothing touched the velocity
 ;   the bank, the  looked at in their own rows alone ([ffp_rowf]), and not at
 ;   door           all while no chip stands, or the door is open
-;                  ([ffk_bx1], [ffk_gx1])
+;                  ([ffp_sb1], [ffp_sg1])
 ; =============================================================================
 
 ; -----------------------------------------------------------------------------
@@ -32,7 +32,7 @@
 ; it. Clobbers AX, BX, CX, DX
 ; -----------------------------------------------------------------------------
 ffk_patches:
-    cmp si, [ffk_gx1]           ; (0 with the door open)
+    cmp si, [ffp_sg1]           ; (0 with the door open)
     jae .chips
     mov ax, si
     sub ax, [ffo + FFO_GATE + FFH_CX0]
@@ -51,7 +51,7 @@ ffk_patches:
     or al, al
     ret
 .chips:
-    cmp si, [ffk_bx1]           ; (0 with no chip up)
+    cmp si, [ffp_sb1]           ; (0 with no chip up)
     jae .zero
     mov bx, di
     sub bx, [ffo + FFO_BANK + 2]
@@ -143,7 +143,7 @@ ffk_chipdn:
     or al, [ffs_drops + 2]
     or ax, ax
     jnz .r
-    mov [ffk_bx1], ax           ; (the last: no cell of the bank to look at)
+    mov [ffp_sb1], ax           ; (the last: no cell of the bank to look at)
 .r:
     pop cx
     pop bx
@@ -167,7 +167,7 @@ ffk_refill:
     mov [ffs_drops], ax
     mov word [ffs_drops + 2], FFK_ALLHI
     mov ax, [ffo + FFO_BANK + 4]
-    mov [ffk_bx1], ax
+    mov [ffp_sb1], ax
     ret
 
 ; ffk_put - the ball at the pair of dwords at SI. Clobbers AX
@@ -906,7 +906,7 @@ ffp_ball_step:
     xor ah, ah
     add bx, ax
     mov es, [ffe_l + FFL_MAP1]
-    mov al, [es:bx + FFP_REGO]
+    mov al, [es:bx + FFT_REGO]
     ret
 .goff:
     xor al, al
@@ -1213,16 +1213,10 @@ ffp_step:
     jmp .go
 
 ; =============================================================================
-; ffp_reset - KSim.reset(): a new game
+; ffx_reset - KSim.reset(): a new game (the state is all 0: ffp_reset)
 ; =============================================================================
-ffp_reset:
-    mov byte [ffp_frest], 0
-    push ds
-    pop es
-    mov di, ffs_z0
-    mov cx, (ffs_z1 - ffs_z0) / 2
+ffx_reset:
     xor ax, ax
-    rep stosw
     mov si, ffo + FFO_WAIT
     call ffk_put
     call ffk_nosides1
@@ -1244,7 +1238,7 @@ ffp_reset:
     call ffk_refill
     mov ax, [ffo + FFO_GATE + FFH_CX0] ; the drive's door is shut
     add ax, [ffo + FFO_GATE + FFH_CW]
-    mov [ffk_gx1], ax
+    mov [ffp_sg1], ax
     mov ax, [ffp_fband]         ; the lower band's first line: the higher box
     cmp ax, [ffp_fband + 8]
     jbe .l

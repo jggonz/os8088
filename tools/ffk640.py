@@ -199,10 +199,10 @@ def props_chunk():
         DRIVE=d(t["drive"]["x"]) + d(t["drive"]["y"]), SPEAKER=d(s["x"]) + d(s["y"]), SPEAKER_R=w(s["r"]),
         BUG=b"".join(map(at, t["bug"]["pos"])), BUG_R=w(t["bug"]["r"]),
         PC=d(t["pc"]["x"]) + d(t["pc"]["y"]), PC_R=w(t["pc"]["r"]), PC_TOP=w(t["pc"]["top"]),
-        COLS=w(t["cols"]), ROWS=w(t["rows"]), PAD=b"\0")
+        COLS=w(t["cols"]), ROWS=w(t["rows"]), PAD0=b"\0\0", PAD=b"\0\0")
     out = bytearray()
     for n, size in A["FFO_ORDER"]:
-        v = bytes([R[n[2:]]]) if n.startswith("R_") else vals[n][:size] if n == "PAD" else vals[n]
+        v = bytes([R[n[2:]]]) if n.startswith("R_") else vals[n][:size] if n.startswith("PAD") else vals[n]
         assert len(v) == size, "FFO_%s is %d bytes in ffk640a.inc and %d here" % (n, size, len(v))
         out += v
     assert len(out) == A["FFO_SIZE"]
@@ -1242,7 +1242,7 @@ F_EV["last"] = F.A["FFEV_LAST"]
 
 def describe():
     """This table into fftable: from here fftable.build() is 640K's."""
-    F.use(A=A, TABLE=dict(name=b"640K", engine=A["FFENG_K640"]), DISPLAYS=DISPLAYS, CYCLES=[],
+    F.use(A=A, TABLE=dict(name=b"640K", code="ffk640"), NEEDKB=dict(vga=240, cga=240, herc=350), DISPLAYS=DISPLAYS, CYCLES=[],
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk,
           coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store,
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,
