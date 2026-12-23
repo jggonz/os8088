@@ -148,7 +148,16 @@ def asked(table, mod):
     ids = IDS["ffsim"]
     if table == "k640":
         own = {k for k in vars(mod.KSim)}
-        base = {k for k in vars(sys.modules["ffsim"].Sim)}
+        # (a method of Event Horizon's that nothing of 640K's calls is not its)
+        body = {f.name: ast.unparse(f) for c in ast.parse((SIM / "ffsim.py").read_text()).body
+                if isinstance(c, ast.ClassDef) and c.name == "Sim" for f in c.body if isinstance(f, ast.FunctionDef)}
+        text, base = (KDIR / "ksim.py").read_text(), set()
+        while True:
+            more_ = {k for k in body if k not in own and k not in base and re.search(r"\b(self|S)\.%s\b" % k, text)}
+            if not more_:
+                break
+            base |= more_
+            text += "".join(body[k] for k in more_)
         free = {"r14", "r16", "r8", "shr", "tdiv"}
         ids = [i for i in ids if (i[1] in base and i[1] not in own or i[1] in free)] + IDS["ksim"]
     return [i for i in ids]
@@ -1225,6 +1234,7 @@ def stages_k640(D):
             ("move: i < K[\"PUSH_MAX\"] = false", bank), ("move: hd >= 0 #2 = true", bank),
             ("move: hd >= 0 #2 = false", dict(box=(0, 320, 40, 580), v=6, tries=20000)),
             ("move: self.drops & (1 << hd) = true", dict(bank, tries=20000)), ("move: self.drops & (1 << hd) = false", bank),
+            ("cell: i >= 0 = false", dict(box=(2, 40, 262, 330), v=2, drops=0xFEFEFE)),
             ("cell: row >= self.ROWS = true", dict(box=(0, 320, 580, 599), v=6)),
             ("region: i >= 12000 = true", dict(box=(0, 320, 580, 599), v=6)),
             ("pc_hit: dx <= -r = true", dict(OPEN, box=near(pc, 34))),

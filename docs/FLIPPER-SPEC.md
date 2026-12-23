@@ -6294,7 +6294,12 @@ guard that what stands before it makes needless.
 
 `ffgaps.py --mutants` is the other half: every condition of a model turned round, every
 comparison's end moved by one and every number raised by one, a place at a time, and the
-staged inputs played again. A change no step shows is one the guest could have too.
+staged inputs played again (the CGA's rate, under a minute a table). A change no step
+shows is one the guest could have too. Of 873 places in Event Horizon's step 648 are seen,
+of 748 in 640K's 646. In `rules()` none is missed; in `krules()` nine, which are the same
+rule written another way (a flag of 2 for 1, a limit met exactly). The rest are the
+physics': a comparison's end moved by 1/256 of a unit, a sign asked of a 0, and what
+97.1's reasons say no ball meets.
 
 ### 97.2 Staging (`tests/flipper/ffstage.py`, class `Stage`)
 
@@ -6329,8 +6334,8 @@ that gives an answer of a condition. A wall that moves moves them.
 
 After every step every word of the model but `hitdrop` is compared (66 values and 84),
 clocks that are owed taken as what they stand for, and the step's events in order. Rows
-`flipper-staged-*`, `flipper-k640-staged-*`: 261 states and 13,300 to 15,700 steps, 272
-and 14,900 to 17,700. **All the same, on every card and both tables: no fault was found
+`flipper-staged-*`, `flipper-k640-staged-*`: 288 states and 13,500 to 15,800 steps, 293
+and 15,000 to 17,800. **All the same, on every card and both tables: no fault was found
 in either table's rules or physics.**
 
 `ffstage.py --breaks` takes a rule of each stage in the running guest, changes one
@@ -6353,8 +6358,8 @@ game's own end, attract by itself, Esc, the score in the window, the best in
 `FLIPPER.CFG`, the window opened again. Rows `flipper-whole-game-*` and
 `flipper-k640-whole-game-*`. **640K's found a fault**: its attract resets the model, the
 score with it, and the spine takes the last game's score from the model when the table is
-left; so once attract has begun after a game the window says LAST 0. Red until
-`ffka_begin` keeps the two words.
+left; so once attract had begun after a game the window said LAST 0. The row is red where
+`ffka_begin` does not keep the two words.
 
 ### 97.6 An EGA
 
