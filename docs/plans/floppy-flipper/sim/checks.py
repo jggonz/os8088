@@ -48,7 +48,18 @@ over the art at the tube's true shape), and exits 1 if a hard check fails:
       game ends, each ball saved once at most; plunging for the skill shot
       and draining cannot be repeated; a ball that falls back to the plunger
       spends no save; the ball after a lock has one; the clock stands in a hold
+  (p) the Singularity: each of the three probes, let go from its locked place
+      at 140, 120, 100 and 70 steps a second. HARD: it falls onto its own
+      flipper, mid-way along it, a second or more later, meeting nothing on
+      the way; whatever the flippers are doing meanwhile it touches one
+      before it can reach the drain, the hole or a wormhole; the flipper held
+      up catches it; and a flip made in a seventh of a second or more sends
+      it back up the table. Then the rule: the finale staged and played by
+      the autoplayer - three probes, the ball's number and its save as they
+      were, no mode, no save, no lock lit in it, and its total what the score
+      gained
 
+    python3 docs/plans/floppy-flipper/sim/checks.py --finale      # (p) alone, half a minute
     python3 docs/plans/floppy-flipper/sim/checks.py --plunger [RATE ...]
         looks for the plunger's sixteen launch speeds a rate again and prints
         the table for ffsim.PL_FOUND (plunger_find says how they are chosen).
@@ -1047,6 +1058,183 @@ def save_check(fail):
         fail.append("the ball save's rule (see (o))")
 
 
+# ------------------------------------------------------ (p) the Singularity --
+def stage_finale(S, **words):
+    """The next step is the third lock's: the ball at the hole's mouth, two
+    probes locked, the lock lit (tests/flipper stages the guest the same way)."""
+    H = S.T["hole"]
+    S.x, S.y, S.vx, S.vy, S.level, S.state, S.reg = H["x"], H["y"], 0, 0, 0, ST_PLAY, 0
+    S.fside = [0, 0, 0]
+    S.cool_hole, S.gate, S.locks, S.lock_lit = 0, 0, 2, 1
+    for k, v in words.items():
+        setattr(S, k, v)
+
+
+def freed(rate, n):
+    """A sim with probe n (1..3) let go on its last step, and [touches]: the
+    flippers that have changed the ball's course since."""
+    S = new_sim(K=ffsim.build_constants(rate))
+    S.step(0)
+    S.fin, S.gate = n, 0
+    S.free_probe()
+    S.ev = []
+    touch, hit0 = [], S.flipper_hit
+
+    def hit(i):
+        was = (S.vx, S.vy)
+        hit0(i)
+        if (S.vx, S.vy) != was:
+            touch.append(i)
+    S.flipper_hit = hit
+    return S, touch
+
+
+def copy_sim(S):
+    """A copy to try a stroke on, without the original's hooks."""
+    import copy
+    F = Sim.__new__(Sim)
+    for k, v in S.__dict__.items():
+        if k != "flipper_hit":
+            F.__dict__[k] = v if k in ("T", "K", "MAP0", "MAP1", "REGS", "FL", "DROPS", "R", "NORMX", "NORMY") else copy.copy(v)
+    return F
+
+
+def finale_check(fail):
+    say("(p) THE SINGULARITY: three probes let go one at a time from where they are locked. Each falls, nobody at the")
+    say("    flippers, to the middle of a flipper; the table is what each does and what can be done with it.")
+    say("      rate  probe  lands on     after     along it   held up      flips that send it back up")
+    end = (ST_DRAINED, ffsim.ST_HOLE, ffsim.ST_WORM)
+    bad = []
+    for rate in (140, 120, 100, 70):
+        for n in (1, 2, 3):
+            S, touch = freed(rate, n)
+            want = 1 if n == 1 else 0
+            key = (K_LEFT, K_RIGHT)[want]
+            t, evs = 0, []
+            while not touch and S.state == ST_PLAY and t < 4 * rate:
+                S.step(0)
+                evs += [e for e in S.ev if e >> 8 != ffsim.EV_FLIP]
+                t += 1
+            at = touch[0] if touch else None
+            u = flipper_uv(S, at, False)[0] if at is not None else -1
+            S, touch = freed(rate, n)                    # the flipper held up: it stays in the cradle
+            for _ in range(5 * rate):
+                S.step(key)
+            rest = S.state == ST_PLAY and max(abs(S.vx), abs(S.vy)) < 40
+            S, touch = freed(rate, n)                    # a stroke begun at each step from just before it lands
+            good = run = best = 0
+            for k in range(t + 4 * rate):
+                if S.state != ST_PLAY:
+                    break
+                if k > t - rate // 7:
+                    F = copy_sim(S)
+                    top = 999
+                    for q in range(2 * rate):
+                        F.step(key if q < rate // 4 else 0)
+                        if F.state != ST_PLAY:
+                            break
+                        top = min(top, F.line(F.y))
+                    run = run + 1 if top < 430 else 0
+                    good += top < 430
+                    best = max(best, run)
+                S.step(0)
+            ok = at == want and not evs and t >= rate and 12 < u < 30 and rest and good >= rate // 7
+            say("      %4d  %5d  %-10s  %.2f s   %4.1f units  %-10s   %d ms, %d of them running%s" % (
+                rate, n, "the right" if at else "the left" if at == 0 else "NOTHING", t / float(rate), u,
+                "caught" if rest else "NOT caught", 1000 * good // rate, 1000 * best // rate, "" if ok else "   WRONG"))
+            if not ok:
+                bad.append("probe %d at %d" % (n, rate))
+    # whatever the hands do on the way down, a flipper has the ball first
+    rng = np.random.RandomState(94)
+    tries = lost = 0
+    for rate in (140, 120, 100, 70):
+        for n in (1, 2, 3):
+            for g in range(150):
+                S, touch = freed(rate, n)
+                k = g if g < 4 else 0                    # the first four: held, or not, all the way
+                for t in range(3 * rate):
+                    if g >= 4 and rng.randint(rate // 6) == 0:
+                        k = rng.randint(4)
+                    S.step(k)
+                    if touch or S.state != ST_PLAY:
+                        break
+                tries += 1
+                lost += not touch or S.state in end
+    say("    %d falls with the flippers worked at random: %d reached the drain, the hole or a wormhole before a flipper" % (tries, lost))
+    if lost:
+        bad.append("%d falls missed the flippers" % lost)
+    if bad:
+        fail.append("the Singularity's probes: " + "; ".join(bad))
+    # the rule itself
+    wrong, sums = [], []
+    for rate in (140, 120, 100):
+        for seed in range(1, 5):
+            S = new_sim(K=ffsim.build_constants(rate))
+            A = Auto(S, seed=seed)
+            for _ in range(5 * rate):
+                S.step(A.keys())
+            stage_finale(S, mode=1 + seed, mode_t=900, save_t=300, hole_lit=seed & 1, saved=1)
+            ball, s0, was, lit = S.ball, S.score, 0, S.hole_lit
+            seen, ends, t = [], 0, 0
+            while t < 600 * rate:
+                S.step(A.keys())
+                t += 1
+                for e in S.ev:
+                    c, a = e >> 8, e & 255
+                    if c == ffsim.EV_FINALE and a < 4:
+                        seen.append(a)
+                        if a and S.locks != 3 - a:
+                            wrong.append("probe %d went and %d were left" % (a, S.locks))
+                    ends += c == ffsim.EV_DRAIN or (c == ffsim.EV_HOLE and t > 1)
+                    if c in (ffsim.EV_BALL_END, ffsim.EV_SAVED, ffsim.EV_MODE, ffsim.EV_HORIZON, ffsim.EV_LAUNCH) and S.fin:
+                        wrong.append("%s inside it" % ffsim.EV_NAMES[c])
+                if S.fin and (S.mode or S.save_t or S.lock_lit):
+                    wrong.append("a mode, a save or a lock lit inside it")
+                if S.fin == 4 and S.state == ST_DRAINED:
+                    was = S.fin_v
+                if t > 1 and not S.fin:
+                    break
+            sums.append(was)
+            if seen != [1, 2, 3, 0] or ends != 3 or S.ball != ball or S.locks or not S.gate or S.saved \
+                    or was != S.score - s0 or was < 105000 or S.hole_lit != lit:
+                wrong.append("%d steps a second, game %d: %s" % (rate, seed, (seen, ends, S.ball, S.locks, was, S.score - s0)))
+    sums.sort()
+    say("    staged in the middle of a mode and played through by the autoplayer, %d times: three probes, then the" % len(sums))
+    say("      total and the same ball at the plunger with its save: %s. Totals %d to %d, median %d" % (
+        "yes" if not wrong else "NO", sums[0], sums[-1], sums[len(sums) // 2]))
+    # a tilt ends the probe in play and nothing else; a key ends the total's stay
+    S = new_sim(K=ffsim.build_constants(140))
+    S.step(0)
+    stage_finale(S)
+    t0 = {}
+    for t in range(140 * 60):
+        k = 0
+        if S.fin == 1 and S.state == ST_PLAY and S.t % 60 == 0 and not S.tilted:
+            k = K_NU
+        if S.fin == 4 and S.state == ST_DRAINED and "total" in t0 and S.t - t0["total"] > 290:
+            k = K_LEFT
+        S.step(k)
+        for e in S.ev:
+            c, a = e >> 8, e & 255
+            if c == ffsim.EV_TILT:
+                t0["tilt"] = S.fin
+            elif c == ffsim.EV_FINALE:
+                t0["total" if not a else a] = S.t
+                if a == 2:
+                    t0["again"] = S.tilted
+            elif c == ffsim.EV_SERVE and "total" in t0:
+                t0["serve"] = S.t
+        if "serve" in t0:
+            break
+    ok = t0.get("tilt") == 1 and t0.get("again") == 0 and "serve" in t0 and t0["serve"] - t0["total"] < 300
+    say("    a tilt ends the probe in play and the next has its flippers; a key ends the total after two seconds: %s" % (
+        "yes" if ok else "NO %s" % t0))
+    if wrong or not ok:
+        fail.append("the Singularity's rule (see (p)): " + "; ".join(wrong[:4]))
+        for w in wrong[:8]:
+            say("        WRONG: " + w)
+
+
 def _clique(nodes, adj, k):
     """k of `nodes` (in order) that are all `adj` to each other, the set whose LAST member comes soonest; or None."""
     def grow(have, pool):
@@ -1790,6 +1978,11 @@ def shot_stats(i, name, shots):
 
 def main():
     quick = "--quick" in sys.argv
+    if "--finale" in sys.argv:                            # (p) alone
+        fail = []
+        finale_check(fail)
+        print("FAILED: " + "; ".join(fail) if fail else "(p) holds")
+        return 1 if fail else 0
     if "--plunger" in sys.argv:
         plunger_find([int(a) for a in sys.argv[1:] if a.isdigit()] or [140, 120, 100, 70, 105])
         return 0
@@ -1906,6 +2099,8 @@ def main():
     plunger_check(fail)
     say()
     save_check(fail)
+    say()
+    finale_check(fail)
     say()
     say("(f) HOW HARD IS A SHOT: not one scripted flip but every flip a player could make. For each way a ball")
     say("    comes to a flipper, a flip is tried at EVERY step the ball is on or just over it.")

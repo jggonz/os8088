@@ -38,10 +38,18 @@ ffp_serve:
     xor ax, ax
     mov [ffs_vx], ax
     mov [ffs_vy], ax
-    mov [ffs_level], ax
-    mov word [ffs_state], FFST_PLAY
+    mov [ffs_fin], ax           ; (the Singularity's total has been read)
     FFX_GATE 1
     mov [ffs_charge], ax
+    mov [ffs_bonus_hold], ax
+    call ffp_place0
+    FP_EMIT FFEV_SERVE
+    ret
+; ffp_place0 - a ball put somewhere (AX = 0): on the floor, in play, and nothing of
+; where it was is remembered. Clobbers BL
+ffp_place0:
+    mov [ffs_level], ax
+    mov word [ffs_state], FFST_PLAY
     mov [ffs_reg], ax
     mov word [ffp_rkey], 0FFFEh
     mov bl, [ffp_rcl]           ; (region 0's class)
@@ -49,8 +57,62 @@ ffp_serve:
     mov [ffs_fside], ax
     mov [ffs_fside + 2], ax
     mov [ffs_fside + 4], ax
-    mov [ffs_bonus_hold], ax
-    FP_EMIT FFEV_SERVE
+    ret
+
+; ffp_free - Sim.free_probe(): THE SINGULARITY's next probe is let go from where it
+; is drawn, the right-hand one first. (And what the model's rules do of its event,
+; in the same step: the hole's pay from the start again, the kickback, the tilt)
+ffp_free:
+    mov bx, 3
+    sub bx, [ffs_fin]           ; BX = the probe's place, 2 to 0
+    mov [ffs_locks], bx
+    mov ax, 5120                ; 20 pixels apart...
+    mul bx
+    sub ax, 5120
+    sbb dx, 0
+    add ax, [ffo + FFO_HOLE_X]
+    adc dx, [ffo + FFO_HOLE_X + 2]
+    mov [ffs_x], ax
+    mov [ffs_x + 2], dx
+    mov ax, [ffo + FFO_HOLE_Y]  ; ...and 20 lines under the hole
+    mov dx, [ffo + FFO_HOLE_Y + 2]
+    add ax, 6144
+    adc dx, 0
+    mov [ffs_y], ax
+    mov [ffs_y + 2], dx
+    xor ax, ax
+    cmp bx, 1
+    jne .out
+    sub ax, [ffq + FFQ_FREE_VX] ; (the middle one would fall between the flippers)
+.out:
+    mov [ffs_vx], ax
+    mov ax, [ffq + FFQ_FREE_VY]
+    mov [ffs_vy], ax
+    mov ax, [ffq + FFQ_HOLE_COOL]
+    mov [ffs_cool_hole], ax
+    mov byte [ffp_busy], 1
+    mov word [ffs_fin_v], 20000
+    mov word [ffs_kickback], 1
+    xor ax, ax
+    mov [ffs_fin_v + 2], ax
+    mov [ffs_tilted], ax
+    mov [ffs_tilt_m], ax
+    call ffp_place0
+    FP_EMIT FFEV_EJECT
+    mov al, [ffs_fin]
+    FP_EMIT FFEV_FINALE, al
+    ret
+
+; ffp_fint - the Singularity: no ball for a beat, or while its total shows (the rules'
+; drain comes here too). Clobbers AX
+ffp_fint:
+    mov ax, [ffq + FFQ_FIN_T]
+    cmp word [ffs_fin], 4
+    jne .t
+    FP_EMIT FFEV_FINALE
+    mov ax, [ffq + FFQ_FIN_TOT]
+.t:
+    mov [ffs_timer], ax
     ret
 
 ; =============================================================================
@@ -59,7 +121,12 @@ ffp_serve:
 ffp_held:
     dec word [ffs_timer]
     cmp word [ffs_bonus_hold], 0
-    je .t
+    jne .bh
+    cmp word [ffs_fin], 4       ; (the Singularity's total, the same)
+    jne .t
+    cmp word [ffs_state], FFST_DRAINED
+    jne .t
+.bh:
     mov ax, [ffq + FFQ_BONUS_T]
     sub ax, [ffq + FFQ_BONUS_MIN]
     cmp [ffs_timer], ax
@@ -76,6 +143,11 @@ ffp_held:
     mov ax, [ffs_state]
     cmp ax, FFST_HOLE
     jne .worm
+    cmp word [ffs_fin], 0       ; THE SINGULARITY: a beat, or the total
+    je .nofin
+    mov word [ffs_state], FFST_DRAINED
+    jmp ffp_fint
+.nofin:
     cmp word [ffs_hole_serve], 0
     je .eject
     mov word [ffs_hole_serve], 0
@@ -126,6 +198,12 @@ ffp_held:
 .drained:
     cmp ax, FFST_DRAINED
     jne .r
+    mov ax, [ffs_fin]           ; 1 to 3: the next probe
+    dec ax
+    cmp ax, 3
+    jae .srv
+    jmp ffp_free
+.srv:
     jmp ffp_serve
 .r:
     ret

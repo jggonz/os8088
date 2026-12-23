@@ -1,5 +1,5 @@
 Floppy Flipper, Event Horizon: checks on the host model (ffsim.py), 140 steps a second
-constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900, CAP0=230, CAP_K1=58, CAP_K2=141, CAP_R=1792, CAP_SCALE=0, CAP_U1=2048, CAP_V=1140, CREEP_V=52, DISK_R=10240, DRAG_SH=11, DROP_RESET=140, EJECT_VX=78, EJECT_VY=313, E_FLIP=90, E_KICK=128, E_RUBBER=166, E_WALL=115, FBOX=17408, FBOX_FIT=1, FBOX_PAD=5632, FLIP_REST=128, FOOT_V=256, FRIC_N=2, G=4, G_LANE=1, G_RAMP=4, HOLE_COOL=110, HOLE_HOLD=420, KB_VX=33, KB_VY=1390, KICK_MIN=52, K_W=402, MODE_T=2800, MOON_V=730, NUDGE=147, NUDGE_COOL=40, ORBIT_WIN=520, PL_MAX=160, PL_REST=1024, PL_STEP=40, PL_SUB=10, PL_V=[1200, 1203, 1220, 1234, 1264, 1266, 1268, 1280, 1302, 1302, 1305, 1317, 1322, 1336, 1494, 1567], PUSH_MAX=20, PUSH_SH=7, RAMP_AX=2, RAMP_VMIN=104, RATE=140, REST_V=33, SAVE_T=1400, SERVE_T=100, SKILL_T=700, SKIN=24, SLING_MIN=300, SLING_V=700, SPIN_DECAY=6, SPIN_UNIT=13312, SUB_V=1930, SWING=[162, 162, 205], TILT_ADD=420, TILT_MAX=1000, VMAX=1568, WCAP_K=17, WCAP_MIN=4, WELL_G=1, WELL_G_IN=3, WORM_COOL=140, WORM_HOLD=350, WORM_R=2304, WORM_V=522, W_DN=7, W_SOFT=1, W_UP=26
+constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900, CAP0=230, CAP_K1=58, CAP_K2=141, CAP_R=1792, CAP_SCALE=0, CAP_U1=2048, CAP_V=1140, CREEP_V=52, DISK_R=10240, DRAG_SH=11, DROP_RESET=140, EJECT_VX=78, EJECT_VY=313, E_FLIP=90, E_KICK=128, E_RUBBER=166, E_WALL=115, FBOX=17408, FBOX_FIT=1, FBOX_PAD=5632, FIN_T=210, FIN_TOT=560, FLIP_REST=128, FOOT_V=256, FREE_VX=40, FREE_VY=128, FRIC_N=2, G=4, G_LANE=1, G_RAMP=4, HOLE_COOL=110, HOLE_HOLD=420, KB_VX=33, KB_VY=1390, KICK_MIN=52, K_W=402, MODE_T=2800, MOON_V=730, NUDGE=147, NUDGE_COOL=40, ORBIT_WIN=520, PL_MAX=160, PL_REST=1024, PL_STEP=40, PL_SUB=10, PL_V=[1200, 1203, 1220, 1234, 1264, 1266, 1268, 1280, 1302, 1302, 1305, 1317, 1322, 1336, 1494, 1567], PUSH_MAX=20, PUSH_SH=7, RAMP_AX=2, RAMP_VMIN=104, RATE=140, REST_V=33, SAVE_T=1400, SERVE_T=100, SKILL_T=700, SKIN=24, SLING_MIN=300, SLING_V=700, SPIN_DECAY=6, SPIN_UNIT=13312, SUB_V=1930, SWING=[162, 162, 205], TILT_ADD=420, TILT_MAX=1000, VMAX=1568, WCAP_K=17, WCAP_MIN=4, WELL_G=1, WELL_G_IN=3, WORM_COOL=140, WORM_HOLD=350, WORM_R=2304, WORM_V=522, W_DN=7, W_SOFT=1, W_UP=26
 
 (a) wrote check-a-plunges.png
 (a) wrote check-a-drops.png
@@ -231,6 +231,26 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
     that saved ball then locked: the ball served after the lock is launched with a save of 1400 steps: yes
     the hole held a ball for 420 steps with 1300 steps of its save left, and gave it back with 1300: yes
 
+(p) THE SINGULARITY: three probes let go one at a time from where they are locked. Each falls, nobody at the
+    flippers, to the middle of a flipper; the table is what each does and what can be done with it.
+      rate  probe  lands on     after     along it   held up      flips that send it back up
+       140      1  the right   1.14 s   28.4 units  caught       178 ms, 178 of them running
+       140      2  the left    1.13 s   22.8 units  caught       171 ms, 157 of them running
+       140      3  the left    1.14 s   28.4 units  caught       178 ms, 178 of them running
+       120      1  the right   1.18 s   28.0 units  caught       175 ms, 175 of them running
+       120      2  the left    1.17 s   21.4 units  caught       200 ms, 191 of them running
+       120      3  the left    1.18 s   28.0 units  caught       175 ms, 175 of them running
+       100      1  the right   1.13 s   29.5 units  caught       170 ms, 170 of them running
+       100      2  the left    1.12 s   23.4 units  caught       180 ms, 180 of them running
+       100      3  the left    1.13 s   29.5 units  caught       170 ms, 170 of them running
+        70      1  the right   1.14 s   29.5 units  caught       171 ms, 171 of them running
+        70      2  the left    1.13 s   22.4 units  caught       185 ms, 171 of them running
+        70      3  the left    1.14 s   29.5 units  caught       185 ms, 171 of them running
+    1800 falls with the flippers worked at random: 0 reached the drain, the hole or a wormhole before a flipper
+    staged in the middle of a mode and played through by the autoplayer, 12 times: three probes, then the
+      total and the same ball at the plunger with its save: yes. Totals 146260 to 392240, median 213680
+    a tilt ends the probe in play and the next has its flippers; a key ends the total after two seconds: yes
+
 (f) HOW HARD IS A SHOT: not one scripted flip but every flip a player could make. For each way a ball
     comes to a flipper, a flip is tried at EVERY step the ball is on or just over it.
 (f) left flipper: 296 flips over 8 situations (released from a cradle; down the inlane at 0 to 3 units a step; falling onto it from the open floor)
@@ -250,53 +270,53 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
       ramp entered           4.0% of flips; makeable in 1 of 5 situations; widest timing window 7/0/0/0/0 ms (median 0 ms)
 
 (b) autoplayer, 2 x 2 map: 40 games, 105 balls drained
-  ball time, seconds: median 61.5, mean 85.8, shortest 8.3, longest 365.2; under 5 s: 0%
-  score: median 113360, best 213670
+  ball time, seconds: median 62.5, mean 87.8, shortest 8.3, longest 365.2; under 5 s: 0%
+  score: median 113360, best 361470
   fastest axis speed seen: 6.12 units a step
-  STUCK 0   TUNNEL 0   ESCAPE 0   in 2376550 steps (283 minutes of play)
-  steps that fell back to where they began (pinched): 0; steps whose straight path cut a rounded corner: 6971, the longest chord 9.00 units
+  STUCK 0   TUNNEL 0   ESCAPE 0   in 2400545 steps (286 minutes of play)
+  steps that fell back to where they began (pinched): 0; steps whose straight path cut a rounded corner: 7075, the longest chord 9.00 units
   reached:
     left orbit (lane entered)        33
     right orbit (lane entered)       52
     left orbit complete              26
-    right orbit complete             35
-    ramp entered                    723
-    ramp complete                   252
-    ramp rolled back                468
-    hole                            251
-    wormhole A                       96
-    wormhole B                       79
+    right orbit complete             34
+    ramp entered                    733
+    ramp complete                   259
+    ramp rolled back                471
+    hole                            254
+    wormhole A                      100
+    wormhole B                       80
     top lane 1                      124
     top lane 2                      116
-    top lane 3                      104
-    bumper 1                        447
-    bumper 2                        604
-    bumper 3                        643
+    top lane 3                      102
+    bumper 1                        453
+    bumper 2                        610
+    bumper 3                        655
     HORIZON H                        71
     HORIZON O                        71
-    HORIZON R                        74
-    HORIZON I                        74
-    HORIZON Z                        78
-    HORIZON O2                       81
+    HORIZON R                        75
+    HORIZON I                        75
+    HORIZON Z                        79
+    HORIZON O2                       80
     HORIZON N                        83
     HORIZON complete                 55
-    stand-up 1                      134
-    stand-up 2                       79
-    stand-up 3                      174
-    stand-up 4                      156
-    sling L                         791
-    sling R                         790
-    spinner L spins                 694
+    stand-up 1                      135
+    stand-up 2                       81
+    stand-up 3                      180
+    stand-up 4                      157
+    sling L                         794
+    sling R                         797
+    spinner L spins                 700
     spinner R spins                 342
-    moon                            582
-    upper flipper feed               73
-    inlane L                        373
+    moon                            588
+    upper flipper feed               77
+    inlane L                        381
     inlane R                         78
     outlane L                        25
-    outlane R                        43
+    outlane R                        44
     kickback                         16
     lock                             42
-    mode start                       99
+    mode start                      100
     singularity                       1
     drain                           105
     ball saved                        1

@@ -51,6 +51,7 @@ EV_SKILL           36  skill     0     -
 EV_MODE_END        37  modeend   0     sting=send,back
 EV_BALL_END        38  -         0     -
 EV_JACKPOT         39  jackpot   0     sting=sjackpot
+EV_FINALE          40  -         0     -
 ; --- the engine's own: not events of the model, so they have no number --------
 ; (EV_FLIP is the ball struck by a flipper, many a second while it is
 ; cradled, and makes no sound; the flipper's thunk is the KEY going down.

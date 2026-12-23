@@ -25,6 +25,7 @@ FFT_NTSZ    equ 8 * 544         ; the faces' normals: 163 + 163 + 206 places
 ffx_tlist:                      ; a step's snapshot, in the model's order (sim/)
     dw ffs_x, 16                ; x, y, vx, vy, level, state
     dw ffs_fp, 6, ffs_score, 4, ffs_drops, 12 ; ...drops, gate, ball, mode, locks,
-    dw ffs_t, 2, 0, 0           ; mult; the count's low word
+    dw ffs_fin, 6               ; mult; the Singularity: which probe, what for;
+    dw ffs_t, 2, 0, 0           ; the count's low word
 %endif
 %include "fftend.inc"

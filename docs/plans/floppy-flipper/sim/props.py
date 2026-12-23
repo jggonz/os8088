@@ -235,6 +235,9 @@ def flipper_sweeps(L, table, K):
     return wins, out
 
 
+DISK_BOX = 26                                             # the disk's poses: pixels each side of the hole
+
+
 def main():
     L = LAYOUTS["glass"]
     cv = ehart.build(L)
@@ -421,6 +424,23 @@ def main():
                 plates[1][y, x] = lo_h
     add("hole", "hole", box, ["shut", "open"], "SLOW", vga="poses",
         light=["blink", "slow", ["lock_lit", "nz", 0], ["hole_lit", "nz", 0]])
+    # ---- the accretion disk TURNING, for the cards with no palette to turn it (FLIPPER-SPEC 94.4): the
+    # Singularity's. Its index is the phase of a three-armed spiral, so a pose is the same picture with the
+    # index moved on; these are 11 and 5 of the 16, a third of the run apart, in the order that turns it
+    # BACKWARDS. The bright arms alone: the rim is an even tone on both cards. Plates of their own: the ring
+    # above is on pose 1's
+    d0, dn = cv.cycles["accretion disk"]
+    box = box8(hx - DISK_BOX, hy - DISK_BOX / ASPECT, hx + DISK_BOX, hy + DISK_BOX / ASPECT)
+    disk_src = [0]
+    for k in (11, 5):
+        P = plate.copy()
+        v = P[box[1]:box[3], box[0]:box[2]]
+        m = (v >= d0) & (v < d0 + dn)
+        v[m] = d0 + (v[m] - d0 + k) % dn
+        disk_src.append(len(plates))
+        plates.append(P)
+    add("disk", "disk", box, ["phase 0", "phase 11", "phase 5"], "FAST", vga="none",
+        state="turning while the Singularity runs and no ball moves (FLIPPER-SPEC 94.2); at rest phase 0, the plate")
     # ---- the orbit feet's sprung wires: only the free end gives (the whole wire is 40 x 70 pixels)
     for side in (0, 1):
         arc = ehart.foot_arc(L, side)
@@ -600,7 +620,7 @@ def main():
             cs, hs = [c[y0:y1, x0:x1] for c in lcga], [h_[hy0:hy1, 2 * x0:2 * x1] for h_ in lherc]
             vs = None
         else:
-            src = list(range(n))
+            src = disk_src if r["id"] == "disk" else list(range(n))
             vs = [plates[i][y0:y1, x0:x1] for i in src]
             cs = [cga[i][y0:y1, x0:x1] for i in src]
             hs = [herc[i][hy0:hy1, 2 * x0:2 * x1] for i in src]
