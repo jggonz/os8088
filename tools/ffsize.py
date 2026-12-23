@@ -27,7 +27,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "apps/flipper"
 WATCH, LIMIT, RUN = 40 * 1024, 64 * 1024, 8
 MODS = [("ffeng", b"E"), ("ffvga", b"V"), ("ffcga", b"V"), ("ffherc", b"V"), ("ffload", b"L"),
-        ("ffshell", b"S")]             # SHELL: the desktop window (FLIPPER-SPEC 57)
+        ("ffshell", b"S"),             # SHELL: the desktop window (FLIPPER-SPEC 57)
+        ("ffk640", b"E")]              # 640K's engine: ffeng.asm again (FLIPPER-SPEC 70)
 
 
 def abi():

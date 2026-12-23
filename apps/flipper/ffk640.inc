@@ -978,14 +978,8 @@ ffp_ball_step:
     xor al, al
     call ffp_cell
     jz .c2
-    mov ax, [ffp_x0]            ; pinched: nothing moved it out, so it stays put
-    mov [ffs_x], ax
-    mov ax, [ffp_x0 + 2]
-    mov [ffs_x + 2], ax
-    mov ax, [ffp_y0]
-    mov [ffs_y], ax
-    mov ax, [ffp_y0 + 2]
-    mov [ffs_y + 2], ax
+    mov si, ffp_x0              ; pinched: nothing moved it out, so it stays put
+    call ffk_put                ; (ffp_y0 is the dword after it)
     inc word [ffs_reverts]
     mov word [ffs_fside + 4], 0 ; (the upper flipper lies on the board: no
                                 ; under. Out of its band it is 0 already)

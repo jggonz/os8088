@@ -5,3 +5,9 @@
 # lines that appear in both. The number can only go DOWN: ffsize fails when
 # the files share more than it, and also when they share fewer, so a cleanup
 # is banked. Share source by %include (ff6845.inc) rather than raise a line.
+#
+# 640K's step is a step of its own (FLIPPER-SPEC 70): four idioms of eight
+# lines - a reflection's two products, the measure of |v|, a regions' cell,
+# the step's head - are the same lines in both. A call for each would cost
+# every step of both tables what the step was made cheap by.
+ffk640.inc ffphys.inc 5

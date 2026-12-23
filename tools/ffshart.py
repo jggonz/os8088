@@ -223,12 +223,12 @@ def fake(src, dst, name, variant, light=False):
     print("ffshart: %s: '%s', %d bytes" % (dst, name, len(b)))
 
 
-def link(mapfile):
+def link(mapfile, tag="FFLK"):
     """The two words of the ENGINE the spine reads when a game is over - its
     score and the sitting's best - as offsets off the engine's own map.
     (Their place is the engine's header, FFE_*; until it names them there
     this is the build's way of not typing a number.)"""
-    want = {"ffs_score": "FFLK_SCORE", "ffe_hi": "FFLK_HI"}
+    want = {"ffs_score": tag + "_SCORE", "ffe_hi": tag + "_HI"}
     got = {}
     for line in Path(mapfile).read_text().splitlines():
         t = line.split()
@@ -287,8 +287,8 @@ def main():
     ap.add_argument("--inc", help="write the shell's include here")
     ap.add_argument("--png", help="write previews into this directory")
     ap.add_argument("--selfcheck", action="store_true")
-    ap.add_argument("--link", nargs=2, metavar=("MAP", "OUT"),
-                    help="the engine's score words, off its map, as an include")
+    ap.add_argument("--link", nargs=3, metavar=("MAP", "MAP2", "OUT"),
+                    help="the two engines' score words, off their maps, as an include")
     ap.add_argument("--fake", nargs=4, metavar=("IN", "OUT", "NAME", "N"),
                     help="a PREVIEW table: IN's copy under another name, picture N (1, 2)")
     ap.add_argument("--light", action="store_true", help="with --fake: no chunk a game reads")
@@ -296,7 +296,7 @@ def main():
     if a.selfcheck and selfcheck():
         sys.exit(1)
     if a.link:
-        Path(a.link[1]).write_text(link(a.link[0]))
+        Path(a.link[2]).write_text(link(a.link[0]) + link(a.link[1], "FFLK2"))
     if a.inc:
         Path(a.inc).write_text(include())
     if a.png:

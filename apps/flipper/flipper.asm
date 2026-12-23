@@ -42,8 +42,7 @@
 
     OS88_HEADER 'Flipper', ff_entry, OS88_F_ICON | OS88_F_PARTS, OS88_STACK_DEFAULT
 %define OP_WANT_CSEG            ; the parts are far-called through their CODE
-%define OP_ONMOVE ff_partsmv    ; selector, and the carve may MOVE (SPEC.md
-%define OP_NO_LAZYOK            ; 20.12.12): ff_partsmv binds the engine anew
+%define OP_NO_LAZYOK            ; selector. EVERY part is lazy (FLIPPER-SPEC 71)
 %include "os88parts.inc"
     OS88_ICON16                 ; a ball over a flipper (mask, then lines)
     dw 0x0000, 0x03c0, 0x0ff0, 0x1ff8, 0x1ff8, 0x3ffc, 0x3ffc, 0x1ff8
@@ -56,7 +55,8 @@
 %include "drivers/sound/sndpkg.inc" ; SOUND.DRV's FM door (ffsnd.inc)
 
 ; SHELL: the window's content is the shell's to size (ffshell.inc ff_shopen)
-FF_PENG     equ 0               ; the parts' rows (the table below)
+FF_PENG     equ 0               ; the parts' rows (the table below): the
+FF_PENG2    equ 6               ; engines, Event Horizon's and 640K's
 FF_PVIDEO   equ 1               ; ...+ FFK_*
 FF_PLOAD    equ 4
 FF_NCLAIM   equ 8               ; claims a launch may hold at once
@@ -66,6 +66,10 @@ FF_SCRATCH  equ 48000 + 1024    ; the VGA's band buffer: a band and its read
 FF_NEEDKB_VGA  equ 280
 FF_NEEDKB_CGA  equ 338
 FF_NEEDKB_HERC equ 434
+FF_NEEDKB2_VGA  equ 236         ; ...640K's: no level 1 of the collision map
+FF_NEEDKB2_CGA  equ 260         ; and no clips (FLIPPER-SPEC 77)
+FF_NEEDKB2_HERC equ 356
+FF_ENGKB    equ 52              ; ...and an engine, when it is not here yet
 FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
 
 ; the launch's answers ([ff_err]), each a sentence in the window and a toast
@@ -105,10 +109,6 @@ ff_entry:
     mov di, ff_kmap             ; the key map, armed - and refused by
     call OSAPI_KEY_MAP          ; kern_small, which this game refuses in turn
     jc .small
-    call ff_ebind
-    jc .abi
-    mov al, OP_CARVE            ; the carve may move: ff_partsmv
-    call op_movable
     call ff_shopen              ; SHELL: the window's part, the tables, the
     jc .out                     ; settings, the window's size (ffshell.inc)
     mov si, ff_tpl
@@ -121,10 +121,6 @@ ff_entry:
     ret
 .small:
     mov si, ff_t_small
-    jmp short .say
-.abi:
-    mov si, ff_t_abi
-.say:
     push es
     push ds
     pop es
@@ -135,18 +131,33 @@ ff_entry:
 ff_ret:
     ret
 
-; ff_partsmv - the parts standard's hook (OP_ONMOVE): the carve moved, so the
-; engine's segment and selector are asked for again. Nothing claims inside a
-; bracket, so no move can find a frame standing in a part
-ff_partsmv:
-    call ff_ebind
-    ret
-
-; ff_ebind - the engine's header checked and its vectors written. CF = 1: it
-; is not this build's
-ff_ebind:
+; -----------------------------------------------------------------------------
+; ff_engine - THE ENGINE THE TABLE NAMES (FLIPPER-SPEC 71): its header's byte
+; FFT_ENG, read with the table's picture ([ff_teng]). Fetched when it is not
+; here, and kept from game to game until a table wants the other. CF = 1: it
+; would not come, or it is not this build's ([ff_err])
+; -----------------------------------------------------------------------------
+ff_engine:
+    mov byte [ff_err], FFERR_TABLE
+    mov al, [ff_teng]
+    cmp al, FFENG_K640
+    ja .bad                     ; (an engine this build has not got)
+    cmp al, [ff_eng]
+    je .here
+    call ff_engdrop
+    mov byte [ff_err], FFERR_PART
+    mov al, [ff_teng]
+    call ff_engrow
+    call op_fetch
+    jc .r
+    mov al, [ff_teng]
+    mov [ff_eng], al
+.here:
+    mov byte [ff_err], FFERR_ABI
     push es
-    mov ax, FF_PENG | ('E' << 8)
+    mov al, [ff_eng]
+    call ff_engrow
+    mov ah, 'E'
     mov cl, FFE_NVERB
     mov di, ff_ev
     call ff_bind
@@ -160,6 +171,30 @@ ff_ebind:
     clc
 .out:
     pop es
+    jnc .r
+    call ff_engdrop
+.bad:
+    stc
+.r:
+    ret
+
+; ff_engrow - AL = FFENG_* -> AL = its part's row
+ff_engrow:
+    or al, al
+    jz .r                       ; (FF_PENG)
+    mov al, FF_PENG2
+.r:
+    ret
+
+; ff_engdrop - no engine is here. Clobbers AX
+ff_engdrop:
+    mov al, 0FFh
+    xchg al, [ff_eng]
+    cmp al, 0FFh
+    je .r
+    call ff_engrow
+    call op_drop
+.r:
     ret
 
 ; -----------------------------------------------------------------------------
@@ -283,9 +318,18 @@ ff_launch:
     shr bx, cl                  ; ...KB
     mov al, [ff_card]
     xor ah, ah
+    cmp byte [ff_teng], FFENG_EH
+    je .m0
+    add al, 3
+.m0:
     shl ax, 1
     mov si, ax
     mov ax, [ff_needkb + si]
+    mov dl, [ff_teng]
+    cmp dl, [ff_eng]
+    je .m00
+    add ax, FF_ENGKB
+.m00:
     mov di, ff_e5 + 6
     call .dec3
     xchg ax, bx
@@ -370,6 +414,10 @@ ff_load:
     dec ax
     mov [ff_next], ax           ; no read yet: the first one seeks
     mov [ff_next + 2], ax
+    call ff_engine
+    jnc .f0
+    jmp .fail
+.f0:
     mov byte [ff_err], FFERR_PART
     mov al, [ff_card]
     add al, FF_PVIDEO
@@ -439,7 +487,11 @@ ff_load:
     mov es, [ff_eds]
     mov si, [ff_ehead]
     FF_LCALL FFLD_CHECK
-    jnc .h2
+    jc .hbad
+    mov al, [es:si + FFT_ENG]   ; (the file is the one whose picture was read)
+    cmp al, [ff_eng]
+    je .h2
+.hbad:
     jmp .fail
 .h2:
     call ff_ptotal              ; (the bar's whole length, off the directory)
@@ -491,7 +543,9 @@ ff_load:
 .clipc:
     mov al, FFC_SCENES
     mov dl, 1
-    call ff_getchunk
+    call ff_find
+    jc .noclip                  ; (a table with no clips)
+    call ff_getent
     jc .fail
     mov [ff_link + FFL_CLIPS], dx
     mov word [ff_link + FFL_CLIPO], 0
@@ -735,7 +789,9 @@ ff_hclips:
     mov al, FFC_SCENES
     mov dl, 1
     call ff_find
-    jc .r
+    jnc .clips
+    mov word [ff_ent + FFD_ULEN], 0 ; (a table with no clips)
+.clips:
     mov byte [ff_err], FFERR_MEM
     mov ax, [ff_hlen]
     add ax, 2 * 1024 + 15
@@ -749,6 +805,8 @@ ff_hclips:
     jc .r
     mov [ff_hp2], dx
     call ff_addclaim
+    cmp word [ff_ent + FFD_ULEN], 0
+    je .r                       ; (CF = 0)
     mov ax, [ff_hlen]
     add ax, 1024
     mov cl, 4
@@ -1573,6 +1631,9 @@ ff_e3:      db 'A part of the game would not load.  ', 0
 ff_e4:      db 'The table file is damaged.          ', 0 ; SHELL
 ff_e5:      db 'Needs 000K of free memory: has 000K.', 0
 ff_needkb:  dw FF_NEEDKB_VGA, FF_NEEDKB_CGA, FF_NEEDKB_HERC
+            dw FF_NEEDKB2_VGA, FF_NEEDKB2_CGA, FF_NEEDKB2_HERC
+ff_eng:     db 0FFh             ; the engine that is here (FFENG_*; 0FFh none)...
+ff_teng:    db 0                ; ...and the selected table's (ff_shpic)
 %if FFK_VGA != 0 || FFK_CGA != 1 || FFK_HERC != 2
  %error "ff_needkb is indexed by FFK_*"
 %endif
@@ -1587,13 +1648,14 @@ ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t
     TOASTSTR ff_t_mode, 'The mode was refused'
     TOASTSTR ff_t_abi, 'A module does not match'
 
-    OS88_PARTS_BEGIN 6
-      OS88_PART OP_SEG, OP_COMP | OP_ZFILL  ; 0 build/flipper/ffeng.bin
+    OS88_PARTS_BEGIN 7
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 0 build/flipper/ffeng.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 1 ffvga.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 2 ffcga.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 3 ffherc.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 4 ffload.bin
       OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 5 ffshell.bin (SHELL)
+      OS88_PART OP_SEG, OP_LAZY | OP_COMP   ; 6 ffk640.bin (640K's engine)
     OS88_PARTS_END
 
 ; SHELL: os88ui.inc is the shell part's now (the About card went with it)

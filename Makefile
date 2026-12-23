@@ -23696,8 +23696,8 @@ $(BUILD)/wirerena360.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ $<
 
 # ---- Floppy Flipper (docs/FLIPPER-SPEC.md, docs/plans/FLOPPY-FLIPPER-PLAN.md) ----
-# FLIPPER.O88 is a SPINE and five PARTS (FLIPPER-SPEC 5): flipper.bin is the
-# primary, and the engine, one video module a card and the load module are
+# FLIPPER.O88 is a SPINE and seven PARTS (FLIPPER-SPEC 5, 71): flipper.bin is the
+# primary, and the two engines, one video module a card and the load module are
 # assembled on their own and ride as parts, far-called by verb. tools/ffsize.py
 # reads each module's size out of its own header - watch at 40KB, fail at a
 # segment - and holds the duplication ratchet (apps/flipper/ffdup.txt).
@@ -23706,7 +23706,7 @@ $(BUILD)/wirerena360.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 # study's renderer: it needs Pillow and numpy, which is why no part of `all`
 # builds it). Not on any standard image yet: apps/RETIRED.txt, `local`.
 #> [Applications] flipper :: FLIPPER.O88, Floppy Flipper's spine and its parts, with each part's size (docs/FLIPPER-SPEC.md)
-#> [Applications] flipperdisk :: its own floppies with Event Horizon's table file, flipper{,720,120,360}.img
+#> [Applications] flipperdisk :: its own floppies: flipper.img and flipper120.img with both tables, flipper{720,360}.img with Event Horizon, k640-360.img with 640K
 #> [Knobs] FFTEST=1 :: Floppy Flipper's TEST engine - a batch of the model's steps from inputs the host writes, each step's snapshot logged for tests/flipper/ffe2.py - a knob build, into a private tree (make BUILD=build/fftest FFTEST=1 build/fftest/flipper360.img)
 .PHONY: flipper flipperdisk
 FF_MODS := ffeng ffvga ffcga ffherc ffload ffshell
@@ -23721,25 +23721,35 @@ $(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm apps/flipper/ffabi.inc apps/flipp
 $(BUILD)/ffshell.bin: apps/os88api.inc apps/os88ui.inc $(BUILD)/ffshart.inc
 $(BUILD)/ffshart.inc: tools/ffshart.py tools/ffdmd.py tools/os88lz.py docs/plans/floppy-flipper/art/eh-vga.png | $(BUILD)
 	python3 tools/ffshart.py --selfcheck --inc $@
-$(BUILD)/fflink.inc: $(BUILD)/ffeng.bin tools/ffshart.py
-	python3 tools/ffshart.py --link $(BUILD)/ffeng.map $@
+$(BUILD)/fflink.inc: $(BUILD)/ffeng.bin $(BUILD)/ffk640.bin tools/ffshart.py
+	python3 tools/ffshart.py --link $(BUILD)/ffeng.map $(BUILD)/ffk640.map $@
+# 640K's engine (FLIPPER-SPEC 70): the SAME source, with FF_TABLE 2, and its
+# table file, tools/ffk640.py's description to tools/fftable.py
+FF_K640INC := $(wildcard apps/flipper/ffk640*.inc)
+FF_K640SRC := $(wildcard docs/plans/floppy-flipper/k640/ksim.py docs/plans/floppy-flipper/k640/ktable.py docs/plans/floppy-flipper/k640/klayout.py docs/plans/floppy-flipper/k640/k640.table.json docs/plans/floppy-flipper/k640/k640.table.bin docs/plans/floppy-flipper/k640/out/k640-plate.png docs/plans/floppy-flipper/k640/out/k640.json docs/plans/floppy-flipper/retro/out/k640b.png docs/plans/floppy-flipper/retro/out/k640b.json)
+$(BUILD)/ffk640.bin: apps/flipper/ffeng.asm apps/flipper/ffabi.inc apps/flipper/ffphys.inc $(FF_K640INC) | $(BUILD)
+	$(NASM) -f bin -w+error -DFF_TABLE=2 $(if $(FFTEST),-DFF_TEST) -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/ffk640.map]" -o $@ $<
+$(BUILD)/K640.FFT: tools/ffk640.py tools/fftable.py tools/os88lz.py tools/ffmusic.py tools/ffshart.py apps/flipper/ffabi.inc apps/flipper/ffk640a.inc $(FF_K640SRC) docs/plans/floppy-flipper/sim/ffsim.py docs/plans/floppy-flipper/sim/fftable.py docs/plans/floppy-flipper/ball/ffball.py $(wildcard apps/flipper/music/*) | $(BUILD)
+	python3 tools/ffk640.py -o $@ --report
 $(BUILD)/flipper.bin: apps/flipper/flipper.asm apps/flipper/ffabi.inc apps/flipper/ffsnd.inc drivers/sound/sndpkg.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88fsxw.inc apps/flipper/ffshell.inc apps/os88data.inc $(BUILD)/fflink.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
 # ATTRACT (FLIPPER-SPEC 64): the engine's attract module, the table's show
 $(BUILD)/ffeng.bin: apps/flipper/ffattr.inc
 $(BUILD)/EVENTHZN.FFT: docs/plans/floppy-flipper/sim/attract.json
-$(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP) $(PKGZBSTAMP)
+$(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) $(BUILD)/ffk640.bin tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP) $(PKGZBSTAMP)
 	python3 tools/ffsize.py --build $(BUILD)
-	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-compress $(PKGZBFMT)
+	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(FF_BINS) $(BUILD)/ffk640.bin) --part-compress $(PKGZBFMT)
 $(BUILD)/EVENTHZN.FFT: tools/fftable.py tools/os88lz.py tools/ffmusic.py tools/ffshart.py docs/plans/floppy-flipper/art/eh-vga.png apps/flipper/ffabi.inc $(FF_TABLESRC) $(wildcard apps/flipper/music/*) | $(BUILD)
 	python3 tools/fftable.py -o $@ --report
-flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img
-$(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 1440 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
+flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img $(BUILD)/k640-360.img
+$(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/K640.FFT tools/os88disk.py
+	python3 tools/os88disk.py --size 1440 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/K640.FFT $(BUILD)/flipper.o88
+$(BUILD)/k640-360.img: $(BUILD)/flipper.o88 $(BUILD)/K640.FFT tools/os88disk.py
+	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/K640.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper720.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
-$(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
+$(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/K640.FFT tools/os88disk.py
+	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/K640.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 
