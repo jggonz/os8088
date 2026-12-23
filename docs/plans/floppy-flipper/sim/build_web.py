@@ -9,12 +9,17 @@ It embeds, with no network access and no library:
   the art             the plate ehart paints for ehlayout's glass layout, as
                       palette indices, with its palette, lamps and colour
                       cycles. Everything the ball bounces off is in the art
+  the cover layer     art/eh-cover-vga.png (sim/ffcover.py): a bit a pixel of
+                      the plate, what a ball on the floor is drawn under
   sprites             each flipper in 9 poses and the moon, painted by
                       ehart.sprites(); the probe ball's 128 pole frames and 24
                       blur frames from ball/ffball.py (technique A)
   the clips           the display's seven clips from ../clips/, two bits a dot
   the engine          ffsim.js, the checked port of ffsim.py
   the page            ffui.js: camera, palette cycling, drawing, keys, HUD
+  attract and help    ffattract.js and ffhelp.js, ahead of ffui.js in its script, with the
+                      table's lamp show (ffattract.py) and help pages (ffhelp.py) as the
+                      same bytes the engine is to get
 
 Blobs are packed with an LZ4-style block coder (pack()/the page's unlz()) and
 base64. Nothing here runs in `make`.
@@ -35,6 +40,8 @@ sys.path.insert(0, PLAN)
 sys.path.insert(0, os.path.join(PLAN, "ball"))
 import ehart  # noqa: E402
 import ehcollide as EC  # noqa: E402
+import ffattract  # noqa: E402
+import ffhelp  # noqa: E402
 import ffsim  # noqa: E402
 import fftable  # noqa: E402
 from ehlayout import ASPECT, H, W  # noqa: E402
@@ -156,30 +163,31 @@ def blob(a):
 
 
 # ------------------------------------------------------------------- art --
-def ramp_over(L):
-    """Pixels of the ramp's rails, funnel guides and wire: drawn OVER a ball
-    that is under the ramp. The same shapes ehart paints."""
-    X, Y = ehart.XW, ehart.YW
-    solid, wire = ehart.ramp_line(L)
-    rw = float(L["ramp_w"])
+def cover_layer(plate, table, flips, moon):
+    """THE COVER LAYER (sim/ffcover.py, art/eh-cover-vga.png): what a ball on the floor is drawn
+    UNDER, a bit a pixel of the plate. The page reads the file the engine's packer reads - it
+    makes no layer of its own - and this holds the file to the plate the page embeds.
 
-    def cut(p, q):
-        ln = math.hypot(q[0] - p[0], q[1] - p[1])
-        return ((X - p[0]) * (q[0] - p[0]) + (Y - p[1]) * (q[1] - p[1])) / ln
+    The page leaves the picture as it is where a floor ball's pixel falls on a cover bit, and
+    by then the picture is the plate with the props, the moon and the flippers on it. So no
+    flipper pose and no place of the moon may lie on a cover bit (asserted): what stays there
+    is always the table."""
+    import ffcover
+    cov, rec = ffcover.load("vga")
+    assert rec["plate_md5"] == ffcover.md5(plate), "art/eh-cover-vga.png is not this plate's: run ehart.py (or sim/ffcover.py)"
 
-    d_s = ehart.sd_pline(X, Y, solid)
-    h0 = cut(solid[0], solid[1])
-    inb = np.minimum(h0, cut(solid[-1], solid[-2]))
-    e0, md, mp, (m_l, m_r, m_len) = ehart.ramp_mouth(L)
-    t_m = (X - e0[0]) * mp[0] + (Y - e0[1]) * mp[1]
-    k = np.clip((m_len - h0) / m_len, 0, 1)
-    half = np.where(t_m >= 0, rw + (m_r + 8.8 - rw) * k, rw + (m_l + 8.8 - rw) * k)
-    zone = (h0 > -5.0) & (h0 < m_len) & (np.abs(t_m) < half + 6)
-    rail = np.where(zone, np.abs(np.abs(t_m) - half) < 1.3, (np.abs(d_s - rw) < 1.3) & (inb > 0))
-    d_w = ehart.sd_pline(X, Y, wire)
-    inw = np.minimum(cut(wire[0], wire[1]), cut(wire[-1], wire[-2]) + 2)
-    wires = (np.abs(d_w - 3.8) < 0.9) & (inw > 0)
-    return rail | wires
+    def line(y):
+        return (((y >> 2) * 54613) >> 16) >> 6
+
+    def on(sp, x, y):
+        raw = np.frombuffer(unpack(base64.b64decode(sp["px"]["z"]), sp["px"]["n"]), np.uint8).reshape(sp["h"], sp["w"])
+        x0, y0 = x + sp["dx"], y + sp["dy"]
+        return int((cov[y0:y0 + sp["h"], x0:x0 + sp["w"]] & (raw != TRANSPARENT)).sum())
+
+    n = sum(on(sp, f["px"] >> 8, line(f["py"])) for f, poses in zip(table["flippers"], flips) for sp in poses)
+    n += sum(on(moon, mp[0] >> 8, line(mp[1])) for mp in table["moon"]["pos"])
+    assert n == 0, "%d cover pixels lie under a flipper's pose or the moon" % n
+    return np.packbits(cov, axis=1)
 
 
 def sprite_crop(idx, mask, cx, cy, reach):
@@ -269,7 +277,7 @@ def page_props():
         assert px.shape == (r["h"], r["w"] * len(r["poses"])), (r["id"], px.shape)
         out.append(dict(id=r["id"], kind=r["kind"], x=r["x"], y=r["y"], w=r["w"], h=r["h"], poses=r["poses"],
                         events=r.get("events", []), state=r.get("state", ""), light=r.get("light"),
-                        px=blob(px.tobytes())))
+                        ball_dy=r.get("ball_dy"), px=blob(px.tobytes())))
     return out
 
 
@@ -319,8 +327,8 @@ def build():
         assert json.load(f) == json.loads(json.dumps(tjson)), "eh.table.json is stale: run fftable.py"
     K = ffsim.build_constants(140)
     plate = P["plate"]
-    over = np.packbits(ramp_over(L), axis=1)
     flips, moon = flipper_sprites(L, tjson, K)
+    cover = cover_layer(plate, tjson, flips, moon)
     lamps = [dict(name=str(n), group=str(g), core=int(c), halo=int(h), on=list(on), off=list(off),
                   halo_on=list(hon), halo_off=list(hoff)) for n, g, c, h, on, off, hon, hoff in P["lamps"]]
     cycles = [dict(name=str(n), start=int(a), len=int(ln), turn=int(t)) for n, a, ln, t in P["cycles"]]
@@ -329,10 +337,18 @@ def build():
         blobs={k: blob(raw[o:o + n]) for k, (o, n) in tjson["blobs"].items()},
         K=K, K70=ffsim.build_constants(70), TAB=ffsim.tables(), props=page_props(), lampRules=lamp_rules(lamps),
         plate=blob(plate), pal=[[int(v) for v in c] for c in P["pal"]],
-        over=blob(over), lamps=lamps, cycles=cycles,
+        cover=blob(cover), lamps=lamps, cycles=cycles,
         flippers=flips, moon=moon, ball=ball_data(),
         font3=ehart.F3, font5=ehart.F5, led0=int(ehart.LED0), clips=page_clips(),
     )
+    # ATTRACT AND HELP (sim/ATTRACT.md, sim/HELP.md): each as the chunk the engine is to get, with the
+    # written-out attract.json and help.json held to what their generators say now
+    for mod, name in ((ffattract, "attract.json"), (ffhelp, "help.json")):
+        with open(os.path.join(HERE, name)) as f:
+            assert f.read() == (mod.text if mod is ffattract else mod.text_out)(mod.make()), "%s is stale: run %s" % (name, mod.__name__ + ".py")
+    data["attract"] = ffattract.page_data()
+    data["help"] = ffhelp.page_data()
+    assert data["attract"]["names"] == [lm["name"] for lm in lamps], "attract.json numbers the lamps another way"
     return data
 
 
@@ -400,7 +416,8 @@ PAGE = r"""<!DOCTYPE html>
       <button data-t="KeyL">free look</button>
       <button data-t="KeyI">debug line</button>
       <button data-t="KeyK">camera: next</button>
-      <button data-t="KeyH">physics 140 / 70 steps a second</button>
+      <button data-t="KeyH">help</button>
+      <button data-t="KeyT">physics 140 / 70 steps a second</button>
     </div>
   </div>
   <div id="side">
@@ -415,12 +432,14 @@ PAGE = r"""<!DOCTYPE html>
     <table>
       <tr><td><kbd>Z</kbd> <kbd>Left Shift</kbd></td><td>left flipper</td></tr>
       <tr><td><kbd>/</kbd> <kbd>M</kbd> <kbd>Right Shift</kbd></td><td>right flipper and the upper flipper</td></tr>
-      <tr><td><kbd>Space</kbd> <kbd>Down</kbd></td><td>plunger: hold to charge, let go</td></tr>
+      <tr><td><kbd>Space</kbd> <kbd>Down</kbd></td><td>plunger: hold and let go. Four notches: the right, the middle and the left top lane, then the left orbit - the display by the flippers shows where a pull is aimed. How far into a notch the pull is picks one of four ways there</td></tr>
       <tr><td><kbd>Left</kbd> <kbd>Right</kbd> <kbd>Up</kbd><br><kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd></td><td>nudge left, right, up (too many tilts)</td></tr>
+      <tr><td><kbd>Enter</kbd> <kbd>Space</kbd></td><td>start a game (the page opens in attract mode, and goes back to it)</td></tr>
+      <tr><td><kbd>H</kbd></td><td>help: the table, page by page (<kbd>Left</kbd> <kbd>Right</kbd> or the flipper keys turn it, <kbd>H</kbd> or <kbd>Esc</kbd> shuts it)</td></tr>
       <tr><td><kbd>P</kbd></td><td>pause</td></tr>
       <tr><td><kbd>R</kbd></td><td>restart</td></tr>
       <tr><td><kbd>K</kbd> or <kbd>1</kbd>-<kbd>5</kbd></td><td>the camera: next, or by its number</td></tr>
-      <tr><td><kbd>H</kbd></td><td>physics at 140 or 70 steps a second</td></tr>
+      <tr><td><kbd>T</kbd></td><td>physics at 140 or 70 steps a second (a trial)</td></tr>
       <tr><td><kbd>B</kbd></td><td>draw on every refresh, or every other one</td></tr>
       <tr><td><kbd>C</kbd></td><td>show the collision map</td></tr>
       <tr><td><kbd>L</kbd></td><td>free look (Up / Down move the view)</td></tr>
@@ -457,6 +476,11 @@ def main():
         engine = f.read()
     with open(os.path.join(HERE, "ffui.js")) as f:
         ui = f.read()
+    extra = ""
+    for name in ("ffattract.js", "ffhelp.js"):       # ahead of ffui.js in the one script: it calls them (AT/HP)
+        with open(os.path.join(HERE, name)) as f:
+            extra += f.read() + "\n"
+    ui = extra + ui
     js = json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
     html = PAGE.replace("__DATA__", js).replace("__ENGINE__", engine).replace("__UI__", ui)
     path = os.path.join(HERE, "flipper.html")
@@ -465,9 +489,11 @@ def main():
     sizes = dict(plate=len(data["plate"]["z"]), maps=sum(len(v["z"]) for v in data["blobs"].values()),
                  ball=len(data["ball"]["frames"]["z"]) + len(data["ball"]["blur"]["z"]),
                  flippers=sum(len(p["px"]["z"]) for fl in data["flippers"] for p in fl),
-                 over=len(data["over"]["z"]), clips=sum(len(c["px"]["z"]) for c in data["clips"]))
-    print("flipper.html %d bytes (data %d: %s; engine %d; page script %d)" % (
-        os.path.getsize(path), len(js), ", ".join("%s %d" % kv for kv in sizes.items()), len(engine), len(ui)))
+                 cover=len(data["cover"]["z"]), clips=sum(len(c["px"]["z"]) for c in data["clips"]),
+                 attract=len(json.dumps(data["attract"], separators=(",", ":"))),
+                 help=len(json.dumps(data["help"], separators=(",", ":"))))
+    print("flipper.html %d bytes (data %d: %s; engine %d; page script %d, %d of it attract and help)" % (
+        os.path.getsize(path), len(js), ", ".join("%s %d" % kv for kv in sizes.items()), len(engine), len(ui), len(extra)))
 
 
 if __name__ == "__main__":

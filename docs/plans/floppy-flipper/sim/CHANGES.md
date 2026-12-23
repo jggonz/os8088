@@ -3,6 +3,934 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-22 - a launch is a fair start, the ramp's arrow, HORIZON's fallen pose, the wormholes' guards (THE MODEL CHANGED: one line of the skill shot's rule and all of `PL_FOUND`; the plates of all three cards CHANGED; an engine ports the rule, the speeds and takes the new art)
+
+Four things from the owner's play: *"A few too many of the plunger positions
+end up getting massive bonus counts from the top lights; I think one gets 4x
+or 5x ... it means the 'best shot' is that one, regardless of what is actually
+'lit'"*; *"The arrow pointing to the purple ramp is overlapping one of the mode
+texts"*; on CGA *"The HORIZON letters don't fall over/change when hit"* and
+*"The guards above the wormholes read very well on vga, but almost completely
+disappear on CGA"*. Pictures: `check-n-plunger-{140,120,100}.png` (the sixteen
+flights a rate), `arrow-{vga,cga,herc}.png` (before and after) and
+`arrow-page.png` (the built page: the arrow dark and lit, the upper flipper at
+rest and raised), `horizon-{cga,herc}.png`, `guards-{a,b}.png`.
+
+### A. The model (`ffsim.py`, `ffsim.js`): two things to port
+
+**(a) THE FIRST TOP LANE AFTER A LAUNCH SETTLES THE SKILL SHOT.** In `rules`,
+at `EV_TOPLANE`. Was:
+
+    add += 500
+    if skill_t and arg == skill_lane:
+        skill_t = 0;  add += 5000;  emit(EV_SKILL)
+
+Is:
+
+    add += 500
+    if skill_t:
+        skill_t = 0
+        if arg == skill_lane:
+            add += 5000;  emit(EV_SKILL)
+
+Nothing else reads `skill_t` differently: the wanted lane's lamp stops
+blinking and the objective moves on because both are `skill_t != 0`, as
+before. Why: the offer stood for the whole five seconds, so a ball that went
+down one lane and rattled on into the blinking one had the 5,000 whatever the
+pull was aimed at. Measured with the speeds as they were, each of the sixteen
+places against each wanted lane: of the 36 pairs where the pull is NOT aimed
+at the wanted lane, 9 made the skill shot at 140 steps a second, 11 at 120, 4
+at 100 and 8 at 70 - and two places at 140, three at 120 and three at 70 made
+it for ALL THREE lanes. That is "the best shot regardless of what is lit".
+
+**(b) `PL_FOUND`, every rate.** Constants only; `PL_SUB`, `PL_STEP`, `PL_MAX`
+and the launch's logic are as they were.
+
+| steps a second | `PL_V[0..15]` WAS | IS |
+|---|---|---|
+| 140 (VGA) | 1188 1200 1233 1237, 1260 1265 1267 1276, 1278 1302 1305 1316, 1322 1336 1494 1567 | 1200 1203 1220 1234, 1264 1266 1268 1280, **1302 1302** 1305 1317, 1322 1336 1494 1567 |
+| 120 (CGA) | 1335 1340 1381 1382, 1384 1399 1411 1428, 1429 1430 1445 1464, 1482 1484 1733 1823 | 1338 1347 **1358 1358**, 1364 1367 1368 1428, 1440 1445 1458 1461, 1482 1484 1733 1823 |
+| 100 (Hercules) | 1686 1702 1703 1719, 1737 1753 1769 1770, 1791 1826 1841 1855, 1869 1897 2149 2169 | 1692 1703 1718 1719, 1730 1743 1749 1753, 1807 1809 1814 1828, 1845 1869 1903 2169 |
+| 70 (the page's trial) | 2484 2490 2524 2549, 2563 2593 2595 2607, 2627 2649 2745 2749, 2800 2890 2978 2991 | 2491 2508 2525 2549, 2556 2563 2634 2656, 2658 2682 2749 2769, 2800 2890 2978 2991 |
+| 105 (`rate_study.py`) | 1577 1586 1636 1638, 1640 1650 1656 1677, 1682 1699 1705 1730, 1739 1822 1964 2074 | 1586 1587 1635 1638, 1656 1658 1691 1701, 1705 1706 1735 1736, 1739 1822 1964 2074 |
+
+A speed in two places (bold) is a notch with three paths, not four: see C.
+
+### B. What the old launches collected (hands off, the lights dark)
+
+Each of the sixteen followed from the key's release until the ball's centre is
+under line 135 (the lowest bumper's foot is 119). At 140 steps a second:
+
+| notch/place | speed | top-lane entries (lanes 1/2/3) | sets | points | s at the top |
+|---|---|---|---|---|---|
+| 0/0 | 1188 | 7 (0/4/3) | 0 | 5,000 | 7.9 |
+| 0/3 | 1237 | 5 (0/1/4) | 0 | 3,100 | 4.6 |
+| 1/1 | 1265 | 12 (7/5/0) | 0 | 8,900 | 9.4 |
+| 1/2 | 1267 | 5 (1/3/1) | 1 | 5,800 + a skill shot it was not aimed at | 5.3 |
+| 1/3 | 1276 | 13 (7/5/1) | 1 | 9,700 | over 10 |
+| 2/0 | 1278 | 9 (5/2/2) | 1 | 7,300 + a skill shot | 7.0 |
+| 2/3 | 1316 | 7 (7/0/0) | 0 | 4,000 | 5.2 |
+| the other nine | | 0 to 5 | 0 | 0 to 2,900 | 1.1 to 6.2 |
+
+All sixteen together: 69 entries and 3 sets at 140, 52 and 3 at 120, 35 and 0
+at 100, 36 and 3 at 70; the most one launch scored, with a skill shot it fell
+into, was 12,300, 14,400, 10,700 and 11,200 (an aimed skill shot is 5,500). How: a ball that drops through a lane
+lands on the bumper under it (bumper 1 is under lane 1, bumper 2 under lane 3)
+and is thrown straight back up the lane - an entry from below - over the
+guides and down a lane again. No single launch stepped the multiplier more
+than once. **The owner's "4x or 5x" is the same launch again and again**:
+nothing ever sets `mult` or `lanes` back (see D), so whole hands-off games at
+140 from the middle notch's last place ended their three balls at x4, x6, x6
+(84 entries, 9 sets, 127,000 points with no flipper touched); from the left
+notch's first and last places at x2, x4, x6 and x2, x6, x6. With the new
+speeds the same sixteen games end every ball at x1 but one (x1, x2, x2), and
+at x3 at most if a flipper is tapped every 300 ms to move the lights.
+
+### C. A FAIR START: the search's new rule and check (n) (`checks.py`)
+
+A launch is followed until the ball has left the top (`PL_OFF_LINE` 135) and
+is fit only if, by itself:
+
+| | limit |
+|---|---|
+| it has left within `PL_OFF_T` | 840 steps at 140 a second (6 s) from the gate shutting |
+| top-lane entries, `PL_ENTRIES` | 2, all of them its notch's own lane (once down, at most once back up through it); the orbit's notch: none |
+| what it scores, `PL_POINTS` | 2,500, a skill shot aside: half a skill shot |
+| "a bit" (`PL_BIT_ENTRIES`, `PL_BIT_LANES`, `PL_BIT_MOST`) | 3 entries in at most 2 lanes - taken ONLY by a notch that cannot have four paths otherwise, as few as give it the most, and never more than 4 of a rate's sixteen |
+
+From those limits: a launch lights one lane's lamp (two for the two at 120
+below); none completes the three by itself; with the lights in any of their
+seven states and a flipper tapped to move them under the ball none steps the
+multiplier more than once (a second set needs three more entries after the
+first); and with rule A(a) none makes a skill shot it was not aimed at.
+
+**What it cost.** Of the launches that were fit, 25 of 116 at 140 are no fair
+start even by the limits of "a bit" (26 of 138 at 120, 44 of 156 at 100, 59 of
+286 at 70) - and the ones
+that rattle were where a notch's DIFFERENT paths came from. The speeds still
+rise across the whole pull at every rate, and every two paths of a notch are
+still at least `PL_APART` apart (9 units at least at 140 and 120, 13 at 100,
+17 at 70). But:
+
+- **140: the left lane's notch has THREE paths.** Places 2/0 and 2/1 are both
+  1302 (the plainest of the three has the two places).
+- **120: the right lane's notch has THREE paths** (places 0/2 and 0/3 are both
+  1358), and with fair starts alone it would be 2/2/4/4 paths. Three launches
+  there do "a bit": 0/0 (1338) goes through its own lane three times (1,600
+  points); 1/1 (1367) and 1/3 (1428) go down the middle lane and on through
+  the left one (lanes 2 1 2 and 2 1 1; 2,400 points each, two lamps lit).
+- 100, 70 and 105: four paths in every notch, every one a fair start.
+
+After, all four rates: 14, 19, 12 and 13 entries for the sixteen together (69,
+52, 35, 36 before), no set, the most one launch scores 1,700, 2,500, 1,700 and
+1,300. `checks.txt` (n) has every place: where it goes, and "at the top: lanes
+..., bumpers, points, gone in".
+
+**Check (n), new and HARD, at 140, 120, 100 and 70:** each of the sixteen is a
+fair start by the limits above (or "a bit", at most 4); none completes the
+three; over the 7 x 16 launches with the lights in each state none steps the
+multiplier twice (12 of the 112 step it once - the two other lanes lit - and
+16 at 120); the
+same with a flipper tapped every 290 and every 190 ms; the flight is the same
+whatever is lit and whatever is tapped; the skill shot is made by 12 of the 12
+places aimed at the wanted lane and by none of the 36 that are not; the least
+an aimed launch scores (5,600) is over twice the most one that is not; the
+speeds rise ACROSS THE WHOLE PULL (that was reported, now it fails). A place's
+flight (`flight_key`) now includes what the ball did at the top, so "every
+pull of a place makes one flight, from both beginnings" covers that too. The
+old speeds fail it 36 ways. `--plunger` chooses by the same rule and says
+where a notch is short and which launches do a bit.
+
+### D. Seen in the rule, and NOT changed (the owner's to say)
+
+- **`mult` and `lanes` are never set back**: the bonus multiplier and the
+  three lights are kept from ball to ball for the whole game (only `bonus`,
+  the count, is cleared at a ball's end). Most tables set both back with the
+  ball. It is what let one rattling launch, repeated, reach x6 by ball 2.
+  With fair launches a game played by the plunger alone cannot pass x3.
+- **A lane counts every time the ball's centre comes into it, from below as
+  well as from above**, 500 each time, lit or not; and the three lights go
+  dark and can be lit again at once. Both are what a real rollover does, and
+  a ball a player has sent up there has earned it. Not a fault now that no
+  launch rattles; the limit on entries is what holds a launch to it.
+
+### E. The trace (`make_trace.py`, `trace_check.js`)
+
+- The game is seed 98 (was 15): with the new speeds seed 15's game has no
+  save and no mode in it. Seed 98's is over inside 60,000 steps with 35 kinds
+  of event - SAVED, LOCK, KICKBACK, MODE, MODE_END, SKILL, LANES, OVER - and
+  the head-on hit of `move()` at step 17,366. Of seeds 1 to 1,000 it is the
+  only one with all of that.
+- `trace.json` has `also`: short traces with constants of their own, replayed
+  the same way. One so far (`record_rattle`): 1,300 steps of a launch at 1188
+  that goes into lanes 3 3 2 2 2 2 with lane 2 wanted - no skill shot. The
+  60,000-step game cannot tell rule A(a) from the old one (no launch of
+  `PL_V` enters a second lane first); this does: `ffsim.js` with the old rule
+  differs at step 644.
+
+### F. `web_check.js`: a clip still running when the autoplay's 90,000 frames run out
+
+... was counted as a clip cut short (the new launches ended that run 23 frames
+into a wormhole's clip). It is marked `cut`, as a restart under a clip is.
+
+### G. The ramp's arrow (`ehart.py`: `RAMP_ARROW`, `ramp_arrow()`)
+
+| | was | is |
+|---|---|---|
+| centre, world pixel and line | 203.2, 381.2 | 210.4, 350.0 |
+| its pixels on VGA and CGA | x 194 to 207, lines 374 to 389 | x 201 to 214, lines 343 to 358 |
+| `ramp_arrow` in `props.json` (x, y, w, h) | 192, 373, 24, 18 | 200, 342, 16, 18 |
+| ... on Hercules | 384, 581, 48, 29 | 400, 533, 32, 29 |
+| pose bytes, CGA / Hercules | 216 / 348 | 144 / 232 |
+
+It was on the label under the last mode lamp (9 of its pixels were the
+letters S and P, and its box met that lamp's). It is 31 lines up and 7 pixels
+right: 17 units before the mouth's point along the ramp's first leg and 19 to
+the left of it, pointing along the leg into the mouth, about 6 lines under
+the sill. It is before the mouth's LEFT half and not its middle because the
+floor before the middle is the upper flipper's: that flipper's swept box
+begins at x = 216, line 348, a lamp may not lie in one (`props.py` asserts
+it), and the arrow's last column is 214. Its box meets no other prop's now.
+The lamp's record is otherwise what it was: indices 134 and 135, its rule
+(`want_ramp`), its group, its place in attract's "shot arrows" sweep (still
+between the two orbit arrows by x) and help's tag <2> on page 3.
+
+A look at every other lamp (`cv.lab` against `cv.ink`, and lamp against lamp
+within 2 pixels, all 44): none is on a label's letters and none touches
+another; the arrow was the only one. Boxes that meet, as they did (8-pixel
+alignment, not pixels drawn over each other; `PROPS.md` has the flippers'):
+the three bumper flashes with each other and their bumpers, `lock_1` with the
+first mode lamp, bonus 3X with 4X and 5X with 6X, each spinner with its lamp,
+`scoop0` with the left orbit arrow, each sling with its inlane lamp - and the
+last mode lamp's box (to x 224) with the upper flipper's swept box (from 216).
+
+### H. HORIZON on CGA and Hercules: a fallen target is another picture (`ehart.cga`, `ehart.hercules`, `props.py`)
+
+`horizon_*-cga.png` and `-herc.png` held two poses that were one picture:
+`ehart` drew a target's card the same lit or not. Now:
+
+| pose | means | CGA | Hercules |
+|---|---|---|---|
+| `on` | the target STANDS (its bit of `drops` is set: `["steady", ["drops", "bit", n]]`) | a white card, its letter solid black (as it was) | a white card, a black letter (as it was) |
+| `off` | it has FALLEN | the empty slot: black, in a one-pixel line of red, no letter | black, in a dotted line (two dots on, two off), no letter |
+
+**The plates show every lamp off, so `eh-cga-plate.png` and
+`eh-herc-plate.png` now have the seven targets FALLEN** (394 and 920 pixels
+of the plates): an engine draws `on` for every target that stands, at the
+serve as for any lit lamp. `eh-cga.png` and `eh-herc.png` (the attract state)
+show them standing, as before. VGA is palette and did not change.
+
+**`props.py` asserts, on every card, that every two poses of a prop differ in
+at least `POSE_APART` = 16 of that card's pixels** (a 4 x 4 patch). The least
+there is: 28 on VGA and CGA (a spinner, three-quarter against back), 19 on
+Hercules (`spinner1`, face against edge); a HORIZON target's two differ in 54
+to 61 on CGA and 124 to 146 on Hercules. ONE pair is one picture still and is
+listed as such (`POSE_SAME`, which also fails if the pair starts to differ):
+**on Hercules a spinner's `threeq` and `back` are the same picture** - one bit
+does not tell the vane's lit side from its dark one. The spin still changes
+picture at every quarter turn (face, threeq, edge, back). Not restyled.
+
+### I. The wormholes' guards on CGA (`Canvas.keyed`, `ehart.cga_keyed`)
+
+The guard is the horseshoe of bright metal behind each mouth. In the CGA's
+dither its metal came out the same cyan-and-white as the spiral round it.
+The four-colour card now draws it as the Hercules draws every wall: SOLID
+WHITE IN A BLACK LINE (92 pixels of stroke and their line; 72 and 71 pixels
+of the plate change at A and B). A stroke is keyed by adding its coverage to
+`cv.keyed` where it is painted; `cga()` writes the line and the stroke after
+the dither and before lamps and ink. `cover_layers` leaves a keyed pixel and
+its line out of the CGA's cover (none was in it: the layer's files are byte
+for byte what they were). VGA and Hercules did not change - on Hercules the
+guard was already a wall.
+
+Close to invisible on a small card, seen while comparing, NOT changed:
+- **CGA, a stand-up on the feed wall while it is DARK**: a cyan checker
+  inside the ramp's cyan-and-red where the ramp crosses the feed lane. Lit
+  (which is how it stands but for 32 steps after a hit) it is a white bar.
+- **Hercules, the spinner's turn** (H, above): two of its four pictures are
+  one, and face and edge differ in 19 and 37 pixels.
+- **Hercules, a fallen HORIZON target** has a white line of the plate's over
+  four of the seven slots (the wall line between two cards, which two white
+  cards hid).
+
+### J. Regenerated
+
+`art/eh-*.png` and `eh-cover.json` (`ehart.py`; the three `eh-cover-*.png`
+are unchanged), `art/PALETTE.md`, `art/props/*` (`props.py`),
+`art/help/help-*.png` and `help.json` (`ffhelp.py --render`: the chunk's
+pictures moved, its size and every page's did not), `attract.json` and
+`ATTRACT.md`'s figures (the arrow's smaller box: 3,636 bytes on CGA and 5,906
+on Hercules to set all 44 lamps, were 3,672 and 5,964), `eh-collision.png`
+and `eh.plate.npz` (`ehcollide.py`; `eh.table.bin` and `eh.table.json` are
+byte for byte what they were: no wall moved), `flipper.html`, `checks.txt`
+and `check-*.png`, `RULES.md`.
+
+## 2026-12-22 - the page counts game frames in time, not in the monitor's refreshes (the page only; nothing for an engine)
+
+The owner: "attract mode is running the entire machine at double-ish speed."
+`attach()`'s loop ran `frameTick` on every other `requestAnimationFrame`, so
+the camera, attract's pan and lamps and help's clock went at 30 a second on a
+60 Hz monitor and at 60 or 72 on a 120 or 144 Hz one. The model's steps were
+always counted in time and were right. A game frame is now owed by elapsed
+time (RATE / STEPS a second) like the steps are. Measured with
+`requestAnimationFrame` on a timer at 60, 120 and 144 Hz: attract's clock 140
+steps a second and its pan 70 lines a second at all three. `web_check.js`
+does not run the loop (it calls `advance`), so it could not have seen this.
+
+## 2026-12-22 - THE COVER LAYER: what a ball on the floor is drawn UNDER (new files for the engine's packer; the page draws by it; the model, the maps and the plates did NOT change)
+
+The owner: *"Right now we have no vertical occlusion, so when the ball is
+'below' the purple rail it has no way to show it"* - then *"Build occlusion"*.
+`docs/reports/FLIPPER-OCCLUSION-2026-12-22.md` (the engine track's study) asks
+this track for one thing: which pixels stand above the floor. This is it.
+Pictures: `cover-vga-{first-leg,bends,top,wire,drop,mouth,on-the-ramp}.png`,
+`cover-cga-{first-leg,wire}.png`, `cover-herc-{first-leg,wire}.png` (each: as
+drawn today on the left, with the layer on the right, 4 by 4.8 a pixel) and
+`cover-page-old-new.png` (the built page before and after).
+
+### Change 1 - The rule, and the files (`art/`, written by `sim/ffcover.py`)
+
+**While the ball is on the FLOOR (`level` 0) a pixel of its frame that falls
+on a cover bit is not drawn: what is on the screen there stays. On the ramp
+(`level` 1) the ball is drawn whole.** Nothing else reads the layer.
+
+| file | what |
+|---|---|
+| `art/eh-cover-vga.png` | 320 x 600, PNG, 1 bit a pixel, 1 (white) = cover: a pixel of `eh-vga-plate.png` |
+| `art/eh-cover-cga.png` | 320 x 600, the same for `eh-cga-plate.png` (today the same bits as the VGA's) |
+| `art/eh-cover-herc.png` | 640 x 936, the same for `eh-herc-plate.png` |
+| `art/eh-cover.json` | `cards.<card>`: `rect` [x0, y0, x1, y1) (x1, y1 one past the last), `pixels`, `lines`, `addresses` and `address_columns` [first, one past the last] in byte addresses of `pixels_a_byte_address` pixels (4, 4, 8), `most_addresses_a_line`, `spans`, `most_spans_a_line`, `bytes_one_bit`, `untrimmed`, `trimmed`, `plate_md5` (of the plate's pixels, a byte each, row by row), `bits_md5` (of the layer packed 8 pixels a byte, leftmost the top bit) and `check`, what the check found |
+
+| | VGA and CGA | Hercules |
+|---|---|---|
+| cover pixels | 2,114 (2,125 before the trim) | 6,295 (none trimmed) |
+| rectangle | x 26 to 270, lines 123 to 451 | x 51 to 533, lines 192 to 704 |
+| lines that hold some | 329 | 513 |
+| byte addresses that hold some | 1,285 of 4 pixels, columns 6 to 67, 34 a line at most | 1,891 of 8 pixels, columns 6 to 66, 34 a line at most |
+| spans | 1,016, 5 a line at most | 1,434, 5 a line at most |
+| lit / dark on the plate | CGA: 2,041 / 73 | 5,019 / 1,276 |
+
+**Regenerated by the command that paints the plates**: `python3 ehart.py`
+runs `ffcover.write()` at its end. `python3 sim/ffcover.py` does the same
+from a fresh painting and refuses if the plates in `art/` are not that
+painting's; `--pictures` writes `sim/cover-*.png` too. `build_web.py` refuses
+a layer whose `plate_md5` is not the plate it embeds.
+
+### Change 2 - What is in it, and what is not
+
+IN: the ramp's two rails from 16 units past the mouth to the wire; the wire's
+hoops; its two wires to 16 units short of their end. A pixel is cover when at
+least half of it is one of those strokes at the end of the painting
+(`ehart.COVER_T`) and nothing later in that card's reduction writes it (a
+label, ink, a Hercules wall or its outline). On the CGA and the Hercules
+that is the stroke's footprint, its dark dots as well as its lit ones.
+
+NOT IN, and why:
+- **walls, bumpers, slingshots**: the model keeps the ball's centre a radius
+  off them. (A roll frame does reach 828 pixels of the art's wall flag: 792
+  on a wall's edge, 36 one pixel in, none deeper - what anti-aliasing and a
+  2-pixel map cell leave. Not cover: a ball cannot be under a wall.)
+- **the ramp's bed and its bars**: translucent; the ball shows through.
+- **the sill, the two posts, each rail's first 16 units, the wire's last
+  16** (`ehart.RAMP_LIFT`, `RAMP_LAND`, `ramp_lift()`): where the ramp meets
+  the deck it stands ON the deck. The figures are what the MODEL needs - see 4.
+- **the displays' frames**: set into the floor; the ball rolls over the glass.
+- **the plunger lane's gate, the wire at each orbit lane's foot, the
+  spinners**: gates the ball pushes through at its own height, not things it
+  passes under (the last two are props with poses).
+- **the anti-aliased fringe**: 1,172 VGA pixels the strokes changed are under
+  half stroke (420 on the CGA, 291 on the Hercules) and are not cover: on the
+  VGA they are dim blends beside the bright line, and a ball over them hides
+  them. The rail across a ball is its bright core, 1 or 2 pixels wide.
+
+THE TRIM. A cover pixel no roll or blur frame of a floor ball can lie on is
+left out, with one pixel kept round what they reach: the compiled level-0 map
+says where a centre can be (exactly: the model looks a centre up by its pixel
+and line), `ball/ffball.py` what each card's frames cover. It takes 11 pixels
+on the VGA and the CGA (21 with no margin), all at x 239 to 241, lines 262 to
+268 - the left rail where it passes over the upper stand-up on the feed wall -
+and none on the Hercules, where a rail over a wall is already the wall's (the
+card draws walls solid, over everything). Nearly all of the layer is over
+open floor: the trim is a guard, not a saving.
+
+THE CHECK (`ffcover.verify`, every run). The table is painted a second time
+without those strokes (`ehart.build(L, no_over=True)`: every other map is
+asserted unchanged) and reduced the same way; a plate pixel that differs is one
+the strokes wrote. Asserted: every VGA cover pixel is one; no pixel that is at
+least half stroke is missing; no cover pixel is a label, ink or an outline;
+and at 60,000 centres and frames drawn at random a card the ball lies on the
+same pixels of the trimmed layer as of the untrimmed. Of the VGA's 2,114,
+1,952 are in the violet ramp; 162 are thin wire that the 64 colours render
+blue-grey (wall 63, hull 53, space 45, magenta 1) - the wire as the plate has it.
+
+A PROP'S POSE CAN DIFFER FROM THE PLATE UNDER A COVER BIT: `spinner0` (7
+pixels; 18 on the Hercules) and `scoop0` (17 on the CGA, 28 on the Hercules),
+where the wire passes over them. There the POSE's pixel is what stays - the
+engine's two ways and the page all leave what is on the screen, not the bare
+plate. No flipper pose and no place of the moon lies on a cover bit
+(`build_web.py` asserts it).
+
+### Change 3 - `ehart.py` (the plates are byte for byte what they were)
+
+- `Canvas.over` (master resolution) and `paint(..., over=)`: a stroke painted
+  with `over=True`, or with the share of it that is cover, puts its coverage
+  there; every stroke painted after it takes its own away. `Canvas.no_over` /
+  `build(L, no_over=True)` paints the table without those strokes.
+- `RAMP_LIFT = 16`, `RAMP_LAND = 16`, `ramp_lift(L, s)`; `COVER_T = 0.5`;
+  `cover_layers(cv)` -> the three footprints, untrimmed.
+- `herc_rs`, `herc_big`, `herc_walls` are `hercules()`'s own three steps,
+  lifted out so that `cover_layers` uses the same ones.
+- `art/PALETTE.md` lists the four new files; nothing else in `art/` moved.
+
+### Change 4 - Where the level changes, against the art (nothing in the model was changed)
+
+| change | where the model makes it | where the eye expects it | seen? |
+|---|---|---|---|
+| floor to ramp (`EV_RAMP_IN`) | the centre 6.2 before to 4.8 past the mouth's point, the median 3.3 before - the sill is 3 before (75 changes, step by step) | at the sill | no |
+| ramp to floor, rolling back (`EV_RAMP_BACK`) | the centre still 0 to 9 units UP the ramp from the mouth's point, the median 1.7 (56) - 3 to 12 units before it is back over the sill | at the sill | no |
+| ramp to floor, off the wire (`EV_RAMP_DONE`) | the centre within 3 units of the wire's last point (19) | at the wire's end | no |
+
+None is seen BECAUSE the layer stops 16 units short of each end: a ball that
+is changing level cannot reach a cover pixel. `web_check.js` counts it: 166
+changes of level between two frames in its autoplays, the ball on the layer
+in the floor frame next to the change at none. With the layer run to both
+ends (measured, step by step over twelve autoplayed games): every one of the
+19 balls the wire set down was at once under the wire's last stretch, 20 of
+its 168 pixels cut at the median and 24 at most; and 6 of 131 changes at the
+mouth showed, up to 14 pixels.
+
+What is left is not occlusion: a ball rolling back is on the floor - floor
+gravity, the flippers and the moon live again - up to 12 units (10 lines)
+before it has re-crossed the sill. To move it, `ball_step` would give the
+ball back to the floor only below the sill (`RAMP_IN`'s lower 2 units, or a
+test on the mouth's own axis). Not done: the model is not this entry's.
+
+### Change 5 - The page (`build_web.py`, `ffui.js`, `web_check.js`)
+
+- **Data**: `DATA.over` is GONE; `DATA.cover` is `art/eh-cover-vga.png` packed
+  8 pixels a byte (600 rows of 40). `build_web.ramp_over()` is gone with it.
+- The page HAD a layer of its own and drew a floor ball under it: 2,972 pixels
+  made by thresholding the rail's and the wires' distance fields, not from
+  what was painted. 936 of them are not in the new layer: 786 are fringe (of
+  the 936, 594 are floor colours on the plate - a dark edge cut into the ball
+  beside each rail), 95 are the rails' first 16 units and 55 the wire's last
+  (so every wire drop showed), and one is a label. It had no hoops: 78 of the
+  new layer's pixels were not in it. There is one layer now, the engine's.
+- `G.drawBall(x, y, frame, floor)` (the fourth argument was `under`; the same
+  meaning) returns what it drew, kept in `G.lastBall` for the check. The
+  locked probes beside the hole are drawn as floor balls (no cover is near).
+- **`web_check.js`, new, on every frame of its three autoplays** (the third,
+  the model's own autoplayer, now draws its frames): with the ball on the
+  floor no pixel of the layer anywhere in the view shows a ball's colour and
+  every other pixel of its frame shows the ball; on the ramp every pixel of its
+  frame does. 117,054 floor frames, 4,437 on the ramp; the floor ball lay on
+  the layer on 6,308 (5.4%), 37 pixels at most. Both ways of breaking it were
+  tried and both fail the check: a page that ignores the layer, and one that
+  applies it on the ramp.
+
+## 2026-12-22 - sixteen launches, one ball save a ball, the ramp's two joins, and a ball that hung (THE MODEL CHANGED in three places; the art and `map1` are REBUILT; an engine must port three things)
+
+After the owner played the four-notch plunger ("Surprisingly to me, this is
+fine... could we pick, at each position depending how far you are into that
+position, from a list of exact launch speeds that result in the same upper
+lane being picked, but slightly different paths"), asked for the entrance's
+last two joins to be smoothed, and ruled on the ball save. Pictures:
+`ramp-joins-{vga,cga,herc}.png` and `ramp-joins-close.png` (before and
+after), `check-n-plunger-{140,120,100}.png` (the sixteen flights a rate).
+
+### Change 1 - The model: the plunger has four PLACES a notch (`ffsim.py`, `ffsim.js`)
+
+- **Constants.** GONE: `PL_V0` `PL_V1` `PL_V2` `PL_V3`. NEW: `PL_SUB` (the
+  steps of pull in a place, `tim(10)`) and `PL_V` (sixteen speeds, in the
+  order of the pull). CHANGED: `PL_STEP` is `4 * PL_SUB` and `PL_MAX` is
+  `16 * PL_SUB` - the same at 140 steps a second, NOT at 120 and 100.
+
+  | steps a second | `PL_SUB` | `PL_STEP` | `PL_MAX` | `PL_V[0..15]` |
+  |---|---|---|---|---|
+  | 140 (VGA) | 10 | 40 | 160 | 1188 1200 1233 1237, 1260 1265 1267 1276, 1278 1302 1305 1316, 1322 1336 1494 1567 |
+  | 120 (CGA) | 9 | 36 (was 34) | 144 (was 136) | 1335 1340 1381 1382, 1384 1399 1411 1428, 1429 1430 1445 1464, 1482 1484 1733 1823 |
+  | 100 (Hercules) | 7 | 28 (was 29) | 112 (was 116) | 1686 1702 1703 1719, 1737 1753 1769 1770, 1791 1826 1841 1855, 1869 1897 2149 2169 |
+  | 70 (the page's trial) | 5 | 20 | 80 | 2484 2490 2524 2549, 2563 2593 2595 2607, 2627 2649 2745 2749, 2800 2890 2978 2991 |
+
+  They are `ffsim.PL_FOUND`, by rate (105, `rate_study.py`'s, is there too);
+  a rate that is not in it gets 140's scaled like a speed, unchecked.
+- **Logic, in `ball_step`'s `PLUNGER` branch, where the key is let go with a
+  charge.** Was:
+
+      n = (charge - 1) // PL_STEP
+      x = plunger.x;  y = plunger.rest_y - 512;  vx = 0
+      vy = -(PL_V0, PL_V1, PL_V2 or PL_V3 by n)
+      charge = 0;  emit(EV_PLUNGE)
+
+  Is:
+
+      i = (charge - 1) // PL_SUB                  # 0..15
+      x = plunger.x;  y = plunger.rest_y - 512;  vx = 0
+      vy = -PL_V[i]
+      charge = 0;  emit(EV_PLUNGE)
+
+  The NOTCH is `i >> 2` (where the ball goes: 0 the right top lane, 1 the
+  middle, 2 the left, 3 round the arch and down the left orbit lane) and the
+  PLACE is `i & 3` (which way it gets there). Charging, the test for the
+  release, `PL_REST` and `EV_PLUNGE`'s argument are as they were.
+- **What was looked for, and what was found.** Every speed from just enough
+  to leave the lane up to `VMAX` was flown (469 at 140 a second), and a
+  launch is FIT for a notch when it goes to that notch's place and: the ball
+  goes DOWN through the lane it enters within 286 ms of entering it (not a
+  near miss that hangs in the mouth or pops back out), and it is there
+  within 1.36 s of the plunger's gate shutting (1.86 s to line 200 of the
+  orbit lane: no rattling about first). 116 of the 469 are fit at 140. Of
+  those, four a notch were chosen so that every two of a notch are DIFFERENT
+  PATHS - one of them goes somewhere the other never comes within 8 units of
+  (`checks.paths_apart`; a ball is 16 across) - and as far apart as can be
+  had with the speeds still RISING ACROSS THE WHOLE PULL. That was possible
+  at every rate: the sixteen speeds rise from the first place to the last,
+  so a longer pull is never a softer launch, and the least distance between
+  two paths of a notch is 11 units at 140, 13 at 120, 18 at 100, 19 at 70.
+  Every notch at every rate has four places; none had to keep fewer.
+- **The paths**, 140 steps a second (`checks.txt` (n) has all four rates;
+  "in at" is where the ball enters the lane and which way it is moving,
+  "apart" how far its path gets from the nearest other of its notch):
+
+  | notch | place | pull, steps | speed | goes to | flight | comes in | touches | apart |
+  |---|---|---|---|---|---|---|---|---|
+  | 0 | 0 | 1-10 | 1188 | right lane | 2.97 s | x 192, moving left | 5 | 17.5 |
+  | 0 | 1 | 11-20 | 1200 | right lane | 2.71 s | x 184, moving right | 3 | 17.5 |
+  | 0 | 2 | 21-30 | 1233 | right lane | 2.73 s | x 188, moving right | 2 | 14.2 |
+  | 0 | 3 | 31-40 | 1237 | right lane | 2.71 s | x 185, moving right | 2 | 14.2 |
+  | 1 | 0 | 41-50 | 1260 | middle lane | 2.54 s | x 152, moving right | 1 | 14.4 |
+  | 1 | 1 | 51-60 | 1265 | middle lane | 2.43 s | x 154, moving right | 3 | 21.4 |
+  | 1 | 2 | 61-70 | 1267 | middle lane | 2.58 s | x 152, moving right | 3 | 14.4 |
+  | 1 | 3 | 71-80 | 1276 | middle lane | 2.51 s | x 152, moving right | 6 | 21.4 |
+  | 2 | 0 | 81-90 | 1278 | left lane | 2.21 s | x 106, moving right | 2 | 11.0 |
+  | 2 | 1 | 91-100 | 1302 | left lane | 1.94 s | x 108, moving right | 3 | 14.2 |
+  | 2 | 2 | 101-110 | 1305 | left lane | 2.45 s | x 109, moving right | 5 | 11.0 |
+  | 2 | 3 | 111-120 | 1316 | left lane | 2.05 s | x 113, moving right | 3 | 11.1 |
+  | 3 | 0 | 121-130 | 1322 | left orbit | 2.56 s | 3.1 units a step at line 200 | 2 | 17.5 |
+  | 3 | 1 | 131-140 | 1336 | left orbit | 2.55 s | 2.6 | 7 | 17.5 |
+  | 3 | 2 | 141-150 | 1494 | left orbit | 2.59 s | 1.8 | 8 | 17.7 |
+  | 3 | 3 | 151-160, and held | 1567 | left orbit | 2.54 s | 1.8 | 11 | 17.6 |
+
+  (About 1.4 s of every flight is the climb up the plunger lane.)
+- **`checks.py` (n) is now, at 140, 120, 100 and 70 steps a second:** every
+  charge from 1 to `PL_MAX + 8` launched from two beginnings (the key down
+  from the serve; the key down with the ball at rest), and HARD: each goes
+  to its notch's place; every charge of a place makes that place's one
+  flight; the flight is the same from both beginnings; each of the sixteen
+  is fit as above; two different speeds of a notch are different paths; a
+  notch's speeds rise. One thing it found and reports: at 100 and 70 steps
+  a second a key held from the serve and let go after exactly 7 (or 3)
+  steps launches 2 (or 3) steps late - the served ball is still dropping
+  onto the plunger, too fast for the release test - and flies the same
+  flight.
+- **Looking again** (after any change to the walls above line 150, or to a
+  constant the flight meets): `python3 sim/checks.py --plunger [RATE ...]`
+  (all five rates, 25 seconds) prints the candidates, the sixteen it chose
+  and the lines for `ffsim.PL_FOUND`; paste them, and run `checks.py`.
+  `plunger_find`'s comment is the rule it chooses by; `PL_LANE_T`,
+  `PL_TOP_T`, `PL_ORBIT_T` and `PL_APART` at the head of that section are
+  what "fit" and "different" mean.
+- The page's aim, the plunger's poses and the brass marks are as they were:
+  all are by the NOTCH, and `(2 * charge + PL_STEP - 1) / PL_STEP` still
+  gives poses 1 to 8.
+
+### Change 2 - The model: ONE BALL SAVE A BALL (the owner's rule)
+
+"Lets limit it to once per 'real ball' - aka, if a ball was spawned from a
+ball save itself, then it doesn't get a ball save. Otherwise, it does."
+
+- **New state word `saved`** (0 at `reset`): 1 while the ball in play was
+  served by a ball save. It is not in the snapshot.
+- **Logic, in `rules`.** At `EV_LAUNCH`, was `save_t = SAVE_T`; is
+
+      save_t = 0 if saved else SAVE_T
+
+  At `EV_DRAIN`, the saved branch was `emit(EV_SAVED)`; is
+
+      save_t = 0;  saved = 1;  emit(EV_SAVED)
+
+  and the other branch (the ball ends) begins `saved = 0`. At `EV_HOLE` with
+  a lock lit, beside `hole_serve = 1`: `saved = 0` (the ball served after a
+  lock is a new one, and has its save). `skill_t` is set at every launch as
+  before.
+- **What the old rule gave away**: every launch began a save, so a ball
+  plunged for the skill shot and left alone - which drained in 4.4 to 9.4
+  seconds from ten of the twelve launches there were - was served again
+  without end: 46,630 points a minute at 140 steps a second with no flipper
+  touched (57 skill shots in ten minutes), 60,290 at 120 from the first
+  notch. `checks.py`'s autoplayer, flipping, scores about 19,400 a minute.
+- **`checks.py` (o), new and HARD**: 48 hands-off games (each of the 16
+  places, three rates) all end, the longest 81 s, each ball saved once at
+  most; plunging for the wanted lane and draining ends the game in a minute
+  with 4 to 6 skill shots; a launch that falls back to the plunger starts
+  no save and spends none; a saved ball is launched with `save_t` 0; the
+  ball after a lock with `SAVE_T`; `save_t` stands still through a hold.
+- `RULES.md` has the rule in words. The page's words for a saved ball (BALL
+  SAVED / PLUNGE AGAIN) are as they were; the SHOOT AGAIN lamp, which is
+  `save_t != 0`, is now dark for the whole of a saved ball.
+
+### Change 3 - The model: a step with no way out is a head-on hit
+
+- **Logic, at the very end of `move`** (the new place is solid, leaving
+  along the new velocity is solid, and `PUSH_MAX` pushes along the normal
+  found nothing free: the ball stays where the step began). It only stayed.
+  Now, after the push loop:
+
+      vx = -shr(vx, 1);  vy = -shr(vy, 1)
+      if hd >= 0 and drops & (1 << hd):  drops &= ~(1 << hd);  emit(EV_DROP, hd)
+
+  (`hd` is `hitdrop` as read after the step's first lookup, as elsewhere in
+  `move`.)
+- **Why**: the ramp's new cells sent `checks.py`'s 34th game another way,
+  and at its step 39,092 the ball flew left at 4.2 units a step into the
+  gap of a fallen HORIZON target. The cell it met belonged to the target
+  below and faced UP: the ball was not moving into it, so nothing bounced;
+  the way on was solid, the push went into the target above; and the step
+  after was the same step. It hung there, with its speed, for good - a
+  nudge does not free it. `map0` is as it was, so this was always there:
+  12 other such steps in 2,400,000 cleared themselves inside a third of a
+  second. STUCK is 0 again over the 40 games.
+
+### Change 4 - The ramp's two joins (art AND collision: `map1` changed again, `map0`, `regions` and `eh.table.json` did not)
+
+- **Each rail is ONE CURVE through the mouth** (`ehart.ramp_rail_lines`,
+  new): the layout's figures give a polygon a side - on each leg of the
+  ramp a straight piece standing off the centre line by the ramp's half
+  width plus the flare still open there - and the polygon is made a curve:
+  two bends closer than 16 units that turn the same way become one; a bend
+  that points into the channel between bends that turn the other way is
+  taken out; what is left is rounded, a parabola over 0.45 of the shorter
+  leg beside it. `ramp_mouth` is as it was, `(34, 20, 116, 66)`; the bend at
+  each post stays a corner under its post.
+- **What the two marks were.** A rail was a level line of `ramp_frame`'s
+  `t`, and that frame is the NEAREST point of the centre line: inside each
+  bend of the ramp it jumps. So the left rail (inside both bends) turned 10
+  degrees AND stepped 1.4 units sideways at the first bend, again at the
+  second, and turned 15 more where its guide closed. The right rail (outside
+  the bends) leaned in over the first bend and jogged 14 degrees back out
+  where its guide closed, 12 units on. Now the left rail turns one way all
+  the way up, 34 degrees off the ramp's line to along it; the right rail is
+  a straight line from its post to the top of the second bend - the line its
+  first 53 units always were - and turns 5 degrees into the rail there.
+- **Collision** (`ehcollide.py`): the funnel is the space between those two
+  curves, the ball's centre 8.5 units clear of either (what the old rule
+  left, measured square to a guide), growing to the channel's own 9 by the
+  place the curves hand over to the ramp's plain rails (`s_hand`, 167 units
+  up). 1,109 of `map1`'s 48,000 bytes differ: 21 cells that were solid are
+  free, NONE that was free is solid, and 1,088 solid cells have another
+  normal (the field behind the walls is a true distance now). `ramp.*`,
+  `RAMP_IN` and every other blob are byte for byte what they were.
+- **The shots** (`checks.txt`): the ramp's window from a cradle is 71 ms on
+  all three cradles, as before; over every flip a player could make, the
+  ramp is made by 15.5% (13.5%), median window 36 ms (29); the orbits and
+  the hole as they were. Autoplay: ramp complete 212 of 668 entered.
+- **Art**: the plates differ in 816 VGA pixels - 493 at the mouth, and 323
+  stars and status lights elsewhere (they are scattered over the space that
+  shows, and that set changed again). So strips with a star in them differ
+  with no change to the prop: the bumpers and their flashes, the moon,
+  stand-up 1, the jackpot lamp on Hercules. `props.json` is unchanged.
+  `eh-vga-edge.png` (the other layout) is redrawn with the same rule.
+
+### Change 5 - The page, its checks and the help
+
+- **`attract_help_check.js`: the robot's game did not end** after the two
+  rounds before this were merged. Neither a ball save nor the plunger: the
+  model is exact and that robot is a rule (flip at whatever comes down), so
+  its game is one fixed game, and with the notches that game kept ball 1 for
+  30 minutes and ball 3 for over seven hours without a drain. Each tree
+  passed alone because its one game happened to be a short one. The game
+  that has to END is now played by a robot that TIRES: 2,100 frames at the
+  flippers, then plunging only, and (one save a ball) the game is over
+  within seconds. The help's check, which needs a ball in flight, a hold and
+  later play, starts another game when one ends early, with another pull at
+  every serve. What the check proves is what it proved.
+- **Help** (`ffhelp.py`, `help.json`, `HELP.md`'s figures): page 2 is
+  rewritten for the plunger as it is - a second picture, the plunger and its
+  brass marks; the four pulls and where each sends the ball; the display
+  showing the wanted lane and the aim; and "a ball lost in its first 10
+  seconds comes back, once for each ball". Page 3's box is the ramp's whole
+  sill from post to post (it was 24 pixels round the centre line's foot,
+  half inside the funnel). The chunk is 4,440 bytes (3,256 packed).
+- `make_trace.py`'s seed is 15: its game has a ball saved and the ball it
+  serves lost, and a head-on step (9,522).
+- `DISPLAY-SKILL.md`: a notch is 300 and 280 ms at 120 and 100 steps a
+  second (283 and 290); the place is not shown.
+
+### Checked
+
+`checks.py` ALL HARD CHECKS PASS, with (n) as above and the new (o);
+`trace_check.js` identical over 60,000 steps (960,000 values, 922 events of
+33 kinds); `props.py`'s assertions hold; `ffhelp.py --render` accepts every
+page; `web_check.js` exits 0 with attract and help in it (47 staged pulls
+each to the lane its aim showed: every place); the built page loads in
+Chromium with no console message, a pull shows its aim, a ball is plunged.
+Looked at: the entrance before and after on all three cards and at x8, the
+other layout's entrance, the sixteen flights at 140 and at 120 steps a
+second, help pages 2 and 3 on all three cards. Not checked: any of it on the
+engine or on a real card; the sixteen flights at 100 and 70 by eye; how the
+places feel to a hand.
+
+## 2026-12-22 - the fifth play test: the plunger is four notches, the skill shot's page, the upper display 8 pixels left, the ramp's mouth (THE MODEL CHANGED; the art is REBUILT; an engine must port five things)
+
+The owner's list after playing the engine on VGA. Pictures, before and after:
+`fifth-plunger-pull.png`, `fifth-plunger-strips.png`, `fifth-skill-page.png`,
+`fifth-skill-frame.png`, `fifth-display-{vga,cga,herc}.png`,
+`fifth-ramp-{vga,cga,herc}.png`.
+
+### Change 1 - The model: the plunger (`ffsim.py`, `ffsim.js`; the step trace is NEW)
+
+- **Constants.** GONE: `PL_K`. CHANGED MEANING: `PL_V0` (was the launch's
+  base speed; now the first notch's speed). NEW: `PL_STEP`, `PL_V1`, `PL_V2`,
+  `PL_V3`. `PL_MAX` is now `4 * PL_STEP`. `PL_REST` is as it was.
+
+  | steps a second | `PL_STEP` | `PL_MAX` | `PL_V0` | `PL_V1` | `PL_V2` | `PL_V3` |
+  |---|---|---|---|---|---|---|
+  | 140 (VGA) | 40 | 160 | 1199 | 1206 | 1251 | 1340 |
+  | 120 (CGA) | 34 | 136 | 1392 | 1399 | 1402 | 1480 |
+  | 100 (Hercules) | 29 | 116 | 1722 | 1768 | 1827 | 1877 |
+  | 70 (the page's trial) | 20 | 80 | 2516 | 2557 | 2667 | 2782 |
+
+  (Before: `PL_MAX` 140, `PL_V0` 940, `PL_K` 4 at 140 a second.) `PL_STEP`
+  is `tim(40)`; the four speeds are NOT scaled from one rate to the next:
+  they are a table by rate, `ffsim.PL_FOUND`, and a rate that is not in it
+  gets 140's scaled like a speed, unchecked.
+- **Logic, in `ball_step`'s `PLUNGER` branch, where the key is let go with a
+  charge** (the test for it, the charging and the event are as they were).
+  Was:
+
+      vy = -(PL_V0 + charge * PL_K);  vx = 0;  charge = 0;  emit(EV_PLUNGE)
+
+  Is:
+
+      n = (charge - 1) // PL_STEP                 # 0..3, the notch
+      x = plunger.x
+      y = plunger.rest_y - 512                    # where serve() puts the ball
+      vx = 0
+      vy = -(PL_V0, PL_V1, PL_V2 or PL_V3 by n)
+      charge = 0;  emit(EV_PLUNGE)
+
+  `EV_PLUNGE`'s argument is still 0. Nothing else in the model moved: no
+  state word, event, region or material; the snapshot is the same 16 integers.
+- **Why notches, and why the speeds are found.** What a launched ball does
+  round the arch and among the lane guides turns on 1/256 of a unit a step:
+  mapped a speed at a time, the first lane it enters changes with every
+  second speed. No slope of speeds gives a lane a run of pulls, and no shape
+  tried for the guides (thinner, lower, both) gave one of more than ten
+  speeds. So a pull is four notches, each ONE launch from ONE place - which
+  makes each flight the same every time, the model being exact - and each
+  notch's speed is one that was looked for: notch 0 the right top lane, 1 the
+  middle, 2 the left, 3 round the arch and down the left orbit lane.
+  **They are found, not designed: a change to the walls above line 150 means
+  looking again** (`python3 checks.py --plunger [RATE ...]` prints what every
+  speed does), and `checks.py` (n) fails until they are right.
+- **Windows** (`checks.txt` (n), every length of pull at each rate): a notch
+  is 286 ms at 140 steps a second, 283 at 120, 290 at 100. No pull falls
+  back: the first notch already reaches the lanes. A launch too weak for the
+  lane (tried at two thirds of notch 0's speed) still comes back to the
+  plunger and can be plunged again.
+- `make_trace.py`'s seed is 11 (was 7, whose game now ends at step 32,877).
+  `checks.py`'s autoplayer pulls for 8 to `PL_MAX + 8` steps (was 30 to 140).
+
+### Change 2 - The plunger's poses (`props.py`, `art/props/plunger-*.png`, `props.json`)
+
+- **Nine poses** (were three): `rest`, `pull1` .. `pull8`, the cap drawn
+  back 2 lines a pose, 16 lines at the full pull (was 8). A pose is the
+  plate with the cap lower: floor where it stood, the cap, and under it the
+  spring as the plate has it - the coils left stand still and the cap
+  swallows them from the top. Nothing below the cap's lowest place is
+  redrawn.
+- **The record**: box 296, 554, 24 x 24 (was 296, 554, 24 x 30); Hercules
+  592, 864, 48 x 38. What a pose changes is 16 pixels from x = 300 by 24
+  lines. NEW FIELD `ball_dy`, a number a pose (0, 2, .. 16): lines the BALL
+  is drawn below the model's place while that pose shows and the ball lies
+  on the plunger. `state` is the new rule (item 5 below).
+- **Bytes, with the box cut to what a pose changes** (as `tools/fftable.py
+  sprites` cuts it), nine poses: VGA 3,456 (was 2,160), CGA 828 (was 522),
+  Hercules 1,296 (was 648). Every second pose (rest, 2, 4, 6, 8 - one a
+  notch, 4 lines a step): 1,920 / 460 / 720. Rest, 4 and 8: 1,152 / 276 /
+  432.
+- **The Hercules's poses were wrong and nobody had looked**: the cap stood
+  still in all three, with dither sliding under it (that card draws walls
+  from the canvas's wall map, which the old poses did not touch). The cap
+  moves in each pose's own wall map now.
+- **Art**: the cap is 14 pixels wide (was 18), so that cap, rod and spring
+  lie in x 300 to 313; three brass marks each side of the lane (x 297-298
+  and 316-317, lines 560, 564 and 568) stand where the cap's top edge is as
+  the pull goes from one notch to the next.
+
+### Change 3 - The upper display is at x = 80 (was 88)
+
+- `ehlayout.py displays["G1 scanner"]` is `(80, 158, 208, 206)`;
+  `eh.table.json displays[0]` follows. Lines unchanged; the lower display
+  unchanged (88, 448). 80 is on the 8-pixel grid; Hercules x 160.
+- At 88 the frame stood 4.8 units into the ramp's left rail at its top right
+  corner. At 80 it clears that rail by 1.9 and the wire rail on its left by
+  2.6. At 72 - the owner's first figure, 16 pixels - it would stand 3.7 into
+  the wire rail; the mock-up's 32 pixels are 8 of the table's (the capture is
+  x4).
+- The frames are painted BEFORE the ramp now (`ehart.build`, 5b): whatever
+  the ramp or its shadow reaches, it passes over.
+- The two side bays, their trusses and pipes follow the display (they are
+  laid out from its box). **The starfield's twinkling stars and the lower
+  table's status lights are drawn afresh all over the table**: they are
+  chosen at random from the space that shows, and that set changed. So lamp
+  and prop strips that have a star in them differ too (moons, bumpers, a
+  slingshot), with no change to the prop.
+- **Engine**: `tools/fftable.py DISPLAYS` is `[(88, 158), (88, 448)]`; it
+  becomes `[(80, 158), (88, 448)]`. Nothing in `CLIPS-RULE.md` or
+  `CAMERA.md` reads a display's x.
+
+### Change 4 - The ramp's mouth (art AND collision: `map1` changed, `map0` and `regions` did not)
+
+- **`ramp_mouth` is `(34, 20, 116, 66)`** (was `(34, 20, 92)`): left, right,
+  the left guide's length, the right guide's. And the funnel is laid out IN
+  THE RAMP'S OWN COORDINATES (`ehart.ramp_frame`: s along the centre line
+  from the mouth, t across it), not along the first leg's straight line: a
+  guide follows the ramp round its bends and ends ON the rail it turns into.
+  Before, both guides ran straight for 92 units while the ramp bent left
+  under them, and ended 7 pixels to the right of the rails - the right-hand
+  one over the orbit lane's guide. That was the disconnect.
+- New helpers in `ehart.py`: `pline_stn`, `ramp_frame`, `mouth_open`,
+  `ramp_rails` (one field for both rails, mouth to wire), `RAMP_BACK`;
+  `ramp_mouth()` returns four numbers. `ehcollide.py` and `build_web.py
+  ramp_over` use them: one geometry, three users. A layout may carry
+  `ramp_flare` (two exponents, default 1, 1: a curved flare); it is not
+  used - a trumpet loses the early flips.
+- **Art**: no second pair of rods and no posts where they stopped - each of
+  the ramp's rails runs on down and opens to its guide; a post ends each
+  guide at the mouth only. The bed runs down to the mouth as a clear apron
+  (a weave of the bed's colour, thinner toward the mouth: what lies under
+  it shows). The sill is the ramp's violet, not brass or steel.
+- **Collision**: 741 of `map1`'s 48,000 bytes differ. `ramp.mx my dx dy` and
+  the `RAMP_IN` region are as they were, so a ball goes up from the same
+  places.
+- **The lengths were chosen by the ramp's window from a cradle**, which a
+  guide's angle decides: 92 / 50 (the first try, same angles as before)
+  gave 43 ms and failed the hard check; lengths of 116 to 140 on the left
+  with 58 to 72 on the right all give 71 ms, as before the change. 116 is
+  the shortest of those: longer, and the left guide lies over the upper
+  stand-up's lamp.
+- `checks.txt`: ramp 71 ms (71 before), HORIZON from the upper flipper 164
+  (171: more of its shots now enter the ramp, 4.0% of flips against 1.7%);
+  the orbits, the hole and everything on level 0 as they were. Autoplay:
+  ramp complete 236 of 708 entered (191 of 757).
+
+### Change 5 - Rules of the page, for the engine to port
+
+- **`DISPLAY-SKILL.md` (new)**: the skill shot's page - PLUNGE FOR and the
+  three top lanes on the display while the ball lies on the plunger, the
+  wanted lane filled and pulsing with its lamp, a ball in the lane the
+  plunger's pull is aimed at. Its dots, its blink, when it is up, what it
+  costs to draw and what the engine lacks.
+- **`CLIPS-RULE.md` 4b (new)**: a plunger being drawn ends a clip.
+- **Messages**: none shows or waits while the page is up.
+- **The plunge's words while the ball climbs the lane**: SKILL SHOT /
+  BLINKING LANE (were PLUNGE FOR THE / BLINKING LANE).
+- **The plunger's pose** (`ffui.js propPose`, `plungerPull`; FLIPPER-SPEC's
+  `FFJK_PLUNGE`, "the charge in thirds"): with the ball in the plunger lane
+  and a charge, `(2 * charge + PL_STEP - 1) / PL_STEP`, 1 to 8. Let go, the
+  cap is seen on its way back: for the 4 steps after `EV_PLUNGE` the pose
+  the pull had reached, halved; for the next 4, quartered; then rest. (It
+  cut to rest.)
+- **The ball rides the cap** (`ffui.js ballDy`): drawn `ball_dy[pose]` lines
+  lower while the plunger is drawn and the ball is at rest on it. The
+  model's ball does not move; the camera reads the model's.
+
+### Change 6 - The camera: NOT changed
+
+The engine met a gap in `CAMERA.md` (step 8 drops step 6's move for a ball
+creeping up at the view's top inside `TURN` of a move down: 2 of 5,391
+images, 3 to 4 lines). The owner's word on it: "least important... if the
+ball is going at the max speed and we lose it a frame or two (and then catch
+back up) that is probably ok." The rule and `CAMERA.md` are as they were.
+
+- `web_check.js` no longer fails on one frame out of the view: it counts
+  them over three kinds of play (135,000 frames, the model's own autoplayer
+  from `trace.json` among them), reports the longest run, and fails over 3
+  frames together. **It met none.**
+- It also stages the gap, for the record: a ball 9 lines from the view's top
+  rising at 3 lines a frame, the frame after the view moved down, is out for
+  8 frames and 12 lines; at 4 lines a frame, 10 frames and 23 lines. So the
+  gap is not bounded at a frame or two where it does occur.
+- A fix that was NOT made: in step 8, keep a move that step 6 made when the
+  ball is within 4 lines of that edge. It changes no frame of the 135,000.
+- `web_check.js` fails on a reversal of the DEAD ZONE camera only; the other
+  four are reported (GOAL + LOCK reverses twice in its 20,000 frames now
+  that the play is other play).
+
+### Checked
+
+`checks.py` ALL HARD CHECKS PASS, with the new block (n); `trace_check.js`
+identical over 60,000 steps (960,000 values, 992 events); `props.py`'s
+assertions hold; `web_check.js` exits 0: the page read back on every frame
+it is up, 47 staged pulls each to the lane its aim showed, the plunger's
+nine poses and its way back as drawn against the record, every clip to its
+last frame. Looked at: the three cards' plates round the display and the
+mouth, the plunger's nine poses on each card, the page at the display's
+size. Not checked: any of it on the engine or on a real card; the page's
+keys by hand.
+
+## 2026-12-22 - attract mode and the help screens (two things for the engine to build; the model did not change)
+
+The owner's two asks. `ffsim.py`, `ffsim.js`, `ehart.py`, `ehlayout.py`, the
+plates, the strips, `props.json`, `eh.table.json` and `eh.table.bin` are as
+they were; `checks.txt` is unchanged.
+
+**New files.**
+
+- `ATTRACT.md` - the rule, for the engine: when attract runs, each image's
+  order (camera, lamps, display), how a game begins from it, the lamp show's
+  bytes, Event Horizon's eleven groups, what it costs on each card and which
+  groups a short card drops first.
+- `ffattract.py` -> `attract.json` - the table's lamp show and display
+  pages as data, from `props.json`'s lamp ids (a group's sequence is sorted
+  by where its lamps are now). `chunk.b64` is the 237 bytes the engine gets.
+- `HELP.md` - the help format byte for byte, the grid and colours on each
+  card, the keys, what the engine has to add.
+- `ffhelp.py` -> `help.json` - Event Horizon's ten pages, from named
+  features of the layout and the props (no pixel position is typed in).
+  `chunk` is the 4,362 bytes the engine gets (3,173 packed). `--render`
+  writes `../art/help/help-vga.png`, `help-cga.png`, `help-herc.png`: every
+  page on each card, drawn from the decoded bytes.
+- `ffattract.js`, `ffhelp.js` - the page's two halves, each a reader of its
+  chunk; `attract_help_check.js` - their check, called by `web_check.js`.
+
+**The page (`ffui.js`, at the places marked `AT/HP`).**
+
+- It opens in attract and goes back to it five seconds after a game ends.
+  Enter or Space starts a game; the view runs to the plunger first (the
+  camera's own move for no ball in play) and the ball is served there.
+- **H is help** (H was the 70-steps-a-second trial: that is **T** now).
+  Left and right, or the flipper keys, turn the page; H or Esc shuts it.
+- `Game.steps` takes no step in attract or under help; `frameTick` hands
+  the image to attract; `lampStates`, `drawDisplays`, `objective`,
+  `propPose`, `render` and `rollBall` each ask first. The palette's cycles
+  run off the model's steps PLUS the images spent in attract and help
+  (`idle`), so they keep turning. Under help Lights Out's dimming is lifted.
+- A `Game` made without the page (`web_check.js`'s) is never in attract
+  unless asked (`FFAttract.enter`, or `autoAttract`): the standing checks
+  play as they did, and their output is line for line what it was.
+
+**For the engine**, beside the two documents: attract and help both want a
+second source for "what each lamp wants" beside the rules' (the show's
+masks; a help page's fixed list). Help is the pause with another picture.
+VGA has no 200 spare lines of VRAM for a help page today, and what is in
+the lines after the table has to survive one (`HELP.md`, "What the engine
+has to add, and what will be awkward", 1): not settled here.
+
+**Checked.** `web_check.js` no exception, 0 lamp disagreements, 0
+reversals, its first 45 lines identical to the run before; and its new
+lines: attract over 3,370 images (every move 2 lines, every rest 18 images
+at an end, each of 11 groups on its own beat, at most 4 lamps changed an
+image, 15,048 drawn lamps as the show has them, no ball pixel); a game
+begun from mid pan with no cut and attract come back to after it; the help
+chunk's 2,851 letters none on a picture or off the grid; help opened three
+times in a game and the game byte for byte what it was, and the same game
+as a twin's thousands of frames on. `checks.py` ALL HARD CHECKS PASS with
+`checks.txt` unchanged. A Chromium run of the built page: no console
+message. flipper.html is 318,527 bytes, was 288,493. Not checked: anything
+on an 8088; the Hercules and CGA help pages exist only as mock-ups.
+
 ## 2026-12-22 - the camera is DEAD ZONE, and a display is shown with its frame (an engine must port both)
 
 The owner's two decisions after playing the five cameras.
@@ -281,7 +1209,7 @@ every field its meaning; the snapshot is the same 16 integers; no region id,
 event number or key bit moved. **But `ffsim.py` has new physics an engine port
 must add**, all of it in the two flipper routines:
 
-### 1. A stroke's speed cap (new state: `fcap[3]`, one word a flipper, 0 = none)
+### Change 1 - A stroke's speed cap (new state: `fcap[3]`, one word a flipper, 0 = none)
 
 - `flipper_hit(i)`, right after `u` and `wv` are computed (past the box test,
   before the hit test): **if `fd[i] > 0` and `fcap[i] == 0` and `CAP0 != 0`**,
@@ -300,12 +1228,12 @@ must add**, all of it in the two flipper routines:
   `WCAP_K` 17, `WCAP_MIN` 4. `CAP0 = 0` switches all of it off and gives the
   third pass's flipper exactly. `fcap` is not in the snapshot.
 
-### 2. `G_LANE` 4 -> 1
+### Change 2 - `G_LANE` 4 -> 1
 
 The branch in `forces` is live again: a ball RISING in an orbit lane gets
 `G_LANE`, anything else `G`.
 
-### 3. Table content (rebuild anything derived)
+### Change 3 - Table content (rebuild anything derived)
 
 - `standups` 3 and 4 are at (240, 124) and (254, 108) (were (56, 382), (70, 370)).
 - Art only: the ramp's mouth (no brass line; posts, a shadow, a bed that fades
@@ -315,7 +1243,7 @@ The branch in `forces` is live again: a ball RISING in an orbit lane gets
   stand-ups.
 - New art file `art/eh-cycle-base.gif` (the BASE framing with the cycles turning).
 
-### 4. Page only (`ffui.js`, `build_web.py`)
+### Change 4 - Page only (`ffui.js`, `build_web.py`)
 
 - Five cameras, key K or the button; `Game.camMode` survives a restart.
   `FFUI.CAM_MODES` names them. The third pass's is mode 4 and the default.

@@ -26,7 +26,15 @@ from ehlayout import ASPECT, H, LAYOUTS, W  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(HERE), "art", "props")
 HY = ehart.HERC_LINES / float(H)
-NPOSE = 5
+NPOSE = 9                                # plates kept: the most poses any pixel prop has (the plunger's)
+POSE_APART = 16                          # two poses of a prop are two pictures: they differ in at least this many of the
+                                         # card's own pixels (a 4 x 4 patch; the least any pair has is 19, on Hercules)
+POSE_SAME = {                            # ... but for these, which are one picture, and why:
+    # one bit cannot tell a vane's lit side from its dark side, three-quarters on. The spin is face, threeq,
+    # edge, back, so the picture still changes at every quarter turn. (Not restyled: see CHANGES.md)
+    ("herc", "spinner", "threeq", "back"),
+}
+PL_POSES = 8                             # the plunger's pulled poses: two to each of its four notches
 
 # HOW A LAMP IS LIT, as data, and TRUE: derived from ffui.js's lampStates() and objective() (the page's
 # lamp logic) and held to them by web_check.js over a long autoplay. `light` is one of
@@ -273,16 +281,47 @@ def main():
             state="face while spin_v[%d] is 0 (a spinner at rest hangs face on, wherever spin_a stopped); "
                   "turning, spin_a[%d] * 4 / SPIN_UNIT: 0 face, 1 threeq, 2 edge, 3 back; "
                   "blur while spin_v[%d] is over SPIN_UNIT / 8 a step" % (k, k, k))
-    # ---- the plunger: pulled back as it charges
+    # ---- the plunger: the cap drawn back two lines a pose, eight poses, over the spring
+    # WHAT A POSE CHANGES IS 16 PIXELS BY 24 LINES (four bytes a line on every card, from x = 300):
+    # the cap, its dark line above and below, and the PLUNGER_TRAVEL lines it is drawn back through. A pose is the plate
+    # with the cap LOWER - floor where it stood, the cap, and under it the spring as the plate
+    # has it, so the coils that are left stand still and the cap swallows them from the top: the
+    # spring shortens, and no line below the box is ever redrawn. (Until the fifth play test the
+    # whole 24 x 30 box - cap, rod and coils - was moved down 4 and 8 lines, and on the Hercules
+    # the cap did not move at all: that card draws walls from the canvas's wall map, which the
+    # pose did not touch.)
     pl = L["plunger"]
-    rest = int(table["plunger"]["rest_y"] / 256.0 / ASPECT)
-    box = box8(pl[0], rest + 6, pl[2], min(H, rest + 36))
-    for pose, dy in ((1, 4), (2, 8)):
+    px0, px1 = int(pl[0]) + 4, int(pl[0]) + 20
+    wl0 = cv.wall.reshape(H, ehart.S, W, ehart.S).mean((1, 3)) > 0.5
+    cap = np.nonzero(wl0[int(pl[3]) - 46:int(pl[3]) - 30, px0:px1].any(1))[0] + int(pl[3]) - 46
+    ct, cb = int(cap.min()) - 1, int(cap.max()) + 2      # the cap's rows, with the dark line above and below
+    trav = ehart.PLUNGER_TRAVEL
+    assert trav % PL_POSES == 0 and cb - ct == 8, (ct, cb)
+    assert not wl0[ct:cb, :px0][:, int(pl[0]) + 1:].any() and not wl0[ct:cb, px1:int(pl[2])].any(), "the cap is wider than its box"
+    box = box8(px0, ct, px1, cb + trav)                  # (x and w in eights, as every record's: 296, 24 wide;
+                                                         # the 16 pixels from 300 are all a pose changes)
+    floor = plate[ct - 4:ct, px0:px1 - 1]                # four lines of the lane's floor, from just above the cap
+    S_ = ehart.S
+    pl_walls = []
+    for pose in range(1, PL_POSES + 1):
+        dy = pose * trav // PL_POSES
         P = plates[pose]
-        P[box[1] + dy:box[3], box[0]:box[2]] = plate[box[1]:box[3] - dy, box[0]:box[2]]
-        P[box[1]:box[1] + dy, box[0]:box[2]] = plate[box[1] - 1:box[1], box[0]:box[2]]
-    add("plunger", "plunger", box, ["rest", "half", "full"], "FAST", vga="poses",
-        state="charge * 3 / (PL_MAX + 1) while the ball is in the plunger lane; rest otherwise")
+        P[ct:ct + dy, px0:px1 - 1] = np.tile(floor, (dy // 4 + 1, 1))[:dy]
+        P[ct + dy:cb + dy, px0:px1 - 1] = plate[ct:cb, px0:px1 - 1]
+        wm = cv.wall.copy()                              # the Hercules's walls: the cap is where the pose has it
+        wm[ct * S_:(cb + dy) * S_, px0 * S_:px1 * S_] = 0
+        wm[(ct + dy) * S_:(cb + dy) * S_, px0 * S_:px1 * S_] = cv.wall[ct * S_:cb * S_, px0 * S_:px1 * S_]
+        pl_walls.append(wm)
+    add("plunger", "plunger", box, ["rest"] + ["pull%d" % k for k in range(1, PL_POSES + 1)], "FAST", vga="poses",
+        state="while the ball is in the plunger lane (state PLAY, region PLUNGER) and charge is not 0: pose "
+              "(2 * charge + PL_STEP - 1) / PL_STEP, whole, 1 to 8 (PL_MAX is 4 * PL_STEP: two poses a notch, and "
+              "the notch is (pose - 1) / 2). Otherwise rest - but for the eight steps after EV_PLUNGE, when the cap "
+              "is seen on its way back: the pose the pull had reached, halved (whole) for the first four steps and "
+              "quartered for the next four",
+        ball_dy=[k * trav // PL_POSES for k in range(PL_POSES + 1)],
+        note="ball_dy: lines the BALL is drawn below where the model has it while that pose shows and the ball "
+             "lies on the plunger - it rides the cap down (the model's ball does not move while it charges). "
+             "A card short of room takes every second pose (rest, pull2, pull4, pull6, pull8): one a notch")
     # ---- the kickback: its chevron jumps and lights when it fires
     kx, ky = L["kickback"]
     box = box8(kx - 8, ky - 8, kx + 8, ky + 6)
@@ -380,8 +419,12 @@ def main():
     cga = [ehart.cga(cv, p_off, P, leds=False) for P in plates]
     wall0 = cv.wall
     herc = []
-    for i_, P in enumerate(plates):                       # pose 1's walls are where its bands are
-        cv.wall = wall1 if i_ == 1 else wall0
+    for i_, P in enumerate(plates):                       # pose 1's walls are where its bands are; and in
+        wm = (wall1 if i_ == 1 else wall0).copy()         # every pulled pose the plunger's cap is where
+        if 1 <= i_ <= PL_POSES:                           # that pose has it
+            sl_ = (slice(ct * S_, (cb + trav) * S_), slice(px0 * S_, px1 * S_))
+            wm[sl_] = pl_walls[i_ - 1][sl_]
+        cv.wall = wm
         herc.append(ehart.hercules(cv, master(P), P, leds=False).astype(np.uint8))
     cv.wall = wall0
     lcga, lherc = [], []
@@ -424,6 +467,7 @@ def main():
         return im
 
     sheets = dict(vga=[], cga=[], herc=[])
+    apart = {}
     tot = dict(vga=0, cga=0, herc=0, vga_poses=0, poses=0)
     for r in props:
         x0, y0, x1, y1 = r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"]
@@ -448,6 +492,19 @@ def main():
         assert np.array_equal(hs[0], hplate[hy0:hy1, 2 * x0:2 * x1]), "Hercules pose 0 is not the plate: " + r["id"]
         if vs is not None:
             assert np.array_equal(vs[0], plate[y0:y1, x0:x1]), "VGA pose 0 is not the plate: " + r["id"]
+        # EVERY POSE IS ANOTHER PICTURE: on every card each two poses of a prop differ in POSE_APART pixels
+        # or more (the seven HORIZON targets had two poses that were one picture on CGA and on Hercules,
+        # so an engine drew a fallen target as a standing one)
+        for card, ps in (("vga", vs), ("cga", cs), ("herc", hs)):
+            for a_ in range(len(ps or [])):
+                for b_ in range(a_ + 1, len(ps)):
+                    d_ = int((ps[a_] != ps[b_]).sum())
+                    apart.setdefault(card, []).append((d_, r["id"], r["poses"][a_], r["poses"][b_]))
+                    known = (card, r["kind"], r["poses"][a_], r["poses"][b_]) in POSE_SAME
+                    assert known or d_ >= POSE_APART, "%s: poses %s and %s differ in %d pixels on %s (under %d)" % (
+                        r["id"], r["poses"][a_], r["poses"][b_], d_, card, POSE_APART)
+                    assert not known or d_ < POSE_APART, "%s: poses %s and %s differ on %s now: take the pair out of POSE_SAME" % (
+                        r["id"], r["poses"][a_], r["poses"][b_], card)
         save(np.hstack(cs), cpal, os.path.join(OUT, r["id"] + "-cga.png"))
         save(np.hstack(hs), [0, 0, 0, 255, 255, 255], os.path.join(OUT, r["id"] + "-herc.png"))
         n2 = len(r["poses"])
@@ -522,7 +579,14 @@ def main():
                  "boxes (a line or a column at a corner); whether any lit pixel is under the flipper was not "
                  "checked pixel by pixel. They were not moved.\n")
     o.append("Pose 0 of every record equals the card's plate over its box, on all three cards (asserted); "
-             "the plates show every lamp off.\n")
+             "the plates show every lamp off - so on CGA and Hercules the plate has the seven HORIZON targets "
+             "FALLEN (`off`: an empty slot), and `on` is the target standing with its letter (the rule: on while "
+             "its bit of `drops` is set, which is while it stands).\n")
+    o.append("Every two poses of a prop differ in at least %d of the card's pixels, on every card (asserted). The least: %s. "
+             "One picture all the same, and listed as such: %s.\n" % (
+                 POSE_APART, "; ".join("%s %d (%s, %s/%s)" % (c_, min(v_)[0], min(v_)[1], min(v_)[2], min(v_)[3])
+                                       for c_, v_ in ((c_, [x for x in apart[c_] if x[0] >= POSE_APART]) for c_ in ("vga", "cga", "herc"))),
+                 ", ".join("%s %s %s/%s" % q for q in sorted(POSE_SAME))))
     o.append("The CGA pose 0 of every pixel prop equals `eh-cga-plate.png`: %s; Hercules against `eh-herc-plate.png`: %s.\n" % (same, hsame))
     open(os.path.join(OUT, "PROPS.md"), "w").write("\n".join(o) + "\n")
     print("%d props (%d lamps); VGA %d poses %d bytes; CGA %d bytes; Hercules %d bytes; plates match: cga %s herc %s" % (

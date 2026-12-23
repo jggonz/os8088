@@ -13,7 +13,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | bumper2 | bumper | FAST | 32 x 24 | idle, struck | lamp | 0 / 384 / 624 |
 | spinner0 | spinner | FAST | 24 x 9 | face, threeq, edge, back, blur | poses | 1080 / 270 / 450 |
 | spinner1 | spinner | FAST | 24 x 9 | face, threeq, edge, back, blur | poses | 1080 / 270 / 450 |
-| plunger | plunger | FAST | 24 x 30 | rest, half, full | poses | 2160 / 540 / 864 |
+| plunger | plunger | FAST | 24 x 24 | rest, pull1, pull2, pull3, pull4, pull5, pull6, pull7, pull8 | poses | 5184 / 1296 / 2052 |
 | kick | kickback | FAST | 24 x 14 | armed, fired | poses | 672 / 168 / 276 |
 | hole | hole | SLOW | 32 x 24 | shut, open | poses | 1536 / 384 / 608 |
 | scoop0 | scoop | AMBIENT | 32 x 26 | rest, sprung | none | 0 / 416 / 656 |
@@ -45,7 +45,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | stand_up_4 | standup | FAST | 8 x 14 | off, on | indices 128, 129 | 0 / 56 / 92 |
 | left_orbit_arrow | lamp | SLOW | 24 x 15 | off, on | indices 130, 131 | 0 / 180 / 288 |
 | right_orbit_arrow | lamp | SLOW | 24 x 15 | off, on | indices 132, 133 | 0 / 180 / 288 |
-| ramp_arrow | lamp | SLOW | 24 x 18 | off, on | indices 134, 135 | 0 / 216 / 348 |
+| ramp_arrow | lamp | SLOW | 16 x 18 | off, on | indices 134, 135 | 0 / 144 / 232 |
 | left_spinner_lamp | lamp | SLOW | 16 x 8 | off, on | indices 136, 137 | 0 / 64 / 104 |
 | right_spinner_lamp | lamp | SLOW | 16 x 8 | off, on | indices 138, 139 | 0 / 64 / 104 |
 | lock_1 | lamp | SLOW | 24 x 12 | off, on | indices 140, 141 | 0 / 144 / 240 |
@@ -71,7 +71,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | shoot_again | lamp | SLOW | 24 x 12 | off, on | indices 180, 181 | 0 / 144 / 228 |
 | jackpot | lamp | SLOW | 32 x 11 | off, on | indices 182, 183 | 0 / 176 / 304 |
 
-**Totals**: 64 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 24 pixel poses on VGA in 12248 bytes; 112 poses on CGA in 14370 bytes; on Hercules 23256 bytes.
+**Totals**: 64 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 30 pixel poses on VGA in 15272 bytes; 118 poses on CGA in 15054 bytes; on Hercules 24328 bytes.
 
 ## Not a pixel prop, and why
 
@@ -82,7 +82,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 
 - **Bumpers on VGA** are their flash lamps (`vga: lamp`); the pose pair is for CGA and Hercules. **Scoop ends** are not drawn on VGA (`vga: none`).
 
-VGA if a prop's first pose is taken from the plate instead of stored: 7312 bytes.
+VGA if a prop's first pose is taken from the plate instead of stored: 10480 bytes.
 
 ## Clearance
 
@@ -90,7 +90,9 @@ Flippers' swept boxes (x0, y0, x1, y1): [(80, 522, 160, 576), (144, 522, 216, 57
 
 Those that remain touch the upper flipper's box only through the 8-pixel alignment of the two boxes (a line or a column at a corner); whether any lit pixel is under the flipper was not checked pixel by pixel. They were not moved.
 
-Pose 0 of every record equals the card's plate over its box, on all three cards (asserted); the plates show every lamp off.
+Pose 0 of every record equals the card's plate over its box, on all three cards (asserted); the plates show every lamp off - so on CGA and Hercules the plate has the seven HORIZON targets FALLEN (`off`: an empty slot), and `on` is the target standing with its letter (the rule: on while its bit of `drops` is set, which is while it stands).
+
+Every two poses of a prop differ in at least 16 of the card's pixels, on every card (asserted). The least: vga 28 (spinner0, threeq/back); cga 28 (spinner0, threeq/back); herc 19 (spinner1, face/edge). One picture all the same, and listed as such: herc spinner threeq/back.
 
 The CGA pose 0 of every pixel prop equals `eh-cga-plate.png`: True; Hercules against `eh-herc-plate.png`: True.
 

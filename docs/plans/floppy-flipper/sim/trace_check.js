@@ -18,29 +18,46 @@ Object.keys(table.blobs).forEach(function (k) {
   table.data[k] = new Uint8Array(raw.buffer, raw.byteOffset + o, n);
 });
 var tr = JSON.parse(fs.readFileSync(path.join(here, "trace.json"), "utf8"));
-var S = new FF.Sim(table, tr.K, tr.TAB);
 var names = ["x", "y", "vx", "vy", "level", "state", "flipper0", "flipper1", "flipper2", "score", "drops", "gate", "ball", "mode", "locks", "mult"];
-var n = tr.inputs.length, F = tr.fields, bad = 0, evs = 0;
-for (var t = 0; t < n && !bad; t++) {
-  S.step(tr.inputs[t]);
-  var snap = S.snapshot();
-  for (var i = 0; i < F; i++) {
-    if (snap[i] !== tr.snapshots[t * F + i]) {
-      console.log("MISMATCH at step " + (t + 1) + ": " + names[i] + " is " + snap[i] + ", ffsim.py has " +
-        tr.snapshots[t * F + i]);
+var F = tr.fields;
+
+/* one trace: its own constants, inputs, snapshots and events -> the sim at its end, or null */
+function replay(a, what) {
+  var S = new FF.Sim(table, a.K, tr.TAB);
+  var n = a.inputs.length, bad = 0;
+  S.evs = 0;
+  for (var t = 0; t < n && !bad; t++) {
+    S.step(a.inputs[t]);
+    var snap = S.snapshot();
+    for (var i = 0; i < F; i++) {
+      if (snap[i] !== a.snapshots[t * F + i]) {
+        console.log("MISMATCH" + what + " at step " + (t + 1) + ": " + names[i] + " is " + snap[i] + ", ffsim.py has " +
+          a.snapshots[t * F + i]);
+        bad = 1;
+      }
+    }
+    var ev = a.events[t];
+    S.evs += ev.length;
+    if (ev.length !== S.ev.length || ev.some(function (e, j) { return e !== S.ev[j]; })) {
+      console.log("MISMATCH" + what + " at step " + (t + 1) + ": events " + JSON.stringify(S.ev) + ", ffsim.py has " + JSON.stringify(ev));
       bad = 1;
     }
   }
-  var ev = tr.events[t];
-  evs += ev.length;
-  if (ev.length !== S.ev.length || ev.some(function (e, j) { return e !== S.ev[j]; })) {
-    console.log("MISMATCH at step " + (t + 1) + ": events " + JSON.stringify(S.ev) + ", ffsim.py has " + JSON.stringify(ev));
-    bad = 1;
-  }
+  return bad ? null : S;
 }
-if (bad) {
+
+var S = replay(tr, ""), n = tr.inputs.length;
+if (!S) {
   console.log("FAILED: ffsim.js does not reproduce ffsim.py");
   process.exit(1);
 }
-console.log("ffsim.js reproduces ffsim.py: " + n + " steps, " + (n * F) + " values and " + evs +
+console.log("ffsim.js reproduces ffsim.py: " + n + " steps, " + (n * F) + " values and " + S.evs +
   " events identical; final score " + S.score);
+(tr.also || []).forEach(function (a) {                // short traces for a branch the game does not reach
+  var S2 = replay(a, " (" + a.name + ")");
+  if (!S2) {
+    console.log("FAILED: ffsim.js does not reproduce ffsim.py in: " + a.name);
+    process.exit(1);
+  }
+  console.log("  and: " + a.inputs.length + " steps identical, " + a.name + " (score " + S2.score + ")");
+});

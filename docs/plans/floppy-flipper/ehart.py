@@ -51,6 +51,10 @@ FILES (under art/, glass layout unless named)
   eh-cga-plate.png, eh-herc-plate.png   the two reductions of that plate (no sprites, blank
                     displays): what an engine scrolls under its own flipper, moon and ball sprites
   eh-vga-plate.png  the same without sprites and with blank displays: the plate
+  eh-cover-vga.png, eh-cover-cga.png, eh-cover-herc.png, eh-cover.json   THE COVER LAYER: a bit a pixel
+                    of each plate, set where a ball ON THE FLOOR is drawn UNDER what is painted there -
+                    the ramp's rails, hoops and wires (Canvas.over, cover_layers(); sim/ffcover.py
+                    trims, checks and writes it, at the end of this run)
   eh-vga-true.png   eh-vga.png as a 4:3 tube shows it (x3 by x3.6)
   eh-views.png      the camera framings side by side at true aspect
   eh-display-options.png   the lower display under five dot grids, with a ball for scale
@@ -324,12 +328,254 @@ def ramp_line(L):
 
 def ramp_mouth(L):
     """The mouth's frame: its point, the unit vector up the ramp, the unit
-    vector across it (toward the right-hand rail), and (left, right, length)."""
+    vector across it (toward the right-hand rail), and (left, right, the left
+    guide's length, the right guide's length)."""
     solid, _ = ramp_line(L)
     e0 = solid[0]
     ln = math.hypot(solid[1][0] - e0[0], solid[1][1] - e0[1])
     d = ((solid[1][0] - e0[0]) / ln, (solid[1][1] - e0[1]) / ln)
-    return e0, d, (-d[1], d[0]), L.get("ramp_mouth", (0.0, 0.0, 0.0))
+    m = tuple(L.get("ramp_mouth", (0.0, 0.0, 0.0)))
+    return e0, d, (-d[1], d[0]), (m if len(m) == 4 else m + (m[2],))
+
+
+def pline_stn(X, Y, pts):
+    """pline_st with a side: the distance to a polyline, the arc length of the
+    nearest point on it, and +1 or -1 - which side of it (X, Y) lies on, +1 the
+    right-hand side of someone walking it from its first point (y is DOWN)."""
+    best = np.full(X.shape, 1e9, np.float32)
+    s = np.zeros(X.shape, np.float32)
+    side = np.ones(X.shape, np.float32)
+    acc = 0.0
+    for a, b in zip(pts, pts[1:]):
+        vx, vy = b[0] - a[0], b[1] - a[1]
+        ln = math.hypot(vx, vy)
+        t = np.clip(((X - a[0]) * vx + (Y - a[1]) * vy) / max(ln * ln, 1e-9), 0, 1)
+        d = np.hypot(X - (a[0] + t * vx), Y - (a[1] + t * vy))
+        m = d < best
+        best = np.where(m, d, best)
+        s = np.where(m, acc + t * ln, s)
+        side = np.where(m, np.where(-(X - a[0]) * vy + (Y - a[1]) * vx >= 0, 1.0, -1.0), side)
+        acc += ln
+    return best, s, side
+
+
+PLUNGER_TRAVEL = 16                      # lines the plunger's cap is drawn back at a full pull (sim/props.py)
+RAMP_BACK = 60.0                         # the ramp's frame runs this far out of the mouth, along the first leg
+
+
+def ramp_frame(L, X, Y):
+    """THE RAMP'S OWN COORDINATES over its solid part: s, how far along its
+    centre line from the mouth (negative before the mouth, on the first leg's
+    line), and t, how far off that line (+ toward the right-hand rail). The
+    mouth's funnel is laid out in these, so a guide follows the ramp round
+    its bends and ends ON the rail it turns into."""
+    solid, _ = ramp_line(L)
+    e0, d, _, _ = ramp_mouth(L)
+    back = (e0[0] - d[0] * RAMP_BACK, e0[1] - d[1] * RAMP_BACK)
+    dist, s, side = pline_stn(X, Y, [back] + list(solid))
+    return s - RAMP_BACK, dist * side
+
+
+def mouth_open(L, s, t):
+    """How much of its flare a funnel guide still has at s, on t's side: 1 at
+    the mouth (and before it), 0 from that guide's length on."""
+    _, _, _, (m_l, m_r, len_l, len_r) = ramp_mouth(L)
+    ln = np.where(t >= 0, len_r, len_l)
+    p_l, p_r = L.get("ramp_flare", (1.0, 1.0))
+    return np.where(ln > 0, np.clip((ln - s) / np.maximum(ln, 1e-6), 0, 1) ** np.where(t >= 0, p_r, p_l), 0.0)
+
+
+RAIL_RUN = 30.0                          # a rail's line runs this far out of the mouth, beside the first leg
+RAMP_LIFT = 16.0                         # a rail's first units from the mouth stand ON THE DECK (the cover layer)
+RAMP_LAND = 16.0                         # ... and so do the wire's last units, where it sets the ball down
+RAIL_MERGE = 16.0                        # two bends of a rail's line closer than this are one bend
+RAIL_DENT_T = 5.0                        # the most a bend that points AWAY from the channel is rounded by
+
+
+def _meet(p, q, a, b):
+    """Where the line through p and q meets the line through a and b (q if they are parallel)."""
+    ux, uy, vx, vy = q[0] - p[0], q[1] - p[1], b[0] - a[0], b[1] - a[1]
+    den = ux * vy - uy * vx
+    if abs(den) < 1e-6 * (math.hypot(ux, uy) * math.hypot(vx, vy) + 1e-9):
+        return q
+    k = ((a[0] - p[0]) * vy - (a[1] - p[1]) * vx) / den
+    return (p[0] + ux * k, p[1] + uy * k)
+
+
+def _turn(a, b, c):
+    """The turn at b on the way a -> b -> c: its sine (+ to the RIGHT on the screen, y being down)."""
+    ux, uy, vx, vy = b[0] - a[0], b[1] - a[1], c[0] - b[0], c[1] - b[1]
+    return (ux * vy - uy * vx) / (math.hypot(ux, uy) * math.hypot(vx, vy) + 1e-12)
+
+
+def ramp_rail_lines(L):
+    """THE MOUTH'S TWO RAILS AS CURVES: (left, right, s_hand), or None for a ramp
+    with no funnel. Each is ONE smooth line of true points, from RAIL_RUN units
+    out of the mouth (beside the first leg), by the mouth's post, up the funnel
+    guide and on along the ramp's own rail to a little past s_hand - the place,
+    half way along the first straight leg after both guides have closed, where
+    the ramp's rails are simply its centre line moved rw to each side again.
+
+    A rail's line starts as the polygon the layout asks for - on each leg of the
+    ramp a straight piece that stands off the centre line by rw + the flare still
+    open there, each piece run on to meet the next - and is then made a curve:
+      1  two bends closer than RAIL_MERGE that turn the same way become one;
+      2  a bend that points INTO the channel between bends that turn the other
+         way is taken out (the right-hand rail leaned in over the ramp's first
+         bend and jogged back out where its guide closed: a wiggle);
+      3  every bend left is rounded, a parabola over 0.45 of the shorter leg
+         beside it (RAIL_DENT_T at most where the bend points away from the
+         channel, so that rounding it cannot pinch the channel).
+    The bend at the mouth's post stays a corner: the post stands on it.
+
+    (Until the sixth pass a rail was a level line of ramp_frame's t, and that
+    frame is the NEAREST point of the centre line: inside each bend of the ramp
+    it jumps, so the left rail stepped sideways there as well as turning.)"""
+    m_l, m_r, len_l, len_r = ramp_mouth(L)[3]
+    if max(len_l, len_r) <= 0:
+        return None
+    rw = float(L.get("ramp_w", 9.2))
+    pts = [T(p) for p in L["ramp"][:L["ramp_wire"] + 1]]
+    legs, acc = [], 0.0
+    for a, b in zip(pts, pts[1:]):
+        ln = math.hypot(b[0] - a[0], b[1] - a[1])
+        legs.append((a, ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln), acc, ln))
+        acc += ln
+    jh = next((j for j, lg in enumerate(legs) if lg[2] >= max(len_l, len_r)), len(legs) - 1)
+    s_hand = legs[jh][2] + legs[jh][3] / 2
+    s_end = min(s_hand + 12.0, legs[jh][2] + legs[jh][3] - 2.0)
+    out = []
+    for sg, m, glen in ((-1.0, m_l, len_l), (1.0, m_r, len_r)):
+        def at(j, s_):
+            a, u, s0, _ = legs[j]
+            h = rw + (m + 8.8 - rw) * (min(1.0, max(0.0, (glen - s_) / glen)) if glen > 0 else 0.0)
+            return (a[0] + u[0] * (s_ - s0) - u[1] * sg * h, a[1] + u[1] * (s_ - s0) + u[0] * sg * h)
+
+        post = at(0, 0.0)
+        u0 = legs[0][1]
+        pieces = [((post[0] - u0[0] * RAIL_RUN, post[1] - u0[1] * RAIL_RUN), post)]
+        for j in range(jh + 1):
+            s0, s1 = legs[j][2], (s_end if j == jh else legs[j][2] + legs[j][3])
+            cuts = [s0] + ([glen] if s0 < glen < s1 else []) + [s1]
+            pieces += [(at(j, a_), at(j, b_)) for a_, b_ in zip(cuts, cuts[1:])]
+        v = [pieces[0][0]] + [_meet(p[0], p[1], q[0], q[1]) for p, q in zip(pieces, pieces[1:])] + [pieces[-1][1]]
+        v[1] = post                                      # (index 1 is the post, and stays a corner)
+        i = 2
+        while i + 1 < len(v) - 1:                        # 1: two close bends the same way are one
+            if math.hypot(v[i + 1][0] - v[i][0], v[i + 1][1] - v[i][1]) < RAIL_MERGE and \
+                    _turn(v[i - 1], v[i], v[i + 1]) * _turn(v[i], v[i + 1], v[i + 2]) > 0:
+                v[i:i + 2] = [_meet(v[i - 1], v[i], v[i + 1], v[i + 2])]
+            else:
+                i += 1
+        i = 2
+        while i < len(v) - 1:                            # 2: no wiggle, and no bend of under half a degree
+            tn = _turn(v[i - 1], v[i], v[i + 1])
+            prev = _turn(v[i - 2], v[i - 1], v[i]) if i > 2 else 0.0
+            nxt = _turn(v[i], v[i + 1], v[i + 2]) if i + 2 < len(v) else 0.0
+            if abs(tn) < 0.0087 or (tn * sg > 0 and tn * prev <= 0 and tn * nxt <= 0 and (prev or nxt)):
+                del v[i]
+                i = 2
+            else:
+                i += 1
+        line = [v[0], v[1]]
+        for i in range(2, len(v) - 1):                   # 3: round what is left
+            a, b, c = v[i - 1], v[i], v[i + 1]
+            la, lc = math.hypot(a[0] - b[0], a[1] - b[1]), math.hypot(c[0] - b[0], c[1] - b[1])
+            t = 0.45 * min(la, lc)
+            if _turn(a, b, c) * sg < 0:
+                t = min(t, RAIL_DENT_T)
+            p0 = (b[0] + (a[0] - b[0]) * t / la, b[1] + (a[1] - b[1]) * t / la)
+            p1 = (b[0] + (c[0] - b[0]) * t / lc, b[1] + (c[1] - b[1]) * t / lc)
+            n = max(4, int(t))
+            for k in range(n + 1):
+                q = k / n
+                line.append(((1 - q) ** 2 * p0[0] + 2 * q * (1 - q) * b[0] + q * q * p1[0],
+                             (1 - q) ** 2 * p0[1] + 2 * q * (1 - q) * b[1] + q * q * p1[1]))
+        line.append(v[-1])
+        out.append(line)
+    return out[0], out[1], s_hand
+
+
+def ramp_between(L, X, Y):
+    """How far (X, Y) is INSIDE the mouth's two rails: its distance to the nearer
+    rail's line (ramp_rail_lines), + between them and - outside. Also s_hand:
+    it holds for the ramp's s under s_hand only. None for a ramp with no funnel."""
+    lines = ramp_rail_lines(L)
+    if lines is None:
+        return None
+    left, right, s_hand = lines
+    d_l, _, side_l = pline_stn(X, Y, left)
+    d_r, _, side_r = pline_stn(X, Y, right)
+    return np.minimum(d_l * side_l, -d_r * side_r), s_hand
+
+
+RAMP_ARROW = (17.0, 19.0)             # the ramp's lit arrow: true units BEFORE the mouth's point along the first
+                                      # leg, and to the LEFT of that leg
+
+
+def ramp_arrow(L, way=False):
+    """Where the ramp's arrow lamp is (world pixels, lines), or with `way` the
+    way it points (true units): along the ramp's first leg, into the mouth. It
+    lies in front of the mouth's left half - the funnel is 34 units wide on
+    that side - because the right half of the floor before the mouth is the
+    upper flipper's: a lamp may not lie in a flipper's swept box (props.py
+    asserts it: a pose is the plate over the prop's box), and that box begins
+    at x = 216, line 348. (It was 50 units back and 14 pixels left, on the
+    label of the last mode lamp.)"""
+    e0, e1 = L["ramp"][0], L["ramp"][1]
+    u = (e1[0] - e0[0], (e1[1] - e0[1]) * ASPECT)
+    un = math.hypot(*u)
+    ux, uy = u[0] / un, u[1] / un
+    if way:
+        return (ux, uy)
+    back, left = RAMP_ARROW
+    return (e0[0] - ux * back + uy * left, e0[1] + (-uy * back - ux * left) / ASPECT)
+
+
+def ramp_lift(L, s):
+    """THE COVER LAYER'S TWO ENDS. A ball on the floor passes UNDER the ramp's rails, hoops and
+    wires (Canvas.over) - but not where the ramp meets the deck: 1 where a rail's stroke at s
+    (the ramp's own frame, ramp_frame) is off the deck, 0 where it stands on it.
+
+    Both figures are a ball's width, and are what the MODEL needs. A ball changes level in the
+    mouth's region (ehcollide's RAMP_IN, s from -5 to 7: it goes up there, and a ball that
+    rolls back comes down there), its frame reaches 8 units ahead of its centre and a rail is
+    1 wide: 7 + 8 + 1 is RAMP_LIFT. At the wire's other end the model sets the ball down when
+    its centre is within 3 units of the wire's last point (fftable's end_y), and a ball that
+    comes off the wire fast is drawn with a blur frame whose tail reaches 12 units back up the
+    wire: 3 + 12 + 0.6 is RAMP_LAND. So a ball that is changing level cannot lie on a covering
+    pixel, and the change is never seen as the ball jumping under or over a rail: the sill,
+    the two posts, each rail's first 16 units and the wire's last 16 are drawn UNDER the ball
+    whatever its level. (sim/web_check.js counts it; with the layer run to both ends every
+    ball the wire sets down was drawn under the wire's end for a frame or two.) A ramp with
+    no funnel starts at a brass lip: the same rule."""
+    return (s >= RAMP_LIFT).astype(np.float32)
+
+
+def ramp_rails(L, X, Y):
+    """The solid ramp's two rails, each flared into its funnel guide at the
+    mouth: ONE line a side from the mouth's post to the wire. Returns
+    (s, t, half, lat, span, rail): the ramp's frame; `half`, where a rail's
+    centre stands off the centre line by the layout's figures (the polygon
+    ramp_rail_lines starts from); lat, the distance to the nearer rail's line,
+    negative between the rails - through the mouth that line is
+    ramp_rail_lines' curve, above it the centre line moved rw aside; span,
+    positive inside the ramp's length (from 5 units before the mouth to the
+    wire); and the rails' distance field (radius 1)."""
+    solid, _ = ramp_line(L)
+    rw = float(L.get("ramp_w", 9.2))
+    _, _, _, (m_l, m_r, len_l, len_r) = ramp_mouth(L)
+    s, t = ramp_frame(L, X, Y)
+    half = rw + (np.where(t >= 0, m_r, m_l) + 8.8 - rw) * mouth_open(L, s, t)
+    a, b = solid[-1], solid[-2]
+    ln = math.hypot(b[0] - a[0], b[1] - a[1])
+    h1 = ((X - a[0]) * (b[0] - a[0]) + (Y - a[1]) * (b[1] - a[1])) / ln
+    span = np.minimum(s + 5.0, h1)
+    lat = np.abs(t) - rw
+    between = ramp_between(L, X, Y)
+    if between is not None:
+        lat = np.where(s < between[1], -between[0], lat)
+    return s, t, half, lat, span, np.maximum(np.abs(lat) - 1.0, -span)
 
 
 def foot_arc(L, side, n=16):
@@ -503,7 +749,18 @@ class Canvas:
     def __init__(self):
         self.rgb = np.zeros((MH, MW, 3), np.float32)
         self.cover = np.zeros((MH, MW), np.float32)     # opaque things above the floor
+        # THE COVER LAYER (cover_layers(), sim/ffcover.py): how much of each master pixel is, at
+        # the end, a stroke that a ball ON THE FLOOR passes UNDER - the ramp's rails where they
+        # are off the deck, its hoops and its wires. A stroke painted with over= puts its own
+        # coverage here; every stroke painted after it takes its share away again. `no_over`
+        # paints the same table WITHOUT those strokes (and with every other map unchanged):
+        # sim/ffcover.py compares the two to check the layer against the plate.
+        self.over = np.zeros((MH, MW), np.float32)
+        self.any_over = False
+        self.no_over = False
         self.wall = np.zeros((MH, MW), np.float32)      # what the ball bounces off
+        self.keyed = np.zeros((MH, MW), np.float32)     # strokes the FOUR-COLOUR card draws solid white in a black
+                                                        # line, as the Hercules draws every wall (cga_keyed)
         self.lab = np.zeros((H, W), np.uint8)           # lamp / cycle / display index, or 0
         self.walls = []                                 # deferred metal jobs
         self.lamps = []                                 # dicts, in index order
@@ -519,10 +776,21 @@ class Canvas:
         self.alt_from = np.full((H, W), -1, np.int16)
         self.alt_to = np.full((H, W), -1, np.int16)
 
-    def paint(self, sl, a, c, cover=False, wall=False):
+    def paint(self, sl, a, c, cover=False, wall=False, over=None):
+        """`over`: this stroke stands above the floor where a ball on the floor can be, and the
+        ball passes UNDER it - True for the whole stroke, or the share of it (0..1 a master
+        pixel) that does."""
         a = np.clip(a, 0, 1)
         v = self.rgb[sl]
-        v += (np.asarray(c, np.float32) - v) * a[..., None]
+        if over is None:
+            v += (np.asarray(c, np.float32) - v) * a[..., None]
+            if self.any_over:
+                self.over[sl] *= 1 - a
+        else:
+            o = a if over is True else a * np.clip(over, 0, 1)
+            v += (np.asarray(c, np.float32) - v) * ((a - o) if self.no_over else a)[..., None]
+            np.maximum(self.over[sl] * (1 - a), o, out=self.over[sl])
+            self.any_over = True
         if cover:
             np.maximum(self.cover[sl], a, out=self.cover[sl])
         if wall:
@@ -816,10 +1084,12 @@ LED_PAL = [dac((18 + (255 - 18) * (i / 15.0) ** 0.9, 6 + (176 - 6) * (i / 15.0) 
 
 
 # ======================================================================= scene
-def build(L):
-    """Paint the plate for one layout. Returns the Canvas (no sprites)."""
+def build(L, no_over=False):
+    """Paint the plate for one layout. Returns the Canvas (no sprites). `no_over`: the same
+    table without the strokes of the cover layer (Canvas.over) - a check's, never a plate."""
     rng = np.random.default_rng(SEED)
     cv = Canvas()
+    cv.no_over = no_over
     glass = L["dot"] == 2 and any(r[1] > L["playfield"][1] for r in L["displays"].values())
     pfx0, pfy0, pfx1, pfy1 = L["playfield"]
     pl = L["plunger"]
@@ -1221,12 +1491,16 @@ def build(L):
         X, Y = XM[sl], YM[sl]
         r = np.hypot(X - w_[0], Y - w_[1])
         back = (X - w_[0]) * nx + (Y - w_[1]) * ny
-        cv.metal(sl, np.maximum(np.abs(r - (L["wormhole_r"] + 2.4)) - 1.2, -(back - 6.0)), top=0.8, ao=0.3)
-        scoops.append((name, wp, (nx, ny)))
-    # the plunger's cap
+        d = np.maximum(np.abs(r - (L["wormhole_r"] + 2.4)) - 1.2, -(back - 6.0))
+        cv.metal(sl, d, top=0.8, ao=0.3)
+        np.maximum(cv.keyed[sl], aa(d), out=cv.keyed[sl])     # the guard behind the mouth: bright metal on VGA, and in
+        scoops.append((name, wp, (nx, ny)))                   # the CGA's dither it was lost in the spiral round it
+    # the plunger's cap: 14 pixels wide about the lane's centre line, so that cap, rod and spring
+    # all lie in the 16 pixels from x = pl[0] + 4 (300 to 316: four bytes on every card), which is
+    # all that the plunger's poses redraw (sim/props.py)
     pcx = (pl[0] + pl[2]) / 2.0
     sl = mwin(pl[0], pl[3] - 44, pl[2], pl[3] - 30)
-    cv.metal(sl, sd_box(XM[sl], YM[sl], pl[0] + 3.5, (pl[3] - 40) * ASPECT, pl[2] - 3.5, (pl[3] - 36) * ASPECT) - 1.0,
+    cv.metal(sl, sd_box(XM[sl], YM[sl], pcx - 5.5, (pl[3] - 40) * ASPECT, pcx + 5.5, (pl[3] - 36) * ASPECT) - 1.0,
              top=0.85, ao=0.4)
 
     cv.flush_walls()
@@ -1267,6 +1541,12 @@ def build(L):
     for j in range(int(pl[3]) - 34, int(pl[3]) - 1, 3):
         cv.stamp(int(pcx) - 5, j, np.ones((1, 10), bool), col("wall", 3))
         cv.stamp(int(pcx) - 5, j + 1, np.ones((1, 10), bool), col("wall", 1))
+    # the pull's notches: a brass mark each side of the lane where the cap's top edge stands as
+    # the pull goes from one notch to the next (PLUNGER_TRAVEL lines of pull, four notches)
+    for k_ in (1, 2, 3):
+        j = int(pl[3]) - 41 + 1 + k_ * PLUNGER_TRAVEL // 4
+        cv.stamp(int(pl[0]) + 1, j, np.ones((1, 2), bool), col("brass", 3))
+        cv.stamp(int(pl[2]) - 2, j, np.ones((1, 2), bool), col("brass", 3))
     # the one-way gate at the top of the plunger lane
     if L.get("gate_arc"):                                 # a sprung wire along the mirror of the left arch
         ga = gate_arc(L)
@@ -1292,79 +1572,9 @@ def build(L):
     cv.stamp(strip[1].start, strip[0].start, np.ones((strip[0].stop - strip[0].start,
                                                       strip[1].stop - strip[1].start), bool), col("hull", 1))
 
-    # ------------------------------------------------------------ 6. the ramp
-    solid, wire = ramp_line(L)
-    rw = float(L.get("ramp_w", 9.2))                     # rail centre to the ramp's centre line
-    rs = bwin(L["ramp"], 30)
-    X, Y = XM[rs], YM[rs]
-
-    def cut(p, q):                                        # > 0 on q's side of a line across p
-        ln = math.hypot(q[0] - p[0], q[1] - p[1])
-        return ((X - p[0]) * (q[0] - p[0]) + (Y - p[1]) * (q[1] - p[1])) / ln
-
-    d_s, s_s = pline_st(X, Y, solid)
-    h0, h1 = cut(solid[0], solid[1]), cut(solid[-1], solid[-2])
-    inb = np.minimum(h0, h1)
-    # the mouth is a funnel: its guides stand `left` / `right` + a ball's radius off the
-    # axis at the mouth and close to the ramp's own rails over `length`
-    e0, md, mp_, (m_l, m_r, m_len) = ramp_mouth(L)
-    t_m = (X - e0[0]) * mp_[0] + (Y - e0[1]) * mp_[1]
-    if m_len:
-        k = np.clip((m_len - h0) / m_len, 0, 1)
-        half = np.where(t_m >= 0, rw + (m_r + 8.8 - rw) * k, rw + (m_l + 8.8 - rw) * k)
-        zone = (h0 > -5.0) & (h0 < m_len) & (np.abs(t_m) < half + 6)
-        lat = np.where(zone, np.abs(t_m) - half, 9.0)    # < 0 between the guides
-        keep = np.where(zone, 9.0, -9.0)                  # the plain rails stop where the funnel is
-    else:
-        lat = np.full(X.shape, 9.0, np.float32)
-        keep = np.full(X.shape, -9.0, np.float32)
-    bed = np.minimum(np.maximum(np.maximum(d_s - (rw + 0.8), -inb), keep), lat + 0.8)
-    # the ramp RISES from the deck: its shadow falls on the floor beside it, further off the
-    # higher it is, and the bed is bare deck at the mouth and its own colour only as it climbs
-    rise = np.clip(h0 / max(m_len, 1.0), 0.0, 1.0) if m_len else np.ones(X.shape, np.float32)
-    shx, shy = int(round(3.0 / DX)), int(round(4.0 / DY))
-    shadow = np.roll(np.roll(aa(bed) * (0.25 + 0.75 * rise), shy, 0), shx, 1) * (1 - aa(bed))
-    cv.paint(rs, shadow * 0.55, (0, 0, 0.02))
-    cv.paint(rs, aa(bed) * (0.12 + 0.38 * rise), col("violet", 0))
-    rail = np.minimum(np.maximum(np.maximum(np.abs(d_s - rw) - 1.0, -inb), keep), np.abs(lat) - 1.0)
-    cv.paint(rs, aa(rail - 1.2) * 0.55, (0, 0, 0.03))
-    edge = np.where(keep > 0, lat, d_s - rw)              # which side of the rail's centre faces the bed
-    cv.paint(rs, aa(rail), rc("violet", 0.72 + 0.28 * np.clip(-edge / 1.0, -1, 1) *
-                                 np.sign(np.gradient(d_s, DY, DX)[1] * 0.55 + np.gradient(d_s, DY, DX)[0] * 0.83)),
-             cover=True)
-    if m_len:                                             # the flap at the entrance, across the funnel
-        mouth = np.maximum(np.abs(h0 + 3.0) - 1.3, np.where(zone | (np.abs(h0 + 3.0) < 3), np.abs(t_m) -
-                           np.where(t_m >= 0, m_r + 8.8, m_l + 8.8), 9.0))
-    else:
-        mouth = np.maximum(np.abs(h0) - 1.3, d_s - (rw + 1.0))
-    if m_len:
-        # the entrance: no brass line across the deck (it read as a stray wire). A steel sill
-        # between two posts, and a post where each guide joins the ramp's rail: the guides stand
-        # on the deck
-        cv.paint(rs, np.roll(aa(mouth), int(round(2.0 / DY)), 0) * 0.5, (0, 0, 0.02))
-        cv.paint(rs, aa(mouth - 0.6), (0, 0, 0.03))
-        cv.paint(rs, aa(mouth), rc("violet", 0.50), cover=True)
-        for sg_, hw in ((1, m_r + 8.8), (-1, m_l + 8.8)):
-            for pp, pr in (((e0[0] + sg_ * mp_[0] * hw - md[0] * 3.0, e0[1] + sg_ * mp_[1] * hw - md[1] * 3.0), 2.4),
-                           ((e0[0] + sg_ * mp_[0] * rw + md[0] * m_len, e0[1] + sg_ * mp_[1] * rw + md[1] * m_len), 2.0)):
-                dp = np.hypot(X - pp[0], Y - pp[1]) - pr
-                cv.paint(rs, np.roll(np.roll(aa(dp), shy, 0), shx, 1) * 0.5, (0, 0, 0.02))
-                cv.paint(rs, aa(dp - 0.8), (0, 0, 0.03))
-                cv.paint(rs, aa(dp), rc("violet", 0.92 - 0.30 * np.clip((X - pp[0] + Y - pp[1]) / (2 * pr), -1, 1)), cover=True)
-    else:
-        cv.paint(rs, aa(mouth - 0.7), (0, 0, 0.03))
-        cv.paint(rs, aa(mouth), col("brass", 3), cover=True)
-    d_w, s_w = pline_st(X, Y, wire)
-    g0, g1 = cut(wire[0], wire[1]), cut(wire[-1], wire[-2])
-    inw = np.minimum(g0, g1 + 2)
-    wires = np.maximum(np.abs(d_w - 3.8) - 0.6, -inw)
-    hoop = np.maximum(np.abs(np.mod(s_w + 9, 30.0) - 1.0) - 0.6, d_w - 4.4)
-    hoop = np.maximum(hoop, -inw)
-    cv.paint(rs, aa(np.minimum(wires, hoop) - 0.8) * 0.7, (0, 0, 0.03))
-    cv.paint(rs, aa(hoop), col("violet", 2), cover=True)
-    cv.paint(rs, aa(wires), col("violet", 3), cover=True)
-
-    # ------------------------------------------------ 7. the displays' frames
+    # ------------------------------------------------ 5b. the displays' frames
+    # (before the ramp: a frame is set into the floor, and the ramp and its shadow pass OVER
+    # whatever they reach. The upper display stands between the ramp's two legs, clear of both)
     for i, (x0, y0, x1, y1) in enumerate(disp):
         fw = 4 if glass else 3
         sl = mwin(x0 - fw - 1, y0 - fw - 1, x1 + fw + 1, y1 + fw + 1)
@@ -1379,6 +1589,77 @@ def build(L):
         for sx_, sy_ in ((x0 - fw + 1, y0 - fw + 1), (x1 + fw - 3, y0 - fw + 1), (x0 - fw + 1, y1 + fw - 3),
                          (x1 + fw - 3, y1 + fw - 3)):
             cv.stamp(int(sx_), int(sy_), np.ones((2, 2), bool), col("brass", 0))
+
+    # ------------------------------------------------------------ 6. the ramp
+    solid, wire = ramp_line(L)
+    rw = float(L.get("ramp_w", 9.2))                     # rail centre to the ramp's centre line
+    rs = bwin(L["ramp"], 30)
+    X, Y = XM[rs], YM[rs]
+
+    def cut(p, q):                                        # > 0 on q's side of a line across p
+        ln = math.hypot(q[0] - p[0], q[1] - p[1])
+        return ((X - p[0]) * (q[0] - p[0]) + (Y - p[1]) * (q[1] - p[1])) / ln
+
+    d_s, s_s = pline_st(X, Y, solid)
+    # THE MOUTH IS THE RAMP'S OWN RAILS, FLARED (ramp_rails): each rail runs on down past the
+    # ramp's last bend and opens to its funnel guide, so there is ONE violet line a side from
+    # the mouth's post to the wire rail, and the bed and its bars run down between them to the
+    # sill. (The funnel was a second, straight pair of rods laid beside the ramp's rails, with a
+    # post where each stopped: 7 pixels off the rails at their upper ends, over the orbit lane.)
+    e0, md, mp_, (m_l, m_r, len_l, len_r) = ramp_mouth(L)
+    m_len = max(len_l, len_r)
+    s_r, t_r, half, lat, span, rail = ramp_rails(L, X, Y)
+    bed = np.maximum(lat + 0.8, -span)
+    # the ramp RISES from the deck: its shadow falls on the floor beside it, further off the
+    # higher it is. The bed is the ramp's own colour all the way down - thinner toward the
+    # mouth, where it is a clear apron and what lies under it still shows - and a dither of
+    # the bed's colour is laid over the apron at world resolution, so the reduction to 64
+    # colours cannot wash it back into the deck
+    rise = np.clip(s_r / max(m_len, 1.0), 0.0, 1.0) if m_len else np.ones(X.shape, np.float32)
+    shx, shy = int(round(3.0 / DX)), int(round(4.0 / DY))
+    shadow = np.roll(np.roll(aa(bed) * (0.25 + 0.75 * rise), shy, 0), shx, 1) * (1 - aa(bed))
+    cv.paint(rs, shadow * 0.55, (0, 0, 0.02))
+    cv.paint(rs, aa(bed) * (0.30 + 0.20 * rise), col("violet", 0))
+    if m_len:
+        wx_, wy_ = np.floor(X / 1.0).astype(np.int32), np.floor(Y / ASPECT).astype(np.int32)
+        weave = ((wx_ + wy_) % 2 == 0) & ((wy_ % 2 == 0) | (rise > 0.45))
+        cv.paint(rs, aa(bed + 0.6) * weave * (rise < 0.999) * (0.46 + 0.30 * rise), col("violet", 1))
+    cv.paint(rs, aa(rail - 1.2) * 0.55, (0, 0, 0.03))
+    gy_r, gx_r = np.gradient(lat, DY, DX)                 # (out of the channel, square to the rail)
+    # (THE COVER LAYER, Canvas.over: a ball on the floor passes under a rail from where the rail has
+    # left the deck - ramp_lift(). The sill, the posts and each rail's first units stand ON the deck)
+    cv.paint(rs, aa(rail), rc("violet", 0.72 + 0.28 * np.clip(-lat / 1.0, -1, 1) * np.sign(gx_r * 0.55 + gy_r * 0.83)),
+             cover=True, over=ramp_lift(L, s_r))
+    if m_len:
+        # the sill: a lip of the ramp's own violet across the whole mouth, from guide to guide, a
+        # line of shadow under it - where the ball leaves the deck (not steel: steel is a wall on
+        # this table). A post ends each guide there, and nowhere else: up the ramp a guide simply
+        # IS the rail
+        wide = np.where(t_r >= 0, m_r, m_l) + 8.8
+        sill = np.maximum(np.abs(s_r + 3.0) - 1.2, np.abs(t_r) - wide)
+        cv.paint(rs, np.roll(aa(sill), int(round(2.0 / DY)), 0) * 0.55, (0, 0, 0.02))
+        cv.paint(rs, aa(sill - 0.6), (0, 0, 0.03))
+        cv.paint(rs, aa(sill), rc("violet", 0.86 - 0.22 * np.clip((s_r + 3.0) / 1.2, -1, 1)), cover=True)
+        for sg_, hw in ((1, m_r + 8.8), (-1, m_l + 8.8)):
+            pp, pr = (e0[0] + sg_ * mp_[0] * hw - md[0] * 3.0, e0[1] + sg_ * mp_[1] * hw - md[1] * 3.0), 2.6
+            dp = np.hypot(X - pp[0], Y - pp[1]) - pr
+            cv.paint(rs, np.roll(np.roll(aa(dp), shy, 0), shx, 1) * 0.5, (0, 0, 0.02))
+            cv.paint(rs, aa(dp - 0.8), (0, 0, 0.03))
+            cv.paint(rs, aa(dp), rc("violet", 0.92 - 0.30 * np.clip((X - pp[0] + Y - pp[1]) / (2 * pr), -1, 1)), cover=True)
+    else:
+        mouth = np.maximum(np.abs(s_r) - 1.3, d_s - (rw + 1.0))
+        cv.paint(rs, aa(mouth - 0.7), (0, 0, 0.03))
+        cv.paint(rs, aa(mouth), col("brass", 3), cover=True)
+    d_w, s_w = pline_st(X, Y, wire)
+    g0, g1 = cut(wire[0], wire[1]), cut(wire[-1], wire[-2])
+    inw = np.minimum(g0, g1 + 2)
+    wires = np.maximum(np.abs(d_w - 3.8) - 0.6, -inw)
+    hoop = np.maximum(np.abs(np.mod(s_w + 9, 30.0) - 1.0) - 0.6, d_w - 4.4)
+    hoop = np.maximum(hoop, -inw)
+    cv.paint(rs, aa(np.minimum(wires, hoop) - 0.8) * 0.7, (0, 0, 0.03))
+    land = (g1 >= RAMP_LAND).astype(np.float32)           # (the cover layer: the wire's last units are on the deck)
+    cv.paint(rs, aa(hoop), col("violet", 2), cover=True, over=land)
+    cv.paint(rs, aa(wires), col("violet", 3), cover=True, over=land)
 
     # --------------------------------------------------- 8. labels: cycles --
     free = cv.cover_w() < 0.35
@@ -1594,12 +1875,7 @@ def build(L):
             mp, md = ((o[0] + o[2]) / 2.0, o[3] + 22), (0, -1)
         arrow(("left", "right")[i] + " orbit arrow", "orbit, ramp and spinner arrows", mp, md,
               13, 12, CY, i == 0)
-    e0, e1 = L["ramp"][0], L["ramp"][1]
-    u = (e1[0] - e0[0], (e1[1] - e0[1]) * ASPECT)
-    un = math.hypot(*u)
-    arrow("ramp arrow", "orbit, ramp and spinner arrows",
-          (e0[0] - u[0] / un * 50 - 14, e0[1] - u[1] / un * 50 / ASPECT), u, 14, 12, VI, True)   # clear of the
-    # upper flipper's whole sweep (it lay under the flipper held up)
+    arrow("ramp arrow", "orbit, ramp and spinner arrows", ramp_arrow(L), ramp_arrow(L, True), 14, 12, VI, True)
     for i, (sx, sy) in enumerate(L["spinners"]):
         sgn = 1 if i == 0 else -1
         circ(("left", "right")[i] + " spinner lamp", "orbit, ramp and spinner arrows", (sx, sy + 7),
@@ -1833,10 +2109,33 @@ CGA_INK = {1: 3, 2: 0, 3: 1, 4: 2}        # Canvas.ink -> a CGA colour
 LED_CLASS = np.array([0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 5, 5, 5, 5])
 
 
+def rim(m):
+    """The pixels of a mask that have a neighbour (left, right, above, below) outside it."""
+    inner = m.copy()
+    inner[1:] &= m[:-1]
+    inner[:-1] &= m[1:]
+    inner[:, 1:] &= m[:, :-1]
+    inner[:, :-1] &= m[:, 1:]
+    inner[0] = inner[-1] = False
+    inner[:, 0] = inner[:, -1] = False
+    return m & ~inner
+
+
 def lamp_hue(cv):
     """Each lamp's CGA colour: 1 cyan for the cool ones, 2 red/magenta for the rest."""
     lg = label_groups(cv)
     return {lm["core"]: (1 if lg[lm["core"]] == "cyan" else 2) for lm in cv.lamps}
+
+
+def cga_keyed(cv):
+    """What the four-colour card draws solid white, and that with the black line
+    round it (Canvas.keyed): a stroke whose metal the dither gives the same
+    cyan-and-white as what lies behind it. -> (the strokes, strokes and line)."""
+    key = cv.keyed.reshape(H, S, W, S).mean((1, 3)) >= 0.5
+    line = key.copy()
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+        line |= np.roll(np.roll(key, dy, 0), dx, 1)
+    return key, line
 
 
 def cga(cv, pal, idx, leds=True):
@@ -1845,10 +2144,13 @@ def cga(cv, pal, idx, leds=True):
     Three things are AUTHORED instead, because a dither would spoil them:
       lamps   two flat poses - lit is a white lens in a ring of the lamp's
               colour, unlit a black lens in a checkered ring; a HORIZON target
-              is a flat white card with a solid black letter
+              standing (lit) is a flat white card with a solid black letter,
+              fallen (unlit) an empty black slot in a line of that colour
       dots    a display dot's shade picks one of six fixed dot patterns
       text    anything meant to be read is solid ink in a black surround, and
-              the deck's stencils are left off."""
+              the deck's stencils are left off.
+    And the strokes of Canvas.keyed (the guard behind each wormhole's mouth)
+    are solid white in a black line, as the Hercules draws every wall."""
     lg = label_groups(cv)
     names = list(CGA_RUNS)
     gid, lev = np.zeros(256, np.int32), np.zeros(256, np.float32)
@@ -1877,12 +2179,19 @@ def cga(cv, pal, idx, leds=True):
         run_a = np.array(run, np.uint8)
         pick = run_a[np.minimum(i0 + (f > pats[pat]), len(run) - 1)]
         out[m] = pick[m]
+    key, line = cga_keyed(cv)                             # the wormholes' guards: solid white in a black line
+    out[line] = 0
+    out[key] = 3
     check = (xx + yy) % 2 == 0
     hue = lamp_hue(cv)
     for lm in cv.lamps:
         c, h_, h = idx == lm["core"], idx == lm["halo"], hue[lm["core"]]
-        if lm["kind"] == "pose":
-            out[c], out[h_] = 3, 0
+        if lm["kind"] == "pose":                          # a HORIZON target: STANDING (lit) a flat white card with
+            if lm["lit"]:                                 # its letter solid black; FALLEN (unlit) the empty slot it
+                out[c], out[h_] = 3, 0                    # left - black, in a line of the lamps' colour, no letter
+            else:
+                out[c | h_] = 0
+                out[rim(c | h_)] = h
         elif lm["lit"]:
             out[c], out[h_] = 3, h
         else:
@@ -1916,6 +2225,49 @@ HERC_TONE = {"black": (0, 0, 1), "space": (0.0, 0.30, 1.2), "teal": (0.02, 0.55,
              "green": (0.20, 0.85, 1.0)}
 
 
+def herc_rs(a):
+    """A master-resolution map on the Hercules grid (the mean of what each Hercules pixel covers)."""
+    return np.asarray(Image.fromarray(a.astype(np.float32)).resize((MW, HERC_LINES), Image.BOX))
+
+
+def herc_big(a):
+    """A world-resolution map on the Hercules grid (each Hercules pixel takes the world pixel it starts in)."""
+    rows = np.minimum((np.arange(HERC_LINES) * H / HERC_LINES).astype(np.int32), H - 1)
+    return a[rows][:, np.arange(MW) // S]
+
+
+def herc_walls(cv, sprite=None):
+    """What the Hercules draws solid white, and that with the black line round it."""
+    wall = herc_rs(cv.wall if sprite is None else np.maximum(cv.wall, sprite)) > 0.5      # sprites are solid too
+    ring = wall.copy()
+    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (0, 2), (0, -2), (1, 1), (-1, -1), (1, -1), (-1, 1)):
+        ring |= np.roll(np.roll(wall, dy, 0), dx, 1)
+    return wall, ring
+
+
+COVER_T = 0.5                           # a pixel is the cover layer's when over half of it is
+
+
+def cover_layers(cv):
+    """THE COVER LAYER, a bit a pixel of each card's own plate: what a ball on the floor passes
+    UNDER (Canvas.over: the ramp's rails where they are off the deck, its hoops, its wires).
+    Returns dict(vga, cga, herc) of bool arrays - 600 x 320 twice, 936 x 640 - the footprint
+    on each card AFTER ITS REDUCTION, and before any trimming (sim/ffcover.py trims it to what
+    a ball can reach, checks it against the plates and writes art/eh-cover-*.png).
+
+    A pixel is in it when more than half of it (COVER_T) is one of those strokes at the end of
+    the painting - nothing later painted over it - and no later stage of that card's reduction
+    writes it: not a label (a lamp, a cycle, a display dot), not ink, on the Hercules not a
+    wall or the black line round one, and on the CGA not a keyed stroke or its line (cga_keyed). On the CGA and the Hercules that is the stroke's whole
+    FOOTPRINT, the dots it leaves dark as well as the ones it lights: a ball is cut by the
+    rail, not speckled by it."""
+    vga = (cv.over.reshape(H, S, W, S).mean((1, 3)) >= COVER_T) & (cv.lab == 0)
+    cga = vga & (cv.ink == 0) & ~cga_keyed(cv)[1]
+    wall, ring = herc_walls(cv)
+    herc = (herc_rs(cv.over) >= COVER_T) & (herc_big(cv.lab) == 0) & (herc_big(cv.ink) == 0) & ~ring
+    return dict(vga=vga, cga=cga, herc=herc)
+
+
 def hercules(cv, rgb, idx, sprite=None, leds=True):
     """640 x 936, one bit, from the master: each pixel's material (its nearest
     table colour's ramp) sets a tone range, its luminance the level in it, and
@@ -1923,14 +2275,7 @@ def hercules(cv, rgb, idx, sprite=None, leds=True):
     Lamps, display dots and text are authored as on CGA: a lit lamp is a solid
     lens in a black ring, an unlit one a ring; a dot's brightness is its size;
     text is solid in a black surround, and the deck's stencils are left off."""
-    def rs(a):
-        return np.asarray(Image.fromarray(a.astype(np.float32)).resize((MW, HERC_LINES), Image.BOX))
-
-    rows = np.minimum((np.arange(HERC_LINES) * H / HERC_LINES).astype(np.int32), H - 1)
-    cols = np.arange(MW) // S
-
-    def big(a):                                           # a world-resolution map on the Hercules grid
-        return a[rows][:, cols]
+    rs, big = herc_rs, herc_big
 
     drop = (cv.alt_to >= 0) & (idx == cv.alt_from)
     if drop.any():
@@ -1950,10 +2295,7 @@ def hercules(cv, rgb, idx, sprite=None, leds=True):
             dens[m] = lo + (hi - lo) * ramp_pos(name, y[m]) ** gam
     thr = np.tile(BAYER8, (HERC_LINES // 8 + 1, MW // 8))[:HERC_LINES]
     bit = dens > thr * 0.94 + 0.03
-    wall = rs(cv.wall if sprite is None else np.maximum(cv.wall, sprite)) > 0.5      # sprites are solid too
-    ring = wall.copy()
-    for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (0, 2), (0, -2), (1, 1), (-1, -1), (1, -1), (-1, 1)):
-        ring |= np.roll(np.roll(wall, dy, 0), dx, 1)
+    wall, ring = herc_walls(cv, sprite)
     bit[ring & ~wall] = False
     bit[wall] = True
     ih = big(idx)
@@ -1961,8 +2303,18 @@ def hercules(cv, rgb, idx, sprite=None, leds=True):
     check = (hx_ // 2 + hy_ // 2) % 2 == 0
     for lm in cv.lamps:
         c, h_ = ih == lm["core"], ih == lm["halo"]
-        if lm["kind"] == "pose":
-            bit[c], bit[h_] = True, False
+        if lm["kind"] == "pose":                          # a HORIZON target: standing a white card, a black letter;
+            if lm["lit"]:                                 # fallen the empty slot, black inside a DOTTED line (a
+                bit[c], bit[h_] = True, False             # solid one made a fallen target a standing O at a glance)
+            else:
+                ys_, xs_ = np.nonzero(c | h_)
+                if len(ys_):
+                    ya, yb, xa, xb = ys_.min(), ys_.max(), xs_.min(), xs_.max()
+                    bit[c | h_] = False
+                    dash = np.arange(xa, xb + 1) // 2 % 2 == 0          # two dots on, two off, round the card's box
+                    bit[ya, xa:xb + 1] = bit[yb, xa:xb + 1] = dash
+                    dash = (np.arange(ya, yb + 1) - ya) // 2 % 2 == 0
+                    bit[ya:yb + 1, xa] = bit[ya:yb + 1, xa + 1] = bit[ya:yb + 1, xb - 1] = bit[ya:yb + 1, xb] = dash
         elif lm["lit"]:
             bit[c], bit[h_] = True, False
         else:
@@ -2183,6 +2535,11 @@ def main():
     hpal = np.array([(0, 0, 0), (255, 255, 255)], np.uint8)
     sizes["eh-herc.png"] = save_p(os.path.join(art, "eh-herc.png"), hb, hpal, bits=1)
     sizes["eh-herc-plate.png"] = save_p(os.path.join(art, "eh-herc-plate.png"), hb_plate, hpal, bits=1)
+    # THE COVER LAYER, a bit a pixel of each plate just written: what a ball on the floor is drawn under
+    # (sim/ffcover.py - it trims the layer to where a ball can be, and checks it against these plates)
+    sys.path.insert(0, os.path.join(HERE, "sim"))
+    import ffcover
+    sizes.update(ffcover.write(L, cv))
     hfr = [(n, int(round(y0 * HERC_LINES / H))) for n, y0 in L["framings"]]
     sizes["eh-herc-views.png"] = save_p(os.path.join(art, "eh-herc-views.png"),
                                         sheet(hb, hfr, 2, 3, 1, 0, view=348, cols=2), hpal, bits=1)

@@ -11,7 +11,7 @@ times a second. The first row that applies is the objective.
 
 | state | objective | lamp that blinks |
 |---|---|---|
-| ball in the plunger lane | hold Space and let go; a soft plunge drops into the blinking top lane | that top lane |
+| ball in the plunger lane | hold Space to the notch that sends the ball to the blinking top lane, and let go (the lower display shows which lane, and where the pull is aimed) | that top lane |
 | a mode is running | the mode's one thing to do, with seconds left | the mode's shots |
 | a lock is lit | shoot the hole to lock probe N of 3 | the next lock lamp, the jackpot lamp |
 | the hole is open | shoot the hole to start the next mode | the jackpot lamp, the next mode's lamp |
@@ -37,7 +37,50 @@ times a second. The first row that applies is the objective.
   lights (lane change). All three: 2,000, the lights clear, and the
   **end-of-ball bonus multiplier** goes up one (to x6 at most).
 - **Skill shot**: each ball, one top lane blinks for 5 seconds after the
-  plunge; through it is 5,000.
+  plunge; through it is 5,000. **The first top lane the ball goes into
+  settles it**: the blinking one makes the shot, any other ends the offer
+  (the lamp stops blinking). Until 2026-12-22 the offer stood for the whole
+  5 seconds, and a ball that went down one lane and rattled on into the
+  blinking one had the 5,000 whatever the pull was aimed at: at 140 steps a
+  second 9 of the 36 pulls that were NOT aimed at the wanted lane made the
+  shot, and one place of the middle notch made it for all three lanes.
+- **The plunger has four notches**, a little over a quarter of a second
+  each, and the notch the pull has reached when the key is let go is where
+  the ball goes: the first (a tap will do) into the right top lane, the
+  second the middle, the third the left, and the fourth - a full pull, or
+  one held against the stop - round the arch and down the left orbit lane.
+  **Each notch has four places**, 70 ms of pull each, and the place is HOW
+  the ball gets there: four launch speeds a notch, each of them looked for
+  and proved to reach that notch's lane by a path of its own (one drops
+  straight in, one comes in off a guide, one overshoots and comes back).
+  So it is the same sixteen flights every time, on every card, and a harder
+  pull is never a softer launch: the sixteen speeds rise from the first
+  place to the last (`checks.txt` (n) is the table, `check-n-plunger-*.png`
+  the flights).
+  **And every launch is a fair start.** (The owner, 2026-12-22: "A few too
+  many of the plunger positions end up getting massive bonus counts from
+  the top lights ... it means the 'best shot' is that one, regardless of
+  what is actually 'lit'.") Left alone, the ball goes down its notch's lane,
+  at most once more back through it off the bumper below, into no other
+  lane, and has left the top of the table (under the bumpers) within six
+  seconds with at most 2,500 points - half a skill shot - to show for it.
+  So a launch lights ONE lane's lamp; it cannot complete the three by
+  itself; whatever was lit before and however the lights are moved under
+  it, it steps the bonus multiplier once at most; and the skill shot is
+  made by the pull aimed at the blinking lane and by no other. The price:
+  launches like that are fewer and more alike, so at 140 steps a second
+  the left lane's notch has three paths, not four (its first two places
+  are the same launch); at 120 the right lane's has three (its last two
+  places), and three of that rate's sixteen do "a bit" more, the least
+  that gives the middle notch four paths: one goes through its own lane
+  three times, two go on through the lane to the left (three entries in
+  all, 2,400 points). At 100 and 70 every notch has four. While the ball
+  waits on the plunger the lower display says PLUNGE FOR and draws the three
+  top lanes, the wanted one filled and pulsing with its lamp; while the
+  plunger is drawn a ball sits in the lane that pull would reach
+  (`DISPLAY-SKILL.md`). The plunger's cap is drawn back two lines a step,
+  eight steps, with the ball on it; three brass marks each side of the
+  lane stand where one notch gives way to the next.
 - **Orbits** (the lanes up each side, through the spinner, round the arch):
   1,000; 2,000 if the last orbit was the other side. Each spin of a spinner
   is 100.
@@ -83,8 +126,26 @@ far enough to show one - for a wormhole, the one by the exit.
 
 ## A ball, and the game
 
-- Three balls. **Ball save**: a ball that drains within 10 seconds of the
-  plunge is served again.
+- Three balls. **Ball save, once a ball**: a ball that drains within 10
+  seconds of its launch is served again - and the ball so served has no
+  save, however and however often it is launched. (The owner's rule,
+  2026-12-22: "if a ball was spawned from a ball save itself, then it
+  doesn't get a ball save." Until then every launch began a save, and a
+  ball plunged for the skill shot and left to drain came back for ever:
+  46,600 points a minute at 140 steps a second without touching a flipper,
+  against about 19,400 for the autoplayer that flips.)
+  The details:
+  - the ten seconds run from the plunger's gate shutting behind the ball,
+    and stand still while the hole or a wormhole holds it;
+  - the save is spent by the DRAIN, not by a launch: a weak launch that
+    falls back down the plunger lane starts no clock and spends nothing;
+  - a ball served for any other reason has its save: balls 1, 2 and 3, and
+    the ball served after a lock (even if the locked ball was a saved one);
+  - a tilted ball is not saved (as before);
+  - the SHOOT AGAIN lamp is lit while a save is running, so it is dark
+    for the whole of a saved ball;
+  - the skill shot is offered to a saved ball as to any other: two a ball
+    at most, six a game.
 - **End of ball**: the bonus is counted (bumpers 1, HORIZON targets 2, orbits
   3, ramps 5; times 100; times the multiplier) and held on the display for
   2.5 seconds, or until a flipper or the plunger is pressed.
@@ -92,6 +153,15 @@ far enough to show one - for a wormhole, the one by the exit.
   the flippers die and the ball's bonus is lost.
 
 ## Things in the physics that are rules of this table
+
+- **A ball that can go nowhere is thrown back.** When a step meets a wall,
+  cannot leave along its new velocity and cannot be pushed clear, the ball
+  stays where the step began AND is sent back the way it came at half its
+  speed; a HORIZON target it was against falls and scores. (It only stayed.
+  In the notch between two standing targets either side of a fallen one the
+  wall it met faced along its path, so nothing turned it, and it hung there
+  for good: the autoplayer met it once in 2,400,000 steps. Nudging did not
+  free it.)
 
 - **The orbits' feet are bent** toward the flippers (third pass). Each lane's
   outer wall, from line 350 down, is a sprung one-way wire on a 130-unit

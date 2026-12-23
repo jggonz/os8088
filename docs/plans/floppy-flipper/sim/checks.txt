@@ -1,5 +1,5 @@
 Floppy Flipper, Event Horizon: checks on the host model (ffsim.py), 140 steps a second
-constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900, CAP0=230, CAP_K1=58, CAP_K2=141, CAP_R=1792, CAP_SCALE=0, CAP_U1=2048, CAP_V=1140, CREEP_V=52, DISK_R=10240, DRAG_SH=11, DROP_RESET=140, EJECT_VX=78, EJECT_VY=313, E_FLIP=90, E_KICK=128, E_RUBBER=166, E_WALL=115, FBOX=17408, FBOX_FIT=1, FBOX_PAD=5632, FLIP_REST=128, FOOT_V=256, FRIC_N=2, G=4, G_LANE=1, G_RAMP=4, HOLE_COOL=110, HOLE_HOLD=420, KB_VX=33, KB_VY=1390, KICK_MIN=52, K_W=402, MODE_T=2800, MOON_V=730, NUDGE=147, NUDGE_COOL=40, ORBIT_WIN=520, PL_K=4, PL_MAX=140, PL_REST=1024, PL_V0=940, PUSH_MAX=20, PUSH_SH=7, RAMP_AX=2, RAMP_VMIN=104, RATE=140, REST_V=33, SAVE_T=1400, SERVE_T=100, SKILL_T=700, SKIN=24, SLING_MIN=300, SLING_V=700, SPIN_DECAY=6, SPIN_UNIT=13312, SUB_V=1930, SWING=[162, 162, 205], TILT_ADD=420, TILT_MAX=1000, VMAX=1568, WCAP_K=17, WCAP_MIN=4, WELL_G=1, WELL_G_IN=3, WORM_COOL=140, WORM_HOLD=350, WORM_R=2304, WORM_V=522, W_DN=7, W_SOFT=1, W_UP=26
+constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900, CAP0=230, CAP_K1=58, CAP_K2=141, CAP_R=1792, CAP_SCALE=0, CAP_U1=2048, CAP_V=1140, CREEP_V=52, DISK_R=10240, DRAG_SH=11, DROP_RESET=140, EJECT_VX=78, EJECT_VY=313, E_FLIP=90, E_KICK=128, E_RUBBER=166, E_WALL=115, FBOX=17408, FBOX_FIT=1, FBOX_PAD=5632, FLIP_REST=128, FOOT_V=256, FRIC_N=2, G=4, G_LANE=1, G_RAMP=4, HOLE_COOL=110, HOLE_HOLD=420, KB_VX=33, KB_VY=1390, KICK_MIN=52, K_W=402, MODE_T=2800, MOON_V=730, NUDGE=147, NUDGE_COOL=40, ORBIT_WIN=520, PL_MAX=160, PL_REST=1024, PL_STEP=40, PL_SUB=10, PL_V=[1200, 1203, 1220, 1234, 1264, 1266, 1268, 1280, 1302, 1302, 1305, 1317, 1322, 1336, 1494, 1567], PUSH_MAX=20, PUSH_SH=7, RAMP_AX=2, RAMP_VMIN=104, RATE=140, REST_V=33, SAVE_T=1400, SERVE_T=100, SKILL_T=700, SKIN=24, SLING_MIN=300, SLING_V=700, SPIN_DECAY=6, SPIN_UNIT=13312, SUB_V=1930, SWING=[162, 162, 205], TILT_ADD=420, TILT_MAX=1000, VMAX=1568, WCAP_K=17, WCAP_MIN=4, WELL_G=1, WELL_G_IN=3, WORM_COOL=140, WORM_HOLD=350, WORM_R=2304, WORM_V=522, W_DN=7, W_SOFT=1, W_UP=26
 
 (a) wrote check-a-plunges.png
 (a) wrote check-a-drops.png
@@ -9,7 +9,7 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
 (c) cradle, upper flipper held up: the ball RESTS on it (5.3 units along it, 13.3 off its centre line)
 (c) left flipper: a cradled ball is released, and flipped again N steps later (N = 20..229):
       throws of over 3 units a step: from -2 to +56 degrees from straight up (+ is to the right), fastest 5.94 units a step
-      RAMP COMPLETED           first at N = 122-123, 125-131, 133
+      RAMP COMPLETED           first at N = 123, 125-131, 133
       RIGHT ORBIT COMPLETED    first at N = 137-142
       bumper 2                 first at N = 96, 99, 101-106, 112-113, 116-118, 120
       bumper 3                 first at N = 111
@@ -34,15 +34,15 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
       throws of over 3 units a step: from -88 to -43 degrees from straight up (+ is to the right), fastest 5.96 units a step
       HORIZON 1 (H)            first at N = 73, 84-87
       HORIZON 2 (O)            first at N = 71
-      HORIZON 3 (R)            first at N = 68-70, 88-91
+      HORIZON 3 (R)            first at N = 68, 70, 88-91
       HORIZON 4 (I)            first at N = 92-93
       HORIZON 5 (Z)            first at N = 66, 94-95
       HORIZON 6 (O)            first at N = 96
       HORIZON 7 (N)            first at N = 64, 98
-      bumper 3                 first at N = 78-82
-      hole                     first at N = 72, 74-77
+      bumper 3                 first at N = 78, 80-82
+      hole                     first at N = 74, 76-77
       left orbit lane          first at N = 104
-      ramp                     first at N = 65, 67
+      ramp                     first at N = 65, 67, 69, 72, 75, 79
       stand-up 1               first at N = 99
       top lane 3               first at N = 83
       wormhole B               first at N = 103
@@ -59,7 +59,7 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
       right    left orbit entered   window  45 ms (43/43/50 over three cradles); ball 35 to 39 units along the flipper
       right    left orbit           window  36 ms (29/36/43 over three cradles); ball 36 to 39 units along the flipper
       right    hole                 window  21 ms (21/21/21 over three cradles); ball 8 to 43 units along the flipper
-      upper    HORIZON              window 171 ms (171/171/171 over three cradles); ball -0 to 36 units along the flipper
+      upper    HORIZON              window 164 ms (164/164/164 over three cradles); ball -0 to 36 units along the flipper
       NOTE: the right orbit window is 43 ms, short of the 60 ms working target (see RULES.md, 'orbits')
       NOTE: the left orbit window is 36 ms, short of the 60 ms working target (see RULES.md, 'orbits')
 
@@ -90,142 +90,283 @@ constants: ACC_DN=2, ACC_UP=5, ACC_UP2=5, BONUS_MIN=70, BONUS_T=350, BUMP_V=900,
       left orbit, from the right flipper   .........s.##s#.#......... | ...........s.####.#....... | ...........s.######.......   round the arch: 15 of 19 that went in; 15 of 18 flips inside the window
       right orbit, from the left flipper   ...........s.######....... | ............s.######...... | ........s.######..........   round the arch: 18 of 21 that went in; 18 of 18 flips inside the window
 
+(n) THE PLUNGER: a pull is four NOTCHES of four PLACES, and the place the pull has reached when the key is
+    let go picks the launch (ffsim: PL_SUB, PL_V). A notch is a destination - the first top lane the ball
+    enters, or the left orbit lane if it rounds the arch and comes down it - and a place in the notch is
+    another way there. EVERY length of pull is launched, from two beginnings (the key down from the serve,
+    and the key down with the ball at rest). Per place: the pull that picks it, the speed, where the ball
+    goes, how long the flight is from the key's release, where it comes into the lane (x; > moving right,
+    < moving left) or how fast it passes line 200 of the orbit lane, how many things it touches after the
+    gate, and how far its path gets from the nearest other path of its notch (units; a ball is 16 across).
+      140 steps a second: a place is 10 steps (71 ms), a notch 40 (286 ms), a full pull 160 (1.14 s)
+          notch 0 place 0  pull   1- 10 steps (   0-  71 ms)  speed 1200  top lane 3       flight 2707 ms  in at x 184 >  touches  3  apart  9.2  at the top: lanes 3, 2 bumpers, 700 points, gone in 2.1 s
+          notch 0 place 1  pull  11- 20 steps (  71- 143 ms)  speed 1203  top lane 3       flight 2393 ms  in at x 185 <  touches  3  apart 12.5  at the top: lanes 3, 1 bumper, 1100 points, gone in 1.5 s
+          notch 0 place 2  pull  21- 30 steps ( 143- 214 ms)  speed 1220  top lane 3       flight 2707 ms  in at x 183 >  touches  4  apart  9.2  at the top: lanes 3, 2 bumpers, 700 points, gone in 2.3 s
+          notch 0 place 3  pull  31- 40 steps ( 214- 286 ms)  speed 1234  top lane 3       flight 2736 ms  in at x 189 >  touches  2  apart 30.7  at the top: lanes 3 3, 1 bumper, 1100 points, gone in 3.5 s
+          notch 1 place 0  pull  41- 50 steps ( 286- 357 ms)  speed 1264  top lane 2       flight 2550 ms  in at x 154 >  touches  1  apart 13.2  at the top: lanes 2, 6 bumpers, 1600 points, gone in 2.9 s
+          notch 1 place 1  pull  51- 60 steps ( 357- 429 ms)  speed 1266  top lane 2       flight 2529 ms  in at x 146 >  touches  4  apart 10.1  at the top: lanes 2, 4 bumpers, 900 points, gone in 1.7 s
+          notch 1 place 2  pull  61- 70 steps ( 429- 500 ms)  speed 1268  top lane 2       flight 2571 ms  in at x 151 >  touches  3  apart 13.2  at the top: lanes 2, 6 bumpers, 1100 points, gone in 1.9 s
+          notch 1 place 3  pull  71- 80 steps ( 500- 571 ms)  speed 1280  top lane 2       flight 2457 ms  in at x 144 >  touches  3  apart 10.1  at the top: lanes 2, 12 bumpers, 1700 points, gone in 4.0 s
+          notch 2 place 0  pull  81- 90 steps ( 571- 643 ms)  speed 1302  top lane 1       flight 1936 ms  in at x 108 >  touches  3  apart 14.7  at the top: lanes 1, 1 bumper, 600 points, gone in 1.8 s
+          notch 2 place 1  pull  91-100 steps ( 643- 714 ms)  speed 1302  top lane 1       flight 1936 ms  in at x 108 >  touches  3  apart 14.7  at the top: lanes 1, 1 bumper, 600 points, gone in 1.8 s
+          notch 2 place 2  pull 101-110 steps ( 714- 786 ms)  speed 1305  top lane 1       flight 2450 ms  in at x 109 >  touches  5  apart 12.4  at the top: lanes 1 1, 1 bumper, 1100 points, gone in 3.0 s
+          notch 2 place 3  pull 111-120 steps ( 786- 857 ms)  speed 1317  top lane 1       flight 2036 ms  in at x 113 >  touches  3  apart 12.4  at the top: lanes 1, 2 bumpers, 700 points, gone in 3.5 s
+          (notch 2 has 3 paths, not 4)
+          notch 3 place 0  pull 121-130 steps ( 857- 929 ms)  speed 1322  left orbit lane  flight 2564 ms  3.1 units a step at line 200  touches  2  apart 17.5  at the top: lanes none, 0 bumpers, 0 points, gone in 1.3 s
+          notch 3 place 1  pull 131-140 steps ( 929-1000 ms)  speed 1336  left orbit lane  flight 2550 ms  2.6 units a step at line 200  touches  7  apart 17.5  at the top: lanes none, 0 bumpers, 0 points, gone in 1.4 s
+          notch 3 place 2  pull 141-150 steps (1000-1071 ms)  speed 1494  left orbit lane  flight 2593 ms  1.8 units a step at line 200  touches  8  apart 17.7  at the top: lanes none, 0 bumpers, 0 points, gone in 1.6 s
+          notch 3 place 3  pull 151-160 steps (1071-1143 ms) and held at the stop  speed 1567  left orbit lane  flight 2536 ms  1.8 units a step at line 200  touches 11  apart 17.6  at the top: lanes none, 0 bumpers, 0 points, gone in 1.6 s
+          wrote check-n-plunger-140.png
+          the speeds rise with the pull ACROSS THE WHOLE PULL: a longer pull is never a softer launch
+          A FAIR START. By itself, hands off and the lights dark, until the ball is under line 135: the sixteen enter
+            top lanes 14 times in all (4 launches 0, 10 launches 1, 2 launches 2), 0 of them a lane the pull was not aimed at; they complete the three
+            0 times; the most one scores is 1700 (the skill shot is 5,000 more) and the longest stays 4.0 s
+            with the lights in each of their seven states to begin with: 12 of the 112 launches step the multiplier, none more than once;
+            and with a flipper tapped every 290 or 190 ms to move the lights under the ball, none more than once
+            the skill shot: made by 12 of the 12 places aimed at the wanted lane, and by none of the 36 that are not;
+            the least a launch aimed at the wanted lane scores is 5600, the most one that is not 1700
+      120 steps a second: a place is 9 steps (75 ms), a notch 36 (300 ms), a full pull 144 (1.20 s)
+          notch 0 place 0  pull   1-  9 steps (   0-  75 ms)  speed 1338  top lane 3       flight 2567 ms  in at x 190 <  touches  3  apart 17.4  at the top: lanes 3 3 3, 1 bumper, 1600 points, gone in 3.1 s
+              (A BIT: this launch enters its lane 3 times)
+          notch 0 place 1  pull  10- 18 steps (  75- 150 ms)  speed 1347  top lane 3       flight 2808 ms  in at x 183 >  touches  3  apart  9.7  at the top: lanes 3 3, 3 bumpers, 1300 points, gone in 4.0 s
+          notch 0 place 2  pull  19- 27 steps ( 150- 225 ms)  speed 1358  top lane 3       flight 2717 ms  in at x 188 >  touches  3  apart  9.7  at the top: lanes 3, 2 bumpers, 1700 points, gone in 2.6 s
+          notch 0 place 3  pull  28- 36 steps ( 225- 300 ms)  speed 1358  top lane 3       flight 2717 ms  in at x 188 >  touches  3  apart  9.7  at the top: lanes 3, 2 bumpers, 1700 points, gone in 2.6 s
+          (notch 0 has 3 paths, not 4)
+          notch 1 place 0  pull  37- 45 steps ( 300- 375 ms)  speed 1364  top lane 2       flight 2433 ms  in at x 146 <  touches  2  apart  9.4  at the top: lanes 2, 5 bumpers, 1500 points, gone in 4.7 s
+          notch 1 place 1  pull  46- 54 steps ( 375- 450 ms)  speed 1367  top lane 2       flight 2925 ms  in at x 145 >  touches  3  apart 10.4  at the top: lanes 2 1 2, 4 bumpers, 2400 points, gone in 3.1 s
+              (A BIT: this launch goes into another top lane as well (2 1 2))
+          notch 1 place 2  pull  55- 63 steps ( 450- 525 ms)  speed 1368  top lane 2       flight 2850 ms  in at x 155 >  touches  3  apart  9.4  at the top: lanes 2, 11 bumpers, 1600 points, gone in 4.0 s
+          notch 1 place 3  pull  64- 72 steps ( 525- 600 ms)  speed 1428  top lane 2       flight 2567 ms  in at x 144 >  touches  3  apart 13.5  at the top: lanes 2 1 1, 9 bumpers, 2400 points, gone in 4.4 s
+              (A BIT: this launch goes into another top lane as well (2 1 1))
+          notch 2 place 0  pull  73- 81 steps ( 600- 675 ms)  speed 1440  top lane 1       flight 2233 ms  in at x 106 >  touches  3  apart 12.9  at the top: lanes 1, 1 bumper, 1100 points, gone in 2.4 s
+          notch 2 place 1  pull  82- 90 steps ( 675- 750 ms)  speed 1445  top lane 1       flight 2083 ms  in at x 108 >  touches  3  apart 12.9  at the top: lanes 1, 1 bumper, 600 points, gone in 3.2 s
+          notch 2 place 2  pull  91- 99 steps ( 750- 825 ms)  speed 1458  top lane 1       flight 2125 ms  in at x 106 >  touches  3  apart 10.7  at the top: lanes 1, 5 bumpers, 2500 points, gone in 3.1 s
+          notch 2 place 3  pull 100-108 steps ( 825- 900 ms)  speed 1461  top lane 1       flight 2675 ms  in at x 117 <  touches  4  apart 10.7  at the top: lanes 1, 1 bumper, 600 points, gone in 2.3 s
+          notch 3 place 0  pull 109-117 steps ( 900- 975 ms)  speed 1482  left orbit lane  flight 3033 ms  1.9 units a step at line 200  touches  6  apart 21.5  at the top: lanes none, 0 bumpers, 0 points, gone in 1.7 s
+          notch 3 place 1  pull 118-126 steps ( 975-1050 ms)  speed 1484  left orbit lane  flight 2842 ms  2.7 units a step at line 200  touches  4  apart 41.4  at the top: lanes none, 0 bumpers, 0 points, gone in 1.6 s
+          notch 3 place 2  pull 127-135 steps (1050-1125 ms)  speed 1733  left orbit lane  flight 2717 ms  2.0 units a step at line 200  touches  9  apart 21.0  at the top: lanes none, 0 bumpers, 0 points, gone in 1.7 s
+          notch 3 place 3  pull 136-144 steps (1125-1200 ms) and held at the stop  speed 1823  left orbit lane  flight 1783 ms  4.8 units a step at line 200  touches  3  apart 21.0  at the top: lanes none, 0 bumpers, 0 points, gone in 0.9 s
+          wrote check-n-plunger-120.png
+          the speeds rise with the pull ACROSS THE WHOLE PULL: a longer pull is never a softer launch
+          A FAIR START. By itself, hands off and the lights dark, until the ball is under line 135: the sixteen enter
+            top lanes 19 times in all (4 launches 0, 8 launches 1, 1 launches 2, 3 launches 3), 3 of them a lane the pull was not aimed at; they complete the three
+            0 times; the most one scores is 2500 (the skill shot is 5,000 more) and the longest stays 4.7 s
+            3 of the sixteen do A BIT more than its own lane twice (place 0/0, 1/1, 1/3): the limit is 4
+            with the lights in each of their seven states to begin with: 16 of the 112 launches step the multiplier, none more than once;
+            and with a flipper tapped every 290 or 190 ms to move the lights under the ball, none more than once
+            the skill shot: made by 12 of the 12 places aimed at the wanted lane, and by none of the 36 that are not;
+            the least a launch aimed at the wanted lane scores is 5600, the most one that is not 2500
+      100 steps a second: a place is 7 steps (70 ms), a notch 28 (280 ms), a full pull 112 (1.12 s)
+          (key down from the serve and let go after 7 steps: the same flight, begun 2 steps later - the served
+           ball is still dropping onto the plunger then, too fast for the model to let it go)
+          notch 0 place 0  pull   1-  7 steps (   0-  70 ms)  speed 1692  top lane 3       flight 2520 ms  in at x 190 <  touches  4  apart 18.7  at the top: lanes 3, 2 bumpers, 700 points, gone in 1.8 s
+          notch 0 place 1  pull   8- 14 steps (  70- 140 ms)  speed 1703  top lane 3       flight 2290 ms  in at x 184 <  touches  3  apart 18.0  at the top: lanes 3, 2 bumpers, 700 points, gone in 1.9 s
+          notch 0 place 2  pull  15- 21 steps ( 140- 210 ms)  speed 1718  top lane 3       flight 2580 ms  in at x 187 >  touches  3  apart 19.0  at the top: lanes 3, 1 bumper, 600 points, gone in 1.7 s
+          notch 0 place 3  pull  22- 28 steps ( 210- 280 ms)  speed 1719  top lane 3       flight 2610 ms  in at x 188 >  touches  3  apart 18.0  at the top: lanes 3, 2 bumpers, 1200 points, gone in 5.3 s
+          notch 1 place 0  pull  29- 35 steps ( 280- 350 ms)  speed 1730  top lane 2       flight 2490 ms  in at x 148 <  touches  4  apart 13.9  at the top: lanes 2, 7 bumpers, 1700 points, gone in 1.7 s
+          notch 1 place 1  pull  36- 42 steps ( 350- 420 ms)  speed 1743  top lane 2       flight 2580 ms  in at x 154 <  touches  2  apart 13.9  at the top: lanes 2, 2 bumpers, 700 points, gone in 2.3 s
+          notch 1 place 2  pull  43- 49 steps ( 420- 490 ms)  speed 1749  top lane 2       flight 2480 ms  in at x 144 >  touches  2  apart 13.1  at the top: lanes 2, 1 bumper, 1100 points, gone in 3.3 s
+          notch 1 place 3  pull  50- 56 steps ( 490- 560 ms)  speed 1753  top lane 2       flight 2440 ms  in at x 150 >  touches  3  apart 13.1  at the top: lanes 2, 6 bumpers, 1100 points, gone in 1.8 s
+          notch 2 place 0  pull  57- 63 steps ( 560- 630 ms)  speed 1807  top lane 1       flight 2570 ms  in at x 108 <  touches  5  apart 16.1  at the top: lanes 1, 4 bumpers, 900 points, gone in 2.6 s
+          notch 2 place 1  pull  64- 70 steps ( 630- 700 ms)  speed 1809  top lane 1       flight 2500 ms  in at x 113 >  touches  4  apart 13.7  at the top: lanes 1, 5 bumpers, 1000 points, gone in 3.8 s
+          notch 2 place 2  pull  71- 77 steps ( 700- 770 ms)  speed 1814  top lane 1       flight 2160 ms  in at x 106 >  touches  3  apart 13.7  at the top: lanes 1, 9 bumpers, 1400 points, gone in 1.6 s
+          notch 2 place 3  pull  78- 84 steps ( 770- 840 ms)  speed 1828  top lane 1       flight 1960 ms  in at x 109 >  touches  3  apart 14.6  at the top: lanes 1, 1 bumper, 600 points, gone in 1.6 s
+          notch 3 place 0  pull  85- 91 steps ( 840- 910 ms)  speed 1845  left orbit lane  flight 2640 ms  4.4 units a step at line 200  touches  1  apart 19.7  at the top: lanes none, 0 bumpers, 0 points, gone in 1.3 s
+          notch 3 place 1  pull  92- 98 steps ( 910- 980 ms)  speed 1869  left orbit lane  flight 2970 ms  2.6 units a step at line 200  touches  8  apart 22.0  at the top: lanes none, 0 bumpers, 0 points, gone in 1.7 s
+          notch 3 place 2  pull  99-105 steps ( 980-1050 ms)  speed 1903  left orbit lane  flight 2490 ms  3.8 units a step at line 200  touches  5  apart 19.7  at the top: lanes none, 0 bumpers, 0 points, gone in 1.3 s
+          notch 3 place 3  pull 106-112 steps (1050-1120 ms) and held at the stop  speed 2169  left orbit lane  flight 1910 ms  5.3 units a step at line 200  touches  5  apart 20.1  at the top: lanes none, 0 bumpers, 0 points, gone in 1.0 s
+          wrote check-n-plunger-100.png
+          the speeds rise with the pull ACROSS THE WHOLE PULL: a longer pull is never a softer launch
+          A FAIR START. By itself, hands off and the lights dark, until the ball is under line 135: the sixteen enter
+            top lanes 12 times in all (4 launches 0, 12 launches 1), 0 of them a lane the pull was not aimed at; they complete the three
+            0 times; the most one scores is 1700 (the skill shot is 5,000 more) and the longest stays 5.3 s
+            with the lights in each of their seven states to begin with: 12 of the 112 launches step the multiplier, none more than once;
+            and with a flipper tapped every 290 or 190 ms to move the lights under the ball, none more than once
+            the skill shot: made by 12 of the 12 places aimed at the wanted lane, and by none of the 36 that are not;
+            the least a launch aimed at the wanted lane scores is 5600, the most one that is not 1700
+      70 steps a second: a place is 5 steps (71 ms), a notch 20 (286 ms), a full pull 80 (1.14 s)
+          (key down from the serve and let go after 3 steps: the same flight, begun 3 steps later - the served
+           ball is still dropping onto the plunger then, too fast for the model to let it go)
+          notch 0 place 0  pull   1-  5 steps (   0-  71 ms)  speed 2491  top lane 3       flight 2400 ms  in at x 187 <  touches  3  apart 18.1  at the top: lanes 3, 1 bumper, 1100 points, gone in 1.9 s
+          notch 0 place 1  pull   6- 10 steps (  71- 143 ms)  speed 2508  top lane 3       flight 2071 ms  in at x 188 <  touches  2  apart 18.1  at the top: lanes 3, 1 bumper, 600 points, gone in 3.2 s
+          notch 0 place 2  pull  11- 15 steps ( 143- 214 ms)  speed 2525  top lane 3       flight 2571 ms  in at x 187 >  touches  3  apart 18.3  at the top: lanes 3, 1 bumper, 1100 points, gone in 3.8 s
+          notch 0 place 3  pull  16- 20 steps ( 214- 286 ms)  speed 2549  top lane 3       flight 2743 ms  in at x 184 >  touches  2  apart 31.8  at the top: lanes 3, 1 bumper, 1100 points, gone in 3.5 s
+          notch 1 place 0  pull  21- 25 steps ( 286- 357 ms)  speed 2556  top lane 2       flight 2286 ms  in at x 152 <  touches  4  apart 18.5  at the top: lanes 2 2, 3 bumpers, 1300 points, gone in 2.3 s
+          notch 1 place 1  pull  26- 30 steps ( 357- 429 ms)  speed 2563  top lane 2       flight 2414 ms  in at x 144 >  touches  2  apart 18.5  at the top: lanes 2, 1 bumper, 600 points, gone in 2.4 s
+          notch 1 place 2  pull  31- 35 steps ( 429- 500 ms)  speed 2634  top lane 2       flight 2157 ms  in at x 146 >  touches  2  apart 17.3  at the top: lanes 2, 3 bumpers, 800 points, gone in 4.2 s
+          notch 1 place 3  pull  36- 40 steps ( 500- 571 ms)  speed 2656  top lane 2       flight 2529 ms  in at x 151 <  touches  3  apart 17.3  at the top: lanes 2, 2 bumpers, 700 points, gone in 2.0 s
+          notch 2 place 0  pull  41- 45 steps ( 571- 643 ms)  speed 2658  top lane 1       flight 1986 ms  in at x 110 <  touches  2  apart 18.2  at the top: lanes 1, 1 bumper, 600 points, gone in 2.1 s
+          notch 2 place 1  pull  46- 50 steps ( 643- 714 ms)  speed 2682  top lane 1       flight 2171 ms  in at x 117 >  touches  2  apart 18.2  at the top: lanes 1, 1 bumper, 600 points, gone in 5.3 s
+          notch 2 place 2  pull  51- 55 steps ( 714- 786 ms)  speed 2749  top lane 1       flight 2629 ms  in at x 107 >  touches  6  apart 18.7  at the top: lanes 1, 1 bumper, 600 points, gone in 2.6 s
+          notch 2 place 3  pull  56- 60 steps ( 786- 857 ms)  speed 2769  top lane 1       flight 1957 ms  in at x 106 >  touches  4  apart 20.4  at the top: lanes 1, 5 bumpers, 1000 points, gone in 1.5 s
+          notch 3 place 0  pull  61- 65 steps ( 857- 929 ms)  speed 2800  left orbit lane  flight 2557 ms  5.0 units a step at line 200  touches  4  apart 19.3  at the top: lanes none, 0 bumpers, 0 points, gone in 1.3 s
+          notch 3 place 1  pull  66- 70 steps ( 929-1000 ms)  speed 2890  left orbit lane  flight 2314 ms  6.4 units a step at line 200  touches  5  apart 19.9  at the top: lanes none, 0 bumpers, 0 points, gone in 1.3 s
+          notch 3 place 2  pull  71- 75 steps (1000-1071 ms)  speed 2978  left orbit lane  flight 2186 ms  6.5 units a step at line 200  touches  5  apart 19.3  at the top: lanes none, 0 bumpers, 0 points, gone in 1.1 s
+          notch 3 place 3  pull  76- 80 steps (1071-1143 ms) and held at the stop  speed 2991  left orbit lane  flight 2743 ms  3.7 units a step at line 200  touches  8  apart 19.4  at the top: lanes none, 0 bumpers, 0 points, gone in 1.7 s
+          the speeds rise with the pull ACROSS THE WHOLE PULL: a longer pull is never a softer launch
+          A FAIR START. By itself, hands off and the lights dark, until the ball is under line 135: the sixteen enter
+            top lanes 13 times in all (4 launches 0, 11 launches 1, 1 launches 2), 0 of them a lane the pull was not aimed at; they complete the three
+            0 times; the most one scores is 1300 (the skill shot is 5,000 more) and the longest stays 5.3 s
+            with the lights in each of their seven states to begin with: 12 of the 112 launches step the multiplier, none more than once;
+            and with a flipper tapped every 290 or 190 ms to move the lights under the ball, none more than once
+            the skill shot: made by 12 of the 12 places aimed at the wanted lane, and by none of the 36 that are not;
+            the least a launch aimed at the wanted lane scores is 5600, the most one that is not 1300
+    the skill shot: with each top lane wanted in turn, a pull let go in each place of that lane's notch makes it: 12 of 12
+    a launch too weak to leave the lane (two thirds of the first place's speed): the ball comes back to the plunger; a full pull after it: left orbit lane
+
+(o) THE BALL SAVE: ONE A BALL. A ball that drains within SAVE_T steps of its launch (not counting the time
+    the hole or a wormhole holds it) is served again - and the ball so served has no save, however it is
+    launched. A ball served for any other reason (the next ball, or after a lock) has its save.
+    nobody at the flippers, the plunger pulled to each of its 16 places, at 140, 120 and 100 steps a second:
+      48 games, every one OVER (the longest 80 s, at most 6 serves), and every ball of every game either
+      drained and ended, or drained, was saved ONCE, drained again and ended: yes
+    the skill shot cannot be farmed: plunging for the wanted lane every time and letting the ball drain,
+      140 steps a second: the game is OVER after 48 s with 41900: 6 serves, 3 saves, 6 skill shots (51996 points a minute, for that one minute)
+      120 steps a second: the game is OVER after 68 s with 49860: 6 serves, 3 saves, 6 skill shots (43838 points a minute, for that one minute)
+      100 steps a second: the game is OVER after 63 s with 47610: 6 serves, 3 saves, 6 skill shots (45574 points a minute, for that one minute)
+    a weak launch that falls back to the plunger starts no save and spends none (the save's clock 0, the ball not a saved one);
+      launched again it has its whole save (1400 of 1400 steps): yes
+    a ball drained on purpose (a pull of 6 steps, nobody at the flippers): launched with a save of 1400 steps; saved (its clock then 0); the ball served is
+      launched with a save of 0: yes
+    that saved ball then locked: the ball served after the lock is launched with a save of 1400 steps: yes
+    the hole held a ball for 420 steps with 1300 steps of its save left, and gave it back with 1300: yes
+
 (f) HOW HARD IS A SHOT: not one scripted flip but every flip a player could make. For each way a ball
     comes to a flipper, a flip is tried at EVERY step the ball is on or just over it.
 (f) left flipper: 296 flips over 8 situations (released from a cradle; down the inlane at 0 to 3 units a step; falling onto it from the open floor)
-      ramp entered          16.2% of flips; makeable in 8 of 8 situations; widest timing window 50/7/43/43/43/36/29/21 ms (median 43 ms)
-      ramp                  12.5% of flips; makeable in 8 of 8 situations; widest timing window 50/7/21/14/36/36/14/14 ms (median 21 ms)
+      ramp entered          16.6% of flips; makeable in 8 of 8 situations; widest timing window 50/14/43/43/43/36/29/21 ms (median 43 ms)
+      ramp                  15.5% of flips; makeable in 8 of 8 situations; widest timing window 50/14/43/29/43/36/29/21 ms (median 36 ms)
       right orbit entered    8.4% of flips; makeable in 8 of 8 situations; widest timing window 43/36/21/29/7/14/7/7 ms (median 21 ms)
       right orbit            6.1% of flips; makeable in 7 of 8 situations; widest timing window 43/21/7/14/7/14/7/0 ms (median 14 ms)
       hole                   5.1% of flips; makeable in 7 of 8 situations; widest timing window 7/7/14/7/7/7/0/14 ms (median 7 ms)
       wormhole B             0.3% of flips; makeable in 1 of 8 situations; widest timing window 0/0/7/0/0/0/0/0 ms (median 0 ms)
 (f) right flipper: 301 flips over 8 situations (released from a cradle; down the inlane at 0 to 3 units a step; falling onto it from the open floor)
-      left orbit entered    14.6% of flips; makeable in 7 of 8 situations; widest timing window 29/21/57/7/7/14/14/0 ms (median 14 ms)
-      left orbit            12.0% of flips; makeable in 7 of 8 situations; widest timing window 14/14/50/7/7/14/14/0 ms (median 14 ms)
+      left orbit entered    14.3% of flips; makeable in 7 of 8 situations; widest timing window 29/21/57/7/7/14/14/0 ms (median 14 ms)
+      left orbit            11.6% of flips; makeable in 7 of 8 situations; widest timing window 14/14/50/7/7/14/14/0 ms (median 14 ms)
       hole                   5.6% of flips; makeable in 6 of 8 situations; widest timing window 14/21/7/7/0/7/0/14 ms (median 7 ms)
       wormhole A             5.3% of flips; makeable in 7 of 8 situations; widest timing window 29/7/21/7/7/21/7/0 ms (median 7 ms)
 (f) upper flipper: 176 flips over 5 situations (released from a cradle; down the feed lane at 0.3 to 3 units a step)
-      HORIZON               22.7% of flips; makeable in 2 of 5 situations; widest timing window 93/0/121/0/0 ms (median 0 ms)
-      ramp entered           1.7% of flips; makeable in 1 of 5 situations; widest timing window 7/0/0/0/0 ms (median 0 ms)
+      HORIZON               22.2% of flips; makeable in 2 of 5 situations; widest timing window 93/0/121/0/0 ms (median 0 ms)
+      ramp entered           4.0% of flips; makeable in 1 of 5 situations; widest timing window 7/0/0/0/0 ms (median 0 ms)
 
-(b) autoplayer, 2 x 2 map: 40 games, 91 balls drained
-  ball time, seconds: median 67.7, mean 84.7, shortest 2.1, longest 292.7; under 5 s: 4%
-  score: median 118280, best 281400
-  fastest axis speed seen: 6.11 units a step
-  STUCK 0   TUNNEL 0   ESCAPE 0   in 2774428 steps (330 minutes of play)
-  steps that fell back to where they began (pinched): 0; steps whose straight path cut a rounded corner: 7569, the longest chord 9.00 units
-  reached:
-    left orbit (lane entered)        31
-    right orbit (lane entered)       58
-    left orbit complete              27
-    right orbit complete             46
-    ramp entered                    757
-    ramp complete                   191
-    ramp rolled back                565
-    hole                            315
-    wormhole A                      146
-    wormhole B                      116
-    top lane 1                      177
-    top lane 2                      134
-    top lane 3                       95
-    bumper 1                        642
-    bumper 2                        533
-    bumper 3                        694
-    HORIZON H                        93
-    HORIZON O                        86
-    HORIZON R                        97
-    HORIZON I                        98
-    HORIZON Z                        94
-    HORIZON O2                      104
-    HORIZON N                       107
-    HORIZON complete                 79
-    stand-up 1                      162
-    stand-up 2                       87
-    stand-up 3                      208
-    stand-up 4                      212
-    sling L                         858
-    sling R                         868
-    spinner L spins                 694
-    spinner R spins                 419
-    moon                            663
-    upper flipper feed               99
-    inlane L                        286
-    inlane R                        106
-    outlane L                        43
-    outlane R                        32
-    kickback                         26
-    lock                             69
-    mode start                       88
-    singularity                       9
-    drain                            91
-    ball saved                        7
-
-(d) autoplayer, 4 x 4 map: 20 games, 1 balls drained
-  ball time, seconds: median 2.0, mean 2.0, shortest 2.0, longest 2.0; under 5 s: 100%
-  score: median 100810, best 108530
+(b) autoplayer, 2 x 2 map: 40 games, 105 balls drained
+  ball time, seconds: median 61.5, mean 85.8, shortest 8.3, longest 365.2; under 5 s: 0%
+  score: median 113360, best 213670
   fastest axis speed seen: 6.12 units a step
-  STUCK 989   TUNNEL 0   ESCAPE 563   in 1680000 steps (200 minutes of play)
-  steps that fell back to where they began (pinched): 140459; steps whose straight path cut a rounded corner: 570, the longest chord 8.50 units
-    game 2: stuck at step 2351, x 174.2 line 572.0
-    game 2: stuck at step 3281, x 174.3 line 572.0
-    game 2: stuck at step 3983, x 174.3 line 572.0
-    game 2: stuck at step 4913, x 174.3 line 571.9
-    game 2: stuck at step 5615, x 174.3 line 571.9
-    game 2: stuck at step 6542, x 174.1 line 572.0
-    game 2: stuck at step 7244, x 174.1 line 572.0
-    game 2: stuck at step 8173, x 174.3 line 571.9
-    game 2: stuck at step 8875, x 174.3 line 571.9
-    game 2: stuck at step 9817, x 174.1 line 572.0
-    game 2: stuck at step 10519, x 174.1 line 572.0
-    game 2: stuck at step 11448, x 174.3 line 571.9
+  STUCK 0   TUNNEL 0   ESCAPE 0   in 2376550 steps (283 minutes of play)
+  steps that fell back to where they began (pinched): 0; steps whose straight path cut a rounded corner: 6971, the longest chord 9.00 units
   reached:
-    left orbit (lane entered)         1
-    right orbit (lane entered)        1
-    left orbit complete               1
-    right orbit complete              0
-    ramp entered                     19
-    ramp complete                     3
-    ramp rolled back                 16
-    hole                           1097
-    wormhole A                        7
-    wormhole B                        0
-    top lane 1                        1
-    top lane 2                        2
-    top lane 3                        7
-    bumper 1                          8
-    bumper 2                         26
-    bumper 3                         16
-    HORIZON H                         6
-    HORIZON O                         0
-    HORIZON R                         2
-    HORIZON I                         3
-    HORIZON Z                         3
-    HORIZON O2                        5
-    HORIZON N                         7
-    HORIZON complete                  0
-    stand-up 1                        5
+    left orbit (lane entered)        33
+    right orbit (lane entered)       52
+    left orbit complete              26
+    right orbit complete             35
+    ramp entered                    723
+    ramp complete                   252
+    ramp rolled back                468
+    hole                            251
+    wormhole A                       96
+    wormhole B                       79
+    top lane 1                      124
+    top lane 2                      116
+    top lane 3                      104
+    bumper 1                        447
+    bumper 2                        604
+    bumper 3                        643
+    HORIZON H                        71
+    HORIZON O                        71
+    HORIZON R                        74
+    HORIZON I                        74
+    HORIZON Z                        78
+    HORIZON O2                       81
+    HORIZON N                        83
+    HORIZON complete                 55
+    stand-up 1                      134
+    stand-up 2                       79
+    stand-up 3                      174
+    stand-up 4                      156
+    sling L                         791
+    sling R                         790
+    spinner L spins                 694
+    spinner R spins                 342
+    moon                            582
+    upper flipper feed               73
+    inlane L                        373
+    inlane R                         78
+    outlane L                        25
+    outlane R                        43
+    kickback                         16
+    lock                             42
+    mode start                       99
+    singularity                       1
+    drain                           105
+    ball saved                        1
+
+(d) autoplayer, 4 x 4 map: 20 games, 2 balls drained
+  ball time, seconds: median 35.3, mean 25.7, shortest 16.0, longest 35.3; under 5 s: 0%
+  score: median 103250, best 116650
+  fastest axis speed seen: 6.12 units a step
+  STUCK 515   TUNNEL 0   ESCAPE 1562   in 1680000 steps (200 minutes of play)
+  steps that fell back to where they began (pinched): 361719; steps whose straight path cut a rounded corner: 1360, the longest chord 8.00 units
+    game 0: escape at step 6549, x 225.3 line 523.9
+    game 0: escape at step 6550, x 227.7 line 523.6
+    game 0: escape at step 6551, x 230.1 line 523.4
+    game 0: escape at step 6552, x 232.5 line 523.2
+    game 0: escape at step 6553, x 234.9 line 523.0
+    game 0: escape at step 6554, x 235.9 line 520.1
+    game 0: escape at step 6555, x 237.9 line 519.1
+    game 0: escape at step 6556, x 239.9 line 518.2
+    game 0: escape at step 6557, x 241.9 line 517.2
+    game 0: escape at step 6558, x 243.9 line 516.3
+    game 0: escape at step 6559, x 245.9 line 515.4
+    game 0: escape at step 6560, x 247.9 line 514.5
+  reached:
+    left orbit (lane entered)         2
+    right orbit (lane entered)        4
+    left orbit complete               2
+    right orbit complete              2
+    ramp entered                     59
+    ramp complete                    13
+    ramp rolled back                 46
+    hole                           1336
+    wormhole A                       11
+    wormhole B                        8
+    top lane 1                       36
+    top lane 2                       10
+    top lane 3                       21
+    bumper 1                         59
+    bumper 2                         55
+    bumper 3                         40
+    HORIZON H                        11
+    HORIZON O                         7
+    HORIZON R                         5
+    HORIZON I                         8
+    HORIZON Z                         7
+    HORIZON O2                       10
+    HORIZON N                        10
+    HORIZON complete                  3
+    stand-up 1                        6
     stand-up 2                        5
-    stand-up 3                        9
-    stand-up 4                       11
-    sling L                          27
-    sling R                          27
-    spinner L spins                  22
-    spinner R spins                  13
-    moon                             29
-    upper flipper feed                5
+    stand-up 3                       15
+    stand-up 4                       15
+    sling L                          55
+    sling R                          54
+    spinner L spins                  27
+    spinner R spins                  29
+    moon                             48
+    upper flipper feed                9
     inlane L                          0
     inlane R                          0
-    outlane L                         0
-    outlane R                         1
-    kickback                          0
+    outlane L                         6
+    outlane R                         5
+    kickback                          3
     lock                              0
-    mode start                        0
+    mode start                        6
     singularity                       0
-    drain                             1
-    ball saved                        1
+    drain                             2
+    ball saved                        0
   VERDICT on 4 x 4: NOT good enough for this table. Its lanes are 18 to 22 pixels wide for a 16-pixel ball, so the centre's channel is 2 to 6 pixels: under one 4-pixel cell, and lanes pinch shut or trap the ball
 
-(e) the same constants scaled to 120 steps a second (NOT tuned, a sanity run): 18 balls, median ball 36 s, STUCK 0 TUNNEL 0 ESCAPE 0
-(e) the same constants scaled to 100 steps a second (NOT tuned, a sanity run): 14 balls, median ball 46 s, STUCK 0 TUNNEL 0 ESCAPE 0
+(e) the same constants scaled to 120 steps a second (NOT tuned, a sanity run): 18 balls, median ball 39 s, STUCK 0 TUNNEL 0 ESCAPE 0
+(e) the same constants scaled to 100 steps a second (NOT tuned, a sanity run): 9 balls, median ball 123 s, STUCK 0 TUNNEL 0 ESCAPE 0
 
 ALL HARD CHECKS PASS

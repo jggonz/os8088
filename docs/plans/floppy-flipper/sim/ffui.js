@@ -12,6 +12,11 @@
 (function (root) {
   "use strict";
   var FF = root.FFSim || (typeof require !== "undefined" ? require("./ffsim.js").FFSim : null);
+  /* ATTRACT AND HELP (sim/ATTRACT.md, sim/HELP.md) are ffattract.js and ffhelp.js, which the page loads before this
+   * file in the same script. They take over the lamps, the displays, the camera, the keys and the picture at the
+   * places marked AT/HP below; with neither loaded every one of those places does what it did. */
+  function AT() { return root.FFAttract; }
+  function HP() { return root.FFHelp; }
 
   // ------------------------------------------------------------ tunables --
   var FPS = 35;                // the game's frames a second (half of VGA's 70 Hz)
@@ -28,6 +33,22 @@
   var CLIP_ART = 6;            // lines of the table a display is shown with, above and below its dots: its
                                // frame's 4 and two more (the owner: the panel must not look cut off)
   var CLIP_TILT = 6;           // DATA.clips, most important first: singular jackpot lock blackhol wormhole launch tilt
+  var PL_SNAP = 4;             // steps a pose of the plunger's way back shows after the launch: two poses, 8 steps
+  /* THE SKILL SHOT'S PAGE (sim/DISPLAY-SKILL.md is the rule and the dots, written for the engine to port):
+   * rows 16 to 23 of the lower display, three cells of 16 dots from x = 8, each one of these six. A dot is
+   * a level 0 to 3, the clips' levels (CLIP_SHADE). */
+  var SKILL_X = 8, SKILL_Y = 16;
+  var SKILL_CELL = {
+    hollow: ["0001111111111000", "0010000000000100", "0010000000000100", "0010000000000100",
+             "0010000000000100", "0010000000000100", "0010000000000100", "0001111111111000"],
+    bright: ["0003333333333000", "0033333333333300", "0033333333333300", "0033333333333300",
+             "0033333333333300", "0033333333333300", "0033333333333300", "0003333333333000"],
+    dim:    ["0003333333333000", "0031111111111300", "0031111111111300", "0031111111111300",
+             "0031111111111300", "0031111111111300", "0031111111111300", "0003333333333000"]
+  };
+  var SKILL_BALL = ["0330", "3333", "3333", "0330"];        // the aim: rows 2 to 5 of a cell, its dots 6 to 9
+  var SKILL_HOLE = ["0000", "0330", "0330", "0000"];        // ... in a wanted lane, which is lit: a dark disc, a bright core
+  var SKILL_PAST = ["00000000", "00000000", "00300000", "03000000", "33333330", "03000000", "00300000", "00000000"];
   var VIEW_W = 320, VIEW_H = 200, WORLD_H = 600;
 
   /* THE CAMERA (the plan, 5.2). It rests on a framing, or moves at one of a
@@ -91,11 +112,12 @@
     this.sim = new FF.Sim(t, DATA.K, DATA.TAB);
     this.props = (DATA.props || []).map(function (p) {
       return {id: p.id, kind: p.kind, n: parseInt(p.id.replace(/[^0-9]/g, ""), 10) || 0, x: p.x, y: p.y, w: p.w, h: p.h,
-              poses: p.poses, frames: p.events.length ? p.events[0].frames[0] : 0, px: blob(p.px), at: -9999};
+              poses: p.poses, frames: p.events.length ? p.events[0].frames[0] : 0, px: blob(p.px), at: -9999,
+              ballDy: p.ball_dy || []};
     });
     this.evAt = {};
     this.plate = blob(DATA.plate);
-    this.over = blob(DATA.over);                 // 600 rows x 40 bytes, a bit a pixel
+    this.cover = blob(DATA.cover);               // THE COVER LAYER (sim/ffcover.py): 600 rows x 40 bytes, a bit a pixel
     this.frame = new Uint8Array(VIEW_W * VIEW_H);
     this.pal = new Uint8Array(256 * 3);
     this.pal32 = new Uint32Array(256);
@@ -160,9 +182,11 @@
     this.clip = -1; this.clipT0 = 0;             // the clip the displays show (an index into this.clips), and its first step
     this.clipWant = -1;                          // a clip that waits for the ball to stop (only the tilt's does)
     this.clipT = -1;                             // the line the camera frames for it, or -1
+    this.plPose = 0; this.plAt = -9999;          // the plunger's way back: the pose a pull had reached when it was let go, and that step
     this.queue = [];                             // messages waiting: {hud, a, b}
     this.message = null; this.messageEnd = 0;
     this.log = [];                               // the last few things that scored
+    if (AT()) AT().reset(this);                  // AT/HP: a game begun is not attract
   };
 
   /* A NEW CLOCK: no event of the old one is "just now" on it, and no prop is mid-pose. Everything
@@ -174,6 +198,7 @@
     this.evAt = {};
     this.flash = {};
     (this.props || []).forEach(function (p) { p.at = -9999; });
+    this.plPose = 0; this.plAt = -9999;
     this.tSeen = this.sim.t;
   };
 
@@ -193,10 +218,12 @@
   /* n steps of the model on one input byte; what happened goes to the lamps,
    * the messages and the log */
   G.steps = function (n, keys) {
-    var S = this.sim, EV = FF.EV, i, e, code, arg, before, what, K = S.K, t, req, held;
+    var S = this.sim, EV = FF.EV, i, e, code, arg, before, what, K = S.K, t, req, held, pull;
+    if (this.attract || this.help) return;         // AT/HP: no step of the model in attract or under help
     while (n-- > 0) {
       before = S.score;
       if (S.t < this.tSeen) this.forget();         // the model was reset under the page
+      pull = this.plungerPull();
       S.step(keys);
       t = S.t;
       this.tSeen = t;
@@ -215,6 +242,7 @@
         else if (code === EV.SERVE) req = Math.min(req, 5);
         else if (code === EV.TILT) req = Math.min(req, CLIP_TILT);
         if (code === EV.JACKPOT) this.flash[43] = t + 52 * STEPS;
+        if (code === EV.PLUNGE) { this.plPose = pull; this.plAt = t; }       // the cap is seen on its way back
         if (code === EV.SLING) this.propHit("sling", arg, t);
         else if (code === EV.KICKBACK) this.propHit("kickback", 0, t);
         if (code === EV.BUMPER) { this.flash[3 + arg] = t + 20; what = what || "BUMPER"; }
@@ -281,6 +309,12 @@
       if (!held) this.clip = -1;
       else if (this.clip >= 0 && S.state !== FF.ST_HOLE && S.state !== FF.ST_WORM &&
                (t - this.clipT0) * CLIP_FPS >= this.clips[this.clip].frames * RATE) this.clip = -1;
+      // A PLUNGER BEING DRAWN ENDS THE CLIP (the launch's two seconds, at every serve): the display then
+      // owes the player the skill shot's page, and a pull is over in a second
+      if (this.clip >= 0 && S.state === FF.ST_PLAY && S.charge > 0) this.clip = -1;
+      // ... and while that page is up no message shows or waits: what it would say is about a ball
+      // that is gone ("BALL SAVED - PLUNGE AGAIN" came up after the ball had been plunged)
+      if (this.skillPage()) { this.queue = []; this.message = null; }
       if (this.message && this.clip >= 0) this.messageEnd += 1;    // a message is not spent behind a clip
       if (this.message && t >= this.messageEnd) this.message = null;
       if (!this.message && this.queue.length) {
@@ -297,6 +331,21 @@
     var S = this.sim;
     if (S.state !== FF.ST_PLAY) return true;
     return !!S.gate && S.y > this.table.plunger.rest_y - S.K.PL_REST && S.vy > -64 && S.vy < 64;
+  };
+
+  /* THE SKILL SHOT'S PAGE IS UP: a ball lies at rest on the plunger (the test above, in ST_PLAY) and no
+   * clip shows. The lower display then says PLUNGE FOR and draws the three top lanes. */
+  G.skillPage = function () {
+    var S = this.sim;
+    return this.clip < 0 && S.state === FF.ST_PLAY && this.ballHeld();
+  };
+
+  /* THE PLUNGER'S PULL, 0 to 8: the pose the charge has it in, two to a notch (PL_MAX is 4 * PL_STEP).
+   * The NOTCH is (pull - 1) >> 1: 0 the right top lane, 1 the middle, 2 the left, 3 the left orbit. */
+  G.plungerPull = function () {
+    var S = this.sim, K = S.K;
+    if (S.state !== FF.ST_PLAY || S.reg !== S.R.PLUNGER || !S.charge) return 0;
+    return Math.floor((2 * S.charge + K.PL_STEP - 1) / K.PL_STEP);
   };
 
   /* the frame a playing clip shows now (its last one is held), or -1 */
@@ -368,6 +417,7 @@
   /* one GAME frame's worth of looking: the camera moves (at most once a frame,
    * whatever the draw rate) */
   G.frameTick = function () {
+    if (AT() && AT().frame(this, STEPS)) return;   // AT/HP: attract's image (its camera, its lamps); nothing under help
     if (!this.freeLook) this.moveCamera();
   };
 
@@ -389,6 +439,8 @@
    * blink to point at it. sim/RULES.md is the table this is read from. */
   G.objective = function () {
     var S = this.sim, K = S.K, secs = Math.ceil(S.mode_t / RATE), n;
+    if (this.help) return HP().objective(this);    // AT/HP
+    if (this.attract) return AT().objective(this);
     if (S.state === FF.ST_OVER) {
       return {hud: "GAME OVER - FINAL SCORE " + commas(S.score) + " - PRESS R FOR A NEW GAME",
               big: ["GAME OVER", "PRESS R"], small: ["GAME OVER", "PRESS R"], lamps: []};
@@ -400,8 +452,10 @@
     }
     if (S.tilted) return {hud: "TILT - THIS BALL IS LOST", big: ["TILT", ""], small: ["TILT", "BALL IS LOST"], lamps: []};
     if (S.state === FF.ST_PLAY && S.reg === S.R.PLUNGER && S.gate) {
-      return {hud: "HOLD SPACE AND LET GO - A SOFT PLUNGE FOR THE BLINKING TOP LANE (SKILL SHOT 5000)",
-              big: ["HOLD SPACE", "LET GO"], small: ["PLUNGE FOR THE", "BLINKING LANE"], lamps: [S.skill_lane]};
+      // (`small` shows only while the ball is on its way up the lane: at rest the skill shot's page is up)
+      return {hud: "SKILL SHOT 5000: HOLD SPACE TO NOTCH " + (3 - S.skill_lane) + " OF 4 AND LET GO, FOR THE " +
+                   ["LEFT", "MIDDLE", "RIGHT"][S.skill_lane] + " TOP LANE (1 RIGHT, 2 MIDDLE, 3 LEFT, 4 THE LEFT ORBIT)",
+              big: ["HOLD SPACE", "LET GO"], small: ["SKILL SHOT", "BLINKING LANE"], lamps: [S.skill_lane]};
     }
     if (S.mode) {
       return {hud: FF.MODE_NAMES[S.mode] + " " + secs + "s - " + FF.MODE_GOALS[S.mode],
@@ -432,6 +486,7 @@
    * d turns it by d / R about the level axis across the travel. */
   G.rollBall = function () {
     var S = this.sim, x = S.x / 256, y = S.y / 256;
+    if (this.help) return;                         // AT/HP: under help the ball has not been "drawn": nothing of the roll moves
     if (this.lastX < 0 || S.state !== FF.ST_PLAY) {
       this.lastX = x; this.lastY = y; this.rollT = S.t; this.speed = 0;
       return;
@@ -645,6 +700,8 @@
   };
   G.lampStates = function () {
     var rules = this.DATA.lampRules, S = this.sim, t = S.t, d, lit = [], i, r, at = this.evAt;
+    if (this.help) return HP().lamps(this);        // AT/HP: a help page's lamps; attract's show
+    if (this.attract) return AT().lamps(this);
     if (!rules) return this.lampStatesPage();
     d = this.lampDerived();
     function test(T) {
@@ -707,7 +764,8 @@
   G.buildPalette = function () {
     var D = this.DATA, pal = this.pal, src = D.pal, i, k, c, lm, n, a, step, turn, to;
     for (i = 0; i < 256; i++) { pal[i * 3] = src[i][0]; pal[i * 3 + 1] = src[i][1]; pal[i * 3 + 2] = src[i][2]; }
-    if (this.sim.mode === 3) {                    // Lights Out is a palette mood: the table's 64 colours go dim
+    if (this.sim.mode === 3 && !this.help) {      // Lights Out is a palette mood: the table's 64 colours go dim
+                                                  // (AT/HP: a help page shows the table at full)
       for (i = 0; i < 64 * 3; i++) pal[i] = (pal[i] * 5) >> 4;
     }
     for (i = 0; i < 16; i++) {
@@ -722,7 +780,7 @@
       c = lit[i] ? lm.halo_on : lm.halo_off;
       pal[lm.halo * 3] = c[0]; pal[lm.halo * 3 + 1] = c[1]; pal[lm.halo * 3 + 2] = c[2];
     }
-    var phase = Math.floor(this.sim.t * CYCLE_HZ / RATE);
+    var phase = Math.floor((this.sim.t + (this.idle || 0)) * CYCLE_HZ / RATE);   // (AT/HP: idle is attract's and help's images, as steps)
     for (i = 0; i < D.cycles.length; i++) {
       c = D.cycles[i]; n = c.len; a = c.start; turn = c.turn;
       step = c.name === "starfield twinkle" ? phase >> 1 : phase;
@@ -779,6 +837,7 @@
     var S = this.sim, F3 = this.DATA.font3, F5 = this.DATA.font5, d, i, x;
     var o = this.objective(), msg = this.message;
     var k = this.clipFrame(), px, d1;
+    if (this.attract) { AT().display(this); return; }     // AT/HP
     if (k >= 0) {                                  // a clip: one picture, on both panels
       px = this.clips[this.clip].px; d = this.dots[0]; d1 = this.dots[1];
       for (i = 0; i < 1536; i++) d[i] = d1[i] = CLIP_SHADE[px[k * 1536 + i]];
@@ -799,6 +858,7 @@
     for (i = 0; i < d.length; i++) d[i] = 0;
     this.centre(d, F5, 0, commas(S.score), 15);
     for (x = 2; x < 62; x++) d[8 * 64 + x] = 4;
+    if (this.skillPage()) { this.drawSkill(d); return; }
     this.centre(d, F3, 10, clean(msg ? msg.a : o.small[0], 16), msg ? 15 : 12);
     this.centre(d, F3, 16, clean(msg ? msg.b : o.small[1], 16), 12);
     if (S.mode_t) {
@@ -807,6 +867,32 @@
         var sh = x < left ? 15 - ((x * 10 / 60) | 0) : 1;
         d[22 * 64 + 2 + x] = sh; d[23 * 64 + 2 + x] = sh;
       }
+    }
+  };
+
+  /* THE SKILL SHOT'S PAGE, under the score and its rule (sim/DISPLAY-SKILL.md): PLUNGE FOR, and the
+   * three top lanes as they stand on the table, left to right. The wanted lane is the only one FILLED,
+   * and it pulses with its lamp on the table - bright while the lamp is lit, dim while it is dark - so
+   * it is the wanted one at any instant, on any card. While the plunger is drawn a ball sits in the
+   * lane that pull would send it to, and past the lanes an arrow shows for the full pull's orbit. */
+  G.drawSkill = function (d) {
+    var S = this.sim, F3 = this.DATA.font3, lit = (Math.floor(S.t / BLINK_STEPS) & 1) === 1;
+    var pull = this.plungerPull(), aim = pull ? 2 - ((pull - 1) >> 1) : -2, k, r, c, cell, x0, v, mark;
+    this.centre(d, F3, 10, "PLUNGE FOR", 15);
+    for (k = 0; k < 3; k++) {
+      cell = SKILL_CELL[k === S.skill_lane ? (lit ? "bright" : "dim") : "hollow"];
+      mark = k === S.skill_lane ? SKILL_HOLE : SKILL_BALL;
+      x0 = SKILL_X + 16 * k;
+      for (r = 0; r < 8; r++) {
+        for (c = 0; c < 16; c++) {
+          v = cell[r].charCodeAt(c) - 48;
+          if (k === aim && r >= 2 && r < 6 && c >= 6 && c < 10) v = mark[r - 2].charCodeAt(c - 6) - 48;
+          d[(SKILL_Y + r) * 64 + x0 + c] = CLIP_SHADE[v];
+        }
+      }
+    }
+    if (aim === -1) {                                // the fourth notch: past the lanes, round the arch
+      for (r = 0; r < 8; r++) for (c = 0; c < 8; c++) d[(SKILL_Y + r) * 64 + c] = CLIP_SHADE[SKILL_PAST[r].charCodeAt(c) - 48];
     }
   };
 
@@ -824,8 +910,13 @@
     }
   };
 
-  G.drawBall = function (x, y, frame, under) {
-    // (x, y): the ball's centre in world pixels and lines. under: the ramp's rails go back over it
+  /* THE BALL, AND THE COVER LAYER. (x, y): the ball's centre in world pixels and lines. `floor`: the
+   * ball is on the floor (the model's level 0) - then a pixel of its frame that falls on a bit of the
+   * cover layer is NOT drawn, and what is there stays: the ramp's rails, hoops and wires go over the
+   * ball. On the ramp (level 1) the ball is drawn whole. The layer is art/eh-cover-vga.png, the file
+   * the engine packs (sim/ffcover.py); nothing else in the page reads it. `lastBall` is what was
+   * drawn, for web_check.js. */
+  G.drawBall = function (x, y, frame, floor) {
     var B = this.DATA.ball, f = this.frame, cam = this.cam, w = B.w, h = B.h, src = this.ballFrames, base = frame * w * h;
     var ox = x - (w >> 1), oy = y - (h >> 1), hot;
     if (frame < 0) {                              // a blur frame: -1 - (direction * 3 + variant)
@@ -834,7 +925,7 @@
       hot = B.bhot[(k / 3) | 0];
       ox = x - hot[0]; oy = y - hot[1];
     }
-    var i, j, sx, sy, v, wy, over = this.over, plate = this.plate;
+    var i, j, sx, sy, v, wy, cover = this.cover, cut = 0;
     for (j = 0; j < h; j++) {
       wy = oy + j; sy = wy - cam;
       if (sy < 0 || sy >= VIEW_H || wy < 0 || wy >= WORLD_H) continue;
@@ -842,10 +933,11 @@
         v = src[base + j * w + i];
         sx = ox + i;
         if (v === 255 || sx < 0 || sx >= VIEW_W) continue;
-        if (under && (over[wy * 40 + (sx >> 3)] & (128 >> (sx & 7)))) continue;
+        if (floor && (cover[wy * 40 + (sx >> 3)] & (128 >> (sx & 7)))) { cut += 1; continue; }
         f[sy * VIEW_W + sx] = 64 + v;
       }
     }
+    return {ox: ox, oy: oy, w: w, h: h, src: src, base: base, floor: floor, cut: cut};
   };
 
   /* THE PROPS (art/props/props.json, sim/props.py): each is a box of the plate
@@ -858,6 +950,7 @@
   };
   G.propPose = function (p) {
     var S = this.sim, K = S.K;
+    if (this.attract) return 0;                    // AT/HP: in attract every prop but the lamps rests
     if (p.kind === "sling" || p.kind === "kickback") return S.t - p.at < p.frames * STEPS ? 1 : 0;
     if (p.kind === "spinner") {                    // face, three-quarter, edge, back; the last pose is the blur
       if (S.spin_v[p.n] > (K.SPIN_UNIT >> 3)) return p.poses.length - 1;
@@ -866,13 +959,25 @@
                                                    // until next struck read as a prop in the wrong state
       return Math.floor(S.spin_a[p.n] * 4 / K.SPIN_UNIT) & 3;
     }
-    if (p.kind === "plunger") {
-      return S.state === FF.ST_PLAY && S.reg === S.R.PLUNGER ? Math.floor(S.charge * p.poses.length / (K.PL_MAX + 1)) : 0;
+    if (p.kind === "plunger") {                    // drawn back two poses a notch; let go, it is seen on its way back:
+      if (this.plungerPull()) return this.plungerPull();                 // half the pull for PL_SNAP steps, a quarter
+      if (S.t - this.plAt < PL_SNAP) return this.plPose >> 1;            // for PL_SNAP more, then at rest
+      if (S.t - this.plAt < 2 * PL_SNAP) return this.plPose >> 2;
+      return 0;
     }
     if (p.kind === "hole") {                       // light: blink slow while a lock is lit, steady while the hole is open
       if (S.lock_lit) return (Math.floor(S.t / (12 * STEPS)) & 1) ? 0 : 1;
       return S.hole_lit ? 1 : 0;
     }
+    return 0;
+  };
+  /* THE BALL RIDES THE PLUNGER'S CAP: while the plunger is drawn the ball is DRAWN that pose's ball_dy
+   * lower than the model has it (the model's ball does not move while it charges; the record says how far
+   * the cap is down in each pose). Nothing but the picture knows. */
+  G.ballDy = function () {
+    var pull = this.plungerPull(), i;
+    if (!pull || !this.ballHeld()) return 0;
+    for (i = 0; i < this.props.length; i++) if (this.props[i].kind === "plunger") return this.props[i].ballDy[pull] || 0;
     return 0;
   };
   G.drawProps = function () {
@@ -893,6 +998,7 @@
 
   G.render = function () {
     var S = this.sim, T = this.table, f = this.frame, cam = this.cam, i, j, x, y, r, d, v, sy;
+    if (this.help) { HP().render(this); return; }  // AT/HP: a help page is the whole picture
     f.set(this.plate.subarray(cam * VIEW_W, (cam + VIEW_H) * VIEW_W));
     this.drawProps();
     // the displays' dots: 2 pixels by 2 lines each
@@ -914,7 +1020,7 @@
     }
     // locked probes, still, beside the hole
     var H = T.hole, hx = H.x >> 8, hy = lineOf(H.y);
-    for (i = 0; i < S.locks; i++) this.drawBall(hx - 20 + i * 20, hy + 20, 3 + i * 40, false);
+    for (i = 0; !this.attract && i < S.locks; i++) this.drawBall(hx - 20 + i * 20, hy + 20, 3 + i * 40, true);   // (on the floor; AT/HP: no ball in attract)
     // the moon, the flippers
     var mp = T.moon.pos[S.moon];
     this.sprite(this.moonSprite, (mp[0] >> 8) + this.moonSprite.dx, lineOf(mp[1]) + this.moonSprite.dy);
@@ -923,9 +1029,10 @@
       var k = Math.round(S.fp[i] * (poses.length - 1) / F.swing), s = poses[k];
       this.sprite(s, (F.px >> 8) + s.dx, lineOf(F.py) + s.dy);
     }
-    // the ball
+    // the ball: under the cover layer while it is on the floor, whole on the ramp
+    this.lastBall = null;
     if (S.state === FF.ST_PLAY) {
-      var B = this.DATA.ball, bx = S.x >> 8, by = lineOf(S.y), fr;
+      var B = this.DATA.ball, bx = S.x >> 8, by = lineOf(S.y) + this.ballDy(), fr;
       if (this.speed >= B.blur_on) this.blurred = true; else if (this.speed < B.blur_off) this.blurred = false;
       if (this.blurred) {
         var dir = Math.round(this.heading / (Math.PI / 4)) & 7, bit = this.lfsr & 1;
@@ -935,7 +1042,7 @@
       } else {
         fr = this.ballFrame();
       }
-      this.drawBall(bx, by, fr, S.level === 0);
+      this.lastBall = this.drawBall(bx, by, fr, S.level === 0);
     }
     this.buildPalette();
   };
@@ -988,6 +1095,7 @@
   function attach(doc, win) {
     var DATA = JSON.parse(doc.getElementById("data").textContent);
     var game = new Game(DATA);
+    if (AT() && DATA.attract) { game.autoAttract = true; AT().enter(game); }   // AT/HP: the page opens in attract, and goes back to it
     var canvas = doc.getElementById("screen"), ctx = canvas.getContext("2d");
     var img = ctx.createImageData(VIEW_W, VIEW_H);
     var out32 = new Uint32Array(img.data.buffer);
@@ -1031,7 +1139,12 @@
       else if (c === "KeyB") everyRefresh = !everyRefresh;
       else if (c === "KeyK") game.camMode = (game.camMode + 1) % CAM_MODES.length;
       else if (/^Digit[1-5]$/.test(c)) game.camMode = parseInt(c.slice(5), 10) - 1;     // a camera by its number
-      else if (c === "KeyH") { game.setRate(game.rate === 70 ? 140 : 70); owed = 0; }
+      else if (c === "KeyH") { if (HP() && DATA.help) HP().toggle(game); }       // AT/HP: H is help (the trial moved to T)
+      else if (c === "KeyT") {
+        var was = game.attract;
+        game.setRate(game.rate === 70 ? 140 : 70); owed = 0;
+        if (was && AT()) AT().enter(game);
+      }
       said(c);
     }
     /* what a key just changed, over the picture for two seconds: the eye is on the table */
@@ -1039,7 +1152,7 @@
     function said(c) {
       var t = el("toast"), w = "";
       if (c === "KeyK" || /^Digit[1-5]$/.test(c)) w = "CAMERA " + (game.camMode + 1) + ": " + camName(game.camMode);
-      else if (c === "KeyH") w = "PHYSICS " + (game.rate || 140) + " STEPS A SECOND";
+      else if (c === "KeyT") w = "PHYSICS " + (game.rate || 140) + " STEPS A SECOND";
       else if (c === "KeyB") w = "DRAW " + (everyRefresh ? "EVERY REFRESH" : "EVERY OTHER REFRESH");
       else if (c === "KeyL") w = "FREE LOOK " + (game.freeLook ? "ON" : "OFF");
       else if (c === "KeyC") w = "COLLISION MAP " + (game.showMap ? "ON" : "OFF");
@@ -1061,8 +1174,8 @@
       }
       row("camera", (game.camMode + 1) + " of " + CAM_MODES.length + ": " + camName(game.camMode),
           "<kbd>K</kbd> next<br><kbd>1</kbd>-<kbd>" + CAM_MODES.length + "</kbd> pick", CAM_NOTES[game.camMode]);
-      row("physics", (game.rate || 140) + " steps a second" + (game.rate === 70 ? " (a trial: two a frame)" : ""), "<kbd>H</kbd>", "");
-      row("draw", (everyRefresh ? "every refresh" : "every other refresh") + ", " + drawRate.toFixed(0) + " a second here",
+      row("physics", (game.rate || 140) + " steps a second" + (game.rate === 70 ? " (a trial: two a frame)" : ""), "<kbd>T</kbd>", "");
+      row("draw", (everyRefresh ? "every refresh" : "every game frame") + ", " + drawRate.toFixed(0) + " a second here",
           "<kbd>B</kbd>", "the game: 35 a second, or the ball at 70");
       row("free look", game.freeLook ? "ON" : "off", "<kbd>L</kbd>", "");
       row("collision map", game.showMap ? "ON" : "off", "<kbd>C</kbd>", "");
@@ -1077,6 +1190,11 @@
     function key(e, down) {
       var c = codeOf(e), bit = KEYMAP[c];
       if (e.ctrlKey || e.metaKey || e.altKey) return;      // the browser's own shortcuts stay the browser's
+      // AT/HP: an open help page takes every key; attract takes the keys that start a game
+      if ((HP() && HP().key(game, c, down, e.repeat)) || (AT() && AT().key(game, c, down))) {
+        shifts(e); rekey(); e.preventDefault();
+        return;
+      }
       if (game.freeLook && (c === "ArrowUp" || c === "ArrowDown")) {
         lookDir = down ? (c === "ArrowUp" ? -1 : 1) : 0;
         e.preventDefault();
@@ -1093,7 +1211,7 @@
       rekey();
       // EVERY key the page handles is taken from the browser, down and up: a browser with
       // find-as-you-type otherwise starts a search on B, C, L, P, R or I
-      if (/^(Key[PRCLIBKH]|Digit[1-5])$/.test(c)) e.preventDefault(); else return;
+      if (/^(Key[PRCLIBKHT]|Digit[1-5])$/.test(c)) e.preventDefault(); else return;
       if (!down || e.repeat) return;
       toggle(c);
     }
@@ -1120,7 +1238,10 @@
     var pads = doc.querySelectorAll("#pad div"), i;
     function bind(pad) {
       var bit = parseInt(pad.getAttribute("data-k"), 10);
-      function on(e) { padKeys |= bit; latch |= bit; rekey(); pad.className = "on"; e.preventDefault(); }
+      function on(e) {
+        if ((HP() && HP().pad(game, bit)) || (AT() && AT().pad(game, bit))) { e.preventDefault(); return; }   // AT/HP
+        padKeys |= bit; latch |= bit; rekey(); pad.className = "on"; e.preventDefault();
+      }
       function off(e) { padKeys &= ~bit; rekey(); pad.className = ""; e.preventDefault(); }
       if (win.PointerEvent) {
         pad.addEventListener("pointerdown", on);
@@ -1180,13 +1301,20 @@
      * in it. The picture is drawn on every refresh, or on every other one - an
      * APPROXIMATION of the machine's choice between the ball at 70 a second and
      * everything at 35, on a monitor that is usually 60 Hz. */
-    var last = 0, owed = 0, refresh = 0;
+    var last = 0, owed = 0, fowed = 0;
     function loop(now) {
       if (!last) { last = now; t0 = now; }
-      var dt = now - last, n;
+      var dt = now - last, n, ticks;
       last = now;
       if (dt > 100) dt = 100;                      // a hidden tab: do not try to catch up
-      refresh += 1;
+      // GAME FRAMES ARE COUNTED IN TIME, not in the monitor's refreshes: the
+      // camera, attract's pan and its lamps, and help's clock all move once a
+      // game frame, and "every other refresh" ran them at double speed on a
+      // 120 Hz or 144 Hz monitor (the owner, 2026-12-22: attract at twice the pace)
+      fowed += dt * RATE / STEPS / 1000;
+      ticks = Math.floor(fowed);
+      fowed -= ticks;
+      if (ticks > 4) ticks = 4;
       if (!paused) {
         owed += dt * RATE / 1000;
         n = Math.floor(owed);
@@ -1203,17 +1331,17 @@
         game.steps(n, keys);
         stepCount += n;
       }
-      if ((refresh & 1) === 0) {
+      for (n = 0; n < ticks; n++) {
         if (!paused) game.frameTick();
         if (game.freeLook && lookDir) game.cam = Math.max(0, Math.min(WORLD_H - VIEW_H, game.cam + lookDir * 6));
       }
-      if (everyRefresh || (refresh & 1) === 0) present();
+      if (everyRefresh || ticks > 0) present();
       if (now - t0 >= 1000) {
         rate = stepCount * 1000 / (now - t0);
         drawRate = drawn * 1000 / (now - t0);
         stepCount = 0; drawn = 0; t0 = now;
       }
-      if ((refresh & 1) === 0) hud();
+      if (ticks > 0) hud();
       win.requestAnimationFrame(loop);
     }
     present();
@@ -1222,7 +1350,8 @@
     return game;
   }
 
-  root.FFUI = {Game: Game, attach: attach, CAM: CAM, CAM_MODES: CAM_MODES, FPS: FPS, STEPS: STEPS, VIEW_W: VIEW_W, VIEW_H: VIEW_H};
+  root.FFUI = {Game: Game, attach: attach, CAM: CAM, CAM_MODES: CAM_MODES, FPS: FPS, STEPS: STEPS, VIEW_W: VIEW_W, VIEW_H: VIEW_H,
+               PL_SNAP: PL_SNAP, SKILL: {x: SKILL_X, y: SKILL_Y, cell: SKILL_CELL, ball: SKILL_BALL, hole: SKILL_HOLE, past: SKILL_PAST}};
   if (typeof document !== "undefined" && document.getElementById("data")) {
     try {
       root.game = attach(document, window);

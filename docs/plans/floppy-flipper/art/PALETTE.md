@@ -69,13 +69,13 @@ Nothing there has a colour of its own: each takes the indices of a cycle that is
 | 116 | 117 | HORIZON 5 (Z) | HORIZON drop targets | 72 | up |
 | 118 | 119 | HORIZON 6 (O) | HORIZON drop targets | 72 | up |
 | 120 | 121 | HORIZON 7 (N) | HORIZON drop targets | 72 | up |
-| 122 | 123 | stand-up 1 | stand-up lamps | 50 | lit |
-| 124 | 125 | stand-up 2 | stand-up lamps | 41 | off |
+| 122 | 123 | stand-up 1 | stand-up lamps | 44 | lit |
+| 124 | 125 | stand-up 2 | stand-up lamps | 50 | off |
 | 126 | 127 | stand-up 3 | stand-up lamps | 50 | off |
 | 128 | 129 | stand-up 4 | stand-up lamps | 50 | lit |
 | 130 | 131 | left orbit arrow | orbit, ramp and spinner arrows | 105 | lit |
 | 132 | 133 | right orbit arrow | orbit, ramp and spinner arrows | 105 | off |
-| 134 | 135 | ramp arrow | orbit, ramp and spinner arrows | 112 | lit |
+| 134 | 135 | ramp arrow | orbit, ramp and spinner arrows | 115 | lit |
 | 136 | 137 | left spinner lamp | orbit, ramp and spinner arrows | 44 | off |
 | 138 | 139 | right spinner lamp | orbit, ramp and spinner arrows | 44 | lit |
 | 140 | 141 | lock 1 | lock lamps | 60 | lit |
@@ -120,40 +120,44 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | picture | raw bytes | zlib-9 |
 |---|---|---|
-| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44392** |
-| VGA, no dither at all (flat bands) | 192000 | 37693 |
-| VGA, wide ordered dither | 192000 | 47467 |
-| VGA preview (with sprites and display content) | 192000 | 46227 |
-| CGA 320x600, two bits a pixel | 48000 | **16980** |
-| Hercules 640x936, one bit a pixel | 74880 | **25035** |
+| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44254** |
+| VGA, no dither at all (flat bands) | 192000 | 37859 |
+| VGA, wide ordered dither | 192000 | 47375 |
+| VGA preview (with sprites and display content) | 192000 | 46084 |
+| CGA 320x600, two bits a pixel | 48000 | **16966** |
+| Hercules 640x936, one bit a pixel | 74880 | **24931** |
 
 ## The display's dot grid
 
-`display_dots`, `dot_lines` and `dot_gap` in ehlayout.py; `--dots 64x24` renders the table with another. A glass display's x0 and width are multiples of 8 (ehlayout.check). Here: G1 scanner at x 88-216, y 158-206, G2 helm at x 88-216, y 448-496.
+`display_dots`, `dot_lines` and `dot_gap` in ehlayout.py; `--dots 64x24` renders the table with another. A glass display's x0 and width are multiples of 8 (ehlayout.check). Here: G1 scanner at x 80-208, y 158-206, G2 helm at x 88-216, y 448-496.
 
 | option | lines of table a display takes | plate zlib-9 |
 |---|---|---|
-| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43890 |
-| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44392 |
-| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44690 |
-| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44690 |
-| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43881 |
+| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43844 |
+| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44254 |
+| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44531 |
+| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44531 |
+| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43839 |
 
 ## Files
 
 | file | bytes |
 |---|---|
-| eh-vga.png | 47172 |
-| eh-vga-plate.png | 45346 |
-| eh-vga-true.png | 75794 |
-| eh-views.png | 91447 |
-| eh-cga.png | 22050 |
-| eh-cga-plate.png | 20305 |
-| eh-cga-views.png | 34439 |
-| eh-herc.png | 30517 |
-| eh-herc-plate.png | 29589 |
-| eh-herc-views.png | 55391 |
-| eh-cycle.gif | 1103984 |
-| eh-cycle-base.gif | 680204 |
-| eh-display-options.png | 21624 |
-| eh-views-64x24.png | 91447 |
+| eh-vga.png | 47031 |
+| eh-vga-plate.png | 45210 |
+| eh-vga-true.png | 75665 |
+| eh-views.png | 91614 |
+| eh-cga.png | 21993 |
+| eh-cga-plate.png | 20195 |
+| eh-cga-views.png | 34395 |
+| eh-herc.png | 30572 |
+| eh-herc-plate.png | 29579 |
+| eh-cover-vga.png | 1130 |
+| eh-cover-cga.png | 1130 |
+| eh-cover-herc.png | 2127 |
+| eh-cover.json | 4468 |
+| eh-herc-views.png | 55427 |
+| eh-cycle.gif | 1108370 |
+| eh-cycle-base.gif | 676812 |
+| eh-display-options.png | 21626 |
+| eh-views-64x24.png | 91614 |

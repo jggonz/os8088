@@ -1,0 +1,656 @@
+{
+ "camera": {
+  "cga": {
+   "bottom": 408,
+   "cycle_images": 438,
+   "cycle_seconds": 14.6,
+   "hold_images": 15,
+   "hold_ms": 500,
+   "over_images": 150,
+   "page_images": 90,
+   "pan_images": 204,
+   "pan_seconds": 6.8,
+   "speed": 2,
+   "top": 0
+  },
+  "herc": {
+   "bottom": 624,
+   "cycle_images": 338,
+   "cycle_seconds": 13.52,
+   "hold_images": 13,
+   "hold_ms": 520,
+   "over_images": 125,
+   "page_images": 75,
+   "pan_images": 156,
+   "pan_seconds": 6.24,
+   "speed": 4,
+   "top": 0
+  },
+  "vga": {
+   "bottom": 400,
+   "cycle_images": 436,
+   "cycle_seconds": 12.46,
+   "hold_images": 18,
+   "hold_ms": 514,
+   "over_images": 175,
+   "page_images": 105,
+   "pan_images": 200,
+   "pan_seconds": 5.71,
+   "speed": 2,
+   "top": 0
+  }
+ },
+ "chunk": {
+  "b64": "AQsHBAMOBQYHCAkKCwwBAAMABwAPAB8APwB/AH4AfAB4AHAAYABAAAAABQQACAgUERMSFQEAAgAEAAgAEAAIAAQAAgAGBAEKCSknJSomKAEAAgAEAAgAEAAgABAACAAEAAIABQQCBQobHB0eHwEAAgAEAAgAEAAFCAEKAyAhIiMkAQADAAcADwAfAB4AHAAYABAAAAADCAMEBwABAgEAAgAEAAIAAwgCBgEWFxgBAAMABwAGAAQAAAADCAcDCwMEBQEAAgAEAAQIAAQCEA8NDgMABgAMAAkAAQgEAgYrAQAAAAIQBQIEGRoBAAIA",
+  "bytes": 237
+ },
+ "display": [
+  {
+   "a": "EVENT HORIZON",
+   "b": "FLOPPY FLIPPER",
+   "when": ""
+  },
+  {
+   "a": "PRESS ENTER",
+   "b": "TO START A GAME",
+   "when": ""
+  },
+  {
+   "a": "BEST SCORE",
+   "b": "{HIGH}",
+   "when": "high"
+  },
+  {
+   "a": "PRESS H",
+   "b": "FOR HELP",
+   "when": ""
+  }
+ ],
+ "figures": {
+  "cga": {
+   "entry_bytes": 3636,
+   "mean_bytes_an_image": 269.4,
+   "worst_bytes_an_image": 660,
+   "worst_bytes_in_view": 660,
+   "worst_lamps_in_view": 3
+  },
+  "cycle_images": 3360,
+  "entry_lamps": 44,
+  "herc": {
+   "entry_bytes": 5906,
+   "mean_bytes_an_image": 436.4,
+   "worst_bytes_an_image": 1054,
+   "worst_bytes_in_view": 1050,
+   "worst_lamps_in_view": 3
+  },
+  "mean_lamps_an_image": 3.0,
+  "worst_dac_entries_an_image": 8,
+  "worst_lamps_an_image": 4
+ },
+ "groups": [
+  {
+   "cga_bytes_an_image": 11.0,
+   "ids": [
+    "horizon_1__h_",
+    "horizon_2__o_",
+    "horizon_3__r_",
+    "horizon_4__i_",
+    "horizon_5__z_",
+    "horizon_6__o_",
+    "horizon_7__n_"
+   ],
+   "kind": "fill",
+   "lamps": [
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12
+   ],
+   "name": "HORIZON",
+   "pay": 5,
+   "period": 4,
+   "phase": 3,
+   "steps": [
+    1,
+    3,
+    7,
+    15,
+    31,
+    63,
+    127,
+    126,
+    124,
+    120,
+    112,
+    96,
+    64,
+    0
+   ],
+   "why": "the word spells itself down the bank, then goes out letter by letter",
+   "width": 1
+  },
+  {
+   "cga_bytes_an_image": 31.6,
+   "ids": [
+    "left_spinner_lamp",
+    "left_orbit_arrow",
+    "ramp_arrow",
+    "right_orbit_arrow",
+    "right_spinner_lamp"
+   ],
+   "kind": "bounce",
+   "lamps": [
+    20,
+    17,
+    19,
+    18,
+    21
+   ],
+   "name": "shot arrows",
+   "pay": 8,
+   "period": 4,
+   "phase": 0,
+   "steps": [
+    1,
+    2,
+    4,
+    8,
+    16,
+    8,
+    4,
+    2
+   ],
+   "why": "one light sweeps across the table's five shots and back",
+   "width": 1
+  },
+  {
+   "cga_bytes_an_image": 37.0,
+   "ids": [
+    "kickback",
+    "left_outlane",
+    "left_inlane",
+    "shoot_again",
+    "right_inlane",
+    "right_outlane"
+   ],
+   "kind": "bounce",
+   "lamps": [
+    41,
+    39,
+    37,
+    42,
+    38,
+    40
+   ],
+   "name": "lower lanes",
+   "pay": 9,
+   "period": 4,
+   "phase": 1,
+   "steps": [
+    1,
+    2,
+    4,
+    8,
+    16,
+    32,
+    16,
+    8,
+    4,
+    2
+   ],
+   "why": "one light sweeps the lanes round the flippers, through SHOOT AGAIN, and back",
+   "width": 1
+  },
+  {
+   "cga_bytes_an_image": 40.8,
+   "ids": [
+    "mode__time_dilation",
+    "mode__gravity_shift",
+    "mode__lights_out",
+    "mode__hawking_radiation",
+    "mode__spaghettification"
+   ],
+   "kind": "chase",
+   "lamps": [
+    27,
+    28,
+    29,
+    30,
+    31
+   ],
+   "name": "modes",
+   "pay": 10,
+   "period": 4,
+   "phase": 2,
+   "steps": [
+    1,
+    2,
+    4,
+    8,
+    16
+   ],
+   "why": "the five mode lamps chase along their arc under the hole",
+   "width": 1
+  },
+  {
+   "cga_bytes_an_image": 10.5,
+   "ids": [
+    "bonus_2x",
+    "bonus_3x",
+    "bonus_4x",
+    "bonus_5x",
+    "bonus_6x"
+   ],
+   "kind": "fill",
+   "lamps": [
+    32,
+    33,
+    34,
+    35,
+    36
+   ],
+   "name": "bonus ladder",
+   "pay": 3,
+   "period": 8,
+   "phase": 1,
+   "steps": [
+    1,
+    3,
+    7,
+    15,
+    31,
+    30,
+    28,
+    24,
+    16,
+    0
+   ],
+   "why": "2X to 6X climb, then empty from 2X up",
+   "width": 1
+  },
+  {
+   "cga_bytes_an_image": 21.3,
+   "ids": [
+    "top_lane_1",
+    "top_lane_2",
+    "top_lane_3"
+   ],
+   "kind": "bounce",
+   "lamps": [
+    0,
+    1,
+    2
+   ],
+   "name": "top lanes",
+   "pay": 7,
+   "period": 8,
+   "phase": 3,
+   "steps": [
+    1,
+    2,
+    4,
+    2
+   ],
+   "why": "the lane light walks across and back, as the flippers move it in a game",
+   "width": 1
+  },
+  {
+   "cga_bytes_an_image": 7.8,
+   "ids": [
+    "lock_1",
+    "lock_2",
+    "lock_3"
+   ],
+   "kind": "fill",
+   "lamps": [
+    22,
+    23,
+    24
+   ],
+   "name": "locks",
+   "pay": 1,
+   "period": 8,
+   "phase": 2,
+   "steps": [
+    1,
+    3,
+    7,
+    6,
+    4,
+    0
+   ],
+   "why": "one, two, three probes locked; then released one by one",
+   "width": 1
+  },
+  {
+   "cga_bytes_an_image": 74.7,
+   "ids": [
+    "bumper_1_flash",
+    "bumper_2_flash",
+    "bumper_3_flash"
+   ],
+   "kind": "chase",
+   "lamps": [
+    3,
+    4,
+    5
+   ],
+   "name": "bumpers",
+   "pay": 11,
+   "period": 8,
+   "phase": 7,
+   "steps": [
+    1,
+    2,
+    4
+   ],
+   "why": "the three flash in turn, round the cluster",
+   "width": 1
+  },
+  {
+   "cga_bytes_an_image": 8.8,
+   "ids": [
+    "stand_up_4",
+    "stand_up_3",
+    "stand_up_1",
+    "stand_up_2"
+   ],
+   "kind": "chase",
+   "lamps": [
+    16,
+    15,
+    13,
+    14
+   ],
+   "name": "stand-ups",
+   "pay": 2,
+   "period": 8,
+   "phase": 0,
+   "steps": [
+    3,
+    6,
+    12,
+    9
+   ],
+   "why": "two of the four lit, the pair moving down the right side",
+   "width": 2
+  },
+  {
+   "cga_bytes_an_image": 11.0,
+   "ids": [
+    "jackpot"
+   ],
+   "kind": "blink",
+   "lamps": [
+    43
+   ],
+   "name": "jackpot",
+   "pay": 6,
+   "period": 8,
+   "phase": 4,
+   "steps": [
+    1,
+    0
+   ],
+   "why": "the one lamp under the upper display blinks slowly",
+   "width": 1
+  },
+  {
+   "cga_bytes_an_image": 10.9,
+   "ids": [
+    "wormhole_a_lamp",
+    "wormhole_b_lamp"
+   ],
+   "kind": "alt",
+   "lamps": [
+    25,
+    26
+   ],
+   "name": "wormholes",
+   "pay": 4,
+   "period": 16,
+   "phase": 5,
+   "steps": [
+    1,
+    2
+   ],
+   "why": "A, then B: the two ends of the passage take turns",
+   "width": 1
+  }
+ ],
+ "hold_ms": 500,
+ "images_a_second": {
+  "cga": 30,
+  "herc": 25,
+  "vga": 35
+ },
+ "lamps": [
+  {
+   "id": "top_lane_1",
+   "n": 0,
+   "name": "top lane 1"
+  },
+  {
+   "id": "top_lane_2",
+   "n": 1,
+   "name": "top lane 2"
+  },
+  {
+   "id": "top_lane_3",
+   "n": 2,
+   "name": "top lane 3"
+  },
+  {
+   "id": "bumper_1_flash",
+   "n": 3,
+   "name": "bumper 1 flash"
+  },
+  {
+   "id": "bumper_2_flash",
+   "n": 4,
+   "name": "bumper 2 flash"
+  },
+  {
+   "id": "bumper_3_flash",
+   "n": 5,
+   "name": "bumper 3 flash"
+  },
+  {
+   "id": "horizon_1__h_",
+   "n": 6,
+   "name": "HORIZON 1 (H)"
+  },
+  {
+   "id": "horizon_2__o_",
+   "n": 7,
+   "name": "HORIZON 2 (O)"
+  },
+  {
+   "id": "horizon_3__r_",
+   "n": 8,
+   "name": "HORIZON 3 (R)"
+  },
+  {
+   "id": "horizon_4__i_",
+   "n": 9,
+   "name": "HORIZON 4 (I)"
+  },
+  {
+   "id": "horizon_5__z_",
+   "n": 10,
+   "name": "HORIZON 5 (Z)"
+  },
+  {
+   "id": "horizon_6__o_",
+   "n": 11,
+   "name": "HORIZON 6 (O)"
+  },
+  {
+   "id": "horizon_7__n_",
+   "n": 12,
+   "name": "HORIZON 7 (N)"
+  },
+  {
+   "id": "stand_up_1",
+   "n": 13,
+   "name": "stand-up 1"
+  },
+  {
+   "id": "stand_up_2",
+   "n": 14,
+   "name": "stand-up 2"
+  },
+  {
+   "id": "stand_up_3",
+   "n": 15,
+   "name": "stand-up 3"
+  },
+  {
+   "id": "stand_up_4",
+   "n": 16,
+   "name": "stand-up 4"
+  },
+  {
+   "id": "left_orbit_arrow",
+   "n": 17,
+   "name": "left orbit arrow"
+  },
+  {
+   "id": "right_orbit_arrow",
+   "n": 18,
+   "name": "right orbit arrow"
+  },
+  {
+   "id": "ramp_arrow",
+   "n": 19,
+   "name": "ramp arrow"
+  },
+  {
+   "id": "left_spinner_lamp",
+   "n": 20,
+   "name": "left spinner lamp"
+  },
+  {
+   "id": "right_spinner_lamp",
+   "n": 21,
+   "name": "right spinner lamp"
+  },
+  {
+   "id": "lock_1",
+   "n": 22,
+   "name": "lock 1"
+  },
+  {
+   "id": "lock_2",
+   "n": 23,
+   "name": "lock 2"
+  },
+  {
+   "id": "lock_3",
+   "n": 24,
+   "name": "lock 3"
+  },
+  {
+   "id": "wormhole_a_lamp",
+   "n": 25,
+   "name": "wormhole A lamp"
+  },
+  {
+   "id": "wormhole_b_lamp",
+   "n": 26,
+   "name": "wormhole B lamp"
+  },
+  {
+   "id": "mode__time_dilation",
+   "n": 27,
+   "name": "mode: time dilation"
+  },
+  {
+   "id": "mode__gravity_shift",
+   "n": 28,
+   "name": "mode: gravity shift"
+  },
+  {
+   "id": "mode__lights_out",
+   "n": 29,
+   "name": "mode: lights out"
+  },
+  {
+   "id": "mode__hawking_radiation",
+   "n": 30,
+   "name": "mode: hawking radiation"
+  },
+  {
+   "id": "mode__spaghettification",
+   "n": 31,
+   "name": "mode: spaghettification"
+  },
+  {
+   "id": "bonus_2x",
+   "n": 32,
+   "name": "bonus 2X"
+  },
+  {
+   "id": "bonus_3x",
+   "n": 33,
+   "name": "bonus 3X"
+  },
+  {
+   "id": "bonus_4x",
+   "n": 34,
+   "name": "bonus 4X"
+  },
+  {
+   "id": "bonus_5x",
+   "n": 35,
+   "name": "bonus 5X"
+  },
+  {
+   "id": "bonus_6x",
+   "n": 36,
+   "name": "bonus 6X"
+  },
+  {
+   "id": "left_inlane",
+   "n": 37,
+   "name": "left inlane"
+  },
+  {
+   "id": "right_inlane",
+   "n": 38,
+   "name": "right inlane"
+  },
+  {
+   "id": "left_outlane",
+   "n": 39,
+   "name": "left outlane"
+  },
+  {
+   "id": "right_outlane",
+   "n": 40,
+   "name": "right outlane"
+  },
+  {
+   "id": "kickback",
+   "n": 41,
+   "name": "kickback"
+  },
+  {
+   "id": "shoot_again",
+   "n": 42,
+   "name": "shoot again"
+  },
+  {
+   "id": "jackpot",
+   "n": 43,
+   "name": "jackpot"
+  }
+ ],
+ "note": "written by sim/ffattract.py from art/props/props.json; do not edit. sim/ATTRACT.md is the rule.",
+ "over_ms": 5000,
+ "page_ms": 3000,
+ "table": "EVENT HORIZON"
+}

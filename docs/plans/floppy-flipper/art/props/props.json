@@ -277,25 +277,43 @@
    "x": 296,
    "y": 554,
    "w": 24,
-   "h": 30,
+   "h": 24,
    "poses": [
     "rest",
-    "half",
-    "full"
+    "pull1",
+    "pull2",
+    "pull3",
+    "pull4",
+    "pull5",
+    "pull6",
+    "pull7",
+    "pull8"
    ],
    "class": "FAST",
    "vga": "poses",
-   "state": "charge * 3 / (PL_MAX + 1) while the ball is in the plunger lane; rest otherwise",
+   "state": "while the ball is in the plunger lane (state PLAY, region PLUNGER) and charge is not 0: pose (2 * charge + PL_STEP - 1) / PL_STEP, whole, 1 to 8 (PL_MAX is 4 * PL_STEP: two poses a notch, and the notch is (pose - 1) / 2). Otherwise rest - but for the eight steps after EV_PLUNGE, when the cap is seen on its way back: the pose the pull had reached, halved (whole) for the first four steps and quartered for the next four",
+   "ball_dy": [
+    0,
+    2,
+    4,
+    6,
+    8,
+    10,
+    12,
+    14,
+    16
+   ],
+   "note": "ball_dy: lines the BALL is drawn below where the model has it while that pose shows and the ball lies on the plunger - it rides the cap down (the model's ball does not move while it charges). A card short of room takes every second pose (rest, pull2, pull4, pull6, pull8): one a notch",
    "herc": {
     "x": 592,
     "y": 864,
     "w": 48,
-    "h": 48
+    "h": 38
    },
    "bytes": {
-    "vga": 2160,
-    "cga": 540,
-    "herc": 864
+    "vga": 5184,
+    "cga": 1296,
+    "herc": 2052
    }
   },
   {
@@ -2108,9 +2126,9 @@
   {
    "id": "ramp_arrow",
    "kind": "lamp",
-   "x": 192,
-   "y": 373,
-   "w": 24,
+   "x": 200,
+   "y": 342,
+   "w": 16,
    "h": 18,
    "poses": [
     "off",
@@ -2162,15 +2180,15 @@
     null
    ],
    "herc": {
-    "x": 384,
-    "y": 581,
-    "w": 48,
+    "x": 400,
+    "y": 533,
+    "w": 32,
     "h": 29
    },
    "bytes": {
     "vga": 0,
-    "cga": 216,
-    "herc": 348
+    "cga": 144,
+    "herc": 232
    }
   },
   {

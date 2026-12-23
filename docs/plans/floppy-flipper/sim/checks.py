@@ -30,6 +30,30 @@ over the art at the tube's true shape), and exits 1 if a hard check fails:
   (f) how hard each shot is: over a spread of ways a ball reaches a flipper,
       a flip at every step it is over the flipper; the fraction that make
       the shot, and the timing window
+  (n) the plunger: for EVERY length of pull, at 140, 120 and 100 steps a
+      second (and the page's trial rate, 70), the ball's flight. HARD: each
+      notch of the pull sends it to its own place (the right, the middle and
+      the left top lane, then round the arch to the left orbit lane); each of
+      a notch's four places does so by a path of its own, none of them a
+      dawdle or a near miss; the flight is the same whatever the ball was
+      doing when the key went down; the speeds rise across the whole pull;
+      no notch is shorter than 100 ms; and every launch is A FAIR START: by
+      itself, before the ball has left the top, it goes down its own lane, at
+      most once more back through it and into no other (a few may do "a bit"
+      more: three entries, two lanes), scores at most half a skill shot,
+      never completes the three lanes, steps the bonus multiplier once at
+      most whatever was lit and however the lights are moved, and makes the
+      skill shot when its lane is the wanted one and never otherwise
+  (o) the ball save: one a ball. HARD: with nobody at the flippers every
+      game ends, each ball saved once at most; plunging for the skill shot
+      and draining cannot be repeated; a ball that falls back to the plunger
+      spends no save; the ball after a lock has one; the clock stands in a hold
+
+    python3 docs/plans/floppy-flipper/sim/checks.py --plunger [RATE ...]
+        looks for the plunger's sixteen launch speeds a rate again and prints
+        the table for ffsim.PL_FOUND (plunger_find says how they are chosen).
+        Needed after any change to the walls above line 150: (n) fails until
+        they are right
 
 The JavaScript port has its own check: make_trace.py, then node trace_check.js.
 """
@@ -217,7 +241,7 @@ class Auto:
         self.hold = [0, 0, 0]
         self.rest = [0, 0, 0]
         self.thr = [self.rnd(6, 20) * 256 for _ in range(3)]
-        self.plunge = self.rnd(30, 140)
+        self.plunge = self.rnd(8, S.K["PL_MAX"] + 8)      # any of the plunger's four notches
         self.ptime = 0
 
     def rnd(self, a, b):
@@ -237,10 +261,10 @@ class Auto:
                     k |= K_PLUNGE
             elif self.ptime > 30 + self.plunge + 200:
                 self.ptime = 0
-                self.plunge = self.rnd(30, 140)
+                self.plunge = self.rnd(8, S.K["PL_MAX"] + 8)
         else:
             if self.ptime:
-                self.plunge = self.rnd(30, 140)
+                self.plunge = self.rnd(8, S.K["PL_MAX"] + 8)
             self.ptime = 0
         for i in range(3):
             F = S.FL[i]
@@ -402,7 +426,7 @@ def scripted():
     paths = []
     cols = [(255, 80, 80), (255, 200, 60), (120, 255, 120), (90, 200, 255), (255, 120, 255)]
     marks = []
-    for i, hold in enumerate((20, 50, 80, 110, 140)):
+    for i, hold in enumerate((3, 20, 60, 100, 150)):         # a tap, and one pull in each notch
         S = new_sim()
         keys = [0] * 30 + [K_PLUNGE] * hold + [0] * (140 * 8)
         pts = []
@@ -427,6 +451,794 @@ def scripted():
             pts.append((S.x, S.y, S.level))
         paths.append((cols[i], pts))
     say("(a) wrote " + os.path.basename(plot(paths, "check-a-drops.png", (), "five balls dropped at line 230, no flipping")))
+
+
+# ------------------------------------------------------ (n) the plunger --
+PL_WANT = ["top lane 3", "top lane 2", "top lane 1", "left orbit lane"]
+# what a launch must be to be one of a notch's (times in steps at 140 a second, scaled to the rate)
+PL_LANE_T = 40            # a ball that has entered a top lane is through it, downward, within this (286 ms)
+PL_TOP_T = 190            # from the plunger's gate to a top lane within this (1.36 s): no rattling about first
+PL_ORBIT_T = 260          # from the gate round the arch to line 200 of the left orbit lane within this (1.86 s)
+PL_APART = 8.0            # two flights are DIFFERENT PATHS when one of them goes somewhere the other never
+                          # comes within this many units of (a ball is 16 across)
+# A FAIR START (the owner, 2026-12-22: "A few too many of the plunger positions end up getting massive bonus
+# counts from the top lights ... it means the 'best shot' is that one, regardless of what is actually 'lit'").
+# A launch is followed, hands off, until the ball has LEFT THE TOP - its centre under line PL_OFF_LINE, which is
+# under the lowest bumper - and by itself it may do no more than this on the way:
+PL_OFF_LINE = 135         # the lowest bumper's foot is line 119 and a ball is 7 lines up and down
+PL_OFF_T = 840            # ... and it has left within this of the gate shutting (6 s): the tally is the whole of it
+PL_ENTRIES = 2            # top-lane entries: its own lane, and at most once more back through it off the bumper
+                          # below - and NO other lane, so it lights one lamp, cannot complete the three by itself
+                          # and cannot make a skill shot it was not aimed at. (The orbit's notch: none.)
+PL_POINTS = 2500          # what it scores by itself, the skill shot aside: half a skill shot's 5,000
+# "A bit is ok": where a notch cannot have four different paths from launches like that, a place may be one
+# that does A BIT more - never more than this, and never more than PL_BIT_MOST of a rate's sixteen:
+PL_BIT_ENTRIES = 3        # three entries in all (two cannot complete a second set whatever was lit before)
+PL_BIT_LANES = 2          # ... in two lanes at most: it still cannot complete the three by itself
+PL_BIT_MOST = 4
+
+
+def plunge_flight(S, secs=10, keys=None):
+    """Follow a ball just let go, to where it goes: the first top lane it
+    enters, or the left orbit lane if it comes round the arch and down it
+    first, or `back` if it lies in the plunger lane again without having left
+    it. -> dict(dest, skill, t: steps from the release to there, gate: steps to
+    the plunger's gate shutting, entry: (x, line, vx, vy) there, lane: for a top
+    lane (`down` or `up`: the way the ball left it, steps it spent in it),
+    hits: contacts on the way from the gate, path: where the ball was each
+    step from the gate to there (and through the lane), true units, top: what
+    the ball did by itself before it left the top of the table - dict(lanes:
+    the top lanes it entered, in order (0 the left), sets: times it completed
+    the three, bumps, pts: what it scored, a skill shot aside, left: steps from
+    the gate to its centre passing under line PL_OFF_LINE, None if it had not
+    by PL_OFF_T, skill: skill shots made) - None for a ball that came `back`).
+    The keys are up, or keys(i) at step i."""
+    K, R = S.K, S.R
+    f = dict(dest=None, skill=False, t=0, gate=None, entry=None, lane=None, hits=0, path=[], top=None)
+    lvx, lvy, hit_at = S.vx, S.vy, -9
+    there = False                                        # the flight to its destination is known
+    top = dict(lanes=[], sets=0, bumps=0, pts=0, left=None, skill=0)
+    s0 = S.score
+    off = int(PL_OFF_T * K["RATE"] / 140.0)
+    for i in range(1, int(secs * K["RATE"]) + 1):
+        S.step(keys(i) if keys else 0)
+        ln = S.line(S.y)
+        for e in S.ev:
+            if e >> 8 == ffsim.EV_LAUNCH:
+                f["gate"] = i
+            elif e >> 8 == ffsim.EV_TOPLANE:
+                top["lanes"].append(e & 255)
+                if f["dest"] is None:
+                    f["dest"] = "top lane %d" % ((e & 255) + 1)
+            elif e >> 8 == ffsim.EV_SKILL:
+                top["skill"] += 1
+                if not there:
+                    f["skill"] = True
+            elif e >> 8 == ffsim.EV_LANES:
+                top["sets"] += 1
+            elif e >> 8 == ffsim.EV_BUMPER:
+                top["bumps"] += 1
+        if not there:
+            if f["gate"] is not None and f["lane"] is None:
+                f["path"].append((S.x / 256.0, S.y / 256.0))
+                if f["entry"] is None and abs(S.vx - lvx) + abs(S.vy - lvy) > 8 * K["G"] + 8 + (abs(lvx) + abs(lvy)) // 128:
+                    if i - hit_at > 3:
+                        f["hits"] += 1
+                    hit_at = i
+            lvx, lvy = S.vx, S.vy
+            if f["dest"] is None and not S.gate and S.reg == R["ORBIT_L"] and S.vy > 0 and ln > 200:
+                f["dest"] = "left orbit lane"
+            if f["dest"] is None and S.gate and i > 30 and S.vy == 0 and S.y > S.T["plunger"]["rest_y"] - K["PL_REST"]:
+                f["dest"] = "back"
+            if f["dest"] and f["entry"] is None:
+                f["t"], f["entry"] = i, (S.x >> 8, ln, S.vx, S.vy)
+                if not f["dest"].startswith("top"):
+                    if f["dest"] == "back":
+                        return f
+                    there = True
+            if f["entry"] is not None and not there and S.reg != R["TOPLANE1"] + int(f["dest"][-1]) - 1:
+                f["lane"] = ("down" if ln > 45 else "up", i - f["t"])
+                there = True
+        if there:                                        # ... and on, until it has left the top
+            f["top"] = top
+            top["pts"] = S.score - s0 - 5000 * top["skill"]
+            if ln > PL_OFF_LINE and S.reg != R["PLUNGER"]:
+                top["left"] = i - f["gate"]
+                return f
+            if i - f["gate"] > off:
+                return f
+    f["dest"] = f["dest"] or "nothing in %d s" % secs
+    return f
+
+
+def plunge_dest(S, secs=10):
+    f = plunge_flight(S, secs)
+    return f["dest"], f["skill"]
+
+
+def flight_fault(f, K, bit=False):
+    """Why a flight is not fit to be a notch's launch ('' if it is). `bit`: by
+    the limits of a launch that does a bit more at the top (PL_BIT_*)."""
+    k = K["RATE"] / 140.0
+    if f["dest"] not in PL_WANT or f["gate"] is None:
+        return "goes to %s" % f["dest"]
+    air = f["t"] - f["gate"]
+    if f["dest"].startswith("top"):
+        if f["lane"] is None or f["lane"][0] != "down":
+            return "does not go down through the lane"
+        if f["lane"][1] > PL_LANE_T * k:
+            return "only just makes the lane (%d ms in it)" % (1000 * f["lane"][1] / K["RATE"])
+        if air > PL_TOP_T * k:
+            return "dawdles (%d ms from the gate to the lane)" % (1000 * air / K["RATE"])
+    elif air > PL_ORBIT_T * k:
+        return "dawdles (%d ms from the gate to the orbit lane)" % (1000 * air / K["RATE"])
+    return top_fault(f, K, bit)
+
+
+def top_fault(f, K, bit=False):
+    """Why a launch is not a FAIR START ('' if it is): what the ball collects by
+    itself before it has left the top (PL_OFF_LINE, PL_OFF_T, PL_ENTRIES,
+    PL_POINTS; with `bit`, PL_BIT_ENTRIES and PL_BIT_LANES for PL_ENTRIES)."""
+    top = f["top"]
+    own = int(f["dest"][-1]) - 1 if f["dest"].startswith("top") else None
+    if top is None or top["left"] is None:
+        return "is still at the top %.0f s after the gate" % (PL_OFF_T / 140.0)
+    lanes = top["lanes"]
+    seen = " ".join(str(a + 1) for a in lanes)
+    if own is None and lanes:
+        return "goes into a top lane as well (%s)" % seen
+    if bit:
+        if len(lanes) > PL_BIT_ENTRIES:
+            return "rattles: %d top-lane entries (%s)" % (len(lanes), seen)
+        if len(set(lanes)) > PL_BIT_LANES:
+            return "goes through all three top lanes (%s)" % seen
+    else:
+        if [a for a in lanes if a != own]:
+            return "goes into another top lane as well (%s)" % seen
+        if len(lanes) > PL_ENTRIES:
+            return "enters its lane %d times" % len(lanes)
+    if top["sets"]:
+        return "completes the top lanes by itself"
+    if top["pts"] > PL_POINTS:
+        return "collects %d points by itself" % top["pts"]
+    return ""
+
+
+def top_words(f, K):
+    """What a launch did by itself before it left the top, in a few words."""
+    top = f["top"]
+    if top is None:
+        return "-"
+    return "at the top: lanes %s, %d bumper%s, %d points, gone in %s%s" % (
+        " ".join(str(a + 1) for a in top["lanes"]) or "none", top["bumps"], "" if top["bumps"] == 1 else "s", top["pts"],
+        ("%.1f s" % (top["left"] / float(K["RATE"]))) if top["left"] else "NOT %.0f s" % (PL_OFF_T / 140.0),
+        ", %d SET%s" % (top["sets"], "" if top["sets"] == 1 else "S") if top["sets"] else "")
+
+
+def dense(path, gap=3.0):
+    """A path's points with more between them, so that none is over `gap` from the next."""
+    out = [path[0]]
+    for (ax, ay), (bx, by) in zip(path, path[1:]):
+        n = int(max(abs(bx - ax), abs(by - ay)) / gap) + 1
+        out += [(ax + (bx - ax) * k / n, ay + (by - ay) * k / n) for k in range(1, n + 1)]
+    return np.array(out, np.float32)
+
+
+def paths_apart(a, b):
+    """How far apart two paths get: the furthest any point of one is from the
+    whole of the other (true units). Timing is not in it: the same line run
+    faster is the same path."""
+    d = np.hypot(a[:, None, 0] - b[None, :, 0], a[:, None, 1] - b[None, :, 1])
+    return float(max(d.min(1).max(), d.min(0).max()))
+
+
+def launch_at(K, v, table=None):
+    """The flight of a launch at speed v, whatever the notch."""
+    K2 = dict(K)
+    K2["PL_V"] = [v] * 16
+    S = new_sim(K=K2, table=table)
+    S.step(0)
+    S.step(K_PLUNGE)
+    return plunge_flight(S)
+
+
+def plunger_rows(rate, table=None, K=None):
+    """The flight for every length of pull, from two beginnings: the key down
+    from the very step the ball is served (the charge then counts from the
+    moment the ball lies still enough), and the key down once the ball has
+    come to rest. -> (K, [flight a charge, flight a charge])."""
+    K = K or ffsim.build_constants(rate)
+    out = []
+    for pre in (0, 70):
+        row = []
+        for charge in range(1, K["PL_MAX"] + 9):
+            S = new_sim(K=K, table=table)
+            S.step(0)                                    # the serve
+            for _ in range(pre):
+                S.step(0)
+            n = 0
+            while S.charge < min(charge, K["PL_MAX"]) and n < 10 * rate:
+                S.step(K_PLUNGE)
+                n += 1
+            for _ in range(charge - K["PL_MAX"]):        # held against the stop
+                S.step(K_PLUNGE)
+            row.append(plunge_flight(S))
+        out.append(row)
+    return K, out
+
+
+def launch_place(K, i, lanes=0, want=None, taps=0, table=None):
+    """Place i of the pull (0..15), let go with the ball at rest, and followed out
+    of the top: with the top lanes' lights `lanes` to begin with, the skill
+    shot wanting lane `want`, and - `taps` - a flipper pressed every `taps`
+    steps, the left and the right in turn (which moves the lights)."""
+    S = new_sim(K=K, table=table)
+    S.step(0)
+    for _ in range(70):
+        S.step(0)
+    S.lanes = lanes
+    if want is not None:
+        S.skill_lane = want
+    n = 0
+    while S.charge < i * K["PL_SUB"] + 1 and n < 10 * K["RATE"]:
+        S.step(K_PLUNGE)
+        n += 1
+    keys = (lambda t: (K_LEFT if (t // taps) & 1 else K_RIGHT) if t % taps < taps // 2 else 0) if taps else None
+    return plunge_flight(S, keys=keys)
+
+
+def plot_places(K, fl, name):
+    """The sixteen flights of a rate, a panel a notch, on the top of the table (x3 by x3.6)."""
+    z = np.load(os.path.join(HERE, "eh.plate.npz"), allow_pickle=True)
+    rgb = Image.fromarray((z["pal"][z["plate"]].astype(np.float32) * 0.62).astype(np.uint8))
+    sx, sy = 3, 3.6
+    cols = [(255, 80, 80), (255, 220, 60), (90, 255, 120), (90, 200, 255)]
+    panels = []
+    for n in range(4):
+        h = 150 if n < 3 else 260
+        im = rgb.crop((0, 0, 320, h)).resize((int(320 * sx), int(h * sy)), Image.NEAREST)
+        d = ImageDraw.Draw(im)
+        d.text((6, 4), "%d steps a second, notch %d: %s" % (K["RATE"], n, PL_WANT[n]), fill=(255, 255, 255))
+        for j in range(4):
+            f = fl[4 * n + j]
+            if len(f["path"]) > 1:
+                d.line([(x * sx, y / ASPECT * sy) for x, y in f["path"]], fill=cols[j], width=2)
+            d.text((6, 16 + 12 * j), "place %d: speed %d, %d ms from the key's release" % (
+                j, K["PL_V"][4 * n + j], 1000 * f["t"] / K["RATE"]), fill=cols[j])
+        panels.append(im)
+    w0, h0 = panels[0].size
+    sheet = Image.new("RGB", (2 * w0 + 8, h0 + panels[3].size[1] + 8), (0, 0, 0))
+    for im, at in zip(panels, ((0, 0), (w0 + 8, 0), (0, h0 + 8), (w0 + 8, h0 + 8))):
+        sheet.paste(im, at)
+    path = os.path.join(HERE, name)
+    sheet.save(path, optimize=True)
+    return path
+
+
+def flight_key(f):
+    """What a flight IS, from the launch on: not how long after the key's release the launch came."""
+    top = f["top"] or {}
+    return (f["dest"], f["t"] - (f["gate"] or 0), f["entry"], f["lane"], f["hits"],
+            tuple(top.get("lanes", ())), top.get("sets"), top.get("bumps"), top.get("pts"), top.get("left"))
+
+
+def fair_start(rate, K, fl, bits, fail):
+    """(n), the second half: A LAUNCH IS A FAIR START. What each of the sixteen
+    collects by itself before the ball has left the top, HARD: see PL_OFF_LINE."""
+    tops = [f["top"] or dict(lanes=[], sets=0, bumps=0, pts=0, left=None) for f in fl]
+    own = [2 - (i >> 2) if i < 12 else None for i in range(16)]
+    say("          A FAIR START. By itself, hands off and the lights dark, until the ball is under line %d: the sixteen enter" % PL_OFF_LINE)
+    say("            top lanes %d times in all (%s), %d of them a lane the pull was not aimed at; they complete the three" % (
+        sum(len(t["lanes"]) for t in tops), ", ".join("%d launches %d" % (sum(1 for t in tops if len(t["lanes"]) == k), k)
+                                                      for k in sorted({len(t["lanes"]) for t in tops})),
+        sum(1 for i, t in enumerate(tops) for a in t["lanes"] if a != own[i])))
+    say("            %d times; the most one scores is %d (the skill shot is 5,000 more) and the longest stays %.1f s" % (
+        sum(t["sets"] for t in tops), max(t["pts"] for t in tops), max((t["left"] or 0) for t in tops) / float(rate)))
+    if bits:
+        say("            %d of the sixteen do A BIT more than its own lane twice (place %s): the limit is %d" % (
+            len(bits), ", ".join("%d/%d" % (i >> 2, i & 3) for i in bits), PL_BIT_MOST))
+    if len(bits) > PL_BIT_MOST:
+        fail.append("the plunger at %d steps a second: %d launches do more than a fair start's own lane" % (rate, len(bits)))
+    if any(t["sets"] for t in tops):
+        fail.append("the plunger at %d steps a second: a launch completes the top lanes by itself" % rate)
+    # whatever was lit before, and with the lights moved under it: the multiplier is stepped once at most
+    worst, stepped, n = 0, 0, 0
+    for i in range(16):
+        for lanes in range(7):                           # (all three lit does not last: they clear at once)
+            f = launch_place(K, i, lanes=lanes)
+            n += 1
+            stepped += 1 if f["top"]["sets"] else 0
+            worst = max(worst, f["top"]["sets"])
+            if flight_key(f)[:6] != flight_key(fl[i])[:6]:
+                fail.append("the plunger at %d steps a second: place %d flies otherwise with lanes lit" % (rate, i))
+    tapped = 0
+    for i in range(16):
+        for taps in (tim_steps(rate, 40), tim_steps(rate, 26)):
+            for lanes in (0, 3, 5, 6):
+                f = launch_place(K, i, lanes=lanes, taps=taps)
+                tapped = max(tapped, f["top"]["sets"])
+                if flight_key(f)[:6] != flight_key(fl[i])[:6]:
+                    fail.append("the plunger at %d steps a second: place %d flies otherwise with the flippers tapped" % (rate, i))
+    say("            with the lights in each of their seven states to begin with: %d of the %d launches step the multiplier, none more than %s;" % (
+        stepped, n, "once" if worst <= 1 else "%d TIMES" % worst))
+    say("            and with a flipper tapped every 290 or 190 ms to move the lights under the ball, none more than %s" % (
+        "once" if tapped <= 1 else "%d TIMES" % tapped))
+    if worst > 1 or tapped > 1:
+        fail.append("the plunger at %d steps a second: a launch steps the bonus multiplier more than once" % rate)
+    # the skill shot is the lane the pull was aimed at, and no other
+    made, stray, low, high = 0, [], None, 0
+    for i in range(16):
+        for want in range(3):
+            f = launch_place(K, i, want=want)
+            got = f["top"]["skill"]
+            total = f["top"]["pts"] + 5000 * got
+            if want == own[i]:
+                made += 1 if got == 1 else 0
+                low = total if low is None else min(low, total)
+            else:
+                high = max(high, total)
+                if got:
+                    stray.append("%d/%d for lane %d" % (i >> 2, i & 3, want + 1))
+    say("            the skill shot: made by %d of the 12 places aimed at the wanted lane, and by %s of the 36 that are not;" % (
+        made, ("%d (%s)" % (len(stray), ", ".join(stray))) if stray else "none"))
+    say("            the least a launch aimed at the wanted lane scores is %d, the most one that is not %d" % (low or 0, high))
+    if made != 12:
+        fail.append("the plunger at %d steps a second: the skill shot is made from %d of 12 places" % (rate, made))
+    if stray:
+        fail.append("the plunger at %d steps a second: a pull makes a skill shot it was not aimed at (%s)" % (rate, ", ".join(stray)))
+    if low is None or low <= 2 * high:
+        fail.append("the plunger at %d steps a second: a launch not aimed at the wanted lane scores %d, the least aimed one %d" % (rate, high, low or 0))
+
+
+def tim_steps(rate, x):
+    """x steps at 140 a second, at `rate`."""
+    return max(2, int(round(x * rate / 140.0)))
+
+
+def plunger_check(fail):
+    say("(n) THE PLUNGER: a pull is four NOTCHES of four PLACES, and the place the pull has reached when the key is")
+    say("    let go picks the launch (ffsim: PL_SUB, PL_V). A notch is a destination - the first top lane the ball")
+    say("    enters, or the left orbit lane if it rounds the arch and comes down it - and a place in the notch is")
+    say("    another way there. EVERY length of pull is launched, from two beginnings (the key down from the serve,")
+    say("    and the key down with the ball at rest). Per place: the pull that picks it, the speed, where the ball")
+    say("    goes, how long the flight is from the key's release, where it comes into the lane (x; > moving right,")
+    say("    < moving left) or how fast it passes line 200 of the orbit lane, how many things it touches after the")
+    say("    gate, and how far its path gets from the nearest other path of its notch (units; a ball is 16 across).")
+    for rate in (140, 120, 100, 70):                     # the three cards' rates, and the page's trial rate
+        K, rows = plunger_rows(rate)
+        sub, ms = K["PL_SUB"], 1000.0 * K["PL_STEP"] / rate
+        say("      %d steps a second: a place is %d steps (%.0f ms), a notch %d (%.0f ms), a full pull %d (%.2f s)" % (
+            rate, sub, 1000.0 * sub / rate, K["PL_STEP"], ms, K["PL_MAX"], K["PL_MAX"] / float(rate)))
+        place = lambda c: min(15, c // sub)              # (c: the charge less one; past PL_MAX it is the last place)
+        for which, row in zip(("key down from the serve", "key down with the ball at rest"), rows):
+            bad = [c + 1 for c, f in enumerate(row) if f["dest"] != PL_WANT[place(c) >> 2]]
+            if bad:
+                say("          WRONG, %s: pulls of %s steps do not go where their notch sends them" % (which, compact(bad)))
+                fail.append("the plunger at %d steps a second: %d pulls do not go where their notch sends them" % (rate, len(bad)))
+            odd = [c + 1 for c, f in enumerate(row) if flight_key(f) != flight_key(row[place(c) * sub])]
+            if odd:
+                say("          WRONG, %s: pulls of %s steps do not make their place's flight" % (which, compact(odd)))
+                fail.append("the plunger at %d steps a second: a place has more than one flight" % rate)
+        differ = [c + 1 for c, (a, b) in enumerate(zip(*rows)) if flight_key(a) != flight_key(b)]
+        if differ:
+            say("          WRONG: pulls of %s steps fly otherwise with the key down from the serve than with the ball at rest" % compact(differ))
+            fail.append("the plunger at %d steps a second: the flight turns on when the key went down" % rate)
+        late = sorted({(c + 1, a["t"] - b["t"]) for c, (a, b) in enumerate(zip(*rows)) if a["t"] != b["t"] and flight_key(a) == flight_key(b)})
+        if late:
+            say("          (key down from the serve and let go after %s steps: the same flight, begun %s steps later - the served" % (
+                compact([c for c, _ in late]), "/".join(str(d) for d in sorted({d for _, d in late}))))
+            say("           ball is still dropping onto the plunger then, too fast for the model to let it go)")
+        fl = [rows[1][i * sub] for i in range(16)]
+        pts = [dense(f["path"]) if f["path"] else None for f in fl]
+        V = K["PL_V"]
+        bits = []
+        for n in range(4):
+            kinds = sorted(set(V[4 * n:4 * n + 4]))
+            for j in range(4):
+                i = 4 * n + j
+                f = fl[i]
+                others = [paths_apart(pts[i], pts[m]) for m in range(4 * n, 4 * n + 4) if V[m] != V[i] and pts[i] is not None and pts[m] is not None]
+                e = f["entry"] or (0, 0, 0, 0)
+                where = ("in at x %3d %s" % (e[0], ">" if e[2] > 0 else "<")) if f["dest"].startswith("top") else \
+                    "%.1f units a step at line 200" % (e[3] / 256.0)
+                say("          notch %d place %d  pull %3d-%3d steps (%4.0f-%4.0f ms)%s  speed %4d  %-15s  flight %4.0f ms  %s  touches %2d  apart %s  %s" % (
+                    n, j, i * sub + 1, (i + 1) * sub, 1000.0 * i * sub / rate, 1000.0 * (i + 1) * sub / rate,
+                    " and held at the stop" if i == 15 else "", V[i], f["dest"], 1000.0 * f["t"] / rate, where, f["hits"],
+                    ("%4.1f" % min(others)) if others else "  - (the notch's only path)", top_words(f, K)))
+                why = flight_fault(f, K)
+                if why and flight_fault(f, K, bit=True):
+                    why = flight_fault(f, K, bit=True)
+                    say("              WRONG: this launch %s" % why)
+                    fail.append("the plunger at %d steps a second: notch %d place %d %s" % (rate, n, j, why))
+                elif why:
+                    say("              (A BIT: this launch %s)" % why)
+                    bits.append(i)
+                if others and min(others) < PL_APART:
+                    fail.append("the plunger at %d steps a second: notch %d has two speeds whose paths are %.1f units apart at most" % (rate, n, min(others)))
+            if V[4 * n:4 * n + 4] != sorted(V[4 * n:4 * n + 4]):
+                fail.append("the plunger at %d steps a second: notch %d's speeds do not rise with the pull" % (rate, n))
+            if len(kinds) < 4:
+                say("          (notch %d has %d paths, not 4)" % (n, len(kinds)))
+        if rate != 70:
+            say("          wrote " + os.path.basename(plot_places(K, fl, "check-n-plunger-%d.png" % rate)))
+        say("          the speeds rise with the pull %s" % ("ACROSS THE WHOLE PULL: a longer pull is never a softer launch" if V == sorted(V)
+            else "inside each notch, NOT from every notch to the next"))
+        if V != sorted(V):
+            fail.append("the plunger at %d steps a second: the speeds do not rise across the whole pull" % rate)
+        if ms < 100:
+            fail.append("a notch of the plunger is %.0f ms at %d steps a second" % (ms, rate))
+        fair_start(rate, K, fl, bits, fail)
+    # the skill shot is the notch: with each lane wanted in turn, every place of its notch makes it
+    made = 0
+    for lane in range(3):
+        for j in range(4):
+            S = new_sim()
+            S.step(0)
+            S.skill_lane = lane
+            K = S.K
+            for _ in range(K["PL_STEP"] * (2 - lane) + K["PL_SUB"] * j + K["PL_SUB"] // 2):
+                S.step(K_PLUNGE)
+            d, skill = plunge_dest(S)
+            made += 1 if skill and d == "top lane %d" % (lane + 1) else 0
+    say("    the skill shot: with each top lane wanted in turn, a pull let go in each place of that lane's notch makes it: %d of 12" % made)
+    if made != 12:
+        fail.append("the skill shot is made from %d of 12 places" % made)
+    # a launch too weak for the lane comes back to the plunger, and can be plunged again
+    K = ffsim.build_constants(140)
+    K["PL_V"] = [K["PL_V"][0] * 2 // 3] + K["PL_V"][1:]
+    S = new_sim(K=K)
+    S.step(0)
+    S.step(K_PLUNGE)
+    d1, _ = plunge_dest(S)
+    for _ in range(K["PL_MAX"]):
+        S.step(K_PLUNGE)
+    d2, _ = plunge_dest(S)
+    say("    a launch too weak to leave the lane (two thirds of the first place's speed): %s; a full pull after it: %s" % (
+        "the ball comes back to the plunger" if d1 == "back" else d1, d2))
+    if d1 != "back" or d2 != PL_WANT[3]:
+        fail.append("a weak launch does not come back to the plunger (%s, then %s)" % (d1, d2))
+
+
+# ------------------------------------------------------ (o) the ball save --
+def hands_off(rate, pull, secs=300, farm=False):
+    """A whole game with nobody at the flippers: the plunger is pulled `pull`
+    steps each time (or, with `farm`, to the middle of the notch of the lane
+    the skill shot wants), and the ball is left to drain. -> (the sim, counts,
+    [what each ball's drains did])."""
+    K = ffsim.build_constants(rate)
+    S = new_sim(K=K)
+    n = 0
+    c = dict(SERVE=0, LAUNCH=0, SAVED=0, BALL_END=0, SKILL=0)
+    balls = [[]]
+    while S.t < secs * rate and S.state != ST_OVER:
+        k = 0
+        if S.reg == S.R["PLUNGER"] and S.gate and S.state == ST_PLAY:
+            n += 1
+            want = (2 - S.skill_lane) * K["PL_STEP"] + K["PL_STEP"] // 2 if farm else pull
+            if n <= want:
+                k = K_PLUNGE
+        else:
+            n = 0
+        S.step(k)
+        for e in S.ev:
+            name = ffsim.EV_NAMES[e >> 8][3:]
+            if name in c:
+                c[name] += 1
+            if name == "SAVED":
+                balls[-1].append("saved")
+            elif name == "BALL_END":
+                balls[-1].append("ended")
+                balls.append([])
+    return S, c, balls[:-1] if not balls[-1] else balls
+
+
+def save_check(fail):
+    say("(o) THE BALL SAVE: ONE A BALL. A ball that drains within SAVE_T steps of its launch (not counting the time")
+    say("    the hole or a wormhole holds it) is served again - and the ball so served has no save, however it is")
+    say("    launched. A ball served for any other reason (the next ball, or after a lock) has its save.")
+    worst_t, worst_s, games, wrong = 0.0, 0, 0, []
+    for rate in (140, 120, 100):
+        K = ffsim.build_constants(rate)
+        for i in range(16):
+            S, c, balls = hands_off(rate, i * K["PL_SUB"] + K["PL_SUB"] // 2 + 1)
+            games += 1
+            worst_t = max(worst_t, S.t / float(rate))
+            worst_s = max(worst_s, c["SERVE"])
+            if S.state != ST_OVER or len(balls) != 3 or any(b not in (["ended"], ["saved", "ended"]) for b in balls):
+                wrong.append("%d steps a second, place %d: %s" % (rate, i, balls))
+    say("    nobody at the flippers, the plunger pulled to each of its 16 places, at 140, 120 and 100 steps a second:")
+    say("      %d games, every one OVER (the longest %.0f s, at most %d serves), and every ball of every game either" % (games, worst_t, worst_s))
+    say("      drained and ended, or drained, was saved ONCE, drained again and ended: %s" % ("yes" if not wrong else "NO"))
+    for w in wrong[:6]:
+        say("        WRONG: " + w)
+    if wrong:
+        fail.append("the ball save: %d hands-off games did not end with one save a ball at most" % len(wrong))
+    say("    the skill shot cannot be farmed: plunging for the wanted lane every time and letting the ball drain,")
+    for rate in (140, 120, 100):
+        S, c, balls = hands_off(rate, 0, farm=True)
+        say("      %d steps a second: the game is OVER after %.0f s with %d: %d serves, %d saves, %d skill shots (%.0f points a minute, for that one minute)" % (
+            rate, S.t / float(rate), S.score, c["SERVE"], c["SAVED"], c["SKILL"], S.score * 60.0 * rate / S.t))
+        if S.state != ST_OVER or c["SAVED"] > 3 or c["SKILL"] > 6 or c["SERVE"] > 6:
+            fail.append("the ball save can be farmed at %d steps a second (%d saves, %d skill shots, over: %s)" % (
+                rate, c["SAVED"], c["SKILL"], S.state == ST_OVER))
+    # the save is spent by a drain, not by a launch: a ball that falls back to the plunger keeps it
+    K = ffsim.build_constants(140)
+    K["PL_V"] = [K["PL_V"][0] * 2 // 3] + K["PL_V"][1:]
+    S = new_sim(K=K)
+    S.step(0)
+    S.step(K_PLUNGE)
+    d1, _ = plunge_dest(S)
+    back = (d1, S.save_t, S.saved)
+    for _ in range(K["PL_MAX"]):
+        S.step(K_PLUNGE)
+    got = None
+    for _ in range(140 * 8):
+        S.step(0)
+        if any(e >> 8 == ffsim.EV_LAUNCH for e in S.ev):
+            got = S.save_t
+            break
+    ok1 = back == ("back", 0, 0) and got == K["SAVE_T"]
+    say("    a weak launch that falls back to the plunger starts no save and spends none (the save's clock %d, the ball %s);" % (
+        back[1], "not a saved one" if not back[2] else "MARKED SAVED"))
+    say("      launched again it has its whole save (%s of %d steps): %s" % (got, K["SAVE_T"], "yes" if ok1 else "NO"))
+    # a saved ball is served, launched and has none; the ball after a lock has one again
+    K = ffsim.build_constants(140)
+    pull = next(i * K["PL_SUB"] + K["PL_SUB"] // 2 + 1 for i in range(16)
+                if hands_off(140, i * K["PL_SUB"] + K["PL_SUB"] // 2 + 1)[2][0] == ["saved", "ended"])
+    S = new_sim()
+    S.step(0)
+    seen = []
+    for _ in range(140 * 60):
+        k = K_PLUNGE if (S.reg == S.R["PLUNGER"] and S.gate and S.state == ST_PLAY and S.charge < pull) else 0
+        S.step(k)
+        for e in S.ev:
+            if e >> 8 == ffsim.EV_LAUNCH:
+                seen.append(("launch", S.save_t, S.saved))
+            elif e >> 8 == ffsim.EV_SAVED:
+                seen.append(("saved", S.save_t, S.saved))
+        if len(seen) >= 3:
+            break
+    ok2 = seen[:3] == [("launch", S.K["SAVE_T"], 0), ("saved", 0, 1), ("launch", 0, 1)]
+    say("    a ball drained on purpose (a pull of %d steps, nobody at the flippers): launched with a save of %d steps; saved (its clock then %d); the ball served is" % (pull, seen[0][1], seen[1][1]))
+    say("      launched with a save of %d: %s" % (seen[2][1], "yes" if ok2 else "NO %s" % seen))
+    H = S.T["hole"]
+    S.x, S.y, S.vx, S.vy, S.level, S.gate, S.state = H["x"], H["y"], 0, 0, 0, 0, ST_PLAY
+    S.reg = S.region(S.x, S.y)
+    S.cool_hole, S.lock_lit = 0, 1
+    lock = after = None
+    for _ in range(140 * 30):
+        k = K_PLUNGE if (S.reg == S.R["PLUNGER"] and S.gate and S.state == ST_PLAY and S.charge < pull) else 0
+        S.step(k)
+        for e in S.ev:
+            if e >> 8 == ffsim.EV_LOCK:
+                lock = S.saved
+            elif e >> 8 == ffsim.EV_LAUNCH and lock is not None:
+                after = S.save_t
+        if after is not None:
+            break
+    ok3 = lock == 0 and after == S.K["SAVE_T"]
+    say("    that saved ball then locked: the ball served after the lock is launched with a save of %s steps: %s" % (after, "yes" if ok3 else "NO"))
+    # the save's clock stands still while the table holds the ball
+    S = new_sim()
+    S.step(0)
+    S.step(K_PLUNGE)
+    for _ in range(140 * 8):
+        S.step(0)
+        if not S.gate:
+            break
+    for _ in range(100):
+        S.step(0)
+    H = S.T["hole"]
+    S.x, S.y, S.vx, S.vy, S.level = H["x"], H["y"], 0, 0, 0
+    S.reg = S.region(S.x, S.y)
+    S.cool_hole = 0
+    t0, held, clock = S.save_t, 0, []
+    for _ in range(140 * 6):
+        S.step(0)
+        if S.state == ffsim.ST_HOLE:
+            held += 1
+            clock.append(S.save_t)
+        elif held:
+            break
+    ok4 = held > 100 and len(set(clock)) == 1 and t0 - clock[0] <= 2
+    say("    the hole held a ball for %d steps with %d steps of its save left, and gave it back with %d: %s" % (
+        held, t0, clock[-1] if clock else -1, "yes" if ok4 else "NO"))
+    if not (ok1 and ok2 and ok3 and ok4):
+        fail.append("the ball save's rule (see (o))")
+
+
+def _clique(nodes, adj, k):
+    """k of `nodes` (in order) that are all `adj` to each other, the set whose LAST member comes soonest; or None."""
+    def grow(have, pool):
+        if len(have) == k - 1:
+            return have
+        for a, x in enumerate(pool):
+            got = grow(have + [x], [y for y in pool[a + 1:] if adj[x][y]])
+            if got:
+                return got
+        return None
+    for b, last in enumerate(nodes):
+        got = grow([], [x for x in nodes[:b] if adj[x][last]]) if k > 1 else []
+        if got is not None:
+            return got + [last]
+    return None
+
+
+def plunger_find(rates):
+    """LOOK FOR THE PLUNGER'S SPEEDS AGAIN (ffsim.PL_FOUND). For each rate, every
+    launch speed from just enough to leave the lane up to the speed limit is
+    flown; the flights that go to one of the four destinations and are fit
+    (flight_fault: where they go, no dawdling, and A FAIR START - what the
+    ball collects by itself before it has left the top) are the candidates.
+    Then sixteen are chosen, four a notch:
+      - in a notch, every two of them DIFFERENT PATHS, as far apart as can be
+        had (paths_apart: at least PL_APART);
+      - rising with the pull ACROSS THE WHOLE PULL, with as many different
+        paths a notch as that allows: four each if it can be had, and if not
+        the most in all (a notch then has three, two or one, and its places
+        share them); the least distance between two paths of a notch is then
+        made as large as it can be. Only if some notch has no fit launch at
+        all in rising order is each notch chosen on its own;
+      - from the launches that are a fair start by the strict limits
+        (PL_ENTRIES: the notch's own lane and no other). Only a notch that
+        cannot have four paths from those may take launches that do A BIT
+        more (PL_BIT_*), and then as few of them as give it the most paths.
+    Prints what it found and the line for ffsim.PL_FOUND."""
+    import itertools
+    t = fftable.load()
+    lines = []
+    for rate in rates:
+        K = ffsim.build_constants(rate)
+        f140 = 140.0 / rate
+        cand = [[] for _ in PL_WANT]
+        tried = fit = bits = 0
+        unfair = {}
+        for v in range(int(1100 * f140), K["VMAX"] + 1):
+            f = launch_at(K, v, t)
+            tried += 1
+            if f["dest"] not in PL_WANT:
+                continue
+            why = flight_fault(f, K)
+            if why and flight_fault(f, K, bit=True):
+                if f["top"] is not None and top_fault(f, K, bit=True) == flight_fault(f, K, bit=True):
+                    unfair[f["dest"]] = unfair.get(f["dest"], 0) + 1     # fit but for what it does at the top
+                continue
+            f["v"], f["pts"], f["bit"] = v, dense(f["path"]), bool(why)
+            cand[PL_WANT.index(f["dest"])].append(f)
+            fit += 0 if why else 1
+            bits += 1 if why else 0
+        print("%d steps a second: %d launch speeds flown (%d to %d); %d are fit and a fair start (%s), %d more do a bit at "
+              "the top (%s), and %d that were fit before are no fair start (%s)" % (
+                  rate, tried, int(1100 * f140), K["VMAX"], fit,
+                  ", ".join("%d for %s" % (sum(1 for f in c if not f["bit"]), w) for c, w in zip(cand, PL_WANT)), bits,
+                  ", ".join("%d" % sum(1 for f in c if f["bit"]) for c in cand),
+                  sum(unfair.values()), ", ".join("%d" % unfair.get(w, 0) for w in PL_WANT)))
+        D = []
+        for c in cand:
+            d = [[0.0] * len(c) for _ in c]
+            for a in range(len(c)):
+                for b in range(a + 1, len(c)):
+                    d[a][b] = d[b][a] = paths_apart(c[a]["pts"], c[b]["pts"])
+            D.append(d)
+
+        def choose(loose):
+            """The sixteen, with launches that do a bit at the top allowed in the notches of `loose` only.
+            -> (paths a notch, the distance the whole pull rises at, [the chosen of each notch]) or None."""
+            def pick(n, lo, hi, apart, k=4):
+                """k of notch n's candidates with lo < speed < hi, every two at least `apart` apart; the set that ends lowest."""
+                nodes = [a for a, f in enumerate(cand[n]) if lo < f["v"] < hi and (n in loose or not f["bit"])]
+                adj = [[x >= apart for x in row] for row in D[n]]
+                return _clique(nodes, adj, k)
+
+            def whole(apart, ks=(4, 4, 4, 4)):
+                got, lo = [], 0
+                for n in range(4):
+                    c = pick(n, lo, 1 << 30, apart, ks[n])
+                    if c is None:
+                        return None
+                    got.append(c)
+                    lo = cand[n][c[-1]]["v"]
+                return got
+
+            def best(n, lo, hi, k=4):
+                if n in loose:                           # the fewest that do a bit, then the furthest apart
+                    nodes = [a for a, f in enumerate(cand[n]) if lo < f["v"] < hi]
+                    got = None
+                    for c in itertools.combinations(nodes, k):
+                        d = min([D[n][x][y] for x, y in itertools.combinations(c, 2)] or [999.0])
+                        if d >= PL_APART:
+                            key = (sum(1 for x in c if cand[n][x]["bit"]), -d)
+                            if got is None or key < got[0]:
+                                got = (key, list(c))
+                    return got[1] if got else None
+                top = int(max([max(r) for r in D[n]] or [0]))
+                for apart in range(top, int(PL_APART) - 1, -1):
+                    c = pick(n, lo, hi, apart, k)
+                    if c:
+                        return c
+                return None
+
+            # how many paths each notch can have with the speeds rising across the whole pull: the most in all,
+            # and of those the one whose poorest notch has most
+            ks = max((k for k in itertools.product((4, 3, 2, 1), repeat=4) if whole(int(PL_APART), k)),
+                     key=lambda k: (sum(k), min(k)), default=None)
+            if not ks:
+                return None
+            a, b = int(PL_APART), 200
+            while a < b:                                 # the largest distance the whole pull can rise at
+                m = (a + b + 1) // 2
+                if whole(m, ks):
+                    a = m
+                else:
+                    b = m - 1
+            base = whole(a, ks)
+            chosen, lo = [], 0
+            for n in range(4):                           # and each notch as far apart as its room then allows
+                hi = cand[n + 1][base[n + 1][0]]["v"] if n < 3 else 1 << 30
+                c = best(n, lo, hi, ks[n])
+                chosen.append(c)
+                lo = cand[n][c[-1]]["v"]
+            return ks, a, chosen
+
+        got = choose(())
+        if got and got[0] != (4, 4, 4, 4):               # a notch is short of four: may it do a bit?
+            more = choose((0, 1, 2))
+            short = tuple(n for n in range(3) if more[0][n] > got[0][n]) if more else ()
+            if short:
+                more = choose(short)
+                if more and sum(more[0]) > sum(got[0]):
+                    print("    with fair starts only the notches have %s paths; notch %s may take launches that do a bit at the top" % (
+                        "/".join(str(k) for k in got[0]), " and ".join(str(n) for n in short)))
+                    got = more
+        if got:
+            ks, a, chosen = got
+            print("    rising across the WHOLE pull, %s paths a notch%s, every two of a notch at least %d units apart" % (
+                "four" if ks == (4, 4, 4, 4) else "/".join(str(k) for k in ks),
+                "" if ks == (4, 4, 4, 4) else " (NOT four in each: no more fit launches that differ, in rising order)", a))
+        else:
+            chosen = []
+            for n in range(4):
+                c = None
+                for k in (4, 3, 2, 1):
+                    nodes = [x for x, f in enumerate(cand[n]) if not f["bit"]]
+                    for apart in range(200, int(PL_APART) - 1, -1):
+                        c = _clique(nodes, [[x >= apart for x in row] for row in D[n]], k)
+                        if c:
+                            break
+                    if c:
+                        break
+                chosen.append(c or [])
+            print("    NOT rising across the whole pull (some notch has no fit launch in rising order): each notch on its own, "
+                  "with %s paths" % ", ".join(str(len(c)) for c in chosen))
+        table = []
+        for n in range(4):
+            c = chosen[n]
+            if not c:
+                print("    notch %d (%s): NO fit launch at all - the notch keeps its present speed %d" % (n, PL_WANT[n], K["PL_V"][4 * n]))
+                table += [K["PL_V"][4 * n]] * 4
+                continue
+            places = list(c)                             # fewer than four paths: the plainest of them has two places
+            while len(places) < 4:
+                x = min((x for x in c if places.count(x) == min(places.count(y) for y in c)),
+                        key=lambda x: (cand[n][x]["bit"], len(cand[n][x]["top"]["lanes"]), cand[n][x]["top"]["pts"]))
+                places.insert(places.index(x), x)
+            for j in range(4):
+                a_ = places[j]
+                f = cand[n][a_]
+                apart = min([D[n][a_][o] for o in c if o != a_] or [0])
+                e = f["entry"]
+                print("    notch %d place %d  speed %4d  %-15s  flight %4.0f ms (%4.0f from the gate)  %s  touches %2d  apart %4.1f  %s" % (
+                    n, j, f["v"], f["dest"], 1000.0 * f["t"] / rate, 1000.0 * (f["t"] - f["gate"]) / rate,
+                    ("in at x %3d %s" % (e[0], ">" if e[2] > 0 else "<")) if n < 3 else "%.1f units a step at line 200" % (e[3] / 256.0),
+                    f["hits"], apart, top_words(f, K)))
+                table.append(f["v"])
+        lines.append("    %d: (%s)," % (rate, ", ".join(str(v) for v in table)))
+        for want, c in zip(PL_WANT, cand):
+            print("    every fair start for %s: %s" % (want, compact([f["v"] for f in c if not f["bit"]]) or "none"))
+            if any(f["bit"] for f in c):
+                print("        and doing a bit at the top: %s" % compact([f["v"] for f in c if f["bit"]]))
+    print("for ffsim.PL_FOUND:")
+    print("\n".join(lines))
 
 
 # --------------------------------------------------------------- (c) aim --
@@ -978,6 +1790,9 @@ def shot_stats(i, name, shots):
 
 def main():
     quick = "--quick" in sys.argv
+    if "--plunger" in sys.argv:
+        plunger_find([int(a) for a in sys.argv[1:] if a.isdigit()] or [140, 120, 100, 70, 105])
+        return 0
     fail = []
     say("Floppy Flipper, Event Horizon: checks on the host model (ffsim.py), 140 steps a second")
     K = ffsim.build_constants(140)
@@ -1087,6 +1902,10 @@ def main():
         rows, went, made, inw, inw_n = orbit_rows(fl)
         say("      %-36s %s   round the arch: %d of %d that went in; %d of %d flips inside the window" % (
             nm, " | ".join(rows), made, went, inw, inw_n))
+    say()
+    plunger_check(fail)
+    say()
+    save_check(fail)
     say()
     say("(f) HOW HARD IS A SHOT: not one scripted flip but every flip a player could make. For each way a ball")
     say("    comes to a flipper, a flip is tried at EVERY step the ball is on or just over it.")
