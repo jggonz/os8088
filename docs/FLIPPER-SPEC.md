@@ -5811,8 +5811,8 @@ Every script of all twelve runs ended where the model has it.
 
 | late frames of 768 | Event Horizon, VGA | CGA | Hercules | 640K, VGA | CGA | Hercules |
 |---|---|---|---|---|---|---|
-| half refresh, as this machine plays, before / now | 11 / 3 | 3 / 1 | 19 / 0 | 42 / 8 | 12 / 1 | 11 / 2 |
-| every refresh | 250 / 51 | 260 / 80 | 279 / 102 | 526 / 222 | 173 / 68 | 186 / 100 |
+| half refresh, as this machine plays, before / now | 11 / 3 | 3 / 0 | 19 / 1 | 42 / 6 | 12 / 2 | 11 / 0 |
+| every refresh | 250 / 47 | 260 / 75 | 279 / 98 | 526 / 217 | 173 / 67 | 186 / 102 |
 
 Work is a frame less its waits and what is done in them, by a profile of 512 frames at
 half refresh (`FFS_FINE` off):
