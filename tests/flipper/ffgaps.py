@@ -502,6 +502,23 @@ class Director:
             ON[0] = True
         raise AssertionError("%s %s: nowhere to stand for %s %s" % (self.table, self.card, event, arg))
 
+    def count(self, event):
+        """Steps from here, no key, until the event"""
+        C, code, was = self.clone(self.S), self.ev[event], ON[0]
+        ON[0] = False
+        for n in range(1, 400):
+            C.step(0)
+            if any(e >> 8 == code for e in C.ev):
+                ON[0] = was
+                return n
+        raise AssertionError("no %s" % event)
+
+    def aim_on(self, *a, **k):
+        """aim from the state as it has become: a segment of its own"""
+        self.S = self.clone(self.S)
+        self.open()
+        self.aim(*a, **k)
+
     def need(self, cond, box, v=4.0, keys=0, within=12, tries=4000, then=6, level=0, seed=7, **f):
         """A segment for ONE ANSWER OF ONE CONDITION ("function: its text = true"):
         starts are drawn in a box of the table (x0, x1 in pixels, y0, y1 in lines),
@@ -775,6 +792,37 @@ def stages_eh(D):
     S = D.put(tilted=1, tilt_m=500)                    # (a tilt stops no kickback)
     D.aim("KICKBACK", at="KICKBACK", up=False)
     D.until("KICKBACK", 40, then=30)
+
+    D.stage("the exact limits, and each side of them", "TILT", "LANES", "RAMP_IN", "RAMP_BACK", "SERVE")
+    for v in range(1, 7):
+        for k in (L, Rt, L | Rt):
+            D.put(lanes=v)
+            D.run(4, [k, k, 0, 0])
+    D.put(lanes=5)
+    D.run(2, L)                                        # (the lit lamps moved: the lane under the ball is the third)
+    D.aim_on("TOPLANE", 2, at="TOPLANE3")
+    D.until("LANES", 40, then=4)
+    for i in range(3):
+        D.put(state=M.ST_DRAINED, timer=2, skill_lane=i)
+        D.run(4)
+    for more in (1, 2):
+        D.put(tilt_m=K["TILT_MAX"] - K["TILT_ADD"] + more)
+        D.run(6, [NL, 0, 0])
+        D.put(state=M.ST_DRAINED, timer=K["BONUS_T"] - K["BONUS_MIN"] + more - 1, bonus_hold=1)
+        D.run(6, [P, 0, 0])
+        D.put(orb_side=0)
+        D.aim("ARCH", 1, at="ARCH_TOP", ds=(6, 12, 18), speeds=(2.5,))
+        n = D.count("ARCH")
+        D.S.orb_t = D.S.t + n - K["ORBIT_WIN"] + more - 1
+        D.run(n + 4)
+    D.put()
+    D.aim("RAMP_IN", at="RAMP_IN", up=True, speeds=(3.0, 4.5))
+    D.until("RAMP_IN", 40, then=60)
+    D.put()
+    D.aim("RAMP_BACK", at="RAMP_IN", level=1, up=False, speeds=(1.0, 2.0))
+    D.until("RAMP_BACK", 40, then=30)
+    D.need("ball_step: (r14(self.vx * T[\"ramp\"][\"dx\"] + self.vy * T[\"ramp\"][\"dy\"])) > K[\"RAMP_VMIN\"] = false",
+           box=(200, 256, 328, 352), v=1.0)
 
     # THE PHYSICS' OWN BRANCHES: a start for each, looked for (Director.need)
     D.stage("the step's own branches")
@@ -1128,15 +1176,30 @@ def stages_k640(D):
     D.run(K["HOLD_HALT"] + 20)
     put(drops=1 << 20, **OPEN)
     D.aim("CHIP", 20, at=chip(20))
-    C = D.clone(D.S)
-    ON[0], n = False, 0
-    while not any(e >> 8 == M.EV_CHIP for e in C.ev):
-        C.step(0)
-        n += 1
-    ON[0] = True
+    n = D.count("CHIP")
     D.S.pcup, D.S.pcv = 1, 300 + n * G                 # (at its top on the step the last chip falls)
     D.S.pch = top - sum(D.S.pcv - G * i for i in range(1, n + 1))
     D.run(n + K["HOLD_MEMFULL"] + 20)
+    D.stage("the exact limits, and each side of them", "TILT", "HOT", "HALT")
+    for more in (1, 2):
+        put(tilt_m=K["TILT_MAX"] - K["TILT_ADD"] + more)
+        D.run(6, [NL, 0, 0])
+        put(state=M.ST_DRAINED, timer=K["BONUS_T"] - K["BONUS_MIN"] + more - 1, bonus_hold=K["BONUS_T"] - K["BONUS_MIN"])
+        D.run(6, [P, 0, 0])
+        put(score=9999898 + more, pcup=1, pch=5, pcv=K["G"])            # (NOP: 100)
+        D.run(4)
+        put(turbo=1, cards=cards(TURBO=1), heat=K["HEAT_MAX"] - K["HEAT_UP"][1] - 2 + more)
+        D.run(4)
+        put(cards=cards(TURBO=1), hot=1, heat=K["HEAT_DN"] - 1 + more)
+        D.run(4)
+        put(parts=6 + more, pcup=1, pch=top - 2, pcv=60)
+        D.run(4)
+        for i in range(4):                             # (half way from a slot to the next)
+            put(state=M.ST_BUS, x=T["slots"][i] + 4095 + more - K["BUS_V"], y=T["bus"]["y"], reg=R["BUS"])
+            D.run(4, [L, 0, 0, 0])
+    put(**sv)                                          # (what is no touch is not paid as one)
+    D.aim("INLANE", at="INLANE")
+    D.until("INLANE", 40, then=6)
     D.stage("a tilt's own corners")
     tl.pop("cards"); tl.pop("parts")
     for k in range(5):
@@ -1284,7 +1347,6 @@ def breaks_of(path):
                 yield from ((f.name, n) for n in ast.walk(f))
     FLIP = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq}
     for i, (fn, n) in enumerate(nodes(ast.parse(src))):
-        text = " ".join((ast.get_source_segment(src, n) or "").split())
         if isinstance(n, (ast.If, ast.While, ast.IfExp)):
             t = " ".join((ast.get_source_segment(src, n.test) or "").split())
 
@@ -1296,6 +1358,7 @@ def breaks_of(path):
             def end(tree, i=i):
                 m = [x for _, x in nodes(tree)][i]
                 m.ops[0] = FLIP[type(m.ops[0])]()
+            text = " ".join((ast.get_source_segment(src, n) or "").split())
             out.append((n.lineno, "%s: %s, its %s one off" % (fn, text, "end" if not isinstance(n.ops[0], (ast.Eq, ast.NotEq)) else "sense"), end))
         elif isinstance(n, ast.Constant) and type(n.value) is int and n.value not in (256,):
             def off(tree, i=i):
@@ -1309,8 +1372,7 @@ def lived(job):
     """One break: -> its name when every step of every script is as it was"""
     import signal
     table, name, i = job
-    path = SIM / "ffsim.py" if name == "ffsim" else KDIR / "ksim.py"
-    line, what, change = breaks_of(path)[i]
+    line, what, change = JOB["breaks"][i]
 
     def bell(*a):
         raise TimeoutError
@@ -1345,9 +1407,12 @@ def mutants(table, card, jobs):
     import multiprocessing as mp
     mod = load(table)
     D = staged(table, card, mod)
-    JOB.update(base=D.base, stages=D.stages, names=[n for n in D.names if n != "hitdrop"])
+    JOB.update(base=D.base, stages=D.stages, names=D.names)
     name = "ffsim" if table == "eh" else "ksim"
-    todo = [(table, name, i) for i in range(len(breaks_of(SIM / "ffsim.py" if table == "eh" else KDIR / "ksim.py")))]
+    JOB["breaks"] = breaks_of(SIM / "ffsim.py" if table == "eh" else KDIR / "ksim.py")
+    todo = [(table, name, i) for i in range(len(JOB["breaks"]))]
+    JOB["breaks"].append((0, "nothing at all", lambda tree: None))
+    assert lived((table, name, len(todo))), "a model with no break in it is not itself"
     left = []
     with mp.get_context("fork").Pool(jobs) as pool:
         for r in pool.imap(lived, todo, 4):
