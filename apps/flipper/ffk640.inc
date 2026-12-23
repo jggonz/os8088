@@ -823,7 +823,7 @@ ffp_ball_step:
     cmp cx, [si + 6]
     ja .oaway
     mov ax, bp
-    call ffp_flipper_hit        ; (its own test is the exact one)
+    call ffp_flipper_hitb       ; (its own test is the exact one)
     jmp short .fdone
 .oaway:
     cmp byte [ffp_fsz], 0       ; (no side to forget: the usual step writes
@@ -838,6 +838,8 @@ ffp_ball_step:
     call ffk_nosides1
     jmp short .fdone
 .low:
+    cmp dx, [ffk_bh]            ; (under both boxes: no side of either's, as
+    ja .nband                   ; ffp_flipper_hitb's callers must know)
     cmp byte [ffk_band], 3
     je .l1
     call ffk_nosides1
@@ -849,7 +851,7 @@ ffp_ball_step:
     cmp cx, [ffp_fband + 4]
     jb .l2
     xor ax, ax
-    call ffp_flipper_hit
+    call ffp_flipper_hitb
     jmp short .l3
 .l2:
     mov word [ffs_fside], 0
@@ -860,7 +862,7 @@ ffp_ball_step:
     cmp cx, [ffp_fband + 8 + 6]
     ja .l4
     mov ax, 1
-    call ffp_flipper_hit
+    call ffp_flipper_hitb
     jmp short .fdone
 .l4:
     mov word [ffs_fside + 2], 0
@@ -914,10 +916,13 @@ ffp_ball_step:
     cmp byte [ffp_clean], 0     ; (still where the move found it free)
     je .look
     mov ax, [ffp_ckey]
+.lfree:
     mov [ffp_rkey], ax
     call .grid
     jmp short .have
 .look:
+    call ffp_look               ; (put off a face: a free cell of the floor's, and
+    jnc .lfree                  ; the pinch below is answered with it)
     mov word [ffp_rkey], 0FFFEh
     mov si, ffs_x
     call ffp_at
@@ -1245,4 +1250,10 @@ ffx_reset:
     mov ax, [ffp_fband + 8]
 .l:
     mov [ffk_bl], ax
+    mov ax, [ffp_fband + 2]     ; ...and its last: the lower one's
+    cmp ax, [ffp_fband + 8 + 2]
+    jae .h
+    mov ax, [ffp_fband + 8 + 2]
+.h:
+    mov [ffk_bh], ax
     ret

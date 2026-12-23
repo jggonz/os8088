@@ -379,7 +379,7 @@ ffp_ball_step:
     ja .faway
     push ax
     push si
-    call ffp_flipper_hit        ; (its own test is the exact one)
+    call ffp_flipper_hitb       ; (its own test is the exact one)
     pop si
     pop ax
     mov dx, [ffs_y + 1]         ; (it may have moved the ball)
@@ -502,6 +502,11 @@ ffp_ball_step:
 .cl1:
     cmp byte [ffp_clean], 0
     jne .ckq
+    cmp word [ffs_level], 0     ; (put off a face or the moon: the floor's cell
+    jne .clh                    ; by the short way, when that will do)
+    call ffp_look
+    jnc .ckq
+.clh:
     call ffp_here
     jnz .pinch
     call ffp_key                ; (free: its cell is the regions' as well)

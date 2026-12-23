@@ -10,7 +10,7 @@
 # lines - a reflection's two products, the measure of |v|, a regions' cell,
 # the step's head - are the same lines in both. A call for each would cost
 # every step of both tables what the step was made cheap by.
-ffk640.inc ffphys.inc 3
+ffk640.inc ffphys.inc 2
 ffehf.inc ffk640v.inc 1
 ffehp.inc ffk640.inc 2
 ffk640c.inc ffk640v.inc 2
