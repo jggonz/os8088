@@ -13,6 +13,8 @@
   const links = [...document.querySelectorAll("#tables a")], IDS = links.map(a => a.hash.slice(1)), NAME = id => links[IDS.indexOf(id)].querySelector("b").textContent;
   let id = null, def = null, game = null, paused = false, keys = 0, last = 0, over = 0, shown = 0, handled = false, touched = false, panel = null, turn = 0;
 
+  const TOUCH = matchMedia("(pointer:coarse)").matches, hand = t => TOUCH ? t.replace(/Press a(ny)? key/, "Touch the picture").replace("first key", "first touch") : t;      // a phone has no keys
+
   // ---- the best scores: a player's own, kept as they are made ---------------------------------------------------------
   const best = i => +store.get("best." + i, 0) || 0;
   function keep() {                                // a best score is written as soon as it is one: a game left half way loses nothing
@@ -51,7 +53,7 @@
       if (still()) this.send(["pause", true]);
     }};
   function says() {                                // what is so, in words: silent till the first key, on, or off
-    $("mute").textContent = !snd.on ? "Sound is off" : snd.ctx ? "Sound is on" : "Sound starts with the first key";
+    $("mute").textContent = !snd.on ? "Sound is off" : snd.ctx ? "Sound is on" : hand("Sound starts with the first key");
     $("mute").setAttribute("aria-pressed", snd.on && !!snd.ctx);
     for (const a of ["fm", "spk"]) $(a).setAttribute("aria-pressed", a === snd.arm);
   }
@@ -220,10 +222,10 @@
   addEventListener("hashchange", hash);
 
   // ---- the words beside the picture ----------------------------------------------------------------------------------
-  const text = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+  const text = (e, t) => { t = hand(t); if (e.textContent !== t) e.textContent = t; };
   function words() {
     if (!game) return;
-    text($("goal"), game.help ? "Help. The arrows or the flippers turn the page; H goes back." : paused ? "Paused. Press a key to go on." : def.goal(game));
+    text($("goal"), game.help ? TOUCH ? "Help. Left and Right turn the page; " + def.act.name + " goes back." : "Help. The arrows or the flippers turn the page; H goes back." : paused ? "Paused. Press a key to go on." : def.goal(game));
     text($("who"), game.show ? "A script plays when nobody does." : game.robot ? "A script is playing. Press a key to take over." : touched ? "You are playing, with help: this game keeps no best score." : "You are playing.");
     const v = [...def.stats(game).map(s => s[1]), commas(Math.max(best(id), game.floor || 0))];
     $("stats").querySelectorAll("dd").forEach((e, i) => text(e, v[i]));

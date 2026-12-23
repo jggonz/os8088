@@ -1,0 +1,322 @@
+/* site/ - the page and both tables - proved in a real browser, from the folder.
+ *
+ *     node webcheck.js [SHOTDIR] [part...]        parts: same sound play stage page (all when none is named)
+ *
+ *   same   each table's file replays, step for step, games the PYTHON model played (traces.py); the words, the event map,
+ *          the bank and the constants in it are what the sources say now; every name in one of them is in the others
+ *   sound  shell/sound.js plays 150 s of calls as the game's own sequencer does, register for register, with each bank;
+ *          and through minutes of games the song playing is the one the state wants
+ *   play   the robot plays games of each table, fast: no error, the ball in the view, nothing wider than a display
+ *   stage  Event Horizon's every clip, mode, objective and help page put up on purpose. (640K's are ../k640/page/kwebcheck.js's)
+ *   page   the page as a person has it, a desk and a phone: the picker, the address, keys, touch, the robot, scores kept,
+ *          a file that does not come, and ten tables in the picker
+ * Exit 1 when anything fails. It writes nothing but SHOTDIR's pictures. */
+"use strict";
+const fs = require("fs"), os = require("os"), path = require("path"), {execFileSync} = require("child_process");
+let pw; try { pw = require("playwright"); } catch { pw = require(path.join(execFileSync("npm", ["root", "-g"]).toString().trim(), "playwright")); }
+const SITE = path.join(__dirname, "site"), PLAN = path.join(__dirname, ".."), URL_ = "file://" + path.join(SITE, "index.html"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fweb-"));
+const TABLES = fs.readFileSync(path.join(SITE, "index.html"), "utf8").match(/<a href="#[\w-]+"><img/g).map(s => s.match(/#([\w-]+)/)[1]);
+const args = process.argv.slice(2), PARTS = ["same", "sound", "play", "stage", "page"], want = args.filter(a => PARTS.includes(a)), dir = args.find(a => !PARTS.includes(a));
+const on = p => !want.length || want.includes(p), read = p => fs.readFileSync(p, "utf8");
+let bad = 0;
+const ok = (c, s) => { console.log((c ? "  ok    " : "  FAIL  ") + s); if (!c) bad++; return c; };
+const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); execFileSync("python3", ["-B", path.join(__dirname, f + ".py"), ...a, o], {stdio: ["ignore", "ignore", "inherit"]}); return JSON.parse(read(o)); };
+
+(async () => {
+  const browser = await pw.chromium.launch(), errors = [];
+  const open = async (hash = "", o = {}, before) => {
+    const p = await (await browser.newContext(o)).newPage();
+    await p.route(/^https?:/, r => r.fulfill({status: 200, contentType: "text/css", body: ""}));
+    p.on("pageerror", e => errors.push(String(e.stack || e)));
+    p.on("console", m => errors.push(m.type() + ": " + m.text()));      // not a word of any kind is expected
+    if (before) await before(p);
+    await p.goto(URL_ + hash);
+    await p.waitForFunction(() => window.flip && flip.game, null, {timeout: 15000}).catch(e => { throw Error("the page did not start: " + (errors[0] || e)); });
+    return p;
+  };
+  const quiet = s => { ok(!errors.length, s + ": no error, no message " + errors.splice(0).slice(0, 2).join(" | ").slice(0, 600)); };
+  const to = async (p, id) => { await p.evaluate(i => { location.hash = i; }, id); await p.waitForFunction(i => flip.id === i && flip.game, id); };
+  const shot = async (p, name, sel) => { if (dir) { fs.mkdirSync(dir, {recursive: true}); await p.evaluate(() => { flip.draw(); flip.words(); scrollTo(0, 0); }); await (sel ? p.locator(sel) : p).screenshot({path: path.join(dir, name + ".png")}); } };
+  const DESK = {viewport: {width: 1280, height: 800}, colorScheme: "dark"}, PHONE = {viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true, deviceScaleFactor: 2, colorScheme: "light"};
+  const p = await open("", DESK);
+
+  if (on("same")) for (const id of TABLES) {
+    console.log("same: " + id);
+    await to(p, id);
+    const T = python("traces", id);
+    if (id === "event-horizon") ok(read(path.join(SITE, "index.html")).includes(read(path.join(PLAN, "sim/ffsim.js"))), "sim/ffsim.js is in the page, its own bytes");
+    else {
+      ok(read(path.join(SITE, id + ".js")).includes(read(path.join(PLAN, "k640/ksim.js"))), "k640/ksim.js is in the file, its own bytes");
+      for (const f of ["kpage.js", "kprops.js", "kpropsin.py"]) if (read(path.join(__dirname, "tables/640k", f)) !== read(path.join(PLAN, "k640/page", f))) console.log("  note  k640/page/" + f + " has changed since it was copied to tables/640k");
+    }
+    for (const a of T.runs) {
+      const r = await p.evaluate(a => {
+        const D = flip.game.D, sort = o => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]])), n = a.snaps.length / a.keys.length;
+        if (a.rate && sort(D.K[a.rate]) !== sort(a.K)) return "the file's constants are not the model's";
+        const S = a.rate ? new K640.KSim(D.table, D.K[a.rate], D.TAB) : new FFSim.Sim(D.table, a.K, D.TAB);
+        for (let t = 0; t < a.keys.length; t++) {
+          if (a.rate && S.state === K640.ST_OVER && !(S.fp[0] | S.fp[1] | S.fp[2] | S.fp[3])) S.reset();
+          S.step(a.keys[t]);
+          const s = S.snapshot();
+          for (let i = 0; i < n; i++) if (s[i] !== a.snaps[t * n + i]) return "step " + t + ", field " + i;
+          if (JSON.stringify(S.ev) !== JSON.stringify(a.events[t])) return "step " + t + ", events";
+        }
+        return "";
+      }, a);
+      ok(!r, `the model is Python's for ${a.keys.length} steps (${a.name}) ${r}`);
+    }
+    const r = await p.evaluate(([id, now]) => {
+      const D = flip.game.D, out = [], sort = o => JSON.stringify(o, (k, v) => v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v);
+      for (const k in now) if (sort(D[k]) !== sort(now[k])) out.push(k + " is not what the sources say now: run mkpage.py");
+      const songs = D.music.songs, eh = id === "event-horizon", names = Object.values((eh ? FFSim : K640).EV_NAMES).filter(Boolean);
+      if (eh) {
+        const E = D.sound.events, W = D.words, clips = D.clips.list.map(c => c[0]);
+        for (const n of names) if (!E[n]) out.push("no row of sfx.map for " + n);
+        for (const [n, e] of Object.entries(E)) { if (e.fx && !D.sound.sfx.includes(e.fx)) out.push(n + ": no effect " + e.fx); for (const s of [e.sting, e.song]) if (s && !songs[s]) out.push(n + ": no song " + s); if (/^[A-Z_]+$/.test(n) && !names.includes(n) && !/^(KEY_|LANE_CHANGE|WORMHOLE_OUT|BONUS_TICK|EXTRA_BALL|TILT_WARNING|JACKPOT)/.test(n)) out.push("sfx.map's " + n + " is no event"); }
+        for (const [n, m] of Object.entries(W.messages)) { if (!names.includes(n)) out.push("a message for " + n + ", which is no event"); if (m.clip && !clips.includes(m.clip)) out.push("no clip " + m.clip); }
+        for (const s of [D.sound.main, D.sound.attract, ...D.sound.modes]) if (!songs[s]) out.push("no song " + s);
+        for (const o in W.objectives) if (o !== "status" && !EventHorizon.GOAL[o]) out.push("no goal line for " + o);
+      } else for (const n of names) if (!D.map[n]) out.push("no row of sfx.map for " + n);
+      return [out, names.length];
+    }, [id, T.now]);
+    ok(!r[0].length, `the words, sounds and constants are the sources', and the model's ${r[1]} events have a sound or are known to be silent ${r[0].slice(0, 5).join("; ")}`);
+    quiet(id);
+  }
+
+  if (on("sound")) for (const id of TABLES) {
+    console.log("sound: " + id);
+    await to(p, id);
+    const r = await p.evaluate(R => {
+      const L = FlipSoundLib(), M = flip.game.D.music, d = x => Uint8Array.from(atob(x), c => c.charCodeAt(0)), out = [], songs = {};
+      for (const k in R.songs) { songs[k] = d(R.songs[k]); if (M.songs[k] !== R.songs[k]) return ["the file's " + k + " is not the reference's"]; }
+      if (R.snd !== M.snd) return ["the file's bank is not the reference's"];
+      for (const arm of ["fm", "spk"]) {
+        const q = new L.Seq(d(R.snd), arm), chip = new L.Chip(q), {ops, log} = R[arm];
+        let k = 0, fail = -1;
+        for (let n = 0; n < log.length && fail < 0; n++) {
+          for (; k < ops.length && ops[k][0] === n; k++) { const o = ops[k], a = o.slice(2).map(x => typeof x === "string" ? songs[x] : x); if (o[1] === "fx") q.trigger(a[0]); else if (o[1] === "fit") q.fit = a[0]; else q[o[1]](...a); }
+          q.frame(17025);
+          if (JSON.stringify(arm === "fm" ? chip.frame() : q.spkOut()) !== JSON.stringify(log[n])) fail = n;
+        }
+        out.push(fail < 0 ? "" : arm + " differs at frame " + fail);
+      }
+      // every effect can be heard, on each card
+      const deaf = [], n = d(R.snd), names = flip.game.D.sound ? flip.game.D.sound.sfx : flip.game.D.sfx;
+      for (const arm of ["fm", "spk"]) names.forEach((name, i) => { const e = new L.Engine(22050, {snd: n, songs}), y = new Float32Array(11025); e.op(["arm", arm]); if (e.q.p[(n[12] | n[13] << 8) + 2 * i + (arm === "spk" ? 1 : 0)] === 255) return; e.op(["fx", i]); e.render(y); if (Math.max(...y.map(Math.abs)) < 0.01) deaf.push(arm + " " + name); });
+      return [...out, deaf.join(", ")];
+    }, python("soundref", id));
+    ok(!r[0], "AdLib: 10,500 frames of register writes as the game's sequencer's " + r[0]);
+    ok(!r[1], "PC speaker: 10,500 frames of tones " + (r[1] || "as the game's sequencer's"));
+    ok(!r[2], "every effect of the bank makes a sound on both cards " + (r[2] || ""));
+    const t = await p.evaluate(id => {             // games with the engine beside them: which song is playing against what the state wants
+      flip.hold(true); const L = FlipSoundLib(), g = flip.game, D = g.D, d = x => Uint8Array.from(atob(x), c => c.charCodeAt(0)), songs = {}, was = g.sound, eh = id === "event-horizon";
+      for (const k in D.music.songs) songs[k] = d(D.music.songs[k]);
+      const e = new L.Engine(22050, {snd: d(D.music.snd), songs}), y = new Float32Array(367), name = s => Object.keys(songs).find(k => songs[k] === s), bad = [], heard = {};
+      const TUNE = eh ? [D.sound.main, ...D.sound.modes] : ["turnkey", "kdebug", "kmemtest", "kbench", "krecalc", "ksaver", "kboot"];
+      g.sound = (...m) => { e.op(m); if (m[0] === "sting") heard[m[1]] = 1; }; flip.start(true); g.bot = eh ? new EventHorizon.Robot(g.S, 11) : new K640Page.Auto(g.S, 11);
+      let off = 0, hush = 0, long = 0, n = 0;
+      for (; n < 60 * 420; n++) {
+        if (n % 2400 === 2399 && g.S.state === 0 && !g.show && !g.S.fin) { const k = n / 2400 | 0; if (eh) k === 6 ? g.lock(3) : k === 7 ? g.lock(1) : g.mode(1 + k % 5); else { if (k === 1) for (let i = 0; i < 5; i++) g.setCard(i, 2); g.program(1 + k % 5); } }
+        flip.tick(1 / 60); e.render(y);
+        const s = name(e.q.s), w = eh ? g.want() : g.S.state === K640.ST_OVER ? "kattract" : TUNE[g.S.mode]; heard[s] = 1;
+        if (eh && !g.csong && !g.show && g.S.state !== FFSim.ST_OVER && w !== TUNE[g.S.mode]) bad.push("the state wants " + w + " in mode " + g.S.mode);
+        off = e.q.stg || s === w ? 0 : off + 1; if (off === 60 * 4) bad.push(s + " while it should be " + w + " at " + (n / 60 | 0) + " s, mode " + g.S.mode + " state " + g.S.state);
+        let m = 0; for (const v of y) m = Math.max(m, Math.abs(v)); hush = m > 0.004 ? 0 : hush + 1; long = Math.max(long, hush);
+      }
+      g.sound = was; flip.start(true); flip.hold(false); return [bad.slice(0, 4), Object.keys(heard), +(long / 60).toFixed(2)];
+    }, id);
+    ok(!t[0].length, "seven minutes of games: the song, or the sting over it, is the one the state wants " + t[0].join("; "));
+    ok(t[1].length > 10 && t[2] < 3, `heard: ${t[1].join(" ")}; longest silence ${t[2]} s`);
+    quiet(id);
+  }
+
+  if (on("play")) for (const id of TABLES) {
+    console.log("play: " + id);
+    await to(p, id);
+    const t0 = Date.now(), r = await p.evaluate(id => {
+      flip.hold(true); const g = flip.game, eh = id === "event-horizon", out = new Uint32Array(320 * 600), tot = {n: 0, out: 0, worst: 0, back: 0, games: 0, best: 0, ev: {}};
+      const step = g.step.bind(g); g.step = k => { step(k); for (const e of g.S.ev) { const n = (eh ? FFSim : K640).EV_NAMES[e >> 8]; tot.ev[n] = (tot.ev[n] || 0) + 1; } };
+      for (const seed of [3, 11, 24, 57, 98]) {
+        flip.start(true); g.bot = eh ? new EventHorizon.Robot(g.S, seed) : new K640Page.Auto(g.S, seed);
+        let run = 0, dir = 0, moved = -99;
+        for (let n = 0; n < 60 * 240 && !g.ended(); n++, tot.n++) {
+          const was = g.top();
+          g.run(1 / 60, 0);
+          if (n % 3 === 0) { g.render(); g.paint(out); }
+          const l = FlipKit.line(g.S.y) - g.top(), play = g.S.state === 0;
+          if (play && (l < 0 || l > 199)) { tot.out++; tot.worst = Math.max(tot.worst, ++run); } else run = 0;
+          const d = Math.sign(g.top() - was); if (d) { if (dir && d !== dir && n - moved < 12) tot.back++; dir = d; moved = n; }
+        }
+        tot.games++; tot.best = Math.max(tot.best, g.score()); tot.sum = (tot.sum || 0) + g.score();
+      }
+      delete g.step; flip.hold(false); return {...tot, wide: Object.keys(g.wide || {}), seen: g.seen};
+    }, id);
+    ok(r.worst <= 3, `${(r.n / 3600).toFixed(1)} minutes of the robot's play in ${((Date.now() - t0) / 1000).toFixed(0)} s, best ${r.best}: the ball was out of the view on ${r.out} images, ${r.worst} together at most; the view turned back within 12 images ${r.back} times`);
+    ok(!r.wide.length, "no line of words is wider than the display " + r.wide);
+    ok(r.sum / (r.n / 3600) > 7000, `it plays well enough to watch: ${Math.round(r.sum / (r.n / 3600))} points a minute`);
+    console.log("  events  " + Object.entries(r.ev).map(e => e.join(" ")).join(", "));
+    quiet(id);
+  }
+
+  if (on("stage")) {
+    console.log("stage: event-horizon");
+    await to(p, "event-horizon");
+    await p.evaluate(() => {
+      flip.hold(true); const g = flip.game; flip.start(true); g.seen = {clips: {}, messages: {}, objectives: {}, songs: {}, sfx: {}};
+      window.go = (s, f) => { for (let i = 0; i < s * 60; i++) { g.run(1 / 60, window.kk || 0); g.render(); if (f && f()) return true; } return false; };
+      window.cut = 0; window.showed = 0; const r = g.render.bind(g);          // is a display whole in the view whenever a clip has been up a third of a second?
+      g.render = () => { r(); if (g.clip && g.S.t - g.clip0 > 50) { showed++; if (!g.D.table.displays.some(d => g.top() <= d[1] - 5 && g.top() + 200 >= d[3] + 5)) cut++; } };
+      window.lit = n => g.lamps()[g.D.lamps.findIndex(l => l.name === n)];
+    });
+    let r = await p.evaluate(() => { const g = flip.game; go(1.5); const a = g.clip && g.clip.name; go(4, () => g.skill()); const b = g.skill(), m = g.msg; go(9, () => !g.S.gate); return [a, b, m, g.seen.objectives.plunge]; });
+    ok(r[0] === "launch" && r[1] && r[2] === null && r[3], "a ball is served: the launch's clip, then the skill shot's page and no message with it: " + r.join());
+    // a pull past one brass mark goes where the page says it will
+    r = await p.evaluate(() => { const g = flip.game, out = []; for (const [pull, lane] of [[.12, 2], [.42, 1], [.72, 0]]) { flip.start(false); go(3, () => g.skill()); window.kk = 4; go(pull); const aim = g.pulled(); window.kk = 0; let got = -1; go(4, () => { for (let i = 0; i < 3; i++) if (g.at["TOPLANE" + i]) got = i; return got >= 0; }); out.push([aim ? 2 - (aim - 1 >> 1) : -1, got, lane].join("/")); } return out; });
+    ok(r.every(x => new Set(x.split("/")).size === 1), "a tap, a pull past one mark and past two go to the right, middle and left lane, as the display's aim says: " + r.join(" "));
+    for (let n = 1; n <= 5; n++) {
+      r = await p.evaluate(n => { const g = flip.game; flip.start(true); go(3); g.mode(n); go(.5); const a = g.clip && g.clip.name; go(4, () => !g.clip); go(.2); const said = g.msg && g.msg.l[0]; go(5, () => g.S.state === 0 && !g.msg); const o = g.objective(), song = g.cur; go(.1); return [a, said, o, song, g.D.sound.modes[n - 1]]; }, n);
+      ok(r[0] === "blackhol" && r[1] && r[2] === "mode" + n && r[3] === r[4], `mode ${n}: ${r.join(", ")}`);
+      await shot(p, "eh-mode" + n, "#view");
+    }
+    r = await p.evaluate(() => { const g = flip.game; flip.start(true); go(3); g.S.lock_lit = 1; let same = 0, n = 0, ring = {}; const h = g.D.props.find(q => q.kind === "hole"); for (let i = 0; i < 90; i++) { g.run(1 / 60, 0); if (g.objective() === "lock") { n++; same += g.pose(h) === lit("lock 1") ? 1 : 0; ring[g.pose(h)] = 1; } } return [n, same, Object.keys(ring).length]; });
+    ok(r[0] > 20 && r[1] === r[0] && r[2] === 2, "the hole's ring blinks with the lock's lamp: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game; flip.start(true); go(3); g.lock(1); go(.6); const a = g.clip.name; go(4, () => g.S.state === 0); const n = g.S.locks; g.lock(3); go(.6); const b = g.clip.name; go(3, () => g.cur === "msingul"); return [a, n, b, g.cur, g.seen.messages.SINGULARITY]; });
+    ok(r[0] === "lock" && r[1] === 1 && r[2] === "singular" && r[3] === "msingul" && r[4], "a lock, and the third: " + r.join()); await shot(p, "eh-singularity", "#view");
+    r = await p.evaluate(() => { const g = flip.game; flip.start(true); go(3); g.mode(2); go(6, () => g.S.state === 0 && g.S.mode === 2); g.toHole(() => {}); go(.5); return [g.clip && g.clip.name]; });
+    ok(r[0] === "jackpot", "Gravity Shift's jackpot: " + r);
+    r = await p.evaluate(() => { const g = flip.game, S = () => g.S; flip.start(false); go(3, () => g.skill()); window.kk = 4; go(.12); window.kk = 0; go(1.5); g.msg = null; const say = [], hit = k => { g.run(1 / 60, k); g.run(.05, 0); }; S().nudge_cool = 0; hit(8); say.push(g.msg ? g.msg.l[0] : "-"); for (let i = 0; i < 6 && !S().tilted; i++) { S().nudge_cool = 0; hit(16); say.push(g.msg ? g.msg.l[0] : "-"); } const t = S().tilted, o = g.objective(); S().nudge_cool = 0; go(30, () => g.clip); return [say.join("/"), t, o, g.clip && g.clip.name, !!g.seen.sfx.tiltwarn]; });
+    ok(/DANGER\/TILT/.test(r[0]) && r[1] && r[2] === "tilt" && r[3] === "tilt" && r[4], "a nudge too many: the warning first, then the tilt, and its clip when the ball is lost: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game; flip.start(true); go(9, () => g.S.state === 0 && !g.S.gate); g.event_ = 0; const S = g.S, M = S.T.moon.pos[S.moon]; S.x = M[0] - 3000; S.y = M[1]; S.vx = 400; S.vy = 0; S.level = 0; go(.4, () => g.since("MOON") < 9); g.render(); const [x, y] = g.D.moon.at[S.moon], hot = g.buf[(y + 1) * 320 + x + 12]; go(.3); return [g.at.MOON !== undefined, hot !== g.buf[(y + 1) * 320 + x + 12]]; });
+    ok(r[0] && r[1], "the moon has its struck look when it is hit: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game; flip.start(true); go(2); g.say(["ONE", ""]); g.say(["TWO", ""]); return [g.msg.l[0], g.queue]; });
+    ok(r[0] === "TWO" && !r[1], "the newest message replaces the last, and none waits");
+    r = await p.evaluate(() => { const g = flip.game; flip.start(true); go(9, () => g.S.state === 0 && !g.S.gate); const S = g.S, w = S.T.worms[0]; S.x = w.x; S.y = w.y; S.vx = S.vy = 0; S.cool_worm = 0; go(1); const a = g.clip && g.clip.name; go(3, () => S.state === 0); return [a, FlipKit.line(S.y) > g.top() + 7 && FlipKit.line(S.y) < g.top() + 193, !!g.seen.sfx.wormout]; });
+    ok(r[0] === "wormhole" && r[1] && r[2], "a wormhole: its clip, the view already where the ball comes out, and the sound of that: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game; let t = 0; flip.start(true); go(2); g.S.ball = 3; g.S.saved = 1; g.S.save_t = 0; g.S.gate = 0; g.S.state = 0; const R = g.S.T.regions.DRAIN; const S = g.S; for (let y = 599; y > 500 && S.region(S.x, S.y) !== R; y--) for (let x = 100; x < 200; x++) if (S.region(x << 8, y * 307) === R) { S.x = x << 8; S.y = y * 307; break; } S.vx = S.vy = 0; go(3, () => g.ended()); const a = g.ended(), o = g.objective(); for (; t < 60 * 7 && !g.show; t++) flip.tick(1 / 60); const b = !!g.show, song = g.cur, say = g.showWords()[0]; for (let i = 0; i < 60 * 27 && g.show; i++) flip.tick(1 / 60); return [a, o, b, (t / 60).toFixed(0), song, say, !g.show && g.robot]; });
+    ok(r[0] && r[1] === "over" && r[2] && r[3] === "5" && r[4] === "attract" && r[5] === "EVENT HORIZON" && r[6], "game over, five seconds, the show with its song, and then a game that plays itself: " + r.join());
+    if (await p.evaluate(() => !!FFSim.EV.FINALE)) {   // THE SINGULARITY'S FINALE (FLIPPER-SPEC 94)
+      r = await p.evaluate(() => {
+        const g = flip.game, S = () => g.S, out = [], dirs = {}, disk = () => g.D.lamps.map((l, i) => i).filter(i => (i < 6 || i > 12) && g.lamps()[i]).length; flip.start(true); go(3); g.bot.keys = () => 0; const ball = S().ball; g.lock(3); g.S.locks = 2;
+        go(1.2); out.push(["the dark", S().fin, g.dark(), disk() === 0, g.disk.way, g.disk.speed]); go(1.6); out.push(["dim", g.disk.dim < 0.4]);
+        for (let i = 1; i <= 3; i++) {
+          const y = S().T.hole.y; go(8, () => S().state === 0 && S().fin === i); out.push(["probe " + i, S().fin, S().locks === 3 - i, FlipKit.line(S().y) > g.top() && FlipKit.line(S().y) < g.top() + 200, g.objective(), !!g.disk.colours, g.cur, g.pose(g.D.props.find(q => q.kind === "hole")) === lit("ramp arrow")]);
+          if (i === 2) { S().x = S().T.hole.x; S().y = y; S().vx = S().vy = 0; S().cool_hole = 0; go(.5); out.push(["in", g.msg.l[0], S().state]); } else go(20, () => S().state !== 0);
+        }
+        go(9, () => S().fin === 4 && S().state === 3); go(.5); out.push(["total", g.objective(), g.disk.way, g.disk.colours, g.fill("{BONUS}") !== "0"]); go(9, () => !S().fin); go(3); out.push(["after", S().ball === ball, S().locks, g.cur, g.disk.way, g.disk.dim]);
+        return out;
+      });
+      const e = JSON.stringify(r);
+      ok(e === JSON.stringify([["the dark", 1, true, true, -1, 3], ["dim", true], ...[1, 2, 3].flatMap(i => [["probe " + i, i, true, true, "finale", true, "msingul", true], ...(i === 2 ? [["in", "INTO THE HOLE", 1]] : [])]), ["total", "fintotal", 1, null, true], ["after", true, 0, "eh3", 1, 1]]), "the finale: " + e);
+    } else console.log("  note  the model has no finale yet");
+    // every word of the tables draws, whoever says it; every page of help
+    r = await p.evaluate(() => {
+      const g = flip.game, W = g.D.words, w = []; g.wide = {};
+      g.S.score = 98765432; g.best = 98765432; g.S.last_bonus = 987600; g.S.mode_t = 2800;
+      const all = [...Object.values(W.objectives), ...Object.values(W.messages).flatMap(m => m.lines || []), W.warning, ...g.D.attract.display.map(q => [q.a, q.b])];
+      for (const l of all) { g.clip = null; g.S.state = 3; g.msg = {l, left: 1}; if (/HOLE PAYS/.test(l[1])) { g.S.fin = 1; g.S.fin_v = 60000; } g.drawDots(); if (g.S.fin) g.S.fin = 0; }
+      flip.start(false); const pics = new Set(); flip.help(true); for (let i = 0; i < g.pages.pages.length; i++) { g.render(); let h = 0; for (const c of g.tube) h = h * 31 + c | 0; pics.add(h); g.turnHelp(1); }
+      const first = g.pages.pages[0].items.filter(it => it.k === 4 && it.row > 9).map(it => String.fromCharCode(...it.s.filter(c => c > 31))).join(" | "), long = g.pages.pages[0].items.filter(it => it.k === 4 && it.col + it.s.length > 41).length; flip.help(false);
+      return [all.length, Object.keys(g.wide), pics.size, g.pages.pages.length, first, long];
+    });
+    ok(!r[1].length, r[0] + " pairs of lines draw and none is too wide " + r[1]); ok(r[2] === r[3] && !r[5], r[2] + " help pages, each its own; the first says: " + r[4]);
+    await p.evaluate(() => { flip.help(true); }); await shot(p, "eh-help1", "#view"); await p.evaluate(() => { flip.game.turnHelp(3); }); await shot(p, "eh-help4", "#view"); await p.evaluate(() => flip.help(false));
+    r = await p.evaluate(() => { const g = flip.game; return [Object.keys(g.seen.clips), Object.keys(g.D.words.objectives).filter(o => !g.seen.objectives[o]), cut, showed]; });
+    ok(r[0].length === 7, "clips seen: " + r[0].join(" ")); ok(!r[1].filter(o => !/status|skill|ramp|hole|bonus|lock|^fin/.test(o)).length, "objectives not seen here: " + r[1].join(" "));
+    ok(r[2] <= r[3] * 0.02, `with a clip up a third of a second, no display was whole in view on ${r[2]} of ${r[3]} images`);
+    await p.evaluate(() => { delete flip.game.render; flip.hold(false); });
+    quiet("stage");
+  }
+
+  if (on("page")) {
+    const wait = (q, ms) => q.waitForTimeout(ms), state = q => q.evaluate(() => ({id: flip.id, robot: flip.game.robot, show: !!flip.game.show, paused: flip.paused, t: flip.game.S.t, score: flip.game.score(), hash: location.hash, title: document.title, cur: document.querySelector("#tables [aria-current]")?.hash}));
+    for (const [size, o] of [["desk", DESK], ["phone", PHONE]]) {
+      console.log("page: " + size);
+      const q = await open("#640k", o);
+      let s = await state(q);
+      ok(s.id === "640k" && s.cur === "#640k" && /^640K/.test(s.title), "the address opens its table: " + s.title);
+      ok(await q.evaluate(() => performance.getEntriesByType("resource").filter(e => /\/[\w-]+\.js$/.test(e.name)).length <= 1 && !flip.data["event-horizon"]), "and only that table's file is loaded");
+      for (const id of [...TABLES, ...TABLES]) {   // there and back, and there again
+        await q.locator(`#tables a[href="#${id}"]`).click();
+        await q.waitForFunction(i => flip.id === i && flip.game, id);
+        const a = await state(q); await wait(q, 500); const b = await state(q), g = await q.locator("#goal").textContent();
+        ok(a.cur === "#" + id && a.hash === "#" + id && (b.t > a.t || b.show) && g.length > 5, `the picker opens ${id}: ${g}`);
+      }
+      await q.evaluate(() => { location.hash = "#nothing-of-the-kind"; }); await wait(q, 400);
+      ok((await state(q)).id === TABLES[0], "an address that is no table's opens the first");
+      await q.goBack(); await wait(q, 400); ok((await state(q)).id === TABLES[TABLES.length - 1], "Back goes to the table before");
+      ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "nothing runs off the side");
+      for (const id of TABLES) {
+        await to(q, id);
+        await q.locator("#auto").click(); await wait(q, 1500); s = await state(q);
+        ok(s.robot && !s.show && s.t > 100, `${id}: the robot plays: ${s.t} steps`);
+        await q.evaluate(() => scrollTo(0, 0)); const box = await q.locator("#view").boundingBox();
+        ok(box.y >= 0 && box.y + box.height <= o.viewport.height, `its picture is ${Math.round(box.width)} by ${Math.round(box.height)}, all of it on the first screen`);
+        if (size === "phone") {
+          await q.touchscreen.tap(box.x + 40, box.y + 60); await wait(q, 300);
+          ok(!(await state(q)).robot, "a touch takes over");
+          await wait(q, 2600);
+          const act = await q.locator("#pads .actname").boundingBox(), c = await q.context().newCDPSession(q), at = [{x: act.x + act.width / 2, y: act.y + act.height / 2}];
+          await c.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: at}); await wait(q, 300);
+          ok(await q.evaluate(() => flip.keys === 4), "the middle button is held while it is touched");
+          await c.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []}); await wait(q, 900);
+          ok(await q.evaluate(() => flip.keys === 0 && (flip.id === "640k" ? flip.game.S.state !== K640.ST_WAIT : !flip.game.S.gate || flip.game.S.vy < 0 || flip.game.S.y < flip.game.S.T.plunger.rest_y - 2000)), "and let go, it sends the ball");
+        } else {
+          await q.keyboard.press("KeyQ"); await wait(q, 300);
+          ok(!(await state(q)).robot, "any key takes over");
+          await wait(q, 2600);
+          await q.keyboard.down("Space"); await wait(q, 350); await q.keyboard.up("Space"); await wait(q, 900);
+          ok(await q.evaluate(() => flip.id === "640k" ? flip.game.S.state !== K640.ST_WAIT : flip.game.at.PLUNGE > 0), "Space sends the ball");
+          for (const [set, L, R] of [["flip", "ArrowLeft", "ArrowRight"], ["nudge", "KeyZ", "Slash"]]) {
+            await q.locator(`[data-set=${set}]`).click();
+            const got = [];
+            for (const [k, bit] of [[L, 1], [R, 2], ["ShiftLeft", 1], ["ShiftRight", 2], ["KeyA", 8], ["KeyD", 16], ["KeyW", 32], ...(set === "nudge" ? [["ArrowLeft", 8], ["ArrowRight", 16], ["ArrowUp", 32], ["KeyM", 2]] : [])]) { await q.keyboard.down(k); if (await q.evaluate(() => flip.keys) !== bit) got.push(k); await q.keyboard.up(k); }
+            const table = await q.locator("#keys").innerText();
+            ok(!got.length && await q.evaluate(() => flip.keys === 0) && (set === "flip" ? /←\s*Z/.test(table) : /←\s*→\s*↑/.test(table)), `with "${set}" every key does what the list says ${got}`);
+          }
+          await q.locator("[data-set=flip]").click();
+          await q.keyboard.press("KeyP"); const t = (await state(q)).t; await wait(q, 200); s = await state(q); ok(s.paused && s.t === t, "P pauses"); await q.keyboard.press("KeyP"); await wait(q, 200); ok((await state(q)).t > t, "and goes on");
+          if (id === "event-horizon") {
+            await q.keyboard.press("KeyH"); await wait(q, 100); const a = await q.evaluate(() => [flip.game.help.page, flip.game.S.t]); await q.keyboard.press("ArrowRight"); await wait(q, 100); const b = await q.evaluate(() => [flip.game.help.page, flip.game.S.t]); await q.keyboard.press("Escape"); await wait(q, 100);
+            ok(b[0] === a[0] + 1 && a[1] === b[1] && await q.evaluate(() => !flip.game.help && !flip.paused), "H opens the help, an arrow turns it, the game stands still, Esc shuts it");
+          }
+        }
+        s = await q.evaluate(async () => { const m = document.getElementById("mute"), says = [m.textContent]; m.click(); says.push(m.textContent); m.click(); says.push(m.textContent); await new Promise(r => setTimeout(r, 500)); return [flip.snd.how, !!flip.snd.send, flip.snd.ctx.state, says.join(" / ")]; });
+        ok(s[1] && s[3] === "Sound is on / Sound is off / Sound is on", "the sound is on, and its button says what is so: " + s.join(" "));
+      }
+      // a player's game is there when they come back, and what it had scored is kept
+      await to(q, TABLES[0]); await q.locator("#play").click(); await wait(q, 1500);
+      await q.evaluate(() => { flip.game.S.score = 123400; }); await to(q, TABLES[1]); await wait(q, 300);
+      ok(/123,400/.test(await q.locator("#tables").innerText()), "a score is kept when the table is left in the middle of a game");
+      await to(q, TABLES[0]); s = await state(q); ok(s.paused && !s.robot && s.score >= 123400, "and the game waits, paused");
+      await q.locator("#play").click(); await wait(q, 300); await q.evaluate(() => { flip.game.S.score = 125000; flip.start(false); });
+      ok(await q.evaluate(i => flip.best(i), TABLES[0]) === 125000, "a game started again keeps the best of the one it ends");
+      await q.evaluate(() => { flip.start(true); flip.game.S.score = 9e6; }); await wait(q, 200); ok(await q.evaluate(i => flip.best(i), TABLES[0]) === 125000, "the robot's score is nobody's");
+      await q.evaluate(() => { flip.start(false); document.querySelectorAll("details").forEach(d => { d.open = true; }); }); await q.locator(".t button").first().click(); await q.evaluate(() => { flip.game.S.score = 9e6; }); await wait(q, 200);
+      ok(await q.evaluate(i => flip.touched && flip.best(i) === 125000, TABLES[0]), "nor is one helped from the panel for testing");
+      ok(await q.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "with the panels open nothing runs off the side");
+      await q.reload(); await q.waitForFunction(() => flip.game); ok(/125,000/.test(await q.locator("#tables").innerText()), "the best score is remembered");
+      quiet(size);
+      if (dir) for (const id of TABLES) for (const scheme of ["light", "dark"]) {
+        await q.emulateMedia({colorScheme: scheme}); await to(q, id); await q.evaluate(id => { flip.hold(true); flip.start(true); if (id === "640k") { for (let i = 0; i < 5; i++) flip.game.setCard(i, 3); } const g = flip.game; for (let i = 0; i < 1100 && !(i > 500 && g.S.state === 0 && !g.msg); i++) { g.run(1 / 60, 0); } }, id);
+        await shot(q, `${id}-${size}-${scheme}`); if (size === "phone") await q.screenshot({path: path.join(dir, `${id}-${size}-${scheme}-all.png`), fullPage: true}); await q.evaluate(() => flip.hold(false));
+      }
+      // ten tables, and as many pictures
+      await q.evaluate(() => { const n = document.getElementById("tables"), a = [...n.children]; ["Clockwork", "No Carrier", "Night Shift", "Deep Dive", "Spelunk", "Paper Round", "Thunder Alley", "Zero Hour"].forEach((t, i) => { const c = a[i % 2].cloneNode(true); c.removeAttribute("aria-current"); c.querySelector("b").textContent = t; c.querySelector("span").textContent = i % 3 ? "Best 1,234,560" : "Not played yet"; n.append(c); }); });
+      const ten = await q.evaluate(() => { scrollTo(0, 0); const n = document.getElementById("tables"), v = document.getElementById("view").getBoundingClientRect(); return [document.documentElement.scrollWidth <= innerWidth, n.children.length, Math.round(n.getBoundingClientRect().height), v.bottom <= innerHeight, [...n.querySelectorAll("b")].filter(b => b.scrollWidth > b.clientWidth + 1).length]; });
+      ok(ten[0] && ten[1] === 10 && ten[3] && !ten[4], "ten tables in the picker: no name cut, the picture still on the first screen: " + ten.join()); await shot(q, "ten-" + size);
+      quiet(size + ", ten tables"); await q.close();
+    }
+    // a file that does not come: said, and asked for again
+    let no = true;
+    const q = await (await browser.newContext(DESK)).newPage(); await q.route(/^https?:/, r => r.fulfill({status: 200, contentType: "text/css", body: ""})); await q.route(/640k\.js$/, r => no ? r.abort() : r.continue());
+    await q.goto(URL_ + "#640k"); await q.waitForSelector("#note button");
+    ok(/640K did not load/.test(await q.locator("#note").innerText()), "a table whose file does not come says so"); no = false;
+    await q.locator("#note button").click(); await q.waitForFunction(() => flip.game); ok(await q.evaluate(() => flip.id === "640k"), "and Try again gets it");
+    // two chosen in a breath: the last one wins
+    const f = await open("", DESK); await f.evaluate(async () => { location.hash = "#640k"; await new Promise(r => setTimeout(r, 1)); location.hash = "#event-horizon"; }); await f.waitForTimeout(1200); ok((await state(f)).id === "event-horizon" && !(await f.locator("#note").isVisible()), "two tables chosen in a breath: the last is the one that opens"); quiet("page");
+  }
+  await browser.close();
+  fs.rmSync(tmp, {recursive: true, force: true});
+  console.log(bad ? bad + " FAILED" : "all of it holds; " + fs.readdirSync(SITE).map(f => f + " " + fs.statSync(path.join(SITE, f)).size).join(", ") + " bytes");
+  process.exit(bad ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

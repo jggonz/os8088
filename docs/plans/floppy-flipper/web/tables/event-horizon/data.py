@@ -8,6 +8,7 @@ import importlib.util
 import json
 import math
 import os
+import re
 import sys
 
 from pagelib import PLAN, SIM, TOOLS, b64, rd, thumb, z
@@ -76,25 +77,32 @@ def flippers(ehart, L, table, K):
 
 
 def props(plate):
-    """art/props' records and their VGA strips. The moon is drawn as a loose thing: its poses without the plate's pixels."""
+    """art/props' records and their VGA strips. The moon is one loose thing, as the VGA's game has it (tools/fftable.py's
+    moon_vga): moon0's two poses without the plate's pixels, and its eight places (the other strips have a neighbour in them)."""
     import numpy as np
     from PIL import Image
-    out, moons = [], []
+    out, moon, at = [], None, []
     for r in json.loads(rd(PROPS, "props.json"))["props"]:
-        moon = r["kind"] == "moon"
-        if r["vga"] != "poses" and not moon:
+        if r["kind"] == "moon":
+            at.append(r["centre"])
+            if moon:
+                continue
+        elif r["vga"] != "poses":
             continue
         px = np.array(Image.open(os.path.join(PROPS, r["id"] + "-vga.png")), np.uint8)
         assert px.shape == (r["h"], r["w"] * len(r["poses"])), (r["id"], px.shape)
-        if moon:
-            under = np.tile(plate[r["y"]:r["y"] + r["h"], r["x"]:r["x"] + r["w"]], len(r["poses"]))
-            px[px == under] = CLEAR
         frames = max([e["frames"][0] for e in r.get("events", [])] or [0])
         rec = dict(id=r["id"], kind=r["kind"], n=int("".join(c for c in r["id"] if c.isdigit()) or 0), x=r["x"], y=r["y"], w=r["w"], h=r["h"],
-                   poses=r["poses"], frames=frames, light=r.get("light"), ball_dy=r.get("ball_dy"), px=z(px.tobytes()))
-        (moons if moon else out).append(rec)
-    assert [m["n"] for m in moons] == list(range(8))
-    return out, moons
+                   poses=r["poses"], frames=frames, light=r.get("light"), ball_dy=r.get("ball_dy"))
+        if r["kind"] == "moon":
+            px[px == np.tile(px[:, :r["w"]], 3)] = CLEAR
+            moon = rec
+        else:
+            out.append(rec)
+        rec["px"] = z(px.tobytes())
+    assert len(at) == 8 and moon["poses"] == ["away", "here", "hit"]
+    moon["at"] = [[moon["x"] + round(c[0] - at[0][0]), moon["y"] + round(c[1] - at[0][1])] for c in at]
+    return out, moon
 
 
 def clips(game):
@@ -132,9 +140,19 @@ def words(game):
         else:
             f = flags or 0
             msgs[name] = dict(lines=lines, arg=f & game.FFWF["ARG"], one=f & game.FFWF["ARG1"], clip=clip)
-    names = ["over", "bonus", "tilt", "plunge"] + ["mode%d" % i for i in range(1, 6)] + ["lock", "hole", "skill", "ramp", "status"]
+    names = ["over", "bonus", "tilt", "plunge"] + ["mode%d" % i for i in range(1, 6)] + ["lock", "hole", "skill", "ramp"]
+    names += (["finale", "finwait", "fintotal"] if "FINALE" in game.MESSAGES else []) + ["status"]
     assert len(names) == len(game.OBJECTIVES), "tools/fftable.py has other objectives now: name them here"
     return dict(objectives=dict(zip(names, game.OBJECTIVES)), messages=msgs, warning=game.WARNING, skill=game.skill_art())
+
+
+def cold():
+    """The disk's other colours, the finale's (FLIPPER-SPEC 94.2), as the engine has them; None where it has none."""
+    s = rd(os.path.dirname(TOOLS), "apps", "flipper", "ffehd.inc")
+    m = re.search(r"^ffe_cold:((?:\s+db [\d, ]+(?:;.*)?\n)+)", s, re.M)
+    v = [int(x) * 255 // 63 for x in re.findall(r"\d+", re.sub(";.*", "", m.group(1)))] if m else None
+    assert v is None or len(v) == 48, v
+    return v
 
 
 def music(M):
@@ -171,7 +189,7 @@ def build():
     rules = {r["state"]: r["light"] for r in json.loads(rd(PROPS, "props.json"))["props"] if r["vga"] == "palette"}
     lamps = [dict(name=str(n), core=int(c), halo=int(h), on=[*map(int, on)], off=[*map(int, off)], hon=[*map(int, hon)], hoff=[*map(int, hoff)],
                   light=rules[str(n)]) for n, _g, c, h, on, off, hon, hoff in P["lamps"]]
-    ps, moons = props(plate)
+    ps, moon = props(plate)
     fl = flippers(ehart, C["L"], t, K)
     for f in fl:
         for p in f:
@@ -183,6 +201,6 @@ def build():
         table=t, tablebin=z(open(os.path.join(SIM, "eh.table.bin"), "rb").read()), K=K, TAB=ffsim.tables(),
         plate=z(plate.tobytes()), pal=b64(bytes(int(v) for c in P["pal"] for v in c)), cover=z(np.packbits(cover, axis=1).tobytes()),
         lamps=lamps, cycles=[dict(name=str(n), start=int(a), len=int(ln), turn=int(tn)) for n, a, ln, tn in P["cycles"]], led0=int(ehart.LED0),
-        flippers=fl, props=ps, moons=moons, ball=ball(ffball), clips=clips(game), words=words(game),
+        flippers=fl, props=ps, moon=moon, ball=ball(ffball), clips=clips(game), words=words(game),
         fonts=[ehart.F3, ehart.F5], attract={k: attract[k] for k in ("chunk", "display", "page")}, help=ffhelp.page_data(),
-        music=tune, sound=sound)
+        music=tune, sound=sound, cold=cold())

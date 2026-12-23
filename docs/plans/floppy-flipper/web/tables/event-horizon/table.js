@@ -4,9 +4,9 @@
  * display says, which clip an event asks for and which sound it makes are the game's own tables, packed by data.py; when
  * each is shown or heard is FLIPPER-SPEC 28, 29, 55 and 61, sim/CLIPS-RULE.md, DISPLAY-SKILL.md and ATTRACT.md.
  *
- * FOR A NEW RULE (the finale after the third lock, say): its words are the game's MESSAGES and OBJECTIVES, and one line
- * each in objective() and GOAL; the disk is this.disk (way, speed, dim, colours) and nothing else reads its cycle; the
- * probes beside the hole are probes(); a song of its own is want()'s.
+ * THE SINGULARITY'S FINALE (FLIPPER-SPEC 94) is what reads S.fin: objective(), want(), facts(), dark(), the hole's ring in
+ * pose(), the disk in turnDisk() (nothing else reads its cycle) and look(). A model without it has no `fin`, and none of
+ * them does anything.
  */
 (function (root) {
   "use strict";
@@ -16,9 +16,10 @@
   const BLINK = 23;                                // a lamp's half blink, in steps: the engine's, for the wanted shot's lamps and the hole's ring alike
   const CLIP_FPS = 12, MESSAGE = 3;                // seconds a message stands
 
-  // ---- the robot: sim/checks.py's Auto, taught to aim ---------------------------------------------------------------
-  /* It sees what a player sees: where the ball is and which way it goes. It pulls the plunger to the notch of the blinking lane, lets a
-   * ball that comes down slowly roll to the place on the flipper that sends it where it wants, and is a little late or early, as anybody is. */
+  // ---- the robot: sim/checks.py's Auto, with a plunger that aims ---------------------------------------------------------------
+  /* It pulls the plunger to the notch of the blinking lane seven times in ten, and flips when the ball comes into a zone over a
+   * flipper whose depth changes from flip to flip, so that its shots spread. A ball lasts it three minutes or so, and it locks
+   * two or three balls a game: over 80 games half scored more than 220,000. */
   class Robot {
     constructor(S, seed) {
       this.S = S; this.r = Math.imul(seed, 2654435761 | 0) >>> 0; this.hold = [0, 0, 0]; this.rest = [0, 0, 0]; this.ptime = 0; this.pull = 0;
@@ -30,7 +31,7 @@
       let k = 0;
       if (S.state !== ST_PLAY) { this.ptime = 0; return 0; }
       if (S.reg === S.R.PLUNGER && S.gate) {
-        if (!this.ptime) { const n = this.rnd(0, 9) < 7 ? 2 - S.skill_lane : this.rnd(0, 3); this.pull = n * K.PL_STEP + this.rnd(2, K.PL_STEP - 1); this.wait = this.rnd(70, 170); }
+        if (!this.ptime) { const n = this.rnd(0, 9) < 7 ? 2 - S.skill_lane : this.rnd(0, 3); this.pull = n * K.PL_STEP + this.rnd(2, K.PL_STEP - 1); this.wait = this.rnd(320, 420); }      // (when the clip is over and the lanes have been seen)
         this.ptime++;
         if (this.ptime > this.wait && this.ptime <= this.wait + this.pull) k |= K_PLUNGE;
         if (this.ptime > this.wait + this.pull + 200) this.ptime = 0;
@@ -67,7 +68,7 @@
         g.clips[name] = {name, n, px};
       }
       g.rank = D.clips.list.map(c => c[0]);
-      for (const p of [...D.props, ...D.moons, ...D.flippers.flat()]) p.data = await inflate(p.px);
+      for (const p of [...D.props, D.moon, ...D.flippers.flat()]) p.data = await inflate(p.px);
       for (const k of ["frames", "blur"]) D.ball[k] = await inflate(D.ball[k]);
       g.show_ = lampShow(D.attract.chunk);
       g.pages = helpPages(D.help);
@@ -118,7 +119,7 @@
       this.cam.tick(dt, () => this.look());
       this.music();
     }
-    idle(dt) { this.now += dt; this.disk.turned += dt * 12 * this.disk.speed * this.disk.way; }  // the colours that only turn
+    idle(dt) { this.now += dt; this.turnDisk(); this.disk.turned += dt * 12 * this.disk.speed * this.disk.way; }  // the colours that only turn
 
     step(keys) {
       const S = this.S, held0 = S.state;
@@ -165,7 +166,8 @@
     want() {                                       // WHAT PLAYS IS THE STATE'S (FLIPPER-SPEC 28)
       const S = this.S, M = this.D.sound;
       if (this.show || S.state === ST_OVER) return M.attract;
-      if (this.csong && S.state !== ST_DRAINED && S.t < this.cend) return this.csong;
+      if (this.csong && S.fin) this.cend = S.t;    // the finale's song lasts as long as it does
+      if (this.csong && (S.fin || S.state !== ST_DRAINED && S.t < this.cend)) return this.csong;
       this.csong = null;
       return S.mode ? M.modes[S.mode - 1] : M.main;
     }
@@ -198,7 +200,8 @@
     }
     objective() {                                  // what to shoot (sim/RULES.md): the first that applies
       const S = this.S, play = S.state === ST_PLAY;
-      return S.state === ST_OVER ? "over" : S.bonus_hold && S.state === ST_DRAINED ? "bonus" : S.tilted ? "tilt" : play && S.reg === S.R.PLUNGER && S.gate ? "plunge"
+      return S.state === ST_OVER ? "over" : S.bonus_hold && S.state === ST_DRAINED ? "bonus" : S.tilted ? "tilt"
+        : S.fin ? (S.fin === 4 ? "fintotal" : play ? "finale" : "finwait") : play && S.reg === S.R.PLUNGER && S.gate ? "plunge"
         : S.mode ? "mode" + S.mode : S.lock_lit ? "lock" : S.hole_lit ? "hole" : S.skill_t && play ? "skill" : "ramp";
     }
     words(dt) {                                    // whose turn it is: a message's three seconds, else four of the objective and two of the status
@@ -209,7 +212,7 @@
     }
     secs() { return Math.ceil(this.S.mode_t / RATE); }
     fill(s) {
-      const S = this.S, n = this.secs(), v = {SCORE: commas(S.score), HIGH: commas(this.best), BONUS: commas(S.last_bonus), BALL: S.ball, BALL1: S.ball - 1, LOCKS: S.locks, MULT: S.mult, SEC10: n > 9 ? Math.floor(n / 10) : " ", SEC1: n % 10};
+      const S = this.S, n = this.secs(), v = {SCORE: commas(S.score), HIGH: commas(this.best), BONUS: commas(S.fin ? S.fin_v : S.last_bonus), BALL: S.ball, BALL1: S.fin || S.ball - 1, LOCKS: S.locks, MULT: S.mult, SEC10: n > 9 ? Math.floor(n / 10) : " ", SEC1: n % 10};
       return s.replace(/{(\w+)}/g, (q, k) => { if (v[k] === undefined) throw Error("the display has no figure " + k); return v[k]; });
     }
     drawDots() {
@@ -236,10 +239,11 @@
     }
 
     // ------------------------------------------------------------------------------------------- lamps, colours ---
+    dark() { return this.S.fin === 1 && this.S.state !== ST_PLAY; }            // the third lock's hold, and the beat after it
     facts() {                                      // what the lamps' rules read besides the model's own state (art/props)
-      const S = this.S, o = this.objective(), m = o.startsWith("mode") ? S.mode : 0, d = {
-        always: 1, want_lane: o === "plunge" || o === "skill" ? S.skill_lane : -1, want_arrows: m === 1 || m === 3 ? 1 : 0, want_ramp: o === "ramp" || m === 1 || m === 3 ? 1 : 0,
-        want_jackpot: o === "lock" || o === "hole" || m === 2 ? 1 : 0, want_bumpers: m === 4 ? 1 : 0, want_standups: m === 5 ? 1 : 0, want_lock: S.lock_lit && (m || o === "lock") ? S.locks + 1 : 0, want_mode: o === "hole" ? S.next_mode : 0};
+      const S = this.S, o = this.objective(), m = o.startsWith("mode") ? S.mode : 0, f = o === "finale", d = {
+        always: 1, want_lane: o === "plunge" || o === "skill" ? S.skill_lane : -1, want_arrows: f || m === 1 || m === 3 ? 1 : 0, want_ramp: f || o === "ramp" || m === 1 || m === 3 ? 1 : 0,
+        want_jackpot: f || o === "lock" || o === "hole" || m === 2 ? 1 : 0, want_bumpers: m === 4 ? 1 : 0, want_standups: m === 5 ? 1 : 0, want_lock: S.lock_lit && (m || o === "lock") ? S.locks + 1 : 0, want_mode: o === "hole" ? S.next_mode : 0};
       d.obj = {over: 0, bonus: 0, tilt: 0, plunge: 1, lock: 3, hole: 4, skill: 5, ramp: 6}[o] ?? 2;
       for (let i = 0; i < 3; i++) d["hit_bumper_" + i] = this.since("BUMPER" + i) < 20 ? 1 : 0;
       for (let i = 0; i < 4; i++) d["hit_standup_" + i] = this.since("STANDUP" + i) < 32 ? 1 : 0;
@@ -261,12 +265,21 @@
       if (this.show) return this.show.lit;
       const d = this.facts(), lit = this.D.lamps.map(l => this.rule(l.light, d));
       if (this.since("JACKPOT") < 52 * 4) lit[43] = 1;         // the engine's own: a jackpot's lamp, a second and a half
-      return lit;
+      return this.dark() ? lit.map((q, i) => i > 5 && i < 13 ? q : 0) : lit;       // (HORIZON's targets stand or do not)
+    }
+    turnDisk() {                                   // the disk in the finale: backwards, three times as fast, down to dim, and up in other colours
+      const S = this.S, d = this.disk, K = S.K, up = (t, n) => (3 + 13 * Math.max(0, Math.min(1, t / n))) / 16;
+      d.way = d.speed = d.dim = 1; d.colours = null;
+      if (!S.fin || this.show) return;
+      if (S.fin === 4 && S.state === ST_DRAINED) { d.dim = up(K.FIN_TOT - S.timer, K.FIN_TOT / 4); return; }
+      d.way = -1; d.speed = 3; d.colours = this.D.cold;
+      if (S.fin !== 1 || S.state === ST_PLAY) return;
+      if (S.state === ST_HOLE) { d.colours = null; d.dim = up(S.timer, K.HOLE_HOLD / 2); } else d.dim = up(K.FIN_T - S.timer, K.FIN_T);
     }
     colours(lut, lit) {
       const D = this.D, pal = this.pal, base = this.base, d = this.disk, put = (i, c) => { pal[i * 3] = c[0]; pal[i * 3 + 1] = c[1]; pal[i * 3 + 2] = c[2]; };
       pal.set(base);
-      if (this.S.mode === 3 && !this.show && !this.help) for (let i = 0; i < 192; i++) pal[i] = base[i] * 5 >> 4;     // LIGHTS OUT
+      if ((this.S.mode === 3 || this.dark()) && !this.show && !this.help) for (let i = 0; i < 192; i++) pal[i] = base[i] * 5 >> 4;     // LIGHTS OUT, and the finale's dark
       D.ball.pal.forEach((c, i) => put(64 + i, c));
       D.lamps.forEach((l, i) => { put(l.core, lit[i] ? l.on : l.off); put(l.halo, lit[i] ? l.hon : l.hoff); });
       for (const c of D.cycles) {
@@ -298,16 +311,17 @@
       if (p.kind === "kickback") return this.since("KICKBACK") < p.frames * 4 ? 1 : 0;
       if (p.kind === "spinner") return S.spin_v[p.n] > K.SPIN_UNIT >> 3 ? p.poses.length - 1 : S.spin_v[p.n] ? Math.floor(S.spin_a[p.n] * 4 / K.SPIN_UNIT) & 3 : 0;
       if (p.kind === "plunger") return this.pulled() || (S.t - this.plAt < 4 ? this.plPose >> 1 : S.t - this.plAt < 8 ? this.plPose >> 2 : 0);
+      if (S.fin) return S.state === ST_PLAY ? Math.floor(S.t / BLINK) & 1 : 0;
       return this.rule(p.light, {});               // the hole's ring: it blinks for a lock with the lamps, and stands lit while the hole is open
     }
     probes() { const T = this.D.table.hole; return this.show ? [] : Array.from({length: this.S.locks}, (q, i) => [T.x / 256 - 20 + i * 20, line(T.y) + 20, 3 + i * 40]); }
     scene() {                                      // the table and what stands on it, but the ball
-      const S = this.S, D = this.D, m = D.moons[S.moon];
+      const S = this.S, D = this.D, m = D.moon, [mx, my] = m.at[S.moon];
       this.buf.set(this.plate);
       for (const p of D.props) { const k = this.pose(p); if (k) this.stamp(p.data, k * p.w, p.w, p.h, p.x, p.y, p.w * p.poses.length); }
       this.drawDots(); this.dots.on(this.buf, D.table.displays, D.led0);
       for (const [x, y, f] of this.probes()) this.drawBall(f, x, y, true);
-      this.stamp(m.data, (!this.show && this.since("MOON") < m.frames * 4 ? 2 : 1) * m.w, m.w, m.h, m.x, m.y, m.w * 3);
+      this.stamp(m.data, (!this.show && this.since("MOON") < m.frames * 4 ? 2 : 1) * m.w, m.w, m.h, mx, my, m.w * 3);
       S.FL.forEach((F, i) => { const s = D.flippers[i], p = s[Math.round(S.fp[i] * (s.length - 1) / F.swing)]; this.stamp(p.data, 0, p.w, p.h, (F.px >> 8) + p.dx, line(F.py) + p.dy); });
     }
     render() {
@@ -331,7 +345,7 @@
         if (t >= 0) return C.to(t);
       }
       if (S.state === ST_PLAY) return C.follow(line(S.y), S.vy * 4 / 307.2);
-      C.held(S.state === ST_WORM ? line(T.worms[S.worm_to].y) : S.state === ST_DRAINED || S.state === ST_HOLE && S.hole_serve ? plunger : line(S.y));
+      C.held(S.state === ST_WORM ? line(T.worms[S.worm_to].y) : S.fin && S.fin < 4 ? hole : S.state === ST_DRAINED || S.state === ST_HOLE && S.hole_serve ? plunger : line(S.y));
     }
 
     // ----------------------------------------------------------------------------------- between games: the show ---
@@ -399,6 +413,7 @@
     toHole(f) {
       if (this.show || this.S.state === ST_OVER) this.reset(this.robot);
       const S = this.S, T = this.D.table.hole;
+      if (S.fin) S.fin = S.locks = 0;
       f(S);
       S.state = ST_PLAY; S.gate = 0; S.charge = 0; S.bonus_hold = 0; S.hole_serve = 0; S.level = 0; S.tilted = 0; S.cool_hole = 0; S.fside = [0, 0, 0];
       S.x = T.x; S.y = T.y; S.vx = S.vy = 0; S.reg = S.region(S.x, S.y); this.ball.x = null;
@@ -460,6 +475,9 @@
     lock: S => `A lock is lit. Shoot the black hole to lock ball ${S.locks + 1} of 3.`,
     hole: S => "The hole is open. Shoot it to start " + ["", "Time Dilation", "Gravity Shift", "Lights Out", "Hawking Radiation", "Spaghettification"][S.next_mode] + ".",
     skill: () => "Skill shot: drop into the blinking top lane for 5,000.",
+    finale: S => `Ball ${S.fin} of 3 is loose. The jackpots are lit, and the hole pays ${commas(S.fin_v)}.`,
+    finwait: S => `The Singularity. Ball ${S.fin} of 3 is about to be let go.`,
+    fintotal: S => `The Singularity is over. It made ${commas(S.fin_v)}.`,
     ramp: () => "Shoot the ramp to open the black hole, or spell HORIZON to light a lock."
   };
   root.Flip.table("event-horizon", {
@@ -473,7 +491,7 @@
       "Shoot the ramp, the violet track, from the left flipper. It opens the black hole.",
       "Shoot the hole while it is open. It starts one of five modes for 20 seconds, and the display says what pays.",
       "Knock down the seven yellow HORIZON targets with the small upper flipper. That lights a lock: shoot the hole to lock the ball.",
-      "Lock three balls for the Singularity: 100,000."],
+      EV.FINALE ? "Lock three balls for the Singularity: 100,000. Then the three come back one at a time, with jackpots lit and the hole paying more for each one you make." : "Lock three balls for the Singularity: 100,000."],
     stats: g => { const S = g.S; return [["Score", commas(S.score)], ["Ball", S.ball + " of 3"], ["Locks", S.locks + " of 3"], ["Bonus", "×" + S.mult]]; },
     goal: g => g.show ? "Press a key to play." : GOAL[g.objective()](g.S),
     test(box, g, add) {
