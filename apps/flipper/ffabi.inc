@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 11
+FF_ABI      equ 12
 
 ; WHICH TABLE'S ENGINE this is assembled for (FLIPPER-SPEC 70): 1 Event
 ; Horizon, 2 640K (-DFF_TABLE=2, the engine alone). What a table has of its
@@ -151,7 +151,13 @@ FFV_DLATE   equ 15              ; THE DISPLAYS IN THE TIME A FRAME HAS LEFT
                                 ; (FFV_BALLW), bit 1: rows were written, bit
                                 ; 2: rows of the display shown were; AH =
                                 ; the rows still waiting, both displays
-FFV_NVERB   equ 16
+FFV_HALF    equ 16              ; THE SCROLL IN HALF-STEPS (FLIPPER-SPEC 67; the
+                                ; ring cards). CX = 0: the next FFV_FLIP shows
+                                ; the view from line AX, not FFV_ROWS's; 1:
+                                ; FFV_ROWS's, from the next refresh (written
+                                ; with the half-view's frame begun); 2: the
+                                ; box FFG_BOX2 composed, onto the glass
+FFV_NVERB   equ 17
 FFV_DALL    equ 576             ; a budget that writes the whole display
                                 ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)
 FFG_NEWVIEW equ 1               ; FFV_BALLC SI bit 0: clip to the view
@@ -161,6 +167,9 @@ FFG_FLOOR   equ 4               ; ...bit 2: the ball is ON THE FLOOR, under
                                 ; what the table's cover says stands above it
                                 ; (FLIPPER-SPEC 60). Clear on the ramp - and
                                 ; in a long image, which has no room for it
+FFG_HALF    equ 8               ; ...bit 3: clip to FFV_HALF's view
+FFG_BOX2    equ 16              ; ...bit 4: compose the SECOND box: the first
+                                ; stays FFV_BALLW's, this one is FFV_HALF's
 FFR_ROW0    equ 1               ; FFV_BALLC's AL bit 0: the box is near the
                                 ; view's top; write it first, interrupts off
 FFR_NONE    equ 2               ; ...bit 1: nothing to write this image

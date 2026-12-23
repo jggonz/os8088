@@ -4209,6 +4209,104 @@ merged beside it), `ffvga` 40,708, `ffcga` 38,182, `ffherc` 51,266, the
 spine 11,586, the shell 27,922; `FLIPPER.O88` 49,373; the table file
 260,085; the 360KB disk 306 of 354 clusters (294 before).
 
+## 67. The scroll in half-steps (CGA, Hercules)
+
+The owner (2026-12-23), of a camera step shown as two: "If we can afford
+doing this then yes, we'll do it." At half refresh an image stands for two
+refreshes, so a view that moves 2 lines an image moved 2 and stood. Now it
+moves 1 and 1, at the same speeds: the CGA's 2 lines as 1 + 1, the
+Hercules's 4 as 2 + 2, any larger step halved. The camera's line per image
+(section 49) is the same number it was.
+
+### 67.1 What is shown when
+
+Image N's work ends before the rise it is presented at, P(N); the view's line
+goes from L(N-1) to L(N), the ball from b(N-1) to b(N).
+
+| refresh | the view's line | the ball |
+|---|---|---|
+| from P(N) | H = (L(N-1) + L(N)) / 2 | halfway from b(N-1) to b(N) |
+| the one after | L(N) | b(N) |
+
+**The half-step is at the image's own present, not at the rise before it.**
+Section 65 described the other order - the half line shown at the rise
+BETWEEN two images, with the rows it gains written before that rise. Priced
+on the replayed game (67.5) it could not be had: the model's steps are not
+over in time. Shown at P(N), everything the half-view needs is what the
+image has ready anyway, and nothing new has a deadline before the rise. Its
+price: **a moving view, and the ball in it, reach their line one refresh
+later than before** (17 ms on the CGA, 20 on the Hercules). A view that
+stands is as it was, to the refresh.
+
+**The ball needs a second write**, and has one. Left where it was, it would
+ride the table for the half-view and come back: on the glass it would move
+by half the camera's step against its own way, every refresh, whenever the
+view follows it - 4 lines on the CGA and 9 on the Hercules at the mean, 12
+and 14 at the most. That is the shake section 8.2 refuses. So the ball too
+is drawn twice, at the midpoint (the same frame of the ball, the mean of the
+two places it is SHOWN at, which holds the plunger's ride of 58.3) and then
+at its place.
+
+### 67.2 Which images
+
+`ffe_half`, before the ball is composed. All of: the fine scroll on
+(`FFS_FINE`), half refresh, a ring card, the view moved. Then
+
+- **no ball drawn in this image or the last, or a ball that has not moved
+  on the table**: the view alone is halved. One box as before; the ball
+  moves with the table, which is where it is;
+- **a ball that moved**: both boxes are composed before the present, when
+  the clock says there is room: the time since the last present, twice the
+  last image's compose, and `FFE_HMARG`, inside two refreshes. When there
+  is not, **the image is shown as it always was**: L(N) and b(N) at P(N), one
+  step.
+
+Off (the option, or the S key), every path is the one before this section.
+Attract's pan goes through the same frame and needs nothing of its own.
+
+### 67.3 The second half, in the next frame's time
+
+`ffe_sec` does what is pending ([ffe_hf]) when the beam allows, and is asked
+after the keys, after each step of the model, after the camera, and until
+nothing is pending before the next image's compose:
+
+- **the view** (`FFV_HALF`, CX = 1): L(N)'s start address and R5. The 6845
+  takes both at the end of the frame it is showing, so they are written any
+  time after the half-view's frame has begun (`FFK_B0` lines after the
+  rise, and 6 to spare) and land together at the next one. Nobody waits for
+  a rise. Past the last safe moment they are not written at all: the half
+  line stands a second refresh and `FFV_FLIP` sets both for the next image;
+- **the ball's second box** (CX = 2): after the beam has passed its lines
+  in the half-view and before it reaches them in the next refresh - a
+  window of more than half a refresh. A step is 5k clocks and a strike 21k,
+  so a look after each step does not miss it; if it is missed the box waits
+  until the beam has passed again.
+
+Both looks and writes are made with interrupts off.
+
+### 67.4 In the ring
+
+- The rows of the whole step are written before the present and, past the
+  CGA's slack, just after it, as before: the half-view shows none of the
+  latter (a step of 8 rows up or 12 down is at most 6 past it, and the
+  slack holds 6).
+- **The CGA's next rows.** The next image's rows can be written while the
+  half-view is still on the glass, and on the CGA (6 rows of slack) they
+  can fall on lines it is showing: at the view's foot going up, at its top
+  going down. `ffe_rowsw` waits for the beam to pass them; it waits only
+  when the last half-step and the new rows are more than the slack
+  together. The Hercules has 13 rows and never meets it.
+- `FFV_BALLC` with `FFG_HALF` clips to the half-view and with `FFG_BOX2`
+  composes into a second pair of buffers, leaving the first pair's boxes to
+  be written by `FFV_BALLW`. Both boxes are made from the picture as it is
+  for image N, so a flipper's new pose is in both, and the lines owed to
+  the glass are paid at P(N) as before.
+- The displays' late pass (55) treats the midpoint as a third place of the
+  ball. The wheel's candidates already avoid all that lies between two
+  places of the ball (19), and the wheel runs after the second box is down.
+- `FFV_SHOW` forgets a half-view and a second box. Whatever else takes the
+  glass (a page over the view) calls `ffe_sdrain` first.
+
 ## 70. A second table: one source, two engines
 
 640K (`docs/plans/floppy-flipper/k640/`) has its own ball step, held states,

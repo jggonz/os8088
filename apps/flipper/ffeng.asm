@@ -323,6 +323,7 @@ ffe_v_init:
     mov [ffe_prevl], ax         ; path's first place are
     mov dx, [bx + FFP_MAXLINE]
     mov [ffe_cam], dx
+    mov [ffe_shown], dx         ; (what FFV_SHOW is given: no step yet)
 %ifdef FF_TEST
     mov [ffe_goal], dx
 %endif
@@ -383,6 +384,7 @@ ffe_v_frame:
     mov word [ffe_sfx], 00FFh   ; (no effect asked for yet)
     mov word [ffe_mus], 0FFFFh  ; (...nor anything of the music)
     mov byte [ffe_field], 0
+    call ffe_sec                ; (the last image's second half: 67)
 .field:
 ..@ffe_t_step:
     mov byte [ffe_long], 0      ; (ffe_play says; the scripted path has none)
@@ -403,6 +405,7 @@ ffe_v_frame:
 ..@ffe_t_pose:
     call ffe_poses              ; the flippers, as the model has them
 ..@ffe_t_rows:
+    call ffe_rowsw              ; (the CGA: rows the half-view still shows)
     mov ax, [ffe_cam]
     mov cl, [ffe_set]
     xor ch, ch
@@ -419,9 +422,7 @@ ffe_v_frame:
 .disp:                          ; also what points at the one the view gains)
     call ffe_display
 ..@ffe_t_comp:
-    mov ax, [ffe_bcx]
-    mov dx, [ffe_bcy]
-    mov cx, [ffe_bfr]
+    call ffe_sdrain
     mov si, FFG_NEWVIEW
     cmp byte [ffe_hide], 0
     je .shown
@@ -439,7 +440,15 @@ ffe_v_frame:
     or si, FFG_FLOOR
     inc byte [ffe_bfl]
 .occ:
+    call ffe_half               ; THE HALF-STEP (FLIPPER-SPEC 67): the view's
+    mov ax, [ffe_bcx]           ; and, with SI's FFG_BOX2, a first box of the
+    mov dx, [ffe_bcy]           ; ball's; what follows is then its second
+    mov cx, [ffe_bfr]
+    push si
     FFE_VCALL FFV_BALLC
+    pop si
+    test si, FFG_BOX2
+    jnz ..@ffe_t_mid
     mov [ffe_r], al
 ..@ffe_t_mid:
     mov byte [ffe_kmid], 0
@@ -1600,6 +1609,238 @@ ffe_ptext:  db '     PAUSED     ', '   P RESUMES    '
 ffe_wantm:  db 0, 4, 0, 6, 10
 ffe_wantl:  db 19, 17, 18, 0FFh, 43, 0FFh, 3, 4, 5, 0FFh, 13, 14, 15, 16, 0FFh
 
+; =============================================================================
+; THE SCROLL IN HALF-STEPS (FLIPPER-SPEC 67; the CGA and the Hercules)
+; =============================================================================
+FFE_HMARG   equ 1200            ; PIT counts to spare after both composes
+FFE_HCOST   equ 4608            ; ...the dearest box to the glass, and more
+FFE_HGUARD  equ 1024            ; ...round the 6845's taking of its registers
+
+; -----------------------------------------------------------------------------
+; ffe_half - THIS IMAGE'S STEP IN TWO, when it can be. SI = FFV_BALLC's FFG_*
+; for the ball at its place. The half-view is asked of the next FFV_FLIP; a
+; ball that moved is composed HALFWAY here, and SI's FFG_BOX2 says that the
+; one at its place is the second box - if the clock has room for both, by
+; what the last image's compose took. No room: one step, as it always was.
+; [ffe_hf] = what is left for the next frame (ffe_sec). Clobbers all but SI, DS
+; -----------------------------------------------------------------------------
+ffe_half:
+    mov al, [ffe_set]
+    and al, FFS_FINE | FFS_RATE2
+    cmp al, FFS_FINE
+    jne .no
+    test byte [ffe_k + FFK_FLAGS], FFKF_PRE
+    jz .go
+.no:
+    ret
+.go:
+    mov di, [ffe_kel]           ; DI = the last image's compose
+    sub di, [ffe_ct]
+    cmp byte [ffe_two], 0
+    je .one
+    shr di, 1
+.one:
+    mov byte [ffe_two], 0
+    call ffe_wnow
+    jnc .n1
+    mov ax, 0FFFFh
+.n1:
+    mov [ffe_ct], ax
+    mov cx, [ffe_shown]
+    cmp cx, [ffe_cam]
+    je .no
+    add cx, [ffe_cam]
+    shr cx, 1                   ; CX = the half-view's line
+    mov bl, [ffe_hide]
+    or bl, [ffe_dch]            ; (the last image's: ffe_dlate has not run)
+    jnz .view
+    mov bx, [ffe_bcx]
+    mov dx, [ffe_bcy]
+    cmp bx, [ffe_dcx]
+    jne .ball
+    cmp dx, [ffe_dcy]
+    je .view                    ; (it lies on the table: it moves with it)
+.ball:
+    shl di, 1
+    jc .no
+    add di, ax
+    jc .no
+    add di, FFE_HMARG
+    jc .no
+    mov ax, [ffe_k + FFK_REFP]
+    shl ax, 1
+    cmp di, ax
+    ja .no
+    add bx, [ffe_dcx]
+    shr bx, 1
+    mov [ffe_mx], bx
+    add dx, [ffe_dcy]
+    shr dx, 1
+    mov [ffe_my], dx
+    inc byte [ffe_two]
+    ; when its second box may go: its lines DX (the greater) and DI (the
+    ; lesser), with the margin ffe_dbox has round a ball's centre
+    mov di, [ffe_bcy]
+    cmp dx, di
+    jae .o
+    xchg dx, di
+.o:
+    mov bx, [ffe_l + FFL_DESC]
+    mov ax, [bx + FFP_DLINES]
+    shr ax, 1
+    shr ax, 1
+    inc ax
+    inc ax
+    add dx, ax
+    sub di, ax
+    sub dx, cx                  ; past the last, in the half-view...
+    cmp dx, [bx + FFP_VIEW]
+    jle .o1
+    mov dx, [bx + FFP_VIEW]
+.o1:
+    mov ax, dx
+    add ax, 4
+    call .beam
+    mov [ffe_bo], ax
+    mov ax, di                  ; ...and the first, in the view after it
+    sub ax, [ffe_cam]
+    sub ax, 4
+    call .beam
+    add ax, [ffe_k + FFK_REFP]
+    sub ax, FFE_HCOST
+    mov [ffe_bc], ax
+.view:
+    mov ax, 6
+    call .beam
+    mov [ffe_ho], ax
+    mov ax, [ffe_cam]
+    sub ax, cx
+    jns .d
+    neg ax
+.d:
+    mov [ffe_hd], ax
+    mov ax, cx
+    xor cx, cx
+    FFE_VCALL FFV_HALF
+    mov al, 1
+    cmp byte [ffe_two], 0
+    je .set
+    push si
+    or si, FFG_HALF
+    mov ax, [ffe_mx]
+    mov dx, [ffe_my]
+    mov cx, [ffe_bfr]
+    FFE_VCALL FFV_BALLC
+    pop si
+    or si, FFG_BOX2
+    mov [ffe_r], al
+    mov al, 3
+.set:
+    mov [ffe_hf], al
+    ret
+.beam:                          ; line AX of the view -> counts from its rise
+    add ax, [ffe_k + FFK_B0]    ; (the sign is ffe_wheel.lines's to read)
+    jmp ffe_wheel.lines
+
+; -----------------------------------------------------------------------------
+; ffe_sec - THE LAST IMAGE'S SECOND HALF: what of it is still to do and the
+; beam allows now. ffe_sdrain - all of it, waiting. Keep SI, DI, BP, ES; clobber
+; AX, BX, CX, DX
+; -----------------------------------------------------------------------------
+ffe_sdrain:
+    call ffe_sec
+    cmp byte [ffe_hf], 0
+    jne ffe_sdrain
+    ret
+ffe_sec:
+    cmp byte [ffe_hf], 0
+    jne .go
+    ret
+.go:
+    push es
+    push si
+    push di
+    push bp
+    pushf
+    cli
+    call ffe_wnow
+    jnc .t
+    mov ax, 0FFFFh
+.t:
+    test byte [ffe_hf], 1
+    jz .box
+    mov dx, [ffe_ho]            ; the 6845 has begun the half-view's frame...
+    cmp ax, dx
+    jb .x
+    add dx, [ffe_k + FFK_REFP]
+    sub dx, FFE_HGUARD
+    and byte [ffe_hf], ~1
+    cmp ax, dx                  ; ...and is not about to begin the next (then
+    jae .box                    ; FFV_FLIP sets both, for the next image)
+    push ax
+    mov cx, 1
+    FFE_VCALL FFV_HALF
+    pop ax
+.box:
+    test byte [ffe_hf], 2
+    jz .x
+    mov dx, [ffe_bo]            ; the beam has passed the box...
+    cmp ax, dx
+    jb .x
+    cmp ax, [ffe_bc]            ; ...and is not near it again
+    jbe .w
+    add dx, [ffe_k + FFK_REFP]
+    cmp ax, dx
+    jb .x
+.w:
+    mov byte [ffe_hf], 0
+    mov cx, 2
+    FFE_VCALL FFV_HALF
+.x:
+    popf
+    pop bp
+    pop di
+    pop si
+    pop es
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_rowsw - BEFORE FFV_ROWS, on a card whose slack is short (FFP_SLACK: the
+; CGA): with the half-view still on the glass the rows this image gains can
+; be ones it is showing - its last ones going up, its first going down - so
+; the beam is let past them first. Clobbers AX, BX, CX, DX
+; -----------------------------------------------------------------------------
+ffe_rowsw:
+    call ffe_sec
+    xor cx, cx
+    xchg cx, [ffe_hd]           ; CX = the lines the last half-step left
+    jcxz .r
+    mov bx, [ffe_l + FFL_DESC]
+    mov ax, [ffe_cam]
+    sub ax, [ffe_shown]
+    mov dx, cx                  ; (down: the view's first CX lines)
+    jns .dn
+    neg ax
+    mov dx, [bx + FFP_VIEW]     ; (up: its last)
+.dn:
+    add ax, cx
+    mov cx, [bx + FFP_SLACK]
+    jcxz .r
+    cmp ax, cx
+    jbe .r
+    mov ax, dx
+    call ffe_half.beam
+    mov cx, ax
+.w:
+    call ffe_wnow
+    jc .r
+    cmp ax, cx
+    jae .r
+    call ffe_sec
+    jmp short .w
+.r:
+    ret
+
 ; -----------------------------------------------------------------------------
 ; ffe_wnow - AX = PIT counts since the last present's rise; CF = 1 when that
 ; is past a word. Ancestor: bzwheel.inc bz_wnow / bz_elap. Clobbers DX
@@ -2620,6 +2861,11 @@ ffe_dbox:
     jne .now                    ; (none was drawn in the last image)
     mov ax, [ffe_dpx]
     mov dx, [ffe_dpy]
+    call .one
+    cmp byte [ffe_hf], 2        ; (shown halfway too: FLIPPER-SPEC 67)
+    jb .now
+    mov ax, [ffe_mx]
+    mov dx, [ffe_my]
     call .one
 .now:
     cmp byte [ffe_hide], 0
@@ -4089,7 +4335,8 @@ ffe_play:
     je .quiet                   ; frame to hand on)
     call ffe_sfxev
 .quiet:
-    pop cx
+    call ffe_sec                ; (the last image's second half, when the beam
+    pop cx                      ; allows: a look a step - 67)
     loop .s
 .place:
     ; A LONG IMAGE (FLIPPER-SPEC 24): its steps ended more than a refresh
@@ -5308,6 +5555,16 @@ ffe_wb0:    dw 0                ; the ball's lines, with FFW_BALL either side
 ffe_wb1:    dw 0
 ffe_wv0:    dw 0                ; the view's
 ffe_wv1:    dw 0
+ffe_hf:     db 0                ; THE HALF-STEP (FLIPPER-SPEC 67), still to do:
+                                ; 1 the view, 2 the ball's second box
+ffe_two:    db 0                ; the image composed two boxes
+ffe_ct:     dw 0                ; its composes began, counts from the present
+ffe_hd:     dw 0                ; the lines its half-step left to go
+ffe_mx:     dw 0                ; the ball's place halfway
+ffe_my:     dw 0
+ffe_ho:     dw 0                ; the view's: not before this...
+ffe_bo:     dw 0                ; the box's: not before this...
+ffe_bc:     dw 0                ; ...nor, until the beam has passed, after this
 ffe_shown:  dw 0                ; the top line of the view on the glass
 ffe_wbase:  dw 0                ; the beam's refresh began this long after
                                 ; the present's rise

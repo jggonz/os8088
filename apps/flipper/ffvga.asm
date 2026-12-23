@@ -75,7 +75,7 @@ ffv_hdr:
     dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
     dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
     dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
-    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate
+    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate, ffv_v_half
     times FFM_CARD - ($ - $$) db 0
     dw FFK_VGA
     dw 3DAh                     ; input status 1...
@@ -1438,6 +1438,10 @@ ffv_v_dshow:
 ; unless DX says so, or the ball on the glass lies over it - then the other. -> AL bit 1: rows were written, bit 2: rows of the display
 ; shown (bit 0 never: nothing is owed to the glass, it is there); AH = the
 ; rows that still wait, both displays
+; FFV_HALF - the ring cards' (FLIPPER-SPEC 67): never called here
+ffv_v_half:
+    retf
+
 ffv_v_dlate:
     FF_VERB_IN
     cld
