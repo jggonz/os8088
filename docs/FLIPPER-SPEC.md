@@ -4882,20 +4882,24 @@ game to game; the rest is by table:
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| 640K, at the first frame | 225.5 in 5 | 264.5 in 6 | 366.5 in 8 |
-| 640K, at most while it loads | 275 | 264.5 | 366.5 |
+| 640K, at the first frame | 235.5 in 5 | 274.5 in 6 | 368.5 in 7 |
+| 640K, at most while it loads | 285 | 274.5 | 368.5 |
 | Event Horizon, at the first frame | 217 in 5 | 311.5 in 7 | 398.5 in 7 |
 | Event Horizon, at most while it loads | 266.5 | 311.5 | 398.5 |
 
 - The displays (sections 86, 87) are 26.5KB of 640K's, 33 on the Hercules: the
   clips 21, the pages 4, a cluster to read them with; on the Hercules they stand
   behind the picture's second band (section 56), which makes one claim more.
-- **A 512KB machine has 403KB free at the desktop** (measured, a CGA). 640K asks for
-  326 there (the engine with it) and has it. A Hercules asks for 428: NOT THERE, by
-  25KB. Without the displays it asked for 394. Event Horizon asks for 460 on a
+- **A 512KB machine has 403KB free at the desktop** (measured, a CGA; a Hercules 405).
+  640K asks for 336 there (the engine with it) and has it. A Hercules asks for 430
+  and is refused, in the window: "Needs 430K of free memory: has 405K." WITHOUT ITS
+  CLIPS IT DOES NOT FIT EITHER: they are 21KB, which leaves claims of 401.5, and a
+  table file made so was refused by the heap part way through its load (a launch
+  has its load module besides, and the claims are 40KB to 64KB each). So no claim
+  is made optional; the refusal stands. Event Horizon asks for 460 on a
   Hercules and has never fitted one.
 - The VGA holds a 48KB band buffer while it loads.
-- 640K's on the Hercules: the module 44, the collision map with the bank 51,
+- 640K's on the Hercules: the module 44, the collision map with the music 61,
   the regions grid behind the poses and the blur frames 35 and 64, the picture
   in two, the ball 58.
 - **A table's file says what it wants** (`FFT_NEED`, a byte a card: `NEEDKB` in
@@ -4912,7 +4916,6 @@ game to game; the rest is by table:
 | the palette a VIDEO card changes | 256 colours by state (`k640-build.json`): a list of ranges and a few entries a window, as the mood's; the CGA's 3D8h and 3D9h together in the retrace. Runs held in one plain colour until their card is in | `FFV_PAL`'s mood path takes 64 entries; `FFJK_MOOD`'s record holds one state |
 | the ball's swap | a second frame set, 28.5KB, VGA alone, and its 16 colours: the segment the module reads its frames from, changed at an image's edge | a sixth claim |
 | the props | `KPROPS.md`'s list | `ffe_props` in `ffk640p.inc`; `ffe_ol` has room for every sprite |
-| the music's fittings | four fittings that share their bar lines, by the SOUND card; the bank and song in `k640/music` | `MUSWANT`; `FFC_MUSIC` |
 | SCREEN SAVER | the palette's dark state and what is touched lit | with the VIDEO palettes |
 | attract | a show (`FFC_ATTRACT`) and three hooks | `ABEGIN`, `ALAMP`, `ATARGET`; without a show there is none |
 
@@ -5179,10 +5182,10 @@ Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 |---|---|
 | the shared engine, unpacked | 20,400 and the table's room |
 | Event Horizon's code | 8,190, about 8,030 as it is in the file with its fixups |
-| 640K's | 14,484, and 13,900 (its displays: 5,400) |
-| `FLIPPER.O88` | 55,853, for any number of tables (the help pages and the half-steps are 4,600 of it) |
-| `EVENTHZN.FFT`, `K640.FFT` | 272,373 and 268,212 (its clips and pages, 18,500; its code) |
-| a 360KB floppy with the package and one table | 324 clusters of 354, or 320 |
+| 640K's | 14,880, and 14,340 (its displays: 5,400); with its head 1,750 of the table's room are left |
+| `FLIPPER.O88` | 56,301, for any number of tables (the help pages and the half-steps are 4,600 of it) |
+| `EVENTHZN.FFT`, `K640.FFT` | 272,373 and 276,404 (its clips and pages, 18,500; its music, 13,081 unpacked; its code) |
+| a 360KB floppy with the package and one table | 324 clusters of 354, or 328 |
 | a 1.44MB floppy | the package and FIVE tables of Event Horizon's size (533 clusters each of 2,847) |
 
 A new table adds nothing to the package. `make flipper` prints both.
@@ -5306,3 +5309,67 @@ Event Horizon has the first two: its Hercules check's misses went from 16 images
 
 What is left is the VGA's own: its loose things, props and colours take 25k to 45k
 clocks of an image while the view moves, and a page on both displays is 140k.
+
+## 88. 640K's music and sounds (`ffk640s.inc`, `ffsnd.inc`, `k640/music`)
+
+The bank, the 17 songs and the event map are `k640/music`'s, packed by its own
+`kmusic.py` (`tools/ffk640.py sound`): 13,081 bytes behind the first collision map,
+where Event Horizon's are (section 14), with 359 of the rider's room left. Nothing in
+them was changed. What decides, event by event, is `k640/page/kpage.js`, the page the
+owner has heard.
+
+### 88.1 What the sequencer has more (`ffsnd.inc`, any table's)
+
+A bank and songs without them play as before (`ffp4.py --do switch,pause`: no
+difference on either arm).
+
+- **Fittings.** `[fs_fit]`, 0 to 3, is read when a pattern is loaded, so a change is
+  heard from the next bar and the tune does not stop. A sound part of version 3
+  has 16 bytes behind its header, four a fitting: what is added to the lead's
+  instrument (of the first nine; bit 7: that instrument always), the bass's, the
+  chords', and the channels that play. A song with flag bit 2 has four order
+  tables; any other has the channels of its fitting.
+- **A song that stands** (`fs_hang`, DX sub-ticks): its clock stops, the lead is held at
+  its pitch - struck again if it was between two notes - and effects go on; then
+  it goes on from the same place. Not in a sting.
+- **An effect for later** (`fs_after`): it plays when the channel is next idle. One
+  waits, the last asked for.
+
+`FFE_FRAME` hands the three over: AH the fitting, DI low the effect that waits, DI high
+the sub-ticks to stand. Event Horizon's answers are always 0, none, 0.
+
+### 88.2 What 640K asks for
+
+| | |
+|---|---|
+| the song | a program's from PROGRAM, `kboot` from BOOT, `turnkey` again (where it was held) at PROGEND or the ball's end, `kattract` at the game's |
+| the fitting | the SOUND card's level; a new game's is 0 |
+| stings | the file's (`FFU_EVM`), and `scard` for a card that is not SOUND's: SOUND's answer is the tune |
+| HLT | the tune stands 91 sub-ticks, its clip's 1.67 s |
+| a family of effects (`cap0+`, `slot0+7`) | bits 7 and 6 of the pair's priority: the argument, or its low three bits, is added to the effect (`ffk_sfx`) |
+| PART | waits for the effect of what earned it |
+| the first LAUNCH of a game | the POST's beep instead |
+| with no event | an eighth of the bus; the bug's step where it can be seen, in play; the drive's disk and head on its clip's frames 5, and 7, 8, 9, 11, 13, 15; the bonus's count every eight and the last |
+
+A frame has one effect, the highest priority's, the later of two (section 14).
+`sfx.map` has a sound for a flipper's key let go, which the page leaves out: it plays,
+at the lowest priority, on the AdLib alone (the map gives the speaker none).
+
+### 88.3 Held to
+
+- `tests/flipper/ffk3.py`: the guest's sequencer against `kmusic.py`'s `KSeq`, at 256
+  frames of three scripts, both arms: every voice, the clock, the speaker's tone,
+  the chip's shadows. No difference.
+- `tests/flipper/ffk2.py --sound`: the game of `--displays` (5,409 to 7,573 frames),
+  what the engine asks of the sound at every frame against the page. No difference
+  but two bus ticks a frame late on the CGA.
+
+A real AdLib and a real 5150's speaker have not played it.
+
+### 88.4 What it costs a frame
+
+The sequencer takes 3,300 to 3,900 clocks a frame in the mean, 12,000 to 13,300 at worst
+(the speaker). Late frames, before and with the music: `--frames`' 768, VGA 38 and 43,
+CGA 8 and 13, Hercules 9 and 12; `--displays`' game, VGA 335 and 409 of 7,572, CGA 105 and
+112 of 6,490, Hercules 83 and 105 of 5,408. A row of a display in the view waited over
+half a second in 836 images on the VGA (501 before), 25 on the CGA, 71 on the Hercules.

@@ -28270,6 +28270,17 @@ SOAK += (
           "for frame, the glass is what the module holds, and a pause and "
           "help's refusal come over a page and go (FLIPPER-SPEC 86, 87)",
           (("vga", 125), ("cga", 90), ("herc", 95)), needs=("node",))
+    + _ff("k640-sound", ("ffk2.py", "--sound"), _FF_K640,
+          "The same game: at every frame the effect, the sting, the song, the "
+          "sound card's fitting and HLT's stuck note the engine asks for are "
+          "the ones the owner's page asks for (FLIPPER-SPEC 88)",
+          (("vga", 105), ("cga", 75), ("herc", 75)), needs=("node",))
+    + _ff("k640-music", ("ffk3.py",), ("build/os8088-360.img",),
+          "Does ffsnd.inc play 640K's tune as k640/music/kmusic.py's model does "
+          "- four fittings changed at the bar, a held cut-in, stings, the tune "
+          "stuck on a note - voice for voice, on the AdLib and the speaker "
+          "(FLIPPER-SPEC 88)?",
+          (("fm", 75), ("spk", 65)))
     + _ff("k640-help", ("ffk2.py", "--pages"), _FF_K640,
           "640K's five help pages against sim/ffhelp.py's own render of its "
           "chunk, and the game as it was when they shut (FLIPPER-SPEC 66.8)",
