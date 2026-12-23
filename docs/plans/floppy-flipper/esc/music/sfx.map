@@ -1,0 +1,76 @@
+; ESCAPEMENT: which sound an event makes. apps/flipper/music/sfx.map's format, with 640K's
+; FAMILY in it: NAME<k>+ is one effect an ARGUMENT, and the k is the argument the first one
+; is for (cup0 + CUP's 0..2, stroke1 + STROKE's 1..12). Packed, the first one's number less k,
+; and bit 7 of the priority: the engine adds the argument.
+;
+; EVENT, NO   DESIGN.md section 5's names and ../esim.py's numbers; emusic.py --selfcheck holds
+;             this to them
+; PRIO        0 the effect's own (bank.bmb: `prio`, 1 to 7; a frame has one effect, the highest's)
+; MUSIC       sting=NAME  fs_sting, first            cut=NAME  then fs_cut (at once: MIDNIGHT; after its
+;             sting: the others)     song  the song PICKed, [fs_fit] = 1     under  [fs_fit] = 0
+;             stop  fs_stop           NAME+  that song's number and the song last chosen (0..2)
+;             EMUSIC.md, "What the engine does", says when each is left out
+;
+; EVENT            NO  EFFECT     PRIO  MUSIC
+LAUNCH             19  launch      0    -            ; the first of a game: FIRST_LAUNCH instead
+RAIL               41  rail        0    -
+ROLLBACK           42  rollback    0    -
+TRAP               43  trap0+      0    -            ; 0 the box's, 1 the claw's
+HOME               44  home        0    -
+UP                 45  up          0    -
+ROUND              46  round       0    -
+POINTS             47  points      0    -
+LEVER              48  lever0+     0    -            ; 0 box, 1 owl, 2 clock
+HUNT               49  hunt1+      0    -            ; 1..5
+KEY                50  key0+       0    -            ; 0..5
+CUP                 2  cup0+       0    -
+BOB                51  bob         0    -
+STRIKE             52  strike      0    -
+WHEEL              53  wheel0+     0    -
+VANE               54  vane        0    -
+SPIN                7  spin        0    -
+HOOT               55  hoot        0    -
+MOUSE               5  mouse0+     0    -
+LATCHED            56  latched     0    -
+UNLATCHED          57  unlatched   0    -
+MICE               58  mice        0    -
+UNDER              59  under       0    -
+POPUP              60  popup       0    -
+GRAB               61  grab        0    stop         ; the box is silent while it is asked
+PICK               62  pick0+      0    -            ; the song's own first notes
+SONG               63  throw       0    song
+SONGEND            64  songend     0    under
+JOB                65  -           0    sting=sjob   ; its first half bar is left for CUCKOO
+CUCKOO             66  cuckoo      0    -
+BIRD               67  bird        0    -
+MIDNIGHT           68  -           0    cut=midnight ; [fs_fit] = the song last chosen; over sjob
+STROKE             69  stroke1+    0    -            ; 1..12
+RUNS               70  -           0    cut=clock+,sting=sruns  ; [fs_fit] = 0; the 12th bell is STROKE's
+MISSED             71  -           0    cut=clock+,sting=smissed ; [fs_fit] = 0
+SLIP               72  slip        0    -
+CAUGHT             73  caught1+    0    -            ; 1 a save, 2 a turn back
+SPRING             74  spring      0    -
+TURNBACK           75  -           0    sting=sback0+
+FORWARD            76  forward     0    -
+SAVED              33  saved       0    -
+OUTLANE            16  outlane     0    -
+NUDGE              23  nudge       0    -
+TILTWARN           77  tiltwarn    0    -
+TILT               34  tilt        0    sting=stilt
+LOST               78  -           0    sting=slost
+GAMEOVER           32  -           0    cut=eattract,sting=sover ; or sbest, if it is one
+SERVE              25  serve       0    -
+FLIP               21  -           0    -            ; (the ball struck: the KEY sounds)
+HEAD                3  -           0    -            ; the code's own three: HOOT, KEY .. and LOST
+TARGET              4  -           0    -            ; are what they turn into
+DRAIN              18  -           0    -
+; --- the engine's own, no event of the model's ------------------------------------------
+KEY_LEFT            -  flipl       0    -
+KEY_LEFT_TOP        -  fliptop     0    -            ; ...when the flipper that is in the view is the
+KEY_RIGHT           -  flipr       0    -            ; high one: one key is two flippers
+KEY_RIGHT_CLAW      -  flipclaw    0    -
+KEY_UP              -  flipup      0    -
+WINDING             -  wind        0    -            ; while a key winds the shaft, every 4th frame;
+;                                                      strength 0..112 (fs_sfx DX): the pull, 7 semitones
+RAIL_JOINT          -  railjoint   0    -            ; while it rides, a joint each 24 units of the way
+FIRST_LAUNCH        -  stopped     0    -
