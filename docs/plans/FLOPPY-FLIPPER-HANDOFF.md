@@ -66,16 +66,28 @@ of 21,504 bytes; VGA pose store 144 of 147 lines; the 360KB disk about 306
 of 354 clusters; free memory at the first frame on a 640KB machine about
 VGA 147KB, CGA 118KB, **Hercules 41KB**.
 
-## In flight when this was last updated
+## The last rounds' results (nothing of this session is in flight)
 
-Three engine rounds, each committing and pushing as a piece completes, so
-whatever is on the branch is whole:
+Every round has reported and every commit is on the branch. The whole-tree
+pass (FLIPPER-SPEC 63, 2026-12-23), measured on MartyPC:
 
-- **The port's last piece**: one pass of every invariant and the round's
-  measurements on the whole merged game. Until its report lands, these
-  have NOT been run on the merged tip together: `ffe2.py --played`,
-  `--camera`, `--frames`, `ffe7.py`, `ffe8.py`, `ffe9.py`. `ffe1.py` was
-  0 wrong on all three cards at 213f5aafe.
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| step trace against the model | 61,300 steps matched | 61,114 | 60,928 |
+| `ffe2.py --played`, half and every refresh | 0 wrong | 0 wrong | 0 wrong |
+| `ffe2.py --camera`, top line not the rule's | 0 | 0 | 0 |
+| `ffe1.py` | 0 wrong | 0 wrong | 0 wrong |
+| `ffe7.py`, `ffe8.py` | pass | pass | pass |
+| `ffe9.py` (the displays) | holds | holds | **10 images of 1,659 wrong** |
+| late frames of 768, half refresh | **12** | 2 | 10 |
+| launch, guest seconds | 19.3 | 14.4 | 16.9 |
+
+`--played`, `--camera`, `ffe1`, `ffe7`, `ffe8` and the late frames were run
+one merge before the tip (before the cover's two zones); the trace and
+`ffe9` at the tip. NOT re-run after the sister session's 640K engine merge,
+which made the engine a lazy part (Event Horizon's first launch of a
+sitting fetches it: 2.8 s more on a CGA floppy, by that session's figure).
+
 - **Occlusion is finished** (reported 2026-12-23, FLIPPER-SPEC 60.1 to
   60.7): built on all three cards, optimised, the map kept in two zones.
   It costs about 470 to 770 clocks a frame over a game; the look is 137
@@ -85,13 +97,11 @@ whatever is on the branch is whole:
   cards' covered blit was not sped up (a test per word should give back
   about a seventh); late frames with it on and off cannot be told from
   noise. Screenshots are remade by `python3 tests/flipper/ffocc.py --check`.
-- **THREE REDS AT THE TIP 813441d88, not yet explained** (the port's whole
-  pass was asked to settle them): `ffe9.py` on the Hercules fails "THE
-  GLASS" on 1,606 of 1,649 images, with the cover off too, while VGA and
-  CGA hold; `ffe7.py` has three NO lines on the display's words at rest
-  ("PLUNGE FOR"); `ffe2.py`'s CGA step trace ends "THE SCRIPT DOES NOT
-  MEET: headon" and prints no match line. If the port's report is missing,
-  start here.
+- **The three reds met at 813441d88 are settled**: the Hercules `ffe9`
+  failure on nearly every image was the harness finding the field with
+  fine scroll still on the glass; `ffe7`'s NO lines were an expectation
+  older than the skill page; the CGA trace's missing head-on step did not
+  reproduce. All three fixed or cleared in ec4fe7d2a.
 - **Attract is finished** (reported 2026-12-23, FLIPPER-SPEC 64 and 65):
   `ffe10.py` holds on all three cards with nothing wrong and no late
   frame, a game ended with locked balls shows none in attract, and its
@@ -153,11 +163,19 @@ above for what it finished; nothing else of it exists.
 - On a VGA machine with the desktop set to CGA, opening the package and
   pressing Enter does nothing (the owner, 86Box; a VGA game had been
   played earlier in the session). Not reproduced or looked at.
-- Hercules late frames, 12 to 16 of 768 at half refresh (VGA and CGA 4 or
-  5). The displays' late pass took it there from 8.
-- Hercules `ffe9.py`: one arrival at the other display during a
-  wormhole's clip is wrong for a few images, and in one run a display line
-  ran over a second behind after a mode's end. Not known to be real.
+- **VGA late frames are 12 of 768** at half refresh, up from 4 or 5: two
+  are the skill page coming up, about four are the price of a display fix
+  (the score's rows never returned after a clip the plunger cut; the
+  bounded wait now ages until nothing waits). Hercules 10, CGA 2.
+- Hercules `ffe9.py`: 10 images of 1,659 wrong on a quiet machine - 4 to
+  6 the known arrival at the other display during a wormhole's clip, 3 or
+  4 a display line over a second behind after a mode's end. The second is
+  new and its cause was not found.
+- On CGA the ball's line was out of the view on 20 of 6,144 images, worst
+  28 lines: the camera rule's own gap, not the port's.
+- No trace script exercises a saved ball that is then locked; the CGA
+  script has no lock.
+- FLIPPER-SPEC's sections 58 to 65 are out of numeric order in the file.
 - On CGA a lamp on the view's edge rows can show two poses for one
   refresh while the view scrolls (12 of 286 images).
 - Nine pairs of neighbouring lamps share a redraw box on CGA and Hercules
