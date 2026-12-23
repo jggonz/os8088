@@ -350,7 +350,6 @@ def breaks(table, card):
         print("==== %s, %s: %d rules broken one at a time in the guest, %s; put back, the stages pass" % (
             table, card, len(BREAKS[table]), "every one seen" if ok else "SOMETHING WRONG"))
         st.go()
-        g.m.key("Escape"); g.m.advance(frames=30)
     return ok and not left
 
 
@@ -382,7 +381,6 @@ def run(table, card, only=None):
         print("==== %s, %s: %d states staged, %d steps, every one of %d values and the events%s"
               % (table, card, n, steps, sum(v is not None for v in lay), " THE SAME" if ok else ": NOT the model's"))
         st.go()
-        g.m.key("Escape"); g.m.advance(frames=30)
     return ok and n > 0
 
 

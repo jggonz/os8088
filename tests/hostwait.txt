@@ -297,6 +297,8 @@ tests/flipper/ffe13.py             advance     1  # Floppy Flipper's checks step
 
 tests/flipper/ffe14.py             advance     2  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
 
+tests/flipper/ffe18.py             advance     4  # a player's keys, each held and let go for whole frames of guest time (never host); every outcome is read from the guest
+
 tests/flipper/ffe2.py              advance    15  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
 
 tests/flipper/ffe6.py              advance     3  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
