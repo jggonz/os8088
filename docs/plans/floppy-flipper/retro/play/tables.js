@@ -32,7 +32,7 @@ function k640(B) {
   // the speaker lies flat in the floor until a SOUND card is fitted; then it kicks
   t.disc(48, 350, 17, {id: 'speaker', on: false, kick: 260, min: 5});
   // DRIVE A: shut until a DISK card is fitted
-  t.line([[8, 376], [40, 386]], {r: 2}).line([[8, 424], [40, 426]], {r: 2});
+  t.line([[8, 376], [40, 386]], {r: 2}).line([[8, 424], [40, 426], [8, 452]], {r: 2});   // its foot a wedge: the switch's kick is turned out onto the table
   t.line([[40, 386], [40, 426]], {r: 2, id: 'drivedoor'});
   t.zone('drive', 8, 386, 26, 423);
   // the bug, walking
@@ -58,7 +58,7 @@ function k640(B) {
     if (b.st === 'wait' && edge) { g.emit('launch'); g.carry(t.trace, 1.3, q => ride(q, 300, -1), 'launch') }
     else if (b.st === 'bus') { const o = g.onbus; b.x += o.d * 120 / 140; if (b.x < 24) { o.d = 1; o.laps++ } if (o.d > 0 && b.x > 152) { o.d = -1; o.laps++ }
       if (b.x <= 158 && (edge & 3 || o.laps > 4)) { let i = 0; slots.forEach((x, k) => { if (Math.abs(x - b.x) < Math.abs(slots[i] - b.x)) i = k }); g.free(slots[i], 40, 0, 60); g.busy = g.t; fit(g, i, true) } }
-    else if (edge & 4) { if (g.fit[4]) turbo(g); else g.say('NO TURBO CARD') }
+    if (edge & 4 && (b.st === 'bus' || b.st === 'free')) { if (g.fit[4]) turbo(g); else g.say('NO TURBO CARD') }
     g.heat = Math.min(1, Math.max(0, g.heat + (g.turbo ? 1 / 25 : -1 / 12) / 140));
     if (g.heat >= 1 && g.turbo) { turbo(g); g.say('OVERHEATED'); g.emit('hot') } };
   function fit(g, i, bus) { const lit = i === g.want; pts(g, (lit ? 5000 : 1000) * (bus ? 1 : 2));

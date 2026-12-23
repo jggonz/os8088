@@ -1,0 +1,1623 @@
+{
+ "about": "640K's visual build-up. A free run shows `before` until its card is at `level`, then `after` in the video state (VIDEO 0-3 = mono cga ega vga; turbo and boot are vga's). Colours are rrggbb, already in the card's own.",
+ "video": [
+  "mono",
+  "cga",
+  "ega",
+  "vga"
+ ],
+ "runs": {
+  "packet": {
+   "start": 96,
+   "n": 6,
+   "wakes": null,
+   "shows": "the main bus: packets from the slots down into the processor",
+   "before": null,
+   "after": {
+    "mono": {
+     "ms": 70,
+     "frames": [
+      "043510043510043510106d2041d255beffb2",
+      "beffb2043510043510043510106d2041d255",
+      "41d255beffb2043510043510043510106d20",
+      "106d2041d255beffb2043510043510043510",
+      "043510106d2041d255beffb2043510043510",
+      "043510043510106d2041d255beffb2043510"
+     ]
+    },
+    "cga": {
+     "ms": 70,
+     "frames": [
+      "00000000000000000055ffff55ffffffffff",
+      "ffffff00000000000000000055ffff55ffff",
+      "55ffffffffff00000000000000000055ffff",
+      "55ffff55ffffffffff000000000000000000",
+      "00000055ffff55ffffffffff000000000000",
+      "00000000000055ffff55ffffffffff000000"
+     ]
+    },
+    "ega": {
+     "ms": 70,
+     "frames": [
+      "0000aa0000aa0000aa00aaaa55ffffffffff",
+      "ffffff0000aa0000aa0000aa00aaaa55ffff",
+      "55ffffffffff0000aa0000aa0000aa00aaaa",
+      "00aaaa55ffffffffff0000aa0000aa0000aa",
+      "0000aa00aaaa55ffffffffff0000aa0000aa",
+      "0000aa0000aa00aaaa55ffffffffff0000aa"
+     ]
+    },
+    "vga": {
+     "ms": 70,
+     "frames": [
+      "1c45351c453508515914829651c2d7d7fbff",
+      "d7fbff1c45351c453508515914829651c2d7",
+      "51c2d7d7fbff1c45351c4535085159148296",
+      "14829651c2d7d7fbff1c45351c4535085159",
+      "08515914829651c2d7d7fbff1c45351c4535",
+      "1c453508515914829651c2d7d7fbff1c4535"
+     ]
+    },
+    "turbo": {
+     "ms": 42,
+     "frames": [
+      "1c45351c453508515914829651c2d7d7fbff",
+      "d7fbff1c45351c453508515914829651c2d7",
+      "51c2d7d7fbff1c45351c4535085159148296",
+      "14829651c2d7d7fbff1c45351c4535085159",
+      "08515914829651c2d7d7fbff1c45351c4535",
+      "1c453508515914829651c2d7d7fbff1c4535"
+     ]
+    },
+    "boot": {
+     "ms": 70,
+     "frames": [
+      "1c45351c453508515914829651c2d7d7fbff",
+      "d7fbff1c45351c453508515914829651c2d7",
+      "51c2d7d7fbff1c45351c4535085159148296",
+      "14829651c2d7d7fbff1c45351c4535085159",
+      "08515914829651c2d7d7fbff1c45351c4535",
+      "1c453508515914829651c2d7d7fbff1c4535"
+     ]
+    }
+   }
+  },
+  "rippleA": {
+   "start": 102,
+   "n": 6,
+   "wakes": {
+    "card": "VIDEO",
+    "level": 1
+   },
+   "shows": "the traces above and round the processor: ripples going out from it",
+   "before": {
+    "mono": "04240c04240c04240c04240c04240c04240c",
+    "cga": "000000000000000000000000000000000000",
+    "ega": "000000000000000000000000000000000000",
+    "vga": "143528143528143528143528143528143528"
+   },
+   "after": {
+    "mono": {
+     "ms": 110,
+     "frames": [
+      "65e77104351004240c04240c04351065e771",
+      "65e77165e77104351004240c04240c043510",
+      "04351065e77165e77104351004240c04240c",
+      "04240c04351065e77165e77104351004240c",
+      "04240c04240c04351065e77165e771043510",
+      "04351004240c04240c04351065e77165e771"
+     ]
+    },
+    "cga": {
+     "ms": 110,
+     "frames": [
+      "55ffff00000000000000000000000055ffff",
+      "55ffff55ffff000000000000000000000000",
+      "00000055ffff55ffff000000000000000000",
+      "00000000000055ffff55ffff000000000000",
+      "00000000000000000055ffff55ffff000000",
+      "00000000000000000000000055ffff55ffff"
+     ]
+    },
+    "ega": {
+     "ms": 110,
+     "frames": [
+      "55ff5500aa0000aa0000aa0000aa0055ff55",
+      "55ff5555ff5500aa0000aa0000aa0000aa00",
+      "00aa0055ff5555ff5500aa0000aa0000aa00",
+      "00aa0000aa0055ff5555ff5500aa0000aa00",
+      "00aa0000aa0000aa0055ff5555ff5500aa00",
+      "00aa0000aa0000aa0000aa0055ff5555ff55"
+     ]
+    },
+    "vga": {
+     "ms": 110,
+     "frames": [
+      "8ed28e1c4d391435281435281c4d398ed28e",
+      "8ed28e8ed28e1c4d391435281435281c4d39",
+      "1c4d398ed28e8ed28e1c4d39143528143528",
+      "1435281c4d398ed28e8ed28e1c4d39143528",
+      "1435281435281c4d398ed28e8ed28e1c4d39",
+      "1c4d391435281435281c4d398ed28e8ed28e"
+     ]
+    },
+    "turbo": {
+     "ms": 66,
+     "frames": [
+      "f3b659493918143528143528493918f3b659",
+      "f3b659f3b659493918143528143528493918",
+      "493918f3b659f3b659493918143528143528",
+      "143528493918f3b659f3b659493918143528",
+      "143528143528493918f3b659f3b659493918",
+      "493918143528143528493918f3b659f3b659"
+     ]
+    },
+    "boot": {
+     "ms": 82,
+     "frames": [
+      "e7efff516dba182d65182d65516dbae7efff",
+      "e7efffe7efff516dba182d65182d65516dba",
+      "516dbae7efffe7efff516dba182d65182d65",
+      "182d65516dbae7efffe7efff516dba182d65",
+      "182d65182d65516dbae7efffe7efff516dba",
+      "516dba182d65182d65516dbae7efffe7efff"
+     ]
+    }
+   }
+  },
+  "rippleB": {
+   "start": 108,
+   "n": 6,
+   "wakes": {
+    "card": "VIDEO",
+    "level": 1
+   },
+   "shows": "the traces of the lower board, the same, slower and bluer; in four colours sparse, one cyan piece in six",
+   "before": {
+    "mono": "04240c04240c04240c04240c04240c04240c",
+    "cga": "000000000000000000000000000000000000",
+    "ega": "000000000000000000000000000000000000",
+    "vga": "143528143528143528143528143528143528"
+   },
+   "after": {
+    "mono": {
+     "ms": 130,
+     "frames": [
+      "41d25504351004240c04240c04351041d255",
+      "41d25541d25504351004240c04240c043510",
+      "04351041d25541d25504351004240c04240c",
+      "04240c04351041d25541d25504351004240c",
+      "04240c04240c04351041d25541d255043510",
+      "04351004240c04240c04351041d25541d255"
+     ]
+    },
+    "cga": {
+     "ms": 210,
+     "frames": [
+      "55ffff000000000000000000000000000000",
+      "00000055ffff000000000000000000000000",
+      "00000000000055ffff000000000000000000",
+      "00000000000000000055ffff000000000000",
+      "00000000000000000000000055ffff000000",
+      "00000000000000000000000000000055ffff"
+     ]
+    },
+    "ega": {
+     "ms": 130,
+     "frames": [
+      "55ffff00aaaa00aaaa00aaaa00aaaa55ffff",
+      "55ffff55ffff00aaaa00aaaa00aaaa00aaaa",
+      "00aaaa55ffff55ffff00aaaa00aaaa00aaaa",
+      "00aaaa00aaaa55ffff55ffff00aaaa00aaaa",
+      "00aaaa00aaaa00aaaa55ffff55ffff00aaaa",
+      "00aaaa00aaaa00aaaa00aaaa55ffff55ffff"
+     ]
+    },
+    "vga": {
+     "ms": 130,
+     "frames": [
+      "69cab614494114352814352814494169cab6",
+      "69cab669cab6144941143528143528144941",
+      "14494169cab669cab6144941143528143528",
+      "14352814494169cab669cab6144941143528",
+      "14352814352814494169cab669cab6144941",
+      "14494114352814352814494169cab669cab6"
+     ]
+    },
+    "turbo": {
+     "ms": 78,
+     "frames": [
+      "69cab614494114352814352814494169cab6",
+      "69cab669cab6144941143528143528144941",
+      "14494169cab669cab6144941143528143528",
+      "14352814494169cab669cab6144941143528",
+      "14352814352814494169cab669cab6144941",
+      "14494114352814352814494169cab669cab6"
+     ]
+    },
+    "boot": {
+     "ms": 97,
+     "frames": [
+      "f7e7a6695d5d182d61182d61695d5df7e7a6",
+      "f7e7a6f7e7a6695d5d182d61182d61695d5d",
+      "695d5df7e7a6f7e7a6695d5d182d61182d61",
+      "182d61695d5df7e7a6f7e7a6695d5d182d61",
+      "182d61182d61695d5df7e7a6f7e7a6695d5d",
+      "695d5d182d61182d61695d5df7e7a6f7e7a6"
+     ]
+    }
+   }
+  },
+  "sound": {
+   "start": 114,
+   "n": 4,
+   "wakes": {
+    "card": "SOUND",
+    "level": 1
+   },
+   "shows": "the wires round the speaker: rings going out from it",
+   "before": {
+    "mono": "04240c04240c04240c04240c",
+    "cga": "000000000000000000000000",
+    "ega": "000000000000000000000000",
+    "vga": "143528143528143528143528"
+   },
+   "after": {
+    "mono": {
+     "ms": 125,
+     "frames": [
+      "106d2004240c04240c106d20",
+      "106d20106d2004240c04240c",
+      "04240c106d20106d2004240c",
+      "04240c04240c106d20106d20"
+     ]
+    },
+    "cga": {
+     "ms": 125,
+     "frames": [
+      "ff55ff000000000000ff55ff",
+      "ff55ffff55ff000000000000",
+      "000000ff55ffff55ff000000",
+      "000000000000ff55ffff55ff"
+     ]
+    },
+    "ega": {
+     "ms": 125,
+     "frames": [
+      "ff5555aa0000aa0000ff5555",
+      "ff5555ff5555aa0000aa0000",
+      "aa0000ff5555ff5555aa0000",
+      "aa0000aa0000ff5555ff5555"
+     ]
+    },
+    "vga": {
+     "ms": 125,
+     "frames": [
+      "a64d3d183528183528a64d3d",
+      "a64d3da64d3d183528183528",
+      "183528a64d3da64d3d183528",
+      "183528183528a64d3da64d3d"
+     ]
+    },
+    "turbo": {
+     "ms": 75,
+     "frames": [
+      "a64d3d183528183528a64d3d",
+      "a64d3da64d3d183528183528",
+      "183528a64d3da64d3d183528",
+      "183528183528a64d3da64d3d"
+     ]
+    },
+    "boot": {
+     "ms": 93,
+     "frames": [
+      "db79ae202d65202d65db79ae",
+      "db79aedb79ae202d65202d65",
+      "202d65db79aedb79ae202d65",
+      "202d65202d65db79aedb79ae"
+     ]
+    }
+   }
+  },
+  "disk": {
+   "start": 118,
+   "n": 4,
+   "wakes": {
+    "card": "DISK",
+    "level": 1
+   },
+   "shows": "the wires round the drive, and the light on the disk as it turns",
+   "before": {
+    "mono": "04240c04240c04240c04240c",
+    "cga": "000000000000000000000000",
+    "ega": "000000000000000000000000",
+    "vga": "143528143528143528143528"
+   },
+   "after": {
+    "mono": {
+     "ms": 95,
+     "frames": [
+      "1c8e3104240c04240c1c8e31",
+      "1c8e311c8e3104240c04240c",
+      "04240c1c8e311c8e3104240c",
+      "04240c04240c1c8e311c8e31"
+     ]
+    },
+    "cga": {
+     "ms": 95,
+     "frames": [
+      "ff55ff000000000000ff55ff",
+      "ff55ffff55ff000000000000",
+      "000000ff55ffff55ff000000",
+      "000000000000ff55ffff55ff"
+     ]
+    },
+    "ega": {
+     "ms": 95,
+     "frames": [
+      "ffff55aa5500aa5500ffff55",
+      "ffff55ffff55aa5500aa5500",
+      "aa5500ffff55ffff55aa5500",
+      "aa5500aa5500ffff55ffff55"
+     ]
+    },
+    "vga": {
+     "ms": 95,
+     "frames": [
+      "aa7928183528183528aa7928",
+      "aa7928aa7928183528183528",
+      "183528aa7928aa7928183528",
+      "183528183528aa7928aa7928"
+     ]
+    },
+    "turbo": {
+     "ms": 57,
+     "frames": [
+      "aa7928183528183528aa7928",
+      "aa7928aa7928183528183528",
+      "183528aa7928aa7928183528",
+      "183528183528aa7928aa7928"
+     ]
+    },
+    "boot": {
+     "ms": 71,
+     "frames": [
+      "75ca9a18316118316175ca9a",
+      "75ca9a75ca9a183161183161",
+      "18316175ca9a75ca9a183161",
+      "18316118316175ca9a75ca9a"
+     ]
+    }
+   }
+  },
+  "mem": {
+   "start": 122,
+   "n": 4,
+   "wakes": {
+    "card": "MEMORY",
+    "level": 1
+   },
+   "shows": "the lines between the banks of memory",
+   "before": {
+    "mono": "04240c04240c04240c04240c",
+    "cga": "000000000000000000000000",
+    "ega": "555555555555555555555555",
+    "vga": "183149183149183149183149"
+   },
+   "after": {
+    "mono": {
+     "ms": 90,
+     "frames": [
+      "04240c0c511841d255beffb2",
+      "beffb204240c0c511841d255",
+      "41d255beffb204240c0c5118",
+      "0c511841d255beffb204240c"
+     ]
+    },
+    "cga": {
+     "ms": 90,
+     "frames": [
+      "00000055ffff55ffffffffff",
+      "ffffff00000055ffff55ffff",
+      "55ffffffffff00000055ffff",
+      "55ffff55ffffffffff000000"
+     ]
+    },
+    "ega": {
+     "ms": 90,
+     "frames": [
+      "0000aa00aaaa55ffffffffff",
+      "ffffff0000aa00aaaa55ffff",
+      "55ffffffffff0000aa00aaaa",
+      "00aaaa55ffffffffff0000aa"
+     ]
+    },
+    "vga": {
+     "ms": 90,
+     "frames": [
+      "0c2d4908697d45bed7e3fbff",
+      "e3fbff0c2d4908697d45bed7",
+      "45bed7e3fbff0c2d4908697d",
+      "08697d45bed7e3fbff0c2d49"
+     ]
+    },
+    "turbo": {
+     "ms": 54,
+     "frames": [
+      "0c2d4908697d45bed7e3fbff",
+      "e3fbff0c2d4908697d45bed7",
+      "45bed7e3fbff0c2d4908697d",
+      "08697d45bed7e3fbff0c2d49"
+     ]
+    },
+    "boot": {
+     "ms": 90,
+     "frames": [
+      "0c2d4908697d45bed7e3fbff",
+      "e3fbff0c2d4908697d45bed7",
+      "45bed7e3fbff0c2d4908697d",
+      "08697d45bed7e3fbff0c2d49"
+     ]
+    }
+   }
+  },
+  "wind": {
+   "start": 126,
+   "n": 5,
+   "wakes": {
+    "card": "TURBO",
+    "level": 1
+   },
+   "shows": "the lines of air out of the fan",
+   "before": {
+    "mono": "04240c00140400140404240c04240c",
+    "cga": "000000000000000000000000000000",
+    "ega": "000000000000000000000000000000",
+    "vga": "143528081818081818143528143528"
+   },
+   "after": {
+    "mono": {
+     "ms": 65,
+     "frames": [
+      "001404043510106d2041d25592f392",
+      "92f392001404043510106d2041d255",
+      "41d25592f392001404043510106d20",
+      "106d2041d25592f392001404043510",
+      "043510106d2041d25592f392001404"
+     ]
+    },
+    "cga": {
+     "ms": 65,
+     "frames": [
+      "00000000000055ffff55ffffffffff",
+      "ffffff00000000000055ffff55ffff",
+      "55ffffffffff00000000000055ffff",
+      "55ffff55ffffffffff000000000000",
+      "00000055ffff55ffffffffff000000"
+     ]
+    },
+    "ega": {
+     "ms": 65,
+     "frames": [
+      "00000000000055555555ffffffffff",
+      "ffffff00000000000055555555ffff",
+      "55ffffffffff000000000000555555",
+      "55555555ffffffffff000000000000",
+      "00000055555555ffffffffff000000"
+     ]
+    },
+    "vga": {
+     "ms": 65,
+     "frames": [
+      "081818183d3d396d7575aab2ceebef",
+      "ceebef081818183d3d396d7575aab2",
+      "75aab2ceebef081818183d3d396d75",
+      "396d7575aab2ceebef081818183d3d",
+      "183d3d396d7575aab2ceebef081818"
+     ]
+    },
+    "turbo": {
+     "ms": 39,
+     "frames": [
+      "081818183d3d396d7575aab2ceebef",
+      "ceebef081818183d3d396d7575aab2",
+      "75aab2ceebef081818183d3d396d75",
+      "396d7575aab2ceebef081818183d3d",
+      "183d3d396d7575aab2ceebef081818"
+     ]
+    },
+    "boot": {
+     "ms": 60,
+     "frames": [
+      "0810312035694d71b292b2ebe7efff",
+      "e7efff0810312035694d71b292b2eb",
+      "92b2ebe7efff0810312035694d71b2",
+      "4d71b292b2ebe7efff081031203569",
+      "2035694d71b292b2ebe7efff081031"
+     ]
+    }
+   }
+  },
+  "chase": {
+   "start": 131,
+   "n": 3,
+   "wakes": {
+    "card": "SOUND",
+    "level": 3
+   },
+   "shows": "lights down the slide, the memory's roof and the inlane, in step with the drums",
+   "before": {
+    "mono": "04240c04240c04240c",
+    "cga": "000000000000000000",
+    "ega": "000000000000000000",
+    "vga": "18241c18241c18241c"
+   },
+   "after": {
+    "mono": {
+     "ms": 150,
+     "frames": [
+      "beffb2106d2004240c",
+      "04240cbeffb2106d20",
+      "106d2004240cbeffb2"
+     ]
+    },
+    "cga": {
+     "ms": 150,
+     "frames": [
+      "ffffffff55ff000000",
+      "000000ffffffff55ff",
+      "ff55ff000000ffffff"
+     ]
+    },
+    "ega": {
+     "ms": 150,
+     "frames": [
+      "ffff55aa5500000000",
+      "000000ffff55aa5500",
+      "aa5500000000ffff55"
+     ]
+    },
+    "vga": {
+     "ms": 150,
+     "frames": [
+      "ffebaa965d1c352814",
+      "352814ffebaa965d1c",
+      "965d1c352814ffebaa"
+     ]
+    },
+    "turbo": {
+     "ms": 90,
+     "frames": [
+      "ffebaa965d1c352814",
+      "352814ffebaa965d1c",
+      "965d1c352814ffebaa"
+     ]
+    },
+    "boot": {
+     "ms": 150,
+     "frames": [
+      "ffebaa965d1c352814",
+      "352814ffebaa965d1c",
+      "965d1c352814ffebaa"
+     ]
+    }
+   }
+  },
+  "core": {
+   "start": 134,
+   "n": 6,
+   "wakes": null,
+   "shows": "the die's streets: a beat up from the shaft's foot",
+   "before": null,
+   "after": {
+    "mono": {
+     "ms": 95,
+     "frames": [
+      "92f39204351000140400140404351092f392",
+      "92f39292f392043510001404001404043510",
+      "04351092f39292f392043510001404001404",
+      "00140404351092f39292f392043510001404",
+      "00140400140404351092f39292f392043510",
+      "04351000140400140404351092f39292f392"
+     ]
+    },
+    "cga": {
+     "ms": 95,
+     "frames": [
+      "ffffff000000000000000000000000ffffff",
+      "ffffffffffff000000000000000000000000",
+      "000000ffffffffffff000000000000000000",
+      "000000000000ffffffffffff000000000000",
+      "000000000000000000ffffffffffff000000",
+      "000000000000000000000000ffffffffffff"
+     ]
+    },
+    "ega": {
+     "ms": 95,
+     "frames": [
+      "ffff55555555000000000000555555ffff55",
+      "ffff55ffff55555555000000000000555555",
+      "555555ffff55ffff55555555000000000000",
+      "000000555555ffff55ffff55555555000000",
+      "000000000000555555ffff55ffff55555555",
+      "555555000000000000555555ffff55ffff55"
+     ]
+    },
+    "vga": {
+     "ms": 95,
+     "frames": [
+      "f7ce86593118201420201420593118f7ce86",
+      "f7ce86f7ce86593118201420201420593118",
+      "593118f7ce86f7ce86593118201420201420",
+      "201420593118f7ce86f7ce86593118201420",
+      "201420201420593118f7ce86f7ce86593118",
+      "593118201420201420593118f7ce86f7ce86"
+     ]
+    },
+    "turbo": {
+     "ms": 48,
+     "frames": [
+      "ffe3b2c63d0c4d10084d1008c63d0cffe3b2",
+      "ffe3b2ffe3b2c63d0c4d10084d1008c63d0c",
+      "c63d0cffe3b2ffe3b2c63d0c4d10084d1008",
+      "4d1008c63d0cffe3b2ffe3b2c63d0c4d1008",
+      "4d10084d1008c63d0cffe3b2ffe3b2c63d0c",
+      "c63d0c4d10084d1008c63d0cffe3b2ffe3b2"
+     ]
+    },
+    "boot": {
+     "ms": 95,
+     "frames": [
+      "f7ce86593118201420201420593118f7ce86",
+      "f7ce86f7ce86593118201420201420593118",
+      "593118f7ce86f7ce86593118201420201420",
+      "201420593118f7ce86f7ce86593118201420",
+      "201420201420593118f7ce86f7ce86593118",
+      "593118201420201420593118f7ce86f7ce86"
+     ]
+    }
+   }
+  },
+  "city": {
+   "start": 140,
+   "n": 3,
+   "wakes": {
+    "card": "VIDEO",
+    "level": 3
+   },
+   "shows": "the die's windows, in three colours",
+   "before": {
+    "mono": "04240c04240c04240c",
+    "cga": "ff55ff000000000000",
+    "ega": "0000aa0000000000aa",
+    "vga": "39315d39315d39315d"
+   },
+   "after": {
+    "mono": {
+     "ms": 140,
+     "frames": [
+      "1c8e3165e77104240c",
+      "2db2411c8e31043510",
+      "65e7710c51181c8e31",
+      "92f39204351041d255",
+      "92f3920435101c8e31",
+      "92f3920c5118043510",
+      "92f3921c8e3104240c",
+      "65e77165e771043510",
+      "2db24192f3921c8e31",
+      "1c8e3165e77141d255",
+      "106d201c8e311c8e31",
+      "0c51180c5118043510",
+      "04351004351004240c",
+      "043510043510043510",
+      "0435100c51181c8e31",
+      "0435101c8e3141d255",
+      "0c511865e7711c8e31",
+      "106d2092f392043510"
+     ]
+    },
+    "cga": {
+     "ms": 140,
+     "frames": [
+      "ff55ff55ffff000000",
+      "55ffffff55ff000000",
+      "55ffff000000ff55ff",
+      "ffffff00000055ffff",
+      "ffffff000000ff55ff",
+      "ffffff000000000000",
+      "ffffffff55ff000000",
+      "55ffff55ffff000000",
+      "55ffffffffffff55ff",
+      "ff55ff55ffff55ffff",
+      "000000ff55ffff55ff",
+      "000000000000000000",
+      "000000000000000000",
+      "000000000000000000",
+      "000000000000ff55ff",
+      "000000ff55ff55ffff",
+      "00000055ffffff55ff",
+      "000000ffffff000000"
+     ]
+    },
+    "ega": {
+     "ms": 140,
+     "frames": [
+      "555555aaaaaa555555",
+      "aaaaaa555555555555",
+      "aaaaaa555555aa5500",
+      "ffff55555555ff5555",
+      "ffff55555555aa5500",
+      "ffff55555555555555",
+      "ffff55aaaaaa555555",
+      "aaaaaaaaaaaa555555",
+      "aaaaaa55ffffaa5500",
+      "555555aaaaaaff5555",
+      "555555555555aa5500",
+      "555555555555555555",
+      "555555555555555555",
+      "555555555555555555",
+      "555555555555aa5500",
+      "555555aaaaaaff5555",
+      "555555aaaaaaaa5500",
+      "55555555ffff555555"
+     ]
+    },
+    "vga": {
+     "ms": 140,
+     "frames": [
+      "82715d82c6d7352439",
+      "aa96695982964d313d",
+      "ceb679354561b6614d",
+      "ebd28628314dff8259",
+      "fbdf8a28314dc26551",
+      "fbdf8a3d4d6955353d",
+      "ebd286618ea2352439",
+      "ceb67986cedf4d313d",
+      "aa966996e7f7b6614d",
+      "82715d82c6d7ff8259",
+      "61554d598296c26551",
+      "493d4535456155353d",
+      "39314128314d352439",
+      "35313d28314d4d313d",
+      "35313d3d4d69b6614d",
+      "393141618ea2ff8259",
+      "493d4586cedfc26551",
+      "61554d96e7f755353d"
+     ]
+    },
+    "turbo": {
+     "ms": 70,
+     "frames": [
+      "ba8659ebd296791808",
+      "d2aa75c2926196492d",
+      "e7ca8e96492ddbb27d",
+      "f7e39e791c0cffefaa",
+      "ffefaa7d2010e3be86",
+      "ffefaa9e55359e5535",
+      "f7e39eca9e6d791808",
+      "e7ca8ef3db9a96492d",
+      "d2aa75ffefaadbb27d",
+      "ba8659ebd296ffefaa",
+      "a65d3dc29261e3be86",
+      "923d2496492d9e5535",
+      "822814791c0c791808",
+      "7918087d201096492d",
+      "7918089e5535dbb27d",
+      "822814ca9e6dffefaa",
+      "923d24f3db9ae3be86",
+      "a65d3dffefaa9e5535"
+     ]
+    },
+    "boot": {
+     "ms": 140,
+     "frames": [
+      "82715d82c6d7352439",
+      "aa96695982964d313d",
+      "ceb679354561b6614d",
+      "ebd28628314dff8259",
+      "fbdf8a28314dc26551",
+      "fbdf8a3d4d6955353d",
+      "ebd286618ea2352439",
+      "ceb67986cedf4d313d",
+      "aa966996e7f7b6614d",
+      "82715d82c6d7ff8259",
+      "61554d598296c26551",
+      "493d4535456155353d",
+      "39314128314d352439",
+      "35313d28314d4d313d",
+      "35313d3d4d69b6614d",
+      "393141618ea2ff8259",
+      "493d4586cedfc26551",
+      "61554d96e7f755353d"
+     ]
+    }
+   }
+  },
+  "fan": {
+   "start": 143,
+   "n": 6,
+   "wakes": null,
+   "shows": "the fan's blades",
+   "before": null,
+   "after": {
+    "mono": {
+     "ms": 60,
+     "frames": [
+      "00140404240c0c51181c8e3141d255043510",
+      "04351000140404240c0c51181c8e3141d255",
+      "41d25504351000140404240c0c51181c8e31",
+      "1c8e3141d25504351000140404240c0c5118",
+      "0c51181c8e3141d25504351000140404240c",
+      "04240c0c51181c8e3141d255043510001404"
+     ]
+    },
+    "cga": {
+     "ms": 60,
+     "frames": [
+      "00000000000055ffff55ffffffffff000000",
+      "00000000000000000055ffff55ffffffffff",
+      "ffffff00000000000000000055ffff55ffff",
+      "55ffffffffff00000000000000000055ffff",
+      "55ffff55ffffffffff000000000000000000",
+      "00000055ffff55ffffffffff000000000000"
+     ]
+    },
+    "ega": {
+     "ms": 60,
+     "frames": [
+      "000000000000555555555555aaaaaa555555",
+      "555555000000000000555555555555aaaaaa",
+      "aaaaaa555555000000000000555555555555",
+      "555555aaaaaa555555000000000000555555",
+      "555555555555aaaaaa555555000000000000",
+      "000000555555555555aaaaaa555555000000"
+     ]
+    },
+    "vga": {
+     "ms": 60,
+     "frames": [
+      "0c0c101c1c283d455571798a969eae353945",
+      "3539450c0c101c1c283d455571798a969eae",
+      "969eae3539450c0c101c1c283d455571798a",
+      "71798a969eae3539450c0c101c1c283d4555",
+      "3d455571798a969eae3539450c0c101c1c28",
+      "1c1c283d455571798a969eae3539450c0c10"
+     ]
+    },
+    "turbo": {
+     "ms": 36,
+     "frames": [
+      "0c0c101c1c283d455571798a969eae353945",
+      "3539450c0c101c1c283d455571798a969eae",
+      "969eae3539450c0c101c1c283d455571798a",
+      "71798a969eae3539450c0c101c1c283d4555",
+      "3d455571798a969eae3539450c0c101c1c28",
+      "1c1c283d455571798a969eae3539450c0c10"
+     ]
+    },
+    "boot": {
+     "ms": 60,
+     "frames": [
+      "0c0c101c1c283d455571798a969eae353945",
+      "3539450c0c101c1c283d455571798a969eae",
+      "969eae3539450c0c101c1c283d455571798a",
+      "71798a969eae3539450c0c101c1c283d4555",
+      "3d455571798a969eae3539450c0c101c1c28",
+      "1c1c283d455571798a969eae3539450c0c10"
+     ]
+    }
+   }
+  },
+  "ribbon": {
+   "start": 149,
+   "n": 6,
+   "wakes": null,
+   "shows": "the ribbon the ball rides: packets both ways",
+   "before": null,
+   "after": {
+    "mono": {
+     "ms": 75,
+     "frames": [
+      "1c8e311c8e311c8e312db24141d255beffb2",
+      "beffb21c8e311c8e311c8e312db24141d255",
+      "41d255beffb21c8e311c8e311c8e312db241",
+      "2db24141d255beffb21c8e311c8e311c8e31",
+      "1c8e312db24141d255beffb21c8e311c8e31",
+      "1c8e311c8e312db24141d255beffb21c8e31"
+     ]
+    },
+    "cga": {
+     "ms": 75,
+     "frames": [
+      "00000000000000000055ffff55ffffffffff",
+      "ffffff00000000000000000055ffff55ffff",
+      "55ffffffffff00000000000000000055ffff",
+      "55ffff55ffffffffff000000000000000000",
+      "00000055ffff55ffffffffff000000000000",
+      "00000000000055ffff55ffffffffff000000"
+     ]
+    },
+    "ega": {
+     "ms": 75,
+     "frames": [
+      "aaaaaaaaaaaaaaaaaa5555ff5555ff55ffff",
+      "55ffffaaaaaaaaaaaaaaaaaa5555ff5555ff",
+      "5555ff55ffffaaaaaaaaaaaaaaaaaa5555ff",
+      "5555ff5555ff55ffffaaaaaaaaaaaaaaaaaa",
+      "aaaaaa5555ff5555ff55ffffaaaaaaaaaaaa",
+      "aaaaaaaaaaaa5555ff5555ff55ffffaaaaaa"
+     ]
+    },
+    "vga": {
+     "ms": 75,
+     "frames": [
+      "656d7d656d7d6175864d9ab675c6dfc6f7ff",
+      "c6f7ff656d7d656d7d6175864d9ab675c6df",
+      "75c6dfc6f7ff656d7d656d7d6175864d9ab6",
+      "4d9ab675c6dfc6f7ff656d7d656d7d617586",
+      "6175864d9ab675c6dfc6f7ff656d7d656d7d",
+      "656d7d6175864d9ab675c6dfc6f7ff656d7d"
+     ]
+    },
+    "turbo": {
+     "ms": 45,
+     "frames": [
+      "656d7d656d7d6175864d9ab675c6dfc6f7ff",
+      "c6f7ff656d7d656d7d6175864d9ab675c6df",
+      "75c6dfc6f7ff656d7d656d7d6175864d9ab6",
+      "4d9ab675c6dfc6f7ff656d7d656d7d617586",
+      "6175864d9ab675c6dfc6f7ff656d7d656d7d",
+      "656d7d6175864d9ab675c6dfc6f7ff656d7d"
+     ]
+    },
+    "boot": {
+     "ms": 75,
+     "frames": [
+      "656d7d656d7d6175864d9ab675c6dfc6f7ff",
+      "c6f7ff656d7d656d7d6175864d9ab675c6df",
+      "75c6dfc6f7ff656d7d656d7d6175864d9ab6",
+      "4d9ab675c6dfc6f7ff656d7d656d7d617586",
+      "6175864d9ab675c6dfc6f7ff656d7d656d7d",
+      "656d7d6175864d9ab675c6dfc6f7ff656d7d"
+     ]
+    }
+   }
+  },
+  "charge": {
+   "start": 155,
+   "n": 3,
+   "wakes": {
+    "card": "SOUND",
+    "level": 2
+   },
+   "shows": "the capacitors' tops and rings, and their light on the floor",
+   "before": {
+    "mono": "0c5118106d20001404",
+    "cga": "ff55ffff55ff000000",
+    "ega": "aa5500aa5500000000",
+    "vga": "71350c924910041010"
+   },
+   "after": {
+    "mono": {
+     "ms": 95,
+     "frames": [
+      "beffb265e771001404",
+      "beffb292f392001404",
+      "92f39292f392001404",
+      "92f392beffb2001404",
+      "65e771beffb2001404",
+      "2db241beffb2001404",
+      "1c8e3192f392001404",
+      "106d2092f39204240c",
+      "0c511865e771043510",
+      "106d202db2410c5118",
+      "1c8e311c8e310c5118",
+      "2db241106d20043510",
+      "65e7710c5118043510",
+      "92f392106d2004240c",
+      "92f3921c8e31001404",
+      "beffb22db241001404"
+     ]
+    },
+    "cga": {
+     "ms": 95,
+     "frames": [
+      "ffffff55ffff000000",
+      "ffffff55ffff000000",
+      "ffffffffffff000000",
+      "55ffffffffff000000",
+      "55ffffffffff000000",
+      "ff55ffffffff000000",
+      "ff55ffffffff000000",
+      "ff55ff55ffff000000",
+      "ff55ff55ffffff55ff",
+      "ff55ffff55ffff55ff",
+      "ff55ffff55ffff55ff",
+      "ff55ffff55ffff55ff",
+      "55ffffff55ff000000",
+      "55ffffff55ff000000",
+      "ffffffff55ff000000",
+      "ffffffff55ff000000"
+     ]
+    },
+    "ega": {
+     "ms": 95,
+     "frames": [
+      "ffffffaaaaaa000000",
+      "ffff55ffff55000000",
+      "ffff55ffff55000000",
+      "ffff55ffff55000000",
+      "aaaaaaffffff000000",
+      "ff5555ffff55000000",
+      "aa5500ffff55000000",
+      "aa5500ffff55555555",
+      "aa5500aaaaaa555555",
+      "aa5500ff5555555555",
+      "aa5500aa5500555555",
+      "ff5555aa5500555555",
+      "aaaaaaaa5500555555",
+      "ffff55aa5500000000",
+      "ffff55aa5500000000",
+      "ffff55ff5555000000"
+     ]
+    },
+    "vga": {
+     "ms": 95,
+     "frames": [
+      "ffebaeefaa49041010",
+      "ffeba6ffd76d041010",
+      "ffe38effe38e041010",
+      "ffd76dffeba6041010",
+      "efaa49ffebae041010",
+      "db7d24ffeba6041010",
+      "ba5d14ffe38e141814",
+      "964910ffd76d352d18",
+      "8e4510efaa494d3d1c",
+      "964910db7d2459451c",
+      "ba5d14ba5d1459491c",
+      "db7d249649104d411c",
+      "efaa498e4510393118",
+      "ffd76d964910181c14",
+      "ffe38eba5d14041010",
+      "ffeba6db7d24041010"
+     ]
+    },
+    "turbo": {
+     "ms": 57,
+     "frames": [
+      "ffebaeefaa49041010",
+      "ffeba6ffd76d041010",
+      "ffe38effe38e041010",
+      "ffd76dffeba6041010",
+      "efaa49ffebae041010",
+      "db7d24ffeba6041010",
+      "ba5d14ffe38e141814",
+      "964910ffd76d352d18",
+      "8e4510efaa494d3d1c",
+      "964910db7d2459451c",
+      "ba5d14ba5d1459491c",
+      "db7d249649104d411c",
+      "efaa498e4510393118",
+      "ffd76d964910181c14",
+      "ffe38eba5d14041010",
+      "ffeba6db7d24041010"
+     ]
+    },
+    "boot": {
+     "ms": 60,
+     "frames": [
+      "ffebaeefaa491c1c24",
+      "ffeba6ffd76d1c1c24",
+      "ffe38effe38e1c1c24",
+      "ffd76dffeba61c1c24",
+      "efaa49ffebae1c1c24",
+      "db7d24ffeba61c1c24",
+      "ba5d14ffe38e2d2428",
+      "964910ffd76d4d4131",
+      "8e4510efaa49695535",
+      "964910db7d24796135",
+      "ba5d14ba5d14796139",
+      "db7d249649106d5935",
+      "efaa498e4510554531",
+      "ffd76d964910312d28",
+      "ffe38eba5d141c1c24",
+      "ffeba6db7d241c1c24"
+     ]
+    }
+   }
+  }
+ },
+ "more": [
+  {
+   "card": "MEMORY",
+   "level": 2,
+   "run": "chips",
+   "does": "a refresh passes along the banks: a chip in place brightens as it goes by, 20 steps of 90 ms"
+  },
+  {
+   "card": "MEMORY",
+   "level": 3,
+   "run": "mem640",
+   "does": "the 640K sign is lit"
+  },
+  {
+   "card": "DISK",
+   "level": 2,
+   "run": "load",
+   "does": "the drive's cable idles: one segment at 0.55, 9 steps of 170 ms, 5 of them dark"
+  },
+  {
+   "card": "DISK",
+   "level": 3,
+   "run": "drive",
+   "does": "the drive is always lit"
+  },
+  {
+   "card": "TURBO",
+   "level": 2,
+   "run": "packet core",
+   "does": "ms x 0.75"
+  },
+  {
+   "card": "TURBO",
+   "level": 3,
+   "run": "fan",
+   "does": "ms x 0.75"
+  },
+  {
+   "card": "SOUND",
+   "level": 1,
+   "run": "speaker",
+   "does": "the cone at a third, not dark"
+  }
+ ],
+ "lamps": {
+  "chips": {
+   "start": 158,
+   "n": 24,
+   "what": "a chip: in its socket, or knocked out. 0-7 the top bank, left to right. Back to front of MEMORY 2: a refresh passes",
+   "mono": {
+    "on": "0c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c51180c5118",
+    "off": "000400000400000400000400000400000400000400000400000400000400000400000400000400000400000400000400000400000400000400000400000400000400000400000400"
+   },
+   "cga": {
+    "on": "ff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ff",
+    "off": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "ega": {
+    "on": "555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555555",
+    "off": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "vga": {
+    "on": "494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d494d5d",
+    "off": "04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c04080c"
+   }
+  },
+  "mem640": {
+   "start": 182,
+   "n": 1,
+   "what": "the 640K sign: lit from MEMORY 3, and at 640K OK",
+   "mono": {
+    "on": "92f392",
+    "off": "043510"
+   },
+   "cga": {
+    "on": "55ffff",
+    "off": "000000"
+   },
+   "ega": {
+    "on": "ffff55",
+    "off": "555555"
+   },
+   "vga": {
+    "on": "ffd761",
+    "off": "493114"
+   }
+  },
+  "launch": {
+   "start": 183,
+   "n": 8,
+   "what": "the start-up line, keyboard (0) to bus (7)",
+   "mono": {
+    "on": "beffb2beffb2beffb2beffb2beffb2beffb2beffb2beffb2",
+    "off": "04240c04240c04240c04240c04240c04240c04240c04240c"
+   },
+   "cga": {
+    "on": "ffffffffffffffffffffffffffffffffffffffffffffffff",
+    "off": "000000000000000000000000000000000000000000000000"
+   },
+   "ega": {
+    "on": "ffffffffffffffffffffffffffffffffffffffffffffffff",
+    "off": "000000000000000000000000000000000000000000000000"
+   },
+   "vga": {
+    "on": "fff3aefff3aefff3aefff3aefff3aefff3aefff3aefff3ae",
+    "off": "103524103524103524103524103524103524103524103524"
+   }
+  },
+  "load": {
+   "start": 191,
+   "n": 4,
+   "what": "the drive's cable, drive (0) to bus (3). From DISK 2 it idles: a slow beat upward",
+   "mono": {
+    "on": "92f39292f39292f39292f392",
+    "off": "043510043510043510043510"
+   },
+   "cga": {
+    "on": "55ffff55ffff55ffff55ffff",
+    "off": "000000000000000000000000"
+   },
+   "ega": {
+    "on": "55ffff55ffff55ffff55ffff",
+    "off": "555555555555555555555555"
+   },
+   "vga": {
+    "on": "79efff79efff79efff79efff",
+    "off": "392d24392d24392d24392d24"
+   }
+  },
+  "want": {
+   "start": 195,
+   "n": 5,
+   "what": "the lit slot: its arrow (0 VIDEO .. 4 TURBO)",
+   "mono": {
+    "on": "92f39292f39292f39292f39292f392",
+    "off": "043510043510043510043510043510"
+   },
+   "cga": {
+    "on": "ffffffffffffffffffffffffffffff",
+    "off": "000000000000000000000000000000"
+   },
+   "ega": {
+    "on": "ffff55ffff55ffff55ffff55ffff55",
+    "off": "555555555555555555555555555555"
+   },
+   "vga": {
+    "on": "ffe779ffe779ffe779ffe779ffe779",
+    "off": "35311c35311c35311c35311c35311c"
+   }
+  },
+  "cards": {
+   "start": 200,
+   "n": 15,
+   "what": "slot x 3 + level - 1: the level lamps, bottom to top",
+   "mono": {
+    "on": "1c8e311c8e311c8e311c8e311c8e311c8e3192f39292f39292f39265e77165e77165e77141d25541d25541d255",
+    "off": "04240c04240c04240c04240c04240c04240c04240c04240c04240c04240c04240c04240c04240c04240c04240c"
+   },
+   "cga": {
+    "on": "ff55ffff55ffff55ffff55ffff55ffff55ff55ffff55ffff55ffff55ffff55ffff55ffffff55ffff55ffff55ff",
+    "off": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "ega": {
+    "on": "5555ff5555ff5555ffff5555ff5555ff555555ffff55ffff55ffffffff55ffff55ffff55ff55ffff55ffff55ff",
+    "off": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+   },
+   "vga": {
+    "on": "6175ff6175ff6175ffff4d3dff4d3dff4d3d79ebff79ebff79ebffffb22dffb22dffb22dd775ffd775ffd775ff",
+    "off": "1418351418351418353514143514143514141c31351c31351c31353524103524103524102d18352d18352d1835"
+   }
+  },
+  "bay": {
+   "start": 215,
+   "n": 5,
+   "what": "the light in a slot: a third for each level fitted, and it swells with the arrow while the slot is wanted",
+   "mono": {
+    "on": "04240c04240c043510043510043510",
+    "off": "000400000400000400000400000400"
+   },
+   "cga": {
+    "on": "000000000000000000000000000000",
+    "off": "000000000000000000000000000000"
+   },
+   "ega": {
+    "on": "0000aaaa0000555555555555555555",
+    "off": "000000000000000000000000000000"
+   },
+   "vga": {
+    "on": "1820615d1410104d595d3d0845185d",
+    "off": "040808040808040808040808040808"
+   }
+  },
+  "parts": {
+   "start": 220,
+   "n": 9,
+   "what": "parts in hand, 0 to 9, from the left",
+   "mono": {
+    "on": "92f39292f39292f39292f39292f39292f39292f39292f39292f392",
+    "off": "04240c04240c04240c04240c04240c04240c04240c04240c04240c"
+   },
+   "cga": {
+    "on": "55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff",
+    "off": "000000000000000000000000000000000000000000000000000000"
+   },
+   "ega": {
+    "on": "ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55ffff55",
+    "off": "555555555555555555555555555555555555555555555555555555"
+   },
+   "vga": {
+    "on": "ffce79ffce79ffce79ffce79ffce79ffce79ffce79ffce79ffce79",
+    "off": "312d24312d24312d24312d24312d24312d24312d24312d24312d24"
+   }
+  },
+  "op": {
+   "start": 229,
+   "n": 5,
+   "what": "how high the captive ball went: 0 NOP .. 4 HLT",
+   "mono": {
+    "on": "65e77192f3921c8e3165e7711c8e31",
+    "off": "0c51180c511804240c0c5118043510"
+   },
+   "cga": {
+    "on": "55ffff55ffffff55ff55ffffff55ff",
+    "off": "ff55ffff55ff000000000000000000"
+   },
+   "ega": {
+    "on": "55ff5555ffff5555ffffff55ff5555",
+    "off": "5555555555550000aa555555555555"
+   },
+   "vga": {
+    "on": "6dff9679ebff6175ffffb22dff4d3d",
+    "off": "2d553d2d5159181c5d55411c552020"
+   }
+  },
+  "extra": {
+   "start": 234,
+   "n": 1,
+   "what": "HLT is lit for an extra ball",
+   "mono": {
+    "on": "beffb2",
+    "off": "04240c"
+   },
+   "cga": {
+    "on": "ffffff",
+    "off": "000000"
+   },
+   "ega": {
+    "on": "ffffff",
+    "off": "555555"
+   },
+   "vga": {
+    "on": "fff7be",
+    "off": "392810"
+   }
+  },
+  "heat": {
+   "start": 235,
+   "n": 7,
+   "what": "Turbo's heat, from the bottom",
+   "mono": {
+    "on": "41d25565e77192f39292f39241d2552db2411c8e31",
+    "off": "00140404240c04240c04240c001404001404001404"
+   },
+   "cga": {
+    "on": "ff55ff55ffff55ffff55ffffff55ffff55ffff55ff",
+    "off": "000000000000000000000000000000000000000000"
+   },
+   "ega": {
+    "on": "55ffff55ffff55ff55ffff55ff5555ff5555ff5555",
+    "off": "000000000000000000000000000000000000000000"
+   },
+   "vga": {
+    "on": "3dc6ff5debba9ef379ffd745ff9631ff6128ff3128",
+    "off": "0c1c2810202018241824201024180c24100c24080c"
+   }
+  },
+  "drive": {
+   "start": 242,
+   "n": 1,
+   "what": "the drive is lit: its arrow, and the light on the case's own drive",
+   "mono": {
+    "on": "65e771",
+    "off": "04240c"
+   },
+   "cga": {
+    "on": "55ffff",
+    "off": "000000"
+   },
+   "ega": {
+    "on": "55ff55",
+    "off": "000000"
+   },
+   "vga": {
+    "on": "6dff96",
+    "off": "183524"
+   }
+  },
+  "prog": {
+   "start": 243,
+   "n": 5,
+   "what": "the programs, 0 DEBUG .. 4 SAVER: lit when run, blinking while it runs",
+   "mono": {
+    "on": "1c8e3192f39265e77165e77141d255",
+    "off": "04240c04240c04240c04240c04240c"
+   },
+   "cga": {
+    "on": "ff55ff55ffff55ffff55ffffff55ff",
+    "off": "000000000000000000000000000000"
+   },
+   "ega": {
+    "on": "ff555555ffff55ff55ffff55ff55ff",
+    "off": "000000000000000000000000000000"
+   },
+   "vga": {
+    "on": "ff4d3d79ebff6dff96ffb22dd775ff",
+    "off": "3514141c31351835243524102d1835"
+   }
+  },
+  "boot": {
+   "start": 248,
+   "n": 1,
+   "what": "the SYSTEM DISK is in the drive's mouth: BOOT is lit",
+   "mono": {
+    "on": "beffb2",
+    "off": "043510"
+   },
+   "cga": {
+    "on": "ffffff",
+    "off": "000000"
+   },
+   "ega": {
+    "on": "ffffff",
+    "off": "555555"
+   },
+   "vga": {
+    "on": "f3f7ff",
+    "off": "2d2d35"
+   }
+  },
+  "switch": {
+   "start": 249,
+   "n": 1,
+   "what": "the kickback is lit",
+   "mono": {
+    "on": "1c8e31",
+    "off": "04240c"
+   },
+   "cga": {
+    "on": "ff55ff",
+    "off": "000000"
+   },
+   "ega": {
+    "on": "ff5555",
+    "off": "aa0000"
+   },
+   "vga": {
+    "on": "ff3d2d",
+    "off": "691010"
+   }
+  },
+  "turbo": {
+   "start": 250,
+   "n": 1,
+   "what": "Turbo is in",
+   "mono": {
+    "on": "65e771",
+    "off": "0c5118"
+   },
+   "cga": {
+    "on": "55ffff",
+    "off": "ff55ff"
+   },
+   "ega": {
+    "on": "ffff55",
+    "off": "555555"
+   },
+   "vga": {
+    "on": "ffb22d",
+    "off": "5d4120"
+   }
+  },
+  "anykey": {
+   "start": 251,
+   "n": 1,
+   "what": "waiting for a key",
+   "mono": {
+    "on": "92f392",
+    "off": "106d20"
+   },
+   "cga": {
+    "on": "ffffff",
+    "off": "ff55ff"
+   },
+   "ega": {
+    "on": "ffff55",
+    "off": "555555"
+   },
+   "vga": {
+    "on": "ffe779",
+    "off": "796539"
+   }
+  },
+  "save": {
+   "start": 252,
+   "n": 1,
+   "what": "the ball save: a line of light round the bar, and two on the board above",
+   "mono": {
+    "on": "65e771",
+    "off": "043510"
+   },
+   "cga": {
+    "on": "55ffff",
+    "off": "000000"
+   },
+   "ega": {
+    "on": "55ff55",
+    "off": "555555"
+   },
+   "vga": {
+    "on": "6dff96",
+    "off": "353d2d"
+   }
+  },
+  "speaker": {
+   "start": 253,
+   "n": 3,
+   "what": "the cone, from the middle out: lit in turn when it throws the ball; steady at a third from SOUND 1",
+   "mono": {
+    "on": "92f39292f39292f392",
+    "off": "043510043510043510"
+   },
+   "cga": {
+    "on": "55ffff55ffff55ffff",
+    "off": "000000000000000000"
+   },
+   "ega": {
+    "on": "ffff55ffff55ffff55",
+    "off": "555555555555555555"
+   },
+   "vga": {
+    "on": "ebcea2ebcea2ebcea2",
+    "off": "493d35493d35493d35"
+   }
+  }
+ },
+ "halt": {
+  "seconds": 1.67,
+  "freeze": [
+   "packet",
+   "rippleA",
+   "rippleB",
+   "sound",
+   "disk",
+   "mem",
+   "wind",
+   "chase",
+   "core",
+   "city",
+   "fan",
+   "ribbon",
+   "charge",
+   "chips",
+   "mem640",
+   "launch",
+   "load",
+   "want",
+   "cards",
+   "bay",
+   "parts",
+   "heat",
+   "drive",
+   "prog",
+   "boot",
+   "switch",
+   "turbo",
+   "anykey",
+   "save",
+   "speaker"
+  ],
+  "writes": {
+   "op": "HLT (4) goes on and off, 140 ms each; 0-3 stay lit",
+   "extra": "as it was, or lit when the ball is won"
+  },
+  "how": "stop every run where it is and write no colour but op's until the clip ends; then all go on from the same step"
+ },
+ "art": {
+  "mono": "00040000040000140400140400140404240c0435100435100c511800040000140404240c0c511804240c043510106d202db24141d25565e771beffb200140404240c0c5118106d201c8e312db24141d25500140404240c043510106d2041d25565e77100140400140404240c04240c0435100c5118001404043510106d202db24100140404240c0c51182db241001404043510106d2041d2550014040014040435101c8e3104240c0c51182db24100140400140404240c00140404240c0c5118",
+  "cga": "00000000000000000000000000000000000055ffff55ffff55ffff00000000000000000055ffff00000000000055ffff55ffff55ffffffffffffffff000000000000ff55ffff55ffffffffffffffffffff000000000000ff55ffff55ffffffffffffff000000000000000000ff55ffff55ffffffff000000000000ff55ffff55ff00000000000055ffff55ffff000000000000ff55ffffffff00000000000055ffff55ffff00000055ffffffffff00000000000055ffff000000ff55ffff55ff",
+  "ega": "00000000000000000000000000000000000000aa0000aa0055ff55000000000000555555555555000000555555555555aaaaaaaaaaaaffffffffffff000000aa5500aa5500aaaaaaaaaaaaffffffffffff000000aa5500aa5500ffff55ffff55ffffff000000000000aa00aaaa00aaff55ffffffff000000aa0000aa0000ff555500000000aaaa00aaaa55ffff000000aa5500ff5555ffff550000000000aa5555ff5555ff00aa00aaaaaaffffff0000aa0000aa5555ff0000aa0000aa5555ff",
+  "vga": "00000004080c0410100818180c24201435281c45352d6149518a650c0c1018182028283541454d2024313d4555616979868ea2aeb6c2d7dbe7ffffff281c184d3d3179614da28a6dc6ae8ae3ceaaf7ebd22d1c085d390c926118ca962df3c655ffefa2180c1c2818283d283d593d517555699e798a35080c711014b62420f35541002839005d7124a2ba96e7f73d14048e3d08e38214ffc65d08102d14245d2d4d9a699adb41554d758a75bac6ae08101c0c182810243d241c55493992826dce",
+  "turbo": "00000004080c0410100818180c24201435281c45352d6149518a650c0c1018182028283541454d2024313d4555616979868ea2aeb6c2d7dbe7ffffff281c184d3d3179614da28a6dc6ae8ae3ceaaf7ebd22d1c085d390c926118ca962df3c655ffefa2200808410c0c711c10a63514d76124ffae6135080c711014b62420f35541002839005d7124a2ba96e7f73d14048e3d08e38214ffc65d08102d14245d2d4d9a699adb41554d758a75bac6ae08101c0c182810243d450c14962818eb712d",
+  "boot": "0000000404140408200810310c18451828612441824169ae79a2db0c0c1018182028283541454d2024313d4555616979868ea2aeb6c2d7dbe7ffffff281c184d3d3179614da28a6dc6ae8ae3ceaaf7ebd22d1c085d390c926118ca962df3c655ffefa2180c1c2818283d283d593d517555699e798a35080c711014b62420f35541002839005d7124a2ba96e7f73d14048e3d08e38214ffc65d08102d14245d2d4d9a699adb41554d758a75bac6ae1408281c1039351c59241c55493992826dce"
+ }
+}
