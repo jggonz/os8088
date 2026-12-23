@@ -336,6 +336,13 @@ def attract(w, R, images, first, name):
             w.fail(i, "a step of the model was taken (its clock %d -> %d)" % (t0, s["t"]))
         if not s["hide"]:
             w.fail(i, "a ball is asked for")
+        # every prop that is not a lamp rests - a probe locked when the game
+        # ended is not shown (FLIPPER-SPEC 62) - but the moon and the flippers
+        if i > LAG:
+            up = [k for k, f in enumerate(w.spr)
+                  if f["drv"][0] not in ("LAMP", "FLIP", "MOON") and s["pose"][k]]
+            if up:
+                w.fail(i, "props not at their first pose: %s" % [(k, w.spr[k]["drv"]) for k in up])
         if s["cam"] != R.cam:
             w.fail(i, "the view is at line %d, the rule's %d" % (s["cam"], R.cam))
         # (the rests and the pans, as the guest made them)
@@ -526,6 +533,7 @@ def run(card, images, every, cost):
         print("  Space pressed again charges the plunger (%d)" % got)
         # --- the game ends by itself: its last ball, plunged, never flipped ------
         m.write(g.eat("ffs_ball"), struct.pack("<H", 3))
+        m.write(g.eat("ffs_locks"), struct.pack("<H", 2))   # (...with two probes locked: none shows in attract)
         m.bp_exec()
         over, t = False, 0
         while t < 90 * w.fps and not over:
@@ -542,13 +550,14 @@ def run(card, images, every, cost):
             print("  THE GAME DID NOT END")
         else:
             m.bp_exec(g.eat("..@ffe_t_end"))
-            n = None
+            n, shown = None, w.state()["pose"]
             for i in range(R.over + 3 * w.fps):
                 step(g)
                 s = w.state()
                 if s["on"]:
                     break
                 n = s["over"]
+                shown = s["pose"]
             if not s["on"]:
                 w.fail(0, "attract did not begin after the game was over")
             elif n != R.over - 1:
@@ -558,6 +567,12 @@ def run(card, images, every, cost):
             print("  the game ended (score %s); GAME OVER stood %d images (the rule: %d) and attract began by "
                   "itself with the view at line %d, the best score %s"
                   % (commas(s["score"]), (n or 0) + 1, R.over, s["cam"], commas(s["hi"])))
+            locks = g.word(g.eat("ffs_locks"))
+            lk = [k for k, f in enumerate(w.spr) if f["drv"][0] == "LOCK"]
+            if locks and not any(shown[k] for k in lk):
+                w.fail(0, "the locked probes were not shown while the game was over: the check proves nothing")
+            print("    (the game ended with %d probes locked; the lock sprites' poses while GAME OVER stood %s, "
+                  "as attract began %s)" % (locks, [shown[k] for k in lk], [s["pose"][k] for k in lk]))
             w.glassn = w.torn = 0
             s = attract(w, R, min(images, 4 * R.page + 20), s, "after game over")
             pgs = "BEST SCORE" if any(p["when"] == "high" for p in R.pages) and s["hi"] else "no best score"
