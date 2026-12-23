@@ -177,7 +177,7 @@ segments, the settings, where this card's `FLIP` chunk is, the spine's key
 sampler as a far pointer with the spine's data segment (`FFL_KCB`, `FFL_SCS`,
 `FFL_SDS`: section 27), and the video verbs' offsets (`FFL_*`).
 
-**The table's head lives in the engine's own segment** (a 20,480-byte buffer
+**The table's head lives in the engine's own segment** (a 21,504-byte buffer
 its header names, `FFE_HEADSZ`): the spine reads it there, so the engine reads the camera
 record, the pole map and the path through DS, and a launch holds one claim
 fewer - an owner may hold 8 (SPEC.md 50), and a Hercules launch holds
@@ -206,7 +206,7 @@ source, so they hold none.
 A **head** - header, directory and the small chunks - then each card's large
 chunks, contiguous, each starting on a 1,024-byte boundary and lying in the
 order a launch reads them (the ball, then the art). A launch reads the head
-in one read (it is at most `FFE_HEADSZ`, 20,480 bytes) and then only its own card's chunks,
+in one read (it is at most `FFE_HEADSZ`, 21,504 bytes since section 62) and then only its own card's chunks,
 one `OSAPI_FILE_READ_SEQ` each, so the cursor runs on from one to the next.
 
 ### 6.2 The header (32 bytes)
@@ -3838,3 +3838,44 @@ waited more than a second on 4 images after a mode's end (14 in a run made
 beside two others). Not found: whether that is this round's (a different
 game is played since the launch speeds changed, and an image carries the
 plunger's look and the page's tests) or was there.
+
+## 62. HORIZON standing, the locked probes, and the head's buffer (E14)
+
+**HORIZON on the CGA and the Hercules: nothing to change.** The plates
+show the seven targets fallen now and a target's strip is `off` (fallen,
+the plate) and `on` (standing). The engine's lamps 6 to 12 are "a target
+that is up" (`ffe_lamps`, the bank's bits) and pose 1 is `on`, so every
+target that stands is drawn standing at a serve and at a new game as any
+lit lamp is. Looked at on both cards: seven standing at the serve; with
+the bank poked to 2Ah three stand (O, I, O) and four are empty slots; back
+to 7Fh all seven stand. What the owner saw ("the HORIZON letters don't
+fall over/change when hit") was the old strips, whose two poses were one
+picture.
+
+**The locked probes** (`sim/ffui.js`: the ball's roll frame 3 + 40 i at
+the hole's centre, x - 20 + 20 i, 20 lines under it, for i < locks). Three
+SPRITES made by `tools/fftable.py` - pose 0 the plate, pose 1 the plate
+with that frame of the ball on it, less any pixel under the cover - with a
+driver of their own, `FFJK_LOCK` (10): pose 1 while `FFJD_A` < `locks`.
+Class SLOW: they go to the glass by the wheel. They change at a lock and
+at the third lock's release only, and are looked at in the props' walk,
+which the state's hash already starts when `locks` moves: no clock an
+image, three compares a walk.
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| a probe's box | 20 x 13 pixels | 20 x 13 | 40 x 21 |
+| the pose store, bytes (was -> is) | 44,480 -> 46,080 (144 of 147 lines) | 18,575 -> 18,965 | 30,736 -> 31,366 of 34,512 |
+| `FFC_FLIP`, bytes more | 66 | 66 | 66 |
+
+Looked at on each card with `locks` poked to 0, 1, 2 and 0: none, one,
+two, none. Not done: they are still drawn in attract if a game ended with
+probes locked (the page draws none there).
+
+**The head's buffer is 21,504 bytes** (`FFE_HEADSZ`, was 20,480: 42
+sectors, still one read). The head - every card's inline chunks - stood at
+20,454 with attract's data in; the three sprites' records on three cards
+are 198 more. The buffer is the engine's own (`ffe_head`), so the price is
+1,024 bytes of the engine part on every card: 52,234 bytes of 64KB. The
+Hercules, the card with least free at a launch, launches and plays with it.
+The head is 20,652 of 21,504 now.

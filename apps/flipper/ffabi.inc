@@ -57,7 +57,7 @@ FFE_HEADP   equ FFM_VERB + 2 * FFE_NVERB ; the engine's header: word, the
                                 ; the table's head
 FFE_KMAPP   equ FFE_HEADP + 2   ; ...and of the 16 bytes OSAPI_KEY_MAP fills
                                 ; before every FFE_FRAME
-FFE_HEADSZ  equ 20480           ; 40 sectors: the head is read in one read
+FFE_HEADSZ  equ 21504           ; 42 sectors: the head is read in one read
 FFX_GO      equ 0               ; FFE_FRAME: go on
 FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket
 FFX_WINDOW  equ 2               ; ...Alt+Enter: back to the window
@@ -726,6 +726,8 @@ FFJK_MOOD   equ 8               ; THE TABLE'S MOOD (FLIPPER-SPEC 32): pose 1
 FFJK_SCOOP  equ 9               ; an orbit foot's scoop, FFJD_A its side: pose
                                 ; 1 for FFJD_C frames from a ball being fed -
                                 ; over that foot and going down
+FFJK_LOCK   equ 10              ; a LOCKED PROBE beside the hole, FFJD_A which:
+                                ; pose 1 while FFJD_A < locks (FLIPPER-SPEC 62)
 FFJF_X      equ 0               ; the box: its first byte...
 FFJF_Y      equ 2               ; ...its first line (whole card rows)...
 FFJF_W      equ 4               ; ...bytes a line...

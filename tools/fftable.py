@@ -395,6 +395,31 @@ def sprites(card):
         x, y, w, h = x + i0, y + j0, i1 - i0, j1 - j0
         props.append(dict(x=x // perb, y=y, w=w // perb, h=h, rows=[(0, h)] * n, data=data,
                           drv=drv, cls=cls))
+    # THE LOCKED PROBES, still, beside the black hole (sim/ffui.js: the ball's
+    # roll frame 3 + 40 i at the hole's centre, x - 20 + 20 i, 20 lines under
+    # it, for i < locks; under the cover like any ball on the floor). Not in
+    # the export: three sprites made here - pose 0 the plate, pose 1 the plate
+    # with that ball on it - which the engine shows while i < locks
+    # (FFJK_LOCK; FLIPPER-SPEC 62)
+    _, t = simmods()
+    plate = art(card)[0]
+    roll, _b, rhot, _h = ball_pixels(card)
+    cov = cover_bits(card)
+    xs = 2 if card == "herc" else 1
+    hx, hy = t["hole"]["x"] >> 8, (((t["hole"]["y"] >> 2) * 54613) // 65536) >> 6
+    for i in range(3):
+        fr = roll[3 + 40 * i]
+        ly = hy + 20
+        x0, y0 = (hx - 20 + 20 * i - rhot[0]) * xs, (herc_line(ly) if card == "herc" else ly) - rhot[1]
+        bx0, bx1 = x0 // perb * perb, -(-(x0 + len(fr[0])) // perb) * perb
+        lit = [bytearray(plate[y0 + j][bx0:bx1]) for j in range(len(fr))]
+        for j, row in enumerate(fr):
+            for k, v in enumerate(row):
+                if v != 255 and not (cov is not None and cov[y0 + j][x0 + k]):
+                    lit[j][x0 - bx0 + k] = v + (64 if card == "vga" else 0)
+        dark = [bytes(plate[y0 + j][bx0:bx1]) for j in range(len(fr))]
+        props.append(dict(x=bx0 // perb, y=y0, w=(bx1 - bx0) // perb, h=len(fr), rows=[(0, len(fr))] * 2,
+                          data=[dark, [bytes(r) for r in lit]], drv=("LOCK", i), cls="SLOW"))
     props.sort(key=lambda f: f["y"])             # (the wheel walks the raster)
     # THE MOOD (FLIPPER-SPEC 32): Lights Out dims the table - sim/ffui.js
     # buildPalette takes the 64 table colours to 5/16. Not a box: on the VGA
