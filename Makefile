@@ -23713,7 +23713,7 @@ FF_MODS := ffeng ffvga ffcga ffherc ffload ffshell
 FF_BINS := $(addprefix $(BUILD)/,$(addsuffix .bin,$(FF_MODS)))
 FF_TABLESRC := $(wildcard docs/plans/floppy-flipper/sim/ffsim.py docs/plans/floppy-flipper/sim/eh.table.json docs/plans/floppy-flipper/sim/eh.table.bin docs/plans/floppy-flipper/sim/fftable.py docs/plans/floppy-flipper/art/eh-vga-plate.png docs/plans/floppy-flipper/art/eh-cga-plate.png docs/plans/floppy-flipper/art/eh-herc-plate.png docs/plans/floppy-flipper/ehart.py docs/plans/floppy-flipper/ehlayout.py docs/plans/floppy-flipper/ball/ffball.py docs/plans/floppy-flipper/art/props/* docs/plans/floppy-flipper/art/eh-cover*)
 flipper: $(BUILD)/flipper.o88
-$(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm apps/flipper/ffabi.inc apps/flipper/ff6845.inc apps/flipper/ffphys.inc apps/flipper/ffrules.inc apps/flipper/ffvdisp.inc apps/flipper/ffdmd.inc | $(BUILD)
+$(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm apps/flipper/ffabi.inc apps/flipper/ff6845.inc apps/flipper/ffcov.inc apps/flipper/ffphys.inc apps/flipper/ffrules.inc apps/flipper/ffvdisp.inc apps/flipper/ffdmd.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(FFTEST),-DFF_TEST) -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/$*.map]" -o $@ $<
 # SHELL: the desktop window (FLIPPER-SPEC 57). ffshell.bin is its part: the
 # shared controls and the font tools/ffshart.py writes from tools/ffdmd.py's

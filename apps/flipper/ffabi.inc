@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 8
+FF_ABI      equ 9
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
@@ -630,8 +630,13 @@ FFJ_BLINK   equ 8               ; word: steps the wanted shot's lamps are on,
                                 ; and off (3 times a second, sim/ffui.js)
 FFJ_SPINQ   equ 10              ; word: a quarter turn of a spinner (spin_a)
 FFJ_SPINB   equ 12              ; word: the spin_v over which it is a blur
-FFJ_PL1     equ 14              ; word: the plunger's charge at half...
-FFJ_PL2     equ 16              ; ...and at full
+FFJ_PLDY    equ 14              ; word: offset in the chunk of nine bytes, a
+                                ; pull of the plunger each (0 at rest .. 8):
+                                ; the card's lines the BALL is drawn lower
+                                ; while that pose shows and it lies on the
+                                ; plunger (props.json's ball_dy; FLIPPER-SPEC
+                                ; 58.3)
+FFJ_SPARE   equ 16              ; word: 0
 FFJ_PAIR    equ 18              ; word: offset in the chunk of the sprites
                                 ; whose boxes MEET: a count byte, then a
                                 ; pair of sprite numbers each, low first
@@ -675,7 +680,8 @@ FFJK_EVENT  equ 1               ; pose 1 for FFJD_C frames after the event
 FFJK_DROP   equ 2               ; pose 1 while its bit of the bank is set
 FFJK_LAMP   equ 3               ; lamp FFJD_A: its pose is ffe_lamps's answer
 FFJK_SPIN   equ 4               ; spinner FFJD_A: a quarter by spin_a, or a blur
-FFJK_PLUNGE equ 5               ; the plunger: by the charge
+FFJK_PLUNGE equ 5               ; the plunger: nine poses, by the charge; and
+                                ; its way back after a launch (58.3)
 FFJK_MOON   equ 6               ; the moon at place FFJD_A: away, here, and hit
                                 ; for FFJD_C frames after FFEV_MOON
 FFJK_HOLE   equ 7               ; the hole's ring: open, blinking for a lock
