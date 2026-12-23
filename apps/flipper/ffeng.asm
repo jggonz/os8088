@@ -1039,7 +1039,15 @@ ffe_rowsw:
     cmp ax, cx
     xchg ax, cx
     jb .w
+    ; THE LAST IMAGE'S WHOLE LINE GOES TO THE 6845 BEFORE THE ROWS: once FFV_ROWS has
+    ; been told this image's, that is the line FFV_HALF would show. An image whose
+    ; work is short is here before the half-view's frame has begun, and waits for it
 .r:
+    test byte [ffe_hf], 1
+    jz .x
+    call ffe_sec
+    jmp short .r
+.x:
     ret
 
 ; -----------------------------------------------------------------------------

@@ -5843,6 +5843,12 @@ Section 43 gives the display all but a quarter of the reserve when no ball moves
 on a plunger that is being pulled is drawn lower each image, and its compose is 20k to
 30k clocks on the VGA: four of eleven late frames of 768 were these. It is half then.
 
+A frame's rows can now come before the half-view's frame has begun (`FFE_HOPEN`, 14.8k
+clocks after the present), so before anyone may show the last image's whole line
+(67.3); and once `FFV_ROWS` has the new image's, that is the line `FFV_HALF` shows. The
+half line stood a second refresh, or the new view came one early: 2 images of 239 on the
+scripted path. `ffe_rowsw` waits for it now, ahead of the rows.
+
 ### 92.8 Built, measured and taken out: a step ahead
 
 The next image's first step was made in this one's wait, on keys read there, when 36k
