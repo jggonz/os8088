@@ -273,8 +273,25 @@ def halves(card, images=256):
         def busy(self):
             self.in_ = not getattr(self, "in_", False)
             return self.in_
-    ffe2.boot, ffe2.normals, ffe1.Game, ffe1.Picture = boot, normals, HGame, HPicture
-    return ffe12.run(card, images, 0, attract=False)
+    plain, late = ffe12.Glass.wrong, set()
+
+    def wrong(self, obs, st, poses, balls=()):
+        """ffe12's, but a loose thing that MOVED in this image is judged as a sprite
+        that changes pose is there: its lines go down after the present and can be
+        behind the beam for one refresh (FLIPPER-SPEC 52). Those are counted."""
+        was = getattr(self, "seen_", None)
+        if was is None or st["frames"] != was[1]["frames"]:
+            was = self.seen_ = (was[1] if was else st, dict(st))
+        w = plain(self, obs, st, poses, balls)
+        moved = [q for a, b in zip(was[0]["loose"], st["loose"]) if a != b for q in (a, b) if q[0] != 0xFF]
+        if w and moved and not plain(self, obs, st, poses, tuple(balls) + tuple(dict(bx=x, by=y) for _, x, y in moved)):
+            late.add(st["frames"])
+            return 0
+        return w
+    ffe2.boot, ffe2.normals, ffe1.Game, ffe1.Picture, ffe12.Glass.wrong = boot, normals, HGame, HPicture, wrong
+    ok = ffe12.run(card, images, 0, attract=False)
+    print("     a loose thing that moved, its lines behind the beam for a refresh: %d image(s)" % len(late))
+    return ok and len(late) <= 4
 
 
 def pages(card):

@@ -4597,12 +4597,14 @@ frames wrong, by up to 14,000 pixels), the second box written whatever
 the beam (19 of 109), the CGA's rows not waited for (4 of 178 in the fast
 pan).
 
-**640K too** (`ffk2.py --halves`: the same look at every refresh, over its own
+**640K too** (`ffk2.py --halves`; a loose thing that moved is judged as a sprite
+that changes pose is, and counted, for its lines too can be behind the beam for a
+refresh, view standing or not: the same look at every refresh, over its own
 game, with the loose things and the second box over them). It needs nothing of its
 own: all of this is the engine's and the module's. 248 images a card: halved 57 of
 57 steps on the CGA, 38 of 42 on the Hercules (its 21 steps up to 24 lines, and
 those where the ball lies on the table), no frame wrong but one of 488 on the CGA
-in one run of two, 20 pixels in an image whose work ran past the first rise.
+in one run of four, 20 pixels in an image whose work ran past the first rise.
 
 Not judged by eye on a monitor, and not run on a real 6845: that the start
 address and R5, written in the middle of a frame, land together at the next
@@ -5120,7 +5122,10 @@ chunk behind the head, and the header's `FFT_NEED` ends in how many KB the two a
 (the window has read it by then; a launch that has not reads the head alone and the
 code by itself). The code is unpacked into a claim; the load module's `FFLD_HEAD`
 packs what this card reads of the head to the far end; `FFLD_LINK` copies the code
-in, links it and refuses what does not fit; the claim is given back. Another table's launch is the same over the last one's, so the
+in, links it and refuses what does not fit; the claim is given back. On a CGA's
+360KB floppy Event Horizon's first frame is 1.0 s later than with its code in the
+engine's part (16.9 s for 15.9, the same quick build of both): 0.8 of it the longer
+read, 0.2 the unpacking and the link; with a read of its own it was 1.4. Another table's launch is the same over the last one's, so the
 engine is fetched once a sitting. **What a table sets in the engine must be set or
 zeroed at every launch**, for the last table's is still there: `FFE_INIT` zeroes
 the physics' words (`ffp_z0` to `ffp_z1`) with its own. 640K began with Event
@@ -5131,13 +5136,13 @@ Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 
 | | bytes |
 |---|---|
-| the shared engine, unpacked | 19,600 and the table's room |
+| the shared engine, unpacked | 20,160 and the table's room |
 | Event Horizon's code | 8,190, about 8,030 as it is in the file with its fixups |
 | 640K's | 9,046, and 9,093 |
-| `FLIPPER.O88` | 50,125, for any number of tables (78,928 with an engine a table) |
-| `EVENTHZN.FFT`, `K640.FFT` | 268,277 and 245,684 |
-| a 360KB floppy with the package and one table | 314 clusters of 354, or 292 |
-| a 1.44MB floppy | the package and FIVE tables of Event Horizon's size (525 clusters each of 2,847) |
+| `FLIPPER.O88` | 54,749, for any number of tables (the help pages and the half-steps are 4,600 of it) |
+| `EVENTHZN.FFT`, `K640.FFT` | 272,373 and 247,732 |
+| a 360KB floppy with the package and one table | 323 clusters of 354, or 299 |
+| a 1.44MB floppy | the package and FIVE tables of Event Horizon's size (533 clusters each of 2,847) |
 
 A new table adds nothing to the package. `make flipper` prints both.
 
