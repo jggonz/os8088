@@ -1762,9 +1762,9 @@ ffw_s_cap:  db 'Tables on this disk', 0
 ffw_s_one:  dw ffw_s_one1, ffw_s_one2
 ffw_s_none: dw ffw_s_non1, ffw_s_non2
 ffw_s_one1: db 'The one table on this disk.', 0
-ffw_s_one2: db 'Others come on disks of their own.', 0
+ffw_s_one2: db 'Others come on other disks.', 0
 ffw_s_non1: db 'No table is on this disk.', 0
-ffw_s_non2: db 'Put another in, then Reload tables.', 0
+ffw_s_non2: db 'Put another in, then Reload.', 0
 ffw_s_keys: db 'Enter plays.  O: options.  R: reload tables', 0
 ffw_s_notab: db 'A table is a file: its name ends in .FFT', 0
 ffw_s_read: db 'Reading the disk...                                ', 0

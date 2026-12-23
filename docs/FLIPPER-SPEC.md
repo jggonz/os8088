@@ -5186,9 +5186,9 @@ Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 | the shared engine, unpacked | 20,400 and the table's room |
 | Event Horizon's code | 8,190, about 8,030 as it is in the file with its fixups |
 | 640K's | 14,880, and 14,340 (its displays: 5,400); with its head 1,750 of the table's room are left |
-| `FLIPPER.O88` | 56,397, for any number of tables (the help pages and the half-steps are 4,600 of it) |
-| `EVENTHZN.FFT`, `K640.FFT` | 272,373 and 276,404 (its clips and pages, 18,500; its music, 13,081 unpacked; its code) |
-| a 360KB floppy with the package and one table | 325 clusters of 354, or 329 |
+| `FLIPPER.O88` | 57,747, for any number of tables (the help pages and the half-steps are 4,600 of it) |
+| `EVENTHZN.FFT`, `K640.FFT` | 272,384 and 276,480 (its clips and pages, 18,500; its music, 13,081 unpacked; its code) |
+| a 360KB floppy with the package and one table | 326 clusters of 354, or 330 |
 | a 1.44MB floppy | the package and FIVE tables of Event Horizon's size (533 clusters each of 2,847) |
 
 A new table adds nothing to the package. `make flipper` prints both.
@@ -5371,6 +5371,15 @@ waits were in open play with the view moving, a page changing every few seconds:
 
 Event Horizon has the first two: its Hercules check's misses went from 16 images to
 7 of 1,660, and its late frames from 17 to 14 to 17 of 768 in three runs.
+
+The VGA's figures move from run to run, with where the retrace falls at the start: of eight
+runs of the same game on 2026-12-23, 32 to 254 images more than half a second behind,
+and in two of them one page passed over in the busiest stretch (every card at its
+third level, Turbo on, the ball in the chips). `flipper-k640-displays-vga` allows one.
+
+`--played` on the VGA has a whole view wrong in one image of about 5,000, a different
+one each run (3 of 12 runs at 49a9cb2f8, 2 of 12 since): seen while the view moves,
+not explained. OPEN.
 
 What is left is the VGA's own: its loose things, props and colours take 25k to 45k
 clocks of an image while the view moves, and a page on both displays is 140k.
