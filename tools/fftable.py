@@ -374,6 +374,11 @@ def sprites(card):
                     for k in range(n)]
             if card == "herc":
                 data = [[bytes(1 if v else 0 for v in row) for row in pose] for pose in data]
+        if r["id"] == "plunger" and len(data) == 9:
+            # UNTIL THE ENGINE PORTS THE NINE-POSE PLUNGER (PLUNGER_LEGACY
+            # below): the engine drives rest, half and full, so it is handed
+            # the strip's rest, pull4 and pull8
+            data, n = [data[0], data[4], data[8]], 3
         assert x % perb == 0 and w % perb == 0, r["id"]
         # a pose's own lines: those where it or pose 0 differs from... every
         # pose is the plate but for the prop, so the lines any pose differs
@@ -1108,12 +1113,22 @@ def model_check():
         raise SystemExit("fftable: ffsim.py and apps/flipper/ffabi.inc disagree on: " + ", ".join(bad))
 
 
+PLUNGER_LEGACY = {140: (940, 4, 140), 120: (1097, 5, 120), 100: (1316, 6, 100)}   # PL_V0, PL_K, PL_MAX
+PLUNGER_UNPORTED = {"PL_STEP", "PL_SUB", "PL_V"}  # the model's, not yet the engine's
+
+
 def konst_chunk(card):
     ffsim, _ = simmods()
     K = ffsim.build_constants(RATES[card])
     vals = dict(K, STEPS=RATES[card] // FPS[card],
                 SWING0=K["SWING"][0], SWING1=K["SWING"][1], SWING2=K["SWING"][2])
     out = bytearray()
+    # UNTIL THE ENGINE PORTS THE TABLE TRACK'S PLUNGER (sixteen launches,
+    # PL_SUB and PL_V[]; docs/plans/FLOPPY-FLIPPER-HANDOFF.md): the engine still
+    # launches by the continuous rule, so it is handed that rule's three
+    # constants as they last stood (PLUNGER_LEGACY). The model's step trace
+    # does not match the engine's while this stands; the port removes it.
+    vals["PL_V0"], vals["PL_K"], vals["PL_MAX"] = PLUNGER_LEGACY[RATES[card]]
     for n in A["FFQ_ORDER"]:
         if n not in vals:
             raise SystemExit("fftable: ffabi.inc names the constant %s; ffsim.build_constants() has none" % n)
@@ -1128,7 +1143,7 @@ def konst_chunk(card):
                          "(apps/flipper/ffphys.inc) is the model with it off")
     if K["FBOX"] > 32000 - 256 or K["FBOX_PAD"] > 8192:
         raise SystemExit("fftable: FBOX or FBOX_PAD is past what the engine's 16-bit box test holds")
-    extra = sorted(set(K) - used)
+    extra = sorted(set(K) - used - PLUNGER_UNPORTED)
     if extra:
         raise SystemExit("fftable: the model has constants the engine does not read: %s "
                          "(add them to ffabi.inc's FFQ list, and to the port)" % ", ".join(extra))
@@ -1197,7 +1212,7 @@ def coll_chunks():
 # --------------------------------------------------------------------------
 # the display (FLIPPER-SPEC 15)
 # --------------------------------------------------------------------------
-DISPLAYS = [(88, 158), (88, 448)]                # the two glass displays: x, y (ehlayout)
+DISPLAYS = [(80, 158), (88, 448)]                # the two glass displays: x, y (ehlayout)
 # THE RESERVE, PIT counts (4 clocks): what a frame still has to do AFTER the
 # display's write (which follows the rows the view gains), at the 95th centile
 # of each part as measured (FLIPPER-SPEC 12.6, 14: compose, flip and rows
