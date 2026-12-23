@@ -28204,6 +28204,35 @@ SOAK += (
           "ffphys.inc or ffrules.inc that differs from sim/ffsim.py by one "
           "unit fails here",
           (("vga", 80), ("cga", 39), ("herc", 38)))
+    + _ff("staged", ("ffstage.py",), _FF_TEST,
+          "The rules no game of the trace meets - three locks, every mode's "
+          "awards, six multipliers, a tilt, the last ball: 288 states put in "
+          "the guest and the model alike and played on, every word of the "
+          "model and every event after every step (FLIPPER-SPEC 97)",
+          (("vga", 48), ("cga", 38), ("herc", 36)))
+    + _ff("k640-staged", ("ffstage.py", "--table", "k640"), _FF_K640,
+          "The same for 640K, 294 states: fifteen cards, the programs and "
+          "BOOT, Turbo's heat, the tilt, memory full (FLIPPER-SPEC 97)",
+          (("vga", 65), ("cga", 50), ("herc", 46)))
+    + _ff("whole-game", ("ffe18.py",), _FF_SHIPPED,
+          "A game by keys alone to its own end: attract after it by itself, "
+          "the window with its score, FLIPPER.CFG with the best, the window "
+          "opened again (FLIPPER-SPEC 97.5)",
+          (("vga", 75), ("cga", 50), ("herc", 55)), needs=("mtools",))
+    + _ff("k640-whole-game", ("ffe18.py", "--k640"), _FF_K640_SHIPPED,
+          "...of 640K. Red where ffka_begin (ffk640t.inc) does not keep "
+          "ffs_score over its reset: once attract has begun, LAST 0",
+          (("vga", 75), ("cga", 58), ("herc", 55)), needs=("mtools",))
+    + _ff("refuse", ("ffe7.py", "--only", "refuse"), _FF_TEST,
+          "Too little memory (a 256KB machine): Enter says so with both "
+          "figures before the disk is touched, holds nothing, says it again, "
+          "and the window closes (FLIPPER-SPEC 23, 31)",
+          (("cga", 20),))
+    + [Row("flipper-coverage", "soak", py("tests/flipper/ffgaps.py"), 45,
+           "Do the traces' and the staged scripts between them meet every "
+           "event, award and state of both flipper tables, and every condition "
+           "in the models both ways, on every card - or is there a reason "
+           "written down (FLIPPER-SPEC 97.1)? Host only")]
     + _ff("played", ("ffe2.py", "--played"), _FF_TEST,
           "The game played with real keys, every finished frame against the "
           "picture: flippers, props, plunger poses, the ball under the rails "
