@@ -34,11 +34,11 @@ begins, a little harder. 320 x **640** world pixels. Four flippers: left, right,
 | wheels | two round walls that turn | they drag what touches them round, and kick |
 | owl's head, cups, cuckoo | kickers | the cuckoo is there only while it is out |
 | mice | three drop targets on a board | a blow anywhere on the board takes the nearest that is up |
-| run | a hole at the head of the left alley | carried under the machine 1.1 s, out at (20, 178); takes a mouse |
-| music box | its lid and its drawer | holds the ball 2.4 s, the flipper keys choose one of three songs, and it is thrown on to the claw |
+| run | a hole at the head of the left alley | carried under the machine 1.17 s (its clip), out at (20, 178); takes a mouse |
+| music box | its lid and its drawer | holds the ball 2.4 s, the lid's clip among them; the flipper keys choose one of three songs from the first moment, the clip too, and it is thrown on to the claw |
 | latch | a wall over the left drop | shut for a time when the three mice are caught |
 | catch | the foot of the left drop | armed (ball save, or a turn back held) it holds the ball where it is seen; a save springs it up the lane; a turn back holds 0.9 s and then time runs back |
-| turn back | time in reverse | the ball goes back along its own way for 4.5 s: a ring of places kept as it plays. Nothing collides, nothing scores; the runs that turn, turn the other way; then it is let go with half the speed it had there. From the middle drain it begins at once |
+| turn back | time in reverse | the ball goes back along its own way for 4.58 s (five turns of its clip, so that it ends on the first picture): a ring of places kept as it plays. Nothing collides, nothing scores; the runs that turn, turn the other way; then it is let go with half the speed it had there. From the middle drain it begins at once |
 | vane, spinner, `round` | gates that only notice | |
 
 **The base's own**, kept from Event Horizon's model: gravity, bounce, flippers'
@@ -103,6 +103,11 @@ length, rounded up to a step. Time running back counts as held.
 | missed | MISSED: the hands fall back from twelve to seven | 1.33 |
 | tilt | TILT: the mainspring lets go | 1.67 |
 | gameover | GAMEOVER: the lantern is carried away; the tower dark | 1.83 |
+
+The clips are made (`clips/ECLIPS.md`): 203 frames, 24,258 bytes packed, and 50
+pages of words, 4,660 more. Both displays show ONE canvas (FLIPPER-SPEC 55), so
+the lower display's standing page takes turns with the job's; during midnight only
+the strokes show.
 
 ## 7. The ball
 
