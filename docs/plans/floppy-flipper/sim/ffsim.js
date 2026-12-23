@@ -126,6 +126,7 @@
     // the rules' state
     this.score = 0;
     this.ball = 1;
+    this.balls = 3; // a game's (the options: FLIPPER-SPEC 95.5)
     this.mult = 1;
     this.lanes = 0;
     this.lock_lit = 0;
@@ -948,8 +949,8 @@
           S.bonus_hold = 1;
           S.emit(EV.BALL_END, S.ball);
           S.ball += 1;
-          if (S.ball > 3) {
-            S.ball = 3;
+          if (S.ball > S.balls) {
+            S.ball = S.balls;
             S.state = ST_OVER;
             S.emit(EV.OVER, 0);
           }

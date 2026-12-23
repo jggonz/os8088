@@ -156,8 +156,8 @@ def replay(g, card, images, seed):
     assert m.wait_stop(60) == "breakpoint"
     m.bp_exec()
     w = Watch(g, card)
-    for i in range(0, len(inputs), ffe2.BATCH):
-        chunk = inputs[i:i + ffe2.BATCH]
+    for i in range(0, len(inputs), ffe2.RUN):
+        chunk = inputs[i:i + ffe2.RUN]
         m.pause()
         m.write(g.eat("ffe_tin"), bytes(chunk))
         m.write(g.eat("ffe_tn"), struct.pack("<H", len(chunk)))

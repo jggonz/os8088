@@ -399,7 +399,7 @@ def selfcheck():
                     ex = dict(data[name]["example"])
                     if turn:                       # (other figures: other lengths, other bars)
                         for k in ex:
-                            if k in ("SECS", "HEAT", "KB", "SLOTS", "CHIPS", "STEP", "LIT", "LEFT", "NEXT", "BALL", "MULT", "N"):
+                            if k in ("SECS", "HEAT", "KB", "SLOTS", "CHIPS", "STEP", "LIT", "LEFT", "NEXT", "BALL", "BALLS", "MULT", "N"):
                                 ex[k] = (3 * turn if k in ("SECS", "HEAT", "CHIPS") else turn)
                             elif k in ("SCORE", "HIGH", "TOTAL", "POINTS"):
                                 ex[k] = ("0", "9,999,999")[turn - 1]

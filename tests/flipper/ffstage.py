@@ -45,8 +45,8 @@ for _k in ("FFE_TBATCH", "FFE_TSNAPM"):
     LOGSIZE *= int(re.search(r"^%s\s+equ\s+(\d+)" % _k, (ROOT / "apps/flipper/ffeng.asm").read_text(), re.M).group(1))
 # What a model has and the guest has not, a table: `hitdrop` is written by the
 # guest's cell test alone, so between steps it says nothing; `fup` and `band` are
-# the model's own way of skipping
-SKIP = {"eh": {"hitdrop"}, "k640": {"hitdrop", "fup", "band", "level"}}
+# the model's own way of skipping; `balls` is an option, no state (FLIPPER-SPEC 95.5)
+SKIP = {"eh": {"hitdrop", "balls"}, "k640": {"hitdrop", "balls", "fup", "band", "level"}}
 CODE = {"eh": "ffeh", "k640": "ffk640"}
 
 

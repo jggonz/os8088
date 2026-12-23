@@ -1,0 +1,38 @@
+; ESCAPEMENT - attract: the tower at night, nobody in it, and the box not quite run down.
+; Grandfather's Clock at half its pace over the comb's own broken chords, 117 BPM's
+; quarter for its eighth; the eighth bar is the quarters struck far away. 16.4 s.
+song eattract "The tower at night"
+groove 7
+unit 16
+rows 16
+measure 16
+scale g a b c d e f+
+voice lead com
+voice bass pizz
+voice chord com
+voice drum tick
+lead L1 = o5 q9 v12 g2 v10 f+4 g4 |
+lead L2 = o5 q9 v12 a2 v10 g4 a4 |
+lead L3 = o5 q9 v12 b2 v10 >c4 <b4 |
+lead L4 = o5 q9 v12 e2 v10 a2 |
+lead L5 = o5 q9 v12 g2 v10 g2 |
+lead L6 = o5 q9 v12 f+2 v10 e4 f+4 |
+lead L7 = o5 q9 v12 g2 r2 |
+lead L8 = o5 q9 v10 b4 a4 v9 g4 d4 |
+bass BG = o2 q9 v8 g1 |
+bass BD = o2 q9 v8 d1 |
+bass BC = o2 q9 v8 c1 |
+chord CG = o4 v7 r8 d8 g8 b8 r2 |
+chord CD = o4 v7 r8 d8 a8 >c8 r2 |
+chord CC = o4 v7 r8 e8 g8 >c8 r2 |
+drum T = v9 i2 v7 n2 |
+drum U = v11 g2 v7 n2 |
+order L1 BG CG T
+order L2 BD CD T
+order L3 BG CG T
+order L4 BC CC T
+order L5 BG CG T
+order L6 BD CD T
+order L7 BG CG U
+order L8 BD - T
+loop 0

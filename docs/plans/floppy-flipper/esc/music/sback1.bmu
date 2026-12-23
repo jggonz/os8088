@@ -1,0 +1,17 @@
+; ESCAPEMENT - a STING: TIME TURNS BACK, while the Mountain King is the song (sback0's head):
+; his first four bars, from the end.
+song sback1 "King the backward"
+groove 8 8 9
+unit 8
+rows 30
+measure 6
+scale e f+ g a b d b- f
+voice lead xob
+voice bass bow
+voice chord com
+voice drum tick
+lead L = o5 q3 v15 @xob4 d4 @xob <b8 g8 b8 >d8 | e8 <b8 g8 b8 a8 g8 | f+8 e8 @xob4 a4 @xob f8 a8 | @xob4 b-4 @xob f+8 b-8 @xob4 b4 | @xob g8 b8 a8 g8 f+8 e8 |
+bass B = o2 q3 v8 g2. | e2. | e4 e2 | e4 e2 | e2. |
+drum D = v12 r8 I8 i8 N8 n8 I8 | i8 N8 n8 I8 i8 N8 | n8 I8 i8 N8 n8 I8 | i8 N8 n8 I8 i8 N8 | n8 I8 i8 N8 v14 i4 |
+order L B - D
+loop 0

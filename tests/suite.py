@@ -28219,6 +28219,20 @@ SOAK += (
           "the window with its score, FLIPPER.CFG with the best, the window "
           "opened again (FLIPPER-SPEC 97.5)",
           (("vga", 75), ("cga", 50), ("herc", 55)), needs=("mtools",))
+    + _ff("scores", ("ffhs.py",), _FF_SHIPPED,
+          "The bonus counted out as a ball ends, a best score's letters given "
+          "with the flippers and typed (F, H and P too), attract's page of the "
+          "three, FLIPPER.CFG from 680 bytes to 1,020 and another boot from it "
+          "(FLIPPER-SPEC 95.2 to 95.4)",
+          (("vga", 78), ("cga", 56), ("herc", 59)), needs=("mtools",))
+    + _ff("options", ("ffhs.py", "--options"), _FF_SHIPPED,
+          "Balls a game, the nudges a tilt takes, both sets of flipper keys, "
+          "and the help page naming the set in use (FLIPPER-SPEC 95.5)",
+          (("cga", 56),), needs=("mtools",))
+    + _ff("k640-scores", ("ffhs.py", "--k640"), _FF_K640_SHIPPED,
+          "The same letters, page and file over 640K's own displays, whose "
+          "best score came with the table (FLIPPER-SPEC 95.3)",
+          (("cga", 43),), needs=("mtools",))
     + _ff("k640-whole-game", ("ffe18.py", "--k640"), _FF_K640_SHIPPED,
           "...of 640K. Red where ffka_begin (ffk640t.inc) does not keep "
           "ffs_score over its reset: once attract has begun, LAST 0",
