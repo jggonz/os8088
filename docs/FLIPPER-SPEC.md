@@ -5183,9 +5183,9 @@ Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 | the shared engine, unpacked | 20,400 and the table's room |
 | Event Horizon's code | 8,190, about 8,030 as it is in the file with its fixups |
 | 640K's | 14,880, and 14,340 (its displays: 5,400); with its head 1,750 of the table's room are left |
-| `FLIPPER.O88` | 56,301, for any number of tables (the help pages and the half-steps are 4,600 of it) |
+| `FLIPPER.O88` | 56,397, for any number of tables (the help pages and the half-steps are 4,600 of it) |
 | `EVENTHZN.FFT`, `K640.FFT` | 272,373 and 276,404 (its clips and pages, 18,500; its music, 13,081 unpacked; its code) |
-| a 360KB floppy with the package and one table | 324 clusters of 354, or 328 |
+| a 360KB floppy with the package and one table | 325 clusters of 354, or 329 |
 | a 1.44MB floppy | the package and FIVE tables of Event Horizon's size (533 clusters each of 2,847) |
 
 A new table adds nothing to the package. `make flipper` prints both.
