@@ -5384,7 +5384,7 @@ ffe_norm:   db 0
 ffe_z1:
     align 2, db 0
 %if FF_TABLE = 2
-FFP_NTSZ    equ 8 * 832         ; (640K's four: 163 + 163 + 221 + 191 today)
+FFP_NTSZ    equ 8 * 832         ; (640K's four: 163 + 163 + 269 + 191 today)
 %else
 FFP_NTSZ    equ 8 * 544         ; the faces' normals: 8 bytes a place, 163 +
 %endif

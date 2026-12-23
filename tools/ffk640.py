@@ -117,7 +117,9 @@ def konst_chunk(card):
         K["SWING%d" % i] = v
     start = sim(card)                             # (what KSim.reset types rather than names)
     K["PARTS0"] = start.parts
-    if (start.lit, start.next_mode, start.ball, start.cards) != (0, 1, 1, [0] * 5):
+    lit = start.lit
+    ksim.relight(start)                           # (the engine's reset works it out)
+    if (lit, start.next_mode, start.ball, start.cards) != (start.lit, 1, 1, [0] * 5):
         raise SystemExit("ffk640: a game starts otherwise than ffk640.inc's ffp_reset has it")
     if sum(f["swing"] + 1 for f in t["flippers"]) > 832:
         raise SystemExit("ffk640: the flippers' swings are more places than ffeng.asm's FFP_NTSZ holds")

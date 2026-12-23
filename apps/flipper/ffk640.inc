@@ -1240,6 +1240,7 @@ ffp_reset:
     mov [ffs_bug_t], ax
     mov ax, [ffq + FFQ_PARTS0]
     mov [ffs_parts], ax
+    call ffk_relight            ; (with none, no slot is lit)
     call ffk_refill
     mov ax, [ffo + FFO_GATE + FFH_CX0] ; the drive's door is shut
     add ax, [ffo + FFO_GATE + FFH_CW]
