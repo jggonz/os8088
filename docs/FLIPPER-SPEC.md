@@ -3979,7 +3979,7 @@ The owner's request (2026-12-22): "When a game is not playing, scroll up at
 repeat. Quickly blink all of the option lights in sequences (within their
 own groups)". The RULE is the table track's
 `docs/plans/floppy-flipper/sim/ATTRACT.md`, which the browser build obeys
-(`sim/ffattract.js`); this section is what the engine does with it and
+(`web/tables/event-horizon/table.js`); this section is what the engine does with it and
 where it differs. The code is `apps/flipper/ffattr.inc`, included by
 `ffeng.asm` and called from it at marked places (search `ATTRACT`); the
 engine holds the interpreter and a table brings its own show.
@@ -6510,6 +6510,17 @@ pages' words; `--k640` either of them on 640K. The step traces are as they were.
 The TEST engine opens with none of it (`[ffn_auto]` 0), as with attract, so that the checks
 written before drive a game as they did. A part may be 65,024 bytes, so it runs 48 steps a
 batch (64) and logs 104 bytes of each at most (128): some 1,500 are left.
+
+| bytes, beside the tree it was merged into | |
+|---|---|
+| the engine | 1,824 more |
+| the spine: image, bss (the settings' record) | 166, 341 more |
+| so what a game holds, on every card | 2,331 more |
+| a table's code: Event Horizon, 640K | under 10 each |
+| `FLIPPER.O88`; clusters of a 360KB disk's 354 | 1,895 more; Event Horizon's 350, 640K's 351 |
+
+Late frames of 768 at half refresh, one run each: Event Horizon 3, 0 and 0 on the VGA, the CGA
+and the Hercules; 640K 6, 1 and 0.
 
 ## 96. The browser page
 

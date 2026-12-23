@@ -111,7 +111,7 @@ the strokes show.
 
 ## 7. The ball
 
-To be chosen by the owner from options (`ball/`). It must read as ROLLING over a
+EARTHSHINE, the owner's choice (`ball/EBALLS.md`): a crescent moon with the rest of it faint in its bite, and on the far side the great wheel in brass on violet. It must read as ROLLING over a
 floor of dim brass gears and over blue-black iron, on all three cards.
 
 ## 8. The music

@@ -257,6 +257,8 @@ def engine_part(r):
     r.begin()
     r.lose(ffs_ball=3, ffs_score=top + 15000)
     r.until(lambda: r.b("ffn_on") == 3, "asked again", 900)
+    r.frame(200)
+    r.say("left alone for longer than attract waits, the name is still asked for", r.b("ffn_on") == 3 and not r.b("ffe_attr"), r.b("ffe_attr"))
     r.shows("the last name stands ready", "  %s %s %s" % tuple(who), " ENTER INITIALS", "1ST" + commas(r.d("ffs_score")).rjust(W - 3))
     for k in ("KeyF", "KeyX", "Backspace", "KeyH", "KeyP"):
         r.tap(k)

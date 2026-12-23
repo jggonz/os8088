@@ -1,5 +1,9 @@
 # ESCAPEMENT: the ball
 
+**THE OWNER CHOSE EARTHSHINE** (2026-12-23): "its a bit clearer in a fast roll". The engine's file is
+`out/esc-ball-earthshine.json`. On the CGA and the Hercules it is the better one too: the faint moon
+fills most of what is an empty ring in the crescent's dark side.
+
 **Open `choose.html`** (from the file; it needs nothing else). This round's four come first.
 
 # Second round: a crescent moon and the great wheel
