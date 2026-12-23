@@ -112,6 +112,7 @@ A = abi("ffeha.inc")
 # has none, and the file no such chunk.
 TABLE = dict(name=b"EVENT HORIZON", code="ffeh")
 NEEDKB = dict(vga=293, cga=323, herc=409)         # what a launch claims at most, the engine and the shell apart, and 6 (FLIPPER-SPEC 93.6)
+LINES, HROWS = 600, 936                           # the table's height, world lines; and its rows on the Hercules (FLIPPER-SPEC 110)
 BUILD = ROOT / "build"                            # where the table's code is (main: --build)
 
 
@@ -1317,14 +1318,14 @@ def card_desc(card):
         # the view it is heading out of, where the rule waits for one faster
         # than the camera 24 lines from the edge. 120,000 images of the
         # model's autoplay: never out of view.
-        return dict(tlines=936, view=312, rowl=4, top=0, maxline=624,
+        return dict(tlines=HROWS, view=312, rowl=4, top=0, maxline=HROWS - 312,
                     zt=78, zb=234, near=16, edgeu=156, edged=156, cut=NOCUT, keep=44, show=12,
                     cam1=cam([4, 8, 16, 28], 28, 28, 24, 24, 8, 9),
                     cam2=cam([4, 4, 8, 16], 16, 16, 12, 12, 4, 18),
                     slack=0, topg=0, yk=int(round(936 / 720 * 65536)),
                     # (ART: CLIPS-RULE's 6 lines are 9.4 here - three whole rows)
                     art=12, dres=DRES[card], dmode=1, disp=[(x // 4, herc_line(y)) for x, y in DISPLAYS])
-    d = dict(tlines=600, view=200, rowl=1, top=0, maxline=400,
+    d = dict(tlines=LINES, view=200, rowl=1, top=0, maxline=LINES - 200,
              zt=50, zb=150, near=10, edgeu=24, edged=24, cut=40, keep=28, show=8,
              cam1=cam([2, 4, 8, 16], 24, 24, 16, 16, 4, 12),
              cam2=cam([1, 2, 4, 8], 12, 12, 8, 8, 2, 24),
@@ -1349,7 +1350,7 @@ def card_desc(card):
         # for are the view's last and the beam is 60k clocks from them: 12
         # rows, the rule's 24. 120,000 images of the model's autoplay: never
         # out of view.
-        d.update(view=192, rowl=2, maxline=408, zt=48, zb=144, edgeu=96, cut=NOCUT,
+        d.update(view=192, rowl=2, maxline=LINES - 192, zt=48, zb=144, edgeu=96, cut=NOCUT,
                  cam1=cam([2, 4, 8, 16], 16, 24, 12, 16, 4, 10),
                  cam2=cam([2, 2, 4, 8], 8, 12, 6, 8, 2, 20),
                  slack=12, topg=16)
@@ -2133,17 +2134,17 @@ def build():
     boxes += [(herc_line(y), herc_line(y) + 72) for _, y in DISPLAYS]
     boxes += keep_whole()
     clips = clip_blob()
-    ok = [y for y in range(4, 936, 4)
+    ok = [y for y in range(4, HROWS, 4)
           if not any(a < y < b for a, b in boxes)
           and y * 80 + len(covers["herc"][0]) <= 0xFB00
-          and (936 - y) * 80 + len(clips or b"") + 2 * 1024 + 15 <= 0xFFF0
-          and (936 - y) * 80 >= len(ball_chunk("herc"))]
+          and (HROWS - y) * 80 + len(clips or b"") + 2 * 1024 + 15 <= 0xFFF0
+          and (HROWS - y) * 80 >= len(ball_chunk("herc"))]
     if not ok:
         raise SystemExit("fftable: no line parts the Hercules's picture into two claims, the clips behind the second")
-    split = min(ok, key=lambda y: abs(y - 468))
+    split = min(ok, key=lambda y: abs(y - HROWS // 2))
     vball = with_changes(ball_chunk("vga"))
     vball += bytes(len(vball) & 1)
-    covat = {"vga": len(vball), "cga": 600 * 80, "herc": split * 80}
+    covat = {"vga": len(vball), "cga": LINES * 80, "herc": split * 80}
     for c in CARDS:
         inline.append((A["FFC_DESC"], K[c], 0, 0, 0, desc_chunk(c, covat[c] if covers[c][0] else 0)))
     pal, worst = pal_chunk(pictures["vga"][1])
@@ -2176,9 +2177,10 @@ def build():
     big.append((A["FFC_BALL"], K["vga"], 0, 0, 0, vball + covers["vga"][0]))
     if second_ball():
         big.append((A["FFC_BALL"], K["vga"], 1, 0, 0, second_ball()))
-    for band in range(4):                         # 150 lines: 12,000 bytes a plane
-        big.append((A["FFC_ART"], K["vga"], band, band * 150, 150,
-                    vga_band(rows[band * 150:band * 150 + 150])))
+    lines = LINES // 4
+    for band in range(4):                         # (150 lines of Event Horizon's: 12,000 bytes a plane)
+        big.append((A["FFC_ART"], K["vga"], band, band * lines, lines,
+                    vga_band(rows[band * lines:band * lines + lines])))
     # the VGA's poses: one more band, off the bottom of the table and its
     # buffers (FLIP_STORE), which the same upload puts in VRAM
     store = flip_store("vga")
@@ -2193,8 +2195,8 @@ def build():
     # (the CGA's poses are 17KB with every prop: a claim of their own, as a
     # second band that holds no line - a CGA launch had one claim to spare)
     inline.append((A["FFC_FLIP"], K["cga"], 0, 0, 0, flip_chunk("cga", 0)))
-    big.append((A["FFC_ART"], K["cga"], 0, 0, 600, pic + covers["cga"][0]))
-    big.append((A["FFC_ART"], K["cga"], 1, 600, 0, flip_store("cga")))
+    big.append((A["FFC_ART"], K["cga"], 0, 0, LINES, pic + covers["cga"][0]))
+    big.append((A["FFC_ART"], K["cga"], 1, LINES, 0, flip_store("cga")))
     rows = pictures["herc"][0]
     big.append((A["FFC_BALL"], K["herc"], 0, 0, 0, ball_chunk("herc")))
     # THE POSES ARE A BAND OF THEIR OWN that holds no line (#2), read next:
@@ -2207,7 +2209,7 @@ def build():
         raise SystemExit("fftable: the Hercules's poses (%d bytes) do not fit behind its blur frames (%d)"
                          % (len(store_h), blur_h))
     inline.append((A["FFC_FLIP"], K["herc"], 0, 0, 0, flip_chunk("herc", 0)))
-    big.append((A["FFC_ART"], K["herc"], 2, 936, 0, store_h))
+    big.append((A["FFC_ART"], K["herc"], 2, HROWS, 0, store_h))
     # The picture: two bands, a claim each. THE CLIPS ARE READ BEHIND THE SECOND
     # (no claim is left for them): the one chunk every card reads, into a
     # segment over that claim's tail (flipper.asm ff_hclips; FLIPPER-SPEC
@@ -2220,7 +2222,7 @@ def build():
     # (...and the first band's chunk with the cover behind it: chosen above,
     # where FFP_COV is written)
     big.append((A["FFC_ART"], K["herc"], 0, 0, split, pack_rows(rows[:split], 1) + covers["herc"][0]))
-    big.append((A["FFC_ART"], K["herc"], 1, split, 936 - split, pack_rows(rows[split:], 1)))
+    big.append((A["FFC_ART"], K["herc"], 1, split, HROWS - split, pack_rows(rows[split:], 1)))
 
     # HELP: read when H is pressed, by no launch (FLIPPER-SPEC 66)
     pages = help_chunk()
@@ -2247,7 +2249,7 @@ def build():
     head[0:4] = b"FFT1"
     head[A["FFT_ABI"]] = A["FF_ABI"]
     head[A["FFT_NCARD"]] = len(CARDS)
-    struct.pack_into("<HHHH", head, A["FFT_NCHUNK"], n, headlen, 320, 600)
+    struct.pack_into("<HHHH", head, A["FFT_NCHUNK"], n, headlen, 320, LINES)
     name = TABLE["name"]
     for c in CARDS:
         head[A["FFT_NEED"] + K[c]] = -(-NEEDKB[c] // 2)
