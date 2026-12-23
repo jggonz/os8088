@@ -1846,6 +1846,9 @@ so two or three hero gears turn at a few steps a second and the rest stand
 still. The pendulum is five or so poses and must-draw, like a gate.
 *Leans on:* palette cycles (gears), a must-draw timed blocker (pendulum),
 palette poses (the clock hand, one colour per position), a turntable.
+**Four larger designs for this table, painted and with their palette
+animation running, are in [FLOPPY-FLIPPER-CLOCKWORK.md](FLOPPY-FLIPPER-CLOCKWORK.md);
+the owner has not chosen one.**
 
 ### 16.3 The pipeline
 
