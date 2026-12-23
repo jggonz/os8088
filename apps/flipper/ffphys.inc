@@ -245,6 +245,17 @@ ffp_cxrow:
     clc
     ret
 %%sp:                           ; a row the gate's patch or the bank is on
+ %if FF_TABLE = 2               ; (640K's: the door and the bank, by the
+    test byte [ffp_rowf + di], 1 ; column each ends at - 0 while there is
+    jz %%sp2                    ; nothing there to meet)
+    cmp si, [ffk_gx1]
+    jb %%bx
+%%sp2:
+    test byte [ffp_rowf + di], 2
+    jz %%free
+    cmp si, [ffk_bx1]
+    jae %%free
+ %else
     test byte [ffp_rowf + di], 1
     jz %%sp2
     cmp si, [ffo + FFO_GATE + FFH_CX0]
@@ -254,6 +265,7 @@ ffp_cxrow:
     jz %%free
     cmp si, [ffo + FFO_BANK + 4]
     jae %%free
+ %endif
 %%bx:
     mov ax, [%1]
     mov [ffs_x], ax
@@ -377,6 +389,9 @@ ffp_cell:
     mov al, [es:bx]
     or al, al
     jnz .ret
+%if FF_TABLE = 2
+    jmp ffk_patches             ; (640K's door and its 24 chips: ffk640.inc)
+%else
     cmp word [ffs_gate], 0
     jne .drops
     mov bx, ffo + FFO_GATE
@@ -411,6 +426,7 @@ ffp_cell:
     inc cl
     cmp cl, 7
     jb .d
+%endif
 .zero:
     xor al, al
 .ret:
@@ -421,6 +437,11 @@ ffp_cell:
 ; regions grid's byte at (line >> 2) x 80 + (x >> 10), 0 off it.
 ; Clobbers AX, BX, CX, DX, ES
 ; -----------------------------------------------------------------------------
+%if FF_TABLE = 2
+FFP_REGO    equ 0               ; (640K has no level 1: the grid alone is in
+%else                           ; FFL_MAP1's segment)
+FFP_REGO    equ FFT_MAPB
+%endif
 ffp_region:
     mov dx, [ffp_qy + 2]
     or dx, dx
@@ -453,7 +474,7 @@ ffp_region:
     cmp bx, FFT_REGB
     jae .off
     mov es, [ffe_l + FFL_MAP1]
-    mov al, [es:bx + FFT_MAPB]
+    mov al, [es:bx + FFP_REGO]
     ret
 .off:
     xor al, al
@@ -537,7 +558,7 @@ ffp_fnorm:
 ; hit's own [ffp_c], [ffp_s], [ffp_nx], [ffp_ny] are put back
 ffp_nfill:
     mov si, [ffp_nfi]           ; SI = 2 i, the flipper
-    cmp si, 2 * 3
+    cmp si, 2 * FFE_NFL
     jb .f
     ret                         ; (all there)
 .f:
@@ -712,7 +733,7 @@ ffp_flippers_move:
     add si, FFF_SIZE
     inc bx
     inc bx
-    cmp bx, 6
+    cmp bx, 2 * FFE_NFL
     jae .p5
     jmp .f
 .p5:
@@ -1443,11 +1464,15 @@ ffp_move:
     mov ax, [ffp_hd]
     or ax, ax
     js .stand
+%if FF_TABLE = 2
+    call ffk_chipdn
+%else
     mov cl, al                  ; a drop target goes down
     mov bl, 1
     shl bl, cl
     not bl
     and [ffs_drops], bl
+%endif
     FP_EMIT FFEV_DROP, al
     jmp short .leave
 .stand:
@@ -1546,6 +1571,11 @@ ffp_move:
     mov ax, [ffp_hd]
     or ax, ax
     js .st1
+%if FF_TABLE = 2
+    call ffk_chipq              ; (ZF = 1: it is down already)
+    jz .st1
+    call ffk_chipdn
+%else
     mov cl, al
     mov bl, 1
     shl bl, cl
@@ -1553,6 +1583,7 @@ ffp_move:
     jz .st1
     not bl
     and [ffs_drops], bl
+%endif
     FP_EMIT FFEV_DROP, al
 .st1:
     ret
@@ -1706,6 +1737,7 @@ ffp_slow:
     sub [ffs_vy], ax
     ret
 
+%if FF_TABLE = 1                ; EVENT HORIZON'S OWN, to ffp_near
 ; ffp_plplace - the ball put where a serve puts it: plunger.x, plunger.rest_y
 ; - 512 (a serve's place and a launch's). Clobbers AX, DX
 ffp_plplace:
@@ -1821,6 +1853,7 @@ ffp_held:
 .r:
     ret
 
+%endif
 ; ffp_near - is the ball within CX of the place at BX (two dwords), in the
 ; model's way: |dx| < r, |dy| < r and dx^2 + dy^2 < r^2. CF = 1: yes, and
 ; [ffp_dx], [ffp_dy] = the ball less the place. Clobbers AX, DX, SI, DI
@@ -1875,6 +1908,7 @@ ffp_near:
     stc
     ret
 
+%if FF_TABLE = 1                ; EVENT HORIZON'S OWN, to ffp_setup
 ; =============================================================================
 ; ffp_ball_step - Sim.ball_step(keys)
 ; =============================================================================
@@ -2774,6 +2808,7 @@ ffp_step:
 ..@ffp_t_step1:
     ret
 
+%endif
 ; =============================================================================
 ; ffp_setup - what the step's coarse tests read, built once from the table's
 ; props (after they are copied): the flippers' boxes as bands of whole units,
@@ -2788,6 +2823,7 @@ FFRC_UP     equ 80h             ; [ffp_rc] alone: the ball is on the ramp
 ffp_setup:
     push ds
     pop es
+%if FF_TABLE = 1
     mov di, ffp_rcl
     mov cx, 128
     xor ax, ax
@@ -2813,6 +2849,7 @@ ffp_setup:
     inc bl
     jnz .tl
 .tl9:
+%endif
     ; EACH FLIPPER'S BOX, [ffp_fbox]: x lo, x hi, y lo, y hi from its pivot.
     ; The model's FBOX either side - or, with its switch FBOX_FIT, the box
     ; that fits the flipper's sweep (Sim.__init__: the tip at every fourth
@@ -2886,14 +2923,14 @@ ffp_setup:
     add di, 8
     inc bx
     inc bx
-    cmp bx, 2 * 3
+    cmp bx, 2 * FFE_NFL
     jb .bx
     mov word [ffp_fany], 0FFFFh
     mov word [ffp_fany + 2], 0
     mov si, ffo + FFO_FLIP
     mov di, ffp_fband
     mov bp, ffp_fbox
-    mov cx, 3
+    mov cx, FFE_NFL
 .f:
     mov bx, FFF_PY              ; lines, then columns
     add bp, 4                   ; (BP = the flipper's box: its y pair)
@@ -2945,7 +2982,7 @@ ffp_setup:
 .fn9:
     inc si
     inc si
-    cmp si, 2 * 3
+    cmp si, 2 * FFE_NFL
     jb .fn0
     mov cl, [ffq + FFQ_DRAG_SH] ; the least speed the drag takes anything from
     mov ax, 1
@@ -2957,6 +2994,7 @@ ffp_setup:
 .dm:
     mov word [ffp_dragm], 0
 .dm1:
+%if FF_TABLE = 1
     ; the moon's lines, all eight of its places
     mov word [ffp_mband], 0FFFFh
     mov word [ffp_mband + 2], 0
@@ -2993,6 +3031,7 @@ ffp_setup:
     mov word [ffp_mband], 0     ; (a place the band cannot hold: no band)
     mov word [ffp_mband + 2], 0FFFFh
 .rf:
+%endif
     ; the rows the gate's patch (1) and the drop bank (2) are on
     mov di, ffp_rowf
     mov cx, 150
@@ -3096,6 +3135,7 @@ ffp_setup:
     pop bx
     imul word [si + FFF_LEN]
     jmp ffp_r14
+%if FF_TABLE = 1
 .cls:
     dw FFO_R_ORBIT_L, FFRC_FORCE | FFRC_EDGE
     dw FFO_R_ORBIT_R, FFRC_FORCE | FFRC_EDGE
@@ -3148,3 +3188,6 @@ ffp_reset:
     mov word [ffs_hitdrop], -1
     mov word [ffs_last_orbit], -1
     ret
+%else
+%include "ffk640.inc"             ; 640K's: the step, the held states, the reset
+%endif

@@ -34,15 +34,37 @@ ASPECT = 1.2                                     # a world line in square units
 ONE = 1 << 14                                    # 1.0 in 1.14
 
 
-def abi():
+def abi(own=None):
     """Every `NAME equ value` of apps/flipper/ffabi.inc, evaluated in order,
     and the places its FFQ / FFO / FFOR lines lay out (the physics's
-    constants and props: FFQ_<name>, FFO_<name>), as the assembler does."""
+    constants and props: FFQ_<name>, FFO_<name>), as the assembler does.
+    `own`: another table's half of it (ffk640a.inc), whose lists stand in
+    place of Event Horizon's - the order starts again there."""
     out = {}
     qn = on = 0
     out["FFQ_ORDER"], out["FFO_ORDER"] = [], []
-    for line in (ROOT / "apps/flipper/ffabi.inc").read_text().splitlines():
+    lines = (ROOT / "apps/flipper/ffabi.inc").read_text().splitlines()
+    if own:
+        lines += [None] + (ROOT / "apps/flipper" / own).read_text().splitlines()
+    for line in lines:
+        if line is None:
+            qn = on = 0
+            out["FFQ_ORDER"], out["FFO_ORDER"], out["FFQA"], out["FFEK_ORDER"] = [], [], {}, []
+            continue
         code = line.split(";", 1)[0]
+        m = re.match(r"^\s+FFQA\s+(\w+),\s*(.+)$", code)      # (an array of words)
+        if m:
+            out["FFQA"][m.group(1)] = eval(m.group(2), {}, {})                  # noqa: S307
+            out["FFQ_" + m.group(1)] = qn
+            out["FFQ_ORDER"].append(m.group(1))
+            qn += 2 * out["FFQA"][m.group(1)]
+            continue
+        m = re.match(r"^\s+FFEK\s+([\w, ]+)$", code)           # (a table's own events, from 40)
+        if m:
+            for n in m.group(1).replace(" ", "").split(","):
+                out["FFEV_" + n] = 40 + len(out["FFEK_ORDER"])
+                out["FFEK_ORDER"].append(n)
+            continue
         m = re.match(r"^(\w+)\s+equ\s+(.+)", code)
         if m:
             expr = re.sub(r"\b0([0-9A-Fa-f]+)h\b", r"0x\1", m.group(2).strip())
@@ -81,6 +103,30 @@ def abi():
 
 
 A = abi()
+
+# A TABLE'S DESCRIPTION (FLIPPER-SPEC 71.2). What build() takes from a table it
+# takes from the names of this file: the pictures (art, flips, sprites,
+# vga_side, vga_side_rows, flip_chunk, cover_bits, DISPLAYS, CYCLES), the model
+# (simmods, sim, model_check, konst_chunk, props_chunk, trig_chunk,
+# coll_chunks), what it says and plays (clip_blob, text_chunk, attract_chunk,
+# sound, shots) and TABLE below. Event Horizon's are here. Another table is a
+# module that puts its own in their place with use() and calls build():
+# tools/ffk640.py. clip_blob() and attract_chunk() may answer None: that table
+# has none, and the file no such chunk.
+TABLE = dict(name=b"EVENT HORIZON", engine=A["FFENG_EH"])
+
+
+def use(**names):
+    """Another table's inputs in place of Event Horizon's, by name."""
+    lost = set(names) - set(globals())
+    assert not lost, "fftable has no %s to stand in for" % sorted(lost)
+    globals().update(names)
+
+
+def shots():
+    """The desktop window's pictures of the table: tools/ffshart.py's."""
+    import ffshart
+    return ffshart.shots()
 
 
 # --------------------------------------------------------------------------
@@ -1644,7 +1690,7 @@ def build():
     ok = [y for y in range(4, 936, 4)
           if not any(a < y < b for a, b in boxes)
           and y * 80 + len(covers["herc"][0]) <= 0xFB00
-          and (936 - y) * 80 + len(clips) + 2 * 1024 + 15 <= 0xFFF0
+          and (936 - y) * 80 + len(clips or b"") + 2 * 1024 + 15 <= 0xFFF0
           and (936 - y) * 80 >= len(ball_chunk("herc"))]
     if not ok:
         raise SystemExit("fftable: no line parts the Hercules's picture into two claims, the clips behind the second")
@@ -1668,7 +1714,8 @@ def build():
     # launch's reads run FORWARD through the file - the maps used to be at
     # its end and were read first, a seek across the whole file and back on a
     # floppy (FLIPPER-SPEC 33)
-    big.append((A["FFC_SCENES"], A["FFK_ALL"], 1, 0, 0, clips))
+    if clips is not None:
+        big.append((A["FFC_SCENES"], A["FFK_ALL"], 1, 0, 0, clips))
     m0, m1 = coll_chunks()
     rider, mus, sfx, notes = sound()              # (the sound rides the first map)
     for n in notes:
@@ -1725,14 +1772,15 @@ def build():
 
     # SHELL: the desktop window's pictures, one a desktop, the file's LAST
     # chunks - no launch reads them (FLIPPER-SPEC 57; tools/ffshart.py)
-    import ffshart
-    for c, (w, h, data) in ffshart.shots().items():
+    for c, (w, h, data) in shots().items():
         big.append((A["FFC_SHOT"], K[c], 0, w, h, data))
 
     inline.append((A["FFC_SCENES"], A["FFK_ALL"], 0, 0, 0, text_chunk()))
     inline.append((A["FFC_MUSIC"], A["FFK_ALL"], 0, 0, 0, mus))
     inline.append((A["FFC_SFX"], A["FFK_ALL"], 0, 0, 0, sfx))
-    inline.append((A["FFC_ATTRACT"], A["FFK_ALL"], 0, 0, 0, attract_chunk()))   # ATTRACT
+    show = attract_chunk()                        # ATTRACT
+    if show is not None:
+        inline.append((A["FFC_ATTRACT"], A["FFK_ALL"], 0, 0, 0, show))
     n = len(inline) + len(big)
     headlen = A["FFT_DIR"] + n * A["FFD_SIZE"] + sum(len(x[5]) + (len(x[5]) & 1) for x in inline)
     head = bytearray(A["FFT_DIR"])
@@ -1740,7 +1788,8 @@ def build():
     head[A["FFT_ABI"]] = A["FF_ABI"]
     head[A["FFT_NCARD"]] = len(CARDS)
     struct.pack_into("<HHHH", head, A["FFT_NCHUNK"], n, headlen, 320, 600)
-    name = b"EVENT HORIZON"
+    name = TABLE["name"]
+    head[A["FFT_ENG"]] = TABLE["engine"]
     head[A["FFT_NAME"]:A["FFT_NAME"] + len(name)] = name
     dirb, body, report = bytearray(), bytearray(), []
     off = A["FFT_DIR"] + n * A["FFD_SIZE"]

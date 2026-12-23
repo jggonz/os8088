@@ -39,6 +39,11 @@
 
 %include "ffabi.inc"
 
+%if FF_TABLE = 1
+FFE_NFL     equ 3               ; the flippers of this engine's table (the
+%else                           ; video modules' FFJ_NFLIP is three of either:
+FFE_NFL     equ 4               ; FLIPPER-SPEC 76)
+%endif
 FFE_VRLIM   equ 8192            ; status reads a wait may make (about 0.1 s)
 FFE_ONE     equ 4000h           ; 1.0 in 1.14
 KS_ESC      equ 01h             ; make codes (SPEC.md 9.7)
@@ -237,7 +242,7 @@ ffe_v_init:
     mov [ffe_sci + bx], al
     pop bx
 .cl01:
-    cmp di, FFJ_NFLIP
+    cmp di, FFE_NFL
     jb .cl3
     cmp byte [bx + FFJD_KIND], FFJK_LAMP
     jne .cl2
@@ -265,9 +270,9 @@ ffe_v_init:
     ; [ffe_evc]: what an event's code can reach - 1 a prop it strikes, 2 a
     ; lamp it flashes (ffe_sfxev walks those lists only for such a code)
     mov bx, [ffe_drv]
-    add bx, FFJD_SIZE * FFJ_NFLIP
+    add bx, FFJD_SIZE * FFE_NFL
     mov cx, [ffe_nspr]
-    sub cx, FFJ_NFLIP
+    sub cx, FFE_NFL
     jbe .evf
 .evp:
     mov al, FFEV_MOON
@@ -637,7 +642,7 @@ ffe_poses:
 .n:
     inc bx
     inc bx
-    cmp bx, 2 * FFJ_NFLIP
+    cmp bx, 2 * FFE_NFL
     jb .f
     ; THE PROPS (FLIPPER-SPEC 16, 19): ffe_props's walk
     jmp ffe_props
@@ -690,6 +695,7 @@ FFW_MAXQ    equ 16              ; sprites that may be waiting
 FFW_BALL    equ 40              ; lines either side of the ball's the wheel
                                 ; leaves to FFV_POSE (its box is composed)
 
+%if FF_TABLE = 1                ; EVENT HORIZON'S OWN (640K's: ffk640p.inc)
 ; -----------------------------------------------------------------------------
 ; ffe_props - THE WALK. Ancestor: bzwheel.inc bz_props (4,735 clocks a frame
 ; before its quiet walk, 1.8-2.6k after) and bz_ltrue (a lane's true pose from
@@ -1161,6 +1167,7 @@ ffe_spinp:
     pop si
     ret
 
+%endif
 ; -----------------------------------------------------------------------------
 ; ffe_due - sprite DI's true pose is AX. Not the pose asked for: it is DUE -
 ; told at once (FFV_POSE) when it is MUST, a lamp of colours or outside the
@@ -1373,6 +1380,7 @@ ffe_queue:
     inc si
     jmp .q
 
+%if FF_TABLE = 1                ; EVENT HORIZON'S OWN (640K's: ffk640p.inc)
 ; -----------------------------------------------------------------------------
 ; ffe_lamps - [ffe_lit]: every lamp, lit or not, as sim/ffui.js lampStates
 ; has it (the lamps' numbers are that function's): the state a lamp stands
@@ -1566,6 +1574,7 @@ ffe_lamps:
     shr ax, 1
     loop .bits
     ret
+%endif
 ; the lamps a mode wants (sim/ffui.js objective): Time Dilation and Lights
 ; Out the ramp and the orbits, Gravity Shift the hole, Hawking Radiation the
 ; bumpers, Spaghettification the stand-ups
@@ -1899,6 +1908,7 @@ ffe_wcalib:
 %endif
     ret
 
+%if FF_TABLE = 1                ; EVENT HORIZON'S OWN (640K's: ffk640p.inc)
 ; =============================================================================
 ; THE DISPLAY'S DIRECTOR (FLIPPER-SPEC 15). The video module has the display
 ; (apps/flipper/ffdmd.inc); this says what is on it and how much of the
@@ -2277,6 +2287,7 @@ ffe_dline1:
     FFE_VCALL FFV_DTEXT
     ret
 
+%endif
 ; -----------------------------------------------------------------------------
 ; ffe_dtime - AX = PIT counts from now to this image's sync, less FFE_DLMARG
 ; ([ffe_dlmarg]; 0: none, or over a tick). Clobbers DX
@@ -2464,6 +2475,7 @@ ffe_dbox:
 .r:
     ret
 
+%if FF_TABLE = 1                ; EVENT HORIZON'S OWN (640K's: ffk640p.inc)
 ; ffe_held - NO BALL MOVES (sim/ffui.js ballHeld): the state is not ST_PLAY -
 ; the hole, a wormhole, a ball lost and not yet served, the game over - or the
 ; ball lies at rest in the plunger lane, by the model's own test for a
@@ -2683,6 +2695,7 @@ ffe_objective:
 .r:
     ret
 
+%endif
 ; ffe_fmt - DX:AX in figures with commas, at the end of [ffe_num]: SI = the
 ; first, CX = how many (13 at most). Clobbers AX, BX, DX, DI
 ffe_fmt:
@@ -3181,6 +3194,7 @@ ffe_newgame:
 .r:
     ret
 
+%if FF_TABLE = 1                ; EVENT HORIZON'S OWN (640K's: ffk640p.inc)
 ; -----------------------------------------------------------------------------
 ; ffe_muswant - THE SONG THE GAME'S STATE WANTS (FLIPPER-SPEC 28), into the
 ; frame's answer (FFE_FRAME's SI, high). Events alone lost it: a ball locked
@@ -3247,6 +3261,7 @@ ffe_muswant:
 
 %include "ffattr.inc"           ; ATTRACT MODE (FLIPPER-SPEC 64)
 
+%endif
 ; ffe_ownfx - one of THE ENGINE'S OWN effects (FFC_SFX's FFSO_* pairs: sfx.map's
 ; rows with no event number) asked of the frame, by the frame's rule: the
 ; highest priority, the later of two equal. BX = 2 x FFSO_*. Clobbers BX, DX
@@ -3281,15 +3296,18 @@ ffe_flipfx:
     jnz .dn
     mov bx, 2 * FFSO_FLIPR
 .dn:
+%if FF_TABLE = 1
     call ffe_ownfx
     cmp byte [ffs_lanes], 0
     je .r
     mov bx, 2 * FFSO_LANECHG
+%endif
 .fx:
     jmp ffe_ownfx
 .r:
     ret
 
+%if FF_TABLE = 1                ; EVENT HORIZON'S OWN (640K's: ffk640p.inc)
 ; ffe_warn - a nudge was taken (FFEV_NUDGE): when one more would tilt - the
 ; rules' meter is within TILT_ADD of TILT_MAX - and this one did not, the
 ; warning: its effect and its words (the engine's own). Clobbers BX, DX
@@ -3483,6 +3501,10 @@ ffe_sfxev:
     cmp si, [ffs_nev]
     jb .e
     jmp ffe_clipreq
+
+%else
+%include "ffk640p.inc"            ; 640K's: its props, its place, its sound
+%endif
 
 ; =============================================================================
 ; THE PATH AND THE POLE
@@ -3921,6 +3943,9 @@ ffe_play:
     mov byte [ffe_lrun], 0
     call ffe_ksamp              ; (an image that is not long: the Shifts are
 .nk:                            ; sampled here, 1.3k clocks - FLIPPER-SPEC 27)
+%if FF_TABLE = 2
+    call ffk_where              ; -> [ffe_hide], SI = the place
+%else
     xor al, al
     cmp word [ffs_state], FFST_PLAY
     je .vis
@@ -3949,6 +3974,7 @@ ffe_play:
     mov si, ffo + FFO_PL_X
 %if FFO_PL_RESTY != FFO_PL_X + 4
  %error "the plunger's place is a pair of dwords"
+%endif
 %endif
 .pl:
     mov ax, [si]
@@ -4125,8 +4151,12 @@ ffe_tmoved:
     mov [ffs_fside], ax
     mov [ffs_fside + 2], ax
     mov [ffs_fside + 4], ax
+%if FF_TABLE = 2
+    mov [ffs_fside + 6], ax
+%else
     mov [ffs_cool_hole], ax
     mov [ffs_cool_worm], ax
+%endif
     ret
 %endif
 
@@ -4169,8 +4199,13 @@ ffe_tlogcam:
 %endif
 
 %include "ffphys.inc"
+%if FF_TABLE = 1
 %include "ffrules.inc"
+%else
+%include "ffk640r.inc"
+%endif
 
+%if FF_TABLE = 1                ; EVENT HORIZON'S OWN (640K's: ffk640p.inc)
 ; =============================================================================
 ; ffe_cliptgt - THE CAMERA FRAMES A DISPLAY FOR A CLIP (the owner's rule of
 ; 2026-12-22; sim/CLIPS-RULE.md "The camera" and sim/ffui.js clipTarget,
@@ -4340,6 +4375,7 @@ ffe_cliptgt:
     stc
     ret
 
+%endif
 ; ffe_yline - AX = a y in whole square units: AX = its card line (the card's
 ; 16.16 factor, FFP_YK: ffe_place's arithmetic). BX = the card's FFC_DESC.
 ; Clobbers CX, DX
@@ -4766,6 +4802,9 @@ ffe_mus:    dw 0FFFFh           ; ...and its music: a sting (low), a cut
 ffq:        times FFQ_SIZE db 0         ; the card's FFC_KONST (ffphys.inc)
 ffo:        times FFO_SIZE db 0         ; FFC_PROPS' fixed part
 FFP_MAXEV   equ 24                      ; events a step may raise
+%if FF_TABLE = 2
+%include "ffk640d.inc"
+%else
 FFE_TSNAP   equ 40                      ; the model's snapshot, bytes
 ; --- the model's state (ffsim.Sim's fields). Its snapshot first, in the
 ; model's order: x, y, vx, vy, level, state, fp[3], score, drops, gate, ball,
@@ -4829,6 +4868,7 @@ ffs_saved:  dw 0               ; 1: this ball was served by a ball save
 ffs_nev:    dw 0
 ffs_ev:     times 2 * FFP_MAXEV db 0
 ffs_z1:
+%endif
 ; the port's scratch (locals of the model's methods)
 ffp_qx:     dd 0
 ffp_qy:     dd 0
@@ -4899,14 +4939,17 @@ ffp_dragm:  dw 0                ; 1 << DRAG_SH
 ffp_tleft:  dw 0FFFFh           ; steps until the rules' clocks must be read
 ffp_tdue0:  dw 0FFFFh           ; ... as it was set (ffrules.inc)
 ffp_a:      dw 0
-ffp_ntb:    dw 0, 0, 0          ; each flipper's faces' normals, by its place
-ffp_nfi:    dw 2 * 3            ; ffp_nfill: the flipper (x 2) and the place it
+ffp_ntb:    times FFE_NFL dw 0          ; each flipper's faces' normals, by its place
+ffp_nfi:    dw 2 * FFE_NFL         ; ffp_nfill: the flipper (x 2) and the place it
 ffp_nfp:    dw 0                ; makes next (ffp_setup starts it)
 ffp_fany:   dw 0, 0             ; the lines any flipper's box covers
-ffp_fbox:   times 12 dw 0       ; each box from its pivot: x lo, hi, y lo, hi
-ffp_wcl:    dw 0, 0, 0          ; a capped stroke's rate (ffp_flipper_cap)
-ffp_fband:  times 12 dw 0       ; each box: lines lo, hi, columns lo, hi
+ffp_fbox:   times 4 * FFE_NFL dw 0 ; each box from its pivot: x lo, hi, y lo, hi
+ffp_wcl:    times FFE_NFL dw 0  ; a capped stroke's rate (ffp_flipper_cap)
+ffp_fband:  times 4 * FFE_NFL dw 0 ; each box: lines lo, hi, columns lo, hi
 ffp_ftab:   dw ffo + FFO_FLIP, ffo + FFO_FLIP + FFF_SIZE, ffo + FFO_FLIP + 2 * FFF_SIZE
+%if FFE_NFL = 4
+            dw ffo + FFO_FLIP + 3 * FFF_SIZE
+%endif
 ffp_r160:                       ; row x 160, the collision map's row address
 %assign ffp_i_ 0
 %rep 300
@@ -5017,7 +5060,7 @@ ffe_rot4:   dw 0                ; where the page's begins; the turn's length
 ffe_rot6:   dw 0                ; (ticks)
 ffe_dline:  times FFW_COLS + 2 db 0
 ffe_num:    times 14 db 0       ; a number in figures (ffe_fmt)
-ffe_pfp:    times FFJ_NFLIP dw 0 ; where each flipper was when its pose was
+ffe_pfp:    times FFE_NFL dw 0  ; where each flipper was when its pose was
 ffe_pose:   times FFJ_MAXSPR dw 0 ; worked out; the pose each sprite is shown in
 ffe_pt:     times FFJ_MAXSPR db 0 ; frames a prop is still shown struck
 ffe_page:   times FFJ_MAXSPR db 0 ; images a sprite's change has been due, + 1
@@ -5157,11 +5200,15 @@ ffe_bvar:   db 0
 ffe_norm:   db 0
 ffe_z1:
     align 2, db 0
+%if FF_TABLE = 2
+FFP_NTSZ    equ 8 * 744         ; (640K's four: 163 + 163 + 221 + 191)
+%else
 FFP_NTSZ    equ 8 * 544         ; the faces' normals: 8 bytes a place, 163 +
+%endif
 ffp_ntab:   times FFP_NTSZ db 0 ; 163 + 206 places today (FLIPPER-SPEC 37)
 ffe_head:   times FFE_HEADSZ db 0       ; the table's head (the spine reads it)
 %ifdef FF_TEST
-FFE_TBATCH  equ 256
+FFE_TBATCH  equ 256 / FF_TABLE  ; (640K's snapshot is over twice as long)
 ffe_tin:    times FFE_TBATCH db 0
 ffe_tlog:   times FFE_TBATCH * FFE_TSNAP db 0
 %endif

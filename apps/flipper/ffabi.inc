@@ -15,6 +15,13 @@
 
 FF_ABI      equ 9
 
+; WHICH TABLE'S ENGINE this is assembled for (FLIPPER-SPEC 70): 1 Event
+; Horizon, 2 640K (-DFF_TABLE=2, the engine alone). What a table has of its
+; own is behind %if FF_TABLE; 640K's half of this file is ffk640a.inc
+%ifndef FF_TABLE
+ %define FF_TABLE 1
+%endif
+
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
 FFM_KIND    equ 3               ; 'E' engine, 'V' video, 'L' load
@@ -262,7 +269,10 @@ FFT_HEADLEN equ 8               ; word: bytes of the HEAD - this header, the
 FFT_W       equ 10              ; word: the table's width, world pixels
 FFT_H       equ 12              ; word: ...and height, world lines
 FFT_NAME    equ 14              ; 16 bytes, NUL padded
-FFT_RSVD    equ 30
+FFT_ENG     equ 30              ; byte: the engine that plays it (FFENG_*) ...
+FFENG_EH    equ 0               ; ...Event Horizon's
+FFENG_K640  equ 1               ; ...640K's (FLIPPER-SPEC 71)
+FFT_RSVD    equ 31
 FFT_DIR     equ 32              ; the directory: FFD_SIZE bytes an entry
 
 FFD_ID      equ 0               ; byte FFC_*
@@ -583,6 +593,7 @@ FFQ_%1 equ FFQ_N
   %rotate 1
  %endrep
 %endmacro
+%if FF_TABLE = 1                ; (640K's own two lists: ffk640a.inc, below)
     FFQ STEPS                   ; (ours: steps a displayed frame, rate / fps)
     FFQ G, G_RAMP, G_LANE, RAMP_AX, DRAG_SH, VMAX, SUB_V
     FFQ E_WALL, E_RUBBER, E_KICK, E_FLIP, SKIN, FLIP_REST, FRIC_N
@@ -605,6 +616,7 @@ FFQ_%1 equ FFQ_N
     ; tools/fftable.py refuses a table built with it on
     FFQ FBOX_FIT, FBOX_PAD, CAP_SCALE
 FFQ_SIZE    equ FFQ_N
+%endif
 
 ; --- FFC_PROPS: the table's props, as the model's compiled table has them ------
 ; a flipper (FFO_FLIP, three of them)
@@ -733,6 +745,7 @@ FFJF_SIZE   equ 12
 FFO_%1 equ FFO_N
  %assign FFO_N FFO_N + (%2)
 %endmacro
+%if FF_TABLE = 1
     FFO FLIP, 3 * FFF_SIZE
     FFO HOLE_X, 4
     FFO HOLE_Y, 4
@@ -751,6 +764,7 @@ FFO_%1 equ FFO_N
     FFO GATE, FFH_SIZE
     FFO DROPS, 7 * FFH_SIZE
     FFO BANK, 8                 ; the drop bank's cells: x0, y0, x1, y1
+%endif
 ; the region ids the model names (ehcollide.REG), a byte each
 %macro FFOR 1-*
  %rep %0
@@ -758,12 +772,16 @@ FFO_%1 equ FFO_N
   %rotate 1
  %endrep
 %endmacro
+%if FF_TABLE = 2
+%include "ffk640a.inc"
+%else
     FFOR ORBIT_L, ORBIT_R, WELL, FOOT_L, FOOT_R, RAMP_IN, WORM_A, WORM_B
     FFOR DRAIN, KICKBACK, PLUNGER, TOPLANE1, TOPLANE3, SPIN_L, SPIN_R
     FFOR ARCH_TOP, INLANE_L, INLANE_R, OUTLANE_L, OUTLANE_R, FEED
     FFOR SLING_L, SLING_R, BUMPER1, STANDUP1, STANDUP4
     FFO PAD, FFO_N & 1
 FFO_SIZE    equ FFO_N           ; ...then the patches' bytes
+%endif
 
 ; --- FFC_TRIG ------------------------------------------------------------------
 FFG_SIN     equ 0               ; 1024 words, 1.14 (COS is SIN a quarter on)
@@ -800,7 +818,9 @@ FFEV_%1 equ FFEV_N
     FFEV LAUNCH, MOON, FLIP, FEED, NUDGE, EJECT, SERVE, LOCK, MODE, SINGULARITY
     FFEV HORIZON, LANES, ORBIT_DONE, OVER, SAVED, TILT, PLUNGE, SKILL, MODE_END
     FFEV BALL_END, JACKPOT
+%if FF_TABLE = 1                ; (640K's go on from here: ffk640a.inc)
 FFEV_LAST   equ FFEV_JACKPOT    ; the tables an event indexes run 0 to this
+%endif
 FFMAT_WALL  equ 1               ; a cell's material (bits 7-6)
 FFMAT_RUBBER equ 2
 FFMAT_KICK  equ 3
