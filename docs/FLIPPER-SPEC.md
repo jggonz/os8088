@@ -5971,8 +5971,8 @@ Every script of all twelve runs ended where the model has it.
 
 | late frames of 768 | Event Horizon, VGA | CGA | Hercules | 640K, VGA | CGA | Hercules |
 |---|---|---|---|---|---|---|
-| half refresh, as this machine plays, before / now | 11 / 3 | 3 / 0 | 19 / 1 | 42 / 6 | 12 / 2 | 11 / 0 |
-| every refresh | 250 / 47 | 260 / 75 | 279 / 98 | 526 / 217 | 173 / 67 | 186 / 102 |
+| half refresh, as this machine plays, before / now | 11 / 3 | 3 / 0 | 19 / 0 | 42 / 8 | 12 / 1 | 11 / 2 |
+| every refresh | 250 / 50 | 260 / 70 | 279 / 95 | 526 / 208 | 173 / 66 | 186 / 98 |
 
 Work is a frame less its waits and what is done in them, by a profile of 512 frames at
 half refresh (`FFS_FINE` off):
@@ -6174,6 +6174,10 @@ kernel may take back.
 `[ff_tabin]` says whose code stands linked, by its record. A game writes among it, so `ff_main`
 clears it.
 
+A table read this way is kept only when its head has the name the list has for it: a
+disk changed during the read can hold another table on the same sectors, whole and
+with its sums right (a floppy with `K640.FFT` alone, in Event Horizon's place).
+
 ### 93.5 The window after a game
 
 The shell's part stays through a game. A claim that is refused - the ninth, or
@@ -6259,3 +6263,19 @@ first frame with the build before, on all six: the same bytes.
 - Not run: kern_mega, a real machine, 86Box, an EGA.
 - With no press made, a disk changed while Enter's own load runs is met as it always was:
   by a chunk that will not unpack.
+
+## 96. The browser page
+
+`docs/plans/floppy-flipper/web/`: one page that plays every table, with the game's own models,
+art, words, clips, bank and songs. `web/README.md` says what the page asks of a table, and how
+one is added. Nothing in `make`, `apps/` or `tools/` uses it.
+
+What it takes from here and is held to (`web/webcheck.js`): the models, step for step against
+the Python (12, 73); the sequencer, register for register against `tools/ffmusic.py` and
+`kmusic.py` (14, 88); which song a state wants (28); the display's words, out of
+`tools/fftable.py`'s OBJECTIVES and MESSAGES (29); the clips and the camera that frames them
+(30, 43, 49); the skill shot's page (61); the show and the help pages (64, 66); the finale (94)
+when the model has it.
+
+Where it differs: it draws at the screen's rate; "Arrows flip" is its first set of keys, and the
+game's are the second; the help's first page names the page's own keys; a game starts by any key.
