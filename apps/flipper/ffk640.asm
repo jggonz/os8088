@@ -14,8 +14,7 @@ FFT_NTSZ    equ 8 * 832         ; the faces' normals: 163 + 163 + 269 + 191 plac
 %define FFT_HOOKS ffk_init, ffk_none, ffx_reset, ffp_step, ffk_patches, ffk_chipq, ffk_chipdn, \
     ffkw_new, ffe_props, ffe_ride, ffk_where, ffk_ev, ffe_ownfx, ffk_sfx, ffe_held, \
     ffk_zero, ffk_zero, ffk_zero, ffkw_pageq, ffkw_draw, ffkw_clipq, ffk_zero, ffkw_clippl, \
-    ffk_sound, 0, 0, 0, ffkw_clips, 0, ffkw_ask
-; (no show: FLIPPER-SPEC 78 has what is to come)
+    ffk_sound, ffka_begin, ffka_lamp, ffka_target, ffkw_clips, 0, ffkw_ask
 %include "ffthead.inc"
 ffk_zero:                       ; (its displays are its own: ffk640w.inc)
     xor ax, ax
@@ -34,6 +33,7 @@ ffk_ev:                         ; an event: what the displays say, what the prop
 %include "ffk640p.inc"          ; its half of the frame
 %include "ffk640w.inc"          ; ...what its displays show
 %include "ffk640s.inc"          ; ...what is heard
+%include "ffk640t.inc"          ; ...its attract
 %include "ffk640d.inc"          ; its words
 %ifdef FF_TEST
 ffk_tlist:                      ; a step's snapshot, in the order of KSim's fields

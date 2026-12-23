@@ -82,7 +82,7 @@ FFTH_MUSWANT equ 72              ; a frame: [ffe_mus], the song the state wants
 ; attract (ffattr.inc), asked when the file has a show (FFC_ATTRACT)
 FFTH_ABEGIN  equ 74              ; it begins: the props to rest
 FFTH_ALAMP   equ 76              ; lamp BX asked lit (AL = 1) or dark
-FFTH_ATARGET equ 78              ; -> AX = the table's line it leaves for
+FFTH_ATARGET equ 78              ; -> AX = the table's line it leaves for. Keeps BX
 ; and two words
 FFTH_CLIPS   equ 80              ; its clips: a byte, how many; a byte, the one that
                                 ; may WAIT for the ball to stop (0FFh none); then

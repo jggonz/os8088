@@ -259,6 +259,10 @@ ffe_props:
     je .same
     call ffk_begin              ; (a new game, the first image)
 .same:
+    cmp byte [ffe_attr], 0      ; (ATTRACT, ffk640t.inc: its clock and its leg)
+    je .natt
+    call ffka_image
+.natt:
     ; THE PROPS' CLOCK is the model's steps, but it stands through HALT
     mov ax, [ffs_t]
     mov dx, ax
@@ -671,6 +675,12 @@ ffk_lampw:
     mov al, 0
     adc al, al                  ; (the first half of it)
     mov [ffk_b8], al
+    cmp byte [ffka_on], 0       ; ATTRACT'S SHOW: the lamps are as it has them, and
+    je .rules                   ; the levels its leg's
+    call ffk_lampl
+    inc word [ffk_lsig]
+    jmp .told
+.rules:
     mov ax, [ffs_cards]
     FFK_SG ffs_cards + 2
     FFK_SG ffs_cards + 2
@@ -707,6 +717,7 @@ ffk_lampw:
     mov [ffk_lsig], ax
     je .fan
     call ffk_lampv
+.told:
     cmp byte [ffk_lamps], 0
     je .r
     mov si, ffk_lit             ; those whose answer changed
@@ -795,14 +806,13 @@ ffk_opmask:
 .r:
     ret
 
-; ffk_lampv - [ffk_lit]: every lamp, lit or not (FFKL_*'s order; DL =
-; ffk_opmask's). Clobbers everything but DS
-ffk_lampv:
+; ffk_lampl - [ffk_lit]: a slot's three levels, five times, from the bottom. -> DI behind
+; them, ES = DS. Clobbers AX, BX, CX, DL
+ffk_lampl:
     push ds
     pop es
-    push dx
     mov di, ffk_lit
-    xor bx, bx                  ; LEVEL: a slot's three, from the bottom
+    xor bx, bx
 .lv:
     mov ax, [ffs_cards + bx]
     cmp word [ffk_sq + 2 * FFKN_CARD], 0 ; (the card falling is not there yet)
@@ -827,6 +837,13 @@ ffk_lampv:
     inc bx
     cmp bl, 10
     jb .lv
+    ret
+
+; ffk_lampv - [ffk_lit]: every lamp, lit or not (FFKL_*'s order; DL =
+; ffk_opmask's). Clobbers everything but DS
+ffk_lampv:
+    push dx
+    call ffk_lampl              ; LEVEL
     mov dx, [ffs_recalc]        ; WANT: the lit slot; in RECALC the five, and
     xor cx, cx                  ; steady once used
 .w:

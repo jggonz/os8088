@@ -173,8 +173,7 @@ ffe_display:
     jne .txt1
     mov byte [ffe_dpend], 1
     mov al, [ffe_dheld]
-    or al, [ffe_note]
-    or al, [ffe_attr]
+    or al, [ffe_note]           ; (attract's pages too: a view that pans)
     jnz .txt1
     test byte [ffe_set], FFS_STILL
     jnz .txt1

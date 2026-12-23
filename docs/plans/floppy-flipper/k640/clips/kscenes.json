@@ -82,8 +82,8 @@
     {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 1},
     {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "SPEAKER AWAKE", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "IT KICKS NOW", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "THREE VOICES", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "SPEAKER KICKS", "level": 2, "align": "center"}
    ]},
   {"name": "sound2", "group": "a card", "display": "upper", "when": "CARD(1), the slot now at 2", "until": "3 s", "example": {}, "note": "",
    "elements": [
@@ -92,7 +92,7 @@
     {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
     {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "AND THE DRUMS", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "FM SYNTHESIS", "level": 3, "align": "center"},
     {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "1 MORE CARD", "level": 2, "align": "center"}
    ]},
   {"name": "sound3", "group": "a card", "display": "upper", "when": "CARD(1), the slot now at 3", "until": "3 s", "example": {}, "note": "",
@@ -102,7 +102,7 @@
     {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3},
     {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "THE WHOLE BAND", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "16-BIT STEREO", "level": 3, "align": "center"},
     {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "SOUND IS FULL", "level": 2, "align": "center"}
    ]},
   {"name": "memory1", "group": "a card", "display": "upper", "when": "CARD(2), the slot now at 1", "until": "3 s", "example": {}, "note": "",
@@ -484,6 +484,26 @@
     {"op": "text", "font": "3x5", "x": null, "y": 5, "s": "NEW HIGH SCORE", "level": 3, "align": "center"},
     {"op": "text", "font": "5x7", "x": null, "y": 13, "s": "{SCORE}", "level": 3, "align": "center", "blink": "on"},
     {"op": "text", "font": "5x7", "x": null, "y": 13, "s": "{SCORE}", "level": 2, "align": "center", "blink": "off"}
+   ]},
+  {"name": "atitle", "group": "attract", "display": "either", "when": "attract, by turns", "until": "3 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 4, "s": "640K", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 15, "s": "FLOPPY FLIPPER", "level": 2, "align": "center"}
+   ]},
+  {"name": "atkey", "group": "attract", "display": "either", "when": "attract, by turns", "until": "3 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "PRESS ANY KEY", "level": 3, "align": "center", "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 14, "s": "(THAT IS ENTER)", "level": 2, "align": "center"}
+   ]},
+  {"name": "atplay", "group": "attract", "display": "either", "when": "attract, by turns", "until": "3 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "ABORT, RETRY,", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 13, "s": "PLAY?", "level": 3, "align": "center", "blink": "on"}
+   ]},
+  {"name": "athelp", "group": "attract", "display": "either", "when": "attract, by turns", "until": "3 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "PRESS H", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 13, "s": "FOR HELP", "level": 2, "align": "center"}
    ]}
  ]
 }

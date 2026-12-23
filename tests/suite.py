@@ -28286,6 +28286,21 @@ SOAK += (
           "The scroll in half-steps over 640K's game, with its loose things "
           "(FLIPPER-SPEC 67)",
           (("cga", 45), ("herc", 45)))
+    + _ff("k640-attract", ("ffe17.py",), _FF_K640_SHIPPED,
+          "640K's attract against k640/ATTRACT.md, image by image: the pan, a "
+          "look a leg, the lamps' groups, the words, a pause, help, a game "
+          "begun and ended (FLIPPER-SPEC 64.7)",
+          (("vga", 71), ("cga", 45), ("herc", 42)))
+    + _ff("k640-attract-games", ("ffe17.py", "--games"), _FF_K640,
+          "A game of 640K's begun at each leg of attract is step for step the "
+          "model's from a new game, and its first images show nothing of the "
+          "show (FLIPPER-SPEC 64.7)",
+          (("vga", 35), ("cga", 20), ("herc", 21)))
+    + _ff("rise", ("ffe16.py",), _FF_SHIPPED,
+          "Is the blank a VGA frame waits for the one it takes, the wait begun "
+          "at every 20 clocks of the last 1,000 before it (FLIPPER-SPEC 87.2)? "
+          "One in 5,000 was waited out: the view changed alone, a refresh early",
+          (("vga", 20),))
     + _ff("reload-flow", ("ffe15.py", "--only", "flow"), _FF_BOTH,
           "\"Reload tables\": the game's disk changed for one with no "
           "FLIPPER.O88, which is listed, played twice, changed for another and "

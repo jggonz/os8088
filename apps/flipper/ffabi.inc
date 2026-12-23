@@ -494,6 +494,9 @@ FFAG_PAY    equ 4               ; byte: the image of attract its lamps are
 FFAG_LAMPS  equ 5               ; FFAG_N lamp numbers, then FFAG_STEPS words
                                 ; of mask: bit i set = lamp i of the list lit
 FFA_MAXG    equ 16              ; groups the engine runs
+FFAP_OWN    equ 80h             ; in the count of pages: THEY ARE THE TABLE'S, and no
+                                ; bytes of them are here - it shows which the
+                                ; engine says ([ffa_pgi]) by its FFTH_PAGEQ
 FFAP_WHEN   equ 0               ; byte: 1 = only once a game has been played
 FFAP_TEXT   equ 1               ; two lines of FFW_COLS, as an objective's
 FFAP_SIZE   equ 1 + 2 * FFW_COLS

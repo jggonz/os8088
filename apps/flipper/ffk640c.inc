@@ -256,6 +256,13 @@ ffk_lampq:
     mov cx, 8
     call .along
 .l0:
+    cmp byte [ffka_on], 0       ; (attract: a signal every 1.8 s)
+    je .l1
+    mov ax, [ffk_t]
+    mov cl, 4
+    shl ax, cl
+    and ah, 15
+.l1:
     mov cx, 8
     call .chase
     mov ax, 0FF00h

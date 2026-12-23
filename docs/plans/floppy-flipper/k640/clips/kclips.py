@@ -817,7 +817,7 @@ for _look in ("plain", "bright", "dim"):
 
 CARD_WORDS = {                                  # card: a line and a line for levels 1, 2, 3
     "VIDEO": [("FOUR COLORS", "2 MORE CARDS"), ("SIXTEEN COLORS", "1 MORE CARD"), ("256 COLORS", "VIDEO IS FULL")],
-    "SOUND": [("SPEAKER AWAKE", "IT KICKS NOW"), ("AND THE DRUMS", "1 MORE CARD"), ("THE WHOLE BAND", "SOUND IS FULL")],
+    "SOUND": [("THREE VOICES", "SPEAKER KICKS"), ("FM SYNTHESIS", "1 MORE CARD"), ("16-BIT STEREO", "SOUND IS FULL")],
     "MEMORY": [("BONUS X2", "AT BALL'S END"), ("BONUS X3", "AT BALL'S END"), ("BONUS X4", "MEMORY IS FULL")],
     "DISK": [("DRIVE A IS OPEN", "SHOOT IT"), ("DISKS SCORE X2", "SHOOT DRIVE A"), ("DRIVE ALWAYS LIT", "DISK IS FULL")],
     "TURBO": [("SPACE FOR TURBO", "RUNS 25 SECONDS"), ("MORE COOLING", "RUNS 32 SECONDS"), ("MORE COOLING", "RUNS 40 SECONDS")],
@@ -946,6 +946,11 @@ page("newhigh", "the end", LOW, "GAMEOVER with a score past the best", "a key",
      [dict(op="frame", x=0, y=0, w=64, h=24, level=3, blink="on"), dict(op="frame", x=0, y=0, w=64, h=24, level=1, blink="off"),
       mid("NEW HIGH SCORE", 5), mid("{SCORE}", 13, 3, "5x7", blink="on"), mid("{SCORE}", 13, 2, "5x7", blink="off")],
      SCORE="702,900")
+# ATTRACT's (k640/ATTRACT.md): three seconds each, `high` between the second and the third
+page("atitle", "attract", ANY, "attract, by turns", "3 s", [mid("640K", 4, 3, "5x7"), mid("FLOPPY FLIPPER", 15, 2)])
+page("atkey", "attract", ANY, "attract, by turns", "3 s", [mid("PRESS ANY KEY", 6, blink="on"), mid("(THAT IS ENTER)", 14, 2)])
+page("atplay", "attract", ANY, "attract, by turns", "3 s", [mid("ABORT, RETRY,", 6), mid("PLAY?", 13, blink="on")])
+page("athelp", "attract", ANY, "attract, by turns", "3 s", [mid("PRESS H", 6), mid("FOR HELP", 13, 2)])
 
 
 def page_dots(p, lit=True, **now):

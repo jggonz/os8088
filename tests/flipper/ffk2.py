@@ -85,6 +85,26 @@ class Game(ffe1.Game):
 
     TABLE = "ffk640"
 
+    def start(self):
+        """ffe1's; the shipped engine opens in attract (ffe17.py's), so out of it."""
+        t, m = super().start(), self.m
+        if m.read(self.eat("ffe_attr"), 1)[0]:
+            m.pause()
+            m.bp_exec(self.eat("..@ffe_t_end"))
+            for i in range(200):                   # (images)
+                m.run()
+                assert m.wait_stop(60) == "breakpoint", "the frame never ended"
+                if i == 8:
+                    m.key("Enter", down=True, up=False)
+                if not m.read(self.eat("ffe_attr"), 1)[0]:
+                    break
+            else:
+                raise AssertionError("Enter began no game")
+            m.key("Enter", down=False, up=True)
+            m.bp_exec()
+            m.run()
+        return t
+
     def state(self):
         """ffe1's, with every sprite's pose (a small card has more than Event
         Horizon's) and the loose things as the engine told them last."""
@@ -846,7 +866,7 @@ def displays(card, secs=None):
             before = page
             if k is None or k > most:
                 late_.append((i, page, k))
-            theirs = ffk640.PAGE_ORDER[min(m.read(g.eat("ffg_pg"), 1)[0], 53)]
+            theirs = ffk640.PAGE_ORDER[min(m.read(g.eat("ffg_pg"), 1)[0], len(ffk640.PAGE_ORDER) - 1)]
             if theirs != page and not over_:           # (the page the guest draws, when it can be seen)
                 apart = apart if apart and apart[1:3] == (page, theirs) else (i, page, theirs)
                 if i - apart[0] == 3 * most:
