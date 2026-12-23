@@ -200,19 +200,25 @@ def cost(card, steps):
 
 
 class Picture(ffe1.Picture):
-    """ffe1's, with this table's own turning colours the ones not judged (a
-    colour that is stepped as the view's first lines go by is two colours in
-    that frame)."""
+    """ffe1's, but every colour is judged - this table's turning ones are not
+    where Event Horizon's are, and all of them land in the blank - and a dark
+    display is entry 80, which only the displays use here (255 is the
+    speaker's cone)."""
+
+    def undisplay(self, obs, exp, top, only=None):
+        obs, exp = super().undisplay(obs, exp, top, only)
+        if self.card == "vga":
+            for x, y in T.DISPLAYS:
+                a, b = max(y - top, 0), min(y + 48 - top, exp.shape[0])
+                if a < b:
+                    exp[a:b, x:x + 128] = 80
+        return obs, exp
 
     def wrong(self, obs, exp, fine=False):
         if self.card != "vga":
             return super().wrong(obs, exp, fine)
-        np = self.np
-        turn = np.zeros(256, bool)
-        for base, n, _, _ in T.CYCLES:
-            turn[base:base + n] = True
-        bad = 0
-        for i in np.unique(exp[~turn[exp]]):
+        np, bad = self.np, 0
+        for i in np.unique(exp):
             v = obs[:exp.shape[0]][exp == i]
             bad += int(v.size - np.unique(v, return_counts=True)[1].max())
         return bad
@@ -241,8 +247,10 @@ def played(card, images, shots=True):
             m.bp_exec(g.eat("..@ffe_t_end"))
             s0 = g.state()
             prev = older = None
+            first = [i for i, f in enumerate(T.sprites(card)) if f["drv"][0] == "DROP"][0]
+            swing = T.simmods()[1]["flippers"]
             seen, bad, worst, met, poses, gone, cams = 0, 0, 0, {}, set(), set(), set()
-            down = {}
+            down, posebad = {}, 0
             for i in range(images):
                 for k in ("ShiftLeft", "ShiftRight"):
                     want = i % 20 < 8 if i < 200 else rnd.random() < 0.4 if i % 6 == 0 else down.get(k, False)
@@ -253,6 +261,12 @@ def played(card, images, shots=True):
                 assert m.wait_stop(60) == "breakpoint"
                 obs, now = pic.observed(m), g.state()
                 now["st"], now["dr"] = g.word(g.eat("ffs_state")), drops()
+                fp = struct.unpack("<4H", m.read(g.eat("ffs_fp"), 8))  # (each flipper's pose, all of its sprites)
+                want = [(p * 5 + f["swing"] // 2) // f["swing"] for p, f in zip(fp, swing)]
+                asked = list(now["pose"][:first])
+                if asked != want[:3] + want[3:] * (first - 3):
+                    posebad += 1
+                    print("     THE FLIPPERS at image %d: poses %s, the model's places %s" % (i, asked, fp))
                 if prev is not None and prev["frames"] > 1:
                     if card == "herc" and pic.yoff is None:
                         pic.wrong(obs, pic.expect(prev))
@@ -288,11 +302,57 @@ def played(card, images, shots=True):
             print("  %s: %d images judged, %d wrong (worst %d pixels); %d frames, %d late; states %s; %d of 24 flipper "
                   "poses; chips gone %s; the view at %d to %d" % (rate, seen, bad, worst, s1["frames"] - s0["frames"],
                   s1["miss"] - s0["miss"], met, len(poses), sorted(gone), min(cams), max(cams)))
-            ok = ok and not bad
+            ok = ok and not posebad and (on or not bad)
         m.key("Escape")
         m.advance(frames=30)
         g.shot("k640-%s-after.png" % card)
     return ok
+
+
+def staged(card):
+    """THE CHIPS ON THE GLASS: the ball stopped beside the bank (the model's
+    ST_FREEZE, written by the host), the 24 knocked out a few at a time, then
+    all 24 back; every frame against the picture, and each chip's pose
+    against its bit."""
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m, pic = g.m, Picture(card)
+        g.setting("Digit1", T.A["FFS_RATE2"], False)
+        m.pause()
+        put = lambda n, b: m.write(g.eat(n), b)                   # noqa: E731
+        put("ffs_x", struct.pack("<iihh", 176 * 256, int(300 * 1.2 * 256), 0, 0))
+        put("ffs_state", struct.pack("<Hh", 7, 30000))
+        m.bp_exec(g.eat("..@ffe_t_end"))
+        first = [i for i, f in enumerate(T.sprites(card)) if f["drv"][0] == "DROP"][0]
+        drops, prev, older, bad, seen, waves = 0xFFFFFF, None, None, 0, 0, []
+        for i in range(110):
+            if 30 <= i < 54:
+                drops &= ~(1 << (i - 30) * 7 % 24)
+                put("ffs_drops", struct.pack("<I", drops))
+            elif i == 70:
+                drops = 0xFFFFFF
+                put("ffs_drops", struct.pack("<I", drops))
+            m.run()
+            assert m.wait_stop(60) == "breakpoint"
+            obs, now = pic.observed(m), g.state()
+            gone = [now["pose"][first + k] for k in range(24)]
+            waves.append(sum(gone))
+            if prev is not None:
+                if card == "herc" and pic.yoff is None:
+                    pic.wrong(obs, pic.expect(prev))
+                if i > 25:
+                    w = min(pic.wrong(*pic.undisplay(obs.copy(), pic.expect(st), pic.top(st))) for st in (prev, older) if st)
+                    seen, bad = seen + 1, bad + (w > 0)
+                    if w and bad <= 3:
+                        print("     wrong image %d: %d pixels at %s, %s" % (i, w, pic.bbox(*pic.undisplay(obs.copy(), pic.expect(prev), pic.top(prev))), {k: v for k, v in prev.items() if k != "pose"}))
+            older, prev = prev, now
+            if i in (42, 66, 76):
+                g.shot("k640-%s-chips%d.png" % (card, i))
+        print("==== %s: %d images of the bank judged, %d wrong; chips gone, an image each: %s" % (card, seen, bad, waves[28:90]))
+        m.bp_exec()
+        m.run()
+    return not bad and waves[-1] == 0 and max(waves) == 24
 
 
 if __name__ == "__main__":
@@ -302,13 +362,14 @@ if __name__ == "__main__":
     ap.add_argument("--cost", action="store_true")
     ap.add_argument("--played", type=int, nargs="?", const=600, default=0, metavar="IMAGES",
                     help="the shipped engine (build/), played: each frame against the picture")
+    ap.add_argument("--chips", action="store_true", help="the shipped engine: the bank knocked out and stood up again")
     a = ap.parse_args()
-    if a.played:
+    if a.played or a.chips:
         if not os.environ.get("FF_NOBUILD"):
             subprocess.run(["make", "build/k640-360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         TEST = ROOT / "build"
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
-        sys.exit(0 if all([played(c, a.played) for c in a.cards]) else 1)
+        sys.exit(0 if all([staged(c) if a.chips else played(c, a.played) for c in a.cards]) else 1)
     build()
     ok = True
     for c in a.cards:

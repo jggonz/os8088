@@ -115,6 +115,12 @@ def konst_chunk(card):
         raise SystemExit("ffk640: the engine's strike is the model with CAP_SCALE off and FBOX_FIT on")
     for i, v in enumerate(K.pop("SWING")):
         K["SWING%d" % i] = v
+    start = sim(card)                             # (what KSim.reset types rather than names)
+    K["PARTS0"] = start.parts
+    if (start.lit, start.next_mode, start.ball, start.cards) != (0, 1, 1, [0] * 5):
+        raise SystemExit("ffk640: a game starts otherwise than ffk640.inc's ffp_reset has it")
+    if sum(f["swing"] + 1 for f in t["flippers"]) > 832:
+        raise SystemExit("ffk640: the flippers' swings are more places than ffeng.asm's FFP_NTSZ holds")
     for n in ("LAUNCH_LEGS", "LOAD_LEGS"):
         K[n] = [v for leg in K[n] for v in leg]
     out = bytearray()

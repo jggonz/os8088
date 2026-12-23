@@ -17,6 +17,7 @@ FFQ_%1 equ FFQ_N
  %assign FFQ_N FFQ_N + 2 * (%2)
 %endmacro
     FFQ STEPS, STEPS_TURBO      ; steps a frame, and with Turbo on
+    FFQ PARTS0                  ; (KSim.reset's own: parts a game starts with)
     ; the ones the shared physics reads, ffsim's own
     FFQ G, DRAG_SH, VMAX, SUB_V
     FFQ E_WALL, E_RUBBER, E_KICK, E_FLIP, SKIN, FLIP_REST, FRIC_N

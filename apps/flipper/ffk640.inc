@@ -1232,13 +1232,14 @@ ffp_reset:
     mov [ffs_bus_d], ax
     mov [ffs_bug_on], ax
     mov [ffs_ball], ax
-    mov [ffs_parts], ax
     mov [ffs_next_mode], ax
     mov [ffs_kickback], ax
     mov [ffs_fresh], ax
     mov word [ffs_hitdrop], -1
     mov ax, [ffq + FFQ_BUG_T]
     mov [ffs_bug_t], ax
+    mov ax, [ffq + FFQ_PARTS0]
+    mov [ffs_parts], ax
     call ffk_refill
     mov ax, [ffo + FFO_GATE + FFH_CX0] ; the drive's door is shut
     add ax, [ffo + FFO_GATE + FFH_CW]

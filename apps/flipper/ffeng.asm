@@ -638,7 +638,11 @@ ffe_poses:
     add ax, dx
     xor dx, dx
     div cx
+%if FF_TABLE = 2
+    call ffk_setflip            ; (a flipper may be several sprites)
+%else
     call ffe_setpose
+%endif
 .n:
     inc bx
     inc bx
@@ -5365,7 +5369,7 @@ ffe_norm:   db 0
 ffe_z1:
     align 2, db 0
 %if FF_TABLE = 2
-FFP_NTSZ    equ 8 * 744         ; (640K's four: 163 + 163 + 221 + 191)
+FFP_NTSZ    equ 8 * 832         ; (640K's four: 163 + 163 + 221 + 191 today)
 %else
 FFP_NTSZ    equ 8 * 544         ; the faces' normals: 8 bytes a place, 163 +
 %endif
