@@ -21,13 +21,15 @@ def rd(p):
 # The balls each table offers, the first being its own: files kball.py, kball2.py and nball.py wrote.
 sys.path.insert(0, os.path.join(HERE, "..", "sim"))
 BALLS = {"k640": [("bit", "Bit", "../k640/ball/out2/k640-ball-bit.json", "A 0 and a 1. The digits light when it is struck."),
-                  ("phosphor", "Phosphor", "../k640/ball/out2/k640-ball-phosphor.json",
-                   "Its wires glow, flare when it is struck, take the colour of the video card and run hot in Turbo."),
+                  ("phosphor", "Phosphor", "../k640/ball/out3/k640-ball-phosphor.json",
+                   "One side is lit and one is dark, so you can see it roll. It glows, flares when it is struck, takes the colour of the video card and runs hot in Turbo."),
                   ("mouse", "Mouse", "../k640/ball/out/k640-ball-1.json", "Out of a mouse: rubber, lint and a worn patch."),
                   ("chip", "Chip", "../k640/ball/out/k640-ball-2.json", "Steel, etched with a die.")],
          "nocarrier": [("green", "Green face", "../nocarrier/ball/out/nc-ball-2.json", "Characters 1 and 2, in the terminal's green."),
                        ("yellow", "Yellow face", "../nocarrier/ball/out/nc-ball-1.json", "The same two, yellow on blue."),
-                       ("white", "White face", "../nocarrier/ball/out/nc-ball-3.json", "The same two, white and red.")]}
+                       ("white", "White face", "../nocarrier/ball/out/nc-ball-3.json", "The same two, white and red."),
+                       ("phosphor", "Phosphor", "../k640/ball/out3/k640-ball-phosphor.json",
+                        "One side lit, one dark, and it flares when it is struck. Green offline, cyan online, red when Mom picks up.")]}
 
 
 def balls():

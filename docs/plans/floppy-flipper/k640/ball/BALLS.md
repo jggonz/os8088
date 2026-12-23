@@ -1,7 +1,103 @@
 # 640K: the ball
 
-**Play them:** `../../retro/play.html` now has a ball chooser under each table.
-The first round's five are below, as they were; this is what followed.
+**Play them:** `../../retro/play.html` has a ball chooser under each table. The
+latest round comes first; the first round's five are at the end, as they were.
+
+# Third round: the phosphor's pattern
+
+The owner, having played it: "phosphor needs to be a bit less symmetric; it
+looks awesome when it hits and animates, but its a little hard to read its
+rolling."
+
+![the designs](out3/candidates.png)
+
+**The pick is K, ripples off their middle.** One side of the ball is lit: a white
+spot, one thin ring and a bold shore, none of them round the same middle, so they
+crowd on one side and open on the other. The other side is dark, with one small
+island. It is in the page for both tables. The light, the flare, the frame form
+and the cost are the second round's.
+
+| to look at | |
+|---|---|
+| `../../retro/play.html` | **start here.** Phosphor, on either table |
+| `out3/k640-ball-phosphor.gif` | the journey, struck at every turn |
+| `out3/candidates.png` | ten new designs and the old grid, six images at each of five speeds and ways, VGA over mono |
+| `out3/strip-phosphor.png`, `table-phosphor.png` | the pick at every speed and in every state, and on 640K |
+| `out3/on-no-carrier.png` | the pick on NO CARRIER in its three scenes |
+
+## What was wrong, measured
+
+Pixel by pixel the grid scored **well**: any quarter turn changed it as much as
+most designs change. That was the trap. It moved a lot of pixels and always came
+back as another ball with a cross on it. So three measures were added that
+are nearer to what an eye does (`out3/scores.txt`; 24 ways of holding the ball, 8
+ways of rolling it, the frames the game would show):
+
+- **glance:** the ball blurred by two pixels, compared with itself a quarter, a half
+  and three quarters of a turn on;
+- **points:** how truly the middle of the light says where the spot is; 1 is always;
+- **way:** how often the best match of one image in the next lies the way the ball
+  rolls. Here at 12 pixels an image, the hardest.
+
+| VGA | glance, 1/4 1/2 3/4 | points | way at 12 px | by eye |
+|---|---|---|---|---|
+| the old grid | .13 .13 .13 | .34 | .19 | always a cross |
+| A one curved seam | .19 .19 .19 | .40 | .30 | clear marks, but no side is any side |
+| B a large spot, a small one | .19 .23 .19 | .64 | .15 | superb for a third of a turn, then nothing |
+| C rings crowd one pole | .18 .25 .18 | .83 | .51 | reads well; busy, like a fingerprint |
+| D a branching bolt | .16 .21 .16 | .49 | .11 | as B |
+| E a land of light | .18 .22 .18 | .66 | .26 | good; its coast gets ragged at speed |
+| F one side lit, one ring | .14 .16 .14 | .59 | .27 | clean and good |
+| G a comet | .19 .22 .19 | .55 | .17 | as B; the tail is too short to point |
+| H a lit side, an island | .17 .21 .17 | .74 | .29 | the easiest to read when slow |
+| L three ripples, dark between | .17 .21 .17 | .72 | .58 | strong when fast, busy when slow |
+| **K ripples off their middle** | **.20 .27 .20** | **.79** | **.54** | **H's two sides with L's edges** |
+
+In mono K scores .21 .29 .21, .78 and .57, so it holds there too. The measures
+compare designs; they do not say what a person sees.
+
+**What the old grid taught:** a bare dark side (B, D, G) is as bad as a grid, because for half a
+turn there is nothing to follow. The dark needs its one island.
+
+## How it looks now
+
+- **At rest and slow,** the spot and rings go over the edge, the shore follows as one bright bar, and
+  the dark comes up with its island. No two quarters of the turn are alike.
+- **The breath starts at the spot** and runs over the shore to the island. It is slow
+  beside any roll, so it only shows direction when the ball is nearly still.
+- **The flare no longer hides the roll.** The lit side goes pale and not white, so the wires still
+  show in it. In the second round the ball was a white disc for three images.
+- **CGA state and a real CGA:** white wires on cyan, and the dark side magenta. Three colours,
+  three parts. In the CGA state a cyan gap runs along the wires.
+- **EGA state:** white and cyan on dark cyan, and a black side.
+- **Hercules:** white wires on a half tone, and a black side in a white ring. No longer hollow all round.
+- **NO CARRIER:** the terminal's green offline, cyan online, and red when Mom picks up.
+
+## The cost
+
+| | idle, average a 35 Hz frame | idle, worst step | a hit, worst step | a whole hit |
+|---|---|---|---|---|
+| VGA, and NO CARRIER's three | 2.7 colours | 10 | 15 (1,710 clocks) | 125 to 127 |
+| Turbo | 4.4 | 10 | 15 | 127 |
+| mono / CGA / EGA states | 1.1 / 0.3 / 0.4 | 5 / 1 / 3 | 13 / 6 / 9 | 48 / 13 / 33 |
+
+**As an unlock beside the bit:** in memory a ball is 28,536 bytes on VGA, 10,570 on CGA and
+17,098 on Hercules in the file's form, whichever it is. If the game loads only the ball chosen, a second one
+costs **no memory, only disk**: about 10KB for VGA, 5.3KB for CGA and 8.3KB for Hercules by
+zlib-9, a little more by the engine's LZ4, and 960 bytes of colours a state before packing. On NO CARRIER instead it
+would replace the face and cost about 2.6KB more than it on VGA.
+
+## Still weak in this round
+
+- Face on, the spot and its ring look a little like an eye. They are off their middle, which helps, and it lasts one
+  or two images.
+- At 12 pixels an image four pictures still make a turn. K is the best of these there, and not good.
+- The blur frames are the study's streaks and do not show the two sides. In two short runs of the page 7% and 10% of the images were blurred.
+- In mono over the bus ribbon the dark side is the quiet one.
+- NO CARRIER's red over the lit hall and the cyan over the plasma's own cyan are its closest matches; the rim parts them.
+- Nobody has seen it at 35 images a second on a real VGA.
+
+`python3 kball3.py` writes `out3/` in about 50 seconds.
 
 # Second round
 
