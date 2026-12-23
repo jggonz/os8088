@@ -1118,14 +1118,14 @@ ffp_flipper_hitb:
     FP_R14D
     push cx
     sub cx, dx                  ; CX = ty
-%macro FP_GRIP 0
+%macro FP_GRIP 1
     FP_ABS
     cmp ax, [ffp_grl]
     jae .exact2
     mov si, ax
     and si, [ffp_gr3]
     shl ax, 1
-    add ax, si
+%1  add ax, si                  ; (FRIC_N 1: sub, ffp_setup's)
     shl ax, 1                   ; AH = the shift's answer, AL = twice the rest
     cmp al, 12
     jb .exact2
@@ -1137,10 +1137,10 @@ ffp_flipper_hitb:
     sub ax, dx
 %endmacro
     mov ax, bx
-    FP_GRIP
+    FP_GRIP ..@ffp_grx:
     mov bx, ax
     mov ax, cx
-    FP_GRIP
+    FP_GRIP ..@ffp_gry:
     add sp, 4
     sub [ffs_vx], bx
     sub [ffs_vy], ax
@@ -1225,13 +1225,14 @@ ffp_flipper_hitb:
     neg ax
     ret
 .grip:                          ; AX = shr(AX x FRIC_N, 7), toward zero. FRIC_N is
-    or ax, ax                   ; 2 or 3 on every card and is an addition: a shift
+    or ax, ax                   ; 1, 2 or 3 and is an addition or less: a shift
     js .gneg                    ; of a word under 32,768 while |AX| is under
     cmp ax, [ffp_grl]           ; [ffp_grl] (ffp_setup: 0 for any other FRIC_N)
     jae .gmul
     mov dx, ax
     and dx, [ffp_gr3]
     shl ax, 1
+..@ffp_grz:
     add ax, dx
     shl ax, 1
     mov al, ah
@@ -2003,8 +2004,16 @@ ffp_setup:
     mov cx, FFE_NFLMAX
     rep stosw
     mov ax, [ffq + FFQ_FRIC_N]  ; the grip's (.grip): FRIC_N 2 or 3 is an
-    dec ax                      ; addition, for a speed 3 x of which is a word
-    dec ax                      ; under 32,768
+    mov cl, 01h                 ; addition, for a speed 3 x of which is a word
+    dec ax                      ; under 32,768. 1 IS A SUBTRACTION, 2x - x: the
+    dec ax                      ; same code with its ADDs made SUBs, written here
+    jns .g1                     ; at every launch (FLIPPER-SPEC 110.1)
+    mov cl, 29h
+    mov ax, 1
+.g1:
+    mov [..@ffp_grx], cl
+    mov [..@ffp_gry], cl
+    mov [..@ffp_grz], cl
     xor dx, dx
     mov bx, dx
     cmp ax, 1
