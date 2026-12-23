@@ -5971,11 +5971,11 @@ Every script of all twelve runs ended where the model has it.
 
 | late frames of 768 | Event Horizon, VGA | CGA | Hercules | 640K, VGA | CGA | Hercules |
 |---|---|---|---|---|---|---|
-| half refresh, as this machine plays, before / now | 11 / 3 | 3 / 0 | 19 / 0 | 42 / 8 | 12 / 1 | 11 / 2 |
-| every refresh | 250 / 50 | 260 / 70 | 279 / 95 | 526 / 208 | 173 / 66 | 186 / 98 |
+| half refresh, as this machine plays, before / now | 11 / 2 | 3 / 0 | 19 / 0 | 42 / 5 | 12 / 1 | 11 / 0 |
+| every refresh | 250 / 37 | 260 / 87 | 279 / 107 | 526 / 184 | 173 / 70 | 186 / 99 |
 
 Work is a frame less its waits and what is done in them, by a profile of 512 frames at
-half refresh (`FFS_FINE` off):
+half refresh (`FFS_FINE` off), taken before the blur's repair in 92.2:
 
 | clocks a frame, before / now | mean | the dearest 5% |
 |---|---|---|
