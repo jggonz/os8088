@@ -28,7 +28,7 @@
    "bytes_one_bit": 1130,
    "file": "eh-cover-vga.png",
    "plate": "eh-vga-plate.png",
-   "plate_md5": "69ed156e3c79c58dd3d4def04db42df9",
+   "plate_md5": "592357b1c28523f41c52c6e262b2fcfd",
    "size": [
     320,
     600
@@ -98,7 +98,7 @@
    "bytes_one_bit": 1130,
    "file": "eh-cover-cga.png",
    "plate": "eh-cga-plate.png",
-   "plate_md5": "fe00ef4462af879988dfd296a5d6443a",
+   "plate_md5": "ccf7116d23979fc8e54357246cb4b15a",
    "size": [
     320,
     600
@@ -154,7 +154,7 @@
    "bytes_one_bit": 1891,
    "file": "eh-cover-herc.png",
    "plate": "eh-herc-plate.png",
-   "plate_md5": "f91202accb691a83ff89eeb0750a6e28",
+   "plate_md5": "fd99c33aece65cb030f6174bc1f88ad2",
    "size": [
     640,
     936

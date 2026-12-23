@@ -75,7 +75,7 @@ Nothing there has a colour of its own: each takes the indices of a cycle that is
 | 128 | 129 | stand-up 4 | stand-up lamps | 50 | lit |
 | 130 | 131 | left orbit arrow | orbit, ramp and spinner arrows | 105 | lit |
 | 132 | 133 | right orbit arrow | orbit, ramp and spinner arrows | 105 | off |
-| 134 | 135 | ramp arrow | orbit, ramp and spinner arrows | 115 | lit |
+| 134 | 135 | ramp arrow | orbit, ramp and spinner arrows | 113 | lit |
 | 136 | 137 | left spinner lamp | orbit, ramp and spinner arrows | 44 | off |
 | 138 | 139 | right spinner lamp | orbit, ramp and spinner arrows | 44 | lit |
 | 140 | 141 | lock 1 | lock lamps | 60 | lit |
@@ -120,12 +120,12 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | picture | raw bytes | zlib-9 |
 |---|---|---|
-| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44254** |
-| VGA, no dither at all (flat bands) | 192000 | 37859 |
-| VGA, wide ordered dither | 192000 | 47375 |
-| VGA preview (with sprites and display content) | 192000 | 46084 |
-| CGA 320x600, two bits a pixel | 48000 | **16966** |
-| Hercules 640x936, one bit a pixel | 74880 | **24931** |
+| VGA 320x600, one byte a pixel, as shipped here (narrow dither) | 192000 | **44266** |
+| VGA, no dither at all (flat bands) | 192000 | 37854 |
+| VGA, wide ordered dither | 192000 | 47381 |
+| VGA preview (with sprites and display content) | 192000 | 46095 |
+| CGA 320x600, two bits a pixel | 48000 | **16986** |
+| Hercules 640x936, one bit a pixel | 74880 | **24942** |
 
 ## The display's dot grid
 
@@ -133,31 +133,31 @@ zlib level 9 over the raw picture as the card holds it, for the PLATE (no sprite
 
 | option | lines of table a display takes | plate zlib-9 |
 |---|---|---|
-| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43844 |
-| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44254 |
-| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44531 |
-| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44531 |
-| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43839 |
+| A: 64x32 dots, 2 lit + 0 dark lines a row | 64 | 43856 |
+| B: 64x24 dots, 2 lit + 0 dark lines a row (the default) | 48 | 44266 |
+| C: 64x16 dots, 2 lit + 0 dark lines a row | 32 | 44540 |
+| D: 64x32 dots, 1 lit + 0 dark lines a row | 32 | 44540 |
+| E: 64x32 dots, 1 lit + 1 dark lines a row | 64 | 43851 |
 
 ## Files
 
 | file | bytes |
 |---|---|
-| eh-vga.png | 47031 |
-| eh-vga-plate.png | 45210 |
-| eh-vga-true.png | 75665 |
-| eh-views.png | 91614 |
-| eh-cga.png | 21993 |
-| eh-cga-plate.png | 20195 |
-| eh-cga-views.png | 34395 |
-| eh-herc.png | 30572 |
-| eh-herc-plate.png | 29579 |
+| eh-vga.png | 47041 |
+| eh-vga-plate.png | 45220 |
+| eh-vga-true.png | 75695 |
+| eh-views.png | 91672 |
+| eh-cga.png | 21988 |
+| eh-cga-plate.png | 20191 |
+| eh-cga-views.png | 34415 |
+| eh-herc.png | 30596 |
+| eh-herc-plate.png | 29578 |
 | eh-cover-vga.png | 1130 |
 | eh-cover-cga.png | 1130 |
 | eh-cover-herc.png | 2127 |
 | eh-cover.json | 4468 |
-| eh-herc-views.png | 55427 |
-| eh-cycle.gif | 1108370 |
+| eh-herc-views.png | 55480 |
+| eh-cycle.gif | 1108578 |
 | eh-cycle-base.gif | 676812 |
 | eh-display-options.png | 21626 |
-| eh-views-64x24.png | 91614 |
+| eh-views-64x24.png | 91672 |

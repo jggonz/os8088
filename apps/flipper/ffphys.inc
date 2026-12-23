@@ -1529,7 +1529,32 @@ ffp_move:
     call ffp_cell
     jnz .try
     jmp ffp_take_free
-.stay:                          ; still inside something: stay where it began
+.stay:
+    ; still inside something: the ball stays where the step began - and it is
+    ; a HEAD-ON HIT: back the way it came at half its speed, and a drop
+    ; target it was against falls (the end of Sim.move(); it only stayed, and
+    ; in a notch between two walls hung there for good)
+    mov cl, 1
+    mov ax, [ffs_vx]
+    FP_SHRZ
+    neg ax
+    mov [ffs_vx], ax
+    mov ax, [ffs_vy]
+    FP_SHRZ
+    neg ax
+    mov [ffs_vy], ax
+    mov ax, [ffp_hd]
+    or ax, ax
+    js .st1
+    mov cl, al
+    mov bl, 1
+    shl bl, cl
+    test [ffs_drops], bl
+    jz .st1
+    not bl
+    and [ffs_drops], bl
+    FP_EMIT FFEV_DROP, al
+.st1:
     ret
 
 ; ffp_bounce_m - ffp_move's bounce: the cell's normal is loaded and the speed
@@ -1681,10 +1706,9 @@ ffp_slow:
     sub [ffs_vy], ax
     ret
 
-; =============================================================================
-; ffp_serve - Sim.serve()
-; =============================================================================
-ffp_serve:
+; ffp_plplace - the ball put where a serve puts it: plunger.x, plunger.rest_y
+; - 512 (a serve's place and a launch's). Clobbers AX, DX
+ffp_plplace:
     mov ax, [ffo + FFO_PL_X]
     mov [ffs_x], ax
     mov ax, [ffo + FFO_PL_X + 2]
@@ -1695,6 +1719,13 @@ ffp_serve:
     sbb dx, 0
     mov [ffs_y], ax
     mov [ffs_y + 2], dx
+    ret
+
+; =============================================================================
+; ffp_serve - Sim.serve()
+; =============================================================================
+ffp_serve:
+    call ffp_plplace
     xor ax, ax
     mov [ffs_vx], ax
     mov [ffs_vy], ax
@@ -2424,13 +2455,22 @@ ffp_ball_step:
     mov ax, [ffs_charge]
     or ax, ax
     jz .edge
-    mul word [ffq + FFQ_PL_K]
-    add ax, [ffq + FFQ_PL_V0]
+    ; the PLACE the pull reached (0..15, four to a notch) picks the speed,
+    ; and the launch starts where a serve puts the ball: the same sixteen
+    ; flights every time (sim/CHANGES.md, "sixteen launches")
+    dec ax
+    xor dx, dx
+    div word [ffq + FFQ_PL_SUB]
+    shl ax, 1
+    mov bx, ax
+    mov ax, [ffq + FFQ_PL_V0 + bx]
     neg ax
     mov [ffs_vy], ax
+    call ffp_plplace
     xor ax, ax
     mov [ffs_vx], ax
     mov [ffs_charge], ax
+    mov word [ffp_rkey], 0FFFEh ; (the ball was put somewhere: no cell is remembered)
     FP_EMIT FFEV_PLUNGE
 .edge:
     ; --- entering a region ----------------------------------------------------------
