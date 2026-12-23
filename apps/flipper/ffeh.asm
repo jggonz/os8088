@@ -14,7 +14,7 @@ FFT_NTSZ    equ 8 * 544         ; the faces' normals: 163 + 163 + 206 places
 %define FFT_HOOKS ffx_init, ffx_setup, ffx_reset, ffp_step, ffx_cell, ffx_dropq, ffx_dropdn, \
     ffx_newgame, ffe_props, ffe_ride, ffx_where, ffx_event, ffx_flipdn, ffx_sfx, ffe_held, \
     ffe_objective, ffx_figs, ffx_fig, ffx_pageq, ffe_skillpic, ffx_clipq, ffe_msecs, ffx_clippl, \
-    ffe_muswant, ffx_abegin, ffx_alamp, ffx_atarget, ffx_clips, FFOB_STAT
+    ffe_muswant, ffx_abegin, ffx_alamp, ffx_atarget, ffx_clips, FFOB_STAT, 0
 %include "ffthead.inc"
 
 %include "ffehp.inc"            ; the model: its held states, its step

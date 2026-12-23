@@ -375,8 +375,78 @@ ffv_v_dtext:
     cmp al, 3
     je .bar
     cmp al, 4
-    jne .line
+    jb .line
+    jne .n4
+    mov dx, 1000h               ; (AL = 4: the last eight rows)
+    mov cx, 8
+.n4:
+    cmp al, 6
+    jb .pic0
+    je .anew
+    cmp al, 7
+    jne .rect
+    mov ax, fd_font3            ; AL = 7: WHERE THE LETTERS ARE, in this segment:
+    mov dx, fd_font             ; the 3 x 5, the 5 x 7 and its rows' dots
+    mov cx, fd_dbl
+    FF_VERB_OUT
+.pic0:
     jmp .pic
+.rect:                          ; AL = 8: CH rows from DH, CL bytes of each from DL,
+    push cx                     ; as they are at ES:SI
+    push dx
+    push ds
+    push es
+    pop ds
+    pop es
+    mov al, dh
+    xor ah, ah
+%rep 4
+    shl ax, 1
+%endrep
+    add al, dl
+    add ax, fd_tcv
+    mov di, ax
+    mov dl, ch
+    mov bl, cl
+    xor bh, bh
+    mov ax, FD_ROWB
+    sub ax, bx                  ; AX = from a row's end to the next
+.rr:
+    mov cx, bx
+    rep movsb
+    add si, ax
+    add di, ax
+    dec dl
+    jnz .rr
+    push es
+    pop ds
+    pop dx
+    pop cx
+    add cl, dl
+    dec cx                      ; CL = the last byte
+    call fd_mark
+    FF_VERB_OUT
+.anew:
+    ; AL = 6: THE LINES' LAYER AS IT BEGAN, after a table's own pages: dark, the
+    ; rule, no line on it
+    push ds
+    pop es
+    xor ax, ax
+    mov di, fd_tcv
+    mov cx, FD_ROWS * FD_ROWB / 2
+    rep stosw
+    mov di, ffv_dshad
+    mov cx, (12 + 2 * FFW_COLS) / 2
+    dec ax
+    rep stosw
+    xor dx, dx                  ; (every row is owed)
+    mov cx, (FD_ROWS << 8) | (FD_ROWB - 1)
+    call fd_mark
+    mov dx, 0x0802
+    mov cx, 0x0100 | FFW_BAR
+    mov al, 1
+    call fd_bar
+    FF_VERB_OUT
 .line:
     push ax
     push ds
@@ -433,54 +503,76 @@ ffv_v_dtext:
 .out:
     FF_VERB_OUT
 .pic:
-    ; DOT ROWS 16 TO 23 AS THEY ARE TO BE (FLIPPER-SPEC 58.5), 16 canvas bytes
-    ; each at the engine's ES:SI: a row's bytes from the first that differs
-    ; are stored, and the span from there to the last that differs is marked
+    ; DOT ROWS AS THEY ARE TO BE (FLIPPER-SPEC 58.5, 86), CX of them from DH, 16
+    ; canvas bytes each at the engine's ES:SI: a row's bytes from the first that differs
+    ; to the last are stored and marked
     ; - a blink of one cell is its four bytes on six rows, not eight rows
     push ds
     push es
     pop ds
     pop es                      ; DS:SI = the engine's rows, ES = ours
-    mov di, fd_tcv + 16 * FD_ROWB
-    mov dh, 16
+    mov dl, cl                  ; DL = the rows
+    mov al, dh
+    xor ah, ah
+%rep 4
+    shl ax, 1
+%endrep
+    add ax, fd_tcv
+    mov di, ax
 .pr:
-    mov cx, FD_ROWB
-    repe cmpsb
+    mov cx, FD_ROWB / 2         ; (by words: the first that differs...
+    repe cmpsw
     je .pn
+    mov bl, FD_ROWB / 2 - 1
+    sub bl, cl
+    shl bl, 1                   ; BL = its first byte
+    shl cx, 1
+    add si, cx                  ; ...and from the row's end the last)
+    add di, cx
+    push si
+    push di
+    dec si
     dec si
     dec di
-    mov bl, FD_ROWB - 1
-    sub bl, cl                  ; BL = the first byte that differs...
-    mov bh, bl                  ; ...BH the last
-    mov ah, bl
+    dec di
+    mov cx, FD_ROWB / 2
+    std
+    repe cmpsw
+    cld
+    mov bh, cl
+    shl bh, 1
+    inc bh                      ; BH = its last byte
+    pop di
+    pop si
+    push si
+    push di
+    sub si, FD_ROWB
+    sub di, FD_ROWB
+    xor ch, ch
+    mov cl, bl
+    add si, cx
+    add di, cx
+    mov cl, bh
+    sub cl, bl
     inc cx
-.pc:
-    lodsb
-    cmp al, [es:di]
-    je .ps
-    mov bh, ah
-.ps:
-    stosb
-    inc ah
-    loop .pc
+    shr cx, 1
+    rep movsw                   ; those between go in
     push ds
     push es
     pop ds
-    push si
-    push di
     push dx
     mov dl, bl
     mov cl, bh
     mov ch, 1
     call fd_mark
     pop dx
+    pop ds
     pop di
     pop si
-    pop ds
 .pn:
     inc dh
-    cmp dh, FD_ROWS
-    jb .pr
+    dec dl
+    jnz .pr
     push es
     pop ds
     mov di, ffv_dshad + 12 + FFW_COLS ; (line 2's words are not on its rows)

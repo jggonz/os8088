@@ -1191,9 +1191,50 @@ class _Poles:
 # --------------------------------------------------------------------------
 # what it says and plays, for now
 # --------------------------------------------------------------------------
+def _page_order():
+    out = []
+    for line in (ROOT / "apps/flipper/ffk640a.inc").read_text().splitlines():
+        m = re.match(r"^\s+FFWP\s+([\w, ]+)$", line)
+        if m:
+            out += m.group(1).lower().replace(" ", "").split(",")
+    return out
+
+
+PAGE_ORDER = _page_order()                         # FFWP_*: the pages by number
+PAGE_VALUES = {k[5:]: v for k, v in A.items() if k.startswith("FFWV_")}
+PAGE_WIDEST = dict(SCORE=9, HIGH=9, TOTAL=9, POINTS=9, BALL=1, KB=4, SECS=2, LEFT=2, NEXT=1, MULT=1, N=1,
+                   CARD=6, PROGRAM=9, OP=3, S=1, VWORD=16, LITWORD=10, ENOUGH=14)
+PAGE_WIDEST["memory", "KB"] = 3                     # (a thousand is BOOT's alone)
+
+
+def pages_blob():
+    """The displays' pages (k640/clips/kscenes.json; tools/ffpages.py)."""
+    import ffpages
+
+    def words(page, e):                            # what depends on more than the page
+        if page.startswith("video") and e["y"] == 11:
+            return "{VWORD}"
+        return {("bug", 17): "{LITWORD}", ("high", 19): "{ENOUGH}"}.get((page, e["y"]))
+
+    return ffpages.pack(json.loads((DIR / "clips/kscenes.json").read_text()), PAGE_ORDER, PAGE_VALUES, PAGE_WIDEST,
+                        constant=("VWORD",), rename=words)
+
+
+CLIPS = ["post", "signal", "video", "disk", "halt", "memfull", "parity", "boot", "gameover"]      # FFKC_* less one
+
+
+def clip_blob(card=None):
+    import ffdmd
+    blob, clips = ffdmd.build([DIR / "clips" / (n + ".json") for n in CLIPS], quiet=True)
+    assert all(m["fps"] == 12 for m, _, _ in clips)
+    assert all(A["FFKC_" + n.upper()] == i + 1 for i, n in enumerate(CLIPS))
+    assert struct.unpack_from("<H", blob, 4)[0] == len(blob)
+    return blob + pages_blob()                     # (ffpages.inc finds them by the clips' own length)
+
+
 def text_chunk():
-    """FFC_SCENES #0: no words yet (FLIPPER-SPEC 78)."""
-    return struct.pack("<HHHH", *[A["FFW_SIZE"]] * 4)
+    """FFC_SCENES #0: no lines of words - its displays are pages of its own."""
+    return bytes(A["FFW_SIZE"])
 
 
 # FOR NOW: an effect of Event Horizon's bank for each event that has a cousin
@@ -1251,11 +1292,11 @@ F_EV["last"] = F.A["FFEV_LAST"]
 
 def describe():
     """This table into fftable: from here fftable.build() is 640K's."""
-    F.use(A=A, TABLE=dict(name=b"640K", code="ffk640"), NEEDKB=dict(vga=254, cga=244, herc=340), DISPLAYS=DISPLAYS, CYCLES=[],
+    F.use(A=A, TABLE=dict(name=b"640K", code="ffk640"), NEEDKB=dict(vga=281, cga=271, herc=373), DISPLAYS=DISPLAYS, CYCLES=[],
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk,
           coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store,
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,
-          clip_blob=lambda card=None: None, attract_chunk=lambda: None, help_words=help_words,
+          clip_blob=clip_blob, attract_chunk=lambda: None, help_words=help_words,
           ball_pixels=ball_pixels, ball_chunk=ball_chunk, ball_palette=ball_palette, _ball=lambda: (None, _Poles()),
           POLE0=tuple(ball_()["start"]), flip_store6=flip_store6, second_ball=lambda: second_ball()[0], keep_whole=keep_whole)
     return F

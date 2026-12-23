@@ -38,14 +38,20 @@ ffk_where:
 .r:
     ret
 
-; ffe_held - NO BALL MOVES: held, but not on the bus. -> CL = 1
+; ffe_held - NO BALL MOVES: held, but not on the bus. -> CL = 1; 2 on the bus while it
+; keeps the ball for a VIDEO card's clip
 ffe_held:
     xor cx, cx
     cmp word [ffs_state], FFST_PLAY
     je .r
     cmp word [ffs_state], FFST_BUS
-    je .r
+    je .bus
     inc cx
 .r:
+    ret
+.bus:
+    cmp word [ffs_bus_lock], cx
+    je .r
+    mov cl, 2
     ret
 

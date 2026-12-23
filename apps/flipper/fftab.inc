@@ -17,7 +17,7 @@
 ;   THE ENGINE TO A TABLE  by the near pointers in the image's head, FFTH_*, which
 ;       the engine keeps a copy of ([ffth]). They too are only added to.
 ; =============================================================================
-FF_IFACE    equ 1               ; the interface. Another number: a launch is
+FF_IFACE    equ 2               ; the interface. Another number: a launch is
                                 ; refused with a sentence. It moves when an old
                                 ; table can no longer run, not when a name or a
                                 ; hook is added
@@ -55,7 +55,8 @@ FFTH_EVENT   equ 48              ; an event, AH its code and AL its argument, af
 FFTH_FLIPDN  equ 50              ; a flipper's key went down: BX = 2 x FFSO_*
 FFTH_SFX     equ 52              ; ...and before: DX = the code's effect and priority,
                                 ; which its argument may change. Keeps AX, SI
-FFTH_HELD    equ 54              ; -> CL = 1: no ball moves
+FFTH_HELD    equ 54              ; -> CL = 1: no ball moves; 2: one does, but a clip
+                                ; may play (a bus that will not let go of it)
 ; the displays (ffdisp.inc): FFTH_WORDS 0 = no words yet, and none of these asked
 FFTH_WORDS   equ 56              ; -> AL = what to shoot: its place in the text
 FFTH_FIGS    equ 58              ; -> DX = every figure the words may show, in one
@@ -63,8 +64,14 @@ FFTH_FIG     equ 60              ; AH, AL = a figure's code (FFWC_*, not a secon
                                 ; the best score's, the score's) -> AL = its
                                 ; digit, or from FFWC_NUM DX:AX
 FFTH_PAGEQ   equ 62              ; -> CF = 1: a page of its own is up, AX = 0400h and
-                                ; DX its signature
-FFTH_PAGE    equ 64              ; that page's picture sent (or its rows dark)
+                                ; DX its signature; AH = 6, THE WHOLE DISPLAY is
+                                ; the table's (FLIPPER-SPEC 86): none of the
+                                ; engine's lines are sent
+FFTH_PAGE    equ 64              ; that page's picture sent (or its rows dark); for
+                                ; AH = 6, every image: what it wants of its page
+                                ; drawn and sent, out of [ffe_dleft]
+                                ; PIT counts -> AL = 0: nothing of it waits. Asked
+                                ; again before the sync when something does
 FFTH_CLIPQ   equ 66              ; a clip shows: CF = 1, it ends now; else ZF = 1, its
                                 ; last frame stays when it is past it
 FFTH_SECS    equ 68              ; -> AX = the seconds a mode has left (0: none runs)
@@ -81,4 +88,8 @@ FFTH_CLIPS   equ 80              ; its clips: a byte, how many; a byte, the one 
                                 ; may WAIT for the ball to stop (0FFh none); then
                                 ; a byte each, its rank when two are asked for
 FFTH_STAT    equ 82              ; the status page's place in the text (FFTH_WORDS)
-FFTH_SIZE    equ 84
+; ...and for a table that draws its displays itself (FFTH_PAGEQ's AH = 6)
+FFTH_ASK     equ 84              ; 0, or a step's events are done: -> AL = the clip
+                                ; they ask for, 0FFh none; the events are not
+                                ; looked up in the words then (FFW_EV)
+FFTH_SIZE    equ 86

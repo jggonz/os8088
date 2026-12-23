@@ -3142,6 +3142,11 @@ at line 488 (with the clips behind it the second band may begin no higher
 than line 473, and the raw ball chunk must fit it). The Hercules has its
 `tilt` clip.
 
+**The VGA and the CGA have the second map behind the clips** in one claim, when
+both go into 64KB (640K's, whose map is 12,000 bytes: 24,702 and it). The VGA had
+eight claims with a second ball and none left for its band buffer. Event
+Horizon's map is 60,000 bytes and has its own.
+
 *(Built first and taken out: the clips read LAST, behind the band already
 in its claim. One read backwards through the file: 0.95 s on the launch.)*
 
@@ -4346,8 +4351,8 @@ colours as help opens.
 
 Two refusal lines, the same for every table, and a word the spine sets to show
 one (`FFE_NOTEP`, in the engine's header: low byte which, high byte the frames it
-stays, counted down by `ffe_display`). A table whose displays have no words yet
-(640K) has nowhere to show it: the word is cleared and the game goes on.
+stays, counted down by `ffe_display`). A table that draws its displays itself
+(640K, section 86) has it over its page, as it has the pause.
 
 ### 66.6 The check, and what it costs (measured 2026-12-23, MartyPC)
 
@@ -4725,7 +4730,9 @@ turning pattern.
 
 - **No level 1.** `FFC_COLL` #1 is the regions grid alone, 12,000 bytes: a
   claim of 13KB where Event Horizon's is 61KB.
-- No clips, no attract show, no words yet: `FFC_SCENES` #0 is an empty head.
+- No lines of words: `FFC_SCENES` #0 is an empty head. #1 is its nine clips and,
+  behind them in one chunk, its 54 pages (section 86).
+- No attract show.
 - The sound's bank is Event Horizon's, with no song: an event plays its
   cousin's effect there (`COUSIN`). For now.
 
@@ -4868,11 +4875,18 @@ game to game; the rest is by table:
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| 640K, at the first frame | 198 in 5 | 238 in 6 | 333.5 in 7 |
-| 640K, at most while it loads | 247.5 | 238 | 333.5 |
+| 640K, at the first frame | 225.5 in 5 | 264.5 in 6 | 366.5 in 8 |
+| 640K, at most while it loads | 275 | 264.5 | 366.5 |
 | Event Horizon, at the first frame | 217 in 5 | 311.5 in 7 | 398.5 in 7 |
 | Event Horizon, at most while it loads | 266.5 | 311.5 | 398.5 |
 
+- The displays (sections 86, 87) are 26.5KB of 640K's, 33 on the Hercules: the
+  clips 21, the pages 4, a cluster to read them with; on the Hercules they stand
+  behind the picture's second band (section 56), which makes one claim more.
+- **A 512KB machine has 403KB free at the desktop** (measured, a CGA). 640K asks for
+  326 there (the engine with it) and has it. A Hercules asks for 428: NOT THERE, by
+  25KB. Without the displays it asked for 394. Event Horizon asks for 460 on a
+  Hercules and has never fitted one.
 - The VGA holds a 48KB band buffer while it loads.
 - 640K's on the Hercules: the module 44, the collision map with the bank 51,
   the regions grid behind the poses and the blur frames 35 and 64, the picture
@@ -4891,11 +4905,10 @@ game to game; the rest is by table:
 | the palette a VIDEO card changes | 256 colours by state (`k640-build.json`): a list of ranges and a few entries a window, as the mood's; the CGA's 3D8h and 3D9h together in the retrace. Runs held in one plain colour until their card is in | `FFV_PAL`'s mood path takes 64 entries; `FFJK_MOOD`'s record holds one state |
 | the ball's swap | a second frame set, 28.5KB, VGA alone, and its 16 colours: the segment the module reads its frames from, changed at an image's edge | a sixth claim |
 | the props | `KPROPS.md`'s list | `ffe_props` in `ffk640p.inc`; `ffe_ol` has room for every sprite |
-| the displays, clips | the words, and what they say when, by `ffs_clip`, which already says which clip a hold is for | the hooks `WORDS` to `CLIPPL` (section 85.2), 0 in `ffk640.asm` until then; the director is the engine's |
 | the music's fittings | four fittings that share their bar lines, by the SOUND card; the bank and song in `k640/music` | `MUSWANT`; `FFC_MUSIC` |
 | Turbo's 5 steps for 4 | `FFQ_STEPS_TURBO` is in the constants. At every refresh it is two images of 5 / 2 | `ffe_play`, where it reads `FFQ_STEPS` |
 | SCREEN SAVER | the palette's dark state and what is touched lit | with the VIDEO palettes |
-| attract, help | a show (`FFC_ATTRACT`) and three hooks | `ABEGIN`, `ALAMP`, `ATARGET`; without a show there is none |
+| attract | a show (`FFC_ATTRACT`) and three hooks | `ABEGIN`, `ALAMP`, `ATARGET`; without a show there is none |
 
 The rows of `FFJ_FL` and `FFJ_BLINK` are in the chunk, empty.
 
@@ -5116,7 +5129,7 @@ program names them all, in order, and the build stops when one is missing.
 | at a launch, at a new game | `INIT`, `SETUP`, `RESET`, `NEWGAME` |
 | in a step | `STEP`, `CELL`, `DROPQ`, `DROPDN` |
 | in an image | `PROPS`, `RIDE`, `WHERE`, `FLIPDN`, `EVENT`, `SFX`, `HELD`, `MUSWANT` |
-| by the displays, when `WORDS` is not 0 | `WORDS`, `FIGS`, `FIG`, `PAGEQ`, `PAGE`, `CLIPQ`, `SECS`, `CLIPPL`; the words `CLIPS`, `STAT` |
+| by the displays, when `WORDS` is not 0 | `WORDS`, `FIGS`, `FIG`, `PAGEQ`, `PAGE`, `CLIPQ`, `SECS`, `CLIPPL`; the words `CLIPS`, `STAT`; `ASK`, for a table that says its clips and its messages itself (section 86) |
 | by attract, when the file has a show | `ABEGIN`, `ALAMP`, `ATARGET` |
 
 `FFQ` (the constants) and `FFO` (the props) begin with what the engine reads, at
@@ -5125,8 +5138,9 @@ there, in `FFQ_CAP` and `FFO_CAP` bytes.
 
 **When the interface changes** so that a table built before would not run -
 a head word or a hook moved, a shared state, `FFQ` or `FFO` place, a constant of
-`ffeqs.inc` a table has built in - `FF_IFACE` moves. A new name or a hook at the
-end does not move it. A launch refuses a table of another interface, or one that
+`ffeqs.inc` a table has built in - `FF_IFACE` moves. A new name at the list's end
+does not move it; a hook at the end does, for the head has no word of its own
+size (it is 2 since `ASK`). A launch refuses a table of another interface, or one that
 uses a name this engine has not got, with "This table wants another version."
 
 ### 85.3 Where it goes
@@ -5157,12 +5171,12 @@ Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 
 | | bytes |
 |---|---|
-| the shared engine, unpacked | 20,160 and the table's room |
+| the shared engine, unpacked | 20,400 and the table's room |
 | Event Horizon's code | 8,190, about 8,030 as it is in the file with its fixups |
-| 640K's | 9,046, and 9,093 |
-| `FLIPPER.O88` | 54,749, for any number of tables (the help pages and the half-steps are 4,600 of it) |
-| `EVENTHZN.FFT`, `K640.FFT` | 272,373 and 247,732 |
-| a 360KB floppy with the package and one table | 323 clusters of 354, or 299 |
+| 640K's | 14,484, and 13,900 (its displays: 5,400) |
+| `FLIPPER.O88` | 55,853, for any number of tables (the help pages and the half-steps are 4,600 of it) |
+| `EVENTHZN.FFT`, `K640.FFT` | 272,373 and 268,212 (its clips and pages, 18,500; its code) |
+| a 360KB floppy with the package and one table | 324 clusters of 354, or 320 |
 | a 1.44MB floppy | the package and FIVE tables of Event Horizon's size (533 clusters each of 2,847) |
 
 A new table adds nothing to the package. `make flipper` prints both.
@@ -5188,3 +5202,79 @@ disk is changed and stay: 36, 32 or 40KB and 1.5KB held at the desktop, by card.
 
 About 250 bytes of the spine and 150 of the window. Not small enough to come in
 with this step.
+
+## 86. A table that draws its displays itself (`ffpages.inc`, `tools/ffpages.py`)
+
+Event Horizon's displays are the engine's three lines (section 29). 640K's are 54
+whole pictures of 64 x 24 dots, of words in two sizes, boxes, bars, pictures and
+figures (`k640/clips/kscenes.json`). What is the same for any such table is source
+that a table's code includes; the package has only what a module must do.
+
+**The pages are data**, 4,013 bytes behind the clips in their chunk, made from
+the JSON by `tools/ffpages.py` (its head has every byte): a page is a list of OPS -
+text, box, picture, bar, the bank, the ball, a card slot - what several pages have
+is there once, and a picture is stored as it is laid. The tool also draws them back;
+`python3 tools/ffpages.py --selfcheck` holds 972 drawings to `kclips.py`'s own.
+
+**A page is drawn in the table's room**, a canvas of 384 bytes, while the old one
+stands, and then goes to the module eight rows an image. From then on an op that
+shows a figure or blinks is looked at, and drawn again when what it shows is
+another: a score by the figures that differ, a bar by the difference, and only the
+bytes that were drawn go. Three verbs of `FFV_DTEXT` do that (5, 8, and 7, which
+says where the letters are); 6 puts the engine's own layer back for a pause and for
+why help is refused.
+
+**When.** With no ball moving, in the engine's display part, as a line of words. With
+one on the move it is `ffe_dlate`'s, in what the frame turned out to have left before
+its sync: nothing is asked for before. Each op is given its measured cost and waits
+for an image that has it; after 12 images with no time at all one is drawn all the
+same. `[ffth + FFTH_ASK]` not 0 says that the table's events are its own and asks it
+for the clip a step wants.
+
+| clocks, 4.77 MHz 8088 | median | 95 in 100 |
+|---|---|---|
+| a page's ops fetched, its canvas dark | 6,100 | 6,600 |
+| a line of small words | 7,300 | 10,300 |
+| a score, drawn whole / by what differs | 13,600 | 21,200 / about 7,000 |
+| a card slot | 5,400 | 5,700 |
+| eight rows to the module | 12,300 | 12,400 |
+| the look at a page that stands | 1,200 and 500 a figure | |
+
+## 87. What 640K's displays show (`ffk640w.inc`)
+
+Ported from the page the owner has played (`k640/page/kpage.js`: `say`, `tickPages`,
+`pageNow`, `objective`, `values`): one message up and three that wait, by rank; the
+objective and the status page by turns, four seconds and two; Turbo's page by turns
+with both; the bus's page with the ball on it; the bonus counting; at the game's end
+the score, the new best if it is one, the best. The clock is the model's steps, so a
+pause stops it. The best score a table came with is 640,000.
+
+- **The clips are asked for by `ffs_clip`**, which says which clip a hold is for
+  (`k640/MODEL.md` 3): a clip begins with its hold and ends with it, and a lost
+  ball's and the game over's at their own last frame. The bus holds the ball for a
+  VIDEO card's clip: `ffe_held` answers 2 there, a ball that moves and a clip that
+  may play. The view takes a display and the ball's line in together, by section
+  43's rule.
+- During the launch the bus's page is made ready behind the clip, which ends on its
+  picture.
+- `640K IS ENOUGH` is under the best score only while that is the table's own
+  (`KCLIPS.md`; the page shows it always).
+
+**The check** (`tests/flipper/ffk2.py --displays`, rows `flipper-k640-displays-*`): one
+game of 217 s, put where each thing begins, is played key for key by the page's own
+scripts (`ffkpage.js`, in node) and by the guest through its real frame. At every
+image each dot must be the page's, of now or of one of the last images; the clips
+must be the page's frame for frame, and the glass what the module holds.
+
+| 2026-12-23, half refresh | VGA | CGA | Hercules |
+|---|---|---|---|
+| images; pages met; clips | 7,573; 50; 9 | 6,491; 48; 9 | 5,409; 47; 9 |
+| dots all the page's of now | 82% | 93% | 93% |
+| ...of the last half second | 96% | 99.9% | 99.8% |
+| a clip's frames right | all but one | all | all |
+| the glass is the layer's | 228 of 228 | 314 of 315 | 232 of 232 |
+| late frames in that game, and with the displays dark | 350, 215 | 81, 40 | 89 |
+| late frames in `--frames`' game of 768 | 40 (23 before) | 8 | 10 |
+
+A VGA has the least time left, and MartyPC's is a floor: there a page can stand a
+second late when a ball is cradled.

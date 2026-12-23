@@ -648,6 +648,269 @@ def played(card, images, shots=True, seed=0):
     return ok
 
 
+def story(card, secs=None):
+    """A game that meets every page and every clip (FLIPPER-SPEC 87): the player
+    alone for a while, then the model put where each thing begins. -> what
+    tests/flipper/ffkpage.js answers: the keys, the pages, the dots."""
+    rate, per = RATE[card], 4
+    at, stage, hold, t = lambda s: int(s * rate / per), [], [], 13.0                  # noqa: E731
+    calm = dict(mode=0, mode_t=0, dlit=1, tilted=0, turbo=0, heat=0, hot=0, save_t=0, parts=0, clip=0, bus_lock=0, gate=1)
+    for n in range(1, 6):                              # each program: the drive, its page, the bus, its run, its end
+        stage.append([at(t), dict(calm, to="DISK", next_mode=n, cards=[3, 1, 1, 1, 1])])
+        stage.append([at(t + 7), dict(mode_t=rate // 2)])
+        if n == 4:                                     # (two slots of the three already)
+            stage[-1:] = [[at(t + 7), dict(to="SLOT:3", recalc=0b10001, mode=4)], [at(t + 9.5), dict(mode_t=rate // 2)]]
+            t += 2.5
+        t += 9
+    stage.append([at(t), dict(calm, to="DISK", progs=31, cards=[3, 2, 1, 1, 0])])      # it boots
+    stage.append([at(t + 9), dict(to="CHIP")])
+    stage.append([at(t + 13), dict(mode_t=rate // 2, xlit=0, fulls=0)])
+    t += 17
+    stage.append([at(t), dict(calm, to="CHIP", fulls=0, xlit=0)])                      # the last chip; HLT; its ball
+    stage.append([at(t + 6), dict(calm, to="CAP", pch=0, pcv=4000, pcup=1, xlit=1)])
+    t += 11
+    stage.append([at(t), dict(calm, to="BUG", kickback=0)])
+    stage.append([at(t + 2.2), dict(calm, to="SWITCH", kickback=1)])
+    stage.append([at(t + 4.4), dict(calm, to="DRIVESHUT", cards=[1, 1, 1, 0, 1], gate=0)])
+    stage.append([at(t + 6), dict(calm, to="SLOT:2", cards=[1, 1, 1, 1, 1], lit=7, dlit=0)])
+    stage.append([at(t + 8.2), dict(calm, to="SLOT:2", cards=[3, 3, 3, 3, 3], lit=7)])
+    t += 10.4
+    for k in range(15):                                # each card at each level
+        i, lv = k % 5, k // 5
+        stage.append([at(t), dict(calm, to="SLOT:%d" % i, cards=[lv] * 5, parts=lv + 1, lit=i, progs=0)])
+        t += 3.6 + 1.5 * (i == 0)
+    stage.append([at(t), dict(calm, to="CAP", turbo=1, cards=[3, 3, 3, 3, 3])])        # Turbo, too long
+    stage.append([at(t + 4), dict(turbo=1, heat=ffk640.sim(card).K["HEAT_MAX"] - 300)])
+    t += 8
+    stage.append([at(t), dict(calm, to="DRAIN", save_t=500)])                          # a ball saved
+    t += 7
+    stage.append([at(t), dict(calm, to="DRAIN", ball=1, extra=0, kb=144, cards=[1, 1, 2, 1, 1])])        # one lost
+    t += 4
+    stage.append([at(t), dict(calm, to="CAP", tilt_m=0)])                              # shaken until it tilts
+    hold += [[at(t) + 4 * k, at(t) + 4 * k + 1, 8] for k in range(1, 20)]
+    stage.append([at(t + 3), dict(to="DRAIN")])
+    t += 7
+    hold.append([at(t), at(t + 14), 0])                # (served, and then nobody gets off the bus)
+    stage.append([at(t), dict(calm, state=3, timer=2, ball=2)])
+    hold.insert(0, [at(t + 1), at(t + 1) + 1, 1])
+    t += 14
+    stage.append([at(t), dict(calm, to="DRAIN", ball=3, score=702900, extra=0, kb=208)])   # the game's end, a new best
+    t += 19
+    q = dict(card=card, rate=rate, per=per, images=at(min(secs or t, t)), seed=8, hold=hold, stage=stage)
+    out = subprocess.run(["node", str(ROOT / "tests/flipper/ffkpage.js")], input=json.dumps(q), check=True,
+                         capture_output=True, text=True).stdout
+    return json.loads(out)
+
+
+def displays(card, secs=None):
+    """WHAT THE DISPLAYS SHOW IS WHAT THE PAGE SHOWS (FLIPPER-SPEC 87): the same
+    game, key for key, played by the page the owner has played (its own scripts:
+    ffkpage.js) and by the guest through its real frame. At every image the text
+    layer - or the clip's - must be the page's own dots, of this image or of one
+    of the last few: how many is what is counted. And the glass: each display's
+    lines in the view are the layer's, as they stood within half a second."""
+    ref = story(card, secs)
+    import ffdmd
+    F = [bytes.fromhex(f) for f in ref["frames"]]
+    names = {v: k for k, v in enumerate(ffk640.PAGE_ORDER)}
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m, pic = g.m, Picture(card)
+        np = pic.np
+        g.setting("Digit1", T.A["FFS_RATE2"], False)
+        m.pause()
+        m.write(g.eat("ffe_tn"), struct.pack("<H", 0))
+        m.write(g.eat("ffe_tgo"), b"\2")
+        m.bp_exec(g.eat("..@ffe_t_tbatch")); m.run()
+        assert m.wait_stop(60) == "breakpoint"
+        m.bp_exec()
+        s0 = g.state()
+        put = lambda n, b: m.write(g.eat(n), b)        # noqa: E731
+        put("ffe_ti", b"\0\0"); put("ffe_tn", struct.pack("<H", 255)); put("ffe_tin", bytes([ref["images"][0][0]]))
+        put("ffe_tgo", b"\3")
+        if os.environ.get("FF_DARK"):                  # (the displays never written: what the late frames are without)
+            put("ffth", m.read(g.eat("ffth"), 56) + b"\0\0")
+        m.bp_exec(g.eat("..@ffe_t_end"))
+        stage, edges = {}, struct.unpack("<HH", m.read(g.eat("ffp_sg1"), 2) + m.read(g.eat("ffp_sb1"), 2))
+        for i, f in ref["stage"]:
+            stage.setdefault(i, {}).update(f)
+        bss, lag, bad, pages, clips, cbad, hist, off, late_, most, other, apart, glass, was_, shot, before = g.vat("ffv_dbss"), {}, 0, {}, {}, [], [], 0, [], RATE[card] // 8, [], None, [0, 0], None, {}, None
+        for i, (keys, page, a, b, state, x, y, score, over_, dots, more) in enumerate(ref["images"]):
+            if i in stage:
+                f = stage[i]
+                for k, v in f.items():
+                    fmt = "<5H" if isinstance(v, list) else "<i" if k in ("x", "y", "score") else "<I" if k == "drops" else "<H"
+                    v = v if isinstance(v, list) else [v & 0xFFFF if fmt == "<H" else v]
+                    put("ffs_" + k, struct.pack(fmt, *v))
+                    if k in ("score", "kb", "ball"):   # (what the last step with events left, as the display kept it)
+                        put("ffkw_%s0" % k, struct.pack(fmt, *v)[:1 if k == "ball" else 4])
+                if "x" in f:
+                    put("ffe_tjk", b"\1")
+                if "gate" in f:                        # (what a fast move asks first: the door's and the bank's edges)
+                    put("ffp_sg1", struct.pack("<H", 0 if f["gate"] else edges[0]))
+                if "drops" in f:
+                    put("ffp_sb1", struct.pack("<H", edges[1] if f["drops"] else 0))
+            put("ffe_tin", bytes([keys] * 2)); put("ffe_ti", b"\0\0")      # (the index moves on behind the stop)
+            m.run()
+            if m.wait_stop(60) != "breakpoint":
+                g.shot("k640-%s-stuck.png" % card)
+                raise AssertionError("image %d never ended (%s)" % (i, m.status()))
+            w = lambda n, k="H": struct.unpack("<" + k, m.read(g.eat(n), struct.calcsize("<" + k)))      # noqa: E731
+            got = w("ffs_state") + w("ffs_x", "ii") + w("ffs_score", "i")
+            if got != (state, x, y, score):
+                off += 1
+                if off == 1:
+                    print("     THE GAMES PART at image %d: the page's state, place and score %s, the guest's %s"
+                          % (i, (state, x, y, score), got))
+                    print("       its speed, the captive ball, the bug, band, switch, door, lit slot, chips, cards: %s, the guest's %s; an image before %s" % (
+                        more, sum((w("ffs_" + n) for n in ("vx", "vy", "pch", "pcv", "bug_i", "bug_on")), ()) + w("ffk_band", "B")
+                        + w("ffs_kickback") + w("ffs_gate") + w("ffs_lit") + w("ffs_drops", "I") + w("ffs_cards", "5H"), ref["images"][i - 1][4:8] + ref["images"][i - 1][10]))
+                if off > 40:
+                    break
+            clip = m.read(g.eat("ffe_clip"), 1)[0]
+            on, over = m.read(bss, 384), m.read(bss + 384, 384)
+            q = ref["images"][min(i + 1, len(ref["images"]) - 1)]    # (its clock may turn a page an image sooner)
+            hist = (hist[:-1] + [(page, a, b, over_, dots), (q[1], q[2], q[3], q[8], q[9])])[-41:]
+            # (a page that changes goes over eight rows an image, and what moves
+            # on it a thing at a time: each DOT is the page's of one of the last
+            # images, and the oldest of them all is what is counted)
+            k = 1
+            if on not in (F[a], F[b]):
+                see = lambda q: (np.frombuffer(q, np.uint8)[:, None] >> np.array([6, 4, 2, 0]) & 3).ravel()      # noqa: E731
+                left, k = see(on), None
+                todo = np.ones(1536, bool)
+                for n, h in enumerate(reversed(hist)):
+                    todo &= (see(F[h[1]]) != left) & (see(F[h[2]]) != left)
+                    if not todo.any():
+                        k = n
+                        break
+            k = k and max(k - 1, 0) if k is not None else None
+            lag[k] = lag.get(k, 0) + 1
+            if k is not None:
+                pages.setdefault(hist[-2 - k][0], []).append(k)
+            if over_ or clip != 0xFF:                  # THE CLIP: its frame, or the one before
+                name = over_.split()[1] if over_ else None
+                want = [h for h in hist[-4:] if h[3]]
+                if clip == 0xFF or not any(F[h[4]] == over for h in want):
+                    cbad.append((i, over_, clip))
+                else:
+                    clips[name] = clips.get(name, 0) + 1
+            # THE GLASS, one image in five: a display in the view whose rows have all
+            # been written, over two images that changed nothing, is the layer's dots
+            if i % 5 < 2:
+                st = g.state()
+                now_ = (on if clip == 0xFF else over, clip, st["cam"], st["shown"] if "shown" in st else 0,
+                        m.read(g.vat("fd_nd"), 1)[0], m.read(g.vat("ffv_dcur"), 1)[0], m.read(g.vat("ffv_dnone"), 1)[0])
+                if i % 5 and now_ == was_ and not now_[4] and not now_[6] and state != 7:
+                    obs = pic.seen(m, g)[0]
+                    if card == "herc" and pic.yoff is None:
+                        pic.wrong(obs, pic.expect(st))
+                    y0, x0 = pic.yoff if card == "herc" and pic.yoff is not None else (0, 0)
+                    n, px = (72, 8) if card == "herc" else (48, 4)
+                    bx, by = pic.d["disp"][now_[5]]
+                    top = pic.top(st)
+                    a_, b_ = max(by - top, 0), min(by + n - top, pic.d["view"])
+                    if b_ - a_ >= 8 and (st.get("hide") or not by - 40 < st["by"] < by + n + 40):
+                        want = np.array(ffdmd.render(card, now_[0], m.read(g.vat("ffv_dmode"), 1)[0], 80 if card == "vga" else 0),
+                                        dtype=np.uint8)[a_ + top - by:b_ + top - by]
+                        o = obs[y0 + a_:y0 + b_, x0 + bx * px:x0 + bx * px + want.shape[1]]
+                        if card == "vga":              # (an index is one colour, and two are two)
+                            cols = {int(v): set(int(q_) for q_ in o[want == v].ravel()) for v in np.unique(want)}
+                            wrong = sum(len(v) != 1 for v in cols.values()) + (st["look"] != 1 and len(set(map(frozenset, cols.values()))) != len(cols))
+                        else:                          # (the CGA's look has no dim: k640-build.json)
+                            wrong = int(((o != want) & (o != 9)).sum())
+                        glass[0] += 1
+                        if wrong:
+                            glass[1] += 1
+                            if glass[1] <= 3:
+                                g.shot("k640-%s-display%d.png" % (card, glass[1]))
+                                print("     THE GLASS at image %d (%s): %d of the display's dots are not the layer's%s" % (i, page, wrong, " (look %d: %s)" % (st["look"], cols) if card == "vga" else ""))
+                was_ = now_
+            if page != before and page not in shot:
+                shot[page] = i + 12
+            if i in shot.values() and os.environ.get("FF_SHOTS"):
+                g.shot("k640-%s-page-%s.png" % (card, over_.split()[1] if over_ else page))
+            before = page
+            if k is None or k > most:
+                late_.append((i, page, k))
+            theirs = ffk640.PAGE_ORDER[min(m.read(g.eat("ffg_pg"), 1)[0], 53)]
+            if theirs != page and not over_:           # (the page the guest draws, when it can be seen)
+                apart = apart if apart and apart[1:3] == (page, theirs) else (i, page, theirs)
+                if i - apart[0] == 3 * most:
+                    other.append(apart)
+            else:
+                apart = None
+            if k is None:
+                bad += 1
+                if str(i) in os.environ.get("FF_DOTS", "").split(","):
+                    print("     image %d (%s; the guest's page %s, clip %d): dots that are none of the last forty images'" % (
+                        i, page, ffk640.PAGE_ORDER[min(m.read(g.eat("ffg_pg"), 1)[0], 53)], clip))
+                    want = F[a]
+                    for r in range(24):
+                        f = lambda q: "".join(" .+#"[q[16 * r + c // 4] >> (6 - 2 * (c % 4)) & 3] for c in range(64))      # noqa: E731
+                        print("       |%s|%s|" % (f(on), f(want)))
+        m.bp_exec()
+        s1 = g.state()
+        n = len(ref["images"])
+        late = {k: v for k, v in sorted(lag.items(), key=lambda q: (q[0] is None, q[0] or 0))}
+        print("==== %s: %d images of one game, the page's and the guest's; %d pages of %d and %d clips met; behind by so many "
+              "images: %s; %d never the page's; %d frames, %d late" % (card, n, len(pages), len(names), len(clips), late, bad,
+              s1["frames"] - s0["frames"], s1["miss"] - s0["miss"]))
+        print("     another page than the page's for a second and a half: %s" % (other[:20] or "never"))
+        runs = []                                      # (runs of images: from, to, the page, how far)
+        for i, page, k in late_:
+            if runs and runs[-1][1] >= i - 2:
+                runs[-1] = (runs[-1][0], i, page, k if k is None or runs[-1][3] is None else max(k, runs[-1][3]))
+            else:
+                runs.append((i, i, page, k))
+        print("     more than half a second behind: %d images, in %d runs: %s" % (len(late_), len(runs), runs[:40]))
+        print("     the glass: %d looks at a display that stands, %d not the layer's" % tuple(glass))
+        print("     the clips, images right: %s; wrong: %d%s" % (clips, len(cbad), " (image, the page's, the guest's: %s)" % cbad[:12] if cbad else ""))
+        print("     never met: %s" % ", ".join(sorted(set(names) - set(pages))))
+        print("     met latest: %s" % ", ".join("%s %d" % (k, min(v)) for k, v in sorted(pages.items(), key=lambda q: -min(q[1]))[:8]))
+        # WHAT THE ENGINE HAS TO SAY COMES OVER A PAGE, on its own lines, and the page
+        # comes back whole: a pause, and why help cannot be had (FLIPPER-SPEC 66.5)
+        m.pause(); put("ffe_tgo", b"\0")
+        said = []
+
+        def lines(what, at):
+            dots = [[0] * 64 for _ in range(24)]
+            text = m.read(g.eat(at), 32).decode()
+            score = "{:,}".format(g.word(g.eat("ffs_score")) + (g.word(g.eat("ffs_score") + 2) << 16)).center(10)
+            pad = 10 - len(score.strip())
+            ffdmd.text_onto(dots, " " * (pad // 2) + score.strip() + " " * (pad - pad // 2), 0, 0, 3)
+            ffdmd.small_onto(dots, text[:16], 10, 3)
+            ffdmd.small_onto(dots, text[16:], 16, 2)
+            for x in range(2, 62):
+                dots[8][x] = 1
+            want = ffdmd.pack([v for r in dots for v in r])
+            stands(what, lambda _: m.read(bss, 384) == want)
+
+        def stands(what, cond):
+            try:
+                M.until(m, cond, what, guest=6)
+            except Exception:                          # noqa: BLE001 (it never did: said, and the next looked at)
+                said.append(what)
+            m.pause()
+
+        put("ffe_note", bytes([T.A.get("FFEN_DISK", 1), 200])); m.run()
+        lines("why help is refused", "ffe_ntext")
+        def again(what):
+            m.run()
+            stands("the page after " + what, lambda _: m.read(g.eat("ffe_dsig") + 1, 1)[0] == 6 and not m.read(g.eat("ffg_st"), 1)[0]
+                   and m.read(bss, 384) == m.read(g.eat("ffg_cv"), 384))
+
+        put("ffe_note", b"\1\1")
+        again("it")
+        m.run(); m.key("KeyP")
+        lines("the pause", "ffe_ptext")
+        m.run(); m.key("KeyP")
+        again("the pause")
+        print("     the engine's own lines over a page, and the page again: %s" % ("right" if not said else "WRONG: %s" % said))
+    return not off and not other and not said and glass[0] > 150 and glass[1] <= 1 and len(cbad) <= 2 and len(late_) <= n // 25 and len(clips) == 9 and len(pages) >= 44 and page == "over"
+
+
 def staged(card):
     """THE CHIPS ON THE GLASS: the ball stopped beside the bank (the model's
     ST_FREEZE, written by the host), the 24 knocked out a few at a time, then
@@ -779,6 +1042,8 @@ if __name__ == "__main__":
     ap.add_argument("--frames", action="store_true", help="the frame, part by part, by ffe2's own way")
     ap.add_argument("--chips", action="store_true", help="the shipped engine: the bank knocked out and stood up again")
     ap.add_argument("--looks", action="store_true", help="the shipped engine: the colours by state")
+    ap.add_argument("--displays", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
+                    help="what the displays show against the page the owner has played")
     a = ap.parse_args()
     if a.played or a.chips or a.looks:
         if not os.environ.get("FF_NOBUILD"):
@@ -790,6 +1055,8 @@ if __name__ == "__main__":
     if a.halves or a.pages:
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         sys.exit(0 if all([(halves if a.halves else pages)(c) for c in a.cards]) else 1)
+    if a.displays:
+        sys.exit(0 if all([displays(c, a.displays) for c in a.cards]) else 1)
     ok = True
     for c in a.cards:
         if a.frames:

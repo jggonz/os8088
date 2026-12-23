@@ -131,8 +131,8 @@ ffe_display:
     ; display was given 2k, and a line of words - five dot rows that go
     ; together or not at all, FLIPPER-SPEC 48 - never fitted (measured:
     ; FLIPPER-SPEC 43). These are the frames a clip plays in
-    cmp byte [ffe_dheld], 0
-    je .b2
+    cmp byte [ffe_dheld], 1
+    jne .b2
     shr bx, 1
     shr bx, 1
 .b2:
@@ -157,6 +157,21 @@ ffe_display:
     je .txt                     ; image, as the pole and the props' walk do -
     jmp .show                   ; FLIPPER-SPEC 24; its rows still go)
 .txt:
+    ; WITH A BALL ON THE MOVE A TABLE'S OWN PAGES (FLIPPER-SPEC 86) have nothing
+    ; here: the time is not known yet - what is left is less a reserve that one
+    ; frame in twenty goes over - so which page, and what of it is drawn, is
+    ; looked at in what the frame turns out to have, before its sync (ffe_dlate)
+    cmp byte [ffe_dsig + 1], 6
+    jne .txt1
+    mov byte [ffe_dpend], 1
+    mov al, [ffe_dheld]
+    or al, [ffe_note]
+    or al, [ffe_attr]
+    jnz .txt1
+    test byte [ffe_set], FFS_STILL
+    jnz .txt1
+    jmp .show
+.txt1:
     ; --- the text (FLIPPER-SPEC 29): what is not what the display holds -------
     mov ax, [ffs_score]
     mov dx, [ffs_score + 2]
@@ -199,7 +214,14 @@ ffe_display:
     call ffa_words              ; ATTRACT (ffattr.inc): its page of words
     jc .sig
     call [ffth + FFTH_PAGEQ]    ; A PAGE OF THE TABLE'S OWN, for a ball that waits:
-    jc .sigc                    ; no message shows or waits then
+    jnc .noq                    ; no message shows or waits then
+    cmp ah, 6
+    jne .sigc
+    mov [ffe_dsig], ax          ; ...or THE WHOLE DISPLAY is its own, always
+    call [ffth + FFTH_PAGE]     ; (FLIPPER-SPEC 86)
+    mov [ffe_dpend], al         ; (what is not done yet: ffe_dlate's to ask)
+    jmp .show
+.noq:
     cmp word [ffe_msgt], 0
     je .obj
     cmp byte [ffe_clip], 0FFh   ; (a message is not spent behind a clip: its
@@ -242,6 +264,15 @@ ffe_display:
     cmp dx, [ffe_dsig + 2]
     je .draw
 .new:
+    cmp byte [ffe_dsig + 1], 6  ; AFTER A TABLE'S OWN: the layer as it began, and
+    jne .n0                     ; every line on it
+    mov [ffe_dsig], ax
+    mov [ffe_dsig + 2], dx
+    mov al, 6
+    FFE_VCALL FFV_DTEXT
+    call ffe_dowe
+    jmp short .draw
+.n0:
     mov bl, 6                   ; the two lines of words...
     cmp ah, 4
     jne .n1
@@ -452,6 +483,10 @@ ffe_dline1:
 ; tilt's, which WAITS for the drain. Clobbers AX, BX, CX, DX
 ffe_clipreq:
     mov al, [ffe_creq]
+    cmp word [ffth + FFTH_ASK], 0
+    je .q
+    call [ffth + FFTH_ASK]
+.q:
     cmp al, 0FFh
     je .r
     mov byte [ffe_clipwant], 0FFh
@@ -596,6 +631,8 @@ ffe_sfxev:
 .n:
     cmp word [ffth + FFTH_WORDS], 0
     je .n2
+    cmp word [ffth + FFTH_ASK], 0
+    jne .n2                     ; (its displays are its own)
     mov bl, ah                  ; ...what the display says of it (FFC_SCENES:
     xor bh, bh                  ; a message, a clip)
     mov di, bx

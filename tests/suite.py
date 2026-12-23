@@ -28187,11 +28187,11 @@ _FF_K640 = ("build/fftest/k640-360.img", "build/os8088-360.img")
 _FF_K640_SHIPPED = ("build/k640-360.img", "build/os8088-360.img")
 
 
-def _ff(name, args, wants, why, secs):
+def _ff(name, args, wants, why, secs, needs=()):
     """flipper-<name>-<card> for every card `secs` has a figure for."""
     return [Row("flipper-%s-%s" % (name, card), "soak",
                 ["env", "FF_NOBUILD=1"] + py(*(("tests/flipper/" + args[0], card) + args[1:])),
-                float(n), why, needs=("marty", "nasm", "numpy", "pil"), wants=wants)
+                float(n), why, needs=("marty", "nasm", "numpy", "pil") + needs, wants=wants)
             for card, n in secs]
 
 
@@ -28263,6 +28263,13 @@ SOAK += (
           "Is every look a VIDEO card, Turbo, BOOT and the saver give 640K the "
           "one its page has (FLIPPER-SPEC 82)?",
           (("vga", 25), ("cga", 20), ("herc", 17)))
+    + _ff("k640-displays", ("ffk2.py", "--displays"), _FF_K640,
+          "One game of 640K's played by the owner's own page (k640.html, in "
+          "node) and by the guest, key for key: at every image each dot of the "
+          "displays is the page's of now or a moment ago, the nine clips frame "
+          "for frame, the glass is what the module holds, and a pause and "
+          "help's refusal come over a page and go (FLIPPER-SPEC 86, 87)",
+          (("vga", 125), ("cga", 90), ("herc", 95)), needs=("node",))
     + _ff("k640-help", ("ffk2.py", "--pages"), _FF_K640,
           "640K's five help pages against sim/ffhelp.py's own render of its "
           "chunk, and the game as it was when they shut (FLIPPER-SPEC 66.8)",

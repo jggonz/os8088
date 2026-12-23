@@ -11,18 +11,28 @@ FFT_REGO    equ 0               ; (no second map: the regions grid is alone)
 FFT_NTSZ    equ 8 * 832         ; the faces' normals: 163 + 163 + 269 + 191 places
 %define FFT_Z0 ffx_z0
 %define FFT_Z1 ffx_z1
-%define FFT_HOOKS ffk_vinit, ffk_none, ffx_reset, ffp_step, ffk_patches, ffk_chipq, ffk_chipdn, \
-    ffk_none, ffe_props, ffe_ride, ffk_where, ffk_event, ffe_ownfx, ffk_none, ffe_held, \
-    0, 0, 0, 0, 0, 0, 0, 0, \
-    ffk_none, 0, 0, 0, 0, 0
-; (no words, no clips, no songs, no show: FLIPPER-SPEC 78 has what is to come)
+%define FFT_HOOKS ffk_init, ffk_none, ffx_reset, ffp_step, ffk_patches, ffk_chipq, ffk_chipdn, \
+    ffkw_new, ffe_props, ffe_ride, ffk_where, ffk_ev, ffe_ownfx, ffk_none, ffe_held, \
+    ffk_zero, ffk_zero, ffk_zero, ffkw_pageq, ffkw_draw, ffkw_clipq, ffk_zero, ffkw_clippl, \
+    ffk_none, 0, 0, 0, ffkw_clips, 0, ffkw_ask
+; (no songs, no show: FLIPPER-SPEC 78 has what is to come)
 %include "ffthead.inc"
+ffk_zero:                       ; (its displays are its own: ffk640w.inc)
+    xor ax, ax
+    xor dx, dx
 ffk_none:
     ret
+ffk_init:
+    call ffk_vinit
+    jmp ffkw_new
+ffk_ev:                         ; an event: what the displays say, what the props do
+    call ffkw_event
+    jmp ffk_event
 
 %include "ffk640.inc"           ; the model: its held states, its step
 %include "ffk640r.inc"          ; ...its rules
 %include "ffk640p.inc"          ; its half of the frame
+%include "ffk640w.inc"          ; ...what its displays show
 %include "ffk640d.inc"          ; its words
 %ifdef FF_TEST
 ffk_tlist:                      ; a step's snapshot, in the order of KSim's fields

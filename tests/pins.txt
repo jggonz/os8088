@@ -879,6 +879,8 @@ C apps/flipper/flipper.asm ff_scr            # the VGA's 48KB band buffer: acros
                                              # before play
 C apps/flipper/flipper.asm ff_link+FFL_BALL0 # the ring cards' ball frames, one game's,
                                              # inside OSAPI_FSX_RUN; freed by ff_unload
+C apps/flipper/flipper.asm ff_link+FFL_CLIPS # the clips, the second map behind them, one
+                                             # game's, inside OSAPI_FSX_RUN; freed by ff_unload
 C apps/flipper/flipper.asm ff_hp2            # the clips behind the picture's second half,
                                              # one game's, inside OSAPI_FSX_RUN
 C apps/flipper/flipper.asm ff_hclm           # the VGA's memory kept while help is open:

@@ -549,14 +549,48 @@ ff_load:
     jc .fail
     jmp short .noclip
 .clipc:
-    mov al, FFC_SCENES
+    mov word [ff_hlen], 0
+    ; THE SECOND MAP GOES BEHIND THE CLIPS, in one claim: a program may hold
+    ; eight (SPEC.md 50), the window's own among them, and a VGA table with a
+    ; second ball would have a ninth (FLIPPER-SPEC 56)
+    mov al, FFC_COLL
     mov dl, 1
     call ff_find
+    jc .fail
+    mov bx, [ff_ent + FFD_ULEN]
+    add bx, 1024 + 15
+    mov al, FFC_SCENES
+    mov dl, 1
+    push bx
+    call ff_find
+    pop bx
     jc .noclip                  ; (a table with no clips)
-    call ff_getent
+    mov byte [ff_err], FFERR_MEM
+    mov ax, [ff_ent + FFD_ULEN]
+    add ax, 1024 + 15
+    and al, 0F0h
+    mov [ff_hlen], ax           ; the clips and their read's cluster
+    add ax, bx
+    jnc .both
+    mov word [ff_hlen], 0       ; (a table with a level above has a map of 48,000
+    call ff_getent              ; bytes there: a claim each)
     jc .fail
     mov [ff_link + FFL_CLIPS], dx
     mov word [ff_link + FFL_CLIPO], 0
+    jmp short .noclip
+.both:
+    mov cl, 4
+    shr ax, cl
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P
+    jc .fail
+    call ff_addclaim
+    mov [ff_link + FFL_CLIPS], dx
+    mov word [ff_link + FFL_CLIPO], 0
+    mov byte [ff_err], FFERR_TABLE
+    mov ax, [ff_hlen]
+    call ff_rdchunk
+    jc .fail
 .noclip:
     mov al, FFC_MUSIC           ; where the bank and the songs are
     mov di, ff_link + FFL_MUS
@@ -571,7 +605,27 @@ ff_load:
     jc .fail
     mov al, FFC_COLL
     mov dl, 1
-    call ff_getchunk
+    call ff_find
+    jc .fail
+    cmp byte [ff_card], FFK_HERC
+    je .own
+    cmp word [ff_hlen], 0
+    je .own
+    mov dx, [ff_link + FFL_CLIPS]
+    mov ax, [ff_hlen]
+    mov cl, 4
+    shr ax, cl
+    xor cx, cx
+    mov bl, SEG_SUB
+    call OSAPI_SEG              ; DX = a segment over what is behind the clips
+    jc .fail
+    mov ax, [ff_ent + FFD_ULEN]
+    add ax, 1024
+    call ff_rdchunk
+    jmp short .map1
+.own:
+    call ff_getent
+.map1:
     jc .fail
     mov [ff_link + FFL_MAP1], dx
     cmp byte [ff_card], FFK_VGA

@@ -1,0 +1,78 @@
+/* 640K's displays as the page has them (docs/plans/floppy-flipper/k640/k640.html, which the owner has played), an
+ * image at a time: what tests/flipper/ffk2.py --displays holds the guest's to.
+ *
+ *     node ffkpage.js < {"card", "rate", "per", "images", "seed", "stage": [[image, {field: value}], ...],
+ *                        "hold": [[first, last, keys], ...]}  > JSON
+ *
+ * The page's own scripts run as they are, without a browser: its model steps, its player holds the keys, its
+ * event(), tickPages() and drawDots() say what the display shows. For each image: the keys, the page's name and
+ * its dots in both halves of the blink, the model's state, and the clip over it with its frame and dots, two bits a dot. A stage's fields are written into the
+ * model before that image's steps, as the test writes them into the guest's ("to": an event's name, or name:argument - the ball where a
+ * game played before found it an image before that event); `hold`: keys instead of the player's. */
+"use strict";
+const fs = require("fs"), path = require("path"), vm = require("vm");
+const html = fs.readFileSync(path.join(__dirname, "../../docs/plans/floppy-flipper/k640/k640.html"), "utf8");
+const parts = [...html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)];
+const data = parts.find(p => /id="data"/.test(p[1]))[2], code = parts.filter(p => !/id="data"/.test(p[1])).map(p => p[2]);
+globalThis.window = globalThis;
+for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but the last: the DOM)
+(async () => {
+  const q = JSON.parse(fs.readFileSync(0, "utf8")), M = globalThis.K640;
+  const g = await globalThis.K640Page.Game.load(JSON.parse(data));
+  g.reset(q.rate, false);
+  const own = JSON.parse(fs.readFileSync(path.join(__dirname, "../../docs/plans/floppy-flipper/k640/clips/kscenes.json"))).video_card_words[q.card];  // (what a VIDEO card brings on a CGA and a Hercules)
+  if (own) for (const k of [1, 2, 3]) g.pages["video" + k].elements.find(e => e.y === 11).s = own[k - 1];
+  const Bot = g.bot.constructor, out = [], frames = [], at = new Map();
+  g.bot = new Bot(g.S, q.seed);
+  const pack = () => {
+    if (g.page === "high" && g.high !== 640000) g.dots.fill(0, 19 * 64);       // (KCLIPS.md: that line is the table's own best's)
+    const b = Buffer.alloc(384);
+    for (let i = 0; i < 1536; i++) b[i >> 2] |= (g.dots[i] & 3) << (6 - 2 * (i & 3));
+    const h = b.toString("hex");
+    if (!at.has(h)) { at.set(h, frames.length); frames.push(h); }
+    return at.get(h);
+  };
+  // where the ball is an image before each event a stage wants
+  const want = new Set(q.stage.map(s => s[1].to).filter(Boolean)), found = {};
+  if (want.size) {
+    const S = new M.KSim(g.D.table, g.D.K[q.rate], g.D.TAB), bot = new Bot(S, 4);
+    let left = want.size;
+    for (let i = 0; i < 400000 && left; i++) {
+      if (S.state === M.ST_OVER) S.reset();
+      S.cards[3] = S.gate = (i >> 11) + 1 & 1; S.save_t = 0;      // (the drive open, or shut; a ball that is lost is lost)
+      const k = bot.keys() & 7, was = {x: S.x, y: S.y, vx: S.vx, vy: S.vy, state: S.state, bug_i: S.bug_i, fp: S.fp.join()};
+      for (let j = 0; j < q.per; j++) {
+        S.step(k);
+        for (const e of S.ev) {
+          for (const n of [M.EV_NAMES[e >> 8], M.EV_NAMES[e >> 8] + ":" + (e & 7)]) if (want.has(n) && !found[n] && was.state === M.ST_PLAY && (was.fp === "0,0,0,0" || was.y < 45000)) {
+            found[n] = Object.assign({}, was, n === "CHIP" ? {drops: 1 << (e & 255)} : {}); delete found[n].fp; left--;
+          }
+        }
+      }
+    }
+    if (left) throw Error("never met: " + [...want].filter(n => !found[n]));
+  }
+  const stage = q.stage.map(([i, f]) => { f = Object.assign({}, f.to ? found[f.to] : {}, f); delete f.to; return [i, f]; });
+  g.now = 0;
+  for (let i = 0; i < q.images; i++) {
+    for (const [at, f] of stage) if (at === i) {
+      for (const k in f) Array.isArray(f[k]) ? g.S[k].splice(0, 5, ...f[k]) : g.S[k] = f[k];
+      if ("x" in f) { g.S.reg = 0; g.S.fside = [0, 0, 0, 0]; }
+    }
+    const h = q.hold.find(([a, b]) => i >= a && i < b), keys = h ? h[2] : g.bot.keys() & 7;
+    for (let j = 0; j < q.per; j++) g.step(keys);
+    const S = g.S, x = S.x;
+    g.halted = S.state === M.ST_FREEZE && S.clip === 5;
+    g.tickPages(q.per / q.rate);
+    const both = () => [0, 1].map(lit => { g.now = lit * 0.164 + 0.001; g.drawDots(); return pack(); });
+    let clip = 0;                                  // the clip's frame when one shows, and the page behind it
+    const f = both(), on = g.clipOn(), shown = g.shown;
+    if (on) { clip = g.page + " " + g.clipFrame(); g.clipOn = () => false; if (S.state === M.ST_CARRY && !S.path) { g.pageNow = () => "onbus"; S.x = 152 * 256; } }
+    const p = on ? both() : f, page = g.page;      // (the launch: the guest has the bus's page ready there)
+    if (on) { delete g.clipOn; delete g.pageNow; g.shown = shown; S.x = x; }
+    g.now = 1e6;
+    out.push([keys, page, p[0], p[1], S.state, S.x, S.y, S.score, clip, f[0],
+      [S.vx, S.vy, S.pch, S.pcv, S.bug_i, S.bug_on, S.band, S.kickback, S.gate, S.lit, S.drops, ...S.cards]]);
+  }
+  process.stdout.write(JSON.stringify({images: out, frames, stage, pages: Object.keys(g.seen.pages), clips: g.seen.clips}));
+})();

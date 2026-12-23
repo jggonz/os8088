@@ -1368,6 +1368,10 @@ ffe_dtime:
     xor ax, ax
     ret
 
+FFE_OWNMIN  equ 900             ; PIT counts worth asking a table's page with
+FFE_OWNWAIT equ 12               ; images without: then it is asked all the same...
+FFE_OWNLEAST equ 8200           ; ...with these
+
 ; -----------------------------------------------------------------------------
 ; ffe_dlate - THE DISPLAYS IN THE TIME THE FRAME HAS LEFT (FLIPPER-SPEC 55).
 ; After the image's work and the wheel, before the wait for its sync: what is
@@ -1402,6 +1406,17 @@ ffe_dlate:
     mov al, [ffe_dpend]
     or al, [ffe_dwait]
     jz .r
+    cmp byte [ffe_dsig + 1], 6  ; A TABLE THAT DRAWS ITS OWN always has a look to
+    jne .go1                    ; take (FLIPPER-SPEC 86): with no time for one,
+    call ffe_dtime              ; out at once - this pass's own way in is what
+    cmp ax, FFE_OWNMIN          ; made a frame that just fits a late one - but
+    jae .go0                    ; one in FFE_OWNWAIT
+    inc byte [ffe_dst]
+    cmp byte [ffe_dst], FFE_OWNWAIT
+    jb .r
+.go0:
+    mov byte [ffe_dst], 0
+.go1:
     mov byte [ffe_dln], 3
     call ffe_dbox
 .line:
@@ -1410,14 +1425,28 @@ ffe_dlate:
     cmp word [ffe_dsig], 0FFFFh ; (no text has been chosen yet: the launch)
     je .write
     call ffe_dtime
+    cmp byte [ffe_dsig + 1], 6  ; (a table that draws its own knows what each
+    je .own                     ; thing costs: FLIPPER-SPEC 86)
     cmp ax, FFE_DLINEC
     jb .write
     mov [ffe_dleft], ax         ; (ffe_dline1's; the frame's own figure stands
     mov byte [ffe_dlw], 1       ; for the host where no line is sent here)
-    call ffe_dline1              
+    call ffe_dline1
     mov byte [ffe_dwait], 1     ; (what it drew waits)
     dec byte [ffe_dln]
     jnz .line
+    jmp short .write
+.own:
+    cmp ax, FFE_OWNMIN
+    jae .own1
+    mov ax, FFE_OWNLEAST        ; (its turn, time or not: one thing's worth)
+.own1:
+    mov [ffe_dleft], ax
+    call [ffth + FFTH_PAGEQ]    ; (which it is; asked twice of an image, the second
+    mov [ffe_dsig], ax          ; finds no time gone by)
+    call [ffth + FFTH_PAGE]
+    mov [ffe_dpend], al
+    mov byte [ffe_dwait], 1
 .write:
     cmp byte [ffe_dwait], 0
     je .r
@@ -3318,6 +3347,7 @@ ffe_clip:   db 0                ; THE CLIP SHOWING (FFCL_*; 0FFh: none).
 ffe_clipwant: db 0              ; ...one waiting for the ball to stop (the
                                 ; tilt's; 0FFh: none)
 ffe_robj:   db 0                ; the objective the status page's turn began on
+ffe_dst:    db 0                ; images running a table's own page had no time
 ffe_dheld:  db 0                ; no ball moves, as ffe_display last found it
 ffe_dwait:  db 0                ; rows of the displays that wait (FFV_DSHOW's
                                 ; and FFV_DLATE's AH: both displays)

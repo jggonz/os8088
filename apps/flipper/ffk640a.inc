@@ -218,3 +218,46 @@ FFEV_%1 equ FFEK_N
     FFEK TURBOOFF, HOT, EXTRA, FAN, DRIVESHUT, ROOF, TILTWARN, RECALC, PART
     FFEK NEEDPARTS
 FFEV_LAST   equ FFEV_NEEDPARTS
+
+; --- the displays' pages (k640/clips/kscenes.json's, by its names; FLIPPER-SPEC
+; 86), in the order the file has them; a card's three, a program's five run on ------
+%assign FFWP_K 0
+%macro FFWP 1-*
+ %rep %0
+FFWP_%1 equ FFWP_K
+  %assign FFWP_K FFWP_K + 1
+  %rotate 1
+ %endrep
+%endmacro
+    FFWP ANYKEY, ONBUS, LASTSTOP
+    FFWP VIDEO1, VIDEO2, VIDEO3, SOUND1, SOUND2, SOUND3, MEMORY1, MEMORY2, MEMORY3
+    FFWP DISK1, DISK2, DISK3, TURBO1, TURBO2, TURBO3, CARDFULL, NEEDPARTS
+    FFWP LOAD1, LOAD2, LOAD3, LOAD4, LOAD5, RUN1, RUN2, RUN3, RUN4, RUN5
+    FFWP TOTAL, PROGEND, SYSDISK, BOOTRUN, MEMORY, TURBO, HOT, PC, BUG, SWITCH, SHUT
+    FFWP NEXT, DRIVELIT, FINDPARTS, STATUS, HLTLIT, EXTRA, SAVED, WARN, PARITYP
+    FFWP BONUS, OVER, HIGH, NEWHIGH
+; ...and the values they show: numbers of four bytes, of two, words
+FFWV_SCORE  equ 080h
+FFWV_HIGH   equ 081h
+FFWV_TOTAL  equ 082h
+FFWV_POINTS equ 083h
+FFWV_BALL   equ 084h
+FFWV_KB     equ 085h
+FFWV_SECS   equ 086h
+FFWV_HEAT   equ 087h
+FFWV_LEFT   equ 088h
+FFWV_NEXT   equ 089h
+FFWV_CHIPS  equ 08Ah
+FFWV_SLOTS  equ 08Bh
+FFWV_PAST   equ 08Ch
+FFWV_MULT   equ 08Dh
+FFWV_N      equ 08Eh
+FFWV_BALLX  equ 08Fh
+FFWV_STEP   equ 090h
+FFWV_CARD   equ 091h            ; (words from here)
+FFWV_PROGRAM equ 092h
+FFWV_OP     equ 093h
+FFWV_S      equ 094h
+FFWV_VWORD  equ 095h            ; what a VIDEO card has brought, by the machine's
+FFWV_LITWORD equ 096h           ; SWITCH LIT, if it came with the bug
+FFWV_ENOUGH equ 097h            ; 640K IS ENOUGH, while the best is the table's own
