@@ -1,0 +1,88 @@
+; ESCAPEMENT - "Greensleeves" (anon., by 1580), in TWO FITTINGS (clock.bmu's head says how)
+;
+; E minor with its sixth raised (C sharp: the old mode), 6/8 at 64 to the dotted quarter:
+; a row is a 16th, 9 and 8 sub-ticks by turns; a bar 102 (1.87 s). One bar of the comb and
+; the upbeat, once; then the whole tune, 16 bars, 29.9 s: the verse twice over and the
+; chorus twice over, on the old ground: Em D Em B, Em D B Em; G D Em B, G D B Em.
+;   under   the box with its lid down, a low note a bar, the tick on one and the tock on four
+;   play    the open box over a bowed bass, and the comb's own broken chords in six
+
+song green "Greensleeves"
+fittings 2
+groove 9 8
+unit 16
+rows 12
+measure 12
+spkbass
+scale e f+ g a b c+ d d+
+voice lead com
+voice bass bow
+voice chord com
+voice drum tick
+
+; --- play
+lead I = @box o5 q1 v13 r4. r4 e8 |
+lead V1 = @box o5 q1 v15 g4 v13 a8 v14 b8. v12 >c+16 <b8 |
+lead V2 = @box o5 q1 v15 a4 v13 f+8 v14 d8. v12 e16 f+8 |
+lead V3 = @box o5 q1 v15 g4 v13 e8 v14 e8. v12 d+16 e8 |
+lead V4 = @box o5 q1 v15 f+4 v13 d+8 v14 <b4 v13 >e8 |
+lead V7 = @box o5 q1 v15 g8. v12 f+16 e8 v14 d+8. v12 c+16 d+8 |
+lead V8 = @box1m o5 q1 v15 e2. |
+lead C1 = @box1M o6 q1 v15 d4. @box d8. v13 c+16 <b8 |
+lead C4 = @box o5 q1 v15 f+4 v13 d+8 v14 @box5M <b4. |
+lead C8 = @box1m o5 q1 v15 e2 r8 @box v13 e8 |
+bass Em = o2 q2 v11 e4. b4. |
+bass D = o2 q2 v11 d4. a4. |
+bass B = o1 q2 v11 b4. >f+4. |
+bass EB = o2 q2 v11 e4. <b4. |
+bass G = o2 q2 v11 g4. d4. |
+bass E1 = o2 q2 v12 e2. |
+chord cE = o3 v11 e8 b8 >e8 g8 e8 <b8 |
+chord cD = o3 v11 d8 a8 >d8 f+8 d8 <a8 |
+chord cB = o2 v11 b8 >f+8 b8 >d+8 <b8 f+8 |
+chord cX = o3 v11 e8 b8 >g8 <<b8 >f+8 b8 |
+chord cG = o3 v11 g8 b8 >d8 g8 d8 <b8 |
+chord cZ = o3 v11 e8 b8 >e8 [gb>e]4. |
+drum T = v12 i4. v10 n4. |
+drum TB = v9 e4. v10 n4. |
+drum TG = v9 g4. v10 n4. |
+
+; --- under
+lead i = @com o5 q9 v10 r4. r4 e8 |
+lead v1 = @com o5 q9 v12 g4 v10 a8 v11 b8. q3 v9 >c+16 q9 <b8 |
+lead v2 = @com o5 q9 v12 a4 v10 f+8 v11 d8. q3 v9 e16 q9 f+8 |
+lead v3 = @com o5 q9 v12 g4 v10 e8 v11 e8. q3 v9 d+16 q9 e8 |
+lead v4 = @com o5 q9 v12 f+4 v10 d+8 v11 <b4 v10 >e8 |
+lead v7 = @com o5 q9 v12 g8. q3 v9 f+16 q9 e8 v11 d+8. q3 v9 c+16 q9 d+8 |
+lead v8 = @com o5 q9 v12 e4. r4. |
+lead c1 = @com o6 q9 v12 d4. v11 d8. q3 v9 c+16 q9 <b8 |
+lead c4 = @com o5 q9 v12 f+4 v10 d+8 v11 <b4. |
+lead c8 = @com o5 q9 v12 e4. r4 v10 e8 |
+bass e = @pizz o2 q90 v9 e2. |
+bass d = @pizz o2 q90 v9 d2. |
+bass b = @pizz o1 q90 v9 b2. |
+bass g = @pizz o2 q90 v9 g2. |
+bass eb = @pizz o2 q39 v9 e4. <b4. |
+chord pe = o4 v7 r4. [eb]4. |
+chord pb = o3 v7 r4. [b>f+]4. |
+chord pz = o4 v7 r4. e8 b8 >e8 |
+drum t = v10 i4. v8 n4. |
+
+order i e pz t   / I E1 cE T
+order v1 e pe t  / V1 Em cE TB
+order v2 d - t   / V2 D cD T
+order v3 e pe t  / V3 Em cE T
+order v4 b pb t  / V4 B cB T
+order v1 e pe t  / V1 Em cE T
+order v2 d - t   / V2 D cD T
+order v7 eb - t  / V7 EB cX T
+order v8 e pz t  / V8 E1 cZ T
+order c1 g - t   / C1 G cG TG
+order v2 d - t   / V2 D cD T
+order v3 e pe t  / V3 Em cE T
+order c4 b pb t  / C4 B cB T
+order c1 g - t   / C1 G cG TG
+order v2 d - t   / V2 D cD T
+order v7 eb - t  / V7 EB cX T
+order c8 e pz t  / C8 E1 cE T
+loop 1

@@ -180,7 +180,7 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 
 | page | what it says | which display | what brings it | until |
 |---|---|---|---|---|
-| `anykey` | {SCORE} / PRESS / ANY / KEY / BALL {BALL} OF 3 | lower | SERVE: the ball lies on the keyboard | LAUNCH (the clip) |
+| `anykey` | {SCORE} / PRESS / ANY / KEY / BALL {BALL} OF {BALLS} | lower | SERVE: the ball lies on the keyboard | LAUNCH (the clip) |
 | `onbus` | FLIP TO GET OFF | upper | ONBUS: the ball rides the bus, from the launch, a slot or the drive | OFFBUS |
 | `laststop` | LAST STOP | upper | ONBUS, the fourth turn: it is about to drop by itself | OFFBUS |
 | `video1` | VIDEO / FOUR COLORS / 2 MORE CARDS | upper | CARD(0), the slot now at 1 | 3 s |

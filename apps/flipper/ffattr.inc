@@ -212,6 +212,8 @@ ffa_nextpg:
     inc al
     cmp al, ch
     jb .k
+    call ffn_turn               ; (the engine's own page comes behind the last: 95.3)
+    jc .r
     xor al, al
 .k:
     test byte [si], FFAP_OWN
@@ -564,6 +566,9 @@ ffa_code:
 ffa_words:
     cmp byte [ffe_attr], 0
     je .no
+    cmp byte [ffn_pg], 0        ; (the three best scores: AH = 8)
+    mov ax, 0800h
+    jne .yes
     cmp word [ffa_pp], 0
     je .no
     push bx
@@ -573,6 +578,7 @@ ffa_words:
     jnz .no
     mov al, [ffa_pgi]
     mov ah, 3
+.yes:
     stc
     ret
 .no:

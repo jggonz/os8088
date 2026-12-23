@@ -1,0 +1,436 @@
+{
+ "w": 64,
+ "h": 24,
+ "levels": 4,
+ "blink_half_seconds": 0.164,
+ "fonts": {"3x5": "tools/ffdmd.py FONT3, pitch 4", "5x7": "tools/ffdmd.py FONT_COLS, pitch 6"},
+ "values": ["SCORE", "HIGH", "POINTS", "BALL", "JOB", "DID", "NEED", "HOUR", "WORK", "SECS", "TIME", "STROKES", "NIGHT", "BACK", "LEFT", "SONG", "PULL", "N", "J0", "J1", "J2", "J3", "J4"],
+ "widest": {"SCORE": 10, "HIGH": 10, "POINTS": 6, "BALL": 1, "JOB": 15, "DID": 1, "NEED": 1, "HOUR": 2, "SECS": 2, "NIGHT": 2, "BACK": 1, "LEFT": 1, "SONG": 13, "N": 1},
+ "sprites": {
+  "spring": ["000000000000000000", "000000000000000000", "000000000000000000", "000000111110000000", "000011000001100000", "001103333333311000", "010033000000330100", "010300033330003100", "103300330003003010", "103003003300300010", "103003000300300010", "103303330300300010", "100300033000300010", "010030000003000100", "010003333330000100", "001100000000011000", "000011000001100000", "000000111110000000", "000000000000000000", "000000000000000000"],
+  "signal": ["000000000000333300", "000000000033333300", "000002200333333300", "000002233333330000", "000003333333000000", "000003333330000000", "000003333000000000", "000002200000000000", "000002200000333000", "000002200003133300", "000002211103333300", "000002200003333300", "000002200000333000", "000002200000000000", "000002200000000000", "000002200000000000", "000002200000000000", "002222222200000000", "002222222200000000", "111111111111000000"],
+  "music": ["000000000000000000", "000000000003333330", "000000333333333330", "000003333333033300", "000003330333303300", "000003333000003300", "000003300000003300", "000003300000003300", "000003300000003300", "000003300000003300", "000003300000003300", "000003300000003300", "000003300000333300", "000003300033333300", "000333300033333300", "033333300033333300", "033333300000333000", "033333300000000000", "000333000000000000", "000000000000000000"],
+  "mouse": ["000000000000000000", "000000000000000000", "000000000000000000", "000000000000000000", "000000000000000000", "003330000003330000", "031113000031113000", "311111333311111300", "311113222231111300", "033322222222333000", "000222222222200000", "000233222233200000", "000230222203200000", "101022222222010100", "010102233220101000", "000000222200000000", "000000000000000000", "000000000000000000", "000000000000000000", "000000000000000000"],
+  "dial7": ["000000000000000000", "000000000000000000", "000000000000000000", "000000333330000000", "000333003003330000", "003002003002003000", "030000003000000300", "302000003000002030", "300000003000000030", "300000003000000030", "303200033300023030", "300000333300000030", "300000330000000030", "302003330000002030", "030003302000000300", "003002003002003000", "000333000003330000", "000000333330000000", "000000000000000000", "000000000000000000"],
+  "dial12": ["00000000000000000000", "00000000000000000000", "00000033333330000000", "00003300030003300000", "00330200030002033000", "03000000333000000300", "30000000333000000030", "30200000333000002030", "00000000333000000003", "00000000333000000003", "03200000333000002303", "00000000333000000003", "00000000000000000003", "30200000000000002030", "30000000000000000030", "03000000000000000300", "00330200020002033000", "00003300030003300000", "00000033333330000000", "00000000000000000000"],
+  "watch": ["00000002222200000000", "00000002000200000000", "00000002222200000000", "00000003333300000000", "00003330010033300000", "00030111101111030000", "00301000020000103000", "03010020000010010300", "30133300000000101030", "31033333000000000130", "31000333330000000130", "31000003333000000130", "31000000033000000130", "31000000000000000130", "30100000000000001030", "03010000000000010300", "00301000000000103000", "00030111101111030000", "00003330010033300000", "00000003333300000000"],
+  "cup": ["000000000100000000", "000000001110000000", "000000010101000000", "000000000100000000", "000000000000000000", "000000033333000000", "000000333333200000", "000003313333220000", "000003333333220000", "000003333332210000", "003300333222103300", "003300022211003300", "003300000000003300", "003333333333333300", "000002222000000000", "000000000222200000", "000002222000000000", "000000000222200000", "000002222000000000", "000000000222200000"],
+  "lock": ["000000000000000000", "000000000000000000", "000000333333300000", "000003333333330000", "000003300000333000", "000003300000033000", "000003300000033000", "000003300000033000", "000003300000033000", "003333333333333300", "003223322222233300", "003222222222222300", "003222220002222300", "003222220002222300", "003222222022222300", "003222222022222300", "003222222022222300", "003222222222222300", "003333333333333300", "000000000000000000"],
+  "open": ["000000000000000000", "000000222222200000", "000000222222220000", "000002220000220000", "000002200000222000", "000002200000022000", "000002200000022000", "000002200000022000", "000000000000022000", "002222222222222200", "002000000000022200", "002000000000000200", "002000002220000200", "002000002220000200", "002000000200000200", "002000000200000200", "002000000200000200", "002000000000000200", "002222222222222200", "000000000000000000"],
+  "cuckoo": ["0000000000000000000", "0000000000000000000", "2222220000000000000", "1111120000000000000", "1111120033333000000", "0000120333303302200", "0000123333303322000", "0000123333333330000", "0000123333333322000", "0000123333333302200", "0000133333333000000", "0000333333300000000", "0000123333000000000", "2222222222000000000", "0000120000000000000", "0000120000000000000", "1111120000000000000", "1111120000000000000", "1111120000000000000", "0000000000000000000"],
+  "owlet": ["330000000000000330", "033300000000033300", "003333000003333000", "000033333333300000", "003333303033333000", "030000033300000300", "030033003003300300", "030033003003300300", "030000033300000300", "003333303033333000", "020000033300000200", "020000003000000200", "020002002002000200", "020000000000000200", "002002002002002000", "000200000000020000", "000022222222200000", "000033000003300000", "111111111111111110", "000000000000000000"],
+  "owl": ["00000000000000000000000000000", "30000000000000000000000000003", "33300000000000000000000000333", "23330000000000000000000003332", "20033300000000000000000333002", "20003333000000000000033330002", "20000030330000000003303000002", "20000000003300000333000000002", "20000333333033033033333300002", "20003002200300000300220030002", "20030220022030003022002203002", "20032203002230003220300223002", "20302000000203030200000020302", "02032200002230003220000223020", "02030220022030003022002203020", "02003002200303330300220030020", "00200333333003330033333300200", "00200000000000300000000000200", "00200000000000000000000000200", "00020000000000000000000002000", "00002000000200000200000020000", "00000200000000200000000220000", "00000020000000000000002000000", "00000002222222222222220000000"],
+  "tower": ["000000000000002220000000000000", "000000000000220002200000000000", "000000000022000000022000000000", "000000002200000000000220000000", "000000020000000000000002000000", "000002200000000000000000220000", "000220000000033333000000002200", "022000000033300300333000000022", "202000000300200300200300000020", "002000003000000300000030000020", "002000030200000300000203000020", "002000030000000300000003000020", "002000030000000300000003000020", "002000030320003330002303000020", "002000030000033330000003000020", "002000030000033000000003000020", "002000030200333000000203000020", "002000003000330200000030000020", "002000000300200300200300000020", "102000000033300000333000000021", "112000000000033333000000000021", "112000000000000000000000000021", "112000000000000000000000000021", "112000000000000000000000000021"],
+  "barrel0": ["2032222222222222222222222222222222230000", "2331131111111111111311113111111131133000", "2331101111111111111011110111111101133000", "2331111111113111111111111131111111133000", "2331111111110111111111111101111111133000", "2331111113111131111111311111111311133000", "2331111110111101111111011111111011133000", "2331111311111111311131111111131111133000", "2032222222222222222222222222222222230000"],
+  "barrel1": ["2032222222222222222222222222222222230000", "2331111111113111111111111131111111133000", "2331111111110111111111111101111111133000", "2331111113111131111111311111111311133000", "2331111110111101111111011111111011133000", "2331111311111111311131111111131111133000", "2331111011111111011101111111101111133000", "2331131111111111111311113111111131133000", "2032222222222222222222222222222222230000"],
+  "s0": [".33333.", "3.....3", "3.333.3", "3.3.3.3", "3.3.3.3", "3.33..3", "3....3."],
+  "s1": ["....333", "..333..", "333....", "...3...", "...3...", "...3...", ".33333."],
+  "s2": ["..33333", "..3...3", "..3...3", "..3...3", ".33..33", "333.333", ".3...3."],
+  "s3": [".33.33.", "3..3..3", "3.333.3", ".33333.", ".3.3.3.", ".33333.", "..333.."],
+  "s4": ["..333..", ".3.3.3.", "3..3..3", "3..33.3", "3.....3", ".3...3.", "..333.."],
+  "lamp_note": ["0000001111000000", "0000110000110000", "0001000222001000", "0010000200200100", "0010000200000100", "0010000200000100", "0010022200000100", "0010022200000100", "0001000000001000", "0000110000110000", "0000001111000000"],
+  "lit_note": ["0000003333000000", "0000333333330000", "0003333000333000", "0033333033033300", "0033333033333300", "0033333033333300", "0033300033333300", "0033300033333300", "0003333333333000", "0000333333330000", "0000003333000000"],
+  "b0": ["01111100", "10000010", "10222010", "12020210", "12022210", "12000210", "10222010", "10000010", "01111100"],
+  "b0lit": ["03333300", "33333330", "33000330", "30303030", "30300030", "30333030", "33000330", "33333330", "03333300"],
+  "lamp_owl": ["0000001111000000", "0000110000110000", "0001000000001000", "0010222002220100", "0010202002020100", "0010222002220100", "0010000220000100", "0010000220000100", "0001000000001000", "0000110000110000", "0000001111000000"],
+  "lit_owl": ["0000003333000000", "0000333333330000", "0003333333333000", "0033000330003300", "0033030330303300", "0033000330003300", "0033333003333300", "0033333003333300", "0003333333333000", "0000333333330000", "0000003333000000"],
+  "b1": ["01111100", "10000010", "12020210", "12222210", "12222210", "10000010", "12222210", "10000010", "01111100"],
+  "b1lit": ["03333300", "33333330", "30303030", "30000030", "30000030", "33333330", "30000030", "33333330", "03333300"],
+  "lamp_clock": ["0000001111000000", "0000110000110000", "0001002222001000", "0010020200200100", "0010020200200100", "0010020220200100", "0010020000200100", "0010020000200100", "0001002222001000", "0000110000110000", "0000001111000000"],
+  "lit_clock": ["0000003333000000", "0000333333330000", "0003330000333000", "0033303033033300", "0033303033033300", "0033303003033300", "0033303333033300", "0033303333033300", "0003330000333000", "0000333333330000", "0000003333000000"],
+  "b2": ["01111102", "10000012", "10022212", "10222212", "12222012", "12220012", "12000012", "10000012", "01111102"],
+  "b2lit": ["03333302", "33333332", "33300032", "33000032", "30000332", "30003332", "30333332", "33333332", "03333302"]
+ },
+ "pages": [
+  {"name": "open1", "group": "the opening", "display": "either", "when": "a game's first ball waits: by turns, 2.4 s each", "until": "LAUNCH (the clip)", "example": {}, "note": "The tower as `stopped` leaves it.",
+   "elements": [
+    {"op": "sprite", "name": "tower", "x": 0, "y": 0},
+    {"op": "text", "font": "3x5", "x": 32, "y": 2, "s": "TOWER", "level": 3},
+    {"op": "text", "font": "3x5", "x": 32, "y": 9, "s": "STOPPED", "level": 3},
+    {"op": "text", "font": "3x5", "x": 32, "y": 16, "s": "AT SEVEN", "level": 2}
+   ]},
+  {"name": "open2", "group": "the opening", "display": "either", "when": "the second of the turns", "until": "LAUNCH (the clip)", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "owl", "x": 0, "y": 0},
+    {"op": "text", "font": "3x5", "x": 32, "y": 2, "s": "SHE HAS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 32, "y": 9, "s": "FIVE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 32, "y": 16, "s": "JOBS", "level": 3}
+   ]},
+  {"name": "open3", "group": "the opening", "display": "either", "when": "the third", "until": "LAUNCH (the clip)", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "dial12", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 2, "s": "THEN", "level": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 9, "s": "STRIKE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "MIDNIGHT", "level": 3}
+   ]},
+  {"name": "hold", "group": "waiting", "display": "lower", "when": "SERVE: the ball lies on the shaft (on a first ball, the fourth of the turns)", "until": "LAUNCH (the clip)", "example": {"SCORE": "188,400", "BALL": 2, "PULL": 22}, "note": "PULL is how far the shaft is wound, 0 to 60.",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "HOLD + RELEASE", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "BALL {BALL} OF 3", "level": 2, "align": "center"},
+    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "PULL", "max": 60, "level": 3, "ground": 1}
+   ]},
+  {"name": "stand", "group": "the night's work", "display": "lower", "when": "play, and nothing to say: the lower display's own", "until": "a message, or MIDNIGHT", "example": {"SCORE": "268,150", "JOB": "CATCH THE MICE", "BALL": 2, "DID": 1, "NEED": 3, "HOUR": 9, "WORK": 32}, "note": "Score, ball, job, how much of it is done, the hour; the bar is the whole night's work, WORK of 60.",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 9, "s": "{JOB}", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "BALL {BALL}", "level": 2},
+    {"op": "text", "font": "3x5", "x": 28, "y": 16, "s": "{DID}/{NEED}", "level": 3},
+    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "{HOUR}:00", "level": 2, "align": "right"},
+    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "WORK", "max": 60, "level": 3, "ground": 1}
+   ]},
+  {"name": "job1", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 2, "NEED": 4}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "spring", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "WIND", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE SPRING", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{DID} OF {NEED}", "level": 2}
+   ]},
+  {"name": "job2", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 1, "NEED": 3}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "signal", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "SET", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE SIGNALS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{DID} OF {NEED}", "level": 2}
+   ]},
+  {"name": "job3", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 0, "NEED": 1}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "music", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "WAKE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE MUSIC", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{DID} OF {NEED}", "level": 2}
+   ]},
+  {"name": "job4", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 1, "NEED": 3}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "mouse", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "CATCH", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE MICE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{DID} OF {NEED}", "level": 2}
+   ]},
+  {"name": "job5", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 1, "NEED": 2}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "dial7", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "START", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE CLOCK", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{DID} OF {NEED}", "level": 2}
+   ]},
+  {"name": "work", "group": "the night's work", "display": "either", "when": "by turns with `stand`, 2 s in 8, the other time round", "until": "2 s", "example": {"J0": 1, "J1": 1, "J2": 0, "J3": 1, "J4": 0, "NIGHT": 1, "BACK": 2}, "note": "The five lamps of the floor, in their order. J0 to J4 are 1 when that job is done; BACK is the turn backs held.",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": 0, "y": 0, "s": "THE NIGHT'S WORK", "level": 2},
+    {"op": "sprite", "name": "s0", "x": 4, "y": 7},
+    {"op": "sprite", "name": "s1", "x": 16, "y": 7},
+    {"op": "sprite", "name": "s2", "x": 28, "y": 7},
+    {"op": "sprite", "name": "s3", "x": 40, "y": 7},
+    {"op": "sprite", "name": "s4", "x": 52, "y": 7},
+    {"op": "box", "x": 4, "y": 15, "w": 7, "h": 2, "level": 1},
+    {"op": "box", "x": 4, "y": 15, "w": 7, "h": 2, "level": 3, "upto": "J0", "step": 1},
+    {"op": "box", "x": 16, "y": 15, "w": 7, "h": 2, "level": 1},
+    {"op": "box", "x": 16, "y": 15, "w": 7, "h": 2, "level": 3, "upto": "J1", "step": 1},
+    {"op": "box", "x": 28, "y": 15, "w": 7, "h": 2, "level": 1},
+    {"op": "box", "x": 28, "y": 15, "w": 7, "h": 2, "level": 3, "upto": "J2", "step": 1},
+    {"op": "box", "x": 40, "y": 15, "w": 7, "h": 2, "level": 1},
+    {"op": "box", "x": 40, "y": 15, "w": 7, "h": 2, "level": 3, "upto": "J3", "step": 1},
+    {"op": "box", "x": 52, "y": 15, "w": 7, "h": 2, "level": 1},
+    {"op": "box", "x": 52, "y": 15, "w": 7, "h": 2, "level": 3, "upto": "J4", "step": 1},
+    {"op": "text", "font": "3x5", "x": 0, "y": 19, "s": "NIGHT {NIGHT}", "level": 3},
+    {"op": "text", "font": "3x5", "x": null, "y": 19, "s": "BACK {BACK}", "level": 3, "align": "right"}
+   ]},
+  {"name": "oclock", "group": "a job done", "display": "either", "when": "JOB(i), the night not over", "until": "2.5 s, then `job` of the next", "example": {"HOUR": 9}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "cuckoo", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "{HOUR} O'CLOCK", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "HIT CUCKOO", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "+ TURN BACK", "level": 2}
+   ]},
+  {"name": "oclock2", "group": "a job done", "display": "either", "when": "JOB(i) on a night when this one hands back nothing", "until": "2.5 s", "example": {"HOUR": 8}, "note": "From night 3, every other job.",
+   "elements": [
+    {"op": "sprite", "name": "cuckoo", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "{HOUR} O'CLOCK", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "HIT CUCKOO", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "10,000", "level": 2}
+   ]},
+  {"name": "catchset", "group": "a job done", "display": "either", "when": "BIRD: the cuckoo hit", "until": "2 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "cup", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "THE CATCH", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "IS SET", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "10,000", "level": 2}
+   ]},
+  {"name": "hoot", "group": "the night's work", "display": "upper", "when": "HOOT: a knock on her head", "until": "1 s, then `job`", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "owl", "x": 0, "y": 0},
+    {"op": "text", "font": "3x5", "x": 32, "y": 2, "s": "SHE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 32, "y": 9, "s": "THINKS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 32, "y": 16, "s": "AGAIN", "level": 3}
+   ]},
+  {"name": "song1", "group": "the music box", "display": "either", "when": "GRAB, as the `lid` clip ends, and PICK(0)", "until": "SONG", "example": {}, "note": "`lid`'s last picture with the words in the lid and one button lit; the barrel goes on turning at the blink.",
+   "elements": [
+    {"op": "box", "x": 0, "y": 0, "w": 64, "h": 1, "level": 2},
+    {"op": "box", "x": 0, "y": 1, "w": 1, "h": 13, "level": 2},
+    {"op": "box", "x": 63, "y": 1, "w": 1, "h": 13, "level": 2},
+    {"op": "box", "x": 0, "y": 14, "w": 64, "h": 1, "level": 3},
+    {"op": "text", "font": "3x5", "x": null, "y": 2, "s": "GRANDFATHER'S", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 8, "s": "CLOCK", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 4, "y": 8, "s": "<", "level": 2, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": 57, "y": 8, "s": ">", "level": 2, "blink": "on"},
+    {"op": "sprite", "name": "barrel1", "x": 0, "y": 15, "blink": "on"},
+    {"op": "sprite", "name": "barrel0", "x": 0, "y": 15, "blink": "off"},
+    {"op": "sprite", "name": "b0lit", "x": 40, "y": 15},
+    {"op": "sprite", "name": "b1", "x": 48, "y": 15},
+    {"op": "sprite", "name": "b2", "x": 56, "y": 15}
+   ]},
+  {"name": "song2", "group": "the music box", "display": "either", "when": "GRAB, as the `lid` clip ends, and PICK(1)", "until": "SONG", "example": {}, "note": "",
+   "elements": [
+    {"op": "box", "x": 0, "y": 0, "w": 64, "h": 1, "level": 2},
+    {"op": "box", "x": 0, "y": 1, "w": 1, "h": 13, "level": 2},
+    {"op": "box", "x": 63, "y": 1, "w": 1, "h": 13, "level": 2},
+    {"op": "box", "x": 0, "y": 14, "w": 64, "h": 1, "level": 3},
+    {"op": "text", "font": "3x5", "x": null, "y": 2, "s": "MOUNTAIN", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 8, "s": "KING", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 4, "y": 8, "s": "<", "level": 2, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": 57, "y": 8, "s": ">", "level": 2, "blink": "on"},
+    {"op": "sprite", "name": "barrel1", "x": 0, "y": 15, "blink": "on"},
+    {"op": "sprite", "name": "barrel0", "x": 0, "y": 15, "blink": "off"},
+    {"op": "sprite", "name": "b0", "x": 40, "y": 15},
+    {"op": "sprite", "name": "b1lit", "x": 48, "y": 15},
+    {"op": "sprite", "name": "b2", "x": 56, "y": 15}
+   ]},
+  {"name": "song3", "group": "the music box", "display": "either", "when": "GRAB, as the `lid` clip ends, and PICK(2)", "until": "SONG", "example": {}, "note": "",
+   "elements": [
+    {"op": "box", "x": 0, "y": 0, "w": 64, "h": 1, "level": 2},
+    {"op": "box", "x": 0, "y": 1, "w": 1, "h": 13, "level": 2},
+    {"op": "box", "x": 63, "y": 1, "w": 1, "h": 13, "level": 2},
+    {"op": "box", "x": 0, "y": 14, "w": 64, "h": 1, "level": 3},
+    {"op": "text", "font": "3x5", "x": null, "y": 5, "s": "GREENSLEEVES", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 4, "y": 8, "s": "<", "level": 2, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": 57, "y": 8, "s": ">", "level": 2, "blink": "on"},
+    {"op": "sprite", "name": "barrel1", "x": 0, "y": 15, "blink": "on"},
+    {"op": "sprite", "name": "barrel0", "x": 0, "y": 15, "blink": "off"},
+    {"op": "sprite", "name": "b0", "x": 40, "y": 15},
+    {"op": "sprite", "name": "b1", "x": 48, "y": 15},
+    {"op": "sprite", "name": "b2lit", "x": 56, "y": 15}
+   ]},
+  {"name": "playing", "group": "the music box", "display": "either", "when": "SONG(i), for its 30 s: it takes turns with `stand`, 3 s and 3 s", "until": "SONGEND", "example": {"SCORE": "301,900", "SONG": "MOUNTAIN KING", "SECS": 21}, "note": "",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "{SONG}", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "ALL X2", "level": 2},
+    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "{SECS}", "level": 3, "align": "right"},
+    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "SECS", "max": 30, "level": 3, "ground": 1}
+   ]},
+  {"name": "rail1", "group": "the rail", "display": "lower", "when": "LEVER(0): the rail is set", "until": "2 s", "example": {}, "note": "The three lamps of the instrument beside the lower display.",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 0, "s": "RAIL TO", "level": 2, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "THE MUSIC BOX", "level": 3, "align": "center"},
+    {"op": "sprite", "name": "lit_note", "x": 4, "y": 13},
+    {"op": "sprite", "name": "lamp_owl", "x": 24, "y": 13},
+    {"op": "sprite", "name": "lamp_clock", "x": 44, "y": 13}
+   ]},
+  {"name": "rail2", "group": "the rail", "display": "lower", "when": "LEVER(1): the rail is set", "until": "2 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 0, "s": "RAIL TO", "level": 2, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "THE OWL", "level": 3, "align": "center"},
+    {"op": "sprite", "name": "lamp_note", "x": 4, "y": 13},
+    {"op": "sprite", "name": "lit_owl", "x": 24, "y": 13},
+    {"op": "sprite", "name": "lamp_clock", "x": 44, "y": 13}
+   ]},
+  {"name": "rail3", "group": "the rail", "display": "lower", "when": "LEVER(2): the rail is set", "until": "2 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 0, "s": "RAIL TO", "level": 2, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "THE CLOCK", "level": 3, "align": "center"},
+    {"op": "sprite", "name": "lamp_note", "x": 4, "y": 13},
+    {"op": "sprite", "name": "lamp_owl", "x": 24, "y": 13},
+    {"op": "sprite", "name": "lit_clock", "x": 44, "y": 13}
+   ]},
+  {"name": "slip", "group": "the rail", "display": "either", "when": "SLIP: from night 3 the signals fall back to the box", "until": "2 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 0, "s": "SIGNAL SLIPS TO", "level": 2, "align": "center", "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "THE MUSIC BOX", "level": 3, "align": "center"},
+    {"op": "sprite", "name": "lit_note", "x": 4, "y": 13, "blink": "on"},
+    {"op": "sprite", "name": "lamp_note", "x": 4, "y": 13, "blink": "off"},
+    {"op": "sprite", "name": "lamp_owl", "x": 24, "y": 13},
+    {"op": "sprite", "name": "lamp_clock", "x": 44, "y": 13}
+   ]},
+  {"name": "climb", "group": "the rail", "display": "upper", "when": "UP: the ball goes round over the clock", "until": "1.5 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "dial7", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 2, "s": "ROUND", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 9, "s": "THE CLOCK", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "2,000", "level": 2}
+   ]},
+  {"name": "toowl", "group": "the rail", "display": "upper", "when": "ROUND: the top flipper's shot over the clock", "until": "1.5 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "owlet", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "ROUND TO", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE OWL", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "2,000", "level": 2}
+   ]},
+  {"name": "claw", "group": "the rail", "display": "either", "when": "TRAP(1): her trapdoor", "until": "1.5 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "owlet", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "BACK TO", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "HER CLAW", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "1,500", "level": 2}
+   ]},
+  {"name": "siding", "group": "the rail", "display": "either", "when": "HUNT(1)", "until": "1.5 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "owlet", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "THE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "SIDING", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "AGAIN: X2", "level": 2}
+   ]},
+  {"name": "hunt", "group": "the rail", "display": "either", "when": "HUNT(n), n 2 to 5", "until": "1.5 s", "example": {"N": 3, "POINTS": "3,000"}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "owlet", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 1, "s": "HUNT", "level": 2},
+    {"op": "text", "font": "5x7", "x": 24, "y": 8, "s": "X{N}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "{POINTS}", "level": 3}
+   ]},
+  {"name": "ticks", "group": "the rail", "display": "upper", "when": "STRIKE: past the pendulum, the clock's job not done", "until": "1.5 s", "example": {"LEFT": 1}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "dial7", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 6, "s": "IT TICKS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 13, "s": "{LEFT} MORE", "level": 3}
+   ]},
+  {"name": "mousep", "group": "the mice", "display": "either", "when": "MOUSE(i); after `run`, when it took one", "until": "1.5 s", "example": {"LEFT": 2}, "note": "LEFT is how many are still up on the board.",
+   "elements": [
+    {"op": "sprite", "name": "mouse", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "SHE HAS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "A MOUSE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{LEFT} TO GO", "level": 2}
+   ]},
+  {"name": "under", "group": "the mice", "display": "upper", "when": "UNDER with no mouse left to take, as the `run` clip ends", "until": "1.5 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "mouse", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "UNDER THE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "MACHINE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "2,000", "level": 2}
+   ]},
+  {"name": "latched", "group": "the mice", "display": "either", "when": "LATCHED: the third mouse", "until": "2 s", "example": {"SECS": 15}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "lock", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "THE DROP", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "IS SHUT", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{SECS} SECONDS", "level": 2}
+   ]},
+  {"name": "unlatched", "group": "the mice", "display": "either", "when": "UNLATCHED", "until": "1.5 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "open", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "THE DROP", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 13, "s": "IS OPEN", "level": 3}
+   ]},
+  {"name": "mice", "group": "the mice", "display": "either", "when": "MICE: they are up again", "until": "1.5 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "mouse", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "THE MICE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 13, "s": "ARE BACK", "level": 3}
+   ]},
+  {"name": "mstart", "group": "midnight", "display": "either", "when": "as the `midnight` clip ends", "until": "2 s", "example": {"SECS": 45}, "note": "",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "MIDNIGHT!", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "STRIKE TWELVE", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "IN {SECS} SECONDS", "level": 2, "align": "center"}
+   ]},
+  {"name": "strike", "group": "midnight", "display": "either", "when": "from then: the objective. Every STROKE(n) lights a cell", "until": "RUNS or MISSED", "example": {"SCORE": "702,900", "SECS": 27, "STROKES": 7, "TIME": 36}, "note": "Twelve cells, a stroke each. TIME is what is left of the seconds, of 60: they are 45 on night 1 and fewer after.",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "STRIKE IT!", "level": 3, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "STRIKE IT!", "level": 2, "blink": "off"},
+    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "{SECS}", "level": 3, "align": "right"},
+    {"op": "bar", "x": 2, "y": 16, "w": 60, "h": 4, "value": "STROKES", "max": 12, "level": 3, "ground": 1, "seg": [4, 1]},
+    {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "TIME", "max": 60, "level": 2, "ground": 1}
+   ]},
+  {"name": "up", "group": "midnight", "display": "either", "when": "RUNS, as the `runs` clip ends", "until": "3 s", "example": {"NIGHT": 2}, "note": "",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 1, "s": "THE TOWER RUNS", "level": 3, "align": "center"},
+    {"op": "text", "font": "5x7", "x": null, "y": 8, "s": "100,000", "level": 3, "align": "center", "blink": "on"},
+    {"op": "text", "font": "5x7", "x": null, "y": 8, "s": "100,000", "level": 2, "align": "center", "blink": "off"},
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "NOW NIGHT {NIGHT}", "level": 2, "align": "center"}
+   ]},
+  {"name": "again", "group": "midnight", "display": "either", "when": "MISSED, as the `missed` clip ends", "until": "2.5 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "dial7", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 2, "s": "MISSED IT", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 9, "s": "SEVEN", "level": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "AGAIN", "level": 2}
+   ]},
+  {"name": "caught", "group": "the catch", "display": "lower", "when": "CAUGHT(save): the half second before SPRING", "until": "SPRING, and 1 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "cup", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "CAUGHT!", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 13, "s": "UP YOU GO", "level": 3}
+   ]},
+  {"name": "turnback", "group": "the catch", "display": "lower", "when": "CAUGHT(back): 0.9 s in the catch before TURNBACK", "until": "TURNBACK (the clip)", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "watch", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 2, "s": "TIME", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 9, "s": "TURNS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 17, "s": "BACK", "level": 3}
+   ]},
+  {"name": "forward", "group": "the catch", "display": "either", "when": "FORWARD: time runs on again", "until": "1.5 s", "example": {"BACK": 1}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "watch", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 24, "y": 6, "s": "ON AGAIN", "level": 3},
+    {"op": "text", "font": "3x5", "x": 24, "y": 13, "s": "{BACK} LEFT", "level": 2}
+   ]},
+  {"name": "saved", "group": "the catch", "display": "lower", "when": "SAVED: lost down the middle with the save on", "until": "2.5 s, then `hold`", "example": {"SCORE": "14,900"}, "note": "",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "BALL SAVED", "level": 3, "align": "center", "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "HOLD + RELEASE", "level": 2, "align": "center"}
+   ]},
+  {"name": "warn", "group": "a ball ends", "display": "either", "when": "TILTWARN", "until": "1.5 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "spring", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "STEADY!", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "ONE MORE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "TILTS IT", "level": 2}
+   ]},
+  {"name": "tilted", "group": "a ball ends", "display": "either", "when": "TILT, as the `tilt` clip ends", "until": "SERVE or GAMEOVER", "example": {"BALL": 2}, "note": "",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 2, "s": "TILT", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 12, "s": "SPRING IS LOOSE", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "BALL {BALL} IS LOST", "level": 2, "align": "center"}
+   ]},
+  {"name": "over", "group": "the end", "display": "lower", "when": "GAMEOVER, as its clip ends", "until": "a key, 4 s, then `high` by turns", "example": {"SCORE": "318,150", "NIGHT": 2, "HOUR": 9}, "note": "Where the tower was left.",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 9, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "GAME OVER", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "NIGHT {NIGHT}, {HOUR}:00", "level": 2, "align": "center"}
+   ]},
+  {"name": "high", "group": "the end", "display": "lower", "when": "GAMEOVER, by turns with `over`", "until": "a key", "example": {"HIGH": "880,880"}, "note": "",
+   "elements": [
+    {"op": "sprite", "name": "owlet", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "BEST NIGHT", "level": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 13, "s": "{HIGH}", "level": 3}
+   ]},
+  {"name": "newhigh", "group": "the end", "display": "lower", "when": "GAMEOVER with a score past the best", "until": "a key", "example": {"SCORE": "902,900"}, "note": "",
+   "elements": [
+    {"op": "frame", "x": 0, "y": 0, "w": 64, "h": 24, "level": 3, "blink": "on"},
+    {"op": "frame", "x": 0, "y": 0, "w": 64, "h": 24, "level": 1, "blink": "off"},
+    {"op": "text", "font": "3x5", "x": null, "y": 5, "s": "HER BEST NIGHT", "level": 3, "align": "center"},
+    {"op": "text", "font": "5x7", "x": null, "y": 13, "s": "{SCORE}", "level": 3, "align": "center", "blink": "on"},
+    {"op": "text", "font": "5x7", "x": null, "y": 13, "s": "{SCORE}", "level": 2, "align": "center", "blink": "off"}
+   ]},
+  {"name": "atitle", "group": "attract", "display": "either", "when": "attract, by turns with `open1` to `open3`", "until": "3 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 4, "s": "ESCAPEMENT", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 15, "s": "FLOPPY FLIPPER", "level": 2, "align": "center"}
+   ]},
+  {"name": "atplay", "group": "attract", "display": "either", "when": "attract, by turns", "until": "3 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "WIND IT UP", "level": 3, "align": "center", "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 14, "s": "ANY FLIPPER KEY", "level": 2, "align": "center"}
+   ]},
+  {"name": "athelp", "group": "attract", "display": "either", "when": "attract, by turns", "until": "3 s", "example": {}, "note": "",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "PRESS H", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 13, "s": "FOR HELP", "level": 2, "align": "center"}
+   ]}
+ ]
+}

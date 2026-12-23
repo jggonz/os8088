@@ -46,7 +46,8 @@ RATE = {"vga": 140, "cga": 120, "herc": 100}
 FIELDS = ["x", "y", "vx", "vy", "level", "state", "fp0", "fp1", "fp2", "score",
           "drops", "gate", "ball", "mode", "locks", "mult", "fin", "fin_v"]
 SNAP = struct.Struct("<iihhHHHHHIHHHHHHHIH")        # the 18, and the step count's low word
-BATCH = 64                                    # ffeng.asm FFE_TBATCH
+BATCH = 48                                    # ffeng.asm FFE_TBATCH
+RUN = 64                                      # ...and the images of a replay between two holds of the host's
 NEV = 8                                       # a step's events that are compared one by one (their count always)
 TCAM = struct.Struct("<HHHBxH")                     # ffe_tlogcam's record: FFE_TCAM bytes
 
@@ -738,8 +739,8 @@ def frames(card, images=768):
             m.bp_exec()
             s0 = g.state()
             cams, hits, synced = [], [], 0
-            for i in range(0, len(inputs), BATCH):
-                chunk = inputs[i:i + BATCH]
+            for i in range(0, len(inputs), RUN):
+                chunk = inputs[i:i + RUN]
                 m.pause()
                 m.write(g.eat("ffe_tin"), bytes(chunk))
                 m.write(g.eat("ffe_tn"), struct.pack("<H", len(chunk)))
@@ -786,7 +787,7 @@ def frames(card, images=768):
                       % tuple(k1(parts[k][j]) for k in ffe1.MORE)
                       + "; the displays' late pass %s to %s" % tuple(k1(parts[k][j]) for k in ffe1.LATE))
             print("    the guest's game against the model's at each script's end: %d of %d the same"
-                  % (synced, (len(inputs) + BATCH - 1) // BATCH))
+                  % (synced, (len(inputs) + RUN - 1) // RUN))
             # the camera: where the ball's line was in the view at each frame's
             # end (--camera holds every image to the rule)
             j = ffcam.Judge(ffe1.T.card_desc(card))
@@ -829,8 +830,8 @@ def camera(card, images=6144):
                  since=g.word(g.eat("ffe_since")))
         j = ffcam.Judge(d)
         n, bad, synced, clips, said = 0, 0, 0, 0, []
-        for i in range(0, len(inputs), BATCH):
-            chunk = inputs[i:i + BATCH]
+        for i in range(0, len(inputs), RUN):
+            chunk = inputs[i:i + RUN]
             m.pause()
             m.write(g.eat("ffe_tin"), bytes(chunk))
             m.write(g.eat("ffe_tn"), struct.pack("<H", len(chunk)))
@@ -866,7 +867,7 @@ def camera(card, images=6144):
             print("       " + line)
         print("     the guest's game against the model's at each script's end: %d of %d the same; "
               "%d retraces missed in %d frames"
-              % (synced, (len(inputs) + BATCH - 1) // BATCH, s1["miss"] - s0["miss"], s1["frames"] - s0["frames"]))
+              % (synced, (len(inputs) + RUN - 1) // RUN, s1["miss"] - s0["miss"], s1["frames"] - s0["frames"]))
         m.write(g.eat("ffe_tgo"), b"\0")
         m.run()
         m.key("Escape"); m.advance(frames=30)

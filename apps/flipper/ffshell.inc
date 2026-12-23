@@ -424,8 +424,9 @@ ff_shplay:
     xor al, 1
     mov [ff_nomus], al
     mov al, [ff_sh + FFSB_CFG + FFY_SET]
-    and al, FFS_RATE2 | FFS_FINE
-    mov [ff_set], al
+    mov ah, al                  ; (the high byte: the options, FFYO_*)
+    and ax, (0F0h << 8) | FFS_RATE2 | FFS_FINE
+    mov [ff_set], ax
     call ff_shselrec            ; the table selected: the file a launch reads
     jc .r
     call ff_shseln              ; (the one to open on: written after the game - a
@@ -519,8 +520,8 @@ ff_shseln:
     ret
 
 ; ff_shscore - a game is over: the device and the music as its N and U keys
-; left them, the score it ended on, and the table's best if this sitting's
-; beat it. The engine's header says where its two words are (FFE_SCOREP)
+; left them, the score it ended on, and the table's three best. The engine's
+; header says where they are (FFE_SCOREP, FFE_HSP)
 ff_shscore:
     mov al, [fs_mode]
     cmp al, [ff_sh + FFSB_CFG + FFY_SND]
@@ -541,29 +542,60 @@ ff_shscore:
     mov es, [ff_eds]
     push si
     mov si, [es:FFE_SCOREP]
-    mov di, [es:FFE_SCOREP + 2]
     mov ax, [es:si]
     mov dx, [es:si + 2]
-    mov cx, [es:di]
-    mov di, [es:di + 2]
     pop si
     pop es
     mov [ff_sh + FFSB_LAST], ax
     mov [ff_sh + FFSB_LAST + 2], dx
     or byte [ff_sh + FFSB_FLAGS], FFSBF_PLAYED
-    mov al, [ff_sh + FFSB_SEL]
-    call ff_shrec               ; BX = the table's record
-    cmp di, [bx + FFYT_BEST + 2]
-    jb .r
-    ja .best
-    cmp cx, [bx + FFYT_BEST]
-    jbe .r
-.best:
-    mov [bx + FFYT_BEST], cx
-    mov [bx + FFYT_BEST + 2], di
-    or byte [ff_cfgdirty], 2
+    mov ah, 2
+    jmp short ff_shthree        ; (and the three best, as the engine has them now)
 .r:
     ret
+
+; ff_shthree - the selected table's THREE BEST SCORES (FLIPPER-SPEC 95.3): AH = 0, its
+; record's to the engine, before FFE_INIT; 2, the engine's to its record, and the
+; settings are owed a write when one is another. Clobbers all but DS, ES
+ff_shthree:
+    push es
+    push ax
+    mov al, [ff_sh + FFSB_SEL]
+    call ff_shrec
+    add bx, FFYT_BEST           ; BX = the first four of the bytes; the rest are elsewhere
+    call ff_shtid
+    dec ax
+    call ff_shhi
+    mov dx, di
+    mov es, [ff_eds]
+    mov di, [es:FFE_HSP]
+    pop ax
+    mov cx, FFE_HSLEN
+.b:
+    mov al, [bx]
+    or ah, ah
+    jnz .in
+    mov [es:di], al
+    jmp short .n
+.in:
+    cmp al, [es:di]
+    je .n
+    mov al, [es:di]
+    mov [bx], al
+    or [ff_cfgdirty], ah
+.n:
+    inc di
+    inc bx
+    cmp cl, FFE_HSLEN - 3
+    jne .same
+    mov bx, dx
+.same:
+    loop .b
+    pop es
+    ret
+%if FFE_HSLEN != 4 + FFYH_SIZE
+ %error "the three best are a record's best and its 17 bytes"
+%endif
 
 ; ff_shdline - inside the bracket, the first picture shown: the display's
 ; lines as the options have them (0: as the table has them for this card,
@@ -748,8 +780,10 @@ ff_cfgload:
     mov cx, ax
     cmp ax, FFY_SIZE
     je .whole
-    cmp ax, FFY_SIZE20          ; (older ones, of twenty tables and of eight: the
-    je .whole                   ; rest of ours is empty)
+    cmp ax, FFY_SIZE680         ; (older ones, with one score a table, of twenty tables
+    je .whole                   ; and of eight: the rest of ours is empty)
+    cmp ax, FFY_SIZE20
+    je .whole
     cmp ax, FFY_SIZE8
     jne .def
 .whole:
@@ -947,14 +981,14 @@ ff_shadd:
     mov cx, FFYT_SIZE / 2
     xor ax, ax
     rep stosw
+    mov al, dl
+    call ff_shhi                ; (and its other scores)
+    mov cx, FFYH_SIZE
+    xor ax, ax
+    rep stosb
     mov di, bx
     mov cx, 4
     rep movsw                   ; (SI = the stem)
-    mov al, dl
-    inc ax
-    cmp al, [ff_last]           ; (the engine's best score was another table's)
-    jne .name
-    mov byte [ff_last], 0
     jmp short .name
 .have:
     push bx
@@ -1063,6 +1097,14 @@ ff_shrec:
     mul ah
     add ax, ff_sh + FFSB_CFG + FFY_TAB
     mov bx, ax
+    ret
+
+; ff_shhi - AL = a record's number: DI = the rest of its three best (FFY_HI). Clobbers AX
+ff_shhi:
+    mov ah, FFYH_SIZE
+    mul ah
+    add ax, ff_sh + FFSB_CFG + FFY_HI
+    mov di, ax
     ret
 
 ; ff_shfname - BX = a record: [ff_fname] = its file's name, the one a launch

@@ -1190,7 +1190,7 @@ def _page_order():
 
 PAGE_ORDER = _page_order()                         # FFWP_*: the pages by number
 PAGE_VALUES = {k[5:]: v for k, v in A.items() if k.startswith("FFWV_")}
-PAGE_WIDEST = dict(SCORE=9, HIGH=9, TOTAL=9, POINTS=9, BALL=1, KB=4, SECS=2, LEFT=2, NEXT=1, MULT=1, N=1,
+PAGE_WIDEST = dict(SCORE=9, HIGH=9, TOTAL=9, POINTS=9, BALL=1, BALLS=1, KB=4, SECS=2, LEFT=2, NEXT=1, MULT=1, N=1,
                    CARD=6, PROGRAM=9, OP=3, S=1, VWORD=16, LITWORD=10, ENOUGH=14)
 PAGE_WIDEST["memory", "KB"] = 3                     # (a thousand is BOOT's alone)
 
