@@ -338,7 +338,7 @@
     paint(out) { const l = this.lut, b = this.buf; for (let i = 0; i < b.length; i++) out[i] = l[b[i]]; }
 
     // ---------------------------------------------------------------------------------------------- the camera ---
-    look() {
+    look() {                                       // (line 200, between two probes: the view then stops with the upper display and the probes in it)
       const S = this.S, T = this.D.table, C = this.cam, plunger = line(T.plunger.rest_y), hole = line(T.hole.y);
       if (this.clip) {                             // a clip in a timed hold: a display whole in view, beside where the ball is or will come out
         const at = S.state === ST_WORM ? [line(T.worms[S.worm_to].y)] : S.state === ST_HOLE && !(S.hole_serve && S.timer <= RATE) ? (S.hole_serve ? [hole, plunger] : [hole]) : null;
@@ -346,7 +346,7 @@
         if (t >= 0) return C.to(t);
       }
       if (S.state === ST_PLAY) return C.follow(line(S.y), S.vy * 4 / 307.2);
-      C.held(S.state === ST_WORM ? line(T.worms[S.worm_to].y) : S.fin && S.fin < 4 ? hole : S.state === ST_DRAINED || S.state === ST_HOLE && S.hole_serve ? plunger : line(S.y));
+      C.held(S.state === ST_WORM ? line(T.worms[S.worm_to].y) : S.fin && S.fin < 4 && S.state === ST_DRAINED ? 200 : S.state === ST_DRAINED || S.state === ST_HOLE && S.hole_serve ? plunger : line(S.y));
     }
 
     // ----------------------------------------------------------------------------------- between games: the show ---

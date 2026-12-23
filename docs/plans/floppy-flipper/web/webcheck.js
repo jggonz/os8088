@@ -162,6 +162,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
     console.log("stage: event-horizon");
     await to(p, "event-horizon");
     await p.evaluate(() => {
+      Date.now = () => 20261223;                   // (the robot's seed: the same games every time)
       flip.hold(true); const g = flip.game; flip.start(true); g.seen = {clips: {}, messages: {}, objectives: {}, songs: {}, sfx: {}};
       window.go = (s, f) => { for (let i = 0; i < s * 60; i++) { g.run(1 / 60, window.kk || 0); g.render(); if (f && f()) return true; } return false; };
       window.cut = 0; window.showed = 0; const r = g.render.bind(g);          // is a display whole in the view whenever a clip has been up a third of a second?
@@ -178,7 +179,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
       ok(r[0] === "blackhol" && r[1] && r[2] === "mode" + n && r[3] === r[4], `mode ${n}: ${r.join(", ")}`);
       await shot(p, "eh-mode" + n, "#view");
     }
-    r = await p.evaluate(() => { const g = flip.game; flip.start(true); go(3); g.S.lock_lit = 1; let same = 0, n = 0, ring = {}; const h = g.D.props.find(q => q.kind === "hole"); for (let i = 0; i < 90; i++) { g.run(1 / 60, 0); if (g.objective() === "lock") { n++; same += g.pose(h) === lit("lock 1") ? 1 : 0; ring[g.pose(h)] = 1; } } return [n, same, Object.keys(ring).length]; });
+    r = await p.evaluate(() => { const g = flip.game; flip.start(true); go(9, () => !g.S.gate); g.S.lock_lit = 1; let same = 0, n = 0, ring = {}; const h = g.D.props.find(q => q.kind === "hole"); for (let i = 0; i < 90; i++) { g.run(1 / 60, 0); if (g.objective() === "lock") { n++; same += g.pose(h) === lit("lock 1") ? 1 : 0; ring[g.pose(h)] = 1; } } return [n, same, Object.keys(ring).length]; });
     ok(r[0] > 20 && r[1] === r[0] && r[2] === 2, "the hole's ring blinks with the lock's lamp: " + r.join());
     r = await p.evaluate(() => { const g = flip.game; flip.start(true); go(3); g.lock(1); go(.6); const a = g.clip.name; go(4, () => g.S.state === 0); const n = g.S.locks; g.lock(3); go(.6); const b = g.clip.name; go(3, () => g.cur === "msingul"); return [a, n, b, g.cur, g.seen.messages.SINGULARITY]; });
     ok(r[0] === "lock" && r[1] === 1 && r[2] === "singular" && r[3] === "msingul" && r[4], "a lock, and the third: " + r.join()); await shot(p, "eh-singularity", "#view");
