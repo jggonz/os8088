@@ -16,9 +16,9 @@ now and then. 60,000 steps at 140 a second (VGA), 20,000 at 120 (CGA) and at
     python3 tests/flipper/ffk2.py cga --cost     # what a step costs, by ffe2's own way
     python3 tests/flipper/ffk2.py vga --played   # the glass against the picture, with real keys
 
-FF_NOBUILD=1: the test tree (build/fftest) is there already. A run that boots an
-image for the first time leaves the boot cache's own emulator behind (python3
-tools/os88marty.py instances; kill <port>).
+FF_NOBUILD=1: the test tree (build/fftest) is there already. FF_TESTDIR: another
+one. Every run boots its own machine and ends it (the boot cache would leave
+one behind for each new image).
 """
 import argparse
 import json
@@ -28,6 +28,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+os.environ.setdefault("OS88_BOOTCACHE", "0")
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -39,7 +40,7 @@ import ffk640              # noqa: E402
 
 T = ffk640.describe()       # (from here ffe1's Picture is 640K's)
 KDIR = ROOT / "docs/plans/floppy-flipper/k640"
-TEST = ROOT / "build/fftest"
+TEST = Path(os.environ.get("FF_TESTDIR") or ROOT / "build/fftest")
 RATE = T.RATES
 STEPS = {"vga": 60000, "cga": 20000, "herc": 20000}
 SEEDS = {"vga": 8, "cga": 8, "herc": 382}     # ktrace.py's pair, which between them cross every event

@@ -40,9 +40,9 @@
 %include "ffabi.inc"
 
 %if FF_TABLE = 1
-FFE_NFL     equ 3               ; the flippers of this engine's table (the
-%else                           ; video modules' FFJ_NFLIP is three of either:
-FFE_NFL     equ 4               ; FLIPPER-SPEC 76)
+FFE_NFL     equ 3               ; the flippers of this engine's table
+%else
+FFE_NFL     equ 4
 %endif
 FFE_VRLIM   equ 8192            ; status reads a wait may make (about 0.1 s)
 FFE_ONE     equ 4000h           ; 1.0 in 1.14
@@ -638,11 +638,7 @@ ffe_poses:
     add ax, dx
     xor dx, dx
     div cx
-%if FF_TABLE = 2
-    call ffk_setflip            ; (a flipper may be several sprites)
-%else
     call ffe_setpose
-%endif
 .n:
     inc bx
     inc bx

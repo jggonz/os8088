@@ -156,6 +156,13 @@ ffv_v_init:
     pop ax
     cmp word [ffv_fj + FFJ_NPOSE], FV_MAXPOSE
     ja .bad
+    mov word [ffv_nfl], FFJ_NFLIP ; (the sprites the plate has not got: this
+    mov bx, [ffv_fj + FFJ_FLS]  ; table's flippers, FLIPPER-SPEC 80)
+    or bx, bx
+    jz .fls
+    mov bx, [ffv_fj + bx + FFBK_N]
+    mov [ffv_nfl], bx
+.fls:
     mov cx, [ffv_fj + FFJ_NSPR]
     cmp cx, FFJ_MAXSPR
     ja .bad
@@ -199,7 +206,7 @@ ffv_v_init:
     mov byte [ffv_pose + bx], 0FFh ; (the flippers: the plate has none. A
     call ffv_stales             ; prop's pose 0 IS the plate - tools/fftable.py
     inc bx                      ; refuses one that is not)
-    cmp bx, FFJ_NFLIP
+    cmp bx, [ffv_nfl]
     jb .fl
     xor ax, ax
     mov dx, 0FFFFh              ; (every line)
@@ -2162,6 +2169,7 @@ ffv_nrow:   dw 0
 ffv_vseg:   dw 0
 ffv_img0:   dw 0
 ffv_img1:   dw 0
+ffv_nfl:    dw 0                ; the sprites the plate does not have
 ffv_pseg:   dw 0                ; the pose store's segment (FFL_POSE)
 ffv_moodq:  db 0, 0             ; the CGA's mood owed to the sync: its pose + 1
 ffv_split:  dw 0

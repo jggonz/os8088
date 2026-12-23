@@ -55,7 +55,7 @@ ffe_props:
     xor ah, ah
     mov bx, si
     shl bx, 1
-    add bx, [ffk_schip]
+    add bx, 2 * FFE_NFL         ; (the chips follow the flippers)
     push cx
     call ffe_setpose
     pop cx
@@ -64,26 +64,6 @@ ffe_props:
     cmp si, FFK_NCHIP
     jb .c
     jmp ffe_queue
-
-; ffk_setflip - flipper BX / 2 is to be shown in pose AX. The left, the right and
-; the upper one are sprites 0 to 2; the middle one is EVERY sprite from 3 to the
-; first chip - one, or on the VGA its slices (FLIPPER-SPEC 76.2). Preserves BX,
-; SI
-ffk_setflip:
-    push bx
-.s:
-    push ax
-    call ffe_setpose
-    pop ax
-    cmp bl, 2 * 3
-    jb .r
-    inc bx
-    inc bx
-    cmp bx, [ffk_schip]
-    jb .s
-.r:
-    pop bx
-    ret
 
 ; ffe_ride - (Event Horizon's: the ball on a drawn plunger)
 ffe_ride:
@@ -171,21 +151,10 @@ ffa_image:
 ffe_cliptgt:                    ; a clip's camera: the ordinary one
     stc
     ret
-ffa_init:                       ; FFE_INIT's: every chip is on the plate, and
-    mov word [ffk_shown], 0FFFFh ; where their sprites begin
+ffa_init:                       ; FFE_INIT's: every chip is on the plate
+    mov word [ffk_shown], 0FFFFh
     mov word [ffk_shown + 2], FFK_ALLHI
-    xor bx, bx
-.c:
-    cmp byte [ffe_kind + bx], FFJK_DROP
-    je .d
-    inc bx
-    cmp bx, FFJ_MAXSPR - FFK_NCHIP
-    jb .c
-.d:
-    shl bx, 1
-    mov [ffk_schip], bx
     ret
 
 ffk_shown:  dw 0FFFFh, FFK_ALLHI ; the chips as the glass has them
-ffk_schip:  dw 0                ; 2 x the first chip's sprite
 ffa_on:     db 0, 0             ; (attract is never on)

@@ -695,7 +695,9 @@ FFJ_PLDY    equ 14              ; word: offset in the chunk of nine bytes, a
                                 ; while that pose shows and it lies on the
                                 ; plunger (props.json's ball_dy; FLIPPER-SPEC
                                 ; 58.3)
-FFJ_SPARE   equ 16              ; word: 0
+FFJ_FLS     equ 16              ; word: offset in the chunk of FFBK_* (FLIPPER-
+                                ; SPEC 80), or 0: the first FFJ_NFLIP sprites
+                                ; are not on the plate, in whole boxes
 FFJ_PAIR    equ 18              ; word: offset in the chunk of the sprites
                                 ; whose boxes MEET: a count byte, then a
                                 ; pair of sprite numbers each, low first
@@ -715,6 +717,35 @@ FFJ_BYTESV  equ 3072            ; ...on the VGA, whose chunk goes on after the
                                 ; chunk the record of (the pose on the glass,
                                 ; the pose wanted) is, 0 for none; a record
                                 ; is a count byte and FFJR_SIZE a rectangle
+FFBK_N      equ 0               ; word: how many sprites are not on the plate, the
+                                ; first ones, flippers all (FFJ_MAXFL at most)
+FFBK_PAIR   equ 2               ; word: 0, or - the VGA alone - THEIR POSES ARE
+                                ; KEPT IN BANDS (ffband.inc): FFJF_AT of one is
+                                ; its box CLEAN, the plate with no flipper, and
+                                ; after the pairs at FFJF_ROWS come FFBD_SIZE
+                                ; bytes a pose. This is where the CHANGES are,
+                                ; an offset in the ball's chunk: for each
+                                ; sprite FFJ_NPOSE x FFJ_NPOSE words, by (the
+                                ; pose showing, the pose wanted), an offset
+                                ; from there: a count byte, then FFBC_SIZE a
+                                ; rectangle. None holds a byte another does
+FFBC_SRC    equ 0               ; word: from FFJ_STORE
+FFBC_DST    equ 2               ; word: on the glass (VRAM)
+FFBC_W      equ 4               ; byte: addresses a row
+FFBC_H      equ 5               ; byte: rows
+FFBC_ST     equ 6               ; byte: the store's addresses a row
+FFBC_SIZE   equ 7
+FFBD_N      equ 0               ; a pose's bands: byte, how many (1 up)
+FFBD_B      equ 2               ; ...FFBD_MAX of FFBB_SIZE, top first
+FFBD_MAX    equ 3
+FFBB_X      equ 0               ; a band: byte, byte: its first byte and line
+FFBB_Y      equ 1               ; in the flipper's box...
+FFBB_W      equ 2               ; ...its bytes a line, its lines
+FFBB_H      equ 3
+FFBB_AT     equ 4               ; ...word: its bytes, from FFJ_STORE
+FFBB_SIZE   equ 6
+FFBD_SIZE   equ FFBD_B + FFBD_MAX * FFBB_SIZE
+FFJ_MAXFL   equ 4               ; sprites that are not on the plate, at most
 FFJR_MAX    equ 3               ; rectangles a change of pose may be
 FFJR_SRC    equ 0               ; word: from the pose's box in the store
 FFJR_DST    equ 2               ; word: on the glass (VRAM)

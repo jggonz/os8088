@@ -253,34 +253,16 @@ FLIPS = ("flip_left", "flip_right", "flip_upper", "flip_middle")
 
 
 def layers():
-    """{card: (the plate, [flipper][pose] whole pictures, the plate with no
-    middle flipper)}.
-
-    WHAT NO POSE CHANGES IS ON THE PLATE (FLIPPER-SPEC 76.1): the half of each
-    hub that is the same in all six, so a flipper's box is what moves and no
-    more - the VGA's spare memory would not hold four boxes with their hubs.
-    And the MIDDLE flipper is on it whole, at rest: the video modules know
-    three flippers, and a fourth is a prop to them, whose pose 0 IS the
-    plate."""
+    """{card: (the plate, [flipper][pose] whole pictures)}. The plate has no
+    flipper on it: every one is a sprite kept in bands (FLIPPER-SPEC 80)."""
     if not _ART:
         import numpy as np
         for c in CARDS:
-            bare = picture()[0] if c == "vga" else np.array(
+            plate = picture()[0] if c == "vga" else np.array(
                 _open("k640-%s-plate.png" % c, (640, 936) if c == "herc" else (320, 600)))
-            hubs = bare.copy()
             for rid in FLIPS:
-                assert (posed(c, bare, rid, "none") == bare).all(), "%s's `none` is not the %s plate" % (rid, c)
-                six = [posed(c, bare, rid, "p%d" % k) for k in range(NPOSE)]
-                same = np.all([p == six[0] for p in six], axis=0) & (six[0] != bare)
-                hubs[same] = six[0][same]
-
-            def pose(ground, rid, k):             # (the strips' ground has no hubs: only what the pose changes)
-                p = posed(c, bare, rid, "p%d" % k)
-                return np.where(p != bare, p, ground)
-            plate = pose(hubs, FLIPS[3], 0)
-            _ART[c] = (plate, [[pose(plate if i < 3 else hubs, rid, k) for k in range(NPOSE)]
-                               for i, rid in enumerate(FLIPS)], hubs)
-        assert (_ART["vga"][1][3][0] == _ART["vga"][0]).all()
+                assert (posed(c, plate, rid, "none") == plate).all(), "%s's `none` is not the %s plate" % (rid, c)
+            _ART[c] = (plate, [[posed(c, plate, rid, "p%d" % k) for k in range(NPOSE)] for rid in FLIPS])
     return _ART
 
 
@@ -312,39 +294,134 @@ def boxed(card, pics, ground):
     return dict(x=x0 // per, y=y0, w=(x1 - x0) // per, h=y1 - y0, rows=rows, data=data)
 
 
-SLICE = 12                                        # F.SIDE_H lines / NPOSE poses
+def rects_of(u, most, cost):
+    """fftable's change_rects at another price: (a rectangle, a row, a byte)."""
+    keep, F.RECT_COST = F.RECT_COST, cost
+    try:
+        return F.change_rects(u, most)
+    finally:
+        F.RECT_COST = keep
 
 
-def sliced(card, pics, ground):
-    """THE VGA'S MIDDLE FLIPPER, as sprites of SLICE lines (FLIPPER-SPEC
-    76.2): six poses of one are the 72 lines beside the compose buffer
-    exactly. Each is cut to its own columns; one no pose changes is left out."""
-    import numpy as np
-    whole = boxed(card, pics, ground)
-    out = []
-    for y in range(whole["y"], whole["y"] + whole["h"], SLICE):
-        cut = [np.array(ground) for _ in pics]
-        for c, p in zip(cut, pics):
-            c[y:y + SLICE] = p[y:y + SLICE]
-        if any((c != cut[0]).any() for c in cut):
-            f = boxed(card, cut, ground)
-            assert f["h"] * len(pics) <= F.SIDE_H
-            out.append(f)
+KEEP = (1, 0, 1)                                  # a band is kept: its bytes are the price
+DRAW = (330, 33, 17)                              # a change is drawn: CPU clocks (ffband.inc ffv_bchg)
+
+
+def banded(card, pics, plate):
+    """A flipper: boxed()'s record, and for each pose the bands of rows, at
+    most FFBD_MAX and each as narrow as its rows' own bytes, that hold every
+    byte the pose is not the plate on, the fewest bytes such: `bands`, a pose [(y0, y1, x0, x1)] in bytes of the box."""
+    f = boxed(card, pics, plate)
+    per = PERB[card]
+    ground = [bytes(v) for v in plate[f["y"]:f["y"] + f["h"], f["x"] * per:(f["x"] + f["w"]) * per]]
+    f["ground"], f["bands"] = ground, []
+    for box in f["data"]:
+        u = [[box[r][c * per:c * per + per] != ground[r][c * per:c * per + per] for c in range(f["w"])]
+             for r in range(f["h"])]
+        rects = rects_of(u, A["FFBD_MAX"], KEEP)
+        assert 0 < len(rects) <= A["FFBD_MAX"] and all(p[1] <= q[0] for p, q in zip(rects, rects[1:]))
+        held = {(r, c) for y0, y1, x0, x1 in rects for r in range(y0, y1) for c in range(x0, x1)}
+        assert all((r, c) in held for r in range(f["h"]) for c in range(f["w"]) if u[r][c])
+        f["bands"].append(rects)
+    f["rows"] = [(r[0][0], r[-1][1]) for r in f["bands"]]
+    return f
+
+
+def changes(card, f):
+    """A flipper's changes of pose: {(a, b): [(x, y, w, h, at, stride)]} in
+    bytes of its box, every byte a and b differ in and no byte twice, each
+    rectangle whole in one of b's bands or clear of them all - where b is the
+    plate, and the clean copy has it. `at` is from the flipper's own bytes."""
+    per, w, h = PERB[card], f["w"], f["h"]
+    byte = lambda box, r, c: box[r][c * per:c * per + per]        # noqa: E731
+    out, start, at = {}, [], w * h
+    for rects in f["bands"]:
+        start.append([])
+        for y0, y1, x0, x1 in rects:
+            start[-1].append(at)
+            at += (x1 - x0) * (y1 - y0)
+    for a in range(NPOSE):
+        for b in range(NPOSE):
+            if a == b:
+                continue
+            u = [[byte(f["data"][a], r, c) != byte(f["data"][b], r, c) for c in range(w)] for r in range(h)]
+            got = []
+
+            def cover(y0, y1, x0, x1, at0, stride):
+                """...the differing bytes of one part, at0 its corner's byte."""
+                part = [u[r][x0:x1] for r in range(y0, y1)]
+                if any(map(any, part)):
+                    for p0, p1, q0, q1 in rects_of(part, 3, DRAW):
+                        got.append((x0 + q0, y0 + p0, q1 - q0, p1 - p0, at0 + p0 * stride + q0, stride))
+            y = 0
+            for (y0, y1, x0, x1), at0 in list(zip(f["bands"][b], start[b])) + [((h, h, 0, 0), 0)]:
+                if y0 > y:
+                    cover(y, y0, 0, w, y * w, w)
+                if y1 > y0:
+                    if x0:
+                        cover(y0, y1, 0, x0, y0 * w, w)
+                    cover(y0, y1, x0, x1, at0, x1 - x0)
+                    if x1 < w:
+                        cover(y0, y1, x1, w, y0 * w + x1, w)
+                y = y1
+            seen = [[0] * w for _ in range(h)]
+            for x, y, dx, dy, _, _ in got:
+                for r in range(y, y + dy):
+                    for c in range(x, x + dx):
+                        seen[r][c] += 1
+            assert all(seen[r][c] == 1 if u[r][c] else seen[r][c] < 2 for r in range(h) for c in range(w))
+            out[a, b] = got
     return out
+
+
+def change_table(card):
+    """The flippers' changes() as the modules read them (ffabi.inc FFBK_PAIR,
+    FFBC_*): the words by sprite, pose showing, pose wanted, then the lists."""
+    fl, at, recs = sprites(card)[:NFLIP], 0, bytearray()
+    words = bytearray(2 * NFLIP * NPOSE * NPOSE)
+    for i, f in enumerate(fl):
+        for (a, b), rects in changes(card, f).items():
+            assert 0 < len(rects) < 32
+            struct.pack_into("<H", words, 2 * ((i * NPOSE + a) * NPOSE + b), len(words) + len(recs))
+            recs += bytes([len(rects)])
+            for x, y, w, h, src, stride in rects:
+                recs += struct.pack("<HHBBB", at + src, (f["y"] + y) * 80 + f["x"] + x, w, h, stride)
+        at += sum(len(row) // PERB[card] for p in kept(card, f) for row in p)
+    return bytes(words + recs)
+
+
+def kept(card, f):
+    """The pictures the store keeps of a sprite, each a list of rows: a
+    flipper's clean box and its poses' bands; any other's boxes."""
+    per = PERB[card]
+    if "bands" not in f:
+        return f["data"]
+    return [f["ground"]] + [[row[x0 * per:x1 * per] for row in box[y0:y1]]
+                            for box, rects in zip(f["data"], f["bands"]) for y0, y1, x0, x1 in rects]
+
+
+def flip_store(card):
+    """Every sprite's kept() pictures, one after another: on the VGA as rows of
+    320 pixels, on the others packed."""
+    pics = [p for f in sprites(card) if "lamp" not in f for p in kept(card, f)]
+    if card != "vga":
+        return b"".join(F.pack_rows(p, 2 if card == "cga" else 1) for p in pics)
+    flat = b"".join(row for p in pics for row in p)
+    flat += bytes(-len(flat) % 320)
+    return [flat[i:i + 320] for i in range(0, len(flat), 320)]
 
 
 _SPR = {}
 
 
 def sprites(card):
-    """Every sprite of a card: the left, the right and the upper flipper, the
-    middle one (on the VGA in slices), then the 24 chips."""
+    """Every sprite of a card: the left, right, upper and middle flipper, then
+    the 24 chips."""
     if card in _SPR:
         return _SPR[card]
-    plate, fl, open_ = layers()[card]
-    out = [dict(boxed(card, fl[i], plate), drv=("FLIP", i), cls="MUST") for i in range(3)]
-    mid = sliced(card, fl[3], open_) if card == "vga" else [boxed(card, fl[3], open_)]
-    out += [dict(f, drv=("FLIP", 3), cls="MUST") for f in mid]
+    plate, fl = layers()[card]
+    box = banded if card == "vga" else boxed
+    out = [dict(box(card, fl[i], plate), drv=("FLIP", i), cls="MUST") for i in range(NFLIP)]
     on = picture()[1][CHIP0]
     for k in range(NCHIP):
         if card == "vga":
@@ -360,23 +437,10 @@ def sprites(card):
     return out
 
 
-def vga_side():
-    """What the VGA keeps beside its compose buffer: the middle flipper's
-    slices, a column each. -> {sprite: its column's first address}"""
-    side, col = {}, F.SIDE_X
-    for i, f in enumerate(sprites("vga")):
-        if f["drv"] == ("FLIP", 3):
-            side[i] = col
-            col += f["w"]
-    assert col <= F.SIDE_X + F.SIDE_W, "the middle flipper is %d addresses wide in all" % (col - F.SIDE_X)
-    return side
-
-
 def flip_chunk(card, store):
-    """FFC_FLIP (FLIPPER-SPEC 13, 16, 76)."""
+    """FFC_FLIP (FLIPPER-SPEC 13, 16, 80)."""
     fl = sprites(card)
-    n = len(fl)
-    side = vga_side() if card == "vga" else {}
+    n, per = len(fl), PERB[card]
     b, at = bytearray(A["FFJ_FLIP"] + n * A["FFJF_SIZE"]), 0
     for i, f in enumerate(fl):
         rec = A["FFJ_FLIP"] + i * A["FFJF_SIZE"]
@@ -385,17 +449,28 @@ def flip_chunk(card, store):
             struct.pack_into("<HHHHHH", b, rec, core, halo, 0, len(cols), len(b), 0)
             b += b"".join(cols)
             continue
-        if i in side:                            # (below 0: beside the compose buffer)
-            struct.pack_into("<HHHHhH", b, rec, f["x"], f["y"], f["w"], f["h"],
-                             F.SIDE_Y * 80 + side[i] - store, len(b))
-        else:
-            struct.pack_into("<HHHHHH", b, rec, f["x"], f["y"], f["w"], f["h"], at, len(b))
-            at += len(f["data"]) * f["w"] * f["h"]
+        struct.pack_into("<HHHHHH", b, rec, f["x"], f["y"], f["w"], f["h"], at, len(b))
         for a0, a1 in f["rows"]:
             assert 0 <= a0 < a1 <= f["h"] <= 255
             b += bytes([a0, a1])
+        if "bands" in f:
+            assert i < NFLIP and f["w"] < 256
+            at += f["w"] * f["h"]
+            for rects in f["bands"]:
+                e = bytearray(A["FFBD_SIZE"])
+                e[A["FFBD_N"]] = len(rects)
+                for j, (y0, y1, x0, x1) in enumerate(rects):
+                    struct.pack_into("<BBBBH", e, A["FFBD_B"] + j * A["FFBB_SIZE"], x0, y0, x1 - x0, y1 - y0, at)
+                    at += (x1 - x0) * (y1 - y0)
+                b += e
+        else:
+            at += len(f["data"]) * f["w"] * f["h"]
+    assert at == sum(len(row) // per for f in fl if "lamp" not in f for p in kept(card, f) for row in p)
     b += bytes(len(b) & 1)
     struct.pack_into("<HHHHH", b, 0, NPOSE, store, n, len(b), max(1, round(F.RATES[card] / 6)))
+    struct.pack_into("<H", b, A["FFJ_FLS"], len(b))
+    b += struct.pack("<HH", NFLIP, len(ball_chunk(card, False)) if card == "vga" else 0)
+    struct.pack_into("<H", b, 6, len(b))
     box = lambda f: "lamp" not in f                               # noqa: E731
     pairs = [(i, j) for i in range(n) for j in range(i + 1, n) if box(fl[i]) and box(fl[j])
              and fl[i]["x"] < fl[j]["x"] + fl[j]["w"] and fl[j]["x"] < fl[i]["x"] + fl[i]["w"]
@@ -405,9 +480,7 @@ def flip_chunk(card, store):
         b += bytes([A["FFJK_" + f["drv"][0]], f["drv"][1] if len(f["drv"]) > 1 else 0, 0, 0,
                     A["FFJC_" + f["cls"]], int(i in meets)])
     struct.pack_into("<H", b, A["FFJ_PAIR"], len(b))
-    b += bytes([len(pairs)]) + bytes(v for p in pairs for v in p)
-    if card == "vga":
-        b += F.flip_rects(fl, side, len(b))
+    b += bytes([len(pairs)]) + bytes(v for p in pairs for v in p) + b"\0\0"   # (no flipper's rectangles)
     assert len(b) <= A["FFJ_BYTESV" if card == "vga" else "FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
     return bytes(b)
 
@@ -470,6 +543,14 @@ def ball_pixels(card):
     return roll, blur, (w // 2 // half, h // 2), [(x // half, y) for x, y in r.get("bhot", d["bhot"])]
 
 
+def ball_chunk(card, changes=True):
+    """fftable.ball_chunk's, with the flippers' changes behind the VGA's (its
+    pose store is video memory: nothing is read there)."""
+    b = _BALL_CHUNK(card)
+    b += bytes(len(b) & 1)
+    return b + change_table(card) if card == "vga" and changes else b
+
+
 def ball_palette():
     return bytes(v >> 2 for c in ball_()["pals"]["vga"] for v in c)
 
@@ -529,7 +610,7 @@ def shots():
         ffshart._source, ffshart.PIC = keep
 
 
-_EH_SOUND = F.sound
+_EH_SOUND, _BALL_CHUNK = F.sound, F.ball_chunk
 F_EV = {n: F.A["FFEV_" + n] for n in F.A["FFEV_ORDER"]}
 F_EV["last"] = F.A["FFEV_LAST"]
 
@@ -538,10 +619,10 @@ def describe():
     """This table into fftable: from here fftable.build() is 640K's."""
     F.use(A=A, TABLE=dict(name=b"640K", engine=A["FFENG_K640"]), DISPLAYS=DISPLAYS, CYCLES=cycles(),
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk,
-          coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side=vga_side,
+          coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side=dict, flip_store=flip_store,
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,
           clip_blob=lambda card=None: None, attract_chunk=lambda: None,
-          ball_pixels=ball_pixels, ball_palette=ball_palette, _ball=lambda: (None, _Poles()),
+          ball_pixels=ball_pixels, ball_chunk=ball_chunk, ball_palette=ball_palette, _ball=lambda: (None, _Poles()),
           POLE0=tuple(ball_()["start"]))
     return F
 

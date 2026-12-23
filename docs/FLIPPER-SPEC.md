@@ -4402,33 +4402,10 @@ refresh 35, 12 and 74 of 768 are late, and that is Event Horizon's case too
 
 ## 76. The flippers' poses
 
-### 76.1 Hubs on the plate
-
-The half of a hub that no pose changes is ON THE PLATE, so a flipper's box is
-what moves and no more. `tools/ffk640.py` finds it: a pixel that is the same in
-all six poses and not the board's.
-
-### 76.2 Four, where the modules know three
-
-`FFJ_NFLIP` stays 3, and no video module changed. The left, the right and the
-upper flipper are the modules' three. **The middle one is a PROP to them**: it
-is on the plate at rest, and its pose 0 is the plate.
-
-The VGA's spare memory is 147 lines of store and 64 addresses by 72 lines
-beside the compose buffer. The three flippers take 144 lines. The middle one is
-kept beside the buffer in SLICES of 12 lines, a sprite each, because six poses
-of 12 lines are those 72 exactly. The engine gives one pose to every sprite
-from the third to the first chip (`ffk_setflip`). On the CGA and the Hercules
-it is one sprite.
-
-**This is this milestone's way and not the next one's.** It leaves 3 lines of
-store and about 20 addresses by 72 lines, and the props of `k640/KPROPS.md`
-want 5,300 addresses more. That file's way - one clean copy of a flipper's box
-and, for a pose, its own bytes in at most three bands - keeps all four in
-8,030 addresses. It is the modules' work: `ffv_pone` pays a change of pose as
-the old pose's bands from the clean copy where the new one's do not cover them,
-then the new one's; `ffv_ppatch` the clean copy and then the bands, in the
-buffer. The Hercules wants it as much: its store has 8.7KB left.
+The four are the first four sprites on every card, the plate has none of them,
+and the chunk says so (`FFJ_FLS`): the modules take as many flippers as the
+table names (`[ffv_nfl]`, four at most), Event Horizon's three when it names
+none. How the poses are kept is section 80.
 
 ## 77. Memory
 
@@ -4446,9 +4423,7 @@ Claims at the first frame (kern_big, 640KB; bytes; an owner holds 8 at most):
 | claims / bytes | 5 / 177,664 | 7 / 271,360 | 8 / 355,328 |
 
 - The VGA also holds a 48KB band buffer while it loads.
-- **The Hercules holds all eight**, and has room inside them: 26KB behind the
-  picture's second band, where Event Horizon's clips ride; 8.7KB behind the
-  poses; 13KB behind the map and the bank.
+- **The Hercules holds all eight**, and has room inside them (section 81).
 - The pre-check asks for 176, 218 and 300KB, and 52 more when the engine is
   not here yet.
 
@@ -4459,7 +4434,7 @@ Claims at the first frame (kern_big, 640KB; bytes; an owner holds 8 at most):
 | the captive ball | a second ball drawn from the same frames (`ffs_pch` over `FFO_PC`): the ball's own blit into a second box, saved and put back. On the small cards from the picture | a loose sprite in the modules; the bug, a card, a part and two chips are the same thing (`KPROPS.md`, "What the engine must have") |
 | the palette a VIDEO card changes | 256 colours by state (`k640-build.json`): a list of ranges and a few entries a window, as the mood's; the CGA's 3D8h and 3D9h together in the retrace. Runs held in one plain colour until their card is in | `FFV_PAL`'s mood path takes 64 entries; `FFJK_MOOD`'s record holds one state |
 | the ball's swap | a second frame set, 28.5KB, VGA alone, and its 16 colours: the segment the module reads its frames from, changed at an image's edge | a sixth claim |
-| the props | `KPROPS.md`'s list; the flippers in bands first (76.2) | `ffe_props` in `ffk640p.inc`; `ffe_ol` has room for every sprite |
+| the props | `KPROPS.md`'s list | `ffe_props` in `ffk640p.inc`; `ffe_ol` has room for every sprite |
 | the displays, clips | the words, the director's rules by `ffs_clip`, which already says which clip a hold is for | `ffe_display`, `ffe_dline1`, `ffe_held`, `ffe_cliptgt`: stubs with their callers in place |
 | the music's fittings | four fittings that share their bar lines, by the SOUND card; the bank and song in `k640/music` | `ffe_muswant`; `FFC_MUSIC` |
 | Turbo's 5 steps for 4 | `FFQ_STEPS_TURBO` is in the constants. At every refresh it is two images of 5 / 2 | `ffe_play`, where it reads `FFQ_STEPS` |
@@ -4476,3 +4451,31 @@ The rows of `FFJ_FL` and `FFJ_BLINK` are in the chunk, empty. The test engine is
   fetched part, which section 9's second point already doubted.
 - Event Horizon's first launch of a sitting fetches and unpacks its engine,
   2.8 s on a CGA's 360KB floppy, and the window opens without them.
+
+## 80. A flipper kept in bands (VGA)
+
+`apps/flipper/ffband.inc`. The VGA's spare memory is 16,368 addresses; four
+flippers in six whole boxes each are 16,400. So a flipper is ONE clean copy of
+its box - the plate with no flipper - and, for a pose, only its own bytes in at
+most three bands of rows: all four in **8,030 addresses**.
+
+- **A change of pose** is a list `tools/ffk640.py` made for each pair of poses,
+  behind the ball's chunk (4.9KB): the rectangles that differ, each whole in
+  one of the new pose's bands or clear of them all, where the clean copy has
+  it. No byte is in two. 5 rectangles and 280 addresses in the mean.
+- **When the glass holds no one pose** (a box of the ball's was patched to a
+  pose that was never paid) `ffv_bands` works the rectangles out from the whole
+  box. Done so every time it was 14k clocks a change more, and 10 late frames
+  of 768 for 3.
+- **Under the ball** (`ffv_ppatch`): the clean copy cut to the ball's box and
+  the owed lines, then the pose's bands over it, in the buffer - before the
+  cover reads the plate back, as section 60 needs.
+
+**The CGA and the Hercules keep whole boxes.** Their store is RAM. The lists
+would have been 6.6 and 7.0KB for 8.6 and 13.5KB saved, and a small rectangle
+into the ring costs more than the bytes it leaves out.
+
+Event Horizon's table names no bands and its flippers go as they did. With this
+in the modules (`ffe2.py --frames`, 768 frames at half refresh, before / after):
+late 11 / 9 on VGA, 2 / 2 on CGA, 12 and 13 / 17 and 12 on Hercules;
+`--played`: 0 of 359 images wrong at half refresh on VGA and Hercules.
