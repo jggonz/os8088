@@ -64,6 +64,9 @@ def sizes(build):
         note = ""
         if size >= LIMIT:
             note, bad = "  OVER A SEGMENT", bad + 1
+        elif name == "ffeng":         # (the room it keeps for a table is no code of its own)
+            room = int(re.search(r"^FFE_TABSZ\s+equ\s+(\d+)", (SRC / "ffabi.inc").read_text(), re.M).group(1))
+            note = "  %d and a table's room" % (size - room) + ("  WATCH: plan its split" if size - room >= WATCH else "")
         elif size >= WATCH:
             note = "  WATCH: plan its split"
         print("  %-7s %6d bytes%s%s" % (name, size, "" if verbs is None else "  %d verbs" % verbs, note))
