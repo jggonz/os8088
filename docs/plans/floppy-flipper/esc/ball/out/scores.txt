@@ -1,0 +1,36 @@
+COMPUTED by eball.py with ../../k640/ball/kball3.py's score(): 24 ways of holding the ball, 8 ways of rolling it.
+glance  how different the ball is a quarter, a half, three quarters of a turn on, blurred by 2 pixels as a glance has it
+way     how often the best match of one image in the next lies the way the ball rolls, at 4 6 8 12 pixels an image
+points  how truly the middle of the light says where the pole is (a correlation; 1 is always)
+step    how different two images running are, at 2 4 6 8 12
+stands  the share of its pixels plainly unlike the ground, at the worst place and mood, in its worst frames
+The measures see brightness and not colour. herc: the Hercules' tones laid on the VGA's frames.
+For scale, 640K's phosphor: glance 0.20 0.27 0.20, way 0.64 0.67 0.66 0.54, points 0.79; its old grid: 0.13 0.13 0.13, 0.75 0.73 0.60 0.19, 0.34
+
+THE MOON'S DIAL            vga  glance 0.27 0.34 0.27  way 0.80 0.78 0.68 0.31  points 0.63  step 0.17 0.29 0.35 0.39 0.41
+                           herc glance 0.36 0.51 0.36  way 0.53 0.58 0.61 0.56  points 0.83  step 0.19 0.32 0.40 0.45 0.51
+                           stands vga 0.44 (blue-black iron, green);  cga 0.74 (the pit under the clock)
+                           chunk  vga 28650 (zlib 9402)  cga 10570 (zlib 4741)  herc 17098 (zlib 6927)
+SEVEN AND TWELVE           vga  glance 0.22 0.28 0.22  way 0.76 0.71 0.60 0.32  points 0.65  step 0.18 0.28 0.33 0.36 0.37
+                           herc glance 0.43 0.56 0.43  way 0.81 0.85 0.78 0.43  points 0.69  step 0.32 0.50 0.60 0.65 0.69
+                           stands vga 0.44 (the ramp's foot, king);  cga 0.70 (the pit under the clock)
+                           chunk  vga 28650 (zlib 9109)  cga 10570 (zlib 4674)  herc 17098 (zlib 6468)
+HER EYE                    vga  glance 0.22 0.26 0.22  way 0.76 0.70 0.56 0.36  points 0.54  step 0.20 0.31 0.36 0.38 0.39
+                           herc glance 0.41 0.54 0.41  way 0.73 0.80 0.78 0.56  points 0.60  step 0.31 0.49 0.57 0.61 0.66
+                           stands vga 0.40 (blue-black iron, work);  cga 0.72 (the pit under the clock)
+                           chunk  vga 28650 (zlib 8892)  cga 10570 (zlib 4302)  herc 17098 (zlib 6872)
+THE JEWEL AND THE SCREW    vga  glance 0.16 0.19 0.16  way 0.64 0.55 0.48 0.28  points 0.57  step 0.15 0.23 0.27 0.29 0.29
+                           herc glance 0.30 0.37 0.30  way 0.60 0.55 0.49 0.38  points 0.40  step 0.27 0.43 0.49 0.52 0.56
+                           stands vga 0.61 (blue-black iron, work);  cga 0.68 (the pit under the clock)
+ENGRAVED: THE GREAT WHEEL  vga  glance 0.12 0.12 0.12  way 0.73 0.69 0.50 0.23  points 0.13  step 0.21 0.31 0.35 0.36 0.34
+                           herc glance 0.26 0.29 0.26  way 0.72 0.65 0.57 0.29  points 0.25  step 0.34 0.52 0.59 0.61 0.60
+                           stands vga 0.48 (the ramp's foot, green);  cga 0.47 (the pit under the clock)
+THE LOCK AND ITS KEY       vga  glance 0.16 0.16 0.16  way 0.72 0.71 0.65 0.29  points 0.05  step 0.18 0.29 0.33 0.35 0.34
+                           herc glance 0.39 0.46 0.39  way 0.81 0.89 0.88 0.40  points 0.50  step 0.32 0.51 0.61 0.67 0.67
+                           stands vga 0.57 (the gear floor, green);  cga 0.62 (the pit under the clock)
+BLUE AND WHITE             vga  glance 0.14 0.16 0.14  way 0.76 0.71 0.55 0.29  points 0.41  step 0.20 0.30 0.32 0.34 0.35
+                           herc glance 0.29 0.34 0.29  way 0.77 0.84 0.79 0.43  points 0.44  step 0.37 0.55 0.59 0.62 0.64
+                           stands vga 0.56 (blue-black iron, green);  cga 0.86 (the pit under the clock)
+THE JINGLE BELL            vga  glance 0.18 0.19 0.18  way 0.76 0.72 0.55 0.19  points 0.40  step 0.19 0.30 0.34 0.36 0.36
+                           herc glance 0.39 0.47 0.39  way 0.77 0.81 0.75 0.36  points 0.57  step 0.32 0.51 0.59 0.64 0.66
+                           stands vga 0.62 (the clock's dial, work);  cga 0.64 (the pit under the clock)
