@@ -1,0 +1,29 @@
+; 640K - a STING: GAME OVER. Three slow bars, 6.2 s at 117 BPM: the hook, its
+; answer let down through A flat, and the last chord held while the tube
+; goes to a dot.
+song sover "Game over"
+groove 7
+unit 16
+rows 16
+measure 16
+spkbass
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+scale c d e f g a b a- e-
+lead L1 = o4 q2 g8 >e8. d16 c8 e8 d8 c8 r8 |
+lead L2 = o4 q2 a4 >c4 <a-4 >c4 |
+lead L3 = o5 @p1M q2 c2. <c4 |
+bass B1 = o2 q2 v12 c4. c8 g2 |
+bass B2 = o2 q2 v12 f2 f2 |
+bass B3 = o2 q2 v12 c2. c4 |
+chord C1 = o3 q0 v11 [g>ce]2 [g>ce]2 |
+chord C2 = o3 q0 v11 [a>cf]2 [a->cf]2 |
+chord C3 = o3 q0 v12 [g>ce]1 |
+drum D1 = v13 k2 K2 |
+drum D3 = v14 k2. K4 |
+order L1 B1 C1 D1
+order L2 B2 C2 D1
+order L3 B3 C3 D3
+loop 0

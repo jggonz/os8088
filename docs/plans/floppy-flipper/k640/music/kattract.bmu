@@ -1,0 +1,42 @@
+; 640K - the attract loop: a machine in a shop window, playing to itself
+; The hook without the hurry, 117 BPM: the lead alone over a harp's 8ths and
+; a bass in half notes, kick and hat, no snare. Eight bars, 16.4 s; the last
+; bar turns the hook's own sixth upside down and waits.
+song kattract "Attract"
+groove 7
+unit 16
+rows 16
+measure 16
+spkbass
+scale c d e f g a b
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+lead L1 = o4 q2 g8 >e8. d16 c8 e8 g8 e8 r8 |
+lead L2 = o5 q2 @p1m a4. @p g8 e4 r4 |
+lead L3 = o4 q2 a8 >f8. e16 d8 c8 d8 f8 r8 |
+lead L4 = o5 q2 @p1M g4. @p f8 d4 r4 |
+lead L6 = o6 q2 @p3m c4. @p <b8 g4 e8 r8 |
+lead L7 = o5 q2 l8 a g f e d c <b >d |
+lead L8 = o5 q2 @p1M c2 @p e8 r8 <g8 r8 |
+bass BC = o2 q2 v11 c4. c8 g2 |
+bass BA = o2 q2 v11 a4. a8 e2 |
+bass BF = o2 q2 v11 f4. f8 >c2 |
+bass BG = o2 q2 v11 g4. g8 d2 |
+bass BX = o2 q2 v11 f2 g2 |
+chord CC = o3 q0 v11 l8 c e g >c e c <g e |
+chord CA = o2 q0 v11 l8 a >c e a >c <a e c |
+chord CF = o2 q0 v11 l8 a >c f a >c <a f c |
+chord CG = o2 q0 v11 l8 b >d g b >d <b g d |
+chord CX = o2 q0 v11 l8 a >c f a <b >d g b |
+drum D1 = v13 k8 q10 v8 h8 h8 h8 q0 v13 K8 q10 v8 h8 h8 h8 |
+order L1 BC CC D1
+order L2 BA CA D1
+order L3 BF CF D1
+order L4 BG CG D1
+order L1 BC CC D1
+order L6 BA CA D1
+order L7 BX CX D1
+order L8 BC CC D1
+loop 0

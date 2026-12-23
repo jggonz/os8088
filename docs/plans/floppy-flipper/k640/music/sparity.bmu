@@ -1,0 +1,21 @@
+; 640K - a STING: PARITY CHECK 1, the tilt. One bar and a half, 1.6 s: two
+; notes that do not belong together (B and F), four times, and the lower one
+; stuck. The same tritone as the outlane says, slower.
+song sparity "Parity check"
+groove 4
+dissonant
+unit 16
+rows 24
+measure 24
+spkbass
+voice lead p
+voice bass sbass
+voice chord harp
+voice drum hat
+scale f b
+lead L1 = o4 q2 l8 b f b f b f b f q1 f2 |
+bass B1 = o2 q2 v13 f4 f4 f4 f4 q1 f2 |
+chord C1 = o3 q3 v11 [b>f]2 [b>f]2 r2 |
+drum D1 = v14 k4 k4 k4 k4 k2 |
+order L1 B1 C1 D1
+loop 0
