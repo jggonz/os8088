@@ -1,6 +1,6 @@
 # 640K: the display's clips and pages
 
-Nine clips for the table's 64 x 24 display and 50 pages of words, all from
+Nine clips for the table's 64 x 24 display and 54 pages of words, all from
 `kclips.py` in this directory (run it with no arguments; it rewrites every file
 here, this one included). The clips are section 7 of `../DESIGN.md`; the medium,
 the format and the rules of cost are `../../clips/CLIPS.md`'s and are not
@@ -199,6 +199,7 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 | `turbo2` | TURBO / MORE COOLING / RUNS 32 SECONDS | upper | CARD(4), the slot now at 2 | 3 s |
 | `turbo3` | TURBO / MORE COOLING / RUNS 40 SECONDS | upper | CARD(4), the slot now at 3 | 3 s |
 | `cardfull` | {CARD} / {CARD} OK / {POINTS} | upper | CARDFULL(i) | 2 s |
+| `needparts` | {SCORE} / {CARD} CARD / NEEDS {N} PART{S} | upper | NEEDPARTS: slot in bits 0 to 3, how many are missing in bits 4 to 7 | 2 s |
 | `load1` | DEBUG / CATCH / THE BUG | lower | PROGRAM(1), as the `disk` clip ends | 2.5 s, or ONBUS |
 | `run1` | {SCORE} / A>DEBUG / {SECS} / CATCH THE BUG | either | from PROGRAM(1)'s page until PROGEND | PROGEND |
 | `load2` | MEMTEST / HIT / THE CHIPS | lower | PROGRAM(2), as the `disk` clip ends | 2.5 s, or ONBUS |
@@ -209,10 +210,11 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 | `run4` | {SCORE} / A>RECALC / {SECS} / ANY 3 SLOTS | either | from PROGRAM(4)'s page until PROGEND | PROGEND |
 | `load5` | SCR SAVER / TOUCH / ANYTHING | lower | PROGRAM(5), as the `disk` clip ends | 2.5 s, or ONBUS |
 | `run5` | {SCORE} / A>SAVER / {SECS} / TOUCH ANYTHING | either | from PROGRAM(5)'s page until PROGEND | PROGEND |
+| `total` | {SCORE} / RECALC TOTAL / {POINTS} | either | RECALC: the third slot, its 30,000 | 2 s |
 | `progend` | {SCORE} / A>{PROGRAM} / {POINTS} | either | PROGEND | 2 s |
 | `sysdisk` | {SCORE} / SYSTEM DISK / SHOOT DRIVE | either | PROGEND with all five run and VIDEO at 3, and then as the objective | DISK |
 | `bootrun` | {SCORE} / OS8088 IS UP / {SECS} / ALL X10 / {KB}K | either | from the `boot` clip's end, 40 s | PROGEND |
-| `memory` | {KB}K / OK / {LEFT} TO GO / CARD IN {NEXT} | either | CHIP(i) | 2 s after the last chip |
+| `memory` | {KB}K / OK / {LEFT} TO GO / PART IN {NEXT} | either | CHIP(i) | 2 s after the last chip |
 | `turbo` | {SCORE} / TURBO  ALL X2 / HEAT | either | TURBOON; it takes turns with the objective while Turbo is on | TURBOOFF |
 | `hot` | {SCORE} / OVERHEATED / COOL | either | HOT: it has tripped out | 3 s |
 | `pc` | {OP} / {POINTS} / CPU | either | PCHIT, PC(k) | 1.5 s |
@@ -220,6 +222,8 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 | `switch` | {SCORE} / BIG RED SWITCH / BACK ON | lower | SWITCH | 2 s |
 | `shut` | {SCORE} / DRIVE NOT READY / FIT A DISK CARD | lower | DRIVESHUT | 1.5 s |
 | `next` | {SCORE} / FILL THE SLOT / {CARD} | either | play with no program on: the objective | a message or a program |
+| `drivelit` | {SCORE} / SHOOT DRIVE A / RUN {PROGRAM} | either | no program on, the drive open and lit: the objective, by turns with `next` (alone when no card can be bought) | DISK |
+| `findparts` | {SCORE} / EARN PARTS / BUG CHIPS CPU | either | no program on, no card can be bought and the drive is not lit: the objective | a part |
 | `status` | {SCORE} / BALL {BALL} / {KB}K / HIGH {HIGH} | either | takes turns with the objective, 4 s and 2 s |  |
 | `hltlit` | {SCORE} / HLT IS LIT / FOR EXTRA BALL | either | MEMFULL, the first of a game, after its clip | 3 s |
 | `extra` | EXTRA BALL / +1 | either | EXTRA, after the `halt` clip | 3 s |
@@ -245,6 +249,6 @@ Notes on some of them:
 - `high`: The last line is there when the best is the one the table came with: 640,000.
 
 On a card with fewer colours the VIDEO card's first line is not the VGA's: CGA
-CYAN AND WHITE, GREEN AND RED, EVERY PALETTE; Hercules MORE LIGHT, MORE STILL,
-ALL THE LIGHT (`video_card_words`). The CGA's need checking against the palettes
-the picture is given.
+CYAN AND MAGENTA, GREEN AND RED, CYAN RED WHITE; Hercules MORE LIGHT, MORE
+STILL, ALL THE LIGHT (`video_card_words`). The CGA's are its plate's colour sets
+(`../KPROPS.md`).

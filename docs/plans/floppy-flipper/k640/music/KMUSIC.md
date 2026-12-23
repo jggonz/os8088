@@ -1,7 +1,7 @@
 # 640K: the music and the sounds
 
 "Turnkey", one tune in four fittings, five program tunes, a boot theme, an
-attract loop, nine stings and 81 effects, for the AdLib and the PC speaker.
+attract loop, nine stings and 83 effects, for the AdLib and the PC speaker.
 
 **Nobody has heard any of it, and nothing here has run on a guest.** It was
 written on paper, played by `tools/ffmusic.py`'s model of the game's sequencer
@@ -155,6 +155,9 @@ Built by Event Horizon's rules (`../../music/MUSIC.md`), in C. Priorities:
 slings, chips, lanes; 4 a journey's start; 5 a shot made; 6 cards, 640K, bug,
 switch, extra ball, overheat; 7 drain, tilt, HLT, boot.
 
+- **A part earned** is two quick notes up, **a slot short of parts** two low ones down
+  (added 2026-12-23, after `preview/` was rendered). A part comes on the step of what
+  earned it, so the engine must keep its effect until the effect slot is idle.
 - **The flippers are keys**: a clack down, a lighter one up.
 - **Each row of chips is an octave of C major, do to do.** The bottom row is the
   low one, so a wall knocked down from below climbs three octaves.
@@ -169,14 +172,14 @@ switch, extra ball, overheat; 7 drain, tilt, HLT, boot.
 
 | | bytes |
 |---|---|
-| the bank (30 instruments, 81 effects) | 3,338 |
+| the bank (30 instruments, 83 effects) | 3,414 |
 | Turnkey, four fittings (928 of it the order tables) | 3,973 |
 | six program and boot tunes, attract | 4,122 |
 | nine stings | 1,474 |
-| the event map | 134 |
-| **total, before compression** | **13,041** |
+| the event map | 138 |
+| **total, before compression** | **13,121** |
 
-Event Horizon carries 8,114. Its room is 13,440, so this fits with 399 to
+Event Horizon carries 8,114. Its room is 13,440, so this fits with 319 to
 spare, less up to 15 bytes of rounding a song. If more is wanted: the chips' 24
 records are 336 bytes and would be one record and a scale with a small change
 to `fs_sfx`; without `fs_hang`'s stand-in, 111 more.

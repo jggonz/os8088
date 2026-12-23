@@ -395,6 +395,31 @@ def sprites(card):
         x, y, w, h = x + i0, y + j0, i1 - i0, j1 - j0
         props.append(dict(x=x // perb, y=y, w=w // perb, h=h, rows=[(0, h)] * n, data=data,
                           drv=drv, cls=cls))
+    # THE LOCKED PROBES, still, beside the black hole (sim/ffui.js: the ball's
+    # roll frame 3 + 40 i at the hole's centre, x - 20 + 20 i, 20 lines under
+    # it, for i < locks; under the cover like any ball on the floor). Not in
+    # the export: three sprites made here - pose 0 the plate, pose 1 the plate
+    # with that ball on it - which the engine shows while i < locks
+    # (FFJK_LOCK; FLIPPER-SPEC 62)
+    _, t = simmods()
+    plate = art(card)[0]
+    roll, _b, rhot, _h = ball_pixels(card)
+    cov = cover_bits(card)
+    xs = 2 if card == "herc" else 1
+    hx, hy = t["hole"]["x"] >> 8, (((t["hole"]["y"] >> 2) * 54613) // 65536) >> 6
+    for i in range(3):
+        fr = roll[3 + 40 * i]
+        ly = hy + 20
+        x0, y0 = (hx - 20 + 20 * i - rhot[0]) * xs, (herc_line(ly) if card == "herc" else ly) - rhot[1]
+        bx0, bx1 = x0 // perb * perb, -(-(x0 + len(fr[0])) // perb) * perb
+        lit = [bytearray(plate[y0 + j][bx0:bx1]) for j in range(len(fr))]
+        for j, row in enumerate(fr):
+            for k, v in enumerate(row):
+                if v != 255 and not (cov is not None and cov[y0 + j][x0 + k]):
+                    lit[j][x0 - bx0 + k] = v + (64 if card == "vga" else 0)
+        dark = [bytes(plate[y0 + j][bx0:bx1]) for j in range(len(fr))]
+        props.append(dict(x=bx0 // perb, y=y0, w=(bx1 - bx0) // perb, h=len(fr), rows=[(0, len(fr))] * 2,
+                          data=[dark, [bytes(r) for r in lit]], drv=("LOCK", i), cls="SLOW"))
     props.sort(key=lambda f: f["y"])             # (the wheel walks the raster)
     # THE MOOD (FLIPPER-SPEC 32): Lights Out dims the table - sim/ffui.js
     # buildPalette takes the 64 table colours to 5/16. Not a box: on the VGA
@@ -936,7 +961,7 @@ def cover_block(card):
     bw = A["FFCV_BOXW"]
     assert A["FFCV_PAD"] == bw - 1 and max(len(roll[0][0]), len(blur[0][0])) + per - 1 <= bw * per
     nb = A["FFCV_NEARB"]
-    assert nb == 10 and h % 4 == 0
+    assert nb == 16 and h % 4 == 0
     anyb = fine != 0
     # a box beginning at (address a, line y) holds cover: any of [a, a+bw) x [y, y+tall)
     acc = np.zeros((h + tall + 3, 80 + bw), bool)
@@ -945,9 +970,14 @@ def cover_block(card):
     for dy in range(tall + 3):                    # (+3: the lines of a near row)
         for dx in range(bw):
             box |= acc[dy:dy + h, dx:dx + 80]
-    near_rows = box[0::4]                         # the row's first line reaches the rest
-    near = np.packbits(near_rows, axis=1, bitorder="little").tobytes()
-    assert len(near) == nb * (h // 4)
+    allrows = box[0::4]                           # the row's first line reaches the rest
+    live = np.nonzero(allrows.any(1))[0]
+    ny0, nyh = 4 * int(live.min()), 4 * int(live.max() - live.min() + 1)
+    near_rows = allrows[ny0 // 4:(ny0 + nyh) // 4]   # (only the lines a box can reach the map from)
+    wide = np.zeros((len(near_rows), 8 * nb), bool)
+    wide[:, :80] = near_rows
+    near = np.packbits(wide, axis=1, bitorder="little").tobytes()
+    assert len(near) == nb * (nyh // 4)
     rows = bytearray()
     spans = 0
     for y in range(y0, y1):
@@ -965,13 +995,13 @@ def cover_block(card):
             assert b - a < 256 and a < 256
             rows += bytes([a, b - a]) + r[a:b].tobytes()
         spans += len(runs)
-    head = struct.pack("<HHHHH", y0, y1 - y0, x0, stride, A["FFCV_NEAR"] + len(near))
+    head = struct.pack("<HHHHHHH", y0, y1 - y0, x0, stride, A["FFCV_NEAR"] + len(near), ny0, nyh)
     assert len(head) == A["FFCV_NEAR"]
     blk = head + near + bytes(rows)
     blk += bytes(len(blk) & 1)
     info = dict(pixels=int(cov.sum()), addresses=int(anyb.sum()), y0=y0, y1=y1, x0=x0, x1=x1,
                 stride=stride, unpacked=A["FFCV_PAD"] + stride * (y1 - y0), near=len(near),
-                near_set=int(near_rows.sum()), near_cells=near_rows.size, packed=len(rows), runs=spans,
+                near_set=int(near_rows.sum()), near_cells=near_rows.size, ny0=ny0, nyh=nyh, packed=len(rows), runs=spans,
                 block=len(blk), tall=tall)
     return blk, info
 

@@ -822,8 +822,9 @@ CARD_WORDS = {                                  # card: a line and a line for le
     "DISK": [("DRIVE A IS OPEN", "SHOOT IT"), ("DISKS SCORE X2", "SHOOT DRIVE A"), ("DRIVE ALWAYS LIT", "DISK IS FULL")],
     "TURBO": [("SPACE FOR TURBO", "RUNS 25 SECONDS"), ("MORE COOLING", "RUNS 32 SECONDS"), ("MORE COOLING", "RUNS 40 SECONDS")],
 }
-VIDEO_ON = {"cga": ["CYAN AND WHITE", "GREEN AND RED", "EVERY PALETTE"],
+VIDEO_ON = {"cga": ["CYAN AND MAGENTA", "GREEN AND RED", "CYAN RED WHITE"],       # ../KPROPS.md's colour sets
             "herc": ["MORE LIGHT", "MORE STILL", "ALL THE LIGHT"]}
+assert all(4 * len(s) - 1 <= W for v in VIDEO_ON.values() for s in v)
 PROGRAMS = [("DEBUG", "DEBUG", "CATCH THE BUG", "bug", ["CATCH", "THE BUG"]),
             ("MEMTEST", "MEMTEST", "HIT THE CHIPS", "chips", ["HIT", "THE CHIPS"]),
             ("BENCHMARK", "BENCHMARK", "HIT THE CPU HARD", "cpu", ["HIT THE", "CPU HARD"]),
@@ -861,7 +862,12 @@ for _i, _c in enumerate(CARDS):
              ("On a CGA the first line is %s; on a Hercules, %s." % (VIDEO_ON["cga"][_l], VIDEO_ON["herc"][_l])) if _c == "VIDEO" else "")
 page("cardfull", "a card", UP, "CARDFULL(i)", "2 s",
      [T("{CARD}", 0, 0, 3, "5x7")] + [dict(op="box", x=44 + 7 * k, y=1, w=6, h=5, level=3) for k in range(3)] +
-     [SCORE[1], mid("{CARD} OK", 11), mid("{POINTS}", 18, 2)], CARD="SOUND", POINTS="5,000")
+     [SCORE[1], mid("{CARD} OK", 11), mid("{POINTS}", 18, 2)],
+     "Not while a program or BOOT runs, whose page it would cover: the slot's lamps and the sound say it then. Nor `needparts`.",
+     CARD="SOUND", POINTS="5,000")
+page("needparts", "a card", UP, "NEEDPARTS: slot in bits 0 to 3, how many are missing in bits 4 to 7", "2 s",
+     SCORE + [mid("{CARD} CARD", 10), mid("NEEDS {N} PART{S}", 16, 2, blink="on"), mid("NEEDS {N} PART{S}", 16, 1, blink="off")],
+     SCORE="51,700", CARD="MEMORY", N=2, S="S")
 for _i, (_big, _sm, _do, _ic, _two) in enumerate(PROGRAMS):
     page("load%d" % (_i + 1), "a program starts", LOW, "PROGRAM(%d), as the `disk` clip ends" % (_i + 1), "2.5 s, or ONBUS",
          [T(_big, 0, 0, 3, "5x7"), SCORE[1], dict(op="sprite", name=_ic, x=1, y=11), T(_two[0], 16, 11), T(_two[1], 16, 18)])
@@ -872,6 +878,8 @@ for _i, (_big, _sm, _do, _ic, _two) in enumerate(PROGRAMS):
          SCORE + [T("A>" + _sm, 0, 10), T("{SECS}", 56, 10), T(_do, 0, 16, 2)] + _extra +
          [dict(op="bar", x=2, y=22, w=60, h=2, value="SECS", max=25, level=3, ground=1)],
          "", SCORE="268,150", SECS=[21, 17, 12, 8, 4][_i], SLOTS=2)
+page("total", "a program runs", ANY, "RECALC: the third slot, its 30,000", "2 s", SCORE + [mid("RECALC TOTAL", 10), mid("{POINTS}", 16, 3, blink="on")],
+     SCORE="318,150", POINTS="35,000")
 page("progend", "a program runs", ANY, "PROGEND", "2 s", SCORE + [mid("A>{PROGRAM}", 10), mid("{POINTS}", 16, 2)],
      SCORE="318,150", PROGRAM="MEMTEST", POINTS="38,000")
 page("sysdisk", "the boot", ANY, "PROGEND with all five run and VIDEO at 3, and then as the objective", "DISK",
@@ -885,7 +893,7 @@ page("bootrun", "the boot", ANY, "from the `boot` clip's end, 40 s", "PROGEND",
      "The bar is the memory's, not the clock's: 640K is the post at column 45 and it is past it. KB climbs with every "
      "shot from 640 toward 1024, and PAST is KB less 640.", SCORE="1,944,000", SECS=23, KB=832, PAST=192)
 page("memory", "memory", ANY, "CHIP(i)", "2 s after the last chip",
-     [T("{KB}K", 0, 1, 3, "5x7"), T("OK", 28, 3, 2), T("{LEFT} TO GO", 0, 11), T("CARD IN {NEXT}", 0, 18, 2),
+     [T("{KB}K", 0, 1, 3, "5x7"), T("OK", 28, 3, 2), T("{LEFT} TO GO", 0, 11), T("PART IN {NEXT}", 0, 18, 2),
       dict(op="bank", x=41, y=2, value="CHIPS")],
      "The bank is the one in `post`: its first two rows are the board's. A chip knocked out lights the next cell, not "
      "its own. CHIPS is 16 and the chips out; KB is 16 times that. The score is off for as long as this is up.",
@@ -909,6 +917,10 @@ page("switch", "a hit", LOW, "SWITCH", "2 s", SCORE + [mid("BIG RED SWITCH", 10)
 page("shut", "a hit", LOW, "DRIVESHUT", "1.5 s", SCORE + [mid("DRIVE NOT READY", 10), mid("FIT A DISK CARD", 16, 2)], SCORE="22,100")
 page("next", "waiting", ANY, "play with no program on: the objective", "a message or a program",
      SCORE + [mid("FILL THE SLOT", 10, 3), mid("{CARD}", 16, 2)], SCORE="51,700", CARD="MEMORY")
+page("drivelit", "waiting", ANY, "no program on, the drive open and lit: the objective, by turns with `next` (alone when no card can be bought)", "DISK",
+     SCORE + [mid("SHOOT DRIVE A", 10), mid("RUN {PROGRAM}", 16, 2)], SCORE="51,700", PROGRAM="BENCHMARK")
+page("findparts", "waiting", ANY, "no program on, no card can be bought and the drive is not lit: the objective", "a part",
+     SCORE + [mid("EARN PARTS", 10), mid("BUG CHIPS CPU", 16, 2)], SCORE="51,700")
 page("status", "waiting", ANY, "takes turns with the objective, 4 s and 2 s", "",
      SCORE + [T("BALL {BALL}", 0, 10), T("{KB}K", 63, 10, 3, align="right"), T("HIGH {HIGH}", 0, 16, 2)], SCORE="51,700", BALL=2, KB=352, HIGH="640,000")
 page("hltlit", "extra ball", ANY, "MEMFULL, the first of a game, after its clip", "3 s",
@@ -1165,9 +1177,9 @@ Notes on some of them:
 %(notes)s
 
 On a card with fewer colours the VIDEO card's first line is not the VGA's: CGA
-CYAN AND WHITE, GREEN AND RED, EVERY PALETTE; Hercules MORE LIGHT, MORE STILL,
-ALL THE LIGHT (`video_card_words`). The CGA's need checking against the palettes
-the picture is given.
+CYAN AND MAGENTA, GREEN AND RED, CYAN RED WHITE; Hercules MORE LIGHT, MORE
+STILL, ALL THE LIGHT (`video_card_words`). The CGA's are its plate's colour sets
+(`../KPROPS.md`).
 """
 
 

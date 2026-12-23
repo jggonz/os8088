@@ -1038,9 +1038,16 @@ ffe_props:
     cmp cl, FFJK_SCOOP          ; a scoop: sprung while it counts
     je .ev
     cmp cl, FFJK_MOOD           ; the mood: while its mode runs
-    jne .k6
+    jne .k5a
     cmp bx, [ffs_mode]
     jne .have
+    inc ax
+    jmp short .have
+.k5a:
+    cmp cl, FFJK_LOCK           ; a locked probe: while it is one of the locks
+    jne .k6
+    cmp bx, [ffs_locks]
+    jae .have
     inc ax
     jmp short .have
 .k6:                            ; (FFJK_HOLE) blinking for a lock; else open
