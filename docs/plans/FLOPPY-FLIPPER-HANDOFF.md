@@ -5,7 +5,10 @@ what is in the browser build but not yet in the game, what is planned, and
 what the owner has still to decide. Kept current as work lands; the plan
 (`FLOPPY-FLIPPER-PLAN.md`) is the design record and the diary
 (`FLOPPY-FLIPPER-DIARY.md`) how it was built. Last updated 2026-12-23,
-with three engine rounds still to report (see "In flight").
+after the help pages and the half-step scroll; nothing is in flight here.
+**The sister session (640K) is about to push a split**: one shared engine in
+the package and each table's code in its `.FFT`. File names below are those
+before it.
 
 ## Where things are
 
@@ -26,12 +29,43 @@ with three engine rounds still to report (see "In flight").
   trace, `--played`, `--camera`, `--frames`), `ffe6.py`, `ffe7.py` (music,
   palette, clips, words), `ffe8.py` (palette cycles), `ffe9.py` (the
   displays against a model), `ffe10.py` (attract), `ffocc.py` (the cover),
-  `ffcam.py`. The game opens in attract: Enter starts a game. Host side:
+  `ffcam.py`, `ffe11.py` (help), `ffe12.py` (the half-steps), `ffe13.py` (lamp
+  pairs). All are soak rows, one a card: `python3 tools/os88test.py soak -k
+  'flipper-*' --marty-jobs 3`, 13 minutes. The game opens in attract: Enter starts a game. Host side:
   `sim/checks.py`, `sim/trace_check.js`, `sim/web_check.js`.
 - **Browser build:** https://claude.ai/artifact/DnVbKFGitZDdUn2jaXs57c
   (the owner made it public; it is republished from `sim/flipper.html`).
 - **Reports:** `docs/reports/FLIPPER-OCCLUSION-2026-12-22.md`,
   `docs/reports/FLIPPER-TABLE-FILE-2026-12-22.md`.
+
+## The last round (2026-12-23): help, half-steps, and the small things
+
+On `floppy-flipper` at e89acf925. FLIPPER-SPEC 66, 67 and 68.
+
+- **Help pages** (66): H opens the ten pages on every card, from attract, a
+  ball in flight or a pause; about 1.3 s to the first page, one disk read. The
+  spine runs them in a loop of its own, so the game cannot move under them.
+- **The scroll in half-steps** (67) on CGA and Hercules, under the Fine scroll
+  option (default on; the S key). CGA 87% of the images whose view moves;
+  Hercules 93% of those below the chase's 28-line step, the chase left whole.
+  A moving view lands one refresh (17, 20 ms) later than it did. The owner has
+  been told and has not yet played it.
+- **Attract** pans a whole row an image again: 6.8 s on CGA, 6.3 s on
+  Hercules. The launch opens with the attract song.
+- **The lamp pairs were shown wrong** on CGA and Hercules (3X lit painted 4X,
+  5X and 6X the same, lock 1 and the first mode lamp) and are not now.
+- **The checks are suite rows**, 35 of them. `ffe1.py` and `ffe2.py --played`
+  used to exit 0 on a wrong picture; they exit 1.
+
+| late frames of 768, half refresh, three runs | before the half-steps | with them |
+|---|---|---|
+| CGA | 2, 2, 2 | 4, 3, 5 |
+| Hercules | 15, 12, 12 | 23, 17, 16 |
+| VGA (one run) | 9 | 10 |
+
+The 35 rows at e89acf925: 33 pass. Red: the displays on Hercules (known) and
+one frame of the CGA's half-steps (the check's, below). `test-full` has not
+been run for this round.
 
 ## What the game on this branch does (as of cec034f95, 2026-12-23)
 
@@ -61,12 +95,13 @@ Done and on the branch, with the FLIPPER-SPEC section that owns each:
 - The desktop window (57): table list, picture, options, Play, About.
 - The ramp's arrow centred to within two pixels of the mouth's middle.
 
-Figures at the tip: engine part about 52KB of 64KB; table file head 20,652
-of 21,504 bytes; VGA pose store 144 of 147 lines; the 360KB disk about 306
-of 354 clusters; free memory at the first frame on a 640KB machine about
+Figures at e89acf925: engine part 52,796 bytes of 64KB, and **640K's test
+engine 64,658 of 65,536**; table file head 20,700 of 21,504 bytes; VGA pose
+store 144 of 147 lines; the 360KB disk about 327 of 354 clusters; a video
+module's header has no room for a 19th verb; free memory at the first frame on a 640KB machine about
 VGA 147KB, CGA 118KB, **Hercules 41KB**.
 
-## The last rounds' results (nothing of this session is in flight)
+## The rounds before it
 
 Every round has reported and every commit is on the branch. The whole-tree
 pass (FLIPPER-SPEC 63, 2026-12-23), measured on MartyPC:
@@ -117,72 +152,31 @@ above for what it finished; nothing else of it exists.
 
 ## Not done
 
-**In the browser build, not in the game:**
-
-- **Help pages** (`sim/HELP.md`, `sim/help.json`: ten pages, 4.4KB). Not
-  started in the engine. To decide first: where a page is built on each
-  card (VGA's spare video memory is full; the Hercules has 32KB free), an
-  opaque 8x8 character routine per card with glyphs copied from
-  `OSAPI_FONT_GLYPHS` before the fullscreen bracket, and the H key, which
-  is `FFS_SLOW` in the engine today. The attract display's PRESS H page
-  is held out by `HELP_UNPORTED` in `tools/fftable.py` until it exists.
-  The code belongs outside the engine's segment (FLIPPER-SPEC 41).
-  What the attract round learned for it: `ffa_image` returning carry is
-  already "no step, no ball, the view not moved", so help is that path
-  with attract's clock stopped; a frame with no step idles 60 to 73%, so
-  a page can be built over several frames; the chunk cannot be inline
-  (the head has about 850 bytes free), so it needs a read of its own; on
-  CGA and Hercules a page can be written straight to the glass and
-  `FFV_SHOW` restores the view, with no picture memory needed; on VGA
-  the video memory is full, so a page is composed in RAM and copied over
-  the view; Esc returns `FFX_LEAVE` before anything else and must be
-  caught while help is open; page turns can read the key map as
-  `ffa_keys` does. The glyph routine is not built or measured.
-
-**Asked for by the owner, not built:**
-
-- **Play scrolling twice as smooth on CGA and Hercules**: the same camera
-  speeds shown as two half-steps, one a refresh (a 2-line step shown as
-  1 + 1), using the R5 fine scroll. The owner (2026-12-23): "If we can
-  afford doing this then yes, we'll do it." What is known (FLIPPER-SPEC
-  65, by the round that made fine scroll the default): today every DEAD
-  ZONE speed is whole rows, so R5 never changes in play; this needs the
-  rows a step gains written before the FIRST of the frame's two rises, a
-  new video verb at the middle rise that sets R5 and the start address,
-  and the ball's box moved with the half-step. It is a round of its own.
-  Price it first on the Hercules, which already misses 12 to 16 frames of
-  768. The cheaper alternative, a half-row slowest speed, changes how the
-  camera settles and was not chosen.
-- **The attract pan's pace** with fine scroll: CGA 13.6 s and Hercules
-  12.5 s a pass against VGA's 5.7 s, half as coarse and twice as long. The
-  owner has not said which they want; one `shr` in `ffa_cam` restores the
-  old pace.
+Nothing of the browser build is missing from the game, and nothing the owner
+has asked for on Event Horizon is unbuilt.
 
 **Faults and debts:**
 
-- On a VGA machine with the desktop set to CGA, opening the package and
-  pressing Enter does nothing (the owner, 86Box; a VGA game had been
-  played earlier in the session). Not reproduced or looked at.
-- **VGA late frames are 12 of 768** at half refresh, up from 4 or 5: two
-  are the skill page coming up, about four are the price of a display fix
-  (the score's rows never returned after a clip the plunger cut; the
-  bounded wait now ages until nothing waits). Hercules 10, CGA 2.
-- Hercules `ffe9.py`: 10 images of 1,659 wrong on a quiet machine - 4 to
-  6 the known arrival at the other display during a wormhole's clip, 3 or
-  4 a display line over a second behind after a mode's end. The second is
-  new and its cause was not found.
+- **Hercules `ffe9.py`: 9 to 15 images of 1,659 wrong**, and it varies from
+  run to run: the arrival at the other display in wormhole B's clip, and a
+  display line over a second behind when a mode ends. The cause of the second
+  was not found. (The VGA had 4 images of 551 of the skill page two images
+  behind before the half-steps were merged, and has none after.)
+- **A lost key release under help, unexplained**: on the VGA, H's release was
+  not seen in 7 of about 31 runs. Help no longer needs it (FLIPPER-SPEC 66), but
+  a flipper Shift held as help opens and let go under it, its release lost,
+  stays up until it is tapped.
+- `ffe12.py` on the CGA can fail on one frame: the ball at its previous place
+  for one refresh, on an image that ran long (section 52's case, older than
+  the half-steps). The check wants loosening to count it and allow two.
+- Late frames vary by six or so from run to run of one build: compare several
+  runs, never one.
 - On CGA the ball's line was out of the view on 20 of 6,144 images, worst
   28 lines: the camera rule's own gap, not the port's.
 - No trace script exercises a saved ball that is then locked; the CGA
   script has no lock.
-- FLIPPER-SPEC's sections 58 to 65 are out of numeric order in the file.
 - On CGA a lamp on the view's edge rows can show two poses for one
   refresh while the view scrolls (12 of 286 images).
-- Nine pairs of neighbouring lamps share a redraw box on CGA and Hercules
-  (3X and 4X, 5X and 6X, and others: `LAMP_SHARED` in `sim/props.py`).
-  Whether the game shows one in the wrong state is unchecked.
-- At launch the table's song starts and cuts to the attract song a bar
-  later.
 - The window: 9.0 s to open against 7.0 before; coming back from a game
   2.3 to 3.4 s; the spine reads the engine's score through offsets taken
   off the engine's map (`build/fflink.inc`) where two words in the
@@ -215,13 +209,15 @@ launches a notch; ball save once per real ball; the bonus multiplier and
 lit top lanes carry through the whole game; occlusion to be built and then
 optimised; the window's direction; the upper display 8 pixels left; clips
 hold the ball for their length. The plan's section 20 has each in the
-owner's words.
+owner's words. And on 2026-12-23: attract's pan about 6 s a pass; a ball served
+after a lock is a new ball and has its save; a saved ball may have the skill
+shot; the half-step scroll on the Hercules under the Fine scroll option ("Its
+slower scrolling that stutters worse anyway"); the fault of Enter doing
+nothing with a VGA's desktop at CGA has not come back since the window landed,
+and is closed.
 
 ## Waiting on the owner
 
-- Two readings of the ball-save rule: the ball served after a lock gets
-  its save even if the locked ball was a saved one; a saved ball is still
-  offered the skill shot.
 - The cover layer includes most of each flared ramp guide (the ball goes
   under them), which the brief had excluded.
 - The Hercules pose store has room for three plunger poses, not nine.

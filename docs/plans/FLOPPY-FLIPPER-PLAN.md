@@ -1007,6 +1007,22 @@ FLIPPER-SPEC 58 and 61 to 63 (the port), 60 (the cover), 64 and 65
   pages are not in the game. `FLOPPY-FLIPPER-HANDOFF.md` has the list.
 - Engine part 52,252 bytes of 64KB; the 360KB disk 307 of 354 clusters.
 
+### 6.2.15 Measured: help pages, and the scroll in half-steps
+
+The fifteenth milestone (2026-12-23). FLIPPER-SPEC 66 to 68. MartyPC; the
+VGA's figures are floors.
+
+- **Help**: 1.2 to 1.4 s from H to the first page (about 1 s of it the disk), a
+  page drawn in 0.16 to 0.41 s, about 2KB resident in play, seven clusters.
+- **The scroll in half-steps** on CGA and Hercules. The order first proposed,
+  a half-view between two images, was priced and dropped: the ball would have
+  ridden the table and come back by 4 lines (CGA) and 9 (Hercules) at the
+  mean. Built instead: the view and the ball halfway at the image's own
+  present, both home a refresh later.
+- **Late frames of 768**, three runs a card: CGA 2 to 4 (mean), Hercules 13 to
+  19. The Hercules's chase is left whole; halving it cost 26, 19 and 25.
+- 640K's test engine has 878 bytes left of its segment.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half
