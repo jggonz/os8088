@@ -1511,7 +1511,7 @@ ffe_dlate:
 ; ring's rows beside the view, a call at a time, the Shifts sampled between them
 ; and in what is left after. Clobbers everything but DS
 ; -----------------------------------------------------------------------------
-FFE_AHMARG  equ 1600            ; counts kept before the sync (the wheel's)
+FFE_AHMARG  equ 2400            ; counts kept before the sync: a timer tick in it too
 ffe_ahead:
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
     jnz .r

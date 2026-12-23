@@ -235,6 +235,7 @@ ffv_v_init:
     xor ax, ax
     mov dx, 0FFFFh              ; (every line)
     call ffv_fresh
+    call ffv_oltab
     mov es, [ffv_img0]
     mov bx, [ffv_cvl]
     call ffv_covinit
@@ -894,7 +895,7 @@ ffv_v_done:
 ; -----------------------------------------------------------------------------
 ; ffv_src - AX = a card line of the table. -> ES = the claim that holds it,
 ; SI = its offset there (80 bytes a line), DX = the lines from it to that
-; claim's end. Clobbers AX, BX
+; claim's end. Clobbers AX
 ; -----------------------------------------------------------------------------
 ffv_src:
     mov es, [ffv_img0]
@@ -907,11 +908,16 @@ ffv_src:
     sub dx, [ffv_split]
 .lo:
     sub dx, ax
-    mov bx, FV_IMGB
-    push dx
-    mul bx
-    pop dx
-    mov si, ax
+    mov si, ax                  ; x 80, by shifts
+    shl ax, 1
+    shl ax, 1
+    add si, ax
+%rep 4
+    shl si, 1
+%endrep
+%if FV_IMGB != 80
+ %error "ffv_src: a line of the picture is 80 bytes"
+%endif
     ret
 
 ; -----------------------------------------------------------------------------
@@ -2953,18 +2959,18 @@ ffv_fill:
     sub bp, ax                  ; BP = the picture's step after a line
     neg ax
     add ax, FV_BW               ; AX = the buffer's
+    shl bx, 1
+    mov bx, [ffv_flltab + bx - 4] ; BX = a card row's lines, for this width
+%rep FV_LSH
+    shr dx, 1                   ; DX = card rows (a claim ends with one)
+%endrep
     push ds
     push es                     ; DS = the picture, ES = ours (the buffer)
     push ds
     pop es
     pop ds
-.line:
-    mov cx, bx
-    rep movsw
-    add si, bp
-    add di, ax
-    dec dx
-    jnz .line
+    jmp bx                      ; STKBALANCE-OK: into this routine's own block
+.filled:
     pop ds
     mov [ffv_fd], di
     cmp word [ffv_fh], 0
@@ -2975,6 +2981,24 @@ ffv_fill:
     call ffv_lover
 .r:
     ret
+%macro FV_FLL 1                 ; %1 = the box's words a line
+ffv_fll %+ %1:
+ %rep FV_RL
+  %rep %1
+    movsw
+  %endrep
+    add si, bp
+    add di, ax
+ %endrep
+    dec dx
+    jnz ffv_fll %+ %1
+    jmp ffv_fill.filled
+%endmacro
+    FV_FLL 2
+    FV_FLL 3
+    FV_FLL 4
+    FV_FLL 5
+    FV_FLL 6
 
 ; -----------------------------------------------------------------------------
 ; ffv_blit - the new sprite into the box at DI's buffer (bz_blit's whole
@@ -3091,6 +3115,20 @@ ffv_blit:
 ..@ffv_t_blit0:
     cmp byte [es:ffv_under], 0
     jne .cov
+    cmp cx, FV_RH               ; a roll frame, all its rows: BY ITS OUTLINE
+    jne .plain0                 ; (FLIPPER-SPEC 90) - runs of rows of one shape,
+    cmp word [es:ffv_nfr], FFB_BLUR0 ; a word the ball covers moved, one it has
+    jae .plain0                 ; nothing in passed over
+    mov al, [es:ffv_nsh]
+    mov ah, FV_OLSZ
+    mul ah
+    add ax, ffv_ol
+    mov bp, ax
+.run:
+    mov cx, [es:bp + 2]
+    add bp, 4
+    jmp [es:bp - 4]             ; STKBALANCE-OK: into this routine's own runs
+.plain0:
     jmp .plain
 .cov:
     ; A ZONE AT A TIME (FLIPPER-SPEC 60.7), top one first: the rows above it
@@ -3187,6 +3225,122 @@ ffv_blit:
 ..@ffv_t_blit1:
     pop ds
     pop di
+    ret
+
+; the shapes a roll frame's rows have, a word each: m the mask and the frame, o
+; the ball alone, k the table alone
+%macro FV_OL 3
+ffv_ol_%1%2%3:
+%%row:
+ FV_OLW %1
+ FV_OLW %2
+ FV_OLW %3
+ %if fv_k
+    add si, 2 * fv_k
+ %endif
+    add di, FV_BW - FV_SPB + 2 * fv_k
+ %assign fv_k 0
+    loop %%row
+    jmp ffv_blit.run
+%endmacro
+%assign fv_k 0
+%macro FV_OLW 1
+ %ifidn %1, k
+  %assign fv_k fv_k + 1
+ %else
+  %if fv_k
+    add si, 2 * fv_k
+    add di, 2 * fv_k
+   %assign fv_k 0
+  %endif
+  %ifidn %1, o
+    mov ax, [bx + si + 2]       ; (BX is for a SI that LODSW has moved on)
+    stosw
+    inc si
+    inc si
+  %else
+    lodsw
+    and ax, [es:di]
+    or ax, [bx + si]
+    stosw
+  %endif
+ %endif
+%endmacro
+    FV_OL m, m, k
+    FV_OL o, o, k
+    FV_OL m, o, k
+    FV_OL m, o, m
+    FV_OL k, m, k
+    FV_OL m, m, m
+
+; ffv_oltab - [ffv_ol]: for each shift the runs of rows of one shape in the roll
+; frames' mask - where the code is and how many - ended by ffv_blit's way out.
+; Clobbers everything but DS
+FV_OLSZ     equ 4 * 12          ; bytes a shift: eleven runs and the end
+ffv_oltab:
+    push ds
+    pop es
+    mov si, FV_MASK
+    mov di, ffv_ol
+    mov dh, 4
+.sh:
+    push di
+    mov bp, di                  ; BP = the run being made (none yet)
+    mov dl, FV_RH
+    xor bx, bx                  ; BX = its code
+.r:
+    push ds
+    mov ds, [ffv_ball0]
+    mov cx, 3
+    xor ah, ah                  ; AH = the row's three words, 0 m, 1 o, 2 k
+.w:
+    shl ah, 1
+    shl ah, 1
+    push cx
+    mov cx, [si]
+    inc si
+    inc si
+    jcxz .o
+    inc cx
+    jnz .m
+    inc ah
+.o:
+    inc ah
+.m:
+    pop cx
+    loop .w
+    pop ds
+    push si
+    mov si, ffv_olk
+.f:
+    mov cx, [si + 1]
+    cmp [si], ah
+    je .got
+    add si, 3
+    cmp si, ffv_olk + 3 * 5
+    jb .f
+    mov cx, ffv_ol_mmm
+.got:
+    pop si
+    cmp cx, bx
+    jne .new
+    inc word [es:di - 2]
+    jmp short .rn
+.new:
+    mov bx, cx
+    mov ax, cx
+    stosw
+    mov ax, 1
+    stosw
+.rn:
+    dec dl
+    jnz .r
+    mov ax, ffv_blit.none
+    stosw
+    pop di
+    add di, FV_OLSZ
+    dec dh
+    jnz .sh
     ret
 
     FFCOV_CODE
@@ -3384,7 +3538,20 @@ ffv_boxw:
 
 ; --- data -----------------------------------------------------------------------
     align 2, db 0
+ffv_flltab: dw ffv_fll2, ffv_fll3, ffv_fll4, ffv_fll5, ffv_fll6 ; ffv_fill's lines
 ffv_blktab: dw ffv_blk2, ffv_blk3, ffv_blk4, ffv_blk5, ffv_blk6
+ffv_olk:    db 00_00_10b        ; a row's shape (m 0, o 1, k 2), and its code
+            dw ffv_ol_mmk
+            db 01_01_10b
+            dw ffv_ol_ook
+            db 00_01_10b
+            dw ffv_ol_mok
+            db 00_01_00b
+            dw ffv_ol_mom
+            db 10_00_10b
+            dw ffv_ol_kmk
+    align 2, db 0
+ffv_ol:     times 4 * FV_OLSZ db 0
 ; what the host reads back (tests/flipper/ffe1.py)
 ffv_line:   dw 0                ; the top line asked for
 ffv_top:    dw 0                ; the row the ring is reckoned from: the view's
