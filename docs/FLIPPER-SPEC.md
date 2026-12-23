@@ -6633,3 +6633,110 @@ directory's order, so Event Horizon is still first on the disks that have both. 
 the file's name: a best score kept under `K640` is not 640K's any more.
 
 Red, and not this section's: `flipper-displays-herc` (63).
+
+## 110. A table of another height
+
+ESCAPEMENT (`plans/floppy-flipper/esc/DESIGN.md`) is 640 lines; the others are 600.
+**The height is the table's**: `FFT_H` in its head, in world lines, a multiple of 4.
+The width, 320, stays everybody's.
+
+| | Event Horizon, 640K | ESCAPEMENT | from |
+|---|---|---|---|
+| square units | 0 to 719 | 0 to 767 | H x 1.2 |
+| the collision map, a level | 160 x 300, 48,000 bytes | 160 x 320, **51,200** | H / 2 rows |
+| the regions grid | 80 x 150, 12,000 | 80 x 160, 12,800 | H / 4 rows |
+| card lines, VGA and CGA | 600 | 640 | `FFP_TLINES` |
+| ...Hercules | 936 | 1,000 | x 1.56 is 998.4: the whole scroll row over it, the last two lines nobody's |
+| `FFP_YK` | 1 / 1.2; 1.56 / 1.2 | the same | a line is a line at any height |
+| the VGA's compose buffer, line | 600 | 640 | H |
+| ...its pose store | 147 lines, from 672 | 107, from 712 | H + 72 |
+
+(DESIGN.md's first count of a map, 160 x 384 cells, took a cell for two square units
+high. A cell is two WORLD lines: `ffsim.py`'s row is y x 54,613 >> 25.)
+
+### 110.1 Who is told
+
+- **The physics** (`ffphys.inc`). The number of rows is in five compares of the hot
+  path, so it is a constant there still, and `ffp_setup` WRITES IT IN at the launch:
+  `FP_ROWS` assembles the compare and notes where its word is. No clock is added, and
+  Event Horizon's bytes are the bytes there were. What is not in the hot path reads
+  `[ffp_rows]`. The tables by row have room for `FFE_MAXROW`, 320. A place is under
+  1,024 square units (`ffp_rowt`), so 852 lines would be the most.
+- **The VGA's module** (`ffvga.asm`). The compose buffer's place is a constant in
+  eleven instructions: `FFV_AT` does the same for them, `FFV_INIT` writes them. The two
+  save areas follow it. The pose store is the file's (`FFJ_STORE`) and always was.
+- **The ring cards** (`ff6845.inc`) read `[ffv_tln]` and `[ffv_trw]`, three times an image.
+- **The spine** shows the VGA's bands as they land; the last is the one that ends at `FFT_H`.
+- **A write to code goes through DS**, before the code runs: what the launch's linker does
+  to a table's own (85.1).
+
+### 110.2 The help pages of a tall table
+
+A page is 200 lines drawn at VRAM line 600 (66.3), and 640 + 200 is past the memory's end
+(819). **It stays at 600.** On a 640-line table its first 40 lines lie over the TABLE's
+last, and they are kept in the claim with the rest and put back: `fhp_keep` takes lines 600
+to 799 whatever they are. The screen is black while a page is made, so nobody sees it. One
+rule comes of it: **a page's picture may not be of a line from 600 down** (it would be of
+the page itself), and the tool that writes such a table's pages must refuse one.
+ESCAPEMENT has no pages yet; H finds no chunk and does nothing.
+
+### 110.3 The sound's bank
+
+It rides behind the first map (14), where a 51,200-byte map leaves 10,240 of the chunk's
+61,440 for it; Event Horizon's bank fits, a table's songs may not.
+
+## 111. The split palette (VGA)
+
+`plans/floppy-flipper/clockwork/tower/towerkit.py` painted the table with **more colours
+than a card has**: entries 192 to 255 and art 48 to 63 mean one thing in lines 0 to 199
+(the clock, `top`) and another in 424 to 639 (the gears, `low`). A view is 200 lines, so no
+view shows both; from line 200 to 224 it shows neither.
+
+**The rule: no image ever shows an end's pixels in the other's colours.**
+
+### 111.1 The block
+
+A second kind of block at `FFBK_PAL` (82), told by a first word of 0; 640K's is as it was.
+Its layout is `ffvsplit.inc`'s head. It carries, for each end, a BANK: the 16 art colours
+and the 64 moving ones as they first stand, 240 bytes one after another; and the runs that
+turn, each with its end (0 both), its frames, its time. A run is written whole in one window,
+so it is 24 colours at most.
+
+### 111.2 The crossing
+
+Eighty colours are more than a blanking window takes (48: section 82), and two windows take
+them. `FFV_FLIP` is told every image's line, and decides:
+
+1. **A bank is begun in the window of the first image that shows neither end.** Not before:
+   the end being left is on the glass until then. It is written from its first colour
+   to its last, ahead of every run: 44 colours in that window, which is a blank's worth, and
+   36 in the next. How late in the blank the window is does not count: nobody sees them.
+2. **An image that shows an end wants that end's bank whole.** What is left, 44 colours at
+   most, goes in the window the image comes with - unless a ball's box at the view's top goes
+   before the colours (`FFR_ROW0`): then it is written before the image is shown, while the
+   glass shows neither end.
+3. **What gives way is the view.** An image that jumps from one end into the other, or turns
+   back with the bank half written, has nowhere to write 80 colours unseen. It is
+   shown from line 200 or 224, whichever is nearer, for that image; its own line comes with
+   the next. The ball is drawn where it is; the view is late by one image.
+
+The camera's top speed here is 24 lines an image and the gap is 25 lines, so a chase always
+has an image in the gap and rule 3 is for the cut (49, step 9) and for a view that turns.
+
+**Only the runs of the end in view turn.** A bank begins its runs at their first frame: nobody
+saw where they stopped. What the game's STATE sets (the hands, the cuckoo, the mice: `kind`
+"state" and "lamp" in `out/escapement.json`) will be written into its end's bank as it
+changes, so that the bank is always what that end is to look like; they stand at their first
+frame for now. The five looks (`scenes`) are five such blocks' worth of frames, 30KB, and
+want a chunk of their own (`FFL_BALL1`'s claim, which this table does not use).
+
+## 112. ESCAPEMENT's file
+
+`tools/ffesc.py`, on `tools/ffk640.py`'s terms (71): `ESCAPE.FFT`, `make flipperdisk`'s
+`escape-360.img`. Its code is `ffesc.asm` and what that names. No level 1, no
+clips, no words, no attract show, no help, Event Horizon's bank and no song.
+
+- **The VGA's plate** is `out/escapement.json`'s index picture, whole; the flippers' five
+  poses are its own, laid under what it says is overhead (`over`) and kept in bands (80).
+  The glass of the displays is dark: the preview's words are painted over.
+- **The scripted path** is the art's own `path`.
