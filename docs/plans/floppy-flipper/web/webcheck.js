@@ -101,7 +101,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
       return [out, names.length];
     }, [id, T.now]);
     ok(!r[0].length, `the words, sounds and constants are the sources', and the model's ${r[1]} events have a sound or are known to be silent ${r[0].slice(0, 5).join("; ")}`);
-    if (T.dots) {                                   // each page of the display, dot for dot, as the clips' own tool draws it
+    if (T.dots) {                                 // each page of the display, dot for dot, as the clips' own tool draws it
       const r = await p.evaluate(dots => { const D = flip.game.D, d = new FlipKit.Dots(), out = [], wide = []; let n = 0; for (const k in dots) for (const lit of [0, 1]) { n++; wide.push(...d.page(D.pages.pages[k], D.fonts, D.pages.sprites, dots[k].v, lit)); if (d.d.join("") !== dots[k].lit[lit]) out.push(k + " " + lit); } return [n, out, wide]; }, T.dots);
       ok(r[0] === 100 && !r[1].length && !r[2].length, `the display's ${r[0] / 2} pages, both halves of the blink, are eclips.py's to the dot ${r[1].slice(0, 5)} ${r[2]}`);
     }
@@ -252,6 +252,74 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
     ok(r[0].length === 7, "clips seen: " + r[0].join(" ")); ok(!r[1].filter(o => !/status|skill|ramp|hole|bonus|lock|^fin/.test(o)).length, "objectives not seen here: " + r[1].join(" "));
     ok(r[2] <= r[3] * 0.02, `with a clip up a third of a second, no display was whole in view on ${r[2]} of ${r[3]} images`);
     await p.evaluate(() => { delete flip.game.render; flip.hold(false); });
+    quiet("stage");
+  }
+
+  if (on("stage") && DO.includes("escapement")) {
+    console.log("stage: escapement");
+    await to(p, "escapement");
+    await p.evaluate(() => {
+      Date.now = () => 20261223; flip.hold(true); const g = flip.game; g.seen = {clips: {}, pages: {}, looks: {}, sfx: {}, songs: {}};
+      window.go = (s, f, k = 0) => { for (let i = 0; i < s * 60; i++) { g.run(1 / 60, k); g.render(); if (f && f()) return true; } return false; };
+      window.play = () => { flip.start(false); go(.3); go(.5, null, 4); return go(4, () => g.S.state === 0); };
+      window.told = []; window.told0 = g.sound; g.sound = (...m) => told.push(m); window.cut = window.showed = 0; const r = g.render.bind(g);
+      g.render = () => { r(); const c = g.clip(); if (c && c[1] >= 5 && c[0].name !== "back") { showed++; if (!g.D.table.displays.some(d => g.top() <= d[1] - 4 && g.top() + 200 >= d[3] + 4)) cut++; } };
+    });
+    let r = await p.evaluate(() => { const g = flip.game, S = () => g.S, out = []; flip.start(false); told = []; for (let i = 0; i < 4; i++) { go(.3); out.push(g.page); go(2.1); } go(.45, null, 4); out.push(g.page, Math.round(g.values().PULL)); go(.1); out.push(g.page); go(3, () => S().state === 0); out.push(g.top(), g.S.state); go(.2); out.push(g.page); return out; });
+    ok(JSON.stringify(r) === '["open1","open2","open3","hold","hold",30,"clip stopped",0,0,"job1"]', "a first ball: the story by turns, the pull as it is wound, the clip, and the view over the clock when the ball comes out: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, out = []; for (let i = 0; i < 5; i++) { play(); const S = g.S, rest = [0, 1, 2, 3, 4].filter(k => k !== i); g.job(i); go(.7); const a = [g.page, S.hour, S.back, g.lamps("jobs")(i), g.pose("cuckoo"), g.pose("hand")]; go(9, () => /^job/.test(g.page)); out.push([...a, g.page === "job" + (rest.includes(S.ask) ? S.ask + 1 : 0)].join()); } return out; });
+    ok(r.every(x => x === "oclock,8,2,true,3,8,true"), "each job done: the hour, a turn back, its lamp, the cuckoo out, the hand moved on, and then what she asks next: " + r.join(" "));
+    r = await p.evaluate(() => {
+      const g = flip.game, out = []; play(); const S = g.S; g.last = 1; told = []; g.toMidnight(); go(.3); const ph = JSON.stringify([g.phase, S.phase]); go(1); out.push(g.page, g.look(), ph === JSON.stringify([g.phase, S.phase]), told.filter(m => m[0] === "cut").map(m => m.join()).join("|"), told.some(m => m[0] === "fit"));
+      go(3, () => S.state !== 7); go(.2); out.push(g.page); go(2.5); out.push(g.page); const n = S.strokes; g.raise(S => { S.stroke_t = 0; ESCAPE.job(S, 0); }); go(.1); out.push(S.strokes - n, g.page, g.want());
+      told = []; S.strokes = 11; S.stroke_t = 0; g.raise(S => ESCAPE.job(S, 0)); go(1); out.push(g.page, g.look(), S.night, S.back, told.filter(m => /cut|sting/.test(m[0])).map(m => m.join()).join("|")); go(4, () => S.state !== 7); go(.2); out.push(g.page); return out;
+    });
+    ok(JSON.stringify(r) === JSON.stringify(["clip midnight", "midnight", true, "cut,midnight,0,1", false, "mstart", "strike", 1, "strike", "midnight", "clip runs", "work", 2, 3, "sting,sruns|cut,king,1,0", "up"]), "midnight: every wheel stands for its clip, its song comes with the dress of the last one in the one message, a stroke is a cell, the twelfth starts the tower and the next night: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, out = []; play(); g.toMidnight(); go(4, () => g.S.state !== 7); told = []; g.S.mid_t = 1; go(.5); out.push(g.page, told.filter(m => /cut|sting/.test(m[0])).map(m => m.join()).join("|")); go(4, () => g.S.state !== 7); go(.2); out.push(g.page, g.S.hour, g.S.done); return out; });
+    ok(r.join() === "clip missed,sting,smissed|cut,clock,1,0,again,7,0", "midnight missed: seven again: " + r.join());
+    r = await p.evaluate(() => {
+      const g = flip.game; play(); go(2, () => g.S.rn > 90); const S = g.S, back = S.back; g.turnBack(); go(.05); const a = {...g.phase}, ph = S.phase, look = g.look(), page = g.page; go(.3); const dir = Object.keys(a).filter(k => g.phase[k] > a[k]), bob = (S.phase - ph & 0xFFFF) > 0x8000, well = g.pose("well"); go(9, () => S.state !== 9); const c = g.clip(), b = {...g.phase}; go(.2); return [look, page, dir.length, bob, well > 1 && well < 6, back - S.back, g.look(), Object.keys(b).some(k => g.phase[k] < b[k]), g.page];
+    });
+    ok(r.join() === "back,clip back,0,true,true,1,work,false,forward", "time runs back: its look, its clip, every wheel and the pendulum the other way and the watch spinning, and then all of it on again: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, out = []; play(); let S = g.S; g.shutDrop(); go(.2); out.push(g.pose("latch"), g.page); go(1); S.latch_t = 1; go(.3); out.push(g.pose("latch"), g.page); g.S.save_t = 0; g.S.back = 0; out.push(g.pose("well")); g.arm(true); out.push(g.pose("well")); g.intoCatch(true); go(3, () => S.state === 8); go(.1); out.push(g.page, S.well); go(2, () => S.state === 0); go(.1); out.push(g.pose("well"), S.vy < 0); go(1); g.intoCatch(false); go(3, () => S.state === 8); go(.1); out.push(g.page, S.well, g.pose("well") > 1); return out; });
+    ok(r.join() === "1,latched,0,unlatched,0,1,caught,1,6,true,turnback,2,true", "the drop shut and open again; the catch dark, armed, a save thrown up its lane, a turn back held: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, out = []; play(); told = []; g.intoBox(); go(4, () => g.S.state === 6); go(1.2); out.push(g.page.slice(0, 4), g.S.dest, JSON.stringify(told.find(m => m[0] === "song"))); const was = g.S.pick; go(.1, null, 2); go(.05); out.push((g.S.pick - was + 3) % 3, g.page === "song" + (g.S.pick + 1)); told = []; go(3, () => g.S.state === 0); out.push(told.filter(m => m[0] === "cut").map(m => m[3]).join(), g.S.song - 1 === g.last); g.msg = null; go(.2); out.push(g.page); return out; });
+    ok(r.join() === 'song,0,["song",null],1,true,1,true,playing', "the music box: silent while it is asked, a flipper turns to the next song, and the song begins in its full dress: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, S = g.S, out = []; play(); g.S.loose(30 * 256, 300 * 307, 0, -600); go(2, () => g.S.state === 2); go(.6); out.push(g.page, g.ballSeen(), g.top()); go(2, () => g.S.state === 0); const l = FlipKit.line(g.S.y) - g.top(); out.push(l > 8 && l < 192); go(.2); out.push(g.page, g.S.drops); return out; });
+    ok(r.join() === "clip run,false,2,true,mousep,6", "the mouse run: its clip, the ball out of sight, the view already where it comes up, and a mouse the fewer: " + r.join());
+    // the ball goes under the rail, the owl's head and the cuckoo's roof when it is on the floor, and over them when it rides
+    r = await p.evaluate(() => {
+      const g = flip.game, out = []; play();
+      for (const [x, y, st] of [[96, 222, 0], [192, 340, 0], [294, 262, 0], [22, 92, 0], [96, 222, 5]]) { const S = g.S; S.x = x * 256; S.y = Math.round(y * 307.2); S.state = st; S.seg = 8; g.render(); let on = 0, under = 0; for (let i = 0; i < g.buf.length; i++) if (g.buf[i] >= 64 && g.buf[i] < 80) { on++; if (g.covered(i % 320, i / 320 | 0)) under++; } out.push([on > 0 || y === 262 || y === 92, under > 0].join()); S.state = 0; }
+      return out;
+    });
+    ok(r.join(" ") === "true,false true,false true,false true,false true,true", "a ball on the floor is under the rail, the owl's head and the cuckoo's roof, a riding one over them: " + r.join(" "));
+    // the split palette: each end in its own colours, in all five looks
+    r = await p.evaluate(() => {
+      const g = flip.game, bad = [], out = new Uint32Array(320 * 640), rgb = (c, i) => c[i * 3] | c[i * 3 + 1] << 8 | c[i * 3 + 2] << 16; play(); g.now = 100; let n = 0;
+      for (const [look, set] of Object.entries({work: S => S, king: S => { S.song = 2; }, green: S => { S.song = 3; }, midnight: S => { S.song = 0; S.hour = 12; }, back: S => { S.hour = 7; S.state = 9; }})) {
+        set(g.S); g.at.TURNBACK = g.S.t; g.render(); g.paint(out); if (g.look() !== look) bad.push(look + " is not worn");
+        const L = g.D.colours.looks[look], works = L.runs.works || g.run_.works, floor = L.runs.floor || g.run_.floor, at = (r, name) => { const k = r.k, f = (Math.floor(g.phase[name] || 0) % k + k) % k; return r.f[f]; };
+        for (let i = 0; i < out.length; i++) { const c = g.buf[i], y = i / 320 | 0; let w; if (c >= 48 && c < 64) w = y < 200 ? rgb(L.art || g.base, c) : rgb(L.low || g.low, c - 48); else if (c >= 192 && c < 200 && y < 200) w = rgb(at(works, "works"), c - 192); else if (c >= 228 && c < 247 && y >= 424) w = rgb(at(floor, "floor"), c - 228); else { if (c >= 192 && y >= 200 && y < 424) bad.push("an end's colour on line " + y); continue; } n++; if ((out[i] & 0xFFFFFF) !== w) { bad.push(look + " line " + y + " colour " + c); break; } }
+      }
+      return [bad.slice(0, 3), n];
+    });
+    ok(!r[0].length && r[1] > 50000, `the split palette: each end of the table in its own colours, in five looks (${r[1]} pixels) ${r[0]}`);
+    r = await p.evaluate(() => { const g = flip.game, out = []; play(); g.S.nudge_cool = 0; go(.05, null, 8); go(.2); g.S.nudge_cool = 0; go(.05, null, 16); go(.1); out.push(g.page); g.S.nudge_cool = 0; go(.05, null, 8); go(.2); out.push(g.page, g.S.tilted); g.S.loose(160 * 256, 625 * 307, 0, 300); go(2, () => g.S.state === 3); go(.8); out.push(g.page); go(3, () => g.S.state === 1); go(.2); out.push(g.page, g.S.ball); go(.3, null, 4); go(.6); out.push(g.page); return out; });
+    ok(r.join() === "warn,tilted,1,clip tilt,hold,2,clip wound", "a warning, a tilt, its clip when the ball is lost, and the next ball's own clip: " + r.join());
+    r = await p.evaluate(() => { const g = flip.game, out = []; for (const best of [0, 1e7]) { play(); g.best = best; g.S.score = 5000; g.S.ball = 3; g.S.save_t = g.S.back = 0; told = []; g.S.loose(160 * 256, 625 * 307, 0, 300); go(2, () => g.ended()); go(.5); out.push(g.page, told.filter(m => /cut|sting/.test(m[0])).map(m => m[1]).pop() + "/" + told.filter(m => m[0] === "sting").map(m => m[1]).pop()); go(2); out.push(g.page); go(5); out.push(g.page); } return out; });
+    ok(r.join() === "clip gameover,eattract/sbest,newhigh,over,clip gameover,eattract/sover,over,high", "the end of a game, with a best score and without one: " + r.join());
+    // every page a player can see has been up, or is put up now by its own event
+    r = await p.evaluate(() => {
+      const g = flip.game; play(); const S = g.S; S.score = 9999999; S.vx = S.vy = 0;
+      for (const [n, a] of [["LEVER", 0], ["LEVER", 1], ["LEVER", 2], ["SLIP", 0], ["HOOT", 0], ["UP", 0], ["ROUND", 0], ["TRAP", 1], ["HUNT", 1], ["HUNT", 5], ["STRIKE", 7], ["UNDER", 0], ["MOUSE", 1], ["MICE", 0], ["BIRD", 0], ["FORWARD", 0], ["SAVED", 0]]) { S.state = 0; g.msg = null; g.event(n, a); g.render(); }
+      for (const q of [6.5, 14.5]) { g.msg = null; g.turn = q; S.song = 0; g.render(); } g.say("oclock2", 1, 9, {HOUR: 11}); g.render(); for (let i = 0; i < 5; i++) { g.msg = null; S.ask = i; g.say("job", 1, 9); g.render(); } for (let i = 0; i < 3; i++) { S.state = 6; S.clip = 4; S.timer = 5; S.pick = i; g.render(); }
+      return [Object.keys(g.seen.clips).length, Object.keys(g.D.pages.pages).filter(n => !g.seen.pages[n]).join(), Object.keys(g.wide || {}), Object.keys(g.seen.looks).length, cut, showed];
+    });
+    ok(r[0] === 10 && r[1] === "atitle,atplay,athelp" && !r[2].length && r[3] === 5, `ten clips and every page but the attract's three (${r[1]}) have been up, none too wide ${r[2]}; ${r[3]} looks`);
+    ok(r[4] <= r[5] * 0.15, `with a clip up a third of a second, no display was whole in view on ${r[4]} of ${r[5]} images`);
+    for (const [name, f] of [["wait", "flip.start(false);go(2.6)"], ["job", "play();flip.game.job(0);go(.8)"], ["midnight", "play();flip.game.toMidnight();go(7)"], ["back", "play();go(2);flip.game.turnBack();go(1)"]]) { await p.evaluate(f => { eval(f); }, f); await shot(p, "esc-" + name, "#view"); }
+    await p.evaluate(() => { const g = flip.game; delete g.render; g.sound = told0; flip.hold(false); });
     quiet("stage");
   }
 

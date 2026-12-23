@@ -1434,7 +1434,7 @@
     const S = g.S, st = S.state, N = g.night;
     if (st === ST_OVER) return "Game over. Press a key to play again.";
     if (S.tilted) return "Tilted. The flippers are dead until the next ball.";
-    if (st === ST_WAIT) return "Hold a flipper key or Space, then let go to send the ball.";
+    if (st === ST_WAIT) return "Hold Launch or a flipper, then let go to send the ball.";
     if (st === ST_CARRY && S.path) return "Under the machine. The ball comes up by the top flipper.";
     if (st === ST_BOX) return `Pick a song with the flippers: ${SAY[S.pick]}.`;
     if (st === ST_CATCH) return S.well === 1 ? "Caught. The spring sends the ball back up." : "Caught. Time is about to turn back.";
@@ -1453,12 +1453,12 @@
     touch: "Hold Launch, or either half, and let go to send the ball.",
     about: "<p>A pinball table in a clock tower that has stopped at seven. The owl who lives there wants five jobs done. Each one moves the clock on an hour. At twelve you have to strike midnight.</p>",
     play: ["Hold a flipper key and let go. The ball goes up the shaft and drops over the clock.",
-      "Look at the owl: she looks at the job she wants, and the display names it. The five are the spring, the signals, the music, the mice and the clock. Any order counts. A knock on her head makes her ask for another.",
-      "Shoot the ramp to put the ball on the rail. The three levers under the music box set where the rail goes: the music box, the owl's claw or round the clock.",
-      "Each job done brings out the cuckoo and gives you a turn back. When you lose a ball, time runs back and you get it again.",
+      "The owl looks at the job she wants, and the display names it: the spring, the signals, the music, the mice or the clock. You can do them in any order. Knock on her head and she asks for another.",
+      "Shoot the ramp to put the ball on the rail. The three levers under the music box set where the rail goes: to the music box, to the owl's claw or round the clock.",
+      "Each job done brings out the cuckoo and gives you a turn back. Lose a ball while you have one, and time runs back until the ball is yours again.",
       "A song in the music box doubles every score for 30 seconds. Pick it with the flippers.",
       "Catch all three mice and the drop on the left is shut for a while.",
-      "With all five jobs done it is midnight. Land twelve strokes in 45 seconds, on almost anything, for 100,000 and a new night. Each night is a little harder."],
+      "With all five jobs done it is midnight. Hit twelve things in 45 seconds, almost any of them, for 100,000 and a new night. Each night is a little harder."],
     stats: g => { const S = g.S; return [["Score", commas(S.score)], ["Ball", S.ball + " of 3"], ["Night", String(S.night)], ["Jobs", S.done + " of 5"], ["Turn backs", String(S.back)]]; },
     goal,
     test(box, g, add) {
