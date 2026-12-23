@@ -321,6 +321,16 @@ ffa_cam:
     ret
 .mv:
     mov ax, [bx + FFP_CAM1 + FFPC_S]
+    ; WITH THE FINE SCROLL, HALF A ROW AN IMAGE (FLIPPER-SPEC 65): a card
+    ; whose scroll rows are more than a line (the CGA's 2, the Hercules's 4)
+    ; pans 1 and 2 lines an image, R5 placing the half row. A whole row an
+    ; image is the same on the glass with the fine scroll or without
+    test byte [ffe_set], FFS_FINE
+    jz .whole
+    cmp word [bx + FFP_ROWL], 1
+    jbe .whole
+    shr ax, 1
+.whole:
     cmp byte [ffa_dir], 0
     jg .dn
     neg ax
@@ -401,7 +411,7 @@ ffa_target:
 ; countdown; at its end the group goes to its next step (after the last, the
 ; first) and each of its lamps is asked lit or dark as that step's mask says.
 ; A group is first set on image FFAG_PAY - its step whatever the clock has
-; reached - and until then counts and shows nothing. About 30 clocks a group
+; reached - and until then counts and shows nothing. About 270 clocks a group
 ; that does not step. Clobbers everything but DS, ES
 ; -----------------------------------------------------------------------------
 ffa_lamps:

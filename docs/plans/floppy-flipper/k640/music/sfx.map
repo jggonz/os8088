@@ -55,6 +55,8 @@ FLIP               21  -         0     -
 ROOF               64  roof      0     -
 RECALC             66  total     0     -
 PANEL               4  -         0     -
+NEEDPARTS          68  needparts 0     -
+PART               67  part      0     -
 ; --- the engine's own, no event of the model's ----------------------------------
 KEY_LEFT            -  keyl      0     -
 KEY_RIGHT           -  keyr      0     -
@@ -67,3 +69,5 @@ DISK_SPIN           -  diskspin  0     -
 BONUS_TICK          -  bonus     0     -
 ; A SOUND card asks for no sting: `sting=scard,fit` is for the other four, and
 ; for SOUND the change of fitting at the bar IS the music's answer.
+; PART comes on the same step as the BUG, BANK, PC or DISK that earned it: the engine keeps it
+; and plays it when the effect slot is next idle, or nobody would hear one of the two.

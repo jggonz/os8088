@@ -4,7 +4,7 @@
  "levels": 4,
  "blink_half_seconds": 0.164,
  "fonts": {"3x5": "tools/ffdmd.py FONT3, pitch 4", "5x7": "tools/ffdmd.py FONT_COLS, pitch 6"},
- "video_card_words": {"cga": ["CYAN AND WHITE", "GREEN AND RED", "EVERY PALETTE"], "herc": ["MORE LIGHT", "MORE STILL", "ALL THE LIGHT"]},
+ "video_card_words": {"cga": ["CYAN AND MAGENTA", "GREEN AND RED", "CYAN RED WHITE"], "herc": ["MORE LIGHT", "MORE STILL", "ALL THE LIGHT"]},
  "sprites": {
   "ball9": ["..33333..", ".3322233.", "332222223", "322222223", "322222222", "322222221", "332222211", ".3322211.", "..32111.."],
   "bug": ["3.......3", ".3.333.3.", "..33333..", "3.32223.3", ".3322233.", "..32223..", ".3322233.", "3.32223.3", "..33333..", ".3.333.3.", "3.......3"],
@@ -45,7 +45,7 @@
     {"op": "ball", "y": 6, "value": "BALLX"},
     {"op": "slots", "y": 12, "lit": "LIT", "levels": "LEVELS"}
    ]},
-  {"name": "video1", "group": "a card", "display": "upper", "when": "CARD(0), the slot now at 1", "until": "3 s", "example": {}, "note": "On a CGA the first line is CYAN AND WHITE; on a Hercules, MORE LIGHT.",
+  {"name": "video1", "group": "a card", "display": "upper", "when": "CARD(0), the slot now at 1", "until": "3 s", "example": {}, "note": "On a CGA the first line is CYAN AND MAGENTA; on a Hercules, MORE LIGHT.",
    "elements": [
     {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "VIDEO", "level": 3},
     {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
@@ -65,7 +65,7 @@
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "SIXTEEN COLORS", "level": 3, "align": "center"},
     {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "1 MORE CARD", "level": 2, "align": "center"}
    ]},
-  {"name": "video3", "group": "a card", "display": "upper", "when": "CARD(0), the slot now at 3", "until": "3 s", "example": {}, "note": "On a CGA the first line is EVERY PALETTE; on a Hercules, ALL THE LIGHT.",
+  {"name": "video3", "group": "a card", "display": "upper", "when": "CARD(0), the slot now at 3", "until": "3 s", "example": {}, "note": "On a CGA the first line is CYAN RED WHITE; on a Hercules, ALL THE LIGHT.",
    "elements": [
     {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "VIDEO", "level": 3},
     {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
@@ -195,7 +195,7 @@
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "MORE COOLING", "level": 3, "align": "center"},
     {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "RUNS 40 SECONDS", "level": 2, "align": "center"}
    ]},
-  {"name": "cardfull", "group": "a card", "display": "upper", "when": "CARDFULL(i)", "until": "2 s", "example": {"CARD": "SOUND", "POINTS": "5,000"}, "note": "",
+  {"name": "cardfull", "group": "a card", "display": "upper", "when": "CARDFULL(i)", "until": "2 s", "example": {"CARD": "SOUND", "POINTS": "5,000"}, "note": "Not while a program or BOOT runs, whose page it would cover: the slot's lamps and the sound say it then. Nor `needparts`.",
    "elements": [
     {"op": "text", "font": "5x7", "x": 0, "y": 0, "s": "{CARD}", "level": 3},
     {"op": "box", "x": 44, "y": 1, "w": 6, "h": 5, "level": 3},
@@ -204,6 +204,14 @@
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "{CARD} OK", "level": 3, "align": "center"},
     {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "{POINTS}", "level": 2, "align": "center"}
+   ]},
+  {"name": "needparts", "group": "a card", "display": "upper", "when": "NEEDPARTS: slot in bits 0 to 3, how many are missing in bits 4 to 7", "until": "2 s", "example": {"SCORE": "51,700", "CARD": "MEMORY", "N": 2, "S": "S"}, "note": "",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "{CARD} CARD", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "NEEDS {N} PART{S}", "level": 2, "align": "center", "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "NEEDS {N} PART{S}", "level": 1, "align": "center", "blink": "off"}
    ]},
   {"name": "load1", "group": "a program starts", "display": "lower", "when": "PROGRAM(1), as the `disk` clip ends", "until": "2.5 s, or ONBUS", "example": {}, "note": "",
    "elements": [
@@ -291,6 +299,13 @@
     {"op": "text", "font": "3x5", "x": 0, "y": 16, "s": "TOUCH ANYTHING", "level": 2},
     {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "SECS", "max": 25, "level": 3, "ground": 1}
    ]},
+  {"name": "total", "group": "a program runs", "display": "either", "when": "RECALC: the third slot, its 30,000", "until": "2 s", "example": {"SCORE": "318,150", "POINTS": "35,000"}, "note": "",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "RECALC TOTAL", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "{POINTS}", "level": 3, "align": "center", "blink": "on"}
+   ]},
   {"name": "progend", "group": "a program runs", "display": "either", "when": "PROGEND", "until": "2 s", "example": {"SCORE": "318,150", "PROGRAM": "MEMTEST", "POINTS": "38,000"}, "note": "",
    "elements": [
     {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
@@ -323,7 +338,7 @@
     {"op": "text", "font": "5x7", "x": 0, "y": 1, "s": "{KB}K", "level": 3},
     {"op": "text", "font": "3x5", "x": 28, "y": 3, "s": "OK", "level": 2},
     {"op": "text", "font": "3x5", "x": 0, "y": 11, "s": "{LEFT} TO GO", "level": 3},
-    {"op": "text", "font": "3x5", "x": 0, "y": 18, "s": "CARD IN {NEXT}", "level": 2},
+    {"op": "text", "font": "3x5", "x": 0, "y": 18, "s": "PART IN {NEXT}", "level": 2},
     {"op": "bank", "x": 41, "y": 2, "value": "CHIPS"}
    ]},
   {"name": "turbo", "group": "heat", "display": "either", "when": "TURBOON; it takes turns with the objective while Turbo is on", "until": "TURBOOFF", "example": {"SCORE": "401,300", "HEAT": 60}, "note": "Eleven cells. From 80 the word is HOT! and blinks.",
@@ -385,6 +400,20 @@
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "FILL THE SLOT", "level": 3, "align": "center"},
     {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "{CARD}", "level": 2, "align": "center"}
+   ]},
+  {"name": "drivelit", "group": "waiting", "display": "either", "when": "no program on, the drive open and lit: the objective, by turns with `next` (alone when no card can be bought)", "until": "DISK", "example": {"SCORE": "51,700", "PROGRAM": "BENCHMARK"}, "note": "",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "SHOOT DRIVE A", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "RUN {PROGRAM}", "level": 2, "align": "center"}
+   ]},
+  {"name": "findparts", "group": "waiting", "display": "either", "when": "no program on, no card can be bought and the drive is not lit: the objective", "until": "a part", "example": {"SCORE": "51,700"}, "note": "",
+   "elements": [
+    {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
+    {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
+    {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "EARN PARTS", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "BUG CHIPS CPU", "level": 2, "align": "center"}
    ]},
   {"name": "status", "group": "waiting", "display": "either", "when": "takes turns with the objective, 4 s and 2 s", "until": "", "example": {"SCORE": "51,700", "BALL": 2, "KB": 352, "HIGH": "640,000"}, "note": "",
    "elements": [

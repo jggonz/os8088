@@ -177,7 +177,7 @@ segments, the settings, where this card's `FLIP` chunk is, the spine's key
 sampler as a far pointer with the spine's data segment (`FFL_KCB`, `FFL_SCS`,
 `FFL_SDS`: section 27), and the video verbs' offsets (`FFL_*`).
 
-**The table's head lives in the engine's own segment** (a 20,480-byte buffer
+**The table's head lives in the engine's own segment** (a 21,504-byte buffer
 its header names, `FFE_HEADSZ`): the spine reads it there, so the engine reads the camera
 record, the pole map and the path through DS, and a launch holds one claim
 fewer - an owner may hold 8 (SPEC.md 50), and a Hercules launch holds
@@ -206,7 +206,7 @@ source, so they hold none.
 A **head** - header, directory and the small chunks - then each card's large
 chunks, contiguous, each starting on a 1,024-byte boundary and lying in the
 order a launch reads them (the ball, then the art). A launch reads the head
-in one read (it is at most `FFE_HEADSZ`, 20,480 bytes) and then only its own card's chunks,
+in one read (it is at most `FFE_HEADSZ`, 21,504 bytes since section 62) and then only its own card's chunks,
 one `OSAPI_FILE_READ_SEQ` each, so the cursor runs on from one to the next.
 
 ### 6.2 The header (32 bytes)
@@ -3684,6 +3684,116 @@ compares and the module's flag test, about 45 clocks. A frame that is NOT
 long with the ball under a rail pays 5k (VGA), 2.9k (CGA) or 4.8k
 (Hercules) once.
 
+## 61. The skill shot's page, and a plunger that ends a clip (E14)
+
+`sim/DISPLAY-SKILL.md` and `sim/CLIPS-RULE.md` 4b, ported. (This is
+section 58's round; the cover took 60 meanwhile.)
+
+**4b.** In `ffe_display`, once an image, after the clip's start: a clip
+that shows while the state is `ST_PLAY` and there is a charge stops
+(`.cstop`: the words are owed again). The launch's two seconds no longer
+cover a pull.
+
+**The page is up** when no clip shows, the state is `ST_PLAY` and no ball
+moves (`ffe_held`'s answer for this image) - asked every image the display
+looks at its words, holding nothing. While it is up there is no message
+(the one showing is taken down), and the status page takes no turn. It is
+a KIND of the display's text, 4 (0 an objective, 1 a message, 2 the
+pause, 3 an attract page), with the signature
+
+    the wanted lane | the blink << 2 | (the notch + 1, or 0) << 3
+
+where the blink is the lamps' own turn (`[ffe_bk]`: the wanted lane's lamp
+and its cell pulse together) and the notch is `(pull - 1) >> 1`.
+
+**What is sent.** Line A is the table file's `PLUNGE FOR`; line B and the
+mode's clock are not written while the page is up; dot rows 16 to 23 are
+the PICTURE, a fifth thing the engine may owe (`[ffe_dpend]` bit 16, sent
+before the words' lines). `ffe_skillpic` makes its eight rows of sixteen
+canvas bytes - the arrow's two or dark, three cells of four, two dark -
+from the table file's pictures and hands them to `FFV_DTEXT` with AL = 4,
+new: the module compares each row with its text layer, stores from the
+first byte that differs and marks the span to the last that does, so a
+blink is four bytes on six rows and a move of the aim two bytes on four.
+It forgets line 2's words (they are not on their rows any more).
+
+- **Coming up**, the picture and the words go onto the text layer at once,
+  whatever the frame has left (no ball moves). Left to the frame's budget,
+  a row written first showed what the last words had left on it, and on
+  the CGA the words took over a second behind the blink's pictures.
+- **Coming down** (the kind changes from 4): the rows are sent dark first,
+  then both lines and the clock, each as the frame's budget allows, as
+  after any change of words.
+
+**The pictures are the table file's** (`FFC_SCENES` #0, `FFW_SKILL`, 224
+bytes): the line; six cells of 8 rows x 4 bytes - hollow, bright, dim,
+and each with the aim in it; the arrow, 8 rows x 2. `tools/fftable.py`
+reads them out of the page's own source (`sim/ffui.js` `SKILL_*`), so the
+engine holds none and a table may draw its own. The plunge's objective,
+which shows while the ball climbs the lane, is SKILL SHOT / BLINKING LANE.
+
+**Checked** by `tests/flipper/ffe9.py`, whose model now says the page
+(from the state's words alone: the clip, the state, the gate, the ball's
+place and speed, the charge, the wanted lane, the lamps' blink) and says a
+clip is over when the plunger is drawn. A new phase plays it: a ball
+saved and served, `launch` to its end, the page for a second and a half,
+the plunger held through all four notches to the stop, let go. Beside the
+glass's verdict of section 55 (a band is the model's of the last second)
+the page has its own: from its first second on, its words and picture are
+the model's of the last 5 images - a blink is 6, 5 and 4 images - but for
+single images caught in the refresh they are written in.
+
+Measured 2026-12-23 (MartyPC), each card: the page up on 374 to 551
+images, both halves of the blink, the aim in each of the three cells and
+the arrow, all nine pulls; the page's verdict holds on all three; VGA and
+CGA hold every verdict. **The Hercules does not hold the glass's**: beside
+the arrival at the other display that section 55 left (6 images), line B
+waited more than a second on 4 images after a mode's end (14 in a run made
+beside two others). Not found: whether that is this round's (a different
+game is played since the launch speeds changed, and an image carries the
+plunger's look and the page's tests) or was there.
+
+## 62. HORIZON standing, the locked probes, and the head's buffer (E14)
+
+**HORIZON on the CGA and the Hercules: nothing to change.** The plates
+show the seven targets fallen now and a target's strip is `off` (fallen,
+the plate) and `on` (standing). The engine's lamps 6 to 12 are "a target
+that is up" (`ffe_lamps`, the bank's bits) and pose 1 is `on`, so every
+target that stands is drawn standing at a serve and at a new game as any
+lit lamp is. Looked at on both cards: seven standing at the serve; with
+the bank poked to 2Ah three stand (O, I, O) and four are empty slots; back
+to 7Fh all seven stand. What the owner saw ("the HORIZON letters don't
+fall over/change when hit") was the old strips, whose two poses were one
+picture.
+
+**The locked probes** (`sim/ffui.js`: the ball's roll frame 3 + 40 i at
+the hole's centre, x - 20 + 20 i, 20 lines under it, for i < locks). Three
+SPRITES made by `tools/fftable.py` - pose 0 the plate, pose 1 the plate
+with that frame of the ball on it, less any pixel under the cover - with a
+driver of their own, `FFJK_LOCK` (10): pose 1 while `FFJD_A` < `locks`.
+Class SLOW: they go to the glass by the wheel. They change at a lock and
+at the third lock's release only, and are looked at in the props' walk,
+which the state's hash already starts when `locks` moves: no clock an
+image, three compares a walk.
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| a probe's box | 20 x 13 pixels | 20 x 13 | 40 x 21 |
+| the pose store, bytes (was -> is) | 44,480 -> 46,080 (144 of 147 lines) | 18,575 -> 18,965 | 30,736 -> 31,366 of 34,512 |
+| `FFC_FLIP`, bytes more | 66 | 66 | 66 |
+
+Looked at on each card with `locks` poked to 0, 1, 2 and 0: none, one,
+two, none. Not done: they are still drawn in attract if a game ended with
+probes locked (the page draws none there).
+
+**The head's buffer is 21,504 bytes** (`FFE_HEADSZ`, was 20,480: 42
+sectors, still one read). The head - every card's inline chunks - stood at
+20,454 with attract's data in; the three sprites' records on three cards
+are 198 more. The buffer is the engine's own (`ffe_head`), so the price is
+1,024 bytes of the engine part on every card: 52,234 bytes of 64KB. The
+Hercules, the card with least free at a launch, launches and plays with it.
+The head is 20,652 of 21,504 now.
+
 ## 64. Attract mode
 
 The owner's request (2026-12-22): "When a game is not playing, scroll up at
@@ -3753,8 +3863,9 @@ rate), in place of `ffe_play` and `ffe_camera`, in the rule's order:
 1. **The clock** `[ffa_at]` goes up one.
 2. **The view** (`ffa_cam`): leaving for a game, THE MOVE below; else a rest
    counts down; else one step of `FFP_CAM1`'s first speed (`FFPC_S`: VGA 2,
-   CGA 2, Hercules 4 lines - one scroll row on every card), and at `FFP_TOP`
-   or `FFP_MAXLINE` the view stands on it, turns and rests
+   CGA 2, Hercules 4 lines - one scroll row on every card; HALF of it on
+   the CGA and the Hercules while the fine scroll is on, section 65), and at
+   `FFP_TOP` or `FFP_MAXLINE` the view stands on it, turns and rests
    `(FFP_FPS + 1) / 2` frames (18, 15, 13). On entry the view is left where
    it is and goes up - or, at the top already, rests and goes down.
 3. **The lamps** (`ffa_lamps`): two bytes of state a group, a countdown and
@@ -3822,71 +3933,135 @@ the show's own 4.
   attract song at the next bar: a bar of the wrong song at every launch,
   left for the spine's owner (one call's argument in `ff_main`).
 
-## 61. The skill shot's page, and a plunger that ends a clip (E14)
+### 64.6 The check, and what attract costs (measured 2026-12-23, MartyPC)
 
-`sim/DISPLAY-SKILL.md` and `sim/CLIPS-RULE.md` 4b, ported. (This is
-section 58's round; the cover took 60 meanwhile.)
+`tests/flipper/ffe10.py` runs the SHIPPED engine, stopped at the end of
+every image from the launch's first frame, against the rule worked out on
+the host from `sim/attract.json` (not from the engine's bytes): the view's
+line, every group's step, what every lamp is asked and what its pose is,
+the display's page and the module's text layer, no step of the model, no
+ball; every third image the glass - the table at the view's line with each
+lamp judged on its own, and on the VGA each lamp's two DAC entries; then a
+game asked for with Space held, the plunger under that Space and under the
+next press, a last ball left to end, the five seconds, attract by itself,
+the best score's page, and Enter. All three cards pass:
 
-**4b.** In `ffe_display`, once an image, after the clip's start: a clip
-that shows while the state is `ST_PLAY` and there is a charge stops
-(`.cstop`: the words are owed again). The launch's two seconds no longer
-cover a pull.
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| images from the launch, then after game over | 480, 440 | 480, 380 | 480, 320 |
+| the view | 2 lines an image, 18 at 0 and at 400 | 2, 15 at 0 and at 408 | 4, 13 at 0 and at 624 |
+| lamps changed on one image, at most | 4 | 4 | 4 |
+| a lamp's pose behind its want, at most | 0 images | 2 | 2 |
+| GAME OVER stood | 175 images | 150 | 125 |
+| the leave for the plunger (from where the pan was) | 4 images, line 398 | 4, line 404 | 21, line 624 |
+| late frames, retraces missed | 0, 0 | 0, 0 | 0, 0 |
 
-**The page is up** when no clip shows, the state is `ST_PLAY` and no ball
-moves (`ffe_held`'s answer for this image) - asked every image the display
-looks at its words, holding nothing. While it is up there is no message
-(the one showing is taken down), and the status page takes no turn. It is
-a KIND of the display's text, 4 (0 an objective, 1 a message, 2 the
-pause, 3 an attract page), with the signature
+**It fails when attract is broken** (five breaks made in `ffattr.inc` and
+run on the VGA, each put back): the rest rounded down (17 images) - "the
+view is at line 2, the rule's 0" from image 218; a group that never shows
+its last step - "group jackpot did not step on image 4"; the plunger's mask
+taken out - "the plunger charges (3) under the key that started the game";
+four seconds for five - "attract began after 140 images of game over, the
+rule's 175"; the best-score page before any game - "the display's words are
+0302, the rule's page 0".
 
-    the wanted lane | the blink << 2 | (the notch + 1, or 0) << 3
+**The frame in attract** (`ffe10.py --cost 440`, 448 frames a card, clocks;
+the VGA's are floors):
 
-where the blink is the lamps' own turn (`[ffe_bk]`: the wanted lane's lamp
-and its cell pulse together) and the notch is `(pull - 1) >> 1`.
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| a frame | 136,190 | 159,311 | 187,658 |
+| attract's own part (clock, view, lamps asked, queue): mean / worst | 10,498 / 14,751 | 13,451 / 21,256 | 15,490 / 26,105 |
+| the palette's window: mean / worst | 6,706 / 7,957 | none | none |
+| the rows the pan brings in, before the sync: mean / worst | 256 / 260 | 17,401 / 52,550 | 21,652 / 49,428 |
+| lamps written after the sync (`FFV_POSE`'s boxes): mean / worst | none | 5,941 / 26,597 | 13,386 / 46,792 |
+| idle, waiting for retraces: mean | 99,503 (73%) | 96,345 (60%) | 118,596 (63%) |
+| frames of three refreshes | 0 | 0 | 0 |
 
-**What is sent.** Line A is the table file's `PLUNGE FOR`; line B and the
-mode's clock are not written while the page is up; dot rows 16 to 23 are
-the PICTURE, a fifth thing the engine may owe (`[ffe_dpend]` bit 16, sent
-before the words' lines). `ffe_skillpic` makes its eight rows of sixteen
-canvas bytes - the arrow's two or dark, three cells of four, two dark -
-from the table file's pictures and hands them to `FFV_DTEXT` with AL = 4,
-new: the module compares each row with its text layer, stores from the
-first byte that differs and marks the span to the last that does, so a
-blink is four bytes on six rows and a move of the aim two bytes on four.
-It forgets line 2's words (they are not on their rows any more).
+The frames with least idle (VGA 16k, CGA 18k, Hercules 24k clocks) are the
+ones a page of words turns in. Nothing is shed: the wheel and its
+promotion carried every lamp within two images, so `FFAG_PAY` is used for
+the entry's spread alone.
 
-- **Coming up**, the picture and the words go onto the text layer at once,
-  whatever the frame has left (no ball moves). Left to the frame's budget,
-  a row written first showed what the last words had left on it, and on
-  the CGA the words took over a second behind the blink's pictures.
-- **Coming down** (the kind changes from 4): the rows are sent dark first,
-  then both lines and the clock, each as the frame's budget allows, as
-  after any change of words.
+**Three things the check found that are not attract's:**
 
-**The pictures are the table file's** (`FFC_SCENES` #0, `FFW_SKILL`, 224
-bytes): the line; six cells of 8 rows x 4 bytes - hollow, bright, dim,
-and each with the aim in it; the arrow, 8 rows x 2. `tools/fftable.py`
-reads them out of the page's own source (`sim/ffui.js` `SKILL_*`), so the
-engine holds none and a table may draw its own. The plunge's objective,
-which shows while the ball climbs the lane, is SKILL SHOT / BLINKING LANE.
+- **A launch's second and third frames are long** (VGA 161k and 85k PIT
+  counts against 34k; the same in a game before attract: 178k and 85k on
+  the test engine). `ffe10.py` does not judge the first three frames.
+- **The wheel shows a lamp a refresh early.** A lamp it commits is on the
+  glass while the image before is still shown, so a picture check that
+  holds the whole glass to one state (`ffe1.py --look`'s) calls attract's
+  images wrong on the CGA; `ffe10.py` judges each lamp's box on its own, as
+  `ffe2.py --played` does.
+- **A lamp on the view's edge rows can show two poses for one refresh**
+  (CGA: 7 of 160 images read in the first pan, 5 of 126 in the second; the
+  Hercules none in these runs): the wheel commits to the NEXT image's view,
+  so the scroll row the view is about to lose keeps the old pose for the
+  refresh the old view is still shown. Two lines of a lamp at the view's
+  bottom or top edge, a sixtieth of a second, while the view pans. It is
+  the wheel's in a game too; counted by the check, not failed.
 
-**Checked** by `tests/flipper/ffe9.py`, whose model now says the page
-(from the state's words alone: the clip, the state, the gate, the ball's
-place and speed, the charge, the wanted lane, the lamps' blink) and says a
-clip is over when the plunger is drawn. A new phase plays it: a ball
-saved and served, `launch` to its end, the page for a second and a half,
-the plunger held through all four notches to the stop, let go. Beside the
-glass's verdict of section 55 (a band is the model's of the last second)
-the page has its own: from its first second on, its words and picture are
-the model's of the last 5 images - a blink is 6, 5 and 4 images - but for
-single images caught in the refresh they are written in.
+## 65. The fine scroll is on by default, and what it does
 
-Measured 2026-12-23 (MartyPC), each card: the page up on 374 to 551
-images, both halves of the blink, the aim in each of the three cells and
-the arrow, all nine pulls; the page's verdict holds on all three; VGA and
-CGA hold every verdict. **The Hercules does not hold the glass's**: beside
-the arrival at the other display that section 55 left (6 images), line B
-waited more than a second on 4 images after a mode's end (14 in a run made
-beside two others). Not found: whether that is this round's (a different
-game is played since the launch speeds changed, and an image carries the
-plunger's look and the page's tests) or was there.
+The owner (2026-12-23): "we can set smooth/fine scrolling to be the default
+too I think; that has worked everywhere I tried it and a smooth scroll is
+better than a jerky one."
+
+**The default.** The settings record a disk has none of is made with
+`FFY_SET` = `FFS_FINE` (`ffshell.inc`, the one place a default is made: the
+spine hands `FFY_SET` to the engine as it is, so the window's box and the
+game agree by construction). The box and the S key still turn it off. A
+record already saved keeps what it says (`FFY_VER` is not raised: it would
+throw the disk's best scores away). The VGA has no fine scroll: its box is
+greyed and its module never reads the bit.
+
+**What it does in a game: nothing that moves.** `ffv_fine` (ff6845.inc)
+sets R5 so the picture is drawn lower by the lines of the scroll row not
+yet scrolled: `rows' lines - 1 - (line mod rows' lines)`. Every speed of the
+DEAD ZONE camera is whole rows on both cards (CGA 2, 4, 8, 16 of 2-line
+rows; Hercules 4, 8, 16, 28 of 4-line rows), so the view's line is always a
+multiple of a row and R5 never changes: with the option on the whole
+picture sits ONE line lower on the CGA and TWO on the Hercules, for the
+whole game, and scrolls exactly as it does with the option off. Section
+49's "nothing to show" still holds for play.
+
+**Where it earns its place today: attract's pan.** With the fine scroll on,
+`ffa_cam` pans HALF a row an image on a card whose rows are more than a
+line: the CGA 1 line, the Hercules 2, R5 placing the half row. So the pan
+is half as coarse and takes twice as long (CGA 408 images, 13.6 s; Hercules
+312 images, 12.5 s; the VGA is unchanged at 200 images, 5.7 s). With the
+option off the pan is `ATTRACT.md`'s. **This is a change to the owner's
+"1x speed" that the owner has not seen**: one `shr` in `ffa_cam` (and one
+line of `ffe10.py`'s rule) takes it out.
+
+Measured with it on (`tests/flipper/ffe10.py`, the shipped default, MartyPC,
+2026-12-23): CGA 480 + 380 images and Hercules 480 + 320, the view's line
+the rule's on every image, the glass read on every third - the table from
+the line R5 puts first, at odd lines on the CGA and at every line mod 4 on
+the Hercules - nothing wrong, no frame late, no retrace missed.
+
+**The tests.** `ffe1.py`'s `Game.start`, which every older check launches
+through, turns the fine scroll off after the launch (they judge the picture
+without R5's line or two); `ffe1.py` itself still turns it on for its
+fine-scroll images. So in play the default is covered by those images and
+by `ffe10.py` alone.
+
+**What would make it show in play (not built: the camera's speeds are the
+owner's chosen feel).**
+
+- *A slowest speed of half a row* (CGA 1 line an image, Hercules 2; or 1
+  line on the Hercules). The engine's side is the speeds' table in
+  `tools/fftable.py` and the rule's "whole row" rounding in `ffe_zone` and
+  step 9; the modules already take any line. It costs nothing a frame (one
+  R5 write, 2 `out`s, on an image the view moves) and changes how the
+  camera settles: it would creep the last lines where it now stops a row
+  short of the zone's edge. The trace of the camera (`ffe2.py --camera`)
+  and `sim/CAMERA.md` would change with it.
+- *The same speeds, placed every refresh*: at half refresh an image is two
+  refreshes, and a 2-line step could show as 1 and 1 (the Hercules's 4 as 2
+  and 2) by a second start address and R5 at the frame's first rise. That
+  is the one that makes every scroll in the game twice as smooth at the
+  speed it has now; it needs the gained rows written before the FIRST rise
+  where they now have until the second, a new video verb at the mid rise,
+  and the ball's box moved with the picture - a round of its own, and the
+  frames that are late today would be the ones at risk.
