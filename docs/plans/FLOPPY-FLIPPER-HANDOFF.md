@@ -78,8 +78,15 @@ whatever is on the branch is whole:
   0 wrong on all three cards at 213f5aafe.
 - **Occlusion's optimisation pass** (the owner asked for it), and whether
   the Hercules cover map (41KB) can be cut.
-- **Attract's tail**: locked balls still show in attract after a game that
-  ended with locks.
+- **Attract is finished** (reported 2026-12-23, FLIPPER-SPEC 64 and 65):
+  `ffe10.py` holds on all three cards with nothing wrong and no late
+  frame, a game ended with locked balls shows none in attract, and its
+  frame idles 60 to 73%. Left as it is: a bar of the table's song plays at
+  launch before the attract song (the fix is the song `ff_main` opens
+  with); the test engine (`FFTEST=1`) does not open in attract, so attract
+  is tested on the shipped engine only; `ffe1.py`'s `Game.start` turns
+  fine scroll off for the older checks; a settings file already on a disk
+  keeps fine scroll off.
 
 If a round's report is missing, read `git log` and the FLIPPER-SPEC section
 above for what it finished; nothing else of it exists.
@@ -96,6 +103,17 @@ above for what it finished; nothing else of it exists.
   is `FFS_SLOW` in the engine today. The attract display's PRESS H page
   is held out by `HELP_UNPORTED` in `tools/fftable.py` until it exists.
   The code belongs outside the engine's segment (FLIPPER-SPEC 41).
+  What the attract round learned for it: `ffa_image` returning carry is
+  already "no step, no ball, the view not moved", so help is that path
+  with attract's clock stopped; a frame with no step idles 60 to 73%, so
+  a page can be built over several frames; the chunk cannot be inline
+  (the head has about 850 bytes free), so it needs a read of its own; on
+  CGA and Hercules a page can be written straight to the glass and
+  `FFV_SHOW` restores the view, with no picture memory needed; on VGA
+  the video memory is full, so a page is composed in RAM and copied over
+  the view; Esc returns `FFX_LEAVE` before anything else and must be
+  caught while help is open; page turns can read the key map as
+  `ffa_keys` does. The glyph routine is not built or measured.
 
 **Asked for by the owner, not built:**
 
