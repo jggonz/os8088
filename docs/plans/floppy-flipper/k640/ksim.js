@@ -128,6 +128,7 @@
     // the rules' state
     this.score = 0;
     this.ball = 1;
+    this.balls = 3; // a game's (the options: FLIPPER-SPEC 95.5)
     this.cards = [0, 0, 0, 0, 0];
     this.parts = 0;
     this.lit = NOLIT;
@@ -855,7 +856,7 @@
           S.emit(EV.BALLEND, S.ball);
           if (S.extra) {
             S.extra -= 1;
-          } else if (S.ball === 3) {
+          } else if (S.ball === S.balls) {
             S.state = ST_OVER;
             S.clip = CL_GAMEOVER;
             S.emit(EV.GAMEOVER);

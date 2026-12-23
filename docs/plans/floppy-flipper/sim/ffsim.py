@@ -357,6 +357,7 @@ class Sim:
         # the rules' state
         self.score = 0
         self.ball = 1
+        self.balls = 3                                   # a game's (the options: FLIPPER-SPEC 95.5)
         self.mult = 1
         self.lanes = 0
         self.lock_lit = 0
@@ -1230,8 +1231,8 @@ def rules(S, keys):
                 S.bonus_hold = 1
                 S.emit(EV_BALL_END, S.ball)
                 S.ball += 1
-                if S.ball > 3:
-                    S.ball = 3
+                if S.ball > S.balls:
+                    S.ball = S.balls
                     S.state = ST_OVER
                     S.emit(EV_OVER)
     if not S.tilted:

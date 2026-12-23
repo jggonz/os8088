@@ -174,7 +174,7 @@ def play(r, table, score=None):
     M.guest_sleep(r.m, 0.5)
     r.peak = r.claims()
     if score:
-        r.m.pause(); r.m.write(r.g.eat("ffe_hi"), struct.pack("<I", score)); r.m.run()
+        r.m.pause(); r.m.write(r.g.eat("ffe_hs"), struct.pack("<I", score)); r.m.run()
         M.guest_sleep(r.m, 0.3)
     r.press("Esc", "Escape")
     return t

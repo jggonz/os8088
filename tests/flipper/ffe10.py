@@ -77,6 +77,9 @@ def commas(n):
     return s + out
 
 
+THREE = -1                 # Rule.words: the page of the three best scores
+
+
 class Rule:
     """sim/ATTRACT.md for one card, from sim/attract.json."""
 
@@ -121,8 +124,18 @@ class Rule:
 
     def words(self, hi):
         p = [x for x in self.pages if x["when"] != "high" or hi]
-        p = p[self.a // self.page % len(p)]
-        return self.pages.index(p), p
+        i = self.a // self.page % (len(p) + (hi > 0))
+        if i == len(p):                                  # (the engine's own, behind them: FLIPPER-SPEC 95.3)
+            return THREE, None
+        return self.pages.index(p[i]), p[i]
+
+
+def three(w):
+    """The page of the three (ffhs.py holds what is in them)."""
+    import ffhs
+    r = w.m.read(w.g.eat("ffe_hs"), 21)
+    rows = [ffhs.row(i + 1, struct.unpack_from("<I", r, 7 * i)[0], r[7 * i + 4:7 * i + 7].decode().replace("\0", "-")) for i in range(3)]
+    return ffhs.canvas("", rows[1], rows[2], top=rows[0])
 
 
 def canvas(score, page, hi):
@@ -402,9 +415,9 @@ def attract(w, R, images, first, name):
         lastgs = s["gs"]
         # the display's page
         pg, page = R.words(s["hi"])
-        if s["dsig"] != 0x300 | pg:
+        if s["dsig"] != (0x800 if pg == THREE else 0x300 | pg):
             w.fail(i, "the display's words are %04x, the rule's page %d" % (s["dsig"], pg))
-        want = canvas(s["score"], page, s["hi"])
+        want = three(w) if pg == THREE else canvas(s["score"], page, s["hi"])
         stable = stable + 1 if want == lastwords else 0
         lastwords = want
         if stable >= w.fps and stable % 5 == 0 and w.layer() != want:
@@ -501,7 +514,7 @@ def anykey(w, waits=None):
     end, mid = g.eat("..@ffe_t_end"), g.eat("..@ffe_t_rows")
     word = lambda n: g.word(g.eat(n))                       # noqa: E731
     on = lambda: m.read(g.eat("ffe_attr"), 1)[0]            # noqa: E731
-    over, n0 = A["FFST_OVER"], len(w.bad)
+    over, n0 = A["FFST_OVER"], len(w.bad)      # ([ffn_done] with each: no name is asked for here, ffhs.py does)
 
     def frames(n):
         for _ in range(n):
@@ -517,7 +530,7 @@ def anykey(w, waits=None):
         frames(3)
 
     def attract():
-        m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
+        m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
         m.write(g.eat("ffe_clip"), b"\xff")
         frames(4)
         assert on(), "attract did not begin"
@@ -576,14 +589,14 @@ def anykey(w, waits=None):
     late = w.fps * 3 // 2
     for key, at, starts in (("Enter", 4, True), ("KeyR", 4, True), ("Space", 4, False), ("KeyX", late - 8, False),
                             ("Space", late + 4, True), ("KeyX", late + 4, True), ("ShiftLeft", late + 4, True), ("KeyU", late + 4, False)):
-        m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0"); m.write(g.eat("ffa_ovk"), b"\0\0")
+        m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0"); m.write(g.eat("ffa_ovk"), b"\0\0")
         frames(at)
         tap(key)
         if (word("ffs_state") != over) != starts:
             w.fail(0, "any key: GAME OVER, %s %d images into it: %s" % (key, at, "no new game" if starts else "a new game"))
-            m.write(g.eat("ffs_state"), struct.pack("<H", over))
+            m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over))
         frames(2)
-    m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0"); m.write(g.eat("ffa_ovk"), b"\0\0")
+    m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0"); m.write(g.eat("ffa_ovk"), b"\0\0")
     m.key("ShiftLeft", down=True, up=False)
     frames(late + 10)
     if word("ffs_state") != over:
@@ -632,14 +645,14 @@ def first(card, img):
                 frames(4)
 
             def attract():
-                m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
+                m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
                 m.write(g.eat("ffe_clip"), b"\xff")
                 frames(4)
                 assert on(), "attract did not begin"
             assert on(), "the game does not open in attract"
             frames(40)
             one(key, "a launch, and nothing touched")
-            m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0")
+            m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0")
             frames(2 * T.FPS[card])
             one(other, "GAME OVER, two seconds on")
             attract()
@@ -723,6 +736,9 @@ def run(card, images, every, cost):
         print("  Space pressed again charges the plunger (%d)" % got)
         # --- the game ends by itself: its last ball, plunged, never flipped ------
         m.write(g.eat("ffs_ball"), struct.pack("<H", 3))
+        m.write(g.eat("ffn_done"), b"\1")               # (its score asks for no name: ffhs.py's)
+        m.write(g.eat("ffe_hs"), struct.pack("<I", 1234) + b"ABC")
+        m.write(g.eat("ffe_hi"), struct.pack("<I", 1234))
         m.write(g.eat("ffs_locks"), struct.pack("<H", 2))   # (...with two probes locked: none shows in attract)
         m.bp_exec()
         over, t = False, 0
@@ -752,8 +768,6 @@ def run(card, images, every, cost):
                 w.fail(0, "attract did not begin after the game was over")
             elif n != R.over - 1:
                 w.fail(0, "attract began after %d images of game over, the rule's %d" % ((n or 0) + 1, R.over))
-            if s["hi"] < s["score"]:
-                w.fail(0, "the best score (%d) did not take in the game's (%d)" % (s["hi"], s["score"]))
             print("  the game ended (score %s); GAME OVER stood %d images (the rule: %d) and attract began by "
                   "itself with the view at line %d, the best score %s"
                   % (commas(s["score"]), (n or 0) + 1, R.over, s["cam"], commas(s["hi"])))
