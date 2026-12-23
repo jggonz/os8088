@@ -54,7 +54,11 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
   }
   const stage = q.stage.map(([i, f]) => { f = Object.assign({}, f.to ? found[f.to] : {}, f); delete f.to; return [i, f]; });
   g.now = 0;
+  const heard = [];                                // what it asks of the sound, an image at a time
+  let ops = [];
+  g.sound = (...m) => { ops.push(m[0] === "fx" || m[0] === "fxlate" ? [m[0], g.D.sfx[m[1]]] : m); };
   for (let i = 0; i < q.images; i++) {
+    ops = [];
     for (const [at, f] of stage) if (at === i) {
       for (const k in f) Array.isArray(f[k]) ? g.S[k].splice(0, 5, ...f[k]) : g.S[k] = f[k];
       if ("x" in f) { g.S.reg = 0; g.S.fside = [0, 0, 0, 0]; }
@@ -62,8 +66,9 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
     const h = q.hold.find(([a, b]) => i >= a && i < b), keys = h ? h[2] : g.bot.keys() & 7;
     for (let j = 0, n = g.S.steps_a_frame(); j < n; j++) g.step(keys);              // (five in Turbo, as the image begins)
     const S = g.S, x = S.x;
+    heard.push(ops);
     g.halted = S.state === M.ST_FREEZE && S.clip === 5;
-    g.tickPages(q.per / q.rate);
+    g.tickPages(q.per / q.rate);                   // (the bonus's ticks are its)
     const both = () => [0, 1].map(lit => { g.now = lit * 0.164 + 0.001; g.drawDots(); return pack(); });
     let clip = 0;                                  // the clip's frame when one shows, and the page behind it
     const f = both(), on = g.clipOn(), shown = g.shown;
@@ -74,5 +79,5 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
     out.push([keys, page, p[0], p[1], S.state, S.x, S.y, S.score, clip, f[0],
       [S.vx, S.vy, S.pch, S.pcv, S.bug_i, S.bug_on, S.band, S.kickback, S.gate, S.lit, S.drops, ...S.cards]]);
   }
-  process.stdout.write(JSON.stringify({images: out, frames, stage, pages: Object.keys(g.seen.pages), clips: g.seen.clips}));
+  process.stdout.write(JSON.stringify({heard, images: out, frames, stage, pages: Object.keys(g.seen.pages), clips: g.seen.clips}));
 })();

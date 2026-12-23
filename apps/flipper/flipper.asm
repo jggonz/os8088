@@ -1459,6 +1459,8 @@ ff_main:
     jmp .frame
 .nohelp:
     FF_ECALL FFE_FRAME          ; AL = FFX_*, BL/BH an effect, DX:CX the period
+..@ff_t_heard:
+    mov [fs_fit], ah
     push ax
     cmp bl, 0FFh                ; THE SOUND, once a frame and AFTER its work
     je .nofx                    ; (FLIPPER-SPEC 14): the effect the frame's
@@ -1475,6 +1477,19 @@ ff_main:
     je .nomus
     call ff_music
 .nomus:
+    mov ax, di                  ; (an effect that waits; a song that stands)
+    cmp al, 0FFh
+    je .nolate
+    call fs_after
+.nolate:
+    or ah, ah
+    jz .nohang
+    push dx
+    mov dl, ah
+    xor dh, dh
+    call fs_hang
+    pop dx
+.nohang:
     mov ax, cx
 ..@ff_t_snd0:
     call fs_frame

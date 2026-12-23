@@ -33,5 +33,6 @@
     FFX ffe_rot, ffe_rot4, ffe_rot6, ffe_setpose, ffe_shown, ffe_wcn
     FFX ffe_wnow, ffe_yline
     FFX ffe_dleft, ffe_fmt, ffe_hi, ffe_dwait
+    FFX ffe_fxl, ffe_fit, ffe_clipk
 ; --- the test build's (FF_TEST), numbered behind all of the others
     FFXT ffe_tlist, ffe_bmy, ffs_fp

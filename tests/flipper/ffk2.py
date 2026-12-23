@@ -702,6 +702,26 @@ def story(card, secs=None):
     return json.loads(out)
 
 
+def put_stage(g, f, edges):
+    """A stage's fields into the guest's model (story, ffkpage.js), between two images."""
+    m = g.m
+    put = lambda n, b: m.write(g.eat(n), b)            # noqa: E731
+    for k, v in f.items():
+        fmt = "<5H" if isinstance(v, list) else "<i" if k in ("x", "y", "score") else "<I" if k == "drops" else "<H"
+        v = v if isinstance(v, list) else [v & 0xFFFF if fmt == "<H" else v]
+        put("ffs_" + k, struct.pack(fmt, *v))
+        if k in ("score", "kb", "ball"):   # (what the last step with events left, as the display kept it)
+            put("ffkw_%s0" % k, struct.pack(fmt, *v)[:1 if k == "ball" else 4])
+    if "x" in f:
+        put("ffe_tjk", b"\1")
+    if "turbo" in f:                       # (its rules set the steps with it)
+        m.write(g.eat("ffq") + T.A["FFQ_STEPS"], struct.pack("<H", 5 if f["turbo"] else 4))
+    if "gate" in f:                        # (what a fast move asks first: the door's and the bank's edges)
+        put("ffp_sg1", struct.pack("<H", 0 if f["gate"] else edges[0]))
+    if "drops" in f:
+        put("ffp_sb1", struct.pack("<H", edges[1] if f["drops"] else 0))
+
+
 def displays(card, secs=None):
     """WHAT THE DISPLAYS SHOW IS WHAT THE PAGE SHOWS (FLIPPER-SPEC 87): the same
     game, key for key, played by the page the owner has played (its own scripts:
@@ -738,21 +758,7 @@ def displays(card, secs=None):
         bss, lag, bad, pages, clips, cbad, hist, off, late_, most, other, apart, glass, was_, shot, before, ages, waits = g.vat("ffv_dbss"), {}, 0, {}, {}, [], [], 0, [], RATE[card] // 8, [], None, [0, 0], None, {}, None, [0] * 24, {}
         for i, (keys, page, a, b, state, x, y, score, over_, dots, more) in enumerate(ref["images"]):
             if i in stage:
-                f = stage[i]
-                for k, v in f.items():
-                    fmt = "<5H" if isinstance(v, list) else "<i" if k in ("x", "y", "score") else "<I" if k == "drops" else "<H"
-                    v = v if isinstance(v, list) else [v & 0xFFFF if fmt == "<H" else v]
-                    put("ffs_" + k, struct.pack(fmt, *v))
-                    if k in ("score", "kb", "ball"):   # (what the last step with events left, as the display kept it)
-                        put("ffkw_%s0" % k, struct.pack(fmt, *v)[:1 if k == "ball" else 4])
-                if "x" in f:
-                    put("ffe_tjk", b"\1")
-                if "turbo" in f:                       # (its rules set the steps with it)
-                    m.write(g.eat("ffq") + T.A["FFQ_STEPS"], struct.pack("<H", 5 if f["turbo"] else 4))
-                if "gate" in f:                        # (what a fast move asks first: the door's and the bank's edges)
-                    put("ffp_sg1", struct.pack("<H", 0 if f["gate"] else edges[0]))
-                if "drops" in f:
-                    put("ffp_sb1", struct.pack("<H", edges[1] if f["drops"] else 0))
+                put_stage(g, stage[i], edges)
             put("ffe_tin", bytes([keys] * 2)); put("ffe_ti", b"\0\0")      # (the index moves on behind the stop)
             m.run()
             if m.wait_stop(60) != "breakpoint":
@@ -921,6 +927,101 @@ def displays(card, secs=None):
             and len(late_) <= (n // 12 if card == "vga" else n // 100) and len(clips) == 9 and len(pages) >= 44)
 
 
+def sound(card, secs=None):
+    """WHAT IS HEARD IS WHAT THE PAGE ASKS FOR (FLIPPER-SPEC 88): the game of
+    --displays, and at every frame what the engine hands the spine - the effect, the
+    one that waits, the fitting, the hang, the sting, the song that is wanted -
+    against every sound() of the page's event() and step() in that frame. (A frame
+    has one effect, the page's of the highest priority, the later of two; the page
+    has no sound for a flipper's key let go, sfx.map has: `keyup`.) How the
+    sequencer plays them is ffk3.py's."""
+    ref = story(card, secs)
+    k = ffk640.kmusic_()
+    bank = k.load_bank()
+    names, prio = list(bank.sfx), {n: x.prio for n, x in bank.sfx.items()}
+    own = ("busstep", "bugstep", "headstep", "diskspin", "bonus")      # (looked for once a frame: they may be one late)
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m = g.m
+        g.setting("Digit1", T.A["FFS_RATE2"], False)
+        m.pause()
+        put = lambda n, b: m.write(g.eat(n), b)        # noqa: E731
+        put("ffe_tn", b"\0\0"); put("ffe_tgo", b"\2")
+        m.bp_exec(g.eat("..@ffe_t_tbatch")); m.run()
+        assert m.wait_stop(60) == "breakpoint"
+        put("ffe_ti", b"\0\0"); put("ffe_tn", struct.pack("<H", 255)); put("ffe_tin", bytes([ref["images"][0][0]]))
+        put("ffe_tgo", b"\3")
+        m.bp_exec(g.at("..@ff_t_heard"))
+        stage, edges = {}, struct.unpack("<HH", m.read(g.eat("ffp_sg1"), 2) + m.read(g.eat("ffp_sb1"), 2))
+        for i, f in ref["stage"]:
+            stage.setdefault(i, {}).update(f)
+        want, got, off, song = [], [], [], 0
+        d, bugs = Picture(card).d, ffk640.ksim_()[1]["bug"]["pos"]
+        m.run()                                        # (the frame that was under way: none of the game's)
+        assert m.wait_stop(60) == "breakpoint"
+        for i, im in enumerate(ref["images"]):
+            if i in stage:
+                put_stage(g, stage[i], edges)
+            put("ffe_tin", bytes([im[0]] * 2)); put("ffe_ti", b"\0\0")
+            m.run()
+            assert m.wait_stop(60) == "breakpoint", "frame %d never ended" % i
+            state = struct.unpack("<H", m.read(g.eat("ffs_state"), 2))[0]
+            if (state,) + struct.unpack("<ii", m.read(g.eat("ffs_x"), 8)) != tuple(im[4:7]):
+                off.append(i)
+            r = m.regs()
+            fx, late, sting = r["bx"] & 255, r["di"] & 255, r["si"] & 255
+            song = song if r["si"] >> 8 == 0xFF else r["si"] >> 8
+            got.append(dict(fx=None if fx == 0xFF else names[fx], prio=r["bx"] >> 8, late=None if late == 0xFF else names[late],
+                            hang=r["di"] >> 8, sting=None if sting == 0xFF else k.SONGS[sting], song=k.SONGS[song], fit=r["ax"] >> 8))
+            w = dict(fx=None, prio=0, late=None, hang=0, sting=None, song=want[-1]["song"] if want else "turnkey",
+                     fit=im[10][11 + ffk640.A["FFKD_SOUND"]])
+            # (the bug's steps are heard where it is SEEN, and the camera is the guest's own)
+            ops, bug = [op for op in ref["heard"][i] if op != ["fx", "bugstep"]], im[10][4:6]
+            if i and bug[1] and bug[0] != ref["images"][i - 1][10][4] and im[4] == T.A["FFST_PLAY"]:
+                at = ffk640.line_of(card, int(bugs[bug[0]][1] / 307.2))
+                cam = struct.unpack("<H", m.read(g.eat("ffe_cam"), 2))[0]
+                if cam <= at < cam + d["view"]:
+                    ops.append(["fx", "bugstep"])
+            for op in ops:
+                if op[0] == "fx" and prio[op[1]] >= w["prio"]:
+                    w["fx"], w["prio"] = op[1], prio[op[1]]
+                elif op[0] == "fxlate":
+                    w["late"] = op[1]
+                elif op[0] in ("hang", "sting"):
+                    w[op[0]] = op[1]
+                elif op[0] in ("cut", "back"):
+                    w["song"] = op[1] if op[0] == "cut" else "turnkey"
+            want.append(w)
+    bad, met, near, ups = [], {}, 0, 0
+    for i, (w, q) in enumerate(zip(want, got)):
+        for f in ("late", "hang", "sting", "song", "fit"):
+            if w[f] != q[f]:
+                bad.append((i, f, w[f], q[f]))
+            elif w[f] and (f in ("late", "sting", "hang") or i and want[i - 1][f] != w[f]):
+                met[str(w[f])] = met.get(str(w[f]), 0) + 1
+        if (w["fx"], w["prio"]) == (q["fx"], q["prio"] if q["fx"] else 0):
+            if w["fx"]:
+                met[w["fx"]] = met.get(w["fx"], 0) + 1
+            continue
+        around = lambda x, n: any(y["fx"] == n for y in x[max(i - 2, 0):i + 3])      # noqa: E731
+        if q["fx"] == "keyup" and w["fx"] is None:
+            ups += 1
+        elif w["fx"] in own + (None,) and q["fx"] in own + (None, "keyup") and (not w["fx"] or around(got, w["fx"])) \
+                and (q["fx"] in (None, "keyup") or around(want, q["fx"])):
+            near += 1
+        else:
+            bad.append((i, "fx", (w["fx"], w["prio"]), (q["fx"], q["prio"])))
+    print("==== %s: %d frames of one game, the page's and the guest's (%d of the model apart); %d of one of its own noises a frame or "
+          "two off, %d of a key let go; %d not the page's%s" % (card, len(want), len(off), near, ups, len(bad), ": %s" % bad[:24] if bad else ""))
+    print("     met: %s" % ", ".join("%s %d" % q for q in sorted(met.items())))
+    out = [n for n in list(prio) + k.STINGS + k.SONGS if n not in met and n not in ("keyup", "turnkey", "shalt")]
+    print("     never met: %s" % ", ".join(dict.fromkeys(out)))
+    if off:
+        print("     the games are apart at: %s" % off[:30])
+    return not off and not bad
+
+
 def staged(card):
     """THE CHIPS ON THE GLASS: the ball stopped beside the bank (the model's
     ST_FREEZE, written by the host), the 24 knocked out a few at a time, then
@@ -1054,6 +1155,8 @@ if __name__ == "__main__":
     ap.add_argument("--looks", action="store_true", help="the shipped engine: the colours by state")
     ap.add_argument("--displays", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
                     help="what the displays show against the page the owner has played")
+    ap.add_argument("--sound", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
+                    help="what the engine asks of the sound against the page")
     a = ap.parse_args()
     if a.played or a.chips or a.looks:
         if not os.environ.get("FF_NOBUILD"):
@@ -1065,6 +1168,8 @@ if __name__ == "__main__":
     if a.halves or a.pages:
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         sys.exit(0 if all([(halves if a.halves else pages)(c) for c in a.cards]) else 1)
+    if a.sound:
+        sys.exit(0 if all([sound(c, a.sound) for c in a.cards]) else 1)
     if a.displays:
         sys.exit(0 if all([displays(c, a.displays) for c in a.cards]) else 1)
     ok = True

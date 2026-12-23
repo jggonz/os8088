@@ -493,6 +493,9 @@ ffe_v_frame:
     mov word [ffe_sfx], 00FFh
     mov si, [ffe_mus]
     mov word [ffe_mus], 0FFFFh
+    mov ah, [ffe_fit]
+    mov di, [ffe_fxl]
+    mov word [ffe_fxl], 00FFh
     mov cx, [ffe_per]
     mov dx, [ffe_per + 2]
     FF_VERB_OUT
@@ -3203,6 +3206,9 @@ ffe_cal:    dw 0                ; the speed test's time, PIT counts (ffe_speed)
     align 2, db 0
 ffe_sfx:    dw 00FFh            ; the frame's effect (low) and priority
 ffe_mus:    dw 0FFFFh           ; ...and its music: a sting (low), a cut
+ffe_fxl:    dw 00FFh            ; ...an effect that waits (low), a hang
+ffe_fit:    db 0                ; ...and the fitting
+            db 0
 ffth:       times FFTH_SIZE db 0        ; the table's head, copied (fftab.inc)
 ffe_nfl2:   dw 0                        ; 2 x its flippers
 ffq:        times FFQ_CAP db 0          ; the card's FFC_KONST (ffphys.inc)

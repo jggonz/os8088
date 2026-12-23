@@ -64,6 +64,8 @@ FP4_OP_VOL  equ 5               ; a = the volume: fs_vol
 FP4_OP_SFXP equ 6               ; a = the effect, b = a priority: fs_sfx
 FP4_OP_PAUSE equ 7              ; fs_pause
 FP4_OP_RESUME equ 8             ; fs_resume
+FP4_OP_FIT  equ 9               ; a = the fitting: [fs_fit] (tests/flipper/ffk3.py's)
+FP4_OP_HANG equ 10              ; a = sub-ticks: fs_hang
 
 ; -----------------------------------------------------------------------------
 fp4_entry:
@@ -244,6 +246,10 @@ fp4_scr:
     je .pause
     cmp cl, FP4_OP_RESUME
     je .resume
+    cmp cl, FP4_OP_FIT
+    je .fit
+    cmp cl, FP4_OP_HANG
+    je .hang
     call fp4_seg                ; DX = the song's segment
     cmp cl, FP4_OP_CUT
     je .cut
@@ -264,6 +270,14 @@ fp4_scr:
     jmp short .next
 .vol:
     call fs_vol
+    jmp short .next
+.fit:
+    mov [fs_fit], al
+    jmp short .next
+.hang:
+    xor ah, ah
+    mov dx, ax
+    call fs_hang
     jmp short .next
 .pause:
     call fs_pause

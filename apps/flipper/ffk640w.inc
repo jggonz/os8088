@@ -161,6 +161,7 @@ ffkw_event:
     FFKW_EV PROGRAM, .prog
     FFKW_EV BOOT, .boot
     FFKW_EV PROGEND, .pend
+    FFKW_EV HALT, .halt
     FFKW_EV RECALC, .total
     FFKW_EV TURBOON, .turbo
     FFKW_EV HOT, .hot
@@ -191,7 +192,14 @@ ffkw_event:
     FFKW_SAY PC, 1, 3
 .pc2:
     FFKW_SAY PC, 2, 3
+.halt:                          ; HLT: the tune sticks on its note
+    mov byte [ffe_fxl + 1], FFK_HANG
+    ret
 .card:                          ; (the page of the card, at the level it is now)
+    cmp al, FFKD_SOUND          ; (a SOUND card's answer is the tune itself)
+    je .c1
+    mov byte [ffe_mus], FFKM_CARD
+.c1:
     mov bl, al
     xor bh, bh
     shl bx, 1
@@ -228,6 +236,7 @@ ffkw_event:
     ret
 .prog:
     mov [ffkw_load], al
+    mov [ffkw_song], al         ; (FFKM_PROG and on)
 .pr1:
     mov ax, [ffs_score]
     mov [ffkw_pscore], ax
@@ -240,8 +249,10 @@ ffkw_event:
 .boot:
     mov byte [ffkw_load], 0
     mov word [ffkw_bootkb], 640
+    mov byte [ffkw_song], FFKM_BOOT
     jmp short .pr1
 .pend:
+    mov byte [ffkw_song], FFKM_MAIN
     mov ax, [ffs_score]
     sub ax, [ffkw_pscore]
     mov [ffkw_n + FFKW_PTS], ax
@@ -285,8 +296,10 @@ ffkw_event:
     FFKW_SAY SAVED, 4, 5
 .end:
     mov byte [ffkw_last], 1
+    mov byte [ffkw_song], FFKM_MAIN
     jmp .none
 .over:                          ; (the engine has the best score later: an image's end)
+    mov byte [ffkw_song], FFKM_ATTRACT
     mov ax, [ffs_score]
     mov dx, [ffs_score + 2]
     cmp dx, [ffe_hi + 2]
@@ -911,6 +924,11 @@ ffkw_last:  db 0                ; a ball has ended
 ffkw_beat:  db 0
 ffkw_blit:  db 0                ; the switch was lit with the bug
 ffkw_pg:    db 0
+ffkw_song:  db 0                ; ffk640s.inc's: the song that is wanted,
+ffkw_oct:   db 0                ; the eighth of the bus the ball was in,
+ffkw_bugi:  db 0                ; the bug's place, the drive's clip's frame, the KB
+ffkw_clipk: db 0                ; counted: as the last frame had them
+ffkw_bonw:  dw 0
 ffkw_z1:
 %if (ffkw_z1 - ffkw_z0) & 1
  %error "ffkw_z1: whole words"

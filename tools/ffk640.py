@@ -1242,26 +1242,62 @@ def text_chunk():
 
 # FOR NOW: an effect of Event Horizon's bank for each event that has a cousin
 # there. The table's own bank and song are in k640/music
-COUSIN = dict(BUMPER="BUMPER", SLING="SLING", STANDUP="STANDUP", DROP="DROP", INLANE="INLANE", OUTLANE="OUTLANE",
-              KICKBACK="KICKBACK", DRAIN="DRAIN", LAUNCH="LAUNCH", NUDGE="NUDGE", SERVE="SERVE", OVER="OVER",
-              SAVED="SAVED", TILT="TILT", BALL_END="BALL_END", OFFBUS="TOPLANE", CARD="LOCK", CARDFULL="TOPLANE",
-              MEMFULL="SINGULARITY", PCHIT="MOON", HALT="JACKPOT", SPEAKER="BUMPER", DISK="HOLE", BOOT="SINGULARITY",
-              BUG="HORIZON", EXTRA="JACKPOT")
+def kmusic_():
+    """k640/music/kmusic.py: the bank, the songs, the map, and its packer. (Importing it
+    puts its sequencer in tools/ffmusic.py's place: nothing here plays one.)"""
+    if "music" not in _SIM:
+        spec = importlib.util.spec_from_file_location("kmusic", DIR / "music" / "kmusic.py")
+        _SIM["music"] = m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+    return _SIM["music"]
+
+
+# the engine's own effects, then this table's (ffk640a.inc's FFKE_*), by sfx.map's names
+OWNFX = ("KEY_LEFT", "KEY_RIGHT", "KEY_UP", "FIRST_LAUNCH", "BUS_STEP", "BUG_STEP", "HEAD_STEP", "DISK_SPIN", "BONUS_TICK")
 
 
 def sound():
-    rider, mus, sfx, _ = _EH_SOUND()
-    bank, paras = struct.unpack_from("<HH", mus, 0)
-    rider = rider[:bank * 16 - F.A["FFT_MAPB"] + paras * 16]      # (the bank alone)
-    last, eh = A["FFEV_LAST"], F_EV
-    out = bytearray(b"\xff\x00" * (last + 1))
-    for ours, theirs in COUSIN.items():
-        k = 2 * A["FFEV_" + ours]
-        out[k:k + 2] = sfx[2 * eh[theirs]:2 * eh[theirs] + 2]
-    out += sfx[2 * (eh["last"] + 1):]             # (the engine's own: the flippers' thunks)
-    size = A["FFU_SONG"] + 4
-    m = struct.pack("<HHHHHHHH", bank, paras, 1, 0, size, 0, 0, 0) + struct.pack("<HH", 0, 0)
-    return bytes(rider), m + b"\xff\xff" * (last + 1), bytes(out), ["640K has no song yet: its bank is Event Horizon's"]
+    """What fftable.sound() returns, of k640/music: its bank and every song of it behind the
+    first collision map, each on a paragraph; the events' effects and stings (FLIPPER-SPEC 88)."""
+    k = kmusic_()
+    bank, songs, snd, parts = k.load()
+    if [s.id for s in songs] != k.SONGS or len(songs) > A["FFU_MAXSONG"]:
+        raise SystemExit("ffk640: kmusic.py's manifest has songs that are not there, or too many")
+    for n, song in dict(MAIN="turnkey", PROG="kdebug", BOOT="kboot", CARD="scard", ATTRACT="kattract").items():
+        if A["FFKM_" + n] != k.SONGS.index(song):
+            raise SystemExit("ffk640: FFKM_%s is not %s's number" % (n, song))
+    base, room = A["FFT_MAPB"], 0xF000 - A["FFT_MAPB"]
+    rider, where = bytearray(), []
+    for blob in [snd] + [parts[n] for n in k.SONGS]:
+        rider += bytes(-len(rider) % 16)
+        where.append(((base + len(rider)) // 16, (len(blob) + 15) // 16))
+        rider += blob
+    if len(rider) > room:
+        raise SystemExit("ffk640: the music is %d bytes; there is room for %d behind the first map" % (len(rider), room))
+    last, fxn = A["FFEV_LAST"], list(bank.sfx)
+    evm, sfx, own = bytearray(b"\xff\xff" * (last + 1)), bytearray(b"\xff\x00" * (last + 1)), {}
+    for name, no, fx, fam, prio, music in k.load_map(bank):
+        pair = bytes([fxn.index(fx), fam | (prio or bank.sfx[fx].prio)]) if fx else b"\xff\x00"
+        if no is None:
+            own[name] = pair
+            continue
+        sfx[2 * no:2 * no + 2] = pair
+        if fam:                                    # (a family is one priority: but PC's top, ffk_sfx's)
+            n = 1
+            while re.sub(r"\d+$", "", fxn[fxn.index(fx) + n]) == fx[:-1]:
+                n += 1
+            other = [i for i in range(n) if bank.sfx[fxn[fxn.index(fx) + i]].prio != bank.sfx[fx].prio]
+            if other != ([4] if name == "PC" else []):
+                raise SystemExit("ffk640: %s's effects are not of one priority: %s" % (name, other))
+        for w in music.split(","):
+            if w.startswith("sting=") and name != "CARD":     # (a card's: not SOUND's, ffk640w.inc)
+                evm[2 * no] = k.SONGS.index(w[6:])
+    assert set(own) == set(OWNFX)
+    sfx += b"".join(own[n] for n in OWNFX)
+    mus = struct.pack("<HHHHHHHH", *where[0], len(songs), A["FFKM_MAIN"], A["FFU_SONG"] + 4 * len(songs),
+                      A["FFKM_PROG"], A["FFKM_ATTRACT"], 0)
+    mus += b"".join(struct.pack("<HH", *w) for w in where[1:]) + bytes(evm)
+    return bytes(rider), mus, bytes(sfx), []
 
 
 def help_words():
@@ -1288,9 +1324,7 @@ def shots():
         ffshart._source, ffshart.PIC = keep
 
 
-_EH_SOUND, _BALL_CHUNK = F.sound, F.ball_chunk
-F_EV = {n: F.A["FFEV_" + n] for n in F.A["FFEV_ORDER"]}
-F_EV["last"] = F.A["FFEV_LAST"]
+_BALL_CHUNK = F.ball_chunk
 
 
 def describe():

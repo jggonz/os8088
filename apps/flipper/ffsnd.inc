@@ -76,6 +76,19 @@
 ;               again and a STRUCK one (drums, stabs, a bumper's ding) is
 ;               not: it rang when it was struck, and striking it again at
 ;               the resume would be a hit that never happened
+; ADDED for a table whose tune is dressed by what the player has (640K;
+; k640/music/KMUSIC.md, whose KSeq is the model; a bank and a song without them
+; play as before):
+;   [fs_fit]    a byte, 0 to 3, the includer's to write at any time: a sound part
+;               of version 3 has a table of four FITTINGS - what becomes of the
+;               lead's instrument, the bass's, the chords', and which channels
+;               play - and a song may have four order tables (flag bit 2). It is
+;               read as a pattern's phrases are loaded, so it is heard from the
+;               next bar line; it is not a cut
+;   fs_hang     DX = sub-ticks: the song stands that long, its lead held at the
+;               pitch it has (struck again if it was between notes); effects play
+;   fs_after    AL = an effect to play when the channel is next idle: one waits,
+;               the last asked for
 ; The includer defines FSVAR (name, bytes) and places FS_VARS in its bss, and
 ; includes drivers/sound/sndpkg.inc first.
 ;
@@ -184,6 +197,7 @@ FS_A_SPK    equ 1
 FS_A_FM     equ 2
 
 ; the sound part's header (Bonanza's contract, section 148.20.3)
+FSP_VER     equ 2               ; byte: 3, a bank with FITTINGS behind its header
 FSP_HZT     equ 4
 FSP_OPT     equ 6
 FSP_INS     equ 8
@@ -192,6 +206,10 @@ FSP_EMAP    equ 12              ; THE ARM MAP (where Bonanza's event map was):
                                 ; two bytes an effect, the record the AdLib
                                 ; plays and the record the speaker plays
 FSP_MAC     equ 14
+FSP_FIT     equ 16              ; four bytes a fitting: what is added to the lead's
+                                ; instrument (bit 7: that one always), the bass's,
+                                ; the chords', and the channels that play, a bit each
+FSP_FAM     equ 9               ; ...the instruments of the lead that it is added to
 ; an instrument record
 FSN_CAR20   equ 5
 FSN_CAR40   equ 6
@@ -209,6 +227,7 @@ FSM_OORD    equ 12              ; length, the loop row and the flags, copied
 FSM_OPH     equ 14              ; whole into fs_glen..fs_flags
 FSM_OSH     equ 16
 FSM_INST    equ 18
+FSM_FITTED  equ 4               ; fs_flags: four order tables, a fitting's each
 
 ; a CHANNEL's record (fs_ch, four of them)
 FSC_PTR     equ 0               ; word: the next event, 0 silent this pattern
@@ -316,6 +335,13 @@ FSVAR fs_nord,1                 ; the waiting cut's
 FSVAR fs_cseg,2                 ; ...and their segments
 FSVAR fs_hseg,2
 FSVAR fs_nseg,2
+FSVAR fs_fit,1                  ; THE FITTING a bank that has them plays in, 0 - 3 (the
+                                ; includer's to write at any time: heard at the bar)
+FSVAR fs_fitn,1                 ; ...this bar's
+FSVAR fs_fits,2                 ; the four's table in the sound part, 0: it has none
+FSVAR fs_hung,2                 ; fs_hang: sub-ticks the song still stands
+FSVAR fs_hungf,1                ; ...and 1: its lead was put down for it
+FSVAR fs_late,1                 ; an effect that waits for the channel, + 1 (fs_after)
 FSVAR fs_paus,1                 ; 1: paused (fs_pause .. fs_resume)
 FSVAR fs_fxmute,1               ; 1: the effect running was STRUCK before a pause:
                                 ; the AdLib does not key it again (fs_resume)
@@ -360,6 +386,9 @@ fs_open:
     mov [fs_ord0], bl
     mov [fs_cseg], bx
     mov [fs_hseg], bx
+    mov [fs_hung], bx
+    mov [fs_late], bl
+    mov [fs_fits], bx
     or ax, ax
     jz .out
     call fs_ptab
@@ -435,11 +464,43 @@ fs_stop:
 fs_song:
     mov [fs_mseg], dx
     mov word [fs_stg], 0        ; (it ends a sting and forgets a waiting cut;
-    mov byte [fs_ord0], 0       ; the held song is kept)
+    mov byte [fs_ord0], 0       ; the held song is kept), and a hang
+    mov word [fs_hung], 0
     cmp byte [fs_arm], FS_A_NONE
     je .r
     call fs_rstart
 .r:
+    ret
+
+; -----------------------------------------------------------------------------
+; fs_hang, fs_after (the header).  Each preserves all
+; -----------------------------------------------------------------------------
+fs_hang:
+    cmp byte [fs_live], 0
+    je .r
+    cmp byte [fs_stg], 0
+    jne .r
+    mov [fs_hung], dx
+    cmp byte [fs_v + FSV_ON], 0
+    jne .r
+    cmp byte [fs_v + FSV_NOTE], 0
+    je .r
+    push ax
+    mov word [fs_v + FSV_ON], 0101h ; FSV_ON and FSV_RETRIG
+    inc byte [fs_v + FSV_KEYS]
+    mov ah, [fs_v + FSV_NOTE]
+    xor al, al
+    mov [fs_v + FSV_PITCH], ax
+    or byte [fs_dirty], 1
+    mov byte [fs_hungf], 1
+    pop ax
+.r:
+    ret
+fs_after:
+    push ax
+    inc ax
+    mov [fs_late], al
+    pop ax
     ret
 
 ; -----------------------------------------------------------------------------
@@ -831,6 +892,18 @@ fs_frame:
     cwd
 .have:
     mov [fs_acc], ax
+    cmp byte [fs_late], 0       ; (an effect that waited, and the channel idle)
+    je .run
+    cmp word [fs_fx + FSF_PTR], 0
+    jne .run
+    xor ax, ax
+    xchg al, [fs_late]
+    dec ax
+    push cx
+    xor dx, dx
+    call fs_trig
+    pop cx
+.run:
     call fs_run
 ..@fs_t_end:
     pop es
@@ -950,8 +1023,12 @@ fs_ptab:
     mov ds, [fs_pseg]
     cld
     rep movsw
+    cmp byte [FSP_VER], 3       ; (its fittings are behind its header)
     pop es
     pop ds
+    jne .nf
+    mov word [fs_fits], FSP_FIT
+.nf:
     pop di
     pop si
     pop cx
@@ -1061,6 +1138,8 @@ fs_steps:
     mov cx, FS_MAXT
 .s:
     push cx
+    cmp word [fs_hung], 0
+    jne .hung
     cmp byte [fs_live], 0
     je .fx
     inc word [fs_nsub]
@@ -1074,6 +1153,18 @@ fs_steps:
     loop .s
 .r:
     ret
+.hung:                          ; THE SONG STANDS (fs_hang): its clock with it
+    dec word [fs_hung]
+    jnz .fx
+    xor al, al
+    xchg al, [fs_hungf]
+    or al, al
+    jz .fx
+    mov byte [fs_v + FSV_ON], 0 ; the lead put down for it goes up
+    mov ax, [fs_nsub]
+    mov [fs_v + FSV_END], ax
+    or byte [fs_dirty], 1
+    jmp short .fx
 
 ; fs_pattern - the order row [fs_ord]'s phrases into the channels (ES = the
 ; song).  The channels are filled by STOSW with the segments swapped for the
@@ -1081,7 +1172,21 @@ fs_steps:
 ; reads, the sequencer's dearest sub-tick.  Clobbers AX, BX, CX, DX, SI, DI.
 fs_pattern:
     mov al, [fs_ord]
+    mov ah, [fs_fit]            ; THE FITTING IS TAKEN HERE and nowhere else: of a
+    mov [fs_fitn], ah           ; fitted song, its own order table
+    test byte [fs_flags], FSM_FITTED
+    jz .o
+    push ax
+    mov al, ah
+    mul byte [fs_olen]
+    mov bx, ax
+    pop ax
     xor ah, ah
+    add ax, bx
+    jmp short .o1
+.o:
+    xor ah, ah
+.o1:
     shl ax, 1
     shl ax, 1
     mov si, ax
@@ -1125,6 +1230,30 @@ fs_pattern:
     push ds
     pop es                      ; ES = the song again
     pop ds
+    test byte [fs_flags], FSM_FITTED
+    jnz .r
+    mov bx, [fs_fits]           ; any other song: the channels its fitting has
+    or bx, bx
+    jz .r
+    push es
+    mov es, [fs_pseg]
+    mov al, [fs_fitn]
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add bx, ax
+    mov al, [es:bx + 3]
+    pop es
+    mov di, fs_ch
+    mov cx, 4
+.m:
+    shr al, 1
+    jc .m1
+    mov word [di + FSC_PTR], 0
+.m1:
+    add di, FSC_SIZE
+    loop .m
+.r:
     ret
 %if FSC_PTR != 0 || FSC_WAIT != 2 || FSC_INST != 3 || FSC_VOL != 4 || FSC_SHAPE != 5 || FSC_SLUR != 6 || FSC_SIZE != 8
  %error "fs_pattern stores a channel's record in its order"
@@ -1325,7 +1454,46 @@ fs_read:
 ; fs_key - channel BX (index CL) keys note AL with gate AH (Seq.key): the
 ; chord's shape fans it to three voices.  ES = the song, in and out.
 ; Clobbers AX, CX, DX, SI, DI.
+; The instrument is the fitting's: the lead's one of the first nine and so many on,
+; or always the one; the bass's and the chords' their own (KSeq.key)
 fs_key:
+    cmp word [fs_fits], 0
+    je fs_key0
+    cmp cl, 3
+    je fs_key0
+    push es
+    push ax
+    mov es, [fs_pseg]
+    mov al, [fs_fitn]
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    add al, cl
+    mov si, [fs_fits]
+    add si, ax
+    mov dl, [es:si]             ; DL = the fitting's, DH = as written
+    mov dh, [bx + FSC_INST]
+    or cl, cl
+    jnz .set
+    or dl, dl
+    js .one
+    cmp dh, FSP_FAM
+    jb .fam
+    xor dl, dl
+.fam:
+    add dl, dh
+.one:
+    and dl, 7Fh
+.set:
+    pop ax
+    pop es
+    mov [bx + FSC_INST], dl
+    push dx
+    call fs_key0
+    pop dx
+    mov [bx + FSC_INST], dh
+    ret
+fs_key0:
     xor dl, dl                  ; DL = the slur, taken
     xchg dl, [bx + FSC_SLUR]
     mov di, fs_v               ; the channel's first voice: 0, 1, 2, 5
@@ -1641,8 +1809,11 @@ fs_spk:
     inc cx
     mov bl, [di + FSF_SEGN]       ; the token: 1, the segment
     mov bh, 1
-    jmp short .on
+    jmp .on
 .mus:
+    mov cx, [fs_hung]
+    or cx, cx
+    jnz .hung
     cmp byte [fs_live], 0
     je .off
     mov di, fs_v + 5 * FSV_SIZE  ; the drum: its instrument's blip, while the
@@ -1698,7 +1869,9 @@ fs_spk:
     mov [fs_spit], ax
     mov [fs_stok], bx
     cmp bh, 3                   ; the lead or the bass: its gate left, end -
-    jb .left                    ; now (the effect's and the drum's are in CX)
+    jb .left                    ; now (the effect's and the drum's are in CX,
+    cmp bh, 5                   ; and a hang's)
+    je .left
     mov cx, [di + FSV_END]
     sub cx, [fs_nsub]
 .left:
@@ -1729,6 +1902,14 @@ fs_spk:
     call OSAPI_SND_TONE
 .r:
     ret
+.hung:                          ; the song stands: its lead, that long
+    mov ax, [fs_v + FSV_PITCH]
+    mov bx, 0500h
+    or ax, ax
+    jnz .hon
+    jmp .off
+.hon:
+    jmp .on
 
 ; fs_hz - pitch AX -> AX = Hz (pitch_hz): ONE division for the octave and
 ; the semitone, the fraction interpolated in the top octave's table (C7..B7,

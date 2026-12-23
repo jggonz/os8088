@@ -221,6 +221,24 @@ FFEV_%1 equ FFEK_N
     FFEK NEEDPARTS
 FFEV_LAST   equ FFEV_NEEDPARTS
 
+; --- its songs by number (k640/music/kmusic.py's SONGS), and the effects no event has:
+; FFC_SFX's pairs behind the events', after the engine's flipper keys -----------------
+FFKM_MAIN   equ 0
+FFKM_PROG   equ 1               ; a program's: + n - 1
+FFKM_BOOT   equ 6
+FFKM_CARD   equ 7               ; (a sting)
+FFKM_ATTRACT equ 16
+FFKE_POST   equ 3
+FFKE_BUSSTEP equ 4
+FFKE_BUGSTEP equ 5
+FFKE_HEADSTEP equ 6
+FFKE_DISKSPIN equ 7
+FFKE_BONUS  equ 8
+%if FFKM_PROG != FFKP_DEBUG
+ %error "a program's number is its song's"
+%endif
+FFK_HANG    equ 91              ; sub-ticks: HLT's clip, 1.67 s
+
 ; --- the displays' pages (k640/clips/kscenes.json's, by its names; FLIPPER-SPEC
 ; 86), in the order the file has them; a card's three, a program's five run on ------
 %assign FFWP_K 0

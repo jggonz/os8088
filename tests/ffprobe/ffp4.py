@@ -59,7 +59,7 @@ def build():
     with open(OUT / "ffp4blobs.inc", "w") as f:     # the songs, a paragraph-aligned blob each
         for i in range(len(F.SONGS)):
             f.write('    align 16, db 0\nfp4_b_m%d: incbin "EHM%d.BIN"\n' % (i, i))
-    run("nasm", "-f", "bin", "-w+error", "-I", "apps/", "-I", "apps/flipper/", "-I", "build/ffp/",
+    run("nasm", "-f", "bin", "-w+error", "-I", "apps/", "-I", "apps/flipper/", "-I", str(OUT) + "/",
         "--before", "[map symbols %s]" % (OUT / "ffp4.map"),
         "-o", str(OUT / "ffp4.bin"), "tests/ffprobe/ffp4.asm")
     run("python3", "tools/os88pkg.py", str(OUT / "ffp4.bin"), "-o", str(OUT / "ffp4.o88"))
@@ -168,7 +168,8 @@ class Rig:
 # ---------------------------------------------------------------------------
 # SCRIPTS: calls made to the frame, on the guest and on the model alike
 # ---------------------------------------------------------------------------
-OPS = {"song": 0, "cut": 1, "back": 2, "sting": 3, "fx": 4, "vol": 5, "fxp": 6, "pause": 7, "resume": 8}
+OPS = {"song": 0, "cut": 1, "back": 2, "sting": 3, "fx": 4, "vol": 5, "fxp": 6, "pause": 7, "resume": 8,
+       "fit": 9, "hang": 10}
 SMAX = 700
 
 
@@ -200,6 +201,8 @@ def model_ops(sc, parts):
             o = ("fx", a, 0, b)
         elif op in ("pause", "resume"):
             o = (op,)
+        elif op in ("fit", "hang"):
+            o = (op, a)
         else:
             o = ("vol", a)
         ev.setdefault(f, []).append(o)

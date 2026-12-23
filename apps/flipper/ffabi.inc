@@ -59,7 +59,11 @@ FFE_FRAME   equ 1               ; one displayed frame. -> AL = FFX_*; BL = the
                                 ; a song to play ONCE over whatever plays (a
                                 ; sting; 0FFh none), high THE SONG THE GAME'S
                                 ; STATE WANTS playing (FLIPPER-SPEC 28; 0FFh:
-                                ; no opinion this frame)
+                                ; no opinion this frame); AH = the FITTING the
+                                ; music is to play in (ffsnd.inc's fs_fit), DI
+                                ; low an effect for when the one that plays is
+                                ; over (0FFh none), high the sub-ticks the song
+                                ; is to stand on its note (fs_hang; 0 none)
 FFE_NVERB   equ 2
 FFE_TABP    equ FFM_VERB + 2 * FFE_NVERB ; the engine's header: word, the
                                 ; offset of the FFE_TABSZ bytes it keeps for a
