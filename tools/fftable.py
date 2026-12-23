@@ -1374,7 +1374,9 @@ def clip_blob(card=None):
 MODE_SHORT = ["TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING", "SPAGHETTI"]
 MODE_SMALL = ["ALL SHOTS X2", "HOLE IS 10000", "RAMP ORBITS X5", "BUMPERS 500 UP", "TARGETS 2500"]
 OBJECTIVES = ([("GAME OVER", "PRESS R"), ("BALL {BALL1} OVER", "BONUS {BONUS}"), ("TILT", "BALL IS LOST"),
-               ("PLUNGE FOR THE", "BLINKING LANE")]
+               # (the ball climbing the lane: while it LIES on the plunger the
+               # skill shot's page is up instead - sim/DISPLAY-SKILL.md)
+               ("SKILL SHOT", "BLINKING LANE")]
               + [(m + " {SEC10}{SEC1}", g) for m, g in zip(MODE_SHORT, MODE_SMALL)]
               + [("LOCK IS LIT", "SHOOT THE HOLE"), ("THE HOLE IS OPEN", "SHOOT THE HOLE"),
                  ("SKILL SHOT", "BLINKING LANE"), ("SHOOT THE RAMP", "TO OPEN THE HOLE"),
@@ -1433,6 +1435,51 @@ def text_line(t):
     return bytes(out) + b" " * (n - len(out))
 
 
+def skill_art():
+    """The skill shot's page's pictures, from the page's own source
+    (sim/ffui.js SKILL_*; sim/DISPLAY-SKILL.md): -> dict of the three cells
+    (8 strings of 16 digits), the two aims (4 of 4) and the arrow (8 of 8), a
+    digit a dot's level."""
+    src = (PLAN / "sim/ffui.js").read_text()
+
+    def lst(name):
+        m = re.search(r"\b%s\s*[:=]\s*\[([^\]]*)\]" % name, src)
+        assert m, "sim/ffui.js has no %s" % name
+        return re.findall(r'"([0-3]+)"', m.group(1))
+    out = dict(hollow=lst("hollow"), bright=lst("bright"), dim=lst("dim"),
+               ball=lst("SKILL_BALL"), hole=lst("SKILL_HOLE"), past=lst("SKILL_PAST"))
+    assert [len(out[k]) for k in ("hollow", "bright", "dim", "ball", "hole", "past")] == [8, 8, 8, 4, 4, 8]
+    assert re.search(r"SKILL_X = 8, SKILL_Y = 16;", src), "the page's cells have moved (sim/ffui.js)"
+    return out
+
+
+def skill_cell(art_, kind, aimed):
+    """A lane's cell as 8 rows of 16 levels: hollow, bright or dim, with the
+    aim in it (a ball in a hollow lane, a dark disc with a bright core in the
+    wanted one)."""
+    rows = [[int(c) for c in r] for r in art_[kind]]
+    if aimed:
+        mark = art_["ball" if kind == "hollow" else "hole"]
+        for r in range(4):
+            rows[2 + r][6:10] = [int(c) for c in mark[r]]
+    return rows
+
+
+def skill_block():
+    """FFW_SKILL: the page's line, its six cells and the arrow, as the canvas
+    has them (four dots a byte, the first in the two high bits)."""
+    art_ = skill_art()
+    pk = lambda row: bytes(sum(v << (6 - 2 * i) for i, v in enumerate(row[k:k + 4]))    # noqa: E731
+                           for k in range(0, len(row), 4))
+    out = text_line("PLUNGE FOR")
+    for aimed in (False, True):
+        for kind in ("hollow", "bright", "dim"):
+            out += b"".join(pk(r) for r in skill_cell(art_, kind, aimed))
+    out += b"".join(pk([int(c) for c in r]) for r in art_["past"])
+    assert len(out) == A["FFW_COLS"] + 6 * 32 + 16
+    return out
+
+
 def text_chunk():
     """FFC_SCENES #0: the objectives, the messages and what each event shows."""
     assert len(OBJECTIVES) == A["FFOB_N"] and A["FFOB_STAT"] == A["FFOB_N"] - 1
@@ -1453,10 +1500,10 @@ def text_chunk():
     warn = len(msgs) // rec
     msgs += text_line(WARNING[0]) + text_line(WARNING[1])
     assert len(msgs) // rec < 254
-    head = struct.pack("<HHHH", A["FFW_SIZE"], A["FFW_SIZE"] + len(obj), A["FFW_SIZE"] + len(obj) + len(msgs),
-                       warn)
+    head = struct.pack("<HHHHH", A["FFW_SIZE"], A["FFW_SIZE"] + len(obj), A["FFW_SIZE"] + len(obj) + len(msgs),
+                       warn, A["FFW_SIZE"] + len(obj) + len(msgs) + len(ev))
     assert len(head) == A["FFW_SIZE"]
-    return head + obj + bytes(msgs) + bytes(ev)
+    return head + obj + bytes(msgs) + bytes(ev) + skill_block()
 
 
 # --------------------------------------------------------------------------
