@@ -97,7 +97,8 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
   var EV_NAMES = ["", "WALL", "BUMPER", "SLING", "STANDUP", "DROP", "TOPLANE", "SPIN", "ORBIT", "ARCH", "HOLE",
     "WORM", "RAMP_IN", "RAMP_DONE", "RAMP_BACK", "INLANE", "OUTLANE", "KICKBACK", "DRAIN",
     "LAUNCH", "MOON", "FLIP", "FEED", "NUDGE", "EJECT", "SERVE", "LOCK", "MODE", "SINGULARITY",
-    "HORIZON", "LANES", "ORBIT_DONE", "OVER", "SAVED", "TILT", "PLUNGE", "SKILL", "MODE_END", "BALL_END", "JACKPOT"];
+    "HORIZON", "LANES", "ORBIT_DONE", "OVER", "SAVED", "TILT", "PLUNGE", "SKILL", "MODE_END", "BALL_END", "JACKPOT",
+    "FINALE"];
   var EV = {};
   for (var _i = 1; _i < EV_NAMES.length; _i++) EV[EV_NAMES[_i]] = _i;
   var MODE_NAMES = ["", "TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING RADIATION", "SPAGHETTIFICATION"];
@@ -221,6 +222,9 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
     this.skill_t = 0;
     this.skill_lane = 0;
     this.hawk = 1;
+    this.fin = 0;                          // the Singularity: 0 none; 1..3 the probe in play or next; 4 its total
+    this.fin_v = 0;                        // what the open hole pays now; at 4, the total
+    this.fin_s0 = 0;                       // the score as the third lock found it
   };
 
   // ----------------------------------------------------------- lookups --
@@ -524,13 +528,36 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
     this.emit(EV.SERVE, 0);
   };
 
+  /* the Singularity: the next locked probe is let go from where it is drawn, the right-hand one first */
+  P.free_probe = function () {
+    var K = this.K, H = this.T.hole, i = 3 - this.fin;
+    this.x = H.x + 5120 * i - 5120;
+    this.y = H.y + 6144;
+    this.vx = i === 1 ? -K.FREE_VX : 0;
+    this.vy = K.FREE_VY;
+    this.level = 0;
+    this.state = ST_PLAY;
+    this.reg = 0;
+    this.fside = [0, 0, 0];
+    this.cool_hole = K.HOLE_COOL;
+    this.locks = i;
+    this.emit(EV.EJECT, 0);
+    this.emit(EV.FINALE, this.fin);
+  };
+
   P.held = function () {
     var K = this.K, w;
     this.timer -= 1;
-    if (this.bonus_hold && this.timer < K.BONUS_T - K.BONUS_MIN &&
+    if ((this.bonus_hold || (this.fin === 4 && this.state !== ST_HOLE)) && this.timer < K.BONUS_T - K.BONUS_MIN &&
         (this.keys & ~this.lastkeys & (K_LEFT | K_RIGHT | K_PLUNGE))) this.timer = 0;
     if (this.timer > 0) return;
     if (this.state === ST_HOLE) {
+      if (this.fin) {                      // the Singularity: a beat, or the total
+        this.state = ST_DRAINED;
+        this.timer = K.FIN_T;
+        if (this.fin === 4) { this.timer = K.FIN_TOT; this.emit(EV.FINALE, 0); }
+        return;
+      }
       if (this.hole_serve) { this.hole_serve = 0; this.serve(); return; }
       this.ejects += 1;
       this.vx = (this.ejects & 1) ? K.EJECT_VX : -K.EJECT_VX;
@@ -548,6 +575,8 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
       this.state = ST_PLAY;
       this.emit(EV.EJECT, 1 + this.worm_to);
     } else if (this.state === ST_DRAINED) {
+      if (this.fin && this.fin < 4) { this.free_probe(); return; }
+      this.fin = 0;
       this.serve();
     }
   };
@@ -797,10 +826,18 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
 
   P.snapshot = function () {
     return [this.x, this.y, this.vx, this.vy, this.level, this.state, this.fp[0], this.fp[1], this.fp[2],
-      this.score, this.drops, this.gate, this.ball, this.mode, this.locks, this.mult];
+      this.score, this.drops, this.gate, this.ball, this.mode, this.locks, this.mult, this.fin, this.fin_v];
   };
 
   // ================================================================== rules ==
+  /* a lit shot made with a freed probe: 10,000, and the hole is worth as much more, to 60,000 */
+  function fin_jackpot(S, which) {
+    if (S.fin_v < 60000) S.fin_v += 10000;
+    S.emit(EV.FINALE, 4 + which);
+    S.emit(EV.JACKPOT, 3);
+    return 10000;
+  }
+
   function rules(S, keys) {
     var K = S.K;
     var mul = S.mode === 1 ? 2 : 1;
@@ -840,13 +877,17 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
         if (arg >= 2) S.kickback = 1;
         else S.moon = (S.moon + 1) & 7;
       } else if (code === EV.DROP) {
-        add += S.mode === 5 ? 2500 : 500;
+        add += S.mode === 5 || S.fin ? 2500 : 500;
         S.bonus += 2;
         if (S.drops === 0) {
-          add += 5000;
-          S.lock_lit = 1;
           S.drop_t = K.DROP_RESET;
-          S.emit(EV.HORIZON, 0);
+          if (S.fin) {
+            add += fin_jackpot(S, 3);
+          } else {
+            add += 5000;
+            S.lock_lit = 1;
+            S.emit(EV.HORIZON, 0);
+          }
         }
       } else if (code === EV.TOPLANE) {
         add += 500;
@@ -872,18 +913,31 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
       } else if (code === EV.ARCH) {
         if (S.orb_t && S.t - S.orb_t < K.ORBIT_WIN && arg !== S.orb_side) {
           v = (S.last_orbit >= 0 && S.last_orbit !== S.orb_side) ? 2000 : 1000;
-          add += S.mode === 3 ? v * 5 : v;
           S.last_orbit = S.orb_side;
           S.bonus += 3;
           S.emit(EV.ORBIT_DONE, S.orb_side);
+          if (S.fin) add += fin_jackpot(S, 1 + S.orb_side);
+          else add += S.mode === 3 ? v * 5 : v;
         }
         S.orb_t = 0;
       } else if (code === EV.RAMP_DONE) {
-        add += S.mode === 3 ? 12500 : 2500;
-        S.hole_lit = 1;
         S.bonus += 5;
+        if (S.fin) {
+          add += fin_jackpot(S, 0);
+        } else {
+          add += S.mode === 3 ? 12500 : 2500;
+          S.hole_lit = 1;
+        }
       } else if (code === EV.HOLE) {
-        if (S.lock_lit) {
+        if (S.fin) {                               // THE OPEN HOLE takes the probe, and pays for it
+          if (S.tilted) S.fin_v = 0;
+          add += S.fin_v;
+          S.emit(EV.FINALE, 8);
+          S.emit(EV.JACKPOT, 4);
+          S.fin += 1;
+          S.tilted = 0;
+          S.tilt_m = 0;
+        } else if (S.lock_lit) {
           S.lock_lit = 0;
           S.locks += 1;
           add += 5000;
@@ -891,10 +945,17 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
           S.saved = 0;                             // the ball served after a lock is a new one: it has its save
           S.emit(EV.LOCK, S.locks);
           if (S.locks === 3) {
-            S.locks = 0;
             add += 100000;
             S.emit(EV.SINGULARITY, 0);
             S.emit(EV.JACKPOT, 2);                 // the Singularity's 100,000
+            S.hole_serve = 0;                      // ...and it begins: no mode, no save, no skill shot in it
+            S.fin = 1;
+            S.fin_v = 0;
+            S.fin_s0 = S.score;
+            S.mode = 0;
+            S.mode_t = 0;
+            S.save_t = 0;
+            S.skill_t = 0;
           }
         } else if (S.hole_lit) {
           S.hole_lit = 0;
@@ -929,8 +990,21 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
           S.tilted = 1;
           S.emit(EV.TILT, 0);
         }
+      } else if (code === EV.FINALE) {
+        if (arg && arg < 4) {                      // a probe is let go
+          S.fin_v = 20000;
+          S.kickback = 1;
+          S.tilted = 0;
+          S.tilt_m = 0;
+        }
       } else if (code === EV.DRAIN) {
-        if (S.save_t && !S.tilted) {
+        if (S.fin) {                               // a probe is lost, not a ball: the next, or the total
+          S.fin += 1;
+          S.tilted = 0;
+          S.tilt_m = 0;
+          S.timer = K.FIN_T;
+          if (S.fin === 4) { S.timer = K.FIN_TOT; S.emit(EV.FINALE, 0); }
+        } else if (S.save_t && !S.tilted) {
           S.save_t = 0;                            // ball save: the same ball again, ONCE - the ball
           S.saved = 1;                             // it serves is launched with no save (EV.LAUNCH)
           S.emit(EV.SAVED, 0);
@@ -957,6 +1031,7 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
       }
     }
     if (!S.tilted) S.score += add * mul;
+    if (S.fin === 4 && S.state === ST_DRAINED) S.fin_v = S.score - S.fin_s0;
   }
 
   root.FFSim = {Sim: Sim, rules: rules, EV: EV, EV_NAMES: EV_NAMES, MODE_NAMES: MODE_NAMES, MODE_GOALS: MODE_GOALS,
