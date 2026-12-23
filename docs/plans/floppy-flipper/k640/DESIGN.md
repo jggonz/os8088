@@ -58,7 +58,7 @@ Horizon's multiplier). A slot already at 3 scores and says OK.
 | card | 1 | 2 | 3 |
 |---|---|---|---|
 | VIDEO | four colours | sixteen colours | 256 colours |
-| SOUND | the speaker wakes; the song gains a bass and chords | drums | the full FM version |
+| SOUND | the speaker wakes; the song gains a bass and chords ("THREE VOICES") | drums ("FM SYNTHESIS") | the full FM version ("16-BIT STEREO") |
 | MEMORY | bonus x2 | x3 | x4 |
 | DISK | the drive opens | disks score double | the drive is always lit |
 | TURBO | the button works | 32 s of heat | 40 s |

@@ -817,7 +817,7 @@ for _look in ("plain", "bright", "dim"):
 
 CARD_WORDS = {                                  # card: a line and a line for levels 1, 2, 3
     "VIDEO": [("FOUR COLORS", "2 MORE CARDS"), ("SIXTEEN COLORS", "1 MORE CARD"), ("256 COLORS", "VIDEO IS FULL")],
-    "SOUND": [("SPEAKER AWAKE", "IT KICKS NOW"), ("AND THE DRUMS", "1 MORE CARD"), ("THE WHOLE BAND", "SOUND IS FULL")],
+    "SOUND": [("THREE VOICES", "SPEAKER KICKS"), ("FM SYNTHESIS", "1 MORE CARD"), ("16-BIT STEREO", "SOUND IS FULL")],
     "MEMORY": [("BONUS X2", "AT BALL'S END"), ("BONUS X3", "AT BALL'S END"), ("BONUS X4", "MEMORY IS FULL")],
     "DISK": [("DRIVE A IS OPEN", "SHOOT IT"), ("DISKS SCORE X2", "SHOOT DRIVE A"), ("DRIVE ALWAYS LIT", "DISK IS FULL")],
     "TURBO": [("SPACE FOR TURBO", "RUNS 25 SECONDS"), ("MORE COOLING", "RUNS 32 SECONDS"), ("MORE COOLING", "RUNS 40 SECONDS")],
