@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffk640a.inc - 640K's half of ffabi.inc
-; (docs/FLIPPER-SPEC.md 72). Included there when FF_TABLE is 2: the PLACES of
-; the constants and the props its engine reads, its states and its events.
+; (docs/FLIPPER-SPEC.md 72). Its FF_TABINC (ffk640.asm): the PLACES of
+; the constants and the props its code reads, its states and its events.
 ;
 ; NOTHING HERE IS A TUNED VALUE. tools/ffk640.py reads these lines as
 ; tools/fftable.py reads ffabi.inc's, and fills each place from the model -

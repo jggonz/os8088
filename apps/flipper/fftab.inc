@@ -50,16 +50,35 @@ FFTH_NEWGAME equ 40              ; the frame's half of a new game
 FFTH_PROPS   equ 42              ; an image: every pose that is due (ffe_due)
 FFTH_RIDE    equ 44              ; an image, after the camera: the ball's line
 FFTH_WHERE   equ 46              ; -> [ffe_hide], SI = the place the ball is drawn at
-FFTH_SFXEV   equ 48              ; a step's events ([ffs_ev]), to be seen and heard
+FFTH_EVENT   equ 48              ; an event, AH its code and AL its argument, after its
+                                ; sound, words, clip and song: what it strikes
 FFTH_FLIPDN  equ 50              ; a flipper's key went down: BX = 2 x FFSO_*
-FFTH_DISPLAY equ 52              ; an image that is not long: the displays
+FFTH_SFX     equ 52              ; ...and before: DX = the code's effect and priority,
+                                ; which its argument may change. Keeps AX, SI
 FFTH_HELD    equ 54              ; -> CL = 1: no ball moves
-FFTH_DLINE1  equ 56              ; the score's line, now
-FFTH_DOWE    equ 58              ; the displays' lines are all owed again
-FFTH_MUSWANT equ 60              ; a frame: [ffe_mus], the song the state wants
-FFTH_CLIPTGT equ 62              ; a clip's camera: CF = 0, AX, DI; 1: the ball's
-FFTH_AIMAGE  equ 64              ; ATTRACT: its image. CF = 1: this was one
-FFTH_AKEYS   equ 66              ; ...its keys
-FFTH_AINPUT  equ 68              ; ...its inputs, the frame's bits in AL
-FFTH_ACODE   equ 70              ; ...AL = FFE_FRAME's answer as it leaves
-FFTH_SIZE    equ 72
+; the displays (ffdisp.inc): FFTH_WORDS 0 = no words yet, and none of these asked
+FFTH_WORDS   equ 56              ; -> AL = what to shoot: its place in the text
+FFTH_FIGS    equ 58              ; -> DX = every figure the words may show, in one
+FFTH_FIG     equ 60              ; AH, AL = a figure's code (FFWC_*, not a second's,
+                                ; the best score's, the score's) -> AL = its
+                                ; digit, or from FFWC_NUM DX:AX
+FFTH_PAGEQ   equ 62              ; -> CF = 1: a page of its own is up, AX = 0400h and
+                                ; DX its signature
+FFTH_PAGE    equ 64              ; that page's picture sent (or its rows dark)
+FFTH_CLIPQ   equ 66              ; a clip shows: CF = 1, it ends now; else ZF = 1, its
+                                ; last frame stays when it is past it
+FFTH_SECS    equ 68              ; -> AX = the seconds a mode has left (0: none runs)
+FFTH_CLIPPL  equ 70              ; its camera: CF = 0, [ffe_ctp] the lines to be in view
+                                ; and [ffe_ctn] 2 for each; 1, the ordinary camera.
+                                ; Keeps BX, DI
+FFTH_MUSWANT equ 72              ; a frame: [ffe_mus], the song the state wants
+; attract (ffattr.inc), asked when the file has a show (FFC_ATTRACT)
+FFTH_ABEGIN  equ 74              ; it begins: the props to rest
+FFTH_ALAMP   equ 76              ; lamp BX asked lit (AL = 1) or dark
+FFTH_ATARGET equ 78              ; -> AX = the table's line it leaves for
+; and two words
+FFTH_CLIPS   equ 80              ; its clips: a byte, how many; a byte, the one that
+                                ; may WAIT for the ball to stop (0FFh none); then
+                                ; a byte each, its rank when two are asked for
+FFTH_STAT    equ 82              ; the status page's place in the text (FFTH_WORDS)
+FFTH_SIZE    equ 84

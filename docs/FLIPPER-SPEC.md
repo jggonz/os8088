@@ -29,8 +29,9 @@ props, the display (`ffdmd.inc` is built and measured, not joined), sound.
 
 | file | what |
 |---|---|
-| `FLIPPER.O88` | the package: a spine and seven parts (sections 5, 71). Built by `make flipper` |
-| `EVENTHZN.FFT` | Event Horizon's table file (section 6), a sidecar in the package's folder. Built by `tools/fftable.py` |
+| `FLIPPER.O88` | the package: a spine and six parts (section 5), with nothing of any table in it (section 84). Built by `make flipper` |
+| `EVENTHZN.FFT` | Event Horizon's table file (section 6), its code included (section 85), beside the package. Built by `tools/fftable.py` |
+| `K640.FFT` | 640K's, by `tools/ffk640.py` (section 71) |
 | `build/flipper{,360}.img` | the package and the table on a floppy of their own, by `make flipperdisk`. No standard image carries the game yet (`apps/RETIRED.txt`, `local`) |
 
 Source is `apps/flipper/`; labels are `ff_` (spine), `ffe_` (engine), `ffv_`
@@ -92,8 +93,8 @@ late.)*
 
 ### 5.1 The parts
 
-*(Section 71: every part is lazy now, row 0 with them, and row 6 is a second
-engine. There is no carve; a launch fetches the engine its table names.)*
+*(Every part is lazy now, row 0 with them: there is no carve. The engine is
+fetched by the first launch and kept: section 84.)*
 
 | row | part | kind | holds | lifetime |
 |---|---|---|---|---|
@@ -212,10 +213,12 @@ order a launch reads them (the ball, then the art). A launch reads the head
 in one read (it is at most `FFE_HEADSZ`, 21,504 bytes since section 62) and then only its own card's chunks,
 one `OSAPI_FILE_READ_SEQ` each, so the cursor runs on from one to the next.
 
-### 6.2 The header (32 bytes)
+### 6.2 The header (36 bytes)
 
 `'FFT1'`, byte `FF_ABI`, byte cards, word chunks, word head length, word
-width and height in world units, 16 bytes of name.
+width and height in world units, 16 bytes of name, two bytes 0, then
+`FFT_NEED`: a byte a card, what a launch claims in units of 2KB without the
+engine, and a byte 0.
 
 ### 6.3 A directory entry (16 bytes)
 
@@ -240,6 +243,7 @@ destination, decoded down (SPEC.md 20.13.7).
 | 22 | `KONST`: the physics constants for the card's step rate (`FFQ_*`) | yes | read |
 | 23 | `TRIG`: SIN (1,024 words), ATAN (1,024 bytes), the 64 normals | no | read |
 | 24 | `FLIP`: where a card's flipper poses are and how big (`FFJ_*`, section 13). The poses themselves ride with the art: one more `ART` band on VGA, the tail of the last band on the others | yes | read |
+| 28 | `CODE`: the table's own code and its fixups (section 85) | no | linked at a launch |
 | 18-21 | rules script, display scenes, music, lamps | | reserved |
 | 26 | `SHOT`: the table's picture for the desktop window, the file's last chunks (section 57.2) | one a desktop | read by the window, by no launch |
 
@@ -4209,51 +4213,29 @@ merged beside it), `ffvga` 40,708, `ffcga` 38,182, `ffherc` 51,266, the
 spine 11,586, the shell 27,922; `FLIPPER.O88` 49,373; the table file
 260,085; the 360KB disk 306 of 354 clusters (294 before).
 
-## 70. A second table: one source, two engines
+## 70. A second table
 
 640K (`docs/plans/floppy-flipper/k640/`) has its own ball step, held states,
-rules, constants, props and events. They are chosen when the engine is
-ASSEMBLED, not when it runs: `ffeng.asm` is built twice, as it is for Event
-Horizon and with `-DFF_TABLE=2` for 640K. No step of either table asks which
-it is.
+rules, constants, props and events. **There is one engine, and what is 640K's
+own is in its table file**: sections 84 and 85. (It was built first as a second
+engine in the package, assembled from the same source; that made the package
+grow by a table's code and an engine for each table, and is gone.)
 
 | | |
 |---|---|
-| shared, one source | the frame, the clock and the waits, the wheel, the camera, the pole and the ball, the key map, the displays' late pass; and of the physics `move`, `bounce`, `flipper_hit`, `flippers_move`, `clamp`, `region`, `dir64`, the front of `cell`, the flippers' boxes and faces' normals |
-| `ffk640a.inc` | 640K's half of `ffabi.inc`: the `FFQ` and `FFO` lists, region ids, states, clips, cards, programs, events 40 to 68 |
-| `ffk640.inc` | the step: `cell`'s patches, the held states, the captive ball, the round bodies, `ffp_ball_step`, `ffp_step`, `ffp_reset` |
+| `ffk640.asm` | the program: names the parts below and the hooks |
+| `ffk640a.inc` | 640K's half of `ffabi.inc`: its `FFQ` and `FFO` lists, region ids, states, clips, cards, programs, events 40 to 68 |
+| `ffk640.inc` | the step: its patches, the held states, the captive ball, the round bodies, `ffp_ball_step`, `ffp_step`, its reset |
 | `ffk640r.inc` | the rules, `ffp_rules` |
-| `ffk640d.inc` | the model's state, its snapshot first |
-| `ffk640p.inc` | its half of the frame: the chips, where a held ball is, the sound of its events - and the places of what is still to come (section 78) |
+| `ffk640d.inc` | the model's state that only it has |
+| `ffk640p.inc`, `ffk640v.inc`, `ffk640c.inc` | its half of the frame: the props' walk, the loose things, the lamps, the colours |
 
-- **Event Horizon's engine assembles to the same bytes** with the second
-  table in the source as it did without. Every edit of a shared file is held
-  to that: assemble `ffeng.asm` before and after, both plain and with
-  `FF_TEST`, and compare.
-- What a table has of its own stands behind `%if FF_TABLE`. `FFE_NFL` is the
-  flippers of the engine's table (3, 4); `FFP_REGO` where the regions grid is
-  in `FFL_MAP1`'s segment (after level 1; at 0).
-- The video, load and shell modules are ONE of each. They take what differs
-  from the table's own chunks.
+Event Horizon's are `ffeh.asm`, `ffeha.inc`, `ffehp.inc`, `ffrules.inc`,
+`ffehf.inc` and `ffehd.inc`, on the same terms.
 
-## 71. The package and the table file
+## 71. A table's description and its file
 
-### 71.1 Which engine
-
-Byte 30 of a table's header, `FFT_ENG`: 0 Event Horizon's, 1 640K's. It was
-reserved and 0, so `FF_ABI` stands and `EVENTHZN.FFT` is the file it was.
-
-- Both engines are lazy parts, rows 0 and 6. The window reads a selected
-  table's head for its picture and keeps the byte; a launch fetches that
-  engine (`ff_engine`), checks the byte again in the file it then reads, and
-  refuses a number it has no engine for.
-- **The engine is kept from game to game** and given back only when a table
-  wants the other. The window alone holds one claim (28KB) until the first
-  Play, where it held the engine too.
-- The score words the spine reads after a game are at two places
-  (`fflink.inc`: `FFLK_*`, `FFLK2_*`), by the engine that ran.
-
-### 71.2 A table's description
+### 71.1 A table's description
 
 `tools/fftable.py` builds a table from the NAMES of its own module; another
 table is a module that puts its own in their place (`use()`) and calls the
@@ -4261,15 +4243,16 @@ same `build()`. `tools/ffk640.py` is 640K's; its head says where every input
 is. Nothing it needs is typed twice: `k640.table.json` and `.bin`,
 `ksim.build_constants` for each rate, the art's plates, strips and runs, the
 ball's JSON. `clip_blob()` or `attract_chunk()` answering None is a table with
-none, and the spine loads one so (no clips' claim).
+none, and the spine loads one so (no clips' claim). `--build DIR` is where the
+table's linked code is.
 
-It refuses a table when the model has a constant the engine does not read, or
-the engine names one the model lacks; when an event, state, region id, clip,
-card or program has another number there; when a chip is off the grid of 8 by 3;
-when a strip's rest picture is not the plate; when a run is not one turning
-pattern.
+It refuses a table when the model has a constant the table's code does not
+name, or the code names one the model lacks; when an event, state, region id,
+clip, card or program has another number there; when a chip is off the grid of
+8 by 3; when a strip's rest picture is not the plate; when a run is not one
+turning pattern.
 
-### 71.3 What the file has not got
+### 71.2 What 640K's file has not got
 
 - **No level 1.** `FFC_COLL` #1 is the regions grid alone, 12,000 bytes: a
   claim of 13KB where Event Horizon's is 61KB.

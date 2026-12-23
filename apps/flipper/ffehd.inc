@@ -49,10 +49,6 @@ ffs_hawk:   dw 0
 ffs_saved:  dw 0               ; 1: this ball was served by a ball save
     align 2, db 0
 ffx_z1:
-ffe_ptext:  db '     PAUSED     ', '   P RESUMES    '
-%if $ - ffe_ptext != 2 * FFW_COLS
- %error "the pause's text is two lines of FFW_COLS"
-%endif
 ffe_wantm:  db 0, 4, 0, 6, 10
 ffe_wantl:  db 19, 17, 18, 0FFh, 43, 0FFh, 3, 4, 5, 0FFh, 13, 14, 15, 16, 0FFh
 ; the lamps a mode wants (sim/ffui.js objective): Time Dilation and Lights
@@ -68,21 +64,6 @@ ffe_plrel:  dw 0                ; the charge the plunger was let go at
 ffe_plt:    dw 0                ; ...and that step
     align 2, db 0
 ffx_f0:                         ; zeroed by a launch (ffx_init)
-ffe_dbud:   dw 0                ; the last budget given (the host reads it)
-ffe_creq:   db 0                ; the clip a step's events ask for (ffe_sfxev)
-ffe_clipqt: dw 0                ; [ffe_clipq]'s first step, the model's clock
-ffe_clipt0: dw 0                ; the showing clip's first step
-ffe_clipn:  dw 0                ; ...its frames
-ffe_clipkd: dw 0                ; ...as the module was last asked for them
-ffe_ctp:    dw 0, 0             ; the clip's camera: the places (ffe_cliptgt)
-ffe_ctn:    dw 0
-ffe_ctb:    dw 0                ; ...the best line, and how far it is
-ffe_ctd:    dw 0
-ffe_ctlo:   dw 0
-ffe_cend:   dw 0                ; ...until this step of the model's clock
-ffe_dsecs:  dw 0                ; a mode's seconds left, as the display has them
-ffe_dbar:   dw 0                ; ...and its clock's dots lit
-ffe_dline:  times FFW_COLS + 2 db 0
 ffe_wl:     times 8 db 0        ; the wanted shot's lamps, as the last walk had
 ffe_wln:    db 0, 0             ; them
 ffe_wput:   db 0                ; images running a full walk has been put
@@ -108,4 +89,6 @@ ffe_lit:    times FFJ_NLAMP db 0 ; the lamps (ffe_lamps)
 ffe_fl:     times FFJ_NLAMP dw 0 ; ...until this step
 ffe_pact:   db 0                ; a struck prop is counting its frames down
     align 2, db 0
+ffe_sptr:   dw 0, 0, 0, 0       ; ffe_skillpic: the three cells, the arrow
+ffe_spic:   times 128 db 0      ; ...and the eight rows it sends
 ffx_f1:

@@ -1,8 +1,8 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffk640r.inc - 640K's RULES: ksim.py's krules, relight,
 ; earn, fit, program and turbo_off, ported line for line (FLIPPER-SPEC 74).
-; Part of the engine assembled with FF_TABLE = 2; ffp_step calls ffp_rules
-; once a step, after the ball.
+; Part of the table's own code (ffk640.asm); ffp_step calls ffp_rules once a
+; step, after the ball.
 ;
 ; The step's events are the list ([ffs_ev]), and what the rules raise joins
 ; its end and is read in its turn, as the model's is. The points of a step

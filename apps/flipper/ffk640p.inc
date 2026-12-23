@@ -1,9 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffk640p.inc - 640K's OWN HALF OF THE FRAME (FLIPPER-SPEC
-; 75, 76). Included by ffeng.asm when FF_TABLE is 2, for what is Event Horizon's
-; there: the props' walk, where a held ball is and whether it is drawn, the
-; sound of its events, and - places kept, nothing in them yet - the displays,
-; the music, attract mode and a clip's camera.
+; 75, 76): the props' walk, where a held ball is and whether it is drawn, and
+; what its events light. No words, clips, songs or attract show yet.
 ; =============================================================================
 %include "ffk640v.inc"
 %include "ffk640c.inc"
@@ -51,48 +49,3 @@ ffe_held:
 .r:
     ret
 
-; -----------------------------------------------------------------------------
-; ffe_sfxev - THE STEP'S EVENTS AS SOUND: each event's effect and priority from
-; the table's FFC_SFX, the frame keeping the one of the highest priority (the
-; later of two equal). Clobbers AX, BX, DX, SI
-; -----------------------------------------------------------------------------
-ffe_sfxev:
-    xor si, si
-.e:
-    mov ax, [ffs_ev + si]
-    call ffk_event              ; (what is seen of it)
-    mov bl, [ffs_ev + si + 1]
-    xor bh, bh
-    cmp bl, FFEV_LAST
-    ja .n
-    shl bx, 1
-    add bx, [ffe_l + FFL_SFX]
-    mov dx, [bx]
-    cmp dl, 0FFh
-    je .n
-    cmp dh, [ffe_sfx + 1]
-    jb .n
-    mov [ffe_sfx], dx
-.n:
-    inc si
-    inc si
-    cmp si, [ffs_nev]
-    jb .e
-    ret
-
-; --- PLACES KEPT (FLIPPER-SPEC 78 says what each is to hold) ------------------------
-ffe_display:                    ; the displays' director: the board is dark
-    mov byte [ffe_dpend], 0
-ffe_dline1:
-ffe_dowe:
-ffe_muswant:                    ; the music's fittings
-ffa_code:                       ; attract mode: the game opens at the keyboard
-ffa_keys:
-ffa_input:
-    ret
-ffa_image:
-    clc
-    ret
-ffe_cliptgt:                    ; a clip's camera: the ordinary one
-    stc
-    ret

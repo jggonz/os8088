@@ -1,8 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffk640.inc - 640K's OWN PHYSICS: a line-for-line port
-; of docs/plans/floppy-flipper/k640/ksim.py (FLIPPER-SPEC 73). Included by
-; ffphys.inc, in the engine assembled with FF_TABLE = 2, where Event Horizon's
-; step, its held states and its reset stand.
+; of docs/plans/floppy-flipper/k640/ksim.py (FLIPPER-SPEC 73). Part of
+; the table's own code (ffk640.asm): its step, its held states, its reset.
 ;
 ; The same discipline (ffphys.inc's header): ksim.py is the SPECIFICATION and
 ; this file is held to its NUMBERS by tests/flipper/ffk2.py, every value of

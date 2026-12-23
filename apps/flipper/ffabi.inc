@@ -15,9 +15,9 @@
 
 FF_ABI      equ 12
 
-; WHICH TABLE'S ENGINE this is assembled for (FLIPPER-SPEC 70): 1 Event
-; Horizon, 2 640K (-DFF_TABLE=2, the engine alone). What a table has of its
-; own is behind %if FF_TABLE; 640K's half of this file is ffk640a.inc
+; WHAT A TABLE ADDS (its constants, props, regions, events) is a file of its own,
+; FF_TABINC, which the table's program names (ffeh.asm, ffk640.asm) and nothing
+; in the package does: FLIPPER-SPEC 85
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'

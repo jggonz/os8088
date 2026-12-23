@@ -62,7 +62,7 @@ ffa_init:
     add si, FFT_DIR
     jcxz .auto
 .f:
-    cmp si, fft_base + FFE_TABSZ - FFD_SIZE ; (bytes off a disk: fenced)
+    cmp si, ffe_tab + FFE_TABSZ - FFD_SIZE ; (bytes off a disk: fenced)
     jae .auto
     cmp byte [si + FFD_ID], FFC_ATTRACT
     je .got
@@ -117,6 +117,8 @@ ffa_init:
     jne .a1
     mov byte [ffa_ng], 0
 .a1:
+    cmp word [ffa_pp], 0        ; (a table with no show has no attract)
+    je .r
     cmp byte [ffa_auto], 0
     je .r
     call ffa_enter
@@ -179,26 +181,7 @@ ffa_enter:
     FFE_VCALL FFV_DCLIP
     call ffe_dowe
 .nc:
-    xor si, si                  ; the props that are not lamps: at rest
-.o:
-    mov ax, si
-    cmp al, [ffe_oln]
-    jae .od
-    mov bl, [ffe_ol + si]
-    xor bh, bh
-    mov di, bx
-    mov byte [ffe_pt + di], 0
-    cmp byte [ffe_kind + di], FFJK_MOON
-    je .on
-    xor ax, ax
-    push si
-    call ffe_due
-    pop si
-.on:
-    inc si
-    jmp short .o
-.od:
-    mov byte [ffe_pact], 0
+    call [ffth + FFTH_ABEGIN]   ; the props that are not lamps: at rest
     mov byte [ffe_hide], 1
     ret
 
@@ -256,6 +239,8 @@ ffa_image:
     cmp byte [ffe_attr], 0
     jne .on
     cmp byte [ffa_auto], 0
+    je .no
+    cmp word [ffa_pp], 0
     je .no
     cmp word [ffs_state], FFST_OVER
     jne .z
@@ -401,7 +386,7 @@ ffa_begin:
 ; rule 3 for its rest line (ffe_zone). BX = the card's FFC_DESC, kept.
 ; Clobbers CX, DX, DI
 ffa_target:
-    mov ax, [ffo + FFO_PL_RESTY + 1]
+    call [ffth + FFTH_ATARGET]
     call ffe_yline
     mov di, ax
     jmp ffe_zone
@@ -480,18 +465,10 @@ ffa_apply:
     xor ah, ah
     xor bh, bh
     xchg ax, bx                 ; BX = the lamp, AX = lit or not
-    cmp al, [ffe_litp + bx]
-    je .n
-    mov [ffe_lit + bx], al
-    mov [ffe_litp + bx], al
-    mov bl, [ffe_lspr + bx]
-    cmp bl, 0FFh
-    je .n
-    mov di, bx
     push cx
     push dx
     push si
-    call ffe_due
+    call [ffth + FFTH_ALAMP]
     pop si
     pop dx
     pop cx

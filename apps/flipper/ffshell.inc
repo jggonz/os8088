@@ -166,8 +166,7 @@ ff_shseln:
 
 ; ff_shscore - a game is over: the device and the music as its N and U keys
 ; left them, the score it ended on, and the table's best if this sitting's
-; beat it. The engine's two words are read where its map says they are
-; (build/fflink.inc)
+; beat it. The engine's header says where its two words are (FFE_SCOREP)
 ff_shscore:
     mov al, [fs_mode]
     cmp al, [ff_sh + FFSB_CFG + FFY_SND]

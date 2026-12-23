@@ -177,6 +177,7 @@ ffe_v_init:
     push ds
     pop es
     call [ffth + FFTH_INIT]     ; ...and what the table makes of them
+    call ffa_init               ; attract, when its file has a show
     call ffp_setup
     call ffp_reset
     call ffe_speed              ; (the ball's rate, by this machine's speed)
@@ -261,7 +262,7 @@ ffe_v_frame:
     call ffe_path               ; the scripted path: place, pole and frame
     jmp short ..@ffe_t_cam
 .real:
-    call [ffth + FFTH_AIMAGE]   ; ATTRACT (ffattr.inc): its image - no step, no
+    call ffa_image                  ; ATTRACT (ffattr.inc): its image - no step, no
     jc ..@ffe_t_pose            ; ball, the view its own
     call ffe_play               ; the model's steps, and the ball they leave
     cmp byte [ffe_long], 0      ; (one more place of the faces' normals, in an
@@ -287,7 +288,7 @@ ffe_v_frame:
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE ; where its rows go straight to
     jnz ..@ffe_t_comp           ; the glass. On the ring cards the display is
 .disp:                          ; also what points at the one the view gains)
-    call [ffth + FFTH_DISPLAY]
+    call ffe_display              
 ..@ffe_t_comp:
     mov ax, [ffe_bcx]
     mov dx, [ffe_bcy]
@@ -419,6 +420,19 @@ ffe_v_frame:
     inc word [ffe_frames]
     test byte [ffe_set], FFS_PATH
     jnz .nomw
+    cmp word [ffs_state], FFST_OVER ; the best score since the program was opened
+    jne .nohi
+    mov ax, [ffs_score]
+    mov dx, [ffs_score + 2]
+    cmp dx, [ffe_hi + 2]
+    jb .nohi
+    ja .hi
+    cmp ax, [ffe_hi]
+    jbe .nohi
+.hi:
+    mov [ffe_hi], ax
+    mov [ffe_hi + 2], dx
+.nohi:
     call [ffth + FFTH_MUSWANT]  ; (the song the state wants: FLIPPER-SPEC 28)
 .nomw:
 %ifdef FF_TEST
@@ -428,7 +442,7 @@ ffe_v_frame:
 .nolog:
 %endif
     mov al, FFX_GO
-    call [ffth + FFTH_ACODE]    ; ATTRACT: FFX_NEW when a game began in it
+    call ffa_code                   ; ATTRACT: FFX_NEW when a game began in it
 .out:
 ..@ffe_t_out:
     mov bx, [ffe_sfx]           ; what the spine's sound wants of the frame
@@ -1098,99 +1112,6 @@ ffe_wcalib:
     ret
 
 ; -----------------------------------------------------------------------------
-; ffe_skillpic - ROWS 16 TO 23 OF THE DISPLAY, SENT (FFV_DTEXT, AL = 4): the
-; skill shot's page's picture when it is up ([ffe_dsig + 1] = 4) - the arrow's
-; two bytes or dark, the three lanes' cells of four, two dark - else all of
-; them dark (the page has come down). The pictures are the table file's
-; (FFW_SKILL): the words' line, six cells of 8 rows x 4 bytes - hollow,
-; bright, dim, then each with the aim in it - and the arrow, 8 rows x 2.
-; [ffe_dsig + 2] = the wanted lane | the blink << 2 | (the notch + 1) << 3.
-; Clobbers everything but DS
-; -----------------------------------------------------------------------------
-ffe_skillpic:
-    push ds
-    pop es
-    cld
-    mov di, ffe_spic
-    cmp byte [ffe_dsig + 1], 4
-    je .up
-    xor ax, ax
-    mov cx, 64
-    rep stosw
-    jmp .send
-.up:
-    mov si, [ffe_l + FFL_TEXT]
-    add si, [si + FFW_SKILL]
-    add si, FFW_COLS            ; SI = the cells
-    mov dl, [ffe_dsig + 2]
-    mov dh, dl
-    mov cl, 3
-    shr dh, cl
-    neg dh
-    add dh, 3                   ; DH = the cell aimed at: 2 - the notch (3:
-    xor bx, bx                  ; no pull; -1: the fourth notch, the arrow)
-.c:
-    xor ax, ax                  ; hollow...
-    mov cl, dl
-    and cl, 3
-    cmp bl, cl
-    jne .c1
-    mov al, 64                  ; ...the wanted one dim...
-    test dl, 4
-    jz .c1
-    mov al, 32                  ; ...or bright, with its lamp
-.c1:
-    cmp bl, dh
-    jne .c2
-    add al, 96                  ; (the aim is in it)
-.c2:
-    add ax, si
-    shl bx, 1
-    mov [ffe_sptr + bx], ax
-    shr bx, 1
-    inc bx
-    cmp bl, 3
-    jb .c
-    lea ax, [si + 192]          ; the arrow's rows, or none
-    cmp dh, -1
-    je .c3
-    xor ax, ax
-.c3:
-    mov [ffe_sptr + 6], ax
-    xor bx, bx                  ; BX = 4 x the row
-.r:
-    xor ax, ax
-    mov si, [ffe_sptr + 6]
-    or si, si
-    jz .r1
-    shr bx, 1
-    mov ax, [si + bx]
-    shl bx, 1
-.r1:
-    stosw
-    mov si, [ffe_sptr]
-    add si, bx
-    movsw
-    movsw
-    mov si, [ffe_sptr + 2]
-    add si, bx
-    movsw
-    movsw
-    mov si, [ffe_sptr + 4]
-    add si, bx
-    movsw
-    movsw
-    xor ax, ax
-    stosw
-    add bx, 4
-    cmp bx, 32
-    jb .r
-.send:
-    mov si, ffe_spic
-    mov al, 4
-    FFE_VCALL FFV_DTEXT
-    ret
-
 ; -----------------------------------------------------------------------------
 ; ffe_dtime - AX = PIT counts from now to this image's sync, less FFE_DLMARG
 ; ([ffe_dlmarg]; 0: none, or over a tick). Clobbers DX
@@ -1268,7 +1189,7 @@ ffe_dlate:
     jb .write
     mov [ffe_dleft], ax         ; (ffe_dline1's; the frame's own figure stands
     mov byte [ffe_dlw], 1       ; for the host where no line is sent here)
-    call [ffth + FFTH_DLINE1]
+    call ffe_dline1              
     mov byte [ffe_dwait], 1     ; (what it drew waits)
     dec byte [ffe_dln]
     jnz .line
@@ -1791,7 +1712,7 @@ ffe_keys:
     mov al, FFX_WINDOW
     ret
 .go:
-    call [ffth + FFTH_AKEYS]    ; ATTRACT (ffattr.inc): Enter, R, Space there
+    call ffa_keys                   ; ATTRACT (ffattr.inc): Enter, R, Space there
     xor ah, ah                  ; the sound's keys are the spine's to act on
     FFE_KEY KS_N, 1
     FFE_KEY KS_U, 2
@@ -1863,7 +1784,7 @@ ffe_newgame:
     mov [ffe_clip], al          ; it - so it is stopped here)
     mov word [ffe_clipk], 0
     FFE_VCALL FFV_DCLIP
-    call [ffth + FFTH_DOWE]
+    call ffe_dowe              
 .r:
     jmp [ffth + FFTH_NEWGAME]
 
@@ -2251,7 +2172,7 @@ ffe_input:
     FFE_IN KS_LEFT, FFI_NL
     FFE_IN KS_RIGHT, FFI_NR
     FFE_IN KS_UP, FFI_NU
-    jmp [ffth + FFTH_AINPUT]    ; ATTRACT (ffattr.inc): the key that started
+    jmp ffa_input               ; ATTRACT (ffattr.inc): the key that started
                                 ; the game is nobody's until it has come up
 
 ; -----------------------------------------------------------------------------
@@ -2314,7 +2235,7 @@ ffe_play:
 ..@ffe_t_phys1:
     cmp word [ffs_nev], 0       ; (events: what they sound like, for the
     je .quiet                   ; frame to hand on)
-    call [ffth + FFTH_SFXEV]
+    call ffe_sfxev
 .quiet:
     pop cx
     loop .s
@@ -2696,7 +2617,7 @@ ffe_camera:
     cmp word [ffe_clipq], 0FFFFh
     je .noclip
     push si
-    call [ffth + FFTH_CLIPTGT]  ; CF = 1: the ordinary camera
+    call ffe_cliptgt                ; CF = 1: the ordinary camera
     pop si
     jc .noclip
 %ifdef FF_TEST
@@ -2983,9 +2904,17 @@ ffe_camera:
 .ret:
     ret
 
+%include "ffdisp.inc"           ; the displays, the clips, a step's events
+%include "ffattr.inc"           ; ATTRACT MODE (FLIPPER-SPEC 64)
+
 ; =============================================================================
 ; data. Everything from ffe_z0 to ffe_z1 is zeroed by FFE_INIT
 ; =============================================================================
+    align 2, db 0
+ffe_ptext:  db '     PAUSED     ', '   P RESUMES    '
+%if $ - ffe_ptext != 2 * FFW_COLS
+ %error "the pause's text is two lines of FFW_COLS"
+%endif
     align 2, db 0
 ffe_l:      times FFL_SIZE db 0         ; the link block, copied
 ffe_k:      times FFK_SIZE db 0         ; the video module's card block
@@ -3132,8 +3061,6 @@ ffe_dshift: db 0                ; FFP_DSHIFT
 ffe_posed:  db 0                ; a flipper's pose changed since the display
     align 2, db 0
 ffe_dleft:  dw 0                ; PIT counts the frame has left for the display
-ffe_sptr:   dw 0, 0, 0, 0       ; ffe_skillpic: the three cells, the arrow
-ffe_spic:   times 128 db 0      ; ...and the eight rows it sends
 ffe_dpend:  db 0                ; lines to send: 1 the score, 2 and 4 the text
     align 2, db 0
 ffe_attr:   db 0                ; ATTRACT is on (the table's: ffattr.inc)
@@ -3283,6 +3210,23 @@ ffe_spd:    db 0
 ffe_blur:   db 0
 ffe_bvar:   db 0
 ffe_norm:   db 0
+; the displays' and the clips' (ffdisp.inc)
+ffe_dbud:   dw 0                ; the last budget given (the host reads it)
+ffe_creq:   db 0                ; the clip a step's events ask for (ffe_sfxev)
+ffe_clipqt: dw 0                ; [ffe_clipq]'s first step, the model's clock
+ffe_clipt0: dw 0                ; the showing clip's first step
+ffe_clipn:  dw 0                ; ...its frames
+ffe_clipkd: dw 0                ; ...as the module was last asked for them
+ffe_ctp:    dw 0, 0             ; the clip's camera: the places (ffe_cliptgt)
+ffe_ctn:    dw 0
+ffe_ctb:    dw 0                ; ...the best line, and how far it is
+ffe_ctd:    dw 0
+ffe_ctlo:   dw 0
+ffe_cend:   dw 0                ; ...until this step of the model's clock
+ffe_dsecs:  dw 0                ; a mode's seconds left, as the display has them
+ffe_dbar:   dw 0                ; ...and its clock's dots lit
+ffe_dline:  times FFW_COLS + 2 db 0
+    align 2, db 0
 ffe_z1:
     align 2, db 0
 %ifdef FF_TEST

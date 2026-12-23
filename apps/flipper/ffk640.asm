@@ -11,8 +11,10 @@ FFT_NTSZ    equ 8 * 832         ; the faces' normals: 163 + 163 + 269 + 191 plac
 %define FFT_Z0 ffx_z0
 %define FFT_Z1 ffx_z1
 %define FFT_HOOKS ffk_vinit, ffk_none, ffx_reset, ffp_step, ffk_patches, ffk_chipq, ffk_chipdn, \
-    ffk_none, ffe_props, ffe_ride, ffk_where, ffe_sfxev, ffe_ownfx, ffe_display, ffe_held, \
-    ffe_dline1, ffe_dowe, ffe_muswant, ffe_cliptgt, ffa_image, ffa_keys, ffa_input, ffa_code
+    ffk_none, ffe_props, ffe_ride, ffk_where, ffk_event, ffe_ownfx, ffk_none, ffe_held, \
+    0, 0, 0, 0, 0, 0, 0, 0, \
+    ffk_none, 0, 0, 0, 0, 0
+; (no words, no clips, no songs, no show: FLIPPER-SPEC 78 has what is to come)
 %include "ffthead.inc"
 ffk_none:
     ret
