@@ -601,6 +601,8 @@ judder the browser build had).
 
 ### 12.5 The step made cheap, 2026-12-22 (E3)
 
+*(Section 91 goes on from here: a strike is 14.9k clocks and a wall 8.3k now.)*
+
 Nothing here changes a result: after every change `ffe2.py` matched the model
 value for value on all three step rates (the last run 16,000 steps a card;
 36,000 and 60,000 earlier in the pass), and it now also reads the engine's
@@ -1845,6 +1847,9 @@ the copies' sizes it is 3k to 5k of a strike's compose and 1k of its write,
 and nothing in an image the ball crawls in. It is `ffv_v_ballc`'s `.n2`.
 
 ## 37. The faces' normals, kept (E9)
+
+*(Section 91: the hit reads an entry into registers and keeps its angle's cosine
+and sine as well.)*
 
 A flipper's face has a normal for each PLACE of the flipper and each side,
 and nothing else changes it: the model works it out at every hit with four
@@ -5380,3 +5385,108 @@ CGA 8 and 13, Hercules 9 and 12; `--displays`' game, VGA 335 and 409 of 7,572, C
 112 of 6,490, Hercules 83 and 105 of 5,408. A row of a display in the view waited over
 half a second in 836 images on the VGA (501 before), 25 on the CGA, 71 on the Hercules;
 661 to 766, 25 and 91 with 87.1's last.
+
+## 91. The step and the tables' code, a second pass (2026-12-23)
+
+What section 12.5 began. Nothing here changes a value of either model.
+
+| the step, CGA, CPU clocks (mean / 95th) | before | now |
+|---|---|---|
+| Event Horizon: a flipper struck | 19,781 / 24,527 | **14,944** / 18,918 |
+| ...a wall, a kicker or a target met | 10,093 / 14,534 | **8,305** / 14,694 |
+| 640K: a flipper struck | 18,425 / 21,830 | **14,546** / 18,142 |
+
+On the VGA (floors) a strike is 14,617 from 19,437, and 15,084 from 18,877. The
+strikes are the first 150 of the 60,000-step scripts, each timed with the three
+steps after it from the state the script leaves; the walls' "before" has the
+first of the cuts below in it already. The dearest walls (a kicker's, a slingshot's)
+have not moved: they go the long way still, by way of the short one's front.
+
+### 91.1 The step
+
+- **A flipper that has stopped is not run** (`ffp_flippers_move`). At rest was
+  passed over before; held up at its swing's end was not, and that is a ball
+  cradled. A flipper whose step left it at an end, still, stays so until its key
+  changes, and a tilt is a key let go.
+- **The hit is in registers from end to end** (`ffp_flipper_hitb`): the normal in
+  BP and DI, the velocity off the surface in BX and CX. The angle's cosine and
+  sine are kept for the place. A ball further from the centre line than the
+  thickest part of the flipper is off its face with no multiply (the taper is
+  never under 0). The ball is put off the face before its velocity is worked
+  out, where the model does it after: neither reads the other.
+- **The grip is an addition**: `FRIC_N` is 2 or 3 on every card.
+- **The grip's second normal speed is seldom worked out.** The model takes
+  `r14(v . n)` again after the bounce. It is `vn - j` but for the roundings: with
+  |1 - n^2| at most 1.52e-4 over all 1,972 normals the engine can hold, and |j|
+  not over 8,500, never more than 2 away. So the shift's answer is the same
+  unless its operand is within 6 of a multiple of 128; there, and past 8,500, the
+  two products are made (one strike in five).
+- **The speed limit** works on the two sizes and puts the signs back once. After
+  a capped strike the step's own limit has nothing to do and is not run.
+- **A strike's event runs no rules**: neither table has a line for it. Event
+  Horizon's clocks are owed one step more, 640K's are counted as ever.
+- **The ball's own place** after it was put off a face is looked up as a move's is
+  (`ffp_look`), and the region comes from the same cell.
+- **The usual wall** (`ffp_mhit`): a resting contact, or a bounce off plain wall, is
+  reflected and let go in registers, its place written once. A kicker, rubber, and
+  a leave that is not free go on in `ffp_move`.
+- **One compare, `[ffp_vlim]`**, says that a speed has no drag to lose, is in the
+  limit and moves whole.
+- **Event Horizon's own**: its flippers asked in line; the floor's six cases by a
+  table (`FFX_CASES` of a region's class); the gate's columns are none while it is
+  open, so a ball in the lane goes the short way.
+
+### 91.2 The image
+
+- **640K looked an event up in three lists** (27, 11 and 11 long); a strike is an
+  event a step and is in one of them, for its flare. By the event's code now
+  (`ffkw_event.tab`, `ffk_event.by`), made by the assembler from the same lines.
+- **640K's boxes**: while a play list runs, only the boxes that have one.
+- **A pull of the plunger was a full walk of every prop and lamp in every image**:
+  the charge was in the quiet walk's hash. Whether there is one is there now.
+
+### 91.3 What a frame has of it
+
+The physics and the tables' code together, clocks a frame of a replayed game (512
+images at half refresh, sampled), and the mean of the dearest 25:
+
+| | mean, before | now | the dearest, before | now |
+|---|---|---|---|---|
+| Event Horizon, VGA | 30.9k | 21.6k | 56.8k | 35.6k |
+| ...CGA | 30.1k | 22.3k | 47.5k | 29.3k |
+| ...Hercules | 30.9k | 22.3k | 38.6k | 25.8k |
+| 640K, VGA | 30.2k | 22.7k | 58.2k | 36.4k |
+| ...CGA | 24.6k | 21.4k | 43.0k | 30.6k |
+| ...Hercules | 32.5k | 22.0k | 44.0k | 26.6k |
+
+The dearest frames are not the same frames in both runs. 640K's figures move by
+3k to 4k from run to run on their own: the test engine's new game does not tell
+the props' clock, and a list of the keyboard's can then run for minutes.
+
+**Bytes**: the engine 592 more; Event Horizon's code 296, 640K's 200.
+
+### 91.4 How it was held to the models
+
+On the host, by an 8086 emulator running the linked engine's own bytes out of a
+dump of the guest's memory (not in the tree): both scripts of 60,000 steps on the
+three cards, every value of every step; then this build and the one before it side
+by side from 6,000 random balls a run - in and near the flippers' boxes, any speed
+to the limit, flippers part way, keys changing, a tilt - for eight steps each,
+every word of the model the same (Event Horizon's four clocks less what is owed),
+with some 500 strikes a run; the events' two routines for every code; the boxes
+over 10,080 images a card and Event Horizon's walk over 11,200. The harness was
+broken on purpose once (`FRIC_N` 3 for 2) and said so at step 1,158.
+
+### 91.5 Not kept, and proposals
+
+- Eight-bit products and tables of products: the operands are 12 to 14 bits, and
+  two 8-bit multiplies cost what one of 16 does (by the instruction count).
+- Velocities kept four times over, to round a product with one addition: about 45
+  clocks a product by the instruction count, and it overflows for a ball struck twice in a step.
+- `FP_MFAST` is as it was: twelve words read and written, all of them wanted.
+
+For the MODELS (none is made): the grip taken from `vn - j` as it stands (350
+clocks a strike on average, what the one in five costs now, and some 140 bytes; over
+random strikes a speed differs, by 1, in one of 230 with `FRIC_N` 2 and one of 150
+with 3); one strike a frame for a ball that lies on a flipper
+(section 12.5's list has the others).
