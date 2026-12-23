@@ -377,6 +377,8 @@ FFD_SIZE    equ 18
 FFDF_LZ4    equ 1               ; an OSAPI_DECOMP LZ4 stream (SPEC.md 20.13)
 FFDF_INLINE equ 2               ; one of the head's: FFD_OFF is where in it
 
+FFDF_GROUP  equ 4               ; a launch's read begins here (FLIPPER-SPEC 102.2)
+
 ; chunk ids. 1-15 are read by milestone E1; 16.. are RESERVED for later ones
 FFC_DESC    equ 1               ; a card's camera record (FFP_*), inline
 FFC_PAL     equ 2               ; VGA: the DAC and the colour cycles, inline

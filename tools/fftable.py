@@ -2022,7 +2022,7 @@ def keep_whole():
 # the file's groups (FLIPPER-SPEC 93.2)
 # --------------------------------------------------------------------------
 STAGE_VGA = 0xFE00                                # flipper.asm FF_SCRATCH: the VGA's staging buffer
-CYL, SPARE = 9, 6                                # a 360KB disk's cylinder, in clusters; and what may be left out to begin on one
+CYL = 9                                           # a 360KB disk's cylinder, in clusters
 ORDER = {"vga": (("BALL", 0), ("BALL", 1)) + tuple(("ART", i) for i in range(8)),       # what a launch reads
          "cga": (("BALL", 0), ("ART", 1), ("ART", 0)),                                  # of its own, in order: the
          "herc": (("BALL", 0), ("ART", 2), ("ART", 1), ("ART", 0))}                     # staging buffer's own last
@@ -2036,16 +2036,17 @@ def stage(card, chunks):
     return (pic + 1024 + 511) & 0xFE00
 
 
-def group_fits(card, group, size, lead=0):
+def group_fits(card, group, size, lead=ALIGN - 1):
     """May these chunks be one read? They come to the buffer's end, whole
-    clusters - `lead` bytes of the first are what lies before them. One that is unpacked at the buffer's front - the picture, the
+    clusters - `lead` bytes of the first are what lies before them, and the last has as
+    much behind them. One that is unpacked at the buffer's front - the picture, the
     VGA's bands, the CGA's raw ball - may cover its own packed bytes, which an
     LZ4 stream decoded down allows as long as it ends no later than they do
     (SPEC.md 20.13.7), and so covers none that come after it."""
-    at = size - -(-(lead + sum(len(c[6]) for c in group)) // ALIGN) * ALIGN
-    if at < 0:
+    n = sum(len(c[6]) for c in group)
+    if -(-(lead + n) // ALIGN) * ALIGN > size:
         return False
-    at += lead
+    at = size - (ALIGN - 1) - n
     for c in group:
         at += len(c[6])
         front = c[0] == A["FFC_ART"] and (card == "vga" or c[2] == 0) or c[0] == A["FFC_BALL"] and card == "cga"
@@ -2079,12 +2080,12 @@ def grouped(big):
             for c in CARDS:
                 if not any((y[0], y[2]) == (x[0], x[2]) for y in own[c]):
                     own[c].insert(0, (x[0], K[c]) + x[2:])
-    def parted(card, items, lead=0):
+    def parted(card, items):
         """The fewest groups for these runs of chunks, in this order (None: one fits nowhere)."""
         size, best = stage(card, own[card]), {len(items): []}
         for i in range(len(items) - 1, -1, -1):
             for j in range(i + 1, len(items) + 1):
-                if j in best and group_fits(card, sum(items[i:j], []), size, lead if i == 0 else 0) and (
+                if j in best and group_fits(card, sum(items[i:j], []), size) and (
                         i not in best or len(best[j]) + 1 < len(best[i])):
                     best[i] = [sum(items[i:j], [])] + best[j]
         return best.get(0)
@@ -2097,10 +2098,9 @@ def grouped(big):
     best = None
     for k in range(len(desk) + 1):
         pre = sum(desk[:k], [])
-        lead = sum(len(c[6]) for c in pre) % ALIGN
         first, rest = parted("vga", [pre + common]), parted("vga", desk[k:])
-        herc = parted("herc", [common] + [[x] for x in own["herc"]], lead)
-        if first is None or rest is None or herc is None or not group_fits("cga", common, stage("cga", own["cga"]), lead):
+        herc = parted("herc", [common] + [[x] for x in own["herc"]])
+        if first is None or rest is None or herc is None or not group_fits("cga", common, stage("cga", own["cga"])):
             continue
         if best is None or len(rest) + len(herc) < best[0]:
             best = (len(rest) + len(herc), pre, rest, herc)
@@ -2265,21 +2265,12 @@ def build():
         off += len(data) + (len(data) & 1)
     assert off == headlen
     off = A["FFT_DIR"] + n * A["FFD_SIZE"]        # (in the file the code's stream stands there)
-    spare = SPARE
     for i, g in enumerate(groups):
-        pad = (-off % ALIGN or ALIGN) if i else 0  # a read starts on a cluster; and one that ended on one leaves
-        n = -(-sum(len(c[6]) for c in g) // ALIGN) # a cluster out, for chunks that touch are one group
-        at = (off + pad) // ALIGN
-        for more in range(1, min(CYL, spare + 1)): # ...and a few where that takes a cylinder off its read
-            if i and g[0][0] not in (A["FFC_HELP"], A["FFC_SHOT"]) and cylinders(at + more, n) < cylinders(at, n):
-                pad, spare = pad + more * ALIGN, spare - more
-                break
-        body += bytes(pad)
-        off += pad
-        for cid, card, seq, a, b, data, z, flags in g:
+        for k, (cid, card, seq, a, b, data, z, flags) in enumerate(g):
+            flags |= A["FFDF_GROUP"] if i and not k else 0
             dirb += struct.pack("<BBBBIHHHHH", cid, card, flags, seq, off, len(z), len(data), a, b, words(z))
             body += z
-            report.append((cid, card, seq, len(z), len(data), ("lz4" if flags else "raw") + ", group %d" % i))
+            report.append((cid, card, seq, len(z), len(data), ("lz4" if flags & A["FFDF_LZ4"] else "raw") + ", group %d" % i))
             off += len(z)
             if cid == A["FFC_CODE"]:               # (a launch's first read takes it with the head)
                 first = -(-off // ALIGN) * ALIGN

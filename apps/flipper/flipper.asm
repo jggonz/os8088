@@ -937,7 +937,7 @@ ff_dropshell:
 ; THE CHUNKS, A GROUP AT A TIME (FLIPPER-SPEC 93.2). A read off a floppy costs a
 ; turn of the disk whatever it brings, and a turn more for every nine sectors:
 ; so chunks this card reads one after another, that lie in the file with nothing
-; between them, are ONE read, to the end of the staging buffer, and each is
+; between them, up to one whose entry says FFDF_GROUP, are ONE read, to the end of the staging buffer, and each is
 ; unpacked from there - into its own claim, or, the ring cards' picture and
 ; the VGA's bands, down to the buffer's own front. tools/fftable.py packs the
 ; groups and holds each to the two rules that makes: the group fits the
@@ -963,7 +963,7 @@ ff_groups:
     mov [ff_goff], ax
     mov [ff_goff + 2], dx
     add ax, bx
-    mov byte [ff_front], 0
+    mov word [ff_front], 0      ; (and [ff_gcnt])
 .scan:
     cmp ax, [ff_ent + FFD_OFF]
     jne .scanned
@@ -976,6 +976,7 @@ ff_groups:
     cmp byte [ff_ent + FFD_ID], FFC_ART
     je .later
 .in:
+    inc byte [ff_gcnt]
     call .isfront
     add bx, [ff_ent + FFD_PLEN]
     jc .bad
@@ -988,7 +989,9 @@ ff_groups:
     pop dx
     pop bx
     pop ax
-    jnc .scan
+    jc .scanned
+    test byte [ff_ent + FFD_FLAGS], FFDF_GROUP
+    jz .scan
 .scanned:
     add bx, 1023
     jc .bad
@@ -1009,7 +1012,6 @@ ff_groups:
     xor ax, ax
 .placed:
     mov [ff_gbase], ax
-    mov [ff_gend], bx
     ; the read, in pieces that end where a cylinder does in a file laid from
     ; one's beginning, as make flipperdisk's 360KB disks have it
     mov di, ax                  ; DI = where in the buffer
@@ -1054,15 +1056,11 @@ ff_groups:
     ; ...and each chunk of it to its place
     mov si, [ff_gi]
 .chunk:
-    call ff_gnext
+    sub byte [ff_gcnt], 1
     jc .all
+    call ff_gnext
     mov ax, [ff_ent + FFD_OFF]
-    mov dx, [ff_ent + FFD_OFF + 2]
     sub ax, [ff_goff]
-    sbb dx, [ff_goff + 2]
-    jnz .all                    ; (another group's, further on or back)
-    cmp ax, [ff_gend]
-    jae .all
     mov [ff_gi], si             ; (where the next look begins)
     push si
     add ax, [ff_gbase]
@@ -2660,9 +2658,9 @@ FFVAR ff_scrb, 2                ; ...and bytes
 FFVAR ff_gi, 2                  ; the groups (ff_groups): how far into the directory,
 FFVAR ff_goff, 4                ; where in the file this one begins,
 FFVAR ff_gbase, 2               ; where in the buffer,
-FFVAR ff_gend, 2                ; and its bytes, whole clusters
 FFVAR ff_rdn, 2                 ; the last read's bytes
 FFVAR ff_front, 1               ; a chunk of this group is unpacked at the buffer's front
+FFVAR ff_gcnt, 1                ; ...and how many it has (after ff_front: zeroed with it)
 FFVAR ff_raw, 2
 FFVAR ff_bpar, 2                ; the blur frames' paragraphs (0: with the roll)
 FFVAR ff_ppar, 2                ; ...and the pose store's behind them (0: none)
