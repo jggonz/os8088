@@ -111,7 +111,7 @@ A = abi("ffeha.inc")
 # tools/ffk640.py. clip_blob() and attract_chunk() may answer None: that table
 # has none, and the file no such chunk.
 TABLE = dict(name=b"EVENT HORIZON", code="ffeh")
-NEEDKB = dict(vga=274, cga=318, herc=405)         # what a launch claims at most, the engine apart, and 6 (FLIPPER-SPEC 85)
+NEEDKB = dict(vga=283, cga=318, herc=405)         # what a launch claims at most, the engine apart, and 6 (FLIPPER-SPEC 85)
 BUILD = ROOT / "build"                            # where the table's code is (main: --build)
 
 

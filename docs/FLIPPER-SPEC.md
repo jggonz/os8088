@@ -271,6 +271,8 @@ LZ4 was kept over storing raw: section 10 has the load times.
 
 ### 6.6 The ball on VGA
 
+*(Section 89: a roll frame has no list, it is straight code; a blur frame is rectangles.)*
+
 128 pole frames of 16x13 and 24 blur frames of 20x16, as **run lists**: for
 each of a frame's four pixel columns mod 4, runs of (row x 80 + address,
 length) ended by FFFFh, and the pixel bytes in the same order. Every roll
@@ -1783,6 +1785,8 @@ port writes and the new verbs' arguments carry no segment.
 
 ## 36. The ball's planes as a stream, and a copy's rows as straight code (E9, VGA)
 
+*(Section 89 replaces the stream and its reader, and what a copy's row is.)*
+
 Section 24's list had "the ball's planes as a stream": every VGA compose
 writes the frame's four planes into the compose buffer, 52 runs of a roll
 frame (64 of a blur frame), and a run was an address read, an end test, an
@@ -1885,6 +1889,8 @@ both ways - made by the strike, and read.
 free at the first frame there before; about 88KB now, reckoned).
 
 ## 38. A flipper's change of pose as rectangles (E9, VGA)
+
+*(Section 89: the lists are behind the ball's chunk, for both tables, and have as many rectangles as pay.)*
 
 Section 24's list had "a flipper's pose stored by its own columns". Looked at
 on the poses themselves (`tools/fftable.py`, the VGA's boxes): a lower
@@ -2299,6 +2305,8 @@ first Lights Out, whose end writes the table's 64 colours back, which is
 why only some pictures had it. `FFV_SHOW` leaves the mood out now.
 
 ## 46. The strike's compose: the new box alone (E10, VGA)
+
+*(Section 89: the glass under the old ball is not read, and the threshold is another.)*
 
 Section 36's next cut, built. When the ball's old and new boxes meet and
 their union is HALF A BOX MORE than the new box (by area, two byte
@@ -4930,6 +4938,8 @@ The rows of `FFJ_FL` and `FFJ_BLINK` are in the chunk, empty.
 
 ## 80. A flipper kept in bands (VGA)
 
+*(Section 89: the changes are `ffv_clist`'s lists.)*
+
 `apps/flipper/ffband.inc`. The VGA's spare memory is 16,368 addresses; four
 flippers in six whole boxes each are 16,400. So a flipper is ONE clean copy of
 its box - the plate with no flipper - and, for a pose, only its own bytes in at
@@ -5010,6 +5020,8 @@ beside the compose buffer by the box's width and not by 80. A ball over such a
 prop, its box beginning below the prop's first line, got another line's pixels.
 
 ## 82. The palette by state (`ffvpal.inc`, `ffk640c.inc`)
+
+*(Section 89: no colour is copied any more; the first of the two queues is the lamps' alone.)*
 
 What a VIDEO card changes on the VGA: eleven looks (mono, CGA, EGA, VGA, Turbo,
 BOOT, SCREEN SAVER for each VIDEO card, tilt), each its art's 64 colours, the
@@ -5380,3 +5392,129 @@ CGA 8 and 13, Hercules 9 and 12; `--displays`' game, VGA 335 and 409 of 7,572, C
 112 of 6,490, Hercules 83 and 105 of 5,408. A row of a display in the view waited over
 half a second in 836 images on the VGA (501 before), 25 on the CGA, 71 on the Hercules;
 661 to 766, 25 and 91 with 87.1's last.
+
+## 89. The VGA's picture made cheaper (2026-12-23)
+
+The optimisation pass on `ffvga.asm`, `ffband.inc`, `ffvpal.inc`, `ffloose.inc`'s
+VGA half and what the tools write for them. No pixel changed. Two facts of the
+8088 are under most of it: REP costs its start each time, so a short copy is
+cheaper as so many MOVSBs; and a byte of code is four clocks of fetch, so a
+routine that keeps its working in memory pays twice.
+
+### 89.1 The ball (6.6, 36)
+
+- **A roll frame is straight code.** All 128 have one outline, the same disc in
+  both tables (`tools/fftable.py DISC`), so `ffv_planes` has its rows as MOVSW
+  and MOVSB with one ADD between them. `FFBV_RUNS` is 0 for such a ball; the
+  frame's bytes are as they were.
+- **Any other shape is rectangles** (`vga_shape`): a blur frame, a loose thing,
+  a roll of another outline. For each plane, records of four bytes - where, how
+  wide (5 at most), how many rows (16) - each run by a block of straight code
+  entered at the row that leaves so many. The tool searches for the cheapest
+  cover, draws every shape back and fails the build when it is not the frame.
+  `ffv_shinit` turns each record's last word into its code's address once a
+  launch, in the chunk's own claim. `FFBV_AREA` says where the records are.
+
+A run was 67 clocks beside its bytes. A roll frame is now about 2.8k clocks with
+its set-up (7.4k), a blur frame about 5k (7.6k).
+
+### 89.2 A latch copy (36)
+
+`ffv_pcopy` takes a copy of up to 14 addresses a row as that many MOVSBs and two
+ADDs: 18 clocks an address and 8 a row, for REP's 17 and 33. Fourteen blocks of
+16 rows, 2.7KB. A wider one goes as before. (MOVSW cannot do it: it reads two
+addresses before it writes one, and the latches hold the last read.)
+
+**A flipper's change of pose is a list** (38, 80) that `ffv_clist` runs: eight
+bytes a copy, the address of its block among them, built by `fftable.py
+change_lists` for both tables and kept behind the ball's chunk (`FFBV_PAIR`).
+There may be as many bands of rows as pay. Event Horizon's were in the head,
+1,048 bytes that are free now; `FFJR_*` and `FFJ_BYTESV` are gone.
+
+### 89.3 The compose (24, 36, 46)
+
+**The glass under the old ball is never read**, its save area has that.
+
+- *A ball that crawls* - the union is under five rows more than the new box, or
+  an address and a row: the union in the compose buffer, made of the old save
+  area and the strips round it off the glass; one copy back.
+- *One that went further*, the boxes still meeting: the new save area is made of
+  the meeting, out of the old one, and strips off the glass; then as section 46.
+- *The same box* (a ball held on a flipper that moves): the save area stays.
+
+**What is owed to the glass is looked at once an image** (`ffv_dues`): in the view
+or not, and near the ball's two boxes or not. `ffv_ppatch` looks at the near
+ones alone; it looked at all, for each of three or four boxes.
+
+### 89.4 The colours
+
+- **640K's are written from where they stand** (82). Each step of a run and each
+  group of a look was copied into `[ffv_pal]` for the window to read. A group's
+  record (`PG_*`) now has the place of its colours in the ball's segment: a run's
+  step moves it, a look sets them all, a window reads there. Lamps are worked out,
+  into a part of that segment the block leaves for them: up to six an image as
+  they change, a whole look's four groups an image as before. `ffv_psync` brings
+  `[ffv_pal]` up to date before the whole DAC is written.
+- A run asleep for 468 seconds or more could wake with its time "not yet come"
+  for minutes (a clock of 16 bits, compared by sign). It is due at once now.
+- **Event Horizon's cycles** (54) have their period, and where in the straight
+  code their colours begin, worked out at the launch.
+
+### 89.5 A loose thing's cell (81)
+
+Where the thing stands the glass is not read: what it keeps goes in whole, and
+what is beside that comes off the glass.
+
+### 89.6 Measured
+
+MartyPC, the replayed game of `ffe2.py --frames`, half refresh, 768 images, one
+run each; the time between the module's own marks, clocks an image, mean / 95th /
+mean of the dearest twentieth. Floors, as every VGA figure is.
+
+| | Event Horizon before | now | 640K before | now |
+|---|---|---|---|---|
+| the compose | 12,085 / 24,496 / 26,843 | 9,238 / 18,904 / 21,356 | 17,237 / 24,241 / 28,913 | 12,350 / 18,180 / 23,111 |
+| the write after the sync | 2,532 / 7,240 / 11,673 | 2,403 / 6,649 / 10,516 | 4,299 / 14,792 / 17,535 | 4,080 / 12,998 / 15,093 |
+| the colours | 4,069 / 5,564 / 6,075 | 3,898 / 5,377 / 5,738 | 7,972 / 17,403 / 21,631 | 5,031 / 9,985 / 12,919 |
+| a loose thing | | | not timed (its mark was never reached) | 2,161 / 15,306 / 21,162 |
+| late images | 11 | 7 | 46 | 16 |
+
+By a sampled profile of 512 images, everything in the module but the displays:
+22.0k to 17.5k a frame on Event Horizon and 33.5k to 22.3k on 640K; in the
+twentieth of the frames with most work 39.8k to 29.5k and 70.5k to 44.4k. Late
+images differ by a few from run to run.
+
+**The same picture:** the replayed game stopped every four images on the build
+before and on this one, 128 stops a table, and all 192,000 pixels of the table in
+video memory compared. Event Horizon: only the displays' rows, and in some runs the
+ball's roll frame, which a long image puts off (24). 640K: those, and at two to six
+stops the bug or a prop one image further on in the faster build, never at the next
+stop but one. Colours: art, displays and lamps the same, every run and cycle seen a
+frame of the file's; ten looks written into the guest, Turbo's ball among them, and
+help opened and shut: every DAC entry but the turning runs' equal.
+
+| bytes | before | now |
+|---|---|---|
+| the module | 38,272 | 42,992 (the copies' blocks 2.7KB, their table 450, the shapes' 430) |
+| Event Horizon's ball chunk, unpacked / stored | 33,272 / 13,884 | 37,154 / 16,196 |
+| 640K's | 57,024 / 22,713 | 59,240 / 23,985 |
+| Event Horizon's head | 20,742 | 19,694 |
+| `NEEDKB`, VGA: Event Horizon, 640K | 274, 291 | 283, 298 |
+| clusters of the 360KB disks' 354 | 327, 329 | 327, 331 |
+
+### 89.7 Tried and not kept
+
+- **No union at all** (the meeting and the strips for every move): a crawling ball
+  then takes five to seven small copies, and a call is a dozen addresses' worth.
+  640K's compose was 250 clocks dearer in the mean, 700 at the 95th.
+- **Two spans a band of rows** in a change of pose: never cheaper, on any pair.
+- **A cover line's emptiness tested first** (60): a quarter of the lines under a
+  rail hold none, and the other three quarters would pay for the test. What is
+  there is a port write of a byte in place of a word.
+
+### 89.8 Left
+
+The compose is spread thin: no routine but the copies and the ball's bytes has
+over 5k of a hot frame, and the cover (3k with a blurred ball under a rail) is by
+the byte. A real VGA's wait states are not in any figure here; no path writes or
+reads more of its memory than before.

@@ -1604,7 +1604,7 @@ ffv_planes:
 .disc:
     FFV_DISC 4, 3, 2, 1, 0, 0, 0, 0, 0, 1, 2, 3, 4 ; (tools/fftable.py DISC)
 ffv_shend:                      ; a shape's end
-    pop ds
+    pop ds                      ; STKBALANCE-OK: ffv_planes's own, pushed there
     ret
 ffv_shplane:                    ; a plane's
     FFV_RNEXTP
