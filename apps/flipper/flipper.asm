@@ -13,8 +13,8 @@
 ; window and its callbacks, the bracket, the loop driver, every OSAPI_* call
 ; and every claim. Everything that runs a frame is a PART, far-called by verb
 ; (ffabi.inc): the engine (ffeng.asm), one video module for the card on the
-; glass (ffvga.asm, ffcga.asm, ffherc.asm) and the load module (ffload.asm),
-; which is dropped when loading ends.
+; glass (ffvga.asm, ffcga.asm, ffherc.asm) and the window's (ffshell.asm). What
+; a launch alone needs is here too (ffload.inc; FLIPPER-SPEC 93.3).
 ;
 ; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md section 8):
 ;   the launch   apps/1942/front.inc n_launch: pick the display, load on the

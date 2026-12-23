@@ -93,6 +93,8 @@ late.)*
 
 ### 5.1 The parts
 
+*(There is no load part: its code is in the spine, `ffload.inc`. The shell is row 4 and stays through a game where it can: section 93.)*
+
 *(Every part is lazy now, row 0 with them: there is no carve. The engine is
 fetched by the first launch and kept: section 84.)*
 
@@ -208,6 +210,8 @@ source, so they hold none.
 ## 6. The table file
 
 ### 6.1 Shape
+
+*(Section 93.2: a card's chunks are packed in GROUPS, one read each; only a group begins near a 1,024-byte boundary.)*
 
 A **head** - header, directory and the small chunks - then each card's large
 chunks, contiguous, each starting on a 1,024-byte boundary and lying in the
@@ -1143,6 +1147,8 @@ test's front in registers, the compose and the pose copy sharing work.
 
 ## 20. Loading (E6)
 
+*(Section 93 is how a launch loads now, and its times.)*
+
 **Where the time goes** (MartyPC, a 360KB floppy; the VGA's figures are floors):
 
 | | VGA | CGA | Hercules |
@@ -1944,6 +1950,8 @@ starts. By the instruction count, not measured. What a ring card's change
 wants is a cheaper row, which is `ffv_wlines`' own.
 
 ## 39. Loading: merged reads were built, measured and taken out (E9)
+
+*(Section 93.1: what it did not see is why a call costs what it costs. Reads are merged again, and it pays.)*
 
 Section 33's plan - a group of chunks in one `OSAPI_FILE_READ_SEQ`, into the
 last one's claim, each unpacked from there into its own (`OSAPI_DECOMP` takes
@@ -3331,6 +3339,8 @@ folder on all four disks.
 
 ### 57.5 Play, and the score coming back
 
+*(Sections 93.4 and 93.5: the shell stays where it can, and what a launch wants is made ready while the window stands.)*
+
 Play (Enter, or the button's release): the settings go where the game reads
 them, the shell part is dropped, and `ff_launch` runs as it did. "Loading
 the table..." and its bar (section 20) are on the window's status line.
@@ -3357,6 +3367,8 @@ no table or no display here can run the game.
 | the About card | any key, any press | takes it down |
 
 ### 57.7 Measured (2026-12-22)
+
+*(Section 93.7 has the opening's and the return's times now.)*
 
 MartyPC; the CGA machine, cycle by cycle, a 360KB floppy; drawing calls
 counted at the kernel's cells, the package's alone.
@@ -5154,6 +5166,8 @@ uses a name this engine has not got, with "This table wants another version."
 
 ### 85.3 Where it goes
 
+*(The routines called `FFLD_*` below are the spine's own `ffl_v_*` now: section 93.3.)*
+
 The last 34,816 bytes of the engine's part are the table's (`ffe_tab`,
 `FFE_TABSZ`):
 
@@ -5380,3 +5394,175 @@ CGA 8 and 13, Hercules 9 and 12; `--displays`' game, VGA 335 and 409 of 7,572, C
 112 of 6,490, Hercules 83 and 105 of 5,408. A row of a display in the view waited over
 half a second in 836 images on the VGA (501 before), 25 on the CGA, 71 on the Hercules;
 661 to 766, 25 and 91 with 87.1's last.
+
+## 93. A launch in half the time (2026-12-23)
+
+What a player waits for on a 360KB floppy: the window, Enter to the first
+frame, and the window again after a game. Measured on MartyPC by stopping at
+every int 13h call. Sections 89 to 92 are other rounds'.
+
+### 93.1 What a read costs
+
+A launch's reads took 13.8 of the VGA's 22.1 s. **A call costs its sectors, nine
+to a turn of the disk (200 ms), and one turn more**: the next cylinder's first
+sector passes while the BIOS is still stepping the head and waiting for it to
+settle. So 18 sectors are 590 ms, 9 are 390 and 2 are 200 to 350. What a launch
+pays for is calls. Reads were a chunk each, so nearly every chunk began and
+ended inside a cylinder: 42 calls on the VGA for 365 sectors, where 21 would do.
+
+Section 39 merged reads and saved one call of thirty, and concluded that the
+seams were not where the time was. It merged four pairs whose chunks were still
+laid a kilobyte apart, in a file whose cylinders it did not look at.
+
+### 93.2 Groups
+
+**What a card reads one after another is one read** (`tools/fftable.py grouped`,
+`flipper.asm ff_groups`). Chunks that lie in the file with not a byte between them
+are a GROUP. It is read to the END of one staging buffer and each chunk is
+unpacked from there to where it lives. The buffer is the ring cards' picture's own
+claim, whose chunk is the group's last and is unpacked in its place; the VGA's is
+65,024 bytes, and goes back when the table is in VRAM. A chunk that is unpacked at
+the buffer's front must end no later than its own packed bytes do, so it covers
+nothing still to come; the tool holds every group to that and to the buffer's
+size, and finds the fewest groups.
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| Event Horizon: reads after the head, before / now | 10 / 4 | 6 / 2 | 7 / 2 |
+| 640K | 11 / 5 | 6 / 2 | 7 / 3 |
+| int 13h calls of a whole launch, Event Horizon | 42 / 26 | 26 / 20 | 29 / 23 |
+
+- The file: the head and the code; the VGA's ball; what every card reads; the
+  Hercules's; the VGA's bands; the CGA's. So the chunks in common are one run with
+  the VGA's ball before them and one with the Hercules's behind. A group may begin
+  inside a cluster. A card's own of what the others share (640K's second map, the
+  Hercules's) makes the others' a copy each, 714 bytes.
+- **The VGA's ball is read on the desktop**, its bands in the bracket: the module
+  wants the cover, which rides the ball's chunk, before it takes the mode.
+- A group begins on a cylinder where that takes one off its read, ten clusters a
+  file at most (`SPARE`). It counts from the file's start, which is a cylinder's
+  on the 360KB disks `make flipperdisk` writes. A disk the files are copied to
+  loads as well, a call or two slower.
+- A long group is read 18KB at a time, so that the bar moves.
+- Claims are the unpacked size and no more: the kilobyte each had for its read is
+  gone.
+
+### 93.3 The frames' shifts, and the load module
+
+**The four shifts of the ball's frames** (section 6.7) are made in registers
+(`ffload.inc ffl_four`): a row is held in AX, BX and DX and turned two bits a copy.
+It was a byte at a time ORed into memory, 850 clocks a row a copy on the CGA; 230
+now. 1.74 s became 0.48 on the CGA, 2.80 became 0.5 on the Hercules.
+
+**The load module is the spine's** (`ffload.inc`, near routines `ffl_*`). As a part
+it was 0.4 s of every launch for 1.2KB, and one of the eight claims an owner may
+hold. The spine's image is 1.8KB bigger with all of this section in it.
+
+**The package is LZ4**, not LZB: 7 clusters more on the disk, and unpacking the
+engine and a video module is 0.55 s where it was 1.55.
+
+### 93.4 What is ready before Enter
+
+`WC_ONTIMER` (`ffshell.inc ff_ontimer`) takes one step every 0.4 s: the picture; the
+engine; the card's video module; the selected table's head and code, linked; the
+settings where a name is new. After a game and after another table is picked it
+begins again at the engine. A step is a second or two in which the window answers
+nothing, so one begins only when the pointer has stood still since the last
+look, nothing was pressed, our window is in front, and a launch would not be
+refused for memory. All steps take about 9 s. Enter in the middle waits for the
+step at hand and finds done what is done. `ff_load` calls the same three routines,
+so a launch without them is the same launch.
+
+What it holds: 119KB while the window stands with a VGA, 117 with a CGA, 126 with a
+Hercules, where the shell alone was 28 (82 after the first game). Nothing of the
+table's own memory is claimed before Enter: a package's claim cannot be one the
+kernel may take back.
+
+`[ff_tabin]` says whose code stands linked. A game writes among it, so `ff_main`
+clears it.
+
+### 93.5 The window after a game
+
+The shell's part stays through a game. A claim that is refused - the ninth, or
+for want of memory - takes it and asks again (`ff_claimp`). A Hercules launch has
+eight claims of its own and gives it up first. Where it stayed, `ff_shback` takes
+the score inside the bracket and the kernel's own repaint of the desktop draws the
+face: nothing is read. Where it did not, the face comes back without its picture
+and the picture after it. A better score is written with the face already up.
+
+The window opens before its picture is read, and a table's record in the settings
+keeps where its picture is and what a launch takes (`FFYT_PIC`, `FFYT_NEED`;
+`FFY_VER` is 2), so a table seen before costs no read of its head.
+
+### 93.6 Memory
+
+KB, both tables' launches at their most, without the kernel's own caches:
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| Event Horizon, before / now | 321.5 / 359 | 365.5 / 389 | 452 / 447 |
+| ...of it the shell's part, which goes if it must | 0 / 27.5 | 0 / 27.5 | 0 / 0 |
+| 640K | 339 / 375.5 | 328.5 / 352 | 422.5 / 417.5 |
+
+`NEEDKB` is these less the engine and the shell, and 6. The spine's own claim is
+1.5KB bigger, so a Hercules has 3.5KB more free in a game than it had.
+
+### 93.7 Measured
+
+Guest seconds, MartyPC, a 360KB floppy; the VGA's unpacking and upload are floors.
+"At once" is Enter as the window comes up. "Ready" is after 20 s in it.
+
+| Enter to the first frame | before | at once | ready |
+|---|---|---|---|
+| Event Horizon, VGA | 22.2 | 19.2 | **14.2** |
+| CGA | 17.1 | 13.6 | **8.2** |
+| Hercules | 20.3 | 15.8 | **10.1** |
+| 640K, VGA | 23.8 | 21.0 | **15.7** |
+| CGA | 15.8 | 12.3 | **6.7** |
+| Hercules | 19.8 | 14.4 | **8.6** |
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| a second launch, Event Horizon | 20.1 / 13.8 | 14.9 / 8.1 | 17.8 / 10.4 |
+| Esc to the window, Event Horizon | 3.3 / 0.9 | 3.6 / 0.5 | 2.3 / 1.9 |
+| ...640K, with a best score to write | 4.7 / 1.9 | 3.7 / 1.7 | 3.6 / 3.1 |
+| the double-click to the window, first opening | 11.5 / 9.2 | 11.6 / 8.9 | 12.0 / 9.0 |
+| ...again (about 5 s of each is the pointer's travel) | 9.6 / 7.1 | 9.8 / 7.1 | 10.1 / 7.3 |
+
+Where a ready launch's time is, VGA and CGA: reads 8.1 and 4.5 s, unpacking 3.5 and
+1.8, the upload 1.5, the shifts 0.5, the mode and the rest about 1.
+
+| | before | now |
+|---|---|---|
+| `FLIPPER.O88` | 56,397 | 64,500 |
+| the 360KB disk with Event Horizon, clusters of 354 | 325 | 332 |
+| ...with 640K | 329 | 340 |
+
+Every chunk in memory and all four planes of the VGA's memory were compared at the
+first frame with the build before, on all six: the same bytes.
+
+### 93.8 Tried, and not kept
+
+- **Files laid with a gap at each cylinder**, so that the next one's data comes
+  when the head is ready: 16 sectors in two turns for 18 in three, a third
+  faster on paper. Built. One cluster's gap is 38 ms and the BIOS's wait for the
+  head with the kernel's 20 ms between calls is longer: every read lost the turn
+  all the same, and had fewer sectors. Two clusters' gap would do, for a sixth, and
+  wants 66 clusters a disk has not got.
+- **LZB for the table**: 3KB off a band of the VGA's and about 0.2 s of reading,
+  for 0.4 s more of unpacking.
+- **Another order of the art**: by columns the CGA's and the Hercules's pictures
+  pack 1.3KB to 2.9KB smaller, each band, and turning them back costs what the
+  read saves. By differences between rows everything packs worse.
+- **The VGA's upload** is at the floor of its loop, 26.6 clocks a byte. Writing
+  through chain-4 and closing the planes up by latch copies would be about half,
+  and rests on where a card's chain-4 puts a byte, which clones differ in. Not
+  built.
+
+### 93.9 Not done
+
+- Not run: kern_mega, a real machine, 86Box, an EGA.
+- A disk changed between the readying and Enter is met by the kernel's own check of
+  the volume when the next read is made; the table's directory in memory is then
+  the other disk's. As before within a launch: a chunk that will not unpack
+  answers "The table file is damaged."

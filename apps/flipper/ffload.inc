@@ -208,29 +208,23 @@ ffl_v_shift:
 ; + BP + 6, + 2 (BP + 6), + 3 (BP + 6); the next row 6 bytes on. CH = 0FFh a
 ; mask: ones come in from the left and stand behind it; 0 a frame: zeros. The
 ; row is held in AX BX DX, first byte highest, so a shift is six register
-; rotates, where a shifted OR a byte into memory was 1,250 clocks a copy; about
-; 200. -> SI past the rows, DI past the last copy of the last row. Clobbers AX
+; rotates: 230 clocks a copy, where a shifted OR a byte into memory was 850.
+; -> SI past the rows, DI past the last copy of the last row. Clobbers AX
 ; BX CX DX
 FFL_FIVE    equ 80h
-%macro FFL_PUT 1                ; AX, BX, DX to ES:DI, bytes in the file's order
+%macro FFL_PUT 0                ; AX, BX, DX to ES:DI, bytes in the file's order
     xchg al, ah
     stosw
-  %if %1                        ; (kept for the next shift)
-    xchg al, ah
-  %endif
+    xchg al, ah                 ; (kept for the next shift)
     xchg ax, bx
     xchg al, ah
     stosw
-  %if %1
     xchg al, ah
-  %endif
     xchg ax, bx
     xchg ax, dx
     xchg al, ah
     stosw
-  %if %1
     xchg al, ah
-  %endif
     xchg ax, dx
 %endmacro
 ffl_four:
@@ -251,7 +245,7 @@ ffl_four:
     xchg ax, dx
 .four:
     push di
-    FFL_PUT 1
+    FFL_PUT
 %rep 3
   %rep 2
     rol ch, 1                   ; CF = a mask's one, a frame's zero
@@ -260,7 +254,7 @@ ffl_four:
     rcr dx, 1
   %endrep
     add di, bp
-    FFL_PUT 1
+    FFL_PUT
 %endrep
     mov ax, di
     pop di

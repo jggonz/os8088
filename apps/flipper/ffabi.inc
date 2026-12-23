@@ -21,7 +21,7 @@ FF_ABI      equ 13
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
-FFM_KIND    equ 3               ; 'E' engine, 'V' video, 'L' load
+FFM_KIND    equ 3               ; 'E' engine, 'V' video, 'S' the shell
 FFM_ABI     equ 4               ; byte FF_ABI
 FFM_NVERB   equ 5               ; byte: verbs in the table that follows
 FFM_SIZE    equ 6               ; word: image + bss, bytes (derived: the

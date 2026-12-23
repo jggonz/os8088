@@ -113,18 +113,18 @@ ff_shnewp:
 ; WHAT IS DONE WHILE THE PLAYER LOOKS AT THE WINDOW (FLIPPER-SPEC 93.4). The
 ; window comes up with its picture still to be read, and Enter used to begin
 ; with seven seconds of the package's own parts. WC_ONTIMER takes one step a
-; time ([ff_pre]): the picture; the settings, where a table's name is new; then
-; the three things of a launch that are no table's memory but the engine's -
-; ff_engine, ff_video, ff_table. A step is a second or two of the disk with the
+; time ([ff_pre]): the picture; the three things of a launch that are no table's
+; memory but the engine's - ff_engine, ff_video, ff_table; and last the settings,
+; where a table's name is new (a write is a second and a half). A step is a second or two of the disk with the
 ; graphics lock held (the kernel's pointer goes on and its bar says what the
 ; disk is doing), so one begins only when the pointer has stood and no key or
-; button has been touched since the last look, and none where the launch would
-; be refused for memory. A press meanwhile waits for the step and no longer:
+; button has been touched since the last look and the window is in front, and
+; none where the launch would be refused for memory. A press meanwhile waits for the step and no longer:
 ; ff_launch finds done what is done
 ; -----------------------------------------------------------------------------
 FFPR_PIC    equ 0
-FFPR_CFG    equ 1
-FFPR_READY  equ 2               ; ...the engine, + 1 the video module, + 2 the table
+FFPR_READY  equ 1               ; ...the engine, + 1 the video module, + 2 the table
+FFPR_CFG    equ 4
 FFPR_DONE   equ 5
 FFPR_LOOK   equ 7               ; ticks between two looks
 
@@ -165,6 +165,9 @@ ff_ontimer:
     mov [ff_tmy], dx
     or bl, bl
     jnz .again
+    call OSAPI_WM_TOP           ; (another program's window in front: its keys
+    cmp bx, [ff_win]            ; are not made to wait for ours)
+    jne .again
     mov al, [ff_pre]
     inc byte [ff_pre]
     cmp al, FFPR_CFG
@@ -191,9 +194,9 @@ ff_ontimer:
     jc .stop
     call bx
     jnc .again
-.stop:
-    mov byte [ff_pre], FFPR_DONE
-    jmp short .r
+.stop:                          ; (no launch to make ready for: on to the settings)
+    mov byte [ff_pre], FFPR_CFG
+    jmp short .again
 .cfg:
     call ff_cfgflush
     jmp short .again
@@ -255,7 +258,7 @@ ff_shplay:
     jne .paint
     call ff_shfetch
     jc .r                       ; (its toast said why: the window stays bare)
-    call ff_shpic
+    mov word [ff_sh + FFSB_PICH], 0 ; (its picture went with it: ff_ontimer)
 .paint:
     mov bx, [ff_win]
     call OSAPI_WM_CLIP_SET

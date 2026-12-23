@@ -811,8 +811,8 @@ def pack_rows(rows, bits):
 
 def vga_band(rows):
     """A band of 320-pixel rows IN PIXEL ORDER, a byte a pixel - pixel i of a
-    row is plane i & 3 of address i >> 2, and the load module deals them out
-    (ffload.asm FFLD_UPLOAD). The same bytes as four planes one after another
+    row is plane i & 3 of address i >> 2, and the spine deals them out
+    (ffload.inc ffl_v_upload). The same bytes as four planes one after another
     are what the card wants and what hides a picture's repetition from a
     byte-wise packer: the six VGA chunks pack to 104,187 bytes so and to
     71,774 in this order (FLIPPER-SPEC 56)."""
