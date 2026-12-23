@@ -893,9 +893,16 @@ is a budget of nothing. So a frame with the ball held gives the display
 nearly all of itself, a quiet frame of play a few rows, and a frame with a
 strike none.
 
-**Lines.** Every-other-line is the default on the CGA and the Hercules and
-every line on VGA (`FFP_DMODE`); **L** steps through the card's ways. A
-change of way darkens both displays first.
+**Lines.** Every-other-line is the default on every card (`FFP_DMODE`) -
+on the VGA too since 2026-12-23, the owner's choice ("it looks/feels like
+a purposeful design choice (for a display) instead of like a performance
+one"); **L** steps through the card's ways and the window's "Every line"
+is still there. A change of way darkens both displays first. What it did
+on the VGA (`ffe2.py --frames`, half refresh, 768 frames, clocks a frame,
+mean / 95th / worst; floors): the display's part 10,439 / 55,800 / 74,158
+-> 9,693 / 48,958 / 64,060; the displays' late pass 3,614 / 27,335 /
+66,630 -> 3,492 / 25,552 / 58,060; late frames 5 -> 5. `ffe1.py` 0 wrong
+and `ffe9.py` holds with it (they read the way off the guest).
 
 ## 16. Props (E4, E5): the things that move and light
 

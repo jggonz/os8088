@@ -1040,7 +1040,10 @@ def card_desc(card):
              cam1=cam([2, 4, 8, 16], 24, 24, 16, 16, 4, 12),
              cam2=cam([1, 2, 4, 8], 12, 12, 8, 8, 2, 24),
              slack=0, topg=0, yk=int(round(600 / 720 * 65536)),
-             art=6, dres=DRES[card], dmode=0 if card == "vga" else 1, disp=[(x // 4, y) for x, y in DISPLAYS])
+             art=6, dres=DRES[card], dmode=1, disp=[(x // 4, y) for x, y in DISPLAYS])
+    # (dmode: EVERY OTHER LINE on every card, the VGA too since 2026-12-23 - the
+    # owner: "it saves some cycles, and it looks/feels like a purposeful design
+    # choice (for a display) instead of like a performance one")
     if card == "cga":
         # 30 frames a second, a row 2 lines - and THE VIEW IS 96 ROWS, 192
         # LINES, centred in the mode's 200 as the Hercules's field is in its
