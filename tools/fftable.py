@@ -1792,6 +1792,18 @@ def sound():
 # --------------------------------------------------------------------------
 # the file
 # --------------------------------------------------------------------------
+def flip_store6():
+    """The poses a Hercules keeps behind the regions grid, in that claim: none
+    (640K's flippers: FLIPPER-SPEC 81)."""
+    return b""
+
+
+def keep_whole():
+    """[(first, past) Hercules line] no claim of the picture may end in, beside
+    the sprites' boxes and the displays."""
+    return []
+
+
 def build():
     """-> (file bytes, report lines)."""
     K = {c: A["FFK_" + c.upper()] for c in CARDS}
@@ -1804,6 +1816,7 @@ def build():
     herc_rows = pictures["herc"][0]
     boxes = [(f["y"], f["y"] + f["h"]) for f in sprites("herc") if "lamp" not in f]
     boxes += [(herc_line(y), herc_line(y) + 72) for _, y in DISPLAYS]
+    boxes += keep_whole()
     clips = clip_blob()
     ok = [y for y in range(4, 936, 4)
           if not any(a < y < b for a, b in boxes)
@@ -1839,6 +1852,10 @@ def build():
     for n in notes:
         print("fftable: " + n)
     big.append((A["FFC_COLL"], A["FFK_ALL"], 0, 0, 0, m0 + rider))
+    more = flip_store6()
+    if more:                                      # (the Hercules's own copy, first: the finder takes the first
+        assert len(m1) == A["FFT_REGB"] and len(m1) + len(more) + 1024 + 15 <= 0xFFF0   # that is its card's or
+        big.append((A["FFC_COLL"], K["herc"], 1, 0, 0, m1 + more))                      # every card's)
     big.append((A["FFC_COLL"], A["FFK_ALL"], 1, 0, 0, m1))
     rows = pictures["vga"][0]
     big.append((A["FFC_BALL"], K["vga"], 0, 0, 0, vball + covers["vga"][0]))

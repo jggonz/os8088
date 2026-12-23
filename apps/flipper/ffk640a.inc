@@ -75,6 +75,90 @@ FFK_LEGSZ   equ 6
     FFO PAD, FFO_N & 1
 FFO_SIZE    equ FFO_N           ; ...then the two patches' bytes
 
+; --- its sprites, in this order on every card (FLIPPER-SPEC 81) ------------------
+FFKS_CHIP   equ 4               ; after the flippers: 24 chips
+FFKS_BOX    equ 28              ; the boxes every card has:
+FFKB_CAP    equ 0               ; three caps
+FFKB_SLING  equ 3
+FFKB_SPEAKER equ 4
+FFKB_SWITCH equ 5
+FFKB_DOOR   equ 6
+FFKB_DISK   equ 7
+FFKB_HEAD   equ 8
+FFKB_ANYKEY equ 9
+FFKB_KEYH   equ 10
+FFKB_KEYA   equ 11
+FFKB_TURBO  equ 12
+FFKB_N      equ 13
+FFKS_LOOSE  equ 41              ; two a slot:
+FFKO_BUG    equ 0
+FFKO_CARD   equ 1
+FFKO_PART   equ 2
+FFKO_CHIP   equ 3
+FFKO_PC     equ 4               ; the captive ball
+FFKO_N      equ 5
+FFKS_LAMP   equ 51              ; the CGA's and the Hercules's lamps:
+FFKL_LEVEL  equ 0               ; 15 (slot x 3 + level - 1)
+FFKL_WANT   equ 15              ; 5
+FFKL_PARTS  equ 20              ; 9
+FFKL_OP     equ 29              ; 5
+FFKL_PROG   equ 34              ; 5
+FFKL_DRIVE  equ 39
+FFKL_BOOT   equ 40
+FFKL_HEAT   equ 41              ; 7
+FFKL_EXTRA  equ 48
+FFKL_SIGN   equ 49
+FFKL_SAVE   equ 50
+FFKL_FAN    equ 51              ; (three poses)
+FFKL_N      equ 52
+
+; --- the loose pictures' numbers ---------------------------------------------------
+FFKX_BUG    equ 0               ; by twos: e ne se s w sw
+FFKX_SQUASH equ 12              ; ...squash, puff, fixed, hole
+FFKX_CARD   equ 16              ; five
+FFKX_PART   equ 21              ; part, spark
+FFKX_CHIP   equ 23              ; up, tilt, tilted left, bits; and for an odd
+FFKX_ODD    equ 4               ; ...column the same again (its x is not a
+FFKX_N      equ 31              ; whole byte's)
+
+; --- the engine's part of FFC_FLIP (FFBK_PLAY): THE PLAY LISTS -----------------------
+FFKQ_CAP    equ 0               ; a list by VIDEO's level (0, 1, 2 up): pairs of
+FFKQ_SLING  equ 1               ; bytes - a pose, the model's steps it stays -
+FFKQ_SPEAKER equ 2              ; to 0FFh, its end, or 0FEh: over again
+FFKQ_SWITCH equ 3
+FFKQ_SWLIT  equ 4
+FFKQ_DOOR   equ 5
+FFKQ_DISK   equ 6
+FFKQ_DISKOUT equ 7
+FFKQ_HEAD   equ 8
+FFKQ_PRESS  equ 9               ; the bar goes down
+FFKQ_ANYKEY equ 10
+FFKQ_KEY    equ 11
+FFKQ_FAN    equ 12
+FFKQ_BUGHIT equ 13
+FFKQ_CARD   equ 14              ; (its poses: which of FFKY_CARDY)
+FFKQ_PART   equ 15              ; (...of FFKY_PARTY; 2 the spark)
+FFKQ_CHIP   equ 16
+FFKQ_N      equ 17
+FFKY_SEQ    equ 0               ; FFKQ_N x 3 words, offsets from FFBK_PLAY's
+%assign FFKY_AT 6 * FFKQ_N
+%macro FFKY 2
+FFKY_%1 equ FFKY_AT
+ %assign FFKY_AT FFKY_AT + %2
+%endmacro
+    FFKY BUG, 13 * 3 * 5        ; a place, and a third and two thirds of the way
+                                ; on: byte picture, words x, card line
+    FFKY CARDX, 5 * 2
+    FFKY CARDY, 8 * 2           ; line 58, 72, then by level: past its lamp, at it
+    FFKY PARTX, 9 * 2
+    FFKY PARTY, 3 * 2
+    FFKY CHIPX, 8 * 2
+    FFKY CHIPY, 3 * 2
+    FFKY SEAT, 2                ; byte: the disk's picture in the drive
+    FFKY PCX, 2                 ; the captive ball's x, and its frames as it
+    FFKY PCFR, 16               ; rolls up: sixteen, a turn
+FFKY_SIZE   equ FFKY_AT
+
 ; --- the region ids 640K's own step names, in the order it tests them
 ; (MODEL.md section 1): held to the table's by the tool ---------------------------
 FFKR_INLANE equ 6

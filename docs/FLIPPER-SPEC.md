@@ -4479,3 +4479,56 @@ Event Horizon's table names no bands and its flippers go as they did. With this
 in the modules (`ffe2.py --frames`, 768 frames at half refresh, before / after):
 late 11 / 9 on VGA, 2 / 2 on CGA, 12 and 13 / 17 and 12 on Hercules;
 `--played`: 0 of 359 images wrong at half refresh on VGA and Hercules.
+
+## 81. What moves on 640K (`ffk640v.inc`, `ffloose.inc`)
+
+**The sprites**, in `ffk640a.inc`'s order on every card (`FFKS_*`): four flippers,
+24 chips, 13 boxes, two for each of five loose things; and on the CGA and the
+Hercules 52 lamps, a box each. On the VGA a lamp is a colour (section 82). A
+small card may have 104 (`FFJ_MAXSPR2`).
+
+**The play lists.** An event starts one (`ffk_event`): a pose and the steps it
+stays, and so on, by the VIDEO card's level; when it has run out, the prop is in
+the pose its state has it in. They are data (`FFBK_PLAY`, `KPROPS.md`'s times at
+each card's rate). The clock behind them stands through HALT.
+
+**An image has the captive ball if it moved, and then the lamps or one loose
+thing, in turn.** Neither when a flipper changes pose in it or the view moves five
+lines, for two images at most. A chip out of its socket and the drive's door are
+told in the image they happen in; the wheel has the rest.
+
+**A loose thing** (the bug, a card, a part, a chip, the captive ball) has holes, may
+be anywhere, and lies over the boxes and under the ball. Its picture is made in a
+CELL, table and thing together, and the cell is then a sprite's one picture and
+goes the way every sprite's does. `FFV_POSE` with AH = `FFV_LOOSE` asks for one.
+
+- Two sprites a thing: when a move is too far for one cell, the first puts the
+  plate back and the second is the new place. They go together, in view or not.
+- **VGA.** The cell is copied from the glass, the ball's save area put back under
+  it, then the plate kept under the thing's last place. The blit is the ball's.
+  16k to 32k clocks.
+- **CGA, Hercules.** No loose thing is ever in the RAM picture. The cell is made
+  from it, the plate goes back from it, and a row the view gains or a box of the
+  ball's, both read from it, has the thing laid over. Put into the picture and
+  taken out again, as first built, the captive ball's flight was 45k clocks an
+  image on the Hercules; it is about 20k.
+- A box that changes pose under a thing has it made again (`ffv_lmeets`).
+
+**Room.** VGA: 147 lines of store, and 64 addresses by 72 lines beside the compose
+buffer, where the cells and five boxes are (`tools/ffk640.py` places and checks
+them). What did not fit, by `KPROPS.md`'s own order: the door's `up1` and `up3`,
+the disk's `in1`, the sling's `back`. Hercules: the flippers' whole boxes are
+behind the regions grid, in that claim, and the rest behind the blur frames.
+
+**Not there:** the chips do not ride back one by one on the refill; they stand up
+two an image. On the VGA a middle flipper changing pose with the glass holding
+no one pose of it may take a leg's few pixels off a bug beside it, for as long
+as the bug stands there.
+
+**Judged** (`ffk2.py --played 2500 --hand 8`: `kchecks.py`'s player at the guest's
+keys, every finished frame against the picture): 2,499 images a card at half
+refresh; wrong 1 on VGA, 1 on CGA, 0 on Hercules.
+
+**A defect of Event Horizon's found by it.** `ffv_ppatch` stepped down a store kept
+beside the compose buffer by the box's width and not by 80. A ball over such a
+prop, its box beginning below the prop's first line, got another line's pixels.

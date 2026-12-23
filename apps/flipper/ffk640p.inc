@@ -8,62 +8,8 @@
 FFE_DLINEC  equ 3200            ; (ffeng.asm's: PIT counts a line may take...
 FFE_ROT4    equ 73              ; ...and the status page's turn)
 FFE_ROT6    equ 109
-FFK_NCHIP   equ 24
-FFK_STAND   equ 2               ; chips the refill stands up an image
 
-; -----------------------------------------------------------------------------
-; ffe_props - THE WALK, in every image: today the 24 chips. A chip's pose 0 is
-; the plate, with the chip in it, and pose 1 its empty socket. One knocked out
-; is told in the image it goes in - the ball is on it, and its box is composed
-; with the ball's - and the refill stands two up an image, a wave across the
-; board: 24 copies in one image were a frame and a half on the VGA. Two
-; compares when nothing changed. Clobbers everything but DS
-; -----------------------------------------------------------------------------
-ffe_props:
-    mov byte [ffe_wcn], 0
-    mov byte [ffe_btog], 0
-    mov ax, [ffs_drops]
-    mov dx, [ffs_drops + 2]
-    cmp ax, [ffk_shown]
-    jne .walk
-    cmp dx, [ffk_shown + 2]
-    jne .walk
-.q:
-    jmp ffe_queue
-.walk:
-    mov cx, FFK_STAND           ; CL = how many may still stand up
-    xor si, si                  ; SI = the chip
-.c:
-    mov ax, si
-    push cx
-    call ffk_chipb              ; BX = its byte, AL = its bit
-    pop cx
-    mov ah, [ffs_drops + bx]
-    xor ah, [ffk_shown + bx]
-    test ah, al
-    jz .n
-    test [ffs_drops + bx], al
-    mov ah, 1
-    jz .set
-    dec ah                      ; it stands again
-    or cl, cl
-    jz .n
-    dec cl
-.set:
-    xor [ffk_shown + bx], al
-    mov al, ah
-    xor ah, ah
-    mov bx, si
-    shl bx, 1
-    add bx, 2 * FFE_NFL         ; (the chips follow the flippers)
-    push cx
-    call ffe_setpose
-    pop cx
-.n:
-    inc si
-    cmp si, FFK_NCHIP
-    jb .c
-    jmp ffe_queue
+%include "ffk640v.inc"
 
 ; ffe_ride - (Event Horizon's: the ball on a drawn plunger)
 ffe_ride:
@@ -116,6 +62,8 @@ ffe_held:
 ffe_sfxev:
     xor si, si
 .e:
+    mov ax, [ffs_ev + si]
+    call ffk_event              ; (what is seen of it)
     mov bl, [ffs_ev + si + 1]
     xor bh, bh
     cmp bl, FFEV_LAST
@@ -151,10 +99,6 @@ ffa_image:
 ffe_cliptgt:                    ; a clip's camera: the ordinary one
     stc
     ret
-ffa_init:                       ; FFE_INIT's: every chip is on the plate
-    mov word [ffk_shown], 0FFFFh
-    mov word [ffk_shown + 2], FFK_ALLHI
-    ret
+ffa_init equ ffk_vinit          ; FFE_INIT's
 
-ffk_shown:  dw 0FFFFh, FFK_ALLHI ; the chips as the glass has them
 ffa_on:     db 0, 0             ; (attract is never on)

@@ -101,6 +101,7 @@ ffv_v_init:
     mov [ffv_vseg], ax
     mov ax, [es:di + FFL_BALL0]
     mov [ffv_bseg], ax
+    mov [ffv_dseg], ax
     push es                     ; the table's cover (FLIPPER-SPEC 60): its
     push di                     ; block rides the ball's chunk, FFP_COV says
     mov bx, [es:di + FFL_DESC]  ; where
@@ -160,6 +161,8 @@ ffv_v_init:
     call ffv_binit              ; (its flippers: FLIPPER-SPEC 80)
     jc .bad
     mov word [ffv_bput], ffv_vband
+    call ffv_linit
+    call ffv_pinit
     mov ax, [ffv_fj + FFJ_NSPR]
     cmp ax, FFJ_MAXSPR
     ja .bad
@@ -432,11 +435,11 @@ ffv_v_ballc:
     mov dx, [ffv_line]
     add dx, 200 + FFV_PM
     cmp ax, dx
-    jae .due
+    jae .out0
     add ax, [si + FFJF_H]
     add ax, FFV_PM
     cmp ax, [ffv_line]
-    jbe .due
+    jbe .out0
     mov byte [ffv_pq + bx], 1
     mov byte [ffv_pdue], 1
     sub ax, FFV_PM              ; (the line past its box; its first is above
@@ -444,6 +447,12 @@ ffv_v_ballc:
     cmp ax, [ffv_pmin]
     jae .due
     mov [ffv_pmin], ax
+    jmp .due
+.out0:
+    cmp bx, [ffv_lfst]          ; (A LOOSE THING'S TWO GO TOGETHER, in view or
+    jb .due                     ; not: they may be on the same lines, and the
+    mov byte [ffv_pq + bx], 1   ; one that waited went down over the other)
+    mov byte [ffv_pdue], 1
     jmp .due
 .dd:
     mov ax, [ffv_olw]
@@ -1519,9 +1528,15 @@ FFV_FJSZ    equ FFJ_BYTESV
 ; pose's flipper is on are owed, joined to what is owed already
 ffv_v_pose:
     FF_VERB_IN
+    cld
 ..@ffv_t_pose0:
+    or ah, ah
+    jnz .loose
     call ffv_posereq
 ..@ffv_t_pose1:
+    FF_VERB_OUT
+.loose:
+    call ffv_loose              ; (FFV_LOOSE: ffloose.inc)
     FF_VERB_OUT
 
 ; FFV_COMMIT - AX = a sprite, DX = its pose: on the glass NOW (the wheel's
@@ -1595,6 +1610,8 @@ ffv_posereq:
     mov [ffv_mood], dl
     jmp .out
 .lamp:
+    cmp word [ffv_pbk], 0       ; (a palette by state has them all: ffvpal.inc)
+    jne .out
     call ffv_lowe               ; a LAMP: its two colours, at the next window
     jmp .out                    ; the palette has (FFV_PAL)
 .box:
@@ -1981,6 +1998,8 @@ ffv_bpatch:
     ret
 
 %include "ffband.inc"
+%define FFLO_VGA
+%include "ffloose.inc"
 
 ; ffv_rinit - [ffv_rb]: where each flipper's pairs of poses are in this
 ; card's FFC_FLIP (after the sprites that meet: FFJ_BYTESV), 0 when the chunk
@@ -2105,8 +2124,11 @@ ffv_ppatch:
     sub ax, bx                  ; ... AX lines into the buffer's
     push ax
     mov ax, cx
-    mul word [si + FFJF_W]
-    add [ffv_ps], ax
+    mul word [ffv_pstr]         ; (the store's addresses a line: 80 for a pose
+    add [ffv_ps], ax            ; kept beside the compose buffer. It was the
+                                ; box's width, and a ball over such a prop,
+                                ; its box beginning below the prop's first
+                                ; line, was given another line's pixels)
     pop ax
     call ffv_mul80              ; (clobbers BX)
     mov [ffv_pd2], ax
@@ -2223,6 +2245,17 @@ ffv_v_pal:
     FF_VERB_IN
     cld
 ..@ffv_t_pal0:
+    cmp word [ffv_pbk], 0       ; (a palette by state: ffvpal.inc)
+    je .old
+    cmp al, FFVP_LOOK
+    je .look
+    call ffv_pwin
+    jmp .out
+.look:
+    mov [ffv_peng], es
+    call ffv_pset
+    jmp .out
+.old:
     or al, al
     jnz .nt
     xor ch, ch
@@ -2556,6 +2589,8 @@ ffv_unrolled:
 %endrep
     ret
 
+%include "ffvpal.inc"
+
 ; --- data -----------------------------------------------------------------------
 ffv_vt200:  db 0x06, 0xBF, 0x07, 0x1F, 0x10, 0x9C, 0x12, 0x8F
             db 0x15, 0x96, 0x16, 0xB9, 0x11, 0x8E, 0, 0
@@ -2565,7 +2600,8 @@ ffv_line:   dw 0                ; the top line asked for
 ffv_cur:    dw 0FFFFh           ; ...and showing
 ffv_o:      times B_SIZE db 0   ; the box on the glass
 ffv_vseg:   dw 0
-ffv_bseg:   dw 0
+ffv_bseg:   dw 0                ; the ball's frames...
+ffv_dseg:   dw 0                ; ...and what else rides the first ball's chunk
 ffv_n:      times B_SIZE db 0
 ffv_u:      times B_SIZE db 0
 ffv_w:      times 40 db 0       ; the copies FFV_BALLW makes: from, to, w, h
@@ -2601,6 +2637,8 @@ ffv_rbase:  dw 0                ; ffv_pone: the wanted pose's box in the store
 ffv_shown:  times FFJ_MAXFL db 0FFh ; the pose of each flipper that is on the
             align 2, db 0       ; glass WHOLE (0FFh: none is)
     FFBAND_VARS
+    FFLO_VARS
+    FFVPAL_VARS
 ffv_bl:     db 0                ; ffv_bpatch: the common part's addresses
 ffv_br:     db 0
 ffv_ptouch: times FFJ_MAXSPR db 0 ; a box of the ball's was patched to the pose

@@ -41,8 +41,10 @@
 
 %if FF_TABLE = 1
 FFE_NFL     equ 3               ; the flippers of this engine's table
+FFE_NS      equ FFJ_MAXSPR      ; ...and its sprites, at most
 %else
 FFE_NFL     equ 4
+FFE_NS      equ FFJ_MAXSPR2
 %endif
 FFE_VRLIM   equ 8192            ; status reads a wait may make (about 0.1 s)
 FFE_ONE     equ 4000h           ; 1.0 in 1.14
@@ -3351,7 +3353,7 @@ ffe_newgame:
     mov cx, FFJ_NLAMP
     rep stosb
     mov di, ffe_pt
-    mov cx, FFJ_MAXSPR
+    mov cx, FFE_NS
     rep stosb
     mov [ffe_flact], al
     mov [ffe_msgt], ax
@@ -5240,14 +5242,14 @@ ffe_rot6:   dw 0                ; (ticks)
 ffe_dline:  times FFW_COLS + 2 db 0
 ffe_num:    times 14 db 0       ; a number in figures (ffe_fmt)
 ffe_pfp:    times FFE_NFL dw 0  ; where each flipper was when its pose was
-ffe_pose:   times FFJ_MAXSPR dw 0 ; worked out; the pose each sprite is shown in
-ffe_pt:     times FFJ_MAXSPR db 0 ; frames a prop is still shown struck
-ffe_page:   times FFJ_MAXSPR db 0 ; images a sprite's change has been due, + 1
-ffe_ptru:   times FFJ_MAXSPR db 0 ; ...and the pose it is due
-ffe_cls:    times FFJ_MAXSPR db 0 ; its class (FFJC_*)
-ffe_meets:  times FFJ_MAXSPR db 0 ; its box meets another's (FFJD_MEETS)
-ffe_kind:   times FFJ_MAXSPR db 0 ; what moves it (FFJD_KIND, FFJD_A)
-ffe_ka:     times FFJ_MAXSPR db 0
+ffe_pose:   times FFE_NS dw 0 ; worked out; the pose each sprite is shown in
+ffe_pt:     times FFE_NS db 0 ; frames a prop is still shown struck
+ffe_page:   times FFE_NS db 0 ; images a sprite's change has been due, + 1
+ffe_ptru:   times FFE_NS db 0 ; ...and the pose it is due
+ffe_cls:    times FFE_NS db 0 ; its class (FFJC_*)
+ffe_meets:  times FFE_NS db 0 ; its box meets another's (FFJD_MEETS)
+ffe_kind:   times FFE_NS db 0 ; what moves it (FFJD_KIND, FFJD_A)
+ffe_ka:     times FFE_NS db 0
 ffe_wl:     times 8 db 0        ; the wanted shot's lamps, as the last walk had
 ffe_wln:    db 0, 0             ; them
 ffe_btog:   db 0                ; the blink turned this image
@@ -5267,7 +5269,7 @@ ffe_flmin:  dw 0                ; the step the first flash ends
 ffe_pq:     times FFW_MAXQ + 1 db 0 ; the sprites waiting
 ffe_pqn:    db 0
 %if FF_TABLE = 2
-ffe_ol:     times FFJ_MAXSPR db 0 ; (640K's chips are 24 by themselves)
+ffe_ol:     times FFE_NS db 0 ; (640K's chips are 24 by themselves)
 %else
 ffe_ol:     times 24 db 0       ; the props that are not lamps
 %endif
@@ -5278,7 +5280,7 @@ ffe_wlate:  dw 0                ; walks put off
 ffe_evc:    times FFEV_LAST + 1 db 0 ; what an event's code reaches (ffe_sfxev)
 ffe_lspr:   times FFJ_NLAMP db 0FFh ; each lamp's sprite
 ffe_litp:   times FFJ_NLAMP db 0FFh ; ...and its answer at the last walk
-ffe_wcost:  times FFJ_MAXSPR dw 0 ; a sprite's whole commit, PIT counts
+ffe_wcost:  times FFE_NS dw 0 ; a sprite's whole commit, PIT counts
 ffe_wcl:    times FFW_MAXC db 0 ; the wheel's candidates (80h: committed)...
 ffe_wcp:    times FFW_MAXC db 0 ; ...and the pose each is due
 ffe_wcn:    db 0
@@ -5391,7 +5393,8 @@ FFP_NTSZ    equ 8 * 544         ; the faces' normals: 8 bytes a place, 163 +
 ffp_ntab:   times FFP_NTSZ db 0 ; 163 + 206 places today (FLIPPER-SPEC 37)
 ffe_head:   times FFE_HEADSZ db 0       ; the table's head (the spine reads it)
 %ifdef FF_TEST
-FFE_TBATCH  equ 256 / FF_TABLE  ; (640K's snapshot is over twice as long)
+FFE_TBATCH  equ 256 / (FF_TABLE * FF_TABLE) ; (640K's snapshot is over twice as
+                                ; long, and its engine longer)
 ffe_tin:    times FFE_TBATCH db 0
 ffe_tlog:   times FFE_TBATCH * FFE_TSNAP db 0
 %endif

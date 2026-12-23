@@ -57,7 +57,7 @@ ffv_bchg:
     mov si, [ffv_bcp]
     mov bx, si
     add bx, ax
-    mov es, [ffv_bseg]
+    mov es, [ffv_dseg]
     add si, [es:bx]
     mov cl, [es:si]
     inc si
@@ -65,7 +65,7 @@ ffv_bchg:
 .c:
     push cx
     push si
-    mov es, [ffv_bseg]
+    mov es, [ffv_dseg]
     mov di, [es:si + FFBC_DST]
     mov ax, [es:si + FFBC_W]
     mov bl, al

@@ -44,7 +44,7 @@ TEST = Path(os.environ.get("FF_TESTDIR") or ROOT / "build/fftest")
 RATE = T.RATES
 STEPS = {"vga": 60000, "cga": 20000, "herc": 20000}
 SEEDS = {"vga": 8, "cga": 8, "herc": 382}     # ktrace.py's pair, which between them cross every event
-BATCH = 128                                   # ffeng.asm's FFE_TBATCH for this table
+BATCH = 64                                    # ffeng.asm's FFE_TBATCH for this table
 FIELDS = ["x", "y", "vx", "vy", "state", "timer", "fp0", "fp1", "fp2", "fp3", "pch", "pcv", "bug", "score", "drops",
           "gate", "ball", "mode", "mode_t", "cards", "lit", "turbo", "heat", "clip", "progs", "kb", "found|dlit|kick",
           "parts|bugn"]
@@ -86,6 +86,17 @@ class Game(ffe1.Game):
     def __init__(self, ui, card):
         super().__init__(ui, card)
         self.e = ffe1.syms("ffk640")
+
+    def state(self):
+        """ffe1's, with every sprite's pose (a small card has more than Event
+        Horizon's) and the loose things as the engine told them last."""
+        st, m = super().state(), self.m
+        n = len(T.sprites(self.card))
+        st["pose"] = struct.unpack("<%dH" % n, m.read(self.eat("ffe_pose"), 2 * n))
+        k = T.A["FFKO_N"]
+        a = struct.unpack("<%dH" % (3 * k), m.read(self.eat("ffk_lp"), 6 * k))
+        st["loose"] = [(a[i], a[k + i], a[2 * k + i]) for i in range(k)]
+        return st
 
 
 def build():
@@ -233,7 +244,61 @@ class Picture(ffe1.Picture):
     """ffe1's, but every colour is judged - this table's turning ones are not
     where Event Horizon's are, and all of them land in the blank - and a dark
     display is entry 80, which only the displays use here (255 is the
-    speaker's cone)."""
+    speaker's cone). The loose things (FLIPPER-SPEC 81) lie over the boxes and
+    under the ball."""
+
+    def __init__(self, card):
+        real, T.sprites = T.sprites, lambda c: [dict(f, lamp=1) if "loose" in f else f for f in real(c)]
+        try:
+            super().__init__(card)
+        finally:
+            T.sprites = real
+        self.loose = ffk640.loose_pics(card)
+
+    def expect(self, st, fine=False):
+        np, top = self.np, self.top(st, fine)
+        pic = super().expect(dict(st, hide=1), fine)
+        for p, x, ln in st["loose"]:
+            if p == 0xFF:
+                continue
+            if p >= T.A["FFLX_BALL"]:
+                f, (hx, hy) = self.frames[p - T.A["FFLX_BALL"]], self.rhot
+                self.lay(pic, np.where(f == 255, 255, f + (64 if self.card == "vga" else 0)), 255, x - hx, ln - hy - top)
+            else:
+                f, hx, hy, hole = self.loose[p]
+                self.lay(pic, f, hole, x - hx, ln - hy - top)
+        if not st.get("hide"):
+            f = self.frames[st["bfr"]]
+            nroll = T.A["FFB_NROLL"]
+            hx, hy = self.rhot if st["bfr"] < nroll else self.bhot[(st["bfr"] - nroll) // 3]
+            self.lay(pic, np.where(f == 255, 255, f + (64 if self.card == "vga" else 0)), 255, st["bx"] - hx, st["by"] - hy - top)
+        return pic
+
+    def judge(self, obs, st, after):
+        """Pixels wrong of a glass that shows state `st` - or, a sprite at a
+        time, the pose it has in the state after: what the wheel commits goes
+        on to the image that is showing (ffe_wheel), whole."""
+        w = lambda s: self.wrong(*self.undisplay(obs.copy(), self.expect(s), self.top(s)))      # noqa: E731
+        bad = w(st)
+        if bad and after:
+            pose = list(st["pose"])
+            for i, f in enumerate(T.sprites(self.card)):
+                if pose[i] != after["pose"][i] and f["cls"] != "MUST":
+                    keep, pose[i] = pose[i], after["pose"][i]
+                    b = w(dict(st, pose=pose))
+                    if b < bad:
+                        bad = b
+                    else:
+                        pose[i] = keep
+        return bad
+
+    def lay(self, pic, f, hole, x, y):
+        """A picture with holes, its left edge at world x, its first line y of
+        the view."""
+        for r in range(f.shape[0]):
+            if 0 <= y + r < pic.shape[0]:
+                row = pic[y + r, x * self.xs:x * self.xs + f.shape[1]]
+                row[f[r] != hole] = f[r][f[r] != hole]
 
     def undisplay(self, obs, exp, top, only=None):
         obs, exp = super().undisplay(obs, exp, top, only)
@@ -254,12 +319,40 @@ class Picture(ffe1.Picture):
         return bad
 
 
-def played(card, images, shots=True):
+class Hand:
+    """kchecks.py's player at the machine's keys: it looks at the guest's own
+    state once an image and holds what it would hold."""
+    KEYS = {1: "ShiftLeft", 2: "ShiftRight", 4: "Space"}
+
+    def __init__(self, g, seed):
+        sys.path.insert(0, str(KDIR))
+        ffk640.ksim_()                            # (its ktable imports sim's fftable: loaded its way)
+        import kchecks
+        self.g, self.S = g, kchecks.new_sim(RATE[g.card])
+        self.A, self.down = kchecks.Auto(self.S, seed), 0
+
+    def look(self):
+        g, S = self.g, self.S
+        w = lambda n, k="H": struct.unpack("<" + k, g.m.read(g.eat(n), struct.calcsize("<" + k)))      # noqa: E731
+        S.x, S.y = w("ffs_x", "ii")
+        S.state, S.lit, S.bus_lock, S.turbo, S.hot, S.heat, S.t = (
+            w("ffs_" + n)[0] for n in "state lit bus_lock turbo hot heat t".split())
+        S.cards = list(w("ffs_cards", "5H"))
+        S.band = w("ffk_band", "B")[0]
+        want = self.A.keys() & 7
+        for bit, key in self.KEYS.items():
+            if (want ^ self.down) & bit:
+                g.m.key(key, down=bool(want & bit), up=not want & bit)
+        self.down = want
+
+
+def played(card, images, shots=True, seed=0):
     """THE GLASS AGAINST THE PICTURE WITH THE GAME PLAYED BY REAL KEYS: each
     finished frame compared with what the guest's state says is on it - the
     plate under the view, the four flippers in the poses it reports, the
     chips that are gone, the ball at its place or none (ffe1.Picture) - at
-    half refresh, and at every refresh. The Shifts are held 8 images in 20;
+    half refresh, and at every refresh. The Shifts are held 8 images in 20 (seed:
+    kchecks.py's player holds them, one rate only, and what it built is told);
     pictures go to build/flipper/k640-*.png."""
     import random
     ok = True
@@ -280,9 +373,14 @@ def played(card, images, shots=True):
             first = [i for i, f in enumerate(T.sprites(card)) if f["drv"][0] == "DROP"][0]
             swing = T.simmods()[1]["flippers"]
             seen, bad, worst, met, poses, gone, cams = 0, 0, 0, {}, set(), set(), set()
-            down, posebad = {}, 0
+            down, posebad, loose = {}, 0, set()
+            hand = Hand(g, seed) if seed else None
+            if hand and on:
+                break
             for i in range(images):
-                for k in ("ShiftLeft", "ShiftRight"):
+                if hand:
+                    hand.look()
+                for k in ("ShiftLeft", "ShiftRight") if not hand else ():
                     want = i % 20 < 8 if i < 200 else rnd.random() < 0.4 if i % 6 == 0 else down.get(k, False)
                     if want != down.get(k, False):
                         m.key(k, down=want, up=not want)
@@ -300,8 +398,9 @@ def played(card, images, shots=True):
                 if prev is not None and prev["frames"] > 1:
                     if card == "herc" and pic.yoff is None:
                         pic.wrong(obs, pic.expect(prev))
-                    w = min(pic.wrong(*pic.undisplay(obs.copy(), pic.expect(st), pic.top(st)))
-                            for st in (prev, older) if st)
+                    w = pic.judge(obs, prev, now)
+                    if w and older:
+                        w = min(w, pic.judge(obs, older, prev))
                     seen += 1
                     if w:
                         bad, worst = bad + 1, max(worst, w)
@@ -312,6 +411,7 @@ def played(card, images, shots=True):
                                 *pic.undisplay(obs.copy(), pic.expect(st), pic.top(st))),
                                 {k: v for k, v in st.items() if k != "pose"}))
                 older, prev = prev, now
+                loose |= {(k, v[0] if v[0] < 256 else 256) for k, v in enumerate(now["loose"]) if v[0] != 255}
                 name = names[now["st"]]
                 if name not in met or (name == "PLAY" and met[name] in (30, 90, 160, 300)):
                     if shots and not on:
@@ -327,6 +427,10 @@ def played(card, images, shots=True):
                 if v:
                     m.key(k, down=False, up=True)
             s1 = g.state()
+            if hand:
+                print("     the player: cards %s, parts %d, programs %d, ball %d; shown loose %s" % (
+                    hand.S.cards, g.word(g.eat("ffs_parts")), g.word(g.eat("ffs_progs")), g.word(g.eat("ffs_ball")),
+                    sorted(loose)))
             m.bp_exec()
             m.run()
             print("  %s: %d images judged, %d wrong (worst %d pixels); %d frames, %d late; states %s; %d of 24 flipper "
@@ -392,6 +496,7 @@ if __name__ == "__main__":
     ap.add_argument("--cost", action="store_true")
     ap.add_argument("--played", type=int, nargs="?", const=600, default=0, metavar="IMAGES",
                     help="the shipped engine (build/), played: each frame against the picture")
+    ap.add_argument("--hand", type=int, default=0, metavar="SEED", help="--played by kchecks.py's player")
     ap.add_argument("--frames", action="store_true", help="the frame, part by part, by ffe2's own way")
     ap.add_argument("--chips", action="store_true", help="the shipped engine: the bank knocked out and stood up again")
     a = ap.parse_args()
@@ -400,7 +505,7 @@ if __name__ == "__main__":
             subprocess.run(["make", "build/k640-360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         TEST = ROOT / "build"
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
-        sys.exit(0 if all([staged(c) if a.chips else played(c, a.played) for c in a.cards]) else 1)
+        sys.exit(0 if all([staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
     build()
     ok = True
     for c in a.cards:

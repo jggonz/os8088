@@ -708,7 +708,9 @@ FFJ_FL      equ 20              ; five rows of 4 bytes: an event, the first
 FFJ_NFLIP   equ 3               ; the flippers
 FFJ_NLAMP   equ 44              ; the lamps, in sim/ffui.js's numbering
 FFJ_MAXSPR  equ 72              ; sprites a card may have
-FFJ_BYTES   equ 2560            ; ...and the most the chunk may be (a video
+FFJ_MAXSPR2 equ 104             ; ...and a CGA or a Hercules, whose lamps are
+                                ; boxes, in a table with 640K's engine
+FFJ_BYTES   equ 3072            ; ...and the most the chunk may be (a video
                                 ; module keeps a copy)
 FFJ_BYTESV  equ 3072            ; ...on the VGA, whose chunk goes on after the
                                 ; pairs (FLIPPER-SPEC 38): a byte, the
@@ -729,6 +731,61 @@ FFBK_PAIR   equ 2               ; word: 0, or - the VGA alone - THEIR POSES ARE
                                 ; pose showing, the pose wanted), an offset
                                 ; from there: a count byte, then FFBC_SIZE a
                                 ; rectangle. None holds a byte another does
+FFBK_LOOSE  equ 4               ; word: 0, or offset of THE LOOSE SPRITES
+                                ; (FLIPPER-SPEC 81; ffloose.inc), FFLO_*
+FFBK_PLAY   equ 6               ; word: what only the engine reads (past what
+                                ; a module copies: FFKY_*, ffk640a.inc)
+FFBK_SEG    equ 8               ; word: 1, on the Hercules: those sprites' poses
+                                ; are in FFL_MAP1's segment, behind the regions
+FFBK_PAL    equ 10              ; word: the VGA: 0, or THE PALETTE BY STATE's
+                                ; block in the ball's chunk (FLIPPER-SPEC 82;
+                                ; ffvpal.inc). The CGA: 0, or offset here of a
+                                ; pair of bytes a look - 3D8h, 3D9h
+FFBK_SIZE   equ 12
+FFVP_LOOK   equ 80h             ; FFV_PAL with AL this, before the sync: ES:SI =
+                                ; FFPL_*, what the state wants of the colours
+FFPL_LOOK   equ 0               ; byte: 0 to 3 VIDEO's four, 4 Turbo, 5 BOOT, 6 to
+                                ; 9 SCREEN SAVER by VIDEO, 10 tilt
+FFPL_HOLD   equ 1               ; byte: no run moves (HALT)
+FFPL_WAKE   equ 2               ; word: the runs awake, a bit each
+FFPL_HIT    equ 4               ; byte: another number each time the ball is struck
+FFPL_HEAT   equ 5               ; byte: 0 to 3
+FFPL_SKIN   equ 6               ; byte: which ball
+FFPL_MUL    equ 7               ; 13 bytes: a run's time a step, in sixteenths
+FFPL_Q      equ 20              ; 98 bytes: entries 158 up, how lit: 0 to
+FFPL_LIT    equ 16              ; ...this; more: halfway to white
+FFPL_SIZE   equ FFPL_Q + 98
+FFV_CSET    equ 81h             ; FFV_POSE with AH this, the CGA's: AL = the look,
+                                ; whose two registers go at the next sync
+FFLO_FIRST  equ 0               ; word: the first sprite of theirs, two a slot
+FFLO_NSLOT  equ 2               ; byte: slots (FFLO_MAX at most)
+FFLO_NPIC   equ 3               ; byte: pictures
+FFLO_PICS   equ 4               ; word: offset of FFLP_SIZE bytes a picture
+FFLO_SLOTS  equ 6               ; ...then the slots, FFLS_SIZE bytes each
+FFLO_MAX    equ 5
+FFLS_CW     equ 0               ; byte: THE CELL, where a slot's picture is made:
+FFLS_CH     equ 1               ; ...bytes a line, lines...
+FFLS_C      equ 2               ; ...word: its place - on the VGA in VRAM, 80 to
+                                ; a line; else in the pose store's segment
+FFLS_S0     equ 4               ; words, the VGA's: two places, in turn, for the
+FFLS_S1     equ 6               ; plate under the thing
+FFLS_SIZE   equ 8
+FFLP_W      equ 0               ; a picture: bytes a line, lines...
+FFLP_H      equ 1
+FFLP_HX     equ 2               ; signed bytes: from its left edge to its place,
+FFLP_HY     equ 3               ; world pixels; from its first line, card lines
+FFLP_DATA   equ 4               ; word: the VGA, in the ball's chunk: byte n, n x
+                                ; words (first row x 80, runs, pixels), each a
+                                ; frame as ffv_planes reads one. The others, in
+                                ; the pose store's segment: W x H of mask (a
+                                ; set bit keeps the table), then of picture
+FFLP_SIZE   equ 6
+FFV_LOOSE   equ 80h             ; FFV_POSE with AH this: AL = a slot, DX = the
+                                ; picture (0FFh: away; FFLX_BALL + n: frame n
+                                ; of the ball), CX = its place's x, world
+                                ; pixels, SI = its card line. BEFORE FFV_ROWS
+                                ; and FFV_BALLC, as a pose is
+FFLX_BALL   equ 0100h
 FFBC_SRC    equ 0               ; word: from FFJ_STORE
 FFBC_DST    equ 2               ; word: on the glass (VRAM)
 FFBC_W      equ 4               ; byte: addresses a row

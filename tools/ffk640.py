@@ -20,6 +20,8 @@ Where each thing comes from (all under docs/plans/floppy-flipper/):
 import argparse
 import importlib.util
 import json
+import math
+import re
 import struct
 import sys
 from pathlib import Path
@@ -30,6 +32,20 @@ import fftable as F                                # noqa: E402
 
 DIR = F.PLAN / "k640"
 A = F.abi("ffk640a.inc")
+
+
+def _places():
+    """FFKY_*: ffk640a.inc's places in the engine's part of FFC_FLIP."""
+    at = 6 * A["FFKQ_N"]
+    for line in (ROOT / "apps/flipper/ffk640a.inc").read_text().splitlines():
+        m = re.match(r"^\s+FFKY\s+(\w+),\s*([\d *]+)", line)
+        if m:
+            A["FFKY_" + m.group(1)] = at
+            at += eval(m.group(2), {}, {})                        # noqa: S307
+    A["FFKY_SIZE"] = at
+
+
+_places()
 CARDS = F.CARDS
 NFLIP, NCHIP = 4, 24
 CHIP0 = 158                                       # the first chip's palette entry (the art's `chips`)
@@ -207,7 +223,7 @@ def coll_chunks():
 OUT = DIR / "out"
 DISPLAYS = [(176, 54), (96, 412)]                 # the two glass displays (klayout.py)
 NPOSE = F.NPOSE
-_PIC, _ART = {}, {}
+_PIC, _ART, _STRIP = {}, {}, {}
 
 
 def picture():
@@ -238,12 +254,21 @@ def line_of(card, y):
     return y * 936 // 600 if card == "herc" else y        # (kcards.py's Card.win)
 
 
+def strip(card, rid, pose):
+    """Prop `rid`'s own picture `pose` for a card, as its strip has it."""
+    import numpy as np
+    x, y, w, h = picture()[3][rid]["strip"][card][pose]
+    if (rid, card) not in _STRIP:
+        _STRIP[rid, card] = np.array(_open("props/%s-%s.png" % (rid, card)))
+    return _STRIP[rid, card][y:y + h, x:x + w]
+
+
 def posed(card, ground, rid, pose, place=(0, 0)):
     """A copy of the card's picture with prop `rid` in `pose` at a place."""
     import numpy as np
     r = picture()[3][rid]
-    x, y, w, h = r["strip"][card][pose]
-    cut = np.array(_open("props/%s-%s.png" % (rid, card)))[y:y + h, x:x + w]
+    cut = strip(card, rid, pose)
+    h, w = cut.shape
     k = 2 if card == "herc" else 1
     x0, y0 = (r["box"][0] + place[0]) * k, line_of(card, r["box"][1] + place[1])
     a = ground.copy()
@@ -396,18 +421,43 @@ def kept(card, f):
     """The pictures the store keeps of a sprite, each a list of rows: a
     flipper's clean box and its poses' bands; any other's boxes."""
     per = PERB[card]
+    if "loose" in f:
+        return []
     if "bands" not in f:
         return f["data"]
     return [f["ground"]] + [[row[x0 * per:x1 * per] for row in box[y0:y1]]
                             for box, rects in zip(f["data"], f["bands"]) for y0, y1, x0, x1 in rects]
 
 
+# THE VGA'S 64 ADDRESSES BESIDE THE COMPOSE BUFFER, 72 lines of them (FLIPPER-
+# SPEC 81): the loose things' cells and the plate under them, which must be 80
+# to a line; and five boxes, a column each. (column, line) of each
+SIDE_BOX = dict(SPEAKER=(48, 0), SWITCH=(56, 0), DISK=(62, 0), HEAD=(71, 0), KEYH=(77, 0), KEYA=(77, 18))
+SIDE_LOOSE = dict(BUG=((16, 0), (16, 30), (16, 51)), CARD=((28, 0), (28, 30), (28, 46)),
+                  CHIP=((35, 0), (35, 18), (35, 33)), PART=((35, 48), (43, 56), (71, 60)),
+                  PC=((43, 0), (43, 30), (43, 43)))              # the cell, the two saves
+# a cell's bytes a line and lines on each card: what two places of the thing
+# that can be told as one change cover
+CELL = dict(vga=dict(BUG=(12, 30), CARD=(7, 30), PART=(5, 20), CHIP=(8, 18), PC=(5, 26)),
+            cga=dict(BUG=(12, 30), CARD=(6, 30), PART=(4, 20), CHIP=(7, 18), PC=(6, 26)),
+            herc=dict(BUG=(12, 48), CARD=(6, 48), PART=(4, 32), CHIP=(7, 30), PC=(6, 42)))
+SLOTS = ("BUG", "CARD", "PART", "CHIP", "PC")
+
+
+def side_boxes():
+    """{sprite: its (column, line)} of the boxes kept beside the compose buffer."""
+    return {A["FFKS_BOX"] + A["FFKB_" + n]: c for n, c in SIDE_BOX.items()}
+
+
 def flip_store(card):
     """Every sprite's kept() pictures, one after another: on the VGA as rows of
-    320 pixels, on the others packed."""
-    pics = [p for f in sprites(card) if "lamp" not in f for p in kept(card, f)]
+    320 pixels, but for side_boxes()'s; on the others packed, a picture that
+    is there already not again, and behind them the loose things' pictures
+    and the room their cells take."""
     if card != "vga":
-        return b"".join(F.pack_rows(p, 2 if card == "cga" else 1) for p in pics)
+        return store6(card)[0]
+    side = side_boxes()
+    pics = [p for i, f in enumerate(sprites(card)) if "lamp" not in f and i not in side for p in kept(card, f)]
     flat = b"".join(row for p in pics for row in p)
     flat += bytes(-len(flat) % 320)
     return [flat[i:i + 320] for i in range(0, len(flat), 320)]
@@ -416,9 +466,299 @@ def flip_store(card):
 _SPR = {}
 
 
+def vga_side_rows():
+    """The 72 lines after the table as an FFC_ART band: side_boxes()'s."""
+    rows = [bytearray(320) for _ in range(F.SIDE_H)]
+    fl = sprites("vga")
+    taken = [bytearray(80) for _ in range(F.SIDE_H)]
+    for i, (col, r) in side_boxes().items():
+        w = fl[i]["w"]
+        for j, row in enumerate([row for box in fl[i]["data"] for row in box], r):
+            assert col >= 16 and not any(taken[j][col:col + w]), "the boxes beside the compose buffer lie over each other"
+            taken[j][col:col + w] = b"\1" * w
+            rows[j][col * 4:col * 4 + len(row)] = row
+    for n, v in SIDE_LOOSE.items():
+        for k, (c, r) in enumerate(v):
+            w, h = CELL["vga"][n] if k == 0 else slot_size("vga", n)
+            assert c >= 16 and c + w <= 80 and r + h <= F.SIDE_H, n
+            for j in range(r, r + h):
+                assert not any(taken[j][c:c + w]), "%s's place %d is over another's" % (n, k)
+                taken[j][c:c + w] = b"\1" * w
+    return [bytes(r) for r in rows]
+
+
+def flip_store6():
+    """The Hercules's flippers, which are kept behind the regions grid (their
+    six whole boxes are more than the room behind the blur frames)."""
+    return b"".join(F.pack_rows(p, 1) for f in sprites("herc")[:NFLIP] for p in f["data"])
+
+
+def store6(card):
+    """A small card's pose store: (its bytes, {sprite: where its pictures begin},
+    {a loose picture: where it is}, {a slot: its three places})."""
+    if card in _STORE:
+        return _STORE[card]
+    bits = 2 if card == "cga" else 1
+    out, at, seen = bytearray(), {}, {}
+    for i, f in enumerate(sprites(card)):
+        if "loose" in f:
+            continue
+        if card == "herc" and i < NFLIP:
+            at[i] = A["FFT_REGB"] + sum(6 * g["w"] * g["h"] for g in sprites(card)[:i])
+            continue
+        b = b"".join(F.pack_rows(p, bits) for p in f["data"])
+        if b not in seen:
+            seen[b] = len(out)
+            out += b
+        at[i] = seen[b]
+    pics = {}
+    for k, (px, hx, hy, hole) in enumerate(loose_pics(card)):
+        keep = (1 << bits) - 1
+        pics[k] = len(out)
+        out += F.pack_rows([[keep if v == hole else 0 for v in r] for r in px.tolist()], bits)
+        out += F.pack_rows([[0 if v == hole else v for v in r] for r in px.tolist()], bits)
+    cells = {}
+    for n in SLOTS:
+        cw, ch = CELL[card][n]
+        w, h = slot_size(card, n)
+        assert w <= cw and h <= ch
+        cells[n] = [len(out), 0, 0]               # (the plate is the picture's: nothing to keep)
+        out += bytes(cw * ch)
+    _STORE[card] = (bytes(out), at, pics, cells)
+    return _STORE[card]
+
+
+_STORE, _LOOSE = {}, {}
+BUGS = ("e0", "e1", "ne0", "ne1", "se0", "se1", "s0", "s1", "w0", "w1", "sw0", "sw1", "squash", "puff", "fixed", "hole")
+CARDN = ("video", "sound", "memory", "disk", "turbo")
+
+
+def loose_pics(card):
+    """Every loose picture of a card, FFKX_*'s order: (its pixels, whole bytes
+    wide, from its left edge to its place in world pixels, from its first
+    line to it in card lines, the value of a hole)."""
+    if card in _LOOSE:
+        return _LOOSE[card]
+    import numpy as np
+    props, out = picture()[3], []
+    hole = {"vga": 255, "cga": 4, "herc": 2}[card]
+
+    def add(rid, pose, mirror=None, odd=False):
+        r = props[rid]
+        x0, y0, x1, _ = r["at"][pose]
+        px = strip(card, rid, pose + ("+2" if odd and card != "vga" else ""))
+        if mirror:
+            px, x0 = px[:, ::-1], -x1
+        # (the lines: from the first of its places)
+        py = r["places"][0][1]
+        hy = line_of(card, py) - line_of(card, py + y0)
+        out.append((np.array(px), -x0 + (2 if odd and card != "vga" else 0), hy, hole))
+    for n in BUGS:
+        m = props["bug"]["mirror"].get(n)
+        add("bug", m or n, m)
+    for n in CARDN:
+        add("card", n)
+    for n in ("part", "spark"):
+        add("part", n)
+    for odd in (False, True):
+        for n in ("up", "tilt", "tilt_l", "bits"):
+            add("chip_out", n.replace("_l", ""), n == "tilt_l", odd)
+    assert len(out) == A["FFKX_N"]
+    for px, hx, hy, _ in out:
+        assert px.shape[1] % PERB[card] == 0 and (card == "vga" or px.shape[1] // PERB[card] in (4, 6, 8)) and -128 <= hx < 128 and -128 <= hy < 128
+    _LOOSE[card] = out
+    return out
+
+
+def slot_size(card, slot):
+    """The most bytes a line and lines a slot's thing covers (the VGA: an
+    address more, for a place that is not a whole one)."""
+    if slot == "PC":
+        return {"vga": (5, 13), "cga": (6, A["FFB_RHC"] if "FFB_RHC" in A else 13), "herc": (6, 20)}[card]
+    first = {"BUG": 0, "CARD": A["FFKX_CARD"], "PART": A["FFKX_PART"], "CHIP": A["FFKX_CHIP"]}[slot]
+    last = {"BUG": A["FFKX_CARD"], "CARD": A["FFKX_PART"], "PART": A["FFKX_CHIP"], "CHIP": A["FFKX_N"]}[slot]
+    pics = [p[0].shape for p in loose_pics(card)[first:last]]
+    return max(w for _, w in pics) // PERB[card] + (card == "vga"), max(h for h, _ in pics)
+
+
+def keep_whole():
+    """[(first, past) Hercules line] where a loose thing may be: each lies in
+    one claim of the picture, as a box does."""
+    props, out = picture()[3], []
+    for rid in ("bug", "part", "chip_out"):
+        lo = min(at[1] for at in props[rid]["at"].values())
+        hi = max(at[3] for at in props[rid]["at"].values())
+        ys = [p[1] for p in props[rid]["places"]] + ([128] if rid == "part" else [])
+        out.append((line_of("herc", min(ys) + lo) - 1, line_of("herc", max(ys) + hi) + 2))
+    out.append((line_of("herc", 58 - 8) - 1, line_of("herc", 91 + 8) + 2))
+    pc = json.loads((DIR / "k640.table.json").read_text())["pc"]
+    ln = lambda v: v / 256 / 1.2 * 1.56                           # noqa: E731
+    out.append((int(ln(pc["y"] - pc["top"])) - 12, int(ln(pc["y"])) + 12))
+    return out
+
+
+def loose_chunk(card, base):
+    """The loose pictures as the VGA's module reads them, to lie at `base` in
+    the ball's chunk -> (bytes, {picture: where it is})."""
+    out, pics, seen = bytearray(), {}, {}
+    for k, (px, hx, hy, hole) in enumerate(loose_pics(card)):
+        rows = px.tolist()
+        segs, r0 = [], 0
+        while r0 < len(rows):
+            r1 = len(rows)
+            while True:                           # as many rows as the reader's straight code has runs for
+                part = [[255 if v == hole else 0 for v in r] for r in rows[r0:r1]]
+                try:
+                    runs, _ = F.vga_runs(part)
+                    if max(_counts(runs)) <= A["FFBV_MAXRUN"]:
+                        break
+                except AssertionError:
+                    pass
+                r1 -= 1
+            data = bytes(v for p in range(4) for r in rows[r0:r1] for v in r[p::4] if v != hole)
+            segs.append((r0 * 80, bytes(runs), data))
+            r0 = r1
+        key = repr(segs)
+        if key in seen:
+            pics[k] = seen[key]
+            continue
+        at = base + len(out)
+        tail, head = b"", bytes([len(segs)])
+        d0 = at + 1 + 6 * len(segs)
+        for r, runs, data in segs:
+            head += struct.pack("<HHH", r, d0 + len(tail), d0 + len(tail) + len(runs))
+            tail += runs + data
+        out += head + tail
+        pics[k] = seen[key] = at
+    return bytes(out), pics
+
+
+def _counts(runs):
+    """How many runs each plane of a stream has."""
+    out, i = [], 0
+    while i < len(runs):
+        out.append(runs[i])
+        i += 1 + 2 * runs[i]
+    assert len(out) == 4
+    return out
+
+
+def play_block(card):
+    """The engine's part of FFC_FLIP: ffk640a.inc FFKY_*."""
+    props, rate = picture()[3], F.RATES[card]
+    steps = lambda s: max(1, min(253, round(s * rate)))           # noqa: E731
+    head, tail = bytearray(A["FFKY_SIZE"]), bytearray()
+
+    def seq(name, levels, loop=False):
+        """levels: for VIDEO 0, 1, 2 up, [(pose number, seconds or None)]."""
+        for v, lst in enumerate(levels):
+            b = bytearray()
+            for pose, sec in lst:
+                if None not in (pose, sec):        # (no time: it rests there, which is its state's own picture;
+                                                   # no pose: this card has not got it)
+                    b += bytes([pose, steps(sec)])
+            b += b"\xfe" if loop else b"\xff"
+            struct.pack_into("<H", head, 6 * A["FFKQ_" + name] + 2 * v, A["FFKY_SIZE"] + len(tail))
+            tail.extend(b)
+
+    def play(name, rid, key=None, number=None, loop=False):
+        p = props[rid]["play"]
+        number = number or (lambda n, p=poses_of(card, rid): p.index(n) if n in p else None)
+        if key:
+            levels = [p[key]] * 3
+        else:
+            levels = [p["0"], p.get("1", p["0"]), p.get("2", p.get("1", p["0"]))]
+        seq(name, [[(number(n), s) for n, s in lst] for lst in levels], loop)
+    play("CAP", "cap0")
+    play("SLING", "sling")
+    play("SPEAKER", "speaker")
+    play("SWITCH", "switch")
+    play("SWLIT", "switch", "SWITCHLIT")
+    play("DOOR", "door")
+    play("DISK", "disk")
+    d = poses_of(card, "disk")
+    head[A["FFKY_SEAT"]] = d.index("seat")
+    out = [(d.index(n) if n in d else None, 0.09) for n in ("in2", "in1")]
+    seq("DISKOUT", [[], out, out])
+    assert props["disk"]["play"]["last 0.18 s"] == [["in2", 0.09], ["in1", 0.09], ["none", None]]
+    play("HEAD", "head", loop=True)
+    p = props["anykey"]["play"]
+    # (the VGA's bar has no lit picture: the lamp says it)
+    lit = 0 if card == "vga" else 1
+    seq("PRESS", [[(poses_of(card, "anykey").index("down"), p["LAUNCH"][0][1])]] * 3)
+    seq("ANYKEY", [[(lit, p["0"][0][1]), (0, p["0"][1][1])]] * 3, True)
+    seq("KEY", [[(1, props["key_h"]["play"]["0"][0][1])]] * 3)
+    seq("FAN", [[(k, s) for k, (_, s) in enumerate(props["fan"]["play"]["0"])]] * 3, True)
+    play("BUGHIT", "bug", "BUG", lambda n: BUGS.index(n))
+    c = props["card"]["play"]
+    assert [s for s, _ in c["0"]] == ["at line 72", "at its level's lamp"]
+    assert [s for s, _ in c["1"]] == ["at line 58", "line 72", "2 lines past its lamp", "at its lamp"]
+    c0, c1 = ([s for _, s in c[k]] for k in "01")
+    seq("CARD", [[(1, c0[0]), (3, c0[1])]] + [list(enumerate(c1))] * 2)
+    q = [s for _, s in props["part"]["play"]["1"]]
+    seq("PART", [[]] + [list(enumerate(q))] * 2)
+    play("CHIP", "chip_out", None, lambda n: ("up", "tilt", "tilt_l", "bits").index(n))
+    y = lambda n: A["FFKY_" + n]                                  # noqa: E731
+    # the bug: where it stands, and a third and two thirds of the way on
+    places, ways = props["bug"]["places"], "e se ne se se e se s s sw w w hole".split()
+    for i, (px, py) in enumerate(places):
+        nx, ny = places[min(12, i + 1)]
+        for k in range(3):
+            n = BUGS.index("hole") if ways[i] == "hole" else BUGS.index(ways[i] + "0") + (k == 1)
+            x, ln = px + (nx - px) * k / 3, line_of(card, round(py + (ny - py) * k / 3))
+            x = round(x) if card == "vga" else round(x / 4) * 4    # (a whole byte: KPROPS.md, the engine's note 2)
+            struct.pack_into("<BHH", head, y("BUG") + 15 * i + 5 * k, n, x, ln)
+    card_at = props["card"]["places"]
+    struct.pack_into("<5H", head, y("CARDX"), *[p[0] for p in card_at])
+    lines = [58, 72] + [v for lv in (1, 2, 3) for v in (89 - 11 * (lv - 1) + 2, 89 - 11 * (lv - 1))]
+    struct.pack_into("<8H", head, y("CARDY"), *[line_of(card, v) for v in lines])
+    part = props["part"]["places"]
+    struct.pack_into("<9H", head, y("PARTX"), *[p[0] + (0 if card == "vga" else -(p[0] % 4)) for p in part])
+    struct.pack_into("<3H", head, y("PARTY"), *[line_of(card, v) for v in (128, 136, 141)])
+    chips = props["chip_out"]["places"]
+    assert all(chips[i] == [chips[i & 7][0], chips[i & 24][1]] for i in range(NCHIP))
+    struct.pack_into("<8H", head, y("CHIPX"), *[chips[i][0] for i in range(8)])
+    struct.pack_into("<3H", head, y("CHIPY"), *[line_of(card, chips[i][1]) for i in (0, 8, 16)])
+    # the captive ball: its x, and the frame of sixteen turns of a ball that
+    # rolls straight up: the pole goes round in the plane of y and z
+    import json
+    pc = json.loads((DIR / "k640.table.json").read_text())["pc"]
+    struct.pack_into("<H", head, y("PCX"), pc["x"] >> 8)
+    poles = F.pole_map()
+    for i in range(16):
+        a = 2 * math.pi * i / 16
+        cell = min(31, int((-math.sin(a) + 1) * 16))
+        head[y("PCFR") + i] = poles[(0 if math.cos(a) >= 0 else 1024) + cell * 32 + 16]
+    return bytes(head + tail)
+
+
+# the boxes every card has, FFKB_*'s order, and the pictures of each: the first
+# is the plate
+BOXES_POSES = dict(cap0=("rest", "up", "down"), cap1=("rest", "up", "down"), cap2=("rest", "up", "down"),
+                   sling=("rest", "kick", "back"), speaker=("rest", "out", "inn"), switch=("on", "mid", "slam", "off"),
+                   door=("open", "shut", "up1", "up2", "up3"), disk=("none", "in1", "in2", "seat"),
+                   head=("t0", "t1", "t2", "t3"), anykey=("up", "lit", "down"), key_h=("up", "down"),
+                   key_a=("up", "down"), turbo=("out", "in"))
+# the small cards' lamps, FFKL_*'s order: how many, what moves them (FFJC_*)
+LAMPS = (("level", 15, "SLOW"), ("want", 5, "SLOW"), ("parts", 9, "SLOW"), ("op", 5, "MUST"), ("prog", 5, "SLOW"),
+         ("drive", 1, "SLOW"), ("boot", 1, "SLOW"), ("heat", 7, "SLOW"), ("extra", 1, "SLOW"), ("sign", 1, "SLOW"),
+         ("save", 1, "SLOW"), ("fan", 1, "AMB"))
+
+
+# what the VGA has not the room for (the first to go by KPROPS.md: the door has
+# one place between shut and open, the disk one on its way, the sling no settle), and the bar's
+# lit picture, which is a lamp there
+VGA_NOT = {("anykey", "lit"), ("door", "up1"), ("door", "up3"), ("disk", "in1"), ("sling", "back")}
+
+
+def poses_of(card, rid):
+    return [n for n in BOXES_POSES[rid] if card != "vga" or (rid, n) not in VGA_NOT]
+
+
 def sprites(card):
-    """Every sprite of a card: the left, right, upper and middle flipper, then
-    the 24 chips."""
+    """Every sprite of a card, in ffk640a.inc's order: the left, right, upper
+    and middle flipper, the 24 chips, the boxes, two a loose thing (their box
+    and picture are made as the game runs) and the small cards' lamps."""
     if card in _SPR:
         return _SPR[card]
     plate, fl = layers()[card]
@@ -435,6 +775,27 @@ def sprites(card):
         assert (posed(card, plate, rid, "in", place) == plate).all(), "chip %d's `in` is not the %s plate" % (k, card)
         f = boxed(card, [plate, posed(card, plate, rid, "gone", place)], plate)
         out.append(dict(f, rows=[(0, f["h"])] * 2, drv=("DROP", k), cls="MUST"))
+
+    def prop(rid, poses, cls, place=(0, 0)):
+        pics = [posed(card, plate, rid, n, place) for n in poses]
+        assert (pics[0] == plate).all(), "%s's `%s` is not the %s plate" % (rid, poses[0], card)
+        out.append(dict(boxed(card, pics, plate), drv=("EVENT", 0), cls=cls))
+    assert len(out) == A["FFKS_BOX"]
+    for rid, poses in BOXES_POSES.items():
+        prop(rid, poses_of(card, rid),
+             {"door": "MUST", "head": "SLOW", "disk": "MUST", "key_h": "SLOW", "key_a": "SLOW"}.get(rid, "FAST"))
+    assert len(out) == A["FFKS_LOOSE"]
+    for _ in range(2 * A["FFKO_N"]):
+        out.append(dict(loose=1, x=0, y=0, w=1, h=1, rows=[(0, 1)], drv=("EVENT", 0), cls="MUST"))
+    if card != "vga":
+        assert len(out) == A["FFKS_LAMP"]
+        rec = picture()[3]
+        for name, n, cls in LAMPS:
+            for k in range(n):
+                rid, place = (name, (rec[name].get("places") or [(0, 0)] * (k + 1))[k]) if name != "op" else ("op%d" % k, (0, 0))
+                prop(rid, rec[rid]["poses"], cls, place)
+        assert len(out) == A["FFKS_LAMP"] + A["FFKL_N"]
+    assert len(out) <= A["FFJ_MAXSPR" if card == "vga" else "FFJ_MAXSPR2"]
     _SPR[card] = out
     return out
 
@@ -444,17 +805,37 @@ def flip_chunk(card, store):
     fl = sprites(card)
     n, per = len(fl), PERB[card]
     b, at = bytearray(A["FFJ_FLIP"] + n * A["FFJF_SIZE"]), 0
+    side = side_boxes() if card == "vga" else {}
+    where = None if card == "vga" else store6(card)[1]
+    rows, cols = {}, {}                           # (the same lines, the same colours: once)
     for i, f in enumerate(fl):
         rec = A["FFJ_FLIP"] + i * A["FFJF_SIZE"]
         if "lamp" in f:
-            core, halo, cols = f["lamp"]
-            struct.pack_into("<HHHHHH", b, rec, core, halo, 0, len(cols), len(b), 0)
-            b += b"".join(cols)
+            core, halo, cols_ = f["lamp"]
+            c = b"".join(cols_)
+            if c not in cols:
+                cols[c] = len(b)
+                b += c
+            struct.pack_into("<HHHHHH", b, rec, core, halo, 0, len(cols_), cols[c], 0)
             continue
-        struct.pack_into("<HHHHHH", b, rec, f["x"], f["y"], f["w"], f["h"], at, len(b))
+        if "bands" in f:
+            struct.pack_into("<HHHHHH", b, rec, f["x"], f["y"], f["w"], f["h"], at, len(b))
+        else:
+            r = bytes(v for p in f["rows"] for v in p)
+            if r not in rows:
+                rows[r] = len(b)
+                b += r
+            if "loose" in f:
+                src = 0
+            elif i in side:                       # (below 0: beside the compose buffer)
+                src = (F.SIDE_Y + side[i][1]) * 80 + side[i][0] - store & 0xFFFF
+            else:
+                src = at if card == "vga" else where[i]
+            struct.pack_into("<HHHHHH", b, rec, f["x"], f["y"], f["w"], f["h"], src, rows[r])
         for a0, a1 in f["rows"]:
             assert 0 <= a0 < a1 <= f["h"] <= 255
-            b += bytes([a0, a1])
+            if "bands" in f:
+                b += bytes([a0, a1])
         if "bands" in f:
             assert i < NFLIP and f["w"] < 256
             at += f["w"] * f["h"]
@@ -465,15 +846,34 @@ def flip_chunk(card, store):
                     struct.pack_into("<BBBBH", e, A["FFBD_B"] + j * A["FFBB_SIZE"], x0, y0, x1 - x0, y1 - y0, at)
                     at += (x1 - x0) * (y1 - y0)
                 b += e
-        else:
+        elif card == "vga" and i not in side and "loose" not in f:
             at += len(f["data"]) * f["w"] * f["h"]
-    assert at == sum(len(row) // per for f in fl if "lamp" not in f for p in kept(card, f) for row in p)
+    assert at == sum(len(row) // per for i, f in enumerate(fl) if card == "vga" and "lamp" not in f and i not in side
+                     for p in kept(card, f) for row in p)
     b += bytes(len(b) & 1)
     struct.pack_into("<HHHHH", b, 0, NPOSE, store, n, len(b), max(1, round(F.RATES[card] / 6)))
     struct.pack_into("<H", b, A["FFJ_FLS"], len(b))
-    b += struct.pack("<HH", NFLIP, len(ball_chunk(card, False)) if card == "vga" else 0)
+    at = len(b)
+    b += bytes(A["FFBK_SIZE"])
+    struct.pack_into("<HHH", b, at, NFLIP, len(ball_chunk(card, False)) if card == "vga" else 0, len(b))
+    struct.pack_into("<H", b, at + A["FFBK_SEG"], card == "herc")
+    if card == "vga":
+        base = len(ball_chunk(card, False)) + len(change_table(card))
+        pics = loose_chunk(card, base)[1]
+        cells = {k: [(F.SIDE_Y + r) * 80 + c for c, r in v] for k, v in SIDE_LOOSE.items()}
+    else:
+        pics, cells = store6(card)[2:]
+        pics = {k: v + store for k, v in pics.items()}
+        cells = {k: [c + store for c in v] for k, v in cells.items()}
+    los = len(b)
+    b += struct.pack("<HBBH", A["FFKS_LOOSE"], len(SLOTS), len(pics), los + A["FFLO_SLOTS"] + len(SLOTS) * A["FFLS_SIZE"])
+    for k in SLOTS:
+        b += struct.pack("<BBHHH", *CELL[card][k], *cells[k])
+    for k, (px, hx, hy, _) in enumerate(loose_pics(card)):
+        b += struct.pack("<BBbbH", px.shape[1] // per, px.shape[0], hx, hy, pics[k])
+    b += bytes(len(b) & 1)
     struct.pack_into("<H", b, 6, len(b))
-    box = lambda f: "lamp" not in f                               # noqa: E731
+    box = lambda f: "lamp" not in f and "loose" not in f          # noqa: E731
     pairs = [(i, j) for i in range(n) for j in range(i + 1, n) if box(fl[i]) and box(fl[j])
              and fl[i]["x"] < fl[j]["x"] + fl[j]["w"] and fl[j]["x"] < fl[i]["x"] + fl[i]["w"]
              and fl[i]["y"] < fl[j]["y"] + fl[j]["h"] and fl[j]["y"] < fl[i]["y"] + fl[i]["h"]]
@@ -484,6 +884,9 @@ def flip_chunk(card, store):
     struct.pack_into("<H", b, A["FFJ_PAIR"], len(b))
     b += bytes([len(pairs)]) + bytes(v for p in pairs for v in p) + b"\0\0"   # (no flipper's rectangles)
     assert len(b) <= A["FFJ_BYTESV" if card == "vga" else "FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
+    b += bytes(len(b) & 1)
+    struct.pack_into("<H", b, at + A["FFBK_PLAY"], len(b))
+    b += play_block(card)
     return bytes(b)
 
 
@@ -550,7 +953,10 @@ def ball_chunk(card, changes=True):
     pose store is video memory: nothing is read there)."""
     b = _BALL_CHUNK(card)
     b += bytes(len(b) & 1)
-    return b + change_table(card) if card == "vga" and changes else b
+    if card != "vga" or not changes:
+        return b
+    b += change_table(card)
+    return b + loose_chunk(card, len(b))[0]
 
 
 def ball_palette():
@@ -621,11 +1027,11 @@ def describe():
     """This table into fftable: from here fftable.build() is 640K's."""
     F.use(A=A, TABLE=dict(name=b"640K", engine=A["FFENG_K640"]), DISPLAYS=DISPLAYS, CYCLES=cycles(),
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk,
-          coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side=dict, flip_store=flip_store,
+          coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store,
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,
           clip_blob=lambda card=None: None, attract_chunk=lambda: None,
           ball_pixels=ball_pixels, ball_chunk=ball_chunk, ball_palette=ball_palette, _ball=lambda: (None, _Poles()),
-          POLE0=tuple(ball_()["start"]))
+          POLE0=tuple(ball_()["start"]), flip_store6=flip_store6, keep_whole=keep_whole)
     return F
 
 
