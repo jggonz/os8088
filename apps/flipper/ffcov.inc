@@ -35,12 +35,15 @@ ffv_under:  db 0                ; this image's ball is on the floor AND its
 ffv_ounder: db 0                ; ...and the ball on the glass was
 ffv_cy0:    dw 0                ; the fine map's first line, and the one past
 ffv_cy1:    dw 0                ; its last
+ffv_cyn:    dw 0                ; the near map's first line, and the lines it
+ffv_cyh:    dw 0                ; has rows for (FFCOV_NEAR)
 ffv_cx0:    dw 0                ; its first address, less FFCV_PAD's place:
                                 ; [ffv_cov + (line - cy0) x stride + address
                                 ; - ffv_cx0] is the map's byte
 ffv_cstr:   dw 0                ; its bytes a line
 ffv_near:   dw 0                ; the near map, in the block's segment
 ffv_cvl:    dw 0
+ffv_cskip:  dw 0
 %endmacro
 
 ; ...and the map itself, the module's last bytes (they are all 0 on the disk)
@@ -78,6 +81,10 @@ ffv_covinit:
     mov [ffv_cx0], ax
     lea ax, [bx + FFCV_NEAR]
     mov [ffv_near], ax
+    mov ax, [es:bx + FFCV_NY0]
+    mov [ffv_cyn], ax
+    mov ax, [es:bx + FFCV_NYH]
+    mov [ffv_cyh], ax
     mov dx, [es:bx + FFCV_LINES]
     mov si, [es:bx + FFCV_ROWS]
     add si, bx
@@ -120,25 +127,38 @@ ffv_covinit:
 
 ; -----------------------------------------------------------------------------
 ; FFCOV_NEAR - THE LOOK: %1 = the box's first address, %2 = its first line
-; (words in memory), ES = the block's segment. ZF = 0 when a box that begins
-; there can lie on cover. Clobbers AX, BX, CX, DI
+; (words in memory), %3 = where to go when a box that begins there cannot
+; lie on cover; falls through when it can. %4 (optional) = an instruction
+; that makes ES the block's segment, done only once the line is in the
+; map's. Clobbers AX, BX, CX, DI.
+; THE LINES FIRST (the optimisation pass, FLIPPER-SPEC 60.6): the near map
+; has rows only for the lines a box can reach cover from, and a box that
+; begins outside them is out in one compare - the flippers' end of the
+; table is below every rail, and it is where the ball spends its time and
+; the frames are dearest
 ; -----------------------------------------------------------------------------
-%macro FFCOV_NEAR 2
+%macro FFCOV_NEAR 3-4
     mov bx, %2
-    shr bx, 1
-    and bl, 0FEh                ; 2 x (line / 4)
-    mov di, bx
+    sub bx, [ffv_cyn]           ; (a line above the map's wraps: one compare)
+    cmp bx, [ffv_cyh]
+    jae %3
+%if %0 = 4
+    %4
+%endif
+    and bl, 0FCh                ; FFCV_NEARB (16) bytes for every 4 lines
     shl bx, 1
     shl bx, 1
-    add bx, di                  ; FFCV_NEARB bytes for every 4 lines
     mov cx, %1
     mov di, cx
     shr di, 1
     shr di, 1
     shr di, 1
     add bx, [ffv_near]
+    mov al, [es:bx + di]        ; (eight addresses with nothing near: out
+    or al, al                   ; before the bit is found)
+    jz %3
     and cl, 7
-    mov al, 1
-    shl al, cl
-    test [es:bx + di], al
+    inc cx
+    shr al, cl                  ; CF = the address's bit
+    jnc %3
 %endmacro
