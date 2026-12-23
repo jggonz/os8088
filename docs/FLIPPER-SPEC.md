@@ -6002,6 +6002,13 @@ Held on the host to an exact rotation, 18,000 turns a speed: wrong by 0.7 of a d
 the mean at a travel of 5, 1.5 at 10, 4.1 at 15; the frames stand some 18 degrees apart.
 The length stays within 3% of 1.
 
+- The travel's length, which also picks the blur frame, is `ffp_limit.m`'s: it takes the
+  two SIZES with the greater in AX, and answers in BX. For a day it was handed the signed
+  travel and read in AX: any travel to the left was the top speed, one straight up or
+  down was none (the owner: the "super fast" ball "even when it is barely moving").
+  `tests/flipper/ffroll.py` (`flipper-roll-<card>`) holds speed, blur, direction and turn
+  to the model's travel on every image: the turn is 0.4 to 0.9 of a degree out in the
+  mean, 8.9 at most.
 - While a blur frame shows, the pole is on no glass and is not turned.
 - A long image (section 24) does not turn it, and that image's turn is not made up.
 - The scripted path turns by the same routine; its segments' cosines are read by nobody.

@@ -28209,6 +28209,12 @@ SOAK += (
           "picture: flippers, props, plunger poses, the ball under the rails "
           "(FLIPPER-SPEC 44, 58.3, 60)",
           (("vga", 63), ("cga", 72), ("herc", 80)))
+    + _ff("roll", ("ffroll.py",), _FF_TEST,
+          "The ball's animation against its travel, image by image: its speed "
+          "whichever way it goes, the blur frame's switch and direction, the "
+          "pole's turn (FLIPPER-SPEC 92.2). A travel to the left was once the "
+          "top speed: a ball barely moving showed the blur",
+          (("vga", 25), ("cga", 25), ("herc", 25)))
     + _ff("camera", ("ffe2.py", "--camera"), _FF_TEST,
           "Is the view's line the dead-zone rule's on every one of 6,144 "
           "images (FLIPPER-SPEC 49)? tests/flipper/ffcam.py is the rule",

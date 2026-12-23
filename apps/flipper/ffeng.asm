@@ -2403,10 +2403,23 @@ ffe_pick:
 ffe_turn:
     mov si, ax                  ; SI, DI = the travel
     mov di, dx
+    or ax, ax                   ; (ffp_limit.m has SIZES, the greater in AX, and
+    jns .ax                     ; answers in BX)
+    neg ax
+.ax:
+    or dx, dx
+    jns .ay
+    neg dx
+.ay:
+    cmp ax, dx
+    jae .m
+    xchg ax, dx
+.m:
     call ffp_limit.m
-    cmp ax, 60
-    jbe .sp
     mov al, 60
+    cmp bx, 60
+    ja .sp
+    mov al, bl
 .sp:
     mov [ffe_spd], al
     cmp byte [ffe_long], 0
