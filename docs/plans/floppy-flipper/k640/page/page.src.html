@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>640K</title>
+<meta name="description" content="A pinball table inside a PC. It starts in green, with one beeping voice, and every card you fit changes it.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d3cab2,#2b2822);--panel:light-dark(#c2b89d,#38342c);--ink:light-dark(#1c1a15,#efe8d6);--soft:light-dark(#4c473a,#bdb49d);--key:light-dark(#ece5d2,#4a453a);--edge:light-dark(#8f866d,#14120f);--on:#c8321e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,Arial,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:18px max(16px,3vw) 48px}
+h1{font:800 clamp(28px,3.6vw,40px)/1.05 Archivo,Arial;font-stretch:115%;margin:0 0 14px}
+h2{font:800 clamp(22px,2.6vw,28px)/1.1 Archivo,Arial;font-stretch:110%;margin:0 0 8px}
+p{margin:0 0 10px;max-width:68ch}
+button,select{font:600 15px/1.2 Archivo,Arial;color:var(--ink);background:var(--key);border:0;border-bottom:4px solid var(--edge);border-radius:5px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:active{border-bottom-width:1px;translate:0 3px}
+button[aria-pressed=true]{background:var(--on);color:#fff;border-bottom-color:#7d1b0f}
+:is(button,select,summary,input,canvas):focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+#rig{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"v w" "c w";grid-template-rows:auto 1fr;gap:20px 44px;align-items:start}
+#rig>:nth-child(1){grid-area:v}#rig>:nth-child(2){grid-area:w}#ctl{grid-area:c}
+.tube{background:#0b0b0b;border-radius:16px;padding:clamp(6px,1.4vw,18px);box-shadow:inset 0 0 0 3px #000,0 0 0 clamp(6px,1.2vw,14px) var(--panel);user-select:none;-webkit-user-select:none;margin:clamp(6px,1.2vw,14px) 0}
+.tube canvas{display:block;image-rendering:pixelated;background:#000}
+#view{width:min(100%,calc((100vh - 120px)*4/3));margin:auto;aspect-ratio:4/3;touch-action:none}#whole{height:min(88vh,820px);width:auto;aspect-ratio:320/720}
+#goal{font-size:19px;line-height:1.35;margin:0 0 4px;min-height:1.35em;font-weight:600}#who{margin:0 0 12px;color:var(--soft)}
+dl{display:flex;flex-wrap:wrap;gap:2px 26px;margin:0 0 14px}dl div{display:flex;gap:8px;align-items:baseline}dt{color:var(--soft)}dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+kbd{font:600 14px Archivo,Arial;background:var(--key);border-bottom:3px solid var(--edge);border-radius:4px;padding:1px 7px;white-space:nowrap}
+#text{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px 44px;margin:36px 0 0}
+ol{margin:0;padding-left:1.4em;max-width:68ch}li{margin:0 0 8px}li::marker{font-weight:700}
+table{border-collapse:collapse}td{padding:4px 0;vertical-align:top}td:first-child{padding-right:18px;white-space:nowrap}
+details{border-top:2px solid var(--panel);margin-top:18px;padding-top:10px}details+details{margin-top:8px}summary{cursor:pointer;font-weight:700;min-height:32px}details[open] summary{margin-bottom:10px}
+#balls button{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 8px}#balls canvas{width:32px;height:31px;image-rendering:pixelated}
+.t label{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}.t h3{font-size:15px;margin:12px 0 6px}input[type=range]{width:min(100%,260px);accent-color:var(--on)}
+@media(max-width:760px){main{padding-top:10px}h1{font-size:24px;margin-bottom:6px}#rig{grid-template-columns:minmax(0,1fr) 58px;grid-template-areas:"v w" "c c";gap:14px 16px}#whole{height:auto;width:100%}.tube+.tube{padding:3px;border-radius:8px}#goal{font-size:17px;min-height:2.7em}}
+#pads{display:none}@media(pointer:coarse){#pads{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;margin:0 0 14px}#pads button{min-height:112px;touch-action:none;user-select:none;-webkit-user-select:none}#row .key4{display:none}}
+</style></head><body><main>
+<h1>640K</h1>
+<div id="rig">
+<div class="tube"><canvas id="view" width="320" height="200" tabindex="0" aria-label="The game. Left and right arrows work the flippers, Space is Turbo. On a touch screen, press the left or right half."></canvas></div>
+<div class="tube"><canvas id="whole" width="320" height="600" aria-label="The whole table"></canvas></div>
+<div id="ctl">
+<div id="pads"><button data-hold="1">Left</button><button data-key="4">Turbo</button><button data-hold="2">Right</button></div>
+<p id="goal" role="status"></p><p id="who"></p>
+<dl><div><dt>Score</dt><dd id="score">0</dd></div><div><dt>Ball</dt><dd id="ballno">1 of 3</dd></div><div><dt>Parts</dt><dd id="nparts">1</dd></div><div><dt>Best</dt><dd id="best">640,000</dd></div></dl>
+<div class="row" id="row"><button id="play" aria-pressed="false">Play</button><button id="auto" aria-pressed="true">Watch it play</button><button class="key4" data-key="4">Turbo</button><button data-key="8">Nudge left</button><button data-key="16">Nudge right</button><button id="pause" aria-pressed="false">Pause</button></div>
+<div class="row"><button id="mute">Sound on</button><button id="fm">AdLib</button><button id="spk">PC speaker</button></div>
+</div></div>
+<div id="text">
+<div><h2>What it is</h2>
+<p>A pinball table inside a PC. It starts in green, with one beeping voice. Every card you fit changes it: more colors, more of the band, more that moves.</p>
+<h2>How to play</h2>
+<ol>
+<li>Press any key to send the ball up the wire to the bus. Flip to drop it into a card slot.</li>
+<li>Cards cost parts: 1 for a slot's first card, 2 for its second, 3 for its third. Earn parts from the bug, every eighth memory chip, a hard hit on the ball in the processor, or a disk.</li>
+<li>Fit a DISK card and the drive opens. A disk runs a program for 25 seconds, and the display names the one thing to hit.</li>
+<li>Fit a TURBO card and Space makes everything faster and worth double, until it overheats.</li>
+<li>Run all five programs and fill the VIDEO slot, then shoot the drive once more to boot.</li>
+</ol></div>
+<div><h2>Keys</h2>
+<table>
+<tr><td><kbd>←</kbd> <kbd>Z</kbd> <kbd>left Shift</kbd></td><td>left and upper flippers</td></tr>
+<tr><td><kbd>→</kbd> <kbd>/</kbd> <kbd>right Shift</kbd></td><td>right and middle flippers</td></tr>
+<tr><td><kbd>Space</kbd> <kbd>↑</kbd></td><td>Turbo</td></tr>
+<tr><td><kbd>A</kbd> <kbd>D</kbd> <kbd>W</kbd></td><td>nudge left, right, up. Too much is a tilt</td></tr>
+<tr><td><kbd>P</kbd></td><td>pause</td></tr>
+<tr><td><kbd>M</kbd></td><td>sound</td></tr>
+</table>
+<p style="margin-top:12px">On a touch screen, use the big buttons, or press the left or right half of the picture.</p>
+<details><summary>Choose another ball</summary><div id="balls" class="row" role="group" aria-label="Ball"></div><p id="ballsay"></p></details>
+<details class="t"><summary>For testing</summary>
+<h3>Cards</h3><div id="tcards" class="row"></div>
+<div class="row"><button id="tparts">Give 3 parts</button><button id="tdisk">Ball into the drive</button><button id="tboot">Light BOOT</button></div>
+<h3>Start a program</h3><div id="tprog" class="row"></div>
+<h3><label for="theat">Turbo heat</label></h3><input id="theat" type="range" min="0" max="100" value="0">
+<h3>Steps a second (starts a new game)</h3><div class="row"><button data-rate="140" aria-pressed="true">140</button><button data-rate="120" aria-pressed="false">120</button><button data-rate="100" aria-pressed="false">100</button></div>
+<h3>The last ball</h3><p id="tlast"></p></details>
+</div></div>
+</main>
+<script id="data" type="application/json">/*DATA*/</script>
+<script>/*FFSIM*/</script>
+<script>/*KSIM*/</script>
+<script>/*KSOUND*/</script>
+<script>/*KPAGE*/</script>
+<script>/*KPROPS*/</script>
+<script>/*KDOM*/</script>
+</body></html>

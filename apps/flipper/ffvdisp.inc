@@ -374,6 +374,10 @@ ffv_v_dtext:
     cld
     cmp al, 3
     je .bar
+    cmp al, 4
+    jne .line
+    jmp .pic
+.line:
     push ax
     push ds
     push es
@@ -427,6 +431,62 @@ ffv_v_dtext:
     xor al, al
     call fd_bar
 .out:
+    FF_VERB_OUT
+.pic:
+    ; DOT ROWS 16 TO 23 AS THEY ARE TO BE (FLIPPER-SPEC 58.5), 16 canvas bytes
+    ; each at the engine's ES:SI: a row's bytes from the first that differs
+    ; are stored, and the span from there to the last that differs is marked
+    ; - a blink of one cell is its four bytes on six rows, not eight rows
+    push ds
+    push es
+    pop ds
+    pop es                      ; DS:SI = the engine's rows, ES = ours
+    mov di, fd_tcv + 16 * FD_ROWB
+    mov dh, 16
+.pr:
+    mov cx, FD_ROWB
+    repe cmpsb
+    je .pn
+    dec si
+    dec di
+    mov bl, FD_ROWB - 1
+    sub bl, cl                  ; BL = the first byte that differs...
+    mov bh, bl                  ; ...BH the last
+    mov ah, bl
+    inc cx
+.pc:
+    lodsb
+    cmp al, [es:di]
+    je .ps
+    mov bh, ah
+.ps:
+    stosb
+    inc ah
+    loop .pc
+    push ds
+    push es
+    pop ds
+    push si
+    push di
+    push dx
+    mov dl, bl
+    mov cl, bh
+    mov ch, 1
+    call fd_mark
+    pop dx
+    pop di
+    pop si
+    pop ds
+.pn:
+    inc dh
+    cmp dh, FD_ROWS
+    jb .pr
+    push es
+    pop ds
+    mov di, ffv_dshad + 12 + FFW_COLS ; (line 2's words are not on its rows)
+    mov cx, FFW_COLS / 2
+    mov ax, 0FFFFh
+    rep stosw
     FF_VERB_OUT
 
 ; FFV_DCLIP - AL = a clip to start (AH = FDP_*) -> AX = its frames, 0 when

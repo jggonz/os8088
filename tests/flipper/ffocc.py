@@ -56,8 +56,11 @@ def unpack(card):
     """The card's block as the module unpacks it (ffcov.inc ffv_covinit).
     -> (the fine map: {(line, address): byte}, the near map's rows, its head)."""
     blk, info = T.cover_block(card)
-    y0, lines, x0, stride, rows = struct.unpack_from("<HHHHH", blk, 0)
-    near = np.frombuffer(blk[A["FFCV_NEAR"]:rows], np.uint8).reshape(-1, A["FFCV_NEARB"])
+    y0, lines, x0, stride, rows, ny0, nyh = struct.unpack_from("<HHHHHHH", blk, 0)
+    part = np.frombuffer(blk[A["FFCV_NEAR"]:rows], np.uint8).reshape(-1, A["FFCV_NEARB"])
+    assert ny0 % 4 == 0 and len(part) == nyh // 4
+    near = np.zeros((T.cover_bits(card).shape[0] // 4, A["FFCV_NEARB"]), np.uint8)   # (a row every 4 lines of the table)
+    near[ny0 // 4:ny0 // 4 + len(part)] = part
     room = bytearray(A["FFCV_FINE" + card[0].upper()])
     at, line = rows, A["FFCV_PAD"]
     for _ in range(lines):
@@ -117,7 +120,7 @@ def count():
                 for dy in np.nonzero(rowsf)[0]:
                     for dx in np.nonzero(cols)[0]:
                         true[:h - dy, :80 - dx] |= anyb[dy:, dx:]
-                said = np.repeat(np.unpackbits(near, axis=1, bitorder="little").astype(bool), 4, axis=0)[:h]
+                said = np.repeat(np.unpackbits(near, axis=1, bitorder="little").astype(bool)[:, :80], 4, axis=0)[:h]
                 miss += int((true & ~said).sum())
                 extra += int((said & ~true).sum())
                 hits += int(true.sum())

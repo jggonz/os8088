@@ -517,8 +517,7 @@ ffv_v_ballc:
 ..@ffv_t_near0:
     test byte [ffv_gfl], FFG_FLOOR
     jz .nearx
-    FFCOV_NEAR [ffv_n + B_A], [ffv_n + B_Y]
-    jz .nearx
+    FFCOV_NEAR [ffv_n + B_A], [ffv_n + B_Y], .nearx
     inc byte [ffv_under]
 .nearx:
 ..@ffv_t_near1:
@@ -1056,12 +1055,46 @@ ffv_pcopy:
 ; of tiles, and the fine map padded so that no address is clipped.
 ; Leaves write mode 0, as ffv_planes does. Clobbers everything but DS
 ; -----------------------------------------------------------------------------
-%macro FFV_COVPUT 0             ; AL = the address's covered pixels, not 0
-    mov ah, al                  ; (their planes)
-    mov al, 2
+; THE SCAN IS BY WORDS AND BY THE BOX'S WIDTH (the optimisation pass,
+; FLIPPER-SPEC 60.6): a line is two or three LODSW - a word with nothing in
+; it is one test for two addresses - in straight code for each width a box
+; can have (4, 5, 6), the puts reaching their address by a displacement so
+; that nothing is counted along a line. The first build looked at an address
+; at a time round a LOOP: 330 clocks a line of six where this is about 150
+%macro FFV_COVPUT 1             ; AH = the address's covered pixels, not 0:
+    mov al, 2                   ; their planes...
     out dx, ax
-    mov al, [es:bx + di]        ; the latches: the plate's byte...
-    mov [es:bp + di], al        ; ...onto the ball, those planes only
+    mov al, [es:bx + di + %1]   ; the latches: the plate's byte...
+    mov [es:bp + di + %1], al   ; ...onto the ball, those planes only
+%endmacro
+%macro FFV_COVW 1               ; the map's next word: addresses %1, %1 + 1
+    lodsw
+    or ax, ax
+    jz %%n
+    mov cl, ah
+    or al, al
+    jz %%h
+    mov ah, al
+    FFV_COVPUT %1
+%%h:
+    or cl, cl
+    jz %%n
+    mov ah, cl
+    FFV_COVPUT %1 + 1
+%%n:
+%endmacro
+%macro FFV_COVB 1               ; ...and a last odd address
+    lodsb
+    or al, al
+    jz %%n
+    mov ah, al
+    FFV_COVPUT %1
+%%n:
+%endmacro
+%macro FFV_COVLINE 0            ; a line's end: CH lines left
+    add si, [ffv_cskip]
+    add di, FFV_STRIDE
+    dec ch
 %endmacro
 ffv_cover:
 ..@ffv_t_cov0:
@@ -1085,6 +1118,7 @@ ffv_cover:
     jbe .r0
 ..@ffv_t_cov2:
     mov [ffv_cvl], dx
+    mov bx, [ffv_n + B_W]
     push ax
     sub ax, [ffv_cy0]           ; the map's byte: [ffv_cstr] a line
     mul word [ffv_cstr]
@@ -1092,6 +1126,9 @@ ffv_cover:
     sub ax, [ffv_cx0]
     add ax, ffv_cov
     mov si, ax
+    mov ax, [ffv_cstr]
+    sub ax, bx
+    mov [ffv_cskip], ax
     pop ax
     sub ax, [ffv_n + B_Y]       ; the box's: FFV_STRIDE a line
     call ffv_mul80
@@ -1101,26 +1138,38 @@ ffv_cover:
     mov ax, 4105h
     out dx, ax
     mov dx, 3C4h
+    mov ch, [ffv_cvl]
+    cmp byte [ffv_n + B_W], 5
     mov bx, [ffv_snew]
     mov bp, [ffv_cpos]
-.l:
-    mov cx, [ffv_n + B_W]
-    push si
-    push di
-.a:
-    lodsb
-    or al, al
-    jz .n
-    FFV_COVPUT
-.n:
-    inc di
-    loop .a
-    pop di
-    pop si
-    add si, [ffv_cstr]
-    add di, FFV_STRIDE
-    dec word [ffv_cvl]
-    jnz .l
+    jb .l4
+    je .j5
+    jmp .l6
+.j5:
+    jmp .l5
+.d4:
+    jmp .done
+.l4:
+    FFV_COVW 0
+    FFV_COVW 2
+    FFV_COVLINE
+    jz .d4
+    jmp .l4
+.l5:
+    FFV_COVW 0
+    FFV_COVW 2
+    FFV_COVB 4
+    FFV_COVLINE
+    jz .done
+    jmp .l5
+.l6:
+    FFV_COVW 0
+    FFV_COVW 2
+    FFV_COVW 4
+    FFV_COVLINE
+    jz .done
+    jmp .l6
+.done:
     mov dx, 3CEh
     mov ax, 4005h
     out dx, ax

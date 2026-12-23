@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 9
+FF_ABI      equ 10
 
 ; WHICH TABLE'S ENGINE this is assembled for (FLIPPER-SPEC 70): 1 Event
 ; Horizon, 2 640K (-DFF_TABLE=2, the engine alone). What a table has of its
@@ -118,6 +118,11 @@ FFV_DTEXT   equ 10              ; AL = a line, AH = its shade (1..3), ES:SI =
                                 ; score); lines 1 and 2 are FFW_COLS of the
                                 ; 3 x 5. AL = 3: the mode's clock, CX of its
                                 ; FFW_BAR dots lit (nothing at ES:SI)
+                                ; AL = 4: dot rows 16 to 23 as they are to
+                                ; be, 16 canvas bytes each at ES:SI (the skill
+                                ; shot's page's picture, or dark): only the
+                                ; bytes that differ are marked, and line 2's
+                                ; words are forgotten (FLIPPER-SPEC 58.5)
 FFV_DCLIP   equ 11              ; AL = a clip to start (FFCL_*; AH = ffdmd's
                                 ; FDP_*) -> AX = its frames, 0 when the card
                                 ; has not got it; 0FFh stop the clip (the
@@ -353,7 +358,12 @@ FFW_EV      equ 4               ; word: offset of 3 bytes an event code: its
                                 ; comes down), FFWF_*, its clip (0FFh)
 FFW_WARN    equ 6               ; word: the tilt warning's message (the
                                 ; engine's own: no event has it)
-FFW_SIZE    equ 8
+FFW_SKILL   equ 8               ; word: offset of THE SKILL SHOT'S PAGE
+                                ; (sim/DISPLAY-SKILL.md): its line of words,
+                                ; FFW_COLS; six cells of 8 rows x 4 canvas
+                                ; bytes - hollow, bright, dim, and each with
+                                ; the aim in it; the arrow, 8 rows x 2 bytes
+FFW_SIZE    equ 10
 FFW_LINE    equ 10              ; characters of the score's line (5 x 7 on 6)
 FFW_COLS    equ 16              ; ...and of a line of words (3 x 5 on 4): an
                                 ; objective or a message is two of these
@@ -503,13 +513,18 @@ FFCV_ROWS   equ 8               ; word: offset in the block of the packed
                                 ; lines - for each: byte n, then n runs of
                                 ; (byte address less FFCV_X0, byte bytes,
                                 ; the bytes). The module unpacks them once
-FFCV_NEAR   equ 10              ; THE NEAR MAP, here: FFCV_NEARB bytes for
-                                ; every 4 lines of the table, a bit an
+FFCV_NY0    equ 10              ; word: the near map's first line (a
+                                ; multiple of 4)...
+FFCV_NYH    equ 12              ; word: ...and the lines it has rows for
+FFCV_NEAR   equ 14              ; THE NEAR MAP, here: FFCV_NEARB bytes for
+                                ; every 4 lines from FFCV_NY0, a bit an
                                 ; address (bit 0 the first of eight): SET
                                 ; where a ball's box whose first address and
-                                ; line are there can lie on cover. It is
-                                ; read where it is
-FFCV_NEARB  equ 10
+                                ; line are there can lie on cover. A box
+                                ; that begins outside its lines cannot. It
+                                ; is read where it is
+FFCV_NEARB  equ 16              ; (10 hold the 80 addresses: 16, so that a row
+                                ; is found by shifts)
 FFCV_PAD    equ 5               ; (a box is 6 addresses at most)
 FFCV_BOXW   equ 6
 ; a VGA map byte: bit p = the address's pixel p (its plane). CGA: the two
