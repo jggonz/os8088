@@ -223,6 +223,11 @@ ffp_ball_step:
     call ffp_r14
     add [ffs_vy], ax
 .drag:
+    mov si, [ffs_vx]            ; (the usual speed, here too)
+    mov di, [ffs_vy]
+    FP_SIZE
+    cmp ax, [ffp_vlim]
+    jbe .held1
     mov cl, [ffq + FFQ_DRAG_SH]
     mov ax, [ffs_vx]
     FP_SHRZ
@@ -231,6 +236,7 @@ ffp_ball_step:
     FP_SHRZ
     sub [ffs_vy], ax
     call ffp_clamp
+.held1:
     mov [ffp_m], ax
     mov bl, [ffs_reg]           ; the scoop at an orbit's foot is sprung
     cmp bl, [ffo + FFO_R_FOOT_L]
@@ -351,7 +357,7 @@ ffp_ball_step:
     jb .fnone                   ; away, which is what the test would say
     cmp dx, [ffp_fany + 2]
     ja .fnone
-%macro FFX_FB 1                 ; flipper %1: its box asked, or its side forgotten
+%macro FFX_FB 2                 ; flipper %1: its box asked, or (%2) its side forgotten
     cmp dx, [ffp_fband + 8 * %1]
     jb %%away
     cmp dx, [ffp_fband + 8 * %1 + 2]
@@ -364,14 +370,26 @@ ffp_ball_step:
     mov si, 2 * %1
     call ffp_flipper_hitb       ; (its own test is the exact one)
     mov dx, [ffs_y + 1]         ; (it may have moved the ball)
+%if %2
     jmp short %%n
 %%away:
     mov word [ffs_fside + 2 * %1], 0
 %%n:
+%else
+%%away:
+%endif
 %endmacro
-    FFX_FB 0
-    FFX_FB 1
-    FFX_FB 2
+    cmp byte [ffp_fsz], 0       ; (with every side known to be 0 there is none to
+    je .fbw                     ; forget: the usual step of these lines)
+    FFX_FB 0, 0
+    FFX_FB 1, 0
+    FFX_FB 2, 0
+    jmp .fdone
+.fbw:
+    mov byte [ffp_fsz], 1       ; (ffp_flipper_hitb says when that is not so)
+    FFX_FB 0, 1
+    FFX_FB 1, 1
+    FFX_FB 2, 1
     jmp short .fdone
 .fall:
     xor ax, ax
