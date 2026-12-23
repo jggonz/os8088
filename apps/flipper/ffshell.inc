@@ -409,6 +409,10 @@ ff_cfgload:
     mov word [ff_sh + FFSB_CFG + FFY_MAGIC], 'FF'
     mov word [ff_sh + FFSB_CFG + FFY_MAGIC + 2], 'Y' | (FFY_VER << 8)
     mov byte [ff_sh + FFSB_CFG + FFY_MUS], 1
+    ; THE FINE SCROLL IS ON until the options say otherwise (the owner,
+    ; 2026-12-23; FLIPPER-SPEC 65). The VGA has none: its box is greyed and
+    ; its module does not read the bit
+    mov byte [ff_sh + FFSB_CFG + FFY_SET], FFS_FINE
     pop es
     ret
 

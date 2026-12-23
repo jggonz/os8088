@@ -3770,8 +3770,9 @@ rate), in place of `ffe_play` and `ffe_camera`, in the rule's order:
 1. **The clock** `[ffa_at]` goes up one.
 2. **The view** (`ffa_cam`): leaving for a game, THE MOVE below; else a rest
    counts down; else one step of `FFP_CAM1`'s first speed (`FFPC_S`: VGA 2,
-   CGA 2, Hercules 4 lines - one scroll row on every card), and at `FFP_TOP`
-   or `FFP_MAXLINE` the view stands on it, turns and rests
+   CGA 2, Hercules 4 lines - one scroll row on every card; HALF of it on
+   the CGA and the Hercules while the fine scroll is on, section 65), and at
+   `FFP_TOP` or `FFP_MAXLINE` the view stands on it, turns and rests
    `(FFP_FPS + 1) / 2` frames (18, 15, 13). On entry the view is left where
    it is and goes up - or, at the top already, rests and goes down.
 3. **The lamps** (`ffa_lamps`): two bytes of state a group, a countdown and
@@ -3906,3 +3907,68 @@ the entry's spread alone.
   refresh the old view is still shown. Two lines of a lamp at the view's
   bottom or top edge, a sixtieth of a second, while the view pans. It is
   the wheel's in a game too; counted by the check, not failed.
+
+## 65. The fine scroll is on by default, and what it does
+
+The owner (2026-12-23): "we can set smooth/fine scrolling to be the default
+too I think; that has worked everywhere I tried it and a smooth scroll is
+better than a jerky one."
+
+**The default.** The settings record a disk has none of is made with
+`FFY_SET` = `FFS_FINE` (`ffshell.inc`, the one place a default is made: the
+spine hands `FFY_SET` to the engine as it is, so the window's box and the
+game agree by construction). The box and the S key still turn it off. A
+record already saved keeps what it says (`FFY_VER` is not raised: it would
+throw the disk's best scores away). The VGA has no fine scroll: its box is
+greyed and its module never reads the bit.
+
+**What it does in a game: nothing that moves.** `ffv_fine` (ff6845.inc)
+sets R5 so the picture is drawn lower by the lines of the scroll row not
+yet scrolled: `rows' lines - 1 - (line mod rows' lines)`. Every speed of the
+DEAD ZONE camera is whole rows on both cards (CGA 2, 4, 8, 16 of 2-line
+rows; Hercules 4, 8, 16, 28 of 4-line rows), so the view's line is always a
+multiple of a row and R5 never changes: with the option on the whole
+picture sits ONE line lower on the CGA and TWO on the Hercules, for the
+whole game, and scrolls exactly as it does with the option off. Section
+49's "nothing to show" still holds for play.
+
+**Where it earns its place today: attract's pan.** With the fine scroll on,
+`ffa_cam` pans HALF a row an image on a card whose rows are more than a
+line: the CGA 1 line, the Hercules 2, R5 placing the half row. So the pan
+is half as coarse and takes twice as long (CGA 408 images, 13.6 s; Hercules
+312 images, 12.5 s; the VGA is unchanged at 200 images, 5.7 s). With the
+option off the pan is `ATTRACT.md`'s. **This is a change to the owner's
+"1x speed" that the owner has not seen**: one `shr` in `ffa_cam` (and one
+line of `ffe10.py`'s rule) takes it out.
+
+Measured with it on (`tests/flipper/ffe10.py`, the shipped default, MartyPC,
+2026-12-23): CGA 480 + 380 images and Hercules 480 + 320, the view's line
+the rule's on every image, the glass read on every third - the table from
+the line R5 puts first, at odd lines on the CGA and at every line mod 4 on
+the Hercules - nothing wrong, no frame late, no retrace missed.
+
+**The tests.** `ffe1.py`'s `Game.start`, which every older check launches
+through, turns the fine scroll off after the launch (they judge the picture
+without R5's line or two); `ffe1.py` itself still turns it on for its
+fine-scroll images. So in play the default is covered by those images and
+by `ffe10.py` alone.
+
+**What would make it show in play (not built: the camera's speeds are the
+owner's chosen feel).**
+
+- *A slowest speed of half a row* (CGA 1 line an image, Hercules 2; or 1
+  line on the Hercules). The engine's side is the speeds' table in
+  `tools/fftable.py` and the rule's "whole row" rounding in `ffe_zone` and
+  step 9; the modules already take any line. It costs nothing a frame (one
+  R5 write, 2 `out`s, on an image the view moves) and changes how the
+  camera settles: it would creep the last lines where it now stops a row
+  short of the zone's edge. The trace of the camera (`ffe2.py --camera`)
+  and `sim/CAMERA.md` would change with it.
+- *The same speeds, placed every refresh*: at half refresh an image is two
+  refreshes, and a 2-line step could show as 1 and 1 (the Hercules's 4 as 2
+  and 2) by a second start address and R5 at the frame's first rise. That
+  is the one that makes every scroll in the game twice as smooth at the
+  speed it has now; it needs the gained rows written before the FIRST rise
+  where they now have until the second, a new video verb at the mid rise,
+  and the ball's box moved with the picture - a round of its own, and the
+  frames that are late today would be the ones at risk.

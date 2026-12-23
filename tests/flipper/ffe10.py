@@ -82,11 +82,15 @@ class Rule:
         c = RULE["camera"][card]
         self.top, self.bottom, self.speed = c["top"], c["bottom"], c["speed"]
         self.hold, self.over, self.page = c["hold_images"], c["over_images"], c["page_images"]
+        self.rowl = T.card_desc(card)["rowl"]
         self.groups = RULE["groups"]
         self.pages = [p for p in RULE["display"] if not (T.HELP_UNPORTED and "HELP" in p["a"] + p["b"])]
 
-    def enter(self, cam, lit):
-        """Attract begins with the view at `cam` and the lamps as `lit`."""
+    def enter(self, cam, lit, fine=False):
+        """Attract begins with the view at `cam` and the lamps as `lit`.
+        fine: with the fine scroll a card whose rows are more than a line
+        pans half a row an image (FLIPPER-SPEC 65)."""
+        self.step = self.speed // 2 if fine and self.rowl > 1 else self.speed
         self.cam = cam
         self.dir, self.rest = (-1, 0) if cam > self.top else (1, self.hold)
         self.lit = list(lit)
@@ -98,7 +102,7 @@ class Rule:
         if self.rest:
             self.rest -= 1
         else:
-            self.cam += self.dir * self.speed
+            self.cam += self.dir * self.step
             if self.cam <= self.top:
                 self.cam, self.dir, self.rest = self.top, 1, self.hold
             elif self.cam >= self.bottom:
@@ -155,6 +159,7 @@ class Watch:
         self.fps = T.FPS[card]
         self.refp = None
         self.glassn = self.lagmax = self.torn = 0
+        self.fine = False
 
     def fail(self, i, what):
         if len(self.bad) < 40:
@@ -219,22 +224,30 @@ class Watch:
                 self.fail(i, "the glass is not the table at the view's line: %d pixels" % best)
             return self.dac()
         if card == "herc" and pic.yoff is None:
-            pic.wrong(obs, pic.expect(st), False)              # (finds where the field sits)
+            pic.wrong(obs, pic.expect(st, self.fine), False)   # (finds where the field sits)
         y0, x0 = pic.yoff if card == "herc" and pic.yoff is not None else (0, 0)
         best = None
         for s in (st, older):
             if s is None:
                 continue
-            top = pic.top(s)
-            o, e = pic.undisplay(obs.copy(), pic.expect(s), top)
+            # (with the fine scroll R5 draws the table from a line or two above
+            # the view's line, and the first and last rows are not judged:
+            # ffe1.py Picture.wrong)
+            top = pic.top(s, self.fine)
+            o, e = pic.undisplay(obs.copy(), pic.expect(s, self.fine), top)
             h, w = e.shape
             o = o[y0:y0 + h, x0:x0 + w]
             d = o != e
+            if self.fine:
+                k = 2 * pic.d["rowl"]
+                d[:k] = False
+                d[h - k:] = False
             shows, tornhere = {}, []
             for lamp, k in self.lspr.items():
                 fx, fy, boxes = pic.flips[k]
                 bh, bw = boxes[0].shape
-                a, b = max(fy, top), min(fy + bh, top + h)
+                cut = 2 * pic.d["rowl"] if self.fine else 0
+                a, b = max(fy, top + cut), min(fy + bh, top + h - cut)
                 if a >= b:
                     continue
                 got = o[a - top:b - top, fx:fx + bw]
@@ -249,7 +262,7 @@ class Watch:
                     # wheel commits to the NEXT image's view a refresh before
                     # that view is shown (FLIPPER-SPEC 64.6). Counted, not failed
                     edge = 2 * self.pic.d["rowl"]
-                    if a - top < edge or top + h - b < edge:
+                    if a - top - cut < edge or top + h - cut - b < edge:
                         rows = [[bool((got[r] == box[a - fy + r, :got.shape[1]]).all()) for box in boxes]
                                 for r in range(b - a)]
                         if all(any(r) for r in rows):
@@ -297,7 +310,9 @@ def attract(w, R, images, first, name):
     """`images` images of attract against the rule. `first`: the state at
     the image attract began on."""
     g, m, card = w.g, w.m, w.card
-    R.enter(first["cam"], [None if v == 0xFF else v for v in first["lit"]])
+    fine = bool(first["set"] & A["FFS_FINE"]) and card != "vga"
+    w.fine = fine
+    R.enter(first["cam"], [None if v == 0xFF else v for v in first["lit"]], fine)
     hist = [list(R.lit)]
     t0, miss0 = first["t"], first["miss"]
     seen = [set() for _ in range(NLAMP)]
@@ -331,7 +346,7 @@ def attract(w, R, images, first, name):
                 runs.append((run, prev["cam"]))
             run = 0
             moved += abs(s["cam"] - prev["cam"])
-            if abs(s["cam"] - prev["cam"]) != R.speed:
+            if abs(s["cam"] - prev["cam"]) != R.step:
                 w.fail(i, "the view moved %d lines" % (s["cam"] - prev["cam"]))
         # the lamps: what each is asked to show
         for lamp in range(NLAMP):
