@@ -3979,7 +3979,7 @@ The owner's request (2026-12-22): "When a game is not playing, scroll up at
 repeat. Quickly blink all of the option lights in sequences (within their
 own groups)". The RULE is the table track's
 `docs/plans/floppy-flipper/sim/ATTRACT.md`, which the browser build obeys
-(`sim/ffattract.js`); this section is what the engine does with it and
+(`web/tables/event-horizon/table.js`); this section is what the engine does with it and
 where it differs. The code is `apps/flipper/ffattr.inc`, included by
 `ffeng.asm` and called from it at marked places (search `ATTRACT`); the
 engine holds the interpreter and a table brings its own show.
@@ -6511,6 +6511,17 @@ The TEST engine opens with none of it (`[ffn_auto]` 0), as with attract, so that
 written before drive a game as they did. A part may be 65,024 bytes, so it runs 48 steps a
 batch (64) and logs 104 bytes of each at most (128): some 1,500 are left.
 
+| bytes, beside the tree it was merged into | |
+|---|---|
+| the engine | 1,824 more |
+| the spine: image, bss (the settings' record) | 166, 341 more |
+| so what a game holds, on every card | 2,331 more |
+| a table's code: Event Horizon, 640K | under 10 each |
+| `FLIPPER.O88`; clusters of a 360KB disk's 354 | 1,895 more; Event Horizon's 350, 640K's 351 |
+
+Late frames of 768 at half refresh, one run each: Event Horizon 3, 0 and 0 on the VGA, the CGA
+and the Hercules; 640K 6, 1 and 0.
+
 ## 96. The browser page
 
 `docs/plans/floppy-flipper/web/`: one page that plays every table, with the game's own models,
@@ -6865,9 +6876,10 @@ and 0.68: an image still has its two steps, and there is no time to pay a debt i
 Horizon's on the Hercules, which was as good. With `FFE_OWMAX` 0 (no step waits, none is made up
 for) both tables' VGA rows fail, on MartyPC and on 86Box.
 
-**A Shift tapped between two readings of the key map is lost**, as it was before (12 of 80 such taps on
-the VGA, 1 of 80 on the CGA; 13 and 4 now): the other keys are caught by the keyboard's buffer, which
-has no Shifts. `flipper-k640-attract-*` taps so once, and fails for it now and then.
+**A Shift tapped for less than a frame can be lost**, as it could before (12 of 40 such taps on the VGA,
+1 of 40 on the CGA; 13 and 4 now; none of any other key's): a typed key is caught by the BIOS's
+buffer (22), a Shift only by `ff_ksamp`'s looks at the map, and a tap from an image's rows to its present can
+fall between two. `flipper-k640-attract-*` taps so once, and fails for it now and then.
 
 The engine is 320 bytes bigger. The test engine's batch is 48 steps for 64: with its log it is
 near a part's 65,024 bytes.

@@ -1,5 +1,9 @@
 # Event Horizon: the camera the owner chose (DEAD ZONE)
 
+> The page this file speaks of was `sim/flipper.html`, with `ffattract.js`, `ffhelp.js` and
+> `web_check.js`; since 2026-12-23 it is `../web/` (`web/tables/event-horizon/table.js`, checked by
+> `web/webcheck.js`). The rule below is the same.
+
 The owner played the browser build's five cameras (2026-12-22) and chose
 number 2, DEAD ZONE: "what feels natural", not the least movement. This is
 what `ffui.js moveCamera` does in that mode (`camMode` 1), written so an
