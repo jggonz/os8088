@@ -41,7 +41,7 @@ on the right wall (right key), `upper` at the end of the memory board's roof
 | drive | a door, a scoop and a loading tray | the front is shut until a DISK card is fitted; the top is always open, and a tray under the left of the memory rolls what falls off the chips into it. It holds the ball for its clip, starts a program if it is lit, and sends the ball up `load` to the bus |
 | bug | a moving target | walks 13 places, one every half second; struck, it is caught |
 | switch | a kickback | the BIG RED SWITCH at the foot of the left outlane; once, relit by catching the bug |
-| turbo | a button (Space) | needs a TURBO card. Steps come 5 for 4 and everything scores double; the heat bar fills in 25 s (less with more TURBO cards fitted: more cooling, so 25, 32, 40) and empties in 12; full, it trips out |
+| turbo | a button (Space) | needs a TURBO card. Steps come 5 for 4 and everything scores double; the heat bar fills in 25 s (less with more TURBO cards fitted: more cooling, so 25, 32, 40) and empties in 12; full, it trips out, and **every score is halved until it has cooled**: turn it off in time |
 | halt | a stop | HLT stops the machine: ball, bug, lights and music, for one clip, then all go on from where they were |
 | slide, inlane, outlane, sling | as drawn | the right side has no outlane |
 

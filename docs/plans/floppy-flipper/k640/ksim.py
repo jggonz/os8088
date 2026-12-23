@@ -978,6 +978,8 @@ def krules(S, keys):
             touch = 0
     if add and not S.tilted:
         n = add * mul
+        if S.hot:                                        # overheated: half, until the bar is empty
+            n >>= 1
         S.score += n
         if S.score > 9999999:
             S.score = 9999999

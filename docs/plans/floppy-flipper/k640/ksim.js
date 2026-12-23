@@ -872,7 +872,7 @@
       }
     }
     if (add && !S.tilted) {
-      S.score += add * mul;
+      S.score += S.hot ? (add * mul) >> 1 : add * mul;        // overheated: half, until the bar is empty
       if (S.score > 9999999) S.score = 9999999;
     }
   }

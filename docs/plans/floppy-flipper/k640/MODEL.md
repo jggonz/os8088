@@ -190,6 +190,9 @@ a frame `steps_a_frame()`: 4, or 5. `heat` is unsigned: `HEAT_UP[level]` a
 step up to `HEAT_MAX`, `HEAT_DN` a step down, scaled for 25, 32, 40 and 12 s
 within 2%. Full, it trips and cannot be turned on until the bar is empty;
 turned off early, it can be turned on at once.
+**While it is tripped every shot pays half** (rounded down, after the program's and
+BOOT's factors; the ball's bonus is whole): the owner's, so that there is a reason
+to turn it off in time.
 
 **Tilt**: the base's. A tilted machine's bus and drive only lose the ball, so a
 tilt ends the ball soon.

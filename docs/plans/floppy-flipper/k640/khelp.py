@@ -86,13 +86,16 @@ def pages(H, F):
     out.append(p)
 
     p = H.Page(F, "THE BUS AND THE CARDS")
-    p.pict(0, 1, 22, 16, ["bus", "slots"])
+    p.pict(0, 1, 22, 17, ["bus", "slots", "parts"])
     p.box("bus", pad=0)
     p.tag("1", "bus", "r", dx=-3)
+    p.box("parts", pad=1)
+    p.tag("2", "parts", "r", dx=-3)
     p.text(23, 1, 17, """You build a computer. The ball rides the {BUS} <1>. A flipper key drops it in the
         slot under it.""")
-    p.text(23, 9, 17, """A slot takes a {CARD}, if you have the {PARTS}: 1 for the first, then 2, then 3.""")
-    for i, (a, b) in enumerate((("VIDEO", "more colours"), ("SOUND", "the speaker, more music"), ("MEMORY", "a bigger bonus"),
+    p.text(23, 8, 17, """A slot takes a {CARD}, if you have the {PARTS}: 1 for the first, then 2, then 3.""")
+    p.text(23, 14, 17, "These lights <2> are the {PARTS} you have.")
+    for i, (a, b) in enumerate((("VIDEO", "more colours"), ("SOUND", "better sound, the speaker"), ("MEMORY", "a bigger bonus"),
                                 ("DISK", "opens the drive"), ("TURBO", "speed, and double scores"))):
         p._text(0, 18 + i, H.markup("{" + a + "}"))
         p._text(8, 18 + i, b)
@@ -130,8 +133,8 @@ def pages(H, F):
     p.pict(0, 1, 40, 14, ["switch", "turbo", "sling"], up=-6)
     p.tag("1", "turbo", "l")
     p.tag("2", "switch", "r")
-    p.text(0, 16, 40, """<1> {TURBO}: with its card in, Space makes the machine faster and every score
-        double, until it is too hot.""")
+    p.text(0, 15, 40, """<1> {TURBO}: with its card in, Space makes the machine faster and scores double. Turn it
+        off in time: overheated, scores are {HALVED} until it cools.""")
     p.text(0, 19, 40, "<2> {THE BIG RED SWITCH} saves one ball from the left side. The bug sets it again.")
     p.text(0, 21, 40, "Nudge too hard: {PARITY CHECK}, and the flippers are dead.")
     out.append(p)

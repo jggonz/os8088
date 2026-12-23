@@ -902,9 +902,10 @@ page("turbo", "heat", ANY, "TURBOON; it takes turns with the objective while Tur
      SCORE + [mid("TURBO  ALL X2", 10), T("HEAT", 0, 17, 2),
               dict(op="bar", x=19, y=16, w=43, h=7, value="HEAT", max=100, level=3, ground=1, seg=[3, 1])],
      "Eleven cells. From 80 the word is HOT! and blinks.", SCORE="401,300", HEAT=60)
-page("hot", "heat", ANY, "HOT: it has tripped out", "3 s", SCORE +
-     [mid("OVERHEATED", 10, blink="on"), T("COOL", 0, 17, 2),
-      dict(op="bar", x=19, y=16, w=43, h=7, value="HEAT", max=100, level=2, ground=1, seg=[3, 1])], SCORE="433,800", HEAT=88)
+page("hot", "heat", ANY, "HOT: it has tripped out; after 3 s it takes turns with the objective", "the bar is empty", SCORE +
+     [mid("OVERHEATED", 10, blink="on"), mid("SCORES HALVED", 16, 2),
+      dict(op="bar", x=2, y=22, w=60, h=2, value="HEAT", max=100, level=3, ground=1)],
+     "Every shot pays half until the bar is empty.", SCORE="433,800", HEAT=88)
 page("pc", "a hit", ANY, "PCHIT, PC(k)", "1.5 s",
      [T("{OP}", 0, 1, 3, "5x7"), T("{POINTS}", 0, 11, 3), T("CPU", 0, 18, 2)] +
      [dict(op="box", x=26, y=19 - 4 * k, w=20 + 4 * k, h=3, level=1) for k in range(5)] +

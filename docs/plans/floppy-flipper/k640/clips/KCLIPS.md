@@ -216,7 +216,7 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 | `bootrun` | {SCORE} / OS8088 IS UP / {SECS} / ALL X10 / {KB}K | either | from the `boot` clip's end, 40 s | PROGEND |
 | `memory` | {KB}K / OK / {LEFT} TO GO / PART IN {NEXT} | either | CHIP(i) | 2 s after the last chip |
 | `turbo` | {SCORE} / TURBO  ALL X2 / HEAT | either | TURBOON; it takes turns with the objective while Turbo is on | TURBOOFF |
-| `hot` | {SCORE} / OVERHEATED / COOL | either | HOT: it has tripped out | 3 s |
+| `hot` | {SCORE} / OVERHEATED / SCORES HALVED | either | HOT: it has tripped out; after 3 s it takes turns with the objective | the bar is empty |
 | `pc` | {OP} / {POINTS} / CPU | either | PCHIT, PC(k) | 1.5 s |
 | `bug` | BUG CAUGHT / {POINTS} / SWITCH LIT | either | BUG | 2 s |
 | `switch` | {SCORE} / BIG RED SWITCH / BACK ON | lower | SWITCH | 2 s |
@@ -246,6 +246,7 @@ Notes on some of them:
 - `bootrun`: The bar is the memory's, not the clock's: 640K is the post at column 45 and it is past it. KB climbs with every shot from 640 toward 1024, and PAST is KB less 640.
 - `memory`: The bank is the one in `post`: its first two rows are the board's. A chip knocked out lights the next cell, not its own. CHIPS is 16 and the chips out; KB is 16 times that. The score is off for as long as this is up.
 - `turbo`: Eleven cells. From 80 the word is HOT! and blinks.
+- `hot`: Every shot pays half until the bar is empty.
 - `pc`: The five steps as the shaft has them, NOP at the foot. Those up to the one reached are bright.
 - `bug`: The last line only if SWITCHLIT came with it.
 - `parityp`: No score and no rule: a machine that has stopped shows its message and a cursor.
