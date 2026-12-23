@@ -518,6 +518,13 @@ ffkw_draw:                      ; FFTH_PAGE
 ; ffkw_page - AL = the page (kpage.js pageNow); [ffkw_up] = 1: the message's. SI = 6 s
 ffkw_page:
     mov byte [ffkw_up], 0
+    cmp byte [ffe_attr], 0      ; (ATTRACT: the show's, as the engine turns them)
+    je .n0
+    mov bl, [ffa_pgi]
+    xor bh, bh
+    mov al, [ffka_pages + bx]
+    ret
+.n0:
     mov ah, [ffs_state]
     mov dl, [ffkw_m + FFKW_PAGE]
     mov al, [ffkw_tilt]

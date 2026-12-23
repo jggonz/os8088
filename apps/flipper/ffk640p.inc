@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffk640p.inc - 640K's OWN HALF OF THE FRAME (FLIPPER-SPEC
 ; 75, 76): the props' walk, where a held ball is and whether it is drawn, and
-; what its events light. No words, clips, songs or attract show yet.
+; what its events light. Its words are ffk640w.inc's, its attract ffk640t.inc's.
 ; =============================================================================
 %include "ffk640v.inc"
 %include "ffk640c.inc"
@@ -42,6 +42,8 @@ ffk_where:
 ; keeps the ball for a VIDEO card's clip
 ffe_held:
     xor cx, cx
+    cmp byte [ffe_attr], 0      ; (attract: a view that pans is as good as one)
+    jne .r
     cmp word [ffs_state], FFST_PLAY
     je .r
     cmp word [ffs_state], FFST_BUS

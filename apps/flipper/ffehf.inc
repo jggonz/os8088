@@ -1016,6 +1016,8 @@ ffx_abegin:
 
 ; ffx_alamp - lamp BX is asked lit or dark (AL). Clobbers all but DS, ES
 ffx_alamp:
+    cmp bl, FFJ_NLAMP           ; (bytes off a disk)
+    jae .n
     cmp al, [ffe_litp + bx]
     je .n
     mov [ffe_lit + bx], al

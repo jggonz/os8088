@@ -202,14 +202,17 @@ ffa_nextpg:
     or si, si
     jz .r
     mov cl, [si]
-    xor ch, ch
+    and cx, 7Fh                 ; (less FFAP_OWN)
+    mov ch, cl
     mov al, [ffa_pgi]
 .n:
     inc al
-    cmp al, [si]
+    cmp al, ch
     jb .k
     xor al, al
 .k:
+    test byte [si], FFAP_OWN
+    jnz .ok
     mov dl, al
     mov ah, FFAP_SIZE
     mul ah
@@ -220,7 +223,8 @@ ffa_nextpg:
     mov dx, [ffe_hi]
     or dx, [ffe_hi + 2]
     jnz .ok
-    loop .n
+    dec cl
+    jnz .n
 .ok:
     mov [ffa_pgi], al
 .r:
@@ -357,10 +361,17 @@ ffa_cam:
 
 ; ffa_begin - A GAME BEGINS, the view where it is: the model reset as for a
 ; new game (ffe_newgame: its walk gives the lamps back to the rules), the
+; key's own image or later - [ffa_wait] is the table's: images it still wants,
+; the view standing, before its show is out of the way - the
 ; frame to answer FFX_NEW (the spine starts the table's song from its top),
 ; and the plunger's key masked until it has come up. Clobbers everything but
 ; DS; ES = DS
 ffa_begin:
+    cmp byte [ffa_wait], 0
+    je .go
+    dec byte [ffa_wait]
+    ret
+.go:
     xor ax, ax
     mov [ffe_attr], al
     mov [ffa_leave], al
@@ -451,9 +462,7 @@ ffa_apply:
     mov bl, dl
     and bl, 1
     shr dx, 1
-    cmp al, FFJ_NLAMP           ; (bytes off a disk)
-    jae .n
-    xor ah, ah
+    xor ah, ah                  ; (its number is the table's to look at)
     xor bh, bh
     xchg ax, bx                 ; BX = the lamp, AX = lit or not
     push cx
@@ -463,7 +472,6 @@ ffa_apply:
     pop si
     pop dx
     pop cx
-.n:
     loop .l
 .r:
     ret
@@ -534,6 +542,11 @@ ffa_words:
     je .no
     cmp word [ffa_pp], 0
     je .no
+    push bx
+    mov bx, [ffa_pp]
+    test byte [bx], FFAP_OWN    ; (the table shows it itself)
+    pop bx
+    jnz .no
     mov al, [ffa_pgi]
     mov ah, 3
     stc
@@ -566,6 +579,7 @@ ffa_pgc:    dw 0                ; images until the display's page turns
 ffa_leave:  db 0                ; ...and a game was asked for: the view leaves
 ffa_dir:    db 0                ; the pan: 1 down, 0FFh up
 ffa_pgi:    db 0                ; the page that shows
+ffa_wait:   db 0                ; images a table keeps a game waiting (ffa_begin)
 ffa_ng:     db 0                ; the show's groups
 ffa_new:    db 0                ; a game began in this frame (ffa_code)
 ffa_pmask:  db 0                ; the plunger's key has not come up (ffa_input)

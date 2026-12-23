@@ -1,6 +1,6 @@
 # 640K: the display's clips and pages
 
-Nine clips for the table's 64 x 24 display and 54 pages of words, all from
+Nine clips for the table's 64 x 24 display and 58 pages of words, all from
 `kclips.py` in this directory (run it with no arguments; it rewrites every file
 here, this one included). The clips are section 7 of `../DESIGN.md`; the medium,
 the format and the rules of cost are `../../clips/CLIPS.md`'s and are not
@@ -234,6 +234,10 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 | `over` | {SCORE} / GAME OVER / PRESS ANY KEY | lower | GAMEOVER, after its clip | a key, 6 s, then `high` by turns |
 | `high` | BEST SCORE / {HIGH} / 640K IS ENOUGH | lower | GAMEOVER, by turns with `over` | a key |
 | `newhigh` | NEW HIGH SCORE / {SCORE} | lower | GAMEOVER with a score past the best | a key |
+| `atitle` | 640K / FLOPPY FLIPPER | either | attract, by turns | 3 s |
+| `atkey` | PRESS ANY KEY / (THAT IS ENTER) | either | attract, by turns | 3 s |
+| `atplay` | ABORT, RETRY, / PLAY? | either | attract, by turns | 3 s |
+| `athelp` | PRESS H / FOR HELP | either | attract, by turns | 3 s |
 
 Notes on some of them:
 

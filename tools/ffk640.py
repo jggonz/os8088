@@ -1300,6 +1300,16 @@ def sound():
     return bytes(rider), mus, bytes(sfx), []
 
 
+def attract_chunk():
+    """FFC_ATTRACT (k640/kshow.py: its lamps' groups; its pages are pages like the others)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("kshow", DIR / "kshow.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    assert m.CHIP == 64 and len(m.groups()) <= A["FFA_MAXG"]
+    return m.chunk()
+
+
 def help_words():
     """The help pages (k640/khelp.py: its words, FLIPPER-SPEC 66.8)."""
     import importlib.util
@@ -1333,7 +1343,7 @@ def describe():
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk,
           coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store,
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,
-          clip_blob=clip_blob, attract_chunk=lambda: None, help_words=help_words,
+          clip_blob=clip_blob, attract_chunk=attract_chunk, help_words=help_words,
           ball_pixels=ball_pixels, ball_chunk=ball_chunk, ball_palette=ball_palette, _ball=lambda: (None, _Poles()),
           POLE0=tuple(ball_()["start"]), flip_store6=flip_store6, second_ball=lambda: second_ball()[0], keep_whole=keep_whole)
     return F

@@ -1,5 +1,8 @@
 # 640K: attract mode
 
+Built: FLIPPER-SPEC 64.7. Where it came out otherwise than it was designed the text below is what
+was built.
+
 The rule is Event Horizon's, unchanged: `../sim/ATTRACT.md` (the pan at the camera's first
 speed, half a second at each end, the lamps in groups, three pages' seconds, how a game
 begins) and FLIPPER-SPEC 64. The engine's player is shared; this file is only what 640K brings:
@@ -24,28 +27,35 @@ then again from MONO. Turbo and PARITY are not shown: they are events of a game.
 has no such look the leg keeps the one before it.
 
 - Entering from a finished game starts at leg 1. So does the first launch.
-- A game begins in MONO always: the look goes back on the image the model is reset, with the
-  lamps. Nothing of the show may be seen in a game, or change a rule, a score or a random draw.
-- The ball is not drawn, the bug, the drive's head and the parts on the bus are at rest.
+- A game begins in MONO always: the look, the lamps and the chips go back as the view LEAVES for
+  the ball, and the game waits at least 16 images from the key for them to be there (a look is some
+  seven images, the chips twelve). Nothing of the show may be seen in a game, or change a rule, a score or a random draw.
+- The ball is not drawn, the bug, the drive's head and the parts on the bus are at rest. The keys H
+  and A go down by themselves after six seconds, as they do in a game when nobody is there.
 
 ## The lamps
 
-Every lamp of a card is in exactly one group, except the level lamps of the cards, which the
-leg sets (above) and no group touches. Fast is a step every 4 images, slow 8, very slow 16.
+Every lamp of a card is in exactly one group (`kshow.py`), except the level lamps of the cards, which
+the leg sets (above) and no group touches. Fast is a step every 4 images, slow 8, very slow 16.
+The chips are lamps here, on every card: out of their sockets when dark.
 
 | group | what it does | beat |
 |---|---|---|
-| WANT, the five slots' arrows, left to right | one light sweeps there and back | fast |
-| OP, the processor's five instructions, NOP up to HLT | climbs one at a time, then empties: a program running | fast |
-| CHIPS, a group for each row of the memory board | each row counts up as a memory test does, then empties; the rows one after the other | fast |
+| WANT, the five slots' arrows, left to right | one light sweeps there and back (the slot's own light with it) | fast |
+| OP, the processor's five instructions, NOP up to HLT | light one at a time, then go out one at a time: a program running | fast |
+| CHIPS, a group for each row of the memory board | each row counts up as a memory test does, then empties; the rows a third of a turn apart | fast |
 | PROG, the five programs, top to bottom | one lit, going down the list | slow |
 | PARTS | fill, then empty | slow |
 | HEAT, bottom to top | climbs, then falls | slow |
-| DRIVE (with its arrow in the top) | blinks as a drive that reads | slow |
-| the rest (launch, load, bay, extra, the 640K sign, boot, any key, the switch, the speaker) | in small groups that take turns; ANY KEY blinks, always, and is the brightest thing at the foot | slow, very slow |
+| DRIVE, its two arrows | blinks as a drive that reads | slow |
+| the 640K sign, extra, the ball save, boot | take turns | very slow |
 
-The phases are searched for by the tool as Event Horizon's are, so that no image changes many
-lamps. A card with less room drops the most expensive group first.
+What is no group is as a game has it at the keyboard: ANY KEY blinks, always; the big red switch is
+lit; the drive's cable, the bays and the speaker as the leg's cards have them; and on the VGA a
+signal runs up the start-up line every 1.8 s.
+
+The phases are searched for by the tool as Event Horizon's are: at most four lamps change on one
+image. No card had to drop a group.
 
 ## The words
 
@@ -53,15 +63,14 @@ Each three seconds, both displays, in the look of the pages the table has alread
 
 1. `640K` / `FLOPPY FLIPPER`
 2. `PRESS ANY KEY` / `(THAT IS ENTER)`
-3. `BEST SCORE` / the figures. While it is still the table's own 640,000, the page
-   `640K IS ENOUGH` instead
+3. `BEST SCORE` / the figures, with `640K IS ENOUGH` under them while it is still the table's own
+   640,000 (the page the game's end has)
 4. `ABORT, RETRY,` / `PLAY?`
 5. `PRESS H` / `FOR HELP`
 
-If the clips are in memory and it costs next to no code, the POST clip runs once as leg 1
-begins, before page 1. It is not needed.
+(The POST clip as leg 1 begins is not built.)
 
 ## The music
 
-`kattract`, as `k640/music` has it, unchanged; the game over already asks for it. At a launch the
+`kattract`, as `k640/music` has it, unchanged, in the fitting the leg's SOUND card gives it; the game over already asks for it. At a launch the
 sound opens with it (FLIPPER-SPEC 68), not with the table's song.

@@ -3991,6 +3991,10 @@ file with no such chunk plays: attract pans, no lamp moves and the display
 says what it did. `FF_ABI` is not raised (an older file is still read and
 an older engine skips the chunk).
 
+P with bit 7 set (`FFAP_OWN`) is a table that shows its own pages: no bytes
+follow, the engine turns them and the table is told which (`[ffa_pgi]`) when its
+`PAGEQ` is asked (64.7).
+
 (The page `PRESS H / FOR HELP` was left out until the help pages existed; it
 is in since section 66, and the chunk is 370 bytes.)
 
@@ -4156,6 +4160,55 @@ the entry's spread alone.
   refresh the old view is still shown. Two lines of a lamp at the view's
   bottom or top edge, a sixtieth of a second, while the view pans. It is
   the wheel's in a game too; counted by the check, not failed.
+
+### 64.7 640K's attract: a PC left alone (2026-12-23)
+
+The design is `k640/ATTRACT.md`. The player is the engine's, as above; the table's
+side is `ffk640t.inc` (300 bytes with its places in the walk) and the show
+`k640/kshow.py` makes (10 groups, 332 bytes, four lamps on one image at most).
+
+**The model's own state is dressed up**, so nearly all of it is code a game has
+already: as attract begins the model is reset and put at the keyboard
+(`FFST_WAIT`), and each leg of the pan gives it the cards of a level - none, the
+first of each, the second, the third, and the third in SCREEN SAVER. The look, the
+runs that are awake, the slots' light, the bar that blinks, the H and the A that
+go down by themselves when nobody is there follow, and the tune's fitting (the
+SOUND card's). The step clock is run by hand, four a frame. A leg begins on the
+image the view comes to rest at an end. The lamps alone are the show's: `ALAMP`
+puts them in `[ffk_lit]`, which each card shows by its own way, and the chips
+(numbers from 64) in `[ffs_drops]`, on every card.
+
+**A game waits for the show to be out of the way.** A look is seven images on the
+VGA and the chips stand up two an image, so the table resets its model as the view
+LEAVES, and asks for 16 images before the game may begin: `[ffa_wait]`, which the
+engine counts down at the plunger's line (`ffa_begin`; 0 for Event Horizon, whose
+attract is as it was). From the foot of the table a game begins 0.5 to 0.8 s after
+Enter.
+
+What went into the engine: `FFAP_OWN`, `[ffa_wait]`, four names on the export
+list, and a lamp's number is no longer fenced there but by the table that has it
+(Event Horizon's `ffx_alamp`): 32 bytes. `FF_IFACE` is as it was. The displays' pages
+are drawn in what a frame has left, as with a ball on the move (`HELD` answers so in
+attract): in the engine's own place for a held ball two to seven frames in 1,450
+were late.
+
+`tests/flipper/ffe17.py` (`flipper-k640-attract-<card>`, on the shipped engine) holds
+it to the rule image by image, and `--games` (`flipper-k640-attract-games-<card>`,
+the test engine) begins a game at each leg: 3,000 steps are `ksim.py`'s, over what
+the leg and the game before it left, and its first images show no pose, look or
+palette entry that a game begun without attract does not. With the look left out of
+one leg the first is red, with the reset at the leave taken out the second.
+
+| 6 legs, clocks as the guest has them | VGA | CGA | Hercules |
+|---|---|---|---|
+| images | 1,308 | 1,314 | 1,014 |
+| late | 2 | 0 | 0 |
+| a lamp's pose behind its want, at most | (colours) | 3 images | 4 |
+| Enter to the game, at the foot; at the top | 17; 32 images | 18; 32 | 20; 37 |
+
+(The CGA and the Hercules lose one or two in some runs: a page's turn, sent on a
+clock that is the disk's phase. VGA's are the module's writer going over a page
+that is new all over.) Not done: the POST clip as leg 1 begins.
 
 ## 65. The fine scroll is on by default, and what it does
 
@@ -4734,8 +4787,7 @@ turning pattern.
 - **No level 1.** `FFC_COLL` #1 is the regions grid alone, 12,000 bytes: a
   claim of 13KB where Event Horizon's is 61KB.
 - No lines of words: `FFC_SCENES` #0 is an empty head. #1 is its nine clips and,
-  behind them in one chunk, its 54 pages (section 86).
-- No attract show.
+  behind them in one chunk, its 58 pages (section 86).
 - The sound's bank is Event Horizon's, with no song: an event plays its
   cousin's effect there (`COUSIN`). For now.
 
@@ -4920,7 +4972,7 @@ game to game; the rest is by table:
 | the ball's swap | a second frame set, 28.5KB, VGA alone, and its 16 colours: the segment the module reads its frames from, changed at an image's edge | a sixth claim |
 | the props | `KPROPS.md`'s list | `ffe_props` in `ffk640p.inc`; `ffe_ol` has room for every sprite |
 | SCREEN SAVER | the palette's dark state and what is touched lit | with the VIDEO palettes |
-| attract | a show (`FFC_ATTRACT`) and three hooks | `ABEGIN`, `ALAMP`, `ATARGET`; without a show there is none |
+| attract | a show (`FFC_ATTRACT`) and three hooks | `ABEGIN`, `ALAMP`, `ATARGET`; 64.7 |
 
 The rows of `FFJ_FL` and `FFJ_BLINK` are in the chunk, empty.
 
@@ -5185,9 +5237,9 @@ Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 |---|---|
 | the shared engine, unpacked | 20,400 and the table's room |
 | Event Horizon's code | 8,190, about 8,030 as it is in the file with its fixups |
-| 640K's | 14,880, and 14,340 (its displays: 5,400); with its head 1,750 of the table's room are left |
-| `FLIPPER.O88` | 57,747, for any number of tables (the help pages and the half-steps are 4,600 of it) |
-| `EVENTHZN.FFT`, `K640.FFT` | 272,384 and 276,480 (its clips and pages, 18,500; its music, 13,081 unpacked; its code) |
+| 640K's | 15,180, and 14,600 (its displays: 5,400; its attract: 300 and a show of 332 in the head); with its head some 1,100 of the table's room are left |
+| `FLIPPER.O88` | 57,683, for any number of tables (the help pages and the half-steps are 4,600 of it) |
+| `EVENTHZN.FFT`, `K640.FFT` | 272,384 and 277,504 (its clips and pages, 18,600; its music, 13,081 unpacked; its code) |
 | a 360KB floppy with the package and one table | 326 clusters of 354, or 330 |
 | a 1.44MB floppy | the package and FIVE tables of Event Horizon's size (533 clusters each of 2,847) |
 
@@ -5398,12 +5450,14 @@ address and every wait logged with its clock:
 It is not a torn address, the line compare or the panning (none is written), nor an
 interrupt. Now `ffe_vrown` goes straight to looking for the blank: whatever begins after
 its read is the one. The first rise of a half-refresh frame comes that way too, on
-every card, and a refresh is not lost there any more. 3 bytes.
+every card, and a refresh is not lost there any more. 3 bytes. Twelve played games of
+1,200 images after it: none wrong (5 games in 24 had one before).
 
 `tests/flipper/ffe16.py` (`flipper-rise-vga`) enters the wait at every 20 clocks of the last
-1,000: before, 4 of 25 were missed, from 607 to 732 clocks out; now none. **Event
-Horizon had it as well.** The clips that start two images late are not this: they are
-the same three in every run.
+1,000: before, 8 of 50 were missed, from 586 to 744 clocks out; now none. **Event
+Horizon had it as well**: the row is on its disk. The clips `--displays` finds an image
+late on the VGA are not this: with it mended they are the same three images of the
+game in every run (770, 1802, 2923), a clip's first frame each.
 
 Left: a card that takes the address as blanking BEGINS and not at the sync (a real
 PVGA1A) would show the old view for a frame whose address goes out in the last 600
