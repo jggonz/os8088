@@ -64,6 +64,7 @@ ffk_vn:     dw 0
 ffk_j:      dw 0
 ffk_mul:    dw 0
 ffk_bl:     dw 0                ; the lower flippers' band: its first line
+ffk_bh:     dw 0                ; ...and its last
 ffk_band:   db 0                ; the band the ball was in (KSim.band)
 ffk_r:      db 0
 ffk_k:      db 0

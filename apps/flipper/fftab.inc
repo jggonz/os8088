@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/flipper/fftab.inc - A TABLE'S OWN CODE, and how it and the engine
 ; meet (FLIPPER-SPEC 84, 85). Included by the engine, by every table's code and by
-; the load module.
+; the spine, whose ffload.inc links one.
 ;
 ; THE PACKAGE KNOWS NO TABLE. A table's file carries its code: one chunk
 ; (FFC_CODE), an image that is put into the ENGINE'S SEGMENT behind the engine
@@ -11,7 +11,7 @@
 ;   A TABLE TO THE ENGINE  by the engine's own names. tools/fftlink.py finds
 ;       every place in the image that holds one (it assembles the table twice, the
 ;       names moved, and compares) and writes it down as the NUMBER of the name
-;       in ffexp.inc; the load module puts this engine's address there. An
+;       in ffexp.inc; the spine's linker (ffload.inc) puts this engine's address there. An
 ;       engine may move anything. What it may not do is give a number another
 ;       meaning: THE LIST IS APPEND-ONLY, and a name goes out of use by staying.
 ;   THE ENGINE TO A TABLE  by the near pointers in the image's head, FFTH_*, which

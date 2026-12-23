@@ -32,6 +32,32 @@
     sub ax, si
     sbb dx, di
 %endmacro
+; AX = |AX|, DX its sign (0 or -1)
+%macro FP_ABS 0
+    cwd
+    xor ax, dx
+    sub ax, dx
+%endmacro
+; FP_SIZE - AX = the model's measure of the speed (SI, DI): the greater size and
+; 3/8 of the lesser. Clobbers BX, DX
+%macro FP_SIZE 0
+    mov ax, si
+    FP_ABS
+    mov bx, ax
+    mov ax, di
+    FP_ABS
+    cmp ax, bx
+    ja %%m
+    xchg ax, bx
+%%m:
+    mov dx, bx
+    shl dx, 1
+    add dx, bx
+    shr dx, 1
+    shr dx, 1
+    shr dx, 1
+    add ax, dx
+%endmacro
 ; an event: code, argument in AL (or none)
 %macro FP_EMIT 1-2 0
  %ifnidni %2, al
@@ -123,11 +149,7 @@
     add bx, si
     mov es, [ffe_l + FFL_MAP0]
     cmp byte [es:bx], 0
- %if %2 >= 0
     jne %%hit
- %else
-    jne %%bx
- %endif
     test byte [ffp_rowf + di], 3
     jnz %%sp
 %%free:
@@ -173,14 +195,9 @@
     or al, al
     stc
     ret
- %if %2 >= 0
 %%hit:                          ; SOLID, and the map's own cell (no patch can
     mov al, [es:bx]             ; be the reason): straight to the bounce,
-    mov byte [ffp_half], %2     ; with no second look
-    mov bx, %1
-    call ffp_mhit
-    xor ax, ax                  ; CF = 1, ZF = 1: the move is made
-    stc
-    ret
- %endif
+    mov byte [ffp_half], %2     ; with no second look. It answers CF = 1, ZF = 1:
+    mov bx, %1                  ; the move is made
+    jmp ffp_mhit
 %endmacro

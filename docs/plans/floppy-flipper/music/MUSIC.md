@@ -282,9 +282,7 @@ wav --fps 35 -o DIR` (every song), `... wav --sfx` (every effect);
 
 ## Not done
 
-- **The game does not make a sound yet.** The module, the parts and the map
-  are ready for the engine to include; nothing outside the files above was
-  changed.
+- (The game plays all of it since FLIPPER-SPEC 14 and 28.)
 - **A fade** (`fs_vol` exists; nothing ramps it). Pause and resume were added
   after this page's samples: INTERFACE.md has the contract and what was
   measured (the guest held to the model at 69 frames around pauses on both

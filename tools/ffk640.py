@@ -333,7 +333,6 @@ def rects_of(u, most, cost):
 
 
 KEEP = (1, 0, 1)                                  # a band is kept: its bytes are the price
-DRAW = (330, 33, 17)                              # a change is drawn: CPU clocks (ffband.inc ffv_bchg)
 
 
 def banded(card, pics, plate):
@@ -380,7 +379,7 @@ def changes(card, f):
                 """...the differing bytes of one part, at0 its corner's byte."""
                 part = [u[r][x0:x1] for r in range(y0, y1)]
                 if any(map(any, part)):
-                    for p0, p1, q0, q1 in rects_of(part, 3, DRAW):
+                    for p0, p1, q0, q1 in F.cover_rects(part):
                         got.append((x0 + q0, y0 + p0, q1 - q0, p1 - p0, at0 + p0 * stride + q0, stride))
             y = 0
             for (y0, y1, x0, x1), at0 in list(zip(f["bands"][b], start[b])) + [((h, h, 0, 0), 0)]:
@@ -404,19 +403,14 @@ def changes(card, f):
 
 
 def change_table(card):
-    """The flippers' changes() as the modules read them (ffabi.inc FFBK_PAIR,
-    FFBC_*): the words by sprite, pose showing, pose wanted, then the lists."""
-    fl, at, recs = sprites(card)[:NFLIP], 0, bytearray()
-    words = bytearray(2 * NFLIP * NPOSE * NPOSE)
-    for i, f in enumerate(fl):
-        for (a, b), rects in changes(card, f).items():
-            assert 0 < len(rects) < 32
-            struct.pack_into("<H", words, 2 * ((i * NPOSE + a) * NPOSE + b), len(words) + len(recs))
-            recs += bytes([len(rects)])
-            for x, y, w, h, src, stride in rects:
-                recs += struct.pack("<HHBBB", at + src, (f["y"] + y) * 80 + f["x"] + x, w, h, stride)
+    """The flippers' changes() as the module reads them (fftable.change_lists):
+    (bytes, copies)."""
+    fl, at, got = sprites(card)[:NFLIP], 0, []
+    for f in fl:
+        got.append({k: [(x, y, w, h, at + src, stride, f["x"], f["y"]) for x, y, w, h, src, stride in v]
+                    for k, v in changes(card, f).items()})
         at += sum(len(row) // PERB[card] for p in kept(card, f) for row in p)
-    return bytes(words + recs)
+    return F.change_lists(len(fl), lambda i, a, b: got[i][a, b])
 
 
 def kept(card, f):
@@ -444,6 +438,7 @@ CELL = dict(vga=dict(BUG=(12, 30), CARD=(7, 30), PART=(5, 20), CHIP=(8, 18), PC=
             cga=dict(BUG=(12, 30), CARD=(6, 30), PART=(4, 20), CHIP=(7, 18), PC=(6, 26)),
             herc=dict(BUG=(12, 48), CARD=(6, 48), PART=(4, 32), CHIP=(7, 30), PC=(6, 42)))
 SLOTS = ("BUG", "CARD", "PART", "CHIP", "PC")
+assert max(h for _, h in CELL["vga"].values()) <= 72, "a cell taller than ffvga.asm FFV_R80N"
 
 
 def side_boxes():
@@ -601,48 +596,29 @@ def keep_whole():
 
 def loose_chunk(card, base):
     """The loose pictures as the VGA's module reads them, to lie at `base` in
-    the ball's chunk -> (bytes, {picture: where it is})."""
-    out, pics, seen = bytearray(), {}, {}
+    the ball's chunk -> (bytes, {picture: where its two words are - its shape and
+    its bytes})."""
+    shapes, datas, pics, seen = bytearray(), bytearray(), {}, {}
+    todo = []
     for k, (px, hx, hy, hole) in enumerate(loose_pics(card)):
-        rows = px.tolist()
-        segs, r0 = [], 0
-        while r0 < len(rows):
-            r1 = len(rows)
-            while True:                           # as many rows as the reader's straight code has runs for
-                part = [[255 if v == hole else 0 for v in r] for r in rows[r0:r1]]
-                try:
-                    runs, _ = F.vga_runs(part)
-                    if max(_counts(runs)) <= A["FFBV_MAXRUN"]:
-                        break
-                except AssertionError:
-                    pass
-                r1 -= 1
-            data = bytes(v for p in range(4) for r in rows[r0:r1] for v in r[p::4] if v != hole)
-            segs.append((r0 * 80, bytes(runs), data))
-            r0 = r1
-        key = repr(segs)
-        if key in seen:
-            pics[k] = seen[key]
-            continue
-        at = base + len(out)
-        tail, head = b"", bytes([len(segs)])
-        d0 = at + 1 + 6 * len(segs)
-        for r, runs, data in segs:
-            head += struct.pack("<HHH", r, d0 + len(tail), d0 + len(tail) + len(runs))
-            tail += runs + data
-        out += head + tail
-        pics[k] = seen[key] = at
-    return bytes(out), pics
+        shape, data = F.vga_shape(px.tolist(), hole, 0)
+        key = shape + data
+        if key not in seen:
+            seen[key] = len(todo)
+            todo.append((shape, data))
+        pics[k] = seen[key]
+    at0 = [0]
+    for shape, _ in todo:                         # the shapes together (FFBV_AREA), then a word
+        at0.append(at0[-1] + len(shape))          # pair a picture, then the bytes
+    nsh, npic = at0[-1], len(todo)
+    head = bytearray()
+    for i, (shape, data) in enumerate(todo):
+        shapes += shape
+        head += struct.pack("<HH", base + at0[i], base + nsh + 4 * npic + len(datas))
+        datas += data
+    _BUILD["loose_area"] = (base, nsh // 4)
+    return bytes(shapes + head + datas), {k: base + nsh + 4 * i for k, i in pics.items()}
 
-
-def _counts(runs):
-    """How many runs each plane of a stream has."""
-    out, i = [], 0
-    while i < len(runs):
-        out.append(runs[i])
-        i += 1 + 2 * runs[i]
-    assert len(out) == 4
-    return out
 
 
 def play_block(card):
@@ -840,7 +816,7 @@ def flip_chunk(card, store):
             if "bands" in f:
                 b += bytes([a0, a1])
         if "bands" in f:
-            assert i < NFLIP and f["w"] < 256
+            assert i < NFLIP and f["w"] < 256 and f["h"] <= 72      # (ffvga.asm FFV_R80N)
             at += f["w"] * f["h"]
             for rects in f["bands"]:
                 e = bytearray(A["FFBD_SIZE"])
@@ -861,7 +837,7 @@ def flip_chunk(card, store):
     struct.pack_into("<HH", b, at, NFLIP, len(ball_chunk(card, False)) if card == "vga" else 0)
     struct.pack_into("<H", b, at + A["FFBK_SEG"], card == "herc")
     if card == "vga":
-        base = len(ball_chunk(card, False)) + len(change_table(card))
+        base = len(ball_chunk(card, False)) + len(change_table(card)[0])
         pics = loose_chunk(card, base)[1]
         cells = {k: [(F.SIDE_Y + r) * 80 + c for c, r in v] for k, v in SIDE_LOOSE.items()}
     else:
@@ -893,7 +869,7 @@ def flip_chunk(card, store):
                     A["FFJC_" + f["cls"]], int(i in meets)])
     struct.pack_into("<H", b, A["FFJ_PAIR"], len(b))
     b += bytes([len(pairs)]) + bytes(v for p in pairs for v in p) + b"\0\0"   # (no flipper's rectangles)
-    assert len(b) <= A["FFJ_BYTESV" if card == "vga" else "FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
+    assert len(b) <= A["FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
     b += bytes(len(b) & 1)
     struct.pack_into("<H", b, at + A["FFBK_PLAY"], len(b))
     b += play_block(card)
@@ -1021,9 +997,15 @@ def ball_chunk(card, changes=True):
     b += bytes(len(b) & 1)
     if card != "vga" or not changes:
         return b
-    b += change_table(card)
+    lists, n = change_table(card)
+    pair = len(b), NFLIP * NPOSE * NPOSE, n
+    b += lists
     b += loose_chunk(card, len(b))[0]
     b += bytes(len(b) & 1)
+    b = bytearray(b)
+    struct.pack_into("<HHH", b, A["FFBV_PAIR"], *pair)
+    struct.pack_into("<HH", b, A["FFBV_AREA"] + 4, *_BUILD["loose_area"])
+    b = bytes(b)
     _BUILD["pal_at"] = len(b)
     return b + pal_block(len(b))
 
@@ -1124,7 +1106,7 @@ def pal_block(base):
     """ffvpal.inc's block, to lie at `base` in the ball's chunk."""
     six = lambda f: bytes(v >> 2 for v in f)                      # noqa: E731
     ticks = lambda ms: max(1, min(255, round(ms * 70 / 1000)))    # noqa: E731
-    head, tail, seen = bytearray(4 + 14 * len(LOOKS)), bytearray(), {}
+    head, tail, seen = bytearray(6 + 14 * len(LOOKS)), bytearray(), {}
 
     def put(c):
         if c not in seen:
@@ -1146,10 +1128,13 @@ def pal_block(base):
             else:
                 t += struct.pack("<HBB", put(b"".join(fr)), len(fr), ticks(ms))
         before = b"".join(six(asleep[n] or bytes(3 * runs_n[n])) for n in RUN_ORDER)
-        struct.pack_into("<HHHHHHBB", head, 4 + 14 * i, put(six(art)), put(six(led)), put(bytes(t)), put(before),
+        struct.pack_into("<HHHHHHBB", head, 6 + 14 * i, put(six(art)), put(six(led)), put(bytes(t)), put(before),
                          put(six(on)), put(six(off)), int(smooth), row)
+    tail += bytes(len(tail) & 1)                   # the module's own: the lamps' colours, the second ball's (FFV_PST)
+    room = base + len(head) + len(tail)
+    tail += bytes(3 * 98 + 48)
     p = base + len(head) + len(tail)
-    struct.pack_into("<HH", head, 0, p, second_ball()[1])
+    struct.pack_into("<HHH", head, 0, p, second_ball()[1], room)
     return bytes(head + tail) + ball_programs(ball_(), p)
 
 
@@ -1339,7 +1324,7 @@ _BALL_CHUNK = F.ball_chunk
 
 def describe():
     """This table into fftable: from here fftable.build() is 640K's."""
-    F.use(A=A, TABLE=dict(name=b"640K", code="ffk640"), NEEDKB=dict(vga=291, cga=281, herc=375), DISPLAYS=DISPLAYS, CYCLES=[],
+    F.use(A=A, TABLE=dict(name=b"640K", code="ffk640"), NEEDKB=dict(vga=307, cga=287, herc=379), DISPLAYS=DISPLAYS, CYCLES=[], with_changes=lambda c: c,
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk,
           coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store,
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,

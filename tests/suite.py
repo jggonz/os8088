@@ -28322,6 +28322,12 @@ SOAK += (
           "game's disk is not written, eight records are read and twenty "
           "written, a scored one the last to be reused",
           (("vga", 85), ("cga", 75)), needs=("mtools",))
+    + _ff("reload-ready", ("ffe15.py", "--only", "ready"), _FF_BOTH,
+          "...what the window reads by itself (FLIPPER-SPEC 93.4) with the disk "
+          "changed, no key pressed, under each of those reads, or one byte "
+          "wrong: nothing of it kept, said or written, and a table made ready "
+          "is never used for another disk's",
+          (("vga", 185), ("cga", 160), ("herc", 175)))
     + _ff("reload-fixed", ("ffe15.py", "--only", "fixed"),
           _FF_BOTH + ("build/kernel.sys", "build/boothd.bin", "build/mbr.bin", "build/hdd.drv"),
           "...off a hard disk one press reads the folder again and keeps nothing",

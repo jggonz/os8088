@@ -22,7 +22,8 @@ ffp_rules:
     dec word [ffp_tleft]        ; THE USUAL STEP: no clock due, no event
     jz .full                    ; raised, no flipper key pressed. The whole of
     cmp word [ffs_nev], 0       ; the function below would change nothing but
-    jne .full                   ; its four clocks, and those are owed (below)
+    jne .ev                     ; its four clocks, and those are owed (below)
+.usual:
     test byte [ffs_keys], FFI_LEFT | FFI_RIGHT
     jnz .keys
     ret
@@ -33,6 +34,11 @@ ffp_rules:
     test al, FFI_LEFT | FFI_RIGHT
     jnz .full
     ret
+.ev:                            ; A FLIPPER'S STRIKE ALONE is that step too: the
+    cmp word [ffs_nev], 2       ; rules have no line for it (.tab), and a ball
+    jne .full                   ; cradled or struck raises one a step
+    cmp byte [ffs_ev + 1], FFEV_FLIP
+    je .usual
 .full:
     call ffp_rules_all
     ; THE FOUR CLOCKS ARE OWED, NOT COUNTED. The model takes one from each of
@@ -201,6 +207,9 @@ ffp_rules_all:
     dw .launch, .moon, .next, .next, .nudge, .next, .serve, .next, .next, .next
     dw .next, .next, .next, .next, .next, .next, .next, .next, .next, .next
 
+%if FFEV_FLIP != 21
+ %error "ffp_rules takes the event with no line, 21, for a flipper's strike"
+%endif
 .bumper:
     cmp word [ffs_mode], 4      ; Hawking Radiation: each hit is worth more
     jne .b1

@@ -82,8 +82,8 @@
     {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 1},
     {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "SPEAKER AWAKE", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "IT KICKS NOW", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "THREE VOICES", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "SPEAKER KICKS", "level": 2, "align": "center"}
    ]},
   {"name": "sound2", "group": "a card", "display": "upper", "when": "CARD(1), the slot now at 2", "until": "3 s", "example": {}, "note": "",
    "elements": [
@@ -92,7 +92,7 @@
     {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
     {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "AND THE DRUMS", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "FM SYNTHESIS", "level": 3, "align": "center"},
     {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "1 MORE CARD", "level": 2, "align": "center"}
    ]},
   {"name": "sound3", "group": "a card", "display": "upper", "when": "CARD(1), the slot now at 3", "until": "3 s", "example": {}, "note": "",
@@ -102,7 +102,7 @@
     {"op": "box", "x": 51, "y": 1, "w": 6, "h": 5, "level": 3},
     {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "THE WHOLE BAND", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "16-BIT STEREO", "level": 3, "align": "center"},
     {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "SOUND IS FULL", "level": 2, "align": "center"}
    ]},
   {"name": "memory1", "group": "a card", "display": "upper", "when": "CARD(2), the slot now at 1", "until": "3 s", "example": {}, "note": "",

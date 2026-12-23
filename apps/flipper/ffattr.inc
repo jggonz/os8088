@@ -57,6 +57,8 @@ ffa_init:
     mov cx, ffa_z1 - ffa_z0
     rep stosb
     mov byte [ffa_kprev], 0FFh  ; (a key held as the game opens asks nothing)
+    mov byte [ffe_kold], 0FFh   ; (...once ffa_keys has SEEN the map: the first is new,
+                                ; whatever it holds: FLIPPER-SPEC 92.4)
     mov si, [ffe_l + FFL_HEAD]
     mov cx, [si + FFT_NCHUNK]
     add si, FFT_DIR

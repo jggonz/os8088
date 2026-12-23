@@ -186,9 +186,9 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 | `video1` | VIDEO / FOUR COLORS / 2 MORE CARDS | upper | CARD(0), the slot now at 1 | 3 s |
 | `video2` | VIDEO / SIXTEEN COLORS / 1 MORE CARD | upper | CARD(0), the slot now at 2 | 3 s |
 | `video3` | VIDEO / 256 COLORS / VIDEO IS FULL | upper | CARD(0), the slot now at 3 | 3 s |
-| `sound1` | SOUND / SPEAKER AWAKE / IT KICKS NOW | upper | CARD(1), the slot now at 1 | 3 s |
-| `sound2` | SOUND / AND THE DRUMS / 1 MORE CARD | upper | CARD(1), the slot now at 2 | 3 s |
-| `sound3` | SOUND / THE WHOLE BAND / SOUND IS FULL | upper | CARD(1), the slot now at 3 | 3 s |
+| `sound1` | SOUND / THREE VOICES / SPEAKER KICKS | upper | CARD(1), the slot now at 1 | 3 s |
+| `sound2` | SOUND / FM SYNTHESIS / 1 MORE CARD | upper | CARD(1), the slot now at 2 | 3 s |
+| `sound3` | SOUND / 16-BIT STEREO / SOUND IS FULL | upper | CARD(1), the slot now at 3 | 3 s |
 | `memory1` | MEMORY / BONUS X2 / AT BALL'S END | upper | CARD(2), the slot now at 1 | 3 s |
 | `memory2` | MEMORY / BONUS X3 / AT BALL'S END | upper | CARD(2), the slot now at 2 | 3 s |
 | `memory3` | MEMORY / BONUS X4 / MEMORY IS FULL | upper | CARD(2), the slot now at 3 | 3 s |
