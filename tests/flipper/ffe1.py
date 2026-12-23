@@ -16,6 +16,7 @@ WAIT STATES: every VGA figure here is a FLOOR.
     python3 tests/flipper/ffe1.py cga --look        # pictures only
 """
 import argparse
+import os
 import struct
 import subprocess
 import sys
@@ -391,7 +392,9 @@ def check(g, pic, n, fine=False):
 
 def build():
     OUT.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["make", "flipperdisk"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    if os.environ.get("FF_NOBUILD"):             # (a batch of runs on one build)
+        return
+    subprocess.run(["make", "build/flipper360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
 
 PARTS = ["keys", "path", "(physics)", "camera", "rows before", "display", "compose", "displays late", "flip",
