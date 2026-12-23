@@ -9,7 +9,7 @@
 ; A CHANGE OF POSE WRITES NO BYTE TWICE: where the old pose was and the new one
 ; is not, the clean copy; elsewhere the new pose's bands. From one pose to
 ; another tools/ffk640.py has LISTED the rectangles that differ, each from one
-; of the two (ffv_bpair); when the glass holds no one pose, ffv_bands works them
+; of the two (ffvga.asm ffv_clist); when the glass holds no one pose, ffv_bands works them
 ; out from the whole box. (Worked out every time, a change was 14k clocks more:
 ; 10 late frames of 768 for 3.)
 ; THE CGA AND THE HERCULES KEEP WHOLE BOXES: they are in RAM there, which has the
@@ -26,61 +26,13 @@ ffv_binit:
     jz .r
     mov ax, [ffv_fj + bx + FFBK_N]
     mov [ffv_nfl], ax
-    mov bx, [ffv_fj + bx + FFBK_PAIR]
-    or bx, bx
-    jz .m
-    mov [ffv_bcp], bx
+    cmp word [ffv_fj + bx + FFBK_PAIR], 0
+    je .m
     mov [ffv_nbd], ax
 .m:
     cmp ax, FFJ_MAXFL + 1
     cmc
 .r:
-    ret
-
-; -----------------------------------------------------------------------------
-; ffv_bchg - sprite BX, record SI, from pose CL to CH (not the same), store to
-; glass: by the list when CL is a pose. Write mode 1
-; -----------------------------------------------------------------------------
-ffv_bchg:
-    cmp cl, 0FFh
-    jne .pair
-    jmp ffv_bands
-.pair:
-    mov ax, bx                  ; ((the sprite x poses) + from) x poses + to
-    mov bl, [ffv_fj + FFJ_NPOSE]
-    mul bl
-    add al, cl
-    mul bl
-    add al, ch
-    adc ah, 0
-    shl ax, 1
-    mov si, [ffv_bcp]
-    mov bx, si
-    add bx, ax
-    mov es, [ffv_dseg]
-    add si, [es:bx]
-    mov cl, [es:si]
-    inc si
-    xor ch, ch
-.c:
-    push cx
-    push si
-    mov es, [ffv_dseg]
-    mov di, [es:si + FFBC_DST]
-    mov ax, [es:si + FFBC_W]
-    mov bl, al
-    xor bh, bh
-    mov al, ah
-    xor ah, ah
-    mov bp, ax
-    mov al, [es:si + FFBC_ST]
-    mov si, [es:si + FFBC_SRC]
-    add si, [ffv_fj + FFJ_STORE]
-    call ffv_pcopy
-    pop si
-    pop cx
-    add si, FFBC_SIZE
-    loop .c
     ret
 
 ; ffv_bent - pose AL of the flipper at SI -> BX = its bands (FFBD_*).
@@ -283,5 +235,5 @@ ffv_bhi:    db 0
 ffv_bnx:    db 0, 0
 ffv_nfl:    dw FFJ_NFLIP        ; the sprites the plate does not have...
 ffv_nbd:    dw 0                ; ...and those of them kept in bands
-ffv_bcp:    dw 0                ; the changes, in the ball's chunk
+ffv_bcp:    dw 0                ; the flippers' changes, in the ball's chunk (0: none)
 %endmacro
