@@ -2027,6 +2027,15 @@ round:**
 - The guards above the wormholes all but vanish on CGA. Table track.
 - "The rest of the table reads quite well."
 
+**Decided by the owner (2026-12-23):**
+
+- **The bonus multiplier and the lit top lanes carry through the whole
+  game**, not reset at each ball: "A real machine would reset per ball;
+  but I kind of like the carryover; it lets you work towards something."
+- The wormholes' guards on CGA: "look good."
+- The ramp's arrow is to be centred on the ramp it points at, not offset
+  to the mouth's left half.
+
 **Hercules height** is taken as about 312 of the 348 lines, so circles stay
 round (section 4). The owner was told and may still overturn it; the art
 already assumes it.
