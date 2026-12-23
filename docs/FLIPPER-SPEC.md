@@ -2906,10 +2906,9 @@ ends later still and the first rise is further behind it. The CGA and the
 Hercules have no palette; their share of this is the walk. The display's
 status page still takes its turn by a count of images that are not long
 (`[ffe_rot]`), so it turns more slowly under a cradled ball; that is a
-rate, not a stop, and is as it was. The occlusion study's prototype
-(`FF_OCC`, `ffv_cover`; docs/reports/FLIPPER-OCCLUSION-2026-12-22.md) is in
-`ffvga.asm` and `ffeng.asm` behind a define no rule sets: with it undefined
-both modules assemble to the bytes they did before it was written.
+rate, not a stop, and is as it was. (The occlusion study's prototype stood
+here behind a define, `FF_OCC`; section 60 is what was built from it, and
+the define is gone.)
 
 ## 55. Both displays say what the game wants (E13)
 
@@ -3408,7 +3407,7 @@ that is kept.
 The table track's rounds of 2026-12-22 (`sim/CHANGES.md`, the four newest
 entries) changed the model in four places, and for a round the engine ran
 on the old ones behind a stopgap in `tools/fftable.py`. This section is
-the port. `FF_ABI` is 8.
+the port. `FF_ABI` is 9 (this round and the cover layer each took it to 8; merged, 9).
 
 ### 58.1 The four changes, and where each is
 
@@ -3457,6 +3456,157 @@ Measured 2026-12-23, MartyPC, every value identical:
 Not met by any script: a SAVED ball locked and the ball after it lost
 (`saved` cleared at a lock is exercised on the VGA and the Hercules only
 as far as a lock happening; on the CGA no lock happens at all).
+
+### 58.3 The plunger as the player sees it
+
+**Nine poses on all three cards** (rest and pull 1 to 8, the record's
+strip cut to what a pose changes). Section 31 feared for the Hercules's
+store and the handoff had room for three poses there: measured after the
+storage round (56), all nine fit everywhere, so no card takes every second
+pose.
+
+| the pose store, bytes | with three poses | with nine | the limit |
+|---|---|---|---|
+| VGA (lines of video memory after line 672) | 131 lines | 139 lines | 147 lines |
+| CGA (a claim of its own) | 18,023 | 18,575 | the claim is the store's size |
+| Hercules (behind the blur frames, in their claim) | 29,872 | 30,736 | 34,512 (64KB less the frames and a read's cluster) |
+
+`tools/fftable.py` and the video modules had no limit of eight a sprite
+but one `assert` in the packer (`FV_MAXPOSE`, `FFV_MAXPOSE` are the
+flippers' `FFJ_NPOSE`, which is still 6).
+
+**The pose** (`ffe_plpose`, the record's rule):
+
+    pull = (2 * charge + PL_STEP - 1) / PL_STEP     state PLAY, the ball in the plunger's lane, a charge
+    else, for 8 steps after a launch: the pull reached, halved for 4 steps, quartered for 4
+    else rest
+
+`ffphys.inc` leaves the charge a launch was made at and its step in two
+engine words (`ffe_plrel`, `ffe_plt`: the picture's, not the model's
+state); the way back is read off the step clock, so it is one image a
+pose at half refresh and two at every refresh.
+
+**It is looked at in every image that has a charge or a launch's way
+back, long or not** (the head of `ffe_props`). A ball lying on the plunger
+is a contact every step, so every image of a pull is a LONG one (24), in
+which no prop is walked; left to the walk the pose stood three images
+behind the charge. One `div` and a compare an image of a pull.
+
+**The ball rides the cap** (`ffe_ride`, after the camera): while the pull
+is not 0 and the ball lies on the plunger (`ffe_held`'s test), the ball is
+DRAWN `ball_dy[pull]` lines lower - `[ffe_bcy]`, which from there on is
+the drawn line. The camera has read the model's line before it, and the
+model's ball does not move. The lines are the card's: `FFC_FLIP`'s
+`FFJ_PLDY` is the offset of nine bytes, the record's `ball_dy` (0, 2 ..
+16 of the table's lines) scaled by the picture's height: VGA and CGA 0, 2,
+.. 16; Hercules 0, 3, 6, 9, 12, 16, 19, 22, 25. (`FFJ_PL1` and `FFJ_PL2`,
+the charge at half and at full, are gone.)
+
+**Checked** by `ffe2.py --played`, whose half-refresh pass now makes its
+pull INSIDE the judged images (held from image 4 past the full pull, then
+let go): every frame against the picture with the plunger in the pose the
+engine reports and the ball at the line it reports, and the pose asked
+for and the ball's line held to the rule above from the model's words.
+Measured 2026-12-23, each card: poses asked for 0 to 8, the way back 4
+then 2, 39 to 50 images with the ball riding, none against the rule, 0
+images wrong at either rate. Looked at on each card: the cap down and the
+ball on it at five places of a pull.
+
+### 58.4 A fault this found: the last image's ball was kept only when something was due
+
+`ffe_queue` keeps props off the wheel when their box is on the lines the
+ball's two boxes may be on, reckoned from this image's ball and the last
+one's. It stored "the last one's" below its test for an empty queue: the
+first image of a queue used a place that could be seconds old. So a prop
+that changed in the very image a ball left it could be committed straight
+to the glass while the box that ERASES the ball - composed from the
+picture, which still had the old pose - was waiting for the sync, and the
+erase put the old pose back over part of it, for good (the module's
+`gp` said it was done).
+
+One save a ball made that certain: SHOOT AGAIN goes dark in the image the
+saved ball drains, and the lamp lies in the drain. Seen on the Hercules in
+`--played` (22 images of 359, 244 pixels: the lit lamp under a ball
+save's dark one); the CGA runs the same code and did not meet it in its
+game. The last image's ball is now kept every image. After: 0 wrong.
+
+## 60. The cover: a ball on the floor is drawn under the ramp's rails
+
+The owner: *"Build occlusion, then do an optimization pass on it as well."*
+docs/reports/FLIPPER-OCCLUSION-2026-12-22.md is the study this follows.
+
+### 60.1 The rule
+
+The model keeps the ball's level every step (`ffs_level`: 0 the floor, 1 the
+ramp). While it is 0, a pixel of the ball's frame that falls on a bit of the
+table's **cover layer** is not drawn: what is on the screen there stays - the
+plate, with the props' current poses. At level 1 the ball is whole. The
+layer is art (`docs/plans/floppy-flipper/sim/ffcover.py`: the ramp's rails,
+hoops and wires, a bit a pixel of each card's own plate), and it is made so
+that a ball changing level cannot reach a cover bit: no case for the change.
+
+**Not in a long image** (`ffe_long`, section 24): the engine sends
+`FFG_FLOOR` with `FFV_BALLC` only when the level is 0 and the image is not
+long. The frame a flipper strikes in has no room and the upper flipper
+stands beside the ramp's right-hand rails; the ball shows over the rail for
+that one image, as every image showed it before. `ffe_bfl` (after `ffe_bfr`)
+tells the tests which was sent.
+
+### 60.2 The table file
+
+`tools/fftable.py cover_block` packs each card's layer as a **cover block**
+(`ffabi.inc FFCV_*`) and REFUSES a layer whose bits or whose plate are not
+the ones `art/eh-cover.json` records. The block is the tail of a chunk the
+card reads anyway - the VGA's `BALL`, the other cards' first `ART` band -
+so a launch makes **no new read and no new claim** (a Hercules launch holds
+all eight an owner may); `FFP_COV` in the card's `DESC` is its offset there.
+
+- **The near map**, read where it is: 10 bytes for every 4 lines of the
+  table, a bit an address - set where a box that begins at that address and
+  in those lines (six addresses, the tallest frame's lines) holds a cover
+  byte. One look answers the usual image.
+- **The fine map**, packed as runs a line and unpacked ONCE by the video
+  module (`ffcov.inc ffv_covinit`) into its own segment: the cover in the
+  card's own bytes over the addresses and lines that hold some, with
+  `FFCV_PAD` (5) empty bytes after every line and before the first, so a
+  box that hangs off a side of the map reads nothing there. On the VGA bit
+  p of a byte is the address's pixel p - its plane.
+
+In the module's segment because the ring cards' blit has no segment register
+to spare (DS its frames, ES the box buffer), and because no card has a claim
+left for it. It is the module's last bytes and all 0 on the disk.
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| the layer | 2,114 pixels, 1,285 addresses | the same bits | 6,295 pixels, 1,891 addresses |
+| the block (resident, in the chunk it rides) | 4,834 bytes | 4,834 | 7,140 |
+| ...stored (lz4, with its chunk) | +1,640 | +1,626 | +2,609 |
+| the fine map unpacked / the module's room | 22,048 / 22,528 | 22,048 / 22,528 | 33,863 / 34,304 |
+
+`python3 tests/flipper/ffocc.py --count` unpacks each block the module's way
+and compares it with the layer bit for bit, and proves the near map misses
+no box that holds cover.
+
+### 60.3 The VGA: the plate put back over the ball
+
+`ffvga.asm`: the look (`FFCOV_NEAR`) is in `FFV_BALLC` where the new box is
+placed; `[ffv_under]` is its answer and joins the idle test (a ball that
+stands may be under a rail in one image and over it in the next: a long
+image). `ffv_cover` runs after `ffv_planes` at each of the three compose
+sites: for each covered address of the box, the sequencer's map mask is that
+address's covered pixels and ONE latched byte goes from the box's save area -
+the plate under the box, with the pose-to-be `ffv_ppatch` wrote there - onto
+the composed box. The erase is untouched: the old box goes back from its
+save area, which never held the ball.
+
+### 60.4 Checked
+
+- `tests/flipper/ffe1.py`'s `Picture` leaves a floor ball's pixels out where
+  the layer has a bit, so **every picture check judges the cover**: one
+  pixel of a floor ball over a rail, or one cut out of a ramp ball, is a
+  wrong image. `ffe2.py --played` counts its images with the ball on cover.
+- `ffocc.py --check`: a ball PUT at places where its frame lies on cover,
+  on the floor and as on the ramp, each finished frame against the picture.
 
 ## 64. Attract mode
 

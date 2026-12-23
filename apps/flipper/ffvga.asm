@@ -49,6 +49,7 @@
     org 0
 
 %include "ffabi.inc"
+%include "ffcov.inc"
 
 FFV_STRIDE  equ 80
 FFV_C       equ 600 * FFV_STRIDE        ; the compose buffer: 56 lines
@@ -61,11 +62,7 @@ FFV_S1      equ FFV_S0 + 8      ; (a box is 6 addresses at most: side by
                                 ; pose store's - FLIPPER-SPEC 16)
 FFV_TOPG    equ 24              ; a box this near the view's top goes first
 FFV_PALWIN  equ 49              ; colours a blanking window takes (probe P3)
-%macro FFV_COVER 0              ; (the occlusion study's prototype, after the
-%ifdef FF_OCC                   ; ball is composed: ffv_cover. Nothing in the
-    call ffv_cover              ; shipped build)
-%endif
-%endmacro
+FFCOV_ROOM  equ FFCV_FINEV      ; the cover's fine map (ffcov.inc)
 FFV_MAXCYC  equ 8
 FFV_RH      equ 13              ; the frames this module was built for
 FFV_BH      equ 16
@@ -104,6 +101,16 @@ ffv_v_init:
     mov [ffv_vseg], ax
     mov ax, [es:di + FFL_BALL0]
     mov [ffv_bseg], ax
+    push es                     ; the table's cover (FLIPPER-SPEC 60): its
+    push di                     ; block rides the ball's chunk, FFP_COV says
+    mov bx, [es:di + FFL_DESC]  ; where
+    mov es, [es:di + FFL_EDS]
+    mov bx, [es:bx + FFP_COV]
+    mov es, ax
+    call ffv_covinit
+    pop di
+    pop es
+    cld
     push es                     ; this card's FFC_FLIP, copied here
     push di
     mov si, [es:di + FFL_FLIP]
@@ -385,13 +392,10 @@ ffv_v_ballc:
     mov [ffv_ax], ax
     mov [ffv_dy], dx
     mov [ffv_nfr], cx
-%ifdef FF_OCC
-    mov byte [ffv_under], 0     ; (the occlusion study: a ball on the floor)
-    test si, FFG_FLOOR
-    jz .occ0
-    inc byte [ffv_under]
-.occ0:
-%endif
+    mov ax, si                  ; (FFG_FLOOR is nothing to a table with no
+    and al, [ffv_cvmask]        ; cover)
+    mov [ffv_gfl], al
+    mov byte [ffv_under], 0
     mov byte [ffv_pdue], 0
     cmp byte [ffv_anyo], 0      ; a sprite owed to the glass: is it DUE - in
     je .nodue                   ; the view? One that is not waits: nobody can
@@ -507,6 +511,17 @@ ffv_v_ballc:
     cmp ax, 600
     ja .placed
     mov byte [ffv_new], 1
+    ; THE COVER'S LOOK (FLIPPER-SPEC 60): a ball on the floor whose box
+    ; begins where the near map has a bit is composed UNDER what stands
+    ; above the floor (ffv_cover). The usual image ends here
+..@ffv_t_near0:
+    test byte [ffv_gfl], FFG_FLOOR
+    jz .nearx
+    FFCOV_NEAR [ffv_n + B_A], [ffv_n + B_Y]
+    jz .nearx
+    inc byte [ffv_under]
+.nearx:
+..@ffv_t_near1:
 .placed:
     mov al, [ffv_new]           ; THE IDLE TEST (bz_mkboxes): out at the first
     cmp al, [ffv_old]           ; difference
@@ -525,6 +540,9 @@ ffv_v_ballc:
     mov al, [ffv_nsh]
     cmp al, [ffv_osh]
     jne .work
+    mov al, [ffv_under]         ; (a ball that stands, and is under a rail
+    cmp al, [ffv_ounder]        ; in one image and over it in the next: a
+    jne .work                   ; long image withholds the cover)
 .idle:
     mov al, FFR_NONE
     cmp byte [ffv_pdue], 0      ; a flipper due on the glass is something to
@@ -660,7 +678,7 @@ ffv_v_ballc:
     mov bp, [ffv_n + B_H]
     call ffv_lcopy
     call ffv_planes             ; ...and the ball
-    FFV_COVER
+    call ffv_cover
     mov word [ffv_w], FFV_C
     mov ax, [ffv_u + B_W]
     mov [ffv_w + 4], ax
@@ -748,7 +766,7 @@ ffv_v_ballc:
     call ffv_lcopy
     mov word [ffv_cpos], FFV_C
     call ffv_planes             ; ...and the ball
-    FFV_COVER
+    call ffv_cover
     ; the copies, top one first: the strip above, the new box, the strips
     ; beside it, the strip below
     mov di, ffv_w
@@ -888,6 +906,8 @@ ffv_v_ballc:
     mov [ffv_ofr], ax
     mov al, [ffv_nsh]
     mov [ffv_osh], al
+    mov al, [ffv_under]
+    mov [ffv_ounder], al
     mov ax, [ffv_sold]
     xchg ax, [ffv_snew]
     mov [ffv_sold], ax
@@ -936,7 +956,7 @@ ffv_wnew:
     call ffv_lcopy
     mov word [ffv_cpos], FFV_C
     call ffv_planes
-    FFV_COVER
+    call ffv_cover
     mov dx, 3CEh                ; (the planes left write mode 0)
     mov ax, 4105h
     out dx, ax
@@ -1022,27 +1042,20 @@ ffv_pcopy:
     times (..@ffv_ucopy1 - ..@ffv_ucopy0) - (8 * FFV_UCOPY) db 0 ; or the build stops)
 
 ; -----------------------------------------------------------------------------
-; ffv_cover - THE OCCLUSION STUDY'S PROTOTYPE, built only with FF_OCC (never
-; by the Makefile: docs/reports/FLIPPER-OCCLUSION-2026-12-22.md has the
-; command and what it measured). A ball ON THE FLOOR ([ffv_under], the
-; engine's FFG_FLOOR) whose new box meets the cover map has the plate's
-; pixels put back over it where the map says something stands above the
-; floor there: for each covered address of the box, the sequencer's map mask
-; is that address's covered pixels - a pixel is a plane - and one latched
-; byte goes from the box's save area (the plate under the box, [ffv_snew])
-; to the composed box ([ffv_cpos]). Nothing else changes: the erase is the
-; save area's as before, and a blur frame is a box like any other.
-; [ffv_cov] is a byte an address - the low four bits, a bit a pixel - over
-; addresses FFV_COVX0 on, FFV_COVW across, lines [ffv_cy0] to [ffv_cy1]; the
-; test writes it (the table file has no cover chunk). Leaves write mode 0,
-; as ffv_planes does. Clobbers everything but DS
+; ffv_cover - THE BALL UNDER WHAT STANDS ABOVE THE FLOOR (FLIPPER-SPEC 60),
+; called after the ball is composed at each of FFV_BALLC's three sites. When
+; the look said the new box may lie on cover ([ffv_under]), the plate's
+; pixels are put back over the ball where the fine map has a bit: for each
+; covered address of the box, the sequencer's map mask is that address's
+; covered pixels - a pixel is a plane - and one latched byte goes from the
+; box's save area (the plate under the box, with the props' poses-to-be
+; ffv_ppatch wrote there: [ffv_snew]) to the composed box ([ffv_cpos]). The
+; erase is the save area's as before; a blur frame is a box like any other.
+; The study's prototype (docs/reports/FLIPPER-OCCLUSION-2026-12-22.md),
+; CHANGED: the near map's one look where it had a rectangle and a coarse map
+; of tiles, and the fine map padded so that no address is clipped.
+; Leaves write mode 0, as ffv_planes does. Clobbers everything but DS
 ; -----------------------------------------------------------------------------
-%ifdef FF_OCC
-FFV_COVX0   equ 6
-FFV_COVW    equ 64
-FFV_COVH    equ 344
-FFV_CTW     equ FFV_STRIDE / 4  ; the coarse map: a byte a tile of 4 addresses
-FFV_CTH     equ 600 / 8         ; by 8 lines, not 0 where any cover is
 %macro FFV_COVPUT 0             ; AL = the address's covered pixels, not 0
     mov ah, al                  ; (their planes)
     mov al, 2
@@ -1053,7 +1066,10 @@ FFV_CTH     equ 600 / 8         ; by 8 lines, not 0 where any cover is
 ffv_cover:
 ..@ffv_t_cov0:
     cmp byte [ffv_under], 0
-    je .r0
+    jne .in
+.r0:
+    jmp .r
+.in:
     mov ax, [ffv_n + B_Y]       ; the box's lines inside the map: AX, DX of them
     mov dx, ax
     add dx, [ffv_n + B_H]
@@ -1067,128 +1083,41 @@ ffv_cover:
 .y1:
     sub dx, ax
     jbe .r0
-    mov bx, [ffv_n + B_A]       ; ...and its addresses: BX, CX of them
-    mov cx, bx
-    add cx, [ffv_n + B_W]
-    cmp bx, FFV_COVX0
-    jae .x0
-    mov bx, FFV_COVX0
-.x0:
-    cmp cx, FFV_COVX0 + FFV_COVW
-    jbe .x1
-    mov cx, FFV_COVX0 + FFV_COVW
-.x1:
-    sub cx, bx
-    ja .in
-.r0:
-    jmp .r
-.in:
-    mov [ffv_cvn], cx
-    mov [ffv_cvl], dx
-    ; THE COARSE TEST: the tiles those lines and addresses lie in. Most
-    ; boxes inside the map's rectangle are nowhere near a rail (the ramp goes
-    ; round the whole table), and a scan of every address of such a box was
-    ; 6k clocks an image
-    push ax
-    push bx
-    mov si, ax                  ; SI = the first line, DX = the lines
-    add dx, ax
-    dec dx                      ; DX = the last line
-    mov cl, 3
-    shr si, cl
-    shr dx, cl
-    sub dx, si                  ; DX = tile rows less one
-    mov ax, FFV_CTW
-    push dx
-    mul si
-    pop dx
-    mov si, ax
-    mov ax, bx
-    add bx, [ffv_cvn]
-    dec bx                      ; BX = the last address
-    shr ax, 1
-    shr ax, 1
-    shr bx, 1
-    shr bx, 1
-    sub bx, ax                  ; BX = tile columns less one
-    add si, ax
-    add si, ffv_ctile
-    xor al, al
-.tr:
-    mov cx, bx
-    mov di, si
-.tc:
-    or al, [di]
-    inc di
-    dec cx
-    jns .tc
-    add si, FFV_CTW
-    dec dx
-    jns .tr
-    pop bx
-    or al, al
-    pop ax
-    jz .r0
 ..@ffv_t_cov2:
+    mov [ffv_cvl], dx
     push ax
-    sub ax, [ffv_cy0]           ; the map's byte: FFV_COVW a line
-    mov cl, 6
-    shl ax, cl
-    add ax, bx
-    add ax, ffv_cov - FFV_COVX0
+    sub ax, [ffv_cy0]           ; the map's byte: [ffv_cstr] a line
+    mul word [ffv_cstr]
+    add ax, [ffv_n + B_A]
+    sub ax, [ffv_cx0]
+    add ax, ffv_cov
     mov si, ax
     pop ax
     sub ax, [ffv_n + B_Y]       ; the box's: FFV_STRIDE a line
-    push bx
     call ffv_mul80
-    pop bx
-    add ax, bx
-    sub ax, [ffv_n + B_A]
     mov di, ax
     mov es, [ffv_vseg]
-    mov dx, 3CEh
-    mov ax, 4105h               ; write mode 1: a byte moved is the latches
+    mov dx, 3CEh                ; write mode 1: a byte moved is the latches
+    mov ax, 4105h
     out dx, ax
     mov dx, 3C4h
     mov bx, [ffv_snew]
     mov bp, [ffv_cpos]
 .l:
-    mov cx, [ffv_cvn]
+    mov cx, [ffv_n + B_W]
     push si
     push di
-    shr cx, 1                   ; two addresses a look
-    jz .odd
 .a:
-    lodsw
-    or ax, ax
-    jz .n
-    or al, al
-    jz .hi
-    push ax
-    FFV_COVPUT
-    pop ax
-.hi:
-    or ah, ah
-    jz .n
-    mov al, ah
-    inc di
-    FFV_COVPUT
-    dec di
-.n:
-    inc di
-    inc di
-    loop .a
-.odd:
-    test byte [ffv_cvn], 1
-    jz .ln
     lodsb
     or al, al
-    jz .ln
+    jz .n
     FFV_COVPUT
-.ln:
+.n:
+    inc di
+    loop .a
     pop di
     pop si
-    add si, FFV_COVW
+    add si, [ffv_cstr]
     add di, FFV_STRIDE
     dec word [ffv_cvl]
     jnz .l
@@ -1198,7 +1127,9 @@ ffv_cover:
 .r:
 ..@ffv_t_cov1:
     ret
-%endif
+
+    FFCOV_CODE
+
 
 ; -----------------------------------------------------------------------------
 ; ffv_planes - the ball's frame into VRAM at [ffv_cpos] (n_sprite.plane): for
@@ -2462,15 +2393,8 @@ FFV_MOODMAX equ 64              ; colours a mood may dim (the table art's)
 ffv_dim:    times 3 * FFV_MOODMAX db 0 ; those colours dimmed (ffv_moodinit)
     align 2, db 0
 ffv_pal:    times 768 db 0
-%ifdef FF_OCC
-ffv_under:  db 0                ; (the occlusion study's prototype: ffv_cover)
-            align 2, db 0
-ffv_cy0:    dw 0
-ffv_cy1:    dw 0
-ffv_cvn:    dw 0
-ffv_cvl:    dw 0
-ffv_cov:    times FFV_COVW * FFV_COVH db 0
-ffv_ctile:  times FFV_CTW * FFV_CTH db 0
-%endif
+    FFCOV_VARS
 ffv_dbl:    times 6 * 64 db 0   ; the cycles' doubled runs (64 colours)
+    align 2, db 0
+    FFCOV_MAP                   ; (last: the cover's fine map, 22KB of 0 on the disk)
 ffv_end:
