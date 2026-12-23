@@ -152,8 +152,8 @@ def run(card, table, cards=False, turbo=False, parts=False, every=False, reps=1)
     q = dict(card=card, table=table, mean=sum(per) / len(per), late=sum(v > lim for v in per), of=len(per), worst=max(per),
              flips=sum(any(v > lim for v in r[2]) for r in rows), n=len(rows), pace=min(r[3] for r in rows),
              pacem=sum(r[3] for r in rows) / len(rows), answer=max(r[4] or 99 for r in rows), slow=0)
-    least = min(r[4] or 99 for r in rows)                   # (86Box's keyboard takes a frame to send a key)
-    q["slow"] = sum((r[4] or 99) > least + .5 for r in rows) if card != "vga" or least < 3 else sum((r[4] or 99) > 4.5 for r in rows)
+    # (a key pressed as a frame ends is in the map for the next one; 86Box's keyboard takes a while to send it, and that is one more)
+    q["slow"] = sum((r[4] or 99) > (4.5 if os.environ.get("OS88_EMU") == "86box" else 2.5) for r in rows)
     print("==== %s, %s%s: %d flips of %d with a late frame; %d of %d frames late, %.2f refreshes a frame, %.0f at most; the clock %.2f "
           "in the mean, %.2f at worst; the flipper answers in %.1f refreshes at most" % (
               card, table, ", Turbo" if turbo else ", all cards" if cards else "", q["flips"], q["n"], q["late"], q["of"], q["mean"], q["worst"], q["pacem"], q["pace"], q["answer"]))
