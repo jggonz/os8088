@@ -199,12 +199,116 @@ def cost(card, steps):
     ffe2.cost(card, steps)
 
 
+class Picture(ffe1.Picture):
+    """ffe1's, with this table's own turning colours the ones not judged (a
+    colour that is stepped as the view's first lines go by is two colours in
+    that frame)."""
+
+    def wrong(self, obs, exp, fine=False):
+        if self.card != "vga":
+            return super().wrong(obs, exp, fine)
+        np = self.np
+        turn = np.zeros(256, bool)
+        for base, n, _, _ in T.CYCLES:
+            turn[base:base + n] = True
+        bad = 0
+        for i in np.unique(exp[~turn[exp]]):
+            v = obs[:exp.shape[0]][exp == i]
+            bad += int(v.size - np.unique(v, return_counts=True)[1].max())
+        return bad
+
+
+def played(card, images, shots=True):
+    """THE GLASS AGAINST THE PICTURE WITH THE GAME PLAYED BY REAL KEYS: each
+    finished frame compared with what the guest's state says is on it - the
+    plate under the view, the four flippers in the poses it reports, the
+    chips that are gone, the ball at its place or none (ffe1.Picture) - at
+    half refresh, and at every refresh. The Shifts are held 8 images in 20;
+    pictures go to build/flipper/k640-*.png."""
+    import random
+    ok = True
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.shot("k640-%s-window.png" % card)
+        print("==== %s: load, Enter to the first frame: %.1f s (%.1f in reads, %.1f unpacking, %d reads)"
+              % ((card,) + g.start()))
+        m, pic = g.m, Picture(card)
+        drops = lambda: struct.unpack("<I", m.read(g.eat("ffs_drops"), 4))[0]      # noqa: E731
+        names = {v: k for k, v in dict(PLAY=0, WAIT=1, CARRY=2, DRAINED=3, OVER=4, BUS=5, DRIVE=6, FREEZE=7).items()}
+        for rate, key, on in (("half refresh", "Digit1", False), ("every refresh", "Digit2", True)):
+            g.setting(key, T.A["FFS_RATE2"], on)
+            rnd = random.Random(5)
+            m.bp_exec(g.eat("..@ffe_t_end"))
+            s0 = g.state()
+            prev = older = None
+            seen, bad, worst, met, poses, gone, cams = 0, 0, 0, {}, set(), set(), set()
+            down = {}
+            for i in range(images):
+                for k in ("ShiftLeft", "ShiftRight"):
+                    want = i % 20 < 8 if i < 200 else rnd.random() < 0.4 if i % 6 == 0 else down.get(k, False)
+                    if want != down.get(k, False):
+                        m.key(k, down=want, up=not want)
+                        down[k] = want
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+                obs, now = pic.observed(m), g.state()
+                now["st"], now["dr"] = g.word(g.eat("ffs_state")), drops()
+                if prev is not None and prev["frames"] > 1:
+                    if card == "herc" and pic.yoff is None:
+                        pic.wrong(obs, pic.expect(prev))
+                    w = min(pic.wrong(*pic.undisplay(obs.copy(), pic.expect(st), pic.top(st)))
+                            for st in (prev, older) if st)
+                    seen += 1
+                    if w:
+                        bad, worst = bad + 1, max(worst, w)
+                        if bad <= 3:
+                            g.shot("k640-%s-wrong%d.png" % (card, bad))
+                            st = prev
+                            print("     wrong image %d: %d pixels at %s, state %s" % (i, w, pic.bbox(
+                                *pic.undisplay(obs.copy(), pic.expect(st), pic.top(st))),
+                                {k: v for k, v in st.items() if k != "pose"}))
+                older, prev = prev, now
+                name = names[now["st"]]
+                if name not in met or (name == "PLAY" and met[name] in (30, 90, 160, 300)):
+                    if shots and not on:
+                        g.shot("k640-%s-%s%s.png" % (card, name.lower(), "%d" % met[name] if name in met else ""))
+                met[name] = met.get(name, 0) + 1
+                poses |= {(k, v) for k, v in enumerate(now["pose"][:4])}
+                cams.add(now["cam"])
+                new = {k for k in range(24) if not now["dr"] >> k & 1}
+                if shots and new - gone and len(gone) == 0:
+                    g.shot("k640-%s-chip.png" % card)
+                gone |= new
+            for k, v in down.items():
+                if v:
+                    m.key(k, down=False, up=True)
+            s1 = g.state()
+            m.bp_exec()
+            m.run()
+            print("  %s: %d images judged, %d wrong (worst %d pixels); %d frames, %d late; states %s; %d of 24 flipper "
+                  "poses; chips gone %s; the view at %d to %d" % (rate, seen, bad, worst, s1["frames"] - s0["frames"],
+                  s1["miss"] - s0["miss"], met, len(poses), sorted(gone), min(cams), max(cams)))
+            ok = ok and not bad
+        m.key("Escape")
+        m.advance(frames=30)
+        g.shot("k640-%s-after.png" % card)
+    return ok
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
     ap.add_argument("--steps", type=int, default=0)
     ap.add_argument("--cost", action="store_true")
+    ap.add_argument("--played", type=int, nargs="?", const=600, default=0, metavar="IMAGES",
+                    help="the shipped engine (build/), played: each frame against the picture")
     a = ap.parse_args()
+    if a.played:
+        if not os.environ.get("FF_NOBUILD"):
+            subprocess.run(["make", "build/k640-360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        TEST = ROOT / "build"
+        ffe1.OUT.mkdir(parents=True, exist_ok=True)
+        sys.exit(0 if all([played(c, a.played) for c in a.cards]) else 1)
     build()
     ok = True
     for c in a.cards:

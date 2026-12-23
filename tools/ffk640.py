@@ -10,20 +10,16 @@ camera's record - is fftable's own and is not repeated.
 
 Where each thing comes from (all under docs/plans/floppy-flipper/):
   the model      k640/ksim.py build_constants(rate, table), k640/k640.table.*
-  the picture    k640/out/k640-plate.png and k640.json; until those are in
-                 the tree, their studies ../retro/out/k640b.png and k640b.json
-  the flippers   drawn here: the model's own capsules, in the art's own
-                 metals (k640.json's `flip`)
-  the CGA and    an ordered dither of that picture, FOR NOW: the table's own
-  the Hercules   reductions take this function's place when they exist
-  the chips      on the VGA two palette entries a chip (158 to 181: the art
-                 draws each chip's body in an entry of its own); on the others
-                 a box of the picture with that body dark
+  the plates     k640/out/k640-plate.png, -cga-plate.png, -herc-plate.png, and
+                 k640.json's runs of colour (k640/KART.md)
+  the flippers   k640/out/k640-props.json's records and out/props/ strips
+  the chips      the same on the CGA and the Hercules; on the VGA a chip's body
+                 is a palette entry of its own, 158 to 181 (k640/KPROPS.md)
+  the ball       k640/ball/out2/k640-ball-bit.json (k640/ball/BALLS.md)
 """
 import argparse
 import importlib.util
 import json
-import math
 import struct
 import sys
 from pathlib import Path
@@ -37,7 +33,7 @@ A = F.abi("ffk640a.inc")
 CARDS = F.CARDS
 NFLIP, NCHIP = 4, 24
 CHIP0 = 158                                       # the first chip's palette entry (the art's `chips`)
-CHIP_OFF = (4, 8, 12)                             # ...and its colour knocked out (its `off`)
+CHIP_OFF = (4, 8, 12)                             # ...and its colour knocked out (the art's `off`)
 
 # --------------------------------------------------------------------------
 # the model
@@ -201,104 +197,58 @@ def coll_chunks():
 # the picture
 # --------------------------------------------------------------------------
 OUT = DIR / "out"
-STUDY = F.PLAN / "retro/out"
 DISPLAYS = [(176, 54), (96, 412)]                 # the two glass displays (klayout.py)
-_PIC = {}
-
-
-def source():
-    """(the picture's PNG, its JSON): the finished plate when it is in the
-    tree, or the study it was made from."""
-    if (OUT / "k640-plate.png").exists() and (OUT / "k640.json").exists():
-        return OUT / "k640-plate.png", OUT / "k640.json"
-    return STUDY / "k640b.png", STUDY / "k640b.json"
+NPOSE = F.NPOSE
+_PIC, _ART = {}, {}
 
 
 def picture():
-    """(320 x 600 indices as numpy, 256 x 3 bytes, the JSON): the displays'
-    glass dark, every chip in its socket."""
+    """(the VGA plate's indices, 256 x 3 bytes with every chip in its socket,
+    k640.json, the props' records by id)."""
     if not _PIC:
+        import base64
         import numpy as np
-        from PIL import Image
-        png, js = source()
-        im = Image.open(png)
-        assert im.mode == "P" and im.size == (320, 600), png
-        idx = np.array(im)
+        im = _open("k640-plate.png", (320, 600))
         pal = np.array((im.getpalette() + [0] * 768)[:768], dtype=np.uint8).reshape(256, 3)
-        dark = int(min(range(64), key=lambda i: int(pal[i].astype(int).sum())))
-        for x, y in DISPLAYS:
-            idx[y:y + 48, x:x + 128] = dark
-        rec = json.loads(js.read_text())
+        rec = json.loads((OUT / "k640.json").read_text())
         chips = [r for r in rec["runs"] if r["name"] == "chips"][0]
         assert (chips["start"], chips["n"]) == (CHIP0, NCHIP), "the art's chips are not entries 158 to 181"
-        import base64
         pal[CHIP0:CHIP0 + NCHIP] = np.frombuffer(base64.b64decode(chips["on"]), dtype=np.uint8).reshape(-1, 3)
-        _PIC["p"] = (idx, pal, rec)
+        props = {r["id"]: r for r in json.loads((OUT / "k640-props.json").read_text())["props"]}
+        _PIC["p"] = (np.array(im), pal, rec, props)
     return _PIC["p"]
 
 
-def tip(f, swing, k, n):
-    """A flipper's pivot and tip in world pixels and LINES at pose k of n."""
-    a = (f["rest"] + f["dir"] * swing * k / (n - 1.0)) * 2 * math.pi / 1024
-    x, y, ln = f["px"] / 256.0, f["py"] / 256.0, f["len"] / 256.0
-    return (x, y), (x + ln * math.cos(a), y + ln * math.sin(a))
+def _open(name, size=None):
+    from PIL import Image
+    im = Image.open(OUT / name)
+    assert im.mode == "P" and (size is None or im.size == size), name
+    return im
 
 
-def draw_flipper(idx, f, ends):
-    """A flipper onto the indices: the model's tapered capsule, a rubber's
-    edge round a metal body lit from above."""
+def line_of(card, y):
+    return y * 936 // 600 if card == "herc" else y        # (kcards.py's Card.win)
+
+
+def posed(card, ground, rid, pose, place=(0, 0)):
+    """A copy of the card's picture with prop `rid` in `pose` at a place."""
     import numpy as np
-    rec = picture()[2]["flip"]
-    (ax, ay), (bx, by) = ends
-    rb, rt = f["art_rb"], f["art_rt"]
-    x0, x1 = int(min(ax, bx) - rb - 2), int(max(ax, bx) + rb + 3)
-    y0, y1 = int((min(ay, by) - rb) / 1.2) - 2, int((max(ay, by) + rb) / 1.2) + 3
-    X, Y = np.meshgrid(np.arange(x0, x1) + 0.5, (np.arange(y0, y1) + 0.5) * 1.2)
-    dx, dy = bx - ax, by - ay
-    t = np.clip(((X - ax) * dx + (Y - ay) * dy) / (dx * dx + dy * dy), 0, 1)
-    px, py = X - (ax + t * dx), Y - (ay + t * dy)
-    d, r = np.hypot(px, py), rb + (rt - rb) * t
-    box = idx[y0:y1, x0:x1]
-    box[d < r + 0.4] = rec["rubber"]
-    body = d < r - 1.7
-    shade = np.clip((-py / np.maximum(r, 1) * 0.8 + 0.5) * len(rec["body"]), 0, len(rec["body"]) - 1).astype(int)
-    box[body] = np.array(rec["body"], dtype=idx.dtype)[shade][body]
+    r = picture()[3][rid]
+    x, y, w, h = r["strip"][card][pose]
+    cut = np.array(_open("props/%s-%s.png" % (rid, card)))[y:y + h, x:x + w]
+    k = 2 if card == "herc" else 1
+    x0, y0 = (r["box"][0] + place[0]) * k, line_of(card, r["box"][1] + place[1])
+    a = ground.copy()
+    a[y0:y0 + h, x0:x0 + w] = cut
+    return a
 
 
-def swings():
-    ksim, t = ksim_()
-    s = {tuple(ksim.build_constants(r, t)["SWING"]) for r in F.RATES.values()}
-    assert len(s) == 1
-    return t["flippers"], s.pop()
-
-
-def reduce_(card, idx, pal):
-    """The picture as the card's own pixel values. The CGA and the Hercules by
-    an ordered dither (FOR NOW: the module's head says so)."""
-    import numpy as np
-    if card == "vga":
-        return idx
-    rgb = pal[idx].astype(np.float32)
-    lum = (rgb @ np.array([0.30, 0.59, 0.11], dtype=np.float32)) / 255.0
-    b4 = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]], dtype=np.float32) + 0.5) / 16
-    if card == "cga":
-        v = np.clip(lum ** 0.8 * 1.35 - 0.10, 0, 1) * 2
-        lvl = np.minimum(np.floor(v + np.tile(b4, (150, 80))), 2)
-        hue = np.where(rgb[..., 0] > rgb[..., 2] + 12, 2, 1)
-        return np.where(lvl == 0, 0, np.where(lvl == 1, hue, 3)).astype(np.uint8)
-    ys = ((np.arange(936) + 0.5) * 600 / 936).astype(int)
-    big = np.repeat(lum[ys], 2, axis=1)
-    v = np.clip(big ** 0.8 * 1.25 - 0.10, 0, 1)
-    return (v > np.tile(b4, (234, 160))).astype(np.uint8)
-
-
-NPOSE = F.NPOSE
-_ART = {}
+FLIPS = ("flip_left", "flip_right", "flip_upper", "flip_middle")
 
 
 def layers():
-    """{card: (the plate, [flipper][pose] whole pictures, the plate with
-    every chip's body dark, the plate with no middle flipper)}.
+    """{card: (the plate, [flipper][pose] whole pictures, the plate with no
+    middle flipper)}.
 
     WHAT NO POSE CHANGES IS ON THE PLATE (FLIPPER-SPEC 76.1): the half of each
     hub that is the same in all six, so a flipper's box is what moves and no
@@ -308,27 +258,23 @@ def layers():
     plate."""
     if not _ART:
         import numpy as np
-        idx, pal, _ = picture()
-        fl, sw = swings()
-
-        def pose(ground, i, k):
-            a = ground.copy()
-            draw_flipper(a, fl[i], tip(fl[i], sw[i], k, NPOSE))
-            return a
-        hubs = idx.copy()
-        for i in range(NFLIP):
-            six = [pose(idx, i, k) for k in range(NPOSE)]
-            same = np.all([p == six[0] for p in six], axis=0)
-            hubs[same] = np.where(six[0] != idx, six[0], hubs)[same]
-        plate = pose(hubs, 3, 0)
-        posed = [[pose(plate if i < 3 else hubs, i, k) for k in range(NPOSE)] for i in range(NFLIP)]
-        off = pal.copy()
-        off[CHIP0:CHIP0 + NCHIP] = CHIP_OFF
         for c in CARDS:
-            red = lambda a, p=pal: reduce_(c, a, p)               # noqa: E731
-            _ART[c] = (red(plate), [[red(a) for a in row] for row in posed],
-                       red(plate, off) if c != "vga" else plate, red(hubs))
-        assert (_ART["vga"][1][3][0] == plate).all()
+            bare = picture()[0] if c == "vga" else np.array(
+                _open("k640-%s-plate.png" % c, (640, 936) if c == "herc" else (320, 600)))
+            hubs = bare.copy()
+            for rid in FLIPS:
+                assert (posed(c, bare, rid, "none") == bare).all(), "%s's `none` is not the %s plate" % (rid, c)
+                six = [posed(c, bare, rid, "p%d" % k) for k in range(NPOSE)]
+                same = np.all([p == six[0] for p in six], axis=0) & (six[0] != bare)
+                hubs[same] = six[0][same]
+
+            def pose(ground, rid, k):             # (the strips' ground has no hubs: only what the pose changes)
+                p = posed(c, bare, rid, "p%d" % k)
+                return np.where(p != bare, p, ground)
+            plate = pose(hubs, FLIPS[3], 0)
+            _ART[c] = (plate, [[pose(plate if i < 3 else hubs, rid, k) for k in range(NPOSE)]
+                               for i, rid in enumerate(FLIPS)], hubs)
+        assert (_ART["vga"][1][3][0] == _ART["vga"][0]).all()
     return _ART
 
 
@@ -389,10 +335,9 @@ def sprites(card):
     middle one (on the VGA in slices), then the 24 chips."""
     if card in _SPR:
         return _SPR[card]
-    import numpy as np
-    plate, posed, bare, open_ = layers()[card]
-    out = [dict(boxed(card, posed[i], plate), drv=("FLIP", i), cls="MUST") for i in range(3)]
-    mid = sliced(card, posed[3], open_) if card == "vga" else [boxed(card, posed[3], open_)]
+    plate, fl, open_ = layers()[card]
+    out = [dict(boxed(card, fl[i], plate), drv=("FLIP", i), cls="MUST") for i in range(3)]
+    mid = sliced(card, fl[3], open_) if card == "vga" else [boxed(card, fl[3], open_)]
     out += [dict(f, drv=("FLIP", 3), cls="MUST") for f in mid]
     on = picture()[1][CHIP0]
     for k in range(NCHIP):
@@ -401,14 +346,9 @@ def sprites(card):
             out.append(dict(lamp=(CHIP0 + k, CHIP0 + k, [six(on), six(CHIP_OFF)]), drv=("DROP", k), cls="MUST",
                             y=271 + 16 * (k >> 3)))
             continue
-        # (whole bytes a chip, and no byte two chips': a pitch is four and a half)
-        x0, x1 = (round((11 + 18 * (k + n & 7) + (18 * 8 if k + n >> 3 != k >> 3 else 0)) / 4) * 4 for n in (0, 1))
-        y0 = 270 + 16 * (k >> 3)
-        sx, sy = (2, 936 / 600) if card == "herc" else (1, 1)
-        one = np.array(plate)
-        win = (slice(int(y0 * sy), int((y0 + 16) * sy)), slice(x0 * sx, x1 * sx))
-        one[win] = bare[win]
-        f = boxed(card, [plate, one], plate)
+        rid, place = ("chip%d" % k, (0, 0)) if k & 7 == 7 else ("chip", (18 * (k & 7), 16 * (k >> 3)))
+        assert (posed(card, plate, rid, "in", place) == plate).all(), "chip %d's `in` is not the %s plate" % (k, card)
+        f = boxed(card, [plate, posed(card, plate, rid, "gone", place)], plate)
         out.append(dict(f, rows=[(0, f["h"])] * 2, drv=("DROP", k), cls="MUST"))
     _SPR[card] = out
     return out
@@ -470,24 +410,70 @@ def cover_bits(card):
     return None                                   # (nothing here stands over the ball)
 
 
+# The free runs the VGA module turns, first come first kept: eight cycles, 64
+# colours. The four that always run; then as many of those a card wakes as
+# there is room for, FOR NOW all awake (FLIPPER-SPEC 78)
+RUNS = ("packet", "core", "fan", "ribbon", "rippleA", "rippleB", "wind", "sound")
+
+
 def cycles():
-    """The art's free runs that are ONE TURNING PATTERN, as the VGA module's
-    cycles: (base, length, turn, period in frames). A run that is authored
-    frame by frame waits for the palette's own milestone (FLIPPER-SPEC 78)."""
+    """RUNS as the module's cycles: (base, length, turn, period in frames).
+    Each must be ONE TURNING PATTERN."""
     import base64
-    out, spent = [], 0
-    for r in picture()[2]["runs"]:
-        fr = [base64.b64decode(v) for v in r["frames"]]
-        n = r["n"]
-        if "on" in r or len(fr) != n or n < 4 or len(out) == 8 or spent + n > 64:
-            continue
-        turn = lambda k: all(fr[i] == fr[0][-3 * k * i % (3 * n):] + fr[0][:-3 * k * i % (3 * n)]  # noqa: E731
-                             for i in range(n))
-        way = 1 if turn(1) else -1 if turn(-1) else 0
-        if way:
-            out.append((r["start"], n, 1 if way > 0 else 0xFF, max(1, round(r["ms"] * 35 / 1000))))
-            spent += n
+    runs = {r["name"]: r for r in picture()[2]["runs"]}
+    out = []
+    for name in RUNS:
+        r = runs[name]
+        fr, n = [base64.b64decode(v) for v in r["frames"]], r["n"]
+
+        def turns(k):
+            return all(fr[i] == fr[0][-3 * k * i % (3 * n):] + fr[0][:-3 * k * i % (3 * n)] for i in range(n))
+        if len(fr) != n or not (turns(1) or turns(-1)):
+            raise SystemExit("ffk640: the run %s is not one pattern turning" % name)
+        out.append((r["start"], n, 1 if turns(1) else 0xFF, max(1, round(r["ms"] * 35 / 1000))))
+    assert len(out) <= 8 and sum(c[1] for c in out) <= 64
     return out
+
+
+# --------------------------------------------------------------------------
+# the ball: the bit
+# --------------------------------------------------------------------------
+_BALL = {}
+
+
+def ball_():
+    if not _BALL:
+        import base64
+        d = json.loads((DIR / "ball/out2/k640-ball-bit.json").read_text())
+        _BALL.update(d, blob=lambda b: F.os88lz.lz4_decompress(base64.b64decode(b["z"]), b["n"], tail=False))
+    return _BALL
+
+
+def ball_pixels(card):
+    """fftable.ball_pixels's answer, of the bit."""
+    d = ball_()
+    r = d if card == "vga" else d[card]
+    w, h, bw, bh = (r.get(k, d[k]) for k in ("w", "h", "bw", "bh"))
+    half = 2 if card == "herc" else 1
+
+    def cut(b, w, h):
+        b = bytes(d["blob"](b))
+        return [[b[o + j * w:o + j * w + w] for j in range(h)] for o in range(0, len(b), w * h)]
+    roll, blur = cut(r["frames"], w, h), cut(r["blur"], bw, bh)
+    assert len(roll) == A["FFB_NROLL"] and len(blur) == A["FFB_NBLUR"]
+    return roll, blur, (w // 2 // half, h // 2), [(x // half, y) for x, y in r.get("bhot", d["bhot"])]
+
+
+def ball_palette():
+    return bytes(v >> 2 for c in ball_()["pals"]["vga"] for v in c)
+
+
+class _Poles:
+    """(what fftable.pole_map asks of the ball: its frames' poles)"""
+    @property
+    def poles(self):
+        import numpy as np
+        return np.array(ball_()["poles"])
 
 
 # --------------------------------------------------------------------------
@@ -526,8 +512,7 @@ def shots():
     """The desktop window's pictures: ffshart's cuts, of this table."""
     import ffshart
     from PIL import Image
-    idx, pal, _ = picture()
-    im = Image.fromarray(pal[idx], "RGB")
+    im = Image.fromarray(picture()[1][layers()["vga"][0]])
     keep = ffshart._source, ffshart.PIC
     full, hole = (8, 40, 192, 264), (8, 40, 184, 216)             # (the same sizes: the window's faces)
     try:
@@ -549,7 +534,9 @@ def describe():
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk,
           coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side=vga_side,
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,
-          clip_blob=lambda card=None: None, attract_chunk=lambda: None)
+          clip_blob=lambda card=None: None, attract_chunk=lambda: None,
+          ball_pixels=ball_pixels, ball_palette=ball_palette, _ball=lambda: (None, _Poles()),
+          POLE0=tuple(ball_()["start"]))
     return F
 
 
