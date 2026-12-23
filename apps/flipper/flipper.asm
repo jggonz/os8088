@@ -42,8 +42,7 @@
 %include "os88api.inc"
 
     OS88_HEADER 'Flipper', ff_entry, OS88_F_ICON | OS88_F_PARTS, OS88_STACK_DEFAULT
-%define OP_WANT_CSEG            ; the parts are far-called through their CODE
-%define OP_NO_LAZYOK            ; selector. EVERY part is lazy (FLIPPER-SPEC 71)
+%define OP_NO_LAZYOK            ; EVERY part is lazy (FLIPPER-SPEC 71)
 %include "os88parts.inc"
     OS88_ICON16                 ; a ball over a flipper (mask, then lines)
     dw 0x0000, 0x03c0, 0x0ff0, 0x1ff8, 0x1ff8, 0x3ffc, 0x3ffc, 0x1ff8
@@ -63,7 +62,7 @@ FF_NCLAIM   equ 8               ; claims a launch may hold at once
 FF_SCRATCH  equ 0FE00h          ; the VGA's staging buffer: a band and the next, packed (tools/fftable.py's STAGE)
 ; what a launch claims at its most, KB (FLIPPER-SPEC 23's table, measured on
 ; the first frame, plus what is held only while it loads): the pre-check's
-FF_ENGKB    equ 54              ; what the engine takes, when it is not here yet
+FF_ENGKB    equ 55              ; what the engine takes, when it is not here yet
 FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
 
 ; the launch's answers ([ff_err]), each a sentence in the window and a toast
@@ -76,6 +75,7 @@ FFERR_MEM   equ 5
 FFERR_MODE  equ 6               ; the mode or the bracket was refused
 FFERR_ABI   equ 7               ; a module is not this build's
 FFERR_TVER  equ 8               ; the table's code is for another engine
+FFERR_SWAP  equ 9               ; the table's disk is not in the drive (85.5)
 
 ; a verb in a part: BX = its data segment, a far call through the vector the
 ; binding wrote (FLIPPER-SPEC 5.2)
@@ -136,6 +136,9 @@ ff_engine:
     mov al, FF_PENG
     call op_fetch
     jc .r
+    mov al, FF_PENG
+    call ff_psum
+    jc .drop
     mov byte [ff_eng], 1
 .here:
     mov byte [ff_err], FFERR_ABI
@@ -155,6 +158,7 @@ ff_engine:
 .out:
     pop es
     jnc .r
+.drop:
     mov byte [ff_eng], 0
     mov al, FF_PENG
     call op_drop
@@ -205,7 +209,7 @@ ff_bind:
     push es
     mov [ff_brow], al
     mov dx, ax
-    call op_seg
+    call ff_pseg
     mov bx, ax
     or bx, bx
     jz .bad
@@ -220,11 +224,9 @@ ff_bind:
     jne .bad
     cmp [es:FFM_NVERB], cl
     jne .bad
-    mov al, [ff_brow]
-    call op_cseg
-    or ax, ax
-    jz .bad
-    mov dx, ax
+    call OSAPI_CPU_INFO         ; its CODE selector (op_cseg's own way: a claim's
+    mov dx, bx                  ; pair)
+    OS88_CODESEL dx, ah
     xor ch, ch
     mov si, FFM_VERB
 .v:
@@ -249,6 +251,8 @@ ff_bind:
 ; shell part, and what the spine does for it (the tables, the settings, the
 ; play) is in ffshell.inc
 %include "ffshell.inc"
+%include "ffkeep.inc"           ; "Reload tables" (FLIPPER-SPEC 85.5)
+%include "ffsums.inc"           ; ff_psums: each part's words added (tools/ffsize.py)
 
 ; -----------------------------------------------------------------------------
 ; ff_pick - the display the window is on, and the card the game runs on there:
@@ -292,10 +296,19 @@ ff_memory:
     cmp byte [ff_shin], 0
     je .w
     mov ax, [ff_wds]
-    call .part
+    call ff_partkb
     add bx, ax
 .w:
     mov al, [ff_card]
+    call ff_wants
+    cmp bx, ax                  ; (has, needs)
+    ret
+
+; ff_wants - AL = a card: AX = KB, what a launch of the selected table has still to claim
+; on it. Keeps the rest
+ff_wants:
+    push bx
+    push si
     xor ah, ah
     mov si, ax
     mov al, [ff_need + si]
@@ -306,16 +319,18 @@ ff_memory:
 .v:
     cmp byte [ff_fetched], 0
     je .c
-    push ax
+    mov bx, ax
     mov ax, [ff_vds]
-    call .part
-    mov dx, ax
-    pop ax
-    sub ax, dx
+    call ff_partkb
+    sub bx, ax
+    xchg ax, bx
 .c:
-    cmp bx, ax                  ; (has, needs)
+    pop si
+    pop bx
     ret
-.part:                          ; AX = a part's segment -> its KB, whole ones
+
+; ff_partkb - AX = a part's segment -> its KB, whole ones
+ff_partkb:
     push es
     mov es, ax
     mov al, [es:FFM_SIZE + 1]
@@ -420,11 +435,25 @@ ff_video:
     mov al, [ff_card]
 .get:
     mov [ff_vcard], al
-    mov byte [ff_tabin], 0      ; (the head is kept as one card reads it)
     add al, FF_PVIDEO
-    call op_fetch
-    jc .r
+.fetch:
+    push ax
+    call ff_fetch
+    pop ax
+    jnc .got
+    cmp word [ff_kc], 0         ; (a kept one wants memory and no more: the shell's)
+    stc
+    je .r
+    call ff_dropshell
+    jnc .fetch
+    ret
+.got:
     mov byte [ff_fetched], 1
+    call ff_psum
+    jnc .here
+    call ff_dropvid
+    stc
+    ret
 .here:
     mov byte [ff_err], FFERR_ABI
     mov al, [ff_card]
@@ -446,21 +475,25 @@ ff_dropvid:
     mov byte [ff_fetched], 0
     mov al, [ff_vcard]
     add al, FF_PVIDEO
-    call op_drop
+    call ff_drop
 .r:
     ret
 
 ; ff_table - the selected table's head and code, into the engine's room and
-; linked. [ff_tabin] = its place in the list + 1 while they stand there as they
-; were linked: a game takes that away (ff_main), for it writes among them
+; linked. [ff_tabin] = its record's number + 1 (ff_shtid) while they stand there as
+; they were linked: a game takes that away (ff_main), for it writes among them, and
+; so does a press of "Reload tables"
 ff_table:
-    mov al, [ff_sh + FFSB_SEL]
-    inc ax
+    call ff_shtid
     cmp al, [ff_tabin]
+    jne .read
+    mov al, [ff_card]           ; (and a head is kept as one card reads it)
+    cmp al, [ff_tabcard]
     jne .read
     clc
     ret
 .bad:
+    call ff_unclaim             ; (the code's claim: no other stands yet)
     stc
     ret
 .read:
@@ -495,6 +528,12 @@ ff_table:
     mov [ff_ehead], si
     call ffl_v_check
     jc .bad
+    mov dx, es
+    mov bx, si
+    mov cx, [es:si + FFT_HEADLEN]
+    xor ax, ax                  ; (a head's words add up to 0)
+    call ff_sum
+    jc .bad
     ; --- the table's own code (FLIPPER-SPEC 85), linked to this engine --------
     mov al, FFC_CODE
     xor dl, dl
@@ -506,20 +545,17 @@ ff_table:
     mov al, [ff_card]           ; what this card reads of the head, to the far
     call ffl_v_head             ; end of the room; the code to its beginning
     pop dx
-    jnc .h2
-    call ff_dropclaim
-    stc
-    ret
-.h2:
+    jc .bad
     mov [ff_ehead], si
     push dx
     mov es, dx
+    push si
+    call ff_shtid
+    pop si
     mov cx, [ff_ent + FFD_ULEN]
-    mov al, [ff_sh + FFSB_SEL]
-    inc ax
     mov bl, al
-    cmp al, [ff_last]
-    mov [ff_last], al
+    cmp al, [ff_last]           ; (by its record: a place in the list is another
+    mov [ff_last], al           ; disk's table after "Reload tables")
     mov al, 0
     je .h3
     inc ax                      ; (another table than the last)
@@ -537,6 +573,9 @@ ff_table:
     popf
     jc .r
     mov [ff_tabin], bl
+    mov al, [ff_card]
+    mov [ff_tabcard], al
+    clc
 .r:
     ret
 
@@ -556,6 +595,7 @@ ff_load:
     rep stosw
     mov [ff_scr], ax
     mov [ff_hp2], ax
+    call ff_still               ; (a table made ready: is its disk in the drive yet?)
     call ff_engine
     jc .no
     call ff_video
@@ -864,7 +904,7 @@ ff_dropshell:
     mov byte [ff_shin], 0
     mov byte [ff_shon], 0
     mov al, FF_PSHELL
-    call op_drop
+    call ff_drop
     push ds
     pop es
     pop ax
@@ -902,6 +942,7 @@ ff_groups:
     mov [ff_goff], ax
     mov [ff_goff + 2], dx
     add ax, bx
+    mov byte [ff_front], 0
 .scan:
     cmp ax, [ff_ent + FFD_OFF]
     jne .scanned
@@ -914,6 +955,7 @@ ff_groups:
     cmp byte [ff_ent + FFD_ID], FFC_ART
     je .later
 .in:
+    call .isfront
     add bx, [ff_ent + FFD_PLEN]
     jc .bad
     add ax, [ff_ent + FFD_PLEN]
@@ -933,6 +975,18 @@ ff_groups:
     mov ax, [ff_scrb]
     sub ax, bx
     jc .bad                     ; (the buffer cannot hold it)
+    cmp byte [ff_front], 0      ; A PAGE'S END (64KB) IN THE BUFFER cuts a read in two,
+    jne .placed                 ; and the second waits a turn of the disk. A group that
+    mov dx, [ff_scr]            ; is unpacked elsewhere, every chunk of it, may lie
+    mov cl, 4                   ; anywhere in the buffer: at its front, where that is
+    shl dx, cl                  ; clear of it. (On kern_mega a selector says nothing of
+    neg dx                      ; the page: then it lies in one place or the other)
+    cmp dx, ax                  ; DX = from the buffer's front to the page's end
+    jbe .placed
+    cmp dx, bx
+    jb .placed
+    xor ax, ax
+.placed:
     mov [ff_gbase], ax
     mov [ff_gend], bx
     ; the read, in pieces that end where a cylinder does in a file laid from
@@ -1002,17 +1056,35 @@ ff_groups:
 .later:
     clc
     ret
+.isfront:                       ; ff_ent's chunk is unpacked at the buffer's front: the
+    push ax                     ; VGA's bands, a ring card's first, the CGA's raw ball
+    mov ax, [ff_ent + FFD_ID]
+    mov ah, [ff_ent + FFD_SEQ]
+    cmp ax, FFC_ART
+    je .fr
+    cmp al, FFC_ART
+    mov ah, FFK_VGA
+    je .fc
+    cmp al, FFC_BALL
+    mov ah, FFK_CGA
+    jne .fn
+.fc:
+    cmp ah, [ff_card]
+    jne .fn
+.fr:
+    mov byte [ff_front], 1
+.fn:
+    pop ax
+    ret
 
 ; ff_gnext - SI = how far into the directory: the next entry from there that is
 ; a launch's to read, copied to ff_ent, SI on past it. CF = 1: none
 ff_gnext:
     mov es, [ff_eds]
     mov di, [ff_ehead]
-    mov cx, [es:di + FFT_NCHUNK]
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1
-    shl cx, 1
+    mov ax, FFD_SIZE
+    mul word [es:di + FFT_NCHUNK]
+    mov cx, ax
     lea bx, [di + FFT_DIR]
 .l:
     cmp si, cx
@@ -1096,6 +1168,16 @@ ff_put:
     cmp cx, ax
     jb .bad
 .fits:
+    push dx                     ; what was read is what the table's tool wrote, once
+    push ax                     ; a press may have changed the disk (ff_sum)
+    mov dx, [ff_scr]
+    mov bx, si
+    mov cx, [ff_ent + FFD_PLEN]
+    mov ax, [ff_ent + FFD_SUM]
+    call ff_sum
+    pop ax
+    pop dx
+    jc .bad
     push dx
     push ds
     mov es, dx
@@ -1271,6 +1353,11 @@ ff_image:
 
 ; ff_unload - everything a launch took: its claims, the video module
 ff_unload:
+    call ff_unclaim
+    jmp ff_dropvid
+
+; ff_unclaim - the claims in the launch's list, given back
+ff_unclaim:
     mov si, ff_claims
     mov cx, FF_NCLAIM
 .c:
@@ -1282,7 +1369,7 @@ ff_unload:
     mov word [si - 2], 0
 .n:
     loop .c
-    jmp ff_dropvid
+    ret
 
 ; ff_addclaim - DX = a claim of this launch, remembered for ff_unload.
 ; Preserves every register
@@ -1397,6 +1484,10 @@ ff_rdchunk:
     jc .bad
     cmp ax, [ff_ent + FFD_PLEN]
     jb .bad
+    mov cx, [ff_ent + FFD_PLEN]
+    mov ax, [ff_ent + FFD_SUM]
+    call ff_sum                 ; (after "Reload tables": what was read is what the
+    jc .bad                     ; table's tool wrote)
     push dx
     push ds
     mov cx, [ff_ent + FFD_PLEN]
@@ -2390,14 +2481,14 @@ ff_tpl:                         ; SHELL: placed and sized by ff_shopen
     dw ff_ttl, ff_cls
     OS88_CLASS ff_cls, 0, PAINT, ff_paint, ONKEY, ff_onkey, ONCLICK, ff_onclick, \
                ABOUT, ff_about, ONMOUSEUP, ff_onup, ONDRAG, ff_ondrag, \
-               ONTIMER, ff_ontimer
+               ONTIMER, ff_ontimer, ONCLOSE, ff_onclose
 ff_ttl:     db 'Floppy Flipper', 0
-ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7, ff_e8
+ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7, ff_e8, ff_e9
 ff_e0:      db '                                    ', 0
 ff_e1:      db 'No display here can run it.         ', 0
 ff_e2:      db 'An MCGA cannot scroll the table.    ', 0
 ff_e3:      db 'A part of the game would not load.  ', 0
-ff_e4:      db 'The table file is damaged.          ', 0 ; SHELL
+ff_e4:      db 'Table damaged, or its disk changed. ', 0 ; SHELL
 ff_e5:      db 'Needs 000K of free memory: has 000K.', 0
 ff_need:    db 0, 0, 0, 0       ; what the selected table's launch claims by card,
                                 ; in 2KB, and its first read, KB (FFT_NEED:
@@ -2410,10 +2501,11 @@ ff_last:    db 0                ; the table last launched: its place in the list
 ff_e6:      db 'The display mode was refused.       ', 0
 ff_e7:      db 'A module does not match this build. ', 0
 ff_e8:      db 'This table wants another version.   ', 0
-%if $ - ff_e8 != ff_e8 - ff_e7
+ff_e9:      db "The table's disk is not in the drive", 0
+%if $ - ff_e9 != ff_e9 - ff_e8 || ff_e5 - ff_e4 != ff_e9 - ff_e8
  %error "the sentences are of one length"
 %endif
-ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t_abi, ff_t_tver
+ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t_abi, ff_t_tver, 0
     TOASTSTR ff_t_tver, 'Table: other version'
     TOASTSTR ff_t_small, 'Needs the full kernel'
     TOASTSTR ff_t_disp, 'No display can run this'
@@ -2464,6 +2556,7 @@ FFVAR ff_goff, 4                ; where in the file this one begins,
 FFVAR ff_gbase, 2               ; where in the buffer,
 FFVAR ff_gend, 2                ; and its bytes, whole clusters
 FFVAR ff_rdn, 2                 ; the last read's bytes
+FFVAR ff_front, 1               ; a chunk of this group is unpacked at the buffer's front
 FFVAR ff_raw, 2
 FFVAR ff_bpar, 2                ; the blur frames' paragraphs (0: with the roll)
 FFVAR ff_ppar, 2                ; ...and the pose store's behind them (0: none)
@@ -2494,6 +2587,7 @@ FFVAR ff_mode, 1                ; ...and its FSXM_* (adjacent: one store)
 FFVAR ff_fetched, 1             ; the video module is here...
 FFVAR ff_vcard, 1               ; ...for this card
 FFVAR ff_tabin, 1               ; the table whose code is linked, ready: + 1 (ff_table)
+FFVAR ff_tabcard, 1             ; ...for this card
 FFVAR ff_inbr, 1                ; ff_groups is in the bracket
 FFVAR ff_nband, 1               ; bands of the VGA's picture that have come
 FFVAR ff_fsdisp, 1
@@ -2505,6 +2599,22 @@ FFVAR ff_cutin, 1               ; the music is cut away from the main song
 FFVAR ff_play, 1                ; the table's song, its number...
 FFVAR ff_muscur, 1              ; ...and the song last asked for (ff_music)
 FFVAR ff_songs, 2 * FFU_MAXSONG ; a segment over each song (0: left out)
+FFVAR ff_kc, 2                  ; "RELOAD TABLES" (ffkeep.inc): the claim, 0 none
+FFVAR ff_kcs, 2                 ; ...and a segment over the kept bytes, in it
+FFVAR ff_kpar, 2                ; ...their paragraphs
+FFVAR ff_krow, 2 * 8            ; ...a kept row: FFKR_*
+FFVAR ff_kpos, 2
+FFVAR ff_hdir, 2                ; the game's folder,
+FFVAR ff_hdrv, 1                ; its drive,
+FFVAR ff_fixed, 1               ; whose disk cannot be changed,
+FFVAR ff_oclu, 2                ; the game's own file: its first cluster
+FFVAR ff_osize, 4               ; ...and size
+FFVAR ff_cfgsum, 2              ; the settings' file as last read or written
+FFVAR ff_tdir, 2                ; the listed tables' folder
+FFVAR ff_moved, 1               ; a press was made: every use of the drive asks
+FFVAR ff_doubt, 1               ; one of its reads met another disk (ff_still)
+FFVAR ff_bg, 1                  ; ff_ontimer is reading: every read is added up
+FFVAR ff_asked, 1               ; a close was refused already
 FFVAR ff_wds, 2                 ; SHELL: the shell part's data segment...
 FFVAR ff_wbuf, 2                ; ...its buffer, in it...
 FFVAR ff_wv, 4 * FFSH_NVERB     ; ...and its verbs' far vectors

@@ -53,18 +53,24 @@ class Game:
 
     TABLE = "ffeh"                                # the table's own code (its map in build/)
 
-    def __init__(self, ui, card):
+    def __init__(self, ui, card, drive="B"):
         self.ui, self.m, self.card = ui, ui.m, card
         m = self.m
-        ui.open_drive("B")
+        ui.open_drive(drive)
         ui.open("FLIPPER.O88")
         w = ui.window("Floppy Flipper")
-        raw = m.read(m.sym("wm_wins"), G.MAX_WIN * G.WIN_SIZE)
-        self.base = struct.unpack_from("<H", raw, w.i * G.WIN_SIZE + G.W_SEG)[0] << 4
+        self.wini = w.i
+        self.rebase()
         self.s = syms("flipper")
         self.e = {**syms("ffeng"), **syms(self.TABLE)}   # (one segment: FLIPPER-SPEC 85)
         self.v = syms(MODULE[card])
         self.ebase = self.vbase = None
+
+    def rebase(self):
+        """Where the package is now: the heap may move it at a claim (SPEC.md 66)."""
+        m = self.m
+        self.seg = struct.unpack("<H", m.read(m.sym("wm_wins") + self.wini * G.WIN_SIZE + G.W_SEG, 2))[0]
+        self.base = m.lin(self.seg, 0)
 
     def at(self, n):
         return self.base + self.s[n]
@@ -103,8 +109,8 @@ class Game:
         m.pause()
         err = m.read(self.at("ff_err"), 1)[0]
         assert err == 0, "the launch answered error %d" % err
-        self.ebase = self.word(self.at("ff_eds")) << 4
-        self.vbase = self.word(self.at("ff_vds")) << 4
+        self.ebase = m.lin(self.word(self.at("ff_eds")), 0)
+        self.vbase = m.lin(self.word(self.at("ff_vds")), 0)
         # (FF_NOCOVER=1: the cover switched off in the running module, to hold
         # a figure beside the same build's with it - FLIPPER-SPEC 60.6)
         if __import__("os").environ.get("FF_NOCOVER") and "ffv_cvmask" in self.v:

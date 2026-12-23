@@ -454,9 +454,12 @@ launch.
 
 Owed before it is called working there:
 
-1. Nothing has run on kern_mega or Bochs.
-2. The lazy parts' code selectors (`op_cseg` of a fetched part) are untried,
-   and the engine is one of them now.
+1. **BOTH TABLES PLAY ON KERN_MEGA under Bochs, on a VGA** (2026-12-23: 85.5's rows).
+   Two things closed the package for a fault on the way: 640K's `FFC_FLIP` chunk
+   is its last and the video module copied 3,072 bytes of it past the engine's end
+   (now to the engine's end at most), and an `OSAPI_SEG` `SEG_SUB` asked with CX not
+   0. A CGA's and a Hercules's modules have not run there, nor has a 286.
+2. The lazy parts' code selectors work, fetched and unpacked from what is kept.
 3. The claims of a launch are pinned; the carve is declared movable and the
    spine binds the engine again when it moves, which no compaction has
    exercised.
@@ -3349,8 +3352,8 @@ when a game ends. The ball rate and the fine scroll as its 1, 2 and S keys
 left them are not: they are the engine's own byte.
 
 **The settings file** is `SYSTEM\APPDATA\FLIPPER.CFG` on the package's own
-volume (SPEC.md 19.9, `apps/os88data.inc`), 272 bytes: the four settings,
-the table last selected, and eight records of a table's file name, its
+volume (SPEC.md 19.9, `apps/os88data.inc`), 656 bytes: the four settings,
+the table last selected, and twenty records of a table's file name, its
 size, its best score and its name. Written when the options are done with a
 change, at Play when one stands, and after a game that changed the best
 score or the device. No folder, or a disk that will not be written: the
@@ -5204,7 +5207,7 @@ The last 34,816 bytes of the engine's part are the table's (`ffe_tab`,
 **The first read takes the head and the code together**: `FFC_CODE` is the first
 chunk behind the head, and the header's `FFT_NEED` ends in how many KB the two are
 (the window has read it by then; a launch that has not reads the head alone and the
-code by itself). The code is unpacked into a claim; the load module's `FFLD_HEAD`
+code by itself). The code is unpacked into a claim; the spine's `ffl_v_head`
 packs what this card reads of the head to the far end; `FFLD_LINK` copies the code
 in, links it and refuses what does not fit; the claim is given back. On a CGA's
 360KB floppy Event Horizon's first frame is 1.0 s later than with its code in the
@@ -5223,34 +5226,103 @@ Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 | the shared engine, unpacked | 20,400 and the table's room |
 | Event Horizon's code | 8,190, about 8,030 as it is in the file with its fixups |
 | 640K's | 14,880, and 14,340 (its displays: 5,400); with its head 1,750 of the table's room are left |
-| `FLIPPER.O88` | 56,397, for any number of tables (the help pages and the half-steps are 4,600 of it) |
-| `EVENTHZN.FFT`, `K640.FFT` | 272,373 and 276,404 (its clips and pages, 18,500; its music, 13,081 unpacked; its code) |
-| a 360KB floppy with the package and one table | 325 clusters of 354, or 329 |
+| `FLIPPER.O88` | 57,747, for any number of tables (the help pages and the half-steps are 4,600 of it) |
+| `EVENTHZN.FFT`, `K640.FFT` | 272,384 and 276,480 (its clips and pages, 18,500; its music, 13,081 unpacked; its code) |
+| a 360KB floppy with the package and one table | 326 clusters of 354, or 330 |
 | a 1.44MB floppy | the package and FIVE tables of Event Horizon's size (533 clusters each of 2,847) |
 
 A new table adds nothing to the package. `make flipper` prints both.
 
-### 85.5 A second disk of tables ("Reload tables"): designed, not built
+### 85.5 A second disk of tables: "Reload tables"
 
-What a launch needs from `FLIPPER.O88` is the engine, the card's video module
-and the load module; the window's part is up already. The engine stays now. For
-a disk with no `FLIPPER.O88` on it the other two must have been fetched before the
-disk is changed and stay: 36, 32 or 40KB and 1.5KB held at the desktop, by card.
+The window has a third button beside the list, **Reload tables** (R). It reads the
+tables of the disk that is in the drive NOW, which need have no `FLIPPER.O88`: the game
+is opened once and its disk may then go.
 
-- The button's first press fetches what is not here (about five seconds on a
-  360KB floppy) and says "Put the tables' disk in, then press again."; the second
-  reads the folder's `*.FFT` as the window's opening does.
-- The launch's end must keep those two parts from then on, and
-  `ff_shfname`'s folder must be the one the button was pressed in.
-- The settings file (section 57.4) is on the package's disk: kept in memory while
-  another disk is in, and not written there.
-- The window drops its own part for a game's length to make room and fetches it
-  after. With the other disk in it cannot be fetched: it must stay too, 28KB.
-  **That is the dear part**: 640KB machines have it, a 512KB one with a Hercules
-  has not.
+**What is kept.** Two things of `FLIPPER.O88` come and go with a game besides the
+engine, which stays anyway: the card's video module and the window's own part. They
+are kept PACKED, as the file has them, in one claim (about 20KB, by card), so what the
+button holds is that and the engine (55KB, held anyway once the window has made it
+ready: 93.4). A launch unpacks from there what it would fetch (`ff_fetch`, `ff_drop`: a
+row that is not kept is `op_fetch`'s as ever). A video module that stood ready goes at the
+first press, and none is made ready after it: unpacking one takes a quarter of a second,
+and the kept claim may not move while it holds one. The video module and the kept bytes are ONE claim
+while a game runs - the claim is grown under the module and cut back after - because
+a Hercules launch and a VGA's load hold the eight claims an owner may (5.1). So the
+game costs 20KB more, not the 28 of the window's part and not a ninth claim.
+At the desktop the claim may move (SPEC.md 66). It goes with the window.
 
-About 250 bytes of the spine and 150 of the window. Not small enough to come in
-with this step.
+**Two presses on a disk that can be changed** (`OSAPI_VOL_KIND`: not `VK_FIXED`):
+
+1. The disk must be the game's own. What is not kept yet is read; the window says to
+   change the disk and press again.
+2. The volume is mounted afresh and its tables listed: in the game's folder when it is
+   the game's disk, in the ROOT of any other. Every later press is this one alone. The
+   selected table's picture and its code follow by themselves (93.4); between the first
+   press and this one nothing is read.
+
+On a fixed disk a press reads the folder again and keeps nothing.
+
+**Whose disk it is** (`ff_ishome`): the file the package came from is in the folder it
+was opened in, with the first cluster and the size it had then; and, once a press has
+been made, `FLIPPER.CFG` there is the one last read or written (a sum).
+
+**The settings and the scores are the GAME'S disk's**, all tables' in one file
+(57.4). They are written only when `ff_ishome` says so, by everyone, pressed or not; with
+another disk in they stay in memory and the window says so. They are written at the
+press that finds the game's disk again, or at the close. A close with scores that
+have nowhere to go is refused ONCE, and says why; the next is let go, and they are
+lost. The file holds TWENTY tables' records (it was eight) and, behind them, one table's
+picture and needs (93.5): 680 bytes. One of 272 or of 656 is read still, and written as
+680. Before a write the disk itself is asked, not what the kernel keeps of it
+(`ff_home`), for the window's own reads may have left the motor turning. A new table
+takes a free record, else one that is not listed, one with no score first. **The best score
+of the sitting, which the engine has, is a RECORD's** (`[ff_last]`): it was the place's in
+the list, and another disk's first table began with the last one's best and had it
+written to its own record. The table last selected is remembered for the game's
+own disk alone.
+
+**No read is believed that another disk could have answered** (a read of a floppy does
+not ask whether it is the same one: SPEC.md 18.9.1.3). After a press:
+
+- Play asks first: the drive is stood on afresh, and the table's file is there with the
+  size the list had, or the window says its disk is not in.
+- Each chunk of a table file has a sum in its directory entry (`FFD_SUM`: its stored
+  bytes as words, added), and the head one of its own (`FFT_SUM`). A launch, the VGA's
+  picture inside the bracket and the help pages check them. A launch reads chunks a
+  group at a time (93.2): each is added up where it was read, in the staging buffer,
+  before it is unpacked. So a disk changed while a game loads, and a damaged file, are
+  both refused before a byte is used. A game that never saw a press does not add them up.
+- The package's own parts have sums too (`ff_psums`, made with the build): one that is
+  fetched or unpacked after a press is added up before it is run.
+- The window's picture is added up always, pressed or not.
+- **What the kernel keeps of the disk's sectors is thrown away** (`ff_afresh`:
+  `OSAPI_DSK_CACHE`, nothing and then as it likes) at each press and each Play. It knows
+  a disk by its boot sector. One that was put in under a load is read and never
+  mounted: with the right disk back, that disk's first tracks came out of the cache,
+  and the right table was refused as damaged for as long as they stayed there.
+
+A file that is not a table this build reads is not listed, and the window says there is
+one. `FFT_ABI` is what tells another version (`FF_ABI` 14 has the sums).
+
+**Greyed** (SPEC.md 47) when the memory is not there: what the selected table's launch
+claims, less what of it stands ready, the engine if it is not here, and the kept bytes,
+against what the heap has and the window's part would give back. The two figures stand under the button.
+
+**What it costs** (2026-12-23, with section 93 in the same launch). Held after a press:
+17.5KB (CGA), 20 (Hercules) or 21.5 (VGA), three more than when the package was LZB
+(93.3), and the engine. In a game: 341.5KB on the VGA, 381.5 on the CGA, 447 on the
+Hercules, 640K, the kept bytes and the window's part (not the Hercules's) among them, in 7,
+8 and 8 claims. The first press takes 2 to 7 s, as much of the engine as is not here yet;
+the others 2, and 5 where scores are written. 640K with no `FLIPPER.O88` in the drive: 22 s on the VGA, 12.3 on
+the CGA.
+
+**Held to** `tests/flipper/ffe15.py` (rows `flipper-reload-*`): `flow`, `states`,
+`damage`, `scores`, `ready` (93.4), `fixed`, and the VGA's first four on kern_mega under Bochs
+(`mega-flipper-reload-*`). Each was seen to fail with what it is about taken out. A
+disk is changed by MartyPC's `mount`, which an XT's drive does not announce either.
+Not run: a real drive with its door open (a volume that is not FAT stands for it), a
+drive with a change line, a second floppy drive, kern_mega on a CGA or a Hercules.
 
 ## 86. A table that draws its displays itself (`ffpages.inc`, `tools/ffpages.py`)
 
@@ -5352,6 +5424,15 @@ waits were in open play with the view moving, a page changing every few seconds:
 
 Event Horizon has the first two: its Hercules check's misses went from 16 images to
 7 of 1,660, and its late frames from 17 to 14 to 17 of 768 in three runs.
+
+The VGA's figures move from run to run, with where the retrace falls at the start: of eight
+runs of the same game on 2026-12-23, 32 to 254 images more than half a second behind,
+and in two of them one page passed over in the busiest stretch (every card at its
+third level, Turbo on, the ball in the chips). `flipper-k640-displays-vga` allows one.
+
+`--played` on the VGA has a whole view wrong in one image of about 5,000, a different
+one each run (3 of 12 runs at 49a9cb2f8, 2 of 12 since): seen while the view moves,
+not explained. OPEN.
 
 What is left is the VGA's own: its loose things, props and colours take 25k to 45k
 clocks of an image while the view moves, and a page on both displays is 140k.
@@ -5948,11 +6029,13 @@ size, and finds the fewest groups.
   Hercules's) makes the others' a copy each, 714 bytes.
 - **The VGA's ball is read on the desktop**, its bands in the bracket: the module
   wants the cover, which rides the ball's chunk, before it takes the mode.
-- A group begins on a cylinder where that takes one off its read, ten clusters a
+- A group begins on a cylinder where that takes one off its read, six clusters a
   file at most (`SPARE`). It counts from the file's start, which is a cylinder's
   on the 360KB disks `make flipperdisk` writes. A disk the files are copied to
   loads as well, a call or two slower.
 - A long group is read 18KB at a time, so that the bar moves.
+- A page's end (64KB) inside the buffer cuts a read in two, and the second half waits a
+  turn. A group whose chunks are all unpacked elsewhere lies clear of it where it can.
 - Claims are the unpacked size and no more: the kilobyte each had for its read is
   gone.
 
@@ -5982,12 +6065,30 @@ refused for memory. All steps take about 9 s. Enter in the middle waits for the
 step at hand and finds done what is done. `ff_load` calls the same three routines,
 so a launch without them is the same launch.
 
-What it holds: 119KB while the window stands with a VGA, 117 with a CGA, 126 with a
-Hercules, where the shell alone was 28 (82 after the first game). Nothing of the
+**Whose disk they read** (85.5). Nobody pressed for these reads and a hand may be at the
+drive, so each step asks first, of the disk itself (`ff_afresh`): the game's own for the
+package's parts (`ff_home`), the selected table's for its code (`ff_there1`). What comes is
+added up before it is used, pressed or not (`[ff_bg]`; `ff_psums` for the parts). A step
+that meets another disk, or a wrong byte, keeps nothing, says nothing and reads no more;
+the launch is left all of it, and then asks the drive afresh (`[ff_doubt]`).
+
+**A table made ready is used only while it is the one in the drive** (`ff_still`): its
+file is there, by name and size, asked of the disk itself, and the sum of its head on the
+disk is the one in hand - the head has every chunk's in it. If not, the launch reads the
+head as if nothing were ready. It costs a ready launch 0.5 s or so. A press of "Reload
+tables" forgets what was ready, whichever disk is in.
+
+`python3 tests/flipper/ffe15.py --only ready` (rows `flipper-reload-ready-*`) changes the disk
+at the first int 13h call of each of those reads, for one with the same names and for
+one with none, puts a wrong byte in each, and changes the disk behind a table that
+stands ready, at once and later, for another and for another build of itself.
+
+What it holds: 125KB while the window stands with a VGA, 126 with a CGA, 136 with a
+Hercules, where the shell alone was 28 (83 after the first game). Nothing of the
 table's own memory is claimed before Enter: a package's claim cannot be one the
 kernel may take back.
 
-`[ff_tabin]` says whose code stands linked. A game writes among it, so `ff_main`
+`[ff_tabin]` says whose code stands linked, by its record. A game writes among it, so `ff_main`
 clears it.
 
 ### 93.5 The window after a game
@@ -5999,53 +6100,55 @@ the score inside the bracket and the kernel's own repaint of the desktop draws t
 face: nothing is read. Where it did not, the face comes back without its picture
 and the picture after it. A better score is written with the face already up.
 
-The window opens before its picture is read, and a table's record in the settings
-keeps where its picture is and what a launch takes (`FFYT_PIC`, `FFYT_NEED`;
-`FFY_VER` is 2), so a table seen before costs no read of its head.
+The window opens before its picture is read, and the settings keep where ONE table's
+picture is and what a launch of it takes, the table's the window opens on (`FFY_PICR`,
+`_PICN`, `_PICE`, 24 bytes behind the records), so that opening costs no read of its head. A
+picture whose bytes do not add up to its entry's sum is looked for afresh, once.
 
 ### 93.6 Memory
 
-KB, both tables' launches at their most, without the kernel's own caches:
+KB, both tables' launches at their most, without the kernel's own caches; "before" is
+the build this began from, "now" with sections 89 to 91's modules, 4 to 9KB bigger:
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| Event Horizon, before / now | 321.5 / 359 | 365.5 / 389 | 452 / 447 |
-| ...of it the shell's part, which goes if it must | 0 / 27.5 | 0 / 27.5 | 0 / 0 |
-| 640K | 339 / 375.5 | 328.5 / 352 | 422.5 / 417.5 |
+| Event Horizon, before / now | 321.5 / 369 | 365.5 / 398.5 | 452 / 457 |
+| ...of it the shell's part, which goes if it must | 0 / 28 | 0 / 28 | 0 / 0 |
+| 640K | 339 / 383.5 | 328.5 / 361.5 | 422.5 / 427.5 |
 
-`NEEDKB` is these less the engine and the shell, and 6. The spine's own claim is
-1.5KB bigger, so a Hercules has 3.5KB more free in a game than it had.
+`NEEDKB` is these less the engine and the shell, and 6. After a press of "Reload tables"
+the kept bytes come on top (85.5), in the video module's claim.
 
 ### 93.7 Measured
 
 Guest seconds, MartyPC, a 360KB floppy; the VGA's unpacking and upload are floors.
-"At once" is Enter as the window comes up. "Ready" is after 20 s in it.
+"At once" is Enter as the window comes up, "ready" after 24 s in it, both with the
+disk asked for as section 85.5 wants it. Ready was 0.5 to 1.2 s less before that.
 
 | Enter to the first frame | before | at once | ready |
 |---|---|---|---|
-| Event Horizon, VGA | 22.2 | 19.2 | **14.2** |
-| CGA | 17.1 | 13.6 | **8.2** |
-| Hercules | 20.3 | 15.8 | **10.1** |
-| 640K, VGA | 23.8 | 21.0 | **15.7** |
-| CGA | 15.8 | 12.3 | **6.7** |
-| Hercules | 19.8 | 14.4 | **8.6** |
+| Event Horizon, VGA | 22.2 | 19.7 | **15.2** |
+| CGA | 17.1 | 13.9 | **9.0** |
+| Hercules | 20.3 | 17.0 | **11.3** |
+| 640K, VGA | 23.8 | 21.8 | **16.8** |
+| CGA | 15.8 | 13.0 | **7.6** |
+| Hercules | 19.8 | 14.6 | **9.2** |
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| a second launch, Event Horizon | 20.1 / 13.8 | 14.9 / 8.1 | 17.8 / 10.4 |
-| Esc to the window, Event Horizon | 3.3 / 0.9 | 3.6 / 0.5 | 2.3 / 1.9 |
-| ...640K, with a best score to write | 4.7 / 1.9 | 3.7 / 1.7 | 3.6 / 3.1 |
-| the double-click to the window, first opening | 11.5 / 9.2 | 11.6 / 8.9 | 12.0 / 9.0 |
-| ...again (about 5 s of each is the pointer's travel) | 9.6 / 7.1 | 9.8 / 7.1 | 10.1 / 7.3 |
+| a second launch, Event Horizon | 20.1 / 15.2 | 14.9 / 9.0 | 17.8 / 11.4 |
+| Esc to the window, Event Horizon | 3.3 / 0.9 | 3.6 / 0.6 | 2.3 / 2.4 |
+| ...640K, with a best score to write | 4.7 / 2.2 | 3.7 / 1.9 | 3.6 / 3.7 |
+| the double-click to the window, first opening | 11.5 / 8.4 | 11.6 / 8.9 | 12.0 / 8.7 |
+| ...again (about 5 s of each is the pointer's travel) | 9.6 / 7.2 | 9.8 / 6.8 | 10.1 / 6.9 |
 
-Where a ready launch's time is, VGA and CGA: reads 8.1 and 4.5 s, unpacking 3.5 and
-1.8, the upload 1.5, the shifts 0.5, the mode and the rest about 1.
+(A Hercules's return ends when its settings have been looked at; the face is up sooner.)
 
 | | before | now |
 |---|---|---|
-| `FLIPPER.O88` | 56,397 | 64,500 |
-| the 360KB disk with Event Horizon, clusters of 354 | 325 | 332 |
-| ...with 640K | 329 | 340 |
+| `FLIPPER.O88`, "Reload tables" and sections 89 to 92 in it | 56,397 | 73,500 |
+| the 360KB disk with Event Horizon, clusters of 354 | 325 | 341 |
+| ...with 640K | 329 | 346 |
 
 Every chunk in memory and all four planes of the VGA's memory were compared at the
 first frame with the build before, on all six: the same bytes.
@@ -6071,7 +6174,5 @@ first frame with the build before, on all six: the same bytes.
 ### 93.9 Not done
 
 - Not run: kern_mega, a real machine, 86Box, an EGA.
-- A disk changed between the readying and Enter is met by the kernel's own check of
-  the volume when the next read is made; the table's directory in memory is then
-  the other disk's. As before within a launch: a chunk that will not unpack
-  answers "The table file is damaged."
+- With no press made, a disk changed while Enter's own load runs is met as it always was:
+  by a chunk that will not unpack.

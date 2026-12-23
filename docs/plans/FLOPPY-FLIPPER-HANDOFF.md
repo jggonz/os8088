@@ -170,6 +170,50 @@ sitting fetches it: 2.8 s more on a CGA floppy, by that session's figure).
 If a round's report is missing, read `git log` and the FLIPPER-SPEC section
 above for what it finished; nothing else of it exists.
 
+## What is left to close (survey of 2026-12-23, at 49a9cb2f8)
+
+Read from the plans, the model, the page and the game's code; nothing was run
+for it. **The design brief asked for more than either version has**, so the
+statement below that nothing of the browser build is missing is true and is
+not the whole of it.
+
+**In the design, in neither the browser build nor the game:**
+
+- **The Singularity as decided** (brief 6.3, "Decided by the owner"): three
+  locked probes released one at a time, the hole open, every jackpot lit. Built:
+  100,000 points and the locks start again (`ffsim.py` `rules`).
+- Spaghettification as a video mode (targets score 2,500 instead); an extra
+  ball and the wormhole's mystery award; the moon as a jackpot target; a combo
+  that says so; high-score entry; the bonus counted out (its sound and the extra
+  ball's are in the file with no caller).
+- A self-playing demo, and up to four players.
+
+**In the window, greyed with nothing behind them:** balls a game, difficulty,
+tilt sensitivity, camera, flipper keys.
+
+**The browser build and the game differ, not by intent:**
+
+- The hole's ring while a lock is lit: the page blinks it slowly, the game at the
+  lamps' fast rate (`ffehf.inc`).
+- The page queues up to four messages; the game's newest replaces the last.
+- The page has no sound and no tilt warning, draws one moon pose, and loses a
+  best score if Enter comes within the five seconds after a game ends.
+
+**Proof that is thinner than it reads:** the step trace never runs modes 3, 4 or
+5, a second or third lock, a tilt or a multiplier over 3. `ffe7.py` starts and
+ends each mode; nothing checks their scoring in the game.
+
+**Never run on:** kern_mega, an EGA (it gets the CGA's module; its own arm is not
+begun), a real 5150, a real 6845 (which the default fine scroll rests on).
+
+**To decide:** a compiled rules script, or each table's code in its own file
+(what is built, FLIPPER-SPEC 85); whether and how the game ships
+(`apps/RETIRED.txt` still says "not a game yet"; README and SPEC.md do not name it).
+
+**To correct when the plans are closed:** the plan's status line and its story
+boxes (most are done and unticked), the brief's status line, REUSE's, and
+FLIPPER-SPEC 1 to 5, 11, 15 and 57.8 where they call built things missing.
+
 ## Not done
 
 Nothing of the browser build is missing from the game, and nothing the owner

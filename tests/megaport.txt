@@ -477,3 +477,12 @@ redlinechipvga@tune secs=150 -chipset= +--tune +os8088_redline_vga_gla   # the W
 # OPTIONAL INTERNATIONAL KEYBOARD (SPEC.md 9.16, 6.7)
 kbdlayouttext-vga secs=200 ---profile +--image=build/mega.img   # all three physical layouts, CP850 edit/save/reopen, two real instance holds and final drop; 170.19s measured. Scratch system must start with mega.img; omit MartyPC's instruction profiler.
 kbdlayouthiber secs=50   # active-layout and glyph-only holds survive actual fixed-disk hibernate/resume, header/glyph/document and next physical key; 40.16s measured.
+
+# FLOPPY FLIPPER (FLIPPER-SPEC 9, 85.5): the VGA legs - Bochs has no CGA or Hercules.
+# The first runs of the game on kern_mega. Red: SEG_SUB asked with CX not 0 in
+# ff_fetch - and 640K's VGA module copying past the engine's end - closed the
+# package for a fault
+flipper-reload-flow-vga secs=60   # both tables played, the video module unpacked into the kept claim's own selector, grown and cut back
+flipper-reload-states-vga secs=45   # every sentence, and no claim left behind
+flipper-reload-damage-vga secs=75   # refused in the head, the code, each chunk and inside the bracket
+flipper-reload-scores-vga secs=75   # the close negotiator, the settings' file by sum

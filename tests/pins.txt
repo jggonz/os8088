@@ -871,19 +871,19 @@ C apps/flipper/flipper.asm @ff_claimp        # every claim of a launch: the stag
 C apps/flipper/flipper.asm ff_hclm           # the VGA's memory kept while help is open:
                                              # claimed and freed by ff_help inside the
                                              # game's OSAPI_FSX_RUN bracket
+N apps/flipper/ffkeep.inc bx+FFKR_SEG       # ff_fetch's two: the window's 28KB part, up
+                                             # with the window and through a game where it
+                                             # can be; and the video module, made ready
+                                             # while the window stands or fetched at Play,
+                                             # given back after the game. Each is far-called
+                                             # through one bound vector, but the module's
+                                             # segment is in the link block while a launch's
+                                             # own claims are made: a proc would have to
+                                             # reach that; untried
 N apps/flipper/flipper.asm op:FF_PENG        # the 50KB engine, kept from game to game while
                                              # the window is up so that Play is quick. The
                                              # spine binds it again when the carve moves;
                                              # op_movable with the same proc is untried
-N apps/flipper/flipper.asm @ff_video         # the card's video module, fetched while the
-                                             # window stands so that Enter finds it here and
-                                             # dropped after a game. Bound again at every
-                                             # launch, but its segment is in the link block
-                                             # while the launch's own claims are made: a proc
-                                             # would have to reach that; untried
-N apps/flipper/ffshell.inc op:FF_PSHELL      # the window's 28KB part while the window is
-                                             # up: far-called through one bound vector, so
-                                             # op_movable and a re-bind should do; untried
 
 # --- Regulus Run ----------------------------------------------------------------
 

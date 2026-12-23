@@ -15,6 +15,10 @@
 ; ball's x, so it never shifted one.
 ; =============================================================================
 
+%if FFD_SIZE != 18
+ %error "ffl_v_head multiplies by it"
+%endif
+
 %macro FFL_IN 0
     push ds
 %endmacro
@@ -41,9 +45,11 @@ ffl_v_check:
     mov dx, [es:si + FFT_NCHUNK]
     cmp dx, 255
     ja .bad
-    mov cl, 4
-    shl dx, cl
+    mov ax, FFD_SIZE            ; (255 of them are under 64KB)
+    mul dx
+    mov dx, ax
     add dx, FFT_DIR
+    mov ax, [es:si + FFT_HEADLEN]
     cmp dx, ax
     ja .bad
     clc
@@ -342,10 +348,12 @@ ffl_v_head:
     mov ah, al                  ; AH = the card
     mov bp, si                  ; BP = the head
     mov cx, [si + FFT_NCHUNK]
-    mov dx, cx
-%rep 4
+    mov dx, cx                  ; (x FFD_SIZE: 18)
+%rep 3
     shl dx, 1
 %endrep
+    add dx, cx
+    shl dx, 1
     add dx, FFT_DIR             ; DX = the header and the directory...
     mov bx, dx                  ; BX = where the last chunk ended
     lea si, [bp + FFT_DIR]

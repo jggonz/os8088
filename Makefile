@@ -23725,7 +23725,9 @@ $(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm $(FF_INC) | $(BUILD)
 # the engine's names by number, for the spine's linker and for every table
 $(BUILD)/ffexpt.inc: $(BUILD)/ffeng.bin tools/fftlink.py
 	python3 tools/fftlink.py --names $(BUILD)/ffeng.map -d $(BUILD)
-$(BUILD)/flipper.bin: $(BUILD)/ffexpt.inc
+$(BUILD)/flipper.bin: $(BUILD)/ffexpt.inc $(BUILD)/ffsums.inc
+$(BUILD)/ffsums.inc: $(FF_BINS) tools/ffsize.py
+	python3 tools/ffsize.py --build $(BUILD) --sums $@
 $(FF_TBINS): $(BUILD)/%.bin: apps/flipper/%.asm $(FF_INC) $(BUILD)/ffexpt.inc
 	python3 tools/fftlink.py --code $< -I $(BUILD) $(if $(FFTEST),-D FF_TEST) -o $@ --map $(BUILD)/$*.map
 # SHELL: the desktop window (FLIPPER-SPEC 57). ffshell.bin is its part: the

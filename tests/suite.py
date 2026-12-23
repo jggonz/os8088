@@ -28170,10 +28170,6 @@ def _box86_ports(base):
                   "86Box")
 
 
-_PORTED_FROM = FAST + FULL + SOAK   # (a few soak-tier rows sit in the FAST list)
-SOAK += _mega_ports(_PORTED_FROM) + _box86_ports(_PORTED_FROM)
-
-
 # -----------------------------------------------------------------------------
 # FLOPPY FLIPPER, Event Horizon (docs/FLIPPER-SPEC.md 68.3): the checks under
 # tests/flipper/, a row a card. THE SECS were taken on MartyPC with three
@@ -28185,6 +28181,7 @@ _FF_SHIPPED = ("build/flipper360.img", "build/os8088-360.img")
 _FF_TEST = ("build/fftest/flipper360.img", "build/os8088-360.img")
 _FF_K640 = ("build/fftest/k640-360.img", "build/os8088-360.img")
 _FF_K640_SHIPPED = ("build/k640-360.img", "build/os8088-360.img")
+_FF_BOTH = _FF_SHIPPED + ("build/k640-360.img",)
 
 
 def _ff(name, args, wants, why, secs, needs=()):
@@ -28289,6 +28286,37 @@ SOAK += (
           "The scroll in half-steps over 640K's game, with its loose things "
           "(FLIPPER-SPEC 67)",
           (("cga", 45), ("herc", 45)))
+    + _ff("reload-flow", ("ffe15.py", "--only", "flow"), _FF_BOTH,
+          "\"Reload tables\": the game's disk changed for one with no "
+          "FLIPPER.O88, which is listed, played twice, changed for another and "
+          "for the game's own - whose FLIPPER.CFG alone is written "
+          "(FLIPPER-SPEC 85.5)",
+          (("vga", 95), ("cga", 70), ("herc", 80)), needs=("mtools",))
+    + _ff("reload-states", ("ffe15.py", "--only", "states"), _FF_BOTH,
+          "...what the window says of the wrong disk, one that cannot be read, "
+          "one with no table, damaged and foreign ones, a table whose disk is "
+          "out, no memory; and that no claim grows or outlives the window",
+          (("vga", 40), ("cga", 35), ("herc", 35)))
+    + _ff("reload-damage", ("ffe15.py", "--only", "damage"), _FF_BOTH,
+          "...a byte wrong in a table's head, its code or any kind of chunk, and "
+          "the disk changed under a load: refused before it is used, and the "
+          "right disk plays after it",
+          (("vga", 110), ("cga", 75), ("herc", 85)))
+    + _ff("reload-scores", ("ffe15.py", "--only", "scores"), _FF_BOTH,
+          "...a close that would lose a score is refused once, a copy of the "
+          "game's disk is not written, eight records are read and twenty "
+          "written, a scored one the last to be reused",
+          (("vga", 85), ("cga", 75)), needs=("mtools",))
+    + _ff("reload-ready", ("ffe15.py", "--only", "ready"), _FF_BOTH,
+          "...what the window reads by itself (FLIPPER-SPEC 93.4) with the disk "
+          "changed, no key pressed, under each of those reads, or one byte "
+          "wrong: nothing of it kept, said or written, and a table made ready "
+          "is never used for another disk's",
+          (("vga", 185), ("cga", 160), ("herc", 175)))
+    + _ff("reload-fixed", ("ffe15.py", "--only", "fixed"),
+          _FF_BOTH + ("build/kernel.sys", "build/boothd.bin", "build/mbr.bin", "build/hdd.drv"),
+          "...off a hard disk one press reads the folder again and keeps nothing",
+          (("cga", 45),))
     + _ff("turns", ("ffe14.py",), _FF_TEST + _FF_K640 + ("build/os8088-720.img",),
           "Event Horizon, 640K and both again on ONE engine, each held to its "
           "model: does a table find anything the last one left in the engine "
@@ -28304,6 +28332,10 @@ SOAK += (
           "the ball halfway, then the whole line, no torn frame, and none "
           "halved with the fine scroll off (FLIPPER-SPEC 67)",
           (("cga", 45), ("herc", 45))))
+
+
+_PORTED_FROM = FAST + FULL + SOAK   # (Floppy Flipper's rows with them; a few soak-tier rows sit in the FAST list)
+SOAK += _mega_ports(_PORTED_FROM) + _box86_ports(_PORTED_FROM)
 
 
 def _shared(rows, groups):

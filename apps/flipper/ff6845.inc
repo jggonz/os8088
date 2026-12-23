@@ -156,7 +156,13 @@ ffv_v_init:
     mov ds, [es:di + FFL_EDS]
     pop es
     mov di, ffv_fj
-    mov cx, FV_FJSZ / 2
+    mov cx, [FFM_SIZE]          ; (to the engine's end at most: ffvga.asm)
+    sub cx, si
+    cmp cx, FV_FJSZ
+    jbe .fj
+    mov cx, FV_FJSZ
+.fj:
+    shr cx, 1
     rep movsw
     push es
     pop ds

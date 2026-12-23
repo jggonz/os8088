@@ -2003,7 +2003,7 @@ def keep_whole():
 # the file's groups (FLIPPER-SPEC 93.2)
 # --------------------------------------------------------------------------
 STAGE_VGA = 0xFE00                                # flipper.asm FF_SCRATCH: the VGA's staging buffer
-CYL, SPARE = 9, 10                               # a 360KB disk's cylinder, in clusters; and what may be left out to begin on one
+CYL, SPARE = 9, 6                                # a 360KB disk's cylinder, in clusters; and what may be left out to begin on one
 ORDER = {"vga": (("BALL", 0), ("BALL", 1)) + tuple(("ART", i) for i in range(8)),       # what a launch reads
          "cga": (("BALL", 0), ("ART", 1), ("ART", 0)),                                  # of its own, in order: the
          "herc": (("BALL", 0), ("ART", 2), ("ART", 1), ("ART", 0))}                     # staging buffer's own last
@@ -2236,8 +2236,8 @@ def build():
     dirb, body, report = bytearray(), bytearray(), []
     off = A["FFT_DIR"] + n * A["FFD_SIZE"]
     for cid, card, seq, a, b, data in inline:
-        dirb += struct.pack("<BBBBIHHHH", cid, card, A["FFDF_INLINE"], seq, off,
-                            len(data), len(data), a, b)
+        dirb += struct.pack("<BBBBIHHHHH", cid, card, A["FFDF_INLINE"], seq, off,
+                            len(data), len(data), a, b, 0)
         body += data + bytes(len(data) & 1)
         report.append((cid, card, seq, len(data), len(data), "inline"))
         off += len(data) + (len(data) & 1)
@@ -2254,7 +2254,7 @@ def build():
         body += bytes(pad)
         off += pad
         for cid, card, seq, a, b, data, z, flags in g:
-            dirb += struct.pack("<BBBBIHHHH", cid, card, flags, seq, off, len(z), len(data), a, b)
+            dirb += struct.pack("<BBBBIHHHHH", cid, card, flags, seq, off, len(z), len(data), a, b, words(z))
             body += z
             report.append((cid, card, seq, len(z), len(data), ("lz4" if flags else "raw") + ", group %d" % i))
             off += len(z)
@@ -2277,7 +2277,16 @@ def build():
                      "; ".join("lines %d-%d, %d bytes a line" % (q["y0"], q["y1"] - 1, q["stride"]) + (
                          "" if q["mid"] == 0x7FFF else ", nothing from address %d to %d" % (q["mid"], q["split"] + 4))
                          for q in i["zones"])))
-    return bytes(head + dirb + body), report, worst, headlen
+    out = head + dirb + body
+    out += bytes(-len(out) % ALIGN)               # (a read is whole clusters: an odd chunk's 0 is there)
+    struct.pack_into("<H", out, A["FFT_SUM"], -words(out[:headlen]) & 0xFFFF)
+    return bytes(out), report, worst, headlen
+
+
+def words(b):
+    """The bytes as words, added (FFD_SUM, FFT_SUM: FLIPPER-SPEC 85.5)."""
+    b = bytes(b) + bytes(len(b) & 1)
+    return sum(struct.unpack("<%dH" % (len(b) // 2), b)) & 0xFFFF
 
 
 NAMES = {1: "DESC", 2: "PAL", 3: "ART", 4: "BALL", 5: "POLE", 6: "PATH",

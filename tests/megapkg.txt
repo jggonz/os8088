@@ -210,3 +210,8 @@ apps/inputchk/kbd.inc 1         # THE KEYBOARD SECTION SKIPPING ONE ROW: the
 # build's site: drivers.inc is the Setup edition's alone (-DIN_SETUP_ED,
 # SPEC.md 117.11.6), which this census does not read. The fail-safe stays
 # in that edition's source.)
+
+apps/flipper/flipper.asm 1     # TRIVIAL: ff_bind's far vectors take a part's
+    # CODE selector. It is op_cseg's own line, moved: a part unpacked from what
+    # "Reload tables" keeps (FLIPPER-SPEC 85.5) is no row of the parts table, so
+    # op_cseg cannot answer for it, and the package no longer carries op_cseg

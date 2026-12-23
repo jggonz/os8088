@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 14
+FF_ABI      equ 15
 
 ; WHAT A TABLE ADDS (its constants, props, regions, events) is a file of its own,
 ; FF_TABINC, which the table's program names (ffeh.asm, ffk640.asm) and nothing
@@ -337,7 +337,7 @@ FFT_HEADLEN equ 8               ; word: bytes of the HEAD - this header, the
 FFT_W       equ 10              ; word: the table's width, world pixels
 FFT_H       equ 12              ; word: ...and height, world lines
 FFT_NAME    equ 14              ; 16 bytes, NUL padded
-FFT_RSVD    equ 30              ; two bytes, 0
+FFT_SUM     equ 30              ; word: makes the head's words add up to 0
 FFT_NEED    equ 32              ; a byte a card (FFK_*): what a launch claims, in
                                 ; 2KB, the engine apart; and a byte, the KB of a
                                 ; launch's first read: the head and FFC_CODE
@@ -352,7 +352,10 @@ FFD_PLEN    equ 8               ; word: bytes stored
 FFD_ULEN    equ 10              ; word: bytes unpacked
 FFD_A       equ 12              ; word: the chunk's own (art: first line)
 FFD_B       equ 14              ; word: ...(art: lines)
-FFD_SIZE    equ 16
+FFD_SUM     equ 16              ; word: the stored bytes as words, added (an odd
+                                ; one with a 0; an inline chunk: 0, the head has
+                                ; its own) - a launch after "Reload tables" checks
+FFD_SIZE    equ 18
 FFDF_LZ4    equ 1               ; an OSAPI_DECOMP LZ4 stream (SPEC.md 20.13)
 FFDF_INLINE equ 2               ; inside the head: no read of its own
 
@@ -1044,6 +1047,7 @@ FFSA_PLAY   equ 1               ; ...play the selected table
 FFSA_SEL    equ 2               ; ...the selection moved: its picture, please
                                 ; (then FFSH_NEWPIC)
 FFSA_SAVE   equ 3               ; ...the settings changed: write them
+FFSA_RELOAD equ 4               ; ..."Reload tables" (FLIPPER-SPEC 85.5)
 
 ; --- the spine's block for the shell: what outlives the shell part, which is
 ; dropped for a game's length ---------------------------------------------------
@@ -1069,14 +1073,27 @@ FFSB_STY    equ 20              ; content - the SHELL's, written at every verb:
 FFSB_TIDX   equ 22              ; FFSB_MAXTAB bytes: a listed table's record
                                 ; in the settings (FFY_TAB)
 FFSB_MAXTAB equ 8
-FFSB_CFG    equ 30              ; the settings file's image (FFY_*)
+FFSB_MSG    equ 30              ; byte: the status line's sentence, the shell's own
+                                ; (FFSM_*; 0 none)
+FFSB_AWAY   equ 31              ; byte: 1 the disk in the drive is not the game's
+FFSB_NEED   equ 32              ; word: KB a press of "Reload tables" wants there to
+                                ; be, 0: nothing (the button is never greyed)
+FFSB_CFG    equ 34              ; the settings file's image (FFY_*)
+FFSM_CHANGE equ 1               ; ...change the disk, press again
+FFSM_GAME   equ 2               ; ...the game's own is wanted first
+FFSM_NODISK equ 3               ; ...none that can be read
+FFSM_BAD    equ 4               ; ...a .FFT here is not one this build reads
+FFSM_KEPT   equ 5               ; ...scores wait for the game's disk
+FFSM_CLOSE  equ 6               ; ...and the window is closing on them
+FFSM_PART   equ 7               ; ...the game's parts would not come
+FFSM_N      equ 7
 FFSBF_PLAYED equ 1              ; FFSB_LAST is a game's
 FFSBF_EGA   equ 2               ; the desktop is 350 lines: the picture's rows
                                 ; were thinned to three in four
 
 ; --- the settings file, SYSTEM\APPDATA\FLIPPER.CFG (SPEC.md 19.9) --------------
 FFY_MAGIC   equ 0               ; 'FFY', then FFY_VER
-FFY_VER     equ 2
+FFY_VER     equ 1
 FFY_SND     equ 4               ; byte: ffsnd.inc's FS_M_* (the device)
 FFY_MUS     equ 5               ; byte: 1 the music plays
 FFY_SET     equ 6               ; byte: FFS_RATE2 | FFS_FINE, as the link takes
@@ -1086,18 +1103,21 @@ FFY_DLINE   equ 7               ; byte: the display's lines - 0 as the table
                                 ; three
 FFY_SELN    equ 8               ; 8 bytes: the table last selected (its stem)
 FFY_TAB     equ 16              ; FFY_NTAB records of FFYT_SIZE
-FFY_NTAB    equ 8
+FFY_NTAB    equ 20              ; (8 before FLIPPER-SPEC 85.5: FFY_SIZE8, read still)
+FFY_SIZE8   equ FFY_TAB + 8 * FFYT_SIZE
 FFYT_FILE   equ 0               ; 8 bytes: the file's stem, space padded (a 0
                                 ; first: the record is free)
 FFYT_FSIZE  equ 8               ; dword: the file's size when the name was read
 FFYT_BEST   equ 12              ; dword: the best score on it
 FFYT_NAME   equ 16              ; 16 bytes: the table's name, NUL padded
-FFYT_NEED   equ 32              ; 4 bytes: the file's FFT_NEED...
-FFYT_PIC    equ 36              ; FFD_SIZE bytes: ...and the directory entry of
-                                ; its picture for the desktop that last read
-                                ; it (FFD_ID 0: none kept) - so a table seen
-                                ; before costs its picture's read alone
-FFYT_SIZE   equ FFYT_PIC + FFD_SIZE
-FFY_SIZE    equ FFY_TAB + FFY_NTAB * FFYT_SIZE ; 432: under a sector, so a
-                                ; rewrite is one (apps/os88data.inc)
+FFYT_SIZE   equ 32
+; ...and behind the records, ONE table's picture and needs: the one the window opens
+; on, so that an opening reads its picture and not its head first (FLIPPER-SPEC 93.5)
+FFY_PICR    equ FFY_TAB + FFY_NTAB * FFYT_SIZE ; word: its record's number + 1; 0 none
+FFY_PICN    equ FFY_PICR + 2    ; 4 bytes: the file's FFT_NEED
+FFY_PICE    equ FFY_PICN + 4    ; FFD_SIZE bytes: the directory entry of its picture,
+                                ; for the desktop that last read it
+FFY_SIZE20  equ FFY_PICR        ; (a file of before: 656 bytes, read still)
+FFY_SIZE    equ FFY_PICE + FFD_SIZE ; 680: not a sector multiple, so a rewrite is
+                                ; in place (apps/os88data.inc)
 FFSB_SIZE   equ FFSB_CFG + FFY_SIZE
