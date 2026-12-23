@@ -6467,3 +6467,75 @@ directory's order, so Event Horizon is still first on the disks that have both. 
 the file's name: a best score kept under `K640` is not 640K's any more.
 
 Red, and not this section's: `flipper-displays-herc` (63).
+
+## 99. A flip with the ball on it (2026-12-23)
+
+The owner, on 86Box's 4.77 MHz 5150 with a VGA: 640K's flippers feel delayed and weak beside the
+browser's, mostly with the ball on the flipper; Event Horizon does too with the ball at every
+refresh, not without. The speed round had judged by late frames in a replay of 768: few, and it
+did not see that they all fall on the flip.
+
+### 99.1 Measured there
+
+`tests/flipper/fffeel.py`: the shipped engine, the ball put on each flipper - lying, rolling,
+near the tip, arriving - the key pressed, held or tapped, and nine frames read. On 86Box, 640K
+before this section: 12 flips of 16 had a frame of three refreshes, always the SECOND from the
+key's (14 of 144). That frame has four steps with the ball struck in each: 48k to 64k clocks of
+steps and 12k round them, 25k to 35k before them (the last image's writes and the sound), 40k to
+55k after them. It wants 140k to 150k of the VGA's 136k. **And a late frame had the same four
+steps**, so the game ran at two thirds of its speed just there: 0.90 to 0.95 over the nine.
+
+### 99.2 The steps are time's
+
+`ffe_play`. The model takes the steps it always took, `FFQ_STEPS` a frame; how many of them an
+IMAGE has may now differ by a few.
+
+- **From the third step on, a step of an image with a flipper struck has to fit**: now, plus what
+  the last step took, plus what an image needs after its steps, against its present. One that does
+  not waits for the next image (`[ffe_owe]`), whose steps are the cheap ones: the ball has left. It is
+  seen a quarter of a frame behind for one image.
+- **What an image needs after its steps** is measured (`[ffe_need]`): the dearest of late, going an
+  eighth of the way to this one's each image; images with a strike keep one of their own. A
+  figure over a refresh and a half is not taken.
+- **An image that was late is made up for**: half a frame's steps for each refresh over two.
+- An image pays three owed steps at most, when they fit, and eight are the most that are owed; the
+  rest is lost, as all of it was. A pause owes nothing.
+- An image without a strike never puts off its own steps: on the ring cards those images are late
+  by their rows, and late and made up for is better than slow.
+
+The scripts of the test engine (`[ffe_tgo]` 3) have the steps they had.
+
+**What waits while a flipper is at work** (`[ffe_hot]`, eight images from a strike): the displays'
+turn that was taken "time or not" (`FFE_OWNWAIT`: up to 33k clocks, on 640K's pages); and an image
+is long, so props and words wait (24), from three quarters of a refresh. A strike's event goes to the
+table's own hook alone (it is silent and says nothing on either table).
+
+**The key's way** needed nothing: the map is read at the frame's top and the steps are next, so a
+key down by then moves the flipper in that frame's image, two refreshes on.
+
+### 99.3 Now
+
+Late frames, the game's clock against time over a flip (mean, worst), before / now:
+
+| | late | clock |
+|---|---|---|
+| 640K, VGA on 86Box | 14 / 0 of 144 | 0.95, 0.90 / 1.00, 1.00 |
+| 640K, VGA on MartyPC | 15 / 1 | 0.95, 0.90 / 1.00, 1.00 |
+| ...every card fitted | 19 / 2 | 0.94, 0.90 / 1.00, 1.00 |
+| ...Turbo | 27 / 3 | 0.92, 0.86 / 0.99, 0.91 |
+| 640K, CGA | 15 / 16 | 0.95, 0.81 / 0.99, 0.90 |
+| 640K, Hercules | 15 / 18 | 0.95, 0.81 / 0.97, 0.81 |
+| Event Horizon, VGA on 86Box | - / 0 of 108 | - / 1.00, 1.00 |
+| ...VGA, CGA, Hercules on MartyPC | 1, 1, 2 / 0, 2, 4 | 1.00, 0.99, 0.99 / 1.00, 1.00, 0.98 |
+
+One run each; the ring cards' differ by a few from run to run. 1,200 images of 640K played by
+`kchecks.py`'s hand on the VGA had 11 late (98.4) and have 2.
+
+**Left: the ring cards.** They keep time now, and are as often late as they were. What is dear there is
+not the strike but the rows as the view goes after the ball: 25k to 40k clocks of an image on the
+CGA, 50k to 85k on the Hercules, and the flippers' spans written after the sync, 20k to 45k. Every
+refresh: a frame costs what it did (100 and 95 late of 144), and nothing is made up for there, for
+nothing fits.
+
+The engine is 320 bytes bigger. The test engine's batch is 48 steps for 64: with its log it is
+near a part's 65,024 bytes.

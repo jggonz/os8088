@@ -121,6 +121,12 @@ ffe_v_init:
     mov ax, [bx + FFP_DRES]
     mov [ffe_dres], ax
     mov word [ffe_dlmarg], FFE_DLMARG
+    mov ax, [ffe_k + FFK_REFP]  ; (a first guess: three quarters of a refresh)
+    mov dx, ax
+    shr dx, 1
+    shr dx, 1
+    sub ax, dx
+    mov [ffe_need + 2], ax
     mov ax, [bx + FFP_DPOSE]
     mov [ffe_dpose], ax
     mov al, [bx + FFP_DSHIFT]
@@ -352,6 +358,26 @@ ffe_v_frame:
     jz ..@ffe_t_mid             ; down: before the wheel and the present)
     call ffe_sdrain
 ..@ffe_t_mid:
+    call ffe_wnow               ; WHAT AN IMAGE NEEDS AFTER ITS STEPS: this one's, or
+    sub ax, [ffe_sat]           ; the dearest of late, an eighth nearer to this one's
+    mov bx, [ffe_nk]            ; (images with a flipper struck by themselves; never
+    mov dx, [ffe_k + FFK_REFP]  ; over a refresh and a half: that was a wait for
+    mov cx, dx                  ; something)
+    shr cx, 1
+    add dx, cx
+    cmp ax, dx
+    ja .need
+    mov dx, [ffe_need + bx]
+    sub dx, ax
+    jbe .nset
+    mov cl, 3
+    shr dx, cl
+    neg dx
+    add dx, [ffe_need + bx]
+    mov ax, dx
+.nset:
+    mov [ffe_need + bx], ax
+.need:
     mov byte [ffe_kmid], 0
     test byte [ffe_set], FFS_RATE2
     jnz .present
@@ -1457,6 +1483,8 @@ ffe_dlate:
     call ffe_dtime              ; out at once - this pass's own way in is what
     cmp ax, FFE_OWNMIN          ; made a frame that just fits a late one - but
     jae .go0                    ; one in FFE_OWNWAIT
+    cmp byte [ffe_hot], 0       ; (not while a flipper is at work: 99)
+    jne .r
     inc byte [ffe_dst]
     cmp byte [ffe_dst], FFE_OWNWAIT
     jb .r
@@ -1800,6 +1828,14 @@ ffe_period:
     jbe .base
 .miss:
     inc word [ffe_miss]
+    mov al, [ffq + FFQ_STEPS]   ; a refresh late is half a frame's steps owed
+    shr al, 1
+    add al, [ffe_owe]
+    cmp al, FFE_OWMAX
+    jbe .owe
+    mov al, FFE_OWMAX
+.owe:
+    mov [ffe_owe], al
 .base:
     mov ax, [ffe_vpit]
     mov [ffe_fpit], ax
@@ -2584,6 +2620,11 @@ ffe_input:
 ; place, its pole turned by what it travelled, its frame, and whether it is
 ; hidden (held in the hole or a wormhole, drained). Clobbers all but DS, ES
 ; -----------------------------------------------------------------------------
+FFE_SMIN    equ 2               ; steps an image has whatever they take: it moves
+FFE_OWMAX   equ 8               ; ...and those it may owe: the rest is lost, as it was
+FFE_OWIMG   equ 3               ; ...of which the next one pays this many
+FFE_HOTN    equ 8               ; images after a strike that have nothing in them to spare
+FFE_SMARG   equ 1400            ; PIT counts before the present an image is to be ready
 ffe_play:
     mov ax, [ffs_x + 1]         ; where the ball was: whole square units
     mov [ffe_ox], ax
@@ -2631,9 +2672,87 @@ ffe_play:
     jnc .n
     add cl, [ffe_field]         ; (an odd one is the frame's second image's)
 .n:
+    ; THE STEPS ARE TIME'S (FLIPPER-SPEC 99): a ball struck costs 14k clocks a step,
+    ; and four of them made the image that shows the strike a refresh late - the game
+    ; slow just as the player times it. So the steps that do not fit wait, FFE_OWMAX at
+    ; most, for the next image, whose steps are cheap; and an image that was late all
+    ; the same is made up for (ffe_period). A step is a step: the model's are the
+    ; same ones, only how many an image takes is not
+    xor al, al
     test byte [ffe_set], FFS_STILL
-    jnz .place
+    jz .go
+    mov [ffe_owe], al
+    jmp .place
+.go:
+    mov al, [ffe_owe]           ; (FFE_OWIMG of them an image: more is seen as a jump)
+    cmp al, FFE_OWIMG
+    jbe .ow
+    mov al, FFE_OWIMG
+.ow:
+%ifdef FF_TEST
+    cmp byte [ffe_tgo], 3       ; (a replay's images have the steps they had)
+    je .fixed
+%endif
+    add cl, al
+    sub [ffe_owe], al
+    mov [ffe_ex], al
+.fixed:
+    mov ax, [ffe_k + FFK_REFP]
+    test byte [ffe_set], FFS_RATE2
+    jnz .sl
+    shl ax, 1
+.sl:
+    sub ax, FFE_SMARG
+    mov [ffe_slim], ax
+    mov byte [ffe_sn], 0
+    mov word [ffe_nk], 0
+    cmp byte [ffe_hot], 0
+    je .s
+    dec byte [ffe_hot]
 .s:
+    cmp byte [ffe_sn], 1        ; from the second step on the clock is read, and what
+    jb .take                    ; one takes; from the third a step has to fit
+    push cx
+    call ffe_wnow               ; AX = now, CX = what a step takes
+    mov cx, ax
+    xchg ax, [ffe_st]
+    pushf
+    neg ax
+    add ax, cx
+    xchg ax, cx
+    popf
+    jc .full
+    mov bx, [ffe_nk]            ; (what is still to come after them: ffe_need)
+    add ax, [ffe_need + bx]
+    jc .full
+    add ax, cx
+    jc .full
+    cmp ax, [ffe_slim]
+    jbe .fits
+.full:
+    pop cx
+    cmp byte [ffe_sn], FFE_SMIN
+    jb .take
+    cmp byte [ffe_nk], 0        ; (its own wait only when a flipper is struck: any
+    jne .defer                  ; other is cheap, and an image late is made up for
+    cmp cl, [ffe_ex]            ; where one that is slow is not)
+    ja .take
+.defer:
+%ifdef FF_TEST
+    cmp byte [ffe_tgo], 3
+    je .take
+%endif
+    add cl, [ffe_owe]
+    cmp cl, FFE_OWMAX
+    jbe .owe
+    mov cl, FFE_OWMAX
+.owe:
+    mov [ffe_owe], cl
+    jmp short .place
+.fits:
+    pop cx
+.take:
+    inc byte [ffe_sn]
     push cx
     mov al, [ffe_in]
 ..@ffe_t_phys0:
@@ -2641,6 +2760,16 @@ ffe_play:
 ..@ffe_t_phys1:
     cmp word [ffs_nev], 0       ; (events: what they sound like, for the
     je .quiet                   ; frame to hand on)
+    cmp byte [ffs_ev + 1], FFEV_FLIP
+    jne .ev
+    mov word [ffe_nk], 2        ; A FLIPPER STRUCK: an image of the dear kind, and the
+    mov byte [ffe_hot], FFE_HOTN ; next few are to have nothing in them that can wait
+    cmp word [ffs_nev], 2
+    jne .ev
+    mov ax, [ffs_ev]            ; (it is silent on either table and says nothing: the
+    call [ffth + FFTH_EVENT]    ; ball's flare is all it does)
+    jmp short .quiet
+.ev:
     call ffe_sfxev
 .quiet:
     pop cx
@@ -2650,7 +2779,9 @@ ffe_play:
     call ffe_sec
     pop cx
 .nsec:
-    loop .s
+    dec cx
+    jz .place
+    jmp .s
 .place:
     ; A LONG IMAGE (FLIPPER-SPEC 24): its steps ended more than a refresh
     ; after the last present (half a refresh, with an image a refresh) -
@@ -2666,12 +2797,20 @@ ffe_play:
     ; up to time, and the blink is ffe_props's own look.)
     mov byte [ffe_long], 0
     call ffe_wnow               ; AX = counts since the last present
+    mov [ffe_sat], ax
     jc .lng
     mov dx, [ffe_k + FFK_REFP]
     test byte [ffe_set], FFS_RATE2
     jz .l1
     shr dx, 1
 .l1:
+    cmp byte [ffe_hot], 0       ; (three quarters of it with a flipper at work)
+    je .l2
+    mov cx, dx
+    shr cx, 1
+    shr cx, 1
+    sub dx, cx
+.l2:
     cmp ax, dx
     jbe .nl
 .lng:
@@ -3394,6 +3533,15 @@ ffe_long:   db 0                ; a long image (ffe_play)
 ffe_bmy:    dw 0                ; the ball's line as the camera had it
 %endif
 ffe_kmid:   db 0                ; the frame waited for its first rise
+ffe_need:   dw 0, 0             ; counts from an image's last step to its present, when
+ffe_nk:     dw 0                ; no flipper is struck and (2) when one is
+ffe_sat:    dw 0                ; when the last step ended, since the last present
+ffe_st:     dw 0                ; ...and the one before the step at hand
+ffe_slim:   dw 0                ; when an image has to be ready
+ffe_hot:    db 0                ; images since a flipper was struck: FFE_HOTN down
+ffe_owe:    db 0                ; steps the next image has besides its own
+ffe_ex:     db 0                ; those it has been given of them
+ffe_sn:     db 0                ; steps this one has had
 ffe_kel:    dw 0                ; ffe_passed's count, for ffe_kwait
 ffe_bdir:   db 0
 ffe_tgo:    db 0                        ; (the test build's: 1 run a batch, 2
@@ -3597,7 +3745,7 @@ ffe_dline:  times FFW_COLS + 2 db 0
 ffe_z1:
     align 2, db 0
 %ifdef FF_TEST
-FFE_TBATCH  equ 64
+FFE_TBATCH  equ 48
 FFE_TSNAPM  equ 128             ; (a step's log, at most)
 ffe_tlist:  dw 0                ; the table's (its FFTH_INIT)
 ffe_tin:    times 256 db 0       ; (a replay's: an input an image, a byte's count of them)
