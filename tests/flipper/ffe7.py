@@ -721,39 +721,65 @@ def words(card):
             ok = idle("the display to catch up (%s)" % what)
             m.advance(frames=T.FPS[card]); m.run()
             g.stop(end); m.bp_exec()
-            st = g.state()
-            dcur = m.read(g.vat("ffv_dcur"), 1)[0]
-            nd, pend = m.read(g.vat("fd_nd"), 1)[0], R.b("ffe_dpend")
-            canvas = m.read(bss, 384)
-            shad = m.read(g.vat("ffv_dshad"), 12 + 2 * A["FFW_COLS"])
-            dots = [[0] * 64 for _ in range(24)]
-            ffdmd.text_onto(dots, shad[:10].decode("ascii", "replace"), 0, 0, 3)
-            ffdmd.small_onto(dots, shad[12:28].decode("ascii", "replace"), 10, 3)
-            ffdmd.small_onto(dots, shad[28:44].decode("ascii", "replace"), 16, 2)
-            want = ffdmd.pack([v for row in dots for v in row])
-            rows = [r for a, b in GROUPS[:3] for r in range(a, b)]
-            badc = [r for r in rows if canvas[16 * r:16 * r + 16] != want[16 * r:16 * r + 16]]
-            say("%s: nothing waits, and every dot of the three lines is the words' (%r / %r)"
-                % (what, shad[12:28].decode("ascii", "replace").strip(), shad[28:44].decode("ascii", "replace").strip()),
-                ok and nd == 0 and pend == 0 and not badc, (nd, pend, badc))
-            obs = pic.observed(m)
-            st.update(canvas=canvas, craw=canvas, dcur=dcur, dmode=m.read(g.vat("ffv_dmode"), 1)[0])
-            exp = pic.expect(st)
-            if card == "herc" and pic.yoff is None:
-                pic.wrong(obs, exp, False)
-            y0, x0 = pic.yoff if card == "herc" and pic.yoff is not None else (0, 0)
-            n, px = (72, 8) if card == "herc" else (48, 4)
-            bx, by = pic.d["disp"][dcur]
-            a, b = max(by - pic.top(st), 0), min(by + n - pic.top(st), pic.d["view"])
-            e = exp[a:b, bx * px:bx * px + 32 * px]
-            o = obs[y0 + a:y0 + b, x0 + bx * px:x0 + bx * px + 32 * px]
-            if card == "vga":                    # (an index is one colour, and two are two)
-                cols = {int(i): set(int(v) for v in o[e == i].ravel()) for i in set(int(v) for v in e.ravel())}
-                bad = sum(len(v) != 1 for v in cols.values()) + (len(set(map(frozenset, cols.values()))) != len(cols))
-            else:
-                bad = int((o != e).sum())
-            say("...and the glass is the canvas (%d lines of the display in the view)" % (b - a),
-                b - a == n and bad == 0, (a, b, bad))
+            def look_():
+                st = g.state()
+                dcur = m.read(g.vat("ffv_dcur"), 1)[0]
+                nd, pend = m.read(g.vat("fd_nd"), 1)[0], R.b("ffe_dpend")
+                canvas = m.read(bss, 384)
+                shad = m.read(g.vat("ffv_dshad"), 12 + 2 * A["FFW_COLS"])
+                dots = [[0] * 64 for _ in range(24)]
+                ffdmd.text_onto(dots, shad[:10].decode("ascii", "replace"), 0, 0, 3)
+                ffdmd.small_onto(dots, shad[12:28].decode("ascii", "replace"), 10, 3)
+                if shad[28:44] == b"\xff" * 16:
+                    # THE SKILL SHOT'S PAGE is up (the ball lies on the plunger;
+                    # FLIPPER-SPEC 61): line 2's words are forgotten and its rows
+                    # are the page's picture - the wanted lane's cell by the lamps'
+                    # blink, no pull
+                    art_, lane, lit = T.skill_art(), R.w("ffs_skill_lane"), R.b("ffe_bk")
+                    for k_ in range(3):
+                        cell = art_["hollow" if k_ != lane else "bright" if lit else "dim"]
+                        for r_ in range(5):
+                            dots[16 + r_][8 + 16 * k_:24 + 16 * k_] = [int(c) for c in cell[r_]]
+                else:
+                    ffdmd.small_onto(dots, shad[28:44].decode("ascii", "replace"), 16, 2)
+                want = ffdmd.pack([v for row in dots for v in row])
+                rows = [r for a, b in GROUPS[:3] for r in range(a, b)]
+                badc = [r for r in rows if canvas[16 * r:16 * r + 16] != want[16 * r:16 * r + 16]]
+                r1 = ("%s: nothing waits, and every dot of the three lines is the words' (%r / %r)"
+                      % (what, shad[12:28].decode("ascii", "replace").strip(),
+                         "the skill shot's lanes" if shad[28:44] == b"\xff" * 16
+                         else shad[28:44].decode("ascii", "replace").strip()),
+                      ok and nd == 0 and pend == 0 and not badc, (nd, pend, badc))
+                obs = pic.observed(m)
+                st.update(canvas=canvas, craw=canvas, dcur=dcur, dmode=m.read(g.vat("ffv_dmode"), 1)[0])
+                exp = pic.expect(st)
+                if card == "herc" and pic.yoff is None:
+                    pic.wrong(obs, exp, False)
+                y0, x0 = pic.yoff if card == "herc" and pic.yoff is not None else (0, 0)
+                n, px = (72, 8) if card == "herc" else (48, 4)
+                bx, by = pic.d["disp"][dcur]
+                a, b = max(by - pic.top(st), 0), min(by + n - pic.top(st), pic.d["view"])
+                e = exp[a:b, bx * px:bx * px + 32 * px]
+                o = obs[y0 + a:y0 + b, x0 + bx * px:x0 + bx * px + 32 * px]
+                if card == "vga":                    # (an index is one colour, and two are two)
+                    cols = {int(i): set(int(v) for v in o[e == i].ravel()) for i in set(int(v) for v in e.ravel())}
+                    bad = sum(len(v) != 1 for v in cols.values()) + (len(set(map(frozenset, cols.values()))) != len(cols))
+                else:
+                    bad = int((o != e).sum())
+                r2 = ("...and the glass is the canvas (%d lines of the display in the view)" % (b - a),
+                      b - a == n and bad == 0, (a, b, bad))
+                return shad[28:44] == b"\xff" * 16, r1, r2
+
+            # (THE SKILL SHOT'S PAGE BLINKS six times a second: a look can fall
+            # on the image a turn is being written in. With the page up, up to
+            # eight images running are looked at and one that is whole passes)
+            for _try in range(8):
+                page_, r1, r2 = look_()
+                if (r1[1] and r2[1]) or not page_:
+                    break
+                g.stop(end); m.bp_exec()
+            say(*r1)
+            say(*r2)
             m.run()
 
         judged("at rest")
