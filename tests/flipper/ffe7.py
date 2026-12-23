@@ -784,6 +784,14 @@ def words(card):
         cradle = struct.pack("<ii", S.x, S.y)
         gate0 = R.w("ffs_gate")
         dres, shift = R.w("ffe_dres"), R.b("ffe_dshift")
+        # (THE LATE PASS IS STARVED TOO, FLIPPER-SPEC 55: it writes the display
+        # in the time a frame has left before its sync, by the same groups,
+        # and on the VGA the cradle leaves it enough that rows waited on 16
+        # images of 240 - the test no longer bit. Its margin is made the whole
+        # frame for the starved changes, so what is judged is the frame's own
+        # budget giving a row or two; tests/flipper/ffe9.py judges the late
+        # pass's lines on the glass through a played game.)
+        dlmarg = R.w("ffe_dlmarg")
         n, px = (72, 8) if card == "herc" else (48, 4)
         per = n // 24                                  # the glass's lines a dot row
         m.key("ShiftLeft", down=True, up=False)
@@ -819,6 +827,7 @@ def words(card):
         # at k = 0, on whichever card the count happened to land so -
         # FLIPPER-SPEC 54)
         m.write(g.eat("ffe_dres"), struct.pack("<H", 0))
+        m.write(g.eat("ffe_dlmarg"), struct.pack("<H", 0xFFFF))
         room = []
         m.bp_exec(end)
         for _ in range(24):
@@ -850,6 +859,7 @@ def words(card):
             for f in range(48):
                 R.frame()
                 m.write(g.eat("ffe_dres"), tight)
+                m.write(g.eat("ffe_dlmarg"), struct.pack("<H", 0xFFFF))
                 R.poke(**OBJ[k])
                 if f == 24:                           # (the status page's turn, and back)
                     m.write(g.eat("ffe_rot"), struct.pack("<H", R.w("ffe_rot4")))
@@ -896,6 +906,7 @@ def words(card):
         say("...and the test bit: rows waited on at least 20 images and at least three texts were shown",
             waited >= 20 and len(texts) >= 3, (waited, len(texts), left0, buds[::30]))
         R.frame(); m.write(g.eat("ffe_dres"), struct.pack("<H", dres))
+        m.write(g.eat("ffe_dlmarg"), struct.pack("<H", dlmarg))
         R.ball_to(R.lane); R.poke(gate=gate0, lock_lit=0, hole_lit=0); m.run()
         m.advance(frames=T.FPS[card]); m.run()
         judged("after the starved changes")

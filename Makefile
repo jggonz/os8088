@@ -23715,7 +23715,7 @@ FF_TABLESRC := $(wildcard docs/plans/floppy-flipper/sim/ffsim.py docs/plans/flop
 flipper: $(BUILD)/flipper.o88
 $(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm apps/flipper/ffabi.inc apps/flipper/ff6845.inc apps/flipper/ffphys.inc apps/flipper/ffrules.inc apps/flipper/ffvdisp.inc apps/flipper/ffdmd.inc | $(BUILD)
 	$(NASM) -f bin -w+error $(if $(FFTEST),-DFF_TEST) -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/$*.map]" -o $@ $<
-# SHELL: the desktop window (FLIPPER-SPEC 55). ffshell.bin is its part: the
+# SHELL: the desktop window (FLIPPER-SPEC 57). ffshell.bin is its part: the
 # shared controls and the font tools/ffshart.py writes from tools/ffdmd.py's
 # drawing. fflink.inc is two offsets off the engine's map (its score words).
 $(BUILD)/ffshell.bin: apps/os88api.inc apps/os88ui.inc $(BUILD)/ffshart.inc

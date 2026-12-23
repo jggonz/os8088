@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffshell.asm - Floppy Flipper's SHELL (part 5)
 ;
-; THE DESKTOP WINDOW (FLIPPER-SPEC 55): the marquee, the table's picture, the
+; THE DESKTOP WINDOW (FLIPPER-SPEC 57): the marquee, the table's picture, the
 ; list of tables with each one's best score, a read-out in the display's own
 ; dot font, the options and the Play button. Everything the window draws and
 ; every press it hit-tests is here; the spine (flipper.asm) keeps the window,

@@ -346,6 +346,12 @@ def played(card, images=360):
                         o = obs
                         if st.get("canvas") is None:               # rows still to write, or
                             o, e = pic.undisplay(obs.copy(), e, top_of(st))   # none in view
+                        else:
+                            # (THE OTHER DISPLAY is written too, in the time a
+                            # frame has to spare - FLIPPER-SPEC 55 - and the
+                            # module's word for "the display shown" is a frame
+                            # old at every refresh: it is ffe9.py's to judge)
+                            o, e = pic.undisplay(obs.copy(), e, top_of(st), only=1 - st["dcur"])
                         return pic.wrong(o, e, False)
                     w = judged(prev)
                     if w and older is not None:
@@ -364,6 +370,8 @@ def played(card, images=360):
                             o = obs
                             if prev.get("canvas") is None:
                                 o, ea = pic.undisplay(obs.copy(), ea, top_of(prev))
+                            else:
+                                o, ea = pic.undisplay(obs.copy(), ea, top_of(prev), only=1 - prev["dcur"])
                             return pic.wrong(o, ea, False)
                         w = min(w, early(prev["pose"][:3] + now["pose"][3:]))
                         if w:
@@ -588,7 +596,8 @@ def frames(card, images=768):
                       + "  ".join("%s %s" % (k.split()[0][:7], k1(parts[k][j - 1]))
                                   for k in tail if j and parts[k][j - 1] >= 1000)
                       + "  | %s from the present to the clock's look; waits %s and %s; period %s"
-                      % tuple(k1(parts[k][j]) for k in ffe1.MORE))
+                      % tuple(k1(parts[k][j]) for k in ffe1.MORE)
+                      + "; the displays' late pass %s to %s" % tuple(k1(parts[k][j]) for k in ffe1.LATE))
             print("    the guest's game against the model's at each script's end: %d of %d the same"
                   % (synced, (len(inputs) + BATCH - 1) // BATCH))
             # the camera: where the ball's line was in the view at each frame's

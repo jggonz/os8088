@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 6
+FF_ABI      equ 7
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
@@ -103,7 +103,7 @@ FFV_DSHOW   equ 9               ; THE DISPLAY, once a frame, before FFV_ROWS
                                 ; FLIPPER-SPEC 43; 0 with no clip), then dirty
                                 ; rows to AX units of budget.
                                 ; -> AL = ffdmd's fd_play (0 no clip), AH =
-                                ; the display's rows still waiting
+                                ; the rows still waiting, both displays
 FFV_DTEXT   equ 10              ; AL = a line, AH = its shade (1..3), ES:SI =
                                 ; its characters: onto the text layer, only
                                 ; what changed (FLIPPER-SPEC 29). Line 0 is
@@ -127,7 +127,19 @@ FFV_PEEK    equ 14              ; while the table loads (FLIPPER-SPEC 20): AX =
                                 ; VGA's bands arrive in the bracket, and the
                                 ; player watches the table come down the glass.
                                 ; Nothing on a card whose picture is in RAM
-FFV_NVERB   equ 15
+FFV_DLATE   equ 15              ; THE DISPLAYS IN THE TIME A FRAME HAS LEFT
+                                ; (FLIPPER-SPEC 55), before the wait for the
+                                ; image's sync: AX = the budget (FFV_DSHOW's
+                                ; units), DX = 1 when a ball's box is by a
+                                ; display in this image (the engine's
+                                ; ffe_dbox), CX = the lines the view moves in
+                                ; it. The display shown unless DX, then
+                                ; the OTHER display, which nobody sees. ->
+                                ; AL bit 0: rows are owed to the glass
+                                ; (FFV_BALLW), bit 1: rows were written, bit
+                                ; 2: rows of the display shown were; AH =
+                                ; the rows still waiting, both displays
+FFV_NVERB   equ 16
 FFV_DALL    equ 576             ; a budget that writes the whole display
                                 ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)
 FFG_NEWVIEW equ 1               ; FFV_BALLC SI bit 0: clip to the view
@@ -730,7 +742,7 @@ FFMAT_RUBBER equ 2
 FFMAT_KICK  equ 3
 
 ; =============================================================================
-; SHELL - THE DESKTOP WINDOW (FLIPPER-SPEC 55). Everything from here to the
+; SHELL - THE DESKTOP WINDOW (FLIPPER-SPEC 57). Everything from here to the
 ; file's end is the shell's: its part (apps/flipper/ffshell.asm, kind 'S'),
 ; the block the spine keeps for it, the settings file and the table file's
 ; picture chunk. tools/ffshart.py and tools/fftable.py read these values.

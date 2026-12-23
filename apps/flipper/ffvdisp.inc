@@ -9,10 +9,23 @@
 ; fd_*_mode) and FV_DMODES (how many ways of writing lines it has); the macro
 ; FV_DHOOK (run after every mode set: the 6845 cards put their own row
 ; routine in [fd_wvec]); FV_DLINES (a display's lines on the card) and
-; FV_DVIEW (the view's); ffv_dblank (both displays black); and places
-; FV_DDATA in its data.
+; FV_DVIEW (the view's); FV_DPITCH and FV_DLPITCH (bytes from a dot row to
+; the next, and from a line to the next); FV_DNEAR (lines: a display this
+; near the view is brought up to date before it is in it);
+; ffv_daddr (BX = 4 x a display -> AX = the offset, DX = the segment of its
+; first byte; BX kept); the macro FV_DVIS (the display at BX is the one
+; shown from now); ffv_dblank (both displays black); and places FV_DDATA in
+; its data.
+;
+; BOTH DISPLAYS ARE KEPT CURRENT (FLIPPER-SPEC 55). ffdmd.inc's FD_TWO: the
+; display the view shows is written first, a line of words whole; the other
+; has its own dirty rows and is written a row at a time in what a frame has
+; left (FFV_DLATE), so when the view comes to it it is right already and the
+; two change places (fd_swap) with nothing to repaint. A clip's frames go to
+; the display shown alone; the other holds the words.
 ; =============================================================================
 %define fd_bss ffv_dbss
+%define FD_TWO
 %define FD_GROUPS               ; a line's dot rows are written together or
 %define fd_gs ffv_dgs           ; not at all (ffdmd.inc fd_write; FLIPPER-SPEC 48)
 %define fd_ge ffv_dge
@@ -38,8 +51,11 @@ ffv_dge:    db 7, 7, 7, 7, 7, 7, 7, 8, 9, 10, 15, 15, 15, 15, 15, 16
 %endif
 ffv_dcur:   db 0FFh             ; the display fd_point was last told (0FFh: none)
 ffv_dnone:  db 1                ; no display is in the view
+ffv_dpri:   db 0                ; the view is nearly at the other display
 ffv_dmode:  db 0                ; FDM_*
     align 2, db 0
+ffv_dvl:    dw 0                ; the view's first line, as ffv_dpick was told
+ffv_dvp:    dw 0                ; ...and the time before
 ffv_dxy:    dw 0, 0, 0, 0       ; the two displays: first byte, first line
 ffv_dtxt:   times FFW_COLS + 2 db 0
 ffv_dshad:  times 12 + 2 * FFW_COLS db 0 ; what each text line last was (fd_textd,
@@ -90,7 +106,7 @@ ffv_dinit:
     ret
 
 ; ffv_dfront - FFV_DSHOW's first part on every card: the display the view
-; shows pointed at (the module's ffv_dpick), then THE CLIP BROUGHT ON TO THE
+; shows pointed at (ffv_dpick), then THE CLIP BROUGHT ON TO THE
 ; FRAME THE ENGINE SAYS: CX of its frames are to have been decoded (0: no
 ; clip). The clock is the engine's, off the model's steps (FLIPPER-SPEC 43) -
 ; fd_tick's own counted the calls made of it, and a frame that made none (a
@@ -119,6 +135,181 @@ ffv_dfront:
 .nc:
     pop ax
     cmp byte [ffv_dnone], 0
+    ret
+
+; ffv_dpick - DI = the view's first line (the card's FFV_DSHOW gives it).
+; WHICH DISPLAY IS THE ONE SHOWN, and the other kept ready:
+;   the view shows a display that is not the one pointed at: the two change
+;       places (fd_swap) and both are pointed at again. Nothing is repainted
+;       - the one that comes into view has been written all along
+;       (FFV_DLATE) - unless a clip shows, which the other never has;
+;   no display in the view and A CLIP SHOWS: the display the view is GOING
+;       TO is the one pointed at, so the clip is on it before the view
+;       arrives (a wormhole's clip starts on one display and its camera goes
+;       to the other's);
+;   the other display within FV_DNEAR lines of the view and behind:
+;       [ffv_dpri] - FFV_DLATE writes IT first, so that it is right before a
+;       line of it shows. In the frame's spare time still: its rows forced
+;       there and then, whatever the frame had, were 30k to 76k clocks in
+;       the frames a chasing camera has least in, and those frames were late
+;       (measured, FLIPPER-SPEC 55). FV_DNEAR is two images of the camera's
+;       top speed.
+; [ffv_dnone] = 1 when neither is in the view. Clobbers everything but DS
+ffv_dpick:
+    mov ax, [ffv_dvl]
+    mov [ffv_dvp], ax
+    mov [ffv_dvl], di
+    mov byte [ffv_dpri], 0
+    mov al, [ffv_dcur]
+    push ax
+    call ffv_dchoose
+    pop ax
+    jc .turn
+    cmp byte [ffv_dcur], 0FFh
+    je .r                       ; (never pointed: nothing has been in view)
+    cmp word [fd_src], fd_tcv
+    je .near
+    cmp byte [ffv_dnone], 0     ; a clip shows, and no display is in the
+    je .r                       ; view: the one the view is GOING TO (the
+    mov di, [ffv_dvl]           ; clip's camera has left the pointed one) -
+    cmp di, [ffv_dvp]           ; which is the other, when the view moved
+    je .r                       ; away from the pointed display's side
+    mov bl, [ffv_dcur]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    mov ax, [ffv_dxy + bx + 2]
+    cmp ax, di                  ; CF = 1: the pointed display is above the view
+    mov ax, di
+    jc .up
+    cmp ax, [ffv_dvp]           ; (it is below: going to the other is going UP)
+    jae .r
+    jmp short .go
+.up:
+    cmp ax, [ffv_dvp]
+    jbe .r
+.go:
+    mov al, [ffv_dcur]
+    xor byte [ffv_dcur], 1
+    mov bl, [ffv_dcur]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    jmp short .turn
+.near:
+    cmp byte [fd_nd2], 0
+    je .r
+    mov di, [ffv_dvl]
+    xor byte [ffv_dcur], 1
+    call ffv_ddist              ; the other display: how far from the view
+    xor byte [ffv_dcur], 1
+    cmp ax, FV_DNEAR
+    ja .r
+    mov byte [ffv_dpri], 1
+.r:
+    ret
+.turn:                          ; BX = 4 x the display shown from now, AL =
+    cmp al, 0FFh                ; the one that was (0FFh: none - the launch,
+    jne .swap                   ; or the lines' mode changed: both displays
+    push bx                     ; owe everything)
+    call fd_repaint
+    call fd_repaint2
+    pop bx
+    jmp short .point
+.swap:
+    push bx
+    call fd_swap
+    pop bx
+.point:
+    call ffv_daddr              ; AX, DX = its first byte
+    FV_DVIS
+    push bx
+    mov bx, FV_DPITCH
+    mov cx, FV_DLPITCH
+    call fd_point
+    pop bx
+    xor bx, 4                   ; ...and the other's
+    call ffv_daddr
+    mov bx, FV_DPITCH
+    jmp fd_point2
+
+; ffv_ddist - DI = the view's first line: AX = how many lines the display
+; pointed at ([ffv_dcur]) is from the view (0: in it). Clobbers BX, DX
+ffv_ddist:
+    mov bl, [ffv_dcur]
+    xor bh, bh
+    shl bx, 1
+    shl bx, 1
+    mov ax, [ffv_dxy + bx + 2]  ; its first line
+    mov dx, di
+    add dx, FV_DVIEW
+    sub ax, dx                  ; below the view: first - (top + view) + 1
+    jae .below
+    mov ax, di
+    mov dx, [ffv_dxy + bx + 2]
+    add dx, FV_DLINES
+    sub ax, dx                  ; above it: top - (first + lines) + 1
+    jae .above
+    xor ax, ax
+    ret
+.below:
+.above:
+    inc ax
+    ret
+
+; ffv_dlate - FFV_DLATE's part on every card (FLIPPER-SPEC 55): AX = the
+; budget, ffdmd's units, CF = 1 when the display shown may be written (the
+; card's own test: no ball's box is by it). The display shown first - or the
+; one last shown, when none is in the view - a line whole (fd_write); the
+; OTHER with what that left, a row at a time (fd_write2), when a row's worth
+; is left - and FIRST when the view is nearly at it ([ffv_dpri]).
+; -> AL = 1 + 2 + 4 when rows of the display shown were written, 2 when rows
+; of the other were; AH = the rows that still wait, both displays.
+; Clobbers everything but DS
+ffv_dlate:
+    mov bx, 0
+    pushf
+    cmp byte [ffv_dcur], 0FFh
+    je .x0
+    cmp byte [ffv_dpri], 0
+    je .shown
+    call .other                 ; (the view is nearly at it)
+    mov ax, [fd_bl]
+.shown:
+    popf
+    jnc .oth
+    push bx
+    mov byte [fd_nof], 1        ; (this is spare time: nothing is forced in it)
+    call fd_write
+    mov byte [fd_nof], 0
+    pop bx
+    jz .v0
+    or bl, 7
+.v0:
+    mov ax, [fd_bl]
+.oth:
+    cmp byte [ffv_dpri], 0
+    jne .x
+    call .other
+.x:
+    mov al, bl
+    mov ah, [fd_nd]
+    add ah, [fd_nd2]
+    ret
+.x0:
+    popf
+    jmp short .x
+.other:                         ; AX = the budget: the other display's rows
+    cmp ax, FD_ROWC + FD_ROWB   ; (a whole row's worth: the first row of a
+    jb .o1                      ; call goes whatever it costs)
+    push bx
+    call fd_write2
+    pop bx
+    jz .o1
+    or bl, 2
+    ret
+.o1:
+    mov [fd_bl], ax
     ret
 
 ; ffv_dzero - ES:DI = a display's first byte, DX = bytes from a line's end to
@@ -253,8 +444,8 @@ ffv_v_dclip:
     mov ax, [fd_cn]
     jmp short .out
 .stop:
-    call fd_stop
-    jmp short .out
+    call fd_stop                ; (every row of the display shown owed to the
+    jmp short .out              ; glass again, from the text layer)
 .mode:
     mov al, [ffv_dmode]
     inc al

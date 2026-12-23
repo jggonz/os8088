@@ -254,14 +254,17 @@ class Picture:
             return np.where(s < 96, 0, out).astype(np.uint8)[y0:y0 + self.d["view"]]
         return (a.sum(-1) > 384).astype(np.uint8)
 
-    def undisplay(self, obs, exp, top):
+    def undisplay(self, obs, exp, top, only=None):
         """The two displays' dots are not judged by `wrong` when the game is
         played (it writes them): where a display is in the view, the glass
-        and the expectation are both made one value there."""
+        and the expectation are both made one value there. only: that
+        display alone (the other is judged against the canvas)."""
         h, w = exp.shape
         y0, x0 = self.yoff if self.card == "herc" and self.yoff is not None else (0, 0)
         n, px = (72, 8) if self.card == "herc" else (48, 4)
-        for bx, by in self.d["disp"]:
+        for i, (bx, by) in enumerate(self.d["disp"]):
+            if only is not None and i != only:
+                continue
             a, b = max(by - top, 0), min(by + n - top, h)
             if a < b:
                 obs[y0 + a:y0 + b, x0 + bx * px:x0 + bx * px + 32 * px] = 0
@@ -355,9 +358,10 @@ def build():
     subprocess.run(["make", "flipperdisk"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
 
-PARTS = ["keys", "path", "(physics)", "camera", "rows before", "display", "compose", "flip",
+PARTS = ["keys", "path", "(physics)", "camera", "rows before", "display", "compose", "displays late", "flip",
          "rows after", "palette", "ball write", "sound", "idle", "frame"]
 MORE = ["since", "wait 1", "wait 2", "period"]             # (the late frames' pacing: ffe2.py --frames)
+LATE = ["late at", "late end"]                              # (the displays' late pass, from the last present)
 
 
 def spans(hits, a, b):
@@ -404,7 +408,7 @@ def frame_parts(hits):
     whole of the ball's step (the model's steps and the pole); "(physics)"
     the model's steps inside it."""
     cut = [i for i, (n, _) in enumerate(hits) if n == "frame"]
-    out = {p: [] for p in PARTS + MORE}
+    out = {p: [] for p in PARTS + MORE + LATE}
     for i, j in zip(cut[1:-1], cut[2:]):
         fr = hits[i:j + 1]
         # (how the frame was paced: clocks from the last present to the
@@ -416,6 +420,9 @@ def frame_parts(hits):
         pres = [c for n, c in fr if n == "flip"]
         out["period"].append(pres[-1] - last[-1] if last and pres else 0)
         out["wait 1"].append(sum(spans(fr, "mid", "mrise")))
+        for k, n_ in (("late at", "dlate"), ("late end", "dlate1")):
+            c_ = [c for n, c in fr if n == n_]
+            out[k].append(c_[-1] - last[-1] if last and c_ else 0)
         out["wait 2"].append(sum(spans(fr, "wait", "flip")))
         sp = lambda a, b: sum(spans(fr, a, b))          # noqa: E731
         idle = sp("mid", "mrise") + sp("wait", "flip")
@@ -423,7 +430,8 @@ def frame_parts(hits):
         after = sp("v_pend0", "v_pend1")
         bw = sp("v_boxw0", "v_boxw1")
         present = sp("flip", "end")
-        mid = sp("mrise", "wait")
+        dl = sp("dlate", "dlate1")                      # (FLIPPER-SPEC 55: the displays, in the time left)
+        mid = sp("mrise", "wait") - dl
         out["keys"].append(sp("frame", "step"))
         out["path"].append(sp("step", "cam"))
         out["(physics)"].append(sp("phys0", "phys1"))
@@ -432,6 +440,7 @@ def frame_parts(hits):
                                   else sp("rows", "comp"))
         out["display"].append(sp("disp", "comp"))
         out["compose"].append(sp("comp", "mid"))
+        out["displays late"].append(dl)
         out["rows after"].append(after)
         out["palette"].append(pal)
         out["ball write"].append(bw)

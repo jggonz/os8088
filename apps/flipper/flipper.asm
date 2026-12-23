@@ -243,7 +243,7 @@ ff_bind:
     ret
 
 ; --- the window -----------------------------------------------------------------
-; SHELL: the window is the shell's (FLIPPER-SPEC 55). Its callbacks - ff_paint,
+; SHELL: the window is the shell's (FLIPPER-SPEC 57). Its callbacks - ff_paint,
 ; ff_onkey, ff_onclick, ff_ondrag, ff_onup, ff_about - are thunks into the
 ; shell part, and what the spine does for it (the tables, the settings, the
 ; play) is in ffshell.inc

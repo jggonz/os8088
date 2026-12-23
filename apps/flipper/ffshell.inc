@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffshell.inc - THE SHELL'S HALF IN THE SPINE
 ;
-; The desktop window (FLIPPER-SPEC 55) is drawn by a part, ffshell.asm, that
+; The desktop window (FLIPPER-SPEC 57) is drawn by a part, ffshell.asm, that
 ; is here only while the window is: this is what stays. The window's
 ; callbacks, as thunks into that part; the block it reads its state from
 ; ([ff_sh], ffabi.inc FFSB_*); and every FILE and every CLAIM the window

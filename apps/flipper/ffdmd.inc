@@ -25,6 +25,15 @@
 ;   %define FD_VGA / FD_CGA / FD_HERC   the cards' writers it wants
 ;   [%define FD_NOLISTS]        without the Video Player's lists (510 bytes;
 ;                               the blob packed `--codec raw`)
+;   [%define FD_TWO]            TWO GLASS DISPLAYS of the one canvas, each
+;                               with its own dirty rows (FLIPPER-SPEC 55):
+;                               the one above is the display SHOWN; the
+;                               OTHER always holds the text layer, has its
+;                               rows marked by every text call, is pointed at
+;                               by fd_point2 and written by fd_write2 - a row
+;                               at a time, by the card's own writer, for the
+;                               time a frame has to spare. fd_swap changes
+;                               which is which when the view changes display
 ;   %include "flipper/ffdmd.inc"     BEFORE its first use: fd_tcv and the
 ;                               other storage names are macros
 ; once:              call fd_init
@@ -150,7 +159,13 @@ FDF_RAW     equ 1               ; a frame record's flags
 %define fd_dbl   (fd_bss + 864)         ; 32 words: a glyph row, widened
 %define fd_dbl4  (fd_bss + 928)         ; ...and 4 bits along
 %define fd_tabs  (fd_bss + 992)         ; two tables of 512, on a 256 line
+%ifdef FD_TWO
+%define fd_span2 (fd_bss + 992 + 1024 + 255)    ; the other display's spans...
+%define fd_rdst2 (fd_span2 + 48)                ; ...and its rows' addresses
+FD_BSS      equ 992 + 1024 + 255 + 96
+%else
 FD_BSS      equ 992 + 1024 + 255
+%endif
 
 ; --- what the caller sets ----------------------------------------------------------
 fd_blob:    dw 0, 0             ; the clip blob: offset, segment
@@ -181,11 +196,20 @@ fd_cur:     db 0                ; the row fd_write starts at
 fd_nd0:     db 0                ; dirty rows as its call began
 fd_skip:    db 0                ; the first group a call left waiting (FD_GROUPS)
 fd_starve:  db 0                ; calls in a row that wrote nothing (FD_GROUPS)
+fd_nof:     db 0                ; the caller's: 1 - this call may not run over
+                                ; its budget, so no group that has waited is
+                                ; forced in it, and it is not counted hungry
 fd_nl:      db 1                ; lines a dot row is written on
 fd_pg:      db 0, 0, 0          ; each line's table: its page
 fd_cnt:     db 0
 fd_tlo:     db 0
 fd_thi:     db 0
+fd_bl:      dw 0                ; the budget the last fd_write left
+%ifdef FD_TWO
+fd_seg2:    dw 0                ; the other display: its segment (fd_point2)...
+fd_nd2:     db 0                ; ...its dirty rows...
+fd_cur2:    db 0                ; ...and the row fd_write2 starts at
+%endif
 fd_smask:   db 0x00, 0x55, 0xAA, 0xFF
 fd_lm:      db 0xFF, 0x3F, 0x0F, 0x03   ; a bar's first byte, by x and 3
 fd_rm:      db 0xC0, 0xF0, 0xFC, 0xFF   ; ...and its last
@@ -238,6 +262,9 @@ fd_init:
     cmp bl, 64
     jb .g
     pop es
+%ifdef FD_TWO
+    jmp fd_repaint2             ; (the other display holds nothing of ours yet)
+%endif
 fd_ret:
     ret
 
@@ -264,14 +291,77 @@ fd_point:
     pop di
     ret
 
+%ifdef FD_TWO
+; fd_point2 - the same for THE OTHER display: AX = the offset and DX = the
+; segment of its first byte, BX = bytes from a dot row to the next (a line of
+; a dot row to the line under it is [fd_ls], as the display shown has it).
+; Clobbers AX, CX
+fd_point2:
+    mov [fd_seg2], dx
+    push di
+    mov di, fd_rdst2
+    mov cx, FD_ROWS
+.l:
+    mov [di], ax
+    add ax, bx
+    inc di
+    inc di
+    loop .l
+    pop di
+    ret
+%endif
+
 ; -----------------------------------------------------------------------------
 ; fd_mark - rows DH.. (CH of them), canvas bytes DL..CL, are dirty - unless a
-; clip is showing, when the text layer is not. Clobbers CH
+; clip is showing, when the text layer is not. With FD_TWO the other display
+; holds the text layer always, so its rows are marked whatever is showing.
+; Clobbers CH (AX and DI too with FD_TWO: every caller ends on it)
 ; -----------------------------------------------------------------------------
 fd_mark:
+    push bx
+%ifdef FD_TWO
+    push cx
+    mov bx, fd_span2
+    mov di, fd_nd2
+    call .tab
+    pop cx
+%endif
     cmp word [fd_src], fd_tcv
     jne .r
-    push bx
+%ifdef FD_TWO
+    mov bx, fd_span
+    mov di, fd_nd
+    call .tab
+.r:
+    pop bx
+    ret
+.tab:                           ; the table at BX, its count of dirty rows [DI]
+    mov al, dh
+    xor ah, ah
+    shl ax, 1
+    add bx, ax
+.l:
+    cmp byte [bx + 1], 0xFF
+    jne .was
+    mov [bx], dl                ; a clean row: the span as it comes
+    mov [bx + 1], cl
+    inc byte [di]
+    jmp short .b
+.was:
+    cmp dl, [bx]
+    jae .a
+    mov [bx], dl
+.a:
+    cmp cl, [bx + 1]
+    jle .b                      ; (signed: clean is -1)
+    mov [bx + 1], cl
+.b:
+    inc bx
+    inc bx
+    dec ch
+    jnz .l
+    ret
+%else
     mov bl, dh
     xor bh, bh
     shl bx, 1
@@ -296,9 +386,67 @@ fd_mark:
     inc bx
     dec ch
     jnz .l
-    pop bx
 .r:
+    pop bx
     ret
+%endif
+
+%ifdef FD_TWO
+; -----------------------------------------------------------------------------
+; fd_repaint2 - every row of THE OTHER display dirty, whole: it holds
+; nothing of the text layer that can be relied on (the launch; a way of
+; writing lines changed; it showed a clip and is no longer the one shown).
+; Clobbers AX, CX, DI
+; -----------------------------------------------------------------------------
+fd_repaint2:
+    push es
+    push ds
+    pop es
+    cld
+    mov di, fd_span2
+    mov ax, 0x0F00              ; bytes 0..15
+    mov cx, FD_ROWS
+    rep stosw
+    pop es
+    mov byte [fd_nd2], FD_ROWS
+    mov [fd_cur2], cl
+    ret
+
+; -----------------------------------------------------------------------------
+; fd_swap - THE VIEW HAS CHANGED DISPLAY: the display shown and the other
+; change places - their dirty rows with them, so the one the view comes to is
+; written only where it is behind, and it is behind nowhere when fd_write2
+; has had its time. The caller then points at both again (fd_point,
+; fd_point2). WHILE A CLIP SHOWS the one that comes into view holds the text
+; and wants the clip, and the one that leaves holds the clip and wants the
+; text: every row of both. Clobbers AX, CX, SI, DI
+; -----------------------------------------------------------------------------
+fd_swap:
+    cmp word [fd_src], fd_tcv
+    je .x
+    call fd_repaint
+    jmp fd_repaint2
+.x:
+    mov si, fd_span
+    mov di, fd_span2
+    mov cx, FD_ROWS
+.l:
+    mov ax, [si]
+    xchg ax, [di]
+    mov [si], ax
+    inc si
+    inc si
+    inc di
+    inc di
+    loop .l
+    mov al, [fd_nd]
+    xchg al, [fd_nd2]
+    mov [fd_nd], al
+    mov [fd_cur], cl            ; (both begin at the top again)
+    mov [fd_cur2], cl
+    mov [fd_starve], cl
+    ret
+%endif
 
 ; -----------------------------------------------------------------------------
 ; fd_repaint - every row dirty, whole: the display has scrolled into view,
@@ -1100,25 +1248,28 @@ fd_n_end:
 ; out: AX = [fd_wn] = rows written, ZF set when none.
 ; Clobbers AX, BX, CX, DX, SI, DI
 ; =============================================================================
-%ifndef FD_GROUPS
-fd_write:
+; FD_WROWS - THE WRITER, A ROW AT A TIME (fd_write's header): the spans' table,
+; the rows' addresses, the count of dirty rows, the row to start at, the
+; destination's segment, the layer shown and the row vector
+%macro FD_WROWS 7
     mov dx, ax                  ; DX = the budget left
+    mov [fd_bl], ax
     xor ax, ax
     or dx, dx
     jz .none                    ; (a budget of nothing: nothing)
-    mov al, [fd_nd]
+    mov al, [%3]
     mov [fd_nd0], al
     or al, al
     jz .none
     push bp
     push es
-    mov es, [fd_dst + 2]
-    mov bl, [fd_cur]
+    mov es, [%5]
+    mov bl, [%4]
     xor bh, bh
     shl bx, 1                   ; BX = the row x 2
     mov cx, 2 * FD_ROWS         ; ...and where this stretch ends
 .row:
-    mov ax, [bx + fd_span]      ; AL = first, AH = last (FFh: clean)
+    mov ax, [bx + %1]      ; AL = first, AH = last (FFh: clean)
     or ah, ah
     js .nx
     sub ah, al
@@ -1130,21 +1281,21 @@ fd_write:
     jnc .take
 .over:
     push ax
-    mov al, [fd_nd]
+    mov al, [%3]
     cmp al, [fd_nd0]
     pop ax
     jne .stop                   ; over, and something has gone
     xor dx, dx
 .take:
-    mov word [bx + fd_span], 0xFF10
+    mov word [bx + %1], 0xFF10
     mov si, bx
     shl si, 1
     shl si, 1
     shl si, 1
-    add si, [fd_src]
-    mov di, [bx + fd_rdst]
-    call [fd_wvec]
-    dec byte [fd_nd]
+    add si, %6
+    mov di, [bx + %2]
+    call [%7]
+    dec byte [%3]
     jz .all
 .nx:
     inc bx
@@ -1154,7 +1305,7 @@ fd_write:
     cmp cx, 2 * FD_ROWS
     jne .stop                   ; (the second stretch: BX is where we began)
     xor bx, bx                  ; round to the top, as far as the start
-    mov cl, [fd_cur]
+    mov cl, [%4]
     xor ch, ch
     shl cx, 1
     jnz .row
@@ -1163,16 +1314,22 @@ fd_write:
     xor bx, bx
 .stop:
     shr bx, 1
-    mov [fd_cur], bl            ; the row to start at next time
+    mov [%4], bl                ; the row to start at next time
+    mov [fd_bl], dx
     pop es
     pop bp
     mov al, [fd_nd0]
-    sub al, [fd_nd]
+    sub al, [%3]
     xor ah, ah
 .none:
     mov [fd_wn], ax
     or ax, ax
     ret
+%endmacro
+
+%ifndef FD_GROUPS
+fd_write:
+    FD_WROWS fd_span, fd_rdst, fd_nd, fd_cur, fd_dst + 2, [fd_src], fd_wvec
 
 %else
 ; fd_write WITH GROUPS (the includer defines FD_GROUPS and two tables of
@@ -1197,6 +1354,7 @@ fd_write:
 ; Registers and results as above
 fd_write:
     mov dx, ax                  ; DX = the budget left
+    mov [fd_bl], ax
     xor ax, ax
     or dx, dx
     jz .none
@@ -1243,6 +1401,8 @@ fd_write:
     pop bx
     cmp dx, bp
     jae .fits
+    cmp byte [fd_nof], 0        ; (a call that may not run over forces nothing)
+    jne .wait
     mov al, [fd_gfps]           ; it does not fit. Waited half a second, and
     shr al, 1                   ; nothing written yet in this call? Then it
     cmp [fd_starve], al         ; goes all the same
@@ -1311,6 +1471,7 @@ fd_write:
     mov bl, [fd_skip]
 .cur:
     mov [fd_cur], bl            ; the row to start at next time
+    mov [fd_bl], dx             ; (...and what is left, for fd_write2)
     pop es
     pop bp
     mov al, [fd_nd0]
@@ -1320,6 +1481,8 @@ fd_write:
     mov byte [fd_starve], 0     ; count never came back to 0, and half a
     jmp short .none             ; second into a game every group that did not
 .hungry:                        ; fit went "all the same": FLIPPER-SPEC 51)
+    cmp byte [fd_nof], 0        ; (...and such a call is not a hungry one: the
+    jne .none                   ; frame's own call counts those)
     cmp byte [fd_starve], 0xFF
     je .none
     inc byte [fd_starve]
@@ -1327,6 +1490,19 @@ fd_write:
     mov [fd_wn], ax
     or ax, ax
     ret
+%endif
+
+%ifdef FD_TWO
+; -----------------------------------------------------------------------------
+; fd_write2 - THE OTHER DISPLAY'S WRITER: AX = the budget (fd_write's units;
+; FD_ALL: all of it, whatever it costs). Its dirty rows of the TEXT layer, a
+; row at a time - nobody sees it, so no line of words need go whole - by the
+; card's own row writer ([fd_rowv]: nothing of it is owed to any glass), at
+; its own addresses (fd_point2). out: AX = rows written, ZF set when none.
+; Clobbers AX, BX, CX, DX, SI, DI
+; -----------------------------------------------------------------------------
+fd_write2:
+    FD_WROWS fd_span2, fd_rdst2, fd_nd2, fd_cur2, fd_seg2, fd_tcv, fd_rowv
 %endif
 
 ; FD_SPAN - a row writer's head, from fd_write's registers: BP = the

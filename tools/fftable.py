@@ -1549,7 +1549,7 @@ def build():
     big.append((A["FFC_ART"], K["herc"], 1, split, 936 - split, pack_rows(rows[split:], 1)))
 
     # SHELL: the desktop window's pictures, one a desktop, the file's LAST
-    # chunks - no launch reads them (FLIPPER-SPEC 55; tools/ffshart.py)
+    # chunks - no launch reads them (FLIPPER-SPEC 57; tools/ffshart.py)
     import ffshart
     for c, (w, h, data) in ffshart.shots().items():
         big.append((A["FFC_SHOT"], K[c], 0, w, h, data))
