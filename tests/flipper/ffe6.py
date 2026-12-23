@@ -137,7 +137,9 @@ def keys(card, taps):
                 for _ in range(taps):
                     side = rnd.randrange(2)
                     sent[side] += 1
-                    tap(m, pair[side], hold, rnd.uniform(0.05, 0.3))
+                    # (70 ms: the same key again inside two frames is one
+                    # press to the engine, and no finger does it)
+                    tap(m, pair[side], hold, rnd.uniform(0.07, 0.3))
                 secs(m, 0.3)
                 b = word(g, "ffe_tfl", 2)
                 rows.append((kind, hold, sum(sent), b[0] - a[0] + b[1] - a[1],
