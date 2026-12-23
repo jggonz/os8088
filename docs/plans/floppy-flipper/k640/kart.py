@@ -237,6 +237,8 @@ def shape(w, X, Y):
 
 SOLID = np.full((H, 320), 1e9, np.float32)
 for w in B_["walls"]:
+    if w.get("oneway"):                                    # the flap: a wall to a falling ball and nothing to a rising
+        continue                                           # one, so it is a wire here, and no solid thing
     SOLID = np.minimum(SOLID, shape(w, XW, YW))
 for b in BUMP:
     SOLID = np.minimum(SOLID, np.hypot(XW - b[0], YW - b[1] * A) - BR)
@@ -273,7 +275,7 @@ for _ in range(240):
 # the memory's own board: blue, under the roof and as far down as its last bank
 rf, bd = WALLS["roof"]["pts"], WALLS["board"]["pts"]
 MB = int(CHIPS[-1][1] + 8)                                 # where the bank ends and its gold fingers begin
-MEMP = [(8, rf[0][1]), rf[1], (bd[0][0], bd[0][1])] + bd[1:4] + [(bd[4][0], MB), (8, MB)]
+MEMP = [(8, rf[0][1])] + rf[1:] + [(bd[0][0], bd[0][1])] + bd[1:4] + [(bd[4][0], MB), (8, MB)]
 mem = E.sd_poly(XW, YW, [T(p) for p in MEMP])
 base[mem < 0] = C("navy", 1)
 for x in range(10, 158, 24):                              # its ground plane, in tiles
@@ -317,6 +319,7 @@ keep(HX - 8, HY0 - 13, HX + 10, HY0 + 7 * HCELL + 5)
 keepc(SPK, SPK_R + 4)
 keep(10, 355, 92, 442)                                     # the drive, and the programs beside it
 occ |= walkd < 17
+keep(163, 341, 184, 361)                                  # the arrows under the flap
 keep(136, 396, 184, 407)                                  # its label
 keep(D2[0] - 8, D2[1] - 5, D2[0] + 136, D2[1] + 58)        # the front panel
 keep(10, 498, 38, 545)                                     # the switch
@@ -483,11 +486,10 @@ dip(30, 157, 21, 10, "ROM"), dip(62, 157, 21, 9, "CLK"), dip(94, 154, 21, 9, "BU
 smd(12, 172), smd(12, 177), can(40, 174, 4.0), silk(47, 173, "C4")
 resistor(16, 193), disc(38, 192), silk(48, 192, "R14"), can(74, 197, 4.6, "plum"), smd(14, 184)
 # on the memory's board
-dip(82, 240, 33, 10, "DECODE"), dip(82, 256, 33, 10, "PARITY"), can(131, 246, 4.6), smd(126, 258), smd(134, 258), smd(142, 258)
-smd(142, 238, True)
+dip(82, 254, 33, 10, "PARITY"), smd(122, 260), smd(130, 263), can(146, 244, 4.6), smd(138, 236, True), smd(146, 232, True)
 # between memory and drive
 dip(76, 334, 28, 11, "DMA"), dip(116, 334, 32, 11, "TIMER"), silk(76, 349, "U3"), silk(116, 349, "U8")
-resistor(160, 338), can(182, 330, 4.6), smd(168, 322, True), smd(174, 322, True)
+can(182, 330, 4.6), smd(168, 322, True), smd(174, 322, True)
 # down on the open board
 dip(108, 495, 40, 11, "KEYBD"), dip(170, 495, 38, 11, "DISK IO"), silk(108, 512, "U88"), silk(190, 512, "U27")
 can(232, 492, 4.6, "plum"), smd(226, 505), smd(234, 505), resistor(240, 482, bands=("blue", "red", "gold"))
@@ -1038,6 +1040,16 @@ for n_, w in WALLS.items():
         SLW = s_
         continue
     pts = w["pts"]
+    if n_ == "flap":                                       # a gate of thin wire on a pin: up through it, not down
+        s_ = bwin(pts, 9)
+        for q_ in (0.36, 0.56):                            # and printed under it, the way it lets a ball go
+            ax, ay = pts[0][0] + (pts[1][0] - pts[0][0]) * q_, pts[0][1] + (pts[1][1] - pts[0][1]) * q_ + 11
+            for j in range(4):
+                for x_ in ({int(ax) - j, int(ax) + j}):
+                    P(x_, int(ay) + j, x_ + 1, int(ay) + j + 2, C("silk", 2))
+        t.metal(s_, shape(w, XM[s_], YM[s_]), ramp="gold", top=0.95, bevel=0.8, ao=0.7)
+        t.metal(s_, np.hypot(XM[s_] - pts[0][0], YM[s_] - pts[0][1] * A) - 2.6, ramp="gold", top=0.95, bevel=1.2, ao=0.7)
+        continue
     s_ = bwin(pts, w["r"] + 7)
     d = shape(w, XM[s_], YM[s_])
     if n_.startswith("card"):
@@ -1808,7 +1820,7 @@ def lv(*a):
 
 
 STATES = {
-    "mono": (lv(0, 0, 0, 0, 0), dict(want=0, parts=1, prog=(), now=9, op=-1, key=2)),
+    "mono": (lv(0, 0, 0, 0, 0), dict(want=7, parts=0, prog=(), now=9, op=-1, key=2)),
     "cga": (lv(1, 1, 0, 0, 0), dict(want=2, parts=2, prog=(), now=9, out_chips=(3, 9, 17), op=0)),
     "ega": (lv(2, 2, 1, 1, 1), dict(want=1, parts=4, prog=(), now=0, out_chips=(3, 9, 10, 17, 22), op=1, drive=1)),
     "vga": (lv(3, 3, 3, 3, 3), dict(want=7, parts=0, prog=(0, 1, 2), now=3, out_chips=(1, 5, 14, 22), op=2, drive=1, mem=1)),
@@ -2016,7 +2028,8 @@ def overlay():
     raw = open(os.path.join(HERE, "k640.table.bin"), "rb").read()
     o, n = tab["blobs"]["map0"]
     m0 = np.frombuffer(raw[o:o + n], np.uint8).reshape(300, 160) > 0
-    drawn = (t.cover_w() >= 0.5)
+    gate = shape(WALLS["flap"], XW, YW) if "flap" in WALLS else np.full(SOLID.shape, 1e9)       # (judged by itself: it is one-way)
+    drawn = (t.cover_w() >= 0.5) & ~((gate < 2.6) & (SOLID > 0))
     model = SOLID < 0
     miss, extra = model & ~drawn, drawn & ~model
     far = lambda m, d: float(np.abs(d[m]).max()) if m.any() else 0.0            # noqa: E731
@@ -2029,7 +2042,7 @@ def overlay():
         best[a0:a1, b0:b1] = np.minimum(best[a0:a1, b0:b1], q)
     dc = drawn[1::2, 1::2]
     hit = dc | (best < 8.0 + 0.5)
-    bad = hit != m0
+    bad = (hit != m0) & ~((gate[1::2, 1::2] < 9.6) & ~hit)
     slack = np.where(m0, best - 8.5, 8.5 - best)[bad & ~dc]
     res = dict(solid=int(model.sum()), missing=int(miss.sum()), extra=int(extra.sum()), missing_far=round(far(miss, SOLID), 2), extra_far=round(far(extra, SOLID), 2),
                cells=int(bad.sum()), of=int(m0.sum()), worst=round(float(slack.max()), 2) if slack.size else 0.0)

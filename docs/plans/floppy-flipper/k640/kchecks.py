@@ -2,7 +2,7 @@
 """640K, proof by simulation: ksim.py is run, by script, and counted. (../sim/checks.py is the pattern.)
 
     python3 docs/plans/floppy-flipper/k640/kchecks.py            # everything: 4 cores, five minutes or so
-    python3 docs/plans/floppy-flipper/k640/kchecks.py shots      # one part: space, play, hard, shots, integers, holds, pictures
+    python3 docs/plans/floppy-flipper/k640/kchecks.py shots      # one part: space, play, hard, shots, drop, integers, holds, pictures
 
 Writes kchecks.txt and kcheck-*.png, and exits 1 if a hard check fails.
 """
@@ -373,6 +373,17 @@ def cradle(i, settle=4.0, rate=140, t=None):
     return ok, S, (u, top)
 
 
+def on_roof(t=None):
+    """A ball lying on the memory's roof at two places, wherever the roof is."""
+    S, out = new_sim(140, t), []
+    for x in (24, 60):
+        y = 165.0
+        while S.cell(0, x * 256, int((y + 0.5) * 307.2)) == 0:
+            y += 0.5
+        out.append((x, y))
+    return out
+
+
 def situations(i, rate=140, t=None):
     """The ways a ball comes to flipper i."""
     v = 140.0 / rate
@@ -386,7 +397,7 @@ def situations(i, rate=140, t=None):
         out += [("the slide at %.0f" % w, P(296, 462, 0, w)) for w in (0, 1, 2, 3)]
         out += [("falling, x %d" % x, P(x, 505, -.15, w)) for x, w in ((206, 1.0), (196, 2.0), (214, 2.5))]
     elif i == UPPER:
-        out += [("the roof from x %d" % x, P(x, y, 0, 0)) for x, y in ((24, 189), (60, 199))]
+        out += [("the roof from x %d" % x, P(x, y, 0, 0)) for x, y in on_roof(t)]
         out += [("out of slot %d" % (n + 1), P(B["slots"][n] / 256, 100, 0, 1.0)) for n in (0, 1, 2, 3)]
     else:
         out += [("the lane at %.0f" % w, P(301, 300, 0, w)) for w in (0, 1, 2, 3)]
@@ -543,7 +554,7 @@ def catches(rate=140):
     v = 140.0 / rate
     feeds = {LEFT: [(49, 480, w) for w in (0, 1, 2)] + [(x, 500, w) for x in (112, 124) for w in (.5, 1.5)],
              RIGHT: [(296, 462, w) for w in (0, 1, 2)] + [(x, 500, w) for x in (208, 196) for w in (.5, 1.5)],
-             UPPER: [(24, 189, 0), (60, 199, 0), (56, 134, 1), (88, 134, 1), (120, 134, 1)],
+             UPPER: [(x, y, 0) for x, y in on_roof()] + [(56, 134, 1), (88, 134, 1), (120, 134, 1)],
              MIDDLE: [(301, 300, w) for w in (0, 1, 2)] + [(290, 340, w) for w in (.5, 1.5)]}
     for i in range(4):
         got = 0
@@ -642,6 +653,8 @@ def background():
     g = ImageDraw.Draw(im)
     for f in B["flippers"].values():
         g.line([(x * 2, y * 2.4) for x, y in f], fill=(200, 160, 50), width=14)
+    if B["flap"]:                                         # one-way, so not in the field above
+        g.line([(x * 2, y * 2.4) for x, y in B["flap"]], fill=(230, 180, 90), width=3)
     for x, y in B["chips"]:
         g.rectangle([(x - 8) * 2, y * 2.4 - 7, (x + 8) * 2, y * 2.4 + 7], outline=(120, 80, 150))
     for x0, y0, x1, y1 in B["displays"]:
@@ -702,6 +715,180 @@ def pictures():
     spread(fan_picture, range(4))
     play_picture()
     say("wrote kcheck-left.png, kcheck-right.png, kcheck-upper.png, kcheck-middle.png, kcheck-play.png")
+
+
+# ------------------------------------------- the roll and the drop --
+def roll_off(i, rate=140, t=None):
+    """A ball set down still at the hub end of flipper i at rest: seconds from 7 units along it until it is off the
+    tip (../sim/checks.py's roll_times), and from when it was set down."""
+    S = new_sim(rate, t)
+    F = S.FL[i]
+    c, s = ffsim.COS[F["rest"] & 1023] / 16384.0, ffsim.SIN[F["rest"] & 1023] / 16384.0
+    d = -F["dir"]
+    S = place(F["px"] / 256 + 6 * c + 15 * s * d, (F["py"] / 256 + 6 * s - 15 * c * d) / 1.2, 0, 0, rate, t=t)
+    t0 = None
+    for k in range(rate * 5):
+        S.step(0)
+        u = ((S.x - F["px"]) * c + (S.y - F["py"]) * s) / 256
+        if t0 is None and u > 7:
+            t0 = k
+        if u > F["len"] / 256:
+            return (k - (t0 or 0)) / rate, k / rate
+    return 9.0, 9.0
+
+
+def twin(S):
+    """clone() for either table's model."""
+    N = copy.copy(S)
+    for k, v in S.__dict__.items():
+        if isinstance(v, list) and k not in ("NORMX", "NORMY", "DROPS", "BCOL", "BROW", "FL"):
+            setattr(N, k, list(v))
+    return N
+
+
+def fate(S0, rate, secs=2.5):
+    """WHAT A PERSON CAN DO ABOUT A FALLING BALL. Hands off: is it lost inside `secs`, does it touch a bottom flipper,
+    how fast does it come to line 535. And the longest run of moments, ms, at which pressing one key saves it: it is
+    thrown back over line 478, or lies held on a flipper 1.5 s later."""
+    S = twin(S0)
+    path, touch, v, x, end = [], 0, None, None, None
+    for k in range(int(rate * secs)):
+        path.append(twin(S) if S.line(S.y) > 300 and k % 2 == 0 else None)
+        S.step(0)
+        if S.state != ST_PLAY:
+            end = k
+            break
+        if v is None and S.line(S.y) >= 535:
+            v, x = math.hypot(S.vx, S.vy) * rate / 256, S.x / 256
+        for i in (LEFT, RIGHT):
+            if S.fside[i]:
+                F = S.FL[i]
+                rx, ry = S.x - F["px"], S.y - F["py"]
+                c, s = ffsim.COS[F["rest"] & 1023], ffsim.SIN[F["rest"] & 1023]
+                touch += -2048 < (rx * c + ry * s) >> 14 < F["len"] + 1024 and abs((ry * c - rx * s) >> 14) < F["rb"] + 200
+    if end is None:
+        return dict(lost=0, touch=touch, v=v, x=x, window=9999)
+    best = 0
+    for key in (K_LEFT, K_RIGHT):
+        run = 0
+        for P in path[:end]:
+            if P is None:
+                continue
+            ok = 0
+            N = twin(P)
+            for q_ in range(int(rate * 1.2)):
+                N.step(key if q_ < 0.3 * rate else 0)
+                if N.state != ST_PLAY or q_ > 4 and N.vy < 0 and N.line(N.y) < 478:
+                    ok = N.state == ST_PLAY
+                    break
+            else:
+                N = twin(P)
+                for _q in range(int(rate * 1.5)):
+                    N.step(key)
+                    if N.state != ST_PLAY:
+                        break
+                ok = N.state == ST_PLAY
+            run = run + 1 if ok else 0
+            best = max(best, run)
+    return dict(lost=1, touch=touch, v=v, x=x, window=best * 2000.0 / rate)
+
+
+def falls(job):
+    """Balls that fall past a line in scripted play, each judged by fate(). which 'k': 640K's channel, past line 290
+    between x 140 and 205; 'e': Event Horizon's, past line 400, by columns of 20."""
+    which, seed, rate, t = job
+    if which == "k":
+        S, line, low, high = new_sim(rate, t), 290, 140, 205
+        A = Auto(S, seed)
+    else:
+        import checks as EC
+        S, line, low, high = EC.new_sim(), 400, 0, 296
+        A = EC.Auto(S, seed)
+    out, lost, straight, last = [], 0, 0, 0
+    for _ in range(rate * 60 * 6):
+        was = S.line(S.y) if S.state == ST_PLAY and not S.level else 999
+        S.step(A.keys())
+        for e in S.ev:
+            n = NAMES.get(e >> 8) if which == "k" else None
+            if n in ("SLING", "CHIP", "BUG", "SPEAKER", "SWITCH", "PCHIT") or n == "FLIP" and e & 255 != UPPER:
+                last = 0
+            if n == "DRAIN":
+                lost += 1
+                straight += last
+        if S.state != ST_PLAY:
+            last = 0
+        elif was < line <= S.line(S.y) and low <= S.x / 256 <= high and not S.level:
+            last = 1
+            if len(out) < 40:
+                out.append(dict(fate(S, rate), at=S.x / 256))
+        if S.state == ST_OVER:
+            break
+    return out, lost, straight
+
+
+def falls_line(G):
+    n = float(len(G))
+    v = sorted(g["v"] for g in G if g["v"]) or [0]
+    return "%4d falls: no key saves it for 60 ms %.1f%%; hands off it meets no bottom flipper %.0f%%; %.0f units a second at the flippers (90th %.0f)" % (
+        n, 100 * sum(g["window"] < 60 for g in G) / n, 100 * sum(g["lost"] and not g["touch"] for g in G) / n,
+        q(v, .5), q(v, .9))
+
+
+def bus_drop(job):
+    i, rate, t = job
+    S = new_sim(rate, t)
+    S.x, S.y, S.vx, S.vy = t["slots"][i], t["drop_y"], 0, S.K["DROP_V"]
+    S.state, S.fresh, S.bug_on, S.bug_t, S.kickback = ST_PLAY, 0, 0, 1 << 30, 0
+    return fate(S, rate, 8)
+
+
+def drop_check():
+    bad = 0
+    t = table()
+    say("(d) THE ROLL-OFF, seconds: a ball set down still at the hub of a resting flipper, from 7 units along it to off the tip")
+    for rate in (140, 120, 100):
+        r = [roll_off(i, rate)[0] for i in range(4)]
+        bad += r[UPPER] > 0.725
+        say("    %d a second: %s" % (rate, ", ".join("%s %.2f" % (FN[i], x) for i, x in enumerate(r))))
+    say("(e) THE DROP. Every ball let go from the bus and then left alone: where it comes to the bottom flippers' height, and")
+    say("    for how long in one run a key would save it")
+    for rate in (140, 120, 100):
+        r = spread(bus_drop, [(i, rate, t) for i in range(5)])
+        bad += sum(x["window"] < 60 for x in r)
+        say("    %d a second: %s" % (rate, "; ".join("%s x %.0f, %.0f units a second, %s" % (
+            ksim.CARD_NAMES[i], x["x"] or 0, x["v"] or 0, "still in play after 8 s" if not x["lost"] else "%.0f ms" % x["window"])
+            for i, x in enumerate(r))))
+    say("    balls that fall down the channel between the memory board and the processor, in scripted play:")
+    for rate in (140, 120, 100):
+        R = spread(falls, [("k", s, rate, t) for s in range(1, 33)])
+        G = [g for r in R for g in r[0]]
+        bad += sum(g["window"] < 60 for g in G) > 0.02 * len(G)
+        lost, st = sum(r[1] for r in R), sum(r[2] for r in R)
+        say("    %d a second: %s; of %d balls lost, %d came straight from there" % (rate, falls_line(G), lost, st))
+    G = [g for r in spread(falls, [("e", s, 140, None) for s in range(1, 25)]) for g in r[0]]
+    cols = {}
+    for g in G:
+        cols.setdefault(int(g["at"] // 20) * 20, []).append(g)
+    c, W = max(((c, W) for c, W in cols.items() if len(W) >= 30), key=lambda k: sum(g["lost"] and not g["touch"] for g in k[1]) / len(k[1]))
+    say("    Event Horizon, for a bar, past line 400: %s" % falls_line(G))
+    say("      its worst column, x %d to %d: %s" % (c, c + 20, falls_line(W)))
+    say("(k) THE SWITCH: a ball in the outlane, %s" % kick_line())
+    bad += "LOST" in kick_line()
+    return bad
+
+
+def kick_line():
+    out = []
+    for rate in (140, 120, 100):
+        S = place(24, 500, 0, 1.0 * 140 / rate, rate)
+        hit = 0
+        for k in range(rate * 4):
+            S.step(0)
+            hit = hit or (k if any(e >> 8 == E["SWITCH"] for e in S.ev) else 0)
+            if hit and (S.x > 60 * 256 or S.state != ST_PLAY):
+                break
+        out.append("%d a second: %s" % (rate, "out on the table %.2f s after it is struck" % ((k - hit) / rate) if S.state == ST_PLAY else "LOST"))
+    return "; ".join(out)
 
 
 # ------------------------------------------------- integers, and cost --
@@ -892,6 +1079,9 @@ def main(what):
             say("      slow balls that come to a held flipper and stay: " + ", ".join("%s %d of %d" % c for c in catches(rate)))
         say("")
         report_windows(shots_check())
+    if every or "drop" in what:
+        say("")
+        fail += drop_check()
     if every or "integers" in what:
         say("")
         integers_check()

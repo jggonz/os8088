@@ -109,7 +109,7 @@ def build_constants(rate=140, table=None):
         E_PC=64, PC_BALL=208,                  # the captive ball: see pc_hit
         # HOW HARD IT IS STRUCK -> HOW HIGH IT GOES, by a table and not a gain: over scripted play the blows
         # bunch at the soft end, and a gain put half of them at NOP and a quarter at HLT
-        PC_S=int(round(128 / v)), PC_LIFT=[spd(x) for x in (70, 110, 150, 205, 262, 290, 320, 335, 350, 376, 395, 412, 420)],
+        PC_S=int(round(128 / v)), PC_LIFT=[spd(x) for x in (70, 110, 150, 205, 262, 290, 320, 335, 340, 342, 343, 344, 395)],
         PC_STEP=[0, 0, 0, 0],                 # its height at ADD, MUL, JMP, HLT; set from the table below
         CAP_K1=spd(85),                      # a stroke near the hub is let throw harder than Event Horizon's (58),
                                              # or the upper flipper cannot reach VIDEO from where the roof feeds it
@@ -221,8 +221,8 @@ class KSim(ffsim.Sim):
         self.score = 0
         self.ball = 1
         self.cards = [0, 0, 0, 0, 0]
-        self.parts = 1                                   # 0..9: the first launch can always fit something
-        self.lit = VIDEO
+        self.parts = 0                                   # 0..9: a game begins with none: the first drop asks for one
+        self.lit = NOLIT
         self.bugn = 0                                    # bugs since the last part they earned
         self.chipn = 0                                   # chips since the last bank, 0..7
         self.kb = 0                                      # chips found this ball (the bonus)

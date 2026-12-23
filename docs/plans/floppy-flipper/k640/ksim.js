@@ -129,8 +129,8 @@
     this.score = 0;
     this.ball = 1;
     this.cards = [0, 0, 0, 0, 0];
-    this.parts = 1;
-    this.lit = VIDEO;
+    this.parts = 0;
+    this.lit = NOLIT;
     this.bugn = 0;
     this.chipn = 0;
     this.kb = 0;

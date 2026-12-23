@@ -1,12 +1,12 @@
 [
-{"name": "flipper left", "box": [99, 530, 156, 578], "colours": 37, "runs": ["chase", "disk", "launch", "rippleB"], "most": "38% is index 3", "note": "the box round its whole sweep. Within 9 pixels of the sweep itself nothing moves"},
+{"name": "flipper left", "box": [99, 530, 156, 578], "colours": 38, "runs": ["chase", "disk", "launch", "rippleB"], "most": "38% is index 3", "note": "the box round its whole sweep. Within 9 pixels of the sweep itself nothing moves"},
 {"name": "flipper right", "box": [164, 530, 222, 578], "colours": 40, "runs": ["chase", "launch", "rippleB"], "most": "32% is index 3", "note": "the box round its whole sweep. Within 9 pixels of the sweep itself nothing moves"},
-{"name": "flipper upper", "box": [85, 175, 150, 231], "colours": 37, "runs": ["packet", "rippleA"], "most": "38% is index 3", "note": "the box round its whole sweep. Within 9 pixels of the sweep itself nothing moves"},
-{"name": "flipper middle", "box": [248, 359, 308, 412], "colours": 37, "runs": ["launch", "rippleA", "rippleB"], "most": "32% is index 2", "note": "the box round its whole sweep. Within 9 pixels of the sweep itself nothing moves but the start-up line"},
+{"name": "flipper upper", "box": [78, 184, 142, 256], "colours": 44, "runs": ["chase", "packet", "rippleA"], "most": "33% is index 3", "note": "the box round its whole sweep. Within 9 pixels of the sweep itself nothing moves"},
+{"name": "flipper middle", "box": [248, 359, 308, 412], "colours": 36, "runs": ["launch", "rippleA", "rippleB"], "most": "33% is index 2", "note": "the box round its whole sweep. Within 9 pixels of the sweep itself nothing moves but the start-up line"},
 {"name": "bug 0", "box": [100, 376, 120, 392], "colours": 3, "runs": [], "most": "90% is index 3", "note": "holes at 5 x 4, one step lighter than the floor"},
 {"name": "bug 1", "box": [124, 384, 144, 400], "colours": 4, "runs": [], "most": "89% is index 3", "note": "holes at 5 x 4, one step lighter than the floor"},
 {"name": "bug 2", "box": [148, 376, 168, 392], "colours": 3, "runs": [], "most": "90% is index 3", "note": "holes at 5 x 4, one step lighter than the floor"},
-{"name": "bug 3", "box": [166, 356, 186, 372], "colours": 3, "runs": [], "most": "91% is index 3", "note": "holes at 5 x 4, one step lighter than the floor"},
+{"name": "bug 3", "box": [166, 356, 186, 372], "colours": 4, "runs": [], "most": "90% is index 3", "note": "holes at 5 x 4, one step lighter than the floor"},
 {"name": "bug 4", "box": [180, 372, 200, 388], "colours": 3, "runs": [], "most": "90% is index 3", "note": "holes at 5 x 4, one step lighter than the floor"},
 {"name": "bug 5", "box": [196, 384, 216, 400], "colours": 3, "runs": [], "most": "90% is index 3", "note": "holes at 5 x 4, one step lighter than the floor"},
 {"name": "bug 6", "box": [218, 386, 238, 402], "colours": 3, "runs": [], "most": "90% is index 3", "note": "holes at 5 x 4, one step lighter than the floor"},
@@ -19,11 +19,11 @@
 {"name": "drive door", "box": [37, 366, 43, 434], "colours": 4, "runs": [], "most": "98% is index 0", "note": "black: draw the shut door here; open, there is nothing"},
 {"name": "disk slot", "box": [9, 372, 37, 417], "colours": 18, "runs": ["disk"], "most": "47% is index 9", "note": "a disk slides in from the right over the turntable, centre (21, 403)"},
 {"name": "big red switch", "box": [13, 520, 33, 537], "colours": 4, "runs": ["switch"], "most": "79% is index 249", "note": "the paddle is the lamp `switch` with I and O in black; its rest pose is the picture's"},
-{"name": "slingshot", "box": [59, 472, 101, 525], "colours": 47, "runs": ["charge", "disk", "rippleB"], "most": "18% is index 4", "note": "its rest pose is the picture's: the red face is klayout's `sling face`"},
+{"name": "slingshot", "box": [59, 472, 101, 525], "colours": 46, "runs": ["charge", "disk", "rippleB"], "most": "18% is index 4", "note": "its rest pose is the picture's: the red face is klayout's `sling face`"},
 {"name": "any key", "box": [110, 578, 212, 599], "colours": 6, "runs": ["anykey", "save"], "most": "54% is index 251", "note": "the bar at rest; the lamps `anykey` and `save` are in it"},
 {"name": "a pressed key", "box": [50, 578, 62, 588], "colours": 5, "runs": [], "most": "32% is index 25", "note": "one of 14 keys 12 x 10"},
-{"name": "bumper cap 0", "box": [210, 132, 234, 153], "colours": 26, "runs": ["charge", "rippleA"], "most": "27% is index 156", "note": "the cap at rest is the picture's; the run `charge` is its ring (+1) and score (+0)"},
-{"name": "bumper cap 1", "box": [246, 174, 270, 195], "colours": 28, "runs": ["charge", "rippleA"], "most": "27% is index 156", "note": "the cap at rest is the picture's; the run `charge` is its ring (+1) and score (+0)"},
+{"name": "bumper cap 0", "box": [210, 132, 234, 153], "colours": 27, "runs": ["charge", "rippleA"], "most": "27% is index 156", "note": "the cap at rest is the picture's; the run `charge` is its ring (+1) and score (+0)"},
+{"name": "bumper cap 1", "box": [246, 174, 270, 195], "colours": 30, "runs": ["charge", "rippleA"], "most": "27% is index 156", "note": "the cap at rest is the picture's; the run `charge` is its ring (+1) and score (+0)"},
 {"name": "bumper cap 2", "box": [192, 186, 216, 207], "colours": 26, "runs": ["charge"], "most": "27% is index 156", "note": "the cap at rest is the picture's; the run `charge` is its ring (+1) and score (+0)"},
-{"name": "captive ball's shaft", "box": [221, 242, 237, 332], "colours": 4, "runs": [], "most": "76% is index 9", "note": "dark glass to line 311, open floor below; the ball's centre goes from (229, 316) to (229, 250)"}
+{"name": "captive ball's shaft", "box": [223, 242, 239, 328], "colours": 4, "runs": [], "most": "79% is index 9", "note": "dark glass to line 311, open floor below; the ball's centre goes from (231, 316) to (231, 250)"}
 ]

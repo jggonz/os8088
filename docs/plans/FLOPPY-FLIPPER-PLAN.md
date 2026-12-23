@@ -981,6 +981,32 @@ in 86Box, where the owner saw the faults.
   14.1, Hercules 17.0. The engine has NOT ported the table track's plunger
   and rules; `FLOPPY-FLIPPER-HANDOFF.md` lists what is owed.
 
+### 6.2.14 Measured: the model, occlusion and attract in the game
+
+The fourteenth milestone (2026-12-23), three engine rounds side by side.
+FLIPPER-SPEC 58 and 61 to 63 (the port), 60 (the cover), 64 and 65
+(attract, fine scroll). MartyPC; the VGA's figures are floors.
+
+- **The engine matches the model again**: about 61,000 steps a card, every
+  value the same. Sixteen launches, nine plunger poses, ball save once per
+  real ball, the skill shot settled by the first lane, the skill-shot page,
+  locked balls by the hole.
+- **Occlusion on all three cards** for 470 to 770 clocks a frame over a
+  game, 137 when the ball is nowhere near the ramp; its map in two zones
+  leaves the Hercules 41KB free.
+- **Attract** as the owner asked, held to its rule on every image by
+  `tests/flipper/ffe10.py`; its frame idles 60 to 73%.
+- **Fine scroll is on by default and does nothing in play**, every camera
+  speed being whole rows; it halves the attract pan's step on CGA and
+  Hercules and doubles its time. The owner has approved building the play
+  camera's steps as two half-steps a refresh if it can be afforded; not
+  built.
+- **Late frames of 768 at half refresh: VGA 12, CGA 2, Hercules 10.** VGA
+  was 4 or 5; the skill page and a display fix account for about six.
+- **Open**: the Hercules display check misses on 10 images of 1,659; help
+  pages are not in the game. `FLOPPY-FLIPPER-HANDOFF.md` has the list.
+- Engine part 52,252 bytes of 64KB; the 360KB disk 307 of 354 clusters.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half
