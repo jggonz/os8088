@@ -19,4 +19,6 @@ assert.deepEqual(seen.slice(0, 2), ['caught', 'spring']); assert(top < 490, 'spr
 g = mk(); g.saved = true; g.back = 1; g.free(60, 440, -60, 0); for (let i = 0; i < 60; i++) g.step(0); g.b.x = 22; g.b.y = 500 * 1.2; g.b.vx = 0; seen = []; let up = 0; for (let i = 0; i < 6 * HZ; i++) { const y = g.b.y; g.step(0); if (g.rew > 0 && g.b.y < y) up++; for (const e of g.ev) seen.push(e[0]); if (seen.includes('forward')) break } assert(seen.includes('turnback') && seen.includes('forward') && up > 20); assert.equal(g.back, 0);
 g = mk(); g.saved = true; g.back = 0; g.free(22, 560, 0, 100); seen = []; for (let i = 0; i < 2 * HZ; i++) { g.step(0); for (const e of g.ev) seen.push(e[0]) } assert(!seen.includes('caught') && seen.includes('lost'));
 g = mk(); g.saved = true; g.back = 0; for (let k = 0; k < 4; k++) g.T.job(g, 0); assert.equal(g.back, 1); assert(g.bird); g.T.rule(g, 'bird'); assert.equal(g.saved, false); assert(!g.bird);
+g = mk(); for (let n = 2; n <= 8; n++) { g.nights = n; g.T.night(g); const v = g.lv, w = g.T.level(n - 1); assert(v.keys >= w.keys && v.clock >= w.clock && v.save <= w.save && v.swing <= w.swing && v.latch <= w.latch); assert(v.keys <= 6 && v.save >= 4 && v.swing >= 1.3) }
+assert.deepEqual(mk().T.jobs.map(j => j.need), [4, 3, 1, 3, 2]);
 console.log('story holds');

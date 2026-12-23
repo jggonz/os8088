@@ -721,3 +721,35 @@ catch. Three balls in four are lost down the middle, where the catch cannot
 help. A good player's game is now very long; the later nights may want to bite
 harder.
 
+## 16. The fifth round
+
+"Playing better still! The mice look great now." This round is artwork, and
+difficulty over time. The owner is content for it to be a beginner's table,
+and plans one more round at most before it goes into the engine.
+
+**Artwork:** the rail indicator beside the lower display becomes an instrument
+built onto the display's housing; the catch in the left drop becomes a real
+mechanism, its dial geared to its cup; the plunger's shaft passes under the
+right-hand wall; the mouse run's hole and the flap where the ball comes out are
+joined by one duct.
+
+**Each night is a little harder** (`t.level` in `tower/ttables.js`). The first
+is as it was. From the second the jobs are longer and the pendulum quicker;
+from the third help is rarer and the signals do not hold.
+
+| | night 1 | 2 | 3 | 5 | at most |
+|---|---|---|---|---|---|
+| keys to wind | 4 | 5 | 6 | 6 | 6 |
+| songs, mice, clock | 1, 3, 2 | 1, 3, 3 | 2, 4, 4 | 2, 5, 4 | 2, 5, 4 |
+| ball save, seconds | 10 | 8 | 6 | 4 | 4 |
+| the latch holds, seconds | 15 | 13 | 11 | 7 | 6 |
+| the pendulum's swing, seconds | 2.0 | 1.85 | 1.7 | 1.4 | 1.3 |
+| the signals slip back to the music box after | never | never | 18 s | 12 s | 12 s |
+| a turn back for | every job | every job | every second job | every second job | |
+| turn backs held | 3 | 3 | 3 | 2 | 2 |
+| midnight, seconds | 45 | 40 | 35 | 25 | 25 |
+
+By the fumbling player of section 15: one who misses a quarter still sees 27
+midnights in 40 games and wins 18; one who misses a tenth plays 13.6 minutes a
+game where it was over 15. It is still a kind table.
+

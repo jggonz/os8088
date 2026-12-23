@@ -52,10 +52,11 @@ TOP = [
     ("opal", [(150, 104, 100), (206, 154, 122), (244, 208, 158), (255, 240, 208)]),
 ]
 LOW = [
-    ("deep", [(10, 7, 9), (20, 13, 12), (33, 21, 15), (48, 31, 18), (66, 44, 23), (88, 60, 30)]),
-    ("under", [(8, 10, 16), (14, 18, 28), (22, 28, 42), (32, 41, 58), (45, 56, 76)]),
-    ("rust", [(28, 11, 10), (50, 20, 15), (78, 34, 22)]),
-    ("moss", [(14, 40, 38), (28, 62, 56)]),
+    ("deep", [(13, 9, 10), (28, 18, 14), (46, 30, 18), (68, 45, 23), (88, 60, 30)]),
+    ("under", [(11, 14, 22), (24, 30, 45), (45, 56, 76)]),
+    ("rust", [(34, 14, 12), (72, 30, 20)]),
+    ("moss", [(20, 50, 46)]),
+    ("ash", [(19, 19, 23), (39, 39, 43), (64, 63, 65), (94, 91, 89), (134, 129, 121)]),
 ]
 CN = [n for n, _ in COMMON]
 PLAIN = ["black", "iron", "wall", "brass", "copper", "oak", "amber"]   # what a floor or a rail may be made of
@@ -1430,7 +1431,7 @@ def gearfloor(t):
     print("  gear floor: %d wheels, %d of them turning; %d stand" % (count, sum(len(q) for q in low), len(still)))
     # 1: the whole floor, the foot's wheels moving
     t.zone = "low"
-    depths(t, "floor", sl, d, [q for L in low for q in L], 16, 24, 110, move=(E.YW > 424 * ASP) & (np.min([np.hypot(E.XW - x, E.YW - y * ASP) - r for x, y, r in ((92, 524, 19), (246, 500, 17))], 0) > 0))
+    depths(t, "floor", sl, d, [q for L in low for q in L], 16, 19, 110, move=(E.YW > 424 * ASP) & (np.min([np.hypot(E.XW - x, E.YW - y * ASP) - r for x, y, r in ((92, 524, 19), (246, 500, 17))], 0) > 0))
     t.zone = None
     # 2: the ones that stand, over them
     for g, light in still:
@@ -1730,26 +1731,124 @@ def lever_arms(t):
     t.lab[w][m] = (i + np.clip(s / ln * 4, 0, 3.99).astype(int))[m]
 
 
+WINDOWS = ((253.5, 455), (274.5, 455), (295.5, 455))
+ROUTES = ("""
+......#######..
+......#######..
+......#+++++#..
+......#.....#..
+......#.....#..
+......#.....#..
+......#.....#..
+...####..####..
+..####+.####+..
+..###++.###++..
+...++....++....
+""", """
+..#.........#..
+..##+.....+##..
+..###########..
+.#+++##.##+++#.
+.#+...#.#...+#.
+.#+.#.###.#.+#.
+.#+...#.#...+#.
+..#+++###+++#..
+..+####.####+..
+...+#######+...
+.....+++++.....
+""", """
+....#######....
+..##+..+..+##..
+..#....#....#..
+.#+....#....+#.
+.#.....#.....#.
+.#+....####.+#.
+.#...........#.
+.#+.........+#.
+..#.........#..
+..##+..+..+##..
+....#######....
+""")
+
+
 def dest(t):
-    """The lever frame's little twin, down where the lower flippers can see it: which way the rail is set."""
-    sl = E.mwin(238, 440, 312, 478)
+    """The route indicator: part of display 2's own casting, which goes on past its shoulder and round three turned
+    brass windows. In each an enamel in the lever's colour; behind the one the rail is set for there is a flame.
+    A rod comes down to it from under the iron floor, as the frame's rodding goes to the points."""
+    sl = E.mwin(226, 404, 314, 494)
     X, Y = E.XM[sl], E.YM[sl]
-    d = E.sd_box(X, Y, 246, 448.5 * ASP, 303.5, 465.5 * ASP) - 2.0
-    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True)
-    t.paint(sl, E.aa(d), rc("iron", 0.60), cover=True)
-    t.paint(sl, E.aa(np.abs(d + 1.0) - 0.7), rc("wall", 0.62), cover=True)
-    t.rich.append((242, 444, 308, 470))
+    # the rod and its gland in the floor's edge
+    for x0 in (272.6, 276.4):
+        r = np.maximum(np.abs(X - x0) - 0.8, np.maximum(410 * ASP - Y, Y - 438 * ASP))
+        t.paint(sl, 0.6 * np.clip(1 - slide(r, 5, 5) / 3, 0, 1), (0, 0, 0.01))
+        t.paint(sl, E.aa(r - 0.7), (0.01, 0.01, 0.02), cover=True)
+        t.paint(sl, E.aa(r), rc("wall", np.clip(0.62 - 0.35 * (X - x0), 0, 1)), cover=True)
+    for y0, w0, rp in ((411, 5.4, "iron"), (425, 3.6, "brass")):
+        b = E.sd_box(X, Y, 274.5 - w0, y0 * ASP - 2.2, 274.5 + w0, y0 * ASP + 2.2) - 0.8
+        solid(t, sl, b, rp, 0.72, 1.3, sh=0.5, by=(3, 4), soft=3)
+    # the casting: the housing's shoulder carried on, three lobes, a scroll below that holds it up
+    arm = E.sd_poly(X, Y, lines([(228, 427), (239, 428.6), (247, 435), (258, 439.5), (296, 439.5), (296, 470), (258, 470), (250, 474), (243, 481), (239, 490), (228, 490)]))
+    d = np.minimum(arm, np.min([np.hypot(X - x, Y - y * ASP) - 12.8 for x, y in WINDOWS], 0))
+    d = np.minimum(d, E.sd_ell(X, Y, (274.5, 439.5 * ASP), 13.5, 6.4))                                  # its crown
+    bite = np.hypot(X - 250.5, Y - 484.5 * ASP) - 6.2                                                 # the scroll's eye
+    d = np.maximum(d, -bite)
+    t.paint(sl, 0.75 * np.clip(1 - slide(d, 7, 10) / 7, 0, 1) * (X > 240), (0, 0, 0.01))
+    out = X > 233.5
+    t.paint(sl, E.aa(d - 0.9) * out, (0, 0, 0.02), cover=True)
+    v = np.clip(0.56 + 0.8 * C.perlage(X, Y, 6) - 0.0022 * (Y - 440 * ASP), 0, 1)
+    t.paint(sl, E.aa(d) * out, C.shade(d, 1.9, "iron", v), cover=True)
+    t.paint(sl, E.aa(np.abs(d + 2.6) - 0.5) * (X > 240.5) * (X < 262) * (Y < 446 * ASP), rc("brass", 0.60), cover=True)               # the gilt line the display's bezel has
+    # the scroll: a brass volute
+    th = np.arctan2(Y - 480.5 * ASP, X - 247.5)
+    q = np.hypot(X - 247.5, Y - 480.5 * ASP)
+    vol = np.abs(np.mod(q - 1.05 * (th + math.pi) / TAU * 3.4, 3.4) - 1.7) - 0.75
+    vol = np.maximum(vol, q - 6.6)
+    t.paint(sl, E.aa(q - 7.4), (0.01, 0.01, 0.02), cover=True)
+    t.paint(sl, E.aa(vol), rc("brass", np.clip(0.62 - 0.04 * (X - 247.5) - 0.05 * (Y - 480.5 * ASP), 0.15, 1)), cover=True)
+    t.paint(sl, E.aa(q - 1.7), rc("brass", 0.95), cover=True)
+    for x, y in ((243.5, 440), (264, 466.8), (285, 466.8), (264, 443.4), (285, 443.4)):
+        t.screw((x, y), 1.7, "blue", 0.6, cover=True)
+    # its name, on the crown
+    m = E.text_mask("RAIL", E.F3)
+    s2 = E.mwin(264, 432, 286, 442)
+    solid(t, s2, E.sd_box(E.XM[s2], E.YM[s2], 266, 434.2 * ASP, 283, 440.8 * ASP) - 0.8, "brass", 0.60, 0.9, sh=0.3, by=(1, 2), soft=2)
+    t.stamp(267, 435, m, (0.03, 0.02, 0.02), cover=True)
+    t.rich.append((238, 430, 312, 474))
+    # the windows
     t.zone = "low"
-    i = t.lamprun("dest", 3, [(255, 122, 96), (255, 224, 122), (140, 200, 255)], [(76, 24, 28), (70, 50, 22), (24, 40, 86)], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 700)
+    i = t.lamprun("dest", 3, [(255, 126, 92), (255, 222, 120), (138, 204, 255)], [(62, 16, 22), (58, 38, 16), (16, 32, 76)], [[1, 0, 0], [0, 1, 0], [0, 0, 1]], 700)
     t.zone = None
-    for k in range(3):
-        x0, y0 = 246 + 20 * k, 451
-        x1, y1, g = enamel(t, x0, y0, SIGNS[k], (0.1, 0.1, 0.1), rc(ENAMEL[k], (0.62, 0.75, 0.66)[k]))
-        h = g.shape[0] + 2
-        m = np.zeros((H, W), bool)
-        m[y0 + 1:y0 + 1 + h, x0 + 1:x0 + 16] = True
-        m[y1:y1 + g.shape[0], x1:x1 + g.shape[1]] &= ~g
-        t.lab[m] = i + k
+    INKS = [(0.50, 0.10, 0.13), (0.60, 0.40, 0.14), (0.14, 0.30, 0.66)]
+    bay = np.tile(E.BAYER4, (H // 4 + 1, 81))[:H, :W]
+    for k, (cx, cy) in enumerate(WINDOWS):
+        q, th = np.hypot(X - cx, Y - cy * ASP), np.arctan2(Y - cy * ASP, X - cx)
+        lit = -(np.cos(th) * 0.55 + np.sin(th) * 0.83)
+        t.paint(sl, E.aa(q - 11.6), (0.01, 0.008, 0.01), cover=True)
+        prof = np.where(q > 9.7, 0.62 + 0.40 * lit, 0.50 - 0.40 * lit) + 0.06 * np.cos(3 * th + 1.0)          # two turned steps
+        t.paint(sl, E.aa(q - 11.0), rc("brass", np.clip(prof, 0.08, 1)), cover=True)
+        t.paint(sl, E.aa(q - 8.8), (0.01, 0.008, 0.01), cover=True)
+        w = E.bwin([(cx, cy)], 12, "w")
+        x, y = E.XW[w] - cx, E.YW[w] - cy * ASP
+        r = np.hypot(x, y)
+        t.lab[w][r < 12] = 0
+        glow = (r < 8.6) & ((r < 6.8) | ((r - 6.8) / 4.2 < 1 - bay[w]))                                 # brightest in the middle
+        spill = (r >= 9.0) & (r < 10.0) & (bay[w] < 0.40) & (y > -2)                                     # and a little of it on the brass
+        t.lab[w][glow | spill] = i + k
+        t.stamp(w[1].start, w[0].start, (r < 8.6) & ~glow, np.array(INKS[k]) * 0.45, cover=True)
+        g = ROUTES[k].split()
+        x0, y0 = int(math.floor(cx - 7)), int(round(cy - 5.5))
+        for j, row in enumerate(g):
+            for n, ch in enumerate(row):
+                if ch != ".":
+                    t.lab[y0 + j, x0 + n] = 0
+                    t.stamp(x0 + n, y0 + j, np.ones((1, 1), bool), (0.02, 0.015, 0.03) if ch == "#" else INKS[k], cover=True)
+        a = np.degrees(np.arctan2(y, x))
+        shine = (np.abs(r - 7.6) < 0.7) & (a > -165) & (a < -112)                                       # the lamp's light on the glass
+        t.lab[w][shine] = 0
+        t.stamp(w[1].start, w[0].start, shine, rc("wall", 0.80), cover=True)
+        dot = (np.hypot(x + 3.6, y + 5.0) < 0.9)
+        t.lab[w][dot] = 0
+        t.stamp(w[1].start, w[0].start, dot, rc("wall", 1.0), cover=True)
 
 
 # ========================================================================= the vane ==
@@ -2028,80 +2127,203 @@ def latch(t):
 
 
 # ======================================================================== the catch ==
-CATCH, DIAL = (22, 606), (49, 613)                                         # where the ball sits, and the clock beside it
+CATCH, DIAL = (22, 606), (60, 597)                                         # where the ball sits, and the watch beside it
+LANE = (10.0, 33.4)
+
+
+def helix(X, Y, x0, y0, y1, r, turns, wire):
+    """A thick coil spring from the side: (field of its near strands, of its far ones, light across a strand)."""
+    p = (y1 - y0) / turns
+    near, far = np.full(X.shape, 9.0, np.float32), np.full(X.shape, 9.0, np.float32)
+    for k in range(int(turns) + 1):
+        a = y0 + p * k
+        if k < turns:
+            near = np.minimum(near, E.sd_seg(X, Y, (x0 - r, a), (x0 + r, a + p * 0.55)) - wire)
+        if k:
+            far = np.minimum(far, E.sd_seg(X, Y, (x0 + r, a - p * 0.45), (x0 - r, a)) - wire * 0.8)
+    return near, far
 
 
 def catch(t):
-    """What brings a lost ball back. A sprung brass cup across the foot of the drop, and geared to it a little clock
-    that is wound the wrong way. Its lane is dark, so that whatever happens in it is seen."""
-    sl = E.mwin(4, 548, 74, 640)
+    """What brings a lost ball back: ONE machine. A stone-lined well; in it a brass bowl on a spring, which rides a
+    rack; the rack turns a pinion, the pinion a wheel, and on the wheel's arbor is a watch that is wound backwards."""
+    sl = E.mwin(4, 546, 96, 640)
     X, Y = E.XM[sl], E.YM[sl]
-    lane = E.sd_box(X, Y, 10, 556 * ASP, 34.5, 650 * ASP)
-    case = E.sd_box(X, Y, 38, 600.5 * ASP, 60, 650 * ASP) - 3
-    d = np.maximum(np.minimum(lane - 1.8, case), 9.2 - X)
-    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True)
-    t.paint(sl, E.aa(d), rc("iron", np.clip(0.34 + 0.6 * C.perlage(X, Y, 6), 0, 1)), cover=True)
-    t.paint(sl, E.aa(np.abs(d + 1.0) - 0.6), rc("brass", 0.55), cover=True)
-    t.paint(sl, E.aa(np.maximum(lane, 9.6 - X)), (0.010, 0.012, 0.022), cover=True)
-    for x, y in ((40.5, 601.5), (58, 601.5)):
-        rivet(t, x, y, 1.0)
-    # the spring it stands on, in its slot
-    t.coil((22, 617.5), (22, 636), 5.0, 6, "wall")
-    s2 = E.mwin(10, 632, 35, 640)
-    solid(t, s2, E.sd_box(E.XM[s2], E.YM[s2], 13, 636 * ASP, 31, 645 * ASP), "iron", 0.8, 1.2, sh=0)
-    q = np.hypot(X - DIAL[0], Y - DIAL[1] * ASP)
-    t.paint(sl, E.aa(q - 14.0), (0.01, 0.01, 0.02), cover=True)
-    t.paint(sl, E.aa(np.abs(q - 12.6) - 1.2), C.shade(np.abs(q - 12.6) - 1.2, 1.0, "brass", 0.82), cover=True)
-    s3 = E.mwin(36, 626, 62, 638)
-    solid(t, s3, E.sd_box(E.XM[s3], E.YM[s3], 40.4, 628.2 * ASP, 57.6, 635.8 * ASP) - 0.8, "brass", 0.62, 0.9, sh=0.3, by=(1, 2), soft=2)
-    t.stamp(42, 630, E.text_mask("BACK", E.F3), (0.03, 0.02, 0.02), cover=True)
-    # what moves, in whole pixels
-    w = (slice(548, 640), slice(4, 74))
+    y_ = Y / ASP
+    # the housing: an iron plate cut to lie under the guide wall
+    case = E.sd_poly(X, Y, lines([(4, 652), (4, 555), (34, 553.5), (40, 558.5), (82, 580), (86, 588), (85, 603), (81, 612), (85, 621), (85, 652)])) - 1.0
+    case = np.maximum(case, 9.4 - X)
+    t.paint(sl, 0.75 * np.clip(1 - slide(case, 6, 8) / 7, 0, 1) * (t.wall[sl] < 0.4), (0, 0, 0.01))
+    t.paint(sl, E.aa(case - 0.9) * (X > 9.8), (0.01, 0.01, 0.02), cover=True)
+    v = 0.46 - 0.0026 * (Y - 560 * ASP) - 0.0012 * (X - 40) + 0.55 * C.perlage(X, Y, 7)
+    t.paint(sl, E.aa(case), C.shade(case, 1.4, "iron", np.clip(v, 0, 1)), cover=True)
+    t.paint(sl, E.aa(np.abs(case + 2.7) - 0.55) * (X > 36), rc("brass", 0.62), cover=True)
+    t.may.append(("low", E.reduce2(_full(sl, E.aa(case - 0.9)))[..., 0] > 0.5, CN + ["ash"]))
+    # the well: courses of dressed stone, lit from the upper left, going down into the dark
+    top = 557.5 * ASP + 0.028 * (X - 21.7) ** 2
+    lane = np.maximum(np.maximum(LANE[0] - X, X - LANE[1]), top - Y)
+    t.paint(sl, E.aa(lane - 2.4) * (X > 9.4), rc("ash", np.clip(0.80 - 0.012 * (Y - top) + 0.2 * (np.mod(X, 7.8) < 6.9), 0.1, 1)), cover=True)   # its coping
+    t.paint(sl, E.aa(lane - 0.7), (0.01, 0.01, 0.015), cover=True)
+    dep = np.clip((y_ - 560) / 34, 0, 1)
+    row = np.floor((Y - 3) / 9.4)
+    e, u = np.mod(Y - 3, 9.4), np.mod(X + 6.2 * np.mod(row, 2) + 1.5, 12.4)
+    tone = 0.62 + 0.14 * np.mod(np.sin(row * 7.7 + np.floor((X + 6.2 * np.mod(row, 2) + 1.5) / 12.4) * 3.1) * 99, 1) + 0.18 * (t.n3[sl] - 0.5)
+    tone = np.where((e < 1.0) | (u < 0.9), 0.10, np.where((e < 1.9) | (u < 1.8), tone + 0.18, np.where(e > 8.4, tone - 0.14, tone)))
+    tone = tone * (1 - 0.95 * dep) * (0.42 + 0.58 * np.clip((X - LANE[0]) / 13, 0, 1)) * np.clip((Y - top) / 7, 0.25, 1)
+    t.paint(sl, E.aa(lane), rc("ash", np.clip(tone, 0, 1)), cover=True)
+    # the guide rod on the left, the rack on the right
+    rod = np.maximum(np.abs(X - 12.0) - 1.15, 562 * ASP - Y)
+    t.paint(sl, E.aa(rod - 0.7), (0.01, 0.01, 0.02), cover=True)
+    t.paint(sl, E.aa(rod), rc("wall", np.clip((0.86 - 0.30 * (X - 11.2)) * (1 - 0.55 * dep), 0, 1)), cover=True)
+    for y in (563, 584, 634):
+        s2 = E.mwin(8, y - 3, 17, y + 4)
+        solid(t, s2, E.sd_box(E.XM[s2], E.YM[s2], 10.4, y * ASP - 1.4, 13.8, y * ASP + 1.4) - 0.3, "brass", 0.7, 0.9, sh=0)
+    rk = np.maximum(np.abs(X - 35.6) - 1.7, 563 * ASP - Y)
+    slot = E.sd_box(X, Y, 33.2, 561 * ASP, 41.2, 650 * ASP) - 0.6
+    t.paint(sl, E.aa(slot - 0.8), rc("iron", 0.72), cover=True)
+    t.paint(sl, E.aa(slot), (0.012, 0.012, 0.02), cover=True)
+    t.paint(sl, E.aa(rk), rc("brass", np.clip(0.80 - 0.18 * (X - 34.4), 0.2, 1)), cover=True)
+    # the wheel under the watch, and the pinion that joins it to the rack
+    c = T(DIAL)
+    wheel_, pin = (c[0], c[1], 24, 18.6, 21.6), None
+    a = math.radians(120)
+    pin = (c[0] + 28.6 * math.cos(a), c[1] + 28.6 * math.sin(a), 10, 6.4, 9.4)
+    for gx, gy, n, root, tip in (wheel_, pin):
+        q = np.hypot(X - gx, Y - gy)
+        t.paint(sl, 0.6 * np.clip(1 - (np.hypot(X - gx - 2.5, Y - gy - 3.5) - tip) / 4, 0, 1) * (case < -1), (0, 0, 0.01), cover=False)
+        t.paint(sl, E.aa(q - tip - 0.8), (0.012, 0.012, 0.02), cover=True)
+        t.paint(sl, E.aa(q - root), C.shade(q - root, 1.2, "brass" if n > 12 else "copper", C.brushed(X, Y, (gx, gy), 0.56)), cover=True)
+    rivet(t, pin[0], pin[1] / ASP, 2.2, "wall")
+    # the watch: a deep gilt bezel, engraved with the way it goes, and its crown and bow
+    q, th = np.hypot(X - c[0], Y - c[1]), np.arctan2(Y - c[1], X - c[0])
+    lit = -(np.cos(th) * 0.55 + np.sin(th) * 0.83)
+    bow = np.abs(np.hypot(X - c[0], (Y - c[1] + 24.2) * 1.05) - 4.4) - 1.0
+    solid(t, sl, np.maximum(bow, Y - c[1] + 20.5), "brass", 0.8, 0.9, sh=0.4, by=(2, 3), soft=3)
+    crown = E.sd_box(X, Y, c[0] - 3.6, c[1] - 20.6, c[0] + 3.6, c[1] - 15.6) - 0.6
+    solid(t, sl, crown, "brass", 0.72, 1.0, sh=0.3, by=(2, 3), soft=3)
+    t.paint(sl, E.aa(crown + 0.7) * (np.mod(X - c[0] + 0.6, 1.8) < 0.7), rc("brass", 0.25), cover=True)
+    t.paint(sl, E.aa(q - 17.8), (0.01, 0.008, 0.01), cover=True)
+    prof = np.where(q > 16.2, 0.60 + 0.40 * lit, np.where(q < 12.2, 0.44 - 0.36 * lit, 0.80 + 0.10 * lit))
+    t.paint(sl, E.aa(q - 17.0), rc("brass", np.clip(prof, 0.10, 1)), cover=True)
+    deg = np.degrees(th)
+    eng = (np.abs(q - 14.2) < 1.0) & (deg > -58) | (np.abs(q - 14.2) < 1.0) & (deg < -150)                                     # the arrow, cut in the brass
+    eng |= E.sd_poly(X - c[0], Y - c[1], [(16.8 * math.cos(-0.98), 16.8 * math.sin(-0.98)), (11.8 * math.cos(-0.98), 11.8 * math.sin(-0.98)), (14.0 * math.cos(-1.53), 14.0 * math.sin(-1.53))]) < 0
+    t.paint(sl, eng * 1.0, rc("brass", 0.02), cover=True)
+    t.paint(sl, E.aa(q - 11.6), (0.01, 0.01, 0.02), cover=True)
+    # the plate, engraved and screwed on
+    s3 = E.mwin(46, 616, 86, 636)
+    b = E.sd_box(E.XM[s3], E.YM[s3], 50.5, 620.6 * ASP, 81.0, 631.8 * ASP) - 0.8
+    solid(t, s3, b, "brass", 0.66, 1.2, sh=0.6, by=(2, 3), soft=3)
+    bk = E.text_mask("BACK", E.F5)
+    t.stamp(55, 624, bk, rc("brass", 1.0), cover=True)
+    t.stamp(54, 623, bk, (0.10, 0.05, 0.03), cover=True)
+    for x in (52.4, 79.4):
+        rivet(t, x, 626.2, 1.1, "wall")
+    for p in ((42.5, 563.5), (80.5, 583.5), (80, 607), (44, 634.5), (81, 635.5)):
+        t.screw(p, 1.7, "blue", 0.6, cover=True)
+    # the spring on its turned base
+    s2 = E.mwin(12, 612, 33, 640)
+    X2, Y2 = E.XM[s2], E.YM[s2]
+    near, far = helix(X2, Y2, 22, 619.6 * ASP, 632 * ASP, 6.2, 3, 1.45)
+    t.paint(s2, E.aa(far - 0.6), (0.01, 0.01, 0.02), cover=True)
+    t.paint(s2, E.aa(far), rc("wall", 0.16), cover=True)
+    t.paint(s2, E.aa(near - 0.7), (0.01, 0.01, 0.02), cover=True)
+    t.paint(s2, E.aa(near), rc("wall", np.clip(0.74 - 0.055 * (X2 - 22) - 0.18 * near * (near > -0.7), 0.1, 1)), cover=True)
+    for y0, y1, w0 in ((631.5, 634.0, 7.0), (634.0, 640.0, 9.6)):
+        b = E.sd_box(X2, Y2, 22 - w0, y0 * ASP, 22 + w0, y1 * ASP) - 0.5
+        k = (X2 - 22) / w0
+        t.paint(s2, E.aa(b - 0.8), (0.01, 0.01, 0.02), cover=True)
+        t.paint(s2, E.aa(b), rc("brass", np.clip(0.60 - 0.34 * k - 0.30 * k * k + 0.5 * np.exp(-((k + 0.45) / 0.16) ** 2) - 0.2 * (np.mod(Y2, 3.6) < 0.8), 0.05, 1)), cover=True)
+
+    # ---- what moves, in whole pixels, each with one history
+    w = (slice(546, 640), slice(4, 96))
     X, Y = E.XW[w], E.YW[w]
-    x, y = X - DIAL[0], Y - DIAL[1] * ASP
-    q, th = np.hypot(x, y), np.degrees(np.arctan2(y, x))
-    INK, OUT = (0.02, 0.02, 0.04), (0.010, 0.012, 0.022)
-    ring = (np.abs(q - 9.3) < 0.95) & ~((th > -178) & (th < -92)) | (E.sd_poly(x, y, [(0.6, -13.6), (0.6, -5.4), (-6.8, -9.0)]) < 0) & (q < 11.4)
-    t.stamp(w[1].start, w[0].start, q < 11.4, INK, cover=True)             # the arrow round it is ink: it shows when the glass is lit
-    glass = (q < 11.4) & (q > 2.4) & ~ring
-    hand = [np.maximum(np.abs(a) - np.where(b < 3.4, 1.25, 3.4 - (b - 3.4) * 0.95), np.maximum(1.9 - b, b - 6.7)) < 0
-            for a, b in ((x, -y), (y, -x), (x, y), (y, x))]                 # up, left, down, right: the wrong way round
+    ground = E.reduce2(t.rgb)[w]
+    x, y = X - c[0], Y - c[1]
+    q, deg = np.hypot(x, y), np.degrees(np.arctan2(y, x))
+    glass = q < 11.4
+    ink = glass & (np.abs(np.mod(deg / 30 + 0.5, 1) - 0.5) * math.radians(30) * q < 0.62) & (q > 8.6) & (q < 10.4)
+    hub = q < 2.1
+    shine = glass & (np.abs(q - 8.0) < 0.6) & (deg > -168) & (deg < -118)
+    ink &= np.minimum(np.abs(x), np.abs(y)) > 2                              # (the hand itself marks the quarters)
+    t.stamp(w[1].start, w[0].start, ink, (0.03, 0.03, 0.08), cover=True)
+    t.stamp(w[1].start, w[0].start, hub, rc("brass", 0.80), cover=True)
+    t.stamp(w[1].start, w[0].start, shine, rc("wall", 0.90), cover=True)
+    glass &= ~(ink & (np.minimum(np.abs(x), np.abs(y)) > 2) | hub | shine)
+    hand = [np.abs(a) - np.where(b < 3.6, 1.05, np.where(b < 6.0, 2.5, 2.6 - (b - 6.0) * 0.62)) < 0 for a, b in ((x, -y), (y, -x), (x, y), (y, x))]    # up, left, down, right
+    hand = [h & (b > 1.5) & (b < 10.0) & glass for h, b in zip(hand, (-y, -x, y, x))]
     cx, cy = X - CATCH[0], Y - CATCH[1] * ASP
 
-    def cup(up):
-        r, v = np.hypot(cx, cy + up * ASP), cy + up * ASP
-        return (r > 8.4) & (r < 11.3) & (v > -1.0) | (np.abs(np.abs(cx) - 10.4) < 1.6) & (np.abs(v + 1.4) < 1.6)
-    slack = (np.abs(np.abs(cx) - 10.4) < 1.6) & (cy > 1) & (cy < 17) & ~cup(0)      # nothing shares a pixel: eleven histories and no more
-    wire = (np.abs(cx) < 5) & (cy > -3.0) & (cy < 14) & (np.mod(cy + cx * 0.35, 4.2) < 2.0) & ~cup(0)
-    side = (np.abs(np.abs(cx) - 10.4) < 2.0) & (Y > 558 * ASP) & (Y < 588 * ASP) & (np.mod(588 * ASP - Y, 7.2) < 6.0)
-    step = np.floor((588 * ASP - Y) / 7.2).astype(int) % 3                  # the glow's place on its way up
-    GOLD, DULL, HOT = rc("brass", 0.90), rc("brass", 0.52), rc("brass", 1.0)
-    WARM, COLD, DEAD, GLOW = np.array((1.0, 0.74, 0.30)), np.array((0.76, 0.91, 1.0)), np.array((0.075, 0.085, 0.13)), np.array((0.50, 0.78, 1.0))
+    def bowl(up):
+        v = cy + up * ASP
+        r, a = np.hypot(cx, v), np.degrees(np.arctan2(v, cx))
+        rim = np.hypot(np.abs(cx) - 9.9, v + 0.7) < 2.15
+        body = (r > 8.3) & (r < 11.7) & (v > 0) & ~rim | (np.abs(cx) < 4.2) & (v > 10.5) & (v < 13.6)
+        hi = body & (np.abs(r - 10.3) < 0.8) & (a > 98) & (a < 168) | rim & (cx * 0.55 / 9.9 * 0 + (np.abs(cx) - 9.9) * np.sign(cx) * 0.55 + (v + 0.7) * 0.83 < 0.2)
+        return (rim | body) & ~hi, hi
+    dn, up_ = bowl(0), bowl(12)
+    near, far = helix(X, Y, 22, 606.4 * ASP, 619.6 * ASP, 6.2, 2, 1.3)
+    mid = dn[0] & (np.abs(cx) < 8.2) & (cy > 1) & ((near < 0) | (far < 0))                              # where the stretched spring passes the place the bowl has left
+    dn = (dn[0] & ~mid, dn[1])
+    closed, raised_ = dn[0] | dn[1] | mid, up_[0] | up_[1]
+    reach = (cy > -0.6) & (cy < 16.2) & ~closed & ~raised_ & (np.abs(cx) < 8.2)
+    s_hi, s_lo = reach & (near < 0), reach & (far < 0) & ~(near < 0)
+    jaw = np.abs(np.abs(cx) - 9.9 + np.clip((cy - 11) / 5, 0, 1) ** 2 * 2.4) < 1.5
+    slack = jaw & (cy > 1.8) & (cy < 17.5) & ~closed & ~s_hi & ~s_lo
+    # the lamp windows in the lining: little arches, each with a sill
+    lampy = [563.5 + 8.0 * k for k in range(4)]
+    side = np.zeros(X.shape, bool)
+    step = np.zeros(X.shape, int)
+    for k, y0 in enumerate(lampy):
+        for x0 in (17.0, 30.0):
+            f = np.minimum(np.hypot(X - x0, Y - y0 * ASP) - 1.7, np.maximum(np.abs(X - x0) - 1.7, np.abs(Y - y0 * ASP - 1.4) - 1.5))
+            t.stamp(w[1].start, w[0].start, f < 1.1, rc("brass", 0.50 - 0.07 * k), cover=True)
+            side |= f < 0.1
+            step[f < 0.1] = (len(lampy) - 1 - k) % 3
+    ground = E.reduce2(t.rgb)[w]
+    teeth = np.zeros(X.shape, bool)
+    odd = np.zeros(X.shape, bool)
+    for gx, gy, n, root, tip in (wheel_, pin):
+        q2 = np.hypot(X - gx, Y - gy)
+        m = (q2 > root - 0.2) & (q2 < tip) & (q > 17.8)
+        teeth |= m
+        odd[m] = (np.mod(np.arctan2(Y - gy, X - gx) * n / TAU, 1) < 0.5)[m]
+    m = (X > 37.2) & (X < 39.4) & (Y > 563 * ASP) & ~teeth
+    teeth |= m
+    odd[m] = (np.mod(Y / 5.05, 1) < 0.5)[m]
+    WARM, COLD, DEAD, GLOW = np.array((1.0, 0.80, 0.42)), np.array((0.80, 0.93, 1.0)), np.array((0.13, 0.13, 0.16)), np.array((0.56, 0.84, 1.0))
+    BLUED, DIM, DARK = np.array((0.05, 0.13, 0.46)), np.array((0.05, 0.08, 0.13)), np.array(E.dac(LOW[4][1][0])) / 255.0
+    LO, HI = rc("brass", 0.60), rc("brass", 1.0)
+    # where the bowl and its spring may be, the well is one dark: so nothing of them is left behind
+    t.stamp(w[1].start, w[0].start, closed | raised_ | slack | s_hi | s_lo, DARK, cover=True)
     fr = []
     for k in range(7):
-        g = np.zeros(X.shape + (3,), np.float32) + OUT
+        g = ground.copy()
         al = np.zeros(X.shape, bool)
 
-        def lay(m, c):
-            g[m] = c
+        def lay(m, c_):
+            g[m] = c_
             al[m] = True
-        lay(side, OUT)
+        lay(side, DIM)
         if 2 <= k <= 5:
             lay(side & (step == (k - 2) % 3), GLOW)
-            lay(side & (step == (k - 3) % 3), GLOW * 0.38)
-        for m in (slack, cup(0), cup(12), wire & (cy > -14.4)):
-            lay(m & ~side, OUT)
+            lay(side & (step == (k - 3) % 3), GLOW * 0.42)
+        for m in (slack, closed, raised_, s_hi, s_lo):
+            lay(m, DARK)
         if k == 0:
-            lay(slack, DULL)
+            lay(slack, rc("brass", 0.52))
         elif k == 6:
-            lay(cup(12) | wire & (cy > -3), HOT)
+            lay(up_[0], LO), lay(up_[1], HI), lay(s_hi, HI), lay(s_lo, LO), lay(mid, LO)
         else:
-            lay(cup(0), GOLD)
+            lay(dn[0], LO), lay(dn[1], HI), lay(mid, LO)
+        lay(teeth & (odd == (k in (3, 5))), rc("brass", 0.10))
+        lay(teeth & (odd != (k in (3, 5))), rc("brass", 0.55))
         lay(glass, DEAD if k == 0 else COLD if 2 <= k <= 5 else WARM)
-        lay(glass & hand[{2: 1, 3: 2, 4: 3}.get(k, 0)], rc("iron", 0.62) if k == 0 else INK)
+        lay(glass & hand[{2: 1, 3: 2, 4: 3}.get(k, 0)], np.array((0.26, 0.30, 0.42)) if k == 0 else BLUED)
         fr.append((np.repeat(np.repeat(g, 2, 0), 2, 1), E.scale_mask(al, 2, 2) * 1.0))
+    t.welllamps = [WARM, COLD, GLOW, GLOW * 0.42, BLUED]
     t.zone = "low"
-    t.poses("well", sl, fr, 11, 420)
+    t.poses("well", sl, fr, 16, 420)
     t.zone = None
 
 
@@ -2195,31 +2417,99 @@ LITTLE = """
 
 
 def mouserun(t):
-    """Under the machine: a hole at the head of the left alley, and the pipe it comes out of, over the top flipper."""
-    sl = E.mwin(4, 216, 50, 254)
+    """Under the machine: a gnawed hole in its oak skirting; a brass speaking tube from it, up the wall behind the
+    top flipper's guide; and the hinged copper lid the ball comes out of. The walls are painted after, over the tube."""
+    # ---- the skirting: a board, its moulding, its end grain
+    sl = E.mwin(4, 212, 60, 262)
     X, Y = E.XM[sl], E.YM[sl]
-    d = np.maximum(E.sd_box(X, Y, 11, 225 * ASP, 43.5, 246.5 * ASP) - 1.0, 10.2 - X)                      # the machine's skirting, flush
-    t.paint(sl, E.aa(d - 0.9), (0.01, 0.01, 0.02), cover=True)
-    t.paint(sl, E.aa(d), oak(t, X, Y, X, Y, 0.52, sl), cover=True)
-    t.paint(sl, E.aa(np.abs(d + 1.2) - 0.6), rc("oak", 0.9), cover=True)
-    h = np.maximum(np.minimum(np.hypot(X - 26.5, Y - 240 * ASP) - 12.8, np.maximum(np.abs(X - 26.5) - 12.8, 240 * ASP - Y)), Y - 247.4 * ASP)
-    t.paint(sl, E.aa(h - 2.0), rc("brass", 0.88), cover=True)
-    t.paint(sl, E.aa(h - 0.6), rc("brass", 0.40), cover=True)
-    t.paint(sl, E.aa(h), (0.004, 0.003, 0.006), cover=True)
-    # the pipe's mouth, its flap thrown up
-    c = (20, 172)
-    s2 = E.bwin([c], 18)
-    X, Y = E.XM[s2] - c[0], E.YM[s2] - c[1] * ASP
-    q = np.hypot(X, Y)
-    flap = np.maximum(np.hypot(X, (Y + 10.6) * 1.9) - 8.6, 0 * X - 1)
-    t.paint(s2, E.aa(q - 12.0) * (X > -10), (0.01, 0.01, 0.02), cover=True)
-    t.paint(s2, E.aa(np.abs(q - 9.8) - 1.5) * (X > -10), C.shade(np.abs(q - 9.8) - 1.5, 1.2, "brass", 0.72), cover=True)
-    t.paint(s2, E.aa(q - 8.3) * (X > -10), (0.004, 0.003, 0.006), cover=True)
-    t.paint(s2, E.aa(flap - 0.9), (0.01, 0.01, 0.02), cover=True)
-    t.paint(s2, E.aa(flap), C.shade(flap, 1.2, "copper", 0.66), cover=True)
-    # an enamel sign with a mouse on it
-    enamel(t, 48, 241, LITTLE, rc("wall", 0.80), rc("copper", 0.80))
-    t.rich.append((46, 239, 66, 254))
+    d = np.maximum(E.sd_box(X, Y, 9, 224 * ASP, 47.5, 248.5 * ASP) - 0.8, 9.8 - X)
+    t.paint(sl, 0.6 * np.clip(1 - slide(d, 4, 6) / 6, 0, 1), (0, 0, 0.01))
+    t.paint(sl, E.aa(d - 0.9), (0.01, 0.008, 0.01), cover=True)
+    t.paint(sl, E.aa(d), oak(t, X, Y, X, Y, 0.66 - 0.004 * (Y - 224 * ASP), sl), cover=True)
+    k = Y - 223.6 * ASP
+    prof = np.interp(k, [0, 1.2, 2.4, 3.4, 4.2, 5.4, 6.2], [0.95, 1.0, 0.70, 0.30, 0.75, 0.60, 0.12])
+    t.paint(sl, E.aa(d) * (k < 6.2), rc("oak", prof), cover=True)
+    # the hole: an arch that has been at the mercy of teeth
+    ax, ay = 26.5, 240 * ASP
+    th = np.arctan2(Y - ay, X - ax)
+    bite = 0.9 * np.sin(th * 9 + 0.7) + 0.7 * np.sin(th * 17 + 2.0) + 0.5 * np.sin(Y * 1.3 + X)
+    h = np.maximum(np.minimum(np.hypot(X - ax, Y - ay) - 12.4 - bite, np.maximum(np.abs(X - ax) - 12.4 - 0.7 * bite, ay - Y)), Y - 249.6 * ASP)
+    t.paint(sl, E.aa(h - 2.6) * (d < 0), rc("brass", 0.60), cover=True)                    # bare wood where it is worn
+    t.paint(sl, E.aa(h - 2.6) * (d < 0) * (np.mod(th * 21, 1.0) < 0.28), rc("oak", 0.72), cover=True)       # tooth marks
+    inner = np.clip((-h - 0.2) / 3.0, 0, 1)
+    t.paint(sl, E.aa(h - 0.3), (0.02, 0.012, 0.012), cover=True)
+    t.paint(sl, E.aa(h), rc("oak", 0.42 * (1 - inner)) * (1 - 0.9 * inner)[..., None], cover=True)          # the thickness of the board, then nothing
+    # what he has dropped, and the way he goes
+    for x, y, c, r in ((16, 253, "amber", 1.5), (19.5, 255, "brass", 1.0), (41, 252.4, "amber", 1.7), (38, 255.6, "brass", 1.0), (44.5, 254.6, "brass", 0.9), (28.5, 252, "amber", 1.0)):
+        s2 = E.bwin([(x, y)], 4)
+        q = np.hypot(E.XM[s2] - x, E.YM[s2] - y * ASP) - r
+        t.paint(s2, E.aa(q - 0.7), (0.01, 0.01, 0.01))
+        t.paint(s2, E.aa(q), rc(c, 0.86))
+    for x0, x1, y0, y1 in ((21, 24, 251, 262), (24.5, 27, 250.5, 259), (31, 31.5, 251, 263), (34, 33.5, 250.8, 258), (28, 29, 256, 266)):
+        s2 = E.bwin([(x0, y0), (x1, y1)], 3)
+        t.paint(s2, E.aa(E.sd_seg(E.XM[s2], E.YM[s2], T((x0, y0)), T((x1, y1))) - 0.35) * 0.7, rc("iron", 0.62))
+    # ---- the tube: out of the skirting's top, up beside the wall, over to the lid
+    P = [T(p) for p in ((14.4, 227), (14.4, 186), (15.2, 180), (18.0, 176), (20, 174))]
+    s3 = E.mwin(4, 150, 40, 232)
+    X, Y = E.XM[s3], E.YM[s3]
+    dt, st, side = E.pline_stn(X, Y, P)
+    r = 3.9
+    t.paint(s3, 0.6 * np.clip(1 - slide(dt - r, 5, 7) / 5, 0, 1), (0, 0, 0.01))
+    t.paint(s3, E.aa(dt - r - 0.9), (0.01, 0.008, 0.01), cover=True)
+    z = side * dt / r                                                      # across it: -1 at its left, as you go up
+    v = 0.56 - 0.40 * z - 0.18 * z * z + 0.55 * np.exp(-((z + 0.42) / 0.17) ** 2) + 0.14 * np.exp(-((z - 0.86) / 0.12) ** 2)
+    t.paint(s3, E.aa(dt - r), rc("brass", np.clip(v, 0.05, 1)), cover=True)
+    for y, wide in ((225.6, 6.0), (209.5, 5.2), (191, 5.2)):               # flanges, two bolts each
+        b = E.sd_box(X, Y, 14.4 - wide, y * ASP - 1.7, 14.4 + wide, y * ASP + 1.7) - 0.5
+        k = (X - 14.4) / wide
+        t.paint(s3, E.aa(b - 0.8), (0.01, 0.008, 0.01), cover=True)
+        t.paint(s3, E.aa(b), rc("copper", np.clip(0.66 - 0.34 * k + 0.35 * np.exp(-((k + 0.42) / 0.16) ** 2) - 0.10 * (Y - y * ASP), 0.05, 1)), cover=True)
+    # a sight glass, to see him go by
+    g = E.sd_box(X, Y, 14.4 - 0.6, 214.4 * ASP, 14.4 + 0.6, 220.6 * ASP) - 1.7
+    t.paint(s3, E.aa(g - 1.3), rc("brass", 0.98), cover=True)
+    t.paint(s3, E.aa(g - 0.3), (0.01, 0.01, 0.02), cover=True)
+    t.paint(s3, E.aa(g), rc("blue", np.clip(0.62 - 0.05 * (Y - 214 * ASP), 0.1, 1)), cover=True)
+    t.paint(s3, E.aa(np.maximum(np.abs(X - 13.6) - 0.45, np.abs(Y - 215.6 * ASP) - 1.8)), rc("wall", 1.0), cover=True)
+    # ---- the mouth: a turned ring, a dark throat with light on its far lip, and the lid thrown back on its hinge
+    c = T((20, 172))
+    s4 = E.mwin(6, 150, 38, 186)
+    X, Y = E.XM[s4] - c[0], E.YM[s4] - c[1]
+    q, th = np.hypot(X, Y), np.arctan2(Y, X)
+    lit = -(np.cos(th) * 0.55 + np.sin(th) * 0.83)
+    on = X > -10.2
+    t.paint(s4, 0.7 * np.clip(1 - (np.hypot(X - 3, Y - 4.5) - 11.4) / 5, 0, 1) * on, (0, 0, 0.01))
+    t.paint(s4, E.aa(q - 12.2) * on, (0.01, 0.008, 0.01), cover=True)
+    prof = np.where(q > 10.2, 0.60 + 0.40 * lit, 0.46 - 0.40 * lit)
+    t.paint(s4, E.aa(q - 11.4) * on, rc("brass", np.clip(prof, 0.08, 1)), cover=True)
+    t.paint(s4, E.aa(q - 8.6), rc("copper", np.clip(0.40 - 0.5 * lit - 0.12 * (8.6 - q), 0, 1)), cover=True)
+    t.paint(s4, E.aa(np.hypot(X + 1.0, Y + 1.4) - 7.0), (0.008, 0.005, 0.008), cover=True)
+    lid = E.sd_ell(X, Y, (0.6, -16.2), 10.2, 5.6)                           # seen from below and in front: an ellipse with an edge to it
+    edge = E.sd_ell(X, Y, (0.6, -14.6), 10.2, 5.6)
+    t.paint(s4, E.aa(np.minimum(lid, edge) - 0.9) * on, (0.01, 0.008, 0.01), cover=True)
+    t.paint(s4, E.aa(edge) * on, rc("copper", np.clip(0.30 - 0.03 * X, 0, 1)), cover=True)
+    t.paint(s4, E.aa(lid) * on, rc("copper", np.clip(0.66 - 0.030 * X - 0.045 * (Y + 16.2), 0.1, 1)), cover=True)
+    ring = np.abs(E.sd_ell(X, Y, (0.6, -16.2), 7.0, 3.5)) - 0.5
+    t.paint(s4, E.aa(ring), rc("copper", np.clip(0.40 + 0.06 * (Y + 16.2), 0, 1)), cover=True)
+    t.paint(s4, E.aa(E.sd_ell(X, Y, (-3.6, -18.0), 2.6, 1.0)), rc("copper", 1.0), cover=True)
+    for x in (-5.0, 5.0):                                                  # the hinge
+        b = E.sd_box(X, Y, x - 2.0, -11.6, x + 2.0, -8.8) - 0.5
+        t.paint(s4, E.aa(b - 0.8), (0.01, 0.008, 0.01), cover=True)
+        t.paint(s4, E.aa(b), rc("brass", np.clip(0.80 - 0.20 * (Y + 11), 0.1, 1)), cover=True)
+    t.paint(s4, E.aa(np.maximum(np.abs(X) - 3.0, np.abs(Y + 10.2) - 0.7)), rc("wall", 0.80), cover=True)
+    # ---- the sign, on two chains from the rail
+    x0, y0 = 48, 244
+    s5 = E.mwin(40, 230, 72, 262)
+    X, Y = E.XM[s5], E.YM[s5]
+    b = E.sd_box(X, Y, x0, y0 * ASP, x0 + 17, (y0 + 13) * ASP)
+    t.paint(s5, 0.6 * np.clip(1 - slide(b, 5, 7) / 5, 0, 1), (0, 0, 0.01))
+    for x in (51.5, 61.5):
+        for n in range(6):
+            t.stamp(int(x) + (n % 2), y0 - 1 - 2 * n, np.ones((2, 1), bool), rc("brass", 0.88 if n % 2 else 0.60), cover=True)
+        t.stamp(int(x), y0 - 1, np.ones((1, 2), bool), rc("brass", 0.95), cover=True)
+    enamel(t, x0, y0, LITTLE, rc("wall", 0.82), rc("copper", 0.80))
+    t.stamp(x0, y0, np.ones((1, 17), bool), rc("copper", 1.0), cover=True)
+    t.stamp(x0, y0 + 12, np.ones((1, 17), bool), rc("copper", 0.5), cover=True)
+    t.rich.append((44, 228, 68, 260)), t.rich.append((9, 210, 20, 224))
 
 
 def run_arrows(t):
@@ -2269,9 +2559,12 @@ def lift(t):
     t.paint(sl, E.aa(g - 1.6), rc("iron", 0.86), cover=True)
     t.paint(sl, E.aa(g), (0.012, 0.012, 0.02), cover=True)
     t.zone = "low"
-    t.rope("chain", [(304.6, 488), (304.6, 606)], 5.4, 2.1, "brass", 6, 4, 95)
     t.zone = None
-    t.jobs["chain"]["items"][0] = t.jobs["chain"]["items"][0][:3] + (True,)
+    # a lead screw turns in the slot. Near the guide wall it is art, in the wall's shade: the wall goes OVER it
+    shaft = np.maximum(np.abs(X - 304.6) - 2.6, np.maximum(484 * ASP - Y, Y - 607 * ASP))
+    ph = np.mod((Y + 1.5 * (X - 304.6)) / 6.0, 1)
+    t.paint(sl, E.aa(shaft - 0.8) * (g < 0), (0.005, 0.005, 0.01), cover=True)
+    t.paint(sl, E.aa(shaft) * (g < 0), rc("brass", np.clip(0.36 - 0.10 * (X - 304.6) - 0.22 * (ph < 0.4), 0.04, 1)) * 0.7, cover=True)
     s2 = E.mwin(240, 584, 296, 640)                                     # the maker's lantern stands on the apron
     X2, Y2 = E.XM[s2], E.YM[s2]
     lx, ly = 262.0, 612 * ASP
@@ -2305,6 +2598,20 @@ def lift(t):
         solid(t, s3, b, "brass", 0.55, 1.0, sh=0.4)
         t.stamp(px_, py_, m, (0.03, 0.02, 0.02), cover=True)
     t.may.append(("low", E.reduce2(_full(sl, E.aa(d - 1.0)))[..., 0] > 0.5, PLAIN))
+
+
+def screw_turns(t):
+    """The lead screw's thread, after the walls: four exact colours, clear of the guide wall and of its shade."""
+    t.zone = "low"
+    cols = [tuple(255 * c) for c in (rc("brass", 0.95), rc("brass", 0.66), rc("brass", 0.26), rc("brass", 0.48))]
+    i = t.run("chain", 4, K.rotate(cols), 95)
+    t.zone = None
+    w = (slice(484, 607), slice(299, 311))
+    X, Y = E.XW[w], E.YW[w]
+    guide = E.sd_pline(X, Y, lines([(312, 440), (308, 478), (294, 516), (262, 556)]))
+    ph = np.floor((Y + 1.5 * (X - 304.6)) / 1.8).astype(int) % 4
+    m = (np.abs(X - 304.6) < 2.5) & (guide > 7.5)
+    t.lab[w][m] = (i + ph)[m]
 
 
 def plunger(t):
@@ -2536,7 +2843,7 @@ CITY = {"king": [(20, 4, 10), (50, 12, 16), (90, 28, 24)], "green": [(8, 20, 30)
 OPAL = {"king": [(150, 60, 36), (206, 104, 48), (246, 164, 78), (255, 216, 140)], "green": [(84, 130, 122), (132, 180, 160), (190, 224, 196), (236, 250, 226)],
         "back": [(140, 128, 160), (180, 170, 196), (216, 208, 226), (246, 242, 252)], "midnight": [(232, 150, 44), (255, 192, 74), (255, 224, 130), (255, 248, 206)]}
 SKYRUNS = ("hand",)
-KEEPRUNS = ("wish", "songs", "back", "keys", "cups", "climb", "levers", "jobs", "well", "dest")
+KEEPRUNS = ("wish", "songs", "back", "keys", "cups", "climb", "levers", "jobs", "dest")
 
 
 def graded(t, sid, fn, speed=1.0):
@@ -2559,6 +2866,10 @@ def graded(t, sid, fn, speed=1.0):
             f = g
         else:
             f = np.clip((m_edge if sid == "midnight" and n in ("floor", "train", "works") else fn)(f / 255.0), 0, 1) * 255
+        if n == "well":                                                   # its glass and its glow are lamps; its metal is lit as the room is
+            q = np.array(r["frames"], np.float32)
+            for c in t.welllamps:
+                f = np.where((np.abs(q - 255 * np.asarray(c)).max(-1) < 2)[..., None], q, f)
         if n == "latch":
             q = np.array(r["frames"], np.float32)
             f = np.where((q[..., 1] > q[..., 0] + 90)[..., None], q, f)
@@ -2664,7 +2975,7 @@ def flipper(X, Y, a, b):
 def clear_under(t):
     """No wheel or shaft turns on top of what covers it."""
     for n in ("train", "works"):
-        t.lab[(t.cover_w() > 0.5) & (t.lab >= t.runs[n]["start"]) & (t.lab < t.runs[n]["start"] + t.runs[n]["n"])] = 0
+        t.lab[(t.cover_w() > 0.5) & (t.lab >= t.runs[n]["start"]) & (t.lab < t.runs[n]["start"] + t.runs[n]["n"]) & ((np.arange(H)[:, None] < TK.TOP1) | (n == "train"))] = 0
 
 
 def build():
@@ -2701,14 +3012,15 @@ def build():
     plunger(t)
     tail(t)
     pend_top(t)
+    mouserun(t)
     walls(t, L)
     posts(t)
     t.flush_walls()
     clear_under(t)
+    screw_turns(t)
     spinner(t)
     key_walls(t, L)
     mice(t, L)
-    mouserun(t)
     signals(t)
     clear_under(t)
     lever_lamps(t)
