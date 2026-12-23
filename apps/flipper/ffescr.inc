@@ -472,8 +472,9 @@ ffz_e_drain:
     mov [ffs_tilted], ax
     mov [ffs_tilt_m], ax
     mov [ffs_saved], ax
-    cmp word [ffs_ball], 3
-    je .over
+    mov ax, [ffe_balls]         ; (the options': the model's game is of three)
+    cmp [ffs_ball], ax
+    jae .over
     inc word [ffs_ball]
     ret
 .over:

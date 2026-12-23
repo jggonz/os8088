@@ -12,7 +12,7 @@ Where each thing comes from (under docs/plans/floppy-flipper/):
                     palette and its runs, the flippers' poses, what is overhead
   the small cards'  esc/out/esc-cga-plate.png and esc-herc-plate.png when they are
                     there (esc/ecards.py); a reduction of the VGA's until then
-  the ball          Event Horizon's, for now
+  the ball          esc/ball/out/ (BALL below; esc/ball/EBALLS.md)
   the model         esc/esim.py build_constants(rate, table), esc/escapement.table.*
 """
 import base64
@@ -37,6 +37,7 @@ TOP1, LOW0 = 200, 424                              # the ends: `top` above the o
 NFLIP, NPOSE = 4, dict(vga=5, cga=6, herc=6)       # (a flipper's poses, as each card's art has them)
 FLIPS = ("left", "right", "top", "claw")           # in the model's order everywhere: sprites, its records
 DISPLAYS = [(8, 8), (104, 440)]
+BALL = "esc-ball-crescent.json"                    # (the likely choice; -earthshine and -moon have the same keys)
 _P, _SPR = {}, {}
 
 
@@ -262,6 +263,35 @@ def first_palette():
     return bytes(pal)
 
 
+def ball_():
+    if "ball" not in _P:
+        d = json.loads((DIR / "ball/out" / BALL).read_text())
+        d["blob"] = lambda b: F.os88lz.lz4_decompress(base64.b64decode(b["z"]), b["n"], tail=False)
+        art_()["ball"] = d
+    return _P["ball"]
+
+
+def ball_pixels(card):
+    """ffk640.ball_pixels, of this ball."""
+    keep, K.ball_ = K.ball_, ball_
+    try:
+        return K.ball_pixels(card)
+    finally:
+        K.ball_ = keep
+
+
+def ball_palette():
+    return bytes(v >> 2 for c in ball_()["pals"]["vga"] for v in c)
+
+
+class _Poles:
+    """(what fftable.pole_map asks of the ball: its frames' poles)"""
+    @property
+    def poles(self):
+        import numpy as np
+        return np.array(ball_()["poles"])
+
+
 _BALL_CHUNK = F.ball_chunk
 
 
@@ -481,7 +511,8 @@ def describe():
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk, coll_chunks=coll_chunks, art=art,
           sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store, flip_chunk=flip_chunk, cover_bits=lambda c: None,
           text_chunk=text_chunk, sound=sound, shots=shots, clip_blob=lambda card=None: None, attract_chunk=lambda: None,
-          help_words=lambda: None, ball_chunk=ball_chunk)
+          help_words=lambda: None, ball_chunk=ball_chunk, ball_pixels=ball_pixels, ball_palette=ball_palette,
+          _ball=lambda: (None, _Poles()), POLE0=tuple(ball_()["start"]))
     return F
 
 
