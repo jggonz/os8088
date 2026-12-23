@@ -5638,7 +5638,7 @@ ball's boxes, which that comparison leaves out.
 
 | | before | now |
 |---|---|---|
-| the CGA's module, the Hercules's | 35,344, 44,992 | 43,696, 53,568 |
+| the CGA's module, the Hercules's | 35,344, 44,992 | 43,952, 53,824 (with 90.6) |
 | the engine | | 64 bytes more |
 | `FLIPPER.O88` | 56,397 | 60,077, 3 clusters |
 | the launch, CGA / Hercules | 17.6 s / 20.9 s | 17.6 s / 21.4 s |
@@ -5659,6 +5659,38 @@ has about 32KB free at its first frame, where it had 41KB; not read off the heap
   has no room for one ahead.
 
 Not run: a real 6845, kern_mega, an EGA.
+
+### 90.6 What is paid behind the beam (2026-12-23)
+
+`ffe2.py herc --played` had 1 or 2 wrong images of 359 at every refresh. The rows held
+were right. What was found, by the clocks of every write in the images concerned:
+
+- **A flipper out of the view was gone through band by band** and wrote nothing: 5k to
+  6.5k clocks each after the sync, where it had been 1.8k. Two of them held the ball's
+  box back until the beam was on it (510 pixels at line 92 of the view). `ffv_glass`
+  now leaves a box the view has no line of at once.
+- **The owed were paid in the order they were told.** A spinner across the view's top
+  waited behind two flippers at its foot and was written with the beam 51 lines down:
+  its old pose stood a refresh more. That was so before section 90 too (line 29); the
+  image then stayed up two refreshes and the check saw the second. `ffv_gowes` keeps the
+  list in the beam's order, by a box's first line, and the spinner is paid 29 lines
+  before the view. Loose things stay last, as they were told: a thing's old place is
+  put back before its new one is written, and both go over a prop that changed.
+- **The bands are held to the lines either pose is on**, so a step between two poses
+  near the view's foot writes no line that does not differ.
+- **The wheel was told too little** (CGA, half refresh, one image in one run: 16 pixels
+  of a spinner). It prices a commit by the calibration (19), which times whole rows,
+  and part of a row still went the slow way. The dearest commit seen was 1.61 times
+  what it was told, and before section 90 it was 1.23. Part of a row is straight code
+  too now, and `FFV_WCAL` does what a commit does beside its lines: 1.07.
+
+| three runs a card | before the repair | now |
+|---|---|---|
+| Hercules, every refresh, wrong of 359 | 1, 1, 2 | 0, 0, 0 |
+| CGA, either rate | not run three times | 0, 0, 0 |
+
+The dearest 5% of frames moved by -2.3k to +0.6k clocks over the four pairs of 90.5, no
+more than one build's runs differ.
 
 ## 91. The step and the tables' code, a second pass (2026-12-23)
 
