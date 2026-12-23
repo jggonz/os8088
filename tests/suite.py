@@ -28248,7 +28248,12 @@ SOAK += (
           "Two neighbouring lamps are each shown in their own state, all four "
           "combinations: a lamp's lit pose painted the other lit where their "
           "boxes met (FLIPPER-SPEC 68.2)",
-          (("cga", 57), ("herc", 56))))
+          (("cga", 57), ("herc", 56)))
+    + _ff("help", ("ffe11.py",), _FF_SHIPPED,
+          "The ten help pages pixel for pixel against sim/ffhelp.py's own "
+          "render, opened from attract, a ball in flight and a pause, and the "
+          "game's memory the same bytes when help shuts (FLIPPER-SPEC 66)",
+          (("vga", 60), ("cga", 60), ("herc", 60))))
 
 
 def _shared(rows, groups):

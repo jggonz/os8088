@@ -131,7 +131,8 @@ loop.
 | 5 | byte: verbs |
 | 6 | word: the module's image and bss, bytes |
 | 8 | word offsets of the verbs |
-| 32 | a video module's card block (5.6) |
+| 44 | a video module's room for the help pages: word offset, word bytes (`FFM_HROOM`, section 66) |
+| 48 | a video module's card block (5.6) |
 
 The spine checks magic, kind, ABI and verb count when it binds a part and
 refuses the launch with a sentence otherwise.
@@ -158,6 +159,7 @@ engine's 16 bytes, the BIOS's typed keys drained, `FFE_FRAME`.
 | `FFV_POSE` | a flipper is to be shown in another pose (section 13). Asked before the image it changes in is composed |
 | `FFV_DSHOW`, `FFV_DTEXT`, `FFV_DCLIP` | the display (section 15) |
 | `FFV_DLATE` | both displays in the time a frame has left before its sync (section 55) |
+| `FFV_HELP` | the help pages, from the spine's own loop (section 66) |
 
 The engine never tests which card it is on: what differs is behind these
 verbs or is data in the card block.
@@ -242,6 +244,7 @@ destination, decoded down (SPEC.md 20.13.7).
 | 24 | `FLIP`: where a card's flipper poses are and how big (`FFJ_*`, section 13). The poses themselves ride with the art: one more `ART` band on VGA, the tail of the last band on the others | yes | read |
 | 18-21 | rules script, display scenes, music, lamps | | reserved |
 | 26 | `SHOT`: the table's picture for the desktop window, the file's last chunks (section 57.2) | one a desktop | read by the window, by no launch |
+| 28 | `HELP`: the help pages, `sim/HELP.md`'s bytes (section 66) | no | read when H is pressed, by no launch |
 
 ### 6.5 Art
 
@@ -384,7 +387,8 @@ refresh under a ball drawn every other one would shake the ball on the glass.
 | 1, 2 | the ball at half refresh, or at every refresh |
 | S | fine scroll on or off (CGA and Hercules) |
 | P | the ball paused |
-| T | the scripted path in place of the game (H: at half speed) |
+| T | the scripted path in place of the game |
+| H | the help pages (section 66) |
 | Esc, F | leave |
 
 The map skips E0 prefixes (SPEC.md 9.7.3), so an enhanced keyboard's grey
@@ -3969,9 +3973,8 @@ file with no such chunk plays: attract pans, no lamp moves and the display
 says what it did. `FF_ABI` is not raised (an older file is still read and
 an older engine skips the chunk).
 
-**A stopgap, `HELP_UNPORTED`** in `tools/fftable.py`: the page `PRESS H /
-FOR HELP` is left out of the chunk until the help pages are in the engine
-(H is still a development key there).
+(The page `PRESS H / FOR HELP` was left out until the help pages existed; it
+is in since section 66, and the chunk is 370 bytes.)
 
 ### 64.2 When it runs
 
@@ -4198,6 +4201,200 @@ left it open): they are props that are not lamps, so the entry asks their
 first pose. `ffe10.py` ends its game with two locked and holds every such
 prop to its first pose on every image of attract (Hercules: poses 1, 1, 0
 while GAME OVER stood; 0, 0, 0 from the image attract began).
+
+## 66. The help pages
+
+The owner (2026-12-22): "When they hit H, show a set of help screens they can
+page through ... draw this rect of the board at this spot on screen and then
+text beside/above/below that art". The pages, their items and every byte of
+the chunk are the table track's `docs/plans/floppy-flipper/sim/HELP.md`
+(written by `sim/ffhelp.py`, which also draws the reference). This section is
+where that runs in the game.
+
+### 66.1 Who runs it
+
+**The spine, in a loop of its own** (`flipper.asm` `ff_help`), between two
+calls of `FFE_FRAME`. While help is open the engine is not called at all: no
+step, no camera, no clip, no message, no attract clock, no wheel - every one
+of those moves in `FFE_FRAME` and nowhere else, so "the game stands" needs no
+code and cannot be got wrong by a later feature of the frame. (The other
+route, attract's "no step, no ball, the view not moved" path inside the
+frame, runs the display, the wheel, the rows and the ball's compose over a
+screen that is not the table's, and each would have needed its own test.)
+
+- **H going down** opens it, from any state, when the table has pages; a
+  table with none (640K) has no H key: nothing is looked at.
+- **Left arrow, Left Shift, Z**: the page before. **Right arrow, Right
+  Shift, slash, M**: the page after. They wrap. **H or Esc** shuts it. All on
+  the key's going down, off the key map and the typed keys as a frame's are
+  (section 22); every other key is read and dropped.
+- It opens at the page it was last shut on (`[ff_hpage]`, for a launch).
+- **A key pressed under help is nobody's until it has come up**: the keys
+  down as help shuts that were not down as it opened are kept out of the
+  engine's map, and out of the typed Esc and F that leave, until each is
+  seen up (`[ff_hmask]`). A flipper held right through is still held.
+- **A lost release never leaves a typed key dead.** The key map is advice
+  (SPEC.md 9.7): a key whose break is lost reads as down, and its next press
+  is then no edge in the map. A key that is held types again within half a
+  second and ten times a second after, so a code typed after 0.77 s with none
+  (`FF_SILENT`, 14 ticks) is a press whatever the map says: for help's own
+  keys, for H in the game, and for a key left masked at the shut
+  (`ff_fresh`). What a held key typed during the disk's read or a page's
+  drawing does not count. A Shift types nothing: one whose break is lost
+  comes right when it is next pressed and let go, as in a game. So a flipper
+  Shift held as help opens, let go under it and its break lost, is up when
+  the game goes on until that Shift is tapped; it cannot be told from one
+  still held, which has to stay up (a ball may be cradled on it).
+  **Met, and not explained:** on MartyPC's VGA H's break was not seen in
+  about one run of the check in four, always the same one (the same guest
+  clock after it, to the cycle), and in none of 500 random releases or 120
+  openings made to look for it. Every break traced reached int 09h, one of
+  them 20k clocks late behind a typematic repeat.
+- The sound is paused as P pauses it (`fs_pause`) and goes on when help
+  shuts, unless P had it paused already.
+- The engine loses its H key (`FFS_SLOW`, the scripted path at half speed):
+  the setting stays for a host that writes it, the key does not.
+
+### 66.2 Where the code and the bytes are
+
+**The drawing is in each video module** (`apps/flipper/ffhelp.inc`, included
+by `ffvga.asm` and `ff6845.inc`): one verb, `FFV_HELP`. A part of its own
+would be fetched into a claim, and a Hercules game holds all eight; and the
+code needs the module's own picture, poses, start address and palette.
+
+| AH | FFV_HELP |
+|---|---|
+| `FFHV_OPEN` 0 | DX = the claim that keeps the VGA's memory (0 on the others). The chunk and the glyphs are in the module's room (below). -> CF = 1: not a chunk this build reads, and nothing has been touched; else AL = the pages |
+| `FFHV_PAGE` 1 | AL = the page, from 0: drawn |
+| `FFHV_SHUT` 2 | everything back, and the cover's map |
+| `FFHV_MEND` 3 | the cover's map alone (a read into the room failed) |
+
+**Nothing is kept for help during play but its code and 16 bytes of
+directory.** The chunk (`FFC_HELP`, 28, card `FFK_ALL`, stored) is read when H is
+pressed, into **the module's room: the cover's fine map** (section 60;
+13,824 bytes, the Hercules's 20,992), which is made from bytes that stay in
+memory and is made again when help shuts. The kernel's 760 bytes of glyphs
+are copied behind it then too (`OSAPI_FONT_GLYPHS` is legal inside a
+bracket, SPEC.md 53.7), and the module's own notes. No claim, on any card.
+
+**The disk.** One read of four clusters each time help opens, so the game's
+disk must be in the drive, as it has been since the launch read it. **It is
+asked whose disk it is first** (`OSAPI_FILE_HERE`, `OSAPI_FILE_GOTO_QM`): a
+file read by itself trusts the volume it knows, and with another floppy in the
+drive it read that disk's clusters, and the kernel's read-ahead then kept them
+after the right disk was back (met by `ffe11.py`; SPEC.md 18.9.1.1). When the
+disk is not ours, or the read fails, help does not open: the display says
+`HELP NEEDS THE / GAME DISK` for about three seconds and the game goes on.
+Keeping the chunk instead would cost 3.3KB (packed) to 4.4KB of every game on
+the card that has 41KB free, to save about a second on a key pressed a few
+times.
+
+The room is at a paragraph (`FFM_HROOM` in the module's header) so that the
+spine reads the chunk at offset 0 of a segment over it (`OSAPI_SEG`,
+`SEG_SUB`, asked once a launch).
+
+### 66.3 The screen, a card
+
+**CGA and Hercules.** A page is written straight to the glass: the ring
+cleared, the start address 0, R5 as the mode leaves it. Shutting is
+`FFV_SHOW` at the line the view was at, from the picture in RAM, and the
+ball's old footprint forgotten, so the next image draws it whole.
+
+**VGA.** A page is 200 lines at line 600, over the compose buffer, the save
+areas and the pose store. **All 64,000 bytes of those lines go to one claim,
+taken when H is pressed and given back when help shuts.** A VGA game has
+about 147KB free on a 640KB machine and six of its eight claims, so the
+claim is there; saving the lines whole costs 4KB more for a few seconds than
+picking out the poses, and makes "the video memory is what it was" one copy
+instead of a list of rectangles. The ball is taken off the table by the box
+it already keeps, and the pixels it covered go behind the 64,000 bytes, so
+no state of the ball's moves. When the claim cannot be had the display says
+`NOT ENOUGH / MEMORY FOR HELP`.
+The first page is drawn before the start address moves to it; a later one is
+drawn on the glass.
+
+The two routes not taken: reading the two pose bands from the table file
+again on shutting is two reads and two unpackings with the player waiting to
+play on, and leaves a game with no poses when the disk has gone; building
+the page in the table's own lines needs the same save for them.
+
+**The pictures are the table as the card holds it when help opens**
+(HELP.md). A prop whose change the VGA still owes to lines out of the view is
+shown as those lines are; on the ring cards the picture is brought up to date
+first.
+
+### 66.4 The lamps
+
+A page's list lights those lamps and darkens the rest, on every card, through
+what already shows a lamp: on the VGA `ffv_posereq` and the palette's window
+(two windows, waited for before the page is drawn); on the ring cards the pose
+asked for and `ffv_fresh`, which puts it in the picture the page is copied
+from. The poses the engine last asked for are kept in the room and asked for
+again on shutting, so the engine's belief is never wrong. The table's mood
+is lifted and put back the same way (the VGA's 64 colours, the CGA's
+intensity).
+
+**The palette's cycles turn** while a page stands: the spine waits a retrace
+and calls `FFV_PAL` with one refresh gone. DAC 240 to 243 take the chunk's four
+colours as help opens.
+
+### 66.5 What the engine has
+
+Two refusal lines and a word the spine sets to show one (`FFE_NOTEP`, in the
+engine's header: low byte which, high byte the frames it stays, counted down by
+`ffe_display`). Event Horizon's engine only; 640K's has the word and reads it
+nowhere.
+
+### 66.6 The check, and what it costs (measured 2026-12-23, MartyPC)
+
+`tests/flipper/ffe11.py` (by hand, about 40 s a card) runs the shipped engine:
+refused with another disk in the drive and, on the VGA, with no memory;
+opened from attract, all ten pages forward by each of the four keys and one
+back; H, M and H with the map holding each down; opened on a paused ball with Lights Out running; opened with a ball in
+flight, four pages back, shut with Esc held. Each page, on the glass and in
+the card's memory, is `sim/ffhelp.py`'s own `render()` of the chunk in the
+table file, over the table as the card holds it; that table is the plate with
+every prop as the engine has it and the page's lamps lit; and after help the
+engine's segment (but the keys' map), the game's claims, the cover's map and
+the VGA's 262,144 bytes are what they were, the ring cards' picture is the
+table as the engine has it, and 58 images of play are right. All three cards
+pass.
+
+**It fails when help is broken** (five breaks, each put back): one line of the
+VGA's 200 not restored - 80 bytes a plane at line 799; the ball's old footprint
+kept on the CGA - no ball under the pause, 18 of 18 images; Esc's mask not
+set - the game leaves; the kept poses not asked for again - 834 pixels of the
+picture, 58 of 58 images; `FF_SILENT` made endless - M with its last break
+lost turns no page.
+
+| guest time (MartyPC; the VGA's are floors) | VGA | CGA | Hercules |
+|---|---|---|---|
+| H to the first page whole, the drive's motor stopped | 1.36 s | 1.27 s | 1.29 s |
+| ...of it the disk: whose it is, then the read | 0.36 + 0.59 | 0.43 + 0.59 | 0.35 + 0.59 |
+| ...unpacking 4,440 bytes | 0.05 | 0.05 | 0.05 |
+| ...before the page (the VGA: 64,000 bytes kept, two palette windows) | 0.20 | - | - |
+| a page drawn, the ten | 0.16 to 0.24 s | 0.20 to 0.29 s | 0.30 to 0.41 s |
+| shut: the game's screen back, then the cover's map | 0.22 + 0.07 | 0.15 + 0.07 | 0.26 + 0.10 |
+
+Opened again soon after, the kernel's read-ahead has the sectors and H to the
+page is 0.4 to 0.7 s.
+
+**Bytes.** In memory for a whole game: the video module 1,328 more on the VGA,
+1,080 on the CGA, 1,116 on the Hercules; the spine 706 and 63 of bss; the
+engine's part 100. While help is open: the VGA's claim of 64,384. On the
+disk: the chunk 3,256 bytes stored (four clusters), the package 3,494 more.
+
+### 66.7 Not done
+
+- A page turned is seen being drawn, a fifth to two fifths of a second: the
+  screen is cleared and filled down. On the VGA it could be drawn out of
+  sight only with a second claim.
+- A lamp the VGA shows is colours, so every lamp of the table follows the
+  page's list; a prop still owed to lines out of the view (a scoop, a
+  spinner) may show its last pose in a picture.
+- Not run: kern_mega, a real machine, a real card's palette, 640K's table
+  (whose file does not build at this tip; a table with no pages is checked by
+  taking Event Horizon's away).
 
 ## 68. The launch's song, the lamp pairs and the suite's rows (2026-12-23)
 

@@ -35,7 +35,8 @@
 ; ball at half refresh or every refresh (the start-up speed test chooses,
 ; FLIPPER-SPEC 17), S the fine scroll, N the sound's device (AdLib where
 ; there is one, speaker, off), U the music, L the display's lines, P pauses,
-; T the scripted path in place of the game, Esc or F leaves.
+; T the scripted path in place of the game, H the help pages (ff_help), Esc
+; or F leaves.
 ; =============================================================================
 
 %include "os88api.inc"
@@ -63,12 +64,12 @@ FF_NCLAIM   equ 8               ; claims a launch may hold at once
 FF_SCRATCH  equ 48000 + 1024    ; the VGA's band buffer: a band and its read
 ; what a launch claims at its most, KB (FLIPPER-SPEC 23's table, measured on
 ; the first frame, plus what is held only while it loads): the pre-check's
-FF_NEEDKB_VGA  equ 272
-FF_NEEDKB_CGA  equ 330
-FF_NEEDKB_HERC equ 421
-FF_NEEDKB2_VGA  equ 176         ; ...640K's: no level 1 of the collision map
-FF_NEEDKB2_CGA  equ 218         ; and no clips (FLIPPER-SPEC 77)
-FF_NEEDKB2_HERC equ 300
+FF_NEEDKB_VGA  equ 274
+FF_NEEDKB_CGA  equ 332
+FF_NEEDKB_HERC equ 423
+FF_NEEDKB2_VGA  equ 178         ; ...640K's: no level 1 of the collision map
+FF_NEEDKB2_CGA  equ 220         ; and no clips (FLIPPER-SPEC 77)
+FF_NEEDKB2_HERC equ 302
 FF_ENGKB    equ 52              ; ...and an engine, when it is not here yet
 FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
 
@@ -209,6 +210,7 @@ ff_engdrop:
 ; -----------------------------------------------------------------------------
 FF_KS_LSHIFT equ 2Ah            ; make codes (SPEC.md 9.7)
 FF_KS_RSHIFT equ 36h
+FF_KS_H     equ 23h
 ff_ksamp:
     push ds
     push ax
@@ -494,6 +496,7 @@ ff_load:
 .hbad:
     jmp .fail
 .h2:
+    call ff_hfind               ; (its help pages: where, for H)
     call ff_ptotal              ; (the bar's whole length, off the directory)
     mov ax, [ff_ehead]
     mov [ff_link + FFL_HEAD], ax
@@ -1131,6 +1134,8 @@ ff_ptotal:
     cmp [es:si + FFD_OFF], bx   ; (in the head: read already)
     jb .n
 .big:
+    cmp byte [es:si + FFD_ID], FFC_HELP ; (H's to read, and no launch's)
+    je .n
     cmp byte [ff_card], FFK_VGA ; (the VGA's picture: in the bracket)
     jne .cnt
     cmp byte [es:si + FFD_ID], FFC_ART
@@ -1306,8 +1311,6 @@ ff_main:
     jz .go                      ; tap too short to be down when the map is
     xor ah, ah                  ; read (bz_exitchk reads both ways too)
     int 16h
-    cmp al, 27
-    je .done
     ; A TAP SHORTER THAN A FRAME (FLIPPER-SPEC 22): the map is the keys held
     ; at one instant, so a key pressed and let go between two frames was
     ; never in it - a flipper that did not flip. A typed key is its press,
@@ -1315,25 +1318,39 @@ ff_main:
     ; and the engine sees one frame of it. (A Shift types nothing: those two
     ; are only ever the map's.)
     push ax
-    mov bl, ah
-    and bx, 7Fh
-    mov cl, bl
-    and cl, 7
-    mov al, 1
-    shl al, cl
-    mov cl, 3
-    shr bx, cl
+    call ff_kbit
+    pop dx                      ; (DL = the character, DH the scancode)
+    call ff_fresh               ; (a press, whatever the map has: H's, and a
+    jnc .old                    ; key's that help left masked)
+    not al
+    and [ff_hmask + bx], al
+    not al
+    cmp dh, FF_KS_H
+    jne .old
+    mov byte [ff_hprev], 0
+.old:
+    test [ff_hmask + bx], al    ; (pressed under help and not up since: its
+    jnz .drain                  ; repeats are nobody's either - ff_help)
+    cmp dl, 27
+    je .done
     push ds
     mov di, [ff_ekmap]
     mov ds, [ff_eds]
     or [di + bx], al
     pop ds
-    pop ax
+    mov al, dl
     or al, 20h
     cmp al, 'f'
     je .done
     jmp short .drain
 .go:
+    cmp word [ff_hent + FFD_ULEN], 0 ; H: THE HELP PAGES (FLIPPER-SPEC 66),
+    je .nohelp                  ; where the table has them
+    call ff_hkey
+    jnc .nohelp
+    call ff_help
+    jmp .frame
+.nohelp:
     FF_ECALL FFE_FRAME          ; AL = FFX_*, BL/BH an effect, DX:CX the period
     push ax
     cmp bl, 0FFh                ; THE SOUND, once a frame and AFTER its work
@@ -1405,6 +1422,321 @@ ff_main:
 .out:
     pop es
     ret
+
+; ff_kbit - AH = a scancode: AL = its bit in the key map's byte BX. Clobbers
+; CL
+ff_kbit:
+    mov bl, ah
+    and bx, 7Fh
+    mov cl, bl
+    and cl, 7
+    mov al, 1
+    shl al, cl
+    mov cl, 3
+    shr bx, cl
+    ret
+
+; ff_fresh - a key has been typed: CF = 1 when it is a PRESS WHATEVER THE KEY
+; MAP SAYS. The map is advice (SPEC.md 9.7): a key whose break was lost reads
+; as down, so its next press is no edge in it. But a key that is held types
+; again within half a second and then ten times a second, so a code after
+; FF_SILENT ticks with none typed is a finger's. (A Shift types nothing: one
+; whose break was lost comes right when it is next pressed and let go.)
+; [ff_htick] = the last typed code's tick. Keeps every register
+FF_SILENT   equ 14              ; 0.77 s; the XT's first repeat is at 0.5
+ff_fresh:
+    push ax
+    push cx
+    push dx
+    call OSAPI_GET_TICKS
+    mov cx, ax
+    xchg ax, [ff_htick]
+    sub cx, ax
+    cmp cx, FF_SILENT
+    cmc                         ; CF = 1: that long, or longer
+    pop dx
+    pop cx
+    pop ax
+    ret
+
+; =============================================================================
+; THE HELP PAGES (FLIPPER-SPEC 66): H, from a game in any state or attract. A
+; loop of the spine's own between two frames - the engine is not called while
+; it runs, so nothing of the game moves - and the video module draws
+; (FFV_HELP, ffhelp.inc). The chunk is read into the module's room, which it
+; can make again; the VGA alone takes a claim, for as long as help is open.
+; =============================================================================
+; ff_hfind - at a launch, the head in: [ff_hent] = the table's help pages'
+; directory entry (FFD_ULEN 0: none), and a segment over the module's room.
+; Clobbers AX, BX, CX, DX, SI, DI
+ff_hfind:
+    push es
+    xor ax, ax
+    mov [ff_hent + FFD_ULEN], ax
+    mov [ff_hpage], al
+    mov [ff_hprev], al
+    push ds
+    pop es
+    mov di, ff_hmask
+    mov cx, 8
+    rep stosw
+    mov al, FFC_HELP
+    xor dl, dl
+    call ff_find
+    jc .r
+    mov es, [ff_vds]
+    mov ax, [es:FFM_HROOM]
+    mov cx, [es:FFM_HROOM + 2]
+    mov [ff_hroom], cx
+    sub cx, FFH_TAIL
+    cmp [ff_ent + FFD_ULEN], cx
+    ja .r                       ; (more than the room takes: no help)
+    mov cl, 4
+    shr ax, cl
+    mov cx, [ff_hroom]
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    shr cx, 1
+    mov dx, [ff_vds]
+    mov bl, SEG_SUB
+    call OSAPI_SEG
+    jc .r
+    mov [ff_hseg], dx
+    mov si, ff_ent
+    mov di, ff_hent
+    push ds
+    pop es
+    mov cx, FFD_SIZE / 2
+    rep movsw
+.r:
+    pop es
+    ret
+
+; ff_hkey - the frame's map, before the engine has it: a key that went down
+; under help is taken out until it has come up ([ff_hmask]). -> CF = 1: H went
+; down. Clobbers AX, BX, DX, DI
+ff_hkey:
+    push es
+    mov es, [ff_eds]
+    mov di, [ff_ekmap]
+    cmp byte [ff_hmon], 0
+    je .h
+    xor bx, bx
+    xor dx, dx
+.m:
+    mov al, [es:di + bx]
+    and al, [ff_hmask + bx]
+    mov [ff_hmask + bx], al
+    or dl, al
+    not al
+    and [es:di + bx], al
+    inc bx
+    cmp bl, 16
+    jb .m
+    mov [ff_hmon], dl
+.h:
+    mov al, [es:di + (FF_KS_H >> 3)]
+    pop es
+    and al, 1 << (FF_KS_H & 7)
+    mov ah, al
+    xchg al, [ff_hprev]
+    not al
+    and al, ah
+    jz .r                       ; (CF = 0)
+    stc
+.r:
+    ret
+
+; ff_help - help is open until H or Esc. Clobbers everything but DS, ES
+ff_help:
+    push es
+    push ds
+    pop es
+    mov di, ff_kmap             ; the keys down now: a page is not turned by
+    call OSAPI_KEY_MAP          ; one of them, and one held right through is
+    mov si, ff_kmap             ; the game's still
+    mov di, ff_hopen
+    mov cx, 8
+    rep movsw
+    call ff_hread
+    mov al, [fs_paus]           ; (P had it paused: it stays so)
+    push ax
+    call fs_pause
+    mov word [ff_hclm], 0
+    cmp byte [ff_card], FFK_VGA
+    jne .rd
+    mov ax, (FFH_VGAB + 15) / 16
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P
+    mov al, FFEN_MEM
+    jnc .got
+    jmp .no
+.got:
+    mov [ff_hclm], dx
+.rd:
+    call OSAPI_FILE_HERE        ; IS IT STILL OUR DISK? Standing where we stand
+    call OSAPI_FILE_GOTO_QM     ; asks, when the drive's motor has stopped: a
+    jc .bad                     ; read by itself would take the clusters it
+    push ds                     ; knows off whatever disk is there, and keep
+    pop es                      ; them (SPEC.md 18.9.1.1)
+    mov si, ff_hent
+    mov di, ff_ent
+    mov cx, FFD_SIZE / 2
+    rep movsw
+    mov dx, [ff_hseg]
+    mov ax, [ff_hroom]
+    call ff_rdchunk
+    jc .bad
+    call OSAPI_FONT_GLYPHS      ; DX:SI = 32 to 126, eight bytes each
+    mov es, [ff_hseg]
+    mov di, [ff_hroom]
+    sub di, FFH_GLYB
+    mov cx, FFH_GLYB / 2
+    push ds
+    mov ds, dx
+    rep movsw
+    pop ds
+    mov ah, FFHV_OPEN
+    mov dx, [ff_hclm]
+    FF_VCALL FFV_HELP
+    jc .bad
+    mov [ff_hn], al
+.page:
+    mov al, [ff_hpage]
+    cmp al, [ff_hn]
+    jb .p1
+    xor al, al
+    mov [ff_hpage], al
+.p1:
+    mov ah, FFHV_PAGE
+    FF_VCALL FFV_HELP
+    call ff_fresh               ; (what a held key typed while the disk was
+                                ; read or the page drawn is not after a silence)
+.wait:
+..@ff_t_hwait:
+    mov ah, FFHV_TICK
+    FF_VCALL FFV_HELP
+    call ff_hread               ; AX = the keys that went down
+    test ax, FF_HK_SHUT
+    jnz .shut
+    test ax, FF_HK_NEXT
+    jnz .next
+    test ax, FF_HK_PREV
+    jz .wait
+    dec byte [ff_hpage]
+    jns .page
+    mov al, [ff_hn]
+    dec ax
+    mov [ff_hpage], al
+    jmp short .page
+.next:
+    inc byte [ff_hpage]
+    jmp short .page
+.shut:
+    mov ah, FFHV_SHUT
+    FF_VCALL FFV_HELP
+    xor bx, bx                  ; the keys down now that were not as help
+    xor dx, dx                  ; opened are nobody's until they are up
+.m:
+    mov al, [ff_hopen + bx]
+    not al
+    or al, [ff_hmask + bx]      ; (nor one the last help left that is still down)
+    and al, [ff_kmap + bx]
+    mov [ff_hmask + bx], al
+    or dl, al
+    inc bx
+    cmp bl, 16
+    jb .m
+    mov [ff_hmon], dl
+    call .free
+    jmp short .out
+.bad:                           ; the room has been read into: its map again
+    mov ah, FFHV_MEND
+    FF_VCALL FFV_HELP
+    call .free
+    mov al, FFEN_DISK
+.no:                            ; the display says why, about three seconds
+    mov ah, 100
+    mov es, [ff_eds]
+    mov bx, [es:FFE_NOTEP]
+    mov [es:bx], ax
+.out:
+    call ff_fresh               ; (nor what it typed while help was shut)
+    mov word [ff_klat], 0
+    pop ax
+    or al, al
+    jnz .r
+    call fs_resume
+.r:
+    pop es
+    ret
+.free:
+    mov dx, [ff_hclm]
+    or dx, dx
+    jz .f
+    call OSAPI_MEM_FREE
+.f:
+    ret
+
+; ff_hread - the map and the typed keys: AX = help's own keys that have gone
+; down since the last look, a bit each in ff_hkeys's order. [ff_kmap] is left
+; as the map with the typed keys in it. Clobbers BX, CX, DX, SI, DI; ES = DS
+FF_HK_PREV  equ 0007h           ; ff_hkeys's bits
+FF_HK_NEXT  equ 0078h
+FF_HK_SHUT  equ 0180h
+FF_HK_N     equ 9
+ff_hread:
+    push ds
+    pop es
+    mov di, ff_kmap
+    call OSAPI_KEY_MAP
+    mov byte [ff_hfr], 0
+.d:
+    mov ah, 1
+    int 16h
+    jz .k
+    xor ah, ah
+    int 16h
+    call ff_kbit
+    or [ff_kmap + bx], al
+    call ff_fresh
+    jnc .d
+    mov [ff_hfr], ah
+    jmp short .d
+.k:
+    mov si, ff_hkeys + FF_HK_N - 1
+    xor dx, dx
+    xor di, di                  ; DI = the one that is a press by ff_fresh
+    std
+.l:
+    lodsb
+    mov ah, al
+    shl di, 1
+    cmp al, [ff_hfr]
+    jne .o
+    inc di
+.o:
+    call ff_kbit
+    and al, [ff_kmap + bx]
+    neg al                      ; CF = it is down
+    rcl dx, 1
+    cmp si, ff_hkeys
+    jae .l
+    cld
+    not di
+    and [ff_hk], di
+    mov ax, dx
+    xchg ax, [ff_hk]
+    not ax
+    and ax, dx
+    ret
+ff_hkeys:   db 4Bh, FF_KS_LSHIFT, 2Ch       ; left, Left Shift, Z: back
+            db 4Dh, FF_KS_RSHIFT, 35h, 32h  ; right, Right Shift, slash, M: on
+            db FF_KS_H, 01h                 ; H, Esc: shut
+%if $ - ff_hkeys != FF_HK_N
+ %error "FF_HK_N is ff_hkeys's length"
+%endif
 
 ; -----------------------------------------------------------------------------
 ; THE SOUND (FLIPPER-SPEC 14; apps/flipper/ffsnd.inc is the module, included
@@ -1730,6 +2062,19 @@ FFVAR ff_ppar, 2                ; ...and the pose store's behind them (0: none)
 FFVAR ff_next, 4                ; where the table's next read would follow
 FFVAR ff_ent, FFD_SIZE          ; a directory entry
 FFVAR ff_ent2, FFD_SIZE         ; ...and one kept across the load module's drop
+FFVAR ff_hent, FFD_SIZE         ; HELP (ff_help): its chunk's directory entry
+FFVAR ff_hseg, 2                ; ...a segment over the module's room...
+FFVAR ff_hroom, 2               ; ...the room's bytes
+FFVAR ff_hclm, 2                ; ...the VGA's claim, while help is open
+FFVAR ff_hk, 2                  ; ...its keys, as ff_hread last saw them
+FFVAR ff_htick, 2               ; the last typed code's tick (ff_fresh)
+FFVAR ff_hfr, 1                 ; a scancode that is a press by it, this look
+FFVAR ff_hopen, 16              ; ...the map as help opened
+FFVAR ff_hmask, 16              ; ...keys that are nobody's until they are up
+FFVAR ff_hmon, 1                ; (there is one)
+FFVAR ff_hprev, 1               ; H, last frame
+FFVAR ff_hpage, 1               ; the page it was last shut on
+FFVAR ff_hn, 1                  ; its pages
 FFVAR ff_hp2, 2                 ; the Hercules's picture's second claim, made
 FFVAR ff_hlen, 2                ; early with its clips (ff_hclips); its band's bytes
 FFVAR ff_cur, FSEQ_SIZE         ; the table file's read cursor

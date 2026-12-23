@@ -157,8 +157,8 @@ inside its picture (the tool refuses one that does not).
 
 ## The bytes
 
-One chunk for every card. Proposed: id 27, `FFC_HELP`, card 255, stored
-packed (the engine track assigns the id; 26 is proposed for attract's).
+One chunk for every card. Id 28, `FFC_HELP`, card 255, stored
+packed.
 Words are low byte first; offsets are from the chunk's first byte.
 
     +0    byte    1 (this format)

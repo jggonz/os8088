@@ -23736,6 +23736,9 @@ $(BUILD)/flipper.bin: apps/flipper/flipper.asm apps/flipper/ffabi.inc apps/flipp
 # ATTRACT (FLIPPER-SPEC 64): the engine's attract module, the table's show
 $(BUILD)/ffeng.bin: apps/flipper/ffattr.inc
 $(BUILD)/EVENTHZN.FFT: docs/plans/floppy-flipper/sim/attract.json
+# HELP (FLIPPER-SPEC 66): the video modules' part, the table's pages
+$(BUILD)/ffvga.bin $(BUILD)/ffcga.bin $(BUILD)/ffherc.bin: apps/flipper/ffhelp.inc
+$(BUILD)/EVENTHZN.FFT: docs/plans/floppy-flipper/sim/help.json
 $(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) $(BUILD)/ffk640.bin tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP) $(PKGZBSTAMP)
 	python3 tools/ffsize.py --build $(BUILD)
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(FF_BINS) $(BUILD)/ffk640.bin) --part-compress $(PKGZBFMT)

@@ -64,7 +64,6 @@ KS_DOWN     equ 50h
 KS_ENTER    equ 1Ch
 KS_S        equ 1Fh
 KS_F        equ 21h
-KS_H        equ 23h
 KS_ALT      equ 38h
 KS_N        equ 31h
 KS_L        equ 26h
@@ -79,8 +78,9 @@ ffe_hdr:
     dw ffe_head                 ; FFE_HEADP
     dw ffe_kmap                 ; ...and where the spine puts OSAPI_KEY_MAP's
                                 ; 16 bytes before every FFE_FRAME
-%if $ - ffe_hdr != FFE_HEADP + 4
- %error "ffeng: the header's two pointers follow the verbs"
+    dw ffe_note                 ; ...and where it asks for a line of ours
+%if $ - ffe_hdr != FFE_HEADP + 6
+ %error "ffeng: the header's three pointers follow the verbs"
 %endif
 
 ; a video verb: BX = the module's data, a far call through the vector
@@ -1603,6 +1603,13 @@ ffe_ptext:  db '     PAUSED     ', '   P RESUMES    '
 %if $ - ffe_ptext != 2 * FFW_COLS
  %error "the pause's text is two lines of FFW_COLS"
 %endif
+%if FF_TABLE = 1                ; (640K has no pages to refuse)
+ffe_ntext:  db ' HELP NEEDS THE ', '   GAME DISK    '
+            db '   NOT ENOUGH   ', 'MEMORY FOR HELP '
+%if $ - ffe_ntext != 4 * FFW_COLS
+ %error "help's two refusals are two lines of FFW_COLS each"
+%endif
+%endif
 ffe_wantm:  db 0, 4, 0, 6, 10
 ffe_wantl:  db 19, 17, 18, 0FFh, 43, 0FFh, 3, 4, 5, 0FFh, 13, 14, 15, 16, 0FFh
 
@@ -2111,6 +2118,14 @@ ffe_display:
     mov ax, 0200h
     jmp .sig
 .l13:
+    mov al, [ffe_note]          ; help could not be had (FLIPPER-SPEC 66): why,
+    or al, al                   ; for as long as the spine said
+    jz .l13n
+    mov ah, 5
+    dec byte [ffe_note + 1]
+    jnz .sig
+    mov byte [ffe_note], 0
+.l13n:
     call ffa_words              ; ATTRACT (ffattr.inc): its page of words
     jc .sig
     ; THE SKILL SHOT'S PAGE (sim/DISPLAY-SKILL.md; FLIPPER-SPEC 58.5): up
@@ -2357,6 +2372,13 @@ ffe_dline1:
     mov si, [ffe_l + FFL_TEXT]  ; (the page's one: PLUNGE FOR)
     add si, [si + FFW_SKILL]
 .d1b:
+    cmp byte [ffe_dsig + 1], 5
+    jne .d1c
+    mov si, ffe_ntext
+    cmp byte [ffe_dsig], FFEN_DISK
+    je .d1c
+    add si, 2 * FFW_COLS
+.d1c:
     call ffa_text               ; ATTRACT (ffattr.inc): a page's two lines
     mov ax, 0301h               ; the first line, bright...
     test byte [ffe_dpend], 2
@@ -3241,7 +3263,6 @@ ffe_keys:
     FFE_KEY KS_1, 1
     FFE_KEY KS_2, 2
     FFE_KEY KS_S, 4
-    FFE_KEY KS_H, 8
     FFE_KEY KS_P, 16
     FFE_KEY KS_F, 32
     FFE_KEY KS_ESC, 64
@@ -3266,12 +3287,8 @@ ffe_keys:
     or ah, FFS_RATE2
 .k3:
     test al, 4
-    jz .k4
-    xor ah, FFS_FINE
-.k4:
-    test al, 8
     jz .k5
-    xor ah, FFS_SLOW
+    xor ah, FFS_FINE
 .k5:
     test al, 16
     jz .k6
@@ -4978,6 +4995,7 @@ ffe_k:      times FFK_SIZE db 0         ; the video module's card block
 ffe_vv:     times 4 * FFV_NVERB db 0    ; the video verbs' far vectors
 ffe_kmap:   times 16 db 0               ; OSAPI_KEY_MAP's copy (the spine's)
 ffe_set:    db 0                        ; FFS_*
+ffe_note:   db 0, 0                     ; the spine's: a line of ours, and frames
 ffe_kprev:  db 0
 ffe_kprev2: db 0
 ffe_caln:   db 0

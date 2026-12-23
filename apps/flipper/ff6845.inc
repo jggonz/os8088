@@ -78,13 +78,7 @@ FV_BLURO    equ FV_ROLL + FFB_NROLL * 4 * FV_RSZ ; blur, when it shares
 
 ; --- the header and the card block ----------------------------------------------
 ffv_hdr:
-    db 'FFM', 'V', FF_ABI, FFV_NVERB
-    dw ffv_end
-    dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
-    dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
-    dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
-    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate
-    times FFM_CARD - ($ - $$) db 0
+    FFV_HEADER                  ; (ffabi.inc: the verbs, help's room)
     dw FV_KIND
     dw FV_VRPORT
     dw FV_VRBITS
@@ -2151,6 +2145,8 @@ ffv_boxw:
     FV_BLOCK 5
     FV_BLOCK 6
 
+%include "ffhelp.inc"           ; THE HELP PAGES (FLIPPER-SPEC 66)
+
 ; --- data -----------------------------------------------------------------------
     align 2, db 0
 ffv_blktab: dw ffv_blk2, ffv_blk3, ffv_blk4, ffv_blk5, ffv_blk6
@@ -2237,6 +2233,6 @@ ffv_osh:    db 0
     FFCOV_VARS
 ffv_buf0:   times FV_BW * FV_BL db 0
 ffv_buf1:   times FV_BW * FV_BL db 0
-    align 2, db 0
+    align 16, db 0              ; (a segment is laid over it: ffhelp.inc)
     FFCOV_MAP                   ; (last: the cover's fine map, 0 on the disk)
 ffv_end:
