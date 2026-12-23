@@ -30,20 +30,6 @@ BALLS = [("bit", "Bit", "ball/out2/k640-ball-bit.json", "A 0 and a 1. The digits
          ("faces", "Faces", "ball/out/k640-ball-5.json", "The PC's own characters 1 and 2.")]
 
 
-def T(s, x, y, level=3, font="3x5", **k):
-    return dict(op="text", font=font, x=x, y=y, s=s, level=level, **k)
-
-
-HEAD = [T("{SCORE}", None, 0, 3, "5x7", align="center"), dict(op="box", x=2, y=8, w=60, h=1, level=1)]
-# PAGES THE PAGE NEEDS AND kscenes.json HAS NOT: parts came to the model after it was written. Its own format.
-MORE = dict(
-    needparts=HEAD + [T("{CARD} CARD", None, 10, 3, align="center"), T("NEEDS {N} PART{S}", None, 16, 2, align="center", blink="on"),
-                      T("NEEDS {N} PART{S}", None, 16, 1, align="center", blink="off")],
-    findparts=HEAD + [T("EARN PARTS", None, 10, 3, align="center"), T("BUG CHIPS CPU", None, 16, 2, align="center")],
-    drivelit=HEAD + [T("SHOOT DRIVE A", None, 10, 3, align="center"), T("RUN {PROGRAM}", None, 16, 2, align="center")],
-    total=HEAD + [T("RECALC TOTAL", None, 10, 3, align="center"), T("{POINTS}", None, 16, 3, align="center", blink="on")])
-
-
 def rd(*p):
     with open(os.path.join(*p), encoding="utf-8") as f:
         return f.read()
@@ -81,13 +67,7 @@ def clips():
 
 def pages():
     d = json.loads(rd(UP, "clips", "kscenes.json"))
-    out = [dict(name=p["name"], elements=p["elements"]) for p in d["pages"]]
-    for p in out:
-        for e in p["elements"]:
-            if e.get("s") == "CARD IN {NEXT}":                   # eight chips are a part now, not a card
-                e["s"] = "PART IN {NEXT}"
-    assert not set(MORE) & {p["name"] for p in out}
-    return dict(sprites=d["sprites"], pages=out + [dict(name=k, elements=v) for k, v in MORE.items()])
+    return dict(sprites=d["sprites"], pages=[dict(name=p["name"], elements=p["elements"]) for p in d["pages"]])
 
 
 def props():

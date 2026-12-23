@@ -111,7 +111,8 @@ json.dump(out,open(${JSON.stringify(f)},"w"))`);
     });
     ok(!t[0].length, "seven minutes of games with the engine beside them: the tune, or the sting over it, is the state's " + t[0].join("; "));
     ok(t[1].length > 10 && t[2] < 3, `songs heard: ${t[1].join(" ")}; longest silence ${t[2]} s`);
-    const live = await p.evaluate(async () => { document.getElementById("mute").click(); document.getElementById("mute").click(); await new Promise(r => setTimeout(r, 900)); return [k640.snd.how, !!k640.snd.send, k640.snd.ctx.state]; });
+    const live = await p.evaluate(async () => { const m = document.getElementById("mute"), says = [m.textContent]; k640.snd.how || m.click(); says.push(m.textContent); m.click(); says.push(m.textContent); m.click(); says.push(m.textContent); await new Promise(r => setTimeout(r, 900)); return [k640.snd.how, !!k640.snd.send, k640.snd.ctx.state, says.join(" / ")]; });
+    ok(live[3] === "Sound starts with the first key / Sound is on / Sound is off / Sound is on", "the button says what is so: " + live[3]);
     ok(live[1], "a button wakes the sound: " + live.join(" "));
   }
 
@@ -196,6 +197,13 @@ json.dump(out,open(${JSON.stringify(f)},"w"))`);
     ok(r[4] <= r[5] * 0.02, `with a clip up a third of a second and the ball held, no display was whole in view on ${r[4]} of ${r[5]} images`);
     r = await p.evaluate(() => { const g = k640.game; fresh(1); go(9, () => g.S.state === 0); const pole = g.rolls[0], a = g.skin.id; g.S.turbo = 1; g.run(1 / 60, 0); g.render(); return [a, g.skin.id, g.rolls[0] === pole]; });
     ok(r.join() === "bit,phosphor,true", "Turbo swaps the ball and the roll goes on: " + r.join());
+    r = await p.evaluate(() => {                   // the disk is over the ball in the drive: not one of the ball's colours there while it is
+      fresh(3); const g = k640.game; go(6, () => g.S.state === 0); g.disk(); let under = 0, ball = 0, out = 0;
+      for (let i = 0; i < 150; i++) { g.run(1 / 60, 0); g.render(); if (g.S.state !== K640.ST_DRIVE) continue; let n = 0; for (let y = 388; y < 420; y++) for (let x = 6; x < 32; x++) { const c = g.buf[y * 320 + x]; if (c >= 64 && c < 80) n++; } const d = g.diskPose(); if (d === "in2" || d === "seat") { under++; if (n) ball++; } else if (n) out++; }
+      return [under, ball, out]; });
+    ok(r[0] > 90 && r[1] === 0 && r[2] > 5, `the disk covers the ball on ${r[0]} images and the ball shows on ${r[1]} of them; before and after, on ${r[2]}`);
+    r = await p.evaluate(() => { const g = k640.game, out = []; for (const m of [0, 3, 6]) { k640.start(true); go(3); g.msg = null; g.S.mode = m; g.S.mode_t = 999; g.event(K640.EV.CARDFULL, 1, {score: 0}); out.push(!!g.msg); g.msg = null; g.event(K640.EV.NEEDPARTS, 0x21, {score: 0}); out.push(!!g.msg); } return out.join(); });
+    ok(r === "true,true,false,false,false,false", "a full slot's page, or one short of parts, never covers a program's or BOOT's: " + r);
     ok(!errors.length, "no page error " + (errors[0] || ""));
   }
 
@@ -221,9 +229,9 @@ json.dump(out,open(${JSON.stringify(f)},"w"))`);
     ok(await d.evaluate(() => k640.game.S.state === 0 && k640.game.S.fp[1] > 0), "a flipper key gets off the bus and lifts the flippers"); await d.keyboard.up("ArrowRight");
     await d.keyboard.press("KeyP"); const t = await d.evaluate(() => k640.game.S.t); await d.waitForTimeout(200); ok(await d.evaluate(t => k640.game.S.t === t, t), "P pauses"); await d.keyboard.press("KeyP");
     if (dir) { await d.waitForTimeout(700); await d.screenshot({path: path.join(dir, "desk.png")}); await d.evaluate(() => document.querySelectorAll("details").forEach(d => { d.open = true; })); await d.screenshot({path: path.join(dir, "desk-all.png"), fullPage: true}); }
-    await d.evaluate(() => { const g = k640.game; k640.start(false); g.S.score = 702900; g.event(K640.EV.GAMEOVER, 0, {score: 0, kb: 0, ball: 3}); document.getElementById("mute").click(); });
+    await d.evaluate(() => { const g = k640.game; k640.start(false); g.S.score = 702900; g.event(K640.EV.GAMEOVER, 0, {score: 0, kb: 0, ball: 3}); if (k640.snd.on) document.getElementById("mute").click(); });
     await d.reload(); await d.waitForFunction(() => window.k640);
-    ok(await d.evaluate(() => k640.game.high === 702900 && !k640.snd.on && document.getElementById("mute").textContent === "Sound off"), "the best score and the mute are remembered");
+    ok(await d.evaluate(() => k640.game.high === 702900 && !k640.snd.on && document.getElementById("mute").textContent === "Sound is off"), "the best score and the mute are remembered");
     ok(!errors.length, "no page error " + (errors[0] || ""));
   }
   await browser.close();

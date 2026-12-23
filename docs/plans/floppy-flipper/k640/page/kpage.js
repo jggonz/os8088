@@ -230,7 +230,7 @@
     event(c, a, was) {
       const S = this.S, name = M.EV_NAMES[c], st = this.stat, got = S.score - was.score, map = this.D.map[name], fit = S.cards;
       this.at[name] = this.now; this.at[name + a] = this.now; this.seen.events[name] = (this.seen.events[name] || 0) + 1;
-      if (map && map[0] && !(name === "LAUNCH" && S.clip === 1)) this.sound("fx", this.D.sfx.indexOf(map[0]) + (map[1] === 0x80 ? a : map[1] === 0xC0 ? a & 7 : 0));
+      if (map && map[0] && !(name === "LAUNCH" && S.clip === 1)) this.sound(name === "PART" ? "fxlate" : "fx", this.D.sfx.indexOf(map[0]) + (map[1] === 0x80 ? a : map[1] === 0xC0 ? a & 7 : 0));
       if (/^(CAP|SLING|CHIP|PCHIT|SPEAKER|DRIVESHUT|FAN|BUG|SWITCH|FLIP|CARD)$/.test(name) && this.now - this.hitAt > 0.06) this.hitAt = this.now;
       switch (name) {
         case "LAUNCH": if (S.clip === 1) this.fx("post"); if (!this.savedBall) this.newBall(); this.savedBall = false; this.touch("launch"); break;
@@ -241,8 +241,9 @@
           st.cards++; this.overlay("upgrade"); this.at["card" + (a * 3 + fit[a] - 1)] = this.now;
           if (a === CARD.SOUND) this.sound("fit", fit[1]); else this.sound("sting", "scard");       // SOUND's answer is the tune itself, at the bar
           this.say(M.CARD_NAMES[a].toLowerCase() + fit[a], 3, 3); break;
-        case "CARDFULL": this.sound("sting", "sfull"); this.say("cardfull", 2, 2, {CARD: M.CARD_NAMES[a], POINTS: commas(got)}); for (let i = 0; i < 3; i++) this.at["card" + (a * 3 + i)] = this.now; break;
-        case "NEEDPARTS": this.fx("driveshut"); this.need = S.parts + (a >> 4); this.say("needparts", 2, 2, {CARD: M.CARD_NAMES[a & 15], N: a >> 4, S: a >> 4 > 1 ? "S" : ""}); break;
+        case "CARDFULL": this.sound("sting", "sfull"); if (!S.mode) this.say("cardfull", 2, 2, {CARD: M.CARD_NAMES[a], POINTS: commas(got)});      // a program's page is not covered
+          for (let i = 0; i < 3; i++) this.at["card" + (a * 3 + i)] = this.now; break;
+        case "NEEDPARTS": this.need = S.parts + (a >> 4); if (!S.mode) this.say("needparts", 2, 2, {CARD: M.CARD_NAMES[a & 15], N: a >> 4, S: a >> 4 > 1 ? "S" : ""}); break;
         case "PART": this.touch("parts"); break;
         case "CAP": this.overlay("hit"); this.touch("charge"); this.touch("wind", undefined, 0.6); this.touch("packet", undefined, 0.4); break;
         case "FAN": this.touch("fan"); this.touch("wind"); break;
@@ -432,7 +433,7 @@
         case "drive": return this.ready() ? blink(0.12) : st === M.ST_DRIVE ? blink(0.06) : this.driveLit() ? (S.cards[3] === 3 ? 1 : blink()) : S.cards[3] === 3 ? 0.6 : 0;
         case "prog": return S.mode === k + 1 ? blink(0.18) : S.progs >> k & 1 ? 1 : 0;
         case "boot": return S.mode === 6 ? 1 : this.ready() ? blink(0.12) : 0;
-        case "switch": return S.kickback ? 1 : this.since("SWITCH") < 0.6 ? blink(0.05) : 0;
+        case "switch": return S.kickback || this.since("SWITCH") < 0.17 ? 1 : 0;       // lit until its handle is over
         case "turbo": return S.turbo ? 1 : S.hot ? blink(0.12) * 0.5 : S.cards[4] ? 0.45 : 0;
         case "anykey": return st === M.ST_WAIT ? blink(0.4) : st === M.ST_BUS ? blink(0.2) : 0.1;
         case "save": return S.save_t ? (S.save_t < 2.5 * this.rate ? blink(0.12) : 1) : this.since("SAVED") < 1.5 ? blink(0.08) : 0;

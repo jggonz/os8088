@@ -336,3 +336,12 @@ sfx tilt     inst fxbuzz prio 7 sens 255 : t=10 n=f4 v=15 ; t=10 n=b3 v=15 legat
 sfxspk tilt : t=8 n=f4 j=31 ; t=8 n=b3 j=31 ; t=20 n=f3 s=-8 j=63
 sfx drain    inst fxsyn prio 7 sens 255 : t=28 n=g4 s=-12 v=13
 sfxspk drain : t=24 n=g4 s=-16 j=3
+
+; --- PARTS (at the end, so that no effect before them changes its number) ----------------------
+; a part earned: two quick notes up. It comes on the step of what earned it, whose own effect is
+; the louder news, so it WAITS for the effect slot to be idle (sfx.map says so)
+sfx part     inst fxhit prio 4 sens 255 : t=3 n=c6 v=12 ; t=6 n=e6 v=13
+sfxspk part : t=2 n=c6 ; t=3 n=e6
+; a slot that wants more parts than there are: two low notes down, over the slot's own chirp
+sfx needparts inst fxhit prio 6 sens 255 : t=4 n=a3 v=15 ; t=8 n=e3 v=15
+sfxspk needparts : t=4 n=a3 ; t=5 n=e3

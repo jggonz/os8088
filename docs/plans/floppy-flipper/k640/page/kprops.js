@@ -32,7 +32,7 @@
     }
     return true;
   };
-  G.ballSeen = function () { const n = this.D.props.length && this.diskPose(); return old.ballSeen.call(this) && !(this.S.state === M.ST_DRIVE && n && n !== "none" && n !== "in1"); };
+  G.ballSeen = function () { const n = this.D.props.length && this.diskPose(); return old.ballSeen.call(this) && !(this.S.state === M.ST_DRIVE && n && n !== "none"); };
   G.diskPose = function () {
     const p = this.P("disk"), S = this.S;
     if (!p || S.state !== M.ST_DRIVE) return null;
@@ -46,7 +46,7 @@
     // the drive: its door, the disk over the ball, the head on its arm
     if (S.gate === 0) this.put(this.P("door"), "shut"); else on("door", null, this.since("CARD3"));
     const d = this.diskPose();
-    if (S.state === M.ST_DRIVE) this.ball(this.rolls[0], S.x >> 8, line(S.y));       // (render() draws no ball while the disk covers it)
+    if (d === "in1") this.ball(this.rolls[0], S.x >> 8, line(S.y));       // the disk is coming over it; from `in2` to `in2` it covers the ball, and no ball is drawn
     if (d) { this.put(this.P("disk"), d); if (d === "seat" && (p = this.P("head"))) this.put(p, at(this.plays(p), this.clipAge(), true) || "t0"); }
     for (let i = 0; i < 3; i++) on("cap" + i, null, this.since("CAP" + i));
     on("sling", null, this.since("SLING"));
