@@ -3769,3 +3769,72 @@ the show's own 4.
   table's song** (`ff_sndopen`), and the first frame's want cuts to the
   attract song at the next bar: a bar of the wrong song at every launch,
   left for the spine's owner (one call's argument in `ff_main`).
+
+## 61. The skill shot's page, and a plunger that ends a clip (E14)
+
+`sim/DISPLAY-SKILL.md` and `sim/CLIPS-RULE.md` 4b, ported. (This is
+section 58's round; the cover took 60 meanwhile.)
+
+**4b.** In `ffe_display`, once an image, after the clip's start: a clip
+that shows while the state is `ST_PLAY` and there is a charge stops
+(`.cstop`: the words are owed again). The launch's two seconds no longer
+cover a pull.
+
+**The page is up** when no clip shows, the state is `ST_PLAY` and no ball
+moves (`ffe_held`'s answer for this image) - asked every image the display
+looks at its words, holding nothing. While it is up there is no message
+(the one showing is taken down), and the status page takes no turn. It is
+a KIND of the display's text, 4 (0 an objective, 1 a message, 2 the
+pause, 3 an attract page), with the signature
+
+    the wanted lane | the blink << 2 | (the notch + 1, or 0) << 3
+
+where the blink is the lamps' own turn (`[ffe_bk]`: the wanted lane's lamp
+and its cell pulse together) and the notch is `(pull - 1) >> 1`.
+
+**What is sent.** Line A is the table file's `PLUNGE FOR`; line B and the
+mode's clock are not written while the page is up; dot rows 16 to 23 are
+the PICTURE, a fifth thing the engine may owe (`[ffe_dpend]` bit 16, sent
+before the words' lines). `ffe_skillpic` makes its eight rows of sixteen
+canvas bytes - the arrow's two or dark, three cells of four, two dark -
+from the table file's pictures and hands them to `FFV_DTEXT` with AL = 4,
+new: the module compares each row with its text layer, stores from the
+first byte that differs and marks the span to the last that does, so a
+blink is four bytes on six rows and a move of the aim two bytes on four.
+It forgets line 2's words (they are not on their rows any more).
+
+- **Coming up**, the picture and the words go onto the text layer at once,
+  whatever the frame has left (no ball moves). Left to the frame's budget,
+  a row written first showed what the last words had left on it, and on
+  the CGA the words took over a second behind the blink's pictures.
+- **Coming down** (the kind changes from 4): the rows are sent dark first,
+  then both lines and the clock, each as the frame's budget allows, as
+  after any change of words.
+
+**The pictures are the table file's** (`FFC_SCENES` #0, `FFW_SKILL`, 224
+bytes): the line; six cells of 8 rows x 4 bytes - hollow, bright, dim,
+and each with the aim in it; the arrow, 8 rows x 2. `tools/fftable.py`
+reads them out of the page's own source (`sim/ffui.js` `SKILL_*`), so the
+engine holds none and a table may draw its own. The plunge's objective,
+which shows while the ball climbs the lane, is SKILL SHOT / BLINKING LANE.
+
+**Checked** by `tests/flipper/ffe9.py`, whose model now says the page
+(from the state's words alone: the clip, the state, the gate, the ball's
+place and speed, the charge, the wanted lane, the lamps' blink) and says a
+clip is over when the plunger is drawn. A new phase plays it: a ball
+saved and served, `launch` to its end, the page for a second and a half,
+the plunger held through all four notches to the stop, let go. Beside the
+glass's verdict of section 55 (a band is the model's of the last second)
+the page has its own: from its first second on, its words and picture are
+the model's of the last 5 images - a blink is 6, 5 and 4 images - but for
+single images caught in the refresh they are written in.
+
+Measured 2026-12-23 (MartyPC), each card: the page up on 374 to 551
+images, both halves of the blink, the aim in each of the three cells and
+the arrow, all nine pulls; the page's verdict holds on all three; VGA and
+CGA hold every verdict. **The Hercules does not hold the glass's**: beside
+the arrival at the other display that section 55 left (6 images), line B
+waited more than a second on 4 images after a mode's end (14 in a run made
+beside two others). Not found: whether that is this round's (a different
+game is played since the launch speeds changed, and an image carries the
+plunger's look and the page's tests) or was there.
