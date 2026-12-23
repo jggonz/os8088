@@ -2957,9 +2957,10 @@ ffv_iy0:    dw 0
 ffv_iy1:    dw 0
 ffv_ng:     dw 0                ; the new box's first address on the glass...
 ffv_og:     dw 0                ; ...and the old one's
-ffv_r80:                        ; a box's rows and a union's, in addresses
+ffv_r80:                        ; a box's rows, a union's, a loose thing's cell's:
+                                ; in addresses
 %assign ffv_i 0
-%rep FFV_SLINES + 8
+%rep 2 * FFV_SLINES + 1
             dw ffv_i * FFV_STRIDE
  %assign ffv_i ffv_i + 1
 %endrep

@@ -438,6 +438,7 @@ CELL = dict(vga=dict(BUG=(12, 30), CARD=(7, 30), PART=(5, 20), CHIP=(8, 18), PC=
             cga=dict(BUG=(12, 30), CARD=(6, 30), PART=(4, 20), CHIP=(7, 18), PC=(6, 26)),
             herc=dict(BUG=(12, 48), CARD=(6, 48), PART=(4, 32), CHIP=(7, 30), PC=(6, 42)))
 SLOTS = ("BUG", "CARD", "PART", "CHIP", "PC")
+assert max(h for _, h in CELL["vga"].values()) <= 32, "ffvga.asm ffv_r80 has 32 lines of a cell"
 
 
 def side_boxes():

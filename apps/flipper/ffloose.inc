@@ -421,68 +421,20 @@ ffv_lcell:
     mov si, [ffv_lsl]
     cmp byte [si + LS_ON], 0
     je .whole
-    mov ax, [si + LB_A]         ; the thing's box in the cell's: [ffv_lin]
-    sub ax, [ffv_lb + LB_A]
+    mov cx, [si + LB_A]         ; the thing's box in the cell's: from CX, line
+    sub cx, [ffv_lb + LB_A]     ; BX, to DX and AX
     jb .whole
-    mov dx, ax
+    mov dx, cx
     add dx, [si + LB_W]
     cmp dx, [ffv_lb + LB_W]
     ja .whole
     mov bx, [si + LB_Y]
     sub bx, [ffv_lb + LB_Y]
     jb .whole
-    mov cx, bx
-    add cx, [si + LB_H]
-    cmp cx, [ffv_lb + LB_H]
-    ja .whole
-    mov [ffv_lin], ax
-    mov [ffv_lin + 2], bx
-    mov [ffv_lin + 4], dx
-    mov [ffv_lin + 6], cx
-    xor ax, ax                  ; above it, the cell wide
-    xor dx, dx
-    mov bp, bx
-    mov bx, [ffv_lb + LB_W]
-    call .strip
-    mov dx, [ffv_lin + 6]       ; below it
-    mov bp, [ffv_lb + LB_H]
-    sub bp, dx
-    xor ax, ax
-    mov bx, [ffv_lb + LB_W]
-    call .strip
-    xor ax, ax                  ; left of it
-    mov bx, [ffv_lin]
-    call .side
-    mov ax, [ffv_lin + 4]       ; right of it
-    mov bx, [ffv_lb + LB_W]
-    sub bx, ax
-    call .side
-    call .ball
-    jmp short .nb
-.side:
-    mov dx, [ffv_lin + 2]
-    mov bp, [ffv_lin + 6]
-    sub bp, dx
-.strip:                         ; BX addresses by BP lines (either may be 0) at
-    or bx, bx                   ; address AX, line DX of the cell
-    jz .sr
-    or bp, bp
-    jz .sr
-    push bx
-    push ax
-    mov ax, dx
-    call ffv_mul80              ; (clobbers BX)
-    pop bx
-    add ax, bx
-    pop bx
-    mov si, ax
-    add si, [ffv_lk]
-    mov di, [ffv_ltb]
-    mov di, [di + FFLS_C]
-    add di, ax
-    jmp ffv_lcopy
-.sr:
-    ret
+    mov ax, bx
+    add ax, [si + LB_H]
+    cmp ax, [ffv_lb + LB_H]
+    jbe .round
 .whole:
     mov si, [ffv_lk]
     mov di, [ffv_ltb]
@@ -491,19 +443,78 @@ ffv_lcell:
     mov bp, [ffv_lb + LB_H]
     call ffv_lcopy
     call .ball
-    jmp short .nb
+    mov si, [ffv_lsl]
+    cmp byte [si + LS_ON], 0
+    je .sr
+    call ffv_lsave
+    mov si, [ffv_lsl]
+    jmp .paste
+.sr:
+    ret
+.round:
+    mov [ffv_lin], cx
+    mov [ffv_lin + 2], bx
+    mov [ffv_lin + 4], dx
+    mov [ffv_lin + 6], ax
+    mov bp, bx
+    or bp, bp                   ; above it, the cell wide
+    jz .r1
+    xor ax, ax
+    mov bx, [ffv_lb + LB_W]
+    call .strip
+.r1:
+    mov bx, [ffv_lin + 6]       ; below it
+    mov bp, [ffv_lb + LB_H]
+    sub bp, bx
+    jz .r2
+    shl bx, 1
+    mov ax, [ffv_r80 + bx]
+    mov bx, [ffv_lb + LB_W]
+    call .strip
+.r2:
+    mov bx, [ffv_lin + 2]       ; its own first line in the cell
+    mov bp, [ffv_lin + 6]
+    sub bp, bx
+    shl bx, 1
+    mov ax, [ffv_r80 + bx]
+    mov [ffv_lin + 2], ax
+    mov bx, [ffv_lin]           ; left of it
+    or bx, bx
+    jz .r3
+    push bp
+    call .strip
+    pop bp
+.r3:
+    mov ax, [ffv_lin + 4]       ; right of it
+    mov bx, [ffv_lb + LB_W]
+    sub bx, ax
+    jz .r4
+    add ax, [ffv_lin + 2]
+    call .strip
+.r4:
+    call .ball
+    call ffv_lsave              ; and what it keeps, whole
+    mov si, ax
+    mov di, [ffv_ltb]
+    mov di, [di + FFLS_C]
+    add di, [ffv_lin]
+    add di, [ffv_lin + 2]
+    mov bx, [ffv_lsl]
+    mov bp, [bx + LB_H]
+    mov bx, [bx + LB_W]
+    jmp ffv_lcopy
+.strip:                         ; BX addresses by BP lines from AX in the cell
+    mov si, ax
+    add si, [ffv_lk]
+    mov di, [ffv_ltb]
+    mov di, [di + FFLS_C]
+    add di, ax
+    jmp ffv_lcopy
 .ball:
     cmp byte [ffv_old], 0
     je .sr
     mov si, ffv_o
     mov ax, [ffv_sold]
-    jmp short .paste
-.nb:
-    mov si, [ffv_lsl]
-    cmp byte [si + LS_ON], 0
-    je .r
-    call ffv_lsave
-    mov si, [ffv_lsl]
 .paste:                         ; the box at SI, kept at AX, over the cell
     mov [ffv_lk], ax
     push si
@@ -528,15 +539,17 @@ ffv_lcell:
 .r:
     ret
 
-; ffv_lkeep - the cell's part under the thing, kept; [ffv_cpos] = where in the
+; ffv_lkeep - the cell's part under the thing, kept; [ffv_lk] = where in the
 ; cell that is
 ffv_lkeep:
+    mov bx, [ffv_ln + LB_Y]
+    sub bx, [ffv_lb + LB_Y]
+    shl bx, 1
+    mov ax, [ffv_r80 + bx]
+    add ax, [ffv_ln + LB_A]
+    sub ax, [ffv_lb + LB_A]
     mov di, [ffv_ltb]
-    mov ax, [di + FFLS_C]
-    mov si, ffv_lb
-    mov dx, [ffv_ln + LB_Y]
-    mov cx, [ffv_ln + LB_A]
-    call ffv_lat
+    add ax, [di + FFLS_C]
     mov [ffv_lk], ax
     push ax
     call ffv_lsave
@@ -583,10 +596,9 @@ ffv_ldraw:
 ; off the list: the first sprite goes down before the second)
 ffv_lowes:
     push ax
-    mov ax, FFJF_SIZE
-    mul bl
-    mov di, ax
-    add di, ffv_fj + FFJ_FLIP
+    shl bx, 1
+    mov di, [ffv_recp + bx]
+    shr bx, 1
     mov ax, [si + LB_A]
     mov [di + FFJF_X], ax
     mov ax, [si + LB_Y]
@@ -615,6 +627,10 @@ ffv_lowes:
     inc si
     jmp short .f
 .off:
+    inc si                      ; (the last of them already: it stays)
+    cmp si, [ffv_oln]
+    je .there
+    dec si
     dec word [ffv_oln]
 .o1:
     cmp si, [ffv_oln]
@@ -628,6 +644,7 @@ ffv_lowes:
     mov si, [ffv_oln]
     mov [ffv_ol + si], bl
     inc word [ffv_oln]
+.there:
     ret
 %else
 ; =============================================================================
