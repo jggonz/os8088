@@ -6375,10 +6375,44 @@ The spine tells the module (`FFL_EGA`, by the display's kind: `ff_pick`), and th
 | Lights Out | 3D9h's bright bit | the same three without theirs (03h, 04h, 07h) |
 | on leaving | R5 to R7 put back | nothing: the next mode's set writes every register |
 
-One word in the link block's end, 5 bytes of the spine's launch, and nothing in an image.
+One word at the link block's end; the CGA's module 96 bytes, the spine 38, the engine 16
+(S), and nothing in an image: 341 clusters of the 360KB disk as before.
 640K's looks by VIDEO card are 3D8h and 3D9h alone and do not show on an EGA: it keeps
 cyan, red and white.
 
 86Box, an XT with an EGA: 59 finished frames of the scripted path, the view over the
 whole table, against the picture for the guest's state: none wrong, every pixel. Attract,
 a game, help, the desktop after it.
+
+### 97.7 86Box: machines never run on before (2026-12-23)
+
+Driven through `tests/flipper`'s own classes with `OS88_EMU=86box` (docs/86BOX.md). On
+each: the window, the launch, attract, a game by keys (Enter, Space, both Shifts, S, H,
+O, Esc), Lights Out, help, the desktop after it, and 59 finished frames of the scripted
+path against the picture for the guest's state. **No timing is claimed: 86Box is not
+cycle exact.**
+
+| machine | the picture | the sound engine |
+|---|---|---|
+| IBM XT, CGA | right by eye | not read |
+| IBM XT, EGA | black before 97.6; then 59 of 59 | not read |
+| IBM XT, Hercules | right by eye | not read |
+| IBM 5150 (1982 BIOS, 256KB and a SixPak), CGA, Sound Blaster 2.0 | 59 of 59 | AdLib open, a song running |
+| the same 5150, Hercules | 59 of 59 | AdLib open, a song running |
+| AT 286, 16 MHz, OTI-067 VGA, 1.44MB disk | 59 of 59 | not read |
+| 386SX, OTI-067 VGA, 1.44MB disk | 59 of 59 | PC speaker, its tone changing |
+
+"The sound engine" is what the guest's own words say it does; nobody listened.
+
+**The Fine scroll cannot be judged there.** 86Box shows a CGA's and a Hercules's frame
+from its first displayed line, so what R5 moves is cut off: the glass shows the right rows
+with the scroll on, and not whether R5 and the start address land in one frame. That
+still rests on MartyPC and wants a real 6845. A Hercules frame of 86Box's has each dot
+drawn one wider, dimmed: a comparison has to take that out first.
+
+**kern_mega**: run by the other session under Bochs, on a VGA, both tables: the disk's
+changes, the sentences, damage, the scores' file (section 85.5's rows in
+`tests/megaport.txt`). NOT run there: the CGA's and the Hercules's modules (Bochs has
+neither card), the step traces and the staged states, attract, the displays, the help
+pages, the whole game, any sound card, a 286, and a compaction while the window's own
+claims stand.
