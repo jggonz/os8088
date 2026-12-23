@@ -64,6 +64,11 @@ ffe_wantl:  db 19, 17, 18, 0FFh, 43, 0FFh, 3, 4, 5, 0FFh, 13, 14, 15, 16, 0FFh
 ffe_cold:   db 58, 63, 63, 44, 60, 63, 24, 48, 63, 10, 28, 58, 14, 10, 44, 16, 4, 30
             db 11, 2, 20, 8, 1, 14, 7, 1, 12, 8, 1, 14, 11, 2, 20, 16, 4, 30
             db 14, 10, 44, 10, 28, 58, 24, 48, 63, 44, 60, 63
+    align 2, db 0
+ffe_finpl:  dd 150 * 256, 240 * 256 ; where the camera is sent between two probes: line
+                                ; 200, which a view coming from below has 50 lines down
+                                ; it - its top above the upper display's (FLIPPER-SPEC
+                                ; 94.2). x, y: square units, 16.8
 ffp_was:    dw 0
 ffp_kk:     dw 0
 ffp_arg:    dw 0

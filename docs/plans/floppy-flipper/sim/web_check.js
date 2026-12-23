@@ -623,11 +623,12 @@ var propsFail = 0;
   var T = DATA.table, scenes = [], worst = {}, bad = [], n = 0, H = T.hole, hl = lineOf(H.y), k, c;
   var jk = DATA.lamps.map(function (l) { return l.name; }).indexOf("jackpot"), JK = DATA.lamps[jk], jkLit = 0, jkBad = 0, jkAfter = 0;
   function cams(line) { var o = [], v; for (v = Math.max(0, line - 199); v <= Math.min(400, line); v += 7) o.push(v); o.push(Math.min(400, line)); return o; }
-  function hole(name, clip, words) { cams(hl).forEach(function (cm) { scenes.push({name: name, clip: clip, x: H.x, y: H.y, cam: cm, words: words, out: words.lock_lit ? lineOf(T.plunger.rest_y) : hl}); }); }
+  function hole(name, clip, words) { cams(hl).forEach(function (cm) { scenes.push({name: name, clip: clip, x: H.x, y: H.y, cam: cm, words: words, out: words.locks === 2 ? 200 : words.lock_lit ? lineOf(T.plunger.rest_y) : hl}); }); }
   hole("the hole", "blackhol", {});
   hole("the hole, open (a mode starts)", "blackhol", {hole_lit: 1});
   hole("the hole in Gravity Shift (a jackpot)", "jackpot", {mode: 2, mode_t: 2000});
   hole("a lock", "lock", {lock_lit: 1, locks: 0});
+  // (no ball comes out of the third lock's hold: a beat follows it, whose view is line 200's - RULES.md, FLIPPER-SPEC 94.2)
   hole("the third lock (the Singularity)", "singular", {lock_lit: 1, locks: 2});
   T.worms.forEach(function (w, wi) {
     cams(lineOf(w.y)).forEach(function (cm) {

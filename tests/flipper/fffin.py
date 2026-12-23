@@ -172,15 +172,24 @@ class Look:
             self.say("the disk's cycle is told 94.2's", (turn, per, lvl, bool(col)) ==
                      ((0xFF, 2) if w["back"] else (1, 6)) + (w["level"], w["cold"]), (turn, per, lvl, col, w))
         if self.card == "vga":
-            base = m.read(g.eat("ffe_cold"), 48) if w["cold"] else m.read(g.vat("ffv_pal") + 3 * 184, 48)
-            run = [bytes(v * w["level"] >> 4 for v in base[3 * i:3 * i + 3]) for i in range(16)]
+            def run_of(w):
+                base = m.read(g.eat("ffe_cold"), 48) if w["cold"] else m.read(g.vat("ffv_pal") + 3 * 184, 48)
+                return [bytes(v * w["level"] >> 4 for v in base[3 * i:3 * i + 3]) for i in range(16)]
+            # (told after an image, a run goes to the DAC in the next one's window)
+            runs = [run_of(w), run_of(rule(before, self.K, self.card))]
             pos = m.read(g.vat("ffv_cyc") + 5, 1)[0]
             dac = []
             for i in range(184, 200):
                 m.outb(0x3C7, i)
                 dac.append(bytes(m.inb(0x3C9) & 63 for _ in range(3)))
-            self.say("the DAC has that run, turned to its place", dac == [run[(i + pos) % 16] for i in range(16)],
-                     (pos, [tuple(v) for v in dac[:4]], [tuple(run[(i + pos) % 16]) for i in range(4)]))
+            self.say("the DAC has that run, turned to its place", any(dac == [run[(i + pos) % 16] for i in range(16)] for run in runs),
+                     (pos, [tuple(v) for v in dac[:4]], [[tuple(run[(i + pos) % 16]) for i in range(4)] for run in runs]))
+        # --- between two probes a display is whole in the view
+        if fin in (1, 2, 3) and st == A["FFST_DRAINED"]:
+            d = self.pic.d
+            ln = 72 if self.card == "herc" else 48
+            self.say("a display is whole in the view, with its frame", any(
+                s["cam"] <= y - d["art"] and s["cam"] + d["view"] >= y + ln + d["art"] for _, y in d["disp"]), s["cam"])
         # --- the words, the song
         kind, idx = m.read(g.eat("ffe_dsig") + 1, 1)[0], m.read(g.eat("ffe_dsig"), 1)[0]
         clip = m.read(g.eat("ffe_clip"), 1)[0]

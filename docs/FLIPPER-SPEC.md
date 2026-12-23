@@ -6301,6 +6301,10 @@ ball move" is right already. `FFST_DRAINED` no longer means that a serve follows
 - **The disk's poses on the CGA and the Hercules** are new (94.4): neither had any. They
   are run only while no ball moves, which is when the view is by the hole and the frame
   has time: a turn in play would be a pose of a kilobyte every few images under a ball.
+- **The camera, between two probes,** goes to line 200 and not to the hole's own, 300: the
+  dead zone's rule then stops a view that comes up from the drain with the upper display
+  whole in it, which says which probe is next, and the locked probes in it too. With 300 it
+  stopped at 250, where no display is.
 - The displays: an objective with the probe's number and what the hole pays, GET READY
   between two, a message at each jackpot, the total. The upper line is the score, as ever.
 - The song is `msingul` from the third lock to the serve after the total, with stings
@@ -6318,4 +6322,27 @@ The module makes the cycle's doubled run again and changes nothing of its clock
 (54): the step that is due is due when it was, and goes to the DAC by the same writes.
 So a cycle never stops for it, and a fade is a call a level. The engine's side is
 `ffe_disk`, asked once a frame; with no finale that is one compare.
+
+### 94.4 The disk's poses (CGA, Hercules)
+
+The disk's index is the phase of a three-armed spiral, so a pose is the plate with the
+index moved on: `sim/props.py` makes two, 11 and 5 of the 16, a third of the run apart, in
+the order that turns it backwards. The bright arms alone, 56 pixels by 44 lines (the rim is
+an even tone on both cards). A driver of its own, `FFJK_DISK` (11): its poses in turn,
+seven a second by the model's clock, while the Singularity runs and no ball moves; it
+counts as a struck prop does, so the quiet walk of 19 looks at it and at little else. Its
+box holds the ring's and the probes', which the module puts back over it (16.3); the ring
+is still while it turns.
+
+### 94.5 What it is held to
+
+- `sim/checks.py` (p): each probe's fall at 140, 120, 100 and 70 steps a second, and the rule.
+- `tests/flipper/ffstg_fin.py`, played by `ffstage.py` (97) in the guest and the model
+  together: whole finales that meet every argument of the event, the third lock in Time
+  Dilation, each jackpot with the hole at its most, a tilt, the total's key. Every word of
+  the model and every event, after every step, on the three cards.
+- `tests/flipper/fffin.py` (rows `flipper-finale-*`): a finale through the real frame, stopped
+  in fifteen places: the model's values, the glass against the picture, the lamps, the mood,
+  the disk's pose and the DAC's sixteen entries, the words, the song, a display whole in the
+  view between two probes; and the late frames.
 

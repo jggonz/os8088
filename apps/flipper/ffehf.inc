@@ -1484,8 +1484,8 @@ ffx_where:
     jne .pl
     cmp word [ffs_hole_serve], 0
     je .pl
-.h3:                            ; (the Singularity's next probe: by the hole)
-    mov si, ffo + FFO_HOLE_X
+.h3:                            ; (the Singularity's next probe: the view that has
+    mov si, ffe_finpl           ; the upper display whole and the probes)
     mov ax, [ffs_fin]
     dec ax
     cmp ax, 3
