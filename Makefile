@@ -23752,6 +23752,13 @@ $(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/K64
 	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/K640.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
+# the TEST engine's disk, in its private tree (FFTEST=1), for the suite's
+# rows to declare in wants=: the inner make is what knows whether it is
+# current, so this rule always asks it
+$(BUILD)/fftest/flipper360.img: FFTEST-ASK
+	$(MAKE) BUILD=$(BUILD)/fftest FFTEST=1 $@
+.PHONY: FFTEST-ASK
+FFTEST-ASK:
 
 .PHONY: wireball wireballdisk wireballtest wireball-pair
 wireball-pair:

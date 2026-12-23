@@ -44,8 +44,8 @@ each image must agree:
                  itself from where the view is, keeps the best score and
                  shows its page; Enter starts the next game
 
-Run by hand; it boots MartyPC. Not a suite row. Exit status 1 when anything
-is wrong.
+It boots MartyPC. Suite rows flipper-attract-<card> (soak). Exit status 1 when
+anything is wrong.
 """
 import argparse
 import json

@@ -4253,6 +4253,22 @@ last in turn, by attract's own path (the show replaced in the guest by one
 group of the two), and holds both lamps' pixels on the finished frame: CGA
 and Hercules, 27 changes each, none wrong after the fix.
 
+### 68.3 The checks are suite rows
+
+The checks under `tests/flipper/` are `soak` rows in `tests/suite.py`,
+`flipper-<name>-<card>` (`soak -k 'flipper*'`): the picture, the trace, the
+played game, the camera, the pause and keys, the states, the clocks, the two
+displays, the cover, attract and the lamp pairs. The disks are `wants=`; the
+test engine's is `build/fftest/flipper360.img`, a `Makefile` rule that asks
+the private tree's own make (`BUILD=build/fftest FFTEST=1`). The rows run
+with `FF_NOBUILD=1`, so no script builds under another row. `ffe1.py` and
+`ffe2.py --played` now exit 1 on a wrong image (they only printed it), and
+`ffe6.py` waits for `ff_unload` on a breakpoint: with `bp_trace` it saw no
+hit and said Esc had not left. **`flipper-displays-vga` and `-herc` are red**
+on this tree (`ffe9.py`, section 63). Not rows: 640K's `ffk2.py` (its table
+file does not build), `ffe7.py`'s `fm` and `refuse` arms, and `ffe2.py`'s
+`--frames`, `--cost` and `--poses`, which measure and judge nothing.
+
 ## 70. A second table: one source, two engines
 
 640K (`docs/plans/floppy-flipper/k640/`) has its own ball step, held states,

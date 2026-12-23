@@ -16,7 +16,8 @@ lamp's own pixels on it. A lamp's own pixels are its strip's, less those of
 the other lamp's place (the rectangle round its palette entries on the VGA's
 plate).
 
-Run by hand; it boots MartyPC. Exit status 1 when anything is wrong.
+It boots MartyPC. Suite rows flipper-lamp-pairs-<card> (soak). Exit status 1
+when anything is wrong.
 """
 import argparse
 import json

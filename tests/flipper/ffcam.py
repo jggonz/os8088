@@ -5,7 +5,7 @@ its mode 1) in CARD lines with the table file's constants
 (tools/fftable.py card_desc), step for step as apps/flipper/ffeng.asm
 ffe_camera has it (FLIPPER-SPEC 49).
 
-Not a suite row. tests/flipper/ffe2.py --camera replays a game through the
+Not a suite row of its own (its verdict is flipper-camera-<card>'s). tests/flipper/ffe2.py --camera replays a game through the
 guest's frame, gives this model what the guest's camera was given on each
 image (the line, the ball's speed, whether a ball is in play, a clip's line)
 and requires the same top line back - so the port is held to the rule image

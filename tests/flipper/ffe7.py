@@ -44,7 +44,8 @@ the glass is the canvas. On the VGA the music run also reads the DAC:
 entries 0 to 95 are the table's at every state (0 to 63 dimmed in Lights Out).
 
 `fm` is the Hercules machine with a Sound Blaster (the AdLib arm); it also
-prices fs_pause's batch. Run by hand; it boots MartyPC. Not a suite row.
+prices fs_pause's batch. It boots MartyPC. Suite rows flipper-states-<card>
+(soak); the `fm` and `refuse` arms are run by hand.
 """
 import argparse
 import struct

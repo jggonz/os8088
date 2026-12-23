@@ -60,7 +60,7 @@ book-keeping says done and the bytes say otherwise.
     --dump FILE   a line an image (% is the card)
     --dres N      PIT counts added to the display's reserve: a slower card
 
-Run by hand; it boots MartyPC. Not a suite row.
+It boots MartyPC. Suite rows flipper-displays-<card> (soak).
 """
 import argparse
 import struct
