@@ -728,3 +728,103 @@ FFEV_LAST   equ FFEV_JACKPOT    ; the tables an event indexes run 0 to this
 FFMAT_WALL  equ 1               ; a cell's material (bits 7-6)
 FFMAT_RUBBER equ 2
 FFMAT_KICK  equ 3
+
+; =============================================================================
+; SHELL - THE DESKTOP WINDOW (FLIPPER-SPEC 55). Everything from here to the
+; file's end is the shell's: its part (apps/flipper/ffshell.asm, kind 'S'),
+; the block the spine keeps for it, the settings file and the table file's
+; picture chunk. tools/ffshart.py and tools/fftable.py read these values.
+; =============================================================================
+FFC_SHOT    equ 26              ; a table's PICTURE for the window, one a
+                                ; desktop: FFD_CARD = FFK_VGA four planes of
+                                ; FFD_A x FFD_B pixels in the desktop's
+                                ; sixteen colours (plane 0 first, a row
+                                ; FFD_A / 8 bytes), FFK_CGA and FFK_HERC one
+                                ; bit a pixel, a set bit lit. They are the
+                                ; file's LAST chunks (tools/ffshart.py relies
+                                ; on it to write a preview table)
+
+; --- the shell's verbs (FFM_KIND 'S'). Every one: ES:DI = the spine's block
+; (FFSB_*), SI = the window; -> AX = FFSA_*, what the spine is to do next ----
+FFSH_PAINT  equ 0               ; W_PAINT: the whole face (the kernel has
+                                ; laid the ground and armed the clip). AX = 1
+                                ; from the spine: its own ground first
+FFSH_KEY    equ 1               ; W_ONKEY: AX = the key
+FFSH_CLICK  equ 2               ; W_ONCLICK: CX, DX = the point
+FFSH_DRAG   equ 3               ; W_ONDRAG: CX, DX = the point
+FFSH_UP     equ 4               ; W_ONMOUSEUP: CX, DX = the point
+FFSH_ABOUT  equ 5               ; WC_ABOUT: the About card, up
+FFSH_NEWPIC equ 6               ; the picture in the buffer changed (or went):
+                                ; the selection's parts of the face, again
+FFSH_NVERB  equ 7
+FFSH_BUFP   equ FFM_VERB + 2 * FFSH_NVERB ; the shell's header: word, the
+                                ; offset of its FFSH_BUFSZ-byte buffer - a
+                                ; table's first sectors while the spine
+                                ; reads them, then the picture, unpacked
+FFSH_BUFSZ  equ 17408           ; the biggest picture (15,360 bytes: 160 x
+                                ; 192 in four planes) and a 2KB read above it
+FFSH_HEADB  equ 2048            ; a table's first bytes, read for its name and
+                                ; its directory (126 entries: one read)
+FFSH_CW     equ 608             ; the window's content: its width on every
+FFSH_HT     equ 272             ; desktop, and its rows on a 480-line one...
+FFSH_HM     equ 198             ; ...a 350 (the Hercules's 348)...
+FFSH_HS     equ 134             ; ...and a 200
+FFSH_BARX   equ 168             ; the launch's bar, on the status line: this
+FFSH_BARR   equ 592             ; far in from its text, to this x
+FFSA_NONE   equ 0               ; FFSH_*'s answers: nothing
+FFSA_PLAY   equ 1               ; ...play the selected table
+FFSA_SEL    equ 2               ; ...the selection moved: its picture, please
+                                ; (then FFSH_NEWPIC)
+FFSA_SAVE   equ 3               ; ...the settings changed: write them
+
+; --- the spine's block for the shell: what outlives the shell part, which is
+; dropped for a game's length ---------------------------------------------------
+FFSB_CARD   equ 0               ; byte: FFK_* the game runs on here (0FFh: no
+                                ; display here can run it)
+FFSB_ART    equ 1               ; byte: FFK_* of the picture this desktop
+                                ; shows (VGA: four planes; an EGA shows it too)
+FFSB_NTAB   equ 2               ; byte: tables found beside the package
+FFSB_SEL    equ 3               ; byte: the one selected
+FFSB_FLAGS  equ 4               ; byte: FFSBF_*
+FFSB_ERR    equ 5               ; byte: the last launch's answer (FFERR_*)
+FFSB_PAGE   equ 6               ; byte: 0 the tables, 1 the options
+FFSB_DMODES equ 7               ; byte: the card's ways of writing the
+                                ; display's lines (2; the Hercules 3)
+FFSB_LAST   equ 8               ; dword: the last game's score
+FFSB_PICW   equ 12              ; word: the picture in the shell's buffer...
+FFSB_PICH   equ 14              ; ...its rows (0: there is none)
+FFSB_EMSG   equ 16              ; word: offset IN THE SPINE of the launch's
+                                ; answer as a sentence (FFSB_ERR not 0)
+FFSB_STX    equ 18              ; word, word: where the status line is in the
+FFSB_STY    equ 20              ; content - the SHELL's, written at every verb:
+                                ; a launch's "Loading" and its bar go there
+FFSB_TIDX   equ 22              ; FFSB_MAXTAB bytes: a listed table's record
+                                ; in the settings (FFY_TAB)
+FFSB_MAXTAB equ 8
+FFSB_CFG    equ 30              ; the settings file's image (FFY_*)
+FFSBF_PLAYED equ 1              ; FFSB_LAST is a game's
+FFSBF_EGA   equ 2               ; the desktop is 350 lines: the picture's rows
+                                ; were thinned to three in four
+
+; --- the settings file, SYSTEM\APPDATA\FLIPPER.CFG (SPEC.md 19.9) --------------
+FFY_MAGIC   equ 0               ; 'FFY', then FFY_VER
+FFY_VER     equ 1
+FFY_SND     equ 4               ; byte: ffsnd.inc's FS_M_* (the device)
+FFY_MUS     equ 5               ; byte: 1 the music plays
+FFY_SET     equ 6               ; byte: FFS_RATE2 | FFS_FINE, as the link takes
+FFY_DLINE   equ 7               ; byte: the display's lines - 0 as the table
+                                ; has them for the card (FFP_DMODE), else 1 +
+                                ; the way: every line, every other, one in
+                                ; three
+FFY_SELN    equ 8               ; 8 bytes: the table last selected (its stem)
+FFY_TAB     equ 16              ; FFY_NTAB records of FFYT_SIZE
+FFY_NTAB    equ 8
+FFYT_FILE   equ 0               ; 8 bytes: the file's stem, space padded (a 0
+                                ; first: the record is free)
+FFYT_FSIZE  equ 8               ; dword: the file's size when the name was read
+FFYT_BEST   equ 12              ; dword: the best score on it
+FFYT_NAME   equ 16              ; 16 bytes: the table's name, NUL padded
+FFYT_SIZE   equ 32
+FFY_SIZE    equ FFY_TAB + FFY_NTAB * FFYT_SIZE ; 272: not a sector multiple, so
+                                ; a rewrite is one sector (apps/os88data.inc)
+FFSB_SIZE   equ FFSB_CFG + FFY_SIZE

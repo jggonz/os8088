@@ -23709,28 +23709,36 @@ $(BUILD)/wirerena360.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 #> [Applications] flipperdisk :: its own floppies with Event Horizon's table file, flipper{,720,120,360}.img
 #> [Knobs] FFTEST=1 :: Floppy Flipper's TEST engine - a batch of the model's steps from inputs the host writes, each step's snapshot logged for tests/flipper/ffe2.py - a knob build, into a private tree (make BUILD=build/fftest FFTEST=1 build/fftest/flipper360.img)
 .PHONY: flipper flipperdisk
-FF_MODS := ffeng ffvga ffcga ffherc ffload
+FF_MODS := ffeng ffvga ffcga ffherc ffload ffshell
 FF_BINS := $(addprefix $(BUILD)/,$(addsuffix .bin,$(FF_MODS)))
 FF_TABLESRC := $(wildcard docs/plans/floppy-flipper/sim/ffsim.py docs/plans/floppy-flipper/sim/eh.table.json docs/plans/floppy-flipper/sim/eh.table.bin docs/plans/floppy-flipper/sim/fftable.py docs/plans/floppy-flipper/art/eh-vga-plate.png docs/plans/floppy-flipper/art/eh-cga-plate.png docs/plans/floppy-flipper/art/eh-herc-plate.png docs/plans/floppy-flipper/ehart.py docs/plans/floppy-flipper/ehlayout.py docs/plans/floppy-flipper/ball/ffball.py docs/plans/floppy-flipper/art/props/*)
 flipper: $(BUILD)/flipper.o88
 $(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm apps/flipper/ffabi.inc apps/flipper/ff6845.inc apps/flipper/ffphys.inc apps/flipper/ffrules.inc apps/flipper/ffvdisp.inc apps/flipper/ffdmd.inc | $(BUILD)
-	$(NASM) -f bin -w+error $(if $(FFTEST),-DFF_TEST) -I apps/ -I apps/flipper/ --before "[map symbols $(BUILD)/$*.map]" -o $@ $<
-$(BUILD)/flipper.bin: apps/flipper/flipper.asm apps/flipper/ffabi.inc apps/flipper/ffsnd.inc drivers/sound/sndpkg.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88ui.inc apps/os88fsxw.inc | $(BUILD)
-	$(NASM) -f bin -w+error -I apps/ -I apps/flipper/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
+	$(NASM) -f bin -w+error $(if $(FFTEST),-DFF_TEST) -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/$*.map]" -o $@ $<
+# SHELL: the desktop window (FLIPPER-SPEC 55). ffshell.bin is its part: the
+# shared controls and the font tools/ffshart.py writes from tools/ffdmd.py's
+# drawing. fflink.inc is two offsets off the engine's map (its score words).
+$(BUILD)/ffshell.bin: apps/os88api.inc apps/os88ui.inc $(BUILD)/ffshart.inc
+$(BUILD)/ffshart.inc: tools/ffshart.py tools/ffdmd.py tools/os88lz.py docs/plans/floppy-flipper/art/eh-vga.png | $(BUILD)
+	python3 tools/ffshart.py --selfcheck --inc $@
+$(BUILD)/fflink.inc: $(BUILD)/ffeng.bin tools/ffshart.py
+	python3 tools/ffshart.py --link $(BUILD)/ffeng.map $@
+$(BUILD)/flipper.bin: apps/flipper/flipper.asm apps/flipper/ffabi.inc apps/flipper/ffsnd.inc drivers/sound/sndpkg.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88fsxw.inc apps/flipper/ffshell.inc apps/os88data.inc $(BUILD)/fflink.inc | $(BUILD)
+	$(NASM) -f bin -w+error -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
 $(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP) $(PKGZBSTAMP)
 	python3 tools/ffsize.py --build $(BUILD)
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-compress $(PKGZBFMT)
-$(BUILD)/EVENTHZN.FFT: tools/fftable.py tools/os88lz.py tools/ffmusic.py apps/flipper/ffabi.inc $(FF_TABLESRC) $(wildcard apps/flipper/music/*) | $(BUILD)
+$(BUILD)/EVENTHZN.FFT: tools/fftable.py tools/os88lz.py tools/ffmusic.py tools/ffshart.py docs/plans/floppy-flipper/art/eh-vga.png apps/flipper/ffabi.inc $(FF_TABLESRC) $(wildcard apps/flipper/music/*) | $(BUILD)
 	python3 tools/fftable.py -o $@ --report
 flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img
 $(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 1440 -o $@ $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
+	python3 tools/os88disk.py --size 1440 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper720.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 720 -o $@ $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
+	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 1200 -o $@ $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
+	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 360 -o $@ $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
+	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 
 .PHONY: wireball wireballdisk wireballtest wireball-pair
 wireball-pair:
