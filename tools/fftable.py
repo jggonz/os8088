@@ -367,6 +367,30 @@ def moon_vga(r, r0, plate_rows):
     return poses
 
 
+def lamp_places(card):
+    """Where each lamp is on a 1bpp or 2bpp card: {record id: (x0, y0, x1,
+    y1)}, the rectangle round its pixels on the VGA's plate (they are its two
+    palette entries), in the card's own pixels and lines. A Hercules line that
+    is part of two world lines holds both. A RECTANGLE, because a Hercules
+    pose's dither reaches pixels the VGA's lamp has none at."""
+    import json
+    exp = json.loads((PROPS_DIR / "props.json").read_text())
+    vga, lines = art("vga")[0], len(art(card)[0])
+    out = {}
+    for r in exp["props"]:
+        if "indices" not in r:
+            continue
+        own = (r["indices"]["core"], r["indices"]["halo"])
+        at = [(x, y) for y, row in enumerate(vga) for x, v in enumerate(row) if v in own]
+        xs, ys = [p[0] for p in at], [p[1] for p in at]
+        x0, x1, y0, y1 = min(xs), max(xs) + 1, min(ys), max(ys) + 1
+        if card == "herc":
+            x0, x1 = 2 * x0, 2 * x1
+            y0, y1 = max(0, herc_line(y0)), min(lines, herc_line(y1))
+        out[r["id"]] = (x0, y0, x1, y1)
+    return out
+
+
 def sprites(card):
     """Every sprite of a card: the three flippers, then the props of
     prop_list out of the table agent's export (art/props/props.json and a
@@ -382,6 +406,7 @@ def sprites(card):
     out = [dict(f, drv=("FLIP",)) for f in flips()[card]]
     perb = {"vga": 4, "cga": 4, "herc": 8}[card]
     props = []
+    places = None if card == "vga" else lamp_places(card)
     for rid, drv in prop_list(card, recs):
         r = recs[rid]
         cls = {"AMBIENT": "AMB"}.get(r["class"], r["class"])
@@ -421,6 +446,25 @@ def sprites(card):
             if card == "herc":
                 data = [[bytes(1 if v else 0 for v in row) for row in pose] for pose in data]
         assert x % perb == 0 and w % perb == 0, r["id"]
+        # ANOTHER LAMP'S PIXELS IN THIS LAMP'S BOX stay the plate's (that lamp
+        # off): a lit pose is cut from a picture with EVERY lamp lit, and would
+        # paint the neighbour on whatever it is. The box is then cut (below) to
+        # this lamp's own pixels, which leaves the neighbours' boxes apart
+        # (FLIPPER-SPEC 68.2; tests/flipper/ffe13.py)
+        if places is not None and drv[0] == "LAMP" and r["id"] in places:
+            mx0, my0, mx1, my1 = places[r["id"]]
+            for pid, (ox0, oy0, ox1, oy1) in places.items():
+                if pid == r["id"]:
+                    continue
+                for j in range(max(y, oy0), min(y + h, oy1)):
+                    for i in range(max(x, ox0), min(x + w, ox1)):
+                        if mx0 <= i < mx1 and my0 <= j < my1:
+                            continue
+                        for k in range(1, n):
+                            if data[k][j - y][i - x] != data[0][j - y][i - x]:
+                                row = bytearray(data[k][j - y])
+                                row[i - x] = data[0][j - y][i - x]
+                                data[k][j - y] = bytes(row)
         # a pose's own lines: those where it or pose 0 differs from... every
         # pose is the plate but for the prop, so the lines any pose differs
         # from pose 0 on are the only ones a change need move

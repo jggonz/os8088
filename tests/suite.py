@@ -28174,6 +28174,83 @@ _PORTED_FROM = FAST + FULL + SOAK   # (a few soak-tier rows sit in the FAST list
 SOAK += _mega_ports(_PORTED_FROM) + _box86_ports(_PORTED_FROM)
 
 
+# -----------------------------------------------------------------------------
+# FLOPPY FLIPPER, Event Horizon (docs/FLIPPER-SPEC.md 68.3): the checks under
+# tests/flipper/, a row a card. THE SECS were taken on MartyPC with three
+# lanes running in parallel (ffe6 and ffe13 alone), not at 1.25x.
+# FF_NOBUILD=1: the images are wants=, built before any row, and no script
+# makes its own. 640K's checks (ffk2.py) are not here: its table file does not
+# build. ffe2.py's --frames, --cost and --poses are measurements and judge
+# nothing.
+_FF_SHIPPED = ("build/flipper360.img", "build/os8088-360.img")
+_FF_TEST = ("build/fftest/flipper360.img", "build/os8088-360.img")
+
+
+def _ff(name, args, wants, why, secs):
+    """flipper-<name>-<card> for every card `secs` has a figure for."""
+    return [Row("flipper-%s-%s" % (name, card), "soak",
+                ["env", "FF_NOBUILD=1"] + py(*(("tests/flipper/" + args[0], card) + args[1:])),
+                float(n), why, needs=("marty", "nasm", "numpy", "pil"), wants=wants)
+            for card, n in secs]
+
+
+SOAK += (
+    _ff("frames-vs-picture", ("ffe1.py",), _FF_SHIPPED,
+        "Is every finished frame the table under the view with the ball where "
+        "the guest says it is, at both ball rates and with the fine scroll "
+        "(FLIPPER-SPEC 8, 65)? The SHIPPED engine's scripted path",
+        (("vga", 65), ("cga", 44), ("herc", 43)))
+    + _ff("trace", ("ffe2.py",), _FF_TEST,
+          "Is the guest's physics and rules the model's, every value after "
+          "every one of 60,000 steps (FLIPPER-SPEC 58.2)? A change to "
+          "ffphys.inc or ffrules.inc that differs from sim/ffsim.py by one "
+          "unit fails here",
+          (("vga", 80), ("cga", 39), ("herc", 38)))
+    + _ff("played", ("ffe2.py", "--played"), _FF_TEST,
+          "The game played with real keys, every finished frame against the "
+          "picture: flippers, props, plunger poses, the ball under the rails "
+          "(FLIPPER-SPEC 44, 58.3, 60)",
+          (("vga", 63), ("cga", 72), ("herc", 80)))
+    + _ff("camera", ("ffe2.py", "--camera"), _FF_TEST,
+          "Is the view's line the dead-zone rule's on every one of 6,144 "
+          "images (FLIPPER-SPEC 49)? tests/flipper/ffcam.py is the rule",
+          (("vga", 105), ("cga", 84), ("herc", 87)))
+    + _ff("pause-keys", ("ffe6.py",), _FF_TEST,
+          "P stops the model and the sound, Esc leaves from a pause and from "
+          "a clip with the sound closed, a typed flipper key is never lost "
+          "and the wheel commits a pose (FLIPPER-SPEC 19, 21, 22)",
+          (("cga", 99),))
+    + _ff("states", ("ffe7.py",), _FF_TEST,
+          "Which song plays in each state of the game, what the clips and the "
+          "display's words do (FLIPPER-SPEC 28, 43, 48)",
+          (("vga", 144), ("cga", 113), ("herc", 115)))
+    + _ff("clocks", ("ffe8.py",), _FF_TEST,
+          "What runs on a clock never stops: palette cycles, lamps, blinks and "
+          "the sound's frame through a replay and a cradled ball "
+          "(FLIPPER-SPEC 54)",
+          (("vga", 47), ("cga", 52), ("herc", 58)))
+    + _ff("displays", ("ffe9.py",), _FF_TEST,
+          "Do both displays show what the game wants, image by image "
+          "(FLIPPER-SPEC 55)? KNOWN RED on the VGA and the Hercules at "
+          "2026-12-23 (one verdict NO each, and its count moves with the "
+          "host's load: FLIPPER-SPEC 63); the CGA holds",
+          (("vga", 141), ("cga", 100), ("herc", 101)))
+    + _ff("cover", ("ffocc.py", "--check"), _FF_TEST,
+          "A ball on the floor is drawn under the ramp's rails and a ball on "
+          "the ramp is whole (FLIPPER-SPEC 60)",
+          (("vga", 48), ("cga", 37), ("herc", 43)))
+    + _ff("attract", ("ffe10.py",), _FF_SHIPPED,
+          "Attract mode against sim/ATTRACT.md, image by image: the pan, the "
+          "lamps, the words, the attract song from the launch, a game begun "
+          "and ended (FLIPPER-SPEC 64, 68.1)",
+          (("vga", 66), ("cga", 54), ("herc", 53)))
+    + _ff("lamp-pairs", ("ffe13.py",), _FF_SHIPPED,
+          "Two neighbouring lamps are each shown in their own state, all four "
+          "combinations: a lamp's lit pose painted the other lit where their "
+          "boxes met (FLIPPER-SPEC 68.2)",
+          (("cga", 57), ("herc", 56))))
+
+
 def _shared(rows, groups):
     """ONE BOOT FOR SEVERAL ROWS' LEGS (tests/vidshare.py; SOAK-SPEED 3,
     docs/plans/soak-speed-2/vid.md). Each group's rows ran one script on

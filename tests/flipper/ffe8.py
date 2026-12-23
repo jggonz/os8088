@@ -33,7 +33,7 @@ WHAT MUST HOLD (each line of the report says yes or NO):
   the blink turns in the image its steps are up or the next;
   the sound's frame is called once for every frame presented.
 
-Run by hand; it boots MartyPC. Not a suite row.
+It boots MartyPC. Suite rows flipper-clocks-<card> (soak).
 """
 import argparse
 import json

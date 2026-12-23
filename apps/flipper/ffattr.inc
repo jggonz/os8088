@@ -307,7 +307,8 @@ ffa_image:
 ; MOVE of the camera's rule 3 - the card's top speed that way, the last step
 ; whatever is left, and at once whichever way the pan was going - to the
 ; nearest line that has the plunger's rest line in the zone; there, the game
-; begins. Else a rest counts down; else one step of the card's first speed,
+; begins. Else a rest counts down; else one step of the card's first speed
+; (one scroll row an image on every card: FLIPPER-SPEC 65),
 ; and at an end the view stands on it, turns and rests half a second. There
 ; is no easing: every step is one row. Clobbers AX, BX, CX, DX, DI
 ; -----------------------------------------------------------------------------
@@ -321,16 +322,6 @@ ffa_cam:
     ret
 .mv:
     mov ax, [bx + FFP_CAM1 + FFPC_S]
-    ; WITH THE FINE SCROLL, HALF A ROW AN IMAGE (FLIPPER-SPEC 65): a card
-    ; whose scroll rows are more than a line (the CGA's 2, the Hercules's 4)
-    ; pans 1 and 2 lines an image, R5 placing the half row. A whole row an
-    ; image is the same on the glass with the fine scroll or without
-    test byte [ffe_set], FFS_FINE
-    jz .whole
-    cmp word [bx + FFP_ROWL], 1
-    jbe .whole
-    shr ax, 1
-.whole:
     cmp byte [ffa_dir], 0
     jg .dn
     neg ax

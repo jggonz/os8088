@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Floppy Flipper E2: the guest's physics against the model, STEP FOR STEP.
 
-Not a suite row. docs/plans/floppy-flipper/sim/ffsim.py is the specification
+Suite rows flipper-trace-, -played- and -camera-<card> (soak). docs/plans/floppy-flipper/sim/ffsim.py is the specification
 and apps/flipper/ffphys.inc its port; this plays one input script through
 both and requires EVERY value of the model's snapshot to match after EVERY
 step (x, y, vx, vy, level, state, the three flippers, score, drops, gate,
@@ -380,6 +380,7 @@ def played(card, images=360):
         g.start()
         m = g.m
         pic = ffe1.Picture(card)
+        ok = True
         top_of = lambda st: st["cam"] // pic.d["rowl"] * pic.d["rowl"]   # noqa: E731
         print("==== %s: the played game, every finished frame against the picture" % card)
         for rate, key, on in (("ball at half refresh", "Digit1", False),
@@ -614,12 +615,14 @@ def played(card, images=360):
                       "riding the cap, %d against the rule" % ("", sorted(plseen), sorted(plback), plride, plbad))
                 if plbad or plseen != set(range(9)):
                     print("     THE PLUNGER'S NINE POSES WERE NOT ALL SHOWN BY THE RULE")
-                    pfail = True
+                    ok = False
+            ok = ok and seen > 0 and not bad
             print("     %-22s THE COVER: the ball's frame lay on cover bits in %d images - drawn UNDER them "
                   "in %d (%d pixels left to the table), whole on the ramp in %d, whole in a long image in %d; "
                   "%d of those wrong" % ("", cst["under"] + cst["ramp"] + cst["withheld"], cst["under"],
                                          cst["hidden"], cst["ramp"], cst["withheld"], cst["wrong"]))
         m.run(); m.key("Escape"); m.advance(frames=30)
+    return ok
 
 
 def poses(card):
@@ -857,7 +860,7 @@ if __name__ == "__main__":
         if a.camera:
             ok = camera(c, a.images if a.images != 360 else 6144) and ok
         elif a.played:
-            played(c, a.images)
+            ok = played(c, a.images) and ok
         elif a.poses:
             poses(c)
         elif a.cost:

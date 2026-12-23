@@ -14,7 +14,7 @@ frame does not choose, counted against the presses the model was handed
 shorter than a frame can be - the map is the keys held at one instant
 (SPEC.md 9.7.3) - and the count says how short.
 
-Run by hand; it boots MartyPC. Not a suite row.
+It boots MartyPC. Suite row flipper-pause-keys-cga (soak).
 """
 import argparse
 import random
@@ -46,6 +46,18 @@ def tap(m, key, hold, gap):
 def word(g, name, n=1):
     v = struct.unpack("<%dH" % n, g.m.read(g.eat(name), 2 * n))
     return v[0] if n == 1 else v
+
+
+def leaves(g):
+    """Esc, and the launch's claims given back (ff_unload) within 20 s."""
+    m = g.m
+    m.bp_exec(g.at("ff_unload"))
+    m.run()
+    m.key("Escape")
+    left = m.wait_stop(20) == "breakpoint"
+    m.bp_exec()
+    m.run()
+    return left
 
 
 def pause(card):
@@ -88,13 +100,7 @@ def pause(card):
         ok.append(("both flippers and the plunger held at once", both & want == want))
         # leaving from a pause
         tap(m, "KeyP", 0.08, 0.4)
-        with M.bp_trace(m, g.at("ff_unload"), log=False) as tr:
-            m.key("Escape")
-            for _ in range(40):
-                if tr.hits:
-                    break
-                secs(m, 0.1)
-            left = bool(tr.hits)
+        left = leaves(g)
         secs(m, 1.0)
         ok.append(("Esc leaves from a pause, the sound closed", left and byte(g.at("fs_arm")) == 0))
         M.write_png_rgb(str(ffe1.OUT / ("e6-%s-left.png" % card)), *m.fbuf())
@@ -103,13 +109,7 @@ def pause(card):
         g.start()                                    # (Enter again, in the window)
         m.pause()
         secs(m, 0.5)
-        with M.bp_trace(m, g.at("ff_unload"), log=False) as tr:
-            m.key("Escape")
-            for _ in range(40):
-                if tr.hits:
-                    break
-                secs(m, 0.1)
-            left = bool(tr.hits)
+        left = leaves(g)
         secs(m, 1.0)
         ok.append(("Esc leaves from the serve's clip", left and byte(g.at("fs_arm")) == 0))
         m.run()
