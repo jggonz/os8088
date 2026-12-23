@@ -7,7 +7,7 @@ function run(name, from, to) {
   const c = {}, band = [], gaps = [], quiet = [], balls = [], stuck = []; let out = 0, play = 0;
   for (let s = from; s <= to; s++) { const g = new Game(T[name], s), a = new Auto(g, s); let last = null, lq = null, bt = 0, sx = 0, sy = 0, st = 0;
     for (let i = 0; i < HZ * 300 && !g.over; i++) { g.step(a.keys()); const b = g.b, l = b.y / 1.2;
-      for (const [id, n] of g.ev) { const k = id === 'flip' ? 'flip ' + n : ['trap','song','gear'].includes(id) ? id + ' ' + n : id; c[k] = (c[k] || 0) + 1; if (id === 'lost') { balls.push(bt / HZ); bt = 0; last = null } if (id === 'flip') { if (last !== null && i - last > 14) gaps.push((i - last) / HZ); last = i } }
+      for (const [id, n] of g.ev) { const k = id === 'flip' ? 'flip ' + n : ['trap','song','gear','lever','job'].includes(id) ? id + ' ' + n : id; c[k] = (c[k] || 0) + 1; if (id === 'lost') { balls.push(bt / HZ); bt = 0; last = null } if (id === 'flip') { if (last !== null && i - last > 14) gaps.push((i - last) / HZ); last = i } }
       if (g.ev.length || b.st !== 'free') { if (lq !== null && b.st === 'free') quiet.push((i - lq) / HZ); lq = i }
       if (b.st !== 'wait' && b.st !== 'over') { bt++; play++; const k = Math.max(0, l / 100 | 0); band[k] = (band[k] || 0) + 1 } if (b.st !== 'free') last = last === null ? null : i;
       if (b.st === 'free') { if (Math.hypot(b.x - sx, b.y - sy) > 5) { sx = b.x; sy = b.y; st = i } else if (i - st > HZ * 4) { stuck.push([b.x | 0, l | 0]); st = i; b.vx += 200 * (g.rnd() - .5); b.vy -= 200 }
