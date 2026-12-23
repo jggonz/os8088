@@ -118,31 +118,203 @@ ffp_mfast0:
     FP_MFAST ffp_x0, 1          ; the first half of two
 ffp_mfast1:
     FP_MFAST ffp_xs, 1          ; the second
-ffp_mfastl:
-    FP_MFAST ffp_xl, -1         ; ffp_move's leave (no bounce off a bounce)
-; ffp_mhit - FP_MFAST found the cell AL solid: the place tried is the ball's
-; and the start is at [bx]. Set as ffp_move has it at its .solid - the place
-; tried at ffp_x1, the ball back at the start - and on into it
+; -----------------------------------------------------------------------------
+; ffp_mhit - FP_MFAST found the cell AL solid: the place tried is the ball's and
+; the move's start is at [bx]. THE USUAL WALL IN REGISTERS (FLIPPER-SPEC 91): a
+; ball that rests or creeps on anything, and a bounce off plain wall - no event,
+; no region asked - reflected and let go from the start along the new velocity
+; without the place put back first. What is left - a kicker, rubber, a leave
+; that is not free - is ffp_move's own lines, from .slow or .lgen. -> CF = 1,
+; ZF = 1. Clobbers everything but DS
+; -----------------------------------------------------------------------------
 ffp_mhit:
-    mov word [ffp_vdirty], 0001h ; (and [ffp_clean] = 0)
-    mov cx, [ffs_x]
-    mov [ffp_x1], cx
-    mov cx, [bx]
-    mov [ffs_x], cx
-    mov cx, [ffs_x + 2]
-    mov [ffp_x1 + 2], cx
-    mov cx, [bx + 2]
-    mov [ffs_x + 2], cx
-    mov cx, [ffs_y]
-    mov [ffp_y1], cx
-    mov cx, [bx + 4]
-    mov [ffs_y], cx
-    mov cx, [ffs_y + 2]
-    mov [ffp_y1 + 2], cx
-    mov cx, [bx + 6]
-    mov [ffs_y + 2], cx
+..@ffp_mv_hit:
+    mov byte [ffp_vdirty], 1
+    mov [ffp_mst], bx
+    mov [ffp_mat], al
     mov word [ffs_hitdrop], -1
-    jmp ..@ffp_mv_hit
+    and ax, 63
+    shl ax, 1
+    add ax, [ffe_l + FFL_TRIG]
+    mov bx, ax
+    mov bp, [bx + FFG_NORMX]    ; BP, DI = the normal
+    mov di, [bx + FFG_NORMY]
+    mov ax, [ffs_vx]            ; DX = vn
+    imul bp
+    push dx
+    mov si, ax
+    mov ax, [ffs_vy]
+    imul di
+    add ax, si
+    pop si
+    adc dx, si
+    FP_R14D
+    or dx, dx
+    jge .leave
+    mov ax, dx                  ; AX = -vn, the speed into the surface
+    neg ax
+    mov cl, [ffp_mat]
+    cmp cl, FFMAT_KICK << 6
+    jb .nk
+    cmp ax, [ffq + FFQ_KICK_MIN]
+    jge .slowj
+.nk:
+    mov ch, 1
+    mov si, dx                  ; SI = j: vn itself for a resting contact,
+    cmp ax, [ffq + FFQ_REST_V]
+    jl .j
+    xor cl, FFMAT_WALL << 6
+    cmp cl, 64                  ; r8(vn x (256 + E_WALL)) for plain wall
+    jae .slowj
+    mov ax, [ffq + FFQ_E_WALL]
+    add ax, 256
+    imul dx
+    add ax, 80h
+    adc dx, 0
+    mov al, ah
+    mov ah, dl
+    mov si, ax
+    xor ch, ch
+.j:
+    mov ax, si
+    imul bp
+    FP_R14D
+    sub [ffs_vx], dx
+    mov ax, si
+    imul di
+    FP_R14D
+    sub [ffs_vy], dx
+    or ch, ch                   ; a resting contact on a slope: a slow ball is
+    jz .leave                   ; eased downhill
+    or bp, bp
+    jz .leave
+    mov ax, [ffs_vx]
+    FP_ABS
+    cmp ax, [ffq + FFQ_CREEP_V]
+    jge .leave
+    mov ax, 2
+    or bp, bp
+    jg .cr
+    neg ax
+.cr:
+    add [ffs_vx], ax
+.leave:
+    ; leave from where the step began, along the new velocity: FP_MFAST's test,
+    ; the place written when it is good and not before
+    mov si, [ffs_vx]
+    mov di, [ffs_vy]
+    cmp byte [ffp_half], 0
+    je .whole
+    sar si, 1
+    sar di, 1
+.whole:
+    mov bx, [ffp_mst]
+    mov ax, di
+    cwd
+    add ax, [bx + 4]
+    adc dx, [bx + 6]
+    cmp dx, 3
+    ja .fail
+    mov cx, ax                  ; BP:CX = y
+    mov bp, dx
+    mov bl, ah
+    mov bh, dl
+    shl bx, 1
+    and bl, 0FCh
+    and ax, 1FFh
+    mov di, [ffp_rowt + bx]
+    cmp ax, [ffp_rowt + bx + 2]
+    jb .r
+    inc di
+.r:
+    cmp di, 300
+    jae .fail
+    mov bx, [ffp_mst]
+    mov ax, si
+    cwd
+    add ax, [bx]
+    adc dx, [bx + 2]
+    mov si, ax                  ; DX:SI = x
+    or dh, dh
+    jnz .fail
+    mov al, ah
+    mov ah, dl
+    shr ax, 1
+    cmp ax, 160
+    jae .fail
+    mov bx, di
+    shl bx, 1
+    mov bx, [ffp_r160 + bx]
+    add bx, ax
+    mov es, [ffe_l + FFL_MAP0]
+    cmp byte [es:bx], 0
+    jne .fail
+    mov bl, [ffp_rowf + di]
+    or bl, bl
+    jnz .sp
+.free:
+    mov [ffs_y], cx
+    mov [ffs_y + 2], bp
+    mov [ffs_x], si
+    mov [ffs_x + 2], dx
+    shr di, 1                   ; the regions' cell: (row >> 1, column >> 1)
+    shr ax, 1
+    mov cx, di
+    mov ah, cl
+    mov [ffp_ckey], ax
+    mov byte [ffp_clean], 1
+    xor ax, ax
+    stc
+    ret
+.sp:                            ; a row the gate's patch or the bank is on
+    test bl, 1
+    jz .sp2
+    cmp ax, [ffp_sg0]
+    jb .sp2
+    cmp ax, [ffp_sg1]
+    jb .fail
+.sp2:
+    test bl, 2
+    jz .free
+    cmp ax, [ffp_sb1]
+    jae .free
+.fail:                          ; not that way: ffp_move's lines go on from here
+    cmp word [ffp_mst], ffs_x   ; (they sent it: all of what is below is done)
+    je .lgenj
+    call .back
+    mov word [ffp_hd], -1
+    mov al, [ffp_mat]
+    and ax, 63
+    call ffp_norm
+    mov ax, [ffp_nx]
+    mov [ffp_mnx], ax
+    mov ax, [ffp_ny]
+    mov [ffp_mny], ax
+    call ffp_move.lgen
+    jmp short .made
+.lgenj:
+    jmp ffp_move.lgen
+.slowj:
+    call .back
+    mov al, [ffp_mat]
+    call ffp_move.hit
+.made:
+    xor ax, ax
+    stc
+    ret
+.back:                          ; the place tried at ffp_x1, the ball back at the
+    push ds                     ; start
+    pop es
+    mov byte [ffp_clean], 0
+    mov si, ffs_x
+    mov di, ffp_x1
+    mov cx, 4
+    rep movsw
+    mov si, [ffp_mst]
+    mov di, ffs_x
+    mov cx, 4
+    rep movsw
+    ret
 
 ; ffp_patch - the byte of the patch at BX (FFH_*) under cell SI, DI, or 0.
 ; ZF by it. Clobbers AX, DX
@@ -423,28 +595,54 @@ ffp_norm:
 ; =============================================================================
 ; ffp_flippers_move - Sim.flippers_move(keys): THE STROKE (see the header).
 ; AL = the keys
+;
+; A FLIPPER THAT HAS STOPPED IS NOT RUN (FLIPPER-SPEC 91): one whose last step
+; left it where it was, still, at its rest or at its swing's end, would be left
+; so by every step until its key changes - down, w + ACC is over the end and is
+; cut to 0 there; up, the same at 0 - and [ffp_fst] says so. So does a tilt,
+; which is a key let go. With no key changed since the last look and all of
+; them stopped the step is two compares: at rest, and with a ball CRADLED on a
+; flipper held up, which ran the whole of it
 ; =============================================================================
 ffp_flippers_move:
-    cmp byte [ffp_frest], 0     ; ALL THREE AT REST and no key that could
-    je .slow                    ; move one (a tilt holds them down too): the
-    test al, FFI_LEFT | FFI_RIGHT ; loop below would leave every word as it
-    jz .idle                    ; is - p, w, what it moved and its cap are
-    cmp word [ffs_tilted], 0    ; all 0 and stay 0 - so it is not run
+    and al, FFI_LEFT | FFI_RIGHT
+    cmp word [ffs_tilted], 0    ; (a tilt holds them down)
+    je .nt
+    xor al, al
+.nt:
+    cmp al, [ffp_fkeys]
+    jne .slow
+    cmp byte [ffp_frest], 0
     je .slow
-.idle:
     ret
 .slow:
-    mov [ffp_k], al
-    xor di, di                  ; DI = any flipper not at rest
+    mov ah, al                  ; AH = the keys that changed
+    xor ah, [ffp_fkeys]
+    mov [ffp_fkeys], al
+    mov di, ax                  ; DI = both
+    mov bp, 1                   ; BP = 0: one of them is moving
     xor bx, bx                  ; BX = 2 i
     mov si, ffo + FFO_FLIP
+    jmp short .f
+.st:
+    mov byte [ffp_fst + bx], 1
+.p4:
+    add si, FFF_SIZE
+    inc bx
+    inc bx
+    cmp bx, [ffe_nfl2]
+    jae .r
 .f:
+    mov dx, di
+    cmp byte [ffp_fst + bx], 0
+    je .run
+    test dh, [si + FFF_KEY]
+    jz .p4
+    mov byte [ffp_fst + bx], 0
+.run:
     mov ax, [ffs_fw + bx]       ; w
-    mov dl, [ffp_k]
     test dl, [si + FFF_KEY]
-    jz .down0
-    cmp word [ffs_tilted], 0
-    jne .down
+    jz .down
     mov cx, [ffq + FFQ_ACC_UP]
     cmp ax, [ffq + FFQ_W_SOFT]
     jl .up
@@ -461,13 +659,6 @@ ffp_flippers_move:
     jle .go                     ; set (ffp_flipper_cap: 7FFFh with WCAP_K 0),
     mov ax, [ffp_wcl + bx]      ; not multiplied every step of the stroke
     jmp short .go
-.down0:                         ; its key is up: AT REST ALREADY (p, w, what
-    mov cx, ax                  ; it moved and its cap all 0), the lines
-    or cx, [ffs_fp + bx]        ; below would leave all four as they are
-    or cx, [ffs_fd + bx]
-    or cx, [ffs_fcap + bx]
-    jnz .down
-    jmp .p4
 .down:
     or ax, ax
     jle .d1
@@ -495,28 +686,24 @@ ffp_flippers_move:
 .p2:
     mov [ffs_fp + bx], dx
     mov [ffs_fw + bx], ax
-    or di, dx
-    or di, ax
     sub dx, cx
     mov [ffs_fd + bx], dx
-    jg .p3                      ; p <= p0: the stroke is over, and the next
-    mov word [ffs_fcap + bx], 0 ; one sets its own cap
-.p3:
-    or di, dx
-    or di, [ffs_fcap + bx]
-.p4:
-    add si, FFF_SIZE
-    inc bx
-    inc bx
-    cmp bx, [ffe_nfl2]
-    jae .p5
-    jmp .f
+    jg .p5
+    mov word [ffs_fcap + bx], 0 ; p <= p0: the stroke is over, and the next
+    jl .p5                      ; one sets its own cap
+    or ax, ax                   ; it did not move and has no speed: stopped, if
+    jnz .p5                     ; it is at an end (a stroke turned in the air
+    or cx, cx                   ; passes through a step like this)
+    jz .stj
+    cmp cx, [ffq + FFQ_SWING0 + bx]
+    jne .p5
+.stj:
+    jmp .st
 .p5:
-    xor al, al                  ; at rest now: all twelve words are 0
-    or di, di
-    jnz .busy
-    inc al
-.busy:
+    xor bp, bp
+    jmp .p4
+.r:
+    mov ax, bp
     mov [ffp_frest], al
     ret
 
@@ -532,7 +719,7 @@ ffp_flippers_move:
 ;                      the stroke ends.
 ;   ffp_flippers_move  a capped stroke is a slow stroke: its rate is held to
 ;                      cap x WCAP_K / 1024, WCAP_MIN at least.
-;   ffp_flipper_power  after a strike on the way up, the ball's speed is
+;   ffp_flipper_hitb   after a strike on the way up, the ball's speed is
 ;                      drawn down to the cap an eighth at a time, while the
 ;                      cap is under VMAX.
 ; CAP0 = 0 switches all of it off.
@@ -583,41 +770,29 @@ ffp_flipper_cap:
 .r:
     ret
 
-; ffp_flipper_power - SI = 2 i, a flipper on its way up that has just struck
-; the ball. Clobbers AX, BX, CX, DX
-ffp_flipper_power:
-    mov cx, [ffs_fcap + si]
-    jcxz .r
-    cmp cx, [ffq + FFQ_VMAX]
-    jge .r
-    jmp ffp_limit
-.r:
-    ret
-
 ; =============================================================================
 ; ffp_flipper_hit - Sim.flipper_hit(i): AX = i. The tapered capsule in the
 ; flipper's own frame, the swept test by the side remembered, the surface's
 ; velocity, the grip. Clobbers everything but DS (BP too)
 ;
-; THE FRONT IS IN REGISTERS (FLIPPER-SPEC 24): from the box test to "no hit"
-; nothing is read back from memory - BP and DI the ball from the pivot, BX and
-; CX the cosine and sine, then BP = wv, DI = aw, DX = u - and what a hit reads
-; later is stored on the way. The box is [ffp_fbox]'s four words (ffp_setup:
-; FBOX either side of the pivot, or the model's fitted box with FBOX_FIT), so
-; the model's switch costs nothing here.
+; Two ways in: ffp_flipper_hit for a ball anywhere, and ffp_flipper_hitb, which
+; is asked with SI = 2 i, for one whose whole units are inside this flipper's band (ffp_fband): it is then
+; within a box and a unit of the pivot, a word's worth, and the high words are
+; not looked at. The box is [ffp_fbox]'s four words (ffp_setup: FBOX either
+; side of the pivot, or the model's fitted box with FBOX_FIT).
+;
+; IN REGISTERS FROM END TO END (FLIPPER-SPEC 91). To the hit: BP and DI the
+; ball from the pivot, BX and CX the cosine and sine, then DI = aw, CX = its
+; side, DX = u, then r and the depth. From .hit: BP and DI the normal, BX and
+; CX the ball's velocity off the surface's, SI what is multiplied. The model
+; puts the ball off the face last; it is done first here, while the depth is in
+; DX: the place and the velocity do not read each other.
 ; =============================================================================
 ffp_flipper_hit:
-    mov byte [ffp_fsz], 0       ; (a side may be set: see .fnone)
-    mov [ffp_i], ax
     mov si, ax
     shl si, 1
-    mov [ffp_i2], si
     mov bx, [ffp_ftab + si]
-    mov [ffp_F], bx
-    mov di, si
-    shl di, 1
-    shl di, 1                   ; DI = 8 i: its box
-    mov ax, [ffs_x]             ; rx, ry: the ball from the pivot, in the box
+    mov ax, [ffs_x]
     mov dx, [ffs_x + 2]
     sub ax, [bx + FFF_PX]
     sbb dx, [bx + FFF_PX + 2]
@@ -625,11 +800,6 @@ ffp_flipper_hit:
     cwd
     cmp cx, dx
     jne .away                   ; (not a word's worth: far outside)
-    cmp ax, [ffp_fbox + di]
-    jl .away
-    cmp ax, [ffp_fbox + di + 2]
-    jg .away
-    mov bp, ax                  ; BP = rx
     mov ax, [ffs_y]
     mov dx, [ffs_y + 2]
     sub ax, [bx + FFF_PY]
@@ -637,7 +807,28 @@ ffp_flipper_hit:
     mov cx, dx
     cwd
     cmp cx, dx
-    jne .away
+    je ffp_flipper_hitb.in
+.away:
+    mov byte [ffp_fsz], 0
+    mov word [ffs_fside + si], 0
+    ret
+
+ffp_flipper_hitb:
+    mov bx, [ffp_ftab + si]
+.in:
+    mov byte [ffp_fsz], 0       ; (a side may be set: see .fnone)
+    mov di, si
+    shl di, 1
+    shl di, 1                   ; DI = 8 i: its box
+    mov ax, [ffs_x]             ; rx, ry: the ball from the pivot, in the box
+    sub ax, [bx + FFF_PX]
+    cmp ax, [ffp_fbox + di]
+    jl .away
+    cmp ax, [ffp_fbox + di + 2]
+    jg .away
+    mov bp, ax                  ; BP = rx
+    mov ax, [ffs_y]
+    sub ax, [bx + FFF_PY]
     cmp ax, [ffp_fbox + di + 4]
     jl .away
     cmp ax, [ffp_fbox + di + 6]
@@ -645,105 +836,112 @@ ffp_flipper_hit:
 .away:
     mov word [ffs_fside + si], 0
     ret
-.near:
-    mov di, ax                  ; DI = ry
-    mov [ffp_ry], ax
-    mov [ffp_rx], bp
-    mov ax, [ffs_fp + si]       ; a = (rest + dir x p) & 1023
-    cmp word [bx + FFF_DIR], 0
-    jg .a1
+.turn:                          ; THE ANGLE'S COSINE AND SINE ARE KEPT for the
+    mov [ffp_cp + si], ax       ; place the flipper is in (a ball cradled on
+    cmp word [bx + FFF_DIR], 0  ; one asks at every step): a = (rest + dir x p)
+    jg .a1                      ; & 1023
     neg ax
 .a1:
     add ax, [bx + FFF_REST]
     and ax, 1023
-    mov [ffp_a], ax
-    mov dx, [ffe_l + FFL_TRIG]
     mov bx, ax
     shl bx, 1
-    add bx, dx
-    mov cx, [bx + FFG_SIN]      ; CX = s
-    mov [ffp_s], cx
+    add bx, [ffe_l + FFL_TRIG]
+    mov cx, [bx + FFG_SIN]
+    mov [ffp_cs + si], cx
     add ax, 256
     and ax, 1023
     mov bx, ax
     shl bx, 1
-    add bx, dx
-    mov bx, [bx + FFG_SIN]      ; BX = c
-    mov [ffp_c], bx
-    mov ax, bp                  ; rx c and rx s, kept on the stack
-    imul bx
-    push dx
-    push ax
-    mov ax, bp
+    add bx, [ffe_l + FFL_TRIG]
+    mov bx, [bx + FFG_SIN]
+    mov [ffp_cc + si], bx
+    jmp short .turned
+.near:
+    mov di, ax                  ; DI = ry
+    mov [ffp_ry], ax
+    mov [ffp_rx], bp
+    mov ax, [ffs_fp + si]
+    cmp ax, [ffp_cp + si]
+    jne .turn
+    mov cx, [ffp_cs + si]       ; CX = s
+    mov bx, [ffp_cc + si]       ; BX = c
+.turned:
+    mov [ffp_i2], si
+    mov ax, bp                  ; wv = r14(ry c - rx s): across the flipper
     imul cx
     push dx
-    push ax
-    mov ax, di                  ; wv = r14(ry c - rx s): across the flipper
+    mov si, ax
+    mov ax, di
     imul bx
-    pop si
     sub ax, si
     pop si
     sbb dx, si
-    add ax, 2000h
-    adc dx, 0
-    shl ax, 1
-    rcl dx, 1
-    shl ax, 1
-    rcl dx, 1
-    mov bp, dx                  ; BP = wv
+    FP_R14D
     mov [ffp_wv], dx
-    mov ax, di                  ; u = r14(rx c + ry s): along it
+    mov ax, bp                  ; u = r14(rx c + ry s): along it
+    imul bx
+    push dx
+    mov si, ax
+    mov ax, di
     imul cx
-    pop si
     add ax, si
     pop si
     adc dx, si
-    add ax, 2000h
-    adc dx, 0
-    shl ax, 1
-    rcl dx, 1
-    shl ax, 1
-    rcl dx, 1                   ; DX = u
-    mov [ffp_u], dx
-    mov di, bp                  ; DI = aw
+    FP_R14D                     ; DX = u
+    mov si, [ffp_i2]
+    mov bx, [ffp_ftab + si]
+    mov di, [ffp_wv]            ; DI = aw, CX = sn
+    mov cx, 1
     or di, di
     jns .aw
     neg di
+    neg cx
 .aw:
-    mov [ffp_aw], di
-    mov si, [ffp_i2]
     cmp word [ffs_fd + si], 0   ; (a stroke beginning with the ball in the
-    jle .nc                     ; box: ffp_flipper_cap's own first test)
+    jle .nc                     ; box: ffp_flipper_cap's own first tests)
+    cmp word [ffs_fcap + si], 0
+    jne .nc
+    mov [ffp_u], dx
+    push cx
     call ffp_flipper_cap
+    pop cx
+    mov bx, [ffp_ftab + si]
     mov dx, [ffp_u]
 .nc:
-    mov word [ffp_hit], 0       ; (the normal and the depth are set by
-    mov bx, [ffp_F]             ; whatever sets the hit)
     or dx, dx
-    jl .ends
+    jl .ends0
     cmp dx, [bx + FFF_LEN]
-    jg .ends
+    jle .side
+.ends0:
+    jmp .ends
+.side:
     ; --- alongside: 0 <= u <= len ---------------------------------------------
-    mov ax, dx
-    imul word [bx + FFF_TAPER]
-    add ax, 8000h
-    adc dx, 0
-    neg dx
-    add dx, [bx + FFF_RB]       ; DX = r = rb - r16(u x taper)
-    mov cx, 1                   ; sn
-    or bp, bp
-    jge .s1
-    mov cx, -1
-.s1:
     mov ax, [ffs_fside + si]    ; side
     or ax, ax
     jz .touch
     cmp ax, cx
     je .touch
     mov cx, ax                  ; the centre line passed through the ball
+    mov ax, dx
+    imul word [bx + FFF_TAPER]
+    add ax, 8000h
+    adc dx, 0
+    neg dx
+    add dx, [bx + FFF_RB]       ; DX = r = rb - r16(u x taper)
     add dx, di
     jmp short .dep
 .touch:
+    mov ax, di                  ; aw - SKIN >= rb, and r is rb at the most:
+    sub ax, [ffq + FFQ_SKIN]    ; clear of the face, with no multiply
+    cmp ax, [bx + FFF_RB]
+    jge .face
+    mov ax, dx
+    imul word [bx + FFF_TAPER]
+    add ax, 8000h
+    adc dx, 0
+    neg dx
+    add dx, [bx + FFF_RB]
     mov ax, dx
     add ax, [ffq + FFQ_SKIN]
     cmp di, ax
@@ -752,25 +950,17 @@ ffp_flipper_hit:
     jg .dep
     xor dx, dx
 .dep:
-    mov [ffp_depth], dx
-    mov word [ffp_hit], 1
     mov [ffs_fside + si], cx
-    jmp short .fhit
-.face:
-    mov [ffs_fside + si], cx    ; (the normal is the hit's alone)
-    ret
-.fhit:
     ; THE FACE'S NORMAL depends on the flipper's place and the side alone, so
     ; it is KEPT (FLIPPER-SPEC 37): a table by the place, both sides, every
-    ; entry ffp_fnorm's - the model's own four multiplies, which were here,
-    ; 0.9k clocks a struck step. An entry is worked out the first time a
-    ; strike meets it or by ffp_nfill, a place an image, whichever is first;
+    ; entry ffp_fnorm's - the model's own four multiplies. An entry is worked
+    ; out the first time a strike meets it or by ffp_nfill, whichever is first;
     ; 8000h, which no 1.14 component is, says "not yet". A flipper the table
-    ; had no room for is worked out every time, as before
+    ; had no room for is worked out every time
     mov di, [ffp_ntb + si]
     or di, di
     jz .fcalc
-    mov ax, [ffs_fp + si]       ; (the place .near made the angle from: nothing
+    mov ax, [ffs_fp + si]       ; (the place .near had the angle for: nothing
     shl ax, 1                   ; moves a flipper inside its own test)
     shl ax, 1
     shl ax, 1
@@ -779,102 +969,59 @@ ffp_flipper_hit:
     jge .ft1
     add di, 4
 .ft1:
-    mov ax, [di]
-    cmp ax, 8000h
+    mov bp, [di]
+    cmp bp, 8000h
     je .ffill
-    mov [ffp_nx], ax
-    mov ax, [di + 2]
-    mov [ffp_ny], ax
-    jmp .hitq
+    mov di, [di + 2]
+    jmp short .hit
+.face:
+    mov [ffs_fside + si], cx    ; (the normal is the hit's alone)
+    ret
+.fcalc:
+    mov di, ffp_du              ; (kept nowhere: a place to write it)
 .ffill:
+    push dx
     push di
+    mov ax, [ffp_cc + si]
+    mov [ffp_c], ax
+    mov ax, [ffp_cs + si]
+    mov [ffp_s], ax
     call ffp_fnorm
     pop di
-    mov [di + 2], ax
-    mov ax, [ffp_nx]
-    mov [di], ax
-    jmp .hitq
-.fcalc:
-    call ffp_fnorm
-    jmp .hitq
-.ends:
-    ; --- off an end: a round cap -----------------------------------------------
+    pop dx
     mov si, [ffp_i2]
-    mov word [ffs_fside + si], 0
-    mov ax, [ffp_u]             ; du
-    mov cx, [bx + FFF_RB]       ; r
-    or ax, ax
-    jle .e1
-    sub ax, [bx + FFF_LEN]
-    mov cx, [bx + FFF_RT]
-.e1:
-    mov [ffp_du], ax
-    mov [ffp_r], cx
-    or ax, ax
-    jns .e2
-    neg ax
-.e2:
-    cmp ax, cx                  ; ad < r and aw < r
-    jl .e3
-    jmp .hitq
-.e3:
-    cmp [ffp_aw], cx
-    jl .e4
-    jmp .hitq
-.e4:
-    FP_DOT [ffp_du], word [ffp_du], [ffp_wv], word [ffp_wv]
-    mov si, ax
-    mov di, dx
-    mov ax, [ffp_r]
-    imul ax
-    cmp di, dx                  ; du^2 + wv^2 < r^2
-    jb .e5
-    ja .e3x
-    cmp si, ax
-    jb .e5
-.e3x:
-    jmp .hitq
-.e5:
-    FP_DOTS [ffp_du], word [ffp_c], [ffp_wv], word [ffp_s]
-    call ffp_r14
-    mov [ffp_dxw], ax
-    FP_DOT [ffp_du], word [ffp_s], [ffp_wv], word [ffp_c]
-    call ffp_r14
-    mov [ffp_dyw], ax
-    mov dx, ax
-    mov ax, [ffp_dxw]
-    call ffp_dir64
-    call ffp_norm
-    FP_DOT [ffp_dxw], word [ffp_nx], [ffp_dyw], word [ffp_ny]
-    call ffp_r14
-    neg ax
-    add ax, [ffp_r]
-    jns .e6
-    xor ax, ax
-.e6:
-    mov [ffp_depth], ax
-    mov word [ffp_hit], 1
-.hitq:
-    cmp word [ffp_hit], 0
-    jne .hit
-    ret
+    mov bp, [ffp_nx]
+    mov [di], bp
+    mov [di + 2], ax
+    mov di, ax
 .hit:
 ..@ffp_t_fhit:
-    ; THE RESPONSE, IN REGISTERS (FLIPPER-SPEC 24): BP and DI the normal, the
-    ; relative velocity and the grip's terms in BX, CX and SI; each product
-    ; scaled where it is made. The model's lines, in its order
+    ; --- IT IS STRUCK: BP, DI the normal, DX the depth, SI = 2 i, BX its record
     mov byte [ffp_vdirty], 1
-    mov bx, [ffp_F]             ; wk = dir x fd x K_W: the surface's velocity
-    mov si, [ffp_i2]            ; at the ball is w x arm
-    mov bp, [ffp_nx]
-    mov di, [ffp_ny]
+    or dx, dx
+    jz .np                      ; (r14(0) = 0: the ball is not moved)
+    mov byte [ffp_clean], 0
+    mov cx, dx
+    mov ax, dx
+    imul bp
+    FP_R14D
+    mov ax, dx
+    cwd
+    add [ffs_x], ax
+    adc [ffs_x + 2], dx
+    mov ax, cx
+    imul di
+    FP_R14D
+    mov ax, dx
+    cwd
+    add [ffs_y], ax
+    adc [ffs_y + 2], dx
+.np:
+    ; the velocity off the surface's, which is w x arm with wk = dir x fd x K_W:
+    ; BX = rvx, CX = rvy (a still flipper's surface is still)
     mov ax, [ffs_fd + si]
     or ax, ax
-    jnz .moving
-    mov [ffp_vsx], ax           ; a still flipper's surface is still: both
-    mov [ffp_vsy], ax           ; products are r16(0) = 0
-    jmp short .vs
-.moving:
+    jz .stand
     imul word [ffq + FFQ_K_W]
     cmp word [bx + FFF_DIR], 0
     jg .w1
@@ -886,117 +1033,179 @@ ffp_flipper_hit:
     imul cx
     add ax, 8000h
     adc dx, 0
-    mov [ffp_vsx], dx
+    mov bx, [ffs_vx]
+    sub bx, dx
     mov ax, [ffp_rx]
     imul cx
     add ax, 8000h
     adc dx, 0
-    mov [ffp_vsy], dx
-.vs:
-    call .rel                   ; rvx, rvy, vn
-    or ax, ax
-    jl .in
-    jmp .push
-.in:
-    mov [ffp_vn0], ax
+    mov cx, [ffs_vy]
+    sub cx, dx
+    jmp short .vn
+.stand:
+    mov bx, [ffs_vx]
+    mov cx, [ffs_vy]
+.vn:
+    mov ax, bx                  ; DX = vn (.rel's lines), into the surface under 0
+    imul bp
+    push dx
+    mov si, ax
+    mov ax, cx
+    imul di
+    add ax, si
+    pop si
+    adc dx, si
+    FP_R14D
+    or dx, dx
+    jge .rj
     mov si, [ffp_i2]
     cmp word [ffs_fd + si], 0
     jne .jb
-    mov dx, [ffq + FFQ_FLIP_REST]
-    neg dx
-    cmp ax, dx
-    jg .j                       ; resting on a still flipper: j = vn, no bounce
+    mov [ffp_vn0], dx
+    mov ax, dx
+    add ax, [ffq + FFQ_FLIP_REST]
+    jle .jb
+    mov si, dx                  ; resting on a still flipper: j = vn, no bounce
+    xor ax, ax                  ; (and vn - j is 0)
+    jmp short .jv
+.rj:
+    jmp .r
 .jb:
-    mov dx, [ffq + FFQ_E_FLIP]
-    add dx, 256
+    push dx
+    mov ax, [ffq + FFQ_E_FLIP]
+    add ax, 256
     imul dx
     add ax, 80h                 ; (r8)
     adc dx, 0
     mov al, ah
     mov ah, dl
-.j:
-    mov cx, ax                  ; CX = j
+    mov si, ax                  ; SI = j
+    pop ax
+    sub ax, si
+    cmp si, -8500               ; (past what the grip's short way is proved for)
+    jge .jv
+    mov ax, 8000h
+.jv:
+    push ax                     ; vn - j, kept for the grip
+    mov ax, si
     imul bp
     FP_R14D
     sub [ffs_vx], dx
-    mov ax, cx
+    sub bx, dx                  ; (the velocity off the surface's, kept up)
+    mov ax, si
     imul di
     FP_R14D
     sub [ffs_vy], dx
-    call .rel                   ; and a little grip: the sliding speed decays
-    mov si, ax                  ; SI = vn
+    sub cx, dx
+    ; A LITTLE GRIP: the sliding speed decays. t = rv - r14(vn2 n), with vn2 =
+    ; r14(rv . n) AFTER the bounce, and shr(t x FRIC_N, 7) comes off. vn2 IS
+    ; vn - j BUT FOR 2 AT THE MOST (a unit normal's roundings: FLIPPER-SPEC 91
+    ; has the bound), so t is right to 2, and t x FRIC_N to 6: unless it stands
+    ; within 6 of a multiple of 128 the shift is what it would have been, and
+    ; the two products of vn2 are not made. Near one, .exact makes them
+    pop si
+    cmp si, 8000h
+    je .exact
+    mov ax, si
     imul bp
     FP_R14D
-    sub bx, dx                  ; BX = tx = rvx - r14(vn nx)
+    push bx
+    sub bx, dx                  ; BX = tx, or 2 from it
     mov ax, si
     imul di
     FP_R14D
-    sub cx, dx                  ; ty = rvy - r14(vn ny)
-    mov si, cx                  ; (.shr7 has CL)
+    push cx
+    sub cx, dx                  ; CX = ty
+%macro FP_GRIP 0
+    FP_ABS
+    cmp ax, [ffp_grl]
+    jae .exact2
+    mov si, ax
+    and si, [ffp_gr3]
+    shl ax, 1
+    add ax, si
+    shl ax, 1                   ; AH = the shift's answer, AL = twice the rest
+    cmp al, 12
+    jb .exact2
+    cmp al, 255 - 13
+    ja .exact2
+    mov al, ah
+    xor ah, ah
+    xor ax, dx
+    sub ax, dx
+%endmacro
     mov ax, bx
-    imul word [ffq + FFQ_FRIC_N]
-    call .shr7
-    sub [ffs_vx], ax
-    mov ax, si
-    imul word [ffq + FFQ_FRIC_N]
-    call .shr7
+    FP_GRIP
+    mov bx, ax
+    mov ax, cx
+    FP_GRIP
+    add sp, 4
+    sub [ffs_vx], bx
     sub [ffs_vy], ax
+    jmp short .gripped
+.exact2:
+    pop cx
+    pop bx
+.exact:
+    call .rel
+    mov si, dx                  ; SI = vn2
+    mov ax, dx
+    imul bp
+    FP_R14D
+    sub bx, dx                  ; tx = rvx - r14(vn2 nx)
+    mov ax, si
+    imul di
+    FP_R14D
+    sub cx, dx                  ; ty = rvy - r14(vn2 ny)
+    mov ax, bx
+    call .grip
+    sub [ffs_vx], ax
+    mov ax, cx
+    call .grip
+    sub [ffs_vy], ax
+.gripped:
     mov si, [ffp_i2]
     mov ax, [ffs_fd + si]
     or ax, ax
     jle .still
-..@ffp_t_pw0:
-    call ffp_flipper_power      ; (fd > 0: a stroke's cap)
+..@ffp_t_pw0:                   ; fd > 0, a stroke's cap (the header above
+    mov cx, [ffs_fcap + si]     ; ffp_flipper_cap): the speed drawn down to it.
+    jcxz .ev                    ; The cap is under VMAX, so the step's own limit
+    cmp cx, [ffq + FFQ_VMAX]    ; has nothing left to do
+    jge .ev
+    call ffp_limit
+    mov byte [ffp_vdirty], 0
 ..@ffp_t_pw1:
-    mov al, [ffp_i]
-    FP_EMIT FFEV_FLIP, al
-    jmp short .push
+.ev:
+    mov ax, [ffp_i2]
+    shr ax, 1
+    mov ah, FFEV_FLIP
+    jmp ffp_emit
 .still:
-    jnz .push                   ; fd == 0, slow into it and slow across: eased
+    jnz .r                      ; fd == 0, slow into it and slow across: eased
     mov ax, [ffq + FFQ_REST_V]  ; off a round end, as in ffp_move
     neg ax
     cmp [ffp_vn0], ax
-    jle .push
+    jle .r
     mov ax, [ffq + FFQ_CREEP_V]
     cmp [ffs_vx], ax
-    jge .push
+    jge .r
     neg ax
     cmp [ffs_vx], ax
-    jle .push
-    mov ax, [ffp_nx]
-    or ax, ax
+    jle .r
+    or bp, bp
     jg .plus
     jl .minus
-    cmp word [ffp_c], 0         ; dead level: toward the tip
+    cmp word [ffp_cc + si], 0   ; dead level: toward the tip
     jge .plus
 .minus:
     sub word [ffs_vx], 2
-    jmp short .push
+    ret
 .plus:
     add word [ffs_vx], 2
-.push:
-    mov ax, [ffp_depth]
-    or ax, ax
-    jz .pr                      ; (r14(0) = 0: the ball is not moved)
-    mov byte [ffp_clean], 0
-    imul word [ffp_nx]
-    call ffp_r14
-    cwd
-    add [ffs_x], ax
-    adc [ffs_x + 2], dx
-    mov ax, [ffp_depth]
-    imul word [ffp_ny]
-    call ffp_r14
-    cwd
-    add [ffs_y], ax
-    adc [ffs_y + 2], dx
-.pr:
+.r:
     ret
-.rel:                           ; BX = rvx = vx - vsx, CX = rvy = vy - vsy;
-    mov bx, [ffs_vx]            ; AX = vn = r14(rvx nx + rvy ny), the normal
-    sub bx, [ffp_vsx]           ; in BP, DI. Clobbers DX, SI
-    mov cx, [ffs_vy]
-    sub cx, [ffp_vsy]
+.rel:                           ; DX = r14(BX x BP + CX x DI). Clobbers AX, SI
     mov ax, bx
     imul bp
     push dx
@@ -1007,24 +1216,96 @@ ffp_flipper_hit:
     pop si
     adc dx, si
     FP_R14D
-    mov ax, dx
     ret
-.shr7:                          ; the model's shr(DX:AX, 7), toward zero -> AX
-    or dx, dx
-    jns .sp
-    not dx
+.gneg:
     neg ax
-    sbb dx, -1
-    call .sp
+    call .grip
     neg ax
     ret
-.sp:
-    mov cl, 7
-    shr ax, cl
-    mov cl, 9
-    shl dx, cl
-    or ax, dx
+.grip:                          ; AX = shr(AX x FRIC_N, 7), toward zero. FRIC_N is
+    or ax, ax                   ; 2 or 3 on every card and is an addition: a shift
+    js .gneg                    ; of a word under 32,768 while |AX| is under
+    cmp ax, [ffp_grl]           ; [ffp_grl] (ffp_setup: 0 for any other FRIC_N)
+    jae .gmul
+    mov dx, ax
+    and dx, [ffp_gr3]
+    shl ax, 1
+    add ax, dx
+    shl ax, 1
+    mov al, ah
+    xor ah, ah
     ret
+.gmul:
+    mul word [ffq + FFQ_FRIC_N]
+    shl ax, 1
+    rcl dx, 1
+    mov al, ah
+    mov ah, dl
+    ret
+.ends:
+    ; --- off an end: a round cap -----------------------------------------------
+    mov word [ffs_fside + si], 0
+    mov ax, dx                  ; du
+    mov cx, [bx + FFF_RB]       ; CX = r
+    or ax, ax
+    jle .e1
+    sub ax, [bx + FFF_LEN]
+    mov cx, [bx + FFF_RT]
+.e1:
+    mov [ffp_du], ax
+    or ax, ax
+    jns .e2
+    neg ax
+.e2:
+    cmp ax, cx                  ; ad < r and aw < r
+    jge .r
+    cmp di, cx
+    jge .r
+    imul ax                     ; du^2 + wv^2 < r^2
+    mov bx, ax
+    mov bp, dx
+    mov ax, di
+    imul di
+    add bx, ax
+    adc bp, dx
+    mov ax, cx
+    imul cx
+    cmp bp, dx
+    ja .r
+    jb .e5
+    cmp bx, ax
+    jae .r
+.e5:
+    mov bx, [ffp_cc + si]
+    mov bp, [ffp_cs + si]
+    push cx
+    mov cx, [ffp_wv]
+    FP_DOTS [ffp_du], bx, cx, bp
+    FP_R14D
+    push dx                     ; dxw
+    FP_DOT [ffp_du], bp, cx, bx
+    FP_R14D                     ; DX = dyw
+    pop ax
+    mov bx, dx
+    mov cx, ax
+    push bx
+    push cx
+    call ffp_dir64
+    call ffp_norm
+    pop bx                      ; BX, CX = dxw, dyw; BP, DI the normal
+    pop cx
+    mov bp, [ffp_nx]
+    mov di, [ffp_ny]
+    call .rel
+    pop cx
+    sub cx, dx                  ; depth = r - r14(d . n), not under 0
+    jns .e6
+    xor cx, cx
+.e6:
+    mov dx, cx
+    mov si, [ffp_i2]
+    mov bx, [ffp_ftab + si]
+    jmp .hit
 
 ; =============================================================================
 ; ffp_bounce - Sim.bounce(n, e, kick): AX = the normal, BX = the restitution,
@@ -1109,6 +1390,54 @@ ffp_herel:
     pop ax
     jmp ffp_cell
 
+; ffp_look - THE BALL'S OWN PLACE, on the floor, in registers (FP_MFAST's test
+; without its move): CF = 0, its cell is FREE and is none the gate's patch or the
+; bank can be on - remembered as a move's is ([ffp_ckey] and AX, [ffp_clean]);
+; CF = 1, ask ffp_here. Clobbers BX, DX, SI, DI, ES
+ffp_look:
+    mov ax, [ffs_y]
+    mov dx, [ffs_y + 2]
+    cmp dx, 3
+    ja .no
+    mov bl, ah
+    mov bh, dl
+    shl bx, 1
+    and bl, 0FCh
+    and ax, 1FFh
+    mov di, [ffp_rowt + bx]
+    cmp ax, [ffp_rowt + bx + 2]
+    jb .r
+    inc di
+.r:
+    cmp di, 300
+    jae .no
+    mov ax, [ffs_x + 1]
+    cmp byte [ffs_x + 3], 0
+    jne .no
+    shr ax, 1
+    cmp ax, 160
+    jae .no
+    cmp byte [ffp_rowf + di], 0
+    jne .no
+    mov bx, di
+    shl bx, 1
+    mov bx, [ffp_r160 + bx]
+    add bx, ax
+    mov es, [ffe_l + FFL_MAP0]
+    cmp byte [es:bx], 0
+    jne .no
+    shr ax, 1                   ; the regions' cell: (row >> 1, column >> 1)
+    shr di, 1
+    mov dx, di
+    mov ah, dl
+    mov [ffp_ckey], ax
+    mov byte [ffp_clean], 1
+    clc
+    ret
+.no:
+    stc
+    ret
+
 ; =============================================================================
 ; ffp_move - Sim.move(dx, dy, half): AX = dx, DX = dy, CL = half. One move and
 ; one lookup; a hit reflects, then leaves from where the step began along the
@@ -1145,7 +1474,7 @@ ffp_move:
     mov [ffp_y1], bx
     mov bx, [ffp_qy + 2]
     mov [ffp_y1 + 2], bx
-..@ffp_mv_hit:
+.hit:
     mov bl, al
     and ax, 63
     mov [ffp_mn], ax            ; n
@@ -1262,16 +1591,10 @@ ffp_move:
 .leave:
 ..@ffp_t_leave:
     ; first choice: leave from where the step began, along the new velocity
-    cmp word [ffs_level], 0     ; (FP_MFAST's way on the floor; when it will
-    jne .lgen                   ; not do, the lines below)
-    mov cl, [ffp_half]
-    mov si, [ffs_vx]
-    sar si, cl
-    mov di, [ffs_vy]
-    sar di, cl
-    call ffp_mfastl
-    jc .lgen
-    ret
+    cmp word [ffs_level], 0     ; (ffp_mhit's way on the floor; when it will not
+    jne .lgen                   ; do it comes back here)
+    mov word [ffp_mst], ffs_x
+    jmp ffp_mhit.leave
 .lgen:
     mov cl, [ffp_half]
     mov ax, [ffs_vx]
@@ -1379,119 +1702,99 @@ ffp_key:
     ret
 
 
+; ffp_clampq - ffp_clamp for who does not want the measure: |vx| + |vy| is never
+; under it, and with that under VMAX there is nothing to do. Clobbers AX, BX, CX,
+; DX, SI, DI
+ffp_clampq:
+    mov ax, [ffs_vx]
+    FP_ABS
+    mov bx, ax
+    mov ax, [ffs_vy]
+    FP_ABS
+    add ax, bx
+    cmp ax, [ffq + FFQ_VMAX]
+    ja ffp_clamp
+    ret
+
 ; =============================================================================
 ; ffp_clamp - Sim.clamp(): |v| held under VMAX. -> AX = m, the speed's measure
 ; =============================================================================
 ffp_clamp:
     mov cx, [ffq + FFQ_VMAX]
-; ffp_limit - the same loop for any limit CX (ffp_flipper_power's cap): while
-; the measure of |v| is over CX, v -= shr(v, 3), both components. -> AX = the
-; measure. IN REGISTERS: the model's loop runs up to a dozen times after a
-; strike, and through memory each pass was 600 clocks (E2: ffp_speed and
-; ffp_slow called in turn); written back once, and not at all when nothing
+; ffp_limit - the same loop for any limit CX (a stroke's cap): while the measure
+; of |v| - the greater of |vx| and |vy| plus (the lesser x 3) >> 3 - is over CX,
+; v -= shr(v, 3), both components. -> AX = the measure. ON THE SIZES: shr() is
+; toward zero, so a component's size shrinks by its own eighth and its sign is
+; put back once, at the end; and v - (v >> 3) never falls as v grows, so the
+; greater stays the greater and is found once. Nothing is written when nothing
 ; was over. Clobbers BX, DX, SI, DI
 ffp_limit:
     mov si, [ffs_vx]
     mov di, [ffs_vy]
-    call .m
-    cmp ax, cx
-    jbe .r
-.slow:
     mov ax, si
-    or ax, ax
-    jns .xp
-    neg ax
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
-    neg ax
-    jmp short .xd
-.xp:
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
-.xd:
-    sub si, ax
-    mov ax, di
-    or ax, ax
-    jns .yp
-    neg ax
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
-    neg ax
-    jmp short .yd
-.yp:
-    shr ax, 1
-    shr ax, 1
-    shr ax, 1
-.yd:
-    sub di, ax
-    call .m
-    cmp ax, cx
-    ja .slow
-    mov [ffs_vx], si
-    mov [ffs_vy], di
-.r:
-    ret
-.m:                             ; ffp_speed's lines on SI, DI
-    mov ax, si
-    or ax, ax
-    jns .mx
-    neg ax
-.mx:
-    mov dx, di
-    or dx, dx
-    jns .my
-    neg dx
-.my:
-    cmp ax, dx
-    ja .mm
-    xchg ax, dx
-.mm:
-    mov bx, dx
-    shl dx, 1
-    add dx, bx
-    shr dx, 1
-    shr dx, 1
-    shr dx, 1
-    add ax, dx
-    ret
-
-; ffp_speed - AX = the model's measure of |v|: the greater of |vx| and |vy|
-; plus (the lesser x 3) >> 3. Clobbers BX, CL, DX
-ffp_speed:
-    mov ax, [ffs_vx]
     or ax, ax
     jns .x
     neg ax
 .x:
-    mov dx, [ffs_vy]
+    mov dx, di
     or dx, dx
     jns .y
     neg dx
 .y:
     cmp ax, dx
-    ja .m
-    xchg ax, dx                 ; AX = the greater, DX = the lesser
-.m:
-    mov bx, dx
-    shl dx, 1
-    add dx, bx
-    mov cl, 3
-    shr dx, cl
-    add ax, dx
+    jb .b
+    call .m
+    ja .la
+    mov ax, bx
     ret
-
-; ffp_slow - v -= shr(v, 3), both components. Clobbers AX, CL
-ffp_slow:
-    mov cl, 3
-    mov ax, [ffs_vx]
-    FP_SHRZ
-    sub [ffs_vx], ax
-    mov ax, [ffs_vy]
-    FP_SHRZ
-    sub [ffs_vy], ax
+.la:
+    call .slow
+    jmp short .w
+.b:
+    xchg ax, dx
+    call .m
+    ja .lb
+    mov ax, bx
+    ret
+.lb:
+    call .slow
+    xchg ax, dx
+.w:
+    or si, si
+    jns .wx
+    neg ax
+.wx:
+    mov [ffs_vx], ax
+    or di, di
+    jns .wy
+    neg dx
+.wy:
+    mov [ffs_vy], dx
+    mov ax, bx
+    ret
+.slow:                          ; AX the greater, DX the lesser
+    mov bx, ax
+    shr bx, 1
+    shr bx, 1
+    shr bx, 1
+    sub ax, bx
+    mov bx, dx
+    shr bx, 1
+    shr bx, 1
+    shr bx, 1
+    sub dx, bx
+    call .m
+    ja .slow
+    ret
+.m:                             ; BX = the measure, and the flags of it to CX
+    mov bx, dx
+    shl bx, 1
+    add bx, dx
+    shr bx, 1
+    shr bx, 1
+    shr bx, 1
+    add bx, ax
+    cmp bx, cx
     ret
 
 ; ffp_near - is the ball within CX of the place at BX (two dwords), in the
@@ -1693,6 +1996,23 @@ ffp_setup:
     inc si
     cmp si, [ffe_nfl2]
     jb .fn0
+    mov ax, 0FFFFh              ; the angles kept (.turn): none yet
+    mov di, ffp_cp
+    mov cx, FFE_NFLMAX
+    rep stosw
+    mov ax, [ffq + FFQ_FRIC_N]  ; the grip's (.grip): FRIC_N 2 or 3 is an
+    dec ax                      ; addition, for a speed 3 x of which is a word
+    dec ax                      ; under 32,768
+    xor dx, dx
+    mov bx, dx
+    cmp ax, 1
+    ja .gr
+    mov dx, 2000h
+    neg ax
+    mov bx, ax
+.gr:
+    mov [ffp_grl], dx
+    mov [ffp_gr3], bx
     mov cl, [ffq + FFQ_DRAG_SH] ; the least speed the drag takes anything from
     mov ax, 1
     cmp cl, 15
@@ -1703,6 +2023,18 @@ ffp_setup:
 .dm:
     mov word [ffp_dragm], 0
 .dm1:
+    mov ax, [ffp_dragm]         ; THE USUAL SPEED, [ffp_vlim]: a measure this or
+    sub ax, 1                   ; under has no drag to lose (a size is never over
+    adc ax, 0                   ; the measure), is in the limit and moves whole -
+    cmp ax, [ffq + FFQ_VMAX]    ; one compare for a step's four
+    jbe .v1
+    mov ax, [ffq + FFQ_VMAX]
+.v1:
+    cmp ax, [ffq + FFQ_SUB_V]
+    jbe .v2
+    mov ax, [ffq + FFQ_SUB_V]
+.v2:
+    mov [ffp_vlim], ax
     ; the rows the gate's patch (1) and the drop bank (2) are on
     mov di, ffp_rowf
     mov cx, 150
@@ -1821,6 +2153,10 @@ ffp_reset:
     push ds
     pop es
     xor ax, ax
+    mov [ffp_fkeys], al         ; (no flipper is known to have stopped)
+    mov di, ffp_fst
+    mov cx, FFE_NFLMAX
+    rep stosw
     mov di, ffs_z0
     mov cx, (ffs_z1 - ffs_z0) / 2
     rep stosw
@@ -1829,3 +2165,17 @@ ffp_reset:
     shr cx, 1
     rep stosw
     jmp [ffth + FFTH_RESET]
+
+; what the flippers' two routines remember (set by ffp_setup and ffp_reset; the
+; rest of the physics' words are ffeng.asm's)
+    align 2, db 0
+ffp_fst:    times FFE_NFLMAX dw 0       ; a byte in each: this flipper has stopped
+ffp_cp:     times FFE_NFLMAX dw 0       ; the place whose angle's cosine and sine
+ffp_cc:     times FFE_NFLMAX dw 0       ; these are
+ffp_cs:     times FFE_NFLMAX dw 0
+ffp_grl:    dw 0                        ; .grip's: speeds an addition does for
+ffp_gr3:    dw 0                        ; FFFFh with FRIC_N 3
+ffp_vlim:   dw 0                        ; the usual speed's end
+ffp_mst:    dw 0                        ; ffp_mhit: where the move's start is kept
+ffp_fkeys:  db 0                        ; the flippers' keys at the last look
+    align 2, db 0

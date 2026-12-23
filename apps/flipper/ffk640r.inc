@@ -198,8 +198,10 @@ ffp_rules:
     jnz .space
 .h2:
     cmp word [ffs_nev], 0
-    jne .events
+    jne .evj
     ret
+.evj:
+    jmp .ev
 .mode:
     dec word [ffs_mode_t]
     jnz .m1
@@ -267,6 +269,12 @@ ffp_rules:
     mov word [ffs_turbo], 1
     mov word [ffq + FFQ_STEPS], FFK_TURBO ; (five steps for four, from the next image)
     FP_EMIT FFEV_TURBOON
+.ev:                            ; (a flipper's strike alone has no line in ffk_rt:
+    cmp word [ffs_nev], 2       ; nothing is read, nothing is scored)
+    jne .events
+    cmp byte [ffs_ev + 1], FFEV_FLIP
+    jne .events
+    ret
 .events:
     ; --- the step's events, and those they raise --------------------------------
     xor ax, ax

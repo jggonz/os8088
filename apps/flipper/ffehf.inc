@@ -134,7 +134,9 @@ ffe_props:
     FFE_SG ffs_gate
     FFE_SG ffs_moon
     FFE_SG ffs_skill_lane
-    FFE_SG ffs_charge
+    rol ax, 1                   ; (THE CHARGE, THAT THERE IS ONE: its pose is .npl's,
+    cmp word [ffs_charge], 1    ; and by its value a pull was a full walk in every
+    sbb ax, 0                   ; image of it)
     FFE_SG ffs_bonus_hold
     rol ax, 1
     mov cl, [ffs_reg]           ; (the ball in the plunger's lane, or not)
@@ -373,9 +375,17 @@ ffe_props:
     je .have
     inc ax
 .have:
+    cmp al, [ffe_ptru + di]     ; (as the last walk had it, and as asked: ffe_due
+    jne .hv1                    ; would do nothing)
+    mov bx, di
+    shl bx, 1
+    cmp ax, [ffe_pose + bx]
+    je .hv2
+.hv1:
     push si
     call ffe_due
     pop si
+.hv2:
     inc si
     jmp .o
 

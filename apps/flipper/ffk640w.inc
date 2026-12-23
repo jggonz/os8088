@@ -112,17 +112,10 @@ ffkw_event:
     mov [ffkw_n + FFKW_ARG], al
     or dx, bx
     push dx
-    mov si, .tab
-.f:
-    cmp [si], ah
-    je .got
-    add si, 3
-    cmp si, .tab + .ntab
-    jb .f
-    jmp short .x
-.got:
-    call [si + 1]
-.x:
+    mov bl, ah                  ; (by its code: a strike an event a step, and most
+    xor bh, bh                  ; of them say nothing here)
+    shl bx, 1
+    call [.tab + bx]
     pop dx
     or dx, dx
     jz .x1
@@ -143,11 +136,17 @@ ffkw_event:
     mov [ffkw_bootkb], dx
 .kr:
     ret
+; .tab - a word an event's code, 0 to FFEV_LAST: its line below, or .kr's RET
 %macro FFKW_EV 2
-    db FFEV_%1
+ %if FFEV_%1 == ffkw_i
     dw %2
+  %assign ffkw_f 1
+ %endif
 %endmacro
 .tab:
+%assign ffkw_i 0
+%rep FFEV_LAST + 1
+ %assign ffkw_f 0
     FFKW_EV DROP, .chip
     FFKW_EV PC, .pc
     FFKW_EV CARD, .card
@@ -175,7 +174,14 @@ ffkw_event:
     FFKW_EV OVER, .over
     FFKW_EV SERVE, .serve
     FFKW_EV LAUNCH, .launch
-.ntab equ $ - .tab
+ %if ffkw_f == 0
+    dw .kr
+ %endif
+ %assign ffkw_i ffkw_i + 1
+%endrep
+%if ($ - .tab) != 2 * (FFEV_LAST + 1)
+ %error "ffkw_event has two lines for one event"
+%endif
 ; a message: its page, its rank, its half seconds
 %macro FFKW_SAY 3
     mov ax, FFWP_%1 | (%2) << 8
