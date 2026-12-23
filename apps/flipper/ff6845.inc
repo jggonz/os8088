@@ -1263,12 +1263,8 @@ ffv_v_pose:
     FF_VERB_OUT
 .cset:                          ; THE LOOK'S TWO REGISTERS (FLIPPER-SPEC 82), at
 %if FV_KIND = FFK_CGA           ; the next sync (FFV_FLIP)
-    mov bx, [ffv_fj + FFJ_FLS]
-    mov bx, [ffv_fj + bx + FFBK_PAL]
-    xor ah, ah
-    shl ax, 1
-    add bx, ax
-    mov ax, [ffv_fj + bx]
+    mov [ffv_look], al
+    call ffv_setof
     mov [ffv_cset], ax
 %endif
     FF_VERB_OUT
@@ -2260,9 +2256,19 @@ ffv_fresh:
     add ax, 800
     cmp [ffv_fbud], ax
     jae .now2
+    ; NOT THE TIME: the walk ends here, and this one goes behind the others. To
+    ; price each of those too was 10k to 14k clocks past the sync in attract, whose
+    ; lamps change by the dozen out of the view (FLIPPER-SPEC 90.7)
     mov byte [ffv_fmiss], 1
-    mov dx, [ffv_fb]
-    jmp short .keep1
+    pop si
+    push ds
+    pop es
+    mov cx, [ffv_sle]
+    sub cx, si
+    rep movsb
+    mov al, bl
+    stosb
+    jmp .end
 .now2:
     sub [ffv_fbud], ax
 .now1:
@@ -2550,12 +2556,6 @@ ffv_drowv:
     pop dx
     pop cx
     pop bx
-    push ax                     ; (beside the view: not held)
-    push dx
-    mov dx, si
-    call ffv_vtrim
-    pop dx
-    pop ax
     cmp word [ffv_pp + FV_DOWE + 2], 0
     je .set
     cmp ax, [ffv_pp + FV_DOWE]
@@ -2570,6 +2570,17 @@ ffv_drowv:
 .set:
     mov [ffv_pp + FV_DOWE], ax
     mov [ffv_pp + FV_DOWE + 2], si
+    ret
+
+; ffv_dtrim - after fd_write: its rows beside the view are not held (once for all
+; of them: a call a row was 4k clocks of a new page). Clobbers AX, DX
+ffv_dtrim:
+    mov dx, [ffv_pp + FV_DOWE + 2]
+    or dx, dx
+    jz .r
+    mov ax, [ffv_pp + FV_DOWE]
+    call ffv_vtrim
+.r:
     ret
 
 %ifdef FD_HERC
@@ -2611,6 +2622,7 @@ ffv_v_dshow:
     call ffv_dbud
 %endif
     call fd_write
+    call ffv_dtrim
 .out:
     mov al, [fd_play]           ; (the clip's state, and the rows still
     mov ah, [fd_nd]             ; waiting on both displays: the engine's
@@ -2650,6 +2662,9 @@ ffv_v_dlate:
     clc
 .go:
     call ffv_dlate
+    push ax
+    call ffv_dtrim
+    pop ax
     test al, 2                  ; (the OTHER display's rows: not held)
     jz .held
     push ax
@@ -3805,6 +3820,7 @@ ffv_sseg:   dw 0
     FFLO_VARS
 ffv_pseg:   dw 0                ; the pose store's segment (FFL_POSE)
 ffv_moodq:  db 0, 0             ; the CGA's mood owed to the sync: its pose + 1
+ffv_look:   db 0                ; ...of the look last told
 ffv_cset:   dw 0                ; the CGA's 3D8h and 3D9h owed to the sync (0: not)
 ffv_split:  dw 0
 ffv_ball0:  dw 0

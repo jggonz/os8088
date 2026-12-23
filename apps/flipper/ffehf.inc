@@ -189,7 +189,7 @@ ffe_props:
     inc si
     jmp short .bl
 .bh:
-    cmp word [ffs_lock_lit], 0  ; ...and the hole's ring, blinking for a lock
+    call ffx_ringq              ; ...and the hole's ring, when it blinks
     je .q1
     mov bl, [ffe_holes]
     cmp bl, 0FFh
@@ -352,27 +352,37 @@ ffe_props:
 .k5:
     cmp cl, FFJK_SCOOP          ; a scoop: sprung while it counts
     je .ev
-    cmp cl, FFJK_MOOD           ; the mood: while its mode runs
-    jne .k5a
+    cmp cl, FFJK_MOOD           ; the mood: while its mode runs, and in the
+    jne .k5a                    ; Singularity's dark
     cmp bx, [ffs_mode]
+    je .k5m
+    call ffx_darkq
     jne .have
+.k5m:
     inc ax
     jmp short .have
 .k5a:
     cmp cl, FFJK_LOCK           ; a locked probe: while it is one of the locks
-    jne .k6
+    jne .k5b
     cmp bx, [ffs_locks]
     jae .have
     inc ax
     jmp short .have
+.k5b:
+    cmp cl, FFJK_DISK
+    jne .k6
+    call ffx_diskp
+    jmp short .have
 .k6:                            ; (FFJK_HOLE) blinking for a lock; else open
-    cmp word [ffs_lock_lit], 0  ; while the hole is lit (the record's rule)
+    call ffx_ringq              ; while the hole is lit (the record's rule)
     je .h1
     mov al, [ffe_bk]
     jmp short .have
 .h1:
     cmp word [ffs_hole_lit], 0
     je .have
+    cmp word [ffs_fin], 0
+    jne .have
     inc ax
 .have:
     cmp al, [ffe_ptru + di]     ; (as the last walk had it, and as asked: ffe_due
@@ -388,6 +398,83 @@ ffe_props:
 .hv2:
     inc si
     jmp .o
+
+; ffx_turnq - ZF = 1: the Singularity runs and no ball moves - and it is not the total
+; that is on show. Keeps every register
+ffx_turnq:
+    cmp word [ffs_state], FFST_HOLE
+    je .h
+    cmp word [ffs_state], FFST_DRAINED
+    jne .r
+    cmp word [ffs_fin], 4
+    jae .no
+.h:
+    cmp word [ffs_fin], 0
+    je .no
+    cmp ax, ax
+.r:
+    ret
+.no:
+    or sp, sp
+    ret
+
+; ffx_diskp - the disk's pose -> AX (it is 0): sprite DI, BX = its poses (FFJD_A).
+; Turning it counts as a struck prop does, so each image looks at it and at little
+; else. Clobbers CX, DX
+ffx_diskp:
+    mov byte [ffe_pt + di], 0
+    call ffx_turnq
+    jne .r
+    inc byte [ffe_pt + di]
+    mov byte [ffe_pact], 1
+%if FFJD_SIZE != 6
+ %error "ffx_diskp has FFJD_SIZE 6"
+%endif
+    push si
+    mov si, di
+    shl si, 1
+    add si, di
+    shl si, 1
+    add si, [ffe_drv]
+    mov cl, [si + FFJD_B]
+    pop si
+    xor ch, ch
+    mov ax, [ffs_t]             ; steps / FFJD_B, by turns of the poses
+    xor dx, dx
+    div cx
+    xor dx, dx
+    div bx
+    mov ax, dx
+.r:
+    ret
+
+; ffx_ringq - ZF = 0: the hole's ring blinks: a lock is lit, or it is open for the
+; Singularity's probe. Keeps every register
+ffx_ringq:
+    cmp word [ffs_lock_lit], 0
+    jne .r
+    cmp word [ffs_state], FFST_PLAY
+    jne .no                     ; (still while the disk turns under it)
+    cmp word [ffs_fin], 0
+.r:
+    ret
+.no:
+    cmp ax, ax
+    ret
+
+; ffx_darkq - ZF = 1: THE SINGULARITY'S DARK (FLIPPER-SPEC 94.2): the third lock's hold
+; and the beat after it. Keeps every register
+ffx_darkq:
+    cmp word [ffs_fin], 1
+    jne .r
+    cmp word [ffs_state], FFST_PLAY
+    jne .d
+    or sp, sp                   ; (ZF = 0)
+.r:
+    ret
+.d:
+    cmp ax, ax
+    ret
 
 ; ffe_plpose - the plunger's pose -> AX, 0 to 8. Clobbers BX, CX, DX
 ffe_plpose:
@@ -613,6 +700,17 @@ ffe_lamps:
     mov al, [ffe_flon + 43]     ; 43: the jackpot, lit for a while after one
     stosb                       ; (FFJ_FL's fifth row: the engine's own)
     ; THE WANTED SHOT
+    call ffx_darkq              ; (THE SINGULARITY'S DARK: no lamp but HORIZON's
+    jne .nd                     ; targets, which stand or do not)
+    xor ax, ax
+    mov di, ffe_lit
+    mov cx, 3
+    rep stosw
+    mov di, ffe_lit + 13
+    mov cx, FFJ_NLAMP - 13
+    rep stosb
+    ret
+.nd:
     call ffe_objective          ; AL = FFOB_*
     mov ah, [ffe_bk]
     cmp al, FFOB_PLUNGE
@@ -653,8 +751,12 @@ ffe_lamps:
     pop si
     ret
 .w4:
+    cmp al, FFOB_FIN            ; (the Singularity's shots: the sixth list)
+    jne .w5
+    mov al, FFOB_MODE + 5
+.w5:
     sub al, FFOB_MODE
-    cmp al, 5
+    cmp al, 6
     jae .wr
     mov bl, al
     xor bh, bh
@@ -755,7 +857,14 @@ ffx_figs:
     shl dh, 1
     shl dh, 1
     add dh, [ffs_mult]
+    cmp word [ffs_fin], 0
+    jne .fin
     add dx, [ffs_last_bonus]
+    ret
+.fin:                           ; the Singularity's own
+    add dl, [ffs_fin]
+    add dx, [ffs_fin_v]
+    add dx, [ffs_fin_v + 2]
     ret
 
 ; ffx_fig - AH = a figure (FFWC_*): AL = its digit, 0 up; FFWC_NUM: DX:AX
@@ -765,16 +874,27 @@ ffx_fig:
     mov al, [ffs_ball]
     cmp ah, FFWC_BALL
     je .r
-    dec al
     cmp ah, FFWC_BALL1
-    je .r
+    je .b1
     mov al, [ffs_locks]
     cmp ah, FFWC_LOCKS
     je .r
     mov al, [ffs_mult]          ; (FFWC_MULT)
 .r:
     ret
+.b1:                            ; the ball that has ended; the Singularity's probe
+    dec al
+    cmp word [ffs_fin], 0
+    je .r
+    mov al, [ffs_fin]
+    ret
 .num:
+    cmp word [ffs_fin], 0
+    je .n1
+    mov ax, [ffs_fin_v]
+    mov dx, [ffs_fin_v + 2]
+    ret
+.n1:
     mov ax, [ffs_last_bonus]
     mov dx, [ffs_last_bonus + 2]
     ret
@@ -1111,6 +1231,17 @@ ffe_objective:
     mov al, FFOB_TILT
     cmp word [ffs_tilted], 0
     jne .r
+    mov cx, [ffs_fin]           ; THE SINGULARITY (FLIPPER-SPEC 94)
+    jcxz .nf
+    mov al, FFOB_FINT
+    cmp cl, 4
+    je .r
+    dec ax                      ; (FFOB_FINW)
+    or bx, bx
+    jnz .r
+    dec ax                      ; (FFOB_FIN)
+    ret
+.nf:
     cmp bx, FFST_PLAY
     jne .o2
     mov al, [ffs_reg]
@@ -1162,6 +1293,11 @@ ffe_objective:
 ; About 220 clocks a frame. Clobbers AX, BX, DX
 ; -----------------------------------------------------------------------------
 ffe_muswant:
+    mov al, [ffs_fin]           ; (THE DISK in the Singularity, and once after it:
+    or al, [ffe_cy + FFCY_PER]  ; one compare with none)
+    jz .nd
+    call ffe_disk
+.nd:
     mov bx, [ffe_l + FFL_MUS]
     cmp byte [ffe_attr], 0        ; ATTRACT (ffattr.inc): its song is the game
     jne .at                     ; over's
@@ -1174,6 +1310,12 @@ ffe_muswant:
     mov al, [ffe_csong]
     cmp al, 0FFh
     je .mode
+    cmp word [ffs_fin], 0       ; (the Singularity's: to its end, and no longer)
+    je .nfin
+    mov dx, [ffs_t]
+    mov [ffe_cend], dx
+    jmp short .set
+.nfin:
     cmp word [ffs_state], FFST_DRAINED
     je .cend
     mov dx, [ffe_cend]
@@ -1194,6 +1336,91 @@ ffe_muswant:
     je .r                       ; is then nothing in a frame of play)
     mov [ffe_mwl], al
     mov [ffe_mus + 1], al
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_disk - THE BLACK HOLE'S DISK IN THE SINGULARITY (FLIPPER-SPEC 94.2), asked once a
+; frame while [ffs_fin] is not 0 and once after. The VGA: its cycle, told when what is
+; asked is not what it was last told ([ffe_cy]). Backwards and three times as fast; in
+; the third lock's hold fading in its own colours, 16 sixteenths to 3; in the beat after
+; it up again in the finale's; under the total up in its own, turning its own way.
+; Clobbers all but DS
+; -----------------------------------------------------------------------------
+FFE_CYDIM   equ 3               ; its least light
+FFE_CYP     equ 6               ; the file's own: tools/fftable.py CYCLES' first, a
+FFE_CYT     equ 1               ; period in refreshes and a turn (fftable.py checks)
+ffe_disk:
+    mov cx, FFE_CYP * 256 + FFE_CYT ; CL = the turn, CH = the period
+    xor si, si                  ; SI = the colours
+    mov al, 16                  ; AL = the light
+    mov dx, [ffs_fin]
+    or dx, dx
+    jz .set
+    cmp dl, 4
+    jne .run
+    mov bx, [ffq + FFQ_FIN_TOT] ; the total: up over its first second or so
+    cmp word [ffs_state], FFST_DRAINED
+    je .up4
+    mov dl, 3                   ; (the last probe's hold: as it was)
+.run:
+    mov cx, FFE_CYP / 3 * 256 + (-FFE_CYT & 0FFh)
+    mov si, ffe_cold
+    cmp dl, 1
+    jne .set
+    cmp word [ffs_state], FFST_PLAY
+    je .set
+    mov bx, [ffq + FFQ_FIN_T]
+    cmp word [ffs_state], FFST_HOLE
+    jne .up
+    xor si, si                  ; the hold: down over its second half
+    mov bx, [ffq + FFQ_HOLE_HOLD]
+    shr bx, 1
+    mov ax, [ffs_timer]
+    jmp short .lvl
+.up4:
+    shr bx, 1
+    shr bx, 1
+    mov ax, [ffs_timer]         ; (what is left of the first quarter)
+    sub ax, [ffq + FFQ_FIN_TOT]
+    add ax, bx
+    jns .up5
+    xor ax, ax
+    jmp short .up5
+.up:
+    mov ax, [ffs_timer]
+.up5:
+    neg ax                      ; ...and up as BX runs out
+    add ax, bx
+.lvl:                           ; AL = 3 + 13 x AX / BX, 16 at most
+    cmp ax, bx
+    jb .l1
+    mov ax, bx
+.l1:
+    mov dx, 16 - FFE_CYDIM
+    mul dx
+    div bx
+    add al, FFE_CYDIM
+.set:
+    cmp al, [ffe_cy + FFCY_LEVEL]
+    jne .tell
+    cmp cx, [ffe_cy + FFCY_TURN]
+    jne .tell
+    cmp si, [ffe_cy + FFCY_COL]
+    je .r
+.tell:
+    mov [ffe_cy + FFCY_LEVEL], al
+    mov [ffe_cy + FFCY_TURN], cx ; (the two bytes)
+    mov [ffe_cy + FFCY_COL], si
+    push ds
+    pop es
+    mov si, ffe_cy
+    mov al, FFVP_CYC
+    FFE_VCALL FFV_PAL
+    xor ax, ax
+    cmp [ffs_fin], ax           ; (over: not asked again)
+    jne .r
+    mov [ffe_cy + FFCY_TURN], ax
 .r:
     ret
 
@@ -1252,11 +1479,17 @@ ffx_where:
     jmp short .pl
 .h1:
     cmp ax, FFST_DRAINED
-    je .h2
+    je .h3
     cmp ax, FFST_HOLE
     jne .pl
     cmp word [ffs_hole_serve], 0
     je .pl
+.h3:                            ; (the Singularity's next probe: the view that has
+    mov si, ffe_finpl           ; the upper display whole and the probes)
+    mov ax, [ffs_fin]
+    dec ax
+    cmp ax, 3
+    jb .pl
 .h2:
     mov si, ffo + FFO_PL_X
 %if FFO_PL_RESTY != FFO_PL_X + 4

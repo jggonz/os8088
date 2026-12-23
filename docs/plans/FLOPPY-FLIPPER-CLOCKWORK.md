@@ -1,5 +1,12 @@
 # The clockwork table - four designs to choose from (first pass)
 
+**The owner's answer to this first pass (2026-12-23):** the owl "looks very
+good - but there is an issue in that it looks good as a whole table, and we
+only see small parts of it at once." So: another round that combines ideas, in
+a mad clockwork scientist's tower. Section 11 is that round, two playable
+tables. **The owner chose ESCAPEMENT** (section 12). OVERWOUND, MINERVA and
+ANTICLOCKWISE are kept in reserve.
+
 **Status: blue sky, for argument.** The owner asked for a first design pass on
 the clockwork table that is not held to the engine as it stands, at the
 quality of Event Horizon and 640K, with a lot of palette animation and a lot
@@ -412,3 +419,305 @@ file and not yet in the kit):
   its texture kept. MINERVA's beam and wing ripple are this.
 - The nearest-colour rule lets one material borrow another's colours, which
   shows only when a scene changes the light. Say which ramps an area may use.
+
+## 11. The second pass: the tower, two playable tables
+
+What the owner asked for, and where it went:
+
+| asked for | what it became |
+|---|---|
+| a mad clockwork scientist's tower, "the focus is on the clockwork, not the mad" | both tables: 640 lines from the clock's roof to the gear floor, everything driven off the same shafts |
+| the lower background "completely filled with dozens or hundreds of small gears", dim, to roll on | a floor of over a hundred meshing wheels, three deep, all turning, in 44 moving colours |
+| a small owl to one side, looking at one of three things to shoot; her claw a side flipper | her **three wishes**: the clock, the music box, and the rail. Up, across, down: easy to tell apart. Three granted brings out the cuckoo |
+| a tilted, smaller music box that grabs you and plays one of a few songs; that is the table's music | its lid and drawer take the ball, the flippers choose the song, and the song is the mode for 30 seconds |
+| a smaller clock with the city view, at the top, run by gears | on ESCAPEMENT the ball goes round it; on OVERWOUND it is glass in the floor |
+| split the palette so that the gear floor and the clock are never in view together | done: 64 entries belong to the clock above line 200 and to the gears below line 424. A table has 224 moving colours, not 160, and 80 for its art |
+| a cuckoo from one side | comes out when three wishes are granted. Hit it before it goes in and you keep a **turn back** |
+| a railing with switchable paths and a switchable dropout | the rail, below |
+
+Added: **time turning back**, carried over from ANTICLOCKWISE as something you
+earn and hold (up to three): a drain is undone, the ball and every wheel
+running in reverse. Solid **wheels that turn** and drag the ball round with
+them, in place of slingshots. And one large idea each.
+
+### 11.1 ESCAPEMENT
+
+*Your flippers work the points.*
+
+- **The rail** starts at a ramp in the middle of the table and divides over the
+  music box. **Each flip throws the points**, left flipper to the left, right
+  to the right, so the shot is not over when the ball leaves the flipper: you
+  choose the way while it climbs. Left goes over the music box, where a
+  trapdoor opens when the owl wants a song, and home to the left flipper.
+  Right climbs right round the clock, or falls through its own trapdoor to
+  the owl's claw on every other trip.
+- **The pendulum** hangs under the clock and guards it. Past the bob is the
+  strike: each one is an hour, and an hour is worth its number.
+- The clock is solid, and there is a lane right round it. Three bell cups
+  under the cuckoo's house. A long alley behind the music box with a spinner.
+- **Bottom:** one outlane, on the left; a long slope on the right; two small
+  wheels that fling.
+
+### 11.2 OVERWOUND
+
+*Wind it too far.*
+
+- **The mill.** Two great wheels in the middle turn against each other, inward
+  and up. A ball between them is thrown up the tower, and one that falls back
+  into them is thrown again. **How hard depends on how far you have wound
+  it**: keys, the spinner and every throw add a turn. A weak throw reaches the
+  owl, a good one the rail, a full one the clock.
+- **At twelve turns it is overwound:** for 20 seconds everything runs at double
+  speed and a pawl stands up between the flippers. Then the spring runs down
+  to nothing.
+- **The rail runs down**, not up. A throw that reaches the catch at the top of
+  the shaft rides it down one side of the tower or the other, as the points
+  are set: left to a trapdoor over the owl's claw, right to one over the music
+  box, and home.
+- **The clock is glass in the floor**, top left, and each numeral the ball
+  crosses lights. Three wheels under the roof throw the ball about beside it.
+- **Bottom:** one outlane, on the right; two small wheels; the slope on the left.
+
+### 11.3 Measured by script
+
+Scripted play in the float model (`tower/tengine.js`: the retro play model with
+rails, a pendulum, turning walls and time reversal added). The script flips
+when the ball is over a flipper and aims at nothing.
+
+| | Event Horizon | ESCAPEMENT | OVERWOUND |
+|---|---|---|---|
+| play with nothing touched for over 1.5 s | 66% | 34% | 24% |
+| play in waits of over 3 s for a flipper | 58% | 32% | 27% |
+| a ball lasts, median | 71 s | 40 s | 38 s |
+| the music box takes the ball | | once a minute | 1.1 a minute |
+| rides on the rail | | 1.5 a minute | 2.5 a minute |
+| stuck, escaped | none | none | none |
+
+Event Horizon's column is its own model and player (the retro table's section
+9.4); large against small is a fair reading and the exact percent is not. Two
+to three hours of table time each, with a ball save for the first ten seconds.
+`tower/taim.js` sweeps each
+flipper through its roll and counts the first thing hit: the left flipper finds
+ESCAPEMENT's rail over 13% of its range, and either finds OVERWOUND's mill
+over 5%, which is narrow and the first thing to widen if it plays hard. ESCAPEMENT's
+rail is ridden all the way round the clock only once in five minutes by the
+script, and its second trapdoor hardly ever opens under a ball.
+
+It proves the layout holds together, not that it is fun, and not the 8088.
+
+### 11.4 What it asks of the engine
+
+| ask | the hard part |
+|---|---|
+| **the split palette**: entries 192 to 255 and art 48 to 63 rewritten as the camera crosses lines 200 to 224 | up to 80 writes, about 9.1k clocks, inside the one or two frames the crossing takes. A flick faster than 24 lines a frame has to write them all before the page is shown. The part of the table that is not in view needs no writes at all, which gives back more than it costs |
+| the rail: a ball with one number for a place, a slope a segment, points and traps | the engine's ramp is a level of the same physics; this is less work a step, not more |
+| points thrown by the flipper keys, trapdoors opened by rules | a pose pair each, from the rules |
+| a round wall with a surface speed | one term in a bounce |
+| the pendulum | as section 7: the picture is palette, only the collision moves |
+| turning back | as section 7: a ring of ball places |
+| one music-box song at a time, chosen by the player | the sequencer has song change on a bar; a new instrument |
+
+### 11.5 The pictures, and what painting them settled
+
+`floppy-flipper/clockwork/tower/tower.html` plays both: keys, touch, the songs,
+the split palette following the camera. Judged this time **by the screen**: six
+320 x 200 views of each, side by side, are what was looked at after every pass.
+
+![ESCAPEMENT, view by view](floppy-flipper/clockwork/tower/out/escapement-views.png)
+![OVERWOUND, view by view](floppy-flipper/clockwork/tower/out/overwound-views.png)
+
+| | ESCAPEMENT | OVERWOUND |
+|---|---|---|
+| moving colours: common, top, low | 96, 62, 64 | 96, 64, 64 |
+| wheels in the gear floor | 236 | over 200 |
+| colour writes per 35 Hz frame, on average, camera at the top and at the foot (about 98 fit) | 24, 36 | 27, 34 |
+| the plate, zlib level 9 (Event Horizon's is 44,392) | about 74KB | about 78KB |
+
+- **The split hides itself.** In both, the machinery's iron floor ends in a
+  broken edge between lines 404 and 444 with the gears going on below it, so
+  the lines where one set of colours stops are a thing in the picture.
+- **The owl wants room.** OVERWOUND's first niche gave her 36 pixels; she needs
+  about 60, and to lean over her own wall: a ball on the floor passes under
+  the edge of her, as it does under the rail.
+- **A plate this busy packs badly.** Both are about 1.7 times Event Horizon's.
+  On a 360KB disk a table is its own disk or close to it, and that has to be
+  settled before one of these is chosen. The gear floor is most of it, and a
+  floor of repeated tiles would be far smaller.
+- **On CGA and Hercules** the gear floor is a still picture with a few turning
+  poses. The rail, points, traps, owl's looks and mill are all small poses.
+
+### 11.6 In reserve
+
+MINERVA whole (section 5) and ANTICLOCKWISE (section 3), as they are, if
+neither tower works out. Both suffer the fault that started this round to some
+degree: MINERVA's head fills one screen and is not seen from the others.
+
+## 12. ESCAPEMENT, chosen
+
+**The owner (2026-12-23): "I think escapement; lets work on that. The owl's
+flipper needs to have something to do, things for it to hit/interact with -
+and the left side drop might be a bit big."**
+
+Both were true and both could be measured (`tower/tfan.js`):
+
+| | as first painted | now |
+|---|---|---|
+| lost balls that went down the left drop | 322 of 327 | 96 of 102, but a third as many balls are lost |
+| a ball lasts, median, by the script | 40 s | 81 s |
+| what the claw's flips reach first: clock, pendulum | 21%, 14% | 15%, 7% |
+| ... something made for her | the music box, 4% | mice 15%, the siding 11%, the music box 3% |
+
+The script never misses with its lower flippers, so the drop between them,
+which is where a person will lose most, hardly shows in it.
+
+**Why she had nothing to do:** the ramp's side stood in the way of every flat
+shot, and the only things in her line were the clock and its pendulum. The
+owl and her claw are 22 lines higher, the claw hangs steeper, and the ramp is
+shorter, so she now has a fan of shots with a different moment for each.
+From steep to flat:
+
+1. **the strike**, past the pendulum;
+2. **the mice.** She is an owl, so she hunts. Three clockwork mice peek out of
+   a skirting board across from her. Catch all three and a **latch shuts the
+   left drop** for 30 seconds. They are back after 12;
+3. **the siding**, a second way onto the rail that faces her claw. With the
+   points thrown to the right it brings the ball to the trapdoor over her and
+   drops it on her claw again, for 1,000 more each time round, to 5,000. That
+   trapdoor is shut while she is asking for the clock, and then the same shot
+   goes on up and round it;
+4. **the music box's** open end.
+
+**The left drop:** its mouth is ten pixels narrower, the wedge above it no
+longer throws balls across to it, and the latch can shut it.
+
+The picture has all of it (section 11.5's sheet is the new one): common 96, top
+62 and low 64 moving colours, 24 and 36 writes a frame. Paid for by the big
+wheels, which now tick a tooth at a time on 8 colours.
+
+Open: the claw gets the ball about three times a minute against the lower
+flippers' twenty-nine, and a third of its flips still reach nothing of note.
+Both are for play to judge.
+
+## 13. After the owner played it
+
+**Good (the owner, 2026-12-23):** "the gears look great"; the centre entrance
+to the ramp "is good, and feels good"; the owl's flipper entering the ramp
+from another side; the music box's exit "and general feel". None of those is
+touched.
+
+**Weak:** the owl's flipper, "better, but not great"; "hitting the top of the
+owl should do something"; "stuff to do" from the bottom, "maybe something
+below the music box to switch the ramp?"; control at the very top. "So we need
+a few more targets, and a bit more story and controllability."
+
+| the note | what was done |
+|---|---|
+| control at the top | **a fourth flipper** under the cuckoo's house, on the left key. Its best shot goes up the side of the clock, round over it and down onto the owl. Also the bell cups and the cuckoo |
+| the top of the owl | **her head is a target.** Knock and she hoots, thinks again, and asks for another job: the player's way of choosing the order. It also drops the ball onto her claw |
+| something below the music box to switch the ramp | **the signal frame**: three levers on its underside, for the lower flippers. Each sends the rail to one place: the music box, the owl's claw, the clock. They hold until another is hit |
+| more to do from the bottom | the levers; three more winding keys on the right wall; the ramp now has a destination you chose |
+| her claw | it hung so steeply that the ball slid off before a player could act: a third of all flips came too late. It hangs at 34 degrees, not 45, and **held up it catches the ball** (38 of 40 tries, as every flipper does). A vane that whirls as a ball passes fills the gap between the mice and the pendulum |
+| story | below |
+
+**The points:** a flip used to throw them at any time, so the flip that made the
+shot also set the points, and always the same way for each flipper. Now the
+levers hold them, and a flip throws them only while a ball is on the rail.
+
+### 13.1 The story
+
+*The tower has stopped at seven.*
+
+Five jobs, in any order. Each one done moves the clock on an hour, strikes it,
+and brings out the cuckoo; hit the cuckoo and a turn back is yours.
+
+| job | how |
+|---|---|
+| wind the spring | four of the six keys |
+| set the signals | all three levers |
+| wake the music | the music box |
+| catch the mice | all three (which also latches the left drop) |
+| start the clock | twice, by any of: the strike past the pendulum, the rail round it, the top flipper's shot over it |
+
+The owl looks at the job she wants, and the upper display says it: up, across
+or down. With all five done it is **midnight**: 45 seconds to land twelve
+strokes on anything that counts. Make it and the tower runs, for 100,000 and
+three turn-backs, and the next night begins. Miss it and it is seven again.
+
+A script that aims at nothing gets a job done every fifty seconds or so and
+sees midnight about once in ten minutes, and usually makes it.
+`tower/tstory.js` drives every path.
+
+### 13.2 Measured
+
+| | section 12's table | now |
+|---|---|---|
+| nothing touched for over 1.5 s | 39% | 31% |
+| the claw is flipped, a minute | 3.1 | 3.1, and the top flipper 2.1 |
+| the right flipper's flips that find a lever | | 18%, all three by timing |
+| the claw's flips that reach nothing of note | 34% | 16% |
+| a ball lasts, median | 81 s | 72 s |
+| stuck, escaped | none | none |
+
+## 14. The third round
+
+**The owner (2026-12-23): "This plays much better now."** Asked for: "a visual
+reason/mechanic for the ball to pop back up out of the left sink"; an arrow
+that sat on top of the rail put below it; and "it is mostly clear what to do
+next, though I don't reach the top screen enough to read its state every time
+it is changing". Not yet reached: midnight.
+
+- **The catch.** At the foot of the left drop is a sprung cup with a small
+  dial, lit while it is armed. It takes the ball where it can be seen. In a
+  ball's first ten seconds that is the ball save, and the spring sends it back
+  up the lane into play (40 of 40 tried). After that it spends a turn back:
+  the dial's hand spins the wrong way, and then time goes with it. Dark, it
+  lets the ball through. Before this a save moved the ball to the plunger and
+  a turn back began from nothing.
+- **The lower display carries the story:** the job she wants, how much of it is
+  done, and the hour, and every message; a new job blinks there for two and a
+  half seconds. The engine keeps both displays current already, and only one is
+  ever in view.
+- **The open trapdoor** is a hole in the track, and its arrow lies on the floor
+  under it, pointing at the owl.
+- **Midnight's clock stops while the ball does** (waiting to be launched, or
+  held). The first is 45 seconds, and each night after it five fewer, to 25.
+  A script that aims at nothing wins the first one 43 times in 60.
+- The page has a button that skips to midnight, for trying it.
+
+| scripted, four and a half hours | |
+|---|---|
+| a ball lasts, median | 96 s, the catch now being quick to give it back |
+| nothing touched for over 1.5 s | 32% |
+| stuck, escaped | none |
+
+## 15. The fourth round
+
+The owner's notes (2026-12-23) and what was done:
+
+| the note | what was done |
+|---|---|
+| the music box's exit should reach the owl's flipper | the ball is thrown from the drawer over the ramp onto her claw: 6 of 6 land on it, and 6 of 6 can be caught there, over a range of speeds |
+| an "under the machine" hole, under the rail under the upper left flipper, so that spot "goes somewhere useful" | **the mouse run**, at the head of the left alley. The ball goes under the machine, a mouse bolts and the owl has it, and the ball comes up by the top flipper. The way to the top a player can aim for, and a second way to do the hardest job |
+| the mice do not read as mice, and are the hardest to hit | redrawn, larger, grey, with round ears and tails. The whole board counts: a hit anywhere on it catches the nearest mouse. Caught mice went from 0.6 a minute to 2.3, by the script |
+| the levers' lights are often off the screen, and the hits "don't seem to animate much" | a signal post beside the lower display shows where the rail is set; the arm throws over, the struck lever flashes white, a pulse runs along the rods |
+
+**Difficulty, measured with a player who fumbles.** The script never misses
+with the lower flippers, so it said balls lasted for minutes when a person's
+do not. `tower/tclumsy.js` makes it fail to react to a share of the balls that
+arrive:
+
+| fails to react to | a game, before | a game, now | jobs a game | midnights in 40 games, won |
+|---|---|---|---|---|
+| 55% | 1.0 min | 1.4 min | 2 | 1, 0 |
+| 40% | 1.4 min | 1.9 min | 3 | 10, 2 |
+| 25% | 1.5 min | 3.3 min | 4 | 37, 21 |
+| 10% | 3.9 min | over 15 min | 25 | 166, 81 |
+
+What changed it: **each job done now hands back a turn back** ("an hour done is
+an hour handed back"), which had needed the cuckoo hit as well. The cuckoo sets
+the ball save again instead, for fifteen seconds. The latch holds for 15
+seconds, not 30, and the mice are back after 20, now that they are easier to
+catch. Three balls in four are lost down the middle, where the catch cannot
+help. A good player's game is now very long; the later nights may want to bite
+harder.
+

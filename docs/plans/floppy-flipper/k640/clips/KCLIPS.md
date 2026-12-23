@@ -195,9 +195,9 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 | `disk1` | DISK / DRIVE A IS OPEN / SHOOT IT | upper | CARD(3), the slot now at 1 | 3 s |
 | `disk2` | DISK / DISKS SCORE X2 / SHOOT DRIVE A | upper | CARD(3), the slot now at 2 | 3 s |
 | `disk3` | DISK / DRIVE ALWAYS LIT / DISK IS FULL | upper | CARD(3), the slot now at 3 | 3 s |
-| `turbo1` | TURBO / SPACE FOR TURBO / RUNS 25 SECONDS | upper | CARD(4), the slot now at 1 | 3 s |
-| `turbo2` | TURBO / MORE COOLING / RUNS 32 SECONDS | upper | CARD(4), the slot now at 2 | 3 s |
-| `turbo3` | TURBO / MORE COOLING / RUNS 40 SECONDS | upper | CARD(4), the slot now at 3 | 3 s |
+| `turbo1` | TURBO / SPACE FOR TURBO / RUNS 12 SECONDS | upper | CARD(4), the slot now at 1 | 3 s |
+| `turbo2` | TURBO / MORE COOLING / RUNS 16 SECONDS | upper | CARD(4), the slot now at 2 | 3 s |
+| `turbo3` | TURBO / MORE COOLING / RUNS 20 SECONDS | upper | CARD(4), the slot now at 3 | 3 s |
 | `cardfull` | {CARD} / {CARD} OK / {POINTS} | upper | CARDFULL(i) | 2 s |
 | `needparts` | {SCORE} / {CARD} CARD / NEEDS {N} PART{S} | upper | NEEDPARTS: slot in bits 0 to 3, how many are missing in bits 4 to 7 | 2 s |
 | `load1` | DEBUG / CATCH / THE BUG | lower | PROGRAM(1), as the `disk` clip ends | 2.5 s, or ONBUS |
@@ -215,8 +215,8 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 | `sysdisk` | {SCORE} / SYSTEM DISK / SHOOT DRIVE | either | PROGEND with all five run and VIDEO at 3, and then as the objective | DISK |
 | `bootrun` | {SCORE} / OS8088 IS UP / {SECS} / ALL X10 / {KB}K | either | from the `boot` clip's end, 40 s | PROGEND |
 | `memory` | {KB}K / OK / {LEFT} TO GO / PART IN {NEXT} | either | CHIP(i) | 2 s after the last chip |
-| `turbo` | {SCORE} / TURBO  ALL X2 / HEAT | either | TURBOON; it takes turns with the objective while Turbo is on | TURBOOFF |
-| `hot` | {SCORE} / OVERHEATED / COOL | either | HOT: it has tripped out | 3 s |
+| `turbo` | {SCORE} / TURBO  ALL X2 / HEAT | either | TURBOON; it takes turns with the objective while Turbo is on, and stays from 75 | TURBOOFF |
+| `hot` | {SCORE} / OVERHEATED / QUARTER SCORES | either | HOT: it has tripped out; after 3 s it takes turns with the objective | the bar is empty |
 | `pc` | {OP} / {POINTS} / CPU | either | PCHIT, PC(k) | 1.5 s |
 | `bug` | BUG CAUGHT / {POINTS} / SWITCH LIT | either | BUG | 2 s |
 | `switch` | {SCORE} / BIG RED SWITCH / BACK ON | lower | SWITCH | 2 s |
@@ -235,7 +235,7 @@ reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 | `high` | BEST SCORE / {HIGH} / 640K IS ENOUGH | lower | GAMEOVER, by turns with `over` | a key |
 | `newhigh` | NEW HIGH SCORE / {SCORE} | lower | GAMEOVER with a score past the best | a key |
 | `atitle` | 640K / FLOPPY FLIPPER | either | attract, by turns | 3 s |
-| `atkey` | PRESS ANY KEY / (THAT IS ENTER) | either | attract, by turns | 3 s |
+| `atkey` | PRESS ANY KEY / (WHERE IS IT?) | either | attract, by turns | 3 s |
 | `atplay` | ABORT, RETRY, / PLAY? | either | attract, by turns | 3 s |
 | `athelp` | PRESS H / FOR HELP | either | attract, by turns | 3 s |
 
@@ -246,6 +246,7 @@ Notes on some of them:
 - `bootrun`: The bar is the memory's, not the clock's: 640K is the post at column 45 and it is past it. KB climbs with every shot from 640 toward 1024, and PAST is KB less 640.
 - `memory`: The bank is the one in `post`: its first two rows are the board's. A chip knocked out lights the next cell, not its own. CHIPS is 16 and the chips out; KB is 16 times that. The score is off for as long as this is up.
 - `turbo`: Eleven cells. From 80 the word is HOT! and blinks.
+- `hot`: Every shot pays a quarter until the bar is empty.
 - `pc`: The five steps as the shaft has them, NOP at the foot. Those up to the one reached are bright.
 - `bug`: The last line only if SWITCHLIT came with it.
 - `parityp`: No score and no rule: a machine that has stopped shows its message and a cursor.

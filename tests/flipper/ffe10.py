@@ -506,6 +506,170 @@ def begin(w, R, key, name):
     return w.state()
 
 
+def anykey(w, waits=None):
+    """PRESS ANY KEY (FLIPPER-SPEC 98.1), on either table: `waits` = the state of a ball that
+    waits for a key (640K's), or None. Every tap here is DOWN AFTER a frame has read the keys and
+    UP BEFORE the next does. The engine is stopped at an image's end, and is left there."""
+    g, m = w.g, w.m
+    end, mid = g.eat("..@ffe_t_end"), g.eat("..@ffe_t_rows")
+    word = lambda n: g.word(g.eat(n))                       # noqa: E731
+    on = lambda: m.read(g.eat("ffe_attr"), 1)[0]            # noqa: E731
+    over, n0 = A["FFST_OVER"], len(w.bad)
+
+    def frames(n):
+        for _ in range(n):
+            step(g)
+
+    def tap(key):
+        m.bp_exec(mid)
+        step(g)
+        m.key(key, down=True, up=False)
+        m.bp_exec(end)
+        step(g)
+        m.key(key, down=False, up=True)
+        frames(3)
+
+    def attract():
+        m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
+        m.write(g.eat("ffe_clip"), b"\xff")
+        frames(4)
+        assert on(), "attract did not begin"
+
+    def begun(what, limit=80):
+        for i in range(limit):
+            if not on() and word("ffs_state") != over:
+                return True
+            step(g)
+        w.fail(0, "any key: %s began no game" % what)
+        return False
+
+    # --- attract: what has work of its own begins nothing; anything else does
+    attract()
+    for key in ("KeyU", "KeyU", "KeyL", "Digit1", "KeyS", "KeyS", "AltLeft", "KeyT", "KeyT", "KeyN"):
+        tap(key)
+        if not on() or m.read(g.eat("ffa_leave"), 1)[0]:
+            w.fail(0, "any key: %s, which has work of its own, asks for a game in attract" % key)
+            attract()
+    tried = ("Space", "KeyX", "ShiftLeft", "ShiftRight", "KeyZ", "ArrowUp", "Enter", "KeyR", "F5")
+    for key in tried:
+        attract()
+        tap(key)
+        begun("a tap of %s in attract" % key)
+        frames(4)
+    # --- a flipper's key held as it begins is nobody's until it has come up
+    attract()
+    m.key("ShiftLeft", down=True, up=False)
+    begun("ShiftLeft held in attract")
+    frames(40)
+    up = lambda: word("ffs_fp")                             # noqa: E731
+    if up() or waits is not None and word("ffs_state") != waits:
+        w.fail(0, "any key: the Shift that began the game lifts its flipper, or sent the ball (state %d)" % word("ffs_state"))
+    m.key("ShiftLeft", down=False, up=True)
+    frames(2)
+    m.key("ShiftLeft", down=True, up=False)
+    frames(3)
+    if not up():
+        w.fail(0, "any key: the Shift pressed again does not lift its flipper")
+    if waits is not None and word("ffs_state") == waits:
+        w.fail(0, "any key: the Shift pressed again does not send the ball")
+    m.key("ShiftLeft", down=False, up=True)
+    # --- a ball that waits for ANY KEY
+    for key in ("KeyX", "ArrowUp", "Space", "ShiftRight") if waits is not None else ():
+        attract()
+        tap("Enter")
+        for i in range(200):
+            if word("ffs_state") == waits and not on():
+                break
+            step(g)
+        frames(3)
+        tap(key)
+        if word("ffs_state") == waits:
+            w.fail(0, "any key: a tap of %s does not send the ball that waits" % key)
+    # --- GAME OVER: Enter and R at once, any other after a second and a half, and pressed after it
+    late = w.fps * 3 // 2
+    for key, at, starts in (("Enter", 4, True), ("KeyR", 4, True), ("Space", 4, False), ("KeyX", late - 8, False),
+                            ("Space", late + 4, True), ("KeyX", late + 4, True), ("ShiftLeft", late + 4, True), ("KeyU", late + 4, False)):
+        m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0"); m.write(g.eat("ffa_ovk"), b"\0\0")
+        frames(at)
+        tap(key)
+        if (word("ffs_state") != over) != starts:
+            w.fail(0, "any key: GAME OVER, %s %d images into it: %s" % (key, at, "no new game" if starts else "a new game"))
+            m.write(g.eat("ffs_state"), struct.pack("<H", over))
+        frames(2)
+    m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0"); m.write(g.eat("ffa_ovk"), b"\0\0")
+    m.key("ShiftLeft", down=True, up=False)
+    frames(late + 10)
+    if word("ffs_state") != over:
+        w.fail(0, "any key: a Shift held since before the wait was over began a game")
+    m.key("ShiftLeft", down=False, up=True)
+    frames(3)
+    if w.bad[n0:]:
+        return
+    print("  ANY KEY, each a tap between two frames: %s in attract%s; on GAME OVER from %d images on, Enter and R at once; "
+          "a Shift held as the game began was nobody's, and its next press was a flipper's"
+          % (", ".join(tried), ", and the ball that waits" if waits is not None else "", late))
+
+
+def first(card, img):
+    """THE FIRST KEY IS SEEN (FLIPPER-SPEC 98.1): a launch, nothing touched, then ONE press and a
+    game begins - Space in one machine, X in another; and the first press after GAME OVER, after
+    a pause and after help. (A frame whose map is the last one's looks at no key: 92.4.)"""
+    from ffe11 import HWAIT
+    over, bad = A["FFST_OVER"], []
+    for key, other in (("Space", "KeyX"), ("KeyX", "Space")):
+        with os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / img), machine=ffe1.MACHINE[card], quick=True) as ui:
+            g = launch(ui, card)
+            m, end = g.m, g.eat("..@ffe_t_end")
+            on = lambda: m.read(g.eat("ffe_attr"), 1)[0]            # noqa: E731
+            state = lambda: g.word(g.eat("ffs_state"))              # noqa: E731
+            m.bp_exec(end)
+
+            def frames(n):
+                for _ in range(n):
+                    step(g)
+
+            def one(k, what):
+                m.key(k, down=True, up=False)
+                frames(3)
+                m.key(k, down=False, up=True)
+                for _ in range(80):
+                    if not on() and state() != over:
+                        break
+                    step(g)
+                ok = not on() and state() != over
+                print("  %s: %s %s" % (what, k, "begins a game" if ok else "IS NOT SEEN"))
+                if not ok:
+                    bad.append(what)
+                    m.write(g.eat("ffa_leave"), b"\1")
+                    frames(80)
+                frames(4)
+
+            def attract():
+                m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
+                m.write(g.eat("ffe_clip"), b"\xff")
+                frames(4)
+                assert on(), "attract did not begin"
+            assert on(), "the game does not open in attract"
+            frames(40)
+            one(key, "a launch, and nothing touched")
+            m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0")
+            frames(2 * T.FPS[card])
+            one(other, "GAME OVER, two seconds on")
+            attract()
+            for _ in range(2):
+                m.key("KeyP", down=True, up=False); frames(3); m.key("KeyP", down=False, up=True); frames(12)
+            one(key, "after a pause, in attract")
+            attract()
+            m.bp_exec(g.at(HWAIT))
+            m.key("KeyH", down=True, up=False); frames(3); m.key("KeyH", down=False, up=True); frames(12)
+            m.bp_exec(end)
+            m.key("KeyH", down=True, up=False); frames(3); m.key("KeyH", down=False, up=True); frames(12)
+            one(other, "after help, in attract")
+            m.bp_exec()
+    print("==== %s, %s: the first key pressed %s" % (card, img, "is seen, at all four places" if not bad else "IS LOST: %s" % ", ".join(bad)))
+    return not bad
+
+
 def run(card, images, every, cost):
     with os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / "flipper360.img"),
                      machine=ffe1.MACHINE[card], quick=True) as ui:
@@ -619,6 +783,7 @@ def run(card, images, every, cost):
             print("    (its pages in turn include %s)" % pgs)
             M.write_png_rgb(str(ffe1.OUT / ("attract-%s-over.png" % card)), *m.fbuf())
             s = begin(w, R, "Enter", "Enter")
+            anykey(w)
         m.bp_exec()
         m.run()
         m.key("Escape")
@@ -635,7 +800,8 @@ if __name__ == "__main__":
     ap.add_argument("--images", type=int, default=480, help="images of attract from the launch")
     ap.add_argument("--every", type=int, default=3, help="the glass is read every this many images")
     ap.add_argument("--cost", type=int, default=0, help="time this many frames of attract instead")
+    ap.add_argument("--first", action="store_true", help="the first key pressed is seen, and no more")
     a = ap.parse_args()
     ffe1.build()
-    ok = [run(c, a.images, a.every, a.cost) for c in a.cards]
+    ok = [first(c, "flipper360.img") if a.first else run(c, a.images, a.every, a.cost) for c in a.cards]
     sys.exit(0 if all(ok) else 1)

@@ -47,13 +47,28 @@ ffs_skill_t: dw 0
 ffs_skill_lane: dw 0
 ffs_hawk:   dw 0
 ffs_saved:  dw 0               ; 1: this ball was served by a ball save
+ffs_fin:    dw 0                ; THE SINGULARITY (FLIPPER-SPEC 94): 0 none, 1 to 3
+                                ; the probe in play or next, 4 its total
+ffs_fin_v:  dd 0                ; what the open hole pays now; at 4, the total
+ffs_fin_s0: dd 0                ; the score as the third lock found it
     align 2, db 0
 ffx_z1:
-ffe_wantm:  db 0, 4, 0, 6, 10
+ffe_wantm:  db 0, 4, 0, 6, 10, 15
 ffe_wantl:  db 19, 17, 18, 0FFh, 43, 0FFh, 3, 4, 5, 0FFh, 13, 14, 15, 16, 0FFh
+            db 19, 17, 18, 43, 0FFh
 ; the lamps a mode wants (sim/ffui.js objective): Time Dilation and Lights
 ; Out the ramp and the orbits, Gravity Shift the hole, Hawking Radiation the
-; bumpers, Spaghettification the stand-ups
+; bumpers, Spaghettification the stand-ups; the Singularity the ramp, the orbits
+; and the hole
+; THE DISK'S OTHER COLOURS, the finale's (FFVP_CYC): sixteen, as the DAC takes them
+ffe_cold:   db 58, 63, 63, 44, 60, 63, 24, 48, 63, 10, 28, 58, 14, 10, 44, 16, 4, 30
+            db 11, 2, 20, 8, 1, 14, 7, 1, 12, 8, 1, 14, 11, 2, 20, 16, 4, 30
+            db 14, 10, 44, 10, 28, 58, 24, 48, 63, 44, 60, 63
+    align 2, db 0
+ffe_finpl:  dd 150 * 256, 240 * 256 ; where the camera is sent between two probes: line
+                                ; 200, which a view coming from below has 50 lines down
+                                ; it - its top above the upper display's (FLIPPER-SPEC
+                                ; 94.2). x, y: square units, 16.8
 ffp_was:    dw 0
 ffp_kk:     dw 0
 ffp_arg:    dw 0
@@ -89,6 +104,7 @@ ffe_lit:    times FFJ_NLAMP db 0 ; the lamps (ffe_lamps)
 ffe_fl:     times FFJ_NLAMP dw 0 ; ...until this step
 ffe_pact:   db 0                ; a struck prop is counting its frames down
     align 2, db 0
+ffe_cy:     times FFCY_SIZE db 0 ; what the disk's cycle was last told (ffe_disk)
 ffe_sptr:   dw 0, 0, 0, 0       ; ffe_skillpic: the three cells, the arrow
 ffe_spic:   times 128 db 0      ; ...and the eight rows it sends
 ffx_f1:

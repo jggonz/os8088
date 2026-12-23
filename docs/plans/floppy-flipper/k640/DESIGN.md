@@ -29,7 +29,7 @@ on the right wall (right key), `upper` at the end of the memory board's roof
 
 | id | what | rule |
 |---|---|---|
-| launch | no plunger | any flipper key or Space: the ball leaves the keyboard as a signal and follows `launch` (a path of world points) for 1.3 s, then is on the bus. It cannot be hit on the way |
+| launch | no plunger | any key that has no work of its own (the model's: a flipper key or Space): the ball leaves the keyboard as a signal and follows `launch` (a path of world points) for 1.3 s, then is on the bus. It cannot be hit on the way |
 | bus | a carried ball | moves along y 24 between x 24 and 152 at 120 px/s, turning at the ends; a flipper key drops it into the nearest slot; after four turns it drops by itself. A ball that rises out of a slot into y < 38 is taken by the bus |
 | slots 0-4 | VIDEO SOUND MEMORY DISK TURBO | a ball going UP through a slot's gate, or dropped into it from the bus, fits a card there, if there are parts for it (section 3) |
 | wind | a force in a box | the fan pushes a ball in x 176-276, y 104-232 to the left; harder in Turbo |
@@ -41,7 +41,7 @@ on the right wall (right key), `upper` at the end of the memory board's roof
 | drive | a door, a scoop and a loading tray | the front is shut until a DISK card is fitted; the top is always open, and a tray under the left of the memory rolls what falls off the chips into it. It holds the ball for its clip, starts a program if it is lit, and sends the ball up `load` to the bus |
 | bug | a moving target | walks 13 places, one every half second; struck, it is caught |
 | switch | a kickback | the BIG RED SWITCH at the foot of the left outlane; once, relit by catching the bug |
-| turbo | a button (Space) | needs a TURBO card. Steps come 5 for 4 and everything scores double; the heat bar fills in 25 s (less with more TURBO cards fitted: more cooling, so 25, 32, 40) and empties in 12; full, it trips out |
+| turbo | a button (Space) | needs a TURBO card. Steps come 5 for 4 and everything scores double; the heat bar fills in 12 s (more TURBO cards are more cooling: 12, 16, 20) and empties in 12. Full, it trips out: **every shot pays a quarter and it cools slowly, 30, 38 or 46 s**; turn it off in time |
 | halt | a stop | HLT stops the machine: ball, bug, lights and music, for one clip, then all go on from where they were |
 | slide, inlane, outlane, sling | as drawn | the right side has no outlane |
 
@@ -61,7 +61,7 @@ Horizon's multiplier). A slot already at 3 scores and says OK.
 | SOUND | the speaker wakes; the song gains a bass and chords ("THREE VOICES") | drums ("FM SYNTHESIS") | the full FM version ("16-BIT STEREO") |
 | MEMORY | bonus x2 | x3 | x4 |
 | DISK | the drive opens | disks score double | the drive is always lit |
-| TURBO | the button works | 32 s of heat | 40 s |
+| TURBO | the button works | 16 s of heat | 20 s |
 
 The table starts in **mono**. On a CGA or a Hercules, VIDEO's steps are what
 that card can show: CGA starts black and white (mode control and colour select

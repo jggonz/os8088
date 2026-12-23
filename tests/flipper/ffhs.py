@@ -73,7 +73,7 @@ def row(i, score, name):
 
 class Run:
     def __init__(self, ui, card, stem):
-        if stem == "K640":
+        if stem == "640K":
             ffe1.Game.TABLE = "ffk640"
         self.stem, self.card, self.bad = stem, card, 0
         self.g = ffe1.Game(ui, card)
@@ -261,8 +261,9 @@ def engine_part(r):
     for k in ("KeyF", "KeyX", "Backspace", "KeyH", "KeyP"):
         r.tap(k)
     r.say("F, X, Backspace, H, P typed are FHP: no key left, helped or paused", r.hs()[0][1] == "FHP" and r.b("ffn_on") == 3 and not r.b("ffe_set") & A["FFS_STILL"], r.hs())
-    r.tap("Enter")
-    r.say("Enter ends it, and begins no game", r.b("ffn_on") == 0 and r.w("ffs_state") == A["FFST_OVER"] and not r.b("ffe_attr"))
+    r.tap("Enter", 60)
+    r.tap("KeyX")
+    r.say("Enter ends it, and begins no game, held for two seconds; nor does a key at once", r.b("ffn_on") == 0 and r.w("ffs_state") == A["FFST_OVER"] and not r.b("ffe_attr"))
     second = r.d("ffs_score")
     # --- attract's page
     r.until(lambda: r.b("ffe_attr"), "attract begins", 400)
@@ -407,5 +408,5 @@ if __name__ == "__main__":
     ap.add_argument("--options", action="store_true", help="the balls, the tilt and the flippers' keys instead")
     a = ap.parse_args()
     ffe1.build()
-    ok = [(options if a.options else run)(c, "K640" if a.k640 else "EVENTHZN") for c in (a.cards or ["vga", "cga", "herc"])]
+    ok = [(options if a.options else run)(c, "640K" if a.k640 else "EVENTHZN") for c in (a.cards or ["vga", "cga", "herc"])]
     sys.exit(0 if all(ok) else 1)

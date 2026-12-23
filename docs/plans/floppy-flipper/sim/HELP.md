@@ -24,16 +24,17 @@ show is what the bytes say.
 | 3 | The ramp | its mouth, its track and the upper flipper, 144 x 168 | 259 |
 | 4 | The black hole | the hole, the jackpot lamp, the locks, 144 x 160 | 240 |
 | 5 | The five modes | the mode lamps, 320 x 40 | 384 |
-| 6 | HORIZON and the locks | the bank, 88 x 96; the upper flipper, 88 x 64 | 319 |
-| 7 | Orbits and spinners | both lane feet and arrows, 320 x 96 | 245 |
-| 8 | Bumpers, wormholes, the moon | the top of the table, 320 x 80 | 237 |
-| 9 | Round the flippers | slingshots, lanes, kickback, 320 x 104 | 208 |
-| 10 | Bonus, tilt and aiming | the lower display and the ladder, 144 x 72 | 400 |
+| 6 | HORIZON and the locks | the bank, 88 x 96; the upper flipper, 88 x 64 | 323 |
+| 7 | The Singularity | the hole and the three locks, 128 x 96 | 350 |
+| 8 | Orbits and spinners | both lane feet and arrows, 320 x 96 | 245 |
+| 9 | Bumpers, wormholes, the moon | the top of the table, 320 x 80 | 237 |
+| 10 | Round the flippers | slingshots, lanes, kickback, 320 x 104 | 208 |
+| 11 | Bonus, tilt and aiming | the lower display and the ladder, 144 x 72 | 400 |
 
-**4,440 bytes** as the engine holds it (3,708 of them words); **3,256 bytes
+**4,931 bytes** as the engine holds it (4,166 of them words); **3,534 bytes
 packed** by `tools/os88lz.py` as `tools/fftable.py` packs a stored chunk -
-four 1 KB clusters at most, of the 37 the 360KB disk has free. 12 pictures,
-9 boxes, 22 tags, 78 runs of text. A page is 315 to 589 bytes. (Page 2 was
+four 1 KB clusters at most, of the 37 the 360KB disk has free. 13 pictures,
+9 boxes, 23 tags, 81 runs of text. A page is 315 to 589 bytes. (Page 2 was
 rewritten for the plunger's notches and the one ball save a ball, and page
 3's box is the ramp's whole sill, post to post: 4,362 and 3,173 before.)
 
@@ -255,9 +256,9 @@ right-aligned in two columns, a slash, the count left-aligned in two.
 
 `node sim/web_check.js` (the lines that begin `help`): every picture is on
 the table and on the 8-pixel grid, every box and tag inside its picture, and
-none of the 2,871 letters lies on a picture, on another letter or off the
+none of the 3,225 letters lies on a picture, on another letter or off the
 grid; help opened three times in a robot's game - with a ball in flight, with
-a ball held under a clip, and later in play - paged forward through all ten
+a ball held under a clip, and later in play - paged forward through all of them
 and round to the first, back four, with flipper keys and arrows, shut with
 Esc and with H: the model, the camera, the clip, the message and every
 prop's clock were byte for byte what they were before, and thousands of

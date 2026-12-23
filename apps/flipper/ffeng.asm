@@ -2009,14 +2009,27 @@ ffe_keys:
     repe cmpsw
     mov al, 0
     mov [ffe_ksame], al
-    jne .new
+    mov [ffa_down], al
+    jne .again
     inc byte [ffe_ksame]
     ret
-.new:
-    mov si, ffe_kmap
-    mov di, ffe_kold
-    mov cx, 8
-    rep movsw
+.again:
+    xor bx, bx                  ; it is the last one's now; DX = keys that went down
+    xor dx, dx                  ; and have no work of their own (ffattr.inc)
+.e:
+    mov ax, [ffe_kmap + bx]
+    mov cx, ax
+    xchg cx, [ffe_kold + bx]
+    not cx
+    and ax, cx
+    and ax, [ffa_any + bx]
+    or dx, ax
+    inc bx
+    inc bx
+    cmp bl, 16
+    jb .e
+    or dl, dh
+    mov [ffa_kt], dl
     xor ah, ah
     FFE_KEY KS_1, 1
     FFE_KEY KS_2, 2
@@ -2074,7 +2087,8 @@ ffe_keys:
     mov al, FFX_WINDOW
     ret
 .go:
-    call ffa_keys                   ; ATTRACT (ffattr.inc): Enter, R, Space there
+    call ffa_keys               ; PRESS ANY KEY (ffattr.inc): attract, a game over
+    jc .new
     xor ah, ah                  ; the sound's keys are the spine's to act on
     FFE_KEY KS_N, 1
     FFE_KEY KS_U, 2
@@ -2092,6 +2106,7 @@ ffe_keys:
     jne .k8n                    ; game begins when the view is at the plunger)
     cmp word [ffs_state], FFST_OVER ; is reset where it stands, and the spine
     jne .k8n                    ; starts the table's song from its top
+.new:
     call ffe_newgame
     mov byte [ffe_mwl], 0FFh
     mov al, FFX_NEW
@@ -2119,6 +2134,8 @@ ffe_keys:
 ; on its first step), and what the engine keeps about the game that is over
 ; forgotten. Clobbers AX, CX, DI, ES
 ffe_newgame:
+    mov byte [ffa_pmask], 0FFh  ; (what is held now is nobody's: ffa_input, off a
+    not byte [ffe_kold + 15]    ; map that is looked at anew: attract kept no input)
     call ffp_reset
     ; A NEW CLOCK (FLIPPER-SPEC 42): the model's steps start at 0 again, and
     ; whatever is kept as "until step N" of the old clock would stand for
@@ -2406,10 +2423,23 @@ ffe_pick:
 ffe_turn:
     mov si, ax                  ; SI, DI = the travel
     mov di, dx
+    or ax, ax                   ; (ffp_limit.m has SIZES, the greater in AX, and
+    jns .ax                     ; answers in BX)
+    neg ax
+.ax:
+    or dx, dx
+    jns .ay
+    neg dx
+.ay:
+    cmp ax, dx
+    jae .m
+    xchg ax, dx
+.m:
     call ffp_limit.m
-    cmp ax, 60
-    jbe .sp
     mov al, 60
+    cmp bx, 60
+    ja .sp
+    mov al, bl
 .sp:
     mov [ffe_spd], al
     cmp byte [ffe_long], 0
@@ -3585,9 +3615,9 @@ ffe_dline:  times FFW_COLS + 2 db 0
 ffe_z1:
     align 2, db 0
 %ifdef FF_TEST
-FFE_TBATCH  equ 64
+FFE_TBATCH  equ 48              ; (ffe2.py, ffk2.py, ffstage.py have it too)
 FFE_TSNAPM  equ 104             ; (a step's log, at most: 640K's 102. The test engine is a
-                                ; segment, all but some 500 bytes: FLIPPER-SPEC 95.6)
+                                ; segment, all but some 1,500 bytes: FLIPPER-SPEC 95.6)
 ffe_tlist:  dw 0                ; the table's (its FFTH_INIT)
 ffe_tin:    times 256 db 0       ; (a replay's: an input an image, a byte's count of them)
 ffe_tlog:   times FFE_TBATCH * FFE_TSNAPM db 0

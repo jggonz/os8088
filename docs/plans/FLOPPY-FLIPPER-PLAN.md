@@ -1,6 +1,12 @@
 # Floppy Flipper - the plan
 
-**Status: a proposal. Nothing is built, probed or measured for this game yet.**
+**Status (2026-12-23): the first table is built and plays on VGA, CGA and
+Hercules; a second, 640K, beside it. What stays open here is the other tables
+(16.2), an EGA arm of its own, and shipping.** What the game does is
+[FLIPPER-SPEC](../FLIPPER-SPEC.md); where the work stands is
+[the handoff](FLOPPY-FLIPPER-HANDOFF.md). The sections below are the plan as it
+was argued, with what was measured on the way; a decision changed later says so
+in its place.
 Written 2026-12-21 on branch `floppy-flipper`, cut from `elendilon` at
 `f6502fa28`; the owner's answers of 2026-12-22 are folded in. The build diary is
 [FLOPPY-FLIPPER-DIARY.md](FLOPPY-FLIPPER-DIARY.md).
@@ -221,8 +227,9 @@ games that already scroll. Still forbidden: PIT channel 0, the sound ports, and
 - **The CGA's slack holds two entering rows; two more go in after vertical
   sync begins,** over rows the finished frame no longer needs. Measured: 8
   lines a frame with every one of 120 consecutive frames correct against the
-  picture (`docs/reports/FLIPPER-PROBE-CGA-SLACK-2026-12-22.md`). So the CGA
-  keeps all 200 lines, and the camera can cross the table in under a second.
+  picture (`docs/reports/FLIPPER-PROBE-CGA-SLACK-2026-12-22.md`). (**Later the
+  CGA went to 192 lines** with the DEAD ZONE camera, 6.2.11, and the owner
+  played it: "192 lines is fine".) So the CGA keeps all 200 lines, and the camera can cross the table in under a second.
   The owner asked for this in place of cutting the view to 192 lines.
 - A CGA row pair measured 6.3k clk in Bonanza's block-map engine
   [measured: Bonanza plan]. From a flat RAM image it should be less
@@ -625,8 +632,8 @@ are the contract.
 - **62 sprites a card now run**: slingshots, the kickback chevron, spinners
   turning with the ball's speed through them, the plunger following the
   pull, the hole's ring, the moon at its eight places with a hit flash, and
-  44 lamps with the wanted shot blinking three times a second. Not shown:
-  the scoops and the mode moods.
+  44 lamps with the wanted shot blinking three times a second. Not shown then:
+  the scoops and the mode moods (they are since: FLIPPER-SPEC 32).
 - **Missed frames of 768, half refresh, everything on**: VGA 11 (1.4%, a
   floor), CGA 6 (0.8%), Hercules 1 (0.1%). **VGA is still over the line**;
   its late frames are strike steps (36-49k, worst 87k), the compose (23-31k)
@@ -1674,6 +1681,12 @@ table loads, and stated in the contract.
 - A machine reads only its own card's kit. Chunks are laid out so a load is
   few, contiguous reads (an `int 13h` call is about 400 ms on the XT whatever
   it moves).
+- **Decided 2026-12-23: rules are 8086 code in each table's own file**
+  (FLIPPER-SPEC 85), held step for step to a host model that the browser page
+  runs too. The owner left the choice to the build: what exists works and is
+  fast, and the model does the job the script was wanted for, which was one
+  source of truth for the page and the game. What follows is the plan it
+  replaces.
 - **Rules are a compiled script, not 8086 code** (the owner's decision,
   2026-12-22; the browser build is the reason). A table's rules are events and
   actions: a switch closes, a timer ends, a mode starts; score, light a lamp,
@@ -1848,7 +1861,7 @@ still. The pendulum is five or so poses and must-draw, like a gate.
 palette poses (the clock hand, one colour per position), a turntable.
 **Four larger designs for this table, painted and with their palette
 animation running, are in [FLOPPY-FLIPPER-CLOCKWORK.md](FLOPPY-FLIPPER-CLOCKWORK.md);
-the owner has not chosen one.**
+the owner chose a fifth, ESCAPEMENT, made from the best of them (its sections 11 and 12).**
 
 ### 16.3 The pipeline
 
@@ -1883,6 +1896,16 @@ possibly put on the website later.
 - Publishing it anywhere is the owner's call, separately.
 
 ## 17. Other ideas, parked
+
+Decided by the owner on 2026-12-23, for after the first release or never:
+
+- **Spaghettification as a game on the display**: too big for the memory and the
+  disk as they are; perhaps on a small table, or one that wants XMS.
+- **Demos**, recorded and played back: attract's scroll does the job for now.
+- **Up to four players.**
+- **A choice of camera, and difficulty levels**: out of the window's options.
+
+Earlier:
 
 - An inspect mode: scroll freely over a table with its props labelled. Also a
   development tool.
@@ -1921,50 +1944,33 @@ A story is ticked only when it works and its check has been run.
 
 ### Phase A - on paper: concept art and table planning
 
-Settle here what a prototype would otherwise settle by accident.
-
-- [ ] A1. Event Horizon design brief: shot map, rules and modes, prop list with
-  positions, camera framings, lamp and cycle list, display scene list.
-  A first draft is in
-  [FLOPPY-FLIPPER-EVENT-HORIZON.md](FLOPPY-FLIPPER-EVENT-HORIZON.md); ticked
-  when the owner accepts it.
-- [ ] A2. Concept art for Event Horizon: master painting (prompt kept), a lit
-  render, and mock-ups of the three reductions at real resolution, including
-  the ball and the display at each candidate dot height. A first pass exists,
-  computed by scripts rather than painted (`floppy-flipper/ehart.py`,
-  `floppy-flipper/ball/ffball.py`); the brief shows it.
-- [ ] A3. The palette map filled in from A1's counts (section 9.2).
-- [ ] A4. Sizes pinned: table height, ball diameter per card, display
-  placement under section 11's rule.
-- [ ] A5. The physics model on the host, with the flipper, and the map cell
-  size chosen from it. Built (section 8.1), with 2 by 2 cells; ticked when
-  the owner has played it.
-- [ ] A6. The contract drafted: `docs/FLIPPER-SPEC.md`, outside SPEC.md on the
-  Regulus precedent - coordinates, the table file, the rules hooks, the module
-  header, the prop catalogue's verbs.
-- [ ] A7. Pitches for the other four tables (16.2 has them; ticked when the
-  owner has read and accepted them).
-- [ ] A8. The browser build's first form (16.4): Event Horizon's concept art,
-  a collision mask and the flipper model, playable in a page. Built
-  (`floppy-flipper/sim/flipper.html`) and run in a headless browser with no
-  errors; ticked when the owner has played it.
-- [ ] A9. The rules script: its events and actions, written out for Event
-  Horizon before any interpreter exists.
+- [x] A1. Event Horizon's design brief
+  ([FLOPPY-FLIPPER-EVENT-HORIZON.md](FLOPPY-FLIPPER-EVENT-HORIZON.md)): built,
+  but for its finale (section 6.3 there), which is under way, and what the owner
+  has since left out (section 17 here).
+- [x] A2. Concept art: `floppy-flipper/ehart.py`, computed, for all three cards.
+- [x] A3. The palette map (FLIPPER-SPEC 4).
+- [x] A4. Sizes: 600 lines, the ball per card, the displays' places.
+- [x] A5. The physics model on the host (`floppy-flipper/sim/ffsim.py`), played by
+  the owner.
+- [x] A6. The contract: `docs/FLIPPER-SPEC.md`.
+- [x] A7. Pitches for the other tables (16.2); retro computing became 640K, and
+  clockwork has [a design of its own](FLOPPY-FLIPPER-CLOCKWORK.md).
+- [x] A8. The browser build (16.4).
+- [x] A9. The rules script: decided against (section 14).
 
 ### Phase B - probes
 
-- [ ] P1 to P10 (section 18), each a small throwaway package under `tests/`,
-  reported with its figures in a dated file under `docs/reports/`. P1 and P3
-  ran on MartyPC on 2026-12-22 (`tests/ffprobe/ffp1.asm`).
-- [ ] The decisions they make: fine scroll default, ball candidate, display
-  decoder, refresh-rate ball or not.
+- [x] P1 to P3, P5, P6 and P8 ran as probes (`tests/ffprobe/`, `docs/reports/FLIPPER-PROBE-*`).
+  P4 and P9 were measured in the engine itself (FLIPPER-SPEC 10, 22, 27).
+- [x] P7, a ball every refresh: no. Half refresh is the rate on this machine
+  (FLIPPER-SPEC 17, 92.1).
+- [ ] P10, the EGA's arm: not begun.
 
 ### Phase C - the prototype
 
-- [ ] One test table of a screen and a half, all three cards: scrolling,
-  camera, ball, both flippers, one of each prop class, one display, one
-  palette cycle. Its purpose is to confirm section 6.2's budget with real
-  code, not to find the design.
+- [x] Overtaken: the engine's milestones (6.2.1 on) were built on Event Horizon
+  itself.
 
 ### Four tracks (later the same day)
 
@@ -2009,19 +2015,19 @@ while the engine is built in the OS, in parallel.
 
 ### Waves
 
-- [ ] W1. Foundation: spine, window, bracket, table loader, a static table
-  scrolling on all three cards, kern_mega included.
-- [ ] W2. Ball, physics and flippers.
-- [ ] W3. The wheel and the prop catalogue; the palette wheel.
-- [ ] W4. The display: scenes, clips, video mode.
-- [ ] W5. Rules and scoring; Event Horizon complete.
-- [ ] W6. Sound and music.
-- [ ] W7. The shell: attract, table select, operator settings, scores.
-- [ ] W8. The remaining tables.
+- [x] W1. Foundation, kern_mega included (FLIPPER-SPEC 9: both tables have run
+  there, on a VGA under Bochs).
+- [x] W2. Ball, physics and flippers.
+- [x] W3. The wheel and the prop catalogue; the palette wheel.
+- [x] W4. The display: scenes and clips. The video mode is parked (section 17).
+- [ ] W5. Rules and scoring; Event Horizon complete: its finale is under way.
+- [x] W6. Sound and music.
+- [ ] W7. The shell: attract, table select and best scores are in; the options and
+  scores with initials are under way.
+- [ ] W8. The remaining tables: 640K plays; clockwork is designed.
 - [ ] W9. The EGA arm.
-- [ ] Final pass: the deduplicated soak union once, `test-full` once, every
-  supported card and sound configuration, kern_mega's rows beside kern_big's,
-  and cleanup checked.
+- [ ] Final pass, when the tables are done and the game ships: the soak rows and
+  `test-full` once, every card and sound device, and a real 5150.
 
 Each wave verifies on the host and by looking, names the `tests/suite.py` rows
 that cover it, and leaves the emulator rows for the final pass, as CLAUDE.md's
@@ -2030,7 +2036,8 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
 ## 20. Open questions
 
 1. **Working titles:** Boot Sector, Fathom, Midway, Mainspring.
-2. **Ball every refresh, or half rate?** To be tried at the full rate, with
+2. **Ball every refresh, or half rate? Answered: half rate** (FLIPPER-SPEC 17,
+   92.1); every refresh stays a setting for faster machines. It was to be tried at the full rate, with
    half rate kept as an option throughout: the owner is wary of a real
    machine's speed once the wheel and its animations exist (section 6.3).
 
@@ -2038,6 +2045,10 @@ Testing section requires. New rows follow `docs/WRITING-TESTS.md`.
    owner's request; the DEAD ZONE camera wants 16 lines an image going up
    and that mechanism gives 8, so milestone 6.2.11 went to 192. The owner
    played it on a CGA machine in 86Box (2026-12-22): "192 lines is fine".
+
+**Everything reported in the play tests below has since been built or fixed**
+(FLIPPER-SPEC 54, 55, 58, 60 to 62; `sim/CHANGES.md`), but for the CGA desktop on
+a VGA, which has not come back since the window landed.
 
 **The owner's fifth play test (2026-12-22, VGA in 86Box)**, with the DEAD
 ZONE camera - "We are getting decently close to a playable game!":

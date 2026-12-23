@@ -1,29 +1,20 @@
 # FLIPPER-SPEC - Floppy Flipper's contract
 
-**A draft. It pins what milestone E1 implements and reserves what later
-milestones need.** Outside SPEC.md on the Regulus and Weave precedent; cited
-as `FLIPPER-SPEC N`. The plan is
-[plans/FLOPPY-FLIPPER-PLAN.md](plans/FLOPPY-FLIPPER-PLAN.md), the port
+**What the game does and what its pieces promise each other.** Outside SPEC.md on
+the Regulus and Weave precedent; cited as `FLIPPER-SPEC N`. The plan is
+[plans/FLOPPY-FLIPPER-PLAN.md](plans/FLOPPY-FLIPPER-PLAN.md), where the work stands
+[plans/FLOPPY-FLIPPER-HANDOFF.md](plans/FLOPPY-FLIPPER-HANDOFF.md), the port
 inventory [plans/FLOPPY-FLIPPER-REUSE.md](plans/FLOPPY-FLIPPER-REUSE.md).
 `apps/flipper/ffabi.inc` holds every number below that two separately built
 things share; where this text and that file disagree, the file is the build's
 and this text is the defect.
 
-**E1** is: the package, its parts and the table file; Event Horizon shown and
-scrolled on VGA, CGA and Hercules by the camera; the ball drawn every
-displayed image along a scripted path; palette cycles on VGA; every cost
-measured (section 10).
-
-**E2**, as far as it has got (section 12): the model's physics ported line
-for line and proved step for step against it; the table file carries
-everything the physics reads, written from the model's own files; the game
-is played with the real ball and the keys.
-
-**E3** (sections 12.5 and 13): the step made cheap without changing one
-result - a free-flight step is a third of what it was - and the flippers
-drawn as sprites on all three cards. **Not yet:** the moon drawn (the plate
-has none; the model moves it and bounces the ball off it), a status display,
-props, the display (`ffdmd.inc` is built and measured, not joined), sound.
+**How to read it.** The sections are in the order they were written, one or more a
+milestone (E1 to E14, then named rounds), and a later one overrules an earlier one
+where they meet. For the game as it stands begin with 84 and 85 (one engine, each
+table's code in its file), then 8 (the frame), 55 and 86 (the displays), 57 (the
+window), 64 (attract), 66 (help), 67 (the half-step scroll) and 89 to 93 (the
+speed round, whose measurements are the ones that hold).
 
 ## 1. Identity and files
 
@@ -31,7 +22,7 @@ props, the display (`ffdmd.inc` is built and measured, not joined), sound.
 |---|---|
 | `FLIPPER.O88` | the package: a spine and six parts (section 5), with nothing of any table in it (section 84). Built by `make flipper` |
 | `EVENTHZN.FFT` | Event Horizon's table file (section 6), its code included (section 85), beside the package. Built by `tools/fftable.py` |
-| `K640.FFT` | 640K's, by `tools/ffk640.py` (section 71) |
+| `640K.FFT` | 640K's, by `tools/ffk640.py` (section 71) |
 | `build/flipper{,360}.img` | the package and the table on a floppy of their own, by `make flipperdisk`. No standard image carries the game yet (`apps/RETIRED.txt`, `local`) |
 
 Source is `apps/flipper/`; labels are `ff_` (spine), `ffe_` (engine), `ffv_`
@@ -113,7 +104,8 @@ bracket ends: the table image (CGA one, Hercules two), the ball frames
 (Hercules two), the two collision maps, and on VGA a 48KB scratch for the
 upload.
 
-**Reserved:** a rules part from the table file, sound. (The shell part is
+**Reserved then:** a rules part from the table file (it is the table's code now,
+section 85) and sound (in the spine, sections 14 and 28). (The shell part is
 row 5: section 55.)
 
 ### 5.2 Crossing between parts
@@ -524,11 +516,9 @@ Clocks a frame, mean / 95th percentile / worst:
 
 ## 11. Reserved for later milestones
 
-The moon's eight places (drawn as the flippers are, section 13), the wheel
-and the prop catalogue's verbs, the palette wheel's lamps and moods, the display, the rules as a
-compiled script (the model's are ported as assembly for now, section 12),
-sound, the shell's pages, settings and scores in `SYSTEM\APPDATA`, the EGA
-arm. Each gets its section here before its code.
+Of what this once listed only **the EGA's arm** is not built: the moon is section 16,
+the wheel 19, the lamps and moods 16 and 54, the display 15 and 55, the rules 85,
+sound 14 and 28, the window and its settings 57.
 
 ## 12. The physics
 
@@ -899,8 +889,7 @@ replaces the three text lines below, and section 30 says when a clip starts.
   served `launch`, tilt `tilt`. **A clip starts only while no ball moves -
   held, or at rest in the plunger lane - and is stopped the frame one does**:
   a clip frame's decode is 3k to 18k clocks and is not budgeted by anything.
-  `jackpot` has no event yet: every jackpot-class award of the model is made
-  with the ball in play.
+  (`jackpot` had no event then; it is `EV_JACKPOT`'s since section 28.)
 
 The display's lines are TEN characters (the module's font is 5 x 7 on a
 pitch of 6). The objectives are `ffui.js`'s `big` pairs as they are; its
@@ -3460,19 +3449,15 @@ that is kept.
 
 ### 57.8 Not done
 
-- **Not seen on an EGA**, nor in 86Box at all. kern_mega: by reading only -
-  the part is entered through its code selector and stores through DS, as
-  the engine is.
+- **Not seen on an EGA.**
 - **The best score is the disk's**: a table's record is in the settings
   file of the volume the package is on. A table played from another disk
   has another record there.
-- **The list is read when the window opens.** A disk swapped under it is
-  not looked at again until the package is opened again.
 - **More than five tables** scroll the list by the selection; there is no
-  scroll bar. More than eight are not listed.
-- The picture's fallback where the planes are refused (57.2), and the
-  engine's two words named in its header (57.5).
-- No attract picture and no Help pages: the plan's, for other rounds.
+  scroll bar.
+
+(Since done: help, section 66; the engine's words named in its header; a disk of
+tables changed under the window, 85.5; the file's twenty records, 85.5.)
 
 ## 58. The model of 2026-12-22 in the engine (E14)
 
@@ -3891,8 +3876,7 @@ image, three compares a walk.
 | `FFC_FLIP`, bytes more | 66 | 66 | 66 |
 
 Looked at on each card with `locks` poked to 0, 1, 2 and 0: none, one,
-two, none. Not done: they are still drawn in attract if a game ended with
-probes locked (the page draws none there).
+two, none. (In attract none is drawn: section 65.)
 
 **The head's buffer is 21,504 bytes** (`FFE_HEADSZ`, was 20,480: 42
 sectors, still one read). The head - every card's inline chunks - stood at
@@ -4036,11 +4020,11 @@ is in since section 66, and the chunk is 370 bytes.)
 
 - **The shipped engine opens in attract** (`FFE_INIT`, `[ffa_auto]` = 1), in
   place of the game it used to start: the window's Play brings the table up
-  panning, and Enter, R or Space starts ball 1.
+  panning, and any key that has no work of its own starts ball 1 (98.1).
 - **Five seconds after a game is over**: `5 x FFP_FPS` frames counted only
   while the state is `FFST_OVER`, no clip shows and the game is not paused;
   the count starts again if a clip shows. Enter or R in those five seconds
-  starts a game at once, as before attract; Space does not.
+  starts a game at once, any other key from a second and a half on (98.1).
 - **The TEST engine (`FFTEST=1`) opens in a game and never enters attract**
   (`[ffa_auto]` = 0) until its host writes 1 there: every test written
   before attract drives a game from the first frame. `tests/flipper/ffe10.py`
@@ -4098,9 +4082,9 @@ the show's own 4.
 
 ### 64.4 A game begins
 
-- **Enter, R or Space going down** in attract (`ffa_keys`; Alt+Enter is the
-  window's and never reaches it; a key held as attract begins asks nothing
-  until it has come up and gone down).
+- **Any key going down** in attract that has no work of its own (`ffa_keys`,
+  98.1; Alt+Enter is the window's and never reaches it; a key held as attract
+  begins asks nothing until it has come up and gone down).
 - **The view does not cut**: from that frame the pan stops and the view
   goes by the camera's rule 3 (`ffe_zone`, now a routine of its own that
   `ffe_camera` calls too) to the nearest line with the plunger's rest line
@@ -4111,10 +4095,11 @@ the show's own 4.
   was there already): `ffe_newgame`, whose full walk gives the lamps back
   to the rules; the frame answers `FFX_NEW`, on which the spine starts the
   table's song from its top; no step in that frame - the next serves ball 1.
-- **The plunger's key is nobody's until it has come up** (`ffa_input`, the
-  last word of `ffe_input`): `FFI_PLUNGE` is masked from the frame a game
-  begins until a frame has seen it clear. Space and the Down arrow are one
-  bit, so either held keeps it masked.
+- **What is held as a game begins is nobody's until it has come up**
+  (`ffa_input`, the last word of `ffe_input`): every bit of the input - the
+  plunger's, the flippers', the nudges' - is masked from the frame a game begins,
+  in attract or on GAME OVER, until a frame has seen it clear. Space and the
+  Down arrow are one bit, as Shift and Z are, so either held keeps it masked.
 
 ### 64.5 The display and the music
 
@@ -4500,23 +4485,21 @@ disk: the chunk 3,256 bytes stored (four clusters), the package 3,494 more.
 chunk says, and every word, picture's place and glyph is in the table's file.
 A table's tool answers `help_words()`: the chunk's bytes, or None for a table with
 no pages. Event Horizon's are `sim/help.json`; 640K's are made at every build by
-`k640/khelp.py`, five plain pages in 2,053 bytes: the keys, the bus and the cards,
+`k640/khelp.py`, five pages in 2,176 bytes: the keys, the bus and the cards,
 the parts, the drive and its programs, Turbo with the switch and the tilt.
 
-- **The four colours may be entries of the table's own palette** (byte 3 of the
-  chunk 1, and four entry numbers where the colours were): 640K uses all of 96 to
-  255 and has no 240 to 243 to spare. It names its displays' darkest and lightest,
-  so its pages are in the colours its VIDEO card has bought, and nothing has to be
-  put back. On the CGA such a table's accent is white: its first look is 640 dots
-  of one colour, where cyan would be every other dot.
+- **Each page has a look of the table's own** (byte 3 of the chunk 2; section 98.2):
+  640K's five are MONO, CGA, EGA, VGA and Turbo's, whatever look the game is in.
 - Its pages list no lamps: which are lit is its own code's to say, and they stand
   as the game has them.
 - The notes behind the chunk keep a pose for each of the 104 sprites a small card
   may have (`FFJ_MAXSPR2`).
 - `ffk2.py --pages [card]` holds them to `sim/ffhelp.py`'s own `render()` over the
-  table as the card holds it, on the three cards, and then what `ffe11.py` asks:
-  the claims, the VGA's 262,144 bytes, the picture and the engine as they were,
-  and 59 images of play right.
+  table as the card holds it, on the three cards, from a game in MONO, one whose VIDEO
+  card has just gone in, Turbo and attract; every colour of the VGA (all but the
+  ball's sixteen) and the CGA's glass to the page's look, and to the game's when help
+  has shut; and then what `ffe11.py` asks: the claims, the VGA's 262,144 bytes, the
+  picture and the engine as they were, and 128 images after it right.
 
 ## 67. The scroll in half-steps (CGA, Hercules)
 
@@ -4828,7 +4811,7 @@ turning pattern.
   cousin's effect there (`COUSIN`). For now.
 
 `make flipperdisk` puts both tables on `flipper.img` and `flipper120.img`,
-Event Horizon on the 360 and 720KB ones, and 640K on `k640-360.img`.
+Event Horizon on the 360 and 720KB ones, and 640K on `640k-360.img`.
 
 ## 72. 640K's numbers
 
@@ -5279,9 +5262,9 @@ Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 |---|---|
 | the shared engine, unpacked | 20,400 and the table's room |
 | Event Horizon's code | 8,190, about 8,030 as it is in the file with its fixups |
-| 640K's | 15,180, and 14,600 (its displays: 5,400; its attract: 300 and a show of 332 in the head); with its head some 1,100 of the table's room are left |
+| 640K's | 15,476 (its displays: 5,400; its attract: 300 and a show of 332 in the head); with its head some 1,040 of the table's room are left on the VGA |
 | `FLIPPER.O88` | 57,683, for any number of tables (the help pages and the half-steps are 4,600 of it) |
-| `EVENTHZN.FFT`, `K640.FFT` | 272,384 and 277,504 (its clips and pages, 18,600; its music, 13,081 unpacked; its code) |
+| `EVENTHZN.FFT`, `640K.FFT` | 272,384 and 277,504 (its clips and pages, 18,600; its music, 13,081 unpacked; its code) |
 | a 360KB floppy with the package and one table | 326 clusters of 354, or 330 |
 | a 1.44MB floppy | the package and FIVE tables of Event Horizon's size (533 clusters each of 2,847) |
 
@@ -5854,6 +5837,22 @@ were right. What was found, by the clocks of every write in the images concerned
 The dearest 5% of frames moved by -2.3k to +0.6k clocks over the four pairs of 90.5, no
 more than one build's runs differ.
 
+### 90.7 Spare time that ran past its sync, and a new page's rows (2026-12-23)
+
+Found when 640K's attract (64.7) met this section: ten late frames of 1,314 on the
+CGA and twelve of 1,014 on the Hercules, where there had been none, in frames with 35k
+clocks to spare.
+
+- **`ffv_fresh` in a frame's spare time stops at the first sprite it has not the time
+  for**, and puts it behind the others. It used to price every one that was left:
+  attract's lamps change by the dozen out of the view, and the list was 10k to 14k
+  clocks past the sync.
+- **The rows a display's writer changed are trimmed from the held ones once**
+  (`ffv_dtrim`), not a row at a time: about 4k clocks of a page that is new all over,
+  which had put one page turn of Event Horizon's attract a refresh late on the CGA.
+
+Late now, one run each: 640K CGA 0, Hercules 1; Event Horizon none on either.
+
 ## 91. The step and the tables' code, a second pass (2026-12-23)
 
 What section 12.5 began. Nothing here changes a value of either model.
@@ -5973,11 +5972,11 @@ Every script of all twelve runs ended where the model has it.
 
 | late frames of 768 | Event Horizon, VGA | CGA | Hercules | 640K, VGA | CGA | Hercules |
 |---|---|---|---|---|---|---|
-| half refresh, as this machine plays, before / now | 11 / 3 | 3 / 0 | 19 / 1 | 42 / 6 | 12 / 2 | 11 / 0 |
-| every refresh | 250 / 47 | 260 / 75 | 279 / 98 | 526 / 217 | 173 / 67 | 186 / 102 |
+| half refresh, as this machine plays, before / now | 11 / 2 | 3 / 0 | 19 / 0 | 42 / 5 | 12 / 1 | 11 / 0 |
+| every refresh | 250 / 37 | 260 / 87 | 279 / 107 | 526 / 184 | 173 / 70 | 186 / 99 |
 
 Work is a frame less its waits and what is done in them, by a profile of 512 frames at
-half refresh (`FFS_FINE` off):
+half refresh (`FFS_FINE` off), taken before the blur's repair in 92.2:
 
 | clocks a frame, before / now | mean | the dearest 5% |
 |---|---|---|
@@ -6004,6 +6003,13 @@ Held on the host to an exact rotation, 18,000 turns a speed: wrong by 0.7 of a d
 the mean at a travel of 5, 1.5 at 10, 4.1 at 15; the frames stand some 18 degrees apart.
 The length stays within 3% of 1.
 
+- The travel's length, which also picks the blur frame, is `ffp_limit.m`'s: it takes the
+  two SIZES with the greater in AX, and answers in BX. For a day it was handed the signed
+  travel and read in AX: any travel to the left was the top speed, one straight up or
+  down was none (the owner: the "super fast" ball "even when it is barely moving").
+  `tests/flipper/ffroll.py` (`flipper-roll-<card>`) holds speed, blur, direction and turn
+  to the model's travel on every image: the turn is 0.4 to 0.9 of a degree out in the
+  mean, 8.9 at most.
 - While a blur frame shows, the pole is on no glass and is not turned.
 - A long image (section 24) does not turn it, and that image's turn is not made up.
 - The scripted path turns by the same routine; its segments' cosines are read by nobody.
@@ -6017,6 +6023,10 @@ table is full sooner and no frame's work pays for it.
 
 A key map that is the last frame's word for word - most frames - has no edge in it, and
 the model's input is the last one: one compare of eight words for thirty-one tests.
+
+The first map after a launch always counts as new (`ffa_init`): attract holds the start
+keys for down until it has looked at a map, and with none looked at the first Enter,
+R or Space of the sitting did nothing.
 
 ### 92.5 The camera
 
@@ -6172,6 +6182,10 @@ kernel may take back.
 `[ff_tabin]` says whose code stands linked, by its record. A game writes among it, so `ff_main`
 clears it.
 
+A table read this way is kept only when its head has the name the list has for it: a
+disk changed during the read can hold another table on the same sectors, whole and
+with its sums right (a floppy with `640K.FFT` alone, in Event Horizon's place).
+
 ### 93.5 The window after a game
 
 The shell's part stays through a game. A claim that is refused - the ninth, or
@@ -6258,9 +6272,99 @@ first frame with the build before, on all six: the same bytes.
 - With no press made, a disk changed while Enter's own load runs is met as it always was:
   by a chunk that will not unpack.
 
+## 94. The Singularity: Event Horizon's finale
+
+What the third lock begins. `sim/RULES.md` ("The Singularity") is the rule in words and
+`ffsim.py` the specification; this is what the engine and the cards do with it.
+
+### 94.1 The state
+
+Three words of the model, in `ffehd.inc`:
+
+| word | |
+|---|---|
+| `ffs_fin` | 0: no finale. 1 to 3: the probe in play, or the next to be let go. 4: its total is on show |
+| `ffs_fin_v` (dword) | what the open hole pays now; at 4, the total |
+| `ffs_fin_s0` (dword) | the score as the third lock found it |
+
+`locks` stays 3 at the third lock and goes to 2, 1 and 0 as a probe is let go, so the
+sprites of 62 leave one by one with no code of their own. The other words the finale
+moves are ones there were. No state is new: the beat between two probes and the total
+are `FFST_DRAINED` with a timer (`FIN_T`, `FIN_TOT`), so everything that asks "does a
+ball move" is right already. `FFST_DRAINED` no longer means that a serve follows:
+**ask `ffs_fin` first** (0, or 4: a serve).
+
+- **One event is new**, `FFEV_FINALE` (40, Event Horizon's own: `ffeha.inc`). Its
+  argument: 0 the total begins; 1 to 3 that probe is let go; 4 the ramp, 5 and 6 the
+  left and the right orbit, 7 HORIZON, 8 the hole. 4 to 8 come with `FFEV_JACKPOT` (3, or
+  4 for the hole), which has the sound and the lamp's flash.
+- **A probe's fall** (`ffp_free`): from the hole's place, 20 pixels apart and 20 lines
+  under it. `FREE_VY`, `FREE_VX`, and `HOLE_COOL` as after an eject.
+- One ball is live at a time, as ever.
+
+### 94.2 What is seen
+
+*Dark* is the third lock's hold and the beat after it: `ffs_fin` 1 and no ball in play.
+
+| | the VGA | the CGA | the Hercules |
+|---|---|---|---|
+| the third lock's hold (3.0 s) | the disk's colours turn BACKWARDS, three times as fast, and fade to 3/16; the table is dark (the mood of 32); no lamp but HORIZON's standing targets | the disk turns by its poses; the mood; no lamp | the disk turns; no lamp |
+| the beat (1.5 s) | the disk comes up in the finale's own colours | it turns | it turns |
+| a probe in play | those colours, still backwards; the table lit; the lit shots and the hole's ring blink | the table lit; the disk stands; the lamps and ring blink | the same |
+| the next beats, and the hole's hold | the same | the disk turns | the disk turns |
+| the total (4 s) | the table's own colours come up, turning their own way | the disk stands | the disk stands |
+
+- **The disk's poses on the CGA and the Hercules** are new (94.4): neither had any. They
+  are run only while no ball moves, which is when the view is by the hole and the frame
+  has time: a turn in play would be a pose of a kilobyte every few images under a ball.
+- **The camera, between two probes,** goes to line 200 and not to the hole's own, 300: the
+  dead zone's rule then stops a view that comes up from the drain with the upper display
+  whole in it, which says which probe is next, and the locked probes in it too. With 300 it
+  stopped at 250, where no display is.
+- The displays: an objective with the probe's number and what the hole pays, GET READY
+  between two, a message at each jackpot, the total. The upper line is the score, as ever.
+- The song is `msingul` from the third lock to the serve after the total, with stings
+  over it: 23 s of the model's clock was one pass of it and could end in the finale.
+
+### 94.3 A cycle told what to do: `FFVP_CYC`
+
+`FFV_PAL` with AL = `FFVP_CYC` (83h) and ES:SI = a record of six bytes (`FFCY_*`), at
+any time but inside a window. The cycle's turn, its period in refreshes, how bright its
+colours are (0 to 16 sixteenths), and where in ES its colours are (3 bytes each; 0: the
+file's own). Any table may use it; one that does not pays a compare in a window that is
+not a frame's first.
+
+The module makes the cycle's doubled run again and changes nothing of its clock
+(54): the step that is due is due when it was, and goes to the DAC by the same writes.
+So a cycle never stops for it, and a fade is a call a level. The engine's side is
+`ffe_disk`, asked once a frame; with no finale that is one compare.
+
+### 94.4 The disk's poses (CGA, Hercules)
+
+The disk's index is the phase of a three-armed spiral, so a pose is the plate with the
+index moved on: `sim/props.py` makes two, 11 and 5 of the 16, a third of the run apart, in
+the order that turns it backwards. The bright arms alone, 56 pixels by 44 lines (the rim is
+an even tone on both cards). A driver of its own, `FFJK_DISK` (11): its poses in turn,
+seven a second by the model's clock, while the Singularity runs and no ball moves; it
+counts as a struck prop does, so the quiet walk of 19 looks at it and at little else. Its
+box holds the ring's and the probes', which the module puts back over it (16.3); the ring
+is still while it turns.
+
+### 94.5 What it is held to
+
+- `sim/checks.py` (p): each probe's fall at 140, 120, 100 and 70 steps a second, and the rule.
+- `tests/flipper/ffstg_fin.py`, played by `ffstage.py` (97) in the guest and the model
+  together: whole finales that meet every argument of the event, the third lock in Time
+  Dilation, each jackpot with the hole at its most, a tilt, the total's key. Every word of
+  the model and every event, after every step, on the three cards.
+- `tests/flipper/fffin.py` (rows `flipper-finale-*`): a finale through the real frame, stopped
+  in fifteen places: the model's values, the glass against the picture, the lamps, the mood,
+  the disk's pose and the DAC's sixteen entries, the words, the song, a display whole in the
+  view between two probes; and the late frames.
+
 ## 95. The bonus counted out, high scores, and the options
 
-*(94 is the finale's.)* Three things every table has from the engine and the window. A
+Three things every table has from the engine and the window. A
 table does nothing for any of them but say `[ffe_balls]` where it said 3.
 
 ### 95.1 Where the code is
@@ -6331,7 +6435,8 @@ the entry keeps the score. Then, the bonus counted and no clip showing:
   and so is the key that ends it.
 - F, H and P are letters while it is up: the spine asks `[ffn_on]` before it leaves for an
   F or opens help.
-- A game cannot begin meanwhile, and attract does not count.
+- A game cannot begin meanwhile, and attract does not count. ANY KEY (98.1) begins one
+  a second and a half after the name is done.
 
 **Attract** has one page more, the engine's, after the table's last: the three, best over
 the rule. It is up when there is a best score.
@@ -6380,7 +6485,7 @@ sampling (27) and the typed keys' latch (22) are before it and know nothing of i
 
 **What names the keys.** The window's two lines of them follow the box. **The help pages**
 are the table's own words, and every table's name them alike; so the spine changes those
-words in the chunk it has just read (`ff_hkeys2`), and no table's page has two sets on it:
+words in the chunk it has just read (`ff_hset2`), and no table's page has two sets on it:
 
 | in the file | with set 2 |
 |---|---|
@@ -6402,5 +6507,113 @@ disk; `--options` the balls, the nudges a tilt takes, both sets of keys and the 
 pages' words; `--k640` either of them on 640K. The step traces are as they were.
 
 The TEST engine opens with none of it (`[ffn_auto]` 0), as with attract, so that the checks
-written before drive a game as they did. It is a segment but for some 500 bytes, and its
-log of a step is 104 bytes at most (128).
+written before drive a game as they did. A part may be 65,024 bytes, so it runs 48 steps a
+batch (64) and logs 104 bytes of each at most (128): some 1,500 are left.
+
+## 96. The browser page
+
+`docs/plans/floppy-flipper/web/`: one page that plays every table, with the game's own models,
+art, words, clips, bank and songs. `web/README.md` says what the page asks of a table, and how
+one is added. Nothing in `make`, `apps/` or `tools/` uses it.
+
+What it takes from here and is held to (`web/webcheck.js`): the models, step for step against
+the Python (12, 73); the sequencer, register for register against `tools/ffmusic.py` and
+`kmusic.py` (14, 88); which song a state wants (28); the display's words, out of
+`tools/fftable.py`'s OBJECTIVES and MESSAGES (29); the clips and the camera that frames them
+(30, 43, 49); the skill shot's page (61); the show and the help pages (64, 66); the finale (94)
+when the model has it.
+
+Where it differs: it draws at the screen's rate; "Arrows flip" is its first set of keys, and the
+game's are the second; the help's first page names the page's own keys; a game starts by any key.
+
+## 98. Any key, a look a page, and Turbo that pays (2026-12-23)
+
+(94 to 97 are the speed round's.) `FF_IFACE` is as it was; one more name on the export
+list, `ffa_down`.
+
+### 98.1 PRESS ANY KEY
+
+The page said so and three keys did it. `ffe_keys` has the keys that went down in a frame
+where the map is not the last frame's (92.4): those that have no work of their own
+(`ffa_any`: all but Esc, 1, 2, T, U, P, S, F, H, L, N and Alt) are any key.
+
+- **In attract** one asks for a game.
+- **On GAME OVER** one begins a game when the game has been over for a second and a half,
+  if it goes down after that: a player still working the flippers as the last ball drains
+  sees the score. Enter and R do not wait, as before, not even for the clip.
+- **640K's ball at the keyboard** goes for one too (`[ffa_down]`), as on the owner's page;
+  its model knows only the flippers' keys and Space.
+- Not with Alt held, nor in a pause.
+- What is held as the game begins is nobody's until it has come up (64.4), or a Shift
+  would have thrown 640K's waiting ball at once. `ffe_newgame` has the map looked at
+  anew: attract works out no input, and the one kept for a map that does not change
+  was an old one.
+- **A tap shorter than a frame** counts at all three places: a typed key's is in the map
+  for a frame (22), a Shift's is seen in the waits (27).
+
+`ffe10.py` and `ffe17.py` hold both tables to it (`anykey`): each tap goes down after a
+frame has read the keys and up before the next does. With the mask left out both are red.
+
+**The first key pressed after a launch was lost** for a while (92.4's compare; mended there
+by `[ffe_kold]` all down at `FFE_INIT`). `ffa_keys`' own last keys are gone: what went down
+is worked out of `[ffe_kold]` as the new map replaces it, so there is one memory of the keys.
+`ffe10.py --first` and `ffe17.py --first` (`flipper-first-key-*`,
+`flipper-k640-first-key-*`): a launch, nothing touched, one press; and the first after
+GAME OVER, a pause and help. On the tree before, the launch's is lost on both tables.
+
+### 98.2 The help pages' looks
+
+A chunk with byte 3 = 2 has, at the word at 4, five bytes a page (`FFHL_*`): a look
+(`FFPL_LOOK`'s number) and the page's four colours as entries of the VGA's palette, for the
+dim shade of a display is black in some looks. On the CGA the look is its two registers
+and the words' accent is the look's colour 1, or white in 640 dots of one ink; its Turbo
+is its VGA set. A Hercules has no colours and does nothing.
+
+**No picture is seen in another's colours.** A page's screen goes to ground (entry 0,
+black in every look but MONO's 000400h) first, then the look goes in whole - some seven
+refreshes on the VGA, one write in the retrace on the CGA - and then the page is drawn. As
+help shuts, the page goes to ground, the game's look comes back, and only then its view.
+The VGA's first page is drawn on the glass now, not before it shows.
+
+The module keeps what the engine last asked of the palette, whole, and asks for it again
+with the look changed and the runs held; so each run stands where it was, and the colours
+owed as help opened are paid as it shuts, with all the others. The engine is not asked and
+is not told. It is the module's own work: a table brings five bytes a page.
+
+`fhp_tick` gave the palette's window a stale DX for how late the blank was, and a group of
+sixteen never fitted; it is 0 now.
+
+### 98.3 Turbo
+
+`MODEL.md` "Turbo" has the rule: 12, 16 or 20 seconds of it by the card; full, every shot
+pays a quarter until the bar is empty, 30, 38 or 46 seconds of that (`HOT_DN`); switched
+off in time it empties in 12. The page `hot` takes turns with the objective until then, and
+`turbo` stays up from three quarters of the bar. The trace's scripts are seeds 24 and 43.
+
+### 98.4 Measured, and what is red
+
+On the merged tree (with 89 to 93), MartyPC, one run each:
+
+| late frames | VGA | CGA | Hercules |
+|---|---|---|---|
+| 640K played by `kchecks.py`'s hand, of 1,200 (0 wrong images on each) | 11 | 6 | 4 |
+| 640K, the replayed game at half refresh, of 768 | 7 | 1 | 2 |
+| 640K's attract | 2 of 1,308 | 0 of 1,314 | 0 of 1,014 |
+
+| bytes | |
+|---|---|
+| the engine | 21,152 and a table's room |
+| the video modules: VGA, CGA, Hercules | 43,136, 44,080, 53,856 |
+| 640K's code | 15,476; of the table's room some 1,040 are left on the VGA, 1,380 on the others |
+| `FLIPPER.O88`, `EVENTHZN.FFT`, `640K.FFT` | 73,849, 272,384, 279,552 |
+| clusters of a 360KB disk's 354 | Event Horizon's 342, 640K's 349 |
+
+**The last game's score stands through 640K's attract** (`ffka_begin` resets the model and keeps
+it): the window says it, LAST, when the table is left from there; it said 0. `ffe17.py` plays it.
+
+**The names a person sees begin with the digits**: `640K.FFT`, `640k-360.img` (they were
+`K640.FFT`, `k640-360.img`). Labels, sources and rows keep `k640`. The window lists tables in the
+directory's order, so Event Horizon is still first on the disks that have both. The settings go by
+the file's name: a best score kept under `K640` is not 640K's any more.
+
+Red, and not this section's: `flipper-displays-herc` (63).

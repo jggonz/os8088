@@ -664,7 +664,7 @@
           turbo_off(S);
         }
       } else if (S.heat) {
-        S.heat -= K.HEAT_DN;
+        S.heat -= S.hot ? K.HOT_DN[S.cards[TURBO]] : K.HEAT_DN;
         if (S.heat <= 0) {
           S.heat = 0;
           S.hot = 0;
@@ -873,7 +873,7 @@
       }
     }
     if (add && !S.tilted) {
-      S.score += add * mul;
+      S.score += S.hot ? (add * mul) >> 2 : add * mul;        // overheated: a quarter, until the bar is empty
       if (S.score > 9999999) S.score = 9999999;
     }
   }

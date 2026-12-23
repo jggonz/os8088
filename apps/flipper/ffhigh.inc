@@ -16,6 +16,7 @@ FFN_TICKS   equ 16              ; ticks the bonus is counted in, at most,
 FFN_RATE    equ 12              ; so many a second,
 FFN_LAST    equ 26              ; and the one its page goes at (2.4 s with the start)
 KS_BACK     equ 0Eh
+FFN_SMALLC  equ 5000            ; PIT counts the small top line takes, over FFE_DLINEC
 
 ; ffn_init - FFE_INIT's, the constants in: the options (FFL_SET's high byte), and the
 ; best score the table has. Clobbers AX, BX
@@ -366,7 +367,9 @@ ffn_keys:
     inc bx
     cmp bl, 16
     jb .m
-    mov word [ffa_over], 0      ; (attract waits)
+    mov word [ffa_over], 0      ; (attract waits, and so does ANY KEY: a second and a
+                                ; half from the name's end)
+    mov word [ffa_ovk], 0
     cmp dl, KS_ESC
     jne .k1
     mov al, FFX_LEAVE
@@ -510,7 +513,6 @@ ffn_keys:
     mov al, 0FFh                ; the key that ended it is nobody's until it has come up
     mov [ffe_kprev], al
     mov [ffe_kprev2], al
-    mov [ffa_kprev], al
     jmp short .go1
 
 ; -----------------------------------------------------------------------------
@@ -559,7 +561,14 @@ ffn_big:
     stc
     ret
 .small:                         ; the small letters, a dot row at a time (the module
-    mov di, ffn_text            ; has them; its lines of them are the two below)
+    cmp word [ffe_dleft], FFN_SMALLC ; has them; its lines of them are the two below).
+    jae .s1                     ; It is dearer than a line
+    or byte [ffe_dpend], 1
+    stc
+    ret
+.s1:
+    sub word [ffe_dleft], FFN_SMALLC
+    mov di, ffn_text
     mov bx, ffe_hs
     mov al, '1'
     call ffn_row

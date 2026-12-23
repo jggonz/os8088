@@ -17,7 +17,11 @@ FFKA_WAIT   equ 16              ; images from the key to the game, at least
 
 ; ffka_begin - FFTH_ABEGIN: MONO
 ffka_begin:
+    push word [ffs_score]       ; (the last game's stays: the window says it, LAST,
+    push word [ffs_score + 2]   ; when the table is left from here)
     call ffka_new
+    pop word [ffs_score + 2]
+    pop word [ffs_score]
     mov byte [ffka_on], 1
     mov byte [ffka_end], 1      ; (the end it may stand on is no leg's yet)
     xor al, al

@@ -5,7 +5,7 @@ Suite rows flipper-trace-, -played- and -camera-<card> (soak). docs/plans/floppy
 and apps/flipper/ffphys.inc its port; this plays one input script through
 both and requires EVERY value of the model's snapshot to match after EVERY
 step (x, y, vx, vy, level, state, the three flippers, score, drops, gate,
-ball, mode, locks, mult, and the step count). A mismatch is a bug in the
+ball, mode, locks, mult, the Singularity's two, and the step count). A mismatch is a bug in the
 port - there is no tolerance.
 
 The script is the model's own autoplayer's (sim/checks.py's Auto, with
@@ -43,9 +43,9 @@ SIM = ROOT / "docs/plans/floppy-flipper/sim"
 TEST = Path(__import__("os").environ.get("FF_TESTDIR") or ROOT / "build" / "fftest")
 RATE = {"vga": 140, "cga": 120, "herc": 100}
 FIELDS = ["x", "y", "vx", "vy", "level", "state", "fp0", "fp1", "fp2", "score",
-          "drops", "gate", "ball", "mode", "locks", "mult"]
-SNAP = struct.Struct("<iihhHHHHHIHHHHHHH")          # the 16, and the step count's low word
-BATCH = 64                                    # ffeng.asm FFE_TBATCH
+          "drops", "gate", "ball", "mode", "locks", "mult", "fin", "fin_v"]
+SNAP = struct.Struct("<iihhHHHHHIHHHHHHHIH")        # the 18, and the step count's low word
+BATCH = 48                                    # ffeng.asm FFE_TBATCH
 TCAM = struct.Struct("<HHHBxH")                     # ffe_tlogcam's record: FFE_TCAM bytes
 
 # The model's trace, made in a process of its own: sim/ has modules whose
@@ -221,7 +221,7 @@ def play(g, games, cost=None):
             log = m.read(g.eat("ffe_tlog"), len(chunk) * SNAP.size)
             for j in range(len(chunk)):
                 got = list(SNAP.unpack_from(log, j * SNAP.size))
-                want = [v & 0xFFFF if n in "HI" and f != "score" else v
+                want = [v & 0xFFFF if n in "HI" and f not in ("score", "fin_v") else v
                         for v, n, f in zip(snaps[i + j], SNAP.format.lstrip("<"), FIELDS + ["t"])]
                 if got != want:
                     bad = [(f, w, gt) for f, w, gt in zip(FIELDS + ["t"], want, got) if w != gt]
@@ -735,9 +735,9 @@ def frames(card, images=768):
                 m.pause()
                 hits += [(names[h["addr"]], h["cycles"]) for h in tr.hits if h["addr"] in names]
                 cams += list(TCAM.iter_unpack(m.read(g.eat("ffe_tlog"), TCAM.size * len(chunk))))
-                got = list(SNAP.unpack(now(g)))[:16]
+                got = list(SNAP.unpack(now(g)))[:len(FIELDS)]
                 want = snaps[i + len(chunk) - 1]
-                synced += got == [v & 0xFFFF if n in "H" else v for v, n in zip(want, "iihhHHHHHIHHHHHH")]
+                synced += got == [v & 0xFFFF if n in "H" else v for v, n in zip(want, "iihhHHHHHIHHHHHHHI")]
             s1 = g.state()
             parts = ffe1.frame_parts(hits)
             live = [j for j, v in enumerate(parts["path"]) if v]     # (not the held frames between scripts)
@@ -836,9 +836,9 @@ def camera(card, images=6144):
                     c["cam"] = cam                        # (go on from the guest's)
                 j.image(n, cam0, cam, line, fl & 1, c["why"])
                 n += 1
-            got = list(SNAP.unpack(now(g)))[:16]
+            got = list(SNAP.unpack(now(g)))[:len(FIELDS)]
             want = snaps[i + len(chunk) - 1]
-            synced += got == [v & 0xFFFF if k in "H" else v for v, k in zip(want, "iihhHHHHHIHHHHHH")]
+            synced += got == [v & 0xFFFF if k in "H" else v for v, k in zip(want, "iihhHHHHHIHHHHHHHI")]
         s1 = g.state()
         print("==== %s: the camera against the rule (tests/flipper/ffcam.py), a played game replayed at half refresh"
               % card)

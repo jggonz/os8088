@@ -315,6 +315,7 @@ ffe_display:
     mov al, 6
     FFE_VCALL FFV_DTEXT
     call ffe_dowe
+    mov word [ffe_dleft], 0     ; (its lines from the next image, or the time left)
     pop dx
     pop ax
 .n0:

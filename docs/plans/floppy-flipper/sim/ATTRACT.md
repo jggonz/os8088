@@ -44,8 +44,9 @@ lines it is 400, 200 images, 6.67 s.)
   where the state is game over and no clip shows, so GAME OVER and the score
   stand on the display for five seconds first (a tilt's clip, if the last
   ball tilted, plays out before the count starts). Enter (or R) in those
-  five seconds starts a new game at once, as now; Space does not, there: it
-  is being pressed for a plunger.
+  five seconds starts a new game at once, as now; any other key (below) from
+  a second and a half on, pressed after that: until then it is being pressed
+  for a plunger or a flipper.
 - **On entry** the camera is left where it is; `a` (attract's clock) is 0;
   the direction is up, or - if the view is already at `top` - a `HOLD` and
   then down; every lamp is set to its group's first step; any clip, any clip
@@ -90,8 +91,9 @@ lines it is 400, 200 images, 6.67 s.)
 
 ## A game begins
 
-- **Enter or Space** asks for a game (and R, the page's key, which the
-  engine also reads). Alt+Enter is still the window's.
+- **Any key** asks for a game, but those that have work of their own (Esc, F,
+  P, H, the sound's, the display's, the ball's rate). Alt+Enter is still the
+  window's. (The page takes Enter, Space and R.)
 - **The view does not cut.** From the image of the key the pan stops and the
   camera goes by THE MOVE of `CAMERA.md` rule 3 - no ball in play: the
   card's top speed that way (VGA 24 lines an image), the last step whatever
@@ -107,8 +109,8 @@ lines it is 400, 200 images, 6.67 s.)
 - **The key that asked is nobody's until it has come up.** Space starts the
   game and is the plunger: a Space still held from the start does not begin
   to charge it. The page swallows that key's events until its release; an
-  engine reading a key map masks the plunger's bit until it has seen it
-  clear once.
+  engine reading a key map masks the plunger's bit, and the flippers' and
+  the nudges', until it has seen each clear once.
 
 ## The lamp show as data
 
@@ -222,11 +224,12 @@ supplies what is wanted. The entry's 44 lamps are spread the same way.
 |---|---|---|
 | `EVENT HORIZON` | `FLOPPY FLIPPER` | always |
 | `PRESS ENTER` | `TO START A GAME` | always |
+| `LOCK 3 PROBES` | `FOR SINGULARITY` | always |
 | `BEST SCORE` | `{HIGH}` | once a game has been played |
 | `PRESS H` | `FOR HELP` | always |
 
 Each for `PAGE` images. Nothing new is asked of the display module: these
-are four more objective-like pairs in chunk `SCENES` #0, the score line is
+are five more objective-like pairs in chunk `SCENES` #0, the score line is
 the game's own, and a line is sent only when it changes.
 
 ## What the engine has to add
@@ -238,8 +241,8 @@ the game's own, and a line is sent only when it changes.
    step). Help uses the same switch with a fixed list (`HELP.md`).
 3. The attract camera (three branches) in front of `ffe_camera`, and the
    leave: `ffe_camera`'s rule 3 with the plunger's line, then `ffe_newgame`.
-4. Enter and Space as "start" in attract; the plunger's bit masked until
-   the key that started the game has come up.
+4. Any key as "start" in attract; what is held then masked until it has
+   come up.
 5. The display's four pairs, turned by a counter.
 
 ## Checked on the page
