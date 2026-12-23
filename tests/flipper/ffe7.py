@@ -45,7 +45,7 @@ entries 0 to 95 are the table's at every state (0 to 63 dimmed in Lights Out).
 
 `fm` is the Hercules machine with a Sound Blaster (the AdLib arm); it also
 prices fs_pause's batch. It boots MartyPC. Suite rows flipper-states-<card>
-(soak); the `fm` and `refuse` arms are run by hand.
+and flipper-refuse-cga (soak); the `fm` arm is run by hand.
 """
 import argparse
 import struct

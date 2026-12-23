@@ -28218,7 +28218,7 @@ SOAK += (
           "A game by keys alone to its own end: attract after it by itself, "
           "the window with its score, FLIPPER.CFG with the best, the window "
           "opened again (FLIPPER-SPEC 97.5)",
-          (("vga", 60), ("cga", 45), ("herc", 45)), needs=("mtools",))
+          (("vga", 75), ("cga", 50), ("herc", 55)), needs=("mtools",))
     + _ff("k640-whole-game", ("ffe18.py", "--k640"), _FF_K640_SHIPPED,
           "...of 640K. RED until ffka_begin (ffk640t.inc) keeps ffs_score "
           "over its reset: once attract has begun the window says LAST 0",
