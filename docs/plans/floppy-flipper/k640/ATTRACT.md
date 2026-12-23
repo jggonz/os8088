@@ -27,6 +27,8 @@ then again from MONO. Turbo and PARITY are not shown: they are events of a game.
 has no such look the leg keeps the one before it.
 
 - Entering from a finished game starts at leg 1. So does the first launch.
+- Any key that has no work of its own begins a game (`../sim/ATTRACT.md`), here and, from a second
+  and a half on, on GAME OVER; the page says so.
 - A game begins in MONO always: the look, the lamps and the chips go back as the view LEAVES for
   the ball, and the game waits at least 16 images from the key for them to be there (a look is some
   seven images, the chips twelve). Nothing of the show may be seen in a game, or change a rule, a score or a random draw.
@@ -62,7 +64,7 @@ image. No card had to drop a group.
 Each three seconds, both displays, in the look of the pages the table has already:
 
 1. `640K` / `FLOPPY FLIPPER`
-2. `PRESS ANY KEY` / `(THAT IS ENTER)`
+2. `PRESS ANY KEY` / `(WHERE IS IT?)`
 3. `BEST SCORE` / the figures, with `640K IS ENOUGH` under them while it is still the table's own
    640,000 (the page the game's end has)
 4. `ABORT, RETRY,` / `PLAY?`

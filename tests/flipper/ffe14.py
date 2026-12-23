@@ -53,12 +53,12 @@ def main():
     a = ap.parse_args()
     if not os.environ.get("FF_NOBUILD"):
         subprocess.run(["make", "BUILD=build/fftest", "FFTEST=1", "build/fftest/flipper.o88",
-                        "build/fftest/EVENTHZN.FFT", "build/fftest/K640.FFT"], cwd=ROOT, check=True,
+                        "build/fftest/EVENTHZN.FFT", "build/fftest/640K.FFT"], cwd=ROOT, check=True,
                        stdout=subprocess.DEVNULL)
     ffe1.B = ffe2.TEST
     img = ffe2.TEST / "both720.img"
     subprocess.run([sys.executable, "tools/os88disk.py", "--size", "720", "-o", str(img), "--folder", "SYSTEM/APPDATA"]
-                   + [str(ffe2.TEST / n) for n in ("EVENTHZN.FFT", "K640.FFT", "flipper.o88")],
+                   + [str(ffe2.TEST / n) for n in ("EVENTHZN.FFT", "640K.FFT", "flipper.o88")],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     eh, k6 = ffe2.record(CARD, a.steps)[0], ffk2.record(CARD, a.steps)[0]
     ok = True

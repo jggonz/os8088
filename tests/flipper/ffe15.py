@@ -182,7 +182,7 @@ def play(r, table, score=None):
 
 def flow(card):
     home = fresh(card)
-    tabs, other = disk("tables-%s.img" % card, B / "K640.FFT"), disk("other-%s.img" % card, B / "EVENTHZN.FFT")
+    tabs, other = disk("tables-%s.img" % card, B / "640K.FFT"), disk("other-%s.img" % card, B / "EVENTHZN.FFT")
     was = {p: p.read_bytes() for p in (tabs, other)}
     with booted(card, home) as ui:
         r = Run(ui, card); r.cur = home
@@ -214,7 +214,7 @@ def flow(card):
         r.say("the game's disk again, by one press (%.1f s)" % t, r.st() == ("-", 1, 0), r.st())
         r.swap(tabs)                                   # (and home's bytes are on the host)
         c = cfg(home)
-        r.say("the score is in the game's FLIPPER.CFG", c and record(c, "K640") == 765432, c and record(c, "K640"))
+        r.say("the score is in the game's FLIPPER.CFG", c and record(c, "640K") == 765432, c and record(c, "640K"))
         r.press("once more")
         r.swap(home)
         r.say("neither other disk has had a byte written", all(p.read_bytes() == b for p, b in was.items()))
@@ -225,11 +225,11 @@ def states(card):
     home = fresh(card)
     blank = OUT / ("blank-%s.img" % card); blank.write_bytes(b"\xF6" * 368640)
     empty = disk("empty-%s.img" % card, B / "flipper.o88")
-    f = bytearray((B / "K640.FFT").read_bytes())
+    f = bytearray((B / "640K.FFT").read_bytes())
     sub = OUT / ("s" + card); sub.mkdir(exist_ok=True); old = sub / "OLD.FFT"; f[A["FFT_ABI"]] -= 1; old.write_bytes(f)
     junk = sub / "JUNK.FFT"; junk.write_bytes(b"\0" * 9000)
     bad = disk("bad-%s.img" % card, old, junk)
-    tabs = disk("tables-%s.img" % card, B / "K640.FFT")
+    tabs = disk("tables-%s.img" % card, B / "640K.FFT")
     with booted(card, home) as ui:
         r = Run(ui, card); r.cur = home; m, g = r.m, r.g
         r.ready()                                      # (the engine and the video module are here by now)
@@ -280,8 +280,8 @@ def chunks(f):
 
 
 def damage(card):
-    home, tabs = fresh(card), disk("tables-%s.img" % card, B / "K640.FFT")
-    good = (B / "K640.FFT").read_bytes()
+    home, tabs = fresh(card), disk("tables-%s.img" % card, B / "640K.FFT")
+    good = (B / "640K.FFT").read_bytes()
     K = {"vga": 0, "cga": 1, "herc": 2}[card]
     mine = [c for c in chunks(good) if c[1] in (K, 255) and not c[2] & A["FFDF_INLINE"] and c[0] not in (A["FFC_HELP"], A["FFC_SHOT"])]
     at = {"the head": 9000}
@@ -291,7 +291,7 @@ def damage(card):
     imgs = {}
     for i, (name, o) in enumerate(at.items()):
         f = bytearray(good); f[o] ^= 0x41
-        p = OUT / ("x" + card); p.mkdir(exist_ok=True); q = p / "K640.FFT"; q.write_bytes(f)
+        p = OUT / ("x" + card); p.mkdir(exist_ok=True); q = p / "640K.FFT"; q.write_bytes(f)
         imgs[name] = disk("dam%d-%s.img" % (i, card), q)
     junk = OUT / ("noise-%s.img" % card)
     noise = bytearray(tabs.read_bytes()[:12 * 512] + bytes((i * 7 + (i >> 8)) & 255 for i in range(368640 - 12 * 512)))
@@ -356,8 +356,8 @@ def put(img, c):
 
 def scores(card):
     head = b"FFY\1" + bytes([0, 1, 2, 0]) + b"EVENTHZN"
-    eh, k6 = (B / "EVENTHZN.FFT").stat().st_size, (B / "K640.FFT").stat().st_size
-    tabs = disk("tables-%s.img" % card, B / "K640.FFT")
+    eh, k6 = (B / "EVENTHZN.FFT").stat().st_size, (B / "640K.FFT").stat().st_size
+    tabs = disk("tables-%s.img" % card, B / "640K.FFT")
     # --- a file of eight records, as it was; a close with a score that has nowhere to go
     home = fresh(card, "old8")
     put(home, head + record8("EVENTHZN", eh, 4242, "EVENT HORIZON") + b"".join(record8("OLD%d" % i, 9, 100 + i, "OLD") for i in range(7)))
@@ -373,8 +373,8 @@ def scores(card):
         r.say("the game's disk in, and closed again: it goes", shut(r))
         m.pause(); m.flush(1, str(home)); m.run()
         c = cfg(home)
-        r.say("...the score written, twenty records, the old ones kept", len(c) == A["FFY_SIZE"] and record(c, "K640") == 888888 and record(c, "EVENTHZN") == 4242
-              and all(record(c, "OLD%d" % i) == 100 + i for i in range(7)), (len(c), record(c, "K640")))
+        r.say("...the score written, twenty records, the old ones kept", len(c) == A["FFY_SIZE"] and record(c, "640K") == 888888 and record(c, "EVENTHZN") == 4242
+              and all(record(c, "OLD%d" % i) == 100 + i for i in range(7)), (len(c), record(c, "640K")))
     bad = r.bad
     # --- the second close lets go; a copy of the game's disk is not the game's; a full file
     home = fresh(card, "full")
@@ -393,14 +393,14 @@ def scores(card):
         r.say("closed twice with the tables' disk in: it goes the second time", ok == (False, True), ok)
     bad += r.bad
     c = cfg(home)
-    print("       (the score is lost, as the window said: %s)" % (record(c, "K640"),))
+    print("       (the score is lost, as the window said: %s)" % (record(c, "640K"),))
     with booted(card, home) as ui:
         r = Run(ui, card); r.cur = home; m = r.m
         r.press("first"); r.swap(tabs); r.press("second")
         play(r, "640K", 777777)
         r.swap(home); r.press("home"); r.swap(tabs)
         c = cfg(home)
-        r.say("a full file: the record with no score is the one taken", record(c, "K640") == 777777 and record(c, "T13") is None
+        r.say("a full file: the record with no score is the one taken", record(c, "640K") == 777777 and record(c, "T13") is None
               and all(record(c, "T%d" % i) == 100 + i for i in range(19) if i != 13), c and [c[i:i + 8] for i in range(16, len(c), 32)])
     return not (bad + r.bad)
 
@@ -410,7 +410,7 @@ def fixed(card):
     vhd = OUT / ("c-%s.vhd" % card)
     subprocess.run(["python3", "tools/os88hdd.py", "--template", "build/martypc/run/media/hdds/default_xtide.vhd", "--out", str(vhd),
                     "--kernel", "build/kernel.sys", "--vbr", "build/boothd.bin", "--mbr", "build/mbr.bin"]
-                   + [x for n, f in (("HDD.DRV", "hdd.drv"), ("FLIPPER.O88", "flipper.o88"), ("EVENTHZN.FFT", "EVENTHZN.FFT"), ("K640.FFT", "K640.FFT"))
+                   + [x for n, f in (("HDD.DRV", "hdd.drv"), ("FLIPPER.O88", "flipper.o88"), ("EVENTHZN.FFT", "EVENTHZN.FFT"), ("640K.FFT", "640K.FFT"))
                       for x in ("--file", "%s=build/%s" % (n, f))], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     m = M.launch(None, machine="os8088_xt_hdd", extra=["--mount", "hd:0:" + str(vhd)], boot=False)
     try:
@@ -454,10 +454,10 @@ def where(f, part):
 def ready(card):
     """A hand at the drive while the window reads by itself. Each step is met at the first
     int 13h call of the read itself, and once more a moment before the step."""
-    tabs = disk("r-tables-%s.img" % card, B / "K640.FFT")
+    tabs = disk("r-tables-%s.img" % card, B / "640K.FFT")
     home0 = fresh(card)
     # another disk with the same names and sizes and other bytes; and one with no name of ours
-    twin, none = noise("r-twin-%s.img" % card, home0), disk("r-other-%s.img" % card, B / "K640.FFT")
+    twin, none = noise("r-twin-%s.img" % card, home0), disk("r-other-%s.img" % card, B / "640K.FFT")
     labels = {"the engine": "ff_engine", "the video module": "ff_video", "the table's code": "ff_table.read"}
     for what, lab in labels.items():
         for how, img in (("another disk with the same names", twin), ("a disk with none of them", none)):

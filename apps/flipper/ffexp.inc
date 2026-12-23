@@ -35,6 +35,6 @@
     FFX ffe_dleft, ffe_fmt, ffe_hi, ffe_dwait
     FFX ffe_fxl, ffe_fit, ffe_clipk
     FFX ffp_flipper_hitb, ffp_look, ffp_clampq, ffp_vlim
-    FFX ffp_reset, ffa_at, ffa_pgi, ffa_wait
+    FFX ffp_reset, ffa_at, ffa_pgi, ffa_wait, ffa_down
 ; --- the test build's (FF_TEST), numbered behind all of the others
     FFXT ffe_tlist, ffe_bmy, ffs_fp

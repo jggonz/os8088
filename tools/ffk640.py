@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Build 640K's table file, K640.FFT (docs/FLIPPER-SPEC.md 71).
+"""Build 640K's table file, 640K.FFT (docs/FLIPPER-SPEC.md 71).
 
-    python3 tools/ffk640.py -o build/K640.FFT [--report]
+    python3 tools/ffk640.py -o build/640K.FFT [--report]
 
 640K's DESCRIPTION for tools/fftable.py, which builds the file: every name
 here that fftable.py has too stands in its place (fftable.use). What is the
@@ -1295,13 +1295,17 @@ def attract_chunk():
     return m.chunk()
 
 
-def help_words():
-    """The help pages (k640/khelp.py: its words, FLIPPER-SPEC 66.8)."""
+def load_khelp():
     import importlib.util
     spec = importlib.util.spec_from_file_location("khelp", DIR / "khelp.py")
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    return m.chunk()
+    return m
+
+
+def help_words():
+    """The help pages (k640/khelp.py: its words, FLIPPER-SPEC 66.8)."""
+    return load_khelp().chunk()
 
 
 def shots():

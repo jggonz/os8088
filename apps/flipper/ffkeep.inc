@@ -484,7 +484,7 @@ ff_there1:
 ; yet? The hand that changes a disk need not press, and one changed while the motor
 ; still turned the kernel does not notice: so its file is asked for of the disk itself,
 ; and its head's sum (which has the directory's in it, and they every chunk's) is that
-; of the one in hand - two disks may each have a K640.FFT of one size. If not, what is
+; of the one in hand - two disks may each have a 640K.FFT of one size. If not, what is
 ; ready is forgotten and the launch reads what is in the drive, as it would have. A step
 ; that met the wrong disk (ff_doubt) left the kernel standing on it: then the drive is
 ; asked though nothing is ready

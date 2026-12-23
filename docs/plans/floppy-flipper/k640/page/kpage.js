@@ -269,7 +269,7 @@
         case "OUTLANE": this.touch("switch"); break;
         case "TURBOON": this.touch("turbo"); this.touch("heat"); this.turn = 0; break;
         case "TURBOOFF": this.touch("turbo"); break;
-        case "HOT": this.say("hot", 3, 3); break;
+        case "HOT": this.say("hot", 3, 3); this.turn = 0; break;
         case "NUDGE": this.shake = 3; this.shakeWay = S.keys & 8 ? -1 : S.keys & 16 ? 1 : 0; break;
         case "TILTWARN": this.say("warn", 1.5, 4); this.shake = 5; break;
         case "TILT": this.overlay("parity"); this.sound("sting", "sparity"); this.tiltBall = true; this.msg = null; this.queue = []; break;
@@ -330,7 +330,7 @@
       if (st === M.ST_CARRY && S.path && this.loadN) return "load" + this.loadN;
       if (st === M.ST_BUS) return m && /^video/.test(m.page) && m.left > 2 ? m : S.turns >= 3 ? "laststop" : "onbus";
       if (m) return m;
-      if (S.turbo && this.turn % 6 < 3) return "turbo";
+      if ((S.turbo || S.hot) && (this.turn % 6 < 3 || S.turbo && 4 * S.heat >= 3 * S.K.HEAT_MAX)) return S.hot ? "hot" : "turbo";
       return S.mode || this.ready() || this.turn % 6 < 4 ? this.objective() : "status";
     }
     values(name, m) {

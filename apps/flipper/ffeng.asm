@@ -2009,14 +2009,27 @@ ffe_keys:
     repe cmpsw
     mov al, 0
     mov [ffe_ksame], al
-    jne .new
+    mov [ffa_down], al
+    jne .again
     inc byte [ffe_ksame]
     ret
-.new:
-    mov si, ffe_kmap
-    mov di, ffe_kold
-    mov cx, 8
-    rep movsw
+.again:
+    xor bx, bx                  ; it is the last one's now; DX = keys that went down
+    xor dx, dx                  ; and have no work of their own (ffattr.inc)
+.e:
+    mov ax, [ffe_kmap + bx]
+    mov cx, ax
+    xchg cx, [ffe_kold + bx]
+    not cx
+    and ax, cx
+    and ax, [ffa_any + bx]
+    or dx, ax
+    inc bx
+    inc bx
+    cmp bl, 16
+    jb .e
+    or dl, dh
+    mov [ffa_kt], dl
     xor ah, ah
     FFE_KEY KS_1, 1
     FFE_KEY KS_2, 2
@@ -2074,7 +2087,8 @@ ffe_keys:
     mov al, FFX_WINDOW
     ret
 .go:
-    call ffa_keys                   ; ATTRACT (ffattr.inc): Enter, R, Space there
+    call ffa_keys               ; PRESS ANY KEY (ffattr.inc): attract, a game over
+    jc .new
     xor ah, ah                  ; the sound's keys are the spine's to act on
     FFE_KEY KS_N, 1
     FFE_KEY KS_U, 2
@@ -2092,6 +2106,7 @@ ffe_keys:
     jne .k8n                    ; game begins when the view is at the plunger)
     cmp word [ffs_state], FFST_OVER ; is reset where it stands, and the spine
     jne .k8n                    ; starts the table's song from its top
+.new:
     call ffe_newgame
     mov byte [ffe_mwl], 0FFh
     mov al, FFX_NEW
@@ -2119,6 +2134,8 @@ ffe_keys:
 ; on its first step), and what the engine keeps about the game that is over
 ; forgotten. Clobbers AX, CX, DI, ES
 ffe_newgame:
+    mov byte [ffa_pmask], 0FFh  ; (what is held now is nobody's: ffa_input, off a
+    not byte [ffe_kold + 15]    ; map that is looked at anew: attract kept no input)
     call ffp_reset
     ; A NEW CLOCK (FLIPPER-SPEC 42): the model's steps start at 0 again, and
     ; whatever is kept as "until step N" of the old clock would stand for

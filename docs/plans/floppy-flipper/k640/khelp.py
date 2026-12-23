@@ -8,9 +8,11 @@ The bytes, the grid and the page's items are Event Horizon's (../sim/HELP.md) an
 so is the code that makes them (../sim/ffhelp.py: Page, compile_chunk). What is
 this table's is here: the features, by their names in k640-props.json and
 klayout's numbers in k640.table.json; the words, which are DESIGN.md's rules; and
-the four colours, which are ENTRIES OF THE TABLE'S OWN PALETTE and not colours
-(byte 3 of the chunk 1): 640K has none to spare, and its displays' own sixteen
-follow the VIDEO card, so the pages do too. No page lists a lamp: which are lit is
+EACH PAGE'S LOOK: MONO, CGA, EGA, VGA and Turbo's, one after another, whatever look
+the game is in (byte 3 of the chunk 2; the word at 4 is where LOOKS are). A page's
+four colours are ENTRIES OF THE TABLE'S OWN PALETTE, as that look has them: 640K has
+none to spare. The CGA's are its colour 0, 3 and 1, in the look's own set, and there
+Turbo's look is the VGA's; a Hercules has no colours. No page lists a lamp: which are lit is
 this table's code's to say, and they stand as the game has them.
 
 tools/ffk640.py help_chunk() calls chunk() at every build; nothing is kept.
@@ -21,7 +23,13 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DAC = (80, 93, 95, 95)                 # ground, words, accent, mark: the displays' darkest and lightest
+LOOKS = [                              # a page: its look (FFPL_LOOK); ground, words, accent, mark (k640-build.json's art)
+    (0, 0, 17, 19, 19),                # MONO: green, and its palest
+    (1, 0, 19, 6, 22),                 # CGA: white, cyan, magenta
+    (2, 0, 17, 31, 8),                 # EGA: grey, yellow, green
+    (3, 0, 18, 31, 46),                # VGA: silver, gold, pale blue
+    (4, 0, 26, 38, 42),                # Turbo: cream, orange, red
+]
 
 
 def _ffhelp():
@@ -82,17 +90,20 @@ def pages(H, F):
                 p._text(0, 10 + i, H.markup(k[0]))
             p._text(2, 10 + i, H.markup("{" + k[1] + "}"))
             p._text(17, 10 + i, k[2])
-    p.text(0, 21, 40, "Any flipper key or Space sends a new ball up to the {BUS}.")
+    p.text(0, 21, 40, "PRESS ANY KEY: it sends a new ball up to the {BUS}.")
     out.append(p)
 
     p = H.Page(F, "THE BUS AND THE CARDS")
-    p.pict(0, 1, 22, 16, ["bus", "slots"])
+    p.pict(0, 1, 22, 17, ["bus", "slots", "parts"])
     p.box("bus", pad=0)
     p.tag("1", "bus", "r", dx=-3)
+    p.box("parts", pad=1)
+    p.tag("2", "parts", "r", dx=-3)
     p.text(23, 1, 17, """You build a computer. The ball rides the {BUS} <1>. A flipper key drops it in the
         slot under it.""")
-    p.text(23, 9, 17, """A slot takes a {CARD}, if you have the {PARTS}: 1 for the first, then 2, then 3.""")
-    for i, (a, b) in enumerate((("VIDEO", "more colours"), ("SOUND", "the speaker, more music"), ("MEMORY", "a bigger bonus"),
+    p.text(23, 8, 17, """A slot takes a {CARD}, if you have the {PARTS}: 1 for the first, then 2, then 3.""")
+    p.text(23, 14, 17, "These lights <2> are the {PARTS} you have.")
+    for i, (a, b) in enumerate((("VIDEO", "more colours"), ("SOUND", "better sound, the speaker"), ("MEMORY", "a bigger bonus"),
                                 ("DISK", "opens the drive"), ("TURBO", "speed, and double scores"))):
         p._text(0, 18 + i, H.markup("{" + a + "}"))
         p._text(8, 18 + i, b)
@@ -130,8 +141,8 @@ def pages(H, F):
     p.pict(0, 1, 40, 14, ["switch", "turbo", "sling"], up=-6)
     p.tag("1", "turbo", "l")
     p.tag("2", "switch", "r")
-    p.text(0, 16, 40, """<1> {TURBO}: with its card in, Space makes the machine faster and every score
-        double, until it is too hot.""")
+    p.text(0, 15, 40, """<1> {TURBO}: with its card in, Space makes the machine faster and scores double. Turn it
+        off in time: overheated, shots pay a {QUARTER} until it cools.""")
     p.text(0, 19, 40, "<2> {THE BIG RED SWITCH} saves one ball from the left side. The bug sets it again.")
     p.text(0, 21, 40, "Nudge too hard: {PARITY CHECK}, and the flippers are dead.")
     out.append(p)
@@ -140,10 +151,12 @@ def pages(H, F):
 
 def chunk():
     H = _ffhelp()
-    raw = bytearray(H.compile_chunk(pages(H, Features())))
-    raw[3] = 1
-    raw[4:16] = bytes(DAC) + bytes(8)
-    return bytes(raw)
+    pgs = pages(H, Features())
+    raw = bytearray(H.compile_chunk(pgs))
+    assert len(pgs) == len(LOOKS)
+    raw[3] = 2
+    raw[4:16] = len(raw).to_bytes(2, "little") + bytes(10)
+    return bytes(raw) + b"".join(map(bytes, LOOKS))
 
 
 if __name__ == "__main__":

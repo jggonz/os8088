@@ -1263,12 +1263,8 @@ ffv_v_pose:
     FF_VERB_OUT
 .cset:                          ; THE LOOK'S TWO REGISTERS (FLIPPER-SPEC 82), at
 %if FV_KIND = FFK_CGA           ; the next sync (FFV_FLIP)
-    mov bx, [ffv_fj + FFJ_FLS]
-    mov bx, [ffv_fj + bx + FFBK_PAL]
-    xor ah, ah
-    shl ax, 1
-    add bx, ax
-    mov ax, [ffv_fj + bx]
+    mov [ffv_look], al
+    call ffv_setof
     mov [ffv_cset], ax
 %endif
     FF_VERB_OUT
@@ -3824,6 +3820,7 @@ ffv_sseg:   dw 0
     FFLO_VARS
 ffv_pseg:   dw 0                ; the pose store's segment (FFL_POSE)
 ffv_moodq:  db 0, 0             ; the CGA's mood owed to the sync: its pose + 1
+ffv_look:   db 0                ; ...of the look last told
 ffv_cset:   dw 0                ; the CGA's 3D8h and 3D9h owed to the sync (0: not)
 ffv_split:  dw 0
 ffv_ball0:  dw 0

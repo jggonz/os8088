@@ -32,6 +32,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests" / "flipper")]
+import os88marty as M      # noqa: E402
 import os88ui              # noqa: E402
 import ffk2                # noqa: E402  (ffe1's Picture is 640K's from here)
 import ffe1                # noqa: E402
@@ -215,7 +216,7 @@ class Show:
 
 
 def show(card):
-    with os88ui.boot("build/os8088-360.img", apps="build/k640-360.img", machine=ffe1.MACHINE[card], quick=True) as ui:
+    with os88ui.boot("build/os8088-360.img", apps="build/640k-360.img", machine=ffe1.MACHINE[card], quick=True) as ui:
         ffe1.Game = ffk2.Game
         g = ffe10.launch(ui, card)
         m = g.m
@@ -305,9 +306,38 @@ def show(card):
             w.run(R, 60, s, "after the game")
             if len(w.late) > late + 2:
                 w.fail(n, "late as it began again: %s" % w.late[late:])
+        ffe10.anykey(w, A["FFST_WAIT"])
         if len(w.late) > max(2, legs * 3 // 200):
             w.fail(n, "%d late frames: %s" % (len(w.late), w.late))
+        # --- the last game's score is the window's LAST, though the show stands on a model reset
+        score = lambda: struct.unpack("<I", m.read(g.eat("ffs_score"), 4))[0]      # noqa: E731
+        for again in (True, False):
+            m.write(g.eat("ffs_score"), struct.pack("<I", 123450)); m.write(g.eat("ffs_state"), struct.pack("<H", A["FFST_OVER"]))
+            m.write(g.eat("ffa_over"), struct.pack("<H", 1000)); m.write(g.eat("ffe_clip"), b"\xff")
+            for _ in range(60):
+                ffe10.step(g)
+            if not w.byte("ffe_attr") or score() != 123450:
+                w.fail(n, "in attract after a game of 123,450 the score is %d (running %d)" % (score(), w.byte("ffe_attr")))
+            if again:                              # (a game begun from there is a new one's)
+                m.key("Enter", down=True, up=False)
+                k = 0
+                while w.byte("ffe_attr") and k < 200:
+                    ffe10.step(g)
+                    k += 1
+                m.key("Enter", down=False, up=True)
+                if k >= 200 or score():
+                    w.fail(n, "the game begun from attract starts at %d" % score())
+                for _ in range(8):
+                    ffe10.step(g)
         m.bp_exec()
+        m.key("Escape")
+        m.run()
+        last = lambda _: struct.unpack("<I", m.read(g.at("ff_sh") + A["FFSB_LAST"], 4))[0] == 123450      # noqa: E731
+        try:
+            M.until(m, last, "LAST", guest=15)
+            print("  Esc from attract: the window's LAST is that game's, 123,450")
+        except Exception:
+            w.fail(n, "Esc from attract: the window's LAST is %d" % struct.unpack("<I", m.read(g.at("ff_sh") + A["FFSB_LAST"], 4))[0])
     for b in w.bad:
         print("  WRONG  " + b)
     print("  %s: %s" % (card, "attract holds to the rule" if not w.bad else "%d THINGS WRONG" % len(w.bad)))
@@ -319,7 +349,7 @@ def games(card, steps):
     script, _, _ = ffk2.record(card, steps * 5)
     script = [[q[:steps] for q in gm[:3]] + [None] for gm in script if len(gm[0]) >= 1000]
     bad, total = [], 0
-    with os88ui.boot("build/os8088-360.img", apps=str(ffk2.TEST / "k640-360.img"), machine=ffe1.MACHINE[card], quick=True) as ui:
+    with os88ui.boot("build/os8088-360.img", apps=str(ffk2.TEST / "640k-360.img"), machine=ffe1.MACHINE[card], quick=True) as ui:
         ffe1.Game = ffk2.Game
         g = ffe10.launch(ui, card)
         m = g.m
@@ -422,13 +452,17 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
     ap.add_argument("--games", type=int, nargs="?", const=3000, default=0, metavar="STEPS")
+    ap.add_argument("--first", action="store_true", help="the first key pressed is seen (ffe10.py's)")
     a = ap.parse_args()
     if not os.environ.get("FF_NOBUILD"):
-        subprocess.run(["make"] + (["BUILD=build/fftest", "FFTEST=1", "build/fftest/k640-360.img"] if a.games else ["build/k640-360.img"]),
+        subprocess.run(["make"] + (["BUILD=build/fftest", "FFTEST=1", "build/fftest/640k-360.img"] if a.games else ["build/640k-360.img"]),
                        cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     ffe1.OUT.mkdir(parents=True, exist_ok=True)
     if a.games:
         ffe1.B = ffk2.TEST
     else:
         ffk2.TEST = ffe1.B = ROOT / "build"
+    if a.first:
+        ffe1.Game = ffk2.Game
+        sys.exit(0 if all([ffe10.first(c, "640k-360.img") for c in a.cards]) else 1)
     sys.exit(0 if all([games(c, a.games) if a.games else show(c) for c in a.cards]) else 1)

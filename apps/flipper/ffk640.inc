@@ -407,7 +407,10 @@ ffp_held:
     cmp al, FFST_WAIT
     jne .timed
     test bl, FFI_LEFT | FFI_RIGHT | FFI_PLUNGE
-    jz .r
+    jnz .any
+    cmp byte [ffa_down], 0      ; (it does say ANY key: ffattr.inc's)
+    je .r
+.any:
     mov ax, FFKC_POST
     cmp word [ffs_ball], 1
     jne .sig

@@ -820,7 +820,7 @@ CARD_WORDS = {                                  # card: a line and a line for le
     "SOUND": [("THREE VOICES", "SPEAKER KICKS"), ("FM SYNTHESIS", "1 MORE CARD"), ("16-BIT STEREO", "SOUND IS FULL")],
     "MEMORY": [("BONUS X2", "AT BALL'S END"), ("BONUS X3", "AT BALL'S END"), ("BONUS X4", "MEMORY IS FULL")],
     "DISK": [("DRIVE A IS OPEN", "SHOOT IT"), ("DISKS SCORE X2", "SHOOT DRIVE A"), ("DRIVE ALWAYS LIT", "DISK IS FULL")],
-    "TURBO": [("SPACE FOR TURBO", "RUNS 25 SECONDS"), ("MORE COOLING", "RUNS 32 SECONDS"), ("MORE COOLING", "RUNS 40 SECONDS")],
+    "TURBO": [("SPACE FOR TURBO", "RUNS 12 SECONDS"), ("MORE COOLING", "RUNS 16 SECONDS"), ("MORE COOLING", "RUNS 20 SECONDS")],
 }
 VIDEO_ON = {"cga": ["CYAN AND MAGENTA", "GREEN AND RED", "CYAN RED WHITE"],       # ../KPROPS.md's colour sets
             "herc": ["MORE LIGHT", "MORE STILL", "ALL THE LIGHT"]}
@@ -898,13 +898,14 @@ page("memory", "memory", ANY, "CHIP(i)", "2 s after the last chip",
      "The bank is the one in `post`: its first two rows are the board's. A chip knocked out lights the next cell, not "
      "its own. CHIPS is 16 and the chips out; KB is 16 times that. The score is off for as long as this is up.",
      KB=448, LEFT=12, NEXT=4, CHIPS=28)
-page("turbo", "heat", ANY, "TURBOON; it takes turns with the objective while Turbo is on", "TURBOOFF",
+page("turbo", "heat", ANY, "TURBOON; it takes turns with the objective while Turbo is on, and stays from 75", "TURBOOFF",
      SCORE + [mid("TURBO  ALL X2", 10), T("HEAT", 0, 17, 2),
               dict(op="bar", x=19, y=16, w=43, h=7, value="HEAT", max=100, level=3, ground=1, seg=[3, 1])],
      "Eleven cells. From 80 the word is HOT! and blinks.", SCORE="401,300", HEAT=60)
-page("hot", "heat", ANY, "HOT: it has tripped out", "3 s", SCORE +
-     [mid("OVERHEATED", 10, blink="on"), T("COOL", 0, 17, 2),
-      dict(op="bar", x=19, y=16, w=43, h=7, value="HEAT", max=100, level=2, ground=1, seg=[3, 1])], SCORE="433,800", HEAT=88)
+page("hot", "heat", ANY, "HOT: it has tripped out; after 3 s it takes turns with the objective", "the bar is empty", SCORE +
+     [mid("OVERHEATED", 10, blink="on"), mid("QUARTER SCORES", 16, 2),
+      dict(op="bar", x=2, y=22, w=60, h=2, value="HEAT", max=100, level=3, ground=1)],
+     "Every shot pays a quarter until the bar is empty.", SCORE="433,800", HEAT=88)
 page("pc", "a hit", ANY, "PCHIT, PC(k)", "1.5 s",
      [T("{OP}", 0, 1, 3, "5x7"), T("{POINTS}", 0, 11, 3), T("CPU", 0, 18, 2)] +
      [dict(op="box", x=26, y=19 - 4 * k, w=20 + 4 * k, h=3, level=1) for k in range(5)] +
@@ -948,7 +949,7 @@ page("newhigh", "the end", LOW, "GAMEOVER with a score past the best", "a key",
      SCORE="702,900")
 # ATTRACT's (k640/ATTRACT.md): three seconds each, `high` between the second and the third
 page("atitle", "attract", ANY, "attract, by turns", "3 s", [mid("640K", 4, 3, "5x7"), mid("FLOPPY FLIPPER", 15, 2)])
-page("atkey", "attract", ANY, "attract, by turns", "3 s", [mid("PRESS ANY KEY", 6, blink="on"), mid("(THAT IS ENTER)", 14, 2)])
+page("atkey", "attract", ANY, "attract, by turns", "3 s", [mid("PRESS ANY KEY", 6, blink="on"), mid("(WHERE IS IT?)", 14, 2)])
 page("atplay", "attract", ANY, "attract, by turns", "3 s", [mid("ABORT, RETRY,", 6), mid("PLAY?", 13, blink="on")])
 page("athelp", "attract", ANY, "attract, by turns", "3 s", [mid("PRESS H", 6), mid("FOR HELP", 13, 2)])
 
