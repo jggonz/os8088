@@ -28182,6 +28182,8 @@ _FF_TEST = ("build/fftest/flipper360.img", "build/os8088-360.img")
 _FF_K640 = ("build/fftest/640k-360.img", "build/os8088-360.img")
 _FF_K640_SHIPPED = ("build/640k-360.img", "build/os8088-360.img")
 _FF_BOTH = _FF_SHIPPED + ("build/640k-360.img",)
+_FF_ESC = ("build/escape-t360.img", "build/os8088-360.img")
+_FF_ESC_TEST = ("build/fftest/escape-t360.img", "build/os8088-360.img")
 
 
 def _ff(name, args, wants, why, secs, needs=()):
@@ -28214,6 +28216,21 @@ SOAK += (
           "The same for 640K, 294 states: fifteen cards, the programs and "
           "BOOT, Turbo's heat, the tilt, memory full (FLIPPER-SPEC 97)",
           (("vga", 65), ("cga", 50), ("herc", 46)))
+    + _ff("esc-trace", ("ffs2.py",), _FF_ESC_TEST,
+          "Is ESCAPEMENT's step its model's (FLIPPER-SPEC 113)? 60,000 steps "
+          "on the VGA, 20,000 at each other rate from a later night, 75 values "
+          "and the events after every step: the rail, time turned back, the "
+          "wheels, the pendulum, the mice, midnight",
+          (("vga", 130), ("cga", 60), ("herc", 60)))
+    + _ff("esc-picture", ("ffs1.py",), _FF_ESC,
+          "ESCAPEMENT, 640 lines tall (FLIPPER-SPEC 110): both refreshes of "
+          "every image against its picture, every colour of the VGA judged",
+          (("vga", 150), ("cga", 70), ("herc", 75)))
+    + _ff("esc-split", ("ffs1.py", "--cross"), _FF_ESC,
+          "THE SPLIT PALETTE (FLIPPER-SPEC 111): the view sent across lines "
+          "200 to 224 at every speed, turned back there, jumped: never one end "
+          "in the other's colours. Red with FF_SPLITBREAK=1",
+          (("vga", 280),))
     + _ff("whole-game", ("ffe18.py",), _FF_SHIPPED,
           "A game by keys alone to its own end: attract after it by itself, "
           "the window with its score, FLIPPER.CFG with the best, the window "

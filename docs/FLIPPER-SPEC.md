@@ -6883,10 +6883,38 @@ want a chunk of their own (`FFL_BALL1`'s claim, which this table does not use).
 ## 112. ESCAPEMENT's file
 
 `tools/ffesc.py`, on `tools/ffk640.py`'s terms (71): `ESCAPE.FFT`, `make flipperdisk`'s
-`escape-360.img`. Its code is `ffesc.asm` and what that names. No level 1, no
-clips, no words, no attract show, no help, Event Horizon's bank and no song.
+`escape-360.img`, the table alone (85.5). Its code is `ffesc.asm` and what that names.
+No level 1, and for now no clips, no words, no attract show, no help, no props, Event
+Horizon's bank and no song.
 
 - **The VGA's plate** is `out/escapement.json`'s index picture, whole; the flippers' five
   poses are its own, laid under what it says is overhead (`over`) and kept in bands (80).
   The glass of the displays is dark: the preview's words are painted over.
-- **The scripted path** is the art's own `path`.
+- **The small cards' plates** and their flippers' six poses are `esc/ecards.py`'s and
+  `eprops.py`'s. The CGA is green, red and yellow (3D8h 2Ah, 3D9h 10h): the first of five pairs
+  in `FFBK_PAL`, told once (`FFV_CSET`).
+- **The ball** is `esc/ball/out/`'s, EARTHSHINE; `BALL` in the tool is the one place it is named.
+- **The constants and the props come in two parts**: what the engine copies (`FFQ_SIZE`,
+  `FFO_SIZE`), and arrays behind it that are read where the chunk lies - the nights, the paths,
+  the rail's thirty segments, half a swing of the pendulum.
+
+## 113. ESCAPEMENT's step
+
+`esc/esim.py` is the specification (`esc/MODEL.md` in words), as `ffsim.py` is Event Horizon's:
+`ffesc.inc` a routine a method, `ffescr.inc` the rules, `ffescd.inc` a variable a field. What
+its step has in line that is 640K's too - the move, the three bands of flippers, the regions'
+cell - is `ffstep.inc`, macros both tables' code takes.
+
+- **The latch and the mice.** A fast move asks about the cells of a patch in rows the engine
+  marks, two kinds: between two columns (its GATE), and left of one (its BANK). They are used the
+  other way about here: the mice's board is the GATE, 81 to 84, and the latch, which has only
+  the wall to its left, the BANK. As named, the left half of the table would have gone the long way
+  on forty rows. The two never share a row, and the tool refuses a table where they do.
+- **A held ball, a riding one and one going back in time** ask the engine for nothing: no cell,
+  no region. A riding ball is one place and one speed on a segment.
+- **The ring** is 164 places, two words each, one every fourth step.
+- **`FRIC_N` is 1 here.** The grip (91.1) was an addition for 2 and 3 and a multiply for any other;
+  for 1 the same lines are a subtraction, 2x - x: `ffp_setup` writes the one opcode, at each
+  launch.
+
+`tests/flipper/ffs2.py` plays `etrace.py`'s scripts through both.

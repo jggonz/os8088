@@ -14,6 +14,9 @@ event there is; and on the VGA a ball that lodges (etrace.LODGED), which the tab
     python3 tests/flipper/ffs2.py [vga|cga|herc ...] [--steps N]
     python3 tests/flipper/ffs2.py cga --cost     # what a step costs, by ffe2's own way
     python3 tests/flipper/ffs2.py vga --frames   # the real frame, part by part, and its late ones
+    python3 tests/flipper/ffs2.py vga --swap     # THE SPLIT in play: every time the view crosses the gap in a long
+                                                 # replayed game, how fast, what the colours took, was it late; and
+                                                 # the fastest again, each refresh of it judged and kept as a picture
     ... --break FIELD                            # a word of the guest's changed once, to see it fail
 
 FF_NOBUILD=1: the test tree (build/fftest) is there already.
@@ -258,12 +261,106 @@ def frames(card):
     ffe2.frames(card)
 
 
+def replay(g, inputs, names=None, stop=None):
+    """A new game, `inputs` an image each through the real frame. names: marks to log. stop: (image, fn): from that
+    image on fn is given the machine instead. -> (the marks' hits, the top line of every image)."""
+    m, cams, hits = g.m, [], []
+    m.pause()
+    m.write(g.eat("ffe_tn"), b"\0\0")
+    m.write(g.eat("ffe_tgo"), b"\2")
+    m.bp_exec(); m.advance(cycles=60)
+    m.bp_exec(g.eat("..@ffe_t_tbatch")); m.run()
+    assert m.wait_stop(60) == "breakpoint"
+    m.bp_exec()
+    for i in range(0, len(inputs), ffe2.RUN):
+        chunk = inputs[i:i + ffe2.RUN]
+        if stop and i + len(chunk) > stop[0]:
+            chunk = inputs[i:stop[0]]
+        m.pause()
+        if chunk:
+            m.write(g.eat("ffe_tin"), bytes(chunk))
+            m.write(g.eat("ffe_tn"), struct.pack("<H", len(chunk)))
+            m.write(g.eat("ffe_ti"), b"\0\0")
+            m.write(g.eat("ffe_tgo"), b"\3")
+            if names:
+                with ffe1.M.bp_trace(m, *names, log=True, cap=2000000) as tr:
+                    m.run()
+                    while m.read(g.eat("ffe_tgo"), 1)[0] != 4:
+                        m.advance(frames=20)
+                hits += [(names[h["addr"]], h["cycles"]) for h in tr.hits if h["addr"] in names]
+            else:
+                m.run()
+                while m.read(g.eat("ffe_tgo"), 1)[0] != 4:
+                    m.advance(frames=5)
+            m.pause()
+            cams += [v[0] for v in ffe2.TCAM.iter_unpack(m.read(g.eat("ffe_tlog"), ffe2.TCAM.size * len(chunk)))]
+        if stop and i + ffe2.RUN > stop[0]:
+            rest = inputs[stop[0]:stop[0] + ffe2.RUN]
+            m.write(g.eat("ffe_tin"), bytes(rest))
+            m.write(g.eat("ffe_tn"), struct.pack("<H", len(rest)))
+            m.write(g.eat("ffe_ti"), b"\0\0")
+            m.write(g.eat("ffe_tgo"), b"\3")
+            stop[1](g)
+            return hits, cams
+    return hits, cams
+
+
+def side(v):
+    return 2 if v < 200 else 1 if v > 224 else 0
+
+
+def swap(card, images=3072):
+    assert card == "vga"
+    out = subprocess.run([sys.executable, "-c", RECORD2, str(EDIR), str(RATE[card]), str(images), "4"],
+                         check=True, capture_output=True, text=True).stdout
+    inputs, _ = json.loads(out)
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        normals(g)
+        hits, cams = replay(g, inputs, ffe1.mark_names(g))
+        parts = ffe1.frame_parts(hits)
+        live = [j for j, v in enumerate(parts["path"]) if v]
+        assert len(live) == len(cams), (len(live), len(cams))
+        P = {k: [v[j] for j in live] for k, v in parts.items() if v}
+        ref = 68100
+        late = [p > 2.5 * ref for p in P["period"]]
+        cross, last = [], None
+        for i, v in enumerate(cams):
+            if side(v):
+                if last is not None and side(cams[last]) != side(v):
+                    cross.append((last, i))
+                last = i
+        print("==== the split in play: %d images, %d late; the view crossed the gap %d times" % (len(cams), sum(late), len(cross)))
+        cr = {k for a, b in cross for k in range(a, b + 2) if k < len(cams)}
+        mean = lambda k, w: sum(P[k][i] for i in w) / max(1, len(w))      # noqa: E731
+        rest = [i for i in range(len(cams)) if i not in cr]
+        print("     images of a crossing: %d, %d of them late; clocks a frame, there / elsewhere: colours %.0f / %.0f, compose %.0f / %.0f, "
+              "steps %.0f / %.0f, idle %.0f / %.0f" % ((len(cr), sum(late[i] for i in cr)) + tuple(
+                  mean(k, w) for k in ("palette", "compose", "path", "idle") for w in (sorted(cr), rest))))
+        for a, b in sorted(cross, key=lambda c: -abs(cams[c[1]] - cams[c[0]]) / (c[1] - c[0]))[:12]:
+            w = range(max(0, a - 1), min(len(cams), b + 2))
+            print("     images %d to %d: lines %s; late %s; colours %s; idle %s" % (
+                a, b, " ".join(str(cams[i]) for i in w), "".join("L" if late[i] else "." for i in w),
+                " ".join("%.1fk" % (P["palette"][i] / 1000) for i in w), " ".join("%dk" % (P["idle"][i] / 1000) for i in w)))
+        up = [c for c in cross if cams[c[1]] < cams[c[0]]] or cross
+        a, b = max(up, key=lambda c: abs(cams[c[1]] - cams[c[0]]) / (c[1] - c[0]))
+        pic, res = ffs1.Picture(card), []
+        replay(g, inputs, stop=(max(0, a - 3), lambda g: res.append(ffs1.follow(g, pic, b - a + 8, shots="swap"))))
+        seen, bad, others, held, miss = res[0]
+        print("     the fastest up, again: %d refreshes judged, %d wrong (%d pixels the other end's), views held %d, late %d; "
+              "build/flipper/s1-swap-*.png" % res[0])
+        g.m.run()
+    return not bad and not others
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
     ap.add_argument("--steps", type=int, default=0)
     ap.add_argument("--cost", action="store_true")
     ap.add_argument("--frames", action="store_true")
+    ap.add_argument("--swap", action="store_true")
     ap.add_argument("--break", dest="spoil")
     a = ap.parse_args()
     ffs1.build()
@@ -273,6 +370,8 @@ if __name__ == "__main__":
             cost(c, a.steps or 6000)
         elif a.frames:
             frames(c)
+        elif a.swap:
+            ok = swap(c, a.steps or 3072) and ok
         else:
             ok = trace(c, a.steps, a.spoil) and ok
     sys.exit(0 if ok else 1)

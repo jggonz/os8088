@@ -130,7 +130,7 @@ class Picture(ffe1.Picture):
         return int(bad.sum()), int((bad & zoned & (o == other).all(-1)).sum()), at
 
 
-def follow(g, pic, n, act=None):
+def follow(g, pic, n, act=None, shots=None):
     """n images, both their refreshes judged. act(i): called before image i. -> (judged, wrong, the other
     end's, images whose view the palette held, late)."""
     m = g.m
@@ -157,6 +157,8 @@ def follow(g, pic, n, act=None):
         if w and older:                            # (the emulator's frame may end just after the stop)
             w, q, at = min((w, q, at), pic.judge(obs, older), key=lambda v: v[0])
         seen += 1
+        if shots:
+            M.write_png_rgb(str(ffe1.OUT / ("s1-%s-%02d%s-%d.png" % (shots, i, "b" if at_end else "a", st["cam"]))), *m.fbuf())
         if w and not at_end and not q:             # (the first of the two refreshes: a flipper's lines or the ball's
             behind.append(w)                       # may be written behind the beam - FLIPPER-SPEC 52 - never the colours)
         elif w:
