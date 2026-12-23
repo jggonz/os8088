@@ -48,7 +48,7 @@ ffv_cyn:    dw 0                ; the near map's first line, and the lines it
 ffv_cyh:    dw 0                ; has rows for (FFCOV_NEAR)
 ffv_near:   dw 0                ; the near map, in the block's segment
 ffv_cze:    dw ffv_cz           ; the zones' end
-ffv_cz:     times FFCV_MAXZ * Z_SIZE db 0
+ffv_cz:     times FFCV_ZONES * Z_SIZE db 0
 ffv_cvl:    dw 0
 ffv_cvn:    dw 0
 ffv_czp:    dw 0
@@ -80,9 +80,17 @@ ffv_covinit:
 .some:
     mov cx, [es:bx + FFCV_NZONE]
     jcxz .r0
-    cmp cx, FFCV_MAXZ
+    cmp cx, FFCV_ZONES
     ja .r0
-    lea ax, [bx + FFCV_NEAR]
+    mov al, cl                  ; (the near map is behind the zones' records, or the
+    cmp al, FFCV_MAXZ           ; room for two)
+    jae .nz
+    mov al, FFCV_MAXZ
+.nz:
+    mov ah, FFCZ_SIZE
+    mul ah
+    add ax, FFCV_ZONE
+    add ax, bx
     mov [ffv_near], ax
     mov ax, [es:bx + FFCV_NY0]
     mov [ffv_cyn], ax

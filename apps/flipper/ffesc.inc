@@ -177,6 +177,7 @@ ffz_loose:
  %error "ffz_loose stores one 0"
 %endif
     mov [ffs_clip], ax
+    mov [ffs_level], ax         ; (ffz_where's)
     mov [ffs_reg], ax
     mov word [ffp_rkey], 0FFFEh
     jmp short ffz_nosides
@@ -374,6 +375,7 @@ ffp_held:
     jne .t1
     mov ax, [ffs_fz_st]
     mov [ffs_state], ax
+    mov word [ffs_level], 0     ; (ffz_where's)
     mov ax, [ffs_fz_t]
     mov [ffs_timer], ax
     mov ax, [ffs_fz_clip]

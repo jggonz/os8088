@@ -28182,8 +28182,8 @@ _FF_TEST = ("build/fftest/flipper360.img", "build/os8088-360.img")
 _FF_K640 = ("build/fftest/640k-360.img", "build/os8088-360.img")
 _FF_K640_SHIPPED = ("build/640k-360.img", "build/os8088-360.img")
 _FF_BOTH = _FF_SHIPPED + ("build/640k-360.img",)
-_FF_ESC = ("build/escape-t360.img", "build/os8088-360.img")
-_FF_ESC_TEST = ("build/fftest/escape-t360.img", "build/os8088-360.img")
+_FF_ESC = ("build/escape-t720.img", "build/os8088-360.img", "build/os8088-720.img")
+_FF_ESC_TEST = ("build/fftest/escape-t720.img", "build/os8088-360.img", "build/os8088-720.img")
 
 
 def _ff(name, args, wants, why, secs, needs=()):

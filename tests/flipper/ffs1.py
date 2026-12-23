@@ -30,6 +30,8 @@ import ffe1                # noqa: E402
 import ffesc               # noqa: E402
 
 T = ffesc.describe()       # (from here ffe1's Picture is ESCAPEMENT's)
+# (with a 720KB drive for B:, which the table and the package together need; the Hercules's has two)
+MACHINE = {"vga": "os8088_xt_vga_720b", "cga": "os8088_5150_cga_720b_gla", "herc": "os8088_5150_herc_720_gla"}
 B = Path(os.environ.get("FF_TESTDIR") or ROOT / "build")
 
 
@@ -37,12 +39,13 @@ def build():
     ffe1.OUT.mkdir(parents=True, exist_ok=True)
     if not os.environ.get("FF_NOBUILD"):
         subprocess.run(["make", "BUILD=%s" % B.relative_to(ROOT)] + (["FFTEST=1"] if "fftest" in B.name else [])
-                       + [str(B.relative_to(ROOT) / "escape-t360.img")], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+                       + [str(B.relative_to(ROOT) / "escape-t720.img")], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     ffe1.B = B
 
 
 def boot(card, ram=None):
-    return os88ui.boot("build/os8088-360.img", apps=str(B / "escape-t360.img"), machine=ffe1.MACHINE[card], quick=True)
+    return os88ui.boot("build/os8088-%d.img" % (720 if card == "herc" else 360), apps=str(B / "escape-t720.img"), machine=MACHINE[card],
+                       quick=True)
 
 
 class Game(ffe1.Game):

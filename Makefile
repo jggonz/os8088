@@ -23764,13 +23764,14 @@ $(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640
 	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
-# ...and with the package, for the rows (tests/flipper/ffs1.py): 336 clusters of the 354
-$(BUILD)/escape-t360.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
+# ...and with the package, for the rows (tests/flipper/ffs1.py): the two are more than a 360KB
+# disk, so this one is for a 720KB drive. The table's own, escape-360.img, has nothing else on it
+$(BUILD)/escape-t720.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
+	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
 # the TEST engine's disks, in its private tree (FFTEST=1), for the suite's
 # rows to declare in wants=: the inner make is what knows whether it is
 # current, so this rule always asks it
-$(BUILD)/fftest/flipper360.img $(BUILD)/fftest/640k-360.img $(BUILD)/fftest/escape-t360.img: FFTEST-ASK
+$(BUILD)/fftest/flipper360.img $(BUILD)/fftest/640k-360.img $(BUILD)/fftest/escape-t720.img: FFTEST-ASK
 	$(MAKE) BUILD=$(BUILD)/fftest FFTEST=1 $@
 .PHONY: FFTEST-ASK
 FFTEST-ASK:

@@ -12,7 +12,7 @@ FFT_NTSZ    equ 8 * 4 * 163     ; the faces' normals: four swings of 162
 %define FFT_Z0 ffx_z0
 %define FFT_Z1 ffx_z1
 %define FFT_HOOKS ffz_init, ffz_none, ffz_reset, ffp_step, ffz_cell, ffz_dropq, ffz_dropdn, \
-    ffz_none, ffe_props, ffe_ride, ffz_where, ffz_none, ffe_ownfx, ffz_none, ffe_held, \
+    ffz_vnew, ffe_props, ffe_ride, ffz_where, ffz_event, ffe_ownfx, ffz_none, ffe_held, \
     0, ffz_zero, ffz_zero, ffz_zero, ffz_zero, ffz_zero, ffz_zero, ffz_clippl, \
     ffz_none, ffz_none, ffz_none, ffz_target, ffz_clips, 0, 0
 %include "ffthead.inc"
@@ -34,7 +34,7 @@ ffz_init:
     mov word [ffe_tlist], ffz_tlist
 %endif
     mov byte [ffz_look], 0FFh
-    ret
+    jmp ffz_vinit
 
 %include "ffesc.inc"            ; the model: its held states, the rail, its step
 %include "ffescr.inc"           ; ...its rules

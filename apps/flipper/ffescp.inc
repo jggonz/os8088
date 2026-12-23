@@ -1,31 +1,8 @@
 ; =============================================================================
-; os8088 - apps/flipper/ffescp.inc - ESCAPEMENT's half of the frame: no prop yet;
-; the VGA's runs told to go on (FLIPPER-SPEC 111).
+; os8088 - apps/flipper/ffescp.inc - ESCAPEMENT's half of the frame: its props and lamps
+; (ffescv.inc), where the ball is drawn and whether, whether it moves.
 ; =============================================================================
-ffe_props:
-    test byte [ffe_k + FFK_FLAGS], FFKF_PAL
-    jnz .vga
-    xor al, al                  ; a CGA's green, red and yellow, once (a Hercules's
-    cmp al, [ffz_look]          ; module does nothing with it)
-    je .r
-    mov [ffz_look], al
-    mov ah, FFV_CSET
-    FFE_VCALL FFV_POSE
-.r:
-    ret
-.vga:
-    xor al, al
-    cmp byte [ffe_long], 0      ; (a long image steps no run)
-    je .b
-    mov al, FFPL_BUSY
-.b:
-    mov [ffz_pl + FFPL_NEW], al
-    push ds
-    pop es
-    mov si, ffz_pl
-    mov ax, FFVP_LOOK
-    FFE_VCALL FFV_PAL
-    ret
+%include "ffescv.inc"
 
 ffe_ride:
 %ifdef FF_TEST
@@ -59,6 +36,16 @@ ffz_where:
     xor ah, ah
 .hid:
     mov [ffe_hide], ah
+    ; A BALL THAT IS LOOSE is on the floor, and is drawn under the rail, her head and the
+    ; roof of the cuckoo's house (FLIPPER-SPEC 114); one that rides, or is carried, is not
+    ; under anything. (Nothing else reads the level: the table has one map, and
+    ; ffz_loose, ffp_held put it back before the ball is moved)
+    xor ah, ah
+    cmp al, FFST_PLAY
+    je .lev
+    inc ah
+.lev:
+    mov [ffs_level], ah
     test byte [ffe_k + FFK_FLAGS], FFKF_PAL
     jnz .r
     ; THE RING CARDS draw no ball further right than x = 307 (a stored row is six
