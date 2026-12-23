@@ -4371,18 +4371,18 @@ card: no torn frame. Attract's pan was read at half rows and at whole rows
 an image: every image halved, none wrong.
 
 One thing it counts and does not fail, which the engine before does too
-(the Hercules 4 images of 508, the same 4; the CGA 0 or 1): at a present
+(the Hercules 4 images of 508 in either; the CGA 0 or 1): at a present
 the ball's box can be written after the beam, when sprites' lines went
 first (52).
 
 **Broken on purpose**: R5 of the whole line in the half-view (7 of 238
-frames wrong, the first by 13,000 pixels), the second box written whatever
+frames wrong, by up to 14,000 pixels), the second box written whatever
 the beam (19 of 109), the CGA's rows not waited for (4 of 178 in the fast
 pan).
 
 Not judged by eye on a monitor, and not run on a real 6845: that the start
-address and R5 written in the middle of a frame wait for the next one is
-the chip's documented behaviour and MartyPC's.
+address and R5, written in the middle of a frame, land together at the next
+one is what MartyPC does and what the design rests on.
 
 ## 70. A second table: one source, two engines
 
