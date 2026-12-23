@@ -41,7 +41,7 @@ def cfg_of(m, name):
 def run(card, k640, limit=600):
     OUT.mkdir(parents=True, exist_ok=True)
     name = "whole-%s-%s" % ("k640" if k640 else "eh", card)
-    disk = ROOT / "build" / ("k640-360.img" if k640 else "flipper360.img")
+    disk = ROOT / "build" / ("640k-360.img" if k640 else "flipper360.img")
     bad = []
 
     def say(what, ok, got=""):
@@ -138,6 +138,6 @@ if __name__ == "__main__":
     ap.add_argument("--k640", action="store_true")
     a = ap.parse_args()
     if not os.environ.get("FF_NOBUILD"):
-        subprocess.run(["make", "build/%s360.img" % ("k640-" if a.k640 else "flipper")], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["make", "build/%s360.img" % ("640k-" if a.k640 else "flipper")], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     ok = [run(c, a.k640) for c in a.cards]
     sys.exit(0 if all(ok) else 1)
