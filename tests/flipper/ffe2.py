@@ -414,6 +414,7 @@ def played(card, images=360):
             prev, older, bad, worst, seen, poses, moved, shown = None, None, 0, 0, 0, set(), 0, 0
             hist, paired, split = [], 0, 0
             props = set()
+            cst = dict(under=0, hidden=0, ramp=0, withheld=0, wrong=0)   # THE COVER (FLIPPER-SPEC 60)
             for i in range(images):
                 if i % 20 == 0:
                     m.key("ShiftLeft", down=True, up=False); m.key("ShiftRight", down=True, up=False)
@@ -557,6 +558,12 @@ def played(card, images=360):
                             paired += 1
                             w = 0
                     seen += 1
+                    oc = pic.on_cover(prev)
+                    if oc:
+                        k = "under" if prev["floor"] else "ramp" if prev["level"] else "withheld"
+                        cst[k] += 1
+                        cst["hidden"] += oc if prev["floor"] else 0
+                        cst["wrong"] += bool(w)
                     shown += prev.get("canvas") is not None
                     poses.update(enumerate(prev["pose"][:3]))
                     props.update((i, k) for i, k in enumerate(prev["pose"]) if i >= 3 and k)
@@ -608,6 +615,10 @@ def played(card, images=360):
                 if plbad or plseen != set(range(9)):
                     print("     THE PLUNGER'S NINE POSES WERE NOT ALL SHOWN BY THE RULE")
                     pfail = True
+            print("     %-22s THE COVER: the ball's frame lay on cover bits in %d images - drawn UNDER them "
+                  "in %d (%d pixels left to the table), whole on the ramp in %d, whole in a long image in %d; "
+                  "%d of those wrong" % ("", cst["under"] + cst["ramp"] + cst["withheld"], cst["under"],
+                                         cst["hidden"], cst["ramp"], cst["withheld"], cst["wrong"]))
         m.run(); m.key("Escape"); m.advance(frames=30)
 
 

@@ -149,13 +149,15 @@ class Game:
     def state(self):
         """What the engine says is on the glass: frames, misses, the view's
         top line, the ball's centre and frame."""
-        d = self.m.read(self.eat("ffe_frames"), 18)
-        fr, miss, tos, per, cam, bx, by, bf = struct.unpack("<HHHIHHHH", d)
+        d = self.m.read(self.eat("ffe_frames"), 20)
+        fr, miss, tos, per, cam, bx, by, bf, floor = struct.unpack("<HHHIHHHHH", d)
         n = T.A["FFJ_MAXSPR"]
         pose = struct.unpack("<%dH" % n, self.m.read(self.eat("ffe_pose"), 2 * n))
         hide = self.m.read(self.eat("ffe_hide"), 1)[0]
+        level = self.word(self.eat("ffs_level"))
+        lng = self.m.read(self.eat("ffe_long"), 1)[0]
         return dict(frames=fr, miss=miss, tos=tos, per=per, cam=cam, bx=bx, by=by, bfr=bf,
-                    pose=pose, hide=hide)
+                    pose=pose, hide=hide, floor=floor, level=level, long=lng)
 
     def shot(self, name):
         wd, ht, rgb = self.m.fbuf()
@@ -184,6 +186,10 @@ class Picture:
         self.d = T.card_desc(card)
         self.xs = 2 if card == "herc" else 1
         self.yoff = None
+        # THE COVER (FLIPPER-SPEC 60): a ball the engine sent as on the floor
+        # (st["floor"]) is not drawn where the table's cover layer has a bit
+        self.cover = T.cover_bits(card)
+        self.under = 0                              # ball pixels the last expect() left out
 
     def top(self, st, fine=False):
         """The table line at the view's first line."""
@@ -229,13 +235,32 @@ class Picture:
         hx, hy = self.rhot if st["bfr"] < nroll else self.bhot[(st["bfr"] - nroll) // 3]
         x0, y0 = (st["bx"] - hx) * self.xs, st["by"] - hy - top
         vis = top // d["rowl"] * d["rowl"]        # the ball is clipped to whole rows in view
+        self.under = 0
         for r in range(f.shape[0]):
             y = y0 + r
             if 0 <= y < d["view"]:
                 row = pic[y, x0:x0 + f.shape[1]]
                 m = f[r] != 255
+                if st.get("floor") and self.cover is not None:
+                    c = self.cover[y + top, x0:x0 + f.shape[1]]
+                    self.under += int((m & c).sum())
+                    m = m & ~c
                 row[m] = f[r][m] + (64 if self.card == "vga" else 0)
         return pic
+
+    def on_cover(self, st):
+        """Pixels of the ball's frame, at the place `st` has it, that lie on
+        cover bits (whether or not it was drawn under them)."""
+        if st.get("hide") or self.cover is None:
+            return 0
+        f = self.frames[st["bfr"]]
+        nroll = T.A["FFB_NROLL"]
+        hx, hy = self.rhot if st["bfr"] < nroll else self.bhot[(st["bfr"] - nroll) // 3]
+        x0, y0 = (st["bx"] - hx) * self.xs, st["by"] - hy
+        if x0 < 0 or y0 < 0 or y0 + f.shape[0] > self.cover.shape[0]:
+            return 0
+        c = self.cover[y0:y0 + f.shape[0], x0:x0 + f.shape[1]]
+        return int(((f != 255)[:, :c.shape[1]] & c).sum())
 
     def observed(self, m):
         np = self.np

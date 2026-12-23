@@ -417,12 +417,18 @@ ffe_v_frame:
     je .shown
     or si, FFG_HIDE
 .shown:
-%ifdef FF_OCC
-    cmp word [ffs_level], 0     ; (the occlusion study's prototype: the model
-    jne .occ                    ; knows which level the ball is on)
+    ; THE BALL ON THE FLOOR IS DRAWN UNDER WHAT STANDS ABOVE IT (FLIPPER-SPEC
+    ; 60): the model knows its level. NOT IN A LONG IMAGE - the frame a
+    ; flipper strikes in has no room, and the upper flipper stands beside the
+    ; ramp's rails: the ball shows over the rail for that image
+    mov byte [ffe_bfl], 0
+    cmp word [ffs_level], 0
+    jne .occ
+    cmp byte [ffe_long], 0
+    jne .occ
     or si, FFG_FLOOR
+    inc byte [ffe_bfl]
 .occ:
-%endif
     FFE_VCALL FFV_BALLC
     mov [ffe_r], al
 ..@ffe_t_mid:
@@ -5074,6 +5080,7 @@ ffe_cam:    dw 0                ; the view's top line
 ffe_bcx:    dw 0                ; the ball: centre x, world pixels
 ffe_bcy:    dw 0                ; ...its line, card lines
 ffe_bfr:    dw 0                ; ...its frame
+ffe_bfl:    dw 0                ; ...and 1 when it was sent as on the floor
 ; the clock
 ffe_subs:   dw 0
 ffe_pitl:   dw 0

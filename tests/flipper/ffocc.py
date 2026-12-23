@@ -1,31 +1,33 @@
 #!/usr/bin/env python3
-"""Floppy Flipper: THE OCCLUSION STUDY'S PROTOTYPE, looked at and priced.
+"""Floppy Flipper: THE COVER - a ball on the floor is drawn UNDER the ramp's
+rails (FLIPPER-SPEC 60) - counted, checked, looked at and priced.
 
-    python3 tests/flipper/ffocc.py [--look] [--price] [--count]
+    python3 tests/flipper/ffocc.py --count
+    python3 tests/flipper/ffocc.py [vga|cga|herc ...] --check [--places N]
+    python3 tests/flipper/ffocc.py [vga|cga|herc ...] --price [--images N]
 
-docs/reports/FLIPPER-OCCLUSION-2026-12-22.md is the study; this is where its
-measured figures come from. NOTHING HERE SHIPS: the prototype is the code
-under FF_OCC in apps/flipper/ffvga.asm (`ffv_cover`) and ffeng.asm, which no
-Makefile rule defines - this builds a private tree with it,
+    --count   the table's cover layer as tools/fftable.py packs it (host
+              only): each card's block unpacked the way the video module
+              unpacks it and compared with the layer, bit for bit; the near
+              map against every place a ball's frame can be; an autoplayed
+              game's images by where the ball is
+    --check   THE PICTURE CHECK, a ball PUT at places where its frame lies on
+              cover, once on the floor and once as on the ramp: the finished
+              frame against tests/flipper/ffe1.py's Picture, which leaves a
+              floor ball's pixels out where the layer has a bit and draws a
+              ramp ball whole. One pixel of a floor ball over a rail, or one
+              cut out of a ramp ball, is a wrong image. Pictures of the first
+              place, both ways, go to build/flipper/occ-<card>-{under,over}.png
+              (the played game's own check is ffe2.py --played, which uses the
+              same Picture and counts its images on cover)
+    --price   the replayed game of ffe8.py through the real frame: clocks in
+              the cover's code by where a call ended, the compose, the
+              retraces missed - and the same game with the cover SWITCHED OFF
+              in the running module ([ffv_cvmask] = 0), the same boot
 
-    make BUILD=build/ffocc FFTEST=1 NASM="nasm -DFF_OCC" build/ffocc/flipper360.img
-
-and the cover map is MADE HERE and written into the running module, because
-the table file has no cover chunk. The map is a stand-in for the layer the
-plate generator would supply: the VGA plate's pixels in the ramp's violet
-(indices 48 to 50) within 14 pixels of the ramp's channel, where a ball on
-the floor can lie on them (the model's level-0 map, widened by the ball's own
-frame).
-
-    --count   the cover, counted (host only: no emulator)
-    --look    a ball put on the floor under the left rail: two pictures in
-              build/flipper/, with the map empty and with it written
-    --price   the replayed game (ffe8.py's, 768 images) with the map written
-              and with it empty: clocks in ffv_cover, by where a call ended;
-              the compose; the retraces missed
-
-VGA only, and MartyPC's VGA charges no ISA wait states: the figures are
-floors. Run by hand. Not a suite row.
+The guest is the TEST engine (make FFTEST=1, build/fftest/): it lets the host
+put the ball somewhere. MartyPC's VGA charges no ISA wait states: the VGA's
+clocks are floors. Run by hand. Not a suite row.
 """
 import argparse
 import json
@@ -46,79 +48,87 @@ import ffe8                # noqa: E402
 
 T = ffe1.T
 A = T.A
-OCC = ROOT / "build" / "ffocc"
-COVX0, COVW, COVH = 6, 64, 344          # ffvga.asm FFV_COVX0, FFV_COVW, FFV_COVH
+PER = {"vga": 4, "cga": 4, "herc": 8}
 
 
-def dilate(a, st, anchor):
-    """`a` widened by the shape `st`, whose own origin is `anchor`."""
-    out = np.zeros_like(a)
-    ay, ax = anchor
-    h, w = a.shape
-    for y, x in zip(*np.nonzero(st)):
-        dy, dx = int(y) - ay, int(x) - ax
-        y0, y1, x0, x1 = max(0, dy), min(h, h + dy), max(0, dx), min(w, w + dx)
-        out[y0:y1, x0:x1] |= a[y0 - dy:y1 - dy, x0 - dx:x1 - dx]
+# ------------------------------------------------------------------- host --
+def unpack(card):
+    """The card's block as the module unpacks it (ffcov.inc ffv_covinit).
+    -> (the fine map: {(line, address): byte}, the near map's rows, its head)."""
+    blk, info = T.cover_block(card)
+    y0, lines, x0, stride, rows = struct.unpack_from("<HHHHH", blk, 0)
+    near = np.frombuffer(blk[A["FFCV_NEAR"]:rows], np.uint8).reshape(-1, A["FFCV_NEARB"])
+    room = bytearray(A["FFCV_FINE" + card[0].upper()])
+    at, line = rows, A["FFCV_PAD"]
+    for _ in range(lines):
+        n = blk[at]; at += 1
+        for _ in range(n):
+            a, k = blk[at], blk[at + 1]
+            room[line + a:line + a + k] = blk[at + 2:at + 2 + k]
+            at += 2 + k
+        line += stride
+    return bytes(room), near, dict(y0=y0, lines=lines, x0=x0, stride=stride), info
+
+
+def frames_of(card):
+    """Each kind of the card's ball: (its opaque pixels - any frame of the
+    kind - as a bool array, its hot spot in the card's pixels and lines)."""
+    roll, blur, rhot, bhot = T.ball_pixels(card)
+    xs = 2 if card == "herc" else 1
+    arr = lambda fs: np.stack([np.array([list(r) for r in f], np.uint8) != 255 for f in fs]).any(0)   # noqa: E731
+    out = [(arr(roll), (rhot[0] * xs, rhot[1]))]
+    for k in range(len(blur) // 3):
+        out.append((arr(blur[3 * k:3 * k + 3]), (bhot[k][0] * xs, bhot[k][1])))
     return out
 
 
-def cover():
-    """-> (the cover: a bool a VGA pixel, 600 x 320; the floor places where
-    the ball's frame lies on some of it; the ball's mask and hot spot)."""
-    _, tab = T.simmods()
-    d = tab["data"]
-    two = np.ones((2, 2), bool)
-    free0 = np.kron(np.frombuffer(bytes(d["map0"]), np.uint8).reshape(300, 160) == 0, two).astype(bool)
-    free1 = np.kron(np.frombuffer(bytes(d["map1"]), np.uint8).reshape(300, 160) == 0, two).astype(bool)
-    rows, _ = T.art("vga")
-    art = np.array([list(r) for r in rows], dtype=np.uint8)
-    rail = (art >= 48) & (art <= 50) & dilate(free1, np.ones((29, 29), bool), (14, 14))
-    roll, _, rhot, _ = T.ball_pixels("vga")
-    bm = np.array([list(r) for r in roll[0]], dtype=np.uint8) != 255
-    cov = rail & dilate(free0, bm, (rhot[1], rhot[0]))
-    touch = dilate(cov, bm[::-1, ::-1], (bm.shape[0] - 1 - rhot[1], bm.shape[1] - 1 - rhot[0])) & free0
-    return cov, touch, free0, free1, bm, rhot
-
-
-def maps(cov):
-    """-> (first line, past the last, the fine map's bytes, the tiles')."""
-    ys = np.nonzero(cov.any(1))[0]
-    y0, y1 = int(ys.min()), int(ys.max()) + 1
-    nib = np.zeros((600, 80), np.uint8)
-    for p in range(4):
-        nib |= cov[:, p::4].astype(np.uint8) << p
-    assert y1 - y0 <= COVH and not nib[:, :COVX0].any() and not nib[:, COVX0 + COVW:].any()
-    tile = nib.reshape(75, 8, 20, 4).any((1, 3)).astype(np.uint8)
-    return y0, y1, nib[y0:y1, COVX0:COVX0 + COVW].tobytes(), tile.tobytes(), nib
-
-
 def count():
-    import os88lz
-    cov, touch, free0, free1, bm, rhot = cover()
-    y0, y1, fine, tile, nib = maps(cov)
-    ys, xs = np.nonzero(cov)
-    spans = sum(int((np.diff(np.concatenate(([0], r.astype(np.int8), [0]))) == 1).sum()) for r in cov)
-    print("the cover, from the VGA plate (a stand-in for the generator's layer):")
-    print("  %d pixels, x %d to %d, lines %d to %d; %d spans on %d lines (5 a line at most)"
-          % (cov.sum(), xs.min(), xs.max(), ys.min(), ys.max(), spans, len(set(ys.tolist()))))
-    print("  %d VGA addresses hold some; %d tiles of 4 addresses by 8 lines, of 1,500" % ((nib != 0).sum(), sum(tile)))
-    print("  the ramp's channel is %d pixels of the model's level 1, %d of them free floor beneath"
-          % (free1.sum(), (free0 & free1).sum()))
-    print("  a ball on the floor lies on some cover at %d of %d floor places (%.1f%%)"
-          % (touch.sum(), free0.sum(), 100.0 * touch.sum() / free0.sum()))
-    most = (0, 0)
-    for y, x in zip(*np.nonzero(touch)):
-        ty, tx = int(y) - rhot[1], int(x) - rhot[0]
-        if ty < 0 or tx < 0 or ty + bm.shape[0] > 600 or tx + bm.shape[1] > 320:
-            continue
-        c = cov[ty:ty + bm.shape[0], tx:tx + bm.shape[1]] & bm
-        blk = np.zeros((bm.shape[0], 20), bool)
-        blk[:, tx % 4:tx % 4 + bm.shape[1]] = c
-        most = max(most, (int(c.sum()), int(blk.reshape(bm.shape[0], 5, 4).any(2).sum())))
-    print("  the most under one ball: %d of its %d pixels, in %d addresses" % (most[0], bm.sum(), most[1]))
-    bits = np.packbits(cov[y0:y1, 4 * COVX0:4 * (COVX0 + COVW)], axis=1).tobytes()
-    for name, b in (("a byte an address (the prototype's)", fine), ("a bit a pixel", bits), ("the tiles", tile)):
-        print("  %-36s %6d bytes in memory, %5d stored (lz4)" % (name, len(b), len(os88lz.compress(b))))
+    for card in T.CARDS:
+        cov = T.cover_bits(card)
+        room, near, hd, info = unpack(card)
+        h, w = cov.shape
+        per = PER[card]
+        wt = {"vga": [1, 2, 4, 8], "cga": [0xC0, 0x30, 0x0C, 0x03],
+              "herc": [0x80 >> p for p in range(8)]}[card]
+        want = (cov.reshape(h, 80, per) * np.array(wt, np.uint16)).sum(2).astype(np.uint8)
+        got = np.zeros((h, 80), np.uint8)
+        for y in range(hd["lines"]):
+            o = A["FFCV_PAD"] + y * hd["stride"]
+            n = hd["stride"] - A["FFCV_PAD"]
+            got[hd["y0"] + y, hd["x0"]:hd["x0"] + n] = np.frombuffer(room[o:o + n], np.uint8)
+        pads = all(not any(room[A["FFCV_PAD"] + y * hd["stride"] + hd["stride"] - A["FFCV_PAD"]:
+                                A["FFCV_PAD"] + (y + 1) * hd["stride"]]) for y in range(hd["lines"]))
+        ok = np.array_equal(got, want) and pads and not any(room[:A["FFCV_PAD"]])
+        # the near map against every box a frame can make: no box that holds
+        # cover may be missed (the reverse costs clocks, not pixels)
+        anyb = want != 0
+        miss = extra = hits = 0
+        for f, (hx, hy) in frames_of(card):
+            fh, fw = f.shape
+            for sh in range(per if card != "herc" else 4):       # the frame's shift in its first address
+                step = 1 if card != "herc" else 2
+                cols = np.zeros(6, bool)
+                for x in np.nonzero(f.any(0))[0]:
+                    cols[(int(x) + sh * step) // per] = True
+                rowsf = f.any(1)
+                # a box at (address a, line y) truly holds cover where a
+                # frame column's address and a frame row meet a cover byte
+                true = np.zeros((h, 80), bool)
+                for dy in np.nonzero(rowsf)[0]:
+                    for dx in np.nonzero(cols)[0]:
+                        true[:h - dy, :80 - dx] |= anyb[dy:, dx:]
+                said = np.repeat(np.unpackbits(near, axis=1, bitorder="little").astype(bool), 4, axis=0)[:h]
+                miss += int((true & ~said).sum())
+                extra += int((said & ~true).sum())
+                hits += int(true.sum())
+        print("%-4s the layer %d pixels in %d addresses; the block %d bytes, unpacked %d of %d; "
+              "the module's map IS the layer: %s" % (card, info["pixels"], info["addresses"], info["block"],
+                                                     info["unpacked"], len(room), "yes" if ok else "NO"))
+        print("     the near map: %d of %d cells set; boxes on cover it misses: %d (must be 0); "
+              "set with no cover under the frame: %.0f%% of its looks"
+              % (info["near_set"], info["near_cells"], miss, 100.0 * extra / max(1, extra + hits)))
+        assert ok and miss == 0
+    # an autoplayed game, by where the ball is (VGA's grid: the model's)
     rec = r"""
 import json, sys
 sys.path.insert(0, sys.argv[1])
@@ -135,71 +145,156 @@ json.dump(out, sys.stdout)
 """
     o = json.loads(subprocess.run([sys.executable, "-c", rec, str(ffe2.SIM)], check=True,
                                   capture_output=True, text=True).stdout)
-    n = up = hit = 0
+    cov = T.cover_bits("vga")
+    _, near, _, _ = unpack("vga")
+    f, (hx, hy) = frames_of("vga")[0]
+    n = up = hit = said = 0
     for x, y, level, play in o:
         if not play:
             continue
         n += 1
         up += level != 0
-        px, ln = x >> 8, int(y / 256 / 1.2)
-        hit += level == 0 and 0 <= ln < 600 and 0 <= px < 320 and bool(touch[ln, px])
-    print("  the autoplayed game, 6,144 images: a ball in play on %d - on the ramp on %d (%.1f%%), on the floor "
-          "and lying on cover on %d (%.1f%%)" % (n, up, 100.0 * up / n, hit, 100.0 * hit / n))
+        px, ln = (x >> 8) - hx, int(y / 256 / 1.2) - hy
+        if level or px < 0 or ln < 0 or ln + f.shape[0] > 600 or px + f.shape[1] > 320:
+            continue
+        hit += bool((cov[ln:ln + f.shape[0], px:px + f.shape[1]] & f).any())
+        said += bool(near[ln >> 2, px >> 5] >> ((px >> 2) & 7) & 1)
+    print("the autoplayed game, 6,144 images, a ball in play on %d: on the ramp %d (%.1f%%); on the floor and "
+          "the near map says look %d (%.1f%%); its frame on cover %d (%.1f%%)"
+          % (n, up, 100.0 * up / n, said, 100.0 * said / n, hit, 100.0 * hit / n))
 
 
-def build():
-    subprocess.run(["make", "BUILD=build/ffocc", "FFTEST=1", "NASM=nasm -DFF_OCC", "build/ffocc/flipper360.img"],
-                   cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-    ffe2.TEST = OCC
-    ffe1.B = OCC
+def places(card, want):
+    """Places (x in world pixels, card line) where a floor ball's roll frame
+    lies on cover: free floor (the level-0 map), spread over the table, the
+    ones with the most cover under the ball first in each band of lines."""
+    _, tab = T.simmods()
+    free = np.kron(np.frombuffer(bytes(tab["data"]["map0"]), np.uint8).reshape(300, 160) == 0,
+                   np.ones((2, 2), bool)).astype(bool)
+    cov = T.cover_bits(card)
+    f, (hx, hy) = frames_of(card)[0]
+    xs = 2 if card == "herc" else 1
+    lines = cov.shape[0]
+    cand = []
+    for wy in range(0, 600, 3):
+        for wx in range(0, 320, 3):
+            if not free[wy, wx]:
+                continue
+            ln = wy * lines // 600
+            x0, y0 = wx * xs - hx, ln - hy
+            if x0 < 0 or y0 < 0 or y0 + f.shape[0] > lines or x0 + f.shape[1] > cov.shape[1]:
+                continue
+            c = int((cov[y0:y0 + f.shape[0], x0:x0 + f.shape[1]] & f).sum())
+            if c:
+                cand.append((c, wx, ln))
+    out = []
+    bands = max(1, want)
+    for b in range(bands):
+        lo, hi = lines * b // bands, lines * (b + 1) // bands
+        v = sorted((t for t in cand if lo <= t[2] < hi), reverse=True)
+        left = [t for t in v if t[1] < 160][:1]
+        right = [t for t in v if t[1] >= 160][:1]
+        out += left + right
+    return sorted(out, key=lambda t: t[2])[:want]
 
 
-def poke(g, on=True):
+# ------------------------------------------------------------------ guest --
+def crop(m, pic, st, name, card):
+    """The glass round the ball, enlarged (a CGA and a Hercules pixel are
+    taller than wide: more lines' worth of zoom down than across)."""
+    wd, ht, rgb = m.fbuf()
+    a = np.frombuffer(rgb, dtype=np.uint8).reshape(ht, wd, 3)
+    top = pic.top(st)
+    if card == "vga":
+        x, y, hw, hh, kx, ky = st["bx"] * 2, (st["by"] - top) * 2, 80, 56, 3, 3
+    elif card == "cga":
+        sx = wd // 320
+        x, y, hw, hh, kx, ky = st["bx"] * sx, st["by"] - top + (ht - pic.d["view"]) // 2, 40 * sx, 28, 6 // sx, 7
+    else:
+        yo, xo = pic.yoff or (0, 0)
+        x, y, hw, hh, kx, ky = st["bx"] * 2 + xo, st["by"] - top + yo, 80, 44, 3, 4
+    part = a[max(0, y - hh):y + hh, max(0, x - hw):x + hw]
+    big = np.kron(part, np.ones((ky, kx, 1), np.uint8))
+    M.write_png_rgb(str(ffe1.OUT / name), big.shape[1], big.shape[0], big.tobytes())
+    return ffe1.OUT / name
+
+
+def check(g, card, want):
+    """The ball put at each place, on the floor and as on the ramp."""
     m = g.m
-    y0, y1, fine, tile, _ = maps(cover()[0])
-    m.pause()
-    m.write(g.vat("ffv_cov"), fine)
-    m.write(g.vat("ffv_ctile"), tile)
-    m.write(g.vat("ffv_cy0"), struct.pack("<HH", y0, y1 if on else y0))
-    m.run()
-
-
-def look(g):
-    """The ball put on the floor at (30, line 369) - under the ramp's left
-    rails, the place with the most cover under one ball."""
-    import ffe7
-    m = g.m
-    R = ffe7.Run(g, "vga", long_hold=False)
+    pic = ffe1.Picture(card)
     end = g.eat("..@ffe_t_end")
-    for on in (False, True):
-        poke(g, on)
-        R.frame()
-        m.write(g.eat("ffs_x"), struct.pack("<iihhHH", 30 << 8, int(369 * 1.2 * 256), 0, 0, 0, A["FFST_PLAY"]))
-        m.write(g.eat("ffe_tjk"), b"\1")
-        for _ in range(3):
-            g.stop(end); m.bp_exec()
-        m.advance(frames=1); m.pause()
-        st = g.state()
-        wd, ht, rgb = m.fbuf()
-        a = np.frombuffer(rgb, dtype=np.uint8).reshape(ht, wd, 3)
-        y, x = (st["by"] - st["cam"]) * 2, st["bx"] * 2
-        big = np.kron(a[max(0, y - 40):y + 40, max(0, x - 60):x + 60], np.ones((4, 4, 1), np.uint8))
-        name = ffe1.OUT / ("occ-%s.png" % ("on" if on else "off"))
-        M.write_png_rgb(str(name), big.shape[1], big.shape[0], big.tobytes())
-        print("  the map %s: the ball at (%d, line %d), level %d -> %s"
-              % ("written" if on else "empty", st["bx"], st["by"], g.word(g.eat("ffs_level")), name))
-        m.run()
-    R.frame(); R.park(); m.run()
+    spots = places(card, want)
+    m.pause()
+    seta = g.eat("ffe_set")
+    m.write(seta, bytes([m.read(seta, 1)[0] | A["FFS_STILL"]]))
+    m.run()
+    bad = n = hidden = 0
+    shots = {}
+    yk = pic.d["yk"] / 65536.0
+    for i, (c, wx, ln) in enumerate(spots):
+        for level in (0, 1):
+            g.stop(g.eat("..@ffe_t_keys")); m.bp_exec()
+            wy = int((ln + 0.5) / yk * 256)
+            m.write(g.eat("ffs_x"), struct.pack("<iihhHH", wx << 8, wy, 0, 0, level, A["FFST_PLAY"]))
+            m.write(g.eat("ffe_tjk"), b"\1")
+            # until the view stands, then three images to find one that is
+            # the picture (a prop may change pose in one)
+            m.bp_exec(end)
+            prev, cam, still, w, tries = None, None, 0, None, 0
+            for _ in range(200):
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+                st = g.state()
+                still = still + 1 if st["cam"] == cam and not st["hide"] else 0
+                cam = st["cam"]
+                if still >= 3 and prev is not None:
+                    obs = pic.observed(m)
+                    if card == "herc" and pic.yoff is None:
+                        pic.wrong(obs, pic.expect(prev), False)
+                    o, e = pic.undisplay(obs.copy(), pic.expect(prev), pic.top(prev))
+                    w = pic.wrong(o, e, False)
+                    under = pic.under
+                    tries += 1
+                    if w == 0 or tries >= 4:
+                        break
+                prev = st
+            m.bp_exec()
+            assert w is not None, "the view never stood at place %d" % i
+            n += 1
+            oc = pic.on_cover(prev)
+            good = w == 0 and prev["floor"] == (level == 0) and (under > 0) == (level == 0) and oc > 0
+            hidden += under
+            if not good:
+                bad += 1
+                M.write_png_rgb(str(ffe1.OUT / ("occ-%s-wrong%d.png" % (card, bad))), *m.fbuf())
+                print("     WRONG at place %d (%d, line %d) level %d: %d pixels wrong; the ball at (%d, %d) frame %d, "
+                      "sent as on the floor %d, %d of its pixels on cover, %d left out by the picture"
+                      % (i, wx, ln, level, w, prev["bx"], prev["by"], prev["bfr"], prev["floor"], oc, under))
+            if i == 0:
+                shots[level] = crop(m, pic, prev, "occ-%s-%s.png" % (card, "over" if level else "under"), card)
+            m.run()
+    m.pause()
+    m.write(seta, bytes([m.read(seta, 1)[0] & ~A["FFS_STILL"]]))
+    m.run()
+    print("     %d places where a ball's frame lies on cover (%d to %d of its pixels), each on the floor and as "
+          "on the ramp: %d images, %d wrong; %d pixels in all left to the table under floor balls"
+          % (len(spots), min(s[0] for s in spots), max(s[0] for s in spots), n, bad, hidden))
+    for level, name in sorted(shots.items()):
+        print("     the first place %s: %s" % ("as on the ramp" if level else "on the floor", name))
+    return bad
 
 
-def price(g, images=768):
+def price(g, card, images=768):
     m = g.m
-    out = subprocess.run([sys.executable, "-c", ffe8.RECORD, str(ffe2.SIM), "140", str(images), "4", "11"],
-                         check=True, capture_output=True, text=True).stdout
+    out = subprocess.run([sys.executable, "-c", ffe8.RECORD, str(ffe2.SIM), str(ffe2.RATE[card]), str(images),
+                          "4", "11"], check=True, capture_output=True, text=True).stdout
     inputs, _ = json.loads(out)
     names = ffe1.mark_names(g)
     for on in (True, False):
-        poke(g, on)
+        m.pause()
+        m.write(g.vat("ffv_cvmask"), bytes([A["FFG_FLOOR"] if on else 0]))
+        m.run()
         g.setting("Digit1", A["FFS_RATE2"], False)
         m.pause()
         m.write(g.eat("ffe_tn"), struct.pack("<H", 0)); m.write(g.eat("ffe_tgo"), b"\2")
@@ -220,48 +315,47 @@ def price(g, images=768):
             hits += [(names[h["addr"]], h["cycles"]) for h in tr.hits if h["addr"] in names]
         s1 = g.state()
         m.write(g.eat("ffe_tgo"), b"\0"); m.run()
-        f = lambda v: "%d calls, median %d, 95th %d, worst %d" % (            # noqa: E731
-            len(v), v[len(v) // 2], v[int(len(v) * 0.95)], v[-1]) if v else "none"
-        calls, t0, scan = [], None, False                  # (clocks, did it scan the box)
-        for n, c in hits:
-            if n == "v_cov0":
-                t0, scan = c, False
-            elif n == "v_cov2":
-                scan = True
-            elif n == "v_cov1" and t0 is not None:
-                calls.append((c - t0, scan))
-                t0 = None
-        allc = sorted(v for v, _ in calls)
+        f = lambda v: "%4d calls, mean %5d, median %5d, 95th %5d, worst %5d" % (    # noqa: E731
+            len(v), sum(v) // len(v), v[len(v) // 2], v[int(len(v) * 0.95)], v[-1]) if v else "none"
+        look = sorted(ffe1.spans(hits, "v_near0", "v_near1"))
+        work = sorted(ffe1.spans(hits, "v_cov0", "v_cov1"))
         comp = sorted(ffe1.spans(hits, "comp", "mid"))
-        print("  the map %s, %d images (clocks):" % ("WRITTEN" if on else "empty", images))
-        print("    ffv_cover                              %s; %d clocks a frame over the run"
-              % (f(allc), sum(allc) // images))
-        print("    ...out at the level or the rectangle   %s" % f(sorted(v for v, sc in calls if not sc and v <= 300)))
-        print("    ...out at the coarse map               %s" % f(sorted(v for v, sc in calls if not sc and v > 300)))
-        print("    ...the scan of the box, and its puts   %s" % f(sorted(v for v, sc in calls if sc)))
-        print("    the compose (FFV_BALLC)         mean %d, 95th %d, worst %d" % (sum(comp) // len(comp),
-                                                                                comp[int(len(comp) * 0.95)], comp[-1]))
+        ncomp = len(comp)
+        print("  the cover %s, %d images (clocks):" % ("ON" if on else "switched off", images))
+        print("    the look (every compose with a ball)    %s" % f(look))
+        print("    ffv_cover / the blit, not near a rail   %s" % f([v for v in work if v < 150]))
+        print("    ...near a rail: the cover's own work    %s" % f([v for v in work if v >= 150]))
+        print("    the cover in all, a frame over the run  %d" % ((sum(look) + sum(work)) // images))
+        print("    the compose (FFV_BALLC), %4d            mean %d, 95th %d, worst %d"
+              % (ncomp, sum(comp) // ncomp, comp[int(ncomp * 0.95)], comp[-1]))
         print("    retraces missed %d in %d frames" % (s1["miss"] - s0["miss"], s1["frames"] - s0["frames"]))
 
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
+    ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
     ap.add_argument("--count", action="store_true")
-    ap.add_argument("--look", action="store_true")
+    ap.add_argument("--check", action="store_true")
     ap.add_argument("--price", action="store_true")
+    ap.add_argument("--places", type=int, default=24)
+    ap.add_argument("--images", type=int, default=768)
     a = ap.parse_args()
-    if a.count or not (a.look or a.price):
+    if a.count or not (a.check or a.price):
         count()
-    if a.look or a.price:
-        build()
+    bad = 0
+    if a.check or a.price:
+        ffe2.build()
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
-        with ffe2.boot("vga") as ui:
-            g = ffe1.Game(ui, "vga")
-            g.start()
-            ffe2.normals(g)
-            print("==== vga, the FF_OCC prototype (floors: MartyPC charges no ISA wait states)")
-            if a.look:
-                look(g)
-            if a.price:
-                price(g)
-            g.m.run(); g.m.key("Escape"); g.m.advance(frames=30)
+        for card in a.cards:
+            with ffe2.boot(card) as ui:
+                g = ffe1.Game(ui, card)
+                g.start()
+                ffe2.normals(g)
+                print("==== %s: the cover%s" % (card, " (floors: MartyPC charges no ISA wait states)"
+                                                if card == "vga" else ""))
+                if a.check:
+                    bad += check(g, card, a.places)
+                if a.price:
+                    price(g, card, a.images)
+                g.m.run(); g.m.key("Escape"); g.m.advance(frames=30)
+    sys.exit(1 if bad else 0)
