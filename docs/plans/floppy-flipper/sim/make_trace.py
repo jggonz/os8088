@@ -8,7 +8,7 @@ The input script is a whole game played by checks.py's autoplayer, with
 nudges thrown in, so the trace crosses every part of the model: plunges,
 flips, the ramp level, the hole, wormholes, drop targets, drains, game over.
 trace.json holds the constants, the engine's tables, one input byte a step,
-ffsim.py's snapshot after every step (16 integers) and its events - and, in
+ffsim.py's snapshot after every step (18 integers) and its events - and, in
 `also`, short traces with constants of their own for a branch the game does
 not reach (record_rattle). It is a scratch file (about 2MB): sim/.gitignore
 leaves it out.
@@ -78,11 +78,41 @@ def record_rattle(v=1188, steps=1300):
         v, " ".join(str(a + 1) for a in lanes), want + 1), K=K, inputs=inputs, snapshots=snaps, events=events)
 
 
+# (rate, seed, what it must meet): between them every argument of EV_FINALE
+FINALES = [(140, 6, (4, 6, 7, 8)), (140, 21, (4, 5, 8)), (120, 17, (4, 5, 7, 8)), (100, 10, (4, 5, 6, 7, 8))]
+
+
+def record_finale(rate, seed, need):
+    """THE SINGULARITY, staged and played to the serve: a game's first steps, then
+    `put` - the third lock's step next, in the middle of a mode - and the
+    autoplayer's keys. `need`: the EV_FINALE arguments this one must meet."""
+    K = ffsim.build_constants(rate)
+    S = checks.new_sim(K=K)
+    A = checks.Auto(S, seed=seed)
+    inputs, snaps, events, put, met = [], [], [], None, set()
+    while put is None or S.fin or len(inputs) < put["at"] + 2:
+        if len(inputs) == 5 * rate:
+            was = dict(S.__dict__)
+            checks.stage_finale(S, mode=2, mode_t=900, save_t=300, hole_lit=1, drops=0x41)
+            put = dict(at=len(inputs), state={k: v for k, v in S.__dict__.items() if isinstance(v, (int, list)) and v != was[k]})
+            put["state"].update(fside=[0, 0, 0])
+        k = A.keys()
+        S.step(k)
+        inputs.append(k)
+        snaps.extend(S.snapshot())
+        events.append(list(S.ev))
+        met |= {e & 255 for e in S.ev if e >> 8 == ffsim.EV_FINALE}
+        assert len(inputs) < 300 * rate
+    assert set(need) <= met, ("the finale of seed %d no longer meets" % seed, sorted(set(need) - met))
+    return dict(name="the Singularity at %d steps a second, seed %d: EV_FINALE %s" % (
+        rate, seed, " ".join(str(a) for a in sorted(met))), K=K, inputs=inputs, snapshots=snaps, events=events, put=put)
+
+
 def main():
     steps = int(sys.argv[1]) if len(sys.argv) > 1 else 40000
     S, inputs, snaps, events = record(steps)
     out = dict(K=S.K, TAB=ffsim.tables(), inputs=inputs, snapshots=snaps, events=events, fields=len(S.snapshot()),
-               also=[record_rattle()])
+               also=[record_rattle()] + [record_finale(*f) for f in FINALES])
     path = os.path.join(HERE, "trace.json")
     with open(path, "w") as f:
         json.dump(out, f, separators=(",", ":"))

@@ -15,7 +15,7 @@ function common(t, asks) {
     if (g.t - (g.msgt || 0) > 2.4) g.msg = '';
     const b = g.b;
     if (b.st === 'wait') { if (keys) { g.pull = Math.min(1, g.pull + 1 / 140 / 0.9); g.pulled = true } else if (g.pulled) { g.pulled = false; g.up = g.t; g.emit('launch'); t.launch(g, g.pull); g.pull = 0 } }
-    if (b.st === 'hold' && edge & 3 && g.ev.length === 0) { g.pick = (g.pick + (edge & 1 ? 2 : 1)) % 3; g.say(SONGS[g.pick]); g.emit('pick', g.pick) }
+    if (b.st === 'hold' && !g.well && edge & 3 && g.ev.length === 0) { g.pick = (g.pick + (edge & 1 ? 2 : 1)) % 3; g.say(SONGS[g.pick]); g.emit('pick', g.pick) }
     if (!t.levers || b.st === 'rail') { if (edge & 1) g.points = 0; if (edge & 2) g.points = 1 }                                            // THE POINTS: your flips throw them
     if (g.song && g.t > g.songt) { g.song = 0; g.emit('songend') }
     if (g.bird && g.t > g.birdt) { g.bird = 0; g.set('bird', false) }
@@ -46,8 +46,10 @@ function escapement(B) {
   t.line([[312, 236], [286, 250]], {r: 2, id: 'owl', kick: 70, min: 20}).line([[286, 250], [284, 276], [288, 322], [312, 340]], {r: 2});
   t.line([[312, 340], [312, 442]], {r: 2}).guide([[312, 354]], [298, 372]); t.flip([298, 372], [259, 392.3], 2, 'claw');
   // WHAT SHE HUNTS: three clockwork mice in a skirting board across from her
-  t.line([[152, 162], [152, 222]], {r: 2}); for (let i = 0; i < 3; i++) t.line([[156, 167 + 20 * i], [156, 179 + 20 * i]], {r: 3, id: 'mouse' + i, n: i});
+  t.line([[152, 162], [152, 232]], {r: 2, id: 'board'}); for (let i = 0; i < 3; i++) t.line([[158, 168 + 22 * i], [158, 182 + 22 * i]], {r: 4, id: 'mouse' + i, n: i});
+  t.zone('run', 9, 230, 42, 246);                                                                  // THE MOUSE RUN: a hole under the machine, at the head of the left alley
   t.zone('siding', 190, 302, 214, 326).zone('vane', 162, 186, 204, 194);
+  t.zone('well', 8, 598, 37, 620);                                                                 // THE CATCH at the foot of the left drop
   // THE SIGNAL FRAME under the music box: three levers on its underside, one for each place the rail can go
   t.line([[46, 358], [46, 346], [120, 334], [120, 347]], {r: 2}).line([[46, 358], [120, 347]], {r: 2});
   for (let i = 0; i < 3; i++) t.line([[53 + 24 * i, 360.5 - 3.6 * i], [67 + 24 * i, 358.4 - 3.6 * i]], {r: 3, id: 'lever', n: i});
@@ -71,7 +73,8 @@ function escapement(B) {
   common(t);
   t.levers = true;
   t.launch = (g, p) => g.carry(t.trace, 0.9, q => q.free(232, 24, -90 - 330 * p, 20), 'launch');
-  t.spit = g => g.free(140, 276, 130, 20);
+  t.spit = g => g.free(140, 270, 230, 0);                                                         // out of the drawer, over the ramp, onto her claw
+  t.under = [[24, 238], [30, 262], [70, 236], [66, 200], [22, 178]];
   // THE STORY. The tower has stopped at seven. Five jobs, in any order; each done moves the clock on an
   // hour; at twelve, midnight has to be struck. The owl looks at the job she wants (0 up, 1 across, 2 down).
   t.jobs = [{say: 'WIND THE SPRING', at: 2, need: 4}, {say: 'SET THE SIGNALS', at: 2, need: 3}, {say: 'WAKE THE MUSIC', at: 1, need: 1}, {say: 'CATCH THE MICE', at: 1, need: 3}, {say: 'START THE CLOCK', at: 0, need: 2}];
@@ -79,26 +82,37 @@ function escapement(B) {
   t.ask = (g, i) => { g.ask = i; g.want = t.jobs[i].at };
   t.night = g => { g.did = [0, 0, 0, 0, 0]; g.levs = [0, 0, 0]; g.hour = 7; g.mid = 0; g.strokes = 0; t.ask(g, 0) };
   t.job = (g, i, n) => { if (g.mid) return t.stroke(g); const j = t.jobs[i]; if (g.did[i] >= j.need) return; g.did[i]++; if (g.did[i] < j.need) return;
-    t.pts(g, 10000); g.hour++; g.emit('job', i); g.bird = 1; g.birdt = g.t + 20; g.set('bird', true); g.emit('cuckoo'); const left = open(g);
-    if (left.length) { g.say(g.hour + " O'CLOCK"); if (g.ask === i) t.ask(g, left[0]) } else { g.mid = g.t + LAST; g.hour = 12; g.want = 0; g.say('MIDNIGHT! STRIKE IT'); g.emit('midnight') } };
+    // an hour done is an hour handed back: one turn back
+    t.pts(g, 10000); g.hour++; g.back = Math.min(3, g.back + 1); g.emit('job', i); g.bird = 1; g.birdt = g.t + 20; g.set('bird', true); g.emit('cuckoo'); const left = open(g);
+    if (left.length) { g.say(g.hour + " O'CLOCK. TIME BACK"); if (g.ask === i) t.ask(g, left[0]) } else { g.midlen = Math.max(25, LAST + 5 - 5 * g.nights); g.mid = g.t + g.midlen; g.hour = 12; g.want = 0; g.say('MIDNIGHT! STRIKE IT'); g.emit('midnight') } };
   t.stroke = g => { if (g.t - (g.strt || -9) < 0.4) return; g.strt = g.t; g.strokes++; t.pts(g, 5000); g.emit('stroke', g.strokes); if (g.strokes >= 12) { t.pts(g, 100000); g.nights = (g.nights || 1) + 1; g.back = 3; g.say('THE TOWER RUNS'); g.emit('runs'); t.night(g) } };
-  t.init = g => { g.traps = 0; g.mice = [1, 1, 1]; g.latch = 0; g.loop = 0; g.dest = 0; g.nights = 1; t.night(g); t.show(g) };
+  // THE CATCH: a sprung cup with a little dial. Armed, it holds what falls in where you can see it; a ball
+  // save springs it back up the lane, a turn back spins the dial's hand the wrong way and then time goes with it.
+  t.armed = g => !g.saved && g.t - g.up < 10 ? 'save' : g.back > 0 ? 'back' : null;
+  t.catch = g => { const how = t.armed(g); if (!how) return; g.b.x = 22; g.b.y = 606 * A; g.b.vx = g.b.vy = 0; g.well = how; g.wellt = g.t; g.emit('caught', how); g.say(how === 'save' ? 'CAUGHT!' : 'TIME TURNS BACK');
+    g.hold(how === 'save' ? 0.55 : 0.9, q => { q.well = null; q.wellt = q.t; if (how === 'save') { q.saved = true; q.free(22, 602, 0, -520); q.emit('spring') } else { q.back--; q.emit('turnback'); q.rewind(4.5) } }) };
+  t.init = g => { g.well = null; g.wellt = -9; g.traps = 0; g.mice = [1, 1, 1]; g.latch = 0; g.loop = 0; g.dest = 0; g.nights = 1; t.night(g); t.show(g) };
   t.show = g => { for (let i = 0; i < 3; i++) g.set('mouse' + i, !!g.mice[i]); g.set('latch', g.t < g.latch) };
   t.more = g => { if (g.latch && g.t > g.latch) { g.latch = 0; t.show(g) } if (g.miceback && g.t > g.miceback) { g.miceback = 0; g.mice = [1, 1, 1]; t.show(g); g.emit('mice') }
+    if (g.mid && (g.b.st === 'wait' || g.b.st === 'hold')) g.mid += 1 / 140;                          // midnight waits while the ball does
     if (g.mid && g.t > g.mid) { g.say('MISSED IT. AGAIN'); g.emit('missed'); t.night(g) }
     if (g.b.st !== 'rail') g.points = g.dest ? 1 : 0;                                                  // the levers hold the points; a flip throws them only under a riding ball
     t.rails.left.traps[0].open = !g.song && g.dest === 0; t.rails.right.traps[0].open = g.dest === 1 };
   t.rule = (g, id, n) => { const b = g.b;
     if (id === 'key') t.job(g, 0);
+    if (id === 'bird') { t.pts(g, 10000); g.birds++; g.bird = 0; g.set('bird', false); g.saved = false; g.up = g.t + 5; g.say('THE CATCH IS SET'); return }   // the cuckoo arms the ball save again, for fifteen seconds
     if (t.shared(g, id, n)) return;
-    if (id === 'lever') { t.pts(g, 500); g.dest = n; g.say('RAIL: ' + ['MUSIC BOX', 'THE OWL', 'THE CLOCK'][n]); g.emit('points', n); if (g.mid) t.stroke(g); else if (!g.levs[n]) { g.levs[n] = 1; t.job(g, 1) } }
+    if (id === 'lever') { t.pts(g, 500); g.dest = n; g.levt = g.t; g.levn = n; g.say('RAIL: ' + ['MUSIC BOX', 'THE OWL', 'THE CLOCK'][n]); g.emit('points', n); if (g.mid) t.stroke(g); else if (!g.levs[n]) { g.levs[n] = 1; t.job(g, 1) } }
     else if (id === 'owl') { if (g.t - (g.patt || -9) < 0.6) return; g.patt = g.t; t.pts(g, 250); g.emit('hoot'); if (!g.mid) { const left = open(g); t.ask(g, left[(left.indexOf(g.ask) + 1) % left.length]); g.say('SHE THINKS AGAIN') } }
+    else if (id === 'well') { if (b.vy > 0) t.catch(g) }
     else if (id === 'ramp') { if (b.vy < -120) { t.pts(g, 1000); if (g.mid) t.stroke(g); g.emit('rail'); g.board('up', 2, -b.vy) } }
     else if (id === 'box') { if (g.mid) t.stroke(g); else if (!g.song) t.grab(g); else t.pts(g, 50) }
     else if (id === 'trap') { t.pts(g, 1500); if (n === 'box') t.grab(g); else { g.loopt = g.t; g.say('BACK TO HER CLAW') } }
     else if (id === 'vane') { if (Math.abs(b.vy) > 80) { t.pts(g, 200); g.vane = g.t; g.emit('whirl') } }
     else if (id === 'clock') { if (b.y > 94 * A + 52) { t.pts(g, 500 * g.hour); g.emit('strike', g.hour); t.job(g, 4); if (g.did[4] < 2 && !g.mid) g.say('IT TICKS. AGAIN') } }
-    else if (id.startsWith('mouse')) { g.mice[n] = 0; t.pts(g, 1000); g.emit('squeak', n); g.say('SHE HAS A MOUSE'); t.job(g, 3); if (!g.mice.some(Boolean)) { t.pts(g, 5000); g.latch = g.t + 30; g.miceback = g.t + 12; g.say('THE DROP IS SHUT'); g.emit('latched') } t.show(g) }
+    else if (id === 'board') { if (g.t - (g.mouset || -9) > 0.3) { const y = b.y / A, up = [0, 1, 2].filter(i => g.mice[i]).sort((i, j) => Math.abs(175 + 22 * i - y) - Math.abs(175 + 22 * j - y)); if (up.length) t.rule(g, 'mouse' + up[0], up[0]) } }
+    else if (id === 'run') { const up = [0, 1, 2].filter(i => g.mice[i]); t.pts(g, 2000); g.say('UNDER THE MACHINE'); g.emit('under'); if (g.mid) t.stroke(g); if (up.length) t.rule(g, 'mouse' + up[0], up[0]); g.carry(t.under, 1.1, q => { q.free(20, 178, 20, 0); q.emit('popup') }, 'under') }
+    else if (id.startsWith('mouse')) { g.mouset = g.t; g.mice[n] = 0; g.gone = g.gone || [-9, -9, -9]; g.gone[n] = g.t; t.pts(g, 1000); g.emit('squeak', n); g.say('SHE HAS A MOUSE'); t.job(g, 3); if (!g.mice.some(Boolean)) { t.pts(g, 5000); g.latch = g.t + 15; g.miceback = g.t + 20; g.say('THE DROP IS SHUT'); g.emit('latched') } t.show(g) }
     else if (id === 'siding') { if (b.vx < -60 && b.vy < -60) { g.loop = g.t - (g.loopt || -99) < 9 ? Math.min(5, g.loop + 1) : 1; g.loopt = g.t; t.pts(g, 1000 * g.loop); g.say(g.loop > 1 ? 'HUNT X' + g.loop : 'THE SIDING'); g.emit('hunt', g.loop); if (g.mid) t.stroke(g); g.board('siding', 2, Math.hypot(b.vx, b.vy)) } }
     else if (id === 'round') { if (b.vx > 40) { t.pts(g, 2000); g.say('ROUND TO THE OWL'); g.emit('about'); t.job(g, 4) } }
     else if (id === 'up') { t.pts(g, 2000); g.say('ROUND THE CLOCK'); t.job(g, 4) }

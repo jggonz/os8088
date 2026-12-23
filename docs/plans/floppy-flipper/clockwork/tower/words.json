@@ -4,7 +4,7 @@
   "h": [
    [
     "The night's work",
-    "Wind the spring (the keys on both walls), set the signals (the three levers), wake the music, catch the mice, start the clock. Any order. Each job done moves the clock on an hour and brings out the cuckoo, and the cuckoo is worth a turn back."
+    "Wind the spring (the keys on both walls), set the signals (the three levers), wake the music, catch the mice, start the clock. Any order. Each job done moves the clock on an hour, hands you a turn back, and brings out the cuckoo. Hit the cuckoo and the ball save is set again."
    ],
    [
     "Midnight",
@@ -15,12 +15,20 @@
     "Three levers under the music box set where the rail goes: into the music box, onto the owl's claw, or round the clock. They hold until you hit another. While a ball is on the rail, a flip throws the points."
    ],
    [
+    "The left drop",
+    "At its foot is a catch: a sprung cup with a little dial, lit while it is armed. For the first ten seconds of a ball it springs the ball straight back up. After that it takes one of your turn backs: the hand spins the wrong way, and time goes with it. When the dial is dark, the ball is lost."
+   ],
+   [
     "The owl",
     "She looks at the job she wants: up, across or down. Knock on her head and she thinks again, and picks another. She also drops the ball onto her claw."
    ],
    [
     "Her claw",
-    "Hold it up and it catches the ball. Let it roll, then shoot: the mice across from her, her own siding up to the rail, the vane, or the clock past the pendulum. Three mice shut the drop on the left."
+    "Hold it up and it catches the ball. Let it roll, then shoot: the mice across from her, her own siding up to the rail, the vane, or the clock past the pendulum. The music box throws its ball to her."
+   ],
+   [
+    "The mice",
+    "They live under the machine. Hit their board anywhere and one is caught, or shoot the left alley: the ball goes down their run, a mouse bolts, and the ball pops up by the top flipper. All three shut the drop on the left for fifteen seconds."
    ],
    [
     "The top flipper",

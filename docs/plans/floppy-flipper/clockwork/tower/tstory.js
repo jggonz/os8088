@@ -11,5 +11,12 @@ for (let i = 0; i < 4; i++) ev(g, 'key', i); assert.equal(g.hour, 10);
 T_ = g.T; g.b.y = 160 * 1.2; g.T.job(g, 4); g.T.job(g, 4); assert.equal(g.hour, 11); assert.equal(g.ask, 2);
 g.T.job(g, 2); assert.equal(g.hour, 12); assert(g.mid > 0); const s0 = g.score; for (let i = 0; i < 12; i++) ev(g, i % 2 ? 'key' : 'lever', i % 3);
 assert.equal(g.nights, 2); assert.equal(g.hour, 7); assert.equal(g.back, 3); assert(g.score - s0 >= 160000);
+g = mk(); g.T.serve(g); [4, 3, 1, 3, 2].forEach((n, i) => { for (let k = 0; k < n; k++) g.T.job(g, i) }); const m0 = g.mid - g.t; for (let i = 0; i < 10 * HZ; i++) g.step(0); assert(Math.abs(g.mid - g.t - m0) < .2);   // it waits for the launch
 g = mk(); [4, 3, 1, 3, 2].forEach((n, i) => { for (let k = 0; k < n; k++) g.T.job(g, i) }); assert(g.mid); tick(g, 46); assert(!g.mid); assert.equal(g.hour, 7); assert.equal(g.nights, 1);
+// the catch: a save springs the ball back into play, a turn back brings it up the lane in reverse, unarmed it lets go
+g = mk(); g.up = g.t; g.back = 1; g.free(22, 560, 0, 100); let seen = [], top = 999; for (let i = 0; i < 4 * HZ; i++) { g.step(0); for (const e of g.ev) if (['caught', 'spring', 'turnback', 'lost'].includes(e[0])) seen.push(e[0]); if (seen.includes('spring')) top = Math.min(top, g.b.y / 1.2) }
+assert.deepEqual(seen.slice(0, 2), ['caught', 'spring']); assert(top < 490, 'sprung only to ' + top); assert.equal(g.back, 1);
+g = mk(); g.saved = true; g.back = 1; g.free(60, 440, -60, 0); for (let i = 0; i < 60; i++) g.step(0); g.b.x = 22; g.b.y = 500 * 1.2; g.b.vx = 0; seen = []; let up = 0; for (let i = 0; i < 6 * HZ; i++) { const y = g.b.y; g.step(0); if (g.rew > 0 && g.b.y < y) up++; for (const e of g.ev) seen.push(e[0]); if (seen.includes('forward')) break } assert(seen.includes('turnback') && seen.includes('forward') && up > 20); assert.equal(g.back, 0);
+g = mk(); g.saved = true; g.back = 0; g.free(22, 560, 0, 100); seen = []; for (let i = 0; i < 2 * HZ; i++) { g.step(0); for (const e of g.ev) seen.push(e[0]) } assert(!seen.includes('caught') && seen.includes('lost'));
+g = mk(); g.saved = true; g.back = 0; for (let k = 0; k < 4; k++) g.T.job(g, 0); assert.equal(g.back, 1); assert(g.bird); g.T.rule(g, 'bird'); assert.equal(g.saved, false); assert(!g.bird);
 console.log('story holds');

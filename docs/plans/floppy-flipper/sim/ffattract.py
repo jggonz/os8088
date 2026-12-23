@@ -56,6 +56,7 @@ PAGE_MS = 3000                                   # a page of the display's words
 DISPLAY = [
     dict(a="EVENT HORIZON", b="FLOPPY FLIPPER", when=""),
     dict(a="PRESS ENTER", b="TO START A GAME", when=""),
+    dict(a="LOCK 3 PROBES", b="FOR SINGULARITY", when=""),
     dict(a="BEST SCORE", b="{HIGH}", when="high"),
     dict(a="PRESS H", b="FOR HELP", when=""),
 ]

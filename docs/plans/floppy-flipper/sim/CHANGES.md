@@ -3,6 +3,27 @@
 Newest first. An entry is here when something another reader depends on moved:
 a table field, a constant, a region, the meaning of a layout key.
 
+## 2026-12-23 - the Singularity is a finale (the MODEL changed from the third lock on; no plate, map, launch speed or table file field did; an engine ports the rule, one event and four constants)
+
+The rule is `RULES.md`, "The Singularity"; FLIPPER-SPEC 94 is the port.
+
+- **`ffsim.py`, `ffsim.js`**: fields `fin`, `fin_v`, `fin_s0`; `Sim.free_probe()`; a
+  branch in `held()`; `rules()`. Event `EV_FINALE` (40) with its argument;
+  `EV_JACKPOT` has arguments 3 and 4 too. Constants `FIN_T`, `FIN_TOT`, `FREE_VY`,
+  `FREE_VX`. `snapshot()` is **18** values: `fin` and `fin_v` are the last two.
+- **`locks` is 3 from the third lock until the first probe is let go**, where it went to 0
+  at once. `ST_DRAINED` can be a beat between two probes: a serve follows it only when
+  `fin` is 0 or 4.
+- A game with no third lock is what it was: the 60,000-step trace's first 16 values and
+  its events are the same, value for value.
+- `checks.py` (p), or `checks.py --finale` alone; `make_trace.py` records four staged
+  finales and `trace_check.js` replays them (a trace may have a `put`: a state written
+  before one of its steps).
+- **`props.json`**: a record `disk`, three poses, for the cards with no palette.
+- `ffhelp.py`: an eleventh page. `ffattract.py`: a fifth pair of words.
+- `ffui.js` draws the rule (objective, words, ring, camera) but not the disk's colours,
+  nor the dark.
+
 ## 2026-12-23 - the ramp's arrow before the MIDDLE of the mouth; a lamp must be clear of what a flipper PAINTS (the plates of all three cards CHANGED round the arrow; one record of `props.json`; the model, the maps, the table file and the cover layer did NOT change; an engine rebuilds its table file and ports nothing)
 
 The owner, of the arrow as the last entry left it: *"I think the purple ramp

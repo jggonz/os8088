@@ -28228,6 +28228,12 @@ SOAK += (
           "Which song plays in each state of the game, what the clips and the "
           "display's words do (FLIPPER-SPEC 28, 43, 48)",
           (("vga", 144), ("cga", 113), ("herc", 115)))
+    + _ff("finale", ("fffin.py",), _FF_TEST,
+          "The Singularity from the third lock to the serve, played through the "
+          "real frame and stopped in each of its stages: the probes left, the "
+          "disk, the lamps, the mood, the words, the song, the glass "
+          "(FLIPPER-SPEC 94). The rule itself is ffstg_fin.py's, step for step",
+          (("vga", 75), ("cga", 58), ("herc", 45)))
     + _ff("clocks", ("ffe8.py",), _FF_TEST,
           "What runs on a clock never stops: palette cycles, lamps, blinks and "
           "the sound's frame through a replay and a cradled ball "

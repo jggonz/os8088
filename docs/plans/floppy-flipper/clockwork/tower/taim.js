@@ -1,7 +1,7 @@
 // node taim.js : what each flipper can hit. A ball rolls down a flipper; the flip is tried at every
 // moment of the roll (7 ms apart) for several roll speeds; the first thing of note it reaches is counted.
 const {Game, HZ} = require('./tengine.js'), T = require('./ttables.js'), A = 1.2;
-const NOTE = new Set(['ramp', 'rail', 'box', 'clock', 'cup', 'key', 'spin', 'num', 'mill', 'catch', 'bird', 'gear', 'bob', 'drain', 'grab', 'mouse0', 'mouse1', 'mouse2', 'hunt', 'lever', 'owl', 'whirl', 'about']);
+const NOTE = new Set(['ramp', 'rail', 'box', 'clock', 'cup', 'key', 'spin', 'num', 'mill', 'catch', 'bird', 'gear', 'bob', 'drain', 'grab', 'hunt', 'lever', 'owl', 'whirl', 'about', 'squeak', 'under']);
 for (const n of ['escapement', 'overwound']) { console.log('\n' + n); const F = new Game(T[n]).T.flips;
   F.forEach((f, fi) => { const c = {}, win = {}; let tot = 0;
     for (const sp of [20, 60, 110]) for (let d = 0; d < 110; d++) { const g = new Game(T[n], 5); const ca = Math.cos(f.rest), sa = Math.sin(f.rest); g.back = 0; g.t2 = d * .07 + sp;

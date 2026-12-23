@@ -56,6 +56,11 @@
    "when": ""
   },
   {
+   "a": "LOCK 3 PROBES",
+   "b": "FOR SINGULARITY",
+   "when": ""
+  },
+  {
    "a": "BEST SCORE",
    "b": "{HIGH}",
    "when": "high"

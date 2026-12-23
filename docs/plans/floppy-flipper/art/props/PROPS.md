@@ -16,6 +16,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | plunger | plunger | FAST | 24 x 24 | rest, pull1, pull2, pull3, pull4, pull5, pull6, pull7, pull8 | poses | 5184 / 1296 / 2052 |
 | kick | kickback | FAST | 24 x 14 | armed, fired | poses | 672 / 168 / 276 |
 | hole | hole | SLOW | 32 x 24 | shut, open | poses | 1536 / 384 / 608 |
+| disk | disk | FAST | 56 x 44 | phase 0, phase 11, phase 5 | none | 0 / 1848 / 2940 |
 | scoop0 | scoop | AMBIENT | 32 x 26 | rest, sprung | none | 0 / 416 / 656 |
 | scoop1 | scoop | AMBIENT | 32 x 26 | rest, sprung | none | 0 / 416 / 656 |
 | moon0 | moon | SLOW | 24 x 15 | away, here, hit | poses | 1080 / 270 / 450 |
@@ -71,7 +72,7 @@ A pose is the plate with the prop in that pose over its box, so a copy erases an
 | shoot_again | lamp | SLOW | 24 x 12 | off, on | indices 180, 181 | 0 / 144 / 228 |
 | jackpot | lamp | SLOW | 32 x 11 | off, on | indices 182, 183 | 0 / 176 / 304 |
 
-**Totals**: 64 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 30 pixel poses on VGA in 15272 bytes; 118 poses on CGA in 15030 bytes; on Hercules 24296 bytes.
+**Totals**: 65 props, 44 of them lamps; 88 palette indices (the lamps' own, already in PALETTE.md - no new index); 30 pixel poses on VGA in 15272 bytes; 118 poses on CGA in 16878 bytes; on Hercules 27236 bytes.
 
 ## Not a pixel prop, and why
 

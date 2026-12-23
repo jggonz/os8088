@@ -114,6 +114,14 @@ FFV_PAL     equ 6               ; AL = the field (0: the frame's TICK, and CL
                                 ; counts, over a present's usual (a palette by
                                 ; state's: FLIPPER-SPEC 82)
 FFVP_HOLD   equ 1               ; ...AH: nothing is written (the tick falls)
+FFVP_CYC    equ 83h             ; ...AL, and ES:SI = FFCY_*: A CYCLE TOLD WHAT TO DO
+                                ; (FLIPPER-SPEC 94.3), any time but in a window
+FFCY_NO     equ 0               ; bytes: which of the file's...
+FFCY_TURN   equ 1               ; ...its turn (1 winds down the indices, 0FFh up)...
+FFCY_PER    equ 2               ; ...its period, REFRESHES...
+FFCY_LEVEL  equ 3               ; ...its colours' light, 0 to 16 sixteenths...
+FFCY_COL    equ 4               ; ...word: where they are in ES, 3 bytes each as the DAC
+FFCY_SIZE   equ 6               ; takes them, or 0: the file's own
 FFVP_LONG   equ 2               ; ...a long image: the cycles due since this
                                 ; tick wait a window - one
 FFV_DONE    equ 7               ; before the mode goes: registers home
@@ -451,13 +459,15 @@ FFWF_ARG1   equ 4               ; the event shows - message and clip - only
                                 ; the Singularity's, which has its own)
 ; a character of 80h up in a line of words is a FIGURE the engine fills in
 FFWC_BALL   equ 080h            ; the ball's number
-FFWC_BALL1  equ 081h            ; ...the one that has just ended
+FFWC_BALL1  equ 081h            ; ...the one that has just ended (in the Singularity
+                                ; the probe: FLIPPER-SPEC 94)
 FFWC_LOCKS  equ 082h            ; probes locked
 FFWC_MULT   equ 083h            ; the bonus multiplier
 FFWC_SEC10  equ 084h            ; a mode's seconds left: tens (blank for 0)...
 FFWC_SEC1   equ 085h            ; ...and units
 FFWC_NUM    equ 086h            ; from here to the line's end, in figures with
-FFWC_BONUS  equ 086h            ; commas: the bonus just counted...
+FFWC_BONUS  equ 086h            ; commas: the bonus just counted (in the Singularity
+                                ; what the hole pays, and its total)...
 FFWC_HIGH   equ 087h            ; ...the best score since the game was opened
 FFWC_SCORE  equ 088h            ; ...the score
 FFOB_OVER   equ 0               ; the objectives, in sim/RULES.md's order
@@ -470,9 +480,12 @@ FFOB_LOCK   equ 9
 FFOB_HOLE   equ 10
 FFOB_SKILL  equ 11
 FFOB_RAMP   equ 12
-FFOB_STAT   equ 13              ; (not an objective: the status page that
+FFOB_FIN    equ 13              ; the Singularity (FLIPPER-SPEC 94): a probe in play,
+FFOB_FINW   equ 14              ; ...the beat before one,
+FFOB_FINT   equ 15              ; ...its total
+FFOB_STAT   equ 16              ; (not an objective: the status page that
                                 ; takes turns with it - ball, locks, the best)
-FFOB_N      equ 14
+FFOB_N      equ 17
 FFC_RULES   equ 18              ; reserved: the compiled rules script
 FFC_SCENES  equ 19              ; reserved: display scenes and clips
 FFC_MUSIC   equ 20              ; reserved: music
@@ -931,6 +944,9 @@ FFJK_SCOOP  equ 9               ; an orbit foot's scoop, FFJD_A its side: pose
                                 ; over that foot and going down
 FFJK_LOCK   equ 10              ; a LOCKED PROBE beside the hole, FFJD_A which:
                                 ; pose 1 while FFJD_A < locks (FLIPPER-SPEC 62)
+FFJK_DISK   equ 11              ; the accretion disk, where no palette turns it: its
+                                ; FFJD_A poses in turn, FFJD_B steps each, while the
+                                ; Singularity runs and no ball moves (94.4)
 FFJF_X      equ 0               ; the box: its first byte...
 FFJF_Y      equ 2               ; ...its first line (whole card rows)...
 FFJF_W      equ 4               ; ...bytes a line...

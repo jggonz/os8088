@@ -348,6 +348,7 @@ def prop_list(card, recs):
     out += [("moon%d" % i, ("MOON", i)) for i in range(8)]
     if card != "vga":                            # (the export's `vga: none`)
         out += [("scoop%d" % i, ("SCOOP", i)) for i in range(2)]
+        out += [("disk", ("DISK",))]             # (the VGA's turns by its palette)
     for n, rid in enumerate(lamps):
         if 3 <= n <= 5 and card != "vga":        # a bumper: its cap, on these cards
             rid = "bumper%d" % (n - 3)
@@ -433,6 +434,8 @@ def sprites(card):
             # slingshot's frames from the last of them, or nobody sees it)
             assert "FOOT_" + "LR"[drv[1]] in r["state"], r["id"]
             drv = drv + (max(2, round(SCOOP_FRAMES * FPS[card] / rate)),)
+        if drv[0] == "DISK":                     # (its poses, and the steps each is shown: FLIPPER-SPEC 94.4)
+            drv = drv + (len(r["poses"]), round(RATES[card] / DISK_HZ))
         if card == "vga" and r["vga"] == "palette":
             c = r["rgb"]
             six = lambda a, b: bytes(v >> 2 for v in a + b)      # noqa: E731
@@ -581,6 +584,7 @@ def sprites(card):
 
 
 FLASH = {}
+DISK_HZ = 7                                      # poses a second of the disk, turning (FLIPPER-SPEC 94.4)
 SCOOP_FRAMES = 6                                 # a scoop shown sprung, at the export's 35
 MOOD_MODE = 3                                    # Lights Out (ffsim's mode numbers)
 MOOD_SCALE = (5, 4)                              # the page's dim: x 5 >> 4
@@ -706,6 +710,8 @@ def flip_chunk(card, store):
             b += bytes([A["FFJK_EVENT"], A["FFEV_" + d[1]], d[2], min(255, d[3]), cls, m])
         elif d[0] in ("MOON", "SCOOP"):
             b += bytes([A["FFJK_" + d[0]], d[1], 0, min(255, d[2]), cls, m])
+        elif d[0] == "DISK":
+            b += bytes([A["FFJK_DISK"], d[1], d[2], 0, cls, m])
         else:
             b += bytes([A["FFJK_" + d[0]], d[1] if len(d) > 1 else 0, 0, 0, cls, m])
     struct.pack_into("<H", b, A["FFJ_PAIR"], len(b))
@@ -1404,6 +1410,11 @@ def pal_chunk(pal):
     """768 DAC bytes, a count, then 6 bytes a cycle: base, length, turn,
     period, the frame in its period it steps on, 0. The steps are spread so
     no frame owes one window more than PAL_WINDOW colours."""
+    # (ffehf.inc ffe_disk speaks to the first of them, the disk's, and gives it back its own)
+    rest = [int(re.search(r"^FFE_%s\s+equ (\d+)" % n, (ROOT / "apps/flipper/ffehf.inc").read_text(), re.M).group(1))
+            for n in ("CYT", "CYP")]
+    if CYCLES and CYCLES[0][1:] != (16, rest[0], rest[1] // 2):
+        raise SystemExit("fftable: CYCLES' first is not the disk ffehf.inc's FFE_CYT and FFE_CYP describe")
     pal = bytearray(pal)
     pal[64 * 3:80 * 3] = ball_palette()
     load = {}
@@ -1663,6 +1674,10 @@ OBJECTIVES = ([("GAME OVER", "PRESS R"), ("BALL {BALL1} OVER", "BONUS {BONUS}"),
               + [(m + " {SEC10}{SEC1}", g) for m, g in zip(MODE_SHORT, MODE_SMALL)]
               + [("LOCK IS LIT", "SHOOT THE HOLE"), ("THE HOLE IS OPEN", "SHOOT THE HOLE"),
                  ("SKILL SHOT", "BLINKING LANE"), ("SHOOT THE RAMP", "TO OPEN THE HOLE"),
+                 # (the Singularity, FLIPPER-SPEC 94: {BALL1} is the probe in it, and {BONUS} what the
+                 # hole pays, then the total)
+                 ("PROBE {BALL1} OF 3", "HOLE PAYS {BONUS}"), ("PROBE {BALL1} OF 3", "GET READY"),
+                 ("SINGULARITY", "TOTAL {BONUS}"),
                  # (the status page, which takes turns with the objective: the
                  # page's scanner line, and the best score of this sitting)
                  ("BALL {BALL} LOCK {LOCKS} X{MULT}", "HIGH {HIGH}")])
@@ -1689,6 +1704,10 @@ MESSAGES = {                                     # event: (flags, [(line, line) 
     # FFEV_SINGULARITY and is that event's words and clip - so this one shows
     # for argument 1 alone, FFWF_ARG1)
     "JACKPOT": (4, [("JACKPOT", "10000")], "jackpot"),
+    # (the finale's own event, by its argument: the total, a probe let go, a lit shot, the hole)
+    "FINALE": (1, [("SINGULARITY", "TOTAL {BONUS}")] + [("PROBE %d OF 3" % i, "JACKPOTS ARE LIT") for i in (1, 2, 3)]
+               + [(a, "JACKPOT 10000") for a in ("THE RAMP", "LEFT ORBIT", "RIGHT ORBIT", "HORIZON")]
+               + [("INTO THE HOLE", "{BONUS}")], None),
     "HOLE": (None, [], "blackhol"),
     "WORM": (None, [], "wormhole"),
     "BALL_END": ("down", [], None),              # the message showing comes down

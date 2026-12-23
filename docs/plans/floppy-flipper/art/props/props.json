@@ -394,6 +394,33 @@
    }
   },
   {
+   "id": "disk",
+   "kind": "disk",
+   "x": 120,
+   "y": 278,
+   "w": 56,
+   "h": 44,
+   "poses": [
+    "phase 0",
+    "phase 11",
+    "phase 5"
+   ],
+   "class": "FAST",
+   "vga": "none",
+   "state": "turning while the Singularity runs and no ball moves (FLIPPER-SPEC 94.2); at rest phase 0, the plate",
+   "herc": {
+    "x": 240,
+    "y": 433,
+    "w": 112,
+    "h": 70
+   },
+   "bytes": {
+    "vga": 0,
+    "cga": 1848,
+    "herc": 2940
+   }
+  },
+  {
    "id": "scoop0",
    "kind": "scoop",
    "x": 16,

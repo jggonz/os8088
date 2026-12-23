@@ -14,6 +14,7 @@
     FFQ PL_V8, PL_V9, PL_V10, PL_V11, PL_V12, PL_V13, PL_V14, PL_V15
     FFQ SERVE_T, BONUS_T, BONUS_MIN
     FFQ DROP_RESET, SAVE_T, MODE_T, SKILL_T, ORBIT_WIN
+    FFQ FIN_T, FIN_TOT, FREE_VY, FREE_VX ; (the Singularity: FLIPPER-SPEC 94)
 FFQ_SIZE    equ FFQ_N
     FFO HOLE_X, 4
     FFO HOLE_Y, 4
@@ -35,4 +36,6 @@ FFQ_SIZE    equ FFQ_N
     FFOR ARCH_TOP, INLANE_L, INLANE_R, OUTLANE_L, OUTLANE_R, FEED
     FFO PAD, FFO_N & 1
 FFO_SIZE    equ FFO_N           ; ...then the patches' bytes
-FFEV_LAST   equ FFEV_JACKPOT    ; the tables an event indexes run 0 to this
+    FFEV FINALE                 ; its own: 0 the total, 1 to 3 a probe let go, 4 to
+                                ; 7 a jackpot, 8 the hole (FLIPPER-SPEC 94.1)
+FFEV_LAST   equ FFEV_FINALE     ; the tables an event indexes run 0 to this

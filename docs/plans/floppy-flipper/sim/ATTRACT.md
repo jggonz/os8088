@@ -224,11 +224,12 @@ supplies what is wanted. The entry's 44 lamps are spread the same way.
 |---|---|---|
 | `EVENT HORIZON` | `FLOPPY FLIPPER` | always |
 | `PRESS ENTER` | `TO START A GAME` | always |
+| `LOCK 3 PROBES` | `FOR SINGULARITY` | always |
 | `BEST SCORE` | `{HIGH}` | once a game has been played |
 | `PRESS H` | `FOR HELP` | always |
 
 Each for `PAGE` images. Nothing new is asked of the display module: these
-are four more objective-like pairs in chunk `SCENES` #0, the score line is
+are five more objective-like pairs in chunk `SCENES` #0, the score line is
 the game's own, and a line is sent only when it changes.
 
 ## What the engine has to add
