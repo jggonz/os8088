@@ -1652,16 +1652,14 @@ ffw_oload:
     mov cl, al
     call ffw_ball               ; (what will happen, whoever chose it)
     mov [ffw_cball + OS88UI_CK_ON], al
-    mov al, cl                  ; A BOX'S STATE IS 0 OR 1 (os88ui.inc turns it with an XOR):
-    and al, FFS_FINE            ; one left as its bit in the record, a 2, a 16, could
+                                ; A BOX'S STATE IS 0 OR 1 (os88ui.inc turns it with an XOR):
+    mov al, FFS_FINE            ; one left as its bit in the record, a 2, a 16, could
     call .one                   ; not be taken off again
     mov [ffw_cfine + OS88UI_CK_ON], al
-    mov al, cl
-    and al, FFYO_BALL5
+    mov al, FFYO_BALL5
     call .one
     mov [ffw_cball5 + OS88UI_CK_ON], al
-    mov al, cl
-    and al, FFYO_KEYS2
+    mov al, FFYO_KEYS2
     call .one
     mov [ffw_ckeys + OS88UI_CK_ON], al
     mov al, cl
@@ -1684,7 +1682,8 @@ ffw_oload:
     mov byte [ffw_cfine + OS88UI_CK_ON], 0
 .r:
     jmp ffw_place               ; (the display's rows may have changed)
-.one:
+.one:                           ; AL = a bit: AL = 1 where the record (CL) has it, or 0
+    and al, cl
     cmp al, 1
     sbb al, al
     inc al

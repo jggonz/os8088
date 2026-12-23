@@ -28229,6 +28229,11 @@ SOAK += (
           "Balls a game, the nudges a tilt takes, both sets of flipper keys, "
           "and the help page naming the set in use (FLIPPER-SPEC 95.5)",
           (("cga", 56),), needs=("mtools",))
+    + _ff("boxes", ("ffbox.py",), _FF_SHIPPED,
+          "Every ticked box of the options taken off and put on again, with the "
+          "mouse and by its key. Red where ffw_oload leaves a box's state as its "
+          "bit in the record and not 1",
+          (("cga", 30),))
     + _ff("k640-scores", ("ffhs.py", "--k640"), _FF_K640_SHIPPED,
           "The same letters, page and file over 640K's own displays, whose "
           "best score came with the table (FLIPPER-SPEC 95.3)",
