@@ -255,12 +255,12 @@ ffp_rules_all:
     jmp .next
 .toplane:
     FR_ADD 500
-    cmp word [ffs_skill_t], 0
-    je .tl1
+    cmp word [ffs_skill_t], 0   ; THE FIRST top lane after a launch settles
+    je .tl1                     ; the skill shot: the wanted one makes it,
+    mov word [ffs_skill_t], 0   ; another ends the offer
     mov ax, [ffp_arg]
     cmp ax, [ffs_skill_lane]
     jne .tl1
-    mov word [ffs_skill_t], 0
     FR_ADD 5000
     FP_EMIT FFEV_SKILL
 .tl1:
@@ -350,6 +350,7 @@ ffp_rules_all:
     inc word [ffs_locks]
     FR_ADD 5000
     mov word [ffs_hole_serve], 1
+    mov word [ffs_saved], 0     ; (the ball served after a lock is a new one)
     mov al, [ffs_locks]
     FP_EMIT FFEV_LOCK, al
     cmp word [ffs_locks], 3
@@ -410,7 +411,11 @@ ffp_rules_all:
     mov [ffs_skill_lane], ax
     jmp .next
 .launch:
+    xor ax, ax                  ; ONE save a ball: a ball a save served has
+    cmp [ffs_saved], ax         ; none
+    jne .ln1
     mov ax, [ffq + FFQ_SAVE_T]
+.ln1:
     mov [ffs_save_t], ax
     mov ax, [ffq + FFQ_SKILL_T]
     mov [ffs_skill_t], ax
@@ -432,9 +437,12 @@ ffp_rules_all:
     je .dn1
     cmp word [ffs_tilted], 0
     jne .dn1
-    FP_EMIT FFEV_SAVED          ; ball save: the same ball again
+    mov word [ffs_save_t], 0    ; ball save: the same ball again, ONCE - the
+    mov word [ffs_saved], 1     ; ball it serves is launched with no save
+    FP_EMIT FFEV_SAVED
     jmp .next
 .dn1:
+    mov word [ffs_saved], 0
     xor ax, ax                  ; last_bonus = 0 if tilted else bonus x 100 x mult
     xor dx, dx
     cmp word [ffs_tilted], 0

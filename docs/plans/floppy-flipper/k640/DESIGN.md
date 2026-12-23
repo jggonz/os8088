@@ -1,0 +1,151 @@
+# 640K - the production design
+
+**Status: being built.** The table the owner chose to take forward from
+[FLOPPY-FLIPPER-RETRO.md](../../FLOPPY-FLIPPER-RETRO.md) (section 9.2 has why
+it is shaped as it is). This file is what every part of it is made from: the
+model, the art, the props, the ball, the clips, the music and the engine. A
+number here that the model has since changed is the model's; a RULE here is
+this file's.
+
+What exists: a layout (`../retro/play/tables.js`, `k640`), a picture of it
+(`../retro/k640b.py`) and a float play model (`../retro/play/engine.js`). The
+owner has looked at and played that and said it has "cool and unique ideas".
+
+## 1. The table in one paragraph
+
+You build a computer. Any key sends the ball up a wire onto the **bus**; the
+player flips to drop it into one of five **card slots**. Each card fitted
+changes the table: its colours, its sound, what moves on it. Below are a
+wall of **memory** to break through, a second ball in the **processor**, a
+**bug** to catch, and a **drive** whose disks are the modes. With the machine
+built and every program run, it boots, and what it boots is os8088.
+
+320 x 600 world pixels, no plunger, no orbits, no ramp, no arch. Four
+flippers, never more than two in view: left and right at the bottom, `middle`
+on the right wall (right key), `upper` at the end of the memory board's roof
+(left key).
+
+## 2. The mechanisms (what the model and the engine must have)
+
+| id | what | rule |
+|---|---|---|
+| launch | no plunger | any flipper key or Space: the ball leaves the keyboard as a signal and follows `launch` (a path of world points) for 1.3 s, then is on the bus. It cannot be hit on the way |
+| bus | a carried ball | moves along y 24 between x 24 and 152 at 120 px/s, turning at the ends; a flipper key drops it into the nearest slot; after four turns it drops by itself. A ball that rises out of a slot into y < 38 is taken by the bus |
+| slots 0-4 | VIDEO SOUND MEMORY DISK TURBO | a ball going UP through a slot's gate, or dropped into it from the bus, fits a card there |
+| wind | a force in a box | the fan pushes a ball in x 176-276, y 104-232 to the left; harder in Turbo |
+| capacitors | 3 bumpers | kick |
+| chips 0-23 | 24 walls that go away | touched, a chip is knocked out. Every 8th knocked out fits the lit card. All 24: `640K OK`, and they come back |
+| pc | a captive ball | in the processor's shaft, one dimension: struck from below it rises under gravity and falls back. Its highest point is one of five steps: NOP ADD MUL JMP HLT |
+| speaker | a floor kicker | flat until a SOUND card is fitted; then a ball rolling over it is thrown |
+| drive | a door and a scoop | shut until a DISK card is fitted. Then: holds the ball for its clip, starts a program, and sends the ball up `load` to the bus |
+| bug | a moving target | walks 13 places, one every half second; struck, it is caught |
+| switch | a kickback | the BIG RED SWITCH at the foot of the left outlane; once, relit by catching the bug |
+| turbo | a button (Space) | needs a TURBO card. Steps come 5 for 4 and everything scores double; the heat bar fills in 25 s (less with more TURBO cards fitted: more cooling, so 25, 32, 40) and empties in 12; full, it trips out |
+| halt | a stop | HLT stops the machine: ball, bug, lights and music, for one clip, then all go on from where they were |
+| slide, inlane, outlane, sling | as drawn | the right side has no outlane |
+
+## 3. Cards
+
+Levels 0 to 3 each, kept for the whole game (as the owner decided for Event
+Horizon's multiplier). A slot already at 3 scores and says OK.
+
+| card | 1 | 2 | 3 |
+|---|---|---|---|
+| VIDEO | four colours | sixteen colours | 256 colours |
+| SOUND | the speaker wakes; the song gains a bass and chords | drums | the full FM version |
+| MEMORY | bonus x2 | x3 | x4 |
+| DISK | the drive opens | disks score double | the drive is always lit |
+| TURBO | the button works | 32 s of heat | 40 s |
+
+The table starts in **mono**. On a CGA or a Hercules, VIDEO's steps are what
+that card can show: CGA starts black and white (mode control and colour select
+only), then its palettes; Hercules goes from a dim field to a full one by
+which lamps and cycles run at all.
+
+**The lit slot** is worth 5,000 rather than 1,000, double again if shot from
+below. It follows a list, and VIDEO is in it every other time until it is
+full, because the colours are the best thing on the table and must come
+early: VIDEO, SOUND, VIDEO, DISK, VIDEO, TURBO, MEMORY, then whatever is not
+yet full in slot order, twice round.
+
+## 4. Programs (the modes)
+
+A disk read in the drive runs the next program for 25 s. The display names the
+one thing to do.
+
+| disk | program | the one thing | what changes |
+|---|---|---|---|
+| 1 | DEBUG | catch the bug: 10,000, more each time | it walks twice as fast |
+| 2 | MEMTEST | knock out chips: 2,000 each | the bank is refilled at the start |
+| 3 | BENCHMARK | strike the processor: 1K, 2K, 5K, 10K, 25K | the shaft's steps stay lit at the best so far |
+| 4 | RECALC | through any three different slots: 30,000 | all five slots are lit |
+| 5 | SCREEN SAVER | anything: 1,500 a touch | the table goes dark and what is touched lights |
+
+**BOOT**, the final one: all five programs run and VIDEO at 3 lights the
+drive for the SYSTEM DISK. It boots os8088 on the display; for 40 s the memory
+bar runs past 640K, every shot scores ten times, and a ball lost is served
+again. At the end the counts start over with the cards kept.
+
+## 5. The rest
+
+- **Bonus** at a ball's end: 100 a KB found this ball, times the MEMORY card.
+- **Ball save** once per real ball, 10 s, as Event Horizon.
+- **Extra ball:** the first `640K OK` lights HLT for one.
+- **Tilt** is `PARITY CHECK 1`: the picture snaps to mono, the lamps go out
+  and the flippers are dead. The machine's own message for its own fault.
+- **Score** 7 digits and a comma or two; the first game's typical score is
+  100,000 to 500,000.
+
+## 6. Events
+
+The names every part uses. A clip, a song, a lamp and an effect are all hung
+on one of these.
+
+`LAUNCH ONBUS OFFBUS SLOT(i) CARD(i) CARDFULL(i) CAP(i) FAN CHIP(i) BANK MEMFULL
+PCHIT PC(k) HALT SPEAKER DRIVESHUT DISK(n) PROGRAM(n) PROGEND BOOT BUG SWITCH
+SWITCHLIT SLING INLANE OUTLANE SLIDE TURBOON TURBOOFF HOT NUDGE TILTWARN TILT
+SAVED EXTRA DRAIN BALLEND GAMEOVER SERVE FLIP`
+
+## 7. The display's clips
+
+64x24 dots, four shades, as Event Horizon's (`../clips/`). **A clip plays only
+while the ball is held** (`../sim/CLIPS-RULE.md`), and the hold lasts as long
+as the clip.
+
+| clip | when | seconds |
+|---|---|---|
+| post | LAUNCH, the first ball of a game: a cursor, the memory count, a beep's flash | 1.3 |
+| signal | LAUNCH after that: the bit racing along a trace | 1.3 |
+| video | VIDEO fitted, played while the ball rides on (the bus holds it): a test card gaining colours | 1.5 |
+| disk | DISK: the head steps in over a turning disk, a file name | 2.0 |
+| halt | HALT: the picture tears, the pipeline stops, `HLT` | 1.6 |
+| memfull | MEMFULL: 24 chips light in a wave, 640K | 1.8 |
+| parity | TILT | 1.6 |
+| boot | BOOT: os8088 starts, its desktop draws, a window opens | 3.5 |
+| gameover | GAMEOVER: the tube is switched off, the line, the dot | 1.8 |
+
+## 8. The music
+
+One tune, "Turnkey", in four fittings that share every bar line, so that a
+SOUND card changes the fitting on the next bar without the tune stopping:
+0 a single beeping voice; 1 bass and arpeggio chords; 2 drums; 3 everything.
+Five short program cut-ins, a BOOT theme, and stings for the events of
+section 6. Speaker and AdLib both, as `apps/flipper/music/` does.
+
+## 9. The ball
+
+Its own, not Event Horizon's probe. Candidates are to be shown on this table
+in all four of its colour states; it must read as a rolling thing in mono.
+
+## 10. Where things live
+
+| what | file |
+|---|---|
+| positions | `klayout.py`, the only place |
+| the model | `ksim.py` (over `../sim/ffsim.py`), `ksim.js` (over `../sim/ffsim.js`) |
+| the picture | `kart.py` |
+| props | `kprops.py` |
+| ball | `ball/` |
+| clips | `clips/` |
+| music | `music/` here, moving to `apps/flipper/music/k640/` with the engine |
+| the page | `k640.html` |

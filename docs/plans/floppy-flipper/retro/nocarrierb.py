@@ -37,15 +37,16 @@ RAMPS = [
               (228, 170, 106)]),
     ("amber", [(176, 98, 22), (236, 160, 50), (255, 210, 110), (255, 242, 196)]),
     ("beige", [(44, 36, 36), (80, 68, 62), (122, 106, 92), (164, 146, 124), (204, 188, 160), (240, 230, 206)]),
-    ("cyan", [(0, 24, 40), (0, 58, 80), (0, 112, 136), (36, 186, 204), (150, 246, 250)]),
-    ("magenta", [(32, 6, 40), (76, 14, 82), (140, 28, 136), (216, 62, 190), (255, 156, 236)]),
+    ("cyan", [(0, 24, 40), (0, 58, 80), (0, 112, 136), (36, 186, 204)]),
+    ("magenta", [(32, 6, 40), (76, 14, 82), (140, 28, 136), (216, 62, 190)]),
     ("violet", [(14, 9, 38), (26, 18, 68), (46, 34, 116), (86, 68, 184), (152, 136, 244)]),
     ("green", [(6, 42, 34), (18, 104, 66), (92, 222, 116)]),
     ("red", [(56, 8, 18), (116, 18, 30), (192, 40, 44), (255, 100, 78)]),
-    ("gold", [(64, 44, 14), (150, 108, 28), (246, 206, 84)]),
+    ("moss", [(9, 22, 28), (15, 36, 36), (28, 60, 46)]),
+    ("brick", [(66, 28, 34), (106, 48, 44), (150, 80, 60)]),
     ("roof", [(26, 16, 36), (46, 28, 52), (74, 46, 70), (110, 74, 94)]),
 ]
-CITY = ("cyan", "magenta", "violet", "gold")           # the ramps the board owns: OFFLINE greys them
+CITY = ("cyan", "magenta", "violet")                   # the ramps the board owns: OFFLINE greys them
 
 F3 = dict(E.F3)
 F3.update({"*": "101/010/111/010/101", "#": "101/111/101/111/101", "/": "001/001/010/100/100",
@@ -64,6 +65,11 @@ def rc(n, t):
 
 def col(n, i):
     return E.R[n][i]
+
+
+def ci(c):
+    """An art colour by name and step: "night3" -> its palette index."""
+    return E.RAMP0[c[:-1]] + int(c[-1])
 
 
 def bayer(sl):
@@ -96,6 +102,20 @@ class Art:
     def rect(self, x0, y0, x1, y1, c, al=1.0):
         sl = self.win(x0, y0, x1, y1)
         self.put(sl, np.ones(self.lb[sl].shape), c, al)
+
+    def ink(self, x0, y0, x1, y1, c, k=1.0):
+        """Exact palette colours, no dither but the one asked for: k of the pixels, in the fixed pattern."""
+        sl = self.win(x0, y0, x1, y1)
+        m = bayer(sl) < k
+        self.a[sl][m] = np.array(E.TABLE[ci(c)], np.float32) / 255.0
+        self.lb[sl][m] = ci(c)
+
+    def art(self, x, y, rows, key):
+        """A small drawing: one letter a pixel, "." nothing."""
+        for j, r in enumerate(rows):
+            for i, ch in enumerate(r):
+                if ch != "." and 0 <= y + j < H and 0 <= x + i < W:
+                    self.ink(x + i, y + j, x + i + 1, y + j + 1, key[ch])
 
     def poly(self, pts, c, al=1.0):
         sl = self.win(min(p[0] for p in pts) - 1, min(p[1] for p in pts) - 1, max(p[0] for p in pts) + 1,
@@ -188,7 +208,7 @@ PLASMA = [(20, 12, 58), (40, 18, 92), (84, 24, 122), (132, 30, 128), (150, 40, 1
 PORTAL = [(20, 10, 60), (50, 40, 150), (70, 130, 230), (150, 240, 255), (240, 255, 255), (70, 130, 220)]
 BUMP = [(60, 10, 70), (190, 40, 170), (255, 170, 240), (255, 250, 255), (120, 220, 255), (30, 70, 150)]
 WIRE_OFF, BIRD_OFF, CUSHION, CAT = (46, 62, 92), (14, 22, 52), (116, 18, 30), (255, 176, 84)
-STEEL = [(8, 8, 12), (8, 8, 12), (26, 28, 38), (150, 158, 176), (236, 240, 250), (104, 112, 134)]
+STEEL = [(255, 200, 104), (10, 12, 22), (6, 6, 12), (6, 6, 12), (10, 12, 22), (96, 62, 40)]
 
 
 def lampframes(on, off, pat):
@@ -234,7 +254,7 @@ def make_runs(t):
     I = {}
     # ---- the game's own: names and counts are fixed
     walk = [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1]
-    I["at"] = t.lamprun("at", 8, (255, 250, 150), (0, 0, 0), [[float(k == w) for k in range(8)] for w in walk], 400)
+    I["at"] = t.lamprun("at", 8, (255, 250, 150), (9, 13, 34), [[float(k == w) for k in range(8)] for w in walk], 400)
     I["wire"] = t.lamprun("wire", 16, (210, 255, 255), WIRE_OFF,
                           [[max(0.0, 1 - abs(k - f) / (3.0 if k < f else 1.0)) for k in range(16)]
                            for f in range(-1, 30)], 70)
@@ -413,7 +433,33 @@ def city(A, I, rng):
     depth = (Y - 136 * ASP) / (60 * ASP)
     vx = np.abs(np.mod((X - 160) / np.maximum(depth, 0.2) + 14, 28) - 14) * depth
     hz = np.abs(np.mod(7.0 / np.maximum(depth, 0.2) + 0.5, 1) - 0.5) * depth * depth * 11
+    away = E.smooth(236, 200, Y / ASP)                        # flags of two shades, going out into the dark
+    fu = np.floor((X - 160) / np.maximum(depth, 0.2) / 28 + 0.5) + np.floor(7.0 / np.maximum(depth, 0.2) + 0.5)
+    A.put(sl, (np.mod(fu, 2) < 1) * away * (depth > 0.35), col("violet", 1), 0.62)
     A.put(sl, np.clip(1.0 - np.minimum(vx, hz) * 1.2, 0, 1), col("magenta", 2), 0.5)
+    qx, qy = (X - 160.5) / 1.0, (Y - 198 * ASP) * 2.3         # a rose let into the middle: rings, eight points
+    q, th = np.hypot(qx, qy), np.arctan2(qy, qx)
+    A.put(sl, q < 44, col("violet", 0), 0.75)
+    A.put(sl, (np.abs(q - 41) < 1.6) | (np.abs(q - 35) < 0.9), col("violet", 2), 0.9)
+    star = q < 13 + 20 * np.abs(np.cos(th * 2)) ** 6 + 8 * np.abs(np.sin(th * 2)) ** 10
+    A.put(sl, star, col("violet", 1), 0.95)
+    A.put(sl, star & (np.mod(th * 4 / math.pi, 1) < 0.5), col("violet", 2), 0.9)
+    A.put(sl, (q > 36) & (q < 40) & (np.mod(th * 20 / math.pi, 1) < 0.35), col("magenta", 1), 0.8)
+    A.put(sl, q < 7, col("violet", 0))
+    A.put(sl, q < 4.5, col("magenta", 2), 0.8)
+    f = np.clip((Y / ASP - 172) / 40, 0, 1)                   # the light of the doors, down the middle
+    A.put(sl, (np.abs(X - 160.5) < 10 + 26 * f) * (Y / ASP > 172) * (1 - f) ** 1.5, col("violet", 3), 0.30)
+    for x, y, rx, ry in ((74, 181, 17, 3.6), (107, 191, 10, 2.4), (238, 184, 19, 4.0), (203, 178, 9, 2.0), (42, 176, 9, 1.8)):
+        s_ = A.win(x - rx - 2, y - ry - 2, x + rx + 3, y + ry + 3)          # puddles, with the sky in them
+        Xp, Yp = A.grid(s_)
+        yp = Yp / ASP
+        e = np.hypot((Xp - x) / rx, (yp - y) / ry) + 0.13 * np.sin(Xp * 0.55 + y) + 0.08 * np.sin(Xp * 1.3)
+        A.put(s_, e < 1.0, col("violet", 0))
+        A.put(s_, (e >= 0.86) & (e < 1.12) & (yp > y), col("violet", 3), 0.75)
+        up = np.clip(150 - (yp - 150).astype(int) * 3 - 40, 12, 60).astype(int)
+        w = A.lb[up, np.clip(Xp.astype(int), 8, 311)]
+        ok = (e < 0.88) & (w >= I["plasma"]) & (w < I["plasma"] + 18) & (np.floor(yp).astype(int) % 2 == 0)
+        A.lb[s_][ok] = w[ok]
 
     def portal(x0, y0, x1, y1, cx, cy):
         """A door in the floor: square rings going in, and its light on the wet ground."""
@@ -451,15 +497,45 @@ def city(A, I, rng):
         A.rect(x - w // 2, y + 20, x - w // 2 + w, y + 21, col("cyan", 1))
         A.text(x - w // 2 + 2, y + 14, s, None, label=I["neon"] + 6)
 
-    # the @'s street: one row of a text screen, a floor of dots
-    A.rect(10, 155, 310, 170, col("black", 0))
-    for x in range(12, 310, 4):
-        A.rect(x, 154, x + 2, 155, col("violet", 2))
-        A.rect(x, 170, x + 2, 171, col("violet", 1))
-    for x in range(10, 310, 24):
-        sl_ = A.win(max(10, x - 4), 156, min(310, x + 4), 169)
-        A.put(sl_, bayer(sl_) < 0.25, col("violet", 1))
-        A.rect(x - 1, 161, x + 1, 163, col("violet", 3))
+    # the @'s street: a wet road in front of the city, one row of a text screen high. Its asphalt is one
+    # colour wherever the @ may stand; the city's lights lie in it between those places
+    A.ink(8, 155, 312, 171, "night1")
+    for x in range(10, 310):
+        A.ink(x, 154, x + 1, 155, "violet1" if x % 8 == 1 else "violet3" if x % 8 in (2, 3) else "violet2")
+        A.ink(x, 155, x + 1, 156, "violet0" if x % 8 == 1 else "violet1")
+        A.ink(x, 170, x + 1, 171, "violet0" if x % 8 == 5 else "violet2" if x % 8 in (6, 7) else "violet1")
+        A.ink(x, 171, x + 1, 172, "violet0")
+    A.ink(10, 156, 310, 157, "night0")
+    A.ink(10, 169, 310, 170, "night0")
+    stand = np.zeros((H, W), bool)
+    for k in range(8):
+        stand[157:167, 70 + 24 * k - 6:70 + 24 * k + 7] = True
+    q = tone(*np.meshgrid(np.arange(W) // 2, np.arange(H)))
+    for y in range(157, 169):
+        for x in range(10, 310):
+            if not stand[y, x] and (q[y, x] < 0.07 or q[y, x] > 0.95):
+                A.ink(x, y, x + 1, y + 1, "night0" if q[y, x] < 0.5 else "night2")
+    ramps = {x: r for x0, x1, _, r, _ in near for x in range(x0, x1)}
+    for x in range(12, 309):
+        u = tone(x * 3.0, 9.0)
+        if u < 0.42:
+            continue
+        c = ramps.get(x, "violet")
+        for y in range(157, 169):
+            f = (y - 157) / 12
+            if stand[y, x] or y % 4 == 3 or tone(x // 2, y * 2.0) < f * 0.8:
+                continue
+            A.ink(x, y, x + 1, y + 1, c + ("2" if u > 0.80 and c != "cyan" or u > 0.92 else "1"))
+    for x in (58, 60, 83, 107, 130, 179, 204, 226, 252, 270, 296, 30):     # the brightest windows, still winking in the wet
+        i = I["cwin"] + int(rng.integers(8))
+        for y in range(157, 169 - x % 3):
+            if y % 4 != 3 and not stand[y, x] and tone(x, y * 3.0) > 0.25:
+                A.lb[y, x] = i
+    for x in (150, 153, 156, 159):                            # a crossing, from the doors to the plaza
+        A.ink(x, 158, x + 2 - (x == 159), 168, "violet2")
+        A.ink(x, 158, x + 1, 168, "violet3", 0.5)
+    for x in (16, 40, 253, 277):                              # the lane, where the @ does not go
+        A.ink(x, 162, x + 8, 163, "night5")
     m = pix(AT)
     for k in range(8):
         A.lab(70 + 24 * k - 6, 157, m, I["at"] + k)
@@ -529,12 +605,15 @@ def house(A, I, rng, x0, x1, base, wallh, roofh, rr, gable=None, chim=None, door
     A.rect(x0 + 2, top, x1 - 2, top + 2, col("night", 0))
     ridge = top - roofh
     shingles([(x0 + 7, ridge), (x1 - 7, ridge), (x1 + 2, top), (x0 - 2, top)], ridge, top, x0)
+    lamps_ = []
     A.rect(x0 + 7, ridge - 1, x1 - 7, ridge, col(rr, 6 if rr == "night" else 3))
     A.rect(x0 - 2, top, x1 + 2, top + 1, col("wall", 1))
     A.line([(x0 + 7, ridge), (x0 - 2, top)], col(rr, 5 if rr == "night" else 3), 0.2)
 
     def window(x, y, w=6, h=7):
-        lit = rng.random() < 0.55
+        lit = rng.random() < 0.80
+        if lit:
+            lamps_.append((x, y, w, h))
         A.glow(x + w / 2, y + h / 2, 8, (1, 0.66, 0.25), 0.14 * lit)
         A.rect(x - 1, y - 1, x + w + 1, y + h + 1, col("beige", 2))
         A.rect(x - 1, y + h + 1, x + w + 2, y + h + 2, col("night", 0))
@@ -568,6 +647,21 @@ def house(A, I, rng, x0, x1, base, wallh, roofh, rr, gable=None, chim=None, door
         A.rect(door + 4, base - 6, door + 5, base - 5, col("amber", 2))
         A.rect(door + 8, base - 12, door + 10, base - 10, col("amber", 3))
         A.glow(door + 9, base - 11, 9, (1, 0.7, 0.3), 0.5)
+        lamps_.append((door + 8, base - 12, 2, 2))
+    return lamps_
+
+
+def relight(A, wins, k=0):
+    """After the haze: a window is the last thing the rain takes away."""
+    for x, y, w, h in wins:
+        A.glow(x + w / 2, y + h / 2, 7, (1, 0.62, 0.22), 0.13)
+        if w < 3:
+            A.ink(x, y, x + w, y + h, "amber1")
+            continue
+        A.ink(x, y, x + w, y + h, "amber0")
+        A.ink(x, y, x + w, y + h, "amber1", 0.35 if k else 0.15)
+        A.ink(x + w // 2, y, x + w // 2 + 1, y + h, "wood1")
+        A.ink(x, y + h // 2, x + w, y + h // 2 + 1, "wood1")
 
 
 def water_tower(A, I, x, y):
@@ -676,37 +770,187 @@ def backdrop(A, I, rng, n1, n2):
     water_tower(A, I, 262, 300)
     A.a[250:392, 230:296] += (was[250:392, 230:296] * 0.6 + col("night", 2) * 0.4 - A.a[250:392, 230:296]) * 0.42
 
-    def tree(x, y, h):
+    def tree(x, y, h, near=False):
+        """A fir: tiers of branches, wet on the side the moon is."""
+        A.rect(x, y - 4, x + 2, y + 1, col("roof", 0))
         for k in range(h):
             w = 1 + (k % 6) * 0.8 + k * 0.17
             yy = y - h - 2 + k
-            A.rect(x + 1 - w, yy, x + 1 + w, yy + 1, col("night", 1 if (k % 6) > 3 else 2))
-            A.rect(x + 1 - w, yy, x + 1 - w * 0.3, yy + 1, col("night", 3), 0.7)
-    # two rows of far houses
-    house(A, I, rng, 22, 62, 414, 14, 16, "roof", gable=(26, 44), chim=52)
-    house(A, I, rng, 232, 276, 412, 14, 16, "night", gable=(254, 272), chim=240)
-    tree(94, 416, 26)
-    tree(205, 414, 24)
-    A.rect(10, 414, 310, 442, col("night", 1), 0.8)
-    house(A, I, rng, 26, 78, 438, 17, 20, "night", gable=(30, 52), chim=66, door=62)
-    house(A, I, rng, 200, 252, 438, 17, 20, "roof", gable=(230, 250), chim=208, door=214)
-    house(A, I, rng, 106, 150, 440, 9, 10, "night")
-    fence(A, 80, 106, 439)
-    fence(A, 152, 200, 439)
-    # far off, everything goes blue
-    sl = A.win(8, 350, 312, 442)
-    A.a[sl] += (col("night", 2) - A.a[sl]) * 0.50
+            A.rect(x + 1 - w, yy, x + 1 + w, yy + 1, col("moss" if near else "night", (0 if (k % 6) > 3 else 1) + (not near)))
+            A.rect(x + 1 - w, yy, x + 1 - w * 0.3, yy + 1, col("moss", 2) if near else col("night", 3), 0.7)
 
-    # the ground each of the ball's houses stands on: banks of wet grass, no more than a shade
-    for (x0, x1), top, ex in (((206, 282), 382, 26), ((108, 192), 424, 14), ((8, 70), 380, 22)):
-        for y in range(top, 442):
-            f = (y - top) / 60
-            a, b = x0 + 6 - ex * f ** 0.6, x1 - 6 + ex * f ** 0.6
-            sl = A.win(max(10, a), y, min(310, b), y + 1)
-            A.put(sl, np.ones(A.lb[sl].shape), rc("night", 0.17 + 0.10 * (n1[sl] - 0.5) - 0.05 * f), 0.62)
-            for x in (a, b):
-                if 10 < x < 308:
-                    A.rect(x, y, x + 1, y + 1, col("night", 3), 0.5)
+    def round_tree(x, y, r, near=True):
+        """A bare-ish garden tree: a crown of clumps on a thin trunk."""
+        A.rect(x, y - 9, x + 1, y + 1, col("roof", 1 if near else 0))
+        for dx, dy, q, c in ((0, 0, 1.0, 0), (-0.6, 0.25, 0.62, 0), (0.65, 0.2, 0.6, 0), (-0.35, -0.3, 0.55, 1), (-0.7, 0.1, 0.32, 1),
+                             (0.3, -0.1, 0.35, 1), (-0.45, -0.45, 0.22, 2), (0.15, -0.35, 0.16, 2), (-0.8, 0.0, 0.14, 2)):
+            A.disc(x + dx * r, y - 9 - r * 0.6 + dy * r, r * q, col("moss" if near else "night", c + (not near)))
+
+    def village(x, base, w, h, rr, wins, side=0):
+        """A house too far away for detail: a wall, a roof, a chimney, a light or two."""
+        rf = int(w * 0.40)
+        A.rect(x, base - h, x + w, base, col("night", 2))
+        A.rect(x, base - h, x + 1, base, col("night", 4))
+        A.rect(x + w - 3, base - h, x + w, base, col("night", 1))
+        A.rect(x + w - 6, base - h - rf - 3, x + w - 4, base - h, col("night", 3))
+        for k in range(rf):
+            a, b = x - 1 + k // 2 + k % 2, x + w + 1 - k // 2 - k % 2
+            A.rect(a, base - h - k - 1, b, base - h - k, col(rr, 2 if rr == "night" else 1 + (k % 2 == 0)))
+            A.rect(a, base - h - k - 1, a + 1, base - h - k, col("night", 4))
+        A.rect(x - 1 + rf // 2, base - h - rf - 1, x + w + 1 - rf // 2, base - h - rf, col("night", 5))
+        A.rect(x, base - h, x + w, base - h + 1, col("night", 0))
+        for dx in wins:
+            far.append((x + dx, base - h + 2, 2, 3))
+
+    # the next street up: small, soft, a light here and there
+    far = []
+    for x, b, w, h, rr, wins in ((88, 386, 17, 8, "night", (3, 11)), (109, 380, 13, 7, "roof", (8,)), (171, 382, 14, 7, "night", (3,)),
+                                 (188, 388, 17, 8, "roof", (3, 11)), (282, 386, 16, 8, "roof", (4,)), (126, 370, 10, 6, "night", ()),
+                                 (158, 371, 9, 6, "roof", (4,))):
+        village(x, b, w, h, rr, wins)
+    for x, b, h in ((106, 390, 15), (124, 380, 12), (185, 392, 16), (168, 382, 11), (206, 394, 18), (86, 392, 14)):
+        tree(x, b, h)
+    A.rect(10, 392, 310, 442, col("night", 1), 0.7)
+    sl = A.win(8, 350, 312, 442)
+    A.a[sl] += (col("night", 2) - A.a[sl]) * 0.42
+    relight(A, far)
+
+    # the houses down at the road
+    far = house(A, I, rng, 42, 92, 438, 17, 18, "night", gable=(46, 66), chim=80, door=78)
+    far += house(A, I, rng, 208, 262, 438, 17, 18, "roof", gable=(238, 259), chim=216, door=222)
+    fence(A, 92, 108, 439)
+    fence(A, 194, 208, 439)
+    fence(A, 262, 294, 439)
+    sl = A.win(8, 392, 312, 442)
+    A.a[sl] += (col("night", 1) - A.a[sl]) * 0.45
+    relight(A, far, 1)
+
+    # what the ball's houses stand on: three terraces of a wet hill, walled with stone, all of it dim
+    def bank(x0, x1, y, rise=0.0):
+        """The hill itself, under a terrace."""
+        for yy in range(int(y), 441):
+            f = (yy - y) / 60
+            a, b = x0 - 20 * f ** 0.7, x1 + 20 * f ** 0.7
+            A.rect(max(10, a), yy, min(310, b), yy + 1, rc("moss", 0.12 + 0.12 * (n1[yy, 100] - 0.5)), 0.55 * (1 - f))
+
+    def grass(x0, x1, yf, d=3):
+        """The lawn's edge: tufts over the coping."""
+        for x in range(int(x0), int(x1)):
+            y = int(round(yf(x)))
+            A.ink(x, y, x + 1, y + d, "moss1")
+            A.ink(x, y, x + 1, y + 1, "moss2", 0.6)
+            if (x * 7) % 5 < 2:
+                A.ink(x, y + d, x + 1, y + d + 1 + (x * 3) % 2, "moss1")
+
+    def stones(x0, x1, yf, h):
+        """A dry stone wall: courses of three lines, each stone its own shade of night."""
+        for x in range(int(x0), int(x1)):
+            y = int(round(yf(x)))
+            for k in range(h):
+                r = k // 4
+                q = (x + (r % 2) * 4 + r * 3) // 8
+                n = (q * 7 + r * 5) % 5
+                c = "night0" if k % 4 == 3 or (x + (r % 2) * 4 + r * 3) % 8 == 0 else ("night2", "roof0", "night2", "night1", "roof1")[n]
+                if k % 4 == 0 and c not in ("night0", "night1") and n < 3:
+                    c = "night3"
+                A.ink(x, y + k, x + 1, y + k + 1, c)
+
+    def hedge(x0, x1, y, h):
+        """Clipped box: lumps of leaf, lit along the top."""
+        for x in range(int(x0), int(x1)):
+            t_ = y - h + (1 if (x * 5) % 7 < 3 else 0) + (1 if x in (int(x0), int(x1) - 1) else 0)
+            A.ink(x, t_, x + 1, y, "moss0")
+            A.ink(x, t_, x + 1, y, "moss1", 0.5)
+            A.ink(x, t_, x + 1, t_ + 1, "moss2", 0.7)
+
+    def steps(x0, x1, y0, y1):
+        """A flight of wet steps down through the wall."""
+        for k, y in enumerate(range(y0, y1, 2)):
+            A.ink(x0 - k // 2, y, x1 + k // 2, y + 1, "night4" if k < 2 else "night3")
+            A.ink(x0 - k // 2, y + 1, x1 + k // 2, y + 2, "night0")
+
+    def spill(x, y, w, h, idx, k0=0.55, grow=0.5):
+        """A window's light on the ground under it: it goes out with the window."""
+        s_ = A.win(x - h * grow, y, x + w + h * grow, y + h)
+        X, Y = A.grid(s_)
+        f = (Y / ASP - y) / h
+        yy, xx = np.floor(Y / ASP).astype(int), np.floor(X).astype(int)
+        m = (np.abs(X - x - w / 2) < w / 2 + f * h * grow) & (tone((xx + yy * 5) // 3, yy) < k0 * (1 - f) ** 1.3)
+        A.lb[s_][m] = idx
+
+    # the left: a terrace that climbs to the wall
+    yl0 = lambda x: 384.5 - (x - 8) * 0.1176                                      # noqa: E731
+    bank(8, 80, 384)
+    stones(10, 84, lambda x: yl0(x) + 3, 12)
+    grass(10, 86, yl0)
+    hedge(76, 90, 386, 7)
+    A.ink(10, 388, 11, 398, "night0")
+    for k, x in ((1, 16), (2, 45)):
+        spill(x, int(yl0(x + 5)), 13, 13, I["roof"] + k)
+    # the right: a lawn, a wall, a flight of steps and a hedge
+    bank(210, 288, 385)
+    stones(200, 296, lambda x: 387, 12)
+    grass(198, 298, lambda x: 384)
+    hedge(196, 212, 387, 8)
+    hedge(276, 297, 387, 9)
+    steps(238, 249, 385, 400)
+    spill(218, 384, 11, 13, I["roof"] + 4)
+    spill(255, 384, 13, 13, I["roof"] + 5)
+    # the middle: the front garden, the wall along the road, a gate
+    bank(112, 188, 427)
+    stones(104, 196, lambda x: 432, 9)
+    grass(106, 194, lambda x: 426, 5)
+    hedge(103, 116, 432, 8)
+    hedge(185, 197, 432, 8)
+    steps(151, 163, 427, 441)
+    for x in (148, 165):
+        A.ink(x, 428, x + 2, 441, "night4")
+        A.ink(x + 1, 428, x + 2, 441, "night2")
+        A.ink(x - 1, 427, x + 3, 428, "night5")
+    spill(120, 426, 15, 15, I["roof"] + 7, 0.7)
+    spill(171, 426, 11, 15, I["roof"] + 8, 0.7)
+    round_tree(99, 440, 8)
+    round_tree(201, 440, 7)
+    tree(192, 440, 20, True)
+    tree(293, 398, 22, True)
+    tree(14, 440, 14, True)
+
+    # behind each roof, on the sky and not on the roof: a chimney, an aerial, smoke going with the rain
+    def chimney(x, y0, y1, seed):
+        A.ink(x, y0, x + 6, y1, "roof0")
+        for y in range(y0 + 2, y1, 3):
+            A.ink(x, y, x + 6, y + 1, "night0")
+        A.ink(x, y0, x + 1, y1, "roof1")
+        A.ink(x - 1, y0, x + 7, y0 + 2, "roof1")
+        A.ink(x - 1, y0, x + 7, y0 + 1, "night4")
+        A.ink(x + 1, y0 - 2, x + 3, y0, "roof1")
+        r_ = np.random.default_rng(seed)
+        px, py = x + 2.0, y0 - 4.0
+        puffs = []                                            # each bigger than the last, and at the end thinner
+        for k in range(8):
+            r = (1.8 + 0.42 * k) * (1.18 if k % 2 else 0.86)
+            puffs += [(px, py, r, k), (px + r * 0.95, py + 0.6, r * 0.7, k), (px - r * 0.7, py + 0.5, r * 0.6, k)]
+            px += 0.9 + 0.40 * k + 2.4 * math.sin(k * 1.7 + seed) + r_.uniform(-0.5, 0.5)
+            py -= 2.5 + 0.30 * k
+        for c, off, q in (("night3", 0.0, 1.12), ("night4", -0.12, 0.92), ("night5", -0.42, 0.52), ("night4", -0.18, 0.40)):
+            for cx, cy, r, k in puffs:
+                s_ = A.win(cx - 8, cy - 7, cx + 9, cy + 8)
+                X, Y = A.grid(s_)
+                m = (np.hypot(X - cx - off * r, (Y / ASP - cy - off * r) * 1.1) < r * q) & (bayer(s_) < 1.9 - 0.21 * k)
+                A.a[s_][m] = col("night", int(c[-1]))
+                A.lb[s_][m] = ci(c)
+
+    def aerial(x, y0, y1):
+        A.ink(x, y0, x + 1, y1, "night4")
+        for k, (dy, w) in enumerate(((0, 3), (3, 4), (6, 5), (9, 6))):
+            A.ink(x - w, y0 + dy, x + w + 1, y0 + dy + 1, "night4")
+            A.ink(x - w, y0 + dy, x - w + 1, y0 + dy + 1, "night5")
+        A.ink(x + 1, y1 - 6, x + 5, y1 - 5, "night3")
+    chimney(26, 312, 332, 1)
+    aerial(63, 325, 346)
+    chimney(262, 331, 350, 2)
+    chimney(120, 377, 398, 3)
+    aerial(178, 372, 394)
     # the poles and their wires: a thin dark line each
     for x in POLES:
         A.rect(x, 292, x + 2, 440, col("night", 0))
@@ -746,129 +990,514 @@ def backdrop(A, I, rng, n1, n2):
         ln, ph = int(rng.integers(8, 20)), int(rng.integers(8))
         for k in range(ln):
             px, py = x - k // 4, y + k
-            if 10 <= px < 310 and py < 474 and A.lb[py, px] == 0 and lum[py, px] < 0.17 and k % 8 < 7:
+            if 10 <= px < 310 and py < 474 and A.lb[py, px] < 64 and lum[py, px] < 0.17 and k % 8 < 7:
                 A.lb[py, px] = I["rain"] + (k + ph) % 8
+
+
+LAMPS = (96, 204)                                             # the lamps along the road
 
 
 def street(A, I, n1, y1):
     """The wet road: what stands above it, upside down, broken by ripples; it runs out into the dark."""
     ry = 442
+    for x in LAMPS:                                           # each lamp: a thin post, a hood, a cone of lit rain
+        A.ink(x, 409, x + 1, 441, "night4")
+        A.ink(x - 1, 437, x + 2, 441, "night3")
+        s_ = A.win(x - 16, 409, x + 17, 441)
+        X, Y = A.grid(s_)
+        f = (Y / ASP - 409) / 32
+        cone = (np.abs(X - x - 0.5) < 2 + 11 * f) & (bayer(s_) < 0.42 * (1 - f) ** 1.2)
+        free = (A.a[s_] @ np.array([0.3, 0.59, 0.11], np.float32)) < 0.2
+        for c, m in (("wood3", cone & free),):
+            A.a[s_][m] = col("wood", 3)
+            A.lb[s_][m] = ci(c)
+        A.ink(x - 3, 407, x + 4, 408, "night5")
+        A.ink(x - 2, 408, x + 3, 409, "amber2")
+        A.ink(x - 1, 409, x + 2, 410, "amber1")
+        A.glow(x + 0.5, 409, 9, (1, 0.62, 0.22), 0.30)
     n = y1 - ry
-    src = np.clip(ry - 2 - (np.arange(n) * 1.15).astype(int), 300, ry)
+    src = np.clip(ry - 2 - (np.arange(n) * 1.3).astype(int), 300, ry)
     rows = A.a[src].copy()
     for k in range(n):
         rows[k] = np.roll(rows[k], int(round(1.4 * math.sin(k * 1.9) * (k / n + 0.3))), 0)
     rows = (rows + np.roll(rows, 1, 0) + np.roll(rows, -1, 0) + np.roll(rows, 2, 0)) / 4
-    k_ = (np.linspace(0.85, 0.30, n) * (0.7 + 0.3 * ((np.arange(n) % 4) < 2)))[:, None, None]
+    k_ = (np.linspace(0.95, 0.42, n) * (0.7 + 0.3 * ((np.arange(n) % 4) < 2)))[:, None, None]
     road = rc("night", 0.10 + 0.13 * n1[ry:y1])
     A.a[ry:y1, 8:312] = (road * (1 - 0.35 * k_) + rows * k_)[:, 8:312]
     A.lb[ry:y1, 8:312] = 0
     A.rect(10, ry - 1, 310, ry, col("night", 3))
     A.rect(10, ry, 310, ry + 1, col("night", 0))
-    for x in range(20, 300, 30):
+    for x in range(20, 262, 30):
         A.poly([(x, 460), (x + 13, 460), (x + 11, 462), (x - 3, 462)], col("night", 4), 0.7)
+
+    def smear(x, w, y0, y1_, c, k0, lab=None):
+        """A light in a wet road: a broken column, longest under the light."""
+        for y in range(y0, y1_):
+            f = (y - y0) / (y1_ - y0)
+            j = int(round(1.5 * math.sin(y * 1.7 + x) * (0.3 + f)))
+            if y % 4 == 3 and f > 0.2:
+                continue
+            s_ = A.win(x + j, y, x + j + w, y + 1)
+            m = tone((np.arange(s_[1].start, s_[1].stop)[None] + y * 5) // 2, y) < k0 * (1 - f) ** 0.8
+            if lab is None:
+                A.a[s_][m] = col(c[:-1], int(c[-1]))
+                A.lb[s_][m] = ci(c)
+            else:
+                A.lb[s_][m] = lab
+    for x in LAMPS:
+        smear(x - 2, 5, 444, 474, "wood4", 1.0)
+        smear(x - 1, 3, 444, 468, "amber0", 0.9)
+        smear(x, 1, 445, 462, "amber2", 0.8)
+    for x, w, k in ((121, 12, 7), (172, 9, 8), (148, 5, 6)):    # the middle house's windows, as long as they are lit
+        smear(x, w, 446, 470 if k != 6 else 474, None, 0.55 if k != 6 else 0.4, I["roof"] + k)
+    for x, w in ((50, 4), (57, 4), (243, 4), (250, 4), (87, 3), (231, 3)):   # and those of the row behind
+        smear(x, w, 445, 464, "wood4", 0.7)
+    for x, y, r in ((36, 466, 6), (112, 470, 5), (186, 468, 7), (236, 470, 5), (70, 471, 4), (140, 474, 4)):
+        s_ = A.win(x - 9, y - 4, x + 10, y + 5)                 # rings where the drops fall
+        X, Y = A.grid(s_)
+        A.put(s_, np.clip(0.8 - np.abs(np.hypot(X - x, (Y - y * ASP) * 2.4) - r), 0, 1), col("night", 5), 0.6)
 
 
 # ---- the three houses the ball lands on
-def solid(A, w):
-    pts = [w[0]["a"]] + [q["b"] for q in w]
-    if pts[0] == pts[-1]:
-        pts = pts[:-1]
-    sl = A.win(min(p[0] for p in pts) - 1, min(p[1] for p in pts) - 1, max(p[0] for p in pts) + 1, max(p[1] for p in pts) + 1)
-    X, Y = A.grid(sl)
-    return pts, sl, X, Y, E.sd_poly(X, Y, [E.T(p) for p in pts]) < 0.3
+class Ink:
+    """The three houses are pixel art: every pixel an exact palette colour (or a run), clipped to `m`."""
+
+    def __init__(self):
+        self.ix = np.full((H, W), -1, np.int32)
+        self.m = np.ones((H, W), bool)
+
+    def rect(self, x0, y0, x1, y1, c, k=1.0):
+        sl = (slice(max(0, int(y0)), min(H, int(y1))), slice(max(0, int(x0)), min(W, int(x1))))
+        q = self.m[sl] & (bayer(sl) < k)
+        self.ix[sl][q] = c if isinstance(c, (int, np.integer)) else ci(c)
+
+    def px(self, x, y, c):
+        self.rect(x, y, x + 1, y + 1, c)
+
+    def where(self, m, c):
+        self.ix[self.m & m] = c if isinstance(c, (int, np.integer)) else ci(c)
+
+    def art(self, x, y, rows, key):
+        for j, r in enumerate(rows):
+            for i, ch in enumerate(r):
+                if ch != ".":
+                    self.px(x + i, y + j, key[ch])
+
+    def shade(self, x0, y0, x1, y1, down, k=1.0):
+        """One step darker, by a table of colour names: a shadow keeps what it falls on."""
+        sl = (slice(int(y0), int(y1)), slice(int(x0), int(x1)))
+        v, q = self.ix[sl], self.m[sl] & (bayer(sl) < k)
+        src = v.copy()
+        for a, b in down.items():
+            v[q & (src == ci(a))] = ci(b)
 
 
-def slab(A, sl, X, Y, ins, a, b, th, ramp, lo, hi, side=1):
-    """A roof's slope from a to b, `th` deep: rows of shingles, wet, each a little different."""
-    a, b = E.T(a), E.T(b)
-    ln = math.hypot(b[0] - a[0], b[1] - a[1])
-    u, v = ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln), None
-    s = (X - a[0]) * u[0] + (Y - a[1]) * u[1]
-    v = np.abs((Y - a[1]) * u[0] - (X - a[0]) * u[1])
-    row = np.floor(v / 4.0)
-    xx = s + (row % 2) * 3
-    c = np.modf(np.abs(np.sin(np.floor(xx / 6) * 12.9 + row * 78.2)) * 437.5)[0]
-    f = 0.62 + 0.30 * (c - 0.5) - 0.10 * row / 3
-    f = np.where(np.mod(v, 4.0) > 2.9, f - 0.42, f)
-    f = np.where(np.mod(xx, 6) < 1, f - 0.25, f)
-    m = ins & (v < th) & (s > -1) & (s < ln + 1)
-    A.put(sl, m, rc(ramp, np.clip(lo + (hi - lo) * f, 0, 1)))
-    A.put(sl, ins & (v >= th) & (v < th + 2.2) & (s > -1) & (s < ln + 1), col("black", 0), 0.55)
-    return v, m
+def tone(a, b):
+    """A fixed random number for tile (a, b)."""
+    return np.modf(np.abs(np.sin(a * 12.9898 + b * 78.233)) * 437.585)[0]
 
 
-def clad(A, sl, X, Y, m, ramp, lo, hi, step=3):
-    yl = np.floor(Y / ASP).astype(int)
-    f = lo + (hi - lo) * (1 - E.smooth(X[0, 0], X[0, -1], X)) - 0.16 * (yl % step == 0) + 0.05 * (yl % step == 1)
-    A.put(sl, m, rc(ramp, np.clip(f, 0, 1)))
+def tiles(P, m, yt, cols, butt, w=5, h=3, glint=None, light=None, x0=0):
+    """Courses of shingles under the line y = yt(x): each shingle its own shade, a dark butt under it,
+    a joint beside it, and water standing on a few of them. light(x, v) moves the shades up or down."""
+    ys, xs = np.nonzero(m & P.m)
+    v = ys - np.round(yt(xs)).astype(int)
+    r = np.floor_divide(v, h)
+    xx = xs - x0 + (r % 2) * (w // 2 + 1)
+    q = xx // w
+    n = len(cols)
+    f = tone(q, r) * 0.8 + (light(xs, v) if light else 0.1)
+    k = np.clip((f * n).astype(int), 0, n - 1)
+    c = np.array([ci(z) for z in cols])[k]
+    c = np.where((xx % w) == 0, np.array([ci(z) for z in cols])[np.maximum(k - 1, 0)], c)
+    c = np.where((xx % w == 0) & (k == 0), ci(butt), c)
+    if glint:
+        c = np.where((v % h == 0) & (xx % w == 1) & (tone(q + 31, r) < 0.30), ci(glint), c)
+    c = np.where(v % h == h - 1, ci(butt), c)
+    P.ix[ys, xs] = c
 
 
-def pane(A, x, y, w, h, idx, shut=None):
-    """A window: sill, frame, cross bars, the glass one colour."""
-    if shut:
-        for sx in (x - 4, x + w + 1):
-            A.rect(sx, y - 1, sx + 3, y + h + 1, col(*shut))
-            for k in range(y, y + h, 2):
-                A.rect(sx, k, sx + 3, k + 1, col("black", 0), 0.35)
-    A.rect(x - 1, y - 1, x + w + 1, y + h + 1, col("beige", 5))
-    A.rect(x - 1, y + h + 1, x + w + 1, y + h + 2, col("black", 0), 0.7)
-    A.labrect(x, y, x + w, y + h, idx)
-    if w > 5:
-        A.rect(x + w // 2, y, x + w // 2 + 1, y + h, col("wood", 1))
-    A.rect(x, y + h // 2, x + w, y + h // 2 + 1, col("wood", 1))
+def window(P, x, y, w, h, idx, curtain="red1", inside=None, frame=("beige5", "beige3"), bars="wood1", box=False, cross=True, light="beige4"):
+    """Glass (one lamp), a frame lit on the left, curtains, what stands in the room, a sill that catches the light."""
+    P.rect(x - 1, y - 1, x + w + 1, y + h + 1, frame[0])
+    P.rect(x + w, y, x + w + 1, y + h + 1, frame[1])
+    P.rect(x, y, x + w, y + h, idx)
+    if cross:
+        P.rect(x + w // 2, y, x + w // 2 + 1, y + h, bars)
+        P.rect(x, y + h // 2 - (h > 7), x + w, y + h // 2 - (h > 7) + 1, bars)
+    if curtain:
+        P.rect(x, y, x + w, y + 1, curtain)
+        P.rect(x, y, x + 1, y + h, curtain)
+        P.rect(x + w - 1, y, x + w, y + h, curtain)
+        if w > 8:
+            for q in (x + 1, x + w - 2):
+                P.rect(q, y, q + 1, y + h // 2, curtain)
+    if inside:
+        dx, dy, rows = inside
+        P.art(x + dx, y + dy, rows, {"#": "wood1", "o": "wood3"})
+    P.rect(x - 2, y + h + 1, x + w + 2, y + h + 2, frame[0])
+    if box:
+        for k in range(-1, w + 1):
+            P.px(x + k, y + h, ("moss2", "green1", "moss2", "green1", "moss1")[(k * 3) % 5])
+            if k % 3 == 0:
+                P.px(x + k, y + h - 1, ("red3", "amber2", "beige5")[(k // 3) % 3])
+        P.rect(x - 2, y + h + 1, x + w + 2, y + h + 2, "wood3")
+        P.rect(x - 2, y + h + 2, x + w + 2, y + h + 3, "wood1")
+    else:
+        P.rect(x - 1, y + h + 2, x + w + 2, y + h + 3, "wood0")
+        P.rect(x, y + h + 3, x + w, y + h + 5, idx, 0.30)
 
 
-def bush(A, x, y):
-    for dx, dy, r, c in ((0, 0, 3.4, 0), (4, 0, 3.0, 0), (-1, -1, 2.0, 1), (3, -1, 1.6, 1)):
-        A.disc(x + dx, y + dy, r, col("green", c))
+FLOOR_LAMP = [".###.", "#####", "..#..", "..#..", "..#..", "..#..", ".###."]
+ARMCHAIR = [".###...", ".####..", ".####..", "#######", "#######", ".#...#."]
+PLANT = ["#.#.#", ".###.", "#.#.#", "..#..", ".###.", ".###."]
 
 
-def front_door(A, x, y, h, c):
-    A.rect(x - 1, y - h - 1, x + 7, y, col("beige", 5))
-    A.rect(x, y - h, x + 6, y, col(c, 1))
-    A.rect(x, y - h, x + 1, y, col(c, 2))
-    A.rect(x + 1, y - h + 2, x + 5, y - h + 5, col("amber", 2))
-    A.rect(x + 4, y - h // 2, x + 5, y - h // 2 + 1, col("amber", 3))
+def outline(pts):
+    """What the ball meets of one house: the distance to its walls (true units, negative inside),
+    which wall is nearest, and how far along it."""
+    q = [E.T(p) for p in pts]
+    d = E.sd_poly(E.XW, E.YW, q)
+    segs = [E.sd_seg(E.XW, E.YW, q[k], q[(k + 1) % len(q)]) for k in range(len(q))]
+    return d, np.argmin(np.stack(segs), 0)
 
 
-def houses(A, I):
+def coping(P, m, d, xs, rim, body, joint, w=5, cap=None):
+    """The edge of a roof as the ball meets it: a wet lip, the shingles' ends under it, a joint every w."""
+    P.where(m & (d <= 0.2), body)
+    P.where(m & (d <= 0.2) & (d > -0.9) & (tone(np.floor(xs / w), 3.0) < 0.4), rim[1])
+    P.where(m & (d <= 0.2) & (np.mod(xs, w) < 1), joint)
+    P.where(m & (d > 0.2), rim[0])
+    P.where(m & (d > 1.1) & (np.mod(xs, w) < 1), rim[1])
+
+
+def footing(P, m, d, lit="beige4", mid="beige3", low="beige2", joint="beige0", w=8):
+    """A foundation: dressed stones, a lit ledge on top, moss in a joint or two."""
+    yl, xl = np.mgrid[0:H, 0:W]
+    P.where(m, mid)
+    P.where(m & (d > 0.7), low)
+    P.where(m & (d < -0.8), lit)
+    P.where(m & (tone(xl // w, 5) < 0.35) & (d >= -0.8) & (d <= 0.7), low)
+    P.where(m & (xl % w == 0) & (d >= -0.8), joint)
+
+
+SHADOW = {"brick2": "brick1", "brick1": "brick0", "brick0": "red0", "roof1": "roof0", "roof2": "roof1", "roof3": "roof2", "roof0": "black0",
+          "night6": "night5", "night5": "night4", "night4": "night3", "night3": "night2", "night2": "night1", "beige5": "beige3", "beige4": "beige2",
+          "beige3": "beige2", "beige2": "beige1", "beige1": "beige0"}
+
+
+def lantern(P, x, y, r, warm):
+    """A lamp by a door, and the wall it lights. warm: {colour: colour in its light}."""
+    X, Y = E.XW, E.YW
+    q = np.hypot(X - x - 0.5, Y - (y + 1) * ASP)
+    by = E.BAYER4[(np.arange(H) % 4)[:, None], (np.arange(W) % 4)[None]]
+    m = P.m & (q < r) & (by < 1.35 * (1 - q / r))
+    src = P.ix.copy()
+    for a, b in warm.items():
+        P.ix[m & (src == ci(a))] = ci(b)
+    P.px(x, y - 1, "wood1")
+    P.px(x, y, "amber3")
+    P.px(x, y + 1, "amber2")
+
+
+def house_left(P, I, d, near, pts):
+    """The old brick house against the wall: one long slope of slate, a skylight, a door at its low end."""
+    yl, xl = np.mgrid[0:H, 0:W]
+    yr = lambda x: 318 + (x + 0.5 - 8) * 36 / 76.0                                # noqa: E731
+    inside = d < 0
+    # brick: a course is two lines and a joint
+    r = yl // 3
+    xx = xl + (r % 2) * 3
+    tn = tone(xx // 6, r) - 0.004 * (xl - 8) + 0.004 * (yl - 340)
+    P.where(inside, "brick1")
+    P.where(inside & (tn < 0.26), "brick0")
+    P.where(inside & (tn > 0.80), "brick2")
+    P.where(inside & ((yl % 3 == 2) | (xx % 6 == 0)), "roof0")
+    P.where(inside & (yl % 3 == 0) & (tn > 0.62) & (xx % 6 != 0), "brick2")
+    # the plinth levels the hill: stone to line 373
+    st = inside & (yl >= 373)
+    P.where(st, "beige1")
+    P.where(st & (tone((xl + (yl // 4 % 2) * 4) // 9, yl // 4) < 0.45), "beige2")
+    P.where(st & ((yl % 4 == 0) | ((xl + (yl // 4 % 2) * 4) % 9 == 0)), "beige0")
+    P.where(inside & (yl == 372) & (xl < 74), "beige3")
+    # a soldier course between the floors, and the corner stones on the wall's side
+    P.where(inside & (yl >= 352) & (yl < 355) & (xl < 48), "brick2")
+    P.where(inside & (yl >= 352) & (yl < 355) & (xl < 48) & (xl % 3 == 0), "roof0")
+    # the slates
+    v = yl - np.round(yr(xl)).astype(int)
+    roof = inside & (v >= 0) & (v < 16)
+    tiles(P, roof, yr, ("night3", "wall0", "night4", "wall1", "night5"), "night1", 6, 3, "wall3", lambda x, v: 0.30 - 0.0045 * (x - 8) - 0.006 * v)
+    P.where(inside & (v == 16), "wall3")                      # the gutter, and its shadow
+    P.where(inside & (v == 16) & (xl % 11 == 4), "wall1")
+    P.where(inside & (v == 17), "wall1")
+    P.where(inside & (v == 18), "black0")
+    for k in (19, 20, 21):
+        sh = inside & (v == k)
+        src = P.ix.copy()
+        for a, b in SHADOW.items():
+            P.ix[sh & (src == ci(a)) & ((k < 21) | ((xl + yl) % 2 == 0))] = ci(b)
+    # a skylight, with the moon in it
+    for x in range(42, 53):
+        y = int(round(yr(x))) + 4
+        P.rect(x, y, x + 1, y + 8, "wall3" if x in (42, 52) else "night5")
+        P.px(x, y, "wall4")
+        P.px(x, y + 7, "night1")
+        if 43 < x < 48:
+            P.rect(x, y + 1 + (47 - x) // 2, x + 1, y + 4 + (47 - x) // 2, "night7")
+        if x == 47:
+            P.rect(x, y + 1, x + 1, y + 7, "night2")
+    # windows
+    window(P, 15, 341, 7, 8, I["roof"], "red1", box=False, light="brick2")
+    window(P, 15, 358, 14, 10, I["roof"] + 1, "green0", (3, 3, FLOOR_LAMP), cross=False, box=True)
+    P.rect(24, 359, 25, 368, "wood1")
+    window(P, 43, 361, 9, 7, I["roof"] + 2, "red1", (2, 2, PLANT[:5]), cross=False, box=True)
+    # the door at the low end, its little hood and step
+    P.rect(61, 362, 70, 373, "beige4")
+    P.rect(62, 363, 69, 373, "green1")
+    P.rect(62, 363, 63, 373, "green0")
+    P.rect(64, 364, 67, 367, "amber2")
+    P.rect(64, 369, 67, 372, "green0")
+    P.px(67, 368, "amber3")
+    P.rect(60, 372, 72, 373, "beige4")
+    lantern(P, 57, 363, 9, {"brick1": "brick2", "brick0": "brick1", "brick2": "wood6", "roof0": "red0"})
+    # ivy up the wall's side
+    r_ = np.random.default_rng(5)
+    for _ in range(60):
+        x, y = 10 + int(abs(r_.normal(0, 1.8))), 371 - int(r_.uniform(0, 30))
+        P.px(x, y, ("moss2", "green1", "moss1")[r_.integers(3)])
+
+
+def house_right(P, I, d, near, pts):
+    """The blue cottage: a hipped roof of violet shingles, a dormer in it, a porch along the front."""
+    yl, xl = np.mgrid[0:H, 0:W]
+    inside = d < 0
+    # clapboard: lit edge, face, shadow
+    b = (yl - 360) % 3
+    P.where(inside, "night5")
+    P.where(inside & (b == 0), "night6")
+    P.where(inside & (b == 2), "night3")
+    P.where(inside & (b == 1) & (xl > 246), "night4")
+    P.where(inside & (b == 0) & (xl > 246), "night5")
+    P.where(inside & (b == 1) & (xl > 238) & (xl <= 246) & ((xl + yl) % 2 == 0), "night4")
+    # the roof
+    roof = inside & (yl < 357)
+    tiles(P, roof, lambda x: 330 + 0 * x, ("roof0", "roof1", "roof2", "roof2", "roof3"), "roof0", 5, 3, "beige3",
+          lambda x, v: 0.34 - 0.006 * (x - 216) + 0.0 * v)
+    P.where(inside & (yl >= 356) & (yl < 358), "wall4")       # gutter
+    P.where(inside & (yl == 357), "wall2")
+    P.where(inside & (yl == 356) & (xl % 12 == 3), "wall6")
+    P.where(inside & (yl == 358), "black0")
+    P.where(inside & (yl == 359), "night2")
+    P.where(inside & (yl == 360) & ((xl + yl) % 2 == 0), "night3")
+    # the dormer: cheeks, a little roof of its own, and its light on the wet shingles under it
+    for y in range(338, 354):
+        w = min(8, int((y - 337) * 1.35))
+        P.rect(244 - w, y, 245 + w, y + 1, "night4" if y > 344 else "night5")
+    P.rect(252, 346, 256, 354, "roof0", 0.7)                  # its shadow
+    for k in range(9):
+        y = 337 + int(round(k * 0.8))
+        P.rect(243 - k, y, 245 - k, y + 2, "beige5")
+        P.rect(244 + k, y, 246 + k, y + 2, "beige3")
+        P.px(243 - k, y + 2, "roof0")
+        P.px(245 + k, y + 2, "roof0")
+    window(P, 241, 345, 7, 7, I["roof"] + 3, "red1", frame=("beige5", "beige4"))
+    P.rect(238, 354, 251, 355, "beige4")
+    P.rect(238, 355, 252, 357, I["roof"] + 3, 0.42)
+    # the front: two windows, a door, and the porch
+    window(P, 219, 364, 9, 8, I["roof"] + 4, "red1", (2, 1, FLOOR_LAMP), cross=False)
+    P.rect(215, 363, 217, 373, "red1")
+    P.rect(229, 363, 231, 373, "red1")
+    for y in range(364, 373, 2):
+        P.rect(215, y, 217, y + 1, "red0")
+        P.rect(229, y, 231, y + 1, "red0")
+    window(P, 255, 364, 13, 8, I["roof"] + 5, "wood4", (3, 2, ARMCHAIR), cross=False)
+    P.rect(236, 363, 245, 379, "beige5")                      # the door
+    P.rect(237, 364, 244, 379, "red1")
+    P.rect(237, 364, 238, 379, "red2")
+    P.rect(239, 365, 243, 369, "amber1")
+    P.rect(241, 365, 242, 369, "red1")
+    P.rect(239, 371, 243, 377, "red0")
+    P.px(243, 371, "amber3")
+    lantern(P, 248, 365, 8, {"night5": "beige3", "night4": "beige2", "night3": "wood4", "night6": "beige4"})
+    P.rect(208, 379, 281, 381, "wood4")                       # porch boards, rail, posts
+    P.rect(208, 380, 281, 381, "wood2")
+    for x in range(210, 235, 2):
+        P.rect(x, 376, x + 1, 379, "wall4")
+    P.rect(210, 375, 235, 376, "wall5")
+    for x in range(252, 279, 2):
+        P.rect(x, 376, x + 1, 379, "wall3")
+    P.rect(252, 375, 279, 376, "wall4")
+    for x in (233, 251):
+        P.rect(x, 359, x + 2, 379, "wall5")
+        P.rect(x + 1, 359, x + 2, 379, "wall3")
+        P.rect(x - 1, 359, x + 3, 360, "wall4")
+    P.rect(235, 378, 251, 379, "beige4")
+    P.rect(235, 379, 251, 380, "beige2")
+
+
+def house_middle(P, I, d, near, pts):
+    """The big cream house: a red gable with carved boards, a round-headed attic window, a porch with a roof of its own."""
+    yl, xl = np.mgrid[0:H, 0:W]
+    inside = d < 0
+    ux = np.abs(xl + 0.5 - 150)
+    yr = lambda x: 372 + np.abs(x + 0.5 - 150) * 30 / 44.0                        # noqa: E731
+    # the gable's boards, and scales up in the point of it
+    P.where(inside, "beige4")
+    P.where(inside & (yl % 3 == 2), "beige2")
+    P.where(inside & (yl % 3 == 0) & (xl < 150), "beige5")
+    P.where(inside & (yl % 3 != 2) & (xl > 152) & ((xl + yl) % 2 == 0), "beige3")
+    P.where(inside & (yl % 3 == 1) & (xl > 164), "beige3")
+    v = yl - np.round(yr(xl)).astype(int)
+    roof = inside & (v < 9)
+    tiles(P, roof, yr, ("red0", "red1", "brick1", "red1", "red2"), "red0", 5, 3, "red3",
+          lambda x, v: 0.30 - 0.15 * E.smooth(140, 160, x) - 0.004 * np.abs(x - 118))
+    P.where(inside & (np.abs(xl - 149.5) < 1) & (v < 9), "red0")
+    for k, (l_, r_) in ((9, ("beige5", "beige4")), (10, ("beige5", "beige3")), (11, ("wood1", "wood1"))):
+        P.where(inside & (v == k), l_)
+        P.where(inside & (v == k) & (xl >= 150), r_)
+    P.where(inside & (v == 12) & (xl % 4 < 2), "beige4")      # the carving, and the shade under it
+    P.where(inside & (v == 12) & (xl % 4 >= 2), "beige1")
+    P.where(inside & (v == 13), "beige1")
+    P.where(inside & (v == 14) & ((xl + yl) % 2 == 0), "beige2")
+    # the attic window, round at the top
+    P.rect(144, 389, 156, 399, "beige5")
+    P.rect(145, 388, 155, 389, "beige5")
+    P.rect(147, 387, 153, 388, "beige5")
+    P.rect(146, 390, 154, 398, I["roof"] + 6)
+    P.rect(147, 389, 153, 390, I["roof"] + 6)
+    P.rect(148, 388, 152, 389, I["roof"] + 6)
+    P.rect(149, 388, 150, 398, "wood1")
+    P.rect(146, 393, 154, 394, "wood1")
+    P.px(146, 390, "red1")
+    P.rect(146, 394, 147, 398, "red1")
+    P.rect(153, 390, 154, 398, "red1")
+    # the porch's roof, right across the front
+    pr = inside & (yl >= 399) & (yl < 406)
+    P.where(pr, "wall1")                                      # sheet iron: seams, and the sky in it
+    P.where(pr & (yl < 401), "wall0")
+    P.where(pr & (yl == 404), "night4")
+    P.where(pr & (xl % 7 == 0), "wall3")
+    P.where(pr & (xl % 7 == 1), "night2")
+    P.where(pr & (yl >= 402) & (yl < 404) & (xl % 7 == 3) & (tone(xl // 7, 2) < 0.6), "wall2")
+    P.rect(146, 399, 154, 402, I["roof"] + 6, 0.45)           # the attic's light on the wet of it
+    P.where(inside & (yl == 398) & (ux > 7), "wood2")
+    P.where(inside & (yl == 405), "wall4")
+    P.where(inside & (yl == 405) & (xl > 150), "wall3")
+    P.where(inside & (yl == 406), "wall1")
+    P.where(inside & (yl == 407), "wood0")
+    # under it: the wall in shade
+    b = yl % 3
+    un = inside & (yl >= 408)
+    P.where(un, "beige3")
+    P.where(un & (b == 0), "beige2")
+    P.where(un & (yl == 408), "beige1")
+    P.where(un & (yl == 409) & ((xl + yl) % 2 == 0), "beige1")
+    P.where(un & (xl > 164) & ((xl + yl) % 2 == 0) & (b != 0), "beige2")
+    window(P, 120, 410, 14, 8, I["roof"] + 7, "green0", (3, 2, ARMCHAIR), cross=False)
+    P.art(129, 411, [".#.", "###", ".#.", ".#.", ".#.", ".#."], {"#": "wood1"})
+    window(P, 171, 410, 9, 8, I["roof"] + 8, "green0", (2, 2, PLANT), cross=False)
+    P.rect(152, 409, 161, 422, "beige5")                      # the door, with a fanlight
+    P.rect(153, 410, 160, 422, "night3")
+    P.rect(153, 410, 154, 422, "night5")
+    P.rect(154, 411, 159, 413, "amber2")
+    P.rect(156, 411, 157, 413, "wood1")
+    P.rect(155, 415, 159, 420, "night2")
+    P.px(159, 416, "amber3")
+    lantern(P, 164, 411, 9, {"beige3": "amber2", "beige2": "amber1", "beige1": "amber0"})
+    P.rect(106, 421, 194, 422, "wood5")                       # the deck
+    P.rect(106, 422, 194, 423, "wood2")
+    for a_, b_ in ((114, 149), (166, 187)):
+        for x in range(a_, b_, 2):
+            P.rect(x, 419, x + 1, 421, "beige4" if x < 150 else "beige3")
+        P.rect(a_, 418, b_, 419, "beige5" if a_ < 150 else "beige4")
+    for x in (113, 137, 149, 164, 185):
+        P.rect(x, 407, x + 2, 421, "beige5")
+        P.rect(x + 1, 407, x + 2, 421, "beige3")
+        P.rect(x - 1, 407, x + 3, 408, "beige4")
+    P.rect(151, 420, 164, 421, "beige5")
+    P.rect(151, 421, 164, 422, "beige3")
+    P.rect(151, 422, 164, 423, "beige4")
+
+
+def wet(P, I, n, d, near, pts):
+    """What the rain does to a house: it bursts along the roof's edge and falls in strings off the eaves."""
+    P.m = d >= 3.0
+    r_ = np.random.default_rng(40 + n)
+    tops = {0: [0], 1: [0, 4], 2: [0, 4]}[n]
+    for e in tops:
+        a, b = pts[e], pts[(e + 1) % len(pts)]
+        a, b = (a, b) if a[0] < b[0] else (b, a)
+        for x in range(int(a[0]) + 5, int(b[0]) - 2, 5):
+            x += int(r_.integers(0, 3))
+            y = int(round(a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]))) - 4
+            i = I["rain"] + int(r_.integers(8))
+            P.px(x, y, i)
+            if r_.random() < 0.6:
+                P.px(x + (1 if r_.random() < 0.5 else -1), y - 1, I["rain"] + (i - I["rain"] + 7) % 8)
+    for x, y0, y1 in {0: [(86, 357, 383)], 1: [(205, 361, 384), (282, 361, 384)], 2: [(103, 405, 430), (196, 405, 430)]}[n]:
+        ph = int(r_.integers(8))
+        for y in range(y0, y1):
+            P.px(x, y, I["rain"] + (y + ph) % 8)
+
+
+def houses(t, I):
+    """The three houses. The inside is theirs; the outermost four units are what the ball meets, and are
+    drawn as the thing that stands there: a wet roof's edge, a downpipe or corner stones, a footing."""
+    yl, xl = np.mgrid[0:H, 0:W]
     ws = [[w for w in L["walls"] if w["id"] == "roof" and w["n"] == n] for n in range(3)]
-    # 0: the lean-to on the left wall: brick, under a long roof of slates
-    pts, sl, X, Y, ins = solid(A, ws[0])
-    yl = Y / ASP
-    r = np.floor(yl / 3)
-    br = 0.52 + 0.10 * np.modf(np.abs(np.sin(np.floor((X + r % 2 * 3) / 6) * 7.1 + r * 3.3)) * 91.7)[0]
-    br = np.where((np.floor(yl) % 3 == 0) | (np.mod(X + r % 2 * 3, 6) < 1), br - 0.26, br)
-    A.put(sl, ins, rc("roof", br + 0.22 * E.smooth(60, 10, X)))
-    A.put(sl, ins & (yl > 374.3 + (76 - X) * 0.117), rc("beige", 0.42 - 0.2 * (np.mod(X, 7) < 1)))
-    slab(A, sl, X, Y, ins, pts[0], pts[1], 15, "wall", 0.10, 0.66)
-    for k, x in enumerate((14, 35, 56)):
-        pane(A, x, 354 + 3 * k, 8, 9, I["roof"] + k, ("green", 1))
-    # 1: the gable at the right: blue boards
-    pts, sl, X, Y, ins = solid(A, ws[1])
-    clad(A, sl, X, Y, ins, "night", 0.62, 0.86)
-    A.put(sl, ins & (Y / ASP > 377), rc("beige", 0.40 - 0.2 * (np.mod(X, 6) < 1)))
-    slab(A, sl, X, Y, ins, pts[0], pts[1], 9, "roof", 0.22, 0.95)
-    slab(A, sl, X, Y, ins, pts[0], pts[4], 9, "roof", 0.36, 1.1)
-    pane(A, 241, 346, 6, 7, I["roof"] + 3)
-    pane(A, 222, 363, 8, 8, I["roof"] + 4, ("wall", 1))
-    pane(A, 259, 363, 8, 8, I["roof"] + 5, ("wall", 1))
-    front_door(A, 241, 377, 14, "red")
-    for x in (218, 233, 252, 268):
-        bush(A, x, 380)
-    # 2: the gable in the middle: cream boards, a red roof
-    pts, sl, X, Y, ins = solid(A, ws[2])
-    clad(A, sl, X, Y, ins, "beige", 0.50, 0.84)
-    A.put(sl, ins & (Y / ASP > 419), rc("roof", 0.55 - 0.25 * (np.mod(X, 6) < 1)))
-    slab(A, sl, X, Y, ins, pts[0], pts[1], 10, "red", 0.10, 0.62)
-    slab(A, sl, X, Y, ins, pts[0], pts[4], 10, "red", 0.20, 0.72)
-    pane(A, 147, 390, 6, 7, I["roof"] + 6)
-    pane(A, 124, 406, 8, 9, I["roof"] + 7, ("green", 1))
-    pane(A, 168, 406, 8, 9, I["roof"] + 8, ("green", 1))
-    front_door(A, 147, 419, 14, "night")
-    for x in (120, 139, 160, 178):
-        bush(A, x, 422)
+    P = Ink()
+    for n, draw in enumerate((house_left, house_right, house_middle)):
+        pts = [ws[n][0]["a"]] + [w["b"] for w in ws[n]]
+        if pts[0] == pts[-1]:
+            pts = pts[:-1]
+        d, near = outline(pts)
+        body = d < 2.0
+        t.paint(E.FULL, E.up((np.clip((5.5 - d) / 3.5, 0, 1) * 0.6 * (d >= 2.0) * (xl > 10))), (0, 0, 0.02))   # the shade round it
+        P.m = (d < 3.0) & (xl >= 8)
+        P.where(d >= 2.0, "black0")
+        P.m = body & (xl >= (8 if n else 9))
+        draw(P, I, d, near, pts)
+        band = body & (d > -2.0)
+        if n == 0:                                            # slope, low end, footing (and the table's wall)
+            coping(P, band & (near == 0), d, xl, ("wall5", "wall4"), "wall3", "night4", 6)
+            m = band & (near == 1)
+            P.where(m, "wall4")                               # a downpipe
+            P.where(m & (d > 0.9), "wall2")
+            P.where(m & (d < -0.8), "brick0")
+            P.where(m & (yl % 7 < 1) & (d >= -0.8), "wall6")
+            footing(P, band & (near == 2), d)
+        elif n == 1:                                          # slope, side, footing, side, slope
+            coping(P, band & (near == 0), d, xl, ("wall5", "wall4"), "roof3", "roof1")
+            coping(P, band & (near == 4), d, xl, ("wall5", "wall6"), "beige3", "roof2")
+            for e, hi, lo in ((1, "wall4", "wall2"), (3, "wall5", "wall3")):
+                m = band & (near == e)
+                P.where(m, hi)
+                P.where(m & (d < -0.6), lo)
+                P.where(m & ((yl - 358) % 8 == 5), "wall6")
+                P.where(m & ((yl - 358) % 8 == 6), "wall1")
+            footing(P, band & (near == 2), d, w=9)
+            P.rect(241, 329, 248, 331, "wall6")               # the ridge's cap
+            P.rect(240, 331, 241, 333, "wall2")
+            P.rect(248, 331, 249, 333, "wall2")
+        else:
+            coping(P, band & (near == 0), d, xl, ("wall5", "wall4"), "red2", "red0")
+            coping(P, band & (near == 4), d, xl, ("wall5", "wall6"), "red3", "red1")
+            for e in (1, 3):                                  # corner stones, long and short
+                m = band & (near == e)
+                P.where(m, "beige5" if e == 3 else "beige4")
+                P.where(m & (((yl - 402) // 4) % 2 == 1), "beige3")
+                P.where(m & ((yl - 402) % 4 == 3), "beige1")
+            footing(P, band & (near == 2), d, w=9)
+            P.rect(147, 371, 154, 373, "wall6")
+            P.rect(146, 373, 147, 375, "wall2")
+            P.rect(154, 373, 155, 375, "wall2")
+        wet(P, I, n, d, near, pts)
+    m = P.ix >= 0
+    m[:, :10] &= E.sd_poly(E.XW, E.YW, [E.T(p) for p in RIM])[:, :10] < -2.0      # the table's own wall goes over
+    t.lab[m] = P.ix[m]
+    big = E.up(m)
+    t.rgb[big & (E.up(P.ix) == 0)] = 0
+    t.cover[big] = np.maximum(t.cover[big], 0.02)
 
 
 def birds(A, I):
@@ -892,14 +1521,35 @@ def street_things(A, I):
     A.text(20, 408, "TRUNK", col("night", 6))
     A.rect(19, 415, 32, 424, col("night", 0))
     A.lab(20, 416, pix(("...##.......", "..###.......", ".###########", "############", ".###########", "..###.......", "...##.......")), I["trunk"])
-    # the shop: flat, dark, its sign lit
-    A.rect(268, 448, 310, 476, col("night", 0), 0.7)
-    A.rect(270, 462, 308, 476, col("night", 1))
-    A.rect(272, 464, 290, 475, col("amber", 0), 0.35)
-    for x in range(272, 291, 6):
-        A.rect(x, 464, x + 1, 475, col("night", 0))
-    A.rect(272, 471, 290, 472, col("night", 0))
-    A.text(299, 466, "OPEN", None, F3, centre=True, label=I["neon"] + 5)
+    # the corner shop: flat and dark but for its window; the flipper sweeps over its front
+    A.ink(262, 447, 310, 476, "roof0")
+    for y in range(449, 476, 3):
+        for x in range(262, 310):
+            if tone((x + (y % 2) * 3) // 6, y) > 0.55:
+                A.ink(x, y, x + 1, y + 2, "roof1")
+        A.ink(262, y + 2, 310, y + 3, "night0")
+    A.ink(260, 445, 310, 446, "night4")
+    A.ink(260, 446, 310, 448, "night2")
+    A.ink(260, 448, 310, 449, "black0")
+    A.ink(265, 456, 296, 472, "night3")                       # the window's frame
+    A.ink(265, 456, 296, 457, "night5")
+    A.ink(266, 457, 295, 471, "wood2")
+    A.ink(266, 457, 295, 464, "wood3", 0.6)
+    A.ink(267, 461, 294, 462, "wood1")                        # a shelf of tins and bottles
+    for k, x in enumerate(range(268, 293, 3)):
+        h = (3, 2, 3, 4, 2, 3, 2, 4, 3)[k]
+        A.ink(x, 461 - h, x + 2, 461, ("red1", "amber0", "moss2", "night4", "wood5", "red1", "brick2", "moss2", "amber0")[k])
+    A.ink(270, 463, 291, 470, "black0")
+    A.ink(270, 463, 291, 464, "night4")
+    A.text(281, 464, "OPEN", None, F3, centre=True, label=I["neon"] + 5)
+    A.ink(301, 455, 310, 475, "night3")                       # the door, ajar with light
+    A.ink(302, 456, 309, 475, "wood2")
+    A.ink(303, 457, 308, 466, "wood4", 0.8)
+    A.ink(305, 457, 306, 466, "wood1")
+    A.ink(303, 468, 308, 474, "wood1")
+    A.ink(262, 475, 310, 477, "night1")
+    A.ink(268, 475, 293, 477, "wood3", 0.5)
+    A.ink(300, 475, 310, 477, "wood3", 0.5)
 
 
 def clock(A, I, x, y):
@@ -1024,10 +1674,24 @@ def dial(A, I):
     A.put(s, np.clip(r + 0.5 - q, 0, 1), rc("wall", 0.25 + 0.7 * lit))
     A.put(s, q < r - 1.5, rc("night", 0.10 + 0.10 * lit))
     A.put(s, np.abs(q - 24.6) < 0.8, rc("wall", 0.75 - 0.45 * lit))
-    A.put(s, q < 24, rc("wall", 0.42 + 0.3 * lit))
-    trk = (q > 14.6) & (q < 23.4)
-    ph = np.floor(np.mod(th, 36.0) / 6.0).astype(int)
-    A.lb[s][trk] = (I["spin"] + ph)[trk]
+    # the finger wheel. Ten round holes, each with a lit lower lip, and the run only in them: what turns is
+    # the plate under the wheel, whose one light mark goes by from hole to hole. At rest it is behind the web
+    A.put(s, q < 24, col("wall", 3))
+    A.put(s, (q < 24) & (q > 22.8) & (lit > 0.5), col("wall", 5))
+    A.put(s, (q < 24) & (q > 22.8) & (lit < 0.35), col("wall", 1))
+    R0 = 18.9
+    hole, lip = np.full(q.shape, 9.0), np.zeros(q.shape)
+    for k in range(10):
+        a = math.radians(-60 - 36 * k)
+        hx, hy = dx - R0 * math.cos(a), dy - R0 * math.sin(a)
+        r_ = np.hypot(hx, hy)
+        lip = np.where(r_ < hole, (hx * 0.55 + hy * 0.83) / np.maximum(r_, 0.1), lip)
+        hole = np.minimum(hole, r_)
+    A.put(s, (hole < 4.75) & (lip > 0.45), col("wall", 5))
+    A.put(s, (hole < 4.75) & (lip < -0.45), col("wall", 1))
+    m = hole < 3.95
+    ph = np.floor(np.mod(th - 12 + 18, 36.0) / 6.0).astype(int)
+    A.lb[s][m] = (I["spin"] + ph)[m]
     A.put(s, q <= 14.6, rc("wall", 0.25 + 0.7 * (1 - lit)))
     A.put(s, q <= 13.0, rc("wall", 0.30 + 0.68 * lit))
     A.put(s, q <= 10.4, col("black", 0))
@@ -1227,10 +1891,10 @@ class NoCarrier(K.Table):
         yl = np.arange(H)[:, None]
         free = self.lab == 0
         m = free & (yl > 226)
-        low = only(np.isin(group, ("gold", "magenta", "violet", "cyan")))
+        low = only(np.isin(group, CITY))
         idx[m] = low[m]
         m &= yl >= TOP
-        low = only(np.isin(group, CITY))
+        low = only(np.isin(group, CITY + ("moss", "brick")))
         idx[m] = low[m]
         city_ = np.isin(group, CITY) | (group == "black")
         m = free & (self.cover_w() < 0.02) & (E.BAYER4[yl % 4, np.arange(W)[None] % 4] > (yl - 206) / 34)
@@ -1268,14 +1932,7 @@ def walls(t, A, I, ext):
     is_gate = lambda w: w["id"] == "gate"                                        # noqa: E731
     for w in L["walls"]:
         a, b = w["a"], w["b"]
-        if w["id"] == "roof":
-            slope = min(a[1], b[1]) <= {0: 318, 1: 331, 2: 373}[w["n"]]
-            flat = abs(a[1] - b[1]) < 10 and not slope
-            if slope:
-                t.seg(w, ramp="wall", top=0.86, bevel=1.4, ao=0.8, lo=0.30)
-            else:
-                t.seg(w, ramp="beige", top=0.55 if flat else 0.80, bevel=1.2, lo=0.02 if flat else 0.15, ao=0.6)
-        elif w["id"] in ("gate", "trunk", "sling"):
+        if w["id"] in ("gate", "trunk", "sling", "roof"):    # these are drawn as what they are, below
             continue
         else:
             t.seg(w, top=0.72)
@@ -1313,12 +1970,6 @@ def walls(t, A, I, ext):
     for y in range(int(y0) + 14, int(y0) + 27, 4):
         t.stamp(4, y, np.ones((1, 6), bool), col("black", 0))
         t.lab[y, 4:10] = 0
-    # joints in the houses' footings
-    for w in L["walls"]:
-        if w["id"] == "roof" and abs(w["a"][1] - w["b"][1]) < 10:
-            sl = E.bwin([w["a"], w["b"]], 5)
-            d, s = E.pline_st(E.XM[sl], E.YM[sl], [E.T(w["a"]), E.T(w["b"])])
-            t.paint(sl, E.aa(d - 1.4) * (np.mod(s, 7) < 1) * 0.55, col("wood", 0))
     # her door
     w = GATE
     sl = E.bwin([w["a"], w["b"]], 8)
@@ -1421,14 +2072,16 @@ def billboard(A, I):
 def monitor(A, I):
     """Display 2: the monitor, let into the floor."""
     x, y = L["displays"][1]
-    pts = [(x - 5, y - 8), (x + 126, y - 8), (x + 133, y - 3), (x + 133, y + 18), (x + 130, y + 52), (x - 2, y + 52), (x - 5, y + 49)]
+    pts = [(x - 5, y - 8), (x + 126, y - 8), (x + 133, y - 3), (x + 133, y + 17), (x + 129.6, y + 23), (x + 129.6, y + 50),
+           (x + 127, y + 52), (x - 2, y + 52), (x - 5, y + 49)]
     s = A.win(x - 8, y - 10, x + 137, y + 56)
     X, Y = A.grid(s)
     d = E.sd_poly(X, Y, [E.T(p) for p in pts])
     A.put(s, np.clip(1.8 - d, 0, 1), col("black", 0), 0.7)
     A.put(s, np.clip(0.5 - d, 0, 1), rc("beige", 0.44 - 0.0012 * (X - x) - 0.16 * (Y / ASP > y + 48)))
     A.put(s, (d < 0.5) & (d > -0.8) & (Y / ASP < y), col("beige", 3))
-    A.put(s, E.sd_box(X, Y, x, y * ASP, x + 128, (y + 48) * ASP) < 1.4, col("beige", 0))
+    A.put(s, (E.sd_box(X, Y, x, y * ASP, x + 128, (y + 48) * ASP) < 1.4) & (d < 0.5), col("beige", 0))
+    A.disc(x + 129, y + 34, 4.6, col("black", 0))              # the slingshot's corner stands in a notch in the case
     A.text(x + 3, y - 7, "2:47 AM", col("beige", 0))
     for i in range(16):
         A.rect(x + 74 + 3 * i, y - 6, x + 75 + 3 * i, y - 3, col("beige", 0))
@@ -1477,23 +2130,23 @@ def paint():
     room(A, I, rng, n1, n2, n3)
     back = A.a.copy()
     billboard(A, I)
+    street_things(A, I)
     phone_line(A, I)
     modem(A, I)
     monitor(A, I)
     birds(A, I)
-    street_things(A, I)
-    houses(A, I)
     same = np.abs(A.a - back).max(-1) < 1e-4
     yl = np.arange(H)[:, None]
     x, y = L["displays"][1]
     mon = np.zeros((H, W), bool)
     mon[y - 9:y + 54, x - 6:x + 135] = ~same[y - 9:y + 54, x - 6:x + 135]
-    t.only_ = [(same & (yl < TOP), ("night", "roof", "amber", "wood")), (same & (yl < 330), ("night",)), (mon, ("beige",)),
+    t.only_ = [(same & (yl < TOP), ("night", "roof", "amber", "wood", "brick", "moss")), (same & (yl < 330), ("night",)), (mon, ("beige",)),
                (same & (yl >= TOP) & (E.XW > 125), ("wood", "roof", "red", "night", "beige"))]
     t.rgb[:] = E.up(A.a)
     walls(t, A, I, outside(n1, n3))
     ok = (t.cover_w() < 0.35) & (t.lab == 0) & (A.lb > 0)
     t.lab[ok] = A.lb[ok]
+    houses(t, I)
     callers(t, I)
     lamps(t, I)
     cats(t, I)

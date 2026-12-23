@@ -3402,3 +3402,58 @@ that is kept.
 - The picture's fallback where the planes are refused (57.2), and the
   engine's two words named in its header (57.5).
 - No attract picture and no Help pages: the plan's, for other rounds.
+
+## 58. The model of 2026-12-22 in the engine (E14)
+
+The table track's rounds of 2026-12-22 (`sim/CHANGES.md`, the four newest
+entries) changed the model in four places, and for a round the engine ran
+on the old ones behind a stopgap in `tools/fftable.py`. This section is
+the port. `FF_ABI` is 8.
+
+### 58.1 The four changes, and where each is
+
+| the model (`sim/ffsim.py`) | the engine |
+|---|---|
+| **Sixteen launches.** On release `i = (charge - 1) / PL_SUB`; the ball is put at `plunger.x`, `plunger.rest_y - 512` with `vx = 0`, `vy = -PL_V[i]` | `ffphys.inc`, the plunger's branch of `ffp_ball_step`: one `div` a launch, the speed out of `FFQ_PL_V0 + 2i`, the place by `ffp_plplace` (a serve's own lines, now shared). `[ffp_rkey]` is forgotten: the ball was put somewhere |
+| **One ball save a ball.** State word `saved` | `ffs_saved` (in the state block, so a new game clears it). `ffrules.inc`: `.launch` (no save for a saved ball), `.drain` (the save spends itself and marks the ball; a ball that ends clears the mark), `.hole` with a lock lit (the ball served after a lock is a new one) |
+| **The first top lane after a launch settles the skill shot** | `ffrules.inc` `.toplane`: `skill_t` is cleared before the lane is compared |
+| **A step with no way out is a head-on hit** (the end of `move()`) | `ffphys.inc` `ffp_move`'s `.stay`: both speeds halved toward zero and turned round, and the drop target met at the step's first lookup (`[ffp_hd]`) falls if it stands |
+
+**The constants.** `FFC_KONST` lost `PL_V0` and `PL_K` and has `PL_SUB`,
+`PL_STEP` and the sixteen words `PL_V0` .. `PL_V15` (the model's `PL_V[]`,
+in the order of the pull) - by card, since they are found for a rate and
+not scaled (140, 120 and 100 steps a second). The engine holds none of
+them. `tools/fftable.py`'s `PLUNGER_LEGACY` and `PLUNGER_UNPORTED` are
+gone, and a model constant the engine does not read fails the build again.
+
+### 58.2 The proof: the step trace, and what its script must meet
+
+`tests/flipper/ffe2.py`'s trace compares all 16 values of the snapshot and
+the step count after every step, as before. Its script changed, because a
+trace proves only the branches its game enters:
+
+- **The games are chosen** (`SEEDS`, by card; the nudges are
+  `sim/make_trace.py`'s): 60,000 steps must hold a ball SAVED, a saved
+  ball LOST (it has no save), a skill shot settled by a lane that is NOT
+  the wanted one, and the head-on step. The recorder counts each in the
+  model as it records and the test fails if one is missing. On the VGA the
+  second game is `make_trace.py`'s own (seed 98).
+- **A short last game, the rattle** (`make_trace.py`'s `record_rattle`, at
+  the card's own rate): all sixteen places launch at one speed - 1188 at
+  140 steps a second, 1335 at 120, 1699 at 100 - that sends the ball down
+  one top lane and on into the wanted one. No launch of `PL_V` does that,
+  so only this tells the new skill rule from the old. The test writes the
+  speed into the guest's sixteen words for that game and puts them back:
+  possible because they are the table file's, not the engine's.
+
+Measured 2026-12-23, MartyPC, every value identical:
+
+| card | steps compared | saved | saved balls lost | settled by another lane | head-on steps | locks |
+|---|---|---|---|---|---|---|
+| VGA, 140 a second | 61,300 | 2 | 1 | 3 | 2 | 1 |
+| CGA, 120 | 61,114 | 3 | 2 | 3 | 3 | 0 |
+| Hercules, 100 | 60,928 | 2 | 2 | 5 | 2 | 1 |
+
+Not met by any script: a SAVED ball locked and the ball after it lost
+(`saved` cleared at a lock is exercised on the VGA and the Hercules only
+as far as a lock happening; on the CGA no lock happens at all).

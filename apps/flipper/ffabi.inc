@@ -573,7 +573,10 @@ FFQ_%1 equ FFQ_N
     FFQ CAP_R, CAP_V, WELL_G, WELL_G_IN, DISK_R, HOLE_HOLD, HOLE_COOL
     FFQ EJECT_VX, EJECT_VY, WORM_R, WORM_HOLD, WORM_COOL, WORM_V
     FFQ RAMP_VMIN, FOOT_V, SPIN_UNIT, SPIN_DECAY
-    FFQ PL_MAX, PL_V0, PL_K, PL_REST, KB_VY, KB_VX
+    FFQ PL_MAX, PL_SUB, PL_STEP, PL_REST, KB_VY, KB_VX
+    ; the sixteen launches, in the order of the pull (ffsim's PL_V[0..15])
+    FFQ PL_V0, PL_V1, PL_V2, PL_V3, PL_V4, PL_V5, PL_V6, PL_V7
+    FFQ PL_V8, PL_V9, PL_V10, PL_V11, PL_V12, PL_V13, PL_V14, PL_V15
     FFQ NUDGE, NUDGE_COOL, TILT_ADD, TILT_MAX, SERVE_T, BONUS_T, BONUS_MIN
     FFQ DROP_RESET, SAVE_T, MODE_T, SKILL_T, ORBIT_WIN
     ; the model's cheaper-strike switches (sim/CHANGES.md, seventh pass).

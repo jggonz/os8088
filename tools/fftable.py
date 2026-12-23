@@ -1235,29 +1235,22 @@ def model_check():
         raise SystemExit("fftable: ffsim.py and apps/flipper/ffabi.inc disagree on: " + ", ".join(bad))
 
 
-PLUNGER_LEGACY = {140: (940, 4, 140), 120: (1097, 5, 120), 100: (1316, 6, 100)}   # PL_V0, PL_K, PL_MAX
-PLUNGER_UNPORTED = {"PL_STEP", "PL_SUB", "PL_V"}  # the model's, not yet the engine's
-
-
 def konst_chunk(card):
     ffsim, _ = simmods()
     K = ffsim.build_constants(RATES[card])
     vals = dict(K, STEPS=RATES[card] // FPS[card],
                 SWING0=K["SWING"][0], SWING1=K["SWING"][1], SWING2=K["SWING"][2])
     out = bytearray()
-    # UNTIL THE ENGINE PORTS THE TABLE TRACK'S PLUNGER (sixteen launches,
-    # PL_SUB and PL_V[]; docs/plans/FLOPPY-FLIPPER-HANDOFF.md): the engine still
-    # launches by the continuous rule, so it is handed that rule's three
-    # constants as they last stood (PLUNGER_LEGACY). The model's step trace
-    # does not match the engine's while this stands; the port removes it.
-    vals["PL_V0"], vals["PL_K"], vals["PL_MAX"] = PLUNGER_LEGACY[RATES[card]]
+    for i, v in enumerate(K["PL_V"]):            # the sixteen launches, a word each
+        vals["PL_V%d" % i] = v
+    assert len(K["PL_V"]) == 16 and K["PL_STEP"] == 4 * K["PL_SUB"] and K["PL_MAX"] == 16 * K["PL_SUB"]
     for n in A["FFQ_ORDER"]:
         if n not in vals:
             raise SystemExit("fftable: ffabi.inc names the constant %s; ffsim.build_constants() has none" % n)
         if not 0 <= vals[n] <= 0xFFFF:
             raise SystemExit("fftable: the constant %s = %d does not fit a word" % (n, vals[n]))
         out += struct.pack("<H", vals[n])
-    used = set(A["FFQ_ORDER"]) | {"SWING", "RATE"}
+    used = set(A["FFQ_ORDER"]) | {"SWING", "RATE", "PL_V"}
     # FBOX_FIT is ported (ffphys.inc ffp_setup builds either box from the
     # constants here, FLIPPER-SPEC 25): the engine follows the model's switch
     if K.get("CAP_SCALE"):
@@ -1265,7 +1258,7 @@ def konst_chunk(card):
                          "(apps/flipper/ffphys.inc) is the model with it off")
     if K["FBOX"] > 32000 - 256 or K["FBOX_PAD"] > 8192:
         raise SystemExit("fftable: FBOX or FBOX_PAD is past what the engine's 16-bit box test holds")
-    extra = sorted(set(K) - used - PLUNGER_UNPORTED)
+    extra = sorted(set(K) - used)
     if extra:
         raise SystemExit("fftable: the model has constants the engine does not read: %s "
                          "(add them to ffabi.inc's FFQ list, and to the port)" % ", ".join(extra))
