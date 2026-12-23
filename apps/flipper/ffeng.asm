@@ -391,8 +391,7 @@ ffe_v_frame:
 ..@ffe_t_dlate:
     call ffe_dlate              ; ...and THE DISPLAYS, in what is left of it
 ..@ffe_t_dlate1:
-    call ffe_ahead              ; ...and, before the sync, the ring's rows beside the
-..@ffe_t_early1:                ; view (90) and the next image's first step (92.8)
+    call ffe_ahead              ; ...and the ring's rows beside the view (90)
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
     jz ..@ffe_t_wait            ; a card that takes its start address as the
     call ffe_vout               ; retrace begins gets it now, well before -
@@ -1536,10 +1535,8 @@ ffe_dlate:
 FFE_AHMARG  equ 2400            ; counts kept before the sync: a timer tick in it too
 ffe_ahead:
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
-    jnz ffe_early               ; (no ring: the step alone)
+    jnz .r
 .l:
-    mov byte [ffe_elw], 1       ; (the next image's step when its moment comes
-    call ffe_early              ; between two calls...
     mov ax, FFE_AHMARG
     xchg ax, [ffe_dlmarg]
     push ax
@@ -1554,7 +1551,6 @@ ffe_ahead:
     call ffe_ksamp
     jmp short .l
 .e:
-    call ffe_early              ; ...or waited for, when the rows are all there)
     test byte [ffe_dlw], 2
     jz .r
     call ffe_wnow
@@ -1976,8 +1972,6 @@ ffe_kwait:
 ; ffe_ksamp - the spine's key sampler (FFL_KCB): the Shifts held NOW are
 ; remembered for the next frame's keys. Keeps every register
 ffe_ksamp:
-    clc
-ffe_ksampc:                     ; (CF = 1: ...and the whole map into ours)
     push bx
     mov bx, [ffe_l + FFL_SDS]
     call far [ffe_l + FFL_KCB]
@@ -2112,7 +2106,6 @@ ffe_keys:
 ; on its first step), and what the engine keeps about the game that is over
 ; forgotten. Clobbers AX, CX, DI, ES
 ffe_newgame:
-    mov byte [ffe_eln], 0
     call ffp_reset
     ; A NEW CLOCK (FLIPPER-SPEC 42): the model's steps start at 0 again, and
     ; whatever is kept as "until step N" of the old clock would stand for
@@ -2525,12 +2518,6 @@ ffe_input:
     mov al, [ffe_kin]
     cmp byte [ffe_ksame], 0
     jne .same
-    call .now
-    mov [ffe_kin], al
-.same:
-    jmp ffa_input               ; ATTRACT (ffattr.inc): the key that started
-                                ; the game is nobody's until it has come up
-.now:                           ; (the map as it stands)
     xor al, al
     FFE_IN KS_LSHIFT, FFI_LEFT
     FFE_IN KS_Z, FFI_LEFT
@@ -2542,7 +2529,10 @@ ffe_input:
     FFE_IN KS_LEFT, FFI_NL
     FFE_IN KS_RIGHT, FFI_NR
     FFE_IN KS_UP, FFI_NU
-    ret
+    mov [ffe_kin], al
+.same:
+    jmp ffa_input               ; ATTRACT (ffattr.inc): the key that started
+                                ; the game is nobody's until it has come up
 
 ; -----------------------------------------------------------------------------
 ; ffe_play - one image of the real game: the model's steps for it (a whole
@@ -2552,6 +2542,10 @@ ffe_input:
 ; hidden (held in the hole or a wormhole, drained). Clobbers all but DS, ES
 ; -----------------------------------------------------------------------------
 ffe_play:
+    mov ax, [ffs_x + 1]         ; where the ball was: whole square units
+    mov [ffe_ox], ax
+    mov ax, [ffs_y + 1]
+    mov [ffe_oy], ax
     call ffe_input
 %ifdef FF_TEST
     cmp byte [ffe_tgo], 3       ; the test build's REPLAY: this image's input
@@ -2574,7 +2568,13 @@ ffe_play:
 .tk2:
     pop ax
 %endif
-    call ffe_newin
+    mov ah, al                  ; (the flippers' thunk: a key that went down or
+    xchg ah, [ffe_in]           ; came up since the last image's input)
+    xor ah, al
+    test ah, FFI_LEFT | FFI_RIGHT
+    jz .nofx
+    call ffe_flipfx
+.nofx:
 %ifdef FF_TEST
     cmp byte [ffe_tjk], 0       ; (the host moved the ball: ffe_tmoved)
     je .notjk
@@ -2590,14 +2590,16 @@ ffe_play:
 .n:
     test byte [ffe_set], FFS_STILL
     jnz .place
-    cmp byte [ffe_eln], 0       ; (those the last frame's wait has made already, of
-    je .s                       ; as many as the image had when it made them)
-    mov cl, [ffe_els]
-    sub cl, [ffe_eln]
-    mov byte [ffe_eln], 0
 .s:
     push cx
-    call ffe_step
+    mov al, [ffe_in]
+..@ffe_t_phys0:
+    call [ffth + FFTH_STEP]
+..@ffe_t_phys1:
+    cmp word [ffs_nev], 0       ; (events: what they sound like, for the
+    je .quiet                   ; frame to hand on)
+    call ffe_sfxev
+.quiet:
     pop cx
     test cl, 1                  ; (the last image's second half, when the beam
     jz .nsec                    ; allows: a look every second step - 67)
@@ -2661,117 +2663,11 @@ ffe_play:
     jz .still
     cmp byte [ffe_hide], 0
     jne .still
-    call .was
     call ffe_turn
     jmp ffe_pick
 .still:
-    call .was
     mov byte [ffe_spd], 0
     jmp ffe_pick
-.was:                           ; where the ball is in this image: the next one's
-    mov cx, [ffs_x + 1]         ; travel is from here, whoever makes its steps
-    mov [ffe_ox], cx
-    mov cx, [ffs_y + 1]
-    mov [ffe_oy], cx
-    ret
-
-; ffe_newin - AL = the model's input from here on: a flipper's key that went down or
-; came up since the last one is its thunk. Clobbers AH, BX, DX
-ffe_newin:
-    mov ah, al
-    xchg ah, [ffe_in]
-    xor ah, al
-    test ah, FFI_LEFT | FFI_RIGHT
-    jz .r
-    call ffe_flipfx
-.r:
-    ret
-
-; ffe_step - one step of the model, and what its events sound like, for the frame to
-; hand on. Clobbers all but DS, ES
-ffe_step:
-    mov al, [ffe_in]
-..@ffe_t_phys0:
-    call [ffth + FFTH_STEP]
-..@ffe_t_phys1:
-    cmp word [ffs_nev], 0
-    je ffe_newin.r
-    jmp ffe_sfxev
-
-; -----------------------------------------------------------------------------
-; ffe_early - THE NEXT IMAGE'S FIRST STEP, TAKEN IN THIS ONE'S WAIT (FLIPPER-SPEC
-; 92.8). A strike's frame is four steps of 20k clocks and is late by a few; the
-; frame before it idles for 30k to 60k. So a step is made here, [ffe_elm] at most,
-; when all of this image is done but its present and there is time for the dearest
-; step there is: on the keys as they are NOW (read here), and no sooner than it need
-; be - a key pressed after this reaches that step an image's quarter late. What it
-; leaves is the model's state a step on, which nothing reads before the next image
-; but the frame's answer: its sounds go with this frame's. At half refresh, in the
-; game. Clobbers all but DS, ES
-; -----------------------------------------------------------------------------
-FFE_ELG     equ 9000            ; PIT counts there must be: 36k clocks
-FFE_ELS     equ 10200           ; ...and at which it is begun...
-FFE_ELR     equ 12000           ; ...or, between two calls for the ring's rows, this
-ffe_early:
-    test byte [ffe_set], FFS_PATH | FFS_RATE2 | FFS_STILL
-    jnz .r
-    cmp byte [ffe_attr], 0
-    jne .r
-%ifdef FF_TEST
-    cmp byte [ffe_tgo], 3       ; (a replay: the next image's input is the script's)
-    jne .l
-    mov ax, [ffe_ti]
-    inc ax
-    cmp ax, [ffe_tn]
-    jae .r
-%endif
-.l:
-    mov al, [ffe_eln]
-    cmp al, [ffe_elm]
-    jae .r
-    call ffe_wnow               ; AX = counts since the last present: to the second
-    jc .r                       ; rise after it
-    mov dx, [ffe_k + FFK_REFP]
-    shl dx, 1
-    sub dx, ax
-    jbe .r
-    cmp dx, FFE_ELG
-    jb .r
-    cmp dx, FFE_ELS
-    jbe .go
-    cmp byte [ffe_elw], 0       ; (rows still to go: only if it is near enough that
-    je .smp                     ; the next call would run past it)
-    cmp dx, FFE_ELR
-    jbe .go
-    jmp short .r
-.smp:
-    call ffe_ksamp              ; (a round of the wait's own: ffe_kwait)
-    call ffp_nfill
-    jmp short .l
-.go:
-    stc
-    call ffe_ksampc
-    call ffe_input.now
-    call ffa_input
-%ifdef FF_TEST
-    cmp byte [ffe_tgo], 3
-    jne .keys
-    mov bx, [ffe_ti]
-    mov al, [ffe_tin + bx + 1]
-.keys:
-%endif
-    call ffe_newin
-    cmp byte [ffe_eln], 0       ; (the steps the image is to have, as it stood
-    jne .on                     ; before any of them)
-    mov al, [ffq + FFQ_STEPS]
-    mov [ffe_els], al
-.on:
-    call ffe_step
-    inc byte [ffe_eln]
-    jmp .l
-.r:
-    mov byte [ffe_elw], 0
-    ret
 
 %ifdef FF_TEST
 ; -----------------------------------------------------------------------------
@@ -3351,7 +3247,6 @@ ffe_kmap:   times 16 db 0               ; OSAPI_KEY_MAP's copy (the spine's)
 ffe_set:    db 0                        ; FFS_*
 ffe_note:   db 0, 0                     ; the spine's: a line of ours, and frames
 ffe_kprev:  db 0
-ffe_elm:    db 1                ; ...at most (0: none; the tests' to set)
 ffe_kold:   times 16 db 0       ; the map the last frame had...
 ffe_ksame:  db 0                ; ...and this one's is the same
 ffe_kin:    db 0                ; the model's input off it
@@ -3450,9 +3345,6 @@ ffp_mr:     db 0
 ffe_ox:     dw 0
 ffe_oy:     dw 0
 ffe_in:     db 0
-ffe_eln:    db 0                ; steps of the next image made already...
-ffe_els:    db 0                ; ...of this many
-ffe_elw:    db 0                ; the ring's rows are still going
 ffe_hide:   db 0
 ffe_long:   db 0                ; a long image (ffe_play)
 %ifdef FF_TEST
