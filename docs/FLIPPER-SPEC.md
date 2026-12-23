@@ -4065,3 +4065,15 @@ owner's chosen feel).**
   where they now have until the second, a new video verb at the mid rise,
   and the ball's box moved with the picture - a round of its own, and the
   frames that are late today would be the ones at risk.
+
+**With the half-row pan** (the shipped default; `ffe10.py --cost 440`, CGA
+and Hercules, clocks a frame): the rows the pan brings in fall to 11,465
+and 14,497 mean (a row every other image), idle rises to 102,344 (64%) and
+127,433 (68%), attract's own part is as in 64.6; no frame of three
+refreshes in 448 a card.
+
+**Probes locked when a game ended are not shown in attract** (section 62
+left it open): they are props that are not lamps, so the entry asks their
+first pose. `ffe10.py` ends its game with two locked and holds every such
+prop to its first pose on every image of attract (Hercules: poses 1, 1, 0
+while GAME OVER stood; 0, 0, 0 from the image attract began).
