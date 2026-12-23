@@ -149,6 +149,10 @@ ffv_v_init:
     push es
     pop ds                      ; DS = ours again
     call ffv_cycinit
+    mov ax, [ffv_bseg]
+    call ffv_shinit             ; (the shapes' code addresses)
+    mov ax, [ffv_b2seg]
+    call ffv_shinit
     mov es, [ffv_bseg]
     cmp byte [es:FFB_RH], FFV_RH
     jne .bad
@@ -1003,23 +1007,49 @@ ffv_wold:
 ; -----------------------------------------------------------------------------
 ; ffv_lcopy - a rectangle inside VRAM through the latches (n_restore's rows):
 ; SI = from, DI = to, BX = addresses a line, BP = lines; write mode 1 and all
-; four planes already set. Clobbers AX, CX, DX, SI, DI, BP, ES.
-; CHANGED from the ancestor (FLIPPER-SPEC 36): the rows are STRAIGHT CODE,
-; entered BP rows from its end (ffv_unrolled's way) - a row is its REP MOVSB
-; and two ADDs, with no count and no jump: a row's loop was about 50 clocks
-; of which the jump back and its refilled queue were 20
+; four planes already set. Clobbers all but DS.
+; CHANGED from the ancestor (FLIPPER-SPEC 36, 89): the rows are STRAIGHT CODE,
+; entered as many rows from its end as are asked for. Up to FFV_CWMAX addresses
+; a row is so many MOVSBs and two ADDs: 18 clocks an address and 8 a row, where
+; REP MOVSB is 17 and 33 - under 25 addresses the MOVSBs win, and the ball's
+; boxes are 4 to 6. (MOVSW would move the second address's latches twice.)
 ; -----------------------------------------------------------------------------
+FFV_CWMAX   equ 10
+FFV_CROWS   equ 16              ; rows a width's straight code has
 ffv_lcopy:
     mov ax, FFV_STRIDE
 ; ffv_pcopy - the same from a place AX addresses to a line (a pose's store):
 ; SI = from, DI = to (80 to a line), BX = addresses a line, BP = lines.
-; Clobbers AX, CX, DX, SI, DI, BP, ES
+; Clobbers all but DS
 ffv_pcopy:
+    mov dx, FFV_STRIDE
+    sub ax, bx                  ; AX, DX = from a row's end to the next, from
+    sub dx, bx                  ; and to
+    cmp bx, FFV_CWMAX
+    ja .rep
+    shl bx, 1
+    mov bx, [ffv_cpw + bx]      ; this width's entries, by rows
+    mov cx, bp
+    xor bp, bp                  ; BP = times its sixteen rows again
+    cmp cx, FFV_CROWS
+    ja .tall
+.go:
+    shl cx, 1
+    add bx, cx
+    mov cx, [bx]
+    mov bx, [ffv_vseg]
     push ds
-    mov dx, ax
-    sub dx, bx
-    mov ax, FFV_STRIDE
-    sub ax, bx
+    mov es, bx
+    mov ds, bx
+    jmp cx                      ; STKBALANCE-OK: a jump into straight code
+.tall:
+    inc bp
+    sub cx, FFV_CROWS
+    cmp cx, FFV_CROWS
+    ja .tall
+    jmp short .go
+.rep:
+    push ds
     mov cx, [ffv_vseg]
     mov es, cx
     mov ds, cx
@@ -1040,8 +1070,8 @@ ffv_pcopy:
 %rep FFV_UCOPY
     mov cx, bx
     rep movsb
-    add si, dx
-    add di, ax
+    add si, ax
+    add di, dx
 %endrep
 ..@ffv_ucopy1:
     or bp, bp
@@ -1050,6 +1080,45 @@ ffv_pcopy:
     ret
     times (8 * FFV_UCOPY) - (..@ffv_ucopy1 - ..@ffv_ucopy0) db 0 ; (a block IS 8 bytes,
     times (..@ffv_ucopy1 - ..@ffv_ucopy0) - (8 * FFV_UCOPY) db 0 ; or the build stops)
+%macro FFV_CBLOCK 1
+ffv_cb%1:
+ %rep FFV_CROWS
+  %rep %1
+    movsb
+  %endrep
+    add si, ax
+    add di, dx
+ %endrep
+ffv_ce%1:
+    dec bp
+    js %%x
+    jmp ffv_cb%1
+%%x:
+    pop ds                      ; STKBALANCE-OK: ffv_pcopy's
+    ret
+%endmacro
+%assign ffv_i 1
+%rep FFV_CWMAX
+    FFV_CBLOCK ffv_i
+ %assign ffv_i ffv_i + 1
+%endrep
+    align 2, db 0
+ffv_cpw:    dw 0                ; (by the width: its entries, less rows 0's)
+%assign ffv_i 1
+%rep FFV_CWMAX
+    dw ffv_cpr + (ffv_i - 1) * 2 * FFV_CROWS - 2
+ %assign ffv_i ffv_i + 1
+%endrep
+ffv_cpr:
+%assign ffv_i 1
+%rep FFV_CWMAX
+ %assign ffv_j 1
+ %rep FFV_CROWS
+    dw ffv_ce %+ ffv_i - ffv_j * (ffv_i + 4)
+  %assign ffv_j ffv_j + 1
+ %endrep
+ %assign ffv_i ffv_i + 1
+%endrep
 
 ; -----------------------------------------------------------------------------
 ; ffv_cover - THE BALL UNDER WHAT STANDS ABOVE THE FLOOR (FLIPPER-SPEC 60),
@@ -1212,82 +1281,165 @@ ffv_covzone:
 
 
 ; -----------------------------------------------------------------------------
-; ffv_planes - the ball's frame into VRAM at [ffv_cpos] (n_sprite.plane): for
-; each plane of the frame, one sequencer write and its runs. A frame shifted
-; s pixels puts its plane p on the card's plane (p + s) & 3, one address on
-; when p + s passes 3. Leaves write mode 0. Clobbers everything but DS.
-; CHANGED from the ancestor (FLIPPER-SPEC 36): a plane's runs are a STREAM -
-; a count, then (length, skip from the last run's end) - read by straight
-; code entered that many runs from its end. A run was an address, an end
-; test, an add of the base, a length and a jump back: about 100 clocks
-; beside its bytes. Here it is 38 by the instruction count
+; ffv_planes - the ball's frame, or a loose picture, into VRAM at [ffv_cpos]
+; (n_sprite.plane): for each plane of the frame, one sequencer write and its
+; bytes. A frame shifted s pixels puts its plane p on the card's plane (p + s) &
+; 3, one address on when p + s passes 3. Leaves write mode 0. Clobbers everything
+; but DS.
+; CHANGED from the ancestor (FLIPPER-SPEC 89). A run a row was 67 clocks beside
+; its bytes: the 8088 pays for REP's start and for every byte of code. Now
+;   A ROLL FRAME, whose outline is always the same disc ([ffv_frun] = 0), is
+;       straight code: MOVSW and MOVSB along a row, one ADD to the next;
+;   any other shape is RECTANGLES (tools/fftable.py vga_shape), one row of
+;       straight code after another, entered at the row that leaves the rows
+;       it has. Its records' second words are the entries themselves
+;       (ffv_shinit), so from one to the next is a load and a jump.
+; In both AL is the plane's mask and BP its address 0, and MOVS touches neither
 ; -----------------------------------------------------------------------------
+%macro FFV_MOVS 1               ; a row's %1 bytes
+ %rep (%1) / 2
+    movsw
+ %endrep
+ %rep (%1) & 1
+    movsb
+ %endrep
+%endmacro
+%macro FFV_RNEXT 0              ; the next record: where, and what
+    mov di, [bx]
+    add di, bp
+    add bx, byte 4
+    jmp [bx - 2]                ; STKBALANCE-OK: a jump into straight code
+%endmacro
+%macro FFV_RNEXTP 0             ; the next plane of the card, AL and BP
+    shl al, 1
+    test al, 10h
+    jz %%s
+    mov al, 1
+    inc bp
+%%s:
+    out dx, al
+%endmacro
+%macro FFV_DROW 3               ; the disc's plane %1: a row whose pixels begin
+ %assign ffv_a0 (%2 - %1 + 3) / 4 ; at %2, row %3
+ %assign ffv_a1 (16 - %2 - %1 + 3) / 4
+ %if ffv_dat < 0
+    lea di, [bp + %3 * FFV_STRIDE + ffv_a0]
+ %else
+    add di, byte %3 * FFV_STRIDE + ffv_a0 - ffv_dat
+ %endif
+    FFV_MOVS ffv_a1 - ffv_a0
+ %assign ffv_dat %3 * FFV_STRIDE + ffv_a1
+%endmacro
+%macro FFV_DISC 0-*             ; the disc: each row's first pixel
+ %assign ffv_dp 0
+ %rep 4
+  %assign ffv_dat -1
+  %assign ffv_dr 0
+  %rep %0
+    FFV_DROW ffv_dp, %1, ffv_dr
+   %assign ffv_dr ffv_dr + 1
+   %rotate 1
+  %endrep
+  %assign ffv_dp ffv_dp + 1
+  %if ffv_dp < 4
+    FFV_RNEXTP
+  %endif
+ %endrep
+%endmacro
 ffv_planes:
-    ; STKBALANCE-OK: the loop at .pp pushes two words a plane, four planes,
-    ; and the loop at .plane pops exactly those, two a turn and four turns; DS
-    ; is pushed under them and popped after. Balanced, but the count is a
-    ; register's.
     mov dx, 3CEh
     mov ax, 4005h
     out dx, ax
-    push ds
-    mov di, 3                   ; the four planes' masks and bases, pushed
-.pp:                            ; last plane first, while DS is still ours
-    mov ax, di
-    add al, [ffv_nsh]
-    mov dx, [ffv_cpos]
-    cmp al, 4
-    jb .nc
-    inc dx
-.nc:
-    push dx
-    and al, 3
-    mov cl, al
-    mov ah, 1
-    shl ah, cl
+    mov dx, 3C4h                ; (the sequencer stays at its map mask)
     mov al, 2
-    push ax
-    dec di
-    jns .pp
-    mov bx, [ffv_frun]
+    out dx, al
+    inc dx
+    mov cl, [ffv_nsh]
+    mov al, 1
+    shl al, cl
+    out dx, al
+    mov bp, [ffv_cpos]
     mov si, [ffv_fdat]
+    mov bx, [ffv_frun]
     mov es, [ffv_vseg]
+    push ds
     mov ds, [ffv_bseg]          ; DS = the ball's frames from here
-    mov dx, 3C4h
-    mov bp, 4
-.plane:
-    pop ax                      ; the map mask for this plane
-    out dx, ax
-    mov cl, [bx]                ; its runs: into the straight code that many
-    inc bx                      ; blocks of 12 bytes from its end
-    xor ch, ch
-    mov di, cx
-    shl cx, 1
-    add cx, di
-    shl cx, 1
-    shl cx, 1
-    neg cx
-    add cx, ..@ffv_runs1
-    pop di                      ; where the plane's address 0 is
-    xor ax, ax                  ; (AH = 0 for every skip)
-    jmp cx                      ; STKBALANCE-OK: a jump into straight code
-..@ffv_runs0:
-%rep FFBV_MAXRUN
-    mov cx, [bx]                ; CL = the run's bytes, CH = the skip to it
-    mov al, ch
-    xor ch, ch
-    add di, ax
-    inc bx
-    inc bx
-    rep movsb
-%endrep
-..@ffv_runs1:
-    dec bp
-    jnz .plane
+    or bx, bx
+    jz .disc
+    FFV_RNEXT
+.disc:
+    FFV_DISC 4, 3, 2, 1, 0, 0, 0, 0, 0, 1, 2, 3, 4 ; (tools/fftable.py DISC)
+ffv_shend:                      ; a shape's end
     pop ds
     ret
-    times (12 * FFBV_MAXRUN) - (..@ffv_runs1 - ..@ffv_runs0) db 0
-    times (..@ffv_runs1 - ..@ffv_runs0) - (12 * FFBV_MAXRUN) db 0
+ffv_shplane:                    ; a plane's
+    FFV_RNEXTP
+    FFV_RNEXT
+%macro FFV_RBLOCK 1             ; rectangles %1 addresses wide: FFBV_SHH rows
+ %rep FFBV_SHH
+    FFV_MOVS %1
+    add di, byte FFV_STRIDE - %1
+ %endrep
+ffv_rb%1:
+    FFV_RNEXT
+%endmacro
+    FFV_RBLOCK 1
+    FFV_RBLOCK 2
+    FFV_RBLOCK 3
+    FFV_RBLOCK 4
+    FFV_RBLOCK 5
+%if FFBV_SHW != 5
+ %error "ffv_planes: a block for each width"
+%endif
+
+; ffv_shinit - the shapes of the ball chunk in segment AX (0: none) made what
+; ffv_planes reads: each record's last word the address of its code. Once a
+; launch, the chunk being fresh off the disk. Clobbers AX, BX, CX, DX, SI, DI, ES
+ffv_shinit:
+    or ax, ax
+    jz .r
+    mov es, ax
+    xor bx, bx
+.a:
+    mov si, [es:bx + FFBV_AREA]
+    mov cx, [es:bx + FFBV_AREA + 2]
+    jcxz .n
+.l:
+    mov ax, [es:si + 2]         ; AL = addresses, AH = rows
+    or al, al
+    jnz .rect
+    mov di, ffv_shplane
+    or ah, ah
+    jz .put
+    mov di, ffv_shend
+    jmp short .put
+.rect:
+    mov dl, ah
+    xor ah, ah
+    mov di, ax
+    add di, di
+    add di, ax                  ; three bytes a width: its end, a row's bytes
+    mov al, [ffv_shw + di - 3 + 2]
+    mul dl
+    mov di, [ffv_shw + di - 3]
+    sub di, ax
+.put:
+    mov [es:si + 2], di
+    add si, 4
+    loop .l
+.n:
+    add bx, 4
+    cmp bx, 4 * FFBV_NAREA
+    jb .a
+.r:
+    ret
+ffv_shw:
+%assign ffv_i 1
+%rep FFBV_SHW
+    dw ffv_rb %+ ffv_i
+    db ffv_i / 2 + (ffv_i & 1) + 3
+ %assign ffv_i ffv_i + 1
+%endrep
 
 ; -----------------------------------------------------------------------------
 ; FFV_BALLW - the listed copies, onto the glass (FLIPPER-SPEC 5.5)

@@ -601,48 +601,29 @@ def keep_whole():
 
 def loose_chunk(card, base):
     """The loose pictures as the VGA's module reads them, to lie at `base` in
-    the ball's chunk -> (bytes, {picture: where it is})."""
-    out, pics, seen = bytearray(), {}, {}
+    the ball's chunk -> (bytes, {picture: where its two words are - its shape and
+    its bytes})."""
+    shapes, datas, pics, seen = bytearray(), bytearray(), {}, {}
+    todo = []
     for k, (px, hx, hy, hole) in enumerate(loose_pics(card)):
-        rows = px.tolist()
-        segs, r0 = [], 0
-        while r0 < len(rows):
-            r1 = len(rows)
-            while True:                           # as many rows as the reader's straight code has runs for
-                part = [[255 if v == hole else 0 for v in r] for r in rows[r0:r1]]
-                try:
-                    runs, _ = F.vga_runs(part)
-                    if max(_counts(runs)) <= A["FFBV_MAXRUN"]:
-                        break
-                except AssertionError:
-                    pass
-                r1 -= 1
-            data = bytes(v for p in range(4) for r in rows[r0:r1] for v in r[p::4] if v != hole)
-            segs.append((r0 * 80, bytes(runs), data))
-            r0 = r1
-        key = repr(segs)
-        if key in seen:
-            pics[k] = seen[key]
-            continue
-        at = base + len(out)
-        tail, head = b"", bytes([len(segs)])
-        d0 = at + 1 + 6 * len(segs)
-        for r, runs, data in segs:
-            head += struct.pack("<HHH", r, d0 + len(tail), d0 + len(tail) + len(runs))
-            tail += runs + data
-        out += head + tail
-        pics[k] = seen[key] = at
-    return bytes(out), pics
+        shape, data = F.vga_shape(px.tolist(), hole, 0)
+        key = shape + data
+        if key not in seen:
+            seen[key] = len(todo)
+            todo.append((shape, data))
+        pics[k] = seen[key]
+    at0 = [0]
+    for shape, _ in todo:                         # the shapes together (FFBV_AREA), then a word
+        at0.append(at0[-1] + len(shape))          # pair a picture, then the bytes
+    nsh, npic = at0[-1], len(todo)
+    head = bytearray()
+    for i, (shape, data) in enumerate(todo):
+        shapes += shape
+        head += struct.pack("<HH", base + at0[i], base + nsh + 4 * npic + len(datas))
+        datas += data
+    _BUILD["loose_area"] = (base, nsh // 4)
+    return bytes(shapes + head + datas), {k: base + nsh + 4 * i for k, i in pics.items()}
 
-
-def _counts(runs):
-    """How many runs each plane of a stream has."""
-    out, i = [], 0
-    while i < len(runs):
-        out.append(runs[i])
-        i += 1 + 2 * runs[i]
-    assert len(out) == 4
-    return out
 
 
 def play_block(card):
@@ -1024,6 +1005,9 @@ def ball_chunk(card, changes=True):
     b += change_table(card)
     b += loose_chunk(card, len(b))[0]
     b += bytes(len(b) & 1)
+    b = bytearray(b)
+    struct.pack_into("<HH", b, A["FFBV_AREA"] + 4, *_BUILD["loose_area"])
+    b = bytes(b)
     _BUILD["pal_at"] = len(b)
     return b + pal_block(len(b))
 

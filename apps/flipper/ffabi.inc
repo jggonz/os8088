@@ -698,12 +698,16 @@ FFB_BH      equ 5               ; byte: its lines
 FFB_BHOT    equ 6               ; 8 x (hot x, hot y): a blur direction's
 FFB_HEAD    equ 22              ; ...then the card's own layout (6.6, 6.7)
 ; the VGA's: words at FFB_HEAD
-FFBV_RUNS   equ FFB_HEAD        ; offset of the roll shape's run stream (36)
+FFBV_RUNS   equ FFB_HEAD        ; offset of the roll shape (89), or 0: it is the
+                                ; disc the module has straight code for
 FFBV_RLEN   equ FFB_HEAD + 2    ; bytes of pixel data a roll frame
 FFBV_ROLL   equ FFB_HEAD + 4    ; offset of roll frame 0's data
-FFBV_BLUR   equ FFB_HEAD + 6    ; FFB_NBLUR x (runs offset, data offset)
-FFBV_MAXRUN equ 20              ; runs a plane of a frame may have (the reader's
-                                ; straight code is this many blocks)
+FFBV_BLUR   equ FFB_HEAD + 6    ; FFB_NBLUR x (shape offset, data offset)
+FFBV_AREA   equ FFBV_BLUR + 4 * FFB_NBLUR ; FFBV_NAREA x (offset, records): where
+FFBV_NAREA  equ 2               ; the chunk's shapes are, for ffv_shinit
+FFBV_BODY   equ FFBV_AREA + 4 * FFBV_NAREA
+FFBV_SHW    equ 5               ; a shape's rectangle: addresses a row, at most...
+FFBV_SHH    equ 16              ; ...and rows
 ; the 6845 cards', after FFLD_SHIFT: the head above, then 6 bytes a row and
 ; 4 shifts a frame - the roll masks, the roll frames, and (here or in a
 ; segment of their own) each blur frame's mask and pixels
@@ -882,9 +886,9 @@ FFLP_W      equ 0               ; a picture: bytes a line, lines...
 FFLP_H      equ 1
 FFLP_HX     equ 2               ; signed bytes: from its left edge to its place,
 FFLP_HY     equ 3               ; world pixels; from its first line, card lines
-FFLP_DATA   equ 4               ; word: the VGA, in the ball's chunk: byte n, n x
-                                ; words (first row x 80, runs, pixels), each a
-                                ; frame as ffv_planes reads one. The others, in
+FFLP_DATA   equ 4               ; word: the VGA, in the ball's chunk: two words,
+                                ; its shape and its pixels, as ffv_planes reads
+                                ; a frame of the ball's (89). The others, in
                                 ; the pose store's segment: W x H of mask (a
                                 ; set bit keeps the table), then of picture
 FFLP_SIZE   equ 6

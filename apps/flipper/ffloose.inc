@@ -474,7 +474,7 @@ ffv_lkeep:
     mov bp, [ffv_ln + LB_H]
     jmp ffv_lcopy
 
-; ffv_ldraw - the picture into the cell: THE BALL'S OWN BLIT, once a piece
+; ffv_ldraw - the picture into the cell: THE BALL'S OWN BLIT
 ffv_ldraw:
     mov al, [ffv_lsh]
     mov [ffv_nsh], al
@@ -496,25 +496,13 @@ ffv_ldraw:
     mov [ffv_bseg], es
     mov si, [ffv_lrec]
     mov si, [si + FFLP_DATA]
-    mov cl, [es:si]
-    inc si
-.s:
-    push cx
-    push si
-    mov es, [ffv_bseg]          ; (the blit's segment: this one's, for now)
     mov ax, [es:si]
-    add ax, [ffv_lk]
-    mov [ffv_cpos], ax
-    mov ax, [es:si + 2]
     mov [ffv_frun], ax
-    mov ax, [es:si + 4]
+    mov ax, [es:si + 2]
     mov [ffv_fdat], ax
+    mov ax, [ffv_lk]
+    mov [ffv_cpos], ax
     call ffv_planes
-    pop si
-    pop cx
-    add si, 6
-    dec cl
-    jnz .s
     pop word [ffv_bseg]
     ret
 
