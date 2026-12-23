@@ -78,6 +78,10 @@ FV_HSLK     equ (FV_RING / FV_RB - FV_ROWS) * FV_RL ; lines the ring has over
 FV_CAP      equ FV_RING / FV_RB ; the rows the ring has room for, each whole
 FV_AHD      equ (FV_CAP - FV_ROWS) / 2 ; rows kept ready on a standing view's sides
 FV_TROWS    equ FV_TLINES / FV_RL
+FV_XBAND    equ 8               ; lines a band of a flipper's box
+FV_XPOOL    equ 1600            ; ...and the bytes all their spans have
+FV_XCOST    equ 2200            ; PIT counts one is given
+FV_FWALK    equ 45              ; ...and an entry of ffv_fresh's list
 FV_MASK     equ FFB_HEAD        ; the roll segment: the four roll masks...
 FV_ROLL     equ FV_MASK + 4 * FV_RSZ ; ...then the frames, four shifts each
 FV_BLURO    equ FV_ROLL + FFB_NROLL * 4 * FV_RSZ ; blur, when it shares
@@ -184,6 +188,9 @@ ffv_v_init:
     cmp cx, FFJ_MAXSPR2
     ja .bad
     mov [ffv_nspr], cx
+    push ax
+    call ffv_tabs
+    pop ax
     mov es, ax                  ; the frames must be the shape this module
     cmp byte [es:FFB_RH], FV_RH ; was built for
     jne .bad
@@ -217,7 +224,7 @@ ffv_v_init:
     mov [ffv_pp + FV_DOWE + 2], ax
     mov [ffv_nowed], al
     mov [ffv_gln], ax
-    mov [ffv_sln], ax
+    mov word [ffv_sle], ffv_sl
     xor bx, bx
 .fl:
     mov byte [ffv_pose + bx], 0FFh ; (the flippers: the plate has none. A
@@ -407,10 +414,10 @@ ffv_sbox:
     cmp bx, [ffv_lfst]
     jae .loose
 .rec:
-    call ffv_recsi
-    mov ax, [si + FFJF_Y]
-    mov dx, ax
-    add dx, [si + FFJF_H]
+    mov si, bx
+    shl si, 1
+    mov ax, [si + ffv_sy0]
+    mov dx, [si + ffv_sy1]
     ret
 .loose:
     mov ax, bx
@@ -455,11 +462,11 @@ ffv_leave:
 ; side it is going - on both, when it stands - as far as the ring has room
 ; beside what is shown and what is about to be; or, first, a sprite the picture
 ; is behind for in them; or, when there is no row to write, any such sprite. CF
-; = 1: nothing done (there is nothing, or not the time). Clobbers all but DS
+; = 1: nothing done (there is nothing, or not the time); last of all the
+; flippers' spans (ffv_xfill). Clobbers all but DS
 ; -----------------------------------------------------------------------------
 ffv_ahead:
     mov [ffv_fbud], ax
-    mov [ffv_fb0], ax
     cmp word [ffv_pendn], 0
     jne .no
     mov bx, [ffv_top]           ; BX = the first row that is on the glass or
@@ -498,14 +505,19 @@ ffv_ahead:
     jnc .wr
 .spr:                           ; no row: the picture brought up to date
     cmp byte [ffv_stale], 0
-    je .no
+    je .span1
     xor ax, ax
     mov dx, 0FFFFh
+    mov byte [ffv_fmiss], 0
     call ffv_fresh
-.did:
-    mov ax, [ffv_fbud]
-    cmp ax, [ffv_fb0]
-    jne .yes
+    cmp byte [ffv_fmiss], 0
+    je .yes
+    jmp short .no
+.span1:                         ; ...or a flipper's spans worked out
+    cmp word [ffv_fbud], FV_XCOST
+    jb .no
+    call ffv_xfill
+    jnc .yes
 .no:
     mov word [ffv_fbud], 0FFFFh
     stc
@@ -520,10 +532,7 @@ ffv_ahead:
     mov byte [ffv_fmiss], 0
     call ffv_frows
     cmp byte [ffv_fmiss], 0
-    jne .did                    ; (one of theirs has not the time)
-    mov dx, [ffv_fbud]
-    cmp dx, [ffv_fb0]
-    jne .yes                    ; (the time is looked at again)
+    jne .no                     ; (one of theirs has not the time)
 .w1:
     mov bx, FV_ROWC
     cmp byte [ffv_lon], 0       ; (a loose thing may lie on them)
@@ -1112,7 +1121,11 @@ ffv_wrun:
     mov cx, ax
     mov di, bp                  ; ...and on from the bank's start
 .tail:
-    rep movsb
+    shr cx, 1
+    rep movsw
+    jnc .e
+    movsb
+.e:
     ret
 
 %if FV_LEFT
@@ -1244,9 +1257,9 @@ ffv_stales:
     cmp byte [ffv_sin + bx], 0
     jne .r
     mov byte [ffv_sin + bx], 1
-    mov si, [ffv_sln]
-    mov [ffv_sl + si], bl
-    inc word [ffv_sln]
+    mov si, [ffv_sle]
+    mov [si], bl
+    inc word [ffv_sle]
 .r:
     ret
 
@@ -1332,12 +1345,85 @@ ffv_rowsu:
 .r:
     ret
 
-; ffv_recsi - SI = sprite BX's record. Clobbers AX
+; ffv_recsi - SI = sprite BX's record. Clobbers nothing else
 ffv_recsi:
-    mov ax, FFJF_SIZE
-    mul bl
-    add ax, ffv_fj + FFJ_FLIP
-    mov si, ax
+    mov si, bx
+    shl si, 1
+    mov si, [si + ffv_srec]
+    ret
+
+; ffv_tabs - a sprite's record, its box's first line and the one past its last,
+; and whether its box meets another's, by its number (a multiply and three
+; reads each time they were asked for); no spans yet (ffv_xfill). CX = the
+; sprites. Clobbers AX, BX, CX, DX, SI, DI, ES
+ffv_tabs:
+    mov si, ffv_fj + FFJ_FLIP
+    mov di, [ffv_fj + FFJ_DRV]
+    add di, ffv_fj
+    xor bx, bx
+.s:
+    mov [bx + ffv_srec], si
+    mov ax, [si + FFJF_Y]
+    mov [bx + ffv_sy0], ax
+    add ax, [si + FFJF_H]
+    mov [bx + ffv_sy1], ax
+    shr bx, 1
+    mov al, [di + FFJD_MEETS]
+    mov [bx + ffv_smt], al
+    inc bx
+    shl bx, 1
+    add si, FFJF_SIZE
+    add di, FFJD_SIZE
+    loop .s
+    push ds
+    pop es
+    mov di, ffv_xt
+    mov cx, FV_XPOOL / 2
+    mov ax, 0FFFFh
+    rep stosw
+    inc ax
+    mov di, ffv_xb              ; the flippers' spans shared out
+    mov cx, FFJ_MAXFL
+    rep stosw
+    mov [ffv_xf], al
+    mov [ffv_xk], al
+    mov word [ffv_xp], 0100h    ; (the pair 0, 1)
+    xor bx, bx
+    mov dx, ffv_xt
+.x:
+    cmp bx, [ffv_nfl]
+    jae .xd
+    call ffv_recsi
+    mov ax, [si + FFJF_H]
+    add ax, FV_XBAND - 1
+    mov cl, 3
+    shr ax, cl
+%if FV_XBAND != 8
+ %error "ffv_tabs: a band's lines are a shift by 3"
+%endif
+    mov [bx + ffv_xn], al
+    mov ah, [ffv_fj + FFJ_NPOSE] ; its pairs, n (n - 1) / 2, of so many bands
+    mov cl, ah
+    dec cl
+    push ax
+    mov al, ah
+    mul cl
+    mov cx, ax                  ; (two bytes a band)
+    pop ax
+    xor ah, ah
+    push dx
+    mul cx
+    pop dx
+    add ax, dx
+    cmp ax, ffv_xt + FV_XPOOL   ; (no room: its lines, whole)
+    ja .xd
+    mov si, bx
+    shl si, 1
+    mov [si + ffv_xb], dx
+    mov dx, ax
+    inc bx
+    jmp short .x
+.xd:
     ret
 
 ; ffv_storep - record SI, pose AL, box line DL: AX = that line of the pose in
@@ -1375,6 +1461,12 @@ ffv_glass:
     mov [ffv_gp + bx], ch
     mov [ffv_gi], bx
     call ffv_recsi
+    cmp bx, [ffv_nfl]
+    jae .whole
+    mov byte [ffv_bdst], 0
+    call ffv_bands
+    jnc .r
+.whole:
     push cx
     call ffv_rowsu              ; AL, AH = the box's lines to move
     pop cx
@@ -1413,6 +1505,10 @@ ffv_glass:
     call ffv_wlines
 .r:
     mov bx, [ffv_gi]
+    cmp byte [ffv_smt + bx], 0  ; (its box meets no other's)
+    jne .meets
+    ret
+.meets:
     xor al, al
     ; (falls into ffv_remark)
 
@@ -1479,82 +1575,409 @@ ffv_remark:
 ; Bonanza's ring, 8.9k clocks a 3 x 3 rotor on the CGA) and this file's own
 ; ffv_wrow. CHANGED: line-major - the source is a pose sheet's lines or the
 ; picture's, not block numbers, and a pose's lines need not be whole rows.
-; Measured: FLIPPER-SPEC 19. Clobbers everything but DS
+; Measured: FLIPPER-SPEC 19, 90: a whole row's lines are straight code, a copy
+; for an even width and one for an odd. Clobbers everything but DS
 ; -----------------------------------------------------------------------------
+%macro FV_WROWS 1               ; %1 = 1: a byte over the words
+%%row:
+    cmp al, FV_RL
+    jb %%tail
+    cmp di, bp
+    ja %%cross
+ %rep FV_RL
+    mov cx, dx
+    rep movsw
+  %if %1
+    movsb
+  %endif
+    add si, bx
+    add di, bp
+ %endrep
+    add di, (FV_RB - FV_RL * FV_RING) & 0FFFFh ; the next row, bank 0
+%%next:
+    and di, FV_RING - 1
+    sub al, FV_RL
+    jnz %%row
+    jmp ffv_wlines.done
+%%cross:                        ; (a row whose bytes cross the ring's end)
+    xor ah, ah
+    mov cx, FV_RL
+    call ffv_wpart
+    add di, FV_RB
+    jmp short %%next
+%%tail:
+    or al, al
+    jz %%x
+    xor ah, ah
+    mov cl, al
+    xor ch, ch
+    call ffv_wpart
+%%x:
+ %if %1 = 0
+    jmp ffv_wlines.done
+ %endif
+%endmacro
 ffv_wlines:
     push ds
-    mov [ffv_ws], dx
-    mov [ffv_rn], cx
-    mov cx, ax
-    and cx, FV_RL - 1           ; CX = the line in its row
+    mov di, ax                  ; DI = the line in its row
+    and di, FV_RL - 1
 %rep FV_LSH
     shr ax, 1
 %endrep
-    push bx
-    mov bx, FV_RB
-    mul bx                      ; (row bytes x row, mod 64K: the ring divides it)
-    pop bx
+    push dx
+    mov dx, FV_RB
+    mul dx                      ; (row bytes x row, mod 64K: the ring divides it)
+    pop dx
     add ax, [ffv_rx]
     add ax, FV_LEFT
-    and ax, FV_RING - 1
-    mov dx, ax                  ; DX = the row's place in a bank
-    mov bp, cx
-%rep 13
-    shl bp, 1                   ; BP = the line's bank (x 2000h)
-%endrep
-    mov al, [ffv_rw]            ; AL = bytes a line, AH = lines left: the
-    mov ah, [ffv_rn]            ; loop's own, in registers
+    and ax, FV_RING - 1         ; AX = the row's place in a bank
+    mov bp, [ffv_rw]
     mov es, [ffv_vseg]
-    mov cx, bx
-    mov bx, [ffv_ws]            ; BX = from a line's end to the next's start
-    mov ds, cx                  ; DS = the source from here
-.row:
-    xor ch, ch                  ; a row whose bytes cross the ring's end
-    mov cl, al                  ; goes a line at a time by ffv_wrun
-    mov di, dx
-    add di, cx
-    cmp di, FV_RING
-    ja .slow
-.line:
-    mov di, dx
-    add di, bp
+    mov ds, bx                  ; DS = the source from here
+    mov bx, dx                  ; BX = from a line's end to the next's start
+    mov dx, bp
+    neg bp
+    add bp, FV_RING             ; BP = from a line's end to the next bank's, and
+    or di, di                   ; the last place a whole line starts at
+    jz .r0
+    xchg ax, di                 ; the lines before the first whole row
+    mov ah, al
+    mov al, cl
+    mov cx, FV_RL
+    sub cl, ah
+    cmp cl, al
+    jbe .h1
     mov cl, al
-    xor ch, ch
-    shr cx, 1
-    rep movsw
-    jnc .l1
-    movsb
-.l1:
-    add si, bx
-    dec ah
-    jz .done
-    add bp, FV_RING
-    cmp bp, FV_RL * FV_RING
-    jb .line
-    xor bp, bp
-    add dx, FV_RB               ; the next row
-    and dx, FV_RING - 1
-    jmp short .row
-.slow:
+.h1:
+    sub al, cl
+    call ffv_wpart
+    add di, FV_RB
+    and di, FV_RING - 1
+    jmp short .r1
+.r0:
+    mov di, ax
+    mov al, cl
+.r1:                            ; AL = lines left
+    shr dx, 1                   ; DX = words a line
+    jc .odd
+    FV_WROWS 0
+.odd:
+    FV_WROWS 1
+.done:
+    pop ds
+    ret
+
+; ffv_wpart - CX lines from line AH of the row at place DI, from DS:SI: by
+; ffv_wrun, whatever crosses the ring's end. BX and BP are ffv_wlines'. Moves
+; SI; clobbers AH, CX
+ffv_wpart:
     push ax
     push dx
+    push bp
+    push di
+    mov dx, di
+    mov di, FV_RING
+    sub di, bp                  ; DI = bytes a line
+    xor al, al
+%rep 5
+    shl ah, 1
+%endrep
+    mov bp, ax                  ; BP = the line's bank
+    mov ax, di
+.l:
+    push cx
+    push ax
+    push dx
+    mov cx, ax
     call ffv_wrun
     pop dx
     pop ax
+    pop cx
     add si, bx
-    dec ah
-    jz .done
-    xor ch, ch
-    mov cl, al
     add bp, FV_RING
-    cmp bp, FV_RL * FV_RING
-    jb .slow
-    xor bp, bp
-    add dx, FV_RB
-    and dx, FV_RING - 1
-    jmp short .row
-.done:
+    loop .l
+    pop di
+    pop bp
+    pop dx
+    pop ax
+    ret
+
+; =============================================================================
+; A FLIPPER'S CHANGE OF POSE BY SPANS (FLIPPER-SPEC 90). A lower flipper is a
+; slanted bar in a box twice its size: of the lines either pose is on, half the
+; bytes are the same in both. For each pair of its poses and each FV_XBAND lines
+; of its box, the first byte that differs and the one past the last - worked out
+; here, from the poses, in the time frames have over (ffv_xfill): a second or
+; two of play, and until a pair is there its lines go whole
+; =============================================================================
+; ffv_xent - flipper BX, poses CL and CH: DI = its pair's bands, DL = how many.
+; CF = 1: it has none. Clobbers AX, DH
+ffv_xent:
+    mov di, bx
+    shl di, 1
+    mov di, [di + ffv_xb]
+    or di, di
+    jz .no
+    mov ax, cx
+    cmp ah, al
+    ja .o
+    xchg ah, al
+.o:                             ; (AL the lesser: b (b - 1) / 2 + a)
+    mov dl, al
+    mov al, ah
+    dec al
+    mul ah
+    shr ax, 1
+    add al, dl
+    mov dl, [bx + ffv_xn]
+    mul dl
+    shl ax, 1
+    add di, ax
+    clc
+    ret
+.no:
+    stc
+    ret
+
+; ffv_bands - flipper BX, record SI, from pose CL to pose CH: the bytes that
+; differ, to the ring's lines ([ffv_wlo], [ffv_whi]), or with [ffv_bdst] into the
+; picture. CF = 1: nothing done (no spans for that pair, or pose CL is not known);
+; BX, CX and SI kept then
+ffv_bands:
+    cmp cl, 0FFh
+    je .no
+    call ffv_xent
+    jc .no
+    push bx
+    mov bl, dl
+    xor bh, bh
+    shl bx, 1
+    cmp byte [di + bx - 2], 0FFh ; (the last band is worked out last)
+    pop bx
+    jne .go
+.no:
+    stc
+    ret
+.go:
+    mov [ffv_bn], dl
+    mov [ffv_be], di
+    mov al, ch
+    xor dl, dl
+    call ffv_storep
+    mov [ffv_bs], ax
+    mov ax, [si + FFJF_X]
+    mov [ffv_bx], ax
+    mov ax, [si + FFJF_W]
+    mov [ffv_bw], ax
+%rep 3
+    shl ax, 1
+%endrep
+    mov [ffv_bw8], ax
+    mov ax, [si + FFJF_Y]
+    mov [ffv_by], ax
+    mov dx, ax
+    add dx, [si + FFJF_H]
+    mov [ffv_bz], dx
+    cmp byte [ffv_bdst], 0
+    je .b
+    call ffv_src                ; (a box lies in one claim)
+    add si, [ffv_bx]
+    mov [ffv_bp], si
+    mov [ffv_bps], es
+.b:
+    mov di, [ffv_be]
+    mov bx, [di]                ; BL = the first byte, BH = the one past the last
+    or bh, bh
+    jz .n
+    mov ax, [ffv_by]            ; the band's lines: AX, DX
+    mov dx, ax
+    add dx, FV_XBAND
+    cmp dx, [ffv_bz]
+    jbe .z
+    mov dx, [ffv_bz]
+.z:
+    mov cl, bh
+    sub cl, bl
+    xor ch, ch
+    xor bh, bh
+    mov si, [ffv_bs]
+    add si, bx
+    cmp byte [ffv_bdst], 0
+    jne .pic
+    mov [ffv_rw], cx
+    add bx, [ffv_bx]
+    mov [ffv_rx], bx
+    cmp dx, [ffv_whi]           ; held to the ring's
+    jbe .c1
+    mov dx, [ffv_whi]
+.c1:
+    mov bx, [ffv_wlo]
+    sub bx, ax
+    jbe .c2                     ; (BX lines of it are above)
+    add ax, bx
+    push ax
+    push dx
+    mov ax, [ffv_bw]
+    mul bx
+    add si, ax
+    pop dx
+    pop ax
+.c2:
+    sub dx, ax
+    jbe .n
+    mov cx, dx
+    mov dx, [ffv_bw]
+    sub dx, [ffv_rw]
+    mov bx, [ffv_sseg]
+    call ffv_wlines
+    jmp short .n
+.pic:
+    sub dx, ax                  ; DX = lines, CX = bytes
+    mov di, [ffv_bp]
+    add di, bx
+    mov bx, [ffv_bw]
+    sub bx, cx
+    mov bp, FV_IMGB
+    sub bp, cx
+    mov ax, cx
+    mov es, [ffv_bps]
+    push ds
+    mov ds, [ffv_sseg]
+    shr ax, 1
+    jc .po
+.pe:
+    mov cx, ax
+    rep movsw
+    add si, bx
+    add di, bp
+    dec dx
+    jnz .pe
+    jmp short .pd
+.po:
+    mov cx, ax
+    rep movsw
+    movsb
+    add si, bx
+    add di, bp
+    dec dx
+    jnz .po
+.pd:
     pop ds
+.n:
+    add word [ffv_be], 2
+    add word [ffv_by], FV_XBAND
+    add word [ffv_bp], FV_XBAND * FV_IMGB
+    mov ax, [ffv_bw8]
+    add [ffv_bs], ax
+    dec byte [ffv_bn]
+    jz .x
+    jmp .b
+.x:
+    clc
+    ret
+
+; ffv_xfill - one band more of the spans. CF = 1: they are all there. Clobbers
+; everything but DS
+ffv_xfill:
+    mov bl, [ffv_xf]
+    xor bh, bh
+    cmp bx, [ffv_nfl]
+    jae .no
+    mov cx, [ffv_xp]
+    call ffv_xent
+    jc .no                      ; (the pool ended: so do the rest)
+    call ffv_recsi
+    mov al, [ffv_xk]
+    xor ah, ah
+    shl ax, 1
+    add di, ax
+    push di                     ; where it goes
+    shl ax, 1
+    shl ax, 1
+    mov dl, al                  ; DL = the band's first line
+    mov bp, [si + FFJF_H]
+    sub bp, ax
+    cmp bp, FV_XBAND
+    jbe .l
+    mov bp, FV_XBAND
+.l:                             ; BP = its lines
+    mov al, cl
+    push dx
+    call ffv_storep
+    pop dx
+    push ax
+    mov al, ch
+    call ffv_storep
+    pop di
+    mov bx, [si + FFJF_W]
+    mov si, ax
+    push ds
+    mov ax, [ffv_sseg]
+    mov ds, ax
+    mov es, ax
+    mov dx, 00FFh               ; DL = the least first byte, DH = the greatest last
+.f:
+    mov cx, bx
+    repe cmpsb
+    je .n
+    mov al, bl
+    sub al, cl
+    dec al
+    cmp al, dl
+    jae .f1
+    mov dl, al
+.f1:
+    add si, cx                  ; the line's end, and back from it
+    add di, cx
+    push si
+    push di
+    dec si
+    dec di
+    mov cx, bx
+    std
+    repe cmpsb
+    cld
+    inc cx
+    cmp cl, dh
+    jbe .f2
+    mov dh, cl
+.f2:
+    pop di
+    pop si
+.n:
+    dec bp
+    jnz .f
+    pop ds
+    pop di
+    or dh, dh                   ; (nothing differs: 0, 0)
+    jnz .s
+    xor dl, dl
+.s:
+    mov [di], dx
+    mov bl, [ffv_xf]            ; the next band, pair, flipper
+    xor bh, bh
+    inc byte [ffv_xk]
+    mov al, [ffv_xk]
+    cmp al, [bx + ffv_xn]
+    jb .ok
+    mov byte [ffv_xk], 0
+    mov ax, [ffv_xp]
+    inc al
+    cmp al, ah
+    jb .p
+    xor al, al
+    inc ah
+    cmp ah, [ffv_fj + FFJ_NPOSE]
+    jb .p
+    mov ah, 1
+    inc byte [ffv_xf]
+.p:
+    mov [ffv_xp], ax
+.ok:
+    clc
+    ret
+.no:
+    stc
     ret
 
 %include "ffloose.inc"
@@ -1566,63 +1989,104 @@ ffv_wlines:
 ; but DS
 ; -----------------------------------------------------------------------------
 ffv_fresh:
+    mov si, ffv_sl              ; SI = the entry read, DI = the one written
+    mov di, si                  ; (those kept)
     mov [ffv_fa], ax
     mov [ffv_fb], dx
-    mov byte [ffv_stale], 0
-    mov word [ffv_fi], 0        ; the entry read...
-    mov word [ffv_fw], 0        ; ...and the one written (those kept)
-.f:
-    mov bx, [ffv_fi]
-    cmp bx, [ffv_sln]
-    jb .f0
-    mov ax, [ffv_fw]
-    mov [ffv_sln], ax
+    cmp word [ffv_fbud], 0FFFFh ; (ffv_ahead: the walk is its time too)
+    je .w
+    mov cx, [ffv_sle]
+    sub cx, si
+    mov ax, FV_FWALK
+    push dx
+    mul cx
+    pop dx
+    sub [ffv_fbud], ax
+    ja .w
+    mov word [ffv_fbud], 0
+    mov byte [ffv_fmiss], 1
     ret
-.f0:
-    inc word [ffv_fi]
-    mov bl, [ffv_sl + bx]
-    xor bh, bh
+.w:
+    mov bp, [ffv_fa]
+.f:
+    cmp si, [ffv_sle]
+    jae .end
+    lodsb
+    xor ah, ah
+    mov bx, ax
+    shl bx, 1
+    cmp [bx + ffv_sy0], dx
+    jae .keep
+    cmp [bx + ffv_sy1], bp
+    ja .in
+.keep:                          ; (still behind: its lines were not asked for)
+    mov [di], al
+    inc di
+    jmp short .f
+.end:
+    mov [ffv_sle], di
+    cmp di, ffv_sl
+    mov byte [ffv_stale], 0
+    je .r
+    inc byte [ffv_stale]
+.r:
+    ret
+.drop:
+    mov byte [ffv_sin + bx], 0
+    jmp short .f
+.in:
+    shr bx, 1
     mov ch, [ffv_poset + bx]
     mov cl, [ffv_pose + bx]
     cmp cl, ch
     je .drop
+    push si
     call ffv_recsi
     cmp word [si + FFJF_W], 0
-    je .drop
-    mov ax, [si + FFJF_Y]
-    cmp ax, [ffv_fb]
-    jae .keep
-    add ax, [si + FFJF_H]
-    cmp ax, [ffv_fa]
-    jbe .keep
+    jne .in1
+    pop si
+    jmp short .drop
+.in1:
     cmp byte [ffv_flo], 0       ; (for a loose thing's cell: only what meets it,
     je .now                     ; its box across too - the lamps beside it on
     mov ax, [si + FFJF_X]       ; its lines were 17k clocks of a cell's 38k)
     cmp ax, [ffv_fx1]
-    jae .keep
+    jae .keep1
     add ax, [si + FFJF_W]
     cmp ax, [ffv_fx0]
-    jbe .keep
+    ja .now
+.keep1:
+    pop si
+    mov al, bl
+    jmp short .keep
 .now:
     cmp word [ffv_fbud], 0FFFFh ; (ffv_ahead: with the time it has, and no more
-    je .now1                    ; - its box's bytes at 4 counts and a line's own
-    mov ax, [si + FFJF_W]       ; at 16 are over what it takes)
+    je .now1                    ; - its box's bytes at 4 counts, a line's own at
+    mov ax, [si + FFJF_W]       ; 16 and what it meets are over what it takes)
     add ax, 4
     mul word [si + FFJF_H]
     shl ax, 1
     shl ax, 1
-    add ax, 400
+    add ax, 800
     cmp [ffv_fbud], ax
     jae .now2
     mov byte [ffv_fmiss], 1
-    jmp .keep
+    mov dx, [ffv_fb]
+    jmp short .keep1
 .now2:
     sub [ffv_fbud], ax
 .now1:
     mov byte [ffv_sin + bx], 0  ; (off the list: what it meets may put it back)
+    push di
     push bx
 ..@ffv_t_pose0:
     mov [ffv_pose + bx], ch
+    cmp bx, [ffv_nfl]
+    jae .lines
+    mov byte [ffv_bdst], 1
+    call ffv_bands
+    jnc .done
+.lines:
     push cx
     call ffv_rowsu              ; AL, AH = the box's lines to move
     pop cx
@@ -1662,19 +2126,18 @@ ffv_fresh:
     dec ax
     jnz .l
     pop ds
+.done:
 ..@ffv_t_pose1:
     pop bx
+    cmp byte [ffv_smt + bx], 0
+    je .m
     mov al, 1                   ; (what its box meets: ffv_remark)
     call ffv_remark
-    jmp .f
-.drop:
-    mov byte [ffv_sin + bx], 0
-    jmp .f
-.keep:
-    mov byte [ffv_stale], 1     ; (still behind: its lines were not asked for)
-    mov si, [ffv_fw]
-    mov [ffv_sl + si], bl
-    inc word [ffv_fw]
+.m:
+    pop di
+    pop si
+    mov dx, [ffv_fb]
+    mov bp, [ffv_fa]
     jmp .f
 
 ; -----------------------------------------------------------------------------
@@ -1720,88 +2183,70 @@ ffv_posew:
     jz .done
     mov word [ffv_pp + FV_DOWE + 2], 0
     mov ax, [ffv_pp + FV_DOWE]
-    cmp ax, [ffv_vt]
-    jae .c1
-    mov ax, [ffv_vt]
-.c1:
-    cmp dx, [ffv_vb]
-    jbe .c2
-    mov dx, [ffv_vb]
-.c2:
-    sub dx, ax
-    jbe .done                   ; (none of it is in the view)
-    mov cx, dx
-    mov si, ffv_drec
-    call ffv_wrect
+    call ffv_dpay
 .done:
     mov byte [ffv_nowed], 0
     ret
 
-; ffv_wrect - AX = a row's first line, CX = lines (whole rows), SI = a
-; flipper's record: those lines of its box, picture to ring
-ffv_wrect:
-    push ds
-    mov bx, [si + FFJF_X]
-    mov [ffv_rx], bx
-    mov dx, [si + FFJF_W]
+; ffv_dpay - the display's card rows from line AX to line DX that have a span
+; ([ffv_dsp]: ffv_drowv's), as far as the view holds them, picture to ring: rows
+; of one span together. Clobbers everything but DS
+ffv_dpay:
+    mov [ffv_dpz], dx
+.r:                             ; AX = a row's first line
+    mov bx, ax
+    sub bx, [ffv_dbase]
+%if FV_LSH = 2
+    shr bx, 1                   ; (two bytes a row)
+%endif
+    mov dx, 00FFh
+    xchg dx, [bx + ffv_dsp]     ; DL = its first byte, DH = the one past
+    mov cx, ax                  ; CX = the line past the run
+.m:
+    add cx, FV_RL
+    add bx, 2
+    cmp cx, [ffv_dpz]
+    jae .e
+    cmp [bx + ffv_dsp], dx
+    jne .e
+    mov word [bx + ffv_dsp], 00FFh
+    jmp short .m
+.e:
+    push cx
+    or dh, dh
+    jz .n
+    cmp ax, [ffv_vt]
+    jae .c1
+    mov ax, [ffv_vt]
+.c1:
+    cmp cx, [ffv_vb]
+    jbe .c2
+    mov cx, [ffv_vb]
+.c2:
+    sub cx, ax
+    jbe .n                      ; (none of it is in the view)
+    mov bl, dl
+    xor bh, bh
+    sub dh, dl
+    mov dl, dh
+    xor dh, dh
     mov [ffv_rw], dx
-%rep FV_LSH
-    shr cx, 1
-%endrep
-    mov [ffv_rn], cx            ; rows
+    add bx, [ffv_drec + FFJF_X]
+    mov [ffv_rx], bx
     push ax
+    push cx
     call ffv_src                ; ES:SI = the first line
     add si, [ffv_rx]
-    pop ax
-%rep FV_LSH
-    shr ax, 1
-%endrep
-    mov bx, FV_RB
-    mul bx                      ; (row bytes x row, mod 64K: the ring divides it)
-    add ax, [ffv_rx]
-    add ax, FV_LEFT
-    and ax, FV_RING - 1
-    mov dx, ax                  ; DX = the box's place in a bank
-    mov bx, [ffv_rw]            ; BX = its bytes
-    mov cx, [ffv_rn]
-    mov ax, es
-    mov es, [ffv_vseg]
-    mov ds, ax                  ; DS = the picture from here
-.row:
-    push cx
-    xor bp, bp                  ; BP = the bank
-    mov ah, FV_RL
-.line:
-    mov di, dx
-    add di, bx
-    cmp di, FV_RING
-    ja .cross
-    sub di, bx
-    add di, bp
-    mov cx, bx
-    shr cx, 1
-    rep movsw
-    jnc .l1
-    movsb
-    jmp short .l1
-.cross:
-    push dx
-    push ax
-    mov cx, bx
-    call ffv_wrun
-    pop ax
-    pop dx
-.l1:
-    add si, FV_IMGB
-    sub si, bx
-    add bp, FV_RING
-    dec ah
-    jnz .line
-    add dx, FV_RB
-    and dx, FV_RING - 1
     pop cx
-    loop .row
-    pop ds
+    pop ax
+    mov dx, FV_IMGB
+    sub dx, [ffv_rw]
+    mov bx, es
+    call ffv_wlines
+.n:
+    pop ax
+    cmp ax, [ffv_dpz]
+    jb .r
     ret
 
 ; =============================================================================
@@ -1827,6 +2272,7 @@ FV_DROWL    equ 3
 FV_DMODES   equ 3
 %endif
 FV_DVIEW    equ FV_ROWS * FV_RL ; the view's lines
+FV_DSPN     equ FV_DLINES / FV_RL + 2 ; the card rows it may lie in
 FV_DPITCH   equ FV_DROWL * FV_IMGB      ; from a dot row to the next
 FV_DLPITCH  equ FV_IMGB         ; ...and from a line to the next
 %if FV_KIND = FFK_CGA
@@ -1843,6 +2289,8 @@ FV_DNEAR    equ 64
     mov [ffv_drec + FFJF_X], ax
     mov ax, [ffv_dxy + bx + 2]
     mov [ffv_dfirst], ax
+    and ax, ~(FV_RL - 1)
+    mov [ffv_dbase], ax
     pop ax
 %endmacro
 %include "ffvdisp.inc"
@@ -1868,6 +2316,7 @@ ffv_daddr:
 ; writer, into the picture; then that dot row's lines, as whole card rows,
 ; owed to the glass. Keeps BX, CX, DX
 ffv_drowv:
+    push ax                     ; (its span: a canvas byte is two of the card's)
     call [fd_rowv]
     mov ax, bx                  ; (BX = the dot row x 2)
 %if FV_DROWL = 3
@@ -1880,6 +2329,36 @@ ffv_drowv:
     and si, ~(FV_RL - 1)        ; SI = the line past them, a row's first
     and ax, ~(FV_RL - 1)
     mov byte [ffv_nowed], 1
+    pop bp                      ; the span, in each card row it is in
+    push bx
+    push cx
+    push dx
+    mov dx, bp
+    shl dl, 1                   ; DL = the first byte, DH = the one past
+    shl dh, 1
+    add dh, dl
+    mov bx, ax
+    sub bx, [ffv_dbase]
+    mov cx, si
+    sub cx, ax                  ; (CX = lines, whole rows)
+%if FV_LSH = 2
+    shr bx, 1
+%endif
+.sp:
+    cmp dl, [bx + ffv_dsp]
+    jae .sp1
+    mov [bx + ffv_dsp], dl
+.sp1:
+    cmp dh, [bx + ffv_dsp + 1]
+    jbe .sp2
+    mov [bx + ffv_dsp + 1], dh
+.sp2:
+    add bx, 2
+    sub cx, FV_RL
+    ja .sp
+    pop dx
+    pop cx
+    pop bx
     push ax                     ; (beside the view: not held)
     push dx
     mov dx, si
@@ -2028,6 +2507,12 @@ ffv_dblank:
     mov [ffv_pp + FV_DOWE], ax
     mov [ffv_pp + FV_DOWE + 2], dx
     mov byte [ffv_nowed], 1
+    push ds
+    pop es
+    mov di, ffv_dsp             ; (every row, its whole width)
+    mov cx, FV_DSPN
+    mov ax, 2000h
+    rep stosw
 .r:
     ret
 
@@ -2925,7 +3410,6 @@ ffv_vhi:    dw 0                ; past the last (FLIPPER-SPEC 90)
 ffv_wr:     dw 0                ; ffv_wrows: the next row, and those left
 ffv_wn:     dw 0
 ffv_fbud:   dw 0FFFFh           ; ffv_fresh: the counts it may take (0FFFFh: any)
-ffv_fb0:    dw 0                ; ...as ffv_ahead was given them
 ffv_fmiss:  db 0, 0             ; ...and a sprite was left for want of them
 ffv_step:   dw 0                ; +1 entering at the foot, -1 at the top
 ffv_pendr:  dw 0                ; rows left for after the sync: the first...
@@ -2941,16 +3425,38 @@ ffv_pp:     dw 0, 0             ; the display's lines owed to the glass: the
                                 ; first, the one past the last (0: none)
 ffv_gi:     dw 0
 ffv_fi:     dw 0
-ffv_fw:     dw 0
+ffv_bdst:   db 0                ; ffv_bands: 1, into the picture
+ffv_bn:     db 0                ; ...bands left
+ffv_be:     dw 0                ; ...the next one's span
+ffv_bs:     dw 0                ; ...its first line in the store
+ffv_bx:     dw 0                ; ...the box's first byte, its bytes a line, a
+ffv_bw:     dw 0                ; band's
+ffv_bw8:    dw 0
+ffv_by:     dw 0                ; ...the band's first line, and the box's end
+ffv_bz:     dw 0
+ffv_bp:     dw 0                ; ...and in the picture
+ffv_bps:    dw 0
+ffv_xb:     times FFJ_MAXFL dw 0 ; a flipper's spans (0: none)...
+ffv_xn:     times FFJ_MAXFL db 0 ; ...and its bands
+ffv_xf:     db 0                ; ffv_xfill: the flipper, the band...
+ffv_xk:     db 0
+ffv_xp:     dw 0100h            ; ...and the pair of poses, the lesser low
+ffv_dbase:  dw 0                ; the pointed display's first card row's line
+ffv_dpz:    dw 0
+ffv_dsp:    times FV_DSPN dw 00FFh ; the bytes of each of its card rows that are owed
+ffv_srec:   times FFJ_MAXSPR2 dw 0 ; by a sprite's number: its record, its box's
+ffv_sy0:    times FFJ_MAXSPR2 dw 0 ; first line, the one past its last...
+ffv_sy1:    times FFJ_MAXSPR2 dw 0
+ffv_smt:    times FFJ_MAXSPR2 db 0 ; ...and whether it meets another's
+    align 2, db 0
 ffv_gln:    dw 0                ; the sprites owed to the glass: how many...
-ffv_sln:    dw 0                ; ...and those the picture is behind for
+ffv_sle:    dw ffv_sl           ; ...and the end of those the picture is behind for
 ffv_gl:     times 2 * FFJ_MAXSPR2 db 0
 ffv_sl:     times 2 * FFJ_MAXSPR2 db 0
 ffv_gin:    times FFJ_MAXSPR2 db 0 ; (a sprite is on the list)
 ffv_sin:    times FFJ_MAXSPR2 db 0
 ffv_wlo:    dw 0                ; the lines the ring holds, for ffv_glass
 ffv_whi:    dw 0
-ffv_ws:     dw 0
 ffv_fa:     dw 0
 ffv_fb:     dw 0
 ffv_drec:   dw 0, 0, 32, 0, 0, 0 ; the display as a box to write (FFJF_X, _W)
@@ -3012,5 +3518,7 @@ ffv_buf1:   times FV_BW * FV_BL db 0
 ffv_buf2:   times FV_BW * FV_BL db 0
 ffv_buf3:   times FV_BW * FV_BL db 0
     align 16, db 0              ; (a segment is laid over it: ffhelp.inc)
+ffv_xt:     times FV_XPOOL db 0 ; the flippers' spans
+    align 16, db 0
     FFCOV_MAP                   ; (last: the cover's fine map, 0 on the disk)
 ffv_end:
