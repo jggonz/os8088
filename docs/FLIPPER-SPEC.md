@@ -1492,6 +1492,9 @@ TILTS) on a nudge that leaves the meter within `TILT_ADD` of `TILT_MAX`.
 `bonus` and `extra` have no caller: the bonus is not counted out and the
 rules award no extra ball.
 
+**The song the sound opens with** is the one wanted then, not the table's:
+section 68.
+
 **A new game.** A game that was over stayed over - Esc and a twenty-second
 load were the only way on. R (the page's key) or Enter in `FFST_OVER` resets
 the model where it stands (`ffe_newgame`: `Sim.reset`) and `FFE_FRAME`
@@ -4059,10 +4062,8 @@ the show's own 4.
   `ffe_dline1` the lines): sent when the signature changes, through the
   same `ffe_dcomp` and `FFV_DTEXT` as an objective.
 - `ffe_muswant` wants `FFU_ATTR` while attract runs - the song a game that
-  is over already asked for. **At a launch the spine still starts the
-  table's song** (`ff_sndopen`), and the first frame's want cuts to the
-  attract song at the next bar: a bar of the wrong song at every launch,
-  left for the spine's owner (one call's argument in `ff_main`).
+  is over already asked for, and the song the sound opens with at a launch
+  (section 68).
 
 ### 64.6 The check, and what attract costs (measured 2026-12-23, MartyPC)
 
@@ -4194,6 +4195,33 @@ left it open): they are props that are not lamps, so the entry asks their
 first pose. `ffe10.py` ends its game with two locked and holds every such
 prop to its first pose on every image of attract (Hercules: poses 1, 1, 0
 while GAME OVER stood; 0, 0, 0 from the image attract began).
+
+## 68. The launch's song, the lamp pairs and the suite's rows (2026-12-23)
+
+### 68.1 The sound opens with the song wanted
+
+At a launch the spine started the table's song and the first frame cut to the
+attract song at the next bar: a bar of the wrong song, every launch.
+`FFE_INIT` now answers CL = the song the engine's first frame will want
+(`FFU_ATTR` where the game opens in attract; 0FFh, the table's own, in the
+test engine and in a table with no attract, 640K's). The spine puts it in
+`[ff_muscur]` and `ff_sndopen` opens with THAT song:
+
+- **`ff_sndwant`** plays `[ff_muscur]`'s song from its top. One that is not
+  the table's own is opened as a cut away with the table's song held at its
+  top (`[ff_cutin]`, `[fs_hseg]`, `[fs_hord]`), so `ff_music`'s way back
+  (`fs_back`) finds it. A song the table left out is the table's own.
+- **`ff_sndopen`** (the launch, and N's change of device) ends in
+  `ff_sndwant`, so N reopens whatever plays then, not the table's song.
+- **`ff_sndsong`** is the table's song: a new game (`FFX_NEW`) alone.
+- **U** (`FFX_MUS`) ends in `ff_sndwant` too; while the music is off
+  `ff_music` still notes what the state wants.
+
+Checked by `tests/flipper/ffe10.py` on the shipped engine: at the launch,
+before the first frame, `[fs_mseg]` is the attract song's and no cut waits;
+again after the first pan's images and after an N. With the spine opening the
+table's song instead it fails at the launch (the table's song playing, and a
+cut waiting in the images after).
 
 ## 70. A second table: one source, two engines
 

@@ -49,6 +49,8 @@ FFM_CARD    equ 48              ; a VIDEO module's card block (FFK_*)
 ; --- the engine's verbs (FFM_KIND 'E') ---------------------------------------
 FFE_INIT    equ 0               ; ES:DI = the link block: state from it and
                                 ; the table's head. -> AX = the first top line
+                                ; and CL = the song to open the sound with
+                                ; (0FFh: the table's own; FLIPPER-SPEC 68)
 FFE_FRAME   equ 1               ; one displayed frame. -> AL = FFX_*; BL = the
                                 ; effect the frame's events ask for (0FFh:
                                 ; none), BH = its priority (FFC_SFX);

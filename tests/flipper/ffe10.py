@@ -13,6 +13,8 @@ each image must agree:
 
   the launch     attract runs from the first frame; no step of the model is
                  ever taken (its clock stands), no ball is asked for
+  the song       the sound opens with the attract song, before the first
+                 frame: no cut is ever queued, and N reopens it (68)
   the view       its line is the rule's on every image: one step of the
                  card's first speed, a rest of exactly HOLD images at each
                  end and nowhere else
@@ -305,6 +307,20 @@ def step(g):
     assert m.wait_stop(120) == "breakpoint", "the frame never ended"
 
 
+def song(w, name):
+    """THE SONG PLAYING is attract's and no cut waits (FLIPPER-SPEC 68)."""
+    g, m = w.g, w.m
+    mus = g.word(g.eat("ffe_l") + A["FFL_MUS"])
+    attr = m.read(g.ebase + mus + A["FFU_ATTR"], 1)[0]
+    want = g.word(g.at("ff_songs") + 2 * attr)
+    play, nfl = g.word(g.at("fs_mseg")), m.read(g.at("fs_nfl"), 1)[0]
+    if not want or play != want or nfl & 0x80:
+        w.fail(0, "%s: the song playing is at %04x (attract's, %d, is at %04x), a cut waiting: %d"
+               % (name, play, attr, want, nfl >> 7))
+    else:
+        print("  %s: the attract song (%d) plays and no cut waits" % (name, attr))
+
+
 def attract(w, R, images, first, name):
     """`images` images of attract against the rule. `first`: the state at
     the image attract began on."""
@@ -486,6 +502,8 @@ def run(card, images, every, cost):
         first = w.state()
         if not first["on"] or first["at"]:
             w.fail(0, "the game does not open in attract")
+        if not cost:
+            song(w, "at the launch, before the first frame")
         m.bp_exec(g.eat("..@ffe_t_end"))                # (attract began in FFE_INIT: the first frame is image 1)
         if cost:
             m.bp_exec()
@@ -518,6 +536,14 @@ def run(card, images, every, cost):
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         s = attract(w, R, images, dict(first, at=0), "from the launch")
         M.write_png_rgb(str(ffe1.OUT / ("attract-%s.png" % card)), *m.fbuf())
+        song(w, "after those images")
+        m.key("KeyN", down=True, up=False)              # (the sound reopened)
+        for _ in range(3):
+            step(g)
+        m.key("KeyN", down=False, up=True)
+        for _ in range(3):
+            step(g)
+        song(w, "after N")
         # --- a game from attract: Space, held -----------------------------------
         s = begin(w, R, "Space", "Space")
         # ...and pressed again it is the plunger

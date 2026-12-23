@@ -331,6 +331,12 @@ ffe_v_init:
     pop dx
     call ffe_clk
     mov ax, dx
+    mov cl, 0FFh                ; CL = the song to open with (FLIPPER-SPEC 68):
+    cmp byte [ffa_on], 0        ; attract's where the game opens in it, so no
+    je .song                    ; bar of the table's plays first; else the
+    mov bx, [ffe_l + FFL_MUS]   ; table's (0FFh)
+    mov cl, [bx + FFU_ATTR]
+.song:
     FF_VERB_OUT
 
 ; -----------------------------------------------------------------------------
