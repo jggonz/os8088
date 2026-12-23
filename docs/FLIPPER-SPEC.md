@@ -6174,6 +6174,10 @@ kernel may take back.
 `[ff_tabin]` says whose code stands linked, by its record. A game writes among it, so `ff_main`
 clears it.
 
+A table read this way is kept only when its head has the name the list has for it: a
+disk changed during the read can hold another table on the same sectors, whole and
+with its sums right (a floppy with `K640.FFT` alone, in Event Horizon's place).
+
 ### 93.5 The window after a game
 
 The shell's part stays through a game. A claim that is refused - the ninth, or
