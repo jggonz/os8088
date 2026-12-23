@@ -1542,8 +1542,11 @@ ff_help:
 .got:
     mov [ff_hclm], dx
 .rd:
-    push ds
-    pop es
+    call OSAPI_FILE_HERE        ; IS IT STILL OUR DISK? Standing where we stand
+    call OSAPI_FILE_GOTO_QM     ; asks, when the drive's motor has stopped: a
+    jc .bad                     ; read by itself would take the clusters it
+    push ds                     ; knows off whatever disk is there, and keep
+    pop es                      ; them (SPEC.md 18.9.1.1)
     mov si, ff_hent
     mov di, ff_ent
     mov cx, FFD_SIZE / 2
