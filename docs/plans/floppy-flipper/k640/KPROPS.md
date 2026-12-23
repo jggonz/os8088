@@ -80,9 +80,9 @@ counts addresses (four pixels), the running total of what a VGA would keep.
 <!-- table: kprops.py writes it -->
 | prop | what moves it | pictures | box | VGA | CGA | Hercules | VRAM so far | first to go |
 |---|---|---|---|---|---|---|---|---|
-| `flip_left` | fp[0] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 96, 530: 64 x 48 | 7576 | 1643 | 2562 | 1894 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
-| `flip_right` | fp[1] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 160, 530: 64 x 48 | 7576 | 1682 | 2609 | 3788 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
-| `flip_upper` | fp[2] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 72, 184: 72 x 72 | 10360 | 2446 | 3769 | 6378 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
+| `flip_left` | fp[0] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 96, 530: 64 x 48 | 7576 | 1616 | 2586 | 1894 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
+| `flip_right` | fp[1] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 160, 530: 64 x 48 | 7576 | 1688 | 2618 | 3788 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
+| `flip_upper` | fp[2] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 72, 184: 72 x 72 | 10360 | 2443 | 3771 | 6378 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
 | `flip_middle` | fp[3] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 248, 359: 64 x 53 | 7780 | 1798 | 2772 | 8323 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
 | `chip` | drops, bit i | in gone | 12, 274: 16 x 8, at 21 places | palette | 108 | 162 |  |  |
 | `chip7` | drops, bit 7 | in gone | 136, 274: 24 x 8 | palette | 60 | 90 |  |  |
@@ -105,23 +105,24 @@ counts addresses (four pixels), the running total of what a VGA would keep.
 | `op4` | pch over its fifth, or the last PC(k) >= 4 for 2 s; HALT blinks 4 | off on | 240, 250: 24 x 10 | palette | 90 | 140 |  |  |
 | `disk` | state DRIVE, timer | none in1 in2 seat | 8, 391: 40 x 25 | 3456 | 792 | 1260 | 11787 | in1 |
 | `head` | state DRIVE, timer | t0 t1 t2 t3 | 8, 416: 32 x 15 | 1440 | 280 | 420 | 12147 | t2 |
-| `speaker` | EV SPEAKER (never before a SOUND card) | rest out inn | 32, 326: 40 x 24 | 2304 | 528 | 840 | 12723 | inn |
-| `anykey` | state WAIT; EV LAUNCH | up lit down | 104, 578: 112 x 21 | 2080 | 1040 | 1612 | 13243 |  |
-| `turbo` | turbo | out in | 224, 549: 56 x 16 | 1440 | 360 | 552 | 13603 |  |
+| `speaker` | EV SPEAKER (never before a SOUND card) | rest out inn | 96, 339: 24 x 22 | 1440 | 360 | 540 | 12507 | inn |
+| `anykey` | state WAIT; EV LAUNCH | up lit down | 104, 578: 112 x 21 | 2080 | 1040 | 1612 | 13027 |  |
+| `turbo` | turbo | out in | 224, 549: 56 x 16 | 1440 | 360 | 552 | 13387 |  |
 | `card` | EV CARD(i), over slot i | video sound memory disk turbo | loose, up to 24 x 16 | 1920 | 960 | 1560 | RAM |  |
 | `chip_out` | EV CHIP(i); and back when `drops` fills | up tilt bits | loose, up to 24 x 15 | 912 | 912 | 1488 | RAM | bits |
 | `prog` | progs, bit i; blinking while mode = i + 1 | off on | 44, 383: 8 x 7, at 5 places | palette | 20 | 16 |  |  |
-| `drive` | dlit and gate, or cards[3] = 3; blinking while the head steps | off on | 40, 365: 24 x 16 | palette | 96 | 96 |  |  |
+| `drive` | dlit, or cards[3] = 3 (its top is open, so not gate); blinking while the head steps | off on | 40, 365: 24 x 16 | palette | 96 | 96 |  |  |
 | `boot` | progs = 31 and cards[0] = 3 | off on | 40, 429: 48 x 9 | palette | 154 | 242 |  |  |
 | `part` | EV PART(n), over the tape's place n - 1 | part spark | loose, up to 16 x 12 | 384 | 192 | 320 | RAM | spark |
+| `drive_in` | as `drive` | off on | 8, 351: 24 x 13 | palette | 64 | 48 |  |  |
 | `fan` | always; it blows from the start | f0 f1 f2 | 272, 110: 40 x 60 | palette | 882 | 1365 |  | all: it stands still |
 | `extra` | xlit | off on | 216, 235: 24 x 9 | palette | 48 | 20 |  |  |
 | `heat` | heat x 7 / HEAT_MAX > i; the top one blinks | off on | 276, 317: 12 x 9, at 7 places | palette | 32 | 48 |  | on a Hercules short of room: the display has the bar too |
 | `save` | save_t | off on | 112, 576: 96 x 1 | palette | 48 | 48 |  |  |
-| `key_h` | state WAIT, 6 s of nobody | up down | 80, 589: 16 x 10 | 108 | 27 | 42 | 13630 |  |
-| `key_a` | state WAIT, 6 s of nobody | up down | 16, 589: 16 x 10 | 108 | 27 | 42 | 13657 |  |
+| `key_h` | state WAIT, 6 s of nobody | up down | 80, 589: 16 x 10 | 108 | 27 | 42 | 13414 |  |
+| `key_a` | state WAIT, 6 s of nobody | up down | 16, 589: 16 x 10 | 108 | 27 | 42 | 13441 |  |
 | `sign` | cards[2] = 3, or found = 24 | off on | 16, 236: 56 x 16 | palette | 336 | 480 |  | first of all |
-| **all** | | | | **63332** | **20697** | **32396** | **13657** | |
+| **all** | | | | **62468** | **20569** | **32179** | **13441** | |
 <!-- end of the table -->
 
 **Where they fit.** VGA: 147 lines of store and the 64 addresses beside the compose
@@ -131,7 +132,7 @@ clean copy of its box and, for each pose, its own bytes in at most three bands
 addresses for the flippers alone. CGA: a third of a claim. Hercules: the store
 behind the ball's blur frames holds about 34,500 bytes if this ball's are Event
 Horizon's size, so it fits with about
-1,300 to spare once the bug's mirrored copies are made, again only with the flippers in bands.
+1,500 to spare once the bug's mirrored copies are made, again only with the flippers in bands.
 
 **Same picture, kept once:**
 
@@ -151,7 +152,8 @@ Horizon's size, so it fits with about
   second: for its last 0.06 s it is seen two thirds of the way on, up to 20 pixels from where it is hit. It turns by
   where it goes next. Caught: flat, a puff, FIXED, and nothing for the rest of the
   three seconds. After its thirteenth place it goes down a hole and comes up at the first.
-- **The drive.** The door goes up once, for good. A disk slides over the ball (do not
+- **The drive.** It has two arrows, `drive` and `drive_in`, on one lamp: lit by `dlit`, or DISK at 3, whether the door is
+  open or not, because its top always is. The door goes up once, for good. A disk slides over the ball (do not
   draw the ball while it is there), the head knocks from track to track, and the disk
   comes out in the last 0.18 s of the hold.
 - **A card** falls down its slot, 2 lines past its lamp, back, and is the lamp. **A part**

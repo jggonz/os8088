@@ -49,14 +49,16 @@ def layout():
         wind=(160, 104, 276, 250),
         caps=[(222, 142), (258, 184), (204, 196)], cap_r=12.0,
         roof=[(8, 208.3), (54, 217.9)],
-        board=[(78, 232), (130, 253.5), (156, 266), (156, 296), (150, 308)],
-        flap=[(154, 324), (194, 356)],
+        board=[(78, 232), (130, 253.5), (156, 266), (156, 296), (151, 304)],
         chip0=(20, 278), chip_pitch=(18, 16), chip_half=5.0, chip_r=3.4,
-        shaft=dict(x=231, peak=231, top=230, eave=246, foot=328, half=37, roof=311, room=20.0, mouth=33.0),
+        shaft=dict(x=231, peak=231, top=230, eave=246, foot=328, half=37, roof=311, room=20.0, mouth=33.0,
+                   toe=(184.5, 331.5), knee=7),             # the package's lower left corner, drawn out into the channel: it
+                                                              # turns a ball that falls down there off its straight way out
         pc=dict(rest=316, top=250),                       # the captive ball's centre, at rest and at its highest
-        drive=dict(top=((8, 358), (40, 364)), foot=((8, 434), (40, 436), (8, 460)), door=((40, 366), (40, 434)),
-                   box=(8, 364, 28, 434), hold=(18, 405)),
-        speaker=(52, 338), speaker_r=17.0,
+        drive=dict(post=((39.5, 363), (40, 364)), foot=((8, 434), (40, 436), (8, 460)), door=((40, 366), (40, 434)),
+                   box=(8, 366, 32, 434), hold=(18, 405)),   # open at the top: only a post at the door's head
+        tray=[(66, 337), (34, 350)], tray_r=2.0,          # the drive's loading tray: what falls off the chips rolls down it
+        speaker=(108, 350), speaker_r=15.0,
         bug=[(110, 384), (134, 392), (158, 384), (176, 364), (190, 380), (206, 392), (228, 394), (244, 412), (246, 436),
              (240, 460), (218, 476), (190, 480), (160, 476)], bug_r=10.0,
         sling=[(62, 475), (62, 509), (96, 521)],
@@ -97,16 +99,16 @@ def build(L=None):
     hx, hy = F["upper"][0]
     wall("roof", L["roof"] + [(hx + 4, hy - 5.1)], r=1.5)
     wall("board", L["board"])
-    if L["flap"]:                                        # a one-way wire: a ball rises through it, a falling one rolls
-        wall("flap", L["flap"], r=1.0, oneway=True)      # down it (as Event Horizon's scoops at its orbits' feet)
     s = L["shaft"]
     x, b, m, h, y = s["x"], s["room"] + 2, s["mouth"] + 2, s["half"] - 2, s["roof"] - 2 / ASPECT
-    wall("shaft", [(x - m, s["foot"]), (x - h, s["foot"]), (x - h, s["eave"]), (s["peak"], s["top"]), (x + h, s["eave"]),
+    toe = [s["toe"], (x - h, s["foot"] - s["knee"])] if s["toe"] else [(x - h, s["foot"])]
+    wall("shaft", [(x - m, s["foot"])] + toe + [(x - h, s["eave"]), (s["peak"], s["top"]), (x + h, s["eave"]),
                    (x + h, s["foot"]), (x + m, s["foot"]), (x + b, y), (x - b, y)], closed=True)
     end = hub_end(L["middle_guide"][-1], F["middle"][0])
     wall("middle guide", L["middle_guide"] + [end], r=1.5)
     d = L["drive"]
-    wall("drive top", d["top"])
+    wall("drive post", d["post"])
+    wall("tray", L["tray"], r=L["tray_r"])
     wall("drive foot", d["foot"], closed=True)
     wall("sling", L["sling"], mat=RUBBER, closed=True)
     wall("sling face", [L["sling"][0], L["sling"][2]], mat=KICK, face=True)

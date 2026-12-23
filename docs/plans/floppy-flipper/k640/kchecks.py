@@ -604,7 +604,7 @@ def staged(rate):
     out = {}
     S = place(60, 400, -2.0, 0, rate, cards=(3, 1, 0, 3, 0))
     S.progs = 31
-    M = place(74, 340, 0, -3.0 * 140 / rate, rate, cards=(0, 0, 0, 0, 0))
+    M = place(74, 328, 0, -3.0 * 140 / rate, rate, cards=(0, 0, 0, 0, 0))
     M.drops = 1 << 19                                     # one chip left, over the ball
     for T, clip in ((S, ksim.CL_BOOT), (M, ksim.CL_MEMFULL)):
         for _ in range(rate * 9):
@@ -653,8 +653,6 @@ def background():
     g = ImageDraw.Draw(im)
     for f in B["flippers"].values():
         g.line([(x * 2, y * 2.4) for x, y in f], fill=(200, 160, 50), width=14)
-    if B["flap"]:                                         # one-way, so not in the field above
-        g.line([(x * 2, y * 2.4) for x, y in B["flap"]], fill=(230, 180, 90), width=3)
     for x, y in B["chips"]:
         g.rectangle([(x - 8) * 2, y * 2.4 - 7, (x + 8) * 2, y * 2.4 + 7], outline=(120, 80, 150))
     for x0, y0, x1, y1 in B["displays"]:

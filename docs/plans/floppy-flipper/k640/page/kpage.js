@@ -312,7 +312,7 @@
       }
     }
     ready() { return this.S.progs === 31 && this.S.cards[0] === 3 && this.S.mode === 0; }
-    driveLit() { const S = this.S; return S.gate && S.mode === 0 && (S.dlit || S.cards[3] === 3); }
+    driveLit() { const S = this.S; return S.mode === 0 && (S.dlit || S.cards[3] === 3); }      // (its top is open whether its door is or not)
     objective() {
       const S = this.S;
       if (S.mode === 6) return "bootrun";

@@ -35,9 +35,10 @@ on the right wall (right key), `upper` at the end of the memory board's roof
 | wind | a force in a box | the fan pushes a ball in x 176-276, y 104-232 to the left; harder in Turbo |
 | capacitors | 3 bumpers | kick |
 | chips 0-23 | 24 walls that go away | touched, a chip is knocked out. Every 8th knocked out earns a part. All 24: `640K OK`, and they come back |
+| the package's leg | a solid corner | the processor's lower left corner is drawn out into the channel, so that a ball from the bus does not fall dead centre |
 | pc | a captive ball | in the processor's shaft, one dimension: struck from below it rises under gravity and falls back. Its highest point is one of five steps: NOP ADD MUL JMP HLT |
-| speaker | a floor kicker | flat until a SOUND card is fitted; then a ball rolling over it is thrown |
-| drive | a door and a scoop | shut until a DISK card is fitted. Then: holds the ball for its clip, starts a program, and sends the ball up `load` to the bus |
+| speaker | a floor kicker | under the memory's right half. Flat until a SOUND card is fitted; then a ball rolling over it is thrown, mostly back up at the chips |
+| drive | a door, a scoop and a loading tray | the front is shut until a DISK card is fitted; the top is always open, and a tray under the left of the memory rolls what falls off the chips into it. It holds the ball for its clip, starts a program if it is lit, and sends the ball up `load` to the bus |
 | bug | a moving target | walks 13 places, one every half second; struck, it is caught |
 | switch | a kickback | the BIG RED SWITCH at the foot of the left outlane; once, relit by catching the bug |
 | turbo | a button (Space) | needs a TURBO card. Steps come 5 for 4 and everything scores double; the heat bar fills in 25 s (less with more TURBO cards fitted: more cooling, so 25, 32, 40) and empties in 12; full, it trips out |

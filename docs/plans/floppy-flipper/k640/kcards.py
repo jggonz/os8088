@@ -329,13 +329,9 @@ def wall_field(X, Y):
         if n.startswith("case") or n in ("slide", "sling face"):
             continue
         q = k.shape(w, X, Y)
-        if n == "flap":                                    # a gate of wire, one way: in links, so that it is no rail
-            (ax, ay), (bx, by) = w["pts"][0], w["pts"][-1]
-            ln = np.hypot(bx - ax, (by - ay) * A)
-            u = ((X - ax) * (bx - ax) + (Y - ay * A) * (by - ay) * A) / ln
-            q = np.where((u % 8.0) < 5.2, q, 9.0)
         if n in ("shaft", "fan"):
-            q = np.maximum(q, -q - 4.0)
+            leg = (Y > (k.SH["foot"] - k.SH["knee"] - 1) * A + (X - k.fx0) * 0.6) & (X < k.fx0 + 6) if n == "shaft" else False
+            q = np.where(leg, q, np.maximum(q, -q - 4.0))  # (the leg the package stands out on is gold right through)
             if n == "fan":                                 # (its back is the case's side)
                 q = np.maximum(q, X - 309.5)
         elif n == "drive foot":
@@ -500,14 +496,15 @@ def cap(n, pose):
 def speaker(pose):
     """The cone from the front. OUT, the cap is near and the rolls crowd to the rim; IN, it is far and they crowd to it."""
     x, y = k.SPK
-    rs = dict(rest=((4.6, 6.8), (7.9, 10.1), (11.2, 13.4)), out=((7.4, 8.9), (9.8, 11.2), (12.1, 13.4)), inn=((3.4, 5.4), (6.4, 8.0), (9.0, 10.2)))[pose]
-    c, dy = dict(rest=(4.0, 0), out=(6.2, -1.0), inn=(2.4, 0.8))[pose]
-    s = [(circ(x, y, 14.0), 0, 0, 0)]
+    R = k.SPK_R
+    rs = dict(rest=((4.0, 5.9), (7.0, 8.9), (R - 5.0, R - 3.1)), out=((6.5, 7.8), (8.6, 9.8), (R - 4.4, R - 3.1)), inn=((3.0, 4.7), (5.6, 7.1), (7.9, 9.0)))[pose]
+    c, dy = dict(rest=(3.4, 0), out=(5.4, -0.9), inn=(2.1, 0.7))[pose]
+    s = [(circ(x, y, R - 3.0), 0, 0, 0)]
     if pose == "rest":
-        s = [(circ(x, y, 18.4), None, 0, 0), (ring(x, y, 15.2, 17.0), None, 3, 1)] + s
+        s = [(circ(x, y, R + 1.4), None, 0, 0), (ring(x, y, R - 1.8, R), None, 3, 1)] + s
         for j in range(8):
             a = math.pi / 8 + j * math.pi / 4
-            s.append((circ(x + 16.1 * math.cos(a), y + 16.1 * math.sin(a) / A, 1.2), None, 0, 0))
+            s.append((circ(x + (R - 0.9) * math.cos(a), y + (R - 0.9) * math.sin(a) / A, 1.2), None, 0, 0))
     for j, (a, b) in enumerate(rs):
         s.append((ring(x, y + (dy * (2 - j) / 3.0 if pose != "rest" else 0), a, b), k.rSp + j, 2, 0.5 if pose == "rest" else 1))
     out = pose == "out"
@@ -584,6 +581,28 @@ def l_drive(lit):
     q = dart((52, 373), 16, 15, (-1, 0))
     s = [(poly(q, 1.8), None, 0, 0), (poly(q, 0.4), None, 3 if lit else 1, 1)]
     return s + ([] if lit else [(poly(q, -0.9), None, 0, 0)])
+
+
+def l_drive_in(lit):
+    """The same lamp's other arrow: down, in the drive's open top."""
+    q = dart(k.INTO, 10, 12, (0, 1))
+    s = [(poly(q, 1.4), None, 0, 0), (poly(q, 0.2), None, 3 if lit else 1, 1)]
+    return s + ([] if lit else [(poly(q, -0.8), None, 0, 0)])
+
+
+def tray():
+    """The drive's loading tray and its mouth: flat plastic in outline under the solid shelf, the slot it slides a disk
+    into black. (The shelf is a wall: walls() draws it, tray_top() the groove in it.)"""
+    (x0, y0), (x1, y1) = k.TRAY
+    ap = [(x1, y1), (x0, y0), (x0 + 1, y0 + 6), (k.dx1 + 7, 363), (k.dx1, 367), (x1, 367)]
+    s = [(poly(ap, 1.0), None, 0, 0), (poly(ap, 0.0), None, 2, 0.5), (poly(ap, -1.2), None, 0, 0)]
+    return s + [(poly([(max(x, k.CX0), y) for x, y in k.MOUTH]), None, 0, 0)] + l_drive_in(False)
+
+
+def tray_top():
+    (x0, y0), (x1, y1) = k.TRAY
+    at = lambda u: (x0 + (x1 - x0) * u, y0 + (y1 - y0) * u)                                # noqa: E731
+    return [(line([at(0.16), at(0.94)], 0.85), None, 0, 0), (line([at(0.42), at(0.60)], 0.7), None, 2, 1)]
 
 
 def l_boot(lit):
@@ -849,7 +868,7 @@ def ground(card):
     S.extend(l_sign(False)), S.extend(speaker("rest"))
     # ---- the processor: a black well in its rim, the die and its bond wires
     fx0, fx1 = k.fx0, k.fx1
-    inner = (lambda X_, Y_: k.shape(k.WALLS["shaft"], X_, Y_) + 1.0), (190, 228, 268, 336)
+    inner = (lambda X_, Y_: k.shape(k.WALLS["shaft"], X_, Y_) + 1.0), (182, 228, 268, 338)
     add((inner, None, 0, 0))
     for a_, b_ in k.wires[::2]:
         add((line([a_, b_], 0.5), None, 2, 0.5))
@@ -859,7 +878,9 @@ def ground(card):
         pc, ph = dict(rom=(C2K, "chk"), ram=(("row", 0, 1), "row"), path=(("col", 0, 1), "col"), logic=(C1K, 0.5), bar=(2, 1))[kind]
         add((rect(bx0 + x0, by0 + y0, bx1 + x0, by1 + y0), None, pc, ph))
     for j in range(250, 330, 4):                           # its legs
-        add((rect(fx0 - 4, j, fx0 - 1, j + 1), None, 2, 1)), add((rect(fx1 + 1, j, fx1 + 4, j + 1), None, 2, 1))
+        if j <= k.SH["foot"] - k.SH["knee"] - 6:
+            add((rect(fx0 - 4, j, fx0 - 1, j + 1), None, 2, 1))
+        add((rect(fx1 + 1, j, fx1 + 4, j + 1), None, 2, 1))
     add((rect(k.SX0 - 1, k.SY0 - 1, k.SX1 + 1, k.SY1), None, C2K, 0.25)), add((rect(k.SX0, k.SY0, k.SX1, k.SY1), None, 0, 0))
     add((rect(k.SX0, k.SY1 - 1, k.SX1, k.SY1), None, 2, 1))
     for i in range(5):
@@ -879,7 +900,7 @@ def ground(card):
     add((Word(62, 371, "DRIVE A"), None, 3, 1))
     for i, w in enumerate(k.PROGS):
         add((Word(53, k.PRY - 1 + 9 * i, w), None, 1, 1))
-    S.extend(l_drive(False)), S.extend(l_boot(False))
+    S.extend(l_drive(False)), S.extend(l_boot(False)), S.extend(tray())
     # ---- the lower board's words, its empty socket, the pad the ball waits on
     add((rect(139, 397, 183, 406), None, 0, 0)), add((Word(141, 399, "DEBUG AREA"), None, 1, 1))
     x0, y0, x1, y1 = k.SOCK
@@ -898,7 +919,7 @@ def ground(card):
     for n, st in (("chip", chip(*k.CHIPS[0], "in")), ("heat", l_heat(0, False)), ("prog", l_prog(0, False))):
         stamps(b, card, st, *AT[n])
     draw(b, card, chip(*k.CHIPS[7], "in") + chip(*k.CHIPS[15], "in"))
-    S = fan(0) + [(Word(15, 440, "A"), None, 3, 1)]
+    S = tray_top() + fan(0) + [(Word(15, 440, "A"), None, 3, 1)]
     dw = [(p[0] - (2 if p[0] > 20 else 0), p[1]) for p in k.WALLS["drive foot"]["pts"]]
     S = [((lambda X_, Y_: np.maximum(k.shape(k.WALLS["drive foot"], X_, Y_) + 4.6, 10.2 - X_), (8, 430, 42, 464)), None, 0, 0)] + S
     S += switch("on") + [((lambda X_, Y_: k.shape(k.WALLS["sling"], X_, Y_) + 3.4, (58, 470, 102, 526)), None, 0, 0)] + sling("rest")

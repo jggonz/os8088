@@ -95,7 +95,7 @@ json.dump(out,open(${JSON.stringify(f)},"w"))`);
     const t = await p.evaluate(() => {
       k640.hold(true); const L = K640SoundLib(), g = k640.game, D = g.D.music, d = x => Uint8Array.from(atob(x), c => c.charCodeAt(0)), songs = {}, was = g.sound; for (const k in D.songs) songs[k] = d(D.songs[k]);
       const e = new L.Engine(22050, {snd: d(D.snd), songs}), y = new Float32Array(367), name = s => Object.keys(songs).find(k => songs[k] === s), TUNE = ["turnkey", "kdebug", "kmemtest", "kbench", "krecalc", "ksaver", "kboot"], bad = [], heard = {};
-      g.sound = (...m) => e.op(m); k640.start(true); g.bot = new K640Page.Auto(g.S, 24);
+      g.sound = (...m) => e.op(m); k640.start(true); g.bot = new K640Page.Auto(g.S, 11);
       let off = 0, hush = 0, long = 0, n = 0;
       for (; n < 60 * 420; n++) {
         if (n === 3000) for (let i = 0; i < 5; i++) g.setCard(i, 2);

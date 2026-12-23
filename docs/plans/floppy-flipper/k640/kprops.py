@@ -251,7 +251,7 @@ def records():
     ps = {q: C.sling(q) for q in ("rest", "kick", "back")}
     add("sling", "box", "FAST", "EV SLING", ps, box8(63, 477, 95.9, 519), play={0: [["kick", 0.11], ["rest", None]], 2: [["kick", 0.09], ["back", 0.06], ["rest", None]]}, drop="back")
     ps = {q: C.speaker(q) for q in ("rest", "out", "inn")}
-    add("speaker", "box", "FAST", "EV SPEAKER (never before a SOUND card)", ps, box8(38, 326.3, 66, 349.7),
+    add("speaker", "box", "FAST", "EV SPEAKER (never before a SOUND card)", ps, box8(k.SPK[0] - 11.8, k.SPK[1] - 10.8, k.SPK[0] + 11.8, k.SPK[1] + 10.8),
         play={0: [["out", 0.09], ["rest", None]], 1: [["out", 0.09], ["inn", 0.06], ["rest", None]], 2: [["out", 0.09], ["inn", 0.06], ["out", 0.06], ["rest", None]]},
         drop="inn", note="VGA: its rings are the lamps `speaker`, lit in the poses")
     ps = {q: C.switch(q) for q in ("on", "mid", "slam", "off")}
@@ -309,7 +309,8 @@ def records():
         lamp("op%d" % i, lambda v, i=i: C.l_op(i, v), None, "pch over its fifth, or the last PC(k) >= %d for 2 s; HALT blinks 4" % i, box8(k.OPX - 8, 300.5 - 11.4 * i - 4.6, k.OPX + 8, 300.5 - 11.4 * i + 4.6), "FAST", kind="box",
              note="the shaft's lit steps: they light under the captive ball as it passes")
     lamp("prog", lambda v: C.l_prog(0, v), C.AT["prog"][1], "progs, bit i; blinking while mode = i + 1", C.AT["prog"][0])
-    lamp("drive", C.l_drive, None, "dlit and gate, or cards[3] = 3; blinking while the head steps", box8(44, 365.4, 61, 381), kind="box")
+    lamp("drive", C.l_drive, None, "dlit, or cards[3] = 3 (its top is open, so not gate); blinking while the head steps", box8(44, 365.4, 61, 381), kind="box")
+    lamp("drive_in", C.l_drive_in, None, "as `drive`", box8(14, 351.2, 28, 364.0), kind="box", note="the same lamp's arrow in the drive's open top")
     lamp("boot", C.l_boot, None, "progs = 31 and cards[0] = 3", box8(46, 429, 88, 438), kind="box")
     lamp("heat", lambda v: C.l_heat(0, v), C.AT["heat"][1], "heat x 7 / HEAT_MAX > i; the top one blinks", C.AT["heat"][0], drop="on a Hercules short of room: the display has the bar too")
     lamp("extra", C.l_extra, None, "xlit", box8(222, 235, 238, 244), kind="box")
@@ -627,7 +628,7 @@ def f_sling(v):
 
 def f_speaker(v):
     q = {0: ["out"], 1: ["out", "inn"]}.get(v, ["out", "inn", "out"])
-    return (16, 318, 88, 358), [(0.6, {}, [], [])] + [((0.09, 0.06, 0.06)[i], dict(speaker=n), [], []) for i, n in enumerate(q)]
+    return (k.SPK[0] - 36, k.SPK[1] - 20, k.SPK[0] + 36, k.SPK[1] + 20), [(0.6, {}, [], [])] + [((0.09, 0.06, 0.06)[i], dict(speaker=n), [], []) for i, n in enumerate(q)]
 
 
 def f_drive(v):
@@ -637,7 +638,7 @@ def f_drive(v):
     read = [(0.12, dict(disk="seat"), [], [])]
     for j, (h, t_) in enumerate(((1, .11), (2, .11), (1, .17), (3, .11), (2, .11), (3, .23)) * 2):
         read.append((t_, dict(disk="seat", head="t%d" % (h if v else 0), **({} if False else {})), [], [("drive", 0)] if j % 2 == 0 else []))
-    return (0, 352, 96, 445), shut + door_ + ins + read + [(0.09, dict(disk=n), [], []) for n in ("in2", "in1")] + [(0.4, {}, [], [])]
+    return (0, 332, 96, 445), shut + door_ + ins + read + [(0.09, dict(disk=n), [], []) for n in ("in2", "in1")] + [(0.4, {}, [], [])]
 
 
 def f_card(v):
@@ -779,7 +780,7 @@ def gif(ims, secs, path):
 # ================================================================================ the checks between props, and the files
 # What goes first when a card is short: the first is the last to go. (MEMORY: KPROPS.md)
 ORDER = ("flip_left flip_right flip_upper flip_middle chip chip7 chip15 chip23 bug door switch sling cap0 cap1 cap2 level want parts op0 op1 op2 op3 op4 disk head "
-         "speaker anykey turbo card chip_out prog drive boot part fan extra heat save key_h key_a sign").split()
+         "speaker anykey turbo card chip_out prog drive boot part drive_in fan extra heat save key_h key_a sign").split()
 # Boxes that share a pixel, as they stand (none may be added unseen): the door is open for good before a disk comes
 MEET = {"door disk": ["vga", "cga", "herc"]}
 
