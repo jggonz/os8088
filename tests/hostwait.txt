@@ -273,11 +273,44 @@ tests/ethernet.py                  poll       21  # main's Browser 1.7 rows (#35
 
 tests/fddpage.py                   poll        1  # pre-gate census 2026-11-15 (docs/plans/soak-speed-2/flake.md); convert to a guest wait, never raise
 
+tests/ffprobe/ffp1.py              advance     3  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/ffprobe/ffp2.py              advance     9  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/ffprobe/ffp3.py              advance    14  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
 tests/fishedge.py                  advance     1  # pre-gate census 2026-11-15 (docs/plans/soak-speed-2/flake.md); convert to a guest wait, never raise
 tests/fishedge.py                  poll        1  # pre-gate census 2026-11-15 (docs/plans/soak-speed-2/flake.md); convert to a guest wait, never raise
 
 tests/fishfit.py                   advance     1  # pre-gate census 2026-11-15 (docs/plans/soak-speed-2/flake.md); convert to a guest wait, never raise
 tests/fishfit.py                   poll        1  # pre-gate census 2026-11-15 (docs/plans/soak-speed-2/flake.md); convert to a guest wait, never raise
+
+tests/flipper/ffe1.py              advance     7  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffe10.py             advance     6  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffe11.py             advance    27  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffe12.py             advance     6  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffe13.py             advance     1  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffe14.py             advance     2  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffe2.py              advance    15  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffe6.py              advance     3  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffe7.py              advance    18  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+tests/flipper/ffe7.py              passwait    2  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffe8.py              advance     2  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffe9.py              advance     1  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffk2.py              advance     6  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
+
+tests/flipper/ffocc.py             advance     2  # Floppy Flipper's checks step the guest by whole frames (guest time, never host): registered 2026-12-23 when the game first met the full tier; convert to a guest-state wait, never raise
 
 tests/fmtreach.py                  poll        2  # pre-gate census 2026-11-15 (docs/plans/soak-speed-2/flake.md); convert to a guest wait, never raise
 

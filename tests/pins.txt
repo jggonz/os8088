@@ -858,6 +858,40 @@ C apps/xmastree/xt_cgaswap.c xt_sw_seg   # the scene handed over by XMASCGA
                                          # until Continue or another scene.
                                          # A relocation proc would retire it
 
+# --- Floppy Flipper (docs/FLIPPER-SPEC.md 23, 57, 71) ---------------------------
+#
+# A game is ONE CALLBACK: ff_launch claims, reads, runs OSAPI_FSX_RUN and frees,
+# and returns to the desktop with nothing of it left but the engine.
+
+C apps/flipper/flipper.asm @ff_launch        # the LOAD's own frame inside ff_launch, before
+                                             # OSAPI_FSX_RUN: freed when that call returns
+C apps/flipper/flipper.asm @ff_getent        # a chunk of the table (map, picture, ball
+                                             # frames), claimed in ff_launch's load or in
+                                             # its OSAPI_FSX_RUN bracket and in the link
+                                             # block for the game; freed by ff_unload
+C apps/flipper/flipper.asm @ff_load          # the card's video module (op_fetch), held
+                                             # across OSAPI_FSX_RUN and dropped by
+                                             # ff_unload in the same callback
+C apps/flipper/flipper.asm op:FF_PLOAD       # the load module, fetched and dropped inside
+                                             # ff_launch's one callback, before play begins
+C apps/flipper/flipper.asm ff_scr            # the VGA's 48KB band buffer: across the load's reads
+                                             # inside ff_launch's one callback, freed there
+                                             # before play
+C apps/flipper/flipper.asm ff_link+FFL_BALL0 # the ring cards' ball frames, one game's,
+                                             # inside OSAPI_FSX_RUN; freed by ff_unload
+C apps/flipper/flipper.asm ff_hp2            # the clips behind the picture's second half,
+                                             # one game's, inside OSAPI_FSX_RUN
+C apps/flipper/flipper.asm ff_hclm           # the VGA's memory kept while help is open:
+                                             # claimed and freed by ff_help inside the
+                                             # game's OSAPI_FSX_RUN bracket
+N apps/flipper/flipper.asm op:FF_PENG        # the 50KB engine, kept from game to game while
+                                             # the window is up so that Play is quick. The
+                                             # spine binds it again when the carve moves;
+                                             # op_movable with the same proc is untried
+N apps/flipper/ffshell.inc op:FF_PSHELL      # the window's 28KB part while the window is
+                                             # up: far-called through one bound vector, so
+                                             # op_movable and a re-bind should do; untried
+
 # --- Regulus Run ----------------------------------------------------------------
 
 X apps/regulus/regulus.asm op:carve      # THE LAUNCH CLAIM (REGULUS-SPEC 2, 7.4):
