@@ -446,12 +446,19 @@ ffv_v_half:
     jz .none
     cmp dx, FV_HSLK
     jbe .none
-    mov ax, cx
+    sub dx, ax                  ; (the rows nearest the view go first, and
+    mov ax, FV_HSLK             ; those the ring has room for are not among
+    sub ax, dx                  ; the ones that show: their time is the
+    mov bx, 1000 / FV_RL        ; beam's too - a row is more than 1,000
+    mul bx                      ; counts)
+    xchg ax, cx
     add ax, FV_RL + 1
     call ffv_beam
-    FF_VERB_OUT
+    sub ax, cx
+    ja .r3
 .none:
     xor ax, ax
+.r3:
     FF_VERB_OUT
 
 ; ffv_hwin - WHEN THE SECOND BOX MAY GO DOWN: [ffv_bo], [ffv_bc]. Clobbers

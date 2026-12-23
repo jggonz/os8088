@@ -132,11 +132,12 @@ def follow(g, glass, n, halves=True):
             # second refresh, whole)
             if w and hf and not per:
                 w = min(w, glass.wrong(obs, now, pp))
-            if w and not glass.wrong(obs, h, pp, (prev, h)):
-                # right but for the ball's box, still the last image's: three
-                # flippers' lines went first and the beam was past the ball
-                # (FLIPPER-SPEC 52: for one refresh; the engine before the
-                # half-steps does it as often)
+            if w and (not hf or now["pose"] != prev["pose"]) and not glass.wrong(obs, h, pp, (prev, h)):
+                # right but for the ball's box, still or partly the last
+                # image's: sprites' lines went first and the beam was at the
+                # ball (FLIPPER-SPEC 52: for one refresh, and the engine
+                # before the half-steps does it too). In a halved image that
+                # is excused only when a sprite did change pose in it
                 c["behind"] += 1
                 c["behindh"] += bool(hf)
                 w = 0
@@ -155,7 +156,7 @@ def follow(g, glass, n, halves=True):
 
 def report(name, c):
     print("     %-28s %d images, the view moved on %d: halved on %d (%d%%), the ball with it on %d; "
-          "%d frames read, %d wrong; the ball's box behind the beam at a present: %d (%d of them halved); %d late"
+          "%d frames read, %d wrong; the ball's box behind the beam at a present: %d (%d halved); %d late"
           % (name, c["images"], c["moved"], c["half"], 100 * c["half"] // max(1, c["moved"]), c["ball"],
              c["frames"], c["torn"], c["behind"], c["behindh"], c["late"]))
 
@@ -250,6 +251,25 @@ def run(card, images, first, box2=False):
         m.run(); m.advance(frames=20); m.pause()
         c = follow(g, glass, 60)
         report("attract's pan", c)
+        ok &= not c["torn"] and c["half"] == c["moved"] and not c["late"]
+        # ...and the pan made to go at 16 lines an image: no step of the model
+        # is between a present and the next image's rows, so on the CGA they
+        # are ready while the half-view still shows where they fall
+        s1 = g.ebase + g.word(g.eat("ffe_l") + A["FFL_DESC"]) + A["FFP_CAM1"] + A["FFPC_S"]
+        old = m.read(s1, 2)
+        for sp in (16, 32):
+            m.write(s1, struct.pack("<H", sp))
+            m.bp_exec(g.eat("..@ffe_t_end"))
+            cam = []
+            for _ in range(20):
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+                cam.append(g.state()["cam"])
+            if 16 in [abs(a - b) for a, b in zip(cam, cam[1:])]:
+                break
+        c = follow(g, glass, 90)
+        m.write(s1, old)
+        report("the pan at 16 lines an image", c)
         ok &= not c["torn"] and c["half"] == c["moved"] and not c["late"]
         m.run(); m.key("Escape"); m.advance(frames=30)
         print("     %s: %s" % (card, "every frame is the table at its line" if ok else "FAILED"))
