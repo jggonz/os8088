@@ -12,6 +12,14 @@ same way (whatever step an image it has), where no ball is drawn; and the
 game again with the fine scroll off, where no image may be halved.
 
     python3 tests/flipper/ffe12.py [cga|herc ...] [--images N] [--from N]
+    python3 tests/flipper/ffe12.py --every [cga|herc ...]
+
+--every: THE SAME GAME AT EVERY REFRESH with the fine scroll (FLIPPER-SPEC 99.4):
+each image is a refresh of its own and the view goes by lines. Each finished
+frame is held to the table from the image's own line, with its ball; the smallest
+step met is a line on the CGA and two on the Hercules; attract's pan moves half a
+row in each of a frame's two images; and the key that goes back to half refresh
+leaves the view on a whole row.
 
 A sprite that is changing pose is not judged in the frames round its change
 (ffe2.py --played judges those), nor are the two displays (ffe9.py does).
@@ -158,6 +166,35 @@ def follow(g, glass, n, hmax=0):
     return c
 
 
+def follow1(g, glass, n):
+    """n images at every refresh: each one's frame, finished, at the next present"""
+    m = g.m
+    c = dict(images=0, moved=0, torn=0, behind=0, late=g.state()["miss"])
+    steps, older, prev, poses = {}, None, None, []
+    m.bp_exec(g.eat("..@ffe_t_end"))
+    for i_ in range(n):
+        m.run()
+        assert m.wait_stop(60) == "breakpoint", "image %d of %d never came" % (i_, n)
+        obs, now = glass.pic.observed(m), g.state()
+        poses = (poses + [now["pose"]])[-4:]
+        if prev is not None:
+            c["images"] += 1
+            d = now["cam"] - prev["cam"]
+            steps[d] = steps.get(d, 0) + 1
+            c["moved"] += bool(d)
+            w = glass.wrong(obs, prev, poses)
+            if w and older is not None and not glass.wrong(obs, prev, poses, (older, prev)):
+                c["behind"] += 1                   # (the ball's box alone, behind the beam: as in follow)
+                w = 0
+            if w:
+                c["torn"] += 1
+                glass.tell("at every refresh", w, prev, " (from %d; the next %d)" % (older["cam"] if older else -1, now["cam"]))
+        older, prev = prev, now
+    m.bp_exec()
+    c["late"] = g.state()["miss"] - c["late"]
+    return c, steps
+
+
 def report(name, c):
     print("     %-28s %d images, the view moved on %d (%d by a step the card halves): halved on %d (%d%% of them), the ball with it on %d; "
           "%d frames read, %d wrong; the ball's box behind the beam at a present: %d (%d halved); %d late"
@@ -177,6 +214,75 @@ def script(g, inputs):
 def fine(g, on):
     cur = g.m.read(g.eat("ffe_set"), 1)[0]
     g.m.write(g.eat("ffe_set"), bytes([cur | A["FFS_FINE"] if on else cur & ~A["FFS_FINE"]]))
+
+
+def every(card, images, first):
+    d = ffe1.T.card_desc(card)
+    row = d["cam3"]["row"]
+    with ffe2.boot(card) as ui:
+        g = ffe1.Game(ui, card)
+        g.start()
+        m = g.m
+        pic = ffe1.Picture(card)
+        ffe1.check(g, pic, 4)
+        glass = Glass(g, pic)
+        ffe2.normals(g)
+        out = subprocess.run([sys.executable, "-c", ffe2.RECORD2, str(ffe2.SIM), str(ffe2.RATE[card]),
+                              str(first + images + 40), "4"], check=True, capture_output=True, text=True).stdout
+        inputs, _ = json.loads(out)
+        m.pause()
+        m.write(g.eat("ffe_tn"), struct.pack("<H", 0))
+        m.write(g.eat("ffe_tgo"), b"\2")
+        m.bp_exec(g.eat("..@ffe_t_tbatch")); m.run()
+        assert m.wait_stop(60) == "breakpoint"
+        m.bp_exec()
+        m.write(g.eat("ffe_set"), bytes([m.read(g.eat("ffe_set"), 1)[0] | A["FFS_FINE"] | A["FFS_RATE2"]]))
+        print("==== %s: every refresh, the view by lines: every finished frame" % card)
+        tot, hist = None, {}
+        for at in range(0, images, ffe2.RUN):
+            k = min(ffe2.RUN, images - at)
+            script(g, inputs[at:at + k])
+            c, h = follow1(g, glass, 2 * k - 3)
+            while m.read(g.eat("ffe_tgo"), 1)[0] != 4:
+                m.run(); m.advance(frames=4); m.pause()
+            tot = c if tot is None else {n: tot[n] + c[n] for n in c}
+            for v, n in h.items():
+                hist[v] = hist.get(v, 0) + n
+        small = min(abs(v) for v in hist if v)
+        print("     the game: %d images, the view moved on %d, %d wrong; the ball's box behind the beam %d; %d late (this machine's)\n"
+              "       lines an image: %s" % (tot["images"], tot["moved"], tot["torn"], tot["behind"], tot["late"],
+                                           "  ".join("%d: %d" % v for v in sorted(hist.items()))))
+        ok = not tot["torn"] and tot["behind"] <= tot["images"] // 50 and small == row and any(v % d["rowl"] for v in hist)
+        # the view between two rows, and back to half refresh by the key
+        g.m.write(g.eat("ffe_tgo"), b"\0")
+        a = g.eat("ffe_cam")
+        cam = g.word(a) // d["rowl"] * d["rowl"] - row
+        m.write(a, struct.pack("<H", cam))
+        m.write(g.eat("ffe_set"), bytes([m.read(g.eat("ffe_set"), 1)[0] | A["FFS_STILL"]]))
+        m.key("Digit1", down=True, up=False)
+        m.run(); m.advance(frames=8); m.key("Digit1", down=False, up=True); m.advance(frames=8); m.pause()
+        now = g.word(a)
+        print("     half refresh by its key, the view at line %d: at %d now" % (cam, now))
+        ok &= now % d["rowl"] == 0 and not m.read(g.eat("ffe_set"), 1)[0] & A["FFS_RATE2"]
+        # attract's pan
+        m.write(g.eat("ffe_set"), bytes([m.read(g.eat("ffe_set"), 1)[0] & ~A["FFS_STILL"] | A["FFS_RATE2"]]))
+        m.write(g.eat("ffe_clip"), b"\xff")
+        m.write(g.eat("ffs_state"), struct.pack("<H", A["FFST_OVER"]))
+        m.write(g.eat("ffa_auto"), b"\1")
+        m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
+        for _ in range(40):
+            m.run(); m.advance(frames=4); m.pause()
+            if m.read(g.eat("ffe_attr"), 1)[0]:
+                break
+        else:
+            assert False, "attract did not begin"
+        m.run(); m.advance(frames=60); m.pause()
+        c, h = follow1(g, glass, 100)
+        print("     attract's pan: %d images, %d wrong; lines an image: %s" % (c["images"], c["torn"], sorted(h.items())))
+        ok &= not c["torn"] and set(h) <= {-row, 0, row} and h.get(row, 0) + h.get(-row, 0) > 60
+        m.run(); m.key("Escape"); m.advance(frames=30)
+        print("     %s: %s" % (card, "every frame is the table at its line" if ok else "FAILED"))
+        return ok
 
 
 def run(card, images, first, attract=True):
@@ -284,10 +390,11 @@ if __name__ == "__main__":
     ap.add_argument("cards", nargs="*", default=["cga", "herc"])
     ap.add_argument("--images", type=int, default=256)
     ap.add_argument("--from", dest="first", type=int, default=0, help="images of the game played unread first")
+    ap.add_argument("--every", action="store_true", help="the ball and the view at every refresh")
     a = ap.parse_args()
     ffe1.OUT.mkdir(parents=True, exist_ok=True)
     ffe2.build()
     ok = True
     for card in a.cards:
-        ok = run(card, a.images, a.first) and ok
+        ok = (every if a.every else run)(card, a.images, a.first) and ok
     sys.exit(0 if ok else 1)

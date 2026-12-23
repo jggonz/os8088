@@ -1291,7 +1291,9 @@ def card_desc(card):
     its chase starts EARLIER instead (`fastu`, `edgeu`).
 
       cam1, cam2   the speeds at half refresh and at every refresh (half of
-                   them an image, and TURN twice as many images):
+                   them an image, and TURN twice as many images), in whole
+                   rows; cam3 at every refresh with the fine scroll, where a
+                   row's lines need not move together (FLIPPER-SPEC 99.4):
         s          the rule's 2, 4, 8, 16
         up, dn     the card's TOP SPEED each way: the rule's CHASE, and the
                    move for a held ball or a clip
@@ -1299,9 +1301,11 @@ def card_desc(card):
                    (step 7) when it is within edgeu, edged of that edge
         tv         a ball faster than this may turn the camera back (step 8)
         turn       images before a move against the last
+        row        lines: every speed and every place the view goes to is a
+                   multiple of it
     """
-    def cam(s, up, dn, fastu, fastd, tv, turn):
-        return dict(s=s, up=up, dn=dn, fastu=fastu, fastd=fastd, tv=tv, turn=turn)
+    def cam(s, up, dn, fastu, fastd, tv, turn, row=1):
+        return dict(s=s, up=up, dn=dn, fastu=fastu, fastd=fastd, tv=tv, turn=turn, row=row)
     if card == "herc":
         # 312 lines of 936 at 25 frames a second, a row 4 lines. A row gained
         # is 8.0k clocks (FLIPPER-SPEC 10), and more when the picture must
@@ -1319,8 +1323,9 @@ def card_desc(card):
         # model's autoplay: never out of view.
         return dict(tlines=936, view=312, rowl=4, top=0, maxline=624,
                     zt=78, zb=234, near=16, edgeu=156, edged=156, cut=NOCUT, keep=44, show=12,
-                    cam1=cam([4, 8, 16, 28], 28, 28, 24, 24, 8, 9),
-                    cam2=cam([4, 4, 8, 16], 16, 16, 12, 12, 4, 18),
+                    cam1=cam([4, 8, 16, 28], 28, 28, 24, 24, 8, 9, 4),
+                    cam2=cam([4, 4, 8, 16], 16, 16, 12, 12, 4, 18, 4),
+                    cam3=cam([2, 4, 8, 14], 14, 14, 12, 12, 4, 18, 2),
                     slack=0, topg=0, yk=int(round(936 / 720 * 65536)),
                     # (ART: CLIPS-RULE's 6 lines are 9.4 here - three whole rows)
                     art=12, dres=DRES[card], dmode=1, disp=[(x // 4, herc_line(y)) for x, y in DISPLAYS])
@@ -1328,6 +1333,7 @@ def card_desc(card):
              zt=50, zb=150, near=10, edgeu=24, edged=24, cut=40, keep=28, show=8,
              cam1=cam([2, 4, 8, 16], 24, 24, 16, 16, 4, 12),
              cam2=cam([1, 2, 4, 8], 12, 12, 8, 8, 2, 24),
+             cam3=cam([1, 2, 4, 8], 12, 12, 8, 8, 2, 24),
              slack=0, topg=0, yk=int(round(600 / 720 * 65536)),
              art=6, dres=DRES[card], dmode=1, disp=[(x // 4, y) for x, y in DISPLAYS])
     # (dmode: EVERY OTHER LINE on every card, the VGA too since 2026-12-23 - the
@@ -1350,8 +1356,9 @@ def card_desc(card):
         # rows, the rule's 24. 120,000 images of the model's autoplay: never
         # out of view.
         d.update(view=192, rowl=2, maxline=408, zt=48, zb=144, edgeu=96, cut=NOCUT,
-                 cam1=cam([2, 4, 8, 16], 16, 24, 12, 16, 4, 10),
-                 cam2=cam([2, 2, 4, 8], 8, 12, 6, 8, 2, 20),
+                 cam1=cam([2, 4, 8, 16], 16, 24, 12, 16, 4, 10, 2),
+                 cam2=cam([2, 2, 4, 8], 8, 12, 6, 8, 2, 20, 2),
+                 cam3=cam([1, 2, 4, 8], 8, 12, 6, 8, 2, 20),
                  slack=12, topg=16)
     return d
 
@@ -1367,20 +1374,22 @@ def desc_chunk(card, cov=0):
     assert 0 < d["near"] < d["zt"] < d["zb"] < d["view"] - d["near"]
     for n in ("maxline", "top", "zt", "zb", "near", "edgeu", "edged", "cut", "keep", "show", "slack", "topg"):
         w(A["FFP_" + n.upper()], d[n])
-    for key, c in (("FFP_CAM1", d["cam1"]), ("FFP_CAM2", d["cam2"])):
+    for key, c in (("FFP_CAM1", d["cam1"]), ("FFP_CAM2", d["cam2"]), ("FFP_CAM3", d["cam3"])):
         o = A[key]
-        s = c["s"]
+        s, rowl = c["s"], c["row"]
+        assert d["rowl"] % rowl == 0 and rowl in (1, 2, 4)
         # the steps are whole rows and climb; no step is past the card's top
         # speed either way, so the rule's "never past the zone's edge" is the
         # only thing that slows one; the speeds fit the 1/256 line compare
         assert len(s) == 4 and all(v % rowl == 0 and v > 0 for v in s + [c["up"], c["dn"]])
         assert all(x <= y for x, y in zip(s, s[1:])) and s[3] <= min(c["up"], c["dn"]) < 128
-        assert d["slack"] == 0 or d["slack"] % rowl == 0
+        assert d["slack"] == 0 or d["slack"] % d["rowl"] == 0
         for i in range(4):
             w(o + A["FFPC_S"] + 2 * i, s[i])
         w(o + A["FFPC_UP"], c["up"]); w(o + A["FFPC_DN"], c["dn"])
         w(o + A["FFPC_FASTU"], c["fastu"] * 256); w(o + A["FFPC_FASTD"], c["fastd"] * 256)
         w(o + A["FFPC_TV"], c["tv"] * 256); w(o + A["FFPC_TURN"], c["turn"])
+        w(o + A["FFPC_ROW"], rowl)
     struct.pack_into("<I", b, A["FFP_YK"], d["yk"])
     w(A["FFP_RATE"], RATES[card]); w(A["FFP_FPS"], FPS[card])
     w(A["FFP_DRES"], d["dres"]); w(A["FFP_DMODE"], d["dmode"]); w(A["FFP_DPOSE"], DPOSE[card])

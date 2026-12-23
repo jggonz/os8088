@@ -48,14 +48,20 @@ def _move_to(c, t, sp):
     c["dir"], c["since"] = dr, 0
 
 
-def step(d, c, line, av, up, playing, clip=None, rate2=False):
+def speeds(d, rate2, fine=False):
+    """The card's speeds in force: at every refresh with the fine scroll by lines
+    and not by rows (FLIPPER-SPEC 99.4)."""
+    return d["cam3" if fine else "cam2"] if rate2 else d["cam1"]
+
+
+def step(d, c, line, av, up, playing, clip=None, rate2=False, fine=False):
     """One image. line: the ball's card line, or the line a held ball will
     next appear on; av: the ball's speed, 1/256 line an image, and up: it is
     rising; playing: a ball is in play; clip: the line the clip's camera
     answered, or None. -> the view's top line. c["why"] says which of the
     rule's steps made the move (for the checks)."""
-    sp = d["cam2"] if rate2 else d["cam1"]
-    rowl, top, bot, view = d["rowl"], d["top"], d["maxline"], d["view"]
+    sp = speeds(d, rate2, fine)
+    rowl, top, bot, view = sp["row"], d["top"], d["maxline"], d["view"]
     c["why"] = ""
     if c["since"] < BIG:
         c["since"] += 1
@@ -107,7 +113,7 @@ def step(d, c, line, av, up, playing, clip=None, rate2=False):
     if n != cam:
         c["dir"], c["since"] = _sgn(n - cam), 0
     if line < n - d["cut"] or line >= n + view + d["cut"]:
-        n = max(top, min(bot, (line - view // 2) // rowl * rowl))
+        n = max(top, min(bot, (line - view // 2) // d["rowl"] * d["rowl"]))
         c["why"] = "cut"
     c["cam"] = n
     return n
@@ -124,8 +130,8 @@ class Judge:
     inside TURN images but by step 8's exception; no move over the card's
     top speed that way but step 9's cut."""
 
-    def __init__(self, d, rate2=False):
-        self.d, self.sp = d, (d["cam2"] if rate2 else d["cam1"])
+    def __init__(self, d, rate2=False, fine=False):
+        self.d, self.sp = d, speeds(d, rate2, fine)
         self.play = self.out = self.worst = self.rev = self.turned = self.fast = self.cuts = 0
         self.images = self.moves = 0
         self.last, self.at = 0, -BIG
@@ -203,7 +209,7 @@ json.dump(out, sys.stdout)
 """
 
 
-def alone(card, images, rate2=False, seed=11):
+def alone(card, images, rate2=False, seed=11, fine=False):
     """The rule on the model's own autoplay, no guest: -> a Judge."""
     sys.path.insert(0, str(ROOT / "tools"))
     import fftable as T
@@ -213,12 +219,12 @@ def alone(card, images, rate2=False, seed=11):
     rows = json.loads(subprocess.run(
         [sys.executable, "-c", RECORD, str(ROOT / "docs/plans/floppy-flipper/sim"), str(rate),
          str(images), str(per), str(seed)], check=True, capture_output=True, text=True).stdout)
-    c, j = new(d), Judge(d, rate2)
+    c, j = new(d), Judge(d, rate2, fine)
     for i, (y, vy, playing) in enumerate(rows):
         line = ((y >> 8) * d["yk"]) >> 16
         av = (abs(vy) * per * d["yk"]) >> 16 if playing else 0
         cam0 = c["cam"]
-        step(d, c, line, av, vy < 0, playing, rate2=rate2)
+        step(d, c, line, av, vy < 0, playing, rate2=rate2, fine=fine)
         j.image(i, cam0, c["cam"], line, playing, c["why"])
     return j
 
@@ -226,8 +232,8 @@ def alone(card, images, rate2=False, seed=11):
 if __name__ == "__main__":
     n = int(sys.argv[1]) if len(sys.argv) > 1 else 40000
     for card in ("vga", "cga", "herc"):
-        for r2 in (False, True):
-            j = alone(card, n, r2)
-            print("==== %s, the ball at %s refresh: %s" % (card, "every" if r2 else "half", j.report()))
+        for r2, fine in ((False, False), (True, False), (True, True)):
+            j = alone(card, n, r2, fine=fine)
+            print("==== %s, the ball at %s refresh%s: %s" % (card, "every" if r2 else "half", ", the fine scroll" if fine else "", j.report()))
             for line in j.said[:6]:
                 print("       " + line)

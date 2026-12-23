@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 15
+FF_ABI      equ 16
 
 ; WHAT A TABLE ADDS (its constants, props, regions, events) is a file of its own,
 ; FF_TABINC, which the table's program names (ffeh.asm, ffk640.asm) and nothing
@@ -576,39 +576,40 @@ FFP_SLACK   equ 26              ; lines an image the ring's slack takes with
 FFP_TOPG    equ 28              ; a ball this near the new view's top holds
                                 ; an upward step to FFP_SLACK
 FFP_CAM1    equ 30              ; the speeds (FFPC_*) at half refresh...
-FFP_CAM2    equ 50              ; ...and at every refresh
-FFP_YK      equ 70              ; 16.16: card line = square y times this
-FFP_RATE    equ 74              ; the model's steps a second on this card
-FFP_FPS     equ 76              ; displayed frames a second
-FFP_DRES    equ 78              ; THE DISPLAY'S RESERVE (FLIPPER-SPEC 15): PIT
+FFP_CAM2    equ 52              ; ...and at every refresh
+FFP_YK      equ 74              ; 16.16: card line = square y times this
+FFP_RATE    equ 78              ; the model's steps a second on this card
+FFP_FPS     equ 80              ; displayed frames a second
+FFP_DRES    equ 82              ; THE DISPLAY'S RESERVE (FLIPPER-SPEC 15): PIT
                                 ; counts of a frame kept for what follows
                                 ; the display's write - rows, the ball, the
                                 ; sound - from the frame's measured parts
-FFP_DMODE   equ 80              ; the display's lines to begin with (ffdmd's
+FFP_DMODE   equ 84              ; the display's lines to begin with (ffdmd's
                                 ; FDM_*: 0 every line, 1 every other)
-FFP_DISP    equ 82              ; two displays, upper then lower: a pair of
+FFP_DISP    equ 86              ; two displays, upper then lower: a pair of
                                 ; words each - its first byte in a line
                                 ; (a VGA address), its first card line
-FFP_DPOSE   equ 90              ; ...and the reserve MORE in a frame a flipper
+FFP_DPOSE   equ 94              ; ...and the reserve MORE in a frame a flipper
                                 ; changes pose in
-FFP_DSHIFT  equ 92              ; ...and what a unit of fd_write's budget is
+FFP_DSHIFT  equ 96              ; ...and what a unit of fd_write's budget is
                                 ; taken to cost: 4 << this clocks (the
                                 ; module's unit, and on the 6845 cards the
                                 ; row's lines to the ring after it)
-FFP_DLINES  equ 94              ; a display's lines on this card (48, or the
+FFP_DLINES  equ 98              ; a display's lines on this card (48, or the
                                 ; Hercules's 72): with FFP_DISP its box, for
                                 ; "a display is whole in view" (FLIPPER-SPEC 43)
-FFP_ART     equ 96              ; lines of the table a display is shown with,
+FFP_ART     equ 100             ; lines of the table a display is shown with,
                                 ; above and below its dots: its frame and two
                                 ; more (sim/CLIPS-RULE.md's ART: 6; on the
                                 ; Hercules 12, whole rows)
-FFP_COV     equ 98              ; THE COVER (FLIPPER-SPEC 60): the offset of the
+FFP_COV     equ 102             ; THE COVER (FLIPPER-SPEC 60): the offset of the
                                 ; card's cover block (FFCV_*) in the segment
                                 ; it rides - the VGA's ball chunk (FFL_BALL0),
                                 ; the picture's first band on the others
                                 ; (FFL_IMG0), behind what that chunk held. 0:
                                 ; the table has no cover
-FFP_SIZE    equ 100
+FFP_CAM3    equ 104             ; the speeds at every refresh WITH THE FINE SCROLL
+FFP_SIZE    equ 126             ; (FLIPPER-SPEC 99.4): by lines and not by rows
 
 ; --- THE COVER BLOCK (FLIPPER-SPEC 60): what stands above the floor, a bit a
 ; pixel in the card's own bytes. A ball ON THE FLOOR is not drawn where a bit
@@ -655,7 +656,7 @@ FFCV_BOXW   equ 6
 FFCV_FINEV  equ 13824           ; the unpacked map's room in each module,
 FFCV_FINEC  equ 13824           ; bytes: FFCV_PAD and every zone's lines
 FFCV_FINEH  equ 20992           ; must fit (tools/fftable.py refuses)
-; the camera's speeds at one ball rate, lines an IMAGE (whole rows)
+; the camera's speeds at one ball rate, lines an IMAGE: multiples of FFPC_ROW
 FFPC_S      equ 0               ; the four steps (the rule's 2, 4, 8, 16)
 FFPC_UP     equ 8               ; THE TOP SPEED going up: the chase's, and a
 FFPC_DN     equ 10              ; held ball's or a clip's move - and down
@@ -665,7 +666,9 @@ FFPC_FASTD  equ 14              ; image, is chased (the rule's 16; less on a
 FFPC_TV     equ 16              ; ...and one faster than this may turn the
                                 ; camera back at once (step 8's 4), 1/256 line
 FFPC_TURN   equ 18              ; images before a move against the last one
-FFPC_SIZE   equ 20
+FFPC_ROW    equ 20              ; what a line the view goes to is brought to: a scroll
+                                ; row's lines, or fewer (a power of 2)
+FFPC_SIZE   equ 22
 
 ; --- FFC_PATH: the scripted path (square units, 8.8 a HALF step) ---------------
 FFA_NSEG    equ 0               ; word

@@ -2072,6 +2072,15 @@ ffe_keys:
     xor ah, FFS_PATH
 .k7:
     mov [ffe_set], ah
+    mov cl, ah                  ; (a view between two rows is every refresh's with the
+    not cl                      ; fine scroll, and no other setting's: FLIPPER-SPEC 99.4)
+    test cl, FFS_RATE2 | FFS_FINE
+    jz .kr
+    mov bx, [ffe_l + FFL_DESC]
+    mov cx, [bx + FFP_ROWL]
+    neg cx
+    and [ffe_cam], cx
+.kr:
     test al, 16                 ; P: THE PAUSE (FLIPPER-SPEC 21). No step is
     jz .none                    ; taken while FFS_STILL stands, so the model's
     mov al, FFX_PAUSE           ; clock - and every clock read off it: the
@@ -2876,15 +2885,16 @@ ffe_yline:
     mov ax, cx
     ret
 
-; ffe_zone - DI = a line, BX = the card's FFC_DESC: AX = the line the view
+; ffe_zone - DI = a line, BX = the card's FFC_DESC, SI = the speeds in force
+; (FFPC_*): AX = the line the view
 ; goes to for it by the camera's rule 3 - the nearest that has DI in the zone,
-; brought to a whole row and kept inside top..bottom; the view's own line
+; brought to a whole row (FFPC_ROW) and kept inside top..bottom; the view's own line
 ; when DI is in the zone already. (ffe_camera's, and attract's leave for the
 ; plunger: ffattr.inc.) Clobbers CX
 ffe_zone:
     mov ax, di
     sub ax, [ffe_cam]           ; AX = where the line is in the view
-    mov cx, [bx + FFP_ROWL]
+    mov cx, [si + FFPC_ROW]
     dec cx
     cmp ax, [bx + FFP_ZT]
     jge .h1
@@ -2958,6 +2968,9 @@ ffe_camera:
     test byte [ffe_set], FFS_RATE2
     jz .r1
     lea si, [bx + FFP_CAM2]
+    test byte [ffe_set], FFS_FINE ; (...and with the fine scroll by lines, not rows:
+    jz .r1                      ; FLIPPER-SPEC 99.4)
+    lea si, [bx + FFP_CAM3]
 .r1:
     cmp word [ffe_since], 0FFFFh ; images since the camera last moved
     je .s1
