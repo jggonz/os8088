@@ -58,7 +58,7 @@ function k640(B) {
     if (b.st === 'wait' && edge) { g.emit('launch'); g.carry(t.trace, 1.3, q => ride(q, 300, -1), 'launch') }
     else if (b.st === 'bus') { const o = g.onbus; b.x += o.d * 120 / 140; if (b.x < 24) { o.d = 1; o.laps++ } if (o.d > 0 && b.x > 152) { o.d = -1; o.laps++ }
       if (b.x <= 158 && (edge & 3 || o.laps > 4)) { let i = 0; slots.forEach((x, k) => { if (Math.abs(x - b.x) < Math.abs(slots[i] - b.x)) i = k }); g.free(slots[i], 40, 0, 60); g.busy = g.t; fit(g, i, true) } }
-    else if (edge & 4) { if (g.fit[4]) turbo(g); else g.say('NO TURBO CARD') }
+    if (edge & 4 && (b.st === 'bus' || b.st === 'free')) { if (g.fit[4]) turbo(g); else g.say('NO TURBO CARD') }
     g.heat = Math.min(1, Math.max(0, g.heat + (g.turbo ? 1 / 25 : -1 / 12) / 140));
     if (g.heat >= 1 && g.turbo) { turbo(g); g.say('OVERHEATED'); g.emit('hot') } };
   function fit(g, i, bus) { const lit = i === g.want; pts(g, (lit ? 5000 : 1000) * (bus ? 1 : 2));
