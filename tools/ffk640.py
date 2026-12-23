@@ -1220,6 +1220,15 @@ def sound():
     return bytes(rider), m + b"\xff\xff" * (last + 1), bytes(out), ["640K has no song yet: its bank is Event Horizon's"]
 
 
+def help_words():
+    """The help pages (k640/khelp.py: its words, FLIPPER-SPEC 66.8)."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("khelp", DIR / "khelp.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m.chunk()
+
+
 def shots():
     """The desktop window's pictures: ffshart's cuts, of this table."""
     import ffshart
@@ -1242,11 +1251,11 @@ F_EV["last"] = F.A["FFEV_LAST"]
 
 def describe():
     """This table into fftable: from here fftable.build() is 640K's."""
-    F.use(A=A, TABLE=dict(name=b"640K", code="ffk640"), NEEDKB=dict(vga=254, cga=242, herc=336), DISPLAYS=DISPLAYS, CYCLES=[],
+    F.use(A=A, TABLE=dict(name=b"640K", code="ffk640"), NEEDKB=dict(vga=254, cga=244, herc=340), DISPLAYS=DISPLAYS, CYCLES=[],
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk,
           coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store,
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,
-          clip_blob=lambda card=None: None, attract_chunk=lambda: None,
+          clip_blob=lambda card=None: None, attract_chunk=lambda: None, help_words=help_words,
           ball_pixels=ball_pixels, ball_chunk=ball_chunk, ball_palette=ball_palette, _ball=lambda: (None, _Poles()),
           POLE0=tuple(ball_()["start"]), flip_store6=flip_store6, second_ball=lambda: second_ball()[0], keep_whole=keep_whole)
     return F

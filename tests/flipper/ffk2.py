@@ -250,6 +250,134 @@ def frames(card):
     ffe2.frames(card)
 
 
+def halves(card, images=256):
+    """THE SCROLL IN HALF-STEPS on this table (FLIPPER-SPEC 67): ffe12.py's look
+    at the finished frame of every refresh, over this table's own game - with the
+    loose things and the second box of the ball over them."""
+    import ffe12
+    ffe2.SIM, ffe2.RECORD2, ffe2.BATCH = KDIR, RECORD2, BATCH
+    class HGame(Game):
+        def __init__(self, *a):
+            super().__init__(*a)
+            HPicture.g = self
+
+    class HPicture(Picture):
+        def observed(self, m):                    # (a CGA's registers are the look's)
+            return self.seen(m, self.g)[0] if self.busy() else super().observed(m)
+
+        def bbox(self, o, e):
+            o = o.copy()
+            o[o == 9] = e[o == 9] if o.shape == e.shape else 9
+            return super().bbox(o, e)
+
+        def busy(self):
+            self.in_ = not getattr(self, "in_", False)
+            return self.in_
+    ffe2.boot, ffe2.normals, ffe1.Game, ffe1.Picture = boot, normals, HGame, HPicture
+    return ffe12.run(card, images, 0, attract=False)
+
+
+def pages(card):
+    """THE HELP PAGES of this table (FLIPPER-SPEC 66.8): H with a ball in flight,
+    each page forward and round against sim/ffhelp.py's own render of the chunk in
+    K640.FFT over the table as the card holds it, then shut: the claims, the cover's
+    map, the VGA's memory and the engine as they were (ffe11.py's checks), and the
+    glass right in the images that follow."""
+    import ffe11
+    np = ffe11.np
+
+    class Help(ffe11.Help):
+        def __init__(self, g):
+            self.g, self.m, self.card = g, g.m, g.card
+            f = (ffe1.B / "K640.FFT").read_bytes()
+            for i in range(struct.unpack_from("<H", f, T.A["FFT_NCHUNK"])[0]):
+                cid, _, fl, _, off, plen, ulen = struct.unpack_from("<BBBBIHH", f, T.A["FFT_DIR"] + 16 * i)
+                if cid == T.A["FFC_HELP"]:
+                    self.raw = ffe11.os88lz.decompress(f[off:off + plen], ffe11.os88lz.LZ4, ulen) if fl & T.A["FFDF_LZ4"] else f[off:off + plen]
+            self.raw = bytes(self.raw)
+            assert self.raw == ffk640.help_words(), "the file's pages are not khelp.py's"
+            self.d, self.pic, self.spr = ffe11.ffhelp.decode(self.raw), Picture(self.card), T.sprites(self.card)
+            self.tl, self.bad, self.times = {"vga": 600, "cga": 600, "herc": 936}[self.card], [], []
+            self.room = T.A["FFCV_FINE" + {"vga": "V", "cga": "C", "herc": "H"}[self.card]]
+
+        def expected(self, pose, lit=None):
+            keep, self.pic.d = self.pic.d, dict(self.pic.d, view=self.tl)
+            out = self.pic.expect(dict(cam=0, pose=pose, hide=1, skin=0, loose=[]))
+            self.pic.d = keep
+            return out
+
+        def page(self, k):
+            want = self.render(k, self.table(), self.font())
+            if self.card == "vga":              # (its four colours are entries of the table's)
+                own = np.arange(256)
+                own[240:244] = list(self.raw[4:8])
+                r = ffe11.ffhelp.render("vga", dict(self.d, colours=[(i, i, i) for i in range(4)]), k,
+                                        np.dstack([self.table(), np.ones((600, 320), np.uint8), np.full((600, 320), 77, np.uint8)]), self.font())
+                want = np.where(r[..., 2] == 77, r[..., 0], own[240 + (r[..., 0] >> 2).clip(0, 3)])
+            if self.card == "cga":              # (its accent is white: ffhelp.inc)
+                r = dict(self.d, foot=self.d["foot"], pages=[dict(p, items=[tuple(v.replace("\x02", "\x03") if isinstance(v, str) else v
+                                                                               for v in it) for it in p["items"]]) for p in self.d["pages"]])
+                r["foot"] = "\x03" + r["foot"]
+                keep, self.d = self.d, r
+                want, self.d = self.render(k, self.table(), self.font()), keep
+                want[23 * 8:, 35 * 8:] = np.where(want[23 * 8:, 35 * 8:] == 1, 3, want[23 * 8:, 35 * 8:])
+            n = int((self.screen() != want).sum())
+            M.write_png_rgb(str(ffe1.OUT / ("help-k640-%s-%d.png" % (self.card, k + 1))), *self.m.fbuf())
+            if n:
+                self.fail("page %d: %d pixels are not the reference's" % (k + 1, n))
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m = g.m
+        m.advance(frames=30)
+        m.key("Space"); m.advance(frames=500)     # (a ball on its way)
+        h = Help(g)
+        h.to("..@ff_t_frame")
+        s = dict(eng=m.read(g.ebase, g.e["ffe_end"]), mod=m.read(g.vbase, g.v["ffv_end"]), heap=h.heap(), st=g.state())
+        if card == "vga":
+            s["vram"] = h.vram()
+        else:
+            s["table"], s["stale"] = h.table(), 1
+        if not m.read(g.vat("ffv_cvmask"), 1)[0]:  # (no cover: its map is never read, and is help's leavings)
+            h.same_ = lambda: g.v.update(ffv_cov=g.v["ffv_end"])
+        m.bp_exec()
+        m.key("KeyH", down=True, up=False)
+        h.to(ffe11.HWAIT)
+        h.release("KeyH")
+        n = len(h.d["pages"])
+        for k in range(n + 1):
+            h.to(ffe11.HWAIT)
+            h.page(k % n)
+            if k < n:
+                h.turn("ArrowRight")
+        m.key("KeyH", down=True, up=False)
+        h.to("..@ff_t_frame")
+        getattr(h, "same_", lambda: None)()
+        if card == "vga" and s["mod"][g.v["ffv_lln"]]:
+            m.write(g.vat("ffv_lln"), b"\0")      # (it was so before)
+        h.same(s, "after help")
+        m.bp_exec()
+        m.key("KeyH", down=False, up=True)
+        pic, bad, seen, hist = h.pic, 0, 0, []
+        if card == "herc":
+            ffe1.check(g, pic, 4)                 # (finds where the Hercules's field sits)
+        m.bp_exec(g.eat("..@ffe_t_end"))
+        for _ in range(60):
+            m.run()
+            assert m.wait_stop(60) == "breakpoint"
+            obs, now = pic.seen(m, g)
+            if hist:
+                seen += 1
+                bad += min(pic.judge(obs, st, now) for st in hist) > 0
+            hist = (hist + [now])[-2:]
+        m.bp_exec()
+        m.run()
+        print("==== %s: 640K's help: %d pages and round, %s; %d images of play after it, %d wrong"
+              % (card, n, "all the reference's, and all as it was" if not h.bad else "%d WRONG" % len(h.bad), seen, bad))
+        m.key("Escape"); m.advance(frames=30)
+    return not h.bad and not bad
+
+
 class Picture(ffe1.Picture):
     """ffe1's, but every colour is judged - this table's turning ones are not
     where Event Horizon's are, and all of them land in the blank - and a dark
@@ -626,6 +754,8 @@ if __name__ == "__main__":
     ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
     ap.add_argument("--steps", type=int, default=0)
     ap.add_argument("--cost", action="store_true")
+    ap.add_argument("--halves", action="store_true", help="the scroll in half-steps, every refresh's frame (cga, herc)")
+    ap.add_argument("--pages", action="store_true", help="the help pages against their reference")
     ap.add_argument("--played", type=int, nargs="?", const=600, default=0, metavar="IMAGES",
                     help="the shipped engine (build/), played: each frame against the picture")
     ap.add_argument("--hand", type=int, default=0, metavar="SEED", help="--played by kchecks.py's player")
@@ -640,6 +770,9 @@ if __name__ == "__main__":
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         sys.exit(0 if all([looks(c) if a.looks else staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
     build()
+    if a.halves or a.pages:
+        ffe1.OUT.mkdir(parents=True, exist_ok=True)
+        sys.exit(0 if all([(halves if a.halves else pages)(c) for c in a.cards]) else 1)
     ok = True
     for c in a.cards:
         if a.frames:

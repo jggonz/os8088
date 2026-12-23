@@ -28264,11 +28264,29 @@ SOAK += (
           "Is every look a VIDEO card, Turbo, BOOT and the saver give 640K the "
           "one its page has (FLIPPER-SPEC 82)?",
           (("cga", 20), ("herc", 17)))
-    + _ff("turns", ("ffe11.py",), _FF_TEST + _FF_K640 + ("build/os8088-720.img",),
+    + _ff("k640-help", ("ffk2.py", "--pages"), _FF_K640,
+          "640K's five help pages against sim/ffhelp.py's own render of its "
+          "chunk, and the game as it was when they shut (FLIPPER-SPEC 66.8)",
+          (("vga", 40), ("cga", 40), ("herc", 45)))
+    + _ff("k640-half-steps", ("ffk2.py", "--halves"), _FF_K640,
+          "The scroll in half-steps over 640K's game, with its loose things "
+          "(FLIPPER-SPEC 67)",
+          (("cga", 45), ("herc", 45)))
+    + _ff("turns", ("ffe14.py",), _FF_TEST + _FF_K640 + ("build/os8088-720.img",),
           "Event Horizon, 640K and both again on ONE engine, each held to its "
           "model: does a table find anything the last one left in the engine "
           "(FLIPPER-SPEC 85.3)? ffp_sg0 was",
-          (("herc", 55),)))
+          (("herc", 55),))
+    + _ff("help", ("ffe11.py",), _FF_SHIPPED,
+          "The ten help pages pixel for pixel against sim/ffhelp.py's own "
+          "render, opened from attract, a ball in flight and a pause, and the "
+          "game's memory the same bytes when help shuts (FLIPPER-SPEC 66)",
+          (("vga", 65), ("cga", 70), ("herc", 75)))
+    + _ff("half-steps", ("ffe12.py",), _FF_TEST,
+          "The scroll in half-steps, read at every refresh: the half line with "
+          "the ball halfway, then the whole line, no torn frame, and none "
+          "halved with the fine scroll off (FLIPPER-SPEC 67)",
+          (("cga", 45), ("herc", 45))))
 
 
 def _shared(rows, groups):

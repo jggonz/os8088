@@ -722,8 +722,8 @@ ff_shpic:
     jc .r0
     mov ax, [es:si + FFT_NEED]  ; what a launch of it takes
     mov [ff_need], ax
-    mov al, [es:si + FFT_NEED + 2]
-    mov [ff_need + 2], al
+    mov ax, [es:si + FFT_NEED + 2]
+    mov [ff_need + 2], ax
     mov cx, [es:si + FFT_NCHUNK]
     cmp cx, (FFSH_HEADB - FFT_DIR) / FFD_SIZE
     jbe .n

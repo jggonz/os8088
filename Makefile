@@ -23717,7 +23717,7 @@ FF_TABLES := ffeh ffk640
 FF_BINS := $(addprefix $(BUILD)/,$(addsuffix .bin,$(FF_MODS)))
 FF_TBINS := $(addprefix $(BUILD)/,$(addsuffix .bin,$(FF_TABLES)))
 FF_INC := $(wildcard apps/flipper/*.inc)
-FF_TABLESRC := $(wildcard docs/plans/floppy-flipper/sim/ffsim.py docs/plans/floppy-flipper/sim/eh.table.json docs/plans/floppy-flipper/sim/eh.table.bin docs/plans/floppy-flipper/sim/fftable.py docs/plans/floppy-flipper/sim/attract.json docs/plans/floppy-flipper/art/eh-vga-plate.png docs/plans/floppy-flipper/art/eh-cga-plate.png docs/plans/floppy-flipper/art/eh-herc-plate.png docs/plans/floppy-flipper/ehart.py docs/plans/floppy-flipper/ehlayout.py docs/plans/floppy-flipper/ball/ffball.py docs/plans/floppy-flipper/art/props/* docs/plans/floppy-flipper/art/eh-cover*)
+FF_TABLESRC := $(wildcard docs/plans/floppy-flipper/sim/ffsim.py docs/plans/floppy-flipper/sim/eh.table.json docs/plans/floppy-flipper/sim/eh.table.bin docs/plans/floppy-flipper/sim/fftable.py docs/plans/floppy-flipper/sim/attract.json docs/plans/floppy-flipper/sim/help.json docs/plans/floppy-flipper/art/eh-vga-plate.png docs/plans/floppy-flipper/art/eh-cga-plate.png docs/plans/floppy-flipper/art/eh-herc-plate.png docs/plans/floppy-flipper/ehart.py docs/plans/floppy-flipper/ehlayout.py docs/plans/floppy-flipper/ball/ffball.py docs/plans/floppy-flipper/art/props/* docs/plans/floppy-flipper/art/eh-cover*)
 flipper: $(BUILD)/flipper.o88 $(FF_TBINS)
 	python3 tools/ffsize.py --build $(BUILD) --tables
 $(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm $(FF_INC) | $(BUILD)

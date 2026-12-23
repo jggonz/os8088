@@ -32,6 +32,7 @@ ffe_display:
     cmp word [ffth + FFTH_WORDS], 0
     jne .on                     ; (a table with no words yet: its displays dark)
     mov byte [ffe_dpend], 0
+    mov byte [ffe_note], 0      ; (nor has it one to show help's refusal on)
     ret
 .on:
     ; --- THE CLIP (sim/CLIPS-RULE.md "Start, wait, stop, end", ported:
@@ -185,6 +186,16 @@ ffe_display:
     mov ax, 0200h
     jmp .sig
 .l13:
+    mov al, [ffe_note]          ; help could not be had (FLIPPER-SPEC 66): why,
+    or al, al                   ; for as long as the spine said
+    jz .l13n
+    mov ah, 5
+    dec byte [ffe_note + 1]
+    jz .l13m
+    jmp .sig
+.l13m:
+    mov byte [ffe_note], 0
+.l13n:
     call ffa_words              ; ATTRACT (ffattr.inc): its page of words
     jc .sig
     call [ffth + FFTH_PAGEQ]    ; A PAGE OF THE TABLE'S OWN, for a ball that waits:
@@ -403,6 +414,13 @@ ffe_dline1:
     mov si, [ffe_l + FFL_TEXT]  ; (the page's one: PLUNGE FOR)
     add si, [si + FFW_SKILL]
 .d1b:
+    cmp byte [ffe_dsig + 1], 5
+    jne .d1c
+    mov si, ffe_ntext
+    cmp byte [ffe_dsig], FFEN_DISK
+    je .d1c
+    add si, 2 * FFW_COLS
+.d1c:
     call ffa_text               ; ATTRACT (ffattr.inc): a page's two lines
     mov ax, 0301h               ; the first line, bright...
     test byte [ffe_dpend], 2

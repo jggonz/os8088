@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 12
+FF_ABI      equ 13
 
 ; WHAT A TABLE ADDS (its constants, props, regions, events) is a file of its own,
 ; FF_TABINC, which the table's program names (ffeh.asm, ffk640.asm) and nothing
@@ -27,6 +27,9 @@ FFM_NVERB   equ 5               ; byte: verbs in the table that follows
 FFM_SIZE    equ 6               ; word: image + bss, bytes (derived: the
                                 ; module's own end label)
 FFM_VERB    equ 8               ; word offsets, FFM_NVERB of them
+FFM_HROOM   equ 44              ; a VIDEO module's ROOM for the help pages
+                                ; (FLIPPER-SPEC 66): word, its offset (on a
+                                ; paragraph), and word, its bytes
 FFM_CARD    equ 48              ; a VIDEO module's card block (FFK_*)
 
 ; --- how a verb is entered (FLIPPER-SPEC 5.2) --------------------------------
@@ -67,6 +70,11 @@ FFE_KMAPP   equ FFE_TABP + 2    ; ...and of the 16 bytes OSAPI_KEY_MAP fills
                                 ; before every FFE_FRAME
 FFE_SCOREP  equ FFE_KMAPP + 2   ; ...and two words: where the score is, and the
                                 ; best since the game was opened (dwords)
+FFE_NOTEP   equ FFE_SCOREP + 4  ; ...and of a word the spine sets to have the
+                                ; display say a line of the engine's own: low
+                                ; which (FFEN_*), high the frames it stays
+FFEN_DISK   equ 1               ; help is not on the disk in the drive
+FFEN_MEM    equ 2               ; no memory for it
 FFE_HEADSZ  equ 21504           ; 42 sectors: the head is read in one read
 FFX_GO      equ 0               ; FFE_FRAME: go on
 FFX_LEAVE   equ 1               ; ...Esc or F: leave the bracket
@@ -154,7 +162,35 @@ FFV_DLATE   equ 15              ; THE DISPLAYS IN THE TIME A FRAME HAS LEFT
                                 ; (FFV_BALLW), bit 1: rows were written, bit
                                 ; 2: rows of the display shown were; AH =
                                 ; the rows still waiting, both displays
-FFV_NVERB   equ 16
+FFV_HALF    equ 16              ; THE SCROLL IN HALF-STEPS (FLIPPER-SPEC 67; the
+                                ; ring cards). CX = 0: the next FFV_FLIP shows
+                                ; the view from line AX, not FFV_ROWS's; 1:
+                                ; FFV_ROWS's, from the next refresh (written
+                                ; with the half-view's frame begun); 2: the
+                                ; box FFG_BOX2 composed, onto the glass, AX =
+                                ; the PIT counts since the present's rise: CF
+                                ; = 1 and nothing written while the beam is
+                                ; in the way; 3 (after a halved image): AX =
+                                ; the line FFV_ROWS will be told -> AX = the
+                                ; count its rows must wait for (0: none)
+FFV_HELP    equ 17              ; THE HELP PAGES (FLIPPER-SPEC 66), AH = FFHV_*,
+                                ; from the spine's own loop with no FFE_FRAME
+                                ; between OPEN and SHUT. The chunk is in the
+                                ; module's room (FFM_HROOM) at its first byte
+                                ; and the kernel's glyphs 32 to 126 at its last
+                                ; FFH_GLYB
+FFHV_OPEN   equ 0               ; DX = the claim (the VGA's: FFH_VGAB bytes)
+                                ; -> CF = 1: no chunk of ours, nothing done;
+                                ; else AL = its pages
+FFHV_PAGE   equ 1               ; AL = a page, from 0
+FFHV_SHUT   equ 2               ; the game's screen again, and the room's map
+FFHV_MEND   equ 3               ; the room's map alone
+FFHV_TICK   equ 4               ; the next retrace waited for, and the
+                                ; palette's cycles in it
+FFV_NVERB   equ 18
+FFH_GLYB    equ 95 * 8
+FFH_TAIL    equ 896             ; the room's end: the glyphs, the module's notes
+FFH_VGAB    equ 64384           ; 200 lines of 320, and the ball's box
 FFV_DALL    equ 576             ; a budget that writes the whole display
                                 ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)
 FFG_NEWVIEW equ 1               ; FFV_BALLC SI bit 0: clip to the view
@@ -164,6 +200,9 @@ FFG_FLOOR   equ 4               ; ...bit 2: the ball is ON THE FLOOR, under
                                 ; what the table's cover says stands above it
                                 ; (FLIPPER-SPEC 60). Clear on the ramp - and
                                 ; in a long image, which has no room for it
+FFG_HALF    equ 8               ; ...bit 3: clip to FFV_HALF's view
+FFG_BOX2    equ 16              ; ...bit 4: compose the SECOND box: the first
+                                ; stays FFV_BALLW's, this one is FFV_HALF's
 FFR_ROW0    equ 1               ; FFV_BALLC's AL bit 0: the box is near the
                                 ; view's top; write it first, interrupts off
 FFR_NONE    equ 2               ; ...bit 1: nothing to write this image
@@ -198,6 +237,23 @@ FFLD_LINK   equ 6               ; ES:0 = the table's code (FFC_CODE), CX = its
                                 ; CF = 1: not for this engine
 FFLD_NVERB  equ 7
 
+; --- a video module's header, up to its card block: the same in every one, by
+; the names each gives its verbs -----------------------------------------------
+%macro FFV_HEADER 0
+    db 'FFM', 'V', FF_ABI, FFV_NVERB
+    dw ffv_end
+    dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
+    dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
+    dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
+    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate, ffv_v_half
+    dw ffv_v_help
+    times FFM_HROOM - ($ - $$) db 0
+    dw ffv_cov, FFCOV_ROOM      ; (help's room: FLIPPER-SPEC 66)
+ %if $ - $$ != FFM_CARD
+  %error "a video module's card block follows FFM_HROOM's two words"
+ %endif
+%endmacro
+
 ; --- cards --------------------------------------------------------------------
 FFK_VGA     equ 0
 FFK_CGA     equ 1
@@ -218,7 +274,10 @@ FFK_VRHOLD  equ 10              ; word: reads running the bit must stay set
 FFK_B0      equ 12              ; word: scan lines from the rise the wait
                                 ; takes to the view's first line
 FFK_LINE    equ 14              ; word: a scan line, in 1/16 PIT counts
-FFK_SIZE    equ 16
+FFK_HMAX    equ 16              ; word: the largest HALF-step, in lines, a view
+                                ; is given under a ball that moves
+                                ; (FLIPPER-SPEC 67; 0: none)
+FFK_SIZE    equ 18
 FFKF_PAL    equ 1               ; has palette steps (FFV_PAL is worth calling)
 FFKF_CLI    equ 2               ; interrupts off from the rise through the
                                 ; palette, every image (the VGA)
@@ -292,7 +351,8 @@ FFT_H       equ 12              ; word: ...and height, world lines
 FFT_NAME    equ 14              ; 16 bytes, NUL padded
 FFT_RSVD    equ 30              ; two bytes, 0
 FFT_NEED    equ 32              ; a byte a card (FFK_*): what a launch claims, in
-                                ; 2KB, the engine apart; and a byte 0
+                                ; 2KB, the engine apart; and a byte, the KB of a
+                                ; launch's first read: the head and FFC_CODE
 FFT_DIR     equ 36              ; the directory: FFD_SIZE bytes an entry
 
 FFD_ID      equ 0               ; byte FFC_*
@@ -446,9 +506,22 @@ FFA_MAXG    equ 16              ; groups the engine runs
 FFAP_WHEN   equ 0               ; byte: 1 = only once a game has been played
 FFAP_TEXT   equ 1               ; two lines of FFW_COLS, as an objective's
 FFAP_SIZE   equ 1 + 2 * FFW_COLS
-FFC_CODE    equ 28              ; THE TABLE'S OWN CODE, every card's: an image and
+FFC_CODE    equ 29              ; THE TABLE'S OWN CODE, every card's: an image and
                                 ; its fixups (tools/fftlink.py, fftab.inc), read
                                 ; into a claim, linked, and the claim given back
+; --- HELP (FLIPPER-SPEC 66; sim/HELP.md has the bytes) -------------------------
+FFC_HELP    equ 28              ; the help pages, stored, every card's: read
+                                ; when H is pressed, by no launch
+FFHC_N      equ 1               ; byte: pages (byte 0 is the format, 1)
+FFHC_OWN    equ 3               ; byte: 1, the VGA's colours are entries of the
+                                ; table's own palette, not colours for 240 to 243
+FFHC_RGB    equ 4               ; ...the four: 12 bytes of colours, or 4 entries
+FFHC_FOOT   equ 16              ; word: the foot line
+FFHC_PAGE   equ 18              ; a word a page; behind them the glyphs, 80h up
+FFHI_PICT   equ 1               ; an item's kind
+FFHI_BOX    equ 2
+FFHI_TAG    equ 3
+FFHI_TEXT   equ 4
 FFC_REGIONS equ FFC_COLL        ; (the regions ride in FFC_COLL #1)
 FFT_MAPB    equ 48000           ; a level's map bytes: 160 x 300 cells
 FFT_REGB    equ 12000           ; the regions grid's: 80 x 150

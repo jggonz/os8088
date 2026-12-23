@@ -157,14 +157,14 @@ inside its picture (the tool refuses one that does not).
 
 ## The bytes
 
-One chunk for every card. Proposed: id 27, `FFC_HELP`, card 255, stored
-packed (the engine track assigns the id; 26 is proposed for attract's).
+One chunk for every card. Id 28, `FFC_HELP`, card 255, stored
+packed.
 Words are low byte first; offsets are from the chunk's first byte.
 
     +0    byte    1 (this format)
     +1    byte    N, the pages
     +2    byte    G, the table's own glyphs (text codes 80h to 80h + G - 1)
-    +3    byte    0
+    +3    byte    0, or 1: the VGA's four are entries of the table's own palette, four bytes at +4
     +4    12 bytes  the VGA's ground, text, accent and mark: red, green, blue of 0-63 each (DAC 240-243)
     +16   word    where the foot line's text is
     +18   N words   where each page is

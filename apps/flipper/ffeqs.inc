@@ -26,7 +26,6 @@ KS_DOWN     equ 50h
 KS_ENTER    equ 1Ch
 KS_S        equ 1Fh
 KS_F        equ 21h
-KS_H        equ 23h
 KS_ALT      equ 38h
 KS_N        equ 31h
 KS_L        equ 26h

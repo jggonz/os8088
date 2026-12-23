@@ -132,7 +132,8 @@ loop.
 | 5 | byte: verbs |
 | 6 | word: the module's image and bss, bytes |
 | 8 | word offsets of the verbs |
-| 32 | a video module's card block (5.6) |
+| 44 | a video module's room for the help pages: word offset, word bytes (`FFM_HROOM`, section 66) |
+| 48 | a video module's card block (5.6) |
 
 The spine checks magic, kind, ABI and verb count when it binds a part and
 refuses the launch with a sentence otherwise.
@@ -159,6 +160,7 @@ engine's 16 bytes, the BIOS's typed keys drained, `FFE_FRAME`.
 | `FFV_POSE` | a flipper is to be shown in another pose (section 13). Asked before the image it changes in is composed |
 | `FFV_DSHOW`, `FFV_DTEXT`, `FFV_DCLIP` | the display (section 15) |
 | `FFV_DLATE` | both displays in the time a frame has left before its sync (section 55) |
+| `FFV_HELP` | the help pages, from the spine's own loop (section 66) |
 
 The engine never tests which card it is on: what differs is behind these
 verbs or is data in the card block.
@@ -218,7 +220,7 @@ one `OSAPI_FILE_READ_SEQ` each, so the cursor runs on from one to the next.
 `'FFT1'`, byte `FF_ABI`, byte cards, word chunks, word head length, word
 width and height in world units, 16 bytes of name, two bytes 0, then
 `FFT_NEED`: a byte a card, what a launch claims in units of 2KB without the
-engine, and a byte 0.
+engine, and a byte, the KB of a launch's first read (section 85.3).
 
 ### 6.3 A directory entry (16 bytes)
 
@@ -243,9 +245,11 @@ destination, decoded down (SPEC.md 20.13.7).
 | 22 | `KONST`: the physics constants for the card's step rate (`FFQ_*`) | yes | read |
 | 23 | `TRIG`: SIN (1,024 words), ATAN (1,024 bytes), the 64 normals | no | read |
 | 24 | `FLIP`: where a card's flipper poses are and how big (`FFJ_*`, section 13). The poses themselves ride with the art: one more `ART` band on VGA, the tail of the last band on the others | yes | read |
-| 28 | `CODE`: the table's own code and its fixups (section 85) | no | linked at a launch |
+| 28 | `HELP`: the help pages (section 66) | no | read when H is pressed |
+| 29 | `CODE`: the table's own code and its fixups (section 85), the first behind the head | no | linked at a launch |
 | 18-21 | rules script, display scenes, music, lamps | | reserved |
 | 26 | `SHOT`: the table's picture for the desktop window, the file's last chunks (section 57.2) | one a desktop | read by the window, by no launch |
+| 28 | `HELP`: the help pages, `sim/HELP.md`'s bytes (section 66) | no | read when H is pressed, by no launch |
 
 ### 6.5 Art
 
@@ -376,6 +380,7 @@ accounts.
 
 The camera and the ball always step together. A camera stepping every
 refresh under a ball drawn every other one would shake the ball on the glass.
+A half-step of the view is a half-step of the ball too (section 67).
 
 ### 8.3 Settings
 
@@ -388,7 +393,8 @@ refresh under a ball drawn every other one would shake the ball on the glass.
 | 1, 2 | the ball at half refresh, or at every refresh |
 | S | fine scroll on or off (CGA and Hercules) |
 | P | the ball paused |
-| T | the scripted path in place of the game (H: at half speed) |
+| T | the scripted path in place of the game |
+| H | the help pages (section 66) |
 | Esc, F | leave |
 
 The map skips E0 prefixes (SPEC.md 9.7.3), so an enhanced keyboard's grey
@@ -3977,9 +3983,8 @@ file with no such chunk plays: attract pans, no lamp moves and the display
 says what it did. `FF_ABI` is not raised (an older file is still read and
 an older engine skips the chunk).
 
-**A stopgap, `HELP_UNPORTED`** in `tools/fftable.py`: the page `PRESS H /
-FOR HELP` is left out of the chunk until the help pages are in the engine
-(H is still a development key there).
+(The page `PRESS H / FOR HELP` was left out until the help pages existed; it
+is in since section 66, and the chunk is 370 bytes.)
 
 ### 64.2 When it runs
 
@@ -4158,7 +4163,7 @@ record already saved keeps what it says (`FFY_VER` is not raised: it would
 throw the disk's best scores away). The VGA has no fine scroll: its box is
 greyed and its module never reads the bit.
 
-**What it does in a game: nothing that moves.** `ffv_fine` (ff6845.inc)
+**What it did in a game until section 67: nothing that moves.** `ffv_fine` (ff6845.inc)
 sets R5 so the picture is drawn lower by the lines of the scroll row not
 yet scrolled: `rows' lines - 1 - (line mod rows' lines)`. Every speed of the
 DEAD ZONE camera is whole rows on both cards (CGA 2, 4, 8, 16 of 2-line
@@ -4181,10 +4186,10 @@ without R5's line or two); `ffe1.py` itself still turns it on for its
 fine-scroll images. So in play the default is covered by those images and
 by `ffe10.py` alone.
 
-**What would make it show in play (not built: the camera's speeds are the
-owner's chosen feel).**
+**What would make it show in play.**
 
-- *A slowest speed of half a row* (CGA 1 line an image, Hercules 2; or 1
+- *A slowest speed of half a row*, not built, the camera's speeds being the
+  owner's chosen feel (CGA 1 line an image, Hercules 2; or 1
   line on the Hercules). The engine's side is the speeds' table in
   `tools/fftable.py` and the rule's "whole row" rounding in `ffe_zone` and
   step 9; the modules already take any line. It costs nothing a frame (one
@@ -4192,20 +4197,416 @@ owner's chosen feel).**
   camera settles: it would creep the last lines where it now stops a row
   short of the zone's edge. The trace of the camera (`ffe2.py --camera`)
   and `sim/CAMERA.md` would change with it.
-- *The same speeds, placed every refresh*: at half refresh an image is two
-  refreshes, and a 2-line step could show as 1 and 1 (the Hercules's 4 as 2
-  and 2) by a second start address and R5 at the frame's first rise. That
-  is the one that makes every scroll in the game twice as smooth at the
-  speed it has now; it needs the gained rows written before the FIRST rise
-  where they now have until the second, a new video verb at the mid rise,
-  and the ball's box moved with the picture - a round of its own, and the
-  frames that are late today would be the ones at risk.
+- *The same speeds, placed every refresh*: built, in an order of its own:
+  **section 67**. It is what the option does now, on both cards.
 
 **Probes locked when a game ended are not shown in attract** (section 62
 left it open): they are props that are not lamps, so the entry asks their
 first pose. `ffe10.py` ends its game with two locked and holds every such
 prop to its first pose on every image of attract (Hercules: poses 1, 1, 0
 while GAME OVER stood; 0, 0, 0 from the image attract began).
+
+## 66. The help pages
+
+The owner (2026-12-22): "When they hit H, show a set of help screens they can
+page through ... draw this rect of the board at this spot on screen and then
+text beside/above/below that art". The pages, their items and every byte of
+the chunk are the table track's `docs/plans/floppy-flipper/sim/HELP.md`
+(written by `sim/ffhelp.py`, which also draws the reference). This section is
+where that runs in the game.
+
+### 66.1 Who runs it
+
+**The spine, in a loop of its own** (`flipper.asm` `ff_help`), between two
+calls of `FFE_FRAME`. While help is open the engine is not called at all: no
+step, no camera, no clip, no message, no attract clock, no wheel - every one
+of those moves in `FFE_FRAME` and nowhere else, so "the game stands" needs no
+code and cannot be got wrong by a later feature of the frame. (The other
+route, attract's "no step, no ball, the view not moved" path inside the
+frame, runs the display, the wheel, the rows and the ball's compose over a
+screen that is not the table's, and each would have needed its own test.)
+
+- **H going down** opens it, from any state, when the table's file has pages
+  (`FFC_HELP`); in a table with none nothing is looked at.
+- **Left arrow, Left Shift, Z**: the page before. **Right arrow, Right
+  Shift, slash, M**: the page after. They wrap. **H or Esc** shuts it. All on
+  the key's going down, off the key map and the typed keys as a frame's are
+  (section 22); every other key is read and dropped.
+- It opens at the page it was last shut on (`[ff_hpage]`, for a launch).
+- **A key pressed under help is nobody's until it has come up**: the keys
+  down as help shuts that were not down as it opened are kept out of the
+  engine's map, and out of the typed Esc and F that leave, until each is
+  seen up (`[ff_hmask]`). A flipper held right through is still held.
+- **A lost release never leaves a typed key dead.** The key map is advice
+  (SPEC.md 9.7): a key whose break is lost reads as down, and its next press
+  is then no edge in the map. A key that is held types again within half a
+  second and ten times a second after, so a code typed after 0.77 s with none
+  (`FF_SILENT`, 14 ticks) is a press whatever the map says: for help's own
+  keys, for H in the game, and for a key left masked at the shut
+  (`ff_fresh`). What a held key typed during the disk's read or a page's
+  drawing does not count. A Shift types nothing: one whose break is lost
+  comes right when it is next pressed and let go, as in a game. So a flipper
+  Shift held as help opens, let go under it and its break lost, is up when
+  the game goes on until that Shift is tapped; it cannot be told from one
+  still held, which has to stay up (a ball may be cradled on it).
+  **Met, and not explained:** on MartyPC's VGA H's break was not seen in
+  about one run of the check in four, always the same one (the same guest
+  clock after it, to the cycle), and in none of 500 random releases or 120
+  openings made to look for it. Every break traced reached int 09h, one of
+  them 20k clocks late behind a typematic repeat.
+- The sound is paused as P pauses it (`fs_pause`) and goes on when help
+  shuts, unless P had it paused already.
+- The engine loses its H key (`FFS_SLOW`, the scripted path at half speed):
+  the setting stays for a host that writes it, the key does not.
+
+### 66.2 Where the code and the bytes are
+
+**The drawing is in each video module** (`apps/flipper/ffhelp.inc`, included
+by `ffvga.asm` and `ff6845.inc`): one verb, `FFV_HELP`. A part of its own
+would be fetched into a claim, and a Hercules game holds all eight; and the
+code needs the module's own picture, poses, start address and palette.
+
+| AH | FFV_HELP |
+|---|---|
+| `FFHV_OPEN` 0 | DX = the claim that keeps the VGA's memory (0 on the others). The chunk and the glyphs are in the module's room (below). -> CF = 1: not a chunk this build reads, and nothing has been touched; else AL = the pages |
+| `FFHV_PAGE` 1 | AL = the page, from 0: drawn |
+| `FFHV_SHUT` 2 | everything back, and the cover's map |
+| `FFHV_MEND` 3 | the cover's map alone (a read into the room failed) |
+
+**Nothing is kept for help during play but its code and 16 bytes of
+directory.** The chunk (`FFC_HELP`, 28, card `FFK_ALL`, stored) is read when H is
+pressed, into **the module's room: the cover's fine map** (section 60;
+13,824 bytes, the Hercules's 20,992), which is made from bytes that stay in
+memory and is made again when help shuts. The kernel's 760 bytes of glyphs
+are copied behind it then too (`OSAPI_FONT_GLYPHS` is legal inside a
+bracket, SPEC.md 53.7), and the module's own notes. No claim, on any card.
+
+**The disk.** One read of four clusters each time help opens, so the game's
+disk must be in the drive, as it has been since the launch read it. **It is
+asked whose disk it is first** (`OSAPI_FILE_HERE`, `OSAPI_FILE_GOTO_QM`): a
+file read by itself trusts the volume it knows, and with another floppy in the
+drive it read that disk's clusters, and the kernel's read-ahead then kept them
+after the right disk was back (met by `ffe11.py`; SPEC.md 18.9.1.1). When the
+disk is not ours, or the read fails, help does not open: the display says
+`HELP NEEDS THE / GAME DISK` for about three seconds and the game goes on.
+Keeping the chunk instead would cost 3.3KB (packed) to 4.4KB of every game on
+the card that has 41KB free, to save about a second on a key pressed a few
+times.
+
+The room is at a paragraph (`FFM_HROOM` in the module's header) so that the
+spine reads the chunk at offset 0 of a segment over it (`OSAPI_SEG`,
+`SEG_SUB`, asked once a launch).
+
+### 66.3 The screen, a card
+
+**CGA and Hercules.** A page is written straight to the glass: the ring
+cleared, the start address 0, R5 as the mode leaves it. Shutting is
+`FFV_SHOW` at the line the view was at, from the picture in RAM, and the
+ball's old footprint forgotten, so the next image draws it whole.
+
+**VGA.** A page is 200 lines at line 600, over the compose buffer, the save
+areas and the pose store. **All 64,000 bytes of those lines go to one claim,
+taken when H is pressed and given back when help shuts.** A VGA game has
+about 147KB free on a 640KB machine and six of its eight claims, so the
+claim is there; saving the lines whole costs 4KB more for a few seconds than
+picking out the poses, and makes "the video memory is what it was" one copy
+instead of a list of rectangles. The ball is taken off the table by the box
+it already keeps, and the pixels it covered go behind the 64,000 bytes, so
+no state of the ball's moves. When the claim cannot be had the display says
+`NOT ENOUGH / MEMORY FOR HELP`.
+The first page is drawn before the start address moves to it; a later one is
+drawn on the glass.
+
+The two routes not taken: reading the two pose bands from the table file
+again on shutting is two reads and two unpackings with the player waiting to
+play on, and leaves a game with no poses when the disk has gone; building
+the page in the table's own lines needs the same save for them.
+
+**The pictures are the table as the card holds it when help opens**
+(HELP.md). A prop whose change the VGA still owes to lines out of the view is
+shown as those lines are; on the ring cards the picture is brought up to date
+first.
+
+### 66.4 The lamps
+
+A page's list lights those lamps and darkens the rest, on every card, through
+what already shows a lamp: on the VGA `ffv_posereq` and the palette's window
+(two windows, waited for before the page is drawn); on the ring cards the pose
+asked for and `ffv_fresh`, which puts it in the picture the page is copied
+from. The poses the engine last asked for are kept in the room and asked for
+again on shutting, so the engine's belief is never wrong. The table's mood
+is lifted and put back the same way (the VGA's 64 colours, the CGA's
+intensity).
+
+**The palette's cycles turn** while a page stands: the spine waits a retrace
+and calls `FFV_PAL` with one refresh gone. DAC 240 to 243 take the chunk's four
+colours as help opens.
+
+### 66.5 What the engine has
+
+Two refusal lines, the same for every table, and a word the spine sets to show
+one (`FFE_NOTEP`, in the engine's header: low byte which, high byte the frames it
+stays, counted down by `ffe_display`). A table whose displays have no words yet
+(640K) has nowhere to show it: the word is cleared and the game goes on.
+
+### 66.6 The check, and what it costs (measured 2026-12-23, MartyPC)
+
+`tests/flipper/ffe11.py` (by hand, about 40 s a card) runs the shipped engine:
+refused with another disk in the drive and, on the VGA, with no memory;
+opened from attract, all ten pages forward by each of the four keys and one
+back; H, M and H with the map holding each down; opened on a paused ball with Lights Out running; opened with a ball in
+flight, four pages back, shut with Esc held. Each page, on the glass and in
+the card's memory, is `sim/ffhelp.py`'s own `render()` of the chunk in the
+table file, over the table as the card holds it; that table is the plate with
+every prop as the engine has it and the page's lamps lit; and after help the
+engine's segment (but the keys' map), the game's claims, the cover's map and
+the VGA's 262,144 bytes are what they were, the ring cards' picture is the
+table as the engine has it, and 58 images of play are right. All three cards
+pass.
+
+**It fails when help is broken** (five breaks, each put back): one line of the
+VGA's 200 not restored - 80 bytes a plane at line 799; the ball's old footprint
+kept on the CGA - no ball under the pause, 18 of 18 images; Esc's mask not
+set - the game leaves; the kept poses not asked for again - 834 pixels of the
+picture, 58 of 58 images; `FF_SILENT` made endless - M with its last break
+lost turns no page.
+
+| guest time (MartyPC; the VGA's are floors) | VGA | CGA | Hercules |
+|---|---|---|---|
+| H to the first page whole, the drive's motor stopped | 1.36 s | 1.27 s | 1.29 s |
+| ...of it the disk: whose it is, then the read | 0.36 + 0.59 | 0.43 + 0.59 | 0.35 + 0.59 |
+| ...unpacking 4,440 bytes | 0.05 | 0.05 | 0.05 |
+| ...before the page (the VGA: 64,000 bytes kept, two palette windows) | 0.20 | - | - |
+| a page drawn, the ten | 0.16 to 0.24 s | 0.20 to 0.29 s | 0.30 to 0.41 s |
+| shut: the game's screen back, then the cover's map | 0.22 + 0.07 | 0.15 + 0.07 | 0.26 + 0.10 |
+
+Opened again soon after, the kernel's read-ahead has the sectors and H to the
+page is 0.4 to 0.7 s.
+
+**Bytes.** In memory for a whole game: the video module 1,328 more on the VGA,
+1,080 on the CGA, 1,116 on the Hercules; the spine 706 and 63 of bss; the
+engine's part 100. While help is open: the VGA's claim of 64,384. On the
+disk: the chunk 3,256 bytes stored (four clusters), the package 3,494 more.
+
+### 66.7 Not done
+
+- A page turned is seen being drawn, a fifth to two fifths of a second: the
+  screen is cleared and filled down. On the VGA it could be drawn out of
+  sight only with a second claim.
+- A lamp the VGA shows is colours, so every lamp of the table follows the
+  page's list; a prop still owed to lines out of the view (a scoop, a
+  spinner) may show its last pose in a picture.
+- Not run: kern_mega, a real machine, a real card's palette. A table with no
+  pages is checked by taking Event Horizon's away.
+
+### 66.8 Whose the words are, and 640K's
+
+**Nothing of a table's help is in the package**: `ffhelp.inc` draws what the
+chunk says, and every word, picture's place and glyph is in the table's file.
+A table's tool answers `help_words()`: the chunk's bytes, or None for a table with
+no pages. Event Horizon's are `sim/help.json`; 640K's are made at every build by
+`k640/khelp.py`, five plain pages in 2,053 bytes: the keys, the bus and the cards,
+the parts, the drive and its programs, Turbo with the switch and the tilt.
+
+- **The four colours may be entries of the table's own palette** (byte 3 of the
+  chunk 1, and four entry numbers where the colours were): 640K uses all of 96 to
+  255 and has no 240 to 243 to spare. It names its displays' darkest and lightest,
+  so its pages are in the colours its VIDEO card has bought, and nothing has to be
+  put back. On the CGA such a table's accent is white: its first look is 640 dots
+  of one colour, where cyan would be every other dot.
+- Its pages list no lamps: which are lit is its own code's to say, and they stand
+  as the game has them.
+- The notes behind the chunk keep a pose for each of the 104 sprites a small card
+  may have (`FFJ_MAXSPR2`).
+- `ffk2.py --pages [card]` holds them to `sim/ffhelp.py`'s own `render()` over the
+  table as the card holds it, on the three cards, and then what `ffe11.py` asks:
+  the claims, the VGA's 262,144 bytes, the picture and the engine as they were,
+  and 59 images of play right.
+
+## 67. The scroll in half-steps (CGA, Hercules)
+
+The owner (2026-12-23), of a camera step shown as two: "If we can afford
+doing this then yes, we'll do it." At half refresh an image stands for two
+refreshes, so a view that moves 2 lines an image moved 2 and stood. Now it
+moves 1 and 1, at the same speeds: the CGA's 2 lines as 1 + 1, the
+Hercules's 4 as 2 + 2, any larger step halved. The camera's line per image
+(section 49) is the same number it was.
+
+### 67.1 What is shown when
+
+Image N's work ends before the rise it is presented at, P(N); the view's line
+goes from L(N-1) to L(N), the ball from b(N-1) to b(N).
+
+| refresh | the view's line | the ball |
+|---|---|---|
+| from P(N) | H = (L(N-1) + L(N)) / 2 | halfway from b(N-1) to b(N) |
+| the one after | L(N) | b(N) |
+
+**The half-step is at the image's own present, not at the rise before it.**
+Section 65 described the other order - the half line shown at the rise
+BETWEEN two images, with the rows it gains written before that rise. Priced
+on the replayed game (67.5) it could not be had: the model's steps are not
+over in time. Shown at P(N), everything the half-view needs is what the
+image has ready anyway, and nothing new has a deadline before the rise. Its
+price: **a moving view, and the ball in it, reach their line one refresh
+later than before** (17 ms on the CGA, 20 on the Hercules). A view that
+stands is as it was, to the refresh.
+
+**The ball needs a second write**, and has one. Left where it was, it would
+ride the table for the half-view and come back: on the glass it would move
+by half the camera's step against its own way, every refresh, whenever the
+view follows it - 4 lines on the CGA and 9 on the Hercules at the mean, 12
+and 14 at the most. That is the shake section 8.2 refuses. So the ball too
+is drawn twice, at the midpoint (the same frame of the ball, the mean of the
+two places it is SHOWN at, which holds the plunger's ride of 58.3) and then
+at its place.
+
+### 67.2 Which images
+
+`ffe_half`, before the ball is composed. All of: the fine scroll on
+(`FFS_FINE`), half refresh, a ring card, the view moved. Then
+
+- **no ball drawn in this image or the last, or a ball that has not moved
+  on the table**: the view alone is halved. One box as before; the ball
+  moves with the table, which is where it is. Attract's pan is this case,
+  and goes through the same frame with nothing of its own, whatever step it
+  has;
+- **a ball that moved**, and a step the card halves (`FFK_HMAX` in the card
+  block, the largest half-step in lines): both boxes are composed before
+  the present, when the clock says there is room: the time since the last
+  present, two composes by what the last timed image's took, and
+  `FFE_HMARG`, inside two refreshes. When there is not, **the image is shown
+  as it always was**: L(N) and b(N) at P(N), one step. The CGA halves every
+  step it has. **The Hercules halves all but the chase's 28 lines** (67.5),
+  and there the clock is not even read.
+
+**The Fine scroll option turns it on and off on both cards** (the owner,
+2026-12-23), and its default is on. Off, no image is halved: every image is
+composed and shown by the path that was there before this section, and R5
+stays at the mode's own.
+
+### 67.3 The second half, in the next frame's time
+
+`ffe_sec` does what is pending ([ffe_hf]) when the beam allows. It is asked
+after the keys, after every second step of the model, before and after the
+view's rows, and until nothing is pending before the present (or before
+another half-view is asked for):
+
+- **the view** (`FFV_HALF`, CX = 1): L(N)'s start address and R5. The 6845
+  takes both at the end of the frame it is showing, so they are written any
+  time after the half-view's frame has begun and land together at the next
+  one. Nobody waits for a rise. Past the last safe moment they are not
+  written at all: the half line stands a second refresh and `FFV_FLIP` sets
+  both for the next image;
+- **the ball's second box** (CX = 2, AX = the time): after the beam has
+  passed its last line in the half-view and before it reaches its first in
+  the next refresh - a window of more than half a refresh, which the module
+  works out from the box itself when it is composed (`ffv_hwin`). A step is
+  5k clocks and a strike 21k, so the looks do not miss it but in a frame
+  with 90k of rows; then the box waits until the beam has passed again.
+
+Both looks and writes are made with interrupts off.
+
+### 67.4 In the ring
+
+- The rows of the whole step are written before the present and, past the
+  CGA's slack, just after it, as before: the half-view shows none of the
+  latter (a step of 8 rows up or 12 down is at most 6 past it, and the
+  slack holds 6).
+- **The CGA's next rows.** The next image's rows can be written while the
+  half-view is still on the glass, and on the CGA (6 rows of slack) they
+  can fall on lines it is showing: at the view's foot going up, at its top
+  going down. `ffe_rowsw` asks the module (CX = 3) for the count at which
+  the beam is past them, less the time of the rows that go first and fall
+  on none, and waits for it. The Hercules has 13 rows and never meets it.
+- `FFV_BALLC` with `FFG_HALF` clips to the half-view, and with `FFG_BOX2`
+  composes into a second pair of buffers, leaving the first pair's boxes to
+  `FFV_BALLW`. Both boxes are made from the picture as it is for image N,
+  so a flipper's new pose is in both, and the lines owed to the glass are
+  paid at P(N) as before.
+- The displays' late pass (55) treats the midpoint as a third place of the
+  ball. The wheel's candidates already avoid all that lies between two
+  places of the ball (19), and the wheel runs after the last image's second
+  box is down.
+- `FFV_SHOW` forgets a half-view and a second box. Whatever else takes the
+  glass while the engine runs calls `ffe_sdrain` first. The help pages (66)
+  need not: the engine alone writes what is owed, it does not run while a page
+  is up, and shutting help is `FFV_SHOW` - what the engine still has down as
+  owed is then the whole line, which is right, and no box.
+
+### 67.5 Measured (2026-12-23, MartyPC)
+
+The replayed game of `ffe2.py --frames`, 768 frames at half refresh, the test
+engine; the engine before this section run beside it by the same script.
+
+**The price, before it was built.** The view moves on 348 of the CGA's 768
+images and 327 of the Hercules's. With section 65's order (the half-view at
+the rise between two images) the rows alone would have made that rise on 84%
+and 70% of them, with the ball riding the table; with a second box for the
+ball, 50% and 25%.
+
+**Images halved** (three runs a card, the ball's second box with every one):
+
+| step, lines | CGA | Hercules |
+|---|---|---|
+| 2; 4 | 37 to 38 of 40; 93 to 96 of 98 | -; 39 to 40 of 41 |
+| 8 | 89 to 91 of 97 | 54 to 56 of 59 |
+| 10, 12 | 15 of 15 | - |
+| 16 | 63 to 69 of 97 | 84 to 87 of 92 |
+| 20, 24 | 0 to 1 of 1 | 0 of 1 |
+| 28 (the chase) | - | not tried: 134 |
+| all | 301 to 306 of 348, **87%** | 179 to 181 of 327, **55%**; of the steps below the chase **93%** |
+
+**Late frames of 768:**
+
+| | the engine before | fine scroll on | off |
+|---|---|---|---|
+| CGA | 2, 2, 2 | 4, 3, 5 | 4, 3, 3 |
+| Hercules | 15, 12, 12 | 23, 17, 16 | 18, 12, 15 |
+
+The Hercules's count spreads by six from run to run of one build. Its late
+frames are the chase's: seven rows, 56k to 90k clocks, before one wait.
+**The chase is left whole because of them**: where it was halved whenever
+the clock allowed (17 to 19 images of its 134) the runs gave 26, 19 and 25.
+
+**Clocks a frame**, the mean over all 768: on the CGA 12k less idle (63k
+before, 51k now), 7k on the Hercules (67k, 60k): a second compose of 16k and
+20k and a second box of 7k, on the images that have them. Off, about 1k on
+either card: the looks that find nothing to do. On the VGA, whose frame
+only makes those looks, 9 late before and 10 now, one run each.
+
+### 67.6 The check
+
+`python3 tests/flipper/ffe12.py [cga|herc]` replays that game and reads THE
+FINISHED FRAME OF EVERY REFRESH: after the present the table from the half
+line with the ball halfway, a refresh later the table from the whole line
+with the ball at its place, pixel for pixel but for the displays and any
+sprite changing pose. Then the option off (no image halved), attract's pan,
+and that pan made to go at 16 lines an image, where no step of the model
+keeps the CGA's rows from the half-view's lines. 512 images of the game a
+card: no torn frame. Attract's pan was read at half rows and at whole rows
+an image: every image halved, none wrong.
+
+One thing it counts and does not fail, which the engine before does too
+(the Hercules 4 images of 508 in either; the CGA 0 or 1): at a present
+the ball's box can be written after the beam, when sprites' lines went
+first (52).
+
+**Broken on purpose**: R5 of the whole line in the half-view (7 of 238
+frames wrong, by up to 14,000 pixels), the second box written whatever
+the beam (19 of 109), the CGA's rows not waited for (4 of 178 in the fast
+pan).
+
+**640K too** (`ffk2.py --halves`: the same look at every refresh, over its own
+game, with the loose things and the second box over them). It needs nothing of its
+own: all of this is the engine's and the module's. 248 images a card: halved 57 of
+57 steps on the CGA, 38 of 42 on the Hercules (its 21 steps up to 24 lines, and
+those where the ball lies on the table), no frame wrong but one of 488 on the CGA
+in one run of two, 20 pixels in an image whose work ran past the first rise.
+
+Not judged by eye on a monitor, and not run on a real 6845: that the start
+address and R5, written in the middle of a frame, land together at the next
+one is what MartyPC does and what the design rests on.
 
 ## 68. The launch's song, the lamp pairs and the suite's rows (2026-12-23)
 
@@ -4275,8 +4676,8 @@ with `FF_NOBUILD=1`, so no script builds under another row. `ffe1.py` and
 hit and said Esc had not left. **`flipper-displays-herc` is red** (`ffe9.py`, section 63: rows waiting while the
 view travels; 9 to 15 images of 1,659, by which image a page turned in). The
 VGA's held after section 84, where it had not. 640K's are `flipper-k640-*`
-(`ffk2.py`: the trace, the played game, its looks) and `flipper-turns-herc`
-(`ffe11.py`, section 85.3). Not rows: `ffe7.py`'s `fm` and `refuse` arms, and
+(`ffk2.py`: the trace, the played game, its looks, its help pages, its half-steps) and `flipper-turns-herc`
+(`ffe14.py`, section 85.3). Not rows: `ffe7.py`'s `fm` and `refuse` arms, and
 `--frames`, `--cost` and `--poses` of either, which measure and judge nothing.
 
 ## 70. A second table
@@ -4465,13 +4866,13 @@ game to game; the rest is by table:
 
 | | VGA | CGA | Hercules |
 |---|---|---|---|
-| 640K, at the first frame | 197 in 5 | 235.5 in 6 | 329 in 7 |
-| 640K, at most while it loads | 246.5 | 235.5 | 329 |
-| Event Horizon, at the first frame | 216 in 5 | 309 in 7 | 394 in 7 |
-| Event Horizon, at most while it loads | 265.5 | 309 | 394 |
+| 640K, at the first frame | 198 in 5 | 238 in 6 | 333.5 in 7 |
+| 640K, at most while it loads | 247.5 | 238 | 333.5 |
+| Event Horizon, at the first frame | 217 in 5 | 311.5 in 7 | 398.5 in 7 |
+| Event Horizon, at most while it loads | 266.5 | 311.5 | 398.5 |
 
 - The VGA holds a 48KB band buffer while it loads.
-- 640K's on the Hercules: the module 40, the collision map with the bank 51,
+- 640K's on the Hercules: the module 44, the collision map with the bank 51,
   the regions grid behind the poses and the blur frames 35 and 64, the picture
   in two, the ball 58.
 - **A table's file says what it wants** (`FFT_NEED`, a byte a card: `NEEDKB` in
@@ -4714,14 +5115,16 @@ The last 34,816 bytes of the engine's part are the table's (`ffe_tab`,
               free
     far end   the head: header, directory, and only this card's small chunks
 
-A launch reads the file's whole head there in one read; the load module's
-`FFLD_HEAD` packs what this card reads to the far end; `FFC_CODE` is read into a
-claim; `FFLD_LINK` copies it in, links it and refuses what does not fit; the claim
-is given back. Another table's launch is the same over the last one's, so the
+**The first read takes the head and the code together**: `FFC_CODE` is the first
+chunk behind the head, and the header's `FFT_NEED` ends in how many KB the two are
+(the window has read it by then; a launch that has not reads the head alone and the
+code by itself). The code is unpacked into a claim; the load module's `FFLD_HEAD`
+packs what this card reads of the head to the far end; `FFLD_LINK` copies the code
+in, links it and refuses what does not fit; the claim is given back. Another table's launch is the same over the last one's, so the
 engine is fetched once a sitting. **What a table sets in the engine must be set or
 zeroed at every launch**, for the last table's is still there: `FFE_INIT` zeroes
 the physics' words (`ffp_z0` to `ffp_z1`) with its own. 640K began with Event
-Horizon's `ffp_sg0` until it did. `tests/flipper/ffe11.py` plays Event Horizon,
+Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 640K, Event Horizon and 640K on one engine, each held to its model.
 
 ### 85.4 Sizes
