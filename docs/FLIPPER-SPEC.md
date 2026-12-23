@@ -5852,6 +5852,22 @@ were right. What was found, by the clocks of every write in the images concerned
 The dearest 5% of frames moved by -2.3k to +0.6k clocks over the four pairs of 90.5, no
 more than one build's runs differ.
 
+### 90.7 Spare time that ran past its sync, and a new page's rows (2026-12-23)
+
+Found when 640K's attract (64.7) met this section: ten late frames of 1,314 on the
+CGA and twelve of 1,014 on the Hercules, where there had been none, in frames with 35k
+clocks to spare.
+
+- **`ffv_fresh` in a frame's spare time stops at the first sprite it has not the time
+  for**, and puts it behind the others. It used to price every one that was left:
+  attract's lamps change by the dozen out of the view, and the list was 10k to 14k
+  clocks past the sync.
+- **The rows a display's writer changed are trimmed from the held ones once**
+  (`ffv_dtrim`), not a row at a time: about 4k clocks of a page that is new all over,
+  which had put one page turn of Event Horizon's attract a refresh late on the CGA.
+
+Late now, one run each: 640K CGA 0, Hercules 1; Event Horizon none on either.
+
 ## 91. The step and the tables' code, a second pass (2026-12-23)
 
 What section 12.5 began. Nothing here changes a value of either model.
@@ -6015,6 +6031,10 @@ table is full sooner and no frame's work pays for it.
 
 A key map that is the last frame's word for word - most frames - has no edge in it, and
 the model's input is the last one: one compare of eight words for thirty-one tests.
+
+The first map after a launch always counts as new (`ffa_init`): attract holds the start
+keys for down until it has looked at a map, and with none looked at the first Enter,
+R or Space of the sitting did nothing.
 
 ### 92.5 The camera
 

@@ -53,6 +53,7 @@ B = ROOT / "build"
 
 def disk(name, *files):
     out = OUT / name
+    OUT.mkdir(parents=True, exist_ok=True)
     subprocess.run(["python3", "tools/os88disk.py", "-o", str(out), "--size", "360", "--folder", "SYSTEM/APPDATA",
                     *map(str, files)], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     return out
