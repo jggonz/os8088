@@ -102,6 +102,10 @@ class Game:
         assert err == 0, "the launch answered error %d" % err
         self.ebase = self.word(self.at("ff_eds")) << 4
         self.vbase = self.word(self.at("ff_vds")) << 4
+        # (FF_NOCOVER=1: the cover switched off in the running module, to hold
+        # a figure beside the same build's with it - FLIPPER-SPEC 60.6)
+        if __import__("os").environ.get("FF_NOCOVER") and "ffv_cvmask" in self.v:
+            m.write(self.vat("ffv_cvmask"), b"\0")
         m.run()
         hz = M.GUEST_HZ
         return ((t1 - t0) / hz, sum(spans(hits, "..@ff_t_read0", "..@ff_t_read1")) / hz,
