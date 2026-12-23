@@ -86,7 +86,7 @@ MAT_WALL, MAT_RUBBER, MAT_KICK = 1, 2, 3
  EV_WORM, EV_RAMP_IN, EV_RAMP_DONE, EV_RAMP_BACK, EV_INLANE, EV_OUTLANE, EV_KICKBACK, EV_DRAIN,
  EV_LAUNCH, EV_MOON, EV_FLIP, EV_FEED, EV_NUDGE, EV_EJECT, EV_SERVE, EV_LOCK, EV_MODE, EV_SINGULARITY,
  EV_HORIZON, EV_LANES, EV_ORBIT_DONE, EV_OVER, EV_SAVED, EV_TILT, EV_PLUNGE, EV_SKILL, EV_MODE_END,
- EV_BALL_END, EV_JACKPOT) = range(1, 40)
+ EV_BALL_END, EV_JACKPOT, EV_FINALE) = range(1, 41)
 EV_NAMES = {v: k for k, v in list(globals().items()) if k.startswith("EV_")}
 MODE_NAMES = ["", "TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING RADIATION", "SPAGHETTIFICATION"]
 MODE_GOALS = ["", "ALL SHOTS X2", "SHOOT THE HOLE 10000", "RAMP AND ORBITS X5", "BUMPERS 500 AND UP", "TARGETS 2500 EACH"]
@@ -273,6 +273,11 @@ def build_constants(rate=140):
         NUDGE=spd(147), NUDGE_COOL=tim(40), TILT_ADD=tim(420), TILT_MAX=tim(1000),
         SERVE_T=tim(100), BONUS_T=tim(350), BONUS_MIN=tim(70), DROP_RESET=tim(140), SAVE_T=tim(1400),
         MODE_T=tim(2800), SKILL_T=tim(700), ORBIT_WIN=tim(520),
+        # THE SINGULARITY (rules(), RULES.md): the beat before a probe is let go, the total's stay, and
+        # how a probe is let go: a push down of half a unit a step, and the middle one a nudge to the
+        # left. The outer two fall straight onto the middle of their flippers; the middle one would
+        # fall straight between them. FOUND and proved by checks.py (p), as the plunger's launches are
+        FIN_T=tim(210), FIN_TOT=tim(560), FREE_VY=spd(128), FREE_VX=spd(40),
     )
     return K
 
@@ -374,6 +379,10 @@ class Sim:
         self.skill_t = 0
         self.skill_lane = 0
         self.hawk = 1
+        self.fin = 0                                     # the Singularity: 0 none; 1..3 the probe in play, or
+                                                         # the next to be let go; 4 its total is on show
+        self.fin_v = 0                                   # what the open hole pays now; at 4, the total
+        self.fin_s0 = 0                                  # the score as the third lock found it
 
     # ----------------------------------------------------------- lookups --
     def line(self, y):
@@ -715,16 +724,42 @@ class Sim:
         self.bonus_hold = 0
         self.emit(EV_SERVE)
 
+    def free_probe(self):
+        """The Singularity: the next locked probe is let go from where it is drawn, the right-hand one
+        first. The hole neither pulls nor takes it for HOLE_COOL steps, as after an eject."""
+        K = self.K
+        H = self.T["hole"]
+        i = 3 - self.fin
+        self.x = H["x"] + 5120 * i - 5120                # 20 pixels apart, 20 lines (24 units) under the hole
+        self.y = H["y"] + 6144
+        self.vx = -K["FREE_VX"] if i == 1 else 0
+        self.vy = K["FREE_VY"]
+        self.level = 0
+        self.state = ST_PLAY
+        self.reg = 0
+        self.fside = [0, 0, 0]
+        self.cool_hole = K["HOLE_COOL"]
+        self.locks = i
+        self.emit(EV_EJECT)
+        self.emit(EV_FINALE, self.fin)
+
     def held(self):
         """The ball is in the hole, a wormhole, or waiting to be served."""
         K = self.K
         self.timer -= 1
-        if self.bonus_hold and self.timer < K["BONUS_T"] - K["BONUS_MIN"] and \
+        if (self.bonus_hold or (self.fin == 4 and self.state == ST_DRAINED)) and self.timer < K["BONUS_T"] - K["BONUS_MIN"] and \
                 (self.keys & ~self.lastkeys & (K_LEFT | K_RIGHT | K_PLUNGE)):
             self.timer = 0                               # a key cuts the end-of-ball count short
         if self.timer > 0:
             return
         if self.state == ST_HOLE:
+            if self.fin:                                 # the Singularity: the third lock's hold, or a probe that
+                self.state = ST_DRAINED                  # fell in: a beat, or the total
+                self.timer = K["FIN_T"]
+                if self.fin == 4:
+                    self.timer = K["FIN_TOT"]
+                    self.emit(EV_FINALE)
+                return
             if self.hole_serve:
                 self.hole_serve = 0
                 self.serve()
@@ -745,6 +780,10 @@ class Sim:
             self.state = ST_PLAY
             self.emit(EV_EJECT, 1 + self.worm_to)
         elif self.state == ST_DRAINED:
+            if self.fin and self.fin < 4:
+                self.free_probe()
+                return
+            self.fin = 0
             self.serve()
 
     def ball_step(self, keys):
@@ -982,7 +1021,7 @@ class Sim:
 
     def snapshot(self):
         return (self.x, self.y, self.vx, self.vy, self.level, self.state, self.fp[0], self.fp[1], self.fp[2],
-                self.score, self.drops, self.gate, self.ball, self.mode, self.locks, self.mult)
+                self.score, self.drops, self.gate, self.ball, self.mode, self.locks, self.mult, self.fin, self.fin_v)
 
     def run(self, inputs):
         """Play a list of input bytes; the trace is one snapshot a step."""
@@ -997,6 +1036,15 @@ class Sim:
 # Kept apart from the physics: they read the step's events and a few flags,
 # and write the score, the lamps' state and a few commands (hole_serve,
 # kickback, moon, drop_t). They will become the compiled rules script.
+def fin_jackpot(S, which):
+    """A lit shot made with a freed probe: 10,000, and the hole is worth as much more, to 60,000."""
+    if S.fin_v < 60000:
+        S.fin_v += 10000
+    S.emit(EV_FINALE, 4 + which)
+    S.emit(EV_JACKPOT, 3)
+    return 10000
+
+
 def rules(S, keys):
     """sim/RULES.md is this function in plain words."""
     K = S.K
@@ -1042,13 +1090,16 @@ def rules(S, keys):
             else:
                 S.moon = (S.moon + 1) & 7
         elif code == EV_DROP:
-            add += 2500 if S.mode == 5 else 500
+            add += 2500 if S.mode == 5 or S.fin else 500
             S.bonus += 2
             if S.drops == 0:
-                add += 5000
-                S.lock_lit = 1
                 S.drop_t = K["DROP_RESET"]
-                S.emit(EV_HORIZON)
+                if S.fin:
+                    add += fin_jackpot(S, 3)
+                else:
+                    add += 5000
+                    S.lock_lit = 1
+                    S.emit(EV_HORIZON)
         elif code == EV_TOPLANE:
             add += 500
             if S.skill_t:                                 # THE FIRST top lane after a launch settles the skill
@@ -1071,17 +1122,32 @@ def rules(S, keys):
         elif code == EV_ARCH:
             if S.orb_t and S.t - S.orb_t < K["ORBIT_WIN"] and arg != S.orb_side:
                 v = 2000 if (S.last_orbit >= 0 and S.last_orbit != S.orb_side) else 1000
-                add += v * 5 if S.mode == 3 else v
                 S.last_orbit = S.orb_side
                 S.bonus += 3
                 S.emit(EV_ORBIT_DONE, S.orb_side)
+                if S.fin:
+                    add += fin_jackpot(S, 1 + S.orb_side)
+                else:
+                    add += v * 5 if S.mode == 3 else v
             S.orb_t = 0
         elif code == EV_RAMP_DONE:
-            add += 12500 if S.mode == 3 else 2500
-            S.hole_lit = 1
             S.bonus += 5
+            if S.fin:
+                add += fin_jackpot(S, 0)
+            else:
+                add += 12500 if S.mode == 3 else 2500
+                S.hole_lit = 1
         elif code == EV_HOLE:
-            if S.lock_lit:
+            if S.fin:                                     # THE OPEN HOLE takes the probe, and pays for it
+                if S.tilted:
+                    S.fin_v = 0
+                add += S.fin_v
+                S.emit(EV_FINALE, 8)
+                S.emit(EV_JACKPOT, 4)
+                S.fin += 1
+                S.tilted = 0
+                S.tilt_m = 0
+            elif S.lock_lit:
                 S.lock_lit = 0
                 S.locks += 1
                 add += 5000
@@ -1089,10 +1155,17 @@ def rules(S, keys):
                 S.saved = 0                               # the ball served after a lock is a new one: it has its save
                 S.emit(EV_LOCK, S.locks)
                 if S.locks == 3:
-                    S.locks = 0
                     add += 100000
                     S.emit(EV_SINGULARITY)
                     S.emit(EV_JACKPOT, 2)                 # the Singularity's 100,000
+                    S.hole_serve = 0                      # ...and it begins: the three are let go one at a time
+                    S.fin = 1                             # (held, free_probe). Nothing else runs in it: no mode,
+                    S.fin_v = 0                           # no save, no skill shot
+                    S.fin_s0 = S.score
+                    S.mode = 0
+                    S.mode_t = 0
+                    S.save_t = 0
+                    S.skill_t = 0
             elif S.hole_lit:
                 S.hole_lit = 0
                 S.mode = S.next_mode
@@ -1124,8 +1197,22 @@ def rules(S, keys):
             if S.tilt_m > K["TILT_MAX"] and not S.tilted:
                 S.tilted = 1
                 S.emit(EV_TILT)
+        elif code == EV_FINALE:
+            if arg and arg < 4:                           # a probe is let go
+                S.fin_v = 20000
+                S.kickback = 1
+                S.tilted = 0
+                S.tilt_m = 0
         elif code == EV_DRAIN:
-            if S.save_t and not S.tilted:
+            if S.fin:                                     # a probe is lost, not a ball: the next, or the total
+                S.fin += 1
+                S.tilted = 0
+                S.tilt_m = 0
+                S.timer = K["FIN_T"]
+                if S.fin == 4:
+                    S.timer = K["FIN_TOT"]
+                    S.emit(EV_FINALE)
+            elif S.save_t and not S.tilted:
                 S.save_t = 0                              # ball save: the same ball again, ONCE - the ball
                 S.saved = 1                               # it serves is launched with no save (EV_LAUNCH)
                 S.emit(EV_SAVED)
@@ -1149,6 +1236,8 @@ def rules(S, keys):
                     S.emit(EV_OVER)
     if not S.tilted:
         S.score += add * mul
+    if S.fin == 4 and S.state == ST_DRAINED:
+        S.fin_v = S.score - S.fin_s0
 
 
 # =================================================================== main ==

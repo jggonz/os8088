@@ -1,5 +1,5 @@
 /* Replay sim/trace.json (python3 make_trace.py) in ffsim.js and compare every
- * step with what ffsim.py recorded: the 13 snapshot integers and the events.
+ * step with what ffsim.py recorded: the snapshot integers and the events.
  *
  *     node docs/plans/floppy-flipper/sim/trace_check.js
  *
@@ -18,7 +18,7 @@ Object.keys(table.blobs).forEach(function (k) {
   table.data[k] = new Uint8Array(raw.buffer, raw.byteOffset + o, n);
 });
 var tr = JSON.parse(fs.readFileSync(path.join(here, "trace.json"), "utf8"));
-var names = ["x", "y", "vx", "vy", "level", "state", "flipper0", "flipper1", "flipper2", "score", "drops", "gate", "ball", "mode", "locks", "mult"];
+var names = ["x", "y", "vx", "vy", "level", "state", "flipper0", "flipper1", "flipper2", "score", "drops", "gate", "ball", "mode", "locks", "mult", "fin", "fin_v"];
 var F = tr.fields;
 
 /* one trace: its own constants, inputs, snapshots and events -> the sim at its end, or null */
@@ -27,6 +27,7 @@ function replay(a, what) {
   var n = a.inputs.length, bad = 0;
   S.evs = 0;
   for (var t = 0; t < n && !bad; t++) {
+    if (a.put && a.put.at === t) Object.keys(a.put.state).forEach(function (k) { S[k] = a.put.state[k]; });   // (a staged state)
     S.step(a.inputs[t]);
     var snap = S.snapshot();
     for (var i = 0; i < F; i++) {
