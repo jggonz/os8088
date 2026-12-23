@@ -6918,3 +6918,42 @@ cell - is `ffstep.inc`, macros both tables' code takes.
   launch.
 
 `tests/flipper/ffs2.py` plays `etrace.py`'s scripts through both.
+
+### 113.1 Measured
+
+MartyPC; the VGA's are floors (no ISA wait states). The model's trace: 60,000 steps on the
+VGA, 20,000 on each other card, all 75 values and every event the same. The scripts meet 48,
+44 and 46 of its 52 events: the rest are not proved on the guest.
+
+Clocks a step (mean / 95th / worst), `ffs2.py --cost` and `ffk2.py --cost`:
+
+| | ESCAPEMENT, VGA | 640K, VGA | ESCAPEMENT, CGA | 640K, CGA |
+|---|---|---|---|---|
+| free flight | 3,640 / 6,232 / 15,814 | 4,003 / 6,747 / 12,538 | 3,529 / 5,523 / 16,765 | 3,850 / 5,942 / 13,758 |
+| a wall met | 9,338 / 15,355 / 20,183 | 9,103 / 14,768 / 16,528 | 9,252 / 14,596 / 16,697 | 8,504 / 12,818 / 13,243 |
+| a flipper struck | 14,156 / 18,504 / 18,909 | 15,216 / 18,703 / 21,179 | 14,302 / 16,943 / 16,943 | 14,150 / 16,982 / 18,693 |
+| every step | 3,279 / 6,156 / 20,183 | 3,778 / 7,179 / 21,179 | 3,035 / 5,584 / 16,943 | 3,726 / 6,840 / 18,693 |
+
+Late images of 768 in a replayed game (`--frames`; no props, no words and no sound of its own
+yet, so these will rise):
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| the ball at half refresh | 1 | 0 | 0 |
+| ...at every refresh | 7 | 13 | 9 |
+
+**A hard flip** (`ffs2.py --swap`): the ball put off a lower flipper as fast as the model lets
+one be, into the ramp's mouth, the keys struck as it goes. The view goes from line 440 to 195
+in 14 images. It crosses the gap 239, 224, 209, 195: the bank's two windows cost 8.4k and 7.5k
+clocks, against 5k to 6k in an image elsewhere, with 48k idle at the least. Of 39 refreshes
+judged colour by colour none was wrong, none late, and no view was held.
+
+**The VGA on 86Box** (`OS88_EMU=86box ... --late`: an XT at 4.77 MHz with an OTI-067), the
+same game at half refresh: 1 image of 768 late, none of the 27 about the gap; from a present to
+the image's work done, 54,213 clocks by the guest's own timer (95th 73,120, worst 141,652).
+MartyPC by the same count: 0 late, 53,341 (71,444, 132,356).
+86Box is not cycle-accurate: it says that a card with wait states of its own does not change
+the answer, not what an image costs.
+
+Memory a launch claims at its most, KB, all of it / as `NEEDKB` counts it (93.6): VGA 295 / 216,
+CGA 317.5 / 238, Hercules 371.5 / 321.

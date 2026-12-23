@@ -340,8 +340,8 @@ def late(card, images=768):
                     t0, spent = (s["cycles"], spent) if at == pal[0] else (0, spent + s["cycles"] - t0)
                     continue
                 st = g.state()
-                seen.append((st.get("ask", st["cam"]), st["miss"], spent, 4 * g.word(g.eat("ffe_kel"))))
-                spent = 0
+                seen.append((st.get("ask", st["cam"]), st["miss"], spent if k else 0, 4 * g.word(g.eat("ffe_kel"))))
+                spent = 0                         # (a script's first image has the host's hold in it: not counted)
                 k += 1
             m.bp_exec()
             m.run()
