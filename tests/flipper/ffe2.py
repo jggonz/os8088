@@ -386,8 +386,29 @@ def played(card, images=360):
                               ("ball at every refresh", "Digit2", True)):
             g.setting(key, ffe1.T.A["FFS_RATE2"], on)
             m.run()
-            m.key("Space", down=True, up=False); m.advance(frames=70)
-            m.key("Space", down=False, up=True)
+            # THE PLUNGER (FLIPPER-SPEC 58.3): at half refresh the pull is made
+            # INSIDE the judged images - held from image PULL0 past the full
+            # pull, then let go - so every pose, the ball riding the cap and
+            # the cap's way back are each on a judged frame; and the pose the
+            # engine asks for and the ball's line are held to the rule
+            A_ = ffe1.T.A
+            m.pause()
+            ffq, ffo = g.eat("ffq"), g.eat("ffo")
+            STEP, PLMAX, PLREST = (g.word(ffq + A_[k]) for k in ("FFQ_PL_STEP", "FFQ_PL_MAX", "FFQ_PL_REST"))
+            STEPS = g.word(ffq + A_["FFQ_STEPS"])
+            RPL = m.read(ffo + A_["FFO_R_PLUNGER"], 1)[0]
+            resty = struct.unpack("<i", m.read(ffo + A_["FFO_PL_RESTY"], 4))[0]
+            fj = g.ebase + g.word(g.eat("ffe_l") + A_["FFL_FLIP"])
+            pldy = list(m.read(fj + g.word(fj + A_["FFJ_PLDY"]), 9))
+            desc = g.ebase + g.word(g.eat("ffe_l") + A_["FFL_DESC"])
+            yk = struct.unpack("<I", m.read(desc + A_["FFP_YK"], 4))[0]
+            pli = [i for i, f in enumerate(ffe1.T.sprites(card)) if f.get("drv", ("",))[0] == "PLUNGE"][0]
+            PULL0, PULL1 = 4, 4 + -(-PLMAX // STEPS) + 10
+            plseen, plback, plbad, plride, pllast = set(), set(), 0, 0, None
+            m.run()
+            if on:
+                m.key("Space", down=True, up=False); m.advance(frames=70)
+                m.key("Space", down=False, up=True)
             m.bp_exec(g.eat("..@ffe_t_end"))
             miss0 = None
             prev, older, bad, worst, seen, poses, moved, shown = None, None, 0, 0, 0, set(), 0, 0
@@ -398,9 +419,44 @@ def played(card, images=360):
                     m.key("ShiftLeft", down=True, up=False); m.key("ShiftRight", down=True, up=False)
                 elif i % 20 == 8:
                     m.key("ShiftLeft", down=False, up=True); m.key("ShiftRight", down=False, up=True)
+                if not on and i == PULL0:
+                    m.key("Space", down=True, up=False)
+                elif not on and i == PULL1:
+                    m.key("Space", down=False, up=True)
                 m.run()
                 assert m.wait_stop(60) == "breakpoint"
                 obs = pic.observed(m)
+                if not on:
+                    # the plunger's pose and the ball's line, by the rule, from
+                    # the model's own words as this image left them
+                    w_ = lambda k: g.word(g.eat(k))                      # noqa: E731
+                    y, vy = struct.unpack("<i", m.read(g.eat("ffs_y"), 4))[0], struct.unpack(
+                        "<h", m.read(g.eat("ffs_vy"), 2))[0]
+                    play_ = w_("ffs_state") == A_["FFST_PLAY"]
+                    ch = w_("ffs_charge")
+                    pull = (2 * ch + STEP - 1) // STEP if play_ and (w_("ffs_reg") & 255) == RPL and ch else 0
+                    rel, dt = w_("ffe_plrel"), (w_("ffs_t") - w_("ffe_plt")) & 0xFFFF
+                    back = ((2 * rel + STEP - 1) // STEP) >> (1 if dt < 4 else 2) if rel and dt < 8 else 0
+                    want = pull or back
+                    got = m.read(g.eat("ffe_ptru") + pli, 1)[0]
+                    held = play_ and w_("ffs_gate") and y > resty - PLREST and -64 < vy < 64
+                    line = (((y >> 8) & 0xFFFF) * yk) >> 16
+                    dy = pldy[pull] if pull and held else 0
+                    bcy = w_("ffe_bcy")
+                    # (a long image looks at no prop: the pose asked for may be
+                    # the last image's - allowed once, and counted)
+                    if got != want and got != pllast:
+                        plbad += 1
+                        print("     THE PLUNGER at image %d: the rule's pose %d, asked %d (charge %d, let go at %d, %d steps since)"
+                              % (i, want, got, ch, rel, dt))
+                    if play_ and bcy != line + dy:
+                        plbad += 1
+                        print("     THE BALL at image %d: line %d, the rule's %d + %d (pull %d)" % (i, bcy, line, dy, pull))
+                    pllast = want
+                    plseen.add(got)
+                    if back:
+                        plback.add(back)
+                    plride += dy > 0
                 # the display as the module holds it NOW: judged when a display
                 # is in view and no row of it is waiting to be written
                 now = g.state()
@@ -546,6 +602,12 @@ def played(card, images=360):
                      g.state()["miss"] - miss0))
             print("     %-22s %d images showed SOME props as the next image has them and others not "
                   "(the wheel's classes: FLIPPER-SPEC 44)" % ("", split))
+            if not on:
+                print("     %-22s the plunger: poses asked for %s, on its way back %s, %d images with the ball "
+                      "riding the cap, %d against the rule" % ("", sorted(plseen), sorted(plback), plride, plbad))
+                if plbad or plseen != set(range(9)):
+                    print("     THE PLUNGER'S NINE POSES WERE NOT ALL SHOWN BY THE RULE")
+                    pfail = True
         m.run(); m.key("Escape"); m.advance(frames=30)
 
 

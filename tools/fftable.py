@@ -374,11 +374,6 @@ def sprites(card):
                     for k in range(n)]
             if card == "herc":
                 data = [[bytes(1 if v else 0 for v in row) for row in pose] for pose in data]
-        if r["id"] == "plunger" and len(data) == 9:
-            # UNTIL THE ENGINE PORTS THE NINE-POSE PLUNGER (PLUNGER_LEGACY
-            # below): the engine drives rest, half and full, so it is handed
-            # the strip's rest, pull4 and pull8
-            data, n = [data[0], data[4], data[8]], 3
         assert x % perb == 0 and w % perb == 0, r["id"]
         # a pose's own lines: those where it or pose 0 differs from... every
         # pose is the plate but for the prop, so the lines any pose differs
@@ -538,7 +533,7 @@ def flip_chunk(card, store):
         else:
             struct.pack_into("<HHHHHH", b, rec, f["x"], f["y"], f["w"], f["h"], at, len(b))
             at += len(f["data"]) * f["w"] * f["h"]
-        assert len(f["data"]) <= 8
+        assert len(f["data"]) <= 9
         for a0, a1 in f["rows"]:
             assert 0 <= a0 < a1 <= f["h"] <= 255
             b += bytes([a0, a1])
@@ -547,10 +542,17 @@ def flip_chunk(card, store):
     K = simmods()[0].build_constants(rate)
     secs = lambda steps: max(1, round(steps * rate / 138))       # noqa: E731 (the page's steps)
     q = K["SPIN_UNIT"] // 4
+    # FFJ_PLDY: the ball's ride on the plunger's cap, a pull each - the
+    # record's ball_dy (the table's lines) in the card's lines
+    import json
+    pl = [r for r in json.loads((PROPS_DIR / "props.json").read_text())["props"] if r["id"] == "plunger"][0]
+    assert len(pl["poses"]) == 9 == len(pl["ball_dy"])
+    pldy = len(b)
+    b += bytes(round(v * len(art(card)[0]) / 600) for v in pl["ball_dy"]) + b"\0"
     struct.pack_into("<HHHHHHHHH", b, 0, NPOSE, store, n, len(b),
                      max(1, round(rate / 6)),    # the wanted shot blinks 3 times a second
                      q, K["SPIN_UNIT"] // 8,
-                     -(-(K["PL_MAX"] + 1) // 3), -(-2 * (K["PL_MAX"] + 1) // 3))
+                     pldy, 0)
     # (a bumper's and a stand-up's are the page's steps - props.json's
     # hit_bumper_N, hit_standup_N; the lanes' are the records' frames at 35)
     # (...and THE JACKPOT'S LAMP, lit for its record's frames - 52 at 35, a
