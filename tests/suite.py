@@ -28228,11 +28228,11 @@ SOAK += (
           "figures before the disk is touched, holds nothing, says it again, "
           "and the window closes (FLIPPER-SPEC 23, 31)",
           (("cga", 20),))
-    + (Row("flipper-coverage", "soak", py("tests/flipper/ffgaps.py"), 45,
+    + [Row("flipper-coverage", "soak", py("tests/flipper/ffgaps.py"), 45,
            "Do the traces' and the staged scripts between them meet every "
            "event, award and state of both flipper tables, and every condition "
            "in the models both ways, on every card - or is there a reason "
-           "written down (FLIPPER-SPEC 97.1)? Host only"),)
+           "written down (FLIPPER-SPEC 97.1)? Host only")]
     + _ff("played", ("ffe2.py", "--played"), _FF_TEST,
           "The game played with real keys, every finished frame against the "
           "picture: flippers, props, plunger poses, the ball under the rails "
