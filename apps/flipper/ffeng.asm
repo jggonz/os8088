@@ -2207,6 +2207,11 @@ ffe_display:
     call ffe_dcomp              ; on the CGA the words, a line at a time by
     mov ax, 0301h               ; the frame's budget behind the blink's
     call ffe_dsend              ; picture, took over a second
+    jmp .tk                     ; (...and WHAT THE FRAME HAS LEFT IS READ AGAIN:
+                                ; the rows' budget was reckoned before these
+                                ; 26k clocks, and three serves of 768 frames
+                                ; ran late on the VGA. The signature stands
+                                ; now: this comes round once)
 .draw:
     ; --- ONE of them, and only in a frame with room for it ---------------------
     call ffe_dline1
@@ -2248,10 +2253,13 @@ ffe_display:
     mov [ffe_dbud], ax
     mov cx, [ffe_clipk]         ; (the clip's frame: the engine's reckoning)
     FFE_VCALL FFV_DSHOW
-    cmp ah, [ffe_dwait]         ; (fewer wait than did: rows were written)
-    jae .s4
-    mov byte [ffe_dage], 0
-.s4:
+    or ah, ah                   ; (NOTHING waits: the wait's age starts again.
+    jnz .s4                     ; It began again whenever FEWER rows waited -
+    mov byte [ffe_dage], 0      ; and under the skill shot's page, whose blink
+.s4:                            ; is a few rows written six times a second,
+                                ; the score's seven owed after a clip never
+                                ; aged: a pull's frames give 160 units and
+                                ; the group is 168 - FLIPPER-SPEC 63)
     mov [ffe_dwait], ah
     ret
 

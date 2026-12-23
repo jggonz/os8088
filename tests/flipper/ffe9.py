@@ -430,7 +430,13 @@ class Watch:
         self.hexp = hexp
         # --- the glass ---------------------------------------------------------
         obs = pic.observed(m)
-        if card == "herc" and pic.yoff is None:
+        # (where the Hercules's field sits is found off the glass - and found
+        # AGAIN a few images on: the fine scroll is on at a launch and
+        # Game.start turns it off by a write, so the first image or two may
+        # still sit a line or two lower. Found once at image 0, a run began
+        # with every band "not on the glass" for good)
+        if card == "herc" and (pic.yoff is None or self.i == 12):
+            pic.yoff = None
             st = dict(s, canvas=None)
             pic.wrong(obs, pic.expect(st), False)
         y0, x0 = pic.yoff if card == "herc" and pic.yoff is not None else (0, 0)
