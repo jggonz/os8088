@@ -18,7 +18,7 @@ import kchecks  # noqa: E402  (it puts ../sim on the path)
 import ksim  # noqa: E402
 import ffsim  # noqa: E402
 
-SEEDS = (68, 470)                 # `--find` names pairs that between them cross every event
+SEEDS = (24, 43)                 # `--find` names pairs that between them cross every event
 
 
 def record(steps, seed, rate=140, keep=True):

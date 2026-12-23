@@ -599,6 +599,13 @@ ffkw_page:
     cmp word [ffs_turbo], 0
     je .n5
     mov al, FFWP_TURBO
+    mov dx, [ffq + FFQ_HEAT_MAX] ; (three quarters of the bar: it stays, a warning)
+    shr dx, 1
+    mov bx, dx
+    shr bx, 1
+    add dx, bx
+    cmp [ffs_heat], dx
+    jae .r
 .heat:
     mov dx, si
     shr dx, 1

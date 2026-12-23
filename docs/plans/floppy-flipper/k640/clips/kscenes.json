@@ -173,7 +173,7 @@
     {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "SPACE FOR TURBO", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "RUNS 25 SECONDS", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "RUNS 12 SECONDS", "level": 2, "align": "center"}
    ]},
   {"name": "turbo2", "group": "a card", "display": "upper", "when": "CARD(4), the slot now at 2", "until": "3 s", "example": {}, "note": "",
    "elements": [
@@ -183,7 +183,7 @@
     {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 1},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "MORE COOLING", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "RUNS 32 SECONDS", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "RUNS 16 SECONDS", "level": 2, "align": "center"}
    ]},
   {"name": "turbo3", "group": "a card", "display": "upper", "when": "CARD(4), the slot now at 3", "until": "3 s", "example": {}, "note": "",
    "elements": [
@@ -193,7 +193,7 @@
     {"op": "box", "x": 58, "y": 1, "w": 6, "h": 5, "level": 3, "blink": "on"},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "MORE COOLING", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "RUNS 40 SECONDS", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "RUNS 20 SECONDS", "level": 2, "align": "center"}
    ]},
   {"name": "cardfull", "group": "a card", "display": "upper", "when": "CARDFULL(i)", "until": "2 s", "example": {"CARD": "SOUND", "POINTS": "5,000"}, "note": "Not while a program or BOOT runs, whose page it would cover: the slot's lamps and the sound say it then. Nor `needparts`.",
    "elements": [
@@ -341,7 +341,7 @@
     {"op": "text", "font": "3x5", "x": 0, "y": 18, "s": "PART IN {NEXT}", "level": 2},
     {"op": "bank", "x": 41, "y": 2, "value": "CHIPS"}
    ]},
-  {"name": "turbo", "group": "heat", "display": "either", "when": "TURBOON; it takes turns with the objective while Turbo is on", "until": "TURBOOFF", "example": {"SCORE": "401,300", "HEAT": 60}, "note": "Eleven cells. From 80 the word is HOT! and blinks.",
+  {"name": "turbo", "group": "heat", "display": "either", "when": "TURBOON; it takes turns with the objective while Turbo is on, and stays from 75", "until": "TURBOOFF", "example": {"SCORE": "401,300", "HEAT": 60}, "note": "Eleven cells. From 80 the word is HOT! and blinks.",
    "elements": [
     {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
@@ -349,12 +349,12 @@
     {"op": "text", "font": "3x5", "x": 0, "y": 17, "s": "HEAT", "level": 2},
     {"op": "bar", "x": 19, "y": 16, "w": 43, "h": 7, "value": "HEAT", "max": 100, "level": 3, "ground": 1, "seg": [3, 1]}
    ]},
-  {"name": "hot", "group": "heat", "display": "either", "when": "HOT: it has tripped out; after 3 s it takes turns with the objective", "until": "the bar is empty", "example": {"SCORE": "433,800", "HEAT": 88}, "note": "Every shot pays half until the bar is empty.",
+  {"name": "hot", "group": "heat", "display": "either", "when": "HOT: it has tripped out; after 3 s it takes turns with the objective", "until": "the bar is empty", "example": {"SCORE": "433,800", "HEAT": 88}, "note": "Every shot pays a quarter until the bar is empty.",
    "elements": [
     {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
     {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "OVERHEATED", "level": 3, "align": "center", "blink": "on"},
-    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "SCORES HALVED", "level": 2, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "QUARTER SCORES", "level": 2, "align": "center"},
     {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "HEAT", "max": 100, "level": 3, "ground": 1}
    ]},
   {"name": "pc", "group": "a hit", "display": "either", "when": "PCHIT, PC(k)", "until": "1.5 s", "example": {"OP": "JMP", "POINTS": "10,000", "STEP": 3}, "note": "The five steps as the shaft has them, NOP at the foot. Those up to the one reached are bright.",

@@ -237,7 +237,14 @@ ffp_rules:
     call ffk_turbo_off
     jmp .held
 .cool:
-    sub ax, [ffq + FFQ_HEAT_DN]
+    mov dx, [ffq + FFQ_HEAT_DN]
+    cmp word [ffs_hot], 0       ; (tripped, it cools by the card, and slowly)
+    je .cl
+    mov bx, [ffs_cards + 2 * FFKD_TURBO]
+    shl bx, 1
+    mov dx, [ffq + FFQ_HOT_DN + bx]
+.cl:
+    sub ax, dx
     ja .c1
     xor ax, ax
     mov [ffs_hot], ax
@@ -323,8 +330,10 @@ ffp_rules:
     mov ax, [ffp_add]
     mul word [ffk_mul]
     add dx, cx
-    cmp word [ffs_hot], 0       ; OVERHEATED: half, until the bar is empty
+    cmp word [ffs_hot], 0       ; OVERHEATED: a quarter, until the bar is empty
     je .whole
+    shr dx, 1
+    rcr ax, 1
     shr dx, 1
     rcr ax, 1
 .whole:

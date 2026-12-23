@@ -187,12 +187,14 @@ the drive; so the drive's lamp shows `dlit`, whatever `gate` is.
 **Turbo**: Space, on a loose ball or on the bus. `turbo` changes the wind and
 doubles the score; **it does not change the step.** Whoever calls `step` gives
 a frame `steps_a_frame()`: 4, or 5. `heat` is unsigned: `HEAT_UP[level]` a
-step up to `HEAT_MAX`, `HEAT_DN` a step down, scaled for 25, 32, 40 and 12 s
+step up to `HEAT_MAX`, `HEAT_DN` a step down, scaled for 12, 16, 20 and 12 s
 within 2%. Full, it trips and cannot be turned on until the bar is empty;
 turned off early, it can be turned on at once.
-**While it is tripped every shot pays half** (rounded down, after the program's and
-BOOT's factors; the ball's bonus is whole): the owner's, so that there is a reason
-to turn it off in time.
+**While it is tripped every shot pays a quarter** (rounded down, after the program's and
+BOOT's factors; the ball's bonus is whole) and it cools by `HOT_DN[level]`, 30, 38 or
+46 s: the owner's, so that Turbo pays and overheating costs a little. By the scripted
+player over 110 games, its shots' points against the same shots with no Turbo: turned
+off at 88% x1.66, left to trip every time x0.93 (x1.51 and x0.95 with the bonus).
 
 **Tilt**: the base's. A tilted machine's bus and drive only lose the ball, so a
 tilt ends the ball soon.

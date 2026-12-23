@@ -330,7 +330,7 @@
       if (st === M.ST_CARRY && S.path && this.loadN) return "load" + this.loadN;
       if (st === M.ST_BUS) return m && /^video/.test(m.page) && m.left > 2 ? m : S.turns >= 3 ? "laststop" : "onbus";
       if (m) return m;
-      if ((S.turbo || S.hot) && this.turn % 6 < 3) return S.hot ? "hot" : "turbo";
+      if ((S.turbo || S.hot) && (this.turn % 6 < 3 || S.turbo && 4 * S.heat >= 3 * S.K.HEAT_MAX)) return S.hot ? "hot" : "turbo";
       return S.mode || this.ready() || this.turn % 6 < 4 ? this.objective() : "status";
     }
     values(name, m) {

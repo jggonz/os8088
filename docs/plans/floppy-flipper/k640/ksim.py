@@ -99,7 +99,7 @@ def build_constants(rate=140, table=None):
     for k in DROPPED:
         del K[k]
     hm = min(range(40000, 65001, 100), key=lambda m: max(
-        abs(m / (s * n * rate) / round(m / (s * n * rate)) - 1) for s, n in ((25, 1.25), (32, 1.25), (40, 1.25), (12, 1))))
+        abs(m / (s * n * rate) / round(m / (s * n * rate)) - 1) for s, n in ((12, 1.25), (16, 1.25), (20, 1.25), (12, 1), (30, 1), (38, 1), (46, 1))))
     K.update(
         STEPS=4, STEPS_TURBO=5,
         G_LANE=acc(1),                       # gravity on a ball rising in a slot: a quarter, so that a shot
@@ -120,8 +120,9 @@ def build_constants(rate=140, table=None):
         HOLD_PARITY=clip(20),
         SERVE_T=sec(0.7), DROP_RESET=sec(1.0), MODE_T=sec(25), BOOT_T=sec(40),
         BUG_T=sec(0.5), BUG_BACK=sec(3.0), BUG_PART=1,       # it is away 3 s; so many make a part
-        HEAT_MAX=hm, HEAT_UP=[0] + [int(round(hm / (s * 1.25 * rate))) for s in (25, 32, 40)],
-        HEAT_DN=int(round(hm / (12.0 * rate))),
+        HEAT_MAX=hm, HEAT_UP=[0] + [int(round(hm / (s * 1.25 * rate))) for s in (12, 16, 20)],
+        HEAT_DN=int(round(hm / (12.0 * rate))),               # switched off in time; tripped, by the card:
+        HOT_DN=[0] + [int(round(hm / (s * rate))) for s in (30.0, 38.0, 46.0)],
     )
     if table:
         top = table["pc"]["top"]
@@ -780,7 +781,7 @@ def krules(S, keys):
                 S.emit(EV_HOT)
                 turbo_off(S)
         elif S.heat:
-            S.heat -= K["HEAT_DN"]
+            S.heat -= K["HOT_DN"][S.cards[TURBO]] if S.hot else K["HEAT_DN"]
             if S.heat <= 0:
                 S.heat = 0
                 S.hot = 0
@@ -978,8 +979,8 @@ def krules(S, keys):
             touch = 0
     if add and not S.tilted:
         n = add * mul
-        if S.hot:                                        # overheated: half, until the bar is empty
-            n >>= 1
+        if S.hot:                                        # overheated: a quarter, until the bar is empty
+            n >>= 2
         S.score += n
         if S.score > 9999999:
             S.score = 9999999
