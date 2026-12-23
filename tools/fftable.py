@@ -857,6 +857,124 @@ def ball_chunk(card):
 
 
 # --------------------------------------------------------------------------
+# the cover: what a ball on the floor is drawn under (FLIPPER-SPEC 60)
+# --------------------------------------------------------------------------
+COVER_JSON = PLAN / "art/eh-cover.json"
+PLATES = {"vga": "eh-vga-plate.png", "cga": "eh-cga-plate.png", "herc": "eh-herc-plate.png"}
+_COVER = {}
+
+
+def cover_bits(card):
+    """The card's cover layer (sim/ffcover.py wrote it beside the plates): a
+    numpy bool a pixel of the card's plate, or None when the table has none.
+    REFUSED when the layer is not the one its record describes, or was made
+    for another plate than the one this build packs: a cover bit that is not
+    the rail's pixel punches a hole of floor into the ball."""
+    if card in _COVER:
+        return _COVER[card]
+    import hashlib
+    import json
+    import numpy as np
+    from PIL import Image
+    if not COVER_JSON.exists():
+        _COVER[card] = None
+        return None
+    rec = json.loads(COVER_JSON.read_text())["cards"][card]
+    md5 = lambda a: hashlib.md5(np.ascontiguousarray(a).tobytes()).hexdigest()   # noqa: E731
+    plate = np.array(Image.open(PLAN / "art" / PLATES[card]))
+    if rec["plate"] != PLATES[card] or md5(plate) != rec["plate_md5"]:
+        raise SystemExit("fftable: the %s cover layer was made for another plate than art/%s "
+                         "(run docs/plans/floppy-flipper/sim/ffcover.py)" % (card, PLATES[card]))
+    a = np.array(Image.open(PLAN / "art" / rec["file"]).convert("L")) != 0
+    if list(a.shape[::-1]) != rec["size"] or a.shape[::-1] != plate.shape[1::-1] \
+            or md5(np.packbits(a, axis=1)) != rec["bits_md5"] or int(a.sum()) != rec["pixels"]:
+        raise SystemExit("fftable: art/%s is not the layer art/eh-cover.json describes" % rec["file"])
+    _COVER[card] = a
+    return a
+
+
+def cover_block(card):
+    """-> (the card's cover block, FFCV_*: its head, the near map, the packed
+    lines; a dict of what it is, for the report) or (b"", None).
+
+    THE FINE MAP is the cover in the card's own bytes - on the VGA bit p of
+    a byte is the address's pixel p, which is plane p - over the addresses
+    and lines that hold some. The video module unpacks it into its own
+    segment, FFCV_PAD empty bytes after every line and before the first: a
+    ball's box is FFCV_BOXW addresses at most, so one that hangs off either
+    side of the map reads nothing there and nothing is clipped across.
+    THE NEAR MAP answers the usual image in one look: a bit for every address
+    and every 4 lines of the table, set where a box that BEGINS there - six
+    addresses, the tallest frame's lines and the 3 the 4 lines hide - holds a
+    cover byte."""
+    import numpy as np
+    cov = cover_bits(card)
+    if cov is None or not cov.any():
+        return b"", None
+    h, w = cov.shape
+    per = w // 80
+    assert w == 80 * per and per in (4, 8)
+    cells = cov.reshape(h, 80, per)
+    if card == "vga":
+        wt = [1 << p for p in range(4)]
+    elif card == "cga":
+        wt = [3 << (6 - 2 * p) for p in range(4)]
+    else:
+        wt = [0x80 >> p for p in range(8)]
+    fine = (cells * np.array(wt, dtype=np.uint16)).sum(2).astype(np.uint8)
+    ys, xs = np.nonzero(fine)
+    y0, y1, x0, x1 = int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1
+    stride = x1 - x0 + A["FFCV_PAD"]
+    room = A["FFCV_FINE" + card[0].upper()]
+    if A["FFCV_PAD"] + stride * (y1 - y0) > room:
+        raise SystemExit("fftable: the %s cover is %d bytes unpacked; its video module keeps %d (FFCV_FINE%s)"
+                         % (card, A["FFCV_PAD"] + stride * (y1 - y0), room, card[0].upper()))
+    roll, blur, _, _ = ball_pixels(card)
+    tall = max(len(roll[0]), len(blur[0]))
+    bw = A["FFCV_BOXW"]
+    assert A["FFCV_PAD"] == bw - 1 and max(len(roll[0][0]), len(blur[0][0])) + per - 1 <= bw * per
+    nb = A["FFCV_NEARB"]
+    assert nb == 10 and h % 4 == 0
+    anyb = fine != 0
+    # a box beginning at (address a, line y) holds cover: any of [a, a+bw) x [y, y+tall)
+    acc = np.zeros((h + tall + 3, 80 + bw), bool)
+    acc[:h, :80] = anyb
+    box = np.zeros((h, 80), bool)
+    for dy in range(tall + 3):                    # (+3: the lines of a near row)
+        for dx in range(bw):
+            box |= acc[dy:dy + h, dx:dx + 80]
+    near_rows = box[0::4]                         # the row's first line reaches the rest
+    near = np.packbits(near_rows, axis=1, bitorder="little").tobytes()
+    assert len(near) == nb * (h // 4)
+    rows = bytearray()
+    spans = 0
+    for y in range(y0, y1):
+        r = fine[y, x0:x1]
+        nz = np.nonzero(r)[0]
+        runs = []
+        for x in nz.tolist():
+            if runs and x - runs[-1][1] <= 2:     # (a gap of two is a run's head)
+                runs[-1][1] = x + 1
+            else:
+                runs.append([x, x + 1])
+        assert len(runs) < 256
+        rows.append(len(runs))
+        for a, b in runs:
+            assert b - a < 256 and a < 256
+            rows += bytes([a, b - a]) + r[a:b].tobytes()
+        spans += len(runs)
+    head = struct.pack("<HHHHH", y0, y1 - y0, x0, stride, A["FFCV_NEAR"] + len(near))
+    assert len(head) == A["FFCV_NEAR"]
+    blk = head + near + bytes(rows)
+    blk += bytes(len(blk) & 1)
+    info = dict(pixels=int(cov.sum()), addresses=int(anyb.sum()), y0=y0, y1=y1, x0=x0, x1=x1,
+                stride=stride, unpacked=A["FFCV_PAD"] + stride * (y1 - y0), near=len(near),
+                near_set=int(near_rows.sum()), near_cells=near_rows.size, packed=len(rows), runs=spans,
+                block=len(blk), tall=tall)
+    return blk, info
+
+
+# --------------------------------------------------------------------------
 # the camera record, a card at a time
 # --------------------------------------------------------------------------
 # THE CUT (the rule's step 9) is the VGA's alone: there a new view is a start
@@ -944,7 +1062,8 @@ def card_desc(card):
     return d
 
 
-def desc_chunk(card):
+def desc_chunk(card, cov=0):
+    """cov: where the card's cover block is in the chunk it rides (FFP_COV)."""
     d = card_desc(card)
     b = bytearray(A["FFP_SIZE"])
     w = lambda off, v: struct.pack_into("<H", b, off, v)   # noqa: E731
@@ -978,6 +1097,7 @@ def desc_chunk(card):
     for i, (x, y) in enumerate(d["disp"]):
         assert y % d["rowl"] in (0, 2) or card == "herc"
         w(A["FFP_DISP"] + 4 * i, x); w(A["FFP_DISP"] + 4 * i + 2, y)
+    w(A["FFP_COV"], cov)
     return bytes(b)
 
 
@@ -1472,8 +1592,27 @@ def build():
     K = {c: A["FFK_" + c.upper()] for c in CARDS}
     inline, big = [], []                          # (id, card, seq, a, b, bytes)
     pictures = {c: art(c) for c in CARDS}
+    # THE COVER RIDES A CHUNK THE CARD READS ANYWAY (FLIPPER-SPEC 60): the
+    # VGA's ball, the others' first band of the picture - no read and no
+    # claim of its own (a Hercules launch holds all eight). FFP_COV says where
+    covers = {c: cover_block(c) for c in CARDS}
+    herc_rows = pictures["herc"][0]
+    boxes = [(f["y"], f["y"] + f["h"]) for f in sprites("herc") if "lamp" not in f]
+    boxes += [(herc_line(y), herc_line(y) + 72) for _, y in DISPLAYS]
+    clips = clip_blob()
+    ok = [y for y in range(4, 936, 4)
+          if not any(a < y < b for a, b in boxes)
+          and y * 80 + len(covers["herc"][0]) <= 0xFB00
+          and (936 - y) * 80 + len(clips) + 2 * 1024 + 15 <= 0xFFF0
+          and (936 - y) * 80 >= len(ball_chunk("herc"))]
+    if not ok:
+        raise SystemExit("fftable: no line parts the Hercules's picture into two claims, the clips behind the second")
+    split = min(ok, key=lambda y: abs(y - 468))
+    vball = ball_chunk("vga")
+    vball += bytes(len(vball) & 1)
+    covat = {"vga": len(vball), "cga": 600 * 80, "herc": split * 80}
     for c in CARDS:
-        inline.append((A["FFC_DESC"], K[c], 0, 0, 0, desc_chunk(c)))
+        inline.append((A["FFC_DESC"], K[c], 0, 0, 0, desc_chunk(c, covat[c] if covers[c][0] else 0)))
     pal, worst = pal_chunk(pictures["vga"][1])
     inline.append((A["FFC_PAL"], K["vga"], 0, 0, 0, pal))
     model_check()
@@ -1488,7 +1627,6 @@ def build():
     # launch's reads run FORWARD through the file - the maps used to be at
     # its end and were read first, a seek across the whole file and back on a
     # floppy (FLIPPER-SPEC 33)
-    clips = clip_blob()
     big.append((A["FFC_SCENES"], A["FFK_ALL"], 1, 0, 0, clips))
     m0, m1 = coll_chunks()
     rider, mus, sfx, notes = sound()              # (the sound rides the first map)
@@ -1497,7 +1635,7 @@ def build():
     big.append((A["FFC_COLL"], A["FFK_ALL"], 0, 0, 0, m0 + rider))
     big.append((A["FFC_COLL"], A["FFK_ALL"], 1, 0, 0, m1))
     rows = pictures["vga"][0]
-    big.append((A["FFC_BALL"], K["vga"], 0, 0, 0, ball_chunk("vga")))
+    big.append((A["FFC_BALL"], K["vga"], 0, 0, 0, vball + covers["vga"][0]))
     for band in range(4):                         # 150 lines: 12,000 bytes a plane
         big.append((A["FFC_ART"], K["vga"], band, band * 150, 150,
                     vga_band(rows[band * 150:band * 150 + 150])))
@@ -1515,7 +1653,7 @@ def build():
     # (the CGA's poses are 17KB with every prop: a claim of their own, as a
     # second band that holds no line - a CGA launch had one claim to spare)
     inline.append((A["FFC_FLIP"], K["cga"], 0, 0, 0, flip_chunk("cga", 0)))
-    big.append((A["FFC_ART"], K["cga"], 0, 0, 600, pic))
+    big.append((A["FFC_ART"], K["cga"], 0, 0, 600, pic + covers["cga"][0]))
     big.append((A["FFC_ART"], K["cga"], 1, 600, 0, flip_store("cga")))
     rows = pictures["herc"][0]
     big.append((A["FFC_BALL"], K["herc"], 0, 0, 0, ball_chunk("herc")))
@@ -1539,16 +1677,9 @@ def build():
     # the first band under a chunk's size, the second with the clips, their
     # read's cluster and its own inside a segment, and the raw ball chunk no
     # bigger than it - the line nearest the middle that will do.
-    boxes = [(f["y"], f["y"] + f["h"]) for f in sprites("herc") if "lamp" not in f]
-    boxes += [(herc_line(y), herc_line(y) + 72) for _, y in DISPLAYS]
-    ok = [y for y in range(4, 936, 4)
-          if not any(a < y < b for a, b in boxes)
-          and y * 80 <= 0xFB00 and (936 - y) * 80 + len(clips) + 2 * 1024 + 15 <= 0xFFF0
-          and (936 - y) * 80 >= len(ball_chunk("herc"))]
-    if not ok:
-        raise SystemExit("fftable: no line parts the Hercules's picture into two claims, the clips behind the second")
-    split = min(ok, key=lambda y: abs(y - 468))
-    big.append((A["FFC_ART"], K["herc"], 0, 0, split, pack_rows(rows[:split], 1)))
+    # (...and the first band's chunk with the cover behind it: chosen above,
+    # where FFP_COV is written)
+    big.append((A["FFC_ART"], K["herc"], 0, 0, split, pack_rows(rows[:split], 1) + covers["herc"][0]))
     big.append((A["FFC_ART"], K["herc"], 1, split, 936 - split, pack_rows(rows[split:], 1)))
 
     # SHELL: the desktop window's pictures, one a desktop, the file's LAST
@@ -1594,6 +1725,14 @@ def build():
     if headlen > A["FFE_HEADSZ"]:
         raise SystemExit("fftable: the head is %d bytes; the engine's buffer is %d"
                          % (headlen, A["FFE_HEADSZ"]))
+    for c in CARDS:
+        i = covers[c][1]
+        if i:
+            z = len(os88lz.compress(covers[c][0], os88lz.LZ4))
+            print("fftable: the %s cover: %d pixels in %d addresses, lines %d to %d; its block %d bytes "
+                  "(about %d stored: near map %d, %d lines packed to %d), unpacked by the module to %d"
+                  % (c, i["pixels"], i["addresses"], i["y0"], i["y1"] - 1, i["block"], z, i["near"],
+                     i["y1"] - i["y0"], i["packed"], i["unpacked"]))
     return bytes(head + dirb + body), report, worst, headlen
 
 

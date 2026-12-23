@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 7
+FF_ABI      equ 8
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
@@ -145,10 +145,10 @@ FFV_DALL    equ 576             ; a budget that writes the whole display
 FFG_NEWVIEW equ 1               ; FFV_BALLC SI bit 0: clip to the view
                                 ; FFV_ROWS was last told (else the one shown)
 FFG_HIDE    equ 2               ; ...bit 1: no ball; restore what it covered
-FFG_FLOOR   equ 4               ; ...bit 2, ONLY in a build with FF_OCC (the
-                                ; occlusion study's prototype, docs/reports/
-                                ; FLIPPER-OCCLUSION-2026-12-22.md): the ball
-                                ; is on the floor, not on the ramp
+FFG_FLOOR   equ 4               ; ...bit 2: the ball is ON THE FLOOR, under
+                                ; what the table's cover says stands above it
+                                ; (FLIPPER-SPEC 60). Clear on the ramp - and
+                                ; in a long image, which has no room for it
 FFR_ROW0    equ 1               ; FFV_BALLC's AL bit 0: the box is near the
                                 ; view's top; write it first, interrupts off
 FFR_NONE    equ 2               ; ...bit 1: nothing to write this image
@@ -451,7 +451,42 @@ FFP_ART     equ 96              ; lines of the table a display is shown with,
                                 ; above and below its dots: its frame and two
                                 ; more (sim/CLIPS-RULE.md's ART: 6; on the
                                 ; Hercules 12, whole rows)
-FFP_SIZE    equ 98
+FFP_COV     equ 98              ; THE COVER (FLIPPER-SPEC 60): the offset of the
+                                ; card's cover block (FFCV_*) in the segment
+                                ; it rides - the VGA's ball chunk (FFL_BALL0),
+                                ; the picture's first band on the others
+                                ; (FFL_IMG0), behind what that chunk held. 0:
+                                ; the table has no cover
+FFP_SIZE    equ 100
+
+; --- THE COVER BLOCK (FLIPPER-SPEC 60): what stands above the floor, a bit a
+; pixel in the card's own bytes. A ball ON THE FLOOR is not drawn where a bit
+; is set. The block is the tail of a chunk the card reads anyway (FFP_COV)
+FFCV_Y0     equ 0               ; word: the fine map's first line...
+FFCV_LINES  equ 2               ; word: ...and its lines
+FFCV_X0     equ 4               ; word: its first byte in a line (an address)
+FFCV_STRIDE equ 6               ; word: the bytes a line of the map as the
+                                ; video module keeps it: its addresses and
+                                ; FFCV_PAD of nothing, so that a box that
+                                ; hangs off either side reads nothing there
+FFCV_ROWS   equ 8               ; word: offset in the block of the packed
+                                ; lines - for each: byte n, then n runs of
+                                ; (byte address less FFCV_X0, byte bytes,
+                                ; the bytes). The module unpacks them once
+FFCV_NEAR   equ 10              ; THE NEAR MAP, here: FFCV_NEARB bytes for
+                                ; every 4 lines of the table, a bit an
+                                ; address (bit 0 the first of eight): SET
+                                ; where a ball's box whose first address and
+                                ; line are there can lie on cover. It is
+                                ; read where it is
+FFCV_NEARB  equ 10
+FFCV_PAD    equ 5               ; (a box is 6 addresses at most)
+FFCV_BOXW   equ 6
+; a VGA map byte: bit p = the address's pixel p (its plane). CGA: the two
+; bits of each covered pixel. Hercules: a bit a pixel
+FFCV_FINEV  equ 22528           ; the unpacked map's room in each module,
+FFCV_FINEC  equ 22528           ; bytes: FFCV_PAD + FFCV_STRIDE x FFCV_LINES
+FFCV_FINEH  equ 34304           ; must fit (tools/fftable.py refuses)
 ; the camera's speeds at one ball rate, lines an IMAGE (whole rows)
 FFPC_S      equ 0               ; the four steps (the rule's 2, 4, 8, 16)
 FFPC_UP     equ 8               ; THE TOP SPEED going up: the chase's, and a
