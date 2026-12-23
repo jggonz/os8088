@@ -125,6 +125,24 @@ ffe_v_init:
     mov [ffe_dpose], ax
     mov al, [bx + FFP_DSHIFT]
     mov [ffe_dshift], al
+    lea si, [bx + FFP_CAM1]     ; THE CAMERA'S QUIET SPEED at each rate: the slower of
+    mov di, ffe_vth             ; the two it chases at, 1/256 line an image, as a |vy|
+    mov cx, 7                   ; of the model's: / 5 steps (Turbo's; 3 at every
+.q:                             ; refresh) and / 1.3 lines a unit (no card has more)
+    mov ax, [si + FFPC_FASTU]
+    cmp ax, [si + FFPC_FASTD]
+    jbe .q1
+    mov ax, [si + FFPC_FASTD]
+.q1:
+    xor dx, dx
+    div cx
+    mov [di], ax
+    inc di
+    inc di
+    lea si, [bx + FFP_CAM2]
+    sub cx, 3
+    cmp cl, 4
+    je .q
     mov ax, 0FFFFh
     mov [ffe_dscore], ax
     mov [ffe_dscore + 2], ax
@@ -279,9 +297,6 @@ ffe_v_frame:
     call ffa_image                  ; ATTRACT (ffattr.inc): its image - no step, no
     jc ..@ffe_t_pose            ; ball, the view its own
     call ffe_play               ; the model's steps, and the ball they leave
-    cmp byte [ffe_long], 0      ; (one more place of the faces' normals, in an
-    jne ..@ffe_t_cam            ; image that is not long: FLIPPER-SPEC 37)
-    call ffp_nfill
 ..@ffe_t_cam:
     call ffe_camera             ; the view's top line
     call [ffth + FFTH_RIDE]     ; (the ball on a drawn plunger: lower, 58.3)
@@ -376,6 +391,8 @@ ffe_v_frame:
 ..@ffe_t_dlate:
     call ffe_dlate              ; ...and THE DISPLAYS, in what is left of it
 ..@ffe_t_dlate1:
+    call ffe_ahead              ; ...and THE NEXT IMAGE'S FIRST STEP, in what is
+..@ffe_t_ahead1:                ; left after that (FLIPPER-SPEC 92.8)
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
     jz ..@ffe_t_wait            ; a card that takes its start address as the
     call ffe_vout               ; retrace begins gets it now, well before -
@@ -678,10 +695,16 @@ ffe_due:
 
 ; ffe_inview - CF = 1 when sprite DI's box has lines in the next image's
 ; view; CX, DX = its first line and the one past its last. Clobbers AX, BX
+%if FFJF_SIZE != 12
+ %error "ffe_inview multiplies by 12"
+%endif
 ffe_inview:
-    mov ax, FFJF_SIZE
-    mul di
-    mov bx, ax
+    mov bx, di
+    shl bx, 1
+    shl bx, 1
+    mov ax, bx
+    shl bx, 1
+    add bx, ax
     add bx, [ffe_l + FFL_FLIP]
     mov cx, [bx + FFJ_FLIP + FFJF_X]
     mov [ffe_ix0], cx           ; (its bytes across, for the ball's test)
@@ -1877,12 +1900,13 @@ ffe_vrown:
 ; that; while the clock says it is more than FFE_KGUARD counts off, the spine
 ; reads the key map (ffe_ksamp; a round with the clock's sample is about 400
 ; counts). Inside the guard the spin is ffe_vr's own, tight and untouched.
+; ffp_nfill's 1.7k clocks a round are under the guard three times over.
 ;
 ; THE GUARD IS WIDE ON PURPOSE: a round that runs into the blank - a timer
 ; tick's handler inside it - is waited out by ffe_vr as "a retrace already
 ; begun", a whole refresh lost. And the target never moves on: the first
 ; build's did, and sampled through the rise it was waiting for.
-; Clobbers AX, BX, DX
+; Clobbers all but DS, ES
 ; -----------------------------------------------------------------------------
 FFE_KGUARD  equ 3072            ; PIT counts (2.6 ms)
 ffe_kwait:
@@ -1902,6 +1926,9 @@ ffe_kwait:
     jbe .r                      ; guard, or no round is begun)
 .l:
     call ffe_ksamp
+    push bx
+    call ffp_nfill              ; (a place of the faces' normals a round, until all
+    pop bx                      ; are there: FLIPPER-SPEC 37, 92.3)
     call ffe_wnow
     jc .r
     mov dx, bx
@@ -1914,6 +1941,8 @@ ffe_kwait:
 ; ffe_ksamp - the spine's key sampler (FFL_KCB): the Shifts held NOW are
 ; remembered for the next frame's keys. Keeps every register
 ffe_ksamp:
+    clc
+ffe_ksampc:                     ; (CF = 1: ...and the whole map into ours)
     push bx
     mov bx, [ffe_l + FFL_SDS]
     call far [ffe_l + FFL_KCB]
@@ -1932,6 +1961,20 @@ ffe_ksamp:
 %%up:
 %endmacro
 ffe_keys:
+    mov si, ffe_kmap            ; THE MAP AS IT WAS (most frames): no key went down
+    mov di, ffe_kold            ; or came up, so there is no edge to find and the
+    mov cx, 8                   ; model's input is the last one (FLIPPER-SPEC 92.4)
+    repe cmpsw
+    mov al, 0
+    mov [ffe_ksame], al
+    jne .new
+    inc byte [ffe_ksame]
+    ret
+.new:
+    mov si, ffe_kmap
+    mov di, ffe_kold
+    mov cx, 8
+    rep movsw
     xor ah, ah
     FFE_KEY KS_1, 1
     FFE_KEY KS_2, 2
@@ -1979,6 +2022,7 @@ ffe_keys:
     jnz .pr                     ; and goes on without a lurch; the spine
     mov al, FFX_RESUME          ; silences the sound and wakes it
 .pr:
+    not byte [ffe_kold]         ; (the other keys' edges: the next frame's)
     ret
 .none:
     test byte [ffe_kmap + (KS_ALT >> 3)], 1 << (KS_ALT & 7)
@@ -2033,6 +2077,7 @@ ffe_keys:
 ; on its first step), and what the engine keeps about the game that is over
 ; forgotten. Clobbers AX, CX, DI, ES
 ffe_newgame:
+    mov byte [ffe_ahn], 0
     call ffp_reset
     ; A NEW CLOCK (FLIPPER-SPEC 42): the model's steps start at 0 again, and
     ; whatever is kept as "until step N" of the old clock would stand for
@@ -2165,21 +2210,10 @@ ffe_place:
     mov [ffe_bcy], cx
     ret
 
-; ffe_m14 - AX = (AX x CX) >> 14, signed 1.14. Clobbers DX
-ffe_m14:
-    imul cx
-    shl ax, 1
-    rcl dx, 1
-    shl ax, 1
-    rcl dx, 1
-    mov ax, dx
-    ret
-
 ; -----------------------------------------------------------------------------
 ; ffe_path - one image's travel: 0, 1 or 2 half steps along the segment
-; (FLIPPER-SPEC 8.2, 8.3), the pole turned to match (BALL-STUDY.md's
-; roll_pole: about the axis across the travel, by distance / radius), and
-; the frame chosen (ffe_pick). Clobbers everything but DS, ES
+; (FLIPPER-SPEC 8.2, 8.3), the pole turned to match (ffe_turn), and the
+; frame chosen (ffe_pick). Clobbers everything but DS, ES
 ; -----------------------------------------------------------------------------
 ffe_path:
     mov al, [ffe_set]
@@ -2207,17 +2241,10 @@ ffe_path:
 .n1:
     sub [ffe_left], cx
     mov si, [ffe_segp]
-    mov al, [si + FFA_SPEED]    ; pixels this image: the segment's, or half
-    lea di, [si + FFA_C1]
-    cmp cx, 2
-    je .full
-    shr al, 1
-    lea di, [si + FFA_C2]
-.full:
-    mov [ffe_spd], al
-    mov [ffe_csp], di           ; this travel's cos and sin
-    mov al, [si + FFA_DIR]
-    mov [ffe_bdir], al
+    mov ax, [ffe_x + 1]
+    mov [ffe_ox], ax
+    mov ax, [ffe_y + 1]
+    mov [ffe_oy], ax
 .adv:
     mov ax, [si + FFA_HVX]
     cwd
@@ -2228,16 +2255,11 @@ ffe_path:
     add [ffe_y], ax
     adc [ffe_y + 2], dx
     loop .adv
-    mov ax, [si + FFA_TX]       ; the pole turns with the travel (ffe_roll)
-    mov [ffe_rtx], ax
-    mov ax, [si + FFA_TY]
-    mov [ffe_rty], ax
-    mov si, [ffe_csp]
-    mov ax, [si]
-    mov [ffe_rc], ax
-    mov ax, [si + 2]
-    mov [ffe_rs], ax
-    call ffe_roll
+    mov ax, [ffe_x + 1]         ; the pole turns with the travel
+    sub ax, [ffe_ox]
+    mov dx, [ffe_y + 1]
+    sub dx, [ffe_oy]
+    call ffe_turn
     cmp word [ffe_left], 0
     jne .on
     call ffe_nextseg
@@ -2291,135 +2313,163 @@ ffe_pick:
     mov [ffe_bfr], ax
     ret
 .roll:
-    mov ax, [ffe_py]            ; (y + 1) x 16, 0..31
-    call .cell
-    mov cl, 5
-    shl ax, cl
+    mov al, [ffe_py + 1]        ; the pole map's cell: (y + 1) x 16, 0..31, a row
+    call .cell                  ; of 32, and (x + 1) x 16
+    and al, 0FCh
+    xor ah, ah
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
     mov bx, ax
-    mov ax, [ffe_px]
+    mov al, [ffe_px + 1]
     call .cell
-    add bx, ax
-    cmp word [ffe_pz], 0
-    jge .top
-    add bx, 1024
+    shr al, 1
+    shr al, 1
+    or bl, al
+    test byte [ffe_pz + 1], 80h
+    jz .top
+    add bh, 1024 >> 8
 .top:
     add bx, [ffe_l + FFL_POLE]
     mov al, [bx]
     xor ah, ah
     mov [ffe_bfr], ax
     ret
-.cell:                          ; AX = a 1.14 component -> its cell, 0..31
-    cmp ax, FFE_ONE - 1
-    jle .c1
-    mov ax, FFE_ONE - 1
+.cell:                          ; AL = a 1.14 component's high byte -> 0..127 (the
+    add al, 40h                 ; pole is within 3% of length 1: a little over)
+    jns .c1
+    cmp al, 0C0h
+    mov al, 0
+    jae .c1
+    mov al, 7Fh
 .c1:
-    cmp ax, -FFE_ONE
-    jge .c2
-    mov ax, -FFE_ONE
-.c2:
-    add ax, FFE_ONE
-    mov cl, 10
-    shr ax, cl
     ret
 
 ; -----------------------------------------------------------------------------
-; ffe_roll - the pole turned for one image's travel (BALL-STUDY.md's
-; roll_pole): about the axis across the unit direction [ffe_rtx], [ffe_rty],
-; by the angle whose cos and sin are [ffe_rc], [ffe_rs] (all 1.14). Every
-; 16th image the pole is drawn back to length 1. Clobbers AX-DX, SI, DI, BP
+; ffe_turn - THE POLE TURNED by one image's travel, AX, DX in whole square units
+; (FLIPPER-SPEC 92.2), and [ffe_spd], its length by the model's measure (the greater
+; + 3/8 of the lesser), 60 at most (a cut: a serve, a wormhole). At a speed that
+; shows a blur frame the pole is on no glass and stays, and the blur's direction is
+; found instead ([ffe_bdir]); a long image does neither. Clobbers all but DS, ES
+;
+; The turn is by travel / 8 about the axis across the travel. As THREE SHEARS -
+; xy += z v/16, z -= xy.v/8, xy += z v/16 - it needs no direction, no sine and no
+; 16-bit multiply: six 8-bit ones, on the pole's high bytes. A shear turns a little
+; more than it should and a long one a lot, so a travel over 5 is made in halves.
+; Held to an exact rotation: 0.7 of a degree out at the most in the mean to a travel
+; of 5, 2.4 at 12; the ball's 128 frames stand some 18 degrees apart
 ; -----------------------------------------------------------------------------
-ffe_roll:
-    ; --- the pole: par and perp to the travel, par and z turned -------------
-    mov ax, [ffe_px]
-    mov cx, [ffe_rtx]
-    call ffe_m14
-    mov di, ax
-    mov ax, [ffe_py]
-    mov cx, [ffe_rty]
-    call ffe_m14
-    add di, ax                  ; DI = par
-    mov ax, [ffe_py]
-    mov cx, [ffe_rtx]
-    call ffe_m14
-    mov bp, ax
-    mov ax, [ffe_px]
-    mov cx, [ffe_rty]
-    call ffe_m14
-    sub bp, ax                  ; BP = perp
-    mov ax, di
-    mov cx, [ffe_rc]
-    call ffe_m14
-    push ax
-    mov ax, [ffe_pz]
-    mov cx, [ffe_rs]
-    call ffe_m14
-    pop cx
-    add ax, cx
-    push ax                     ; par' = par cos + z sin
-    mov ax, [ffe_pz]
-    mov cx, [ffe_rc]
-    call ffe_m14
-    push ax
-    mov ax, di
-    mov cx, [ffe_rs]
-    call ffe_m14
-    pop cx
-    sub cx, ax
-    mov [ffe_pz], cx            ; z' = z cos - par sin
-    pop di                      ; DI = par'
-    mov ax, di
-    mov cx, [ffe_rtx]
-    call ffe_m14
-    push ax
-    mov ax, bp
-    mov cx, [ffe_rty]
-    call ffe_m14
-    pop cx
-    sub cx, ax
-    mov [ffe_px], cx            ; x' = par' tx - perp ty
-    mov ax, di
-    mov cx, [ffe_rty]
-    call ffe_m14
-    push ax
-    mov ax, bp
-    mov cx, [ffe_rtx]
-    call ffe_m14
-    pop cx
-    add ax, cx
-    mov [ffe_py], ax            ; y' = par' ty + perp tx
-    inc byte [ffe_norm]
-    test byte [ffe_norm], 15
-    jnz .r
-    call ffe_unit
+ffe_turn:
+    mov si, ax                  ; SI, DI = the travel
+    mov di, dx
+    call ffp_limit.m
+    cmp ax, 60
+    jbe .sp
+    mov al, 60
+.sp:
+    mov [ffe_spd], al
+    cmp byte [ffe_long], 0
+    jne .r
+    cmp al, FFB_OFF             ; (a blur frame, as ffe_pick will have it)
+    jb .turn
+    cmp al, FFB_ON
+    jae .dir
+    cmp byte [ffe_blur], 0
+    je .turn
+.dir:
+    mov ax, si
+    mov dx, di
+    call ffp_dir64
+    add al, 4                   ; (the nearest of the 8 blur directions)
+    shr al, 1
+    shr al, 1
+    shr al, 1
+    and al, 7
+    mov [ffe_bdir], al
 .r:
     ret
-
-; ffe_unit - the pole back to length 1 (one Newton step). Clobbers AX-DX, SI
-ffe_unit:
-    mov ax, [ffe_px]
+.turn:
+    mov bx, si                  ; BL, BH = v x 16, or its half (v is 15 at most)
+    mov dx, di
+    mov bh, dl
+    shl bl, 1
+    shl bl, 1
+    shl bl, 1
+    shl bh, 1
+    shl bh, 1
+    shl bh, 1
+    cmp al, 6
+    jae .two
+    shl bl, 1
+    shl bh, 1
+    call .shear
+    inc byte [ffe_norm]         ; (back to length 1 every eighth of these, and
+    test byte [ffe_norm], 7     ; after each of the long ones)
+    jnz .r
+    jmp short .unit
+.two:
+    call .shear
+    call .shear
+.unit:
+    mov si, 80h                 ; one Newton step: p += p (1 - |p|^2) / 2, the high
+    mov ax, [ffe_px]            ; bytes' squares being 1.12 and the products 1.14
+    add ax, si                  ; as they stand
+    mov bl, ah
+    mov al, ah
+    imul al
     mov cx, ax
-    call ffe_m14
-    mov si, ax
     mov ax, [ffe_py]
-    mov cx, ax
-    call ffe_m14
-    add si, ax
+    add ax, si
+    mov bh, ah
+    mov al, ah
+    imul al
+    add cx, ax
     mov ax, [ffe_pz]
-    mov cx, ax
-    call ffe_m14
-    add si, ax                  ; SI = |p|^2 in 1.14
-    mov cx, 3 * FFE_ONE
-    sub cx, si
-    shr cx, 1                   ; CX = (3 - |p|^2) / 2
+    add ax, si
+    mov dl, ah
+    mov al, ah
+    imul al
+    add ax, cx
+    neg ax
+    add ax, 1000h
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    mov cl, ah
+    mov al, cl
+    imul bl
+    add [ffe_px], ax
+    mov al, cl
+    imul bh
+    add [ffe_py], ax
+    mov al, cl
+    imul dl
+    add [ffe_pz], ax
+    ret
+.shear:
+    call .half
     mov ax, [ffe_px]
-    call ffe_m14
-    mov [ffe_px], ax
+    add ax, 80h
+    mov al, ah
+    imul bl
+    mov cx, ax
     mov ax, [ffe_py]
-    call ffe_m14
-    mov [ffe_py], ax
+    add ax, 80h
+    mov al, ah
+    imul bh
+    add ax, cx
+    shl ax, 1
+    sub [ffe_pz], ax
+.half:
     mov ax, [ffe_pz]
-    call ffe_m14
-    mov [ffe_pz], ax
+    add ax, 80h
+    mov cl, ah
+    mov al, ah
+    imul bl
+    add [ffe_px], ax
+    mov al, cl
+    imul bh
+    add [ffe_py], ax
     ret
 
 ; =============================================================================
@@ -2437,6 +2487,15 @@ ffe_unit:
 %%up:
 %endmacro
 ffe_input:
+    mov al, [ffe_kin]
+    cmp byte [ffe_ksame], 0
+    jne .same
+    call .now
+    mov [ffe_kin], al
+.same:
+    jmp ffa_input               ; ATTRACT (ffattr.inc): the key that started
+                                ; the game is nobody's until it has come up
+.now:                           ; (the map as it stands)
     xor al, al
     FFE_IN KS_LSHIFT, FFI_LEFT
     FFE_IN KS_Z, FFI_LEFT
@@ -2448,8 +2507,7 @@ ffe_input:
     FFE_IN KS_LEFT, FFI_NL
     FFE_IN KS_RIGHT, FFI_NR
     FFE_IN KS_UP, FFI_NU
-    jmp ffa_input               ; ATTRACT (ffattr.inc): the key that started
-                                ; the game is nobody's until it has come up
+    ret
 
 ; -----------------------------------------------------------------------------
 ; ffe_play - one image of the real game: the model's steps for it (a whole
@@ -2459,10 +2517,6 @@ ffe_input:
 ; hidden (held in the hole or a wormhole, drained). Clobbers all but DS, ES
 ; -----------------------------------------------------------------------------
 ffe_play:
-    mov ax, [ffs_x + 1]         ; where the ball was: whole square units
-    mov [ffe_ox], ax
-    mov ax, [ffs_y + 1]
-    mov [ffe_oy], ax
     call ffe_input
 %ifdef FF_TEST
     cmp byte [ffe_tgo], 3       ; the test build's REPLAY: this image's input
@@ -2470,6 +2524,7 @@ ffe_play:
     mov bx, [ffe_ti]
     mov al, [ffe_tin + bx]
 .keys:
+    push ax
     mov ah, al                  ; (the key test's count: each flipper's
     xchg ah, [ffe_tprev]        ; presses, as the model is handed them)
     not ah
@@ -2482,14 +2537,9 @@ ffe_play:
     jz .tk2
     inc word [ffe_tfl + 2]
 .tk2:
+    pop ax
 %endif
-    mov ah, al                  ; (the flippers' thunk: a key that went down or
-    xchg ah, [ffe_in]           ; came up since the last image's input)
-    xor ah, al
-    test ah, FFI_LEFT | FFI_RIGHT
-    jz .nofx
-    call ffe_flipfx
-.nofx:
+    call ffe_newin
 %ifdef FF_TEST
     cmp byte [ffe_tjk], 0       ; (the host moved the ball: ffe_tmoved)
     je .notjk
@@ -2505,16 +2555,14 @@ ffe_play:
 .n:
     test byte [ffe_set], FFS_STILL
     jnz .place
+    cmp byte [ffe_ahn], 0       ; (those the last frame's wait has made already, of
+    je .s                       ; as many as the image had when it made them)
+    mov cl, [ffe_ahs]
+    sub cl, [ffe_ahn]
+    mov byte [ffe_ahn], 0
 .s:
     push cx
-    mov al, [ffe_in]
-..@ffe_t_phys0:
-    call [ffth + FFTH_STEP]
-..@ffe_t_phys1:
-    cmp word [ffs_nev], 0       ; (events: what they sound like, for the
-    je .quiet                   ; frame to hand on)
-    call ffe_sfxev
-.quiet:
+    call ffe_step
     pop cx
     test cl, 1                  ; (the last image's second half, when the beam
     jz .nsec                    ; allows: a look every second step - 67)
@@ -2527,7 +2575,7 @@ ffe_play:
     ; A LONG IMAGE (FLIPPER-SPEC 24): its steps ended more than a refresh
     ; after the last present (half a refresh, with an image a refresh) -
     ; three or four strikes. What can wait an image waits: the pole's turn
-    ; (below), the palette's cycles (FFE_FRAME), the props' walk, the
+    ; (ffe_turn: that image's is not made up), the palette's cycles (FFE_FRAME), the props' walk, the
     ; display's words.
     ; NOT FOR EVER (FLIPPER-SPEC 54): after FFE_LMAX images running that
     ; were called long, the next is not, whatever its steps took. A ball
@@ -2558,14 +2606,15 @@ ffe_play:
 .nk:                            ; sampled here, 1.3k clocks - FLIPPER-SPEC 27)
     call [ffth + FFTH_WHERE]      ; -> [ffe_hide], SI = the place
 .pl:
-    mov ax, [si]
-    mov [ffe_x], ax
-    mov ax, [si + 2]
-    mov [ffe_x + 2], ax
-    mov ax, [si + 4]
-    mov [ffe_y], ax
-    mov ax, [si + 6]
-    mov [ffe_y + 2], ax
+    push es
+    push ds
+    pop es
+    mov di, ffe_x
+    movsw
+    movsw
+    movsw
+    movsw
+    pop es
     call ffe_place
     ; --- the pole: turned by this image's travel -------------------------------
     mov ax, [ffs_x + 1]
@@ -2577,101 +2626,108 @@ ffe_play:
     jz .still
     cmp byte [ffe_hide], 0
     jne .still
-    call ffe_trav               ; BX = its direction, AX = its length
-    mov [ffe_spd], al
-    mov cx, ax
-    mov al, bl                  ; (the nearest of the 8 blur directions)
-    add al, 4
-    shr al, 1
-    shr al, 1
-    shr al, 1
-    and al, 7
-    mov [ffe_bdir], al
-    cmp byte [ffe_long], 0      ; A LONG IMAGE: the pole's turn (twelve
-    je .turn                    ; multiplies, 4k clocks) waits, and the next
-    mov byte [ffe_rpend], 1     ; image turns it by the travel of both
-    jmp ffe_pick
-.turn:
-    mov ax, cx
-    cmp byte [ffe_rpend], 0
-    je .t1
-    mov ax, [ffs_x + 1]         ; (the travel since the pole last turned)
-    sub ax, [ffe_rox]
-    mov dx, [ffs_y + 1]
-    sub dx, [ffe_roy]
-    call ffe_trav
-.t1:
-    shl bx, 1
-    add bx, [ffe_l + FFL_TRIG]
-    mov cx, [bx + FFG_NORMX]
-    mov [ffe_rtx], cx
-    mov cx, [bx + FFG_NORMY]
-    mov [ffe_rty], cx
-    mov bx, 163                 ; the turn: distance / radius 8, in 1024ths of
-    mul bx                      ; a turn = units x 1024 / (2 pi x 8) = x 20.4
-    mov cl, 3
-    shr ax, cl
-    and ax, 1023
-    mov bx, ax
-    shl bx, 1
-    add bx, [ffe_l + FFL_TRIG]
-    mov cx, [bx + FFG_SIN]
-    mov [ffe_rs], cx
-    add ax, 256
-    and ax, 1023
-    mov bx, ax
-    shl bx, 1
-    add bx, [ffe_l + FFL_TRIG]
-    mov cx, [bx + FFG_SIN]
-    mov [ffe_rc], cx
-    call ffe_roll
-    call .rolled
+    call .was
+    call ffe_turn
     jmp ffe_pick
 .still:
+    call .was
     mov byte [ffe_spd], 0
-    call .rolled
     jmp ffe_pick
-.rolled:                        ; the pole is as the ball's place has it
-    mov byte [ffe_rpend], 0
-    mov ax, [ffs_x + 1]
-    mov [ffe_rox], ax
-    mov ax, [ffs_y + 1]
-    mov [ffe_roy], ax
+.was:                           ; where the ball is in this image: the next one's
+    mov cx, [ffs_x + 1]         ; travel is from here, whoever makes its steps
+    mov [ffe_ox], cx
+    mov cx, [ffs_y + 1]
+    mov [ffe_oy], cx
     ret
 
-; ffe_trav - AX, DX = a travel in whole units: BX = its direction, 64ths of
-; a turn; AX = its length by the model's measure (the greater + 3/8 of the
-; lesser), 60 at most (a cut: a serve, a wormhole). Clobbers CX, DX
-ffe_trav:
-    mov [ffe_dx], ax
-    mov [ffe_dy], dx
-    call ffp_dir64
-    push ax
-    mov ax, [ffe_dx]
-    or ax, ax
-    jns .ax
-    neg ax
-.ax:
-    mov dx, [ffe_dy]
-    or dx, dx
-    jns .ay
-    neg dx
-.ay:
-    cmp ax, dx
-    jae .m
-    xchg ax, dx
-.m:
-    mov bx, dx
+; ffe_newin - AL = the model's input from here on: a flipper's key that went down or
+; came up since the last one is its thunk. Clobbers AH, BX, DX
+ffe_newin:
+    mov ah, al
+    xchg ah, [ffe_in]
+    xor ah, al
+    test ah, FFI_LEFT | FFI_RIGHT
+    jz .r
+    call ffe_flipfx
+.r:
+    ret
+
+; ffe_step - one step of the model, and what its events sound like, for the frame to
+; hand on. Clobbers all but DS, ES
+ffe_step:
+    mov al, [ffe_in]
+..@ffe_t_phys0:
+    call [ffth + FFTH_STEP]
+..@ffe_t_phys1:
+    cmp word [ffs_nev], 0
+    je ffe_newin.r
+    jmp ffe_sfxev
+
+; -----------------------------------------------------------------------------
+; ffe_ahead - THE NEXT IMAGE'S FIRST STEP, TAKEN IN THIS ONE'S WAIT (FLIPPER-SPEC
+; 92.8). A strike's frame is four steps of 20k clocks and is late by a few; the
+; frame before it idles for 30k to 60k. So a step is made here, [ffe_ahm] at most,
+; when all of this image is done but its present and there is time for the dearest
+; step there is: on the keys as they are NOW (read here), and no sooner than it need
+; be - a key pressed after this reaches that step an image's quarter late. What it
+; leaves is the model's state a step on, which nothing reads before the next image
+; but the frame's answer: its sounds go with this frame's. At half refresh, in the
+; game. Clobbers all but DS, ES
+; -----------------------------------------------------------------------------
+FFE_AHG     equ 9000            ; PIT counts there must be: 36k clocks
+FFE_AHS     equ 10200           ; ...and at which it is begun
+ffe_ahead:
+    test byte [ffe_set], FFS_PATH | FFS_RATE2 | FFS_STILL
+    jnz .r
+    cmp byte [ffe_attr], 0
+    jne .r
+%ifdef FF_TEST
+    cmp byte [ffe_tgo], 3       ; (a replay: the next image's input is the script's)
+    jne .l
+    mov ax, [ffe_ti]
+    inc ax
+    cmp ax, [ffe_tn]
+    jae .r
+%endif
+.l:
+    mov al, [ffe_ahn]
+    cmp al, [ffe_ahm]
+    jae .r
+    call ffe_wnow               ; AX = counts since the last present: to the second
+    jc .r                       ; rise after it
+    mov dx, [ffe_k + FFK_REFP]
     shl dx, 1
-    add dx, bx
-    mov cl, 3
-    shr dx, cl
-    add ax, dx                  ; AX = units travelled
-    cmp ax, 60
-    jbe .sp
-    mov ax, 60
-.sp:
-    pop bx
+    sub dx, ax
+    jbe .r
+    cmp dx, FFE_AHG
+    jb .r
+    cmp dx, FFE_AHS
+    jbe .go
+    call ffe_ksamp              ; (a round of the wait's own: ffe_kwait)
+    call ffp_nfill
+    jmp short .l
+.go:
+    stc
+    call ffe_ksampc
+    call ffe_input.now
+    call ffa_input
+%ifdef FF_TEST
+    cmp byte [ffe_tgo], 3
+    jne .keys
+    mov bx, [ffe_ti]
+    mov al, [ffe_tin + bx + 1]
+.keys:
+%endif
+    call ffe_newin
+    cmp byte [ffe_ahn], 0       ; (the steps the image is to have, as it stood
+    jne .on                     ; before any of them)
+    mov al, [ffq + FFQ_STEPS]
+    mov [ffe_ahs], al
+.on:
+    call ffe_step
+    inc byte [ffe_ahn]
+    jmp short .l
+.r:
     ret
 
 %ifdef FF_TEST
@@ -2758,9 +2814,32 @@ ffe_tlogcam:
     mov [ffe_tlog + bx], ax
     mov ax, [ffe_bmy]
     mov [ffe_tlog + bx + 2], ax
-    mov ax, [ffe_av]
+    push bx                     ; (the speed the rule goes by, worked out here: the
+    mov ax, [ffe_tvy]           ; camera does not when it has no need of it)
+    mov dl, ah
+    or ax, ax
+    jns .v
+    neg ax
+.v:
+    push dx
+    mov cx, [ffq + FFQ_STEPS]
+    test byte [ffe_set], FFS_RATE2
+    jz .v1
+    shr cx, 1
+.v1:
+    mul cx
+    mov cx, ax
+    mov bx, [ffe_l + FFL_DESC]
+    mul word [bx + FFP_YK]
+    cmp word [bx + FFP_YK + 2], 0
+    je .v2
+    add dx, cx
+.v2:
+    mov ax, dx
+    pop dx
+    pop bx
     mov [ffe_tlog + bx + 4], ax
-    mov al, [ffe_vup]
+    mov al, dl
     and al, 80h
     or al, [ffe_tcf]
     mov [ffe_tlog + bx + 6], al
@@ -2885,11 +2964,6 @@ ffe_camera:
     inc word [ffe_since]
 .s1:
     mov di, [ffe_bcy]           ; DI = the line (step 2)
-    mov ax, di
-    xchg ax, [ffe_prevl]
-    sub ax, di
-    neg ax
-    mov [ffe_dl], ax            ; (lines it moved this image: the path's speed)
 %ifdef FF_TEST
     mov word [ffe_tcf], 0       ; (the test build's log: what the rule was
     mov ax, [ffe_cam]           ; given, for tests/flipper/ffcam.py - and
@@ -2958,7 +3032,10 @@ ffe_camera:
     ; --- the ball's speed: AX = its size, 1/256 line an image; DL's top bit
     ; set = going up ------------------------------------------------------------
 .vpath:
-    mov ax, [ffe_dl]
+    mov ax, di                  ; (the lines it moved this image)
+    xchg ax, [ffe_prevl]
+    sub ax, di
+    neg ax
     mov dl, ah
     or ax, ax
     jns .vp1
@@ -2973,11 +3050,33 @@ ffe_camera:
     jmp short .vhave
 .vgame:
     mov ax, [ffs_vy]
+%ifdef FF_TEST
+    or byte [ffe_tcf], 1
+    mov [ffe_tvy], ax
+%endif
     mov dl, ah
     or ax, ax
     jns .vg1
     neg ax
 .vg1:
+    ; IN THE ZONE AND NOT FAST ENOUGH TO BE CHASED (most images): steps 4 to 9 all
+    ; say no step, so none is taken ([ffe_vth]: FFE_INIT's; FLIPPER-SPEC 92.5).
+    ; The zone's edges are further in than NEAR, and inside top..bottom and CUT
+    mov cx, [ffe_vth]
+    test byte [ffe_set], FFS_RATE2
+    jz .vq
+    mov cx, [ffe_vth + 2]
+.vq:
+    cmp ax, cx
+    ja .vgo
+    mov cx, di
+    sub cx, [ffe_cam]
+    cmp cx, [bx + FFP_ZT]
+    jl .vgo
+    cmp cx, [bx + FFP_ZB]
+    jg .vgo
+    ret
+.vgo:
     mov cx, [ffq + FFQ_STEPS]
     test byte [ffe_set], FFS_RATE2
     jz .vg2
@@ -2996,9 +3095,6 @@ ffe_camera:
 .vhave:
     mov [ffe_av], ax
     mov [ffe_vup], dl
-%ifdef FF_TEST
-    or byte [ffe_tcf], 1
-%endif
     mov ax, di
     sub ax, [ffe_cam]
     mov [ffe_on], ax            ; where the ball is in the view
@@ -3212,6 +3308,11 @@ ffe_kmap:   times 16 db 0               ; OSAPI_KEY_MAP's copy (the spine's)
 ffe_set:    db 0                        ; FFS_*
 ffe_note:   db 0, 0                     ; the spine's: a line of ours, and frames
 ffe_kprev:  db 0
+ffe_ahm:    db 1                ; ...at most (0: none; the tests' to set)
+ffe_kold:   times 16 db 0       ; the map the last frame had...
+ffe_ksame:  db 0                ; ...and this one's is the same
+ffe_kin:    db 0                ; the model's input off it
+ffe_evf:    db 0                ; a step had an event since the display last looked
 ffe_kprev2: db 0
 ffe_caln:   db 0
     align 2, db 0
@@ -3317,13 +3418,9 @@ ffp_mr:     db 0
 ; the real ball's image
 ffe_ox:     dw 0
 ffe_oy:     dw 0
-ffe_dx:     dw 0
-ffe_dy:     dw 0
-ffe_rtx:    dw 0
-ffe_rty:    dw 0
-ffe_rc:     dw 0
-ffe_rs:     dw 0
 ffe_in:     db 0
+ffe_ahn:    db 0                ; steps of the next image made already...
+ffe_ahs:    db 0                ; ...of this many
 ffe_hide:   db 0
 ffe_long:   db 0                ; a long image (ffe_play)
 %ifdef FF_TEST
@@ -3331,9 +3428,6 @@ ffe_bmy:    dw 0                ; the ball's line as the camera had it
 %endif
 ffe_kmid:   db 0                ; the frame waited for its first rise
 ffe_kel:    dw 0                ; ffe_passed's count, for ffe_kwait
-ffe_rpend:  db 0                ; the pole's turn is owed
-ffe_rox:    dw 0                ; where the ball was when the pole last turned
-ffe_roy:    dw 0
 ffe_bdir:   db 0
 ffe_tgo:    db 0                        ; (the test build's: 1 run a batch, 2
 ffe_tn:     dw 0                        ; a new game first; steps in a batch;
@@ -3493,11 +3587,10 @@ ffe_y:      dd 0
 ffe_px:     dw 0                ; the pole, 1.14
 ffe_py:     dw 0
 ffe_pz:     dw 0
-ffe_csp:    dw 0
 ffe_lfsr:   dw 0
 ; the camera
 ffe_prevl:  dw 0                ; the line, the image before
-ffe_dl:     dw 0                ; ...and the lines it moved this image
+ffe_vth:    dw 0, 0             ; |vy| at or under which no ball is chased, 8.8
 ffe_av:     dw 0                ; the ball's speed, 1/256 line an image
 ffe_on:     dw 0                ; where the ball is in the view
 ffe_since:  dw 0                ; images since the camera last moved...
@@ -3507,6 +3600,7 @@ ffe_must:   db 0                ; the edge's step, or the chase's (steps 6, 7)
 %ifdef FF_TEST
 ffe_tcf:    db 0, 0             ; (the camera's log: 1 a ball in play, 2 a
 ffe_tct:    dw 0                ; clip's line - and the line)
+ffe_tvy:    dw 0
 ffe_goal:   dw 0                ; (where THE MOVE is going; else the view)
 %endif
 ffe_field:  db 0

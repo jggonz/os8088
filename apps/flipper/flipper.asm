@@ -172,7 +172,8 @@ ff_engine:
 ; bits OR-ed into [ff_klat] for the next frame's keys. A Shift types nothing,
 ; so this is the only way a Shift tap shorter than a frame is seen; no FSX
 ; rate hook could do it (a hook may call nothing in the kernel, SPEC.md
-; 53.2.2, and the map is not ours to point at). Keeps every register
+; 53.2.2, and the map is not ours to point at). Entered with CF = 0, or 1 for
+; the map in the engine's own copy as well. Keeps every register
 ; -----------------------------------------------------------------------------
 FF_KS_LSHIFT equ 2Ah            ; make codes (SPEC.md 9.7)
 FF_KS_RSHIFT equ 36h
@@ -192,6 +193,19 @@ ff_ksamp:
     and al, 1 << (FF_KS_RSHIFT & 7)
     or [ff_klat + 1], al
     popf
+    jnc .r
+    push es                     ; CF = 1: ...and the map to the engine, whose next
+    push cx                     ; step goes by it (ffe_ahead)
+    push si
+    mov es, [ff_eds]
+    mov di, [ff_ekmap]
+    mov si, ff_kmap
+    mov cx, 8
+    rep movsw
+    pop si
+    pop cx
+    pop es
+.r:
     pop di
     pop ax
     pop ds

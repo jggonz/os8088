@@ -714,6 +714,7 @@ def frames(card, images=768):
                          {k: st[1][k] for k in ("frames", "miss", "cam")}, m.status()))
                 raise
             m.pause()
+            g.ahead(True)
             m.write(g.eat("ffe_tn"), struct.pack("<H", 0))       # a new game
             m.write(g.eat("ffe_tgo"), b"\2")
             m.bp_exec(g.eat("..@ffe_t_tbatch")); m.run()
@@ -802,6 +803,7 @@ def camera(card, images=6144):
         inputs, snaps = json.loads(out)
         g.setting("Digit1", ffe1.T.A["FFS_RATE2"], False)
         m.pause()
+        g.ahead(True)
         m.write(g.eat("ffe_tn"), struct.pack("<H", 0))       # a new game
         m.write(g.eat("ffe_tgo"), b"\2")
         m.bp_exec(g.eat("..@ffe_t_tbatch")); m.run()
