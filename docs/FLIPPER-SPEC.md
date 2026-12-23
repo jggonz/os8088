@@ -966,6 +966,9 @@ lists such pairs; the video module puts back what a write may have covered
 the VGA writes pose 0 first) and such a sprite is never the wheel's. The
 tool still cuts a lamp's box back if a held flipper ever lies in it.
 
+**Another lamp's pixels are cut out of a lamp's strip** (CGA, Hercules):
+section 68.2.
+
 ### 16.4 Memory
 
 VGA: after the table's 600 lines VRAM has 219 more. 72 hold the compose
@@ -4222,6 +4225,33 @@ before the first frame, `[fs_mseg]` is the attract song's and no cut waits;
 again after the first pan's images and after an N. With the spine opening the
 table's song instead it fails at the launch (the table's song playing, and a
 cut waiting in the images after).
+
+### 68.2 Two lamps whose boxes met showed each other lit
+
+On CGA and Hercules a lamp's lit pose is cut from a picture with EVERY lamp
+lit, and its dark pose is the plate. Three pairs of lamps had boxes that met
+with the other's pixels inside (bonus 3X and 4X, 5X and 6X, the first lock
+and the first mode: `sim/props.py`'s `LAMP_SHARED`; its other rows are a
+lamp beside a slingshot, a spinner or a scoop, whose box the builder's cut had
+already taken clear). `ffv_remark` cannot put that right: whichever of the two
+is written last, one has the other's pixels from its lit strip. **Seen on
+MartyPC** (`tests/flipper/ffe13.py`, before the fix): with one of a pair lit
+and the other dark, the dark one had 19 pixels lit on the CGA (bonus pairs)
+and 2 (mode beside lock) - and a multiplier of 3 is exactly 3X lit, 4X dark.
+
+**The fix is in `tools/fftable.py sprites`**, not the engine: in a lamp's lit
+pose a pixel inside ANOTHER lamp's rectangle (`lamp_places`: round its two
+palette entries on the VGA's plate) and outside its own stays the plate's.
+The cut to what a pose changes then takes the two boxes apart, so they leave
+`FFJ_PAIR` and are the wheel's. Five strips narrow by a byte or more (and
+lose two lines, lock 1's on the CGA); the pose store is 152 bytes smaller on
+the CGA and 218 on the Hercules. The VGA's lamps are palette entries and are
+unchanged.
+
+`ffe13.py` puts each pair through all four combinations, each lamp changed
+last in turn, by attract's own path (the show replaced in the guest by one
+group of the two), and holds both lamps' pixels on the finished frame: CGA
+and Hercules, 27 changes each, none wrong after the fix.
 
 ## 70. A second table: one source, two engines
 
