@@ -5377,12 +5377,37 @@ runs of the same game on 2026-12-23, 32 to 254 images more than half a second be
 and in two of them one page passed over in the busiest stretch (every card at its
 third level, Turbo on, the ball in the chips). `flipper-k640-displays-vga` allows one.
 
-`--played` on the VGA has a whole view wrong in one image of about 5,000, a different
-one each run (3 of 12 runs at 49a9cb2f8, 2 of 12 since): seen while the view moves,
-not explained. OPEN.
-
 What is left is the VGA's own: its loose things, props and colours take 25k to 45k
 clocks of an image while the view moves, and a page on both displays is 140k.
+
+### 87.2 A whole view wrong for one refresh, in a frame of about 5,000
+
+The VGA alone, both tables, while the view moves. FOUND in two frames of a played game
+that `--played` calls wrong (images 366 and 781 of 1,200), every write of the start
+address and every wait logged with its clock:
+
+- the address went out, whole, 1,300 clocks before the blank; the wait began 500 before
+  the engine would have noticed it, the card displaying;
+- `ffe_vrown` read that, and went to `ffe_vr`'s TOP, which waits out "a retrace already
+  begun" before it looks for one. Its first read is 130 clocks after the other. The
+  blank had begun between the two;
+- so the card showed the new view at that blank, the engine waited for the one after,
+  and the ball, the sprites and the palette of the old view stood over the new for
+  14 ms. That is the flash. The frame was late as well.
+
+It is not a torn address, the line compare or the panning (none is written), nor an
+interrupt. Now `ffe_vrown` goes straight to looking for the blank: whatever begins after
+its read is the one. The first rise of a half-refresh frame comes that way too, on
+every card, and a refresh is not lost there any more. 3 bytes.
+
+`tests/flipper/ffe16.py` (`flipper-rise-vga`) enters the wait at every 20 clocks of the last
+1,000: before, 4 of 25 were missed, from 607 to 732 clocks out; now none. **Event
+Horizon had it as well.** The clips that start two images late are not this: they are
+the same three in every run.
+
+Left: a card that takes the address as blanking BEGINS and not at the sync (a real
+PVGA1A) would show the old view for a frame whose address goes out in the last 600
+clocks before that. No emulator here is such a card.
 
 ## 88. 640K's music and sounds (`ffk640s.inc`, `ffsnd.inc`, `k640/music`)
 

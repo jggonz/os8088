@@ -1857,12 +1857,17 @@ ffe_vrmid:
 ffe_vrown:
     mov dx, [ffe_k + FFK_VRPORT]
     mov bx, [ffe_k + FFK_VRBITS]
+    mov cx, FFE_VRLIM
     mov ah, [ffe_k + FFK_VRHOLD]
 .in:
     in al, dx
     xor al, bh
     test al, bl
-    jz ffe_vr                   ; (displaying: the rise is still to come)
+    jz ffe_vr.spin              ; (displaying: the rise is still to come, and the next
+                                ; one is it. NOT ffe_vr's top: a rise in the 130 clocks
+                                ; from this read to that one's was "a retrace already
+                                ; begun" there, waited out - the view alone changed at
+                                ; it, for a refresh, and the frame was late: 87.2)
     dec ah
     jnz .in
     jmp ffe_vr.rose
