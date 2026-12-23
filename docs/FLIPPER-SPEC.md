@@ -3407,7 +3407,7 @@ that is kept.
 The table track's rounds of 2026-12-22 (`sim/CHANGES.md`, the four newest
 entries) changed the model in four places, and for a round the engine ran
 on the old ones behind a stopgap in `tools/fftable.py`. This section is
-the port. `FF_ABI` is 8.
+the port. `FF_ABI` is 9 (this round and the cover layer each took it to 8; merged, 9).
 
 ### 58.1 The four changes, and where each is
 
@@ -3456,6 +3456,79 @@ Measured 2026-12-23, MartyPC, every value identical:
 Not met by any script: a SAVED ball locked and the ball after it lost
 (`saved` cleared at a lock is exercised on the VGA and the Hercules only
 as far as a lock happening; on the CGA no lock happens at all).
+
+### 58.3 The plunger as the player sees it
+
+**Nine poses on all three cards** (rest and pull 1 to 8, the record's
+strip cut to what a pose changes). Section 31 feared for the Hercules's
+store and the handoff had room for three poses there: measured after the
+storage round (56), all nine fit everywhere, so no card takes every second
+pose.
+
+| the pose store, bytes | with three poses | with nine | the limit |
+|---|---|---|---|
+| VGA (lines of video memory after line 672) | 131 lines | 139 lines | 147 lines |
+| CGA (a claim of its own) | 18,023 | 18,575 | the claim is the store's size |
+| Hercules (behind the blur frames, in their claim) | 29,872 | 30,736 | 34,512 (64KB less the frames and a read's cluster) |
+
+`tools/fftable.py` and the video modules had no limit of eight a sprite
+but one `assert` in the packer (`FV_MAXPOSE`, `FFV_MAXPOSE` are the
+flippers' `FFJ_NPOSE`, which is still 6).
+
+**The pose** (`ffe_plpose`, the record's rule):
+
+    pull = (2 * charge + PL_STEP - 1) / PL_STEP     state PLAY, the ball in the plunger's lane, a charge
+    else, for 8 steps after a launch: the pull reached, halved for 4 steps, quartered for 4
+    else rest
+
+`ffphys.inc` leaves the charge a launch was made at and its step in two
+engine words (`ffe_plrel`, `ffe_plt`: the picture's, not the model's
+state); the way back is read off the step clock, so it is one image a
+pose at half refresh and two at every refresh.
+
+**It is looked at in every image that has a charge or a launch's way
+back, long or not** (the head of `ffe_props`). A ball lying on the plunger
+is a contact every step, so every image of a pull is a LONG one (24), in
+which no prop is walked; left to the walk the pose stood three images
+behind the charge. One `div` and a compare an image of a pull.
+
+**The ball rides the cap** (`ffe_ride`, after the camera): while the pull
+is not 0 and the ball lies on the plunger (`ffe_held`'s test), the ball is
+DRAWN `ball_dy[pull]` lines lower - `[ffe_bcy]`, which from there on is
+the drawn line. The camera has read the model's line before it, and the
+model's ball does not move. The lines are the card's: `FFC_FLIP`'s
+`FFJ_PLDY` is the offset of nine bytes, the record's `ball_dy` (0, 2 ..
+16 of the table's lines) scaled by the picture's height: VGA and CGA 0, 2,
+.. 16; Hercules 0, 3, 6, 9, 12, 16, 19, 22, 25. (`FFJ_PL1` and `FFJ_PL2`,
+the charge at half and at full, are gone.)
+
+**Checked** by `ffe2.py --played`, whose half-refresh pass now makes its
+pull INSIDE the judged images (held from image 4 past the full pull, then
+let go): every frame against the picture with the plunger in the pose the
+engine reports and the ball at the line it reports, and the pose asked
+for and the ball's line held to the rule above from the model's words.
+Measured 2026-12-23, each card: poses asked for 0 to 8, the way back 4
+then 2, 39 to 50 images with the ball riding, none against the rule, 0
+images wrong at either rate. Looked at on each card: the cap down and the
+ball on it at five places of a pull.
+
+### 58.4 A fault this found: the last image's ball was kept only when something was due
+
+`ffe_queue` keeps props off the wheel when their box is on the lines the
+ball's two boxes may be on, reckoned from this image's ball and the last
+one's. It stored "the last one's" below its test for an empty queue: the
+first image of a queue used a place that could be seconds old. So a prop
+that changed in the very image a ball left it could be committed straight
+to the glass while the box that ERASES the ball - composed from the
+picture, which still had the old pose - was waiting for the sync, and the
+erase put the old pose back over part of it, for good (the module's
+`gp` said it was done).
+
+One save a ball made that certain: SHOOT AGAIN goes dark in the image the
+saved ball drains, and the lamp lies in the drain. Seen on the Hercules in
+`--played` (22 images of 359, 244 pixels: the lit lamp under a ball
+save's dark one); the CGA runs the same code and did not meet it in its
+game. The last image's ball is now kept every image. After: 0 wrong.
 
 ## 60. The cover: a ball on the floor is drawn under the ramp's rails
 

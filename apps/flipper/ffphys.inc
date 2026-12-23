@@ -2458,6 +2458,9 @@ ffp_ball_step:
     ; the PLACE the pull reached (0..15, four to a notch) picks the speed,
     ; and the launch starts where a serve puts the ball: the same sixteen
     ; flights every time (sim/CHANGES.md, "sixteen launches")
+    mov [ffe_plrel], ax         ; (the picture's: the cap's way back,
+    mov dx, [ffs_t]             ; FLIPPER-SPEC 58.3; not the model's state)
+    mov [ffe_plt], dx
     dec ax
     xor dx, dx
     div word [ffq + FFQ_PL_SUB]

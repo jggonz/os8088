@@ -182,6 +182,7 @@ ffe_v_init:
     mov word [ffe_spi], 0FFFFh
     mov word [ffe_sci], 0FFFFh
     mov byte [ffe_holes], 0FFh
+    mov byte [ffe_pli], 0FFh
     push ds                     ; each sprite's class; each lamp's sprite; the
     pop es                      ; props that are not lamps
     mov di, ffe_lspr
@@ -211,6 +212,11 @@ ffe_v_init:
     mov ax, di
     mov [ffe_holes], al
 .cl0:
+    cmp byte [bx + FFJD_KIND], FFJK_PLUNGE
+    jne .clp
+    mov ax, di
+    mov [ffe_pli], al
+.clp:
     cmp byte [bx + FFJD_KIND], FFJK_SPIN
     jne .cl00
     push bx
@@ -383,6 +389,7 @@ ffe_v_frame:
     call ffp_nfill
 ..@ffe_t_cam:
     call ffe_camera             ; the view's top line
+    call ffe_ride               ; (the ball on a drawn plunger: lower, 58.3)
 ..@ffe_t_pose:
     call ffe_poses              ; the flippers, as the model has them
 ..@ffe_t_rows:
@@ -689,6 +696,24 @@ FFW_BALL    equ 40              ; lines either side of the ball's the wheel
 ffe_props:
     mov byte [ffe_wcn], 0
     mov byte [ffe_btog], 0
+    ; THE PLUNGER IS A STEP CLOCK'S TOO (FLIPPER-SPEC 58.3): its pose is the
+    ; charge's, a pose every few images of a pull, and a ball lying on the
+    ; plunger is a contact every step - every image of a pull is long. Looked
+    ; at here, in every image that has a charge or a launch's way back
+    mov ax, [ffs_charge]
+    or ax, [ffe_plrel]
+    jz .npl
+    mov bl, [ffe_pli]
+    cmp bl, 0FFh
+    je .npl
+    call ffe_plpose
+    mov bl, [ffe_pli]
+    xor bh, bh
+    mov di, bx
+    cmp al, [ffe_ptru + di]
+    je .npl
+    call ffe_due
+.npl:
     cmp byte [ffe_long], 0      ; A LONG IMAGE (ffe_play) with the drop bank
     je .nl                      ; as it was: nothing is looked at - the blink
     mov ax, [ffs_drops]         ; and a struck prop's count are a step clock's
@@ -997,14 +1022,7 @@ ffe_props:
 .k4:
     cmp cl, FFJK_PLUNGE
     jne .k5
-    mov bx, [ffe_l + FFL_FLIP]
-    mov dx, [ffs_charge]
-    cmp dx, [bx + FFJ_PL1]
-    jb .have
-    inc ax
-    cmp dx, [bx + FFJ_PL2]
-    jb .have
-    inc ax
+    call ffe_plpose
     jmp short .have
 .k5:
     cmp cl, FFJK_SCOOP          ; a scoop: sprung while it counts
@@ -1030,6 +1048,84 @@ ffe_props:
     pop si
     inc si
     jmp .o
+
+; ffe_plpose - the plunger's pose -> AX, 0 to 8. Clobbers BX, CX, DX
+ffe_plpose:
+    call ffe_pull               ; drawn back: the pose the charge has it in
+    or ax, ax
+    jnz .r
+    mov bx, [ffe_plrel]         ; LET GO, IT IS SEEN ON ITS WAY BACK: for the
+    or bx, bx                   ; 4 steps after the launch the pose the pull
+    jz .r                       ; had reached, halved; for the next 4,
+    mov cx, [ffs_t]             ; quartered; then at rest (sim/ffui.js
+    sub cx, [ffe_plt]           ; propPose, PL_SNAP)
+    cmp cx, 8
+    jb .pb
+    mov [ffe_plrel], ax
+    ret
+.pb:
+    mov ax, bx
+    call ffe_pullc
+    shr ax, 1
+    cmp cx, 4
+    jb .pb1
+    shr ax, 1
+.pb1:
+    mov byte [ffe_pact], 1      ; (the walk comes again: the next pose is a
+.r:                             ; step clock's)
+    ret
+
+; ffe_pull - THE PLUNGER'S PULL -> AX, 0 to 8 (sim/ffui.js plungerPull): 0
+; unless the state is ST_PLAY, the ball is in the plunger's lane and there
+; is a charge; else (2 x charge + PL_STEP - 1) / PL_STEP - two poses a notch.
+; ffe_pullc - the same of a charge in AX that is not 0. Clobbers BX, DX
+ffe_pull:
+    xor ax, ax
+    cmp word [ffs_state], FFST_PLAY
+    jne ffe_pullc.r
+    mov bl, [ffs_reg]
+    cmp bl, [ffo + FFO_R_PLUNGER]
+    jne ffe_pullc.r
+    or ax, [ffs_charge]
+    jz ffe_pullc.r
+ffe_pullc:
+    mov bx, [ffq + FFQ_PL_STEP]
+    shl ax, 1
+    add ax, bx
+    dec ax
+    xor dx, dx
+    div bx
+.r:
+    ret
+
+; ffe_ride - THE BALL RIDES THE PLUNGER'S CAP (sim/ffui.js ballDy): while the
+; plunger is drawn back and the ball lies on it, the ball is DRAWN that
+; pose's lines lower ([ffe_bcy]; the chunk's FFJ_PLDY). After ffe_camera:
+; the model's ball does not move and the camera has read the model's line.
+; Clobbers AX, BX, CX, DX
+ffe_ride:
+%ifdef FF_TEST
+    mov ax, [ffe_bcy]           ; (the line the camera was given, for its log)
+    mov [ffe_bmy], ax
+%endif
+    cmp word [ffs_charge], 0
+    je .r
+    call ffe_pull
+    or ax, ax
+    jz .r
+    push ax
+    call ffe_held
+    pop ax
+    or cl, cl
+    jz .r
+    mov bx, [ffe_l + FFL_FLIP]
+    add ax, [bx + FFJ_PLDY]
+    add bx, ax
+    mov al, [bx]
+    xor ah, ah
+    add [ffe_bcy], ax
+.r:
+    ret
 
 ; ffe_spinp - spinner BX / 2's pose -> AX: a blur over FFJ_SPINB a step, else
 ; the quarter spin_a has turned to. Preserves BX, SI
@@ -1138,15 +1234,24 @@ ffe_inview:
 ; -----------------------------------------------------------------------------
 ffe_queue:
     mov byte [ffe_wcn], 0
+    ; THE LAST IMAGE'S BALL IS KEPT EVERY IMAGE, not only in one with
+    ; something due (FLIPPER-SPEC 58.4): it was kept here below .go, so the
+    ; first image of a queue reckoned the ball's lines from a place images
+    ; old - and a lamp that changed in the image a ball left it (SHOOT AGAIN,
+    ; dark at the drain since one save a ball) was committed under the box
+    ; that erases the ball, which then put the old pose back
+    mov ax, [ffe_bcy]
+    mov dx, ax
+    xchg dx, [ffe_pby]
+    mov cx, [ffe_bcx]
+    mov bx, cx
+    xchg bx, [ffe_pbx]
     cmp byte [ffe_pqn], 0
     jne .go
     ret
 .go:
     mov byte [ffe_promo], 0
-    mov ax, [ffe_bcy]           ; the lines the ball's boxes may be on
-    mov dx, [ffe_pby]
-    mov [ffe_pby], ax
-    cmp ax, dx
+    cmp ax, dx                  ; the lines the ball's boxes may be on
     jbe .b1
     xchg ax, dx
 .b1:
@@ -1157,9 +1262,9 @@ ffe_queue:
     add dx, FFW_BALL
     mov [ffe_wb0], ax
     mov [ffe_wb1], dx
-    mov ax, [ffe_bcx]           ; ...and the bytes across (a byte - a VGA
-    mov dx, [ffe_pbx]           ; address - is four of the world's pixels on
-    mov [ffe_pbx], ax           ; every card)
+    mov ax, cx                  ; ...and the bytes across (a byte - a VGA
+    mov dx, bx                  ; address - is four of the world's pixels on
+                                ; every card)
     cmp ax, dx
     jbe .b3
     xchg ax, dx
@@ -4018,7 +4123,7 @@ ffe_tlogcam:
     mov bx, ax
     mov ax, [ffe_cam]
     mov [ffe_tlog + bx], ax
-    mov ax, [ffe_bcy]
+    mov ax, [ffe_bmy]
     mov [ffe_tlog + bx + 2], ax
     mov ax, [ffe_av]
     mov [ffe_tlog + bx + 4], ax
@@ -4794,6 +4899,12 @@ ffe_rs:     dw 0
 ffe_in:     db 0
 ffe_hide:   db 0
 ffe_long:   db 0                ; a long image (ffe_play)
+ffe_plrel:  dw 0                ; the charge the plunger was let go at
+                                ; (ffphys.inc), until its way back is shown
+ffe_plt:    dw 0                ; ...and that step
+%ifdef FF_TEST
+ffe_bmy:    dw 0                ; the ball's line as the camera had it
+%endif
 ffe_kmid:   db 0                ; the frame waited for its first rise
 ffe_kel:    dw 0                ; ffe_passed's count, for ffe_kwait
 ffe_rpend:  db 0                ; the pole's turn is owed
@@ -4894,6 +5005,7 @@ ffe_lonly:  db 0                ; ffe_props: a long image, the blink alone
 ffe_oq:     db 0                ; the props' loop: only those that count
 ffe_spi:    db 0FFh, 0FFh       ; the spinners' sprites, the hole's
 ffe_holes:  db 0FFh
+ffe_pli:    db 0FFh             ; the plunger's sprite
 ffe_scn:    db 0                ; frames a scoop is shown sprung (FFJD_C)
 ffe_sci:    db 0FFh, 0FFh       ; the scoops' sprites
             align 2
