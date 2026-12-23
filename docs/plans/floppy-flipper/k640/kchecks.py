@@ -853,6 +853,7 @@ def drop_check():
     for rate in (140, 120, 100):
         r = spread(bus_drop, [(i, rate, t) for i in range(5)])
         bad += sum(x["window"] < 60 for x in r)
+        bad += sum((x["x"] or 99) < 40 for x in r)       # let go and left alone, none may find the lane by the left wall
         say("    %d a second: %s" % (rate, "; ".join("%s x %.0f, %.0f units a second, %s" % (
             ksim.CARD_NAMES[i], x["x"] or 0, x["v"] or 0, "still in play after 8 s" if not x["lost"] else "%.0f ms" % x["window"])
             for i, x in enumerate(r))))
