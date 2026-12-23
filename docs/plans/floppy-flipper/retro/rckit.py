@@ -121,7 +121,9 @@ class Table(E.Canvas):
         ons = on if isinstance(on, list) else [on] * n
         offs = off if isinstance(off, list) else [off or lerp((6, 6, 10), c, 0.18) for c in ons]
         pattern = pattern or [[1.0 if k == f else 0.0 for k in range(n)] for f in range(n)]
-        return self.run(name, n, [[lerp(offs[k], ons[k], p[k]) for k in range(n)] for p in pattern], ms, "lamp")
+        i = self.run(name, n, [[lerp(offs[k], ons[k], p[k]) for k in range(n)] for p in pattern], ms, "lamp")
+        self.runs[name].update(on=ons, off=offs)
+        return i
 
     def label(self, sl, mask, index):
         """World-resolution pixels -> run indices. mask bool, index int or array, both sl-shaped."""
@@ -232,12 +234,17 @@ class Table(E.Canvas):
                 [E.dac(c) for c in np.clip(np.array(f, np.float32), 0, 255)], np.uint8).tobytes()).decode()
                 for f in p["frames"]])
 
+        def raw(cols):
+            return base64.b64encode(np.array([E.dac(c) for c in cols], np.uint8).tobytes()).decode()
+
         def rm(m):
             return m and [m[0], [list(map(int, c)) for c in m[1]]]
         doc = dict(name=self.name, title=self.title, w=W, h=self.h,
                    idx=base64.b64encode(zlib.compress(idx.tobytes(), 9)).decode(),
                    pal=base64.b64encode(self.palette_at(0).tobytes()).decode(),
-                   runs=[dict(name=r["name"], start=r["start"], n=r["n"], **fr(r)) for r in self.runs.values()],
+                   runs=[dict(name=r["name"], start=r["start"], n=r["n"], **fr(r),
+                              **({"on": raw(r["on"]), "off": raw(r["off"])} if "on" in r else {})) for r in self.runs.values()],
+                   flip=getattr(self, "flipcols", None),
                    scenes=[dict(id=s["id"], label=s["label"], note=s["note"], remap=rm(s["remap"]),
                                 art=s["art"] and base64.b64encode(np.array([E.dac(c) for c in s["art"]], np.uint8)
                                                                  .tobytes()).decode(),
@@ -309,3 +316,35 @@ def sprite_flipper(t, piv, tip, r0=6.6, r1=3.6, body="wall", rubber="red"):
     c = d.reshape(d.shape[0] // 2, 2, d.shape[1] // 2, 2).mean((1, 3)) < 0.6
     ws = (slice(sl[0].start // 2, sl[0].stop // 2), slice(sl[1].start // 2, sl[1].stop // 2))
     t.lab[ws][c] = 0
+
+
+# ------------------------------------------------- pass two: a layout that can be played --
+def layout(name):
+    """One table of layouts.json (play/export.js writes it): the numbers the ball meets."""
+    with open(os.path.join(HERE, "layouts.json")) as f:
+        return json.load(f)[name]
+
+
+def overlay(t, idx, L, path, sec=0.0, scene=None, sx=3):
+    """The picture with the collision drawn on it: red walls (white where they come and go),
+    green targets, yellow zones, cyan flippers at rest. Whatever the ball meets must be
+    something the picture shows, and nothing solid in the picture may lack a line."""
+    from PIL import ImageDraw
+    im = t.picture(idx, sec, scene, sx=sx).convert("RGB")
+    d = ImageDraw.Draw(im)
+    P = lambda p: (p[0] * sx, p[1] * sx * 1.2)                                   # noqa: E731
+    C = lambda x, y, r, c: d.ellipse([(x - r) * sx, y * sx * 1.2 - r * sx, (x + r) * sx, y * sx * 1.2 + r * sx], outline=c)  # noqa: E731
+    for w in L["walls"]:
+        d.line([P(w["a"]), P(w["b"])], fill=(255, 255, 255) if w["id"] else (255, 40, 40), width=2)
+    for c in L["circles"]:
+        C(c["x"], c["y"], c["r"], (60, 255, 60))
+    for m in L["movers"]:
+        for q in m["pts"]:
+            C(q[0], q[1], m["r"], (60, 255, 60))
+    for c in L["captives"]:
+        C(c["x"], c["y0"], 8, (60, 255, 60))
+    for z in L["zones"]:
+        d.rectangle([P(z["box"][:2]), P(z["box"][2:])], outline=(255, 230, 60))
+    for f in L["flippers"]:
+        d.line([P(f["piv"]), P(f["tip"])], fill=(60, 255, 255), width=3)
+    im.save(path)

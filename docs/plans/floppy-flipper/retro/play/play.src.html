@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Retro tables, playable</title>
+<meta name="claude:search" content="Two playable pinball table drafts for Floppy Flipper: 640K, a motherboard you build up, and NO CARRIER, a bedroom, a rainy town and an online city joined by a phone line. Pixel art with live VGA palette animation. Play with the arrow keys or by touch, or watch a script play, and read what is new in each layout.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d3cab2,#2b2822);--panel:light-dark(#c2b89d,#38342c);--ink:light-dark(#1c1a15,#efe8d6);--soft:light-dark(#4c473a,#bdb49d);--key:light-dark(#ece5d2,#4a453a);--edge:light-dark(#8f866d,#14120f);--on:#c8321e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,Arial,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:18px max(16px,3vw) 0}
+h1{font:800 clamp(28px,3.6vw,40px)/1.05 Archivo,Arial;font-stretch:115%;margin:0 0 14px}
+h2{font:800 clamp(26px,3.2vw,36px)/1.05 Archivo,Arial;font-stretch:115%;margin:0 0 8px}
+h3{font-size:17px;margin:20px 0 4px}
+button{font:600 15px/1.2 Archivo,Arial;color:var(--ink);background:var(--key);border:0;border-bottom:4px solid var(--edge);border-radius:5px;min-height:44px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:active{border-bottom-width:1px;translate:0 3px}
+button[aria-pressed=true]{background:var(--on);color:#fff;border-bottom-color:#7d1b0f}
+button:focus-visible,canvas:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}#tabs{margin:0 0 18px}#tabs button{font-size:18px;font-stretch:110%;flex:1}
+#rig{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"v w" "c w";grid-template-rows:auto 1fr;gap:20px 44px;align-items:start}
+#rig>:nth-child(1){grid-area:v}#rig>:nth-child(2){grid-area:w}#ctl{grid-area:c}
+.tube{background:#0b0b0b;border-radius:16px;padding:clamp(6px,1.4vw,18px);box-shadow:inset 0 0 0 3px #000,0 0 0 clamp(6px,1.2vw,14px) var(--panel);user-select:none;-webkit-user-select:none}
+.tube canvas{display:block;image-rendering:pixelated;background:#000}
+#view{width:100%;aspect-ratio:4/3;touch-action:none}#whole{height:min(88vh,820px);width:auto}
+#goal{font-size:19px;line-height:1.35;margin:0 0 4px;min-height:2.7em;font-weight:600}#who{margin:0 0 12px;color:var(--soft)}
+kbd{font:600 14px Archivo,Arial;background:var(--key);border-bottom:3px solid var(--edge);border-radius:4px;padding:1px 7px}
+#text{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:0 44px;margin:44px 0 0}#text p{margin:0 0 10px;max-width:68ch}.wide{grid-column:1/-1}.big{font-size:20px;line-height:1.4}
+section{background:var(--panel);margin-top:44px;padding:20px 0 48px}section p{max-width:70ch}
+.bar{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr);gap:4px 14px;align-items:center;margin:4px 0}.bar i{display:block;background:var(--ink);color:var(--bg);font-style:normal;font-weight:600;padding:3px 8px;border-radius:3px;white-space:nowrap}.bar.k i{background:var(--on);color:#fff}
+@media(max-width:640px){#rig{grid-template-columns:minmax(0,1fr) 62px;grid-template-areas:"v w" "c c";gap:18px 20px}#whole{height:auto;width:100%}.tube+.tube{padding:3px;border-radius:8px}}
+</style></head><body><main>
+<h1>Two tables to try</h1>
+<div id="tabs" class="row" role="group" aria-label="Table"></div>
+<div id="rig"><div class="tube"><canvas id="view" width="320" height="200" tabindex="0" aria-label="The game. Left and right arrows work the flippers, Space is the action button. On a touch screen, press the left or right half."></canvas></div>
+<div class="tube"><canvas id="whole" width="320" height="600" aria-label="The whole table"></canvas></div>
+<div id="ctl"><p id="goal" role="status"></p><p id="who"></p>
+<div class="row"><button id="play">Play</button><button id="auto" aria-pressed="true">Watch it play</button><button id="turbo">Turbo</button><button id="mute" aria-pressed="false">Sound</button></div>
+<p><kbd>←</kbd> <kbd>→</kbd> or <kbd>Z</kbd> <kbd>/</kbd> flip, <kbd>Space</kbd> is the action button, <kbd>P</kbd> pauses. On a touch screen press the left or right half of the picture.</p></div></div>
+<div id="text"></div></main>
+<section><main><h2>What Event Horizon was missing</h2>
+<p class="big">Something to do while the ball is up the table.</p>
+<p>Share of play in which the ball touches nothing but plain walls for more than a second and a half, with a script playing each table:</p>
+<div id="bars"></div>
+<p>The scripts and the ball models differ a little between Event Horizon and these two, so read it as large against small, not to the percent.</p></main></section>
+<script>/*ENGINE*/</script><script>/*TABLES*/</script>
+<script>
+{
+const DATA=/*DATA*/[],FONT=/*FONT*/{},QUIET=/*QUIET*/[];
+const TEXT={
+k640:{big:'Every slot you hit fits a card, and every card changes the table.',h:[
+['Build it','VIDEO redraws the whole table with more colours. SOUND wakes the speaker in the floor, which then kicks the ball. DISK opens the drive. MEMORY and TURBO raise what things are worth. The lit slot counts double.'],
+['Ride the bus','There is no plunger. Any key sends the ball down the wire and onto the bus, and you flip to get off at the slot you want. A shot up through a slot puts you back on the bus.'],
+['Break the memory','Twenty-four chips of 16K: with the 256K on the board, that makes 640. Every eight fit the lit card. Knock a hole and the ball can get in behind and rattle.'],
+['Hit a ball with a ball','The processor holds a second ball. How hard you hit it is how far it climbs: NOP, ADD, MUL, JMP, HLT.'],
+['Turbo','A button you can press. Everything runs faster and scores double until it overheats.'],
+['Catch the bug','It walks about the board. Hit it.']]},
+nocarrier:{big:'Get online, stay online, and fall back through the town when the line drops.',h:[
+['Dial','Drop the ball in the dial and it carries you round. Three digits, then hit the modem. After the first call, one digit redials.'],
+['Go down the line','The ball becomes a pulse on the wire and comes out in the city, where everything scores triple: loop the tower, shoot the doors, catch the @.'],
+['Mom','Being online ties up the phone. When her light has filled the floor she picks up, your city flippers go dead, and you fall.'],
+['Fall through the town','Roof to roof, waking the houses. One flipper on the way down has one shot: hit the exchange on the left wall and you are straight back on.'],
+['The door','While she is awake her door is open, and that is the only outlane on the table.'],
+['The cat','Pet it and it goes and sits in the drain.']]}};
+const SHOW=[['k640b','k640'],['nocarrierb','nocarrier']];
+const $=i=>document.getElementById(i),b64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const inflate=async s=>new Uint8Array(await new Response(new Blob([b64(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+let D=null,g=null,bot=null,auto=true,paused=false,acc=0,last=0,clock=0,cam=0,ev=null,keys=0,scene=null,mem={},sound=true;
+const vc=$('view').getContext('2d'),wc=$('whole').getContext('2d'),lut=new Uint32Array(256),pal=new Float32Array(768);
+const BALL=[];for(let j=0;j<14;j++)for(let i=0;i<16;i++){const x=i+.5-8,y=(j+.5-7)*1.2,q=Math.hypot(x,y);if(q>=8)continue;const nz=Math.sqrt(1-(q/8)**2);let l=Math.min(1,Math.max(0,.15+.85*(-x*.45-y*.6)/8+.35*nz));l=Math.max(l,1.2*Math.exp(-((x+2.6)**2+(y+3.2)**2)/3.2));BALL.push([i-8,j-7,64+Math.min(15,Math.max(1,l*15|0))])}
+async function prep(d){if(d.ready)return d;d.px=await inflate(d.idx);d.base=b64(d.pal);for(const r of d.runs){r.frames=r.frames.map(b64);if(r.on){r.on=b64(r.on);r.off=b64(r.off)}}
+for(const s of[...d.scenes,...d.events]){for(const r of Object.values(s.runs))r.frames=r.frames.map(b64);if(s.art)s.art=b64(s.art)}
+d.img=new ImageData(d.w,d.h);d.out=new Uint32Array(d.img.data.buffer);d.buf=new Uint8Array(d.w*d.h);d.ready=1;return d}
+// ---- the game's state, as lamp brightness: this is all the "drawing" the props need
+const since=k=>mem[k]===undefined?99:g.t-mem[k],blink=(r=.25)=>g.t%(2*r)<r?1:.15,fill=(v,n)=>k=>Math.min(1,Math.max(0,v*n-k));
+const pulse=(name,n)=>k=>{if(g.b.st!=='carry'||g.path.name!==name)return 0;const p=g.path,at=p.s/p.L[p.L.length-1]*n;return Math.max(0,1-Math.abs(k+.5-at)/1.6)};
+const wallOn=id=>g.T.walls.some(w=>w.id===id&&w.on);
+const DRIVE={
+k640:n=>({chips:k=>wallOn('chip'+k)?1:0,bug:k=>g.T.movers[0].k===k?1:0,launch:pulse('launch',12),load:pulse('load',8),want:k=>k===g.want?blink():.0,cards:k=>g.fit[k/3|0]>k%3?1:0,
+op:k=>{const c=g.T.captives[0],f=(c.y0-c.y)/(c.y0-c.y1);return f>k/5+.05?1:since('op'+k)<1.2?blink(.1):0},disks:k=>g.disks>k?1:0,switch:()=>g.kick?1:0,turbo:()=>g.turbo?blink(.15):g.fit[4]?.5:0,heat:fill(g.heat,8),
+anykey:()=>g.b.st==='wait'?blink(.4):g.b.st==='bus'?blink(.2):.1,door:()=>wallOn('drivedoor')?1:0,speaker:k=>g.fit[1]?Math.max(.25,1-Math.abs(since('speaker')*9-k)):0}),
+nocarrier:n=>({at:k=>Math.round((g.T.movers[0].x-70)/24)===k?1:0,wire:pulse('wire',16),digits:k=>(g.redial||g.num.length>k)?1:0,
+spin:null,roof:k=>since('roof'+(k/3|0))<2+3*(k%3)?1:0,birds:k=>since('bird'+k)<5?0:1,mom:fill(g.noise,10),gate:()=>wallOn('gate')?1:0,catbed:()=>g.cat>0?0:1,catpost:()=>g.cat>0?1:0,
+modem:()=>g.num.length>(g.redial?0:2)&&!g.online?blink():0,blocks:k=>(g.blocks%9)>k?1:0,doors:k=>!g.online?0:since(['files','door','chat'][k])<1?blink(.08):1,trunk:()=>g.lostat&&g.t-g.lostat<12&&!g.online?blink():.2,carrier:()=>since('nocarrier')<4?blink(.2):0})};
+const SCENE={k640:()=>g.turbo&&g.fit[0]===3?'turbo':['mono','cga','ega','vga'][g.fit[0]],nocarrier:()=>g.online?(g.limp?'mom':'online'):'offline'};
+const FIRE={k640:{cap:'hit',speaker:'hit',card:'upgrade',hot:'parity',lost:'parity'},nocarrier:{connect:'ring',mom:'door'}};
+const GOAL={k640:()=>{const s=g.b.st,c=['VIDEO','SOUND','MEMORY','DISK','TURBO'][g.want];return s==='wait'?'Press any key to send the ball down the wire.':s==='bus'?'On the bus: flip to get off. '+c+' is lit.':g.fit[g.want]<3?'Shoot the slots from the top flipper. '+c+' is lit and counts double.':'Break the memory, or feed the drive.'},
+nocarrier:()=>{const s=g.b.st;if(s==='wait')return'Flip to let go of the dial. That is your first digit.';if(g.online)return g.limp?'She picked up. Hang on.':'Online: loop the tower, shoot the doors, catch the @.';if(g.lostat&&g.t-g.lostat<12)return'NO CARRIER. Hit the exchange on the left wall to get back on.';return g.num.length>(g.redial?0:2)?'Shoot the modem, up on the right.':'Drop the ball in the dial, up on the left.'}};
+function colours(){const s=scene;pal.set(D.base);if(s?.art)pal.set(s.art);const dr=DRIVE[D.t]();
+for(const r of D.runs){let f;if(r.on&&dr[r.name]){const h=dr[r.name],o=r.start*3;const on=s?.runs[r.name]&&0;for(let k=0;k<r.n;k++){const v=h(k);for(let c=0;c<3;c++)pal[o+k*3+c]=r.off[k*3+c]+(r.on[k*3+c]-r.off[k*3+c])*v}}
+else{const p=s?.runs[r.name]||r;let i=Math.floor(clock*1000/p.ms)%p.frames.length;if(r.name==='spin'&&D.t==='nocarrier')i=(g.b.st==='hold'&&since('digit')<g.spin?Math.floor(g.t*40):0)%p.frames.length;f=p.frames[i];
+if(ev&&ev.e.runs[r.name]){const q=ev.e.runs[r.name],k=Math.floor((clock-ev.t)*1000/q.ms);if(k>=0&&k<q.frames.length)f=q.frames[k]}pal.set(f,r.start*3)}}
+if(D.t==='nocarrier'&&g.limp)for(let i=0;i<16;i++){pal[240+i*3]=30+i*15;pal[241+i*3]=pal[242+i*3]=i*3}
+if(s?.remap){const[m,c]=s.remap;for(let i=0;i<256;i++){const r=pal[i*3],q=pal[i*3+1],b=pal[i*3+2];let k=0;
+if(m==='lum')k=Math.min(c.length-1,((.3*r+.59*q+.11*b)/255)**.8*c.length|0);else{let bd=1e9;for(let j=0;j<c.length;j++){const z=c[j],d=.3*(r-z[0])**2+.59*(q-z[1])**2+.11*(b-z[2])**2;if(d<bd){bd=d;k=j}}}pal[i*3]=c[k][0];pal[i*3+1]=c[k][1];pal[i*3+2]=c[k][2]}}
+for(let i=0;i<256;i++)lut[i]=0xff000000|pal[i*3+2]<<16|pal[i*3+1]<<8|pal[i*3]}
+// ---- the pixels that are not palette: ball, flippers, display dots
+function ball(x,line){const X=Math.round(x),Y=Math.round(line),w=D.w;for(const[i,j,c]of BALL){const a=X+i,b=Y+j;if(a>=0&&a<w&&b>=0&&b<D.h)D.buf[b*w+a]=c}}
+function flipper(f){const a=f.rest+FF.SWING*f.dir*f.t,ca=Math.cos(a),sa=Math.sin(a),B=D.flip?.body||[66,69,72,75,78],rb=D.flip?.rubber??70,n=B.length,L=f.len;
+const x0=Math.min(f.px,f.px+ca*L)-9|0,x1=Math.max(f.px,f.px+ca*L)+9|0,y0=(Math.min(f.py,f.py+sa*L)-9)/1.2|0,y1=(Math.max(f.py,f.py+sa*L)+9)/1.2|0;
+for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const rx=x+.5-f.px,ry=(y+.5)*1.2-f.py,k=Math.min(1,Math.max(0,(rx*ca+ry*sa)/L)),nx=rx-ca*L*k,ny=ry-sa*L*k,d=Math.hypot(nx,ny)-(f.r0+(f.r1-f.r0)*k);
+if(d<.6&&x>=0&&x<320&&y>=0&&y<D.h)D.buf[y*320+x]=d>-.4?B[0]:d>-1.7?rb:Math.hypot(rx,ry)<2.2?B[1]:B[Math.min(n-1,Math.max(1,n-1-((nx*.5+ny*.8)/6+.5)*(n-2)|0))]}}
+const EXTRA={'@':'111/101/101/100/011','!':'1/1/1/0/1',',':'0/0/0/1/1',"'":'1/1/0/0/0','%':'101/001/010/100/101','X':'101/101/010/101/101'};
+function dots(d,x,y,s,f,v){for(const ch of s){const G=(f[ch]||EXTRA[ch]||f[' ']).split('/');G.forEach((r,j)=>[...r].forEach((c,i)=>{if(c==='1'&&x+i>=0&&x+i<64&&y+j<24)d[(y+j)*64+x+i]=v}));x+=G[0].length+1}}
+const wid=(s,f)=>[...s].reduce((a,c)=>a+(f[c]||EXTRA[c]||f[' ']).split('/')[0].length+1,-1);
+function panel(at,fn){const d=new Uint8Array(1536);fn(d);for(let y=0;y<48;y++)for(let x=0;x<128;x++)D.buf[(at[1]+y)*320+at[0]+x]=80+d[(y>>1)*64+(x>>1)]}
+function centre(d,y,s,f,v){dots(d,Math.max(0,32-(wid(s,f)>>1)),y,s,f,v)}
+function message(d,s,v){const F=FONT.F5;if(wid(s,F)<=62&&[...s].every(c=>F[c])){centre(d,3,s,F,v);return 12}const W=s.split(' ');let a='',i=0;while(i<W.length&&wid((a+' '+W[i]).trim(),FONT.F3)<=62){a=(a+' '+W[i]).trim();i++}const b=W.slice(i).join(' ');centre(d,b?2:5,a,FONT.F3,v);if(b)centre(d,9,b,FONT.F3,v);return 16}
+function displays(){const P=g.T.displays,idle=D.t==='k640'?640-g.chips*16+'K OK':g.online?'ONLINE X3':'OFFLINE';
+panel(P[0],d=>{message(d,g.msg||idle,15);const v=D.t==='k640'?(24-g.chips)/24:g.noise;for(let x=0;x<60;x++)for(let y=18;y<22;y++)d[y*64+2+x]=x<v*60?12:3});
+panel(P[1],d=>{const s=String(g.score),c=s.length>7?s:s.replace(/\B(?=(\d{3})+$)/g,',');centre(d,2,c,FONT.F5,15);for(let x=2;x<62;x++)d[11*64+x]=5;dots(d,3,14,g.over?'GAME OVER':'BALL '+Math.min(3,g.ballno),FONT.F3,10);const m=D.t==='k640'?(g.turbo?'TURBO':'DISK '+g.disks):'NO '+(g.num||'---');dots(d,62-wid(m,FONT.F3),14,m,FONT.F3,10)})}
+// ---- sound: one square wave, as the machine has
+let ac=null,osc,vol;function beep(f,ms,f2){if(!sound||auto||!ac)return;const t=ac.currentTime;osc.frequency.cancelScheduledValues(t);osc.frequency.setValueAtTime(f,t);if(f2)osc.frequency.linearRampToValueAtTime(f2,t+ms/1000);vol.gain.cancelScheduledValues(t);vol.gain.setValueAtTime(.05,t);vol.gain.setValueAtTime(0,t+ms/1000)}
+function wake(){if(!ac)try{ac=new AudioContext;osc=ac.createOscillator();osc.type='square';vol=ac.createGain();vol.gain.value=0;osc.connect(vol).connect(ac.destination);osc.start()}catch{}ac?.resume?.()}
+const NOTE={cap:[520,40],caller:[620,40],sling:[240,40],flip:[90,12],slot:[700,50],card:[440,260,1760],pc:[300,120,900],drive:[110,500,140],bug:[1200,120,400],speaker:[70,90],ride:[330,90,660],launch:[200,1200,1600],lost:[400,700,60],digit:[697,220],connect:[1200,1300,2400],nocarrier:[900,700,90],roof:[180,30],bird:[2200,60,2800],cat:[600,180,380],loop:[523,120,1046],at:[1200,150,300],mom:[150,400,110],door:[660,160,990],files:[660,160,990],chat:[660,160,990],trunk:[880,120],switch:[80,200,800],full:[523,900,2093],hot:[1500,500,200]};
+function hear(){for(const[id,n]of g.ev){const k=id.startsWith('chip')?'chip':id;if(k==='chip')beep(400+n*45,50);else if(id==='digit')beep(600+n*70,220);else if(NOTE[id])beep(...NOTE[id]);mem[id]=g.t;if(n!==undefined)mem[id+n]=g.t;const e=FIRE[D.t][id],E=e&&D.events.find(q=>q.id===e);if(E)ev={e:E,t:clock}}}
+function start(robot){auto=robot;g=new FF.Game(TABLES[D.t],Date.now()%1e6);bot=new FF.Auto(g,Date.now()%997);mem={};acc=0;paused=false;cam=D.h-200;$('auto').setAttribute('aria-pressed',auto);$('play').setAttribute('aria-pressed',!auto);$('play').textContent=auto?'Play':'Start again'}
+let overAt=0;
+function frame(now){requestAnimationFrame(frame);if(!D||!g)return;const dt=Math.min(.05,(now-last)/1000);last=now;if(!paused){clock+=dt;acc+=dt*FF.HZ*g.speed;while(acc>=1){acc--;g.step(auto?bot.keys():keys);if(g.ev.length)hear()}}
+if(g.over){overAt+=dt;if(auto&&overAt>3){overAt=0;start(true)}}else overAt=0;
+const id=SCENE[D.t]();if(scene?.id!==id)scene=D.scenes.find(s=>s.id===id)||D.scenes[0];colours();D.buf.set(D.px);displays();
+for(const c of g.T.captives)ball(c.x,c.y/1.2);g.T.flips.forEach(flipper);const b=g.b,l=b.y/1.2;const hidden=b.st==='carry'||b.st==='over'||(b.st==='wait'&&D.t==='k640');
+if(b.st==='carry')for(let j=-3;j<=3;j++)for(let i=-3;i<=3;i++)if(Math.abs(i)+Math.abs(j)<4){const X=Math.round(b.x)+i,Y=Math.round(l)+j;if(X>=0&&X<320&&Y>=0&&Y<D.h)D.buf[Y*320+X]=79-2*(Math.abs(i)+Math.abs(j))}
+if(!hidden){let x=b.x,y=l;if(D.t==='nocarrier'&&(b.st==='hold'||b.st==='wait')&&Math.hypot(b.x-88,b.y-524*1.2)<34){const a=(b.st==='wait'?g.t*2.6:g.t*7);x=88+Math.cos(a)*22;y=524+Math.sin(a)*22/1.2}ball(x,y)}
+const look=l+Math.max(-40,Math.min(50,b.vy*.05*(b.st==='free'))),y=look-cam;let to=y<70?look-70:y>135?look-135:cam;to=Math.max(0,Math.min(D.h-200,to));cam+=(to-cam)*(1-Math.exp(-dt*9));
+const top=Math.round(cam),o=D.out,q=D.buf;for(let i=0;i<q.length;i++)o[i]=lut[q[i]];vc.putImageData(D.img,0,-top);wc.putImageData(D.img,0,0);wc.strokeStyle='#fff';wc.lineWidth=2;wc.strokeRect(1,top+1,318,198);
+const t=paused?'Paused':g.over?'Game over: '+g.score.toLocaleString('en-US'):GOAL[D.t]();if($('goal').textContent!==t)$('goal').textContent=t;const w=auto?'A script is playing. Press Play, or flip, to take over.':'You are playing.';if($('who').textContent!==w)$('who').textContent=w}
+const KEY={ArrowLeft:1,KeyZ:1,ShiftLeft:1,ArrowRight:2,Slash:2,ShiftRight:2,Space:4,ArrowUp:4};
+const set=(bit,on)=>{if(on){wake();if(auto||g.over){start(false);return}keys|=bit}else keys&=~bit};
+addEventListener('keydown',e=>{if(e.target.tagName==='BUTTON'&&(e.code==='Space'||e.code==='Enter')&&auto)return;if(e.code==='KeyP'){paused=!paused;return}const k=KEY[e.code];if(!k||e.ctrlKey||e.metaKey)return;e.preventDefault();if(!e.repeat)set(k,true)});
+addEventListener('keyup',e=>{const k=KEY[e.code];if(k)keys&=~k});addEventListener('blur',()=>{keys=0});
+const v=$('view'),touch={};v.onpointerdown=e=>{e.preventDefault();v.focus();const r=v.getBoundingClientRect(),k=e.clientX<r.left+r.width/2?1:2;touch[e.pointerId]=k;v.setPointerCapture(e.pointerId);set(k,true)};v.onpointerup=v.onpointercancel=e=>{keys&=~touch[e.pointerId];delete touch[e.pointerId]};
+$('play').onclick=()=>{wake();start(false);v.focus()};$('auto').onclick=()=>start(true);$('turbo').onclick=()=>{if(!auto&&g){keys|=4;setTimeout(()=>keys&=~4,60)}v.focus()};
+$('mute').setAttribute('aria-pressed',true);$('mute').onclick=()=>{sound=!sound;$('mute').setAttribute('aria-pressed',sound);wake()};
+const tabs=$('tabs');async function pick(t){const s=SHOW.find(s=>s[1]===t),d=DATA.find(d=>d.name===s[0]);if(!d)return;d.t=t;await prep(d);D=d;scene=null;$('whole').height=d.h;$('whole').style.aspectRatio='320/'+d.h*1.2;$('turbo').hidden=t!=='k640';
+tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===t));const x=TEXT[t];$('text').innerHTML=`<div class="wide"><h2>${d.title}</h2><p class="big">${x.big}</p></div>`+x.h.map(([a,b])=>`<div><h3>${a}</h3><p>${b}</p></div>`).join('');start(true)}
+SHOW.forEach(([n,t])=>{const d=DATA.find(d=>d.name===n);if(!d)return;const b=document.createElement('button');b.dataset.t=t;b.textContent=d.title;b.onclick=()=>{history.replaceState(null,'','#'+t);pick(t)};tabs.append(b)});
+$('bars').innerHTML=QUIET.map(([n,p,k])=>`<div class="bar ${k?'k':''}"><span>${n}</span><i style="width:${p}%">${p}%</i></div>`).join('');
+const first=()=>{const h=location.hash.slice(1);pick(SHOW.some(s=>s[1]===h&&DATA.some(d=>d.name===s[0]))?h:SHOW.find(s=>DATA.some(d=>d.name===s[0]))[1])};addEventListener('hashchange',first);first();requestAnimationFrame(frame);
+self.__ff={game:()=>g,start,keys:k=>keys=k};
+}
+</script></body></html>

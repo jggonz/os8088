@@ -28,7 +28,7 @@ def colours(s):
     return np.frombuffer(base64.b64decode(s), np.uint8).reshape(-1, 3).astype(np.float32)
 
 
-for d in data:
+for d in data + [json.load(open(os.path.join(HERE, "out", n + ".json"))) for n in ("k640b", "nocarrierb")]:
     idx = np.frombuffer(zlib.decompress(base64.b64decode(d["idx"])), np.uint8).reshape(d["h"], d["w"])
     sheet = Image.new("RGB", (326 * len(d["scenes"]) - 6, int(d["h"] * 1.2)))
     for k, sc in enumerate(d["scenes"]):
