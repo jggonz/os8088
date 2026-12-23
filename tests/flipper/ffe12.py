@@ -202,7 +202,7 @@ def run(card, images, first, attract=True):
         print("==== %s: the scroll in half-steps, every refresh's finished frame" % card)
         ok, at = True, 0
         while at < first:                          # (to the part of the game asked for)
-            k = min(ffe2.BATCH, first - at)
+            k = min(ffe2.RUN, first - at)
             script(g, inputs[at:at + k])
             m.run()
             while m.read(g.eat("ffe_tgo"), 1)[0] != 4:
@@ -211,7 +211,7 @@ def run(card, images, first, attract=True):
             at += k
         tot = None
         while at < first + images:
-            k = min(ffe2.BATCH, first + images - at)
+            k = min(ffe2.RUN, first + images - at)
             script(g, inputs[at:at + k])
             c = follow(g, glass, k - 2, hmax)
             while m.read(g.eat("ffe_tgo"), 1)[0] != 4:

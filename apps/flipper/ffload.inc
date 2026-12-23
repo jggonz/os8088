@@ -458,7 +458,6 @@ ffl_v_head:
 ffl_v_link:
     FFL_IN
     push bp
-    mov [ffl_hi], al
     cmp word [es:FFTH_IFACE], FF_IFACE
     jne .bad
     cmp word [es:FFTH_NEXP], FFX_COUNT
@@ -521,12 +520,6 @@ ffl_v_link:
     shl ax, 1
     mov [FFX_ffe_nfl2], ax
     mov ds, dx
-    cmp byte [ffl_hi], 0
-    je .ok
-    xor ax, ax                  ; (another table: no best score yet)
-    mov [es:FFX_ffe_hi], ax
-    mov [es:FFX_ffe_hi + 2], ax
-.ok:
     clc
     jmp short .out
 .bad:
@@ -571,5 +564,4 @@ ffl_v_link:
     cmp al, 0FFh
     je .p
     ret
-ffl_hi:     db 0, 0
 %include "ffexpt.inc"           ; ffl_exp: this engine's addresses, by number

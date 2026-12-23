@@ -20,7 +20,7 @@
   "slot_dim": ["33300000333", "31111111113", "31113131113", "31113131113", "31113131113", "31113131113", "31111311113", "31111111113", "31001001013", "31001001013", "31111111113", "33333333333"]
  },
  "pages": [
-  {"name": "anykey", "group": "waiting", "display": "lower", "when": "SERVE: the ball lies on the keyboard", "until": "LAUNCH (the clip)", "example": {"SCORE": "188,400", "BALL": "2"}, "note": "The ANY key goes down and up at the lamps' blink. No rule: the key's frame stands where it was.",
+  {"name": "anykey", "group": "waiting", "display": "lower", "when": "SERVE: the ball lies on the keyboard", "until": "LAUNCH (the clip)", "example": {"SCORE": "188,400", "BALL": "2", "BALLS": "3"}, "note": "The ANY key goes down and up at the lamps' blink. No rule: the key's frame stands where it was.",
    "elements": [
     {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
     {"op": "sprite", "name": "key", "x": 26, "y": 8, "blink": "on"},
@@ -29,7 +29,7 @@
     {"op": "text", "font": "3x5", "x": 28, "y": 10, "s": "ANY", "level": 3, "blink": "on"},
     {"op": "text", "font": "3x5", "x": 28, "y": 10, "s": "ANY", "level": 0, "blink": "off"},
     {"op": "text", "font": "3x5", "x": 44, "y": 10, "s": "KEY", "level": 3},
-    {"op": "text", "font": "3x5", "x": null, "y": 19, "s": "BALL {BALL} OF 3", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 19, "s": "BALL {BALL} OF {BALLS}", "level": 2, "align": "center"}
    ]},
   {"name": "onbus", "group": "waiting", "display": "upper", "when": "ONBUS: the ball rides the bus, from the launch, a slot or the drive", "until": "OFFBUS", "example": {"BALLX": 31, "LIT": 0, "LEVELS": [1, 1, 0, 0, 0]}, "note": "The ball's column is 5 + 13 * (x - 24) / 32 for the ball's world x, 24 to 152: the slots are at 32 apart on the table and 13 here. The lit slot is the only one ever filled, in both halves of the blink. On the last of the four turns the words are LAST STOP, at column 14.",
    "elements": [
