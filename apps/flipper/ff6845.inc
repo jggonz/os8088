@@ -59,6 +59,12 @@
 ; frame's lines), FV_TOPG, FV_VRPORT, FV_VRBITS, FV_REFP.
 ; =============================================================================
 
+%include "ffcov.inc"            ; the cover (FLIPPER-SPEC 60)
+%if FV_KIND = FFK_CGA
+FFCOV_ROOM  equ FFCV_FINEC
+%else
+FFCOV_ROOM  equ FFCV_FINEH
+%endif
 FV_RING     equ 2000h           ; a bank of the ring
 FV_IMGB     equ 80              ; picture bytes a line, either card
 FV_BW       equ 12              ; a box buffer's bytes a line: 6 words
@@ -109,6 +115,12 @@ ffv_hdr:
 ffv_v_init:
     FF_VERB_IN
     cld
+    mov bx, [es:di + FFL_DESC]  ; the table's cover (FLIPPER-SPEC 60): its
+    push es                     ; block rides the picture's first band,
+    mov es, [es:di + FFL_EDS]   ; FFP_COV says where
+    mov bx, [es:bx + FFP_COV]
+    pop es
+    mov [ffv_cvl], bx
     mov ax, [es:di + FFL_VSEG]
     mov [ffv_vseg], ax
     mov ax, [es:di + FFL_IMG0]
@@ -192,6 +204,9 @@ ffv_v_init:
     xor ax, ax
     mov dx, 0FFFFh              ; (every line)
     call ffv_fresh
+    mov es, [ffv_img0]
+    mov bx, [ffv_cvl]
+    call ffv_covinit
     clc
     jmp short .out
 .bad:
@@ -1338,6 +1353,10 @@ ffv_v_ballc:
     mov [ffv_ax], ax
     mov [ffv_dy], dx
     mov [ffv_nfr], cx
+    mov ax, si                  ; (FFG_FLOOR is nothing to a table with no
+    and al, [ffv_cvmask]        ; cover)
+    mov [ffv_gfl], al
+    mov byte [ffv_under], 0
     mov ax, [ffv_top]           ; the view the box will be written in
     test si, FFG_NEWVIEW
     jz .view
@@ -1418,6 +1437,18 @@ ffv_v_ballc:
     mov [ffv_n + SP_Y0], ax
     mov [ffv_n + SP_Y1], dx
     mov byte [ffv_nv], 1
+    ; THE COVER'S LOOK (FLIPPER-SPEC 60): a ball on the floor whose frame
+    ; begins where the near map has a bit is laid in UNDER what stands above
+    ; the floor (ffv_blit's covered rows). The usual image ends here
+..@ffv_t_near0:
+    test byte [ffv_gfl], FFG_FLOOR
+    jz .nearx
+    mov es, [ffv_img0]
+    FFCOV_NEAR [ffv_n + SP_B], [ffv_sy]
+    jz .nearx
+    inc byte [ffv_under]
+.nearx:
+..@ffv_t_near1:
 .placed:
     cmp byte [ffv_old], 0       ; the old footprint, clipped to this view too:
     je .oc                      ; a row that left the ring is not restored
@@ -1462,6 +1493,9 @@ ffv_v_ballc:
     mov al, [ffv_nsh]
     cmp al, [ffv_osh]
     jne .work
+    mov al, [ffv_under]         ; (a ball that stands, under a rail in one
+    cmp al, [ffv_ounder]        ; image and over it in the next: a long image
+    jne .work                   ; withholds the cover)
     jmp .idle
 .work:
     cmp byte [ffv_stale], 0     ; (the picture behind for a sprite: brought up
@@ -1618,6 +1652,8 @@ ffv_v_ballc:
     mov [ffv_osy], ax
     mov al, [ffv_nsh]
     mov [ffv_osh], al
+    mov al, [ffv_under]
+    mov [ffv_ounder], al
     xor al, al                  ; near the view's top: this box goes first,
     mov bx, [ffv_bx0 + BX_Y]    ; interrupts off
     sub bx, [ffv_vt]
@@ -1721,7 +1757,25 @@ ffv_fill:
 ; path): for each of its rows in the box, three words of mask AND and frame
 ; OR. The frame's word is [BX + SI] behind the mask's. Preserves DI.
 ; Clobbers AX, BX, CX, DX, SI, BP, ES
+; NEW, THE COVER (FLIPPER-SPEC 60): when the look said the ball may lie on
+; cover ([ffv_under]), its rows inside the fine map's lines are laid with the
+; cover's word ORed into the mask - the table is kept there - and taken out
+; of the frame; rows above and below the map are the plain ones. The box was
+; refilled from the picture, which has the props' poses: what stands above
+; the ball is the plate as it is now. The map is in our segment, as the box
+; is (ES), because DS is the frames'
 ; -----------------------------------------------------------------------------
+%macro FV_PLAINROWS 0           ; CX rows, mask AND and frame OR
+%%row:
+%rep 3
+    lodsw                       ; the mask (a set bit keeps the table)...
+    and ax, [es:di]
+    or ax, [bx + si]            ; ...and the frame, pre-ANDed
+    stosw
+%endrep
+    add di, FV_BW - FV_SPB
+    loop %%row
+%endmacro
 ffv_blit:
     push di
     push ds
@@ -1747,6 +1801,7 @@ ffv_blit:
     ja .some
     jmp .none
 .some:
+    mov [ffv_cvl], ax           ; (the first line laid: the cover's rows)
     sub ax, [ds:bp + BX_Y]      ; where in the buffer: line x 12 + its byte
     mov bx, ax
     shl ax, 1
@@ -1810,20 +1865,69 @@ ffv_blit:
     mov ds, bx                  ; DS = the frames from here
     mov bx, ax
 ..@ffv_t_blit0:
-.row:
+    cmp byte [es:ffv_under], 0
+    je .plain
+    mov ax, [es:ffv_cy0]        ; rows above the map: plain
+    sub ax, [es:ffv_cvl]
+    jle .cin
+    cmp ax, cx
+    jae .plain
+    sub cx, ax
+    push cx
+    mov cx, ax
+    FV_PLAINROWS
+    pop cx
+    xor ax, ax
+    jmp short .cin2
+.cin:
+    neg ax                      ; AX = the first row's line in the map
+.cin2:
+    mov dx, [es:ffv_cy1]
+    sub dx, [es:ffv_cy0]
+    sub dx, ax                  ; DX = the map's lines from there
+    jbe .plain                  ; (below it)
+    push dx
+    mul word [es:ffv_cstr]
+    pop dx
+    add ax, [es:ffv_n + SP_B]
+    sub ax, [es:ffv_cx0]
+    add ax, ffv_cov
+    mov bp, ax                  ; ES:BP = the cover under the row's 6 bytes
+    cmp dx, cx
+    jb .cn
+    mov dx, cx
+.cn:
+    sub cx, dx                  ; CX = rows below the map
+    push cx
+    mov cx, dx
+..@ffv_t_cov2:
+.crow:
+%assign fv_i 0
 %rep 3
-    lodsw                       ; the mask (a set bit keeps the table)...
+    lodsw                       ; the mask...
+    mov dx, [es:bp + fv_i]      ; ...with the cover: the table is kept there
+    or ax, dx
     and ax, [es:di]
-    or ax, [bx + si]            ; ...and the frame, pre-ANDed
+    not dx
+    and dx, [bx + si]           ; the frame, less what is covered
+    or ax, dx
     stosw
+%assign fv_i fv_i + 2
 %endrep
     add di, FV_BW - FV_SPB
-    loop .row
-..@ffv_t_blit1:
+    add bp, [es:ffv_cstr]
+    loop .crow
+    pop cx
+    jcxz .none
+.plain:
+    FV_PLAINROWS
 .none:
+..@ffv_t_blit1:
     pop ds
     pop di
     ret
+
+    FFCOV_CODE
 
 ; -----------------------------------------------------------------------------
 ; FFV_BALLW - the boxes, upper one first, each written ONCE; then the rows
@@ -2094,6 +2198,9 @@ ffv_nv:     db 0
 ffv_nsh:    db 0
 ffv_osh:    db 0
     align 2, db 0
+    FFCOV_VARS
 ffv_buf0:   times FV_BW * FV_BL db 0
 ffv_buf1:   times FV_BW * FV_BL db 0
+    align 2, db 0
+    FFCOV_MAP                   ; (last: the cover's fine map, 0 on the disk)
 ffv_end:

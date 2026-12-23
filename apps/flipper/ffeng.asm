@@ -321,6 +321,9 @@ ffe_v_init:
 %ifdef FF_TEST
     mov [ffe_goal], dx
 %endif
+    push dx                     ; ATTRACT (ffattr.inc): the table's show, and
+    call ffa_init               ; the game opens in it
+    pop dx
     call ffe_clk
     mov ax, dx
     FF_VERB_OUT
@@ -383,6 +386,8 @@ ffe_v_frame:
     call ffe_path               ; the scripted path: place, pole and frame
     jmp short ..@ffe_t_cam
 .real:
+    call ffa_image              ; ATTRACT (ffattr.inc): its image - no step, no
+    jc ..@ffe_t_pose            ; ball, the view its own
     call ffe_play               ; the model's steps, and the ball they leave
     cmp byte [ffe_long], 0      ; (one more place of the faces' normals, in an
     jne ..@ffe_t_cam            ; image that is not long: FLIPPER-SPEC 37)
@@ -548,6 +553,7 @@ ffe_v_frame:
 .nolog:
 %endif
     mov al, FFX_GO
+    call ffa_code               ; ATTRACT: FFX_NEW when a game began in it
 .out:
 ..@ffe_t_out:
     mov bx, [ffe_sfx]           ; what the spine's sound wants of the frame
@@ -696,6 +702,10 @@ FFW_BALL    equ 40              ; lines either side of the ball's the wheel
 ffe_props:
     mov byte [ffe_wcn], 0
     mov byte [ffe_btog], 0
+    cmp byte [ffa_on], 0        ; ATTRACT (ffattr.inc): no walk - what each
+    je .natt                    ; lamp wants is the show's, and due already
+    jmp ffe_queue
+.natt:
     ; THE PLUNGER IS A STEP CLOCK'S TOO (FLIPPER-SPEC 58.3): its pose is the
     ; charge's, a pose every few images of a pull, and a ball lying on the
     ; plunger is a contact every step - every image of a pull is long. Looked
@@ -2069,6 +2079,8 @@ ffe_display:
     mov ax, 0200h
     jmp short .sig
 .l13:
+    call ffa_words              ; ATTRACT (ffattr.inc): its page of words
+    jc .sig
     cmp word [ffe_msgt], 0
     je .obj
     cmp byte [ffe_clip], 0FFh   ; (a message is not spent behind a clip: its
@@ -2242,6 +2254,7 @@ ffe_dline1:
     jne .d1b
     mov si, ffe_ptext
 .d1b:
+    call ffa_text               ; ATTRACT (ffattr.inc): a page's two lines
     mov ax, 0301h               ; the first line, bright...
     test byte [ffe_dpend], 2
     jnz .d2
@@ -3085,6 +3098,7 @@ ffe_keys:
     mov al, FFX_WINDOW
     ret
 .go:
+    call ffa_keys               ; ATTRACT (ffattr.inc): Enter, R, Space there
     xor ah, ah                  ; the sound's keys are the spine's to act on
     FFE_KEY KS_N, 1
     FFE_KEY KS_U, 2
@@ -3098,6 +3112,8 @@ ffe_keys:
     jz .r
     test al, 8                  ; R (the page's key) or Enter, the game over: A
     jz .k8                      ; NEW GAME. Nothing is loaded again: the model
+    cmp byte [ffa_on], 0        ; (ATTRACT: its keys are ffa_keys's, and the
+    jne .k8n                    ; game begins when the view is at the plunger)
     cmp word [ffs_state], FFST_OVER ; is reset where it stands, and the spine
     jne .k8n                    ; starts the table's song from its top
     call ffe_newgame
@@ -3185,6 +3201,8 @@ ffe_newgame:
 ; -----------------------------------------------------------------------------
 ffe_muswant:
     mov bx, [ffe_l + FFL_MUS]
+    cmp byte [ffa_on], 0        ; ATTRACT (ffattr.inc): its song is the game
+    jne .at                     ; over's
     cmp word [ffs_state], FFST_OVER
     jne .live
     mov ax, [ffs_score]
@@ -3226,6 +3244,8 @@ ffe_muswant:
     mov [ffe_mus + 1], al
 .r:
     ret
+
+%include "ffattr.inc"           ; ATTRACT MODE (FLIPPER-SPEC 64)
 
 ; ffe_ownfx - one of THE ENGINE'S OWN effects (FFC_SFX's FFSO_* pairs: sfx.map's
 ; rows with no event number) asked of the frame, by the frame's rule: the
@@ -3801,7 +3821,8 @@ ffe_input:
     FFE_IN KS_LEFT, FFI_NL
     FFE_IN KS_RIGHT, FFI_NR
     FFE_IN KS_UP, FFI_NU
-    ret
+    jmp ffa_input               ; ATTRACT (ffattr.inc): the key that started
+                                ; the game is nobody's until it has come up
 
 ; -----------------------------------------------------------------------------
 ; ffe_play - one image of the real game: the model's steps for it (a whole
@@ -4334,6 +4355,43 @@ ffe_yline:
     mov ax, cx
     ret
 
+; ffe_zone - DI = a line, BX = the card's FFC_DESC: AX = the line the view
+; goes to for it by the camera's rule 3 - the nearest that has DI in the zone,
+; brought to a whole row and kept inside top..bottom; the view's own line
+; when DI is in the zone already. (ffe_camera's, and attract's leave for the
+; plunger: ffattr.inc.) Clobbers CX
+ffe_zone:
+    mov ax, di
+    sub ax, [ffe_cam]           ; AX = where the line is in the view
+    mov cx, [bx + FFP_ROWL]
+    dec cx
+    cmp ax, [bx + FFP_ZT]
+    jge .h1
+    mov ax, di                  ; above the zone: line - ZT, down to a row
+    sub ax, [bx + FFP_ZT]
+    jmp short .h2
+.h1:
+    cmp ax, [bx + FFP_ZB]
+    jg .h1a
+    mov ax, [ffe_cam]           ; in the zone: the view stands
+    ret
+.h1a:
+    mov ax, di                  ; below it: line - ZB, up to a row
+    sub ax, [bx + FFP_ZB]
+    add ax, cx
+.h2:
+    not cx
+    and ax, cx
+    cmp ax, [bx + FFP_TOP]
+    jge .h3
+    mov ax, [bx + FFP_TOP]
+.h3:
+    cmp ax, [bx + FFP_MAXLINE]
+    jle .r
+    mov ax, [bx + FFP_MAXLINE]
+.r:
+    ret
+
 ; =============================================================================
 ; THE CAMERA: the owner's DEAD ZONE (sim/CAMERA.md, which is sim/ffui.js
 ; moveCamera in its mode 1 and moveCameraTo, PORTED LINE FOR LINE; FLIPPER-SPEC
@@ -4415,33 +4473,7 @@ ffe_camera:
     cmp word [ffs_state], FFST_PLAY
     je .vgame
     ; --- 3: no ball in play ----------------------------------------------------
-    mov ax, di
-    sub ax, [ffe_cam]           ; AX = where the line is in the view
-    mov cx, [bx + FFP_ROWL]
-    dec cx
-    cmp ax, [bx + FFP_ZT]
-    jge .h1
-    mov ax, di                  ; above the zone: line - ZT, down to a row
-    sub ax, [bx + FFP_ZT]
-    jmp short .h2
-.h1:
-    cmp ax, [bx + FFP_ZB]
-    jg .h1a
-    jmp .ret                    ; in the zone: the view stands
-.h1a:
-    mov ax, di                  ; below it: line - ZB, up to a row
-    sub ax, [bx + FFP_ZB]
-    add ax, cx
-.h2:
-    not cx
-    and ax, cx
-    cmp ax, [bx + FFP_TOP]
-    jge .h3
-    mov ax, [bx + FFP_TOP]
-.h3:
-    cmp ax, [bx + FFP_MAXLINE]
-    jle .moveto
-    mov ax, [bx + FFP_MAXLINE]
+    call ffe_zone               ; (in the zone: the view's own line - no move)
     ; --- THE MOVE to line AX (the page's moveCameraTo) -------------------------
 .moveto:
 %ifdef FF_TEST

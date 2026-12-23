@@ -285,13 +285,13 @@ def check(g, card, want):
     return bad
 
 
-def price(g, card, images=768):
+def price(g, card, images=768, order=(True, False)):
     m = g.m
     out = subprocess.run([sys.executable, "-c", ffe8.RECORD, str(ffe2.SIM), str(ffe2.RATE[card]), str(images),
                           "4", "11"], check=True, capture_output=True, text=True).stdout
     inputs, _ = json.loads(out)
     names = ffe1.mark_names(g)
-    for on in (True, False):
+    for on in order:
         m.pause()
         m.write(g.vat("ffv_cvmask"), bytes([A["FFG_FLOOR"] if on else 0]))
         m.run()
@@ -318,14 +318,36 @@ def price(g, card, images=768):
         f = lambda v: "%4d calls, mean %5d, median %5d, 95th %5d, worst %5d" % (    # noqa: E731
             len(v), sum(v) // len(v), v[len(v) // 2], v[int(len(v) * 0.95)], v[-1]) if v else "none"
         look = sorted(ffe1.spans(hits, "v_near0", "v_near1"))
-        work = sorted(ffe1.spans(hits, "v_cov0", "v_cov1"))
+        # the cover's own work: on the VGA ffv_cover, from its call to its
+        # return; on the ring cards the blit, apart by whether it laid rows
+        # under cover (the mark at their loop) - the cover's cost there is
+        # the difference between the two kinds
+        a_, b_ = ("v_cov0", "v_cov1") if card == "vga" else ("v_blit0", "v_blit1")
+        calls, t0, cov = [], None, False
+        for n_, c in hits:
+            if n_ == a_:
+                t0, cov = c, False
+            elif n_ == "v_cov2":
+                cov = True
+            elif n_ == b_ and t0 is not None:
+                calls.append((c - t0, cov))
+                t0 = None
+        plain = sorted(v for v, cv in calls if not cv)
+        under = sorted(v for v, cv in calls if cv)
         comp = sorted(ffe1.spans(hits, "comp", "mid"))
         ncomp = len(comp)
+        what = "ffv_cover" if card == "vga" else "the ball's blit"
         print("  the cover %s, %d images (clocks):" % ("ON" if on else "switched off", images))
         print("    the look (every compose with a ball)    %s" % f(look))
-        print("    ffv_cover / the blit, not near a rail   %s" % f([v for v in work if v < 150]))
-        print("    ...near a rail: the cover's own work    %s" % f([v for v in work if v >= 150]))
-        print("    the cover in all, a frame over the run  %d" % ((sum(look) + sum(work)) // images))
+        print("    %-16s no row under cover   %s" % (what + ",", f(plain)))
+        print("    %-16s rows under cover     %s" % ("", f(under)))
+        if card == "vga":
+            print("    the cover in all, a frame over the run  %d" % ((sum(look) + sum(plain) + sum(under)) // images))
+        elif under and plain:
+            print("    the cover in all, a frame over the run  about %d (the look, and the covered blits over the "
+                  "plain blit's mean)" % ((sum(look) + sum(under) - len(under) * (sum(plain) // len(plain))) // images))
+        else:
+            print("    the cover in all, a frame over the run  %d (the look)" % (sum(look) // images))
         print("    the compose (FFV_BALLC), %4d            mean %d, 95th %d, worst %d"
               % (ncomp, sum(comp) // ncomp, comp[int(ncomp * 0.95)], comp[-1]))
         print("    retraces missed %d in %d frames" % (s1["miss"] - s0["miss"], s1["frames"] - s0["frames"]))
@@ -339,6 +361,7 @@ if __name__ == "__main__":
     ap.add_argument("--price", action="store_true")
     ap.add_argument("--places", type=int, default=24)
     ap.add_argument("--images", type=int, default=768)
+    ap.add_argument("--off-first", action="store_true", help="--price: the run with the cover off before the one with it")
     a = ap.parse_args()
     if a.count or not (a.check or a.price):
         count()
@@ -356,6 +379,6 @@ if __name__ == "__main__":
                 if a.check:
                     bad += check(g, card, a.places)
                 if a.price:
-                    price(g, card, a.images)
+                    price(g, card, a.images, (False, True) if a.off_first else (True, False))
                 g.m.run(); g.m.key("Escape"); g.m.advance(frames=30)
     sys.exit(1 if bad else 0)
