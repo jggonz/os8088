@@ -1,0 +1,39 @@
+COMPUTED by kball3.py's score(): 24 ways of holding the ball, 8 ways of rolling it, the frames the game shows.
+glance  how different the ball is a quarter, a half, three quarters of a turn on, blurred by 2 pixels as a glance has it
+pixels  the same, pixel by pixel
+way     how often the best match of one image in the next lies the way the ball rolls, at 4 6 8 12 pixels an image
+points  how truly the middle of the light says where the spot is (a correlation; 1 is always)
+step    how different two images running are, at 2 4 6 8 12
+
+today: the grid                  vga  glance 0.13 0.13 0.13  pixels 0.35 0.35 0.35  way 0.75 0.73 0.60 0.19  points 0.34  step 0.21 0.32 0.37 0.38 0.35
+                                 mono glance 0.12 0.13 0.12  pixels 0.34 0.34 0.34  way 0.76 0.76 0.62 0.17  points 0.31  step 0.20 0.32 0.36 0.37 0.34
+A  one curved seam               vga  glance 0.19 0.19 0.19  pixels 0.38 0.38 0.38  way 0.47 0.52 0.52 0.30  points 0.40  step 0.19 0.31 0.36 0.38 0.38
+                                 mono glance 0.18 0.18 0.18  pixels 0.37 0.36 0.37  way 0.48 0.53 0.52 0.30  points 0.38  step 0.19 0.29 0.34 0.36 0.37
+B  a large spot, a small one     vga  glance 0.19 0.23 0.19  pixels 0.29 0.33 0.29  way 0.27 0.31 0.30 0.15  points 0.64  step 0.11 0.17 0.21 0.25 0.29
+                                 mono glance 0.18 0.21 0.18  pixels 0.27 0.31 0.27  way 0.27 0.31 0.30 0.14  points 0.65  step 0.10 0.16 0.20 0.23 0.27
+C  rings crowd one pole          vga  glance 0.18 0.25 0.18  pixels 0.36 0.41 0.36  way 0.64 0.66 0.62 0.51  points 0.83  step 0.21 0.30 0.31 0.33 0.36
+                                 mono glance 0.18 0.24 0.18  pixels 0.34 0.39 0.34  way 0.65 0.68 0.64 0.53  points 0.84  step 0.20 0.29 0.29 0.31 0.34
+D  a branching bolt              vga  glance 0.16 0.21 0.16  pixels 0.27 0.31 0.27  way 0.23 0.26 0.26 0.11  points 0.49  step 0.11 0.18 0.21 0.23 0.26
+                                 mono glance 0.16 0.20 0.16  pixels 0.25 0.29 0.25  way 0.25 0.28 0.27 0.11  points 0.53  step 0.11 0.17 0.20 0.22 0.25
+E  a land of light               vga  glance 0.18 0.22 0.18  pixels 0.32 0.36 0.32  way 0.55 0.61 0.54 0.26  points 0.66  step 0.17 0.26 0.30 0.31 0.32
+                                 mono glance 0.19 0.23 0.19  pixels 0.31 0.35 0.31  way 0.57 0.63 0.57 0.34  points 0.69  step 0.16 0.25 0.28 0.29 0.31
+F  one side lit, one ring        vga  glance 0.14 0.16 0.14  pixels 0.32 0.33 0.32  way 0.70 0.69 0.59 0.27  points 0.59  step 0.19 0.29 0.33 0.35 0.32
+                                 mono glance 0.14 0.17 0.14  pixels 0.30 0.32 0.30  way 0.71 0.76 0.65 0.30  points 0.62  step 0.18 0.28 0.31 0.33 0.30
+G  a comet                       vga  glance 0.19 0.22 0.19  pixels 0.28 0.31 0.28  way 0.24 0.29 0.29 0.17  points 0.55  step 0.10 0.16 0.21 0.24 0.28
+                                 mono glance 0.18 0.21 0.18  pixels 0.26 0.29 0.26  way 0.24 0.31 0.30 0.17  points 0.57  step 0.09 0.15 0.19 0.22 0.26
+H  a lit side, an island         vga  glance 0.17 0.21 0.17  pixels 0.33 0.35 0.33  way 0.62 0.62 0.55 0.29  points 0.74  step 0.18 0.28 0.32 0.33 0.33
+                                 mono glance 0.17 0.22 0.17  pixels 0.34 0.37 0.34  way 0.65 0.71 0.62 0.34  points 0.72  step 0.19 0.29 0.33 0.34 0.34
+L  three ripples, dark between   vga  glance 0.17 0.21 0.17  pixels 0.38 0.41 0.38  way 0.68 0.75 0.66 0.58  points 0.72  step 0.22 0.33 0.35 0.36 0.38
+                                 mono glance 0.18 0.22 0.18  pixels 0.41 0.43 0.41  way 0.73 0.80 0.72 0.60  points 0.69  step 0.23 0.35 0.37 0.39 0.41
+K  ripples off their middle      vga  glance 0.20 0.27 0.20  pixels 0.36 0.41 0.36  way 0.64 0.67 0.66 0.54  points 0.79  step 0.19 0.29 0.32 0.34 0.36
+                                 mono glance 0.21 0.29 0.21  pixels 0.38 0.43 0.38  way 0.72 0.75 0.73 0.57  points 0.78  step 0.19 0.30 0.34 0.35 0.38
+
+engine chunk vga 28536 (zlib 9960)  cga 10570 (zlib 5292)  herc 17098 (zlib 8343)
+mono     idle 10.0 steps/s, worst step  5 colours,  38.3 colours/s = 1.10 a 35 Hz frame;  a hit: worst step 13 (1482 clocks),  48 colours over 457 ms
+cga      idle 10.0 steps/s, worst step  1 colours,  10.0 colours/s = 0.29 a 35 Hz frame;  a hit: worst step  6 (684 clocks),  13 colours over 457 ms
+ega      idle 10.0 steps/s, worst step  3 colours,  15.0 colours/s = 0.43 a 35 Hz frame;  a hit: worst step  9 (1026 clocks),  33 colours over 457 ms
+vga      idle 10.0 steps/s, worst step 10 colours,  93.3 colours/s = 2.67 a 35 Hz frame;  a hit: worst step 15 (1710 clocks), 125 colours over 457 ms
+turbo    idle 16.7 steps/s, worst step 10 colours, 155.6 colours/s = 4.44 a 35 Hz frame;  a hit: worst step 15 (1710 clocks), 127 colours over 457 ms
+offline  idle 10.0 steps/s, worst step 10 colours,  95.0 colours/s = 2.71 a 35 Hz frame;  a hit: worst step 15 (1710 clocks), 127 colours over 457 ms
+online   idle 10.0 steps/s, worst step 10 colours,  93.3 colours/s = 2.67 a 35 Hz frame;  a hit: worst step 15 (1710 clocks), 125 colours over 457 ms
+mom      idle 10.0 steps/s, worst step 10 colours,  93.3 colours/s = 2.67 a 35 Hz frame;  a hit: worst step 15 (1710 clocks), 127 colours over 457 ms
