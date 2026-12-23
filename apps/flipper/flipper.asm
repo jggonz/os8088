@@ -63,9 +63,9 @@ FF_NCLAIM   equ 8               ; claims a launch may hold at once
 FF_SCRATCH  equ 48000 + 1024    ; the VGA's band buffer: a band and its read
 ; what a launch claims at its most, KB (FLIPPER-SPEC 23's table, measured on
 ; the first frame, plus what is held only while it loads): the pre-check's
-FF_NEEDKB_VGA  equ 280
-FF_NEEDKB_CGA  equ 338
-FF_NEEDKB_HERC equ 434
+FF_NEEDKB_VGA  equ 272
+FF_NEEDKB_CGA  equ 330
+FF_NEEDKB_HERC equ 421
 FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
 
 ; the launch's answers ([ff_err]), each a sentence in the window and a toast

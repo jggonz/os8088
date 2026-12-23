@@ -951,11 +951,46 @@ def cover_block(card):
     fine = (cells * np.array(wt, dtype=np.uint16)).sum(2).astype(np.uint8)
     ys, xs = np.nonzero(fine)
     y0, y1, x0, x1 = int(ys.min()), int(ys.max()) + 1, int(xs.min()), int(xs.max()) + 1
-    stride = x1 - x0 + A["FFCV_PAD"]
+    pad = A["FFCV_PAD"]
+    # THE ZONES (FLIPPER-SPEC 60.7). One zone is every address from x0 to x1
+    # on every line. Two: the lines down to yt whole, and below them the two
+    # sides alone - [x0, xa) and [xb, x1), a pad between - where no line has
+    # cover from xa to xb. The split that keeps the fewest bytes is taken
+    full = x1 - x0 + pad
+    best = (full * (y1 - y0), None)
+    for yt in range(y0, y1):
+        cols = fine[yt:y1, x0:x1].any(0)
+        gap, run = (0, 0), 0
+        for i, c in enumerate(list(cols) + [True]):
+            if c:
+                if run > gap[1] - gap[0]:
+                    gap = (i - run, i)
+                run = 0
+            else:
+                run += 1
+        xa, xb = x0 + gap[0], x0 + gap[1]
+        if xb - xa > 2 * pad + 2:
+            size = full * (yt - y0) + (x1 - x0 - (xb - xa) + 2 * pad) * (y1 - yt)
+            if size < best[0]:
+                best = (size, (yt, xa, xb))
+    never = 0x7FFF
+    if best[1] is None:
+        zones = [dict(y0=y0, y1=y1, stride=full, xl=x0, mid=never, split=never, xr=x0, place=lambda a: a - x0)]
+    else:
+        yt, xa, xb = best[1]
+        fold = xb - (xa - x0 + pad)               # a right-hand address less this is its place
+        zones = []
+        if yt > y0:
+            zones.append(dict(y0=y0, y1=yt, stride=full, xl=x0, mid=never, split=never, xr=x0,
+                              place=lambda a: a - x0))
+        zones.append(dict(y0=yt, y1=y1, stride=x1 - x0 - (xb - xa) + 2 * pad, xl=x0, mid=xa, split=xb - pad,
+                          xr=fold, place=lambda a, xa=xa, fold=fold: a - x0 if a < xa else a - fold))
+    assert len(zones) <= A["FFCV_MAXZ"]
+    unpacked = pad + sum(z["stride"] * (z["y1"] - z["y0"]) for z in zones)
     room = A["FFCV_FINE" + card[0].upper()]
-    if A["FFCV_PAD"] + stride * (y1 - y0) > room:
+    if unpacked > room:
         raise SystemExit("fftable: the %s cover is %d bytes unpacked; its video module keeps %d (FFCV_FINE%s)"
-                         % (card, A["FFCV_PAD"] + stride * (y1 - y0), room, card[0].upper()))
+                         % (card, unpacked, room, card[0].upper()))
     roll, blur, _, _ = ball_pixels(card)
     tall = max(len(roll[0]), len(blur[0]))
     bw = A["FFCV_BOXW"]
@@ -980,27 +1015,33 @@ def cover_block(card):
     assert len(near) == nb * (nyh // 4)
     rows = bytearray()
     spans = 0
-    for y in range(y0, y1):
-        r = fine[y, x0:x1]
-        nz = np.nonzero(r)[0]
-        runs = []
-        for x in nz.tolist():
-            if runs and x - runs[-1][1] <= 2:     # (a gap of two is a run's head)
-                runs[-1][1] = x + 1
-            else:
-                runs.append([x, x + 1])
-        assert len(runs) < 256
-        rows.append(len(runs))
-        for a, b in runs:
-            assert b - a < 256 and a < 256
-            rows += bytes([a, b - a]) + r[a:b].tobytes()
-        spans += len(runs)
-    head = struct.pack("<HHHHHHH", y0, y1 - y0, x0, stride, A["FFCV_NEAR"] + len(near), ny0, nyh)
-    assert len(head) == A["FFCV_NEAR"]
+    for z in zones:
+        for y in range(z["y0"], z["y1"]):
+            nz = np.nonzero(fine[y])[0]
+            runs = []                             # [place in the line, bytes]
+            for x in nz.tolist():
+                at = z["place"](x)
+                assert 0 <= at < z["stride"] - pad, "a cover byte outside its zone's layout"
+                if runs and at - (runs[-1][0] + len(runs[-1][1])) <= 2 and at >= runs[-1][0] + len(runs[-1][1]):
+                    runs[-1][1] += bytes(at - (runs[-1][0] + len(runs[-1][1]))) + bytes([int(fine[y, x])])
+                else:
+                    runs.append([at, bytes([int(fine[y, x])])])
+            assert len(runs) < 256
+            rows.append(len(runs))
+            for at, data in runs:
+                assert len(data) < 256
+                rows += bytes([at, len(data)]) + data
+            spans += len(runs)
+    zrec = b"".join(struct.pack("<HHHHHHH", z["y0"], z["y1"] - z["y0"], z["stride"], z["xl"], z["mid"],
+                                z["split"], z["xr"]) for z in zones)
+    zrec += bytes(A["FFCV_MAXZ"] * A["FFCZ_SIZE"] - len(zrec))
+    head = struct.pack("<HHHH", ny0, nyh, A["FFCV_NEAR"] + len(near), len(zones)) + zrec
+    assert len(head) == A["FFCV_NEAR"] == A["FFCV_ZONE"] + A["FFCV_MAXZ"] * A["FFCZ_SIZE"]
     blk = head + near + bytes(rows)
     blk += bytes(len(blk) & 1)
     info = dict(pixels=int(cov.sum()), addresses=int(anyb.sum()), y0=y0, y1=y1, x0=x0, x1=x1,
-                stride=stride, unpacked=A["FFCV_PAD"] + stride * (y1 - y0), near=len(near),
+                zones=[{k: v for k, v in z.items() if k != "place"} for z in zones],
+                whole=pad + full * (y1 - y0), unpacked=unpacked, near=len(near),
                 near_set=int(near_rows.sum()), near_cells=near_rows.size, ny0=ny0, nyh=nyh, packed=len(rows), runs=spans,
                 block=len(blk), tall=tall)
     return blk, info
@@ -1849,9 +1890,13 @@ def build():
         if i:
             z = len(os88lz.compress(covers[c][0], os88lz.LZ4))
             print("fftable: the %s cover: %d pixels in %d addresses, lines %d to %d; its block %d bytes "
-                  "(about %d stored: near map %d, %d lines packed to %d), unpacked by the module to %d"
+                  "(about %d stored: near map %d, %d lines packed to %d), unpacked by the module to %d in %d "
+                  "zone(s) (%d as one): %s"
                   % (c, i["pixels"], i["addresses"], i["y0"], i["y1"] - 1, i["block"], z, i["near"],
-                     i["y1"] - i["y0"], i["packed"], i["unpacked"]))
+                     i["y1"] - i["y0"], i["packed"], i["unpacked"], len(i["zones"]), i["whole"],
+                     "; ".join("lines %d-%d, %d bytes a line" % (q["y0"], q["y1"] - 1, q["stride"]) + (
+                         "" if q["mid"] == 0x7FFF else ", nothing from address %d to %d" % (q["mid"], q["split"] + 4))
+                         for q in i["zones"])))
     return bytes(head + dirb + body), report, worst, headlen
 
 
