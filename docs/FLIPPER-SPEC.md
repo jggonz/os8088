@@ -131,7 +131,8 @@ loop.
 | 5 | byte: verbs |
 | 6 | word: the module's image and bss, bytes |
 | 8 | word offsets of the verbs |
-| 32 | a video module's card block (5.6) |
+| 44 | a video module's room for the help pages: word offset, word bytes (`FFM_HROOM`, section 66) |
+| 48 | a video module's card block (5.6) |
 
 The spine checks magic, kind, ABI and verb count when it binds a part and
 refuses the launch with a sentence otherwise.
@@ -158,6 +159,7 @@ engine's 16 bytes, the BIOS's typed keys drained, `FFE_FRAME`.
 | `FFV_POSE` | a flipper is to be shown in another pose (section 13). Asked before the image it changes in is composed |
 | `FFV_DSHOW`, `FFV_DTEXT`, `FFV_DCLIP` | the display (section 15) |
 | `FFV_DLATE` | both displays in the time a frame has left before its sync (section 55) |
+| `FFV_HELP` | the help pages, from the spine's own loop (section 66) |
 
 The engine never tests which card it is on: what differs is behind these
 verbs or is data in the card block.
@@ -242,6 +244,7 @@ destination, decoded down (SPEC.md 20.13.7).
 | 24 | `FLIP`: where a card's flipper poses are and how big (`FFJ_*`, section 13). The poses themselves ride with the art: one more `ART` band on VGA, the tail of the last band on the others | yes | read |
 | 18-21 | rules script, display scenes, music, lamps | | reserved |
 | 26 | `SHOT`: the table's picture for the desktop window, the file's last chunks (section 57.2) | one a desktop | read by the window, by no launch |
+| 28 | `HELP`: the help pages, `sim/HELP.md`'s bytes (section 66) | no | read when H is pressed, by no launch |
 
 ### 6.5 Art
 
@@ -3879,9 +3882,8 @@ file with no such chunk plays: attract pans, no lamp moves and the display
 says what it did. `FF_ABI` is not raised (an older file is still read and
 an older engine skips the chunk).
 
-**A stopgap, `HELP_UNPORTED`** in `tools/fftable.py`: the page `PRESS H /
-FOR HELP` is left out of the chunk until the help pages are in the engine
-(H is still a development key there).
+(The page `PRESS H / FOR HELP` was left out until the help pages existed; it
+is in since section 66, and the chunk is 370 bytes.)
 
 ### 64.2 When it runs
 
@@ -4184,11 +4186,16 @@ are copied behind it then too (`OSAPI_FONT_GLYPHS` is legal inside a
 bracket, SPEC.md 53.7), and the module's own notes. No claim, on any card.
 
 **The disk.** One read of four clusters each time help opens, so the game's
-disk must be in the drive, as it has been since the launch read it. When it is
-not, or the read fails, help does not open: the display says `HELP NEEDS THE
-/ GAME DISK` for three seconds and the game goes on. Keeping the chunk
-instead would cost 3.3KB (packed) to 4.4KB of every game on the card that
-has 41KB free, to save about a second on a key pressed a few times.
+disk must be in the drive, as it has been since the launch read it. **It is
+asked whose disk it is first** (`OSAPI_FILE_HERE`, `OSAPI_FILE_GOTO_QM`): a
+file read by itself trusts the volume it knows, and with another floppy in the
+drive it read that disk's clusters, and the kernel's read-ahead then kept them
+after the right disk was back (met by `ffe11.py`; SPEC.md 18.9.1.1). When the
+disk is not ours, or the read fails, help does not open: the display says
+`HELP NEEDS THE / GAME DISK` for about three seconds and the game goes on.
+Keeping the chunk instead would cost 3.3KB (packed) to 4.4KB of every game on
+the card that has 41KB free, to save about a second on a key pressed a few
+times.
 
 The room is at a paragraph (`FFM_HROOM` in the module's header) so that the
 spine reads the chunk at offset 0 of a segment over it (`OSAPI_SEG`,
@@ -4242,9 +4249,59 @@ colours as help opens.
 ### 66.5 What the engine has
 
 Two refusal lines and a word the spine sets to show one (`FFE_NOTEP`, in the
-engine's header: low byte which, high byte unused; `[ffe_notet]` counts the
-three seconds). Event Horizon's engine only; 640K's has the word and reads it
+engine's header: low byte which, high byte the frames it stays, counted down by
+`ffe_display`). Event Horizon's engine only; 640K's has the word and reads it
 nowhere.
+
+### 66.6 The check, and what it costs (measured 2026-12-23, MartyPC)
+
+`tests/flipper/ffe11.py` (by hand, about 40 s a card) runs the shipped engine:
+refused with another disk in the drive and, on the VGA, with no memory;
+opened from attract, all ten pages forward by each of the four keys and one
+back; opened on a paused ball with Lights Out running; opened with a ball in
+flight, four pages back, shut with Esc held. Each page, on the glass and in
+the card's memory, is `sim/ffhelp.py`'s own `render()` of the chunk in the
+table file, over the table as the card holds it; that table is the plate with
+every prop as the engine has it and the page's lamps lit; and after help the
+engine's segment (but the keys' map), the game's claims, the cover's map and
+the VGA's 262,144 bytes are what they were, the ring cards' picture is the
+table as the engine has it, and 58 images of play are right. All three cards
+pass.
+
+**It fails when help is broken** (four breaks, each put back): one line of the
+VGA's 200 not restored - 80 bytes a plane at line 799; the ball's old footprint
+kept on the CGA - no ball under the pause, 18 of 18 images; Esc's mask not
+set - the game leaves; the kept poses not asked for again - 834 pixels of the
+picture, 58 of 58 images.
+
+| guest time (MartyPC; the VGA's are floors) | VGA | CGA | Hercules |
+|---|---|---|---|
+| H to the first page whole, the drive's motor stopped | 1.36 s | 1.27 s | 1.29 s |
+| ...of it the disk: whose it is, then the read | 0.36 + 0.59 | 0.43 + 0.59 | 0.35 + 0.59 |
+| ...unpacking 4,440 bytes | 0.05 | 0.05 | 0.05 |
+| ...before the page (the VGA: 64,000 bytes kept, two palette windows) | 0.20 | - | - |
+| a page drawn, the ten | 0.16 to 0.24 s | 0.20 to 0.29 s | 0.30 to 0.41 s |
+| shut: the game's screen back, then the cover's map | 0.22 + 0.07 | 0.15 + 0.07 | 0.26 + 0.10 |
+
+Opened again soon after, the kernel's read-ahead has the sectors and H to the
+page is 0.4 to 0.7 s.
+
+**Bytes.** In memory for a whole game: the video module 1,328 more on the VGA,
+1,080 on the CGA, 1,116 on the Hercules; the spine 618 and 60 of bss; the
+engine's part 100. While help is open: the VGA's claim of 64,384. On the
+disk: the chunk 3,256 bytes stored (four clusters), the package 3,398 more.
+
+### 66.7 Not done
+
+- A page turned is seen being drawn, a fifth to two fifths of a second: the
+  screen is cleared and filled down. On the VGA it could be drawn out of
+  sight only with a second claim.
+- A lamp the VGA shows is colours, so every lamp of the table follows the
+  page's list; a prop still owed to lines out of the view (a scoop, a
+  spinner) may show its last pose in a picture.
+- Not run: kern_mega, a real machine, a real card's palette, 640K's table
+  (whose file does not build at this tip; a table with no pages is checked by
+  taking Event Horizon's away).
 
 ## 63. The round's whole pass, and what it found (E14)
 

@@ -938,7 +938,7 @@ fhp_shut:
     call ffv_start
     mov ax, [ffv_line]
     mov bx, ds
-    push cs                     ; (a verb: it returns far)
+    push cs                     ; STKBALANCE-OK: a verb, whose RETF takes it
     call ffv_v_show
     ret
 %endif
@@ -1015,7 +1015,7 @@ fhp_tick:
     mov ax, 0
     mov cl, 1
     mov bx, ds
-    push cs
+    push cs                     ; STKBALANCE-OK: a verb, whose RETF takes it
     call ffv_v_pal
     popf
     ret
