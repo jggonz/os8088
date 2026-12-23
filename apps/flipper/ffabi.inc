@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 9
+FF_ABI      equ 10
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
@@ -473,13 +473,18 @@ FFCV_ROWS   equ 8               ; word: offset in the block of the packed
                                 ; lines - for each: byte n, then n runs of
                                 ; (byte address less FFCV_X0, byte bytes,
                                 ; the bytes). The module unpacks them once
-FFCV_NEAR   equ 10              ; THE NEAR MAP, here: FFCV_NEARB bytes for
-                                ; every 4 lines of the table, a bit an
+FFCV_NY0    equ 10              ; word: the near map's first line (a
+                                ; multiple of 4)...
+FFCV_NYH    equ 12              ; word: ...and the lines it has rows for
+FFCV_NEAR   equ 14              ; THE NEAR MAP, here: FFCV_NEARB bytes for
+                                ; every 4 lines from FFCV_NY0, a bit an
                                 ; address (bit 0 the first of eight): SET
                                 ; where a ball's box whose first address and
-                                ; line are there can lie on cover. It is
-                                ; read where it is
-FFCV_NEARB  equ 10
+                                ; line are there can lie on cover. A box
+                                ; that begins outside its lines cannot. It
+                                ; is read where it is
+FFCV_NEARB  equ 16              ; (10 hold the 80 addresses: 16, so that a row
+                                ; is found by shifts)
 FFCV_PAD    equ 5               ; (a box is 6 addresses at most)
 FFCV_BOXW   equ 6
 ; a VGA map byte: bit p = the address's pixel p (its plane). CGA: the two

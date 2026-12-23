@@ -1443,9 +1443,7 @@ ffv_v_ballc:
 ..@ffv_t_near0:
     test byte [ffv_gfl], FFG_FLOOR
     jz .nearx
-    mov es, [ffv_img0]
-    FFCOV_NEAR [ffv_n + SP_B], [ffv_sy]
-    jz .nearx
+    FFCOV_NEAR [ffv_n + SP_B], [ffv_sy], .nearx, {mov es, [ffv_img0]}
     inc byte [ffv_under]
 .nearx:
 ..@ffv_t_near1:
