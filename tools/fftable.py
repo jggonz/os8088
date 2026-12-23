@@ -1293,7 +1293,7 @@ def card_desc(card):
       cam1, cam2   the speeds at half refresh and at every refresh (half of
                    them an image, and TURN twice as many images), in whole
                    rows; cam3 at every refresh with the fine scroll, where a
-                   row's lines need not move together (FLIPPER-SPEC 99.4):
+                   row's lines need not move together (FLIPPER-SPEC 101.4):
         s          the rule's 2, 4, 8, 16
         up, dn     the card's TOP SPEED each way: the rule's CHASE, and the
                    move for a held ball or a clip

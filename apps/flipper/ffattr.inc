@@ -299,7 +299,7 @@ ffa_image:
     stc
     ret
 .second:                        ; ...but the view, by half as much an image, where every
-    cmp word [ffa_hold], 0      ; refresh has a line of its own: FLIPPER-SPEC 99.4)
+    cmp word [ffa_hold], 0      ; refresh has a line of its own: FLIPPER-SPEC 101.4)
     jne .done
     mov al, [ffe_set]
     and al, FFS_STILL | FFS_RATE2 | FFS_FINE

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Floppy Flipper: WHAT A MACHINE CAN HOLD at half refresh and at every refresh
-(FLIPPER-SPEC 99). A bench and no row: it prints figures and judges nothing.
+(FLIPPER-SPEC 101). A bench and no row: it prints figures and judges nothing.
 
     python3 tests/flipper/ffrate.py MACHINE [--table eh|k640] [--replay N] [--no-fine] [--flips N]
     MACHINE   marty-CARD                    MartyPC, 4.77 MHz (cga, herc, vga; +sb a Sound Blaster)
@@ -14,7 +14,7 @@ over by half a refresh is late. Each flipper is flipped with the ball at --flips
 places along it. The test engine takes the keys from the host's script, so the
 model plays the same game whatever the machine.
 
-86Box is not cycle exact; what it is off by is in FLIPPER-SPEC 99.
+86Box is not cycle exact; what it is off by is in FLIPPER-SPEC 101.
 """
 import argparse
 import json
@@ -35,7 +35,7 @@ FRAMES = 6
 
 
 # --- the model's half: a process of its own (its fftable is not tools/fftable) ----
-def states(table, card, flips):
+def states(table, card, flips, plain=False):
     """-> {"fields", "flips": [[flipper, state, key]]}: a ball lying on a flipper
     at rest, at places along it, and the key that flips it; every one a strike"""
     import math
@@ -44,7 +44,7 @@ def states(table, card, flips):
     D = F.Director(table, card, mod)
     out = []
     # 640K dressed: every card in, Turbo on - five steps a frame (D17)
-    more = dict(cards=[2, 2, 2, 2, 2], turbo=1) if table == "k640" else {}
+    more = dict(cards=[2, 2, 2, 2, 2], turbo=1) if table == "k640" and not plain else {}
     for i, f in enumerate(D.base.FL):
         a = f["rest"] * math.pi / 512
         got = 0
@@ -81,8 +81,8 @@ def states(table, card, flips):
     return dict(fields=sizes, flips=out)
 
 
-def host(table, card, flips):
-    r = subprocess.run([sys.executable, __file__, "--states", table, card, "--flips", str(flips)], capture_output=True, text=True)
+def host(table, card, flips, plain):
+    r = subprocess.run([sys.executable, __file__, "--states", table, card, "--flips", str(flips)] + ["--plain"] * plain, capture_output=True, text=True)
     assert r.returncode == 0, r.stderr[-2000:]
     return json.loads(r.stdout.splitlines()[-1])
 
@@ -142,9 +142,9 @@ def box_start(g):
         m.advance(frames=30)
         eds = g.word(g.at("ff_eds"))
         now = g.word(m.lin(eds, g.e["ffe_frames"])) if eds else None
-        up = up + 1 if None not in (now, was) and 3 <= (now - was & 0xFFFF) <= 40 else 0
+        up = up + 1 if None not in (now, was) and 9 <= (now - was & 0xFFFF) <= 20 else 0
         was = now
-        if up == 3:
+        if up == 4:
             break
     else:
         raise AssertionError("the launch gave no frame: error %d" % m.read(g.at("ff_err"), 1)[0])
@@ -167,10 +167,17 @@ class Bench:
         self.g = g = G(ui, card)
         g.start()
         self.m = m = g.m
-        import ffe2
-        (ffe2 if table == "eh" else ffk2).normals(g)
+        # (ffe2.normals, with an end: every face's normal is made)
+        n = {"eh": 6, "k640": 8}[table]
+        for _ in range(60):
+            m.advance(frames=60)
+            if n <= g.word(g.eat("ffp_nfi")) < 100:
+                break
+        else:
+            self.where("the normals were never made: %d" % g.word(g.eat("ffp_nfi")))
         self.ref = g.word(g.eat("ffe_k") + self.A["FFK_REFP"])
-        self.cal = g.word(g.eat("ffe_cal"))
+        if os.environ.get("FF_HMAX"):                # (every step may be halved at half refresh: 101.5)
+            m.write(g.eat("ffe_k") + self.A["FFK_HMAX"], struct.pack("<H", 0x7FFF))
         self.st = ffstage.Stage(g, table)
         self.st._batch = self.batch
         # THE LOG: ffe_tlogcam's last word is a clip's line; it is made the frame's
@@ -180,6 +187,24 @@ class Bench:
         code = m.read(a, 200)
         assert code.count(old) == 1, "ffe_tlogcam is not what it was"
         m.write(a + code.index(old), struct.pack("<BH", 0xA1, g.e["ffe_per"]))
+
+    def where(self, what):
+        """What the guest is doing, and the run is over"""
+        g, m = self.g, self.m
+        near = lambda e, a: max([(0, "?")] + [(v, k) for k, v in e.items() if v <= a]) if 0 <= a < 65536 else None     # noqa: E731
+        for _ in range(8):
+            m.advance(frames=1)
+            r = m.regs()
+            ip = r["cs"] * 16 + r["ip"]
+            print("     %04x:%04x frames %d tgo %d; the engine %s, the module %s, the spine %s" % (
+                r["cs"], r["ip"], g.word(g.eat("ffe_frames")), m.read(g.eat("ffe_tgo"), 1)[0],
+                near(g.e, ip - g.ebase), near(g.v, ip - g.vbase), near(g.s, ip - g.base)))
+        try:
+            print("     faults:", m.faults()[-5:])
+        except Exception as e:                      # noqa: BLE001
+            print("     faults:", e)
+        g.shot("ffrate-stuck.png")
+        raise AssertionError(what)
 
     def batch(self, keys, go):
         """Stage's, by the engine's own word: 86Box's least step is 1 ms, longer
@@ -217,11 +242,7 @@ class Bench:
             if m.read(g.eat("ffe_tgo"), 1)[0] == 4:
                 break
         else:
-            r = m.regs()
-            near = lambda e, a: max((v, k) for k, v in e.items() if v <= a) if a >= 0 else None     # noqa: E731
-            ip = r["cs"] * 16 + r["ip"]
-            raise AssertionError("the script never ended: frame %d of %d, %s, the engine %s, the module %s" % (
-                g.word(g.eat("ffe_ti")), len(keys), r, near(g.e, ip - g.ebase), near(g.v, ip - g.vbase)))
+            self.where("the script never ended: frame %d of %d" % (g.word(g.eat("ffe_ti")), len(keys)))
         n = self.tcam
         log = m.read(g.eat("ffe_tlog"), n * len(keys))
         out = [struct.unpack_from("<H", log, n * i + 8)[0] for i in range(len(keys))]
@@ -275,7 +296,7 @@ def replay(b, images, every, fine):
     b.set(every, fine)
     p = []
     for i in range(0, len(inputs), 64):
-        p += b.frames(inputs[i:i + 64])
+        p += b.frames(inputs[i:i + 64])[1:]        # (the first is reckoned from the hold)
     return p
 
 
@@ -294,10 +315,11 @@ def main():
     ap.add_argument("--flips", type=int, default=8)
     ap.add_argument("--replay", type=int, default=0)
     ap.add_argument("--no-fine", action="store_true")
+    ap.add_argument("--plain", action="store_true", help="640K as a game begins: no card fitted, no Turbo")
     ap.add_argument("--rates", default="half,every")
     a = ap.parse_args()
     if a.states:
-        print(json.dumps(states(*a.states, a.flips)))
+        print(json.dumps(states(*a.states, a.flips, a.plain)))
         return
     import ffe1
     import os88ui
@@ -305,12 +327,12 @@ def main():
     for name in a.machine:
         for table in ("eh", "k640") if a.table == "both" else (a.table,):
             card, mach = machine(name)
-            rec = host(table, card, a.flips)
+            rec = host(table, card, a.flips, a.plain)
             img = {"eh": "flipper360.img", "k640": "640k-360.img"}[table]
             with os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / img), machine=mach, quick=True) as ui:
                 b = Bench(ui, table, card, name)
-                print("==== %s, %s: the test's count %d; the card's %s; a refresh %d counts" % (
-                    name, table, b.cal, "/".join("%d" % b.g.word(b.g.eat("ffe_wT") + 2 * i) for i in range(3)), b.ref), flush=True)
+                print("==== %s, %s: the card's %s; a refresh %d counts" % (
+                    name, table, "/".join("%d" % b.g.word(b.g.eat("ffe_wT") + 2 * i) for i in range(3)), b.ref), flush=True)
                 for r in a.rates.split(","):
                     every = r == "every"
                     fl = b.flips(rec, every, not a.no_fine)

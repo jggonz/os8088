@@ -50,7 +50,7 @@ def _move_to(c, t, sp):
 
 def speeds(d, rate2, fine=False):
     """The card's speeds in force: at every refresh with the fine scroll by lines
-    and not by rows (FLIPPER-SPEC 99.4)."""
+    and not by rows (FLIPPER-SPEC 101.4)."""
     return d["cam3" if fine else "cam2"] if rate2 else d["cam1"]
 
 

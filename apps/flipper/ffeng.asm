@@ -91,8 +91,12 @@ ffe_v_init:
     mov cx, FFK_SIZE / 2
     rep movsw
     pop ds
-    mov al, [ffe_l + FFL_SET]
+    mov ax, [ffe_l + FFL_SET]
     mov [ffe_set], al
+    test ah, FFYO_QUICK         ; a machine with time to spare at half refresh halves
+    jz .slow                    ; the chase too (FLIPPER-SPEC 101.5)
+    mov word [ffe_k + FFK_HMAX], 7FFFh
+.slow:
     xor ax, ax
     mov di, ffe_z0              ; every counter and the camera's state
     mov cx, (ffe_z1 - ffe_z0) / 2
@@ -204,7 +208,6 @@ ffe_v_init:
     call ffp_setup
     call ffp_reset
     call ffn_seed
-    call ffe_speed              ; (the ball's rate, by this machine's speed)
     mov si, [ffe_l + FFL_PATH]  ; the path: its pole, its first segment
     mov ax, [si + FFA_POLE]
     mov [ffe_px], ax
@@ -1537,7 +1540,7 @@ ffe_dlate:
 FFE_AHMARG  equ 2400            ; counts kept before the sync: a timer tick in it too
 ffe_ahead:
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
-    jnz .r
+    jnz .fill
 .l:
     mov ax, FFE_AHMARG
     xchg ax, [ffe_dlmarg]
@@ -1554,10 +1557,24 @@ ffe_ahead:
     jmp short .l
 .e:
     test byte [ffe_dlw], 2
-    jz .r
+    jz .fill
     call ffe_wnow
     jc .r
     jmp ffe_kwait
+    ; AT EVERY REFRESH no wait samples the Shifts, and the wait that does is where the
+    ; faces' normals are made (92.3): they are made here (FLIPPER-SPEC 101.6)
+.fill:
+    test byte [ffe_set], FFS_RATE2
+    jz .r
+.n:
+    mov ax, [ffp_nfi]
+    cmp ax, [ffe_nfl2]
+    jae .r
+    call ffe_dtime
+    or ax, ax
+    jz .r
+    call ffp_nfill
+    jmp short .n
 .r:
     ret
 
@@ -1662,62 +1679,6 @@ ffe_fmt:
     lea si, [di + 1]
     mov cl, ch
     xor ch, ch
-    ret
-
-; -----------------------------------------------------------------------------
-; ffe_speed - THE START-UP SPEED TEST (FLIPPER-SPEC 17). A fixed piece of the
-; strike's own arithmetic - a direction, its normal, two signed multiplies
-; and a rounding, 64 times - timed on the PIT, the least of three runs (a
-; tick's interrupt lengthens one). [ffe_cal] is that time in PIT counts. The
-; ball goes to EVERY REFRESH only on a machine that does it in FFE_FAST
-; counts or fewer; keys 1 and 2 still choose either. Clobbers everything
-; but DS
-; -----------------------------------------------------------------------------
-FFE_FAST    equ 11300           ; 1.8 x a 4.77 MHz 8088 (20,357): FLIPPER-SPEC 17
-ffe_speed:
-    mov word [ffe_cal], 0FFFFh
-    mov byte [ffe_caln], 3
-.run:
-    call ffe_clk
-    mov si, [ffe_pitl]
-    mov di, [ffe_subs]
-    mov cx, 64
-.w:
-    push cx
-    push si
-    push di
-    mov ax, cx
-    mov dx, 37
-    sub dx, cx
-    call ffp_dir64
-    call ffp_norm
-    mov ax, [ffp_nx]
-    imul word [ffp_nx]
-    mov bx, ax
-    mov cx, dx
-    mov ax, [ffp_ny]
-    imul word [ffp_ny]
-    add ax, bx
-    adc dx, cx
-    call ffp_r14
-    pop di
-    pop si
-    pop cx
-    loop .w
-    call ffe_clk
-    cmp di, [ffe_subs]
-    jne .next                   ; (a tick went by: not this run)
-    sub si, [ffe_pitl]          ; (the count runs DOWN)
-    cmp si, [ffe_cal]
-    jae .next
-    mov [ffe_cal], si
-.next:
-    dec byte [ffe_caln]
-    jnz .run
-    cmp word [ffe_cal], FFE_FAST
-    ja .r
-    or byte [ffe_set], FFS_RATE2
-.r:
     ret
 
 ; ffe_vout - spin until the card is NOT in its vertical retrace (bounded, as
@@ -2073,7 +2034,7 @@ ffe_keys:
 .k7:
     mov [ffe_set], ah
     mov cl, ah                  ; (a view between two rows is every refresh's with the
-    not cl                      ; fine scroll, and no other setting's: FLIPPER-SPEC 99.4)
+    not cl                      ; fine scroll, and no other setting's: FLIPPER-SPEC 101.4)
     test cl, FFS_RATE2 | FFS_FINE
     jz .kr
     mov bx, [ffe_l + FFL_DESC]
@@ -2969,7 +2930,7 @@ ffe_camera:
     jz .r1
     lea si, [bx + FFP_CAM2]
     test byte [ffe_set], FFS_FINE ; (...and with the fine scroll by lines, not rows:
-    jz .r1                      ; FLIPPER-SPEC 99.4)
+    jz .r1                      ; FLIPPER-SPEC 101.4)
     lea si, [bx + FFP_CAM3]
 .r1:
     cmp word [ffe_since], 0FFFFh ; images since the camera last moved
@@ -3327,9 +3288,10 @@ ffe_ksame:  db 0                ; ...and this one's is the same
 ffe_kin:    db 0                ; the model's input off it
 ffe_evf:    db 0                ; a step had an event since the display last looked
 ffe_kprev2: db 0
-ffe_caln:   db 0
     align 2, db 0
-ffe_cal:    dw 0                ; the speed test's time, PIT counts (ffe_speed)
+%ifdef FF_TEST
+ffe_cal:    dw 0                ; (a word nobody has: tests/flipper/ffe16.py's)
+%endif
     align 2, db 0
 ffe_sfx:    dw 00FFh            ; the frame's effect (low) and priority
 ffe_mus:    dw 0FFFFh           ; ...and its music: a sting (low), a cut

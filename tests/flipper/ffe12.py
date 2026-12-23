@@ -14,7 +14,7 @@ game again with the fine scroll off, where no image may be halved.
     python3 tests/flipper/ffe12.py [cga|herc ...] [--images N] [--from N]
     python3 tests/flipper/ffe12.py --every [cga|herc ...]
 
---every: THE SAME GAME AT EVERY REFRESH with the fine scroll (FLIPPER-SPEC 99.4):
+--every: THE SAME GAME AT EVERY REFRESH with the fine scroll (FLIPPER-SPEC 101.4):
 each image is a refresh of its own and the view goes by lines. Each finished
 frame is held to the table from the image's own line, with its ball; the smallest
 step met is a line on the CGA and two on the Hercules; attract's pan moves half a
@@ -285,11 +285,13 @@ def every(card, images, first):
         return ok
 
 
-def run(card, images, first, attract=True):
+def run(card, images, first, attract=True, quick=False):
     with ffe2.boot(card) as ui:
         g = ffe1.Game(ui, card)
         g.start()
         m = g.m
+        if quick:                                  # (what FFE_INIT does for a machine with time: 101.5)
+            m.write(g.eat("ffe_k") + A["FFK_HMAX"], struct.pack("<H", 0x7FFF))
         hmax = g.word(g.eat("ffe_k") + A["FFK_HMAX"]) if "FFK_HMAX" in A and "ffe_hf" in g.e else 0
         pic = ffe1.Picture(card)
         ffe1.check(g, pic, 4)                      # (finds where the Hercules's field sits)
@@ -327,7 +329,7 @@ def run(card, images, first, attract=True):
         report("the game", tot)
         # (nine in ten of the steps a card halves; the CGA's 16 lines is two in three)
         ok &= tot["behindh"] <= BEHINDH
-        ok &= not tot["torn"] and (not tot["can"] or tot["ball" if attract else "half"] >= 0.6 * tot["can"])   # (640K's ball lies on the table as the view moves)
+        ok &= not tot["torn"] and (quick or not tot["can"] or tot["ball" if attract else "half"] >= 0.6 * tot["can"])   # (640K's ball lies on the table as the view moves)
         # the option off: one step, as it always was
         fine(g, False)
         script(g, inputs[at:at + 40])
@@ -390,11 +392,12 @@ if __name__ == "__main__":
     ap.add_argument("cards", nargs="*", default=["cga", "herc"])
     ap.add_argument("--images", type=int, default=256)
     ap.add_argument("--from", dest="first", type=int, default=0, help="images of the game played unread first")
+    ap.add_argument("--quick", action="store_true", help="every step may be halved, the Hercules's chase too")
     ap.add_argument("--every", action="store_true", help="the ball and the view at every refresh")
     a = ap.parse_args()
     ffe1.OUT.mkdir(parents=True, exist_ok=True)
     ffe2.build()
     ok = True
     for card in a.cards:
-        ok = (every if a.every else run)(card, a.images, a.first) and ok
+        ok = (every(card, a.images, a.first) if a.every else run(card, a.images, a.first, quick=a.quick)) and ok
     sys.exit(0 if ok else 1)

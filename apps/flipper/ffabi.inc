@@ -609,7 +609,7 @@ FFP_COV     equ 102             ; THE COVER (FLIPPER-SPEC 60): the offset of the
                                 ; (FFL_IMG0), behind what that chunk held. 0:
                                 ; the table has no cover
 FFP_CAM3    equ 104             ; the speeds at every refresh WITH THE FINE SCROLL
-FFP_SIZE    equ 126             ; (FLIPPER-SPEC 99.4): by lines and not by rows
+FFP_SIZE    equ 126             ; (FLIPPER-SPEC 101.4): by lines and not by rows
 
 ; --- THE COVER BLOCK (FLIPPER-SPEC 60): what stands above the floor, a bit a
 ; pixel in the card's own bytes. A ball ON THE FLOOR is not drawn where a bit
@@ -1113,7 +1113,10 @@ FFSB_MSG    equ 30              ; byte: the status line's sentence, the shell's 
 FFSB_AWAY   equ 31              ; byte: 1 the disk in the drive is not the game's
 FFSB_NEED   equ 32              ; word: KB a press of "Reload tables" wants there to
                                 ; be, 0: nothing (the button is never greyed)
-FFSB_CFG    equ 34              ; the settings file's image (FFY_*)
+FFSB_RATE   equ 34              ; byte: the ball's rate for this launch, FFS_RATE2 or
+                                ; 0, and byte: FFYO_QUICK or 0 - the SHELL's, as it
+                                ; answers FFSA_PLAY
+FFSB_CFG    equ 36              ; the settings file's image (FFY_*)
 FFSM_CHANGE equ 1               ; ...change the disk, press again
 FFSM_GAME   equ 2               ; ...the game's own is wanted first
 FFSM_NODISK equ 3               ; ...none that can be read
@@ -1137,6 +1140,11 @@ FFYO_BALL5  equ 16              ; and the options a game is made with, the high
 FFYO_STRICT equ 32              ; four bits (FLIPPER-SPEC 95.5; FFL_SET's high
 FFYO_LOOSE  equ 64              ; byte): five balls; the tilt, one of two or
 FFYO_KEYS2  equ 128             ; neither; the arrows flip
+FFYO_HALF   equ 4               ; THE BALL EVERY REFRESH: FFS_RATE2 the player's yes,
+                                ; this their no, neither: by the machine
+                                ; (FLIPPER-SPEC 101.3)
+FFYO_QUICK  equ 1               ; (FFL_SET's high byte alone: not fast enough for
+                                ; every refresh, and time to spare at half)
 FFY_DLINE   equ 7               ; byte: the display's lines - 0 as the table
                                 ; has them for the card (FFP_DMODE), else 1 +
                                 ; the way: every line, every other, one in
