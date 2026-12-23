@@ -64,7 +64,7 @@ Done and on the branch, with the FLIPPER-SPEC section that owns each:
 Figures at the tip: engine part about 52KB of 64KB; table file head 20,652
 of 21,504 bytes; VGA pose store 144 of 147 lines; the 360KB disk about 306
 of 354 clusters; free memory at the first frame on a 640KB machine about
-VGA 142KB, CGA 114KB, **Hercules 32KB**.
+VGA 147KB, CGA 118KB, **Hercules 41KB**.
 
 ## In flight when this was last updated
 
@@ -76,8 +76,22 @@ whatever is on the branch is whole:
   have NOT been run on the merged tip together: `ffe2.py --played`,
   `--camera`, `--frames`, `ffe7.py`, `ffe8.py`, `ffe9.py`. `ffe1.py` was
   0 wrong on all three cards at 213f5aafe.
-- **Occlusion's optimisation pass** (the owner asked for it), and whether
-  the Hercules cover map (41KB) can be cut.
+- **Occlusion is finished** (reported 2026-12-23, FLIPPER-SPEC 60.1 to
+  60.7): built on all three cards, optimised, the map kept in two zones.
+  It costs about 470 to 770 clocks a frame over a game; the look is 137
+  clocks when the ball is outside the map's lines. A long image has no
+  cover, so a ball can show over a rail for that one image. Free memory at
+  the first frame: VGA 147KB, CGA 118KB, Hercules 41KB. Not done: the ring
+  cards' covered blit was not sped up (a test per word should give back
+  about a seventh); late frames with it on and off cannot be told from
+  noise. Screenshots are remade by `python3 tests/flipper/ffocc.py --check`.
+- **THREE REDS AT THE TIP 813441d88, not yet explained** (the port's whole
+  pass was asked to settle them): `ffe9.py` on the Hercules fails "THE
+  GLASS" on 1,606 of 1,649 images, with the cover off too, while VGA and
+  CGA hold; `ffe7.py` has three NO lines on the display's words at rest
+  ("PLUNGE FOR"); `ffe2.py`'s CGA step trace ends "THE SCRIPT DOES NOT
+  MEET: headon" and prints no match line. If the port's report is missing,
+  start here.
 - **Attract is finished** (reported 2026-12-23, FLIPPER-SPEC 64 and 65):
   `ffe10.py` holds on all three cards with nothing wrong and no late
   frame, a game ended with locked balls shows none in attract, and its
