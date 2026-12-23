@@ -178,7 +178,7 @@ ffv_v_init:
     inc bx
     inc bx
     loop .rec
-    call ffv_rinit              ; (the flippers' changes as rectangles)
+    call ffv_clinit             ; (the flippers' changes as lists)
     call ffv_moodinit           ; (the mood's colours, dimmed once)
     mov byte [ffv_mood], 0
     mov word [ffv_mnext], 0     ; (and ffv_mend: none owed)
@@ -1183,8 +1183,8 @@ ffv_wold:
 ; REP MOVSB is 17 and 33 - under 25 addresses the MOVSBs win, and the ball's
 ; boxes are 4 to 6. (MOVSW would move the second address's latches twice.)
 ; -----------------------------------------------------------------------------
-FFV_CWMAX   equ 10
-FFV_CROWS   equ 16              ; rows a width's straight code has
+FFV_CWMAX   equ FFBC_MAXW
+FFV_CROWS   equ FFBC_MAXH       ; rows a width's straight code has
 ffv_lcopy:
     mov ax, FFV_STRIDE
 ; ffv_pcopy - the same from a place AX addresses to a line (a pose's store):
@@ -1271,6 +1271,70 @@ ffv_ce%1:
     FFV_CBLOCK ffv_i
  %assign ffv_i ffv_i + 1
 %endrep
+; ffv_clist - the copies listed at BX in the ball's chunk (FFBC_*, made ready by
+; ffv_clinit), store to glass; write mode 1. A block's end takes its DS off the
+; stack: the list's, so the next record is read at once. Clobbers all but DS
+ffv_clist:
+    push ds
+    mov es, [ffv_vseg]
+    mov ds, [ffv_dseg]
+    xor ax, ax
+    xor dx, dx
+.n:
+    mov cx, [bx + FFBC_W]
+    jcxz .e
+    mov si, [bx + FFBC_SRC]
+    mov di, [bx + FFBC_DST]
+    mov al, [bx + FFBC_SA]
+    mov dl, [bx + FFBC_DA]
+    add bx, FFBC_SIZE
+    xor bp, bp
+    call .go
+    jmp short .n
+.go:
+    push ds
+    push es
+    pop ds
+    jmp cx                      ; STKBALANCE-OK: the block's end pops DS, and returns
+.e:
+    pop ds
+    ret
+
+; ffv_clinit - [ffv_bcp]: the flippers' lists in the ball's chunk, or 0; each copy's
+; size made the address of its code, its place in the store one in VRAM. Once a
+; launch, the chunk being fresh off the disk. Clobbers all but DS
+ffv_clinit:
+    mov es, [ffv_dseg]
+    mov si, [es:FFBV_PAIR]
+    mov [ffv_bcp], si
+    or si, si
+    jz .r
+    mov ax, [es:FFBV_PAIR + 2]
+    shl ax, 1
+    add si, ax
+    mov cx, [es:FFBV_PAIR + 4]
+.l:
+    mov ax, [es:si + FFBC_W]
+    or ax, ax
+    jz .n
+    mov bl, al
+    xor bh, bh
+    shl bx, 1
+    mov bx, [ffv_cpw + bx]
+    mov al, ah
+    xor ah, ah
+    shl ax, 1
+    add bx, ax
+    mov ax, [bx]
+    mov [es:si + FFBC_W], ax
+    mov ax, [ffv_fj + FFJ_STORE]
+    add [es:si + FFBC_SRC], ax
+.n:
+    add si, FFBC_SIZE
+    loop .l
+.r:
+    ret
+
     align 2, db 0
 ffv_cpw:    dw 0                ; (by the width: its entries, less rows 0's)
 %assign ffv_i 1
@@ -1861,7 +1925,7 @@ ffv_lmode:
 ; =============================================================================
 FFV_MAXPOSE equ 8
 FFV_PM      equ 0               ; lines beyond the view a flipper is still due
-FFV_FJSZ    equ FFJ_BYTESV
+FFV_FJSZ    equ FFJ_BYTES
 
 ; FFV_POSE - AX = a flipper, DX = its pose: the lines of its box either
 ; pose's flipper is on are owed, joined to what is owed already
@@ -2092,10 +2156,10 @@ ffv_posew:
     ret
 
 ; ffv_pone - sprite BX's owed lines, store to glass. Write mode 1. Preserves BX.
-; A FLIPPER whose pose on the glass is known is paid BY RECTANGLES (FLIPPER-
-; SPEC 38): tools/fftable.py lists, for each pair of poses, at most FFJR_MAX
-; bands of rows, each as narrow as the addresses that differ in it, that
-; hold every address the two poses' boxes differ in. A flipper is a slanted
+; A FLIPPER whose pose on the glass is known is paid BY A LIST (FLIPPER-SPEC 38,
+; 89): tools/fftable.py has, for each pair of poses, the bands of rows, each as
+; narrow as the addresses that differ in it, that hold every address the two
+; poses' boxes differ in. A flipper is a slanted
 ; bar in a box of 14 addresses by 42 lines: the lines either pose is on, the
 ; box wide, were 420 to 590 addresses, and what differs is 170 to 220.
 ; Anything else - a prop, a flipper whose glass holds no one pose - is ONE
@@ -2109,68 +2173,38 @@ ffv_pone:
     mov al, [ffv_shown + bx]
     mov [ffv_shown + bx], dl
     mov byte [ffv_ptouch + bx], 0
-    cmp bx, [ffv_nbd]
-    jb .bands
-    cmp al, 0FFh
-    je .wide
     cmp al, dl                  ; (worked out of the view and back where it
-    jne .pair                   ; was: the glass has it, and a whole box was
+    jne .chg                    ; was: the glass has it, and a whole box was
     ret                         ; 12k clocks the frame the view came back)
-.pair:
-    mov si, bx
-    shl si, 1
-    mov si, [ffv_rb + si]       ; this flipper's pairs (0: the table has none)
+.chg:
+    cmp al, 0FFh
+    je .none
+    mov si, [ffv_bcp]
     or si, si
     jz .wide
-    mul byte [ffv_fj + FFJ_NPOSE]
+    push bx
+    mov cl, al
+    mov al, [ffv_fj + FFJ_NPOSE] ; ((the sprite x poses) + from) x poses + to
+    mov ch, al
+    mul bl
+    add al, cl
+    mul ch
     xor dh, dh
     add ax, dx
     shl ax, 1
-    add si, ax
-    mov si, [si]                ; the pair's record, from the chunk's start
-    or si, si
-    jz .wide
-    add si, ffv_fj
-    push bx
-    mov ax, FFJF_SIZE
-    mul bl
-    mov di, ax
-    add di, ffv_fj + FFJ_FLIP   ; DI = the flipper's record
-    mov al, [ffv_pose + bx]     ; the wanted pose's box in the store:
-    mul byte [di + FFJF_H]      ; pose x H x W, from its pose 0
-    mov cx, [di + FFJF_W]
-    mov [ffv_pstr], cx
-    mul cx
-    add ax, [di + FFJF_AT]
-    add ax, [ffv_fj + FFJ_STORE]
-    mov [ffv_rbase], ax
-    lodsb                       ; the rectangles
-    xor ah, ah
-    mov cx, ax
-.rect:
-    push cx
-    push si
-    mov di, [si + FFJR_DST]
-    mov bl, [si + FFJR_W]
-    xor bh, bh
-    mov al, [si + FFJR_H]
-    xor ah, ah
-    mov bp, ax
-    mov si, [si + FFJR_SRC]
-    add si, [ffv_rbase]
-    mov ax, [ffv_pstr]
-    call ffv_pcopy
-    pop si
-    pop cx
-    add si, FFJR_SIZE
-    loop .rect
+    mov bx, si
+    add bx, ax
+    mov es, [ffv_dseg]
+    add si, [es:bx]
+    mov bx, si
+    call ffv_clist
     pop bx
     ret
-.bands:                         ; KEPT IN BANDS: the clean copy where the old
-    cmp al, dl                  ; pose was and this one is not, then this
-    je .br                      ; one's own bytes (ffband.inc)
-    push bx
-    mov cl, al
+.none:                          ; (no one pose on the glass)
+    cmp bx, [ffv_nbd]
+    jae .wide
+    push bx                     ; KEPT IN BANDS: worked out from the whole box
+    mov cl, al                  ; (ffband.inc)
     mov ch, dl
     mov ax, FFJF_SIZE
     mul bl
@@ -2179,9 +2213,8 @@ ffv_pone:
     mov byte [ffv_blo], 0       ; (ffv_bands: all of its box)
     mov al, [si + FFJF_H]
     mov [ffv_bhi], al
-    call ffv_bchg
+    call ffv_bands
     pop bx
-.br:
     ret
 .wide:
     push bx
@@ -2354,45 +2387,6 @@ ffv_bpatch:
 %include "ffband.inc"
 %define FFLO_VGA
 %include "ffloose.inc"
-
-; ffv_rinit - [ffv_rb]: where each flipper's pairs of poses are in this
-; card's FFC_FLIP (after the sprites that meet: FFJ_BYTESV), 0 when the chunk
-; carries none for it. Clobbers AX, BX, CX, SI
-ffv_rinit:
-    xor ax, ax
-    mov [ffv_rb], ax
-    mov [ffv_rb + 2], ax
-    mov [ffv_rb + 4], ax
-%if FFJ_NFLIP != 3
- %error "ffv_rinit: three flippers"
-%endif
-    mov si, [ffv_fj + FFJ_PAIR]
-    cmp si, FFV_FJSZ - 4
-    jae .r
-    mov al, [ffv_fj + si]       ; (the pairs: a count and two bytes each)
-    shl ax, 1
-    inc ax
-    add si, ax
-    cmp si, FFV_FJSZ - 2
-    jae .r
-    mov cl, [ffv_fj + si]       ; the flippers it lists
-    xor ch, ch
-    jcxz .r
-    cmp cx, FFJ_NFLIP
-    ja .r
-    add si, ffv_fj + 2
-    mov al, [ffv_fj + FFJ_NPOSE]
-    mul al
-    shl ax, 1                   ; AX = a flipper's NPOSE x NPOSE words
-    xor bx, bx
-.f:
-    mov [ffv_rb + bx], si
-    add si, ax
-    inc bx
-    inc bx
-    loop .f
-.r:
-    ret
 
 ; -----------------------------------------------------------------------------
 ; ffv_ppatch - BX = a box (B_*), DI = a buffer in VRAM that holds its pixels
@@ -2996,8 +2990,6 @@ ffv_pli:    dw 0
 ffv_ol:     times FFJ_MAXSPR + 1 db 0 ; ...and which
 ffv_oin:    times FFJ_MAXSPR db 0 ; (a sprite is on it)
             align 2
-ffv_rb:     dw 0, 0, 0          ; each flipper's pairs of poses (ffv_rinit)
-ffv_rbase:  dw 0                ; ffv_pone: the wanted pose's box in the store
 ffv_shown:  times FFJ_MAXFL db 0FFh ; the pose of each flipper that is on the
             align 2, db 0       ; glass WHOLE (0FFh: none is)
     FFBAND_VARS

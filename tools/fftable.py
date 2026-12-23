@@ -710,9 +710,7 @@ def flip_chunk(card, store):
             b += bytes([A["FFJK_" + d[0]], d[1] if len(d) > 1 else 0, 0, 0, cls, m])
     struct.pack_into("<H", b, A["FFJ_PAIR"], len(b))
     b += bytes([len(pairs)]) + bytes(v for p in pairs for v in p)
-    if card == "vga":
-        b += flip_rects(fl, side, len(b))
-    assert len(b) <= A["FFJ_BYTESV" if card == "vga" else "FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
+    assert len(b) <= A["FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
     return bytes(b)
 
 
@@ -757,43 +755,89 @@ def change_rects(u, kmax):
     return min((best[(k, h)] for k in range(1, kmax + 1) if (k, h) in best), key=lambda t: (t[0], len(t[1])))[1]
 
 
-def flip_rects(fl, side, at):
-    """The VGA's flippers' changes of pose as rectangles (FLIPPER-SPEC 38): a
-    count of flippers and a zero, then for each flipper NPOSE x NPOSE words -
-    where in the chunk the record of (the pose on the glass, the pose wanted)
-    is, 0 for none - and the records: a count, then for each rectangle a word
-    from the pose's box in the store, a word on the glass (VRAM), a byte of
-    addresses a row and a byte of rows. `at` is where this lands in the
-    chunk."""
-    n = A["FFJ_NFLIP"]
-    mat = bytearray(2 + n * NPOSE * NPOSE * 2)
-    mat[0] = n
-    recs = bytearray()
+# WHAT A COPY THROUGH THE VGA'S LATCHES COSTS in ffvga.asm's lists (FLIPPER-SPEC
+# 89), CPU clocks: a rectangle, a row, an address; and the widest and tallest its
+# straight code takes in one
+LIST_COST, LIST_W, LIST_H = (230, 8, 18), A["FFBC_MAXW"], A["FFBC_MAXH"]
+
+
+def cover_rects(u):
+    """The cheapest cover, at LIST_COST, of the true cells of u[row][address] by
+    bands of rows, each as narrow as its rows' own cells: [(row, past, address,
+    past)], none wider or taller than the module's straight code."""
+    per_rect, per_row, per_addr = LIST_COST
+    cells = [[c for c, v in enumerate(r) if v] for r in u]
+
+    def band(a, b):
+        ys = [r for r in range(a, b) if cells[r]]
+        if not ys:
+            return 0, []
+        y0, y1 = ys[0], ys[-1] + 1
+        x0, x1 = min(cells[r][0] for r in ys), max(cells[r][-1] for r in ys) + 1
+        cut = list(range(x0, x1, LIST_W)) + [x1]
+        n = len(cut) - 1
+        return (n * per_rect + (y1 - y0) * (n * per_row + per_addr * (x1 - x0)),
+                [(y0, y1, p, q) for p, q in zip(cut, cut[1:])])
+    best = [(0, [])]
+    for b in range(1, len(u) + 1):
+        best.append(min(((best[a][0] + c, best[a][1] + r) for a in range(max(0, b - LIST_H), b)
+                         for c, r in [band(a, b)]), key=lambda t: t[0]))
+    return best[-1][1]
+
+
+def change_lists(n, rects):
+    """The VGA's flippers' changes of pose as lists of copies (FLIPPER-SPEC 38,
+    89): for each of n flippers NPOSE x NPOSE words, by (the pose on the glass,
+    the pose wanted), where its list is from here; then the lists. rects(i, a,
+    b) -> [(address and line in the box, addresses, rows, where in the store,
+    the store's addresses a line, the box's address and line on the glass)]. A
+    copy is FFBC_SIZE bytes; one of no rows ends a list. -> (bytes, how many
+    copies and ends there are)."""
+    words, recs, seen = bytearray(2 * n * NPOSE * NPOSE), bytearray(), {}
     for i in range(n):
-        f = fl[i]
-        assert i not in side and len(f["data"]) == NPOSE
-        w = f["w"]
-        addr = [[row[c * 4:c * 4 + 4] for c in range(w)] for box in f["data"] for row in box]
-        h = f["h"]
         for a in range(NPOSE):
-            for b_ in range(a + 1, NPOSE):
-                u = [[addr[a * h + r][c] != addr[b_ * h + r][c] for c in range(w)] for r in range(h)]
-                rects = change_rects(u, A["FFJR_MAX"])
-                assert 0 < len(rects) <= A["FFJR_MAX"]
-                # every address that differs is in one rectangle, and only one
-                seen = [[0] * w for _ in range(h)]
-                for y0, y1, x0, x1 in rects:
-                    for r in range(y0, y1):
-                        for c in range(x0, x1):
-                            seen[r][c] += 1
-                assert all(seen[r][c] == 1 if u[r][c] else seen[r][c] <= 1 for r in range(h) for c in range(w))
-                where = at + len(mat) + len(recs)
-                for x, y in ((a, b_), (b_, a)):
-                    struct.pack_into("<H", mat, 2 + ((i * NPOSE + x) * NPOSE + y) * 2, where)
-                recs += bytes([len(rects)])
-                for y0, y1, x0, x1 in rects:
-                    recs += struct.pack("<HHBB", y0 * w + x0, (f["y"] + y0) * 80 + f["x"] + x0, x1 - x0, y1 - y0)
-    return bytes(mat + recs)
+            for b in range(NPOSE):
+                if a == b:
+                    continue
+                r = bytearray()
+                for x, y, w, h, src, stride, bx, by in rects(i, a, b):
+                    assert 0 < w <= LIST_W and 0 < h <= LIST_H and stride - w < 256
+                    r += struct.pack("<HHBBBB", src, (by + y) * 80 + bx + x, w, h, stride - w, 80 - w)
+                r = bytes(r) + bytes(A["FFBC_SIZE"])
+                if r not in seen:
+                    seen[r] = len(words) + len(recs)
+                    recs += r
+                struct.pack_into("<H", words, 2 * ((i * NPOSE + a) * NPOSE + b), seen[r])
+    return bytes(words + recs), len(recs) // A["FFBC_SIZE"]
+
+
+def with_changes(chunk):
+    """The VGA's ball chunk with the flippers' changes behind it (FFBV_PAIR):
+    whole boxes in the store, a pose after another."""
+    fl, at = sprites("vga")[:A["FFJ_NFLIP"]], []
+    for i, f in enumerate(fl):
+        assert i not in vga_side() and len(f["data"]) == NPOSE
+        at.append((at[-1] + NPOSE * fl[i - 1]["w"] * fl[i - 1]["h"]) if i else 0)
+
+    def rects(i, a, b):
+        f = fl[i]
+        w, h = f["w"], f["h"]
+        old, new = f["data"][a], f["data"][b]
+        u = [[old[r][c * 4:c * 4 + 4] != new[r][c * 4:c * 4 + 4] for c in range(w)] for r in range(h)]
+        got = cover_rects(u)
+        # every address that differs is in one rectangle, and none in two
+        seen = [[0] * w for _ in range(h)]
+        for y0, y1, x0, x1 in got:
+            for r in range(y0, y1):
+                for c in range(x0, x1):
+                    seen[r][c] += 1
+        assert all(seen[r][c] == 1 if u[r][c] else seen[r][c] <= 1 for r in range(h) for c in range(w))
+        return [(x0, y0, x1 - x0, y1 - y0, at[i] + b * w * h + y0 * w + x0, w, f["x"], f["y"])
+                for y0, y1, x0, x1 in got]
+    lists, n = change_lists(len(fl), rects)
+    chunk = bytearray(chunk + bytes(len(chunk) & 1))
+    struct.pack_into("<HHH", chunk, A["FFBV_PAIR"], len(chunk), len(fl) * NPOSE * NPOSE, n)
+    return bytes(chunk + lists)
 
 
 def pack_rows(rows, bits):
@@ -1977,7 +2021,7 @@ def build():
     if not ok:
         raise SystemExit("fftable: no line parts the Hercules's picture into two claims, the clips behind the second")
     split = min(ok, key=lambda y: abs(y - 468))
-    vball = ball_chunk("vga")
+    vball = with_changes(ball_chunk("vga"))
     vball += bytes(len(vball) & 1)
     covat = {"vga": len(vball), "cga": 600 * 80, "herc": split * 80}
     for c in CARDS:

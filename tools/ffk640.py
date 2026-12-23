@@ -333,7 +333,6 @@ def rects_of(u, most, cost):
 
 
 KEEP = (1, 0, 1)                                  # a band is kept: its bytes are the price
-DRAW = (330, 33, 17)                              # a change is drawn: CPU clocks (ffband.inc ffv_bchg)
 
 
 def banded(card, pics, plate):
@@ -380,7 +379,7 @@ def changes(card, f):
                 """...the differing bytes of one part, at0 its corner's byte."""
                 part = [u[r][x0:x1] for r in range(y0, y1)]
                 if any(map(any, part)):
-                    for p0, p1, q0, q1 in rects_of(part, 3, DRAW):
+                    for p0, p1, q0, q1 in F.cover_rects(part):
                         got.append((x0 + q0, y0 + p0, q1 - q0, p1 - p0, at0 + p0 * stride + q0, stride))
             y = 0
             for (y0, y1, x0, x1), at0 in list(zip(f["bands"][b], start[b])) + [((h, h, 0, 0), 0)]:
@@ -404,19 +403,14 @@ def changes(card, f):
 
 
 def change_table(card):
-    """The flippers' changes() as the modules read them (ffabi.inc FFBK_PAIR,
-    FFBC_*): the words by sprite, pose showing, pose wanted, then the lists."""
-    fl, at, recs = sprites(card)[:NFLIP], 0, bytearray()
-    words = bytearray(2 * NFLIP * NPOSE * NPOSE)
-    for i, f in enumerate(fl):
-        for (a, b), rects in changes(card, f).items():
-            assert 0 < len(rects) < 32
-            struct.pack_into("<H", words, 2 * ((i * NPOSE + a) * NPOSE + b), len(words) + len(recs))
-            recs += bytes([len(rects)])
-            for x, y, w, h, src, stride in rects:
-                recs += struct.pack("<HHBBB", at + src, (f["y"] + y) * 80 + f["x"] + x, w, h, stride)
+    """The flippers' changes() as the module reads them (fftable.change_lists):
+    (bytes, copies)."""
+    fl, at, got = sprites(card)[:NFLIP], 0, []
+    for f in fl:
+        got.append({k: [(x, y, w, h, at + src, stride, f["x"], f["y"]) for x, y, w, h, src, stride in v]
+                    for k, v in changes(card, f).items()})
         at += sum(len(row) // PERB[card] for p in kept(card, f) for row in p)
-    return bytes(words + recs)
+    return F.change_lists(len(fl), lambda i, a, b: got[i][a, b])
 
 
 def kept(card, f):
@@ -842,7 +836,7 @@ def flip_chunk(card, store):
     struct.pack_into("<HH", b, at, NFLIP, len(ball_chunk(card, False)) if card == "vga" else 0)
     struct.pack_into("<H", b, at + A["FFBK_SEG"], card == "herc")
     if card == "vga":
-        base = len(ball_chunk(card, False)) + len(change_table(card))
+        base = len(ball_chunk(card, False)) + len(change_table(card)[0])
         pics = loose_chunk(card, base)[1]
         cells = {k: [(F.SIDE_Y + r) * 80 + c for c, r in v] for k, v in SIDE_LOOSE.items()}
     else:
@@ -874,7 +868,7 @@ def flip_chunk(card, store):
                     A["FFJC_" + f["cls"]], int(i in meets)])
     struct.pack_into("<H", b, A["FFJ_PAIR"], len(b))
     b += bytes([len(pairs)]) + bytes(v for p in pairs for v in p) + b"\0\0"   # (no flipper's rectangles)
-    assert len(b) <= A["FFJ_BYTESV" if card == "vga" else "FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
+    assert len(b) <= A["FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
     b += bytes(len(b) & 1)
     struct.pack_into("<H", b, at + A["FFBK_PLAY"], len(b))
     b += play_block(card)
@@ -1002,10 +996,13 @@ def ball_chunk(card, changes=True):
     b += bytes(len(b) & 1)
     if card != "vga" or not changes:
         return b
-    b += change_table(card)
+    lists, n = change_table(card)
+    pair = len(b), NFLIP * NPOSE * NPOSE, n
+    b += lists
     b += loose_chunk(card, len(b))[0]
     b += bytes(len(b) & 1)
     b = bytearray(b)
+    struct.pack_into("<HHH", b, A["FFBV_PAIR"], *pair)
     struct.pack_into("<HH", b, A["FFBV_AREA"] + 4, *_BUILD["loose_area"])
     b = bytes(b)
     _BUILD["pal_at"] = len(b)
@@ -1316,7 +1313,7 @@ _BALL_CHUNK = F.ball_chunk
 
 def describe():
     """This table into fftable: from here fftable.build() is 640K's."""
-    F.use(A=A, TABLE=dict(name=b"640K", code="ffk640"), NEEDKB=dict(vga=291, cga=281, herc=375), DISPLAYS=DISPLAYS, CYCLES=[],
+    F.use(A=A, TABLE=dict(name=b"640K", code="ffk640"), NEEDKB=dict(vga=291, cga=281, herc=375), DISPLAYS=DISPLAYS, CYCLES=[], with_changes=lambda c: c,
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk,
           coll_chunks=coll_chunks, art=art, sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store,
           flip_chunk=flip_chunk, cover_bits=cover_bits, text_chunk=text_chunk, sound=sound, shots=shots,
