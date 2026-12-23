@@ -893,9 +893,16 @@ is a budget of nothing. So a frame with the ball held gives the display
 nearly all of itself, a quiet frame of play a few rows, and a frame with a
 strike none.
 
-**Lines.** Every-other-line is the default on the CGA and the Hercules and
-every line on VGA (`FFP_DMODE`); **L** steps through the card's ways. A
-change of way darkens both displays first.
+**Lines.** Every-other-line is the default on every card (`FFP_DMODE`) -
+on the VGA too since 2026-12-23, the owner's choice ("it looks/feels like
+a purposeful design choice (for a display) instead of like a performance
+one"); **L** steps through the card's ways and the window's "Every line"
+is still there. A change of way darkens both displays first. What it did
+on the VGA (`ffe2.py --frames`, half refresh, 768 frames, clocks a frame,
+mean / 95th / worst; floors): the display's part 10,439 / 55,800 / 74,158
+-> 9,693 / 48,958 / 64,060; the displays' late pass 3,614 / 27,335 /
+66,630 -> 3,492 / 25,552 / 58,060; late frames 5 -> 5. `ffe1.py` 0 wrong
+and `ffe9.py` holds with it (they read the way off the guest).
 
 ## 16. Props (E4, E5): the things that move and light
 
@@ -3676,3 +3683,210 @@ no cover (60.1): the dearest frame the game has pays the engine's two
 compares and the module's flag test, about 45 clocks. A frame that is NOT
 long with the ball under a rail pays 5k (VGA), 2.9k (CGA) or 4.8k
 (Hercules) once.
+
+## 64. Attract mode
+
+The owner's request (2026-12-22): "When a game is not playing, scroll up at
+1x speed, stop at the top for 1/2 second, scroll down, stop 1/2 second,
+repeat. Quickly blink all of the option lights in sequences (within their
+own groups)". The RULE is the table track's
+`docs/plans/floppy-flipper/sim/ATTRACT.md`, which the browser build obeys
+(`sim/ffattract.js`); this section is what the engine does with it and
+where it differs. The code is `apps/flipper/ffattr.inc`, included by
+`ffeng.asm` and called from it at marked places (search `ATTRACT`); the
+engine holds the interpreter and a table brings its own show.
+
+### 64.1 The table file: `FFC_ATTRACT`
+
+Chunk id 27 (26, which the table track proposed, is `FFC_SHOT`), card
+`FFK_ALL`, INLINE in the head: 337 bytes for Event Horizon, of which 237
+are `sim/attract.json`'s `chunk.b64` byte for byte (`tools/fftable.py`
+`attract_chunk`). The engine finds it in the head's directory by itself
+(`ffa_init`): no word of the link block, and no change to the spine.
+
+    +0   byte   1 (the format)
+    +1   byte   G, the groups (1 to FFA_MAXG, 16)
+    G groups (FFAG_*): bytes n, period, phase, steps, pay; n lamp numbers;
+                       `steps` words of mask (bit i = lamp i of the list)
+    then THE DISPLAY'S PAGES:
+         byte   P
+         P x FFAP_SIZE (33): byte FFAP_WHEN (1 = only once a game has been
+                played), two lines of FFW_COLS as an objective's are
+                (figures by FFWC_*: BEST SCORE's second line is FFWC_HIGH)
+
+The pages ride here, not in `FFC_SCENES` #0 as `ATTRACT.md` suggested, so
+that chunk's four words and the link block are as they were. The tool
+refuses a show in which a lamp is in no group or in two, one with more
+groups than `FFA_MAXG`, or one whose groups are not paid 1 to G. A table
+file with no such chunk plays: attract pans, no lamp moves and the display
+says what it did. `FF_ABI` is not raised (an older file is still read and
+an older engine skips the chunk).
+
+**A stopgap, `HELP_UNPORTED`** in `tools/fftable.py`: the page `PRESS H /
+FOR HELP` is left out of the chunk until the help pages are in the engine
+(H is still a development key there).
+
+### 64.2 When it runs
+
+- **The shipped engine opens in attract** (`FFE_INIT`, `[ffa_auto]` = 1), in
+  place of the game it used to start: the window's Play brings the table up
+  panning, and Enter, R or Space starts ball 1.
+- **Five seconds after a game is over**: `5 x FFP_FPS` frames counted only
+  while the state is `FFST_OVER`, no clip shows and the game is not paused;
+  the count starts again if a clip shows. Enter or R in those five seconds
+  starts a game at once, as before attract; Space does not.
+- **The TEST engine (`FFTEST=1`) opens in a game and never enters attract**
+  (`[ffa_auto]` = 0) until its host writes 1 there: every test written
+  before attract drives a game from the first frame. `tests/flipper/ffe10.py`
+  is run on the SHIPPED engine.
+- The scripted path (`FFS_PATH`, the T key) shows in place of attract's
+  image as it does in place of a game's; attract's clock stands meanwhile.
+- **The pause (P) holds attract** as it holds the model: the view and the
+  lamps stand, the display says PAUSED, the palette's cycles go on.
+
+### 64.3 An image of attract
+
+Once a FRAME (with the ball at every refresh it is still once a frame, on
+field 0: the show's pace is the half-refresh one of `ATTRACT.md` at either
+rate), in place of `ffe_play` and `ffe_camera`, in the rule's order:
+
+1. **The clock** `[ffa_at]` goes up one.
+2. **The view** (`ffa_cam`): leaving for a game, THE MOVE below; else a rest
+   counts down; else one step of `FFP_CAM1`'s first speed (`FFPC_S`: VGA 2,
+   CGA 2, Hercules 4 lines - one scroll row on every card), and at `FFP_TOP`
+   or `FFP_MAXLINE` the view stands on it, turns and rests
+   `(FFP_FPS + 1) / 2` frames (18, 15, 13). On entry the view is left where
+   it is and goes up - or, at the top already, rests and goes down.
+3. **The lamps** (`ffa_lamps`): two bytes of state a group, a countdown and
+   a step. The countdown starts at `period - phase`, so a group steps on the
+   images where `image + phase` is a multiple of its period; at a step each
+   lamp of the group whose answer changes is DUE (`ffe_due`), exactly as the
+   rules' walk asks for it. `[ffe_lit]` and `[ffe_litp]` are "what each lamp
+   wants" and "the answer last given" for both sources; in attract
+   `ffe_props` makes no walk, so the rules ask nothing.
+4. **The display's page** turns every three seconds (`[ffe_msgf]` frames):
+   the next of the chunk's pages, one marked `FFAP_WHEN` passed over while
+   the best score of the sitting is 0.
+
+No step of the model is taken, `ffe_hide` stands (no ball is drawn), and on
+entry every prop that is not a lamp is asked for its first pose - but the
+moon, which stands where it is - with any clip, clip waiting and message
+dropped.
+
+**What carries the lamps is what carried them in a game.** On the VGA a
+lamp is two DAC entries owed to the palette's window (`ffv_lowe`, section
+54: 24 lamps fit one window, the rest keep their place for the next); on
+the CGA and the Hercules it is a SLOW sprite, the wheel's candidate, told
+by `FFV_POSE` after `FFW_PRO` images if the wheel had no time, and at once
+when it is out of the view (the picture alone changes). Nothing in a video
+module is new. A lamp nobody had time for shows what it showed; its group's
+step still counts.
+
+**The entry is spread** (differs from the page, which sets all 44 lamps on
+the image attract begins): group `g` is first set on image `FFAG_PAY` of
+attract - 1 to 11 for Event Horizon, the tool's cheapest-first order - with
+whatever step its countdown has reached. Until then its lamps show what the
+game left. So the entry's worst image sets one group (7 lamps at most) and
+the show's own 4.
+
+### 64.4 A game begins
+
+- **Enter, R or Space going down** in attract (`ffa_keys`; Alt+Enter is the
+  window's and never reaches it; a key held as attract begins asks nothing
+  until it has come up and gone down).
+- **The view does not cut**: from that frame the pan stops and the view
+  goes by the camera's rule 3 (`ffe_zone`, now a routine of its own that
+  `ffe_camera` calls too) to the nearest line with the plunger's rest line
+  in the zone - `FFP_CAM1`'s top speed that way, the last step whatever is
+  left, at once whichever way the pan was going. The lamps and the display
+  go on while it travels.
+- **The frame the view is there** (`ffa_begin`; the frame of the key, if it
+  was there already): `ffe_newgame`, whose full walk gives the lamps back
+  to the rules; the frame answers `FFX_NEW`, on which the spine starts the
+  table's song from its top; no step in that frame - the next serves ball 1.
+- **The plunger's key is nobody's until it has come up** (`ffa_input`, the
+  last word of `ffe_input`): `FFI_PLUNGE` is masked from the frame a game
+  begins until a frame has seen it clear. Space and the Down arrow are one
+  bit, so either held keeps it masked.
+
+### 64.5 The display and the music
+
+- The score line is the game's own path: the last game's score, 0 before
+  the first. The two lines of words are the page's (`ffa_words` gives
+  `ffe_display` a signature with 3 in its high byte; `ffa_text` gives
+  `ffe_dline1` the lines): sent when the signature changes, through the
+  same `ffe_dcomp` and `FFV_DTEXT` as an objective.
+- `ffe_muswant` wants `FFU_ATTR` while attract runs - the song a game that
+  is over already asked for. **At a launch the spine still starts the
+  table's song** (`ff_sndopen`), and the first frame's want cuts to the
+  attract song at the next bar: a bar of the wrong song at every launch,
+  left for the spine's owner (one call's argument in `ff_main`).
+
+## 61. The skill shot's page, and a plunger that ends a clip (E14)
+
+`sim/DISPLAY-SKILL.md` and `sim/CLIPS-RULE.md` 4b, ported. (This is
+section 58's round; the cover took 60 meanwhile.)
+
+**4b.** In `ffe_display`, once an image, after the clip's start: a clip
+that shows while the state is `ST_PLAY` and there is a charge stops
+(`.cstop`: the words are owed again). The launch's two seconds no longer
+cover a pull.
+
+**The page is up** when no clip shows, the state is `ST_PLAY` and no ball
+moves (`ffe_held`'s answer for this image) - asked every image the display
+looks at its words, holding nothing. While it is up there is no message
+(the one showing is taken down), and the status page takes no turn. It is
+a KIND of the display's text, 4 (0 an objective, 1 a message, 2 the
+pause, 3 an attract page), with the signature
+
+    the wanted lane | the blink << 2 | (the notch + 1, or 0) << 3
+
+where the blink is the lamps' own turn (`[ffe_bk]`: the wanted lane's lamp
+and its cell pulse together) and the notch is `(pull - 1) >> 1`.
+
+**What is sent.** Line A is the table file's `PLUNGE FOR`; line B and the
+mode's clock are not written while the page is up; dot rows 16 to 23 are
+the PICTURE, a fifth thing the engine may owe (`[ffe_dpend]` bit 16, sent
+before the words' lines). `ffe_skillpic` makes its eight rows of sixteen
+canvas bytes - the arrow's two or dark, three cells of four, two dark -
+from the table file's pictures and hands them to `FFV_DTEXT` with AL = 4,
+new: the module compares each row with its text layer, stores from the
+first byte that differs and marks the span to the last that does, so a
+blink is four bytes on six rows and a move of the aim two bytes on four.
+It forgets line 2's words (they are not on their rows any more).
+
+- **Coming up**, the picture and the words go onto the text layer at once,
+  whatever the frame has left (no ball moves). Left to the frame's budget,
+  a row written first showed what the last words had left on it, and on
+  the CGA the words took over a second behind the blink's pictures.
+- **Coming down** (the kind changes from 4): the rows are sent dark first,
+  then both lines and the clock, each as the frame's budget allows, as
+  after any change of words.
+
+**The pictures are the table file's** (`FFC_SCENES` #0, `FFW_SKILL`, 224
+bytes): the line; six cells of 8 rows x 4 bytes - hollow, bright, dim,
+and each with the aim in it; the arrow, 8 rows x 2. `tools/fftable.py`
+reads them out of the page's own source (`sim/ffui.js` `SKILL_*`), so the
+engine holds none and a table may draw its own. The plunge's objective,
+which shows while the ball climbs the lane, is SKILL SHOT / BLINKING LANE.
+
+**Checked** by `tests/flipper/ffe9.py`, whose model now says the page
+(from the state's words alone: the clip, the state, the gate, the ball's
+place and speed, the charge, the wanted lane, the lamps' blink) and says a
+clip is over when the plunger is drawn. A new phase plays it: a ball
+saved and served, `launch` to its end, the page for a second and a half,
+the plunger held through all four notches to the stop, let go. Beside the
+glass's verdict of section 55 (a band is the model's of the last second)
+the page has its own: from its first second on, its words and picture are
+the model's of the last 5 images - a blink is 6, 5 and 4 images - but for
+single images caught in the refresh they are written in.
+
+Measured 2026-12-23 (MartyPC), each card: the page up on 374 to 551
+images, both halves of the blink, the aim in each of the three cells and
+the arrow, all nine pulls; the page's verdict holds on all three; VGA and
+CGA hold every verdict. **The Hercules does not hold the glass's**: beside
+the arrival at the other display that section 55 left (6 images), line B
+waited more than a second on 4 images after a mode's end (14 in a run made
+beside two others). Not found: whether that is this round's (a different
+game is played since the launch speeds changed, and an image carries the
+plunger's look and the page's tests) or was there.

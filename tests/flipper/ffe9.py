@@ -86,6 +86,8 @@ BANDS = ((0, 7), (7, 8), (8, 9), (9, 10), (10, 15), (15, 16), (16, 21), (21, 22)
 BNAME = {0: "score", 2: "rule", 4: "line A", 6: "line B", 8: "bar"}
 PEND = {0: 1, 4: 2, 6: 4, 8: 8}                     # ffeng.asm [ffe_dpend], by band
 PTEXT = (b"     PAUSED     ", b"   P RESUMES    ")  # ffeng.asm ffe_ptext
+PAGE_CATCH = 5                                      # images the skill shot's page may be behind its own
+                                                    # model (a blink is 1/6 s: 6, 5 and 4 images)
 
 
 def commas(n):
@@ -110,6 +112,33 @@ class Model:
         for meta, stream in ffdmd.unblob(T.clip_blob(card)):
             self.clips.append(ffdmd.decode(stream, meta["frames"]) if meta["frames"] else [])
         self.cache = {}
+        self.skill = T.skill_art()               # the page's pictures, a digit a dot (sim/ffui.js)
+
+    @staticmethod
+    def held(s):
+        """sim/ffui.js ballHeld: no ball moves."""
+        if s["state"] != A["FFST_PLAY"]:
+            return True
+        return bool(s["gate"]) and s["y"] > s["rest_y"] - s["pl_rest"] and -64 < s["vy"] < 64
+
+    @staticmethod
+    def pull(s):
+        """sim/ffui.js plungerPull: 0 to 8."""
+        if s["state"] != A["FFST_PLAY"] or s["reg"] != s["r_plunger"] or not s["charge"]:
+            return 0
+        return (2 * s["charge"] + s["pl_step"] - 1) // s["pl_step"]
+
+    def clip(self, s):
+        """The clip showing, or 0FFh: the guest's - but A PLUNGER BEING DRAWN
+        ENDS IT (sim/CLIPS-RULE.md 4b), which is the model's to say."""
+        if s["clip"] != 0xFF and s["state"] == A["FFST_PLAY"] and s["charge"] > 0:
+            return 0xFF
+        return s["clip"]
+
+    def page(self, s):
+        """THE SKILL SHOT'S PAGE IS UP (sim/DISPLAY-SKILL.md): no clip shows
+        and the ball lies at rest on the plunger."""
+        return self.clip(s) == 0xFF and s["state"] == A["FFST_PLAY"] and self.held(s)
 
     def objective(self, s):
         """sim/RULES.md's table, the first row that applies (ffui.js G.objective)."""
@@ -167,6 +196,10 @@ class Model:
         score = (" " * left + fig).ljust(A["FFW_LINE"])
         if s["still"]:
             a, b = PTEXT[0].decode(), PTEXT[1].decode()
+        elif self.page(s):
+            # the page: its words, the wanted lane, the blink (the lamps' own
+            # turn: they pulse together) and the pull
+            return "skill", score, s["skill_lane"], s["bk"], self.pull(s)
         else:
             if s["msgt"]:
                 raw = self.msg[s["msg"]]
@@ -181,11 +214,33 @@ class Model:
     def canvas(self, s, words=False):
         """words: what the display holds with no clip on it - the display
         that is NOT in view need not be given a clip's frames."""
-        if s["clip"] != 0xFF and not words:
+        if self.clip(s) != 0xFF and not words:
             fr = self.clips[s["clip"]]
             k = min(((s["t"] - s["clipt0"]) & 0xFFFF), 2048) * 12 // self.rate
             return fr[min(k, len(fr) - 1)], ("clip", s["clip"], min(k, len(fr) - 1))
         key = self.words(s)
+        if key not in self.cache and key[0] == "skill":
+            _, score, lane, lit, pull = key
+            dots = [[0] * 64 for _ in range(24)]
+            ffdmd.text_onto(dots, score, 0, 0, 3)
+            for x in range(2, 2 + A["FFW_BAR"]):
+                dots[8][x] = 1
+            ffdmd.small_onto(dots, "   PLUNGE FOR   ", 10, 3)
+            aim = 2 - ((pull - 1) >> 1) if pull else -2      # the cell aimed at; -1: the arrow
+            for k in range(3):
+                cell = self.skill["hollow" if k != lane else "bright" if lit else "dim"]
+                mark = self.skill["hole" if k == lane else "ball"]
+                for r in range(8):
+                    for c in range(16):
+                        v = int(cell[r][c])
+                        if k == aim and 2 <= r < 6 and 6 <= c < 10:
+                            v = int(mark[r - 2][c - 6])
+                        dots[16 + r][8 + 16 * k + c] = v
+            if aim == -1:
+                for r in range(8):
+                    for c in range(8):
+                        dots[16 + r][c] = int(self.skill["past"][r][c])
+            self.cache[key] = ffdmd.pack([v for row in dots for v in row])
         if key not in self.cache:
             score, a, b, bar = key
             dots = [[0] * 64 for _ in range(24)]
@@ -207,8 +262,8 @@ EWORDS = ("ffs_state", "ffs_ball", "ffs_locks", "ffs_mult", "ffs_t", "ffs_reg", 
           "ffs_bonus_hold", "ffs_skill_t", "ffs_mode", "ffs_mode_t", "ffs_lock_lit", "ffs_hole_lit",
           "ffs_level", "ffs_vy", "ffs_timer", "ffp_tleft", "ffp_tdue0", "ffe_msgt", "ffe_rot", "ffe_rot4",
           "ffe_rot6", "ffe_clipt0", "ffe_clipn", "ffe_clipk", "ffe_dleft", "ffe_dbud", "ffe_frames",
-          "ffe_cam")
-EBYTES = ("ffe_msg", "ffe_clip", "ffe_set", "ffe_long", "ffe_dpend", "ffe_dheld", "ffe_hide")
+          "ffe_cam", "ffs_skill_lane", "ffs_charge")
+EBYTES = ("ffe_msg", "ffe_clip", "ffe_set", "ffe_long", "ffe_dpend", "ffe_dheld", "ffe_hide", "ffe_bk")
 EDWORDS = ("ffs_score", "ffs_last_bonus", "ffe_hi", "ffs_x", "ffs_y")
 
 
@@ -227,6 +282,10 @@ class Watch:
         self.e1 = max(g.e[k] for k in names) + 4
         m = self.m
         self.r_plunger = m.read(g.eat("ffo") + A["FFO_R_PLUNGER"], 1)[0]
+        self.rest_y = struct.unpack("<i", m.read(g.eat("ffo") + A["FFO_PL_RESTY"], 4))[0]
+        self.pl_rest = g.word(g.eat("ffq") + A["FFQ_PL_REST"])
+        self.pl_step = g.word(g.eat("ffq") + A["FFQ_PL_STEP"])
+        self.hist5 = deque(maxlen=PAGE_CATCH + 1)
         self.bss = g.vat("ffv_dbss")
         self.rend = {}
         self.hist = deque(maxlen=self.catch + 1)
@@ -252,6 +311,7 @@ class Watch:
         s["owed"] = (s["tdue0"] - s["tleft"]) & 0xFFFF
         s["still"] = bool(s["set"] & A["FFS_STILL"])
         s["r_plunger"] = self.r_plunger
+        s["rest_y"], s["pl_rest"], s["pl_step"] = self.rest_y, self.pl_rest, self.pl_step
         mod = m.read(g.vat("fd_play"), 2)
         s["play"], s["nd"] = mod[0], mod[1]
         s["src"] = g.word(g.vat("fd_src"))
@@ -376,33 +436,45 @@ class Watch:
         y0, x0 = pic.yoff if card == "herc" and pic.yoff is not None else (0, 0)
         if card == "vga" and self.shade is None:
             self.shade = self.shades()
-        best = None
-        for st in reversed(self.states):         # (the frame on the glass is this image's or one before)
-            top = pic.top(st)
-            res = []
-            for d, (bx, by) in enumerate(self.d["disp"]):
-                a, b = max(by - top, 0), min(by + self.n - top, self.d["view"])
-                if a >= b:
-                    continue
-                o = obs[y0 + a:y0 + b, x0 + bx * self.px:x0 + bx * self.px + 32 * self.px]
-                if o.shape != (b - a, 32 * self.px):
-                    continue
-                if card == "vga":
-                    idx = np.full(o.shape, -1, dtype=np.int32)
-                    for v, rgb in self.shade.items():
-                        idx[o == rgb] = v
-                    o = idx
-                else:
-                    o = o.astype(np.int32)
-                la = a - (by - top)
-                got = np.full((self.n, o.shape[1]), -9, dtype=np.int32)
-                got[la:la + (b - a)] = o
-                masks = [self.ballbox(x, d, 3) for x in self.states]
-                bad, seen = self.bands(got, la, la + (b - a), masks)
-                res.append((d, bad, seen, b - a))
-            n = sum(len(r[1]) for r in res)
-            if best is None or n < best[0]:
-                best = (n, res, top)
+        def glass():
+            best = None
+            for st in reversed(self.states):         # (the frame on the glass is this image's or one before)
+                top = pic.top(st)
+                res = []
+                for d, (bx, by) in enumerate(self.d["disp"]):
+                    a, b = max(by - top, 0), min(by + self.n - top, self.d["view"])
+                    if a >= b:
+                        continue
+                    o = obs[y0 + a:y0 + b, x0 + bx * self.px:x0 + bx * self.px + 32 * self.px]
+                    if o.shape != (b - a, 32 * self.px):
+                        continue
+                    if card == "vga":
+                        idx = np.full(o.shape, -1, dtype=np.int32)
+                        for v, rgb in self.shade.items():
+                            idx[o == rgb] = v
+                        o = idx
+                    else:
+                        o = o.astype(np.int32)
+                    la = a - (by - top)
+                    got = np.full((self.n, o.shape[1]), -9, dtype=np.int32)
+                    got[la:la + (b - a)] = o
+                    masks = [self.ballbox(x, d, 3) for x in self.states]
+                    bad, seen = self.bands(got, la, la + (b - a), masks)
+                    res.append((d, bad, seen, b - a))
+                n = sum(len(r[1]) for r in res)
+                if best is None or n < best[0]:
+                    best = (n, res, top)
+            return best
+        best = glass()
+        # THE SKILL SHOT'S PAGE is held to its own model, PAGE_CATCH images
+        # back at most: a second's history has both halves of its blink and
+        # every place of a pull in it
+        self.hist5.append((canvas, s["dmode"]))
+        rec["page"] = None
+        if what[0] == "skill":
+            self.hexp = [self.drawn(c, dm) for c, dm in dict.fromkeys(self.hist5)]
+            rec["page"] = [(d, [bi for bi in bad if bi >= 4], seen) for d, bad, seen, _ in glass()[1]]
+            self.hexp = hexp
         rec["glass"], rec["top"] = best[1], best[2]
         self.recs.append(rec)
         self.i += 1
@@ -539,6 +611,24 @@ class Script:
             yield from self.play(10, plunge=False)
             for _ in range(fps // 2):
                 yield self.sim.K_PLUNGE
+            yield from self.play(4 * fps, plunge=False)
+        if want("skill"):
+            # THE SKILL SHOT'S PAGE (FLIPPER-SPEC 58.5): a ball saved and
+            # served, `launch` left to its end, the page standing for a
+            # second and a half (its blink), then the plunger drawn and HELD
+            # through all four notches to the stop (the aim in each lane,
+            # then the arrow), and let go
+            w.phase_ = "skill: served"
+            self.poke(save_t=20000)
+            R.ball_to(self.drain, vy=128)
+            yield from self.play(8 * fps, until=lambda s: s["clip"] == launch, plunge=False)
+            yield from self.play(8 * fps, until=lambda s: s["clip"] == 0xFF, plunge=False)
+            w.phase_ = "skill: the page"
+            yield from self.play(3 * fps // 2, plunge=False)
+            w.phase_ = "skill: the pull"
+            for _ in range(w.pl_step + fps // 2):             # (PL_MAX steps, 4 an image, and half a second)
+                yield self.sim.K_PLUNGE
+            w.phase_ = "skill: let go"
             yield from self.play(4 * fps, plunge=False)
         if want("pause"):
             w.phase_ = "pause"
@@ -707,6 +797,35 @@ def judge(w):
             any(g_[1] for g_ in recs[j]["glass"]) for i in ends for j in range(i, min(i + 3 * fps, len(recs)))
             if recs[j]["clip"] == 0xFF),
         [(T.CLIPS[c] if c >= 0 else "?", p) for c, p, n in lag])
+    # --- the skill shot's page ------------------------------------------------------
+    # (held to PAGE_CATCH from the page's own first second on: coming up, it
+    # is a display's worth of rows after a clip, and the second it is given
+    # for that is THE GLASS's verdict above)
+    run_ = 0
+    for r in recs:
+        run_ = run_ + 1 if r["page"] is not None else 0
+        r["pagen"] = run_
+    page = [r for r in recs[w.catch:] if r["page"] is not None]
+    pview = [r for r in page if r["page"] and r["pagen"] > w.catch]
+    pbad = [r for r in pview if any(bb for _, bb, _ in r["page"])]
+    keys = set(r["what"][2:] for r in page)
+    aims = set((2 - ((k[2] - 1) >> 1)) if k[2] else None for k in keys)
+    if page:
+        runs, cur = [0], 0
+        for r in recs:
+            cur = cur + 1 if (r["page"] and r["pagen"] > w.catch and any(bb for _, bb, _ in r["page"])) else 0
+            runs.append(cur)
+        say("THE SKILL SHOT'S PAGE: the model has it up on %d images (%d in view after its first second): its words and "
+            "its picture are the model's of the last %d images, but for single images" % (len(page), len(pview), PAGE_CATCH),
+            max(runs) <= 1, "%d images; the longest run %d" % (len(pbad), max(runs)))
+        print("       (a band of it caught in the one image it is written in - right before and after - is "
+              "counted, not failed: %d such images)" % len(pbad))
+        print("       seen: the wanted lane %s, its blink %s, the pull %s, the aim in cells %s%s"
+              % (sorted(set(k[0] for k in keys)), sorted(set(k[1] for k in keys)), sorted(set(k[2] for k in keys)),
+                 sorted(a for a in aims if a is not None and a >= 0), " and the arrow" if -1 in aims else ""))
+        if any(r["phase"].startswith("skill") for r in recs):
+            say("  ...and the run had the blink's two halves, the aim in each lane and the arrow",
+                set(k[1] for k in keys) == {0, 1} and {0, 1, 2, -1} <= aims, sorted(keys))
     # --- a mode's seconds ----------------------------------------------------------
     mode = [r for r in recs if r["phase"] == "mode: running" and r["glass"]]
     if mode:
@@ -773,7 +892,7 @@ def judge(w):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
-    ap.add_argument("--only", default=None, help="worm, mode, cut or pause: that part alone, after the serve")
+    ap.add_argument("--only", default=None, help="worm, mode, cut, skill or pause: that part alone, after the serve")
     ap.add_argument("--pic", action="store_true", help="pictures of the first misses, in build/flipper/")
     ap.add_argument("--catch", type=int, default=None, help="images the display is given to catch up")
     ap.add_argument("--dump", default=None, help="a line an image, to this file (%% is the card)")

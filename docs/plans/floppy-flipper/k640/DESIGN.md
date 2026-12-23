@@ -31,10 +31,10 @@ on the right wall (right key), `upper` at the end of the memory board's roof
 |---|---|---|
 | launch | no plunger | any flipper key or Space: the ball leaves the keyboard as a signal and follows `launch` (a path of world points) for 1.3 s, then is on the bus. It cannot be hit on the way |
 | bus | a carried ball | moves along y 24 between x 24 and 152 at 120 px/s, turning at the ends; a flipper key drops it into the nearest slot; after four turns it drops by itself. A ball that rises out of a slot into y < 38 is taken by the bus |
-| slots 0-4 | VIDEO SOUND MEMORY DISK TURBO | a ball going UP through a slot's gate, or dropped into it from the bus, fits a card there |
+| slots 0-4 | VIDEO SOUND MEMORY DISK TURBO | a ball going UP through a slot's gate, or dropped into it from the bus, fits a card there, if there are parts for it (section 3) |
 | wind | a force in a box | the fan pushes a ball in x 176-276, y 104-232 to the left; harder in Turbo |
 | capacitors | 3 bumpers | kick |
-| chips 0-23 | 24 walls that go away | touched, a chip is knocked out. Every 8th knocked out fits the lit card. All 24: `640K OK`, and they come back |
+| chips 0-23 | 24 walls that go away | touched, a chip is knocked out. Every 8th knocked out earns a part. All 24: `640K OK`, and they come back |
 | pc | a captive ball | in the processor's shaft, one dimension: struck from below it rises under gravity and falls back. Its highest point is one of five steps: NOP ADD MUL JMP HLT |
 | speaker | a floor kicker | flat until a SOUND card is fitted; then a ball rolling over it is thrown |
 | drive | a door and a scoop | shut until a DISK card is fitted. Then: holds the ball for its clip, starts a program, and sends the ball up `load` to the bus |
@@ -62,11 +62,23 @@ that card can show: CGA starts black and white (mode control and colour select
 only), then its palettes; Hercules goes from a dim field to a full one by
 which lamps and cycles run at all.
 
-**The lit slot** is worth 5,000 rather than 1,000, double again if shot from
-below. It follows a list, and VIDEO is in it every other time until it is
-full, because the colours are the best thing on the table and must come
-early: VIDEO, SOUND, VIDEO, DISK, VIDEO, TURBO, MEMORY, then whatever is not
-yet full in slot order, twice round.
+**Parts: earned below, fitted above.** The first rule, that every use of a
+slot fits a card, was over almost at once in the model: full colour after 24
+seconds. The owner on what the table is: it starts simple and builds up,
+"that is the whole design". So a card needs parts.
+
+- **Earned** in the lower two thirds: a bank of eight chips 1, the bug 1, the
+  processor at MUL or better 1 and at HLT 2, a disk read 1. A game starts with
+  1, so the first ball always fits something.
+- **Spent** in any slot, from the bus or from below: the first level costs 1,
+  the second 2, the third 3. The player chooses. Too few: 500 points and how
+  many are missing. Six parts fill a slot, thirty the machine.
+- **The lit slot** is a hint: the cheapest card that can be bought now, VIDEO
+  first among equals. Fitting it scores 5,000 rather than 1,000, double from
+  below.
+- **Paced for a middling player:** four colours in the first half minute,
+  sixteen by about a minute and a half, 256 at about three, everything only in
+  a long good game.
 
 ## 4. Programs (the modes)
 
@@ -102,7 +114,7 @@ The names every part uses. A clip, a song, a lamp and an effect are all hung
 on one of these.
 
 `LAUNCH ONBUS OFFBUS SLOT(i) CARD(i) CARDFULL(i) CAP(i) FAN CHIP(i) BANK MEMFULL
-PCHIT PC(k) HALT SPEAKER DRIVESHUT DISK(n) PROGRAM(n) PROGEND BOOT BUG SWITCH
+PCHIT PC(k) HALT SPEAKER DRIVESHUT DISK(n) PROGRAM(n) PROGEND BOOT BUG PART(n) NEEDPARTS(i) SWITCH
 SWITCHLIT SLING INLANE OUTLANE SLIDE TURBOON TURBOOFF HOT NUDGE TILTWARN TILT
 SAVED EXTRA DRAIN BALLEND GAMEOVER SERVE FLIP`
 
@@ -141,12 +153,27 @@ to the mono table to make them richer.
 
 ## 9. The ball
 
-**The owner, on the five of `ball/BALLS.md` (2026-12-23):** the 0/1 bit
-"probably" for 640K; the smiley is "more of an internet thing", and may do,
-recoloured, for NO CARRIER; the globe of phosphor to be seen in motion, with
-its lines made to **glow by palette** on VGA. The ball has sixteen colours of
-its own (64 to 79), so a glow is a few colour writes a step and no pixels.
-Until the owner chooses, everything is built to take any of them.
+**Decided by the owner (2026-12-23): both the bit and the phosphor, and they
+swap back and forth.** Neither is unlocked for good; the bit is the ball a
+game starts with. "If we run into space issues we can reconsider."
+
+- **What swaps them is Turbo** (proposed, in the playable page): Turbo on, the
+  bit flares and is phosphor; off, or tripped by the heat, and it is the bit
+  again. The player does it, and the ball says which state the machine is in.
+- **The phosphor is the heat gauge.** Cool, it has the video card's hue; as
+  the bar fills it reddens to ember, and it breathes faster.
+- **SCREEN SAVER** runs on phosphor whatever Turbo is doing: the table is
+  dark and the ball is its light.
+- The pole is one and the same, so the roll goes on across the change; only
+  the frames' segment and the sixteen colours are swapped, at an image's
+  edge. The captive ball swaps with it.
+- **Both frame sets are in memory on VGA** (28,536 bytes more; the level-1
+  collision map this table has no use for is 48,000). CGA and Hercules keep
+  the bit: they have no palette to glow by, and a Hercules has no room.
+- Files: `ball/out2/k640-ball-bit.json`, `ball/out3/k640-ball-phosphor.json`.
+
+NO CARRIER's ball is the **yellow** smiley (the owner, the same day; phosphor
+"doesn't fit as well as I thought it might").
 
 ## 10. Where things live
 

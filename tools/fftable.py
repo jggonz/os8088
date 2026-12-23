@@ -1045,7 +1045,10 @@ def card_desc(card):
              cam1=cam([2, 4, 8, 16], 24, 24, 16, 16, 4, 12),
              cam2=cam([1, 2, 4, 8], 12, 12, 8, 8, 2, 24),
              slack=0, topg=0, yk=int(round(600 / 720 * 65536)),
-             art=6, dres=DRES[card], dmode=0 if card == "vga" else 1, disp=[(x // 4, y) for x, y in DISPLAYS])
+             art=6, dres=DRES[card], dmode=1, disp=[(x // 4, y) for x, y in DISPLAYS])
+    # (dmode: EVERY OTHER LINE on every card, the VGA too since 2026-12-23 - the
+    # owner: "it saves some cycles, and it looks/feels like a purposeful design
+    # choice (for a display) instead of like a performance one")
     if card == "cga":
         # 30 frames a second, a row 2 lines - and THE VIEW IS 96 ROWS, 192
         # LINES, centred in the mode's 200 as the Hercules's field is in its
@@ -1376,7 +1379,9 @@ def clip_blob(card=None):
 MODE_SHORT = ["TIME DILATION", "GRAVITY SHIFT", "LIGHTS OUT", "HAWKING", "SPAGHETTI"]
 MODE_SMALL = ["ALL SHOTS X2", "HOLE IS 10000", "RAMP ORBITS X5", "BUMPERS 500 UP", "TARGETS 2500"]
 OBJECTIVES = ([("GAME OVER", "PRESS R"), ("BALL {BALL1} OVER", "BONUS {BONUS}"), ("TILT", "BALL IS LOST"),
-               ("PLUNGE FOR THE", "BLINKING LANE")]
+               # (the ball climbing the lane: while it LIES on the plunger the
+               # skill shot's page is up instead - sim/DISPLAY-SKILL.md)
+               ("SKILL SHOT", "BLINKING LANE")]
               + [(m + " {SEC10}{SEC1}", g) for m, g in zip(MODE_SHORT, MODE_SMALL)]
               + [("LOCK IS LIT", "SHOOT THE HOLE"), ("THE HOLE IS OPEN", "SHOOT THE HOLE"),
                  ("SKILL SHOT", "BLINKING LANE"), ("SHOOT THE RAMP", "TO OPEN THE HOLE"),
@@ -1435,6 +1440,51 @@ def text_line(t):
     return bytes(out) + b" " * (n - len(out))
 
 
+def skill_art():
+    """The skill shot's page's pictures, from the page's own source
+    (sim/ffui.js SKILL_*; sim/DISPLAY-SKILL.md): -> dict of the three cells
+    (8 strings of 16 digits), the two aims (4 of 4) and the arrow (8 of 8), a
+    digit a dot's level."""
+    src = (PLAN / "sim/ffui.js").read_text()
+
+    def lst(name):
+        m = re.search(r"\b%s\s*[:=]\s*\[([^\]]*)\]" % name, src)
+        assert m, "sim/ffui.js has no %s" % name
+        return re.findall(r'"([0-3]+)"', m.group(1))
+    out = dict(hollow=lst("hollow"), bright=lst("bright"), dim=lst("dim"),
+               ball=lst("SKILL_BALL"), hole=lst("SKILL_HOLE"), past=lst("SKILL_PAST"))
+    assert [len(out[k]) for k in ("hollow", "bright", "dim", "ball", "hole", "past")] == [8, 8, 8, 4, 4, 8]
+    assert re.search(r"SKILL_X = 8, SKILL_Y = 16;", src), "the page's cells have moved (sim/ffui.js)"
+    return out
+
+
+def skill_cell(art_, kind, aimed):
+    """A lane's cell as 8 rows of 16 levels: hollow, bright or dim, with the
+    aim in it (a ball in a hollow lane, a dark disc with a bright core in the
+    wanted one)."""
+    rows = [[int(c) for c in r] for r in art_[kind]]
+    if aimed:
+        mark = art_["ball" if kind == "hollow" else "hole"]
+        for r in range(4):
+            rows[2 + r][6:10] = [int(c) for c in mark[r]]
+    return rows
+
+
+def skill_block():
+    """FFW_SKILL: the page's line, its six cells and the arrow, as the canvas
+    has them (four dots a byte, the first in the two high bits)."""
+    art_ = skill_art()
+    pk = lambda row: bytes(sum(v << (6 - 2 * i) for i, v in enumerate(row[k:k + 4]))    # noqa: E731
+                           for k in range(0, len(row), 4))
+    out = text_line("PLUNGE FOR")
+    for aimed in (False, True):
+        for kind in ("hollow", "bright", "dim"):
+            out += b"".join(pk(r) for r in skill_cell(art_, kind, aimed))
+    out += b"".join(pk([int(c) for c in r]) for r in art_["past"])
+    assert len(out) == A["FFW_COLS"] + 6 * 32 + 16
+    return out
+
+
 def text_chunk():
     """FFC_SCENES #0: the objectives, the messages and what each event shows."""
     assert len(OBJECTIVES) == A["FFOB_N"] and A["FFOB_STAT"] == A["FFOB_N"] - 1
@@ -1455,10 +1505,53 @@ def text_chunk():
     warn = len(msgs) // rec
     msgs += text_line(WARNING[0]) + text_line(WARNING[1])
     assert len(msgs) // rec < 254
-    head = struct.pack("<HHHH", A["FFW_SIZE"], A["FFW_SIZE"] + len(obj), A["FFW_SIZE"] + len(obj) + len(msgs),
-                       warn)
+    head = struct.pack("<HHHHH", A["FFW_SIZE"], A["FFW_SIZE"] + len(obj), A["FFW_SIZE"] + len(obj) + len(msgs),
+                       warn, A["FFW_SIZE"] + len(obj) + len(msgs) + len(ev))
     assert len(head) == A["FFW_SIZE"]
-    return head + obj + bytes(msgs) + bytes(ev)
+    return head + obj + bytes(msgs) + bytes(ev) + skill_block()
+
+
+# --------------------------------------------------------------------------
+# ATTRACT (FLIPPER-SPEC 64): the table track's lamp show, as its tool wrote
+# it (sim/attract.json's chunk: sim/ATTRACT.md "The bytes"), and the display's
+# pages behind it
+# --------------------------------------------------------------------------
+ATTRACT_JSON = PLAN / "sim/attract.json"
+# STOPGAP: the help pages are not in the engine yet (H is still a development
+# key there), so the page that says PRESS H FOR HELP is left out. Remove this
+# with the help port.
+HELP_UNPORTED = True
+
+
+def attract_chunk():
+    """FFC_ATTRACT: the show's bytes unchanged, then byte P and P pages of
+    a flag byte (1: only once a game has been played) and two lines of words."""
+    import base64
+    import json
+    d = json.loads(ATTRACT_JSON.read_text())
+    show = base64.b64decode(d["chunk"]["b64"])
+    assert len(show) == d["chunk"]["bytes"] and show[0] == 1, "sim/attract.json: not format 1"
+    g, o, seen, pays = show[1], 2, [], []
+    if not 0 < g <= A["FFA_MAXG"]:
+        raise SystemExit("fftable: the attract show has %d groups; the engine runs %d" % (g, A["FFA_MAXG"]))
+    for _ in range(g):
+        n, period, phase, steps, pay = show[o:o + 5]
+        assert 1 <= n <= 16 and period and phase < period and steps >= 2, "sim/attract.json: a group's head"
+        seen += list(show[o + 5:o + 5 + n])
+        pays.append(pay)
+        o += 5 + n + 2 * steps
+    assert o == len(show), "sim/attract.json: the chunk's length"
+    if sorted(seen) != list(range(NLAMP)):
+        raise SystemExit("fftable: the attract show does not have every lamp in exactly one group")
+    if sorted(pays) != list(range(1, g + 1)):
+        raise SystemExit("fftable: the attract show's groups are not paid 1 to %d" % g)
+    pages = [p for p in d["display"] if not (HELP_UNPORTED and "HELP" in p["a"] + p["b"])]
+    out = bytearray(show) + bytes([len(pages)])
+    for p in pages:
+        assert p["when"] in ("", "high"), p
+        out += bytes([p["when"] == "high"]) + text_line(p["a"]) + text_line(p["b"])
+    assert len(out) == len(show) + 1 + len(pages) * A["FFAP_SIZE"]
+    return bytes(out)
 
 
 # --------------------------------------------------------------------------
@@ -1691,6 +1784,7 @@ def build():
     inline.append((A["FFC_SCENES"], A["FFK_ALL"], 0, 0, 0, text_chunk()))
     inline.append((A["FFC_MUSIC"], A["FFK_ALL"], 0, 0, 0, mus))
     inline.append((A["FFC_SFX"], A["FFK_ALL"], 0, 0, 0, sfx))
+    inline.append((A["FFC_ATTRACT"], A["FFK_ALL"], 0, 0, 0, attract_chunk()))   # ATTRACT
     n = len(inline) + len(big)
     headlen = A["FFT_DIR"] + n * A["FFD_SIZE"] + sum(len(x[5]) + (len(x[5]) & 1) for x in inline)
     head = bytearray(A["FFT_DIR"])
@@ -1738,7 +1832,8 @@ def build():
 
 NAMES = {1: "DESC", 2: "PAL", 3: "ART", 4: "BALL", 5: "POLE", 6: "PATH",
          16: "COLL", 17: "PROPS", 19: "SCENES", 20: "MUSIC", 22: "KONST", 23: "TRIG", 24: "FLIP", 25: "SFX",
-         26: "SHOT"}                              # SHELL
+         26: "SHOT",                              # SHELL
+         27: "ATTR"}                              # ATTRACT
 CARDN = {0: "vga", 1: "cga", 2: "herc", 255: "all"}
 
 

@@ -321,6 +321,9 @@ ffe_v_init:
 %ifdef FF_TEST
     mov [ffe_goal], dx
 %endif
+    push dx                     ; ATTRACT (ffattr.inc): the table's show, and
+    call ffa_init               ; the game opens in it
+    pop dx
     call ffe_clk
     mov ax, dx
     FF_VERB_OUT
@@ -383,6 +386,8 @@ ffe_v_frame:
     call ffe_path               ; the scripted path: place, pole and frame
     jmp short ..@ffe_t_cam
 .real:
+    call ffa_image              ; ATTRACT (ffattr.inc): its image - no step, no
+    jc ..@ffe_t_pose            ; ball, the view its own
     call ffe_play               ; the model's steps, and the ball they leave
     cmp byte [ffe_long], 0      ; (one more place of the faces' normals, in an
     jne ..@ffe_t_cam            ; image that is not long: FLIPPER-SPEC 37)
@@ -548,6 +553,7 @@ ffe_v_frame:
 .nolog:
 %endif
     mov al, FFX_GO
+    call ffa_code               ; ATTRACT: FFX_NEW when a game began in it
 .out:
 ..@ffe_t_out:
     mov bx, [ffe_sfx]           ; what the spine's sound wants of the frame
@@ -696,6 +702,10 @@ FFW_BALL    equ 40              ; lines either side of the ball's the wheel
 ffe_props:
     mov byte [ffe_wcn], 0
     mov byte [ffe_btog], 0
+    cmp byte [ffa_on], 0        ; ATTRACT (ffattr.inc): no walk - what each
+    je .natt                    ; lamp wants is the show's, and due already
+    jmp ffe_queue
+.natt:
     ; THE PLUNGER IS A STEP CLOCK'S TOO (FLIPPER-SPEC 58.3): its pose is the
     ; charge's, a pose every few images of a pull, and a ball lying on the
     ; plunger is a contact every step - every image of a pull is long. Looked
@@ -1962,6 +1972,11 @@ ffe_display:
 .cfr:
     cmp byte [ffe_clip], 0FFh
     je .text
+    cmp word [ffs_charge], 0    ; A PLUNGER BEING DRAWN ENDS THE CLIP (CLIPS-
+    je .cf0                     ; RULE 4b): the launch's is two seconds at
+    cmp word [ffs_state], FFST_PLAY ; every serve, a pull is over in one, and
+    je .cstop                   ; the display owes the skill shot's page
+.cf0:
     mov ax, [ffs_t]             ; THE FRAME IT SHOWS is the model's clock's:
     sub ax, [ffe_clipt0]        ; floor(steps x 12 / RATE), its last at most
     cmp ax, 2048                ; (a hold the test made long: no overflow)
@@ -2067,8 +2082,37 @@ ffe_display:
     test byte [ffe_set], FFS_STILL ; paused: the display says so (and a
     jz .l13                     ; message's seconds do not run)
     mov ax, 0200h
-    jmp short .sig
+    jmp .sig
 .l13:
+    call ffa_words              ; ATTRACT (ffattr.inc): its page of words
+    jc .sig
+    ; THE SKILL SHOT'S PAGE (sim/DISPLAY-SKILL.md; FLIPPER-SPEC 58.5): up
+    ; while no clip shows and the ball lies at rest on the plunger. No
+    ; message shows or waits, and the status page takes no turn. Its
+    ; signature: the wanted lane, the blink (the lamps' own: they pulse
+    ; together), and the notch the pull is in or none
+    cmp byte [ffe_clip], 0FFh
+    jne .l14
+    cmp byte [ffe_dheld], 0
+    je .l14
+    cmp word [ffs_state], FFST_PLAY
+    jne .l14
+    xor ax, ax
+    mov [ffe_msgt], ax
+    mov [ffe_rot], ax
+    mov byte [ffe_msg], 0FFh
+    call ffe_pull               ; AX = the pull, 0 to 8
+    inc ax
+    shr ax, 1                   ; (the notch + 1, or 0)
+    shl ax, 1
+    or al, [ffe_bk]
+    shl ax, 1
+    shl ax, 1
+    or al, [ffs_skill_lane]
+    mov dx, ax
+    mov ax, 0400h               ; (kind 4: 3 is an attract page)
+    jmp short .sigc
+.l14:
     cmp word [ffe_msgt], 0
     je .obj
     cmp byte [ffe_clip], 0FFh   ; (a message is not spent behind a clip: its
@@ -2111,14 +2155,37 @@ ffe_display:
     add dh, [ffs_mult]
     add dx, [ffs_last_bonus]
     add dx, [ffe_hi]
+.sigc:
     cmp ax, [ffe_dsig]
     jne .new
     cmp dx, [ffe_dsig + 2]
     je .draw
 .new:
+    mov bl, 6                   ; the two lines of words...
+    cmp ah, 4
+    jne .n1
+    mov bl, 16                  ; ...or the page's picture - and, as it comes
+    cmp byte [ffe_dsig + 1], 4  ; up, its words
+    je .n2
+    mov bl, 16 | 2
+    jmp short .n2
+.n1:
+    cmp byte [ffe_dsig + 1], 4  ; THE PAGE COMES DOWN: its rows dark first,
+    jne .n2                     ; then both lines and the mode's clock (which
+    mov bl, 16 | 6 | 8          ; were not written while it was up)
+.n2:
     mov [ffe_dsig], ax
     mov [ffe_dsig + 2], dx
-    or byte [ffe_dpend], 6
+    or [ffe_dpend], bl
+    cmp bl, 16 | 2              ; THE PAGE COMES UP: its picture and its words
+    jne .draw                   ; go onto the text layer NOW, whatever the
+    and byte [ffe_dpend], ~(16 | 2) ; frame has left (no ball moves: it has).
+    call ffe_skillpic           ; After a clip the module owes the glass every
+    mov si, [ffe_l + FFL_TEXT]  ; row, and a row written before these came
+    add si, [si + FFW_SKILL]    ; showed what the last words left there - and
+    call ffe_dcomp              ; on the CGA the words, a line at a time by
+    mov ax, 0301h               ; the frame's budget behind the blink's
+    call ffe_dsend              ; picture, took over a second
 .draw:
     ; --- ONE of them, and only in a frame with room for it ---------------------
     call ffe_dline1
@@ -2184,6 +2251,11 @@ ffe_dowe:
 ffe_dline1:
 .draw:
     mov al, [ffe_dpend]
+    cmp byte [ffe_dsig + 1], 4  ; (the skill shot's page: line B and the
+    jne .d00                    ; mode's clock are not written - its picture
+    and al, ~0Ch                ; has their rows)
+    mov [ffe_dpend], al
+.d00:
     or al, al
     jnz .d0
 .dno:
@@ -2225,6 +2297,11 @@ ffe_dline1:
     call ffe_dsend
     ret
 .d1:
+    test al, 16
+    jz .d1p
+    and byte [ffe_dpend], ~16   ; the page's picture, or its rows dark
+    jmp ffe_skillpic
+.d1p:
     test al, 6
     jz .d3
     mov si, [ffe_l + FFL_TEXT]  ; SI = the text's two lines: an objective's or
@@ -2239,9 +2316,13 @@ ffe_dline1:
     mul bl
     add si, ax
     cmp byte [ffe_dsig + 1], 2  ; (the pause's two lines are ours)
-    jne .d1b
+    jb .d1b
     mov si, ffe_ptext
+    je .d1b
+    mov si, [ffe_l + FFL_TEXT]  ; (the page's one: PLUNGE FOR)
+    add si, [si + FFW_SKILL]
 .d1b:
+    call ffa_text               ; ATTRACT (ffattr.inc): a page's two lines
     mov ax, 0301h               ; the first line, bright...
     test byte [ffe_dpend], 2
     jnz .d2
@@ -2261,6 +2342,100 @@ ffe_dline1:
     and byte [ffe_dpend], ~8    ; the mode's clock
     mov cx, [ffe_dbar]
     mov al, 3
+    FFE_VCALL FFV_DTEXT
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_skillpic - ROWS 16 TO 23 OF THE DISPLAY, SENT (FFV_DTEXT, AL = 4): the
+; skill shot's page's picture when it is up ([ffe_dsig + 1] = 4) - the arrow's
+; two bytes or dark, the three lanes' cells of four, two dark - else all of
+; them dark (the page has come down). The pictures are the table file's
+; (FFW_SKILL): the words' line, six cells of 8 rows x 4 bytes - hollow,
+; bright, dim, then each with the aim in it - and the arrow, 8 rows x 2.
+; [ffe_dsig + 2] = the wanted lane | the blink << 2 | (the notch + 1) << 3.
+; Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffe_skillpic:
+    push ds
+    pop es
+    cld
+    mov di, ffe_spic
+    cmp byte [ffe_dsig + 1], 4
+    je .up
+    xor ax, ax
+    mov cx, 64
+    rep stosw
+    jmp .send
+.up:
+    mov si, [ffe_l + FFL_TEXT]
+    add si, [si + FFW_SKILL]
+    add si, FFW_COLS            ; SI = the cells
+    mov dl, [ffe_dsig + 2]
+    mov dh, dl
+    mov cl, 3
+    shr dh, cl
+    neg dh
+    add dh, 3                   ; DH = the cell aimed at: 2 - the notch (3:
+    xor bx, bx                  ; no pull; -1: the fourth notch, the arrow)
+.c:
+    xor ax, ax                  ; hollow...
+    mov cl, dl
+    and cl, 3
+    cmp bl, cl
+    jne .c1
+    mov al, 64                  ; ...the wanted one dim...
+    test dl, 4
+    jz .c1
+    mov al, 32                  ; ...or bright, with its lamp
+.c1:
+    cmp bl, dh
+    jne .c2
+    add al, 96                  ; (the aim is in it)
+.c2:
+    add ax, si
+    shl bx, 1
+    mov [ffe_sptr + bx], ax
+    shr bx, 1
+    inc bx
+    cmp bl, 3
+    jb .c
+    lea ax, [si + 192]          ; the arrow's rows, or none
+    cmp dh, -1
+    je .c3
+    xor ax, ax
+.c3:
+    mov [ffe_sptr + 6], ax
+    xor bx, bx                  ; BX = 4 x the row
+.r:
+    xor ax, ax
+    mov si, [ffe_sptr + 6]
+    or si, si
+    jz .r1
+    shr bx, 1
+    mov ax, [si + bx]
+    shl bx, 1
+.r1:
+    stosw
+    mov si, [ffe_sptr]
+    add si, bx
+    movsw
+    movsw
+    mov si, [ffe_sptr + 2]
+    add si, bx
+    movsw
+    movsw
+    mov si, [ffe_sptr + 4]
+    add si, bx
+    movsw
+    movsw
+    xor ax, ax
+    stosw
+    add bx, 4
+    cmp bx, 32
+    jb .r
+.send:
+    mov si, ffe_spic
+    mov al, 4
     FFE_VCALL FFV_DTEXT
     ret
 
@@ -3085,6 +3260,7 @@ ffe_keys:
     mov al, FFX_WINDOW
     ret
 .go:
+    call ffa_keys               ; ATTRACT (ffattr.inc): Enter, R, Space there
     xor ah, ah                  ; the sound's keys are the spine's to act on
     FFE_KEY KS_N, 1
     FFE_KEY KS_U, 2
@@ -3098,6 +3274,8 @@ ffe_keys:
     jz .r
     test al, 8                  ; R (the page's key) or Enter, the game over: A
     jz .k8                      ; NEW GAME. Nothing is loaded again: the model
+    cmp byte [ffa_on], 0        ; (ATTRACT: its keys are ffa_keys's, and the
+    jne .k8n                    ; game begins when the view is at the plunger)
     cmp word [ffs_state], FFST_OVER ; is reset where it stands, and the spine
     jne .k8n                    ; starts the table's song from its top
     call ffe_newgame
@@ -3185,6 +3363,8 @@ ffe_newgame:
 ; -----------------------------------------------------------------------------
 ffe_muswant:
     mov bx, [ffe_l + FFL_MUS]
+    cmp byte [ffa_on], 0        ; ATTRACT (ffattr.inc): its song is the game
+    jne .at                     ; over's
     cmp word [ffs_state], FFST_OVER
     jne .live
     mov ax, [ffs_score]
@@ -3226,6 +3406,8 @@ ffe_muswant:
     mov [ffe_mus + 1], al
 .r:
     ret
+
+%include "ffattr.inc"           ; ATTRACT MODE (FLIPPER-SPEC 64)
 
 ; ffe_ownfx - one of THE ENGINE'S OWN effects (FFC_SFX's FFSO_* pairs: sfx.map's
 ; rows with no event number) asked of the frame, by the frame's rule: the
@@ -3801,7 +3983,8 @@ ffe_input:
     FFE_IN KS_LEFT, FFI_NL
     FFE_IN KS_RIGHT, FFI_NR
     FFE_IN KS_UP, FFI_NU
-    ret
+    jmp ffa_input               ; ATTRACT (ffattr.inc): the key that started
+                                ; the game is nobody's until it has come up
 
 ; -----------------------------------------------------------------------------
 ; ffe_play - one image of the real game: the model's steps for it (a whole
@@ -4334,6 +4517,43 @@ ffe_yline:
     mov ax, cx
     ret
 
+; ffe_zone - DI = a line, BX = the card's FFC_DESC: AX = the line the view
+; goes to for it by the camera's rule 3 - the nearest that has DI in the zone,
+; brought to a whole row and kept inside top..bottom; the view's own line
+; when DI is in the zone already. (ffe_camera's, and attract's leave for the
+; plunger: ffattr.inc.) Clobbers CX
+ffe_zone:
+    mov ax, di
+    sub ax, [ffe_cam]           ; AX = where the line is in the view
+    mov cx, [bx + FFP_ROWL]
+    dec cx
+    cmp ax, [bx + FFP_ZT]
+    jge .h1
+    mov ax, di                  ; above the zone: line - ZT, down to a row
+    sub ax, [bx + FFP_ZT]
+    jmp short .h2
+.h1:
+    cmp ax, [bx + FFP_ZB]
+    jg .h1a
+    mov ax, [ffe_cam]           ; in the zone: the view stands
+    ret
+.h1a:
+    mov ax, di                  ; below it: line - ZB, up to a row
+    sub ax, [bx + FFP_ZB]
+    add ax, cx
+.h2:
+    not cx
+    and ax, cx
+    cmp ax, [bx + FFP_TOP]
+    jge .h3
+    mov ax, [bx + FFP_TOP]
+.h3:
+    cmp ax, [bx + FFP_MAXLINE]
+    jle .r
+    mov ax, [bx + FFP_MAXLINE]
+.r:
+    ret
+
 ; =============================================================================
 ; THE CAMERA: the owner's DEAD ZONE (sim/CAMERA.md, which is sim/ffui.js
 ; moveCamera in its mode 1 and moveCameraTo, PORTED LINE FOR LINE; FLIPPER-SPEC
@@ -4415,33 +4635,7 @@ ffe_camera:
     cmp word [ffs_state], FFST_PLAY
     je .vgame
     ; --- 3: no ball in play ----------------------------------------------------
-    mov ax, di
-    sub ax, [ffe_cam]           ; AX = where the line is in the view
-    mov cx, [bx + FFP_ROWL]
-    dec cx
-    cmp ax, [bx + FFP_ZT]
-    jge .h1
-    mov ax, di                  ; above the zone: line - ZT, down to a row
-    sub ax, [bx + FFP_ZT]
-    jmp short .h2
-.h1:
-    cmp ax, [bx + FFP_ZB]
-    jg .h1a
-    jmp .ret                    ; in the zone: the view stands
-.h1a:
-    mov ax, di                  ; below it: line - ZB, up to a row
-    sub ax, [bx + FFP_ZB]
-    add ax, cx
-.h2:
-    not cx
-    and ax, cx
-    cmp ax, [bx + FFP_TOP]
-    jge .h3
-    mov ax, [bx + FFP_TOP]
-.h3:
-    cmp ax, [bx + FFP_MAXLINE]
-    jle .moveto
-    mov ax, [bx + FFP_MAXLINE]
+    call ffe_zone               ; (in the zone: the view's own line - no move)
     ; --- THE MOVE to line AX (the page's moveCameraTo) -------------------------
 .moveto:
 %ifdef FF_TEST
@@ -4934,6 +5128,8 @@ ffe_posed:  db 0                ; a flipper's pose changed since the display
     align 2, db 0
 ffe_dbud:   dw 0                ; the last budget given (the host reads it)
 ffe_dleft:  dw 0                ; PIT counts the frame has left for the display
+ffe_sptr:   dw 0, 0, 0, 0       ; ffe_skillpic: the three cells, the arrow
+ffe_spic:   times 128 db 0      ; ...and the eight rows it sends
 ffe_dpend:  db 0                ; lines to send: 1 the score, 2 and 4 the text
     align 2, db 0
 ffe_msg:    db 0                ; the message showing (0FFh: none)

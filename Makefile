@@ -23725,6 +23725,9 @@ $(BUILD)/fflink.inc: $(BUILD)/ffeng.bin tools/ffshart.py
 	python3 tools/ffshart.py --link $(BUILD)/ffeng.map $@
 $(BUILD)/flipper.bin: apps/flipper/flipper.asm apps/flipper/ffabi.inc apps/flipper/ffsnd.inc drivers/sound/sndpkg.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88fsxw.inc apps/flipper/ffshell.inc apps/os88data.inc $(BUILD)/fflink.inc | $(BUILD)
 	$(NASM) -f bin -w+error -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
+# ATTRACT (FLIPPER-SPEC 64): the engine's attract module, the table's show
+$(BUILD)/ffeng.bin: apps/flipper/ffattr.inc
+$(BUILD)/EVENTHZN.FFT: docs/plans/floppy-flipper/sim/attract.json
 $(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP) $(PKGZBSTAMP)
 	python3 tools/ffsize.py --build $(BUILD)
 	$(OS88PKGB) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-compress $(PKGZBFMT)

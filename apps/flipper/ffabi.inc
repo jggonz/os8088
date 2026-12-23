@@ -111,6 +111,11 @@ FFV_DTEXT   equ 10              ; AL = a line, AH = its shade (1..3), ES:SI =
                                 ; score); lines 1 and 2 are FFW_COLS of the
                                 ; 3 x 5. AL = 3: the mode's clock, CX of its
                                 ; FFW_BAR dots lit (nothing at ES:SI)
+                                ; AL = 4: dot rows 16 to 23 as they are to
+                                ; be, 16 canvas bytes each at ES:SI (the skill
+                                ; shot's page's picture, or dark): only the
+                                ; bytes that differ are marked, and line 2's
+                                ; words are forgotten (FLIPPER-SPEC 58.5)
 FFV_DCLIP   equ 11              ; AL = a clip to start (FFCL_*; AH = ffdmd's
                                 ; FDP_*) -> AX = its frames, 0 when the card
                                 ; has not got it; 0FFh stop the clip (the
@@ -343,7 +348,12 @@ FFW_EV      equ 4               ; word: offset of 3 bytes an event code: its
                                 ; comes down), FFWF_*, its clip (0FFh)
 FFW_WARN    equ 6               ; word: the tilt warning's message (the
                                 ; engine's own: no event has it)
-FFW_SIZE    equ 8
+FFW_SKILL   equ 8               ; word: offset of THE SKILL SHOT'S PAGE
+                                ; (sim/DISPLAY-SKILL.md): its line of words,
+                                ; FFW_COLS; six cells of 8 rows x 4 canvas
+                                ; bytes - hollow, bright, dim, and each with
+                                ; the aim in it; the arrow, 8 rows x 2 bytes
+FFW_SIZE    equ 10
 FFW_LINE    equ 10              ; characters of the score's line (5 x 7 on 6)
 FFW_COLS    equ 16              ; ...and of a line of words (3 x 5 on 4): an
                                 ; objective or a message is two of these
@@ -391,6 +401,26 @@ FFC_RULES   equ 18              ; reserved: the compiled rules script
 FFC_SCENES  equ 19              ; reserved: display scenes and clips
 FFC_MUSIC   equ 20              ; reserved: music
 FFC_LAMPS   equ 21              ; reserved: the lamp list
+; --- ATTRACT (FLIPPER-SPEC 64; apps/flipper/ffattr.inc) -------------------------
+FFC_ATTRACT equ 27              ; a table's ATTRACT SHOW, inline, every card's:
+                                ; sim/ATTRACT.md's bytes as sim/ffattract.py
+                                ; wrote them - byte 1 (the format), byte G,
+                                ; then G groups (FFAG_*) - and after the last
+                                ; group THE DISPLAY'S PAGES: byte P, then P
+                                ; pages of FFAP_SIZE bytes. A table file with
+                                ; no such chunk has no lamp show and no pages
+FFAG_N      equ 0               ; byte: the group's lamps (1 to 16)
+FFAG_PERIOD equ 1               ; byte: images between two steps
+FFAG_PHASE  equ 2               ; byte: 0 to the period - 1
+FFAG_STEPS  equ 3               ; byte: its steps
+FFAG_PAY    equ 4               ; byte: the image of attract its lamps are
+                                ; first set on (1 first: the entry is spread)
+FFAG_LAMPS  equ 5               ; FFAG_N lamp numbers, then FFAG_STEPS words
+                                ; of mask: bit i set = lamp i of the list lit
+FFA_MAXG    equ 16              ; groups the engine runs
+FFAP_WHEN   equ 0               ; byte: 1 = only once a game has been played
+FFAP_TEXT   equ 1               ; two lines of FFW_COLS, as an objective's
+FFAP_SIZE   equ 1 + 2 * FFW_COLS
 FFC_REGIONS equ FFC_COLL        ; (the regions ride in FFC_COLL #1)
 FFT_MAPB    equ 48000           ; a level's map bytes: 160 x 300 cells
 FFT_REGB    equ 12000           ; the regions grid's: 80 x 150
