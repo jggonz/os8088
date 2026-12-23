@@ -868,8 +868,8 @@ ffp_ball_step:
 .fdone:
 ..@ffp_t_flip1:
     ; --- 5. what the ball is over, and the round things that are only there -----
-..@ffp_t_cl:
     cmp word [ffp_vdirty], 0100h ; THE USUAL STEP: the velocity as the limit
+..@ffp_t_cl:                    ; (a mark of its own: the flags are kept)
     jne .cls                    ; left it, the ball where a move found a free
     mov ax, [ffp_ckey]          ; cell: no clamp, no pinch, and in the regions'
     cmp ax, [ffp_rkey]          ; cell it was in, no lookup
