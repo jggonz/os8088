@@ -2,6 +2,7 @@
 ; os8088 - apps/flipper/ffk640.asm - 640K'S OWN CODE (FLIPPER-SPEC 84, 85): what
 ; its table file carries. Not in the package.
 ; =============================================================================
+    cpu 8086
 %define FF_TABINC "ffk640a.inc"
 %include "fftbegin.inc"
 FFT_NFL     equ 4

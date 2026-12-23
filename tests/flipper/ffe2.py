@@ -252,14 +252,15 @@ def trace(card, steps):
         print("     the script met: %d ball(s) saved, %d saved ball(s) lost, %d skill shot(s) settled by "
               "another lane, %d head-on step(s), %d lock(s), %d skill shot(s); the last game is the rattle at %d"
               % (cov["saved"], cov["drain2"], cov["wrong"], cov["headon"], cov["lock"], cov["skill"], RATTLE[card]))
-        lacks = [k for k in NEED if not cov[k]]
-        if lacks:
-            print("  THE SCRIPT DOES NOT MEET: %s (look for seeds again: SEEDS)" % ", ".join(lacks))
-            return False
+        # (a mismatch first: a short script's missing events must not hide one)
         if bad:
             print("  MISMATCH at step %d (input %02x): %s" % (bad["step"], bad["key"],
                   ", ".join("%s model %d guest %d" % f for f in bad["fields"])))
             print("     the step before: %s" % dict(zip(FIELDS, bad["before"] or [])))
+            return False
+        lacks = [k for k in NEED if not cov[k]]
+        if lacks:
+            print("  THE SCRIPT DOES NOT MEET: %s (look for seeds again: SEEDS)" % ", ".join(lacks))
             return False
         print("     all matched")
         g.m.key("Escape")

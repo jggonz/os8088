@@ -1646,7 +1646,7 @@ ff_vgaart:
     ret
 
 ; --- data -----------------------------------------------------------------------
-ff_fname:   db 'EVENTHZN.FFT', 0 ; SHELL: the selected table's (ff_shfname)
+ff_fname:   times 13 db 0       ; SHELL: the selected table's (ff_shfname): 8.3 and its 0
 ff_ldmsg:   db 'Loading the table...', 0 ; SHELL: on the status line
 ff_ptot:    dw 0                ; the bar: clusters to read, read, its pixels
 ff_pdone:   dw 0

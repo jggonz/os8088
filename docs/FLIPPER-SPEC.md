@@ -4615,8 +4615,9 @@ colours go to ember by quarters of the heat. The small cards have the bit alone.
 grows by a table, not `FLIPPER.O88` by one. What two tables use, or a third
 plainly will, is the engine's (`ffeng.asm`, one part); what one table alone does
 is in its own file (section 85). No line of the package names a table, and
-`tools/ffsize.py` fails the build when a part includes a table's source or holds
-its name.
+`tools/ffsize.py` fails the build when a part includes a table's source, or holds
+its name or any `.FFT` file's name. All three were broken on purpose and seen to
+fail.
 
 | the engine has | from |
 |---|---|

@@ -116,6 +116,9 @@ def tables(build, show):
             if name.encode() in b:
                 print("ffsize: %s.bin has the name of a table in it: %s" % (p.stem, name))
                 bad += 1
+        for name in re.findall(rb"[A-Z0-9_]{1,8}\.FFT", b):
+            print("ffsize: %s.bin has a table's file name in it: %s" % (p.stem, name.decode()))
+            bad += 1
     if show:
         print("The tables' code (in their files; behind the engine when one is played):")
         for p in programs():
