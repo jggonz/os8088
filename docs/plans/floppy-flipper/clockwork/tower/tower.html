@@ -514,7 +514,7 @@ const setLook=v=>{look=v;$('look').setAttribute('aria-pressed',v)};
 $('view').onpointerdown=e=>{drag=[e.clientY,cam];setLook(true);e.currentTarget.setPointerCapture(e.pointerId)};$('view').onpointermove=e=>{if(drag)cam=drag[1]-(e.clientY-drag[0])*200/e.currentTarget.clientHeight};$('view').onpointerup=$('view').onpointercancel=()=>drag=null;
 $('whole').onpointerdown=$('whole').onpointermove=e=>{if(e.buttons){setLook(true);const r=e.currentTarget.getBoundingClientRect();cam=(e.clientY-r.top)/r.height*D.h-100}};
 [{title:'Plain steel'},...BALLS].forEach((B,i)=>{const b=document.createElement('button');b.type='button';b.textContent=B.title.charAt(0)+B.title.slice(1).toLowerCase();b.onclick=()=>choose(i-1);$('balls').append(b)});
-let kept=null;try{kept=localStorage.esc_ball??null}catch{}choose(kept===''?-1:Math.max(0,BALLS.findIndex(b=>b.name===kept)),false);
+let kept=null;try{kept=localStorage.esc_ball??null}catch{}const at=n=>BALLS.findIndex(b=>b.name===n);choose(kept===''?-1:at(kept)<0?at('earthshine'):at(kept),false);
 const first=()=>pick(DATA.find(d=>'#'+d.name===location.hash)||DATA[0]);addEventListener('hashchange',first);if(DATA.length){first();requestAnimationFrame(frame)}
 self.__t={g:()=>g,cam:c=>{setLook(true);cam=c},play,back,keys:k=>keys=k,force:f=>f(g)};
 }
