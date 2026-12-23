@@ -219,6 +219,10 @@ FFKF_CLI    equ 2               ; interrupts off from the rise through the
 FFKF_PRE    equ 4               ; FFV_FLIP goes BEFORE the wait: the card
                                 ; takes its start address at the retrace's
                                 ; start or earlier (the VGA: FLIPPER-SPEC 7)
+FFKF_BOX2   equ 8               ; a ball that moves is halved too, its second
+                                ; box written in the next frame's time
+                                ; (FLIPPER-SPEC 67); clear: a view is halved
+                                ; only when no ball moves on the table
 
 ; --- the link block: the words the spine fills and hands to FFE_INIT and
 ; FFV_INIT. Segments are asked for at the launch, after the last claim -------

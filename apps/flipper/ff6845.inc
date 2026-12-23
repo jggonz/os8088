@@ -89,7 +89,7 @@ ffv_hdr:
     dw FV_VRPORT
     dw FV_VRBITS
     dw FV_REFP
-    dw 0                        ; no palette steps; interrupts as they are
+    dw FV_FLAGS                 ; no palette steps; interrupts as they are
     dw 1                        ; the bit is the sync itself
     dw FV_B0                    ; scan lines from the sync's start to the
                                 ; view's first (the 6845's R4, R7 and R9)
@@ -232,7 +232,7 @@ ffv_v_show:
     inc ax
     loop .fill
     mov byte [ffv_hset], 0      ; (no half-view, and no second box: 67)
-    mov word [ffv_box2 + 2 * BX_SIZE], 0
+    mov word [ffv_nbox2], 0
     mov ax, [ffv_top]
     call ffv_start
     call ffv_fine
@@ -390,28 +390,12 @@ ffv_v_half:
     FF_VERB_OUT
 .box:
 ..@ffv_t_hbox0:
-    call ffv_bswap
-    call ffv_boxes
-    call ffv_bswap
+    xor cx, cx
+    xchg cx, [ffv_nbox2]
+    mov di, ffv_bx2
+    call ffv_boxes.of
 ..@ffv_t_hbox1:
     FF_VERB_OUT
-
-; ffv_bswap - the boxes FFV_BALLW writes and the second pair, exchanged.
-; Clobbers AX, CX, SI, DI
-ffv_bswap:
-    mov si, ffv_bx0
-    mov di, ffv_box2
-    mov cx, BX_SIZE + 1         ; two boxes and their count, in words
-.w:
-    mov ax, [si]
-    xchg ax, [di]
-    mov [si], ax
-    inc si
-    inc si
-    inc di
-    inc di
-    loop .w
-    ret
 
 ; ffv_fine - R5, the vertical total adjust: with the fine scroll the picture
 ; is drawn lower by the lines of this row not yet scrolled (the probe's
@@ -1413,15 +1397,12 @@ ffv_v_ballc:
     push ds
     pop es
     test si, FFG_BOX2           ; the second box (FLIPPER-SPEC 67): the first
-    jz .set0                    ; put by, and the other pair of buffers
-    push ax
-    push cx
-    push si
-    call ffv_bswap
-    pop si
-    pop cx
-    pop ax
+    jz .set0                    ; keeps its own, and its count is put by
+    mov di, [ffv_nbox]
+    mov [ffv_nboxa], di
     mov byte [ffv_b2], 1
+    mov word [ffv_bs0], ffv_bx2
+    mov word [ffv_bs1], ffv_bx2 + BX_SIZE
     mov word [ffv_bp0], ffv_buf2
     mov word [ffv_bp1], ffv_buf3
 .set0:
@@ -1605,7 +1586,7 @@ ffv_v_ballc:
     cmp byte [ffv_nv], 0
     jne .w1
     mov si, ffv_o               ; only the old: its rows from the picture
-    mov di, ffv_bx0
+    mov di, [ffv_bs0]
     mov bx, [ffv_bp0]
     call ffv_mkbox
     call ffv_fill
@@ -1616,7 +1597,7 @@ ffv_v_ballc:
     jne .w2
 .alone:
     mov si, ffv_n               ; only the new
-    mov di, ffv_bx0
+    mov di, [ffv_bs0]
     mov bx, [ffv_bp0]
     call ffv_mkbox
     call ffv_fill
@@ -1680,7 +1661,7 @@ ffv_v_ballc:
     mov ax, [ffv_n + SP_B]
 .u4:
     mov si, ffv_u
-    mov di, ffv_bx0
+    mov di, [ffv_bs0]
     mov bx, [ffv_bp0]
     call ffv_mkbox2
     call ffv_fill
@@ -1692,12 +1673,12 @@ ffv_v_ballc:
     cmp ax, [ffv_o + SP_Y0]
     jb .nfirst
     mov si, ffv_o
-    mov di, ffv_bx0
+    mov di, [ffv_bs0]
     mov bx, [ffv_bp0]
     call ffv_mkbox
     call ffv_fill
     mov si, ffv_n
-    mov di, ffv_bx1
+    mov di, [ffv_bs1]
     mov bx, [ffv_bp1]
     call ffv_mkbox
     call ffv_fill
@@ -1705,13 +1686,13 @@ ffv_v_ballc:
     jmp short .t2
 .nfirst:
     mov si, ffv_n
-    mov di, ffv_bx0
+    mov di, [ffv_bs0]
     mov bx, [ffv_bp0]
     call ffv_mkbox
     call ffv_fill
     call ffv_blit
     mov si, ffv_o
-    mov di, ffv_bx1
+    mov di, [ffv_bs1]
     mov bx, [ffv_bp1]
     call ffv_mkbox
     call ffv_fill
@@ -1757,10 +1738,12 @@ ffv_v_ballc:
     and byte [ffv_r0], FFR_ROW0
     jmp short .out3
 .out2:
-    push ax                     ; (the first box is FFV_BALLW's again)
-    call ffv_bswap
-    pop ax
+    mov di, [ffv_nboxa]         ; (the first box is FFV_BALLW's again)
+    xchg di, [ffv_nbox]
+    mov [ffv_nbox2], di
     mov byte [ffv_b2], 0
+    mov word [ffv_bs0], ffv_bx0
+    mov word [ffv_bs1], ffv_bx1
     mov word [ffv_bp0], ffv_buf0
     mov word [ffv_bp1], ffv_buf1
 .out3:
@@ -2083,16 +2066,19 @@ ffv_v_ballw:
 
 ; ffv_boxes - the ball's boxes to the ring, once. Clobbers everything but DS
 ffv_boxes:
-    mov cx, [ffv_nbox]
-    jcxz .x
+    xor cx, cx
+    xchg cx, [ffv_nbox]
     mov di, ffv_bx0
+.of:                            ; (CX of them, from DI)
+    jcxz .x
+.w:
+    push cx
+    push di
     call ffv_boxw
-    cmp word [ffv_nbox], 2
-    jb .w1
-    mov di, ffv_bx1
-    call ffv_boxw
-.w1:
-    mov word [ffv_nbox], 0
+    pop di
+    pop cx
+    add di, BX_SIZE
+    loop .w
 .x:
     ret
 
@@ -2306,9 +2292,13 @@ ffv_nowed:  db 0                ; lines are owed to the glass
     align 2, db 0
 ffv_bx0:    times BX_SIZE db 0
 ffv_bx1:    times BX_SIZE db 0
-ffv_nbox:   dw 0                ; (behind them: ffv_bswap)
-ffv_box2:   times BX_SIZE + 1 dw 0 ; the second pair, and its count
-ffv_bp0:    dw ffv_buf0         ; the buffers FFV_BALLC composes into
+ffv_nbox:   dw 0
+ffv_bx2:    times 2 * BX_SIZE db 0 ; the second pair (FFG_BOX2), and its count
+ffv_nbox2:  dw 0
+ffv_nboxa:  dw 0                ; (the first's, while the second is composed)
+ffv_bs0:    dw ffv_bx0          ; the boxes and buffers FFV_BALLC composes into
+ffv_bs1:    dw ffv_bx1
+ffv_bp0:    dw ffv_buf0
 ffv_bp1:    dw ffv_buf1
 ffv_n:      times SP_SIZE db 0
 ffv_o:      times SP_SIZE db 0

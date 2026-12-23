@@ -410,6 +410,7 @@ ffe_v_frame:
     mov cl, [ffe_set]
     xor ch, ch
     FFE_VCALL FFV_ROWS
+    call ffe_sec                ; (7 rows are 60k clocks: a look after them)
 ..@ffe_t_disp:
     test byte [ffe_set], FFS_PATH
     jnz ..@ffe_t_comp           ; (the scripted path shows the plate)
@@ -422,7 +423,7 @@ ffe_v_frame:
 .disp:                          ; also what points at the one the view gains)
     call ffe_display
 ..@ffe_t_comp:
-    call ffe_sdrain
+    call ffe_sec
     mov si, FFG_NEWVIEW
     cmp byte [ffe_hide], 0
     je .shown
@@ -450,6 +451,9 @@ ffe_v_frame:
     test si, FFG_BOX2
     jnz ..@ffe_t_mid
     mov [ffe_r], al
+    test byte [ffe_hf], 2       ; (the last image's second box, still to go
+    jz ..@ffe_t_mid             ; down: before the wheel and the present)
+    call ffe_sdrain
 ..@ffe_t_mid:
     mov byte [ffe_kmid], 0
     test byte [ffe_set], FFS_RATE2
@@ -1612,9 +1616,11 @@ ffe_wantl:  db 19, 17, 18, 0FFh, 43, 0FFh, 3, 4, 5, 0FFh, 13, 14, 15, 16, 0FFh
 ; =============================================================================
 ; THE SCROLL IN HALF-STEPS (FLIPPER-SPEC 67; the CGA and the Hercules)
 ; =============================================================================
-FFE_HMARG   equ 1200            ; PIT counts to spare after both composes
-FFE_HCOST   equ 4608            ; ...the dearest box to the glass, and more
-FFE_HGUARD  equ 1024            ; ...round the 6845's taking of its registers
+FFE_HMARG   equ 2100            ; PIT counts to spare after both composes
+FFE_HCOST   equ 2304            ; ...ahead of the beam a box must start: it
+                                ; is written top down, about as fast
+FFE_HOPEN   equ 3700            ; the half-view's frame has begun on either card
+FFE_HSHUT   equ 1800            ; ...and the next, a refresh on, has not
 
 ; -----------------------------------------------------------------------------
 ; ffe_half - THIS IMAGE'S STEP IN TWO, when it can be. SI = FFV_BALLC's FFG_*
@@ -1661,6 +1667,10 @@ ffe_half:
     cmp dx, [ffe_dcy]
     je .view                    ; (it lies on the table: it moves with it)
 .ball:
+    test byte [ffe_k + FFK_FLAGS], FFKF_BOX2
+    jz .no
+    cmp byte [ffe_hf], 0        ; (the last one's second box is not down yet)
+    jne .no
     shl di, 1
     jc .no
     add di, ax
@@ -1710,9 +1720,9 @@ ffe_half:
     sub ax, FFE_HCOST
     mov [ffe_bc], ax
 .view:
-    mov ax, 6
-    call .beam
-    mov [ffe_ho], ax
+    push cx
+    call ffe_sdrain
+    pop cx
     mov ax, [ffe_cam]
     sub ax, cx
     jns .d
@@ -1769,11 +1779,10 @@ ffe_sec:
 .t:
     test byte [ffe_hf], 1
     jz .box
-    mov dx, [ffe_ho]            ; the 6845 has begun the half-view's frame...
-    cmp ax, dx
+    cmp ax, FFE_HOPEN           ; the 6845 has begun the half-view's frame...
     jb .x
-    add dx, [ffe_k + FFK_REFP]
-    sub dx, FFE_HGUARD
+    mov dx, [ffe_k + FFK_REFP]
+    add dx, FFE_HSHUT
     and byte [ffe_hf], ~1
     cmp ax, dx                  ; ...and is not about to begin the next (then
     jae .box                    ; FFV_FLIP sets both, for the next image)
@@ -4335,8 +4344,13 @@ ffe_play:
     je .quiet                   ; frame to hand on)
     call ffe_sfxev
 .quiet:
-    call ffe_sec                ; (the last image's second half, when the beam
-    pop cx                      ; allows: a look a step - 67)
+    pop cx
+    test cl, 1                  ; (the last image's second half, when the beam
+    jz .nsec                    ; allows: a look every second step - 67)
+    push cx
+    call ffe_sec
+    pop cx
+.nsec:
     loop .s
 .place:
     ; A LONG IMAGE (FLIPPER-SPEC 24): its steps ended more than a refresh
@@ -5562,7 +5576,6 @@ ffe_ct:     dw 0                ; its composes began, counts from the present
 ffe_hd:     dw 0                ; the lines its half-step left to go
 ffe_mx:     dw 0                ; the ball's place halfway
 ffe_my:     dw 0
-ffe_ho:     dw 0                ; the view's: not before this...
 ffe_bo:     dw 0                ; the box's: not before this...
 ffe_bc:     dw 0                ; ...nor, until the beam has passed, after this
 ffe_shown:  dw 0                ; the top line of the view on the glass
