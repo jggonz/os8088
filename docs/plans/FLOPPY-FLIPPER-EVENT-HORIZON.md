@@ -5,8 +5,8 @@
 was argued; positions and rules moved in play, and what the table does now is
 `floppy-flipper/sim/RULES.md` and FLIPPER-SPEC. Of the brief:
 
-- **Under way:** the finale of section 6.3; the bonus counted out; high scores
-  with initials.
+- **Built last, on 2026-12-23:** the finale of section 6.3; the bonus counted out; high
+  scores with initials.
 - **Left out by the owner:** Spaghettification as a video game (its targets score
   2,500 each instead), for want of memory and disk.
 - **Not built, and nobody has asked for them since:** the extra ball and the

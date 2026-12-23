@@ -836,3 +836,20 @@ against the picture with none wrong.
 - **One key release that goes missing** on the VGA was chased for an hour and
   not caught. Help was made not to need it.
 
+### The third lock means something
+
+- **The third lock used to say SINGULARITY and put the locks back to nothing.** Now the
+  lights go out, the disk turns the other way and goes dim, comes up blue, and the three
+  probes you locked are let go, one by one.
+- **The hole is a dare.** Falling in ends a probe and pays 20,000, and 10,000 more for each
+  jackpot it has made. Taken at once it is the worst use of a probe.
+- **Two cards had no turning disk.** The CGA's and the Hercules's black hole had stood still
+  since the first day and nobody had said so. Making it turn cost six clusters of disk.
+- **A test that starts anywhere.** Playing whole games reached two modes of five. Writing
+  the same chosen state into the game and its model reached the rest: 582 starts, and not
+  one fault in either table's rules.
+- **An EGA was black.** Three registers of the CGA's chip mean something else on an EGA. It
+  had been written down for a week as "not looked at".
+- **The tests had to be broken to be believed.** 873 changes were made to one model, one at a
+  time, to see which the tests noticed. The first run missed a lane change with its
+  lamps lit; that has a test now.

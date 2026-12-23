@@ -1,5 +1,9 @@
 # Event Horizon: attract mode
 
+> The page this file speaks of was `sim/flipper.html`, with `ffattract.js`, `ffhelp.js` and
+> `web_check.js`; since 2026-12-23 it is `../web/` (`web/tables/event-horizon/table.js`, checked by
+> `web/webcheck.js`). The rule below is the same.
+
 The owner asked for it (2026-12-22): "When a game is not playing, scroll up
 at 1x speed, stop at the top for 1/2 second, scroll down, stop 1/2 second,
 repeat. Quickly blink all of the option lights in sequences (within their own

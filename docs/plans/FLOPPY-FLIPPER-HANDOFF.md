@@ -21,8 +21,7 @@ below may be those before it.
   the window `ffshell.asm` / `ffshell.inc`). Contract: `docs/FLIPPER-SPEC.md`.
 - **The table track:** `docs/plans/floppy-flipper/` - the host model
   (`sim/ffsim.py`, `sim/ffsim.js`), the art (`ehart.py`), prop strips
-  (`sim/props.py`), the browser build (`sim/build_web.py` writes
-  `sim/flipper.html`), and `sim/CHANGES.md`, which lists what an engine must
+  (`sim/props.py`), the browser page (`web/`), and `sim/CHANGES.md`, which lists what an engine must
   port, newest first.
 - **The table file:** `tools/fftable.py` builds `build/EVENTHZN.FFT` from
   the table track's files. `make flipperdisk` builds the game disks.
@@ -31,9 +30,10 @@ below may be those before it.
   palette, clips, words), `ffe8.py` (palette cycles), `ffe9.py` (the
   displays against a model), `ffe10.py` (attract), `ffocc.py` (the cover),
   `ffcam.py`, `ffe11.py` (help), `ffe12.py` (the half-steps), `ffe13.py` (lamp
-  pairs). All are soak rows, one a card: `python3 tools/os88test.py soak -k
+  pairs), `fffin.py` (the finale), `ffhs.py` (scores and options), `ffstage.py` and
+  `ffgaps.py` (staged states, coverage), `ffe18.py` (a whole game). All are soak rows, one a card: `python3 tools/os88test.py soak -k
   'flipper-*' --marty-jobs 3`, 13 minutes. The game opens in attract: Enter starts a game. Host side:
-  `sim/checks.py`, `sim/trace_check.js`, `sim/web_check.js`.
+  `sim/checks.py`, `sim/trace_check.js`, `web/webcheck.js`.
 - **Browser page:** https://claude.ai/artifact/DnVbKFGitZDdUn2jaXs57c, public, every
   table on one page (the owner, 2026-12-23: "Page can replace the public one").
   It is `docs/plans/floppy-flipper/web/site/`'s three files as they are, built by
@@ -171,29 +171,37 @@ sitting fetches it: 2.8 s more on a CGA floppy, by that session's figure).
 If a round's report is missing, read `git log` and the FLIPPER-SPEC section
 above for what it finished; nothing else of it exists.
 
-## The round in hand (from 2026-12-23, on 51a8a1d0f, the speed round in)
+## The round of 2026-12-23, evening: done
 
-Four pieces, each in a worktree of its own, merged here as they are done:
+On `floppy-flipper`; each has its FLIPPER-SPEC section.
 
-| piece | what |
-|---|---|
-| finale | the Singularity as the owner decided it: the third lock begins it, the disk turns back, dims and comes up in other colours, and the three locked probes are played one after another from their locks. FLIPPER-SPEC 94 |
-| scores | for every table: the bonus counted out, the three best scores with initials, and options made real (balls a game 3 or 5, tilt, a second set of keys with the arrows as flippers); Camera and Difficulty leave the window. FLIPPER-SPEC 95 |
-| web | one browser page for every table, in the style of 640K's, with a table picker for about ten |
-| gaps | what no trace reaches, in both tables, staged and compared; the game looked at on 86Box's EGA, CGA, Hercules and VGA machines. FLIPPER-SPEC 97 |
+- **The finale** (94): the third lock begins the Singularity.
+- **Scores and options** (95), every table: the bonus counted out; three best scores with
+  initials; balls a game, tilt, "The arrows flip". Camera and Difficulty are gone.
+- **The browser page** (96): every table on one page, public.
+- **What the tests reach** (97): staged states, a coverage list, a whole game by keys, and the
+  game on 86Box's XT, 5150, 286 and 386. An EGA was black and plays now.
 
-**The owner's answers of 2026-12-23** to the survey of what was left: no video game
-on the display, no demos and no second player for the first release; the hole's
-ring blinks fast, as the game has it; the newest message replaces the last, as the
-game has it; rules stay code in each table's file; the game does not ship until
+**In hand:** "ball every refresh" chosen by the machine's own speed, and the scroll by lines
+at every refresh on CGA and Hercules (99). The 640K session is at the flippers' feel on a slow
+VGA (the frames of a strike); the clockwork session is putting ESCAPEMENT into the engine
+(110 and up).
+
+**The owner's answers of 2026-12-23:** no video game on the display, no demos and no second
+player for the first release; the hole's ring blinks fast and the newest message replaces the
+last, as the game has it; rules stay code in each table's file; the game does not ship until
 the tables are done and it has videos and a manual.
 
-**Still nobody's:** an EGA arm of its own; a real 5150 and a real 6845; the extra ball,
-the mystery award and the moon as a jackpot, which the brief had.
+**Room is short:** the 360KB disks are at 350 (Event Horizon) and 351 (640K) of 354 clusters,
+the test engine near its 65,024 bytes.
+
+**Still nobody's:** an EGA arm of its own; a real 5150, a real 6845 and a real EGA; anybody
+listening to the sound; the extra ball, the mystery award and the moon as a jackpot, which
+the brief had.
 
 ## Not done
 
-See the round in hand, above.
+See the round above.
 
 **Faults and debts:**
 
@@ -284,7 +292,7 @@ and is closed.
    `python3 sim/ffcover.py`, `python3 sim/ffattract.py`,
    `python3 sim/ffhelp.py --render`, `python3 sim/checks.py`,
    `python3 sim/make_trace.py 60000`, `node sim/trace_check.js`,
-   `python3 sim/build_web.py`, `node sim/web_check.js`.
+   `python3 web/mkpage.py`, `node web/webcheck.js`.
 4. An engine round holds: the step trace over 60,000 steps on all three
    cards, `--played` 0 wrong, `--camera` 0 different,
    `ffe1.py` 0 wrong, `ffe7.py` and `ffe8.py` passing, late frames reported.
