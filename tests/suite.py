@@ -28170,10 +28170,6 @@ def _box86_ports(base):
                   "86Box")
 
 
-_PORTED_FROM = FAST + FULL + SOAK   # (a few soak-tier rows sit in the FAST list)
-SOAK += _mega_ports(_PORTED_FROM) + _box86_ports(_PORTED_FROM)
-
-
 # -----------------------------------------------------------------------------
 # FLOPPY FLIPPER, Event Horizon (docs/FLIPPER-SPEC.md 68.3): the checks under
 # tests/flipper/, a row a card. THE SECS were taken on MartyPC with three
@@ -28330,6 +28326,10 @@ SOAK += (
           "the ball halfway, then the whole line, no torn frame, and none "
           "halved with the fine scroll off (FLIPPER-SPEC 67)",
           (("cga", 45), ("herc", 45))))
+
+
+_PORTED_FROM = FAST + FULL + SOAK   # (Floppy Flipper's rows with them; a few soak-tier rows sit in the FAST list)
+SOAK += _mega_ports(_PORTED_FROM) + _box86_ports(_PORTED_FROM)
 
 
 def _shared(rows, groups):

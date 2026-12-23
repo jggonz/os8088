@@ -87,7 +87,12 @@ class Run:
     def press(self, what, key="KeyR"):
         """The key, and the window's own work with it over. -> guest seconds"""
         m, t0 = self.m, self.m.status()["cycles"]
-        m.key(key); M.guest_sleep(m, 0.3)
+        if key == "mouse":                           # on the button itself, where the window says it is
+            x0, y0, x1, y1 = struct.unpack("<4H", m.read(m.lin(self.g.word(self.g.at("ff_wds")), 0) + ffe1.syms("ffshell")["ffw_brects"] + 16, 8))
+            self.g.ui.mo.click((x0 + x1) // 2, (y0 + y1) // 2)
+        else:
+            m.key(key)
+        M.guest_sleep(m, 0.3)
         try:
             self.g.ui._ui_done(what, limit=60)
         except M.MartyError:                         # (it never came back: where it is)
@@ -159,9 +164,9 @@ def flow(card):
     with booted(card, home) as ui:
         r = Run(ui, card); r.cur = home
         r.shot("open"); c0 = r.claims()
-        t = r.press("first")
+        t = r.press("first", "mouse")
         c1 = r.claims()
-        r.say("the first press: change the disk (%.1f s)" % t, r.st() == ("CHANGE", 1, 0), r.st())
+        r.say("the first press, on the button: change the disk (%.1f s)" % t, r.st() == ("CHANGE", 1, 0), r.st())
         kept = sum(c1) - sum(c0)
         r.say("...and what is held is the engine and under 21KB", 54 * 1024 < kept < 75 * 1024 + 512, (c0, c1))
         r.shot("change")
@@ -209,8 +214,8 @@ def states(card):
         m.key("KeyO"); M.guest_sleep(m, 0.7); m.key("Escape"); M.guest_sleep(m, 0.7)
         r.shot("greyed")
         dis = m.read(m.lin(g.word(g.at("ff_wds")), 0) + ffe1.syms("ffshell")["ffw_bflg0"] + 4, 2)
-        m.key("KeyR"); M.guest_sleep(m, 2)
-        r.say("no memory for it: greyed, and R does nothing", dis != b"\0\0" and r.claims() == c0 and r.st() == ("-", 1, 0), (dis, r.st()))
+        r.press("greyed", "mouse"); r.press("greyed")
+        r.say("no memory for it: greyed, and neither it nor R does anything", dis != b"\0\0" and r.claims() == c0 and r.st() == ("-", 1, 0), (dis, r.st()))
         m.write(g.at("ff_need"), need)
         m.key("KeyO"); M.guest_sleep(m, 0.7); m.key("Escape"); M.guest_sleep(m, 0.7)
         r.swap(tabs)
