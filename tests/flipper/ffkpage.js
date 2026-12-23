@@ -1,7 +1,7 @@
 /* 640K's displays as the page has them (docs/plans/floppy-flipper/k640/k640.html, which the owner has played), an
  * image at a time: what tests/flipper/ffk2.py --displays holds the guest's to.
  *
- *     node ffkpage.js < {"card", "rate", "per", "images", "seed", "stage": [[image, {field: value}], ...],
+ *     node ffkpage.js < {"card", "rate", "per" (4), "images", "seed", "stage": [[image, {field: value}], ...],
  *                        "hold": [[first, last, keys], ...]}  > JSON
  *
  * The page's own scripts run as they are, without a browser: its model steps, its player holds the keys, its
@@ -60,7 +60,7 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
       if ("x" in f) { g.S.reg = 0; g.S.fside = [0, 0, 0, 0]; }
     }
     const h = q.hold.find(([a, b]) => i >= a && i < b), keys = h ? h[2] : g.bot.keys() & 7;
-    for (let j = 0; j < q.per; j++) g.step(keys);
+    for (let j = 0, n = g.S.steps_a_frame(); j < n; j++) g.step(keys);              // (five in Turbo, as the image begins)
     const S = g.S, x = S.x;
     g.halted = S.state === M.ST_FREEZE && S.clip === 5;
     g.tickPages(q.per / q.rate);

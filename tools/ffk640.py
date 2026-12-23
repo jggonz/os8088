@@ -115,6 +115,9 @@ def model_check():
             bad.append("CL_" + n[5:])
         if n[:5] in ("FFKD_", "FFKP_") and getattr(ksim, n[5:]) != v:
             bad.append(n[5:])
+    k = ksim.build_constants(F.RATES["vga"], t)
+    if (A["FFK_STEPS"], A["FFK_TURBO"]) != (k["STEPS"], k["STEPS_TURBO"]):
+        bad.append("STEPS or STEPS_TURBO")
     if A["FFK_PARTSMAX"] != ksim.PARTS_MAX or A["FFK_NOLIT"] != ksim.NOLIT:
         bad.append("PARTS_MAX or NOLIT")
     if (t["cols"], t["rows"], t["reg_cols"], t["reg_rows"], t["cell"]) != (160, 300, 80, 150, [2, 2]):

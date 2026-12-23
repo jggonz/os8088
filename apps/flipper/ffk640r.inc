@@ -169,6 +169,7 @@ ffk_program:
 ; ffk_turbo_off. Clobbers AX
 ffk_turbo_off:
     mov word [ffs_turbo], 0
+    mov word [ffq + FFQ_STEPS], FFK_STEPS
     FP_EMIT FFEV_TURBOOFF
     ret
 
@@ -264,6 +265,7 @@ ffp_rules:
     cmp word [ffs_hot], 0
     jne .h2
     mov word [ffs_turbo], 1
+    mov word [ffq + FFQ_STEPS], FFK_TURBO ; (five steps for four, from the next image)
     FP_EMIT FFEV_TURBOON
 .events:
     ; --- the step's events, and those they raise --------------------------------

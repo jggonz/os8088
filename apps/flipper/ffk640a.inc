@@ -199,6 +199,8 @@ FFKP_RECALC equ 4
 FFKP_SAVER  equ 5
 FFKP_BOOTED equ 6
 FFK_PARTSMAX equ 9
+FFK_STEPS   equ 4               ; the model's steps a frame (STEPS), and in Turbo
+FFK_TURBO   equ 5               ; (STEPS_TURBO)
 FFK_NOLIT   equ 7
 FFK_ALLHI   equ 00FFh           ; every chip up: 24 bits
 

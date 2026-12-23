@@ -1479,6 +1479,23 @@ ffv_drowv:
     mov [ffv_pp + FV_DOWE + 2], si
     ret
 
+%ifdef FD_HERC
+; ffv_dbud - AX = a budget in the engine's units, 512 clocks each here: in what a unit
+; costs, 292 (FLIPPER-SPEC 87.1: a row 126 a unit into the picture, and its card rows
+; to the glass about as much again), while a dot row is not every one of its lines.
+; Clobbers BX
+ffv_dbud:
+    cmp byte [ffv_dmode], FDM_ALL
+    je .r
+    mov bx, ax
+    shr bx, 1
+    add ax, bx
+    shr bx, 1
+    add ax, bx
+.r:
+    ret
+%endif
+
 ; FFV_DSHOW - AX = the budget, ffdmd's units: a clip's next frame when it is
 ; due, then dirty rows. After FFV_ROWS (the view it is told - [ffv_new] - is
 ; the one the display is chosen by)
@@ -1497,6 +1514,9 @@ ffv_v_dshow:
     mov byte [ffv_dlv], 0       ; (a new image: FFV_DLATE's one go at the
     call ffv_dfront             ; display shown; a clip's frame)
     jne .out
+%ifdef FD_HERC
+    call ffv_dbud
+%endif
     call fd_write
 .out:
     mov al, [fd_play]           ; (the clip's state, and the rows still
@@ -1518,6 +1538,9 @@ ffv_v_dshow:
 ffv_v_dlate:
     FF_VERB_IN
     cld
+%ifdef FD_HERC
+    call ffv_dbud
+%endif
 ..@ffv_t_dlate0:
     cmp byte [ffv_dcur], 0FFh
     je .no

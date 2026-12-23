@@ -4827,6 +4827,13 @@ the model faster (section 78).
 
 ## 75. The frame
 
+**Turbo is five steps for four**: the rules write `[ffq + FFQ_STEPS]` with
+`ffs_turbo`, 5 or 4, and `ffe_play` and the camera read it as they do for any table;
+the image Turbo begins in has its four. With an image a refresh the frame's first
+has two and its second three. What is seen and not played - the lamps' and props'
+clock, the displays' - is told four of the five (`ffk_real`), as in the page. The
+display check replays a game through three Turbos, steps and places the same.
+
 - **The ball is drawn** loose, on the bus and stopped by a hold; at the
   keyboard, along a path, in the drive and lost it is not (`ffk_where`). A
   ball that is a signal is still where the camera goes, so the view climbs
@@ -4906,7 +4913,6 @@ game to game; the rest is by table:
 | the ball's swap | a second frame set, 28.5KB, VGA alone, and its 16 colours: the segment the module reads its frames from, changed at an image's edge | a sixth claim |
 | the props | `KPROPS.md`'s list | `ffe_props` in `ffk640p.inc`; `ffe_ol` has room for every sprite |
 | the music's fittings | four fittings that share their bar lines, by the SOUND card; the bank and song in `k640/music` | `MUSWANT`; `FFC_MUSIC` |
-| Turbo's 5 steps for 4 | `FFQ_STEPS_TURBO` is in the constants. At every refresh it is two images of 5 / 2 | `ffe_play`, where it reads `FFQ_STEPS` |
 | SCREEN SAVER | the palette's dark state and what is touched lit | with the VIDEO palettes |
 | attract | a show (`FFC_ATTRACT`) and three hooks | `ABEGIN`, `ALAMP`, `ATARGET`; without a show there is none |
 
@@ -5217,7 +5223,7 @@ is there once, and a picture is stored as it is laid. The tool also draws them b
 `python3 tools/ffpages.py --selfcheck` holds 972 drawings to `kclips.py`'s own.
 
 **A page is drawn in the table's room**, a canvas of 384 bytes, while the old one
-stands, and then goes to the module eight rows an image. From then on an op that
+stands, and then goes to the module four rows at a time. From then on an op that
 shows a figure or blinks is looked at, and drawn again when what it shows is
 another: a score by the figures that differ, a bar by the difference, and only the
 bytes that were drawn go. Three verbs of `FFV_DTEXT` do that (5, 8, and 7, which
@@ -5237,7 +5243,7 @@ for the clip a step wants.
 | a line of small words | 7,300 | 10,300 |
 | a score, drawn whole / by what differs | 13,600 | 21,200 / about 7,000 |
 | a card slot | 5,400 | 5,700 |
-| eight rows to the module | 12,300 | 12,400 |
+| four rows to the module | 6,200 | 6,200 |
 | the look at a page that stands | 1,200 and 500 a figure | |
 
 ## 87. What 640K's displays show (`ffk640w.inc`)
@@ -5247,7 +5253,8 @@ Ported from the page the owner has played (`k640/page/kpage.js`: `say`, `tickPag
 objective and the status page by turns, four seconds and two; Turbo's page by turns
 with both; the bus's page with the ball on it; the bonus counting; at the game's end
 the score, the new best if it is one, the best. The clock is the model's steps, so a
-pause stops it. The best score a table came with is 640,000.
+pause stops it. Turbo does not hurry it: four of its five steps are counted. The best
+score a table came with is 640,000.
 
 - **The clips are asked for by `ffs_clip`**, which says which clip a hold is for
   (`k640/MODEL.md` 3): a clip begins with its hold and ends with it, and a lost
@@ -5268,13 +5275,34 @@ must be the page's frame for frame, and the glass what the module holds.
 
 | 2026-12-23, half refresh | VGA | CGA | Hercules |
 |---|---|---|---|
-| images; pages met; clips | 7,573; 50; 9 | 6,491; 48; 9 | 5,409; 47; 9 |
-| dots all the page's of now | 82% | 93% | 93% |
-| ...of the last half second | 96% | 99.9% | 99.8% |
-| a clip's frames right | all but one | all | all |
-| the glass is the layer's | 228 of 228 | 314 of 315 | 232 of 232 |
-| late frames in that game, and with the displays dark | 350, 215 | 81, 40 | 89 |
-| late frames in `--frames`' game of 768 | 40 (23 before) | 8 | 10 |
+| images; pages met; clips | 7,573; 50; 9 | 6,491; 49; 9 | 5,409; 48; 9 |
+| dots all the page's of now | 85% | 93% | 92% |
+| ...of the last half second | 99% | 99.8% | 99.9% |
+| a clip's frames right | all but two | all | all |
+| the glass is the layer's | 364 of 364 | 336 of 337 | 304 of 304 |
+| a row in the view waits over half a second, images | 501 (7%) | 22 | 48 |
+| late frames in that game, and with the displays dark | 335, 215 | 105, 40 | 83 |
+| late frames in `--frames`' game of 768 | 38 (23 before) | 8 | 9 |
 
-A VGA has the least time left, and MartyPC's is a floor: there a page can stand a
-second late when a ball is cradled.
+### 87.1 Why a page waited, and what gave
+
+A ball cradled on a flipper leaves the VGA 30k clocks an image and was not it. The
+waits were in open play with the view moving, a page changing every few seconds:
+
+- **The writer was charged too much.** A row costs 120 clocks a unit on the VGA and
+  126 on the Hercules (and its card rows to the glass about as much again); it was
+  reckoned at 256 and 512. A score is seven rows that go together, so on a Hercules
+  57k clocks left were 112 units where it asks 168, and it never went. The modules
+  now take the engine's units at 146 and 292 (`ffv_dbud`), when a dot row is not
+  every one of its lines.
+- **A group that waits has its turn after half a second** (section 48) only when
+  nothing else had been written: the ball on the bus's page and a program's bar are
+  rows in every image. Now a call that leaves a group waiting counts as well.
+- **The lamps, the loose things and the colours give way** in two images of three
+  while a page is being drawn or its rows wait, on the VGA (`ffk_props`).
+
+Event Horizon has the first two: its Hercules check's misses went from 16 images to
+7 of 1,660, and its late frames from 17 to 14 to 17 of 768 in three runs.
+
+What is left is the VGA's own: its loose things, props and colours take 25k to 45k
+clocks of an image while the view moves, and a page on both displays is 140k.

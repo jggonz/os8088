@@ -2484,6 +2484,8 @@ ffe_play:
     test byte [ffe_set], FFS_RATE2
     jz .n
     shr cx, 1
+    jnc .n
+    add cl, [ffe_field]         ; (an odd one is the frame's second image's)
 .n:
     test byte [ffe_set], FFS_STILL
     jnz .place

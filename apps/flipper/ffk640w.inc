@@ -2,7 +2,8 @@
 ; os8088 - apps/flipper/ffk640w.inc - WHAT 640K's DISPLAYS SHOW (FLIPPER-SPEC 87):
 ; which page, the messages that wait their turn, the figures, the clips. PORTED
 ; from k640/page/kpage.js (say, tickPages, pageNow, objective, values: the page the
-; owner has played); its clock is the model's steps, so a pause stops it.
+; owner has played); its clock is the model's steps (four for
+; Turbo's five), so a pause stops it.
 ; ffpages.inc draws the pages.
 ; =============================================================================
 %define FFG_VAL ffkw_val
@@ -385,6 +386,8 @@ ffkw_pageq:
     mov ax, cx
     xchg cx, [ffkw_t]
     sub ax, cx
+    mov bx, ffk_rem + 2
+    call ffk_real
     push ax                     ; (steps since the last image's)
     mov ax, 21                  ; THE BLINK: 0.164 s a half
     mul word [ffe_rate]

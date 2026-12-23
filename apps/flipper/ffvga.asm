@@ -1478,13 +1478,15 @@ ffv_v_dlate:
 ..@ffv_t_dlate1:
     FF_VERB_OUT
 
-; ffv_dbud - AX = a budget in the engine's units, 256 clocks each: in the VGA's, half
-; as many again while a dot row is one line. Such a unit is 67 to 120 clocks here
-; (measured, a floor) and is reckoned at 171 (FLIPPER-SPEC 87.1). Clobbers BX
+; ffv_dbud - AX = a budget in the engine's units, 256 clocks each: in the VGA's, 146,
+; while a dot row is one line. Such a unit is 67 to 120 clocks here (measured, a
+; floor: FLIPPER-SPEC 87.1). Clobbers BX
 ffv_dbud:
     cmp byte [fd_nl], 1
     jne .r
     mov bx, ax
+    shr bx, 1
+    add ax, bx
     shr bx, 1
     add ax, bx
 .r:

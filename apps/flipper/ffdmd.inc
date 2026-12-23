@@ -1411,6 +1411,7 @@ fd_write:
     cmp al, [fd_nd0]
     jne .wait
     mov bp, dx
+    mov byte [fd_starve], 0     ; (its turn is had)
     jmp short .fits
 .wait:
     cmp byte [fd_skip], 0xFF    ; it waits, whole
@@ -1476,11 +1477,13 @@ fd_write:
     pop bp
     mov al, [fd_nd0]
     sub al, [fd_nd]
-    mov ah, 0                   ; (MOV: the flags are the SUB's. It was XOR,
-    jz .hungry                  ; which made every call a hungry one - the
-    mov byte [fd_starve], 0     ; count never came back to 0, and half a
-    jmp short .none             ; second into a game every group that did not
-.hungry:                        ; fit went "all the same": FLIPPER-SPEC 51)
+    mov ah, 0                   ; (MOV: the flags are the SUB's. An XOR made
+    jz .hungry                  ; every call a hungry one: FLIPPER-SPEC 51)
+    cmp byte [fd_skip], 0xFF    ; (rows went, and a group waits still: hungry
+    jne .hungry                 ; too, or small rows that change in every image
+    mov byte [fd_starve], 0     ; keep a line from ever having its turn: 87.1)
+    jmp short .none
+.hungry:
     cmp byte [fd_nof], 0        ; (...and such a call is not a hungry one: the
     jne .none                   ; frame's own call counts those)
     cmp byte [fd_starve], 0xFF

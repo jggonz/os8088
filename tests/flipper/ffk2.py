@@ -234,7 +234,7 @@ A = kchecks.Auto(S, 8)
 inputs, snaps = [], []
 for i in range(images):
     k = A.keys()
-    for j in range(per):
+    for j in range(S.steps_a_frame() * per // S.K["STEPS"]):       # (five in Turbo)
         S.step(k)
     inputs.append(k)
     snaps.append([S.x, S.y, S.vx, S.vy])
@@ -735,7 +735,7 @@ def displays(card, secs=None):
         stage, edges = {}, struct.unpack("<HH", m.read(g.eat("ffp_sg1"), 2) + m.read(g.eat("ffp_sb1"), 2))
         for i, f in ref["stage"]:
             stage.setdefault(i, {}).update(f)
-        bss, lag, bad, pages, clips, cbad, hist, off, late_, most, other, apart, glass, was_, shot, before, owed, waits = g.vat("ffv_dbss"), {}, 0, {}, {}, [], [], 0, [], RATE[card] // 8, [], None, [0, 0], None, {}, None, 0, {}
+        bss, lag, bad, pages, clips, cbad, hist, off, late_, most, other, apart, glass, was_, shot, before, ages, waits = g.vat("ffv_dbss"), {}, 0, {}, {}, [], [], 0, [], RATE[card] // 8, [], None, [0, 0], None, {}, None, [0] * 24, {}
         for i, (keys, page, a, b, state, x, y, score, over_, dots, more) in enumerate(ref["images"]):
             if i in stage:
                 f = stage[i]
@@ -747,6 +747,8 @@ def displays(card, secs=None):
                         put("ffkw_%s0" % k, struct.pack(fmt, *v)[:1 if k == "ball" else 4])
                 if "x" in f:
                     put("ffe_tjk", b"\1")
+                if "turbo" in f:                       # (its rules set the steps with it)
+                    m.write(g.eat("ffq") + T.A["FFQ_STEPS"], struct.pack("<H", 5 if f["turbo"] else 4))
                 if "gate" in f:                        # (what a fast move asks first: the door's and the bank's edges)
                     put("ffp_sg1", struct.pack("<H", 0 if f["gate"] else edges[0]))
                 if "drops" in f:
@@ -796,8 +798,9 @@ def displays(card, secs=None):
                     cbad.append((i, over_, clip))
                 else:
                     clips[name] = clips.get(name, 0) + 1
-            nd = m.read(g.vat("fd_nd"), 1)[0] if clip == 0xFF else 0
-            owed = owed + 1 if nd else 0
+            sp = m.read(bss + 768, 48) if clip == 0xFF and not m.read(g.vat("ffv_dnone"), 1)[0] else b"\xff" * 48
+            ages = [ages[r] + 1 if sp[2 * r + 1] != 0xFF else 0 for r in range(24)]
+            owed = max(ages)                           # (the row of a display in the view that has waited longest)
             waits[owed // most] = waits.get(owed // most, 0) + 1
             # THE GLASS, one image in five: a display in the view whose rows have all
             # been written, over two images that changed nothing, is the layer's dots
@@ -868,8 +871,8 @@ def displays(card, secs=None):
             else:
                 runs.append((i, i, page, k))
         print("     more than half a second behind: %d images, in %d runs: %s" % (len(late_), len(runs), runs[:40]))
-        print("     the glass: %d looks at a display that stands, %d not the layer's; images with rows of it waiting, by how many half "
-              "seconds they had: %s" % (*glass, dict(sorted(waits.items()))))
+        print("     the glass: %d looks at a display that stands, %d not the layer's; the longest a row of one in the view has waited, in half "
+              "seconds, images: %s" % (*glass, dict(sorted(waits.items()))))
         print("     the clips, images right: %s; wrong: %d%s" % (clips, len(cbad), " (image, the page's, the guest's: %s)" % cbad[:12] if cbad else ""))
         print("     never met: %s" % ", ".join(sorted(set(names) - set(pages))))
         print("     met latest: %s" % ", ".join("%s %d" % (k, min(v)) for k, v in sorted(pages.items(), key=lambda q: -min(q[1]))[:8]))

@@ -1215,6 +1215,7 @@ ffp_step:
 ; ffx_reset - KSim.reset(): a new game (the state is all 0: ffp_reset)
 ; =============================================================================
 ffx_reset:
+    mov word [ffq + FFQ_STEPS], FFK_STEPS
     xor ax, ax
     mov si, ffo + FFO_WAIT
     call ffk_put

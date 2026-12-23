@@ -244,9 +244,11 @@ ffe_props:
     mov byte [ffk_halt], 1
     mov byte [ffk_busy], 0
     call ffk_haltop             ; (HLT blinks, and nothing else)
-    jmp short .q
+    jmp .q
 .go:
     mov byte [ffk_halt], 0
+    mov bx, ffk_rem
+    call ffk_real
     add [ffk_t], ax
     call ffk_skin
     call ffk_chips              ; first: a chip's socket is what is under it
@@ -315,6 +317,23 @@ ffe_props:
     mov byte [ffk_cwait], 0
 .col:
     jmp ffk_colours
+
+; ffk_real - AX = steps gone by -> AX = as many of a clock that Turbo does not hurry:
+; four for five. BX = the word of what is left over. Clobbers DX
+ffk_real:
+    cmp word [ffs_turbo], 0
+    je .r
+    shl ax, 1
+    shl ax, 1
+    add ax, [bx]
+    xor dx, dx
+    push cx
+    mov cx, FFK_TURBO
+    div cx
+    pop cx
+    mov [bx], dx
+.r:
+    ret
 
 ; ffk_skin - WHICH BALL (FLIPPER-SPEC 83): the bit; the phosphor while Turbo is in
 ; and through SCREEN SAVER. The change is a flare; where it lies and how it has
@@ -1211,6 +1230,7 @@ ffk_vinit:
 ffk_shown:  dw 0FFFFh, FFK_ALLHI ; the chips as the glass has them
 ffk_play:   dw 0                ; FFKY_*, here
 ffk_t:      dw 0                ; the props' clock, and the model's when it was
+ffk_rem:    dw 0, 0             ; (ffk_real's: the props', the displays')
 ffk_was:    dw 0                ; last looked at
 ffk_sq:     times FFKN_N dw 0   ; a play list: where it is (0: it is not
 ffk_sq0:    times FFKN_N dw 0   ; running), its top, when the pose ends
