@@ -180,10 +180,16 @@ class Show:
                     elif p != R.lit[x]:
                         most = max(most, next(j for j in range(1, LAG + 1) if was[-1 - j] == p))
             pg = R.words(1)[0]
-            turned = 0 if i == 1 or s["pgi"] != prev["pgi"] else turned + 1
-            if s["pgi"] != pg or ffk2.ffk640.PAGE_ORDER[s["page"]] != WORDS[pg]:
+            turned = 0 if i == 1 or pg != was_pg else turned + 1
+            was_pg = pg
+            if (pg == ffe10.THREE) != self.byte("ffn_pg"):
+                self.fail(i, "the page of the three best scores is up: %d, the rule's page %d" % (self.byte("ffn_pg"), pg))
+            if pg == ffe10.THREE:
+                if turned == self.fps and m.read(g.vbase + g.word(g.vat("fd_src")), 384) != ffe10.three(self):
+                    self.fail(i, "a second after the turn the text layer is not the three best scores")
+            elif s["pgi"] != pg or ffk2.ffk640.PAGE_ORDER[s["page"]] != WORDS[pg]:
                 self.fail(i, "page %d (%s), the rule's %s" % (s["pgi"], ffk2.ffk640.PAGE_ORDER[s["page"]], WORDS[pg]))
-            if turned >= self.fps and turned % 5 == 0:
+            if pg != ffe10.THREE and turned >= self.fps and turned % 5 == 0:
                 got = m.read(g.vbase + g.word(g.vat("fd_src")), 384)
                 if got not in self.words[pg]:
                     # (a word that blinks is half sent: its rows are of either)
