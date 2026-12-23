@@ -658,3 +658,66 @@ sees midnight about once in ten minutes, and usually makes it.
 | a ball lasts, median | 81 s | 72 s |
 | stuck, escaped | none | none |
 
+## 14. The third round
+
+**The owner (2026-12-23): "This plays much better now."** Asked for: "a visual
+reason/mechanic for the ball to pop back up out of the left sink"; an arrow
+that sat on top of the rail put below it; and "it is mostly clear what to do
+next, though I don't reach the top screen enough to read its state every time
+it is changing". Not yet reached: midnight.
+
+- **The catch.** At the foot of the left drop is a sprung cup with a small
+  dial, lit while it is armed. It takes the ball where it can be seen. In a
+  ball's first ten seconds that is the ball save, and the spring sends it back
+  up the lane into play (40 of 40 tried). After that it spends a turn back:
+  the dial's hand spins the wrong way, and then time goes with it. Dark, it
+  lets the ball through. Before this a save moved the ball to the plunger and
+  a turn back began from nothing.
+- **The lower display carries the story:** the job she wants, how much of it is
+  done, and the hour, and every message; a new job blinks there for two and a
+  half seconds. The engine keeps both displays current already, and only one is
+  ever in view.
+- **The open trapdoor** is a hole in the track, and its arrow lies on the floor
+  under it, pointing at the owl.
+- **Midnight's clock stops while the ball does** (waiting to be launched, or
+  held). The first is 45 seconds, and each night after it five fewer, to 25.
+  A script that aims at nothing wins the first one 43 times in 60.
+- The page has a button that skips to midnight, for trying it.
+
+| scripted, four and a half hours | |
+|---|---|
+| a ball lasts, median | 96 s, the catch now being quick to give it back |
+| nothing touched for over 1.5 s | 32% |
+| stuck, escaped | none |
+
+## 15. The fourth round
+
+The owner's notes (2026-12-23) and what was done:
+
+| the note | what was done |
+|---|---|
+| the music box's exit should reach the owl's flipper | the ball is thrown from the drawer over the ramp onto her claw: 6 of 6 land on it, and 6 of 6 can be caught there, over a range of speeds |
+| an "under the machine" hole, under the rail under the upper left flipper, so that spot "goes somewhere useful" | **the mouse run**, at the head of the left alley. The ball goes under the machine, a mouse bolts and the owl has it, and the ball comes up by the top flipper. The way to the top a player can aim for, and a second way to do the hardest job |
+| the mice do not read as mice, and are the hardest to hit | redrawn, larger, grey, with round ears and tails. The whole board counts: a hit anywhere on it catches the nearest mouse. Caught mice went from 0.6 a minute to 2.3, by the script |
+| the levers' lights are often off the screen, and the hits "don't seem to animate much" | a signal post beside the lower display shows where the rail is set; the arm throws over, the struck lever flashes white, a pulse runs along the rods |
+
+**Difficulty, measured with a player who fumbles.** The script never misses
+with the lower flippers, so it said balls lasted for minutes when a person's
+do not. `tower/tclumsy.js` makes it fail to react to a share of the balls that
+arrive:
+
+| fails to react to | a game, before | a game, now | jobs a game | midnights in 40 games, won |
+|---|---|---|---|---|
+| 55% | 1.0 min | 1.4 min | 2 | 1, 0 |
+| 40% | 1.4 min | 1.9 min | 3 | 10, 2 |
+| 25% | 1.5 min | 3.3 min | 4 | 37, 21 |
+| 10% | 3.9 min | over 15 min | 25 | 166, 81 |
+
+What changed it: **each job done now hands back a turn back** ("an hour done is
+an hour handed back"), which had needed the cuckoo hit as well. The cuckoo sets
+the ball save again instead, for fifteen seconds. The latch holds for 15
+seconds, not 30, and the mice are back after 20, now that they are easier to
+catch. Three balls in four are lost down the middle, where the catch cannot
+help. A good player's game is now very long; the later nights may want to bite
+harder.
+
