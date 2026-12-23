@@ -3762,3 +3762,71 @@ the show's own 4.
   table's song** (`ff_sndopen`), and the first frame's want cuts to the
   attract song at the next bar: a bar of the wrong song at every launch,
   left for the spine's owner (one call's argument in `ff_main`).
+
+### 64.6 The check, and what attract costs (measured 2026-12-23, MartyPC)
+
+`tests/flipper/ffe10.py` runs the SHIPPED engine, stopped at the end of
+every image from the launch's first frame, against the rule worked out on
+the host from `sim/attract.json` (not from the engine's bytes): the view's
+line, every group's step, what every lamp is asked and what its pose is,
+the display's page and the module's text layer, no step of the model, no
+ball; every third image the glass - the table at the view's line with each
+lamp judged on its own, and on the VGA each lamp's two DAC entries; then a
+game asked for with Space held, the plunger under that Space and under the
+next press, a last ball left to end, the five seconds, attract by itself,
+the best score's page, and Enter. All three cards pass:
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| images from the launch, then after game over | 480, 440 | 480, 380 | 480, 320 |
+| the view | 2 lines an image, 18 at 0 and at 400 | 2, 15 at 0 and at 408 | 4, 13 at 0 and at 624 |
+| lamps changed on one image, at most | 4 | 4 | 4 |
+| a lamp's pose behind its want, at most | 0 images | 2 | 2 |
+| GAME OVER stood | 175 images | 150 | 125 |
+| the leave for the plunger (from where the pan was) | 4 images, line 398 | 4, line 404 | 21, line 624 |
+| late frames, retraces missed | 0, 0 | 0, 0 | 0, 0 |
+
+**It fails when attract is broken** (five breaks made in `ffattr.inc` and
+run on the VGA, each put back): the rest rounded down (17 images) - "the
+view is at line 2, the rule's 0" from image 218; a group that never shows
+its last step - "group jackpot did not step on image 4"; the plunger's mask
+taken out - "the plunger charges (3) under the key that started the game";
+four seconds for five - "attract began after 140 images of game over, the
+rule's 175"; the best-score page before any game - "the display's words are
+0302, the rule's page 0".
+
+**The frame in attract** (`ffe10.py --cost 440`, 448 frames a card, clocks;
+the VGA's are floors):
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| a frame | 136,190 | 159,311 | 187,658 |
+| attract's own part (clock, view, lamps asked, queue): mean / worst | 10,498 / 14,751 | 13,451 / 21,256 | 15,490 / 26,105 |
+| the palette's window: mean / worst | 6,706 / 7,957 | none | none |
+| the rows the pan brings in, before the sync: mean / worst | 256 / 260 | 17,401 / 52,550 | 21,652 / 49,428 |
+| lamps written after the sync (`FFV_POSE`'s boxes): mean / worst | none | 5,941 / 26,597 | 13,386 / 46,792 |
+| idle, waiting for retraces: mean | 99,503 (73%) | 96,345 (60%) | 118,596 (63%) |
+| frames of three refreshes | 0 | 0 | 0 |
+
+The frames with least idle (VGA 16k, CGA 18k, Hercules 24k clocks) are the
+ones a page of words turns in. Nothing is shed: the wheel and its
+promotion carried every lamp within two images, so `FFAG_PAY` is used for
+the entry's spread alone.
+
+**Three things the check found that are not attract's:**
+
+- **A launch's second and third frames are long** (VGA 161k and 85k PIT
+  counts against 34k; the same in a game before attract: 178k and 85k on
+  the test engine). `ffe10.py` does not judge the first three frames.
+- **The wheel shows a lamp a refresh early.** A lamp it commits is on the
+  glass while the image before is still shown, so a picture check that
+  holds the whole glass to one state (`ffe1.py --look`'s) calls attract's
+  images wrong on the CGA; `ffe10.py` judges each lamp's box on its own, as
+  `ffe2.py --played` does.
+- **A lamp on the view's edge rows can show two poses for one refresh**
+  (CGA: 7 of 160 images read in the first pan, 5 of 126 in the second; the
+  Hercules none in these runs): the wheel commits to the NEXT image's view,
+  so the scroll row the view is about to lose keeps the old pose for the
+  refresh the old view is still shown. Two lines of a lamp at the view's
+  bottom or top edge, a sixtieth of a second, while the view pans. It is
+  the wheel's in a game too; counted by the check, not failed.

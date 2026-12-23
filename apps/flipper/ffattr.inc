@@ -401,7 +401,7 @@ ffa_target:
 ; countdown; at its end the group goes to its next step (after the last, the
 ; first) and each of its lamps is asked lit or dark as that step's mask says.
 ; A group is first set on image FFAG_PAY - its step whatever the clock has
-; reached - and until then counts and shows nothing. About 30 clocks a group
+; reached - and until then counts and shows nothing. About 270 clocks a group
 ; that does not step. Clobbers everything but DS, ES
 ; -----------------------------------------------------------------------------
 ffa_lamps:
