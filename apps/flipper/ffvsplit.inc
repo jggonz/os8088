@@ -30,22 +30,22 @@ ffv_zinit:
     jcxz .e
 .r:
     push cx
-    mov ax, [es:si + FFZR_SRC]
+    mov ax, [es:si + FFZU_SRC]
     mov [di + RN_SRC], ax
     mov [bx + PG_SRC], ax
-    mov al, [es:si + FFZR_STEP]
+    mov al, [es:si + FFZU_STEP]
     xor ah, ah
     mov [di + RN_STEP], ax
-    mov al, [es:si + FFZR_TICKS]
+    mov al, [es:si + FFZU_TICKS]
     mov [di + RN_TICKS], ax
     mov [di + RN_NEXT], ax
-    mov al, [es:si + FFZR_FR]
+    mov al, [es:si + FFZU_FR]
     mov ah, al
     mov [di + RN_LEFT], ax      ; (RN_N with it)
 %if RN_N != RN_LEFT + 1
  %error "ffv_zinit writes RN_LEFT and RN_N together"
 %endif
-    mov ax, [es:si + FFZR_AT]   ; AL its entry, AH its colours
+    mov ax, [es:si + FFZU_AT]   ; AL its entry, AH its colours
     add ah, FFV_PGC
     mov [bx + PG_AT], ax
 %if PG_COST != PG_AT + 1
@@ -59,11 +59,11 @@ ffv_zinit:
     neg ax
     add ax, ffv_unrolled + 96
     mov [bx + PG_CODE], ax
-    mov ah, [es:si + FFZR_END]
+    mov ah, [es:si + FFZU_END]
     xor al, al
     mov [bx + PG_FL], ax        ; (not queued; and the byte after, whose it is)
     pop cx
-    add si, FFZR_SIZE
+    add si, FFZU_SIZE
     add di, RN_SIZE
     add bx, PG_SIZE
     loop .r

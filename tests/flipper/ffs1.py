@@ -79,6 +79,22 @@ class Picture(ffe1.Picture):
             if r["kind"] == "cycle":
                 self.runs.append((r["name"], r["start"], r["n"], r["zone"], fr))
 
+    CGA = ((0, 0, 0), (85, 255, 85), (255, 85, 85), (255, 255, 85))    # (3D8h 2Ah, 3D9h 10h: esc/CARDS.md)
+
+    def observed(self, m):
+        if self.card != "cga":
+            return super().observed(m)
+        np = self.np
+        wd, ht, rgb = m.fbuf()
+        a = np.frombuffer(rgb, np.uint8).reshape(ht, wd, 3).astype(np.int32)
+        a = a[:, ::2] if wd == 640 else a
+        y0 = (ht - self.d["view"]) // 2
+        a = a[y0:y0 + self.d["view"]]
+        out = np.full(a.shape[:2], 9, np.uint8)
+        for i, c in enumerate(self.CGA):
+            out[(np.abs(a - np.array(c)) < 24).all(-1)] = i
+        return out
+
     def judge(self, obs, st):
         """(pixels that are not what they should be, how many of them are the other end's colour, {run: frame})."""
         np = self.np

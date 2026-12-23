@@ -23747,7 +23747,7 @@ $(BUILD)/EVENTHZN.FFT: $(FF_FFT) $(BUILD)/ffeh.bin docs/plans/floppy-flipper/art
 FF_K640SRC := tools/ffk640.py $(wildcard docs/plans/floppy-flipper/sim/ffattract.py docs/plans/floppy-flipper/k640/clips/*.json docs/plans/floppy-flipper/k640/*.py docs/plans/floppy-flipper/k640/k640.table.* docs/plans/floppy-flipper/k640/out/*.json docs/plans/floppy-flipper/k640/out/*.png docs/plans/floppy-flipper/k640/out/props/*-vga.png docs/plans/floppy-flipper/k640/out/props/*-cga.png docs/plans/floppy-flipper/k640/out/props/*-herc.png docs/plans/floppy-flipper/k640/ball/out2/*.json docs/plans/floppy-flipper/k640/ball/out3/*.json docs/plans/floppy-flipper/k640/music/kmusic.py docs/plans/floppy-flipper/k640/music/bank.bmb docs/plans/floppy-flipper/k640/music/*.bmu docs/plans/floppy-flipper/k640/music/sfx.map) tools/ffmusic.py
 $(BUILD)/640K.FFT: $(FF_FFT) $(FF_K640SRC) $(BUILD)/ffk640.bin
 	python3 tools/ffk640.py --build $(BUILD) -o $@ --report
-FF_ESCSRC := tools/ffesc.py tools/ffk640.py $(wildcard docs/plans/floppy-flipper/clockwork/tower/out/escapement.json docs/plans/floppy-flipper/clockwork/tower/layouts.json docs/plans/floppy-flipper/esc/*.py docs/plans/floppy-flipper/esc/*.json docs/plans/floppy-flipper/esc/*.bin docs/plans/floppy-flipper/esc/out/*.png)
+FF_ESCSRC := tools/ffesc.py tools/ffk640.py $(wildcard docs/plans/floppy-flipper/clockwork/tower/out/escapement.json docs/plans/floppy-flipper/clockwork/tower/layouts.json docs/plans/floppy-flipper/esc/*.py docs/plans/floppy-flipper/esc/*.json docs/plans/floppy-flipper/esc/*.bin docs/plans/floppy-flipper/esc/out/*.png docs/plans/floppy-flipper/esc/out/*.json docs/plans/floppy-flipper/esc/out/props/flip_*.png)
 $(BUILD)/ESCAPE.FFT: $(FF_FFT) $(FF_ESCSRC) $(BUILD)/ffesc.bin
 	python3 tools/ffesc.py --build $(BUILD) -o $@ --report
 flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img $(BUILD)/640k-360.img $(BUILD)/escape-360.img
@@ -23770,7 +23770,7 @@ $(BUILD)/escape-t360.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88dis
 # the TEST engine's disks, in its private tree (FFTEST=1), for the suite's
 # rows to declare in wants=: the inner make is what knows whether it is
 # current, so this rule always asks it
-$(BUILD)/fftest/flipper360.img $(BUILD)/fftest/640k-360.img: FFTEST-ASK
+$(BUILD)/fftest/flipper360.img $(BUILD)/fftest/640k-360.img $(BUILD)/fftest/escape-t360.img: FFTEST-ASK
 	$(MAKE) BUILD=$(BUILD)/fftest FFTEST=1 $@
 .PHONY: FFTEST-ASK
 FFTEST-ASK:

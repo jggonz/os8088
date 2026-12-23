@@ -4,7 +4,16 @@
 ; =============================================================================
 ffe_props:
     test byte [ffe_k + FFK_FLAGS], FFKF_PAL
-    jz .r                       ; (a CGA, a Hercules: no palette)
+    jnz .vga
+    xor al, al                  ; a CGA's green, red and yellow, once (a Hercules's
+    cmp al, [ffz_look]          ; module does nothing with it)
+    je .r
+    mov [ffz_look], al
+    mov ah, FFV_CSET
+    FFE_VCALL FFV_POSE
+.r:
+    ret
+.vga:
     xor al, al
     cmp byte [ffe_long], 0      ; (a long image steps no run)
     je .b
@@ -16,7 +25,6 @@ ffe_props:
     mov si, ffz_pl
     mov ax, FFVP_LOOK
     FFE_VCALL FFV_PAL
-.r:
     ret
 
 ffe_ride:
@@ -26,9 +34,31 @@ ffe_ride:
 %endif
     ret
 
-ffz_where:                      ; -> SI = the ball's place, [ffe_hide]
-    mov byte [ffe_hide], 0
+; ffz_where - WHERE THE BALL IS TO BE DRAWN, and whether: SI = a pair of dwords,
+; [ffe_hide]. It is seen in the shaft, on the rail, thrown over the clock, going back; not
+; in the music box, under the machine, or lost
+ffz_where:
     mov si, ffs_x
+    mov al, [ffs_state]
+    cmp al, FFST_FREEZE
+    jne .st
+    mov al, [ffs_fz_st]
+.st:
+    mov ah, 1
+    cmp al, FFST_BOX
+    je .hid
+    cmp al, FFST_OVER
+    je .hid
+    cmp al, FFST_DRAINED
+    je .hid
+    cmp al, FFST_CARRY
+    jne .seen
+    cmp word [ffs_path], 0
+    jne .hid
+.seen:
+    xor ah, ah
+.hid:
+    mov [ffe_hide], ah
     test byte [ffe_k + FFK_FLAGS], FFKF_PAL
     jnz .r
     ; THE RING CARDS draw no ball further right than x = 307 (a stored row is six
@@ -48,4 +78,11 @@ ffz_where:                      ; -> SI = the ball's place, [ffe_hide]
 
 ffe_held:                       ; -> CL = 1: no ball moves
     xor cx, cx
+    mov al, [ffs_state]
+    cmp al, FFST_PLAY
+    je .r
+    cmp al, FFST_RAIL
+    je .r
+    inc cx
+.r:
     ret

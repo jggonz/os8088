@@ -13,11 +13,10 @@ Where each thing comes from (under docs/plans/floppy-flipper/):
   the small cards'  esc/out/esc-cga-plate.png and esc-herc-plate.png when they are
                     there (esc/ecards.py); a reduction of the VGA's until then
   the ball          Event Horizon's, for now
-  the model         a stand-in: the flippers' places are clockwork/tower/
-                    layouts.json's, their numbers Event Horizon's, and the ball goes
-                    along the art's own `path`
+  the model         esc/esim.py build_constants(rate, table), esc/escapement.table.*
 """
 import base64
+import importlib.util
 import json
 import struct
 import sys
@@ -35,9 +34,8 @@ A = F.abi("ffesca.inc")
 CARDS = F.CARDS
 LINES, HROWS = 640, 1000                           # its lines, and the Hercules's
 TOP1, LOW0 = 200, 424                              # the ends: `top` above the one, `low` from the other
-NFLIP, NPOSE = 4, 5
-FLIPS = ("left", "right", "claw", "top")           # in this order everywhere: sprites, the model's records
-KEYS = dict(left=1, right=2, claw=2, top=1)        # ffsim's K_LEFT, K_RIGHT
+NFLIP, NPOSE = 4, dict(vga=5, cga=6, herc=6)       # (a flipper's poses, as each card's art has them)
+FLIPS = ("left", "right", "top", "claw")           # in the model's order everywhere: sprites, its records
 DISPLAYS = [(8, 8), (104, 440)]
 _P, _SPR = {}, {}
 
@@ -80,44 +78,41 @@ def posed(name, k):
     return out
 
 
-# --------------------------------------------------------------------------
-# the small cards' pictures, until theirs are drawn: an ordered reduction
-# --------------------------------------------------------------------------
-def reduced(card, idx):
+def card_picture(card, name):
+    """One of the small cards' own pictures (esc/ecards.py, CARDS.md)."""
     import numpy as np
-    a = art_()
-    pal = a["pal"].astype(np.float32)
-    rgb = pal[idx]
-    low = pal.copy()
-    low[48:64] = np.frombuffer(a["low"], np.uint8).reshape(16, 3)
-    for r in a["runs"]:
-        if r["zone"] == "low":
-            low[r["start"]:r["start"] + r["n"]] = np.frombuffer(r["frames"][0], np.uint8).reshape(-1, 3)
-    rgb[LOW0:] = low[idx[LOW0:]]
-    lum = (0.3 * rgb[..., 0] + 0.59 * rgb[..., 1] + 0.11 * rgb[..., 2]) / 255
-    bay = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0 + 1 / 32
-    if card == "cga":
-        t = bay[np.arange(LINES)[:, None] % 4, np.arange(320) % 4]
-        v = lum ** 0.75
-        warm = rgb[..., 0] > rgb[..., 2] * 1.15
-        out = np.where(v * 1.6 > t + 0.15, np.where(warm, 2, 1), 0)
-        return np.where(v > 0.55 + 0.4 * t, 3, out).astype(np.uint8)
-    ys = np.minimum((np.arange(HROWS) / 1.56).astype(int), LINES - 1)
-    big = np.repeat(lum[ys], 2, axis=1) ** 0.8
-    t = bay[np.arange(HROWS)[:, None] % 4, np.arange(640) % 4]
-    return (big * 1.15 > t + 0.05).astype(np.uint8)
+    from PIL import Image
+    im = Image.open(DIR / "out" / name)
+    assert im.mode == "P", name
+    return np.array(im)
+
+
+def card_posed(card, plate, name, k):
+    """A small card's plate with a flipper in pose k, from its strip (esc/eprops.py)."""
+    r = _P.setdefault("props", {p["id"]: p for p in json.loads((DIR / "out/esc-props.json").read_text())["props"]})["flip_" + name]
+    strip = card_picture(card, "props/flip_%s-%s.png" % (name, card))
+    x, y, w, h = r["strip"][card]["p%d" % k if k is not None else "none"]
+    s = 2 if card == "herc" else 1
+    x0, y0 = r["box"][0] * s, int(r["box"][1] * (1.56 if card == "herc" else 1) + 1e-6)
+    out = plate.copy()
+    out[y0:y0 + h, x0:x0 + w] = strip[y:y + h, x:x + w]
+    return out
 
 
 def layers(card):
     """(the plate, [flipper][pose] whole pictures) of a card."""
-    if card not in _P.setdefault("layers", {}) if _P else True:
-        art_().setdefault("layers", {})
+    got = art_().setdefault("layers", {})
+    if card not in got:
         if card == "vga":
-            _P["layers"][card] = (_P["idx"], [[posed(n, k) for k in range(NPOSE)] for n in FLIPS])
+            plate, posed_ = _P["idx"], posed
         else:
-            _P["layers"][card] = (reduced(card, _P["idx"]),
-                                  [[reduced(card, posed(n, k)) for k in range(NPOSE)] for n in FLIPS])
-    return _P["layers"][card]
+            plate = card_picture(card, "esc-%s-plate.png" % card)
+            assert plate.shape == ((HROWS, 640) if card == "herc" else (LINES, 320))
+            for n in FLIPS:
+                assert (card_posed(card, plate, n, None) == plate).all(), "%s's `none` is not the %s plate" % (n, card)
+            posed_ = lambda n, k: card_posed(card, plate, n, k)   # noqa: E731
+        got[card] = (plate, [[posed_(n, k) for k in range(NPOSE[card])] for n in FLIPS])
+    return got[card]
 
 
 def art(card):
@@ -152,6 +147,10 @@ def flip_store(card):
     return b"".join(F.pack_rows(p, bits) for f in sprites(card) for p in f["data"])
 
 
+def cga_sets():
+    return json.loads((DIR / "out/esc-props.json").read_text())["cga_sets"]
+
+
 def vga_side_rows():
     return [bytes(320)] * F.SIDE_H                 # (nothing beside the compose buffer yet)
 
@@ -165,7 +164,7 @@ def flip_chunk(card, store):
         assert f["h"] <= 72 and f["w"] < 256       # (ffvga.asm FFV_R80N)
         b += bytes(v for r in f["rows"] for v in r)
         if "bands" not in f:
-            at += NPOSE * f["w"] * f["h"]
+            at += NPOSE[card] * f["w"] * f["h"]
             continue
         at += f["w"] * f["h"]
         for rects in f["bands"]:
@@ -177,7 +176,7 @@ def flip_chunk(card, store):
             b += e
     assert at == sum(len(row) // per for f in fl for p in K.kept(card, f) for row in p)
     b += bytes(len(b) & 1)
-    struct.pack_into("<HHHHH", b, 0, NPOSE, store, len(fl), 0, max(1, round(F.RATES[card] / 6)))
+    struct.pack_into("<HHHHH", b, 0, NPOSE[card], store, len(fl), 0, max(1, round(F.RATES[card] / 6)))
     struct.pack_into("<H", b, A["FFJ_FLS"], len(b))
     bk = bytearray(A["FFBK_SIZE"])
     if card == "vga":
@@ -185,6 +184,10 @@ def flip_chunk(card, store):
         struct.pack_into("<H", bk, A["FFBK_PAL"], _P["pal_at"] if "pal_at" in _P else ball_chunk(card) and _P["pal_at"])
     else:
         struct.pack_into("<HH", bk, 0, NFLIP, 0)
+    if card == "cga":                              # (its moods: 3D8h and 3D9h each)
+        layers(card)
+        struct.pack_into("<H", bk, A["FFBK_PAL"], len(b) + len(bk))
+        bk += b"".join(bytes([c["mode_3D8"], c["colour_3D9"]]) for c in cga_sets())
     b += bk
     struct.pack_into("<H", b, A["FFJ_DRV"], len(b))
     for i in range(len(fl)):
@@ -230,7 +233,7 @@ def pal_block(base):
     """ffvsplit.inc's block, to lie at `base` in the ball's chunk."""
     runs = turning()
     assert len(runs) <= A["FFZ_MAXRUN"]
-    head = bytearray(A["FFZB_RUNS"] + A["FFZR_SIZE"] * len(runs))
+    head = bytearray(A["FFZB_RUNS"] + A["FFZU_SIZE"] * len(runs))
     tail, seen = bytearray(), {}
 
     def put(b):
@@ -242,7 +245,7 @@ def pal_block(base):
     for i, (at, n, end, fr, ticks) in enumerate(runs):
         step = 3 * n
         assert n <= 24 and len(fr) < 128
-        struct.pack_into("<BBBBHBB", head, A["FFZB_RUNS"] + A["FFZR_SIZE"] * i, at, n, end, len(fr),
+        struct.pack_into("<BBBBHBB", head, A["FFZB_RUNS"] + A["FFZU_SIZE"] * i, at, n, end, len(fr),
                          put(b"".join(map(six, fr))), step, ticks)
     return bytes(head + tail)
 
@@ -269,7 +272,7 @@ def ball_chunk(card):
         return b
     lists, n = change_table(card)
     b = bytearray(b)
-    struct.pack_into("<HHH", b, A["FFBV_PAIR"], len(b), NFLIP * NPOSE * NPOSE, n)
+    struct.pack_into("<HHH", b, A["FFBV_PAIR"], len(b), NFLIP * NPOSE[card] ** 2, n)
     b += lists
     b += bytes(len(b) & 1)
     _P["pal_at"] = len(b)
@@ -277,48 +280,163 @@ def ball_chunk(card):
 
 
 # --------------------------------------------------------------------------
-# the model, for now a stand-in
+# the model
 # --------------------------------------------------------------------------
+_SIM = {}
+
+
+def esim_():
+    """(esim, the compiled table). esc/etable.py imports sim/'s module `fftable`, whose name is also
+    tools/fftable.py's: sim/'s stands in while the two are loaded (as ffk640.ksim_)."""
+    if "k" not in _SIM:
+        def load(name, path):
+            spec = importlib.util.spec_from_file_location(name, path)
+            sys.modules[name] = m = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(m)
+            return m
+        ours, path = sys.modules.get("fftable"), list(sys.path)
+        try:
+            sys.path[:0] = [str(DIR), str(F.PLAN / "sim")]
+            load("fftable", F.PLAN / "sim/fftable.py")
+            etable = load("etable", DIR / "etable.py")
+            esim = load("esim", DIR / "esim.py")
+        finally:
+            sys.path[:] = path
+            sys.modules.pop("fftable", None)
+            if ours is not None:
+                sys.modules["fftable"] = ours
+        _SIM["k"] = (esim, etable.load(), etable)
+    return _SIM["k"]
+
+
+def simmods():
+    """fftable's pair: the base model's module, whose trig is this one's too, and this table."""
+    return esim_()[0].ffsim, esim_()[1]
+
+
+def sim(card):
+    """A fresh ESim at the card's step rate (tests/flipper/ffs2.py)."""
+    esim, t, _ = esim_()
+    return esim.ESim(t, esim.build_constants(F.RATES[card], t))
+
+
 def model_check():
-    pass
+    """What ffesca.inc repeats of the model BY NAME: events, states, region ids, clips, the rail's
+    ends, the ring. Refused when one has moved there."""
+    esim, t, etable = esim_()
+    bad = []
+    ours = dict(CUP="BUMPER", HEAD="SLING", TARGET="STANDUP", MOUSE="DROP", GAMEOVER="OVER")
+    for n, v in esim.EV.items():
+        if A.get("FFEV_" + ours.get(n, n)) != v:
+            bad.append("EV_" + n)
+    if A["FFEV_LAST"] != max(esim.EV.values()):
+        bad.append("the last event")
+    for n in ("PLAY", "WAIT", "CARRY", "DRAINED", "OVER", "RAIL", "BOX", "FREEZE", "CATCH", "BACK"):
+        if A["FFST_" + n] != getattr(esim, "ST_" + n):
+            bad.append("ST_" + n)
+    for n, v in A.items():
+        if n.startswith("FFZR_") and t["regions"][n[5:]] != v:
+            bad.append("the region " + n[5:])
+        if n.startswith("FFZC_") and getattr(esim, "CL_" + n[5:]) != v:
+            bad.append("CL_" + n[5:])
+        if n.startswith("FFZG_") and getattr(etable, "SEG_" + n[5:]) != v:
+            bad.append("SEG_" + n[5:])
+    if (A["FFZ_RING"], A["FFZ_ONRAIL"], A["FFZ_STROKES"], A["FFZ_NIGHTS"]) != (esim.RING, esim.ON_RAIL, esim.STROKES, esim.NIGHTS):
+        bad.append("RING, ON_RAIL, STROKES or NIGHTS")
+    if t["regions"]["BODY"] != A["FFZR_WHEEL0"] or t["regions"]["LAST_EDGE"] != A["FFZR_DRAIN"]:
+        bad.append("BODY or LAST_EDGE")
+    if (t["cols"], t["rows"], t["reg_cols"], t["reg_rows"], t["cell"]) != (160, LINES // 2, 80, LINES // 4, [2, 2]):
+        bad.append("the grid")
+    if [f["name"] for f in t["flippers"]] != list(FLIPS):
+        bad.append("the flippers' order")
+    if bad:
+        raise SystemExit("ffesc: esim.py and apps/flipper/ffesca.inc disagree on: " + ", ".join(bad))
+
+
+NOT_READ = {"RATE", "RAIL_G"}                      # what build_constants makes others of
 
 
 def konst_chunk(card):
-    """The constants the engine reads (FFQ_SHARED), Event Horizon's own."""
-    ffsim, _ = F.simmods()
-    k = ffsim.build_constants(F.RATES[card])
-    vals = dict(k, STEPS=F.RATES[card] // F.FPS[card], SWING0=162, SWING1=162, SWING2=162, SWING3=162)
-    return b"".join(struct.pack("<H", vals[n]) for n in A["FFQ_ORDER"])
-
-
-def props_chunk():
-    """FFC_PROPS: the flippers, the ball's wait, and behind them the scripted way."""
-    w, d = (lambda v: struct.pack("<H", v & 0xFFFF)), (lambda v: struct.pack("<i", v))
-    lay = {f["name"]: f for f in json.loads((TOWER / "layouts.json").read_text())["escapement"]["flippers"]}
-    like = F.simmods()[1]["flippers"][0]
-    fl = b""
-    for n in FLIPS:
-        f = lay[n]
-        fl += (d(round(f["piv"][0] * 256)) + d(round(f["piv"][1] * 1.2 * 256)) + w(round(f["len"] * 256))
-               + w(round(f["rest"] * 1024 / 360)) + w(-1 if f["swing"] < 0 else 1) + w(like["rb"]) + w(like["rt"])
-               + w(like["taper"]) + w(like["tsin"]) + w(like["tcos"]) + w(KEYS[n]))
-    pts = [(round(x * 256), round(y * 1.2 * 256)) for x, y, _ in art_()["path"]]
-    pts = pts[1:]                                  # (the first is before the launch)
-    vals = dict(FLIP=fl, GATE=bytes(A["FFH_SIZE"]), BANK=bytes(8), WAIT=d(pts[0][0]) + d(pts[0][1]),
-                WAY=w(A["FFO_SIZE"]), WAYN=w(len(pts) - 1), COLS=w(160), ROWS=w(LINES // 2))
+    esim, t, _ = esim_()
+    k = dict(esim.build_constants(F.RATES[card], t))
+    assert k["STEPS"] == F.RATES[card] // F.FPS[card]
+    if k["CAP_SCALE"] or not k["FBOX_FIT"]:
+        raise SystemExit("ffesc: the engine's strike is the model with CAP_SCALE off and FBOX_FIT on")
+    for i, v in enumerate(k.pop("SWING")):
+        k["SWING%d" % i] = v
+    if sum(f["swing"] + 1 for f in t["flippers"]) > 4 * 163:
+        raise SystemExit("ffesc: the flippers' swings are more places than ffesc.asm's FFT_NTSZ holds")
+    for n in ("LAUNCH_LEGS", "UNDER_LEGS", "NIGHTS"):
+        k[n] = [v for row in k[n] for v in row]
     out = bytearray()
-    for n, size in A["FFO_ORDER"]:
-        v = bytes(size) if n.startswith("R_") or n.startswith("PAD") else vals[n]
-        assert len(v) == size, n
-        out += v
-    # a leg a tenth of a second: how far, in 1/256ths of the whole
-    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
-        out += d(x1 - x0) + d(y1 - y0)
+    for n in A["FFQ_ORDER"]:
+        if n not in k:
+            raise SystemExit("ffesc: ffesca.inc names the constant %s; esim.build_constants() has none" % n)
+        v, want = k.pop(n), A["FFQA"].get(n)
+        assert (want is None) == isinstance(v, int) and (want is None or len(v) == want), \
+            "the constant %s is %r and ffesca.inc has %s words for it" % (n, v, want or 1)
+        for x in [v] if want is None else v:
+            if not (0 <= x <= 0xFFFF or n in ("LAUNCH_LEGS", "UNDER_LEGS", "SEG_G", "WHEEL_V") and -32768 <= x < 0):
+                raise SystemExit("ffesc: the constant %s = %d does not fit a word" % (n, x))
+            out += struct.pack("<H", x & 0xFFFF)
+    if set(k) - NOT_READ:
+        raise SystemExit("ffesc: the model has constants the engine does not read: %s (ffesca.inc's FFQ list, and the port)"
+                         % ", ".join(sorted(set(k) - NOT_READ)))
     return bytes(out)
 
 
+def props_chunk():
+    """FFC_PROPS: the fixed record (FFO_*, to FFO_SIZE), what is read where it is, the patches' bytes."""
+    _, t, _ = esim_()
+    D, R = t["data"], t["regions"]
+    w, d = (lambda v: struct.pack("<H", v & 0xFFFF)), (lambda v: struct.pack("<i", v))
+    at = lambda p: d(p[0]) + d(p[1])                              # noqa: E731
+    xy = lambda p: d(p["x"]) + d(p["y"])                          # noqa: E731
+    blobs = bytearray()
+
+    def patch(p):
+        off = A["FFO_ALL"] + len(blobs)
+        blobs.extend(D[p["blob"]])
+        assert p["cw"] < 256 and p["ch"] < 256 and p["cw"] * p["ch"] == len(D[p["blob"]])
+        return w(p["cx0"]) + w(p["cy0"]) + w(p["cw"]) + w(p["ch"]) + w(off)
+    gate = [p for p in t["patches"] if p["kind"] == "gate"]
+    mice = [p for p in t["patches"] if p["kind"] != "gate"]
+    assert len(gate) == 1 and len(mice) == 3 and len(t["flippers"]) == NFLIP
+    m0, m2, g = mice[0], mice[2], gate[0]
+    assert all((p["cx0"], p["cw"], p["ch"], p["blob"]) == (m0["cx0"], m0["cw"], m0["ch"], m0["blob"]) for p in mice), "the mice are not one patch"
+    assert g["cy0"] >= m2["cy0"] + m2["ch"], "the latch and the mice share rows (ffesc.inc ffz_rows)"
+    s = lambda v: struct.pack("<h", v)                            # noqa: E731
+    fl = b"".join(d(f["px"]) + d(f["py"]) + w(f["len"]) + w(f["rest"]) + w(f["dir"]) + w(f["rb"]) + w(f["rt"])
+                  + w(f["taper"]) + w(f["tsin"]) + w(f["tcos"]) + w(1 if f["key"] == "L" else 2) for f in t["flippers"])
+    b = t["bob"]
+    vals = dict(
+        FLIP=fl,
+        # (the engine's two for a fast move's rows, the other way about: ffesca.inc)
+        GATE=w(m0["cx0"]) + w(m0["cy0"]) + w(m0["cw"]) + w(m2["cy0"] + m2["ch"] - m0["cy0"]) + w(0),
+        BANK=w(g["cx0"]) + w(g["cy0"]) + w(g["cx0"] + g["cw"]) + w(g["cy0"] + g["ch"]),
+        LATCH=patch(g), MOUSE=patch(m0), MOUSEY=b"".join(w(p["cy0"]) for p in mice), MICE=b"".join(map(w, t["mice"])),
+        WAIT=at(t["wait"]), DRAWER=at(t["drawer"]), CATCH=at(t["catch"]), UPOUT=at(t["up_out"]), BIRD=xy(t["bird"]),
+        BIRD_R=w(t["bird"]["r"]), WHEEL0=xy(t["wheels"][0]), WHEEL1=xy(t["wheels"][1]),
+        WHEEL_R=w(t["wheels"][0]["r"]) + w(t["wheels"][1]["r"]), BOB=xy(b), BOB_R=w(b["r"]),
+        PSIDING=bytes([t["piece_first"]["siding"]]), PUP=bytes([t["piece_first"]["up"]]), PLEFT=bytes([t["piece_first"]["left"]]),
+        PRIGHT=bytes([t["piece_first"]["right"]]), PUPLAST=bytes([t["piece_last"]["up"]]), COLS=w(t["cols"]), ROWS=w(t["rows"]),
+        LAUNCHP=b"".join(map(at, t["launch"])), UNDERP=b"".join(map(at, t["under"])),
+        SEGS=b"".join(d(g_["x"]) + d(g_["y"]) + s(g_["ux"]) + s(g_["uy"]) + s(g_["len"]) + bytes([g_["fwd"], g_["bck"]]) for g_ in t["segs"]),
+        BOBP=b"".join(s(v) for q in b["path"] for v in q))
+    out = bytearray()
+    for n, size in A["FFO_ORDER"]:
+        v = bytes([R[n[2:]]]) if n.startswith("R_") else bytes(size) if n.startswith(("PAD", "PPAD")) else vals[n]
+        assert len(v) == size, "FFO_%s is %d bytes in ffesca.inc and %d here" % (n, size, len(v))
+        out += v
+    assert len(out) == A["FFO_ALL"]
+    return bytes(out + blobs)
+
+
 def coll_chunks():
-    return bytes(160 * (LINES // 2)), bytes(80 * (LINES // 4))
+    """The map; and the regions grid ALONE: there is no level 1."""
+    D = esim_()[1]["data"]
+    assert (len(D["map0"]), len(D["regions"])) == (160 * (LINES // 2), 80 * (LINES // 4))
+    return bytes(D["map0"]), bytes(D["regions"])
 
 
 # --------------------------------------------------------------------------
@@ -357,10 +475,10 @@ def shots():
 
 def describe():
     """This table into fftable: from here fftable.build() is ESCAPEMENT's."""
-    K.NPOSE = NPOSE                                # (its bands count the poses)
+    K.NPOSE = NPOSE["vga"]                         # (its bands count the poses)
     F.use(A=A, TABLE=dict(name=b"ESCAPEMENT", code="ffesc"), NEEDKB=dict(vga=283, cga=318, herc=402), LINES=LINES, HROWS=HROWS,
-          SIDE_Y=LINES, FLIP_STORE=LINES + F.SIDE_H, NPOSE=NPOSE, DISPLAYS=DISPLAYS, CYCLES=[], with_changes=lambda c: c,
-          model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk, coll_chunks=coll_chunks, art=art,
+          SIDE_Y=LINES, FLIP_STORE=LINES + F.SIDE_H, NPOSE=NPOSE["vga"], DISPLAYS=DISPLAYS, CYCLES=[], with_changes=lambda c: c,
+          simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk, coll_chunks=coll_chunks, art=art,
           sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store, flip_chunk=flip_chunk, cover_bits=lambda c: None,
           text_chunk=text_chunk, sound=sound, shots=shots, clip_blob=lambda card=None: None, attract_chunk=lambda: None,
           help_words=lambda: None, ball_chunk=ball_chunk)

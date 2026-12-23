@@ -849,16 +849,16 @@ FFZB_LOW    equ 2               ; words, places in the block's segment: THE BANK
 FFZB_TOP    equ 4               ; each end, 80 colours as the DAC takes them (48 up,
                                 ; then 192 up), as it first stands
 FFZB_NRUN   equ 6               ; byte: the runs that turn (FFZ_MAXRUN at most)
-FFZB_RUNS   equ 8               ; ...then they, FFZR_SIZE bytes each
+FFZB_RUNS   equ 8               ; ...then they, FFZU_SIZE bytes each
 FFZ_MAXRUN  equ 16
-FFZR_AT     equ 0               ; bytes: its first entry, its colours (24 at most),
-FFZR_N      equ 1
-FFZR_END    equ 2               ; ...whose it is: FFZ_LOW, FFZ_TOP or 0
-FFZR_FR     equ 3               ; ...its frames
-FFZR_SRC    equ 4               ; word: the first frame's colours...
-FFZR_STEP   equ 6               ; ...bytes: from a frame's to the next's, and
-FFZR_TICKS  equ 7               ; the refreshes one stands
-FFZR_SIZE   equ 8
+FFZU_AT     equ 0               ; bytes: its first entry, its colours (24 at most),
+FFZU_N      equ 1
+FFZU_END    equ 2               ; ...whose it is: FFZ_LOW, FFZ_TOP or 0
+FFZU_FR     equ 3               ; ...its frames
+FFZU_SRC    equ 4               ; word: the first frame's colours...
+FFZU_STEP   equ 6               ; ...bytes: from a frame's to the next's, and
+FFZU_TICKS  equ 7               ; the refreshes one stands
+FFZU_SIZE   equ 8
 FFVP_LOOK   equ 80h             ; FFV_PAL with AL this, before the sync: ES:SI =
                                 ; FFPL_*, what the state wants of the colours
 FFPL_LOOK   equ 0               ; byte: 0 to 3 VIDEO's four, 4 Turbo, 5 BOOT, 6 to
