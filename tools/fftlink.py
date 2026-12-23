@@ -2,7 +2,7 @@
 """A table's code, linkable to whatever engine it is launched on (FLIPPER-SPEC 85).
 
     python3 tools/fftlink.py --names build/ffeng.map -d build   what a table is
-        assembled against (fftlink.inc) and what the load module puts in the
+        assembled against (fftlink.inc) and what the spine's linker puts in the
         places (ffexpt.inc), from one engine's map
     python3 tools/fftlink.py --code apps/flipper/ffeh.asm -I build -o build/ffeh.bin
         the image, and behind it its fixups

@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "apps/flipper"
 WATCH, LIMIT, RUN = 40 * 1024, 64 * 1024, 8
-MODS = [("ffeng", b"E"), ("ffvga", b"V"), ("ffcga", b"V"), ("ffherc", b"V"), ("ffload", b"L"),
+MODS = [("ffeng", b"E"), ("ffvga", b"V"), ("ffcga", b"V"), ("ffherc", b"V"),
         ("ffshell", b"S")]             # SHELL: the desktop window (FLIPPER-SPEC 57)
 
 
@@ -173,11 +173,26 @@ def dup():
     return bad
 
 
+def sums(build, out):
+    """ff_psums: a word a part, in the parts' order. A part that the window has read
+    while the player looked at it, or once the disk may have been changed, is added
+    up before it is used (FLIPPER-SPEC 93.4)."""
+    lines = ["; tools/ffsize.py --sums: each part's bytes as words, added", "ff_psums:"]
+    for name, _ in MODS:
+        b = (build / (name + ".bin")).read_bytes()
+        b += bytes(len(b) & 1)
+        lines.append("    dw %5d%s; %s" % (sum(struct.unpack("<%dH" % (len(b) // 2), b)) & 0xFFFF, " " * 19, name))
+    out.write_text("\n".join(lines) + "\n")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--build", default="build")
     ap.add_argument("--tables", action="store_true", help="each table's code too (they are built after the package)")
+    ap.add_argument("--sums", metavar="FILE", help="write each part's words, added, for the spine (ffkeep.inc ff_psum), and no more")
     a = ap.parse_args()
+    if a.sums:
+        return sums(Path(a.build), Path(a.sums))
     bad = sizes(Path(a.build)) + tables(Path(a.build), a.tables) + dup()
     sys.exit(1 if bad else 0)
 

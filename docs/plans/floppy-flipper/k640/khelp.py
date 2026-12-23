@@ -90,7 +90,7 @@ def pages(H, F):
                 p._text(0, 10 + i, H.markup(k[0]))
             p._text(2, 10 + i, H.markup("{" + k[1] + "}"))
             p._text(17, 10 + i, k[2])
-    p.text(0, 21, 40, "Any flipper key or Space sends a new ball up to the {BUS}.")
+    p.text(0, 21, 40, "PRESS ANY KEY: it sends a new ball up to the {BUS}.")
     out.append(p)
 
     p = H.Page(F, "THE BUS AND THE CARDS")

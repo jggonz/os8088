@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 14
+FF_ABI      equ 15
 
 ; WHAT A TABLE ADDS (its constants, props, regions, events) is a file of its own,
 ; FF_TABINC, which the table's program names (ffeh.asm, ffk640.asm) and nothing
@@ -21,7 +21,7 @@ FF_ABI      equ 14
 
 ; --- the module header: the first bytes of every part ------------------------
 FFM_MAGIC   equ 0               ; 'FFM'
-FFM_KIND    equ 3               ; 'E' engine, 'V' video, 'L' load
+FFM_KIND    equ 3               ; 'E' engine, 'V' video, 'S' the shell
 FFM_ABI     equ 4               ; byte FF_ABI
 FFM_NVERB   equ 5               ; byte: verbs in the table that follows
 FFM_SIZE    equ 6               ; word: image + bss, bytes (derived: the
@@ -189,6 +189,8 @@ FFV_HALF    equ 16              ; THE SCROLL IN HALF-STEPS (FLIPPER-SPEC 67; the
                                 ; in the way; 3 (after a halved image): AX =
                                 ; the line FFV_ROWS will be told -> AX = the
                                 ; count its rows must wait for (0: none)
+                                ; 4: ROWS AHEAD (90), AX = the PIT counts there
+                                ; are: one thing done, or CF = 1
 FFV_HELP    equ 17              ; THE HELP PAGES (FLIPPER-SPEC 66), AH = FFHV_*,
                                 ; from the spine's own loop with no FFE_FRAME
                                 ; between OPEN and SHUT. The chunk is in the
@@ -222,36 +224,6 @@ FFG_BOX2    equ 16              ; ...bit 4: compose the SECOND box: the first
 FFR_ROW0    equ 1               ; FFV_BALLC's AL bit 0: the box is near the
                                 ; view's top; write it first, interrupts off
 FFR_NONE    equ 2               ; ...bit 1: nothing to write this image
-
-; --- the load module's verbs (FFM_KIND 'L'), dropped after loading ------------
-FFLD_CHECK  equ 0               ; ES:SI = the table's head, CX = its bytes read
-                                ; -> CF = 1: not a table this build can read
-FFLD_FIND   equ 1               ; ES:SI = the head, AL = FFC_*, AH = the card
-                                ; (FFK_VGA..), DL = which of them (0..)
-                                ; -> CF = 0, ES:DI = its directory entry
-FFLD_SHIFT  equ 2               ; ES = a raw 6845 ball chunk, DX = the roll
-                                ; segment, CX = the blur segment (may be the
-                                ; same): the four pre-shifted copies
-                                ; -> AX = bytes used in the roll segment
-FFLD_UPLOAD equ 3               ; ES = a band of VGA art (planar), AX = the
-                                ; video segment, DI = its first address,
-                                ; CX = bytes a plane
-FFLD_BSIZE  equ 4               ; ES = a raw 6845 ball chunk -> AX = the roll
-                                ; segment's paragraphs, DX = the blur
-                                ; segment's (0: the roll segment holds both)
-FFLD_HEAD   equ 5               ; ES:SI = a whole head, checked, where it was
-                                ; read: the first of the FFE_TABSZ bytes the
-                                ; engine keeps for a table; AL = the card. What
-                                ; that card reads of it goes to the far end of
-                                ; them, the directory's places with it (FLIPPER-
-                                ; SPEC 85). -> SI = the head now; CF = 1: a
-                                ; directory that is not one
-FFLD_LINK   equ 6               ; ES:0 = the table's code (FFC_CODE), CX = its
-                                ; bytes, SI = the head, DX = the engine's data
-                                ; segment, AL = 1 when it is another table's
-                                ; than the last: put in its place and linked.
-                                ; CF = 1: not for this engine
-FFLD_NVERB  equ 7
 
 ; --- a video module's header, up to its card block: the same in every one, by
 ; the names each gives its verbs -----------------------------------------------
@@ -708,13 +680,24 @@ FFB_BH      equ 5               ; byte: its lines
 FFB_BHOT    equ 6               ; 8 x (hot x, hot y): a blur direction's
 FFB_HEAD    equ 22              ; ...then the card's own layout (6.6, 6.7)
 ; the VGA's: words at FFB_HEAD
-FFBV_RUNS   equ FFB_HEAD        ; offset of the roll shape's run stream (36)
+FFBV_RUNS   equ FFB_HEAD        ; offset of the roll shape (89), or 0: it is the
+                                ; disc the module has straight code for
 FFBV_RLEN   equ FFB_HEAD + 2    ; bytes of pixel data a roll frame
 FFBV_ROLL   equ FFB_HEAD + 4    ; offset of roll frame 0's data
-FFBV_BLUR   equ FFB_HEAD + 6    ; FFB_NBLUR x (runs offset, data offset)
-FFBV_MAXRUN equ 20              ; runs a plane of a frame may have (the reader's
-                                ; straight code is this many blocks)
-; the 6845 cards', after FFLD_SHIFT: the head above, then 6 bytes a row and
+FFBV_BLUR   equ FFB_HEAD + 6    ; FFB_NBLUR x (shape offset, data offset)
+FFBV_AREA   equ FFBV_BLUR + 4 * FFB_NBLUR ; FFBV_NAREA x (offset, records): where
+FFBV_NAREA  equ 2               ; the chunk's shapes are, for ffv_shinit
+FFBV_PAIR   equ FFBV_AREA + 4 * FFBV_NAREA ; words: where THE FLIPPERS' CHANGES OF
+                                ; POSE are (0: none), its words, its copies:
+                                ; for each flipper FFJ_NPOSE x FFJ_NPOSE words,
+                                ; by (the pose showing, the pose wanted), a
+                                ; list's place from there; then the lists, of
+                                ; FFBC_SIZE a copy, one of no rows the last.
+                                ; None holds an address another does
+FFBV_BODY   equ FFBV_PAIR + 6
+FFBV_SHW    equ 5               ; a shape's rectangle: addresses a row, at most...
+FFBV_SHH    equ 16              ; ...and rows
+; the 6845 cards', after ffl_v_shift: the head above, then 6 bytes a row and
 ; 4 shifts a frame - the roll masks, the roll frames, and (here or in a
 ; segment of their own) each blur frame's mask and pixels
 FFB6_ROWB   equ 6
@@ -822,25 +805,13 @@ FFJ_MAXSPR2 equ 104             ; ...and a CGA or a Hercules, whose lamps are
                                 ; boxes, in a table with 640K's engine
 FFJ_BYTES   equ 3072            ; ...and the most the chunk may be (a video
                                 ; module keeps a copy)
-FFJ_BYTESV  equ 3072            ; ...on the VGA, whose chunk goes on after the
-                                ; pairs (FLIPPER-SPEC 38): a byte, the
-                                ; flippers that follow, and a zero; for each
-                                ; FFJ_NPOSE x FFJ_NPOSE words - where in the
-                                ; chunk the record of (the pose on the glass,
-                                ; the pose wanted) is, 0 for none; a record
-                                ; is a count byte and FFJR_SIZE a rectangle
 FFBK_N      equ 0               ; word: how many sprites are not on the plate, the
                                 ; first ones, flippers all (FFJ_MAXFL at most)
 FFBK_PAIR   equ 2               ; word: 0, or - the VGA alone - THEIR POSES ARE
                                 ; KEPT IN BANDS (ffband.inc): FFJF_AT of one is
                                 ; its box CLEAN, the plate with no flipper, and
                                 ; after the pairs at FFJF_ROWS come FFBD_SIZE
-                                ; bytes a pose. This is where the CHANGES are,
-                                ; an offset in the ball's chunk: for each
-                                ; sprite FFJ_NPOSE x FFJ_NPOSE words, by (the
-                                ; pose showing, the pose wanted), an offset
-                                ; from there: a count byte, then FFBC_SIZE a
-                                ; rectangle. None holds a byte another does
+                                ; bytes a pose
 FFBK_LOOSE  equ 4               ; word: 0, or offset of THE LOOSE SPRITES
                                 ; (FLIPPER-SPEC 81; ffloose.inc), FFLO_*
 FFBK_PLAY   equ 6               ; word: what only the engine reads (past what
@@ -892,9 +863,9 @@ FFLP_W      equ 0               ; a picture: bytes a line, lines...
 FFLP_H      equ 1
 FFLP_HX     equ 2               ; signed bytes: from its left edge to its place,
 FFLP_HY     equ 3               ; world pixels; from its first line, card lines
-FFLP_DATA   equ 4               ; word: the VGA, in the ball's chunk: byte n, n x
-                                ; words (first row x 80, runs, pixels), each a
-                                ; frame as ffv_planes reads one. The others, in
+FFLP_DATA   equ 4               ; word: the VGA, in the ball's chunk: two words,
+                                ; its shape and its pixels, as ffv_planes reads
+                                ; a frame of the ball's (89). The others, in
                                 ; the pose store's segment: W x H of mask (a
                                 ; set bit keeps the table), then of picture
 FFLP_SIZE   equ 6
@@ -904,12 +875,15 @@ FFV_LOOSE   equ 80h             ; FFV_POSE with AH this: AL = a slot, DX = the
                                 ; pixels, SI = its card line. BEFORE FFV_ROWS
                                 ; and FFV_BALLC, as a pose is
 FFLX_BALL   equ 0100h
-FFBC_SRC    equ 0               ; word: from FFJ_STORE
+FFBC_SRC    equ 0               ; word: from FFJ_STORE (once in, from 0)
 FFBC_DST    equ 2               ; word: on the glass (VRAM)
-FFBC_W      equ 4               ; byte: addresses a row
-FFBC_H      equ 5               ; byte: rows
-FFBC_ST     equ 6               ; byte: the store's addresses a row
-FFBC_SIZE   equ 7
+FFBC_W      equ 4               ; byte: addresses a row, FFBC_MAXW at most, and
+FFBC_H      equ 5               ; byte: rows, FFBC_MAXH (once in, a word: its code)
+FFBC_SA     equ 6               ; byte: from a row's end to the next, in the store
+FFBC_DA     equ 7               ; byte: ...and on the glass
+FFBC_SIZE   equ 8
+FFBC_MAXW   equ 14
+FFBC_MAXH   equ 16
 FFBD_N      equ 0               ; a pose's bands: byte, how many (1 up)
 FFBD_B      equ 2               ; ...FFBD_MAX of FFBB_SIZE, top first
 FFBD_MAX    equ 3
@@ -921,12 +895,6 @@ FFBB_AT     equ 4               ; ...word: its bytes, from FFJ_STORE
 FFBB_SIZE   equ 6
 FFBD_SIZE   equ FFBD_B + FFBD_MAX * FFBB_SIZE
 FFJ_MAXFL   equ 4               ; sprites that are not on the plate, at most
-FFJR_MAX    equ 3               ; rectangles a change of pose may be
-FFJR_SRC    equ 0               ; word: from the pose's box in the store
-FFJR_DST    equ 2               ; word: on the glass (VRAM)
-FFJR_W      equ 4               ; byte: addresses a row
-FFJR_H      equ 5               ; byte: rows
-FFJR_SIZE   equ 6
 FFJD_KIND   equ 0               ; FFJK_*
 FFJD_A      equ 1               ; EVENT: the event's code. DROP: the target
 FFJD_B      equ 2               ; EVENT: its argument
@@ -1150,6 +1118,13 @@ FFYT_FSIZE  equ 8               ; dword: the file's size when the name was read
 FFYT_BEST   equ 12              ; dword: the best score on it
 FFYT_NAME   equ 16              ; 16 bytes: the table's name, NUL padded
 FFYT_SIZE   equ 32
-FFY_SIZE    equ FFY_TAB + FFY_NTAB * FFYT_SIZE ; 656: not a sector multiple, so
-                                ; a rewrite is in place (apps/os88data.inc)
+; ...and behind the records, ONE table's picture and needs: the one the window opens
+; on, so that an opening reads its picture and not its head first (FLIPPER-SPEC 93.5)
+FFY_PICR    equ FFY_TAB + FFY_NTAB * FFYT_SIZE ; word: its record's number + 1; 0 none
+FFY_PICN    equ FFY_PICR + 2    ; 4 bytes: the file's FFT_NEED
+FFY_PICE    equ FFY_PICN + 4    ; FFD_SIZE bytes: the directory entry of its picture,
+                                ; for the desktop that last read it
+FFY_SIZE20  equ FFY_PICR        ; (a file of before: 656 bytes, read still)
+FFY_SIZE    equ FFY_PICE + FFD_SIZE ; 680: not a sector multiple, so a rewrite is
+                                ; in place (apps/os88data.inc)
 FFSB_SIZE   equ FFSB_CFG + FFY_SIZE

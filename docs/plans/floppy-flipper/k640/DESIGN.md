@@ -29,7 +29,7 @@ on the right wall (right key), `upper` at the end of the memory board's roof
 
 | id | what | rule |
 |---|---|---|
-| launch | no plunger | any flipper key or Space: the ball leaves the keyboard as a signal and follows `launch` (a path of world points) for 1.3 s, then is on the bus. It cannot be hit on the way |
+| launch | no plunger | any key that has no work of its own (the model's: a flipper key or Space): the ball leaves the keyboard as a signal and follows `launch` (a path of world points) for 1.3 s, then is on the bus. It cannot be hit on the way |
 | bus | a carried ball | moves along y 24 between x 24 and 152 at 120 px/s, turning at the ends; a flipper key drops it into the nearest slot; after four turns it drops by itself. A ball that rises out of a slot into y < 38 is taken by the bus |
 | slots 0-4 | VIDEO SOUND MEMORY DISK TURBO | a ball going UP through a slot's gate, or dropped into it from the bus, fits a card there, if there are parts for it (section 3) |
 | wind | a force in a box | the fan pushes a ball in x 176-276, y 104-232 to the left; harder in Turbo |

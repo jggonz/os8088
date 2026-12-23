@@ -131,9 +131,17 @@ ffe_display:
     ; display was given 2k, and a line of words - five dot rows that go
     ; together or not at all, FLIPPER-SPEC 48 - never fitted (measured:
     ; FLIPPER-SPEC 43). These are the frames a clip plays in
+    ; BUT A BALL ON A PLUNGER THAT IS PULLED IS DRAWN, lower each image: then it is
+    ; a compose after all, 20k to 30k clocks on the VGA, and half the reserve (four
+    ; of eleven late frames of 768 were these: FLIPPER-SPEC 92.7)
     cmp byte [ffe_dheld], 1
     jne .b2
     shr bx, 1
+    push ax
+    mov ax, [ffe_bcy]
+    cmp ax, [ffe_dcy]
+    pop ax
+    jne .b2
     shr bx, 1
 .b2:
     cmp byte [ffe_posed], 0     ; (a flipper changes pose in this frame)
@@ -171,6 +179,30 @@ ffe_display:
     jnz .txt1
     jmp .show
 .txt1:
+    ; EVERY OTHER FRAME of play is enough of a look, when no step of this one had an
+    ; event, nothing is owed and the ball moves (FLIPPER-SPEC 92.6): what the
+    ; words say changes by events, but for the seconds, which are a frame late
+    mov al, [ffe_evf]
+    mov byte [ffe_evf], 0
+    or al, [ffe_dheld]
+    or al, [ffe_dpend]
+    or al, [ffe_note]
+    or al, [ffe_attr]
+    jnz .look
+    test byte [ffe_frames], 1
+    jz .look
+    test byte [ffe_set], FFS_STILL
+    jnz .look
+    mov ax, [ffe_msgt]          ; (a message's time is counted in frames)
+    cmp ax, 1
+    je .look
+    jb .show1
+    cmp byte [ffe_clip], 0FFh
+    jne .show1
+    dec word [ffe_msgt]
+.show1:
+    jmp .show
+.look:
     ; --- the text (FLIPPER-SPEC 29): what is not what the display holds -------
     mov ax, [ffs_score]
     mov dx, [ffs_score + 2]
@@ -608,6 +640,7 @@ FFE_CLIPFPS equ 12              ; a clip's frames a second (tools/fftable.py
 ; bzs_events turns them into sound once a frame). Clobbers AX, BX, SI
 ; -----------------------------------------------------------------------------
 ffe_sfxev:
+    mov byte [ffe_evf], 1       ; (the display looks at what it says: ffe_display)
     mov byte [ffe_creq], 0FFh
     xor si, si
 .e:

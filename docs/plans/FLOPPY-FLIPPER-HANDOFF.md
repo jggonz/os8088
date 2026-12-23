@@ -39,7 +39,23 @@ below may be those before it.
 - **Reports:** `docs/reports/FLIPPER-OCCLUSION-2026-12-22.md`,
   `docs/reports/FLIPPER-TABLE-FILE-2026-12-22.md`.
 
-## The last round (2026-12-23): help, half-steps, and the small things
+## The speed round (2026-12-23, last)
+
+FLIPPER-SPEC 89 to 93: the VGA's module, the ring cards' rows ahead, the step, the
+frame, the launch. 92.1 has the figures. In short: late frames at half refresh, both
+tables and three cards, 98 of 4,608 before and 12 now; a strike's step 19.6k clocks to
+14.8k with every value still the model's; Enter to the first frame 17.1 s to 8.2 s on a
+CGA when the window has stood 20 s, 13.6 at once; back to the window 3.6 s to 0.5.
+
+- **For the owner to look at:** the ball's roll is worked out another way (92.2), and the
+  settings file is a new version, so old settings and best scores start again.
+- **Proposed, not made:** two changes to the MODEL (FLIPPER-SPEC 91), one strike a
+  frame for a ball lying on a flipper among them.
+- The suite's flipper rows pass but `flipper-displays-herc`, red before the round and no
+  worse. K640's 360KB disk is at 347 of 354 clusters.
+- Not run: a real VGA, a real 6845, 86Box, kern_mega, an EGA.
+
+## The round before (2026-12-23): help, half-steps, and the small things
 
 On `floppy-flipper` at e89acf925. FLIPPER-SPEC 66, 67 and 68.
 

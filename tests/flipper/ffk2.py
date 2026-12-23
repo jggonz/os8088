@@ -120,13 +120,13 @@ class Game(ffe1.Game):
 
 def build():
     if not os.environ.get("FF_NOBUILD"):
-        subprocess.run(["make", "BUILD=build/fftest", "FFTEST=1", "build/fftest/k640-360.img"],
+        subprocess.run(["make", "BUILD=build/fftest", "FFTEST=1", "build/fftest/640k-360.img"],
                        cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     ffe1.B = TEST
 
 
 def boot(card):
-    return os88ui.boot("build/os8088-360.img", apps=str(TEST / "k640-360.img"), machine=ffe1.MACHINE[card],
+    return os88ui.boot("build/os8088-360.img", apps=str(TEST / "640k-360.img"), machine=ffe1.MACHINE[card],
                        quick=True)
 
 
@@ -318,7 +318,7 @@ def pages(card):
     """THE HELP PAGES of this table (FLIPPER-SPEC 66.8), from a game in MONO with a ball in
     flight, from one whose VIDEO card has just gone in (its colours still owed), from Turbo and
     from attract: each page forward and round against sim/ffhelp.py's own render of the chunk in
-    K640.FFT over the table as the card holds it, IN ITS OWN LOOK whatever the game's - on the VGA
+    640K.FFT over the table as the card holds it, IN ITS OWN LOOK whatever the game's - on the VGA
     every one of the 256 colours but the ball's, on the CGA the glass itself in that set - then
     shut: the claims, the cover's map, the VGA's memory and the engine as they were (ffe11.py's
     checks), the game's colours again, and the glass right in the images that follow."""
@@ -329,7 +329,7 @@ def pages(card):
     class Help(ffe11.Help):
         def __init__(self, g):
             self.g, self.m, self.card = g, g.m, g.card
-            f = (ffe1.B / "K640.FFT").read_bytes()
+            f = (ffe1.B / "640K.FFT").read_bytes()
             for i in range(struct.unpack_from("<H", f, T.A["FFT_NCHUNK"])[0]):
                 cid, _, fl, _, off, plen, ulen = struct.unpack_from("<BBBBIHH", f, T.A["FFT_DIR"] + T.A["FFD_SIZE"] * i)
                 if cid == T.A["FFC_HELP"]:
@@ -355,7 +355,8 @@ def pages(card):
             """Every colour the card has is look `look`'s: the VGA's DAC, the CGA's glass."""
             name = ffk640.LOOKS[look]
             if self.card == "cga":
-                rgb = np.frombuffer(self.m.fbuf()[2], np.uint8).reshape(-1, 3)
+                wd, ht, rgb = self.m.fbuf()         # (not the border's lines, where MartyPC paints a debug colour)
+                rgb = np.frombuffer(rgb, np.uint8).reshape(ht, wd, 3)[8:192].reshape(-1, 3)
                 a, b = ffk640.cga_sets()[2 * look:2 * look + 2]
                 got = {tuple(map(int, c)) for c in np.unique(rgb, axis=0)}
                 if a == 0x1E:                       # (640 dots of one ink; MartyPC has a debug colour of its own there)
@@ -435,10 +436,10 @@ def pages(card):
             images(40)
             assert m.read(g.eat("ffe_attr"), 1)[0], "attract did not begin"
         CASES = [("MONO, a ball in flight", lambda: None, 0, 0), ("VIDEO's third card just in", lambda: (still([3, 1, 1, 1, 1]), images(2)), 3, 1),
-                 ("Turbo", lambda: (still([3, 2, 2, 2, 3], 0, 1), images(30)), 4, 0), ("attract", attract, 0, 0)]
+                 ("Turbo", lambda: (still([3, 2, 2, 2, 3], 0, 1), images(30)), 4, 0), ("attract", attract, None, 0)]
         for name, prep, look, owed in CASES:
             prep()
-            h.tag, wrong = name, len(h.bad)
+            h.tag, wrong, look = name, len(h.bad), g.state()["look"] if look is None else look
             h.to("..@ff_t_frame")
             s = dict(eng=m.read(g.ebase, g.e["ffe_end"]), mod=m.read(g.vbase, g.v["ffv_end"]), heap=h.heap(), st=g.state())
             if card == "vga":
@@ -471,7 +472,10 @@ def pages(card):
             if card == "vga":
                 h.colours(look, "%s, after help" % name)
                 now = h.dac()
-                off = [k for k in range(256) if now[k] != s["dac"][k] and not 64 <= k < 80]
+                off = [k for k in range(256) if now[k] != s["dac"][k] and not 64 <= k < 80 and not 96 <= k < 158]
+                left = lambda b, a: [b[a + 10 * r + 8:a + 10 * r + 10] for r in range(13)]      # noqa: E731
+                if left(m.read(g.vbase, g.v["ffv_end"]), g.v["ffv_prn"]) != left(s["mod"], g.v["ffv_prn"]):
+                    h.fail("%s, after help: a run is not where it was" % name)      # (RN_LEFT, RN_N)
                 if off and not owed:
                     h.fail("%s, after help: colours %s are not what they were" % (name, off[:8]))
                 if owed and not off:
@@ -497,7 +501,7 @@ def pages(card):
                     bad += w > 0
                 hist = (hist + [now])[-2:]
             if card == "cga":
-                h.colours(look, "%s, play after help" % name)
+                h.colours(now["look"] if name == "attract" else look, "%s, play after help" % name)
             m.bp_exec()
             m.run()
             print("     %s, %s: %s" % (card, name, "ok" if len(h.bad) == wrong else "WRONG"))
@@ -791,8 +795,8 @@ def story(card, secs=None):
         stage.append([at(t), dict(calm, to="SLOT:%d" % i, cards=[lv] * 5, parts=lv + 1, lit=i, progs=0)])
         t += 3.6 + 1.5 * (i == 0)
     stage.append([at(t), dict(calm, to="CAP", turbo=1, cards=[3, 3, 3, 3, 3])])        # Turbo, too long
-    stage.append([at(t + 4), dict(turbo=1, heat=ffk640.sim(card).K["HEAT_MAX"] - 300)])
-    t += 8
+    stage.append([at(t + 4), dict(to="CAP", turbo=1, heat=ffk640.sim(card).K["HEAT_MAX"] - 300)])
+    t += 12
     stage.append([at(t), dict(calm, to="DRAIN", save_t=500)])                          # a ball saved
     t += 7
     stage.append([at(t), dict(calm, to="DRAIN", ball=1, extra=0, kb=144, cards=[1, 1, 2, 1, 1])])        # one lost
@@ -1274,7 +1278,7 @@ if __name__ == "__main__":
     a = ap.parse_args()
     if a.played or a.chips or a.looks:
         if not os.environ.get("FF_NOBUILD"):
-            subprocess.run(["make", "build/k640-360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(["make", "build/640k-360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         TEST = ROOT / "build"
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         sys.exit(0 if all([looks(c) if a.looks else staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)

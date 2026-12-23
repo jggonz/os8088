@@ -661,32 +661,22 @@ ffp_ball_step:
 .g:
     add di, [ffq + FFQ_G]
 .sz:
-    mov dx, di
-    or dx, dx
-    jns .s1
-    neg dx
-.s1:
+    FP_SIZE                     ; ONE COMPARE says that a speed has no drag to
+    cmp ax, [ffp_vlim]          ; lose, is in the limit and moves whole
+    ja .szl
+    mov [ffs_vy], di
+    mov [ffp_m], ax
+    jmp .mvq
+.szl:                           ; v -= shr(v, DRAG_SH), toward zero, both
+    mov cl, [ffq + FFQ_DRAG_SH]
     mov ax, si
-    or ax, ax
-    jns .s2
-    neg ax
-.s2:
-    cmp dx, [ffp_dragm]         ; (the drag takes nothing from a speed under
-    jae .drag                   ; 1 << DRAG_SH)
-    cmp ax, [ffp_dragm]
-    jae .drag
-.meas:
-    cmp ax, dx                  ; the model's measure of |v|
-    ja .s3
-    xchg ax, dx
-.s3:
-    mov bx, dx
-    shl dx, 1
-    add dx, bx
-    shr dx, 1
-    shr dx, 1
-    shr dx, 1
-    add ax, dx
+    FP_SHRZ
+    sub si, ax
+    mov [ffs_vx], si
+    mov ax, di
+    FP_SHRZ
+    sub di, ax
+    FP_SIZE
     mov [ffs_vy], di
     cmp ax, [ffq + FFQ_VMAX]
     ja .slim
@@ -698,7 +688,7 @@ ffp_ball_step:
     or di, di                   ; in a slot: a ball RISING has a quarter of it
     jns .g
     add di, [ffq + FFQ_G_LANE]
-    jmp short .sz
+    jmp .sz
 .wind:
     mov ax, [ffq + FFQ_WIND]
     cmp word [ffs_turbo], 0
@@ -707,26 +697,7 @@ ffp_ball_step:
 .w1:
     sub si, ax
     mov [ffs_vx], si
-    jmp short .g
-.drag:                          ; v -= shr(v, DRAG_SH), toward zero, both
-    mov cl, [ffq + FFQ_DRAG_SH]
-    mov ax, si
-    FP_SHRZ
-    sub si, ax
-    mov [ffs_vx], si
-    mov ax, di
-    FP_SHRZ
-    sub di, ax
-    mov dx, di
-    or dx, dx
-    jns .d1
-    neg dx
-.d1:
-    mov ax, si
-    or ax, ax
-    jns .meas
-    neg ax
-    jmp .meas
+    jmp .g
 .slim:                          ; over the limit: slowed until it is not
     call ffp_clamp
     mov [ffp_m], ax
@@ -737,6 +708,7 @@ ffp_ball_step:
 ..@ffp_t_mv:
     cmp ax, [ffq + FFQ_SUB_V]
     jg .two
+.mvq:
     call ffp_mfastw
     jc .m1
     jmp .free
@@ -825,8 +797,9 @@ ffp_ball_step:
     jb .oaway
     cmp cx, [si + 6]
     ja .oaway
-    mov ax, bp
-    call ffp_flipper_hit        ; (its own test is the exact one)
+    mov si, bp
+    shl si, 1
+    call ffp_flipper_hitb       ; (its own test is the exact one)
     jmp short .fdone
 .oaway:
     cmp byte [ffp_fsz], 0       ; (no side to forget: the usual step writes
@@ -841,6 +814,8 @@ ffp_ball_step:
     call ffk_nosides1
     jmp short .fdone
 .low:
+    cmp dx, [ffk_bh]            ; (under both boxes: no side of either's, as
+    ja .nband                   ; ffp_flipper_hitb's callers must know)
     cmp byte [ffk_band], 3
     je .l1
     call ffk_nosides1
@@ -851,8 +826,8 @@ ffp_ball_step:
     ja .l2
     cmp cx, [ffp_fband + 4]
     jb .l2
-    xor ax, ax
-    call ffp_flipper_hit
+    xor si, si
+    call ffp_flipper_hitb
     jmp short .l3
 .l2:
     mov word [ffs_fside], 0
@@ -862,8 +837,8 @@ ffp_ball_step:
     jb .l4
     cmp cx, [ffp_fband + 8 + 6]
     ja .l4
-    mov ax, 1
-    call ffp_flipper_hit
+    mov si, 2
+    call ffp_flipper_hitb
     jmp short .fdone
 .l4:
     mov word [ffs_fside + 2], 0
@@ -917,10 +892,13 @@ ffp_ball_step:
     cmp byte [ffp_clean], 0     ; (still where the move found it free)
     je .look
     mov ax, [ffp_ckey]
+.lfree:
     mov [ffp_rkey], ax
     call .grid
     jmp short .have
 .look:
+    call ffp_look               ; (put off a face: a free cell of the floor's, and
+    jnc .lfree                  ; the pinch below is answered with it)
     mov word [ffp_rkey], 0FFFEh
     mov si, ffs_x
     call ffp_at
@@ -970,7 +948,7 @@ ffp_ball_step:
 .nobody:
     cmp byte [ffp_vdirty], 0
     je .c1
-    call ffp_clamp              ; a flipper or a kicker may have passed the limit
+    call ffp_clampq             ; a flipper or a kicker may have passed the limit
 .c1:
     cmp byte [ffp_clean], 0
     jne .c2
@@ -1248,4 +1226,10 @@ ffx_reset:
     mov ax, [ffp_fband + 8]
 .l:
     mov [ffk_bl], ax
+    mov ax, [ffp_fband + 2]     ; ...and its last: the lower one's
+    cmp ax, [ffp_fband + 8 + 2]
+    jae .h
+    mov ax, [ffp_fband + 8 + 2]
+.h:
+    mov [ffk_bh], ax
     ret

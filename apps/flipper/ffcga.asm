@@ -34,6 +34,10 @@ FV_RH       equ 13              ; a roll frame's lines, and a blur frame's
 FV_BH       equ 16
 FV_HMAX     equ 12              ; every step of the camera is halved, to 24
 FV_TOPG     equ 32              ; a box this near the view's top goes first
+FV_ROWC     equ 1150            ; PIT counts a row is given (ffv_ahead)
+FV_ROWL     equ 1200            ; ...and a loose thing over it
+FV_ROWMIN   equ 700             ; ...and the least it takes
+FV_AHN      equ 4               ; rows a call of it
 FV_VRPORT   equ 3DAh            ; bit 3 high: in the vertical sync
 FV_VRBITS   equ 0008h
 FV_REFP     equ 19908           ; a refresh: 79,630 clk (measured)

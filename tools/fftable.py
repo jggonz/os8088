@@ -111,7 +111,7 @@ A = abi("ffeha.inc")
 # tools/ffk640.py. clip_blob() and attract_chunk() may answer None: that table
 # has none, and the file no such chunk.
 TABLE = dict(name=b"EVENT HORIZON", code="ffeh")
-NEEDKB = dict(vga=274, cga=318, herc=405)         # what a launch claims at most, the engine apart, and 6 (FLIPPER-SPEC 85)
+NEEDKB = dict(vga=293, cga=323, herc=409)         # what a launch claims at most, the engine and the shell apart, and 6 (FLIPPER-SPEC 93.6)
 BUILD = ROOT / "build"                            # where the table's code is (main: --build)
 
 
@@ -141,7 +141,18 @@ def cga_index(p):
     return 2 if r > b else 1
 
 
+_ART = {}
+
+
 def art(card):
+    """_art(card), drawn once a run: the rows are bytes, the list the caller's own."""
+    if card not in _ART:
+        _ART[card] = _art(card)
+    rows, pal = _ART[card]
+    return list(rows), pal
+
+
+def _art(card):
     """The table as rows of the card's own pixel values, and its palette.
     vga: 320x600 of 0..255 and 768 bytes of 6-bit DAC. cga: 320x600 of 0..3.
     herc: 640x936 of 0..1."""
@@ -699,9 +710,7 @@ def flip_chunk(card, store):
             b += bytes([A["FFJK_" + d[0]], d[1] if len(d) > 1 else 0, 0, 0, cls, m])
     struct.pack_into("<H", b, A["FFJ_PAIR"], len(b))
     b += bytes([len(pairs)]) + bytes(v for p in pairs for v in p)
-    if card == "vga":
-        b += flip_rects(fl, side, len(b))
-    assert len(b) <= A["FFJ_BYTESV" if card == "vga" else "FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
+    assert len(b) <= A["FFJ_BYTES"], "FFC_FLIP is %d bytes" % len(b)
     return bytes(b)
 
 
@@ -746,43 +755,89 @@ def change_rects(u, kmax):
     return min((best[(k, h)] for k in range(1, kmax + 1) if (k, h) in best), key=lambda t: (t[0], len(t[1])))[1]
 
 
-def flip_rects(fl, side, at):
-    """The VGA's flippers' changes of pose as rectangles (FLIPPER-SPEC 38): a
-    count of flippers and a zero, then for each flipper NPOSE x NPOSE words -
-    where in the chunk the record of (the pose on the glass, the pose wanted)
-    is, 0 for none - and the records: a count, then for each rectangle a word
-    from the pose's box in the store, a word on the glass (VRAM), a byte of
-    addresses a row and a byte of rows. `at` is where this lands in the
-    chunk."""
-    n = A["FFJ_NFLIP"]
-    mat = bytearray(2 + n * NPOSE * NPOSE * 2)
-    mat[0] = n
-    recs = bytearray()
+# WHAT A COPY THROUGH THE VGA'S LATCHES COSTS in ffvga.asm's lists (FLIPPER-SPEC
+# 89), CPU clocks: a rectangle, a row, an address; and the widest and tallest its
+# straight code takes in one
+LIST_COST, LIST_W, LIST_H = (230, 8, 18), A["FFBC_MAXW"], A["FFBC_MAXH"]
+
+
+def cover_rects(u):
+    """The cheapest cover, at LIST_COST, of the true cells of u[row][address] by
+    bands of rows, each as narrow as its rows' own cells: [(row, past, address,
+    past)], none wider or taller than the module's straight code."""
+    per_rect, per_row, per_addr = LIST_COST
+    cells = [[c for c, v in enumerate(r) if v] for r in u]
+
+    def band(a, b):
+        ys = [r for r in range(a, b) if cells[r]]
+        if not ys:
+            return 0, []
+        y0, y1 = ys[0], ys[-1] + 1
+        x0, x1 = min(cells[r][0] for r in ys), max(cells[r][-1] for r in ys) + 1
+        cut = list(range(x0, x1, LIST_W)) + [x1]
+        n = len(cut) - 1
+        return (n * per_rect + (y1 - y0) * (n * per_row + per_addr * (x1 - x0)),
+                [(y0, y1, p, q) for p, q in zip(cut, cut[1:])])
+    best = [(0, [])]
+    for b in range(1, len(u) + 1):
+        best.append(min(((best[a][0] + c, best[a][1] + r) for a in range(max(0, b - LIST_H), b)
+                         for c, r in [band(a, b)]), key=lambda t: t[0]))
+    return best[-1][1]
+
+
+def change_lists(n, rects):
+    """The VGA's flippers' changes of pose as lists of copies (FLIPPER-SPEC 38,
+    89): for each of n flippers NPOSE x NPOSE words, by (the pose on the glass,
+    the pose wanted), where its list is from here; then the lists. rects(i, a,
+    b) -> [(address and line in the box, addresses, rows, where in the store,
+    the store's addresses a line, the box's address and line on the glass)]. A
+    copy is FFBC_SIZE bytes; one of no rows ends a list. -> (bytes, how many
+    copies and ends there are)."""
+    words, recs, seen = bytearray(2 * n * NPOSE * NPOSE), bytearray(), {}
     for i in range(n):
-        f = fl[i]
-        assert i not in side and len(f["data"]) == NPOSE
-        w = f["w"]
-        addr = [[row[c * 4:c * 4 + 4] for c in range(w)] for box in f["data"] for row in box]
-        h = f["h"]
         for a in range(NPOSE):
-            for b_ in range(a + 1, NPOSE):
-                u = [[addr[a * h + r][c] != addr[b_ * h + r][c] for c in range(w)] for r in range(h)]
-                rects = change_rects(u, A["FFJR_MAX"])
-                assert 0 < len(rects) <= A["FFJR_MAX"]
-                # every address that differs is in one rectangle, and only one
-                seen = [[0] * w for _ in range(h)]
-                for y0, y1, x0, x1 in rects:
-                    for r in range(y0, y1):
-                        for c in range(x0, x1):
-                            seen[r][c] += 1
-                assert all(seen[r][c] == 1 if u[r][c] else seen[r][c] <= 1 for r in range(h) for c in range(w))
-                where = at + len(mat) + len(recs)
-                for x, y in ((a, b_), (b_, a)):
-                    struct.pack_into("<H", mat, 2 + ((i * NPOSE + x) * NPOSE + y) * 2, where)
-                recs += bytes([len(rects)])
-                for y0, y1, x0, x1 in rects:
-                    recs += struct.pack("<HHBB", y0 * w + x0, (f["y"] + y0) * 80 + f["x"] + x0, x1 - x0, y1 - y0)
-    return bytes(mat + recs)
+            for b in range(NPOSE):
+                if a == b:
+                    continue
+                r = bytearray()
+                for x, y, w, h, src, stride, bx, by in rects(i, a, b):
+                    assert 0 < w <= LIST_W and 0 < h <= LIST_H and stride - w < 256
+                    r += struct.pack("<HHBBBB", src, (by + y) * 80 + bx + x, w, h, stride - w, 80 - w)
+                r = bytes(r) + bytes(A["FFBC_SIZE"])
+                if r not in seen:
+                    seen[r] = len(words) + len(recs)
+                    recs += r
+                struct.pack_into("<H", words, 2 * ((i * NPOSE + a) * NPOSE + b), seen[r])
+    return bytes(words + recs), len(recs) // A["FFBC_SIZE"]
+
+
+def with_changes(chunk):
+    """The VGA's ball chunk with the flippers' changes behind it (FFBV_PAIR):
+    whole boxes in the store, a pose after another."""
+    fl, at = sprites("vga")[:A["FFJ_NFLIP"]], []
+    for i, f in enumerate(fl):
+        assert i not in vga_side() and len(f["data"]) == NPOSE
+        at.append((at[-1] + NPOSE * fl[i - 1]["w"] * fl[i - 1]["h"]) if i else 0)
+
+    def rects(i, a, b):
+        f = fl[i]
+        w, h = f["w"], f["h"]
+        old, new = f["data"][a], f["data"][b]
+        u = [[old[r][c * 4:c * 4 + 4] != new[r][c * 4:c * 4 + 4] for c in range(w)] for r in range(h)]
+        got = cover_rects(u)
+        # every address that differs is in one rectangle, and none in two
+        seen = [[0] * w for _ in range(h)]
+        for y0, y1, x0, x1 in got:
+            for r in range(y0, y1):
+                for c in range(x0, x1):
+                    seen[r][c] += 1
+        assert all(seen[r][c] == 1 if u[r][c] else seen[r][c] <= 1 for r in range(h) for c in range(w))
+        return [(x0, y0, x1 - x0, y1 - y0, at[i] + b * w * h + y0 * w + x0, w, f["x"], f["y"])
+                for y0, y1, x0, x1 in got]
+    lists, n = change_lists(len(fl), rects)
+    chunk = bytearray(chunk + bytes(len(chunk) & 1))
+    struct.pack_into("<HHH", chunk, A["FFBV_PAIR"], len(chunk), len(fl) * NPOSE * NPOSE, n)
+    return bytes(chunk + lists)
 
 
 def pack_rows(rows, bits):
@@ -800,8 +855,8 @@ def pack_rows(rows, bits):
 
 def vga_band(rows):
     """A band of 320-pixel rows IN PIXEL ORDER, a byte a pixel - pixel i of a
-    row is plane i & 3 of address i >> 2, and the load module deals them out
-    (ffload.asm FFLD_UPLOAD). The same bytes as four planes one after another
+    row is plane i & 3 of address i >> 2, and the spine deals them out
+    (ffload.inc ffl_v_upload). The same bytes as four planes one after another
     are what the card wants and what hides a picture's repetition from a
     byte-wise packer: the six VGA chunks pack to 104,187 bytes so and to
     71,774 in this order (FLIPPER-SPEC 56)."""
@@ -892,40 +947,103 @@ def ball_head(card, roll, blur, rhot, bhot):
     return h
 
 
-def vga_runs(frame):
-    """A frame's run STREAM and pixel bytes for the unchained VGA (FLIPPER-SPEC
-    6.6, 36): for each of the four planes of the FRAME (a pixel column mod 4)
-    a byte - how many runs follow - and then a pair of bytes a run: its
-    length, and the SKIP to its first address from where the last run ended
-    (from row 0's address 0 for the first; a row is 80 addresses). No end
-    mark and no address: the module's reader is straight code entered that
-    many runs from its end. A skip of more than 255 is carried by runs of no
-    length. The bytes follow in the same order, palette index 64 + the
-    frame's value."""
-    runs, data = bytearray(), bytearray()
+# THE BALL'S OUTLINE, every roll frame's, that ffvga.asm draws by straight code of
+# its own (FFV_DISC): each row's first pixel, the row symmetrical. A roll whose
+# outline is another is a list of rectangles like any shape
+DISC = (4, 3, 2, 1, 0, 0, 0, 0, 0, 1, 2, 3, 4)
+# what a shape's rectangle, and a row of it by its addresses, cost the reader
+SHAPE_RECT, SHAPE_ROW = 68, (0, 26, 33, 49, 57, 75)
+_COVERS = {}
+
+
+def cell_rects(cells):
+    """The cheapest cover of a set of (row, address) cells by rectangles of at
+    most 5 addresses by 16 rows, no cell twice: [(row, address, w, h)]. The
+    search tries the largest first and stops at a count of tries, so a big shape
+    may get a cover a little dearer than the best."""
+    cells = frozenset(cells)
+    if cells in _COVERS:
+        return _COVERS[cells]
+    best = [1 << 30, None]
+    seen, tried = {}, [0]
+
+    def go(left, cost, got):
+        tried[0] += 1
+        if not left:
+            if cost < best[0]:
+                best[:] = cost, got
+            return
+        if (tried[0] > 4000 and best[1]) or cost + SHAPE_RECT + 14 * len(left) >= best[0] or seen.get(left, 1 << 30) <= cost:
+            return
+        seen[left] = cost
+        r, c = min(left)
+        tries, h0 = [], 16
+        for w in range(1, 6):
+            if (r, c + w - 1) not in left:
+                break
+            h = 0
+            while h < h0 and all((r + h, c + i) in left for i in range(w)):
+                h += 1
+            h0 = h
+            # (as far as it goes; or to where a row beside it begins or ends)
+            ends = {h} | {k for k in range(1, h) if any(((r + k, x) in left) != ((r + k - 1, x) in left)
+                                                        for x in (c - 1, c + w))}
+            tries += [(w, k) for k in ends]
+        tries.sort(key=lambda t: -t[0] * t[1])
+        for w, h in tries:
+            go(left - {(r + i, c + j) for i in range(h) for j in range(w)},
+               cost + SHAPE_RECT + h * SHAPE_ROW[w], got + [(r, c, w, h)])
+    go(cells, 0, [])
+    _COVERS[cells] = best[1]
+    return best[1]
+
+
+def vga_shape(frame, hole=255, add=64):
+    """A frame as the unchained VGA's reader has it (FLIPPER-SPEC 89): its SHAPE,
+    records of four bytes, and its pixel bytes in the same order (palette index
+    `add` + the frame's value). For each of the four planes of the frame - a pixel
+    column mod 4 - its opaque addresses (`hole` is no colour) as RECTANGLES: word the first's address
+    (a row is 80), byte addresses a row, byte rows; then 0, 0 ends a plane and
+    0, 1 the frame. ffvga.asm ffv_shinit puts code addresses in the last word."""
+    shape, data = bytearray(), bytearray()
     for p in range(4):
-        pl, at = bytearray(), 0
-        for r, row in enumerate(frame):
-            col = row[p::4]
-            a = 0
-            while a < len(col):
-                if col[a] == 255:
-                    a += 1
-                    continue
-                b = a
-                while b < len(col) and col[b] != 255:
-                    b += 1
-                skip = r * 80 + a - at
-                while skip > 255:
-                    pl += bytes([0, 255])
-                    skip -= 255
-                pl += bytes([b - a, skip])
-                at = r * 80 + b
-                data += bytes(64 + v for v in col[a:b])
-                a = b
-        assert len(pl) // 2 <= A["FFBV_MAXRUN"], "a ball frame's plane has %d runs" % (len(pl) // 2)
-        runs += bytes([len(pl) // 2]) + pl
-    return bytes(runs), bytes(data)
+        cols = [row[p::4] for row in frame]
+        cells = [(r, a) for r, col in enumerate(cols) for a, v in enumerate(col) if v != hole]
+        for r, a, w, h in cell_rects(cells):
+            shape += struct.pack("<HBB", r * 80 + a, w, h)
+            for i in range(h):
+                data += bytes(add + v for v in cols[r + i][a:a + w])
+        shape += struct.pack("<HBB", 0, 0, p == 3)
+    assert vga_drawn(shape, data, frame, hole, add), "a ball's shape does not draw its frame"
+    return bytes(shape), bytes(data)
+
+
+def vga_drawn(shape, data, frame, hole, add):
+    """The reader, on the host: do these records and bytes draw the frame, each
+    pixel once?"""
+    got, p, at = {}, 0, 0
+    for i in range(0, len(shape), 4):
+        ad, w, h = struct.unpack_from("<HBB", shape, i)
+        if not w:
+            p += 1
+            continue
+        for r in range(h):
+            for c in range(w):
+                y, a = divmod(ad + r * 80 + c, 80)
+                if (y, a * 4 + p) in got:
+                    return False
+                got[y, a * 4 + p] = data[at] - add
+                at += 1
+    return at == len(data) and p == 4 and got == {(y, x): v for y, row in enumerate(frame)
+                                                  for x, v in enumerate(row) if v != hole}
+
+
+def disc_data(frame):
+    """A roll frame's bytes as FFV_DISC takes them: a plane, a row, or None when
+    its outline is not the disc's."""
+    if [[v == 255 for v in r] for r in frame] != [[not a <= x < 16 - a for x in range(16)] for a in DISC]:
+        return None
+    return bytes(64 + v for p in range(4) for r in frame for v in r[p::4] if v != 255)
 
 
 def ball_chunk(card):
@@ -934,25 +1052,30 @@ def ball_chunk(card):
     assert len(roll) == A["FFB_NROLL"] and len(blur) == A["FFB_NBLUR"]
     head = ball_head(card, roll, blur, rhot, bhot)
     if card == "vga":
-        rruns, _ = vga_runs(roll[0])
-        rdata = []
-        for f in roll:
-            r, d = vga_runs(f)
-            assert r == rruns, "a roll frame's outline differs from frame 0's"
-            rdata.append(d)
+        # the shapes stand together, so the module walks them once (FFBV_AREA)
+        disc = all(disc_data(f) is not None for f in roll)
+        rshape = b"" if disc else vga_shape(roll[0])[0]
+        rdata = [disc_data(f) if disc else vga_shape(f)[1] for f in roll]
+        assert disc or all(vga_shape(f)[0] == rshape for f in roll), "a roll frame's outline differs from frame 0's"
+        blurs = [vga_shape(f) for f in blur]
         tab = A["FFBV_BLUR"] - A["FFB_HEAD"]
-        body = bytearray(tab + 4 * len(blur))
+        body = bytearray(A["FFBV_BODY"] - A["FFB_HEAD"])
         base = len(head) + len(body)
-        tail = bytearray(rruns)
-        off_roll = base + len(tail)
+        shapes = bytearray(rshape)
+        at = []
+        for sh, _ in blurs:
+            at.append(base + len(shapes))
+            shapes += sh
+        tail = bytearray()
+        off = base + len(shapes)
         for d in rdata:
             tail += d
-        for i, f in enumerate(blur):
-            r, d = vga_runs(f)
-            struct.pack_into("<HH", body, tab + 4 * i, base + len(tail), base + len(tail) + len(r))
-            tail += r + d
-        struct.pack_into("<HHH", body, 0, base, len(rdata[0]), off_roll)
-        return bytes(head + body + tail)
+        for i, (_, d) in enumerate(blurs):
+            struct.pack_into("<HH", body, tab + 4 * i, at[i], off + len(tail))
+            tail += d
+        struct.pack_into("<HHH", body, 0, 0 if disc else base, len(rdata[0]), off)
+        struct.pack_into("<HH", body, A["FFBV_AREA"] - A["FFB_HEAD"], base, len(shapes) // 4)
+        return bytes(head + body + shapes + tail)
     bits = 2 if card == "cga" else 1
     keep = (1 << bits) - 1
 
@@ -1876,6 +1999,107 @@ def keep_whole():
     return []
 
 
+# --------------------------------------------------------------------------
+# the file's groups (FLIPPER-SPEC 93.2)
+# --------------------------------------------------------------------------
+STAGE_VGA = 0xFE00                                # flipper.asm FF_SCRATCH: the VGA's staging buffer
+CYL, SPARE = 9, 6                                # a 360KB disk's cylinder, in clusters; and what may be left out to begin on one
+ORDER = {"vga": (("BALL", 0), ("BALL", 1)) + tuple(("ART", i) for i in range(8)),       # what a launch reads
+         "cga": (("BALL", 0), ("ART", 1), ("ART", 0)),                                  # of its own, in order: the
+         "herc": (("BALL", 0), ("ART", 2), ("ART", 1), ("ART", 0))}                     # staging buffer's own last
+
+
+def stage(card, chunks):
+    """The bytes of a card's staging buffer (flipper.asm ff_claimall)."""
+    if card == "vga":
+        return STAGE_VGA
+    pic = next(len(c[5]) for c in chunks if c[0] == A["FFC_ART"] and c[2] == 0)
+    return (pic + 1024 + 511) & 0xFE00
+
+
+def group_fits(card, group, size, lead=0):
+    """May these chunks be one read? They come to the buffer's end, whole
+    clusters - `lead` bytes of the first are what lies before them. One that is unpacked at the buffer's front - the picture, the
+    VGA's bands, the CGA's raw ball - may cover its own packed bytes, which an
+    LZ4 stream decoded down allows as long as it ends no later than they do
+    (SPEC.md 20.13.7), and so covers none that come after it."""
+    at = size - -(-(lead + sum(len(c[6]) for c in group)) // ALIGN) * ALIGN
+    if at < 0:
+        return False
+    at += lead
+    for c in group:
+        at += len(c[6])
+        front = c[0] == A["FFC_ART"] and (card == "vga" or c[2] == 0) or c[0] == A["FFC_BALL"] and card == "cga"
+        if front and len(c[5]) > at:
+            return False
+    return True
+
+
+def grouped(big):
+    """The chunks behind the head in the file's order: [[a group's (id, card,
+    seq, a, b, data, stored, flags)]]. The code; what every card reads, one
+    group; then each card's own; and what no launch reads, each alone."""
+    K = {c: A["FFK_" + c.upper()] for c in CARDS}
+    out = []
+    for cid, card, seq, a, b, data in big:
+        assert len(data) <= 0xFB00, "a chunk and its read must fit a segment"
+        z, flags = os88lz.compress(data, os88lz.LZ4), A["FFDF_LZ4"]
+        out.append((cid, card, seq, a, b, data) + ((data, 0) if len(z) >= len(data) else (z, flags)))
+    alone = [c for c in out if c[0] in (A["FFC_CODE"], A["FFC_HELP"], A["FFC_SHOT"])]
+    common = [c for c in out if c[1] == A["FFK_ALL"] and c not in alone]
+    own = {c: [] for c in CARDS}
+    for c in CARDS:
+        for name, seq in ORDER[c]:
+            own[c] += [x for x in out if x[1] == K[c] and x[0] == A["FFC_" + name] and x[2] == seq]
+        own[c][:0] = [x for x in out if x[1] == K[c] and x not in own[c] and x not in alone]
+    # a card with its own of what every card has (640K's second map, the
+    # Hercules's): then the others have a copy each, and it is small
+    for x in list(common):
+        if any((y[0], y[2]) == (x[0], x[2]) for c in CARDS for y in own[c]):
+            common.remove(x)
+            for c in CARDS:
+                if not any((y[0], y[2]) == (x[0], x[2]) for y in own[c]):
+                    own[c].insert(0, (x[0], K[c]) + x[2:])
+    def parted(card, items, lead=0):
+        """The fewest groups for these runs of chunks, in this order (None: one fits nowhere)."""
+        size, best = stage(card, own[card]), {len(items): []}
+        for i in range(len(items) - 1, -1, -1):
+            for j in range(i + 1, len(items) + 1):
+                if j in best and group_fits(card, sum(items[i:j], []), size, lead if i == 0 else 0) and (
+                        i not in best or len(best[j]) + 1 < len(best[i])):
+                    best[i] = [sum(items[i:j], [])] + best[j]
+        return best.get(0)
+
+    # THE VGA'S BALL IS READ ON THE DESKTOP, its bands in the bracket: the module
+    # wants the cover, which rides the ball's chunk, before it takes the mode.
+    # As much of what the desktop reads as saves a read lies BEFORE what every
+    # card reads, and the Hercules's own behind it: one run to each of the two
+    desk = [[c] for c in own["vga"] if c[0] != A["FFC_ART"]]
+    best = None
+    for k in range(len(desk) + 1):
+        pre = sum(desk[:k], [])
+        lead = sum(len(c[6]) for c in pre) % ALIGN
+        first, rest = parted("vga", [pre + common]), parted("vga", desk[k:])
+        herc = parted("herc", [common] + [[x] for x in own["herc"]], lead)
+        if first is None or rest is None or herc is None or not group_fits("cga", common, stage("cga", own["cga"]), lead):
+            continue
+        if best is None or len(rest) + len(herc) < best[0]:
+            best = (len(rest) + len(herc), pre, rest, herc)
+    art, cga = parted("vga", [[c] for c in own["vga"] if c[0] == A["FFC_ART"]]), parted("cga", [[x] for x in own["cga"]])
+    if best is None or art is None or cga is None:
+        raise SystemExit("fftable: a card's chunks do not fit its staging buffer")
+    _, pre, rest, herc = best
+    return ([[c for c in alone if c[0] == A["FFC_CODE"]], pre + herc[0]] + herc[1:] + rest + art + cga
+            + [[c] for c in alone if c[0] != A["FFC_CODE"]])
+
+
+def cylinders(at, n):
+    """How many cylinders n clusters from cluster `at` of the file are in: a
+    read's calls, on a disk where the file begins with a cylinder (make
+    flipperdisk's 360KB and 720KB ones: cluster 5 is one's first)."""
+    return (at + n - 1) // CYL - at // CYL + 1
+
+
 def build():
     """-> (file bytes, report lines)."""
     K = {c: A["FFK_" + c.upper()] for c in CARDS}
@@ -1898,7 +2122,7 @@ def build():
     if not ok:
         raise SystemExit("fftable: no line parts the Hercules's picture into two claims, the clips behind the second")
     split = min(ok, key=lambda y: abs(y - 468))
-    vball = ball_chunk("vga")
+    vball = with_changes(ball_chunk("vga"))
     vball += bytes(len(vball) & 1)
     covat = {"vga": len(vball), "cga": 600 * 80, "herc": split * 80}
     for c in CARDS:
@@ -1997,7 +2221,8 @@ def build():
         inline.append((A["FFC_ATTRACT"], A["FFK_ALL"], 0, 0, 0, show))
     # the table's own code, first: a launch's first read takes it with the head
     big.insert(0, (A["FFC_CODE"], A["FFK_ALL"], 0, 0, 0, (BUILD / (TABLE["code"] + ".bin")).read_bytes()))
-    n = len(inline) + len(big)
+    groups = grouped(big)
+    n = len(inline) + sum(len(g) for g in groups)
     headlen = A["FFT_DIR"] + n * A["FFD_SIZE"] + sum(len(x[5]) + (len(x[5]) & 1) for x in inline)
     head = bytearray(A["FFT_DIR"])
     head[0:4] = b"FFT1"
@@ -2017,23 +2242,26 @@ def build():
         report.append((cid, card, seq, len(data), len(data), "inline"))
         off += len(data) + (len(data) & 1)
     assert off == headlen
-    for cid, card, seq, a, b, data in big:
-        assert len(data) <= 0xFB00, "a chunk and its read must fit a segment"
-        pad = -off % ALIGN                        # a read starts on a cluster
+    spare = SPARE
+    for i, g in enumerate(groups):
+        pad = -off % ALIGN or (ALIGN if i else 0)  # a read starts on a cluster; and one that ended on one leaves
+        n = -(-sum(len(c[6]) for c in g) // ALIGN) # a cluster out, for chunks that touch are one group
+        at = (off + pad) // ALIGN
+        for more in range(1, min(CYL, spare + 1)): # ...and a few where that takes a cylinder off its read
+            if i and g[0][0] not in (A["FFC_HELP"], A["FFC_SHOT"]) and cylinders(at + more, n) < cylinders(at, n):
+                pad, spare = pad + more * ALIGN, spare - more
+                break
         body += bytes(pad)
         off += pad
-        z = os88lz.compress(data, os88lz.LZ4)
-        flags = A["FFDF_LZ4"]
-        if len(z) >= len(data):
-            z, flags = data, 0
-        dirb += struct.pack("<BBBBIHHHHH", cid, card, flags, seq, off, len(z), len(data), a, b, words(z))
-        body += z
-        report.append((cid, card, seq, len(z), len(data), "lz4" if flags else "raw"))
-        off += len(z)
-        if cid == A["FFC_CODE"]:                  # (a launch's first read takes it with the head)
-            first = -(-off // ALIGN) * ALIGN
-            assert len(report) == len(inline) + 1 and first <= A["FFE_TABSZ"], "the code stands behind the head"
-            head[A["FFT_NEED"] + 3] = first // 1024
+        for cid, card, seq, a, b, data, z, flags in g:
+            dirb += struct.pack("<BBBBIHHHHH", cid, card, flags, seq, off, len(z), len(data), a, b, words(z))
+            body += z
+            report.append((cid, card, seq, len(z), len(data), ("lz4" if flags else "raw") + ", group %d" % i))
+            off += len(z)
+            if cid == A["FFC_CODE"]:               # (a launch's first read takes it with the head)
+                first = -(-off // ALIGN) * ALIGN
+                assert len(report) == len(inline) + 1 and first <= A["FFE_TABSZ"], "the code stands behind the head"
+                head[A["FFT_NEED"] + 3] = first // 1024
     if headlen > A["FFE_HEADSZ"]:
         raise SystemExit("fftable: the head is %d bytes; the engine's buffer is %d"
                          % (headlen, A["FFE_HEADSZ"]))

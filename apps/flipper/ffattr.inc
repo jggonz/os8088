@@ -56,7 +56,7 @@ ffa_init:
     mov di, ffa_z0
     mov cx, ffa_z1 - ffa_z0
     rep stosb
-    mov di, ffa_kprev           ; (a key held as the game opens asks nothing)
+    mov di, ffe_kold            ; (a key held as the game opens asks nothing)
     mov cx, 8
     dec ax
     rep stosw
@@ -245,18 +245,19 @@ ffa_nextpg:
 ffa_image:
     cmp byte [ffe_attr], 0
     jne .on
-    cmp byte [ffa_auto], 0
-    je .no
-    cmp word [ffa_pp], 0
-    je .no
     cmp word [ffs_state], FFST_OVER
-    jne .z
-    cmp byte [ffe_clip], 0FFh
     jne .z
     cmp byte [ffe_field], 0
     jne .no
     test byte [ffe_set], FFS_STILL
     jnz .no
+    inc word [ffa_ovk]          ; (ffa_keys')
+    cmp byte [ffa_auto], 0
+    je .no
+    cmp word [ffa_pp], 0
+    je .no
+    cmp byte [ffe_clip], 0FFh
+    jne .z1
     inc word [ffa_over]
     mov bx, [ffe_l + FFL_DESC]
     mov ax, [bx + FFP_FPS]
@@ -270,6 +271,8 @@ ffa_image:
     stc
     ret
 .z:
+    mov word [ffa_ovk], 0
+.z1:
     mov word [ffa_over], 0
 .no:
     clc
@@ -484,54 +487,23 @@ ffa_apply:
 ; stops and the view leaves for the plunger), and begins one when a game has been
 ; over for FFA_OVERK - whoever still works the flippers as the last ball drains is
 ; to see the score; Enter and R do not wait (ffe_keys). Not with Alt held (the
-; window's) nor in a pause. [ffa_down] = one went down in this frame, for a table
-; whose ball waits for a key (640K's). The keys are looked at while no ball is in
-; play and in attract alone; what was down a frame before is kept, so one held from
-; a game asks nothing.
-; -> CF = 1: a new game, now. Clobbers AX, BX, DX
+; window's) nor in a pause. [ffa_kt] = what went down, off the frame's map and the
+; last one's (ffe_keys); [ffa_down] = one did, for a table whose ball waits for a
+; key (640K's). -> CF = 1: a new game, now. Clobbers AX, BX
 ; -----------------------------------------------------------------------------
 ffa_keys:
-    xor dx, dx
-    cmp byte [ffe_attr], dl
-    jne .look
-    cmp word [ffs_state], FFST_PLAY
-    jne .look
-.none:
-    mov byte [ffa_down], 0
-.no:
-    clc
-    ret
-.look:
-    xor bx, bx
-.k:
-    mov ax, [ffe_kmap + bx]
-    push ax
-    xchg ax, [ffa_kprev + bx]
-    not ax
-    and ax, [ffa_any + bx]
-    pop word [ffa_kt]
-    and ax, [ffa_kt]
-    or dx, ax                   ; DX = any that went down
-    inc bx
-    inc bx
-    cmp bl, 16
-    jb .k
+    mov al, [ffa_kt]
+    or al, al
+    jz .no
     test byte [ffe_set], FFS_STILL
-    jnz .none
+    jnz .no
     test byte [ffe_kmap + (KS_ALT >> 3)], 1 << (KS_ALT & 7)
-    jnz .none
-    or dl, dh
-    mov [ffa_down], dl
+    jnz .no
+    mov [ffa_down], al
     cmp byte [ffe_attr], 0
     jne .attr
-    inc word [ffa_ovk]
     cmp word [ffs_state], FFST_OVER
-    je .over
-    mov word [ffa_ovk], 0
-    jmp short .no
-.over:
-    or dl, dl
-    jz .no
+    jne .no
     mov bx, [ffe_l + FFL_DESC]
     mov ax, [bx + FFP_FPS]
     mov bx, ax
@@ -540,10 +512,10 @@ ffa_keys:
     cmp ax, [ffa_ovk]
     ret                         ; (CF = 1: longer than that)
 .attr:
-    or dl, dl
-    jz .no
     mov byte [ffa_leave], 1
-    ret                         ; (CF = 0)
+.no:
+    clc
+    ret
 
 ; every key but those the engine and the spine have work for: Esc, 1, 2, T, U, P, S, F,
 ; H, L, N, Alt
@@ -634,12 +606,11 @@ ffa_pgi:    db 0                ; the page that shows
 ffa_wait:   db 0                ; images a table keeps a game waiting (ffa_begin)
 ffa_ng:     db 0                ; the show's groups
 ffa_new:    db 0                ; a game began in this frame (ffa_code)
-ffa_down:   db 0                ; a key of no other work went down (ffa_keys)
+ffa_down:   db 0                ; ...and one may (ffa_keys)
 ffa_pmask:  db 0                ; the inputs that have not come up (ffa_input)
+ffa_kt:     db 0                ; a key of no other work went down, if any may
     align 2, db 0
 ffa_ovk:    dw 0                ; frames a game has been over
-ffa_kt:     dw 0
-ffa_kprev:  times 8 dw 0        ; the keys as ffa_keys last saw them
 ffa_pp:     dw 0                ; the pages: byte P, P x FFAP_SIZE (0: none)
 ffa_gp:     times FFA_MAXG dw 0 ; a group's record in the head
 ffa_gc:     times FFA_MAXG db 0 ; ...images to its next step

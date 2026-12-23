@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffkeep.inc - "RELOAD TABLES": A DISK OF TABLES IN THE GAME'S
-; PLACE (FLIPPER-SPEC 85.5). The three parts a launch would fetch, kept packed in one
-; claim; whose disk is in the drive; and the button.
+; PLACE (FLIPPER-SPEC 85.5). The two parts that come and go with a game, the video module
+; and the window's own, kept packed in one claim; whose disk is in the drive; and the button.
 ;
 ; %included by flipper.asm. Labels are ff_k*, and what the spine and ffshell.inc call.
 ; =============================================================================
@@ -11,18 +11,16 @@ FFKR_ROW    equ 0               ; a kept row: which (0: none),
 FFKR_OFF    equ 2               ; where its stream is in the kept bytes,
 FFKR_LEN    equ 4               ; the stream's bytes,
 FFKR_SEG    equ 6               ; and, while it is unpacked, where
-%if FF_PLOAD != 4 || FF_PSHELL != 5
- %error "ff_krec: the video modules are the rows before the load module, then the shell"
+%if FF_PSHELL != FF_PVIDEO + 3
+ %error "ff_krec: the video modules are the rows before the shell"
 %endif
 
 ; ff_krec - AL = a part's row: BX = its record (the video modules share one). Keeps AX
 ff_krec:
     mov bx, ff_krow
-    cmp al, FF_PLOAD
+    cmp al, FF_PSHELL
     jb .r
     mov bx, ff_krow + 8
-    je .r
-    mov bx, ff_krow + 16
 .r:
     ret
 
@@ -235,11 +233,14 @@ ff_kin:
 .r:
     ret
 
-; ff_keep - the engine here, and the three parts kept. The disk is the game's. CF = 1:
-; not, and nothing is kept
+; ff_keep - the engine here, and the two parts kept. The disk is the game's. A video
+; module that was made ready goes: it comes from here in a quarter of a second, and
+; stands in the kept claim, which may not move while it does. CF = 1: not, and nothing
+; is kept
 ff_keep:
     call ff_engine
     jc .r
+    call ff_dropvid
     mov ax, FF_KEEPKB * 64
     mov bl, MEMP_CLAIM
     call OSAPI_MEM_P
@@ -255,7 +256,7 @@ ff_keep:
     mov ah, al
     call ff_kin
     jc .bad
-    mov ax, FF_PLOAD | (FF_PSHELL << 8)
+    mov ax, FF_PSHELL | (FF_PSHELL << 8)
     call ff_kin
     jc .bad
     mov ax, [ff_kpos]
@@ -278,12 +279,30 @@ ff_keep:
 
 ; -----------------------------------------------------------------------------
 ; ff_sum - CX bytes at DX:BX: CF = 1, their words do not add up to AX. Asked once a
-; press was made alone (FLIPPER-SPEC 85.5). Clobbers AX, CX
+; press was made, and of what ff_ontimer reads, alone (FLIPPER-SPEC 85.5, 93.4).
+; Clobbers AX, CX
 ; ff_sum0 - the sum itself: AX. Keeps the rest
+; ff_psum - AL = a part's row, just fetched and unpacked: the same of it, against
+; what the build added up (ff_psums). Clobbers AX, BX, CX, DX, SI
 ; -----------------------------------------------------------------------------
+ff_psum:
+    push ax
+    call ff_pseg
+    mov dx, ax
+    pop ax
+    call op_row
+    mov cx, [si + OP_R_LEN]
+    xor ah, ah
+    mov bx, ax
+    shl bx, 1
+    mov ax, [ff_psums + bx]
+    xor bx, bx
 ff_sum:
-    cmp word [ff_kc], 0
-    je .r
+    push ax
+    mov al, [ff_moved]
+    or al, [ff_bg]              ; (CF = 0)
+    pop ax
+    jz .r
     push ax
     call ff_sum0
     mov cx, ax
@@ -440,12 +459,14 @@ ff_ishome:
     ret
 
 ; ff_there - BX = the table's record, [ff_fname] its file: CF = 1, its disk is not in
-; the drive. Asked only once a press was made
+; the drive. Asked only once a press was made, and then of the disk itself, not of what
+; the kernel keeps of it. ff_there1 asks so whatever was pressed
 ff_there:
     cmp byte [ff_moved], 0
-    je .r
+    je ff_there1.r
+ff_there1:
+    call ff_afresh              ; (AX)
     push bx
-    call ff_afresh
     call ff_stand
     pop bp
     jc .r
@@ -458,6 +479,62 @@ ff_there:
     stc
 .r:
     ret
+
+; ff_still - before a launch uses a table that was made ready: is that table in the drive
+; yet? The hand that changes a disk need not press, and one changed while the motor
+; still turned the kernel does not notice: so its file is asked for of the disk itself,
+; and its head's sum (which has the directory's in it, and they every chunk's) is that
+; of the one in hand - two disks may each have a 640K.FFT of one size. If not, what is
+; ready is forgotten and the launch reads what is in the drive, as it would have. A step
+; that met the wrong disk (ff_doubt) left the kernel standing on it: then the drive is
+; asked though nothing is ready
+ff_still:
+    cmp byte [ff_fixed], 0
+    jne .r
+    mov al, [ff_tabin]
+    or al, [ff_doubt]
+    jz .r
+    mov byte [ff_doubt], 0
+    call ff_shselrec
+    jc .f
+    cmp byte [ff_moved], 0      ; (after a press ff_there has asked, this moment)
+    jne .head
+    call ff_there1
+    jc .f
+.head:
+    cmp byte [ff_tabin], 0
+    je .r
+    cmp byte [ff_shin], 0       ; (read where the settings are: ff_cfgget)
+    je .f
+    xor ax, ax
+    xor dx, dx
+    mov cx, 1024
+    mov si, ff_fname
+    mov di, [ff_wds]
+    mov bx, [ff_wbuf]
+    add bx, FFSH_BUFSZ - FFSH_HEADB
+    push bx
+    push di
+    call ff_rdat
+    pop es
+    pop bx
+    jc .f
+    cmp ax, 1024
+    jb .f
+    mov ax, [es:bx + FFT_SUM]
+    mov es, [ff_eds]
+    mov si, [ff_ehead]
+    cmp ax, [es:si + FFT_SUM]
+    je .r
+.f:
+    mov byte [ff_tabin], 0
+.r:
+    ret
+
+; ff_home - CF = 0: the disk in the drive is the game's, asked of the disk itself
+ff_home:
+    call ff_afresh
+    jmp ff_ishome
 
 ; ff_kept - what the window says of scores that wait for the game's disk
 ff_kept:
@@ -480,6 +557,8 @@ ff_reload:
     mov byte [ff_sh + FFSB_ERR], FFERR_NONE
     mov byte [ff_sh + FFSB_MSG], 0
     mov byte [ff_asked], 0
+    mov byte [ff_tabin], 0      ; (whatever stood ready was of the disk before,
+    mov byte [ff_pre], FFPR_DONE ; and nothing is read till a disk's tables are listed)
     call ff_afresh
     xor dx, dx                  ; THE VOLUME AFRESH: whatever is in the drive now
     mov bl, [ff_hdrv]
@@ -520,7 +599,9 @@ ff_reload:
 .at:
     mov [ff_tdir], dx
     call ff_stand
+    mov word [ff_sh + FFSB_CFG + FFY_PICR], 0 ; (a table's picture is looked for afresh)
     call ff_shlist
+    mov byte [ff_pre], FFPR_PIC
     jmp ff_kept
 
 ; ff_onclose - WC_ONCLOSE: scores that have nowhere to go hold the window once
