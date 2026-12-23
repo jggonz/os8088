@@ -682,13 +682,15 @@ def pack_rows(rows, bits):
     return bytes(out)
 
 
-def vga_planar(rows):
-    """A band of 320-pixel rows as four planes, each 80 bytes a row."""
-    out = bytearray()
-    for p in range(4):
-        for row in rows:
-            out += row[p::4]
-    return bytes(out)
+def vga_band(rows):
+    """A band of 320-pixel rows IN PIXEL ORDER, a byte a pixel - pixel i of a
+    row is plane i & 3 of address i >> 2, and the load module deals them out
+    (ffload.asm FFLD_UPLOAD). The same bytes as four planes one after another
+    are what the card wants and what hides a picture's repetition from a
+    byte-wise packer: the six VGA chunks pack to 104,187 bytes so and to
+    71,774 in this order (FLIPPER-SPEC 56)."""
+    assert all(len(r) == 320 for r in rows)
+    return b"".join(bytes(r) for r in rows)
 
 
 # --------------------------------------------------------------------------
@@ -1226,7 +1228,6 @@ DSHIFT = {"vga": 6, "cga": 6, "herc": 7}
 CLIPS = ["blackhol", "jackpot", "launch", "lock", "singular", "tilt", "wormhole"]
 assert CLIPS == sorted(CLIPS, key=lambda n: A["FFCL_" + n.upper()]) and len(CLIPS) == A["FFCL_N"], \
     "ffabi.inc's FFCL_* are not the blob's order"
-HERC_DROPS = ["tilt"]                            # no room on the Hercules (the owner's choice)
 
 
 def herc_line(y):
@@ -1234,18 +1235,15 @@ def herc_line(y):
     return -(-(y * 936 - 300) // 600)
 
 
-def clip_blob(card):
-    """tools/ffdmd.py's own blob of the seven clips; a clip a card has no
-    room for stays in the directory, empty (fd_start refuses it)."""
+def clip_blob(card=None):
+    """tools/ffdmd.py's own blob of the seven clips - ONE for every card (the
+    Hercules had its own, without `tilt`, riding its picture: FLIPPER-SPEC 56)."""
     import ffdmd
     blob, clips = ffdmd.build([PLAN / "clips" / (n + ".json") for n in CLIPS], quiet=True)
     # (the engine reckons a clip's frame off the model's steps at ONE rate,
     # ffeng.asm FFE_CLIPFPS: sim/CLIPS-RULE.md's twelve a second)
     assert all(m["fps"] == 12 for m, _, _ in clips), "a clip is not 12 frames a second"
-    if card != "herc":
-        return blob
-    return ffdmd.blob([(dict(m, frames=0), b"") if n in HERC_DROPS else (m, s)
-                       for n, (m, s, _) in zip(CLIPS, clips)])
+    return blob
 
 
 # THE DISPLAY'S WORDS (FLIPPER-SPEC 29). The score's line is ten characters of
@@ -1490,7 +1488,8 @@ def build():
     # launch's reads run FORWARD through the file - the maps used to be at
     # its end and were read first, a seek across the whole file and back on a
     # floppy (FLIPPER-SPEC 33)
-    big.append((A["FFC_SCENES"], A["FFK_ALL"], 1, 0, 0, clip_blob("vga")))
+    clips = clip_blob()
+    big.append((A["FFC_SCENES"], A["FFK_ALL"], 1, 0, 0, clips))
     m0, m1 = coll_chunks()
     rider, mus, sfx, notes = sound()              # (the sound rides the first map)
     for n in notes:
@@ -1501,13 +1500,13 @@ def build():
     big.append((A["FFC_BALL"], K["vga"], 0, 0, 0, ball_chunk("vga")))
     for band in range(4):                         # 150 lines: 12,000 bytes a plane
         big.append((A["FFC_ART"], K["vga"], band, band * 150, 150,
-                    vga_planar(rows[band * 150:band * 150 + 150])))
+                    vga_band(rows[band * 150:band * 150 + 150])))
     # the VGA's poses: one more band, off the bottom of the table and its
     # buffers (FLIP_STORE), which the same upload puts in VRAM
     store = flip_store("vga")
     assert FLIP_STORE + len(store) <= 65536 // 80, "the poses do not fit the VGA's memory"
-    big.append((A["FFC_ART"], K["vga"], 4, FLIP_STORE, len(store), vga_planar(store)))
-    big.append((A["FFC_ART"], K["vga"], 5, SIDE_Y, SIDE_H, vga_planar(vga_side_rows())))
+    big.append((A["FFC_ART"], K["vga"], 4, FLIP_STORE, len(store), vga_band(store)))
+    big.append((A["FFC_ART"], K["vga"], 5, SIDE_Y, SIDE_H, vga_band(vga_side_rows())))
     inline.append((A["FFC_FLIP"], K["vga"], 0, 0, 0, flip_chunk("vga", FLIP_STORE * 80)))
     # the CGA's and the Hercules's: in RAM, after the picture, in its (last)
     # claim - a launch holds as many claims as an owner may (FLIPPER-SPEC 5.1)
@@ -1531,21 +1530,25 @@ def build():
                          % (len(store_h), blur_h))
     inline.append((A["FFC_FLIP"], K["herc"], 0, 0, 0, flip_chunk("herc", 0)))
     big.append((A["FFC_ART"], K["herc"], 2, 936, 0, store_h))
-    # The picture: two bands, a claim each; the clips ride the first (no claim
-    # is left). WHERE THEY PART is chosen: a whole scroll row, no sprite's box
+    # The picture: two bands, a claim each. THE CLIPS ARE READ BEHIND THE SECOND
+    # (no claim is left for them): the one chunk every card reads, into a
+    # segment over that claim's tail (flipper.asm ff_hclips; FLIPPER-SPEC
+    # 56) - and the raw ball frames are read where that band will be, before
+    # it. WHERE THE BANDS PART is chosen: a whole scroll row, no sprite's box
     # and no display across it (the engine takes a box to lie in one claim),
-    # both bands under a chunk's size - the line nearest the middle that will do.
-    clips_h = clip_blob("herc")
+    # the first band under a chunk's size, the second with the clips, their
+    # read's cluster and its own inside a segment, and the raw ball chunk no
+    # bigger than it - the line nearest the middle that will do.
     boxes = [(f["y"], f["y"] + f["h"]) for f in sprites("herc") if "lamp" not in f]
     boxes += [(herc_line(y), herc_line(y) + 72) for _, y in DISPLAYS]
     ok = [y for y in range(4, 936, 4)
           if not any(a < y < b for a, b in boxes)
-          and y * 80 + len(clips_h) <= 0xFB00 and (936 - y) * 80 <= 0xFB00]
+          and y * 80 <= 0xFB00 and (936 - y) * 80 + len(clips) + 2 * 1024 + 15 <= 0xFFF0
+          and (936 - y) * 80 >= len(ball_chunk("herc"))]
     if not ok:
-        raise SystemExit("fftable: no line parts the Hercules's picture into two claims")
+        raise SystemExit("fftable: no line parts the Hercules's picture into two claims, the clips behind the second")
     split = min(ok, key=lambda y: abs(y - 468))
-    pic = pack_rows(rows[:split], 1)
-    big.append((A["FFC_ART"], K["herc"], 0, 0, split, pic + clips_h))
+    big.append((A["FFC_ART"], K["herc"], 0, 0, split, pack_rows(rows[:split], 1)))
     big.append((A["FFC_ART"], K["herc"], 1, split, 936 - split, pack_rows(rows[split:], 1)))
 
     # SHELL: the desktop window's pictures, one a desktop, the file's LAST
