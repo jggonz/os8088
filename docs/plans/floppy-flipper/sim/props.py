@@ -171,6 +171,70 @@ def unstarred(plate, star):
     return out
 
 
+FLIP_SHOWN = (6, 9)                      # the poses a flipper is SHOWN in, rest to up: the engine's (tools/fftable.py
+                                         # NPOSE) and the page's (build_web.py NPOSE)
+FLIP_MARGIN = 1                          # world pixels kept clear round what a flipper's sprite covers (the Hercules
+                                         # draws a sprite in a black line: its pixels reach one of ITS pixels further)
+
+
+LAMP_SHARED = frozenset([                # (a record, a lamp whose pixels lie in that record's box), as they stand: the
+    # list is HELD to exactly this, so a lamp moved onto a neighbour's box stops the build. In such a box the
+    # record's strip shows the lamp in the STRIP's state, not the lamp's own (a lamp's `on` is the card with every
+    # lamp lit, a pose's is the card with every lamp off). A bumper's flash in its bumper's box is not listed:
+    # that pair is one thing (`lamp` in the record)
+    ("sling1", "right_inlane"), ("spinner0", "left_spinner_lamp"), ("spinner1", "right_spinner_lamp"),
+    ("scoop0", "left_orbit_arrow"), ("lock_1", "mode__time_dilation"),
+    ("bonus_3x", "bonus_4x"), ("bonus_4x", "bonus_3x"), ("bonus_5x", "bonus_6x"), ("bonus_6x", "bonus_5x"),
+    ("bumper_1_flash", "bumper_3_flash")])   # (that last on the Hercules's rows only, where a bumper's lamp is its cap)
+
+
+def flipper_seg(table, i, p):
+    """Flipper i, p steps up from rest: its pivot and tip, world pixels and lines."""
+    f = table["flippers"][i]
+    a = (f["rest"] + f["dir"] * p) * 2 * math.pi / 1024
+    px, py, ln = f["px"] / 256.0, f["py"] / 256.0, f["len"] / 256.0
+    return (px, py / ASPECT), (px + ln * math.cos(a), (py + ln * math.sin(a)) / ASPECT)
+
+
+def flipper_sweeps(L, table, K):
+    """WHAT A FLIPPER CAN COVER: (windows, swept). swept[line, x] is true for every world pixel that
+    ehart.sprites() gives any coverage of a flipper, at ANY step of its swing (each of the SWING + 1 angles
+    the model has), and for the FLIP_MARGIN pixels round those. It is the flipper as PAINTED - its hub and
+    tip radii are the art's, not the table file's `rb` and `rt`, which have the ball's radius added (they
+    are what the ball's CENTRE may not enter). windows[i] is flipper i's own part of the table (x0, y0, x1,
+    y1): its pivot and every tip, 12 round them, the lower pair parted half way between their pivots -
+    tools/fftable.py's."""
+    fls = table["flippers"]
+    mid = (fls[0]["px"] + fls[1]["px"]) / 512.0
+    wins = []
+    swept = np.zeros((H, W), bool)
+    scratch = np.zeros((ehart.MH, ehart.MW, 3), np.float32)
+    for i, f in enumerate(fls):
+        pts = [q for p in range(K["SWING"][i] + 1) for q in flipper_seg(table, i, p)]
+        x0, x1 = min(q[0] for q in pts) - 12, max(q[0] for q in pts) + 12
+        y0, y1 = min(q[1] for q in pts) - 12, max(q[1] for q in pts) + 12
+        if i < 2:
+            x0, x1 = (x0, min(x1, mid)) if f["px"] / 256.0 < mid else (max(x0, mid), x1)
+        win = (max(0, int(x0)), max(0, int(y0)), min(W, int(x1) + 1), min(H, int(y1) + 1))
+        wins.append(win)
+        m = np.zeros((H, W), bool)
+        for p in range(K["SWING"][i] + 1):               # ONE FLIPPER A RENDER (the lower pair's tips are 26 apart)
+            V = dict(L)
+            V["flippers"], V["upper_flipper"] = [], flipper_seg(table, i, p)
+            al = ehart.sprites(V, scratch, np.zeros((H, W), np.uint8))
+            m |= al.reshape(H, ehart.S, W, ehart.S).max((1, 3)) > 0
+        inw = np.zeros((H, W), bool)
+        inw[win[1] + 1:win[3] - 1, win[0] + 1:win[2] - 1] = True
+        m[:win[1]], m[win[3]:], m[:, :win[0]], m[:, win[2]:] = False, False, False, False   # (sprites paints the moon too)
+        assert m.any() and not (m & ~inw).any(), "flipper %d runs out of its window" % i
+        swept |= m
+    out = swept.copy()
+    for dy in range(-FLIP_MARGIN, FLIP_MARGIN + 1):
+        for dx in range(-FLIP_MARGIN, FLIP_MARGIN + 1):
+            out |= np.roll(np.roll(swept, dy, 0), dx, 1)
+    return wins, out
+
+
 def main():
     L = LAYOUTS["glass"]
     cv = ehart.build(L)
@@ -180,6 +244,16 @@ def main():
     lum = pal[:, 0] * 0.299 + pal[:, 1] * 0.587 + pal[:, 2] * 0.114
     table = json.load(open(os.path.join(HERE, "eh.table.json")))
     plates = [plate.copy() for _ in range(NPOSE)]
+    Kc = __import__("ffsim").build_constants(140)
+    fwins, swept = flipper_sweeps(L, table, Kc)           # what a flipper can cover, any step of its swing
+    hswept = np.zeros((ehart.HERC_LINES, 2 * W), bool)    # ... in the Hercules's pixels: each of its rows is part of
+    for yh in range(ehart.HERC_LINES):                    # one world line, or of two
+        hswept[yh] = np.repeat(swept[int(yh / HY)] | swept[min(H - 1, int((yh + 0.999) / HY))], 2)
+
+    def under(x0, y0, x1, y1):
+        """The cards on which this box (world pixels, lines) holds a pixel a flipper can cover."""
+        hit = ["vga", "cga"] if swept[y0:y1, x0:x1].any() else []
+        return hit + (["herc"] if hswept[int(math.floor(y0 * HY)):int(math.ceil(y1 * HY)), 2 * x0:2 * x1].any() else [])
     wall1 = cv.wall.copy()                                # the wall map of pose 1: bands that bulge move in it
     props = []
 
@@ -385,18 +459,23 @@ def main():
                          events=[dict(ev="EV_MOON", arg="any", play=["hit", "here"], frames=[3])],
                          centre=[round(px, 1), round(py, 1)]))
     # ---- lamps: palette on VGA, off / on poses on the other cards
-    lamps = []
+    lamps, tight, lit_x, lpix = [], [], {}, {}
     for lm in cv.lamps:
         ys, xs = np.nonzero((plate == lm["core"]) | (plate == lm["halo"]))
         if not len(ys):
             continue
         b = box8(xs.min() - 1, ys.min() - 1, xs.max() + 2, ys.max() + 2)
+        if under(*b):                                     # the pixel of margin all round would put the box under a
+            b = box8(xs.min(), ys.min(), xs.max() + 1, ys.max() + 1)   # flipper: the box is the lamp's own pixels
+            tight.append("".join(c if c.isalnum() else "_" for c in lm["name"].lower()))
+            lit_x[tight[-1]] = (int(xs.min()), int(xs.max()))
         g = GROUPS.get(lm["group"], dict(kind="lamp", cls="SLOW"))
         nm = lm["name"]
         kind, cls = g["kind"], g["cls"]
         if nm.upper().startswith("HORIZON") or "drop" in lm["group"]:
             kind, cls = "drop", "MUST"
         pid = "".join(c if c.isalnum() else "_" for c in nm.lower())
+        lpix[pid] = (ys, xs)
         r = add(pid, kind, b, ["off", "on"], cls, vga="palette", state=nm, group=lm["group"],
                 indices=dict(core=int(lm["core"]), halo=int(lm["halo"])),
                 rgb=dict(off=[int(round(v)) for v in lm["off"]], on=[int(round(v)) for v in lm["on"]],
@@ -427,6 +506,34 @@ def main():
         cv.wall = wm
         herc.append(ehart.hercules(cv, master(P), P, leds=False).astype(np.uint8))
     cv.wall = wall0
+    # THE FLIPPERS AS EACH CARD SHOWS THEM, in every pose they are shown in (FLIP_SHOWN), by ehart's own sprites
+    # and reductions - as tools/fftable.py builds the engine's poses: painted[card] is every pixel of the card
+    # that any of those pictures has different from the plate
+    painted = dict(vga=np.zeros(plate.shape, bool), cga=np.zeros(cga[0].shape, bool), herc=np.zeros(herc[0].shape, bool))
+    for q_ in sorted(set(k_ / (n_ - 1.0) for n_ in FLIP_SHOWN for k_ in range(n_))):
+        V_ = dict(L)
+        ends = [flipper_seg(table, i_, Kc["SWING"][i_] * q_) for i_ in range(len(table["flippers"]))]
+        V_["flippers"], V_["upper_flipper"] = ends[:2], ends[2]
+        rgb_k, idx_k = ehart.finish(V_, cv, pal, True, False)
+        painted["vga"] |= idx_k != plate
+        painted["cga"] |= ehart.cga(cv, p_off, idx_k, leds=False) != cga[0]
+        painted["herc"] |= ehart.hercules(cv, rgb_k, idx_k, cv.sprite, leds=False).astype(np.uint8) != herc[0]
+    fpaint = []                                           # a flipper: {card: (x0, y0, x1, y1), the pixels it paints}
+    for (wx0, wy0, wx1, wy1) in fwins:
+        d_ = {}
+        for card, sx_, sy_ in (("vga", 1, 1.0), ("cga", 1, 1.0), ("herc", 2, HY)):
+            hx0, hy0_, hx1, hy1_ = wx0 * sx_, int(wy0 * sy_), wx1 * sx_, int(math.ceil(wy1 * sy_))
+            ys_, xs_ = np.nonzero(painted[card][hy0_:hy1_, hx0:hx1])
+            d_[card] = (hx0 + int(xs_.min()), hy0_ + int(ys_.min()), hx0 + int(xs_.max()) + 1, hy0_ + int(ys_.max()) + 1)
+        fpaint.append(d_)
+    inwin = dict(vga=np.zeros(plate.shape, bool), herc=np.zeros(herc[0].shape, bool))
+    for (wx0, wy0, wx1, wy1) in fwins:
+        inwin["vga"][wy0:wy1, wx0:wx1] = True
+        inwin["herc"][int(wy0 * HY):int(math.ceil(wy1 * HY)), 2 * wx0:2 * wx1] = True
+    inwin["cga"] = inwin["vga"]
+    for card, sw_ in (("vga", swept), ("cga", swept), ("herc", hswept)):
+        stray = int((painted[card] & inwin[card] & ~sw_).sum())
+        assert not stray, "%s: a flipper paints %d pixels outside what flipper_sweeps() says it can cover" % (card, stray)
     lcga, lherc = [], []
     for on in (False, True):
         for lm in cv.lamps:
@@ -439,24 +546,39 @@ def main():
     cpal = Image.open(os.path.join(OUT, "..", "eh-cga-plate.png")).getpalette()[:12]
     cplate = np.array(Image.open(os.path.join(OUT, "..", "eh-cga-plate.png")))
     hplate = np.array(Image.open(os.path.join(OUT, "..", "eh-herc-plate.png")))
-    # CLEARANCE: no lamp's or prop's box may meet a flipper's swept box (pivot, tip at every angle of
-    # the swing, the flipper's own thickness; x out to multiples of 8)
-    Kc = __import__("ffsim").build_constants(140)
-    sweeps, meets = [], []
-    for i, f in enumerate(table["flippers"]):
-        xs_, ys_ = [f["px"] / 256.0], [f["py"] / 256.0 / ASPECT]
-        for p_ in range(0, Kc["SWING"][i] + 1):
-            a_ = (f["rest"] + f["dir"] * p_) * 2 * math.pi / 1024
-            xs_.append(f["px"] / 256.0 + f["len"] / 256.0 * math.cos(a_))
-            ys_.append((f["py"] / 256.0 + f["len"] / 256.0 * math.sin(a_)) / ASPECT)
-        rb, rt = f["rb"] / 256.0, f["rt"] / 256.0         # the hub's radius at the pivot, the tip's at the tip
-        sweeps.append(box8(min(min(xs_[1:]) - rt, xs_[0] - rb), min(min(ys_[1:]) - rt / ASPECT, ys_[0] - rb / ASPECT),
-                           max(max(xs_[1:]) + rt, xs_[0] + rb), max(max(ys_[1:]) + rt / ASPECT, ys_[0] + rb / ASPECT)))
+    # CLEARANCE: NO LAMP'S BOX HOLDS A PIXEL A FLIPPER CAN COVER, on any card (asserted, every lamp).
+    # What it protects: on the CGA and the Hercules a lamp is its box rewritten from a strip that knows no
+    # flipper, and a flipper's pose is ITS box rewritten from a picture that knows no lit lamp - so a lamp's
+    # box with a flipper's pixels in it is a flipper with a hole, or a lamp put out, whichever was written
+    # last (on the VGA a lamp is two palette entries, and the flipper would simply hide part of it). "Can
+    # cover" is flipper_sweeps(): the sprite at every step of the swing, a pixel round it - and every pixel
+    # the real poses paint on each card is inside it (asserted above).
+    # (Until the arrow was centred the rule was a BOX: pivot, every tip, the table file's rb and rt round
+    # them, x out to eights. rb and rt have the ball's radius in them, 8 units, so that box began 10 pixels
+    # left of and 6 lines above the first pixel the upper flipper paints - the floor before the middle of
+    # the ramp's mouth - and only the two lamps that had been moved were held to it.)
+    meets = []
     for r in props:
-        for i, (fx0, fy0, fx1, fy1) in enumerate(sweeps):
-            if r["x"] < fx1 and r["x"] + r["w"] > fx0 and r["y"] < fy1 and r["y"] + r["h"] > fy0:
-                meets.append((r["id"], i))
-    assert not [m for m in meets if m[0] in ("ramp_arrow", "shoot_again")], meets      # the two that were moved
+        cards = under(r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"])
+        if cards:
+            meets.append((r["id"], "/".join(cards)))
+    is_lamp = set(r["id"] for r in lamps)
+    assert not [m for m in meets if m[0] in is_lamp], "a lamp's box holds a pixel a flipper can cover: %r" % meets
+    # ... AND NO LAMP'S PIXELS LIE IN ANOTHER RECORD'S BOX, but for LAMP_SHARED (which is what there was)
+    # - on any card: a Hercules row is part of one world line or of two, and a box there is whole rows, so a lamp
+    # whose last line is the line before a box can be in that box's first row (the arrow was, at line 361)
+    shared = set()
+    for r in props:
+        hy0, hy1 = int(math.floor(r["y"] * HY)), int(math.ceil((r["y"] + r["h"]) * HY))
+        for pid, (ys, xs) in lpix.items():
+            if pid == r["id"] or r.get("lamp") == pid:
+                continue
+            inx = (xs >= r["x"]) & (xs < r["x"] + r["w"])
+            if (inx & (ys >= r["y"]) & (ys < r["y"] + r["h"])).any() or \
+                    (inx & (np.floor(ys * HY) < hy1) & (np.ceil((ys + 1) * HY) > hy0)).any():
+                shared.add((r["id"], pid))
+    assert shared == LAMP_SHARED, "lamps in another record's box: new %r, gone %r (LAMP_SHARED)" % (
+        sorted(shared - LAMP_SHARED), sorted(LAMP_SHARED - shared))
     same = np.array_equal(cga[0], np.array(Image.open(os.path.join(OUT, "..", "eh-cga-plate.png"))))
     hsame = np.array_equal(herc[0], np.array(Image.open(os.path.join(OUT, "..", "eh-herc-plate.png"))))
 
@@ -572,12 +694,35 @@ def main():
     o.append("VGA if a prop's first pose is taken from the plate instead of stored: %d bytes.\n" %
              sum(r["bytes"]["vga"] * (len(r["poses"]) - 1) // len(r["poses"]) for r in props if r["vga"] == "poses"))
     o.append("## Clearance\n")
-    o.append("Flippers' swept boxes (x0, y0, x1, y1): %s. No lamp's box meets one (asserted). Props that do: %s.\n" % (
-        sweeps, ", ".join("%s (flipper %d)" % m for m in meets) or "none"))
-    if meets:
-        o.append("Those that remain touch the upper flipper's box only through the 8-pixel alignment of the two "
-                 "boxes (a line or a column at a corner); whether any lit pixel is under the flipper was not "
-                 "checked pixel by pixel. They were not moved.\n")
+    o.append("**No lamp's box holds a pixel a flipper can cover, on any card** (asserted, all %d lamps). On CGA and "
+             "Hercules a lamp is its box rewritten from a strip that knows no flipper, and a flipper's pose is its "
+             "own box rewritten from a picture that knows no lit lamp; so the two may not share a pixel. \"Can "
+             "cover\" is the flipper's sprite (`ehart.sprites`) at every one of the model's steps of its swing "
+             "(%s steps), with %d pixel round it. The table file's `rb` and `rt` are NOT the painted flipper: they "
+             "have the ball's radius (8 units) added.\n" % (
+                 len(lamps), ", ".join(str(v + 1) for v in Kc["SWING"]), FLIP_MARGIN))
+    o.append("What each flipper paints, over the poses it is shown in (the engine's %d and the page's %d, rest to "
+             "up) - the pixels that differ from the plate, as (x0, y0, x1, y1) in the card's own pixels and "
+             "lines, x1 and y1 one past:\n" % FLIP_SHOWN)
+    o.append("| flipper | VGA | CGA | Hercules |")
+    o.append("|---|---|---|---|")
+    for i, d_ in enumerate(fpaint):
+        o.append("| %d (%s) | %s | %s | %s |" % (i, ("lower left", "lower right", "upper")[i] if len(fpaint) == 3 else "",
+                                              d_["vga"], d_["cga"], d_["herc"]))
+    o.append("\nEvery one of those pixels is inside what the flipper can cover (asserted).\n")
+    if tight:
+        o.append("A lamp's box is its pixels and one more all round, out to eights. Where that one pixel would put "
+                 "the box under a flipper the box is the lamp's own pixels, out to eights: %s.\n" % ", ".join(
+                     "`%s` (%d, %d, %d x %d; its lit pixels are x %d to %d)" % (
+                         r["id"], r["x"], r["y"], r["w"], r["h"], lit_x[r["id"]][0], lit_x[r["id"]][1])
+                     for r in props if r["id"] in tight))
+    o.append("Props that are not lamps and whose box does hold such a pixel: %s.\n" % (
+        ", ".join("%s (%s)" % m for m in meets) or "none"))
+    o.append("**A lamp's pixels in ANOTHER record's box** (that record's strip then shows the lamp in the strip's "
+             "own state - a lamp's `on` is the card with every lamp lit, a pose is the card with every lamp off - "
+             "so whoever writes that box last decides those pixels): %s. The list is held to exactly this "
+             "(`LAMP_SHARED`, asserted), and it is what there was; the ramp's arrow is in no other record's box "
+             "and no other lamp is in its box.\n" % "; ".join("%s in `%s`'s" % (b_, a_) for a_, b_ in sorted(LAMP_SHARED)))
     o.append("Pose 0 of every record equals the card's plate over its box, on all three cards (asserted); "
              "the plates show every lamp off - so on CGA and Hercules the plate has the seven HORIZON targets "
              "FALLEN (`off`: an empty slot), and `on` is the target standing with its letter (the rule: on while "

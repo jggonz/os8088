@@ -194,7 +194,7 @@ among the fast ones.
 | CGA: lamps changed inside any one view | at most 3 (660 bytes) |
 | Hercules: bytes an image, whole table | at most 1,054, 436 on average |
 | Hercules: lamps changed inside any one view | at most 3 (1,050 bytes) |
-| the image attract begins | all 44 lamps are set at once: 3,636 bytes on CGA, 5,906 on Hercules (88 DAC entries on VGA: two windows) |
+| the image attract begins | all 44 lamps are set at once: 3,624 bytes on CGA, 5,890 on Hercules (88 DAC entries on VGA: two windows) |
 | the chunk | 237 bytes |
 
 Bytes are a lamp's one pose in `props.json` (`bytes` over two). On CGA and

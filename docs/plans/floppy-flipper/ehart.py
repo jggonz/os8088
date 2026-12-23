@@ -509,27 +509,42 @@ def ramp_between(L, X, Y):
     return np.minimum(d_l * side_l, -d_r * side_r), s_hand
 
 
-RAMP_ARROW = (17.0, 19.0)             # the ramp's lit arrow: true units BEFORE the mouth's point along the first
-                                      # leg, and to the LEFT of that leg
+RAMP_ARROW = (17.2, 2.1)              # the ramp's lit arrow: true units BEFORE the mouth's line (post to post, where the
+                                      # sill lies) along the first leg, and to the LEFT of the mouth's centre line
 
 
 def ramp_arrow(L, way=False):
     """Where the ramp's arrow lamp is (world pixels, lines), or with `way` the
-    way it points (true units): along the ramp's first leg, into the mouth. It
-    lies in front of the mouth's left half - the funnel is 34 units wide on
-    that side - because the right half of the floor before the mouth is the
-    upper flipper's: a lamp may not lie in a flipper's swept box (props.py
-    asserts it: a pose is the plate over the prop's box), and that box begins
-    at x = 216, line 348. (It was 50 units back and 14 pixels left, on the
-    label of the last mode lamp.)"""
-    e0, e1 = L["ramp"][0], L["ramp"][1]
-    u = (e1[0] - e0[0], (e1[1] - e0[1]) * ASPECT)
-    un = math.hypot(*u)
-    ux, uy = u[0] / un, u[1] / un
+    way it points (true units): along the ramp's first leg, into the mouth.
+
+    It stands on THE MOUTH'S CENTRE LINE - the line along the first leg through
+    the point half way between the mouth's two posts - but for RAMP_ARROW's
+    second figure. (The funnel is wider on the left, `ramp_mouth`, so that
+    point is not on the ramp's axis: on the glass it is 7 units left of it.)
+
+    The 2.1 units (two pixels) it is off that line are what two neighbours
+    leave it on the CGA and the Hercules, where a lamp is a rectangle put down
+    whole; sim/props.py asserts both:
+      the upper flipper, raised, paints from x 226. A Hercules lamp is whole
+        bytes, eight of its pixels: an arrow that reached x 224 would have its
+        last byte under the flipper's tip. So it ends at x 223;
+      the last mode lamp's box begins at line 362 - on the Hercules at row
+        564, which is the foot of line 361 - and an arrow that reached it
+        would be in that lamp's strip, lit and put out with it. So it ends at
+        line 360.
+    On the line itself the first wants it 23.1 or more before the mouth and the
+    second 16.5 or less. (It was 19 to the left of the AXIS, 12 off this line,
+    before the mouth's left half: props.py's rule was then a box round the
+    flipper with the BALL's radius in it, which began at x 216.)"""
+    e0, d, across, (m_l, m_r, len_l, len_r) = ramp_mouth(L)
     if way:
-        return (ux, uy)
+        return d
+    rw = float(L.get("ramp_w", 9.2))
+    post_l = m_l + 8.8 if len_l > 0 else rw              # how far off the axis each post stands (ramp_rail_lines, at s = 0)
+    post_r = m_r + 8.8 if len_r > 0 else rw
     back, left = RAMP_ARROW
-    return (e0[0] - ux * back + uy * left, e0[1] + (-uy * back - ux * left) / ASPECT)
+    k = (post_r - post_l) / 2.0 - left                   # across the axis, + toward the right-hand rail
+    return (e0[0] - d[0] * back + across[0] * k, (e0[1] - d[1] * back + across[1] * k) / ASPECT)
 
 
 def ramp_lift(L, s):

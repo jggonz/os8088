@@ -433,8 +433,8 @@ def pages(F):
     p = Page(F, "THE RAMP")
     p.pict(22, 1, 18, 21, ["ramp_mouth", "ramp_arrow", "flipper_u"], up=14)
     p.light("ramp_arrow")
-    p.box("ramp_mouth_foot", pad=3)
-    p.tag("1", "ramp_mouth_foot", "l")
+    p.box("ramp_mouth_foot", "ramp_arrow", pad=3)          # (the arrow stands before the middle of the sill: the outline
+    p.tag("1", "ramp_mouth_foot", "l")                     # holds both, or its foot is a line through the lamp)
     p.tag("2", "ramp_arrow", "r")
     p.text(0, 1, 21, """
         The {RAMP} is the track that climbs the right side. <1> is its mouth.
