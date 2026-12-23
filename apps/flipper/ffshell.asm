@@ -1663,8 +1663,11 @@ ffw_oload:
 .t:
     mov [ffw_rtilt + OS88UI_RD_SEL], si
     mov word [ffw_finefl], 0
+    test byte [es:bx + FFSB_FLAGS], FFSBF_NOFINE
+    jnz .nofine                 ; (...and on an EGA)
     cmp byte [es:bx + FFSB_CARD], FFK_VGA ; the fine scroll is the 6845
     jne .r                      ; cards' (FLIPPER-SPEC 8.3): greyed on a VGA
+.nofine:
     mov word [ffw_finefl], OS88UI_DIS
     mov byte [ffw_cfine + OS88UI_CK_ON], 0
 .r:

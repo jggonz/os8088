@@ -514,7 +514,7 @@ def anykey(w, waits=None):
     end, mid = g.eat("..@ffe_t_end"), g.eat("..@ffe_t_rows")
     word = lambda n: g.word(g.eat(n))                       # noqa: E731
     on = lambda: m.read(g.eat("ffe_attr"), 1)[0]            # noqa: E731
-    over, n0 = A["FFST_OVER"], len(w.bad)
+    over, n0 = A["FFST_OVER"], len(w.bad)      # ([ffn_done] with each: no name is asked for here, ffhs.py does)
 
     def frames(n):
         for _ in range(n):
@@ -530,7 +530,7 @@ def anykey(w, waits=None):
         frames(3)
 
     def attract():
-        m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
+        m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
         m.write(g.eat("ffe_clip"), b"\xff")
         frames(4)
         assert on(), "attract did not begin"
@@ -589,14 +589,14 @@ def anykey(w, waits=None):
     late = w.fps * 3 // 2
     for key, at, starts in (("Enter", 4, True), ("KeyR", 4, True), ("Space", 4, False), ("KeyX", late - 8, False),
                             ("Space", late + 4, True), ("KeyX", late + 4, True), ("ShiftLeft", late + 4, True), ("KeyU", late + 4, False)):
-        m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0"); m.write(g.eat("ffa_ovk"), b"\0\0")
+        m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0"); m.write(g.eat("ffa_ovk"), b"\0\0")
         frames(at)
         tap(key)
         if (word("ffs_state") != over) != starts:
             w.fail(0, "any key: GAME OVER, %s %d images into it: %s" % (key, at, "no new game" if starts else "a new game"))
-            m.write(g.eat("ffs_state"), struct.pack("<H", over))
+            m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over))
         frames(2)
-    m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0"); m.write(g.eat("ffa_ovk"), b"\0\0")
+    m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0"); m.write(g.eat("ffa_ovk"), b"\0\0")
     m.key("ShiftLeft", down=True, up=False)
     frames(late + 10)
     if word("ffs_state") != over:
@@ -645,14 +645,14 @@ def first(card, img):
                 frames(4)
 
             def attract():
-                m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
+                m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), struct.pack("<H", 1000))
                 m.write(g.eat("ffe_clip"), b"\xff")
                 frames(4)
                 assert on(), "attract did not begin"
             assert on(), "the game does not open in attract"
             frames(40)
             one(key, "a launch, and nothing touched")
-            m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0")
+            m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", over)); m.write(g.eat("ffa_over"), b"\0\0")
             frames(2 * T.FPS[card])
             one(other, "GAME OVER, two seconds on")
             attract()

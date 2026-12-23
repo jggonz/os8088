@@ -269,6 +269,11 @@ ff_pick:
     cmp dl, VID_MCGA
     stc
     je .r
+    mov byte [ff_ega], 0        ; (an EGA runs the CGA's module: FLIPPER-SPEC 97.6)
+    cmp dl, VID_EGA
+    jne .nega
+    inc byte [ff_ega]
+.nega:
     mov bx, FFK_VGA | (FSXM_MODEX << 8)
     test ax, 1 << FSXM_MODEX
     jnz .card
@@ -1752,7 +1757,13 @@ ff_main:
 .m1:
     mov ax, [ff_fsi + FSI_SEG]
     mov [ff_link + FFL_VSEG], ax
-    mov ax, [ff_set]
+    mov ax, [ff_set]            ; (AH: the options, FFYO_*)
+    mov dl, [ff_ega]
+    mov [ff_link + FFL_EGA], dl
+    or dl, dl
+    jz .nega
+    and al, ~FFS_FINE & 0FFh    ; (its R5 is not a 6845's)
+.nega:
     mov [ff_link + FFL_SET], ax
     mov byte [ff_err], FFERR_ABI
     mov di, ff_link
@@ -2641,6 +2652,7 @@ FFVAR ff_fsi, FSI_SIZE
 FFVAR ff_kmap, 16
 FFVAR ff_klat, 2                ; a Shift seen down since the last frame: left, right
 FFVAR ff_khand, 2               ; ...and the Shifts the engine was handed last frame
+FFVAR ff_ega, 1                 ; the display is an EGA (ff_pick)
 FFVAR ff_card, 1                ; FFK_*...
 FFVAR ff_mode, 1                ; ...and its FSXM_* (adjacent: one store)
 FFVAR ff_fetched, 1             ; the video module is here...

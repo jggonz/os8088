@@ -286,6 +286,7 @@ def show(card):
         if k >= 200 or s["look"]:
             w.fail(n, "Enter: %d images, the look %d" % (k, s["look"]))
         m.write(g.eat("ffs_ball"), struct.pack("<H", 3))
+        m.write(g.eat("ffn_done"), b"\1")               # (its score asks for no name: ffhs.py's)
         over, k = False, 0
         while k < 4500 and not over:
             if k % 16 in (0, 8):
@@ -318,7 +319,7 @@ def show(card):
         # --- the last game's score is the window's LAST, though the show stands on a model reset
         score = lambda: struct.unpack("<I", m.read(g.eat("ffs_score"), 4))[0]      # noqa: E731
         for again in (True, False):
-            m.write(g.eat("ffs_score"), struct.pack("<I", 123450)); m.write(g.eat("ffs_state"), struct.pack("<H", A["FFST_OVER"]))
+            m.write(g.eat("ffs_score"), struct.pack("<I", 123450)); m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", A["FFST_OVER"]))
             m.write(g.eat("ffa_over"), struct.pack("<H", 1000)); m.write(g.eat("ffe_clip"), b"\xff")
             for _ in range(60):
                 ffe10.step(g)
@@ -380,7 +381,7 @@ def games(card, steps):
         size, read = ffk2.reader(g)
         for leg in range(5):
             # attract from a game that is over - the last one played, wherever it was - then the leg
-            m.write(g.eat("ffs_state"), struct.pack("<H", A["FFST_OVER"])); m.write(g.eat("ffa_auto"), b"\1")
+            m.write(g.eat("ffn_done"), b"\1"); m.write(g.eat("ffs_state"), struct.pack("<H", A["FFST_OVER"])); m.write(g.eat("ffa_auto"), b"\1")
             m.write(g.eat("ffa_over"), struct.pack("<H", 1000)); m.write(g.eat("ffe_clip"), b"\xff")
             n, was = 0, None
             while not (w.byte("ffe_attr") and w.byte("ffka_leg") == leg):

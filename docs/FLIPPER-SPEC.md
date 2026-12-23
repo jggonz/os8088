@@ -40,8 +40,9 @@ Source is `apps/flipper/`; labels are `ff_` (spine), `ffe_` (engine), `ffv_`
 - **Choice:** `fsxw_pick` (SPEC.md 53.1.2.1) over those three modes. A
   display offering `FSXM_MODEX` runs the VGA module; else `FSXM_CGA320` the
   CGA module; else the Hercules one.
-- **EGA** runs the CGA module until its own arm exists (the plan, section 3).
-  Unchecked on an EGA.
+- **EGA** runs the CGA module, with the EGA's own registers where the two cards
+  differ (section 97.6), until its own arm exists (the plan, section 3). No fine
+  scroll. Checked on 86Box alone.
 - **Refused, with a sentence:** `kern_small` (`OSAPI_KEY_MAP` refuses there,
   SPEC.md 9.7.3) and MCGA (`VID_MCGA`: no start address, SPEC.md 39.35.4).
 - **kern_mega:** the shipped build is meant to run there; section 9 lists
@@ -4759,7 +4760,7 @@ hit and said Esc had not left. **`flipper-displays-herc` is red** (`ffe9.py`, se
 view travels; 9 to 15 images of 1,659, by which image a page turned in). The
 VGA's held after section 84, where it had not. 640K's are `flipper-k640-*`
 (`ffk2.py`: the trace, the played game, its looks, its help pages, its half-steps) and `flipper-turns-herc`
-(`ffe14.py`, section 85.3). Not rows: `ffe7.py`'s `fm` and `refuse` arms, and
+(`ffe14.py`, section 85.3). Section 97's rows came after. Not rows: `ffe7.py`'s `fm` arm, and
 `--frames`, `--cost` and `--poses` of either, which measure and judge nothing.
 
 ## 70. A second table
@@ -6525,6 +6526,171 @@ when the model has it.
 
 Where it differs: it draws at the screen's rate; "Arrows flip" is its first set of keys, and the
 game's are the second; the help's first page names the page's own keys; a game starts by any key.
+
+## 97. What the checks reach, and states staged (2026-12-23)
+
+A step trace proves the guest is the model on the steps its script plays. It says
+nothing of a rule that no step of it ran, and nobody could see which those were: the
+traces' games, 60,000 steps a card, had no tilt and no third lock, none of what Lights
+Out, Hawking Radiation and Spaghettification pay, no multiplier above x3; 640K's had no
+BOOT and nothing of a tilt's but its message. This section is the list, the scripts that
+fill it, and how a state is put into the guest.
+
+### 97.1 The list (`tests/flipper/ffgaps.py`)
+
+Host only, about 40 seconds for both tables and all three step rates. It plays, in the
+models, the scripts the rows play - the traces' recorders are read out of `ffe2.py` and
+`ffk2.py`, so there is no second copy - and lists what each met:
+
+- **the items**: every event with every argument it can have, every state, mode,
+  program, card, multiplier, launch place, clip, and the crossings a rule is about (a
+  saved ball that is locked, an award in a tilt, a ball lost while os8088 runs);
+- **the conditions**: the models' source is read, and every test of an `if`, a `while`
+  and a conditional expression, and each side of an `and` or `or`, is wrapped and its
+  answers kept, true and false. A rule somebody adds is on the list with no word here.
+
+Exit 1 when a card's scripts leave something out and `UNMET` has no reason for it, when
+a reason there stands for nothing any more, or when a stage does not meet what it claims.
+Suite row `flipper-coverage`.
+
+| | on the list | the trace meets (VGA, CGA, Hercules) | with the staged scripts | unmet, each with a reason |
+|---|---|---|---|---|
+| Event Horizon | 847 | 625, 626, 658 | all but the last column | 24 |
+| 640K | 968 | 817, 800, 793 | all but the last column | 20 |
+
+The reasons are of three kinds: a constant that switches a rule another way and is not
+turned; a place no ball can be (the map's edges are solid; the captive ball's shaft); a
+guard that what stands before it makes needless.
+
+`ffgaps.py --mutants` is the other half: every condition of a model turned round, every
+comparison's end moved by one and every number raised by one, a place at a time, and the
+staged inputs played again (the CGA's rate, under a minute a table). A change no step
+shows is one the guest could have too. Of 873 places in Event Horizon's step 648 are seen,
+of 748 in 640K's 646. In `rules()` none is missed; in `krules()` nine, which are the same
+rule written another way (a flag of 2 for 1, a limit met exactly). The rest are the
+physics': a comparison's end moved by 1/256 of a unit, a sign asked of a 0, and what
+97.1's reasons say no ball meets.
+
+### 97.2 Staging (`tests/flipper/ffstage.py`, class `Stage`)
+
+`hold()` stops the test engine between two steps; `put({field: value})` writes the
+model's fields, by the model's own names, into the guest's words of the same names
+(`ffs_*`, found in the maps); `steps()` plays inputs and gives back the WHOLE state after
+each step, or `go()` lets the frame run on from there. No game code is in it: the test
+engine logs what a list of places says (`[ffe_tlist]`), and the host writes a list of the
+model's two blocks, `ffs_z0` to `ffs_z1` and `ffx_z0` to `ffx_z1`.
+
+What the physics and the rules REMEMBER between steps beside the model's fields is made
+to fit the new state, or to know nothing (`Stage.forget`):
+
+| words | set to |
+|---|---|
+| `ffp_rkey` | 0FFFEh: no cell remembered |
+| `ffp_fst`, `ffp_frest`, `ffp_fkeys`, `ffp_fsz` | 0: no flipper known to be still, no side known to be 0 |
+| `ffp_wcl` | each stroke's rate, from its cap |
+| Event Horizon: `ffp_rc`, `ffp_busy`, `ffp_tleft` and `ffp_tdue0`, `ffp_sg0` | the region's class; 1; the mode's clock, nothing owed; the gate's columns |
+| 640K: `ffk_band`, `ffp_sg1`, `ffp_sb1`, `FFQ_STEPS` | the ball's band; the door's and the bank's columns; 4, or 5 in Turbo |
+
+**A word of that kind that somebody adds wants a line there.** A field a model gains is
+staged and compared from then on; one the guest has no word for stops the run by name.
+
+### 97.3 The staged scripts
+
+`ffgaps.py`'s `stages_eh` and `stages_k640`, and any `ffstg_*.py` beside them (`TABLE`
+and `stages(D)`: a round's own). A stage names what it claims to meet. Its ball is not at
+remembered places: `D.aim` looks, in a fixed order, for the first place and speed by a
+target from which the event wanted is the first thing that happens, and `D.need` for one
+that gives an answer of a condition. A wall that moves moves them.
+
+After every step every word of the model but `hitdrop` is compared (66 values and 84),
+clocks that are owed taken as what they stand for, and the step's events in order. Rows
+`flipper-staged-*`, `flipper-k640-staged-*`: 288 states and 13,500 to 15,800 steps, 294
+and 15,000 to 17,800. **All the same, on every card and both tables: no fault was found
+in either table's rules or physics.**
+
+`ffstage.py --breaks` takes a rule of each stage in the running guest, changes one
+instruction of it - a constant by one, a jump the other way - and plays the stage: 26
+rules of Event Horizon's and 21 of 640K's, every one seen, and the stages pass again when
+it is put back.
+
+`ffe2.py`'s trace compares each step's events too, as 640K's always has.
+
+### 97.4 The refusal
+
+`ffe7.py --only refuse` counted disk reads for six seconds after Enter, and since section
+93.5 the window reads its own part back after a refusal. It counts to the answer now, and
+says how many reads the window made after it (4). Row `flipper-refuse-cga`.
+
+### 97.5 A whole game
+
+`ffe18.py`, nothing written into the guest: Enter in attract, three balls by keys to the
+game's own end, attract by itself, Esc, the score in the window, the best in
+`FLIPPER.CFG`, the window opened again. Rows `flipper-whole-game-*` and
+`flipper-k640-whole-game-*`. **640K's found a fault**: its attract resets the model, the
+score with it, and the spine takes the last game's score from the model when the table is
+left; so once attract had begun after a game the window said LAST 0. The row is red where
+`ffka_begin` does not keep the two words.
+
+### 97.6 An EGA
+
+The CGA's module had never been run on one. On 86Box's the game played and **the screen
+was black from the first frame to Esc**: the module wrote the CRTC's R5, R6 and R7 as a
+6845 has them (the vertical adjust, the rows shown, the sync's row), and on an EGA those
+are the end of the horizontal retrace, the vertical total and the overflow bits. A
+monitor was being given a frame of 964 lines.
+
+The spine tells the module (`FFL_EGA`, by the display's kind: `ff_pick`), and there:
+
+| | a CGA | an EGA |
+|---|---|---|
+| 96 rows shown, centred | R6 = 96, R7 = 110 | 12h = 191 (the display's end), 10h = 220 and 11h = 2Fh (the sync, five lines sooner: 42 lines before the view, as `FV_B0` has it) |
+| the scroll | R12, R13 | the same: with mode 4's mode control the counter's bit 12 is not an address line, so the ring wraps at 4,096 words as a 6845's does |
+| the fine scroll | R5 | none: `FFS_FINE` is cleared at a launch, S does nothing, the options grey the box. `[ffv_r5now]` begins at the value asked for, so R5 is never written and an image has no test for it |
+| cyan, red, white | 3D8h, 3D9h | the palette's registers 1 to 3 (13h, 14h, 17h; the mode has magenta in 2) |
+| Lights Out | 3D9h's bright bit | the same three without theirs (03h, 04h, 07h) |
+| on leaving | R5 to R7 put back | nothing: the next mode's set writes every register |
+
+One word at the link block's end; the CGA's module 96 bytes, the spine 38, the engine 16
+(S), and nothing in an image: 341 clusters of the 360KB disk as before.
+640K's looks by VIDEO card are 3D8h and 3D9h alone and do not show on an EGA: it keeps
+cyan, red and white.
+
+86Box, an XT with an EGA: 59 finished frames of the scripted path, the view over the
+whole table, against the picture for the guest's state: none wrong, every pixel. Attract,
+a game, help, the desktop after it.
+
+### 97.7 86Box: machines never run on before (2026-12-23)
+
+Driven through `tests/flipper`'s own classes with `OS88_EMU=86box` (docs/86BOX.md). On
+each: the window, the launch, attract, a game by keys (Enter, Space, both Shifts, S, H,
+O, Esc), Lights Out, help, the desktop after it, and 59 finished frames of the scripted
+path against the picture for the guest's state. **No timing is claimed: 86Box is not
+cycle exact.**
+
+| machine | the picture | the sound engine |
+|---|---|---|
+| IBM XT, CGA | right by eye | not read |
+| IBM XT, EGA | black before 97.6; then 59 of 59 | not read |
+| IBM XT, Hercules | right by eye | not read |
+| IBM 5150 (1982 BIOS, 256KB and a SixPak), CGA, Sound Blaster 2.0 | 59 of 59 | AdLib open, a song running |
+| the same 5150, Hercules | 59 of 59 | AdLib open, a song running |
+| AT 286, 16 MHz, OTI-067 VGA, 1.44MB disk | 59 of 59 | not read |
+| 386SX, OTI-067 VGA, 1.44MB disk | 59 of 59 | PC speaker, its tone changing |
+
+"The sound engine" is what the guest's own words say it does; nobody listened.
+
+**The Fine scroll cannot be judged there.** 86Box shows a CGA's and a Hercules's frame
+from its first displayed line, so what R5 moves is cut off: the glass shows the right rows
+with the scroll on, and not whether R5 and the start address land in one frame. That
+still rests on MartyPC and wants a real 6845. A Hercules frame of 86Box's has each dot
+drawn one wider, dimmed: a comparison has to take that out first.
+
+**kern_mega**: run by the other session under Bochs, on a VGA, both tables: the disk's
+changes, the sentences, damage, the scores' file (section 85.5's rows in
+`tests/megaport.txt`). NOT run there: the CGA's and the Hercules's modules (Bochs has
+neither card), the step traces and the staged states, attract, the displays, the help
+pages, the whole game, any sound card, a 286, and a compaction while the window's own
+claims stand.
 
 ## 98. Any key, a look a page, and Turbo that pays (2026-12-23)
 
