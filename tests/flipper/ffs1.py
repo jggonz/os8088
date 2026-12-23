@@ -48,6 +48,25 @@ def boot(card, ram=None):
 class Game(ffe1.Game):
     TABLE = "ffesc"
 
+    def start(self):
+        """ffe1's; on 86Box (OS88_EMU=86box), which logs no marks, by two plain stops."""
+        if not os.environ.get("OS88_EMU"):
+            return super().start()
+        m = self.m
+        m.pause()
+        m.bp_exec(self.at("..@ff_t_loaded"), self.at("ff_unload"))
+        t0 = m.status()["cycles"]
+        m.run()
+        m.key("Enter")
+        assert m.wait_stop(300) == "breakpoint", "the launch never ended"
+        err, t1 = m.read(self.at("ff_err"), 1)[0], m.status()["cycles"]
+        assert err == 0, "the launch answered error %d" % err
+        self.ebase = m.lin(self.word(self.at("ff_eds")), 0)
+        self.vbase = m.lin(self.word(self.at("ff_vds")), 0)
+        m.bp_exec()
+        m.run()
+        return (t1 - t0) / M.GUEST_HZ, 0, 0, 0
+
     def state(self):
         st = super().state()
         if self.card == "vga":                    # (what the module shows, which may not be what was asked)
@@ -159,6 +178,8 @@ def follow(g, pic, n, act=None, shots=None):
         seen += 1
         if shots:
             M.write_png_rgb(str(ffe1.OUT / ("s1-%s-%02d%s-%d.png" % (shots, i, "b" if at_end else "a", st["cam"]))), *m.fbuf())
+        if i < 2 and shots:                        # (a replay held for its keys: its first image is no image of a run)
+            w = 0
         if w and not at_end and not q:             # (the first of the two refreshes: a flipper's lines or the ball's
             behind.append(w)                       # may be written behind the beam - FLIPPER-SPEC 52 - never the colours)
         elif w:

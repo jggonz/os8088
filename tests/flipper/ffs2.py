@@ -17,6 +17,7 @@ event there is; and on the VGA a ball that lodges (etrace.LODGED), which the tab
     python3 tests/flipper/ffs2.py vga --swap     # THE SPLIT in play: every time the view crosses the gap in a long
                                                  # replayed game, how fast, what the colours took, was it late; and
                                                  # the fastest again, each refresh of it judged and kept as a picture
+    python3 tests/flipper/ffs2.py vga --late     # late images alone, by the guest's clock (on 86Box too)
     ... --break FIELD                            # a word of the guest's changed once, to see it fail
 
 FF_NOBUILD=1: the test tree (build/fftest) is there already.
@@ -148,7 +149,7 @@ def play(g, games, cost=None, spoil=None):
     m = g.m
     stop = g.eat("..@ffe_t_tbatch")
     size, read = reader(g)
-    batch = min(64, 8192 // size)
+    batch = min(48, (g.e["ffe_tab"] - g.e["ffe_tlog"] - 15) // size)      # (the log is what lies before the table)
     done = 0
     for inputs, want, kinds, _ in games:
         begin(g, NIGHT[0])
@@ -305,6 +306,63 @@ def replay(g, inputs, names=None, stop=None):
     return hits, cams
 
 
+def late(card, images=768):
+    """What needs no log of marks, so that 86Box can answer it too (OS88_EMU=86box): the replayed game's late
+    images by the guest's own clock - a stop at every present - and which of them cross the gap."""
+    out = subprocess.run([sys.executable, "-c", RECORD2, str(EDIR), str(RATE[card]), str(images), "4"],
+                         check=True, capture_output=True, text=True).stdout
+    inputs, _ = json.loads(out)
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        normals(g)
+        m, seen = g.m, []
+        miss0 = g.state()["miss"]
+        end, done = g.eat("..@ffe_t_end"), g.eat("ffe_tgo")
+        pal = [g.vat("..@ffv_t_pal0"), g.vat("..@ffv_t_pal1")] if card == "vga" else []
+        replay(g, [])
+        for i in range(0, len(inputs), ffe2.RUN):
+            chunk = inputs[i:i + ffe2.RUN]
+            m.pause()
+            m.write(g.eat("ffe_tin"), bytes(chunk))
+            m.write(g.eat("ffe_tn"), struct.pack("<H", len(chunk)))
+            m.write(g.eat("ffe_ti"), b"\0\0")
+            m.write(done, b"\3")
+            m.bp_exec(end, *pal)
+            t0, spent = 0, 0
+            k = 0
+            while k < len(chunk):
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+                s = m.status()
+                at = m.lin(s["cs"], s["ip"])
+                if at != end:
+                    t0, spent = (s["cycles"], spent) if at == pal[0] else (0, spent + s["cycles"] - t0)
+                    continue
+                st = g.state()
+                seen.append((st.get("ask", st["cam"]), st["miss"], spent, 4 * g.word(g.eat("ffe_kel"))))
+                spent = 0
+                k += 1
+            m.bp_exec()
+            m.run()
+            while m.read(done, 1)[0] != 4:
+                m.advance(frames=2)
+        lines = [v[0] for v in seen]
+        slow = [seen[i][1] != (seen[i - 1][1] if i else miss0) for i in range(len(seen))]
+        gap = {k for i in range(1, len(lines)) for k in (i - 1, i, i + 1) if side(lines[i]) != side(lines[i - 1]) and k < len(lines)}
+        print("==== %s on %s: %d of %d images late, %d of the %d about the gap" % (
+            card, os.environ.get("OS88_EMU", "MartyPC"), sum(slow), len(seen), sum(slow[i] for i in gap), len(gap)))
+        w = sorted(q[3] for q in seen)            # (ffe_passed's count: the guest's own clock, on either machine)
+        print("     from a present to the image's work done, clocks by the guest's timer: mean %d, 95th %d, worst %d"
+              % (sum(w) / len(w), w[len(w) * 95 // 100], w[-1]))
+        if pal and not os.environ.get("OS88_EMU"):
+            v = sorted(q[2] for q in seen)
+            w = sorted(seen[i][2] for i in gap) or [0]
+            print("     the colours, clocks an image: mean %d, worst %d; about the gap %d, %d"
+                  % (sum(v) / len(v), v[-1], sum(w) / len(w), w[-1]))
+    return True
+
+
 def side(v):
     return 2 if v < 200 else 1 if v > 224 else 0
 
@@ -321,10 +379,13 @@ def swap(card, images=3072):
         hits, cams = replay(g, inputs, ffe1.mark_names(g))
         parts = ffe1.frame_parts(hits)
         live = [j for j, v in enumerate(parts["path"]) if v]
-        assert len(live) == len(cams), (len(live), len(cams))
+        off = len(cams) - len(live)                # (the first image's frame begins before the marks do)
+        assert 0 <= off < 2, (len(live), len(cams))
+        cams = cams[off:]
         P = {k: [v[j] for j in live] for k, v in parts.items() if v}
         ref = 68100
-        late = [p > 2.5 * ref for p in P["period"]]
+        # (the first image after the host's hold is measured from a present long gone: not late)
+        late = [2.5 * ref < p and s < 4e5 for p, s in zip(P["period"], P["since"])]
         cross, last = [], None
         for i, v in enumerate(cams):
             if side(v):
@@ -338,6 +399,10 @@ def swap(card, images=3072):
         print("     images of a crossing: %d, %d of them late; clocks a frame, there / elsewhere: colours %.0f / %.0f, compose %.0f / %.0f, "
               "steps %.0f / %.0f, idle %.0f / %.0f" % ((len(cr), sum(late[i] for i in cr)) + tuple(
                   mean(k, w) for k in ("palette", "compose", "path", "idle") for w in (sorted(cr), rest))))
+        for i in [i for i in range(len(cams)) if late[i]][:60]:
+            print("     late, image %d: line %d; steps %.0fk (physics %.0fk) camera %.0fk compose %.0fk write %.0fk colours %.1fk; "
+                  "looked at the clock %dk after the present" % ((i, cams[i]) + tuple(P[k][i] / 1000 for k in (
+                      "path", "(physics)", "camera", "compose", "ball write", "palette", "since"))))
         for a, b in sorted(cross, key=lambda c: -abs(cams[c[1]] - cams[c[0]]) / (c[1] - c[0]))[:12]:
             w = range(max(0, a - 1), min(len(cams), b + 2))
             print("     images %d to %d: lines %s; late %s; colours %s; idle %s" % (
@@ -346,12 +411,51 @@ def swap(card, images=3072):
         up = [c for c in cross if cams[c[1]] < cams[c[0]]] or cross
         a, b = max(up, key=lambda c: abs(cams[c[1]] - cams[c[0]]) / (c[1] - c[0]))
         pic, res = ffs1.Picture(card), []
-        replay(g, inputs, stop=(max(0, a - 3), lambda g: res.append(ffs1.follow(g, pic, b - a + 8, shots="swap"))))
+        replay(g, inputs, stop=(max(0, a + off - 3), lambda g: res.append(ffs1.follow(g, pic, b - a + 8, shots="swap"))))
         seen, bad, others, held, miss = res[0]
         print("     the fastest up, again: %d refreshes judged, %d wrong (%d pixels the other end's), views held %d, late %d; "
               "build/flipper/s1-swap-*.png" % res[0])
+        ok = not bad and not others
+        # A HARD FLIP: the ball off a lower flipper as fast as the model lets one be, into the ramp's mouth
+        # (of 325 starts the one that is up the table soonest), both keys struck in its first images
+        def fly(g):
+            m = g.m
+            m.pause()
+            for n, v, f in (("x", 216 * 256, "<i"), ("y", 702 * 256, "<i"), ("vx", -150, "<h"), ("vy", -1500, "<h"),
+                            ("state", 0, "<H"), ("clip", 0, "<H"), ("reg", 0, "<H")):
+                m.write(g.eat("ffs_" + n), struct.pack(f, v))
+            m.write(g.eat("ffe_cam"), struct.pack("<H", 440))
+            m.write(g.eat("ffe_tjk"), b"\1")
+            keys = [3, 3, 3] + [0] * 5 + [3] * 3 + [0] * 21
+            m.write(g.eat("ffe_tin"), bytes(keys))
+            m.write(g.eat("ffe_tn"), struct.pack("<H", len(keys)))
+            m.write(g.eat("ffe_ti"), b"\0\0")
+            m.write(g.eat("ffe_tgo"), b"\3")
+            return len(keys)
+        replay(g, [0] * 8)
+        n = fly(g)
+        names = ffe1.mark_names(g)
+        with ffe1.M.bp_trace(g.m, *names, log=True, cap=2000000) as tr:
+            g.m.run()
+            while g.m.read(g.eat("ffe_tgo"), 1)[0] != 4:
+                g.m.advance(frames=5)
+        g.m.pause()
+        lines = [v[0] for v in ffe2.TCAM.iter_unpack(g.m.read(g.eat("ffe_tlog"), ffe2.TCAM.size * n))]
+        q = ffe1.frame_parts([(names[h["addr"]], h["cycles"]) for h in tr.hits if h["addr"] in names])
+        w = [j for j, v in enumerate(q["path"]) if v]
+        k = n - len(w)
+        print("     A HARD FLIP: lines %s" % " ".join(map(str, lines)))
+        for i in range(1, len(lines)):
+            j = i - k
+            if 0 <= j < len(w) and 130 < lines[i] < 290:
+                print("       line %d: steps %.0fk compose %.0fk write %.1fk colours %.1fk, done %dk after the present; idle %dk; period %dk"
+                      % ((lines[i],) + tuple(q[p][w[j]] / 1000 for p in ("path", "compose", "ball write", "palette", "since", "idle", "period"))))
+        replay(g, [0] * 8)
+        fly(g)
+        r = ffs1.follow(g, pic, 28, shots="flip")
+        print("     ...judged: %d refreshes, %d wrong (%d pixels the other end's), views held %d, late %d; build/flipper/s1-flip-*.png" % r)
         g.m.run()
-    return not bad and not others
+    return ok and not r[1]
 
 
 if __name__ == "__main__":
@@ -361,6 +465,7 @@ if __name__ == "__main__":
     ap.add_argument("--cost", action="store_true")
     ap.add_argument("--frames", action="store_true")
     ap.add_argument("--swap", action="store_true")
+    ap.add_argument("--late", action="store_true")
     ap.add_argument("--break", dest="spoil")
     a = ap.parse_args()
     ffs1.build()
@@ -370,6 +475,8 @@ if __name__ == "__main__":
             cost(c, a.steps or 6000)
         elif a.frames:
             frames(c)
+        elif a.late:
+            late(c, a.steps or 768)
         elif a.swap:
             ok = swap(c, a.steps or 3072) and ok
         else:
