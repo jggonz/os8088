@@ -16,7 +16,9 @@ now and then. 60,000 steps at 140 a second (VGA), 20,000 at 120 (CGA) and at
     python3 tests/flipper/ffk2.py cga --cost     # what a step costs, by ffe2's own way
     python3 tests/flipper/ffk2.py vga --played   # the glass against the picture, with real keys
 
-FF_NOBUILD=1: the test tree (build/fftest) is there already.
+FF_NOBUILD=1: the test tree (build/fftest) is there already. A run that boots an
+image for the first time leaves the boot cache's own emulator behind (python3
+tools/os88marty.py instances; kill <port>).
 """
 import argparse
 import json
@@ -199,6 +201,33 @@ def cost(card, steps):
     ffe2.cost(card, steps)
 
 
+# A game played an IMAGE at a time, as a hand's keys are (ffe2's RECORD2)
+RECORD2 = r"""
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import kchecks
+rate, images, per = int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
+S = kchecks.new_sim(rate)
+A = kchecks.Auto(S, 8)
+inputs, snaps = [], []
+for i in range(images):
+    k = A.keys()
+    for j in range(per):
+        S.step(k)
+    inputs.append(k)
+    snaps.append([S.x, S.y, S.vx, S.vy])
+json.dump([inputs, snaps], sys.stdout)
+"""
+
+
+def frames(card):
+    """tests/flipper/ffe2.py's --frames on this table: the real frame, part by
+    part, over a replayed game of 768 images at each ball rate."""
+    ffe2.SIM, ffe2.RECORD2, ffe2.BATCH, ffe2.SNAP = KDIR, RECORD2, BATCH, struct.Struct("<iihh")
+    ffe2.boot, ffe2.normals, ffe1.Game = boot, normals, Game
+    ffe2.frames(card)
+
+
 class Picture(ffe1.Picture):
     """ffe1's, but every colour is judged - this table's turning ones are not
     where Event Horizon's are, and all of them land in the blank - and a dark
@@ -362,6 +391,7 @@ if __name__ == "__main__":
     ap.add_argument("--cost", action="store_true")
     ap.add_argument("--played", type=int, nargs="?", const=600, default=0, metavar="IMAGES",
                     help="the shipped engine (build/), played: each frame against the picture")
+    ap.add_argument("--frames", action="store_true", help="the frame, part by part, by ffe2's own way")
     ap.add_argument("--chips", action="store_true", help="the shipped engine: the bank knocked out and stood up again")
     a = ap.parse_args()
     if a.played or a.chips:
@@ -373,7 +403,9 @@ if __name__ == "__main__":
     build()
     ok = True
     for c in a.cards:
-        if a.cost:
+        if a.frames:
+            frames(c)
+        elif a.cost:
             cost(c, a.steps or 4096)
         else:
             ok = trace(c, a.steps or STEPS[c]) and ok

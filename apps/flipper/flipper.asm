@@ -66,9 +66,9 @@ FF_SCRATCH  equ 48000 + 1024    ; the VGA's band buffer: a band and its read
 FF_NEEDKB_VGA  equ 280
 FF_NEEDKB_CGA  equ 338
 FF_NEEDKB_HERC equ 434
-FF_NEEDKB2_VGA  equ 236         ; ...640K's: no level 1 of the collision map
-FF_NEEDKB2_CGA  equ 260         ; and no clips (FLIPPER-SPEC 77)
-FF_NEEDKB2_HERC equ 356
+FF_NEEDKB2_VGA  equ 184         ; ...640K's: no level 1 of the collision map
+FF_NEEDKB2_CGA  equ 226         ; and no clips (FLIPPER-SPEC 77)
+FF_NEEDKB2_HERC equ 313
 FF_ENGKB    equ 52              ; ...and an engine, when it is not here yet
 FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
 

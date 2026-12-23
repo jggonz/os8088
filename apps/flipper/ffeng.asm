@@ -5255,7 +5255,11 @@ ffe_sci:    db 0FFh, 0FFh       ; the scoops' sprites
 ffe_flmin:  dw 0                ; the step the first flash ends
 ffe_pq:     times FFW_MAXQ + 1 db 0 ; the sprites waiting
 ffe_pqn:    db 0
+%if FF_TABLE = 2
+ffe_ol:     times FFJ_MAXSPR db 0 ; (640K's chips are 24 by themselves)
+%else
 ffe_ol:     times 24 db 0       ; the props that are not lamps
+%endif
 ffe_oln:    db 0
             align 2
 ffe_qw:     dw 0
