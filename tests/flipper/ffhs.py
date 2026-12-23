@@ -20,7 +20,8 @@ the score, which are written into the model:
   the window    the best score and whose it is; the file is 1,020 bytes with the three in
                 it, and another boot from that disk has them in the engine again
 
---k640: 640K instead, whose bonus is its own. Exit status 1 when anything is wrong.
+--k640: 640K instead, whose bonus is its own. --options: the balls a game, the nudges a
+tilt takes, both sets of keys and the help pages' words for them (95.5). Exit status 1 when anything is wrong.
 """
 import argparse
 import struct
@@ -153,8 +154,11 @@ class Run:
 
     def begin(self):
         """A game, from attract or from one that is over."""
+        on = lambda: not self.b("ffe_attr") and self.w("ffs_state") != A["FFST_OVER"]
         self.tap("Enter", 3)
-        self.until(lambda: not self.b("ffe_attr") and self.w("ffs_state") != A["FFST_OVER"], "a game begins")
+        if not self.until(on, "a game begins, by the first Enter", 150):
+            self.tap("Enter", 3)                     # (the rest is judged all the same)
+            self.until(on, "...or the second", 150)
 
     def lose(self, **words):
         """The ball in play is lost, with those words set: stopped as its end has been told."""
@@ -268,6 +272,9 @@ def engine_part(r):
     r.frame(12)
     r.say("...and the score is back in its big letters", r.d("ffe_dscore") == r.d("ffs_score") or not eh)
     # --- one that is not of the three; then one left with Esc
+    if not three[2][0]:                              # (640K: two scores so far)
+        m.write(g.eat("ffe_hs") + 14, struct.pack("<I", 500) + b"LOW")
+        three = r.hs()
     r.begin()
     r.lose(ffs_ball=3, ffs_score=10)
     r.until(lambda: r.b("ffn_on") == 0 and r.w("ffs_state") == A["FFST_OVER"], "the count is over", 400)
@@ -289,7 +296,66 @@ def cfgfile(img):
     return p.read_bytes()
 
 
-def disk(card, stem):
+def options(card, stem):
+    """FLIPPER-SPEC 95.5: what the settings' four bits make of a game."""
+    k2, b5, strict, loose = (A["FFYO_" + n] for n in ("KEYS2", "BALL5", "STRICT", "LOOSE"))
+    bad = 0
+    keys = dict(ArrowLeft="NL", ArrowRight="NR", ArrowUp="NU", KeyZ="LEFT", Slash="RIGHT", KeyM="RIGHT", ShiftLeft="LEFT",
+                ShiftRight="RIGHT", Space="PLUNGE", ArrowDown="PLUNGE")
+    other = dict(keys, ArrowLeft="LEFT", ArrowRight="RIGHT", KeyZ="NL", Slash="NR", KeyM="NR")
+    for bits, balls, times, half, km, words in (
+            (0, 3, 3, 2, keys, (b"Left Shift or Z", b"Right Shift, / or M", b"\x80 \x81 \x82")),
+            (k2 | b5 | strict, 5, 2, 1, other, (b"Left Shift or \x80", b"Right Shift or \x81   ", b"Z / \x82")),
+            (loose, 3, 4, 3, keys, None)):
+        img = disk(card, stem, bits)
+        with os88ui.boot("build/os8088-360.img", apps=str(img), machine=ffe1.MACHINE[card], quick=True) as ui:
+            r = Run(ui, card, stem)
+            g, m = r.g, r.m
+            print("   options %02X" % bits)
+            r.launch()
+            k = g.word(g.eat("ffe_l") + A["FFL_KONST"])
+            table, now = g.word(g.ebase + k + A["FFQ_TILT_MAX"]), g.word(g.eat("ffq") + A["FFQ_TILT_MAX"])
+            r.say("%d balls, and the tilt at %d of the table's %d" % (balls, now, table),
+                  r.w("ffe_balls") == balls and now == {1: table // 2, 2: table, 3: table + table // 2}[half], (r.w("ffe_balls"), now))
+            r.begin()
+            got = {}
+            for key in km:                           # (one image of each, as the model is handed it)
+                m.key(key, down=True, up=False); r.frame(2); got[key] = r.b("ffe_kin")
+                m.key(key, down=False, up=True); r.frame(2)
+            r.say("every key is its set's", got == {n: A["FFI_" + v] for n, v in km.items()}, got)
+            # the tilt, by nudges as close as the model takes them: 0.3 s
+            left = [n for n in km if km[n] == "NL"][0]
+            r.until(lambda: r.w("ffs_state") == A["FFST_PLAY"], "a ball in play", 400) if stem == "EVENTHZN" else \
+                (r.tap("ShiftLeft", 12), r.until(lambda: r.w("ffs_state") == A["FFST_PLAY"], "a ball in play", 900))
+            r.frame(4)
+            r.put(ffs_tilt_m=0, ffs_tilted=0)
+            fps, n = {"vga": 35, "cga": 30, "herc": 25}[card], 0
+            while n < 7 and not r.w("ffs_tilted") and r.w("ffs_state") != A["FFST_DRAINED"]:
+                n += 1
+                r.tap(left, 3, 0)
+                if not r.w("ffs_tilted"):
+                    r.frame(fps * 3 // 10 + 1 - 3)
+            r.say("the tilt comes with nudge %d" % times, n == times and r.w("ffs_tilted"), (n, r.w("ffs_tilt_m"), r.w("ffs_state")))
+            r.put(ffs_tilted=0, ffs_tilt_m=0)
+            if balls == 5:
+                r.lose(ffs_ball=3)
+                r.say("ball 3 of five is not the last", r.w("ffs_state") != A["FFST_OVER"] and r.w("ffs_ball") == 4, (r.w("ffs_state"), r.w("ffs_ball")))
+                r.until(lambda: r.b("ffn_on") == 0 and r.w("ffs_state") != A["FFST_DRAINED"], "the next is served", 400)
+                r.lose(ffs_ball=5)
+                r.say("ball 5 is", r.w("ffs_state") == A["FFST_OVER"], r.w("ffs_state"))
+            if words:
+                m.run(); m.key("Escape"); M.guest_sleep(m, 9); g.rebase(); r.launch()
+                m.run(); m.key("KeyH"); M.guest_sleep(m, 5); m.pause()
+                n = struct.unpack_from("<H", m.read(g.at("ff_hent"), 16), A["FFD_ULEN"])[0]
+                chunk = m.read(g.word(g.at("ff_hseg")) << 4, n)
+                r.say("the help pages name them", all(w in chunk for w in words), [w for w in words if w not in chunk])
+                r.shot("help-%s-%02X" % (stem, bits)); m.run()
+            bad += r.bad
+    print("  %s, %s: the options are %s" % (stem, card, "right" if not bad else "WRONG, %d" % bad))
+    return not bad
+
+
+def disk(card, stem, bits=0):
     """The game and a table, with the settings file as it was before (680 bytes)."""
     OUT.mkdir(parents=True, exist_ok=True)
     img, fft = OUT / ("%s-%s.img" % (stem, card)), B / (stem + ".FFT")
@@ -297,7 +363,7 @@ def disk(card, stem):
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     best = OLDBEST if stem == "EVENTHZN" else 640000
     rec = stem.ljust(8).encode() + struct.pack("<II", fft.stat().st_size, best) + b"A TABLE".ljust(16, b"\0")
-    c = (b"FFY\1" + bytes([0, 1, 2, 0]) + stem.ljust(8).encode() + rec).ljust(680, b"\0")
+    c = (b"FFY\1" + bytes([0, 1, 2 | bits, 0]) + stem.ljust(8).encode() + rec).ljust(680, b"\0")
     p = OUT / "old.cfg"; p.write_bytes(c)
     subprocess.run(["mcopy", "-o", "-i", str(img), str(p), "::SYSTEM/APPDATA/FLIPPER.CFG"], check=True)
     return img
@@ -335,7 +401,8 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*")
     ap.add_argument("--k640", action="store_true")
+    ap.add_argument("--options", action="store_true", help="the balls, the tilt and the flippers' keys instead")
     a = ap.parse_args()
     ffe1.build()
-    ok = [run(c, "K640" if a.k640 else "EVENTHZN") for c in (a.cards or ["vga", "cga", "herc"])]
+    ok = [(options if a.options else run)(c, "K640" if a.k640 else "EVENTHZN") for c in (a.cards or ["vga", "cga", "herc"])]
     sys.exit(0 if all(ok) else 1)

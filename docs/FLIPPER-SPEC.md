@@ -6388,8 +6388,19 @@ words in the chunk it has just read (`ff_hkeys2`), and no table's page has two s
 | `Right Shift, / or M` | `Right Shift or` and the right arrow |
 | the left, right and up arrows, a space between | `Z / ` and the up arrow |
 
-A page whose words are others is shown as it is; `tests/unit/t_ffkeys.py` holds both
-tables' pages to them.
+A page whose words are others is shown as it is; `ffhs.py --options` reads both tables'
+pages with set 2 on.
 
 **The page.** Difficulty and Camera are gone, and with them the greyed list. The third column
 is the tilt's group of three and the two boxes, six rows, which a CGA's desktop has. Keys: T, G, K.
+
+### 95.6 The checks, and what it takes
+
+`tests/flipper/ffhs.py`, on the shipped engine: the count image by image, both ways of
+giving a name, attract's page dot for dot, the window's file, and another boot from that
+disk; `--options` the balls, the nudges a tilt takes, both sets of keys and the help
+pages' words; `--k640` either of them on 640K. The step traces are as they were.
+
+The TEST engine opens with none of it (`[ffn_auto]` 0), as with attract, so that the checks
+written before drive a game as they did. It is a segment but for some 500 bytes, and its
+log of a step is 104 bytes at most (128).

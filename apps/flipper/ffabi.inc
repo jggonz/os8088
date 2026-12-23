@@ -1108,10 +1108,10 @@ FFY_VER     equ 1
 FFY_SND     equ 4               ; byte: ffsnd.inc's FS_M_* (the device)
 FFY_MUS     equ 5               ; byte: 1 the music plays
 FFY_SET     equ 6               ; byte: FFS_RATE2 | FFS_FINE, as the link takes,
-FFYO_BALL5  equ 10h             ; and the options a game is made with, the high
-FFYO_STRICT equ 20h             ; four bits (FLIPPER-SPEC 95.5; FFL_SET's high
-FFYO_LOOSE  equ 40h             ; byte): five balls; the tilt, one of two or
-FFYO_KEYS2  equ 80h             ; neither; the arrows flip
+FFYO_BALL5  equ 16              ; and the options a game is made with, the high
+FFYO_STRICT equ 32              ; four bits (FLIPPER-SPEC 95.5; FFL_SET's high
+FFYO_LOOSE  equ 64              ; byte): five balls; the tilt, one of two or
+FFYO_KEYS2  equ 128             ; neither; the arrows flip
 FFY_DLINE   equ 7               ; byte: the display's lines - 0 as the table
                                 ; has them for the card (FFP_DMODE), else 1 +
                                 ; the way: every line, every other, one in

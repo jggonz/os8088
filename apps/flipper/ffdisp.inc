@@ -174,6 +174,8 @@ ffe_display:
     mov byte [ffe_dpend], 1
     mov al, [ffe_dheld]
     or al, [ffe_note]           ; (attract's pages too: a view that pans)
+    or al, [ffn_on]             ; (and what the engine puts up in its place: 95)
+    or al, [ffn_pg]
     jnz .txt1
     test byte [ffe_set], FFS_STILL
     jnz .txt1

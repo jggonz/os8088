@@ -220,6 +220,7 @@ class KSim(ffsim.Sim):
         # the rules' state
         self.score = 0
         self.ball = 1
+        self.balls = 3                                   # a game's (the options: FLIPPER-SPEC 95.5)
         self.cards = [0, 0, 0, 0, 0]
         self.parts = 0                                   # 0..9: a game begins with none: the first drop asks for one
         self.lit = NOLIT
@@ -965,7 +966,7 @@ def krules(S, keys):
                 S.emit(EV_BALLEND, S.ball)
                 if S.extra:
                     S.extra -= 1
-                elif S.ball == 3:
+                elif S.ball == S.balls:
                     S.state = ST_OVER
                     S.clip = CL_GAMEOVER
                     S.emit(EV_GAMEOVER)

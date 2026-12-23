@@ -3586,7 +3586,8 @@ ffe_z1:
     align 2, db 0
 %ifdef FF_TEST
 FFE_TBATCH  equ 64
-FFE_TSNAPM  equ 128             ; (a step's log, at most)
+FFE_TSNAPM  equ 104             ; (a step's log, at most: 640K's 102. The test engine is a
+                                ; segment, all but some 500 bytes: FLIPPER-SPEC 95.6)
 ffe_tlist:  dw 0                ; the table's (its FFTH_INIT)
 ffe_tin:    times 256 db 0       ; (a replay's: an input an image, a byte's count of them)
 ffe_tlog:   times FFE_TBATCH * FFE_TSNAPM db 0
