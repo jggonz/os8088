@@ -438,7 +438,7 @@ CELL = dict(vga=dict(BUG=(12, 30), CARD=(7, 30), PART=(5, 20), CHIP=(8, 18), PC=
             cga=dict(BUG=(12, 30), CARD=(6, 30), PART=(4, 20), CHIP=(7, 18), PC=(6, 26)),
             herc=dict(BUG=(12, 48), CARD=(6, 48), PART=(4, 32), CHIP=(7, 30), PC=(6, 42)))
 SLOTS = ("BUG", "CARD", "PART", "CHIP", "PC")
-assert max(h for _, h in CELL["vga"].values()) <= 32, "ffvga.asm ffv_r80 has 32 lines of a cell"
+assert max(h for _, h in CELL["vga"].values()) <= 72, "a cell taller than ffvga.asm FFV_R80N"
 
 
 def side_boxes():
@@ -816,7 +816,7 @@ def flip_chunk(card, store):
             if "bands" in f:
                 b += bytes([a0, a1])
         if "bands" in f:
-            assert i < NFLIP and f["w"] < 256
+            assert i < NFLIP and f["w"] < 256 and f["h"] <= 72      # (ffvga.asm FFV_R80N)
             at += f["w"] * f["h"]
             for rects in f["bands"]:
                 e = bytearray(A["FFBD_SIZE"])

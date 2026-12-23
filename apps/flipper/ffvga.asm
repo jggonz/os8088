@@ -66,6 +66,7 @@ FFCOV_ROOM  equ FFCV_FINEV      ; the cover's fine map (ffcov.inc)
 FFV_MAXCYC  equ 8
 FFV_RH      equ 13              ; the frames this module was built for
 FFV_BH      equ 16
+FFV_R80N    equ 72              ; lines [ffv_r80] has: tools/ffk640.py checks
 FFV_UCOPY   equ 64              ; rows of a latch copy in straight code
 
 ; --- the header and the card block (FLIPPER-SPEC 5.3, 5.6) --------------------
@@ -2295,6 +2296,13 @@ ffv_bpatch:
     mov ah, dl
 .x2:
     mov [ffv_bl], ax            ; (and [ffv_br])
+    mov ax, [si + FFJF_Y]       ; where in the buffer the flipper's box begins
+    sub ax, [di + B_Y]          ; (it may be outside: the sums wrap)
+    call ffv_mul80              ; (clobbers BX)
+    add ax, [si + FFJF_X]
+    sub ax, [di + B_A]
+    add ax, [ffv_pd]
+    mov [ffv_pd2], ax
     push cx
     xor cl, cl                  ; the clean copy: a band as wide as the box
     mov ch, [si + FFJF_W]
@@ -2324,62 +2332,57 @@ ffv_bpatch:
     ret
 .cut:                           ; a band - CL its x, CH its w, DL its y, DH its h,
     mov al, cl                  ; DI its bytes - cut to the common part and
-    mov ah, cl                  ; copied
-    add ah, ch
-    cmp al, [ffv_bl]
+    cmp al, [ffv_bl]            ; copied: AL its first address, AH how many...
     jae .c1
     mov al, [ffv_bl]
 .c1:
+    mov ah, cl
+    add ah, ch
     cmp ah, [ffv_br]
     jbe .c2
     mov ah, [ffv_br]
 .c2:
     sub ah, al
     jbe .cr
-    mov [ffv_bx], al
-    mov [ffv_bw], ah
-    mov bl, dl
-    mov bh, dl
-    add bh, dh
+    mov bl, dl                  ; ...BL its first line, BH how many
     cmp bl, [ffv_blo]
     jae .c3
     mov bl, [ffv_blo]
 .c3:
+    mov bh, dl
+    add bh, dh
     cmp bh, [ffv_bhi]
     jbe .c4
     mov bh, [ffv_bhi]
 .c4:
     sub bh, bl
     jbe .cr
-    mov [ffv_bh], bh
-    sub al, cl                  ; from: (line - y) x w + (x's) ...
-    add di, [ffv_fj + FFJ_STORE]
-    xor ah, ah
-    add di, ax
+    mov bp, ax                  ; from: (line - y) x w + (x's) ...
     mov al, bl
     sub al, dl
     mul ch
-    add di, ax
-    push di
-    push cx
-    mov si, [ffv_bsi]           ; ...to: the buffer's place of it
-    mov di, [ffv_pb]
+    mov si, di
+    add si, ax
+    add si, [ffv_fj + FFJ_STORE]
+    mov ax, bp
+    xor dh, dh
+    mov dl, al
+    sub dl, cl
+    add si, dx
+    mov dl, bl                  ; ...to: the buffer's place of it
+    shl dx, 1
+    mov di, dx
+    mov di, [ffv_r80 + di]
+    add di, [ffv_pd2]
+    xor dh, dh
+    mov dl, al
+    add di, dx
+    mov dl, bh
+    mov bp, dx
+    mov bl, ah
     xor bh, bh
-    mov ax, bx
-    add ax, [si + FFJF_Y]
-    sub ax, [di + B_Y]
-    call ffv_mul80              ; (clobbers BX)
-    add ax, [ffv_bx]
-    add ax, [si + FFJF_X]
-    sub ax, [di + B_A]
-    add ax, [ffv_pd]
-    mov di, ax
-    pop cx
-    pop si
     mov al, ch
     xor ah, ah
-    mov bx, [ffv_bw]
-    mov bp, [ffv_bh]
     jmp ffv_pcopy
 .cr:
     ret
@@ -2957,10 +2960,10 @@ ffv_iy0:    dw 0
 ffv_iy1:    dw 0
 ffv_ng:     dw 0                ; the new box's first address on the glass...
 ffv_og:     dw 0                ; ...and the old one's
-ffv_r80:                        ; a box's rows, a union's, a loose thing's cell's:
-                                ; in addresses
+ffv_r80:                        ; a box's rows, a union's, a loose thing's cell's,
+                                ; a flipper's: in addresses
 %assign ffv_i 0
-%rep 2 * FFV_SLINES + 1
+%rep FFV_R80N
             dw ffv_i * FFV_STRIDE
  %assign ffv_i ffv_i + 1
 %endrep
