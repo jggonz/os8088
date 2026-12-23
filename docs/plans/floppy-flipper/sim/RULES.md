@@ -154,7 +154,7 @@ player who makes four jackpots with every probe and puts each in the hole takes
 **Why these.** Four shots are lit and not the moon: the autoplayer hits the moon 5
 times a ball. The hole's pay GROWS because a flat one would be best taken at once: the
 choice is one more shot, or the hole now. It starts at two jackpots because a probe
-falls in by itself more often than it drains (106 of 132).
+falls in by itself more often than it drains (112 of 132).
 
 **How a probe is let go** was looked for and is proved like the plunger's launches
 (`checks.txt` (p), at 140, 120, 100 and 70 steps a second). It has a push down of half a

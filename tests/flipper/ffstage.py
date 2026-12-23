@@ -234,6 +234,125 @@ def build(table):
         ffk2.build()
 
 
+# --breaks: A RULE OF EVERY STAGE, broken in the guest's own code: (a part of the
+# stage's name, the routine, the instruction as ndisasm writes it, which one of
+# them, what is done to it: "imm" its constant one more, "turn" its jump the other
+# way, "nop" it is not there)
+BREAKS = {
+    "eh": (
+        ("the third lock", "ffp_rules_all.hole", r"add word .*,0x86a0", 1, "imm"),
+        ("the third lock in a mode", "ffp_rules_all.hole", r"cmp word .*,byte \+0x3", 1, "imm"),
+        ("locks 1 and 2", "ffp_rules_all.hole", r"mov word .*,0x0", 2, "imm"),
+        ("the tilt: a nudge", "ffp_rules_all.nudge", r"jng .*", 1, "turn"),
+        ("the tilt: a nudge", "ffp_rules_all.done", r"jnz .*", 1, "turn"),
+        ("a tilt by three", "ffp_rules_all.dn1", r"jnz .*", 1, "turn"),
+        ("Time Dilation", "ffp_rules_all.m0", r"inc word .*", 1, "nop"),
+        ("Gravity Shift", "ffp_rules_all.h2", r"add word .*,0x2710", 1, "imm"),
+        ("Gravity Shift", "ffp_ball_step.w3", r"cmp word .*,byte \+0x2", 1, "imm"),
+        ("Lights Out", "ffp_rules_all.rampdone", r"add word .*,0x30d4", 1, "imm"),
+        ("Lights Out", "ffp_rules_all.ar1", r"cmp word .*,byte \+0x3", 1, "imm"),
+        ("Hawking", "ffp_rules_all.bumper", r"mov ax,0x1f4", 1, "imm"),
+        ("Hawking", "ffp_rules_all.bumper", r"cmp word .*,byte \+0xa", 1, "imm"),
+        ("mode 4 with 15 s", "ffp_rules_all.m1", r"mov word .*,0x0", 2, "imm"),
+        ("Spaghettification", "ffp_rules_all.target", r"add word .*,0x9c4", 1, "imm"),
+        ("every mode begun", "ffp_rules_all.h1", r"cmp ax,(byte \+)?0x5", 1, "imm"),
+        ("the multiplier", "ffp_rules_all.tl1", r"cmp word .*,byte \+0x6", 1, "imm"),
+        ("the kickback", "ffp_ball_step.kickb", r"mov word .*,0x0", 1, "imm"),
+        ("a save, and", "ffp_rules_all.drain", r"mov word .*,0x0", 1, "imm"),
+        ("the last ball", "ffp_rules_all.dn2", r"cmp word .*,byte \+0x3", 1, "imm"),
+        ("the bank", "ffp_step.dclear", r"mov word .*,0x7f", 1, "imm"),
+        ("sixteen launches", "ffp_ball_step.rel", r"dec ax", 1, "nop"),
+        ("what is struck", "ffp_rules_all.moon", r"add word .*,0xfa", 1, "imm"),
+        ("the rules' own", "ffp_rules_all.arch", r"jnc .*", 1, "turn"),
+        ("the step's own", "ffp_mhit.j", r"mov ax,0x2", 1, "imm")),
+    "k640": (
+        ("the fifteen cards", "ffk_fit.has", r"mov ax,0x1388", 1, "imm"),
+        ("the bus lets go", "ffp_held.bset", r"jl .*", 1, "turn"),
+        ("the five programs", "ffk_program", r"cmp bl,0x5", 1, "imm"),
+        ("DEBUG", "ffp_rules.bug", r"add ax,0x1f40", 1, "imm"),
+        ("MEMTEST", "ffp_rules.chip", r"mov ax,0x7d0", 1, "imm"),
+        ("the captive ball", "ffp_rules.pc2", r"cmp al,0x2", 1, "imm"),
+        ("RECALC", "ffp_rules.bits", r"cmp bx,byte \+0x3", 1, "imm"),
+        ("SCREEN SAVER", "ffp_rules.end", r"add word .*,0x5dc", 1, "imm"),
+        ("BOOT", "ffp_rules.sv", r"mov al,0xa", 1, "imm"),
+        ("Turbo's heat", "ffp_rules.trip", r"mov word .*,0x1", 1, "imm"),
+        ("the tilt", "ffp_rules.nudge", r"jng .*", 1, "turn"),
+        ("the last ball lost", "ffp_rules.over", r"mov word .*,0x9", 1, "imm"),
+        ("the bonus by", "ffp_rules.lost", r"mov ax,0x640", 1, "imm"),
+        ("memory full", "ffp_rules.ch2", r"add word .*,0xfa00", 1, "imm"),
+        ("a save, the save's", "ffp_rules.dr0", r"mov word .*,0x1", 1, "imm"),
+        ("the switch", "ffp_ball_step.switch", r"mov word .*,0x0", 1, "imm"),
+        ("the score's end", "ffp_rules.top", r"mov ax,0x967f", 1, "imm"),
+        ("two holds", "ffp_freeze", r"jnl .*", 1, "turn"),
+        ("a tilt's own", "ffp_rules.pc2", r"jnz .*", 1, "turn"),
+        ("the step's own", "ffp_mhit.j", r"mov ax,0x2", 1, "imm")),
+}
+
+
+def patch(g, label, pat, nth, how):
+    """The instruction found in the guest and changed. -> (its place, its bytes, as they were)"""
+    import re
+    import tempfile
+    a = g.eat(label)
+    code = g.m.read(a, 200)
+    with tempfile.NamedTemporaryFile(suffix=".bin") as f:
+        f.write(code); f.flush()
+        out = subprocess.run(["ndisasm", "-b16", f.name], capture_output=True, text=True, check=True).stdout
+    for line in out.splitlines():
+        t = line.split(None, 2)
+        if len(t) == 3 and re.fullmatch(pat, t[2]):
+            nth -= 1
+            if nth == 0:
+                o, b = int(t[0], 16), bytearray.fromhex(t[1])
+                was = bytes(b)
+                if how == "nop":
+                    b[:] = b"\x90" * len(b)
+                elif how == "turn":
+                    assert b[0] & 0xF0 == 0x70, line
+                    b[0] ^= 1
+                else:
+                    b[-1 if "byte +" in t[2] or t[2][:6] in ("mov al", "cmp al", "cmp bl") else -2] += 1
+                g.m.write(a + o, bytes(b))
+                return a + o, was
+    raise AssertionError("no %r in %s" % (pat, label))
+
+
+def breaks(table, card):
+    """Every one of BREAKS made, its stage played, and put back: the stage must fail"""
+    rec = record(table, card)
+    b, G = boot(table, card)
+    left = {s["name"] for s in rec["stages"]}
+    ok = True
+    with b as ui:
+        g = G(ui, card)
+        g.start()
+        st = Stage(g, table)
+        st.hold()
+        lay = st.layout(rec["fields"])
+        for part, label, pat, nth, how in BREAKS[table]:
+            s = [s for s in rec["stages"] if s["name"].startswith(part)][0]
+            left.discard(s["name"])
+            at, was = patch(g, label, pat, nth, how)
+            bad = None
+            for i, seg in enumerate(s["segs"]):
+                k, bad = compare(st, rec["fields"], lay, seg)
+                if bad:
+                    break
+            g.m.write(at, was)
+            print("     %-34s %-46s %s" % (part, "%s: %s, %s" % (label, pat.replace("\\", ""), how), "seen: start %d, step %d, %s" % (
+                i, bad["step"], bad["fields"][0]) if bad else "NOT SEEN"), flush=True)
+            ok = ok and bool(bad)
+        for s in rec["stages"]:                          # (...and all of it right again)
+            bad = [b for b in (compare(st, rec["fields"], lay, seg)[1] for seg in s["segs"][:3]) if b]
+            ok = ok and not bad
+        for n in sorted(left):
+            print("     NO BREAK for the stage %r" % n)
+        print("==== %s, %s: %d rules broken one at a time in the guest, %s; put back, the stages pass" % (
+            table, card, len(BREAKS[table]), "every one seen" if ok else "SOMETHING WRONG"))
+        st.go()
+    return ok and not left
+
+
 def run(table, card, only=None):
     rec = record(table, card)
     b, G = boot(table, card)
@@ -262,7 +381,6 @@ def run(table, card, only=None):
         print("==== %s, %s: %d states staged, %d steps, every one of %d values and the events%s"
               % (table, card, n, steps, sum(v is not None for v in lay), " THE SAME" if ok else ": NOT the model's"))
         st.go()
-        g.m.key("Escape"); g.m.advance(frames=30)
     return ok and n > 0
 
 
@@ -271,11 +389,12 @@ def main():
     ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
     ap.add_argument("--table", choices=("eh", "k640"), default="eh")
     ap.add_argument("--only", help="the stages with this in their name")
+    ap.add_argument("--breaks", action="store_true", help="a rule of every stage broken in the guest: each must be seen")
     a = ap.parse_args()
     build(a.table)
     ok = True
     for c in a.cards:
-        ok = run(a.table, c, a.only) and ok
+        ok = (breaks(a.table, c) if a.breaks else run(a.table, c, a.only)) and ok
     return 0 if ok else 1
 
 

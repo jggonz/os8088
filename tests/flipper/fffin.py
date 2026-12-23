@@ -248,8 +248,7 @@ def run(card, broken=None):
                 m.write(g.eat("ffe_tgo"), b"\3")
                 with M.bp_trace(m, flip, log=True, cap=100000) as tr:
                     m.run()
-                    while m.read(g.eat("ffe_tgo"), 1)[0] != 4:
-                        m.advance(frames=5)
+                    tr.until(lambda: m.read(g.eat("ffe_tgo"), 1)[0] == 4, "the replay to stop", 60)
                 m.pause()
                 c = [h["cycles"] for h in tr.hits][:len(chunk)]
                 times += [(i + k, c[k] - c[k - 1]) for k in range(1, len(c))]
@@ -270,7 +269,7 @@ def run(card, broken=None):
         print("       at images %s" % [(k, rows[k]["snap"][FIN], rows[k]["snap"][STATE]) for k in late[:16]])
         m.write(g.eat("ffe_tgo"), b"\0")
         m.run()
-        m.key("Escape"); m.advance(frames=30)
+        m.key("Escape")
         print("==== %s: %s" % (card, "holds" if L.ok else "DOES NOT HOLD"))
         return L.ok
 

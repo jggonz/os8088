@@ -37,6 +37,11 @@ def stages(D):
     D.aim("HOLE", at=hole)
     D.until("FINALE", K["HOLE_HOLD"] + K["FIN_T"] + 60, then=200)
 
+    D.stage("Time Dilation: a ball to the right of the slow zone")   # (a ball served after the third lock met it, once)
+    z = T["slow_zone"]
+    D.put(mode=1, mode_t=600, x=z[2] + 8 * 256, y=z[1] + 8 * 256)
+    D.run(12)
+
     D.stage("each jackpot with the hole at its most, and the hole's pay")
     base = dict(fin=2, fin_s0=1000, fin_v=60000, locks=1, score=200000, kickback=0)
     D.put(**base)
@@ -63,6 +68,13 @@ def stages(D):
     D.put(**dict(base, fin=3, locks=0, tilted=1, tilt_m=300))
     D.aim("DRAIN", at="DRAIN")
     D.until("SERVE", K["FIN_TOT"] + 60, then=20)
+
+    D.stage("a probe that is not the last is lost, in a tilt and not")
+    for f, over in ((1, {}), (2, dict(tilted=1, tilt_m=200))):
+        D.put(**dict(base, fin=f, locks=3 - f, save_t=0, **over))
+        D.aim("DRAIN", at="DRAIN")
+        D.until("DRAIN", 40)
+        D.until("FINALE", K["FIN_T"] + 40, M.K_RIGHT, then=60)
 
     D.stage("the total: a key too soon, and one in time")
     S = D.put(**dict(base, fin=3, locks=0, spin_v=[400, 0]))

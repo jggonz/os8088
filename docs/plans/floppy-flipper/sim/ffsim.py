@@ -747,7 +747,7 @@ class Sim:
         """The ball is in the hole, a wormhole, or waiting to be served."""
         K = self.K
         self.timer -= 1
-        if (self.bonus_hold or (self.fin == 4 and self.state == ST_DRAINED)) and self.timer < K["BONUS_T"] - K["BONUS_MIN"] and \
+        if (self.bonus_hold or (self.fin == 4 and self.state != ST_HOLE)) and self.timer < K["BONUS_T"] - K["BONUS_MIN"] and \
                 (self.keys & ~self.lastkeys & (K_LEFT | K_RIGHT | K_PLUNGE)):
             self.timer = 0                               # a key cuts the end-of-ball count short
         if self.timer > 0:

@@ -474,7 +474,7 @@
   P.held = function () {
     var K = this.K, w;
     this.timer -= 1;
-    if ((this.bonus_hold || (this.fin === 4 && this.state === ST_DRAINED)) && this.timer < K.BONUS_T - K.BONUS_MIN &&
+    if ((this.bonus_hold || (this.fin === 4 && this.state !== ST_HOLE)) && this.timer < K.BONUS_T - K.BONUS_MIN &&
         (this.keys & ~this.lastkeys & (K_LEFT | K_RIGHT | K_PLUNGE))) this.timer = 0;
     if (this.timer > 0) return;
     if (this.state === ST_HOLE) {

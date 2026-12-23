@@ -3,7 +3,7 @@
 reach the rest (FLIPPER-SPEC 97). HOST ONLY: the two models and nothing else.
 
     python3 tests/flipper/ffgaps.py [eh|k640] [vga|cga|herc] [--all] [--quick]
-    python3 tests/flipper/ffgaps.py --mutants [eh|k640] [--card vga]
+    python3 tests/flipper/ffgaps.py --mutants [eh|k640] [vga]   # (minutes)
     python3 tests/flipper/ffgaps.py --record eh vga       # (JSON, for ffstage.py)
 
 A step trace (ffe2.py, ffk2.py) proves the guest is the model on the steps its
@@ -47,7 +47,8 @@ RATE = {"vga": 140, "cga": 120, "herc": 100}
 # ------------------------------------------------ the models, instrumented --
 HITS = {}                                  # condition -> 1 it was true, 2 it was false
 ON = [True]                                # (a search for a place to stand counts nothing)
-NOTRULES = {"build_constants", "__init__", "main", "load_sim", "tables", "legs", "m32", "snapshot", "run", "reset"}
+TRY = {}                                   # ...but looks here for the answer it wants
+NOTRULES = {"build_constants", "__init__", "main", "load_sim", "tables", "legs", "m32", "snapshot", "run", "reset", "steps_a_frame"}
 
 
 class Wrap(ast.NodeTransformer):
@@ -100,6 +101,8 @@ class Wrap(ast.NodeTransformer):
 def _c(k, v):
     if ON[0]:
         HITS[k] = HITS.get(k, 0) | (1 if v else 2)
+    elif k in TRY:
+        TRY[k] |= 1 if v else 2
     return v
 
 
@@ -468,7 +471,7 @@ class Director:
         import math
         S, code = self.S, self.ev[event]
         assert self.seg["state"] is None, "aim is for a segment's beginning"
-        spots = self.spots(at) if isinstance(at, str) else [at] if isinstance(at, tuple) else at
+        spots = self.spots(at) if isinstance(at, (str, int)) else [at] if isinstance(at, tuple) else at
         S.state, S.timer = self.mod.ST_PLAY, 0
         ON[0], v = False, 256 * 140.0 / RATE[self.card]
         try:
@@ -499,6 +502,49 @@ class Director:
             ON[0] = True
         raise AssertionError("%s %s: nowhere to stand for %s %s" % (self.table, self.card, event, arg))
 
+    def need(self, cond, box, v=4.0, keys=0, within=12, tries=4000, then=6, level=0, seed=7, **f):
+        """A segment for ONE ANSWER OF ONE CONDITION ("function: its text = true"):
+        starts are drawn in a box of the table (x0, x1 in pixels, y0, y1 in lines),
+        at speeds up to v in any direction, till one gives the answer within so many
+        steps. The draw is a fixed one, so a script is the same every time."""
+        import math
+        k, want = cond.rsplit(" = ", 1)
+        want = 1 if want == "true" else 2
+        base = self.put(**f)
+        r, u = seed * 7919 + 12345, 256 * 140.0 / RATE[self.card]
+
+        def rnd(a, b):
+            nonlocal r
+            r = (r * 1103515245 + 12345) & 0x7FFFFFFF
+            return a + (b - a) * ((r >> 8) % 4096) / 4095.0
+        ON[0] = False
+        try:
+            for _ in range(tries):
+                S = self.clone(base)
+                S.x, S.y = int(rnd(box[0], box[1]) * 256), int(rnd(box[2], box[3]) * 307.2)
+                q, sp = rnd(0, 2 * math.pi), rnd(0, 1) ** 2 * v * u
+                S.vx, S.vy, S.level = int(math.cos(q) * sp), int(math.sin(q) * sp), level
+                if S.cell(level, S.x, S.y):
+                    continue
+                start = (S.x, S.y, S.vx, S.vy)
+                TRY.clear(); TRY[k] = 0
+                for n in range(within):
+                    S.step(keys)
+                    if TRY[k] & want:
+                        break
+                    if S.state != self.mod.ST_PLAY:
+                        break
+                if TRY[k] & want:
+                    base.x, base.y, base.vx, base.vy = start
+                    base.level = level
+                    break
+            else:
+                raise AssertionError("%s %s: %d starts and none gives %r" % (self.table, self.card, tries, cond))
+        finally:
+            ON[0] = True
+            TRY.clear()
+        self.run(n + 1 + then, keys)
+
 
 def stages_eh(D):
     M, S0 = D.mod, D.base
@@ -521,16 +567,20 @@ def stages_eh(D):
         D.S.orb_side, D.S.orb_t = side, D.S.t - 100
         D.aim("ARCH", 1 - side, at="ARCH_TOP", ds=(6, 12, 18), speeds=(2.5,))
 
-    D.stage("the third lock", "LOCK 3", "SINGULARITY", "JACKPOT 2", "a ball served after a lock", "locks held 2")
+    # (what the third lock begins: a ball served, or the finale once the model has one)
+    after, FIN = ("FINALE", HOLD + K["FIN_T"] + 60) if hasattr(S0, "fin") else ("SERVE", HOLD + 60)
+    D.stage("the third lock", "LOCK 3", "SINGULARITY", "JACKPOT 2", "locks held 2")
+    D.put(locks=2)
+    D.run(1)
     D.put(lock_lit=1, locks=2, score=12345)
     D.aim("HOLE", at=hole)
-    D.until("SERVE", HOLD + 60, then=20)
+    D.until(after, FIN, then=20)
     D.auto(700, 5)
     D.stage("the third lock in a mode", "the third lock in a mode", "a lit lock is taken before an open hole", "a lock taken in a mode")
     D.put(lock_lit=1, locks=2, mode=1, mode_t=600, hole_lit=1, next_mode=2)
     D.aim("HOLE", at=hole)
-    D.until("SERVE", HOLD + 60, then=20)
-    D.stage("locks 1 and 2; a saved ball locked", "LOCK 1", "LOCK 2", "a saved ball is locked")
+    D.until(after, FIN, then=20)
+    D.stage("locks 1 and 2; a saved ball locked", "LOCK 1", "LOCK 2", "a saved ball is locked", "a ball served after a lock")
     D.put(lock_lit=1, locks=1, saved=1, save_t=0)
     D.aim("HOLE", at=hole)
     D.until("SERVE", HOLD + 60, then=20)
@@ -587,7 +637,7 @@ def stages_eh(D):
     D.aim("HOLE", at=hole)
     D.until("EJECT", HOLD + 60, then=200)
 
-    D.stage("Lights Out: the ramp and the orbits x5", "mode 3: a ramp", "mode 3: a orbit".replace("a orbit", "a orbit"),
+    D.stage("Lights Out: the ramp and the orbits x5", "mode 3: a ramp", "mode 3: a orbit",
             "an orbit of 1000 x5", "an orbit of 2000 x5")
     m3 = dict(mode=3, mode_t=K["MODE_T"], next_mode=4)
     each(D, m3, hole, worm, drop, moon, bump, ramp, arch)
@@ -611,7 +661,7 @@ def stages_eh(D):
     D.aim("BUMPER", 0, at=bump(0), ds=(18, 22, 26))
     D.until("MODE_END", 40 * RATE[D.card], D.ck.Auto(D.S, 4).keys, then=60)
 
-    D.stage("Spaghettification: 2,500 a target", "mode 5: a HORIZON target", "mode 5: a stand-up", "HORIZON")
+    D.stage("Spaghettification: 2,500 a target", "mode 5: a HORIZON target", "mode 5: a stand-up")
     m5 = dict(mode=5, mode_t=K["MODE_T"], next_mode=1)
     each(D, m5, hole, worm, drop, moon, bump, ramp, arch)
     for i in range(4):
@@ -690,6 +740,98 @@ def stages_eh(D):
         D.aim("MOON", at=moon(i), ds=(18, 22))
         D.until("MOON", 40, then=30)
     each(D, {}, hole, worm, drop, moon, bump, ramp, arch, everything=True)
+    D.stage("the rules' own corners", "an orbit of 2000", "INLANE 0", "INLANE 1", "ORBIT 0", "ORBIT 1")
+    for i in (0, 1):
+        D.put(last_orbit=1 - i)
+        arch(i)
+        D.until("ORBIT_DONE", 45, then=12)
+        D.put(orb_side=i, orb_t=D.S.t - 100)           # (back over the arch to the side it came from)
+        D.aim("ARCH", i, at="ARCH_TOP", ds=(6, 12, 18), speeds=(2.5,))
+        D.until("ARCH", 45, then=6)
+        D.put(orb_side=i, orb_t=D.S.t - K["ORBIT_WIN"] - 40)     # (too long ago)
+        D.aim("ARCH", 1 - i, at="ARCH_TOP", ds=(6, 12, 18), speeds=(2.5,))
+        D.until("ARCH", 45, then=6)
+        D.put()
+        D.aim("INLANE", i, at="INLANE_" + "LR"[i])
+        D.until("INLANE", 45, then=60)
+        D.put(kickback=0)
+        D.aim("ORBIT", i, at="SPIN_" + "LR"[i], up=True, speeds=(4.0, 5.5))
+        D.until("ORBIT", 45, then=60)
+    D.put(skill_t=50, save_t=50, tilt_m=300)           # (a hold: these two stand, the meter does not)
+    D.aim("HOLE", at=hole)
+    D.until("EJECT", HOLD + 60, then=80)
+    D.put(tilted=1, tilt_m=K["TILT_MAX"])              # (nudged on, in a tilt)
+    D.run(6, [NL, 0])
+    D.put(level=1)
+    D.S.x, D.S.y = 250 * 256, int(230 * 307.2)         # (no nudge reaches the ramp)
+    D.run(12, [NU, 0, NL, 0, NR, 0])
+    D.put(drops=0, drop_t=1)
+    D.S.x, D.S.y = 18 * 256, drop(3)[1]                # (left of the bank: it is clear)
+    D.run(3)
+    S = D.put()
+    S.x, S.y, S.gate, S.reg = T["plunger"]["x"], T["plunger"]["rest_y"] - 512, 1, S.R["PLUNGER"]
+    S.charge = K["PL_MAX"] - 2
+    D.run(6, P)                                        # (held against the stop)
+    D.run(30)
+    S = D.put(tilted=1, tilt_m=500)                    # (a tilt stops no kickback)
+    D.aim("KICKBACK", at="KICKBACK", up=False)
+    D.until("KICKBACK", 40, then=30)
+
+    # THE PHYSICS' OWN BRANCHES: a start for each, looked for (Director.need)
+    D.stage("the step's own branches")
+    near = lambda p, a: (p[0] / 256 - a, p[0] / 256 + a, p[1] / 307.2 - a, p[1] / 307.2 + a)       # noqa: E731
+    physics(D, near, [f["swing"] for f in S0.FL], dict(), (90, 210, 520, 580))
+    g, mo = S0.GATE, near(moon(3), 20)
+    gb = (g[0] * 2 - 30, 320, 2, 110)
+    for c, k in (
+            ("bounce: vn >= 0 = true", dict(box=mo)),
+            ("bounce: v2 < kick = false", dict(box=(40, 100, 440, 520), v=6)),
+            ("move: -vn >= K[\"KICK_MIN\"] = false", dict(box=(40, 100, 440, 520), v=0.4)),
+            ("move: -vn >= K[\"KICK_MIN\"] #2 = false", dict(box=(210, 262, 90, 142), v=0.5)),
+            ("move: hd >= 0 #2 = true", dict(box=(40, 56, 258, 340), drops=0b1010101)),
+            ("move: self.drops & (1 << hd) = true", dict(box=(40, 56, 258, 340), drops=0b1010101)),
+            ("move: self.drops & (1 << hd) = false", dict(box=(40, 56, 258, 340), drops=0b1010101)),
+            ("ball_step: d > 0 = false", dict(box=mo, tries=30000)),
+            ("ball_step: self.cell(self.level, self.x, self.y) = true", dict(box=near((S0.FL[2]["px"], S0.FL[2]["py"]), 40), v=6, within=20,
+                                                                             fp=[162, 162, 205], tries=30000)),
+            ("ball_step: self.cell(0, self.x, self.y) == 0 #2 = false", dict(box=(0, 100, 300, 600), level=1)),
+            ("ball_step: dx > -cr #2 = false", dict(box=near(worm(0), 14))),
+            ("ball_step: self.vy > 0 #2 = false", dict(box=(6, 30, 534, 556))),
+            ("ball_step: self.vy > -64 = false", dict(box=(298, 314, 540, 550), gate=1)),
+            ("ball_step: self.vy < 64 = false", dict(box=(298, 314, 530, 550), gate=1)),
+            ("ball_step: v > self.spin_v[k] = false", dict(box=(8, 28, 325, 355), spin_v=[4000, 4000])),
+            ("ball_step: cx >= g[0] = false", dict(box=gb, gate=1)),
+            ("ball_step: row < g[1] + g[3] = false", dict(box=gb, gate=1)),
+            ("cell: row >= self.ROWS = true", dict(box=(0, 320, 580, 599), v=6)),
+            ("region: i >= 12000 = true", dict(box=(0, 320, 580, 599), v=6))):
+        D.need(c, **dict(dict(moon=3), **k))
+
+
+def physics(D, near, swing, f, two):
+    """The flippers' branches, any table's: struck from the wrong side, near the
+    hub, a ball lying on a round end - and the same slower and faster."""
+    import math
+    S0 = D.base
+
+    def end(i):                                        # over the flipper's end, held up
+        F = S0.FL[i]
+        a = (F["rest"] + F["dir"] * swing[i]) * math.pi / 512
+        x, y = F["px"] / 256 + F["len"] / 256 * math.cos(a), (F["py"] + F["len"] * math.sin(a)) / 307.2
+        return (x - 9, x + 9, y - 14, y - 6)
+    fl = lambda i, a: near((S0.FL[i]["px"], S0.FL[i]["py"]), a)                         # noqa: E731
+    up = dict(f, fp=list(swing), keys=3, v=0.2, within=20, tries=8000)
+    for c, k in [("flippers_move: wl < K[\"WCAP_MIN\"] = true", dict(box=fl(0, 12), keys=1)),
+                 ("flipper_hit: u > 0 = false", dict(box=fl(0, 12), keys=1)),
+                 ("flipper_hit: vn0 > -K[\"REST_V\"] = true", dict(box=two, v=0.3)),
+                 ("flipper_hit: self.vx > -K[\"CREEP_V\"] = false", dict(box=two, v=2)),
+                 ("flipper_hit: self.vx < K[\"CREEP_V\"] = false", dict(box=two, v=2)),
+                 ("flipper_hit: nx > 0 = true", dict(box=two, v=0.3)), ("flipper_hit: nx < 0 = true", dict(box=two, v=0.3)),
+                 ("flipper_hit: c >= 0 = true", dict(up, box=end(0))), ("flipper_hit: c >= 0 = false", dict(up, box=end(1)))]:
+        D.need(c, **dict(f, **k) if "fp" not in k else k)
+    for i in range(len(S0.FL)):
+        for side in (-1, 1):
+            D.need("flipper_hit: sn != side = true", box=fl(i, 40), keys=3 if side > 0 else 0,
+                   **dict(f, fside=[side if j == i else 0 for j in range(len(S0.FL))], **({"band": (3, 3, 1, 2)[i]} if D.table == "k640" else {})))
 
 
 def each(D, f, hole, worm, drop, moon, bump, ramp, arch, everything=False):
@@ -724,10 +866,330 @@ def each(D, f, hole, worm, drop, moon, bump, ramp, arch, everything=False):
 
 
 def stages_k640(D):
-    pass
+    M, S0 = D.mod, D.base
+    T, K, R = S0.T, S0.K, S0.R
+    L, Rt, P, NL, NR, NU = M.K_LEFT, M.K_RIGHT, M.K_PLUNGE, M.K_NL, M.K_NR, M.K_NU
+    drive, speaker, pc = [(T[k]["x"], T[k]["y"]) for k in ("drive", "speaker", "pc")]
+    chip = lambda i: (int((S0.DROPS[i][0] + 8) * 512), int((S0.DROPS[i][1] + 5) * 614.4))    # noqa: E731
+    bug = lambda i: tuple(T["bug"]["pos"][i])                                          # noqa: E731
+    OPEN = dict(gate=1, bug_on=0, bug_t=5000)          # (the drive open, the bug out of the way)
+
+    def put(**f):
+        S = D.put(**f)
+        if "lit" not in f:
+            M.relight(S)                               # (as the rules left it: by the cards and the parts)
+            S.ev = []
+        return S
+
+    def bus(i, **f):
+        """over slot i, a flipper's press away from going down it"""
+        put(**dict(dict(state=M.ST_BUS, x=T["slots"][i], y=T["bus"]["y"], reg=R["BUS"]), **f))
+        D.run(1)
+        D.until("SLOT", 4, L, then=30)
+
+    def below(i, **f):
+        put(**f)
+        D.aim("SLOT", 8 | i, at=R["GATE1"] + i, up=True, speeds=(3.0, 4.5))
+        D.until("SLOT", 40, then=40)
+
+    def lost(then=30, **f):
+        put(**f)
+        D.aim("DRAIN", at="DRAIN")
+        D.until("DRAIN", 40, then=then)
+
+    def read(then=30, **f):
+        """the drive takes the ball"""
+        put(**dict(OPEN, **f))
+        D.aim("DISK", at="DRIVE", ds=(0, 4, 8), speeds=(1.0, 2.5))
+        D.until("DISK", 40, then=then)
+
+    cards = lambda **k: [k.get(n, 0) for n in M.CARD_NAMES]                              # noqa: E731
+    D.stage("the fifteen cards, from the bus and from below",
+            *["%s card %d fitted" % (n, i) for n in M.CARD_NAMES for i in (1, 2, 3)]
+            + ["%s %s" % (w, h) for w in ("a card fitted", "the lit card fitted", "a card that is not the lit one", "a full slot",
+                                          "a card short of parts") for h in ("from the bus", "from below")]
+            + ["the bus keeps the ball for a VIDEO card", "a hold where it is: clip video"])
+    for i, n in enumerate(M.CARD_NAMES):
+        for c in range(3):
+            (bus if (i + c) & 1 else below)(i, cards=cards(**{n: c}), parts=c + 1)
+            (below if (i + c) & 1 else bus)(i, cards=[3 if j != i else c for j in range(5)], parts=9)
+        for go in (bus, below):
+            go(i, cards=cards(**{n: 3}), parts=9)      # (full)
+            go(i, cards=cards(**{n: 2}), parts=i % 3)  # (short of one, two or three)
+    below(0, cards=cards(VIDEO=1), parts=2)
+    D.run(K["HOLD_VIDEO"] + 300)                       # (the clip on the bus, and off it by itself)
+    bus(0, cards=cards(VIDEO=0), parts=1)
+    D.run(K["HOLD_VIDEO"] + 60)
+    D.stage("the bus lets go by itself after its turns", "the bus lets go by itself")
+    put(state=M.ST_BUS, x=T["slots"][2], y=T["bus"]["y"], reg=R["BUS"], turns=2)
+    D.until("OFFBUS", 1200, then=60)
+
+    D.stage("the five programs, each from the drive to its end", *["program %d started" % i for i in range(1, 6)]
+            + ["program %d run to its end" % i for i in range(1, 6)] + ["program %d ended by the drain" % i for i in range(1, 6)]
+            + ["a disk read with DISK %d" % i for i in (1, 2, 3)] + ["a disk read in a program", "a disk read, the drive not lit"])
+    for n in range(1, 6):
+        read(dlit=1, next_mode=n, cards=cards(DISK=1 + n % 3), then=K["HOLD_DISK"] + 200 if n == 2 else 30,
+             drops=0x00FF00 if n == 2 else M.ALL_CHIPS, found=16 if n == 2 else 0)
+        put(mode=n, mode_t=3, progs=(1 << n - 1) - 1)
+        D.run(6)
+        lost(mode=n, mode_t=900, kb=3)
+    read(dlit=1, mode=3, mode_t=900, cards=cards(DISK=2))
+    read(dlit=0, cards=cards(DISK=2))
+    read(dlit=0, cards=cards(DISK=3), next_mode=5)
+
+    D.stage("DEBUG: each bug worth more, and it comes back sooner", "DEBUG: bug 1", "DEBUG: bug 2", "DEBUG: bug 3 or more", "SWITCHLIT")
+    for n in range(4):
+        put(mode=M.DEBUG, mode_t=2000, debug_n=n, bug_i=3 * n, kickback=n & 1, bug_t=60)
+        D.aim("BUG", at=bug(3 * n))
+        D.until("BUG", 40, then=(K["BUG_BACK"] >> 1) + (K["BUG_T"] if n == 3 else 0) + 10 if n > 1 else 20)
+    put(bug_i=12, bug_t=2)
+    D.run(6)
+    D.stage("MEMTEST: the bank again, a chip 2,000", "MEMTEST: a chip")
+    for i in (0, 9, 23):
+        put(mode=M.MEMTEST, mode_t=900, drops=1 << i | 0x100, chipn=i % 8)
+        D.aim("CHIP", i, at=chip(i))
+        D.until("CHIP", 40, then=20)
+    D.stage("the captive ball's five steps, and in BENCHMARK", "HALT", "HLT", "HLT with the extra ball lit", "a hold where it is: clip halt",
+            *["PC step %d%s" % (i, w) for i in range(5) for w in ("", " in BENCHMARK")])
+    for bench in (0, 1):
+        for k in range(5):
+            h = K["PC_STEP"][k] + 3 if k < 4 else T["pc"]["top"] - 2
+            put(mode=M.BENCHMARK if bench else 0, mode_t=900 * bench, pcup=1, pch=h if k == 4 else h - 40 - K["G"], pcv=40 if k == 4 else K["G"],
+                xlit=bench, pc_best=2, parts=2)
+            D.until("PC", 60, then=K["HOLD_HALT"] + 40 if k == 4 else 40)
+    put(state=M.ST_BUS, x=T["slots"][1], y=T["bus"]["y"], reg=R["BUS"], pcup=1, pch=T["pc"]["top"] - 2, pcv=60)
+    D.until("HALT", 20, then=40)                       # (it stops nothing with the ball on the bus)
+    for d in (0, 1, 2):
+        put(**OPEN)
+        D.aim("PCHIT", at=pc, ds=(16, 20, 26), speeds=((2.0, 4.0, 5.5)[d],))
+        D.until("PC", 600, then=60)
+    D.stage("RECALC: any slot 5,000, three of them 30,000", "RECALC", "RECALC: a slot from the bus", "RECALC: a slot from below")
+    for i in range(5):
+        for go, two in ((bus, 0b11), (below, 0b10100)):
+            go(i, mode=M.RECALC, mode_t=2000, recalc=two, cards=cards(SOUND=3), parts=i % 3)
+    D.stage("SCREEN SAVER: every touch 1,500 more", "SAVER: a touch", "PANEL 0", "PANEL 1", "SPEAKER")
+    sv = dict(mode=M.SAVER, mode_t=900)
+
+    def touches(**f):
+        for i in range(3):
+            put(**dict(OPEN, **f))
+            D.aim("CAP", i, at=tuple(T["bumpers"][i]), ds=(18, 22, 26))
+            D.until("CAP", 40, then=12)
+        for i in (0, 1):                               # (the drive's shut door, the fan)
+            put(**dict(OPEN, gate=i, **f))
+            D.aim("PANEL", i, at="STANDUP%d" % (i + 1))
+            D.until("PANEL", 40, then=12)
+        put(**dict(OPEN, **f))
+        D.aim("SLING", at="SLING_L", ds=(18, 24, 30))
+        D.until("SLING", 40, then=12)
+        for i in (0, 1, 2, 3):
+            put(**dict(OPEN, cards=cards(SOUND=i), **f))
+            if i:
+                D.aim("SPEAKER", at=speaker, ds=(24, 28, 34))
+                D.until("SPEAKER", 40, then=12)
+            else:
+                D.S.x, D.S.y = speaker
+                D.run(30)                              # (none fitted: it is not there)
+        put(**dict(OPEN, bug_on=1, bug_i=5, **f))
+        D.aim("BUG", at=bug(5))
+        D.until("BUG", 40, then=12)
+        put(**dict(OPEN, **f))
+        D.aim("PCHIT", at=pc, ds=(16, 20, 26))
+        D.until("PCHIT", 40, then=12)
+        put(**dict(OPEN, drops=1 << 12 | 1, **f))
+        D.aim("CHIP", 12, at=chip(12))
+        D.until("CHIP", 40, then=12)
+    touches(**sv)
+    touches(tilted=1, tilt_m=500, **sv)
+    touches(mode=M.BOOTED, mode_t=900)
+
+    D.stage("BOOT, from the drive to its end", "BOOT", "clip boot", "program 6 run to its end", "a ball lost while os8088 runs", "points x10", "points x20")
+    read(dlit=1, progs=31, next_mode=1, cards=cards(VIDEO=3, DISK=1, TURBO=3), parts=9, then=K["HOLD_BOOT"] + 20)
+    D.auto(1200, 2)
+    lost(mode=M.BOOTED, mode_t=2000, saved=1, kb=4, then=K["SERVE_T"] + 30)
+    put(mode=M.BOOTED, mode_t=40, progs=31, next_mode=3, turbo=1, cards=cards(TURBO=2), heat=100)
+    D.run(60)
+    read(dlit=1, progs=31, next_mode=2, cards=cards(VIDEO=2, DISK=1))     # (no VGA card: a program)
+    read(dlit=1, progs=15, next_mode=5, cards=cards(VIDEO=3, DISK=1))
+
+    D.stage("Turbo's heat", "HOT", "Space while it is too hot", "cooled, and Turbo again", *["Turbo on with TURBO %d" % i for i in (1, 2, 3)]
+            + ["Turbo off by " + w for w in ("the heat", "the tilt", "the drain", "the key")])
+    for lv in (1, 2, 3):
+        put(cards=cards(TURBO=lv), heat=K["HEAT_MAX"] - 40 * K["HEAT_UP"][lv], bug_on=0, bug_t=5000)
+        D.run(3, P)
+        D.run(3)
+        D.until("HOT", 80, then=6)
+        D.run(4, [P, P, 0, 0])
+        put(cards=cards(TURBO=lv), heat=5 * K["HEAT_DN"] + 1, hot=1)
+        D.run(3, [P, 0, 0])
+        D.run(6)
+        D.run(4, [P, 0, 0, 0])
+        D.run(12)
+        D.run(3, [P, 0, 0])
+        D.run(20)
+        lost(cards=cards(TURBO=lv), turbo=1, heat=3000)
+    put(cards=cards(TURBO=2), turbo=1, heat=3000, tilt_m=K["TILT_MAX"] - 100)
+    D.run(4, [NL, 0])
+    D.run(6, [P, 0])
+    put(cards=cards(TURBO=1), state=M.ST_BUS, x=T["slots"][3], y=T["bus"]["y"], reg=R["BUS"])
+    D.run(8, [P, 0, 0, 0])
+    for st in (M.ST_FREEZE, M.ST_WAIT):                # (Space there is not Turbo's)
+        put(cards=cards(TURBO=1), state=st, timer=30)
+        D.run(6, [P, 0])
+    put(cards=cards(), reg=0)
+    D.run(6, [P, 0])
+    put(turbo=1, cards=cards(TURBO=1))                 # (the wind, stronger)
+    D.S.x, D.S.y = D.spots("WIND")[0]
+    D.run(40)
+
+    D.stage("the tilt", "TILT", "TILTWARN", "a flipper key in a tilt", "a chip in a tilt", "a slot in a tilt", "clip parity",
+            "a tilted ball ends: no bonus", *["a tilted machine loses the ball to region %d" % i for i in (11, 12, 13)])
+    put(tilt_m=K["TILT_MAX"] - K["TILT_ADD"] + 1, kb=9, save_t=900)
+    D.run(1)
+    D.run(4, [NL, NL, 0, 0])
+    D.run(K["NUDGE_COOL"] + 4)
+    D.run(8, [NU, 0])
+    D.run(60, [L | Rt] * 5 + [0] * 5)
+    put(**OPEN)
+    D.run(K["NUDGE_COOL"] * 3 + 9, [NR] * 3 + [0] * K["NUDGE_COOL"])
+    tl = dict(tilted=1, tilt_m=900, kb=9, cards=cards(MEMORY=2, DISK=1), parts=5)
+    for ev, at in (("DRAIN", "DRIVE"), ("DRAIN", "BUS"), ("DRAIN", "DRAIN")):
+        put(**dict(OPEN, mode=M.BOOTED if at == "BUS" else 0, mode_t=500 if at == "BUS" else 0, **tl))
+        D.aim(ev, at=at)
+        D.until(ev, 40, then=K["HOLD_PARITY"] - 20)
+        D.run(K["BONUS_T"] - K["HOLD_PARITY"] + 60, [0, L, 0, 0])
+    put(chipn=7, drops=1, **tl)
+    D.aim("CHIP", 0, at=chip(0))
+    D.until("CHIP", 40, then=10)
+    below(1, **tl)
+    put(kickback=1, **tl)
+    D.S.x, D.S.y, D.S.vy = D.spots("SWITCH")[0][0], D.spots("SWITCH")[0][1] - 10 * 256, 200
+    D.run(90)
+    lost(ball=3, extra=0, **tl)
+    D.stage("the last ball lost in a tilt", "the game ends in a tilt", "clip gameover")
+    lost(ball=3, then=60, **tl)
+
+    D.stage("the bonus by the MEMORY card, and its hold cut short", *["a bonus with MEMORY %d" % i for i in range(4)] + ["the bonus's hold cut short"])
+    for i in range(4):
+        lost(cards=cards(MEMORY=i), kb=24 + 20 * i, ball=1 + i % 2, then=K["BONUS_MIN"] - 6)
+        D.run(20, [L, 0] if i & 1 else [P, 0])
+        D.run(8)
+    D.stage("memory full, the extra ball it lights, and that ball", "MEMFULL", "memory full, time 1", "memory full, time 2 or more", "EXTRA",
+            "an extra ball played", "a hold where it is: clip memfull", "the bank stands again", "a part earned with nine", "BANK")
+    for i in range(24):
+        put(drops=1 << i, chipn=i % 8, fulls=i & 1, parts=9 if i & 1 else 8, found=23, kb=23)
+        D.aim("CHIP", i, at=chip(i))
+        D.until("CHIP", 40, then=20 if i else K["HOLD_MEMFULL"] + K["DROP_RESET"] + 60)
+    put(drops=1 << 5, drop_t=60)                       # (the last chip while the bank waits: no memory full)
+    D.aim("CHIP", 5, at=chip(5))
+    D.until("CHIP", 40, then=70)
+    put(xlit=1, pcup=1, pch=T["pc"]["top"] - 2, pcv=60, parts=8)
+    D.until("EXTRA", 20, then=20)
+    for ball in (2, 3):
+        lost(ball=ball, extra=1, kb=2, then=K["BONUS_T"] + 20)
+    x, y = chip(11)
+    for dx, dy in ((0, 0), (0, -60 * 256), (0, 60 * 256), (90 * 256, 0)):
+        put(drops=0, drop_t=2, **OPEN)
+        D.S.x, D.S.y = x + dx, y + dy
+        D.run(60 if dx == dy == 0 else 3)
+    put(drops=0, drop_t=2, state=M.ST_WAIT)
+    D.run(4)
+    D.stage("a save, the save's own ball, the last ball", "a ball saved", "the ball a save served is lost", "GAMEOVER", "LAUNCH", "clip post", "clip signal")
+    lost(save_t=500, kb=3, then=K["SERVE_T"] + 20)
+    D.run(2, L)
+    D.until("OFFBUS", 1500, then=30)
+    D.until("DRAIN", 3000, then=30)
+    lost(saved=1, kb=3)
+    lost(ball=3, then=60, mode=2, mode_t=300, kb=1)
+    for ball in (1, 2):
+        put(state=M.ST_WAIT, ball=ball, reg=0)
+        D.S.x, D.S.y = T["wait"]
+        D.run(3)
+        D.until("ONBUS", 600, [Rt, P][ball - 1], then=10)
+    D.stage("the switch, lit and not, and the lanes", "SWITCH", "OUTLANE", "INLANE", "SLIDE", "ROOF")
+    for lit in (1, 0):
+        put(kickback=lit)
+        D.aim("OUTLANE", at="OUTLANE", up=False)
+        D.until("SWITCH" if lit else "DRAIN", 600, then=90)
+    for ev in ("INLANE", "SLIDE", "ROOF"):
+        put()
+        D.aim(ev, at=ev)
+        D.until(ev, 40, then=60)
+    put(**OPEN)
+    D.aim("ONBUS", 1, at="BUS", up=True)
+    D.until("ONBUS", 40, then=60)
+    D.stage("the score's end", "the score's end")
+    for sc, m in ((9999900, 0), (9900000, M.BOOTED), (9999999, 0)):
+        put(score=sc, mode=m, mode_t=900 if m else 0, **OPEN)
+        D.aim("PCHIT", at=pc, ds=(16, 20, 26), speeds=(4.0,))
+        D.until("PC", 600, then=10)
+    lost(score=9999000, kb=24, cards=cards(MEMORY=3))
+
+    D.stage("two holds asked for at once: the longer stands", "MEMFULL", "HALT")
+    top, G = T["pc"]["top"], K["G"]
+    put(state=M.ST_BUS, x=T["slots"][0], y=T["bus"]["y"], reg=R["BUS"], cards=cards(), parts=1, pcup=1, pch=top - 2, pcv=60)
+    D.run(1, L)                                        # (HLT's, then the VIDEO card's: shorter)
+    D.run(K["HOLD_HALT"] + 20)
+    put(drops=1 << 20, **OPEN)
+    D.aim("CHIP", 20, at=chip(20))
+    C = D.clone(D.S)
+    ON[0], n = False, 0
+    while not any(e >> 8 == M.EV_CHIP for e in C.ev):
+        C.step(0)
+        n += 1
+    ON[0] = True
+    D.S.pcup, D.S.pcv = 1, 300 + n * G                 # (at its top on the step the last chip falls)
+    D.S.pch = top - sum(D.S.pcv - G * i for i in range(1, n + 1))
+    D.run(n + K["HOLD_MEMFULL"] + 20)
+    D.stage("a tilt's own corners")
+    tl.pop("cards"); tl.pop("parts")
+    for k in range(5):
+        put(pcup=1, pch=K["PC_STEP"][k] + 3 if k < 4 else top - 2, pcv=0 if k < 4 else 60, **dict(OPEN, **tl))
+        D.run(4)
+    put(**dict(tl, tilt_m=K["TILT_MAX"]))
+    D.run(6, [NL, 0])
+    lost(save_t=500, **tl)
+
+    D.stage("the step's own branches")
+    near = lambda p, a: (p[0] / 256 - a, p[0] / 256 + a, p[1] / 307.2 - a, p[1] / 307.2 + a)       # noqa: E731
+    swing = [f["swing"] for f in S0.FL]
+    physics(D, near, swing, dict(), (95, 225, 525, 585))
+    bank = dict(box=(0, 160, 255, 335), v=5, drops=0x5A5A5A)
+    fr = lambda i: dict(box=near((S0.FL[i]["px"], S0.FL[i]["py"]), 40), v=6, within=20, fp=swing, fup=1, tries=30000)     # noqa: E731
+    for c, k in (
+            ("move: -vn >= K[\"KICK_MIN\"] = false", dict(box=(45, 110, 450, 535), v=0.4)),
+            ("move: -vn >= K[\"SLING_MIN\"] = false", dict(box=(45, 110, 450, 535), v=0.9)),
+            ("move: nx < 0 = true", dict(box=(0, 320, 40, 580), v=0.3)),
+            ("move: nx < 0 = false", dict(box=(0, 320, 40, 580), v=0.15, tries=30000, within=20)),
+            ("move: r <= self.R[\"STANDUP4\"] = false", dict(box=(0, 320, 40, 580), v=6)),
+            ("move: -vn >= K[\"KICK_MIN\"] #2 = false", dict(box=(262, 318, 95, 185), v=0.5)),
+            ("move: i < K[\"PUSH_MAX\"] = false", bank), ("move: hd >= 0 #2 = true", bank),
+            ("move: hd >= 0 #2 = false", dict(box=(0, 320, 40, 580), v=6, tries=20000)),
+            ("move: self.drops & (1 << hd) = true", dict(bank, tries=20000)), ("move: self.drops & (1 << hd) = false", bank),
+            ("cell: row >= self.ROWS = true", dict(box=(0, 320, 580, 599), v=6)),
+            ("region: i >= 12000 = true", dict(box=(0, 320, 580, 599), v=6)),
+            ("pc_hit: dx <= -r = true", dict(OPEN, box=near(pc, 34))),
+            ("pc_hit: vn < 0 = false", dict(OPEN, box=near(pc, 20))),
+            ("pc_hit: s < 12 = false", dict(OPEN, box=(196, 264, 320, 370), v=6)),
+            ("pc_hit: -vn >= K[\"KICK_MIN\"] = false", dict(OPEN, box=near(pc, 24), v=0.3)),
+            ("pc_hit: d > 0 = false", dict(OPEN, box=near(pc, 24), tries=30000)),
+            ("disc_hit: d > 0 = false", dict(OPEN, box=near(speaker, 34), tries=30000, cards=cards(SOUND=1))),
+            ("ball_step: self.band == 1 = true", fr(2)), ("ball_step: self.band == 1 = false", fr(3)),
+            ("ball_step: self.vy > 0 #2 = false", dict(box=(8, 36, 520, 545)))):
+        D.need(c, **k)
 
 
-STAGES = {"eh": stages_eh, "k640": stages_k640}
+def more(D):
+    """A round's own stages, in a file of its own beside this one: ffstg_<name>.py
+    with TABLE and stages(D) in it, and nothing imported that is not the host's."""
+    for f in sorted(HERE.glob("ffstg_*.py")):
+        ns = {"__name__": f.stem}
+        exec(compile(f.read_text(), str(f), "exec"), ns)
+        if ns["TABLE"] == D.table:
+            ns["stages"](D)
+
+
+STAGES = {"eh": lambda D: (stages_eh(D), more(D)), "k640": lambda D: (stages_k640(D), more(D))}
 
 
 def staged(table, card, mod):
@@ -739,7 +1201,40 @@ def staged(table, card, mod):
 # ----------------------------------------------------------------- the table --
 # What no script meets, and why. A condition is named by its function and its own
 # text; " = true" or " = false" is the answer it never gives.
-UNMET = {"eh": {}, "k640": {}}
+# A key is a regular expression for the whole of an item; the cards it stands for
+# (None: all three), the reason.
+SWITCH = "a constant that switches a rule off or another way, and no table does (build_constants)"
+WHOLE = "the ball's middle cannot be there: every cell of the map's left, right and top edge is solid"
+BOTH = {
+    r"tdiv: .*|flipper_hit: K\[.CAP_SCALE.\] = true": (None, SWITCH),
+    r"flipper_hit: K\[.(FBOX_FIT|CAP0).\] = false": (None, SWITCH),
+    r"flipper_hit: cap = false": (None, "a stroke with the ball in the flipper's box has had its cap set a few lines above"),
+    r"flipper_hit: depth < 0 = true": (None, "a guard against rounding: a ball inside the end's circle is less than r from its middle "
+                                             "(20,000 starts on Event Horizon found none)"),
+    r"move: 0 <= b <= 2 = false": (None, "every kicker cell of either map is a bumper's or a slingshot's (looked at, all of them)"),
+    r"cell: (cx < 0|cx >= self\.COLS|row < 0) = true|region: i < 0 = true": (None, WHOLE),
+    r"ball_step: m > K\[.SUB_V.\] = true": (("vga", "cga"), "VMAX is under SUB_V but at 100 steps a second"),
+}
+UNMET = {
+    "eh": dict(BOTH, **{
+        r"WALL": (None, "a number of the model's that nothing raises"),
+        r"flippers_move: K\[.WCAP_K.\] = false": (None, SWITCH),
+        r"cell: row >= g\[1\] = false|cell: cx < g\[0\] \+ g\[2\] = false|ball_step: (row >= g\[1\]|cx < g\[0\] \+ g\[2\]) = false": (
+            None, "the plunger gate's patch begins at the map's first row and ends at its last column"),
+        r"cell: (cx >= g\[0\]|cx < g\[0\] \+ g\[2\]) #2 = false": (None, "the seven targets' patches have the bank's own columns"),
+        r"held: self\.state == ST_DRAINED = false": (None, "the last of the three states a ball is held in"),
+        r"ball_step: self\.x < 80 \* 256 = false": (None, "past the line where the ramp ends its map has no free cell right of x 80"),
+        r"ball_step: dy > -cr #2 = false": (None, "over both wormholes the map is solid from their catching circle up"),
+    }),
+    "k640": dict(BOTH, **{
+        r"move: r == self\.R\[.SLING_R.\] = true": (None, "640K has one slingshot"),
+        r"cell: cx >= b\[0\] = false|step: cx >= b\[0\] - 2 = false": (None, "the bank begins at the map's third column, and the two before it are solid"),
+        r"flippers_move: p != p0 = false": (None, "a flipper at rest with its key up is passed over before this"),
+        r"pc_hit: (dy <= -r = true|ny > 0 = false)": (None, "the captive ball is in a shaft: no free cell of its region is higher than its rest"),
+        r"krules: S\.bugn >= K\[.BUG_PART.\] = false": (None, "BUG_PART is 1: each bug earns one"),
+    }),
+}
+
 
 
 def survey(table, card, steps, only=None):
@@ -782,6 +1277,89 @@ def survey(table, card, steps, only=None):
     return out, domain(table, mod), asked(table, mod), misses, D
 
 
+def breaks_of(path):
+    """Every single break of a model's step: [(line, what, change(tree))]"""
+    src = path.read_text()
+    out = []
+
+    def nodes(tree):
+        for f in ast.walk(tree):
+            if isinstance(f, ast.FunctionDef) and f.name not in NOTRULES and f.name not in ("place", "tdiv"):
+                yield from ((f.name, n) for n in ast.walk(f))
+    FLIP = {ast.Lt: ast.LtE, ast.LtE: ast.Lt, ast.Gt: ast.GtE, ast.GtE: ast.Gt, ast.Eq: ast.NotEq, ast.NotEq: ast.Eq}
+    for i, (fn, n) in enumerate(nodes(ast.parse(src))):
+        text = " ".join((ast.get_source_segment(src, n) or "").split())
+        if isinstance(n, (ast.If, ast.While, ast.IfExp)):
+            t = " ".join((ast.get_source_segment(src, n.test) or "").split())
+
+            def turn(tree, i=i):
+                m = [x for _, x in nodes(tree)][i]
+                m.test = ast.UnaryOp(ast.Not(), m.test)
+            out.append((n.lineno, "%s: %s, turned round" % (fn, t), turn))
+        elif isinstance(n, ast.Compare) and type(n.ops[0]) in FLIP:
+            def end(tree, i=i):
+                m = [x for _, x in nodes(tree)][i]
+                m.ops[0] = FLIP[type(m.ops[0])]()
+            out.append((n.lineno, "%s: %s, its %s one off" % (fn, text, "end" if not isinstance(n.ops[0], (ast.Eq, ast.NotEq)) else "sense"), end))
+        elif isinstance(n, ast.Constant) and type(n.value) is int and n.value not in (256,):
+            def off(tree, i=i):
+                [x for _, x in nodes(tree)][i].value += 1
+            line = src.splitlines()[n.lineno - 1].split("#")[0].strip()
+            out.append((n.lineno, "%s: the %d in %s" % (fn, n.value, line), off))
+    return out
+
+
+def lived(job):
+    """One break: -> its name when every step of every script is as it was"""
+    import signal
+    table, name, i = job
+    path = SIM / "ffsim.py" if name == "ffsim" else KDIR / "ksim.py"
+    line, what, change = breaks_of(path)[i]
+
+    def bell(*a):
+        raise TimeoutError
+    signal.signal(signal.SIGALRM, bell)
+    signal.alarm(20)
+    try:
+        mod = load(table, {name: change}, plain=True)
+        S = object.__new__(mod.Sim if table == "eh" else mod.KSim)
+        S.__dict__.update(JOB["base"].__dict__)
+        for st in JOB["stages"]:
+            for seg in st["segs"]:
+                it = iter(seg["state"])
+                for n in JOB["names"]:
+                    v = getattr(JOB["base"], n)
+                    setattr(S, n, [next(it) for _ in v] if isinstance(v, list) else next(it))
+                S.ev = []
+                for k, w, e in zip(seg["keys"], seg["snaps"], seg["events"]):
+                    S.step(k)
+                    if S.ev != e or flat(S, JOB["names"]) != w:
+                        return None
+    except Exception:                                  # noqa: BLE001 (a break that stops the model is seen)
+        return None
+    finally:
+        signal.alarm(0)
+    return "%s:%d  %s" % (name, line, what)
+
+
+JOB = {}
+
+
+def mutants(table, card, jobs):
+    import multiprocessing as mp
+    mod = load(table)
+    D = staged(table, card, mod)
+    JOB.update(base=D.base, stages=D.stages, names=[n for n in D.names if n != "hitdrop"])
+    name = "ffsim" if table == "eh" else "ksim"
+    todo = [(table, name, i) for i in range(len(breaks_of(SIM / "ffsim.py" if table == "eh" else KDIR / "ksim.py")))]
+    with mp.get_context("fork").Pool(jobs) as pool:
+        left = [r for r in pool.imap(lived, todo, 4) if r]
+    print("==== %s, %s: the model's step broken in %d places, one at a time: %d seen by the staged scripts, %d not"
+          % (table, card, len(todo), len(todo) - len(left), len(left)))
+    for r in left:
+        print("     " + r)
+
+
 def report(table, cards, steps, everything):
     bad = 0
     res = {}
@@ -794,7 +1372,8 @@ def report(table, cards, steps, everything):
     rows = [("", d, lambda r, d=d: r[0].get(d)) for d in dom]
     for (m, fn, ln, k) in conds:
         rows += [("%s:%d" % (m, ln), "%s = %s" % (k, w), lambda r, k=k, b=b: r[1].get(k, 0) & b) for w, b in (("true", 1), ("false", 2))]
-    reasons = dict(UNMET[table])
+    reasons = UNMET[table]
+    excused = lambda what, c: any(re.fullmatch(k, what) and (on is None or c in on) for k, (on, _) in reasons.items())    # noqa: E731
     unmet, n = [], [0, 0]
     for where, what, f in rows:
         got = {c: met_any(c, f) for c in cards}
@@ -813,18 +1392,19 @@ def report(table, cards, steps, everything):
             print("  %-7s meets %s" % (s, ", ".join("%s %d" % (c, sum(1 for w, d, f in rows if bool(w) == bool(i) and f(res[c][0][s])))
                                                      for c in cards)) + " of %d %s" % (n[i], part))
     for what, where, gone in unmet:
-        why = next((v for k, v in reasons.items() if re.fullmatch(k, what)), None)
-        if why is None:
+        left = [c for c in gone if not excused(what, c)]
+        if left:
             bad += 1
-            print("  UNMET on %s: %s  %s" % (", ".join(gone), what, where))
-    if len(cards) == len(CARDS):
-        for k in reasons:
-            if not any(re.fullmatch(k, what) for what, _, _ in unmet):
-                bad += 1
-                print("  A REASON FOR NOTHING: %s is met now, or is gone" % k)
-    print("  %d of %d on the list unmet with a reason, %d without" % (len(unmet) - sum(
-        1 for w, _, _ in unmet if not any(re.fullmatch(k, w) for k in reasons)), sum(n), sum(
-        1 for w, _, _ in unmet if not any(re.fullmatch(k, w) for k in reasons))))
+            print("  UNMET on %s, and no reason: %s  %s" % (", ".join(left), what, where))
+    for k, (on, why) in reasons.items():
+        hit = [what for what, _, gone in unmet if re.fullmatch(k, what) and any(on is None or c in on for c in gone)]
+        if hit:
+            print("  unmet, and why: %s\n      %s" % ("; ".join(hit), why))
+        elif len(cards) == len(CARDS):
+            bad += 1
+            print("  A REASON FOR NOTHING: %s is met now, or is gone" % k)
+    print("==== %s: %d on the list, %d unmet with a reason, %d THINGS WRONG" % (table, sum(n), sum(
+        1 for w, _, g in unmet if all(excused(w, c) for c in g)), bad))
     return bad == 0
 
 
@@ -834,14 +1414,20 @@ def main():
     ap.add_argument("--record", action="store_true", help="a card's staged scripts as JSON")
     ap.add_argument("--steps", type=int, default=60000)
     ap.add_argument("--all", action="store_true", help="every line of the table, not the unmet alone")
+    ap.add_argument("--mutants", action="store_true", help="break the models a place at a time: which breaks no script shows")
+    ap.add_argument("--jobs", type=int, default=2)
     a = ap.parse_args()
     tables = [t for t in ("eh", "k640") if t in a.what] or ["eh", "k640"]
     cards = [c for c in CARDS if c in a.what] or list(CARDS)
     if a.record:
-        mod = load(tables[0], plain=True)
+        mod = load(tables[0])                      # (wrapped: Director.need looks by the conditions)
         D = staged(tables[0], cards[0], mod)
         json.dump(dict(fields=[[n, len(getattr(D.base, n)) if isinstance(getattr(D.base, n), list) else 0] for n in D.names],
                        stages=D.stages), sys.stdout, separators=(",", ":"))
+        return 0
+    if a.mutants:
+        for t in tables:
+            mutants(t, cards[0], a.jobs)
         return 0
     ok = True
     for t in tables:
