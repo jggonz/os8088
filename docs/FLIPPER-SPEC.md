@@ -6259,3 +6259,19 @@ first frame with the build before, on all six: the same bytes.
 - Not run: kern_mega, a real machine, 86Box, an EGA.
 - With no press made, a disk changed while Enter's own load runs is met as it always was:
   by a chunk that will not unpack.
+
+## 96. The browser page
+
+`docs/plans/floppy-flipper/web/`: one page that plays every table, with the game's own models,
+art, words, clips, bank and songs. `web/README.md` says what the page asks of a table, and how
+one is added. Nothing in `make`, `apps/` or `tools/` uses it.
+
+What it takes from here and is held to (`web/webcheck.js`): the models, step for step against
+the Python (12, 73); the sequencer, register for register against `tools/ffmusic.py` and
+`kmusic.py` (14, 88); which song a state wants (28); the display's words, out of
+`tools/fftable.py`'s OBJECTIVES and MESSAGES (29); the clips and the camera that frames them
+(30, 43, 49); the skill shot's page (61); the show and the help pages (64, 66); the finale (94)
+when the model has it.
+
+Where it differs: it draws at the screen's rate; "Arrows flip" is its first set of keys, and the
+game's are the second; the help's first page names the page's own keys; a game starts by any key.
