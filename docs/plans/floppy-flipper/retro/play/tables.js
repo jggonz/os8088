@@ -32,7 +32,7 @@ function k640(B) {
   // the speaker lies flat in the floor until a SOUND card is fitted; then it kicks
   t.disc(48, 350, 17, {id: 'speaker', on: false, kick: 260, min: 5});
   // DRIVE A: shut until a DISK card is fitted
-  t.line([[8, 376], [40, 386]], {r: 2}).line([[8, 424], [40, 426]], {r: 2});
+  t.line([[8, 376], [40, 386]], {r: 2}).line([[8, 424], [40, 426], [8, 452]], {r: 2});   // its foot a wedge: the switch's kick is turned out onto the table
   t.line([[40, 386], [40, 426]], {r: 2, id: 'drivedoor'});
   t.zone('drive', 8, 386, 26, 423);
   // the bug, walking
