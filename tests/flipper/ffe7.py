@@ -1010,11 +1010,18 @@ def refuse(machine="os8088_5150_cga_gla_256k", card="cga"):
         texts = []
         for turn in range(2):
             d0 = m.disk()
-            with M.bp_trace(m, g.at("..@ff_t_read0"), g.at("ff_load"), log=False) as tr:
+            # COUNTED TO THE ANSWER, where the launch hands back to the window
+            # (ff_shback's first call): the window gave its own part up to make
+            # room and reads that again after it (FLIPPER-SPEC 93.5)
+            back = g.at("ff_shback")
+            with M.bp_trace(m, g.at("..@ff_t_read0"), g.at("ff_load"), back, log=False, on_hit=lambda m, h: m.disk()) as tr:
                 m.key("Enter")
                 M.guest_sleep(m, 6.0)
-                reads = tr.n
-            d1 = m.disk()
+            hits = list(tr.hits)
+            n = next((i for i, h in enumerate(hits) if h["addr"] == back), None)
+            assert n is not None, "Enter was never answered"
+            reads, d1 = n, hits[n]["hit"]
+            own = m.disk()["reads"] - d1["reads"]
             m.pause()
             err = m.read(g.at("ff_err"), 1)[0]
             text = m.read(g.at("ff_e5"), 36).decode("ascii", "replace")
@@ -1032,6 +1039,7 @@ def refuse(machine="os8088_5150_cga_gla_256k", card="cga"):
                        ("...in a sentence with both figures: %r" % text, bool(mt) and int(mt.group(2)) < int(mt.group(1))),
                        ("...before the disk is touched (ff_load not entered; the drive's reads %s before, %s after)"
                         % (d0.get("reads"), d1.get("reads")), reads == 0 and d0 == d1),
+                       ("...and the window has its own part back (%d reads after the answer)" % own, own > 0),
                        ("...holding nothing: no claim, no part fetched", not any(claims) and fetched == b"\0\0")]
         ok.append(("a second Enter answers the same", texts[0] == texts[1]))
         try:
