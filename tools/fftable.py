@@ -2238,8 +2238,12 @@ def build():
     show = attract_chunk()                        # ATTRACT
     if show is not None:
         inline.append((A["FFC_ATTRACT"], A["FFK_ALL"], 0, 0, 0, show))
-    # the table's own code, first: a launch's first read takes it with the head
-    big.insert(0, (A["FFC_CODE"], A["FFK_ALL"], 0, 0, 0, (BUILD / (TABLE["code"] + ".bin")).read_bytes()))
+    # the table's own code, first, and the head's inline chunks behind it in the one
+    # stream (FLIPPER-SPEC 102.1): a launch's first read takes it with the directory
+    code = (BUILD / (TABLE["code"] + ".bin")).read_bytes()
+    code += bytes(len(code) & 1)
+    small = b"".join(x[5] + bytes(len(x[5]) & 1) for x in inline)
+    big.insert(0, (A["FFC_CODE"], A["FFK_ALL"], 0, len(code), 0, code + small))
     groups = grouped(big)
     n = len(inline) + sum(len(g) for g in groups)
     headlen = A["FFT_DIR"] + n * A["FFD_SIZE"] + sum(len(x[5]) + (len(x[5]) & 1) for x in inline)
@@ -2257,13 +2261,13 @@ def build():
     for cid, card, seq, a, b, data in inline:
         dirb += struct.pack("<BBBBIHHHHH", cid, card, A["FFDF_INLINE"], seq, off,
                             len(data), len(data), a, b, 0)
-        body += data + bytes(len(data) & 1)
-        report.append((cid, card, seq, len(data), len(data), "inline"))
+        report.append((cid, card, seq, 0, len(data), "in the head, packed with the code"))
         off += len(data) + (len(data) & 1)
     assert off == headlen
+    off = A["FFT_DIR"] + n * A["FFD_SIZE"]        # (in the file the code's stream stands there)
     spare = SPARE
     for i, g in enumerate(groups):
-        pad = -off % ALIGN or (ALIGN if i else 0)  # a read starts on a cluster; and one that ended on one leaves
+        pad = (-off % ALIGN or ALIGN) if i else 0  # a read starts on a cluster; and one that ended on one leaves
         n = -(-sum(len(c[6]) for c in g) // ALIGN) # a cluster out, for chunks that touch are one group
         at = (off + pad) // ALIGN
         for more in range(1, min(CYL, spare + 1)): # ...and a few where that takes a cylinder off its read
@@ -2298,7 +2302,7 @@ def build():
                          for q in i["zones"])))
     out = head + dirb + body
     out += bytes(-len(out) % ALIGN)               # (a read is whole clusters: an odd chunk's 0 is there)
-    struct.pack_into("<H", out, A["FFT_SUM"], -words(out[:headlen]) & 0xFFFF)
+    struct.pack_into("<H", out, A["FFT_SUM"], -words(out[:len(head) + len(dirb)]) & 0xFFFF)
     return bytes(out), report, worst, headlen
 
 
@@ -2325,13 +2329,13 @@ def main():
     data, report, worst, headlen = build()
     Path(a.out).write_bytes(data)
     if a.report:
-        print("%s: %d bytes; head %d (one read); worst palette window %d of %d colours"
+        print("%s: %d bytes; head %d in memory; worst palette window %d of %d colours"
               % (Path(a.out).name, len(data), headlen, worst, PAL_WINDOW))
         tot = {}
         for cid, card, seq, plen, ulen, how in report:
             print("  %-5s %-4s #%d  %6d stored  %6d unpacked  %s"
                   % (NAMES.get(cid, cid), CARDN[card], seq, plen, ulen, how))
-            if how != "inline" and cid not in (A["FFC_SHOT"], A["FFC_HELP"]):   # the window's, H's: not a launch's
+            if cid not in (A["FFC_SHOT"], A["FFC_HELP"]):   # the window's, H's: not a launch's
                 tot[card] = tot.get(card, 0) + plen
         for card, n in sorted(tot.items()):
             if card != 255:

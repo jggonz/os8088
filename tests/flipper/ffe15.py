@@ -284,7 +284,7 @@ def damage(card):
     good = (B / "640K.FFT").read_bytes()
     K = {"vga": 0, "cga": 1, "herc": 2}[card]
     mine = [c for c in chunks(good) if c[1] in (K, 255) and not c[2] & A["FFDF_INLINE"] and c[0] not in (A["FFC_HELP"], A["FFC_SHOT"])]
-    at = {"the head": 9000}
+    at = {"the head": 100}
     for name, cid in (("the code", "FFC_CODE"), ("the map", "FFC_COLL"), ("the ball", "FFC_BALL"), ("the picture", "FFC_ART"), ("the displays", "FFC_SCENES")):
         c = [c for c in mine if c[0] == A[cid]][0]    # (the finder takes the first)
         at[name] = c[4] + c[5] // 2
@@ -519,7 +519,7 @@ def ready(card):
         # another build of the same table, its file's name and size the same: it is that one that plays
         f = bytearray((B / "EVENTHZN.FFT").read_bytes())
         f[A["FFT_NAME"]:A["FFT_NAME"] + 13] = b"EVENT HORIZOM"
-        head = f[:struct.unpack_from("<H", f, A["FFT_HEADLEN"])[0]]
+        head = f[:A["FFT_DIR"] + A["FFD_SIZE"] * struct.unpack_from("<H", f, A["FFT_NCHUNK"])[0]]
         struct.pack_into("<H", head, A["FFT_SUM"], 0)
         f[:len(head)] = head; struct.pack_into("<H", f, A["FFT_SUM"], -T.words(head) & 0xFFFF)
         p = OUT / ("z" + card); p.mkdir(exist_ok=True); q = p / "EVENTHZN.FFT"; q.write_bytes(f)

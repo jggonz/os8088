@@ -29,7 +29,8 @@
 
 ; -----------------------------------------------------------------------------
 ; ffl_v_check - ES:SI = the head, CX = the bytes read. CF = 1: not a table
-; this build reads (magic, ABI, a directory that runs past the read)
+; this build reads (magic, ABI, a directory that runs past the read, a head
+; bigger than there is room for); else DX = the header and the directory, bytes
 ; -----------------------------------------------------------------------------
 ffl_v_check:
     FFL_IN
@@ -39,9 +40,6 @@ ffl_v_check:
     jne .bad
     cmp byte [es:si + FFT_ABI], FF_ABI
     jne .bad
-    mov ax, [es:si + FFT_HEADLEN]
-    cmp ax, cx
-    ja .bad
     mov dx, [es:si + FFT_NCHUNK]
     cmp dx, 255
     ja .bad
@@ -49,8 +47,12 @@ ffl_v_check:
     mul dx
     mov dx, ax
     add dx, FFT_DIR
+    cmp dx, cx
+    ja .bad
     mov ax, [es:si + FFT_HEADLEN]
-    cmp dx, ax
+    cmp ax, dx
+    jb .bad
+    cmp ax, FFE_HEADSZ
     ja .bad
     clc
     jmp short .out

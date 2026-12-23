@@ -533,10 +533,10 @@ ff_table:
     mov [ff_ehead], si
     call ffl_v_check
     jc .bad
-    mov dx, es
+    mov cx, dx                  ; (the header and the directory: their words add
+    mov dx, es                  ; up to 0)
     mov bx, si
-    mov cx, [es:si + FFT_HEADLEN]
-    xor ax, ax                  ; (a head's words add up to 0)
+    xor ax, ax
     call ff_sum
     jc .bad
     ; --- the table's own code (FLIPPER-SPEC 85), linked to this engine --------
@@ -547,17 +547,39 @@ ff_table:
     push dx
     mov es, [ff_eds]
     mov si, [ff_etab]
+    ; ...and behind it in that chunk what the head's inline entries speak of: to
+    ; its place behind the directory (FLIPPER-SPEC 102)
+    mov cx, [ff_ent + FFD_ULEN]
+    mov bx, [ff_ent + FFD_A]
+    sub cx, bx
+    jb .bads
+    mov di, [es:si + FFT_HEADLEN]
+    sub di, cx
+    jb .bads
+    add di, si
+    push si
+    push ds
+    mov ds, dx
+    mov si, bx
+    cld
+    rep movsb
+    pop ds
+    pop si
     mov al, [ff_card]           ; what this card reads of the head, to the far
     call ffl_v_head             ; end of the room; the code to its beginning
+    jnc .linked
+.bads:
     pop dx
-    jc .bad
+    jmp .bad
+.linked:
+    pop dx
     mov [ff_ehead], si
     push dx
     mov es, dx
     push si
     call ff_shtid
     pop si
-    mov cx, [ff_ent + FFD_ULEN]
+    mov cx, [ff_ent + FFD_A]
     mov bl, al
     mov dx, [ff_eds]
     mov byte [ff_err], FFERR_TVER
@@ -1461,22 +1483,32 @@ ff_getchunk:
 ; ff_rdchunk - the chunk whose entry is ff_ent, into the buffer at DX:0 of AX
 ; bytes (its unpacked size and 1,024 at least): read to the buffer's top and
 ; unpacked DOWN to offset 0 (FLIPPER-SPEC 6.3; an LZ4 stream needs no margin,
-; SPEC.md 20.13.7). -> CF = 0, DX kept. No toast: it runs inside the bracket
-; too. Clobbers AX, BX, CX, SI, DI
+; SPEC.md 20.13.7). A read is whole clusters and the chunk may begin inside one:
+; what lies before it is read and stepped over. -> CF = 0, DX kept. No toast: it runs
+; inside the bracket too. Clobbers AX, BX, CX, SI, DI
 ; -----------------------------------------------------------------------------
 ff_rdchunk:
     push es
+    mov bx, [ff_ent + FFD_OFF]
+    and bx, 1023
     mov cx, [ff_ent + FFD_PLEN]
+    add cx, bx
+    jc .bad
     add cx, 1023
-    and cx, 0FC00h              ; the read: whole clusters
-    mov bx, ax
-    sub bx, cx
+    jc .bad
+    and cx, 0FC00h
+    sub ax, cx
     jc .bad                     ; (the buffer cannot hold the read)
+    add bx, ax                  ; BX = where the chunk's first byte comes
     push bx
     push dx
     call ff_had                 ; (the table's code: with the head, already)
     jnc .in
     call ff_read
+    jc .in
+    mov cx, [ff_ent + FFD_OFF]
+    and cx, 1023
+    sub ax, cx                  ; (the chunk's own)
 .in:
     pop dx
     pop bx
@@ -1561,16 +1593,20 @@ ff_had:
     ret
 
 ; -----------------------------------------------------------------------------
-; ff_read - ff_ent's bytes off the table file to DX:BX; ff_readat - SI bytes of
-; it from CX:AX. In whole clusters (OSAPI_FILE_READ_SEQ, SPEC.md 18.4.8). The
+; ff_read - ff_ent's bytes off the table file to DX:BX, and before them what its first
+; cluster has before it; ff_readat - SI bytes of it from CX:AX. In whole clusters (OSAPI_FILE_READ_SEQ, SPEC.md 18.4.8). The
 ; groups of a card lie in the order a launch reads them, so the cursor runs on
 ; from one to the next and is re-seeded only for a read that does not follow
 ; the last. -> CF = 0, AX = the bytes delivered. Clobbers BX, CX, DX, SI, DI
 ; -----------------------------------------------------------------------------
 ff_read:
     mov ax, [ff_ent + FFD_OFF]
+    mov si, ax
+    and si, 1023
+    sub ax, si
+    sub bx, si
     mov cx, [ff_ent + FFD_OFF + 2]
-    mov si, [ff_ent + FFD_PLEN]
+    add si, [ff_ent + FFD_PLEN]
 ff_readat:
     push es
     push ds

@@ -6794,3 +6794,51 @@ directory's order, so Event Horizon is still first on the disks that have both. 
 the file's name: a best score kept under `K640` is not 640K's any more.
 
 Red, and not this section's: `flipper-displays-herc` (63).
+
+## 102. The disk: a table's file made smaller (2026-12-23)
+
+The 360KB floppies stood at 350 and 351 clusters of 354. The bytes in memory at the first frame
+are what they were on every card; only how the file holds them has changed. `FF_ABI` is 16: a
+package from before does not list a file of this shape, nor this one a file from before.
+
+### 102.1 The head is packed with the code
+
+The header and the directory alone stand as they are. **The head's small chunks and the table's
+code are one LZ4 stream**, `FFC_CODE`, straight behind the directory: unpacked it is the code
+(`FFD_A` bytes, even), then every inline chunk as the head has it. An inline entry's offset and
+`FFT_HEADLEN` still speak of the head as it is IN MEMORY - header, directory, chunks - so nothing
+that reads a head there has changed: `ff_table` puts the chunks behind the directory and
+`ffl_v_head` packs what this card reads as before. `FFT_SUM` covers the header and the directory;
+the chunks are covered by the stream's own sum.
+
+### 102.2 Groups touch
+
+A group (93.2) was known by the gap before it: a kilobyte or so each, and up to six clusters more to
+begin some on a cylinder. **`FFDF_GROUP` in a directory entry says a group begins there**, and nothing
+lies between two groups. A group begins inside a cluster, so that cluster is read twice when one card
+reads both. The help pages and the window's pictures lie between the cards' runs, where they put the
+most groups on a cylinder's beginning (`tools/fftable.py laid` tries every order); each may begin
+inside a cluster too, and `ff_rdchunk` and `ff_shpic` step over what lies before it.
+
+### 102.3 Turned chunks
+
+A picture, a pose or a ball's frames pack a sixth to a third smaller by COLUMNS than by rows. A chunk
+whose `FFD_FLAGS` has bits 3 to 7 begins with a LIST, of as many bytes as those bits are worth
+(`flags & 0F8h`; `FFD_ULEN` is without it), four bytes a record: byte W, byte N, word H. N boxes, each W
+bytes by H rows, stand there a column after a column; W = 0 is H bytes as they are, and a record of
+zeros is nothing. `ffl_v_turn` puts them back: the chunk is unpacked at the staging buffer's front and
+written from there to where it lives, 21 clocks a byte, 12 for what is not turned. It writes no byte
+past `FFD_ULEN`.
+
+| turned | not, for it packs worse |
+|---|---|
+| the ring cards' pictures (80 x its lines, a band a box), their poses, their raw ball frames; the VGA's roll frames (168 x 128: a pixel's place after another, not a frame after another); 640K's Hercules flippers | the VGA's bands and its poses, the collision maps |
+
+### 102.4 Where a group is read
+
+**On a CGA and a Hercules the staging buffer is the FIRST MAP'S claim**, not the picture's: the map
+is the last chunk read and is unpacked in its place, and what is turned needs a place it does not live
+in. So each of the two reads its own chunks first, and then what every card reads, which ends in the
+map. The CGA's raw ball frames wait where its second map will be, the Hercules's in its picture's second
+claim as before. No claim more, and none bigger but the first map's by the kilobyte of slack the
+picture's gave up. The VGA has its own buffer still, and reads its balls after what every card reads.
