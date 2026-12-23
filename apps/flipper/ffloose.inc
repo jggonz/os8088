@@ -410,22 +410,94 @@ ffv_ldone:
     ret
 
 ; ffv_lcell - the cell = the glass at [ffv_lb], the ball's own pixels put back
-; under it and then the thing's
+; under it and then the thing's. WHERE THE THING STANDS THE GLASS IS NOT READ,
+; when the cell holds the whole of its box: what it keeps goes in, and what is
+; beside that box comes off the glass (FLIPPER-SPEC 89)
 ffv_lcell:
     mov ax, [ffv_lb + LB_Y]
     call ffv_mul80
     add ax, [ffv_lb + LB_A]
+    mov [ffv_lk], ax            ; (the cell's first address on the glass)
+    mov si, [ffv_lsl]
+    cmp byte [si + LS_ON], 0
+    je .whole
+    mov ax, [si + LB_A]         ; the thing's box in the cell's: [ffv_lin]
+    sub ax, [ffv_lb + LB_A]
+    jb .whole
+    mov dx, ax
+    add dx, [si + LB_W]
+    cmp dx, [ffv_lb + LB_W]
+    ja .whole
+    mov bx, [si + LB_Y]
+    sub bx, [ffv_lb + LB_Y]
+    jb .whole
+    mov cx, bx
+    add cx, [si + LB_H]
+    cmp cx, [ffv_lb + LB_H]
+    ja .whole
+    mov [ffv_lin], ax
+    mov [ffv_lin + 2], bx
+    mov [ffv_lin + 4], dx
+    mov [ffv_lin + 6], cx
+    xor ax, ax                  ; above it, the cell wide
+    xor dx, dx
+    mov bp, bx
+    mov bx, [ffv_lb + LB_W]
+    call .strip
+    mov dx, [ffv_lin + 6]       ; below it
+    mov bp, [ffv_lb + LB_H]
+    sub bp, dx
+    xor ax, ax
+    mov bx, [ffv_lb + LB_W]
+    call .strip
+    xor ax, ax                  ; left of it
+    mov bx, [ffv_lin]
+    call .side
+    mov ax, [ffv_lin + 4]       ; right of it
+    mov bx, [ffv_lb + LB_W]
+    sub bx, ax
+    call .side
+    call .ball
+    jmp short .nb
+.side:
+    mov dx, [ffv_lin + 2]
+    mov bp, [ffv_lin + 6]
+    sub bp, dx
+.strip:                         ; BX addresses by BP lines (either may be 0) at
+    or bx, bx                   ; address AX, line DX of the cell
+    jz .sr
+    or bp, bp
+    jz .sr
+    push bx
+    push ax
+    mov ax, dx
+    call ffv_mul80              ; (clobbers BX)
+    pop bx
+    add ax, bx
+    pop bx
     mov si, ax
+    add si, [ffv_lk]
+    mov di, [ffv_ltb]
+    mov di, [di + FFLS_C]
+    add di, ax
+    jmp ffv_lcopy
+.sr:
+    ret
+.whole:
+    mov si, [ffv_lk]
     mov di, [ffv_ltb]
     mov di, [di + FFLS_C]
     mov bx, [ffv_lb + LB_W]
     mov bp, [ffv_lb + LB_H]
     call ffv_lcopy
+    call .ball
+    jmp short .nb
+.ball:
     cmp byte [ffv_old], 0
-    je .nb
+    je .sr
     mov si, ffv_o
     mov ax, [ffv_sold]
-    call .paste
+    jmp short .paste
 .nb:
     mov si, [ffv_lsl]
     cmp byte [si + LS_ON], 0
@@ -1077,6 +1149,9 @@ ffv_lrec:   dw 0
 ffv_lk:     dw 0
 ffv_ln:     dw 0, 0, 0, 0       ; the thing's box now
 ffv_lb:     dw 0, 0, 0, 0       ; the cell's
+%ifdef FFLO_VGA
+ffv_lin:    dw 0, 0, 0, 0       ; ffv_lcell: the thing's in it, from and past
+%endif
 ffv_ls:     times FFLO_MAX * LS_SIZE db 0
 ffv_lon:    db 0                ; slots with a thing on the table
 ffv_lsh:    db 0

@@ -1374,9 +1374,8 @@ ffv_cpr:
 ; can have (4, 5, 6), the puts reaching their address by a displacement so
 ; that nothing is counted along a line. The first build looked at an address
 ; at a time round a LOOP: 330 clocks a line of six where this is about 150
-%macro FFV_COVPUT 1             ; AH = the address's covered pixels, not 0:
-    mov al, 2                   ; their planes...
-    out dx, ax
+%macro FFV_COVPUT 1             ; AL = the address's covered pixels, not 0:
+    out dx, al                  ; their planes (the sequencer is at its mask)...
     mov al, [es:bx + di + %1]   ; the latches: the plate's byte...
     mov [es:bp + di + %1], al   ; ...onto the ball, those planes only
 %endmacro
@@ -1387,12 +1386,11 @@ ffv_cpr:
     mov cl, ah
     or al, al
     jz %%h
-    mov ah, al
     FFV_COVPUT %1
 %%h:
     or cl, cl
     jz %%n
-    mov ah, cl
+    mov al, cl
     FFV_COVPUT %1 + 1
 %%n:
 %endmacro
@@ -1400,7 +1398,6 @@ ffv_cpr:
     lodsb
     or al, al
     jz %%n
-    mov ah, al
     FFV_COVPUT %1
 %%n:
 %endmacro
@@ -1476,6 +1473,9 @@ ffv_covzone:
     call ffv_mul80
     mov di, ax
     mov dx, 3C4h
+    mov al, 2
+    out dx, al
+    inc dx
     mov ch, [ffv_cvl]
     cmp byte [ffv_n + B_W], 5
     mov bx, [ffv_snew]
@@ -1936,17 +1936,18 @@ ffv_v_pose:
     or ah, ah
     jnz .loose
     call ffv_posereq
+.out:
 ..@ffv_t_pose1:
     FF_VERB_OUT
 .loose:
     cmp ah, FFV_SKIN
     je .skin
     call ffv_loose              ; (FFV_LOOSE: ffloose.inc)
-    FF_VERB_OUT
+    jmp short .out
 .skin:                          ; ANOTHER BALL: its frames' segment, and what is
     mov bx, [ffv_b2seg]         ; there is made again whether or not it moves
     or bx, bx
-    jz .sk1
+    jz .out
     mov [ffv_skin], al
     or al, al
     jnz .sk0
@@ -1954,8 +1955,7 @@ ffv_v_pose:
 .sk0:
     mov [ffv_bseg], bx
     mov word [ffv_ofr], 0FFFFh
-.sk1:
-    FF_VERB_OUT
+    jmp short .out
 
 ; FFV_COMMIT - AX = a sprite, DX = its pose: on the glass NOW (the wheel's
 ; commit; the engine has judged the beam and the deadline and that it meets
@@ -2562,6 +2562,20 @@ ffv_cycinit:
     inc ax
     shl ax, 1
     mov [ds:bp + ffv_cnext - ffv_run], ax
+    mov al, [bx + 3]            ; its period in refreshes...
+    shl al, 1
+    xor ah, ah
+    mov [ds:bp + ffv_cper - ffv_run], ax
+    mov al, [bx + 1]            ; ...and where in the straight code its colours
+    mov ah, 6                   ; are written from
+    mul ah
+    cmp ax, 96
+    jbe .cl
+    mov ax, 96
+.cl:
+    neg ax
+    add ax, ffv_unrolled + 96
+    mov [ds:bp + ffv_cent - ffv_run], ax
     add bx, 6
     inc bp
     inc bp
@@ -2881,47 +2895,34 @@ ffv_lamps:
 ffv_step:
     mov ax, [ffv_now]
     sub ax, [ffv_cnext + di]    ; AX = refreshes past its time
-    mov cl, [bx + 3]
-    xor ch, ch
-    shl cx, 1                   ; CX = its period, refreshes
+    mov cx, [bx + 1]            ; CL = its colours, CH = the turn
     mov dl, [bx + 5]
+    mov si, [ffv_cper + di]     ; SI = its period, refreshes
 .t:
-    add [ffv_cnext + di], cx
-    add dl, [bx + 2]            ; +1 winds down the indices, FFh up
+    add dl, ch                  ; +1 winds down the indices, FFh up
     jns .p1
-    add dl, [bx + 1]
+    add dl, cl
 .p1:
-    cmp dl, [bx + 1]
+    cmp dl, cl
     jb .p2
-    sub dl, [bx + 1]
+    sub dl, cl
 .p2:
-    sub ax, cx
+    sub ax, si
     jns .t
+    neg ax
+    add ax, [ffv_now]
+    mov [ffv_cnext + di], ax
     mov [bx + 5], dl
-    mov al, dl
-    xor ah, ah
-    mov si, ax
+    xor dh, dh
+    mov si, dx
     shl si, 1
-    add si, ax
+    add si, dx
     add si, [ffv_run + di]      ; SI = the run, from this position
     mov dx, 3C8h
     mov al, [bx]
     out dx, al                  ; the first index; the DAC counts on
     inc dx
-    mov al, [bx + 1]
-    xor ah, ah
-    mov cx, ax
-    shl cx, 1
-    add cx, ax                  ; CX = the bytes
-    cmp cx, 48
-    jbe .n
-    mov cx, 48
-.n:
-    mov ax, 48
-    sub ax, cx
-    shl ax, 1                   ; (a pair is two bytes of code)
-    add ax, ffv_unrolled
-    jmp ax                      ; STKBALANCE-OK: a jump into straight code
+    jmp [ffv_cent + di]         ; STKBALANCE-OK: a jump into straight code
 ffv_unrolled:
 %rep 48
     lodsb
@@ -3020,6 +3021,8 @@ ffv_bot:    dw 0
 ffv_ncyc:   dw 0
 ffv_run:    times 2 * FFV_MAXCYC db 0
 ffv_cnext:  times FFV_MAXCYC dw 0 ; the time each cycle's next step is due
+ffv_cper:   times FFV_MAXCYC dw 0 ; ...its period in refreshes...
+ffv_cent:   times FFV_MAXCYC dw 0 ; ...and its place in ffv_unrolled
 ffv_now:    dw 0                ; the cycles' clock: refreshes (it wraps)
 ffv_tick:   dw 0                ; ...and what the last tick moved it by
 ffv_cyc:    times 6 * FFV_MAXCYC db 0
