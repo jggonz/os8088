@@ -72,6 +72,9 @@ FV_BL       equ 24 * FV_RL      ; ...and its lines: 24 card rows
 FV_SPB      equ 6               ; a stored sprite row's bytes (FFB6_ROWB)
 FV_RSZ      equ FV_RH * FV_SPB  ; a roll frame at one shift
 FV_BSZ      equ FV_BH * FV_SPB  ; a blur frame's mask, or its pixels
+FV_HLEAD    equ 2304            ; counts ahead of the beam a box must start (it
+                                ; is written top down, about as fast)
+FV_HSLK     equ (FV_RING / FV_RB - FV_ROWS) * FV_RL ; lines the ring has over
 FV_MASK     equ FFB_HEAD        ; the roll segment: the four roll masks...
 FV_ROLL     equ FV_MASK + 4 * FV_RSZ ; ...then the frames, four shifts each
 FV_BLURO    equ FV_ROLL + FFB_NROLL * 4 * FV_RSZ ; blur, when it shares
@@ -88,6 +91,7 @@ ffv_hdr:
     dw FV_B0                    ; scan lines from the sync's start to the
                                 ; view's first (the 6845's R4, R7 and R9)
     dw (FV_REFP * 16 + FV_SCAN / 2) / FV_SCAN ; a scan line, 1/16 PIT counts
+    dw FV_HMAX
 
 ; a box: its first byte in a line (even), its first line (a row's first),
 ; its words a line, its lines (whole rows), its buffer
@@ -225,6 +229,8 @@ ffv_v_show:
     call ffv_wrow
     inc ax
     loop .fill
+    mov byte [ffv_hset], 0      ; (no half-view, and no second box: 67)
+    mov word [ffv_nbox2], 0
     mov ax, [ffv_top]
     call ffv_start
     call ffv_fine
@@ -299,13 +305,15 @@ ffv_v_rows:
 ffv_v_flip:
     FF_VERB_IN
     cld
-    mov ax, [ffv_new]
-    cmp ax, [ffv_top]
-    je .still                   ; (a still row: the CRTC holds it)
-    mov [ffv_top], ax
-    call ffv_start
-.still:
-    call ffv_fine
+    mov ax, [ffv_new]           ; (what the ring is reckoned from, whatever
+    mov [ffv_top], ax           ; this refresh shows)
+    mov bx, [ffv_line]
+    cmp byte [ffv_hset], 0      ; THE HALF-VIEW (FLIPPER-SPEC 67): its line
+    je .whole                   ; now, FFV_ROWS's by FFV_HALF a refresh on
+    mov byte [ffv_hset], 0
+    mov bx, [ffv_hline]
+.whole:
+    call ffv_at
 %if FV_KIND = FFK_CGA
     cmp byte [ffv_moodq], 0     ; (the mood, owed: one write, in the sync)
     je .nomood
@@ -345,14 +353,158 @@ ffv_pend:
 ..@ffv_t_pend1:
     ret
 
+; ffv_at - the CRTC to the view from line BX: the start address, when the row
+; is not the one it holds, and R5. Clobbers AX, BX, CX, DX
+ffv_at:
+    mov ax, bx
+    mov cl, FV_LSH
+    shr ax, cl
+    push bx
+    cmp ax, [ffv_crow]
+    je .still                   ; (a still row: the CRTC holds it)
+    call ffv_start
+.still:
+    pop bx
+    jmp ffv_fine.at
+
+; -----------------------------------------------------------------------------
+; FFV_HALF - THE SCROLL IN HALF-STEPS (FLIPPER-SPEC 67). CX = 0: AX = the line
+; the next FFV_FLIP shows the view from; 1: the CRTC to the whole step's, for
+; the next refresh (the engine has judged that the half-view's frame has
+; begun); 2: the second box to the glass, AX = the count now: not (CF = 1)
+; before the beam is past its last line in the half-view, nor when it is
+; about to reach its first in the next refresh - then not until it has passed
+; again; 3 (after a halved image): when the rows of the view from line AX may
+; be written.
+; Counts are from the present's rise: the beam is on line L of the view
+; (FV_B0 + L) lines after it, up to a row later with the fine scroll
+; -----------------------------------------------------------------------------
+ffv_v_half:
+    FF_VERB_IN
+    cld
+    jcxz .set
+    dec cx
+    jnz .n1
+..@ffv_t_hview:
+    mov bx, [ffv_line]
+    call ffv_at
+    FF_VERB_OUT
+.set:
+    mov [ffv_hline], ax
+    mov byte [ffv_hset], 1
+    FF_VERB_OUT
+.n1:
+    dec cx
+    jnz .n2
+    cmp ax, [ffv_bo]
+    jb .no
+    cmp ax, [ffv_bc]
+    jbe .now
+    sub ax, FV_REFP
+    jc .no
+    cmp ax, [ffv_bo]
+    jb .no
+.now:
+..@ffv_t_hbox0:
+    xor cx, cx
+    xchg cx, [ffv_nbox2]
+    mov di, ffv_bx2
+    call ffv_boxes.of
+..@ffv_t_hbox1:
+    clc
+    FF_VERB_OUT
+.no:
+    stc
+    FF_VERB_OUT
+.n2:
+    ; the rows the view gains fall in the ring FV_HSLK lines past the view
+    ; it leaves, and the half-view shows as many of the far end's as its
+    ; half-step was
+    mov cx, [ffv_line]
+    mov dx, cx
+    sub dx, [ffv_hline]
+    jns .d1
+    neg dx
+.d1:                            ; DX = the last half-step
+    sub ax, cx
+    mov cx, dx
+    jns .dn                     ; (down: the view's first DX lines)
+    neg ax
+    mov cx, FV_ROWS * FV_RL     ; (up: its last)
+.dn:
+    cmp ax, FV_SLACK * FV_RL
+    jbe .d2
+    mov ax, FV_SLACK * FV_RL
+.d2:
+    add dx, ax
+    or ax, ax
+    jz .none
+    cmp dx, FV_HSLK
+    jbe .none
+    sub dx, ax                  ; (the rows nearest the view go first, and
+    mov ax, FV_HSLK             ; those the ring has room for are not among
+    sub ax, dx                  ; the ones that show: their time is the
+    mov bx, 1000 / FV_RL        ; beam's too - a row is more than 1,000
+    mul bx                      ; counts)
+    xchg ax, cx
+    add ax, FV_RL + 1
+    call ffv_beam
+    sub ax, cx
+    ja .r3
+.none:
+    xor ax, ax
+.r3:
+    FF_VERB_OUT
+
+; ffv_hwin - WHEN THE SECOND BOX MAY GO DOWN: [ffv_bo], [ffv_bc]. Clobbers
+; AX, BX, DX, SI
+ffv_hwin:
+    mov si, ffv_bx2             ; its lines (the upper box is the first)
+    mov ax, [si + BX_Y]         ; it must be started before the beam is on its
+    sub ax, [ffv_line]          ; first line in the next refresh, the whole
+    call ffv_beam               ; step's...
+    add ax, FV_REFP - FV_HLEAD
+    mov [ffv_bc], ax
+    cmp word [ffv_nbox2], 2
+    jb .o1
+    add si, BX_SIZE
+.o1:
+    mov ax, [si + BX_Y]         ; ...and not before it is past the last in this
+    add ax, [si + BX_H]         ; one, the half-view
+    sub ax, [ffv_hline]
+    cmp ax, FV_ROWS * FV_RL
+    jle .o2
+    mov ax, FV_ROWS * FV_RL
+.o2:
+    add ax, FV_RL + 2
+    call ffv_beam
+    mov [ffv_bo], ax
+    ret
+
+; ffv_beam - AX = a line of the view (from FV_B0 above it on) -> the count the
+; beam is there at. Clobbers BX, DX
+ffv_beam:
+    add ax, FV_B0
+    jns .b1
+    xor ax, ax
+.b1:
+    mov bx, (FV_REFP * 16 + FV_SCAN / 2) / FV_SCAN
+    mul bx                      ; (1/16 counts)
+%rep 4
+    shr dx, 1
+    rcr ax, 1
+%endrep
+    ret
+
 ; ffv_fine - R5, the vertical total adjust: with the fine scroll the picture
 ; is drawn lower by the lines of this row not yet scrolled (the probe's
 ; f2_show). Written only when it changes. Clobbers AX, BX, CX, DX
 ffv_fine:
+    mov bx, [ffv_line]
+.at:                            ; (BX = the line)
     mov ah, FV_R5
     test byte [ffv_set], FFS_FINE
     jz .r5
-    mov bx, [ffv_line]
     mov cx, FV_RL - 1
     and bx, cx
     sub cx, bx
@@ -373,6 +525,7 @@ ffv_fine:
 ; ffv_start - AX = the top row: the start address, (row words x row) mod
 ; 4096, to R12 (high) and R13 (low). Clobbers AX, BX, CX, DX
 ffv_start:
+    mov [ffv_crow], ax
     mov bx, FV_RB / 2
     mul bx
     and ax, 0FFFh
@@ -1342,6 +1495,16 @@ ffv_v_ballc:
 ..@ffv_t_comp0:
     push ds
     pop es
+    test si, FFG_BOX2           ; the second box (FLIPPER-SPEC 67): the first
+    jz .set0                    ; keeps its own, and its count is put by
+    mov di, [ffv_nbox]
+    mov [ffv_nboxa], di
+    mov byte [ffv_b2], 1
+    mov word [ffv_bs0], ffv_bx2
+    mov word [ffv_bs1], ffv_bx2 + BX_SIZE
+    mov word [ffv_bp0], ffv_buf2
+    mov word [ffv_bp1], ffv_buf3
+.set0:
     mov word [ffv_nbox], 0
     mov byte [ffv_nv], 0
     mov [ffv_ax], ax
@@ -1357,6 +1520,11 @@ ffv_v_ballc:
     mov ax, [ffv_new]
 .view:
     mov cl, FV_LSH
+    test si, FFG_HALF
+    jz .view1
+    mov ax, [ffv_hline]
+    shr ax, cl
+.view1:
     shl ax, cl
     mov [ffv_vt], ax
     add ax, FV_ROWS * FV_RL
@@ -1517,8 +1685,8 @@ ffv_v_ballc:
     cmp byte [ffv_nv], 0
     jne .w1
     mov si, ffv_o               ; only the old: its rows from the picture
-    mov di, ffv_bx0
-    mov bx, ffv_buf0
+    mov di, [ffv_bs0]
+    mov bx, [ffv_bp0]
     call ffv_mkbox
     call ffv_fill
     mov word [ffv_nbox], 1
@@ -1528,8 +1696,8 @@ ffv_v_ballc:
     jne .w2
 .alone:
     mov si, ffv_n               ; only the new
-    mov di, ffv_bx0
-    mov bx, ffv_buf0
+    mov di, [ffv_bs0]
+    mov bx, [ffv_bp0]
     call ffv_mkbox
     call ffv_fill
     call ffv_blit
@@ -1592,8 +1760,8 @@ ffv_v_ballc:
     mov ax, [ffv_n + SP_B]
 .u4:
     mov si, ffv_u
-    mov di, ffv_bx0
-    mov bx, ffv_buf0
+    mov di, [ffv_bs0]
+    mov bx, [ffv_bp0]
     call ffv_mkbox2
     call ffv_fill
     call ffv_blit
@@ -1604,27 +1772,27 @@ ffv_v_ballc:
     cmp ax, [ffv_o + SP_Y0]
     jb .nfirst
     mov si, ffv_o
-    mov di, ffv_bx0
-    mov bx, ffv_buf0
+    mov di, [ffv_bs0]
+    mov bx, [ffv_bp0]
     call ffv_mkbox
     call ffv_fill
     mov si, ffv_n
-    mov di, ffv_bx1
-    mov bx, ffv_buf1
+    mov di, [ffv_bs1]
+    mov bx, [ffv_bp1]
     call ffv_mkbox
     call ffv_fill
     call ffv_blit
     jmp short .t2
 .nfirst:
     mov si, ffv_n
-    mov di, ffv_bx0
-    mov bx, ffv_buf0
+    mov di, [ffv_bs0]
+    mov bx, [ffv_bp0]
     call ffv_mkbox
     call ffv_fill
     call ffv_blit
     mov si, ffv_o
-    mov di, ffv_bx1
-    mov bx, ffv_buf1
+    mov di, [ffv_bs1]
+    mov bx, [ffv_bp1]
     call ffv_mkbox
     call ffv_fill
 .t2:
@@ -1663,8 +1831,22 @@ ffv_v_ballc:
     je .out
     jmp .work
 .out:
+    cmp byte [ffv_b2], 0
+    jne .out2
     mov [ffv_r0], al
     and byte [ffv_r0], FFR_ROW0
+    jmp short .out3
+.out2:
+    mov di, [ffv_nboxa]         ; (the first box is FFV_BALLW's again)
+    xchg di, [ffv_nbox]
+    mov [ffv_nbox2], di
+    mov byte [ffv_b2], 0
+    mov word [ffv_bs0], ffv_bx0
+    mov word [ffv_bs1], ffv_bx1
+    mov word [ffv_bp0], ffv_buf0
+    mov word [ffv_bp1], ffv_buf1
+    call ffv_hwin
+.out3:
 ..@ffv_t_comp1:
     FF_VERB_OUT
 
@@ -1984,16 +2166,19 @@ ffv_v_ballw:
 
 ; ffv_boxes - the ball's boxes to the ring, once. Clobbers everything but DS
 ffv_boxes:
-    mov cx, [ffv_nbox]
-    jcxz .x
+    xor cx, cx
+    xchg cx, [ffv_nbox]
     mov di, ffv_bx0
+.of:                            ; (CX of them, from DI)
+    jcxz .x
+.w:
+    push cx
+    push di
     call ffv_boxw
-    cmp word [ffv_nbox], 2
-    jb .w1
-    mov di, ffv_bx1
-    call ffv_boxw
-.w1:
-    mov word [ffv_nbox], 0
+    pop di
+    pop cx
+    add di, BX_SIZE
+    loop .w
 .x:
     ret
 
@@ -2152,7 +2337,7 @@ ffv_boxw:
 ffv_blktab: dw ffv_blk2, ffv_blk3, ffv_blk4, ffv_blk5, ffv_blk6
 ; what the host reads back (tests/flipper/ffe1.py)
 ffv_line:   dw 0                ; the top line asked for
-ffv_top:    dw 0                ; the row the CRTC starts at
+ffv_top:    dw 0                ; the row the ring is reckoned from: the view's
 ffv_new:    dw 0                ; ...and the next image's
 ffv_nrow:   dw 0
 ffv_vseg:   dw 0
@@ -2167,7 +2352,12 @@ ffv_bluro:  dw 0
 ffv_step:   dw 0                ; +1 entering at the foot, -1 at the top
 ffv_pendr:  dw 0                ; rows left for after the sync: the first...
 ffv_pendn:  dw 0                ; ...and how many
-ffv_nbox:   dw 0
+ffv_hline:  dw 0                ; the half-view's line (FLIPPER-SPEC 67)
+ffv_hset:   db 0                ; ...the next FFV_FLIP shows it
+ffv_bo:     dw 0                ; the second box: not before this count, nor...
+ffv_bc:     dw 0                ; ...after this
+ffv_b2:     db 0                ; the second box is being composed
+ffv_crow:   dw 0FFFFh           ; the row the CRTC was last told
 FV_DOWE     equ 0
 ffv_pp:     dw 0, 0             ; the display's lines owed to the glass: the
                                 ; first, the one past the last (0: none)
@@ -2206,6 +2396,14 @@ ffv_nowed:  db 0                ; lines are owed to the glass
     align 2, db 0
 ffv_bx0:    times BX_SIZE db 0
 ffv_bx1:    times BX_SIZE db 0
+ffv_nbox:   dw 0
+ffv_bx2:    times 2 * BX_SIZE db 0 ; the second pair (FFG_BOX2), and its count
+ffv_nbox2:  dw 0
+ffv_nboxa:  dw 0                ; (the first's, while the second is composed)
+ffv_bs0:    dw ffv_bx0          ; the boxes and buffers FFV_BALLC composes into
+ffv_bs1:    dw ffv_bx1
+ffv_bp0:    dw ffv_buf0
+ffv_bp1:    dw ffv_buf1
 ffv_n:      times SP_SIZE db 0
 ffv_o:      times SP_SIZE db 0
 ffv_u:      times SP_SIZE db 0
@@ -2233,6 +2431,8 @@ ffv_osh:    db 0
     FFCOV_VARS
 ffv_buf0:   times FV_BW * FV_BL db 0
 ffv_buf1:   times FV_BW * FV_BL db 0
+ffv_buf2:   times FV_BW * FV_BL db 0
+ffv_buf3:   times FV_BW * FV_BL db 0
     align 16, db 0              ; (a segment is laid over it: ffhelp.inc)
     FFCOV_MAP                   ; (last: the cover's fine map, 0 on the disk)
 ffv_end:

@@ -161,7 +161,18 @@ FFV_DLATE   equ 15              ; THE DISPLAYS IN THE TIME A FRAME HAS LEFT
                                 ; (FFV_BALLW), bit 1: rows were written, bit
                                 ; 2: rows of the display shown were; AH =
                                 ; the rows still waiting, both displays
-FFV_HELP    equ 16              ; THE HELP PAGES (FLIPPER-SPEC 66), AH = FFHV_*,
+FFV_HALF    equ 16              ; THE SCROLL IN HALF-STEPS (FLIPPER-SPEC 67; the
+                                ; ring cards). CX = 0: the next FFV_FLIP shows
+                                ; the view from line AX, not FFV_ROWS's; 1:
+                                ; FFV_ROWS's, from the next refresh (written
+                                ; with the half-view's frame begun); 2: the
+                                ; box FFG_BOX2 composed, onto the glass, AX =
+                                ; the PIT counts since the present's rise: CF
+                                ; = 1 and nothing written while the beam is
+                                ; in the way; 3 (after a halved image): AX =
+                                ; the line FFV_ROWS will be told -> AX = the
+                                ; count its rows must wait for (0: none)
+FFV_HELP    equ 17              ; THE HELP PAGES (FLIPPER-SPEC 66), AH = FFHV_*,
                                 ; from the spine's own loop with no FFE_FRAME
                                 ; between OPEN and SHUT. The chunk is in the
                                 ; module's room (FFM_HROOM) at its first byte
@@ -175,7 +186,7 @@ FFHV_SHUT   equ 2               ; the game's screen again, and the room's map
 FFHV_MEND   equ 3               ; the room's map alone
 FFHV_TICK   equ 4               ; the next retrace waited for, and the
                                 ; palette's cycles in it
-FFV_NVERB   equ 17
+FFV_NVERB   equ 18
 FFH_GLYB    equ 95 * 8
 FFH_TAIL    equ 896             ; the room's end: the glyphs, the module's notes
 FFH_VGAB    equ 64384           ; 200 lines of 320, and the ball's box
@@ -188,6 +199,9 @@ FFG_FLOOR   equ 4               ; ...bit 2: the ball is ON THE FLOOR, under
                                 ; what the table's cover says stands above it
                                 ; (FLIPPER-SPEC 60). Clear on the ramp - and
                                 ; in a long image, which has no room for it
+FFG_HALF    equ 8               ; ...bit 3: clip to FFV_HALF's view
+FFG_BOX2    equ 16              ; ...bit 4: compose the SECOND box: the first
+                                ; stays FFV_BALLW's, this one is FFV_HALF's
 FFR_ROW0    equ 1               ; FFV_BALLC's AL bit 0: the box is near the
                                 ; view's top; write it first, interrupts off
 FFR_NONE    equ 2               ; ...bit 1: nothing to write this image
@@ -218,7 +232,8 @@ FFLD_NVERB  equ 5
     dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
     dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
     dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
-    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate, ffv_v_help
+    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate, ffv_v_half
+    dw ffv_v_help
     times FFM_HROOM - ($ - $$) db 0
     dw ffv_cov, FFCOV_ROOM      ; (help's room: FLIPPER-SPEC 66)
  %if $ - $$ != FFM_CARD
@@ -246,7 +261,10 @@ FFK_VRHOLD  equ 10              ; word: reads running the bit must stay set
 FFK_B0      equ 12              ; word: scan lines from the rise the wait
                                 ; takes to the view's first line
 FFK_LINE    equ 14              ; word: a scan line, in 1/16 PIT counts
-FFK_SIZE    equ 16
+FFK_HMAX    equ 16              ; word: the largest HALF-step, in lines, a view
+                                ; is given under a ball that moves
+                                ; (FLIPPER-SPEC 67; 0: none)
+FFK_SIZE    equ 18
 FFKF_PAL    equ 1               ; has palette steps (FFV_PAL is worth calling)
 FFKF_CLI    equ 2               ; interrupts off from the rise through the
                                 ; palette, every image (the VGA)

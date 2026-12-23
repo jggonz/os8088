@@ -81,6 +81,7 @@ ffv_hdr:
                                 ; 49 scan lines of 449, in the view's lines
                                 ; (a line of the view is two scan lines)
     dw (17025 * 32 + 224) / 449 ; a line of the view, 1/16 PIT counts
+    dw 0                        ; (no half-steps: FLIPPER-SPEC 67)
 
 ; -----------------------------------------------------------------------------
 ; FFV_INIT - ES:DI = the link block. The mode is FSXM_MODEX as the kernel
@@ -1432,6 +1433,10 @@ ffv_v_dshow:
 ; unless DX says so, or the ball on the glass lies over it - then the other. -> AL bit 1: rows were written, bit 2: rows of the display
 ; shown (bit 0 never: nothing is owed to the glass, it is there); AH = the
 ; rows that still wait, both displays
+; FFV_HALF - the ring cards' (FLIPPER-SPEC 67): never called here
+ffv_v_half:
+    retf
+
 ffv_v_dlate:
     FF_VERB_IN
     cld

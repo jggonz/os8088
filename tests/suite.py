@@ -28253,7 +28253,12 @@ SOAK += (
           "The ten help pages pixel for pixel against sim/ffhelp.py's own "
           "render, opened from attract, a ball in flight and a pause, and the "
           "game's memory the same bytes when help shuts (FLIPPER-SPEC 66)",
-          (("vga", 60), ("cga", 60), ("herc", 60))))
+          (("vga", 65), ("cga", 70), ("herc", 75)))
+    + _ff("half-steps", ("ffe12.py",), _FF_TEST,
+          "The scroll in half-steps, read at every refresh: the half line with "
+          "the ball halfway, then the whole line, no torn frame, and none "
+          "halved with the fine scroll off (FLIPPER-SPEC 67)",
+          (("cga", 45), ("herc", 45))))
 
 
 def _shared(rows, groups):

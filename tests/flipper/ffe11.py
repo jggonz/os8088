@@ -531,6 +531,47 @@ def run(card, look):
             if (want == "turn" and k1 != (k0 + 1) % n) or still != (want != "shut"):
                 h.fail("%s with its last break lost: help did not %s" % (key, want))
 
+        # --- the view moving in half-steps, one owed to the glass (FLIPPER-SPEC
+        # 67): it must land neither on the page nor in the game after it
+        def half(want, what):
+            for _ in range(6):
+                if want & 2:                    # (a ball plunged: the view follows it)
+                    m.bp_exec()
+                    m.run()
+                    for _ in range(100):
+                        if g.word(g.eat("ffs_state")) == A["FFST_PLAY"]:
+                            break
+                        m.advance(frames=5)
+                    m.key("Space", down=True, up=False)
+                    m.advance(frames=70)
+                    m.key("Space", down=False, up=True)
+                m.write(g.eat("ffe_set"), bytes([m.read(g.eat("ffe_set"), 1)[0] | A["FFS_FINE"]]))
+                for _ in range(400):
+                    h.to("..@ff_t_frame")
+                    if m.read(g.eat("ffe_hf"), 1)[0] & want == want:
+                        break
+                s = h.open("%s, a half-step owed" % what)
+                owed = s["eng"][g.e["ffe_hf"]]
+                k = m.read(g.at("ff_hpage"), 1)[0]
+                h.page(k, s["st"]["pose"])
+                m.key("KeyH", down=True, up=False)
+                h.to("..@ff_t_frame")
+                h.same(s, what)
+                m.write(g.eat("ffe_set"), bytes([m.read(g.eat("ffe_set"), 1)[0] & ~A["FFS_FINE"]]))
+                m.bp_exec()
+                m.key("KeyH", down=False, up=True)
+                for _ in range(3):
+                    h.to("..@ff_t_frame")
+                if owed & want == want:
+                    break
+            else:
+                h.fail("%s: H never met a half-step owed (%d wanted, %d seen)" % (what, want, owed))
+            seen, wrong = h.played(20)
+            if wrong:
+                h.fail("%s: %d of %d images after help are wrong" % (what, wrong, seen))
+        if card != "vga":
+            half(1, "attract")
+
         # --- a ball in play --------------------------------------------------
         m.run()
         m.key("Enter")
@@ -605,6 +646,9 @@ def run(card, look):
         if f1 <= f0 + 60 or t1 <= t0:
             h.fail("the game did not go on after Esc: frames %d to %d, steps %d to %d" % (f0, f1, t0, t1))
         print("     shut with Esc, held: %d images checked, %d wrong; %d frames and %d steps on" % (seen, wrong, f1 - f0, t1 - t0))
+
+        if card != "vga":
+            half(2, "a ball in play")
 
         # a table with no pages: H is nothing
         m.write(g.at("ff_hent") + A["FFD_ULEN"], b"\0\0")

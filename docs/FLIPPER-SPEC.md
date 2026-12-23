@@ -375,6 +375,7 @@ accounts.
 
 The camera and the ball always step together. A camera stepping every
 refresh under a ball drawn every other one would shake the ball on the glass.
+A half-step of the view is a half-step of the ball too (section 67).
 
 ### 8.3 Settings
 
@@ -4153,7 +4154,7 @@ record already saved keeps what it says (`FFY_VER` is not raised: it would
 throw the disk's best scores away). The VGA has no fine scroll: its box is
 greyed and its module never reads the bit.
 
-**What it does in a game: nothing that moves.** `ffv_fine` (ff6845.inc)
+**What it did in a game until section 67: nothing that moves.** `ffv_fine` (ff6845.inc)
 sets R5 so the picture is drawn lower by the lines of the scroll row not
 yet scrolled: `rows' lines - 1 - (line mod rows' lines)`. Every speed of the
 DEAD ZONE camera is whole rows on both cards (CGA 2, 4, 8, 16 of 2-line
@@ -4176,10 +4177,10 @@ without R5's line or two); `ffe1.py` itself still turns it on for its
 fine-scroll images. So in play the default is covered by those images and
 by `ffe10.py` alone.
 
-**What would make it show in play (not built: the camera's speeds are the
-owner's chosen feel).**
+**What would make it show in play.**
 
-- *A slowest speed of half a row* (CGA 1 line an image, Hercules 2; or 1
+- *A slowest speed of half a row*, not built, the camera's speeds being the
+  owner's chosen feel (CGA 1 line an image, Hercules 2; or 1
   line on the Hercules). The engine's side is the speeds' table in
   `tools/fftable.py` and the rule's "whole row" rounding in `ffe_zone` and
   step 9; the modules already take any line. It costs nothing a frame (one
@@ -4187,14 +4188,8 @@ owner's chosen feel).**
   camera settles: it would creep the last lines where it now stops a row
   short of the zone's edge. The trace of the camera (`ffe2.py --camera`)
   and `sim/CAMERA.md` would change with it.
-- *The same speeds, placed every refresh*: at half refresh an image is two
-  refreshes, and a 2-line step could show as 1 and 1 (the Hercules's 4 as 2
-  and 2) by a second start address and R5 at the frame's first rise. That
-  is the one that makes every scroll in the game twice as smooth at the
-  speed it has now; it needs the gained rows written before the FIRST rise
-  where they now have until the second, a new video verb at the mid rise,
-  and the ball's box moved with the picture - a round of its own, and the
-  frames that are late today would be the ones at risk.
+- *The same speeds, placed every refresh*: built, in an order of its own:
+  **section 67**. It is what the option does now, on both cards.
 
 **Probes locked when a game ended are not shown in attract** (section 62
 left it open): they are props that are not lamps, so the entry asks their
@@ -4395,6 +4390,184 @@ disk: the chunk 3,256 bytes stored (four clusters), the package 3,494 more.
 - Not run: kern_mega, a real machine, a real card's palette, 640K's table
   (whose file does not build at this tip; a table with no pages is checked by
   taking Event Horizon's away).
+
+## 67. The scroll in half-steps (CGA, Hercules)
+
+The owner (2026-12-23), of a camera step shown as two: "If we can afford
+doing this then yes, we'll do it." At half refresh an image stands for two
+refreshes, so a view that moves 2 lines an image moved 2 and stood. Now it
+moves 1 and 1, at the same speeds: the CGA's 2 lines as 1 + 1, the
+Hercules's 4 as 2 + 2, any larger step halved. The camera's line per image
+(section 49) is the same number it was.
+
+### 67.1 What is shown when
+
+Image N's work ends before the rise it is presented at, P(N); the view's line
+goes from L(N-1) to L(N), the ball from b(N-1) to b(N).
+
+| refresh | the view's line | the ball |
+|---|---|---|
+| from P(N) | H = (L(N-1) + L(N)) / 2 | halfway from b(N-1) to b(N) |
+| the one after | L(N) | b(N) |
+
+**The half-step is at the image's own present, not at the rise before it.**
+Section 65 described the other order - the half line shown at the rise
+BETWEEN two images, with the rows it gains written before that rise. Priced
+on the replayed game (67.5) it could not be had: the model's steps are not
+over in time. Shown at P(N), everything the half-view needs is what the
+image has ready anyway, and nothing new has a deadline before the rise. Its
+price: **a moving view, and the ball in it, reach their line one refresh
+later than before** (17 ms on the CGA, 20 on the Hercules). A view that
+stands is as it was, to the refresh.
+
+**The ball needs a second write**, and has one. Left where it was, it would
+ride the table for the half-view and come back: on the glass it would move
+by half the camera's step against its own way, every refresh, whenever the
+view follows it - 4 lines on the CGA and 9 on the Hercules at the mean, 12
+and 14 at the most. That is the shake section 8.2 refuses. So the ball too
+is drawn twice, at the midpoint (the same frame of the ball, the mean of the
+two places it is SHOWN at, which holds the plunger's ride of 58.3) and then
+at its place.
+
+### 67.2 Which images
+
+`ffe_half`, before the ball is composed. All of: the fine scroll on
+(`FFS_FINE`), half refresh, a ring card, the view moved. Then
+
+- **no ball drawn in this image or the last, or a ball that has not moved
+  on the table**: the view alone is halved. One box as before; the ball
+  moves with the table, which is where it is. Attract's pan is this case,
+  and goes through the same frame with nothing of its own, whatever step it
+  has;
+- **a ball that moved**, and a step the card halves (`FFK_HMAX` in the card
+  block, the largest half-step in lines): both boxes are composed before
+  the present, when the clock says there is room: the time since the last
+  present, two composes by what the last timed image's took, and
+  `FFE_HMARG`, inside two refreshes. When there is not, **the image is shown
+  as it always was**: L(N) and b(N) at P(N), one step. The CGA halves every
+  step it has. **The Hercules halves all but the chase's 28 lines** (67.5),
+  and there the clock is not even read.
+
+**The Fine scroll option turns it on and off on both cards** (the owner,
+2026-12-23), and its default is on. Off, no image is halved: every image is
+composed and shown by the path that was there before this section, and R5
+stays at the mode's own.
+
+### 67.3 The second half, in the next frame's time
+
+`ffe_sec` does what is pending ([ffe_hf]) when the beam allows. It is asked
+after the keys, after every second step of the model, before and after the
+view's rows, and until nothing is pending before the present (or before
+another half-view is asked for):
+
+- **the view** (`FFV_HALF`, CX = 1): L(N)'s start address and R5. The 6845
+  takes both at the end of the frame it is showing, so they are written any
+  time after the half-view's frame has begun and land together at the next
+  one. Nobody waits for a rise. Past the last safe moment they are not
+  written at all: the half line stands a second refresh and `FFV_FLIP` sets
+  both for the next image;
+- **the ball's second box** (CX = 2, AX = the time): after the beam has
+  passed its last line in the half-view and before it reaches its first in
+  the next refresh - a window of more than half a refresh, which the module
+  works out from the box itself when it is composed (`ffv_hwin`). A step is
+  5k clocks and a strike 21k, so the looks do not miss it but in a frame
+  with 90k of rows; then the box waits until the beam has passed again.
+
+Both looks and writes are made with interrupts off.
+
+### 67.4 In the ring
+
+- The rows of the whole step are written before the present and, past the
+  CGA's slack, just after it, as before: the half-view shows none of the
+  latter (a step of 8 rows up or 12 down is at most 6 past it, and the
+  slack holds 6).
+- **The CGA's next rows.** The next image's rows can be written while the
+  half-view is still on the glass, and on the CGA (6 rows of slack) they
+  can fall on lines it is showing: at the view's foot going up, at its top
+  going down. `ffe_rowsw` asks the module (CX = 3) for the count at which
+  the beam is past them, less the time of the rows that go first and fall
+  on none, and waits for it. The Hercules has 13 rows and never meets it.
+- `FFV_BALLC` with `FFG_HALF` clips to the half-view, and with `FFG_BOX2`
+  composes into a second pair of buffers, leaving the first pair's boxes to
+  `FFV_BALLW`. Both boxes are made from the picture as it is for image N,
+  so a flipper's new pose is in both, and the lines owed to the glass are
+  paid at P(N) as before.
+- The displays' late pass (55) treats the midpoint as a third place of the
+  ball. The wheel's candidates already avoid all that lies between two
+  places of the ball (19), and the wheel runs after the last image's second
+  box is down.
+- `FFV_SHOW` forgets a half-view and a second box. Whatever else takes the
+  glass while the engine runs calls `ffe_sdrain` first. The help pages (66)
+  need not: the engine alone writes what is owed, it does not run while a page
+  is up, and shutting help is `FFV_SHOW` - what the engine still has down as
+  owed is then the whole line, which is right, and no box.
+
+### 67.5 Measured (2026-12-23, MartyPC)
+
+The replayed game of `ffe2.py --frames`, 768 frames at half refresh, the test
+engine; the engine before this section run beside it by the same script.
+
+**The price, before it was built.** The view moves on 348 of the CGA's 768
+images and 327 of the Hercules's. With section 65's order (the half-view at
+the rise between two images) the rows alone would have made that rise on 84%
+and 70% of them, with the ball riding the table; with a second box for the
+ball, 50% and 25%.
+
+**Images halved** (three runs a card, the ball's second box with every one):
+
+| step, lines | CGA | Hercules |
+|---|---|---|
+| 2; 4 | 37 to 38 of 40; 93 to 96 of 98 | -; 39 to 40 of 41 |
+| 8 | 89 to 91 of 97 | 54 to 56 of 59 |
+| 10, 12 | 15 of 15 | - |
+| 16 | 63 to 69 of 97 | 84 to 87 of 92 |
+| 20, 24 | 0 to 1 of 1 | 0 of 1 |
+| 28 (the chase) | - | not tried: 134 |
+| all | 301 to 306 of 348, **87%** | 179 to 181 of 327, **55%**; of the steps below the chase **93%** |
+
+**Late frames of 768:**
+
+| | the engine before | fine scroll on | off |
+|---|---|---|---|
+| CGA | 2, 2, 2 | 4, 3, 5 | 4, 3, 3 |
+| Hercules | 15, 12, 12 | 23, 17, 16 | 18, 12, 15 |
+
+The Hercules's count spreads by six from run to run of one build. Its late
+frames are the chase's: seven rows, 56k to 90k clocks, before one wait.
+**The chase is left whole because of them**: where it was halved whenever
+the clock allowed (17 to 19 images of its 134) the runs gave 26, 19 and 25.
+
+**Clocks a frame**, the mean over all 768: on the CGA 12k less idle (63k
+before, 51k now), 7k on the Hercules (67k, 60k): a second compose of 16k and
+20k and a second box of 7k, on the images that have them. Off, about 1k on
+either card: the looks that find nothing to do. On the VGA, whose frame
+only makes those looks, 9 late before and 10 now, one run each.
+
+### 67.6 The check
+
+`python3 tests/flipper/ffe12.py [cga|herc]` replays that game and reads THE
+FINISHED FRAME OF EVERY REFRESH: after the present the table from the half
+line with the ball halfway, a refresh later the table from the whole line
+with the ball at its place, pixel for pixel but for the displays and any
+sprite changing pose. Then the option off (no image halved), attract's pan,
+and that pan made to go at 16 lines an image, where no step of the model
+keeps the CGA's rows from the half-view's lines. 512 images of the game a
+card: no torn frame. Attract's pan was read at half rows and at whole rows
+an image: every image halved, none wrong.
+
+One thing it counts and does not fail, which the engine before does too
+(the Hercules 4 images of 508 in either; the CGA 0 or 1): at a present
+the ball's box can be written after the beam, when sprites' lines went
+first (52).
+
+**Broken on purpose**: R5 of the whole line in the half-view (7 of 238
+frames wrong, by up to 14,000 pixels), the second box written whatever
+the beam (19 of 109), the CGA's rows not waited for (4 of 178 in the fast
+pan).
+
+Not judged by eye on a monitor, and not run on a real 6845: that the start
+address and R5, written in the middle of a frame, land together at the next
+one is what MartyPC does and what the design rests on.
 
 ## 68. The launch's song, the lamp pairs and the suite's rows (2026-12-23)
 
