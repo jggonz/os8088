@@ -4158,6 +4158,23 @@ screen that is not the table's, and each would have needed its own test.)
   down as help shuts that were not down as it opened are kept out of the
   engine's map, and out of the typed Esc and F that leave, until each is
   seen up (`[ff_hmask]`). A flipper held right through is still held.
+- **A lost release never leaves a typed key dead.** The key map is advice
+  (SPEC.md 9.7): a key whose break is lost reads as down, and its next press
+  is then no edge in the map. A key that is held types again within half a
+  second and ten times a second after, so a code typed after 0.77 s with none
+  (`FF_SILENT`, 14 ticks) is a press whatever the map says: for help's own
+  keys, for H in the game, and for a key left masked at the shut
+  (`ff_fresh`). What a held key typed during the disk's read or a page's
+  drawing does not count. A Shift types nothing: one whose break is lost
+  comes right when it is next pressed and let go, as in a game. So a flipper
+  Shift held as help opens, let go under it and its break lost, is up when
+  the game goes on until that Shift is tapped; it cannot be told from one
+  still held, which has to stay up (a ball may be cradled on it).
+  **Met, and not explained:** on MartyPC's VGA H's break was not seen in
+  about one run of the check in four, always the same one (the same guest
+  clock after it, to the cycle), and in none of 500 random releases or 120
+  openings made to look for it. Every break traced reached int 09h, one of
+  them 20k clocks late behind a typematic repeat.
 - The sound is paused as P pauses it (`fs_pause`) and goes on when help
   shuts, unless P had it paused already.
 - The engine loses its H key (`FFS_SLOW`, the scripted path at half speed):
@@ -4258,7 +4275,7 @@ nowhere.
 `tests/flipper/ffe11.py` (by hand, about 40 s a card) runs the shipped engine:
 refused with another disk in the drive and, on the VGA, with no memory;
 opened from attract, all ten pages forward by each of the four keys and one
-back; opened on a paused ball with Lights Out running; opened with a ball in
+back; H, M and H with the map holding each down; opened on a paused ball with Lights Out running; opened with a ball in
 flight, four pages back, shut with Esc held. Each page, on the glass and in
 the card's memory, is `sim/ffhelp.py`'s own `render()` of the chunk in the
 table file, over the table as the card holds it; that table is the plate with
@@ -4268,11 +4285,12 @@ the VGA's 262,144 bytes are what they were, the ring cards' picture is the
 table as the engine has it, and 58 images of play are right. All three cards
 pass.
 
-**It fails when help is broken** (four breaks, each put back): one line of the
+**It fails when help is broken** (five breaks, each put back): one line of the
 VGA's 200 not restored - 80 bytes a plane at line 799; the ball's old footprint
 kept on the CGA - no ball under the pause, 18 of 18 images; Esc's mask not
 set - the game leaves; the kept poses not asked for again - 834 pixels of the
-picture, 58 of 58 images.
+picture, 58 of 58 images; `FF_SILENT` made endless - M with its last break
+lost turns no page.
 
 | guest time (MartyPC; the VGA's are floors) | VGA | CGA | Hercules |
 |---|---|---|---|
@@ -4287,9 +4305,9 @@ Opened again soon after, the kernel's read-ahead has the sectors and H to the
 page is 0.4 to 0.7 s.
 
 **Bytes.** In memory for a whole game: the video module 1,328 more on the VGA,
-1,080 on the CGA, 1,116 on the Hercules; the spine 618 and 60 of bss; the
+1,080 on the CGA, 1,116 on the Hercules; the spine 706 and 63 of bss; the
 engine's part 100. While help is open: the VGA's claim of 64,384. On the
-disk: the chunk 3,256 bytes stored (four clusters), the package 3,398 more.
+disk: the chunk 3,256 bytes stored (four clusters), the package 3,494 more.
 
 ### 66.7 Not done
 

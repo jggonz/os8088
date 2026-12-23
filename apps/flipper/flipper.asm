@@ -1318,7 +1318,16 @@ ff_main:
     ; are only ever the map's.)
     push ax
     call ff_kbit
-    pop dx                      ; (DL = the character)
+    pop dx                      ; (DL = the character, DH the scancode)
+    call ff_fresh               ; (a press, whatever the map has: H's, and a
+    jnc .old                    ; key's that help left masked)
+    not al
+    and [ff_hmask + bx], al
+    not al
+    cmp dh, FF_KS_H
+    jne .old
+    mov byte [ff_hprev], 0
+.old:
     test [ff_hmask + bx], al    ; (pressed under help and not up since: its
     jnz .drain                  ; repeats are nobody's either - ff_help)
     cmp dl, 27
@@ -1424,6 +1433,29 @@ ff_kbit:
     shl al, cl
     mov cl, 3
     shr bx, cl
+    ret
+
+; ff_fresh - a key has been typed: CF = 1 when it is a PRESS WHATEVER THE KEY
+; MAP SAYS. The map is advice (SPEC.md 9.7): a key whose break was lost reads
+; as down, so its next press is no edge in it. But a key that is held types
+; again within half a second and then ten times a second, so a code after
+; FF_SILENT ticks with none typed is a finger's. (A Shift types nothing: one
+; whose break was lost comes right when it is next pressed and let go.)
+; [ff_htick] = the last typed code's tick. Keeps every register
+FF_SILENT   equ 14              ; 0.77 s; the XT's first repeat is at 0.5
+ff_fresh:
+    push ax
+    push cx
+    push dx
+    call OSAPI_GET_TICKS
+    mov cx, ax
+    xchg ax, [ff_htick]
+    sub cx, ax
+    cmp cx, FF_SILENT
+    cmc                         ; CF = 1: that long, or longer
+    pop dx
+    pop cx
+    pop ax
     ret
 
 ; =============================================================================
@@ -1578,6 +1610,8 @@ ff_help:
 .p1:
     mov ah, FFHV_PAGE
     FF_VCALL FFV_HELP
+    call ff_fresh               ; (what a held key typed while the disk was
+                                ; read or the page drawn is not after a silence)
 .wait:
 ..@ff_t_hwait:
     mov ah, FFHV_TICK
@@ -1627,6 +1661,7 @@ ff_help:
     mov bx, [es:FFE_NOTEP]
     mov [es:bx], ax
 .out:
+    call ff_fresh               ; (nor what it typed while help was shut)
     mov word [ff_klat], 0
     pop ax
     or al, al
@@ -1655,6 +1690,7 @@ ff_hread:
     pop es
     mov di, ff_kmap
     call OSAPI_KEY_MAP
+    mov byte [ff_hfr], 0
 .d:
     mov ah, 1
     int 16h
@@ -1663,14 +1699,23 @@ ff_hread:
     int 16h
     call ff_kbit
     or [ff_kmap + bx], al
+    call ff_fresh
+    jnc .d
+    mov [ff_hfr], ah
     jmp short .d
 .k:
     mov si, ff_hkeys + FF_HK_N - 1
     xor dx, dx
+    xor di, di                  ; DI = the one that is a press by ff_fresh
     std
 .l:
     lodsb
     mov ah, al
+    shl di, 1
+    cmp al, [ff_hfr]
+    jne .o
+    inc di
+.o:
     call ff_kbit
     and al, [ff_kmap + bx]
     neg al                      ; CF = it is down
@@ -1678,6 +1723,8 @@ ff_hread:
     cmp si, ff_hkeys
     jae .l
     cld
+    not di
+    and [ff_hk], di
     mov ax, dx
     xchg ax, [ff_hk]
     not ax
@@ -1982,6 +2029,8 @@ FFVAR ff_hseg, 2                ; ...a segment over the module's room...
 FFVAR ff_hroom, 2               ; ...the room's bytes
 FFVAR ff_hclm, 2                ; ...the VGA's claim, while help is open
 FFVAR ff_hk, 2                  ; ...its keys, as ff_hread last saw them
+FFVAR ff_htick, 2               ; the last typed code's tick (ff_fresh)
+FFVAR ff_hfr, 1                 ; a scancode that is a press by it, this look
 FFVAR ff_hopen, 16              ; ...the map as help opened
 FFVAR ff_hmask, 16              ; ...keys that are nobody's until they are up
 FFVAR ff_hmon, 1                ; (there is one)

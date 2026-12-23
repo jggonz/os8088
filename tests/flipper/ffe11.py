@@ -10,6 +10,9 @@ opened three times:
   from attract     as the game opens in it: H. Every page forward, a
                    different key a turn, round to the first, and one back.
                    Shut with H
+  a break lost     the kernel's map made to hold H, then M, down while they are
+                   up (it is advice, SPEC.md 9.7): the next press must still
+                   open, turn and shut
   a ball in play   plunged, and stopped in flight: H. It opens at the page it
                    was shut on; back four pages. P is held as Esc - held too,
                    for a second - shuts it: the game must neither leave nor
@@ -235,8 +238,44 @@ class Help:
         m = self.m
         m.bp_exec(self.g.at(label))
         m.run()
-        assert m.wait_stop(limit) == "breakpoint", "never reached " + label
+        if m.wait_stop(limit) != "breakpoint":
+            m.pause()
+            r, w = m.regs(), lambda n: self.g.word(self.g.at(n))
+            M.write_png_rgb(str(ffe1.OUT / ("help-%s-stuck.png" % self.card)), *m.fbuf())
+            raise SystemExit("never reached %s: at %04x:%04x (the game is at %04x), frame %d, page %d, keys %04x, mask %s, map %s"
+                             % (label, r["cs"], r["ip"], self.g.base >> 4, self.g.word(self.g.eat("ffe_frames")),
+                                w("ff_hpage") & 255, w("ff_hk"), m.read(self.g.at("ff_hmask"), 16).hex(),
+                                m.read(self.g.at("ff_kmap"), 16).hex()))
         return m.status()["cycles"]
+
+    def release(self, key):
+        """A key let go under help, waited for in help's own word. (On the
+        VGA a break was now and then not seen: FLIPPER-SPEC 66.1.)"""
+        m = self.m
+        for n in range(4):
+            m.key(key, down=False, up=True)
+            m.advance(frames=4)
+            for _ in range(10):
+                if not self.g.word(self.g.at("ff_hk")):
+                    return
+                m.advance(frames=1)
+            print("     (help did not see %s come up: let go again)" % key)
+        raise SystemExit("%s does not come up: help has %04x" % (key, self.g.word(self.g.at("ff_hk"))))
+
+    def lost(self, scan, bit):
+        """A LOST BREAK, made: the kernel's map has the key down when it is
+        not, and the game has seen it so (`bit`: its place in ff_hkeys)."""
+        m = self.m
+        m.bp_exec(self.g.at(HWAIT), self.g.at("..@ff_t_frame"))
+        m.run()                                 # (between two looks at the keys)
+        assert m.wait_stop(20) == "breakpoint"
+        m.bp_exec()
+        a = m.sym("kbd_dnmap") + (scan >> 3)
+        m.write(a, bytes([m.read(a, 1)[0] | 1 << (scan & 7)]))
+        for w, v in (("ff_hk", 1 << bit), ("ff_hprev", 1 << (scan & 7) if scan == 0x23 else 0)):
+            b = m.read(self.g.at(w), 2)
+            m.write(self.g.at(w), bytes([b[0] | v & 255, b[1] | v >> 8]))
+        m.advance(frames=70)
 
     def turn(self, key):
         """A key's press and release; -> guest seconds from it to the page's
@@ -252,8 +291,7 @@ class Help:
         t1 = self.to(HWAIT)
         self.times.append((t1 - t0) / HZ)
         m.bp_exec()
-        m.key(key, down=False, up=True)
-        m.advance(frames=3)
+        self.release(key)
 
     def before(self):
         """The game stopped between two frames: what must be the same after."""
@@ -387,8 +425,7 @@ class Help:
         t2 = self.to(HWAIT)
         print("     %s: H to the first page up %.2f s" % (name, (t2 - t0) / HZ))
         m.bp_exec()
-        m.key("KeyH", down=False, up=True)
-        m.advance(frames=3)
+        self.release("KeyH")
         return s
 
 
@@ -481,6 +518,19 @@ def run(card, look):
         if g.word(g.eat("ffa_at")) <= a0:
             h.fail("attract does not go on")
 
+        # --- a break lost: the map has a key down that is up. Its next press
+        # must still open help, turn a page and shut it
+        for key, scan, bit, want in (("KeyH", 0x23, 7, "open"), ("KeyM", 0x32, 6, "turn"), ("KeyH", 0x23, 7, "shut")):
+            h.lost(scan, bit)
+            k0 = m.read(g.at("ff_hpage"), 1)[0]
+            m.key(key)
+            m.advance(frames=110)
+            f1, k1 = g.word(g.eat("ffe_frames")), m.read(g.at("ff_hpage"), 1)[0]
+            m.advance(frames=10)
+            still = g.word(g.eat("ffe_frames")) == f1
+            if (want == "turn" and k1 != (k0 + 1) % n) or still != (want != "shut"):
+                h.fail("%s with its last break lost: help did not %s" % (key, want))
+
         # --- a ball in play --------------------------------------------------
         m.run()
         m.key("Enter")
@@ -531,10 +581,10 @@ def run(card, look):
         s = h.open("a ball at %d, line %d, the view at %d" % (g.state()["bx"], g.state()["by"], g.state()["cam"]))
         if s["st"]["hide"]:
             h.fail("no ball was in play: the check proves nothing")
-        h.page(n - 1, s["st"]["pose"])
+        h.page(0, s["st"]["pose"])              # (page 10, and the M above)
         for i, key in enumerate(("ShiftLeft", "KeyZ", "ArrowLeft", "KeyZ")):
             h.turn(key)
-            h.page(n - 2 - i, s["st"]["pose"])
+            h.page(n - 1 - i, s["st"]["pose"])
         m.key("KeyP", down=True, up=False)
         m.advance(frames=10)
         m.pause()
