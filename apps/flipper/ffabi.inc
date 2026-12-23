@@ -292,7 +292,7 @@ FFL_BALL0   equ 22              ; the ball's frames...
 FFL_BALL1   equ 24              ; ...and the blur frames' segment; on the VGA a
                                 ; table's second ball (0: it has one)
 FFL_SPLIT   equ 26              ; the first line held in FFL_IMG1
-FFL_SET     equ 28              ; the settings (FFS_*), low byte
+FFL_SET     equ 28              ; the settings: FFS_*, and in the high byte FFYO_*
 FFL_MAP0    equ 30              ; the collision map, level 0 (48,000 bytes)
 FFL_MAP1    equ 32              ; ...level 1, and the regions grid after it
 FFL_KONST   equ 34              ; offset in the engine's segment: this card's
@@ -1099,7 +1099,11 @@ FFY_MAGIC   equ 0               ; 'FFY', then FFY_VER
 FFY_VER     equ 1
 FFY_SND     equ 4               ; byte: ffsnd.inc's FS_M_* (the device)
 FFY_MUS     equ 5               ; byte: 1 the music plays
-FFY_SET     equ 6               ; byte: FFS_RATE2 | FFS_FINE, as the link takes
+FFY_SET     equ 6               ; byte: FFS_RATE2 | FFS_FINE, as the link takes,
+FFYO_BALL5  equ 10h             ; and the options a game is made with, the high
+FFYO_STRICT equ 20h             ; four bits (FLIPPER-SPEC 95.5; FFL_SET's high
+FFYO_LOOSE  equ 40h             ; byte): five balls; the tilt, one of two or
+FFYO_KEYS2  equ 80h             ; neither; the arrows flip
 FFY_DLINE   equ 7               ; byte: the display's lines - 0 as the table
                                 ; has them for the card (FFP_DMODE), else 1 +
                                 ; the way: every line, every other, one in
@@ -1121,6 +1125,11 @@ FFY_PICN    equ FFY_PICR + 2    ; 4 bytes: the file's FFT_NEED
 FFY_PICE    equ FFY_PICN + 4    ; FFD_SIZE bytes: the directory entry of its picture,
                                 ; for the desktop that last read it
 FFY_SIZE20  equ FFY_PICR        ; (a file of before: 656 bytes, read still)
-FFY_SIZE    equ FFY_PICE + FFD_SIZE ; 680: not a sector multiple, so a rewrite is
-                                ; in place (apps/os88data.inc)
+FFY_HI      equ FFY_PICE + FFD_SIZE ; ...and behind that THE REST OF THE THREE BEST, a
+FFYH_SIZE   equ 17              ; record's 17 bytes (FLIPPER-SPEC 95.4): the best's
+                                ; three letters (0: no name), the second score and
+                                ; its letters, the third and its
+FFY_SIZE680 equ FFY_HI          ; (a file of before)
+FFY_SIZE    equ FFY_HI + FFY_NTAB * FFYH_SIZE ; 1,020: not a sector multiple, so a
+                                ; rewrite is in place (apps/os88data.inc)
 FFSB_SIZE   equ FFSB_CFG + FFY_SIZE

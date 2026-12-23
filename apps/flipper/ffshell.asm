@@ -542,6 +542,7 @@ ffw_place:
     mov ax, [si + L_OP]
     mov [ffw_rsnd_p], ax
     mov [ffw_rdl_p], ax
+    mov [ffw_rtilt_p], ax
     mov bx, ffw_rsnd
     mov ax, FFW_C1
     mov dx, 1
@@ -562,6 +563,18 @@ ffw_place:
     mov cx, 1
     call ffw_crect
     mov bx, ffw_cfine
+    inc dx
+    call ffw_crect
+    mov bx, ffw_rtilt           ; what a game is made with: the tilt, the balls, the
+    mov ax, FFW_C3              ; flippers' keys
+    mov dx, 1
+    mov cx, 3
+    call ffw_crect
+    mov bx, ffw_cball5
+    mov dx, 4
+    mov cx, 1
+    call ffw_crect
+    mov bx, ffw_ckeys
     inc dx
     call ffw_crect
     ret
@@ -722,17 +735,6 @@ ffw_run:                        ; (...in AL on AH)
     call OSAPI_FONT_RUN
     pop dx
     pop cx
-    ret
-
-; ffw_gtext - the same, GREYED: the disabled pen and its ink (SPEC.md 47 rule
-; 1: a real grey on a colour desktop, the checkerboard on a one-bit one)
-ffw_gtext:
-    stc
-    call OSAPI_GFX_PEN
-    mov ax, (CWHITE << 8) | CDGRAY
-    call ffw_run
-    clc
-    call OSAPI_GFX_PEN
     ret
 
 ; -----------------------------------------------------------------------------
@@ -1445,7 +1447,7 @@ ffw_dmd:
     call .centre
     jmp short .put
 .best:
-    mov si, ffw_s_best
+    call ffw_name               ; whose it is; the word BEST when nobody said
     mov bl, 10
     call .score
 .put:
@@ -1523,7 +1525,7 @@ ffw_opts:
     mov si, ffw_s_odl
     mov ax, FFW_C2
     call .cap
-    mov si, ffw_s_olater
+    mov si, ffw_s_otilt
     mov ax, FFW_C3
     call .cap
     mov bx, ffw_rsnd
@@ -1538,43 +1540,14 @@ ffw_opts:
     mov bx, ffw_cfine
     mov di, [ffw_finefl]
     call os88ui_chk
-    ; what the plan lists and this engine has not got: named, and greyed
-    mov bx, ffw_olater
-    mov ax, 1
-.g:
-    mov si, [bx]
-    or si, si
-    jz .gd
-    push ax
-    push bx
-    mov bx, [ffw_lay]
-    mul word [bx + L_OP]
-    add ax, [bx + L_OY]
-    mov dx, [bx + L_OP]         ; (centred on the row, as a control's label)
-    sub dx, 7
-    sar dx, 1
-    add dx, ax
-    mov cx, FFW_C3
-    call ffw_gtext
-    pop bx
-    pop ax
-    inc bx
-    inc bx
-    inc ax
-    jmp short .g
-.gd:
-    mov si, [ffw_lay]           ; the game's keys, where there is room
-    mov dx, [si + L_KEYY]
-    or dx, dx
-    jz .nk
-    mov cx, FFW_C1
-    mov si, ffw_s_gk1
-    call ffw_text
-    mov si, [ffw_lay]
-    add dx, [si + L_LP]
-    mov si, ffw_s_gk2
-    call ffw_text
-.nk:
+    xor di, di
+    mov bx, ffw_rtilt
+    call os88ui_rad
+    mov bx, ffw_cball5
+    call os88ui_chk
+    mov bx, ffw_ckeys
+    call os88ui_chk
+    call ffw_gkeys
     mov bx, ffw_btns
     mov al, 1
     call os88ui_btn
@@ -1582,6 +1555,10 @@ ffw_opts:
     mov dx, [si + L_STY]
     mov cx, FFW_C1
     mov si, ffw_s_ogrey
+    cmp word [ffw_finefl], 0
+    jne .say
+    mov si, ffw_s_odone
+.say:
     jmp ffw_text
 .cap:                           ; SI = a caption, AX = its column: row 0
     push si
@@ -1593,6 +1570,52 @@ ffw_opts:
     pop si
     mov cx, ax
     jmp ffw_text
+
+; ffw_gkeys - the game's keys, two lines where there is room, as the box has them
+ffw_gkeys:
+    mov si, [ffw_lay]
+    mov dx, [si + L_KEYY]
+    or dx, dx
+    jz .r
+    mov cx, FFW_C1
+    mov di, ffw_s_gk
+    cmp byte [ffw_ckeys + OS88UI_CK_ON], 0
+    je .set
+    add di, 4
+.set:
+    mov si, [di]
+    call ffw_text
+    mov si, [ffw_lay]
+    add dx, [si + L_LP]
+    mov si, [di + 2]
+    call ffw_text
+.r:
+    ret
+
+; ffw_name - DX:AX kept: SI = the selected table's best score's letters, or the word BEST
+ffw_name:
+    push ax
+    push dx
+    FFW_SB
+    mov al, [es:bx + FFSB_SEL]
+    xor ah, ah
+    mov si, ax
+    mov al, [es:bx + si + FFSB_TIDX]
+    mov ah, FFYH_SIZE
+    mul ah
+    add bx, ax
+    mov si, ffw_s_best
+    mov ax, [es:bx + FFSB_CFG + FFY_HI]
+    or al, al
+    jz .r
+    mov si, ffw_s_who
+    mov [si], ax
+    mov al, [es:bx + FFSB_CFG + FFY_HI + 2]
+    mov [si + 2], al
+.r:
+    pop dx
+    pop ax
+    ret
 
 ; ffw_oload - the controls' states, from the settings and the card
 ffw_oload:
@@ -1623,6 +1646,22 @@ ffw_oload:
     mov [ffw_cball + OS88UI_CK_ON], al
     and ah, FFS_FINE
     mov [ffw_cfine + OS88UI_CK_ON], ah
+    mov al, [es:bx + FFSB_CFG + FFY_SET]
+    mov ah, al
+    and ah, FFYO_BALL5
+    mov [ffw_cball5 + OS88UI_CK_ON], ah
+    mov ah, al
+    and ah, FFYO_KEYS2
+    mov [ffw_ckeys + OS88UI_CK_ON], ah
+    xor si, si                  ; the tilt: strict, normal, loose
+    test al, FFYO_STRICT
+    jnz .t
+    inc si
+    test al, FFYO_LOOSE
+    jz .t
+    inc si
+.t:
+    mov [ffw_rtilt + OS88UI_RD_SEL], si
     mov word [ffw_finefl], 0
     cmp byte [es:bx + FFSB_CARD], FFK_VGA ; the fine scroll is the 6845
     jne .r                      ; cards' (FLIPPER-SPEC 8.3): greyed on a VGA
@@ -1651,6 +1690,16 @@ ffw_ostore:
     je .f
     or al, FFS_FINE
 .f:
+    cmp byte [ffw_cball5 + OS88UI_CK_ON], 0
+    je .b5
+    or al, FFYO_BALL5
+.b5:
+    cmp byte [ffw_ckeys + OS88UI_CK_ON], 0
+    je .k2
+    or al, FFYO_KEYS2
+.k2:
+    mov si, [ffw_rtilt + OS88UI_RD_SEL]
+    or al, [ffw_tiltmap + si]
     mov [es:bx + FFSB_CFG + FFY_SET], al
     mov byte [ffw_dirty], 1
     ret
@@ -1664,17 +1713,28 @@ ffw_ohit:
     mov bx, ffw_rdl
     call os88ui_radhit
     jnc .rad
+    mov bx, ffw_rtilt
+    call os88ui_radhit
+    jnc .rad
     mov bx, ffw_cmus
     call os88ui_chkhit
     jnc .ours
     mov bx, ffw_cball
     call os88ui_chkhit
     jnc .ours
+    mov bx, ffw_cball5
+    call os88ui_chkhit
+    jnc .ours
+    mov bx, ffw_ckeys
+    call os88ui_chkhit
+    jnc .keys
     cmp word [ffw_finefl], 0    ; (a greyed box takes no press)
     jne .r
     mov bx, ffw_cfine
     call os88ui_chkhit
     jc .r
+.keys:
+    call ffw_gkeys              ; (the lines that name them)
 .ours:
     call ffw_ostore
 .r:
@@ -1727,6 +1787,16 @@ ffw_k_fine:                     ; F
     jmp short ffw_k_chk
 ffw_k_none:
     ret
+ffw_k_tilt:                     ; T
+    mov bx, ffw_rtilt
+    jmp short ffw_k_rad
+ffw_k_five:                     ; G: the balls a game
+    mov bx, ffw_cball5
+    jmp short ffw_k_chk
+ffw_k_keys:                     ; K
+    mov bx, ffw_ckeys
+    call ffw_k_chk
+    jmp ffw_gkeys
 
 ; =============================================================================
 ; DATA
@@ -1784,15 +1854,23 @@ ffw_m7:     db 'The game could not be read off its disk', 0
 ffw_s_nodisp: db 'No display here can run the game.', 0
 ffw_s_last: db 'LAST', 0
 ffw_s_best: db 'BEST', 0
+ffw_s_who:  db 0, 0, 0, 0       ; (a name: ffw_name)
 ffw_s_noscore: db 'NO SCORE YET', 0
 ffw_s_dno1: db 'NO TABLE', 0
 ffw_s_dno2: db 'ON THIS DISK', 0
 ffw_s_osnd: db 'Sound', 0
 ffw_s_odl:  db 'The dot display', 0
-ffw_s_olater: db 'Not in this version', 0
-ffw_s_gk1:  db 'In the game:  the Shift keys (or Z and /) flip.  Space: the plunger.', 0
-ffw_s_gk2:  db 'The arrows nudge.  P pauses.  R: a new game.  Esc or F: back here.', 0
-ffw_s_ogrey: db 'Greyed: not in this version, or not on this display.  Enter: done', 0
+ffw_s_otilt: db 'Tilt', 0
+ffw_s_gk:   dw ffw_s_gk1, ffw_s_gk2, ffw_s_gk3, ffw_s_gk4
+ffw_s_gk1:  db 'In the game:  the Shift keys (or Z and /) flip.  Space: the plunger. ', 0
+ffw_s_gk2:  db 'The arrows nudge.  P pauses.  R: a new game.  Esc or F: back here.   ', 0
+ffw_s_gk3:  db 'In the game:  the Shift keys (or arrows) flip.  Space: the plunger.  ', 0
+ffw_s_gk4:  db 'Z, / and Up nudge.  P pauses.  R: a new game.  Esc or F: back here.  ', 0
+%if ffw_s_gk3 - ffw_s_gk2 != ffw_s_gk2 - ffw_s_gk1 || ffw_s_gk4 - ffw_s_gk3 != ffw_s_gk2 - ffw_s_gk1
+ %error "a line of keys is drawn over the other set's"
+%endif
+ffw_s_ogrey: db 'Greyed: not on this display.  '
+ffw_s_odone: db 'Enter: done', 0
 
 ffw_ablines: dw ffw_ab1, ffw_ab2, ffw_ab3, ffw_ab4, ffw_ab5, 0
 ffw_ab1:    db 'Floppy Flipper', 0
@@ -1848,12 +1926,25 @@ ffw_cfine:
     dw ffw_s_fine
     db 0, 0
 ffw_s_fine: db 'Fine scroll', 0
-ffw_olater: dw ffw_s_l0, ffw_s_l1, ffw_s_l2, ffw_s_l3, ffw_s_l4, 0
-ffw_s_l0:   db 'Balls a game', 0
-ffw_s_l1:   db 'Difficulty', 0
-ffw_s_l2:   db 'Tilt sensitivity', 0
-ffw_s_l3:   db 'Camera', 0
-ffw_s_l4:   db 'Flipper keys', 0
+ffw_rtilt:
+    dw 0, 0, 0, 0
+    dw ffw_rtilt_i, 3, 0
+ffw_rtilt_p: dw 0, 0
+ffw_rtilt_i: dw ffw_s_ti0, ffw_s_ti1, ffw_s_ti2
+ffw_s_ti0:  db 'Strict', 0
+ffw_s_ti1:  db 'Normal', 0
+ffw_s_ti2:  db 'Loose', 0
+ffw_tiltmap: db FFYO_STRICT, 0, FFYO_LOOSE
+ffw_cball5:
+    dw 0, 0, 0, 0
+    dw ffw_s_ball5
+    db 0, 0
+ffw_s_ball5: db 'Five balls a game', 0
+ffw_ckeys:
+    dw 0, 0, 0, 0
+    dw ffw_s_ckeys
+    db 0, 0
+ffw_s_ckeys: db 'The arrows flip', 0
 ffw_okeys:                      ; a letter, its proc
     db 's'
     dw ffw_k_snd
@@ -1865,6 +1956,12 @@ ffw_okeys:                      ; a letter, its proc
     dw ffw_k_ball
     db 'f'
     dw ffw_k_fine
+    db 't'
+    dw ffw_k_tilt
+    db 'g'
+    dw ffw_k_five
+    db 'k'
+    dw ffw_k_keys
     db 0
 
 %include "ffshart.inc"          ; the font (tools/ffshart.py)
@@ -1875,7 +1972,7 @@ ffw_okeys:                      ; a letter, its proc
 %define OS88UI_CHK              ; handed in by the spine's thunks
 %define OS88UI_RAD
 %include "os88ui.inc"
-%if (ffw_rsnd_p - ffw_rsnd) != OS88UI_RD_PITCH || (ffw_rdl_p - ffw_rdl) != OS88UI_RD_PITCH
+%if (ffw_rsnd_p - ffw_rsnd) != OS88UI_RD_PITCH || (ffw_rdl_p - ffw_rdl) != OS88UI_RD_PITCH || (ffw_rtilt_p - ffw_rtilt) != OS88UI_RD_PITCH
  %error "a radio group's record is not os88ui.inc's"
 %endif
 

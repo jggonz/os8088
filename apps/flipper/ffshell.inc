@@ -411,8 +411,9 @@ ff_shplay:
     xor al, 1
     mov [ff_nomus], al
     mov al, [ff_sh + FFSB_CFG + FFY_SET]
-    and al, FFS_RATE2 | FFS_FINE
-    mov [ff_set], al
+    mov ah, al                  ; (the high byte: the options, FFYO_*)
+    and ax, (0F0h << 8) | FFS_RATE2 | FFS_FINE
+    mov [ff_set], ax
     call ff_shselrec            ; the table selected: the file a launch reads
     jc .r
     call ff_shseln              ; (the one to open on: written after the game - a
@@ -731,8 +732,10 @@ ff_cfgload:
     mov cx, ax
     cmp ax, FFY_SIZE
     je .whole
-    cmp ax, FFY_SIZE20          ; (older ones, of twenty tables and of eight: the
-    je .whole                   ; rest of ours is empty)
+    cmp ax, FFY_SIZE680         ; (older ones, with one score a table, of twenty tables
+    je .whole                   ; and of eight: the rest of ours is empty)
+    cmp ax, FFY_SIZE20
+    je .whole
     cmp ax, FFY_SIZE8
     jne .def
 .whole:
@@ -930,6 +933,11 @@ ff_shadd:
     mov cx, FFYT_SIZE / 2
     xor ax, ax
     rep stosw
+    mov al, dl
+    call ff_shhi                ; (and its other scores)
+    mov cx, FFYH_SIZE
+    xor ax, ax
+    rep stosb
     mov di, bx
     mov cx, 4
     rep movsw                   ; (SI = the stem)
@@ -1046,6 +1054,14 @@ ff_shrec:
     mul ah
     add ax, ff_sh + FFSB_CFG + FFY_TAB
     mov bx, ax
+    ret
+
+; ff_shhi - AL = a record's number: DI = the rest of its three best (FFY_HI). Clobbers AX
+ff_shhi:
+    mov ah, FFYH_SIZE
+    mul ah
+    add ax, ff_sh + FFSB_CFG + FFY_HI
+    mov di, ax
     ret
 
 ; ff_shfname - BX = a record: [ff_fname] = its file's name, the one a launch

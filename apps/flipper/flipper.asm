@@ -1758,8 +1758,8 @@ ff_main:
 .m1:
     mov ax, [ff_fsi + FSI_SEG]
     mov [ff_link + FFL_VSEG], ax
-    mov al, [ff_set]
-    mov [ff_link + FFL_SET], al
+    mov ax, [ff_set]
+    mov [ff_link + FFL_SET], ax
     mov byte [ff_err], FFERR_ABI
     mov di, ff_link
     FF_VCALL FFV_INIT
@@ -2592,7 +2592,7 @@ FFVAR ff_inbr, 1                ; ff_groups is in the bracket
 FFVAR ff_nband, 1               ; bands of the VGA's picture that have come
 FFVAR ff_fsdisp, 1
 FFVAR ff_err, 1
-FFVAR ff_set, 1
+FFVAR ff_set, 2
 FFVAR ff_brow, 1
 FFVAR ff_nomus, 1               ; the music is off (U)
 FFVAR ff_cutin, 1               ; the music is cut away from the main song
