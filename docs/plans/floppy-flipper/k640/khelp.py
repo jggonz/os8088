@@ -134,7 +134,7 @@ def pages(H, F):
     p.tag("1", "turbo", "l")
     p.tag("2", "switch", "r")
     p.text(0, 15, 40, """<1> {TURBO}: with its card in, Space makes the machine faster and scores double. Turn it
-        off in time: overheated, scores are {HALVED} until it cools.""")
+        off in time: overheated, shots pay a {QUARTER} until it cools.""")
     p.text(0, 19, 40, "<2> {THE BIG RED SWITCH} saves one ball from the left side. The bug sets it again.")
     p.text(0, 21, 40, "Nudge too hard: {PARITY CHECK}, and the flippers are dead.")
     out.append(p)
