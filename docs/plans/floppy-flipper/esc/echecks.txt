@@ -1,0 +1,97 @@
+ESCAPEMENT: checks on the reference model (esim.py)
+
+(s) SPACE: the displays, the views of the flippers, every way 18 or more, every place a ball is let go: kept
+
+(a) THE HARD COUNTS: a ball still for 5 seconds with no key held; a step that ends inside a wall; a ball where the
+    launch cannot reach. Each must be 0. The player misses a quarter, and shakes the table.
+    140 a second, shaken: STUCK 0  TUNNEL 0  ESCAPE 0 in 12.1 hours (160 games, 1129 times back in time; pinched steps 11)
+    120 a second, shaken: STUCK 0  TUNNEL 0  ESCAPE 0 in 9.1 hours (110 games, 815 times back in time; pinched steps 9)
+    100 a second, shaken: STUCK 0  TUNNEL 0  ESCAPE 0 in 7.7 hours (110 games, 701 times back in time; pinched steps 8)
+
+(b) THE PLAYER WHO FUMBLES (tclumsy.js's), whole games, 15 minutes at most
+    misses 10%
+      the played table  a ball 144 s (10th 17, 90th 556, mean 226); a game 12.3 min; jobs a game 19; in 40 games midnights 127, won 65; lost left 40, middle  53; score 1237950
+      the model at 140  a ball 127 s (10th 22, 90th 501, mean 195); a game 10.6 min; jobs a game 15; in 40 games midnights 104, won 61; lost left 42, middle  66; score 1023800
+    misses 25%
+      the played table  a ball  51 s (10th 14, 90th 230, mean  88); a game  3.6 min; jobs a game  5; in 40 games midnights  36, won 16; lost left 25, middle  95; score 232850
+      the model at 140  a ball  51 s (10th 18, 90th 197, mean  86); a game  3.5 min; jobs a game  4; in 40 games midnights  27, won 13; lost left 26, middle  94; score 226700
+      the model at 120  a ball  63 s (10th 21, 90th 202, mean  95); a game  4.1 min; jobs a game  5; in 40 games midnights  32, won  9; lost left 16, middle 104; score 254400
+      the model at 100  a ball  45 s (10th 19, 90th 171, mean  72); a game  3.2 min; jobs a game  4; in 40 games midnights  16, won  5; lost left 22, middle  98; score 150550
+    misses 40%
+      the played table  a ball  33 s (10th 12, 90th 103, mean  46); a game  2.2 min; jobs a game  4; in 40 games midnights   9, won  2; lost left 20, middle 100; score 115800
+      the model at 140  a ball  35 s (10th 17, 90th 100, mean  48); a game  2.2 min; jobs a game  3; in 40 games midnights  10, won  2; lost left 18, middle 102; score 118400
+      the model at 120  a ball  39 s (10th 20, 90th  88, mean  48); a game  2.1 min; jobs a game  3; in 40 games midnights   5, won  0; lost left  7, middle 113; score 109650
+      the model at 100  a ball  38 s (10th 19, 90th  80, mean  45); a game  2.2 min; jobs a game  3; in 40 games midnights   5, won  0; lost left 14, middle 106; score 79100
+    misses 55%
+      the played table  a ball  23 s (10th 11, 90th  65, mean  32); a game  1.5 min; jobs a game  2; in 40 games midnights   2, won  0; lost left 24, middle  96; score 61800
+      the model at 140  a ball  27 s (10th 16, 90th  62, mean  35); a game  1.6 min; jobs a game  2; in 40 games midnights   1, won  0; lost left 10, middle 110; score 49850
+      the model at 120  a ball  33 s (10th 16, 90th  66, mean  37); a game  1.6 min; jobs a game  2; in 40 games midnights   4, won  0; lost left  7, middle 113; score 57600
+      the model at 100  a ball  26 s (10th 18, 90th  56, mean  33); a game  1.5 min; jobs a game  1; in 40 games midnights   0, won  0; lost left 11, middle 109; score 31750
+    at 140, missing 10%, a minute: FLIP 1 20.0, FLIP 0 14.0, TARGET 12.5, FLIP 2 10.9, CUP 9.3, WHEEL 0 7.0, KEY 3.8, POINTS 3.8, WHEEL 1 3.5, FLIP 3 2.9, STROKE 2.7, RAIL 2.3, MOUSE 2.2, HEAD 1.9, PICK 1.9, HOOT 1.8, BOB 1.7, JOB 1.5, CUCKOO 1.5, VANE 1.4, LEVER 2 1.2, TURNBACK 1.1, FORWARD 1.1, HOME 1.1, SPIN 1.1, DRAIN 1.0, GRAB 1.0, TRAP 1.0, SONG 1.0, SONGEND 1.0, UNDER 0.9, POPUP 0.9, LEVER 1 0.9, HUNT 0.7, LEVER 0 0.7, LATCHED 0.7, UNLATCHED 0.7, MICE 0.7, UP 0.7, STRIKE 0.6, OUTLANE 0.6, CAUGHT 0.5, ROLLBACK 0.4, LAUNCH 0.3, LOST 0.3, MIDNIGHT 0.2, SERVE 0.2, BIRD 0.2, SLIP 0.2, ROUND 0.2, RUNS 0.1, SPRING 0.1, MISSED 0.1, GAMEOVER 0.1, SAVED 0.0
+    140 a second, the same games: STUCK 0  TUNNEL 0  ESCAPE 0 in 18.3 hours (280 games, 1599 times back in time; pinched steps 16)
+    120 a second, the same games: STUCK 0  TUNNEL 0  ESCAPE 0 in 6.0 hours (120 games, 587 times back in time; pinched steps 2)
+    100 a second, the same games: STUCK 0  TUNNEL 0  ESCAPE 0 in 5.0 hours (120 games, 478 times back in time; pinched steps 1)
+
+(c) WHAT EACH FLIPPER HITS FIRST (taim.js), % of flips over the whole of the ball's roll, at three speeds. `drain`: too soon
+    or too late, and lost; `box` at the played table is the lid touched, here the lid taken.
+    top    the played table  cup 51, box 20, clock 18, none 7, squeak 3, about 1
+           the model at 140  cup 50, box 20, about 17, none 7, squeak 6
+           the model at 120  cup 52, box 18, about 17, squeak 6, none 5
+           the model at 100  cup 50, box 21, about 18, none 7, squeak 4, gear1 1
+    claw   the played table  gear1 19, clock 17, hunt 17, none 16, bob 13, squeak 7, whirl 3, drain 3, gear0 2, cup 1, box 1
+           the model at 140  hunt 19, gear1 17, none 16, clock 14, bob 13, drain 7, squeak 5, whirl 4, gear0 2, owl 1, cup 1, box 1
+           the model at 120  hunt 17, gear1 17, bob 14, drain 13, clock 9, squeak 9, none 7, cup 4, key 3, whirl 2, box 2, gear0 2, owl 1
+           the model at 100  hunt 17, gear1 17, none 15, bob 13, clock 12, squeak 7, drain 6, gear0 4, whirl 3, key 3, cup 1, box 1
+    left   the played table  drain 31, gear1 21, rail 17, none 12, key 9, gear0 6, bob 2, clock 1, whirl 1
+           the model at 140  drain 30, gear1 20, rail 15, none 14, key 10, gear0 7, cup 1, hunt 1, bob 1
+           the model at 120  drain 35, rail 21, gear1 20, none 13, key 8, bob 2, hunt 1
+           the model at 100  drain 39, gear1 21, rail 20, key 9, none 8, bob 1, hunt 1
+    right  the played table  drain 35, gear0 24, lever 17, none 11, key 4, gear1 2, clock 2, box 2, spin 1, squeak 1, rail 1, bob 1
+           the model at 140  drain 32, gear0 25, none 18, lever 13, key 5, squeak 3, gear1 2, bob 1, box 1
+           the model at 120  drain 33, lever 26, gear0 21, none 13, key 4, spin 1, rail 1
+           the model at 100  drain 38, gear0 25, lever 23, none 8, key 4, gear1 1
+
+(d) CATCHES (tcradle.js): a flipper held up, 40 balls come at it from its usual side; three seconds later it lies there
+    claw   the played table 38 of 40; the model 38 at 140, 38 at 120, 38 at 100
+    top    the played table 38 of 40; the model 35 at 140, 36 at 120, 36 at 100
+    left   the played table 36 of 40; the model 33 at 140, 35 at 120, 34 at 100
+    right  the played table 35 of 40; the model 32 at 140, 34 at 120, 32 at 100
+
+(e) THE BOX'S THROW on to her claw: at its own speed (230 units a second) and six round it, 216 to 236
+    140 a second: its own lands and can be held; of the six, 6 land on it and 6 can be held there
+    120 a second: its own lands and can be held; of the six, 6 land on it and 6 can be held there
+    100 a second: its own lands and can be held; of the six, 6 land on it and 6 can be held there
+
+(f) THE STORY: tstory.js's 12 cases and 4 more hold at 140, 120 and 100 a second
+
+(g) THE HOLDS: how long each clip is shown, steps, against its own length (whole frames of the display, twelve a second)
+    140 a second: stopped 187 of 187, wound 187 of 187, run 164 of 164, lid 336 of 336, midnight 420 of 420, runs 490 of 490, missed 187 of 187, tilt 234 of 234
+    120 a second: stopped 160 of 160, wound 160 of 160, run 140 of 140, lid 288 of 288, midnight 360 of 360, runs 420 of 420, missed 160 of 160, tilt 200 of 200
+    100 a second: stopped 134 of 134, wound 134 of 134, run 117 of 117, lid 240 of 240, midnight 300 of 300, runs 350 of 350, missed 134 of 134, tilt 167 of 167
+
+(h) TIME TURNED BACK: a place kept every 4th step, 164 of them (4 bytes each: 656 bytes), and the ball moved between them
+    140 a second: 157 times; the longest 644 steps, 4.60 s (161 places); never more than 22.9 units from the way it came;
+        let go with 0.51 of the speed it had (median; 10th 0.49, 90th 0.52); inside something 0 times
+    120 a second: 159 times; the longest 552 steps, 4.60 s (138 places); never more than 18.0 units from the way it came;
+        let go with 0.51 of the speed it had (median; 10th 0.47, 90th 0.52); inside something 0 times
+    100 a second: 132 times; the longest 460 steps, 4.60 s (115 places); never more than 18.2 units from the way it came;
+        let go with 0.50 of the speed it had (median; 10th 0.41, 90th 0.52); inside something 0 times
+
+(i) INTEGERS: 1584088 steps with every product inside 32 bits and every state word and constant inside 16
+(j) WHAT A STEP ENTERS. Of all steps: a loose ball 73%, on the rail 7%, held 20%. Of a loose ball's steps: a flipper's band
+    33% (the pair at the foot 12%), with a flipper off its rest 13%; the pendulum's sweep 1.5%, a wheel's region 1.2%, the cuckoo's 0.3%;
+    a new region 1.6%; the mice's box 0.2%; an event 1.5%; the end of a tenth 8.3%; a place kept 25%; the latch shut 20%
+    Of the rail's steps, over a join 5.8%
+(k) THE ARITHMETIC, a step, mean and worst: results scaled down and rounded (each is one product, or the sum of two), and
+    cells of the map looked at
+    a flipper strikes        0.5% of steps; 16.5, 34 rounded; 2.0,  3 cells
+    a wheel                  0.1% of steps; 13.0, 13 rounded; 2.0,  3 cells
+    the bob                  0.0% of steps; 10.0, 15 rounded; 2.0,  3 cells
+    a wall or a thing hit    1.0% of steps;  3.4, 19 rounded; 3.2, 23 cells
+    a flipper near          23.8% of steps;  2.7, 23 rounded; 2.0, 23 cells
+    the rail                 7.4% of steps;  2.0,  4 rounded; 0.0,  0 cells
+    held                    19.5% of steps;  0.0,  4 rounded; 0.0,  1 cells
+    nothing near            47.6% of steps;  0.0, 13 rounded; 2.0,  2 cells
+(l) THE STATE: 198 bytes (words, and 6 dwords), and the ring's 656
+
+ALL HARD CHECKS PASS

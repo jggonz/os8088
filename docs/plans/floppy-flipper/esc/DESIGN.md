@@ -26,7 +26,7 @@ begins, a little harder. 320 x **640** world pixels. Four flippers: left, right,
 
 | id | what | rule |
 |---|---|---|
-| launch | a sprung shaft | any flipper key or Space held winds it (0.9 s to full), let go it throws: along `trace` over the clock, on to the floor at (232, 24) going left at 90 to 420 units a second. The ball cannot be hit on the way |
+| launch | a sprung shaft | any flipper key or Space held winds it (0.9 s to full), let go it throws: along `trace` over the clock, on to the floor at (232, 24) going left at 26 to 80 units a second and down at 180 (MODEL.md: the played ball starts inside the dome's wall and loses the rest of its speed on its first step). The ball cannot be hit on the way |
 | rail | a ball that RIDES | four pieces: `up`, `siding`, `left`, `right`. One place `s` and one speed `v`; gravity 0.72 along the slope, a little drag; it can roll back, through the points, down either way it could have come up, and off the foot of `up` or `siding` on to the floor |
 | points | the way on, at the top of `up` and `siding` | held by the lever last struck; under a riding ball a flipper key pressed throws them, left to `left`, right to `right` |
 | trapdoors | `box` on `left`, `claw` on `right` | open: a riding ball drops there with an eighth of its speed. Levers: 0 the music box (points left, its trap open), 1 the owl (points right, her trap open), 2 the clock (points right, trap shut). The box's trap is shut while a song plays |
@@ -38,7 +38,7 @@ begins, a little harder. 320 x **640** world pixels. Four flippers: left, right,
 | music box | its lid and its drawer | holds the ball 2.4 s, the lid's clip among them; the flipper keys choose one of three songs from the first moment, the clip too, and it is thrown on to the claw |
 | latch | a wall over the left drop | shut for a time when the three mice are caught |
 | catch | the foot of the left drop | armed (ball save, or a turn back held) it holds the ball where it is seen; a save springs it up the lane; a turn back holds 0.9 s and then time runs back |
-| turn back | time in reverse | the ball goes back along its own way for 4.58 s (five turns of its clip, so that it ends on the first picture): a ring of places kept as it plays. Nothing collides, nothing scores; the runs that turn, turn the other way; then it is let go with half the speed it had there. From the middle drain it begins at once |
+| turn back | time in reverse | the ball goes back along its own way for 4.58 s (five turns of its clip, so that it ends on the first picture; 4.60 s in whole frames): a ring of places kept as it plays. Nothing collides, nothing scores; the runs that turn, turn the other way; then it is let go with half the speed it had there. From the middle drain it begins at once |
 | vane, spinner, `round` | gates that only notice | |
 
 **The base's own**, kept from Event Horizon's model: gravity, bounce, flippers'
