@@ -115,7 +115,7 @@ def run(card, images):
         for k, v in met.items():
             if not v and k != "long":
                 bad += 1; said.append("%s was never met" % k)
-        m.run(); m.key("Escape"); m.advance(frames=30)
+        m.run(); m.key("Escape")
     for s in said:
         print("     WRONG  " + s)
     print("==== %s: %s" % (card, "the animation is the travel's" if not bad else "%d IMAGES WRONG" % bad))

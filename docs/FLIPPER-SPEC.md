@@ -6362,10 +6362,10 @@ On the merged tree (with 89 to 93), MartyPC, one run each:
 
 | bytes | |
 |---|---|
-| the engine | 21,136 and a table's room |
+| the engine | 21,152 and a table's room |
 | the video modules: VGA, CGA, Hercules | 43,136, 44,080, 53,856 |
 | 640K's code | 15,476; of the table's room some 1,040 are left on the VGA, 1,380 on the others |
-| `FLIPPER.O88`, `EVENTHZN.FFT`, `640K.FFT` | 73,801, 272,384, 279,552 |
+| `FLIPPER.O88`, `EVENTHZN.FFT`, `640K.FFT` | 73,849, 272,384, 279,552 |
 | clusters of a 360KB disk's 354 | Event Horizon's 342, 640K's 349 |
 
 **The last game's score stands through 640K's attract** (`ffka_begin` resets the model and keeps
