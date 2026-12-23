@@ -250,18 +250,40 @@ ffp_rules_all:
     FR_ADD 500
     ret
 .drop:
+    cmp word [ffs_fin], 0       ; (2500 in the Singularity too)
+    je .dr0
+    FR_ADD 2500 - 500
+.dr0:
     call .target
     add word [ffs_bonus], 2
     cmp word [ffs_drops], 0
     jne .dr1
-    FR_ADD 5000
-    mov word [ffs_lock_lit], 1
     mov ax, [ffq + FFQ_DROP_RESET]
     mov [ffs_drop_t], ax
     mov byte [ffp_busy], 1
+    mov al, 7
+    call .finjack               ; a jackpot of the Singularity's, or a lock lit
+    jnz .dr1
+    FR_ADD 5000
+    mov word [ffs_lock_lit], 1
     FP_EMIT FFEV_HORIZON
 .dr1:
     jmp .next
+; fin_jackpot(): AL = FFEV_FINALE's argument, a lit shot's. ZF = 1: no Singularity
+; runs and nothing is done; else 10,000, and the hole is worth as much more
+.finjack:
+    cmp word [ffs_fin], 0
+    je .fj9
+    FP_EMIT FFEV_FINALE, al
+    FP_EMIT FFEV_JACKPOT, 3
+    FR_ADD 10000
+    cmp word [ffs_fin_v], 60000
+    jae .fj8
+    add word [ffs_fin_v], 10000
+.fj8:
+    or al, 1                    ; (ZF = 0)
+.fj9:
+    ret
 .toplane:
     FR_ADD 500
     cmp word [ffs_skill_t], 0   ; THE FIRST top lane after a launch settles
@@ -315,6 +337,8 @@ ffp_rules_all:
     mov ax, [ffp_arg]
     cmp ax, [ffs_orb_side]
     je .ar9
+    cmp word [ffs_fin], 0       ; (the Singularity: 10,000 whichever it was)
+    jne .ar3
     mov ax, 1000
     mov bx, [ffs_last_orbit]
     or bx, bx
@@ -332,16 +356,24 @@ ffp_rules_all:
 .ar2:
     add [ffp_add], ax
     adc word [ffp_add + 2], 0
+.ar3:
     mov ax, [ffs_orb_side]
     mov [ffs_last_orbit], ax
     add word [ffs_bonus], 3
     FP_EMIT FFEV_ORBIT_DONE, al
+    mov al, [ffs_orb_side]
+    add al, 5
+    call .finjack
 .ar9:
     xor ax, ax
     mov [ffs_orb_t], ax
     mov [ffs_orb_t + 2], ax
     jmp .next
 .rampdone:
+    add word [ffs_bonus], 5
+    mov al, 4
+    call .finjack
+    jnz .rd3
     cmp word [ffs_mode], 3
     jne .rd1
     FR_ADD 12500
@@ -350,9 +382,30 @@ ffp_rules_all:
     FR_ADD 2500
 .rd2:
     mov word [ffs_hole_lit], 1
-    add word [ffs_bonus], 5
+.rd3:
     jmp .next
 .hole:
+    cmp word [ffs_fin], 0       ; THE OPEN HOLE takes a probe of the Singularity's,
+    je .h0                      ; and pays for it - not in a tilt
+    xor ax, ax
+    cmp [ffs_tilted], ax
+    je .hf1
+    mov [ffs_fin_v], ax
+.hf1:
+    mov ax, [ffs_fin_v]
+    add [ffp_add], ax
+    adc word [ffp_add + 2], 0
+    FP_EMIT FFEV_FINALE, 8
+    FP_EMIT FFEV_JACKPOT, 4
+    call .finend
+    jmp .next
+.finend:                        ; that probe is done: the next, no tilt on it
+    inc word [ffs_fin]
+    xor ax, ax
+    mov [ffs_tilted], ax
+    mov [ffs_tilt_m], ax
+    ret
+.h0:
     cmp word [ffs_lock_lit], 0
     je .h1
     mov word [ffs_lock_lit], 0
@@ -364,10 +417,22 @@ ffp_rules_all:
     FP_EMIT FFEV_LOCK, al
     cmp word [ffs_locks], 3
     jne .h9
-    mov word [ffs_locks], 0
     FR_ADD 100000
     FP_EMIT FFEV_SINGULARITY
     FP_EMIT FFEV_JACKPOT, 2     ; (the Singularity's 100,000)
+    mov word [ffs_fin], 1       ; ...AND IT BEGINS (FLIPPER-SPEC 94): the three are
+    mov ax, [ffs_score]         ; let go one at a time (ffp_held, ffp_free). No mode
+    mov [ffs_fin_s0], ax        ; runs in it, no save, no skill shot
+    mov ax, [ffs_score + 2]
+    mov [ffs_fin_s0 + 2], ax
+    xor ax, ax
+    mov [ffs_fin_v], ax
+    mov [ffs_fin_v + 2], ax
+    mov [ffs_hole_serve], ax
+    mov [ffs_mode], ax
+    mov [ffs_mode_t], ax
+    mov [ffs_save_t], ax
+    mov [ffs_skill_t], ax
     jmp .next
 .h1:
     cmp word [ffs_hole_lit], 0
@@ -442,6 +507,12 @@ ffp_rules_all:
 .ng1:
     jmp .next
 .drain:
+    cmp word [ffs_fin], 0       ; a probe lost is no ball lost
+    je .dn0
+    call .finend
+    call ffp_fint
+    jmp .next
+.dn0:
     cmp word [ffs_save_t], 0
     je .dn1
     cmp word [ffs_tilted], 0
@@ -503,4 +574,15 @@ ffp_rules_all:
     add [ffs_score], ax
     adc [ffs_score + 2], dx
 .r:
+    cmp word [ffs_fin], 4       ; the Singularity's total, as it stands
+    jne .rr
+    cmp word [ffs_state], FFST_DRAINED
+    jne .rr
+    mov ax, [ffs_score]
+    mov dx, [ffs_score + 2]
+    sub ax, [ffs_fin_s0]
+    sbb dx, [ffs_fin_s0 + 2]
+    mov [ffs_fin_v], ax
+    mov [ffs_fin_v + 2], dx
+.rr:
     ret

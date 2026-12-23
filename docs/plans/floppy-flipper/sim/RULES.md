@@ -11,6 +11,7 @@ times a second. The first row that applies is the objective.
 
 | state | objective | lamp that blinks |
 |---|---|---|
+| the Singularity: a probe in play | the lit shots, then the open hole (which probe of three; what the hole pays now) | the ramp's arrow, both orbits' arrows, the jackpot lamp |
 | ball in the plunger lane | hold Space to the notch that sends the ball to the blinking top lane, and let go (the lower display shows which lane, and where the pull is aimed) | that top lane |
 | a mode is running | the mode's one thing to do, with seconds left | the mode's shots |
 | a lock is lit | shoot the hole to lock probe N of 3 | the next lock lamp, the jackpot lamp |
@@ -31,7 +32,7 @@ times a second. The first row that applies is the objective.
   **lights a lock**, and the bank resets.
 - **The hole, with a lock lit,** locks the probe: 5,000, the ball stays in
   the hole and a new one is served to the plunger. No ball is lost. The
-  **third lock is the Singularity**: 100,000, and the locks start again.
+  **third lock is the Singularity**: 100,000, and the finale below.
 - A lit lock is taken before an open hole. The hole with neither is 1,000.
 - **Top lanes**: 500 each and its light stays on; the flippers move the
   lights (lane change). All three: 2,000, the lights clear, and the
@@ -112,6 +113,57 @@ again during a mode; the next mode then replaces it.
 wormhole, the length of each one's clip on the display - **the play clocks
 stop**: a mode's time, the ball save and the skill shot lose nothing to a
 hold.
+
+## The Singularity (what the third lock begins)
+
+The three locked probes are let go **one at a time**, each from the place it is
+drawn beside the hole, the right-hand one first, and the hole is open.
+
+1. The third lock pays its 5,000 and its 100,000 as it always has. A mode that is
+   running ends, with no award and nothing said. The ball save and the skill shot
+   end too: there is neither in the finale.
+2. The hole holds the ball for its 3.0 seconds (the clip). A **beat** of 1.5 seconds
+   follows, and the first probe is let go. The kickback is lit for it, as for a ball.
+3. **While a probe is in play:**
+
+| shot | pays |
+|---|---|
+| the ramp, either orbit, all seven of HORIZON (the bank stands up again) | a jackpot: 10,000 |
+| a HORIZON target | 2,500 |
+| **the hole** | 20,000, and 10,000 more for each jackpot this probe has made, to 60,000 |
+
+   Everything else pays what it always does. The ramp opens no mode, HORIZON
+   lights no lock, an orbit is 10,000 whichever side the last one was.
+4. **A probe ends** when it drains or falls into the hole. Falling in on purpose is
+   the big award: it pays, and the probe is spent (3.0 seconds of the clip). A drain
+   pays nothing. Then the beat, and the next probe. The display says which.
+5. A **tilt** ends the probe in play. It pays nothing, not even for the hole, and the
+   next probe has its flippers and a clean meter.
+6. After the third: **the total**, everything the score has gained since the third
+   lock, for 4 seconds; a flipper or the plunger ends it after 2. The locks are at 0
+   and **the same ball number** is served at the plunger, with its save. The ball's
+   bonus, the multiplier, the lit top lanes, an open hole and the modes' order are as
+   they were or as the finale left them. A finale never ends a ball.
+
+**What it is worth.** Played by the autoplayer, which aims at nothing, the total was
+146,000 to 392,000 over 12 games, median 214,000; a ball of its own is 26,000 (median)
+or 66,000 (the best quarter). So 3 to 4 times a good ball, half of it the 100,000. A
+player who makes four jackpots with every probe and puts each in the hole takes
+405,000.
+
+**Why these.** Four shots are lit and not the moon: the autoplayer hits the moon 5
+times a ball. The hole's pay GROWS because a flat one would be best taken at once: the
+choice is one more shot, or the hole now. It starts at two jackpots because a probe
+falls in by itself more often than it drains (106 of 132).
+
+**How a probe is let go** was looked for and is proved like the plunger's launches
+(`checks.txt` (p), at 140, 120, 100 and 70 steps a second). It has a push down of half a
+unit a step and the middle one a little to the left; the hole does not pull or take it
+for 0.8 s. The first falls on the right flipper, the other two on the left, mid-way
+along it, 1.1 s later, and meets nothing on the way. Held up, that flipper catches it. A
+flip sends it back up the table in a window of 170 ms or more. Of 1,800 falls with the
+flippers worked at random none reached the drain or the hole first. A nudge on the way
+down is the player's own: one can put the ball between the flippers.
 
 ## The display's clips
 

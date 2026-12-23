@@ -2618,12 +2618,19 @@ ffv_v_pal:
     mov [ffv_peng], es
     call ffv_pset
     jmp .out
+.told:
+    call ffv_cycset
+    jmp .out
 .old:
     or al, al
-    jnz .nt
+    jnz .nt0
     xor ch, ch
     add [ffv_now], cx
     mov [ffv_tick], cx
+    jmp short .nt
+.nt0:
+    cmp al, FFVP_CYC
+    je .told
 .nt:
     cmp ah, FFVP_HOLD
     jne .go
@@ -2700,6 +2707,56 @@ ffv_v_pal:
 .out:
 ..@ffv_t_pal1:
     FF_VERB_OUT
+
+; ffv_cycset - FFVP_CYC (FLIPPER-SPEC 94.3): ES:SI = FFCY_*. The cycle's turn and
+; its period, and its doubled run made again from the colours asked for, at the light
+; asked for. ITS CLOCK IS NOT TOUCHED: the step that is due is due when it was, and
+; takes the new run to the DAC. Clobbers all but DS
+ffv_cycset:
+    mov bl, [es:si + FFCY_NO]
+    xor bh, bh
+    cmp bx, [ffv_ncyc]
+    jae .r
+    shl bx, 1
+    mov al, [es:si + FFCY_PER]
+    xor ah, ah
+    mov [ffv_cper + bx], ax
+    mov di, [ffv_run + bx]      ; DI = its run
+    mov ax, bx
+    shl bx, 1
+    add bx, ax
+    add bx, ffv_cyc             ; BX = its record
+    mov al, [es:si + FFCY_TURN]
+    mov [bx + 2], al
+    mov al, 3
+    mul byte [bx + 1]
+    mov cx, ax                  ; CX = its colours' bytes
+    mov dl, [es:si + FFCY_LEVEL]
+    mov si, [es:si + FFCY_COL]
+    or si, si
+    jnz .c
+    mov al, 3                   ; (the file's own)
+    mul byte [bx]
+    mov si, ax
+    add si, ffv_pal
+    push ds
+    pop es
+.c:
+    mov bx, cx
+.b:
+    mov al, [es:si]
+    inc si
+    mul dl
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    mov [di + bx], al           ; (twice over)
+    mov [di], al
+    inc di
+    loop .b
+.r:
+    ret
 
 ; ffv_cycs - the cycles of the mask DL, those whose colours the window still
 ; has room for, each stepped to where the time has it. Clobbers AX, BX, CX,
