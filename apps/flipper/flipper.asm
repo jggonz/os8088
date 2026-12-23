@@ -66,7 +66,7 @@ FF_SCRATCH  equ 48000 + 1024    ; the VGA's band buffer: a band and its read
 ; the first frame, plus what is held only while it loads): the pre-check's
 FF_NEEDKB_VGA  equ 252
 FF_NEEDKB_CGA  equ 310
-FF_NEEDKB_HERC equ 386
+FF_NEEDKB_HERC equ 392
 FF_RELWAIT  equ 9               ; ticks the launching key gets to come up
 
 ; the launch's answers ([ff_err]), each a sentence in the window and a toast
@@ -577,9 +577,14 @@ ff_load:
     call ff_inline
     jc .fail
     mov word [ff_link + FFL_CLIPO], 0FFFFh
-    cmp byte [ff_card], FFK_HERC ; ...and its clips, in a claim of their own
-    je .noclip                  ; (the Hercules has none left: they ride its
-    mov al, FFC_SCENES          ; picture, ff_load6845)
+    mov word [ff_hp2], 0
+    cmp byte [ff_card], FFK_HERC ; ...and its clips, in a claim of their own -
+    jne .clipc                  ; but the Hercules has none left (ff_hclips)
+    call ff_hclips
+    jc .fail
+    jmp short .noclip
+.clipc:
+    mov al, FFC_SCENES
     mov dl, 1
     call ff_getchunk
     jc .fail
@@ -639,8 +644,27 @@ ff_load:
 ff_load6845:
     mov al, FFC_BALL            ; the frames as the file holds them
     xor dl, dl
+    cmp word [ff_hp2], 0
+    jne .bh
     call ff_getchunk
     jnc .b1
+    ret
+.bh:                            ; (the Hercules: in the picture's second
+    mov byte [ff_err], FFERR_TABLE ; claim, which is empty until its band is
+    call ff_find                ; read - a claim of their own would be a ninth)
+    jc .bhr
+    mov ax, [ff_ent + FFD_ULEN]
+    cmp ax, [ff_hlen]
+    ja .bhbad
+    mov dx, [ff_hp2]
+    mov ax, [ff_hlen]
+    add ax, 1024
+    call ff_rdchunk
+    jnc .b1
+.bhr:
+    ret
+.bhbad:
+    stc
     ret
 .b1:
     mov [ff_raw], dx
@@ -699,8 +723,11 @@ ff_load6845:
     mov cx, ax
 .s1:
     FF_LCALL FFLD_SHIFT
-    mov dx, [ff_raw]            ; the raw frames are done with
+    mov dx, [ff_raw]            ; the raw frames are done with (the Hercules's
+    cmp dx, [ff_hp2]            ; were in the picture's claim: nothing to give
+    je .nodrop                  ; back)
     call ff_dropclaim
+.nodrop:
     mov cx, [ff_ppar]           ; ...and the pose store, behind the blur frames
     jcxz .nop
     mov dx, [ff_link + FFL_BALL1]
@@ -743,16 +770,6 @@ ff_load6845:
     call ff_getent
     jc .r
     mov [ff_link + FFL_IMG0], dx
-    cmp byte [ff_card], FFK_HERC ; the Hercules's clips follow its picture's
-    jne .nc                     ; first band, in that band's claim
-    mov [ff_link + FFL_CLIPS], dx
-    mov ax, [ff_ent + FFD_B]
-    mov cx, 80
-    push dx
-    mul cx
-    pop dx
-    mov [ff_link + FFL_CLIPO], ax
-.nc:
     mov [ff_link + FFL_IMG1], dx
     mov word [ff_link + FFL_SPLIT], 0FFFFh
     cmp byte [ff_two], 0
@@ -763,7 +780,16 @@ ff_load6845:
     push ds
     pop es
     rep movsw
+    mov dx, [ff_hp2]            ; (the Hercules: its claim was made with the
+    or dx, dx                   ; clips', ff_hclips - the band below them)
+    jz .own
+    mov ax, [ff_hlen]
+    add ax, 1024
+    call ff_rdchunk
+    jmp short .got
+.own:
     call ff_getent
+.got:
     jc .r
     mov [ff_link + FFL_IMG1], dx
     mov ax, [ff_ent + FFD_A]
@@ -773,6 +799,66 @@ ff_load6845:
     mov [ff_link + FFL_POSE], dx
 .ok:
     clc
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; ff_hclips - THE HERCULES'S CLIPS ARE THE TABLE'S ONE COPY (FLIPPER-SPEC 56):
+; the chunk every card reads, which the others have a claim for. A Hercules
+; launch holds eight claims without one (SPEC.md 50), so THE PICTURE'S SECOND
+; BAND'S CLAIM IS MADE NOW, with room behind the band for the clips:
+;       the band (its bytes), a cluster for its read,
+;       the clips, a cluster for theirs
+; and the clips are read into a segment over that tail (OSAPI_SEG, SEG_SUB:
+; nothing here adds to a segment) - first, as the file has them first, so a
+; launch's reads still run forward. The band's own place stays empty until
+; the picture is read: THE RAW BALL FRAMES ARE READ THERE (ff_load6845),
+; which is the claim the early one would otherwise have made a ninth.
+; (The clips rode the first band's own chunk: a second copy of 15.8KB in the
+; file, without the tilt's.) CF = 1 and [ff_err]
+; -----------------------------------------------------------------------------
+ff_hclips:
+    mov byte [ff_err], FFERR_TABLE
+    mov al, FFC_ART
+    mov dl, 1
+    call ff_find
+    jc .r
+    mov ax, [ff_ent + FFD_ULEN]
+    test al, 15                 ; (80 bytes a line: whole paragraphs)
+    jnz .bad
+    mov [ff_hlen], ax
+    mov al, FFC_SCENES
+    mov dl, 1
+    call ff_find
+    jc .r
+    mov byte [ff_err], FFERR_MEM
+    mov ax, [ff_hlen]
+    add ax, 2 * 1024 + 15
+    jc .bad
+    add ax, [ff_ent + FFD_ULEN]
+    jc .bad
+    mov cl, 4
+    shr ax, cl
+    mov bl, MEMP_CLAIM
+    call OSAPI_MEM_P
+    jc .r
+    mov [ff_hp2], dx
+    call ff_addclaim
+    mov ax, [ff_hlen]
+    add ax, 1024
+    mov cl, 4
+    shr ax, cl
+    mov bl, SEG_SUB
+    call OSAPI_SEG              ; DX = a segment over the claim's tail
+    jc .r
+    mov [ff_link + FFL_CLIPS], dx
+    mov word [ff_link + FFL_CLIPO], 0
+    mov ax, [ff_ent + FFD_ULEN]
+    add ax, 1024
+    mov byte [ff_err], FFERR_TABLE
+    jmp ff_rdchunk              ; (ff_ent is the clips')
+.bad:
+    stc
 .r:
     ret
 
@@ -1535,7 +1621,9 @@ ff_vgaart:
     shr cx, 1
     mov es, [ff_scr]
     mov ax, [ff_fsi + FSI_SEG]
+..@ff_t_up0:
     FF_LCALL FFLD_UPLOAD
+..@ff_t_up1:
     mov ax, [ff_ent + FFD_A]    ; THE PLAYER WATCHES IT COME (FLIPPER-SPEC 20):
     add ax, [ff_ent + FFD_B]    ; each band of the table shown as it lands,
     cmp ax, 600                 ; its last line at the glass's foot - the
@@ -1644,6 +1732,8 @@ FFVAR ff_ppar, 2                ; ...and the pose store's behind them (0: none)
 FFVAR ff_next, 4                ; where the table's next read would follow
 FFVAR ff_ent, FFD_SIZE          ; a directory entry
 FFVAR ff_ent2, FFD_SIZE         ; ...and one kept across the load module's drop
+FFVAR ff_hp2, 2                 ; the Hercules's picture's second claim, made
+FFVAR ff_hlen, 2                ; early with its clips (ff_hclips); its band's bytes
 FFVAR ff_cur, FSEQ_SIZE         ; the table file's read cursor
 FFVAR ff_fsi, FSI_SIZE
 FFVAR ff_kmap, 16

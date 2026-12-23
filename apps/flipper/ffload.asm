@@ -12,8 +12,8 @@
 ; its own and writes nothing through CS.
 ;
 ; PORTED: the upload is apps/1942/video.inc n_loadgfx's way - one sequencer
-; write a plane - but the file already holds each band as four planes
-; (FLIPPER-SPEC 6.5), so a plane is one REP MOVSB and not a stride-4 loop.
+; write a plane and a stride-4 loop: the file holds each band in PIXEL
+; order, which packs a third smaller than four planes (FLIPPER-SPEC 56).
 ; NEW: the shifted copies (FFLD_SHIFT). Bonanza's frames were locked to the
 ; ball's x, so it never shifted one.
 ; =============================================================================
@@ -258,9 +258,14 @@ ffl_rows:
     ret
 
 ; -----------------------------------------------------------------------------
-; FFLD_UPLOAD - ES = a band of VGA art, four planes of CX bytes each from
-; offset 0; AX = the video segment, DI = the band's first address. One
-; sequencer write and one REP MOVSB a plane
+; FFLD_UPLOAD - ES = a band of VGA art IN PIXEL ORDER from offset 0 (a byte a
+; pixel, as the picture has them: FLIPPER-SPEC 6.5), CX = its bytes a plane
+; (a quarter of it); AX = the video segment, DI = the band's first address.
+; THE PIXELS ARE DEALT TO THE PLANES: one sequencer write a plane, then every
+; fourth byte from that plane's first - MOVSB and ADD SI, DX (3), eight to a
+; LOOP: 21 clocks a byte and the loop's 17 over eight, where a plane stored
+; whole went as REP MOVSW at 8.5. The band packs a third smaller for it
+; (FLIPPER-SPEC 56 has both sides measured).
 ; -----------------------------------------------------------------------------
 ffl_v_upload:
     FF_VERB_IN
@@ -268,24 +273,43 @@ ffl_v_upload:
     push es
     pop ds                      ; DS = the band
     mov es, ax
-    xor si, si
     mov bx, cx                  ; BX = bytes a plane
     mov bp, di
     mov ah, 1                   ; AH = the plane's map mask
+    xor si, si                  ; SI = the plane's first pixel
 .plane:
+    push si
     mov dx, 3C4h
     mov al, 2
     out dx, ax
     mov di, bp
+    mov dx, 3                   ; (the three pixels that are other planes')
+    mov cx, bx
+    and cx, 7
+    jz .eights
+.one:
+    movsb
+    add si, dx
+    loop .one
+.eights:
     mov cx, bx
     shr cx, 1
-    rep movsw
-    jnc .even
+    shr cx, 1
+    shr cx, 1
+    jz .next
+.eight:
+%rep 8
     movsb
-.even:
+    add si, dx
+%endrep
+    loop .eight
+.next:
+    pop si
+    inc si
     shl ah, 1
     cmp ah, 10h
     jb .plane
+    mov dx, 3C4h
     mov ax, 0F02h               ; all four planes again
     out dx, ax
     FF_VERB_OUT
