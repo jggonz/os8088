@@ -21,7 +21,7 @@ function common(t, asks) {
     if (g.bird && g.t > g.birdt) { g.bird = 0; g.set('bird', false) }
     t.more?.(g, edge, keys) };
   t.shared = (g, id, n) => {
-    if (id === 'drain') { if (!g.saved && g.t - g.up < 10) { t.serve(g); g.saved = true; g.say('BALL SAVED'); g.emit('saved'); return true } if (g.back > 0) { g.back--; g.say('TIME TURNS BACK'); g.emit('turnback'); g.rewind(4.5); return true } g.emit('lost'); if (++g.ballno > 3) { g.over = true; g.b.st = 'over'; g.say('GAME OVER') } else { g.back = Math.max(g.back, 0); t.serve(g) } return true }
+    if (id === 'drain') { if (!g.saved && g.t - g.up < (g.lv ? g.lv.save : 10)) { t.serve(g); g.saved = true; g.say('BALL SAVED'); g.emit('saved'); return true } if (g.back > 0) { g.back--; g.say('TIME TURNS BACK'); g.emit('turnback'); g.rewind(4.5); return true } g.emit('lost'); if (++g.ballno > 3) { g.over = true; g.b.st = 'over'; g.say('GAME OVER') } else { g.back = Math.max(g.back, 0); t.serve(g) } return true }
     if (id === 'bird') { pts(g, 10000); g.birds++; g.bird = 0; g.set('bird', false); g.back = Math.min(3, g.back + 1); g.say('A TURN BACK IS YOURS'); return true }
     if (id === 'cup') { pts(g, 100); return true } if (id === 'gear') { pts(g, 50); return true } if (id === 'bob') { pts(g, 100); return true }
     if (id === 'key') { pts(g, 500); g.wind = Math.min(12, g.wind + 1); return true }
@@ -80,15 +80,19 @@ function escapement(B) {
   t.jobs = [{say: 'WIND THE SPRING', at: 2, need: 4}, {say: 'SET THE SIGNALS', at: 2, need: 3}, {say: 'WAKE THE MUSIC', at: 1, need: 1}, {say: 'CATCH THE MICE', at: 1, need: 3}, {say: 'START THE CLOCK', at: 0, need: 2}];
   const LAST = 45, open = g => t.jobs.map((_, i) => i).filter(i => g.did[i] < t.jobs[i].need);
   t.ask = (g, i) => { g.ask = i; g.want = t.jobs[i].at };
-  t.night = g => { g.did = [0, 0, 0, 0, 0]; g.levs = [0, 0, 0]; g.hour = 7; g.mid = 0; g.strokes = 0; t.ask(g, 0) };
+  // EACH NIGHT IS A LITTLE HARDER. The first is for beginners and nothing in it changes; from the second the
+  // jobs are longer and the clock quicker; from the third the signals slip back and help is rarer.
+  t.level = n => ({keys: Math.min(6, 3 + n), music: n < 3 ? 1 : 2, mice: n < 3 ? 3 : n < 5 ? 4 : 5, clock: Math.min(4, 1 + n), save: Math.max(4, 12 - 2 * n), latch: Math.max(6, 17 - 2 * n),
+    swing: Math.max(1.3, 2.15 - 0.15 * n), slip: n < 3 ? 0 : Math.max(12, 36 - 6 * n), backs: n < 3 ? 1 : 2, hold: n < 5 ? 3 : 2});
+  t.night = g => { const v = g.lv = t.level(g.nights); [v.keys, 3, v.music, v.mice, v.clock].forEach((k, i) => t.jobs[i].need = k); if (t.pend) t.pend.period = v.swing; g.done = 0; if (g.nights > 1) g.say('NIGHT ' + g.nights); g.did = [0, 0, 0, 0, 0]; g.levs = [0, 0, 0]; g.hour = 7; g.mid = 0; g.strokes = 0; t.ask(g, 0) };
   t.job = (g, i, n) => { if (g.mid) return t.stroke(g); const j = t.jobs[i]; if (g.did[i] >= j.need) return; g.did[i]++; if (g.did[i] < j.need) return;
     // an hour done is an hour handed back: one turn back
-    t.pts(g, 10000); g.hour++; g.back = Math.min(3, g.back + 1); g.emit('job', i); g.bird = 1; g.birdt = g.t + 20; g.set('bird', true); g.emit('cuckoo'); const left = open(g);
+    t.pts(g, 10000); g.hour++; if (++g.done % g.lv.backs === 0) g.back = Math.min(g.lv.hold, g.back + 1); g.emit('job', i); g.bird = 1; g.birdt = g.t + 20; g.set('bird', true); g.emit('cuckoo'); const left = open(g);
     if (left.length) { g.say(g.hour + " O'CLOCK. TIME BACK"); if (g.ask === i) t.ask(g, left[0]) } else { g.midlen = Math.max(25, LAST + 5 - 5 * g.nights); g.mid = g.t + g.midlen; g.hour = 12; g.want = 0; g.say('MIDNIGHT! STRIKE IT'); g.emit('midnight') } };
-  t.stroke = g => { if (g.t - (g.strt || -9) < 0.4) return; g.strt = g.t; g.strokes++; t.pts(g, 5000); g.emit('stroke', g.strokes); if (g.strokes >= 12) { t.pts(g, 100000); g.nights = (g.nights || 1) + 1; g.back = 3; g.say('THE TOWER RUNS'); g.emit('runs'); t.night(g) } };
+  t.stroke = g => { if (g.t - (g.strt || -9) < 0.4) return; g.strt = g.t; g.strokes++; t.pts(g, 5000); g.emit('stroke', g.strokes); if (g.strokes >= 12) { t.pts(g, 100000); g.nights = (g.nights || 1) + 1; g.emit('runs'); t.night(g); g.back = g.lv.hold; g.say('THE TOWER RUNS! NIGHT ' + g.nights) } };
   // THE CATCH: a sprung cup with a little dial. Armed, it holds what falls in where you can see it; a ball
   // save springs it back up the lane, a turn back spins the dial's hand the wrong way and then time goes with it.
-  t.armed = g => !g.saved && g.t - g.up < 10 ? 'save' : g.back > 0 ? 'back' : null;
+  t.armed = g => !g.saved && g.t - g.up < g.lv.save ? 'save' : g.back > 0 ? 'back' : null;
   t.catch = g => { const how = t.armed(g); if (!how) return; g.b.x = 22; g.b.y = 606 * A; g.b.vx = g.b.vy = 0; g.well = how; g.wellt = g.t; g.emit('caught', how); g.say(how === 'save' ? 'CAUGHT!' : 'TIME TURNS BACK');
     g.hold(how === 'save' ? 0.55 : 0.9, q => { q.well = null; q.wellt = q.t; if (how === 'save') { q.saved = true; q.free(22, 602, 0, -520); q.emit('spring') } else { q.back--; q.emit('turnback'); q.rewind(4.5) } }) };
   t.init = g => { g.well = null; g.wellt = -9; g.traps = 0; g.mice = [1, 1, 1]; g.latch = 0; g.loop = 0; g.dest = 0; g.nights = 1; t.night(g); t.show(g) };
@@ -96,6 +100,7 @@ function escapement(B) {
   t.more = g => { if (g.latch && g.t > g.latch) { g.latch = 0; t.show(g) } if (g.miceback && g.t > g.miceback) { g.miceback = 0; g.mice = [1, 1, 1]; t.show(g); g.emit('mice') }
     if (g.mid && (g.b.st === 'wait' || g.b.st === 'hold')) g.mid += 1 / 140;                          // midnight waits while the ball does
     if (g.mid && g.t > g.mid) { g.say('MISSED IT. AGAIN'); g.emit('missed'); t.night(g) }
+    if (g.lv.slip && g.dest && g.t - g.levt > g.lv.slip) { g.dest = 0; g.levt = g.t; g.levn = 0; g.say('THE SIGNAL SLIPS'); g.emit('points', 0) }
     if (g.b.st !== 'rail') g.points = g.dest ? 1 : 0;                                                  // the levers hold the points; a flip throws them only under a riding ball
     t.rails.left.traps[0].open = !g.song && g.dest === 0; t.rails.right.traps[0].open = g.dest === 1 };
   t.rule = (g, id, n) => { const b = g.b;
@@ -112,7 +117,7 @@ function escapement(B) {
     else if (id === 'clock') { if (b.y > 94 * A + 52) { t.pts(g, 500 * g.hour); g.emit('strike', g.hour); t.job(g, 4); if (g.did[4] < 2 && !g.mid) g.say('IT TICKS. AGAIN') } }
     else if (id === 'board') { if (g.t - (g.mouset || -9) > 0.3) { const y = b.y / A, up = [0, 1, 2].filter(i => g.mice[i]).sort((i, j) => Math.abs(175 + 22 * i - y) - Math.abs(175 + 22 * j - y)); if (up.length) t.rule(g, 'mouse' + up[0], up[0]) } }
     else if (id === 'run') { const up = [0, 1, 2].filter(i => g.mice[i]); t.pts(g, 2000); g.say('UNDER THE MACHINE'); g.emit('under'); if (g.mid) t.stroke(g); if (up.length) t.rule(g, 'mouse' + up[0], up[0]); g.carry(t.under, 1.1, q => { q.free(20, 178, 20, 0); q.emit('popup') }, 'under') }
-    else if (id.startsWith('mouse')) { g.mouset = g.t; g.mice[n] = 0; g.gone = g.gone || [-9, -9, -9]; g.gone[n] = g.t; t.pts(g, 1000); g.emit('squeak', n); g.say('SHE HAS A MOUSE'); t.job(g, 3); if (!g.mice.some(Boolean)) { t.pts(g, 5000); g.latch = g.t + 15; g.miceback = g.t + 20; g.say('THE DROP IS SHUT'); g.emit('latched') } t.show(g) }
+    else if (id.startsWith('mouse')) { g.mouset = g.t; g.mice[n] = 0; g.gone = g.gone || [-9, -9, -9]; g.gone[n] = g.t; t.pts(g, 1000); g.emit('squeak', n); g.say('SHE HAS A MOUSE'); t.job(g, 3); if (!g.mice.some(Boolean)) { t.pts(g, 5000); g.latch = g.t + g.lv.latch; g.miceback = g.t + 20; g.say('THE DROP IS SHUT'); g.emit('latched') } t.show(g) }
     else if (id === 'siding') { if (b.vx < -60 && b.vy < -60) { g.loop = g.t - (g.loopt || -99) < 9 ? Math.min(5, g.loop + 1) : 1; g.loopt = g.t; t.pts(g, 1000 * g.loop); g.say(g.loop > 1 ? 'HUNT X' + g.loop : 'THE SIDING'); g.emit('hunt', g.loop); if (g.mid) t.stroke(g); g.board('siding', 2, Math.hypot(b.vx, b.vy)) } }
     else if (id === 'round') { if (b.vx > 40) { t.pts(g, 2000); g.say('ROUND TO THE OWL'); g.emit('about'); t.job(g, 4) } }
     else if (id === 'up') { t.pts(g, 2000); g.say('ROUND THE CLOCK'); t.job(g, 4) }
