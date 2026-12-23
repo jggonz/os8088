@@ -77,6 +77,11 @@ FFE_SCOREP  equ FFE_KMAPP + 2   ; ...and two words: where the score is, and the
 FFE_NOTEP   equ FFE_SCOREP + 4  ; ...and of a word the spine sets to have the
                                 ; display say a line of the engine's own: low
                                 ; which (FFEN_*), high the frames it stays
+FFE_HSP     equ FFE_NOTEP + 2   ; ...and where THE THREE BEST are (FLIPPER-SPEC 95.3):
+FFE_HSLEN   equ 21              ; a dword and three letters each, the best first; the
+                                ; spine's to write before FFE_INIT and to read after a
+                                ; game. The byte behind them: 2 and up, every key is a
+                                ; name's
 FFEN_DISK   equ 1               ; help is not on the disk in the drive
 FFEN_MEM    equ 2               ; no memory for it
 FFE_HEADSZ  equ 21504           ; 42 sectors: the head is read in one read
@@ -300,7 +305,7 @@ FFL_BALL0   equ 22              ; the ball's frames...
 FFL_BALL1   equ 24              ; ...and the blur frames' segment; on the VGA a
                                 ; table's second ball (0: it has one)
 FFL_SPLIT   equ 26              ; the first line held in FFL_IMG1
-FFL_SET     equ 28              ; the settings (FFS_*), low byte
+FFL_SET     equ 28              ; the settings: FFS_*, and in the high byte FFYO_*
 FFL_MAP0    equ 30              ; the collision map, level 0 (48,000 bytes)
 FFL_MAP1    equ 32              ; ...level 1, and the regions grid after it
 FFL_KONST   equ 34              ; offset in the engine's segment: this card's
@@ -530,6 +535,9 @@ FFHL_VGA    equ 1               ; ...and the four as entries of the VGA's palett
 FFHL_SIZE   equ 5
 FFHC_FOOT   equ 16              ; word: the foot line
 FFHC_PAGE   equ 18              ; a word a page; behind them the glyphs, 80h up
+FFHG_LEFT   equ 80h             ; the first of the glyphs, every table's (sim/ffhelp.py)
+FFHG_RIGHT  equ 81h
+FFHG_UP     equ 82h
 FFHI_PICT   equ 1               ; an item's kind
 FFHI_BOX    equ 2
 FFHI_TAG    equ 3
@@ -1143,7 +1151,11 @@ FFY_MAGIC   equ 0               ; 'FFY', then FFY_VER
 FFY_VER     equ 1
 FFY_SND     equ 4               ; byte: ffsnd.inc's FS_M_* (the device)
 FFY_MUS     equ 5               ; byte: 1 the music plays
-FFY_SET     equ 6               ; byte: FFS_RATE2 | FFS_FINE, as the link takes
+FFY_SET     equ 6               ; byte: FFS_RATE2 | FFS_FINE, as the link takes,
+FFYO_BALL5  equ 16              ; and the options a game is made with, the high
+FFYO_STRICT equ 32              ; four bits (FLIPPER-SPEC 95.5; FFL_SET's high
+FFYO_LOOSE  equ 64              ; byte): five balls; the tilt, one of two or
+FFYO_KEYS2  equ 128             ; neither; the arrows flip
 FFY_DLINE   equ 7               ; byte: the display's lines - 0 as the table
                                 ; has them for the card (FFP_DMODE), else 1 +
                                 ; the way: every line, every other, one in
@@ -1165,6 +1177,11 @@ FFY_PICN    equ FFY_PICR + 2    ; 4 bytes: the file's FFT_NEED
 FFY_PICE    equ FFY_PICN + 4    ; FFD_SIZE bytes: the directory entry of its picture,
                                 ; for the desktop that last read it
 FFY_SIZE20  equ FFY_PICR        ; (a file of before: 656 bytes, read still)
-FFY_SIZE    equ FFY_PICE + FFD_SIZE ; 680: not a sector multiple, so a rewrite is
-                                ; in place (apps/os88data.inc)
+FFY_HI      equ FFY_PICE + FFD_SIZE ; ...and behind that THE REST OF THE THREE BEST, a
+FFYH_SIZE   equ 17              ; record's 17 bytes (FLIPPER-SPEC 95.4): the best's
+                                ; three letters (0: no name), the second score and
+                                ; its letters, the third and its
+FFY_SIZE680 equ FFY_HI          ; (a file of before)
+FFY_SIZE    equ FFY_HI + FFY_NTAB * FFYH_SIZE ; 1,020: not a sector multiple, so a
+                                ; rewrite is in place (apps/os88data.inc)
 FFSB_SIZE   equ FFSB_CFG + FFY_SIZE

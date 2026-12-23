@@ -17,13 +17,14 @@ button[aria-pressed=true]{background:var(--on);color:var(--onink)}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 #dir{display:grid;grid-template-columns:repeat(3,34px);gap:3px}#dir button{min-height:28px;height:28px;padding:0;line-height:1}
 input[type=range]{width:150px;accent-color:var(--on)}output{display:inline-block;width:3.2em;font-variant-numeric:tabular-nums}
-#three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:18px 26px}
+#four{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px 26px}
 #rest{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:18px 22px;margin-bottom:60px}
 canvas{display:block;width:100%;aspect-ratio:4/3;image-rendering:pixelated;background:#000;border-radius:6px;box-shadow:0 0 0 5px var(--panel)}
+h3 b{font:700 15px/1 sans-serif;font-family:inherit;background:var(--on);color:var(--onink);border-radius:4px;padding:3px 8px;margin-left:10px;white-space:nowrap}
 article p{color:var(--soft);font-size:16px}
 @media(max-width:900px){#bar{position:static}}
 </style></head><body>
-<header><h1>Choose the ball</h1><p>Eight balls for Escapement, all rolling over the same part of the table at the game's own 35 images a second. The three to choose from come first. "All three" shows slow, medium and fast at once: 2, 6 and 12 pixels an image.</p></header>
+<header><h1>Choose the ball</h1><p>Twelve balls for Escapement, all rolling over the same part of the table at the game's own 35 images a second. This round's four come first. "All three" speeds shows slow, medium and fast at once: 2, 6 and 12 pixels an image.</p></header>
 <div id="bar"><div>
 <div class="g" id="speed" role="group" aria-label="Speed"><span>Speed</span></div>
 <label class="g"><input type="range" id="px" min="0" max="24" step="1" value="6" aria-label="Pixels an image"><output id="pxo"></output></label>
@@ -33,14 +34,14 @@ article p{color:var(--soft);font-size:16px}
 <label class="g"><span>Mood</span><select id="mood"></select></label>
 <div class="g"><button id="hit" type="button">Strike them</button><button id="stop" type="button" aria-pressed="false">Pause</button><button id="step" type="button">One image</button></div>
 </div></div>
-<main><h2>The three</h2><div id="three"></div><h2>The other five</h2><div id="rest"></div></main>
+<main><h2>A crescent moon and the great wheel, four ways</h2><div id="four"></div><h2>The first round</h2><div id="rest"></div></main>
 <script>
 (async()=>{
 const D=/*DATA*/null,$=i=>document.getElementById(i),A=1.2,R=8,VW=160,VH=100;
 const raw=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 const inf=async s=>new Uint8Array(await new Response(new Blob([raw(s)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 const bits=u=>{const o=new Uint8Array(u.length*8);for(let i=0;i<o.length;i++)o[i]=u[i>>3]>>(7-(i&7))&1;return o};
-D.idx=await inf(D.idx);D.cga=await inf(D.cga);D.over=bits(await inf(D.over));D.herc=bits(await inf(D.herc));
+D.idx=await inf(D.idx);D.cga=await inf(D.cga);D.over=bits(await inf(D.over));D.cover=bits(await inf(D.cover));D.hover=bits(await inf(D.hover));D.herc=bits(await inf(D.herc));
 for(const m of D.moods){m.top=await inf(m.top);m.low=await inf(m.low);for(const r of m.runs)r.f=await inf(r.f)}
 for(const b of D.balls)for(const k of['vga','vb','cga','cb','herc','hb'])b[k]=await inf(b[k]);
 // the 128 directions of the pole, as ffball.fib_poles
@@ -72,23 +73,23 @@ let ground=null,gw=VW,gh=VH;
 function paint(){const m=D.moods[mood],[,x0,y0]=place,ms=tick*1000/35;
  if(card==='herc'){gw=VW*2;gh=Math.round(VH*D.hy);ground=new Uint32Array(gw*gh);const Y=Math.round(y0*D.hy);for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)ground[y*gw+x]=D.herc[(Y+y)*D.w*2+x0*2+x]?0xffffffff:0xff000000;return}
  gw=VW;gh=VH;ground=new Uint32Array(gw*gh);
- if(card==='cga'){const p=D.cgapal.map(c=>rgba(c,0));for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)ground[y*gw+x]=p[D.cga[(y0+y)*D.w+x0+x]];return}
+ if(card==='cga'){const p=D.cgapal[mood].map(c=>rgba(c,0));for(let y=0;y<gh;y++)for(let x=0;x<gw;x++)ground[y*gw+x]=p[D.cga[(y0+y)*D.w+x0+x]];return}
  ['top','low'].forEach((z,j)=>{const L=lut[j];for(let i=0;i<256;i++)L[i]=rgba(m[z],i*3);for(const r of m.runs)if(!r.zone||r.zone===z){const k=Math.floor(ms/r.ms)%r.k;for(let i=0;i<r.n;i++)L[r.at+i]=rgba(r.f,(k*r.n+i)*3)}});
  for(let y=0;y<gh;y++){const L=lut[y0+y<D.split?0:1];for(let x=0;x<gw;x++)ground[y*gw+x]=L[D.idx[(y0+y)*D.w+x0+x]]}}
 function draw(v){const c=v.c,g=v.g;if(c.width!==gw||c.height!==gh){c.width=gw;c.height=gh;v.im=g.createImageData(gw,gh);v.px=new Uint32Array(v.im.data.buffer)}
- v.px.set(ground);const B=v.b,fl=B.flare[struck>>1],pal=card==='vga'?(fl||B.pal).map(q=>rgba(q,0)):card==='cga'?D.cgapal.map(q=>rgba(q,0)):[0xff000000,0xffffffff];
+ v.px.set(ground);const B=v.b,fl=B.flare[struck>>1],pal=card==='vga'?(fl||B.pal).map(q=>rgba(q,0)):card==='cga'?D.cgapal[mood].map(q=>rgba(q,0)):[0xff000000,0xffffffff];
  for(const b of balls){const[k,w,h,n,hot,di]=which(b,card),H=card==='herc',hx=hot?B[hot][di][0]:w>>1,hy=hot?B[hot][di][1]:h>>1,f=B[k];
   const X=Math.round(b.x*(H?2:1))-hx,Y=Math.round(b.y/A*(H?D.hy:1))-hy;
   for(let y=0;y<h;y++){const yy=Y+y;if(yy<0||yy>=gh)continue;for(let x=0;x<w;x++){const xx=X+x,q=f[n*w*h+y*w+x];if(q===255||xx<0||xx>=gw)continue;
-   const wx=place[1]+(H?xx>>1:xx),wy=place[2]+(H?Math.floor(yy/D.hy):yy);if(D.over[wy*D.w+wx])continue;v.px[yy*gw+xx]=pal[q]}}}
+   if(H?D.hover[(Math.round(place[2]*D.hy)+yy)*D.w*2+place[1]*2+xx]:(card==='cga'?D.cover:D.over)[(place[2]+yy)*D.w+place[1]+xx])continue;v.px[yy*gw+xx]=pal[q]}}}
  g.putImageData(v.im,0,0)}
-const views=D.balls.map(b=>{const a=document.createElement('article'),c=document.createElement('canvas');c.setAttribute('role','img');c.setAttribute('aria-label',b.title+', rolling over the table');const h=document.createElement('h3'),p=document.createElement('p');h.textContent=b.title.charAt(0)+b.title.slice(1).toLowerCase();p.textContent=b.story;a.append(c,h,p);$(b.final?'three':'rest').append(a);return{b,c,g:c.getContext('2d')}});
+const views=D.balls.map(b=>{const a=document.createElement('article'),c=document.createElement('canvas');c.setAttribute('role','img');c.setAttribute('aria-label',b.title+', rolling over the table');const h=document.createElement('h3'),p=document.createElement('p');h.textContent=b.title.charAt(0)+b.title.slice(1).toLowerCase();if(b.tag){const t=document.createElement('b');t.textContent=b.tag;h.append(t)}p.textContent=b.story;a.append(c,h,p);$(b.now?'four':'rest').append(a);return{b,c,g:c.getContext('2d')}});
 const frame=()=>{paint();views.forEach(draw)},one=()=>{balls.forEach(advance);tick++;struck++;frame()};
 SPEEDS.forEach(([n,s])=>{const b=document.createElement('button');b.type='button';b.textContent=n;b.onclick=()=>{sp=s;press($('speed'),b);set();frame()};$('speed').append(b);b.setAttribute('aria-pressed',s===sp)});
 ARROWS.forEach(([t,x,y])=>{if(!t){$('dir').append(document.createElement('i'));return}const b=document.createElement('button');b.type='button';b.textContent=t;b.title='Roll this way';b.setAttribute('aria-label',b.title+' '+t);b.onclick=()=>{wander=false;dir=[x,y];$('about').setAttribute('aria-pressed',false);press($('dir'),b);set();frame()};$('dir').append(b);b.setAttribute('aria-pressed',x===1&&!y)});
 $('about').onclick=()=>{wander=true;dir=[.8,.6];press($('dir'),null);$('about').setAttribute('aria-pressed',true);set();frame()};
 PLACES.forEach((p,i)=>$('place').add(new Option(p[0],i)));D.moods.forEach((m,i)=>$('mood').add(new Option(m.label,i)));
-$('place').onchange=e=>{place=PLACES[e.target.value];frame()};$('card').onchange=e=>{card=e.target.value;$('mood').disabled=card!=='vga';frame()};$('mood').onchange=e=>{mood=+e.target.value;frame()};
+$('place').onchange=e=>{place=PLACES[e.target.value];frame()};$('card').onchange=e=>{card=e.target.value;$('mood').disabled=card==='herc';frame()};$('mood').onchange=e=>{mood=+e.target.value;frame()};
 $('px').oninput=e=>{sp=+e.target.value;press($('speed'),[...$('speed').querySelectorAll('button')].find((_,i)=>SPEEDS[i][1]===sp));set();frame()};
 $('hit').onclick=()=>{struck=0;frame()};$('stop').onclick=()=>{run=!run;$('stop').setAttribute('aria-pressed',!run)};$('step').onclick=()=>{if(run)$('stop').click();one()};
 set();frame();let last=performance.now(),acc=0;

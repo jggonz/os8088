@@ -1,0 +1,26 @@
+; ESCAPEMENT - a STING: a job is done, and the hour is struck. Two bars, 2.9 s.
+; One stroke of the tower's bell, and the cuckoo (an effect, 0.6 s) has the rest of the
+; first half bar to herself; then the last change and a half of the Westminster quarters
+; (Crotch, 1793), and the hour.
+song sjob "The hour"
+groove 5
+unit 16
+rows 16
+measure 16
+spkbass
+scale g a b c d f+
+voice lead box
+voice bass pizz
+voice chord com
+voice drum tick
+lead L1 = o5 q3 v14 r2 b8 a8 g8 d8 |
+lead L2 = o5 q3 v15 d8 a8 b8 @box1M g4. @box r4 |
+bass B1 = o2 q2 v13 g4 r4 g4 d4 |
+bass B2 = o2 q2 v13 d4 d8 g4. r4 |
+chord C1 = o4 v11 [dgb]2 [dgb]4 [dgb]4 |
+chord C2 = o4 v12 [d>c]4 [df+a]8 v15 [dgb]4. r4 |
+drum D1 = v15 g2 v12 I8 N8 I8 N8 |
+drum D2 = v12 I8 N8 I8 v15 g4. v10 n4 |
+order L1 B1 C1 D1
+order L2 B2 C2 D2
+loop 0

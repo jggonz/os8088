@@ -350,8 +350,8 @@ def price(g, card, images=768, order=(True, False)):
         assert m.wait_stop(60) == "breakpoint"
         m.bp_exec()
         s0, hits = g.state(), []
-        for i in range(0, len(inputs), ffe2.BATCH):
-            chunk = inputs[i:i + ffe2.BATCH]
+        for i in range(0, len(inputs), ffe2.RUN):
+            chunk = inputs[i:i + ffe2.RUN]
             m.pause()
             m.write(g.eat("ffe_tin"), bytes(chunk)); m.write(g.eat("ffe_tn"), struct.pack("<H", len(chunk)))
             m.write(g.eat("ffe_ti"), struct.pack("<H", 0)); m.write(g.eat("ffe_tgo"), b"\3")

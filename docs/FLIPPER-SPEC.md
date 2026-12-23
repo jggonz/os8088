@@ -1516,8 +1516,8 @@ flippers made no sound at all; the top lanes' turn (`lanechg`) with a press
 while a lane is lit; a wormhole's eject (`wormout`: `EV_EJECT` with argument
 1 or 2); the tilt's warning (`tiltwarn`, with the words DANGER / ONE MORE
 TILTS) on a nudge that leaves the meter within `TILT_ADD` of `TILT_MAX`.
-`bonus` and `extra` have no caller: the bonus is not counted out and the
-rules award no extra ball.
+`extra` has no caller: the
+rules award no extra ball. (`bonus` is the bonus's tick: section 95.2.)
 
 **The song the sound opens with** is the one wanted then, not the table's:
 section 68.
@@ -3327,6 +3327,8 @@ logo of dashes), its list has no caption, and its options leave the game's
 keys out for want of 20 rows.
 
 ### 57.4 The options
+
+*(Section 95.5: balls, tilt and the flippers' keys are real, Difficulty and Camera gone, and the file is 1,020 bytes.)*
 
 | control | setting | where it goes |
 |---|---|---|
@@ -6360,6 +6362,154 @@ is still while it turns.
   in fifteen places: the model's values, the glass against the picture, the lamps, the mood,
   the disk's pose and the DAC's sixteen entries, the words, the song, a display whole in the
   view between two probes; and the late frames.
+
+## 95. The bonus counted out, high scores, and the options
+
+Three things every table has from the engine and the window. A
+table does nothing for any of them but say `[ffe_balls]` where it said 3.
+
+### 95.1 Where the code is
+
+**In the engine** (`ffhigh.inc`, included by `ffeng.asm`), resident. The other two places
+were weighed:
+
+- *A part fetched when a game ends.* A Hercules launch holds eight claims of the eight an
+  owner may (5.1), so there is none for it; and the disk in the drive when a game ends
+  need not be the game's (85.5).
+- *The window.* It is not here on a Hercules (93.5), and the entry belongs on the
+  table's own display.
+
+What it costs an ordinary image: one compare in `ffe_keys` and one where the display's
+words are looked at, both of `[ffn_on]`.
+
+### 95.2 The bonus counted out
+
+- **Begun by** a ball's end: the event whose record in the table's words is "the message
+  comes down" (0FEh). `FFTH_FIG` says the bonus (`FFWC_BONUS`) and the multiplier
+  (`FFWC_MULT`). Nothing to count: nothing is shown. A table that draws its own displays
+  (`FFTH_ASK`: 640K) is never asked: it counts on a page of its own.
+- **Shown:** `BALL n OVER`, and under it `BONUS`, what is left of the ball's own points,
+  and `Xn`. The score above climbs by those points times n. At the end the second line
+  is the whole bonus.
+- **The clock is the model's steps**: a quarter of a second to read it, twelve ticks a
+  second, 16 ticks at most (a tick is 100 points or as many hundreds as that takes), and
+  the total until 2.4 s. The hold is the model's `BONUS_T` as it was, 2.5 s, so the trace
+  is the same (D6). A pause stops it.
+- **It is presentation.** The model's score has the bonus in it from the drain; the
+  display shows it less what is not counted yet.
+- A tick is `FFSO_BONUS` ("BONUS_TICK" of `sfx.map`).
+- **Hurried** by a flipper or the plunger: the model ends the hold (half a second in), and
+  the score is then whole at once. After the last ball there is no hold, so the engine
+  ends the count itself on such a key.
+- The last ball's is counted too: `GAME OVER` waits for it.
+
+### 95.3 The three best
+
+**In the engine** `ffe_hs` is three records of 7 bytes, best first: the score, three
+letters. The spine writes them before `FFE_INIT` and reads them after the game
+(`FFE_HSP`, a word more in the engine's header; `[ffn_on]` is the byte behind them). So
+the engine knows the third best, and the spine need not know there was an entry.
+`[ffe_hi]`, the best score a table shows, starts as the first of them; a table that
+brings a best score of its own (640K: 640,000) has it put there, with no name.
+
+**When a game ends** its score is held to the three. A better one goes in at its place
+AT ONCE, with the last name given (or A), so that a player who leaves in the middle of
+the entry keeps the score. Then, the bonus counted and no clip showing:
+
+    A B C              the letters, big; the one being chosen blinks
+    ENTER INITIALS
+    1ST   1,234,567
+
+| key | does |
+|---|---|
+| a Shift, the left and right arrows, `/` | the letter before, the letter after; held, it goes on |
+| Space, Down, Enter | takes the letter; the third ends the entry |
+| A to Z, 0 to 9 | that letter, and on to the next |
+| `<` (in the ring, after the space), Backspace | back a letter |
+| Esc | leaves the table, with what is there |
+
+- The ring is A to Z, 0 to 9, a space, `<`.
+- **Z and M are letters here**, though they flip in play: a player who types a name must
+  get the Z. A typed letter in the third place does not end the entry, so that a finger
+  that flips with Z has not given a name.
+- 30 s with no key ends it. What is held as it begins is nobody's until it has come up,
+  and so is the key that ends it.
+- F, H and P are letters while it is up: the spine asks `[ffn_on]` before it leaves for an
+  F or opens help.
+- A game cannot begin meanwhile, and attract does not count. ANY KEY (98.1) begins one
+  a second and a half after the name is done.
+
+**Attract** has one page more, the engine's, after the table's last: the three, best over
+the rule. It is up when there is a best score.
+
+    1 ABC 1,234,567
+    ----------------
+    2 DEF   900,000
+    3 GHI   250,000
+
+The top line is of the small letters where the score's big ones are: written as rows of
+the canvas (`FFV_DTEXT` 5), after the layer was made dark (6), and dark again when the page
+goes. A score kept with no name shows `---`.
+
+**The window** shows the best in the read-out, with its letters for the word BEST.
+
+### 95.4 The settings file
+
+`FLIPPER.CFG` is 1,020 bytes (680): behind what was there, for each of the twenty tables,
+17 bytes (`FFY_HI`): the best's three letters, the second score and its letters, the third
+and its. The best score stays in the table's record, so bytes 4 to 20 of `ffe_hs` are the
+17 as they lie. A file of 272, 656 or 680 bytes is read as before, its best score with
+no name, and written as 1,020. Two sectors, as it was, and in one piece. The spine's block is
+340 bytes bigger.
+
+### 95.5 The options
+
+| | values | in `FFY_SET` | in the engine |
+|---|---|---|---|
+| Five balls a game | off: 3 | `FFYO_BALL5` | `[ffe_balls]`, which a table's rules read (`ffexp.inc`) |
+| Tilt | strict, normal, loose | `FFYO_STRICT`, `FFYO_LOOSE` | the card's `TILT_MAX` halved, as it is, or half as much again, once at `FFE_INIT` |
+| The arrows flip | off: set 1 | `FFYO_KEYS2` | the map's bits exchanged in `ffe_input` |
+
+The bits are the high four of `FFY_SET`, 0 in every older file. `FFL_SET`'s high byte takes
+them to the engine. All off is the model as it was, step for step.
+
+**Tilt.** A nudge adds `TILT_ADD` (3 s of steps) and the meter runs down by one a step.
+Normal tilts at the third nudge in 1.9 s; strict at the second in 2.4 s; loose at the
+fourth in 1.3 s. 640K warns when a first nudge has not run down, so strict gives it no warning.
+
+**The models** have the same two: `Sim.balls`, 3, and `K["TILT_MAX"]`, which a test may change.
+
+**The keys.** Set 2 is set 1 with the arrows and Z, `/`, M exchanged, after the map is
+read: the left and right arrows flip, Z nudges left, `/` and M right. Up nudges up, Space
+and Down are the plunger (640K: Turbo), and both Shifts flip, in both. The Shifts'
+sampling (27) and the typed keys' latch (22) are before it and know nothing of it.
+
+**What names the keys.** The window's two lines of them follow the box. **The help pages**
+are the table's own words, and every table's name them alike; so the spine changes those
+words in the chunk it has just read (`ff_hset2`), and no table's page has two sets on it:
+
+| in the file | with set 2 |
+|---|---|
+| `Left Shift or Z` | `Left Shift or` and the left arrow |
+| `Right Shift, / or M` | `Right Shift or` and the right arrow |
+| the left, right and up arrows, a space between | `Z / ` and the up arrow |
+
+A page whose words are others is shown as it is; `ffhs.py --options` reads both tables'
+pages with set 2 on.
+
+**The page.** Difficulty and Camera are gone, and with them the greyed list. The third column
+is the tilt's group of three and the two boxes, six rows, which a CGA's desktop has. Keys: T, G, K.
+
+### 95.6 The checks, and what it takes
+
+`tests/flipper/ffhs.py`, on the shipped engine: the count image by image, both ways of
+giving a name, attract's page dot for dot, the window's file, and another boot from that
+disk; `--options` the balls, the nudges a tilt takes, both sets of keys and the help
+pages' words; `--k640` either of them on 640K. The step traces are as they were.
+
+The TEST engine opens with none of it (`[ffn_auto]` 0), as with attract, so that the checks
+written before drive a game as they did. A part may be 65,024 bytes, so it runs 48 steps a
+batch (64) and logs 104 bytes of each at most (128): some 1,500 are left.
 
 ## 96. The browser page
 
