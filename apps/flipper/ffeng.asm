@@ -391,8 +391,8 @@ ffe_v_frame:
 ..@ffe_t_dlate:
     call ffe_dlate              ; ...and THE DISPLAYS, in what is left of it
 ..@ffe_t_dlate1:
-    call ffe_ahead              ; ...and THE NEXT IMAGE'S FIRST STEP, in what is
-..@ffe_t_ahead1:                ; left after that (FLIPPER-SPEC 92.8)
+    call ffe_early              ; ...and THE NEXT IMAGE'S FIRST STEP, in what is
+..@ffe_t_early1:                ; left after that (FLIPPER-SPEC 92.8)
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
     jz ..@ffe_t_wait            ; a card that takes its start address as the
     call ffe_vout               ; retrace begins gets it now, well before -
@@ -2077,7 +2077,7 @@ ffe_keys:
 ; on its first step), and what the engine keeps about the game that is over
 ; forgotten. Clobbers AX, CX, DI, ES
 ffe_newgame:
-    mov byte [ffe_ahn], 0
+    mov byte [ffe_eln], 0
     call ffp_reset
     ; A NEW CLOCK (FLIPPER-SPEC 42): the model's steps start at 0 again, and
     ; whatever is kept as "until step N" of the old clock would stand for
@@ -2555,11 +2555,11 @@ ffe_play:
 .n:
     test byte [ffe_set], FFS_STILL
     jnz .place
-    cmp byte [ffe_ahn], 0       ; (those the last frame's wait has made already, of
+    cmp byte [ffe_eln], 0       ; (those the last frame's wait has made already, of
     je .s                       ; as many as the image had when it made them)
-    mov cl, [ffe_ahs]
-    sub cl, [ffe_ahn]
-    mov byte [ffe_ahn], 0
+    mov cl, [ffe_els]
+    sub cl, [ffe_eln]
+    mov byte [ffe_eln], 0
 .s:
     push cx
     call ffe_step
@@ -2664,9 +2664,9 @@ ffe_step:
     jmp ffe_sfxev
 
 ; -----------------------------------------------------------------------------
-; ffe_ahead - THE NEXT IMAGE'S FIRST STEP, TAKEN IN THIS ONE'S WAIT (FLIPPER-SPEC
+; ffe_early - THE NEXT IMAGE'S FIRST STEP, TAKEN IN THIS ONE'S WAIT (FLIPPER-SPEC
 ; 92.8). A strike's frame is four steps of 20k clocks and is late by a few; the
-; frame before it idles for 30k to 60k. So a step is made here, [ffe_ahm] at most,
+; frame before it idles for 30k to 60k. So a step is made here, [ffe_elm] at most,
 ; when all of this image is done but its present and there is time for the dearest
 ; step there is: on the keys as they are NOW (read here), and no sooner than it need
 ; be - a key pressed after this reaches that step an image's quarter late. What it
@@ -2674,9 +2674,9 @@ ffe_step:
 ; but the frame's answer: its sounds go with this frame's. At half refresh, in the
 ; game. Clobbers all but DS, ES
 ; -----------------------------------------------------------------------------
-FFE_AHG     equ 9000            ; PIT counts there must be: 36k clocks
-FFE_AHS     equ 10200           ; ...and at which it is begun
-ffe_ahead:
+FFE_ELG     equ 9000            ; PIT counts there must be: 36k clocks
+FFE_ELS     equ 10200           ; ...and at which it is begun
+ffe_early:
     test byte [ffe_set], FFS_PATH | FFS_RATE2 | FFS_STILL
     jnz .r
     cmp byte [ffe_attr], 0
@@ -2690,8 +2690,8 @@ ffe_ahead:
     jae .r
 %endif
 .l:
-    mov al, [ffe_ahn]
-    cmp al, [ffe_ahm]
+    mov al, [ffe_eln]
+    cmp al, [ffe_elm]
     jae .r
     call ffe_wnow               ; AX = counts since the last present: to the second
     jc .r                       ; rise after it
@@ -2699,9 +2699,9 @@ ffe_ahead:
     shl dx, 1
     sub dx, ax
     jbe .r
-    cmp dx, FFE_AHG
+    cmp dx, FFE_ELG
     jb .r
-    cmp dx, FFE_AHS
+    cmp dx, FFE_ELS
     jbe .go
     call ffe_ksamp              ; (a round of the wait's own: ffe_kwait)
     call ffp_nfill
@@ -2719,13 +2719,13 @@ ffe_ahead:
 .keys:
 %endif
     call ffe_newin
-    cmp byte [ffe_ahn], 0       ; (the steps the image is to have, as it stood
+    cmp byte [ffe_eln], 0       ; (the steps the image is to have, as it stood
     jne .on                     ; before any of them)
     mov al, [ffq + FFQ_STEPS]
-    mov [ffe_ahs], al
+    mov [ffe_els], al
 .on:
     call ffe_step
-    inc byte [ffe_ahn]
+    inc byte [ffe_eln]
     jmp short .l
 .r:
     ret
@@ -3308,7 +3308,7 @@ ffe_kmap:   times 16 db 0               ; OSAPI_KEY_MAP's copy (the spine's)
 ffe_set:    db 0                        ; FFS_*
 ffe_note:   db 0, 0                     ; the spine's: a line of ours, and frames
 ffe_kprev:  db 0
-ffe_ahm:    db 1                ; ...at most (0: none; the tests' to set)
+ffe_elm:    db 1                ; ...at most (0: none; the tests' to set)
 ffe_kold:   times 16 db 0       ; the map the last frame had...
 ffe_ksame:  db 0                ; ...and this one's is the same
 ffe_kin:    db 0                ; the model's input off it
@@ -3353,25 +3353,15 @@ ffp_dx:     dw 0
 ffp_dy:     dw 0
 ffp_be:     dw 0
 ffp_bk:     dw 0
-ffp_i:      dw 0
 ffp_i2:     dw 0
-ffp_F:      dw 0
 ffp_rx:     dw 0
 ffp_ry:     dw 0
 ffp_c:      dw 0
 ffp_s:      dw 0
 ffp_u:      dw 0
 ffp_wv:     dw 0
-ffp_aw:     dw 0
-ffp_hit:    dw 0
-ffp_depth:  dw 0
 ffp_du:     dw 0
-ffp_dxw:    dw 0
-ffp_dyw:    dw 0
-ffp_vsx:    dw 0
-ffp_vsy:    dw 0
 ffp_vn0:    dw 0
-ffp_k:      db 0
 ffp_frest:  db 0                ; the three flippers are at rest
 ffp_rc:     db 0                ; the class of the region the ball is over
 ffp_busy:   db 0                ; one of the ten counters is running
@@ -3387,11 +3377,9 @@ ffp_sg0:    dw 0                ; FP_MFAST's: the columns the gate's patch is on
 ffp_sg1:    dw 0                ; its rows, and the one past the bank's last
 ffp_sb1:    dw 0
 ffp_xs:     dd 0, 0             ; where a second half-move began
-ffp_xl:     dd 0, 0             ; where ffp_move's leave began
 ffp_dragm:  dw 0                ; 1 << DRAG_SH
 ffp_tleft:  dw 0FFFFh           ; steps until the rules' clocks must be read
 ffp_tdue0:  dw 0FFFFh           ; ... as it was set (ffrules.inc)
-ffp_a:      dw 0
 ffp_ntb:    times FFE_NFLMAX dw 0          ; each flipper's faces' normals, by its place
 ffp_nfi:    dw 2 * FFE_NFLMAX         ; ffp_nfill: the flipper (x 2) and the place it
 ffp_nfp:    dw 0                ; makes next (ffp_setup starts it)
@@ -3419,8 +3407,8 @@ ffp_mr:     db 0
 ffe_ox:     dw 0
 ffe_oy:     dw 0
 ffe_in:     db 0
-ffe_ahn:    db 0                ; steps of the next image made already...
-ffe_ahs:    db 0                ; ...of this many
+ffe_eln:    db 0                ; steps of the next image made already...
+ffe_els:    db 0                ; ...of this many
 ffe_hide:   db 0
 ffe_long:   db 0                ; a long image (ffe_play)
 %ifdef FF_TEST

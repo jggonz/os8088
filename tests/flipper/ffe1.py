@@ -119,7 +119,7 @@ class Game:
         # NO STEP AHEAD (FLIPPER-SPEC 92.8): a check that reads the model at an
         # image's end wants it as that image shows it. Those that replay a game
         # and hold it to the model at the end turn it back on (ahead(), below)
-        self.shipped_ahead = m.read(self.eat("ffe_ahm"), 1) if "ffe_ahm" in self.e else b"\0"
+        self.shipped_ahead = m.read(self.eat("ffe_elm"), 1) if "ffe_elm" in self.e else b"\0"
         self.ahead(False)
         m.run()
         hz = M.GUEST_HZ
@@ -129,8 +129,8 @@ class Game:
 
     def ahead(self, on):
         """The next image's first step in this one's wait, as the game ships."""
-        if "ffe_ahm" in self.e:                   # (not in an older engine: FF_TESTDIR)
-            self.m.write(self.eat("ffe_ahm"), self.shipped_ahead if on else b"\0")
+        if "ffe_elm" in self.e:                   # (not in an older engine: FF_TESTDIR)
+            self.m.write(self.eat("ffe_elm"), self.shipped_ahead if on else b"\0")
 
     def setting(self, key, bit, on):
         """Hold a key across a few frames until the engine's setting follows.

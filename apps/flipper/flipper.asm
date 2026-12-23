@@ -195,7 +195,7 @@ ff_ksamp:
     popf
     jnc .r
     push es                     ; CF = 1: ...and the map to the engine, whose next
-    push cx                     ; step goes by it (ffe_ahead)
+    push cx                     ; step goes by it (ffe_early)
     push si
     mov es, [ff_eds]
     mov di, [ff_ekmap]
