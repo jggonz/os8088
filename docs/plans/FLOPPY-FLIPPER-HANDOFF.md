@@ -84,16 +84,18 @@ exact constants and logic.
 
 ## Engine work in flight or queued
 
-- **In flight when this was written** (an engine round, not yet on the
-  branch): the three display faults the owner reported - a clip's last
-  frame left on the glass, lines that do not come back, the two displays
-  out of step - and the two storage changes from the table-file report
-  (VGA art in pixel order, one copy of the clips).
+- **Landed 2026-12-23** (plan 6.2.13): the three display faults, with
+  `tests/flipper/ffe9.py` holding the glass to a model of the canvas; the
+  table file's VGA art in pixel order and one copy of the clips (237KB,
+  was 284KB). Its price: Hercules late frames 12 to 16 of 768 where they
+  were 7 or 8.
 - **Queued, in this order:** port items 1 to 7 above; occlusion (10) and
   its optimisation pass; attract and help (8, 9).
 - **A fault to reproduce:** on a VGA machine with the desktop set to CGA,
   opening the package and pressing Enter does nothing (86Box; a VGA game
   had been played earlier in the session). A refusal must say why.
+- **In flight when this was last updated**: the ramp's arrow being centred
+  on the ramp (table track).
 - **The window's debts:** opening takes 9.0 s against 7.0 for the old
   window; a launch is 1.3 to 1.8 s slower (a claim crosses a 64KB page and
   its read is split); coming back from a game takes 2.3 to 3.4 s; the
@@ -101,8 +103,10 @@ exact constants and logic.
   engine's map (`build/fflink.inc`) where two words in the engine's header
   are the proper way; EGA not looked at; best scores are per disk; no
   scroll bar past 8 tables.
-- **Known and left:** late frames at half refresh of 768 - VGA 4, CGA 4,
-  Hercules 8; the camera's rule lets the ball's line leave the view for
+- **Known and left:** late frames at half refresh of 768 - VGA 4 or 5, CGA
+  4 or 5, Hercules 12 to 16 (up from 8 with the displays' late pass); on
+  the Hercules one arrival at the other display during a wormhole's clip
+  is wrong for a few images; the camera's rule lets the ball's line leave the view for
   8 to 10 frames in one staged case (the owner: least important); at every
   refresh a few wrong images on VGA and Hercules; the display's
   status-page turn is counted in frames, not time.

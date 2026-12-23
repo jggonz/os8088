@@ -940,6 +940,47 @@ owner saw the fault.
 - **The table's ABI number is 6.** Engine part 48,646 bytes; the package
   crossed a cluster (the 360KB disk is 318 of 354).
 
+### 6.2.13 Measured: the displays say what the game wants, and a smaller table file
+
+The thirteenth engine milestone (2026-12-23). FLIPPER-SPEC sections 55 and
+56 are the contract. MartyPC; the VGA's figures are floors. Nothing was run
+in 86Box, where the owner saw the faults.
+
+- **The owner's three display faults had one cause, and it was the budget,
+  not the book-keeping.** A frame of play gave the display less than a line
+  of words, a line goes whole or not at all, and the frame then sat idle
+  for 57k to 77k clocks. The half-second bound did not count a frame with
+  no budget at all, so on a slower VGA a clip's last frame and a mode's
+  first words stood for the whole mode. The hidden display was never
+  written until the view reached it.
+- **`tests/flipper/ffe9.py`** holds the glass to a host model of the canvas
+  through a scripted game. Images with a display band not the model's of
+  the last second, before and now: VGA 765 of 1,928 and 0; CGA 134 of 1,735
+  and 0; Hercules 528 of 1,466 and 4 (one arrival during a wormhole's clip,
+  right three images after the view stops).
+- **Now** the displays are written in the frame's idle time before its sync
+  (`FFV_DLATE`), the hidden display has its own dirty rows and is kept
+  current in that time, a clip's end repaints every row and re-sends every
+  line, and the status page turns on time, not on images.
+- **The price is late frames on the Hercules**: of 768 at half refresh, 8
+  and 7 before, 12 and 16 now. VGA 4 and 5, CGA 5 and 4, as before. At
+  every refresh all three are up (VGA about 60 of 768, the others about
+  20).
+- **The table file is 237,393 bytes, was 284,497** (232 clusters, was 278).
+  The VGA art is stored in pixel order and dealt out to the planes at the
+  upload (26.6 clocks a byte against 13.3); the Hercules reads the shared
+  clips, so the file holds them once and the Hercules has its tilt clip
+  back.
+- **A VGA launch is 17.7 s, was 19.2**: reads 10.7 s (12.8), unpack 3.5
+  (3.9), upload 1.4 (0.7). CGA 12.9 (12.7) and Hercules 16.2 (16.0): the
+  same bytes at other cylinders, and one more read on the Hercules.
+- **The table's ABI number is 7.** Engine part 49,156 bytes of 64KB.
+- **Merged the same day**: the table track's four rounds and the desktop
+  window prototype. With the window in, the 360KB disk is 294 of 354
+  clusters, and launches measured on the merged tree were VGA 18.3 s, CGA
+  14.1, Hercules 17.0. The engine has NOT ported the table track's plunger
+  and rules; `FLOPPY-FLIPPER-HANDOFF.md` lists what is owed.
+
 ### 6.3 The ball-at-refresh gate
 
 Drawing the ball every refresh (70, 60, 50 Hz) with everything else at half

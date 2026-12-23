@@ -783,3 +783,31 @@ against the picture with none wrong.
 - **A study, not a build: can the ball go under the rail?** Yes, on every
   card, for about one part in a hundred of a frame. The physics already
   knows which level the ball is on. A VGA prototype shows it.
+
+### Three faults, one cause, and not the one expected
+
+- **The owner listed three things wrong with the displays**: a clip's last
+  frame left behind, lines that never came back, the two displays out of
+  step. The guess was book-keeping: the engine losing track of what it had
+  drawn.
+- **A model of the display, compared with the glass on every image, said
+  otherwise.** Nearly every miss was a row the engine knew it owed. It had
+  no time to write it: a frame of play offered less than one line, a line
+  is written whole or not at all, and then the frame waited, idle, for the
+  screen.
+- **So the displays are now written in that idle time.** VGA and CGA hold
+  every line. Hercules pays for it in late frames, 12 to 16 in 768 where it
+  had 7 or 8.
+- **The table file lost a sixth of its size** by storing the VGA picture
+  the way a packer likes it instead of the way the card does, and by
+  keeping one copy of the clips. A VGA launch is a second and a half
+  quicker.
+
+### Everything onto the branch
+
+- **Four rounds of table work and the window prototype had lived only in
+  one container.** With the week's capacity nearly spent, they were merged
+  and pushed, though the engine had not caught up with the model.
+- **A stopgap keeps the game whole**: the packer hands the engine the old
+  plunger's numbers until the new plunger is ported. The handoff document
+  says what is owed.
