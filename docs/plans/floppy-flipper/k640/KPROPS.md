@@ -82,7 +82,7 @@ counts addresses (four pixels), the running total of what a VGA would keep.
 |---|---|---|---|---|---|---|---|---|
 | `flip_left` | fp[0] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 96, 530: 64 x 48 | 7576 | 1616 | 2586 | 1894 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
 | `flip_right` | fp[1] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 160, 530: 64 x 48 | 7576 | 1688 | 2618 | 3788 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
-| `flip_upper` | fp[2] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 72, 184: 72 x 72 | 10360 | 2443 | 3771 | 6378 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
+| `flip_upper` | fp[2] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 72, 184: 72 x 72 | 10360 | 2438 | 3749 | 6378 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
 | `flip_middle` | fp[3] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 248, 359: 64 x 53 | 7780 | 1798 | 2772 | 8323 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
 | `chip` | drops, bit i | in gone | 12, 274: 16 x 8, at 21 places | palette | 108 | 162 |  |  |
 | `chip7` | drops, bit 7 | in gone | 136, 274: 24 x 8 | palette | 60 | 90 |  |  |
@@ -122,7 +122,7 @@ counts addresses (four pixels), the running total of what a VGA would keep.
 | `key_h` | state WAIT, 6 s of nobody | up down | 80, 589: 16 x 10 | 108 | 27 | 42 | 13414 |  |
 | `key_a` | state WAIT, 6 s of nobody | up down | 16, 589: 16 x 10 | 108 | 27 | 42 | 13441 |  |
 | `sign` | cards[2] = 3, or found = 24 | off on | 16, 236: 56 x 16 | palette | 336 | 480 |  | first of all |
-| **all** | | | | **62468** | **20569** | **32179** | **13441** | |
+| **all** | | | | **62468** | **20564** | **32157** | **13441** | |
 <!-- end of the table -->
 
 **Where they fit.** VGA: 147 lines of store and the 64 addresses beside the compose

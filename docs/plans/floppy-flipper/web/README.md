@@ -1,10 +1,10 @@
 # Floppy Flipper in a browser: one page, every table
 
 `site/index.html` opens in any browser, from the folder or from a server. The picker at the top
-chooses a table, and the address says which (`#event-horizon`, `#640k`), so a link opens it.
+chooses a table, and the address says which (`#event-horizon`, `#640k`, `#escapement`), so a link opens it.
 
     python3 docs/plans/floppy-flipper/web/mkpage.py          # builds site/ (about 20 s; name a table to build it alone)
-    node docs/plans/floppy-flipper/web/webcheck.js           # proves it in Chromium (about 3 minutes; Playwright)
+    node docs/plans/floppy-flipper/web/webcheck.js           # proves it in Chromium (about 5 minutes; Playwright). `webcheck.js play escapement`: a part, a table
 
 | | |
 |---|---|
@@ -27,7 +27,7 @@ as it is: `index.html` and the tables' files beside it. Nothing else is needed b
 2. Add its model's trace to `traces.py`, and its bank to `soundref.py`.
 3. Run `mkpage.py <id>` and `webcheck.js`. Its `same`, `sound`, `play` and `page` parts go through
    every table in the picker; where they need a table's own names (its robot, its states) there is
-   a line that asks for the id.
+   a line that asks for the id, and `own()` at the top is what they ask of each table.
 
 The id is the address: small letters, digits and hyphens. A table not in `TABLES` is not in the picker.
 
@@ -55,15 +55,16 @@ It calls `Flip.table(id, {...})` once with:
 | `extras(section, g, store)` | more closed sections, or none (640K's choice of ball) |
 | `test(box, g, add)` | the panel for testing, or none. `add(title, [[label, function], ...])`. It may return a function that is called to keep the panel right |
 
-**The game** is the whole table, 320 x 600, and says which 200 lines of it the tube shows:
+**The game** is the whole table, 320 x 600 unless it says another `height`, and says which 200 lines of it the tube shows:
 
 | | |
 |---|---|
+| `height` | its lines, if not 600 (ESCAPEMENT has 640) |
 | `start(robot)` | a new game, played by a person or by the robot |
 | `robot` | true while the robot plays |
 | `run(dt, keys)` | that many seconds, with these keys down |
 | `tap(bit)` | a key went down: it counts even if it is up again before the next step |
-| `render()`, `paint(out)` | draw, then put 320 x 600 pixels in a `Uint32Array` |
+| `render()`, `paint(out)` | draw, then put 320 x `height` pixels in a `Uint32Array` |
 | `top()` | the first of the 200 lines |
 | `sway()` | pixels the tube's picture is pushed sideways by a nudge. Leave it out if it never is |
 | `score()`, `ended()` | |
@@ -78,14 +79,18 @@ The bits: 1 and 2 the flippers, 4 the table's own key, 8, 16 and 32 a nudge left
 
 **Sound** is told, never timed: `("song", name)` from its top; `("cut", name, flags)`, 1 at the
 bar, 2 remember where this one was; `("back", 1)` to the one remembered; `("sting", name)` once
-over it; `("fx", number)` by its place in the bank. A bank of version 3 (640K's) also has
+over it; `("fx", number)` by its place in the bank, with a strength after it
+if it has one. A song with dresses (an order table a fitting: ESCAPEMENT's) takes the dress in the same message,
+`("song", name, dress)` and `("cut", name, flags, dress)`: sent by itself, a bar could begin between the two and be read
+out of a table that is not there. `("song", null)` is silence, `("fit", n)` another dress at the next bar. A bank of version 3 (640K's) also has
 `("fit", 0 to 3)`, `("hang", ticks)` and `("fxlate", number)`.
 
 ### The kit
 
 `FlipKit`: `W`, `H`, `VIEW`; `line(y)`, the model's y as a line; `commas`, `b64`, `inflate`;
 `Rolling`, the ball's roll; `Camera`, the owner's DEAD ZONE (`follow` a ball, `held` for one that
-waits, `frame` a display for a clip); `Dots`, a 64 x 24 display and its words.
+waits, `frame` a display for a clip; `new Camera(height)`); `Dots`, a 64 x 24 display, its words, and `page()`, a page of
+them as a table's clips' tool writes it.
 
 ## What the page does for every table
 
@@ -113,3 +118,19 @@ debug line. The page draws at the screen's rate, where the game draws 35 images 
 
 `kpage.js`, `kprops.js` and `kpropsin.py` are copies of `../k640/page/`'s, byte for byte, and
 `webcheck.js` says when they no longer are. Copy them again, build and check. `table.js` is the glue.
+
+## ESCAPEMENT
+
+`esim.js` is `../esc/`'s, its own bytes. The picture is `../clockwork/tower/out/escapement.json`, the pages of words
+`../esc/clips/escenes.json`, the sounds `../esc/music/sfx.map`: all read at every build. What each run of colours shows is
+the played page's (`../clockwork/tower/play.src.html`). The clock's dial is painted from behind, so seven is on the right.
+
+- **The split palette** (FLIPPER-SPEC 111): the whole table is drawn at once, so `paint()` has two sets of colours and cuts
+  at line 312. `webcheck.js stage` holds every line to its own end's, in the five looks.
+- **The view for a clip.** Where no display can share a view with the ball, the view goes to the display nearest to it and
+  is back when the ball moves (`clipLine()`): midnight mostly comes with the ball where neither is in sight, and the song
+  is chosen on the display. The clip rule (`../sim/CLIPS-RULE.md`) had no case like it.
+- **A riding ball is followed as a loose one is**, by its own speed. Kept in the zone as a held one, it rode out of the view
+  when it turned on the rail.
+- **Midnight's look goes before a song's**, as its music does. On the played page the song's stayed.
+- No show between games and no help pages yet: `atitle`, `atplay` and `athelp` are in the file and never up.

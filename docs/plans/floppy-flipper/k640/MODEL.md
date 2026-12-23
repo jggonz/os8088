@@ -229,6 +229,7 @@ World pixels and lines. "Up to about 20": the ones past that are in bold.
 | the wind | from x 176, to line 232 | from x 160, to 250 | it covers the channel |
 | middle flipper | (300,400)-(263,418) | **(300,378)**-(270,405) | three flippers were in one 200-line view; steeper, it throws flat enough for the chips |
 | its guide | from (312,388) | **from (312,346)** | a ball down the lane bounced clean over the flipper (14 ms to act); now it rolls on (200 ms), and can be caught |
+| the left lane's post | from line 474 | from line **466** | the ball let go over VIDEO or TURBO and left alone was in that lane every time (a drop is always the same drop): the owner's report. 95 of 100 balls the scripted player lost went there on the VGA, 36 now; the drive is read as often within a fifth, balls are as long. At 462 a ball can lie still between the post and the drive's foot |
 | the drive | mouth 386-426, a roof | 366-434, open above, a post at (40,364) | from 43 ms to 71, and the tray feeds it |
 | the loading tray | none | (66,337)-(34,350) | reads were 1.2 a minute, a third of them off the bug |
 | its foot | a shelf | a wedge to (8,460) | the switch kicked the ball up into the shelf |

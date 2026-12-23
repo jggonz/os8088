@@ -4,52 +4,52 @@ flipper and knows nothing of shots; on the bus it goes for the lit slot 60 times
 (s) SPACE: the displays, the views of the flippers, and every gap 20 or more: kept
 
 (b) PLAY AT 140 A SECOND
-120 games, 392 balls, 904 minutes of play
-  a ball lasts 91 s (median), 10th 22, 90th 324; a game 6.7 min; score median 801120, 10th 245490, 90th 2989800
-  nothing touched for over 1.5 s: 50% of play; waits over 3 s for a flipper: 38%; between flipper touches: median 2.06 s
-  events a minute, flips and rolls apart: 55
-  time by 100 lines, %: 16 16 15 18 24 11
-  hits on the captive ball, NOP ADD MUL JMP HLT, %: 46 11 18 20 4   (1.7 a minute)
-  STUCK 0  TUNNEL 0  ESCAPE 0  (pinched steps 3)
-  a minute: (flip steps) 65.1, FLIP right 6.0, ONBUS 5.3, OFFBUS 5.3, SLOT bus 5.3, FLIP upper 5.0, FLIP left 4.9, CHIP 4.5, CARDFULL 4.5, SPEAKER 4.2, PART 4.2, ROOF 4.1, BUG 3.7, SLOT below 3.5, CAP 3.3, NEEDPARTS 2.6, FLIP middle 2.1, PCHIT 1.9, PC 1.7, SLIDE 1.5, DISK 1.4, SLING 1.3, PANEL 1.0, TURBOON 0.9, TURBOOFF 0.9, FAN 0.7, PROGEND 0.6, HOT 0.6, BANK 0.5, SERVE 0.4, LAUNCH 0.4, DRAIN 0.4, BALLEND 0.4, CARD VIDEO 0.4, CARD SOUND 0.4, CARD DISK 0.4, CARD TURBO 0.3, CARD MEMORY 0.3, OUTLANE 0.3, SWITCH 0.3, DRIVESHUT 0.3, SWITCHLIT 0.3, INLANE 0.3, PROGRAM DEBUG 0.2, PROGRAM MEMTEST 0.2, GAMEOVER 0.1, PROGRAM BENCHMARK 0.1, RECALC 0.1, PROGRAM RECALC 0.1, PROGRAM SCREEN SAVER 0.1, HALT 0.1, BOOT 0.1, MEMFULL 0.0, SAVED 0.0, EXTRA 0.0
-  cards fitted when a game ends, of 15: median 15, 10th 9, 90th 15; VIDEO at 0 1 2 3 then, % of games: 0 4 15 81
+120 games, 385 balls, 899 minutes of play
+  a ball lasts 90 s (median), 10th 25, 90th 315; a game 6.4 min; score median 385222, 10th 136360, 90th 1601431
+  nothing touched for over 1.5 s: 50% of play; waits over 3 s for a flipper: 39%; between flipper touches: median 2.08 s
+  events a minute, flips and rolls apart: 54
+  time by 100 lines, %: 15 14 13 20 24 14
+  hits on the captive ball, NOP ADD MUL JMP HLT, %: 39 16 20 23 3   (1.7 a minute)
+  STUCK 0  TUNNEL 0  ESCAPE 0  (pinched steps 26)
+  a minute: (flip steps) 68.4, FLIP left 6.3, FLIP right 5.3, ONBUS 5.0, OFFBUS 5.0, SLOT bus 5.0, FLIP upper 4.5, CARDFULL 4.2, PART 4.0, BUG 4.0, SPEAKER 3.8, ROOF 3.6, CHIP 3.6, SLOT below 3.4, CAP 3.2, NEEDPARTS 2.4, FLIP middle 2.4, PCHIT 1.8, SLIDE 1.7, PC 1.7, SLING 1.4, DISK 1.3, INLANE 1.3, PANEL 1.1, TURBOON 0.8, TURBOOFF 0.8, FAN 0.7, HOT 0.7, PROGEND 0.6, SERVE 0.4, LAUNCH 0.4, DRAIN 0.4, BALLEND 0.4, BANK 0.4, CARD SOUND 0.4, CARD VIDEO 0.4, CARD TURBO 0.3, CARD DISK 0.3, CARD MEMORY 0.3, DRIVESHUT 0.3, PROGRAM DEBUG 0.2, OUTLANE 0.2, SWITCH 0.2, SWITCHLIT 0.2, PROGRAM MEMTEST 0.2, GAMEOVER 0.1, PROGRAM BENCHMARK 0.1, RECALC 0.1, PROGRAM RECALC 0.1, PROGRAM SCREEN SAVER 0.1, HALT 0.1, BOOT 0.0, SAVED 0.0, MEMFULL 0.0, EXTRA 0.0
+  cards fitted when a game ends, of 15: median 15, 10th 8, 90th 15; VIDEO at 0 1 2 3 then, % of games: 0 7 19 74
   first seen, minutes into a game (median of the games that got there; share of games):
-    VIDEO 1 0.7 (100%); VIDEO 2 1.9 (96%); VIDEO 3 3.6 (81%); DISK 1 1.4 (98%); 5 LEVEL 1 2.0 (98%); ALL 15 5.2 (58%); PROGRAM 1.8 (98%); MEMFULL 7.0 (20%); HALT 4.2 (34%); TURBO 1.5 (98%); 5 PROGRAMS 6.8 (38%); BOOT 7.1 (32%)
+    VIDEO 1 0.8 (100%); VIDEO 2 1.9 (93%); VIDEO 3 3.8 (74%); DISK 1 1.5 (97%); 5 LEVEL 1 1.9 (96%); ALL 15 5.2 (58%); PROGRAM 1.9 (88%); MEMFULL 8.7 (15%); HALT 2.6 (28%); TURBO 1.4 (98%); 5 PROGRAMS 7.5 (29%); BOOT 7.5 (28%)
   where the ball is, % of play (and of it with nothing touched for over 1.5 s), by 50 lines and 80 columns:
-     0   0.6 (0.3)   0.6 (0.3)   0.0 (0.0)   0.0 (0.0)
-    50   2.4 (1.6)   2.5 (1.3)   0.6 (0.2)   0.3 (0.0)
-   100   2.0 (1.3)   2.3 (1.4)   0.5 (0.1)   0.2 (0.0)
-   150   3.8 (3.3)   5.4 (4.0)   0.6 (0.2)   0.2 (0.0)
-   200   1.4 (1.2)   3.9 (3.1)   1.5 (1.1)   0.6 (0.3)
-   250   0.5 (0.1)   2.0 (1.6)   3.6 (3.3)   0.3 (0.2)
-   300   1.0 (0.1)   2.7 (1.3)   3.7 (2.5)   1.2 (0.4)
-   350   0.7 (0.1)   3.1 (1.6)   3.7 (1.9)   1.1 (0.3)
-   400   1.3 (0.9)   3.1 (1.8)   2.9 (1.5)   1.8 (0.8)
-   450   1.2 (0.9)   3.5 (2.0)   3.0 (1.7)   2.3 (1.1)
-   500   1.0 (0.7)   4.1 (2.5)   4.6 (2.4)   1.0 (0.6)
-   550   0.0 (0.0)   0.1 (0.0)   0.2 (0.0)   0.0 (0.0)
+     0   0.5 (0.3)   0.6 (0.3)   0.0 (0.0)   0.0 (0.0)
+    50   2.2 (1.5)   2.3 (1.1)   0.6 (0.2)   0.3 (0.0)
+   100   1.8 (1.1)   2.0 (1.1)   0.4 (0.1)   0.2 (0.0)
+   150   3.4 (3.0)   4.9 (3.6)   0.6 (0.1)   0.2 (0.0)
+   200   1.0 (0.9)   3.4 (2.6)   1.3 (0.9)   0.5 (0.3)
+   250   0.4 (0.0)   1.8 (1.4)   3.4 (3.1)   0.3 (0.2)
+   300   0.6 (0.0)   2.8 (1.3)   4.1 (2.9)   1.3 (0.4)
+   350   0.6 (0.1)   3.1 (1.7)   5.0 (3.0)   1.3 (0.3)
+   400   0.8 (0.4)   3.0 (1.7)   3.3 (1.8)   2.1 (1.1)
+   450   1.5 (1.2)   3.3 (1.8)   3.3 (1.9)   2.3 (1.1)
+   500   1.8 (0.7)   5.3 (3.0)   5.3 (3.1)   1.4 (0.9)
+   550   0.0 (0.0)   0.1 (0.0)   0.1 (0.0)   0.0 (0.0)
 
     a player who drops anywhere (the lit slot 20 times in 100):
-48 games, 149 balls, 348 minutes of play
-  a ball lasts 85 s (median), 10th 19, 90th 374; a game 6.2 min; score median 591660, 10th 122100, 90th 3289060
-  nothing touched for over 1.5 s: 51% of play; waits over 3 s for a flipper: 38%; between flipper touches: median 2.06 s
-  events a minute, flips and rolls apart: 55
-  time by 100 lines, %: 16 16 15 18 24 11
-  hits on the captive ball, NOP ADD MUL JMP HLT, %: 43 12 23 20 2   (1.6 a minute)
-  STUCK 0  TUNNEL 0  ESCAPE 0  (pinched steps 1)
-  a minute: (flip steps) 65.6, FLIP right 5.9, ONBUS 5.3, OFFBUS 5.3, SLOT bus 5.3, FLIP upper 5.0, FLIP left 4.9, CARDFULL 4.6, CHIP 4.6, ROOF 4.4, SPEAKER 4.0, PART 3.9, BUG 3.8, SLOT below 3.5, CAP 3.2, NEEDPARTS 2.6, FLIP middle 2.0, PCHIT 1.9, PC 1.6, DISK 1.4, SLIDE 1.3, SLING 1.2, PANEL 1.0, TURBOON 0.9, TURBOOFF 0.9, PROGEND 0.6, HOT 0.6, FAN 0.6, BANK 0.5, SERVE 0.4, LAUNCH 0.4, DRAIN 0.4, BALLEND 0.4, OUTLANE 0.4, SWITCH 0.4, DRIVESHUT 0.4, CARD VIDEO 0.4, SWITCHLIT 0.3, CARD TURBO 0.3, CARD SOUND 0.3, INLANE 0.3, CARD MEMORY 0.3, CARD DISK 0.3, PROGRAM DEBUG 0.2, PROGRAM MEMTEST 0.2, GAMEOVER 0.1, PROGRAM BENCHMARK 0.1, PROGRAM RECALC 0.1, RECALC 0.1, PROGRAM SCREEN SAVER 0.1, BOOT 0.1, MEMFULL 0.0, HALT 0.0, SAVED 0.0, EXTRA 0.0
-  cards fitted when a game ends, of 15: median 15, 10th 4, 90th 15; VIDEO at 0 1 2 3 then, % of games: 4 10 8 77
+48 games, 152 balls, 360 minutes of play
+  a ball lasts 84 s (median), 10th 21, 90th 338; a game 6.7 min; score median 435613, 10th 105250, 90th 1737721
+  nothing touched for over 1.5 s: 51% of play; waits over 3 s for a flipper: 39%; between flipper touches: median 2.08 s
+  events a minute, flips and rolls apart: 52
+  time by 100 lines, %: 15 14 13 19 24 14
+  hits on the captive ball, NOP ADD MUL JMP HLT, %: 42 15 21 21 2   (1.6 a minute)
+  STUCK 0  TUNNEL 0  ESCAPE 0  (pinched steps 8)
+  a minute: (flip steps) 67.5, FLIP left 6.4, FLIP right 5.2, ONBUS 4.9, OFFBUS 4.9, SLOT bus 4.9, FLIP upper 4.5, CARDFULL 4.4, PART 3.9, ROOF 3.8, BUG 3.7, SPEAKER 3.6, CHIP 3.5, CAP 3.2, SLOT below 3.2, FLIP middle 2.2, NEEDPARTS 2.0, PCHIT 1.8, PC 1.6, SLIDE 1.6, DISK 1.4, INLANE 1.3, SLING 1.2, PANEL 1.0, TURBOON 0.8, TURBOOFF 0.8, HOT 0.7, FAN 0.7, PROGEND 0.6, SERVE 0.4, LAUNCH 0.4, DRAIN 0.4, BALLEND 0.4, BANK 0.4, CARD MEMORY 0.3, CARD VIDEO 0.3, CARD SOUND 0.3, CARD TURBO 0.3, DRIVESHUT 0.3, CARD DISK 0.3, PROGRAM DEBUG 0.2, PROGRAM MEMTEST 0.1, OUTLANE 0.1, SWITCH 0.1, GAMEOVER 0.1, SWITCHLIT 0.1, PROGRAM BENCHMARK 0.1, PROGRAM RECALC 0.1, RECALC 0.1, PROGRAM SCREEN SAVER 0.1, BOOT 0.1, HALT 0.0, MEMFULL 0.0, SAVED 0.0, EXTRA 0.0
+  cards fitted when a game ends, of 15: median 15, 10th 5, 90th 15; VIDEO at 0 1 2 3 then, % of games: 4 12 12 71
   first seen, minutes into a game (median of the games that got there; share of games):
-    VIDEO 1 0.9 (96%); VIDEO 2 2.1 (85%); VIDEO 3 3.2 (77%); DISK 1 1.5 (88%); 5 LEVEL 1 2.2 (83%); ALL 15 5.6 (52%); PROGRAM 1.8 (88%); MEMFULL 6.5 (19%); HALT 6.3 (21%); TURBO 1.3 (98%); 5 PROGRAMS 7.3 (29%); BOOT 7.3 (27%)
+    VIDEO 1 0.9 (96%); VIDEO 2 2.4 (83%); VIDEO 3 3.6 (71%); DISK 1 1.3 (85%); 5 LEVEL 1 2.0 (85%); ALL 15 5.6 (54%); PROGRAM 1.7 (85%); MEMFULL 8.6 (12%); HALT 4.8 (25%); TURBO 1.2 (98%); 5 PROGRAMS 7.7 (29%); BOOT 7.8 (27%)
 
-    Event Horizon by the same measures (64 games, 545 minutes): a ball 113 s (median); nothing touched for over 1.5 s
-    58%; waits over 3 s 49%; between flipper touches 2.54 s; events a minute 36; time by 100 lines 6 10 14 25 33 13
+    Event Horizon by the same measures (64 games, 575 minutes): a ball 125 s (median); nothing touched for over 1.5 s
+    58%; waits over 3 s 49%; between flipper touches 2.55 s; events a minute 37; time by 100 lines 6 10 14 25 33 13
 
 (a) THE HARD COUNTS: a ball in play still for 5 seconds; a step that ends inside a wall; a ball where the
     bus cannot reach. Each must be 0.
-    140 a second: STUCK 0  TUNNEL 0  ESCAPE 0 in 55.6 hours of play (400 games); median ball 100 s; pinched steps 33
-    120 a second: STUCK 0  TUNNEL 0  ESCAPE 0 in 39.4 hours of play (240 games); median ball 111 s; pinched steps 39
-    100 a second: STUCK 0  TUNNEL 0  ESCAPE 0 in 17.1 hours of play (240 games); median ball 59 s; pinched steps 20
+    140 a second: STUCK 0  TUNNEL 0  ESCAPE 0 in 45.7 hours of play (400 games); median ball 88 s; pinched steps 55
+    120 a second: STUCK 0  TUNNEL 0  ESCAPE 0 in 37.0 hours of play (240 games); median ball 104 s; pinched steps 45
+    100 a second: STUCK 0  TUNNEL 0  ESCAPE 0 in 20.4 hours of play (240 games); median ball 60 s; pinched steps 34
 
 (c) CRADLES: a ball put on a held flipper lies there still (units along it from the hub, and above it)
     140 a second: left rests (7, 14); right rests (7, 14); upper rests (13, 14); middle rests (13, 14)
@@ -75,7 +75,7 @@ flipper and knows nothing of shots; on the bus it goes for the lit slot 60 times
     the chips        left      79 (79/79/79)       107     125    20    9 to 23  29 21 21 21 29 7 0; 16%
     the processor    middle   207 (143/207/229)    236     142   170    7 to 32  64 86 57 36 93 71; 46%
     the processor    left      64 (29/64/64)        71      75    80   26 to 32  29 29 29 29 43 29 0; 12%
-    the drive        right     71 (71/71/71)       114      58    40   19 to 43  21 29 14 29 36 14 0; 23%
+    the drive        right     71 (71/71/71)       121      58    40   19 to 43  21 29 14 29 36 14 0; 23%
     the drive        middle    14 (14/14/29)        64      25    20    5 to 46  14 14 14 14 14 14; 15%
     the way back up  left      64 (50/64/71)       171      25    50    8 to 36  29 43 29 29 21 14 0; 19%
     the way back up  right     57 (57/57/57)        71      92    20    7 to 20  7 14 7 0 14 7 0; 6%
@@ -93,27 +93,27 @@ flipper and knows nothing of shots; on the bus it goes for the lit slot 60 times
     100 a second: left 0.67, right 0.67, upper 0.71, middle 0.57
 (e) THE DROP. Every ball let go from the bus and then left alone: where it comes to the bottom flippers' height, and
     for how long in one run a key would save it
-    140 a second: VIDEO x 18, 273 units a second, 1014 ms; SOUND x 122, 482 units a second, 1914 ms; MEMORY x 166, 290 units a second, 1600 ms; DISK x 129, 402 units a second, 457 ms; TURBO x 25, 227 units a second, 1557 ms
-    120 a second: VIDEO x 19, 261 units a second, 1033 ms; SOUND x 123, 461 units a second, 2083 ms; MEMORY x 98, 111 units a second, 2067 ms; DISK x 130, 387 units a second, 450 ms; TURBO x 97, 143 units a second, 2250 ms
-    100 a second: VIDEO x 136, 407 units a second, 340 ms; SOUND x 121, 485 units a second, 1900 ms; MEMORY x 28, 245 units a second, 1080 ms; DISK x 129, 406 units a second, 280 ms; TURBO x 220, 193 units a second, 2280 ms
+    140 a second: VIDEO x 195, 289 units a second, 2557 ms; SOUND x 122, 482 units a second, 1914 ms; MEMORY x 96, 142 units a second, 1414 ms; DISK x 129, 402 units a second, 457 ms; TURBO x 216, 307 units a second, 2171 ms
+    120 a second: VIDEO x 196, 279 units a second, 1433 ms; SOUND x 123, 461 units a second, 2083 ms; MEMORY x 98, 111 units a second, 2067 ms; DISK x 130, 387 units a second, 450 ms; TURBO x 215, 294 units a second, 2317 ms
+    100 a second: VIDEO x 136, 407 units a second, 340 ms; SOUND x 121, 485 units a second, 1900 ms; MEMORY x 215, 301 units a second, 2100 ms; DISK x 129, 406 units a second, 280 ms; TURBO x 220, 193 units a second, 2280 ms
     balls that fall down the channel between the memory board and the processor, in scripted play:
-    140 a second:  525 falls: no key saves it for 60 ms 1.1%; hands off it meets no bottom flipper 9%; 386 units a second at the flippers (90th 461); of 70 balls lost, 1 came straight from there
-    120 a second:  464 falls: no key saves it for 60 ms 0.6%; hands off it meets no bottom flipper 4%; 396 units a second at the flippers (90th 498); of 63 balls lost, 1 came straight from there
-    100 a second:  375 falls: no key saves it for 60 ms 1.6%; hands off it meets no bottom flipper 10%; 437 units a second at the flippers (90th 515); of 97 balls lost, 2 came straight from there
+    140 a second:  459 falls: no key saves it for 60 ms 0.2%; hands off it meets no bottom flipper 7%; 396 units a second at the flippers (90th 462); of 75 balls lost, 1 came straight from there
+    120 a second:  491 falls: no key saves it for 60 ms 0.6%; hands off it meets no bottom flipper 4%; 393 units a second at the flippers (90th 450); of 56 balls lost, 0 came straight from there
+    100 a second:  440 falls: no key saves it for 60 ms 1.4%; hands off it meets no bottom flipper 9%; 408 units a second at the flippers (90th 515); of 88 balls lost, 0 came straight from there
     Event Horizon, for a bar, past line 400:  932 falls: no key saves it for 60 ms 0.0%; hands off it meets no bottom flipper 6%; 328 units a second at the flippers (90th 563)
       its worst column, x 140 to 160:   98 falls: no key saves it for 60 ms 0.0%; hands off it meets no bottom flipper 17%; 327 units a second at the flippers (90th 611)
-(k) THE SWITCH: a ball in the outlane, 140 a second: out on the table 0.18 s after it is struck; 120 a second: out on the table 0.17 s after it is struck; 100 a second: out on the table 0.18 s after it is struck
+(k) THE SWITCH: a ball in the outlane, 140 a second: out on the table 0.18 s after it is struck; 120 a second: out on the table 0.20 s after it is struck; 100 a second: out on the table 0.20 s after it is struck
 
-(i) INTEGERS: 1427425 steps with every product inside 32 bits and every state word and constant inside 16
+(i) INTEGERS: 1548247 steps with every product inside 32 bits and every state word and constant inside 16
 (j) WHAT A LOOSE BALL'S STEP ENTERS, % of steps (every other step pays the one compare in front of it): a flipper's
-    band 48, with a flipper off its rest 18; the slots' or the wind's forces 13; a round body's region (processor,
-    speaker, bug) 11.8; a thing that takes the ball 0.01; the bank's box 1.4; the rules (an event) 1.8
+    band 48, with a flipper off its rest 17; the slots' or the wind's forces 12; a round body's region (processor,
+    speaker, bug) 12.6; a thing that takes the ball 0.00; the bank's box 1.4; the rules (an event) 1.8
 
 (h) THE HOLDS: every clip shown in 48 games a rate, by what holds the ball. Seconds: the shortest, against the
     clip's own length (DESIGN 7).
-    140 a second: post 1.34 of 1.33, 48 times; signal 1.34 of 1.33, 101 times; video 1.50 of 1.50, 97 times; disk 2.00 of 2.00, 158 times; halt 1.67 of 1.67, 6 times; memfull 1.84 of 1.83, 4 times; parity 2.50 of 1.67, 60 times; boot 3.50 of 3.50, 2 times
-    120 a second: post 1.33 of 1.33, 48 times; signal 1.33 of 1.33, 102 times; video 1.50 of 1.50, 100 times; disk 2.00 of 2.00, 135 times; halt 1.67 of 1.67, 6 times; memfull 1.83 of 1.83, 3 times; parity 2.50 of 1.67, 61 times; boot 3.50 of 3.50, 1 times
-    100 a second: post 1.34 of 1.33, 48 times; signal 1.34 of 1.33, 109 times; video 1.50 of 1.50, 97 times; disk 2.00 of 2.00, 151 times; halt 1.67 of 1.67, 6 times; memfull 1.84 of 1.83, 4 times; parity 2.50 of 1.67, 45 times; boot 3.50 of 3.50, 1 times
+    140 a second: post 1.34 of 1.33, 48 times; signal 1.34 of 1.33, 101 times; video 1.50 of 1.50, 89 times; disk 2.00 of 2.00, 106 times; halt 1.67 of 1.67, 8 times; memfull 1.84 of 1.83, 1 times; parity 2.50 of 1.67, 58 times; boot 3.50 of 3.50, 1 times
+    120 a second: post 1.33 of 1.33, 48 times; signal 1.33 of 1.33, 98 times; video 1.50 of 1.50, 85 times; disk 2.00 of 2.00, 95 times; halt 1.67 of 1.67, 9 times; memfull 1.83 of 1.83, 4 times; parity 2.50 of 1.67, 57 times; boot 3.50 of 3.50, 1 times
+    100 a second: post 1.34 of 1.33, 48 times; signal 1.34 of 1.33, 103 times; video 1.50 of 1.50, 95 times; disk 2.00 of 2.00, 148 times; halt 1.67 of 1.67, 8 times; memfull 1.84 of 1.83, 3 times; parity 2.50 of 1.67, 40 times; boot 3.50 of 3.50, 1 times
 
 wrote kcheck-left.png, kcheck-right.png, kcheck-upper.png, kcheck-middle.png, kcheck-play.png
 
