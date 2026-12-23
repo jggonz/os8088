@@ -445,9 +445,12 @@ launch.
 
 Owed before it is called working there:
 
-1. Nothing has run on kern_mega or Bochs.
-2. The lazy parts' code selectors (`op_cseg` of a fetched part) are untried,
-   and the engine is one of them now.
+1. **BOTH TABLES PLAY ON KERN_MEGA under Bochs, on a VGA** (2026-12-23: 85.5's rows).
+   Two things closed the package for a fault on the way: 640K's `FFC_FLIP` chunk
+   is its last and the video module copied 3,072 bytes of it past the engine's end
+   (now to the engine's end at most), and an `OSAPI_SEG` `SEG_SUB` asked with CX not
+   0. A CGA's and a Hercules's modules have not run there, nor has a 286.
+2. The lazy parts' code selectors work, fetched and unpacked from what is kept.
 3. The claims of a launch are pinned; the carve is declared movable and the
    spine binds the engine again when it moves, which no compaction has
    exercised.
@@ -3321,8 +3324,8 @@ when a game ends. The ball rate and the fine scroll as its 1, 2 and S keys
 left them are not: they are the engine's own byte.
 
 **The settings file** is `SYSTEM\APPDATA\FLIPPER.CFG` on the package's own
-volume (SPEC.md 19.9, `apps/os88data.inc`), 272 bytes: the four settings,
-the table last selected, and eight records of a table's file name, its
+volume (SPEC.md 19.9, `apps/os88data.inc`), 656 bytes: the four settings,
+the table last selected, and twenty records of a table's file name, its
 size, its best score and its name. Written when the options are done with a
 change, at Play when one stands, and after a game that changed the best
 score or the device. No folder, or a disk that will not be written: the
@@ -5190,27 +5193,83 @@ Horizon's `ffp_sg0` until it did. `tests/flipper/ffe14.py` plays Event Horizon,
 
 A new table adds nothing to the package. `make flipper` prints both.
 
-### 85.5 A second disk of tables ("Reload tables"): designed, not built
+### 85.5 A second disk of tables: "Reload tables"
 
-What a launch needs from `FLIPPER.O88` is the engine, the card's video module
-and the load module; the window's part is up already. The engine stays now. For
-a disk with no `FLIPPER.O88` on it the other two must have been fetched before the
-disk is changed and stay: 36, 32 or 40KB and 1.5KB held at the desktop, by card.
+The window has a third button beside the list, **Reload tables** (R). It reads the
+tables of the disk that is in the drive NOW, which need have no `FLIPPER.O88`: the game
+is opened once and its disk may then go.
 
-- The button's first press fetches what is not here (about five seconds on a
-  360KB floppy) and says "Put the tables' disk in, then press again."; the second
-  reads the folder's `*.FFT` as the window's opening does.
-- The launch's end must keep those two parts from then on, and
-  `ff_shfname`'s folder must be the one the button was pressed in.
-- The settings file (section 57.4) is on the package's disk: kept in memory while
-  another disk is in, and not written there.
-- The window drops its own part for a game's length to make room and fetches it
-  after. With the other disk in it cannot be fetched: it must stay too, 28KB.
-  **That is the dear part**: 640KB machines have it, a 512KB one with a Hercules
-  has not.
+**What is kept.** A launch reads three things of `FLIPPER.O88` besides the engine, which
+stays anyway: the card's video module, the load module and the window's own part. They
+are kept PACKED, as the file has them, in one claim (about 20KB, by card), so what the
+button holds is that and the engine (54KB, held after any first game). A launch
+unpacks from there what it used to fetch (`ff_fetch`, `ff_drop`: a row that is not
+kept is `op_fetch`'s as ever). The video module and the kept bytes are ONE claim
+while a game runs - the claim is grown under the module and cut back after - because
+a Hercules launch and a VGA's load hold the eight claims an owner may (5.1). So the
+game costs 20KB more, not the 28 of the window's part and not a ninth claim.
+At the desktop the claim may move (SPEC.md 66). It goes with the window.
 
-About 250 bytes of the spine and 150 of the window. Not small enough to come in
-with this step.
+**Two presses on a disk that can be changed** (`OSAPI_VOL_KIND`: not `VK_FIXED`):
+
+1. The disk must be the game's own. What is not kept yet is read; the window says to
+   change the disk and press again.
+2. The volume is mounted afresh and its tables listed: in the game's folder when it is
+   the game's disk, in the ROOT of any other. Every later press is this one alone.
+
+On a fixed disk a press reads the folder again and keeps nothing.
+
+**Whose disk it is** (`ff_ishome`): the file the package came from is in the folder it
+was opened in, with the first cluster and the size it had then; and, once a press has
+been made, `FLIPPER.CFG` there is the one last read or written (a sum).
+
+**The settings and the scores are the GAME'S disk's**, all tables' in one file
+(57.4). They are written only when `ff_ishome` says so, by everyone, pressed or not; with
+another disk in they stay in memory and the window says so. They are written at the
+press that finds the game's disk again, or at the close. A close with scores that
+have nowhere to go is refused ONCE, and says why; the next is let go, and they are
+lost. The file holds TWENTY tables' records (it was eight: a file of 272 bytes is read
+still, and written as 656); a new table takes a free one, else one that is not
+listed, one with no score first. The table last selected is remembered for the game's
+own disk alone.
+
+**No read is believed that another disk could have answered** (a read of a floppy does
+not ask whether it is the same one: SPEC.md 18.9.1.3). After a press:
+
+- Play asks first: the drive is stood on afresh, and the table's file is there with the
+  size the list had, or the window says its disk is not in.
+- Each chunk of a table file has a sum in its directory entry (`FFD_SUM`: its stored
+  bytes as words, added), and the head one of its own (`FFT_SUM`). A launch, the VGA's
+  picture inside the bracket and the help pages check them. So a disk changed while a
+  game loads, and a damaged file, are both refused before a byte is used. A game
+  that never saw a press does not add them up.
+- The picture is not drawn when the head is not a table's.
+- **What the kernel keeps of the disk's sectors is thrown away** (`ff_afresh`:
+  `OSAPI_DSK_CACHE`, nothing and then as it likes) at each press and each Play. It knows
+  a disk by its boot sector. One that was put in under a load is read and never
+  mounted: with the right disk back, that disk's first tracks came out of the cache,
+  and the right table was refused as damaged for as long as they stayed there.
+
+A file that is not a table this build reads is not listed, and the window says there is
+one. `FFT_ABI` is what tells another version (`FF_ABI` 14 has the sums).
+
+**Greyed** (SPEC.md 47) when the memory is not there: what the selected table's launch
+claims, the engine if it is not here, and the kept bytes, against what the heap has and
+the window's part would give back. The two figures stand under the button.
+
+**What it costs** (2026-12-23). The spine 1,240 bytes of code, and 440 of data of which
+384 are the twelve records more; the window's part 690; `ff_kc` and what goes with it
+only after a press. Held then: 16KB (CGA, Hercules) or 18.5 (VGA) and the engine. In a
+game: 308KB on the VGA, 344.5 on the CGA, 438.5 on the Hercules, 640K, in 6, 7 and 8
+claims. The first press 4.2 to 4.8 s, the others 2 to 4. A launch with no press made:
+16.6 s before and 16.7 to 16.8 after (Event Horizon, a CGA, the reads the same 7).
+
+**Held to** `tests/flipper/ffe15.py` (rows `flipper-reload-*`): `flow`, `states`,
+`damage`, `scores`, `fixed`, and the VGA's first four on kern_mega under Bochs
+(`mega-flipper-reload-*`). Each was seen to fail with what it is about taken out. A
+disk is changed by MartyPC's `mount`, which an XT's drive does not announce either.
+Not run: a real drive with its door open (a volume that is not FAT stands for it), a
+drive with a change line, a second floppy drive, kern_mega on a CGA or a Hercules.
 
 ## 86. A table that draws its displays itself (`ffpages.inc`, `tools/ffpages.py`)
 

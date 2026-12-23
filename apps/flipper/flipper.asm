@@ -42,8 +42,7 @@
 %include "os88api.inc"
 
     OS88_HEADER 'Flipper', ff_entry, OS88_F_ICON | OS88_F_PARTS, OS88_STACK_DEFAULT
-%define OP_WANT_CSEG            ; the parts are far-called through their CODE
-%define OP_NO_LAZYOK            ; selector. EVERY part is lazy (FLIPPER-SPEC 71)
+%define OP_NO_LAZYOK            ; EVERY part is lazy (FLIPPER-SPEC 71)
 %include "os88parts.inc"
     OS88_ICON16                 ; a ball over a flipper (mask, then lines)
     dw 0x0000, 0x03c0, 0x0ff0, 0x1ff8, 0x1ff8, 0x3ffc, 0x3ffc, 0x1ff8
@@ -76,6 +75,7 @@ FFERR_MEM   equ 5
 FFERR_MODE  equ 6               ; the mode or the bracket was refused
 FFERR_ABI   equ 7               ; a module is not this build's
 FFERR_TVER  equ 8               ; the table's code is for another engine
+FFERR_SWAP  equ 9               ; the table's disk is not in the drive (85.5)
 
 ; a verb in a part: BX = its data segment, a far call through the vector the
 ; binding wrote (FLIPPER-SPEC 5.2)
@@ -207,7 +207,7 @@ ff_bind:
     push es
     mov [ff_brow], al
     mov dx, ax
-    call op_seg
+    call ff_pseg
     mov bx, ax
     or bx, bx
     jz .bad
@@ -222,11 +222,9 @@ ff_bind:
     jne .bad
     cmp [es:FFM_NVERB], cl
     jne .bad
-    mov al, [ff_brow]
-    call op_cseg
-    or ax, ax
-    jz .bad
-    mov dx, ax
+    call OSAPI_CPU_INFO         ; its CODE selector (op_cseg's own way: a claim's
+    mov dx, bx                  ; pair)
+    OS88_CODESEL dx, ah
     xor ch, ch
     mov si, FFM_VERB
 .v:
@@ -251,6 +249,7 @@ ff_bind:
 ; shell part, and what the spine does for it (the tables, the settings, the
 ; play) is in ffshell.inc
 %include "ffshell.inc"
+%include "ffkeep.inc"           ; "Reload tables" (FLIPPER-SPEC 85.5)
 
 ; -----------------------------------------------------------------------------
 ; ff_launch - the display, the loads a refusal can be said for, the bracket,
@@ -384,13 +383,13 @@ ff_load:
     mov byte [ff_err], FFERR_PART
     mov al, [ff_card]
     add al, FF_PVIDEO
-    call op_fetch
+    call ff_fetch
     jnc .f1
     jmp .fail
 .f1:
     mov byte [ff_fetched], 1
     mov al, FF_PLOAD
-    call op_fetch
+    call ff_fetch
     jnc .f2
     jmp .fail
 .f2:
@@ -463,6 +462,12 @@ ff_load:
     mov si, [ff_etab]
     mov [ff_ehead], si
     FF_LCALL FFLD_CHECK
+    jc .hbad
+    mov dx, es
+    mov bx, si
+    mov cx, [es:si + FFT_HEADLEN]
+    xor ax, ax                  ; (a head's words add up to 0)
+    call ff_sum
     jc .hbad
     call ff_ptotal              ; (the bar's whole length, off the directory)
     ; --- the table's own code (FLIPPER-SPEC 85), linked to this engine --------
@@ -902,7 +907,7 @@ ff_dropload:
     je .r
     mov byte [ff_lfetched], 0
     mov al, FF_PLOAD
-    call op_drop
+    call ff_drop
 .r:
     ret
 
@@ -925,7 +930,7 @@ ff_unload:
     mov byte [ff_fetched], 0
     mov al, [ff_card]
     add al, FF_PVIDEO
-    call op_drop
+    call ff_drop
 .r:
     ret
 
@@ -1061,6 +1066,10 @@ ff_rdchunk:
     jc .bad
     cmp ax, [ff_ent + FFD_PLEN]
     jb .bad
+    mov cx, [ff_ent + FFD_PLEN]
+    mov ax, [ff_ent + FFD_SUM]
+    call ff_sum                 ; (after "Reload tables": what was read is what the
+    jc .bad                     ; table's tool wrote)
     push dx
     push ds
     mov cx, [ff_ent + FFD_PLEN]
@@ -2113,14 +2122,14 @@ ff_tpl:                         ; SHELL: placed and sized by ff_shopen
     dw 16, 24, FFSH_CW + 2, FFSH_HT + TITLE_H + 2
     dw ff_ttl, ff_cls
     OS88_CLASS ff_cls, 0, PAINT, ff_paint, ONKEY, ff_onkey, ONCLICK, ff_onclick, \
-               ABOUT, ff_about, ONMOUSEUP, ff_onup, ONDRAG, ff_ondrag
+               ABOUT, ff_about, ONMOUSEUP, ff_onup, ONDRAG, ff_ondrag, ONCLOSE, ff_onclose
 ff_ttl:     db 'Floppy Flipper', 0
-ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7, ff_e8
+ff_errs:    dw ff_e0, ff_e1, ff_e2, ff_e3, ff_e4, ff_e5, ff_e6, ff_e7, ff_e8, ff_e9
 ff_e0:      db '                                    ', 0
 ff_e1:      db 'No display here can run it.         ', 0
 ff_e2:      db 'An MCGA cannot scroll the table.    ', 0
 ff_e3:      db 'A part of the game would not load.  ', 0
-ff_e4:      db 'The table file is damaged.          ', 0 ; SHELL
+ff_e4:      db 'Table damaged, or its disk changed. ', 0 ; SHELL
 ff_e5:      db 'Needs 000K of free memory: has 000K.', 0
 ff_need:    db 0, 0, 0, 0       ; what the selected table's launch claims by card,
                                 ; in 2KB, and its first read, KB (FFT_NEED:
@@ -2133,10 +2142,11 @@ ff_last:    db 0                ; the table last launched: its place in the list
 ff_e6:      db 'The display mode was refused.       ', 0
 ff_e7:      db 'A module does not match this build. ', 0
 ff_e8:      db 'This table wants another version.   ', 0
-%if $ - ff_e8 != ff_e8 - ff_e7
+ff_e9:      db "The table's disk is not in the drive", 0
+%if $ - ff_e9 != ff_e9 - ff_e8 || ff_e5 - ff_e4 != ff_e9 - ff_e8
  %error "the sentences are of one length"
 %endif
-ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t_abi, ff_t_tver
+ff_toasts:  dw 0, ff_t_disp, ff_t_mcga, 0, ff_t_table, ff_t_mem, ff_t_mode, ff_t_abi, ff_t_tver, 0
     TOASTSTR ff_t_tver, 'Table: other version'
     TOASTSTR ff_t_small, 'Needs the full kernel'
     TOASTSTR ff_t_disp, 'No display can run this'
@@ -2224,6 +2234,20 @@ FFVAR ff_cutin, 1               ; the music is cut away from the main song
 FFVAR ff_play, 1                ; the table's song, its number...
 FFVAR ff_muscur, 1              ; ...and the song last asked for (ff_music)
 FFVAR ff_songs, 2 * FFU_MAXSONG ; a segment over each song (0: left out)
+FFVAR ff_kc, 2                  ; "RELOAD TABLES" (ffkeep.inc): the claim, 0 none
+FFVAR ff_kcs, 2                 ; ...and a segment over the kept bytes, in it
+FFVAR ff_kpar, 2                ; ...their paragraphs
+FFVAR ff_krow, 3 * 8            ; ...a kept row: FFKR_*
+FFVAR ff_kpos, 2
+FFVAR ff_hdir, 2                ; the game's folder,
+FFVAR ff_hdrv, 1                ; its drive,
+FFVAR ff_fixed, 1               ; whose disk cannot be changed,
+FFVAR ff_oclu, 2                ; the game's own file: its first cluster
+FFVAR ff_osize, 4               ; ...and size
+FFVAR ff_cfgsum, 2              ; the settings' file as last read or written
+FFVAR ff_tdir, 2                ; the listed tables' folder
+FFVAR ff_moved, 1               ; a press was made: every use of the drive asks
+FFVAR ff_asked, 1               ; a close was refused already
 FFVAR ff_wds, 2                 ; SHELL: the shell part's data segment...
 FFVAR ff_wbuf, 2                ; ...its buffer, in it...
 FFVAR ff_wv, 4 * FFSH_NVERB     ; ...and its verbs' far vectors

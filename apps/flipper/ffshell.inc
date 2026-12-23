@@ -76,6 +76,25 @@ ff_shbare:
 ff_shverb:
     cmp byte [ff_shon], 0
     je .none
+    push ax                     ; what "Reload tables" would want of the memory:
+    xor ax, ax                  ; nothing on a fixed disk, or when it has it
+    mov bl, [ff_sh + FFSB_CARD]
+    cmp bl, FFK_HERC
+    ja .need
+    xor bh, bh
+    cmp [ff_fixed], ah
+    jne .need
+    cmp [ff_kc], ax
+    jne .need
+    mov al, [ff_need + bx]
+    shl ax, 1
+    add ax, FF_KEEPKB
+    cmp byte [ff_eng], 0
+    jne .need
+    add ax, FF_ENGKB
+.need:
+    mov [ff_sh + FFSB_NEED], ax
+    pop ax
     push ds
     pop es
     mov di, ff_sh
@@ -94,8 +113,14 @@ ff_shact:
     dec ax
     jz .sel
     dec ax
+    jnz .rl
+    or byte [ff_cfgdirty], 2    ; FFSA_SAVE
+    jmp ff_cfgflush
+.rl:
+    dec ax
     jnz .r
-    jmp ff_cfgsave              ; FFSA_SAVE
+    call ff_reload              ; FFSA_RELOAD
+    jmp ff_shface
 .sel:                           ; FFSA_SEL: the new table's picture
     call ff_shpic
     mov bp, 4 * FFSH_NEWPIC
@@ -110,6 +135,7 @@ ff_shact:
 ; not got, FLIPPER-SPEC 5.7), the launch, the score, and the window again
 ; -----------------------------------------------------------------------------
 ff_shplay:
+    mov byte [ff_sh + FFSB_MSG], 0
     mov al, [ff_sh + FFSB_CFG + FFY_SND]
     mov [fs_mode], al
     mov al, [ff_sh + FFSB_CFG + FFY_MUS]
@@ -120,22 +146,30 @@ ff_shplay:
     mov [ff_set], al
     call ff_shseln              ; the table selected: the one to open on, and
     call ff_shfname             ; the file a launch reads
+    call ff_there               ; (its disk is in: asked once a press was made)
+    mov byte [ff_err], FFERR_SWAP
+    jc .said
     call ff_cfgflush
     mov byte [ff_shon], 0
     mov al, FF_PSHELL
-    call op_drop
+    call ff_drop
     call ff_launch
     call ff_shscore
     call ff_cfgflush
     call ff_shfetch
-    jc .r                       ; (its toast said why: the window stays bare)
+    jc ff_shface.r              ; (its toast said why: the window stays bare)
+    call ff_cfgflush            ; (what the shell's buffer was wanted for)
     call ff_shpic
+    call ff_kept
+.said:
     mov bl, [ff_err]            ; the launch's answer, as the status line
     mov [ff_sh + FFSB_ERR], bl
     xor bh, bh
     shl bx, 1
     mov ax, [ff_errs + bx]
     mov [ff_sh + FFSB_EMSG], ax
+; ff_shface - the face again, whole, its ground first
+ff_shface:
     mov bx, [ff_win]
     call OSAPI_WM_CLIP_SET
     jc .r
@@ -154,13 +188,15 @@ ff_shseln:
     mov si, ff_sh + FFSB_CFG + FFY_SELN
     call ff_sheq8
     je .r
+    cmp byte [ff_sh + FFSB_AWAY], 0 ; (another disk's: not remembered)
+    jne .r
     mov di, si
     mov si, bx
     push ds
     pop es
     mov cx, 4
     rep movsw
-    mov byte [ff_cfgdirty], 1
+    or byte [ff_cfgdirty], 1
 .r:
     ret
 
@@ -172,14 +208,14 @@ ff_shscore:
     cmp al, [ff_sh + FFSB_CFG + FFY_SND]
     je .m
     mov [ff_sh + FFSB_CFG + FFY_SND], al
-    mov byte [ff_cfgdirty], 1
+    or byte [ff_cfgdirty], 2
 .m:
     mov al, [ff_nomus]
     xor al, 1
     cmp al, [ff_sh + FFSB_CFG + FFY_MUS]
     je .s
     mov [ff_sh + FFSB_CFG + FFY_MUS], al
-    mov byte [ff_cfgdirty], 1
+    or byte [ff_cfgdirty], 2
 .s:
     cmp byte [ff_err], FFERR_NONE ; (no bracket ran: no game)
     jne .r
@@ -207,7 +243,7 @@ ff_shscore:
 .best:
     mov [bx + FFYT_BEST], cx
     mov [bx + FFYT_BEST + 2], di
-    mov byte [ff_cfgdirty], 1
+    or byte [ff_cfgdirty], 2
 .r:
     ret
 
@@ -310,7 +346,17 @@ ff_shopen:
 .card:
     mov [ff_sh + FFSB_CARD], bl
     mov [ff_sh + FFSB_DMODES], bh
+    call ff_whose               ; (whose disk this is, for later)
     call ff_cfgload
+    call ff_shlist
+    clc
+    ret
+
+; ff_shlist - the tables of the folder we stand in, the one last selected (or the
+; first), its picture, and the settings written if a name is new
+ff_shlist:
+    xor ax, ax
+    mov [ff_sh + FFSB_NTAB], ax ; (and FFSB_SEL)
     call ff_shscan
     xor dl, dl                  ; the table last selected, if it is here
 .sel:
@@ -331,14 +377,12 @@ ff_shopen:
     call ff_shseln              ; (with the names' write, where there is one:
 .np:                            ; the first Play then writes nothing)
     call ff_shpic
-    call ff_cfgflush            ; (a table's name read for the first time)
-    clc
-    ret
+    jmp ff_cfgflush             ; (a table's name read for the first time)
 
 ; ff_shfetch - the shell's part, here and bound. CF = 1: not (a toast said)
 ff_shfetch:
     mov al, FF_PSHELL
-    call op_fetch
+    call ff_fetch
     jc .r
     mov ax, FF_PSHELL | ('S' << 8)
     mov cl, FFSH_NVERB
@@ -357,7 +401,7 @@ ff_shfetch:
     ret
 .abi:
     mov al, FF_PSHELL
-    call op_drop
+    call ff_drop
     push es
     push ds
     pop es
@@ -375,15 +419,15 @@ ff_shfetch:
 ; -----------------------------------------------------------------------------
 ff_cfgload:
     push es
-    mov es, [ff_wds]            ; (read where a whole sector has room: the
-    mov bx, [ff_wbuf]           ; shell's buffer - then the image, copied)
-    mov si, ff_cfgname
-    xor dx, dx
-    mov cx, FFSH_HEADB
-    call od_read                ; CF = 0: DX:AX = its bytes
+    call ff_cfgget
+    mov [ff_cfgsum], dx
     jc .def
+    mov cx, ax
     cmp ax, FFY_SIZE
+    je .whole
+    cmp ax, FFY_SIZE8           ; (an older one: the rest of ours is empty)
     jne .def
+.whole:
     cmp word [es:bx + FFY_MAGIC], 'FF'
     jne .def
     cmp word [es:bx + FFY_MAGIC + 2], 'Y' | (FFY_VER << 8)
@@ -391,7 +435,7 @@ ff_cfgload:
     push ds
     mov si, bx
     mov di, ff_sh + FFSB_CFG
-    mov cx, FFY_SIZE / 2
+    shr cx, 1
     push es
     push ds
     pop es
@@ -419,10 +463,37 @@ ff_cfgload:
     pop es
     ret
 
+; ff_cfgget - the settings' file as it is on the disk, into the shell's buffer (a
+; whole sector has room there): ES:BX = it, AX = its bytes, DX = their words added
+; (none: CF = 1, DX = 0)
+ff_cfgget:
+    mov es, [ff_wds]
+    mov bx, [ff_wbuf]
+    mov si, ff_cfgname
+    xor dx, dx
+    mov cx, FFSH_HEADB
+    call od_read                ; CF = 0: DX:AX = its bytes
+    mov dx, 0
+    jc .r
+    push ax
+    mov cx, ax
+    mov dx, es
+    call ff_sum0
+    mov dx, ax
+    pop ax
+    clc
+.r:
+    ret
+
+; ff_cfgflush - the settings written, if they changed - and if the disk that is in
+; the drive is the game's (ff_ishome): else they stay as they are, unwritten
 ff_cfgflush:
     cmp byte [ff_cfgdirty], 0
-    je ff_cfgsave.r
-ff_cfgsave:
+    je .r
+    cmp byte [ff_sh + FFSB_AWAY], 0
+    jne .r
+    call ff_ishome
+    jc .r
     push es
     push ds
     pop es
@@ -433,6 +504,11 @@ ff_cfgsave:
     call od_write
     pop es
     mov byte [ff_cfgdirty], 0
+    mov dx, ds
+    mov bx, ff_sh + FFSB_CFG
+    mov cx, FFY_SIZE
+    call ff_sum0
+    mov [ff_cfgsum], ax
 .r:
     ret
 
@@ -513,17 +589,28 @@ ff_shadd:
     inc dl
     cmp dl, FFY_NTAB
     jb .f
+    xor dh, dh
+.e0:
     mov bx, ff_sh + FFSB_CFG + FFY_TAB
     xor dl, dl
 .e:
     cmp byte [bx], 0
     je .new
     call ff_shlisted
-    jnc .new
+    jc .en
+    or dh, dh                   ; (one with a score only when no other will do)
+    jnz .new
+    mov ax, [bx + FFYT_BEST]
+    or ax, [bx + FFYT_BEST + 2]
+    jz .new
+.en:
     add bx, FFYT_SIZE
     inc dl
     cmp dl, FFY_NTAB
     jb .e
+    inc dh
+    cmp dh, 2
+    jb .e0
     ret
 .new:
     push ds
@@ -537,18 +624,17 @@ ff_shadd:
     rep movsw                   ; (SI = the stem)
     jmp short .name
 .have:
-    mov ax, [ff_fnd + 18]
-    cmp ax, [bx + FFYT_FSIZE]
-    jne .name
-    mov ax, [ff_fnd + 20]
-    cmp ax, [bx + FFYT_FSIZE + 2]
+    push bx
+    add bx, FFYT_FSIZE
+    call ff_szeq
+    pop bx
     je .list
 .name:
     mov ax, [ff_fnd + 18]
     mov [bx + FFYT_FSIZE], ax
     mov ax, [ff_fnd + 20]
     mov [bx + FFYT_FSIZE + 2], ax
-    mov byte [ff_cfgdirty], 1
+    or byte [ff_cfgdirty], 1
     push dx
     call ff_shfname
     call ff_shhead              ; ES:SI = its head
@@ -573,8 +659,14 @@ ff_shadd:
     mov [ff_sh + FFSB_TIDX + si], dl
     inc byte [ff_sh + FFSB_NTAB]
     ret
-.bad:
-    mov byte [bx], 0            ; not a table this build reads: free again
+.bad:                           ; not a table this build reads: free again,
+    mov byte [ff_sh + FFSB_MSG], FFSM_BAD ; unless the one it is named after has a
+    mov ax, [bx + FFYT_BEST]    ; score
+    or ax, [bx + FFYT_BEST + 2]
+    jnz .bk
+    mov [bx], al
+.bk:
+    mov word [bx + FFYT_FSIZE + 2], 0FFFFh ; (never taken for it by its size)
     ret
 
 ; ff_sheq8 - ZF = 1: the eight bytes at BX are those at SI. Keeps everything
@@ -652,9 +744,14 @@ ff_shfname:
 ; pointed afresh: a launch points it again at its first read (ff_load)
 ; -> CF = 0, AX = the bytes delivered. Clobbers BX, CX, DX, SI, DI
 ff_shread:
+    mov si, ff_fname
+    mov di, [ff_wds]
+; ff_rdat - the same of file SI, to DI:BX (whole sectors). Keeps SI
+ff_rdat:
     push es
     push bx
     push cx
+    push di
     push ax
     push ds
     pop es
@@ -664,12 +761,13 @@ ff_shread:
     rep stosw
     pop word [ff_cur + FSEQ_OFF]
     mov [ff_cur + FSEQ_OFF + 2], dx
+    pop dx
     pop cx
     pop bx
-    mov dx, [ff_wds]
-    mov si, ff_fname
+    push si
     mov di, ff_cur
     call OSAPI_FILE_READ_SEQ
+    pop si
     pop es
     ret
 
@@ -718,6 +816,11 @@ ff_shpic:
     jae .r0
     call ff_shrec
     call ff_shfname
+    cmp byte [ff_moved], 0      ; (the disk asked first, once it may have been
+    je .stood                   ; changed)
+    call ff_stand
+    jc .r0
+.stood:
     call ff_shhead              ; ES:SI = the head
     jc .r0
     mov ax, [es:si + FFT_NEED]  ; what a launch of it takes
@@ -855,6 +958,7 @@ ff_shload:
 ff_backmsg: db 'Back from the table...', 0
 ff_cfgname: db 'FLIPPER.CFG', 0
 ff_cfgst:   db 0                ; apps/os88data.inc's byte for that file
-ff_cfgdirty: db 0               ; the settings changed since they were written
+ff_cfgdirty: db 0               ; the settings changed since they were written: 1 a
+                                ; table's name, 2 a score or an option
 ff_shon:    db 0                ; the shell's part is here
 ff_shega:   db 0                ; a 350-line colour desktop

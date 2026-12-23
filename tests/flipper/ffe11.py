@@ -74,7 +74,7 @@ def chunk(img):
     f = (ffe1.B / "EVENTHZN.FFT").read_bytes()
     n, = struct.unpack_from("<H", f, A["FFT_NCHUNK"])
     for i in range(n):
-        cid, card, flags, seq, off, plen, ulen, a, b = struct.unpack_from("<BBBBIHHHH", f, A["FFT_DIR"] + 16 * i)
+        cid, card, flags, seq, off, plen, ulen, a, b = struct.unpack_from("<BBBBIHHHH", f, A["FFT_DIR"] + A["FFD_SIZE"] * i)
         if cid == A["FFC_HELP"]:
             z = f[off:off + plen]
             return os88lz.decompress(z, os88lz.LZ4, ulen) if flags & A["FFDF_LZ4"] else z

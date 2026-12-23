@@ -119,7 +119,13 @@ ffv_v_init:
     push ds
     mov ds, ax
     mov di, ffv_fj
-    mov cx, FFV_FJSZ / 2
+    mov cx, [FFM_SIZE]          ; (the engine's end: a chunk is copied by the most
+    sub cx, si                  ; it may be, and a table's last one may stand
+    cmp cx, FFV_FJSZ            ; nearer - past a selector's limit, on kern_mega)
+    jbe .fj
+    mov cx, FFV_FJSZ
+.fj:
+    shr cx, 1
     rep movsw
     pop ds
     pop di

@@ -67,6 +67,9 @@ FFW_BX0     equ 400             ; the buttons: Options (or nothing)...
 FFW_BX1     equ 504             ; ...and Play (or Done)
 FFW_BW0     equ 88
 FFW_BW1     equ 96
+FFW_BX2     equ 472             ; ...and Reload tables, beside the list
+FFW_BW2     equ 128
+FFW_OWNKB   equ 28              ; what this part takes, which a launch gives back
 
 ; a layout: every line that differs between a 480-line desktop, a 350 (the
 ; Hercules's 348) and a 200. Picked from the content's height at every verb
@@ -217,6 +220,8 @@ ffw_v_key:
     cmp ah, 50h
     je .down
     or al, 20h
+    cmp al, 'r'
+    je .reload
     cmp al, 'o'
     jne .none
     mov al, 1
@@ -229,6 +234,11 @@ ffw_v_key:
     call ffw_canplay
     jc .none
     mov ax, FFSA_PLAY
+    jmp short .out
+.reload:
+    call ffw_canload
+    jc .none
+    call ffw_reload
     jmp short .out
 .up:
     FFW_SB
@@ -283,16 +293,19 @@ ffw_v_click:
     jc .none
     cmp byte [ffw_page], 0
     jne .btn
+    push cx                     ; a greyed button takes no press (SPEC.md 47)
+    push dx
+    mov si, ffw_brects + 8
     call ffw_canplay
-    jnc .btn
-    cmp cx, [ffw_brects + 8]    ; a greyed Play takes no press (SPEC.md 47)
-    jb .btn
-    cmp cx, [ffw_brects + 12]
-    ja .btn
-    cmp dx, [ffw_brects + 10]
-    jb .btn
-    cmp dx, [ffw_brects + 14]
-    jbe .none
+    call .grey
+    jc .gr
+    mov si, ffw_brects + 16
+    call ffw_canload
+    call .grey
+.gr:
+    pop dx
+    pop cx
+    jc .none
 .btn:
     mov bx, ffw_btns
     call os88ui_btnpress
@@ -314,6 +327,25 @@ ffw_v_click:
     xor ax, ax
 .out:
     FFW_OUT
+.grey:                          ; CF = 1: the button at SI is greyed; -> CF = 1 when
+    mov bx, sp                  ; the press is on it as well
+    mov dx, [ss:bx + 2]
+    mov cx, [ss:bx + 4]
+    jnc .gn
+    cmp cx, [si]
+    jb .gc
+    cmp dx, [si + 2]
+    jb .gc
+    cmp [si + 4], cx
+    jb .gc
+    cmp [si + 6], dx
+    jb .gc
+    stc
+    ret
+.gc:
+    clc
+.gn:
+    ret
 
 ; FFSH_DRAG - the pressed button follows the pointer
 ffw_v_drag:
@@ -333,7 +365,15 @@ ffw_v_up:
     cmp byte [ffw_page], 0
     jne .done
     dec ax
-    jnz .play
+    jz .opts
+    dec ax
+    jz .play
+    call ffw_canload
+    mov ax, FFSA_NONE
+    jc .out
+    call ffw_reload
+    jmp short .out
+.opts:
     mov al, 1                   ; Options
     call ffw_turn
     xor ax, ax
@@ -388,6 +428,32 @@ ffw_canplay:
 .no:
     stc
 .r:
+    ret
+
+; ffw_canload - CF = 1: Reload tables is greyed, for the memory it wants is not
+; there: AX = the KB that are, [FFSB_NEED] those it wants. Clobbers BX, CX, ES
+ffw_canload:
+    mov bl, MEMP_AVAIL
+    call OSAPI_MEM_P            ; BX = the heap's, paragraphs
+    mov cl, 6
+    shr bx, cl
+    mov ax, bx
+    add ax, FFW_OWNKB
+    FFW_SB
+    cmp ax, [es:bx + FFSB_NEED]
+    ret
+
+; ffw_reload - the status line says a disk is being read. -> AX = FFSA_RELOAD
+ffw_reload:
+    call ffw_clip
+    jc .r
+    mov si, [ffw_lay]
+    mov dx, [si + L_STY]
+    mov cx, [si + L_RX]
+    mov si, ffw_s_read
+    call ffw_text
+.r:
+    mov ax, FFSA_RELOAD
     ret
 
 ; -----------------------------------------------------------------------------
@@ -446,10 +512,22 @@ ffw_place:
     mov ax, FFW_BX1
     mov cx, FFW_BW1
     call .rect
-    mov word [ffw_btns + OS88UI_BT_N], 2
+    mov ax, FFW_BX2             ; ...and Reload tables, level with the list
+    mov cx, FFW_BW2
+    call .rect
+    mov ax, [si + L_LISTY]
+    sub ax, [si + L_BTNY]
+    add [di - 8 + 2], ax
+    add [di - 8 + 6], ax
+    mov word [ffw_btns + OS88UI_BT_N], 3
     mov word [ffw_btns + OS88UI_BT_LABELS], ffw_blab0
     mov word [ffw_btns + OS88UI_BT_FLAGS], ffw_bflg0
     mov word [ffw_bflg0 + 2], OS88UI_DEF
+    mov word [ffw_bflg0 + 4], 0
+    call ffw_canload
+    jnc .cl
+    mov word [ffw_bflg0 + 4], OS88UI_DIS
+.cl:
     call ffw_canplay
     jnc .r
     mov word [ffw_bflg0 + 2], OS88UI_DEF | OS88UI_DIS
@@ -556,11 +634,42 @@ ffw_main:
     call os88ui_btn
     mov al, 2
     call os88ui_btn
-    ; the status line: the launch's answer, why Play is grey, or the keys
+    mov al, 3
+    call os88ui_btn
+    call ffw_canload            ; why it is grey, under it
+    jnc .lit
+    mov si, ffw_s_has + 4
+    call ffw_kb
+    mov ax, [es:bx + FFSB_NEED]
+    mov si, ffw_s_needs + 6
+    call ffw_kb
+    mov si, [ffw_lay]
+    mov dx, [si + L_LISTY]
+    add dx, [si + L_BTNH]
+    add dx, 3
+    mov cx, FFW_BX2
+    mov si, ffw_s_needs
+    call ffw_text
+    mov si, [ffw_lay]
+    add dx, [si + L_LP]
+    mov si, ffw_s_has
+    call ffw_text
+.lit:
+    ; the status line: what the last press came to, the launch's answer, why Play
+    ; is grey, or the keys
     FFW_SB
     mov si, [ffw_lay]
     mov dx, [si + L_STY]
     mov cx, [si + L_RX]
+    mov al, [es:bx + FFSB_MSG]
+    xor ah, ah
+    dec ax
+    js .nomsg
+    shl ax, 1
+    mov si, ax
+    mov si, [ffw_msgs + si]
+    jmp short .say
+.nomsg:
     mov si, ffw_s_notab
     cmp byte [es:bx + FFSB_NTAB], 0
     je .say
@@ -588,6 +697,18 @@ ffw_main:
     mov si, ffw_row
 .say:
     jmp ffw_text
+
+; ffw_kb - AX (under 1000) in three figures at SI. Clobbers AX, CX
+ffw_kb:
+    mov cl, 10
+    div cl
+    add ah, '0'
+    mov [si + 2], ah
+    xor ah, ah
+    div cl
+    add ax, '00'
+    mov [si], ax
+    ret
 
 ; ffw_text - SI = a string, CX and DX = its place in the content: one opaque
 ; run, black on white. Keeps BX, SI, DI
@@ -1642,10 +1763,24 @@ ffw_s_one:  dw ffw_s_one1, ffw_s_one2
 ffw_s_none: dw ffw_s_non1, ffw_s_non2
 ffw_s_one1: db 'The one table on this disk.', 0
 ffw_s_one2: db 'Others come on disks of their own.', 0
-ffw_s_non1: db 'No table is beside the game.', 0
-ffw_s_non2: db 'They are looked for when it opens.', 0
-ffw_s_keys: db 'Enter plays.  Up, Down: a table.  O: options', 0
-ffw_s_notab: db 'A table is a .FFT file beside FLIPPER.O88.', 0
+ffw_s_non1: db 'No table is on this disk.', 0
+ffw_s_non2: db 'Put another in, then Reload tables.', 0
+ffw_s_keys: db 'Enter plays.  O: options.  R: reload tables', 0
+ffw_s_notab: db 'A table is a file: its name ends in .FFT', 0
+ffw_s_read: db 'Reading the disk...                                ', 0
+ffw_s_needs: db 'Needs 000K free:', 0
+ffw_s_has:  db 'has 000K', 0
+ffw_msgs:   dw ffw_m1, ffw_m2, ffw_m3, ffw_m4, ffw_m5, ffw_m6, ffw_m7
+%if ($ - ffw_msgs) != 2 * FFSM_N
+ %error "a sentence for each FFSM_*"
+%endif
+ffw_m1:     db 'Change the disk now, then Reload tables again', 0
+ffw_m2:     db "Put the game's own disk in, then Reload tables", 0
+ffw_m3:     db 'No disk to read: put one in, then Reload tables', 0
+ffw_m4:     db 'A table here is damaged, or of another version', 0
+ffw_m5:     db "Scores are written when the game's disk is back", 0
+ffw_m6:     db "Scores unsaved! Game's disk in, then close again", 0
+ffw_m7:     db 'The game could not be read off its disk', 0
 ffw_s_nodisp: db 'No display here can run the game.', 0
 ffw_s_last: db 'LAST', 0
 ffw_s_best: db 'BEST', 0
@@ -1667,14 +1802,15 @@ ffw_ab4:    db 0
 ffw_ab5:    db 'Contributed by Elendilon', 0
 
 ; the buttons: one record, aimed at the page's (ffw_place)
-    OS88UI_BTNREC ffw_btns, ffw_brects, ffw_blab0, ffw_bflg0, 2
-ffw_brects: times 8 dw 0
-ffw_blab0:  dw ffw_s_bopt, ffw_s_bplay
+    OS88UI_BTNREC ffw_btns, ffw_brects, ffw_blab0, ffw_bflg0, 3
+ffw_brects: times 12 dw 0
+ffw_blab0:  dw ffw_s_bopt, ffw_s_bplay, ffw_s_bload
 ffw_blab1:  dw ffw_s_bdone
-ffw_bflg0:  dw 0, OS88UI_DEF
+ffw_bflg0:  dw 0, OS88UI_DEF, 0
 ffw_bflg1:  dw OS88UI_DEF
 ffw_s_bopt: db 'Options', 0
 ffw_s_bplay: db 'Play', 0
+ffw_s_bload: db 'Reload tables', 0
 ffw_s_bdone: db 'Done', 0
 
 ; the options' controls (os88ui.inc's records)

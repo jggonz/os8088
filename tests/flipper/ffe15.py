@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""Floppy Flipper, "Reload tables" (FLIPPER-SPEC 85.5): a disk of tables in the game's
+place, changed in the drive while the window is up.
+
+    python3 tests/flipper/ffe15.py [vga|cga|herc ...] [--only flow|states|damage|scores|fixed]
+
+flow     the game's disk out, a disk with no FLIPPER.O88 in: listed, played, played again,
+         another such disk by one press, the game's own back; a best score made on the way
+         is written to the game's disk alone, and not a byte to the others
+states   what the window says, and that it stays whole: the wrong disk at the first press, a
+         disk that cannot be read, one with no table, damaged and foreign ones, a table's
+         disk gone when Play is pressed, no memory (greyed); no claim grows over presses, and
+         none is left when the window has closed
+damage   a table file with a byte wrong in its head, its code and each kind of chunk, and the
+         disk changed under a load at three of its reads: refused, every claim given back
+scores   a close that would lose a score is refused once; put right by the game's disk; a copy
+         of the game's disk with settings of its own is not written; a file of eight records
+         is read, one of twenty written, and a scored record is the last to be reused
+fixed    a hard disk: one press reads the folder again and keeps nothing
+
+A disk is changed by MartyPC's `mount`, as a hand does it: the guest is told nothing. The
+suite's flipper-reload-* rows.
+"""
+import argparse
+import os
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests" / "flipper")]
+os.environ.setdefault("OS88_BOOTCACHE", "0")
+import heapmap as H        # noqa: E402
+import os88marty as M      # noqa: E402
+import os88ui              # noqa: E402
+import ffe1                # noqa: E402
+
+T = ffe1.T
+A = T.A
+OUT = ROOT / "build" / "flipper" / "e15"
+B = ROOT / "build"
+
+
+def disk(name, *files):
+    out = OUT / name
+    subprocess.run(["python3", "tools/os88disk.py", "-o", str(out), "--size", "360", "--folder", "SYSTEM/APPDATA",
+                    *map(str, files)], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    return out
+
+
+class Run:
+    def __init__(self, ui, card):
+        self.g = ffe1.Game(ui, card)
+        self.m, self.card, self.bad, self.cur = ui.m, card, 0, None
+
+    def sh(self, name, n=1):
+        return int.from_bytes(self.m.read(self.g.at("ff_sh") + A[name], n), "little")
+
+    def say(self, what, ok, got=""):
+        self.bad += not ok
+        print("     %-74s %s" % (what, "yes" if ok else "NO  <- %s" % (got,)), flush=True)
+
+    def st(self):
+        """(the status line's sentence, tables listed, whether it is another disk)"""
+        names = {v: k[5:] for k, v in A.items() if k.startswith("FFSM_") and k != "FFSM_N"}
+        v = self.sh("FFSB_MSG")
+        return names.get(v, "-" if not v else v), self.sh("FFSB_NTAB"), self.sh("FFSB_AWAY")
+
+    def name(self):
+        i = self.sh("FFSB_TIDX")
+        at = self.g.at("ff_sh") + A["FFSB_CFG"] + A["FFY_TAB"] + A["FFYT_SIZE"] * i + A["FFYT_NAME"]
+        return self.m.read(at, 16).split(b"\0")[0].decode()
+
+    def claims(self):
+        m = self.m
+        m.pause(); raw = m.read(m.sym("mem_tab"), H.MEM_MAX * H.MC_SIZE); m.run()
+        out = []
+        for i in range(H.MEM_MAX):
+            r = raw[i * H.MC_SIZE:(i + 1) * H.MC_SIZE]
+            seg, para, own = (struct.unpack_from("<H", r, k)[0] for k in (H.MC_SEG, H.MC_PARA, H.MC_OWN))
+            if seg and own == self.g.seg:
+                out.append(para * 16)
+        return sorted(out)
+
+    def press(self, what, key="KeyR"):
+        """The key, and the window's own work with it over. -> guest seconds"""
+        m, t0 = self.m, self.m.status()["cycles"]
+        m.key(key); M.guest_sleep(m, 0.3)
+        try:
+            self.g.ui._ui_done(what, limit=60)
+        except M.MartyError:                         # (it never came back: where it is)
+            self.g.rebase()
+            for _ in range(6):
+                m.pause(); r = m.regs(); m.run(); M.guest_sleep(m, 0.21)
+                print("       %04X:%04X ss %04X:%04X ds %04X" % tuple(r[k] for k in ("cs", "ip", "ss", "sp", "ds")))
+            print("       the package at %05X, ff_err %d, claims %s" % (self.g.base, m.read(self.g.at("ff_err"), 1)[0], self.claims()))
+            self.g.shot("e15-%s-stuck.png" % self.card)
+            raise
+        t = (m.status()["cycles"] - t0) / M.GUEST_HZ
+        self.g.rebase()
+        return t
+
+    def swap(self, img, wait=3.0):
+        M.guest_sleep(self.m, wait)                  # (the motor stops: SPEC.md 18.9.1)
+        if self.cur:
+            self.m.pause(); self.m.flush(1, str(self.cur)); self.m.run()     # (what was written goes with its disk)
+        self.m.mount(1, str(img))
+        self.cur = img
+
+    def shot(self, name):
+        M.guest_sleep(self.m, 0.3)
+        self.g.shot("e15-%s-%s.png" % (self.card, name))
+
+
+def booted(card, home, **kw):
+    return os88ui.boot("build/os8088-360.img", apps=str(home), machine=ffe1.MACHINE[card], quick=True, **kw)
+
+
+def fresh(card, name="home", src="flipper360.img"):
+    OUT.mkdir(parents=True, exist_ok=True)
+    p = OUT / ("%s-%s-%d.img" % (name, card, os.getpid()))
+    shutil.copy(B / src, p)
+    return p
+
+
+def cfg(img):
+    """FLIPPER.CFG's bytes off a 360KB image, or None (mtools, an independent reader)."""
+    r = subprocess.run(["mtype", "-i", str(img), "::SYSTEM/APPDATA/FLIPPER.CFG"], capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+def record(c, stem):
+    for i in range(A["FFY_TAB"], len(c), A["FFYT_SIZE"]):
+        if c[i:i + 8] == stem.ljust(8).encode():
+            return struct.unpack_from("<I", c, i + A["FFYT_BEST"])[0]
+    return None
+
+
+def play(r, table, score=None):
+    """The selected table, to its first frame and back out. -> the launch's times"""
+    ffe1.Game.TABLE = {"640K": "ffk640", "EH": "ffeh"}[table]
+    r.g.e = {**ffe1.syms("ffeng"), **ffe1.syms(ffe1.Game.TABLE)}
+    t = r.g.start()
+    M.guest_sleep(r.m, 0.5)
+    r.peak = r.claims()
+    if score:
+        r.m.pause(); r.m.write(r.g.eat("ffe_hi"), struct.pack("<I", score)); r.m.run()
+        M.guest_sleep(r.m, 0.3)
+    r.press("Esc", "Escape")
+    return t
+
+
+def flow(card):
+    home = fresh(card)
+    tabs, other = disk("tables-%s.img" % card, B / "K640.FFT"), disk("other-%s.img" % card, B / "EVENTHZN.FFT")
+    was = {p: p.read_bytes() for p in (tabs, other)}
+    with booted(card, home) as ui:
+        r = Run(ui, card); r.cur = home
+        r.shot("open"); c0 = r.claims()
+        t = r.press("first")
+        c1 = r.claims()
+        r.say("the first press: change the disk (%.1f s)" % t, r.st() == ("CHANGE", 1, 0), r.st())
+        kept = sum(c1) - sum(c0)
+        r.say("...and what is held is the engine and under 21KB", 54 * 1024 < kept < 75 * 1024 + 512, (c0, c1))
+        r.shot("change")
+        r.swap(tabs)
+        t = r.press("second")
+        r.say("the second: that disk's table alone is listed (%.1f s)" % t, r.st() == ("-", 1, 1) and r.name() == "640K", (r.st(), r.name()))
+        r.shot("tables")
+        t = play(r, "640K", 765432)
+        r.say("it plays with no FLIPPER.O88 in the drive (%.1f s), 8 claims at most" % t[0], len(r.peak) <= 8, r.peak)
+        print("       in the game: %.1f KB in %d claims" % (sum(r.peak) / 1024, len(r.peak)))
+        r.say("back: nothing more held; its score waits for the game's disk", r.st() == ("KEPT", 1, 1) and r.claims() == c1, (r.st(), r.claims()))
+        r.shot("kept")
+        t = play(r, "640K")
+        r.say("again (%.1f s)" % t[0], r.st() == ("KEPT", 1, 1) and r.claims() == c1, (r.st(), r.claims()))
+        r.swap(other)
+        r.press("another")
+        r.say("another disk of tables, by one press", r.name() == "EVENT HORIZON" and r.st()[1:] == (1, 1), (r.st(), r.name()))
+        play(r, "EH")
+        r.swap(home)
+        t = r.press("home")
+        r.say("the game's disk again, by one press (%.1f s)" % t, r.st() == ("-", 1, 0), r.st())
+        r.swap(tabs)                                   # (and home's bytes are on the host)
+        c = cfg(home)
+        r.say("the score is in the game's FLIPPER.CFG", c and record(c, "K640") == 765432, c and record(c, "K640"))
+        r.press("once more")
+        r.swap(home)
+        r.say("neither other disk has had a byte written", all(p.read_bytes() == b for p, b in was.items()))
+    return not r.bad
+
+
+def states(card):
+    home = fresh(card)
+    blank = OUT / ("blank-%s.img" % card); blank.write_bytes(b"\xF6" * 368640)
+    empty = disk("empty-%s.img" % card, B / "flipper.o88")
+    f = bytearray((B / "K640.FFT").read_bytes())
+    sub = OUT / ("s" + card); sub.mkdir(exist_ok=True); old = sub / "OLD.FFT"; f[A["FFT_ABI"]] -= 1; old.write_bytes(f)
+    junk = sub / "JUNK.FFT"; junk.write_bytes(b"\0" * 9000)
+    bad = disk("bad-%s.img" % card, old, junk)
+    tabs = disk("tables-%s.img" % card, B / "K640.FFT")
+    with booted(card, home) as ui:
+        r = Run(ui, card); r.cur = home; m, g = r.m, r.g
+        c0 = r.claims()
+        need = m.read(g.at("ff_need"), 3)
+        m.write(g.at("ff_need"), b"\xFA" * 3)          # (a table that wants 500KB)
+        m.key("KeyO"); M.guest_sleep(m, 0.7); m.key("Escape"); M.guest_sleep(m, 0.7)
+        r.shot("greyed")
+        dis = m.read(m.lin(g.word(g.at("ff_wds")), 0) + ffe1.syms("ffshell")["ffw_bflg0"] + 4, 2)
+        m.key("KeyR"); M.guest_sleep(m, 2)
+        r.say("no memory for it: greyed, and R does nothing", dis != b"\0\0" and r.claims() == c0 and r.st() == ("-", 1, 0), (dis, r.st()))
+        m.write(g.at("ff_need"), need)
+        m.key("KeyO"); M.guest_sleep(m, 0.7); m.key("Escape"); M.guest_sleep(m, 0.7)
+        r.swap(tabs)
+        r.press("the wrong disk first")
+        r.say("the first press on another disk: the game's own is asked for", r.st()[0] == "GAME" and r.claims() == c0, (r.st(), r.claims()))
+        r.shot("wrongdisk")
+        r.press("Play, with the disk gone", "Enter")
+        r.say("...and Play says its table's disk is out", r.sh("FFSB_ERR") == A["FFERR_SWAP"] if "FFERR_SWAP" in A else r.sh("FFSB_ERR") == 9, r.sh("FFSB_ERR"))
+        r.shot("gone")
+        r.swap(home)
+        r.press("the game's"); c1 = r.claims()
+        r.say("the game's back in: change the disk", r.st()[0] == "CHANGE", r.st())
+        for what, img, want in (("a disk that cannot be read", blank, ("NODISK", 0, 1)), ("a disk with no table", empty, ("-", 0, 1)),
+                                ("a table of another version, and junk", bad, ("BAD", 0, 1)), ("a disk with one", tabs, ("-", 1, 1))):
+            r.swap(img)
+            t = r.press(what)
+            r.say("%s (%.1f s)" % (what, t), r.st() == want and r.claims() == c1, (r.st(), r.claims()))
+            r.shot({"NODISK": "nodisk", "BAD": "badtable"}.get(want[0], "notable" if not want[1] else "one"))
+        r.swap(empty)
+        r.press("Play, the table's disk out", "Enter")
+        r.say("a table listed whose disk is out", r.sh("FFSB_ERR") == 9 and r.claims() == c1, (r.sh("FFSB_ERR"), r.claims()))
+        r.shot("gone2")
+        r.swap(tabs)
+        for i in range(4):
+            r.press("again")
+        r.say("four presses more: what is held is the same", r.claims() == c1, r.claims())
+        r.swap(home)
+        r.press("home")
+        ui.close(ui.window("Floppy Flipper")); M.guest_sleep(m, 1)
+        r.say("the window closed: every claim gone", r.claims() == [], r.claims())
+    return not r.bad
+
+
+def chunks(f):
+    n, = struct.unpack_from("<H", f, A["FFT_NCHUNK"])
+    return [struct.unpack_from("<BBBBIHH", f, A["FFT_DIR"] + A["FFD_SIZE"] * i) for i in range(n)]
+
+
+def damage(card):
+    home, tabs = fresh(card), disk("tables-%s.img" % card, B / "K640.FFT")
+    good = (B / "K640.FFT").read_bytes()
+    K = {"vga": 0, "cga": 1, "herc": 2}[card]
+    mine = [c for c in chunks(good) if c[1] in (K, 255) and not c[2] & A["FFDF_INLINE"] and c[0] not in (A["FFC_HELP"], A["FFC_SHOT"])]
+    at = {"the head": 9000}
+    for name, cid in (("the code", "FFC_CODE"), ("the map", "FFC_COLL"), ("the ball", "FFC_BALL"), ("the picture", "FFC_ART"), ("the displays", "FFC_SCENES")):
+        c = [c for c in mine if c[0] == A[cid]][0]    # (the finder takes the first)
+        at[name] = c[4] + c[5] // 2
+    imgs = {}
+    for i, (name, o) in enumerate(at.items()):
+        f = bytearray(good); f[o] ^= 0x41
+        p = OUT / ("x" + card); p.mkdir(exist_ok=True); q = p / "K640.FFT"; q.write_bytes(f)
+        imgs[name] = disk("dam%d-%s.img" % (i, card), q)
+    junk = OUT / ("noise-%s.img" % card)
+    noise = bytearray(tabs.read_bytes()[:12 * 512] + bytes((i * 7 + (i >> 8)) & 255 for i in range(368640 - 12 * 512)))
+    noise[39:43] = b"JUNK"                         # (a disk of its own: SPEC.md 18.8.2.1)
+    junk.write_bytes(noise)
+    with booted(card, home) as ui:
+        r = Run(ui, card); r.cur = home; m, g = r.m, r.g
+        r.press("first"); c1 = r.claims()
+        for name, img in imgs.items():
+            r.swap(img); r.press("reload")
+            r.press("play", "Enter")
+            r.say("a byte wrong in %s: refused, nothing kept" % name, r.sh("FFSB_ERR") == 4 and r.claims() == c1, (r.sh("FFSB_ERR"), r.claims()))
+        r.shot("damaged")
+        read = sorted(c[4] for c in mine if c[0] != A["FFC_CODE"])
+        n = len(read)
+        for k in (1, n // 2, n - 1):                   # the disk changed when the load's k-th chunk has been asked for
+            r.swap(tabs); r.press("reload")
+            r.say("the good disk in: its table is listed", r.st() == ("-", 1, 1), r.st())
+            m.write(g.at("ff_next"), b"\0" * 4)
+            m.key("Enter")
+
+            def asked():
+                g.rebase()
+                v, = struct.unpack("<I", m.read(g.at("ff_next"), 4))
+                return v != 0xFFFFFFFF and v > read[k - 1]
+            M.until(m, lambda _: asked(), "chunk %d" % k, poll=0.02, guest=60)
+            m.pause(); m.mount(1, str(junk)); r.cur = None; m.run()
+            M.guest_sleep(m, 0.5); ui._ui_done("the load to be over", limit=200); g.rebase()
+            r.say("the disk changed after chunk %d of %d: refused, nothing kept" % (k, n), r.sh("FFSB_ERR") == 4 and r.claims() == c1, (r.sh("FFSB_ERR"), r.claims()))
+        r.swap(tabs); r.press("reload")
+        t = play(r, "640K")
+        r.say("and the good disk plays still (%.1f s)" % t[0], r.sh("FFSB_ERR") == 0 and r.claims() == c1, r.claims())
+    return not r.bad
+
+
+def shut(r):
+    """One press on the close box."""
+    w = r.g.ui.window("Floppy Flipper")
+    r.g.ui.mo.click(w.x + 12, w.y + 8)
+    M.guest_sleep(r.m, 4)
+    return "Floppy Flipper" not in r.g.ui.titles()
+
+
+def record8(stem, size, best, name):
+    return stem.ljust(8).encode() + struct.pack("<II", size, best) + name.encode().ljust(16, b"\0")
+
+
+def put(img, c):
+    p = OUT / ("c%d" % os.getpid()); p.mkdir(exist_ok=True); p = p / "FLIPPER.CFG"; p.write_bytes(c)
+    subprocess.run(["mcopy", "-o", "-i", str(img), str(p), "::SYSTEM/APPDATA/FLIPPER.CFG"], check=True)
+
+
+def scores(card):
+    head = b"FFY\1" + bytes([0, 1, 2, 0]) + b"EVENTHZN"
+    eh, k6 = (B / "EVENTHZN.FFT").stat().st_size, (B / "K640.FFT").stat().st_size
+    tabs = disk("tables-%s.img" % card, B / "K640.FFT")
+    # --- a file of eight records, as it was; a close with a score that has nowhere to go
+    home = fresh(card, "old8")
+    put(home, head + record8("EVENTHZN", eh, 4242, "EVENT HORIZON") + b"".join(record8("OLD%d" % i, 9, 100 + i, "OLD") for i in range(7)))
+    with booted(card, home) as ui:
+        r = Run(ui, card); r.cur = home; m = r.m
+        r.say("a file of eight records is read", int.from_bytes(m.read(r.g.at("ff_sh") + A["FFSB_CFG"] + A["FFY_TAB"] + A["FFYT_BEST"], 4), "little") == 4242)
+        r.press("first"); r.swap(tabs); r.press("second")
+        play(r, "640K", 888888)
+        gone = shut(r)
+        r.say("closing with a score unsaved: refused once, and why", not gone and r.st()[0] == "CLOSE", (gone, r.st()))
+        r.shot("close")
+        r.swap(home)
+        r.say("the game's disk in, and closed again: it goes", shut(r))
+        m.pause(); m.flush(1, str(home)); m.run()
+        c = cfg(home)
+        r.say("...the score written, twenty records, the old ones kept", len(c) == A["FFY_SIZE"] and record(c, "K640") == 888888 and record(c, "EVENTHZN") == 4242
+              and all(record(c, "OLD%d" % i) == 100 + i for i in range(7)), (len(c), record(c, "K640")))
+    bad = r.bad
+    # --- the second close lets go; a copy of the game's disk is not the game's; a full file
+    home = fresh(card, "full")
+    recs = [record8("EVENTHZN", eh, 4242, "EVENT HORIZON")] + [record8("T%d" % i, 9, 0 if i == 13 else 100 + i, "T") for i in range(19)]
+    put(home, head + b"".join(recs))
+    copy = fresh(card, "copy"); put(copy, head + record8("EVENTHZN", eh, 5, "EVENT HORIZON") + bytes(19 * 32)); was = copy.read_bytes()
+    with booted(card, home) as ui:
+        r = Run(ui, card); r.cur = home; m = r.m
+        r.press("first"); r.swap(tabs); r.press("second")
+        play(r, "640K", 999999)
+        r.swap(copy); r.press("a copy")
+        r.say("a copy of the game's disk is another disk", r.st() == ("KEPT", 1, 1), r.st())
+        r.swap(tabs)
+        r.say("...and is not written", copy.read_bytes() == was)
+        ok = shut(r), shut(r)
+        r.say("closed twice with the tables' disk in: it goes the second time", ok == (False, True), ok)
+    bad += r.bad
+    c = cfg(home)
+    print("       (the score is lost, as the window said: %s)" % (record(c, "K640"),))
+    with booted(card, home) as ui:
+        r = Run(ui, card); r.cur = home; m = r.m
+        r.press("first"); r.swap(tabs); r.press("second")
+        play(r, "640K", 777777)
+        r.swap(home); r.press("home"); r.swap(tabs)
+        c = cfg(home)
+        r.say("a full file: the record with no score is the one taken", record(c, "K640") == 777777 and record(c, "T13") is None
+              and all(record(c, "T%d" % i) == 100 + i for i in range(19) if i != 13), c and [c[i:i + 8] for i in range(16, len(c), 32)])
+    return not (bad + r.bad)
+
+
+def fixed(card):
+    OUT.mkdir(parents=True, exist_ok=True)
+    vhd = OUT / ("c-%s.vhd" % card)
+    subprocess.run(["python3", "tools/os88hdd.py", "--template", "build/martypc/run/media/hdds/default_xtide.vhd", "--out", str(vhd),
+                    "--kernel", "build/kernel.sys", "--vbr", "build/boothd.bin", "--mbr", "build/mbr.bin"]
+                   + [x for n, f in (("HDD.DRV", "hdd.drv"), ("FLIPPER.O88", "flipper.o88"), ("EVENTHZN.FFT", "EVENTHZN.FFT"), ("K640.FFT", "K640.FFT"))
+                      for x in ("--file", "%s=build/%s" % (n, f))], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    m = M.launch(None, machine="os8088_xt_hdd", extra=["--mount", "hd:0:" + str(vhd)], boot=False)
+    try:
+        m.run()
+        ui = os88ui.UI(m); ui.up(limit=300); M.no_saver(m)
+        ffe1.Game.__init__.__defaults__ = ("C",)
+        r = Run(ui, card)
+        ffe1.Game.__init__.__defaults__ = ("B",)
+        c0 = r.claims()
+        r.say("off a hard disk: both tables", r.st() == ("-", 2, 0), r.st())
+        t = r.press("reload")
+        r.say("one press reads the folder again (%.1f s) and holds nothing" % t, r.st() == ("-", 2, 0) and r.claims() == c0, (r.st(), r.claims()))
+        r.shot("fixed")
+        t = play(r, "EH")
+        r.say("and it plays (%.1f s)" % t[0], r.sh("FFSB_ERR") == 0)
+    finally:
+        m.quit()
+    return not r.bad
+
+
+LEGS = dict(flow=flow, states=states, damage=damage, scores=scores, fixed=fixed)
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
+    ap.add_argument("--only", default="flow,states")
+    a = ap.parse_args()
+    ffe1.B = B
+    ok = True
+    for c in a.cards:
+        for leg in a.only.split(","):
+            print("==== %s: %s" % (c, leg), flush=True)
+            ok = LEGS[leg](c) and ok
+    sys.exit(0 if ok else 1)

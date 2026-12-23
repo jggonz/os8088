@@ -308,7 +308,7 @@ def pages(card):
             self.g, self.m, self.card = g, g.m, g.card
             f = (ffe1.B / "K640.FFT").read_bytes()
             for i in range(struct.unpack_from("<H", f, T.A["FFT_NCHUNK"])[0]):
-                cid, _, fl, _, off, plen, ulen = struct.unpack_from("<BBBBIHH", f, T.A["FFT_DIR"] + 16 * i)
+                cid, _, fl, _, off, plen, ulen = struct.unpack_from("<BBBBIHH", f, T.A["FFT_DIR"] + T.A["FFD_SIZE"] * i)
                 if cid == T.A["FFC_HELP"]:
                     self.raw = ffe11.os88lz.decompress(f[off:off + plen], ffe11.os88lz.LZ4, ulen) if fl & T.A["FFDF_LZ4"] else f[off:off + plen]
             self.raw = bytes(self.raw)

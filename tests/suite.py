@@ -28185,6 +28185,7 @@ _FF_SHIPPED = ("build/flipper360.img", "build/os8088-360.img")
 _FF_TEST = ("build/fftest/flipper360.img", "build/os8088-360.img")
 _FF_K640 = ("build/fftest/k640-360.img", "build/os8088-360.img")
 _FF_K640_SHIPPED = ("build/k640-360.img", "build/os8088-360.img")
+_FF_BOTH = _FF_SHIPPED + ("build/k640-360.img",)
 
 
 def _ff(name, args, wants, why, secs, needs=()):
@@ -28289,6 +28290,31 @@ SOAK += (
           "The scroll in half-steps over 640K's game, with its loose things "
           "(FLIPPER-SPEC 67)",
           (("cga", 45), ("herc", 45)))
+    + _ff("reload-flow", ("ffe15.py", "--only", "flow"), _FF_BOTH,
+          "\"Reload tables\": the game's disk changed for one with no "
+          "FLIPPER.O88, which is listed, played twice, changed for another and "
+          "for the game's own - whose FLIPPER.CFG alone is written "
+          "(FLIPPER-SPEC 85.5)",
+          (("vga", 95), ("cga", 70), ("herc", 80)), needs=("mtools",))
+    + _ff("reload-states", ("ffe15.py", "--only", "states"), _FF_BOTH,
+          "...what the window says of the wrong disk, one that cannot be read, "
+          "one with no table, damaged and foreign ones, a table whose disk is "
+          "out, no memory; and that no claim grows or outlives the window",
+          (("vga", 40), ("cga", 35), ("herc", 35)))
+    + _ff("reload-damage", ("ffe15.py", "--only", "damage"), _FF_BOTH,
+          "...a byte wrong in a table's head, its code or any kind of chunk, and "
+          "the disk changed under a load: refused before it is used, and the "
+          "right disk plays after it",
+          (("vga", 110), ("cga", 75), ("herc", 85)))
+    + _ff("reload-scores", ("ffe15.py", "--only", "scores"), _FF_BOTH,
+          "...a close that would lose a score is refused once, a copy of the "
+          "game's disk is not written, eight records are read and twenty "
+          "written, a scored one the last to be reused",
+          (("vga", 85), ("cga", 75)), needs=("mtools",))
+    + _ff("reload-fixed", ("ffe15.py", "--only", "fixed"),
+          _FF_BOTH + ("build/kernel.sys", "build/boothd.bin", "build/mbr.bin", "build/hdd.drv"),
+          "...off a hard disk one press reads the folder again and keeps nothing",
+          (("cga", 45),))
     + _ff("turns", ("ffe14.py",), _FF_TEST + _FF_K640 + ("build/os8088-720.img",),
           "Event Horizon, 640K and both again on ONE engine, each held to its "
           "model: does a table find anything the last one left in the engine "
