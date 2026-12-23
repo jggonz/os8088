@@ -1194,8 +1194,8 @@ rP = free_run("packet", fr_cycle(K.pulse(6, [tc2, (0, 84, 104), (40, 176, 200), 
               "the main bus: packets from the slots down into the processor")
 rA = free_run("rippleA", fr_cycle(ripple_cols(6, [tc, (36, 96, 66), (92, 172, 112), (186, 240, 170)], 2.4)), 110, ("VIDEO", 1), tc,
               "the traces above and round the processor: ripples going out from it")
-rB = free_run("rippleB", fr_cycle(ripple_cols(6, [tc, (24, 92, 84), (56, 160, 146), (150, 236, 214)], 2.4)), 130, ("VIDEO", 2), tc,
-              "the traces of the lower board, the same, slower and bluer")
+rB = free_run("rippleB", fr_cycle(ripple_cols(6, [tc, (24, 92, 84), (56, 160, 146), (150, 236, 214)], 2.4)), 130, ("VIDEO", 1), tc,
+              "the traces of the lower board, the same, slower and bluer; in four colours sparse, one cyan piece in six")
 rS = free_run("sound", fr_cycle(ripple_cols(4, [tc, (110, 44, 40), (232, 112, 84)], 2.0)), 125, ("SOUND", 1), tc,
               "the wires round the speaker: rings going out from it")
 rD = free_run("disk", fr_cycle(ripple_cols(4, [tc, (112, 74, 20), (236, 178, 66)], 2.0)), 95, ("DISK", 1), tc,
@@ -1680,7 +1680,7 @@ HOLD_["mono"]["city"] = [GREY[2]] * 3
 # ---- CGA: black, cyan, magenta and white
 K0, KC, KM, KW = CGA
 ARTS["cga"] = authored(CGA, {
-    "black": [0], "mask": [0, 0, 0, 0, 0, 0, 1, 1], "chip": [0, 0, 0, 1], "wall": [0, 0, 1, 1, 1, 3, 3],
+    "black": [0], "mask": [0, 0, 0, 0, 0, 1, 1, 1], "chip": [0, 0, 0, 1], "wall": [0, 0, 1, 1, 1, 3, 3],
     "beige": [0, 0, 2, 2, 3, 3, 3], "gold": [0, 0, 2, 2, 3, 3], "plum": [0, 0, 0, 2, 2, 3], "red": [0, 0, 2, 2],
     "cyan": [0, 0, 1, 1], "amber": [0, 0, 2, 3], "blue": [0, 0, 1, 1], "silk": [0, 1, 3], "navy": [0, 0, 1],
     "violet": [0, 2, 2]})
@@ -1689,6 +1689,10 @@ for n_, st in dict(rippleA=[(108, K0), (184, KC), (999, KW)], rippleB=[(104, K0)
                    wind=[(90, K0), (180, KC), (999, KW)], core=[(60, K0), (190, KM), (999, KW)], city=[(90, K0), (150, KM), (190, KC), (999, KW)],
                    fan=[(60, K0), (130, KC), (999, KW)], ribbon=[(125, K0), (200, KC), (999, KW)], chase=[(80, K0), (200, KM), (999, KW)]).items():
     PROG["cga"][n_] = poster(n_, st)
+# The owner: four colours is "missing a bit in the wires area, lower", and the others are fine. So the lower
+# board wakes with VIDEO 1 and not 2, but thinly there - one cyan piece in six, slower, no white - and its
+# brighter still traces ("mask" 6) are drawn. No other state's colours change by this.
+PROG["cga"]["rippleB"] = ([[KC if k == f else K0 for k in range(6)] for f in range(6)], 210)
 PROG["cga"]["charge"] = ([[c if k < 2 else K0 if LUM(c) < 50 else KM for k, c in enumerate(fr)] for fr in t.runs["charge"]["frames"]], 95)
 for n_ in FREE:
     HOLD_["cga"][n_] = [K0] * t.runs[n_]["n"]
@@ -1811,9 +1815,9 @@ STATES = {
 }
 t.scene("mono", "MONO: where it starts", "One green tube, no cards. The bus, its packets, the die and the fan move; nothing else.",
         remap=REMAP["mono"], art=ARTS["mono"], runs={**programs("mono", STATES["mono"][0]), **playing(STATES["mono"][0], **STATES["mono"][1])})
-t.scene("cga", "CGA: four colours", "VIDEO 1, SOUND 1: the upper board wakes, and the speaker's wires.",
+t.scene("cga", "CGA: four colours", "VIDEO 1, SOUND 1: the upper board wakes, the lower one thinly, and the speaker's wires.",
         remap=REMAP["cga"], art=ARTS["cga"], runs={**programs("cga", STATES["cga"][0]), **playing(STATES["cga"][0], **STATES["cga"][1])})
-t.scene("ega", "EGA: sixteen colours", "VIDEO 2, SOUND 2, and one each of the rest: the lower board, the capacitors, the memory, the drive, the wind.",
+t.scene("ega", "EGA: sixteen colours", "VIDEO 2, SOUND 2, and one each of the rest: the lower board in full, the capacitors, the memory, the drive, the wind.",
         remap=REMAP["ega"], art=ARTS["ega"], runs={**programs("ega", STATES["ega"][0]), **playing(STATES["ega"][0], **STATES["ega"][1])})
 t.scene("vga", "VGA: 256 colours", "Every card at 3: everything there is, moving.",
         runs={**programs("vga", STATES["vga"][0]), **playing(STATES["vga"][0], **STATES["vga"][1])})

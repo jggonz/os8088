@@ -34,7 +34,7 @@ are free: only the two blank displays use 80.
 | fan | 143-148 | 60 | always | | the blades |
 | ribbon | 149-154 | 75 | always | | the bus the ball rides |
 | rippleA | 102-107 | 110 | VIDEO 1 | plain traces | the upper board |
-| rippleB | 108-113 | 130 | VIDEO 2 | plain traces | the lower board |
+| rippleB | 108-113 | 130 (210 in four colours) | VIDEO 1, sparse; in full from VIDEO 2 | plain traces | the lower board |
 | city | 140-142 | 140 | VIDEO 3 | dull windows | the die's windows |
 | sound | 114-117 | 125 | SOUND 1 | plain traces | wires round the speaker, red |
 | charge | 155-157 | 95 | SOUND 2 | dull copper | the capacitors, their light on the floor, the slingshot's bolt |
@@ -113,7 +113,7 @@ last chip's corner is under the memory board's foot, as in the model.
 
 ## What is weak
 
-- **CGA's lower board is nearly empty** until VIDEO 2: black, with parts and rails.
+- **CGA's lower board is thin** until VIDEO 2: one cyan piece in six moving along the traces (the owner asked for a bit more there; it was black).
   It plays clearly, but it is the barest of the four, and unlit program lamps and
   BOOT DISK do not show there at all, only the programs' names.
 - **EGA is loud at the lower left**, where the drive's brown and yellow traces run
