@@ -161,11 +161,17 @@ has asked for on Event Horizon is unbuilt.
 
 **Faults and debts:**
 
-- **Hercules `ffe9.py`: 9 to 15 images of 1,659 wrong**, and it varies from
-  run to run: the arrival at the other display in wormhole B's clip, and a
-  display line over a second behind when a mode ends. The cause of the second
-  was not found. (The VGA had 4 images of 551 of the skill page two images
-  behind before the half-steps were merged, and has none after.)
+- **Hercules `ffe9.py`: 9 to 15 images of 1,659 wrong, and the cause is one**
+  (2026-12-23, `--dump`): every one is while the camera chases at 28 lines an
+  image or the image or two after it (views 212 to 156 in wormhole B's clip, 460
+  to 516 in a mode, 492 to 436 when one ends). Those images have seven scroll
+  rows each and no idle time, so rows wait past the second the check gives, by
+  5 to 8 images (0.2 to 0.3 s). Writing them by force was built once and taken
+  out: the Hercules's late frames went from 8 to 15 (FLIPPER-SPEC 55). Leaving
+  it is the recommendation; the row then wants images of a chase counted
+  apart, as the arrival already is in words. The owner has not said. (The VGA
+  had 4 images of 551 of the skill page two images behind before the
+  half-steps were merged, and has none after.)
 - **A lost key release under help, unexplained**: on the VGA, H's release was
   not seen in 7 of about 31 runs. Help no longer needs it (FLIPPER-SPEC 66), but
   a flipper Shift held as help opens and let go under it, its release lost,
