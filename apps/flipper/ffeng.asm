@@ -1341,7 +1341,8 @@ ffe_wcalib:
 
 ; -----------------------------------------------------------------------------
 ; -----------------------------------------------------------------------------
-; ffe_dtime - AX = PIT counts from now to this image's sync, less FFE_DLMARG
+; ffe_dtime - AX = PIT counts from now to this image's sync - the next one, when its
+; own has gone by - less FFE_DLMARG
 ; ([ffe_dlmarg]; 0: none, or over a tick). Clobbers DX
 ; -----------------------------------------------------------------------------
 FFE_DLMARG  equ 4608            ; counts kept before the sync (the flip on a
@@ -1364,8 +1365,20 @@ ffe_dtime:
     sub dx, [ffe_dlmarg]
     jbe .none
     sub dx, ax
-    jbe .none
+    jbe .gone
     mov ax, dx
+    ret
+.gone:                          ; ITS SYNC HAS GONE BY: the image waits for the next,
+    neg dx                      ; and that refresh is the displays' - it was spent in
+    sub dx, [ffe_dlmarg]        ; the wait (FLIPPER-SPEC 87.1). Not within FFE_BAND of
+    jb .none                    ; the rise: that one may yet be this image's
+    mov ax, [ffe_k + FFK_REFP]
+    sub ax, [ffe_dlmarg]
+    sub dx, FFE_BAND
+    jb .none
+    sub ax, FFE_BAND
+    sub ax, dx
+    jbe .none
     ret
 .none:
     xor ax, ax

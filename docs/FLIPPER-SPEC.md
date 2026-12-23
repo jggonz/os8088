@@ -5304,6 +5304,12 @@ waits were in open play with the view moving, a page changing every few seconds:
 - **The lamps, the loose things and the colours give way** in two images of three
   while a page is being drawn or its rows wait, on the VGA (`ffk_props`).
 
+- **An image that had missed its sync gave the displays nothing** and then sat in the
+  wait for the next one, 30k clocks in the mean where most images are late (Turbo,
+  the ball in the chips): `ffe_dtime` had no time left to give. It now gives what is
+  left to the NEXT rise. The music showed it: with it the VGA had 123 images over half
+  a second behind in one run of the game and 465 in another, and 46 to 57 after.
+
 Event Horizon has the first two: its Hercules check's misses went from 16 images to
 7 of 1,660, and its late frames from 17 to 14 to 17 of 768 in three runs.
 
@@ -5372,4 +5378,5 @@ The sequencer takes 3,300 to 3,900 clocks a frame in the mean, 12,000 to 13,300 
 (the speaker). Late frames, before and with the music: `--frames`' 768, VGA 38 and 43,
 CGA 8 and 13, Hercules 9 and 12; `--displays`' game, VGA 335 and 409 of 7,572, CGA 105 and
 112 of 6,490, Hercules 83 and 105 of 5,408. A row of a display in the view waited over
-half a second in 836 images on the VGA (501 before), 25 on the CGA, 71 on the Hercules.
+half a second in 836 images on the VGA (501 before), 25 on the CGA, 71 on the Hercules;
+661 to 766, 25 and 91 with 87.1's last.
