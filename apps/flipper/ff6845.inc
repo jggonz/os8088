@@ -274,6 +274,7 @@ ffv_v_show:
     mov [ffv_new], ax
     mov [ffv_vlo], ax           ; (nothing in the ring is anything's yet)
     mov [ffv_vhi], ax
+    call ffv_nlines
     mov word [ffv_step], 1
 %if FV_LEFT
     call ffv_sides
@@ -307,6 +308,7 @@ ffv_v_rows:
     mov word [ffv_pendn], 0
     cmp ax, [ffv_top]
     je .r
+    call ffv_nlines
     call ffv_leave              ; (what is owed to rows the view leaves)
     mov ax, [ffv_new]
     mov cx, [ffv_vlo]
@@ -390,6 +392,11 @@ ffv_frows:
 ; the view are owed to the glass and stay. Clobbers AX, DX
 ; -----------------------------------------------------------------------------
 ffv_vtrim:
+    cmp ax, [ffv_nl0]           ; (all of them in the view: the usual ones)
+    jb .go
+    cmp dx, [ffv_nl1]
+    jbe .in
+.go:
     add dx, FV_RL - 1
 %rep FV_LSH
     shr ax, 1
@@ -408,6 +415,7 @@ ffv_vtrim:
     mov [ffv_vlo], dx
 .r:
     pop bx
+.in:
     ret
 .dn:
     add bx, FV_ROWS
@@ -421,6 +429,17 @@ ffv_vtrim:
     jbe .r
     mov [ffv_vhi], ax
     pop bx
+    ret
+
+; ffv_nlines - [ffv_nl0], [ffv_nl1]: [ffv_new]'s view, in lines. Clobbers BX
+ffv_nlines:
+    mov bx, [ffv_new]
+%rep FV_LSH
+    shl bx, 1
+%endrep
+    mov [ffv_nl0], bx
+    add bx, FV_ROWS * FV_RL
+    mov [ffv_nl1], bx
     ret
 
 ; ffv_sbox - sprite BX: AX, DX = its box's first line and the one past its last
@@ -3665,6 +3684,8 @@ ffv_ball1:  dw 0
 ffv_bluro:  dw 0
 ffv_vlo:    dw 0                ; THE ROWS THE RING HOLDS: the first, and the one
 ffv_vhi:    dw 0                ; past the last (FLIPPER-SPEC 90)
+ffv_nl0:    dw 0                ; [ffv_new]'s view: its first line, the one past
+ffv_nl1:    dw 0                ; its last
 ffv_wr:     dw 0                ; ffv_wrows: the next row, and those left
 ffv_wn:     dw 0
 ffv_fbud:   dw 0FFFFh           ; ffv_fresh: the counts it may take (0FFFFh: any)
