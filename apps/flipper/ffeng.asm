@@ -142,6 +142,7 @@ ffe_v_init:
     mov [ffe_msgf], ax
     mov ax, [bx + FFP_DRES]
     mov [ffe_dres], ax
+    mov word [ffe_dlmarg], FFE_DLMARG
     mov ax, [bx + FFP_DPOSE]
     mov [ffe_dpose], ax
     mov al, [bx + FFP_DSHIFT]
@@ -158,13 +159,8 @@ ffe_v_init:
     mov [ffe_csong], al
     mov [ffe_robj], al
     mov [ffe_mwl], al
-    mov ax, [bx + FFP_FPS]      ; the status page's turn: the objective for
-    shl ax, 1                   ; four seconds of frames, then two of it
-    shl ax, 1
-    mov [ffe_rot4], ax
-    add ax, [bx + FFP_FPS]
-    add ax, [bx + FFP_FPS]
-    mov [ffe_rot6], ax
+    mov word [ffe_rot4], FFE_ROT4 ; the status page's turn: the objective for
+    mov word [ffe_rot6], FFE_ROT6 ; four seconds, then two of it - BY THE CLOCK
     mov si, [ffe_l + FFL_FLIP]  ; the flippers' poses: how many; the sprites
     mov ax, [si + FFJ_NPOSE]
     dec ax
@@ -454,6 +450,9 @@ ffe_v_frame:
 .wh:
     call ffe_wheel              ; THE WHEEL: the time left before the sync
 .nowheel:
+..@ffe_t_dlate:
+    call ffe_dlate              ; ...and THE DISPLAYS, in what is left of it
+..@ffe_t_dlate1:
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
     jz ..@ffe_t_wait            ; a card that takes its start address as the
     call ffe_vout               ; retrace begins gets it now, well before -
@@ -470,7 +469,9 @@ ffe_v_frame:
     test byte [ffe_set], FFS_RATE2 | FFS_PATH
     jnz .w2                     ; (half refresh, the game: the Shifts sampled
     cmp byte [ffe_wcn], 0       ; in the wait - unless the wheel has spent it,
-    jne .w2                     ; or ffe_passed's count says there is none)
+    jne .w2                     ; or the displays have (they sample as they
+    cmp byte [ffe_dlw], 0       ; go), or ffe_passed's count says there is
+    jne .w2                     ; none)
     mov ax, [ffe_kel]
     cmp byte [ffe_kmid], 0
     je .w1
@@ -508,6 +509,12 @@ ffe_v_frame:
     cmp byte [ffe_field], 0
     jne .next
     call ffe_period             ; a frame is field 0's rise to field 0's rise
+    mov ax, [ffe_per]           ; (the status page's turn is TIME's: its clock
+    add [ffe_rotl], ax          ; is the periods', in ticks of 65,536 counts -
+    mov ax, [ffe_per + 2]       ; it was a count of images that were not
+    adc [ffe_rot], ax           ; long, and turned slower under a cradled
+    jnc .next                   ; ball: FLIPPER-SPEC 55)
+    mov word [ffe_rot], 0FFFFh
 .next:
     test byte [ffe_set], FFS_RATE2
     jz .done
@@ -1789,11 +1796,16 @@ ffe_wcalib:
 ;            the card's reserve for what is still to come (FFP_DRES), in
 ;            units of 256 clocks - so a held ball's frame gives the display
 ;            nearly all of itself and a busy frame gives it nothing
+;   late     ...which is why the rows a frame of play owes are written by
+;            ffe_dlate, in the time the frame has LEFT before its sync, and
+;            the display the view does not show with them (FLIPPER-SPEC 55)
 ; Clobbers everything but DS
 ; =============================================================================
 FFE_DLINEC  equ 3200            ; PIT counts a line may take (the score's five
                                 ; pairs at 2.5k clocks; a line of words is
                                 ; sixteen characters at 0.33k)
+FFE_ROT4    equ 73              ; the status page's turn, in ticks of 65,536
+FFE_ROT6    equ 109             ; PIT counts (54.9 ms): 4 s, and 6 s
 ffe_display:
     ; --- THE CLIP (sim/CLIPS-RULE.md "Start, wait, stop, end", ported:
     ; FLIPPER-SPEC 43). What the steps asked for is ffe_clipreq's; here, once
@@ -1830,10 +1842,11 @@ ffe_display:
     cmp byte [ffe_clip], 0FFh
     je .text
 .cstop:
-    mov byte [ffe_clip], 0FFh   ; no clip: the words show again
-    mov word [ffe_clipk], 0
-    mov al, 0FFh
-    FFE_VCALL FFV_DCLIP
+    mov byte [ffe_clip], 0FFh   ; no clip: the words show again - THE CLEAR
+    mov word [ffe_clipk], 0     ; IS OURS, whatever the clip's last frame was
+    mov al, 0FFh                ; (FLIPPER-SPEC 55): the module owes the glass
+    FFE_VCALL FFV_DCLIP         ; every row of the text layer, and every line
+    call ffe_dowe               ; is sent again
     jmp short .text
 .cfr:
     cmp byte [ffe_clip], 0FFh
@@ -1966,13 +1979,14 @@ ffe_display:
     mov [ffe_robj], al          ; the locks and the best score for two (the
     mov word [ffe_rot], 0       ; page's scanner line). A new objective starts
 .rt:                            ; the turn again
-    inc word [ffe_rot]
-    mov dx, [ffe_rot]
-    cmp dx, [ffe_rot4]
+    mov dx, [ffe_rot]           ; (the turn's clock is the frame's periods:
+    cmp dx, [ffe_rot4]          ; ffe_v_frame)
     jb .sig
-    mov al, FFOB_STAT
     cmp dx, [ffe_rot6]
-    jb .sig
+    jae .rt0
+    mov al, FFOB_STAT
+    jmp short .sig
+.rt0:
     mov word [ffe_rot], 0
 .sig:
     mov dl, [ffe_dsecs]         ; AX = which text; DX = its figures as one word
@@ -1995,12 +2009,74 @@ ffe_display:
     mov [ffe_dsig + 2], dx
     or byte [ffe_dpend], 6
 .draw:
-    ; --- ONE of them a frame, and only in a frame with room for it -------------
+    ; --- ONE of them, and only in a frame with room for it ---------------------
+    call ffe_dline1
+.show:
+    ; --- the rest is fd_write's: counts of 4 clocks -> units of 256 -----------
+    mov ax, [ffe_dleft]
+    mov cl, [ffe_dshift]
+    shr ax, cl
+    cmp ax, FFV_DALL
+    jbe .s1
+    mov ax, FFV_DALL
+.s1:
+    ; A WAIT IS BOUNDED WHATEVER THE FRAMES HAVE (FLIPPER-SPEC 55). fd_write's
+    ; own bound - a line goes after half a second of calls that wrote nothing
+    ; - counts calls that had SOME budget, and a frame with none is not a
+    ; call: on a machine whose frames of play have nothing left, here or
+    ; before the sync, nothing was ever written (the owner's VGA: a mode's
+    ; words standing for the whole mode). So: rows that have waited half a
+    ; second of images with none written anywhere are given ONE GROUP's
+    ; budget, whatever the clock says - one frame in that half second may
+    ; run over
+    cmp byte [ffe_dwait], 0
+    je .s3
+    inc byte [ffe_dage]
+    mov cl, [ffe_dage]
+    xor ch, ch
+    mov dx, cx
+    shl cx, 1
+    add cx, dx
+    shl cx, 1                   ; (x 6 against three seconds of images: half
+    cmp cx, [ffe_msgf]          ; a second)
+    jb .s2
+    cmp ax, FFE_DLCHUNK
+    jae .s3
+    mov ax, FFE_DLCHUNK
+.s3:
+    mov byte [ffe_dage], 0
+.s2:
+    mov [ffe_dbud], ax
+    mov cx, [ffe_clipk]         ; (the clip's frame: the engine's reckoning)
+    FFE_VCALL FFV_DSHOW
+    cmp ah, [ffe_dwait]         ; (fewer wait than did: rows were written)
+    jae .s4
+    mov byte [ffe_dage], 0
+.s4:
+    mov [ffe_dwait], ah
+    ret
+
+; ffe_dowe - EVERY LINE OF THE DISPLAY IS OWED AGAIN, IN FULL (a clip has
+; ended, for whatever reason: FLIPPER-SPEC 55): the score, the two lines of
+; words, the mode's clock are each sent again (the module draws what is not
+; what its text layer holds, and owes the glass every row of that layer:
+; FFV_DCLIP's stop).
+ffe_dowe:
+    or byte [ffe_dpend], 0Fh
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_dline1 - ONE LINE THAT IS OWED, SENT ([ffe_dpend]: the score, then each
+; line of words, then the mode's clock), when the frame has FFE_DLINEC counts
+; for it ([ffe_dleft], which gives them up). Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffe_dline1:
+.draw:
     mov al, [ffe_dpend]
     or al, al
     jnz .d0
 .dno:
-    jmp .show
+    ret
 .d0:
     cmp word [ffe_dleft], FFE_DLINEC
     jb .dno
@@ -2036,7 +2112,7 @@ ffe_display:
     rep stosb
     mov ax, 0300h
     call ffe_dsend
-    jmp short .show
+    ret
 .d1:
     test al, 6
     jz .d3
@@ -2069,24 +2145,199 @@ ffe_display:
     call ffe_dcomp
     pop ax
     call ffe_dsend
-    jmp short .show
+    ret
 .d3:
     and byte [ffe_dpend], ~8    ; the mode's clock
     mov cx, [ffe_dbar]
     mov al, 3
     FFE_VCALL FFV_DTEXT
-.show:
-    ; --- the rest is fd_write's: counts of 4 clocks -> units of 256 -----------
-    mov ax, [ffe_dleft]
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_dtime - AX = PIT counts from now to this image's sync, less FFE_DLMARG
+; ([ffe_dlmarg]; 0: none, or over a tick). Clobbers DX
+; -----------------------------------------------------------------------------
+FFE_DLMARG  equ 4608            ; counts kept before the sync (the flip on a
+                                ; card that takes it early, the wait's own
+                                ; door; a unit of fd_write is charged 256
+                                ; clocks and measures 86 to 218, which is the
+                                ; rest of the margin)
+FFE_DLCHUNK equ 7 * 24          ; units a call: the biggest group, the score's
+                                ; seven rows (the keys are sampled between)
+ffe_dtime:
+    call ffe_clk
+    mov ax, [ffe_ppit]          ; counts since the last present (they run DOWN)
+    sub ax, [ffe_pitl]
+    mov dx, [ffe_subs]
+    sbb dx, [ffe_psubs]
+    jnz .none
+    mov dx, [ffe_k + FFK_REFP]
+    test byte [ffe_set], FFS_RATE2
+    jnz .r1
+    shl dx, 1
+.r1:
+    sub dx, [ffe_dlmarg]
+    jbe .none
+    sub dx, ax
+    jbe .none
+    mov ax, dx
+    ret
+.none:
+    xor ax, ax
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_dlate - THE DISPLAYS IN THE TIME THE FRAME HAS LEFT (FLIPPER-SPEC 55).
+; After the image's work and the wheel, before the wait for its sync: what is
+; left is read off the clock with nothing still to come before the sync, so
+; no reserve is taken from it - where ffe_display's budget, reckoned before
+; the compose, keeps back the 95th centile of everything after it and gives a
+; frame of play less than one line of words. Here: lines that are owed are
+; sent (three at most), then FFV_DLATE - the display shown, a line whole,
+; where no ball's box is by it (ffe_dbox); then THE OTHER DISPLAY, which is how it is
+; right when the view comes to it. A call is FFE_DLCHUNK units at most and
+; the Shifts are sampled between calls (the wait would have: FLIPPER-SPEC 27).
+; Nothing is owed and no row waits: two compares. Clobbers everything but DS
+; -----------------------------------------------------------------------------
+ffe_dlate:
+    mov byte [ffe_dlw], 0
+    mov al, [ffe_hide]          ; (the last image's ball, for ffe_dbox: kept
+    xchg al, [ffe_dch]          ; EVERY image - the box on the glass is the
+    mov [ffe_dph], al           ; last image's, whether or not this pass had
+    mov ax, [ffe_bcx]           ; anything to do in it)
+    xchg ax, [ffe_dcx]
+    mov [ffe_dpx], ax
+    mov ax, [ffe_bcy]
+    xchg ax, [ffe_dcy]
+    mov [ffe_dpy], ax
+    test byte [ffe_set], FFS_PATH
+    jnz .r
+    test byte [ffe_set], FFS_RATE2 ; (every refresh: the frame's second image
+    jz .go                      ; alone - the first has the display's own look
+    cmp byte [ffe_field], 0     ; and one refresh for all of it)
+    je .r
+.go:
+    mov al, [ffe_dpend]
+    or al, [ffe_dwait]
+    jz .r
+    mov byte [ffe_dln], 3
+    call ffe_dbox
+.line:
+    cmp byte [ffe_dpend], 0
+    je .write
+    cmp word [ffe_dsig], 0FFFFh ; (no text has been chosen yet: the launch)
+    je .write
+    call ffe_dtime
+    cmp ax, FFE_DLINEC
+    jb .write
+    mov [ffe_dleft], ax         ; (ffe_dline1's; the frame's own figure stands
+    mov byte [ffe_dlw], 1       ; for the host where no line is sent here)
+    call ffe_dline1
+    mov byte [ffe_dwait], 1     ; (what it drew waits)
+    dec byte [ffe_dln]
+    jnz .line
+.write:
+    cmp byte [ffe_dwait], 0
+    je .r
+    call ffe_dtime
     mov cl, [ffe_dshift]
     shr ax, cl
-    cmp ax, FFV_DALL
-    jbe .s1
-    mov ax, FFV_DALL
-.s1:
-    mov [ffe_dbud], ax
-    mov cx, [ffe_clipk]         ; (the clip's frame: the engine's reckoning)
-    FFE_VCALL FFV_DSHOW
+    jz .r
+    cmp ax, FFE_DLCHUNK
+    jbe .w1
+    mov ax, FFE_DLCHUNK
+.w1:
+    mov dl, [ffe_dby]           ; a ball's box by a display (ffe_dbox)
+    xor dh, dh
+    mov cx, [ffe_cam]           ; ...and the lines the view moves in it (a
+    sub cx, [ffe_shown]         ; card that owes its rows to the glass pays
+    jns .w2a                    ; them after the sync, with the view's - when
+    neg cx                      ; no ball moves there is no ball's box to
+.w2a:                           ; write there, and the view's rows may share)
+    cmp byte [ffe_dheld], 0
+    je .w2c
+    xor cx, cx
+.w2c:
+    mov byte [ffe_dlw], 1
+    FFE_VCALL FFV_DLATE         ; AL: 1 rows owed to the glass, 2 rows written,
+    mov [ffe_dwait], ah         ; 4 of the display shown; AH = rows waiting
+    test al, 2
+    jz .w2b
+    mov byte [ffe_dage], 0      ; (rows were written: nothing has waited)
+.w2b:
+    test al, 1
+    jz .w3
+    and byte [ffe_r], ~FFR_NONE ; (FFV_BALLW pays them, after the sync)
+.w3:
+    test al, 2                  ; nothing went: nothing fits, or the ball is
+    jz .r                       ; by the display
+    or ah, ah
+    jz .r
+    call ffe_ksamp
+    jmp .write
+.r:
+    ret
+
+; -----------------------------------------------------------------------------
+; ffe_dbox - [ffe_dby] = 1 when A BALL'S BOX IS BY A DISPLAY in this image:
+; the box this image composed - made from the picture before the late pass,
+; and written after the sync - or the one on the glass, the last image's.
+; A display's rows written under either would be written over with what was
+; there before. The ball's place in this image and in the last, a frame's
+; half and a margin round each (FFE_DBX world pixels: a blur frame is 20
+; wide, its hot spot 8 to 12 in, and a box is whole addresses with one more
+; for a shifted frame; a quarter of a display's lines and two - a blur frame
+; is a third of them high), against each display's box (FFP_DISP: a byte is
+; four world pixels, 32 of them a display; FFP_DLINES).
+; Clobbers AX, BX, CX, DX, SI, DI
+; -----------------------------------------------------------------------------
+FFE_DBX     equ 18
+ffe_dbox:
+    mov byte [ffe_dby], 0
+    mov bx, [ffe_l + FFL_DESC]
+    mov di, [bx + FFP_DLINES]
+    shr di, 1
+    shr di, 1
+    inc di
+    inc di                      ; DI = the lines round a ball's centre
+    cmp byte [ffe_dph], 0
+    jne .now                    ; (none was drawn in the last image)
+    mov ax, [ffe_dpx]
+    mov dx, [ffe_dpy]
+    call .one
+.now:
+    cmp byte [ffe_hide], 0
+    jne .r
+    mov ax, [ffe_bcx]
+    mov dx, [ffe_bcy]
+    ; (falls into .one)
+.one:                           ; a ball at x AX, line DX
+    xor si, si
+.d:
+    mov cx, [bx + si + FFP_DISP + 2] ; the display's first line
+    sub cx, di
+    cmp dx, cx
+    jl .n                       ; (the ball is above it)
+    add cx, di
+    add cx, di
+    add cx, [bx + FFP_DLINES]
+    cmp dx, cx
+    jge .n                      ; (below it)
+    mov cx, [bx + si + FFP_DISP]
+    shl cx, 1
+    shl cx, 1                   ; its first world pixel
+    sub cx, FFE_DBX
+    cmp ax, cx
+    jl .n
+    add cx, 128 + 2 * FFE_DBX
+    cmp ax, cx
+    jge .n
+    mov byte [ffe_dby], 1
+.n:
+    add si, 4
+    cmp si, 8
+    jb .d
+.r:
     ret
 
 ; ffe_held - NO BALL MOVES (sim/ffui.js ballHeld): the state is not ST_PLAY -
@@ -2799,6 +3050,7 @@ ffe_newgame:
     mov [ffe_clip], al          ; it - so it is stopped here)
     mov word [ffe_clipk], 0
     FFE_VCALL FFV_DCLIP
+    call ffe_dowe
 .r:
     ret
 
@@ -4556,6 +4808,8 @@ ffe_msgt:   dw 0                ; frames an event's message still has
 ffe_msgf:   dw 0                ; ...and has to begin with (three seconds)
 ffe_rate:   dw 0                ; the model's steps a second
 ffe_dres:   dw 0                ; FFP_DRES
+ffe_dlmarg: dw 0                ; FFE_DLMARG (a word, so that a test can starve
+                                ; the late pass too: ffe7.py's words)
 ffe_dpose:  dw 0                ; FFP_DPOSE
 ffe_dshift: db 0                ; FFP_DSHIFT
 ffe_posed:  db 0                ; a flipper's pose changed since the display
@@ -4574,6 +4828,20 @@ ffe_clipwant: db 0              ; ...one waiting for the ball to stop (the
 ffe_robj:   db 0                ; the objective the status page's turn began on
 ffe_creq:   db 0                ; the clip a step's events ask for (ffe_sfxev)
 ffe_dheld:  db 0                ; no ball moves, as ffe_display last found it
+ffe_dwait:  db 0                ; rows of the displays that wait (FFV_DSHOW's
+                                ; and FFV_DLATE's AH: both displays)
+ffe_dlw:    db 0                ; the late pass worked in this image
+ffe_dage:   db 0                ; images running in which rows waited and
+                                ; none was written (ffe_display's bound)
+ffe_dby:    db 0                ; a ball's box is by a display (ffe_dbox)
+ffe_dph:    db 0                ; the last image's ball: hidden...
+ffe_dch:    db 0                ; (...and this image's, for the next)
+    align 2, db 0
+ffe_dpx:    dw 0                ; ...its x...
+ffe_dpy:    dw 0                ; ...and its line
+ffe_dcx:    dw 0                ; (this image's, for the next)
+ffe_dcy:    dw 0
+ffe_dln:    db 0                ; ...and the lines it may still send
     align 2, db 0
 ffe_clipqt: dw 0                ; [ffe_clipq]'s first step, the model's clock
 ffe_clipt0: dw 0                ; the showing clip's first step
@@ -4593,9 +4861,10 @@ ffe_csong:  db 0                ; an event's own song, wanted (0FFh: none)...
 ffe_cend:   dw 0                ; ...until this step of the model's clock
 ffe_dsecs:  dw 0                ; a mode's seconds left, as the display has them
 ffe_dbar:   dw 0                ; ...and its clock's dots lit
-ffe_rot:    dw 0                ; frames into the objective's and the status
-ffe_rot4:   dw 0                ; page's turn; where the page's begins; the
-ffe_rot6:   dw 0                ; turn's length
+ffe_rotl:   dw 0                ; THE TIME into the objective's and the status
+ffe_rot:    dw 0                ; page's turn (PIT counts; ticks of 65,536);
+ffe_rot4:   dw 0                ; where the page's begins; the turn's length
+ffe_rot6:   dw 0                ; (ticks)
 ffe_dline:  times FFW_COLS + 2 db 0
 ffe_num:    times 14 db 0       ; a number in figures (ffe_fmt)
 ffe_pfp:    times FFJ_NFLIP dw 0 ; where each flipper was when its pose was

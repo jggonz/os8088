@@ -152,6 +152,8 @@ engine's 16 bytes, the BIOS's typed keys drained, `FFE_FRAME`.
 | `FFV_PAL` | palette steps that are due: the tick is told the refreshes that have gone (section 54). Called only when the card block says so |
 | `FFV_DONE` | registers home before the mode goes |
 | `FFV_POSE` | a flipper is to be shown in another pose (section 13). Asked before the image it changes in is composed |
+| `FFV_DSHOW`, `FFV_DTEXT`, `FFV_DCLIP` | the display (section 15) |
+| `FFV_DLATE` | both displays in the time a frame has left before its sync (section 55) |
 
 The engine never tests which card it is on: what differs is behind these
 verbs or is data in the card block.
@@ -238,14 +240,19 @@ destination, decoded down (SPEC.md 20.13.7).
 
 ### 6.5 Art
 
-- **VGA:** four bands of 150 lines, each four planes of 12,000 bytes, so the
-  upload is four block copies a band. A fifth band is not picture: it is the
-  flippers' poses, uploaded by the same loop to VRAM line 688, under the
-  compose buffer and the save areas (section 13).
+- **VGA:** four bands of 150 lines, 48,000 bytes each, IN PIXEL ORDER - a
+  byte a pixel, as the picture has them - and the upload deals them out to
+  the four planes (section 56: the same bytes as four planes one after
+  another, which is what this was, pack 45% bigger). A fifth band is not
+  picture: it is the flippers' poses, uploaded by the same loop to VRAM line
+  688, under the compose buffer and the save areas (section 13); a sixth is
+  the side art.
 - **CGA:** one band, 48,000 bytes, 2 bits a pixel.
-- **Hercules:** two bands of 468 lines (37,440 bytes), 1 bit a pixel, 80
-  bytes a line; each is its own claim, so no line is found by segment
-  arithmetic.
+- **Hercules:** two bands, of 488 and 448 lines, 1 bit a pixel, 80 bytes a
+  line; each is its own claim, so no line is found by segment arithmetic.
+  They part on a whole scroll row that no sprite's box and no display lies
+  across (`tools/fftable.py` chooses it), and the second's claim has the
+  clips behind it (section 56).
 
 LZ4 was kept over storing raw: section 10 has the load times.
 
@@ -814,9 +821,10 @@ of writing lines), `FFV_DSHOW` (once a frame, after `FFV_ROWS`: a clip's next
 frame when due, then dirty rows to a budget).
 
 **Two glass displays, one canvas.** The table has an upper and a lower
-display (`FFP_DISP`); both show the same canvas, and only the one the view
-shows is written. When the view comes to the other it is pointed at and
-every row made dirty, and the budget spreads the repaint over frames.
+display (`FFP_DISP`); both show the same canvas. *(Section 55: both are kept
+current now. This is what it was:)* only the one the view shows is written.
+When the view comes to the other it is pointed at and every row made dirty,
+and the budget spreads the repaint over frames.
 
 - **VGA:** rows go straight into VRAM at the display's world address, in DAC
   entries 80, 85, 90 and 95 (the plate's palette has them). **The ball over a
@@ -838,10 +846,9 @@ every row made dirty, and the budget spreads the repaint over frames.
 
 **The clips** are `tools/ffdmd.py`'s blob of the seven under
 `docs/plans/floppy-flipper/clips/` (27,689 bytes), chunk `SCENES` #1, in a
-claim of its own on VGA and CGA. A Hercules launch has no claim left, so
-there the blob rides the picture's first band, WITHOUT `tilt` (the clip the
-owner named first to go): with it the band's claim would pass 64KB by 407
-bytes. `fd_start` refuses the empty entry.
+claim of its own on VGA and CGA. A Hercules launch has no claim left: the
+same chunk is read behind its picture's second band (section 56; until then
+a second copy of it rode the first band, without `tilt`).
 
 **What it shows** (the engine's `ffe_display`; the words are chunk `SCENES`
 #0, `FFW_*`). E8 gave it lines of sixteen and the page's own words: section 29
@@ -1201,7 +1208,9 @@ hold 8, SPEC.md 50):
 | free in the arena after | 185KB | 156KB | 93KB |
 
 (The Hercules's column changed in E8: section 31 has the pose store in the
-ball's second claim.)
+ball's second claim. And again in E13, section 56: the picture is 40,064 and
+64,272 bytes - the second with the clips - and the raw ball frames are read
+into the second's own place instead of a claim of their own.)
 
 **Free inside them.** The two maps' claims have 1.4KB each. The Hercules's
 picture claims are full: 46 bytes in the second, 1.7KB in the first. **The
@@ -1542,7 +1551,8 @@ an event's message for three seconds - `ffui.js`'s `a` and `b` lines, with
 three it has no words for (GET READY / BALL n, DANGER / ONE MORE TILTS,
 JACKPOT / 10000), SHOOT AGAIN on a ball saved (the page says PLUNGE AGAIN)
 and the score under GAME OVER - else the OBJECTIVE, `ffui.js`'s `small` pair; and
-the objective TAKES TURNS with a status page, four seconds and two: BALL n
+the objective TAKES TURNS with a status page, four seconds and two (by the
+clock: section 55): BALL n
 LOCK n Xn (the page's upper display's line) and HIGH and the best score. A
 ball's end takes the message showing down (`FFW_EV` 0FEh), as the page
 empties its queue. Paused, PAUSED / P RESUMES.
@@ -2898,3 +2908,264 @@ rate, not a stop, and is as it was. The occlusion study's prototype
 (`FF_OCC`, `ffv_cover`; docs/reports/FLIPPER-OCCLUSION-2026-12-22.md) is in
 `ffvga.asm` and `ffeng.asm` behind a define no rule sets: with it undefined
 both modules assemble to the bytes they did before it was written.
+
+## 55. Both displays say what the game wants (E13)
+
+The owner, playing the VGA in 86Box: *"After showing a video, they don't
+clear their last state, so the last frame of the video keeps showing... The
+displays also don't go back to their correct state, if there has not been a
+change to them - it will draw a line and nothing else. Or it will draw 'Time
+Dilation' and 'The hole is open' and then stay that way the entire Time
+Dilation mode time. The upper/lower displays often are out of sync."*
+
+**The check came first** (`tests/flipper/ffe9.py`). A MODEL on the host says
+what the canvas must hold for the game's state at the end of an image - the
+score's line, the rule, the two lines of words with their figures, the
+mode's bar, or the clip's frame by the model's step clock - from the words
+`tools/fftable.py` holds, the clips' own blob through `tools/ffdmd.py`'s
+reference decoder, and `sim/RULES.md`'s table of objectives. It reads
+nothing of the display's own book-keeping. A game is played through the real
+frame (the TEST engine, a key byte an image, the flippers by the model's
+autoplayer): the ball served and `launch` left to end by itself; plunged and
+played; into each wormhole (a clip that does not end dark, the view going
+from one display to the other); a mode started in the hole and played for
+its whole twenty seconds, its end said, the objective back; a ball saved,
+served, and the plunger pulled ten images into `launch`; a pause. At the end
+of every image the emulator's finished frame is read, and each display's own
+bytes (the VGA's planes; the picture on the others) - in view or not.
+
+**What must hold.** Each band of the canvas (the score, the rule, each line
+of words, the bar, the rows between) on the glass is the model's canvas as
+it is now or was at some image of the last SECOND - the time the display has
+to catch up: 35, 30 and 25 images. A band caught in the one refresh it is
+written in - right in the display's own bytes, right on the image before
+and the image after - is counted apart. The display that is not in view is
+judged a dot row at a time (nobody sees a line of it half made) and may hold
+the words while a clip shows on the other.
+
+| images of the scripted game with a band that is none of those | VGA | CGA | Hercules |
+|---|---|---|---|
+| **before** (the tree at b9fa6483b) | **765 of 1,928**, the longest run 3.6 s | **134 of 1,735**, 1.1 s | **528 of 1,466**, 3.2 s |
+| ...of them in the mode's twenty seconds (its two lines, its bar) | 322 of 583 | 32 of 517 | 149 of 452 |
+| ...the view came to the other display and it was not the model's | 8 times of 15, for 31 to 126 images | 8 of 16, 2 to 32 | 7 of 14, 5 to 61 |
+| ...the display out of view behind the model, images | 1,494 and 975 | 952 and 867 | 1,094 and 484 |
+| **now** | **0** | **0** | **4** (one arrival: below) |
+| ...the view came to the other display and it was not the model's | 0 of 15 | 0 of 16 | 0 of 14 |
+| ...the display out of view behind, images (the longest run) | 1 and 5 (5) | 1 and 1 (1) | 2 and 5 (5) |
+
+(MartyPC; the VGA's frames are FLOORS, so its "before" is the least the
+owner's machine does.) Every miss of the tree before is put down by the
+check to ROWS WAITING IN THE MODULE (1,604 of 1,665 band-images on the VGA)
+or a line the engine had not sent (58): none to a row the book-keeping
+called written.
+
+**The cause is the budget, and it is one cause for all three faults.** The
+engine's signatures, the module's copies of its lines, its spans and the
+glass agree; what they agree on is that the rows are OWED. Nothing pays
+them:
+
+1. **A frame of play gives the display less than one line.** The budget was
+   read off the clock before the compose, less a reserve for everything
+   still to come at its 95th centile (17,500 PIT counts on the VGA: 70k of a
+   136k frame). Measured: 60 to 100 units on the VGA in play, where a line of
+   words is 120 and the score 161 - and a line goes whole or not at all
+   (section 48). The frame then idles a mean 57k to 77k clocks at its wait.
+2. **So every line waits for `fd_write`'s bound** - half a second of calls
+   that wrote nothing, then ONE group whatever it costs - and a display that
+   owes everything (the words after a clip; the display the view comes to:
+   nine groups) is paid a line every half second: "a line and nothing else".
+3. **The bound is counted in calls that had SOME budget.** A frame with none
+   is not a call. On a machine slower than MartyPC's VGA a frame of play has
+   none, so nothing is ever written until the ball is held: the clip's last
+   frame stands, and TIME DILATION over THE HOLE IS OPEN - the message's first
+   line sent in a frame that had the room, its second never - stands for the
+   mode.
+4. **The other display was not written at all** until the view reached it,
+   and then repainted by the same budget, in view.
+
+**What changed.**
+
+- **The display's time is the frame's own idle time** (`ffeng.asm ffe_dlate`,
+  the verb `FFV_DLATE`). After the image's work and the wheel, before the
+  wait for its sync, the clock says what is left with nothing still to come,
+  so no reserve is taken: lines that are owed are sent (three at most), then
+  the display shown is written, a line whole, then the other. A call is 168
+  units at most (the biggest group) and the Shifts are sampled between calls,
+  as the wait would have (section 27). 4,608 PIT counts are kept before the
+  sync - 1,024 made the VGA's frames late (30 of 768): the pass ended 0.4k
+  to 2.4k clocks before the rise, with the flip still to write. The pass
+  writes nothing by force (`fd_nof`). The budget before the compose stands
+  as it was: it is what writes under a ball.
+- **A ball's box.** The image's box was composed before this pass and is
+  written after the sync, so the display shown is not written by it when the
+  ball of this image or the last is by a display (`ffe_dbox`: its place, a
+  frame's half and a margin, against each display's box) - on the VGA also
+  when the box on the glass lies over it, as ever.
+- **Both displays are kept current** (`ffdmd.inc` with `FD_TWO`,
+  `ffvdisp.inc`). The module has two sets of dirty rows: the display shown,
+  and THE OTHER, which always holds the text layer, has its rows marked by
+  every text call and is written a row at a time by the card's own writer
+  (`fd_write2`) - VRAM on the VGA, the picture on the others, where nothing
+  of it is owed to any glass. When the view changes display the two change
+  places with their dirty rows (`fd_swap`) and NOTHING IS REPAINTED. When the
+  other display is within two images of the camera's top speed of the view
+  it is written FIRST (`[ffv_dpri]`). A clip's frames go to the display
+  shown alone; if no display is in the view while a clip shows, the one the
+  view is going to becomes the one shown.
+- **The clear is the engine's.** A clip ends in one place (`ffe_display`'s
+  `.cstop`: its last frame, a moving ball, the plunger; and a new game):
+  the module owes the glass every row of the text layer (`fd_stop`), and
+  the engine owes every line again (`ffe_dowe`). No clip's content can stay.
+- **A wait is bounded whatever the frames have** (`ffe_display`, `[ffe_dage]`).
+  Rows that have waited half a second of images with none written anywhere
+  are given one group's budget whatever the clock says: one frame in that
+  half second may run over. This is fault 3's floor, for the machine that has
+  no idle time either.
+- **The status page's turn is time's.** `[ffe_rot]` was a count of images
+  that were not long; it is the sum of the frames' own periods now, in ticks
+  of 65,536 PIT counts (73 and 109: four seconds and six).
+
+`FF_ABI` is 7 (with section 56): a verb more, and `FFV_DSHOW`'s answer.
+
+**Built, measured and taken out: writing the other display by force.** With
+all of its rows written the image before it came into view, whatever the
+frame had, that frame's display was 25k to 79k clocks - and it is the frame
+of a chasing camera, which has least: the VGA's late frames went from 5 to 7
+of 768 and the Hercules's from 8 to 15. In spare time and FIRST, it is right
+on arrival every time in the check all the same (15 of 15, 16 of 16, 14 of
+14).
+
+**What it costs** (`ffe2.py --frames`, half refresh, 768 frames; clocks a
+frame, mean / 95th / worst):
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| the display before the compose, before this round | 9.2k / 36.7k / 71.2k | 7.9k / 29.2k / 50.5k | 9.2k / 32.4k / 58.3k |
+| ...now | 8.0k / 25.0k / 73.8k | 7.1k / 21.7k / 59.8k | 8.1k / 31.5k / 60.2k |
+| both displays in the time left (it is the frame's idle time) | 3.9k / 26.6k / 70.6k | 2.8k / 18.4k / 56.4k | 5.4k / 28.0k / 72.6k |
+| the frame's idle time, mean: before, now | 56.6k, 53.6k | 70.8k, 69.1k | 77.4k, 73.0k |
+| **late frames of 768**: before, now (two runs each) | 5 and 4, **4 and 5** | 5 and 6, **5 and 4** | 8 and 7, **12 and 16** |
+| late frames of 6,144 (`--camera`): before, now | 40, 55 | 30, 35 | 50, 65 |
+| ...at EVERY refresh, of 768: before, now (two runs each) | 158 and 175, 227 and 233 | 114 and 134, 142 and 149 | 183 and 184, 202 and 207 |
+
+**Given up, and not solved.**
+
+- **Late frames are up a quarter of a percent** over the long replay on the
+  VGA and the Hercules (15 of 6,144; the CGA 5), and at every refresh - a
+  rate this machine is late at one frame in five as it is - by about 60 of
+  768 on the VGA and 20 on the others. At half refresh the Hercules has 10
+  to 16 of 768 (six runs of this round's last builds) where it had 7 and 8.
+  Its extra are frames of a chasing camera that were inside
+  2k clocks of their sync before: its rows written into the picture in spare
+  time are paid to the glass after the next sync. Held down by: one call an
+  image for the display shown on the 6845 cards, none when the view moves
+  two rows or more with a ball in play.
+- **The Hercules, one arrival in a clip** (4 images of 1,475; 6 in an earlier
+  run): a wormhole's
+  camera goes to the other display at 28 lines an image, the display it
+  arrives at wants the clip's every row, and the images of that move have
+  seven scroll rows each and no time. It is right three images after the
+  view stops. The tree before does the same (4 to 7 images).
+- **Not run on a real VGA or in 86Box**, where the owner saw the faults. The
+  floor above is the part that does not depend on a frame having time.
+- **`ffe2.py --played`** judges the display the module calls shown; the
+  other is `ffe9.py`'s. At every refresh on the VGA the module's word for
+  "shown" is a frame old (a long image is not looked at), and the played
+  check took the other display's dots for the plate's: 4 images "wrong"
+  until it stopped judging a display it has no canvas for.
+
+**Checked.** `ffe9.py`: VGA and CGA hold every line; the Hercules all but the
+arrival above. `ffe7.py --only words` (a line whole or not at all, under a
+cradled ball): 7 checks a card, none failed. That check starves the late
+pass too now (`[ffe_dlmarg]`, the margin as a word): with it writing, rows
+waited on 16 of the VGA's 240 images and the check's own "it bit" line said
+NO; starved, on 118, 144 and 193. `ffe7.py` whole, `ffe8.py`, `ffe2.py`'s
+trace, `--played` and `--camera`: section 56's list.
+
+## 56. The table file: pixel order, and one copy of the clips (E13)
+
+`docs/reports/FLIPPER-TABLE-FILE-2026-12-22.md` measured the file and named
+two changes. Both are made.
+
+**1. The VGA's art is stored in pixel order.** The six VGA `ART` chunks held
+each band as four planes one after another - the order the card wants, and
+the order that hides a picture's repetition from a byte-wise packer. The
+same bytes a pixel after a pixel, same LZ4: 104,187 bytes become 71,774.
+(Planes interleaved two bytes at a time, which a `MOVSW` could deal out:
+86,619. Four at a time: 102,385. Not taken.) `ffload.asm FFLD_UPLOAD` deals
+the pixels to the planes: a sequencer write a plane, then every fourth byte
+from that plane's first - `MOVSB` and `ADD SI, DX`, eight to a `LOOP`.
+
+**2. The clips are in the file once.** The Hercules's own copy (15.8KB
+stored, without `tilt`) is gone from its picture's first band; it reads the
+chunk every card reads. It has no claim for it (eight held: SPEC.md 50), so
+`flipper.asm ff_hclips` makes the picture's SECOND band's claim when the
+clips are read - the band's bytes, a cluster for its read, the clips, a
+cluster for theirs: 64,272 bytes - and reads the clips into a segment over
+its tail (`OSAPI_SEG`, `SEG_SUB`). The band's own place is empty until the
+picture is read, so **the raw ball frames are read there**: that is the
+claim the early one would otherwise have made a ninth. The bands still part
+at line 488 (with the clips behind it the second band may begin no higher
+than line 473, and the raw ball chunk must fit it). The Hercules has its
+`tilt` clip.
+
+*(Built first and taken out: the clips read LAST, behind the band already
+in its claim. One read backwards through the file: 0.95 s on the launch.)*
+
+| `EVENTHZN.FFT` | before | now |
+|---|---|---|
+| bytes, clusters | 284,497, 278 | **237,393, 232** |
+| a VGA machine reads after the head | 151,542 | 119,129 |
+| a CGA machine | 70,733 | 70,733 |
+| a Hercules machine | 88,081 | 90,199 (the tilt clip) |
+| the 360KB game disk, of 354 clusters | 318 | **273** |
+
+| launch to the first frame (MartyPC, a 360KB floppy; measured; the VGA's are floors) | VGA | CGA | Hercules |
+|---|---|---|---|
+| before | 19.19 s | 12.72 s | 16.01 s |
+| ...its reads | 12.82 s in 11 | 7.22 s in 7 | 9.32 s in 7 |
+| ...unpacking | 3.85 s | 1.71 s | 2.11 s |
+| ...the upload | 0.72 s (13.3 clocks a byte) | | |
+| **now** | **17.69 s** | 12.87 s | 16.18 s |
+| ...its reads | 10.73 s in 11 | 7.64 s in 7 | 9.45 s in 8 |
+| ...unpacking | 3.48 s | 1.71 s | 2.15 s |
+| ...the upload | 1.44 s (26.6 clocks a byte) | | |
+
+The VGA's launch is 1.5 s shorter: 2.1 s less reading, 0.4 s less unpacking,
+0.7 s more upload - the report's estimate was 13 clocks a byte more, and it
+is 13.3. On a VGA that charges wait states both uploads are dearer by the
+same writes. The CGA reads the same bytes 0.4 s slower and nothing of its
+own changed: its chunks lie 32KB nearer the file's start, at other
+cylinders (a read ends at a cylinder: section 20). The Hercules reads 2.1KB
+more in one read more.
+
+**Measured with E13 in** (MartyPC, 2026-12-22 and 23; one run each unless
+said):
+
+- **The model's trace** (`ffe2.py`): 60,000 steps a card, all 17 values the
+  same on all three.
+- **The played game** (`ffe2.py --played`, 359 images a rate): 0 wrong on
+  all three at half refresh, with a display judged on 234, 301 and 254
+  images where the tree before had it caught up on 15 of the VGA's.
+  Retraces missed in its stress at half refresh: 2, 9 and 23 (2, 6 and 22
+  in section 54). At every refresh: 0 wrong on the VGA and the CGA; on the
+  Hercules 1 image, 7 pixels of the upper flipper changing pose in a late
+  frame (section 52's kind: a write behind the beam; 0 in the run before).
+- **The camera** (`ffe2.py --camera`): 0 images not the rule's on all three.
+- **The scripted path** (`ffe1.py`): 239 images a rate a card and the fine
+  scroll, none wrong; no retrace missed.
+- **`ffe7.py`**: music, the DAC and a new game 71, 63 and 61 checks; clips
+  29 a card; words 7 a card; none failed. **`ffe8.py`**: 52 of 52.
+
+| | section 54 | now |
+|---|---|---|
+| the engine part | 48,646 | 49,156 |
+| the VGA's module | 16,536 | 17,318 |
+| the CGA's, the Hercules's | 14,290, 15,598 | 15,084, 16,392 |
+| the spine, the load module | 10,044, 441 | 10,220, 489 |
+| `FLIPPER.O88` | 38,987 bytes, 39 clusters | 40,872, **40** |
+| a Hercules launch needs (the pre-check) | 386K | 392K |
+
+No claim more is held on any card. Not done: the CGA's chunks were not
+moved to cylinders that read as before; nothing here was run on a real
+machine.

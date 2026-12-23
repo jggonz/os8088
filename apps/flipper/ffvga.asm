@@ -78,7 +78,7 @@ ffv_hdr:
     dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
     dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
     dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
-    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek
+    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate
     times FFM_CARD - ($ - $$) db 0
     dw FFK_VGA
     dw 3DAh                     ; input status 1...
@@ -1354,44 +1354,33 @@ ffv_v_ballw:
 FV_DMODES   equ 2
 FV_DLINES   equ 48              ; a display's lines on this card
 FV_DVIEW    equ 200             ; ...and the view's
+FV_DPITCH   equ 2 * FFV_STRIDE  ; from a dot row to the next
+FV_DLPITCH  equ FFV_STRIDE      ; ...and from a line to the next
+FV_DNEAR    equ 48              ; lines: two images of the camera's top speed
 %macro FV_DHOOK 0               ; (the card's own writer is the row's)
+%endmacro
+%macro FV_DVIS 0                ; (nothing more is kept of the display shown)
 %endmacro
 %include "ffvdisp.inc"
 
-; ffv_dpick - the display the view shows ([ffv_line], 200 lines): pointed at,
-; and every row made dirty, when it is not the one pointed at.
-; [ffv_dnone] = 1 when neither is in the view. Clobbers AX, BX, CX, DX, SI, DI
-ffv_dpick:
-    mov di, [ffv_line]
-    call ffv_dchoose
-    jc .new
-    ret
-.new:
+; ffv_daddr - BX = 4 x a display: AX = its first byte's address in VRAM, DX =
+; VRAM's segment. BX is kept
+ffv_daddr:
     mov ax, [ffv_dxy + bx + 2]
     push bx
     call ffv_mul80
     pop bx
     add ax, [ffv_dxy + bx]
     mov dx, [ffv_vseg]
-    mov bx, 2 * FFV_STRIDE
-    mov cx, FFV_STRIDE
-    call fd_point
-    call fd_repaint
-.r:
     ret
 
-; FFV_DSHOW - AX = the budget, ffdmd's units. A clip's next frame when it is
-; due; then, unless the ball on the glass lies over the display - its pixels
-; and the box kept under it must not be written through, so the display
-; waits for it to pass (clips play while no ball is drawn) - dirty rows
-ffv_v_dshow:
-    FF_VERB_IN
-    cld
-..@ffv_t_disp0:
-    call ffv_dfront             ; (the display in view; a clip's frame)
-    jne .out
+; ffv_dball - ZF = 0 when THE BALL ON THE GLASS LIES OVER THE DISPLAY SHOWN:
+; its pixels and the box kept under it must not be written through, so the
+; display waits for it to pass (clips play while no ball is drawn).
+; Clobbers BX, CX, DX, SI
+ffv_dball:
     cmp byte [ffv_old], 0
-    je .w
+    je .free
     mov bl, [ffv_dcur]
     xor bh, bh
     shl bx, 1
@@ -1401,25 +1390,75 @@ ffv_v_dshow:
     mov si, cx
     add si, [ffv_o + B_H]
     cmp dx, si
-    jae .w
+    jae .free
     add dx, FV_DLINES
     cmp dx, cx
-    jbe .w
+    jbe .free
     mov dx, [ffv_dxy + bx]      ; addresses
     mov cx, [ffv_o + B_A]
     mov si, cx
     add si, [ffv_o + B_W]
     cmp dx, si
-    jae .w
+    jae .free
     add dx, 32
     cmp dx, cx
-    ja .out                     ; (it is over the display: not this frame)
-.w:
+    jbe .free
+    or bl, 1                    ; (it is over the display: not this frame)
+    ret
+.free:
+    xor bx, bx
+    ret
+
+; FFV_DSHOW - AX = the budget, ffdmd's units. A clip's next frame when it is
+; due; then, unless the ball on the glass lies over the display (ffv_dball),
+; dirty rows
+ffv_v_dshow:
+    FF_VERB_IN
+    cld
+..@ffv_t_disp0:
+    mov di, [ffv_line]          ; (the view's first line: ffv_dpick's)
+    call ffv_dfront             ; (the display in view; a clip's frame)
+    jne .out
+    push ax
+    call ffv_dball
+    pop ax
+    jnz .out
     call fd_write
 .out:
     mov al, [fd_play]           ; (the clip's state, and the rows still
-    mov ah, [fd_nd]             ; waiting: the engine's director's)
+    mov ah, [fd_nd]             ; waiting on both displays: the engine's
+    add ah, [fd_nd2]            ; director's)
 ..@ffv_t_disp1:
+    FF_VERB_OUT
+
+; FFV_DLATE - THE DISPLAYS IN THE TIME THE FRAME HAS LEFT (FLIPPER-SPEC 55):
+; AX = the budget, DX = 1 when a ball's box is by a display in this image
+; (the engine's ffe_dbox: the box this image composed was made from VRAM
+; before this, and goes down after the sync). The display shown first -
+; unless DX says so, or the ball on the glass lies over it - then the other. -> AL bit 1: rows were written, bit 2: rows of the display
+; shown (bit 0 never: nothing is owed to the glass, it is there); AH = the
+; rows that still wait, both displays
+ffv_v_dlate:
+    FF_VERB_IN
+    cld
+..@ffv_t_dlate0:
+    push ax
+    cmp byte [ffv_dcur], 0FFh
+    je .no
+    or dx, dx
+    jnz .no
+    call ffv_dball
+    jnz .no
+    pop ax
+    stc
+    jmp short .go
+.no:
+    pop ax
+    clc
+.go:
+    call ffv_dlate
+    and al, 6                   ; (nothing is owed: the rows are on the glass)
+..@ffv_t_dlate1:
     FF_VERB_OUT
 
 ; ffv_dblank - both displays black on the glass (a way of writing lines leaves

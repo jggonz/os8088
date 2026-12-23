@@ -77,7 +77,7 @@ ffv_hdr:
     dw ffv_v_init, ffv_v_show, ffv_v_rows, ffv_v_flip
     dw ffv_v_ballc, ffv_v_ballw, ffv_v_pal, ffv_v_done
     dw ffv_v_pose, ffv_v_dshow, ffv_v_dtext, ffv_v_dclip
-    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek
+    dw ffv_v_commit, ffv_v_wcal, ffv_v_peek, ffv_v_dlate
     times FFM_CARD - ($ - $$) db 0
     dw FV_KIND
     dw FV_VRPORT
@@ -1161,10 +1161,42 @@ FV_DROWL    equ 3
 FV_DMODES   equ 3
 %endif
 FV_DVIEW    equ FV_ROWS * FV_RL ; the view's lines
+FV_DPITCH   equ FV_DROWL * FV_IMGB      ; from a dot row to the next
+FV_DLPITCH  equ FV_IMGB         ; ...and from a line to the next
+%if FV_KIND = FFK_CGA
+FV_DNEAR    equ 48              ; lines: two images of the camera's top speed
+%else
+FV_DNEAR    equ 64
+%endif
 %macro FV_DHOOK 0               ; (a row goes through ffv_drowv)
     mov word [fd_wvec], ffv_drowv
 %endmacro
+%macro FV_DVIS 0                ; the display shown, as a box to write and
+    push ax                     ; its first line (ffv_drowv, FFV_BALLW)
+    mov ax, [ffv_dxy + bx]
+    mov [ffv_drec + FFJF_X], ax
+    mov ax, [ffv_dxy + bx + 2]
+    mov [ffv_dfirst], ax
+    pop ax
+%endmacro
 %include "ffvdisp.inc"
+
+; ffv_daddr - BX = 4 x a display: AX = the offset and DX = the segment of
+; its first byte IN THE PICTURE (a display lies in one claim:
+; tools/fftable.py). BX is kept
+ffv_daddr:
+    push es
+    push si
+    push bx
+    mov ax, [ffv_dxy + bx + 2]
+    call ffv_src                ; ES:SI = its first line (clobbers AX, BX, DX)
+    pop bx
+    mov ax, si
+    add ax, [ffv_dxy + bx]
+    mov dx, es
+    pop si
+    pop es
+    ret
 
 ; ffv_drowv - fd_write's row (its header has the registers): the card's own
 ; writer, into the picture; then that dot row's lines, as whole card rows,
@@ -1198,49 +1230,62 @@ ffv_drowv:
     mov [ffv_pp + FV_DOWE + 2], si
     ret
 
-; ffv_dpick - the display the next view shows ([ffv_new]): pointed at in the
-; picture, and every row made dirty, when it is not the one pointed at.
-; [ffv_dnone] = 1 when neither is in the view. Clobbers everything but DS
-ffv_dpick:
-    mov ax, [ffv_new]
-    mov cl, FV_LSH
-    shl ax, cl
-    mov di, ax                  ; DI = the view's first line
-    call ffv_dchoose
-    jc .new
-    ret
-.new:
-    mov ax, [ffv_dxy + bx]
-    mov [ffv_drec + FFJF_X], ax
-    mov ax, [ffv_dxy + bx + 2]
-    mov [ffv_dfirst], ax
-    push es
-    call ffv_src                ; ES:SI = its first line, in its claim (a
-    add si, [ffv_drec + FFJF_X] ; display lies in one: tools/fftable.py)
-    mov ax, si
-    mov dx, es
-    pop es
-    mov bx, FV_DROWL * FV_IMGB
-    mov cx, FV_IMGB
-    call fd_point
-    call fd_repaint
-.r:
-    ret
-
 ; FFV_DSHOW - AX = the budget, ffdmd's units: a clip's next frame when it is
-; due, then dirty rows. After FFV_ROWS (the view it is told is the one the
-; display is chosen by)
+; due, then dirty rows. After FFV_ROWS (the view it is told - [ffv_new] - is
+; the one the display is chosen by)
 ffv_v_dshow:
     FF_VERB_IN
     cld
 ..@ffv_t_disp0:
-    call ffv_dfront             ; (the display in view; a clip's frame)
+    push ax
+    push cx
+    mov ax, [ffv_new]
+    mov cl, FV_LSH
+    shl ax, cl
+    mov di, ax                  ; DI = the view's first line (ffv_dpick's)
+    pop cx
+    pop ax
+    mov byte [ffv_dlv], 0       ; (a new image: FFV_DLATE's one go at the
+    call ffv_dfront             ; display shown; a clip's frame)
     jne .out
     call fd_write
 .out:
     mov al, [fd_play]           ; (the clip's state, and the rows still
-    mov ah, [fd_nd]             ; waiting: the engine's director's)
+    mov ah, [fd_nd]             ; waiting on both displays: the engine's
+    add ah, [fd_nd2]            ; director's)
 ..@ffv_t_disp1:
+    FF_VERB_OUT
+
+; FFV_DLATE - THE DISPLAYS IN THE TIME THE FRAME HAS LEFT (FLIPPER-SPEC 55):
+; AX = the budget, DX = 1 when a ball's box is by a display in this image
+; (the engine's ffe_dbox), CX = the lines the view moves in it. The display
+; shown first, into the picture and owed to the glass as ever - in the
+; image's first call alone, and not when DX says so: the ball's box was made
+; from the picture before this. Then the other display, into the picture
+; alone. -> AL bit 0: rows of the display shown
+; were written - they are owed to the glass, and FFV_BALLW pays them (and
+; bit 2 with it); bit 1: rows were written; AH = the rows that still wait,
+; both displays
+ffv_v_dlate:
+    FF_VERB_IN
+    cld
+..@ffv_t_dlate0:
+    cmp byte [ffv_dcur], 0FFh
+    je .no
+    cmp byte [ffv_dlv], 0       ; ONE CALL AN IMAGE writes the display shown:
+    jne .no                     ; what it writes is owed to the glass, and
+    mov byte [ffv_dlv], 1       ; paid after the sync - in the next frame's
+    cmp cx, 2 * FV_RL           ; time, where a view that moves two rows or
+    jae .no                     ; more has its own rows to write
+    or dx, dx
+    jnz .no
+    stc
+    jmp short .go
+.no:
+    clc
+.go:
+    call ffv_dlate
+..@ffv_t_dlate1:
     FF_VERB_OUT
 
 ; ffv_dblank - both displays black IN THE PICTURE (a way of writing lines
@@ -2006,6 +2051,7 @@ ffv_fa:     dw 0
 ffv_fb:     dw 0
 ffv_drec:   dw 0, 0, 32, 0, 0, 0 ; the display as a box to write (FFJF_X, _W)
 ffv_dfirst:     dw 0                ; the pointed display's first line
+ffv_dlv:    db 0, 0             ; FFV_DLATE has had its go at the display shown
     FV_DDATA
 ffv_pi:     dw 0
 ffv_pr:     dw 0                ; the box's lines to move: first, past
