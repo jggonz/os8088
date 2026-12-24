@@ -7311,12 +7311,30 @@ game's as the view leaves. The pan never holds for the palette: it is in the gap
 
 ### 115.5 Measured
 
-One game of `ffs3.py`, played by the story's keys, on the test engine; late frames of all, and
-images in which the words were over half a second behind:
+Late images of 768 in the replayed game, everything on, and a flip with the ball on it (99), late frames of 144
+and the game's clock in the mean and at worst:
 
-@@TABLE@@
+| half refresh | VGA | CGA | Hercules | 86Box, XT, OTI-067 |
+|---|---|---|---|---|
+| ESCAPEMENT, `ffs2.py --late` | 2 | 5 | 5 | 3 |
+| ...by `--frames`, as 114.7 counts | - | 4 | 1 | - |
+| 640K, by `--frames` | 8 | 1 | 0 to 2 | - |
+| a flip, `fffeel.py --table esc` | 1; 1.00, 1.00 | 7; 0.99, 0.85 | 8; 0.99, 0.97 | 0; 1.00, 1.00 |
 
-A replay's image has its four steps whatever they cost (99), so these are the most there would be.
+**Over the bar on the CGA alone**, and not by the show itself: with the words dark and the sound shut the count is
+the same within two. The show takes 17k clocks an image of the frame's 159k there, the song 5k, and what is over is an image
+with a flipper, rows and boxes at once. As first joined it was 8 and 21. Four things were changed:
+
+- **What a picture costs is told by its size** (`FFG_BIGPIC`: 14 counts a byte). The table of costs had 640K's 12 rows of 4
+  bytes; ours are up to 24 of 8.
+- **A page's turn "whether there is time or not"** (86) had 33k clocks and came ten times as often as on 640K: here it is
+  one thing's worth, and put off, twice at most, where the sync is nearer than that.
+- **While the view moves in a hold** (a launch, time run back) `ffe_held` answers 2, so the display's part of the frame
+  keeps the whole reserve.
+- **A box waits for a view that moves three lines**, six images at most (114.7).
+
+`ffs3.py`'s own game, whose keys and stages meet nearly everything the table can say, 7,351, 6,301 and 5,251 images: late 44, 69
+and 67; the words over half a second behind in 4, 1 and 12 images.
 
 | what it adds | bytes in the file | in memory |
 |---|---|---|
