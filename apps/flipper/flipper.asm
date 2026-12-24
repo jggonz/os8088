@@ -167,9 +167,10 @@ ff_engine:
     ret
 
 ; -----------------------------------------------------------------------------
-; ff_ksamp - THE KEY SAMPLER (FLIPPER-SPEC 27). A FAR proc the engine calls
-; from its waits and between its long stretches of work, BX = our data
-; segment: the map as it is NOW (OSAPI_KEY_MAP, SPEC.md 9.7.3 - a copy, about
+; ff_ksamp - THE KEY SAMPLER (FLIPPER-SPEC 27), PROTECTED MODE'S: in real mode
+; ff_key9 below has every press and this is never called ([FFL_KCB] 0). A FAR
+; proc the engine calls from its waits and between its long stretches of work,
+; BX = our data segment: the map as it is NOW (OSAPI_KEY_MAP, SPEC.md 9.7.3 - a copy, about
 ; 650 clocks; the engine itself calls no kernel slot), and the two Shifts'
 ; bits OR-ed into [ff_klat] for the next frame's keys. A Shift types nothing,
 ; so this is the only way a Shift tap shorter than a frame is seen; no FSX
@@ -198,6 +199,82 @@ ff_ksamp:
     pop ax
     pop ds
     retf
+
+; -----------------------------------------------------------------------------
+; ff_key9 - int 09h, OURS WHILE THE GAME RUNS (SPEC.md 53.1.1 lets a bracket have
+; the vector; FLIPPER-SPEC 100): the kernel's and the BIOS's handlers first, then
+; the BIOS's own two Shift bits. One that has just gone down is a press, in
+; [ff_klat] for the next frame however soon it comes up. No port is read: what is
+; at 60h is theirs. REAL MODE ONLY (ff_hook9), so CS is our data segment too
+; -----------------------------------------------------------------------------
+KB_SHIFTS   equ 0417h           ; the BIOS's flags: bit 0 the right one, 1 the left
+ff_key9:
+    pushf
+    call far [cs:ff_old9]
+    push ax
+    push ds
+    xor ax, ax
+    mov ds, ax
+    mov al, [KB_SHIFTS]
+    push cs
+    pop ds
+    mov ah, al
+    xchg al, [ff_kshf]
+    not al
+    and al, ah                  ; AL = what went down
+    test al, 2
+    jz .nl
+    or byte [ff_klat], 1 << (FF_KS_LSHIFT & 7)
+.nl:
+    test al, 1
+    jz .nr
+    or byte [ff_klat + 1], 1 << (FF_KS_RSHIFT & 7)
+.nr:
+    pop ds
+    pop ax
+    iret
+
+; ff_hook9 - the vector taken, unless the sampler is in use (protected mode: the
+; processor does not look at the vectors there). ff_unhook9 - and given back, if it
+; was. Both clobber AX, BX
+ff_hook9:
+    cmp word [ff_link + FFL_KCB], 0
+    jne .r
+    push es
+    xor bx, bx
+    mov es, bx
+    mov al, [es:KB_SHIFTS]      ; (one held now has had its press)
+    mov [ff_kshf], al
+    mov ax, ff_key9
+    mov bx, cs
+    pushf
+    cli
+    xchg ax, [es:9 * 4]
+    xchg bx, [es:9 * 4 + 2]
+    mov [ff_old9], ax
+    mov [ff_old9 + 2], bx
+    popf
+    pop es
+.r:
+    ret
+
+ff_unhook9:
+    mov bx, [ff_old9 + 2]
+    or bx, bx                   ; (a vector's segment is never 0)
+    jz .r
+    push es
+    xor ax, ax
+    mov es, ax
+    mov ax, [ff_old9]
+    pushf
+    cli
+    mov [es:9 * 4], ax          ; (the old one is ff_key9's until the vector is not)
+    mov [es:9 * 4 + 2], bx
+    popf
+    pop es
+    mov word [ff_old9 + 2], 0
+.r:
+    ret
 
 ; -----------------------------------------------------------------------------
 ; ff_bind - AL = a part's row, AH = its kind letter, CL = the verbs this
@@ -653,6 +730,12 @@ ff_load:
     mov word [ff_link + FFL_KCB], ff_ksamp ; the key sampler, for the engine's
     mov [ff_link + FFL_SCS], cs ; waits (FLIPPER-SPEC 27)
     mov [ff_link + FFL_SDS], ds
+    mov ax, cs                  ; REAL MODE - our code and our data are one segment -
+    mov dx, ds                  ; has int 09h instead (ff_key9), and no sampler
+    cmp ax, dx
+    jne .samp
+    mov word [ff_link + FFL_KCB], 0
+.samp:
     mov word [ff_klat], 0
     mov word [ff_khand], 0
     mov ax, 0FFFFh              ; (the first read seeks)
@@ -1879,6 +1962,7 @@ ff_main:
     FF_VCALL FFV_SHOW
     call ff_shdline             ; SHELL: the display's lines, as the options say
     call ff_sndopen
+    call ff_hook9
 ..@ff_t_loaded:
 .frame:
 ..@ff_t_frame:
@@ -2033,6 +2117,7 @@ ff_main:
     call ff_sndwant
     jmp .frame
 .done:
+    call ff_unhook9
     call fs_close
     FF_VCALL FFV_DONE
 .out:
@@ -2737,6 +2822,8 @@ FFVAR ff_cur, FSEQ_SIZE         ; the table file's read cursor
 FFVAR ff_fsi, FSI_SIZE
 FFVAR ff_kmap, 16
 FFVAR ff_klat, 2                ; a Shift seen down since the last frame: left, right
+FFVAR ff_old9, 4                ; int 09h's vector as it was (its segment 0: not ours)
+FFVAR ff_kshf, 1                ; the BIOS's Shift bits, at the last key
 FFVAR ff_khand, 2               ; ...and the Shifts the engine was handed last frame
 FFVAR ff_ega, 1                 ; the display is an EGA (ff_pick)
 FFVAR ff_card, 1                ; FFK_*...
