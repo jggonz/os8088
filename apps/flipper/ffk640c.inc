@@ -18,6 +18,7 @@ ffk_colours:
     ret
 .vga:
     mov [ffk_pl + FFPL_LOOK], al
+    call ffk_wane
     mov ah, [ffk_busy]
     mov [ffk_pl + FFPL_NEW], ah
     mov ax, [ffs_cards]         ; the runs awake, and how fast each goes: when a
@@ -30,6 +31,8 @@ ffk_colours:
     FFK_SG ffs_cards + 8
     FFK_SG ffs_cards + 8
     FFK_SG ffs_turbo
+    FFK_SG ffs_mode
+    FFK_SG ffk_wkn
     inc ax
     cmp ax, [ffk_csig]
     je .nw
@@ -142,6 +145,18 @@ ffk_wakes:
     shl cx, 1
     cmp cx, 1 << 13
     jb .r
+    cmp word [ffs_mode], FFKP_SAVER
+    jne .wk
+    xor dx, dx                  ; (SCREEN SAVER: those that were touched, no other)
+    mov si, ffk_wk + 12
+.s:
+    cmp byte [si], FFPL_LIT / 2
+    cmc
+    rcl dx, 1
+    dec si
+    cmp si, ffk_wk
+    jae .s
+.wk:
     mov [ffk_pl + FFPL_WAKE], dx
     mov al, [ffs_cards + 2 * FFKD_TURBO]
     cmp al, 2
@@ -168,6 +183,13 @@ ffk_chipc:
     mov ax, [ffs_drops]
     mov dx, [ffs_drops + 2]
     mov bx, [ffk_sq + 2 * FFKN_CHIP]
+    mov cl, FFPL_LIT            ; (in SCREEN SAVER one in its socket is as dark)
+    call ffk_insv
+    jne .c0
+    mov cl, 0
+.c0:
+    cmp cl, [ffk_clit]
+    jne .go
     cmp bx, [ffk_cqs]
     jne .go
     cmp ax, [ffk_cq]
@@ -175,6 +197,7 @@ ffk_chipc:
     cmp dx, [ffk_cq + 2]
     je .r
 .go:
+    mov [ffk_clit], cl
     mov [ffk_cq], ax
     mov [ffk_cq + 2], dx
     mov [ffk_cqs], bx
@@ -189,7 +212,7 @@ ffk_chipc:
     push ax
     mov al, 0
     jnc .c1
-    mov al, FFPL_LIT
+    mov al, [ffk_clit]
 .c1:
     stosb
     pop ax
@@ -217,6 +240,8 @@ ffk_lampn:
     FFK_SG ffk_sq + 2 * FFKB_SPEAKER
     FFK_SG ffs_kickback
     FFK_SG ffs_turbo
+    FFK_SG ffs_mode
+    FFK_SG ffk_wkn
     push ax
     xor ax, ax
     cmp word [ffs_cards + 2 * FFKD_DISK], 2
@@ -365,7 +390,7 @@ ffk_lampq:
 .sp:
     mov cx, 3
     rep stosb
-    ret
+    jmp ffk_dim
 .one:                           ; one lamp: lit when AL is not 0
     mov cx, 1
     jmp short .o1
@@ -433,6 +458,203 @@ ffk_lampq:
     add bx, 256
     loop .c
     ret
+
+; -----------------------------------------------------------------------------
+; SCREEN SAVER, ON THE VGA (FLIPPER-SPEC 104): the table is dark, and what the ball
+; touches lights and goes out again in a second, as on the owner's page (kpage.js
+; touch(), dark()). [ffk_wk] has how much of itself each thing shows, FFPL_LIT down to
+; 0: the thirteen runs, whose own colours are up while it is half or more; then the
+; lamps, a thing or a slot's together. In attract the show's lamps are lit or not,
+; and nothing is touched.
+; -----------------------------------------------------------------------------
+FFKT_RUNS  equ 13              ; (ffk640.py RUN_ORDER's: packet, rippleA, rippleB,
+FFKT_SIGN  equ 13              ; sound, disk, mem, wind, chase, core, city, fan,
+FFKT_LAUNCH equ 14             ; ribbon, charge)
+FFKT_PARTS equ 15
+FFKT_DRIVE equ 16
+FFKT_SWITCH equ 17
+FFKT_TURBO equ 18
+FFKT_SAVE  equ 19
+FFKT_KEY   equ 20
+FFKT_CONE  equ 21
+FFKT_SLOT  equ 22              ; 5: its arrow and its cards; the light in it; the
+FFKT_BAY   equ 27              ; captive ball's steps
+FFKT_OP    equ 32
+FFKT_N     equ 37
+FFKT_FULL  equ 37              ; (always: the program that runs)
+FFKT_NONE  equ 38
+FFKT_KEEP  equ 6               ; what tells where to aim shows so much (0.35)
+FFKT_STEP  equ 38              ; steps from a level to the next: 16, 12, 8, 4, 0
+
+ffk_insv:                       ; ZF = 1: SCREEN SAVER, in a game
+    cmp word [ffs_mode], FFKP_SAVER
+    jne .r
+    cmp byte [ffe_attr], 0
+.r:
+    ret
+
+; ffk_lite - event AH, argument AL, in SCREEN SAVER: what it touches is lit. Clobbers
+; BX, DX
+ffk_lite:
+    push si
+    mov dl, FFPL_LIT
+    xor bh, bh
+    mov si, .tab
+.f:
+    cmp ah, [si]
+    jne .n
+    mov bl, [si + 1]
+    mov [ffk_wk + bx], dl
+    inc word [ffk_wkn]
+.n:
+    inc si
+    inc si
+    cmp si, .end
+    jb .f
+    pop si
+    mov bl, al
+    and bl, 7
+    cmp ah, FFEV_SLOT
+    jne .op
+    mov [ffk_wk + FFKT_SLOT + bx], dl
+    mov [ffk_wk + FFKT_BAY + bx], dl
+    ret
+.op:
+    cmp ah, FFEV_PC
+    jne .r
+.o:
+    mov [ffk_wk + FFKT_OP + bx], dl
+    dec bx
+    jns .o
+.r:
+    ret
+%macro FFK_TCH 2-*              ; an event, and what it touches
+ %define ffk_m FFEV_%1
+ %rep %0 - 1
+  %rotate 1
+    db ffk_m, %1
+ %endrep
+%endmacro
+.tab:                           ; (kpage.js event(), name for name)
+    FFK_TCH BUMPER, 12, 6, 0
+    FFK_TCH SLING, 12
+    FFK_TCH DROP, 5
+    FFK_TCH BANK, 5
+    FFK_TCH MEMFULL, FFKT_SIGN
+    FFK_TCH PCHIT, 8, 9
+    FFK_TCH PC, 8, 9
+    FFK_TCH FAN, 10, 6
+    FFK_TCH SPEAKER, FFKT_CONE, 3
+    FFK_TCH SLOT, 1
+    FFK_TCH ONBUS, 11, 0
+    FFK_TCH OFFBUS, 11
+    FFK_TCH INLANE, 7
+    FFK_TCH SLIDE, 7
+    FFK_TCH ROOF, 7
+    FFK_TCH OUTLANE, FFKT_SWITCH
+    FFK_TCH KICKBACK, FFKT_SWITCH
+    FFK_TCH SWITCHLIT, FFKT_SWITCH
+    FFK_TCH DRIVESHUT, 4
+    FFK_TCH DISK, 4, FFKT_DRIVE
+    FFK_TCH BUG, 2
+    FFK_TCH PART, FFKT_PARTS
+    FFK_TCH TURBOON, FFKT_TURBO
+    FFK_TCH TURBOOFF, FFKT_TURBO
+    FFK_TCH LAUNCH, FFKT_LAUNCH
+    FFK_TCH SAVED, FFKT_SAVE
+    FFK_TCH SERVE, FFKT_KEY
+.end:
+
+; ffk_wane - an image's: what was touched goes out a level at a time. Clobbers AX, SI
+ffk_wane:
+    mov ax, [ffk_t]
+    call ffk_insv
+    jne .set
+    sub ax, [ffk_wkt]
+    cmp ax, FFKT_STEP
+    jb .r
+    mov ax, [ffk_t]
+    mov si, ffk_wk
+.l:
+    cmp byte [si], 0
+    je .n
+    sub byte [si], FFPL_LIT / 4
+    mov [ffk_wkn], ax           ; (another number: something changed)
+.n:
+    inc si
+    cmp si, ffk_wk + FFKT_N
+    jb .l
+.set:
+    mov [ffk_wkt], ax
+.r:
+    ret
+
+; ffk_dim - the 74 lamps of [ffk_pl], in SCREEN SAVER: none more than it shows of
+; itself. Clobbers AX, BX, CX, SI, DI
+ffk_dim:
+    call ffk_insv
+    jne .r
+    mov si, .tab
+    mov di, ffk_pl + FFPL_Q + FFK_NCHIP
+.l:
+    lodsw                       ; AL = how many (80h: it tells where to aim), AH = by what
+    or al, al
+    jz .r
+    mov bl, ah
+    xor bh, bh
+    mov ah, [ffk_wk + bx]
+    or al, al
+    jns .c
+    and al, 7Fh
+    cmp ah, FFKT_KEEP
+    jae .c
+    mov ah, FFKT_KEEP
+.c:
+    mov cl, al
+    xor ch, ch
+.m:
+    cmp [di], ah
+    jbe .n
+    mov [di], ah
+.n:
+    inc di
+    loop .m
+    jmp short .l
+.r:
+    ret
+.tab:                           ; (the art's order: ffk640.py LAMP_ORDER)
+    db 1, FFKT_SIGN, 80h + 8, FFKT_LAUNCH, 80h + 4, FFKT_NONE
+%assign ffk_i 0
+%rep 5
+    db 80h + 1, FFKT_SLOT + ffk_i
+ %assign ffk_i ffk_i + 1
+%endrep
+%assign ffk_i 0
+%rep 5
+    db 3, FFKT_SLOT + ffk_i
+ %assign ffk_i ffk_i + 1
+%endrep
+%assign ffk_i 0
+%rep 5
+    db 1, FFKT_BAY + ffk_i
+ %assign ffk_i ffk_i + 1
+%endrep
+    db 9, FFKT_PARTS
+%assign ffk_i 0
+%rep 5
+    db 80h + 1, FFKT_OP + ffk_i
+ %assign ffk_i ffk_i + 1
+%endrep
+    db 1, FFKT_NONE, 80h + 7, FFKT_TURBO, 80h + 1, FFKT_DRIVE
+    db 80h + 4, FFKT_NONE, 1, FFKT_FULL, 1, FFKT_NONE, 1, FFKT_SWITCH
+    db 80h + 1, FFKT_TURBO, 80h + 1, FFKT_KEY, 1, FFKT_SAVE, 3, FFKT_CONE
+    db 0, 0
+
+ffk_wk:     times FFKT_N db 0
+            db FFPL_LIT, 0      ; (FFKT_FULL, FFKT_NONE)
+ffk_wkn:    dw 0                ; another number when one of them has changed
+ffk_wkt:    dw 0                ; when they last went down
+ffk_clit:   db FFPL_LIT         ; how lit a chip in its socket is
 
 ffk_csig:   dw 0
 ffk_lq:     dw 0FFFFh           ; ffk_lampn's

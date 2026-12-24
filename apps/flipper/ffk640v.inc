@@ -107,6 +107,14 @@ ffk_pose:
 ; DX; preserves SI
 ; -----------------------------------------------------------------------------
 ffk_event:
+    cmp word [ffs_mode], FFKP_SAVER ; (SCREEN SAVER, the VGA: what is touched lights)
+    jne .ev
+    cmp byte [ffk_lamps], 0
+    jne .ev
+    cmp ah, FFEV_FLIP           ; (a strike's, one a step: nobody's)
+    je .ev
+    call ffk_lite
+.ev:
     mov bl, ah                  ; what of it is ours, by its code: [.by] = 80h, it
     xor bh, bh                  ; strikes the ball, and the place in .tab of what it
     mov bl, [.by + bx]          ; plays. A strike of a flipper's is an event a step
@@ -421,6 +429,9 @@ ffk_begin:
     mov di, ffk_sq
     mov cx, FFKN_N
     rep stosw
+    mov di, ffk_wk
+    mov cl, FFKT_N
+    rep stosb
     mov ax, [ffs_t]
     mov [ffk_was], ax
     mov byte [ffk_dirty], 1
