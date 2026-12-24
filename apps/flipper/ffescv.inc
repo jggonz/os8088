@@ -29,7 +29,8 @@ ffz_dh:
     FFZD HOOT, 75
     FFZD WISH, 160
     FFZD WHIRL, 170
-    FFZD SPIN, 52
+    FFZD SPIN, 75               ; (the spinner is on the drum's arbor: the drum's whole turn)
+    FFZD 52, 52
     FFZD SPRING, 40
     FFZD WHEEL, 50
     FFZD 50, 50                 ; the rounds
@@ -383,13 +384,15 @@ ffe_props:
     mov [ffz_fr + 14], al
     mov al, [ffz_bk]
     mov [ffz_pl + FFPL_BACK], al
-    ; what turns: all of it, but the barrel only while a song plays or is chosen; the
-    ; vane fast when a ball has gone by, and slower and slower
+    ; what turns: all of it, but the barrel only while a song plays or is chosen, or a
+    ; ball has gone by the spinner; the vane fast when a ball has gone by, and slower and slower
     mov ax, 0FFFFh ^ (1 << 4)   ; (tools/ffesc.py CYCLERUNS)
     cmp word [ffs_song], 0
     jne .bar
     cmp byte [ffz_st], FFST_BOX
-    jne .nbar
+    je .bar
+    cmp word [ffz_tm + 2 * FFZT_SPIN], 0
+    je .nbar
 .bar:
     or al, 1 << 4
 .nbar:
@@ -1174,7 +1177,7 @@ ffz_boxes:
 .r:
     ret
 
-ffz_spl:    db 2, FFZD_6, 1, FFZD_12, 2, FFZD_20, 0, FFZD_28, 2, FFZD_38, 1, FFZD_SPIN, 0, 0
+ffz_spl:    db 2, FFZD_6, 1, FFZD_12, 2, FFZD_20, 0, FFZD_28, 2, FFZD_38, 1, FFZD_52, 0, 0
 
 ; ffz_steps - what goes round on a CGA and a Hercules, a picture when it is time - back
 ; while time runs back: the wheels at the foot ten a second, twice that when a ball has
