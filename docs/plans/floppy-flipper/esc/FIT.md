@@ -68,7 +68,11 @@ None is needed now. The bytes are as `ffpack` has them.
 | before | 400 | LZ4 throughout |
 | the table's chunks by `ffpack` | 311 | -89 |
 | the packer told the unpacker's real clocks (fewer, longer matches) | 315 | +4, and 1.2 s off a VGA's unpacking |
-| the game's five parts by it too | **310** | -5 |
+| the game's five parts by it too | 310 | -5 |
+| a tail as long as a symbol, so that a damaged stream reads nothing past its end | 311 | +1 |
+| the engine and the table as they are since (30e7d26f8) | 313 | +2 |
 
-So the 47 and the 55 are passed by the first step, and nothing was taken from the player. The table and the
-game together are also within a 320KB disk's 315, with 4 to spare; the table alone, 234 and its folders, by far.
+So the 47 and the 55 are passed by the first step, and nothing was taken from the player: 41 clusters are free, one
+of them `FLIPPER.CFG`'s. By the count the two are also inside a 320KB disk's 315, with nothing over;
+`tools/os88disk.py` makes no such disk, and none was added. Event Horizon's disk stands at 251 and 640K's at 249, and
+all three tables with the game are 659 of a 720KB disk's 713 (`make build/flipper3-720.img`).

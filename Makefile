@@ -23766,6 +23766,9 @@ $(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640
 	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/flipper.o88
 $(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
+# All three tables and the game on one 720KB floppy (117.6). Not in flipperdisk: the owner is asked
+$(BUILD)/flipper3-720.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/ESCAPE.FFT tools/os88disk.py
+	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
 # ...and for a 720KB drive, which the rows that began before 117 boot (tests/flipper/ffs1.py)
 $(BUILD)/escape-t720.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88

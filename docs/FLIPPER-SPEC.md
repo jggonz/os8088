@@ -5448,7 +5448,8 @@ given back it is asked again, and the face drawn again only if it is grey now.
 claims, less what of it stands ready, the engine if it is not here, and the kept bytes,
 against what the heap has and the window's part would give back. The two figures stand under the button.
 
-**What it costs** (2026-12-23, with section 93 in the same launch). Held after a press:
+**What it costs** (2026-12-23, with section 93 in the same launch). Held after a press (22.5KB on a VGA, 19.5 and 19 since section
+117, for 24, 21 and 21 just before it):
 17.5KB (CGA), 20 (Hercules) or 22 (VGA, with ESCAPEMENT's split palette in its module; the claim is read in 24), three more than when the package was LZB
 (93.3), and the engine. In a game: 341.5KB on the VGA, 381.5 on the CGA, 447 on the
 Hercules, 640K, the kept bytes and the window's part (not the Hercules's) among them, in 7,
@@ -7932,6 +7933,10 @@ The same bytes on every host: whole numbers throughout, and `flipper-unpack` hol
 numpy, as the table tools do; `flipper.o88` did not before. What is packed is kept in `build/ffpack` by its input's
 sum and the packer's, so a build that changed a table's code packs that chunk alone. A clean `make flipperdisk` is
 127 s on four cores where it was 71; with everything kept, 25.
+
+The disks: `flipperdisk` makes `escape360.img` with the others. `build/flipper3-720.img` has all three tables
+and the game on one 720KB floppy, 659 clusters of 713, by its own name only until the owner has chosen. The settings and
+every table's scores are ONE file of 680 bytes, a cluster (85.5), whatever is on the disk.
 
 The parts go through `os88pkg.py --part-packer` and the parts standard's `OP_UNPACKER` (SPEC.md 20.12.7.8). Every other
 package is byte for byte what it was.
