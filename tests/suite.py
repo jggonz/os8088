@@ -28403,6 +28403,15 @@ SOAK += (
     + _ff("k640-feel-turbo", ("fffeel.py", "--table", "k640", "--turbo"), _FF_K640_SHIPPED,
           "...in Turbo, every card fitted: five steps a frame",
           (("vga", 60),))
+    + _ff("shift-tap", ("fftap.py", "--table", "eh"), _FF_SHIPPED,
+          "A Shift tapped for 5 to 25 ms at 40 places of a frame, the ball on "
+          "its flipper, both Shifts and both sets of keys: every one a flip, "
+          "and a hold not a frame longer (FLIPPER-SPEC 100). 39 of 160 were "
+          "lost on 640K's VGA before. Red: ff_hook9's `call` taken out",
+          (("vga", 40), ("cga", 40), ("herc", 40)))
+    + _ff("k640-shift-tap", ("fftap.py", "--table", "k640"), _FF_K640_SHIPPED,
+          "The same on 640K",
+          (("vga", 40), ("cga", 40), ("herc", 40)))
     + _ff("rise", ("ffe16.py",), _FF_SHIPPED,
           "Is the blank a VGA frame waits for the one it takes, the wait begun "
           "at every 20 clocks of the last 1,000 before it (FLIPPER-SPEC 87.2)? "

@@ -6897,13 +6897,54 @@ and 0.68: an image still has its two steps, and there is no time to pay a debt i
 Horizon's on the Hercules, which was as good. With `FFE_OWMAX` 0 (no step waits, none is made up
 for) both tables' VGA rows fail, on MartyPC and on 86Box.
 
-**A Shift tapped for less than a frame can be lost**, as it could before (12 of 40 such taps on the VGA,
-1 of 40 on the CGA; 13 and 4 now; none of any other key's): a typed key is caught by the BIOS's
-buffer (22), a Shift only by `ff_ksamp`'s looks at the map, and a tap from an image's rows to its present can
-fall between two. `flipper-k640-attract-*` taps so once, and fails for it now and then.
+A Shift tapped for less than a frame could be lost: section 100.
 
 The engine is 320 bytes bigger. The test engine's batch is 48 steps for 64: with its log it is
 near a part's 65,024 bytes.
+
+## 100. A Shift tapped is a flip, however short (2026-12-24)
+
+A typed key's press is in the BIOS's buffer whenever it came (22); a Shift types nothing, and the
+sampler (27) was blind while an image worked - all of a strike's image. Measured with the ball on the
+flipper, 640K on the VGA: 39 of 160 taps of 5 to 25 ms lost, of up to 17 ms. The owner flips with Shift.
+
+**The game has int 09h while it runs** (SPEC.md 53.1.1 lets a bracket). `ff_key9`: the kernel's and the BIOS's
+handlers first, then the BIOS's two Shift bits at 40:17; one that has just gone down is a press in `[ff_klat]`,
+which the next frame's map gets as it got the sampler's. No port is read, so nothing is taken from the
+8042, and a kernel that is told of keys by int 15h (SPEC.md 9.7.2) is as it was. `ff_hook9` takes the vector
+behind the load, `ff_unhook9` gives it back on every way out behind it.
+
+**Protected mode keeps the sampler**: the processor does not look at the vectors there. Its code and
+its data being two selectors is how the game knows (`CS` is not `DS`). In real mode `[FFL_KCB]` is 0 and the
+engine's looks cost nothing.
+
+`tests/flipper/fftap.py`: 40 taps of each Shift, going down at 40 places spread over a frame, then the same with "The
+arrows flip": 0 of 160 lost on either table on the VGA, the CGA and the Hercules, and on 86Box's VGA
+(640K); 10 holds of each are let go in the first frame that begins after the key came up, as before; the
+vector is what it was after leaving.
+
+## 103. Turbo's flips (2026-12-24)
+
+A strike's step is 16k to 20k clocks and Turbo wants five a frame: 80k and more, where an image that
+composes a flipper under the ball (35k) has room for two. Six thousand of a step are the hit's own multiplies
+(91), and the rest is spread thin: no part of it was found to take out. So steps are owed, eight
+at the most, and what could be done is that nothing else makes those images late:
+
+- **640K's loose things look at the clock** (`ffe_props`, the VGA): a cell made is 15k to 40k clocks, and they
+  were drawn in the first image that was not called long. One that is a refresh old when its props come now
+  puts them off, 12 images at most (`FFK_LWAITS`).
+- **An image is to be ready 2,400 counts before its present**, not 1,400: half of the late ones had missed by less.
+
+Turbo, every card fitted, 86Box, the mean of three runs, before / now: over nine images 7.3 / 5.0 of 144 late,
+over eighteen 18 / 9.7 of 288; the clock 0.97 / 0.99 and, over eighteen, 0.99 / 0.99; the worst flip 0.80 to 0.84 / 0.82
+to 0.84 over nine and 0.91 / 0.92 over eighteen. MartyPC: 10 / 4 to 8 of 144, 11 / 4 of 288.
+
+ESCAPEMENT, as far as it is built, owes no step at all in 16 flips on the VGA (four strikes are 45k clocks
+there and nothing else is large yet).
+
+**Not reached**: the debt gone within the flip. It is paid 5.6 images from the key in the mean (5.9 before),
+and a ball lying on the middle flipper still owes at the ninth. Tried and left out: four or five owed steps an image for
+three, and the displays held while steps are owed; neither was better.
 
 ## 110. A table of another height
 

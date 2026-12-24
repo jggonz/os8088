@@ -25,6 +25,7 @@ FFK_RUNS    equ 2               ; [ffk_dirty]: a box's list is running, and no m
 FFK_STAND   equ 2               ; chips the refill stands up an image
 FFK_FAR     equ 5               ; lines the view moves in an image that is full
 FFK_CWAITS  equ 6               ; (a flip is two or three images: FLIPPER-SPEC 99)
+FFK_LWAITS  equ 12              ; ...and those a late VGA image may put them off
 FFK_WAITS   equ 2               ; ...and the images running that may be
 FFK_NEAR    equ 64              ; lines past the view a loose thing is kept up to
                                 ; date in: four images of the camera's best
@@ -308,6 +309,22 @@ ffe_props:
     jne .d2
     inc ax
 .d2:
+    cmp byte [ffk_lamps], 0     ; ...nor when it is late already: a cell made is up
+    jne .d3                     ; to 40k clocks (FLIPPER-SPEC 103)
+    push ax
+    call ffe_wnow
+    pop bx
+    xchg ax, bx
+    jc .full
+    cmp bx, [ffe_k + FFK_REFP]
+    jb .d3
+.full:
+    inc ax
+    cmp byte [ffk_lwait], FFK_LWAITS
+    jae .d3
+    inc byte [ffk_lwait]
+    jmp .bq
+.d3:
     or al, al
     jz .turn
     inc byte [ffk_lwait]
