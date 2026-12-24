@@ -52,22 +52,45 @@ ffw_hdr:
 
 FFW_W       equ FFSH_CW         ; the content's width, every layout
 FFW_BS      equ FFW_W / 8       ; the marquee band's stride
+%ifndef FFW_LOOK
+ %define FFW_LOOK 0             ; the tables' page: 0 ships; 1 lined up, 2 a backbox, 3 cards
+%endif                          ; (PROTOTYPES, make FFLOOK=n: fflook.inc)
+%if FFW_LOOK
+FFW_LCMAX   equ 54
+%define FFW_LC  [ffw_lc]        ; a list row's characters: the layout's
+%else
+FFW_LCMAX   equ 30
 FFW_LC      equ 30              ; a list row's characters
+%endif
 FFW_LROWS   equ 5               ; rows the list shows
+%if FFW_LOOK
+%define FFW_DCOLS [ffw_dc]      ; the read-out's dots across: the layout's...
+FFW_DCMAX   equ 108
+%else
 FFW_DCOLS   equ 80              ; the read-out's dots across...
+FFW_DCMAX   equ 80
+%endif
 FFW_DROWS   equ 19              ; ...and down: two lines of seven, and margins
-FFW_DBS     equ FFW_DCOLS * 4 / 8 ; its band's stride (a dot is 4 pixels on)
+FFW_DBS     equ FFW_DCMAX * 4 / 8 ; its band's stride (a dot is 4 pixels on)
 FFW_LOGOX   equ 55              ; the logo's first dot: 83 dots of 6, centred
 FFW_PICX    equ 8
 FFW_C1      equ 16              ; the options' three columns
 FFW_C2      equ 216
 FFW_C3      equ 416
 FFW_CW      equ 184
+%if FFW_LOOK
+FFW_BX0     equ 408             ; the buttons: Options (or nothing)...
+%else
 FFW_BX0     equ 400             ; the buttons: Options (or nothing)...
+%endif
 FFW_BX1     equ 504             ; ...and Play (or Done)
 FFW_BW0     equ 88
 FFW_BW1     equ 96
+%if FFW_LOOK
+FFW_BX2     equ 272             ; ...and Reload tables, in the row with them
+%else
 FFW_BX2     equ 472             ; ...and Reload tables, beside the list
+%endif
 FFW_BW2     equ 128
 
 ; a layout: every line that differs between a 480-line desktop, a 350 (the
@@ -96,7 +119,17 @@ L_KEYY      equ 40              ; the game's keys, two lines under the
                                 ; options (0: there is no room for them)
 L_OG        equ 42              ; rows between a group of the options and the boxes under
                                 ; it, which are no part of it
+%if FFW_LOOK
+L_LC        equ 44              ; the list's characters, the read-out's dots and its left
+L_DC        equ 46
+L_DX        equ 48
+L_NX        equ 50              ; where "Needs 000K" goes when Reload is grey
+L_NY        equ 52
+L_DECO      equ 54              ; what is drawn under the page's fields: ffw_deco's list
+L_SIZE      equ 56
+%else
 L_SIZE      equ 44
+%endif
 
 %macro FFW_IN 0
     FF_VERB_IN
@@ -484,6 +517,12 @@ ffw_origin:
     mov si, ffw_lshort
 .lay:
     mov [ffw_lay], si
+%if FFW_LOOK
+    mov ax, [si + L_LC]
+    mov [ffw_lc], ax
+    mov ax, [si + L_DC]
+    mov [ffw_dc], ax
+%endif
     FFW_SB
     mov al, [es:bx + FFSB_PAGE]
     mov [ffw_page], al
@@ -518,10 +557,12 @@ ffw_place:
     mov ax, FFW_BX2             ; ...and Reload tables, level with the list
     mov cx, FFW_BW2
     call .rect
+%if FFW_LOOK == 0
     mov ax, [si + L_LISTY]
     sub ax, [si + L_BTNY]
     add [di - 8 + 2], ax
     add [di - 8 + 6], ax
+%endif
     mov word [ffw_btns + OS88UI_BT_N], 3
     mov word [ffw_btns + OS88UI_BT_LABELS], ffw_blab0
     mov word [ffw_btns + OS88UI_BT_FLAGS], ffw_bflg0
@@ -639,6 +680,9 @@ ffw_body:
 ; ffw_main - the tables' page: the picture, the list, the read-out, the
 ; buttons, the status line
 ffw_main:
+%if FFW_LOOK
+    call ffw_deco
+%endif
     call ffw_pic
     mov si, [ffw_lay]
     mov dx, [si + L_CAPY]
@@ -665,10 +709,15 @@ ffw_main:
     mov si, ffw_s_needs + 6
     call ffw_kb
     mov si, [ffw_lay]
+%if FFW_LOOK
+    mov dx, [si + L_NY]
+    mov cx, [si + L_NX]
+%else
     mov dx, [si + L_LISTY]
     add dx, [si + L_BTNH]
     add dx, 3
     mov cx, FFW_BX2
+%endif
     mov si, ffw_s_needs
     call ffw_text
     mov si, [ffw_lay]
@@ -718,6 +767,73 @@ ffw_main:
     mov si, ffw_row
 .say:
     jmp ffw_text
+
+%if FFW_LOOK
+; ffw_deco - the page's ground and frames: the layout's list, an op and its rect a row.
+; 1..4 a fill (black, white, the pattern, dots), 5.. a frame (black, yellow), 7.. a string:
+; black on white, white on black, yellow on black, black on yellow
+ffw_deco:
+    mov si, [ffw_lay]
+    mov si, [si + L_DECO]
+.n:
+    lodsb
+    cbw
+    or ax, ax
+    jz .r
+    mov di, ax
+    cmp al, 7
+    jae .text
+    lodsw
+    add ax, [ffw_ox]
+    push ax
+    lodsw
+    add ax, [ffw_oy]
+    mov bx, ax
+    lodsw
+    add ax, [ffw_ox]
+    mov cx, ax
+    lodsw
+    add ax, [ffw_oy]
+    mov dx, ax
+    mov al, [ffw_dpen + di]
+    call OSAPI_SET_COLOR
+    pop ax
+    push si
+    cmp di, 5
+    jae .frame
+    cmp di, 3
+    jae .pat
+    call OSAPI_GFX_FILL
+    jmp short .d
+.pat:
+    mov si, ffw_pat
+    call OSAPI_GFX_FILL_PAT
+    jmp short .d
+.frame:
+    call OSAPI_GFX_FRAME
+.d:
+    pop si
+    jmp short .n
+.text:
+    lodsw
+    mov cx, ax
+    lodsw
+    mov dx, ax
+    lodsw
+    push si
+    xchg si, ax
+    shl di, 1
+    mov ax, [ffw_dink - 14 + di]
+    call ffw_run
+    pop si
+    jmp short .n
+.r:
+    ret
+ffw_dpen:   db 0, CBLACK, CWHITE, CWHITE, CWHITE, CBLACK, CYELLOW
+ffw_dink:   dw (CWHITE << 8) | CBLACK, (CBLACK << 8) | CWHITE, (CBLACK << 8) | CYELLOW
+            dw (CYELLOW << 8) | CBLACK
+ffw_pat:    db 0FFh, 0DDh, 0FFh, 077h, 0FFh, 0DDh, 0FFh, 077h
+%endif
 
 ; ffw_kb - AX (under 1000) in three figures at SI. Clobbers AX, CX
 ffw_kb:
@@ -1173,11 +1289,21 @@ ffw_list:
     mov di, ffw_s_one
 .h1:
     mov si, [di]
+%if FFW_LOOK == 2
+    mov ax, (CBLACK << 8) | CWHITE
+    call ffw_run
+%else
     call ffw_text
+%endif
     mov si, [ffw_lay]
     add dx, [si + L_LP]
     mov si, [di + 2]
+%if FFW_LOOK == 2
+    mov ax, (CBLACK << 8) | CWHITE
+    jmp ffw_run
+%else
     call ffw_text
+%endif
 .r:
     ret
 
@@ -1198,10 +1324,17 @@ ffw_lrow:
     call ffw_mkrow
     pop ax
     FFW_SB
+%if FFW_LOOK == 2
+    mov dx, (CBLACK << 8) | CWHITE
+    cmp al, [es:bx + FFSB_SEL]
+    jne .ink
+    mov dx, (CYELLOW << 8) | CBLACK
+%else
     mov dx, (CWHITE << 8) | CBLACK
     cmp al, [es:bx + FFSB_SEL]
     jne .ink
     mov dx, (CBLACK << 8) | CWHITE
+%endif
 .ink:
     push dx
     sub al, [ffw_top]
@@ -1220,7 +1353,18 @@ ffw_lrow:
     mov ax, cx                  ; ground: no pixel twice)
     add ax, [ffw_ox]
     mov cx, ax
+%if FFW_LOOK
+    mov ax, FFW_LC
+    shl ax, 1
+    shl ax, 1
+    shl ax, 1
+    add cx, ax
+    dec cx
+    mov ax, [ffw_ox]            ; (AX: the bar's left again)
+    add ax, [si + L_RX]
+%else
     add cx, FFW_LC * 8 - 1
+%endif
     add dx, [ffw_oy]
     mov bx, dx
     dec dx
@@ -1281,7 +1425,12 @@ ffw_mkrow:
     or cx, dx
     jz .r
     call ffw_num                ; SI = its figures, CX = how many
+%if FFW_LOOK
+    mov di, ffw_row - 1
+    add di, FFW_LC
+%else
     mov di, ffw_row + FFW_LC - 1
+%endif
     sub di, cx
 .cp:
     lodsb
@@ -1333,7 +1482,14 @@ ffw_listhit:
     sub ax, [ffw_ox]
     sub ax, [si + L_RX]
     jb .no
+%if FFW_LOOK
+    shr ax, 1
+    shr ax, 1
+    shr ax, 1
+    cmp ax, FFW_LC
+%else
     cmp ax, FFW_LC * 8
+%endif
     jae .no
     mov ax, dx
     sub ax, [ffw_oy]
@@ -1527,14 +1683,27 @@ ffw_dmd:
     push ds
     pop es
     mov ax, [ffw_ox]
+%if FFW_LOOK
+    add ax, [si + L_DX]
+%else
     add ax, [si + L_RX]
+%endif
     mov bx, [ffw_oy]
     add bx, [si + L_DMDY]
     pop dx                      ; the rows
     mov si, ffw_band
     mov bp, FFW_DBS
+%if FFW_LOOK
+    mov cx, FFW_DCOLS
+    shl cx, 1
+    shl cx, 1
+%else
     mov cx, FFW_DCOLS * 4
+%endif
     call OSAPI_GFX_BLIT1
+%if FFW_LOOK == 2
+    jmp ffw_spk
+%endif
     ret
 .centre:                        ; SI = a line, AL = its dot row
     xor ah, ah
@@ -1564,7 +1733,13 @@ ffw_dmd:
     mov [ffw_doty], dx
     call ffw_dotw
     mov cx, ax                  ; CX = the figures' dots
+%if FFW_LOOK
+    mov bx, FFW_DCOLS
+    dec bx
+    dec bx
+%else
     mov bx, FFW_DCOLS - 2
+%endif
     sub bx, ax
     shl bx, 1
     shl bx, 1
@@ -1574,13 +1749,84 @@ ffw_dmd:
     pop si
     call ffw_dotw
     add ax, cx
+%if FFW_LOOK
+    add ax, 8
+    cmp ax, FFW_DCOLS
+%else
     cmp ax, FFW_DCOLS - 8
+%endif
     ja .s1
     mov bx, 2 * 4
     mov dx, [ffw_doty]
     call ffw_dots
 .s1:
     ret
+
+%if FFW_LOOK == 2
+; ffw_spk - the speakers' grilles, one each side of the read-out: a disc of the read-out's own
+; dots, set once into the band and put down twice
+ffw_spk:
+    mov si, [ffw_lay]
+    cmp word [si + L_DC], 80    ; (the CGA's read-out has the whole column)
+    jne .r
+    mov word [ffw_bs], 6
+    mov ax, 11
+    mul word [ffw_py]
+    push ax
+    call ffw_bclear
+    xor dx, dx
+    mov si, ffw_disc
+.row:
+    lodsw
+    mov di, ax
+    xor bx, bx
+    mov cx, 11
+.col:
+    shl di, 1
+    jnc .no
+    call ffw_dot
+.no:
+    add bx, 4
+    loop .col
+    add dx, [ffw_py]
+    cmp si, ffw_disc + 22
+    jb .row
+    mov ax, (CBLACK << 8) | CLGRAY
+    call OSAPI_GFX_BLIT1_PEN
+    pop dx
+    mov si, [ffw_lay]
+    mov bx, [si + L_DPY]        ; centred on the read-out: four dots down of its 19
+    shl bx, 1
+    shl bx, 1
+    add bx, [si + L_DMDY]
+    add bx, [ffw_oy]
+    mov ax, [si + L_RX]
+    add ax, [ffw_ox]
+    push ax
+    call .put
+    pop ax
+    mov si, [ffw_lay]
+    mov cx, [si + L_LC]         ; the other: the column's width on, less its own
+    shl cx, 1
+    shl cx, 1
+    shl cx, 1
+    sub cx, 44
+    add ax, cx
+.put:
+    push bx
+    push dx
+    push ds
+    pop es
+    mov si, ffw_band
+    mov bp, 6
+    mov cx, 44
+    call OSAPI_GFX_BLIT1
+    pop dx
+    pop bx
+.r:
+    ret
+ffw_disc:   dw 0E00h, 3F80h, 7FC0h, 7FC0h, 0FFE0h, 0FFE0h, 0FFE0h, 7FC0h, 7FC0h, 3F80h, 0E00h
+%endif
 
 ; =============================================================================
 ; THE OPTIONS
@@ -2046,6 +2292,9 @@ ffw_k_keys:                     ; K
 ; =============================================================================
 ; DATA
 ; =============================================================================
+%if FFW_LOOK
+%include "fflook.inc"
+%else
 ffw_ltall:                      ; a 480-line desktop: a square pixel
     dw FFSH_HT, 54, 6, 5, 0201h
     dw 62, 208, 144, 168
@@ -2068,7 +2317,11 @@ ffw_lshort:                     ; 200 lines: a pixel 2.4 tall. A dot is two
     dw 68, 2, 2
     dw 109, 13, 124
     dw 20, 13, 0, 6
-%if ($ - ffw_ltall) != 3 * L_SIZE
+%endif
+%if FFW_LOOK == 0
+ffl_t:
+%endif
+%if (ffl_t - ffw_ltall) != 3 * L_SIZE
  %error "a layout is not L_SIZE"
 %endif
 
@@ -2089,7 +2342,11 @@ ffw_s_oth2: db 'no game, or another version.', 0
 ffw_s_keys: db 'Enter plays.  O: options.  R: reload tables', 0
 ffw_s_notab: db 'A table is a file: its name ends in .FFT', 0
 ffw_s_read: db 'Reading the disk...                                ', 0
+%if FFW_LOOK
+ffw_s_needs: db 'Needs 000K', 0
+%else
 ffw_s_needs: db 'Needs 000K free:', 0
+%endif
 ffw_s_has:  db 'has 000K', 0
 ffw_msgs:   dw ffw_m1, ffw_m2, ffw_m3, ffw_m4, ffw_m5, ffw_m6, ffw_m7
 %if ($ - ffw_msgs) != 2 * FFSM_N
@@ -2251,7 +2508,13 @@ ffw_page:   db 0
 ffw_top:    db 0                ; the first table the list shows
 ffw_abon:   db 0
 ffw_dirty:  db 0                ; a setting changed since the last write
+%if FFW_LOOK
+ffw_lc:     dw 30
+ffw_dc:     dw 80
+ffw_row:    times FFW_LCMAX + 2 db 0
+%else
 ffw_row:    times 42 db 0       ; a list row, a sentence
+%endif
 ffw_nbuf:   times 16 db 0
     align 2, db 0
 ffw_band:   times FFW_BS * 54 + 4 db 0 ; the marquee's band, and the read-out's
