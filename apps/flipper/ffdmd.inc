@@ -34,6 +34,9 @@
 ;                               at a time, by the card's own writer, for the
 ;                               time a frame has to spare. fd_swap changes
 ;                               which is which when the view changes display
+;   [%define FD_TABS <address>] 1,024 bytes on a 256 line for the two tables,
+;                               which are then no part of FD_BSS (nor the 255
+;                               that finding such a line takes)
 ;   [%define FD_STEPPED]        THE INCLUDER HAS THE CLIPS' CLOCK: it calls
 ;                               fd_next itself, never past a clip's last frame
 ;                               ([fd_left]), and draws by fd_textd, fd_smalld
@@ -164,13 +167,19 @@ FDF_RAW     equ 1               ; a frame record's flags
 %define fd_rdst  (fd_bss + 816)         ; 24 words: each row on the destination
 %define fd_dbl   (fd_bss + 864)         ; 32 words: a glyph row, widened
 %define fd_dbl4  (fd_bss + 928)         ; ...and 4 bits along
-%define fd_tabs  (fd_bss + 992)         ; two tables of 512, on a 256 line
-%ifdef FD_TWO
-%define fd_span2 (fd_bss + 992 + 1024 + 255)    ; the other display's spans...
-%define fd_rdst2 (fd_span2 + 48)                ; ...and its rows' addresses
-FD_BSS      equ 992 + 1024 + 255 + 96
+%ifdef FD_TABS
+%define fd_tabs  (FD_TABS - 255)        ; (the includer's 1,024, on a 256 line)
+FD_BSS1     equ 992
 %else
-FD_BSS      equ 992 + 1024 + 255
+%define fd_tabs  (fd_bss + 992)         ; two tables of 512, on a 256 line
+FD_BSS1     equ 992 + 1024 + 255
+%endif
+%ifdef FD_TWO
+%define fd_span2 (fd_bss + FD_BSS1)             ; the other display's spans...
+%define fd_rdst2 (fd_span2 + 48)                ; ...and its rows' addresses
+FD_BSS      equ FD_BSS1 + 96
+%else
+FD_BSS      equ FD_BSS1
 %endif
 
 ; --- what the caller sets ----------------------------------------------------------

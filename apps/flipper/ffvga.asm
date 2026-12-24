@@ -117,6 +117,21 @@ ffv_hdr:
     dw (17025 * 32 + 224) / 449 ; a line of the view, 1/16 PIT counts
     dw 0                        ; (no half-steps: FLIPPER-SPEC 67)
 
+; --- the displays' two tables (ffdmd.inc), which want a 256 line: the module's
+; first, and what is before them is words that would be anywhere else
+ffv_r80:                        ; a box's rows, a union's, a loose thing's cell's,
+                                ; a flipper's: in addresses
+%assign ffv_i 0
+%rep FFV_R80N
+            dw ffv_i * FFV_STRIDE
+ %assign ffv_i ffv_i + 1
+%endrep
+ffv_w:      times 40 db 0       ; the copies FFV_BALLW makes: from, to, w, h
+                                ; (five: the new box and the old one's four
+                                ; strips, FLIPPER-SPEC 46)
+    times 256 - ($ - ffv_hdr) db 0
+ffv_dtabs:  times 1024 db 0
+
 ; -----------------------------------------------------------------------------
 ; FFV_INIT - ES:DI = the link block. The mode is FSXM_MODEX as the kernel
 ; left it: made 200 lines, the DAC blacked until FFV_SHOW (the table is
@@ -1836,6 +1851,7 @@ ffv_v_ballw:
 ; to the other it is pointed at and repainted by budget.
 ; =============================================================================
 %define FD_VGA
+%define FD_TABS ffv_dtabs
 %define FV_DMODE fd_vga_mode
 FV_DMODES   equ 2
 FV_DLINES   equ 48              ; a display's lines on this card
@@ -3112,9 +3128,6 @@ ffv_b2seg:  dw 0                ; ...the second ball's (0: there is none)...
 ffv_dseg:   dw 0                ; ...and what else rides the first ball's chunk
 ffv_n:      times B_SIZE db 0
 ffv_u:      times B_SIZE db 0   ; a strip of the new box (.gstrip)
-ffv_w:      times 40 db 0       ; the copies FFV_BALLW makes: from, to, w, h
-                                ; (five: the new box and the old one's four
-                                ; strips, FLIPPER-SPEC 46)
 ffv_ux:     dw 0                ; the union's first address
 ffv_ix0:    dw 0                ; where two boxes meet
 ffv_ix1:    dw 0
@@ -3122,13 +3135,6 @@ ffv_iy0:    dw 0
 ffv_iy1:    dw 0
 ffv_ng:     dw 0                ; the new box's first address on the glass...
 ffv_og:     dw 0                ; ...and the old one's
-ffv_r80:                        ; a box's rows, a union's, a loose thing's cell's,
-                                ; a flipper's: in addresses
-%assign ffv_i 0
-%rep FFV_R80N
-            dw ffv_i * FFV_STRIDE
- %assign ffv_i ffv_i + 1
-%endrep
     FV_DDATA
 ffv_pb:     dw 0                ; ffv_ppatch: the box, the buffer, ...
 ffv_pd:     dw 0
