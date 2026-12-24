@@ -1651,7 +1651,7 @@
   const KIT = root.FlipKit, IMAGE = 35, BOTTOM = KIT.H - KIT.VIEW, V = ["mono", "cga", "ega", "vga"];
   Object.defineProperty(G, "best", {get() { return this.high; }, set(n) { this.high = n; }});
   Object.assign(G, {
-    tap(bit) { this.latch |= bit; }, top() { return Math.round(this.cam); }, ended() { return this.S.state === M.ST_OVER; }, score() { return this.S.score; },
+    tap(bit) { this.latch |= bit; }, top() { return Math.round(this.cam); }, ended() { return this.S.state === M.ST_OVER; }, score() { return this.S.score; }, busy() { return this.clipOn(); },
     sway() { const s = this.shake; return s ? Math.round(Math.sin(this.now * 55) * s) + (this.shakeWay || 0) * Math.round(s / 2) : 0; },
     tune() {                                       // the song the game is in now, for a sound that has only now been turned on
       const S = this.S, out = [["fit", S.cards[1]], ["song", S.state === M.ST_OVER || this.show || this.coming ? "kattract" : "turnkey"]];
@@ -1666,7 +1666,7 @@
    * So the look, what is awake, the slots' light, the bar that blinks and the H and the A are what a game shows then. The lamps'
    * beat, the pages, the legs and the images a game waits are kshow.py's and ffk640t.inc's (data.py). It goes image by image, 35
    * a second, as the engine's; only the view's place between two images is the page's. */
-  const was = Object.fromEntries(["run", "reset", "lamp", "look", "pageNow", "ball", "stamp", "render", "dark"].map(k => [k, G[k]]));
+  const was = Object.fromEntries(["run", "reset", "lamp", "look", "pageNow", "ball", "stamp", "render", "dark", "drawDots"].map(k => [k, G[k]]));
   Object.assign(G, {
     hush(f) { const s = this.sound; this.sound = () => {}; try { f(); } finally { this.sound = s; } },
     enter() {
@@ -1699,7 +1699,7 @@
           if (name === "chips") this.S.drops = (on ? this.S.drops | 1 << k : this.S.drops & ~(1 << k)) >>> 0; else (w.lit[name] || (w.lit[name] = {}))[k] = on;
         });
       }
-      if (!--w.turn) { w.turn = A.page; w.page = (w.page + 1) % A.pages.length; }
+      if (!--w.turn) { w.turn = A.page; w.page = (w.page + 1) % (A.pages.length + this.board.has); }       // (behind the last, the three best scores)
       this.S.t += this.S.K.STEPS;
       const end = w.cam === 0 || w.cam === BOTTOM;       // a leg's look comes as the view comes to rest, never while it moves
       if (end && !w.end) this.leg((w.leg + 1) % A.legs);
@@ -1714,7 +1714,8 @@
       this.hush(() => this.reset(this.rate, robot));
       this.cam = from; this.coming = {t: 0}; this.sound("fit", 0);
     },
-    reset(rate, robot) { this.show = this.coming = this.help = null; was.reset.call(this, rate, robot); },
+    reset(rate, robot) { this.show = this.coming = this.help = null; was.reset.call(this, rate, robot); KIT.rules(this.S, this.rules); },
+    drawDots() { if (this.show && this.show.page === this.D.show.pages.length ? !this.board.three(this.dots) : !this.board.draw(this.dots)) was.drawDots.call(this); },
     run(dt, keys) {
       if (this.help) return;                       // all stands
       if (this.show) {
@@ -1804,7 +1805,7 @@
       "Fit a DISK card and the drive opens. Its tray also catches what falls off the memory. A disk runs a program for 25 seconds, and the display names the one thing to hit.",
       "Fit a TURBO card and Space makes everything faster and worth double, until it overheats.",
       "Run all five programs and fill the VIDEO slot, then shoot the drive once more to boot."],
-    stats: g => { const S = g.S; return [["Score", commas(S.score)], ["Ball", Math.min(3, S.ball) + " of 3"], ["Parts", String(S.parts)]]; },
+    stats: g => { const S = g.S; return [["Score", commas(S.score)], ["Ball", Math.min(S.balls, S.ball) + " of " + S.balls], ["Parts", String(S.parts)]]; },
     goal,
 
     extras(section, g, store) {

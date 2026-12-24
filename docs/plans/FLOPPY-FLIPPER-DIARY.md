@@ -853,3 +853,15 @@ against the picture with none wrong.
 - **The tests had to be broken to be believed.** 873 changes were made to one model, one at a
   time, to see which the tests noticed. The first run missed a lane change with its
   lamps lit; that has a test now.
+
+### The owner plays, and says what it looks like
+
+- **"It keeps showing the table that is no longer in the drive."** The first press wanted the old disk
+  in. Nobody changes a disk after pressing the button that reads it.
+- **"The score I got isn't what is saved."** It was saved. The window showed the best score alone,
+  so a name that was not the best was nowhere to be seen; and 640K's own 640,000, a joke about
+  memory, came up from nowhere after the first game. The joke is something you earn now.
+- **A kilobyte that did nothing.** Making the files smaller took a spare kilobyte off one claim, which
+  then fitted a hole that another claim needed: "Needs 358K: has 403K". A launch tries twice now.
+- **"Basically anything faster can."** Nearly. Thirty-odd machines were measured, and the line is a
+  7 MHz one with a CGA and a 10 MHz one with a slow VGA.

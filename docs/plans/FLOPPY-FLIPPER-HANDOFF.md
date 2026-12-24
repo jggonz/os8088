@@ -183,18 +183,27 @@ On `floppy-flipper`; each has its FLIPPER-SPEC section.
 - **What the tests reach** (97): staged states, a coverage list, a whole game by keys, and the
   game on 86Box's XT, 5150, 286 and 386. An EGA was black and plays now.
 
-**In hand:** "ball every refresh" chosen by the machine's own speed, and the scroll by lines
-at every refresh on CGA and Hercules (99). The 640K session is at the flippers' feel on a slow
-VGA (the frames of a strike); the clockwork session is putting ESCAPEMENT into the engine
-(110 and up).
+- **Every refresh by the machine** (101): the window times the machine, and the box says what will
+  happen; the view moves by lines there too. A 4.77 MHz machine stays at half refresh, a 286 does not;
+  between them it is by the card. `tests/flipper/ffrate.py` is the bench.
+- **The disk** (102): 32 to 37KB off each 360KB disk, launches as quick.
+- **"Reload tables"** (85.5) takes a disk changed before the press. The window shows the player's own
+  score under the best (95.3), and no table brings a best score of its own.
+- **The page** has the three best with initials, the bonus counted and the options (96).
+
+**Red, and known:** `flipper-displays-herc`, `flipper-k640-displays-herc`, `flipper-k640-sound-herc` (a Hercules
+at 4.77 MHz: the display's lines wait while the view goes after the ball; held by the owner), and
+`flipper-played-herc` in one run of two or three.
+
+**In other hands:** ESCAPEMENT, by its own session (110 and up).
 
 **The owner's answers of 2026-12-23:** no video game on the display, no demos and no second
 player for the first release; the hole's ring blinks fast and the newest message replaces the
 last, as the game has it; rules stay code in each table's file; the game does not ship until
 the tables are done and it has videos and a manual.
 
-**Room is short:** the 360KB disks are at 350 (Event Horizon) and 351 (640K) of 354 clusters,
-the test engine near its 65,024 bytes.
+**Room:** the 360KB disks are at 319 (Event Horizon) and 317 (640K) of 354 clusters; the test
+engine is near its 65,024 bytes.
 
 **Still nobody's:** an EGA arm of its own; a real 5150, a real 6845 and a real EGA; anybody
 listening to the sound; the extra ball, the mystery award and the moon as a jackpot, which

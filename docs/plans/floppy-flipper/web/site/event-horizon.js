@@ -11,7 +11,7 @@
  */
 (function (root) {
   "use strict";
-  const FF = root.FFSim, EV = FF.EV, {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, lampShow, helpPages, helpKeys, helpDraw} = root.FlipKit;
+  const FF = root.FFSim, EV = FF.EV, {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, lampShow, helpPages, helpKeys, helpDraw, rules} = root.FlipKit;
   const {ST_PLAY, ST_HOLE, ST_WORM, ST_DRAINED, ST_OVER, K_LEFT, K_RIGHT, K_PLUNGE} = FF;
   const RATE = 140, IMAGE = 35;                    // the model's steps a second; the VGA game's images a second
   const BLINK = 23;                                // a lamp's half blink, in steps: the engine's, for the wanted shot's lamps and the hole's ring alike
@@ -83,7 +83,7 @@
     // ------------------------------------------------------------------------------------------------- the game ---
     reset(robot) {
       const at = this.cam.at;
-      this.S = new FF.Sim(this.D.table, this.D.K, this.D.TAB);
+      this.S = new FF.Sim(this.D.table, this.D.K, this.D.TAB); rules(this.S, this.rules);
       this.robot = !!robot; this.bot = new Robot(this.S, (Date.now() & 0xFFFF) | 1);
       this.cam = new Camera(); this.cam.at = at;
       this.now = 0; this.owed = 0; this.latch = 0; this.prev = 0; this.show = null; this.help = null; this.coming = false;
@@ -116,6 +116,7 @@
       this.idle(dt);
       this.words(dt);
       const S = this.S;
+      if (this.board.counts(S.t, S.state === ST_DRAINED || S.state === ST_OVER)) this.fx("BONUS_TICK");
       if (S.state === ST_PLAY) this.ball.to(S.x / 256, S.y / 256, dt); else this.ball.x = null;
       this.cam.tick(dt, () => this.look());
       this.music();
@@ -137,7 +138,7 @@
         this.at[name] = this.at[name + a] = S.t;
         this.heard(name, a);
         if (w && !(w.one && a !== 1)) {
-          if (w.down) this.msg = null;
+          if (w.down) { this.msg = null; this.board.count(a, S.score, S.last_bonus, S.mult, S.t, RATE); }      // a ball's end: its bonus is counted out (FLIPPER-SPEC 95.2)
           else {
             const l = w.lines && w.lines[w.arg ? a : 0];
             if (l) this.say(l);                    // the newest replaces what stood there
@@ -217,11 +218,13 @@
       return s.replace(/{(\w+)}/g, (q, k) => { if (v[k] === undefined) throw Error("the display has no figure " + k); return v[k]; });
     }
     drawDots() {
-      const d = this.dots, S = this.S, [F3, F5] = this.D.fonts, c = this.clip;
+      const d = this.dots, S = this.S, F3 = this.D.fonts[0], c = this.clip;
       if (c && !this.show) { const k = Math.min(c.n - 1, Math.floor((S.t - this.clip0) * CLIP_FPS / RATE)); d.d.set(c.px.subarray(k * 1536, k * 1536 + 1536)); return; }
+      if (this.show && !this.showWords()) { this.board.three(d.d); return; }
+      if (this.board.draw(d.d)) return;
       d.clear();
-      const score = commas(S.score), put = (s, y, v) => { s = this.fill(s); if (s.length > 16) (this.wide || (this.wide = {}))[s] = 1; d.text(F3, s, 4 * Math.floor((16 - s.length) / 2), y, v); };
-      d.text(F5, score, 65 - 6 * score.length >> 1, 0, 3);
+      const put = (s, y, v) => { s = this.fill(s); if (s.length > 16) (this.wide || (this.wide = {}))[s] = 1; d.text(F3, s, 4 * Math.floor((16 - s.length) / 2), y, v); };
+      this.board.score(d.d, S.score);
       d.box(2, 8, 60, 1, 1);
       if (!this.show && this.skill()) return this.drawSkill(d, put);
       const W2 = this.D.words, l = this.show ? this.showWords() : this.msg ? this.msg.l : W2.objectives[this.turn < 4 ? this.objective() : "status"];
@@ -367,8 +370,8 @@
       this.music();
     }
     showWords() {
-      const p = this.D.attract.display.filter(q => q.when !== "high" || this.best > 0), q = p[Math.floor(this.show.t * IMAGE / this.D.attract.page) % p.length];
-      return [q.a, q.b];
+      const p = this.D.attract.display.filter(q => q.when !== "high" || this.best > 0), q = p[Math.floor(this.show.t * IMAGE / this.D.attract.page) % (p.length + this.board.has)];
+      return q ? [q.a, q.b] : null;                // (behind the last, the three best scores)
     }
 
     // ------------------------------------------------------------------------------------------- the help pages ---
@@ -400,7 +403,7 @@
   }
 
   Object.assign(Game.prototype, {                  // what the page asks of any table (README.md)
-    tap(bit) { this.latch |= bit; }, top() { return Math.round(this.cam.at); }, ended() { return !this.show && this.S.state === ST_OVER; }, score() { return this.S.score; },
+    tap(bit) { this.latch |= bit; }, top() { return Math.round(this.cam.at); }, ended() { return !this.show && this.S.state === ST_OVER; }, score() { return this.S.score; }, busy() { return !!this.clip; },
     paintTube(out) { if (!this.help) return false; for (let i = 0; i < this.tube.length; i++) out[i] = this.tubeLut[this.tube[i]]; return true; }
   });
 
@@ -436,7 +439,7 @@
       "Shoot the hole while it is open. It starts one of five modes for 20 seconds, and the display says what pays.",
       "Knock down the seven yellow HORIZON targets with the small upper flipper. That lights a lock: shoot the hole to lock the ball.",
       EV.FINALE ? "Lock three balls for the Singularity: 100,000. Then the three come back one at a time, with jackpots lit and the hole paying more for each one you make." : "Lock three balls for the Singularity: 100,000."],
-    stats: g => { const S = g.S; return [["Score", commas(S.score)], ["Ball", S.ball + " of 3"], ["Locks", S.locks + " of 3"], ["Bonus", "×" + S.mult]]; },
+    stats: g => { const S = g.S; return [["Score", commas(S.score - g.board.left)], ["Ball", S.ball + " of " + S.balls], ["Locks", S.locks + " of 3"], ["Bonus", "×" + S.mult]]; },
     goal: g => g.show ? "Press a key to play." : GOAL[g.objective()](g.S),
     test(box, g, add) {
       add("Start a mode", FF.MODE_NAMES.slice(1).map((n, i) => [n[0] + n.slice(1).toLowerCase(), () => g.mode(i + 1)]));

@@ -234,6 +234,7 @@ ffw_v_key:
 .play:
     call ffw_canplay
     jc .none
+    call ffw_rate
     mov ax, FFSA_PLAY
     jmp short .out
 .reload:
@@ -383,6 +384,7 @@ ffw_v_up:
     call ffw_canplay
     mov ax, FFSA_NONE
     jc .out
+    call ffw_rate
     mov ax, FFSA_PLAY
     jmp short .out
 .done:
@@ -1729,10 +1731,10 @@ ffw_oload:
 .d1:
     mov [ffw_rdl + OS88UI_RD_SEL], ax
     mov al, [es:bx + FFSB_CFG + FFY_SET]
-    mov ah, al
-    and al, FFS_RATE2
+    mov cl, al
+    call ffw_ball               ; (what will happen, whoever chose it)
     mov [ffw_cball + OS88UI_CK_ON], al
-    mov cl, ah                  ; A BOX'S STATE IS 0 OR 1 (os88ui.inc turns it with an XOR):
+                                ; A BOX'S STATE IS 0 OR 1 (os88ui.inc turns it with an XOR):
     mov al, FFS_FINE            ; one left as its bit in the record, a 2, a 16, could
     call .one                   ; not be taken off again
     mov [ffw_cfine + OS88UI_CK_ON], al
@@ -1769,6 +1771,133 @@ ffw_oload:
     inc al
     ret
 
+; -----------------------------------------------------------------------------
+; THE BALL'S RATE (FLIPPER-SPEC 101). ffw_ball - AL = a record's FFY_SET: AL = FFS_RATE2
+; when the ball goes at every refresh with it on this machine, or 0. Keeps the rest
+; -----------------------------------------------------------------------------
+ffw_ball:
+    test al, FFYO_HALF
+    jnz .no
+    and al, FFS_RATE2
+    jnz .r
+    call ffw_fast
+    mov al, FFS_RATE2
+    jnc .r
+.no:
+    xor al, al
+.r:
+    ret
+
+; ffw_rate - what a launch is told of it: FFSB_RATE's two bytes. Clobbers AX, BX, ES
+ffw_rate:
+    FFW_SB
+    mov al, [es:bx + FFSB_CFG + FFY_SET]
+    call ffw_ball
+    mov ah, 0
+    cmp word [ffw_cal], FFW_QUICK
+    ja .s
+    mov ah, FFYO_QUICK
+.s:
+    mov [es:bx + FFSB_RATE], ax
+    ret
+
+; ffw_fast - CF = 0: this machine holds the ball at every refresh on this card: a 286
+; and up, or a test's count (ffw_speed) no higher than the card's. Keeps every register
+%if FFS_RATE2 != 1
+ %error "the ball's box is FFS_RATE2 as it stands"
+%endif
+FFW_QUICK   equ 3500            ; ...and one that halves every step at half refresh
+ffw_fastn:  dw 2260, 2900, 2900 ; by FFK_*: the VGA, the CGA, the Hercules
+ffw_fast:
+    push ax
+    push bx
+    push es
+    cmp word [ffw_cal], 0
+    jne .known
+    mov word [ffw_cal], 1
+    call OSAPI_CPU_INFO
+    cmp al, CPU_286
+    jae .known
+    call ffw_speed
+.known:
+    FFW_SB
+    mov bl, [es:bx + FFSB_CARD]
+    xor bh, bh
+    cmp bl, FFK_HERC            ; (0FFh: nothing plays here)
+    ja .no
+    shl bx, 1
+    mov ax, [ffw_fastn + bx]
+    cmp ax, [ffw_cal]
+    jmp short .r
+.no:
+    stc
+.r:
+    pop es
+    pop bx
+    pop ax
+    ret
+
+; ffw_speed - [ffw_cal] = THE TEST: PIT counts for sixteen rounds of what a frame's
+; work is made of - a signed multiply, bytes of memory put together, a jump and a call -
+; the least of eight runs (a tick, another task's turn). ONE multiply: a V20 has them at
+; a third of the price, and with two of them it was called quicker than the game finds
+; it (FLIPPER-SPEC 101.2). A run is some 4 ms on a 4.77 MHz 8088. Keeps every register
+FFW_RUNS    equ 8
+ffw_speed:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    mov di, 0FFFFh              ; DI = the least
+    mov byte [ffw_runs], FFW_RUNS
+.run:
+    call pit_now
+    push ax
+    mov si, 16
+.w:
+    mov bx, ffw_ltall           ; (bytes that are the same every time)
+    mov cx, 8
+.m:
+    mov al, [bx]
+    and al, [bx + 1]
+    or al, [bx + 2]
+    inc bx
+    shl al, 1
+    jc .o
+    mov [ffw_ny], al
+.o:
+    loop .m
+    mov ax, 11585
+    imul word [ffw_nx]
+    call .far
+    dec si
+    jnz .w
+    call pit_now
+    pop bx
+    sub ax, bx                  ; (a run is far under a word of counts)
+    cmp ax, di
+    jae .next
+    mov di, ax
+.next:
+    dec byte [ffw_runs]
+    jnz .run
+    mov [ffw_cal], di
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+.far:
+    shl ax, 1
+    rcl dx, 1
+    mov [ffw_ny], dx
+    ret
+%include "os88pit.inc"
+
 ; ffw_ostore - the settings, from the controls' states
 ffw_ostore:
     FFW_SB
@@ -1779,15 +1908,33 @@ ffw_ostore:
     mov [es:bx + FFSB_CFG + FFY_MUS], al
     mov al, [ffw_rdl + OS88UI_RD_SEL]
     mov [es:bx + FFSB_CFG + FFY_DLINE], al
-    xor al, al
-    cmp byte [ffw_cball + OS88UI_CK_ON], 0
+    mov al, [es:bx + FFSB_CFG + FFY_SET] ; THE BALL'S BOX: not touched, what is kept
+    mov ah, al                  ; stands (a file's yes from another machine too)
+    call ffw_ball
+    and ah, FFS_RATE2 | FFYO_HALF
+    mov cl, [ffw_cball + OS88UI_CK_ON] ; (0 or FFS_RATE2)
+    cmp al, cl
     je .b
-    or al, FFS_RATE2
+    xor ax, ax                  ; clicked to what the machine would choose: the
+    call ffw_ball               ; machine's again
+    cmp al, cl
+    je .b
+    mov ah, FFS_RATE2           ; ...or the player's own yes, or no
+    or cl, cl
+    jnz .b
+    mov ah, FFYO_HALF
 .b:
-    cmp byte [ffw_cfine + OS88UI_CK_ON], 0
-    je .f
-    or al, FFS_FINE
-.f:
+    mov al, ah
+    mov ah, [es:bx + FFSB_CFG + FFY_SET] ; (a greyed box says nothing: what is kept is
+    cmp word [ffw_finefl], 0    ; for the next machine)
+    jne .f1
+    mov ah, [ffw_cfine + OS88UI_CK_ON]
+    or ah, ah
+    jz .f1
+    mov ah, FFS_FINE
+.f1:
+    and ah, FFS_FINE
+    or al, ah
     cmp byte [ffw_cball5 + OS88UI_CK_ON], 0
     je .b5
     or al, FFYO_BALL5
@@ -2096,6 +2243,10 @@ ffw_drm:    dw 0
 ffw_dh:     dw 0
 ffw_doty:   dw 0                ; the line being set: its first row
 ffw_finefl: dw 0                ; the fine scroll's box: OS88UI_DIS on a VGA
+ffw_cal:    dw 0                ; the speed test's count (0: not run yet)...
+ffw_nx:     dw 11585            ; ...and its own words
+ffw_ny:     dw 0
+ffw_runs:   db 0
 ffw_page:   db 0
 ffw_top:    db 0                ; the first table the list shows
 ffw_abon:   db 0
