@@ -6947,17 +6947,39 @@ Horizon's flips on the CGA against 73, and on the OTI-037C 75 against 75 and 186
 window's test runs 8% quicker there (4,469 counts, 4,866): 86Box charges less for code full of
 memory. What is near a line is told with that in mind.
 
-@@TABLE@@
+Frames late at every refresh in the flips, Event Horizon (of 144; 102 on the Hercules) / 640K in its dearest
+dress (of 192 on the VGA, 150 on the CGA, 156 on the Hercules), on the engine as it is now. The VGA is an
+OTI-037C, the owner's:
 
-**So "basically anything faster can" is right of a 286, and of an 8088 from 8 MHz with a CGA or a Hercules.
-It is not right of a 7.16 MHz 8088, by a little, nor of any 8088, 8086 or V20 under about
-10 MHz with a VGA**: there a refresh is a sixth shorter than the CGA's and the ball's box goes
+| | CGA | Hercules | VGA | what it does by itself: CGA and Hercules; VGA |
+|---|---|---|---|---|
+| 8088, 4.77 MHz | 67 / 103 | 39 / 93 | 68 / 175 | half; half |
+| V20, 4.77 | *26 / 52* | *20 / 60* | *56 / 172* | half; half |
+| 8088, 7.16 | 0 / 7 | 0 / 4 | 10 / 68 | half; half |
+| V20, 7.16 | 0 / 1 | 0 / 0 | 4 / 22 | **every**; half |
+| 8088, 8 | 0 / 1 | 0 / 0 | 0 / 31 | **every**; half |
+| 8086, 8 | 0 / 0 | 0 / 0 | 0 / 6 | **every**; half |
+| V20, 8 | | | 1 / 2 | **every**; half, by a hair |
+| 8088, 10 | | | 0 / 2 | **every; every** |
+| V20, 10; V30, 8 | | | 0 / 0; 0 / 0 | **every; every** |
+| 286, 6 | 0 / 0 | 0 / 0 | 0 / 0 | **every; every** |
+| 286, 12.5 (ET4000) | | | 0 / 0 | **every** |
+
+In italics: before the merges. An empty place is a machine faster than one that holds. The replays say the same
+and later: 0 or 1 late of 756 wherever the flips have none. ESCAPEMENT's replay, at the machines by the
+line (10 MHz on the VGA, 8 MHz on the other two): 0 of 756. A Sound Blaster 2.0 costs a frame or two: the 8 MHz 8088 with a CGA
+1 of 144 and 3 of 150 with it, the 10 MHz one with the VGA 0 and 2.
+
+**So "basically anything faster can" is right of a 286, and with a CGA or a Hercules of an 8088 from
+8 MHz and a V20 from 7.16. It is not right of a 7.16 MHz 8088, by a little, nor of an 8088, 8086 or V20
+under about 10 MHz with a VGA**: there a refresh is a sixth shorter than the CGA's and the ball's box goes
 over the slot byte by byte. A V20 is worth an eighth, not the third its multiplies promise.
-Event Horizon alone holds on every one of these faster machines but for a frame or five in 144.
+Event Horizon alone holds on every one of these but at 7.16 MHz with the VGA.
 
 **The bar taken**: at most one frame in fifty of a flip, on either table. An 8 MHz 8088 with a CGA has
-2 of 150, a 10 MHz one with the VGA 3 of 192, each in the dearest dress alone; the next machine down has 4% or
-more. At half refresh every machine faster than 4.77 MHz has none.
+1 or 2 of 150 by the build, a 10 MHz one with the VGA 2 or 3 of 192, each in the dearest dress alone; the next
+machines down have 3% to 5%, but for the 8 MHz V20 with the VGA, which had 2 to 7 of 192 over five builds and is left
+at half. At half refresh every machine faster than 4.77 MHz has none.
 
 ### 101.2 The test
 
@@ -6975,7 +6997,8 @@ multiplies, and called a V20 at 8 MHz as quick as an 8088 at 10, which the game 
 
 **The line** (`ffw_fastn`, one a card): 2,900 on the CGA and the Hercules, 2,260 on the VGA. **A 286 and
 up is not timed**: yes. The card itself is not timed. The slowest looked at, an IBM VGA's eight-bit
-timing, on the slowest 286: @@SLOWVGA@@
+timing, on a 6 MHz 286: none late, in
+either table.
 
 ### 101.3 The setting
 
@@ -7037,7 +7060,20 @@ them now in what an image has left before its present, at every refresh, on any 
   alone, 485 of 496 images wrong on the CGA and 379 on the Hercules; the slowest speed a row again, seen by the steps.
 - `ffe12.py --quick` (`flipper-chase-halved-herc`).
 
-@@SIZES@@
+| bytes | the tip | with this |
+|---|---|---|
+| the engine | 58,272 | 58,256 |
+| the window's part (not here in a Hercules game) | 29,242 | 29,568 |
+| the spine, held in play | 16,722 | 16,726, and 2 of its settings |
+| `FLIPPER.O88` on the disk | 78,010 | 78,314 |
+| the 360KB disks, clusters of 354 | 319, 317 | the same |
+
+An image at half refresh pays nothing for any of it; at every refresh two compares, a third where a view moves.
+
+**The test engine reads its host's word once a frame.** `[ffe_tgo]` was compared three times, and a 3 a check
+wrote between the second and the third was taken for a batch: 64 steps logged over the end of the log and what lies
+behind it, a CPU in the vectors. The bench met it twice in some 110 runs; every check that replays a script could. The
+shipped engine has none of that code.
 
 **Not run**: any real machine; an EGA (it has no fine scroll and the CGA's line); kern_mega, where a 286 is not
 timed and the rest is data.
