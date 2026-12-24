@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """ESCAPEMENT's HELP PAGES: the words, and which piece of the table goes beside them
-(FLIPPER-SPEC 66.8, 116). Seven pages.
+(FLIPPER-SPEC 66.8, 116). Eight pages.
 
     python3 docs/plans/floppy-flipper/esc/ehelp.py [--ascii]
 
@@ -116,28 +116,41 @@ def pages(H, F):
     p = H.Page(F, "THE NIGHT'S WORK")
     p.pict(0, 1, 13, 14, ["owl"])
     p.tag("1", "owl", "l")
-    p.text(14, 1, 26, """The tower has stopped at seven. The {OWL} <1> wants five jobs done, in any
-        order. The displays say which she asks for. Knock on her head: she asks for another.""")
-    p.text(14, 9, 26, """Each job is 10,000 and moves the clock on an hour. It hands you a {TURN BACK},
-        and the {CUCKOO} comes out: hit it, 10,000, and the ball save is set.""")
-    for i, (a, b) in enumerate((("WIND THE SPRING", "the keys in both walls"), ("SET THE SIGNALS", "each of the 3 levers"),
-                                ("WAKE THE MUSIC", "a ball in the music box"), ("CATCH THE MICE", "hit their board"),
-                                ("START THE CLOCK", "over it, or into it"))):
-        p._text(0, 16 + i, H.markup("{" + a + "}"))
-        p._text(17, 16 + i, b)
-    p.text(0, 22, 40, "How often is on the display: 1 OF 4.")
+    p.text(14, 1, 26, """The tower's clock stands at {SEVEN}. Five jobs take it to {MIDNIGHT}: each one
+        done moves it on an hour.""")
+    p.text(14, 6, 26, """Do them in any order. The one the {OWL} <1> asks for pays {DOUBLE}, 20,000: the
+        displays name it. Knock on her head and she asks for another.""")
+    p.text(14, 12, 26, """A job hands you a {TURN BACK} too, and the {CUCKOO} comes out: hit it, 10,000, and
+        the ball save is set.""")
+    p.text(0, 18, 40, """What each job wants is on the next pages; how much of it, on the displays:
+        1 OF 4.""")
     out.append((p, LOW))
 
-    p = H.Page(F, "THE CLOCK AND THE MICE")
+    p = H.Page(F, "THE JOBS: SPRING, SIGNALS, MUSIC")
+    p.pict(0, 1, 5, 9, ["keys left"])
+    p.tag("1", "keys left", "r")
+    p.pict(35, 1, 5, 8, ["keys right"])
+    p.tag("1", "keys right", "l")
+    p.text(6, 1, 28, """<1> {WIND THE SPRING}. Hit the brass {WINDING KEYS} in both side walls, three on
+        the left and three on the right.""")
+    p.pict(0, 11, 12, 4, ["levers"])
+    p.tag("2", "levers", "r")
+    p.text(0, 16, 26, """<2> {SET THE SIGNALS}. Hit each of the three {LEVERS} over the great wheel.""")
+    p.pict(28, 10, 12, 10, ["box"])
+    p.tag("3", "box", "c")
+    p.text(0, 21, 40, """<3> {WAKE THE MUSIC}. Put a ball into the {MUSIC BOX}: the rail leads there.""")
+    out.append((p, LOW))
+
+    p = H.Page(F, "THE JOBS: MICE AND CLOCK")
     p.pict(0, 1, 22, 15, ["clock", "over clock"])
-    p.tag("1", "over clock", "t", dy=14)
+    p.tag("5", "over clock", "t", dy=14)
     p.pict(23, 1, 17, 10, ["mice", "pendulum"])
-    p.tag("2", "pendulum", "r")
-    p.tag("3", "mice", "l")
-    p.text(23, 12, 17, """Go {OVER} the clock <1>, by the rail or past its left side.""")
-    p.text(0, 17, 40, """Or hit it from below, past the {PENDULUM} <2>: more points the later the hour.""")
-    p.text(0, 19, 40, """<3> {THE MICE}: a shot from the owl's claw at their board. Catch all three: 5,000,
-        and the left drop is shut for a while.""")
+    p.tag("5", "pendulum", "r")
+    p.tag("4", "mice", "l")
+    p.text(23, 12, 17, """<4> {CATCH THE MICE}. A shot from the owl's claw at""")
+    p.text(0, 16, 40, """their board. All three: 5,000, and the left drop is shut for a while.""")
+    p.text(0, 19, 40, """<5> {START THE CLOCK}. Send the ball over it, by the rail or past its left side; or
+        hit it from below, past the {PENDULUM}: more points the later the hour.""")
     out.append((p, TOP))
 
     p = H.Page(F, "THE RAIL AND THE LEVERS")
@@ -174,8 +187,8 @@ def pages(H, F):
     p.pict(0, 1, 17, 13, ["clock"])
     p.text(18, 1, 22, """The fifth job makes it {MIDNIGHT}. All stops for a moment, and then the clock has
         to strike {TWELVE}.""")
-    p.text(18, 7, 22, """Nearly everything you hit is a stroke, 5,000: levers, keys, mice, the box, the
-        rides, the clock.""")
+    p.text(18, 6, 22, """{HIT THE LIGHTS}: levers, winding keys, mice, the ramp and the siding, the music
+        box, the clock. Each is a stroke, 5,000.""")
     p.text(0, 15, 40, """You have 45 seconds the first night, five fewer each night after. The display counts
         them, and the strokes.""")
     p.text(0, 18, 40, """All twelve: {100,000}, the turn backs filled, and THE TOWER RUNS. The next night

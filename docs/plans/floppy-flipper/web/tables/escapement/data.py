@@ -6,10 +6,11 @@ All of it is what the game's own tools read: the picture ../../../clockwork/towe
 import base64
 import json
 import os
+import re
 import sys
 import zlib
 
-from pagelib import PLAN, SIM, TOOLS, b64, rd, thumb, unlz, z
+from pagelib import PLAN, ROOT, SIM, TOOLS, b64, rd, thumb, unlz, z
 
 UP = os.path.join(PLAN, "esc")
 TOWER = os.path.join(PLAN, "clockwork", "tower", "out", "escapement.json")
@@ -147,6 +148,39 @@ def model():
     return esim, t, esim.build_constants(140, t), ffsim.tables()
 
 
+LAMP = dict(lever=("levers", 0), dest=("dest", 0), wish=("wish", 0), song=("songs", 0), back=("back", 0), job=("jobs", 0), keyl=("keys", 0), keyr=("keys", 3))
+WAIT = 12                                            # images a game waits for the show to be out of the way (../../../esc/ATTRACT.md)
+
+
+def show():
+    """The show between games (../../../esc/ATTRACT.md): eshow.py's bytes, what each of its lamps is here - a run of the picture's, and
+    which of it - its pages and its legs. Its pace is the player's, every table's. The engine's own file is asked too, when it is there."""
+    import eshow
+    import ffattract
+    inc = os.path.join(ROOT, "apps", "flipper", "ffescq.inc")
+    if os.path.exists(inc):
+        s = rd(inc)
+        n = {m[1]: int(m[2]) for m in re.finditer(r"^FFZQ_(\w+)\s+equ\s+(\d+)", s, re.M)}
+        names = [w.lower() for w in re.search(r"^ffzq_pages:\s*db\s+(.*)$", s, re.M)[1].replace("FFWP_", "").replace(" ", "").split(",")]
+        assert (n["LEGS"], n["WAIT"], names) == (eshow.LEGS, WAIT, list(eshow.PAGES)), "apps/flipper/ffescq.inc has another show than esc/eshow.py"
+    lamps = []
+    for name in eshow.LAMPS:
+        run, first = LAMP[name[:-1]]
+        lamps.append([run, first + int(name[-1])])
+    pace = ffattract.page_data()
+    return dict(chunk=b64(eshow.chunk()), lamps=lamps, pages=list(eshow.PAGES), legs=eshow.LEGS, wait=WAIT, speed=pace["speed"], hold=pace["hold"], page=pace["page"])
+
+
+def help_():
+    """The game's own pages (../../../esc/ehelp.py), as the engine gets them, and the rows of the first that its list of keys has:
+    those are the page's to say."""
+    import ehelp
+    import ffhelp
+    font, raw = ffhelp.tallx(), ehelp.chunk()
+    rows = [it[2] for it in ffhelp.decode(raw)["pages"][0]["items"] if it[0] == ffhelp.I_TEXT and it[1] == 17]
+    return dict(chunk=b64(raw), rows=[min(rows), max(rows)], font=b64(bytes(v for c in range(32, 127) for v in font[c])))
+
+
 def build():
     esim, t, K, TAB = model()
     a = art()
@@ -155,4 +189,4 @@ def build():
         raw = f.read()
     return dict(
         table=t, tablebin=z(raw), K=K, TAB=TAB, plate=z(plate(a, t)), cover=z(base64.b64decode(a["over"])), pal=a["pal"], low=a["low_art"], colours=colours(a),
-        flippers=flippers(a, t), ball=ball(), clips=clips(esim.CLIP_NAMES[1:], esim.CLIP_FRAMES[1:]), pages=pages(), fonts=fonts(), music=tune, sound=sound)
+        flippers=flippers(a, t), ball=ball(), clips=clips(esim.CLIP_NAMES[1:], esim.CLIP_FRAMES[1:]), pages=pages(), fonts=fonts(), music=tune, sound=sound, show=show(), help=help_())

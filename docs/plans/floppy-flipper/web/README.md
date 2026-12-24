@@ -15,7 +15,7 @@ chooses a table, and the address says which (`#event-horizon`, `#640k`, `#escape
 | `tables/<id>/table.js` | a table's glue |
 | `tables/<id>/data.py` | what its data file is made of; `pagelib.py` has the shared parts |
 | `mkpage.py` | builds `site/`: the page, and one file a table |
-| `webcheck.js`, `traces.py`, `soundref.py`, `kref.py`, `boardref.py` | the check, and the references it holds the page to |
+| `webcheck.js`, `traces.py`, `soundref.py`, `kref.py`, `eref.py`, `boardref.py` | the check, and the references it holds the page to |
 
 **Loading.** The page is one small file with the shared engine (`../sim/ffsim.js`) and a picture of
 each table. A table's own file is fetched by a `<script>` tag when it is chosen. A script tag works
@@ -171,5 +171,11 @@ the played page's (`../clockwork/tower/play.src.html`). The clock's dial is pain
 - **A riding ball is followed as a loose one is**, by its own speed. Kept in the zone as a held one, it rode out of the view
   when it turned on the rail.
 - **Midnight's look goes before a song's**, as its music does. On the played page the song's stayed.
-- No show between games and no help pages yet: `atitle`, `atplay` and `athelp` are in the file and never up. So the page of
-  the three best comes behind the two or three pages of its GAME OVER.
+- **The show** is `../esc/ATTRACT.md`'s, the tower's dream of a night's work: the model's own state dressed up, an hour a leg. The lamps'
+  beat, the pages and the legs are `eshow.py`'s, as the engine gets them (`tools/ffescshow.py`), and `data.py` holds `ffescq.inc` to
+  them when it is there. It runs once through (41 s), then the robot plays; on the machine it goes on for ever.
+- **The help** is `../esc/ehelp.py`'s chunk, read at every build, so its words and pictures come by themselves. A page has the
+  colours of the one end of the table its pictures are of, and they turn while it stands; the game does not. The keys are the page's.
+- **Midnight's lights** (`../esc/ROUND7.md`): what gives a stroke flashes or has the running arrows, and nothing else flashes.
+- `eref.py` plays the show's rule and draws the help from the same tools, not from the bytes the page reads, and `webcheck.js stage
+  escapement` holds the page to it: every image of the show, every pixel of the help.
