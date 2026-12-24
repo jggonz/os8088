@@ -892,3 +892,12 @@ against the picture with none wrong.
   game 7 to 14KB of it is not what it was, some of that code it had written over itself.
 - **A test that passed for the wrong reason, the other way round.** Two rows "failed" because
   the game played where they expected a refusal, and it was right to.
+
+### The display, dot by dot
+
+- **"Some of the text is not centered."** Every line was placed by whole letters. A line now stands in the middle by its
+  own dots, whatever figure is in it, on every table; the rule that did it is one instruction for two of the three.
+- **A delay that was a rule.** The Hercules never wrote a display while the view moved fast. That had been right
+  when a row cost four times as much, and nobody had asked again since.
+- **A mend that wrote over the game.** Help was unpacked to where a part of the game had been before the loader moved it. A
+  refused key was all that showed of it.
