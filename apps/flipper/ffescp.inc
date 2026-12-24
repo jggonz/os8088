@@ -144,9 +144,8 @@ ffz_clippl:
 ;   riding, going back   CF = 1, AX = its speed down: it is followed as a loose one is
 ;   in the cup           its line
 ;   in the shaft, lost   the view stands on the lower display, its name over it
-;   carried              where it will come out: so a launch is seen from the clock
-;   stopped              the nearest display, whole - a clip or a song to choose is on it -
-;                        while there is time to be back for the ball
+;   stopped, carried     where it will come out, and the nearest display, whole - a clip is on
+;                        it - while there is time to be back for the ball
 ;   in the box           the box, its lamps and the lower display's first 12 rows, from when
 ;                        it takes the ball: the lid's clip and the songs' pages are made for
 ;                        those (esc/ROUND7.md, 7); not on the Hercules, whose view has them
@@ -167,8 +166,39 @@ ffz_view:
     cmp al, FFST_OVER
     je .foot
     call ffz_ahead
-    cmp byte [ffs_state], FFST_CARRY
+    mov dx, [ffs_timer]         ; DX = the steps till the ball is let go
+    mov al, [ffs_state]
+    cmp al, FFST_CARRY
+    je .legs
+    cmp al, FFST_FREEZE
     jne .near
+    cmp byte [ffs_fz_st], FFST_BOX ; (the box's own hold is still to come)
+    jne .near
+    add dx, [ffs_fz_t]
+    jmp short .near
+.legs:                          ; (this leg's and the later ones')
+    push si
+    mov cx, FFQ_UNDER_LEGS - FFQ_LAUNCH_LEGS
+    mov si, ffq + FFQ_LAUNCH_LEGS
+    cmp word [ffs_path], 0
+    je .l0
+    mov cx, 5 * FFZ_LEGSZ
+    mov si, ffq + FFQ_UNDER_LEGS
+.l0:
+    add cx, si                  ; CX = the last one's end
+    mov ax, FFZ_LEGSZ
+    mul byte [ffs_leg]
+    add si, ax
+    mov dx, [ffs_legn]
+.l1:
+    add si, FFZ_LEGSZ
+    cmp si, cx
+    jae .l2
+    add dx, [si]
+    jmp short .l1
+.l2:
+    pop si
+    jmp short .near
 .no:
     clc
     ret
@@ -201,6 +231,7 @@ ffz_view:
     dec ax
     jmp .to
 .near:
+    mov [ffz_vl], dx
     cmp byte [ffs_state], FFST_BOX ; (the box itself, not a stop that lies over it)
     jne .near1
     cmp word [bx + FFP_DLINES], 48
@@ -220,7 +251,7 @@ ffz_view:
     xor ax, ax
 .so:
     call .steps
-    cmp ax, [ffs_timer]
+    cmp ax, [ffz_vl]
     jb .go                      ; (else as below: it goes to the ball)
 .near1:
     push si
@@ -279,14 +310,7 @@ ffz_view:
 .t:
     mov ax, [ffz_vo]
     call .steps
-    mov dx, [ffs_timer]
-    cmp byte [ffs_state], FFST_FREEZE
-    jne .t1
-    cmp byte [ffs_fz_st], FFST_BOX ; (the box's own hold is still to come)
-    jne .t1
-    add dx, [ffs_fz_t]
-.t1:
-    cmp ax, dx
+    cmp ax, [ffz_vl]
     jae .no
 .go:
     mov ax, [ffz_vq]
