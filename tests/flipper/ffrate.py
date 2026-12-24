@@ -159,7 +159,10 @@ class Bench:
         import ffstage
         self.A = ffe1.T.A
         self.table, self.card, self.mach = table, card, mach
-        if table == "eh":
+        if table == "esc":
+            import ffs2
+            G = ffs2.Game
+        elif table == "eh":
             G = ffe1.Game
         else:
             import ffk2
@@ -168,7 +171,7 @@ class Bench:
         g.start()
         self.m = m = g.m
         # (ffe2.normals, with an end: every face's normal is made)
-        n = {"eh": 6, "k640": 8}[table]
+        n = {"eh": 6, "k640": 8, "esc": 8}[table]
         for _ in range(60):
             m.advance(frames=60)   # host: guest frames, counted
             if n <= g.word(g.eat("ffp_nfi")) < 100:
@@ -286,7 +289,12 @@ def show(rec, fl):
 def replay(b, images, every, fine):
     """The replayed game of ffe2.py --frames, each frame's period"""
     import ffe2
-    if b.table == "eh":
+    if b.table == "esc":
+        import ffs2
+        out = subprocess.run([sys.executable, "-c", ffs2.RECORD2, str(ffs2.EDIR), str(RATE[b.card]), str(images), "4"],
+                             check=True, capture_output=True, text=True).stdout
+        inputs = json.loads(out)[0]
+    elif b.table == "eh":
         out = subprocess.run([sys.executable, "-c", ffe2.RECORD2, str(ffe2.SIM), str(RATE[b.card]), str(images), "4"],
                              check=True, capture_output=True, text=True).stdout
         inputs = json.loads(out)[0]
@@ -311,7 +319,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("machine", nargs="*")
     ap.add_argument("--states", nargs=2)
-    ap.add_argument("--table", choices=("eh", "k640", "both"), default="both")
+    ap.add_argument("--table", choices=("eh", "k640", "both", "esc"), default="both", help="esc: ESCAPEMENT's replay, no flips")
     ap.add_argument("--flips", type=int, default=8)
     ap.add_argument("--replay", type=int, default=0)
     ap.add_argument("--no-fine", action="store_true")
@@ -327,17 +335,18 @@ def main():
     for name in a.machine:
         for table in ("eh", "k640") if a.table == "both" else (a.table,):
             card, mach = machine(name)
-            rec = host(table, card, a.flips, a.plain)
-            img = {"eh": "flipper360.img", "k640": "640k-360.img"}[table]
+            rec = host(table, card, a.flips, a.plain) if table != "esc" else None
+            img = {"eh": "flipper360.img", "k640": "640k-360.img", "esc": "escape-t360.img"}[table]
             with os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / img), machine=mach, quick=True) as ui:
                 b = Bench(ui, table, card, name)
                 print("==== %s, %s: the card's %s; a refresh %d counts" % (
                     name, table, "/".join("%d" % b.g.word(b.g.eat("ffe_wT") + 2 * i) for i in range(3)), b.ref), flush=True)
                 for r in a.rates.split(","):
                     every = r == "every"
-                    fl = b.flips(rec, every, not a.no_fine)
-                    print("     %s refresh:" % r)
-                    print("     %s refresh, the flips: %d of %d frames late" % ((r,) + show(rec, fl)), flush=True)
+                    if rec:
+                        fl = b.flips(rec, every, not a.no_fine)
+                        print("     %s refresh:" % r)
+                        print("     %s refresh, the flips: %d of %d frames late" % ((r,) + show(rec, fl)), flush=True)
                     if a.replay:
                         p = replay(b, a.replay, every, not a.no_fine)
                         l = late(p)
