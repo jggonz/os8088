@@ -7337,7 +7337,7 @@ the clips, the balls as shifted, the poses, the picture, the VGA's four planes. 
 **A read that does not follow the last MOVES the cursor** (SPEC.md 18.4.8.2) where it was zeroed: the
 kernel then looked the file up by its name again, the root directory's first sector, 0.3 s a time.
 
-*(Since section 117 the chunks are not LZ4: the disks stand at 251, 249 and 313, and the seconds are 117.5's.)*
+*(Since section 117 the chunks are not LZ4: the disks stand at 252, 250 and 317, and the seconds are 117.5's.)*
 
 ### 102.6 Offered, and not built
 
@@ -8209,8 +8209,8 @@ the card's memory, to `sim/ffhelp.py`'s own drawing, every colour to its end's.
 
 ## 117. A packer of its own (2026-12-24)
 
-ESCAPEMENT and the game were 400 clusters of a 360KB floppy's 354. **Every chunk of a table and every part of
-`FLIPPER.O88` is packed by `tools/ffpack.py` now**, and unpacked by `ffunz.inc` in the spine: 313.
+ESCAPEMENT and the game were 405 clusters of a 360KB floppy's 354. **Every chunk of a table and every part of
+`FLIPPER.O88` is packed by `tools/ffpack.py` now**, and unpacked by `ffunz.inc` in the spine: 317.
 Nothing the player sees or hears has changed. `docs/plans/floppy-flipper/esc/FIT.md` has every
 idea that was measured first.
 
@@ -8264,37 +8264,37 @@ window, every claim given back, a band of the VGA's picture inside the bracket t
 ### 117.5 Measured
 
 Guest seconds, MartyPC, Enter to the first frame (`tests/flipper/ffload.py`, one run each; the place of a file's runs on the
-disk's cylinders is worth up to half a second either way), the tree at 30e7d26f8 by itself and with this section. ESCAPEMENT's LZ4 file
+disk's cylinders is worth up to half a second either way), the tree at 7f172710f by itself and with this section. ESCAPEMENT's LZ4 file
 was on a 720KB disk, the others and all of now on 360KB ones.
 
 | LZ4 / now | at once | of it reading | unpacking | ready | reading | unpacking |
 |---|---|---|---|---|---|---|
-| Event Horizon, VGA | 21.5 / 20.6 | 10.8 / 7.4 | 3.8 / 7.6 | 15.8 / 14.9 | 9.2 / 6.0 | 3.5 / 5.7 |
-| Event Horizon, CGA | 14.2 / 14.5 | 6.5 / 5.3 | 2.0 / 5.0 | 9.0 / 9.3 | 4.9 / 4.1 | 1.7 / 3.2 |
-| Event Horizon, Hercules | 17.0 / 17.4 | 8.0 / 6.6 | 2.4 / 5.7 | 11.2 / 12.3 | 6.2 / 5.3 | 2.1 / 3.8 |
-| 640K, VGA | 23.5 / 22.4 | 12.0 / 8.3 | 4.1 / 8.3 | 17.4 / 16.4 | 10.0 / 6.8 | 3.8 / 6.3 |
-| 640K, CGA | 13.5 / 14.6 | 6.0 / 5.3 | 1.8 / 4.6 | 7.9 / 8.2 | 4.3 / 3.5 | 1.5 / 2.7 |
-| 640K, Hercules | 15.9 / 16.3 | 7.0 / 5.9 | 2.1 / 5.3 | 10.0 / 10.4 | 5.2 / 4.3 | 1.9 / 3.3 |
-| ESCAPEMENT, VGA | 26.2 / 26.1 | 14.8 / 10.6 | 4.3 / 9.4 | 20.2 / 19.7 | 12.8 / 9.0 | 4.1 / 7.4 |
-| ESCAPEMENT, CGA | 16.1 / 16.1 | 8.2 / 6.2 | 2.0 / 5.4 | 10.5 / 10.3 | 6.2 / 4.7 | 1.8 / 3.5 |
-| ESCAPEMENT, Hercules | 18.8 / 19.0 | 9.0 / 7.3 | 2.5 / 6.4 | 12.9 / 13.2 | 7.1 / 5.8 | 2.3 / 4.4 |
+| Event Horizon, VGA | 21.8 / 20.9 | 11.0 / 7.3 | 3.8 / 7.6 | 16.0 / 15.2 | 9.2 / 6.2 | 3.5 / 5.7 |
+| Event Horizon, CGA | 14.5 / 15.0 | 6.8 / 5.1 | 2.0 / 5.0 | 9.0 / 9.3 | 5.0 / 3.8 | 1.7 / 3.2 |
+| Event Horizon, Hercules | 18.4 / 18.0 | 8.3 / 6.0 | 2.4 / 5.8 | 12.3 / 12.6 | 6.5 / 4.8 | 2.1 / 3.9 |
+| 640K, VGA | 23.4 / 22.5 | 12.0 / 8.4 | 4.1 / 8.4 | 17.4 / 16.2 | 10.0 / 6.8 | 3.8 / 6.3 |
+| 640K, CGA | 13.3 / 14.3 | 6.2 / 4.9 | 1.8 / 4.7 | 7.7 / 8.4 | 4.1 / 3.5 | 1.5 / 2.7 |
+| 640K, Hercules | 16.7 / 16.4 | 7.4 / 5.6 | 2.1 / 5.3 | 10.3 / 10.4 | 5.3 / 4.2 | 1.9 / 3.3 |
+| ESCAPEMENT, VGA | 27.1 / 25.9 | 15.6 / 10.7 | 4.4 / 9.6 | 21.2 / 19.7 | 13.6 / 9.0 | 4.1 / 7.5 |
+| ESCAPEMENT, CGA | 16.6 / 16.1 | 9.2 / 6.3 | 2.1 / 5.4 | 11.3 / 10.3 | 7.2 / 4.6 | 1.8 / 3.5 |
+| ESCAPEMENT, Hercules | 21.4 / 20.8 | 10.9 / 8.3 | 2.5 / 6.4 | 15.2 / 14.8 | 8.9 / 6.6 | 2.3 / 4.5 |
 
-A VGA reads 3 to 4 s less and unpacks 2 to 5 s longer. (At once, "now" has the game's own parts in its unpacking and LZ4 has not: the
-kernel unpacked them.) What a small card loses it loses in unpacking, up to 1.1 s
-(640K's CGA at once, Event Horizon's Hercules ready), for files 66KB smaller: the owner's measure would allow 3.
+A VGA reads 3 to 5 s less and unpacks 2 to 5 s longer. (At once, "now" has the game's own parts in its unpacking and LZ4 has not: the
+kernel unpacked them.) Of the small cards 640K's CGA is the slowest against before, 1.0 s at once and 0.6 ready; no other loses
+over half a second, and ESCAPEMENT gains on all three. The files are 66 to 83KB smaller: the owner's measure would allow 3 s and more.
 
 **Every byte a launch loads is what it was**: `ffload.py --save` on the one tree and `--against` on the other, three tables on
-three cards, 265,883 to 487,216 bytes each.
+three cards, 266,045 to 487,222 bytes each.
 
 | clusters | LZ4 | now |
 |---|---|---|
-| Event Horizon and the game, of 354 | 321 | 251 |
-| 640K and the game | 319 | 249 |
-| ESCAPEMENT and the game | 397 | 313 |
-| all three and the game, of 713 | | 659 |
+| Event Horizon and the game, of 354 | 323 | 252 |
+| 640K and the game | 321 | 250 |
+| ESCAPEMENT and the game | 405 | 317 |
+| all three and the game, of 713 | | 661 |
 
-Memory: what a launch claims is the same to the byte on all nine. The spine is 2.7KB bigger, so 3KB less is free: in play on a 640KB machine 46.5KB at the
-least (640K on a Hercules), 49.5 before. On a 512KB machine with a CGA 640K and ESCAPEMENT play; Event Horizon does not, nor did before.
+Memory: what a launch claims is the same to the byte on all nine. The spine is 2.7KB bigger, so 2.5KB less is free: in play on a 640KB machine 45KB at the
+least (640K on a Hercules), 47.5 before. On a 512KB machine with a CGA all three tables play.
 
 ### 117.6 The build
 
@@ -8304,7 +8304,7 @@ sum and the packer's, so a build that changed a table's code packs that chunk al
 127 s on four cores where it was 71; with everything kept, 25.
 
 The disks: `flipperdisk` makes `escape360.img`, and `flipper3-720.img`, all three tables
-and the game on one 720KB floppy, 659 clusters of 713. The settings and
+and the game on one 720KB floppy, 661 clusters of 713. The settings and
 every table's scores are ONE file of 680 bytes, a cluster (85.5), whatever is on the disk.
 
 The parts go through `os88pkg.py --part-packer` and the parts standard's `OP_UNPACKER` (SPEC.md 20.12.7.8). Every other
