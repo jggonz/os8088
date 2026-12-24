@@ -353,12 +353,7 @@ ffzw_event:
 ; ffzw_job - the job she asks for, two and a half seconds; ffzw_latched - the drop is shut,
 ; two, and BH = what follows
 ffzw_job:
-    mov al, [ffs_ask]
-    cmp al, 5
-    jb .j
-    mov al, 4
-.j:
-    add al, FFWP_JOB1
+    call ffzw_jobpg
     mov ah, 1
     mov bx, 5
     jmp short ffzw_say
@@ -591,8 +586,16 @@ ffzw_page:
     jb .r2
     cmp cl, 8
     jae .r2
-    mov al, FFWP_JOB1
-    add al, [ffs_ask]           ; (never 5 here: midnight is on then)
+    ; falls into ffzw_jobpg
+
+; ffzw_jobpg - AL = the page of the job she asks for (the fifth's, when she has none)
+ffzw_jobpg:
+    mov al, [ffs_ask]
+    cmp al, 5
+    jb .j
+    mov al, 4
+.j:
+    add al, FFWP_JOB1
     ret
 
 ; =============================================================================
@@ -638,7 +641,7 @@ ffzw_val:
     mov bl, [ffs_ask]
     cmp bl, 5
     jb .w1
-    xor bl, bl
+    mov bl, 4
 .w1:
     xor bh, bh
     shl bx, 1

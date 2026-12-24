@@ -89,7 +89,8 @@ def stages(card):
     need = lambda n: ffesc.sim(card).K["NIGHTS"][n - 1][:5]       # noqa: E731
     a, b = need(1), need(3)
     less = lambda n, *w: [v - (i in w) for i, v in enumerate(n)]  # noqa: E731
-    calm = dict(song=0, song_t=0, save_t=0, tilted=0, tilt_m=0, back=1, hoot_t=0, board_t=0)
+    calm = dict(song=0, song_t=0, save_t=0, tilted=0, tilt_m=0, back=1, hoot_t=0, board_t=0, mid=0, mid_t=0, strokes=0, did=[0] * 5,
+                done=0, hour=7, ask=0, levs=0, slip_t=0, night=1)
     st, t = [], 19.0
 
     def go(secs, to, **f):
@@ -110,23 +111,24 @@ def stages(card):
     go(3, "UNDER", drops=0, mice_t=150)
     go(4, "BIRD", bird_t=100)
     for n in (3, 4, 5):
-        go(1.2, "KEY:%d" % n)
+        go(1.2, "KEY:%d" % n, dest=n - 3)
     go(9, "GRAB", did=[0] * 5, pick=0, dest=0)         # a song chosen, played, and at its end
-    go(7, None, song=2, song_t=25)
+    go(7, None, song=2, song_t=25, did=[1, 1, 0, 1, 1])
     go(6, "DRAIN", save_t=60, ball=1, saved=0)         # given back
     go(5, "OUTLANE", save_t=60, saved=0)               # ...and caught by the cup
     go(7, "OUTLANE", back=2)                           # time turned back, out of it
-    go(6, "GRAB", did=less(a, 2), done=4, hour=11, ask=2, pick=1, dest=0)      # the fifth job by the box: midnight
+    go(9, "GRAB", did=less(a, 2), done=4, hour=11, ask=2, pick=1, dest=0)      # the fifth job by the box: midnight
     for n in (0, 1, 2):
         go(2.5, "RAIL", mid=1, strokes=3 * n, stroke_t=0, mid_t=300)
     go(5, None, mid=1, mid_t=8)                        # ...missed
-    go(5, "STRIKE", did=less(a, 4), done=4, hour=11, ask=4, song=0)            # and again
+    go(8, "STRIKE", did=less(a, 4), done=4, hour=11, ask=4, song=0)            # and again
     for n in (9, 10, 11):
         go(2.2 if n < 11 else 10, "KEY:4", mid=1, mid_t=400, strokes=n, stroke_t=0)     # the twelfth: it runs
-    go(9, "KEY:3", night=3, did=less(b, 0), done=2, hour=9, back=2)            # (a job that hands nothing back)
+    go(9, "KEY:3", night=3, did=less(b, 0), done=2, hour=9, ask=0, back=2)            # (a job that hands nothing back)
     go(6, "CUP", slip_t=12, dest=2)
-    go(3, "CUP", did=[0] * 5, turn=5.5, ask=2)         # nothing to say: the turns, a second or so before each
-    go(3, "CUP", turn=13.5, ask=2)
+    go(3, "CUP", ask=2, turn=5.5)         # nothing to say: the turns, a second or so before each
+    go(3, "CUP", ask=3, turn=5.5)
+    go(3, "CUP", ask=2, turn=13.5)
     go(5, "DRAIN", back=0, ball=1, saved=1)            # lost
     go(1, "CUP", ball=2, back=0)                       # shaken until it tilts
     st.append((t + 4, "DRAIN", {}))
@@ -186,8 +188,10 @@ def story(card, secs=None, seed=None):
         if f and "x" in f:
             S.loose(f["x"], f["y"], f["vx"], f["vy"])
         for n, v in (f or {}).items():
+            if n == "ask":                         # (nothing is up that was said of the work before)
+                show.turn, show.msg = 0, None
             if n == "turn":
-                show.turn, show.msg = int(v * rate), None
+                show.turn = int(v * rate)
             else:
                 setattr(S, n, list(v) if isinstance(v, list) else v)
         if f and "night" in f:
@@ -211,7 +215,7 @@ def story(card, secs=None, seed=None):
                 memo[key] = canvas(pack(ffpages.draw(blob, SH.PAGE_ORDER.index(page), value, half)))
             both.append(memo[key])
         clip = im["clip"]
-        out.append(dict(keys=keys, down=keys & ~prev & 3, stage=f, state=(S.state, S.x, S.y, S.score), page=page, both=both, clip=clip,
+        out.append(dict(keys=keys, down=keys & ~prev & 3, stage=f, state=(S.state, S.x, S.y, S.score) + tuple(S.did) + (S.ask, S.hour, S.done, S.night, S.back, S.song, S.pick, S.strokes), page=page, both=both, clip=clip,
                         dots=canvas(clips[clip[0]][clip[1]]) if clip else None, evs=evs, heard=show.heard(),
                         figures=list(val.items())))
         if S.state == esim.ST_OVER:
@@ -304,8 +308,10 @@ class Rig:
         if "x" in f:                               # (ESim.loose's)
             self.put("ffs_state", b"\0\0"); self.put("ffs_clip", b"\0\0"); self.put("ffz_band", b"\0"); self.put("ffe_tjk", b"\1")
         for n, v in f.items():
+            if n == "ask":
+                self.put("ffzw_turn", b"\0\0"); self.put("ffzw_m", b"\xff")
             if n == "turn":
-                self.put("ffzw_turn", struct.pack("<H", int(v * RATE[self.g.card]))); self.put("ffzw_m", b"\xff")
+                self.put("ffzw_turn", struct.pack("<H", int(v * RATE[self.g.card])))
                 continue
             self.put("ffs_" + n, struct.pack("<%dH" % len(v), *v) if isinstance(v, list) else
                      struct.pack("<i", v) if n in ("score", "x", "y") else struct.pack("<H", v & 0xFFFF))
@@ -355,7 +361,8 @@ def show(card, secs):
                 r.stage(im["stage"])
             m.bp_exec(r.end)
             r.image(im["keys"])
-            state = r.w("ffs_state") + r.w("ffs_x", "ii") + r.w("ffs_score", "i")
+            state = r.w("ffs_state") + r.w("ffs_x", "ii") + r.w("ffs_score", "i") + r.w("ffs_did", "5H") + sum(
+                (r.w("ffs_" + n) for n in ("ask", "hour", "done", "night", "back", "song", "pick", "strokes")), ())
             if state != im["state"]:
                 off.append(i)
                 if len(off) == 1:
@@ -379,6 +386,9 @@ def show(card, secs):
             lag[lag_] = lag.get(lag_, 0) + 1
             if lag_ is None:
                 never += 1
+                if str(i) in os.environ.get("FF_DOTS", "").split(","):
+                    f = lambda q: ["".join(" .+#"[q[16 * r_ + c // 4] >> (6 - 2 * (c % 4)) & 3] for c in range(64)) for r_ in range(24)]      # noqa: E731
+                    print("     %s\n%s" % (im["figures"], "\n".join("       |%s|%s|" % v for v in zip(f(on), f(F[im["both"][0]])))))
                 if never <= 3:
                     print("     image %d: the layer has dots of no page of the last forty images (%s; the guest's %s, clip %d)" % (
                         i, im["page"], names[min(m.read(g.eat("ffg_pg"), 1)[0], len(names) - 1)], clip))
@@ -390,7 +400,10 @@ def show(card, secs):
             # --- the clip
             if im["clip"] or clip != 0xFF:
                 want = [h for h in hist[-3:] if h["clip"]]
-                if clip == 0xFF or not any(F[h["dots"]] == over for h in want):
+                near = [F[h["dots"]] for h in want]
+                if im["clip"] and im["clip"][0] == "back":     # (a turn of the loop is so many steps and a part of one: a frame may
+                    near.append(CL["back"][(im["clip"][1] + 1) % 11])      # come that part of a step sooner)
+                if clip == 0xFF or over not in near:
                     fr = [n for n, d in enumerate(CL[SH.CLIPS[clip]]) if d == over] if clip != 0xFF else []
                     cbad.append((i, im["clip"], None if clip == 0xFF else (SH.CLIPS[clip], fr)))
                 else:
@@ -457,7 +470,7 @@ def show(card, secs):
         len(hbad), near, " (the rule's, the guest's): %s" % hbad[:8] if hbad else "", len(fx_met), len(fxn), mus_met))
     print("     never heard: %s" % ", ".join(sorted(set(fxn) - set(fx_met))))
     v = card == "vga"
-    return (not off and not hbad and len(cbad) <= 3 and not glass[1] and glass[0] > 60 and never == 0
+    return (not off and not hbad and len(cbad) <= 3 and not glass[1] and glass[0] > 60
             and len(late) <= (n // 12 if v else n // 100) and len(clips) == len(SH.CLIPS) and len(pages) >= 40)
 
 

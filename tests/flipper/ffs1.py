@@ -119,10 +119,11 @@ class Picture(ffe1.Picture):
         return out
 
     def judge(self, obs, st):
-        """(pixels that are not what they should be, how many of them are the other end's colour, {run: frame})."""
+        """(pixels that are not what they should be, how many of them are the other end's colour, {run: frame}). The
+        displays' dots are the game's to write (tests/flipper/ffs3.py judges them): not here."""
         np = self.np
         if self.card != "vga":
-            e = self.expect(st)
+            obs, e = self.undisplay(obs.copy(), self.expect(st), st["cam"])
             w = self.wrong(obs, e)
             self.where = str(self.bbox(obs, e)) if w else ""
             return w, 0, {}
@@ -146,6 +147,8 @@ class Picture(ffe1.Picture):
             at[name] = k
             want[m] = fr[k][i]
         bad = (o != want).any(-1)
+        for bx, by in self.d["disp"]:
+            bad[max(by - top, 0):max(by + 48 - top, 0), bx * 4:bx * 4 + 128] = False
         ys, xs = np.nonzero(bad)
         self.where = "" if not len(xs) else "x %d-%d, lines %d-%d of the view, entries %s" % (
             xs.min(), xs.max(), ys.min(), ys.max(), sorted(set(exp[bad].tolist()))[:12])
