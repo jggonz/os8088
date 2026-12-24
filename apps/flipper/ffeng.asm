@@ -3116,7 +3116,7 @@ ffe_camera:
     test byte [ffe_set], FFS_PATH ; (the scripted path is a ball in play)
     jnz .vpath
     cmp word [ffs_state], FFST_PLAY
-    je .vgame
+    je .vplay
     call [ffe_camh]             ; (A TABLE'S OWN WORD for a ball that is not loose:
     jc .vgame1                  ; it moves, at AX; or DI, the line to look for)
     ; --- 3: no ball in play ----------------------------------------------------
@@ -3179,6 +3179,13 @@ ffe_camera:
     mov ah, al
     xor al, al
     jmp short .vhave
+.vplay:
+    cmp byte [ffe_camst], 0     ; (A TABLE'S WORD for one that comes into the view from
+    je .vgame                   ; above: the view waits for it to be in the zone)
+    mov ax, di
+    sub ax, [ffe_cam]
+    cmp ax, [bx + FFP_ZT]
+    jl .ret
 .vgame:
     mov ax, [ffs_vy]
 .vgame1:
@@ -3703,6 +3710,7 @@ ffe_fsubs:  dw 0
 ffe_fpit:   dw 0
 ffe_psubs:  dw 0
 ffe_camh:   dw ffe_camno        ; a table's word on the view of a ball that is not loose
+ffe_camst:  dw 0                ; ...and of one that is: not 0, the view does not go up to it
 ffe_ppit:   dw 0
 ; the path and the pole
 ffe_seg:    dw 0
