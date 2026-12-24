@@ -182,6 +182,8 @@ def compile_table(L=None):
         kick=dict(x=f8(B["kick_at"][0]), y=f8(B["kick_at"][1] * ASPECT)),
         displays=[list(d) for d in B["displays"]],
     )
+    if B["retry"]:                                         # a rule and no place: ksim.py's RETRY
+        table["retry"] = 1
     return table, blobs, B, F, rm
 
 

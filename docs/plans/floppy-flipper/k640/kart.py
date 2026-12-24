@@ -314,8 +314,9 @@ TAPE = (13, 134, 159, 149)                                 # the parts: nine on 
 keep(10, CHIPS[0][1] - 10, 156, MB + 7)                    # the bank and its gold
 keep(18, 233, 74, 268)                                     # its name
 keep(SH["x"] - 41, 224, SH["x"] + 41, 352)                 # the processor
-HX, HY0, HCELL = 281, 256, 10                              # its thermometer: 7 cells
-keepc(TOE, 7)
+HX, HY0, HCELL = SH["x"] + 50, 256, 10                            # its thermometer: 7 cells
+if TOE:
+    keepc(TOE, 7)
 keep(HX - 8, HY0 - 13, HX + 10, HY0 + 7 * HCELL + 5)
 keepc(SPK, SPK_R + 4)
 keep(10, 355, 92, 442)                                     # the drive, and the programs beside it
@@ -828,6 +829,8 @@ t.paint(sl, aa(q - 0.8), BLK), t.paint(sl, aa(q), C("beige", 0))                
 t.paint(sl, aa(np.abs(q + 0.7) - 0.6) * (q < 0), C("beige", 2))
 for k in range(4):                                         # with ribs under the tray, as such a moulding has
     x = TRAY[1][0] + 8 + 7 * k
+    if x > TRAY[0][0] - 3:
+        break
     P(x, TRAY[1][1] + 3 - 3 * k, x + 1, TRAY[1][1] + 9 - 3 * k, C("beige", 1))
 q = E.sd_poly(XM[sl], YM[sl], [T(p) for p in MOUTH])
 t.paint(sl, aa(q), C("chip", 0))
@@ -894,7 +897,7 @@ box_ = lambda x0, y0, x1, y1: np.maximum(E.sd_box(XM, YM, x0, y0 * A, x1, y1 * A
 edge_d = np.minimum(np.minimum(XM - 8, 312 - XM), (YM - 8 * A))
 fl *= 1 - 0.30 * E.smooth(26, 0, edge_d)
 fl *= 1 - 0.55 * E.smooth(7, 0, XM - CX0)                    # the case's left side is a wall: its shadow lies on the floor
-warm = 0.60 * np.exp(-box_(194, 244, 264, 330) / 18.0) + 0.45 * np.exp(-box_(176, 54, 304, 102) / 12.0) + \
+warm = 0.60 * np.exp(-box_(CPX - 37, 244, CPX + 33, 330) / 18.0) + 0.45 * np.exp(-box_(176, 54, 304, 102) / 12.0) + \
     0.45 * np.exp(-box_(96, 412, 224, 460) / 12.0) + 0.5 * np.exp(-box_(110, KBY, 210, 600) / 14.0)
 cool = 0.5 * np.exp(-np.hypot(np.maximum(280 - XM, 0) / 2.2, YM - 142 * A) / 22.0)
 for bx in ((CX0, CTOP, CX1, 41), (170, 45, 311, 110), (90, 408, 230, 469), (SPK[0] - 19, SPK[1] - 16, SPK[0] + 19, SPK[1] + 16),
@@ -1026,15 +1029,16 @@ t.rgb[m] = front_[m]                                      # it goes under the ca
 # ================================================================= 6. what the ball meets
 # ---- the processor: a ceramic body with a gold rim; its foot is a bell, and out of the bell's roof looks
 # the captive ball. Its shaft is a slot of dark glass (flat: the ball in it is a sprite)
-sl = mwin(176, 220, 276, 348)
+sl = mwin(176, 220, SH["x"] + 45, 348)
 dcp = shape(WALLS["shaft"], XM[sl], YM[sl])
 t.paint(sl, 0.55 * aa(np.roll(np.roll(dcp, 10, 0), 9, 1) - 0.5) * (dcp > 0), BLK)
 fx0, fx1 = SH["x"] - SH["half"], SH["x"] + SH["half"]
-q = np.hypot(XM[sl] - TOE[0] - 0.5, YM[sl] - (TOE[1] + 0.5) * A)                           # the pad its bent leg stands on
-t.paint(sl, aa(q - 6.2), BLK), t.paint(sl, aa(q - 5.2), C("gold", 1)), t.paint(sl, aa(np.abs(q - 4.7) - 0.5), C("gold", 2))
+if TOE:
+    q = np.hypot(XM[sl] - TOE[0] - 0.5, YM[sl] - (TOE[1] + 0.5) * A)                       # the pad its bent leg stands on
+    t.paint(sl, aa(q - 6.2), BLK), t.paint(sl, aa(q - 5.2), C("gold", 1)), t.paint(sl, aa(np.abs(q - 4.7) - 0.5), C("gold", 2))
 for j in range(250, 330, 4):                               # its legs
     for x0, x1 in ((fx0 - 4, fx0), (fx1, fx1 + 4)):
-        if x0 < fx0 and j > SH["foot"] - SH["knee"] - 6:   # (there the package itself runs out: its corner)
+        if TOE and x0 < fx0 and j > SH["foot"] - SH["knee"] - 6:   # (there the package itself runs out: its corner)
             continue
         P(x0, j, x1, j + 2, C("gold", 2)), P(x0, j + 1, x1, j + 2, C("gold", 1))
 t.paint(sl, aa(dcp), rq("plum", 0.30 + 0.16 * E.fbm(np.random.default_rng(9), 9, 3)[sl], sl), cover=True)
@@ -1124,11 +1128,12 @@ t.paint(s_, aa(E.sd_seg(XM[s_], YM[s_], T(at(0.10)), T(at(0.97))) - 0.75), C("be
 t.paint(s_, aa(E.sd_seg(XM[s_], YM[s_], T(at(0.20)), T(at(0.86))) - 0.6), C("blue", 2))
 t.paint(s_, aa(E.sd_seg(XM[s_], YM[s_], T(at(0.42)), T(at(0.58))) - 0.6), C("wall", 5))    # (its shutter)
 # ---- the package's corner: a leg of it, bent out and soldered down; a score where it leaves the body
-s_ = mwin(TOE[0] - 3, SH["foot"] - SH["knee"] - 4, fx0 + 8, TOE[1] + 3)
-q = shape(WALLS["shaft"], XM[s_], YM[s_])
-t.paint(s_, aa(q + 1.5) * (YM[s_] > (SH["foot"] - SH["knee"] - 1) * A + (XM[s_] - fx0) * 0.6), C("gold", 3))
-for k in range(3):
-    P(fx0 + 1 + k, SH["foot"] - SH["knee"] - 1 + 2 * k, fx0 + 3 + k, SH["foot"] - SH["knee"] + 2 * k, C("gold", 1))
+if TOE:
+    s_ = mwin(TOE[0] - 3, SH["foot"] - SH["knee"] - 4, fx0 + 8, TOE[1] + 3)
+    q = shape(WALLS["shaft"], XM[s_], YM[s_])
+    t.paint(s_, aa(q + 1.5) * (YM[s_] > (SH["foot"] - SH["knee"] - 1) * A + (XM[s_] - fx0) * 0.6), C("gold", 3))
+    for k in range(3):
+        P(fx0 + 1 + k, SH["foot"] - SH["knee"] - 1 + 2 * k, fx0 + 3 + k, SH["foot"] - SH["knee"] + 2 * k, C("gold", 1))
 
 # ---- the drive's wedge: its plate and two screws
 text(15, 440, "A", C("wall", 5)), P(21, 440, 27, 441, C("wall", 3)), P(21, 442, 25, 443, C("wall", 3))
@@ -1635,9 +1640,19 @@ t.stamp(x, TBY + 5, m_, BLK), lab.__setitem__((slice(TBY + 5, TBY + 12), slice(x
 rAny = lamps("anykey", 1, YE, (122, 100, 56), breathe(14, 0.0), 90, "waiting for a key")
 bx0, bx1, by0, by1 = BARX[0] + 3, BARX[1] - 4, KBY + 6, KBY + 20
 P(bx0, by0, bx1, by1, C("gold", 4)), lab.__setitem__((slice(by0, by1), slice(bx0, bx1)), rAny)
-m_ = E.text_mask("PRESS ANY KEY", F5)
-x = (bx0 + bx1) // 2 - m_.shape[1] // 2
-t.stamp(x, by0 + 4, m_, C("beige", 0)), lab.__setitem__((slice(by0 + 4, by0 + 11), slice(x, x + m_.shape[1])), np.where(m_, 0, rAny))
+NUB = B_["nub"]                                           # the pointing stick stands in the bar's middle: the words part for it
+BARW = [("PRESS ANY KEY", (bx0 + bx1) // 2)] if not NUB else [("PRESS", (bx0 + int(NUB[0][0]) - 4) // 2), ("ANY KEY", (int(NUB[0][0]) + 6 + bx1) // 2)]
+for s_, x in BARW:
+    m_ = E.text_mask(s_, F5)
+    x -= m_.shape[1] // 2
+    t.stamp(x, by0 + 4, m_, C("beige", 0)), lab.__setitem__((slice(by0 + 4, by0 + 11), slice(x, x + m_.shape[1])), np.where(m_, 0, rAny))
+if NUB:
+    (nx_, ny_), nr = NUB
+    s_ = bwin([NUB[0]], nr + 3)
+    q = np.hypot(XM[s_] - nx_, YM[s_] - ny_ * A)
+    t.paint(s_, aa(q - nr - 1.6), BLK), t.paint(s_, aa(q - nr), C("red", 2), cover=True)
+    t.paint(s_, aa(np.hypot(XM[s_] - nx_ + 0.6, YM[s_] - ny_ * A + 0.8) - nr * 0.45), C("red", 3))
+    lab[np.hypot(XW - nx_, YW - ny_ * A) < nr + 1.6] = 0
 rSv = lamps("save", 1, GR, (54, 62, 44), breathe(8, 0.1), 80, "the ball save: a line of light round the bar, and two on the board above")
 for x0, y0, x1, y1 in ((bx0 - 1, by0 - 2, bx1 + 1, by0 - 1), (bx0 - 1, by1 + 1, bx1 + 1, by1 + 2), (bx0 - 2, by0 - 1, bx0 - 1, by1 + 1), (bx1 + 1, by0 - 1, bx1 + 2, by1 + 1)):
     lab[y0:y1, x0:x1] = rSv
@@ -1648,7 +1663,7 @@ rSp = lamps("speaker", 3, (236, 208, 160), (74, 60, 52), [[max(0.0, 1 - abs((f %
             "the cone, from the middle out: lit in turn when it throws the ball; steady at a third from SOUND 1")
 sl = bwin([SPK], SPK_R, "w")
 q = np.hypot(XW[sl] - SPK[0], YW[sl] - SPK[1] * A)
-for k, (a, b) in enumerate(((4.0, 5.9), (7.0, 8.9), (SPK_R - 5.0, SPK_R - 3.1))):
+for k, (a, b) in enumerate([(u * SPK_R / 15.0, v * SPK_R / 15.0) for u, v in ((4.0, 5.9), (7.0, 8.9), (10.0, 11.9))]):   # (of one 15 across)
     t.label(sl, (q >= a) & (q < b), rSp + k)
 s_ = bwin([SPK], 7)
 X, Y = XM[s_] - SPK[0], YM[s_] - SPK[1] * A

@@ -251,7 +251,8 @@ def records():
     ps = {q: C.sling(q) for q in ("rest", "kick", "back")}
     add("sling", "box", "FAST", "EV SLING", ps, box8(63, 477, 95.9, 519), play={0: [["kick", 0.11], ["rest", None]], 2: [["kick", 0.09], ["back", 0.06], ["rest", None]]}, drop="back")
     ps = {q: C.speaker(q) for q in ("rest", "out", "inn")}
-    add("speaker", "box", "FAST", "EV SPEAKER (never before a SOUND card)", ps, box8(k.SPK[0] - 11.8, k.SPK[1] - 10.8, k.SPK[0] + 11.8, k.SPK[1] + 10.8),
+    sr = 11.8 if k.SPK_R == 15 else 0.8 * k.SPK_R + 1
+    add("speaker", "box", "FAST", "EV SPEAKER (never before a SOUND card)", ps, box8(k.SPK[0] - sr, k.SPK[1] - sr + 1, k.SPK[0] + sr, k.SPK[1] + sr - 1),
         play={0: [["out", 0.09], ["rest", None]], 1: [["out", 0.09], ["inn", 0.06], ["rest", None]], 2: [["out", 0.09], ["inn", 0.06], ["out", 0.06], ["rest", None]]},
         drop="inn", note="VGA: its rings are the lamps `speaker`, lit in the poses")
     ps = {q: C.switch(q) for q in ("on", "mid", "slam", "off")}
@@ -313,7 +314,7 @@ def records():
     lamp("drive_in", C.l_drive_in, None, "as `drive`", box8(14, 351.2, 28, 364.0), kind="box", note="the same lamp's arrow in the drive's open top")
     lamp("boot", C.l_boot, None, "progs = 31 and cards[0] = 3", box8(46, 429, 88, 438), kind="box")
     lamp("heat", lambda v: C.l_heat(0, v), C.AT["heat"][1], "heat x 7 / HEAT_MAX > i; the top one blinks", C.AT["heat"][0], drop="on a Hercules short of room: the display has the bar too")
-    lamp("extra", C.l_extra, None, "xlit", box8(222, 235, 238, 244), kind="box")
+    lamp("extra", C.l_extra, None, "xlit", box8(k.CPX - 9, 235, k.CPX + 7, 244), kind="box")
     lamp("sign", C.l_sign, None, "cards[2] = 3, or found = 24", box8(k.NX - 1, k.NY - 1, k.NX + 47, k.NY + 15), kind="box", drop="first of all")
     lamp("save", C.l_save, None, "save_t", box8(112, 576, 208, 577), kind="box", note="one line over the bar")
     add("fan", "box", "AMBIENT", "always; it blows from the start", {"f%d" % j: C.fan(j) for j in range(3)}, box8(278, 110, 310, 170), cards=two,
@@ -866,7 +867,7 @@ def table_picture(card, ground, video):
                         yy_ = int((y + 2 * j) * HY)
                         b[yy_:yy_ + (3 if hi else 1), (x + 2 * i) * 2:(x + 2 * i) * 2 + (3 if hi else 2)] = 1
     p = ball(card)
-    for x, y in ((184, 300), (229, 316)):
+    for x, y in ((184, 300), (k.CPX - 2, 316)):
         lay(card, b, p, (x - 8) * card.sx, int(round((y - 6.5) * card.sy)))
     return b
 

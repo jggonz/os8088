@@ -14,6 +14,7 @@ float layout the owner played; MODEL.md lists what has moved since and why.
 """
 import copy
 import math
+import os
 
 W, H, ASPECT = 320, 600, 1.2
 BALL_R = 8.0
@@ -38,9 +39,73 @@ def hub_end(q, piv, r=5.1):
     return (round(ex, 2), round(ey / ASPECT, 2))
 
 
-def layout():
-    """The numbers a tuning run may change, then everything built from them."""
-    return dict(
+# THE TUNING ROUND's changes (TUNING.md), each to stand alone and to combine. TAKEN names what the table has: "now", one
+# letter, or some with a plus between, as "A+B". This is the one line to change; then the rebuild chain MODEL.md lists.
+TAKEN = "now"
+
+
+def hubs_in(d, s):
+    for n, q in (("left", s), ("right", -s)):
+        (ax, ay), (bx, by) = d["flippers"][n]
+        d["flippers"][n] = ((ax + q, ay), (bx + q, by))
+
+
+def tune_a(d):
+    """The bottom flippers 2 nearer each, 23 between them for a ball of 16: half way to Event Horizon's 19."""
+    hubs_in(d, 2)
+
+
+def tune_a2(d):
+    """...and 4 nearer each: Event Horizon's own opening."""
+    hubs_in(d, 4)
+
+
+def tune_b(d):
+    """The processor 8 to the right, and the corner that stood out into the channel (the lip) gone."""
+    s = d["shaft"]
+    s["x"], s["peak"], s["toe"] = s["x"] + 8, s["peak"] + 8, None
+
+
+def tune_c(d):
+    """The way into the memory: the loading tray 10 shorter, the speaker a fifth smaller, a little down and to the left."""
+    d["tray"], d["speaker"], d["speaker_r"] = [(56, 338), (34, 348)], (103, 356), 12.0
+
+
+def tune_d(d):
+    """A rubber pointing stick on the keyboard, in the middle under the gap."""
+    d["nub"] = ((160, 589), 3.0)
+
+
+def tune_e(d):
+    """RETRY, a rule and no place."""
+    d["retry"] = 1
+
+
+CHANGES = dict(A=tune_a, A2=tune_a2, B=tune_b, C=tune_c, D=tune_d, E=tune_e)
+# what the page says of each (page/ktune.page.js), and which cannot go together. `rule`: it is in the model and not in
+# the table's shape or picture, so it needs no picture of its own
+ABOUT = dict(
+    A=dict(what="Narrower gap, half way", more="Bottom flippers 2 closer each side: 23 between them, not 27"),
+    A2=dict(what="Narrower gap, all the way", more="4 closer each side: 19, the same as Event Horizon"),
+    B=dict(what="Processor to the right, its lip gone", more="8 to the right, so a falling ball misses the gap without the lip"),
+    C=dict(what="Easier way into the memory", more="A shorter disk tray, and a speaker a little smaller and lower"),
+    D=dict(what="A pointing stick under the gap", more="A red rubber stick on the keyboard: a ball straight down can bounce back up"),
+    E=dict(what="Rule: RETRY", more="Once a ball, one that falls straight through the gap is served again", rule=dict(retry=1)))
+CLASH = [dict(pair=["A", "A2"], why="Not both: they are two sizes of one change. Turn the other off first")]
+
+
+def combos():
+    """Every combination that has a picture of its own."""
+    import itertools
+    shape = [n for n in CHANGES if "rule" not in ABOUT[n]]
+    out = [c for n in range(1, len(shape) + 1) for c in itertools.combinations(shape, n)]
+    return ["now"] + ["+".join(c) for c in out if not any(set(q["pair"]) <= set(c) for q in CLASH)]
+
+
+def layout(name=None):
+    """The numbers a tuning run may change, then everything built from them. name: as TAKEN, which it is by default
+    ($K640_LAYOUT says otherwise for one run)."""
+    d = dict(
         slot_x=list(SLOT_X), slot_r=2.0, slot_y=(46, 128), slot_foot=[128, 106, 108, 130, 120], duct=(188, 152), gate=(76, 84),
         lid=((168, 44), (312, 40)),
         bus_y=24, bus=(24, 152), bus_line=38, drop_y=44,
@@ -72,7 +137,13 @@ def layout():
         launch=[(160, 566), (160, 480), (236, 440), (236, 430), (250, 424), (306, 370), (306, 44), (300, 24), (152, 24)],
         load=[(18, 405), (4, 396), (4, 30), (24, 24)],
         wait=(160, 566),
+        retry=0,                                         # a RULE: a ball that falls between the bottom flippers and was over neither is served again, once a ball
+        nub=None,                                        # a rubber pointing stick on the keyboard, under the gap: ((x, line), radius)
     )
+    name = name or os.environ.get("K640_LAYOUT") or TAKEN
+    for c in name.split("+") if name != "now" else ():
+        CHANGES[c](d)
+    return d
 
 
 def build(L=None):
@@ -116,6 +187,9 @@ def build(L=None):
     wall("lane", L["lane"] + [end], r=1.5)
     end = hub_end(L["slide"][-1], F["right"][0])
     wall("slide", L["slide"] + [end, (222, 610), (330, 610), (330, 446)], r=1.5, closed=True)
+    if L["nub"]:
+        (x, y), r = L["nub"]
+        wall("nub", [(x, y), (x, y + 0.1)], r=r, mat=RUBBER)
     chips = [(L["chip0"][0] + L["chip_pitch"][0] * c, L["chip0"][1] + L["chip_pitch"][1] * r)
              for r in range(3) for c in range(8)]
     L.update(walls=A, chips=chips)

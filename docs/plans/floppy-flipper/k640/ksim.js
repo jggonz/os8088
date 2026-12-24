@@ -155,6 +155,7 @@
     this.tilted = 0;
     this.last_bonus = 0;
     this.bonus_hold = 0;
+    this.clean = 0; // RETRY (a table that has it): this fall, the ball has been over neither bottom flipper
   };
 
   P.steps_a_frame = function () { return this.turbo ? this.K.STEPS_TURBO : this.K.STEPS; };
@@ -442,10 +443,12 @@
     if (b !== this.band) {
       this.band = b;
       this.fside = [0, 0, 0, 0];
+      this.clean = b === 3 && this.vy > 0 ? 1 : 0;
     }
     if (b === 3) {
       this.flipper_hit(0);
       this.flipper_hit(1);
+      if (this.fside[0] || this.fside[1]) this.clean = 0;
     } else if (b) {
       this.flipper_hit(b + 1);
     }
@@ -828,7 +831,7 @@
         if (S.turbo) turbo_off(S);
         if (S.mode === BOOTED && !S.tilted) {
           S.emit(EV.SAVED);
-        } else if (S.save_t && !S.tilted) {
+        } else if ((S.save_t || S.T.retry && S.clean && !S.saved) && !S.tilted) {
           S.save_t = 0;
           S.saved = 1;
           S.emit(EV.SAVED);
