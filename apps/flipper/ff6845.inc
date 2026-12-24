@@ -513,9 +513,11 @@ ffv_sbox:
     ret
 
 ; ffv_leave - the view is about to be [ffv_new]'s: a sprite owed to the glass is
-; paid in that view alone, so its lines in rows the view leaves are not held.
-; Clobbers AX, BX, DX, SI, DI
+; paid in that view alone, so its lines in rows the view leaves are not held. Nor are
+; a display's that a page kept back still owes (115.6, 105.7). Clobbers AX, BX, DX,
+; SI, DI
 ffv_leave:
+    call ffv_dtrim
     xor di, di
 .s:
     cmp di, [ffv_gln]
@@ -2407,6 +2409,10 @@ ffv_fresh:
 ; into the ring. A line that crosses the ring's end goes by ffv_wrun.
 ; Ancestor: ffv_wrow's lines, for a part of their bytes. Clobbers everything
 ; but DS
+; ALL OF IT TOP DOWN, as the beam goes (FLIPPER-SPEC 105.6): the sprites are a list in
+; that order; the display's rows go before the first that begins below them, and the
+; ball's boxes as soon as all that is left begins below those (ffv_clear). The display
+; was last, and the ball behind everything when any of it began above
 ; -----------------------------------------------------------------------------
 ffv_posew:
     mov ax, [ffv_vt]            ; (the ring holds the view FFV_BALLC was told)
@@ -2414,13 +2420,20 @@ ffv_posew:
     mov ax, [ffv_vb]
     mov [ffv_whi], ax
     mov word [ffv_fi], 0
+    mov word [ffv_dhad], 0      ; (and [ffv_bask])
+    call .next
 .f:
     mov bx, [ffv_fi]            ; (what a write meets may be put on the end)
     cmp bx, [ffv_gln]
     jae .fe
-    inc word [ffv_fi]
     mov bl, [ffv_gl + bx]
     xor bh, bh
+    mov si, bx
+    shl si, 1
+    mov ax, [si + ffv_sy0]      ; (a loose thing's is 0FFFFh)
+    cmp [ffv_nxt], ax           ; THE DISPLAY'S PLACE OR THE BALL'S is above this one:
+    jb .due                     ; one look a sprite, which are lamps by the dozen
+    inc word [ffv_fi]
     mov byte [ffv_gin + bx], 0
     cmp byte [ffv_gowe + bx], 0
     je .f
@@ -2437,12 +2450,77 @@ ffv_posew:
     jae .fbox
     call ffv_lglass
     jmp short .f
+.due:                           ; AX = the sprite's first line
+    cmp byte [ffv_dhad], 0
+    jne .ask
+    cmp word [ffv_pp + FV_DOWE + 2], 0
+    je .ask
+    cmp ax, [ffv_pp + FV_DOWE]
+    jb .ask
+    call .disp
+    jmp short .due2
+.ask:
+    mov di, [ffv_fi]
+    call .ball                  ; (a loose thing may yet be in its way: asked for again
+    inc byte [ffv_bask]         ; where they begin, and no more)
+.due2:
+    call .next
+    jmp .f
+.next:                          ; [ffv_nxt] = the line before the first of the two that
+    mov ax, 0FFFFh              ; are still to come. Clobbers AX, DX
+    cmp word [ffv_nbox], 0
+    je .nb
+    cmp byte [ffv_bask], 1
+    ja .nb
+    mov ax, 0FFFEh
+    je .nb
+    mov ax, [ffv_bx0 + BX_Y]    ; (the lower of the boxes' ends)
+    add ax, [ffv_bx0 + BX_H]
+    cmp word [ffv_nbox], 2
+    jb .n1
+    mov dx, [ffv_bx1 + BX_Y]
+    add dx, [ffv_bx1 + BX_H]
+    cmp ax, dx
+    jae .n1
+    mov ax, dx
+.n1:
+    dec ax
+.nb:
+    cmp byte [ffv_dhad], 0
+    jne .nd
+    cmp word [ffv_pp + FV_DOWE + 2], 0
+    je .nd
+    mov dx, [ffv_pp + FV_DOWE]
+    dec dx
+    cmp dx, ax
+    jae .nd
+    mov ax, dx
+.nd:
+    mov [ffv_nxt], ax
+    ret
 .fe:
+    mov di, [ffv_gln]
+    call .ball
     mov word [ffv_gln], 0
     mov word [ffv_fi], 0
-    mov dx, [ffv_pp + FV_DOWE + 2] ; the display's rows: picture to glass
+    mov byte [ffv_nowed], 0
+    call .disp
+    ret
+.ball:                          ; what is left, from place DI of the list: all of it
+    cmp word [ffv_nbox], 0      ; below the ball? Then the ball
+    je .br
+    call ffv_clear.s
+    jc .br
+    jmp ffv_boxes
+.br:
+    ret
+.disp:                          ; the display's rows, once: picture to glass
+    mov dx, [ffv_pp + FV_DOWE + 2]
     or dx, dx
     jz .done
+    cmp byte [ffv_dhad], 0
+    jne .done
+    inc byte [ffv_dhad]
     ; A PAGE THAT CHANGES OVER is made in the picture first, over as many images as it
     ; takes, and put on the glass at one go when no row of it waits (FLIPPER-SPEC 115.6):
     ; not where the view moves, a clip plays, or it has had FV_DHOLD images
@@ -2465,7 +2543,6 @@ ffv_posew:
     mov ax, [ffv_pp + FV_DOWE]
     call ffv_dpay
 .done:
-    mov byte [ffv_nowed], 0
     ret
 
 ; ffv_dpay - the display's card rows from line AX to line DX that have a span
@@ -2538,6 +2615,7 @@ ffv_dpay:
 ; a row that changed is composed again (FFV_BALLC's idle test). Two glass
 ; displays show the one canvas; the one the view shows is the one written.
 ; =============================================================================
+%define FD_WHOLE2               ; (the other display a line at a time too: 105.5)
 %if FV_KIND = FFK_CGA
  %define FD_CGA
  %define FV_DMODE fd_cga_mode
@@ -2756,6 +2834,16 @@ ffv_v_dshow:
 .out:
     mov al, [fd_play]           ; (the clip's state, and the rows still
     mov ah, [fd_nd]             ; waiting on both displays: the engine's
+%ifdef FD_HERC
+    cmp ah, 1                   ; (images running that the display shown has owed
+    sbb bl, bl                  ; some: FFV_DLATE's, in a chase)
+    not bl
+    and [ffv_dold], bl
+    cmp byte [ffv_dold], FV_DCAGE
+    jae .aged
+    inc byte [ffv_dold]
+.aged:
+%endif
     add ah, [fd_nd2]            ; director's)
 ..@ffv_t_disp1:
     FF_VERB_OUT
@@ -2781,9 +2869,27 @@ ffv_v_dlate:
     je .no
     cmp byte [ffv_dlv], 0       ; ONE CALL AN IMAGE writes the display shown:
     jne .no                     ; what it writes is owed to the glass, and
-    mov byte [ffv_dlv], 1       ; paid after the sync - in the next frame's
-    cmp cx, 2 * FV_RL           ; time, where a view that moves two rows or
-    jae .no                     ; more has its own rows to write
+    mov byte [ffv_dlv], 1       ; paid after the sync, in the next frame's time
+    cmp cx, 2 * FV_RL           ; - where a view that moves two rows or more has
+%ifndef FD_HERC                 ; its own rows to write. (The Hercules's images
+    jae .no                     ; have the time since 90, and its price of a line has
+%else                           ; the glass's part in it, ffv_dbud: ONE LINE then, or
+    mov cx, 0FFFFh              ; the score. Two were 30k to 75k clocks of glass in the
+    jb .cap                     ; next image, and that one was late: 105.5. So it
+    xor cx, cx                  ; goes when rows have waited FV_DCAGE images, with
+    cmp byte [ffv_dold], FV_DCAGE ; FV_DCRES to spare)
+    jb .cap
+    mov cx, ax
+    sub cx, FV_DCRES
+    jae .cap0
+    xor cx, cx
+.cap0:
+    cmp cx, FV_DCHASE
+    jbe .cap
+    mov cx, FV_DCHASE
+.cap:
+    mov [ffv_dcap], cx
+%endif
     or dx, dx
     jnz .no
     stc
@@ -2811,6 +2917,10 @@ ffv_v_dlate:
 .held:
 ..@ffv_t_dlate1:
     FF_VERB_OUT
+
+FV_DCHASE   equ 7 * (FD_ROWB + FD_ROWC) ; (the score's seven rows, whole)
+FV_DCRES    equ 40              ; (ffv_dbud's units, 292 clocks)
+FV_DCAGE    equ 9               ; images, a third of a second (the first has 1)
 
 ; ffv_dblank - both displays black IN THE PICTURE (a way of writing lines
 ; leaves the lines it does not write as they are), and the one in view owed
@@ -3118,7 +3228,7 @@ ffv_v_ballc:
     and bx, ~1
     sub bx, ax
     cmp bx, FV_BW
-    ja .two
+    ja .meet
     mov ax, [ffv_o + SP_Y0]
     mov bx, [ffv_n + SP_Y0]
     cmp ax, bx
@@ -3135,7 +3245,7 @@ ffv_v_ballc:
     mov [ffv_u + SP_Y1], cx
     sub cx, ax
     cmp cx, FV_BL
-    ja .two
+    ja .meet
     mov ax, [ffv_o + SP_B]      ; the union's last byte, for its width
     cmp ax, [ffv_n + SP_B]
     jae .u4
@@ -3153,7 +3263,10 @@ ffv_v_ballc:
     mov ax, [ffv_n + SP_Y0]
     cmp ax, [ffv_o + SP_Y0]
     jb .nfirst
-    mov si, ffv_o
+.meet:                          ; (THEY MEET, and the box round both is no buffer's:
+    mov si, ffv_o               ; the old one first, whichever is the upper. After the
+                                ; new it put the table over what of the ball they
+                                ; share: FLIPPER-SPEC 105.4)
     mov di, [ffv_bs0]
     mov bx, [ffv_bp0]
     call ffv_mkbox
@@ -3198,6 +3311,12 @@ ffv_v_ballc:
     mov [ffv_ounder], al
     xor al, al                  ; near the view's top: this box goes first,
     mov bx, [ffv_bx0 + BX_Y]    ; interrupts off
+    cmp word [ffv_nbox], 2      ; (the second may be the upper)
+    jne .up1
+    cmp bx, [ffv_bx1 + BX_Y]
+    jbe .up1
+    mov bx, [ffv_bx1 + BX_Y]
+.up1:
     sub bx, [ffv_vt]
     cmp bx, FV_TOPG
     jae .out
@@ -3746,14 +3865,10 @@ ffv_v_ballw:
     FF_VERB_IN
     cld
 ..@ffv_t_boxw0:
-    cmp byte [ffv_nowed], 0     ; the sprites and the display first - unless
-    je .box                     ; ALL OF THEM BEGIN BELOW THE BALL (ffv_clear):
-    call ffv_clear              ; then THE BALL FIRST, as the beam comes to
-    jc .owed                    ; it. Three flippers' lines are 26k to 48k
-    call ffv_boxes              ; clocks, and behind them a ball in the view's
-.owed:                          ; upper half was written after the beam had
-..@ffv_t_posew0:                ; passed it - the old ball stood a refresh
-    call ffv_posew              ; under the new view (FLIPPER-SPEC 52)
+    cmp byte [ffv_nowed], 0     ; what is owed, top down, the ball in its place
+    je .box                     ; (FLIPPER-SPEC 52, 105.6: three flippers' lines are
+..@ffv_t_posew0:                ; 26k to 48k clocks, and a ball behind them was
+    call ffv_posew              ; written after the beam had passed it)
 ..@ffv_t_posew1:
 .box:
     call ffv_boxes
@@ -3779,15 +3894,12 @@ ffv_boxes:
 .x:
     ret
 
-; ffv_clear - CF = 0 when everything owed to the glass - a sprite's box, the
-; display's rows - BEGINS BELOW the ball's boxes: none of it has a line in
-; them (its box holds their new lines under it, so those go first), and the
-; beam reaches the ball before any of it. By lines alone. Clobbers AX, BX,
-; CX, DX, SI, DI
+; ffv_clear.s - CF = 0 when everything still owed to the glass - a sprite's box, from
+; place DI of the list on, the display's rows - BEGINS BELOW the ball's boxes (there is
+; one): none of it has a line in them (its box holds their new lines under it, so those
+; go first), and the beam reaches the ball before any of it. By lines alone. Clobbers
+; AX, BX, CX, DX, SI, DI
 ffv_clear:
-    cmp word [ffv_nbox], 0
-    je .meets                   ; (no box: nothing to put first)
-    xor di, di
 .s:
     cmp di, [ffv_gln]
     jae .disp
@@ -3802,6 +3914,8 @@ ffv_clear:
     jc .meets
     jmp short .s
 .disp:
+    cmp byte [ffv_dhad], 0      ; (a page that is kept back is not to come)
+    jne .none
     cmp word [ffv_pp + FV_DOWE + 2], 0
     je .none
     mov ax, [ffv_pp + FV_DOWE]
@@ -4046,8 +4160,12 @@ ffv_gowe:   times FFJ_MAXSPR2 db 0 ; ...and whether the glass is owed it
 ffv_nspr:   dw 0                ; sprites this card has
 ffv_stale:  db 0                ; the picture is behind for some sprite
 ffv_dhold:  db 0                ; images a page that changes over may still be kept off it
+ffv_dold:   db 0                ; images that rows of the display shown have waited
+ffv_dhad:   db 0                ; the display's rows have had their turn after this sync,
+ffv_bask:   db 0                ; ...and how often the ball has been asked for
 ffv_dmore:  db 0                ; ...rows of it are still to come from the engine
     align 2, db 0
+ffv_nxt:    dw 0                ; the line of what is owed that the next of those is due at
 ffv_dhv:    dw 0                ; ...the view's first line when it began
 ffv_nowed:  db 0                ; lines are owed to the glass
     align 2, db 0

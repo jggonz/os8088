@@ -216,6 +216,12 @@ fd_pflags:  db 0                ; FDP_*
 fd_cur:     db 0                ; the row fd_write starts at
 fd_nd0:     db 0                ; dirty rows as its call began
 fd_skip:    db 0                ; the first group a call left waiting (FD_GROUPS)
+%ifdef FD_WHOLE2
+fd_min:     dw 0                ; the least a waiting group of the display shown takes,
+fd_min2:    dw 0                ; ...of the other's, and how many rows waited
+fd_nm2:     db 0                ; when that was looked at
+fd_nm:      db 0
+%endif
 fd_starve:  db 0                ; calls in a row that wrote nothing (FD_GROUPS)
 fd_nof:     db 0                ; the caller's: 1 - this call may not run over
                                 ; its budget, so no group that has waited is
@@ -472,6 +478,10 @@ fd_swap:
     mov [fd_cur], cl            ; (both begin at the top again)
     mov [fd_cur2], cl
     mov [fd_starve], cl
+%ifdef FD_WHOLE2
+    mov [fd_min], cx            ; (what waits is not what it was: looked at anew)
+    mov [fd_min2], cx
+%endif
     ret
 %endif
 
@@ -1415,6 +1425,9 @@ fd_write:
     mov bl, [bx + fd_gs]        ; (a group is begun at its first row)
     mov [fd_cur], bl
     mov byte [fd_skip], 0xFF    ; (no group has waited yet)
+%ifdef FD_WHOLE2
+    mov word [fd_min], 0xFFFF   ; (the least a group that waits would take)
+%endif
     shl bx, 1                   ; BX = the row x 2
     mov cx, 2 * FD_ROWS         ; ...and where this stretch ends
 .row:
@@ -1459,6 +1472,12 @@ fd_write:
     mov byte [fd_starve], 0     ; (its turn is had)
     jmp short .fits
 .wait:
+%ifdef FD_WHOLE2
+    cmp bp, [fd_min]
+    jae .wm
+    mov [fd_min], bp
+.wm:
+%endif
     cmp byte [fd_skip], 0xFF    ; it waits, whole
     jne .sk
     mov ax, bx
@@ -1520,6 +1539,10 @@ fd_write:
     mov [fd_bl], dx             ; (...and what is left, for fd_write2)
     pop es
     pop bp
+%ifdef FD_WHOLE2
+    mov al, [fd_nd]
+    mov [fd_nm], al
+%endif
     mov al, [fd_nd0]
     sub al, [fd_nd]
     mov ah, 0                   ; (MOV: the flags are the SUB's. An XOR made
@@ -1552,7 +1575,104 @@ fd_write:
 ; Clobbers AX, BX, CX, DX, SI, DI
 ; -----------------------------------------------------------------------------
 fd_write2:
+%ifndef FD_WHOLE2
     FD_WROWS fd_span2, fd_rdst2, fd_nd2, fd_cur2, fd_seg2, fd_tcv, fd_rowv
+%else
+; BUT A LINE THAT IS BEGUN IS FINISHED (the includer defines FD_WHOLE2; FLIPPER-SPEC
+; 105.5): the view may come to this display before the next call that has time, and a
+; line half made would come into it. So a group of rows (fd_ge) is begun only when the
+; budget covers what of it is dirty; one that does not fit is left for a later call and
+; the next is tried
+    mov dx, ax                  ; DX = the budget left
+    mov [fd_bl], ax
+    mov al, [fd_nd2]
+    or al, al
+    jz .none
+    cmp dx, [fd_min2]           ; NOTHING FITS, as the last look had it and no row has
+    jae .look                   ; come since (a look is 5k clocks)
+    cmp al, [fd_nm2]
+    jne .look
+    xor al, al
+    ret
+.look:
+    mov [fd_nd0], al
+    mov word [fd_min2], 0xFFFF
+    push bp
+    push es
+    mov es, [fd_seg2]
+    xor bx, bx                  ; BX = the row x 2
+.row:
+    xor bp, bp                  ; BP = what the group's dirty rows cost, from this
+    mov si, bx                  ; one to its end
+    shr si, 1
+    mov al, [si + fd_ge]
+    xor ah, ah
+    shl ax, 1
+    mov si, ax                  ; SI = the row past the group, x 2
+    push bx
+.gc:
+    mov ax, [bx + fd_span2]     ; AL = first, AH = last (FFh: clean)
+    or ah, ah
+    js .gn
+    sub ah, al
+    mov al, ah
+    xor ah, ah
+    add ax, FD_ROWC + 1
+    add bp, ax
+.gn:
+    inc bx
+    inc bx
+    cmp bx, si
+    jb .gc
+    pop bx
+    or bp, bp
+    jz .skip
+    cmp dx, bp
+    jae .fits
+    cmp bp, [fd_min2]           ; (the least that waits)
+    jae .skip
+    mov [fd_min2], bp
+    jmp short .skip
+.fits:
+    sub dx, bp
+.gw:
+    mov ax, [bx + fd_span2]
+    or ah, ah
+    js .gwn
+    sub ah, al
+    inc ah                      ; AH = its bytes
+    mov word [bx + fd_span2], 0xFF10
+    push si
+    mov si, bx
+    shl si, 1
+    shl si, 1
+    shl si, 1
+    add si, fd_tcv
+    mov di, [bx + fd_rdst2]
+    call [fd_rowv]
+    pop si
+    dec byte [fd_nd2]
+.gwn:
+    inc bx
+    inc bx
+    cmp bx, si
+    jb .gw
+.skip:
+    mov bx, si
+    cmp bx, 2 * FD_ROWS
+    jb .row
+    mov [fd_bl], dx
+    pop es
+    pop bp
+    mov al, [fd_nd2]
+    mov [fd_nm2], al
+    sub al, [fd_nd0]
+    neg al
+    xor ah, ah
+.none:
+    or al, al                   ; (rows written)
+    ret
+%endif
 %endif
 
 ; FD_SPAN - a row writer's head, from fd_write's registers: BP = the

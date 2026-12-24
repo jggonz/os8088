@@ -3117,12 +3117,14 @@ frame, mean / 95th / worst):
   2k clocks of their sync before: its rows written into the picture in spare
   time are paid to the glass after the next sync. Held down by: one call an
   image for the display shown on the 6845 cards, none when the view moves
-  two rows or more with a ball in play.
+  two rows or more with a ball in play. (Since section 90 a chase's images have
+  the time, and on the Hercules that rule is gone: 105.5. The CGA keeps it.)
 - **The Hercules, one arrival in a clip** (4 images of 1,475; 6 in an earlier
   run): a wormhole's
   camera goes to the other display at 28 lines an image, the display it
   arrives at wants the clip's every row, and the images of that move have
-  seven scroll rows each and no time. It is right three images after the
+  seven scroll rows each and had no time, as the rows were written then (105.5
+  has what they have now). It is right three images after the
   view stops. The tree before does the same (4 to 7 images).
 - **Not run on a real VGA or in 86Box**, where the owner saw the faults. The
   floor above is the part that does not depend on a frame having time.
@@ -7442,7 +7444,94 @@ In play a hold cannot be cut. `ffkpage.js` now tells the page. No limit was move
 |---|---|---|
 | images never the page's (runs) | 39, 73, 73, 95 | 0 in seven |
 | behind by more than half a second, images | 39 to 139 | 0 |
-| late frames of 5,508 | 40, 47, 48, 56 | 48 to 60 |
+| late frames of 5,508 | 40, 47, 48, 56 | 48 to 60; 53, 54, 65, 65, 75 with 105.5 and 105.6 |
+
+### 105.4 The ball's two boxes, when they meet (the CGA and the Hercules)
+
+640K's played game had one wrong image of 1,199 in about one run in four: two of the ball's pixels
+gone. `FFV_BALLC` makes one box of the ball's old place and its new one when they meet, unless the
+box round both is no buffer's: 12 bytes by 24 rows. Then it makes two and wrote the upper one first,
+as it does for two that are apart. A blur frame that has gone six addresses left from an odd one
+shares a word with its old place and the union is 14 bytes. The old place's box, written second, put
+the table back over what the ball has in that word.
+
+When they meet the old one is written first, whichever is the upper; the test for a box near the
+view's top looks at the higher of the two. 16 bytes a module. `ffocc.py --check` (`flipper-cover-cga`,
+`-herc`) gives every blur frame such a step: with the old order 26 of 27 images are wrong on the CGA
+and 33 of 35 on the Hercules, with the new none.
+
+### 105.5 A chase has the time (the Hercules)
+
+`flipper-displays-herc` was red after the pause: ten images with line A of the upper display wrong as
+the view came to it, eight to nine further before all was written. Every part of every image of
+that game was timed (1,847 images; the base of this work, one run). An image in which the view moves two
+rows or more (456 of them) has **73k clocks** left before its sync in the median, less the late pass's
+margin, and 58k at the lower quarter. Section 55's chase had none: section 90 has made the rows cheap
+since. What was left went to rows ahead (90.1), 16k to 59k clocks an image, while the line stood.
+
+Two causes, and both are rules that had outlived their reason or never had one:
+
+- **`FFV_DLATE` wrote nothing of the display shown when the view moved two rows or more**, whatever the
+  time. It does now, on the Hercules, WHEN ROWS HAVE WAITED A THIRD OF A SECOND (`FV_DCAGE`, 9 images): one
+  line, or the score, an image, when what is left covers it and 12k clocks more (`FV_DCRES`). The price
+  of a line is the module's, 292 clocks a unit (`ffv_dbud`), which has the glass's part in it: 35k for a full line
+  of words, about 15k of it in the picture and 11k on the glass, in the next image. Nothing is forced.
+- **The display out of view was written a dot row at a time.** The words changed as the view set off, one
+  row of line A was written, and three images later that line came into view half made. What the check
+  called wrong was the mixture: the old line, whole, is let stand a second. Now a line there is begun
+  only when all of it fits (`fd_write2` with `FD_WHOLE2`), at half the price, as none of it goes to
+  a glass. Section 48's rule now holds for a line that comes into view.
+
+A look at rows of which nothing fits was 5k clocks a display and was taken in every such image. What
+the least of them needs is kept, and with less than that and no new row there is no look.
+
+**Why not at once.** The first build wrote as much as fitted in any such image. A replay said it cost nothing (0 late
+of 768; 7 and 7 of the camera's 6,144 images, 8 and 12 before), but in a game played with keys at half refresh 3 to 5 late
+images of 360 followed such a line, and 1 before: what was paid on the glass, 30k to 75k clocks where two lines
+had gone, fell on an image with a flipper's step or seven rows of its own. One line and the reserve left 3.5;
+the wait leaves 1.5, few images being a chase that old. The whole played game, side by side on one tip, 24 runs each: **15.4 late
+of 360 without the mends (sd 5.0), 16.6 with them (5.2)**: within the spread. On the build that was merged after it
+14.4 (10 runs, sd 4.2), and 19.4 (4.8) beside it with a page not kept back at all (`FV_DHOLD` 0), so that is not what costs. Runs of one build differ by more: 7 to 26.
+
+**The CGA has the second mend and not the first**: its row held, but in one run of four of `--half` below a line of its
+upper display came into view half made too, 5 images. With `FD_WHOLE2` none in three. Its late frames of 768 at half refresh are
+Event Horizon's 1, 0, 0 (one late image in fifteen runs without it) and 640K's 3, 4, 4, 4, 5 (4, 4, 5 without it on the same table).
+
+**The check**: `ffe9.py --half` (`flipper-lines-arrive-*`). A game paused as the ball goes up the lane, and
+resumed, twenty times, with time for the displays in one image of the way alone, more or less of it.
+Whatever a line in view says, it must be the line of one canvas the model has held. Without the second mend
+2 or 3 images are mixtures, in each of three runs; with it none.
+
+### 105.6 What is owed is paid top down (the CGA and the Hercules)
+
+`flipper-played-herc` was red in nine runs of sixteen, eight of them at EVERY refresh alone, in images that ran late.
+(The ninth, at half refresh, which a 4.77 MHz machine plays by itself (101), was 3 pixels and may have been 105.4's.) After the sync the
+sprites went first, in the beam's order (90.6), then the display's rows, and the ball after both unless
+ALL of it began below the ball (52). In the image that was timed a display above two flippers was paid
+40k clocks after the sync, and the beam had passed it.
+
+`ffv_posew` now takes everything in one order. The display's rows go before the first sprite that begins
+below them. The ball's boxes go as soon as all that is left begins below them, which is section 52's
+rule asked where it can first be true and not at the start alone. It costs a compare a sprite (`[ffv_nxt]`).
+
+Red since, at every refresh: 4 runs of 32 (three builds), and one of the four was 105.7's. The other three have
+a flipper at the view's top, 8 to 24 lines down, or a lamp, in an image of three or four refreshes, which is paid first
+as it is and still behind the beam. At half refresh none of 32 had a wrong image. The CGA: none of 8 at either rate.
+
+**The VGA pays as 52 had it**: its sprites, and the ball before them only if it is wholly above them all
+(`ffvga.asm`, `FFV_BALLW`). Its display's rows go down before the sync and are not in it. Not changed.
+
+### 105.7 A row that is owed as the view leaves it (the CGA and the Hercules)
+
+Met once in the runs for this section: 24 images running with 16 pixels of the score's top line old, as the
+lower display came into view at every refresh. The ring holds rows beside the view (90.1), those the view has left among
+them. A sprite that is owed to the glass is paid in one view alone, so its rows that the view leaves are not held
+(`ffv_leave`). A display's rows were always paid in the image that wrote them and needed no such care, until a page
+was kept back (115.6): a row could leave the view unpaid, count as held, and be back in view as it was, for
+as long as it stood there. `ffv_leave` now asks for the display's rows too; one call.
+
+`ffe9.py --half` stages it (the view a row up and back while a page is kept back): 24 of 32 looks
+wrong on the Hercules and 16 on the CGA before, on this section's build and, on the Hercules, on the tip without it; none now.
 
 ## 106. 640K's drive: a disk read with the door shut (2026-12-24)
 
