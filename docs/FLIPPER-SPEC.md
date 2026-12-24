@@ -7888,6 +7888,29 @@ flipper, a plain box in the pose store (814 of the memory's 819 lines are used);
 images, none wrong, and the cup on the glass in the ball's own image. Red with the ball not lowered and the view let go.
 `ffsp.py` holds the pose, the ball and the view in every image of its game too, on the VGA as well.
 
+### 114.9 The wheels march to Mountain King (the VGA; an experiment of the owner's)
+
+`esc/ROUND7.md` 10. While that song is heard in its full dress, `train`, `works`, `clockrim`, `floor` and `barrel` go on one tooth a beat,
+2.2 a second at first and 4.1 at the end. **`FFZ_MARCH` 0 in `ffescv.inc` takes it out.**
+
+- **The place is the sequencer's**: `FFE_FRAME` is given the song that is heard (by the table's numbers; none under a sting; 0FEh the
+  music is off), its fitting, its order row and the row of that (`ff_place`, for every table; `[ffe_heard]`). Not the song that is wanted: at its
+  end the look leaves up to 0.8 s before the music does.
+- **A run's frame is worked out, not stepped** (`ffz_march`): the bar's rows from a table of 48 bytes, one division, then beats x steps. So a late
+  image or a sting costs no beat. One row is added, for an image is seen after the sound it was made by.
+- **The module is told the frames** (`FFPL_MARCH`, `FFPL_MF`), the runs' WAKE bits are off, and `RN_LEFT` is kept, so the clock has a run from where it
+  stands when it is let go. Time running back and a stopped table let go too.
+- **With the music off** the place is the song's own seconds, by `song_t` and the tenth's steps: so it stands with those while a ball is held.
+
+`tests/flipper/ffs7.py` plays the song through with the ball held still: in 1,017 images every run on its beat's frame, by bars reckoned from the song's own
+source; let go under a sting (103 images) and in step again after; never a step back; the glass right. Red with a bar of the table wrong.
+
+**What it costs**: nothing that shows. The same ten games with and without it, 6,290 images of the song: 36 late, and 35. A group of
+colours waits 9 images at most, with it as without.
+
+**A CGA and a Hercules** have the great wheel's arms, the two that fling and the barrel as boxes, told every second image and written when there is time,
+up to six images later: a beat would be out by as much. So they are as they were.
+
 ## 115. ESCAPEMENT's show: words, clips, music, sounds, attract
 
 What is said and heard, and when, is `esc/eshow.py`'s, a port in whole steps of the web page's
@@ -7972,7 +7995,7 @@ and the game's clock in the mean and at worst:
 
 | half refresh | VGA | CGA | Hercules | 86Box, XT, OTI-067 |
 |---|---|---|---|---|
-| ESCAPEMENT, `ffs2.py --late` | 2 | 3 to 4 | 9 | 2 |
+| ESCAPEMENT, `ffs2.py --late` | 1 to 2 | 3 to 5 | 7 to 9 | 2 |
 | ...by `--frames`, as 114.7 counts | 1 | 3 | 10 | - |
 | ...with no page held back (`FV_DHOLD` 0) | - | 3 | 4; 5 | - |
 | 640K, by `--frames` | 8 | 1 | 0 to 2 | - |
@@ -8008,7 +8031,7 @@ Hercules 458 / 379 (429.5 less the shell's part, which goes there if it must).
 Of `ffe_tab`'s 34,816 bytes, where a table's code goes with its head, some 3,300 are left on the VGA, as
 many on the others.
 
-ESCAPE.FFT is 322,560 bytes, 397 clusters with the package, and a 360KB disk has 354: **`escape-360.img` cannot be built.**
+ESCAPE.FFT is 328,704 bytes, 403 clusters with the package, and a 360KB disk has 354: **`escape-360.img` cannot be built.**
 `flipperdisk`, and the rows, make a 720KB disk, `escape-t720.img`. (It was 367,616 before the chunks were turned.)
 
 **The Hercules's cover, whole.** The clips lie behind the picture's second claim there, so the first is 656

@@ -2161,6 +2161,7 @@ ff_main:
     call ff_help
     jmp .frame
 .nohelp:
+    call ff_place               ; DL, DH, AX: what the music plays, and where it is
     FF_ECALL FFE_FRAME          ; AL = FFX_*, BL/BH an effect, DX:CX the period
 ..@ff_t_heard:
     mov [fs_fit], ah
@@ -2660,6 +2661,7 @@ ff_sndsegs:
     pop si
     jc .r
     mov [ff_bank], ax
+    mov word [ff_plseg], 0
     xor di, di                  ; every song the chunk has room for: a
 .s:                             ; segment each (0: it was left out)
     cmp di, [es:si + FFU_NSONG]
@@ -2791,6 +2793,43 @@ ff_music:
     cmp bh, FFU_MAXSONG
     jae .r
     mov [ff_muscur], bh
+    ret
+
+; ff_place - WHAT IS HEARD, for FFE_FRAME: DL = the song that plays (its number, as the
+; table has them), FFUC_NONE none or a sting over it, 0FEh there is no music; DH its fitting;
+; AL = its order row, AH = the row of that. Clobbers BX
+ff_place:
+    mov dl, 0FEh
+    cmp byte [ff_nomus], 0
+    jne .r
+    cmp word [ff_bank], 0
+    je .r
+    mov dl, FFUC_NONE
+    cmp byte [fs_live], 0
+    je .r
+    cmp byte [fs_stg], 0
+    jne .r
+    mov ax, [fs_mseg]
+    cmp ax, [ff_plseg]          ; (looked for when it is another)
+    je .have
+    mov [ff_plseg], ax
+    xor bx, bx
+.s:
+    cmp ax, [ff_songs + bx]
+    je .f
+    inc bx
+    inc bx
+    cmp bl, 2 * FFU_MAXSONG
+    jb .s
+.f:
+    shr bx, 1
+    mov [ff_plno], bl
+.have:
+    mov dl, [ff_plno]
+    mov dh, [fs_fitn]
+    mov al, [fs_ord]
+    mov ah, [fs_row]
+.r:
     ret
 
 ; ff_sndopen - the device [fs_mode] asks for, and the song wanted now
@@ -2992,6 +3031,8 @@ FFVAR ff_brow, 1
 FFVAR ff_nomus, 1               ; the music is off (U)
 FFVAR ff_cutin, 1               ; the music is cut away from the main song
 FFVAR ff_play, 1                ; the table's song, its number...
+FFVAR ff_plno, 1                ; the song heard: its number (ff_place)...
+FFVAR ff_plseg, 2               ; ...looked for when this, its segment, is another
 FFVAR ff_muscur, 1              ; ...and the song last asked for (ff_music)
 FFVAR ff_songs, 2 * FFU_MAXSONG ; a segment over each song (0: left out)
 FFVAR ff_kc, 2                  ; "RELOAD TABLES" (ffkeep.inc): the claim, 0 none

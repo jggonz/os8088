@@ -426,6 +426,8 @@ def pal_block():
     groups = [(s, n, END[z], 1) for s, n, z in ARTS] + [(64, 16, 0, 1)]
     groups += [(q["start"], q["n"], END[q["zone"]], len(q["frames"]) if q["kind"] != "lamp" else 1) for q in lamps + cycles + states]
     assert len(groups) == A["FFZ_NG"] and all(n <= 24 and f < 128 for _, n, _, f in groups)
+    assert all(A["FFZV_" + n.upper()] == len(r[n]["frames"]) and CYCLERUNS.index(n) == k for n, k in (("train", 0), ("works", 1), ("barrel", 4), ("clockrim", 6), ("floor", 7))), \
+        "a run that marches (ffescv.inc ffz_mrun) has other frames, or another place"
     for z in ("low", "top"):                       # an end's groups are its bank, every entry once
         own = sorted(e for s, n, end, _ in groups if end == END[z] for e in range(s, s + n))
         assert own == [*range(48, 64), *range(192, 256)], "the end %s does not say what every entry of its bank is" % z

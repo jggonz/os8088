@@ -159,6 +159,12 @@ FFZP_ARM    equ 27              ; three
 FFZP_LAMP   equ 30              ; the lamps: FFPL_ON's bytes, a bit each - levers, dest,
 FFZ_NBOXL   equ 26              ; wish, songs, back, jobs, keys (its cups are FFZP_CUP)
 FFZP_N      equ FFZP_LAMP + FFZ_NBOXL
+; the frames of the runs that march (ffescv.inc ffz_mrun; tools/ffesc.py holds them to the picture's)
+FFZV_TRAIN  equ 20
+FFZV_WORKS  equ 16
+FFZV_BARREL equ 5
+FFZV_CLOCKRIM equ 8
+FFZV_FLOOR  equ 16
 
 ; --- its events, from 40 (esim.py EV; those of the base it raises keep their names:
 ; BUMPER a cup, SLING the owl's head, STANDUP a thing hit, DROP a mouse) ---------------
