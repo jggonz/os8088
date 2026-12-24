@@ -35,6 +35,7 @@ header:has(a:nth-child(5))+#rig{--room:216px}
 #note{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:12px;color:#efe8d6;font-weight:600;font-size:19px;text-align:center;padding:24px}
 #goal{font-size:19px;line-height:1.35;margin:0 0 4px;min-height:1.35em;font-weight:600}#who{margin:0 0 12px;color:var(--soft)}
 dl{display:flex;flex-wrap:wrap;gap:2px 26px;margin:0 0 14px}dl div{display:flex;gap:8px;align-items:baseline}dt{color:var(--soft)}dd{margin:0;font-weight:700;font-variant-numeric:tabular-nums}
+#touch+h2{margin-top:22px}.opt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin-bottom:12px}.opt .row{margin:0}.opt span{min-width:7em}
 kbd{font:600 14px Archivo,Arial;background:var(--key);border-bottom:3px solid var(--edge);border-radius:4px;padding:1px 7px;white-space:nowrap;display:inline-block;margin:0 4px 3px 0}
 #text{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px 44px;margin:36px 0 0}
 ol{margin:0;padding-left:1.4em;max-width:68ch}li{margin:0 0 8px}li::marker{font-weight:700}
@@ -61,6 +62,7 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
 <div id="pads"><button type="button" data-hold="1">Left</button><button type="button" data-hold="4" class="actname">Plunger</button><button type="button" data-hold="2">Right</button></div>
 <p id="goal" role="status"></p><p id="who"></p>
 <dl id="stats"></dl>
+<dl id="three" aria-label="The three best scores"></dl>
 <div class="row"><button type="button" id="play" aria-pressed="false">Play</button><button type="button" id="auto" aria-pressed="false">Watch it play</button><button type="button" id="act" data-hold="4" class="actname">Plunger</button><button type="button" data-hold="8">Nudge left</button><button type="button" data-hold="16">Nudge right</button><button type="button" id="pause" aria-pressed="false">Pause</button><button type="button" id="help" aria-pressed="false" hidden>Help</button></div>
 <div class="row"><button type="button" id="mute">Sound starts with the first key</button><button type="button" id="fm">AdLib</button><button type="button" id="spk">PC speaker</button></div>
 </div></div>
@@ -71,6 +73,10 @@ main{padding-top:10px}header,header:has(a:nth-child(5)){display:block;margin-bot
 <div class="row" role="group" aria-label="What the arrow keys do"><button type="button" data-set="flip">Arrows flip</button><button type="button" data-set="nudge">Arrows nudge</button></div>
 <table id="keys"></table>
 <p id="touch"></p>
+<h2>Options</h2>
+<div class="opt"><span id="ballsof">Balls a game</span><div class="row" role="group" aria-labelledby="ballsof"><button type="button" data-opt="balls" data-to="3">3</button><button type="button" data-opt="balls" data-to="5">5</button></div></div>
+<div class="opt"><span id="tiltof">Tilt</span><div class="row" role="group" aria-labelledby="tiltof"><button type="button" data-opt="tilt" data-to="strict">Strict</button><button type="button" data-opt="tilt" data-to="normal">Normal</button><button type="button" data-opt="tilt" data-to="loose">Loose</button></div></div>
+<p id="optsay"></p>
 <div id="more"></div></div></div>
 </main>
 <script>/* Floppy Flipper: the physics model, in JavaScript.
@@ -1678,6 +1684,127 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
   root.FlipKit = {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, lampShow, helpPages, helpKeys, helpDraw};
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
+<script>/* WHAT EVERY TABLE'S DISPLAY SAYS ROUND A GAME'S SCORES (FLIPPER-SPEC 95): the bonus counted out as a ball ends, the letters a
+ * player gives for a score that is one of the three best, and the page of the three between games. It is the game's own
+ * apps/flipper/ffhigh.inc, routine for routine: the same words, places, letters and levels, and the same rule for a key.
+ *
+ * A game has one, `board`. Its display asks draw() first and says nothing itself when that answers true (README.md, "The
+ * board"). The page (shell.js) says when a game is over and keeps the scores; FONT is tools/ffdmd.py's, put here by mkpage.py. */
+(function (root) {
+  "use strict";
+  const FONT = {"big":{" ":[0,0,0,0,0,0,0],"!":[4,4,4,4,4,0,4],"\"":[10,10,10,0,0,0,0],"#":[10,10,31,10,31,10,10],"$":[4,15,20,14,5,30,4],"%":[24,25,2,4,8,19,3],"&":[12,18,20,8,21,18,13],"'":[12,4,8,0,0,0,0],"(":[2,4,8,8,8,4,2],")":[8,4,2,2,2,4,8],"*":[0,4,21,14,21,4,0],"+":[0,4,4,31,4,4,0],",":[0,0,0,0,12,4,8],"-":[0,0,0,31,0,0,0],".":[0,0,0,0,0,12,12],"/":[0,1,2,4,8,16,0],"0":[14,17,19,21,25,17,14],"1":[4,12,4,4,4,4,14],"2":[14,17,1,2,4,8,31],"3":[31,2,4,2,1,17,14],"4":[2,6,10,18,31,2,2],"5":[31,16,30,1,1,17,14],"6":[6,8,16,30,17,17,14],"7":[31,1,2,4,8,8,8],"8":[14,17,17,14,17,17,14],"9":[14,17,17,15,1,2,12],":":[0,12,12,0,12,12,0],";":[0,12,12,0,12,4,8],"<":[2,4,8,16,8,4,2],"=":[0,0,31,0,31,0,0],">":[8,4,2,1,2,4,8],"?":[14,17,1,2,4,0,4],"@":[14,17,1,13,21,21,14],"A":[14,17,17,17,31,17,17],"B":[30,17,17,30,17,17,30],"C":[14,17,16,16,16,17,14],"D":[28,18,17,17,17,18,28],"E":[31,16,16,30,16,16,31],"F":[31,16,16,30,16,16,16],"G":[14,17,16,23,17,17,15],"H":[17,17,17,31,17,17,17],"I":[14,4,4,4,4,4,14],"J":[7,2,2,2,2,18,12],"K":[17,18,20,24,20,18,17],"L":[16,16,16,16,16,16,31],"M":[17,27,21,21,17,17,17],"N":[17,17,25,21,19,17,17],"O":[14,17,17,17,17,17,14],"P":[30,17,17,30,16,16,16],"Q":[14,17,17,17,21,18,13],"R":[30,17,17,30,20,18,17],"S":[15,16,16,14,1,1,30],"T":[31,4,4,4,4,4,4],"U":[17,17,17,17,17,17,14],"V":[17,17,17,17,17,10,4],"W":[17,17,17,21,21,21,10],"X":[17,17,10,4,10,17,17],"Y":[17,17,17,10,4,4,4],"Z":[31,1,2,4,8,16,31]},"small":{" ":[0,0,0,0,0],"!":[2,2,2,0,2],"\"":[5,5,0,0,0],"#":[0,0,0,0,0],"$":[0,0,0,0,0],"%":[0,0,0,0,0],"&":[0,0,0,0,0],"'":[2,2,0,0,0],"(":[1,2,2,2,1],")":[4,2,2,2,4],"*":[0,5,2,5,0],"+":[0,2,7,2,0],",":[0,0,0,2,4],"-":[0,0,7,0,0],".":[0,0,0,0,2],"/":[1,1,2,4,4],"0":[2,5,5,5,2],"1":[2,6,2,2,7],"2":[6,1,2,4,7],"3":[6,1,2,1,6],"4":[5,5,7,1,1],"5":[7,4,6,1,6],"6":[3,4,6,5,2],"7":[7,1,2,2,2],"8":[2,5,2,5,2],"9":[2,5,3,1,6],":":[0,2,0,2,0],";":[0,0,0,0,0],"<":[1,2,4,2,1],"=":[0,7,0,7,0],">":[4,2,1,2,4],"?":[6,1,2,0,2],"@":[0,0,0,0,0],"A":[2,5,7,5,5],"B":[6,5,6,5,6],"C":[3,4,4,4,3],"D":[6,5,5,5,6],"E":[7,4,6,4,7],"F":[7,4,6,4,4],"G":[3,4,5,5,3],"H":[5,5,7,5,5],"I":[7,2,2,2,7],"J":[1,1,1,5,2],"K":[5,5,6,5,5],"L":[4,4,4,4,7],"M":[5,7,7,5,5],"N":[6,5,5,5,5],"O":[7,5,5,5,7],"P":[6,5,6,4,4],"Q":[2,5,5,6,3],"R":[6,5,6,5,5],"S":[3,4,2,1,6],"T":[7,2,2,2,2],"U":[5,5,5,5,7],"V":[5,5,5,5,2],"W":[5,5,7,7,5],"X":[5,5,2,5,5],"Y":[5,5,2,2,2],"Z":[7,1,2,4,7]}}, W = 64, COLS = 16, BIG = 10;
+  const {commas} = root.FlipKit, RING = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 <", IMAGE = 35;
+  const TICKS = 16, PACE = 12, LAST = 26;          // the count: ticks at most, a second, and the one its page goes at
+  const WAIT = 1.5, PATIENCE = 30 * IMAGE | 15, FIRST = 12, AGAIN = 4;       // seconds GAME OVER stands; images: until nobody is there, a held key's first step on and the next
+
+  // ---- the display's lines: a character is six dots of the big letters, four of the small --------------------------------------
+  const big = (d, s) => { for (let i = 0; i < BIG; i++) (FONT.big[s[i]] || FONT.big[" "]).forEach((r, y) => { for (let x = 0; x < 6; x++) d[y * W + i * 6 + x] = r >> 4 - x & 1 && x < 5 ? 3 : 0; }); };
+  const small = (d, s, y, v) => { for (let i = 0; i < COLS; i++) (FONT.small[s[i]] || FONT.small[" "]).forEach((r, j) => { for (let x = 0; x < 3; x++) d[(y + j) * W + i * 4 + x] = r >> 2 - x & 1 ? v : 0; }); };
+  const page = (d, a, b) => { d.fill(0); d.fill(1, 8 * W + 2, 8 * W + 62); small(d, a, 10, 3); small(d, b, 16, 2); };
+  const right = (s, n, w) => { const f = commas(n).slice(-w); return s.padEnd(w).slice(0, w - f.length) + f; };       // words, and a number that ends at column `w`
+  const row = (i, r) => r ? right(i + " " + (r.name || "---"), r.n, COLS) : "";
+  const score = (d, n) => { const s = commas(n).slice(-BIG); big(d, " ".repeat(BIG - s.length >> 1) + s); };
+
+  class Board {
+    constructor() { this.list = []; this.clear(); }          // `list`: the three, best first, {n, name}
+    clear() { this.on = ""; this.judged = false; this.mine = null; this.next = null; this.held = null; }      // a new game
+    get has() { return this.list.length > 0; }
+
+    /* THE BONUS COUNTED OUT, for a table with no page of its own for it. A table says count() at a ball's end - its number, the
+     * score with the bonus in it, the bonus, the multiplier, the model's clock and its steps a second - and then counts() once
+     * an image, `held` while the ball is lost and the next not served. It answers true when a tick is to be heard. */
+    count(ball, score, bonus, mult, t, rate) {
+      if (!bonus) return;
+      const h = Math.max(1, Math.floor((Math.floor(bonus / mult / 100) + TICKS - 1) / TICKS));                 // the hundreds in a tick
+      this.on = "count"; this.c = {ball, score, bonus, mult, t, rate, left: bonus, k: 0, add: h * 100 * mult};
+    }
+    counts(t, held) {
+      if (this.on !== "count") return false;
+      const c = this.c, k = Math.floor(Math.max(0, t - c.t - (c.rate >> 2)) * PACE / c.rate);
+      if (!held || k >= LAST) { this.stop(); return false; }
+      if (k === c.k) return false;
+      c.k = k;
+      if (!c.left) return false;                   // all of it: the total stands
+      c.left = Math.max(0, c.bonus - k * c.add);
+      return true;
+    }
+    stop() { if (this.on === "count") this.on = ""; }
+    get left() { return this.on === "count" ? this.c.left : 0; }       // of a score, what the display does not show yet
+
+    /* THE LETTERS. ask(): this game's score is one of the three, at `place` (0 to 2), and `name` stands ready; `told` hears each
+     * change, and each `end`. They are up when the bonus is counted and GAME OVER has been said: tick(), `busy` while a clip shows */
+    ask(place, n, name, told) { this.next = {place, n, told, name: [...name.padEnd(3).slice(0, 3)], pos: 0}; }
+    get asking() { return this.on === "wait" || this.on === "name"; }
+    tick(dt, busy) {
+      if (this.next && !this.on) { this.e = this.next; this.next = null; this.on = "wait"; this.e.at = 0; }
+      const e = this.e;
+      if (this.on === "wait") { e.at += dt; if (!busy && e.at >= WAIT) { this.on = "name"; e.owed = 0; this.held = null; this.fresh(); } return; }
+      if (this.on !== "name") return;
+      for (e.owed += dt * IMAGE; e.owed >= 1 && this.on === "name"; e.owed--) {
+        if (--e.time <= 0) this.end();
+        else if (this.held && --this.held.wait <= 0) { this.held.wait = AGAIN; this.step(this.held.way); }
+      }
+    }
+    fresh() { this.e.time = PATIENCE; }            // (its bit 3 is the blink: lit as a key goes down)
+    told() { const e = this.e; e.told(e.name.join("").replace("<", " ")); }
+    step(way) { const e = this.e, n = RING.length; e.name[e.pos] = RING[(RING.indexOf(e.name[e.pos]) + way + n) % n]; this.told(); }
+    /* a key that steps went down: `who` holds it, until release(who) */
+    turn(way, who) { if (this.on !== "name") return; this.fresh(); this.held = {who, way, wait: FIRST}; this.step(way); }
+    release(who) { if (this.held && (who === undefined || this.held.who === who)) this.held = null; }
+    take() {
+      const e = this.e;
+      if (this.on !== "name") return;
+      this.fresh(); this.held = null;
+      if (e.name[e.pos] === "<") return this.back();
+      if (e.pos === 2) return this.end();
+      if (e.name[++e.pos] === " ") e.name[e.pos] = "A";
+      this.told();
+    }
+    back() {
+      const e = this.e;
+      if (this.on !== "name") return;
+      this.fresh(); this.held = null;
+      if (e.pos) e.name[e.pos--] = " "; else e.name[0] = "A";
+      this.told();
+    }
+    type(c) {                                      // a name typed from its first letter is a new one
+      const e = this.e;
+      if (this.on !== "name") return;
+      this.fresh(); this.held = null;
+      if (!e.pos) e.name[1] = e.name[2] = " ";
+      e.name[e.pos] = c; if (e.pos < 2) e.pos++;
+      this.told();
+    }
+    end() { if (!this.asking) return; this.told(); this.on = ""; this.held = null; this.e.told(null); }       // the name is given, or what there is of it
+
+    // ---- what is drawn, into 64 x 24 levels ------------------------------------------------------------------------------
+    draw(d) {
+      if (this.on === "count") {
+        const c = this.c;
+        page(d, "  BALL " + c.ball + " OVER", c.left ? right("BONUS", Math.floor(c.left / c.mult), 13) + " X" + c.mult : right("BONUS", c.bonus, COLS));
+        score(d, c.score - c.left);
+      } else if (this.on === "name") {
+        const e = this.e;
+        page(d, " ENTER INITIALS", right(["1ST", "2ND", "3RD"][e.place], e.n, COLS));
+        big(d, "  " + e.name.map((q, i) => (i === e.pos && !(e.time & 8) ? " " : i >= e.pos && q === " " ? "-" : q) + " ").join(""));
+      } else return false;
+      return true;
+    }
+    three(d) { const l = this.list; page(d, row(2, l[1]), row(3, l[2])); small(d, row(1, l[0]), 1, 3); return true; }
+    score(d, n) { score(d, n); }                   // the big line of any page of a table that shows its score there
+  }
+
+  /* THE OPTIONS that are the model's (95.5): `o` = {balls: 3 or 5, tilt: "strict", "normal" or "loose"}, for a model just made.
+   * As the game does it: the constant halved, as it is, or half as much again. With neither the model is not touched. */
+  function rules(S, o) {
+    if (!o) return;
+    if (o.balls !== 3) S.balls = o.balls;
+    const m = S.K.TILT_MAX, half = m >> 1;
+    if (o.tilt !== "normal") S.K = {...S.K, TILT_MAX: o.tilt === "strict" ? half : m + half};
+  }
+  root.FlipBoard = Board; root.FlipKit.rules = rules;
+})(typeof window !== "undefined" ? window : globalThis);
+</script>
 <script>/* THE PAGE round any table: which table, the loop, keys and touch, the sound's plumbing, the words beside the picture.
  *
  * It knows nothing of any one table. A table is a file of its own, <id>.js, loaded by a script tag when it is chosen (so it
@@ -1686,23 +1813,72 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
  */
 (function () {
   "use strict";
-  const {W, H, VIEW, commas, b64} = window.FlipKit, $ = i => document.getElementById(i), make = (t, o, ...kids) => { const e = Object.assign(document.createElement(t), o); e.append(...kids); return e; };
+  const {W, H, VIEW, commas, b64, rules} = window.FlipKit, Board = window.FlipBoard, $ = i => document.getElementById(i), make = (t, o, ...kids) => { const e = Object.assign(document.createElement(t), o); e.append(...kids); return e; };
   const defs = {}, data = {}, games = {};
   window.Flip = {table(id, def) { defs[id] = def; }, data(id, d) { data[id] = d; }};
-  const store = {get: (k, d) => { try { const v = localStorage.getItem("flipper." + k); return v === null ? d : v; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem("flipper." + k, v); } catch { /* a private window */ } }};
+  const kept = {}, store = {                       // the browser's storage; where a page may have none, as long as the page is open
+    get(k, d) { let v = null; try { v = localStorage.getItem("flipper." + k); } catch { /* none */ } return v ?? kept[k] ?? d; },
+    set(k, v) { kept[k] = String(v); try { localStorage.setItem("flipper." + k, v); } catch { /* none */ } }};
   const links = [...document.querySelectorAll("#tables a")], IDS = links.map(a => a.hash.slice(1)), NAME = id => links[IDS.indexOf(id)].querySelector("b").textContent;
   let id = null, def = null, game = null, paused = false, keys = 0, last = 0, over = 0, shown = 0, handled = false, touched = false, panel = null, turn = 0;
 
   const TOUCH = matchMedia("(pointer:coarse)").matches, hand = t => TOUCH ? t.replace(/Press a(ny)? key/, "Touch the picture").replace("first key", "first touch") : t;      // a phone has no keys
 
-  // ---- the best scores: a player's own, kept as they are made ---------------------------------------------------------
-  const best = i => +store.get("best." + i, 0) || 0;
+  // ---- the best scores: a player's own, three a table with their names (FLIPPER-SPEC 95.3) -------------------------------
+  /* In "three.<id>", best first: [[score, name], ...], a name of three letters or "" for a score nobody was asked about.
+   * "best.<id>" is the first of them, as the page had it before there were three: one found there that is better than the
+   * three is taken in, with no name, whoever wrote it. */
+  function three(i) {
+    let l = [];
+    try { l = JSON.parse(store.get("three." + i, "[]")).filter(r => r[0] > 0).map(([n, name]) => ({n: +n, name: /^[A-Z0-9 ]{3}$/.test(name) ? name : ""})); } catch { /* not a list: there is none */ }
+    const old = +store.get("best." + i, 0) || 0;
+    if (old > (l[0] ? l[0].n : 0)) l.unshift({n: old, name: ""});
+    return l.slice(0, 3);
+  }
+  const best = i => (three(i)[0] || {n: 0}).n, blank = "A  ", same = r => q => q.n === r.n && q.name === r.name;
+  function write(l) { store.set("three." + id, JSON.stringify(l.map(r => [r.n, r.name]))); store.set("best." + id, l[0].n); marks(); }
+  function put(n, name) {                          // this game's score to its place among the three, behind one as good. -1: it is none of them
+    const b = game.board, l = three(id), was = b.mine ? l.findIndex(same(b.mine)) : -1;
+    if (was >= 0) l.splice(was, 1);
+    let at = l.findIndex(r => n > r.n);
+    if (at < 0) at = l.length;
+    if (at > 2) return -1;
+    l.splice(at, 0, b.mine = {n, name}); write(l.slice(0, 3));
+    return at;
+  }
+  function named(name) {                           // ...and what the player calls it, letter by letter: a page closed now keeps what there is
+    const b = game.board, l = three(id), at = l.findIndex(same(b.mine));
+    if (at < 0) return;
+    l[at] = b.mine = {n: b.mine.n, name}; write(l);
+  }
   function keep() {                                // a best score is written as soon as it is one: a game left half way loses nothing
     if (!game || game.robot || touched) return;
     const n = game.score();
-    if (n > best(id)) { store.set("best." + id, n); marks(); }
+    if (n > best(id)) put(n, "");
   }
-  function marks() { links.forEach((a, i) => { const n = best(IDS[i]); a.querySelector("span").textContent = n ? "Best " + commas(n) : "Not played yet"; }); }
+  function judge() {                               // the game is over: one of the three goes in at once, under the last name given, and then it is asked for
+    const b = game.board;
+    b.judged = true;
+    if (game.robot || touched || !(game.score() > 0)) return;
+    const last = store.get("name", blank), n = game.score(), at = put(n, last);
+    if (at >= 0) b.ask(at, n, last, name => { if (name === null) { store.set("name", b.mine.name); over = 0; said(); } else named(name); });
+  }
+  function marks() {
+    links.forEach((a, i) => { const n = best(IDS[i]); a.querySelector("span").textContent = n ? "Best " + commas(n) : "Not played yet"; });
+    if (!id) return;
+    const l = three(id);
+    if (game) game.board.list = l;
+    $("three").replaceChildren(...(l.length ? l.map((r, i) => [["Best", "2nd", "3rd"][i], (r.name.trim() ? r.name.trim() + " " : "") + commas(r.n)]) : [["Best scores", "none yet"]]).map(([k, v]) => make("div", {}, make("dt", {textContent: k}), make("dd", {textContent: v}))));
+  }
+
+  // ---- the options that are the model's (95.5): every table's, and they count from the next game ---------------------------
+  const OPT = {balls: ["3", "5"], tilt: ["normal", "strict", "loose"]}, opt = Object.fromEntries(Object.entries(OPT).map(([k, v]) => [k, v.includes(store.get(k)) ? store.get(k) : v[0]]));
+  const options = () => ({balls: +opt.balls, tilt: opt.tilt});
+  function choices() {
+    document.querySelectorAll("[data-opt]").forEach(b => b.setAttribute("aria-pressed", opt[b.dataset.opt] === b.dataset.to));
+    const g = game, mine = g && !g.show && !g.ended() && g.rules, now = options();
+    $("optsay").textContent = "For every table. The best scores do not ask which you played with." + (mine && (mine.balls !== now.balls || mine.tilt !== now.tilt) ? " The game that is on keeps the ones it began with." : "");
+  }
 
   // ---- the sound: silent until the first key or button, as a browser asks ----------------------------------------------
   const snd = {ctx: null, how: "", node: null, send: null, on: store.get("sound", "1") === "1", arm: store.get("card", "fm") === "spk" ? "spk" : "fm",
@@ -1744,9 +1920,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
   const still = () => paused || !!(game && game.help);
   function start(robot) {
     if (!game) return;
-    keep();
+    keep(); game.board.end();
     if (game.help) game.closeHelp();
-    game.best = best(id); touched = false; game.start(robot);
+    game.best = best(id); touched = false; game.board.clear(); game.rules = options(); game.start(robot);
     paused = false; over = shown = 0; let_go(); snd.send?.(["pause", false]); said();
   }
   function pause(p) { if (!game) return; paused = p; let_go(); snd.send?.(["pause", still()]); said(); }
@@ -1758,7 +1934,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
   function said() {
     const mine = game && !game.robot;
     $("auto").setAttribute("aria-pressed", !!game && game.robot && !game.show); $("play").setAttribute("aria-pressed", !!mine); $("play").textContent = mine ? "Start again" : "Play";
-    $("pause").setAttribute("aria-pressed", paused); $("help").setAttribute("aria-pressed", !!(game && game.help)); words();
+    choices(); $("pause").setAttribute("aria-pressed", paused); $("help").setAttribute("aria-pressed", !!(game && game.help)); words();
   }
 
   // ---- which table: the address says ------------------------------------------------------------------------------------
@@ -1776,14 +1952,17 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     if (i === id) return;
     const mine = ++turn;
     keep();
-    if (game) { if (game.help) game.closeHelp(); if (!game.robot && !game.ended()) game.waits = true; }       // a game you leave waits for you
-    id = i; def = game = panel = null; paused = false; over = shown = 0; let_go(); snd.plug();
+    if (game) { if (game.help) game.closeHelp(); game.board.end(); if (!game.robot && !game.ended()) game.waits = true; }       // a game you leave waits for you
+    id = i; def = game = panel = null; paused = false; over = shown = 0; let_go(); snd.plug(); marks();
     links.forEach((a, k) => { if (IDS[k] === i) { a.setAttribute("aria-current", "page"); a.scrollIntoView({block: "nearest", inline: "nearest"}); } else a.removeAttribute("aria-current"); });
     $("name").textContent = NAME(i); document.title = NAME(i) + " - Floppy Flipper"; store.set("table", i);
     for (const c of [vx, wx]) { c.fillStyle = "#000"; c.fillRect(0, 0, W, c.canvas.height); }
     for (const e of ["goal", "who"]) $(e).textContent = "";
     note("Loading " + NAME(i) + "…");
-    try { await fetchTable(i); if (!games[i]) { const g = await defs[i].load(data[i]); games[i] = games[i] || g; } }
+    try {
+      await fetchTable(i);
+      if (!games[i]) { const g = await defs[i].load(data[i]); if (!games[i]) { games[i] = g; g.board = new Board(); rules(g.S, g.rules = options()); } }
+    }
     catch (e) {
       if (mine !== turn) return;
       console.error(e);
@@ -1795,6 +1974,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     def = defs[i]; game = games[i]; size(game.height || H); note("");
     game.sound = (...m) => { if (game === games[i] && snd.send) snd.send(m); };
     if (game.robot) game.best = best(i);
+    marks();
     if (game.waits) { game.waits = false; paused = true; }
     touched = !!game.touched;
     dress(); snd.plug(); said(); draw(); keep();
@@ -1809,7 +1989,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     $("about").innerHTML = def.about; $("howto").replaceChildren(...def.play.map(t => make("li", {textContent: t})));
     $("touch").textContent = "On a touch screen, use the big buttons, or press the left or right half of the picture." + (def.touch ? " " + def.touch : "");
     $("help").hidden = !game.openHelp;
-    $("stats").replaceChildren(...[...def.stats(game), ["Best", ""]].map(([k]) => make("div", {}, make("dt", {textContent: k}), make("dd"))));
+    $("stats").replaceChildren(...def.stats(game).map(([k]) => make("div", {}, make("dt", {textContent: k}), make("dd"))));
     $("more").replaceChildren();
     const g = game, section = t => { const d = make("details", {}, make("summary", {textContent: t})); $("more").append(d); return d; };
     if (def.extras) def.extras(section, g, {get: (k, d) => store.get(id + "." + k, d), set: (k, v) => store.set(id + "." + k, v)});
@@ -1849,16 +2029,28 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     document.querySelectorAll("[data-set]").forEach(b => b.setAttribute("aria-pressed", b.dataset.set === set));
   }
   function rekey() { let k = 0; for (const c in down) k |= down[c]; for (const c in pads) k |= pads[c]; keys = k; }
-  function let_go() { for (const c in down) delete down[c]; for (const c in pads) delete pads[c]; keys = 0; }
-  function press(bit) {                            // true: the press was spent, on going on, on a new game or on a page of help
+  function let_go() { for (const c in down) delete down[c]; for (const c in pads) delete pads[c]; keys = 0; if (game) game.board.release(); }
+  function press(bit, who) {                            // true: the press was spent, on going on, on a new game or on a page of help
     snd.wake();
     if (!game) return true;
+    const b = game.board;
     if (game.help) { if (bit & 3) game.turnHelp(bit & 1 ? -1 : 1); else help(false); return true; }
     if (paused) { pause(false); return true; }
     if (game.robot) { start(false); return true; }
-    if (game.ended()) { if (over > 1.5) start(false); return true; }
+    if (b.asking) { if (bit & 3) b.turn(bit & 1 ? -1 : 1, who); else if (bit === def.act.bit) b.take(); return true; }
+    if (game.ended()) { if (b.on) b.stop(); else if (over > 1.5) start(false); return true; }       // (any key has had enough of the last ball's bonus)
     game.tap(bit);
     return false;
+  }
+  /* THE LETTERS' KEYS (95.3), whatever the set: every key is theirs, so Z and M are letters, and P and H too. */
+  const STEP = {ShiftLeft: -1, ArrowLeft: -1, ShiftRight: 1, ArrowRight: 1, Slash: 1}, TAKE = /^(Space|ArrowDown|Enter|NumpadEnter)$/;
+  function letter(e) {
+    const c = e.code, b = game.board, q = /^[a-z0-9]$/i.test(e.key) ? e.key.toUpperCase() : (/^(?:Key|Digit)([A-Z0-9])$/.exec(c) || [])[1];
+    if (!q && !STEP[c] && !TAKE.test(c) && c !== "Backspace" && c !== "Escape") return;
+    e.preventDefault(); snd.wake();
+    if (e.repeat) return;
+    if (c === "Escape") b.end(); else if (TAKE.test(c)) b.take(); else if (c === "Backspace") b.back(); else if (q) b.type(q); else b.turn(STEP[c], c);
+    words();
   }
   addEventListener("keydown", e => {
     const c = e.code, t = e.target.tagName;
@@ -1869,6 +2061,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
       if (by || c === "KeyH" || c === "Escape") { e.preventDefault(); if (!e.repeat) { if (by) game.turnHelp(by); else help(false); } }
       return;
     }
+    if (game.board.asking && !paused) { letter(e); return; }
     if (PAGE[c]) { if (!e.repeat) { snd.wake(); CMD[PAGE[c]](); } e.preventDefault(); return; }
     let k = KEY[c];
     if (!k && /^(Key|Digit|Enter|Numpad|Period|Comma|Semicolon|Quote)/.test(c)) k = game.robot || paused || game.ended() ? 64 : def.any ? def.any(game) : 0;       // any key begins a game, or goes on with one
@@ -1877,37 +2070,50 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     if (e.repeat || down[c]) return;
     if (!press(k)) { down[c] = k; rekey(); }
   });
-  addEventListener("keyup", e => { delete down[e.code]; if (e.shiftKey === false) { delete down.ShiftLeft; delete down.ShiftRight; } rekey(); });
+  addEventListener("keyup", e => { const up = c => { delete down[c]; game?.board.release(c); }; up(e.code); if (e.shiftKey === false) { up("ShiftLeft"); up("ShiftRight"); } rekey(); });
   addEventListener("blur", let_go);
   addEventListener("pagehide", keep);
   document.addEventListener("visibilitychange", () => { if (document.hidden) { keep(); if (game && !game.robot && !paused && !game.ended()) pause(true); } if (snd.ctx) document.hidden ? snd.ctx.suspend() : snd.ctx.resume(); });
   const view = $("view"), whole = $("whole"), focus = () => view.focus({preventScroll: true});
   function holds(e, bit) {                         // an element that is a key while it is pressed
-    e.addEventListener("pointerdown", ev => { ev.preventDefault(); try { e.setPointerCapture(ev.pointerId); } catch { /* it has gone already */ } const k = typeof bit === "function" ? bit(ev) : bit; if (!press(k)) { pads[ev.pointerId] = k; rekey(); } });
-    for (const t of ["pointerup", "pointercancel"]) e.addEventListener(t, ev => { delete pads[ev.pointerId]; rekey(); });
+    e.addEventListener("pointerdown", ev => { ev.preventDefault(); try { e.setPointerCapture(ev.pointerId); } catch { /* it has gone already */ } const k = typeof bit === "function" ? bit(ev) : bit; if (!press(k, ev.pointerId)) { pads[ev.pointerId] = k; rekey(); } });
+    for (const t of ["pointerup", "pointercancel"]) e.addEventListener(t, ev => { delete pads[ev.pointerId]; game?.board.release(ev.pointerId); rekey(); });
     e.addEventListener("contextmenu", ev => ev.preventDefault());
   }
-  holds(view, ev => { focus(); const r = view.getBoundingClientRect(); return ev.clientX < r.left + r.width / 2 ? 1 : 2; });
+  holds(view, ev => {                              // its halves are the flippers; for a name its sides change the letter and its middle takes it
+    focus();
+    const r = view.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width;
+    return game?.board.asking && !paused && Math.abs(x - 0.5) < 1 / 6 ? def.act.bit : x < 0.5 ? 1 : 2;
+  });
   document.querySelectorAll("[data-hold]").forEach(b => {
     const k = +b.dataset.hold;
     holds(b, k);
-    b.addEventListener("keydown", e => { if ((e.code === "Space" || e.code === "Enter") && !e.repeat) { e.preventDefault(); if (!press(k)) { pads.key = k; rekey(); } } });
-    b.addEventListener("keyup", () => { delete pads.key; rekey(); });
+    b.addEventListener("keydown", e => { if ((e.code === "Space" || e.code === "Enter") && !e.repeat) { e.preventDefault(); if (!press(k, "key")) { pads.key = k; rekey(); } } });
+    b.addEventListener("keyup", () => { delete pads.key; game?.board.release("key"); rekey(); });
   });
   const button = (i, f) => $(i).addEventListener("click", e => { f(); if (e.detail) focus(); });       // after the mouse, the keys are the game's again
   button("play", () => { snd.wake(); start(false); }); button("auto", () => { snd.wake(); start(true); }); button("pause", () => { snd.wake(); if (game && game.help) help(false); else pause(!paused); }); button("help", () => { snd.wake(); help(!game?.help); });
   button("mute", mute); button("fm", () => card("fm")); button("spk", () => card("spk"));
   document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => { set = b.dataset.set; store.set("keys", set); let_go(); if (def) keyTable(); }));
+  document.querySelectorAll("[data-opt]").forEach(b => b.addEventListener("click", () => { opt[b.dataset.opt] = b.dataset.to; store.set(b.dataset.opt, b.dataset.to); choices(); }));
   links.forEach(a => a.addEventListener("click", () => { snd.wake(); }));
   addEventListener("hashchange", hash);
 
   // ---- the words beside the picture ----------------------------------------------------------------------------------
   const text = (e, t) => { t = hand(t); if (e.textContent !== t) e.textContent = t; };
+  function naming() {                              // what the display asks, in words
+    const b = game.board;
+    if (b.on === "count" && game.ended()) return "Game over. The last ball's bonus is being counted.";
+    if (!b.asking) return "";
+    const what = ["your best score", "your second best score", "your third best score"][b.e.place];
+    return b.on === "wait" ? `Game over. This is ${what}.` : TOUCH ? `Initials for ${what}: Left and Right change the letter, the middle takes it.` : `Initials for ${what}: type them, or change the letter with the arrows and take it with Space.`;
+  }
   function words() {
     if (!game) return;
-    text($("goal"), game.help ? TOUCH ? "Help. Left and Right turn the page; " + def.act.name + " goes back." : "Help. The arrows or the flippers turn the page; H goes back." : paused ? "Paused. Press a key to go on." : def.goal(game));
+    text($("goal"), game.help ? TOUCH ? "Help. Left and Right turn the page; " + def.act.name + " goes back." : "Help. The arrows or the flippers turn the page; H goes back." : paused ? "Paused. Press a key to go on." : naming() || def.goal(game));
+    document.querySelectorAll(".actname").forEach(e => text(e, game.board.on === "name" ? "Take letter" : def.act.name));
     text($("who"), game.show ? "A script plays when nobody does." : game.robot ? "A script is playing. Press a key to take over." : touched ? "You are playing, with help: this game keeps no best score." : "You are playing.");
-    const v = [...def.stats(game).map(s => s[1]), commas(best(id))];
+    const v = def.stats(game).map(s => s[1]);
     $("stats").querySelectorAll("dd").forEach((e, i) => text(e, v[i]));
     if (panel) panel();
   }
@@ -1928,7 +2134,11 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     wx.putImageData(img, 0, 0); wx.strokeStyle = "#fff"; wx.lineWidth = 2; wx.strokeRect(1, top + 1, W - 2, VIEW - 2);
   }
   function tick(dt) {
+    const b = game.board;
     if (!paused) game.run(dt, keys);
+    if (!game.ended()) { b.judged = false; if (b.asking) b.end(); } else if (!b.judged) judge();
+    if (!still()) { const was = b.on; b.tick(dt, game.busy()); if (b.on === "name" && was !== "name") { if (/^(BUTTON|A|SUMMARY)$/.test(document.activeElement.tagName)) focus(); words(); } }
+    if (b.on || b.next) { over = 0; return; }       // the bonus or a name first, and then the time between games
     if (game.ended() && !paused && !game.help) {    // between games: the table's show, if it has one, and then a game that plays itself
       over += dt;
       if (game.enter ? over > 5 : over > (game.robot ? 9 : 60)) { keep(); if (game.enter) { game.enter(); over = 0; said(); } else start(true); }
@@ -1947,7 +2157,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
   }
   marks(); says(); hash();
   requestAnimationFrame(t => { last = t; loop(t); });
-  window.flip = {get game() { return game; }, get id() { return id; }, get paused() { return paused; }, get keys() { return keys; }, get touched() { return touched; }, snd, defs, data, games, start, pause, help, draw, words, tick, rows, best, hold: h => { handled = h; }};      // for webcheck.js
+  window.flip = {get game() { return game; }, get id() { return id; }, get paused() { return paused; }, get keys() { return keys; }, get touched() { return touched; }, snd, defs, data, games, start, pause, help, draw, words, tick, rows, best, three, hold: h => { handled = h; }};      // for webcheck.js
 })();
 </script>
 </body></html>

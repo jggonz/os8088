@@ -4,17 +4,18 @@
 chooses a table, and the address says which (`#event-horizon`, `#640k`, `#escapement`), so a link opens it.
 
     python3 docs/plans/floppy-flipper/web/mkpage.py          # builds site/ (about 20 s; name a table to build it alone)
-    node docs/plans/floppy-flipper/web/webcheck.js           # proves it in Chromium (about 5 minutes; Playwright). `webcheck.js play escapement`: a part, a table
+    node docs/plans/floppy-flipper/web/webcheck.js           # proves it in Chromium (about 6 minutes; Playwright). `webcheck.js play escapement`: a part, a table
 
 | | |
 |---|---|
 | `shell/page.src.html`, `shell/shell.js` | the page: layout, picker, loop, keys, touch, sound's plumbing, scores. It knows nothing of any one table |
 | `shell/sound.js` | the player: the game's sequencer, an OPL2 and a PC speaker, for any table's bank |
 | `shell/kit.js` | what a table's glue may use |
+| `shell/board.js` | what every table's display says round a game's scores: the bonus counted, the letters, the three best |
 | `tables/<id>/table.js` | a table's glue |
 | `tables/<id>/data.py` | what its data file is made of; `pagelib.py` has the shared parts |
 | `mkpage.py` | builds `site/`: the page, and one file a table |
-| `webcheck.js`, `traces.py`, `soundref.py`, `kref.py` | the check, and the references it holds the page to |
+| `webcheck.js`, `traces.py`, `soundref.py`, `kref.py`, `boardref.py` | the check, and the references it holds the page to |
 
 **Loading.** The page is one small file with the shared engine (`../sim/ffsim.js`) and a picture of
 each table. A table's own file is fetched by a `<script>` tag when it is chosen. A script tag works
@@ -25,7 +26,7 @@ as it is: `index.html` and the tables' files beside it. Nothing else is needed b
 
 1. Make `tables/<id>/` with a `data.py` and a `table.js`, and put `<id>` in `mkpage.py`'s `TABLES`.
 2. Add its model's trace to `traces.py`, and its bank to `soundref.py`.
-3. Run `mkpage.py <id>` and `webcheck.js`. Its `same`, `sound`, `play` and `page` parts go through
+3. Run `mkpage.py <id>` and `webcheck.js`. Its `same`, `sound`, `play`, `scores` and `page` parts go through
    every table in the picker; where they need a table's own names (its robot, its states) there is
    a line that asks for the id, and `own()` at the top is what they ask of each table.
 
@@ -69,6 +70,10 @@ It calls `Flip.table(id, {...})` once with:
 | `sway()` | pixels the tube's picture is pushed sideways by a nudge. Leave it out if it never is |
 | `score()`, `ended()` | |
 | `best` | the page sets it before a game; the table's displays read it |
+| `S` | the model, with `score`, `balls` (3), `ball`, and `K`, its constants, with `TILT_MAX` |
+| `rules` | set by the page: the options. A game says `FlipKit.rules(this.S, this.rules)` as soon as it has made a model |
+| `board` | set by the page: see "The board" |
+| `busy()` | true while a clip is up: a name is not asked for until it is over |
 | `sound(...)` | set by the page. The game calls it with one of the messages below |
 | `tune()` | the messages that bring a sound just turned on to where the game is |
 | `enter()`, `show`, `showFor` | the show between games, if the table has one. `show` is truthy while it runs; the robot plays after `showFor` seconds of it (26 if it does not say) |
@@ -84,6 +89,21 @@ if it has one. A song with dresses (an order table a fitting: ESCAPEMENT's) take
 out of a table that is not there. `("song", null)` is silence, `("fit", n)` another dress at the next bar. A bank of version 3 (640K's) also has
 `("fit", 0 to 3)`, `("hang", ticks)` and `("fxlate", number)`.
 
+### The board
+
+`shell/board.js`, one a game, is `apps/flipper/ffhigh.inc` for the page (FLIPPER-SPEC 95): its words, places, letters
+and levels on the 64 x 24 display, and its rule for a key. A table does this much:
+
+| | |
+|---|---|
+| `if (board.draw(d)) return;` | before its own words, behind its clips. `d` is the display's 1,536 levels |
+| `board.three(d)` | the page of the three, behind the last of its pages between games, when `board.has`. It answers true |
+| `board.count(ball, score, bonus, mult, t, rate)` | at a ball's end, if the table has no page of its own for the bonus: `score` with it in, `t` the model's clock, `rate` its steps a second |
+| `board.counts(t, held)` | then once an image, `held` until the next ball is served. True: a tick is to be heard |
+| `board.left`, `board.score(d, n)` | what of a score is not counted yet; a score in the big letters, where the game has them |
+
+Event Horizon counts its bonus so. 640K has its own page, and ESCAPEMENT has no bonus.
+
 ### The kit
 
 `FlipKit`: `W`, `H`, `VIEW`; `line(y)`, the model's y as a line; `commas`, `b64`, `inflate`;
@@ -96,9 +116,20 @@ them as a table's clips' tool writes it; `lampShow`, `helpPages`, `helpKeys`, `h
 - **Keys.** Two sets, as the game is to have: "Arrows flip", and "Arrows nudge", which are the
   game's keys. The list on the page, the help's first page and what a key does come from one table
   (`rows()` in `shell.js`), so none can say what another does not do.
-- **Any key** starts a game when a robot, the show or a finished game is on, and is then let go.
-- **The best score** is written as soon as it is one, so a restart, a change of table or a closed
-  page loses nothing. The robot's and a game helped from "For testing" do not count.
+- **Any key** starts a game when a robot, the show or a finished game is on, and is then let go. After a game it is a second
+  and a half before one does, from the name's end if a name was asked for.
+- **The three best scores**, with initials, as the game has them (FLIPPER-SPEC 95.3). A finished game's goes in at once, under
+  the last name given; when GAME OVER has been said the display asks for three letters. The keys are the game's: the
+  Shifts, the arrows and `/` change the letter, Space, Down or Enter takes it, a typed letter is itself (Z, M, P and H too),
+  Backspace goes back, Esc or thirty seconds with no key end it. By touch the sides of the picture change the letter and its
+  middle takes it, or the three buttons do. The robot's score and one helped from "For testing" are nobody's.
+- **A best score is written as soon as it is one**, so a restart, a change of table or a closed page loses nothing. A game left
+  before its end is kept only if it is the best, and with no name, for nobody was asked.
+- **In the browser's storage**: `flipper.three.<id>`, `[[score, name], ...]`, best first, and `flipper.best.<id>`, the first of them.
+  The second is what the page kept before there were three: a score found there and better than the three goes in
+  front of them with no name.
+- **The options that are the model's** (95.5): three or five balls, and a strict, normal or loose tilt. For every table, from the next
+  game. With neither changed the model is not touched. The game's third, "The arrows flip", is the choice under "Keys".
 - **A game you leave waits**, paused, until you come back to its table.
 - **Between games** a table with a show runs it five seconds after the end, and then the robot plays.
 
@@ -125,7 +156,6 @@ debug line. The page draws at the screen's rate, where the game draws 35 images 
   far each run has got is the game's.
 - `kref.py` plays the rule and draws the pages from the same tools, not from the bytes the page reads, and `webcheck.js stage 640k`
   holds the page to it: every image of the show, every pixel and colour of the help.
-- **Not here**: the page of the three best scores with initials (FLIPPER-SPEC 95.3). This page keeps one best score and asks no name.
 
 ## ESCAPEMENT
 
@@ -141,4 +171,5 @@ the played page's (`../clockwork/tower/play.src.html`). The clock's dial is pain
 - **A riding ball is followed as a loose one is**, by its own speed. Kept in the zone as a held one, it rode out of the view
   when it turned on the rail.
 - **Midnight's look goes before a song's**, as its music does. On the played page the song's stayed.
-- No show between games and no help pages yet: `atitle`, `atplay` and `athelp` are in the file and never up.
+- No show between games and no help pages yet: `atitle`, `atplay` and `athelp` are in the file and never up. So the page of
+  the three best comes behind the two or three pages of its GAME OVER.

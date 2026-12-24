@@ -1,6 +1,6 @@
 /* site/ - the page and its tables - proved in a real browser, from the folder.
  *
- *     node webcheck.js [SHOTDIR] [part...]        parts: same sound play stage page (all when none is named)
+ *     node webcheck.js [SHOTDIR] [part...]        parts: same sound play stage scores page (all when none is named)
  *
  *   same   each table's file replays, step for step, games the PYTHON model played (traces.py); the words, the event map,
  *          the bank and the constants in it are what the sources say now; every name in one of them is in the others
@@ -10,6 +10,9 @@
  *   stage  Event Horizon's every clip, mode, objective and help page put up on purpose, and ESCAPEMENT's every clip, page, look
  *          and state; and 640K's show between games and its help pages, image by image and pixel by pixel against kref.py, which
  *          plays the rule and draws the pages itself. (640K's clips, pages and states are ../k640/page/kwebcheck.js's)
+ *   scores the bonus counted out, a name given by the flippers, typed and by touch, the three best and their order, what was stored
+ *          before there were three, the page of them between games, and the options against the models (FLIPPER-SPEC 95); the
+ *          displays dot for dot as tests/flipper/ffhs.py's canvas() draws them (boardref.py)
  *   page   the page as a person has it, a desk and a phone: the picker, the address, keys, touch, the robot, scores kept,
  *          a file that does not come, and ten tables in the picker
  * A part and a table's id together do that part of that table alone (`webcheck.js play escapement`).
@@ -19,21 +22,24 @@ const fs = require("fs"), os = require("os"), path = require("path"), {execFileS
 let pw; try { pw = require("playwright"); } catch { pw = require(path.join(execFileSync("npm", ["root", "-g"]).toString().trim(), "playwright")); }
 const SITE = path.join(__dirname, "site"), PLAN = path.join(__dirname, ".."), URL_ = "file://" + path.join(SITE, "index.html"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fweb-"));
 const TABLES = fs.readFileSync(path.join(SITE, "index.html"), "utf8").match(/<a href="#[\w-]+"><img/g).map(s => s.match(/#([\w-]+)/)[1]);
-const args = process.argv.slice(2), PARTS = ["same", "sound", "play", "stage", "page"], want = args.filter(a => PARTS.includes(a)), some = args.filter(a => TABLES.includes(a)), dir = args.find(a => !PARTS.includes(a) && !TABLES.includes(a)), DO = some.length ? some : TABLES;
+const args = process.argv.slice(2), PARTS = ["same", "sound", "play", "stage", "scores", "page"], want = args.filter(a => PARTS.includes(a)), some = args.filter(a => TABLES.includes(a)), dir = args.find(a => !PARTS.includes(a) && !TABLES.includes(a)), DO = some.length ? some : TABLES;
 const on = p => !want.length || want.includes(p), read = p => fs.readFileSync(p, "utf8");
 let bad = 0;
 const ok = (c, s) => { console.log((c ? "  ok    " : "  FAIL  ") + s); if (!c) bad++; return c; };
-const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); execFileSync("python3", ["-B", path.join(__dirname, f + ".py"), ...a, o], {stdio: ["ignore", "ignore", "inherit"]}); return JSON.parse(read(o)); };
+const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) + ".json"); execFileSync("python3", ["-B", path.join(__dirname, f + ".py"), ...a, o], {stdio: ["ignore", "ignore", "inherit"]}); return JSON.parse(read(o)); };
 
 (async () => {
   const browser = await pw.chromium.launch(), errors = [];
   // what a check asks of a table by its own names: its events, its robot, the song its state wants, whether the ball has been sent
   const own = () => { window.own = id => ({
     "event-horizon": {names: () => FFSim.EV_NAMES, bot: (g, s) => new EventHorizon.Robot(g.S, s), want: g => g.want(), sent: g => !g.S.gate || g.S.vy < 0 || g.S.y < g.S.T.plunger.rest_y - 2000,
+      lose: g => { const S = g.S, R = S.T.regions.DRAIN; g.clip = null; S.save_t = S.gate = S.state = S.level = S.vx = S.vy = 0; S.saved = 1; for (let y = 599; y > 500 && S.region(S.x, S.y) !== R; y--) for (let x = 100; x < 200; x++) if (S.region(x << 8, y * 307) === R) { S.x = x << 8; S.y = y * 307; break; } },
       poke: (g, k) => { if (!g.S.fin) k === 6 ? g.lock(3) : k === 7 ? g.lock(1) : g.mode(1 + k % 5); }},
     "640k": {names: () => K640.EV_NAMES, bot: (g, s) => new K640Page.Auto(g.S, s), want: g => g.S.state === K640.ST_OVER || g.show || g.coming ? "kattract" : ["turnkey", "kdebug", "kmemtest", "kbench", "krecalc", "ksaver", "kboot"][g.S.mode], sent: g => g.S.state !== K640.ST_WAIT,
+      lose: g => { const S = g.S, R = S.T.regions.DRAIN; S.save_t = S.state = S.level = S.vx = S.vy = S.extra = S.mode = S.kb = 0; for (let y = 599; y > 500 && S.region(S.x, S.y) !== R; y--) for (let x = 100; x < 220; x++) if (S.region(x << 8, y * 307) === R) { S.x = x << 8; S.y = y * 307; break; } },
       poke: (g, k) => { if (k === 1) for (let i = 0; i < 5; i++) g.setCard(i, 2); g.program(1 + k % 5); }},
     escapement: {names: () => ESCAPE.EV_NAMES, bot: (g, s) => new Escapement.Robot(g.S, s), want: g => g.want(), sent: g => g.S.state !== ESCAPE.ST_WAIT,
+      lose: g => { g.S.save_t = g.S.back = 0; g.S.loose(160 * 256, 625 * 307, 0, 300); },
       poke: (g, k) => { if (!g.S.mid) [() => g.job(2), () => g.intoBox(), () => g.toMidnight(), () => g.turnBack()][k % 4](); }}})[id]; };
   const open = async (hash = "", o = {}, before) => {
     const p = await (await browser.newContext(o)).newPage();
@@ -433,6 +439,132 @@ const python = (f, ...a) => { const o = path.join(tmp, f + a[0] + ".json"); exec
     for (const [name, f] of [["wait", "flip.start(false);go(2.6)"], ["job", "play();flip.game.job(0);go(.8)"], ["midnight", "play();flip.game.toMidnight();go(7)"], ["back", "play();go(2);flip.game.turnBack();go(1)"]]) { await p.evaluate(f => { eval(f); }, f); await shot(p, "esc-" + name, "#view"); }
     await p.evaluate(() => { const g = flip.game; delete g.render; g.sound = told0; flip.hold(false); });
     quiet("stage");
+  }
+
+  if (on("scores")) for (const id of DO) {         // THE THREE BEST, THEIR LETTERS, THE BONUS COUNTED, THE OPTIONS (FLIPPER-SPEC 95)
+    console.log("scores: " + id);
+    const eh = id === "event-horizon", lines = [], c = n => String(n).replace(/\B(?=(\d{3})+$)/g, ","), pad = (n, w) => c(n).padStart(w), J = JSON.stringify;
+    // a display that was up, and what the game's own drawing is to be asked for: the big line, the two under the rule, or a small one on top
+    const drawn = (what, got, big, a, b, top = null) => { lines.push([what, got, [big, a, b, top]]); }, centred = n => " ".repeat(10 - c(n).length >> 1) + c(n), row = (i, [n, name]) => i + " " + (name || "---") + " " + pad(n, 10);
+    const fresh = async (o, keep) => {             // the table with that in the browser's storage, its time in the check's hands
+      const q = await open("#" + id, o);
+      await q.evaluate(keep => { flip.hold(true); localStorage.clear(); for (const k in keep) localStorage.setItem("flipper." + k, keep[k]); }, keep);
+      await q.reload(); await q.waitForFunction(() => window.flip && flip.game);
+      await q.evaluate(() => {
+        flip.hold(true);
+        window.go = (s, f) => { for (let i = 0; i < Math.round(s * 60); i++) { flip.tick(1 / 60); if (f && f()) return true; } return !f; };
+        window.dots = () => { const g = flip.game; g.render(); return Array.from(g.dots.d || g.dots).join(""); };
+        window.begin = () => { flip.start(false); go(9, () => !flip.game.coming); go(.5); };
+        window.lose = (score, last = true, more = {}) => { const g = flip.game, S = g.S; if (last) S.ball = S.balls; S.score = score; Object.assign(S, more); own(flip.id).lose(g); return go(3, () => S.state === 3 || g.ended()); };       // the ball in play goes down the drain
+        window.board = () => flip.game.board; window.list = () => flip.three(flip.id).map(r => [r.n, r.name]); window.asked = () => go(12, () => board().on === "name");
+      });
+      return q;
+    };
+    if (eh) {                                      // the bonus, image by image: 23 x 100 x 3 is two hundreds a tick, twelve ticks, twelve a second from a quarter of a second on, and the page until the 26th
+      const q = await fresh(DESK, {});
+      for (const last of [false, true]) {
+        const r = await q.evaluate(last => {
+          begin(); const g = flip.game, S = g.S, out = [], was = g.sound; let heard = 0; g.sound = (...m) => { if (m[0] === "fx" && m[1] === g.D.sound.sfx.indexOf("bonus")) heard++; };
+          lose(40000, last, {bonus: 23, mult: 3}); const t0 = S.t;
+          for (let i = 0; i < 200 && board().on === "count"; i++) { out.push([S.score - board().left, board().left, S.t - t0, dots()]); go(1 / 60); }
+          g.sound = was; const gone = S.t - t0; go(3, () => S.state === 0); return {out, heard, gone, served: (S.t - t0) / 140, state: S.state};
+        }, last);
+        const n = [...new Map(r.out.map(o => [o[1], o])).values()], shown = r.out.map(o => o[0]); if (!n.length) { ok(false, `the bonus of ${last ? "the last ball" : "a ball"} is not counted`); continue; }
+        for (const [v, left, , d] of n) drawn("the count with " + left + " left", d, centred(v), "  BALL " + (last ? 3 : 1) + " OVER", left ? "BONUS " + pad(left / 3, 7) + " X3" : "BONUS" + pad(6900, 11));
+        ok(r.out[0][1] === 6900 && shown.every((v, i) => !i || v >= shown[i - 1]) && shown.at(-1) === 46900 && n.length === 13 && r.heard === 12 && Math.abs((r.out.find(o => o[1] < 6900) || [0, 0, 999])[2] - 47) <= 4 && Math.abs(r.gone - 339) <= 4,
+          `the bonus of ${last ? "the last ball" : "a ball"}: from ${shown[0]} to ${shown.at(-1)}, never back, in ${n.length - 1} steps with ${r.heard} ticks to hear, and gone after ${(r.gone / 140).toFixed(2)} s`);
+        if (!last) ok(r.state === 0 && Math.abs(r.served - 2.5) < .1, `the next ball is served when it always was, ${r.served.toFixed(2)} s on`);
+      }
+      let s = await q.evaluate(() => { begin(); lose(50000, false, {bonus: 20, mult: 3}); go(.7); return board().left > 0; }); await q.keyboard.down("ShiftRight"); await q.evaluate(() => go(.1)); await q.keyboard.up("ShiftRight");
+      s = J([s, ...await q.evaluate(() => [flip.game.S.state, board().on, board().left])]); ok(s === '[true,0,"",0]', "a flipper ends the count: the ball is served and the score is whole at once: " + s);
+      s = await q.evaluate(() => { begin(); lose(300, true, {bonus: 20, mult: 3}); go(.7); return [board().on, board().left > 0]; }); await q.keyboard.press("ArrowLeft");
+      s = J([...s, ...await q.evaluate(() => [board().on, flip.game.ended()])]); ok(s === '["count",true,"",true]', "and the last ball's too, and begins no game: " + s);
+      ok(await q.evaluate(() => { begin(); lose(300, false, {bonus: 0}); return board().on === ""; }), "no bonus, no count");
+      await q.close();
+    }
+
+    // --- a name, by the keys
+    const q = await fresh(DESK, {["best." + id]: 5000}), K = q.keyboard, list = async () => J(await q.evaluate(() => list())), panel = () => q.evaluate(() => { flip.words(); return document.querySelector("#three").innerText.replace(/\s+/g, " ").trim(); });
+    const key = async (k, s = .06) => { await K.down(k); await q.evaluate(s => go(s), s); await K.up(k); await q.evaluate(() => go(.03)); }, keys = async (...l) => { for (const k of l) await key(k); }, lit = () => q.evaluate(() => { if (board().on === "name") go(1, () => board().e.time & 8); return dots(); });
+    const lose = n => q.evaluate(n => { begin(); lose(n); if (board().on === "count") board().stop(); return flip.game.score(); }, n), asked = () => q.evaluate(() => asked());
+    let s = await list(), t = await panel();
+    ok(s === '[[5000,""]]' && t === "Best 5,000" && /Best 5,000/.test(await q.locator("#tables [aria-current]").innerText()), `a best score from before there were three is the first of them, with no name: ${s}, "${t}"`);
+    const one = await lose(60000), place = "1ST" + pad(one, 13);
+    ok(await list() === J([[one, "A  "], [5000, ""]]), "a game over: its score goes in at once, best first, and the old one is kept: " + await list());
+    await key("Enter"); await key("KeyX"); s = await q.evaluate(() => [board().on, flip.game.ended()].join());
+    ok(s === "wait,true", "GAME OVER first, and a key then begins nothing"); s = await q.evaluate(() => { const t = flip.game.S.t; asked(); return [board().on, +!!flip.game.busy()].join(); });
+    ok(s === "name,0", "then the letters, when no clip is up"); drawn("the letters as they come", await lit(), "  A - -", " ENTER INITIALS", place);
+    ok(/^Initials for your best score/.test(await q.evaluate(() => { flip.words(); return document.querySelector("#goal").textContent; })), "and the line under the picture says what to do");
+    await keys("ShiftRight", "ShiftRight"); drawn("two taps of a flipper", await lit(), "  C - -", " ENTER INITIALS", place);
+    s = await q.evaluate(() => { const on = new Set(), b = board(); for (let i = 0; i < 40; i++) { go(1 / 60); const d = dots(); on.add(d); if (!(b.e.time & 8)) window.off = d; } return on.size; }); ok(s === 2, "the letter being chosen blinks"); drawn("...and is dark by turns", await q.evaluate(() => off), "    - -", " ENTER INITIALS", place);
+    await keys("Space", "ShiftLeft", "ArrowLeft", "ShiftLeft"); drawn("round the ring to the 9", await lit(), "  C 9 -", " ENTER INITIALS", place);
+    await key("ArrowDown"); await key("Slash", 40 / 35); s = JSON.parse(await list())[0][1];
+    ok(/^C9[HIJ]$/.test(s), "a key held goes on, after a third of a second and then nine a second: " + s);
+    await key("ArrowRight"); await key("ArrowLeft"); await key("Space"); s = await q.evaluate(() => [board().on, flip.game.ended()].join()); ok(s === ",true", "the third letter taken ends it");
+    ok(/^Best C9[HIJ] [\d,]+ 2nd 5,000$/.test(await panel()), "the panel lists them: " + await panel());
+    const who = JSON.parse(await list())[0][1];
+
+    // --- typed, with letters that are keys in a game; and what is held as it begins or ends is nobody's
+    const two = await q.evaluate(() => { begin(); lose(75000); if (board().on === "count") board().stop(); go(.2); return flip.game.score(); }); await K.down("ShiftLeft"); await asked(); await q.evaluate(() => go(1));
+    drawn("the last name stands ready, a flipper held since before it", await lit(), "  " + [...who].join(" "), " ENTER INITIALS", "1ST" + pad(two, 13)); await K.up("ShiftLeft");
+    await keys("KeyZ", "KeyM", "Backspace", "KeyH", "KeyP"); s = await q.evaluate(() => [board().on, !!flip.game.help, flip.paused].join());
+    ok(await list() === J([[two, "ZHP"], [one, who], [5000, ""]]) && s === "name,false,false", "Z, M, Backspace, H, P typed are ZHP: no flipper, no help, no pause, and it waits for the third to be taken: " + await list());
+    await keys("Backspace", "Backspace", "Backspace"); drawn("back to the first letter", await lit(), "  A - -", " ENTER INITIALS", "1ST" + pad(two, 13)); await keys("KeyZ", "Digit4", "KeyQ");
+    await K.down("Enter"); await q.evaluate(() => go(3)); await K.down("Enter"); s = [await q.evaluate(() => [board().on, flip.game.ended()].join())]; await K.up("Enter"); ok(s[0] === ",true", "Enter ends it, and held begins no game"); await q.evaluate(() => go(.1));
+    // --- a lower score, a tie, one that is none of the three
+    const mid = await lose(70000); await asked(); await keys("KeyM", "KeyI", "KeyD"); drawn("the second", await lit(), "  M I D", " ENTER INITIALS", "2ND" + pad(mid, 13)); await key("Enter"); s = await q.evaluate(() => { go(1); const a = flip.game.ended(); return a; }); await key("KeyX"); ok(s && await q.evaluate(() => flip.game.ended()), "a key within a second and a half of the name begins no game"); await q.evaluate(() => go(.7)); await key("KeyX"); ok(await q.evaluate(() => !flip.game.ended() && !flip.game.robot), "and one after it does");
+    ok(await list() === J([[two, "Z4Q"], [mid, "MID"], [one, who]]), "a lower score goes in under the best, and the last is gone: " + await list());
+    await q.evaluate(n => { begin(); lose(n); if (board().on === "count") board().stop(); flip.game.S.score = n; }, one); await q.evaluate(() => go(5)); ok(await q.evaluate(() => !board().on) && await list() === J([[two, "Z4Q"], [mid, "MID"], [one, who]]), "one no better than the third asks nothing");
+    // --- between games: the page of the three behind the table's last
+    const [show, own_] = await q.evaluate(() => {
+      const g = flip.game, seen = []; begin(); lose(10); if (board().on) board().stop(); let last = ""; const isThree = d => { const e = new Uint8Array(1536); board().three(e); return d === e.join(""); };
+      for (let i = 0; i < 60 * 40 && !(g.robot && !g.show); i++) { flip.tick(1 / 60); if (g.enter && !g.show || i % 6) continue; const d = dots(); const k = isThree(d) ? "three" : flip.id === "event-horizon" ? d.slice(512) : g.page; if (k !== last) { seen.push([k, i, d]); last = k; } }
+      return [seen, flip.id === "event-horizon" ? g.D.attract.display.length : g.D.show ? g.D.show.pages.length : 2];
+    });
+    const at = show.findIndex(x => x[0] === "three"), clip = +/^clip/.test(show[0][0]);
+    ok(at >= 0 && at - clip === own_ && show[at + 1][0] === show[clip][0], `between games the three have a page behind the table's own ${at - clip}, and then the first again, for ${((show[at + 1]?.[1] - show[at]?.[1]) / 60).toFixed(1)} s`);
+    drawn("the page of the three", show[at]?.[2], null, row(2, [mid, "MID"]), row(3, [one, who]), row(1, [two, "Z4Q"]));
+    // --- nobody there; Esc; the table left, the page shut in the middle; and whose score is nobody's
+    await lose(80000); await asked(); await key("KeyN"); await q.evaluate(() => go(29.5)); s = await q.evaluate(() => board().on); await q.evaluate(() => go(1)); ok(s === "name" && await q.evaluate(() => !board().on) && JSON.parse(await list())[0][1] === "N  ", "thirty seconds with no key end it, with what is there: " + await list());
+    await lose(90000); await asked(); await keys("KeyE", "Escape"); ok(await q.evaluate(() => !board().on && !flip.paused) && JSON.parse(await list())[0][1] === "E  ", "so does Esc");
+    await lose(100000); await asked(); await keys("KeyO", "KeyU"); const other = TABLES.find(i => i !== id); await to(q, other); await to(q, id); await q.evaluate(() => go(.5)); s = await q.evaluate(() => [board().on, flip.game.ended()].join()); ok(s === ",true" && JSON.parse(await list())[0][1] === "OU ", "a table left in the middle of a name keeps the score, and does not ask or count it again: " + await list());
+    const four = await lose(110000); await asked(); await key("KeyR"); const kept = await list(); await q.reload(); await q.waitForFunction(() => window.flip && flip.game); s = J(await q.evaluate(() => { flip.hold(true); return flip.three(flip.id).map(r => [r.n, r.name]); })); ok(s === kept && s.startsWith(J([[four, "R  "]]).slice(0, -1)), "and a page shut in the middle: " + s);
+    await q.close();
+    const r = await fresh(DESK, {["three." + id]: '[[900,"ABC"],[800,"<b>"],["x"', ["best." + id]: 700}), some_ = () => r.evaluate(() => J_ = JSON.stringify(list()));
+    s = await some_(); ok(s === '[[700,""]]', "a list that cannot be read is no list, and the best score is there still: " + s);
+    s = await r.evaluate(() => { flip.start(true); const g = flip.game; go(9, () => !g.coming); go(1); lose(5e6); go(4); const a = [board().on, list().length]; begin(); document.querySelectorAll("details").forEach(d => { d.open = true; }); const T = document.querySelector(".t"); T.touched(); lose(6e6); if (board().on === "count") board().stop(); go(4); return [...a, board().on, list().length, flip.touched].join(); });
+    ok(s === ",1,,1,true", "the robot's score is nobody's, nor one helped from the panel for testing: " + s);
+    s = await r.evaluate(() => { begin(); flip.game.S.score = 1200; flip.tick(1 / 60); dispatchEvent(new Event("pagehide")); const a = JSON.stringify(list()); flip.game.S.score = 1300; begin(); return a + JSON.stringify(list()); });
+    ok(s === '[[1200,""],[700,""]][[1300,""],[700,""]]', "a best score left in the middle of its game is kept, once, with no name: " + s);
+
+    // --- the options, against the model
+    const plays = async () => { await r.evaluate(() => { begin(); }); if (!eh) { await r.evaluate(() => { const g = flip.game; for (let i = 0; i < 30; i++) g.run(1 / 60, 4); go(12, () => g.S.state === 0); }); } };
+    s = await r.evaluate(() => { begin(); const g = flip.game, S = g.S, K = flip.id === "640k" ? g.D.K[140] : g.D.K, F = {"event-horizon": () => new FFSim.Sim(g.D.table, K, g.D.TAB), "640k": () => new K640.KSim(g.D.table, K, g.D.TAB), escapement: () => new ESCAPE.ESim(g.D.table, K, g.D.TAB)}[flip.id]; flip.start(false); const A = g.S, B = F(); let x = 7; for (let i = 0; i < 30000; i++) { if (i % 40 === 0) x = Math.imul(x, 1103515245) + 12345 & 0x7FFFFFFF; const k = i % 900 < 100 ? 4 : x >> 9 & 3 | (x >> 12 & 31 ? 0 : 8); A.step(k); B.step(k); if (JSON.stringify([A.snapshot(), A.ev]) !== JSON.stringify([B.snapshot(), B.ev])) return "step " + i; } return A.K === K && A.balls === 3 ? "" : "the constants are touched"; });
+    ok(!s, "with every option as it was the model is the table's own, 30,000 steps " + s);
+    for (const [balls, tilt, n] of [["3", "normal", 3], ["5", "strict", 2], ["5", "loose", 4]]) {
+      await r.locator(`[data-opt=balls][data-to="${balls}"]`).click(); await r.locator(`[data-opt=tilt][data-to=${tilt}]`).click();
+      if (balls === "5" && tilt === "strict") ok(/keeps the ones it began with/.test(await r.locator("#optsay").innerText()) && await r.evaluate(() => flip.game.S.balls === 3), "an option waits for the next game, and says so");
+      await plays();
+      s = await r.evaluate(() => { const g = flip.game, S = g.S, base = (flip.id === "640k" ? g.D.K[140] : g.D.K).TILT_MAX; let n = 0; S.tilt_m = S.nudge_cool = 0; while (n < 7 && !S.tilted) { n++; S.step(n & 1 ? 8 : 16); for (let i = 0; i < 41 && !S.tilted; i++) S.step(0); } const at = [n, S.K.TILT_MAX, base]; S.tilted = S.tilt_m = 0; begin(); if (flip.game.S.balls === 5) flip.game.S.ball = 3; flip.words(); const said = document.querySelector("#stats").innerText.replace(/\s+/g, " "); return [...at, flip.game.S.balls, said]; });
+      ok(s[0] === n && s[1] === {strict: s[2] >> 1, normal: s[2], loose: s[2] + (s[2] >> 1)}[tilt] && s[3] === +balls && new RegExp("Ball \\d of " + balls).test(s[4]), `${balls} balls, tilt ${tilt}: nudge ${s[0]} tilts, at ${s[1]} of the table's ${s[2]}; ${s[4]}`);
+    }
+    s = await r.evaluate(() => { const out = []; for (const b of [3, 4, 5]) { begin(); const g = flip.game; g.S.ball = b; lose(5, false, {bonus: 0}); out.push(g.ended() ? "over" : g.S.ball); } return out.join(); }); ok(s === "4,5,over", "of five balls the third and the fourth are not the last: " + s);
+    if (id === "escapement") { s = await r.evaluate(() => { begin(); const g = flip.game; g.S.ball = 4; g.S.charge = 1; g.wide = null; const a = dots(), was = g.D.pages.pages.hold; g.dots.page({...was, elements: was.elements.map(e => e.s ? {...e, s: e.s.replace("OF 3", "OF 5")} : e)}, g.D.fonts, g.D.pages.sprites, g.values(), !(Math.floor(g.now / .164) & 1)); return g.page === "hold" && a === g.dots.d.join(""); }); ok(s, "and the display says ball 4 of 5"); }
+    await r.reload(); await r.waitForFunction(() => window.flip && flip.game); s = await r.evaluate(() => [...document.querySelectorAll("[data-opt][aria-pressed=true]")].map(b => b.dataset.to).join() + " " + flip.game.S.balls); ok(s === "5,loose 5", "the options are remembered: " + s);
+    quiet("desk"); await r.close();
+
+    // --- by touch
+    const f = await fresh(PHONE, {["three." + id]: '[[900000,"DEF"],[250000,"GHI"]]'}); await f.evaluate(() => { begin(); lose(500000); if (board().on === "count") board().stop(); asked(); }); await f.evaluate(() => { flip.words(); flip.draw(); scrollTo(0, 0); });
+    const box = await f.locator("#view").boundingBox(), mine = () => f.evaluate(() => { go(.05); return board().e.name.join("") + board().e.pos + board().on; }), tap = async x => { await f.touchscreen.tap(box.x + box.width * x, box.y + box.height * .5); return mine(); };
+    s = [await tap(.9), await tap(.8), await tap(.1), await tap(.5), await tap(.05)].join(" "); ok(s === "B  0name C  0name B  0name BA 1name B< 1name", "the right side of the picture is the next letter, the left the one before, and the middle takes it: " + s);
+    s = [await tap(.95), await tap(.95)].join(" "); const cdp = await f.context().newCDPSession(f); await cdp.send("Input.dispatchTouchEvent", {type: "touchStart", touchPoints: [{x: box.x + box.width * .9, y: box.y + 40}]}); await f.evaluate(() => go(1)); await cdp.send("Input.dispatchTouchEvent", {type: "touchEnd", touchPoints: []}); const h = await mine(); await f.evaluate(() => go(1));
+    ok(s === "BA 1name BB 1name" && h[1] > "F" && h === await mine(), "a touch held goes on until it is let go: " + h);
+    const pad_ = await f.locator("#pads .actname").innerText(); await f.locator("#pads .actname").tap(); await f.locator("#pads [data-hold='2']").tap(); await f.locator("#pads [data-hold='1']").tap(); s = await mine(); await f.locator("#pads .actname").tap(); t = await f.evaluate(() => { go(.1); flip.words(); return [board().on, JSON.stringify(list()[1]), document.querySelector("#pads .actname").textContent, document.documentElement.scrollWidth <= innerWidth].join(); });
+    ok(pad_ === "Take letter" && s.endsWith("A2name") && t.startsWith(`,[${await f.evaluate(() => list()[1][0])},"B${h[1]}A"],`) && !/Take/.test(t) && t.endsWith("true"), "the three buttons do the same, and the middle one says so while it does: " + pad_ + ", " + s + ", " + t);
+    quiet("phone"); await f.close();
+
+    const spec = path.join(tmp, "lines.json"); fs.writeFileSync(spec, J(lines.map(l => l[2]))); const want_ = python("boardref", spec), off = lines.filter((l, i) => l[1] !== want_[i]).map(l => l[0]);
+    ok(!off.length && lines.length > 7, `${lines.length} displays are the game's own to the dot (tests/flipper/ffhs.py's canvas): the letters, the three${eh ? ", the bonus" : ""} ${off.join("; ")}`);
   }
 
   if (on("page")) {

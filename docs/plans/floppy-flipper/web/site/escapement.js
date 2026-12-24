@@ -134,6 +134,7 @@
     this.tenth = this.K.TENTH;
     this.score = 0;
     this.ball = 1;
+    this.balls = 3; // a game's (the options: FLIPPER-SPEC 95.5)
     this.night = 1;
     this.back = 1;
     this.dest = 0;
@@ -903,7 +904,7 @@
           S.tilted = 0;
           S.tilt_m = 0;
           S.saved = 0;
-          if (S.ball === 3) {
+          if (S.ball === S.balls) {
             S.state = ST_OVER;
             S.clip = CL_GAMEOVER;
             S.emit(EV.GAMEOVER);
@@ -1020,7 +1021,7 @@
  */
 (function (root) {
   "use strict";
-  const E = root.ESCAPE, EV = E.EV, {W, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots} = root.FlipKit, H = 640;
+  const E = root.ESCAPE, EV = E.EV, {W, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, rules} = root.FlipKit, H = 640;
   const {ST_PLAY, ST_WAIT, ST_CARRY, ST_DRAINED, ST_OVER, ST_RAIL, ST_BOX, ST_FREEZE, ST_CATCH, ST_BACK} = E;
   const RATE = 140, GAP = 312, HALF = 0.164;       // steps a second; a line between the ends; the displays' half blink
   const FLOOR = 0xC000;                            // (a place kept for time running back is on the rail from here up: esim.js ON_RAIL)
@@ -1096,7 +1097,7 @@
     // ------------------------------------------------------------------------------------------------- the game ---
     reset(robot) {
       const at = this.cam.at;
-      this.S = new E.ESim(this.D.table, this.D.K, this.D.TAB);
+      this.S = new E.ESim(this.D.table, this.D.K, this.D.TAB); rules(this.S, this.rules);
       this.robot = !!robot; this.bot = new Robot(this.S, (Date.now() & 0xFFFF) | 1);
       this.cam = new Camera(H); this.cam.at = at;
       this.now = 0; this.owed = 0; this.latch = 0; this.prev = 0; this.at = {}; this.phase = {}; this.bird = 0; this.vy = 0; this.hitAt = -9;
@@ -1259,7 +1260,7 @@
     }
     pageNow() {                                    // a page's name, or the message that is up
       const S = this.S, st = S.state, m = this.msg;
-      if (st === ST_OVER) { const t = this.since("GAMEOVER") % (this.beaten ? 12 : 8); return t < 4 ? this.beaten ? "newhigh" : "over" : t < 8 && this.beaten ? "over" : "high"; }
+      if (st === ST_OVER) { const n = this.beaten ? 12 : 8, t = this.since("GAMEOVER") % (n + 4 * this.board.has); return t >= n ? "three" : t < 4 ? this.beaten ? "newhigh" : "over" : t < 8 && this.beaten ? "over" : "high"; }
       if (S.tilted) return "tilted";
       if (st === ST_BOX) return "song" + (S.pick + 1);
       if (st === ST_CATCH) return S.well === 1 ? "caught" : "turnback";
@@ -1282,10 +1283,12 @@
     drawDots() {
       const c = this.clip();
       if (c) { this.dots.d.set(c[0].px.subarray(c[1] * 1536, c[1] * 1536 + 1536)); this.shown = c[0]; this.page = "clip " + c[0].name; this.seen.clips[c[0].name] = 1; return; }
-      const p = this.pageNow(), m = typeof p === "string" ? null : p;
+      const p = this.pageNow(), balls = this.S.balls, m = typeof p === "string" ? null : p;
+      if (p === "three" ? this.board.three(this.dots.d) : this.board.draw(this.dots.d)) { this.shown = p; this.page = "board"; return; }
       let name = m ? m.page : p;
       if (name === "job") name += Math.min(4, this.S.ask) + 1;
-      const P = this.D.pages.pages[name];
+      let P = this.D.pages.pages[name];
+      if (P && balls !== 3) P = {...P, elements: P.elements.map(e => e.s ? {...e, s: e.s.replace("{BALL} OF 3", "{BALL} OF " + balls)} : e)};       // (the words are a game of three's)
       if (!P) throw Error("no page " + name);
       this.shown = p; this.page = name; this.seen.pages[name] = 1;
       for (const w of this.dots.page(P, this.D.fonts, this.D.pages.sprites, m && m.v ? {...this.values(), ...m.v} : this.values(), !(Math.floor(this.now / HALF) & 1))) (this.wide || (this.wide = {}))[w] = 1;
@@ -1427,7 +1430,7 @@
     setNight(n) { this.inPlay(); const S = this.S; S.night = n; E.nightfall(S); S.back = Math.min(S.back, this.night[9]); this.msg = null; this.say("job", 2.5, 1); }
   }
   Object.assign(Game.prototype, {                  // what the page asks of any table (README.md)
-    tap(bit) { this.latch |= bit; }, top() { return Math.round(this.cam.at); }, ended() { return this.S.state === ST_OVER; }, score() { return this.S.score; }
+    tap(bit) { this.latch |= bit; }, top() { return Math.round(this.cam.at); }, ended() { return this.S.state === ST_OVER; }, score() { return this.S.score; }, busy() { return !!this.clip(); }
   });
 
   // ---- the words beside the picture ----------------------------------------------------------------------------------
@@ -1467,7 +1470,7 @@
       "A song in the music box doubles every score for 30 seconds. Pick it with the flippers.",
       "Catch all three mice and the drop on the left is shut for a while.",
       "With all five jobs done it is midnight. Hit twelve things in 45 seconds, almost any of them, for 100,000 and a new night. Each night is a little harder."],
-    stats: g => { const S = g.S; return [["Score", commas(S.score)], ["Ball", S.ball + " of 3"], ["Night", String(S.night)], ["Jobs", S.done + " of 5"], ["Turn backs", String(S.back)]]; },
+    stats: g => { const S = g.S; return [["Score", commas(S.score)], ["Ball", S.ball + " of " + S.balls], ["Night", String(S.night)], ["Jobs", S.done + " of 5"], ["Turn backs", String(S.back)]]; },
     goal,
     test(box, g, add) {
       add("Do a job", ["Spring", "Signals", "Music", "Mice", "Clock"].map((n, i) => [n, () => g.job(i)]));
