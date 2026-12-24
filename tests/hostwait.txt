@@ -318,6 +318,8 @@ tests/flipper/ffs1.py              advance     3  # ESCAPEMENT's checks step the
 
 tests/flipper/ffs2.py              advance     6  # ESCAPEMENT's checks step the guest by whole frames (guest time, never host), as Floppy Flipper's others do; what is judged is read from the guest
 
+tests/flipper/ffsp.py              advance     1  # ESCAPEMENT's props check steps the guest by its own frames until its replay holds
+
 tests/fmtreach.py                  poll        2  # pre-gate census 2026-11-15 (docs/plans/soak-speed-2/flake.md); convert to a guest wait, never raise
 
 tests/fontview.py                  poll        1  # pre-gate census 2026-11-15 (docs/plans/soak-speed-2/flake.md); convert to a guest wait, never raise
