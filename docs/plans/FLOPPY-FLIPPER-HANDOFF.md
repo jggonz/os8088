@@ -244,26 +244,18 @@ See the round above.
   script has no lock.
 - On CGA a lamp on the view's edge rows can show two poses for one
   refresh while the view scrolls (12 of 286 images).
-- The window: 9.0 s to open against 7.0 before; coming back from a game
-  2.3 to 3.4 s; EGA not looked at; best scores are
-  per disk; no scroll bar past 8 tables; a real game over has not been
-  driven through it by a test.
+- The window: scores are per disk; no scroll bar past 8 tables.
 - The camera's rule lets the ball's line leave the view for 8 to 10 frames
   in one staged case (the owner: least important).
 - A ball rolling back down the ramp is on the floor's rules up to 12 units
   before it has re-crossed the sill (model; hidden by the cover's trim).
-- Not run anywhere: EGA, a real 5150, 86Box after the last
-  three rounds.
+- Not run anywhere: a real 5150, a real EGA, kern_mega since the scores round.
 
-## Planned, not started
+## Planned, not done
 
-- The EGA arm (86Box only).
-- The other tables. A sister session is taking a second table, 640K, to
-  production under `docs/plans/floppy-flipper/k640/` with engine hooks of
-  its own and FLIPPER-SPEC sections from 70 up; this document does not
-  cover it.
-- The window's attract picture, table scores across disks.
-- The final test pass (the soak rows and `test-full`, once, at the end).
+- An EGA arm of its own: an EGA plays the CGA's picture.
+- ESCAPEMENT, by its own session (FLIPPER-SPEC 110 and up); then tables after it.
+- Shipping: videos and a manual first (the owner).
 
 ## Decided by the owner, for reference
 

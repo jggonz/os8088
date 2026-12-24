@@ -8,7 +8,7 @@
 ; never asks which card it is on: every card difference is a video module's
 ; verb or a word of that module's card block.
 ;
-; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md; Bonanza is on the
+; PORTED, not written (docs/plans/completed/FLOPPY-FLIPPER-REUSE.md; Bonanza is on the
 ; bounce-bonanza branch, apps/bonanza/):
 ;   ffe_clk    bzgame.inc bz_clk_sample, about 265 clk. Unchanged but for the
 ;              period: the bracket is plain, so channel 0 reloads once a

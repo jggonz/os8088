@@ -4,7 +4,7 @@
 the Regulus and Weave precedent; cited as `FLIPPER-SPEC N`. The plan is
 [plans/FLOPPY-FLIPPER-PLAN.md](plans/FLOPPY-FLIPPER-PLAN.md), where the work stands
 [plans/FLOPPY-FLIPPER-HANDOFF.md](plans/FLOPPY-FLIPPER-HANDOFF.md), the port
-inventory [plans/FLOPPY-FLIPPER-REUSE.md](plans/FLOPPY-FLIPPER-REUSE.md).
+inventory [plans/completed/FLOPPY-FLIPPER-REUSE.md](plans/completed/FLOPPY-FLIPPER-REUSE.md).
 `apps/flipper/ffabi.inc` holds every number below that two separately built
 things share; where this text and that file disagree, the file is the build's
 and this text is the defect.

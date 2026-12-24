@@ -120,7 +120,7 @@ the plan's section 16.2.
 - **The owner chose the rules script.** Table rules are a compiled script run
   by the guest, the host model and the browser build.
 - **Event Horizon has a first design brief**
-  ([FLOPPY-FLIPPER-EVENT-HORIZON.md](FLOPPY-FLIPPER-EVENT-HORIZON.md)) and a
+  ([FLOPPY-FLIPPER-EVENT-HORIZON.md](completed/FLOPPY-FLIPPER-EVENT-HORIZON.md)) and a
   layout diagram drawn by a script from the brief's positions. It is a draft
   for argument: nothing in it has been played.
 - **Laying the table out found a fact the plan had missed.** A 64-dot display
@@ -230,7 +230,7 @@ start coding, with one instruction: bring over the optimisations and lessons
 of past code, because what is rewritten has to be optimised again.
 
 So the first act was an inventory, not a source file:
-[FLOPPY-FLIPPER-REUSE.md](FLOPPY-FLIPPER-REUSE.md). Reading Bonanza and the
+[FLOPPY-FLIPPER-REUSE.md](completed/FLOPPY-FLIPPER-REUSE.md). Reading Bonanza and the
 other fast games routine by routine found four things the plan had wrong or
 did not know:
 

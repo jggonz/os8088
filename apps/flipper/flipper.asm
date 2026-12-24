@@ -16,7 +16,7 @@
 ; glass (ffvga.asm, ffcga.asm, ffherc.asm) and the window's (ffshell.asm). What
 ; a launch alone needs is here too (ffload.inc; FLIPPER-SPEC 93.3).
 ;
-; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md section 8):
+; PORTED, not written (docs/plans/completed/FLOPPY-FLIPPER-REUSE.md section 8):
 ;   the launch   apps/1942/front.inc n_launch: pick the display, load on the
 ;                desktop where a refusal can be said, run, give back.
 ;   the parts    apps/wirearena/wirearena.asm wa_rbind and wa_partsmv: a
