@@ -3117,7 +3117,7 @@ ffv_v_ballc:
     and bx, ~1
     sub bx, ax
     cmp bx, FV_BW
-    ja .two
+    ja .meet
     mov ax, [ffv_o + SP_Y0]
     mov bx, [ffv_n + SP_Y0]
     cmp ax, bx
@@ -3134,7 +3134,7 @@ ffv_v_ballc:
     mov [ffv_u + SP_Y1], cx
     sub cx, ax
     cmp cx, FV_BL
-    ja .two
+    ja .meet
     mov ax, [ffv_o + SP_B]      ; the union's last byte, for its width
     cmp ax, [ffv_n + SP_B]
     jae .u4
@@ -3152,7 +3152,10 @@ ffv_v_ballc:
     mov ax, [ffv_n + SP_Y0]
     cmp ax, [ffv_o + SP_Y0]
     jb .nfirst
-    mov si, ffv_o
+.meet:                          ; (THEY MEET, and the box round both is no buffer's:
+    mov si, ffv_o               ; the old one first, whichever is the upper. After the
+                                ; new it put the table over what of the ball they
+                                ; share: FLIPPER-SPEC 105.4)
     mov di, [ffv_bs0]
     mov bx, [ffv_bp0]
     call ffv_mkbox
@@ -3197,6 +3200,12 @@ ffv_v_ballc:
     mov [ffv_ounder], al
     xor al, al                  ; near the view's top: this box goes first,
     mov bx, [ffv_bx0 + BX_Y]    ; interrupts off
+    cmp word [ffv_nbox], 2      ; (the second may be the upper)
+    jne .up1
+    cmp bx, [ffv_bx1 + BX_Y]
+    jbe .up1
+    mov bx, [ffv_bx1 + BX_Y]
+.up1:
     sub bx, [ffv_vt]
     cmp bx, FV_TOPG
     jae .out

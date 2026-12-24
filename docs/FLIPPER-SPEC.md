@@ -7385,6 +7385,20 @@ In play a hold cannot be cut. `ffkpage.js` now tells the page. No limit was move
 | behind by more than half a second, images | 39 to 139 | 0 |
 | late frames of 5,508 | 40, 47, 48, 56 | 48 to 60 |
 
+### 105.4 The ball's two boxes, when they meet (the CGA and the Hercules)
+
+640K's played game had one wrong image of 1,199 in about one run in four: two of the ball's pixels
+gone. `FFV_BALLC` makes one box of the ball's old place and its new one when they meet, unless the
+box round both is no buffer's: 12 bytes by 24 rows. Then it makes two and wrote the upper one first,
+as it does for two that are apart. A blur frame that has gone six addresses left from an odd one
+shares a word with its old place and the union is 14 bytes. The old place's box, written second, put
+the table back over what the ball has in that word.
+
+When they meet the old one is written first, whichever is the upper; the test for a box near the
+view's top looks at the higher of the two. 16 bytes a module. `ffocc.py --check` (`flipper-cover-cga`,
+`-herc`) gives every blur frame such a step: with the old order 26 of 27 images are wrong on the CGA
+and 33 of 35 on the Hercules, with the new none.
+
 ## 110. A table of another height
 
 ESCAPEMENT (`plans/floppy-flipper/esc/DESIGN.md`) is 640 lines; the others are 600.

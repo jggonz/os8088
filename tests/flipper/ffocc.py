@@ -20,6 +20,9 @@ rails (FLIPPER-SPEC 60) - counted, checked, looked at and priced.
               place, both ways, go to build/flipper/occ-<card>-{under,over}.png
               (the played game's own check is ffe2.py --played, which uses the
               same Picture and counts its images on cover)
+              And A BALL THAT MOVES SIX ADDRESSES (FLIPPER-SPEC 105.4; the
+              CGA, the Hercules): its old box and its new meet in one word and
+              the box round both is wider than a buffer. The new ball is whole
     --price   the replayed game of ffe8.py through the real frame: clocks in
               the cover's code by where a call ended, the compose, the
               retraces missed - and the same game with the cover SWITCHED OFF
@@ -333,6 +336,74 @@ def check(g, card, want):
     return bad
 
 
+def meet(g, card):
+    """A blur frame drawn six addresses left of the last, from an odd one: the two boxes
+    share a word and their union, 14 bytes, is no buffer's. The old place's box, written
+    second, once put the table back over what the new ball has there: 2 pixels gone in
+    640K's played game, one image in a few thousand. The place is given at the compose,
+    over the engine's own, with the model still; the picture must be right at once."""
+    m, pic = g.m, ffe1.Picture(card)
+    comp, end, wide = g.eat("..@ffe_t_comp"), g.eat("..@ffe_t_end"), 4      # (world pixels an address)
+    px, nroll = PER[card], A["FFB_NROLL"]
+    m.pause()
+    seta = g.eat("ffe_set")
+    m.write(seta, bytes([m.read(seta, 1)[0] | A["FFS_STILL"]]))
+    m.bp_exec(comp, end); m.run()
+
+    def image(at):
+        """One image with the ball at (x, line, frame) -> its state at its end."""
+        while True:
+            assert m.wait_stop(60) == "breakpoint"
+            st = m.status()
+            if m.lin(st["cs"], st["ip"]) == comp:
+                m.write(g.eat("ffe_bcx"), struct.pack("<H", at[0])); m.write(g.eat("ffe_bcy"), struct.pack("<H", at[1]))
+                m.write(g.eat("ffe_bfr"), struct.pack("<H", at[2])); m.write(g.eat("ffe_hide"), b"\0")
+                m.run()
+                continue
+            s_ = g.state()
+            m.run()
+            return s_
+    for _ in range(4):
+        st = image((160, 400, nroll))
+    top, bad, n = pic.top(st), 0, 0
+    if card == "herc":
+        m.pause(); pic.wrong(pic.observed(m), pic.expect(st), False); m.run()
+    # (a place in the view that neither display is by, nor the other flipping things)
+    deep = 72 if card == "herc" else 48
+    line, ad = next((ln, ad_) for ln in range(top + 60, top + pic.d["view"] - 60, 4) for ad_ in range(15, 60, 2)
+                    if all(ln + 40 < by or ln - 40 > by + deep or ad_ + 16 < bx or ad_ > bx + 32 for bx, by in pic.d["disp"]))
+    for k in range(A["FFB_NBLUR"]):
+        f = pic.frames[nroll + k]
+        hx, hy = pic.bhot[k // 3]
+        for sh in range(4):
+            # what the frame has in its sixth address at this shift, and from which row
+            col = 5 * px - sh * (px // 4)
+            rows = np.nonzero((f[:, col:] != 255).any(axis=1))[0]
+            if not len(rows) or rows[-1] < 9:
+                continue
+            x = 4 * ad + sh + hx
+            old, new = (x + 6 * wide, line + 8, nroll + k), (x, line, nroll + k)
+            image(old); image(old); image(new)
+            st = image(new)
+            m.pause()
+            o, e = pic.undisplay(pic.observed(m).copy(), pic.expect(st), pic.top(st))
+            w = pic.wrong(o, e, False)
+            n += 1
+            if w:
+                bad += 1
+                if bad <= 3:
+                    M.write_png_rgb(str(ffe1.OUT / ("meet-%s-wrong%d.png" % (card, bad))), *m.fbuf())
+                    print("     WRONG: frame %d at shift %d, the ball from %s to %s: %d pixels at %s"
+                          % (nroll + k, sh, old[:2], new[:2], w, pic.bbox(o, e)))
+            m.run()
+    m.bp_exec(); m.pause()
+    m.write(seta, bytes([m.read(seta, 1)[0] & ~A["FFS_STILL"]]))
+    m.run()
+    print("     a ball that moves six addresses, its two boxes meeting in one word: %d images, %d wrong%s"
+          % (n, bad, "" if n >= 8 else "   <- TOO FEW TO SAY"))
+    return bad + (n < 8)
+
+
 def price(g, card, images=768, order=(True, False)):
     m = g.m
     out = subprocess.run([sys.executable, "-c", ffe8.RECORD, str(ffe2.SIM), str(ffe2.RATE[card]), str(images),
@@ -426,6 +497,8 @@ if __name__ == "__main__":
                                                 if card == "vga" else ""))
                 if a.check:
                     bad += check(g, card, a.places)
+                    if card != "vga":
+                        bad += meet(g, card)
                 if a.price:
                     price(g, card, a.images, (False, True) if a.off_first else (True, False))
                 g.m.run(); g.m.key("Escape"); g.m.advance(frames=30)
