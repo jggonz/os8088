@@ -29,7 +29,7 @@ sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "tests" / "flipper")]
 import os88marty as M      # noqa: E402
 import os88ui              # noqa: E402
 
-FRAMES = 9                 # from the key's on: the swing is two, the ball leaves in four
+FRAMES = int(os.environ.get("FF_FRAMES", "9"))                 # from the key's on: the swing is two, the ball leaves in four
 
 
 def spots(fl, ball_r):
@@ -84,7 +84,7 @@ def run(card, table, cards=False, turbo=False, parts=False, every=False, reps=1,
     rate = {"vga": 140, "cga": 120, "herc": 100}[card]
     B = Path(os.environ.get("FF_BUILD") or ROOT / "build")
     img, fl, ball_r, A = table_of(table, B)
-    rows, late_parts = [], []
+    rows, late_parts, paid = [], [], []
     with os88ui.boot("build/os8088-360.img", apps=str(img), machine=machine or ffe1.MACHINE[card], quick=True) as ui:
         g = ffe10.launch(ui, card)
         m = g.m
@@ -141,12 +141,16 @@ def run(card, table, cards=False, turbo=False, parts=False, every=False, reps=1,
                 if parts:
                     hits, per, moved = trace(M, m, g, names, end, ref, FRAMES, key if not hold else None, pose, p0)
                 else:
+                    owes = []
                     for i in range(FRAMES):
                         per.append(frame())
+                        owes.append(m.read(g.eat("ffe_owe"), 1)[0] if "ffe_owe" in g.e else 0)
                         if moved is None and pose() != p0:
                             moved = sum(per)
                         if i == 2 and not hold:
                             m.key(key, down=False, up=True)
+                    # (the images from the press to the last that owed a step, and the most that were owed)
+                    paid.append((max([i + 1 for i, v in enumerate(owes) if v] or [0]), max(owes)))
                 steps = (w("ffs_t") - t0) & 0xFFFF
                 if hold:
                     m.key(key, down=False, up=True)
@@ -171,6 +175,9 @@ def run(card, table, cards=False, turbo=False, parts=False, every=False, reps=1,
     print("==== %s, %s%s: %d flips of %d with a late frame; %d of %d frames late, %.2f refreshes a frame, %.0f at most; the clock %.2f "
           "in the mean, %.2f at worst; the flipper answers in %.1f refreshes at most" % (
               card, table, ", Turbo" if turbo else ", all cards" if cards else "", q["flips"], q["n"], q["late"], q["of"], q["mean"], q["worst"], q["pacem"], q["pace"], q["answer"]))
+    if paid:
+        print("     steps owed: %d at most, and none after image %d of a flip (%.1f in the mean)"
+              % (max(n for _, n in paid), max(i for i, _ in paid), sum(i for i, _ in paid) / len(paid)))
     if parts:
         for name, which, i, p in late_parts:
             print("     late %-12s %-6s frame %d: %s" % (name, which, i, "  ".join("%s %dk" % (n, v / 1000) for n, v in p if v >= 900)))
