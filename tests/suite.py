@@ -28237,6 +28237,11 @@ SOAK += (
           "image, and the glass against that, every colour on the VGA "
           "(FLIPPER-SPEC 114.6). Red with --break hour",
           (("vga", 150), ("cga", 110), ("herc", 110)))
+    + _ff("esc-plunger", ("ffs6.py",), _FF_ESC_TEST,
+          "ESCAPEMENT's plunger: five pulls, a tap to one held past its "
+          "whole - in every image the pose, the ball that rides on it, the "
+          "view that stands for the jump, and the glass (FLIPPER-SPEC 114.8)",
+          (("vga", 60), ("cga", 45), ("herc", 40)))
     + [Row("flipper-esc-cover", "soak", py("tests/flipper/ffsp.py", "--cover"), 6,
            "ESCAPEMENT's cover in eleven zones: every read a ball's box can "
            "make of it is the layer's own bytes, on every card (FLIPPER-SPEC "
