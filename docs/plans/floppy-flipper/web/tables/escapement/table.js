@@ -122,7 +122,7 @@
       if (this.ask) { const [f, s] = this.ask; this.sound("fx", f, s); this.seen.sfx[this.D.sound.sfx[f]] = 1; this.ask = null; }
     }
     pace(n) {                                      // how fast a run that turns goes now
-      if (n === "barrel") return this.S.song || this.doing === ST_BOX ? 1 : 0;
+      if (n === "barrel") return this.S.song || this.doing === ST_BOX || this.since("SPIN") < 0.75 ? 1 : 0;      // the spinner is on the drum's arbor: a ball that goes by turns both
       return n === "vane" ? Math.max(0.12, 2.5 - 1.4 * this.since("VANE")) : 1;
     }
 
@@ -304,7 +304,10 @@
         case "trapbox": return +(S.dest === 0 && !S.song);
         case "trapclaw": return +(S.dest === 1);
         case "hand": return S.hour % 12;
-        case "mouse0": case "mouse1": case "mouse2": { const i = +n[5]; return S.drops >> i & 1 ? (now * 1.3 + i * 0.37) % 1 < 0.25 ? 2 : 1 : this.since(n) < 0.45 ? 3 : 0; }
+        case "mouse0": case "mouse1": case "mouse2": {        // up: he looks, and sniffs; caught: he leaps, and is only a stir in the hole as he goes, and as he comes back
+          const i = +n[5], hit = this.since("MOUSE" + i);
+          return S.drops >> i & 1 ? this.since("MICE") < 0.15 ? 4 : (now * 1.3 + i * 0.37) % 1 < 0.25 ? 2 : 1 : hit < 0.45 ? 3 : hit < 0.6 ? 4 : 0;
+        }
         case "arms": return S.dest;
         case "rods": { const t = this.since("LEVER"); return t < 0.7 ? 1 + Math.min(5, t / 0.7 * 6 | 0) : 0; }
         case "well": return S.state === ST_BACK ? 2 + Math.floor(now * 12) % 4 : this.doing === ST_CATCH ? S.well === 2 ? 2 + Math.floor(now * 9) % 4 : 1 : this.since("SPRING") < 0.4 ? 6 : +this.armed();
