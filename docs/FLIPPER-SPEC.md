@@ -6991,7 +6991,8 @@ its 35 runs are red: the one that is not turns back up before it has left the ga
 
 **A bank is put together when it is wanted**, from its groups as they stand then: the state's
 frames, the lamps, the look. A group that changes joins the queue if it is both ends' or the bank of its
-end is in; another end's is only kept. While a bank is still going in, the queue waits: what
+end is in; another end's is only kept. While a bank is still going in, the queue waits - so a view thrown from end to end every image, which
+none is, keeps what both ends have waiting too - and what
 changed since is written over it, not under. **Only the runs of the end in view turn.**
 
 ## 112. ESCAPEMENT's file

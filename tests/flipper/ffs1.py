@@ -88,7 +88,7 @@ class Picture(ffe1.Picture):
 
     def __init__(self, card):
         super().__init__(card)
-        self.told, self.sets = [], {}
+        self.told, self.sets, self.slow = {}, {}, 9
 
     def colours(self, show):
         """What the 256 entries are at each end, told `show`; and the runs that turn by the clock, any frame of
@@ -146,8 +146,8 @@ class Picture(ffe1.Picture):
 
     def note(self, st):
         """The colours the module has been told by now."""
-        if self.card == "vga" and (not self.told or self.told[-1][0] != st["show"] and st["show"] not in [v for v, _ in self.told[-3:]]):
-            self.told.append((st["show"], st["frames"]))
+        if self.card == "vga":
+            self.told[st["show"]] = max(st["frames"], self.told.get(st["show"], 0))
 
     def judge(self, obs, st):
         """(pixels that are not what they should be, how many of them are the other end's colour, {run: frame})."""
@@ -160,13 +160,13 @@ class Picture(ffe1.Picture):
         exp, top = self.expect(st), st["cam"]
         self.note(st)
         # (a change goes over in some seven windows: until then the old colour is as good)
-        self.told = [v for k, v in enumerate(self.told) if k == len(self.told) - 1 or st["frames"] - self.told[k + 1][1] < 9]
+        self.told = {k: v for k, v in self.told.items() if abs(st["frames"] - v) < self.slow}
         obs = obs[:200, :320]
         o = np.stack([(obs >> 18) & 63, (obs >> 10) & 63, (obs >> 2) & 63], -1).astype(np.uint8)
         line = top + np.arange(200)[:, None] + np.zeros((1, 320), int)
         low = line >= 424
         good, foreign = np.zeros(exp.shape, bool), np.zeros(exp.shape, bool)
-        for show, _ in reversed(self.told):
+        for show in self.told:
             ends, turn = self.colours(show)
             want = np.where(low[..., None], ends["low"][exp], ends["top"][exp])
             other = np.where(low[..., None], ends["top"][exp], ends["low"][exp])
@@ -310,8 +310,10 @@ def cross(card, rate2=False):
         put = lambda v: m.write(cam, struct.pack("<H", v))           # noqa: E731
 
         def drive(name, lines):
-            """An image a line. The camera is stopped where it has just decided."""
+            """An image a line. The camera is stopped where it has just decided. (FF_ONLY=jump: those runs alone)"""
             nonlocal ok
+            if os.environ.get("FF_ONLY", "") not in name:
+                return
             m.pause()
             pose, end, mid = g.eat("..@ffe_t_pose"), g.eat("..@ffe_t_end"), g.eat("..@ffe_t_mrise")
             st = older = None
@@ -340,7 +342,8 @@ def cross(card, rate2=False):
                         shots += 1
                         if shots <= 2:
                             M.write_png_rgb(str(ffe1.OUT / ("s1-cross-%s-%d.png" % (name.split()[0], shots))), *m.fbuf())
-                            print("     wrong (%s): %d pixels, %d the other end's; %s" % ("end" if at == end else "mid", w, q, st))
+                            print("     wrong (%s): %d pixels, %d the other end's; %s; view %d, shown %s" % (
+                                "end" if at == end else "mid", w, q, pic.where, st["cam"], st.get("show")))
                 if at == end:
                     older, st = st, g.state()
                     if st["ask"] != st["cam"]:
@@ -365,6 +368,7 @@ def cross(card, rate2=False):
         drive("turn-down in the gap, back down", [185, 200, 212, 199, 180, 180])
         drive("jump-up, in one image", [440, 440, 100, 100])
         drive("jump-down, in one image", [0, 0, 440, 440])
+        pic.slow = 30                              # (a bank an image goes in before all that both ends have)
         drive("shake, an end and the other", [100, 300] * 8)
         m.key("Escape"); m.advance(frames=30)
     return ok

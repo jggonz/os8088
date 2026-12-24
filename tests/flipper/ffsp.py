@@ -283,10 +283,11 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
                             first.append("image %d: %s shows %s, not %s (state %d, %s)" % (
                                 i, n, v, sorted(ok), r.s["state"], {k: r.s[k] for k in ("hour", "ask", "dest", "song", "drops", "mid")}))
                 oldest_, older, st = older, st, g.state() if glass else None
+                if pic:
+                    pic.note(st)                   # (every image's: its colours may be in already)
                 if glass and i % glass == 0 and i % ffe2.RUN > 1:
                     obs = pic.observed(m)
                     # (the finished frame of the emulator's is this image's or the last one's)
-                    pic.note(st)                   # (its colours may be in already)
                     w_, q = pic.either(obs, st, older)
                     judged += 1
                     if w_:
