@@ -682,7 +682,7 @@ def shots():
 def describe():
     """This table into fftable: from here fftable.build() is ESCAPEMENT's."""
     K.NPOSE = NPOSE["vga"]                         # (its bands count the poses)
-    F.use(A=A, TABLE=dict(name=b"ESCAPEMENT", code="ffesc"), NEEDKB=dict(vga=216, cga=238, herc=321), LINES=LINES, HROWS=HROWS,
+    F.use(A=A, TABLE=dict(name=b"ESCAPEMENT", code="ffesc"), NEEDKB=dict(vga=254, cga=270, herc=370), LINES=LINES, HROWS=HROWS,
           SIDE_Y=LINES, FLIP_STORE=LINES + F.SIDE_H, NPOSE=NPOSE["vga"], DISPLAYS=DISPLAYS, CYCLES=[], with_changes=lambda c: c,
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk, coll_chunks=coll_chunks, art=art,
           sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store, flip_chunk=flip_chunk, cover_bits=cover_bits, card_desc=card_desc, ZONES=A["FFCV_ZONES"],

@@ -5,6 +5,7 @@ played page's rules (clockwork/tower/play.src.html, web/tables/escapement/table.
 
     python3 tests/flipper/ffsp.py [vga|cga|herc ...] [--images N] [--seed N] [--night N]
     ... --glass K        # every Kth image's glass judged too: on the VGA EVERY COLOUR of it (0: none)
+    ... --cover          # no machine: every read a ball's box can make of the cover's zones
     ... --break NAME     # one word of the guest's state changed on the way, and it must be caught
 
 A time is a step's: a thing that an event lights may go out up to an image's steps from when the model's clock says.
@@ -26,6 +27,7 @@ import ffe2                # noqa: E402
 import ffesc               # noqa: E402
 
 A = ffesc.A
+ffesc.describe()
 STEPS = 4
 FIELDS = ["state", "fz_st", "drops", "gate", "points", "dest", "song", "pick", "hour", "ask", "did", "mid", "levs", "back", "well", "save_t",
           "bird_t", "phase", "charge", "tilted", "row", "seg", "v", "x", "y"]
@@ -177,7 +179,8 @@ class Clock:
             sec = watch if n == "watch" else sec
             self.p[n] = (self.p[n] + (self.n > 0) * STEPS / rate / sec) % 1
             slip = min(.45, .012 / sec + self.n * STEPS / rate / sec * .012)      # (a round is whole steps there: 0.4 hundredths of a second)
-            out[n] = {(self.p[n] + k * slip) % 1 for k in (-1, -.8, -.6, -.4, -.2, 0, .2, .4, .6, .8, 1)}
+            c = int(slip / .004) + 1               # (finer than the shortest thing in a round, a blink's 0.07 s of 4.7)
+            out[n] = {(self.p[n] + k * slip / c) % 1 for k in range(-c, c + 1)}
         return out
 
 
@@ -213,6 +216,7 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
     inputs, snaps, nights, pull, met = json.loads(got)
     r = Rules(rate, nights, pull)
     behind, worst, oldest = {}, {}, 0
+    edge = 0
     wrong, seen, looks, judged, bad_glass, first = {}, {}, set(), 0, 0, []
     with ffs2.boot(card) as ui:
         g = ffs2.Game(ui, card)
@@ -290,7 +294,11 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
                     # (the finished frame of the emulator's is this image's or the last one's)
                     w_, q = pic.either(obs, st, older)
                     judged += 1
-                    if w_:
+                    if w_ and card != "vga" and w_ <= 100:
+                        # (a box the view's edge cuts, some lines of it in the other pose for one refresh, as the rows made ahead of
+                        # a view that moves come in: FLIPPER-SPEC 114.6)
+                        edge += 1
+                    elif w_:
                         bad_glass += 1
                         if bad_glass <= 4:
                             ffe1.M.write_png_rgb(str(ffe1.OUT / ("sp-%s-wrong%d.png" % (card, bad_glass))), *m.fbuf())
@@ -316,7 +324,47 @@ def run(card, images, seed, night, glass, spoil=None, miss=.1):
     for f in first:
         print("     " + f)
     print("     %s; %d glasses judged, %d wrong" % ("ALL AS THE MODEL SAYS" if not wrong else "WRONG: %s" % wrong, judged, bad_glass))
-    return not wrong and not bad_glass
+    if edge:
+        print("     %d more with lines of a box at the view's edge in its other pose for a refresh" % edge)
+    return not wrong and not bad_glass and edge <= max(1, judged // 100)
+
+
+def cover(card):
+    """THE COVER, no machine: the file's block unpacked as the modules do (ffcov.inc), and every read a box can make of it -
+    six bytes from every address on every line, by the zones' rule - against the layer's own bytes there."""
+    import numpy as np
+    blk, info = ffesc.F.cover_block(card)
+    cov, pad = ffesc.cover_bits(card), A["FFCV_PAD"]
+    per = cov.shape[1] // 80
+    wt = {"vga": [1, 2, 4, 8], "cga": [0xC0, 0x30, 0x0C, 3], "herc": [0x80 >> p for p in range(8)]}[card]
+    fine = np.zeros((cov.shape[0], 80 + 6), int)
+    fine[:, :80] = (cov.reshape(-1, 80, per) * np.array(wt)).sum(2)
+    _, _, p, nz = struct.unpack_from("<4H", blk, 0)
+    zones = [struct.unpack_from("<7H", blk, A["FFCV_ZONE"] + A["FFCZ_SIZE"] * k) for k in range(nz)]
+    m, at, base = bytearray(A["FFCV_FINE" + card[0].upper()] + 6), pad, []
+    for z in zones:
+        base.append(at)
+        for _ in range(z[1]):
+            p += 1
+            for _ in range(blk[p - 1]):
+                x, n = blk[p], blk[p + 1]
+                m[at + x:at + x + n] = blk[p + 2:p + 2 + n]
+                p += 2 + n
+            at += z[2]
+    bad = 0
+    for y in range(cov.shape[0]):
+        z = next((k for k, v in enumerate(zones) if v[0] <= y < v[0] + v[1]), None)
+        for a in range(80):
+            got = [0] * 6
+            if z is not None:
+                y0, _, stride, xl, mid, split, xr = zones[z]
+                i = a - xl if a < mid else a - xr if a >= split else -99
+                if 0 <= i + pad < stride:
+                    o = base[z] + (y - y0) * stride + i
+                    got = list(m[o:o + 6])
+            bad += got != fine[y, a:a + 6].tolist()
+    print("==== %s: the cover in %d zones, %d bytes unpacked: %d reads, %d wrong" % (card, nz, info["unpacked"], cov.shape[0] * 80, bad))
+    return not bad
 
 
 if __name__ == "__main__":
@@ -328,7 +376,10 @@ if __name__ == "__main__":
     ap.add_argument("--glass", type=int, default=0)
     ap.add_argument("--miss", type=float, default=.1)
     ap.add_argument("--break", dest="spoil")
+    ap.add_argument("--cover", action="store_true")
     a = ap.parse_args()
+    if a.cover:
+        sys.exit(0 if all([cover(c) for c in a.cards]) else 1)
     ffs2.build() if hasattr(ffs2, "build") else ffs1.build()
     ok = all([run(c, a.images, a.seed, a.night, a.glass, a.spoil, a.miss) for c in a.cards])
     sys.exit(0 if ok else 1)

@@ -28231,6 +28231,17 @@ SOAK += (
           "200 to 224 at every speed, turned back there, jumped: never one end "
           "in the other's colours. Red with FF_SPLITBREAK=1",
           (("vga", 126),))
+    + _ff("esc-props", ("ffsp.py", "--seed", "3", "--miss", ".05", "--images", "1500", "--glass", "5"), _FF_ESC_TEST,
+          "ESCAPEMENT's props, lamps, looks and runs in a replayed game: what "
+          "each shows against what the model's state says it should, every "
+          "image, and the glass against that, every colour on the VGA "
+          "(FLIPPER-SPEC 114.6). Red with --break hour",
+          (("vga", 150), ("cga", 110), ("herc", 110)))
+    + [Row("flipper-esc-cover", "soak", py("tests/flipper/ffsp.py", "--cover"), 6,
+           "ESCAPEMENT's cover in eleven zones: every read a ball's box can "
+           "make of it is the layer's own bytes, on every card (FLIPPER-SPEC "
+           "114.5). Without the test of a zone's width 50,000 are not. Host only",
+           needs=("numpy", "pil"))]
     + _ff("whole-game", ("ffe18.py",), _FF_SHIPPED,
           "A game by keys alone to its own end: attract after it by itself, "
           "the window with its score, FLIPPER.CFG with the best, the window "

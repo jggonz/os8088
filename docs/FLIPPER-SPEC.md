@@ -7070,7 +7070,7 @@ MartyPC by the same count: 0 late, 53,341 (71,444, 132,356).
 86Box is not cycle-accurate: it says that a card with wait states of its own does not change
 the answer, not what an image costs.
 
-Memory a launch claims at its most, KB, all of it / as `NEEDKB` counts it (93.6): VGA 295 / 216,
+Memory a launch claimed at its most, before 114, KB, all of it / as `NEEDKB` counts it (93.6): VGA 295 / 216,
 CGA 317.5 / 238, Hercules 371.5 / 321.
 
 ## 114. What moves and lights on ESCAPEMENT
@@ -7141,4 +7141,45 @@ ball gone.
 `tests/flipper/ffsp.py`: a game replayed an image at a time. What each thing should show is worked out in
 Python from the model's own fields and events, and held to the guest's words in every image; the glass is
 judged against those, on the VGA every colour of it, and it says how many images a box in view was behind.
-A time may be out by an image's steps, a round by its rounding.
+A time may be out by an image's steps, a round by its rounding. `--cover` makes every read a ball's box can make of
+the cover's zones, with no machine: without 114.5's test 50,000 of 182,400 are another line's.
+
+Four games, 7,500 images: every word as the model says, through all five looks, midnight, a freeze, the catch and
+time running back. Glass: VGA no wrong pixel in the last build's 193; Hercules 0 wrong of 290; CGA, EVERY image of 1,000 judged, 4 with
+two to four lines of a box cut by the view's edge in its other pose for one refresh, as rows made ahead come in.
+**Broken on purpose** (`--break dest`, `--break hour`): the arms, the signs and the trapdoors; the hand.
+
+### 114.7 What it costs, and what gave way
+
+As first built the walk was 20k clocks an image, 9k of it the state and 11k the boxes, and at every refresh it
+was made twice a frame. Nothing was cut; four things changed:
+
+- **It is made every second frame**, and at once when an event has lit something. In between the VGA's module
+  is told that nothing is new (`FFPL_SAME`) and turns its runs.
+- **An image that is long, has a flipper to draw or moves the view five lines leaves it to the next**, four running at
+  most (the small cards; on the VGA a long one alone).
+- **A box more than 48 lines from the view stands as it is**, whole, and is told when the view comes near: two wheels at the
+  foot were ten changes a second to a picture nobody saw.
+- What each box is to show is written down for all of them, and one string compare finds those that differ.
+
+| late images of 768, the same replayed game's count on the same tree | VGA | CGA | Hercules |
+|---|---|---|---|
+| ESCAPEMENT, half refresh | 1 | 0 | 2 |
+| 640K, half refresh | 8 | 1 | 2 |
+| ESCAPEMENT, every refresh | 94 | 122 | 95 |
+| 640K, every refresh | 212 | 102 | 118 |
+
+(No words, clips or songs of this table's yet.) **A flip with the ball on it**, section 99's way: late frames of 144, and the
+game's clock in the mean and at worst.
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| ESCAPEMENT | 0; 1.00, 1.00 | 6; 0.98, 0.92 | 4; 0.99, 0.99 |
+| 640K, the same tree | 3; 1.00, 1.00 | 13; 0.99, 0.94 | 20; 0.97, 0.78 |
+
+**The split with images of different step counts** (99): the rule is the image's own, whatever steps are in it, and it holds.
+The hard flip of 113.1 now goes from line 440 to 192 in 15 images, by 232, 216 and 200: 33 refreshes judged, none wrong, none late,
+no view held. The sweep, at both ball rates, 64 runs: none of the other end's colours.
+
+A launch claims, KB, all of it / as `NEEDKB` counts it: VGA 333 / 254, CGA 348 / 270, Hercules 421 / 370. `ESCAPE.FFT`
+alone is 320 clusters of a 360KB disk's 354; with the package it wants a 720KB one, which is what the rows boot.
