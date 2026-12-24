@@ -2395,6 +2395,9 @@ op_fetch:
   %if OP_HAS_BIG
     %error "OP_UNPACKER takes a 16-bit length: no OP_BIG row (SPEC.md 20.12.7.8)"
   %endif
+  %if OP_HAS_CARVE
+    %error "OP_UNPACKER is op_fetch's: every row lazy (SPEC.md 20.12.7.8)"
+  %endif
     call OP_UNPACKER            ; near, our DS above its return address
 %else
     call OSAPI_DECOMP

@@ -7,7 +7,7 @@
 
 A STREAM is bits, a byte's lowest first:
 
-    byte t                  the output's last t bytes are at the stream's end as they are, 1 at least
+    byte t                  the output's last t bytes are at the stream's end as they are, TAIL at least
     byte n, n words         offsets that have a code of their own, negated
     8 bytes, and 8          the first code of each length in table B, and in A
     table B                 the codes of 256 HIGH BYTES of an offset (255: another one, its
@@ -19,7 +19,8 @@ A STREAM is bits, a byte's lowest first:
     t bytes                 from the next whole byte on
 
 THE TAIL is as os88lz.py's (SPEC.md 20.13.7): with it a stream that ends where its output will is unpacked
-over itself, for what is written never passes what is still to be read (`ahead`).
+over itself, for what is written never passes what is still to be read (`ahead`). And no symbol begun before
+it can read past the stream's end, whatever its bits say: it is as long as a symbol can be.
 
 A TABLE is a code's length a symbol, 4 bits: 0 to 8; 9 to 14, that many less 7 without a code;
 15 and 8 bits more, that many and 8 without. No code is longer than 8 bits, so one look at 256
@@ -44,6 +45,7 @@ from operator import add
 from pathlib import Path
 
 MAXBITS = 8
+TAIL = 9
 BYTE = 640                      # clocks: 85 us of reading and 49 us of the disk's room, at 4.77 MHz
 CLOCKS = dict(lit=122, match=440, byte=18, raw=185, long=250, word=13, high=200)
 TOPLEN = 33                     # every length to here is weighed at every place; a longer match goes whole
@@ -353,7 +355,7 @@ def plan(way):
 def pack(src):
     """bytes -> the stream, or None: these do not pack."""
     src = bytes(src)
-    assert 8 <= len(src) < 65536
+    assert 16 <= len(src) < 65536
     m = Matches(src)
     la = {s: 6 for s in range(256)}
     la.update({LEN + v: 6 for v in range(2, 34)})
@@ -372,10 +374,11 @@ def pack(src):
     # the tail: the last symbols given up for their bytes, a match's end before all of it, until the
     # stream can be unpacked over itself
     tail = 0
-    while not tail or ahead(z, len(src)):
+    while tail < TAIL or ahead(z, len(src)):
         v, o = way.pop()
-        less = 0 if not o else v - 1 if LONG in la and v > 3 else max((k for k in range(2, min(v, TOP + 1)) if LEN + k in la), default=0)
-        if less and not tail:
+        most = v - (TAIL - tail) if o and tail < TAIL else 0         # (what may stay of a match)
+        less = 0 if most < 2 else most if LONG in la else max((k for k in range(2, min(most, TOP) + 1) if LEN + k in la), default=0)
+        if less:
             way.append((less, o))
             v -= less
         tail += v if o else 1
@@ -412,9 +415,14 @@ SELF = hashlib.sha256(Path(__file__).read_bytes()).digest()
 
 
 def packed(src, where=None):
-    """(the stream, or None where it would be no smaller; the clocks it takes to unpack), kept in the
+    """(the stream, or None where there is none; the clocks it takes to unpack), kept in the
     directory `where`."""
     return _made(bytes(src), where)
+
+
+def part(src, where):
+    """tools/os88pkg.py --part-packer's: a part's stream, or None (SPEC.md 20.12.7.8)."""
+    return packed(src, Path(where) / "ffpack")[0]
 
 
 def ahead_of(many, where):
@@ -574,7 +582,7 @@ def main():
     ap.add_argument("--selfcheck", action="store_true")
     a = ap.parse_args()
     if a.selfcheck:
-        some = [b"ab" * 4, b"\0" * 5000, bytes(range(256)) * 3, hashlib.sha256(b"x").digest() * 2, b"\0\1" * 700 + b"\0" * 3000,
+        some = [b"ab" * 9, b"\0" * 5000, bytes(range(256)) * 3, hashlib.sha256(b"x").digest() * 2, b"\0\1" * 700 + b"\0" * 3000,
                 b"".join(hashlib.sha256(bytes([i])).digest() for i in range(40)), b"ab" * 40 + b"xyzw" * 90 + b"ab" * 200]
         for b in some + [f.read_bytes() for f in a.files]:
             z = pack(b)
@@ -582,7 +590,7 @@ def main():
                 print("ffpack: %6d do not pack" % len(b))
                 continue
             assert unpack(z, len(b)) == b
-            assert not ahead(z, len(b)) and z[0]
+            assert not ahead(z, len(b)) and z[0] >= TAIL
             print("ffpack: %6d -> %6d, a tail of %d" % (len(b), len(z), z[0]))
         return
     for f in a.files:

@@ -95,6 +95,7 @@ ff_fetch:
     mov [bx + FFKR_SEG], dx     ; DX = its place
     mov es, dx
     mov dx, [si + OP_R_LEN]
+    mov cx, [bx + FFKR_LEN]
     mov si, [bx + FFKR_OFF]
     xor di, di
     push bp

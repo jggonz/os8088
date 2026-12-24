@@ -1682,7 +1682,7 @@ ff_unz:
     pop bp
     ret
 
-; ff_opunz - op_fetch's: DX bytes at ES:DI of the stream at DS:SI, our DS above the return
+; ff_opunz - op_fetch's: DX bytes at ES:DI of the CX at DS:SI, our DS above the return
 ; address. Changes DS, which op_fetch has kept
 ff_opunz:
     push bp

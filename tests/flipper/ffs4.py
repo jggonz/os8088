@@ -258,7 +258,7 @@ class Help(ffe11.Help):
         for i in range(struct.unpack_from("<H", f, A["FFT_NCHUNK"])[0]):
             cid, _, fl, _, off, plen, ulen = struct.unpack_from("<BBBBIHH", f, A["FFT_DIR"] + A["FFD_SIZE"] * i)
             if cid == A["FFC_HELP"]:
-                self.raw = bytes(ffe11.os88lz.decompress(f[off:off + plen], ffe11.os88lz.LZ4, ulen) if fl & A["FFDF_LZ4"] else f[off:off + plen])
+                self.raw = T.unpacked(f[off:off + plen], fl, ulen)
         assert self.raw == SH.help_words(), "the file's pages are not ehelp.py's"
         self.eh = SH.module("ehelp", "ehelp.py")
         self.H = self.eh._ffhelp()

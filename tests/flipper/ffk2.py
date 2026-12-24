@@ -334,7 +334,7 @@ def pages(card):
             for i in range(struct.unpack_from("<H", f, T.A["FFT_NCHUNK"])[0]):
                 cid, _, fl, _, off, plen, ulen = struct.unpack_from("<BBBBIHH", f, T.A["FFT_DIR"] + T.A["FFD_SIZE"] * i)
                 if cid == T.A["FFC_HELP"]:
-                    self.raw = ffe11.os88lz.decompress(f[off:off + plen], ffe11.os88lz.LZ4, ulen) if fl & T.A["FFDF_LZ4"] else f[off:off + plen]
+                    self.raw = T.unpacked(f[off:off + plen], fl, ulen)
             self.raw = bytes(self.raw)
             assert self.raw == ffk640.help_words(), "the file's pages are not khelp.py's"
             self.d, self.pic, self.spr = ffe11.ffhelp.decode(self.raw), Picture(self.card), T.sprites(self.card)

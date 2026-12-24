@@ -55,7 +55,6 @@ for d in ("tools", "tests/flipper", "docs/plans/floppy-flipper/sim"):
     sys.path.insert(0, str(ROOT / d))
 import os88marty as M      # noqa: E402
 import os88ui              # noqa: E402
-import os88lz              # noqa: E402
 import ffe1                # noqa: E402
 import ffe10               # noqa: E402
 import ffhelp              # noqa: E402
@@ -77,8 +76,7 @@ def chunk(img):
     for i in range(n):
         cid, card, flags, seq, off, plen, ulen, a, b = struct.unpack_from("<BBBBIHHHH", f, A["FFT_DIR"] + A["FFD_SIZE"] * i)
         if cid == A["FFC_HELP"]:
-            z = f[off:off + plen]
-            return os88lz.decompress(z, os88lz.LZ4, ulen) if flags & A["FFDF_LZ4"] else z
+            return T.unpacked(f[off:off + plen], flags, ulen)
     raise SystemExit("the table file has no help pages")
 
 

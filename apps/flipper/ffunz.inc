@@ -35,10 +35,12 @@ FPK_ROOM    equ 511 + 512 + 256 + 512 + 2 + 16
 %define fpk_own (fpk_a + 1280)
 %define fpk_cur (fpk_a + 1282)
 FPK_TOP     equ 126             ; the longest copy whose length can have a code
+FPK_TAIL    equ 9               ; the least tail: a symbol's 56 bits begun in a byte's last one, and the
+                                ; second byte of a word
 
-; fpk_unpack - BP:SI = a stream, ES:DI = where it goes, DX = its bytes there; DS
-; = ours. CF = 1: it is not one, and nothing past DX bytes was written. Clobbers all but DS,
-; ES
+; fpk_unpack - BP:SI = a stream of CX bytes, ES:DI = where it goes, DX = its bytes there; DS
+; = ours. CF = 1: it is not one. Whatever it is, nothing past DX bytes is written and nothing past
+; CX read. Clobbers all but DS, ES
 fpk_unpack:
     push ds
     push es
@@ -48,27 +50,46 @@ fpk_unpack:
     mov ds, bp
     push bp
     cld
-    lodsb                       ; the tail, bytes as they are
+    cmp cx, 2 + 16 + FPK_TAIL
+    jb .not
+    add cx, si
+    jc .not
+    lodsw                       ; AL = the tail, bytes as they are; AH = the offsets that have a code
+    mov bl, ah
     xor ah, ah
-    mov [es:..@fpk_t + 1], ax   ; (WRITES CODE, through a data selector, before it runs)
-    add dx, di                  ; DX = where it ends, and then where the tail begins
-    jc .nota
+    cmp al, FPK_TAIL
+    jb .not
+    sub cx, ax                  ; CX = where in the stream the tail begins
+    mov [es:..@fpk_e1 + 2], cx  ; (WRITES CODE, through a data selector, before it runs)
+    mov [es:..@fpk_e2 + 2], cx
+    mov [es:..@fpk_e3 + 1], cx
+    mov [es:..@fpk_t + 1], ax
+    add dx, di                  ; DX = where it ends, and then where the tail goes
+    jc .not
     sub dx, ax
-    jc .nota
+    jc .not
     mov [es:..@fpk_u1 + 2], dx
     mov [es:..@fpk_u2 + 2], dx
-    sub dx, 3 + FPK_TOP         ; (from there on .near: four literals and a copy of the longest that
-    jnc .lim                    ; has a code may end past it)
+    sub dx, 3 + FPK_TOP         ; (from there on a symbol at a time: four literals and a copy of
+    jnc .lim                    ; the longest that has a code may end past it)
     xor dx, dx
 .lim:
-    mov [es:..@fpk_u3 + 2], dx
+    mov [es:..@fpk_u5 + 1], dx
+    xor dx, dx
+    mov [es:..@fpk_u3 + 2], dx  ; (.near comes first, and sets them)
     mov [es:..@fpk_u4 + 2], dx
-    lodsb                       ; the offsets that have a code, where they lie
+    mov al, bl
     shl ax, 1
-    mov bx, si
+    mov bx, si                  ; the offsets, where they lie
     sub bx, 512                 ; (symbol 256 is the first)
     mov [es:fpk_own], bx
     add si, ax
+    jc .not
+    mov di, si
+    add di, 16
+    jc .not
+    cmp di, cx
+    ja .not
     shr ax, 1
     xchg ax, dx
     inc dh                      ; DX = table B's symbols
@@ -77,11 +98,14 @@ fpk_unpack:
     rep movsw
     mov bp, fpk_cur
     call fpk_table
+    jc .not
     mov dx, 512
     mov bp, fpk_cur + 8
     call fpk_table
-    clc
-.nota:
+    jnc .made
+.not:
+    stc
+.made:
     pop bp
     pop di
     pop es
@@ -89,9 +113,47 @@ fpk_unpack:
     jmp .top
 .bad:
     stc
-    jmp short .out
+.out:
+    pop ds
+    ret
 
-.near:                          ; the end is near: a symbol at a time, and every copy held to it
+; .near - how far may the loops run now? NO SYMBOL IS BEGUN PAST THE TAIL'S FIRST BYTE, so none reads past the
+; stream, whose tail is as long as a symbol can be. A symbol is seven bytes at most and those of over
+; two make two bytes or more: so a quarter of what is left to read is as many as can be made with no
+; look at SI. Some sixty looks a chunk, and none in the loops; then a symbol at a time
+.near:
+    pop ds                      ; (ours)
+    push ds
+..@fpk_u5:
+    mov dx, strict word 0
+..@fpk_e3:
+    mov ax, strict word 0
+    sub ax, si
+    jb .bad
+    sub ax, 16
+    jbe .slow
+    shr ax, 1
+    shr ax, 1
+    cmp ax, 8
+    jb .slow
+    add ax, di
+    jc .full
+    cmp ax, dx
+    jb .far
+.full:
+    mov ax, dx
+.far:
+    cmp ax, di
+    jbe .slow
+    mov [..@fpk_u3 + 2], ax
+    mov [..@fpk_u4 + 2], ax
+    mov ds, bp
+    jmp .top
+.slow:                          ; (and every copy held to the end, too)
+    xor ax, ax
+    mov [..@fpk_u3 + 2], ax
+    mov [..@fpk_u4 + 2], ax
+    mov ds, bp
     call fpk_hold
 ..@fpk_u2:
     cmp di, strict word 0
@@ -103,12 +165,13 @@ fpk_unpack:
     jz .tail
     inc si
 .tail:
+..@fpk_e1:
+    cmp si, strict word 0
+    jne .bad
 ..@fpk_t:
     mov cx, strict word 0
     rep movsb                   ; (CF = 0)
-.out:
-    pop ds
-    ret
+    jmp .out
 
 %macro FPK_BYTE 0               ; AL = the next eight bits
     mov ax, [si]
@@ -180,17 +243,18 @@ fpk_unpack:
     shl bx, 1
     mov bx, [cs:bx + fpk_bv - 2 * fpk_bl]    ; BX = less the offset
 .copy:
-..@fpk_c:
-    mov dx, si
-    lea si, [bx + di]
-    mov bx, es
-    mov ds, bx
-    xchg ax, cx                 ; (AX keeps CL)
+..@fpk_c:                       ; (four bytes that .hold's jump takes the place of)
+    add bx, di
+    xchg si, bx                 ; (BX keeps SI, AX CL)
+    jnc .bad3                   ; (from before the first byte)
+    mov dx, es
+    mov ds, dx
+    xchg ax, cx
     rep movsb
 ..@fpk_c5:
     xchg ax, cx
     mov ds, bp
-    mov si, dx
+    mov si, bx
 ..@fpk_u4:
     cmp di, strict word 0
     jae .near2
@@ -199,6 +263,8 @@ fpk_unpack:
     inc si
     stosb
     jmp .two
+.bad3:
+    jmp .bad
 .near2:
     jmp .near
 .high:                          ; an offset without a code: its high byte's, and the low one
@@ -223,27 +289,28 @@ fpk_unpack:
     pop ax
     jmp short .copy
 ..@fpk_chk:                     ; A LONG ONE, and any near the end: held to it, and by words
-    mov dx, si
-    lea si, [bx + di]
+    add bx, di
+    xchg si, bx
+    jnc .bad3
     pop ds                      ; (ours)
     push ds
-    mov bx, [..@fpk_chk]        ; (the way here shut again: the two are the same words)
-    mov [..@fpk_c], bx
-    mov bx, [..@fpk_chk + 2]
-    mov [..@fpk_c + 2], bx
-    mov bx, di
-    add bx, ax
+    mov dx, [..@fpk_chk]        ; (the way here shut again: the two are the same words)
+    mov [..@fpk_c], dx
+    mov dx, [..@fpk_chk + 2]
+    mov [..@fpk_c + 2], dx
+    mov dx, di
+    add dx, ax
     jc .bad2
 ..@fpk_u1:
-    cmp bx, strict word 0
+    cmp dx, strict word 0
     ja .bad2
     xchg ax, cx
-    mov bx, di
-    sub bx, si
-    dec bx
+    mov dx, di
+    sub dx, si
+    dec dx
     jz .run
-    mov bx, es
-    mov ds, bx
+    mov dx, es
+    mov ds, dx
     shr cx, 1
     rep movsw
     adc cx, cx
@@ -278,6 +345,8 @@ fpk_unpack:
     mov ah, al
     mov al, dl
 .l1:
+    cmp ax, 2                   ; (.near reckons with two)
+    jb .bad3
     cmp ax, FPK_TOP
     jbe .l2
     call fpk_hold
@@ -328,6 +397,9 @@ fpk_table:
     cmp bx, strict word 0
     jae .r
 .sym:
+..@fpk_e2:
+    cmp si, strict word 0
+    ja .over
     mov al, [si]
     xor cl, 4
     jz .high
@@ -415,5 +487,9 @@ fpk_table:
     pop cx
     jmp .next
 .r:
+    clc
+    ret
+.over:                          ; (the stream ended in its table)
+    stc
     ret
 fpk_bit: db 1, 2, 4, 8, 16, 32, 64, 128
