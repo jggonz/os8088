@@ -74,6 +74,8 @@ ffzw_clipq:
     je .own
     cmp al, FFZC_GAMEOVER - 1
     je .own
+    cmp al, FFZC_RUN - 1        ; (the mouse the run took was the last she wanted: that is
+    je .run                     ; said before the ball is out, from the ninth frame on)
     cmp al, FFZC_BACK - 1
     jne .stay
     ; the loop: eleven frames, rate x 11 / 12 steps, what is over kept in twelfths
@@ -99,6 +101,27 @@ ffzw_clipq:
 .own:
     or al, 1                    ; (ZF = 0, CF = 0)
     ret
+.run:
+    mov cl, [ffzw_m + FFZW_PAGE]
+    cmp cl, FFWP_OCLOCK
+    je .run1
+    cmp cl, FFWP_OCLOCK2
+    jne .stay
+.run1:
+    mov ax, [ffe_rate]          ; eight twelfths of a second
+    shl ax, 1
+    xor dx, dx
+    mov cx, 3
+    div cx
+    neg dx
+    adc ax, 0
+    mov cx, [ffs_t]
+    sub cx, [ffe_clipt0]
+    cmp cx, ax
+    jb .stay
+.end:
+    stc
+    ret
 .other:                         ; AL = the clip of the hold that goes on: from as many
     mov [ffe_clip], al          ; steps ago as it has gone, which its own clock says
     push ax
@@ -106,6 +129,7 @@ ffzw_clipq:
     FFE_VCALL FFV_DCLIP
     mov [ffe_clipn], ax
     mov ax, [ffq + FFQ_HOLD_BOX]
+    add ax, [ffzw_wake]
     sub ax, [ffs_timer]
     cmp word [ffs_state], FFST_BOX
     je .gone
@@ -118,9 +142,6 @@ ffzw_clipq:
     mov [ffe_clipt0], ax
     pop ax
     jmp .same
-.end:
-    stc
-    ret
 
 ; =============================================================================
 ; THE EVENTS: ffzw_event - AH = an event, AL its argument (FFTH_EVENT). Clobbers all but
@@ -168,7 +189,7 @@ ffzw_event:
     FFZW_EV MISSED, .missed
     FFZW_EV CAUGHT, .clear
     FFZW_EV SPRING, .spring
-    FFZW_EV GRAB, .clear
+    FFZW_EV GRAB, .grab
     FFZW_EV TURNBACK, .clear
     FFZW_EV FORWARD, .forward
     FFZW_EV SAVED, .saved
@@ -241,6 +262,14 @@ ffzw_event:
     cmp al, FFWP_OCLOCK2
     je .behind
     xor bh, bh
+    cmp word [ffs_mid], 0
+    jne .shut
+    mov si, [ffz_night]
+    mov ax, [si + FFZN_NEED + 2 * 3]
+    cmp [ffs_did + 2 * 3], ax
+    jge .shut
+    FFZW_SAY AWAY, 7, 4, FFZW_DROP | FFZW_JOB ; (the night wants more than three)
+.shut:
     jmp ffzw_latched
 .behind:
     or byte [ffzw_m + FFZW_THEN], FFZW_DROP
@@ -265,14 +294,38 @@ ffzw_event:
     or ah, 80h
 .paid1:
     mov [ffzw_arg], ah
+    cmp word [ffs_state], FFST_BOX
+    je .awake
     mov bx, [ffz_night]
     cmp word [bx + FFZN_BACKS], 1 ; is a turn back handed over with it?
     je .job1
     test byte [ffs_done], 1
     jz .job1
-    FFZW_SAY OCLOCK2, 8, 5, FFZW_JOB
+    FFZW_SAY OCLOCK2, 9, 5, FFZW_JOB
 .job1:
-    FFZW_SAY OCLOCK, 8, 5, FFZW_JOB
+    FFZW_SAY OCLOCK, 9, 5, FFZW_JOB
+.awake:                         ; in the box, where the choice of a song would lie over
+    mov al, FFWP_AWAKE          ; it: for as long as the ball is held for it
+.wake:
+    mov dx, [ffq + FFQ_HOLD_WAKE]
+    mov [ffzw_wake], dx
+    push dx
+    mov ah, 9
+    mov bx, FFZW_JOB << 8
+    call ffzw_say
+    pop word [ffzw_m + FFZW_LEFT]
+    ret
+.grab:                          ; one that counts and does not end the job
+    call .clear
+    mov word [ffzw_wake], 0
+    cmp word [ffs_mid], 0
+    jne .r
+    mov bx, [ffz_night]
+    mov ax, [bx + FFZN_NEED + 2 * 2]
+    cmp [ffs_did + 2 * 2], ax
+    jge .r
+    mov al, FFWP_BEGUN
+    jmp short .wake
 .bird:
     FFZW_SAY CATCHSET, 6, 4
 .midnight:
@@ -497,8 +550,19 @@ ffzw_page:
     je .n1
 .msg:
     mov byte [ffzw_up], 1
+    cmp al, FFWP_JOB1           ; (the job's: as it stands now)
+    jb .msg1
+    cmp al, FFWP_JOB5
+    ja .msg1
+    jmp ffzw_jobpg
+.msg1:
     ret
 .box:
+    mov al, [ffzw_m + FFZW_PAGE] ; (that the music wakes comes before the choice)
+    cmp al, FFWP_AWAKE
+    je .msg
+    cmp al, FFWP_BEGUN
+    je .msg
     mov al, FFWP_SONG1
     add al, [ffs_pick]
     ret
@@ -591,6 +655,19 @@ ffzw_jobpg:
     mov al, 4
 .j:
     add al, FFWP_JOB1
+    cmp al, FFWP_JOB1 + 2       ; she asks for what must wait when nothing else is left:
+    jne .nm                     ; why, then
+    cmp word [ffs_song], 0
+    je .r
+    mov al, FFWP_BEGUN
+    ret
+.nm:
+    cmp al, FFWP_JOB1 + 3
+    jne .r
+    cmp word [ffs_drops], 0
+    jne .r
+    mov al, FFWP_AWAY
+.r:
     ret
 
 ; =============================================================================
@@ -629,7 +706,14 @@ ffzw_val:
     mov ax, [ffe_balls]
     ret
 .which:                         ; BX = 2 x the page's job, or the one she asks for
-    mov bl, [ffzw_pg]
+    mov al, [ffzw_pg]
+    mov bl, 2
+    cmp al, FFWP_BEGUN
+    je .w1
+    inc bx
+    cmp al, FFWP_AWAY
+    je .w1
+    mov bl, al
     sub bl, FFWP_JOB1
     cmp bl, 5
     jb .w1
@@ -767,6 +851,7 @@ ffzw_m:     times FFZW_SIZE db 0 ; the message that is up, or none
 ffzw_t:     dw 0                ; the model's clock, an image ago
 ffzw_blt:   dw 0
 ffzw_turn:  dw 0                ; the turns' clock, 16 s round
+ffzw_wake:  dw 0                ; steps the box holds its ball longer, for a job
 ffzw_at:    dw 0                ; the step the ball was served on, or the game ended
 ffzw_arg:   db 0                ; what is being said, its figure
 ffzw_drop:  db 0                ; the seconds the drop is shut

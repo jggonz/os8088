@@ -19,6 +19,7 @@ Where each thing comes from (under docs/plans/floppy-flipper/):
 import base64
 import importlib.util
 import json
+import os
 import struct
 import sys
 import zlib
@@ -43,12 +44,16 @@ BALL = "esc-ball-earthshine.json"                  # (the owner, 2026-12-23: "it
 _P, _SPR = {}, {}
 
 
+# ESC_TEETH=still: the other picture, whose wheels' teeth stand (one list of runs for both, so one engine)
+PICTURE = {"still": "escapement-still.json", "glide": "escapement.json"}[os.environ.get("ESC_TEETH") or "glide"]
+
+
 def art_():
     """The art's record, unpacked: idx (640 x 320), pal (256 x 3, 8 bits), low (the low
     end's 16 of art), over (what stands above the floor), runs, flips."""
     if not _P:
         import numpy as np
-        d = json.loads((TOWER / "out/escapement.json").read_text())
+        d = json.loads((TOWER / "out" / PICTURE).read_text())
         b = base64.b64decode
         assert (d["w"], d["h"]) == (320, LINES)
         over = np.unpackbits(np.frombuffer(b(d["over"]), np.uint8)).reshape(LINES, 320).astype(bool)
@@ -337,7 +342,7 @@ def six(b):
 # (first entry, colours, end). The lamps' (FFPL_ON's bytes), what turns by the clock, what the engine
 # says the frame of (FFPL_FR's bytes)
 ARTS = [(0, 16, None), (16, 16, None), (32, 16, None), (48, 16, "low"), (48, 16, "top")]
-LAMPRUNS = ["levers", "dest", "wish", "songs", "back", "jobs", "keys", "cups"]
+LAMPRUNS = ["levers", "dest", "wish", "songs", "back", "jobs", "keys", "cups", "jobsup"]
 CYCLERUNS = ["train", "works", "chain", "vane", "barrel", "climb", "clockrim", "floor", "fling"]
 STATERUNS = ["hand", "mouse0", "mouse1", "mouse2", "points", "trapbox", "trapclaw", "owl", "cuckoo", "arms", "rods", "latch", "well",
              "pendulum", "rings"]
@@ -345,7 +350,18 @@ LOOKS = ["work", "king", "green", "back", "midnight"]
 
 
 def runs_by_name():
-    return {r["name"]: r for r in art_()["runs"]}
+    """The picture's, by name; the jobs' ten lamps - five lower halves, five upper - as two: a group of lamps is a byte."""
+    if "byname" not in _P:
+        out = {r["name"]: r for r in art_()["runs"]}
+        j = out["jobs"]
+        assert j["n"] == 10
+
+        def half(k):
+            cut = lambda b: b[15 * k:][:15]                        # noqa: E731
+            return dict(j, name="jobs" + "up" * k, start=j["start"] + 5 * k, n=5, on_=cut(j["on_"]), off_=cut(j["off_"]), frames=[cut(f) for f in j["frames"]])
+        out["jobs"], out["jobsup"] = half(0), half(1)
+        _P["byname"] = out
+    return _P["byname"]
 
 
 def look_runs(look):

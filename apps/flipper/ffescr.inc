@@ -69,10 +69,13 @@ ffp_nightfall:
     ret
 
 ; ffz_next - next_job: AX = a job -> AX = the next after it still to be done, round the
-; five, itself last; 5 for none. Clobbers BX, CX, DX, SI
+; five, itself last, and that can be gone on with now: not the music while a song plays or
+; the box has a ball, not the mice while they are away. If none can, the last that is
+; open; 5 for none. Clobbers BX, CX, DX, SI
 ffz_next:
     mov si, [ffz_night]
     mov cx, 5
+    mov dh, 5                   ; DH = the last that is open
 .i:
     inc ax
     cmp al, 5
@@ -81,11 +84,40 @@ ffz_next:
 .j:
     mov bx, ax
     shl bx, 1
+    push dx
     mov dx, [ffs_did + bx]
     cmp dx, [bx + si + FFZN_NEED]
-    jl .r
+    pop dx
+    jge .n
+    mov dh, al
+    cmp al, 2
+    jb .r
+    je .music
+    cmp al, 3
+    jne .r
+    cmp word [ffs_drops], 0
+    jne .r
+    jmp short .n
+.music:
+    cmp word [ffs_song], 0
+    jne .n
+    cmp word [ffs_state], FFST_BOX
+    jne .r
+.n:
     loop .i
-    mov ax, 5
+    mov al, dh
+.r:
+    ret
+
+; ffz_pass - pass_over: AX = a job that is not done and cannot be gone on with from now: she
+; asks for another, if that is the one. Clobbers AX, BX, CX, DX, SI
+ffz_pass:
+    cmp word [ffs_mid], 0
+    jne .r
+    cmp [ffs_ask], ax
+    jne .r
+    call ffz_next
+    mov [ffs_ask], ax
 .r:
     ret
 
@@ -200,8 +232,24 @@ ffz_grab:
     mov [ffs_timer], ax
     mov word [ffs_clip], FFZC_LID
     FP_EMIT FFEV_GRAB
+    push word [ffs_did + 2 * 2]
     mov ax, 2
-    jmp ffz_job
+    call ffz_job
+    pop ax
+    cmp [ffs_did + 2 * 2], ax
+    je .r
+    cmp word [ffs_mid], 0       ; (the night's fifth is midnight's to say)
+    jne .r
+    mov ax, [ffq + FFQ_HOLD_WAKE] ; IT COUNTED: held longer, for the display to say so
+    add [ffs_timer], ax
+    mov bx, [ffz_night]
+    mov ax, [bx + FFZN_NEED + 2 * 2]
+    cmp [ffs_did + 2 * 2], ax
+    jge .r
+    mov ax, 2
+    jmp ffz_pass
+.r:
+    ret
 
 ; ffz_line - AX = the ball's line, whole. Clobbers DX, CX
 ffz_line:
@@ -599,6 +647,13 @@ ffz_e_mouse:                    ; mouse(k): it is down already
     call ffz_job
     cmp word [ffs_drops], 0
     jne .r
+    mov bx, [ffz_night]
+    mov ax, [bx + FFZN_NEED + 2 * 3]
+    cmp [ffs_did + 2 * 3], ax
+    jge .all
+    mov ax, 3
+    call ffz_pass
+.all:
     mov ax, 5000
     call ffz_pts
     mov bx, [ffz_night]

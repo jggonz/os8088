@@ -144,12 +144,15 @@ def lamps(r, bl):
     want = -1 if over else WANTS[ask] if ask < 5 else 0
     need = r.nights[s["row"]]
     bit = lambda f, n: sum(1 << i for i in range(n) if f(i))       # noqa: E731
-    out = {k: set() for k in ffesc.LAMPRUNS}
+    out = {k: set() for k in ffesc.LAMPRUNS}                       # (and `bulbs`, below)
     for b in {p < .5 for p in bl["half"]}:
         out["levers"].add(bit(lambda i: b if s["mid"] or ask == 1 and not s["levs"] >> i & 1 else i == s["dest"], 3))
         out["wish"].add(bit(lambda i: b if s["mid"] else i == want and b and (i < 2 or ask == 1), 3))
         out["songs"].add(bit(lambda i: s["pick"] == i and b if r.doing() == N.BOX else s["song"] == i + 1, 3))
-        out["jobs"].add(bit(lambda i: not s["mid"] and (s["did"][i] >= need[i] or i == ask and b), 5))
+        out["jobs"].add(bit(lambda i: not s["mid"] and (s["did"][i] > 0 or i == ask and b), 5))          # a bulb's lower half: begun
+        out["jobsup"].add(bit(lambda i: not s["mid"] and (s["did"][i] >= need[i] or i == ask and b), 5))   # ...its upper: done
+        out.setdefault("bulbs", set()).add(tuple(0 if s["mid"] or not (s["did"][i] or i == ask and b) else 1 if s["did"][i] >= need[i] or i == ask and b else 2
+                                                 for i in range(5)))                                      # (a small card's: 0 off, 1 on, 2 the lower half)
     out["dest"] = {1 << s["dest"]}
     out["back"] = {(1 << s["back"]) - 1}
     out["cups"] = r.some(lambda d: bit(lambda i: not s["mid"] and r.since("CUP%d" % i, d) < .2, 3))
@@ -200,10 +203,10 @@ def poses(r, bl, fr, lm):
         out[A["FFZP_ARM"] + i] = {int((s["dest"] == i) != (i == 0))}
         out[A["FFZP_CUP"] + i] = {m >> i & 1 for m in lm["cups"]}
     k = A["FFZP_LAMP"]
-    for n in ffesc.LAMPRUNS[:-1]:
+    for n in ffesc.LAMPRUNS[:-2]:
         c = ffesc.runs_by_name()[n]["n"]
         for i in range(c):
-            out[k + i] = {m >> i & 1 for m in lm[n]}
+            out[k + i] = {m >> i & 1 for m in lm[n]} if n != "jobs" else {b[i] for b in lm["bulbs"]}
         k += c
     return out
 

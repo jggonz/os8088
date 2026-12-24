@@ -81,7 +81,7 @@ ffzq_lamp:
     ret
 
 ; ffzq_lamps - ffz_lamps's, in attract: [ffz_lm] of [ffzq_lit], which has the groups in the
-; same order; no cup, and nothing white. ES = DS. Clobbers AX, BX, CX, SI, DI
+; same order; no cup, and nothing white. The jobs' upper halves are the last group. ES = DS. Clobbers AX, BX, CX, SI, DI
 ffzq_lamps:
     mov si, ffzq_lit
     mov di, ffz_lm
@@ -107,10 +107,12 @@ ffzq_lamps:
     stosb
     cmp bx, ffzq_n + FFZ_NLG
     jb .g
+    mov al, [ffz_lm + 5]        ; (a job's bulb is lit whole)
+    mov [ffz_lm + 8], al
     mov word [ffz_lw], 0
     ret
 ffzq_n:     db FFZL_DEST - FFZL_LEVER, FFZL_WISH - FFZL_DEST, FFZL_SONG - FFZL_WISH, FFZL_BACK - FFZL_SONG
-            db FFZL_JOB - FFZL_BACK, FFZL_KEYL - FFZL_JOB, FFZL_N - FFZL_KEYL, 0
+            db FFZL_JOB - FFZL_BACK, FFZL_KEYL - FFZL_JOB, FFZL_N - FFZL_KEYL, 0, 0
 %if $ - ffzq_n != FFZ_NLG
  %error "ffzq_lamps fills every group of lamps"
 %endif

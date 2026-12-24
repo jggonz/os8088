@@ -257,8 +257,8 @@ ffv_zset:
     push si                     ; THE LAMPS: a byte a group, and two of white
     add si, FFPL_ON
     mov di, ffv_zw + FFPL_ON
-    mov cx, (FFZ_NLG + 2) / 2
-    repe cmpsw
+    mov cx, FFZ_NLG + 2
+    repe cmpsb
     pop si
     push es
     pop ds
