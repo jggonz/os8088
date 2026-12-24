@@ -7493,6 +7493,17 @@ A page composed otherwise has its own rows. It takes the rule sideways and nothi
 - `fd_write`'s groups (48) are the frame's rows.
 - In `ffpages.inc` the runner could draw at any even dot already; it was told to stop at every fourth.
 
+A line, from the call to its last byte in the canvas (MartyPC, CGA; clocks):
+
+| | before | now |
+|---|---|---|
+| 10 to 16 small letters, all of them others: an even number | 6,200 to 9,500 | 5,900 to 8,600 |
+| ...an odd number, 13 to 15 | 7,600 to 9,000 | 10,800 to 12,100 |
+| a score, one pair of its letters another | 4,300 | 5,100 |
+
+An odd line in the runner is dearer than an even one too (a word a row, over what is there), and `ffg_cost` asks half as much again
+for it.
+
 ### 106.3 What moved, and what did not
 
 - **Event Horizon:** every line. The skill shot's three lanes are seven rows high and were eight: the words stand on row 15 now,
@@ -7500,8 +7511,16 @@ A page composed otherwise has its own rows. It takes the rule sideways and nothi
   TILT stood alone over an empty half. The seven clips are as they were: their words are in the middle, or beside a picture.
 - **640K:** the pages with a score have the frame, a card's page too. Kept: a program's load page, the bus, the memory, the processor,
   the bug, PARITY CHECK and the best score. `EXTRA BALL`'s ball and +1 went four dots right: they were 16 and 23 from the sides.
-- **ESCAPEMENT:** the pages with a score have the frame; the work page, which has no rule, moved a row down whole. The pages of the
-  music box, seen cut at row 11 while a song is chosen (115), were centred sideways alone, and `eclips.py` refuses one whose first two lines go lower.
+- **ESCAPEMENT:** the pages with a score have the frame; the page that stands in play (`stand`), which has no rule, moved a row down whole. A picture with
+  words beside it that stood plainly to the left went over as a whole by canvas bytes (`eclips.py balance()`: 17 pages, up to 21 dots free on
+  the right and none on the left). The pages of the music box, seen cut at row 11 while a song is chosen (115), were centred sideways
+  alone, and `eclips.py` refuses one whose first two lines go lower.
+
+### 106.4 The checks
+
+`tests/flipper/ffmid.py` (`flipper-middle`, on the host): the rule, the engine's rows, and every page of every table. On the guest the rows
+that hold the displays to a drawing hold them to this one (`ffdmd.py page()`): displays, states, attract, scores, 640K's and ESCAPEMENT's;
+`webcheck.js` holds the browser page's to the same.
 
 ## 110. A table of another height
 
