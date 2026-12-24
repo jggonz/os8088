@@ -60,6 +60,7 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
     ops = [];
     for (const [at, f] of stage) if (at === i) {
       for (const k in f) Array.isArray(f[k]) ? g.S[k].splice(0, 5, ...f[k]) : g.S[k] = f[k];
+      if ("clip" in f && f.clip !== g.clip) { g.clip = f.clip; g.clip0 = g.S.t; g.clipK = -1; }   // (a hold a stage cuts short: step() sees a clip end only within a step, and the drive's noises ran on)
       if ("x" in f) { g.S.reg = 0; g.S.fside = [0, 0, 0, 0]; }
     }
     const h = q.hold.find(([a, b]) => i >= a && i < b), keys = h ? h[2] : g.bot.keys() & 7;
