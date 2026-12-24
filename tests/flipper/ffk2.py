@@ -1139,7 +1139,7 @@ def corner(card):
                 if wrong or waits:
                     ys, xs = np.nonzero(got != want)
                     bad.append((i, b, d, wrong, waits, (int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())) if wrong else None))
-        m.bp_exec(); m.run(); m.key("Escape"); m.advance(frames=30)
+        m.bp_exec(); m.run(); m.key("Escape"); M.guest_sleep(m, 0.5)
     print("==== %s: the bug is by a display at %d of %d places; rows changed under it, and it gone on: %s" % (
         card, met, 3 * n, "the display's own" if met and not bad else "WRONG: %s (place, its box, the display, pixels, rows waiting, where)" % bad if met else "NOT ONE"))
     return bool(met) and not bad
