@@ -16,6 +16,7 @@ THE COLOURS. One lit of four is a tooth that goes out here and comes on there. `
 flank, so that half of a tooth's ground is the same tooth's a tick later; and the last quarter of a tick is half way between the
 two. Four entries still; 16 frames of 140 ms for 4 of 560.
 """
+import inspect
 import json
 import os
 import shutil
@@ -27,8 +28,9 @@ import numpy as np  # noqa: E402
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.dont_write_bytecode = True
 TOWER = os.path.join(HERE, "..", "..", "clockwork", "tower")
-sys.path.insert(0, TOWER)
+sys.path[:0] = [TOWER, HERE]
 import escapement as M  # noqa: E402
+import glide  # noqa: E402
 
 E, ASP, TAU = M.E, M.ASP, M.TAU
 OUT = os.path.join(HERE, "out", "plates")
@@ -182,7 +184,7 @@ def fill(t, late):
         t.lab[w][m] = (r_["start"] + k % 4)[m]
 
 
-def plant(t, late):
+def plant(t, late, q_):
     """`cut` and `one`, when every shadow has fallen. A tooth's whole pitch turns or stands, by the light on the rim under it: in
     shadow a colour that moves would shine, so there the teeth are painted, as dim as the rim, and stand."""
     r_ = t.runs["train"]
@@ -197,36 +199,46 @@ def plant(t, late):
         tone = np.array([rgb[w][rim & (cell == q)].mean(0) if (rim & (cell == q)).any() else (0, 0, 0) for q in range(g.marks)])
         whole = np.array([(m & (cell == q)).sum() for q in range(g.marks)])
         bare_ = np.array([(m & open_[w] & (cell == q)).sum() for q in range(g.marks)])
-        go = (M.lum(tone) > 0.62 * lit) & (bare_ > 0.55 * np.maximum(whole, 1))
+        go = (M.lum(tone) > 0.62 * lit * q_.get("still", 1)) & (bare_ > 0.55 * np.maximum(whole, 1))
         m, k = m & open_[w], k.astype(int) % 4
         t.lab[w][m & go[cell]] = (r_["start"] + k)[m & go[cell]]
         sl = tuple(slice(2 * p.start, 2 * p.stop) for p in w)
         big = lambda q: np.repeat(np.repeat(q, 2, 0), 2, 1)               # noqa: E731
         still = m & ~go[cell]
         c = np.where((k == 0)[..., None], tone[cell] * 0.85, np.where((k == 3)[..., None], tone[cell] * 0.45, np.array(r_["frames"][0][2], float) / 255.0))
-        t.rgb[sl][big(still)] = big(c)[big(still)]
+        t.rgb[sl][big(still)] = (big(c) * ("still" not in q_))[big(still)]       # (`still`: no tooth stands beside those that turn)
 
 
-TRY = dict(cut=dict(way="cut", soft=0.30), one=dict(way="one", marks=16, soft=0.36, deep=0.36),                              # the two on the page
+BRASS = ((60, 36, 14), (104, 72, 28), (142, 104, 46))                         # shade, face, lit edge: about the arms' own tone
+TRY = dict(glide=dict(way="glide", tones=BRASS, beat=112, dark=0.10), brisk=dict(way="glide", tones=BRASS, beat=84, dark=0.10),
+           cut=dict(way="cut", soft=0.30), one=dict(way="one", marks=16, soft=0.36, deep=0.36, still=0.3),                              # the two on the page
            cut0=dict(way="cut"), gap=dict(way="gap"), one12=dict(way="one", marks=12, soft=0.36, deep=0.36), one20=dict(way="one", marks=20, soft=0.36, deep=0.36),
            one24=dict(way="one", marks=24, soft=0.36, deep=0.36), hard=dict(way="one", marks=16, deep=0.0),                       # tried
            fine=dict(way="fine"), holes=dict(way="holes"), star=dict(way="star"))
 
 
 def build(key):
-    q, late, arrows = TRY[key], [], M.run_arrows
+    q, late = TRY[key], []
+    old = {n: getattr(M, n) for n in ("ticker", "run_arrows", "gearfloor", "hands", "mice")}
+    new = q["way"] == "glide"
 
     def last(t):
-        if late:
-            (fill if q["way"] == "gap" else plant)(t, late)
+        if new:
+            glide.plant(M, t, late, bare, q["dark"])
+        elif late:
+            fill(t, late) if q["way"] == "gap" else plant(t, late, q)
         t.cover[t.marked & (t.cover == MARK)] = 1                         # (as it was, before the foot's colours are fitted)
-        arrows(t)
+        old["run_arrows"](t)
     try:
-        M.ticker = ticker(q, late)
         M.run_arrows, M.gearfloor = last, floor
+        M.ticker = glide.ticker(M, polar, late, q) if new else ticker(q, late)
+        if new:
+            M.hands = glide.hands(M, inspect.getsource(old["hands"]))
+            M.mice = lambda t, L: glide.mice(t, L, old["mice"])
         return M.build()[0]
     finally:
-        M.ticker, M.run_arrows, M.gearfloor = TICKER, arrows, FLOOR
+        for n, f in old.items():
+            setattr(M, n, f)
 
 
 def main(keys):

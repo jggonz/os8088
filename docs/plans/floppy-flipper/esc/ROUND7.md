@@ -149,9 +149,9 @@ and the mice as they were.
   - `pass_over(i)`: if `mid` is 0 and `ask` is i, `ask` = `next_job(i)`. Called twice: in `grab`, after `HOLD_WAKE` is added, if `did[MUSIC]` is still
     under the night's number; and in `mouse`, first thing under `drops` = 0, if `did[MICE]` is.
   - `etrace.py` refuses traces that do not do both.
-- **The lamps** `jobs`, each: lit if done; HALF if `did` is over 0; else dark. The one asked for: lit for 0.5 s, then its own state for 0.5 s
-  (it was 0.25 s each). All dark at midnight. The colours are `half` beside `on` and `off` in escapement.json's run `jobs`, one set for the five
-  looks; the small cards' third pose is `half`, 2, of job0 to job4 in `out/esc-props.json`.
+- **The lamps** `jobs`: 6.2 says how. A lamp's lower half is lit if `did` is over 0, its upper if the job is done, and what is dark of the one asked
+  for blinks, 0.25 s and 0.25 s (`bl`). All dark at midnight. In attract a lamp is both halves. The small cards' third pose is `half`, 2, of job0 to
+  job4 in `out/esc-props.json`.
 - **The pages**, two more at the end, 53 in all, 4,878 bytes packed; no new value or sprite. DID and NEED on both are that JOB's own, from the message,
   since `ask` has moved on.
   - 52, `begun`: THE MUSIC WAKES / {DID} OF {NEED} / AGAIN AFTER / THE SONG. GRAB says it, rank 9, 1.2 s, where `awake` stands, if `mid` is 0 and
