@@ -53,6 +53,7 @@ EV_NAMES = {v: k for k, v in EV.items()}
 globals().update({"EV_" + k: v for k, v in EV.items()})
 
 STROKES = 12
+ASKED = 8                                                 # in JOB's argument, with the job: it was the one she asked for
 SCORE_MAX = 9999999
 BACK_FRAMES = 55                                          # time runs back for five whole turns of its clip, 4.58 s
 RING = 164                                                # places kept, four steps apart: that is 161 of them at 140 a second
@@ -906,13 +907,14 @@ def job(S, i):
     S.did[i] += 1
     if S.did[i] < N[i]:
         return
-    pts(S, 10000)
+    asked = ASKED if S.ask == i else 0                   # as it stands before she asks for the next
+    pts(S, 20000 if asked else 10000)
     S.hour += 1
     S.done += 1
     if N[N_BACKS] == 1 or S.done & 1 == 0:               # an hour done is an hour handed back
         if S.back < N[N_HOLD]:
             S.back += 1
-    S.emit(EV_JOB, i)
+    S.emit(EV_JOB, i | asked)
     S.bird_t = K["BIRD_T"]
     S.emit(EV_CUCKOO)
     if S.done < 5:
@@ -922,6 +924,8 @@ def job(S, i):
         S.mid = 1
         S.mid_t = N[N_MID]
         S.hour = 12
+        if S.drops != 7:
+            S.mice_t = 1                                 # at midnight the mice are out: at the next tenth of play
         S.emit(EV_MIDNIGHT)
         S.freeze(K["HOLD_MIDNIGHT"], CL_MIDNIGHT)
 
@@ -936,7 +940,7 @@ def mouse(S, k):
         pts(S, 5000)
         S.latch_t = K["NIGHTS"][S.row][N_LATCH]
         S.gate = 0
-        S.mice_t = K["MICE_T"]
+        S.mice_t = 1 if S.mid else K["MICE_T"]           # (and until it is over they come straight back)
         S.emit(EV_LATCHED)
 
 

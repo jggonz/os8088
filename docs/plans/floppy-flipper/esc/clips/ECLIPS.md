@@ -155,7 +155,7 @@ lengths are section 6's.
 `escenes.json` has them as data, in the form of `../../k640/clips/kscenes.json`;
 `escenes.png` is every page with example figures, `mono-escenes.png` the same on a
 one-bit card, `page-*.gif` the ones that move. `eclips.py` packs them with
-`tools/ffpages.py` as it stands (**4,660 bytes**; nothing is asked of `ffpages.inc`
+`tools/ffpages.py` as it stands (**4,707 bytes**; nothing is asked of `ffpages.inc`
 that it has not) and holds that file's own decoder to these pictures, both halves of the
 blink and three sets of figures.
 
@@ -182,14 +182,14 @@ and what the clock still needs on `ticks`.
 | `open3` | THEN / STRIKE / MIDNIGHT | either | the third | LAUNCH (the clip) |
 | `hold` | {SCORE} / HOLD + RELEASE / BALL {BALL} OF 3 | lower | SERVE: the ball lies on the shaft (on a first ball, the fourth of the turns) | LAUNCH (the clip) |
 | `stand` | {SCORE} / {JOB} / BALL {BALL} / {DID}/{NEED} / {HOUR}:00 | lower | play, and nothing to say: the lower display's own | a message, or MIDNIGHT |
-| `job1` | WIND / THE SPRING / {DID} OF {NEED} | either | she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8 | 2.5 s |
-| `job2` | SET / THE SIGNALS / {DID} OF {NEED} | either | she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8 | 2.5 s |
-| `job3` | WAKE / THE MUSIC / {DID} OF {NEED} | either | she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8 | 2.5 s |
-| `job4` | CATCH / THE MICE / {DID} OF {NEED} | either | she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8 | 2.5 s |
-| `job5` | START / THE CLOCK / {DID} OF {NEED} | either | she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8 | 2.5 s |
+| `job1` | WIND / THE SPRING / {DID} OF {NEED} / PAYS DOUBLE | either | she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8 | 2.5 s |
+| `job2` | SET / THE SIGNALS / {DID} OF {NEED} / PAYS DOUBLE | either | she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8 | 2.5 s |
+| `job3` | WAKE / THE MUSIC / {DID} OF {NEED} / PAYS DOUBLE | either | she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8 | 2.5 s |
+| `job4` | CATCH / THE MICE / {DID} OF {NEED} / PAYS DOUBLE | either | she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8 | 2.5 s |
+| `job5` | START / THE CLOCK / {DID} OF {NEED} / PAYS DOUBLE | either | she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8 | 2.5 s |
 | `work` | THE NIGHT'S WORK / NIGHT {NIGHT} / BACK {BACK} | either | by turns with `stand`, 2 s in 8, the other time round | 2 s |
-| `oclock` | {HOUR} O'CLOCK / HIT CUCKOO / + TURN BACK | either | JOB(i), the night not over | 2.5 s, then `job` of the next |
-| `oclock2` | {HOUR} O'CLOCK / HIT CUCKOO / 10,000 | either | JOB(i) on a night when this one hands back nothing | 2.5 s |
+| `oclock` | {HOUR} O'CLOCK / {POINTS} / + TURN BACK / HIT CUCKOO | either | JOB(i), the night not over | 2.5 s, then `job` of the next |
+| `oclock2` | {HOUR} O'CLOCK / {POINTS} / HIT CUCKOO | either | JOB(i) on a night when this one hands back nothing | 2.5 s |
 | `catchset` | THE CATCH / IS SET / 10,000 | either | BIRD: the cuckoo hit | 2 s |
 | `hoot` | SHE / THINKS / AGAIN | upper | HOOT: a knock on her head | 1 s, then `job` |
 | `song1` | GRANDFATHER'S / CLOCK | either | GRAB, as the `lid` clip ends, and PICK(0) | SONG |
@@ -211,8 +211,8 @@ and what the clock still needs on `ticks`.
 | `latched` | THE DROP / IS SHUT / {SECS} SECONDS | either | LATCHED: the third mouse | 2 s |
 | `unlatched` | THE DROP / IS OPEN | either | UNLATCHED | 1.5 s |
 | `mice` | THE MICE / ARE BACK | either | MICE: they are up again | 1.5 s |
-| `mstart` | MIDNIGHT! / STRIKE TWELVE / IN {SECS} SECONDS | either | as the `midnight` clip ends | 2 s |
-| `strike` | {SCORE} / STRIKE IT! / {SECS} | either | from then: the objective. Every STROKE(n) lights a cell | RUNS or MISSED |
+| `mstart` | MIDNIGHT! / HIT THE LIGHTS / 12 IN {SECS} SECS | either | as the `midnight` clip ends | 2 s |
+| `strike` | {SCORE} / HIT ANY LIGHT / {SECS} | either | from then: the objective. Every STROKE(n) lights a cell | RUNS or MISSED |
 | `up` | THE TOWER RUNS / 100,000 / NOW NIGHT {NIGHT} | either | RUNS, as the `runs` clip ends | 3 s |
 | `again` | MISSED IT / SEVEN / AGAIN | either | MISSED, as the `missed` clip ends | 2.5 s |
 | `caught` | CAUGHT! / UP YOU GO | lower | CAUGHT(save): the half second before SPRING | SPRING, and 1 s |
@@ -233,10 +233,13 @@ Notes on some of them:
 - `open1`: The tower as `stopped` leaves it.
 - `hold`: PULL is how far the shaft is wound, 0 to 60.
 - `stand`: Score, ball, job, how much of it is done, the hour; the bar is the whole night's work, WORK of 60.
+- `job1`: The job she asks for pays 20,000, any other 10,000.
 - `work`: The five lamps of the floor, in their order. J0 to J4 are 1 when that job is done; BACK is the turn backs held.
-- `oclock2`: From night 3, every other job.
+- `oclock`: POINTS is what the job has just paid: 20,000 if it was the one she asked for (JOB's argument has 8 in it), else 10,000; twice that in a song.
+- `oclock2`: From night 3, every other job. POINTS as on `oclock`.
 - `song1`: `lid`'s last picture with the words in the lid and one button lit; the barrel goes on turning at the blink.
 - `rail1`: The three lamps of the instrument beside the lower display.
 - `mousep`: LEFT is how many are still up on the board.
+- `mstart`: What gives a stroke is lit, and nothing else is (../ROUND7.md).
 - `strike`: Twelve cells, a stroke each. TIME is what is left of the seconds, of 60: they are 45 on night 1 and fewer after.
 - `over`: Where the tower was left.

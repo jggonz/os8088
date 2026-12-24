@@ -52,11 +52,12 @@ second.
 
 - **Jobs** in any order; the owl looks at the one asked for (up, across, down);
   a knock on her head asks for the next still open.
-- **A job done:** 10,000, the hour, a turn back (nights 1 and 2: every job; later
+- **A job done:** 20,000 if it was the one she asked for, else 10,000 ([ROUND7.md](ROUND7.md)); the hour, a turn back (nights 1 and 2: every job; later
   every second), the cuckoo out for 20 s. **The cuckoo hit:** 10,000 and the
   ball save set again for 15 s.
 - **A song:** scores double for its 30 s.
-- **Midnight:** 45 s on night 1, five fewer each night, not under 25; its clock
+- **Midnight** ("HIT THE LIGHTS": what gives a stroke is lit, nothing else is; the mice are out, and come
+  straight back): 45 s on night 1, five fewer each night, not under 25; its clock
   stops while the ball waits or is held. Strokes: a lever, a key, a mouse, the
   ramp, the siding, the box, the run, the strike, the rides round the clock; one
   each 0.4 s at most. Twelve: 100,000, the turn backs filled, the next night.

@@ -80,40 +80,45 @@
     {"op": "text", "font": "3x5", "x": null, "y": 16, "s": "{HOUR}:00", "level": 2, "align": "right"},
     {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "WORK", "max": 60, "level": 3, "ground": 1}
    ]},
-  {"name": "job1", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 2, "NEED": 4}, "note": "",
+  {"name": "job1", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 2, "NEED": 4}, "note": "The job she asks for pays 20,000, any other 10,000.",
    "elements": [
     {"op": "sprite", "name": "spring", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "WIND", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE SPRING", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{DID} OF {NEED}", "level": 2}
+    {"op": "text", "font": "3x5", "x": 20, "y": 0, "s": "WIND", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "THE SPRING", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 12, "s": "{DID} OF {NEED}", "level": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 18, "s": "PAYS DOUBLE", "level": 3}
    ]},
   {"name": "job2", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 1, "NEED": 3}, "note": "",
    "elements": [
     {"op": "sprite", "name": "signal", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "SET", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE SIGNALS", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{DID} OF {NEED}", "level": 2}
+    {"op": "text", "font": "3x5", "x": 20, "y": 0, "s": "SET", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "THE SIGNALS", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 12, "s": "{DID} OF {NEED}", "level": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 18, "s": "PAYS DOUBLE", "level": 3}
    ]},
   {"name": "job3", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 0, "NEED": 1}, "note": "",
    "elements": [
     {"op": "sprite", "name": "music", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "WAKE", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE MUSIC", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{DID} OF {NEED}", "level": 2}
+    {"op": "text", "font": "3x5", "x": 20, "y": 0, "s": "WAKE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "THE MUSIC", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 12, "s": "{DID} OF {NEED}", "level": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 18, "s": "PAYS DOUBLE", "level": 3}
    ]},
   {"name": "job4", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 1, "NEED": 3}, "note": "",
    "elements": [
     {"op": "sprite", "name": "mouse", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "CATCH", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE MICE", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{DID} OF {NEED}", "level": 2}
+    {"op": "text", "font": "3x5", "x": 20, "y": 0, "s": "CATCH", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "THE MICE", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 12, "s": "{DID} OF {NEED}", "level": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 18, "s": "PAYS DOUBLE", "level": 3}
    ]},
   {"name": "job5", "group": "the night's work", "display": "either", "when": "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8", "until": "2.5 s", "example": {"DID": 1, "NEED": 2}, "note": "",
    "elements": [
     {"op": "sprite", "name": "dial7", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "START", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THE CLOCK", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "{DID} OF {NEED}", "level": 2}
+    {"op": "text", "font": "3x5", "x": 20, "y": 0, "s": "START", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "THE CLOCK", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 12, "s": "{DID} OF {NEED}", "level": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 18, "s": "PAYS DOUBLE", "level": 3}
    ]},
   {"name": "work", "group": "the night's work", "display": "either", "when": "by turns with `stand`, 2 s in 8, the other time round", "until": "2 s", "example": {"J0": 1, "J1": 1, "J2": 0, "J3": 1, "J4": 0, "NIGHT": 1, "BACK": 2}, "note": "The five lamps of the floor, in their order. J0 to J4 are 1 when that job is done; BACK is the turn backs held.",
    "elements": [
@@ -136,19 +141,20 @@
     {"op": "text", "font": "3x5", "x": 0, "y": 19, "s": "NIGHT {NIGHT}", "level": 3},
     {"op": "text", "font": "3x5", "x": null, "y": 19, "s": "BACK {BACK}", "level": 3, "align": "right"}
    ]},
-  {"name": "oclock", "group": "a job done", "display": "either", "when": "JOB(i), the night not over", "until": "2.5 s, then `job` of the next", "example": {"HOUR": 9}, "note": "",
+  {"name": "oclock", "group": "a job done", "display": "either", "when": "JOB(i), the night not over", "until": "2.5 s, then `job` of the next", "example": {"HOUR": 9, "POINTS": "20,000"}, "note": "POINTS is what the job has just paid: 20,000 if it was the one she asked for (JOB's argument has 8 in it), else 10,000; twice that in a song.",
    "elements": [
     {"op": "sprite", "name": "cuckoo", "x": 0, "y": 2},
-    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "{HOUR} O'CLOCK", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "HIT CUCKOO", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "+ TURN BACK", "level": 2}
+    {"op": "text", "font": "3x5", "x": 20, "y": 0, "s": "{HOUR} O'CLOCK", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "{POINTS}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 12, "s": "+ TURN BACK", "level": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 18, "s": "HIT CUCKOO", "level": 2}
    ]},
-  {"name": "oclock2", "group": "a job done", "display": "either", "when": "JOB(i) on a night when this one hands back nothing", "until": "2.5 s", "example": {"HOUR": 8}, "note": "From night 3, every other job.",
+  {"name": "oclock2", "group": "a job done", "display": "either", "when": "JOB(i) on a night when this one hands back nothing", "until": "2.5 s", "example": {"HOUR": 8, "POINTS": "10,000"}, "note": "From night 3, every other job. POINTS as on `oclock`.",
    "elements": [
     {"op": "sprite", "name": "cuckoo", "x": 0, "y": 2},
     {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "{HOUR} O'CLOCK", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "HIT CUCKOO", "level": 3},
-    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "10,000", "level": 2}
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "{POINTS}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "HIT CUCKOO", "level": 2}
    ]},
   {"name": "catchset", "group": "a job done", "display": "either", "when": "BIRD: the cuckoo hit", "until": "2 s", "example": {}, "note": "",
    "elements": [
@@ -327,18 +333,18 @@
     {"op": "text", "font": "3x5", "x": 20, "y": 6, "s": "THE MICE", "level": 3},
     {"op": "text", "font": "3x5", "x": 20, "y": 13, "s": "ARE BACK", "level": 3}
    ]},
-  {"name": "mstart", "group": "midnight", "display": "either", "when": "as the `midnight` clip ends", "until": "2 s", "example": {"SECS": 45}, "note": "",
+  {"name": "mstart", "group": "midnight", "display": "either", "when": "as the `midnight` clip ends", "until": "2 s", "example": {"SECS": 45}, "note": "What gives a stroke is lit, and nothing else is (../ROUND7.md).",
    "elements": [
     {"op": "text", "font": "5x7", "x": null, "y": 1, "s": "MIDNIGHT!", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "STRIKE TWELVE", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "IN {SECS} SECONDS", "level": 2, "align": "center"}
+    {"op": "text", "font": "3x5", "x": null, "y": 11, "s": "HIT THE LIGHTS", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "12 IN {SECS} SECS", "level": 2, "align": "center"}
    ]},
   {"name": "strike", "group": "midnight", "display": "either", "when": "from then: the objective. Every STROKE(n) lights a cell", "until": "RUNS or MISSED", "example": {"SCORE": "702,900", "SECS": 27, "STROKES": 7, "TIME": 36}, "note": "Twelve cells, a stroke each. TIME is what is left of the seconds, of 60: they are 45 on night 1 and fewer after.",
    "elements": [
     {"op": "text", "font": "5x7", "x": null, "y": 0, "s": "{SCORE}", "level": 3, "align": "center"},
     {"op": "box", "x": 2, "y": 8, "w": 60, "h": 1, "level": 1},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "STRIKE IT!", "level": 3, "blink": "on"},
-    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "STRIKE IT!", "level": 2, "blink": "off"},
+    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "HIT ANY LIGHT", "level": 3, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": 0, "y": 10, "s": "HIT ANY LIGHT", "level": 2, "blink": "off"},
     {"op": "text", "font": "3x5", "x": null, "y": 10, "s": "{SECS}", "level": 3, "align": "right"},
     {"op": "bar", "x": 2, "y": 16, "w": 60, "h": 4, "value": "STROKES", "max": 12, "level": 3, "ground": 1, "seg": [4, 1]},
     {"op": "bar", "x": 2, "y": 22, "w": 60, "h": 2, "value": "TIME", "max": 60, "level": 2, "ground": 1}

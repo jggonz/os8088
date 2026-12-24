@@ -45,3 +45,39 @@ better rule, and it gives the knock on her head a reason (she asks for another: 
 The owner: "looks like escapement needs an attract setup as well." The game has it (`ATTRACT.md`: the tower dreams of a
 night's work, an hour a leg); the web page had none, nor help pages. Both come from the game's own data
 (`tools/ffescshow.py`, `ehelp.py`), as the other two tables' do.
+
+## 5. Settled in the model and the pages (built; the engine, the page and the help follow this)
+
+**The model** (`esim.py`, `esim.js`; MODEL.md section 4). No new state word.
+
+- JOB's argument is the job (bits 0 to 2) plus 8 if it was the one she asked for. Points paid: 20,000 with the 8, 10,000 without; the
+  display doubles them while `song` is set.
+- MIDNIGHT with any mouse down: `mice_t` = 1, so they are up at the first tenth of play after the freeze (MICE, as ever). The third
+  mouse caught during midnight sets `mice_t` = 1 too, not 200.
+
+**What gives a stroke**, and the light at it. "Flash" is on 0.25 s, off 0.25 s.
+
+| gives a stroke | its light at midnight | new? |
+|---|---|---|
+| the three levers | `levers`, all three flash | as it was |
+| the six winding keys | `keys`, a third of them at a time, running | as it was |
+| the mice | each that is up flashes: pose `leap` (white) and pose `look` by turns | NEW |
+| the clock from below | her eye beside it, `wish` 0, flashes | as it was |
+| the music box, its lid or its trapdoor | her eye beside it, `wish` 1, flashes | NEW |
+| the ramp, the siding, the mouse run, round the clock either way | the running arrows, `climb`, lead to all four | as it was |
+
+`wish` 2, which points at the levers, flashes with the other two (NEW).
+**Dark at midnight** (NEW): the cups, when they are struck too, and the five lamps of the night's work, which flashed. Steady, because they are
+instruments and not things to hit: the rail's lamps by the display, the turn backs, the songs.
+
+**The pages** (`clips/escenes.json`): names, order, sprites and the list of values are as they were. 4,707 bytes packed, from 4,660.
+
+| page | now | values |
+|---|---|---|
+| `job1` to `job5` | a fourth line, PAYS DOUBLE | as before |
+| `oclock` | {HOUR} O'CLOCK / {POINTS} / + TURN BACK / HIT CUCKOO | POINTS is new to it |
+| `oclock2` | {HOUR} O'CLOCK / {POINTS} / HIT CUCKOO | POINTS is new to it |
+| `mstart` | MIDNIGHT! / HIT THE LIGHTS / 12 IN {SECS} SECS | as before |
+| `strike` | HIT ANY LIGHT for STRIKE IT! | as before |
+
+`hoot` is as it was: the job's page comes after it and says PAYS DOUBLE.
