@@ -217,8 +217,8 @@ fd_seg2:    dw 0                ; the other display: its segment (fd_point2)...
 fd_nd2:     db 0                ; ...its dirty rows...
 fd_cur2:    db 0                ; ...and the row fd_write2 starts at
 %endif
-fd_pg:      dw 0                ; ...the letter before's rows, 0: to be looked up
-fd_hc:      db 0                ; fd_smalld: 4, the line stands half a cell on
+fd_bfrom:   db 0xFF             ; fd_bigc: where its pairs lie
+fd_half:    db 0                ; fd_smalld: the line stands half a cell on
             db ' '              ; (the character before the first)
 fd_line:    times FD_ROWB db 0  ; a line of characters in its place
 fd_smask:   db 0x00, 0x55, 0xAA, 0xFF
@@ -734,24 +734,28 @@ fd_glyph:
 ; off and what is left stands as many dots from one side as from the other, or one less
 ; on the left (a line of the big letters: one more). A blank that is to keep its place
 ; at an end is '_', which has no dots. n big letters are 6n - 1 dots, n small 4n - 1.
-; What the line last was is the caller's, and it says too how that lay.
+; What the line last was is the caller's; a small one says too how that lay.
 ; -----------------------------------------------------------------------------
 ; fd_trim - SI = CX characters -> SI = the first that is no blank, CX = how many from
-; there to the last (0: none). Clobbers BX
+; there to the last (0: none). ES = DS. Clobbers AL
 fd_trim:
-    cmp byte [si], ' '
-    jne .b
-    inc si
-    loop fd_trim
-    ret
-.b:
-    mov bx, cx
-.c:
-    dec bx
-    cmp byte [bx + si], ' '
-    je .c
-    inc bx
-    mov cx, bx
+    push di
+    mov di, si
+    add si, cx
+    mov al, ' '
+    repe scasb
+    je .none
+    dec di
+    xchg si, di                 ; SI = the first, DI = past the end
+    dec di
+    inc cx                      ; (back to the first, which stops it)
+    std
+    repe scasb
+    cld
+    lea cx, [di + 2]
+    sub cx, si
+.none:                          ; (CX = 0)
+    pop di
     ret
 
 ; fd_place - SI = CX characters, BX = the first cell they take: into fd_line, blanks
@@ -776,17 +780,19 @@ fd_place:
 ; CX, DX, SI, DI
 fd_bigc:
     push ax
-    push si
-    mov si, di
-    mov cx, 10
-    call fd_trim
-    call .from
-    mov ah, dl                  ; AH = where the pairs lay
-    pop si
     mov cx, FD_ROWB
     call fd_trim
-    call .from
-    cmp ah, dl
+    xor dl, dl                  ; CX = how many: DL = the byte their pairs begin at
+    test cl, 1
+    jnz .r
+    mov dl, 2
+    cmp cl, 10
+    jne .r
+    dec dx
+.r:
+    mov al, dl
+    xchg al, [fd_bfrom]
+    cmp al, dl
     je .same
     push cx
     push dx
@@ -819,184 +825,151 @@ fd_bigc:
     mov si, fd_line
     pop ax
     jmp fd_textd
-.from:                          ; CX = how many: DL = the byte their pairs begin at
-    xor dl, dl
-    test cl, 1
-    jnz .r
-    mov dl, 2
-    cmp cl, 10
-    jne .r
-    dec dx
-.r:
-    ret
 
-; fd_gl3 - AL = a character -> BX = its five rows of the small font. Clobbers AX
-fd_gl3:
-    cmp al, 'a'
-    jb .u
-    sub al, 32
-.u:
-    sub al, 32
+; -----------------------------------------------------------------------------
+; fd_smalld - A LINE OF THE SMALL FONT (3 x 5 on a pitch of 4: sixteen
+; characters fill the display's 64 dots; FLIPPER-SPEC 29), in the middle. SI = its
+; FD_ROWB characters (' '..'Z'), DH = its top row (0..19), AL = its shade (1..3),
+; DI = the caller's copy of what the line last was (16 bytes, by cells): from the
+; first character that differs to the last is drawn, and the copy is brought up to
+; date. A character is ONE canvas byte a row, stored whole with its ground: nothing
+; is read back and nothing is written twice (fd_pair's rule, without the
+; pairing a 6-dot pitch needs). Ancestor: fd_textd above (WireBall's wv_hud
+; rule: compare before drawing).
+; AN ODD NUMBER OF THEM STANDS HALF A CELL ON: a byte is then the end of one
+; character and the beginning of the next, stored whole all the same. A line that
+; goes from even to odd or back has every cell it lay in drawn. ES = DS. Clobbers
+; AX, BX, CX, DX, SI, DI
+; -----------------------------------------------------------------------------
+%macro FD_GL3 0                 ; AL = a character -> BX = its five rows. Clobbers AX
+    sub al, ' '
     cmp al, FD_NGLYPH
-    jb .ok
+    jb %%ok
     xor al, al
-.ok:
+%%ok:
     xor ah, ah
     mov bx, ax
     shl bx, 1
     shl bx, 1
     add bx, ax
     add bx, fd_font3
-    ret
-
-; -----------------------------------------------------------------------------
-; fd_smalld - A LINE OF THE SMALL FONT (3 x 5 on a pitch of 4: sixteen
-; characters fill the display's 64 dots; FLIPPER-SPEC 29), in the middle. SI = its
-; FD_ROWB characters (' '..'Z'), DH = its top row (0..19), AL = its shade (1..3),
-; DI = the caller's copy of what the line last was (16 bytes, by cells): only a
-; character that differs is drawn, and the copy is brought up to date. A
-; character is ONE canvas byte a row, stored whole with its ground: nothing
-; is read back and nothing is written twice (fd_pair's rule, without the
-; pairing a 6-dot pitch needs). Ancestor: fd_textd above (WireBall's wv_hud
-; rule: compare before drawing).
-; AN ODD NUMBER OF THEM STANDS HALF A CELL ON: a byte is then the end of one
-; character and the beginning of the next, stored whole all the same, and is drawn
-; when either is another. A line that goes from even to odd or back has every cell
-; it lay in drawn. ES = DS. Clobbers AX, BX, CX, DX, SI, DI
-; -----------------------------------------------------------------------------
+%endmacro
 fd_smalld:
     push bp
-    cld
     push ax
-    push si
-    mov si, di
-    mov cx, FD_ROWB
-    call fd_trim                ; how it lay
-    mov ax, si
-    mov bp, cx
-    pop si
+    cld
+    mov bp, di                  ; BP = the copy
     mov cx, FD_ROWB
     call fd_trim
-    mov bx, bp
-    xor bl, cl
-    shr bl, 1
-    jnc .as                     ; (even and even, or odd and odd)
-    push cx
-    push di
-    mov cx, bp
+    mov dl, cl                  ; DL = how many
+    push si
+    mov si, bp
+    mov cx, FD_ROWB
+    call fd_trim                ; ...and how the last lay
+    mov al, cl
+    xor al, dl
+    test al, 1
+    jz .as                      ; (even and even, or odd and odd)
     inc cx                      ; (an odd number lies in one cell more)
-    and cl, 0FEh
-    xchg ax, di
+    and cl, 0xFE
+    mov di, si
     mov al, 0xFF
     rep stosb
-    pop di
-    pop cx
 .as:
+    pop si
+    mov cl, dl
+    xor ch, ch
     mov bx, FD_ROWB
     sub bx, cx
     shr bx, 1                   ; BX = the cells before it; CF = 1: half a one more
-    mov al, 0
-    jnc .ev
-    mov al, 4
-.ev:
-    mov [fd_hc], al
-    push di
+    sbb al, al
+    mov [fd_half], al
     call fd_place
-    pop di
+    mov si, fd_line             ; from the first cell that differs...
+    mov di, bp
+    mov cx, FD_ROWB
+    repe cmpsb
+    je .none
+    lea bx, [si - fd_line - 1]  ; BX = that
+    mov si, fd_line + FD_ROWB - 1
+    lea di, [bp + FD_ROWB - 1]
+    mov cx, FD_ROWB
+    std
+    repe cmpsb                  ; ...to the last: CX
+    cld
     mov si, fd_line
+    mov di, bp
+%rep FD_ROWB / 2
+    movsw
+%endrep
+    cmp byte [fd_half], 0
+    je .last
+    cmp cl, FD_ROWB - 1         ; (half a cell on, the next byte has some of it)
+    je .last
+    inc cx
+.last:
+    mov [fd_tlo], bl
+    mov [fd_thi], cl
+    mov dl, cl
+    sub dl, bl
+    inc dx                      ; DL = the bytes across to draw
+    mov al, dh
+    xor ah, ah
+    mov cl, 4
+    shl ax, cl
+    add ax, bx
+    add ax, fd_tcv
+    mov di, ax                  ; DI = the first of them, SI = its character
+    lea si, [bx + fd_line]
     pop ax
     mov bl, al
     and bx, 3
     mov ch, [bx + fd_smask]     ; CH = the shade, as a mask
-    mov cl, [fd_hc]             ; CL = 4: half a cell on
-    mov al, dh
-    xor ah, ah
-%rep 4
-    shl ax, 1
-%endrep
-    add ax, fd_tcv
-    mov bp, ax                  ; BP = the line's first byte on the text layer
-    mov word [fd_tlo], 0x00FF   ; (and fd_thi: nothing drawn yet)
-    mov byte [fd_cnt], 0        ; (the character before is what it was)
-    mov word [fd_pg], 0
-    xor dl, dl                  ; DL = the character's column, its canvas byte
+    cmp byte [fd_half], 0
+    jne .half
 .c:
     lodsb
-    cmp al, [di]
-    jne .new
-    cmp byte [fd_cnt], 0
-    je .same
-    mov byte [fd_cnt], 0
-    jmp short .draw
-.same:
-    mov word [fd_pg], 0         ; (the next has the one before to look up)
-    jmp short .next
-.new:
-    mov [di], al
-    mov [fd_cnt], cl            ; (half a cell on, the next byte has some of it)
-.draw:
-    cmp dl, [fd_tlo]
-    jae .e1
-    mov [fd_tlo], dl
-.e1:
-    mov [fd_thi], dl
-    call fd_gl3
-    push di
-    mov di, bp
-    or cl, cl
-    jnz .half
-%rep 4
-    mov al, [bx]
+    FD_GL3
+%assign fd_i 0
+%rep 5
+    mov al, [bx + fd_i]
     and al, ch
-    mov [di], al
-    inc bx
-    add di, FD_ROWB
+    mov [di + FD_ROWB * fd_i], al
+ %assign fd_i fd_i + 1
 %endrep
-    mov al, [bx]
-    and al, ch
-    mov [di], al
-    pop di
-.next:
     inc di
-    inc bp
-    inc dl
-    cmp dl, FD_ROWB
-    jb .c
+    dec dl
+    jnz .c
+    jmp short .mark
+.half:
+    mov al, [si - 1]
+    FD_GL3
+.h:
+    mov bp, bx                  ; the last dot of the one before, the first two of
+    lodsb                       ; this one
+    FD_GL3
+%assign fd_i 0
+%rep 5
+    mov ah, [ds:bp + fd_i]
+    mov al, [bx + fd_i]
+    shl ax, cl
+    and ah, ch
+    mov [di + FD_ROWB * fd_i], ah
+ %assign fd_i fd_i + 1
+%endrep
+    inc di
+    dec dl
+    jnz .h
+.mark:
     pop bp
     mov dl, [fd_tlo]
-    cmp dl, 0xFF
-    je .r                       ; nothing was drawn
     mov cl, [fd_thi]
     mov ch, 5
     jmp fd_mark
-.r:
+.none:                          ; nothing to draw
+    pop ax
+    pop bp
     ret
-.half:                          ; the last dot of the one before, the first two of
-    push si                     ; this one
-    mov ax, bx
-    xchg ax, [fd_pg]            ; (its rows, if it was the last drawn)
-    or ax, ax
-    jnz .prev
-    push bx
-    mov al, [si - 2]
-    call fd_gl3
-    mov ax, bx
-    pop bx
-.prev:
-    mov si, ax
-%rep 5
-    mov ah, [si]
-    mov al, [bx]
-    shl ax, cl
-    and ah, ch
-    mov [di], ah
-    inc si
-    inc bx
-    add di, FD_ROWB
-%endrep
-    pop si
-    pop di
-    jmp short .next
 
 ; =============================================================================
 ; THE PLAYER
