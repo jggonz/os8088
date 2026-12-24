@@ -7236,15 +7236,16 @@ touched: every lamp showed its state at full, and no run ever lit.
 page's corrections are gone. The scene has the light of the program that runs, SAVER's, blinking, so a lamp's dark
 is its dimmest frame.
 
-**The touch** is `kpage.js`'s `touch()` and `dark()` (`ffk640c.inc`: `ffk_lite`, `ffk_wane`, `ffk_dim`; 524 bytes of
+**The touch** is `kpage.js`'s `touch()` and `dark()` (`ffk640c.inc`: `ffk_lite`, `ffk_wane`, `ffk_dim`; 464 bytes of
 640K's code). An event lights what it touched, by a table with the page's names: 13 runs, and the lamps by the thing or
 the slot. It goes down 16, 12, 8, 4, 0, a level in 38 steps: 1.1 s.
 
 - A lamp shows no more of itself than that; what tells where to aim (the slot wanted, ANY KEY, the steps,
   the drive, the heat, Turbo, the programs) never under 6 of 16, the page's 0.35; the program that runs, all.
 - **A run is awake while it is at half or more**: in this look, "awake" has the VIDEO card's own frames (they
-  are in the file already) and "asleep" the scene's. So the module knows nothing of it. Two things are not the
-  page's: a run goes out at once, after some 0.8 s, and does not fade; and it lights whatever card it wants.
+  are in the file already) and "asleep" the scene's. So the module knows nothing of it. Three things are not the
+  page's: a run goes out at once, after some 0.8 s, and does not fade; it lights whatever card it wants; and
+  the inlane's line does not light with the bus's as the ball comes to it.
 - A chip in its socket is as dark as one that is out: its picture says which.
 - **In attract** nothing is touched, and the show's lamps are lit or not, as before.
 

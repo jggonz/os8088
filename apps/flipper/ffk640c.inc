@@ -477,7 +477,6 @@ FFKT_TURBO equ 18
 FFKT_SAVE  equ 19
 FFKT_KEY   equ 20
 FFKT_CONE  equ 21
-FFKT_EV    equ 22              ; ...so many an event has a bit for
 FFKT_SLOT  equ 22              ; 5: its arrow and its cards; the light in it; the
 FFKT_BAY   equ 27              ; captive ball's steps
 FFKT_OP    equ 32
@@ -498,64 +497,50 @@ ffk_insv:                       ; ZF = 1: SCREEN SAVER, in a game
 ; BX, DX
 ffk_lite:
     push si
+    mov dl, FFPL_LIT
+    xor bh, bh
     mov si, .tab
 .f:
     cmp ah, [si]
-    je .is
-    add si, 4
+    jne .n
+    mov bl, [si + 1]
+    mov [ffk_wk + bx], dl
+    inc word [ffk_wkn]
+.n:
+    inc si
+    inc si
     cmp si, .end
     jb .f
     pop si
-    ret
-.is:
-    push cx
-    mov dx, [si + 1]
-    mov cl, [si + 3]
-    mov si, ffk_wk
-.b:
-    shr cl, 1
-    rcr dx, 1
-    jnc .n
-    mov byte [si], FFPL_LIT
-.n:
-    inc si
-    cmp si, ffk_wk + FFKT_EV
-    jb .b
-    pop cx
-    pop si
-    inc word [ffk_wkn]
     mov bl, al
-    and bx, 7
+    and bl, 7
     cmp ah, FFEV_SLOT
     jne .op
-    mov byte [ffk_wk + FFKT_SLOT + bx], FFPL_LIT
-    mov byte [ffk_wk + FFKT_BAY + bx], FFPL_LIT
+    mov [ffk_wk + FFKT_SLOT + bx], dl
+    mov [ffk_wk + FFKT_BAY + bx], dl
     ret
 .op:
     cmp ah, FFEV_PC
     jne .r
 .o:
-    mov byte [ffk_wk + FFKT_OP + bx], FFPL_LIT
+    mov [ffk_wk + FFKT_OP + bx], dl
     dec bx
     jns .o
 .r:
     ret
 %macro FFK_TCH 2-*              ; an event, and what it touches
- %assign ffk_m 0
-    db FFEV_%1
+ %define ffk_m FFEV_%1
  %rep %0 - 1
   %rotate 1
-  %assign ffk_m ffk_m | (1 << (%1))
+    db ffk_m, %1
  %endrep
-    dw ffk_m & 0FFFFh
-    db ffk_m >> 16
 %endmacro
-.tab:
-    FFK_TCH BUMPER, 12, 6, 0    ; (kpage.js event(), name for name)
+.tab:                           ; (kpage.js event(), name for name)
+    FFK_TCH BUMPER, 12, 6, 0
     FFK_TCH SLING, 12
     FFK_TCH DROP, 5
     FFK_TCH BANK, 5
-    FFK_TCH MEMFULL, 5, FFKT_SIGN
+    FFK_TCH MEMFULL, FFKT_SIGN
     FFK_TCH PCHIT, 8, 9
     FFK_TCH PC, 8, 9
     FFK_TCH FAN, 10, 6
