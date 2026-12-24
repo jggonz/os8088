@@ -7515,7 +7515,7 @@ still for room. A CGA's look is its pair of registers. A long image leaves the b
 ### 114.4 The view, when no ball is loose
 
 The engine's camera had one rule for it: no ball in play, so the nearest line that puts it in the zone.
-**`[ffe_camh]` is a table's own word**, a near pointer FFTH_INIT may fill, asked in no state but `FFST_PLAY`;
+**`[ffe_camh]` is a table's own word**, a near pointer FFTH_INIT may fill, asked in every state but `FFST_PLAY`;
 a table that says nothing is as it was. `ffz_view`:
 
 | the ball | the view |
@@ -7524,8 +7524,11 @@ a table that says nothing is as it was. `ffz_view`:
 | in the cup | its line |
 | in the shaft, lost, the game over | stands on the lower display, its name over it: line 426 |
 | carried, or the table stopped | the nearest display to where it will come out, whole, while there is time to be back |
-| in the music box | goes once to its line and stands (`esc/ROUND7.md`, 7.1): the box, its lamps and the lower display's first 12 rows (VGA 264; CGA 272, 16 rows). The lid's clip and the pages are made for those. The Hercules's is the row above |
+| in the music box | goes once to its line and stands (`esc/ROUND7.md`, 7.1): the box, its lamps and the lower display's first 12 rows (VGA 264, CGA 272, Hercules 412 of its own lines). The lid's clip and the pages are made for those |
+| thrown out of the box, the first 0.8 s | stands till the ball has fallen into the zone, `[ffe_camst]`: the engine asks it in FFST_PLAY |
 
+`ROUND7.md` has the Hercules at 271 as it is, the box in view: that is for a view of 348 lines. The engine's is 312, and
+the display whole put it at 456, the box above it; so it has a line of its own like the others.
 A stop that lies over the box counts the box's hold too: without it the view left for the ball at the end of
 MIDNIGHT's clip, and came back.
 
