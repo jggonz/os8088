@@ -62,7 +62,7 @@ def unpack(card):
     table, its zones as the module keeps them, fftable's account)."""
     blk, info = T.cover_block(card)
     ny0, nyh, rows, nz = struct.unpack_from("<HHHH", blk, 0)
-    part = np.frombuffer(blk[A["FFCV_NEAR"]:rows], np.uint8).reshape(-1, A["FFCV_NEARB"])
+    part = np.frombuffer(blk[A["FFCV_ZONE"] + max(nz, A["FFCV_MAXZ"]) * A["FFCZ_SIZE"]:rows], np.uint8).reshape(-1, A["FFCV_NEARB"])
     assert ny0 % 4 == 0 and len(part) == nyh // 4
     near = np.zeros((T.cover_bits(card).shape[0] // 4, A["FFCV_NEARB"]), np.uint8)
     near[ny0 // 4:ny0 // 4 + len(part)] = part
@@ -74,6 +74,9 @@ def unpack(card):
         line = base
         for _ in range(lines):
             n = blk[at]; at += 1
+            if n == A["FFCV_AGAIN"]:               # (the line above, again)
+                room[line:line + stride] = room[line - stride:line]
+                n = 0
             for _ in range(n):
                 a, k = blk[at], blk[at + 1]
                 room[line + a:line + a + k] = blk[at + 2:at + 2 + k]
@@ -102,15 +105,12 @@ def reads(room, zones, want):
                 if not cols[a + 6:a + 12].any():   # (no line has cover there: the near map never sends it)
                     continue
                 box = wide[y, a + 6:a + 12]
-                if a < z["mid"]:
-                    p = rowp + a - z["xl"]
-                elif a < z["split"]:
-                    n += 1
-                    bad += bool(box.any())
-                    continue
-                else:
-                    p = rowp + a - z["xr"]
                 n += 1
+                at = a - (z["xl"] if a < z["mid"] else z["xr"])
+                if z["mid"] <= a < z["split"] or not 0 <= at + A["FFCV_PAD"] < z["stride"]:
+                    bad += bool(box.any())         # (the middle, or beside all that the zone holds: laid plain)
+                    continue
+                p = rowp + at
                 bad += not np.array_equal(r[p:p + 6], box)
     return n, bad
 

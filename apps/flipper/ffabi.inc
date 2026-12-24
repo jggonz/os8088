@@ -13,7 +13,7 @@
 ; load with a sentence.
 ; =============================================================================
 
-FF_ABI      equ 18
+FF_ABI      equ 19
 
 ; WHAT A TABLE ADDS (its constants, props, regions, events) is a file of its own,
 ; FF_TABINC, which the table's program names (ffeh.asm, ffk640.asm) and nothing
@@ -232,7 +232,7 @@ FFHV_TICK   equ 4               ; the next retrace waited for, and the
 FFV_NVERB   equ 18
 FFH_GLYB    equ 95 * 8
 FFH_TAIL    equ 1024            ; the room's end: the glyphs, the module's notes
-FFH_ROOMV   equ 10240           ; the least the VGA's room is, with that
+FFH_ROOMV   equ 8192            ; the least the VGA's room is, with that
 FFH_VGAB    equ 64384           ; 200 lines of 320, and the ball's box
 FFV_DALL    equ 576             ; a budget that writes the whole display
                                 ; (ffdmd.inc's FD_ALL: ffvdisp.inc checks)
@@ -665,7 +665,7 @@ FFCV_NZONE  equ 6               ; word: zones (FFCV_ZONES at most)
 FFCV_ZONE   equ 8               ; the zones, FFCZ_SIZE each, top one first,
                                 ; none beginning before the last ended
 FFCV_MAXZ   equ 2               ; (...room for so many at the least)
-FFCV_ZONES  equ 11              ; what a module has room for
+FFCV_ZONES  equ 20              ; what a module has room for
 FFCV_NEAR   equ 36              ; (FFCV_ZONE + FFCV_MAXZ x FFCZ_SIZE; behind them
                                 ; all, where there are more)
                                 ; THE NEAR MAP, here: FFCV_NEARB bytes for
@@ -694,9 +694,9 @@ FFCV_PAD    equ 5               ; (a box is 6 addresses at most)
 FFCV_BOXW   equ 6
 ; a VGA map byte: bit p = the address's pixel p (its plane). CGA: the two
 ; bits of each covered pixel. Hercules: a bit a pixel
-FFCV_FINEV  equ 13376           ; the unpacked map's room in each module,
-FFCV_FINEC  equ 13824           ; bytes: FFCV_PAD and every zone's lines
-FFCV_FINEH  equ 20992           ; must fit (tools/fftable.py refuses)
+FFCV_FINEV  equ 11392           ; the unpacked map's room in each module,
+FFCV_FINEC  equ 10368           ; bytes: FFCV_PAD and every zone's lines
+FFCV_FINEH  equ 16256           ; must fit (tools/fftable.py refuses)
 ; the camera's speeds at one ball rate, lines an IMAGE: multiples of FFPC_ROW
 FFPC_S      equ 0               ; the four steps (the rule's 2, 4, 8, 16)
 FFPC_UP     equ 8               ; THE TOP SPEED going up: the chase's, and a

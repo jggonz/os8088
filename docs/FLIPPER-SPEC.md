@@ -3862,7 +3862,7 @@ The VGA's module was 45,760 bytes and is 39,553, held for as long as a game and,
 it. Nothing on the screen is other than it was, no per-frame path has an instruction more but where this says so,
 and the three table files are byte for byte what they were.
 
-**The map's room (`FFCV_FINEV`, 13,376: Event Horizon's cover is 13,368 unpacked, ESCAPEMENT's 13,327) has three
+**The map's room (`FFCV_FINEV`, 13,376 then: Event Horizon's cover was 13,368 unpacked, ESCAPEMENT's 13,327; 60.9 has it now) has three
 tenants**, `ffvga.asm`'s sections `.once` and `.state`:
 
 | bytes of it | what | while |
@@ -3878,7 +3878,7 @@ Three rules follow, and each has something that holds it:
   (`ff_unload`) and fetches or unpacks it afresh; a spine that kept one across games would have to stop.
 - **A table has a palette by state or a cover, not both.** `tools/fftable.py` refuses it, and `FFV_INIT` drops the
   cover. (A table with two ends, 111, is the other kind and may have one: ESCAPEMENT does.)
-- **Help has `FFH_ROOMV`, 10,240 bytes, at the least**: the module does not assemble with less, and
+- **Help has `FFH_ROOMV`, 8,192 bytes (60.9), at the least**: the module does not assemble with less, and
   `tools/fftable.py` holds the pages to it.
 
 The rest:
@@ -3894,6 +3894,49 @@ The rest:
 | the displays' two tables stand at the module's 0100h, not on the next 256 line of 255 spare bytes | 240 |
 | the displays' source without the clips' own clock and four calls no module makes (`FD_STEPPED`; 208 on the CGA and the Hercules too) | 224 |
 | a loose thing's state without what the small cards alone keep of it | 90 |
+
+### 60.9 More zones, none shorter than the ball: 1.8, 3.3 and 4.6KB back (2026-12-24)
+
+A module's room is the biggest table's cover, and Event Horizon's two zones held it up on the ring cards,
+ESCAPEMENT's eleven on the VGA. Event Horizon has **three** now, the fewest that are smaller than ESCAPEMENT's,
+and ESCAPEMENT up to **twenty** (`FFCV_ZONES`; 20, 18 and 19 are its fewest bytes, each zone's own 30 counted).
+
+**No zone is shorter than the ball** (`tools/fftable.py more_zones`): what a zone costs in a frame is its set-up
+where a ball lies in it, and so a ball never lies in more than two. ESCAPEMENT's had lain in three on the Hercules.
+
+**The walk ends itself.** A record behind the last zone lies below every line (`Z_NONE`), so finding a ball's
+first zone asks one thing a zone and not two; a ball that comes in from the zone above is on the next one's first
+line, and nothing is multiplied by 0; the VGA selects its map mask once, not once a zone. That is what pays for the
+walk being longer.
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| Event Horizon's map | 13,368 -> 9,887 | 13,368 -> 9,887 | 20,316 -> 15,279 |
+| ...its block, in the file and a claim | 4,736 -> 3,912 | 4,736 -> 3,912 | 7,002 -> 6,066 |
+| ESCAPEMENT's map | 13,327 -> 11,347 | 11,163 -> 10,355 | 17,401 -> 16,229 |
+| ...its block | 7,778 -> 7,926 | 7,156 -> 7,268 | 11,004 -> 11,134 |
+| the room (`FFCV_FINE*`) | 13,376 -> 11,392 | 13,824 -> 10,368 | 20,992 -> 16,256 |
+| **the module** | 40,321 -> **38,513** | 45,040 -> **41,728** | 54,784 -> **50,192** |
+
+The cover's work with rows under cover, the routine run at the same 260 places of a ball with the interrupts off,
+before and after, MartyPC's clocks (mean / worst):
+
+| | VGA, `ffv_cover` | CGA, the blit | Hercules, the blit |
+|---|---|---|---|
+| Event Horizon | 6,300 / 9,464 -> 6,265 / 9,300 | 8,014 / 9,122 -> 7,947 / 8,862 | 12,187 / 13,442 -> 12,100 / 13,182 |
+| ESCAPEMENT | 8,108 / 13,112 -> 8,024 / 13,001 | 8,757 / 9,974 -> 8,712 / 9,812 | 12,828 / 14,294 -> 12,840 / 14,204 |
+
+Every read a box can make of all six maps was made on the host against the layer, 200,000 of them, and none is wrong
+(`ffocc.py`'s `reads`, which knows now that a box beside all that a zone holds is laid plain).
+
+- **`FF_ABI` is 19.** A table file made before would load and have no cover, and nothing would say so: it is another
+  version, and is not listed.
+- `FFH_ROOMV` is 8,192, the biggest table's help being 4,931 and a kilobyte of notes.
+- **ESCAPEMENT's covers are 45, 13 and 27 bytes short of the rooms.** One that grows stops the build with both
+  figures: raise that card's `FFCV_FINE*` by sixteens.
+- **`NEEDKB`** counted modules that are gone. Read off `mem_tab` through a launch, and 6 over the most, as 93.6 has
+  it: Event Horizon 288, 322 and 408, 640K 302, 284 and 376, ESCAPEMENT 286, 306 and **408: it had said 380 and
+  took 400**, so a Hercules between the two would have begun the launch and refused it.
 
 ## 61. The skill shot's page, and a plunger that ends a clip (E14)
 
@@ -4474,7 +4517,7 @@ code needs the module's own picture, poses, start address and palette.
 **Nothing is kept for help during play but its code and 16 bytes of
 directory.** The chunk (`FFC_HELP`, 28, card `FFK_ALL`, stored) is read when H is
 pressed, into **the module's room: the cover's fine map** (section 60;
-13,824 bytes, 12,144 on the VGA since 60.8, the Hercules's 20,992), which is made from bytes that stay in
+10,368 bytes on the CGA, about 10,100 on the VGA, the Hercules's 16,256: 60.9), which is made from bytes that stay in
 memory and is made again when help shuts. The kernel's 760 bytes of glyphs
 are copied behind it then too (`OSAPI_FONT_GLYPHS` is legal inside a
 bracket, SPEC.md 53.7), and the module's own notes. No claim, on any card.
@@ -7345,11 +7388,17 @@ kernel then looked the file up by its name again, the root directory's first sec
 |---|---|---|
 | `FFC_TRIG`'s sines are one quarter's mirrored: 257 of the 1,024 stored | 1.5KB | 45 bytes of the spine, some 10 ms |
 | the window's VGA picture by columns | 1.1KB | the shell's buffer has no room to turn it in |
-| Event Horizon's songs eh1, eh2 and eh4, which nothing asks for | 2.2KB (that file), 3.7KB of memory | the music agent's candidates go |
 | `FFC_PATH`, the scripted path | 0.3KB | the T key and `ffe1.py` use it |
 | 640K's 12,000 bytes of regions are there twice (the VGA's, the CGA's) | 0.7KB | one copy for all is unpacked by the Hercules for nothing, 0.13 s |
 | a search four times as deep in `os88lz.py` | 0.6KB | 45 s of every build |
 | the package LZB again (93.3) | 7 to 9KB of `FLIPPER.O88` | 1 s of a launch at once: by the owner's measure, not worth it (117 has 5KB of it for nothing) |
+
+### 102.7 The songs nothing asked for (2026-12-24)
+
+`eh1`, `eh2` and `eh4`, the candidates for the table's music that were not chosen, are out of the manifest by the
+owner's word: 2,048 bytes of `EVENTHZN.FFT`, 3.7KB of the block its songs ride in. The numbers of the songs that
+stay moved down; everything finds a song by its name. Their sources are in
+`docs/plans/floppy-flipper/music/unused/`.
 
 ## 103. Turbo's flips (2026-12-24)
 
@@ -7932,6 +7981,8 @@ The CGA's and the Hercules's last line is where the lower display is whole at th
 table's foot a CGA's 192 lines would cut half the score off.
 
 ### 114.5 The cover
+
+*(Up to twenty zones since 60.9, none shorter than the ball; the figures there.)*
 
 A loose ball is drawn under the rail, her head and the cuckoo's roof (60). It is 448 rows, and as two zones
 36,288 bytes; the VGA's module keeps 13,376 (60.8). **No row was given up.** The cover is thin strips with nothing between

@@ -3602,20 +3602,14 @@ ffv_blit:
     ; the zone keeps nothing of. [ffv_cvl] = the next row's line, [ffv_cvn]
     ; = rows still to lay
     mov [es:ffv_cvn], cx
-    mov bp, ffv_cz              ; (the first that ends below the row)
-    mov ax, [es:ffv_cvl]
+    mov bp, ffv_cz - Z_SIZE     ; (the first that ends below the row: there is always
+    mov ax, [es:ffv_cvl]        ; one, if only Z_NONE, above which all is plain)
 .zs:
+    add bp, byte Z_SIZE
     cmp ax, [es:bp + Z_Y1]
-    jb .zf
-    add bp, Z_SIZE
-    cmp bp, [es:ffv_cze]
-    jb .zs
-    jmp .plain
-.zf:
+    jae .zs
     mov [es:ffv_czp], bp
-.zone:
-    mov bp, [es:ffv_czp]
-    mov cx, [es:ffv_cvn]
+.zone:                          ; BP = the zone, CX = [ffv_cvn]
     mov ax, [es:bp + Z_Y0]
     sub ax, [es:ffv_cvl]        ; rows above the zone
     jle .zin
@@ -3659,7 +3653,9 @@ ffv_blit:
     push dx
     mov ax, [es:ffv_cvl]
     sub ax, [es:bp + Z_Y0]
+    jz .ztop                    ; (come in from the zone above)
     mul word [es:bp + Z_STRIDE]
+.ztop:
     pop dx
     pop cx
     add ax, cx
@@ -3694,10 +3690,9 @@ ffv_blit:
 .znext:
     mov cx, [es:ffv_cvn]        ; (no row left: done)
     jcxz .none
-    add word [es:ffv_czp], Z_SIZE
-    mov ax, [es:ffv_czp]
-    cmp ax, [es:ffv_cze]
-    jae .plain
+    mov bp, [es:ffv_czp]
+    add bp, byte Z_SIZE
+    mov [es:ffv_czp], bp
     jmp .zone
 .plain:
     FV_PLAINROWS
