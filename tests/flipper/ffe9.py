@@ -700,6 +700,56 @@ def halves(w, R):
             yield 0
 
 
+def kept(g, card):
+    """A ROW THAT IS OWED AS THE VIEW LEAVES IT is right when the view is back
+    (FLIPPER-SPEC 105.7). The view stands with the lower display's first card row at its
+    foot, that display's score changes while its page is kept back from the glass
+    ([ffv_dhold]), the view goes up a row and comes back. The ring said it held the
+    row and it stood with the old figures for as long as it was in view."""
+    m, desc = g.m, T.card_desc(card)
+    w = Watch(g, card, 4)
+    rowl, by = desc["rowl"], desc["disp"][1][1]
+    at = (by // rowl + 1) * rowl - desc["view"]
+    pose, end, keys = g.eat("..@ffe_t_pose"), g.eat("..@ffe_t_end"), g.eat("..@ffe_t_keys")
+    m.bp_exec(pose, end, keys)
+
+    def image(cam, **mod):
+        while True:
+            m.run()
+            assert m.wait_stop(60) == "breakpoint", "the frame never ended"
+            st = m.status()
+            a = m.lin(st["cs"], st["ip"])
+            if a == keys:                        # (a ball on the move, well away from either display)
+                m.write(g.eat("ffs_x"), struct.pack("<iihhHH", 160 << 8, int((at + desc["view"] // 2) * 65536 / desc["yk"]) << 8,
+                                                    0, 300, 0, A["FFST_PLAY"]))
+                m.write(g.eat("ffe_tjk"), b"\1")
+            elif a == pose:
+                m.write(g.eat("ffe_cam"), struct.pack("<H", cam))
+                for k, v in mod.items():
+                    m.write(g.vat(k), v)
+            else:
+                return w.look(w.state())
+    for _ in range(40):
+        image(at)
+    bad = looked = 0
+    for turn in range(8):
+        m.write(g.eat("ffs_score"), struct.pack("<I", 1000 + 1111 * turn))
+        image(at, ffv_dhold=b"\x08", ffv_dmore=b"\1", ffv_dhv=struct.pack("<H", at))
+        for _ in range(1 + turn % 3):
+            image(at)
+        for _ in range(3):
+            image(at - rowl, ffv_dmore=b"\0")
+        for k in range(12):
+            r = image(at)
+            if k >= 8:                           # (its figures are a third of a second old: they are these)
+                looked += bool(r["glass"])
+                bad += any(q[1] for q in r["glass"])
+    m.bp_exec()
+    print("     A ROW OWED AS THE VIEW LEFT IT is right when the view is back: %d looks %s"
+          % (looked, "yes" if not bad and looked else "NO: %d wrong" % bad))
+    return not bad and looked >= 24
+
+
 def judge_half(w):
     """Every line in view is the line of ONE canvas the model has held since the game
     began, on every image but the one it is written in."""
@@ -773,12 +823,13 @@ def run(card, only=None, pictures=False, catch=None, dres=None, dump=None, half=
             m.write(g.eat("ffe_ti"), struct.pack("<H", 0))
         m.write(g.eat("ffe_tgo"), b"\0")
         m.bp_exec()
+        whole = kept(g, card) if half else True
         m.run()
         m.key("Escape")
         m.advance(frames=30)
     if half:
         print("==== %s: a line that comes into view (FLIPPER-SPEC 105.5)" % card)
-        return judge_half(w)
+        return judge_half(w) and whole
     return judge(w)
 
 

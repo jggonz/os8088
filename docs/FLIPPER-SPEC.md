@@ -7384,7 +7384,7 @@ In play a hold cannot be cut. `ffkpage.js` now tells the page. No limit was move
 |---|---|---|
 | images never the page's (runs) | 39, 73, 73, 95 | 0 in seven |
 | behind by more than half a second, images | 39 to 139 | 0 |
-| late frames of 5,508 | 40, 47, 48, 56 | 48 to 60, and 65 with 105.5 and 105.6 |
+| late frames of 5,508 | 40, 47, 48, 56 | 48 to 60; 53, 54, 65, 65, 75 with 105.5 and 105.6 |
 
 ### 105.4 The ball's two boxes, when they meet (the CGA and the Hercules)
 
@@ -7434,7 +7434,7 @@ of 360 without the mends (sd 5.0), 16.6 with them (5.2)**. Runs of one build dif
 
 **The CGA keeps the old rules**: its row holds, and `--half` below finds nothing there.
 
-**The check**: `ffe9.py --half` (`flipper-lines-arrive-herc`). A game paused as the ball goes up the lane, and
+**The check**: `ffe9.py --half` (`flipper-lines-arrive-*`). A game paused as the ball goes up the lane, and
 resumed, twenty times, with time for the displays in one image of the way alone, more or less of it.
 Whatever a line in view says, it must be the line of one canvas the model has held. Without the second mend
 2 or 3 images are mixtures, in each of three runs; with it none.
@@ -7451,10 +7451,24 @@ ALL of it began below the ball (52). In the image that was timed a display above
 below them. The ball's boxes go as soon as all that is left begins below them, which is section 52's
 rule asked where it can first be true and not at the start alone. It costs a compare a sprite (`[ffv_nxt]`).
 
-@PLAYED@
+Red since, at every refresh: 4 runs of 32 (three builds), and one of the four was 105.7's. The other three have
+a flipper at the view's top, 8 to 24 lines down, or a lamp, in an image of three or four refreshes, which is paid first
+as it is and still behind the beam. At half refresh none of 32 had a wrong image. The CGA: none of 12 at either rate.
 
 **The VGA pays as 52 had it**: its sprites, and the ball before them only if it is wholly above them all
 (`ffvga.asm`, `FFV_BALLW`). Its display's rows go down before the sync and are not in it. Not changed.
+
+### 105.7 A row that is owed as the view leaves it (the CGA and the Hercules)
+
+Met once in the runs for this section: 24 images running with 16 pixels of the score's top line old, as the
+lower display came into view at every refresh. The ring holds rows beside the view (90.1), those the view has left among
+them. A sprite that is owed to the glass is paid in one view alone, so its rows that the view leaves are not held
+(`ffv_leave`). A display's rows were always paid in the image that wrote them and needed no such care, until a page
+was kept back (115.6): a row could leave the view unpaid, count as held, and be back in view as it was, for
+as long as it stood there. `ffv_leave` now asks for the display's rows too; one call.
+
+`ffe9.py --half` stages it (the view a row up and back while a page is kept back): 24 of 32 looks
+wrong on the Hercules and 16 on the CGA before, on this section's build and, on the Hercules, on the tip without it; none now.
 
 ## 110. A table of another height
 

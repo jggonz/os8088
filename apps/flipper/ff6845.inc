@@ -512,9 +512,11 @@ ffv_sbox:
     ret
 
 ; ffv_leave - the view is about to be [ffv_new]'s: a sprite owed to the glass is
-; paid in that view alone, so its lines in rows the view leaves are not held.
-; Clobbers AX, BX, DX, SI, DI
+; paid in that view alone, so its lines in rows the view leaves are not held. Nor are
+; a display's that a page kept back still owes (115.6, 105.7). Clobbers AX, BX, DX,
+; SI, DI
 ffv_leave:
+    call ffv_dtrim
     xor di, di
 .s:
     cmp di, [ffv_gln]

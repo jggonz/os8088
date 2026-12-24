@@ -28383,8 +28383,9 @@ SOAK += (
           "Does a line of words ever come into view half made (FLIPPER-SPEC "
           "105.5)? A pause ends as the view sets off for the other display, twenty "
           "times, with time for a row, a few or a line of it on the way. Red where "
-          "fd_write2 begins a line that it has not the time to finish",
-          (("herc", 60),))
+          "fd_write2 begins a line that it has not the time to finish. And is a "
+          "row that was owed as the view left it right when it is back (105.7)?",
+          (("cga", 60), ("herc", 60)))
     + _ff("cover", ("ffocc.py", "--check"), _FF_TEST,
           "A ball on the floor is drawn under the ramp's rails and a ball on "
           "the ramp is whole (FLIPPER-SPEC 60); and one that moves six addresses "
