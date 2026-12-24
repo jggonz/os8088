@@ -5350,6 +5350,11 @@ not ask whether it is the same one: SPEC.md 18.9.1.3). After a press:
 A file that is not a table this build reads is not listed, and the window says there is
 one. `FFT_ABI` is what tells another version (`FF_ABI` 14 has the sums).
 
+**Not greyed by a game** (`ff_shwant`, `[ff_lnch]`): the desktop is painted as the bracket ends,
+with the game's memory still held, and the button stayed grey on the VGA and the CGA until
+something else painted the window. While a launch is on it wants nothing; when all is
+given back it is asked again, and the face drawn again only if it is grey now.
+
 **Greyed** (SPEC.md 47) when the memory is not there: what the selected table's launch
 claims, less what of it stands ready, the engine if it is not here, and the kept bytes,
 against what the heap has and the window's part would give back. The two figures stand under the button.
@@ -6458,7 +6463,12 @@ The top line is of the small letters where the score's big ones are: written as 
 the canvas (`FFV_DTEXT` 5), after the layer was made dark (6), and dark again when the page
 goes. A score kept with no name shows `---`.
 
-**The window** shows the best in the read-out, with its letters for the word BEST.
+**The window** shows two in the read-out: the best, with its letters for the word BEST, and
+under it the player's own: the last game's score with the letters it was given (LAST
+when it is not of the three), or, before a game, the second best (`2ND` when it has no
+name). It was the last over the best, so a score with a name that was not the best was
+nowhere to be seen, and the owner took it for not kept (2026-12-23). With one score the
+last, or the table's name, stands over it. Another disk's tables forget the last score.
 
 ### 95.4 The settings file
 

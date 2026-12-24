@@ -2682,6 +2682,7 @@ FFVAR ff_oclu, 2                ; the game's own file: its first cluster
 FFVAR ff_osize, 4               ; ...and size
 FFVAR ff_cfgsum, 2              ; the settings' file as last read or written
 FFVAR ff_tdir, 2                ; the listed tables' folder
+FFVAR ff_lnch, 1                ; ff_launch is on: what is free is not all there will be
 FFVAR ff_moved, 1               ; a press was made: every use of the drive asks
 FFVAR ff_doubt, 1               ; one of its reads met another disk (ff_still)
 FFVAR ff_bg, 1                  ; ff_ontimer is reading: every read is added up
