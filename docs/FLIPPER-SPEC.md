@@ -6919,7 +6919,7 @@ arrows flip": 0 of 160 lost on either table on the VGA, the CGA and the Hercules
 (640K); 10 holds of each are let go in the first frame that begins after the key came up, as before; the
 vector is what it was after leaving.
 
-## 101. Turbo's flips (2026-12-24)
+## 103. Turbo's flips (2026-12-24)
 
 A strike's step is 16k to 20k clocks and Turbo wants five a frame: 80k and more, where an image that
 composes a flipper under the ball (35k) has room for two. Six thousand of a step are the hit's own multiplies

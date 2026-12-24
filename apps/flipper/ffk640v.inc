@@ -310,7 +310,7 @@ ffe_props:
     inc ax
 .d2:
     cmp byte [ffk_lamps], 0     ; ...nor when it is late already: a cell made is up
-    jne .d3                     ; to 40k clocks (FLIPPER-SPEC 101)
+    jne .d3                     ; to 40k clocks (FLIPPER-SPEC 103)
     push ax
     call ffe_wnow
     pop bx
