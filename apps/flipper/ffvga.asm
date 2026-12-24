@@ -1,7 +1,7 @@
 ; =============================================================================
 ; os8088 - apps/flipper/ffvga.asm - Floppy Flipper's VGA video module (part 1)
 ;
-; Unchained 320x200 in 256 colours: the whole 320x600 table is in VRAM from
+; Unchained 320x200 in 256 colours: the whole table (320x600, or 640) is in VRAM from
 ; address 0 (80 addresses a line), so scrolling is the CRTC start address and
 ; nothing else (FLIPPER-SPEC 2, 7). An OP_SEG part at org 0, entered
 ; by far call with BX = its data segment. It calls no kernel slot, reads and
@@ -52,14 +52,24 @@
 %include "ffcov.inc"
 
 FFV_STRIDE  equ 80
-FFV_C       equ 600 * FFV_STRIDE        ; the compose buffer: 56 lines
-FFV_CLINES  equ 56
+FFV_CLINES  equ 56              ; the compose buffer's lines: it begins where the
+                                ; table ends (FLIPPER-SPEC 110), so its place is
+                                ; written into the code that has it (FFV_AT)
 FFV_CW      equ 16                      ; ...and at most 16 addresses wide
-FFV_S0      equ FFV_C + FFV_CLINES * FFV_STRIDE ; two save areas of 16 lines
+FFV_S0      equ FFV_CLINES * FFV_STRIDE ; from there: two save areas of 16 lines
 FFV_SLINES  equ 16
 FFV_S1      equ FFV_S0 + 8      ; (a box is 6 addresses at most: side by
                                 ; side, and the lines under them are the
                                 ; pose store's - FLIPPER-SPEC 16)
+; FFV_AT what - an instruction whose last operand is THE COMPOSE BUFFER'S PLACE,
+; noted for ffv_v_init, which writes it: `FFV_AT mov di`. The number here is a
+; table's of 600 lines
+%assign ffv_nat_ 0
+%macro FFV_AT 1+
+    %1, strict word 600 * FFV_STRIDE
+..@ffv_at_%[ffv_nat_] equ $ - 2
+ %assign ffv_nat_ ffv_nat_ + 1
+%endmacro
 FFV_TOPG    equ 24              ; a box this near the view's top goes first
 FFV_PALWIN  equ 49              ; colours a blanking window takes (probe P3)
 FFCOV_ROOM  equ FFCV_FINEV      ; the cover's fine map (ffcov.inc)
@@ -111,6 +121,25 @@ ffv_v_init:
     pop di
     pop es
     cld
+    mov bx, [es:di + FFL_DESC]  ; THE TABLE'S HEIGHT (FLIPPER-SPEC 110): the
+    push es                     ; compose buffer and the save areas under it
+    mov es, [es:di + FFL_EDS]
+    mov ax, [es:bx + FFP_TLINES]
+    pop es
+    mov [..@ffv_atl], ax
+    call ffv_mul80
+    mov si, ffv_att
+    mov cx, FFV_NAT
+.at:
+    mov bx, [si]
+    mov [bx], ax
+    inc si
+    inc si
+    loop .at
+    add ax, FFV_S0
+    mov [ffv_sold], ax
+    add ax, FFV_S1 - FFV_S0
+    mov [ffv_snew], ax
     push es                     ; this card's FFC_FLIP, copied here
     push di
     mov si, [es:di + FFL_FLIP]
@@ -281,6 +310,10 @@ ffv_v_peek:
     cld
     mov [ffv_line], ax
     mov word [ffv_cur], 0FFFFh
+    cmp word [ffv_zbk], 0
+    je .p
+    call ffv_zpeek
+.p:
     call ffv_start
     cmp byte [ffv_peeked], 0
     jne .r
@@ -314,7 +347,12 @@ ffv_v_rows:
 ; the view moved
 ffv_v_flip:
     FF_VERB_IN
+    cmp word [ffv_zbk], 0       ; (a table whose ends have the same entries: which
+    jne .ends                   ; line may be shown is the palette's to say)
     call ffv_start
+    FF_VERB_OUT
+.ends:
+    call ffv_sflip
     FF_VERB_OUT
 
 ; FFV_DONE - the start address home
@@ -462,7 +500,8 @@ ffv_v_ballc:
     js .placed
     mov [ffv_n + B_Y], dx
     add dx, [ffv_n + B_H]
-    cmp dx, 600
+    cmp dx, strict word 600     ; (the table's lines: ffv_v_init writes them)
+..@ffv_atl equ $ - 2
     ja .placed
     inc byte [ffv_new]
     ; THE COVER'S LOOK (FLIPPER-SPEC 60): a ball on the floor whose box
@@ -652,7 +691,7 @@ ffv_v_ballc:
     mov ax, [ffv_sold]
     xchg ax, [ffv_snew]
     mov [ffv_sold], ax
-    mov word [ffv_w], FFV_C
+    FFV_AT mov word [ffv_w]
     mov ax, [ffv_n + B_W]
     mov [ffv_w + 4], ax
     mov ax, [ffv_n + B_H]
@@ -669,7 +708,7 @@ ffv_v_ballc:
     call ffv_mul80              ; (clobbers BX)
     add ax, [ffv_ux]
     mov [ffv_w + 2], ax
-    mov word [ffv_w], FFV_C
+    FFV_AT mov word [ffv_w]
     mov byte [ffv_nw], 1
     mov si, [ffv_o + B_Y]
     sub si, [ffv_top]
@@ -677,7 +716,7 @@ ffv_v_ballc:
     mov di, [ffv_r80 + si]
     add di, [ffv_o + B_A]
     sub di, [ffv_ux]
-    add di, FFV_C
+    FFV_AT add di
     mov si, [ffv_sold]
     mov bx, [ffv_o + B_W]
     mov bp, [ffv_o + B_H]
@@ -725,7 +764,7 @@ ffv_v_ballc:
     mov ax, [ffv_w + 6]
     mov [ffv_u + B_H], ax
     mov bx, ffv_u
-    mov di, FFV_C
+    FFV_AT mov di
     call ffv_ppatch
 .v5:
     mov si, [ffv_n + B_Y]       ; the new box's pixels, kept for next time
@@ -737,7 +776,7 @@ ffv_v_ballc:
     mov ax, si
     add ax, [ffv_w + 2]
     mov [ffv_ng], ax
-    add si, FFV_C
+    FFV_AT add si
     mov [ffv_cpos], si
     mov di, [ffv_snew]
     mov bx, [ffv_n + B_W]
@@ -758,7 +797,7 @@ ffv_v_ballc:
     add si, cx
     mov di, si
     add si, [ffv_w + 2]
-    add di, FFV_C
+    FFV_AT add di
     jmp ffv_lcopy
 .moved:
     mov si, [ffv_iy0]           ; the meeting, from save area to save area
@@ -824,7 +863,7 @@ ffv_v_ballc:
     mov dx, [ffv_o + B_W]
     call .strip
 .s1:
-    mov word [di], FFV_C
+    FFV_AT mov word [di]
     mov ax, [ffv_ng]
     mov [di + 2], ax
     mov ax, [ffv_n + B_W]
@@ -911,11 +950,11 @@ ffv_v_ballc:
 ; the new box's save area into the compose buffer, and the ball on it
 .onto:
     mov si, [ffv_snew]
-    mov di, FFV_C
+    FFV_AT mov di
     mov bx, [ffv_n + B_W]
     mov bp, [ffv_n + B_H]
     call ffv_lcopy
-    mov word [ffv_cpos], FFV_C
+    FFV_AT mov word [ffv_cpos]
     call ffv_planes
     jmp ffv_cover
 .both:                          ; too far apart: restore the old, compose the
@@ -1010,6 +1049,7 @@ ffv_v_ballc:
     jge .o9                     ; the view changed pose a refresh late in a
     or al, FFR_ROW0             ; frame that ran long (FLIPPER-SPEC 26)
 .o9:
+    mov [ffv_zrow0], al
 ..@ffv_t_comp1:
     FF_VERB_OUT
 
@@ -1156,7 +1196,7 @@ ffv_wnew:
     call ffv_ppatch
     call ffv_v_ballc.onto
     pop di
-    mov word [di], FFV_C
+    FFV_AT mov word [di]
     mov ax, [ffv_n + B_W]
     mov [di + 4], ax
     mov ax, [ffv_n + B_H]
@@ -2989,6 +3029,10 @@ ffv_step:
     out dx, al                  ; the first index; the DAC counts on
     inc dx
     jmp [ffv_cent + di]         ; STKBALANCE-OK: a jump into straight code
+%rep 24                         ; (up to 24 colours at once: ffvsplit.inc's runs)
+    lodsb
+    out dx, al
+%endrep
 ffv_unrolled:
 %rep 48
     lodsb
@@ -2997,6 +3041,7 @@ ffv_unrolled:
     ret
 
 %include "ffvpal.inc"
+%include "ffvsplit.inc"         ; ...a table whose two ends share entries (111)
 %include "ffhelp.inc"           ; THE HELP PAGES (FLIPPER-SPEC 66)
 
 ; --- data -----------------------------------------------------------------------
@@ -3063,6 +3108,7 @@ ffv_shown:  times FFJ_MAXFL db 0FFh ; the pose of each flipper that is on the
     FFBAND_VARS
     FFLO_VARS
     FFVPAL_VARS
+    FFVSPLIT_VARS
 ffv_bl:     db 0                ; ffv_bpatch: the common part's addresses
 ffv_br:     db 0
 ffv_ptouch: times FFJ_MAXSPR db 0 ; a box of the ball's was patched to the pose
@@ -3076,8 +3122,15 @@ ffv_pmin:   dw 0FFFFh          ; the first line of the highest box that is due
 ffv_pose:   times FFJ_MAXSPR db 0 ; the pose each is to show
     align 2, db 0
 ffv_fj:     times FFV_FJSZ db 0 ; this card's FFC_FLIP
-ffv_sold:   dw FFV_S0
-ffv_snew:   dw FFV_S1
+ffv_sold:   dw 0                ; (ffv_v_init)
+ffv_snew:   dw 0
+FFV_NAT     equ ffv_nat_
+ffv_att:                        ; where FFV_AT's numbers are
+%assign ffv_i_ 0
+%rep FFV_NAT
+    dw ..@ffv_at_%[ffv_i_]
+%assign ffv_i_ ffv_i_ + 1
+%endrep
 ffv_nfr:    dw 0
 ffv_ofr:    dw 0
 ffv_frun:   dw 0

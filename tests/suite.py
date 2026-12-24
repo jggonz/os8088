@@ -28182,6 +28182,8 @@ _FF_TEST = ("build/fftest/flipper360.img", "build/os8088-360.img")
 _FF_K640 = ("build/fftest/640k-360.img", "build/os8088-360.img")
 _FF_K640_SHIPPED = ("build/640k-360.img", "build/os8088-360.img")
 _FF_BOTH = _FF_SHIPPED + ("build/640k-360.img",)
+_FF_ESC = ("build/escape-t360.img", "build/os8088-360.img")
+_FF_ESC_TEST = ("build/fftest/escape-t360.img", "build/os8088-360.img")
 
 
 def _ff(name, args, wants, why, secs, needs=()):
@@ -28214,6 +28216,21 @@ SOAK += (
           "The same for 640K, 294 states: fifteen cards, the programs and "
           "BOOT, Turbo's heat, the tilt, memory full (FLIPPER-SPEC 97)",
           (("vga", 65), ("cga", 50), ("herc", 46)))
+    + _ff("esc-trace", ("ffs2.py",), _FF_ESC_TEST,
+          "Is ESCAPEMENT's step its model's (FLIPPER-SPEC 113)? 60,000 steps "
+          "on the VGA, 20,000 at each other rate from a later night, 75 values "
+          "and the events after every step: the rail, time turned back, the "
+          "wheels, the pendulum, the mice, midnight",
+          (("vga", 91), ("cga", 33), ("herc", 30)))
+    + _ff("esc-picture", ("ffs1.py",), _FF_ESC,
+          "ESCAPEMENT, 640 lines tall (FLIPPER-SPEC 110): both refreshes of "
+          "every image against its picture, every colour of the VGA judged",
+          (("vga", 63), ("cga", 40), ("herc", 35)))
+    + _ff("esc-split", ("ffs1.py", "--cross"), _FF_ESC,
+          "THE SPLIT PALETTE (FLIPPER-SPEC 111): the view sent across lines "
+          "200 to 224 at every speed, turned back there, jumped: never one end "
+          "in the other's colours. Red with FF_SPLITBREAK=1",
+          (("vga", 126),))
     + _ff("whole-game", ("ffe18.py",), _FF_SHIPPED,
           "A game by keys alone to its own end: attract after it by itself, "
           "the window with its score, FLIPPER.CFG with the best, the window "
@@ -28229,6 +28246,11 @@ SOAK += (
           "Balls a game, the nudges a tilt takes, both sets of flipper keys, "
           "and the help page naming the set in use (FLIPPER-SPEC 95.5)",
           (("cga", 56),), needs=("mtools",))
+    + _ff("boxes", ("ffbox.py",), _FF_SHIPPED,
+          "Every ticked box of the options taken off and put on again, with the "
+          "mouse and by its key. Red where ffw_oload leaves a box's state as its "
+          "bit in the record and not 1",
+          (("cga", 30),))
     + _ff("k640-scores", ("ffhs.py", "--k640"), _FF_K640_SHIPPED,
           "The same letters, page and file over 640K's own displays, whose "
           "best score came with the table (FLIPPER-SPEC 95.3)",
@@ -28384,6 +28406,11 @@ SOAK += (
           "for the game's own - whose FLIPPER.CFG alone is written "
           "(FLIPPER-SPEC 85.5)",
           (("vga", 95), ("cga", 70), ("herc", 80)), needs=("mtools",))
+    + _ff("reload-swapped", ("ffe15.py", "--only", "swapped"), _FF_BOTH,
+          "...the disk changed BEFORE the first press: any disk with the same "
+          "FLIPPER.O88 is listed and played by that one press, one without or of "
+          "another build is refused; the score goes to the game's own",
+          (("vga", 90), ("cga", 70), ("herc", 80)), needs=("mtools",))
     + _ff("reload-states", ("ffe15.py", "--only", "states"), _FF_BOTH,
           "...what the window says of the wrong disk, one that cannot be read, "
           "one with no table, damaged and foreign ones, a table whose disk is "
