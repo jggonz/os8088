@@ -2545,6 +2545,7 @@ FV_DROWL    equ 2               ; ...and a dot row's
 FV_DMODES   equ 2
 %else
  %define FD_HERC
+ %define FD_WHOLE2              ; (the other display a line at a time too: 105.5)
  %define FV_DMODE fd_herc_mode
 FV_DLINES   equ 72
 FV_DROWL    equ 3
@@ -2755,6 +2756,16 @@ ffv_v_dshow:
 .out:
     mov al, [fd_play]           ; (the clip's state, and the rows still
     mov ah, [fd_nd]             ; waiting on both displays: the engine's
+%ifdef FD_HERC
+    cmp ah, 1                   ; (images running that the display shown has owed
+    sbb bl, bl                  ; some: FFV_DLATE's, in a chase)
+    not bl
+    and [ffv_dold], bl
+    cmp byte [ffv_dold], FV_DCAGE
+    jae .aged
+    inc byte [ffv_dold]
+.aged:
+%endif
     add ah, [fd_nd2]            ; director's)
 ..@ffv_t_disp1:
     FF_VERB_OUT
@@ -2780,9 +2791,27 @@ ffv_v_dlate:
     je .no
     cmp byte [ffv_dlv], 0       ; ONE CALL AN IMAGE writes the display shown:
     jne .no                     ; what it writes is owed to the glass, and
-    mov byte [ffv_dlv], 1       ; paid after the sync - in the next frame's
-    cmp cx, 2 * FV_RL           ; time, where a view that moves two rows or
-    jae .no                     ; more has its own rows to write
+    mov byte [ffv_dlv], 1       ; paid after the sync, in the next frame's time
+    cmp cx, 2 * FV_RL           ; - where a view that moves two rows or more has
+%ifndef FD_HERC                 ; its own rows to write. (The Hercules's images
+    jae .no                     ; have the time since 90, and its price of a line has
+%else                           ; the glass's part in it, ffv_dbud: ONE LINE then, or
+    mov cx, 0FFFFh              ; the score. Two were 30k to 75k clocks of glass in the
+    jb .cap                     ; next image, and that one was late: 105.5. So it
+    xor cx, cx                  ; goes when rows have waited FV_DCAGE images, with
+    cmp byte [ffv_dold], FV_DCAGE ; FV_DCRES to spare)
+    jb .cap
+    mov cx, ax
+    sub cx, FV_DCRES
+    jae .cap0
+    xor cx, cx
+.cap0:
+    cmp cx, FV_DCHASE
+    jbe .cap
+    mov cx, FV_DCHASE
+.cap:
+    mov [ffv_dcap], cx
+%endif
     or dx, dx
     jnz .no
     stc
@@ -2810,6 +2839,10 @@ ffv_v_dlate:
 .held:
 ..@ffv_t_dlate1:
     FF_VERB_OUT
+
+FV_DCHASE   equ 7 * (FD_ROWB + FD_ROWC) ; (the score's seven rows, whole)
+FV_DCRES    equ 40              ; (ffv_dbud's units, 292 clocks)
+FV_DCAGE    equ 9               ; images, a third of a second (the first has 1)
 
 ; ffv_dblank - both displays black IN THE PICTURE (a way of writing lines
 ; leaves the lines it does not write as they are), and the one in view owed
@@ -4054,6 +4087,7 @@ ffv_gowe:   times FFJ_MAXSPR2 db 0 ; ...and whether the glass is owed it
 ffv_nspr:   dw 0                ; sprites this card has
 ffv_stale:  db 0                ; the picture is behind for some sprite
 ffv_dhold:  db 0                ; images a page that changes over may still be kept off it
+ffv_dold:   db 0                ; images that rows of the display shown have waited
 ffv_dmore:  db 0                ; ...rows of it are still to come from the engine
     align 2, db 0
 ffv_dhv:    dw 0                ; ...the view's first line when it began
