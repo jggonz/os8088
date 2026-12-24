@@ -432,16 +432,33 @@ ffe_dline1:
 .d0:
     cmp word [ffe_dleft], FFE_DLINEC
     jb .dno
-    sub word [ffe_dleft], FFE_DLINEC
     test al, 1
     jz .d1
+    sub word [ffe_dleft], FFE_DLINEC
     and byte [ffe_dpend], ~1    ; the score
     call ffn_big                ; (or what stands in its place: 95)
     jc .dno
     call ffn_score
+    push ax
+    push dx
+    call ffe_fmt                ; SI = its figures, CX = how many
+    pop dx
+    pop ax
+    cmp cl, [ffe_dlen]          ; ANOTHER LENGTH is all its letters in new places (106):
+    je .len                     ; it waits for an image that has the time, and the words
+    cmp word [ffe_dleft], FFE_DWIDEC ; do not wait for it
+    jae .len
+    add word [ffe_dleft], FFE_DLINEC
+    mov al, [ffe_dpend]
+    or byte [ffe_dpend], 1
+    or al, al
+    jnz .d1
+.dno1:
+    ret
+.len:
+    mov [ffe_dlen], cl
     mov [ffe_dscore], ax
     mov [ffe_dscore + 2], dx
-    call ffe_fmt                ; SI = its figures, CX = how many
     push ds
     pop es
     mov di, ffe_dline
@@ -464,11 +481,15 @@ ffe_dline1:
 .d1:
     test al, 16
     jz .d1p
+    sub word [ffe_dleft], FFE_DLINEC
     and byte [ffe_dpend], ~16   ; the page's picture, or its rows dark
     jmp [ffth + FFTH_PAGE]
 .d1p:
     test al, 6
     jz .d3
+    cmp word [ffe_dleft], FFE_DWORDC
+    jb .dno1
+    sub word [ffe_dleft], FFE_DWORDC
     mov si, [ffe_l + FFL_TEXT]  ; SI = the text's two lines: an objective's or
     mov bx, [si + FFW_OBJ]      ; a message's, by the signature's high byte
     cmp byte [ffe_dsig + 1], 0
@@ -515,6 +536,7 @@ ffe_dline1:
     call ffe_dsend
     ret
 .d3:
+    sub word [ffe_dleft], FFE_DLINEC
     and byte [ffe_dpend], ~8    ; the mode's clock
     mov cx, [ffe_dbar]
     mov al, 3

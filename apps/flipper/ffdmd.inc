@@ -776,7 +776,7 @@ fd_place:
 ; Pairs of letters begin on a canvas byte, so there are two places for them: from byte 0
 ; an odd number of letters comes to the middle, from byte 2 an even one, by whole
 ; letters both. (Ten, from byte 1, are a dot and a half off: a score over 9,999,999.)
-; From one place to the other the line's rows are dark first. ES = DS. Clobbers AX, BX,
+; From one place to the other all of them are drawn. ES = DS. Clobbers AX, BX,
 ; CX, DX, SI, DI
 fd_bigc:
     push ax
@@ -795,12 +795,17 @@ fd_bigc:
     cmp al, dl
     je .same
     push cx
+    push di                     ; every pair is drawn, over what stood there...
+    cmp al, 1
+    je .dark
+    or dl, dl
+    jz .all
+    cmp word [di], '  '
+    je .all
+.dark:                          ; (...but of nine letters and more an end would stand)
     push dx
     push si
     push di
-    mov ax, '  '
-    mov cx, 5
-    rep stosw
     xor dl, dl
     mov cx, 7 * 256 + 64
     xor al, al
@@ -808,7 +813,15 @@ fd_bigc:
     pop di
     pop si
     pop dx
+.all:
+    mov ax, 0xFFFF
+    mov cx, 5
+    rep stosw
+    pop di
     pop cx
+    or dl, dl                   ; (...and from byte 2 to byte 0 the first lies clear of it)
+    jnz .same
+    mov word [di], '  '
 .same:
     mov bl, 11                  ; the cells before it: (10 - n) / 2, or of an even
     cmp dl, 2                   ; number (8 - n) / 2

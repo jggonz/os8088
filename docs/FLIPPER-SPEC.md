@@ -7488,20 +7488,25 @@ A page composed otherwise has its own rows. It takes the rule sideways and nothi
   byte is the last dot of one letter and the first two of the next, made of both and stored whole. It is drawn
   when either has changed. When a line goes from even to odd or back, the cells it lay in are drawn too.
 - **Big:** pairs of letters are three bytes, from byte 0 for an odd number and from byte 2 for an even one, and come
-  out in the middle by whole letters. Nothing is shifted. When a score gains a figure and the pairs move, its rows are dark first:
-  six times in a game at most. **Ten characters, a score from 10,000,000 up, stand a dot and a half to the right**: their pairs
+  out in the middle by whole letters. Nothing is shifted. When a score gains a figure and the pairs move, all of them are drawn:
+  a few times in a game. **Ten characters, a score from 10,000,000 up, stand a dot and a half to the right**: their pairs
   would begin half a byte in.
 - What a line last was says how it lay, so no state was added.
 - `fd_write`'s groups (48) are the frame's rows.
 - In `ffpages.inc` the runner could draw at any even dot already; it was told to stop at every fourth.
 
-A line, from the call to its last byte in the canvas (MartyPC, CGA; clocks):
+A line, from its turn in `ffe_dline1` to its end, figures and all (MartyPC, CGA; clocks):
 
 | | before | now |
 |---|---|---|
-| 10 to 16 small letters, all of them others: an even number | 6,200 to 9,500 | 5,900 to 8,600 |
-| ...an odd number, 13 to 15 | 7,600 to 9,000 | 10,800 to 12,100 |
-| a score, one pair of its letters another | 4,300 | 5,100 |
+| the score, one pair of its letters another | 10,200 | 11,200 |
+| the score, a figure longer | 10,700 to 14,900 | 18,500 to 19,100 |
+| 16 small letters, all of them others | 13,100 to 13,600 | 12,600 to 12,800 |
+| 13 and 15 of them: an odd number | 11,700 to 13,100 | 15,000 to 16,300 |
+
+So a line of words asks 4,000 counts of the image (`FFE_DWORDC`), the score 3,200 as before, and a score of another length 1,600 more
+(`FFE_DWIDEC`): with less it waits, the words go before it, and `ffe_dlate` ends its look when nothing fits. With 3,200 for all of them attract's
+page on the CGA missed a retrace as it turned.
 
 An odd line in the runner is dearer than an even one too (a word a row, over what is there), and `ffg_cost` asks half as much again
 for it.
