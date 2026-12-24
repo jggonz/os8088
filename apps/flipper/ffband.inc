@@ -18,6 +18,9 @@
 ; =============================================================================
 ; ffv_binit - the sprites the plate has not got [ffv_nfl], those of them kept in
 ; bands [ffv_nbd]. CF = 1: more than this module can. Clobbers AX, BX
+%ifmacro FFV_ONCE 0
+    FFV_ONCE
+%endif
 ffv_binit:
     mov word [ffv_nfl], FFJ_NFLIP
     mov word [ffv_nbd], 0
@@ -34,6 +37,9 @@ ffv_binit:
     cmc
 .r:
     ret
+%ifmacro FFV_STAY 0
+    FFV_STAY
+%endif
 
 ; ffv_bent - pose AL of the flipper at SI -> BX = its bands (FFBD_*).
 ; Clobbers AX

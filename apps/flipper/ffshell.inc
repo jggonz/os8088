@@ -27,10 +27,14 @@ ff_paint:
     xor ax, ax
     jmp short ff_shgo
 ff_onkey:
+    cmp byte [ff_shon], 0
+    je ff_shwake
     push bp
     mov bp, 4 * FFSH_KEY
     jmp short ff_shgo
 ff_onclick:
+    cmp byte [ff_shon], 0
+    je ff_shwake
     push bp
     mov bp, 4 * FFSH_CLICK
     jmp short ff_shgo
@@ -80,7 +84,7 @@ ff_shbare:
     pop cx
     add cx, [ff_sh + FFSB_STX]
     add dx, [ff_sh + FFSB_STY]
-    mov si, ff_backmsg
+    mov si, [ff_baremsg]
     mov ax, (CWHITE << 8) | CBLACK
     call OSAPI_FONT_RUN
     pop si
@@ -91,9 +95,6 @@ ff_shbare:
 ff_shverb:
     cmp byte [ff_shon], 0
     je .none
-    push ax
-    call ff_shwant
-    pop ax
     push ds
     pop es
     mov di, ff_sh
@@ -102,30 +103,6 @@ ff_shverb:
     ret
 .none:
     xor ax, ax
-    ret
-
-; ff_shwant - what "Reload tables" would want of the memory: AX and FFSB_NEED = KB,
-; nothing on a fixed disk, or when it has it, or while a launch has not given its own
-; back: the desktop is painted then, and greyed the button for the whole of the window's
-; life (ff_shplay looks again)
-ff_shwant:
-    xor ax, ax
-    cmp [ff_fixed], ah
-    jne .need
-    cmp [ff_lnch], ah
-    jne .need
-    cmp [ff_kc], ax
-    jne .need
-    mov al, [ff_sh + FFSB_CARD]
-    cmp al, FFK_HERC
-    ja .none
-    call ff_wants
-    add ax, FF_KEEPKB
-    jmp short .need
-.none:
-    xor ax, ax
-.need:
-    mov [ff_sh + FFSB_NEED], ax
     ret
 
 ; ff_shact - AX = the shell's answer, acted on. The shell's frame is gone
@@ -472,6 +449,19 @@ ff_shplay:
     mov byte [ff_err], FFERR_SWAP
     jc .away
     call ff_shneed              ; (known by now, but to an Enter before the picture)
+    cmp byte [ff_moved], 0      ; A PART OF THE GAME THAT IS NOT HERE, and a disk without
+    je .have                    ; it: that is said, and nothing begun
+    mov al, [ff_fetched]
+    or al, [ff_krow + FFKR_ROW]
+    jz .part
+    cmp byte [ff_eng], 0
+    jne .have
+.part:
+    call ff_stand
+    call ff_pkg
+    mov al, FFSM_GAME
+    jc .lack
+.have:
     xor al, al                  ; (the score is another by the time it is seen again)
     call ff_shsave
     mov byte [ff_shon], 0       ; (its callbacks are nothing while a launch is on)
@@ -481,23 +471,13 @@ ff_shplay:
     mov byte [ff_lnch], 0
     cmp byte [ff_shon], 0
     je .bare
-    call ff_shwant              ; painted, with the desktop - but were the button grey now
-    push ax
-    mov bl, MEMP_AVAIL
-    call OSAPI_MEM_P
-    mov cl, 6
-    shr bx, cl
-    add bx, FFW_OWNKB
-    pop ax
-    cmp bx, ax
-    jae .back
-    jmp short .paint
+    jmp short .back             ; (painted, with the desktop)
 .bare:
     call ff_shback              ; the shell went, or no bracket ran
     cmp byte [ff_shon], 0
     jne .paint
-    call ff_shfetch
-    jc .r                       ; (its toast said why: the window stays bare)
+    call ff_shagain
+    jc .r                       ; (the window says what it waits for)
     mov word [ff_sh + FFSB_PICH], 0 ; (its picture went with it: ff_ontimer)
 .paint:
     call ff_shface
@@ -509,6 +489,9 @@ ff_shplay:
     mov al, FFPR_PIC            ; (Enter came before the picture)
 .soon:
     jmp ff_shsoon
+.lack:
+    mov [ff_sh + FFSB_MSG], al
+    mov byte [ff_err], FFERR_NONE
 .away:
     call ff_shsays
 ; ff_shface - the face again, whole (the bar stood there, or another disk's tables)
@@ -522,6 +505,69 @@ ff_shface:
 .r:
     ret
 ff_shplay.r equ ff_shface.r
+
+; ff_shagain - the shell's part again: from what is kept, or off the disk in the drive, if
+; that has a FLIPPER.O88 of the game's size where the game was or in its root (a launch
+; short of memory gives up what is kept: ff_kshed). CF = 1: it would not come, and the
+; window, bare, says what it waits for: a key or a press is ff_shwake
+ff_shagain:
+    cmp byte [ff_moved], 0
+    je .get
+    cmp byte [ff_krow + 8 + FFKR_ROW], 0
+    jne .get
+    mov word [op_clb], 0
+    call ff_afresh
+    mov dx, [ff_hdir]
+.dir:
+    push dx
+    call ff_stand0
+    jc .no
+    call ff_pkg
+.no:
+    pop dx
+    jnc .get
+    or dx, dx
+    mov dx, 0
+    jnz .dir
+    stc
+    jmp short .got
+.get:
+    call ff_shfetch
+.got:
+    mov ax, ff_backmsg
+    jnc .say
+    mov ax, ff_askmsg
+.say:
+    mov [ff_baremsg], ax
+    pushf
+    cmp byte [ff_moved], 0
+    je .stood
+    call ff_stand               ; (back in the tables' folder)
+.stood:
+    popf
+    jnc .r
+    mov bx, [ff_win]
+    call OSAPI_WM_CLIP_SET
+    jc .r
+    mov si, [ff_win]
+    call ff_shbare
+    stc
+.r:
+    ret
+
+; ff_shwake - a key or a press on the bare window: it is tried again
+ff_shwake:
+    cmp byte [ff_lnch], 0
+    jne .r
+    push es
+    push si
+    push bp
+    call ff_shplay.bare
+    pop bp
+    pop si
+    pop es
+.r:
+    ret
 
 ; ff_shback - the launch is over, whatever its answer ([ff_err]): the score, the
 ; answer for the status line, and the shell's callbacks again if its part is
@@ -791,6 +837,9 @@ ff_shfetch:
     mov al, FF_PSHELL
     call ff_fetch
     jc .r
+    mov al, FF_PSHELL
+    call ff_psum                ; (off whatever disk it came, once one was changed)
+    jc .abi
     mov ax, FF_PSHELL | ('S' << 8)
     mov cl, FFSH_NVERB
     mov di, ff_wv
@@ -1401,6 +1450,8 @@ ff_shload:
     ret
 
 ff_backmsg: db 'Back from the table...', 0
+ff_askmsg:  db "Put the game's own disk in, and press a key", 0
+ff_baremsg: dw ff_backmsg
 ff_cfgname: db 'FLIPPER.CFG', 0
 ff_cfgst:   db 0                ; apps/os88data.inc's byte for that file
 ff_cfgdirty: db 0               ; the settings changed since they were written: 1 a

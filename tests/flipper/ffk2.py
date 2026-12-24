@@ -1191,6 +1191,78 @@ def captive(card):
         return not bad and len(tops) > 20
 
 
+def drive(card):
+    """A DISK READ, THE DRIVE'S DOOR SHUT and then open (FLIPPER-SPEC 106): the ball put in the
+    drive's mouth, the model's own read of it, and four seconds after - the ball held with the
+    view still, then higher and lower so that the view goes from the drive and back. Every image
+    against the picture; and in the picture itself the shut door has every pixel of its own,
+    whatever the disk does (one box may lie over another there too)."""
+    A, D = T.A, T.simmods()[1]["drive"]
+    ok = True
+    with boot(card) as ui:
+        g = Game(ui, card)
+        g.start()
+        m, pic = g.m, Picture(card)
+        g.setting("Digit1", A["FFS_RATE2"], False)
+        m.pause()
+        put = lambda n, *v: m.write(g.eat(n), struct.pack("<%dH" % len(v), *v))    # noqa: E731
+        at = lambda x, y: m.write(g.eat("ffs_x"), struct.pack("<iihh", x, y, 0, 0))                # noqa: E731
+        m.bp_exec(g.eat("..@ffe_t_end"))
+        door, disk = (A["FFKS_BOX"] + A["FFKB_" + n] for n in ("DOOR", "DISK"))
+        fx, fy, poses = pic.flips[door]
+        own = poses[1] != poses[0]                                 # (the shut door's own pixels)
+        for gate in (0, 1):
+            put("ffs_cards", 1, 1, 1, gate, 0)
+            put("ffs_gate", gate)
+            prev = older = None
+            bad = holes = judged = out = 0
+            reads, disks, lines = False, set(), set()
+            for i in range(330):
+                if i == 40:                                        # (into its mouth)
+                    put("ffs_state", 0)
+                    at(D["x"], D["y"])
+                if out and i > out:                                # (out again: held)
+                    k = i - out
+                    y = 0 if k < 60 else min(k - 60, 28) if k < 130 else max(158 - k, -40)
+                    put("ffs_state", 7)
+                    put("ffs_timer", 30000)
+                    put("ffs_clip", 0)
+                    at(100 * 256, D["y"] + y * 6 * 307)
+                m.run()
+                assert m.wait_stop(60) == "breakpoint"
+                obs, now = pic.seen(m, g)
+                st = g.word(g.eat("ffs_state"))
+                if not out and reads and st != 6:
+                    out = i
+                reads = reads or st == 6
+                if prev and i > 30:
+                    if card == "herc" and pic.yoff is None:
+                        pic.wrong(obs, pic.expect(prev))
+                    w, s = min(((pic.judge(obs.copy(), q, now), q) for q in (prev, older) if q), key=lambda t: t[0])
+                    judged, bad = judged + 1, bad + (w > 0)
+                    disks.add(s["pose"][disk])
+                    lines.add(s["cam"])
+                    top = pic.top(s)
+                    a, b = max(0, fy - top), min(pic.d["view"], fy + own.shape[0] - top)
+                    if not gate and a < b:
+                        r = slice(a + top - fy, b + top - fy)
+                        holes += bool((pic.expect(s)[a:b, fx:fx + own.shape[1]] != poses[1][r])[own[r]].any())
+                    if w and bad <= 3:
+                        print("     wrong image %d, %d after the read: %d pixels, the view at %d, the door in pose %d, the disk in %d" % (
+                            i, i - out if out else -1, w, s["cam"], s["pose"][door], s["pose"][disk]))
+                older, prev = prev, now
+                if i == (out + 20 if out else 75):
+                    g.shot("k640-%s-drive-%s-%s.png" % (card, "open" if gate else "shut", "after" if out else "read"))
+            good = bool(out and not bad and not holes and len(disks) > 1 and max(lines) - min(lines) > 60)
+            ok = ok and good
+            print("     the door %s: %d images judged, %d wrong; the disk in poses %s and out at image %d; the view from %d to %d; a hole in the door on %d   %s" % (
+                "open" if gate else "shut", judged, bad, sorted(disks), out, min(lines), max(lines), holes, "yes" if good else "NO"))
+        m.bp_exec()
+        m.run()
+    print("==== %s: %s" % (card, "a disk read leaves the drive as it was" if ok else "FAILED"))
+    return ok
+
+
 def staged(card):
     """THE CHIPS ON THE GLASS: the ball stopped beside the bank (the model's
     ST_FREEZE, written by the host), the 24 knocked out a few at a time, then
@@ -1204,7 +1276,8 @@ def staged(card):
         m.pause()
         put = lambda n, b: m.write(g.eat(n), b)                   # noqa: E731
         put("ffs_x", struct.pack("<iihh", 176 * 256, int(300 * 1.2 * 256), 0, 0))
-        put("ffs_state", struct.pack("<Hh", 7, 30000))
+        put("ffs_state", struct.pack("<H", 7))
+        put("ffs_timer", struct.pack("<H", 30000))
         m.bp_exec(g.eat("..@ffe_t_end"))
         first = [i for i, f in enumerate(T.sprites(card)) if f["drv"][0] == "DROP"][0]
         drops, prev, older, bad, seen, waves = 0xFFFFFF, None, None, 0, 0, []
@@ -1381,18 +1454,19 @@ if __name__ == "__main__":
     ap.add_argument("--frames", action="store_true", help="the frame, part by part, by ffe2's own way")
     ap.add_argument("--chips", action="store_true", help="the shipped engine: the bank knocked out and stood up again")
     ap.add_argument("--captive", action="store_true", help="the shipped engine: the captive ball's flight")
+    ap.add_argument("--door", action="store_true", help="the shipped engine: a disk read, the drive's door shut and open")
     ap.add_argument("--looks", action="store_true", help="the shipped engine: the colours by state")
     ap.add_argument("--displays", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
                     help="what the displays show against the page the owner has played")
     ap.add_argument("--sound", type=float, nargs="?", const=1000, default=0, metavar="SECONDS",
                     help="what the engine asks of the sound against the page")
     a = ap.parse_args()
-    if a.played or a.chips or a.looks or a.captive:
+    if a.played or a.chips or a.looks or a.captive or a.door:
         if not os.environ.get("FF_NOBUILD"):
             subprocess.run(["make", "build/640k-360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
         TEST = ROOT / "build"
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
-        sys.exit(0 if all([captive(c) if a.captive else looks(c) if a.looks else staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
+        sys.exit(0 if all([drive(c) if a.door else captive(c) if a.captive else looks(c) if a.looks else staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
     build()
     if a.halves_every:
         ffe1.OUT.mkdir(parents=True, exist_ok=True)

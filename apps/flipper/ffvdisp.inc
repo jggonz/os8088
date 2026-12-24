@@ -29,6 +29,7 @@
 %define FD_GROUPS               ; a line's dot rows are written together or
 %define fd_gs ffv_dgs           ; not at all (ffdmd.inc fd_write; FLIPPER-SPEC 48)
 %define fd_ge ffv_dge
+%define FD_STEPPED              ; (the clips' clock is the engine's: ffv_dfront)
 %include "flipper/ffdmd.inc"
 %if FD_ALL != FFV_DALL
  %error "ffabi.inc's FFV_DALL is not ffdmd.inc's FD_ALL"
@@ -68,6 +69,9 @@ ffv_dbss:   times FD_BSS db 0   ; the module's own (ffdmd.inc)
 
 ; ffv_dinit - ES:DI = the link block: the canvas, the clips, where the two
 ; displays are, the way lines are written to begin with. Preserves ES, DI
+%ifmacro FFV_ONCE 0
+    FFV_ONCE
+%endif
 ffv_dinit:
     push es
     push di
@@ -107,6 +111,9 @@ ffv_dinit:
     pop di
     pop es
     ret
+%ifmacro FFV_STAY 0
+    FFV_STAY
+%endif
 
 ; ffv_dfront - FFV_DSHOW's first part on every card: the display the view
 ; shows pointed at (ffv_dpick), then THE CLIP BROUGHT ON TO THE
@@ -608,7 +615,7 @@ ffv_v_dtext:
     rep stosw
     FF_VERB_OUT
 
-; FFV_DCLIP - AL = a clip to start (AH = FDP_*) -> AX = its frames, 0 when
+; FFV_DCLIP - AL = a clip to start -> AX = its frames, 0 when
 ; there is no such clip here (the Hercules's tilt); 0FFh: stop the clip, 0FEh:
 ; the next way of writing lines (every line, every other, ...)
 ffv_v_dclip:

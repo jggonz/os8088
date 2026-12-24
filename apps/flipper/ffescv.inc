@@ -47,6 +47,7 @@ ffz_dh:
     FFZD 9, 9
     FFZD 17, 17
     FFZD 6, 6
+    FFZD 7, 7
     FFZD 8, 8
     FFZD 10, 10
     FFZD 12, 12
@@ -145,6 +146,8 @@ ffz_s:      times 2 * 4 dw 0    ; the two at the foot, the great one, the barrel
 ffz_sr:     dw 0, 0             ; ...and the VGA's rings round the clock
 ffz_srd:    db FFZD_13, FFZD_9, FFZD_17, FFZD_13, FFZD_13 ; (by the look)
 
+ffz_lt:     dw 0                ; the step the plunger was let go in
+ffz_plp:    db 0, 0             ; its pose: 0 at rest, 1 to 6 pulled, 7 let go
 ffz_was:    dw 0                ; the model's clock when it was last looked at
 ffz_dt:     dw 0                ; the steps the walk has not seen yet
 ffz_age:    db 0                ; frames since it was made
@@ -171,7 +174,7 @@ ffz_n1:     dw 0
 ; -----------------------------------------------------------------------------
 ffz_vinit:
     mov al, [si + FFJ_NSPR]
-    sub al, FFT_NFL
+    sub al, FFT_NFL + 1         ; (the plunger is every card's)
     mov [ffz_cards], al
     mov bx, [ffe_l + FFL_DESC]
     mov ax, [bx + FFP_RATE]
@@ -208,6 +211,12 @@ ffz_vnew:
 ; ffz_event - FFTH_EVENT: event AH, its argument AL, in the step it happens
 ; -----------------------------------------------------------------------------
 ffz_event:
+    cmp ah, FFEV_LAUNCH
+    jne .nla
+    mov bx, [ffs_t]
+    mov [ffz_lt], bx
+    ret
+.nla:
     mov bl, ah
     xor bh, bh
     mov bl, [ffz_evt + bx]
@@ -268,6 +277,17 @@ ffe_props:
 ..@ffz_t_props0:
     mov byte [ffe_wcn], 0
     mov byte [ffe_btog], 0
+    mov al, [ffz_plp]           ; THE PLUNGER, in every image: the ball rides on it
+    cmp byte [ffe_attr], 0
+    je .pl
+    xor al, al
+.pl:
+    mov di, FFZP_PLUNGER
+    cmp al, [ffe_ptru + di]
+    je .pl1
+    xor ah, ah
+    call ffe_due
+.pl1:
     mov ax, [ffs_t]             ; the steps since the last image's; in attract, which
     mov dx, ax                  ; takes none, an image's
     xchg dx, [ffz_was]
@@ -1037,18 +1057,6 @@ ffz_boxes:
     mov al, ah
     dec ax
 .wa:
-    stosb
-    xor al, al                  ; the shaft, in thirds of what winds it
-    cmp word [ffs_state], FFST_WAIT
-    jne .pl
-    mov ax, [ffs_charge]
-    mov cx, 3
-    mul cx
-    div word [ffq + FFQ_PULL_MAX]
-    cmp al, 2
-    jbe .pl
-    mov al, 2
-.pl:
     stosb
     xor al, al                  ; the vane: a blur, and it swings to rest
     mov bx, [ffz_tm + 2 * FFZT_WHIRL]

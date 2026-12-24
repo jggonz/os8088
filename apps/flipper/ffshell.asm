@@ -245,13 +245,8 @@ ffw_v_key:
     mov ax, FFSA_PLAY
     jmp short .out
 .reload:
-    call ffw_canload
-    jc .stale
     call ffw_reload
     jmp short .out
-.stale:
-    call ffw_stale
-    jmp short .none
 .up:
     FFW_SB
     mov al, [es:bx + FFSB_SEL]
@@ -312,14 +307,9 @@ ffw_v_click:
     shl si, 1                   ; a greyed one takes no press (SPEC.md 47): its flag is
     add si, [ffw_btns + OS88UI_BT_FLAGS] ; as of this verb (ffw_place)
     test byte [si], OS88UI_DIS
-    jnz .grey
+    jnz .none
     mov bx, ffw_btns
     call os88ui_btnpress
-    jmp short .none
-.grey:
-    cmp al, 3
-    jne .none
-    call ffw_stale
     jmp short .none
 .page:
     cmp byte [ffw_page], 0
@@ -407,19 +397,6 @@ ffw_canplay:
 .r:
     ret
 
-; ffw_canload - CF = 1: Reload tables is greyed, for the memory it wants is not
-; there: AX = the KB that are, [FFSB_NEED] those it wants. Clobbers BX, CX, ES
-ffw_canload:
-    mov bl, MEMP_AVAIL
-    call OSAPI_MEM_P            ; BX = the heap's, paragraphs
-    mov cl, 6
-    shr bx, cl
-    mov ax, bx
-    add ax, FFW_OWNKB
-    FFW_SB
-    cmp ax, [es:bx + FFSB_NEED]
-    ret
-
 ; ffw_reload - the status line says a disk is being read. -> AX = FFSA_RELOAD
 ffw_reload:
     call ffw_clip
@@ -499,11 +476,6 @@ ffw_place:
     mov word [ffw_btns + OS88UI_BT_LABELS], ffw_blab0
     mov word [ffw_btns + OS88UI_BT_FLAGS], ffw_bflg0
     mov word [ffw_bflg0 + 2], OS88UI_DEF
-    mov word [ffw_bflg0 + 4], 0
-    call ffw_canload
-    jnc .cl
-    mov word [ffw_bflg0 + 4], OS88UI_DIS
-.cl:
     call ffw_canplay
     jnc .r
     mov word [ffw_bflg0 + 2], OS88UI_DEF | OS88UI_DIS
@@ -626,12 +598,10 @@ ffw_main:
     call os88ui_btn
     mov al, 2
     call os88ui_btn
-ffw_reload3:
-    mov bx, ffw_btns
     mov al, 3
     call os88ui_btn
     ; the status line: what the last press came to, the launch's answer, why Play
-    ; or Reload is grey, or the keys
+    ; is grey, or the keys
     FFW_SB
     mov al, [es:bx + FFSB_MSG]
     cbw
@@ -649,15 +619,7 @@ ffw_reload3:
     je .say
     cmp byte [es:bx + FFSB_ERR], 0
     jne ffw_sayerr
-    call ffw_canload
     mov si, ffw_s_keys
-    jnc .say
-    mov si, ffw_s_has
-    call ffw_kb
-    mov ax, [es:bx + FFSB_NEED]
-    mov si, ffw_s_need
-    call ffw_kb
-    mov si, ffw_s_needs
 .say:
 ffw_say:                        ; SI = the status line's sentence
     mov di, [ffw_lay]
@@ -676,14 +638,6 @@ ffw_sayerr:                     ; the launch's answer is the spine's sentence:
     jnz .cp
     mov si, ffw_row
     jmp short ffw_say
-
-; ffw_stale - Reload was pressed and is grey, whatever the glass says: the memory went
-; while the window was covered, and a raise puts its old pixels back (SPEC.md 11.96).
-; The button and the reason, as they are now
-ffw_stale:
-    call ffw_clip
-    jnc ffw_reload3
-    ret
 
 ; -----------------------------------------------------------------------------
 ; THE APRON: a dotted ground and white cards on it. EVERY PIXEL ONCE, but for Play's
@@ -825,18 +779,6 @@ ffw_head:
 
 ffw_apen:   db CWHITE, CWHITE, CBLACK, CBLACK, CYELLOW, CWHITE
 ffw_pat:    times 3 db 0FFh, 0DDh, 0FFh, 077h ; (twelve rows: eight from any of four)
-
-; ffw_kb - AX (under 1000) in three figures at SI. Clobbers AX, CX
-ffw_kb:
-    mov cl, 10
-    div cl
-    add ah, '0'
-    mov [si + 2], ah
-    xor ah, ah
-    div cl
-    add ax, '00'
-    mov [si], ax
-    ret
 
 ; ffw_text - SI = a string, CX and DX = its place in the content: one opaque
 ; run, black on white. Keeps BX, SI, DI
@@ -2290,17 +2232,14 @@ ffw_s_non1: db 'No table is on this disk.', 0
 ffw_s_non2: db 'Put another in, then Reload.', 0
 ffw_s_chg1: db 'Ready for another disk: put', 0
 ffw_s_chg2: db 'it in, then Reload again.', 0
-ffw_s_oth1: db 'NOT RELOADED: this disk has', 0
-ffw_s_oth2: db 'no game, or another version.', 0
+ffw_s_oth1: db 'Play wants the game itself:', 0
+ffw_s_oth2: db 'its disk in, then Reload.', 0
 ffw_s_keys: db 'Enter plays.  O: options.  R: reload tables', 0
 ffw_s_notab: db 'A table is a file: its name ends in .FFT', 0
 ffw_s_read: db 'Reading the disk...                            ', 0
 %if $ - ffw_s_read != 47 + 1
  %error "a sentence's 47 characters: the CGA's card holds no more"
 %endif
-ffw_s_needs: db 'Reload tables needs '
-ffw_s_need: db '000K free, has '
-ffw_s_has:  db '000K', 0
 ffw_s_bests: db 'Best score', 0
 ffw_msgs:   dw ffw_m1, ffw_m2, ffw_m3, ffw_m4, ffw_m5, ffw_m6, ffw_m7
 %if ($ - ffw_msgs) != 2 * FFSM_N

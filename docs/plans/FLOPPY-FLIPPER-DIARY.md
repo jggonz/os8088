@@ -879,3 +879,16 @@ against the picture with none wrong.
 - **A pattern has a phase.** The kernel's pattern is counted from the screen's top, and a dragged
   window takes its pixels with it: one row up, and 3,371 pixels disagree with the next paint.
 - **An EGA's window, seen at last** - under a kernel told it has an EGA, not on a card.
+
+### "If we can load in the first place" (2026-12-24)
+
+- **The owner's argument was right, and the button was wrong.** "Reload tables" went grey
+  wherever a launch and what the button keeps did not fit together. What it keeps is only a
+  convenience, so now a launch takes it back and the window asks for the game's disk after.
+- **78KB free, and 57 refused.** The engine and the video module stood where the desktop had
+  left them, with holes round them. For the moments a launch claims its memory they may slide,
+  and 640K plays with two or three kilobytes to spare.
+- **A module cannot be played twice.** Keeping the unpacked one would have been free. After a
+  game 7 to 14KB of it is not what it was, some of that code it had written over itself.
+- **A test that passed for the wrong reason, the other way round.** Two rows "failed" because
+  the game played where they expected a refusal, and it was right to.
