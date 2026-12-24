@@ -4,8 +4,8 @@
 surf table: a sunny beach, waves, a surfboard and, this being Floppy Flipper, a
 character with swim fins; ideas for mechanics and storyboards first, not held to
 the engine as it stands, at the quality of Event Horizon, 640K and ESCAPEMENT,
-with a lot of palette animation, and copying none of them. Nothing here is
-decided, no layout has been played, and no engine work has started. Section 9
+with a lot of palette animation, and copying none of them. All six are painted,
+with storyboards that play (section 12). Nothing here is decided, no layout has been played, and no engine work has started. Section 9
 says what each would ask of the engine.
 
 | | in one line | what is new in the *play* | who wears the fins |
@@ -329,8 +329,9 @@ sliding through the shallows, and a ball in one is carried along. Three **sandba
 lie across the places where the streams part. Hit a bar's marker and it shifts: the
 gap it stood in opens, the other closes, and the whole river of light on that part of
 the table **swings round to a new course** and stays there. Three bars, eight
-lagoons. Some take a ball from the fins to the reef in one long ride. One takes
-everything straight out to sea.
+lagoons. One takes everything straight out to sea. **Not solved:** as painted, every
+stream runs down the table. The long ride from the fins to the reef needs a current
+that runs up, an eddy along one shore, and there is no room drawn for it yet.
 
 **The second hook: sundown.** The sun crosses the table as you play. After it sets the
 water is black, and the streams cannot be seen, except where something moves: the
@@ -401,9 +402,26 @@ or two waves in view, with the rest a still texture. Section 10 rates them.
 | can be explained in a sentence | yes | yes | needs two | yes | yes | yes |
 | what a new player does in the first ten seconds | kicks it up, kicks it down | gets hit by a wave | sees the Kid, wants to steer him | loses one over the side, meets Biscuit | wants the pink fin | gets carried round an island |
 | what a good player does | waits for the third wave | plays the backwash | saves film for the last light | throws it over on purpose | hand over hand | sets three bars for one long ride |
-| the risk | the bobbing may be fiddly | too much going on | two things to watch at once | the middle may play like any table | eight fins may make it too easy | the player may feel carried, not playing |
+| the risk | the bobbing may be fiddly | too much going on | two things to watch at once, and little solid in the top 250 lines | the middle may play like any table | eight fins may make it too easy | the player may feel carried, not playing; no way up yet |
 | engine work asked for | small, odd | middling | most | least | middling | middling |
 | CGA and Hercules | good: a hard line across the middle, silhouettes above | middling: the tide is a drawn edge | weak: the wall of moving water is the table | good: solid board, plain sea, a sprite of a dog | middling: moods become patterns | weak by day, good by night |
+
+**The recommendation is HIGH TIDE.** It is the table that was asked for: a sunny beach,
+waves, somebody's feet in swim fins. Its hook touches every ball, not one mode, because
+a wave comes whether or not you are ready and hands the ball back up the table if you
+are. The castle gives you something of your own to lose. And a missed ball lands on
+Floyd's sunburn, so even the drain is a joke. Its gap is the surfboard: it has surfers, not a board you
+use. The pier could end in one, with the ball riding in on the wave it catches.
+
+**OUT THE BACK is the boldest** and runs it close: nobody has played that pinball table.
+It should be proved in a grey box before anyone paints more, since all of it rests on
+how the ball feels at the waterline. **LONGBOARD** asks least of the engine and has the
+best character. If the dog is what stays with you, he can move: a dog who fetches a lost
+ball works on Floyd's beach as well.
+
+THE GREEN ROOM is the best single picture and the most engine work. HANG EIGHT has the
+best sense of growing stronger, and is a reef more than a beach. RIPTIDE has the best
+night, and a hole in its design (section 8).
 
 ## 11. Thought of, and left
 
@@ -431,3 +449,51 @@ Mechanics that could go in any of the six:
   and pays less.
 - **Gulls that steal**: a ball left still for three seconds is taken, and dropped
   somewhere else.
+
+## 12. What painting them changed
+
+The pictures are `floppy-flipper/surf/out/`, one script each beside it.
+`python3 floppy-flipper/surf/mkpage.py` builds `site/`, a page where every storyboard panel
+plays with its palette running, and each table can be looked round, in each of its moods.
+**The ball follows drawn paths. No layout has been played and no shot has been proved.**
+
+![OUT THE BACK](floppy-flipper/surf/out/outtheback-story.png)
+![HIGH TIDE](floppy-flipper/surf/out/hightide-story.png)
+![THE GREEN ROOM](floppy-flipper/surf/out/greenroom-story.png)
+![LONGBOARD](floppy-flipper/surf/out/longboard-story.png)
+![HANG EIGHT](floppy-flipper/surf/out/hangeight-story.png)
+![RIPTIDE](floppy-flipper/surf/out/riptide-story.png)
+
+- **OUT THE BACK:** Juno ducks her head under and looks at you upside down when the ball
+  is below, or the lower half of the table has no face. Drift needed something to drift
+  *into*: urchins on the left, a crab on the right. She takes the middle 110 pixels
+  behind the ball, so the ball will need an outline. The third wave and the whale are
+  large sprites, about 200 x 85 and nearly the width of the screen: dear, and rare.
+- **HIGH TIDE:** the wet sand sells the hook, because it shows where the wave has been. The
+  moat is only low ground, so it fills by itself. A wave wants 90 lines of open beach,
+  and the ball a clear column beside the castle to ride it. The design still does not say
+  how a ball is served, and at spring tide the umbrellas sit on the sea, not under it.
+- **THE GREEN ROOM:** the display is now the back of the camera Dutch holds up. The tube takes
+  200 clear lines, so the table splits into a picture half and a pinball half. The flash is a
+  change of all the art's colours, not an effect.
+- **LONGBOARD:** the board is 216 wide, not 252: Biscuit needs 50 pixels of sea on each
+  side. One bar of light crosses water, wood and water from one number, which is the
+  same number that would push the ball. The four middle screens show one set of toys.
+- **HANG EIGHT:** arms work as rails, at 25 to 40 pixels of width a side. A bare curling
+  tip beside an arm with a fin on explains the table without a word. With all eight there
+  is a fin on every screen but the top one.
+- **RIPTIDE:** the streams read as roads, and moving one costs no pixels. The upper
+  flippers became canoe paddles. A ball between the fins lands on Mabel, and the rules
+  should say what then: it drifts into the rip.
+
+| | OUT THE BACK | HIGH TIDE | THE GREEN ROOM | LONGBOARD | HANG EIGHT | RIPTIDE |
+|---|---|---|---|---|---|---|
+| moving colours: common, top, low (of 96, 64, 64) | 96, 64, 64 | 96, 64, 54 | 91, 64, 64 | 95, 58, 60 | 96, 64, 58 | 96, 60, 56 |
+| share of the table's pixels that move | 19% | 55% | 55% | 67% | 61% | 42% |
+| colour writes per 35 Hz frame, on average, camera at the top and at the foot (about 98 fit) | 39, 28 | 50, 46 | 58, 47 | 43, 45 | 45, 34 | 49, 45 |
+| the plate, zlib level 9 (ESCAPEMENT's is about 76KB) | 39,630 | 61,097 | 78,102 | 80,414 | 77,215 | 83,895 |
+
+Averages in each table's first state, by the scripts that painted them; LONGBOARD's ride
+state is 76 and 80. No frame's worst case has been scheduled, and nothing here has run on
+the engine or in an emulator. The characters are sprites, and what they cost in video
+memory has not been counted: it is the first thing to price for whichever is chosen.

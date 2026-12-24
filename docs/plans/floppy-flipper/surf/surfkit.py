@@ -323,6 +323,7 @@ class Surf(T.Tower):
                                   px=base64.b64encode(s["px"].tobytes()).decode()) for k, s in self.sprites.items()}
         doc["cast"] = [[c, 0, 0] if isinstance(c, str) else list(c) for c in self.cast]
         doc["panels"] = self.panels
+        doc["scene_cast"] = getattr(self, "scene_cast", {})           # {scene id: the cast there}, if it differs
         for q, d in zip(self.flippers, doc["flippers"]):
             if "alt" in q:
                 d["alt"] = [dict(x=x, y=y, w=i.shape[1], h=i.shape[0], px=base64.b64encode(i.tobytes()).decode())

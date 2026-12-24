@@ -23,7 +23,7 @@ def verdict():
     out += "</tbody></table></div>"
     for para in re.split(r"\n\n+", s):
         if para and para[0] not in "|#" and not para.startswith("## "):
-            out += "<p>%s</p>" % b(para.replace("\n", " "))
+            out += "<p>%s</p>" % b(re.sub(r" \(section \d+\)", "", para.replace("\n", " ")))
     return out
 
 

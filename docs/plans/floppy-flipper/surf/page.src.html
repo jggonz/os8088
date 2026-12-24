@@ -41,12 +41,12 @@ figcaption{padding-top:9px;max-width:44ch}figcaption b{display:block;font-size:1
 #cmp{background:var(--foam);color:var(--ink);padding:clamp(28px,4vw,60px) 0}
 .scroll{overflow-x:auto;margin-top:18px}table{border-collapse:collapse;width:100%;min-width:900px;font-size:15px;line-height:1.4}
 td,th{text-align:start;vertical-align:top;padding:11px 14px 11px 0;border-bottom:1px solid #cfdcd8}thead th{font:400 18px/1.1 Shrikhand,serif}
-#cmp p{max-width:72ch}
+#cmp p{max-width:72ch;margin:20px 0 0}
 @media(max-width:1000px){#rig .in{grid-template-columns:minmax(0,1fr) auto}#ctl{grid-column:1/-1}#whole{height:auto;width:clamp(76px,16vw,150px)}}
 @media(max-width:820px){#pick{grid-template-columns:repeat(3,minmax(0,1fr))}#lead{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){#pick{gap:8px}#pick span{font-size:14px;padding:7px 8px 9px}}
 </style></head><body>
-<header><div class="in"><h1>Six surf tables</h1><p>First-pass concepts for Floppy Flipper. Every picture below is a screen the player would see, 320 by 200, playing live. The water, the light and the lamps move by VGA palette animation. The ball, the fins and the characters are the only things drawn.</p>
+<header><div class="in"><h1>Six surf tables</h1><p>First-pass concepts for Floppy Flipper. Every picture below is a screen the player would see, 320 by 200, playing live. The water, the light and the lamps move by VGA palette animation. The ball, the fins, the characters and a few big props are drawn. The ball follows a set path: none of these has been played yet.</p>
 <div id="pick" role="group" aria-label="Table"></div></div></header>
 <main>
 <section id="sheet"><div class="in"><div id="lead"><h2 id="name"></h2><p id="tag"></p></div><div id="board"></div></div></section>
@@ -102,14 +102,14 @@ for(const l of D.leds){const f=l.frames[o.led==null?mod(Math.floor(o.t*1000/l.ms
 for(const c of o.under||[]){const s=D.sprites[c[0]];s&&stamp(buf,s.x+(c[1]||0),s.y+(c[2]||0),s.w,s.h,s.px)}
 for(const c of o.cast||[]){const s=D.sprites[c[0]];s&&stamp(buf,s.x+(c[1]||0),s.y+(c[2]||0),s.w,s.h,s.px)}
 if(o.ball)ball(buf,o.ball,o.R);return buf}
-function panel(p,dt){const e=D.events.find(x=>x.id==p.event),timed=p.ball.length&&p.ball[0].length>2,loop=timed?p.ball[p.ball.length-1][2]:0,per=Math.max(loop+.25,evlen(e),e?2.5:.5);
+function panel(p,dt){const e=D.events.find(x=>x.id==p.event),timed=p.ball.length&&p.ball[0].length>2,loop=timed?p.ball[p.ball.length-1][2]:2.5,per=Math.max(loop+(timed?.25:0),evlen(e));
 const t=p.s.t,u=mod(t,per),b=along(p.ball,Math.min(u,loop));if(u<p.s.u)p.s.at=null;p.s.u=u;if(b)roll(p.s,b);
-const sc=D.scenes.find(s=>s.id==p.scene)||D.scenes[0];
-const buf=compose({t,led:p.led,ball:b,R:p.s.R,under:D.cast.filter(c=>!p.hide.includes(c[0])),cast:p.cast.filter(c=>c.length<5||u>=c[3]&&u<c[4]),
+const v=Math.min(u,loop-.001),sc=D.scenes.find(s=>s.id==p.scene)||D.scenes[0];
+const buf=compose({t,led:p.led,ball:b,R:p.s.R,under:D.cast.filter(c=>!p.hide.includes(c[0])),cast:p.cast.filter(c=>c.length<5||v>=c[3]&&v<c[4]),
 fin:q=>p.hide.includes(q.key)?null:p.up.includes(q.key+'!')&&q.alt?q.alt[4]:q.poses[p.up.includes(q.key)?4:0]});
 const lut=colours(zoneOf(p.top),t,sc,e,u,p.hold),o=p.o;for(let i=0,j=p.top*320;i<64000;i++,j++)o[i]=lut[buf[j]];p.c.putImageData(p.img,0,0);p.s.t+=dt}
 function rig(dt){clock+=dt;const P=D.path,len=P.length?P[P.length-1][2]+1:1,t=mod(clock,len),b=along(P,t);if(b)roll(spin,b);if(ev&&clock-ev.t>evlen(ev.e))ev=null;
-const buf=compose({t:clock,ball:b,R:spin.R,cast:D.cast,fin:q=>{const side=q.key.startsWith('l')?'left':'right',up=held[side]||D.flips.some(([s,k])=>k==q.key&&t>s-.06&&t<s+.16);const v=pose[q.key]=Math.max(0,Math.min(4,(pose[q.key]||0)+(up?dt*62:-dt*34)));return q.poses[Math.round(v)]}});
+const buf=compose({t:clock,ball:b,R:spin.R,cast:(D.scene_cast?.[scene.id]||D.cast).map(c=>typeof c=='string'?[c,0,0]:c),fin:q=>{const side=q.key.startsWith('l')?'left':'right',up=held[side]||D.flips.some(([s,k])=>k==q.key&&t>s-.06&&t<s+.16);const v=pose[q.key]=Math.max(0,Math.min(4,(pose[q.key]||0)+(up?dt*62:-dt*34)));return q.poses[Math.round(v)]}});
 if(b&&follow){const y=b[1]-cam;cam+=((y<60?b[1]-60:y>140?b[1]-140:cam)-cam)*.35}cam=Math.max(0,Math.min(D.h-200,cam));const top=Math.round(cam);
 const A=colours('top',clock,scene,ev?.e,ev?clock-ev.t:0),B=colours('low',clock,scene,ev?.e,ev?clock-ev.t:0),half=312*320,o=D.out,V=zoneOf(top)=='top'?A:B;
 for(let i=0;i<buf.length;i++)o[i]=(i<half?A:B)[buf[i]];wc.putImageData(D.img,0,0);wc.strokeStyle='#fff';wc.lineWidth=3;wc.strokeRect(2,top+2,316,196);
