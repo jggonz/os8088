@@ -7169,6 +7169,9 @@ was made twice a frame. Nothing was cut; four things changed:
 | ESCAPEMENT, every refresh | 94 | 122 | 95 |
 | 640K, every refresh | 212 | 102 | 118 |
 
+On 86Box, an XT with an OTI-067, half refresh: 1 image of 768 late, none of the 31 about the gap; from a present to the
+image's work done 67.8k clocks in the mean (54.2k before there were props).
+
 (No words, clips or songs of this table's yet.) **A flip with the ball on it**, section 99's way: late frames of 144, and the
 game's clock in the mean and at worst.
 
