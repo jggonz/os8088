@@ -5360,7 +5360,7 @@ claims, less what of it stands ready, the engine if it is not here, and the kept
 against what the heap has and the window's part would give back. The two figures stand under the button.
 
 **What it costs** (2026-12-23, with section 93 in the same launch). Held after a press:
-17.5KB (CGA), 20 (Hercules) or 21.5 (VGA), three more than when the package was LZB
+17.5KB (CGA), 20 (Hercules) or 22 (VGA, with ESCAPEMENT's split palette in its module; the claim is read in 24), three more than when the package was LZB
 (93.3), and the engine. In a game: 341.5KB on the VGA, 381.5 on the CGA, 447 on the
 Hercules, 640K, the kept bytes and the window's part (not the Hercules's) among them, in 7,
 8 and 8 claims. The first press takes 2 to 7 s, as much of the engine as is not here yet;
