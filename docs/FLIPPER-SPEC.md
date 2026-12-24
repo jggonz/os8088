@@ -6903,7 +6903,7 @@ near a part's 65,024 bytes.
 
 ## 102. The disk: a table's file made smaller (2026-12-23)
 
-The 360KB floppies stood at 350 and 351 clusters of 354. The bytes in memory at the first frame
+The 360KB floppies stood at 350 and 351 clusters of 354 (102.5 has them now). The bytes in memory at the first frame
 are what they were on every card; only how the file holds them has changed. `FF_ABI` is 16: a
 package from before does not list a file of this shape, nor this one a file from before.
 
@@ -6943,9 +6943,10 @@ chunk costs a launch (`turn_secs`) against the bytes and the reading it saves, a
 
 | | turned | not worth it |
 |---|---|---|
-| both tables | the ring cards' pictures; the VGA's roll frames, ONE box of 168 x 128: a pixel's place after another and not a frame after another | the CGA's raw ball frames |
+| every table | the ring cards' pictures; the VGA's roll frames, ONE box of 168 x 128: a pixel's place after another and not a frame after another | the CGA's raw ball frames |
 | Event Horizon | the CGA's poses | the Hercules's ball and poses: with them its own chunks are one read more |
 | 640K | the Hercules's ball and its flippers (behind the regions grid) | both cards' poses |
+| ESCAPEMENT | the Hercules's ball and poses | the CGA's poses |
 
 What packs worse by columns, and is not offered: the VGA's bands and poses, the collision maps, the
 ball's shapes and the flippers' lists.
@@ -6961,35 +6962,37 @@ picture's gave up. The VGA has its own buffer still, and reads its balls after w
 ### 102.5 Measured
 
 Guest seconds, MartyPC, a 360KB floppy, Enter to the first frame, by `tests/flipper/ffload.py`; one run
-each (two of one build differ by up to 0.2), the VGA's unpacking and turning floors. "Ready" is 24 s
-after the window came up.
+each (two of one build differ by up to 0.2, and by the place of the file's runs on the disk's cylinders, which moves
+with every byte of its code, up to 0.5), the VGA's unpacking and turning floors. "Ready" is 24 s after the window came up.
 
-| before (d686ee587) / now | at once | ready | int 13h calls, ready |
+| before (842937af5) / now | at once | ready | int 13h calls, ready |
 |---|---|---|---|
-| Event Horizon, VGA | 21.7 / 20.4 | 15.9 / 15.7 | 21 / 20 |
-| CGA | 15.0 / 13.3 | 9.1 / 9.2 | 13 / 13 |
-| Hercules | 17.2 / 16.5 | 11.6 / 11.3 | 16 / 15 |
-| 640K, VGA | 22.7 / 22.4 | 16.9 / 17.0 | 22 / 23 |
-| CGA | 13.1 / 12.6 | 7.8 / 7.6 | 11 / 11 |
-| Hercules | 15.3 / 14.9 | 9.6 / 9.5 | 13 / 11 |
+| Event Horizon, VGA | 21.8 / 20.9 | 16.0 / 15.9 | 21 / 21 |
+| CGA | 14.7 / 14.3 | 9.2 / 9.1 | 13 / 13 |
+| Hercules | 17.4 / 16.8 | 11.6 / 11.3 | 16 / 15 |
+| 640K, VGA | 22.9 / 22.9 | 16.9 / 17.3 | 22 / 23 |
+| CGA | 13.6 / 12.7 | 7.7 / 7.7 | 11 / 11 |
+| Hercules | 15.9 / 15.5 | 9.5 / 9.5 | 13 / 11 |
+| ESCAPEMENT, VGA | 20.4 / 20.4 | 15.7 / 16.1 | 20 / 22 |
+| CGA | 11.7 / 9.4 | 6.7 / 5.7 | 10 / 8 |
+| Hercules | 13.9 / 12.3 | 8.8 / 7.8 | 14 / 9 |
 
-Where a file's runs fall on the disk's cylinders is worth 0.3 to 0.5 s of a ready launch, and moves with every
-byte of its code: 640K's three were 17.5, 8.1 and 9.9 an hour before, with the same chunks.
+| clusters of 354 on the 360KB disk | Event Horizon | 640K | ESCAPEMENT |
+|---|---|---|---|
+| before this section | 350 | 351 | |
+| the head packed with the code (102.1) | 341 | 343 | |
+| groups touch (102.2) | 332 | 332 | |
+| turned chunks (102.3) | 317 | 315 | |
+| 842937af5 without this section / with it | 351 / **319** | 352 / **317** | 346 / **309** |
 
-| clusters of 354 on the 360KB disk | Event Horizon | 640K |
-|---|---|---|
-| before | 350 | 351 |
-| the head packed with the code (102.1) | 341 | 343 |
-| groups touch (102.2) | 332 | 332 |
-| turned chunks (102.3) | **317** | **315** |
-| ...with d686ee587 merged, whose package is a cluster longer | **318** | **316** |
-
-The game wants one cluster free, for `FLIPPER.CFG`.
+ESCAPEMENT's file goes through all of it with nothing said in `tools/ffesc.py`. A table whose `flip_store` has more in it than
+its sprites' boxes says which boxes they are (`pose_boxes`, as 640K does); wrong ones only pack worse. The
+game wants one cluster free, for `FLIPPER.CFG`.
 
 `ffl_turn` alone: a CGA's picture 0.27 s, a Hercules's 0.44, 640K's two VGA balls 0.41.
 
 **Every byte a launch loads is what it was**: `ffload.py --save` on the build before and `--against` on this
-one, all six, 265,341 to 487,358 bytes each - the head's chunks, the code as linked, the maps, the sound,
+one, three tables on three cards, 206,626 to 487,358 bytes each - the head's chunks, the code as linked, the maps, the sound,
 the clips, the balls as shifted, the poses, the picture, the VGA's four planes. They are compared at
 `ff_main.start`: from `FFE_INIT` on attract runs by the clock, and one build differs from itself.
 
