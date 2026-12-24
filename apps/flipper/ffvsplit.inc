@@ -320,9 +320,45 @@ ffv_zset:
 .nh:
     test byte [ffv_zw + FFPL_NEW], FFPL_BUSY
     jnz .r
+    push si
     call ffv_zball
-    jmp ffv_pruns
+    call ffv_pruns
+    pop si
+    test byte [ffv_zw + FFPL_NEW], FFPL_MARCH
+    jz .r
+    mov es, [ffv_peng]
+    jmp short ffv_zmarch
 .r:
+    ret
+
+; ffv_zmarch - THE RUNS THE ENGINE HAS IN STEP with its music: ES:SI's FFPL_MF, a frame and 1
+; each. Where one is let go again the clock has it from there (RN_LEFT). Runs that turn the
+; right way round alone: RN_SRC is their first frame. Clobbers AX, CX, DX, DI, BX, SI
+ffv_zmarch:
+    add si, FFPL_MF
+    mov di, ffv_zrn
+    mov bx, FFV_ZGCYC
+    mov cx, FFZ_NCYC
+.r:
+    mov dl, [es:si]
+    inc si
+    or dl, dl
+    jz .n
+    dec dl
+    mov al, dl
+    mul byte [di + RN_STEP]     ; (a frame is 72 bytes at most)
+    add ax, [di + RN_SRC]
+    cmp ax, [bx + PG_SRC]
+    je .n
+    mov [bx + PG_SRC], ax
+    mov al, [di + RN_N]
+    sub al, dl
+    mov [di + RN_LEFT], al
+    call ffv_zowe
+.n:
+    add di, RN_SIZE
+    add bx, PG_SIZE
+    loop .r
     ret
 
 ; ffv_zwake - [ffv_pwant + FFPL_WAKE]: the runs the engine wants, of the end that is in.

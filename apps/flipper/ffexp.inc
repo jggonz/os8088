@@ -40,6 +40,6 @@
     FFX ffs_fp, ffs_fd
     FFX ffe_camh, ffe_clipq, ffe_field
     FFX ffe_sfx, ffe_clipt0, ffe_clipn
-    FFX ffe_camst
+    FFX ffe_camst, ffe_heard
 ; --- the test build's (FF_TEST), numbered behind all of the others
     FFXT ffe_tlist, ffe_bmy
