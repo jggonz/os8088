@@ -67,9 +67,6 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
       if ("x" in f) { g.S.reg = 0; g.S.fside = [0, 0, 0, 0]; }
     }
     const h = q.hold.find(([a, b]) => i >= a && i < b), keys = h ? h[2] : g.bot.keys() & 7;
-    // (a message whose last image is over is gone for this one's events, as in the engine: the page counts it off after them, and
-    // what a hit in that very image says was not said there)
-    if (g.msg && g.shown === g.msg && !g.halted && !g.queue.length && g.msg.left <= q.per / q.rate + 2e-9) g.msg = null;
     for (let j = 0, n = g.S.steps_a_frame(); j < n; j++) g.step(keys);              // (five in Turbo, as the image begins)
     const S = g.S, x = S.x;
     heard.push(ops);

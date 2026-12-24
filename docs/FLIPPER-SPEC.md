@@ -7426,7 +7426,8 @@ as the clip ended: its time was counted by whether A message was up in the last 
 640K's queue ran an image ahead at each. On the new layout HLT LIT and PROGRAM END, one behind the other, put it
 an image ahead when a chip of the PC was struck in PROGRAM END's last: the page drops the PC's words there, the guest showed them for 39
 images. Nobody would have missed either, but the page is the owner's. `ffkw_say` and
-`ffkw_pageq` now say that what comes up was not up before. Neither this nor the VGA's clip of that day was 105.1's
+`ffkw_pageq` now say that what comes up was not up before; and a clip that is asked for and not begun counts as one that shows
+(a long image of the VGA has no display's part, and the clip begins in the next). Neither this nor the VGA's clip of that day was 105.1's
 doing: the same game without its clock had both.
 
 `ffk2.py --displays` holds the message's clock to the page's in every image, to the step. Before: 1,644 images of

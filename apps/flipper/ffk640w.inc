@@ -460,8 +460,10 @@ ffkw_pageq:
 .now:
     call ffkw_page              ; -> AL
 .have:
-    cmp byte [ffe_clip], 0FFh   ; (behind a clip it is not up, and its time does not
-    je .up                      ; run: from the image after the clip's last)
+    mov ah, [ffe_clip]          ; (behind a clip it is not up, and its time does not
+    and ah, [ffe_clipq]         ; run: from the image after the clip's last. One that is
+    inc ah                      ; asked for and not begun is one: a long image of the VGA)
+    jz .up
     mov byte [ffkw_up], 0
 .up:
     mov [ffkw_pg], al
