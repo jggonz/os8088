@@ -6923,7 +6923,10 @@ at the most, and what could be done is that nothing else makes those images late
 
 Turbo, every card fitted, 86Box, the mean of three runs, before / now: over nine images 7.3 / 5.0 of 144 late,
 over eighteen 18 / 9.7 of 288; the clock 0.97 / 0.99 and, over eighteen, 0.99 / 0.99; the worst flip 0.80 to 0.84 / 0.82
-to 0.84 over nine and 0.91 / 0.92 over eighteen. MartyPC: 10 / 4 of 144, 11 / 4 of 288.
+to 0.84 over nine and 0.91 / 0.92 over eighteen. MartyPC: 10 / 4 to 8 of 144, 11 / 4 of 288.
+
+ESCAPEMENT, as far as it is built, owes no step at all in 16 flips on the VGA (four strikes are 45k clocks
+there and nothing else is large yet).
 
 **Not reached**: the debt gone within the flip. It is paid 5.6 images from the key in the mean (5.9 before),
 and a ball lying on the middle flipper still owes at the ninth. Tried and left out: four or five owed steps an image for
