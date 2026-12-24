@@ -42,6 +42,7 @@ swing; the claw is the owl's own foot, a brass toe and steel talon, about r0 6.6
 - **points**: 0 set left, 1 set right (the blade of the switch where the rail divides; make it plain, with a lit lever).
 - **trapbox**, **trapclaw**: 0 shut, 1 open (the rail's trapdoors; open must be visible at a glance).
 - **hand** (zone top): 12 poses, the hour hand at 0 (twelve) to 11. The minute hand stands still at twelve.
+  (ESCAPEMENT shows seven to twelve only: its other poses have no hand, and their colours went to the big wheels' teeth.)
 `t.lamprun` groups (n lamps, one colour each, off colour vanishing into its insert): **wish** 3 (at the clock, the box,
 the third target), **songs** 3 (by the music box), **back** 3 (turn-backs you hold), **keys** (one a key wall, in order).
 Cycles the game starts, stops or speeds up: **barrel** (the music box's pinned barrel, turns while it plays), and every

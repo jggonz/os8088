@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ESCAPEMENT: the tower table whose flippers work the points (../../../FLOPPY-FLIPPER-CLOCKWORK.md, 11.1).
 
-    python3 docs/plans/floppy-flipper/clockwork/tower/escapement.py [OUTDIR]
+    python3 docs/plans/floppy-flipper/clockwork/tower/escapement.py [OUTDIR]      # both pictures: TEETH, below
 
 A PLANNING file. 320 x 640, painted from layouts.json. Warm brass and lamplight on a blue-black iron
 tower. From the top: the clock, a drum the ball runs round, with the city in its glass; the pendulum;
@@ -20,7 +20,9 @@ What is done here beside the kit:
 import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 import math  # noqa: E402
+import shutil  # noqa: E402
 import sys  # noqa: E402
+import tempfile  # noqa: E402
 
 import numpy as np  # noqa: E402
 
@@ -31,6 +33,11 @@ import towerkit as TK  # noqa: E402
 C, E, K, TAU = TK.C, TK.E, TK.K, TK.TAU
 Gear = TK.Gear
 W, H, ASP = 320, 640, E.ASPECT
+# THE ONE SWITCH. "glide": the big wheels' teeth turn (ticker(), teeth()). "still": they are painted, and only the arms go round.
+# The runs are the same in both, their starts, entries, frames, times and zones, and so is every pixel that is not a wheel's: a
+# program serves either picture. ESC_TEETH in the environment names one, and that one alone is built.
+TEETH = os.environ.get("ESC_TEETH", "glide")
+assert TEETH in ("glide", "still"), TEETH
 SEED = 8088
 rc = E.rc
 
@@ -320,24 +327,31 @@ def depths(t, group, sl, d, gears, frames=16, n=16, ms=90, ground=(0.010, 0.012,
 
 def ticker(t, sl, d, gears, light, move=None, run="train", beat=(0, 1, 2, 3), ms=85):
     """depths(), for wheels that are to turn on few colours. run "works": eight, the quarters of a tooth and the
-    quarters of an arm's spacing. run "train", the big wheels of the common lines: they TICK, a whole tooth at a time.
-    A tooth on, their teeth look as they did, so the teeth are art and only the arms jump: four colours."""
+    quarters of an arm's spacing. run "train", the big wheels of the common lines, nine: four are the arms', which go on a
+    whole tooth at a time, and five the teeth's (teeth()), which GLIDE a fifth of a tooth at a time: one speed. With TEETH
+    "still" the teeth stay art, which a tooth on look as they did, and the five are doubles."""
     whole = run == "train"
     depths(t, None, sl, d, [(g, 0.62) for g, _ in gears] if whole else gears, 1, edge=3.0 if whole else 7.0)
     if run not in t.runs:
         on, off = tuple(255 * light * rc("brass", 0.68)), (4, 3, 5)
         edge = tuple(255 * light * rc("brass", 0.50))
-        fr = []
+        glide, fr = TEETH == "glide", []
         for tick in range(4):
-            for q in (0,) if whole else beat:
-                fr.append(([] if whole else [edge if (i - q) % 4 in (1, 2) else off for i in range(4)]) + [on if i == (tick + (q >= 2)) % 4 else off for i in range(4)])
-        t.run(run, len(fr[0]), fr, 560 if whole else ms)
+            for q in range(5) if whole else beat:
+                arms = [(TOOTHED if whole and glide else on) if i == (tick + (q >= (3 if whole else 2))) % 4 else off for i in range(4)]
+                fr.append(arms + [(TOOTH + (off, off))[(i - q) % 5] if glide else off for i in range(5)] if whole else [edge if (i - q) % 4 in (1, 2) else off for i in range(4)] + arms)
+        t.run(run, len(fr[0]), fr, 112 if whole else ms)
     i = t.runs[run]["start"]
     w = (slice(sl[0].start // 2, sl[0].stop // 2), slice(sl[1].start // 2, sl[1].stop // 2))
     dw = d[::2, ::2]
-    for g, _ in gears:
+    for k, (g, _) in enumerate(gears):
         x, y = E.XW[w] - g.c[0], E.YW[w] - g.c[1] * ASP
         r, turn = np.hypot(x, y), g.way * (np.arctan2(y, x) - g.off) / TAU
+        if whole and g.spokes:                                            # its teeth, for teeth(); those of the wheels over it are not its
+            free = (dw < -0.8) & (True if move is None else move[w])
+            for q, _ in gears[k + 1:]:
+                free &= np.hypot(E.XW[w] - q.c[0], E.YW[w] - q.c[1] * ASP) > q.tip
+            t.toothed.append((g, w, free & (r > g.root - 0.2) & (r < g.tip), r, turn))
         ok = dw < -0.5
         if move is not None:
             ok &= move[w]
@@ -348,6 +362,26 @@ def ticker(t, sl, d, gears, light, move=None, run="train", beat=(0, 1, 2, 3), ms
         if g.spokes:
             arm = ok & (r > g.hub + 0.3) & (r < g.root - g.rim)
             t.lab[w][arm] = (i + (0 if whole else 4) + np.floor(np.mod(turn * g.spokes + 0.125, 1) * 4).astype(int) % 4)[arm]
+
+
+TOOTH, TOOTHED = ((60, 36, 14), (104, 72, 28), (142, 104, 46)), (112, 82, 32)  # a tooth's shaded side, its face, its lit edge; and their arms
+
+
+def teeth(t):
+    """The big wheels' teeth, when every shadow has fallen on them. A tooth's whole pitch is on the run, or it is in the deep of the
+    shade and is not to be seen at all: no painted tooth is left standing beside those that go round."""
+    held = E.reduce2((t.held & (t.cover == HELD))[..., None].astype(np.float32))[..., 0] > 0.99
+    if TEETH == "glide":
+        i, rgb = t.runs["train"]["start"] + 4, E.reduce2(t.rgb)
+        bare = ((t.cover_w() < 0.5) | held) & (t.lab == 0)
+        for g, w, m, r, turn in t.toothed:
+            cell, k = np.floor(turn * g.N + 0.5).astype(int) % g.N, np.floor(np.mod(turn * g.N + 0.5, 1) * 5).astype(int) % 5
+            rim = (r > g.root - 4.0) & (r < g.root - 0.6) & bare[w]
+            tone = np.array([lum(rgb[w][rim & (cell == q)]).mean() if (rim & (cell == q)).any() else 0 for q in range(g.N)])
+            m, seen = m & bare[w], (tone > 0.10)[cell]
+            t.lab[w][m & seen] = (i + k)[m & seen]
+            t.rgb[tuple(slice(2 * p.start, 2 * p.stop) for p in w)][np.repeat(np.repeat(m & ~seen, 2, 0), 2, 1)] = np.array((4, 3, 5)) / 255.0
+    t.cover[t.held & (t.cover == HELD)] = 1                               # (before the foot's colours are fitted)
 
 
 def wheel(c, N, m, ramp, way=1, off=0.0, arms=True, **kw):
@@ -538,8 +572,9 @@ def spade(x, y, deg, length, neck, wide, back, r0=5.0):
 
 
 def hands(t):
-    """The minute hand stands at twelve, art. The hour hand has twelve places: under each its pixels know the
-    two shades of evening they hide, so it is a whole hand in one place and nothing in the other eleven."""
+    """The minute hand stands at twelve, art. The hour hand has the six places of a night, seven to twelve: under each its pixels
+    know the two shades of evening they hide, so it is a whole hand in one place and nothing in the others. Twelve poses, so that a
+    pose is an hour; from one to six there is no hand. Its last seven entries are spare."""
     c = T(CLOCK)
     sl = E.bwin([CLOCK], R_GL + 1, "w")
     x, y = E.XW[sl] - c[0], E.YW[sl] - c[1]
@@ -552,7 +587,7 @@ def hands(t):
     mh = spade(x, y, 0.0, 43, 31, 2.2, 0) < 0.4
     taken = mh.copy()
     parts, cols, who = [], [], []
-    for k in range(12):
+    for k in (0, 7, 8, 9, 10, 11):
         m = (spade(x, y, -30.0 * k, 27.5, 12, 4.3, 0, 6.0) < 0.05) & ~taken
         taken |= m
         v = L[m]
@@ -563,8 +598,9 @@ def hands(t):
         parts.append((m, len(cols) + f))
         cols += [small[sl][m][o[:half]].mean(0) * 255, small[sl][m][o[half:]].mean(0) * 255]
         who += [k, k]
+    cols, who = cols + [(0, 0, 0)] * 7, who + [-1] * 7
     t.zone = "top"
-    i = t.run("hand", 24, [[HANDC if w == p else tuple(q) for q, w in zip(cols, who)] for p in range(12)], 500, "state")
+    i = t.run("hand", len(cols), [[HANDC if w == p else tuple(q) for q, w in zip(cols, who)] for p in range(12)], 500, "state")
     t.zone = None
     for m, f in parts:
         v = t.lab[sl]
@@ -1630,10 +1666,14 @@ def shafts(t):
 OPEN = [(8, 416), (30, 416), (44, 402), (140, 404), (152, 420), (236, 420), (250, 408), (286, 408), (300, 418), (312, 418), (312, 660), (8, 660)]
 
 
+HELD = 0.75
+
+
 def gearfloor(t):
     """Wheels three deep. Those wholly below line 424 turn on the foot's own colours. Those above stand
     still, but for the great wheel and its train, which are on common ones."""
     X, Y = E.XM, E.YM
+    t.toothed = []
     great = wheel((86, 392), 32, 2.6, "brass", way=1)
     p1 = dress(great.drive(16, 8, ramp="brass"))
     p2 = dress(great.drive(12, 150, ramp="brass"))
@@ -1687,7 +1727,8 @@ def gearfloor(t):
     f[sl] = d
     circ = np.min([np.hypot(X[s3] - T(g.c)[0], Y[s3] - T(g.c)[1]) - g.tip - 0.8 for g, _ in movers], 0)
     ticker(t, s3, np.maximum(f[s3], circ), movers, 0.5)
-    t.cover[clr & (Y > 424 * ASP) & (Y < 446 * ASP)] = 1                   # where it reaches into the foot, the foot's wheels stay off it
+    t.held = clr & (Y > 424 * ASP) & (Y < 446 * ASP)                       # where it reaches into the foot, the foot's wheels stay off it;
+    t.cover[t.held] = HELD                                                # teeth() can tell this from what does lie over it
     # 4: the wheel behind the owl's side, and the two it drives
     s4 = E.mwin(140, 236, 318, 362)
     d4 = [np.hypot(X[s4] - T(g.c)[0], Y[s4] - T(g.c)[1]) - g.tip - room for g, room in ((ow, 3.5), (o2, 3), (o3, 3))]
@@ -2621,6 +2662,7 @@ def mice(t, L):
     it he stands on the shelf, and fur, shade, pink and whiskers are the shelf when he has gone. His eye is the shelf too.
     The poses: away, look, sniff, leap; and stir, when only what is in the hole can be seen."""
     for k in range(3):                                                    # (the entries first, in their place among the runs)
+        t.zone = None if k else "top"                                     # the first is wholly above line 200
         t.run("mouse%d" % k, 5, [[(0, 0, 0)] * 5] * 5, 600, "state")
     shelf = pillar(t)
     fur, shade, hot, white = [tuple(255 * v for v in c) for c in ((0.72, 0.74, 0.80), (0.42, 0.44, 0.52), (1.0, 0.62, 0.62), (0.95, 0.97, 1.0))]
@@ -2631,7 +2673,7 @@ def mice(t, L):
         r = t.runs["mouse%d" % k]
         r["frames"] = [list(p) for p in poses]
         for n in range(5):
-            t.pal[r["start"] + n] = np.array(poses[0][n], np.float32)
+            (t.zpal[r["zone"]] if r["zone"] else t.pal)[r["start"] + n] = np.array(poses[0][n], np.float32)
         for x, j, ch in at:
             if x < EDGE:
                 if ch == "D":
@@ -3292,6 +3334,7 @@ def build():
     catch(t)
     ramp_arrow(t)
     lane_arrows(t)
+    teeth(t)
     run_arrows(t)
     rings(t)
     pendulum(t)
@@ -3318,10 +3361,27 @@ def build():
     return t, L
 
 
+def still(out):
+    """The other picture: OUT/escapement-still.json, beside escapement.json."""
+    global TEETH
+    TEETH, was = "still", TEETH
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            build()[0].save(d)
+            shutil.copyfile(os.path.join(d, "escapement.json"), os.path.join(out, "escapement-still.json"))
+    finally:
+        TEETH = was
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "out")
+    os.makedirs(out, exist_ok=True)
+    if TEETH == "still":
+        sys.exit(still(out))
     t, L = build()
     idx = t.save(out)
+    if "ESC_TEETH" not in os.environ:
+        still(out)
     if len(sys.argv) > 1:
         np.save(os.path.join(out, "idx.npy"), idx)
         t.framings(idx, os.path.join(out, "fr.png"), sec=0.3)
