@@ -7509,6 +7509,15 @@ end is in; another end's is only kept. While a bank is still going in, the queue
 none is, keeps what both ends have waiting too - and what
 changed since is written over it, not under. **Only the runs of the end in view turn.**
 
+### 111.3 A look that goes over with the ball at the view's top
+
+A ball's box near the view's top goes before the colours (`FFR_ROW0`), and what is left of that window takes some ten
+colours, less than most groups are: the queue stood, and with it all that turns, for as long as the ball was there. Where the
+music box throws the ball out under a view that waits for it (114.4) that was the look of the song itself: 23 images till its last colour
+was in, none of the art for 16. So **while ten groups or more wait, and until fewer than three do, the colours go first**
+(`FFV_ZMANY`, `FFV_ZFEW`, `[ffv_zgo]`; a table with ends only): six images. The ball's box is then behind the beam in the first of an
+image's two refreshes, right in the second, as 52 has it for a flipper's. `ffs1.py vga` and `ffsp.py vga --glass 5` were red without.
+
 ## 112. ESCAPEMENT's file
 
 `tools/ffesc.py`, on `tools/ffk640.py`'s terms (71): `ESCAPE.FFT`, `make flipperdisk`'s
@@ -7600,7 +7609,8 @@ CGA 317.5 / 238, Hercules 371.5 / 321.
 - **The rounds** go by the steps alone: the blink, the jobs' at midnight, the keys' light going round,
   the mice's noses, her eyes, the watch's hand.
 - From these and the model's words, `ffz_frames` makes the frame of each of fifteen things and
-  `ffz_lamps` a bit for each of 29 lamps. **The VGA is told both as they are.** A CGA and a Hercules have
+  `ffz_lamps` a bit for each of 34 lamps, nine groups of a byte: a job's bulb is two, its lower half lit when the job is
+  begun and its upper when it is done, and what the asked one lacks blinks. **The VGA is told both as they are.** A CGA and a Hercules have
   a box for each, told to the wheel (19) when it is to show another picture.
 
 A freeze stops what turns; the lamps go on. A finished game asks for nothing.
@@ -7623,7 +7633,7 @@ still for room. A CGA's look is its pair of registers. A long image leaves the b
 ### 114.4 The view, when no ball is loose
 
 The engine's camera had one rule for it: no ball in play, so the nearest line that puts it in the zone.
-**`[ffe_camh]` is a table's own word**, a near pointer FFTH_INIT may fill, asked in no state but `FFST_PLAY`;
+**`[ffe_camh]` is a table's own word**, a near pointer FFTH_INIT may fill, asked in every state but `FFST_PLAY`;
 a table that says nothing is as it was. `ffz_view`:
 
 | the ball | the view |
@@ -7631,8 +7641,14 @@ a table that says nothing is as it was. `ffz_view`:
 | rides, or goes back | follows it as a loose one, at its own speed |
 | in the cup | its line |
 | in the shaft, lost, the game over | stands on the lower display, its name over it: line 426 |
-| carried | where it will come out: so a launch is seen from the clock |
-| in the box, or the table stopped | the nearest display, whole, while there is time to be back |
+| carried, or the table stopped | the nearest display to where it will come out, whole, while there is time to be back |
+| in the music box | goes once to its line and stands (`esc/ROUND7.md`, 7.1): the box, its lamps and the lower display's first 12 rows (VGA 264, CGA 272, Hercules 412 of its own lines). The lid's clip and the pages are made for those |
+| thrown out of the box, the first 0.8 s | stands till the ball has fallen into the zone, `[ffe_camst]`: the engine asks it in FFST_PLAY |
+
+`ROUND7.md` has the Hercules at 271 as it is, the box in view: that is for a view of 348 lines. The engine's is 312, and
+the display whole put it at 456, the box above it; so it has a line of its own like the others.
+A stop that lies over the box counts the box's hold too: without it the view left for the ball at the end of
+MIDNIGHT's clip, and came back.
 
 The CGA's and the Hercules's last line is where the lower display is whole at the view's top (434, 672): at the
 table's foot a CGA's 192 lines would cut half the score off.
@@ -7726,10 +7742,17 @@ job's bar, the job in words and the night's work in turn.
   newest takes the place of the one that is up, unless that ranks higher and has been up under a
   second. Its time is spent only while it is seen: not under a clip, not while the table is stopped.
   At midnight only the strokes and what midnight, a tilt and the cup say.
+- **A ball the box counts is held longer** (`HOLD_WAKE`), and that is when it is said: AWAKE where it did the job,
+  BEGUN where the night wants more; the choice of a song comes after. A third mouse that does not end its job says
+  AWAY. The job's page says BEGUN or AWAY instead when she asks for what must wait, which she does only when nothing else is left
+  (`ffz_next`, `ffz_pass`). A clip of the mouse's run gives way to the hour from its eighth twelfth on.
 - **The latch and the hour.** The third mouse may do a job and shut the latch at once: the
   hour is said first, then the latch, then the job.
-- **Fifty pages** (`clips/escenes.json`), 4,660 bytes: ops as 640K's (86). A value has a number,
+- **53 pages** (`clips/escenes.json`), 4,873 bytes: ops as 640K's (86). A value has a number,
   `FFWV_*`; one that is no engine word is the table's to answer (`FFTH_ASK`).
+- **An op looks at ONE value** to know whether what it shows has changed. Words with two that move ("0 OF 3") have a code
+  of their own for it, `FFWV_COUNT`, `FFWV_WHEN`, never shown; `ffpages.pack(both=...)` refuses such words without. (A night that
+  turned while the page was up left the old target standing.)
 - **The ten clips** (`clips/ECLIPS.md`), 24,258 bytes, play only while the MODEL holds the
   ball, and say how far they are by the model's own clock (twelfths of a second since the
   hold began). A clip is never late and never cut. Time running back turns its eleven round and round.
@@ -7772,7 +7795,7 @@ then its pages. `ffhs.py --esc`, `ffe18.py --esc`.
 
 `esc/ATTRACT.md`: Event Horizon's rule and engine over 640 lines, and each leg of the pan an
 hour of the night's work, from seven to twelve. The model's own state is dressed up (as 64.7), so
-the hands, the owl and the job lamps need nothing. The 26 lamps are the show's: `ffz_lamps` packs
+the hands, the owl and the job lamps need nothing. The lamps are the show's (a job's bulb lit whole): `ffz_lamps` packs
 `[ffzq_lit]` while `[ffe_attr]` is not 0. A game waits 12 images at least, and the state is a new
 game's as the view leaves. The pan never holds for the palette: it is in the gap twelve images.
 
@@ -7842,11 +7865,17 @@ one page of ten on the Hercules; the ball in play, 3 to 4 in the mean, 9 at wors
 images of `tests/flipper/ffs3.py`'s game, at the same place each time; with the call it runs through. (The cause was read
 off the code, not caught in the act.)
 
+### 115.7 The rule of the jobs since round 7
+
+The job she asks for pays 20,000, the others 10,000; the cuckoo 10,000 after it. At midnight every lamp of the jobs, the cups and the keys
+is dark but what counts, which flashes.
+
 ## 116. ESCAPEMENT's help pages
 
 `esc/ehelp.py`: eight pages in the form of 640K's (66.8): the keys; the night's work; the five jobs,
 two pages; the rail and its levers; the cup, the latch and time turned back; midnight;
-where the shots are.
+where the shots are. (The jobs' pages say that later nights want more, what a lamp half lit is, when the box takes the next ball and
+that the mice come back.)
 
 ### 116.1 Where they live on the VGA
 

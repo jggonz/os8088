@@ -358,6 +358,9 @@ def show(card, secs):
         pivots = [(f["py"] >> 8) * yk >> 16 for f in ffesc.esim_()[1]["flippers"]]
         near = 0
         cam = r.w("ffe_cam")[0]
+        desc = ffesc.card_desc(card)
+        line = (desc["disp"][1][1] + (72 if card == "herc" else 48) // 2 - view + desc["rowl"] - 1) // desc["rowl"] * desc["rowl"]
+        box, turned, met_, fell = None, [], 0, []       # (the view at the music box: its way to the line, then nothing till the ball is in the zone)
         for i, im in enumerate(ims):
             if im["stage"]:
                 r.stage(im["stage"])
@@ -445,7 +448,30 @@ def show(card, secs):
                 if want["fx"] == n_ and not seen[lo] and seen[hi]:
                     want["fx"] = o_
             want["strength"] -= want["strength"] % 4   # (it goes in quarters)
-            cam = r.w("ffe_cam")[0]
+            # THE MUSIC BOX (esc/ROUND7.md, 7.1): ONE move to its line, and there the view stands till the ball it threw out is in the zone
+            c0, cam = cam, r.w("ffe_cam")[0]
+            st_ = state[0]
+            if im["stage"]:
+                box = None
+            if st_ == 6:                               # (ST_BOX itself, not a stop over it)
+                if box is None:
+                    box = [line - c0, None]
+                    met_ += 1
+                if cam != c0 and (cam - c0) * (line - c0) <= 0 or c0 == line and cam != c0:
+                    turned.append((i, c0, cam))
+            elif box is not None and st_ == 0:
+                if box[1] is None:
+                    box[1] = i
+                on_ = r.w("ffe_bcy", "h")[0] - cam
+                if on_ >= 0 and len(box) == 2:
+                    fell.append(i - box[1])
+                    box.append(0)
+                if cam < c0 or cam > c0 and on_ < desc["zt"] - 8:
+                    turned.append((i, c0, cam))
+                if on_ >= desc["zt"] or i - box[1] > T.FPS[card] // 2:
+                    box = None
+            elif st_ != 7:
+                box = None
             if want != got and not off:
                 differ = {k_: (want[k_], got[k_]) for k_ in want if want[k_] != got[k_]}
                 if set(differ) <= {"fx", "prio"} and "railjoint" in (want["fx"], got["fx"]):
@@ -467,11 +493,13 @@ def show(card, secs):
           "half a second in %d" % (len(pages), len(names), lost, len(late), late[:12], waits))
     print("     never met: %s" % ", ".join(sorted(set(names) - set(pages))))
     print("     the clips: %s; %d images not the rule's%s" % (clips, len(cbad), ": %s" % cbad[:12] if cbad else ""))
+    print("     the music box: line %d of the view, %d times; %d images moved another way%s; the ball thrown out is in the view after %s images" % (
+        line, met_, len(turned), " (image, from, to): %s" % turned[:8] if turned else "", sorted(fell)))
     print("     the glass: %d looks at a display that stands, %d not the layer's" % tuple(glass))
     print("     the sound: %d frames not the rule's, %d with a joint of the rail beside another sound%s; %d effects of %d heard, and %s" % (
         len(hbad), near, " (the rule's, the guest's): %s" % hbad[:8] if hbad else "", len(fx_met), len(fxn), mus_met))
     print("     never heard: %s" % ", ".join(sorted(set(fxn) - set(fx_met))))
-    return (not off and not hbad and len(cbad) <= 3 and not glass[1] and glass[0] > 60
+    return (not off and not hbad and not turned and met_ and len(cbad) <= 3 and not glass[1] and glass[0] > 60
             and len(late) <= n // 150 and never <= 2 and len(clips) == len(SH.CLIPS) and len(pages) >= 40)
 
 

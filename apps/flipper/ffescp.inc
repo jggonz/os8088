@@ -21,6 +21,13 @@ ffz_where:
     jne .st
     mov al, [ffs_fz_st]
 .st:
+    ; A BALL THE MUSIC BOX HAS THROWN OUT falls into the view, which waits for it: the first
+    ; 0.8 s (esc/ROUND7.md, 7.1)
+    mov bx, [ffq + FFQ_SONG_T]
+    sub bx, 8
+    sub bx, [ffs_song_t]        ; (CF = 1: more than that of the song is left)
+    sbb bx, bx
+    mov [ffe_camst], bx
     mov ah, 1
     cmp al, FFST_BOX
     je .hid
@@ -144,9 +151,12 @@ ffz_clippl:
 ;   riding, going back   CF = 1, AX = its speed down: it is followed as a loose one is
 ;   in the cup           its line
 ;   in the shaft, lost   the view stands on the lower display, its name over it
-;   carried              where it will come out: so a launch is seen from the clock
-;   in the box, stopped  the nearest display, whole - a clip or a song to choose is on it -
-;                        while there is time to be back for the ball
+;   stopped, carried     where it will come out, and the nearest display, whole - a clip is on
+;                        it - while there is time to be back for the ball
+;   in the box           the box, its lamps and the lower display's first 12 rows, from when
+;                        it takes the ball: the lid's clip and the songs' pages are made for
+;                        those (esc/ROUND7.md, 7). A stop that lies over it has its display
+;                        whole
 ; Keeps BX, SI
 ffz_view:
     mov al, [ffs_state]
@@ -163,8 +173,39 @@ ffz_view:
     cmp al, FFST_OVER
     je .foot
     call ffz_ahead
-    cmp byte [ffs_state], FFST_CARRY
+    mov dx, [ffs_timer]         ; DX = the steps till the ball is let go
+    mov al, [ffs_state]
+    cmp al, FFST_CARRY
+    je .legs
+    cmp al, FFST_FREEZE
     jne .near
+    cmp byte [ffs_fz_st], FFST_BOX ; (the box's own hold is still to come)
+    jne .near
+    add dx, [ffs_fz_t]
+    jmp short .near
+.legs:                          ; (this leg's and the later ones')
+    push si
+    mov cx, FFQ_UNDER_LEGS - FFQ_LAUNCH_LEGS
+    mov si, ffq + FFQ_LAUNCH_LEGS
+    cmp word [ffs_path], 0
+    je .l0
+    mov cx, 5 * FFZ_LEGSZ
+    mov si, ffq + FFQ_UNDER_LEGS
+.l0:
+    add cx, si                  ; CX = the last one's end
+    mov ax, FFZ_LEGSZ
+    mul byte [ffs_leg]
+    add si, ax
+    mov dx, [ffs_legn]
+.l1:
+    add si, FFZ_LEGSZ
+    cmp si, cx
+    jae .l2
+    add dx, [si]
+    jmp short .l1
+.l2:
+    pop si
+    jmp short .near
 .no:
     clc
     ret
@@ -197,6 +238,17 @@ ffz_view:
     dec ax
     jmp .to
 .near:
+    mov [ffz_vl], dx
+    cmp byte [ffs_state], FFST_BOX ; (the box itself, not a stop that lies over it)
+    jne .near1
+    mov ax, [bx + FFP_DLINES]   ; IN THE BOX: half of the display is in the view, and what
+    shr ax, 1                   ; is over it (12 rows of dots; to a whole row of the card's)
+    add ax, [bx + FFP_DISP + 6]
+    sub ax, [bx + FFP_VIEW]
+    add ax, [bx + FFP_ROWL]
+    dec ax
+    jmp .to
+.near1:
     push si
     mov word [ffz_vo], 7FFFh
     lea si, [bx + FFP_DISP + 2]
@@ -252,11 +304,11 @@ ffz_view:
     jl .go
 .t:
     mov ax, [ffz_vo]
-    xor dx, dx
+    xor dx, dx                  ; (the steps the view takes to come so far, and six images)
     div word [si + FFPC_DN]
     add ax, 6
     mul word [ffq + FFQ_STEPS]
-    cmp ax, [ffs_timer]
+    cmp ax, [ffz_vl]
     jae .no
 .go:
     mov ax, [ffz_vq]
