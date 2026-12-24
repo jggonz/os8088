@@ -3309,10 +3309,11 @@ pair of edges: the list's card with its heading ("Tables on this disk", "Best
 score"), the read-out in a yellow line as wide as the card, the three buttons,
 and the status line on a card of its own.
 
-**The apron** (`ffw_apron`) is a list a layout of an op and a rect: the
-ground, a card (edge, face, shadow), the picture's (a white edge, no face), a
-line, a frame. One macro, `FFW_APRON`, writes all three lists from the rows
-that differ. **Every pixel is laid once**: the ground goes round the cards and
+**The apron** (`ffw_apron`) is ONE list for the three layouts: an op and four
+sides a row, a side a number into the layout's own edges (`FFW_EDGES`, 13
+words) or into the ones every layout has. A side may be "and a card's shadow
+past it", an op may stand a pixel inside its sides or outside, and a far side
+is the first pixel past it, so two things side by side name one edge. **Every pixel is laid once**: the ground goes round the cards and
 the buttons and not under them, but for Play's ring, which the shared button
 draws two pixels outside itself. The window is `WF_OWNBG` (SPEC.md 11.90.1),
 so the kernel lays no white first; the options' page and the wait for the
@@ -3355,7 +3356,7 @@ the screen's last, which is what gives it the list's heading and the game's
 keys on its options.
 
 **Why Reload is grey is the status line's to say** ("Reload tables needs 305K
-free: there is 281K"), where there is no other sentence to say. A sentence is
+free, has 281K"), where there is no other sentence to say. A sentence is
 47 characters at most: the CGA's card holds no more (`ffw_s_read`'s length is
 held to it).
 
@@ -3526,7 +3527,14 @@ most pixels drawn twice in one:
 |---|---|---|---|
 | the page before | 18 / 3,458 | 14 / 4,166 | 13 / 2,937 |
 | the apron as first tried, the ground under everything | 26 / 28,980 | 24 / 15,167 | 20 / 7,735 |
-| the apron | @VGA@ | @HERC@ | @CGA@ |
+| the apron | 23 / 610 | 20 / 877 | 22 / 770 |
+
+**What it takes**: the package 598 bytes (78,912), one cluster of the 360KB
+disk (320 of 354); the spine 48 bytes, which a game has under it; the window's
+part 554, and **7,168 packed, which is fourteen sectors exactly**. That last
+is the one to watch: "Reload tables" keeps the part packed (85.5) in a claim
+of `FF_KEEPKB` at most, and the first drawing of this page, three lists of
+rects and 429 bytes more, took what it holds on a VGA from 22KB to 23.
 
 ## 58. The model of 2026-12-22 in the engine (E14)
 

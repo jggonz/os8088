@@ -75,33 +75,61 @@ FFW_BW2     equ 128
 
 ; a layout: every line that differs between a 480-line desktop, a 350 (the
 ; Hercules's 348) and a 200. Picked from the content's height at every verb
-L_H         equ 0               ; the content's rows: what the layout needs
-L_MH        equ 2               ; the marquee's rows
-L_PY        equ 4               ; the logo: rows a dot...
-L_DH        equ 6               ; ...and of those, lit
-L_BULB      equ 8               ; the bulbs: rows in from the edge, rows lit
-L_PICY      equ 10              ; the picture's top...
-L_PICH      equ 12              ; ...and the box it is given
-L_PICW      equ 14
-L_RX        equ 16              ; where the right column begins
-L_LISTY     equ 18
-L_LP        equ 20              ; rows a list row
-L_DMDY      equ 22
-L_DPY       equ 24              ; the read-out: rows a dot, and lit
-L_DDH       equ 26
-L_BTNY      equ 28
-L_BTNH      equ 30
-L_STX       equ 32              ; the status line
-L_STY       equ 34
-L_OY        equ 36              ; the options' first row
-L_OP        equ 38              ; ...and rows a row
-L_KEYY      equ 40              ; the game's keys, two lines under the options
-L_OG        equ 42              ; rows between a group of the options and the boxes under
+L_PY        equ 0               ; the logo: rows a dot...
+L_DH        equ 2               ; ...and of those, lit
+L_BULB      equ 4               ; the bulbs: rows in from the edge, rows lit
+L_PICH      equ 6               ; the picture's rows and width at most: its card's inside
+L_PICW      equ 8
+L_RX        equ 10              ; where the right column begins
+L_LISTY     equ 12
+L_LP        equ 14              ; rows a list row
+L_DPY       equ 16              ; the read-out: rows a dot, and lit
+L_DDH       equ 18
+L_STY       equ 20              ; the status line
+L_OY        equ 22              ; the options' first row
+L_OP        equ 24              ; ...and rows a row
+L_KEYY      equ 26              ; the game's keys, two lines under the options
+L_OG        equ 28              ; rows between a group of the options and the boxes under
                                 ; it, which are no part of it
-L_LC        equ 44              ; the list's characters
-L_SH        equ 46              ; a card's shadow: its pixels across, and its rows
-L_APRON     equ 48              ; the ground and the cards: ffw_apron's list
-L_SIZE      equ 50
+L_LC        equ 30              ; the list's characters
+L_SHX       equ 32              ; a card's shadow: pixels across...
+L_SHY       equ 34              ; ...and rows
+L_EDGE      equ 36              ; where the apron's cards begin and end: FFW_EDGES
+L_MH        equ L_EDGE + 2 * FFWE_M ; the marquee's rows,
+L_H         equ L_EDGE + 2 * FFWE_H ; the content's: what the layout needs,
+L_BTNY      equ L_EDGE + 2 * FFWE_B ; and the buttons' first
+L_SIZE      equ L_EDGE + 2 * FFWE_0
+
+; a layout's edges, by number: rows, then pixels across
+FFWE_M      equ 0               ; the marquee's foot
+FFWE_Y      equ 1               ; the cards' top
+FFWE_PB     equ 2               ; the picture's card's foot
+FFWE_LB     equ 3               ; the list's
+FFWE_D      equ 4               ; the read-out
+FFWE_DB     equ 5
+FFWE_B      equ 6               ; the buttons
+FFWE_BB     equ 7
+FFWE_S      equ 8               ; the status line's card
+FFWE_SB     equ 9
+FFWE_H      equ 10              ; the content's foot
+FFWE_P      equ 11              ; the picture's card's right
+FFWE_C      equ 12              ; the right column
+FFWE_0      equ 13              ; every layout's (ffw_edges): the content's left,
+FFWE_L      equ 14              ; the picture's card's left,
+FFWE_R      equ 15              ; the right column's right, the content's
+FFWE_W      equ 16
+FFWE_B2     equ 17              ; Reload, Options, Play, and each one's right
+FFWE_B2E    equ 18
+FFWE_B0     equ 19
+FFWE_B0E    equ 20
+FFWE_B1     equ 21
+FFWE_B1E    equ 22
+FFWE_SH     equ 80h             ; + this: and a card's shadow past it
+; the marquee's rows, the cards' top, the picture's card's foot, the list's, the read-out,
+; the buttons, the status line's card, the content's rows; the picture's card's right
+%macro FFW_EDGES 12
+    dw %1, %2, %3, %4, %5, %6, %7, %8, %9, %10, %11, %12, %12 + 12
+%endmacro
 
 %macro FFW_IN 0
     FF_VERB_IN
@@ -141,22 +169,6 @@ ffw_face:
     mov si, ffw_ablines
     call os88ui_about_d
 .r:
-    ret
-
-; ffw_ground - white, under the marquee: the options' page
-ffw_ground:
-    mov al, CWHITE
-    call OSAPI_SET_COLOR
-    mov si, [ffw_lay]
-    mov ax, [ffw_ox]
-    mov cx, ax
-    add cx, FFW_W - 1
-    mov bx, [ffw_oy]
-    mov dx, bx
-    add bx, [si + L_MH]
-    add dx, [si + L_H]
-    dec dx
-    call OSAPI_GFX_FILL
     ret
 
 ; FFSH_ABOUT - the card, up
@@ -449,11 +461,8 @@ ffw_canload:
 ffw_reload:
     call ffw_clip
     jc .r
-    mov si, [ffw_lay]
-    mov dx, [si + L_STY]
-    mov cx, [si + L_STX]
     mov si, ffw_s_read
-    call ffw_text
+    call ffw_say
 .r:
     mov ax, FFSA_RELOAD
     ret
@@ -496,7 +505,7 @@ ffw_origin:
     xor ah, ah                  ; way, and each of the card's
     inc ax
     mov [ffw_rdl + OS88UI_RD_N], ax
-    mov ax, [si + L_STX]        ; where a launch says it is loading
+    mov ax, [si + L_RX]        ; where a launch says it is loading
     mov [es:bx + FFSB_STX], ax
     mov ax, [si + L_STY]
     mov [es:bx + FFSB_STY], ax
@@ -587,7 +596,8 @@ ffw_place:
     mov ax, [ffw_oy]
     add ax, [si + L_BTNY]
     mov [di + 2], ax
-    add ax, [si + L_BTNH]
+    add ax, [si + L_EDGE + 2 * FFWE_BB]
+    sub ax, [si + L_BTNY]
     dec ax
     mov [di + 6], ax
     add di, 8
@@ -635,13 +645,16 @@ ffw_crect:
 ffw_body:
     cmp byte [ffw_page], 0
     je ffw_main
-    call ffw_ground
+    mov si, ffw_owhite
+    call ffw_apron
     jmp ffw_opts
 
 ; ffw_main - the tables' page: the apron and its cards, the picture, the list,
 ; the read-out, the buttons, the status line
 ffw_main:
+    mov si, ffw_alist
     call ffw_apron
+    call ffw_head
     call ffw_pic
     call ffw_list
     call ffw_dmd
@@ -658,12 +671,11 @@ ffw_reload3:
     ; or Reload is grey, or the keys
     FFW_SB
     mov al, [es:bx + FFSB_MSG]
-    xor ah, ah
-    dec ax
-    js .nomsg
+    cbw
     shl ax, 1
-    mov si, ax
-    mov si, [ffw_msgs + si]
+    jz .nomsg
+    xchg si, ax
+    mov si, [ffw_msgs - 2 + si]
     jmp short .say
 .nomsg:
     mov si, ffw_s_notab
@@ -673,7 +685,7 @@ ffw_reload3:
     cmp byte [es:bx + FFSB_CARD], 0FFh
     je .say
     cmp byte [es:bx + FFSB_ERR], 0
-    jne .err
+    jne ffw_sayerr
     call ffw_canload
     mov si, ffw_s_keys
     jnc .say
@@ -684,24 +696,23 @@ ffw_reload3:
     call ffw_kb
     mov si, ffw_s_needs
 .say:
+ffw_say:                        ; SI = the status line's sentence
     mov di, [ffw_lay]
-    mov cx, [di + L_STX]
+    mov cx, [di + L_RX]
     mov dx, [di + L_STY]
     jmp ffw_text
-.err:                           ; the launch's answer is the spine's sentence:
-    mov si, [es:bx + FFSB_EMSG] ; copied here, where a run can be read from
-    mov di, ffw_row
-    mov cx, 40
+ffw_sayerr:                     ; the launch's answer is the spine's sentence:
+    mov si, [es:bx + FFSB_EMSG] ; copied here, where a run can be read from (ff_errs:
+    mov di, ffw_row             ; its sentences are 36 characters)
 .cp:
     mov al, [es:si]
     mov [di], al
     inc si
     inc di
     or al, al
-    loopnz .cp
-    mov byte [di], 0
+    jnz .cp
     mov si, ffw_row
-    jmp short .say
+    jmp short ffw_say
 
 ; ffw_stale - Reload was pressed and is grey, whatever the glass says: the memory went
 ; while the window was covered, and a raise puts its old pixels back (SPEC.md 11.96).
@@ -715,9 +726,12 @@ ffw_stale:
     ret
 
 ; -----------------------------------------------------------------------------
-; THE APRON: a dotted ground and white cards on it, from the layout's list - an op
-; and its rect a row. EVERY PIXEL ONCE, but for Play's ring: the ground is laid round
-; the cards and the buttons, never under them, and a picture's card is an edge with nothing in it.
+; THE APRON: a dotted ground and white cards on it. EVERY PIXEL ONCE, but for Play's
+; ring: the ground is laid round the cards and the buttons, never under them, and a
+; picture's card is an edge with nothing in it. ONE LIST for the three layouts
+; (ffw_alist): an op and four sides a row, a side a number into the layout's own edges
+; (FFW_EDGES) or, from FFWE_0, into those every layout has. A far side is the first
+; pixel past it, so two things side by side name one edge.
 ; The pattern is the SCREEN's (OSAPI_GFX_FILL_PAT) and a drag replays the window's
 ; pixels where it lands (SPEC.md 11.96.12), so its rows are counted from the window's
 ; top; across, a content's left is always on a byte
@@ -725,58 +739,58 @@ ffw_stale:
 FFWA_PAT    equ 1               ; the ground
 FFWA_WHITE  equ 2
 FFWA_BLACK  equ 3
-FFWA_FRAME  equ 4
-FFWA_YELLOW equ 5               ; a frame in the lamps' colour
-FFWA_RING   equ 6               ; ...in white: what shows between Play and its ring
-FFWA_CARD   equ 7               ; a card: its edge, its face, its shadow
-FFWA_MAT    equ 8               ; ...with a white edge and no face: the picture's
-ffw_apron:
-    mov si, [ffw_lay]
-    mov si, [si + L_APRON]
+FFWA_FRAME  equ 4               ; from here a frame: black,
+FFWA_YELLOW equ 5               ; in the lamps' colour,
+FFWA_EDGE   equ 6               ; in white
+FFWA_IN     equ 10h             ; + a pixel inside its sides,
+FFWA_IN2    equ 20h             ; ...two, and in the tall layout alone,
+FFWA_OUT    equ 0F0h            ; ...one outside
+ffw_apron:                      ; SI = the list
 .n:
     lodsb
     cbw
     or ax, ax
-    jz .cap
-    xchg di, ax
-    lodsw
-    add ax, [ffw_ox]
+    jz .r
+    mov di, ax
+    and di, 0Fh                 ; DI = the op,
+    mov cl, 4
+    sar ax, cl                  ; AX = how far inside (signed)
+    mov bp, ax
+    call .xy                    ; the near corner...
+    add ax, bp
+    add bx, bp
     push ax
-    lodsw
-    add ax, [ffw_oy]
-    xchg bx, ax
-    lodsw
-    add ax, [ffw_ox]
+    push bx
+    call .xy                    ; ...and the far one
+    stc
+    sbb ax, bp
+    stc
+    sbb bx, bp
     xchg cx, ax
-    lodsw
-    add ax, [ffw_oy]
-    xchg dx, ax
+    xchg dx, bx
+    pop bx
     pop ax
+    cmp bp, 2                   ; (a card's second rule wants rows a short list has not)
+    jne .on
+    push bx
+    mov bx, [ffw_lay]
+    cmp word [bx + L_LP], 11
+    pop bx
+    jb .n
+.on:
     push si
-    cmp di, FFWA_CARD
-    jae .card
-    call .op
-    jmp short .d
-.card:
-    call ffw_card
-.d:
-    pop si
-    jmp short .n
-.op:                            ; DI = the op, AX BX CX DX = the rect. Keeps all but SI
     push ax
     mov al, [ffw_apen - 1 + di]
     call OSAPI_SET_COLOR
     pop ax
-    push ax
-    push bx
-    push cx
-    push dx
     cmp di, FFWA_FRAME
     jae .fr
-    cmp di, FFWA_PAT
-    je .pat
+    dec di                      ; FFWA_PAT
+    jz .pat
     call OSAPI_GFX_FILL
-    jmp short .o
+.o:
+    pop si
+    jmp short .n
 .fr:
     call OSAPI_GFX_FRAME
     jmp short .o
@@ -786,100 +800,68 @@ ffw_apron:
     and si, 3
     add si, ffw_pat
     call OSAPI_GFX_FILL_PAT
-.o:
-    pop dx
-    pop cx
-    pop bx
+    jmp short .o
+.xy:                            ; the next two sides of the list: AX, BX on the screen
+    mov dx, [ffw_lay]
+    add dx, L_SHX
+    call .side
+    add ax, [ffw_ox]
+    push ax
+    inc dx
+    inc dx
+    call .side
+    add ax, [ffw_oy]
+    xchg bx, ax
     pop ax
+.r:
     ret
-.cap:                           ; the list's heading, on its card
+.side:                          ; DX = where the shadow's size that way is. Clobbers BX, CX
+    lodsb
+    xor ah, ah
+    shl al, 1                   ; CF = 1: past the shadow
+    sbb cx, cx
+    xchg bx, ax
+    cmp bl, 2 * FFWE_0
+    jae .all
+    add bx, [ffw_lay]
+    add bx, L_EDGE - (ffw_edges - 2 * FFWE_0)
+.all:
+    mov ax, [bx + ffw_edges - 2 * FFWE_0]
+    mov bx, dx
+    and cx, [bx]
+    add ax, cx
+    ret
+; ffw_head - the list's heading, on its card, and a line under it
+ffw_head:
     mov di, [ffw_lay]
     mov dx, [di + L_LISTY]
     sub dx, 12
-    cmp word [di + L_LP], 11
-    jb .c1
-    dec dx
-    dec dx
-    dec dx
-.c1:
     mov cx, [di + L_RX]
     add cx, 8
     mov si, ffw_s_cap
     call ffw_text
     mov ax, FFW_LC              ; "Best score" ends where the scores do
-    sub ax, 11
     shl ax, 1
     shl ax, 1
     shl ax, 1
     mov cx, [di + L_RX]
     add cx, ax
+    push cx
+    sub cx, 11 * 8
     mov si, ffw_s_bests
-    jmp ffw_text
-
-; ffw_card - DI = FFWA_CARD or FFWA_MAT, AX BX CX DX = the card: its edge and its face
-; (or the white edge a picture stands in), its shadow, and the ground in the two
-; corners a shadow leaves
-ffw_card:
-    mov [ffw_cr], ax
-    mov [ffw_cr + 2], bx
-    mov [ffw_cr + 4], cx
-    mov [ffw_cr + 6], dx
-    push di
-    mov di, FFWA_FRAME
-    call ffw_apron.op
-    pop di
-    inc ax
-    inc bx
+    call ffw_text
+    mov al, CBLACK
+    call OSAPI_SET_COLOR
+    pop cx
+    mov ax, [ffw_ox]
+    add cx, ax
     dec cx
-    dec dx
-    cmp di, FFWA_MAT
-    mov di, FFWA_WHITE
-    jne .face
-    mov di, FFWA_RING
-.face:
-    call ffw_apron.op
-    mov si, [ffw_lay]
-    mov si, [si + L_SH]
-    mov ax, si
-    mov cl, 8
-    shr si, cl                  ; SI = a shadow's rows,
-    xor ah, ah
-    mov bp, ax                  ; BP = its pixels across
-    mov ax, [ffw_cr + 4]        ; down the right side: the corner, the shadow
-    mov cx, ax
-    inc ax
-    add cx, bp
-    mov bx, [ffw_cr + 2]
-    mov dx, bx
-    add dx, si
-    dec dx
-    push si
-    mov di, FFWA_PAT
-    call ffw_apron.op
-    pop si
+    add ax, [di + L_RX]
+    add dx, [ffw_oy]
+    add dx, 9
     mov bx, dx
-    inc bx
-    mov dx, [ffw_cr + 6]
-    add dx, si
-    push si
-    mov di, FFWA_BLACK
-    call ffw_apron.op
-    pop si
-    mov ax, [ffw_cr]            ; along the foot: the corner, the shadow
-    mov cx, ax
-    add cx, bp
-    dec cx
-    mov bx, [ffw_cr + 6]
-    inc bx
-    push si
-    mov di, FFWA_PAT
-    call ffw_apron.op
-    pop si
-    mov ax, cx
-    inc ax
-    mov cx, [ffw_cr + 4]
-    mov di, FFWA_BLACK
-    jmp ffw_apron.op
+    call OSAPI_GFX_FILL
+    ret
 
 ffw_apen:   db CWHITE, CWHITE, CBLACK, CBLACK, CYELLOW, CWHITE
 ffw_pat:    times 3 db 0FFh, 0DDh, 0FFh, 077h ; (twelve rows: eight from any of four)
@@ -1197,20 +1179,25 @@ ffw_pic:
     mov ax, [ffw_ox]
     add ax, FFW_PICX
     mov bx, [ffw_oy]
-    add bx, [si + L_PICY]
+    call ffw_picy
     mov si, [si + L_PICW]
     sub si, cx
     jz .whole
     shr si, 1                   ; an EGA's is narrower than the card made for the
-    push cx                     ; Hercules's: in its middle, black at each side
+    push dx                     ; Hercules's: in its middle, black at each side
     push ax
+    mov al, CBLACK
+    call OSAPI_SET_COLOR
+    pop ax
+    add dx, bx
+    dec dx
+    call .side
     add ax, si
+    push ax
     add ax, cx
     call .side
     pop ax
-    call .side
-    pop cx
-    add ax, si
+    pop dx
 .whole:
     mov si, ffw_buf
     call OSAPI_GFX_BLITP
@@ -1225,30 +1212,20 @@ ffw_pic:
     add cx, [si + L_PICW]
     dec cx
     mov bx, [ffw_oy]
-    add bx, [si + L_PICY]
+    call ffw_picy
     mov dx, bx
     add dx, [si + L_PICH]
     dec dx
     call OSAPI_GFX_FILL
 .r:
     ret
-.side:                          ; SI pixels of black at AX, BX, DX rows. Keeps all but CX
-    push ax
-    push bx
-    push dx
-    push ax
-    mov al, CBLACK
-    call OSAPI_SET_COLOR
-    pop ax
+.side:                          ; SI pixels from AX, rows BX to DX. Keeps all
+    push cx
     mov cx, ax
     add cx, si
     dec cx
-    add dx, bx
-    dec dx
     call OSAPI_GFX_FILL
-    pop dx
-    pop bx
-    pop ax
+    pop cx
     ret
 .fit:                           ; a picture is the layout's box at most (a
     cmp dx, [si + L_PICH]       ; table's file is not ours to trust: no other
@@ -1269,9 +1246,16 @@ ffw_pic:
     mov ax, [ffw_ox]
     add ax, FFW_PICX
     mov bx, [ffw_oy]
-    add bx, [si + L_PICY]
+    call ffw_picy
     mov si, ffw_buf
     call OSAPI_GFX_BLIT1
+    ret
+
+; ffw_picy - BX, the content's top, to the picture's: its card's edges in. Keeps the rest
+ffw_picy:
+    add bx, [si + L_EDGE + 2 * FFWE_Y]
+    inc bx
+    inc bx
     ret
 
 ; ffw_thin - a 350-line desktop shows the 480-line picture with every fourth
@@ -1417,14 +1401,14 @@ ffw_lrow:
     mov ax, cx                  ; ground: no pixel twice)
     add ax, [ffw_ox]
     mov cx, ax
+    push ax
     mov ax, FFW_LC
     shl ax, 1
     shl ax, 1
     shl ax, 1
     add cx, ax
     dec cx
-    mov ax, [ffw_ox]            ; (AX: the bar's left again)
-    add ax, [si + L_RX]
+    pop ax                      ; (the bar's left again)
     add dx, [ffw_oy]
     mov bx, dx
     dec dx
@@ -1738,7 +1722,9 @@ ffw_dmd:
     add ax, [si + L_RX]
     sub ax, 8                   ; (the list's margins are its own)
     mov bx, [ffw_oy]
-    add bx, [si + L_DMDY]
+    add bx, [si + L_EDGE + 2 * FFWE_D]
+    inc bx                      ; (its frame, and the lamps' line)
+    inc bx
     pop dx                      ; the rows
     mov si, ffw_band
     mov bp, FFW_DBS
@@ -2258,77 +2244,78 @@ ffw_k_keys:                     ; K
 ; DATA
 ; =============================================================================
 ffw_ltall:                      ; a 480-line desktop: a square pixel
-    dw FFSH_HT, 54, 6, 5, 0201h
-    dw 62, 208, 144, 176
+    dw 6, 5, 0201h
+    dw 208, 144, 176
     dw 81, 11
-    dw 148, 4, 3
-    dw 234, 20, 184, 263
+    dw 4, 3
+    dw 263
     dw 66, 16, 188, 8
-    dw 52, 0404h, ffw_atall
+    dw 52, 4, 4
+    FFW_EDGES 54, 60, 272, 139, 146, 226, 234, 254, 259, 275, FFSH_HT, 154
 ffw_lmid:                       ; 350 lines, and the Hercules's 348
-    dw FFSH_HM, 36, 4, 3, 0101h
-    dw 42, 152, 160, 192
+    dw 4, 3, 0101h
+    dw 152, 160, 192
     dw 57, 10
-    dw 114, 3, 2
-    dw 177, 16, 200, 198
+    dw 3, 2
+    dw 198
     dw 42, 13, 150, 7
-    dw 50, 0203h, ffw_amid
+    dw 50, 3, 2
+    FFW_EDGES 36, 40, 196, 108, 112, 173, 177, 193, 196, 208, FFSH_HM, 170
 ffw_lshort:                     ; 200 lines: a pixel 2.4 tall. A dot is two
-    dw FFSH_HS, 18, 2, 2, 0100h ; rows and both lit: one lit row in two was
+    dw 2, 2, 0100h              ; rows and both lit: one lit row in two was
                                 ; a logo of dashes, too faint to read
-    dw 22, 96, 192, 224
+    dw 96, 192, 224
     dw 34, 9
-    dw 86, 2, 2
-    dw 129, 12, 224, 145
+    dw 2, 2
+    dw 145
     dw 20, 13, 108, 6
-    dw 46, 0203h, ffw_ashort
+    dw 46, 3, 2
+    FFW_EDGES 18, 20, 120, 81, 84, 126, 129, 141, 143, 154, FFSH_HS, 202
 %if ($ - ffw_ltall) != 3 * L_SIZE
  %error "a layout is not L_SIZE"
 %endif
 
-; an apron: the rows of its content and of the marquee, the cards' first row, a shadow's
-; pixels and rows, the picture's card's right side and foot, the list's foot, the
-; read-out's first and last, the buttons', the status card's
+ffw_edges:  dw 0, 6, 602, FFW_W ; every layout's: the content, the cards, and the buttons
+            dw FFW_BX2, FFW_BX2 + FFW_BW2, FFW_BX0, FFW_BX0 + FFW_BW0, FFW_BX1, FFW_BX1 + FFW_BW1
+
 %macro FFWA 5
-    db %1
-    dw %2, %3, %4, %5
+    db %1, %2, %3, %4, %5
 %endmacro
-%macro FFW_APRON 14
-%define %%L (%6 + 13)
-    FFWA FFWA_PAT, 0, %2, FFW_W - 1, %3 - 1
-    FFWA FFWA_PAT, 0, %3, 5, %1 - 1
-    FFWA FFWA_MAT, 6, %3, %6, %7
-    FFWA FFWA_PAT, 6, %7 + %5 + 1, %6 + %4, %1 - 1
-    FFWA FFWA_PAT, %6 + %4 + 1, %3, %%L - 1, %1 - 1
-    FFWA FFWA_CARD, %%L, %3, 601, %8
-    FFWA FFWA_PAT, 602 + %4, %3, FFW_W - 1, %8 + %5
-    FFWA FFWA_PAT, 602, %8 + %5 + 1, FFW_W - 1, %1 - 1
-    FFWA FFWA_PAT, %%L, %8 + %5 + 1, 601, %9 - 1
-    FFWA FFWA_FRAME, %%L, %9, 601, %10
-    FFWA FFWA_YELLOW, %%L + 1, %9 + 1, 600, %10 - 1
-    FFWA FFWA_PAT, %%L, %10 + 1, 601, %11 - 1
-    FFWA FFWA_PAT, %%L, %11, FFW_BX2 - 1, %12
-    FFWA FFWA_PAT, FFW_BX2 + FFW_BW2, %11, FFW_BX0 - 1, %12
-    FFWA FFWA_PAT, FFW_BX0 + FFW_BW0, %11, FFW_BX1 - 1, %12
-    FFWA FFWA_PAT, FFW_BX1 + FFW_BW1, %11, 601, %12
-    FFWA FFWA_PAT, %%L, %12 + 1, 601, %13 - 1
-    FFWA FFWA_RING, FFW_BX1 - 1, %11 - 1, FFW_BX1 + FFW_BW1, %12 + 1
-    FFWA FFWA_WHITE, %%L + 1, %13 + 1, 600, %14 - 1
-    FFWA FFWA_FRAME, %%L, %13, 601, %14
-    FFWA FFWA_PAT, %%L, %14 + 1, 601, %1 - 1
+%macro FFWA_CARD 6              ; a card's edge and its shadow, and the ground in the two
+    FFWA FFWA_FRAME, %1, FFWE_Y, %2, %3 ; corners a shadow leaves: its left, right, foot,
+    FFWA FFWA_PAT, %2, FFWE_Y, %5, FFWE_Y + FFWE_SH ; and its left's, right's and foot's shadow
+    FFWA FFWA_BLACK, %2, FFWE_Y + FFWE_SH, %5, %6
+    FFWA FFWA_PAT, %1, %3, %4, %6
+    FFWA FFWA_BLACK, %4, %3, %2, %6
 %endmacro
-ffw_atall:
-    FFW_APRON FFSH_HT, 54, 60, 4, 4, 153, 271, 138, 146, 225, 234, 253, 259, 274
-    FFWA FFWA_FRAME, 168, 62, 599, 136 ; (a card's second rule, where there are rows for it)
-    FFWA FFWA_BLACK, 176, 76, 591, 76
+ffw_owhite:                     ; the options' page
+    FFWA FFWA_WHITE, FFWE_0, FFWE_M, FFWE_W, FFWE_H
     db 0
-ffw_amid:
-    FFW_APRON FFSH_HM, 36, 40, 3, 2, 169, 195, 107, 112, 172, 177, 192, 196, 207
-    FFWA FFWA_BLACK, 192, 54, 591, 54
-    db 0
-ffw_ashort:
-    FFW_APRON FFSH_HS, 18, 20, 3, 2, 201, 119, 80, 84, 125, 129, 140, 143, 153
-    FFWA FFWA_BLACK, 224, 31, 591, 31
+ffw_alist:
+    FFWA FFWA_PAT, FFWE_0, FFWE_M, FFWE_W, FFWE_Y
+    FFWA FFWA_PAT, FFWE_0, FFWE_Y, FFWE_L, FFWE_H
+    FFWA_CARD FFWE_L, FFWE_P, FFWE_PB, FFWE_L + FFWE_SH, FFWE_P + FFWE_SH, FFWE_PB + FFWE_SH ; the picture's
+    FFWA FFWA_EDGE + FFWA_IN, FFWE_L, FFWE_Y, FFWE_P, FFWE_PB
+    FFWA FFWA_PAT, FFWE_L, FFWE_PB + FFWE_SH, FFWE_P + FFWE_SH, FFWE_H
+    FFWA FFWA_PAT, FFWE_P + FFWE_SH, FFWE_Y, FFWE_C, FFWE_H
+    FFWA_CARD FFWE_C, FFWE_R, FFWE_LB, FFWE_C + FFWE_SH, FFWE_R + FFWE_SH, FFWE_LB + FFWE_SH ; the list's
+    FFWA FFWA_WHITE + FFWA_IN, FFWE_C, FFWE_Y, FFWE_R, FFWE_LB
+    FFWA FFWA_FRAME + FFWA_IN2, FFWE_C, FFWE_Y, FFWE_R, FFWE_LB
+    FFWA FFWA_PAT, FFWE_R + FFWE_SH, FFWE_Y, FFWE_W, FFWE_LB + FFWE_SH
+    FFWA FFWA_PAT, FFWE_R, FFWE_LB + FFWE_SH, FFWE_W, FFWE_H
+    FFWA FFWA_PAT, FFWE_C, FFWE_LB + FFWE_SH, FFWE_R, FFWE_D
+    FFWA FFWA_FRAME, FFWE_C, FFWE_D, FFWE_R, FFWE_DB ; the read-out's
+    FFWA FFWA_YELLOW + FFWA_IN, FFWE_C, FFWE_D, FFWE_R, FFWE_DB
+    FFWA FFWA_PAT, FFWE_C, FFWE_DB, FFWE_R, FFWE_B
+    FFWA FFWA_PAT, FFWE_C, FFWE_B, FFWE_B2, FFWE_BB ; between the buttons
+    FFWA FFWA_PAT, FFWE_B2E, FFWE_B, FFWE_B0, FFWE_BB
+    FFWA FFWA_PAT, FFWE_B0E, FFWE_B, FFWE_B1, FFWE_BB
+    FFWA FFWA_PAT, FFWE_B1E, FFWE_B, FFWE_R, FFWE_BB
+    FFWA FFWA_PAT, FFWE_C, FFWE_BB, FFWE_R, FFWE_S
+    FFWA FFWA_EDGE + FFWA_OUT, FFWE_B1, FFWE_B, FFWE_B1E, FFWE_BB ; between Play and its ring
+    FFWA FFWA_FRAME, FFWE_C, FFWE_S, FFWE_R, FFWE_SB ; the status line's
+    FFWA FFWA_WHITE + FFWA_IN, FFWE_C, FFWE_S, FFWE_R, FFWE_SB
+    FFWA FFWA_PAT, FFWE_C, FFWE_SB, FFWE_R, FFWE_H
     db 0
 
 ffw_s_logo: db 'FLOPPY FLIPPER', 0
@@ -2352,7 +2339,7 @@ ffw_s_read: db 'Reading the disk...                            ', 0
  %error "a sentence's 47 characters: the CGA's card holds no more"
 %endif
 ffw_s_needs: db 'Reload tables needs '
-ffw_s_need: db '000K free: there is '
+ffw_s_need: db '000K free, has '
 ffw_s_has:  db '000K', 0
 ffw_s_bests: db 'Best score', 0
 ffw_msgs:   dw ffw_m1, ffw_m2, ffw_m3, ffw_m4, ffw_m5, ffw_m6, ffw_m7
@@ -2364,7 +2351,7 @@ ffw_m2:     db "Put the game's own disk in, then Reload tables", 0
 ffw_m3:     db 'No disk to read: put one in, then Reload tables', 0
 ffw_m4:     db 'A table here is damaged, or of another version', 0
 ffw_m5:     db "Scores are written when the game's disk is back", 0
-ffw_m6:     db "Scores not saved! Game's disk in, close again", 0
+ffw_m6:     db "Scores unsaved! Game's disk in, close again", 0
 ffw_m7:     db 'The game could not be read off its disk', 0
 ffw_s_nodisp: db 'No display here can run the game.', 0
 ffw_s_last: db 'LAST', 0
@@ -2517,7 +2504,6 @@ ffw_abon:   db 0
 ffw_dirty:  db 0                ; a setting changed since the last write
 ffw_lc:     dw 0                ; the layout's list, in characters, and read-out, in dots
 ffw_dc:     dw 0
-ffw_cr:     times 4 dw 0        ; the card being drawn
 ffw_row:    times FFW_LCMAX + 2 db 0 ; a list row, a sentence
 ffw_nbuf:   times 16 db 0
     align 2, db 0
