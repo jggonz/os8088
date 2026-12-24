@@ -82,7 +82,7 @@
       const ctx = this.ctx = new A({latencyHint: "interactive"});
       ctx.resume?.();
       says();
-      const src = "const L=(" + window.FlipSoundLib + ")();registerProcessor('flip',class extends AudioWorkletProcessor{constructor(o){super();this.e=new L.Engine(sampleRate,o.processorOptions);this.port.onmessage=m=>{if(m.data[0]==='end')this.z=1;else this.e.op(m.data)}}process(i,o){this.e.render(o[0][0]);return !this.z}})";
+      const src = "const L=(" + window.FlipSoundLib + ")();registerProcessor('flip',class extends AudioWorkletProcessor{constructor(o){super();this.e=new L.Engine(sampleRate,o.processorOptions);if(o.processorOptions.tell)this.e.tell=w=>this.port.postMessage(w);this.port.onmessage=m=>{if(m.data[0]==='end')this.z=1;else this.e.op(m.data)}}process(i,o){this.e.render(o[0][0]);return !this.z}})";
       try {
         try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([src], {type: "text/javascript"}))); }
         catch { await ctx.audioWorklet.addModule("data:text/javascript;base64," + btoa(src)); }
@@ -94,9 +94,10 @@
       if (!this.how) return;
       if (this.node) { this.send(["end"]); this.node.disconnect(); this.node = this.send = null; }
       if (!game) return;
-      const m = data[id].music, o = {snd: b64(m.snd), songs: Object.fromEntries(Object.entries(m.songs).map(([k, v]) => [k, b64(v)]))}, ctx = this.ctx;
-      if (this.how === "worklet") { const n = this.node = new AudioWorkletNode(ctx, "flip", {numberOfInputs: 0, outputChannelCount: [1], processorOptions: o}); this.send = q => n.port.postMessage(q); }
-      else { const e = new (window.FlipSoundLib().Engine)(ctx.sampleRate, o), n = this.node = ctx.createScriptProcessor(1024, 0, 1); n.onaudioprocess = ev => e.render(ev.outputBuffer.getChannelData(0)); this.send = q => { if (q[0] !== "end") e.op(q); }; }
+      const m = data[id].music, o = {snd: b64(m.snd), songs: Object.fromEntries(Object.entries(m.songs).map(([k, v]) => [k, b64(v)])), tell: !!game.hears}, ctx = this.ctx, g = game;
+      const told = w => g.hears(w, performance.now() + 1000 * (ctx.outputLatency || ctx.baseLatency || 0));     // (where the song is, and when that is heard)
+      if (this.how === "worklet") { const n = this.node = new AudioWorkletNode(ctx, "flip", {numberOfInputs: 0, outputChannelCount: [1], processorOptions: o}); n.port.onmessage = m => told(m.data); this.send = q => n.port.postMessage(q); }
+      else { const e = new (window.FlipSoundLib().Engine)(ctx.sampleRate, o); if (o.tell) e.tell = told; const n = this.node = ctx.createScriptProcessor(1024, 0, 1); n.onaudioprocess = ev => e.render(ev.outputBuffer.getChannelData(0)); this.send = q => { if (q[0] !== "end") e.op(q); }; }
       this.node.connect(ctx.destination);
       for (const q of [["on", this.on], ["arm", this.arm], ...game.tune()]) this.send(q);
       if (still()) this.send(["pause", true]);
