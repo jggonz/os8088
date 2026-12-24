@@ -28347,6 +28347,12 @@ SOAK += (
           "figures before the disk is touched, holds nothing, says it again, "
           "and the window closes (FLIPPER-SPEC 23, 31)",
           (("cga", 20),))
+    + [Row("flipper-middle", "soak", py("tests/flipper/ffmid.py"), 2,
+           "Is every line that says it is in the middle there by its dots, on "
+           "every flipper table, and has a page with a score the one frame "
+           "(FLIPPER-SPEC 107)? Red with ffdmd.py's middle() going by fours "
+           "again. Host only",
+           needs=("numpy", "pil"))]
     + [Row("flipper-coverage", "soak", py("tests/flipper/ffgaps.py"), 45,
            "Do the traces' and the staged scripts between them meet every "
            "event, award and state of both flipper tables, and every condition "

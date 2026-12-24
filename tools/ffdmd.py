@@ -241,6 +241,50 @@ def text_onto(dots, s, col, row, shade=3):
     return dots
 
 
+# A LINE IN THE MIDDLE, AS THE OWNER WANTS IT (FLIPPER-SPEC 107), for every table: by its
+# own width in dots, with the figures it has now. middle() is the rule, and the engine's
+# lines, the page runner (tools/ffpages.py), the tables' own drawers and the browser page
+# are held to it. The rows are the frame of a page with a score. Nothing here is read
+# from the engine (apps/flipper/ffabi.inc FFW_Y*, ffdmd.inc fd_place).
+Y_SCORE, Y_TOP, Y_RULE, Y_A, Y_B, Y_CLOCK = 1, 2, 9, 11, 17, 23
+BANDS = {"score": (1, 8), "rule": (9, 10), "line A": (11, 16), "line B": (17, 22), "clock": (23, 24)}
+
+
+def middle(n, pitch):
+    """The first dot of n characters, `pitch` dots each and the last of them a gap: as many
+    dots free on one side as on the other but for one, and of two such places the even one."""
+    free = 64 - (pitch * n - 1)
+    x = free // 2 + free // 2 % 2
+    assert free < 0 or abs(x - (free - x)) <= 1, (n, pitch)
+    return x
+
+
+def line_onto(dots, s, row, shade=3, big=False):
+    """One of the engine's lines, in the middle. The blanks round it are not its; '_' is one that is."""
+    s, pitch, high = s.strip(" "), 6 if big else 4, 7 if big else 5
+    assert len(s) <= (10 if big else 16), s
+    x0 = 4 if big and len(s) == 10 else middle(len(s), pitch)     # (a score from 10,000,000 up: a dot and a half off)
+    for k, ch in enumerate(s):
+        g = glyph(ch) if big else [sum(1 << (4 - x) for x in range(3) if r >> (6 - 2 * x) & 3) for r in glyph3(ch)]
+        for y in range(high):
+            for x in range(pitch - 1):
+                if g[y] >> (4 - x) & 1:
+                    dots[row + y][x0 + pitch * k + x] = shade
+    return dots
+
+
+def page(big="", a="", b="", clock=0, top=None):
+    """The engine's display as 24 rows of dots: the score or the letters (or `top`, small, in their
+    place), the rule, two lines of words, so many dots of the mode's clock."""
+    d = [[0] * 64 for _ in range(24)]
+    line_onto(d, big, Y_SCORE, 3, True) if top is None else line_onto(d, top, Y_TOP)
+    d[Y_RULE][2:62] = [1] * 60
+    line_onto(d, a, Y_A, 3)
+    line_onto(d, b, Y_B, 2)
+    d[Y_CLOCK][2:2 + clock] = [3] * clock
+    return d
+
+
 # ------------------------------------------------------------- the canvas ----
 def pack(dots):
     """1536 dots (0..3, row-major) -> the 384-byte canvas."""

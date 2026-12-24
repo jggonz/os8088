@@ -88,6 +88,10 @@
   }
 
   /* A DISPLAY'S 64 x 24 dots, a level 0 to 3 each. A font is {character: "row/row/..." of 0 and 1}. */
+  /* A LINE IN THE MIDDLE (FLIPPER-SPEC 107): the first dot of `n` letters of `pitch` dots, the last of them a gap - as many dots free
+   * on one side as on the other but for one, on the even dot of two as near. Every table's, and the game's own rule (tools/ffdmd.py). */
+  const middle = (n, pitch) => { const x = Math.max(0, 65 - n * pitch >> 1); return x + x % 2; };
+  const FRAME = {score: 1, top: 2, rule: 9, a: 11, b: 17, clock: 23};      // the rows of a page with a score, every table's
   class Dots {
     constructor() { this.d = new Uint8Array(1536); }
     clear() { this.d.fill(0); }
@@ -104,9 +108,9 @@
         if (e.blink === (lit ? "off" : "on")) continue;
         const L = e.level === undefined ? 3 : e.level;
         if (e.op === "text") {
-          const s = e.s.replace(/{(\w+)}/g, (q, k) => { if (v[k] === undefined) throw Error("the page " + P.name + " has no figure " + k); return v[k]; }), w = (e.font === "3x5" ? 4 : 6) * s.length - 1;
+          const s = e.s.replace(/{(\w+)}/g, (q, k) => { if (v[k] === undefined) throw Error("the page " + P.name + " has no figure " + k); return v[k]; }), pitch = e.font === "3x5" ? 4 : 6, w = pitch * s.length - 1;
           if (w > 64) wide.push(s);
-          this.text(fonts[e.font], s, e.align === "right" ? 63 - w : e.align === "center" ? Math.max(0, 64 - w >> 3) * 4 : e.x, e.y, L);
+          this.text(fonts[e.font], s, e.align === "right" ? 63 - w : e.align === "center" ? middle(s.length, pitch) : e.x, e.y, L);
         } else if (e.op === "box") { if (e.upto === undefined || e.step <= v[e.upto]) this.box(e.x, e.y, e.w, e.h, L); }
         else if (e.op === "frame") frame(e.x, e.y, e.w, e.h, L);
         else if (e.op === "sprite") this.pic(sprites[e.name], e.x, e.y);
@@ -190,5 +194,5 @@
     put(0, 23, [2, ...d.foot]);
     put(35, 23, [2, ...codes(String(n + 1).padStart(2) + "/" + String(d.pages.length).padEnd(2))]);
   }
-  root.FlipKit = {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, lampShow, helpPages, helpKeys, helpDraw};
+  root.FlipKit = {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, middle, FRAME, lampShow, helpPages, helpKeys, helpDraw};
 })(typeof window !== "undefined" ? window : globalThis);

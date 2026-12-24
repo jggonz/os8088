@@ -357,7 +357,8 @@
       if (e.op === "text") {
         const s = e.s.replace(/{(\w+)}/g, (q, k) => v[k]), w = e.font === "3x5" ? 4 * s.length - 1 : 6 * s.length - 1;
         if (w > 64) (this.wide || (this.wide = {}))[s] = 1;
-        text(e.font, s, e.align === "right" ? 63 - w : e.align === "center" ? Math.max(0, 64 - w >> 3) * 4 : e.x, e.y, L);
+        const mid = Math.max(0, 64 - w >> 1);     // (in the middle, on the even dot of two as near: FLIPPER-SPEC 107)
+        text(e.font, s, e.align === "right" ? 63 - w : e.align === "center" ? mid + mid % 2 : e.x, e.y, L);
       } else if (e.op === "box") { if (e.upto === undefined || e.step <= v[e.upto]) box(e.x, e.y, e.w, e.h, L); }
       else if (e.op === "frame") frame(e.x, e.y, e.w, e.h, L);
       else if (e.op === "sprite") pic(this.sprites[e.name], e.x, e.y);

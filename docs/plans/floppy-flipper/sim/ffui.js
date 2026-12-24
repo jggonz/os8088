@@ -37,14 +37,15 @@
   var PL_SNAP = 4;             // steps a pose of the plunger's way back shows after the launch: two poses, 8 steps
   /* THE SKILL SHOT'S PAGE (sim/DISPLAY-SKILL.md is the rule and the dots, written for the engine to port):
    * rows 16 to 23 of the lower display, three cells of 16 dots from x = 8, each one of these six. A dot is
-   * a level 0 to 3, the clips' levels (CLIP_SHADE). */
+   * a level 0 to 3, the clips' levels (CLIP_SHADE). A cell's first row is dark: in the game the words stand
+   * right above it (FLIPPER-SPEC 107). */
   var SKILL_X = 8, SKILL_Y = 16;
   var SKILL_CELL = {
-    hollow: ["0001111111111000", "0010000000000100", "0010000000000100", "0010000000000100",
+    hollow: ["0000000000000000", "0001111111111000", "0010000000000100", "0010000000000100",
              "0010000000000100", "0010000000000100", "0010000000000100", "0001111111111000"],
-    bright: ["0003333333333000", "0033333333333300", "0033333333333300", "0033333333333300",
+    bright: ["0000000000000000", "0003333333333000", "0033333333333300", "0033333333333300",
              "0033333333333300", "0033333333333300", "0033333333333300", "0003333333333000"],
-    dim:    ["0003333333333000", "0031111111111300", "0031111111111300", "0031111111111300",
+    dim:    ["0000000000000000", "0003333333333000", "0031111111111300", "0031111111111300",
              "0031111111111300", "0031111111111300", "0031111111111300", "0003333333333000"]
   };
   var SKILL_BALL = ["0330", "3333", "3333", "0330"];        // the aim: rows 2 to 5 of a cell, its dots 6 to 9

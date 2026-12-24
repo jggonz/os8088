@@ -70,8 +70,7 @@ def packed(rows, x, under=()):
 
 
 def place(n, big, align, x):
-    w = 6 * n - 1 if big else 4 * n - 1
-    return x if align is None else 63 - w if align == "right" else (W - w) // 8 * 4
+    return x if align is None else 64 - (6 if big else 4) * n if align == "right" else ffdmd.middle(n, 6 if big else 4)
 
 
 def over(rows, text, x, y, level):

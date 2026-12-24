@@ -153,11 +153,13 @@ FFV_DSHOW   equ 9               ; THE DISPLAY, once a frame, before FFV_ROWS
                                 ; -> AL = ffdmd's fd_play (0 no clip), AH =
                                 ; the rows still waiting, both displays
 FFV_DTEXT   equ 10              ; AL = a line, AH = its shade (1..3), ES:SI =
-                                ; its characters: onto the text layer, only
-                                ; what changed (FLIPPER-SPEC 29). Line 0 is
-                                ; FFW_LINE characters of the 5 x 7 font (the
-                                ; score); lines 1 and 2 are FFW_COLS of the
-                                ; 3 x 5. AL = 3: the mode's clock, CX of its
+                                ; FFW_COLS characters: onto the text layer,
+                                ; only what changed (FLIPPER-SPEC 29), and IN
+                                ; THE MIDDLE by its own dots, wherever it is
+                                ; among blanks ('_' is a blank that counts:
+                                ; 107). Line 0 is FFW_LINE at most of the
+                                ; 5 x 7 font (the score); lines 1 and 2 are of
+                                ; the 3 x 5. AL = 3: the mode's clock, CX of its
                                 ; FFW_BAR dots lit (nothing at ES:SI)
                                 ; AL = 4: dot rows 16 to 23 as they are to
                                 ; be, 16 canvas bytes each at ES:SI (the skill
@@ -476,6 +478,13 @@ FFW_LINE    equ 10              ; characters of the score's line (5 x 7 on 6)
 FFW_COLS    equ 16              ; ...and of a line of words (3 x 5 on 4): an
                                 ; objective or a message is two of these
 FFW_BAR     equ 60              ; dots of the mode's clock (FFV_DTEXT, AL = 3)
+; WHERE THEY LIE of the 24 dot rows (FLIPPER-SPEC 107), each its first row
+FFW_YSCORE  equ 1               ; the score's line, seven rows
+FFW_YTOP    equ 2               ; ...five of small letters in the middle of them
+FFW_YRULE   equ 9
+FFW_YA      equ 11              ; the two lines of words, five rows each
+FFW_YB      equ 17
+FFW_YBAR    equ 23              ; the mode's clock, one row
 ; the clips, in the blob's order (tools/fftable.py CLIPS, which the tool
 ; holds to these), and ffeng.asm's ffe_cliprk: which of two asked for in one
 ; step is shown (sim/CLIPS-RULE.md's table)

@@ -777,8 +777,8 @@ def gameover():
 # A page is a list of elements, drawn in order, and kscenes.json is that list:
 # what is below draws the previews from the JSON's own data and nothing else.
 #   text   font "3x5" (pitch 4) or "5x7" (pitch 6), x, y the top left dot, s
-#          the words with {FIGURES}, level; align "center" (the left edge on
-#          a multiple of four) or "right" (ending at column 62); `blink` "on" or "off" shows it in
+#          the words with {FIGURES}, level; align "center" (in the middle by its
+#          dots: FLIPPER-SPEC 107) or "right" (ending at column 62); `blink` "on" or "off" shows it in
 #          one half of the lamps' blink only
 #   box    x, y, w, h, level; `upto` and `step`: only if the value `upto` is
 #          `step` or more                frame  the same, an outline
@@ -793,11 +793,14 @@ def T(s, x, y, level=3, font="3x5", **k):
 
 
 def mid(s, y, level=3, font="3x5", **k):
-    """A centred line, its left edge snapped to a canvas byte (four dots)."""
+    """A line in the middle by its own dots, with the figures it has (ffdmd.py middle())."""
     return T(s, None, y, level, font, align="center", **k)
 
 
-SCORE = [mid("{SCORE}", 0, 3, "5x7"), dict(op="box", x=2, y=8, w=60, h=1, level=1)]
+# THE FRAME of a page with a score (FLIPPER-SPEC 107), every table's: ffdmd.py has its rows
+Y0, YR, YA, YB, YC = ffdmd.Y_SCORE, ffdmd.Y_RULE, ffdmd.Y_A, ffdmd.Y_B, ffdmd.Y_CLOCK
+RULE = dict(op="box", x=2, y=YR, w=60, h=1, level=1)
+SCORE = [mid("{SCORE}", Y0, 3, "5x7"), RULE]
 UP, LOW, ANY = "upper", "lower", "either"
 SPRITES = {
     "ball9": ["..33333..", ".3322233.", "332222223", "322222223", "322222222", "322222221", "332222211", ".3322211.", "..32111.."],
@@ -839,8 +842,8 @@ def page(name, group, display, when, until, els, note="", **ex):
 
 
 page("anykey", "waiting", LOW, "SERVE: the ball lies on the keyboard", "LAUNCH (the clip)",
-     SCORE[:1] + [dict(op="sprite", name="key", x=26, y=8, blink="on"), dict(op="sprite", name="keydown", x=26, y=8, blink="off"),
-                  T("PRESS", 4, 10), T("ANY", 28, 10, 3, blink="on"), T("ANY", 28, 10, 0, blink="off"), T("KEY", 44, 10),
+     SCORE[:1] + [dict(op="sprite", name="key", x=26, y=9, blink="on"), dict(op="sprite", name="keydown", x=26, y=9, blink="off"),
+                  T("PRESS", 4, 11), T("ANY", 28, 11, 3, blink="on"), T("ANY", 28, 11, 0, blink="off"), T("KEY", 44, 11),
                   mid("BALL {BALL} OF {BALLS}", 19, 2)],
      "The ANY key goes down and up at the lamps' blink. No rule: the key's frame stands where it was.", SCORE="188,400", BALL="2", BALLS="3")
 page("onbus", "waiting", UP, "ONBUS: the ball rides the bus, from the launch, a slot or the drive", "OFFBUS",
@@ -855,41 +858,41 @@ page("laststop", "waiting", UP, "ONBUS, the fourth turn: it is about to drop by 
 for _i, _c in enumerate(CARDS):
     for _l in range(3):
         _a, _b = CARD_WORDS[_c][_l]
-        _x = [dict(op="box", x=44 + 7 * k, y=1, w=6, h=5, level=3 if k <= _l else 1, **({"blink": "on"} if k == _l else {}))
+        _x = [dict(op="box", x=44 + 7 * k, y=Y0 + 1, w=6, h=5, level=3 if k <= _l else 1, **({"blink": "on"} if k == _l else {}))
               for k in range(3)]
         page("%s%d" % (_c.lower(), _l + 1), "a card", UP, "CARD(%d), the slot now at %d" % (_i, _l + 1), "3 s",
-             [T(_c, 0, 0, 3, "5x7")] + _x + [SCORE[1], mid(_a, 11), mid(_b, 18, 2)],
+             [T(_c, 0, Y0, 3, "5x7")] + _x + [RULE, mid(_a, YA), mid(_b, YB, 2)],
              ("On a CGA the first line is %s; on a Hercules, %s." % (VIDEO_ON["cga"][_l], VIDEO_ON["herc"][_l])) if _c == "VIDEO" else "")
 page("cardfull", "a card", UP, "CARDFULL(i)", "2 s",
-     [T("{CARD}", 0, 0, 3, "5x7")] + [dict(op="box", x=44 + 7 * k, y=1, w=6, h=5, level=3) for k in range(3)] +
-     [SCORE[1], mid("{CARD} OK", 11), mid("{POINTS}", 18, 2)],
+     [T("{CARD}", 0, Y0, 3, "5x7")] + [dict(op="box", x=44 + 7 * k, y=Y0 + 1, w=6, h=5, level=3) for k in range(3)] +
+     [RULE, mid("{CARD} OK", YA), mid("{POINTS}", YB, 2)],
      "Not while a program or BOOT runs, whose page it would cover: the slot's lamps and the sound say it then. Nor `needparts`.",
      CARD="SOUND", POINTS="5,000")
 page("needparts", "a card", UP, "NEEDPARTS: slot in bits 0 to 3, how many are missing in bits 4 to 7", "2 s",
-     SCORE + [mid("{CARD} CARD", 10), mid("NEEDS {N} PART{S}", 16, 2, blink="on"), mid("NEEDS {N} PART{S}", 16, 1, blink="off")],
+     SCORE + [mid("{CARD} CARD", YA), mid("NEEDS {N} PART{S}", YB, 2, blink="on"), mid("NEEDS {N} PART{S}", YB, 1, blink="off")],
      SCORE="51,700", CARD="MEMORY", N=2, S="S")
 for _i, (_big, _sm, _do, _ic, _two) in enumerate(PROGRAMS):
     page("load%d" % (_i + 1), "a program starts", LOW, "PROGRAM(%d), as the `disk` clip ends" % (_i + 1), "2.5 s, or ONBUS",
-         [T(_big, 0, 0, 3, "5x7"), SCORE[1], dict(op="sprite", name=_ic, x=1, y=11), T(_two[0], 16, 11), T(_two[1], 16, 18)])
+         [T(_big, 0, 0, 3, "5x7"), dict(RULE, y=8), dict(op="sprite", name=_ic, x=1, y=11), T(_two[0], 16, 11), T(_two[1], 16, 18)])
     _extra = []
     if _big == "RECALC":
-        _extra = [dict(op="bar", x=50, y=16, w=11, h=5, value="SLOTS", max=3, level=3, ground=1, seg=[3, 1])]
+        _extra = [dict(op="bar", x=50, y=YB, w=11, h=5, value="SLOTS", max=3, level=3, ground=1, seg=[3, 1])]
     page("run%d" % (_i + 1), "a program runs", ANY, "from PROGRAM(%d)'s page until PROGEND" % (_i + 1), "PROGEND",
-         SCORE + [T("A>" + _sm, 0, 10), T("{SECS}", 56, 10), T(_do, 0, 16, 2)] + _extra +
-         [dict(op="bar", x=2, y=22, w=60, h=2, value="SECS", max=25, level=3, ground=1)],
+         SCORE + [T("A>" + _sm, 0, YA), T("{SECS}", 56, YA), T(_do, 0, YB, 2)] + _extra +
+         [dict(op="bar", x=2, y=YC, w=60, h=1, value="SECS", max=25, level=3, ground=1)],
          "", SCORE="268,150", SECS=[21, 17, 12, 8, 4][_i], SLOTS=2)
-page("total", "a program runs", ANY, "RECALC: the third slot, its 30,000", "2 s", SCORE + [mid("RECALC TOTAL", 10), mid("{POINTS}", 16, 3, blink="on")],
+page("total", "a program runs", ANY, "RECALC: the third slot, its 30,000", "2 s", SCORE + [mid("RECALC TOTAL", YA), mid("{POINTS}", YB, 3, blink="on")],
      SCORE="318,150", POINTS="35,000")
-page("progend", "a program runs", ANY, "PROGEND", "2 s", SCORE + [mid("A>{PROGRAM}", 10), mid("{POINTS}", 16, 2)],
+page("progend", "a program runs", ANY, "PROGEND", "2 s", SCORE + [mid("A>{PROGRAM}", YA), mid("{POINTS}", YB, 2)],
      SCORE="318,150", PROGRAM="MEMTEST", POINTS="38,000")
 page("sysdisk", "the boot", ANY, "PROGEND with all five run and VIDEO at 3, and then as the objective", "DISK",
      SCORE + [dict(op="sprite", name="disk", x=1, y=11), T("SYSTEM DISK", 16, 11, blink="on"), T("SHOOT DRIVE", 16, 18, 2)],
      SCORE="702,900")
 page("bootrun", "the boot", ANY, "from the `boot` clip's end, 40 s", "PROGEND",
-     SCORE + [T("OS8088 IS UP", 0, 10), T("{SECS}", 56, 10), T("ALL X10", 0, 16, 2), T("{KB}K", 63, 16, 3, align="right"),
-              dict(op="bar", x=2, y=22, w=42, h=2, value="KB", max=640, level=2, ground=1),
-              dict(op="box", x=45, y=21, w=1, h=3, level=3),
-              dict(op="bar", x=47, y=22, w=17, h=2, value="PAST", max=384, level=3, ground=0)],
+     SCORE + [T("OS8088 IS UP", 0, YA), T("{SECS}", 56, YA), T("ALL X10", 0, YB, 2), T("{KB}K", 63, YB, 3, align="right"),
+              dict(op="bar", x=2, y=YC, w=42, h=1, value="KB", max=640, level=2, ground=1),
+              dict(op="box", x=45, y=YC - 1, w=1, h=2, level=3),
+              dict(op="bar", x=47, y=YC, w=17, h=1, value="PAST", max=384, level=3, ground=0)],
      "The bar is the memory's, not the clock's: 640K is the post at column 45 and it is past it. KB climbs with every "
      "shot from 640 toward 1024, and PAST is KB less 640.", SCORE="1,944,000", SECS=23, KB=832, PAST=192)
 page("memory", "memory", ANY, "CHIP(i)", "2 s after the last chip",
@@ -899,12 +902,12 @@ page("memory", "memory", ANY, "CHIP(i)", "2 s after the last chip",
      "its own. CHIPS is 16 and the chips out; KB is 16 times that. The score is off for as long as this is up.",
      KB=448, LEFT=12, NEXT=4, CHIPS=28)
 page("turbo", "heat", ANY, "TURBOON; it takes turns with the objective while Turbo is on, and stays from 75", "TURBOOFF",
-     SCORE + [mid("TURBO  ALL X2", 10), T("HEAT", 0, 17, 2),
-              dict(op="bar", x=19, y=16, w=43, h=7, value="HEAT", max=100, level=3, ground=1, seg=[3, 1])],
+     SCORE + [mid("TURBO  ALL X2", YA), T("HEAT", 0, YB + 1, 2),
+              dict(op="bar", x=19, y=YB, w=43, h=7, value="HEAT", max=100, level=3, ground=1, seg=[3, 1])],
      "Eleven cells. From 80 the word is HOT! and blinks.", SCORE="401,300", HEAT=60)
 page("hot", "heat", ANY, "HOT: it has tripped out; after 3 s it takes turns with the objective", "the bar is empty", SCORE +
-     [mid("OVERHEATED", 10, blink="on"), mid("QUARTER SCORES", 16, 2),
-      dict(op="bar", x=2, y=22, w=60, h=2, value="HEAT", max=100, level=3, ground=1)],
+     [mid("OVERHEATED", YA, blink="on"), mid("QUARTER SCORES", YB, 2),
+      dict(op="bar", x=2, y=YC, w=60, h=1, value="HEAT", max=100, level=3, ground=1)],
      "Every shot pays a quarter until the bar is empty.", SCORE="433,800", HEAT=88)
 page("pc", "a hit", ANY, "PCHIT, PC(k)", "1.5 s",
      [T("{OP}", 0, 1, 3, "5x7"), T("{POINTS}", 0, 11, 3), T("CPU", 0, 18, 2)] +
@@ -914,32 +917,32 @@ page("pc", "a hit", ANY, "PCHIT, PC(k)", "1.5 s",
      OP="JMP", POINTS="10,000", STEP=3)
 page("bug", "a hit", ANY, "BUG", "2 s", [dict(op="sprite", name="bug", x=3, y=6), T("BUG CAUGHT", 20, 3), T("{POINTS}", 20, 10, 3),
      T("SWITCH LIT", 20, 17, 2)], "The last line only if SWITCHLIT came with it.", POINTS="10,000")
-page("switch", "a hit", LOW, "SWITCH", "2 s", SCORE + [mid("BIG RED SWITCH", 10), mid("BACK ON", 16, 2)], SCORE="96,200")
-page("shut", "a hit", LOW, "DRIVESHUT", "1.5 s", SCORE + [mid("DRIVE NOT READY", 10), mid("FIT A DISK CARD", 16, 2)], SCORE="22,100")
+page("switch", "a hit", LOW, "SWITCH", "2 s", SCORE + [mid("BIG RED SWITCH", YA), mid("BACK ON", YB, 2)], SCORE="96,200")
+page("shut", "a hit", LOW, "DRIVESHUT", "1.5 s", SCORE + [mid("DRIVE NOT READY", YA), mid("FIT A DISK CARD", YB, 2)], SCORE="22,100")
 page("next", "waiting", ANY, "play with no program on: the objective", "a message or a program",
-     SCORE + [mid("FILL THE SLOT", 10, 3), mid("{CARD}", 16, 2)], SCORE="51,700", CARD="MEMORY")
+     SCORE + [mid("FILL THE SLOT", YA, 3), mid("{CARD}", YB, 2)], SCORE="51,700", CARD="MEMORY")
 page("drivelit", "waiting", ANY, "no program on, the drive open and lit: the objective, by turns with `next` (alone when no card can be bought)", "DISK",
-     SCORE + [mid("SHOOT DRIVE A", 10), mid("RUN {PROGRAM}", 16, 2)], SCORE="51,700", PROGRAM="BENCHMARK")
+     SCORE + [mid("SHOOT DRIVE A", YA), mid("RUN {PROGRAM}", YB, 2)], SCORE="51,700", PROGRAM="BENCHMARK")
 page("findparts", "waiting", ANY, "no program on, no card can be bought and the drive is not lit: the objective", "a part",
-     SCORE + [mid("EARN PARTS", 10), mid("BUG CHIPS CPU", 16, 2)], SCORE="51,700")
+     SCORE + [mid("EARN PARTS", YA), mid("BUG CHIPS CPU", YB, 2)], SCORE="51,700")
 page("status", "waiting", ANY, "takes turns with the objective, 4 s and 2 s", "",
-     SCORE + [T("BALL {BALL}", 0, 10), T("{KB}K", 63, 10, 3, align="right"), T("HIGH {HIGH}", 0, 16, 2)], SCORE="51,700", BALL=2, KB=352, HIGH="640,000")
+     SCORE + [T("BALL {BALL}", 0, YA), T("{KB}K", 63, YA, 3, align="right"), T("HIGH {HIGH}", 0, YB, 2)], SCORE="51,700", BALL=2, KB=352, HIGH="640,000")
 page("hltlit", "extra ball", ANY, "MEMFULL, the first of a game, after its clip", "3 s",
-     SCORE + [mid("HLT IS LIT", 10, blink="on"), mid("FOR EXTRA BALL", 16, 2)], SCORE="355,000")
+     SCORE + [mid("HLT IS LIT", YA, blink="on"), mid("FOR EXTRA BALL", YB, 2)], SCORE="355,000")
 page("extra", "extra ball", ANY, "EXTRA, after the `halt` clip", "3 s",
-     [mid("EXTRA BALL", 1, 3, "5x7"), dict(op="sprite", name="ball9", x=16, y=12), T("+1", 30, 13, 3, "5x7")])
-page("saved", "a ball ends", LOW, "SAVED", "2.5 s", SCORE + [mid("BALL SAVED", 10), mid("PRESS ANY KEY", 16, 2)], SCORE="14,900")
-page("warn", "a ball ends", ANY, "TILTWARN", "1.5 s", SCORE + [mid("DANGER", 10, blink="on"), mid("ONE MORE TILTS", 16, 2)], SCORE="70,300")
+     [mid("EXTRA BALL", 1, 3, "5x7"), dict(op="sprite", name="ball9", x=20, y=12), T("+1", 34, 13, 3, "5x7")])
+page("saved", "a ball ends", LOW, "SAVED", "2.5 s", SCORE + [mid("BALL SAVED", YA), mid("PRESS ANY KEY", YB, 2)], SCORE="14,900")
+page("warn", "a ball ends", ANY, "TILTWARN", "1.5 s", SCORE + [mid("DANGER", YA, blink="on"), mid("ONE MORE TILTS", YB, 2)], SCORE="70,300")
 page("parityp", "a ball ends", LOW, "TILT, once its clip has played", "BALLEND",
      [T("PARITY CHECK 1", 0, 1), T("BALL {BALL} IS LOST", 0, 8, 2), dict(op="box", x=0, y=18, w=4, h=2, level=3, blink="on")],
      "No score and no rule: a machine that has stopped shows its message and a cursor.", BALL=2)
 page("bonus", "a ball ends", LOW, "BALLEND", "2.5 s, or a key",
-     [mid("{TOTAL}", 0, 3, "5x7"), SCORE[1], mid("{KB}K AT 100", 10), mid("MEMORY CARD X{MULT}", 16, 2),
-      dict(op="bar", x=2, y=22, w=60, h=2, value="KB", max=384, level=3, ground=1)],
+     [mid("{TOTAL}", Y0, 3, "5x7"), RULE, mid("{KB}K AT 100", YA), mid("MEMORY CARD X{MULT}", YB, 2),
+      dict(op="bar", x=2, y=YC, w=60, h=1, value="KB", max=384, level=3, ground=1)],
      "TOTAL counts up a KB at a time as the bar empties into it, a second and a half in all, then goes to the score.",
      TOTAL="57,600", KB=192, MULT=3, BALL=2)
 page("over", "the end", LOW, "GAMEOVER, after its clip", "a key, 6 s, then `high` by turns",
-     [mid("{SCORE}", 0, 3, "5x7"), SCORE[1], mid("GAME OVER", 11), mid("PRESS ANY KEY", 18, 2, blink="on")], SCORE="318,150")
+     SCORE + [mid("GAME OVER", YA), mid("PRESS ANY KEY", YB, 2, blink="on")], SCORE="318,150")
 page("high", "the end", LOW, "GAMEOVER, by turns with `over`", "a key",
      [mid("BEST SCORE", 1, 2), mid("{HIGH}", 9, 3, "5x7"), mid("640K IS ENOUGH", 19, 1)],
      "The last line is there when the best is 640,000 or more.", HIGH="640,000")
@@ -965,7 +968,7 @@ def page_dots(p, lit=True, **now):
             s = e["s"].format(**v)
             pitch, wide = (4, 3) if e["font"] == "3x5" else (6, 5)
             w = pitch * (len(s) - 1) + wide
-            x = {None: e["x"], "right": 63 - w, "center": (W - w) // 8 * 4}[e.get("align")]
+            x = {None: e["x"], "right": 63 - w, "center": ffdmd.middle(len(s), pitch)}[e.get("align")]
             assert x >= 0 and x + w <= W, (p["name"], s)
             (small if pitch == 4 else medium)(c, s, x, e["y"], lv)
         elif op == "box":
@@ -1155,7 +1158,7 @@ the ball may be at any height.
 characters) and 3 x 5 for words (sixteen). Every character used has a glyph;
 the script stops if one has not. 3 x 5 has no `%%`, `&` or `$`. Most lines begin
 on a multiple of four dots, a canvas byte, as `fd_small` wants. Those that do not
-are LAST STOP and every right-aligned figure.
+are LAST STOP, every right-aligned figure and a centred line of an odd number.
 
 **What the engine must learn to draw** beyond its lines of words: a filled box
 and an outline; a small sprite (`sprites` in the JSON); a bar, plain or cut into
@@ -1167,7 +1170,7 @@ it, bus and ball held, and `video1` to `3` then follow for a second before the
 bus page is back. A program's page (`run`) is the objective while it runs.
 
 **Elements.** `text`: font, x, y, words with {FIGURES}, level; `align` "center"
-(snapped to a multiple of four) or "right" (ending at column 62). `box`, `frame`:
+(in the middle by its dots: `ffdmd.py middle()`) or "right" (ending at column 62). `box`, `frame`:
 x, y, w, h, level; a box with `upto` and `step` is drawn only if that value has
 reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 `max`, `ground` the level of what is empty, `seg` [on, off] whole cells. `bank`,

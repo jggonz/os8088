@@ -36,18 +36,16 @@
 %endif
 
 %macro FV_DDATA 0
-ffv_dtop:   db 0, 10, 16        ; a text line's top dot row: the score's, big;
-                                ; the two lines of words, small (sim/ffui.js's
-                                ; helm: a rule under the score on row 8, the
-                                ; mode's clock on rows 22 and 23)
+ffv_dtop:   db FFW_YSCORE, FFW_YA, FFW_YB ; a text line's top dot row: the score's,
+                                ; big; the two lines of words, small
 ; the canvas's rows in GROUPS that are written whole (fd_write): the score's
-; seven, a line of words' five, the mode's clock's two; any other row alone.
+; seven, a line of words' five; any other row alone.
 ; ffv_dgs: a row's group's first row; ffv_dge: the row past its last
-ffv_dgs:    db 0, 0, 0, 0, 0, 0, 0, 7, 8, 9, 10, 10, 10, 10, 10, 15
-            db 16, 16, 16, 16, 16, 21, 22, 22
-ffv_dge:    db 7, 7, 7, 7, 7, 7, 7, 8, 9, 10, 15, 15, 15, 15, 15, 16
-            db 21, 21, 21, 21, 21, 22, 24, 24
-%if FD_ROWS != 24 || FV_BARROW != 22
+ffv_dgs:    db 0, 1, 1, 1, 1, 1, 1, 1, 8, 9, 10, 11, 11, 11, 11, 11
+            db 16, 17, 17, 17, 17, 17, 22, 23
+ffv_dge:    db 1, 8, 8, 8, 8, 8, 8, 8, 9, 10, 11, 16, 16, 16, 16, 16
+            db 17, 22, 22, 22, 22, 22, 23, 24
+%if FD_ROWS != 24 || FFW_YSCORE != 1 || FFW_YA != 11 || FFW_YB != 17 || FFW_YBAR != 23
  %error "ffv_dgs and ffv_dge are the display's 24 rows"
 %endif
 %ifdef FD_WHOLE2
@@ -76,7 +74,7 @@ ffv_dinit:
     push es
     push di
     call fd_init
-    mov dx, 0x0802              ; the rule under the score: row 8, dots 2 to 61,
+    mov dx, FFW_YRULE << 8 | 2  ; the rule under the score: dots 2 to 61,
     mov cx, 0x0100 | FFW_BAR    ; dim (the page's helm)
     mov al, 1
     call fd_bar
@@ -397,11 +395,10 @@ ffv_dchoose:
 
 ; FFV_DTEXT - AL = a line, AH = its shade, ES:SI = its characters: onto the
 ; text layer, only what is not what the line last was (fd_textd, fd_smalld;
-; WireBall's wv_hud rule, apps/wireball/wbvideo.inc:624). Line 0 is the
-; score's, FFW_LINE characters of the 5 x 7 font in pairs; lines 1 and 2 are
-; FFW_COLS of the 3 x 5 (FLIPPER-SPEC 29). AL = 3: the mode's clock - CX of
+; WireBall's wv_hud rule, apps/wireball/wbvideo.inc:624), in the middle. Line 0 is
+; the score's, of the 5 x 7 font in pairs; lines 1 and 2 are of the 3 x 5
+; (FLIPPER-SPEC 29). AL = 3: the mode's clock - CX of
 ; its FFW_BAR dots bright, the rest dark
-FV_BARROW   equ 22              ; the clock's two dot rows
 ffv_v_dtext:
     FF_VERB_IN
     cld
@@ -475,7 +472,7 @@ ffv_v_dtext:
     xor dx, dx                  ; (every row is owed)
     mov cx, (FD_ROWS << 8) | (FD_ROWB - 1)
     call fd_mark
-    mov dx, 0x0802
+    mov dx, FFW_YRULE << 8 | 2
     mov cx, 0x0100 | FFW_BAR
     mov al, 1
     call fd_bar
@@ -498,11 +495,9 @@ ffv_v_dtext:
     mov si, ffv_dtxt
     or bl, bl
     jnz .small
-    mov byte [ffv_dtxt + FFW_LINE], 0
     mov di, ffv_dshad
-    xor dl, dl
     mov al, ah
-    call fd_textd
+    call fd_bigc
     jmp short .out
 .small:
     mov cl, 4
@@ -518,8 +513,8 @@ ffv_v_dtext:
 .b1:
     jcxz .b2
     push cx
-    mov dx, (FV_BARROW << 8) | 2
-    mov ch, 2
+    mov dx, FFW_YBAR << 8 | 2
+    mov ch, 1
     mov al, 3
     call fd_bar
     pop cx
@@ -529,8 +524,8 @@ ffv_v_dtext:
     neg cl
     add cl, FFW_BAR             ; CL = the dark ones
     jz .out
-    mov dh, FV_BARROW
-    mov ch, 2
+    mov dh, FFW_YBAR
+    mov ch, 1
     xor al, al
     call fd_bar
 .out:
@@ -539,7 +534,7 @@ ffv_v_dtext:
     ; DOT ROWS AS THEY ARE TO BE (FLIPPER-SPEC 58.5, 86), CX of them from DH, 16
     ; canvas bytes each at the engine's ES:SI: a row's bytes from the first that differs
     ; to the last are stored and marked
-    ; - a blink of one cell is its four bytes on six rows, not eight rows
+    ; - a blink of one cell is its four bytes on five rows, not eight rows
     FV_DPAGE
     push ds
     push es

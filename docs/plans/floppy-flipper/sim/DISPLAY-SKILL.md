@@ -69,18 +69,20 @@ still brings the page back.
 
 ## What it shows
 
-The score and its rule stay: rows 0 to 8 are as they always are. The page
-is rows 10 to 23, on the one canvas both displays show.
+*(In the game everything stands as section 107 of FLIPPER-SPEC has it, since 2026-12-24: the score on
+rows 1 to 7, the rule on 9, the words on 11 to 15 and in the middle by their dots, the cells seven
+rows high on 17 to 23. The rows and the pictures below are the game's now; `ffui.js` keeps its own words' rows.)*
+
+The score and its rule stay. The page is rows 11 to 23, on the one canvas both displays show.
 
 | rows | |
 |---|---|
-| 0-6 | the score, 5 x 7 (unchanged) |
-| 8 | the rule (unchanged) |
-| 10-14 | `PLUNGE FOR` in the 3 x 5 font at level 3: line A, sixteen columns, the words in columns 3 to 12 (`"   PLUNGE FOR   "`), so their first dot is x = 12 |
-| 15 | dark |
-| 16-23 | the three top lanes: three **cells** of 16 x 8 dots at x = 8, 24 and 40 - lane 1 (the table's LEFT lane, `skill_lane` 0), lane 2, lane 3 - and dots 0 to 7 for the arrow; dots 56 to 63 dark |
+| 1-7 | the score, 5 x 7 (unchanged) |
+| 9 | the rule (unchanged) |
+| 11-15 | `PLUNGE FOR` in the 3 x 5 font at level 3: line A, sixteen columns, the words in columns 3 to 12 (`"   PLUNGE FOR   "`), so their first dot is x = 12 |
+| 16-23 | the three top lanes: three **cells** of 16 x 8 dots, the first row of each dark, at x = 8, 24 and 40 - lane 1 (the table's LEFT lane, `skill_lane` 0), lane 2, lane 3 - and dots 0 to 7 for the arrow; dots 56 to 63 dark |
 
-**The mode's clock (rows 22-23) is not drawn while the page is up.** A mode
+**The mode's clock (row 23) is not drawn while the page is up.** A mode
 can be running (a ball saved, or served after a lock, with a mode on); its
 clock comes back with the words.
 
@@ -110,8 +112,8 @@ byte, the first dot in the two HIGH bits, a level as it is (the layout
 run):
 
     hollow                              hollow, aimed
+    0000000000000000    00 00 00 00     0000000000000000    00 00 00 00
     0001111111111000    01 55 55 40     0001111111111000    01 55 55 40
-    0010000000000100    04 00 00 10     0010000000000100    04 00 00 10
     0010000000000100    04 00 00 10     0010000330000100    04 03 C0 10
     0010000000000100    04 00 00 10     0010003333000100    04 0F F0 10
     0010000000000100    04 00 00 10     0010003333000100    04 0F F0 10
@@ -120,8 +122,8 @@ run):
     0001111111111000    01 55 55 40     0001111111111000    01 55 55 40
 
     bright                              bright, aimed
+    0000000000000000    00 00 00 00     0000000000000000    00 00 00 00
     0003333333333000    03 FF FF C0     0003333333333000    03 FF FF C0
-    0033333333333300    0F FF FF F0     0033333333333300    0F FF FF F0
     0033333333333300    0F FF FF F0     0033330000333300    0F F0 0F F0
     0033333333333300    0F FF FF F0     0033330330333300    0F F3 CF F0
     0033333333333300    0F FF FF F0     0033330330333300    0F F3 CF F0
@@ -130,8 +132,8 @@ run):
     0003333333333000    03 FF FF C0     0003333333333000    03 FF FF C0
 
     dim                                 dim, aimed
+    0000000000000000    00 00 00 00     0000000000000000    00 00 00 00
     0003333333333000    03 FF FF C0     0003333333333000    03 FF FF C0
-    0031111111111300    0D 55 55 70     0031111111111300    0D 55 55 70
     0031111111111300    0D 55 55 70     0031110000111300    0D 50 05 70
     0031111111111300    0D 55 55 70     0031110330111300    0D 53 C5 70
     0031111111111300    0D 55 55 70     0031110330111300    0D 53 C5 70
@@ -183,10 +185,10 @@ steps a second: 36 and 28 steps, four places of 9 and of 7).
 
 | what happens | rows that change | how often |
 |---|---|---|
-| the page comes up | 10-14 (the words) and 16-23 | once a serve; again if the ball comes back down the lane |
-| the blink | 17-22 of ONE cell: rows 16 and 23 of `bright` and `dim` are the same | every `BLINK` steps: six times a second |
+| the page comes up | 11-15 (the words) and 16-23 | once a serve; again if the ball comes back down the lane |
+| the blink | 18-22 of ONE cell: rows 16, 17 and 23 of `bright` and `dim` are the same | every `BLINK` steps: six times a second |
 | the aim moves | 18-21 of two cells (or of one cell and the arrow's rows 18-22) | at most four times in a pull |
-| the page goes down | 10-23 | once, the step the ball is let go |
+| the page goes down | 11-23 | once, the step the ball is let go |
 
 Nothing is drawn while a ball moves: the page is down the step the plunger
 lets go. A whole row of the canvas is sixteen bytes, and a row of the page

@@ -1585,6 +1585,10 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
   }
 
   /* A DISPLAY'S 64 x 24 dots, a level 0 to 3 each. A font is {character: "row/row/..." of 0 and 1}. */
+  /* A LINE IN THE MIDDLE (FLIPPER-SPEC 107): the first dot of `n` letters of `pitch` dots, the last of them a gap - as many dots free
+   * on one side as on the other but for one, on the even dot of two as near. Every table's, and the game's own rule (tools/ffdmd.py). */
+  const middle = (n, pitch) => { const x = Math.max(0, 65 - n * pitch >> 1); return x + x % 2; };
+  const FRAME = {score: 1, top: 2, rule: 9, a: 11, b: 17, clock: 23};      // the rows of a page with a score, every table's
   class Dots {
     constructor() { this.d = new Uint8Array(1536); }
     clear() { this.d.fill(0); }
@@ -1601,9 +1605,9 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
         if (e.blink === (lit ? "off" : "on")) continue;
         const L = e.level === undefined ? 3 : e.level;
         if (e.op === "text") {
-          const s = e.s.replace(/{(\w+)}/g, (q, k) => { if (v[k] === undefined) throw Error("the page " + P.name + " has no figure " + k); return v[k]; }), w = (e.font === "3x5" ? 4 : 6) * s.length - 1;
+          const s = e.s.replace(/{(\w+)}/g, (q, k) => { if (v[k] === undefined) throw Error("the page " + P.name + " has no figure " + k); return v[k]; }), pitch = e.font === "3x5" ? 4 : 6, w = pitch * s.length - 1;
           if (w > 64) wide.push(s);
-          this.text(fonts[e.font], s, e.align === "right" ? 63 - w : e.align === "center" ? Math.max(0, 64 - w >> 3) * 4 : e.x, e.y, L);
+          this.text(fonts[e.font], s, e.align === "right" ? 63 - w : e.align === "center" ? middle(s.length, pitch) : e.x, e.y, L);
         } else if (e.op === "box") { if (e.upto === undefined || e.step <= v[e.upto]) this.box(e.x, e.y, e.w, e.h, L); }
         else if (e.op === "frame") frame(e.x, e.y, e.w, e.h, L);
         else if (e.op === "sprite") this.pic(sprites[e.name], e.x, e.y);
@@ -1687,7 +1691,7 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     put(0, 23, [2, ...d.foot]);
     put(35, 23, [2, ...codes(String(n + 1).padStart(2) + "/" + String(d.pages.length).padEnd(2))]);
   }
-  root.FlipKit = {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, lampShow, helpPages, helpKeys, helpDraw};
+  root.FlipKit = {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, middle, FRAME, lampShow, helpPages, helpKeys, helpDraw};
 })(typeof window !== "undefined" ? window : globalThis);
 </script>
 <script>/* WHAT EVERY TABLE'S DISPLAY SAYS ROUND A GAME'S SCORES (FLIPPER-SPEC 95): the bonus counted out as a ball ends, the letters a
@@ -1699,17 +1703,17 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
 (function (root) {
   "use strict";
   const FONT = {"big":{" ":[0,0,0,0,0,0,0],"!":[4,4,4,4,4,0,4],"\"":[10,10,10,0,0,0,0],"#":[10,10,31,10,31,10,10],"$":[4,15,20,14,5,30,4],"%":[24,25,2,4,8,19,3],"&":[12,18,20,8,21,18,13],"'":[12,4,8,0,0,0,0],"(":[2,4,8,8,8,4,2],")":[8,4,2,2,2,4,8],"*":[0,4,21,14,21,4,0],"+":[0,4,4,31,4,4,0],",":[0,0,0,0,12,4,8],"-":[0,0,0,31,0,0,0],".":[0,0,0,0,0,12,12],"/":[0,1,2,4,8,16,0],"0":[14,17,19,21,25,17,14],"1":[4,12,4,4,4,4,14],"2":[14,17,1,2,4,8,31],"3":[31,2,4,2,1,17,14],"4":[2,6,10,18,31,2,2],"5":[31,16,30,1,1,17,14],"6":[6,8,16,30,17,17,14],"7":[31,1,2,4,8,8,8],"8":[14,17,17,14,17,17,14],"9":[14,17,17,15,1,2,12],":":[0,12,12,0,12,12,0],";":[0,12,12,0,12,4,8],"<":[2,4,8,16,8,4,2],"=":[0,0,31,0,31,0,0],">":[8,4,2,1,2,4,8],"?":[14,17,1,2,4,0,4],"@":[14,17,1,13,21,21,14],"A":[14,17,17,17,31,17,17],"B":[30,17,17,30,17,17,30],"C":[14,17,16,16,16,17,14],"D":[28,18,17,17,17,18,28],"E":[31,16,16,30,16,16,31],"F":[31,16,16,30,16,16,16],"G":[14,17,16,23,17,17,15],"H":[17,17,17,31,17,17,17],"I":[14,4,4,4,4,4,14],"J":[7,2,2,2,2,18,12],"K":[17,18,20,24,20,18,17],"L":[16,16,16,16,16,16,31],"M":[17,27,21,21,17,17,17],"N":[17,17,25,21,19,17,17],"O":[14,17,17,17,17,17,14],"P":[30,17,17,30,16,16,16],"Q":[14,17,17,17,21,18,13],"R":[30,17,17,30,20,18,17],"S":[15,16,16,14,1,1,30],"T":[31,4,4,4,4,4,4],"U":[17,17,17,17,17,17,14],"V":[17,17,17,17,17,10,4],"W":[17,17,17,21,21,21,10],"X":[17,17,10,4,10,17,17],"Y":[17,17,17,10,4,4,4],"Z":[31,1,2,4,8,16,31]},"small":{" ":[0,0,0,0,0],"!":[2,2,2,0,2],"\"":[5,5,0,0,0],"#":[0,0,0,0,0],"$":[0,0,0,0,0],"%":[0,0,0,0,0],"&":[0,0,0,0,0],"'":[2,2,0,0,0],"(":[1,2,2,2,1],")":[4,2,2,2,4],"*":[0,5,2,5,0],"+":[0,2,7,2,0],",":[0,0,0,2,4],"-":[0,0,7,0,0],".":[0,0,0,0,2],"/":[1,1,2,4,4],"0":[2,5,5,5,2],"1":[2,6,2,2,7],"2":[6,1,2,4,7],"3":[6,1,2,1,6],"4":[5,5,7,1,1],"5":[7,4,6,1,6],"6":[3,4,6,5,2],"7":[7,1,2,2,2],"8":[2,5,2,5,2],"9":[2,5,3,1,6],":":[0,2,0,2,0],";":[0,0,0,0,0],"<":[1,2,4,2,1],"=":[0,7,0,7,0],">":[4,2,1,2,4],"?":[6,1,2,0,2],"@":[0,0,0,0,0],"A":[2,5,7,5,5],"B":[6,5,6,5,6],"C":[3,4,4,4,3],"D":[6,5,5,5,6],"E":[7,4,6,4,7],"F":[7,4,6,4,4],"G":[3,4,5,5,3],"H":[5,5,7,5,5],"I":[7,2,2,2,7],"J":[1,1,1,5,2],"K":[5,5,6,5,5],"L":[4,4,4,4,7],"M":[5,7,7,5,5],"N":[6,5,5,5,5],"O":[7,5,5,5,7],"P":[6,5,6,4,4],"Q":[2,5,5,6,3],"R":[6,5,6,5,5],"S":[3,4,2,1,6],"T":[7,2,2,2,2],"U":[5,5,5,5,7],"V":[5,5,5,5,2],"W":[5,5,7,7,5],"X":[5,5,2,5,5],"Y":[5,5,2,2,2],"Z":[7,1,2,4,7]}}, W = 64, COLS = 16, BIG = 10;
-  const {commas} = root.FlipKit, RING = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 <", IMAGE = 35;
+  const {commas, middle, FRAME} = root.FlipKit, RING = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 <", IMAGE = 35;
   const TICKS = 16, PACE = 12, LAST = 26;          // the count: ticks at most, a second, and the one its page goes at
   const WAIT = 1.5, PATIENCE = 30 * IMAGE | 15, FIRST = 12, AGAIN = 4;       // seconds GAME OVER stands; images: until nobody is there, a held key's first step on and the next
 
-  // ---- the display's lines: a character is six dots of the big letters, four of the small --------------------------------------
-  const big = (d, s) => { for (let i = 0; i < BIG; i++) (FONT.big[s[i]] || FONT.big[" "]).forEach((r, y) => { for (let x = 0; x < 6; x++) d[y * W + i * 6 + x] = r >> 4 - x & 1 && x < 5 ? 3 : 0; }); };
-  const small = (d, s, y, v) => { for (let i = 0; i < COLS; i++) (FONT.small[s[i]] || FONT.small[" "]).forEach((r, j) => { for (let x = 0; x < 3; x++) d[(y + j) * W + i * 4 + x] = r >> 2 - x & 1 ? v : 0; }); };
-  const page = (d, a, b) => { d.fill(0); d.fill(1, 8 * W + 2, 8 * W + 62); small(d, a, 10, 3); small(d, b, 16, 2); };
+  // ---- the display's lines: a character is six dots of the big letters, four of the small; each in the middle -------------------
+  const big = (d, s) => { const x0 = s.length === BIG ? 4 : middle(s.length, 6); [...s].forEach((c, i) => (FONT.big[c] || FONT.big[" "]).forEach((r, y) => { for (let x = 0; x < 5; x++) if (r >> 4 - x & 1) d[(FRAME.score + y) * W + x0 + i * 6 + x] = 3; })); };
+  const small = (d, s, y, v) => { const x0 = middle(s.length, 4); [...s].forEach((c, i) => (FONT.small[c] || FONT.small[" "]).forEach((r, j) => { for (let x = 0; x < 3; x++) if (r >> 2 - x & 1) d[(y + j) * W + x0 + i * 4 + x] = v; })); };
+  const page = (d, a, b) => { d.fill(0); d.fill(1, FRAME.rule * W + 2, FRAME.rule * W + 62); small(d, a, FRAME.a, 3); small(d, b, FRAME.b, 2); };
   const right = (s, n, w) => { const f = commas(n).slice(-w); return s.padEnd(w).slice(0, w - f.length) + f; };       // words, and a number that ends at column `w`
   const row = (i, r) => r ? right(i + " " + (r.name || "---"), r.n, COLS) : "";
-  const score = (d, n) => { const s = commas(n).slice(-BIG); big(d, " ".repeat(BIG - s.length >> 1) + s); };
+  const score = (d, n) => big(d, commas(n).slice(-BIG));       // (ten are a dot and a half off, in the game too)
 
   class Board {
     constructor() { this.list = []; this.clear(); }          // `list`: the three, best first, {n, name}
@@ -1787,16 +1791,16 @@ if (typeof module !== "undefined" && module.exports) module.exports = {FlipSound
     draw(d) {
       if (this.on === "count") {
         const c = this.c;
-        page(d, "  BALL " + c.ball + " OVER", c.left ? right("BONUS", Math.floor(c.left / c.mult), 13) + " X" + c.mult : right("BONUS", c.bonus, COLS));
+        page(d, "BALL " + c.ball + " OVER", c.left ? right("BONUS", Math.floor(c.left / c.mult), 13) + " X" + c.mult : right("BONUS", c.bonus, COLS));
         score(d, c.score - c.left);
       } else if (this.on === "name") {
         const e = this.e;
-        page(d, " ENTER INITIALS", right(["1ST", "2ND", "3RD"][e.place], e.n, COLS));
-        big(d, "  " + e.name.map((q, i) => (i === e.pos && !(e.time & 8) ? " " : i >= e.pos && q === " " ? "-" : q) + " ").join(""));
+        page(d, "ENTER INITIALS", right(["1ST", "2ND", "3RD"][e.place], e.n, COLS));
+        big(d, e.name.map((q, i) => i === e.pos && !(e.time & 8) ? " " : i >= e.pos && q === " " ? "-" : q).join(" "));
       } else return false;
       return true;
     }
-    three(d) { const l = this.list; page(d, row(2, l[1]), row(3, l[2])); small(d, row(1, l[0]), 1, 3); return true; }
+    three(d) { const l = this.list; page(d, row(2, l[1]), row(3, l[2])); small(d, row(1, l[0]), FRAME.top, 3); return true; }
     score(d, n) { score(d, n); }                   // the big line of any page of a table that shows its score there
   }
 

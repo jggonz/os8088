@@ -159,7 +159,7 @@ the ball may be at any height.
 characters) and 3 x 5 for words (sixteen). Every character used has a glyph;
 the script stops if one has not. 3 x 5 has no `%`, `&` or `$`. Most lines begin
 on a multiple of four dots, a canvas byte, as `fd_small` wants. Those that do not
-are LAST STOP and every right-aligned figure.
+are LAST STOP, every right-aligned figure and a centred line of an odd number.
 
 **What the engine must learn to draw** beyond its lines of words: a filled box
 and an outline; a small sprite (`sprites` in the JSON); a bar, plain or cut into
@@ -171,7 +171,7 @@ it, bus and ball held, and `video1` to `3` then follow for a second before the
 bus page is back. A program's page (`run`) is the objective while it runs.
 
 **Elements.** `text`: font, x, y, words with {FIGURES}, level; `align` "center"
-(snapped to a multiple of four) or "right" (ending at column 62). `box`, `frame`:
+(in the middle by its dots: `ffdmd.py middle()`) or "right" (ending at column 62). `box`, `frame`:
 x, y, w, h, level; a box with `upto` and `step` is drawn only if that value has
 reached the step. `sprite`: name, x, y; `.` is see-through. `bar`: `value` of
 `max`, `ground` the level of what is empty, `seg` [on, off] whole cells. `bank`,
@@ -251,7 +251,7 @@ Notes on some of them:
 - `bug`: The last line only if SWITCHLIT came with it.
 - `parityp`: No score and no rule: a machine that has stopped shows its message and a cursor.
 - `bonus`: TOTAL counts up a KB at a time as the bar empties into it, a second and a half in all, then goes to the score.
-- `high`: The last line is there when the best is the one the table came with: 640,000.
+- `high`: The last line is there when the best is 640,000 or more.
 
 On a card with fewer colours the VIDEO card's first line is not the VGA's: CGA
 CYAN AND MAGENTA, GREEN AND RED, CYAN RED WHITE; Hercules MORE LIGHT, MORE
