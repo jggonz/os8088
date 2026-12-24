@@ -3524,18 +3524,12 @@ most pixels drawn twice in one:
 | the apron as first tried, the ground under everything | 26 / 28,980 | 24 / 15,167 | 20 / 7,735 |
 | the apron | 23 / 610 | 20 / 877 | 22 / 770 |
 
-**What it takes**: the package 525 bytes (78,839), one cluster of the 360KB
-disk (320 of 354); the spine 48 bytes, which a game has under it; the window's
-part 474, and **7,095 packed, where 7,104 is the most**. That last is the one
-to watch: "Reload tables" keeps the part packed (85.5) in a claim of
-`FF_KEEPKB` at most, read by whole sectors FROM THE SECTOR IT BEGINS IN, so
-what counts is its length and where it lies in its first sector (64 bytes in,
-now) together. The first drawing of this page, three lists of rects, took what
-a VGA holds past 23KB, and `flipper-reload-flow-vga` said so.
-
-**The bound is 28KB since 2026-12-24** (the owner), the row's "under 27":
-ESCAPEMENT's engine took the VGA module from 15,532 packed bytes to 16,375, and
-a VGA held 24KB, which was all it might.
+**What it takes** (2026-12-24, with 85.6): one cluster of the 360KB disk; the window's
+part 320 bytes more than the page before it and 6,950 packed. "Reload tables" keeps the
+part packed (85.5) in a claim of `FF_KEEPKB` at most, read by whole sectors FROM THE
+SECTOR IT BEGINS IN, so what counts there is its length and where it lies in its first
+sector together. The bound is 28KB (the owner; it was 24, which ESCAPEMENT's engine
+filled), and the row's is "under 27".
 
 **A button is its key.** A release that fires goes where O, Enter or R go
 (`ffw_v_up`), and a press on a greyed button is known by the button's own
