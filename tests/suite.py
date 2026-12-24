@@ -28230,7 +28230,7 @@ SOAK += (
           "THE SPLIT PALETTE (FLIPPER-SPEC 111): the view sent across lines "
           "200 to 224 at every speed, turned back there, jumped: never one end "
           "in the other's colours. Red with FF_SPLITBREAK=1",
-          (("vga", 275),))
+          (("vga", 555),))
     + _ff("esc-props", ("ffsp.py", "--seed", "3", "--miss", ".05", "--images", "1500", "--glass", "5"), _FF_ESC_TEST,
           "ESCAPEMENT's props, lamps, looks and runs in a replayed game: what "
           "each shows against what the model's state says it should, every "
