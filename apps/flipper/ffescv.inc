@@ -342,6 +342,11 @@ ffe_props:
     mov word [ffz_dt], 0
 .q:
     call ffe_queue
+    mov ax, [ffe_cam]           ; NO BOX GOES IN THE SPARE TIME OF A VIEW THAT MOVES: the
+    cmp ax, [ffe_shown]         ; glass is half a step on by then (67), and ffe_wheel
+    je .stands                  ; reckons the beam by the view before it. It is told when
+    mov byte [ffe_wcn], 0       ; its images are up, as ever (FLIPPER-SPEC 114.7)
+.stands:
 ..@ffz_t_props1:
     ret
 .vga:
