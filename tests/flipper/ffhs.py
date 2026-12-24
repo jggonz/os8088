@@ -459,7 +459,7 @@ def window(card, stem):
                 want = [top, (best[1][1] if best[1][1] != "BEST" else "2ND", best[1][0])] if len(best) > 1 else [("LAST", score), top]
             r.shot("window-%s-%d" % (stem, n + 1))
             got = lines(g, m)
-            r.say("game %d: the window says %s" % (n + 1, " / ".join("%s %s" % (a, commas(b)) for a, b in want), got == want, got)
+            r.say("game %d: the window says %s" % (n + 1, " / ".join("%s %s" % (a, commas(b)) for a, b in want)), got == want, got)
         m.pause(); m.flush(1, str(img)); m.run()
         bad = r.bad
     with os88ui.boot("build/os8088-360.img", apps=str(img), **boot) as ui:
