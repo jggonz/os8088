@@ -7,7 +7,7 @@ import json
 import os
 import sys
 
-from pagelib import PLAN, SIM, TOOLS, b64, rd, thumb, unlz, z
+from pagelib import PLAN, ROOT, SIM, TOOLS, b64, rd, thumb, unlz, z
 
 UP = os.path.join(PLAN, "k640")
 NAME = "640K"
@@ -47,6 +47,37 @@ def clips(names):
 def pages():
     d = json.loads(rd(UP, "clips", "kscenes.json"))
     return dict(sprites=d["sprites"], pages=[dict(name=p["name"], elements=p["elements"]) for p in d["pages"]])
+
+
+def show():
+    """The show between games: kshow.py's bytes, and what the engine's own file says of it (apps/flipper/ffk640t.inc: its pages
+    in their order, its legs, the images a game waits for it to be out of the way). Its pace is the player's, every table's."""
+    import re
+    import ffattract
+    import kshow
+    inc = rd(ROOT, "apps", "flipper", "ffk640t.inc")
+    n = {m[1]: int(m[2]) for m in re.finditer(r"^FFKA_(\w+)\s+equ\s+(\d+)", inc, re.M)}
+    names = [w.lower() for w in re.search(r"^ffka_pages:\s*db\s+(.*)$", inc, re.M)[1].replace("FFWP_", "").replace(" ", "").split(",")]
+    own = {p["name"] for p in json.loads(rd(UP, "clips", "kscenes.json"))["pages"]}
+    assert len(names) == kshow.PAGES and set(names) <= own, names
+    # a lamp by its number (FFKL_*) as the page has it: the art's name for it, and which of them
+    art, at = json.loads(rd(UP, "out", "k640-build.json"))["lamps"], {}
+    for k, v in kshow.L.items():
+        a = {"SIGN": "mem640", "DRIVEIN": "drive"}.get(k, k.lower())        # (the drive's two arrows are one lamp)
+        if a in art:
+            at.update({v + i: [a, i] for i in range(art[a]["n"])})
+    at.update({n["CHIP"] + i: ["chips", i] for i in range(art["chips"]["n"])})
+    lamps = sorted(x for g in kshow.groups() for x in g["lamps"])
+    pace = ffattract.page_data()
+    return dict(chunk=b64(kshow.chunk()), lamps={x: at[x] for x in lamps}, pages=names, legs=n["LEGS"], wait=n["WAIT"],
+                speed=pace["speed"], hold=pace["hold"], page=pace["page"])
+
+
+def help_():
+    import ffhelp
+    import khelp
+    font = ffhelp.tallx()
+    return dict(chunk=b64(khelp.chunk()), font=b64(bytes(v for c in range(32, 127) for v in font[c])))
 
 
 def picture():
@@ -96,4 +127,4 @@ def build():
         fonts=[{c: g.split("/") for c, g in ffdmd.FONT3.items()},
                {chr(c): ["".join(str(r >> (4 - i) & 1) for i in range(5)) for r in ffdmd.glyph(chr(c))] for c in range(32, 91)}],
         music=dict(snd=b64(snd), songs={k: b64(v) for k, v in parts.items()}), sfx=list(bank.sfx),
-        map={r[0]: [r[2], r[3]] for r in kmusic.load_map(bank)}, props=kpropsin.props(UP, z))
+        map={r[0]: [r[2], r[3]] for r in kmusic.load_map(bank)}, props=kpropsin.props(UP, z), show=show(), help=help_())

@@ -123,5 +123,72 @@
       for (const b of boxes) for (let y = 0; y < 48; y++) { const r = (y >> 1) * 64, o = (b[1] + y) * W + b[0]; for (let x = 0; x < 128; x++) buf[o + x] = first + 5 * this.d[r + (x >> 1)]; }
     }
   }
-  root.FlipKit = {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots};
+
+  // ---- what the game's own tools pack: the lamp show between games, and the help pages ---------------------------------
+  const codes = s => Array.from(s, c => ({"←": 128, "→": 129, "↑": 130, "↓": 131})[c] || c.charCodeAt(0));
+  function lampShow(s) {                           // ../sim/ATTRACT.md, "The bytes"; `pay` = the image a group is first set on
+    const b = b64(s), out = [];
+    let o = 2;
+    if (b[0] !== 1) throw Error("a lamp show of version " + b[0]);
+    while (out.length < b[1]) {
+      const n = b[o], k = b[o + 3], g = {period: b[o + 1], phase: b[o + 2], pay: b[o + 4], lamps: [...b.subarray(o + 5, o + 5 + n)], steps: []};
+      for (let i = 0; i < k; i++) g.steps.push(b[o + 5 + n + i * 2] | b[o + 6 + n + i * 2] << 8);
+      o += 5 + n + 2 * k; out.push(g);
+    }
+    return out;
+  }
+  /* ../sim/HELP.md, "The bytes", and FLIPPER-SPEC 98.2: with byte 3 = 2 each page has a look of the table's and four entries
+   * of its palette. The first page's rows of keys, 10 to `last`, are taken out: help() puts the page's own there. */
+  function helpPages(D, last = 23) {
+    const b = b64(D.chunk), n = b[1], w = o => b[o] | b[o + 1] << 8, str = o => { const e = b.indexOf(0, o); return [[...b.subarray(o, e)], e + 1]; };
+    if (b[0] !== 1) throw Error("help pages of version " + b[0]);
+    const d = {colours: [0, 1, 2, 3].map(i => [...b.subarray(4 + 3 * i, 7 + 3 * i)]), looks: b[3] === 2 ? Array.from({length: n}, (q, i) => [...b.subarray(w(4) + 5 * i, w(4) + 5 * i + 5)]) : null,
+      glyphs: b.subarray(18 + 2 * n, 18 + 2 * n + 8 * b[2]), font: b64(D.font), foot: str(w(16))[0], titles: D.titles, pages: []};
+    for (let i = 0; i < n; i++) {
+      let o = w(18 + 2 * i);
+      const lit = [...b.subarray(o + 1, o + 1 + b[o])], items = [];
+      o += 1 + b[o];
+      while (b[o]) {
+        const k = b[o];
+        if (k === 1) { items.push({k, col: b[o + 1], row: b[o + 2], x: b[o + 3] * 8, y: w(o + 4), w: b[o + 6], h: b[o + 7]}); o += 8; }
+        else if (k === 2) { items.push({k, x0: b[o + 1] * 4, y0: w(o + 2), x1: b[o + 4] * 4, y1: w(o + 5)}); o += 7; }
+        else if (k === 3) { items.push({k, x: b[o + 1] * 8, y: w(o + 2), ch: b[o + 4]}); o += 5; }
+        else if (k === 4) { const [s, e] = str(o + 3); items.push({k, col: b[o + 1], row: b[o + 2], s}); o = e; }
+        else throw Error("a help page's item " + k);
+      }
+      d.pages.push({lit, items});
+    }
+    d.first = d.pages[0].items.filter(it => it.k !== 4 || it.row < 10 || it.row > last);
+    return d;
+  }
+  /* the first page's keys, `[what, which]` a row from the tenth; the first `marks` of them have their number in the picture */
+  function helpKeys(d, keys, marks) {
+    const row = (r, i) => [{k: 4, col: 0, row: 10 + i, s: i < marks ? [4, 49 + i, 1, 32, 2] : [32, 32, 2]}, {k: 4, col: 2, row: 10 + i, s: [2, ...codes(r[0])]}, {k: 4, col: 17, row: 10 + i, s: codes(r[1])}];
+    d.pages[0].items = d.first.concat(...keys.map(row));
+  }
+  /* page `n` into `f`, 320 x 200 bytes: the table's picture is `buf`'s, and the page's ground, words, accent and mark are `ink` */
+  function helpDraw(d, n, f, buf, ink) {
+    const Y0 = 4, cell = (x, y, c, fg, bg) => {
+      const g = c >= 128 ? d.glyphs : d.font, o = (c >= 128 ? c - 128 : c - 32) * 8;
+      for (let r = 0; r < 8; r++) for (let i = 0; i < 8; i++) if (y + r >= 0 && y + r < VIEW && x + i < W) f[(y + r) * W + x + i] = ink[g[o + r] & 128 >> i ? fg : bg];
+    };
+    const put = (col, row, s) => {                 // codes 1 to 3 pick a colour, 4 a mark's own: ground on its colour
+      let role = 1, x = col, y = row;
+      for (const c of s) if (c === 10) { x = col; y++; } else if (c < 8) role = c; else { if (c !== 32) cell(x * 8, Y0 + y * 8, c, role === 4 ? 0 : role, role === 4 ? 3 : 0); x++; }
+    };
+    let ox = 0, oy = 0;
+    f.fill(ink[0]);
+    for (const it of d.pages[n].items) {
+      if (it.k === 1) { ox = it.col * 8 - it.x; oy = Y0 + it.row * 8 - it.y; for (let y = it.y; y < it.y + it.h; y++) f.set(buf.subarray(y * W + it.x, y * W + it.x + it.w * 8), (oy + y) * W + ox + it.x); }
+      else if (it.k === 2) for (let c = 0; c < 2; c++) {
+        const v = ink[c ? 0 : 3];
+        for (let x = it.x0 + c; x < it.x1 - c; x++) f[(oy + it.y0 + c) * W + ox + x] = f[(oy + it.y1 - 1 - c) * W + ox + x] = v;
+        for (let y = it.y0 + c; y < it.y1 - c; y++) f[(oy + y) * W + ox + it.x0 + c] = f[(oy + y) * W + ox + it.x1 - 1 - c] = v;
+      } else if (it.k === 3) cell(ox + it.x, oy + it.y, it.ch, 0, 3);
+      else put(it.col, it.row, it.s);
+    }
+    put(0, 23, [2, ...d.foot]);
+    put(35, 23, [2, ...codes(String(n + 1).padStart(2) + "/" + String(d.pages.length).padEnd(2))]);
+  }
+  root.FlipKit = {W, H, VIEW, line, commas, b64, inflate, Rolling, Camera, Dots, lampShow, helpPages, helpKeys, helpDraw};
 })(typeof window !== "undefined" ? window : globalThis);

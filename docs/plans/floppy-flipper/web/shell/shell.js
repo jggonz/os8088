@@ -156,7 +156,7 @@
   const down = {}, pads = {};
   function rows() {
     const s = SETS[set], act = set === "nudge" && def.act.game || def.act.keys, n = s.nudge;
-    return [{codes: s.left, bit: 1, does: def.flippers[0], short: "LEFT FLIPPER"}, {codes: s.right, bit: 2, does: def.flippers[1], short: "RIGHT FLIPPERS"},
+    return [{codes: s.left, bit: 1, does: def.flippers[0], short: / and /.test(def.flippers[0]) ? "LEFT FLIPPERS" : "LEFT FLIPPER"}, {codes: s.right, bit: 2, does: def.flippers[1], short: "RIGHT FLIPPERS"},
       {codes: act, bit: def.act.bit, does: def.act.does, short: def.act.short, tip: def.act.tip},
       {codes: n[0].map((q, i) => [n[0][i], n[1][i], n[2][i]]).flat(), bits: [8, 16, 32], does: "nudge left, right, up. Too much is a tilt", short: "NUDGE"},
       {codes: ["KeyP"], cmd: "pause", does: "pause", short: "PAUSE"}, ...(game.openHelp ? [{codes: ["KeyH"], cmd: "help", does: "help pages", short: "THESE PAGES"}] : []), {codes: [s.mute], cmd: "mute", does: "sound", short: "SOUND"}];
@@ -253,7 +253,7 @@
       over += dt;
       if (game.enter ? over > 5 : over > (game.robot ? 9 : 60)) { keep(); if (game.enter) { game.enter(); over = 0; said(); } else start(true); }
     } else over = 0;
-    if (game.show && !game.help) { shown += dt; if (shown > 26) start(true); } else if (!game.show) shown = 0;
+    if (game.show && !game.help) { shown += dt; if (shown > (game.showFor || 26)) start(true); } else if (!game.show) shown = 0;
   }
   let n = 0;
   function loop(now) {
