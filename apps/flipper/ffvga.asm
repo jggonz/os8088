@@ -10,7 +10,7 @@
 ; EVERY FIGURE MEASURED FOR THIS MODULE IS A FLOOR: MartyPC's VGA charges no
 ; ISA wait states.
 ;
-; PORTED, not written (docs/plans/FLOPPY-FLIPPER-REUSE.md section 5):
+; PORTED, not written (docs/plans/completed/FLOPPY-FLIPPER-REUSE.md section 5):
 ;   the mode      apps/video/video.asm vp_scrset with vp_vt200m: FSXM_MODEX,
 ;                 then mode 13h's 400-line vertical timing written back.
 ;                 Through tests/ffprobe/ffp1.asm fp_mode200, unchanged.

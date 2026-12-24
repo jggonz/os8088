@@ -1019,6 +1019,11 @@ def three(pic, a, b, c=None, x=20, lv=(3, 3, 2), **k):
     return [P(pic, **k)] + [T(s, x, y, v) for s, y, v in zip((a, b, c) if c else (a, b), ys, lv)]
 
 
+def four(pic, *lines, x=20, lv=(3, 3, 2, 3), **k):
+    """A picture and four lines beside it."""
+    return [P(pic, **k)] + [T(s, x, 6 * i, v) for i, (s, v) in enumerate(zip(lines, lv))]
+
+
 JOBS = [("spring", "WIND", "THE SPRING", "WIND THE SPRING"), ("signal", "SET", "THE SIGNALS", "SET THE SIGNALS"),
         ("music", "WAKE", "THE MUSIC", "WAKE THE MUSIC"), ("mouse", "CATCH", "THE MICE", "CATCH THE MICE"),
         ("dial7", "START", "THE CLOCK", "START THE CLOCK")]
@@ -1042,8 +1047,8 @@ page("stand", "the night's work", LOW, "play, and nothing to say: the lower disp
      SCORE="268,150", JOB="CATCH THE MICE", BALL=2, DID=1, NEED=3, HOUR=9, WORK=32)
 for _i, (_p, _a, _b, _all) in enumerate(JOBS):
     page("job%d" % (_i + 1), "the night's work", ANY, "she asks for it: HOOT (after `hoot`), JOB, a night's start; then by turns with `stand`, 2 s in 8",
-         "2.5 s", three(_p, _a, _b, "{DID} OF {NEED}", x=20),
-         "", DID=[2, 1, 0, 1, 1][_i], NEED=[4, 3, 1, 3, 2][_i])
+         "2.5 s", four(_p, _a, _b, "{DID} OF {NEED}", "PAYS DOUBLE"),
+         "The job she asks for pays 20,000, any other 10,000." if _i == 0 else "", DID=[2, 1, 0, 1, 1][_i], NEED=[4, 3, 1, 3, 2][_i])
 page("work", "the night's work", ANY, "by turns with `stand`, 2 s in 8, the other time round", "2 s",
      [T("THE NIGHT'S WORK", 0, 0, 2)] + [P("s%d" % k, 4 + 12 * k, 7) for k in range(5)] +
      [b for k in range(5) for b in (dict(op="box", x=4 + 12 * k, y=15, w=7, h=2, level=1),
@@ -1052,9 +1057,11 @@ page("work", "the night's work", ANY, "by turns with `stand`, 2 s in 8, the othe
      "The five lamps of the floor, in their order. J0 to J4 are 1 when that job is done; BACK is the turn backs held.",
      J0=1, J1=1, J2=0, J3=1, J4=0, NIGHT=1, BACK=2)
 page("oclock", "a job done", ANY, "JOB(i), the night not over", "2.5 s, then `job` of the next",
-     three("cuckoo", "{HOUR} O'CLOCK", "HIT CUCKOO", "+ TURN BACK", x=20), "", HOUR=9)
+     four("cuckoo", "{HOUR} O'CLOCK", "{POINTS}", "+ TURN BACK", "HIT CUCKOO", lv=(3, 3, 2, 2)),
+     "POINTS is what the job has just paid: 20,000 if it was the one she asked for (JOB's argument has 8 in it), else 10,000; twice that in a song.",
+     HOUR=9, POINTS="20,000")
 page("oclock2", "a job done", ANY, "JOB(i) on a night when this one hands back nothing", "2.5 s",
-     three("cuckoo", "{HOUR} O'CLOCK", "HIT CUCKOO", "10,000", x=20), "From night 3, every other job.", HOUR=8)
+     three("cuckoo", "{HOUR} O'CLOCK", "{POINTS}", "HIT CUCKOO", x=20), "From night 3, every other job. POINTS as on `oclock`.", HOUR=8, POINTS="10,000")
 page("catchset", "a job done", ANY, "BIRD: the cuckoo hit", "2 s", three("cup", "THE CATCH", "IS SET", "10,000"))
 page("hoot", "the night's work", UP, "HOOT: a knock on her head", "1 s, then `job`", [P("owl", 0, 0), T("SHE", 32, 2), T("THINKS", 32, 9), T("AGAIN", 32, 16)])
 # the music box
@@ -1091,9 +1098,10 @@ page("latched", "the mice", ANY, "LATCHED: the third mouse", "2 s", three("lock"
 page("unlatched", "the mice", ANY, "UNLATCHED", "1.5 s", three("open", "THE DROP", "IS OPEN"))
 page("mice", "the mice", ANY, "MICE: they are up again", "1.5 s", three("mouse", "THE MICE", "ARE BACK"))
 # midnight
-page("mstart", "midnight", ANY, "as the `midnight` clip ends", "2 s", [mid("MIDNIGHT!", 1, 3, "5x7"), mid("STRIKE TWELVE", 11), mid("IN {SECS} SECONDS", 18, 2)], SECS=45)
+page("mstart", "midnight", ANY, "as the `midnight` clip ends", "2 s", [mid("MIDNIGHT!", 1, 3, "5x7"), mid("HIT THE LIGHTS", 11), mid("12 IN {SECS} SECS", 18, 2)],
+     "What gives a stroke is lit, and nothing else is (../ROUND7.md).", SECS=45)
 page("strike", "midnight", ANY, "from then: the objective. Every STROKE(n) lights a cell", "RUNS or MISSED",
-     TOP + [T("STRIKE IT!", 0, 10, 3, blink="on"), T("STRIKE IT!", 0, 10, 2, blink="off"), T("{SECS}", None, 10, 3, align="right"),
+     TOP + [T("HIT ANY LIGHT", 0, 10, 3, blink="on"), T("HIT ANY LIGHT", 0, 10, 2, blink="off"), T("{SECS}", None, 10, 3, align="right"),
             bar(16, "STROKES", 12, h=4, seg=[4, 1]), bar(22, "TIME", 60, 2)],
      "Twelve cells, a stroke each. TIME is what is left of the seconds, of 60: they are 45 on night 1 and fewer after.",
      SCORE="702,900", SECS=27, STROKES=7, TIME=36)

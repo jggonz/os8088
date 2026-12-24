@@ -118,6 +118,10 @@
     game.best = best(id); touched = false; game.board.clear(); game.rules = options(); game.start(robot);
     paused = false; over = shown = 0; let_go(); snd.send?.(["pause", false]); said();
   }
+  function attract() {                             // the show between games, now: a game that is on is given up, as by "Start again"
+    if (!game || !game.enter) return;
+    start(true); game.enter(); said();
+  }
   function pause(p) { if (!game) return; paused = p; let_go(); snd.send?.(["pause", still()]); said(); }
   function help(on) {
     if (!game || !game.openHelp) return;
@@ -126,7 +130,7 @@
   }
   function said() {
     const mine = game && !game.robot;
-    $("auto").setAttribute("aria-pressed", !!game && game.robot && !game.show); $("play").setAttribute("aria-pressed", !!mine); $("play").textContent = mine ? "Start again" : "Play";
+    $("auto").setAttribute("aria-pressed", !!game && game.robot && !game.show); $("attract").setAttribute("aria-pressed", !!(game && game.show)); $("play").setAttribute("aria-pressed", !!mine); $("play").textContent = mine ? "Start again" : "Play";
     choices(); $("pause").setAttribute("aria-pressed", paused); $("help").setAttribute("aria-pressed", !!(game && game.help)); words();
   }
 
@@ -181,7 +185,7 @@
     document.querySelectorAll(".actname").forEach(e => { e.textContent = def.act.name; });
     $("about").innerHTML = def.about; $("howto").replaceChildren(...def.play.map(t => make("li", {textContent: t})));
     $("touch").textContent = "On a touch screen, use the big buttons, or press the left or right half of the picture." + (def.touch ? " " + def.touch : "");
-    $("help").hidden = !game.openHelp;
+    $("help").hidden = !game.openHelp; $("attract").hidden = !game.enter;
     $("stats").replaceChildren(...def.stats(game).map(([k]) => make("div", {}, make("dt", {textContent: k}), make("dd"))));
     $("more").replaceChildren();
     const g = game, section = t => { const d = make("details", {}, make("summary", {textContent: t})); $("more").append(d); return d; };
@@ -285,7 +289,7 @@
     b.addEventListener("keyup", () => { delete pads.key; game?.board.release("key"); rekey(); });
   });
   const button = (i, f) => $(i).addEventListener("click", e => { f(); if (e.detail) focus(); });       // after the mouse, the keys are the game's again
-  button("play", () => { snd.wake(); start(false); }); button("auto", () => { snd.wake(); start(true); }); button("pause", () => { snd.wake(); if (game && game.help) help(false); else pause(!paused); }); button("help", () => { snd.wake(); help(!game?.help); });
+  button("play", () => { snd.wake(); start(false); }); button("auto", () => { snd.wake(); start(true); }); button("attract", () => { snd.wake(); attract(); }); button("pause", () => { snd.wake(); if (game && game.help) help(false); else pause(!paused); }); button("help", () => { snd.wake(); help(!game?.help); });
   button("mute", mute); button("fm", () => card("fm")); button("spk", () => card("spk"));
   document.querySelectorAll("[data-set]").forEach(b => b.addEventListener("click", () => { set = b.dataset.set; store.set("keys", set); let_go(); if (def) keyTable(); }));
   document.querySelectorAll("[data-opt]").forEach(b => b.addEventListener("click", () => { opt[b.dataset.opt] = b.dataset.to; store.set(b.dataset.opt, b.dataset.to); choices(); }));

@@ -223,7 +223,7 @@ class Watch:
 def games(job):
     """Whole games by a player who misses so often, watched. rough: he shakes the table now and then."""
     seeds, miss, rate, cap, rough = job
-    C = dict(balls=[], len=[], jobs=[], score=[], mids=0, runs=0, left=0, middle=0, ev={}, stuck=0, tunnel=0, escape=0, bad=[],
+    C = dict(balls=[], len=[], jobs=[], asked=0, score=[], mids=0, runs=0, left=0, middle=0, ev={}, stuck=0, tunnel=0, escape=0, bad=[],
              steps=0, reverts=0, back=[])
     for seed in seeds:
         S = new_sim(rate)
@@ -255,6 +255,7 @@ def games(job):
                     C["left" if x < 60 * 256 else "middle"] += 1
                 elif n == "JOB":
                     jobs += 1
+                    C["asked"] += a >= esim.ASKED
                 elif n == "MIDNIGHT":
                     C["mids"] += 1
                 elif n == "RUNS":
@@ -331,6 +332,8 @@ def play_check():
     C = R[140, .10]
     mins = sum(C["len"])
     say("    at 140, missing 10%%, a minute: %s" % ", ".join("%s %.1f" % (k, v / mins) for k, v in sorted(C["ev"].items(), key=lambda kv: -kv[1])))
+    say("    of the jobs done, the one she asked for, which pays double: %s" % ", ".join(
+        "missing %.0f%% %.0f%%" % (100 * m, 100.0 * R[140, m]["asked"] / sum(R[140, m]["jobs"])) for m in FLOAT_PLAY))
     return fail + hard_lines({("the same games", r): add_up([R[k] for k in R if k[0] == r]) for r in RATES})
 
 
@@ -710,6 +713,30 @@ def story(rate):
         seen.append(S.still)
     assert max(seen) == S.K["STILL_T"] - 1 and abs(S.x - 142 * 256) + abs(S.y - 172 * 307) > 5000
     n += 4
+    # the owner's (ROUND7.md): the job she asks for pays 20,000, another 10,000, and she asks for the next only after
+    S = mk()
+    did(S, esim.SIGNALS, 2)
+    s0, S.ev = S.score, []
+    did(S, esim.SIGNALS, 1)
+    assert S.ask == esim.WIND and S.score - s0 == 10000 and ("JOB", esim.SIGNALS) in names(S)
+    did(S, esim.WIND, 3)
+    s0, S.ev = S.score, []
+    did(S, esim.WIND, 1)
+    assert S.score - s0 == 20000 and ("JOB", esim.WIND | esim.ASKED) in names(S) and S.ask == esim.MUSIC
+    # and at midnight the mice are out, and come straight back when all three are caught
+    S = mk()
+    for i in range(3):
+        happen(S, "MOUSE", i)
+    assert S.drops == 0 and S.mice_t > 100
+    for i, k in enumerate((4, 3, 1, 0, 2)):
+        did(S, i, k)
+    assert S.mid and S.drops == 0
+    thaw(S)
+    assert ("MICE", 0) in idle(S, .3) and S.drops == 7
+    for i in range(3):
+        happen(S, "MOUSE", i)
+    assert S.mid and S.strokes == 3 and S.drops == 7
+    n += 2
     return n
 
 
@@ -724,7 +751,7 @@ def clone(S):
 
 def story_check():
     r = [story(rate) for rate in RATES]
-    say("(f) THE STORY: tstory.js's %d cases and 4 more hold at 140, 120 and 100 a second" % (r[0] - 4))
+    say("(f) THE STORY: tstory.js's %d cases and 6 more hold at 140, 120 and 100 a second" % (r[0] - 6))
     return 0
 
 
