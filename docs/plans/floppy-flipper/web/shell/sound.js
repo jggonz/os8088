@@ -390,6 +390,7 @@ function FlipSoundLib() {
       this.rate = rate; this.songs = data.songs; this.q = new Seq(data.snd, "fm"); this.chip = new Chip(this.q); this.opl = new Opl2();
       [0x21, 0x28, 0xF0, 7, 0, 0x21, 0, 0xF0, 7, 1].forEach((v, k) => { for (let c = 0; c < 9; c++) this.opl.write(OPREG[k % 5] + SLOT[c] + (k > 4 ? 3 : 0), v); });
       this.gain = {fm: 1.7, spk: 0.09}; this.next = 0; this.pos = 0; this.a = 0; this.b = 0; this.hz = 0; this.until = 0; this.ph = 0; this.lp = 0; this.on = true; this.log = null; this.late = -1;
+      this.tell = null; this.said = "";                         // (for a table whose picture goes with its music: where the song is)
     }
     op(m) {
       const q = this.q, s = this.songs, k = m[0];
@@ -413,9 +414,14 @@ function FlipSoundLib() {
       const q = this.q;
       if (this.late >= 0 && !q.fx.ptr && !q.paused) { q.trigger(this.late); this.late = -1; }
       q.frame(PERIOD);
+      if (this.tell) this.where();
       if (q.paused) return;
       if (q.spk) { const a = q.spkOut(); if (a) { this.hz = a[0] ? PIT / Math.floor(PIT / a[0]) : 0; this.until = this.pos + a[1] * 65536 / PIT * this.rate; } if (this.log) this.log.push(a); }
       else { const b = this.chip.frame(); for (const [r, v] of b) this.opl.write(r, v); if (this.log) this.log.push(b); }
+    }
+    where() {                                      // [the song, its dress, the order row, rows gone]: each eighth row, and when a song begins, stops, or a sting lies over it
+      const q = this.q, on = q.live && !q.stg && !q.paused && q.row, w = on ? [Object.keys(this.songs).find(n => this.songs[n] === q.s), q.fitn, q.ord] : [], k = w.join() + (on ? "," + (q.row - 1 >> 3) : "");
+      if (k !== this.said) { this.said = k; this.tell(on ? [...w, q.row - 1 + q.acc / SUB] : null); }
     }
     render(out) {
       const o = this.opl, st = 49716 / this.rate, step = this.rate * PERIOD / PIT;

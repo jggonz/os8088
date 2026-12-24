@@ -19,6 +19,20 @@
   const JOBS = ["WIND THE SPRING", "SET THE SIGNALS", "WAKE THE MUSIC", "CATCH THE MICE", "START THE CLOCK"], SONGS = ["GRANDFATHER'S", "MOUNTAIN KING", "GREENSLEEVES"], TUNES = ["clock", "king", "green"];
   const [N_SAVE, N_LATCH, N_BACKS, N_MID] = [5, 6, 8, 10];       // a night's numbers (esim.js)
 
+  /* THE WHEELS MARCH (esc/ROUND7.md, 10; the owner's experiment). While Mountain King plays, every wheel goes on ONE TOOTH A BEAT, and where the
+   * beat falls is the song's: its bars in rows, a pattern at a time (../../../esc/music/emusic.py, king()), two beats each. MARCH is a run's steps
+   * a beat, and the frame it is in on the beat: the one in which its arms jump to the next place, so that they jump ON the beat. null: as
+   * they were. (index.html?gears=still#escapement is the same page as it was, to put beside it.) */
+  const MARCH = /[?&]gears=still\b/.test(root.location ? root.location.search : "") ? null : {train: [5, 3], works: [4, 2], clockrim: [8, 4], floor: [4, 0], barrel: [5, 0]};
+  const ROW = 21845 / 1193182, REST = 40, BARS = [[51, 50, 50, 49], [50, 49, 48, 47, 46], [43, 42, 41, 39, 38, 37], [36, 36, 35, 34, 34, 33, 32], [32, 31, 31, 30, 30, 29, 29, 28],
+    [28, 27, 27, 27, 27, 26, 27, 25, 26], [27, 26, 27, 27, 26, 27, 27, 26, 27]];      // a row's seconds; the rows before the first beat
+  function beats(ord, row) {                       // how many beats of the song are gone (before the first: less than none)
+    let b = 0, r = row - (ord ? 0 : REST), i = 0;
+    for (let p = 0; p < ord; p++) b += BARS[p].length;
+    while (i < BARS[ord].length - 1 && r >= BARS[ord][i]) r -= BARS[ord][i++];
+    return 2 * (b + i + r / BARS[ord][i]);
+  }
+
   // ---- the robot: esc/echecks.py's Clumsy, which flips when the ball is over a flipper and misses one arrival in three --------------
   /* What it misses is a ball that comes fast. One that lies or rolls on a flipper (LIE steps of it) it always strikes, somewhere on
    * the outer half: watched as it rolled off, that was a third of all the balls it lost, and people remarked on it. */
@@ -138,7 +152,23 @@
     }
     idle(dt, way = 1) {                            // what only turns
       this.now += dt;
-      for (const r of this.D.colours.runs) if (r.kind === "cycle" && r.name !== "pendulum") this.phase[r.name] = (this.phase[r.name] || 0) + dt * 1000 / this.of(r).ms * this.pace(r.name) * way;
+      const b = way > 0 && !this.help && MARCH ? this.beat_() : null;
+      for (const r of this.D.colours.runs) if (r.kind === "cycle" && r.name !== "pendulum") this.phase[r.name] = b !== null && MARCH[r.name] ? b * MARCH[r.name][0] + MARCH[r.name][1] : (this.phase[r.name] || 0) + dt * 1000 / this.of(r).ms * this.pace(r.name) * way;
+    }
+    hears(w, at) { this.heard = w && {song: w[0], fit: w[1], ord: w[2], row: w[3], at}; }      // the sound says where its song is, and when that is heard
+    /* The beat Mountain King is on, or null: another song, its quiet dress, a sting over it, none. Without a sound to ask, the song's own seconds */
+    beat_() {
+      const S = this.S, h = this.heard, was = this.beaten_;
+      let b = null;
+      if (h !== undefined) {                       // (what is told each eighth row and then not again has stopped)
+        const on = h && h.song === "king" && h.fit === 1, late = on ? (performance.now() - h.at) / 1000 : 9;
+        if (late < 0.4) b = beats(h.ord, Math.min(239.9, Math.max(0, h.row + late / ROW)));
+      } else if (S.song === 2 && !S.mid) {
+        const t = (S.K.SONG_T - S.song_t) / 10;
+        this.sung = Math.abs(this.sung - t) < 0.2 ? this.sung + (this.now - this.sungat) : t; this.sungat = this.now;
+        const r = this.sung / ROW; b = beats(Math.min(6, Math.floor(r / 240)), r % 240);
+      } else this.sung = -9;
+      return this.beaten_ = b !== null && was !== null && was > b && was < b + 0.5 ? was : b;      // (never back by a hair)
     }
     pace(n) {                                      // how fast a run that turns goes now
       if (n === "barrel") return this.S.song || this.doing === ST_BOX || this.since("SPIN") < 0.75 ? 1 : 0;      // the spinner is on the drum's arbor: a ball that goes by turns both
