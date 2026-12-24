@@ -122,7 +122,7 @@ def stages(card):
         go(2.5, "RAIL", mid=1, strokes=3 * n, stroke_t=0, mid_t=300)
     go(5, None, mid=1, mid_t=8)                        # ...missed
     go(8, "STRIKE", did=less(a, 4), done=4, hour=11, ask=4, song=0)            # and again
-    for n in (9, 10, 11):
+    for n in (5, 7, 11):                               # (not so many that what is hit meanwhile makes twelve before its time)
         go(2.2 if n < 11 else 10, "KEY:4", mid=1, mid_t=400, strokes=n, stroke_t=0)     # the twelfth: it runs
     go(9, "KEY:3", night=3, did=less(b, 0), done=2, hour=9, ask=0, back=2)            # (a job that hands nothing back)
     go(6, "CUP", slip_t=12, dest=2)
@@ -507,12 +507,13 @@ const fs = require("fs"), [web, inp, out] = process.argv.slice(2);
 let D;
 globalThis.window = globalThis;
 globalThis.Flip = {data: (id, d) => { D = d; }, table: () => {}};
-for (const f of ["../sim/ffsim.js", "shell/kit.js", "site/escapement.js"]) (0, eval)(fs.readFileSync(require("path").join(web, f), "utf8"));
+for (const f of ["../sim/ffsim.js", "shell/kit.js", "shell/board.js", "site/escapement.js"]) (0, eval)(fs.readFileSync(require("path").join(web, f), "utf8"));
 (async () => {
   const I = JSON.parse(fs.readFileSync(inp)), g = await globalThis.Escapement.Game.load(D);
   let told = [];
   g.sound = (...m) => told.push(m);
-  g.start(false);
+  if (globalThis.FlipBoard) g.board = new globalThis.FlipBoard();
+  g.reset(false);                                  // (a game at once, and not the show it opens with)
   told = [];
   const S = g.S, res = [];
   for (const im of I) {

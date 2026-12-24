@@ -131,7 +131,7 @@ def states(r, bl):
         well={well(d, w) for d in range(-1, 6) for w in bl["watch"]})
     for i in range(3):
         up = s["drops"] >> i & 1
-        out["mouse%d" % i] = ({2 if (n + i * .37) % 1 < .25 else 1 for n in bl["nose"]} if up else
+        out["mouse%d" % i] = ({3 if h < .5 else 1 for h in bl["half"]} if up and s["mid"] else {2 if (n + i * .37) % 1 < .25 else 1 for n in bl["nose"]} if up else
                               some(lambda d, i=i: 3 if r.since("MOUSE%d" % i, d) < .45 else 0))
     return out
 
@@ -141,19 +141,18 @@ def lamps(r, bl):
     s = r.s
     over = s["state"] == N.OVER
     ask = 5 if s["mid"] or over else s["ask"]
-    want = 0 if s["mid"] else -1 if over else WANTS[ask] if ask < 5 else 0
+    want = -1 if over else WANTS[ask] if ask < 5 else 0
     need = r.nights[s["row"]]
     bit = lambda f, n: sum(1 << i for i in range(n) if f(i))       # noqa: E731
     out = {k: set() for k in ffesc.LAMPRUNS}
     for b in {p < .5 for p in bl["half"]}:
         out["levers"].add(bit(lambda i: b if s["mid"] or ask == 1 and not s["levs"] >> i & 1 else i == s["dest"], 3))
-        out["wish"].add(bit(lambda i: i == want and b and (i < 2 or ask == 1), 3))
+        out["wish"].add(bit(lambda i: b if s["mid"] else i == want and b and (i < 2 or ask == 1), 3))
         out["songs"].add(bit(lambda i: s["pick"] == i and b if r.doing() == N.BOX else s["song"] == i + 1, 3))
-        for c in {p < .5 for p in bl["six"]}:
-            out["jobs"].add(bit(lambda i: c if s["mid"] else s["did"][i] >= need[i] or i == ask and b, 5))
+        out["jobs"].add(bit(lambda i: not s["mid"] and (s["did"][i] >= need[i] or i == ask and b), 5))
     out["dest"] = {1 << s["dest"]}
     out["back"] = {(1 << s["back"]) - 1}
-    out["cups"] = r.some(lambda d: bit(lambda i: r.since("CUP%d" % i, d) < .2, 3))
+    out["cups"] = r.some(lambda d: bit(lambda i: not s["mid"] and r.since("CUP%d" % i, d) < .2, 3))
     for d in range(-1, 6):
         for c in bl["one"]:
             out["keys"].add(bit(lambda i: r.since("KEY%d" % i, d) < .4 or (s["mid"] or ask == 0) and (int(c * 3) + i) % 3 == 0, 6))

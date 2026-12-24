@@ -255,6 +255,16 @@ ffzw_event:
 .job:
     cmp word [ffs_done], 5      ; (the fifth is midnight's to say)
     jae .r
+    mov ah, 10                  ; what it paid: thousands, and the song's twice
+    test al, FFZ_ASKED
+    jz .paid
+    mov ah, 20
+.paid:
+    cmp word [ffs_song], 0
+    je .paid1
+    or ah, 80h
+.paid1:
+    mov [ffzw_arg], ah
     mov bx, [ffz_night]
     cmp word [bx + FFZN_BACKS], 1 ; is a turn back handed over with it?
     je .job1
@@ -603,7 +613,7 @@ ffzw_val:
     mov ax, [ffe_hi]
     mov dx, [ffe_hi + 2]
     ret
-.points:                        ; (a hunt's: a thousand for each, twice that under a song)
+.points:                        ; (a hunt's, a job's: thousands, twice that under a song)
     call .n
     mov dx, 1000
     mul dx

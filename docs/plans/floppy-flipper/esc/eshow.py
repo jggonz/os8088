@@ -143,7 +143,7 @@ class Show:
         elif n == "LAUNCH" and S.clip == e.CL_STOPPED:
             self.say(*JOB)
         elif n == "JOB" and S.done < 5:
-            self.say("oclock" if need[8] == 1 or not S.done & 1 else "oclock2", 5, 8, {}, JOB)
+            self.say("oclock" if need[8] == 1 or not S.done & 1 else "oclock2", 5, 8, dict(POINTS=1000 * (20 if a & e.ASKED else 10) * (2 if S.song else 1)), JOB)
         elif n == "LEVER":
             self.say("rail%d" % (a + 1), 4, 4)
         elif n == "TRAP" and a:

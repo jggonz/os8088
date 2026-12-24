@@ -564,6 +564,15 @@ ffz_frames:
     mov al, 3
     jmp short .m1
 .up:
+    cmp word [ffs_mid], 0       ; (at midnight he is a light like the others: he flashes)
+    je .upn
+    mov al, 3
+    mov si, [ffz_h + FFZH_50]
+    cmp si, [ffz_d + FFZD_25]
+    jb .m1
+    mov al, 1
+    jmp short .m1
+.upn:
     mov al, 1
     cmp cx, [ffz_d + FFZD_19]
     jae .m1
@@ -788,7 +797,11 @@ ffz_lamps:
     stosb
     mov al, bl                  ; ITS SIGN by the display
     stosb
-    call ffz_want               ; WHAT SHE WANTS
+    mov bl, 7                   ; WHAT SHE WANTS: at midnight all three - what has a
+    and bl, dh                  ; light flashes, and nothing else does (esc/ROUND7.md)
+    cmp word [ffs_mid], 0
+    jne .wi1
+    call ffz_want
     mov cl, al
     mov bl, 0
     cmp word [ffs_state], FFST_OVER
@@ -823,14 +836,8 @@ ffz_lamps:
     dec ax
     stosb
     xor al, al                  ; THE JOBS: done, or the one asked for blinking; at
-    cmp word [ffs_mid], 0       ; midnight they all do
-    je .jobs
-    mov bx, [ffz_h + FFZH_60]
-    cmp bx, [ffz_d + FFZD_30]
-    jae .jd
-    mov al, 31
-    jmp short .jd
-.jobs:
+    cmp word [ffs_mid], 0       ; midnight they are dark
+    jne .jd
     mov si, [ffz_night]
     mov bx, 8
 .j:
@@ -885,6 +892,8 @@ ffz_lamps:
 .kd:
     stosb
     xor al, al                  ; THE CUPS, struck
+    cmp word [ffs_mid], 0       ; (at midnight they give no stroke: dark)
+    jne .ud
     mov bx, 2 * (FFZT_CUP + 2)
 .u:
     shl al, 1
@@ -895,6 +904,7 @@ ffz_lamps:
     dec bx
     dec bx
     jns .u
+.ud:
     stosb
     xor ax, ax                  ; WHITE: the lever struck and its sign, three times
     mov bx, [ffz_tm + 2 * FFZT_LEV]

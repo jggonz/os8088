@@ -117,6 +117,7 @@ ffz_stroke:
 
 ; ffz_job - job(i): AX = the job, one towards it; at midnight, a stroke. Clobbers all
 ; but DS, BP
+FFZ_ASKED   equ 8               ; in JOB's argument, with the job: it was the one asked for
 ffz_job:
     cmp word [ffs_mid], 0
     jne ffz_stroke
@@ -130,7 +131,11 @@ ffz_job:
     cmp [ffs_did + bx], cx
     jl .r
     push ax
-    mov ax, 10000
+    cmp [ffs_ask], ax           ; THE ONE SHE ASKS FOR PAYS DOUBLE (as it stands before
+    mov ax, 10000               ; she asks for the next)
+    jne .pay
+    mov ax, 20000
+.pay:
     call ffz_pts
     inc word [ffs_hour]
     inc word [ffs_done]
@@ -146,6 +151,10 @@ ffz_job:
 .nb:
     pop ax
     push ax
+    cmp [ffs_ask], ax
+    jne .ev
+    or al, FFZ_ASKED
+.ev:
     FP_EMIT FFEV_JOB, al
     mov ax, [ffq + FFQ_BIRD_T]
     mov [ffs_bird_t], ax
@@ -165,6 +174,10 @@ ffz_job:
     mov ax, [si + FFZN_MID]
     mov [ffs_mid_t], ax
     mov word [ffs_hour], 12
+    cmp word [ffs_drops], 7     ; (at midnight the mice are out)
+    je .out
+    mov word [ffs_mice_t], 1
+.out:
     FP_EMIT FFEV_MIDNIGHT
     mov ax, [ffq + FFQ_HOLD_MIDNIGHT]
     mov cx, FFZC_MIDNIGHT
@@ -593,7 +606,11 @@ ffz_e_mouse:                    ; mouse(k): it is down already
     mov [ffs_latch_t], ax
     mov word [ffs_gate], 0
     call ffz_rows
+    mov ax, 1                   ; (until midnight is over they come straight back)
+    cmp word [ffs_mid], 0
+    jne .soon
     mov ax, [ffq + FFQ_MICE_T]
+.soon:
     mov [ffs_mice_t], ax
     FP_EMIT FFEV_LATCHED
 .r:
