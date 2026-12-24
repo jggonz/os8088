@@ -181,3 +181,70 @@ All dark at midnight, as before. The blink is the one the jobs had (`bl`).
   each half with its lamp's own `on` and `off`; `half` goes. The five entries come out of the low end's own 64 (`floor`,
   `well`, `fling`), where it is seen least.
 - CGA and Hercules: the poses there are are right as they stand: off, on, half (half to on is the upper half blinking).
+
+## 7. The song is chosen with the box in view (the owner, 2026-12-24)
+
+"The music box's decision lights, and the music box, are not on screen when choosing music." And of the answer: "Partial
+display visibility in the music box would be fine; as long as we can do that without breaking other video's being shown."
+Nothing on the table moves; the VIEW does (esc/songs/, `rule.js`, `choose.html`).
+
+- **The rule, one test an image:** the state is ST_BOX itself (not a freeze over it), no clip is up, and the page is `song1` to
+  `song3`, `awake` or `begun`. Then the view's top is the lower display's first line + 24 less the view's lines: VGA 264,
+  CGA 272. The Hercules needs none: at 271, as now, it has the lamps and the whole display. In every other image the
+  camera is as it was, and every clip has its display whole: the lid's and, for the fifth job, MIDNIGHT's.
+- **The pages:** `song1` to `song3` without their top bar, the words two dots higher, barrel and signs where they are, for the
+  Hercules; `awake`: THE MUSIC WAKES / {HOUR}:00 +{POINTS}, and NOW CHOOSE / A SONG below the cut; `begun` as it is.
+- **A fault that was there, mended with it:** in the last half second of MIDNIGHT's clip in the box the view left for the ball
+  and came back for the lid: the freeze's own timer let it go. The box's hold counts too.
+
+### 7.1 ONE move, and it stands (the owner, the same day; it replaces "no clip is up" in 7)
+
+"Higher is good, but can it stop at the first point? Instead of all the way down, then back up. I know it cuts off some video; but
+the down, up, then back up is jerky."
+
+- From the image the box takes the ball the view goes ONCE to its line (VGA 264, CGA 272; the Hercules as it is) and stands
+  there: under the lid's clip, `awake` or `begun`, and the choice, until it leaves for the ball.
+- **The clip `lid` is made for it**: what happens in it happens in the display's first 12 rows on a VGA (16 on a CGA), and it is
+  still a good picture whole, as a Hercules has it: the lid rising and the notes above, the barrel below the cut. Same length,
+  same last picture as the ground of the song's page.
+- The one clip that keeps its display whole here is MIDNIGHT's, when the music is the fifth job: 294 for it, then 264, once.
+- Every other clip and place: as it was.
+
+**Built on the page. The engine follows this:**
+
+- State ST_BOX: the view goes to its line, whatever is on the display. No page is asked, no clip, and the test of the hold's last steps goes.
+- **It does not go up to meet the ball.** It used to leave 31 steps before the end, up to 219, and then follow the ball down to 298: the same jerk on the way
+  out. The ball comes out of the drawer at line 270, 6 lines inside the VGA's view, and falls into it. So in ST_PLAY, while `song_t` is over 292 (its first
+  0.8 s) and the ball is less than 50 lines under the view's top, the view stands; then it follows the ball as ever. On the CGA, at 272, the
+  ball is first seen a few images later.
+- A freeze over the box is as section 7 has it: `left` is the freeze's `timer` and `fz_t`.
+- The clip `lid`: 10 frames as before, 1,953 bytes packed (1,601), worst units 531 (431); all ten clips 24,610 bytes.
+
+### 7.2 In the engine (esc-show 30e7d26f8)
+
+- **The Hercules has a line of its own after all:** card line 412. 7 and 7.1 have it at 271 "as it is", with the box in view: that
+  was the planning picture's view of 348 lines. The engine's is 312, and it stood at card line 456, the barrel above it and the
+  song's lamps cut. By the same rule it now shows the barrel, the lamps and the display's first 12 rows.
+- The CGA stays at 272: the ball's middle comes into the view 5 images (0.17 s) after it is thrown out.
+- **Midnight's countdown stands while a song is chosen** (the owner asked): every clock of the table runs only with the ball loose
+  or on the rail. The model run: 45.0 s going in, 45.0 s coming out, with 5.4 s held between; 20.0 and 20.0 for a second visit.
+
+## 8. The teeth, and a wheel ends only at a thing (the owner, 2026-12-24)
+
+"Glide can be the final choice for the teeth." The switch, the still teeth and their picture are gone; esc/teeth/ is the record.
+
+"Some of the clock wheels are partially covered, which is just fine - but the art covering them needs a bit of work, since it
+mostly just looks like 'shadow, but it completely disappears because of the shadow' or 'cut off wheel' right now."
+
+- **The rule:** a wheel ends only at a THING one can see: a cap, a rail, a plate, the floor's edge, another wheel. A shadow
+  darkens it and never hides it: `relight()` in escapement.py holds every shadow on a wheel to 45% of the wheel's own light
+  (`DIM`), and every tooth that nothing lies over is on the run. On the floor's iron a shadow may be as black as it was.
+- The small wheels of twelve teeth turn too now: their teeth were painted and stood. No new colours: they are on `train`.
+- **By the clock a thing was wanting:** the wheel left of the pendulum stopped at the bare dark the bob swings in. The
+  pendulum's case has two legs now, from its cock down to the rail, and the wheel goes behind one. On the CGA and the Hercules too, where
+  the same wheel was cut away; it was the only one on those cards.
+- **The check**, `whole()`, is in the picture's own build and stops it: tooth by tooth, every pixel of the 16 wheels of `train`
+  and `works` is on its run or under something, and no rim is darker than a shadow may make it. On the picture before, it names
+  65 teeth of 14 wheels, the owner's two places among them.
+- Pictures: esc/teeth/out/whole-vga.png, whole-cards.png. No wall, prop, box, run or start changed; of the colours only
+  `trapclaw`'s and `clockrim`'s, which have wheels under them.

@@ -865,14 +865,19 @@ def works():
     s = [(both(q[0], rect(128, 100, 309, 234)),) + q[1:] for q in s]
     for g in gs:
         s += wheel(g, 2, 0.5)
-    s += [(grow(f, -1.2), 0, 0)]
+    q = [(x * sg, y) for sg in (-1, 1) for x, y in S.LEG[::sg]]             # between the case's legs, which the wheels beside it go behind
+    s += [(both(grow(f, -1.2), poly([(p[0] + x, p[1] + y / A) for x, y in q])), 0, 0)]
     return s
 
 
 def pend_case():
-    """The bracket it hangs from, and the plate that hides the top of its rod: a fan of brass ribs."""
+    """The bracket it hangs from, and the plate that hides the top of its rod: a fan of brass ribs. And the case's two legs."""
     x, y = PIV
     s = []
+    for sg in (-1, 1):
+        a, b = [(x + sg * q[0], y + q[1] / A) for q in S.LEG]
+        b = (b[0] - (b[0] - a[0]) * 0.2, b[1] - (b[1] - a[1]) * 0.2)        # (to under the rail)
+        s += [(line([a, b], 2.6), 0, 0), (line([a, b], 1.3), 1, 1)]
     fan = arc(x, y, 8.0, VISOR - 1.0, 57, 123)
     s += [(grow(fan, 1.2), 0, 0), (fan, 0, 0), (arc(x, y, VISOR - 3.2, VISOR - 1.0, 57, 123), 3, 1)]
     for a in (60, 72, 84, 96, 108, 120):

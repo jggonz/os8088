@@ -2758,7 +2758,7 @@ ff_pon:     db 0, 0
 ff_tpl:                         ; SHELL: placed and sized by ff_shopen
     dw 16, 24, FFSH_CW + 2, FFSH_HT + TITLE_H + 2
     dw ff_ttl, ff_cls
-    OS88_CLASS ff_cls, 0, PAINT, ff_paint, ONKEY, ff_onkey, ONCLICK, ff_onclick, \
+    OS88_CLASS ff_cls, WF_OWNBG, PAINT, ff_paint, ONKEY, ff_onkey, ONCLICK, ff_onclick, \
                ABOUT, ff_about, ONMOUSEUP, ff_onup, ONDRAG, ff_ondrag, \
                ONTIMER, ff_ontimer, ONCLOSE, ff_onclose
 ff_ttl:     db 'Floppy Flipper', 0

@@ -43,6 +43,14 @@ ffk_sfx:
 ; ffk_sound - FFTH_MUSWANT, once a frame: the song, the fitting, and the noises that no
 ; event makes. Clobbers all but DS
 ffk_sound:
+    ; A MESSAGE'S TIME RUNS IN EVERY IMAGE, looked at or not (FLIPPER-SPEC 105.1)
+    cmp byte [ffkw_m + FFKW_PAGE], 0FFh
+    je .s0
+    mov ax, [ffs_t]
+    cmp ax, [ffkw_t]            ; (the displays' part had time for its look)
+    je .s0
+    call ffkw_pageq
+.s0:
     mov al, [ffkw_song]
     cmp al, [ffe_mwl]
     je .s1

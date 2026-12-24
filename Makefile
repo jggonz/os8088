@@ -23711,9 +23711,7 @@ $(BUILD)/wirerena360.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 #> [Applications] flipper :: FLIPPER.O88, Floppy Flipper's spine and its parts, with each part's size and each table's code (docs/FLIPPER-SPEC.md)
 #> [Applications] flipperdisk :: its own floppies: flipper.img and flipper120.img with both tables, flipper{720,360}.img with Event Horizon, 640k-360.img with 640K
 #> [Knobs] FFTEST=1 :: Floppy Flipper's TEST engine - a batch of the model's steps from inputs the host writes, each step's snapshot logged for tests/flipper/ffe2.py - a knob build, into a private tree (make BUILD=build/fftest FFTEST=1 build/fftest/flipper360.img)
-#> [Knobs] FFLOOK=1 :: Floppy Flipper's window with a PROTOTYPE of its tables' page: 1 lined up, 2 a backbox, 3 cards (apps/flipper/fflook.inc) - a knob build, into a private tree (make BUILD=build/look1 FFLOOK=1 build/look1/flipper360.img)
 .PHONY: flipper flipperdisk
-FF_LOOKDEF := $(if $(FFLOOK),-DFFW_LOOK=$(FFLOOK))
 FF_MODS := ffeng ffvga ffcga ffherc ffshell
 FF_TABLES := ffeh ffk640 ffesc
 FF_BINS := $(addprefix $(BUILD)/,$(addsuffix .bin,$(FF_MODS)))
@@ -23723,7 +23721,7 @@ FF_TABLESRC := $(wildcard docs/plans/floppy-flipper/sim/ffsim.py docs/plans/flop
 flipper: $(BUILD)/flipper.o88 $(FF_TBINS)
 	python3 tools/ffsize.py --build $(BUILD) --tables
 $(FF_BINS): $(BUILD)/%.bin: apps/flipper/%.asm $(FF_INC) | $(BUILD)
-	$(NASM) -f bin -w+error $(if $(FFTEST),-DFF_TEST) $(FF_LOOKDEF) -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/$*.map]" -o $@ $<
+	$(NASM) -f bin -w+error $(if $(FFTEST),-DFF_TEST) -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/$*.map]" -o $@ $<
 # the engine's names by number, for the spine's linker and for every table
 $(BUILD)/ffexpt.inc: $(BUILD)/ffeng.bin tools/fftlink.py
 	python3 tools/fftlink.py --names $(BUILD)/ffeng.map -d $(BUILD)
@@ -23739,7 +23737,7 @@ $(BUILD)/ffshell.bin: apps/os88api.inc apps/os88ui.inc $(BUILD)/ffshart.inc
 $(BUILD)/ffshart.inc: tools/ffshart.py tools/ffdmd.py tools/ffpack.py docs/plans/floppy-flipper/art/eh-vga.png | $(BUILD)
 	python3 tools/ffshart.py --selfcheck --inc $@
 $(BUILD)/flipper.bin: apps/flipper/flipper.asm $(FF_INC) drivers/sound/sndpkg.inc apps/os88api.inc apps/os88parts.inc apps/os88partsbody.inc apps/os88fsxw.inc apps/os88data.inc | $(BUILD)
-	$(NASM) -f bin -w+error $(FF_LOOKDEF) -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
+	$(NASM) -f bin -w+error -I apps/ -I apps/flipper/ -I $(BUILD)/ --before "[map symbols $(BUILD)/flipper.map]" -l $(BUILD)/flipper.lst -o $@ $<
 $(BUILD)/flipper.o88: $(BUILD)/flipper.bin $(FF_BINS) tools/os88pkg.py tools/ffpack.py tools/ffsize.py apps/flipper/ffdup.txt $(PKGZSTAMP)
 	python3 tools/ffsize.py --build $(BUILD)
 	$(OS88PKG) $< -o $@ $(addprefix --part ,$(FF_BINS)) --part-packer tools/ffpack.py

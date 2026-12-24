@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """ESCAPEMENT's wheels: rims that turn with their arms. A TRIAL; the table's own painter is imported and not changed.
 
-    python3 docs/plans/floppy-flipper/esc/teeth/teeth.py [KEY ...]      # out/plates/KEY.json (o: the table as it is)
+    python3 docs/plans/floppy-flipper/esc/teeth/teeth.py [KEY ...]      # out/plates/KEY.json
+
+A RECORD. The owner chose GLIDE (2026-12-24): escapement.py's ticker() and teeth(), which have it to stay. choose.html is the page it
+was chosen on. The still teeth, and the switch this file built from, went with the choice: to run it, take escapement.py as it was
+in d9f116f4b.
 
 THE RECKONING. The big wheels are on `train`: four colours, 560 ms a tick. An arm's place is one of the four, and every wheel
 with arms has four teeth to an arm (dress()), so a tick is a quarter of the arms' spacing: ONE WHOLE TOOTH. Their teeth stand
@@ -16,7 +20,6 @@ THE COLOURS. One lit of four is a tooth that goes out here and comes on there. `
 flank, so that half of a tooth's ground is the same tooth's a tick later; and the last quarter of a tick is half way between the
 two. Four entries still; 16 frames of 140 ms for 4 of 560.
 """
-import inspect
 import json
 import os
 import shutil
@@ -30,11 +33,10 @@ sys.dont_write_bytecode = True
 TOWER = os.path.join(HERE, "..", "..", "clockwork", "tower")
 sys.path[:0] = [TOWER, HERE]
 import escapement as M  # noqa: E402
-import glide  # noqa: E402
 
 E, ASP, TAU = M.E, M.ASP, M.TAU
 OUT = os.path.join(HERE, "out", "plates")
-TICKER, FLOOR = M.ticker, M.gearfloor
+TICKER = M.ticker
 
 
 def polar(g, x, y):
@@ -117,6 +119,9 @@ def ticker(q_, late):
         TICKER(t, sl, d, gears, light, move, run, *a, **k)
         if run != "train":
             return                                                        # (the clock's wheels: their rims are on `works` and turn already)
+        r_ = t.runs[run]
+        if len(r_["frames"]) == 20:                                       # the arms' four as they were, a tick a frame
+            r_.update(frames=[f[:4] for f in r_["frames"][::5]], ms=560)
         if q_.get("soft") is not None:
             soften(t, q_["soft"])
         i = t.runs[run]["start"]
@@ -147,19 +152,11 @@ def ticker(q_, late):
                 late.append((g, w, m, k))
             else:
                 t.lab[w][m] = (i + k.astype(int) % 4)[m]
+        r_["frames"] = [list(f) + [r_["frames"][0][2]] * (r_["n"] - len(f)) for f in r_["frames"]]      # (the five are spare)
     return ticker_
 
 
 MARK = 0.75
-
-
-def floor(t):
-    """gearfloor() marks the great wheel's lowest lines as covered, only to keep the foot's wheels off them. The mark is made
-    one that can be told from a real cover, which is laid later and is whole."""
-    FLOOR(t)
-    X, Y = E.XM, E.YM
-    m = (np.hypot(X - 86, Y - 392 * ASP) < 32 * 1.3 + 2.6 + 1.2) & (Y > 424 * ASP) & (Y < 446 * ASP) & (t.cover == 1)
-    t.cover[m], t.marked = MARK, m
 
 
 def bare(t):
@@ -209,9 +206,7 @@ def plant(t, late, q_):
         t.rgb[sl][big(still)] = (big(c) * ("still" not in q_))[big(still)]       # (`still`: no tooth stands beside those that turn)
 
 
-BRASS = ((60, 36, 14), (104, 72, 28), (142, 104, 46))                         # shade, face, lit edge: about the arms' own tone
-TRY = dict(glide=dict(way="glide", tones=BRASS, beat=112, dark=0.10), brisk=dict(way="glide", tones=BRASS, beat=84, dark=0.10),
-           cut=dict(way="cut", soft=0.30), one=dict(way="one", marks=16, soft=0.36, deep=0.36, still=0.3),                              # the two on the page
+TRY = dict(cut=dict(way="cut", soft=0.30), one=dict(way="one", marks=16, soft=0.36, deep=0.36, still=0.3),                              # the two on the page
            cut0=dict(way="cut"), gap=dict(way="gap"), one12=dict(way="one", marks=12, soft=0.36, deep=0.36), one20=dict(way="one", marks=20, soft=0.36, deep=0.36),
            one24=dict(way="one", marks=24, soft=0.36, deep=0.36), hard=dict(way="one", marks=16, deep=0.0),                       # tried
            fine=dict(way="fine"), holes=dict(way="holes"), star=dict(way="star"))
@@ -219,22 +214,14 @@ TRY = dict(glide=dict(way="glide", tones=BRASS, beat=112, dark=0.10), brisk=dict
 
 def build(key):
     q, late = TRY[key], []
-    old = {n: getattr(M, n) for n in ("ticker", "run_arrows", "gearfloor", "hands", "mice")}
-    new = q["way"] == "glide"
+    old = {n: getattr(M, n) for n in ("ticker", "teeth", "TEETH")}
 
     def last(t):
-        if new:
-            glide.plant(M, t, late, bare, q["dark"])
-        elif late:
-            fill(t, late) if q["way"] == "gap" else plant(t, late, q)
-        t.cover[t.marked & (t.cover == MARK)] = 1                         # (as it was, before the foot's colours are fitted)
-        old["run_arrows"](t)
+        t.marked = t.held
+        (fill(t, late) if q["way"] == "gap" else plant(t, late, q))
+        old["teeth"](t)
     try:
-        M.run_arrows, M.gearfloor = last, floor
-        M.ticker = glide.ticker(M, polar, late, q) if new else ticker(q, late)
-        if new:
-            M.hands = glide.hands(M, inspect.getsource(old["hands"]))
-            M.mice = lambda t, L: glide.mice(t, L, old["mice"])
+        M.TEETH, M.teeth, M.ticker = "still", last, ticker(q, late)
         return M.build()[0]
     finally:
         for n, f in old.items():
@@ -242,10 +229,18 @@ def build(key):
 
 
 def main(keys):
+    if not hasattr(M, "TEETH"):
+        sys.exit("a record: the switch it needs is in d9f116f4b's escapement.py")
     os.makedirs(OUT, exist_ok=True)
     for k in keys:
-        if k == "o":
-            shutil.copy(os.path.join(TOWER, "out", "escapement.json"), os.path.join(OUT, "o.json"))
+        if k in ("o", "glide", "brisk"):
+            with open(os.path.join(TOWER, "out", "escapement-still.json" if k == "o" else "escapement.json")) as f:
+                d = json.load(f)
+            if k == "brisk":
+                for r in [r for r in d["runs"] if r["name"] == "train"] + [s["runs"]["train"] for s in d["scenes"] if "train" in s["runs"]]:
+                    r["ms"] = 84
+            with open(os.path.join(OUT, k + ".json"), "w") as f:
+                json.dump(d, f, separators=(",", ":"))
             continue
         d = os.path.join(OUT, k)
         build(k).save(d)
@@ -254,4 +249,4 @@ def main(keys):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:] or ["o", "cut", "one"])
+    main(sys.argv[1:] or ["o", "one", "glide", "brisk"])
