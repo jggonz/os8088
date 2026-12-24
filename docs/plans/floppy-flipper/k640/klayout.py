@@ -61,9 +61,11 @@ def tune_a2(d):
 
 
 def tune_b(d):
-    """The processor 8 to the right, and the corner that stood out into the channel (the lip) gone."""
+    """The processor 9 to the right, and the corner that stood out into the channel (the lip) gone; the memory board's
+    foot 2 lines lower, which turns a falling ball a little more."""
     s = d["shaft"]
-    s["x"], s["peak"], s["toe"] = s["x"] + 8, s["peak"] + 8, None
+    s["x"], s["peak"], s["toe"] = s["x"] + 9, s["peak"] + 9, None
+    d["board"][-2:] = [(156, 298), (152, 306)]
 
 
 def tune_c(d):
@@ -87,10 +89,10 @@ CHANGES = dict(A=tune_a, A2=tune_a2, B=tune_b, C=tune_c, D=tune_d, E=tune_e)
 ABOUT = dict(
     A=dict(what="Narrower gap, half way", more="Bottom flippers 2 closer each side: 23 between them, not 27"),
     A2=dict(what="Narrower gap, all the way", more="4 closer each side: 19, the same as Event Horizon"),
-    B=dict(what="Processor to the right, its lip gone", more="8 to the right, so a falling ball misses the gap without the lip"),
+    B=dict(what="Processor to the right, its lip gone", more="9 to the right, so a falling ball misses the gap without the lip"),
     C=dict(what="Easier way into the memory", more="A shorter disk tray, and a speaker a little smaller and lower"),
     D=dict(what="A pointing stick under the gap", more="A red rubber stick on the keyboard: a ball straight down can bounce back up"),
-    E=dict(what="Rule: RETRY", more="Once a ball, one that falls straight through the gap is served again", rule=dict(retry=1)))
+    E=dict(what="Rule: RETRY", more="Once a ball, one that falls between the flippers and touches neither is served again", rule=dict(retry=1)))
 CLASH = [dict(pair=["A", "A2"], why="Not both: they are two sizes of one change. Turn the other off first")]
 
 
@@ -137,7 +139,7 @@ def layout(name=None):
         launch=[(160, 566), (160, 480), (236, 440), (236, 430), (250, 424), (306, 370), (306, 44), (300, 24), (152, 24)],
         load=[(18, 405), (4, 396), (4, 30), (24, 24)],
         wait=(160, 566),
-        retry=0,                                         # a RULE: a ball that falls between the bottom flippers and was over neither is served again, once a ball
+        retry=0,                                         # a RULE: a ball that falls between the bottom flippers and touches neither is served again, once a ball
         nub=None,                                        # a rubber pointing stick on the keyboard, under the gap: ((x, line), radius)
     )
     name = name or os.environ.get("K640_LAYOUT") or TAKEN

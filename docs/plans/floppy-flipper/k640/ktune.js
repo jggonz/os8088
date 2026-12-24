@@ -1,6 +1,6 @@
 /* The tuning round's bench: a table ktune.py compiled, played by script and counted. TUNING.md has what it found.
  *
- *     node ktune.js DIR play|careful|sweep|both [rate 140] [first seed 1] [games 40]       one line of JSON
+ *     node ktune.js DIR play|careful|sweep|falls|both [rate 140] [first seed 1] [games 40]       one line of JSON
  *
  * TWO PLAYERS. `play` is kchecks.py's Auto, number for number: it flips when the ball is over a flipper and knows
  * nothing of shots or of what it can save. `careful` never misses what can be saved: once a falling ball has had
@@ -184,10 +184,10 @@ Careful.prototype.keys = function () {
 };
 
 /* kchecks.py's fate(), on a ball just off the last thing it struck */
-function fate(S0, secs) {
+function fate(S0, secs, top) {
   var S = clone(S0), pathv = [], touch = 0, end = null, k, i, F, rx, ry, c, s, u, keep = struck, best = 0, run, key, N, q, ok, x = null;
   for (k = 0; k < rate * secs; k++) {
-    pathv.push(line(S) > 430 && k % 2 === 0 ? clone(S) : null);
+    pathv.push(line(S) > (top || 430) && k % 2 === 0 ? clone(S) : null);
     S.step(0);
     if (S.state !== ST_PLAY) { end = k; break; }
     if (x === null && line(S) >= 535) x = S.x / 256;
@@ -391,8 +391,28 @@ function drops() {
     return {lane: lane, x: Math.round(f.x), window: Math.round(f.window), touch: f.touch};
   });
 }
+/* kchecks.py's falls(): the balls that come down 640K's channel in a game's first six minutes, 40 a game at most. [balls, no key saves
+ * it for 60 ms, for 150 ms, straight through hands off, balls lost, lost straight from there] */
+function falls() {
+  var out = [0, 0, 0, 0], g, S, A, i, was, f, n, N;
+  for (g = first; g < first + games; g++) {
+    S = new Model(T, K, D.TAB); A = new Auto(S, g);
+    n = 0;
+    for (i = 0; i < rate * 360 && S.state !== ST_OVER; i++) {
+      was = S.state === ST_PLAY ? line(S) : 999;
+      S.step(A.keys());
+      if (S.state === ST_PLAY && was < 290 && line(S) >= 290 && S.x >= 35840 && S.x <= 52480 && n < 40) {
+        n++;
+        N = clone(S); f = fate(N, 2.5, 300); free(N);
+        out[0]++; out[1] += f.lost && f.window < 60 ? 1 : 0; out[2] += f.lost && f.window < 150 ? 1 : 0; out[3] += f.lost && !f.touch ? 1 : 0;
+      }
+    }
+  }
+  return out;
+}
 var res = {};
 if (mode === "play" || mode === "both") res.play = play(0);
+if (mode === "falls") res.falls = falls();
 if (mode === "careful" || mode === "both") res.careful = play(1);
 if (mode === "sweep") res.sweep = sweep();
 if (mode === "sweep" && !eh) res.drops = drops();

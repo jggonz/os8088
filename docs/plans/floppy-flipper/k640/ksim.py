@@ -248,7 +248,7 @@ class KSim(ffsim.Sim):
         self.tilted = 0
         self.last_bonus = 0
         self.bonus_hold = 0
-        self.clean = 0                                   # RETRY (a table that has it): this fall, the ball has been over neither bottom flipper
+        self.clean = 0                                   # RETRY (a table that has it): this fall, neither bottom flipper has touched the ball
 
     def steps_a_frame(self):
         return self.K["STEPS_TURBO"] if self.turbo else self.K["STEPS"]
@@ -570,9 +570,10 @@ class KSim(ffsim.Sim):
             self.fside = [0, 0, 0, 0]
             self.clean = 1 if b == 3 and self.vy > 0 else 0
         if b == 3:
+            v = (self.vx, self.vy, self.x, self.y)
             self.flipper_hit(0)
             self.flipper_hit(1)
-            if self.fside[0] or self.fside[1]:
+            if v != (self.vx, self.vy, self.x, self.y):
                 self.clean = 0
         elif b:
             self.flipper_hit(b + 1)

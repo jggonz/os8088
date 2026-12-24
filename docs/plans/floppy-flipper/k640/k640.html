@@ -1204,7 +1204,7 @@ details{border-top:2px solid var(--panel);margin-top:18px;padding-top:10px}detai
     this.tilted = 0;
     this.last_bonus = 0;
     this.bonus_hold = 0;
-    this.clean = 0; // RETRY (a table that has it): this fall, the ball has been over neither bottom flipper
+    this.clean = 0; // RETRY (a table that has it): this fall, neither bottom flipper has touched the ball
   };
 
   P.steps_a_frame = function () { return this.turbo ? this.K.STEPS_TURBO : this.K.STEPS; };
@@ -1495,9 +1495,10 @@ details{border-top:2px solid var(--panel);margin-top:18px;padding-top:10px}detai
       this.clean = b === 3 && this.vy > 0 ? 1 : 0;
     }
     if (b === 3) {
+      m = this.vx; s = this.vy; was = this.x; q = this.y;
       this.flipper_hit(0);
       this.flipper_hit(1);
-      if (this.fside[0] || this.fside[1]) this.clean = 0;
+      if (m !== this.vx || s !== this.vy || was !== this.x || q !== this.y) this.clean = 0;
     } else if (b) {
       this.flipper_hit(b + 1);
     }
