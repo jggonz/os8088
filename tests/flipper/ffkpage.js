@@ -68,7 +68,7 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
     const S = g.S, x = S.x;
     heard.push(ops);
     g.halted = S.state === M.ST_FREEZE && S.clip === 5;
-    g.tickPages(q.per / q.rate);                   // (the bonus's ticks are its)
+    g.tickPages(q.per / q.rate + 1e-9);            // (the bonus's ticks are its; and 90 thirtieths are three seconds: without the hair a page stood 91)
     const both = () => [0, 1].map(lit => { g.now = lit * 0.164 + 0.001; g.drawDots(); return pack(); });
     let clip = 0;                                  // the clip's frame when one shows, and the page behind it
     const f = both(), on = g.clipOn(), shown = g.shown;
