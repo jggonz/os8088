@@ -19,8 +19,6 @@ What is done here beside the kit:
 """
 import os
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
-import base64  # noqa: E402
-import json  # noqa: E402
 import math  # noqa: E402
 import sys  # noqa: E402
 
@@ -105,19 +103,6 @@ class Escapement(TK.Tower):
         self.n1, self.n2, self.n3 = (E.fbm(np.random.default_rng(SEED + q), b, o) for q, (b, o) in enumerate(((70, 5), (22, 4), (7, 3))))
         self.may = []                                                  # (world mask, ramps): what may be used where
         self.rich = [(40, 244, 126, 316), (0, 62, 48, 136), (109, 167, 136, 190), (266, 220, 320, 338), (224, 340, 290, 414), (311, 350, 320, 359), (268, 620, 292, 638), (36, 316, 132, 376)]
-
-    def save(self, outdir):
-        """And beside a lamp run's `on` and `off`, where it has one, its `half`: begun and not done."""
-        idx = super().save(outdir)
-        p = os.path.join(outdir, self.name + ".json")
-        with open(p) as f:
-            doc = json.load(f)
-        for r in doc["runs"]:
-            if "half" in self.runs[r["name"]]:
-                r["half"] = base64.b64encode(np.array([E.dac(c) for c in self.runs[r["name"]]["half"]], np.uint8).tobytes()).decode()
-        with open(p, "w") as f:
-            json.dump(doc, f, separators=(",", ":"))
-        return idx
 
     def index(self, gain=0.9):
         rgb = E.reduce2(self.rgb)
@@ -1681,7 +1666,7 @@ def gearfloor(t):
     print("  gear floor: %d wheels, %d of them turning; %d stand" % (count, sum(len(q) for q in low), len(still)))
     # 1: the whole floor, the foot's wheels moving
     t.zone = "low"
-    depths(t, "floor", sl, d, [q for L in low for q in L], 16, 19, 110, move=(E.YW > 424 * ASP) & (np.min([np.hypot(E.XW - x, E.YW - y * ASP) - r for x, y, r in ((92, 524, 19), (246, 500, 17))], 0) > 0))
+    depths(t, "floor", sl, d, [q for L in low for q in L], 16, 14, 110, move=(E.YW > 424 * ASP) & (np.min([np.hypot(E.XW - x, E.YW - y * ASP) - r for x, y, r in ((92, 524, 19), (246, 500, 17))], 0) > 0))
     t.zone = None
     # 2: the ones that stand, over them
     for g, light in still:
@@ -2184,12 +2169,9 @@ PICTURES = ("""
 """)
 
 
-HALF = [(56, 98, 156), (158, 52, 44), (56, 142, 102), (158, 98, 64), (158, 126, 44)]
-
-
 def jobs(t):
-    """The night's work: five pictures in an arc over the turn-backs. One lights for each job done; a job begun and not done is
-    at its middle colour, HALF: the lamp's own hue, midway to the eye between dark and lit. No look changes any of the three."""
+    """The night's work: five pictures in an arc over the turn-backs. Each bulb is split in two, level:
+    entries 0 to 4 are the lower halves, 5 to 9 the upper. A job begun lights the lower, a job done both."""
     sl = E.mwin(98, 500, 222, 584)
     X, Y = E.XM[sl], E.YM[sl]
     d = np.minimum(E.sd_pline(X, Y, lines(JOBS)) - 12.0, E.sd_pline(X, Y, lines([(134, 555), (160, 562), (186, 555)])) - 12.5)
@@ -2202,14 +2184,14 @@ def jobs(t):
     t.paint(sl, E.aa(e), rc("brass", 0.52), cover=True)
     word(t, 160, 508, "THE NIGHT'S WORK", "brass", 0.92, font=F3Q)
     t.zone = "low"
-    i = t.lamprun("jobs", 5, [(110, 176, 255), (255, 96, 74), (120, 240, 170), (255, 170, 120), (255, 214, 96)],
-                  [(20, 34, 72), (66, 20, 22), (18, 52, 44), (70, 38, 26), (66, 46, 20)], [[1.0 if k <= f else 0.0 for k in range(5)] for f in range(-1, 5)], 420)
-    t.runs["jobs"]["half"] = HALF
+    on, off = [(110, 176, 255), (255, 96, 74), (120, 240, 170), (255, 170, 120), (255, 214, 96)], [(20, 34, 72), (66, 20, 22), (18, 52, 44), (70, 38, 26), (66, 46, 20)]
+    i = t.lamprun("jobs", 10, on * 2, off * 2, [[1.0 if k % 5 <= f else 0.0 for k in range(10)] for f in range(-1, 5)], 420)
     t.zone = None
     for k, c in enumerate(JOBS):
         w = E.bwin([c], 12, "w")
         x, y = E.XW[w] - c[0], E.YW[w] - c[1] * ASP
         insert(t, w, np.hypot(x, y) - 8.9, i + k, 1.3)
+        t.label(w, (t.lab[w] == i + k) & (y < 0), i + 5 + k)
         g = np.array([[ch == "#" for ch in r] for r in PICTURES[k].split()])
         x0, y0 = int(round(c[0] - g.shape[1] / 2)), int(round(c[1] - g.shape[0] / 2))
         t.lab[y0:y0 + g.shape[0], x0:x0 + g.shape[1]][g] = 0
@@ -3256,7 +3238,7 @@ def build():
     rod, bevel, bearing = shafts(t)
     rod((156, 412), (156, 240))
     rod((156, 281), (118, 275))
-    rod((156, 314), (214, 302))
+    rod((156, 314), (178, 309.4))                                          # (it goes in under the junction, at its wheel's kerb)
     ramp(t)
     arch(t)
     bezels(t, L)
