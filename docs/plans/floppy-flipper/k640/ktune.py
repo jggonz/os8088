@@ -52,8 +52,6 @@ def main(out, name=None, change="{}"):
         K = {r: ksim.build_constants(r, t) for r in (140, 120, 100)}
         B = klayout.build(L)
         faults = klayout.space_check(B)
-        if L["retry"]:                                      # (a rule and no place: page/kretry.js)
-            t["retry"] = 1
         names, nr = near(ktable.fields(B))
         nr = nr.tobytes()
     data = {k: base64.b64encode(bytes(v)).decode() for k, v in t["data"].items()}

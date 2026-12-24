@@ -78,30 +78,7 @@ def tune_d(d):
     d["nub"] = ((160, 589), 3.0)
 
 
-def tune_e(d):
-    """RETRY, a rule and no place."""
-    d["retry"] = 1
-
-
-CHANGES = dict(A=tune_a, A2=tune_a2, B=tune_b, C=tune_c, D=tune_d, E=tune_e)
-# what the page says of each (page/ktune.page.js), and which cannot go together. `rule`: it is in the model and not in
-# the table's shape or picture, so it needs no picture of its own
-ABOUT = dict(
-    A=dict(what="Narrower gap, half way", more="Bottom flippers 2 closer each side: 23 between them, not 27"),
-    A2=dict(what="Narrower gap, all the way", more="4 closer each side: 19, the same as Event Horizon"),
-    B=dict(what="Processor to the right, its lip gone", more="9 to the right, so a falling ball misses the gap without the lip"),
-    C=dict(what="Easier way into the memory", more="A shorter disk tray, and a speaker a little smaller and lower"),
-    D=dict(what="A pointing stick under the gap", more="A red rubber stick on the keyboard: a ball straight down can bounce back up"),
-    E=dict(what="Rule: RETRY", more="Once a ball, one that falls between the flippers and touches neither is served again", rule=dict(retry=1)))
-CLASH = [dict(pair=["A", "A2"], why="Not both: they are two sizes of one change. Turn the other off first")]
-
-
-def combos():
-    """Every combination that has a picture of its own."""
-    import itertools
-    shape = [n for n in CHANGES if "rule" not in ABOUT[n]]
-    out = [c for n in range(1, len(shape) + 1) for c in itertools.combinations(shape, n)]
-    return ["now"] + ["+".join(c) for c in out if not any(set(q["pair"]) <= set(c) for q in CLASH)]
+CHANGES = dict(A=tune_a, A2=tune_a2, B=tune_b, C=tune_c, D=tune_d)
 
 
 def layout(name=None):
@@ -139,7 +116,6 @@ def layout(name=None):
         launch=[(160, 566), (160, 480), (236, 440), (236, 430), (250, 424), (306, 370), (306, 44), (300, 24), (152, 24)],
         load=[(18, 405), (4, 396), (4, 30), (24, 24)],
         wait=(160, 566),
-        retry=0,                                         # a RULE: a ball that falls between the bottom flippers and touches neither is served again, once a ball (page/kretry.js)
         nub=None,                                        # a rubber pointing stick on the keyboard, under the gap: ((x, line), radius)
     )
     name = name or os.environ.get("K640_LAYOUT") or TAKEN

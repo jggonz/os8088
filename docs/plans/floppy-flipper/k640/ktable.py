@@ -247,8 +247,6 @@ def picture(table, blobs, B, rm, path):
 
 def main():
     table, blobs, B, F, rm = compile_table()
-    if B["retry"]:
-        raise SystemExit("ktable: E (RETRY) is a rule that ksim.py has not got yet: TUNING.md 5")
     faults = klayout.space_check(B)
     t, raw = save(table, blobs, os.path.join(HERE, "k640.table"))
     picture(table, blobs, B, rm, os.path.join(HERE, "k640-collision.png"))

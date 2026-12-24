@@ -98,8 +98,7 @@ def build():
         map={r[0]: [r[2], r[3]] for r in kmusic.load_map(bank)}, props=props())
 
 
-def page(tune=None, script="", html=""):
-    """The whole page. tune, script, html: the tuning round's page has a row of switches more (mktune.py)."""
+def main():
     data = build()
     s = rd(HERE, "page.src.html")
     props_js = os.path.join(HERE, "kprops.js")
@@ -109,15 +108,6 @@ def page(tune=None, script="", html=""):
         assert s.count(tag) == 1, tag
         assert tag == "/*DATA*/" or "</script" not in body, tag
         s = s.replace(tag, body)
-    if tune:
-        for a, b in (("<h1>640K</h1>\n", html), ("</body>", '<script id="tune" type="application/json">' + tune + "</script>\n<script>" + script + "</script>\n</body>")):
-            assert s.count(a) == 1, a
-            s = s.replace(a, b)
-    return s, data
-
-
-def main():
-    s, data = page()
     with open(os.path.join(UP, "k640.html"), "w", encoding="utf-8") as f:
         f.write(s)
     print("k640.html: %d bytes; %s" % (len(s.encode()), ", ".join("%s %d" % (k, len(json.dumps(v))) for k, v in data.items() if len(json.dumps(v)) > 9000)))
