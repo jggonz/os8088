@@ -51,12 +51,11 @@ def spots(fl, ball_r):
     return out
 
 
-# A TABLE: its floppy, its own code's map in build/, and where its flippers are (docs/plans/floppy-flipper). ESCAPEMENT's
-# first two are what it is expected to be built as: put them right when it is
+# A TABLE: its floppy, its own code's map in build/, and where its flippers are (docs/plans/floppy-flipper)
 PLANS = ROOT / "docs/plans/floppy-flipper"
 TABLES = {"k640": ("640k-360.img", "ffk640", None),
           "eh": ("flipper360.img", "ffeh", PLANS / "sim/eh.table.json"),
-          "esc": ("escape360.img", "ffesc", PLANS / "esc/escapement.table.json")}
+          "esc": ("escape-t360.img", "ffesc", PLANS / "esc/escapement.table.json")}
 
 
 def table_of(name, B):
@@ -269,7 +268,7 @@ if __name__ == "__main__":
             continue
         late, mean, worst, slow = LIMITS[c, a.table]
         if a.turbo:                                         # five steps a frame: a long strike still owes some at the end
-            late, mean, worst, slow = max(9, late), min(.95, mean), min(.75, worst), 6
+            late, mean, worst, slow = max(8, late), min(.95, mean), min(.75, worst), 6
         elif a.all_cards:
             worst = min(.90, worst)
         good = 100 * q["late"] <= late * q["of"] and q["pacem"] >= mean and q["pace"] >= worst and q["slow"] <= slow
