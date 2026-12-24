@@ -28242,6 +28242,14 @@ SOAK += (
           "whole - in every image the pose, the ball that rides on it, the "
           "view that stands for the jump, and the glass (FLIPPER-SPEC 114.8)",
           (("vga", 60), ("cga", 45), ("herc", 40)))
+    + _ff("esc-march", ("ffs7.py",), _FF_ESC_TEST,
+          "ESCAPEMENT's wheels go by Mountain King's beat: the song played "
+          "through, every image's frame of five runs against the bars "
+          "reckoned from its source; under a sting, and after (FLIPPER-SPEC "
+          "114.9)", (("vga", 75),))
+    + _ff("esc-march-silent", ("ffs7.py", "--silent"), _FF_ESC_TEST,
+          "...and with the music off, by the song's own seconds",
+          (("vga", 75),))
     + [Row("flipper-esc-cover", "soak", py("tests/flipper/ffsp.py", "--cover"), 6,
            "ESCAPEMENT's cover in eleven zones: every read a ball's box can "
            "make of it is the layer's own bytes, on every card (FLIPPER-SPEC "

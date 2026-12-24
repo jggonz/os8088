@@ -258,6 +258,8 @@ ffe_v_init:
 ; -----------------------------------------------------------------------------
 ffe_v_frame:
     FF_VERB_IN
+    mov [ffe_heard], dx         ; (what the music plays, and where it is: a table's)
+    mov [ffe_heard + 2], ax
     cld
     push ds
     pop es
@@ -3710,6 +3712,7 @@ ffe_fsubs:  dw 0
 ffe_fpit:   dw 0
 ffe_psubs:  dw 0
 ffe_camh:   dw ffe_camno        ; a table's word on the view of a ball that is not loose
+ffe_heard:  dw 0, 0             ; FFE_FRAME's DL, DH, AL, AH: the song heard, its place
 ffe_camst:  dw 0                ; ...and of one that is: not 0, the view does not go up to it
 ffe_ppit:   dw 0
 ; the path and the pole

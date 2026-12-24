@@ -57,6 +57,7 @@ FFWV_WHEN   equ 099h            ; ...when NIGHT or HOUR is
 ; EVERY FITTED SONG HAS FFZM_NFIT TABLES (tools/ffescshow.py), and [ffe_fit] is never
 ; more than FFZM_NFIT - 1: there is no pair of a song and a fitting that plays garbage
 FFZM_CLOCK  equ 0
+FFZM_KING   equ 1
 FFZM_MIDNIGHT equ 3
 FFZM_ATTRACT equ 4
 FFZM_BEST   equ 9
