@@ -89,7 +89,7 @@ def run(card, settle):
     L = Lamps(card)
     d = T.card_desc(card)
     bad = 0
-    with os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / "flipper360.img"),
+    with os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / "event360.img"),
                      machine=ffe1.MACHINE[card], quick=True) as ui:
         g = ffe10.launch(ui, card)
         m = g.m

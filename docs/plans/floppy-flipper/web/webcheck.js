@@ -1,4 +1,4 @@
-/* site/ - the page and its tables - proved in a real browser, from the folder.
+/* docs/flipper-page/ - the page and its tables - proved in a real browser, from the folder.
  *
  *     node webcheck.js [SHOTDIR] [part...]        parts: same sound play stage scores page (all when none is named)
  *
@@ -20,7 +20,7 @@
 "use strict";
 const fs = require("fs"), os = require("os"), path = require("path"), {execFileSync} = require("child_process");
 let pw; try { pw = require("playwright"); } catch { pw = require(path.join(execFileSync("npm", ["root", "-g"]).toString().trim(), "playwright")); }
-const SITE = path.join(__dirname, "site"), PLAN = path.join(__dirname, ".."), URL_ = "file://" + path.join(SITE, "index.html"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fweb-"));
+const SITE = path.join(__dirname, "../../../flipper-page"), PLAN = path.join(__dirname, ".."), URL_ = "file://" + path.join(SITE, "index.html"), tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fweb-"));
 const TABLES = fs.readFileSync(path.join(SITE, "index.html"), "utf8").match(/<a href="#[\w-]+"><img/g).map(s => s.match(/#([\w-]+)/)[1]);
 const args = process.argv.slice(2), PARTS = ["same", "sound", "play", "stage", "scores", "page"], want = args.filter(a => PARTS.includes(a)), some = args.filter(a => TABLES.includes(a)), dir = args.find(a => !PARTS.includes(a) && !TABLES.includes(a)), DO = some.length ? some : TABLES;
 const on = p => !want.length || want.includes(p), read = p => fs.readFileSync(p, "utf8");

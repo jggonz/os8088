@@ -156468,6 +156468,12 @@ folder is what `mrl_autoload` looks for: the everything-floppy carries no
 songs, and 27 clusters there would come out of RunCPM's `A/0` like everything
 else.
 
+**And two large games ride it in folders of their own, on no everything-floppy**:
+`REGULUS/` (REGULUS-SPEC 10), and `FLIPPER/`, which is Floppy Flipper beside its
+three tables (FLIPPER-SPEC 1, 85.5): the window lists the `.FFT` files of the folder
+the game is in. Its table files are built with Pillow and numpy, so `make live`
+wants both.
+
 **And `SYSTEM/WALLPAPR/` has the six built-in wallpapers (§136.3).** They
 are system-disk DATA rather than a package, so neither `$(ALLAPPSARGS)` nor
 the `SYSAPPS` difference above carried them, and the Control Panel's
@@ -246383,6 +246389,8 @@ lists application and subject floppies and individual everything-set disks
 packed for this edition and geometry. Fixed Setup media omit the catalog.
 The normal companion APPS disk is covered by the source choice.
 Each checkbox shows the disk title followed by its release filename in parentheses.
+Where one title has several disks of a size, its note follows the title if both fit
+31 characters: "Floppy Flipper: 640K".
 The highlighted disk’s archive folder appears below the list. Choices start
 clear and survive Back. After the base install, Setup prompts for each checked
 image in catalog order. The heading names the image to insert, and the body

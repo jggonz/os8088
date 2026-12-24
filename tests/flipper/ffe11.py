@@ -4,7 +4,7 @@ the pages and their bytes are docs/plans/floppy-flipper/sim/HELP.md).
 
     python3 tests/flipper/ffe11.py [vga|cga|herc ...] [--look]
 
-The SHIPPED engine (build/flipper360.img), about a minute a card. Help is
+The SHIPPED engine (build/event360.img), about a minute a card. Help is
 opened three times:
 
   from attract     as the game opens in it: H. Every page forward, a
@@ -432,7 +432,7 @@ class Help:
 
 def run(card, look):
     g = None
-    with os88ui.boot(str(ffe1.B / "os8088-360.img"), apps=str(ffe1.B / "flipper360.img"),
+    with os88ui.boot(str(ffe1.B / "os8088-360.img"), apps=str(ffe1.B / "event360.img"),
                      machine=ffe1.MACHINE[card]) as ui:
         print("%s:" % card)
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
@@ -477,7 +477,7 @@ def run(card, look):
                 m.write(g.at("ff_help") + i + 1, struct.pack("<H", (A["FFH_VGAB"] + 15) // 16))
             heap = h.heap()                     # (the claim refused has emptied the kernel's caches)
             blank, game = ffe1.OUT / "blank.img", ffe1.OUT / "game.img"
-            shutil.copy(ffe1.B / "flipper360.img", game)
+            shutil.copy(ffe1.B / "event360.img", game)
             shutil.copy(ffe1.B / "media360.img", blank)
             m.mount(1, str(blank))
             m.advance(frames=200)

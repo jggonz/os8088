@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""site/: every table of Floppy Flipper, playable in a browser.
+"""docs/flipper-page/: every table of Floppy Flipper, playable in a browser.
 
     python3 docs/plans/floppy-flipper/web/mkpage.py [table...]      the page and all its tables, or the page and these
+    python3 docs/plans/floppy-flipper/web/mkpage.py --check         is the checked-in page what this tree builds? (nothing written)
 
-site/index.html is the page: the shell, the sound's player, the model's engine (../sim/ffsim.js, its own bytes) and the
-picker with a picture of each table. site/<id>.js is a table: its code and its data, loaded when it is chosen. README.md
+`make flipperpage` is the first. The page is CHECKED IN, so that it can be opened from a clone and published as it is; it is
+rebuilt when a table, its model or its music changes, and by hand. index.html is the page: the shell, the sound's player, the model's engine (../sim/ffsim.js, its own bytes) and the
+picker with a picture of each table. <id>.js is a table: its code and its data, loaded when it is chosen. README.md
 says what a table is. Then:  node webcheck.js
 """
 import html
@@ -20,7 +22,9 @@ sys.path.insert(0, HERE)
 from pagelib import SIM, TOOLS, rd  # noqa: E402
 
 TABLES = ["event-horizon", "640k", "escapement"]              # the picker's order; the first is what the page opens with
-SITE = os.path.join(HERE, "site")
+SITE = os.path.normpath(os.path.join(HERE, "../../../flipper-page"))
+DONE = {}                                       # every file built, by name: --check compares and writes nothing
+CHECK = "--check" in sys.argv[1:]
 
 
 def table(i):
@@ -31,6 +35,9 @@ def table(i):
 
 
 def write(name, s):
+    DONE[name] = s.encode()
+    if CHECK:
+        return len(DONE[name])
     with open(os.path.join(SITE, name), "w", encoding="utf-8") as f:
         f.write(s)
     return len(s.encode())
@@ -47,9 +54,10 @@ def font():
 
 
 def main():
-    want = sys.argv[1:] or TABLES
+    want = [a for a in sys.argv[1:] if a != "--check"] or TABLES
     assert set(want) <= set(TABLES), want
-    os.makedirs(SITE, exist_ok=True)
+    if not CHECK:
+        os.makedirs(SITE, exist_ok=True)
     cards = ""
     for i in TABLES:
         t = table(i)
@@ -73,6 +81,12 @@ def main():
         assert tag[0] == "<" or "</script" not in body, tag
         s = s.replace(tag, body)
     print("index.html: %d bytes" % write("index.html", s))
+    if CHECK:
+        have = set(os.listdir(SITE)) if want == TABLES else set(DONE)
+        old = [n for n in sorted(set(DONE) | have) if n not in DONE or not os.path.isfile(os.path.join(SITE, n)) or open(os.path.join(SITE, n), "rb").read() != DONE[n]]
+        if old:
+            sys.exit("docs/flipper-page/ is not what this tree builds: %s. `make flipperpage`, and commit it" % ", ".join(old))
+        print("docs/flipper-page/ is what this tree builds")
 
 
 if __name__ == "__main__":

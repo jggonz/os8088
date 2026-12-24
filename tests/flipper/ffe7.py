@@ -252,7 +252,7 @@ def region_place(name="DRAIN"):
 
 
 def music(card):
-    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "flipper360.img"),
+    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "event360.img"),
                      machine=MACHINE[card], quick=True) as ui:
         g = ffe1.Game(ui, CARD.get(card, card))
         g.start()
@@ -516,7 +516,7 @@ def whole(R, cam=None):
 def clips(card):
     """FLIPPER-SPEC 43: a clip plays to its end inside its hold, and the camera
     follows the owner's rule. The table's own holds; the model's own capture."""
-    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "flipper360.img"),
+    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "event360.img"),
                      machine=MACHINE[card], quick=True) as ui:
         g = ffe1.Game(ui, CARD.get(card, card))
         g.start()
@@ -705,7 +705,7 @@ def words(card):
     """FLIPPER-SPEC 48: a line of the display is written whole or not at all,
     and what stands when the display has caught up is the words."""
     import ffdmd
-    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "flipper360.img"),
+    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "event360.img"),
                      machine=MACHINE[card], quick=True) as ui:
         g = ffe1.Game(ui, CARD.get(card, card))
         g.start()
@@ -960,7 +960,7 @@ def pause(card):
     """fs_pause priced: clocks from the spine's call to its return, with the
     table's song playing (every voice that is down goes up in one batch on
     the AdLib; one tone call on the speaker)."""
-    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "flipper360.img"),
+    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "event360.img"),
                      machine=MACHINE[card], quick=True) as ui:
         g = ffe1.Game(ui, CARD.get(card, card))
         g.start()
@@ -1007,7 +1007,7 @@ def refuse(machine="os8088_5150_cga_gla_256k", card="cga"):
     Enter must answer with its sentence - both figures - before the disk is
     touched, hold nothing afterwards, answer the same a second time, and the
     window must still close."""
-    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "flipper360.img"),
+    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "event360.img"),
                      machine=machine, quick=True) as ui:
         g = ffe1.Game(ui, card)
         m = g.m

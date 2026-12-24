@@ -20862,18 +20862,23 @@ LIVESYSARGS := $(addprefix SYSTEM:,$(filter-out $(APPSYS),$(SYSAPPS))) \
 # because the XMASTREE block that defines XMPACKS comes later in this file).
 XMLIVEFILES := $(addprefix $(BUILD)/xmastree/,XMBASE.XPK XMROOM1.XPK XMROOM2.XPK XMMONO.XPK) \
                $(BUILD)/xmastree/XMCGA.XPK $(BUILD)/xmascga.o88
+# FLIPPER/ is Floppy Flipper and its three tables, side by side as its window
+# lists them (FLIPPER-SPEC 85.5); no floppy but its own carries it.
+FFLIVE := $(addprefix $(BUILD)/,EVENTHZN.FFT 640K.FFT ESCAPE.FFT)
 LIVEPKGDEPS := $(SYSOPTIONAL) $(SYSWIMP) $(SYSWALL) $(COFFEEVGA) $(BUILD)/recorder.o88 $(BUILD)/hello.o88 \
                $(BUILD)/byteoply.o88 $(BUILD)/printwrk.o88 $(TWOBROOT) $(TWOBDATA) \
                $(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES) \
                $(SCRIBEDISK) $(MEDIA_EXTRA) $(MIDISONGS) $(XTMP3MP3) \
                $(WRDEMOWAVS) \
-               $(PX_SAMPLES) $(BUILD)/regulus.o88
+               $(PX_SAMPLES) $(BUILD)/regulus.o88 \
+               $(BUILD)/flipper.o88 $(FFLIVE)
 # PiXEL's whole gallery rides the live volume in PICTURES/ (SPEC.md 106.7):
 # the everything sets carry the 360KB selection, which $(ALLAPPSARGS) does not
 # name, so the ten pictures are here once and not twice.
 LIVEPKGARGS := $(addprefix APPS:,$(BUILD)/recorder.o88 $(BUILD)/hello.o88) \
                $(addprefix BYTEOPLY:,$(BUILD)/byteoply.o88) \
                $(addprefix REGULUS:,$(BUILD)/regulus.o88) \
+               $(addprefix FLIPPER:,$(BUILD)/flipper.o88 $(FFLIVE)) \
                $(addprefix PRINTWRK:,$(BUILD)/printwrk.o88) \
                $(addprefix XMASTREE:,$(BUILD)/xmastree.o88 apps/xmastree/HELP.TXT $(XMLIVEFILES)) \
                $(TWOBLIVEARGS) \
@@ -23707,11 +23712,22 @@ $(BUILD)/wirerena360.img: $(BUILD)/wirerena.o88 tools/os88disk.py
 # EVENTHZN.FFT and 640K.FFT, the table files, are built by tools/fftable.py from
 # working files under docs/plans/floppy-flipper/ (pictures, layout, the ball
 # study's renderer: it needs Pillow and numpy, which is why no part of `all`
-# builds it). Not on any standard image yet: apps/RETIRED.txt, `local`.
+# builds it). RELEASED all the same: `flipperdisk`'s four disks are required in
+# the release zip (mkzip.py's ITEMS), Setup's catalog offers them, and the live
+# media carry the game in FLIPPER/ ($(LIVEPKGARGS)). `flippertall` is the two
+# larger floppies, on demand and in no release. EVERY IMAGE'S STEM IS EIGHT
+# CHARACTERS AT MOST (the owner), so the build's name is the release's.
 #> [Applications] flipper :: FLIPPER.O88, Floppy Flipper's spine and its parts, with each part's size and each table's code (docs/FLIPPER-SPEC.md)
-#> [Applications] flipperdisk :: its own floppies: flipper.img and flipper120.img with both tables, flipper{720,360}.img with Event Horizon, 640k-360.img with 640K, escape360.img with ESCAPEMENT, flipper3-720.img with all three
-#> [Knobs] FFTEST=1 :: Floppy Flipper's TEST engine - a batch of the model's steps from inputs the host writes, each step's snapshot logged for tests/flipper/ffe2.py - a knob build, into a private tree (make BUILD=build/fftest FFTEST=1 build/fftest/flipper360.img)
-.PHONY: flipper flipperdisk
+#> [Applications] flipperdisk :: its RELEASE floppies: event360.img with Event Horizon, 640k-360.img with 640K, escap360.img with ESCAPEMENT, and flip-720.img with all three tables (Pillow and numpy)
+#> [Applications] flippertall :: all three tables on one 1.44MB floppy, flip-144.img, and one 1.2MB, flip-120.img; not released
+#> [Applications] flipperpage :: every Floppy Flipper table playable in a browser: rebuilds the checked-in docs/flipper-page/ (Pillow and numpy)
+#> [Applications] flipperpage-check :: is the checked-in docs/flipper-page/ what this tree builds? (nothing written)
+#> [Knobs] FFTEST=1 :: Floppy Flipper's TEST engine - a batch of the model's steps from inputs the host writes, each step's snapshot logged for tests/flipper/ffe2.py - a knob build, into a private tree (make BUILD=build/fftest FFTEST=1 build/fftest/event360.img)
+.PHONY: flipper flipperdisk flippertall flipperpage flipperpage-check
+flipperpage:
+	python3 docs/plans/floppy-flipper/web/mkpage.py
+flipperpage-check:
+	python3 docs/plans/floppy-flipper/web/mkpage.py --check
 FF_MODS := ffeng ffvga ffcga ffherc ffshell
 FF_TABLES := ffeh ffk640 ffesc
 FF_BINS := $(addprefix $(BUILD)/,$(addsuffix .bin,$(FF_MODS)))
@@ -23750,32 +23766,32 @@ $(BUILD)/640K.FFT: $(FF_FFT) $(FF_K640SRC) $(BUILD)/ffk640.bin
 FF_ESCSRC := tools/ffesc.py tools/ffescshow.py tools/ffpages.py tools/ffk640.py $(wildcard docs/plans/floppy-flipper/sim/ffattract.py docs/plans/floppy-flipper/sim/ffhelp.py docs/plans/floppy-flipper/esc/clips/*.json docs/plans/floppy-flipper/esc/music/emusic.py docs/plans/floppy-flipper/esc/music/bank.bmb docs/plans/floppy-flipper/esc/music/*.bmu docs/plans/floppy-flipper/esc/music/sfx.map docs/plans/floppy-flipper/clockwork/tower/out/escapement.json docs/plans/floppy-flipper/clockwork/tower/layouts.json docs/plans/floppy-flipper/esc/*.py docs/plans/floppy-flipper/esc/*.json docs/plans/floppy-flipper/esc/*.bin docs/plans/floppy-flipper/esc/out/*.png docs/plans/floppy-flipper/esc/out/*.json docs/plans/floppy-flipper/esc/out/props/flip_*.png docs/plans/floppy-flipper/esc/ball/out/*.json)
 $(BUILD)/ESCAPE.FFT: $(FF_FFT) $(FF_ESCSRC) $(BUILD)/ffesc.bin
 	python3 tools/ffesc.py --build $(BUILD) -o $@ --report
-flipperdisk: $(BUILD)/flipper.img $(BUILD)/flipper720.img $(BUILD)/flipper120.img $(BUILD)/flipper360.img $(BUILD)/640k-360.img $(BUILD)/escape360.img $(BUILD)/flipper3-720.img
+FF_TABLEFILES := $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/ESCAPE.FFT
+FF_DISKS := $(addprefix $(BUILD)/,event360.img 640k-360.img escap360.img flip-720.img)
+flipperdisk: $(FF_DISKS)
+flippertall: $(BUILD)/flip-144.img $(BUILD)/flip-120.img
 # ESCAPEMENT's floppy, with the package beside the table as "Reload tables" wants it (FLIPPER-SPEC 85.5).
 # (Section 117 has how the two came to fit. The game wants one cluster more, for FLIPPER.CFG)
-$(BUILD)/escape360.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
+$(BUILD)/escap360.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
-# (ESCAPE.FFT joins this one when the owner says so)
-$(BUILD)/flipper.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 1440 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/flipper.o88
+$(BUILD)/flip-144.img: $(BUILD)/flipper.o88 $(FF_TABLEFILES) tools/os88disk.py
+	python3 tools/os88disk.py --size 1440 -o $@ --folder SYSTEM/APPDATA $(FF_TABLEFILES) $(BUILD)/flipper.o88
 $(BUILD)/640k-360.img: $(BUILD)/flipper.o88 $(BUILD)/640K.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/640K.FFT $(BUILD)/flipper.o88
-$(BUILD)/flipper720.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
-$(BUILD)/flipper120.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/flipper.o88
-$(BUILD)/flipper360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
+$(BUILD)/flip-120.img: $(BUILD)/flipper.o88 $(FF_TABLEFILES) tools/os88disk.py
+	python3 tools/os88disk.py --size 1200 -o $@ --folder SYSTEM/APPDATA $(FF_TABLEFILES) $(BUILD)/flipper.o88
+$(BUILD)/event360.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 360 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/flipper.o88
 # All three tables and the game on one 720KB floppy (117.6)
-$(BUILD)/flipper3-720.img: $(BUILD)/flipper.o88 $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/ESCAPE.FFT tools/os88disk.py
-	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/EVENTHZN.FFT $(BUILD)/640K.FFT $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
+$(BUILD)/flip-720.img: $(BUILD)/flipper.o88 $(FF_TABLEFILES) tools/os88disk.py
+	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(FF_TABLEFILES) $(BUILD)/flipper.o88
 # ...and for a 720KB drive, which the rows that began before 117 boot (tests/flipper/ffs1.py)
 $(BUILD)/escape-t720.img: $(BUILD)/flipper.o88 $(BUILD)/ESCAPE.FFT tools/os88disk.py
 	python3 tools/os88disk.py --size 720 -o $@ --folder SYSTEM/APPDATA $(BUILD)/ESCAPE.FFT $(BUILD)/flipper.o88
 # the TEST engine's disks, in its private tree (FFTEST=1), for the suite's
 # rows to declare in wants=: the inner make is what knows whether it is
 # current, so this rule always asks it
-$(BUILD)/fftest/flipper360.img $(BUILD)/fftest/640k-360.img $(BUILD)/fftest/escape-t720.img: FFTEST-ASK
+$(BUILD)/fftest/event360.img $(BUILD)/fftest/640k-360.img $(BUILD)/fftest/escape-t720.img: FFTEST-ASK
 	$(MAKE) BUILD=$(BUILD)/fftest FFTEST=1 $@
 .PHONY: FFTEST-ASK
 FFTEST-ASK:

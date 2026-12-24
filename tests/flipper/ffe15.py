@@ -151,7 +151,7 @@ def booted(card, home, **kw):
     return os88ui.boot("build/os8088-360.img", apps=str(home), machine=ffe1.MACHINE[card], quick=True, **kw)
 
 
-def fresh(card, name="home", src="flipper360.img"):
+def fresh(card, name="home", src="event360.img"):
     OUT.mkdir(parents=True, exist_ok=True)
     p = OUT / ("%s-%s-%d.img" % (name, card, os.getpid()))
     shutil.copy(B / src, p)

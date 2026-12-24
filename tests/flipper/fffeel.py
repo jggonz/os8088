@@ -54,7 +54,7 @@ def spots(fl, ball_r):
 # A TABLE: its floppy, its own code's map in build/, and where its flippers are (docs/plans/floppy-flipper)
 PLANS = ROOT / "docs/plans/floppy-flipper"
 TABLES = {"k640": ("640k-360.img", "ffk640", None),
-          "eh": ("flipper360.img", "ffeh", PLANS / "sim/eh.table.json"),
+          "eh": ("event360.img", "ffeh", PLANS / "sim/eh.table.json"),
           "esc": ("escape-t720.img", "ffesc", PLANS / "esc/escapement.table.json")}
 # (its floppy is a 720KB one: the machines with a drive for it, the Hercules's having two)
 BIG = {"esc": {"vga": "os8088_xt_vga_720b", "cga": "os8088_5150_cga_720b_gla", "herc": "os8088_5150_herc_720_gla"}}

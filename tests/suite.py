@@ -28177,8 +28177,8 @@ def _box86_ports(base):
 # FF_NOBUILD=1: the images are wants=, built before any row, and no script
 # makes its own. ffe2.py's and ffk2.py's --frames, --cost and --poses are measurements and judge
 # nothing.
-_FF_SHIPPED = ("build/flipper360.img", "build/os8088-360.img")
-_FF_TEST = ("build/fftest/flipper360.img", "build/os8088-360.img")
+_FF_SHIPPED = ("build/event360.img", "build/os8088-360.img")
+_FF_TEST = ("build/fftest/event360.img", "build/os8088-360.img")
 _FF_K640 = ("build/fftest/640k-360.img", "build/os8088-360.img")
 _FF_K640_SHIPPED = ("build/640k-360.img", "build/os8088-360.img")
 _FF_BOTH = _FF_SHIPPED + ("build/640k-360.img",)
@@ -28328,7 +28328,7 @@ SOAK += (
            ["env", "FF_NOBUILD=1"] + py("tests/flipper/ffwin.py", "vga", "--ega"), 150.0,
            "The same on a 350-line colour desktop, a VIDEO=ega kernel in a tree "
            "of its own: the picture thinned and centred in its card",
-           needs=("marty", "nasm", "numpy", "pil"), wants=("build/flipper360.img",))]
+           needs=("marty", "nasm", "numpy", "pil"), wants=("build/event360.img",))]
     + _ff("boxes", ("ffbox.py",), _FF_SHIPPED,
           "Every ticked box of the options taken off and put on again, with the "
           "mouse and by its key. Red where ffw_oload leaves a box's state as its "
@@ -28354,18 +28354,24 @@ SOAK += (
            "read nothing outside their place and end; the packer's choices the "
            "same on this host. Red with --break offset, end or source",
            needs=("unicorn", "nasm", "numpy", "pil"),
-           wants=_FF_BOTH + ("build/escape360.img",))]
+           wants=_FF_BOTH + ("build/escap360.img",))]
     + [Row("flipper-motor", "soak", py("tests/flipper/ffmotor.py", "k640", "vga"), 40,
            "Does the disk's motor turn through a whole launch, though the "
            "unpacking between two reads is longer than the BIOS's two seconds, "
            "and is its count put back (FLIPPER-SPEC 117.8)? Red without "
            "ff_unz's hold: an XT's BIOS of 1986 then waits a second a time",
            needs=("marty", "nasm", "numpy", "pil"), wants=_FF_K640_SHIPPED)]
-    + _ff("hurt", ("ffhurt.py",), ("build/escape360.img", "build/os8088-360.img"),
+    + _ff("hurt", ("ffhurt.py",), ("build/escap360.img", "build/os8088-360.img"),
           "A wrong byte in each kind of ESCAPEMENT's chunks and no press of "
           "Reload tables, so no sum is asked: the launch ends in \"Table "
           "damaged\" with nothing held (FLIPPER-SPEC 117.4)",
           (("vga", 105), ("cga", 80), ("herc", 95)), needs=("unicorn",))
+    + [Row("flipper-page", "soak", py("docs/plans/floppy-flipper/web/mkpage.py", "--check"), 25,
+           "Is the checked-in browser page (docs/flipper-page/) what this tree "
+           "builds, byte for byte, or did a table move without `make "
+           "flipperpage` (FLIPPER-SPEC 96)? Red with one byte of any of its "
+           "files changed, a file missing or one too many. Host only",
+           needs=("numpy", "pil"))]
     + [Row("flipper-middle", "soak", py("tests/flipper/ffmid.py"), 2,
            "Is every line that says it is in the middle there by its dots, on "
            "every flipper table, and has a page with a score the one frame "

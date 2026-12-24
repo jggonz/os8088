@@ -1,9 +1,10 @@
 # Floppy Flipper in a browser: one page, every table
 
-`site/index.html` opens in any browser, from the folder or from a server. The picker at the top
+`docs/flipper-page/index.html` opens in any browser, from the folder or from a server. The picker at the top
 chooses a table, and the address says which (`#event-horizon`, `#640k`, `#escapement`), so a link opens it.
 
-    python3 docs/plans/floppy-flipper/web/mkpage.py          # builds site/ (about 20 s; name a table to build it alone)
+    python3 docs/plans/floppy-flipper/web/mkpage.py          # builds docs/flipper-page/ (about 20 s; name a table to build it alone)
+    python3 docs/plans/floppy-flipper/web/mkpage.py --check  # is the checked-in page what this tree builds?
     node docs/plans/floppy-flipper/web/webcheck.js           # proves it in Chromium (about 6 minutes; Playwright). `webcheck.js play escapement`: a part, a table
 
 | | |
@@ -14,13 +15,18 @@ chooses a table, and the address says which (`#event-horizon`, `#640k`, `#escape
 | `shell/board.js` | what every table's display says round a game's scores: the bonus counted, the letters, the three best |
 | `tables/<id>/table.js` | a table's glue |
 | `tables/<id>/data.py` | what its data file is made of; `pagelib.py` has the shared parts |
-| `mkpage.py` | builds `site/`: the page, and one file a table |
+| `mkpage.py` | builds `docs/flipper-page/`: the page, and one file a table |
 | `webcheck.js`, `traces.py`, `soundref.py`, `kref.py`, `eref.py`, `boardref.py` | the check, and the references it holds the page to |
+
+**The page is checked in and rebuilt on demand**: `make flipperpage` writes it, `make flipperpage-check`
+(suite row `flipper-page`, soak) says whether it is behind the tables. Commit what `flipperpage` changed
+with the change that moved it. The public copy is a claude.ai artifact made of these same four files;
+it does not follow by itself, so publish them again after a rebuild.
 
 **Loading.** The page is one small file with the shared engine (`../sim/ffsim.js`) and a picture of
 each table. A table's own file is fetched by a `<script>` tag when it is chosen. A script tag works
-from a folder, where `fetch` does not, and from an artifact made of several files. Publish `site/`
-as it is: `index.html` and the tables' files beside it. Nothing else is needed but a web font.
+from a folder, where `fetch` does not, and from an artifact made of several files. Publish
+`docs/flipper-page/` as it is: `index.html` and the tables' files beside it. Nothing else is needed but a web font.
 
 ## Adding a table
 

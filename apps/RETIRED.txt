@@ -123,8 +123,3 @@ local      muswire     # SPEC.md 147.10. Music Wire: distributed via The Wire
                        # rather than pre-installed on the system floppies or
                        # the live payload - the owner's decision, 2026-12-19.
                        # `make muswiretest` builds its gate disks.
-local      flipper     # docs/FLIPPER-SPEC.md. Floppy Flipper, pinball: it plays, with
-                       # two tables (EVENTHZN.FFT, 640K.FFT) and more to come.
-                       # `make flipperdisk` builds it onto floppies of its own; no
-                       # standard image, allapps floppy or live payload
-                       # carries it until the owner decides it should.

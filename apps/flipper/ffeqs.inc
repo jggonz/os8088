@@ -14,7 +14,6 @@ FFE_ONE     equ 4000h           ; 1.0 in 1.14
 KS_ESC      equ 01h             ; make codes (SPEC.md 9.7)
 KS_1        equ 02h
 KS_2        equ 03h
-KS_T        equ 14h
 KS_P        equ 19h
 KS_LSHIFT   equ 2Ah
 KS_Z        equ 2Ch

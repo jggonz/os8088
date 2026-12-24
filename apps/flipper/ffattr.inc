@@ -553,7 +553,7 @@ ffa_keys:
  %assign ffa_i_ ffa_i_ + 1
 %endrep
 %endmacro
-ffa_any:    FFA_ANY KS_ESC, KS_1, KS_2, KS_T, KS_U, KS_P, KS_S, KS_F, KS_H, KS_L, KS_N, KS_ALT
+ffa_any:    FFA_ANY KS_ESC, KS_1, KS_2, KS_U, KS_P, KS_S, KS_F, KS_H, KS_L, KS_N, KS_ALT
 
 ; ffa_input - ffe_input's last word: AL = the frame's input. WHAT WAS HELD AS THE GAME
 ; BEGAN IS NOBODY'S UNTIL IT HAS COME UP: the key that started it, or a flipper's, does

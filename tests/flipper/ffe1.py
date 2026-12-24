@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drive Floppy Flipper's milestone E1 on MartyPC and MEASURE it.
 
-Suite rows flipper-frames-vs-picture-<card> (soak). It boots build/flipper360.img on MartyPC's XT with a VGA,
+Suite rows flipper-frames-vs-picture-<card> (soak). It boots build/event360.img on MartyPC's XT with a VGA,
 5150 with a CGA and 5150 with a Hercules, starts the game, and reports per
 card: the load, the frame's period at each ball rate, CPU clocks for each
 part of a frame (mean, 95th percentile, worst) with nothing instrumented in
@@ -402,7 +402,7 @@ def build():
     OUT.mkdir(parents=True, exist_ok=True)
     if os.environ.get("FF_NOBUILD"):             # (a batch of runs on one build)
         return
-    subprocess.run(["make", "build/flipper360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["make", "build/event360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
 
 
 PARTS = ["keys", "path", "(physics)", "camera", "rows before", "display", "compose", "displays late", "flip",
@@ -512,7 +512,7 @@ def table(title, parts):
 def run(card, frames, images):
     loop = sum(sg[0] for sg in T.path_segments()) // 2
     frames = frames or loop + 20
-    with os88ui.boot("build/os8088-360.img", apps=str(B / "flipper360.img"),
+    with os88ui.boot("build/os8088-360.img", apps=str(B / "event360.img"),
                      machine=MACHINE[card], quick=True) as ui:
         g = Game(ui, card)
         note = "  (VGA: FLOORS - MartyPC charges no ISA wait states)" if card == "vga" else ""
@@ -523,7 +523,10 @@ def run(card, frames, images):
         m = g.m
         pic = Picture(card)
         wrong = 0
-        g.setting("KeyT", T.A["FFS_PATH"], True)      # THE SCRIPTED PATH (the game is the default)
+        m.pause()                                     # THE SCRIPTED PATH, a bench's: no key of the game's has it
+        at = g.eat("ffe_set")
+        m.write(at, bytes([m.read(at, 1)[0] | T.A["FFS_PATH"]]))
+        m.run()
         for rate, key, on in (("ball at half refresh", "Digit1", False),
                               ("ball at every refresh", "Digit2", True)):
             g.setting(key, T.A["FFS_RATE2"], on)
@@ -552,7 +555,7 @@ def run(card, frames, images):
 
 
 def look(card, frames):
-    with os88ui.boot("build/os8088-360.img", apps=str(B / "flipper360.img"),
+    with os88ui.boot("build/os8088-360.img", apps=str(B / "event360.img"),
                      machine=MACHINE[card], quick=True) as ui:
         g = Game(ui, card)
         print("==== %s: load %.1f s of guest time" % (card, g.start()[0]))

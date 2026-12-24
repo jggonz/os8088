@@ -2049,7 +2049,6 @@ ffe_keys:
     FFE_KEY KS_P, 16
     FFE_KEY KS_F, 32
     FFE_KEY KS_ESC, 64
-    FFE_KEY KS_T, 128
     mov al, ah
     xchg ah, [ffe_kprev]
     not ah
@@ -2079,10 +2078,6 @@ ffe_keys:
     jz .k6
     xor ah, FFS_STILL
 .k6:
-    test al, 128
-    jz .k7
-    xor ah, FFS_PATH
-.k7:
     mov [ffe_set], ah
     mov cl, ah                  ; (a view between two rows is every refresh's with the
     not cl                      ; fine scroll, and no other setting's: FLIPPER-SPEC 101.4)

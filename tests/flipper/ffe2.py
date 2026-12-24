@@ -161,13 +161,13 @@ def build():
     if os.environ.get("FF_NOBUILD"):             # (a batch of runs on one build)
         ffe1.B = TEST
         return
-    subprocess.run(["make", "BUILD=build/fftest", "FFTEST=1", "build/fftest/flipper360.img"],
+    subprocess.run(["make", "BUILD=build/fftest", "FFTEST=1", "build/fftest/event360.img"],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     ffe1.B = TEST
 
 
 def boot(card):
-    ui = os88ui.boot("build/os8088-360.img", apps=str(TEST / "flipper360.img"),
+    ui = os88ui.boot("build/os8088-360.img", apps=str(TEST / "event360.img"),
                      machine=ffe1.MACHINE[card], quick=True)
     return ui
 

@@ -404,7 +404,7 @@ def window(card, stem):
     FLIPPER.CFG: the best, and under it the player's own; "Reload tables" is not grey for them; the
     same once it is opened again."""
     img = OUT / ("win-%s-%s.img" % (stem, card)); OUT.mkdir(parents=True, exist_ok=True)
-    img.write_bytes((B / {"640K": "640k-360.img", "EVENTHZN": "flipper360.img"}[stem]).read_bytes())
+    img.write_bytes((B / {"640K": "640k-360.img", "EVENTHZN": "event360.img"}[stem]).read_bytes())
     boot, eh = dict(machine=ffe1.MACHINE[card], quick=True), stem == "EVENTHZN"
     sh = ffe1.syms("ffshell")
 

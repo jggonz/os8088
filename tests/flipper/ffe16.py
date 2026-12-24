@@ -26,8 +26,8 @@ REGS = ("ax", "bx", "cx", "dx", "si", "di", "bp", "sp", "ss", "ds", "es", "flags
 def main():
     if not os.environ.get("FF_NOBUILD"):
         import subprocess
-        subprocess.run(["make", "build/flipper360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
-    with os88ui.boot("build/os8088-360.img", apps="build/flipper360.img", machine=ffe1.MACHINE["vga"], quick=True) as ui:
+        subprocess.run(["make", "build/event360.img"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    with os88ui.boot("build/os8088-360.img", apps="build/event360.img", machine=ffe1.MACHINE["vga"], quick=True) as ui:
         g = ffe1.Game(ui, "vga")
         g.start()
         m = g.m

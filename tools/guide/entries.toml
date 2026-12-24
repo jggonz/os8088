@@ -1280,6 +1280,37 @@ kind = "folder"
 summary = "The Regulus Run program, on the live media."
 short = "Regulus Run"
 
+["FLIPPER.O88"]
+title = "Floppy Flipper"
+kind = "program"
+summary = "Pinball on three scrolling tables: a black hole, the inside of a PC and a clock tower, each with a dot display in its floor, its own music and a long goal. Played full screen; Enter starts it and H opens the help pages."
+short = "Pinball, three tables"
+needs = "Its own disk, or the FLIPPER folder of the live media; 640KB of memory; a VGA, CGA, EGA or Hercules display"
+
+["FLIPPER/"]
+title = "Floppy Flipper"
+kind = "folder"
+summary = "The Floppy Flipper pinball game and its three tables, on the live media."
+short = "Pinball and its tables"
+
+["EVENTHZN.FFT"]
+title = "Event Horizon"
+kind = "data"
+summary = "A Floppy Flipper table round a black hole: open the hole, lock three balls and start the Singularity. Keep it in the same folder as the game, and the game's window lists it."
+short = "Pinball table: a black hole"
+
+["640K.FFT"]
+title = "640K"
+kind = "data"
+summary = "A Floppy Flipper table inside a PC: build a computer from a bare 1981 machine, card by card, and boot it. Keep it in the same folder as the game, and the game's window lists it."
+short = "Pinball table: inside a PC"
+
+["ESCAPE.FFT"]
+title = "ESCAPEMENT"
+kind = "data"
+summary = "A Floppy Flipper table in a clock tower: five jobs take the clock to midnight, and then you make it strike twelve. Keep it in the same folder as the game, and the game's window lists it."
+short = "Pinball table: a clock tower"
+
 ["VOLTCGA.O88"]
 title = "Volt Rally, CGA color"
 kind = "program"

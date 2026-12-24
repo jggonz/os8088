@@ -49,7 +49,7 @@ def main():
     a = ap.parse_args()
     B = Path(os.environ.get("FF_TESTDIR") or ROOT / "build")
     if not os.environ.get("FF_NOBUILD"):
-        subprocess.run(["make", "build/flipper360.img", "build/os8088-360.img"], cwd=ROOT, check=True,
+        subprocess.run(["make", "build/event360.img", "build/os8088-360.img"], cwd=ROOT, check=True,
                        stdout=subprocess.DEVNULL)
     ffe1.B = B
     system, h = "build/os8088-360.img", H[a.card]
@@ -57,7 +57,7 @@ def main():
         import os88build
         t = os88build.tree("VIDEO=ega").apply()
         system, h = t.img("os8088-360.img"), A["FFSH_HM"]
-    with os88ui.boot(system, apps=str(B / "flipper360.img"), machine=ffe1.MACHINE[a.card], quick=True) as ui:
+    with os88ui.boot(system, apps=str(B / "event360.img"), machine=ffe1.MACHINE[a.card], quick=True) as ui:
         g = ffe1.Game(ui, a.card)
         m = g.m
 

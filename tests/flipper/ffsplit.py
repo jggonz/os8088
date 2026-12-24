@@ -10,7 +10,7 @@ its breakpoint log is MartyPC's alone, so here the machine is stopped at each ma
 
 $OS88_86BOX_VM names 86Box's machine: vm/xt640 (an XT with the BIOS of 1986) when it is not set. THE BIOS MATTERS
 (FLIPPER-SPEC 117.8): that one waits a second for a floppy's motor, a 5150's does not. The names of machines are
-MartyPC's; the default has a Sound Blaster. --disk flipper3-720.img: the table is the list's, by its place.
+MartyPC's; the default has a Sound Blaster. --disk flip-720.img: the table is the list's, by its place.
 """
 import argparse
 import os

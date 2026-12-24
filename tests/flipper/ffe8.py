@@ -340,7 +340,7 @@ def judge(w, card, title, kinds=None):
 
 def run(card, images, seed, only):
     ok = True
-    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "flipper360.img"),
+    with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "event360.img"),
                      machine=ffe1.MACHINE[card], quick=True) as ui:
         g = ffe1.Game(ui, card)
         g.start()

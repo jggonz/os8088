@@ -5,7 +5,7 @@
     python3 tests/flipper/ffe10.py [vga|cga|herc ...] [--images N] [--every K]
     python3 tests/flipper/ffe10.py vga --cost          # the frame's parts, timed
 
-The guest is the SHIPPED engine (build/flipper360.img: the test engine opens
+The guest is the SHIPPED engine (build/event360.img: the test engine opens
 in a game). The launch is stopped before its first frame, and from there the
 guest is stopped at the end of EVERY image and read. The rule is worked out
 here from sim/attract.json - not from the bytes the engine was given - and
@@ -537,12 +537,12 @@ def anykey(w, waits=None):
 
     # --- attract: what has work of its own begins nothing; anything else does
     attract()
-    for key in ("KeyU", "KeyU", "KeyL", "Digit1", "KeyS", "KeyS", "AltLeft", "KeyT", "KeyT", "KeyN"):
+    for key in ("KeyU", "KeyU", "KeyL", "Digit1", "KeyS", "KeyS", "AltLeft", "KeyN"):
         tap(key)
         if not on() or m.read(g.eat("ffa_leave"), 1)[0]:
             w.fail(0, "any key: %s, which has work of its own, asks for a game in attract" % key)
             attract()
-    tried = ("Space", "KeyX", "ShiftLeft", "ShiftRight", "KeyZ", "ArrowUp", "Enter", "KeyR", "F5")
+    tried = ("Space", "KeyX", "ShiftLeft", "ShiftRight", "KeyZ", "ArrowUp", "Enter", "KeyR", "KeyT", "F5")
     for key in tried:
         attract()
         tap(key)
@@ -664,7 +664,7 @@ def first(card, img, boot=None):
 
 
 def run(card, images, every, cost):
-    with os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / "flipper360.img"),
+    with os88ui.boot("build/os8088-360.img", apps=str(ffe1.B / "event360.img"),
                      machine=ffe1.MACHINE[card], quick=True) as ui:
         g = launch(ui, card)
         m = g.m
@@ -796,5 +796,5 @@ if __name__ == "__main__":
     ap.add_argument("--first", action="store_true", help="the first key pressed is seen, and no more")
     a = ap.parse_args()
     ffe1.build()
-    ok = [first(c, "flipper360.img") if a.first else run(c, a.images, a.every, a.cost) for c in a.cards]
+    ok = [first(c, "event360.img") if a.first else run(c, a.images, a.every, a.cost) for c in a.cards]
     sys.exit(0 if all(ok) else 1)

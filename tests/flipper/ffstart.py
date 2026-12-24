@@ -29,7 +29,7 @@ def main():
     os.chdir(ROOT)
     if a.maps:
         ffe1.B = a.maps
-    img = a.image or {"k640": "build/640k-360.img", "eh": "build/flipper360.img"}[a.table]
+    img = a.image or {"k640": "build/640k-360.img", "eh": "build/event360.img"}[a.table]
     with os88ui.boot("build/os8088-360.img", apps=img, machine=a.machine, quick=True) as ui:
         g = {"k640": ffk2.Game, "eh": ffe1.Game}[a.table](ui, "vga" if "vga" in a.machine else "cga" if "cga" in a.machine else "herc")
         m = g.m
