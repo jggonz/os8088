@@ -48,6 +48,9 @@ ffv_dge:    db 1, 8, 8, 8, 8, 8, 8, 8, 9, 10, 11, 16, 16, 16, 16, 16
 %if FD_ROWS != 24 || FFW_YSCORE != 1 || FFW_YA != 11 || FFW_YB != 17 || FFW_YBAR != 23
  %error "ffv_dgs and ffv_dge are the display's 24 rows"
 %endif
+%ifdef FD_WHOLE2
+ffv_dcap:   dw 0FFFFh           ; what of an image's time the display shown may have
+%endif
 ffv_dcur:   db 0FFh             ; the display fd_point was last told (0FFh: none)
 ffv_dnone:  db 1                ; no display is in the view
 ffv_dpri:   db 0                ; the view is nearly at the other display
@@ -284,6 +287,10 @@ ffv_dlate:
     popf
     jnc .oth
 %ifdef FD_WHOLE2
+    cmp ax, [ffv_dcap]          ; (a chase: one line an image, 105.5)
+    jbe .cap
+    mov ax, [ffv_dcap]
+.cap:
     cmp ax, [fd_min]            ; (nothing fits, as the last look had it, and no row
     jae .look                   ; has come since)
     mov cl, [fd_nd]
