@@ -2444,12 +2444,9 @@ ffv_posew:
     jz .done
     ; A PAGE THAT CHANGES OVER is made in the picture first, over as many images as it
     ; takes, and put on the glass at one go when no row of it waits (FLIPPER-SPEC 115.6):
-    ; ONLY WHILE NO BALL MOVES, and not where the view does, a clip plays, or it has had
-    ; FV_DHOLD images. (In play its rows go as time allows: held, 640K's pages were later)
+    ; not where the view moves, a clip plays, or it has had FV_DHOLD images
     cmp byte [ffv_dhold], 0
     je .pay
-    cmp byte [ffv_dstill], 0
-    je .now
     mov ax, [ffv_vt]
     cmp ax, [ffv_dhv]
     jne .now
@@ -3014,7 +3011,6 @@ ffv_v_ballc:
     mov [ffv_o + SP_Y0], ax
     mov [ffv_o + SP_Y1], dx
 .oc:
-    mov byte [ffv_dstill], 0
     mov al, [ffv_nv]            ; THE IDLE TEST (bz_mkboxes): out at the
     cmp al, [ffv_old]           ; first difference
     jne .work
@@ -3207,7 +3203,6 @@ ffv_v_ballc:
     mov al, FFR_ROW0
     jmp short .out
 .idle:
-    mov byte [ffv_dstill], 1    ; (no ball, or one that has not moved: ffv_posew)
     mov al, FFR_NONE
     cmp byte [ffv_nowed], 0     ; a sprite's or a display row's lines owed to
     je .out                     ; the glass are something to write - and a
@@ -4051,7 +4046,6 @@ ffv_nspr:   dw 0                ; sprites this card has
 ffv_stale:  db 0                ; the picture is behind for some sprite
 ffv_dhold:  db 0                ; images a page that changes over may still be kept off it
 ffv_dmore:  db 0                ; ...rows of it are still to come from the engine
-ffv_dstill: db 0                ; this image's ball is where the last one's was, or there is none
     align 2, db 0
 ffv_dhv:    dw 0                ; ...the view's first line when it began
 ffv_nowed:  db 0                ; lines are owed to the glass
