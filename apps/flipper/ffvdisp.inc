@@ -507,6 +507,7 @@ ffv_v_dtext:
     ; canvas bytes each at the engine's ES:SI: a row's bytes from the first that differs
     ; to the last are stored and marked
     ; - a blink of one cell is its four bytes on six rows, not eight rows
+    FV_DPAGE
     push ds
     push es
     pop ds
@@ -596,6 +597,7 @@ ffv_v_dclip:
     mov ax, [fd_cn]
     jmp short .out
 .stop:
+    FV_DBEGIN 0
     call fd_stop                ; (every row of the display shown owed to the
     jmp short .out              ; glass again, from the text layer)
 .mode:

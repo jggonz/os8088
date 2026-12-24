@@ -124,6 +124,11 @@ ffv_v_help:
     jmp short .ok
 .tick:
     call fhp_tick
+%ifdef HP_VGA
+    cmp word [ffv_pbk], 0       ; (a palette by state: its runs are looked at once an
+    je .ok                      ; image, in the engine's word, and no image comes. What is
+    call ffv_pruns              ; due waits in the queue for the next tick's window)
+%endif
     jmp short .ok
 .open:
     cmp byte [ffv_cov], 1       ; (the format; and at least a page)
@@ -392,6 +397,8 @@ fhp_colour:
     mov cl, 4
     shr al, cl
     call ffv_zend
+    mov word [ffv_zw + FFPL_WAKE], 0FFFFh ; (and all of that end that turns, turns: the engine
+    call ffv_zwake              ; says what does again in its next image)
     mov cx, 8                   ; (bounded)
 .z:
     push cx

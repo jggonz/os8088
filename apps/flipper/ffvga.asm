@@ -1815,6 +1815,10 @@ FV_DLPITCH  equ FFV_STRIDE      ; ...and from a line to the next
 FV_DNEAR    equ 48              ; lines: two images of the camera's top speed
 %macro FV_DHOOK 0               ; (the card's own writer is the row's)
 %endmacro
+%macro FV_DBEGIN 1              ; (its glass is written as its picture is: a page changes
+%endmacro                       ; over a line at a time)
+%macro FV_DPAGE 0
+%endmacro
 %macro FV_DVIS 0                ; (nothing more is kept of the display shown)
 %endmacro
 %include "ffvdisp.inc"

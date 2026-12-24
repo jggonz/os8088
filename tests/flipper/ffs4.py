@@ -373,6 +373,14 @@ def pages(card):
             for k in range(n):
                 h.to(ffe11.HWAIT)
                 h.page((at + k) % n)
+                if card == "vga" and name == "attract":        # THE COLOURS TURN while it stands (66.4)
+                    c0 = h.dac()
+                    for _ in range(40):
+                        h.to(ffe11.HWAIT)
+                    moved = [q for q, r in ffesc.runs_by_name().items() if r["kind"] == "cycle"
+                             and (h.dac()[r["start"]:r["start"] + r["n"]] != c0[r["start"]:r["start"] + r["n"]]).any()]
+                    if len(moved) < 5:
+                        h.fail("page %d stands still: only %s turn" % ((at + k) % n + 1, moved))
                 h.turn("ArrowRight" if k % 2 else "KeyM")
             h.turn("ArrowLeft")
             h.to(ffe11.HWAIT)
