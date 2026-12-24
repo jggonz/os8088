@@ -632,6 +632,8 @@ FFCV_ROWS   equ 4               ; word: offset in the block of the packed
                                 ; byte n, then n runs of (byte place in the
                                 ; line, byte bytes, the bytes). The module
                                 ; unpacks them once
+FFCV_AGAIN  equ 0FFh            ; (n: the line above, again. A table of more zones than
+                                ; FFCV_MAXZ alone has them)
 FFCV_NZONE  equ 6               ; word: zones (FFCV_ZONES at most)
 FFCV_ZONE   equ 8               ; the zones, FFCZ_SIZE each, top one first,
                                 ; none beginning before the last ended

@@ -332,6 +332,9 @@ def pages(card):
         m, h = g.m, Help(g)
         m.write(g.eat("ffe_set"), bytes([m.read(g.eat("ffe_set"), 1)[0] & ~A["FFS_FINE"]]))
         end, seen, bad = g.eat("..@ffe_t_end"), 0, 0
+        import ffsp
+        if m.read(g.vat("ffv_cov"), h.room) != bytes(ffsp.unpacked(card)[0]):
+            h.fail("the module's map of the cover is not the file's, unpacked")
 
         def images(n):
             m.bp_exec(end)

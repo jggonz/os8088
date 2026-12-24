@@ -233,9 +233,6 @@ def reached():
     return out[12:-12, 12:-12]
 
 
-COVER_END = 648                                    # the Hercules line from which nothing covers a ball (line 415: the left rail's last bend)
-
-
 def cover_bits(card):
     """What stands over a ball on the floor, on this card: the art's layer (the VGA's), or the card's own
     (CARDS.md), where such a ball can be."""
@@ -250,8 +247,6 @@ def cover_bits(card):
             if card == "herc":                     # (its lines are the world's x 1.56, and a line's either side)
                 y = np.minimum(np.arange(HROWS) * 100 // 156, LINES - 1)
                 r = np.repeat((r[y] | r[np.maximum(y - 1, 0)] | r[np.minimum(y + 1, LINES - 1)]), 2, axis=1)
-            if card == "herc":                     # THE CLIPS LIE BEHIND THE PICTURE'S SECOND CLAIM, so the first is 656 lines and
-                r[COVER_END:] = False              # this map, 64,000 bytes at most (stage()): there are 1,048 too many with the last bend
             _P[key] = a & r
     return _P[key]
 

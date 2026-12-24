@@ -198,6 +198,7 @@ class Picture(ffe1.Picture):
         w, q, _ = min((self.judge(obs, v) for v in both), key=lambda v: v[0])
         if not w or self.card == "vga" or len(both) < 2:
             return w, q
+        best = self.where
         for v in both:
             v = dict(v, pose=list(v["pose"]))
             for k in [k for k in range(len(v["pose"])) if older["pose"][k] != st["pose"][k]]:
@@ -205,7 +206,10 @@ class Picture(ffe1.Picture):
                 v["pose"][k] = older["pose"][k] + st["pose"][k] - keep
                 if self.judge(obs, v)[0] >= was:
                     v["pose"][k] = keep
-            w = min(w, self.judge(obs, v)[0])
+            n = self.judge(obs, v)[0]
+            if n < w:
+                w, best = n, self.where
+        self.where = best
         return w, q
 
 

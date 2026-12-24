@@ -7116,9 +7116,8 @@ MartyPC by the same count: 0 late, 53,341 (71,444, 132,356).
 86Box is not cycle-accurate: it says that a card with wait states of its own does not change
 the answer, not what an image costs.
 
-Memory a launch claims at its most, KB, all of it / as `NEEDKB` counts it (93.6): VGA 295 / 216,
-CGA 317.5 / 238, Hercules 371.5 / 321. With its props, its clips and its music: 371.5 / 292,
-386.5 / 307, 458 / 379 (429.5 less the shell's part, which goes there if it must).
+Memory a launch claimed at its most, before 114, KB, all of it / as `NEEDKB` counts it (93.6): VGA 295 / 216,
+CGA 317.5 / 238, Hercules 371.5 / 321.
 
 ## 114. What moves and lights on ESCAPEMENT
 
@@ -7176,7 +7175,7 @@ table's foot a CGA's 192 lines would cut half the score off.
 A loose ball is drawn under the rail, her head and the cuckoo's roof (60). It is 448 rows, and as two zones
 36,288 bytes; the VGA's module keeps 13,824. **No row was given up.** The cover is thin strips with nothing between
 them, so it is kept in eleven zones where they fit (`FFCV_ZONES`), chosen for the fewest bytes: VGA 13,327, CGA
-10,957, Hercules 15,361 (17,071 with the rail's last bend: 115.5). What no floor ball can reach is left out (`tools/ffesc.py reached()`: 1,800 of the
+10,957, Hercules 17,071. What no floor ball can reach is left out (`tools/ffesc.py reached()`: 1,800 of the
 VGA's 13,400 pixels). A file of one or two zones is byte for byte what it was.
 
 **A box is tested against what a zone holds.** Two zones of one table had one span; eleven do not, and a ball
@@ -7188,7 +7187,57 @@ ball gone.
 `tests/flipper/ffsp.py`: a game replayed an image at a time. What each thing should show is worked out in
 Python from the model's own fields and events, and held to the guest's words in every image; the glass is
 judged against those, on the VGA every colour of it, and it says how many images a box in view was behind.
-A time may be out by an image's steps, a round by its rounding.
+A time may be out by an image's steps, a round by its rounding. `--cover` makes every read a ball's box can make of
+the cover's zones, with no machine: without 114.5's test 50,000 of 182,400 are another line's.
+
+Four games, 7,500 images: every word as the model says, through all five looks, midnight, a freeze, the catch and
+time running back. Glass: VGA no wrong pixel in the last build's 193; Hercules 0 wrong of 290; CGA, EVERY image of 1,000 judged, 4 with
+two to four lines of a box cut by the view's edge in its other pose for one refresh, as rows made ahead come in.
+**Broken on purpose** (`--break dest`, `--break hour`): the arms, the signs and the trapdoors; the hand.
+
+### 114.7 What it costs, and what gave way
+
+As first built the walk was 20k clocks an image, 9k of it the state and 11k the boxes, and at every refresh it
+was made twice a frame. Nothing was cut; four things changed:
+
+- **It is made every second frame**, and at once when an event has lit something. In between the VGA's module
+  is told that nothing is new (`FFPL_SAME`) and turns its runs.
+- **An image that is long, has a flipper to draw or moves the view five lines leaves it to the next**, four running at
+  most (the small cards; on the VGA a long one alone).
+- **A box more than 48 lines from the view stands as it is**, whole, and is told when the view comes near: two wheels at the
+  foot were ten changes a second to a picture nobody saw.
+- What each box is to show is written down for all of them, and one string compare finds those that differ.
+- **No box is offered to spare time while the view moves.** On the ring cards the glass is half a step on by then (67) and
+  `ffe_wheel` reckons the beam from `[ffe_shown]`, the view before it: 3 refreshes of 995 had half of a wheel at the foot in
+  each of two poses. Now 0 of 1,960. It is any table's fault, seldom seen where little moves; the mend here is this table's own.
+
+| late images of 768, the same replayed game's count on the same tree | VGA | CGA | Hercules |
+|---|---|---|---|
+| ESCAPEMENT, half refresh | 1 | 1 | 0 |
+| 640K, half refresh | 8 | 1 | 2 |
+| ESCAPEMENT, every refresh | 75 | 109 | 94 |
+| 640K, every refresh | 212 | 102 | 118 |
+
+On 86Box, an XT with an OTI-067, half refresh: 1 image of 768 late, none of the 31 about the gap; from a present to the
+image's work done 67.8k clocks in the mean (54.2k before there were props).
+
+(No words, clips or songs of this table's yet.) **A flip with the ball on it**, section 99's way: late frames of 144, and the
+game's clock in the mean and at worst.
+
+| | VGA | CGA | Hercules |
+|---|---|---|---|
+| ESCAPEMENT | 0; 1.00, 1.00 | 5; 0.98, 0.89 | 4; 0.99, 0.99 |
+| 640K, the same tree | 3; 1.00, 1.00 | 13; 0.99, 0.94 | 20; 0.97, 0.78 |
+
+(`fffeel.py --table esc`; on 86Box's OTI-067 0 late of 144, the clock 1.00.)
+
+**The split with images of different step counts** (99): the rule is the image's own, whatever steps are in it, and it holds.
+The hard flip of 113.1 now goes from line 440 to 192 in 15 images, by 232, 216 and 200: 33 refreshes judged, none wrong, none late,
+no view held. The sweep, at both ball rates, 64 runs: none of the other end's colours.
+
+A launch claims, KB, all of it / as `NEEDKB` counts it: VGA 333 / 254, CGA 348 / 270, Hercules 421 / 370. `ESCAPE.FFT`
+alone is 320 clusters of a 360KB disk's 354; with the package it wants a 720KB one, which is what the rows boot.
+With everything on it: 115.5.
 
 ## 115. ESCAPEMENT's show: words, clips, music, sounds, attract
 
@@ -7276,6 +7325,9 @@ A replay's image has its four steps whatever they cost (99), so these are the mo
 | the code | 4,834 | 6,079 |
 | attract; the pages of help | 130; 2,564 | 130; none until H |
 
+Memory a launch claims at its most, KB, all of it / as `NEEDKB` counts it: VGA 371.5 / 292, CGA 386.5 / 307,
+Hercules 458 / 379 (429.5 less the shell's part, which goes there if it must).
+
 Of `ffe_tab`'s 34,816 bytes, where a table's code goes with its head, some 3,300 are left on the VGA, as
 many on the others.
 
@@ -7283,9 +7335,11 @@ ESCAPE.FFT is 367,616 bytes, 359 clusters of the 354 a 360KB disk has, and 439 w
 closer packing before `escape-360.img` can be built.** Until then `flipperdisk`, and the rows, make a 720KB
 disk, `escape-t720.img`.
 
-**The Hercules's cover ends at line 648.** The clips lie behind the picture's second claim there, so the
-first is 656 lines and the cover's map in 64,000 bytes, and 1,048 were too many: a ball under the left
-rail's last bend, 1,628 dots of it, is drawn over it on that card.
+**The Hercules's cover, whole.** The clips lie behind the picture's second claim there, so the first is 656
+lines and the cover's map, in the 64,000 bytes that a chunk and its read may be: 1,048 too many as 114.5 had it. Two lines of
+seven in it are the line above again - the rail's straights - and are one byte now, `FFCV_AGAIN` for the count
+of runs: 1,560 bytes less, 11,008. A cover of one or two zones never has one, so the released tables' files are the bytes
+they were.
 
 ## 116. ESCAPEMENT's help pages
 

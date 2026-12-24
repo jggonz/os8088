@@ -56,6 +56,8 @@ PLANS = ROOT / "docs/plans/floppy-flipper"
 TABLES = {"k640": ("640k-360.img", "ffk640", None),
           "eh": ("flipper360.img", "ffeh", PLANS / "sim/eh.table.json"),
           "esc": ("escape-t720.img", "ffesc", PLANS / "esc/escapement.table.json")}
+# (its floppy is a 720KB one: the machines with a drive for it, the Hercules's having two)
+BIG = {"esc": {"vga": "os8088_xt_vga_720b", "cga": "os8088_5150_cga_720b_gla", "herc": "os8088_5150_herc_720_gla"}}
 
 
 def table_of(name, B):
@@ -84,11 +86,8 @@ def run(card, table, cards=False, turbo=False, parts=False, every=False, reps=1,
     B = Path(os.environ.get("FF_BUILD") or ROOT / "build")
     img, fl, ball_r, A = table_of(table, B)
     rows, late_parts, paid = [], [], []
-    system = "build/os8088-360.img"
-    if ffe1.Game.TABLE == "ffesc" and not machine:  # (it and the package are for a 720KB drive: ffs1.py)
-        import ffs1
-        machine, system = ffs1.MACHINE[card], "build/os8088-%d.img" % (720 if card == "herc" else 360)
-    with os88ui.boot(system, apps=str(img), machine=machine or ffe1.MACHINE[card], quick=True) as ui:
+    machine = machine or BIG.get(table, ffe1.MACHINE)[card]
+    with os88ui.boot("build/os8088-%d.img" % (720 if "herc_720" in machine else 360), apps=str(img), machine=machine, quick=True) as ui:
         g = ffe10.launch(ui, card)
         m = g.m
         end = g.eat("..@ffe_t_out")            # (behind ffe_period: [ffe_per] is this frame's)

@@ -151,6 +151,8 @@ ffv_covinit:
     mov ah, al
     or ah, ah
     jz .next
+    cmp al, FFCV_AGAIN          ; (or: the line above, again)
+    je .again
 .run:
     mov cx, [es:si]             ; CL = its place in the line, CH = its bytes
     add si, 2
@@ -170,6 +172,19 @@ ffv_covinit:
     pop ds
     dec ah
     jnz .run
+    jmp short .next
+.again:
+    push es
+    push si
+    push ds
+    pop es
+    mov di, bx
+    mov cx, [ds:bp + Z_STRIDE]
+    mov si, bx
+    sub si, cx
+    rep movsb
+    pop si
+    pop es
 .next:
     add bx, [ds:bp + Z_STRIDE]
     dec dx

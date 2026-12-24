@@ -1301,7 +1301,9 @@ def cover_block(card):
     rows = bytearray()
     spans = 0
     for z in zones:
+        above = None
         for y in range(z["y0"], z["y1"]):
+            begun = len(rows)
             nz = np.nonzero(fine[y])[0]
             runs = []                             # [place in the line, bytes]
             for x in nz.tolist():
@@ -1311,12 +1313,16 @@ def cover_block(card):
                     runs[-1][1] += bytes(at - (runs[-1][0] + len(runs[-1][1]))) + bytes([int(fine[y, x])])
                 else:
                     runs.append([at, bytes([int(fine[y, x])])])
-            assert len(runs) < 256
+            assert len(runs) < A["FFCV_AGAIN"]
             rows.append(len(runs))
             for at, data in runs:
                 assert len(data) < 256
                 rows += bytes([at, len(data)]) + data
             spans += len(runs)
+            line = bytes(rows[begun:])
+            if line == above and len(line) > 1 and len(zones) > A["FFCV_MAXZ"]:      # (a table of one or two zones is as it was)
+                rows[begun:] = bytes([A["FFCV_AGAIN"]])
+            above = line
     zrec = b"".join(struct.pack("<HHHHHHH", z["y0"], z["y1"] - z["y0"], z["stride"], z["xl"], z["mid"],
                                 z["split"], z["xr"]) for z in zones)
     zrec += bytes(max(0, A["FFCV_MAXZ"] * A["FFCZ_SIZE"] - len(zrec)))
