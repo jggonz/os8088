@@ -218,6 +218,7 @@ ffw_v_key:
     call ffw_abdown
     pop ax
     jc .none
+.key:                           ; (ffw_v_up's way in)
     cmp byte [ffw_page], 0
     jne .opt
     cmp al, 13
@@ -302,29 +303,25 @@ ffw_v_click:
     pop dx
     pop cx
     jc .none
-    cmp byte [ffw_page], 0
-    jne .btn
-    push cx                     ; a greyed button takes no press (SPEC.md 47)
-    push dx
-    mov si, ffw_brects + 8
-    call ffw_canplay
-    call .grey
-    jc .gr
-    mov si, ffw_brects + 16
-    call ffw_canload
-    call .grey
-    jnc .gr
-    call ffw_stale
-    stc
-.gr:
-    pop dx
-    pop cx
-    jc .none
-.btn:
+    mov ax, [ffw_btns + OS88UI_BT_N]
+    mov bx, ffw_brects
+    call os88ui_bfind           ; AX = the button, plus one
+    mov si, ax
+    dec si
+    js .page
+    shl si, 1                   ; a greyed one takes no press (SPEC.md 47): its flag is
+    add si, [ffw_btns + OS88UI_BT_FLAGS] ; as of this verb (ffw_place)
+    test byte [si], OS88UI_DIS
+    jnz .grey
     mov bx, ffw_btns
     call os88ui_btnpress
-    or ax, ax
-    jnz .none
+    jmp short .none
+.grey:
+    cmp al, 3
+    jne .none
+    call ffw_stale
+    jmp short .none
+.page:
     cmp byte [ffw_page], 0
     jne .opt
     call ffw_listhit            ; AL = the row's table, CF = 1 none
@@ -341,25 +338,6 @@ ffw_v_click:
     xor ax, ax
 .out:
     FFW_OUT
-.grey:                          ; CF = 1: the button at SI is greyed; -> CF = 1 when
-    mov bx, sp                  ; the press is on it as well
-    mov dx, [ss:bx + 2]
-    mov cx, [ss:bx + 4]
-    jnc .gn
-    cmp cx, [si]
-    jb .gc
-    cmp dx, [si + 2]
-    jb .gc
-    cmp [si + 4], cx
-    jb .gc
-    cmp [si + 6], dx
-    jb .gc
-    stc
-    ret
-.gc:
-    clc
-.gn:
-    ret
 
 ; FFSH_DRAG - the pressed button follows the pointer
 ffw_v_drag:
@@ -369,40 +347,25 @@ ffw_v_drag:
     xor ax, ax
     FFW_OUT
 
-; FFSH_UP - the release: the button under it fires, if the press was its own
+; FFSH_UP - the release: the button under it fires, if the press was its own. A
+; button is its key
 ffw_v_up:
     FFW_IN
     mov bx, ffw_btns
     call os88ui_btnup           ; AX = the button that fired, plus one
-    or ax, ax
-    jz .out
-    cmp byte [ffw_page], 0
-    jne .done
-    dec ax
-    jz .opts
-    dec ax
-    jz .play
-    call ffw_canload
-    mov ax, FFSA_NONE
-    jc .out
-    call ffw_reload
-    jmp short .out
-.opts:
-    mov al, 1                   ; Options
-    call ffw_turn
+    xchg bx, ax
     xor ax, ax
-    jmp short .out
-.play:
-    call ffw_canplay
-    mov ax, FFSA_NONE
-    jc .out
-    call ffw_rate
-    mov ax, FFSA_PLAY
-    jmp short .out
-.done:
-    call ffw_done
+    or bx, bx
+    jz .out
+    mov al, 13                  ; Done
+    cmp byte [ffw_page], 0
+    jne .key
+    mov al, [ffw_bkeys - 1 + bx]
+.key:
+    jmp ffw_v_key.key
 .out:
     FFW_OUT
+ffw_bkeys:  db 'o', 13, 'r'     ; Options, Play, Reload tables
 
 ; ffw_done - the options are done: the tables' page, and the settings written
 ; if one changed. -> AX = FFSA_*
@@ -719,10 +682,7 @@ ffw_sayerr:                     ; the launch's answer is the spine's sentence:
 ; The button and the reason, as they are now
 ffw_stale:
     call ffw_clip
-    jc .r
-    call ffw_place
-    jmp ffw_reload3
-.r:
+    jnc ffw_reload3
     ret
 
 ; -----------------------------------------------------------------------------

@@ -3529,12 +3529,18 @@ most pixels drawn twice in one:
 | the apron as first tried, the ground under everything | 26 / 28,980 | 24 / 15,167 | 20 / 7,735 |
 | the apron | 23 / 610 | 20 / 877 | 22 / 770 |
 
-**What it takes**: the package 598 bytes (78,912), one cluster of the 360KB
+**What it takes**: the package 525 bytes (78,839), one cluster of the 360KB
 disk (320 of 354); the spine 48 bytes, which a game has under it; the window's
-part 554, and **7,168 packed, which is fourteen sectors exactly**. That last
-is the one to watch: "Reload tables" keeps the part packed (85.5) in a claim
-of `FF_KEEPKB` at most, and the first drawing of this page, three lists of
-rects and 429 bytes more, took what it holds on a VGA from 22KB to 23.
+part 474, and **7,095 packed, where 7,104 is the most**. That last is the one
+to watch: "Reload tables" keeps the part packed (85.5) in a claim of
+`FF_KEEPKB` at most, read by whole sectors FROM THE SECTOR IT BEGINS IN, so
+what counts is its length and where it lies in its first sector (64 bytes in,
+now) together. The first drawing of this page, three lists of rects, took what
+a VGA holds past 23KB, and `flipper-reload-flow-vga` said so.
+
+**A button is its key.** A release that fires goes where O, Enter or R go
+(`ffw_v_up`), and a press on a greyed button is known by the button's own
+flag, which every verb sets as it begins.
 
 ## 58. The model of 2026-12-22 in the engine (E14)
 
