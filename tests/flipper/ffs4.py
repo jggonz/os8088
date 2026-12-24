@@ -386,6 +386,8 @@ def pages(card):
             g.v["ffv_cov"] = cov
             m.bp_exec()
             m.key("KeyH", down=False, up=True)
+            m.pause()
+            images(2)                              # (help puts the table on the glass, and the next image the ball: ffe11.py's played())
             r = ffs1.follow(g, h.pic, 40)
             seen, bad = seen + r[0], bad + r[1]
             print("     %s, %s: %s" % (card, name, "ok" if len(h.bad) == wrong and not r[1] else "WRONG"))

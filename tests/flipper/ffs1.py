@@ -263,6 +263,8 @@ def follow(g, pic, n, act=None, shots=None):
         seen += 1
         if shots:
             M.write_png_rgb(str(ffe1.OUT / ("s1-%s-%02d%s-%d.png" % (shots, i, "b" if at_end else "a", st["cam"]))), *m.fbuf())
+        if not older:                              # (the first image's two: attract's view was on its way, and there is no
+            w = 0                                  # state before it to judge by)
         if i < 2 and shots:                        # (a replay held for its keys: its first image is no image of a run)
             w = 0
         if w and not at_end and not q:             # (the first of the two refreshes: a flipper's lines or the ball's
