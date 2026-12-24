@@ -7255,6 +7255,51 @@ their lamps show their state in it, as before.
 `ffk2.py vga --looks` reads the card's palette: every run and lamp dark at rest, with every card in and none; a cap
 struck; dark a second and a half later. No byte more on the disk.
 
+## 105. The Hercules's displays (2026-12-24)
+
+Three rows were red on a Hercules alone (`flipper-displays-herc`, `flipper-k640-displays-herc`,
+`flipper-k640-sound-herc`), put down to one cause: images of a chase leave the displays no time.
+640K's two were not that.
+
+### 105.1 A message's time runs in every image
+
+640K's sayings stand for so many seconds and then the next that waits has its turn. The clock of it
+is the model's steps, but it was read in `ffkw_pageq`, which a ball on the move has only in an image
+with time to spare. A page's end was then seen an image or two late, what was over was lost, and the
+next began its whole time from there: the queue fell further behind with each. After twelve
+sayings the guest was three images behind the page, VIDEO3 was not up yet as the ball took the bus,
+where it alone is shown, and what came after it ran 22 images late.
+
+`ffk_sound`, which every frame ends with, now runs the clock when a message is up and the displays
+had no look at it. An image that had its look pays two compares, one with no message pays one.
+
+### 105.2 A spot on the bus's page
+
+The ball gets on the bus from VIDEO's slot at x 21.7. `ffkw_val`'s `.ballx` took x - 24 as unsigned:
+the ball's picture went 104 dots to the right, which is a row down, and its last row, on a row that
+nobody clears, stood until the page went. Seen when that first image was the one drawn. It is
+reckoned from -8 now, where nothing is negative.
+
+### 105.3 What the check did wrong
+
+`ffk2.py`'s game is put where things begin by writing into both models between two steps. One such
+stage took the ball out of the drive in the middle of its clip. The page's `step()` sees a clip end
+only as a change within a step, so the page's own noises of the drive ran on for a clip that was
+gone, and the guest, silent, was called wrong. Staged on the CGA the same cut fails the same way.
+In play a hold cannot be cut. `ffkpage.js` now tells the page. No limit was moved, and three things are held closer:
+
+- the ball is put on the bus at x 22 as its page is drawn, and no spot may stand for more than half a
+  second. With the old line both the CGA (97 images) and the Hercules (81) are red;
+- the page's time has a hair added: 90 thirtieths of a second added up came to less than three
+  seconds, and a page of the reference stood 91 images. The guest's exact 90 was "never the
+  page's" for 22 images of the CGA's game and 29 of the VGA's once 105.1 was in; now 0 and 8.
+
+| 640K's game on a Hercules, half refresh | before | now |
+|---|---|---|
+| images never the page's (runs) | 39, 73, 73, 95 | 0 in seven |
+| behind by more than half a second, images | 39 to 139 | 0 |
+| late frames of 5,508 | 40, 47, 48, 56 | 48 to 60 |
+
 ## 110. A table of another height
 
 ESCAPEMENT (`plans/floppy-flipper/esc/DESIGN.md`) is 640 lines; the others are 600.
