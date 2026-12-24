@@ -57,6 +57,10 @@ display is not the one the module is pointed at; the rows are in the
 display's own bytes and not on the glass; or NOTHING IS OWED - the
 book-keeping says done and the bytes say otherwise.
 
+    --half        A LINE NEVER COMES INTO VIEW HALF MADE (FLIPPER-SPEC 105.5), alone:
+                  a pause that ends as the view sets off for the other display, over
+                  and over, with less and less time for the displays. Whatever a
+                  line shows it shows whole: how old it is is not asked here
     --dump FILE   a line an image (% is the card)
     --dres N      PIT counts added to the display's reserve: a slower card
 
@@ -314,6 +318,7 @@ class Watch:
         s["rest_y"], s["pl_rest"], s["pl_step"] = self.rest_y, self.pl_rest, self.pl_step
         mod = m.read(g.vat("fd_play"), 2)
         s["play"], s["nd"] = mod[0], mod[1]
+        s["nd2"] = m.read(g.vat("fd_nd2"), 1)[0]
         s["src"] = g.word(g.vat("fd_src"))
         s["dcur"], s["dnone"], s["dmode"] = (m.read(g.vat(k), 1)[0] for k in ("ffv_dcur", "ffv_dnone", "ffv_dmode"))
         sp = m.read(self.bss + 768, 48)
@@ -411,7 +416,7 @@ class Watch:
                    state=s["state"], long=s["long"], dpend=s["dpend"], nd=s["nd"], dirty=s["dirty"],
                    dbud=s["dbud"], dleft=s["dleft"], dcur=s["dcur"], dnone=s["dnone"], src=s["src"],
                    play=s["play"], msgt=s["msgt"], secs=self.model.seconds(s), mode=s["mode"], t=s["t"],
-                   miss=s["miss"], held=s["dheld"])
+                   miss=s["miss"], held=s["dheld"], nd2=s["nd2"])
         # (for the report's "put down to" alone - no verdict reads it: is the
         # layer the module shows the model's, band by band?)
         shown = m.read(self.g.vbase + s["src"], 384)
@@ -649,7 +654,84 @@ class Script:
             yield from self.play(3 * fps)
 
 
-def run(card, only=None, pictures=False, catch=None, dres=None, dump=None):
+HALF = tuple(range(9000, 21000, 600))      # PIT counts kept back of each image, a round each
+
+
+def halves(w, R):
+    """--half's script. The ball is sent up the plunger's lane and the game paused:
+    both displays say so, whole. As it goes on their words change and the view is
+    on its way to the other display, which has them a dot row at a time if at all."""
+    m, g, fps = w.m, w.g, w.fps
+
+    def press():
+        m.key("KeyP", down=True, up=False)
+        for _ in range(3):
+            yield 0
+        m.key("KeyP", down=False, up=True)
+
+    own, res = R.w("ffe_dlmarg"), R.w("ffe_dres")
+    yield 0
+    w.phase_ = "launch"
+    for _ in range(5 * fps):
+        yield 0
+    for keep in HALF:
+        w.phase_ = "sent up"
+        R.poke(save_t=20000)
+        R.ball_to(R.lane, vy=-2600)
+        for _ in range(7):
+            yield 0
+        w.phase_ = "paused"
+        yield from press()
+        for _ in range(fps):
+            yield 0
+        w.phase_ = "on, %d kept" % keep
+        # ONE image of the way has time for the displays, more or less of it by the
+        # round, and no other: a line that was begun in it stands as it was left
+        m.write(g.eat("ffe_dres"), struct.pack("<H", 0xFFFF))     # (nor what a frame is given before its compose)
+        go = press()
+        for k in range(12):
+            m.write(g.eat("ffe_dlmarg"), struct.pack("<H", keep if k == 2 else 0xFFFF))
+            m.write(g.eat("ffe_dage"), b"\0")   # (nor is a line's half second ever up)
+            yield next(go, 0)
+        w.phase_ = "after it"
+        m.write(g.eat("ffe_dlmarg"), struct.pack("<H", own))
+        m.write(g.eat("ffe_dres"), struct.pack("<H", res))
+        for _ in range(fps):
+            yield 0
+
+
+def judge_half(w):
+    """Every line in view is the line of ONE canvas the model has held since the game
+    began, on every image but the one it is written in."""
+    recs, bad = w.recs, []
+    miss = lambda i, d, bi: 0 <= i < len(recs) and any(q[0] == d and bi in q[1] for q in recs[i]["glass"])     # noqa: E731
+    for i, r in enumerate(recs):
+        if not r["phase"].startswith(("on,", "after it")):
+            continue
+        for d, bb, _, _ in r["glass"]:
+            for bi in bb:
+                if bi in r["store"][d] or miss(i - 1, d, bi) or miss(i + 1, d, bi):
+                    bad.append((r["i"], r["phase"], r["cam"], "upper" if not d else "lower", BNAME.get(bi, "a row between")))
+    seen = [r["glass"][0][0] if r["glass"] else None for r in recs]
+    seen = [d for d in seen if d is not None]
+    came = sum(a != b for a, b in zip(seen, seen[1:]))
+    owed = sum(bool(r["glass"]) and r["nd"] > 0 and r["phase"].startswith("on,") for r in recs)
+    ok = not bad and came >= len(HALF) and owed >= 20
+    print("     A LINE IN VIEW IS WHOLE, whatever it says: over %d images %s; the view came to the other display %d times, "
+          "and rows of the one in view waited on %d images%s" % (
+              len(recs), "yes" if not bad else "NO: on %d images" % len(set(b[0] for b in bad)), came, owed,
+              "" if came >= len(HALF) and owed >= 20 else "   <- IT DID NOT BITE"))
+    print("       waited, by phase: %s" % dict(Counter(r["phase"] for r in recs if r["glass"] and r["nd"] > 0)))
+    if w.dump:
+        with open(w.dump, "w") as f:
+            for r in recs:
+                f.write("%5d %-16s cam %3d nd %2d of the other %2d store %s glass %s\n" % (r["i"], r["phase"], r["cam"], r["nd"], r["nd2"], r["store"], [q[:2] for q in r["glass"]]))
+    for b in bad[:24]:
+        print("       image %d (%s), the view at %d: the %s display's %s is a mixture" % b)
+    return ok
+
+
+def run(card, only=None, pictures=False, catch=None, dres=None, dump=None, half=False):
     with os88ui.boot("build/os8088-360.img", apps=str(ffe2.TEST / "flipper360.img"),
                      machine=ffe1.MACHINE[card], quick=True) as ui:
         g = ffe1.Game(ui, card)
@@ -659,7 +741,7 @@ def run(card, only=None, pictures=False, catch=None, dres=None, dump=None):
         m.pause()
         if dres is not None:                     # (a slower card: more is kept back of every frame)
             m.write(g.eat("ffe_dres"), struct.pack("<H", R.w("ffe_dres") + dres))
-        w = Watch(g, card, catch)
+        w = Watch(g, card, 10 ** 6 if half else catch)     # (--half: every canvas there ever was)
         w.dump = dump and dump.replace("%", card)
         sc = Script(w, R)
         end = g.eat("..@ffe_t_end")
@@ -668,7 +750,7 @@ def run(card, only=None, pictures=False, catch=None, dres=None, dump=None):
         m.write(g.eat("ffe_ti"), struct.pack("<H", 0))
         m.write(g.eat("ffe_tgo"), b"\3")
         m.bp_exec(end)
-        print("==== %s: the displays against the model (FLIPPER-SPEC 55); time to catch up %d images (%.2f s)%s"
+        half or print("==== %s: the displays against the model (FLIPPER-SPEC 55); time to catch up %d images (%.2f s)%s"
               % (card, w.catch, w.catch / w.fps, "" if dres is None else "; the reserve raised %d counts" % dres))
         script = None
         shots = 0
@@ -682,7 +764,7 @@ def run(card, only=None, pictures=False, catch=None, dres=None, dump=None):
                 shots += 1
                 M.write_png_rgb(str(ffe1.OUT / ("e13-%s-miss%d.png" % (card, shots))), *m.fbuf())
             if script is None:
-                script = sc.run(only)
+                script = halves(w, R) if half else sc.run(only)
             try:
                 key = next(script)
             except StopIteration:
@@ -694,6 +776,9 @@ def run(card, only=None, pictures=False, catch=None, dres=None, dump=None):
         m.run()
         m.key("Escape")
         m.advance(frames=30)
+    if half:
+        print("==== %s: a line that comes into view (FLIPPER-SPEC 105.5)" % card)
+        return judge_half(w)
     return judge(w)
 
 
@@ -899,6 +984,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*", default=["vga", "cga", "herc"])
     ap.add_argument("--only", default=None, help="worm, mode, cut, skill or pause: that part alone, after the serve")
+    ap.add_argument("--half", action="store_true", help="no line comes into view half made, alone")
     ap.add_argument("--pic", action="store_true", help="pictures of the first misses, in build/flipper/")
     ap.add_argument("--catch", type=int, default=None, help="images the display is given to catch up")
     ap.add_argument("--dump", default=None, help="a line an image, to this file (%% is the card)")
@@ -908,7 +994,7 @@ def main():
     ffe1.OUT.mkdir(parents=True, exist_ok=True)
     res = {}
     for card in a.cards or ["vga", "cga", "herc"]:
-        res[card] = run(card, a.only, a.pic, a.catch, a.dres, a.dump)
+        res[card] = run(card, a.only, a.pic, a.catch, a.dres, a.dump, a.half)
     print("==== %s" % ", ".join("%s: %s" % (c, "holds" if v else "DOES NOT HOLD") for c, v in res.items()))
     return 0 if all(res.values()) else 1
 

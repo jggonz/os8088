@@ -3117,12 +3117,14 @@ frame, mean / 95th / worst):
   2k clocks of their sync before: its rows written into the picture in spare
   time are paid to the glass after the next sync. Held down by: one call an
   image for the display shown on the 6845 cards, none when the view moves
-  two rows or more with a ball in play.
+  two rows or more with a ball in play. (Since section 90 a chase's images have
+  the time, and on the Hercules that rule is gone: 105.5. The CGA keeps it.)
 - **The Hercules, one arrival in a clip** (4 images of 1,475; 6 in an earlier
   run): a wormhole's
   camera goes to the other display at 28 lines an image, the display it
   arrives at wants the clip's every row, and the images of that move have
-  seven scroll rows each and no time. It is right three images after the
+  seven scroll rows each and had no time, as the rows were written then (105.5
+  has what they have now). It is right three images after the
   view stops. The tree before does the same (4 to 7 images).
 - **Not run on a real VGA or in 86Box**, where the owner saw the faults. The
   floor above is the part that does not depend on a frame having time.
@@ -7398,6 +7400,38 @@ When they meet the old one is written first, whichever is the upper; the test fo
 view's top looks at the higher of the two. 16 bytes a module. `ffocc.py --check` (`flipper-cover-cga`,
 `-herc`) gives every blur frame such a step: with the old order 26 of 27 images are wrong on the CGA
 and 33 of 35 on the Hercules, with the new none.
+
+### 105.5 A chase has the time (the Hercules)
+
+`flipper-displays-herc` was red after the pause: ten images with line A of the upper display wrong as
+the view came to it, eight to nine further before all was written. Every part of every image of
+that game was timed (1,847 images; the base of this work, one run). An image in which the view moves two
+rows or more (456 of them) has **73k clocks** left before its sync in the median, less the late pass's
+margin, and 58k at the lower quarter. Section 55's chase had none: section 90 has made the rows cheap
+since. What was left went to rows ahead (90.1), 16k to 59k clocks an image, while the line stood.
+
+Two causes, and both are rules that had outlived their reason or never had one:
+
+- **`FFV_DLATE` wrote nothing of the display shown when the view moved two rows or more**, whatever the
+  time. It does now, on the Hercules. A line goes when what is left covers it at the module's price,
+  292 clocks a unit (`ffv_dbud`), which has the glass's part in it: 35k clocks for a line of words that
+  takes about 15k in the picture and 11k on the glass, in the next image. So the price is the reserve and
+  there is no other. Nothing is forced.
+- **The display out of view was written a dot row at a time.** The words changed as the view set off, one
+  row of line A was written, and three images later that line came into view half made. What the check
+  called wrong was the mixture: the old line, whole, is let stand a second. Now a line there is begun
+  only when all of it fits (`fd_write2` with `FD_WHOLE2`), at half the price, as none of it goes to
+  a glass. Section 48's rule now holds for a line that comes into view.
+
+A look at rows of which nothing fits was 5k clocks a display and was taken in every such image. What
+the least of them needs is kept, and with less than that and no new row there is no look.
+
+**The CGA keeps the old rules**: its row holds, and `--half` below finds nothing there.
+
+**The check**: `ffe9.py --half` (`flipper-lines-arrive-herc`). A game paused as the ball goes up the lane, and
+resumed, twenty times, with time for the displays in one image of the way alone, more or less of it.
+Whatever a line in view says, it must be the line of one canvas the model has held. Without the second mend
+2 or 3 images are mixtures, in each of three runs; with it none.
 
 ## 110. A table of another height
 

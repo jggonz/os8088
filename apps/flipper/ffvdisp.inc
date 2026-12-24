@@ -257,7 +257,7 @@ ffv_ddist:
     inc ax
     ret
 
-; ffv_dlate - FFV_DLATE's part on every card (FLIPPER-SPEC 55): AX = the
+; ffv_dlate - FFV_DLATE's part on every card (FLIPPER-SPEC 55, 105.5): AX = the
 ; budget, ffdmd's units, CF = 1 when the display shown may be written (the
 ; card's own test: no ball's box is by it). The display shown first - or the
 ; one last shown, when none is in the view - a line whole (fd_write); the
@@ -278,6 +278,14 @@ ffv_dlate:
 .shown:
     popf
     jnc .oth
+%ifdef FD_WHOLE2
+    cmp ax, [fd_min]            ; (nothing fits, as the last look had it, and no row
+    jae .look                   ; has come since)
+    mov cl, [fd_nd]
+    cmp cl, [fd_nm]
+    je .oth
+.look:
+%endif
     push bx
     mov byte [fd_nof], 1        ; (this is spare time: nothing is forced in it)
     call fd_write
@@ -302,11 +310,22 @@ ffv_dlate:
 .other:                         ; AX = the budget: the other display's rows
     cmp ax, FD_ROWC + FD_ROWB   ; (a whole row's worth: the first row of a
     jb .o1                      ; call goes whatever it costs)
+%ifdef FD_WHOLE2
+    shl ax, 1                   ; (nothing of it goes to the glass: half the price)
+%endif
     push bx
     call fd_write2
     pop bx
+%ifdef FD_WHOLE2
+    pushf
+    shr word [fd_bl], 1
+    popf
+    jz .o2                      ; (no line of it fits: what there is, is the shown's)
+%else
     jz .o1
+%endif
     or bl, 2
+.o2:
     ret
 .o1:
     mov [fd_bl], ax

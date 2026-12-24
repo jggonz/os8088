@@ -2545,6 +2545,7 @@ FV_DROWL    equ 2               ; ...and a dot row's
 FV_DMODES   equ 2
 %else
  %define FD_HERC
+ %define FD_WHOLE2              ; (the other display a line at a time too: 105.5)
  %define FV_DMODE fd_herc_mode
 FV_DLINES   equ 72
 FV_DROWL    equ 3
@@ -2780,9 +2781,12 @@ ffv_v_dlate:
     je .no
     cmp byte [ffv_dlv], 0       ; ONE CALL AN IMAGE writes the display shown:
     jne .no                     ; what it writes is owed to the glass, and
-    mov byte [ffv_dlv], 1       ; paid after the sync - in the next frame's
-    cmp cx, 2 * FV_RL           ; time, where a view that moves two rows or
-    jae .no                     ; more has its own rows to write
+    mov byte [ffv_dlv], 1       ; paid after the sync, in the next frame's time
+%ifndef FD_HERC
+    cmp cx, 2 * FV_RL           ; - where a view that moves two rows or more has
+    jae .no                     ; its own rows to write. (The Hercules's images
+%endif                          ; have the time since 90, and its price of a line has
+                                ; the glass's part in it, ffv_dbud: 105.5)
     or dx, dx
     jnz .no
     stc
