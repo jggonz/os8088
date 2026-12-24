@@ -67,7 +67,7 @@ and `ffw_` (the window); a table's own are `ffx_`, `ffk_`, `ffz_`. The checks ar
   86Box alone.
 - **Refused, with a sentence:** `kern_small` (`OSAPI_KEY_MAP` refuses there,
   SPEC.md 9.7.3) and MCGA (`VID_MCGA`: no start address, SPEC.md 39.35.4).
-- **kern_mega:** the same build is meant for it, and two of the tables have played there
+- **kern_mega:** the same build runs there: all three tables have played
   on a VGA; section 9 has what has run and what has not.
 
 ## 3. Coordinates

@@ -537,7 +537,7 @@ const fs = require("fs"), [web, inp, out] = process.argv.slice(2);
 let D;
 globalThis.window = globalThis;
 globalThis.Flip = {data: (id, d) => { D = d; }, table: () => {}};
-for (const f of ["../sim/ffsim.js", "shell/kit.js", "shell/board.js", "site/escapement.js"]) (0, eval)(fs.readFileSync(require("path").join(web, f), "utf8"));
+for (const f of ["../sim/ffsim.js", "shell/kit.js", "shell/board.js", "../../../flipper-page/escapement.js"]) (0, eval)(fs.readFileSync(require("path").join(web, f), "utf8"));
 (async () => {
   const I = JSON.parse(fs.readFileSync(inp)), g = await globalThis.Escapement.Game.load(D);
   let told = [];

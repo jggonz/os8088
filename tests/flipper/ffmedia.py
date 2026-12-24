@@ -21,7 +21,6 @@ same instant of the machine. Pictures are made bigger by whole numbers of the ga
 """
 import json
 import os
-import shutil
 import struct
 import subprocess
 import sys
@@ -333,7 +332,7 @@ class Rec:
         """n refreshes. On a VGA the picture taken in play is the image's SECOND refresh (`whole`: play()'s), held till the
         next image's: the first can catch the ball half written behind the beam"""
         for _ in range(n):
-            self.m.advance(frames=1)
+            self.m.advance(frames=1)  # host: a camera: every refresh is looked at, none is waited out
             self.ref += 1
             if whole and self.film and self.every == 2:
                 self.last = self.m.fbuf()
@@ -348,7 +347,10 @@ class Rec:
                 self.n += 1
 
     def png(self, name):
-        M.write_png_rgb(str(W / ("still-%s.png" % name)), *self.m.fbuf())
+        w, h, d = self.m.fbuf(aperture=3 if self.card == "herc" else 0)
+        if self.card == "herc":                   # (MartyPC's own window on a Hercules begins 16 dots late: all of the raster, and the picture in it)
+            w, h, d = 720, 348, b"".join(d[(y * w + 128) * 3:(y * w + 128 + 720) * 3] for y in range(22, 22 + 348))
+        M.write_png_rgb(str(W / ("still-%s.png" % name)), w, h, d)
 
     # --- the hands ------------------------------------------------------------------
     def keys(self, k):
@@ -515,12 +517,10 @@ def show(table):
         r.tick(hz * 4)
         r.roll("name")
         r.tick(hz * 3)
-        for q in ("ShiftRight",) * 3 + ("Space",) + ("ShiftLeft",) * 2 + ("Space",) + ("ShiftRight",) * 4:
+        for q in ("Space",) + ("ShiftRight",) * 2 + ("Space",) + ("ShiftRight",) * 4:
             r.tap(q, 8, 14)
-        r.png("name-" + table)
         r.tap("Space", 8, 20)
         r.tick(hz * 3)
-        r.png("named-" + table)
         r.roll("again")
         r.tick(hz * 30)
 
@@ -611,11 +611,11 @@ class Reel:
         self.fps = len(self.shots) / self.secs
 
     def at(self, t):
-        """seconds, or (an event, which one of them, seconds past it)"""
+        """seconds, or (an event, which one of them, seconds past it); "=CARD" is CARD with an argument of 0 alone: VIDEO"""
         if not isinstance(t, tuple):
             return t if t >= 0 else self.secs + t
         ev, nth, past = t
-        return [d["i"] for d in self.shots for e in d.get("ev", []) if e == ev or e.split(".")[0] == ev][nth] / self.fps + past
+        return [d["i"] for d in self.shots for e in d.get("ev", []) if e == ev.strip("=") or e.split(".")[0] == ev][nth] / self.fps + past
 
     def film(self, a, b):
         """ffmpeg's input for a to b, and the filter that gives the pictures the machine's own times (a master is stamped at 60)"""
@@ -648,13 +648,13 @@ def mp4(out, take, a, b, mb, poster):
     a, b = r.at(a), r.at(b)
     inp, times = r.film(a, b)
     look = "%s,%s,scale=%d:%d:flags=neighbor,format=yuv420p" % ((times, VIEW[r.card]) + BIG[r.card])
-    kb = int((mb * 8000 - 128 * (b - a)) / (b - a))
-    code = ["-c:v", "libx264", "-preset", "medium", "-tune", "animation", "-b:v", "%dk" % kb, "-maxrate", "%dk" % (4 * kb), "-bufsize", "%dk" % (8 * kb),
+    kb = int(mb * 8000 / (b - a) - 96)
+    code = ["-c:v", "libx264", "-preset", "slower", "-tune", "animation", "-b:v", "%dk" % kb, "-maxrate", "%dk" % (4 * kb), "-bufsize", "%dk" % (8 * kb),
             "-passlogfile", str(W / (out + ".pass"))]
     subprocess.run(FF + inp + ["-vf", look] + code + ["-pass", "1", "-an", "-f", "null", "-"], check=True)
     sounds, mix = r.sound(a, b)
     subprocess.run(FF + inp + sounds + ["-filter_complex", "[0:v]%s[v];%s" % (look, mix), "-map", "[v]", "-map", "[s]"] + code
-                   + ["-pass", "2", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-movflags", "+faststart", str(OUT / (out + ".mp4"))], check=True)
+                   + ["-pass", "2", "-c:a", "aac", "-b:a", "96k", "-ar", "44100", "-movflags", "+faststart", str(OUT / (out + ".mp4"))], check=True)
     still(out + "-poster", take, poster)
     say(out + ".mp4", b - a)
 
@@ -670,8 +670,8 @@ def deskmp4(out, poster):
             "setpts=N/%.6f/TB,crop=640:400:0:0,scale=320:200:flags=neighbor,scale=1280:960:flags=neighbor[b];[a][b]concat=n=2:v=1,fps=%.6f,format=yuv420p[v];"
             % (k, f1, k, f2, f2))
     subprocess.run(FF + ["-i", str(W / (r.name + ".mkv"))] + sounds + ["-filter_complex", look + mix, "-map", "[v]", "-map", "[s]", "-c:v", "libx264", "-preset", "medium",
-                         "-tune", "animation", "-crf", "24", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-movflags", "+faststart", str(OUT / (out + ".mp4"))], check=True)
-    shutil.copyfile(OUT / (poster + ".png"), OUT / (out + "-poster.png"))
+                         "-tune", "animation", "-crf", "31", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-movflags", "+faststart", str(OUT / (out + ".mp4"))], check=True)
+    shot(out + "-poster", poster, "vga")
     say(out + ".mp4", r.secs)
 
 
@@ -695,6 +695,10 @@ def still(out, take, t, reel="a"):
     fit(out, f, r.card)
 
 
+def shot(out, name, card):
+    fit(out, W / ("still-%s.png" % name), card)
+
+
 def fit(out, src, card):
     """A captured picture made bigger: the game's part of it, or all of the desktop"""
     from PIL import Image
@@ -708,7 +712,7 @@ def fit(out, src, card):
     elif card == "herc" and dark(16):
         im = im.crop((24, 18, 664, 332)).resize(BIG[card], near)
     else:
-        im = im.resize({"vga": (1280, 960), "cga": (1280, 1000), "herc": (1440, 1050)}[card], near)
+        im = im.resize({"vga": (1280, 960), "cga": (1280, 1000), "herc": (1440, 1044)}[card], near)
     n = len(im.getcolors(1 << 24))
     if n <= 256:
         im = im.quantize(n, dither=Image.Dither.NONE)
@@ -723,16 +727,69 @@ def say(name, secs=None):
 # WHAT IS MADE: a file's name -> how. A time is seconds of the take (under 0: from its end) or (event, which, seconds past it)
 FILES = {
     # --- the films
-    "event-horizon.mp4": lambda n: mp4(n, "eh-vga", 0.6, -0.3, 14.5, ("LOCK", 2, 1.9)),
-    "640k.mp4": lambda n: mp4(n, "k640-vga", 0.6, -0.3, 15.5, ("CARD", 6, 1.0)),
-    "escapement.mp4": lambda n: mp4(n, "esc-vga", 0.6, -0.3, 14.5, ("RUNS", 0, 2.2)),
-    "event-horizon-cga.mp4": lambda n: mp4(n, "eh-cga", ("LOCK", 1, 4.5), -0.7, 9, ("LOCK", 2, 2.6)),
-    "event-horizon-herc.mp4": lambda n: mp4(n, "eh-herc", ("LOCK.3", 0, -12.8), -0.6, 8, ("LOCK", 2, 2.6)),
-    "640k-cga.mp4": lambda n: mp4(n, "k640-cga", 0.6, 61, 8, ("CARD.0", 0, 0.9)),
-    "640k-herc.mp4": lambda n: mp4(n, "k640-herc", 0.6, 61, 8, ("CARD", 1, 0.9)),
-    "escapement-cga.mp4": lambda n: mp4(n, "esc-cga", 0.6, -0.2, 9, ("MIDNIGHT", 0, 2.0)),
-    "escapement-herc.mp4": lambda n: mp4(n, "esc-herc", 0.6, -0.2, 9, ("MIDNIGHT", 0, 2.0)),
+    "event-horizon.mp4": lambda n: mp4(n, "eh-vga", 0.6, -0.3, 11, ("LOCK", 2, 1.9)),
+    "640k.mp4": lambda n: mp4(n, "k640-vga", 0.6, -0.3, 20, ("CARD", 6, 1.0)),
+    "escapement.mp4": lambda n: mp4(n, "esc-vga", 0.6, -0.3, 11, ("RUNS", 0, 2.2)),
+    "event-horizon-cga.mp4": lambda n: mp4(n, "eh-cga", ("LOCK", 1, 4.5), -0.7, 6, ("LOCK", 2, 2.6)),
+    "event-horizon-herc.mp4": lambda n: mp4(n, "eh-herc", ("LOCK.3", 0, -12.8), -0.6, 5, ("LOCK", 2, 2.6)),
+    "640k-cga.mp4": lambda n: mp4(n, "k640-cga", 0.6, 61, 6, ("=CARD", 0, 0.9)),
+    "640k-herc.mp4": lambda n: mp4(n, "k640-herc", 0.6, 61, 6, ("CARD", 1, 0.9)),
+    "escapement-cga.mp4": lambda n: mp4(n, "esc-cga", 0.6, -0.2, 6, ("MIDNIGHT", 0, 2.0)),
+    "escapement-herc.mp4": lambda n: mp4(n, "esc-herc", 0.6, -0.2, 6, ("MIDNIGHT", 0, 2.0)),
     "opening-from-the-desktop.mp4": lambda n: deskmp4(n, "window-vga"),
+    # --- the loops
+    "eh-skill-shot.gif": lambda n: gif(n, "eh-vga", ("PLUNGE", 0, -0.8), ("SKILL", 0, 1.3), 15),
+    "eh-ramp-jackpot.gif": lambda n: gif(n, "eh-vga", ("RAMP_IN", 3, -0.7), ("RAMP_DONE", 2, 0.6), 15),
+    "eh-lock.gif": lambda n: gif(n, "eh-vga", ("LOCK", 0, -1.3), ("LOCK", 0, 3.0)),
+    "eh-singularity.gif": lambda n: gif(n, "eh-vga", ("LOCK", 2, -1.0), ("LOCK", 2, 5.4), 15),
+    "eh-bumpers.gif": lambda n: gif(n, "modes", ("LANES", 0, -0.7), ("LANES", 0, 4.0)),
+    "eh-lights-out.gif": lambda n: gif(n, "modes", ("MODE", 2, 2.2), ("MODE", 2, 6.0), 15),
+    "eh-attract.gif": lambda n: gif(n, "show-eh", 1.5, 12.9, 9, reel="attract", size=(320, 240)),
+    "640k-two-video-cards.gif": lambda n: gif(n, "k640-vga", ("=CARD", 0, -0.6), ("=CARD", 1, 2.0)),
+    "640k-256-colours.gif": lambda n: gif(n, "k640-vga", ("=CARD", 2, -0.6), ("=CARD", 2, 3.0)),
+    "640k-a-disk-read.gif": lambda n: gif(n, "k640-vga", ("DISK.2", 0, -0.9), ("DISK.2", 0, 3.2)),
+    "640k-the-processor-halts.gif": lambda n: gif(n, "k640-vga", ("HALT", 0, -1.2), ("HALT", 0, 2.4)),
+    "640k-boot.gif": lambda n: gif(n, "k640-vga", ("BOOT", 0, -0.8), ("BOOT", 0, 4.6)),
+    "640k-turbo.gif": lambda n: gif(n, "turbo", ("TURBOON", 2, -1.0), ("TURBOON", 2, 3.6)),
+    "640k-cga-video-cards.gif": lambda n: gif(n, "k640-cga", ("=CARD", 0, -0.5), ("=CARD", 1, 2.4)),
+    "esc-the-music-box.gif": lambda n: gif(n, "esc-vga", ("GRAB", 0, -0.5), ("SONG", 0, 1.6), 15),
+    "esc-the-railway.gif": lambda n: gif(n, "esc-vga", ("RAIL", 0, -0.5), ("ROUND", 1, 0.6), 15),
+    "esc-midnight.gif": lambda n: gif(n, "esc-vga", ("MIDNIGHT", 0, -1.0), ("MIDNIGHT", 0, 4.4)),
+    "esc-the-tower-runs.gif": lambda n: gif(n, "esc-vga", ("RUNS", 0, -1.4), ("RUNS", 0, 3.6)),
+    "esc-mountain-king.gif": lambda n: gif(n, "esc-vga", ("HUNT", 0, -1.6), ("JOB.3", 0, 1.0), 15),
+    "esc-time-turned-back-herc.gif": lambda n: gif(n, "esc-herc", ("TURNBACK", 0, -1.4), ("FORWARD", 0, 0.6), 25),
+    # --- the stills
+    "eh-top-lanes.png": lambda n: still(n, "eh-vga", ("SKILL", 0, 0.5)),
+    "eh-lock-is-lit.png": lambda n: still(n, "eh-vga", ("HORIZON", 0, 0.7)),
+    "eh-lights-out.png": lambda n: still(n, "modes", ("MODE", 2, 5.4)),
+    "eh-probe-2-of-3.png": lambda n: still(n, "eh-vga", ("FINALE.2", 0, 0.9)),
+    "eh-singularity-total.png": lambda n: still(n, "eh-vga", ("=FINALE", 0, 1.6)),
+    "eh-cga.png": lambda n: still(n, "eh-cga", ("SKILL", 0, 0.4)),
+    "eh-herc.png": lambda n: still(n, "eh-herc", ("HORIZON", 2, 0.7)),
+    "640k-mono.png": lambda n: still(n, "k640-vga", ("=CARD", 0, -2.4)),
+    "640k-four-colours.png": lambda n: still(n, "k640-vga", ("=CARD", 0, 1.9)),
+    "640k-sixteen-colours.png": lambda n: still(n, "k640-vga", ("HALT", 0, 0.9)),
+    "640k-256-colours-recalc.png": lambda n: still(n, "k640-vga", ("RECALC", 0, 0.8)),
+    "640k-screen-saver.png": lambda n: still(n, "k640-vga", ("PROGRAM.5", 0, 7.4)),
+    "640k-os8088-is-up.png": lambda n: still(n, "k640-vga", ("BOOT", 0, 2.4)),
+    "640k-cga.png": lambda n: still(n, "k640-cga", ("=CARD", 1, 2.2)),
+    "640k-herc.png": lambda n: still(n, "k640-herc", ("=CARD", 2, 2.2)),
+    "esc-choose-a-song.png": lambda n: still(n, "esc-vga", ("SONG", 0, -0.6)),
+    "esc-the-railway.png": lambda n: still(n, "esc-vga", ("RAIL", 0, 0.45)),
+    "esc-mountain-king.png": lambda n: still(n, "esc-vga", ("UP", 0, 0.5)),
+    "esc-hit-any-light.png": lambda n: still(n, "esc-vga", ("STROKE.6", 0, 0.4)),
+    "esc-cga.png": lambda n: still(n, "esc-cga", ("STROKE.9", 0, 0.3)),
+    "esc-herc.png": lambda n: still(n, "esc-herc", ("STROKE.6", 0, 0.3)),
+    "window-vga.png": lambda n: shot(n, "window-vga", "vga"),
+    "window-640k-vga.png": lambda n: shot(n, "window2-vga", "vga"),
+    "window-escapement-vga.png": lambda n: shot(n, "window3-vga", "vga"),
+    "options-vga.png": lambda n: shot(n, "options-vga", "vga"),
+    "window-cga.png": lambda n: shot(n, "window-cga", "cga"),
+    "window-herc.png": lambda n: shot(n, "window3-herc", "herc"),
+    "eh-help.png": lambda n: shot(n, "help4-eh", "vga"),
+    "640k-help.png": lambda n: shot(n, "help2-k640", "vga"),
+    "esc-help.png": lambda n: shot(n, "help3-esc", "vga"),
+    "high-score-initials.png": lambda n: still(n, "show-esc", 5.32, reel="name"),
 }
 
 
