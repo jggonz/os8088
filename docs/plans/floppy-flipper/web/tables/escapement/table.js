@@ -95,7 +95,7 @@
       this.now = 0; this.owed = 0; this.latch = 0; this.prev = 0; this.at = {}; this.phase = {}; this.bird = 0; this.vy = 0; this.hitAt = -9;
       this.ball = new Rolling(this.D.ball.poles, this.D.ball.start);
       this.msg = null; this.shown = null; this.turn = 0; this.page = ""; this.lit = 0; this.beaten = false;
-      this.last = 0; this.ask = null; this.joint = -1; this.later = false; this.show = this.coming = this.help = null;
+      this.last = 0; this.ask = null; this.joint = -1; this.wake = 0; this.later = false; this.show = this.coming = this.help = null;
       this.sound("song", TUNES[0], 0);
     }
     /* A game asked for from the show: all is as a new game has it as the view LEAVES, and it begins when the view is at the ball
@@ -206,7 +206,17 @@
       switch (name) {
         case "SERVE": this.turn = 0; if (this.msg && this.msg.page !== "saved") this.msg = null; break;
         case "LAUNCH": this.msg = null; if (S.clip === 1) this.say("job", 2.5, 1); break;
-        case "JOB": if (S.done < 5) this.say(N[N_BACKS] === 1 || !(S.done & 1) ? "oclock" : "oclock2", 2.5, 8, {HOUR: S.hour, POINTS: commas((a & E.ASKED ? 20000 : 10000) * dbl)}, ["job", 2.5, 1]); break;
+        case "JOB": {                              // over whatever is up (esc/ROUND7.md, 6). In the box the choice of a song would lie over it: a page of its own, before the choice
+          const v = {HOUR: S.hour, POINTS: commas((a & E.ASKED ? 20000 : 10000) * dbl)}, then = ["job", 2.5, 1];
+          if (S.done >= 5) break;                  // (the fifth is midnight's to say)
+          if (S.state === ST_BOX) { this.wake = S.K.HOLD_WAKE; this.say("awake", this.wake / RATE, 9, v, then); }
+          else this.say(N[N_BACKS] === 1 || !(S.done & 1) ? "oclock" : "oclock2", 2.5, 9, v, then);
+          break;
+        }
+        case "GRAB":                               // the ball that counts and does not end the job: that is said where a job's end would be
+          this.msg = null; this.wake = 0;
+          if (!S.mid && S.did[2] < N[2]) { this.wake = S.K.HOLD_WAKE; this.say("begun", this.wake / RATE, 9, {DID: S.did[2], NEED: N[2]}, ["job", 2.5, 1]); }
+          break;
         case "HOOT": this.say("hoot", 1, 5, null, ["job", 2.5, 1]); break;
         case "MIDNIGHT": this.msg = null; this.say("mstart", 2, 9, {SECS: N[N_MID] / 10}); break;
         case "RUNS": this.msg = null; this.say("up", 3, 9, null, ["job", 2.5, 1]); break;
@@ -223,7 +233,9 @@
         case "MOUSE": this.say("mousep", 1.5, 4, {LEFT: (S.drops & 1) + (S.drops >> 1 & 1) + (S.drops >> 2 & 1)}); break;
         case "LATCHED": {                          // the third mouse may have done the job too: the hour first, and then the drop
           const v = {SECS: Math.ceil(S.latch_t / 10)}, m = this.msg;
-          if (m && /^oclock/.test(m.page)) m.then = ["latched", 2, 7, v, m.then]; else this.say("latched", 2, 7, v);
+          if (m && /^oclock/.test(m.page)) m.then = ["latched", 2, 7, v, m.then];
+          else if (!S.mid && S.did[3] < N[3]) this.say("away", 2, 7, {DID: S.did[3], NEED: N[3]}, ["latched", 2, 7, v, ["job", 2.5, 1]]);      // the night wants more than three
+          else this.say("latched", 2, 7, v);
           break;
         }
         case "UNLATCHED": this.say("unlatched", 1.5, 2); break;
@@ -232,7 +244,7 @@
         case "SPRING": this.say("caught", 1, 5); break;
         case "SAVED": this.msg = null; this.say("saved", 2.5, 5); break;
         case "TILTWARN": this.say("warn", 1.5, 8); break;
-        case "TILT": case "TURNBACK": case "CAUGHT": case "GRAB": case "GAMEOVER": this.msg = null; break;
+        case "TILT": case "TURNBACK": case "CAUGHT": case "GAMEOVER": this.msg = null; break;
       }
       if (i !== S.ask) this.turn = 0;
     }
@@ -259,12 +271,13 @@
       if (!c) return null;
       let e = 0;                                   // steps since it began
       if (st === ST_CARRY) { const L = S.path ? K.UNDER_LEGS : K.LAUNCH_LEGS; for (let i = 0; i <= S.leg && i < L.length; i++) e += i < S.leg ? L[i][0] : L[i][0] - S.legn; }
-      else if (st === ST_BOX) e = K.HOLD_BOX - S.timer;
+      else if (st === ST_BOX) e = K.HOLD_BOX + this.wake - S.timer;
       else if (st === ST_FREEZE) e = {midnight: K.HOLD_MIDNIGHT, runs: K.HOLD_RUNS, missed: K.HOLD_MISSED}[c.name] - S.timer;
       else if (st === ST_DRAINED) e = K.HOLD_TILT - S.timer;
       else e = S.t - this.at[st === ST_BACK ? "TURNBACK" : "GAMEOVER"];
       const k = Math.floor(e * 12 / RATE);
       if (st === ST_BACK) return [c, k % c.n];
+      if (st === ST_CARRY && k >= 8 && this.msg && /^oclock/.test(this.msg.page)) return null;      // the mouse the run took was the last she wanted: that is said before the ball is out
       return k < c.n ? [c, Math.max(0, k)] : st === ST_BOX || st === ST_OVER ? null : [c, c.n - 1];
     }
     pageNow() {                                    // a page's name, or the message that is up
@@ -273,7 +286,7 @@
       if (this.coming) return "open1";
       if (st === ST_OVER) { const n = this.beaten ? 12 : 8, t = this.since("GAMEOVER") % (n + 4 * this.board.has); return t >= n ? "three" : t < 4 ? this.beaten ? "newhigh" : "over" : t < 8 && this.beaten ? "over" : "high"; }
       if (S.tilted) return "tilted";
-      if (st === ST_BOX) return "song" + (S.pick + 1);
+      if (st === ST_BOX) return m && (m.page === "awake" || m.page === "begun") ? m : "song" + (S.pick + 1);
       if (st === ST_CATCH) return S.well === 1 ? "caught" : "turnback";
       if (st === ST_WAIT && !S.charge && m && m.page === "saved") return m;
       if (st === ST_WAIT) return S.charge || S.ball > 1 || S.saved || S.score ? "hold" : ["open1", "open2", "open3", "hold"][Math.floor(this.since("SERVE") / 2.4) & 3];
@@ -297,7 +310,7 @@
       const p = this.pageNow(), balls = this.S.balls, m = typeof p === "string" ? null : p;
       if (p === "three" ? this.board.three(this.dots.d) : this.board.draw(this.dots.d)) { this.shown = p; this.page = "board"; return; }
       let name = m ? m.page : p;
-      if (name === "job") name += Math.min(4, this.S.ask) + 1;
+      if (name === "job") { const i = Math.min(4, this.S.ask); name = i === 2 && this.S.song ? "begun" : i === 3 && !this.S.drops ? "away" : name + (i + 1); }      // she asks for what must wait only when nothing else is left: why, then
       let P = this.D.pages.pages[name];
       if (P && balls !== 3) P = {...P, elements: P.elements.map(e => e.s ? {...e, s: e.s.replace("{BALL} OF 3", "{BALL} OF " + balls)} : e)};       // (the words are a game of three's)
       if (!P) throw Error("no page " + name);
@@ -345,12 +358,15 @@
       /* AT MIDNIGHT "HIT THE LIGHTS" is true (esc/ROUND7.md): what gives a stroke flashes, and nothing else does. The levers, the keys
        * and the mice themselves; her three eyes, at the clock, the music box and the levers; and the arrows always run, to the ramp, the
        * siding, the mouse run and round the clock. The cups, and the five lamps of the night's work, are dark. */
-      if (this.show) return i => (this.show.lit[n] || {})[i] || 0;                  // (the show's own: ATTRACT.md, "The lamps")
+      if (this.show) return i => (this.show.lit[n] || {})[n === "jobs" ? i % 5 : i] || 0;                  // (the show's own: ATTRACT.md, "The lamps")
       switch (n) {
         case "wish": return i => S.mid ? bl : i === want && bl && (i < 2 || ask === 1);
         case "levers": return i => S.mid || ask === 1 && !(S.levs >> i & 1) ? bl : i === S.dest;
         case "dest": return i => i === S.dest;
-        case "jobs": return i => !S.mid && (S.did[i] >= this.night[i] || i === ask && bl);
+        case "jobs": return k => {                // a bulb in two halves (esc/ROUND7.md, 6.2): 0 to 4 the lower ones, 5 to 9 the upper. Begun, the lower is lit; done, both; what the one asked for lacks blinks
+          const i = k % 5;
+          return !S.mid && (S.did[i] >= (k < 5 ? 1 : this.night[i]) || i === ask && bl);
+        };
         case "songs": return i => this.doing === ST_BOX ? S.pick === i && bl : S.song === i + 1;
         case "back": return i => i < S.back;
         case "keys": return i => this.since("KEY" + i) < 0.4 || (S.mid || ask === 0) && (Math.floor(now * 3) + i) % 3 === 0;
@@ -410,8 +426,13 @@
     look_() {                                      // the owner's DEAD ZONE, a clip's display first (sim/CLIPS-RULE.md)
       const S = this.S, C = this.cam, st = this.doing, T = this.D.table, l = line(S.y);
       const next = st === ST_CARRY ? line((S.path ? T.under : T.launch).at(-1)[1]) : st === ST_BOX ? line(T.drawer[1]) : l;      // where the ball is, or will come out
-      if (S.state === ST_CARRY || S.state === ST_BOX || S.state === ST_FREEZE) {
-        const t = this.clipLine(next, S.state === ST_CARRY ? S.legn + (S.path ? S.K.UNDER_LEGS : S.K.LAUNCH_LEGS).slice(S.leg + 1).reduce((a, g) => a + g[0], 0) : S.timer);
+      // THE MUSIC BOX HAS THE BALL (esc/ROUND7.md, 7 and 7.1): once to where the box, its lamps and the top 12 rows of the lower display are seen, and there it stands, under the
+      // lid's clip too, which is drawn for those rows. The ball is thrown out at the top of that view and falls into it: the view waits for it, and does not go up to meet it
+      if (S.state === ST_BOX) return C.to(T.displays[1][1] + 24 - VIEW);
+      if (S.state === ST_PLAY && S.song_t > S.K.SONG_T - 8 && l - C.at < 50) return;
+      if (S.state === ST_CARRY || S.state === ST_FREEZE) {
+        const box = S.state === ST_FREEZE && st === ST_BOX ? S.fz_t : 0;       // (the table stopped with the ball in the box: that hold is still to come)
+        const t = this.clipLine(next, S.state === ST_CARRY ? S.legn + (S.path ? S.K.UNDER_LEGS : S.K.LAUNCH_LEGS).slice(S.leg + 1).reduce((a, g) => a + g[0], 0) : S.timer + box);
         return t < 0 ? C.held(next) : C.to(t);
       }
       if (st === ST_WAIT || st === ST_DRAINED || st === ST_OVER) return C.to(this.foot());
@@ -513,8 +534,8 @@
   const DO = [
     (S, N) => "Wind the spring: hit the brass winding keys in both side walls." + left(S, N, 0),
     (S, N) => "Set the signals: hit each lever under the music box." + left(S, N, 1),
-    S => S.song ? "Wake the music again: get the ball into the music box when this song is over." : S.dest === 0 ? "Wake the music: shoot the ramp. The rail goes to the music box." : "Wake the music: hit the left lever, then shoot the ramp.",
-    (S, N) => "Catch the mice: hit their board, left of the pendulum, from the owl's claw." + left(S, N, 3),
+    (S, N) => (S.song ? "Wake the music: when this song is over, get the ball into the music box." : S.dest === 0 ? "Wake the music: shoot the ramp. The rail goes to the music box." : "Wake the music: hit the left lever, then shoot the ramp.") + (N[2] > 1 ? left(S, N, 2) : ""),
+    (S, N) => (S.drops ? "Catch the mice: hit their board, left of the pendulum, from the owl's claw." : "Catch the mice: they are away, and come back soon.") + left(S, N, 3),
     (S, N) => "Start the clock: send the ball round over it, or hit it past the pendulum." + left(S, N, 4)];
   function goal(g) {
     const S = g.S, st = S.state, N = g.night;
@@ -544,6 +565,7 @@
       "The tower's clock stands at seven. Five jobs take it to midnight: each one done moves it on an hour.",
       "Do them in any order. The one the owl asks for pays double: the displays name it. Knock on her head and she asks for another.",
       "Wind the spring: hit the brass winding keys in both side walls. Set the signals: hit all three levers under the music box. Wake the music: get the ball into the music box. Catch the mice: hit their board, left of the pendulum. Start the clock: send the ball round over it, or hit it from below.",
+      "Later nights want more of each. A lamp half lit is a job begun. The music box takes the next ball when its song is over, and three mice caught come back.",
       "Shoot the ramp to put the ball on the rail. The three levers under the music box set where the rail goes: to the music box, to the owl's claw or round the clock.",
       "Each job done brings out the cuckoo and gives you a turn back. Lose a ball while you have one, and time runs back until the ball is yours again.",
       "A song in the music box doubles every score for 30 seconds. Pick it with the flippers.",

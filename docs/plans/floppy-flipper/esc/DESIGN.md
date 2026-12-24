@@ -35,7 +35,7 @@ begins, a little harder. 320 x **640** world pixels. Four flippers: left, right,
 | owl's head, cups, cuckoo | kickers | the cuckoo is there only while it is out |
 | mice | three drop targets on a board: a clock-case pillar, a hole for each | a blow anywhere on the board takes the nearest that is up |
 | run | a hole at the head of the left alley | carried under the machine 1.17 s (its clip), out at (20, 178); takes a mouse |
-| music box | an oak cabinet: a mouth in its lid under the trapdoor, which opens and shuts with it; its drawer | holds the ball 2.4 s, the lid's clip among them; the flipper keys choose one of three songs from the first moment, the clip too, and it is thrown on to the claw |
+| music box | an oak cabinet: a mouth in its lid under the trapdoor, which opens and shuts with it; its drawer | holds the ball 2.4 s, the lid's clip among them, and 1.2 s more for a ball that wakes the music towards the job (ROUND7.md, 6: a page says so before the song is chosen). The view goes once to where the box and its lamps are seen, and of the lower display the top half, where the lid's clip and those pages have what matters; it stands there until the ball falls into it from the drawer (ROUND7.md, 7 and 7.1); the flipper keys choose one of three songs from the first moment, the clip too, and it is thrown on to the claw |
 | latch | a wall over the left drop | shut for a time when the three mice are caught |
 | catch | the foot of the left drop | armed (ball save, or a turn back held) it holds the ball where it is seen; a save springs it up the lane; a turn back holds 0.9 s and then time runs back |
 | turn back | time in reverse | the ball goes back along its own way for 4.58 s (five turns of its clip, so that it ends on the first picture; 4.60 s in whole frames): a ring of places kept as it plays. Nothing collides, nothing scores; the runs that turn, turn the other way; then it is let go with half the speed it had there. From the middle drain it begins at once |
@@ -51,7 +51,8 @@ second.
 (what each night changes), `t.job`, `t.stroke`, `t.catch`, `t.rule`. In short:
 
 - **Jobs** in any order; the owl looks at the one asked for (up, across, down);
-  a knock on her head asks for the next still open.
+  a knock on her head asks for the next still open. She never asks for one that
+  must wait (the box shut for its song, the mice away) while another is open.
 - **A job done:** 20,000 if it was the one she asked for, else 10,000 ([ROUND7.md](ROUND7.md)); the hour, a turn back (nights 1 and 2: every job; later
   every second), the cuckoo out for 20 s. **The cuckoo hit:** 10,000 and the
   ball save set again for 15 s.
@@ -97,7 +98,7 @@ length, rounded up to a step. Time running back counts as held.
 | stopped | LAUNCH, the first ball of a game: the tower at dusk, its clock's hand trembles and stops at seven | 1.33 |
 | wound | LAUNCH after that: the screw turns, the ball goes up it and out over the clock | 1.33 |
 | run | UNDER: the ball bowls through the mouse run in the dark, mice ahead of it, eyes and tails | 1.17 |
-| lid | GRAB: the music box's lid goes up, the barrel begins to turn; its last picture is the ground of the page where the song is chosen | 0.83 |
+| lid | GRAB: the ball drops into the box, its lid goes up with a sun in it, the barrel begins to turn; all that matters is in the top 12 rows; its last picture is the ground of the page where the song is chosen | 0.83 |
 | back | TURNBACK: the watch's hand spins the wrong way. It LOOPS while time runs back: 0.92 s a turn, seamless | 0.92 |
 | midnight | MIDNIGHT: everything stops; twelve comes up; the owl opens her eyes | 3.0 |
 | runs | RUNS: the whole tower starts, wheel after wheel, bells, dawn | 3.5 |
@@ -141,6 +142,8 @@ clusters.
 | clips and pages | `clips/` |
 | ball | `ball/` |
 | music | `music/` |
+| what is said and heard, and attract | `eshow.py`, `ATTRACT.md` |
+| help | `ehelp.py` |
 | the table's file | `tools/ffesc.py`; the code `apps/flipper/ffesc*.inc`, `ffesc.asm`; ESCAPE.FFT |
 
 ## 11. The order

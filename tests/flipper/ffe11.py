@@ -66,6 +66,7 @@ A = T.A
 HZ = M.GUEST_HZ
 NLAMP = A["FFJ_NLAMP"]
 HWAIT = "..@ff_t_hwait"
+HP_VRAM = (65536 // 80 - 200) * 80      # ffhelp.inc HP_PAGE: the page's first address, the memory's last 200 lines
 MC_OWNER = 4               # kernel/memory.inc
 
 
@@ -143,7 +144,7 @@ class Help:
     def screen(self):
         """What a page is drawn in, out of the card's memory."""
         if self.card == "vga":
-            p = np.array([np.frombuffer(b, np.uint8) for b in self.m.planes(48000, 16000)])
+            p = np.array([np.frombuffer(b, np.uint8) for b in self.m.planes(HP_VRAM, 16000)])
             return p.T.reshape(200, 320)
         rl, rb, left, n = (2, 80, 0, 192) if self.card == "cga" else (4, 90, 5, 312)
         v = self.m.read(0xB8000 if self.card == "cga" else 0xB0000, rl * 8192)
@@ -379,7 +380,8 @@ class Help:
         v = m.read(g.vbase, len(s["mod"]))
         cov = g.v["ffv_cov"]
         if v[cov:] != s["mod"][cov:]:
-            self.fail("%s: the cover's map is not what it was" % what)
+            d = [i for i in range(cov, len(v)) if v[i] != s["mod"][i]]
+            self.fail("%s: the cover's map is not what it was: %d bytes, from its byte %d to %d" % (what, len(d), d[0] - cov, d[-1] - cov))
         if self.card == "vga":
             now = self.vram()
             n = [sum(a != b for a, b in zip(x, y)) for x, y in zip(s["vram"], now)]

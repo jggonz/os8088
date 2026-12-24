@@ -2,7 +2,7 @@
 """Floppy Flipper: THE BONUS COUNTED OUT, THE THREE BEST SCORES AND THEIR LETTERS
 (FLIPPER-SPEC 95), on the engine that ships.
 
-    python3 tests/flipper/ffhs.py [vga|cga|herc ...] [--k640]
+    python3 tests/flipper/ffhs.py [vga|cga|herc ...] [--k640|--esc]
 
 A game is launched from a disk whose FLIPPER.CFG is the 680 bytes it was before (one
 best score, no name), and played by keys alone but for the ball's number, its bonus and
@@ -20,7 +20,7 @@ the score, which are written into the model:
   the window    the best score and whose it is; the file is 1,020 bytes with the three in
                 it, and another boot from that disk has them in the engine again
 
---k640: 640K instead, whose bonus is its own. --options: the balls a game, the nudges a
+--k640: 640K instead, whose bonus is its own; --esc: ESCAPEMENT, which has none. --options: the balls a game, the nudges a
 tilt takes, both sets of keys and the help pages' words for them (95.5). --window: the
 window after each of four games, from the disk that ships. Exit status 1 when anything is wrong.
 """
@@ -73,10 +73,16 @@ def row(i, score, name):
     return "%d %s %s" % (i, name or "---", commas(score).rjust(W - 6))
 
 
+def boot(card, stem, img):
+    if stem == "ESCAPE":                             # (it and the package are for a 720KB drive: ffs1.py)
+        import ffs1
+        return ffs1.boot(card, img=img)
+    return os88ui.boot("build/os8088-360.img", apps=str(img), machine=ffe1.MACHINE[card], quick=True)
+
+
 class Run:
     def __init__(self, ui, card, stem):
-        if stem == "640K":
-            ffe1.Game.TABLE = "ffk640"
+        ffe1.Game.TABLE = {"640K": "ffk640", "ESCAPE": "ffesc"}.get(stem, ffe1.Game.TABLE)
         self.stem, self.card, self.bad = stem, card, 0
         self.g = ffe1.Game(ui, card)
         self.m = ui.m
@@ -165,8 +171,11 @@ class Run:
     def lose(self, **words):
         """The ball in play is lost, with those words set: stopped as its end has been told."""
         # (640K counts its own bonus, so its hold says it, and a saved ball's has none)
+        esc = self.stem == "ESCAPE"
+        if esc:                                      # (nothing of time to turn back, and the cup has given its one)
+            words = dict(words, ffs_back=0, ffs_saved=1)
         gone = lambda: self.b("ffn_on") or self.w("ffs_state") == A["FFST_OVER"] or \
-            self.w("ffs_state") == A["FFST_DRAINED"] and self.w("ffs_bonus_hold")      # noqa: E731
+            not esc and self.w("ffs_state") == A["FFST_DRAINED"] and self.w("ffs_bonus_hold")      # noqa: E731
         for _ in range(40):                          # (plunged, or let go of the bus, and never flipped)
             self.put(**words)
             self.put(ffs_save_t=0)
@@ -316,7 +325,7 @@ def options(card, stem):
             (k2 | b5 | strict, 5, 2, 1, other, (b"Left Shift or \x80", b"Right Shift or \x81   ", b"Z / \x82")),
             (loose, 3, 4, 3, keys, None)):
         img = disk(card, stem, bits)
-        with os88ui.boot("build/os8088-360.img", apps=str(img), machine=ffe1.MACHINE[card], quick=True) as ui:
+        with boot(card, stem, img) as ui:
             r = Run(ui, card, stem)
             g, m = r.g, r.m
             print("   options %02X" % bits)
@@ -367,7 +376,7 @@ def disk(card, stem, bits=0):
     """The game and a table, with the settings file as it was before (680 bytes)."""
     OUT.mkdir(parents=True, exist_ok=True)
     img, fft = OUT / ("%s-%s-%d.img" % (stem, card, os.getpid())), B / (stem + ".FFT")   # (rows run side by side)
-    subprocess.run(["python3", "tools/os88disk.py", "-o", str(img), "--size", "360", "--folder", "SYSTEM/APPDATA", str(fft), str(B / "flipper.o88")],
+    subprocess.run(["python3", "tools/os88disk.py", "-o", str(img), "--size", "720" if stem == "ESCAPE" else "360", "--folder", "SYSTEM/APPDATA", str(fft), str(B / "flipper.o88")],
                    cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     rec = stem.ljust(8).encode() + struct.pack("<II", fft.stat().st_size, OLDBEST) + b"A TABLE".ljust(16, b"\0")
     c = (b"FFY\1" + bytes([0, 1, 2 | bits, 0]) + stem.ljust(8).encode() + rec).ljust(680, b"\0")
@@ -379,8 +388,7 @@ def disk(card, stem, bits=0):
 def run(card, stem):
     print("==== %s, %s" % (stem, card))
     img = disk(card, stem)
-    boot = dict(machine=ffe1.MACHINE[card], quick=True)
-    with os88ui.boot("build/os8088-360.img", apps=str(img), **boot) as ui:
+    with boot(card, stem, img) as ui:
         r = Run(ui, card, stem)
         r.launch()
         last = engine_part(r)
@@ -395,7 +403,7 @@ def run(card, stem):
         want = b"".join(struct.pack("<I", s) + n.encode() for s, n in last).replace(b"---", b"\0\0\0")
         r.say("the file is 1,020 bytes with the three in it", len(c) == 1020 == A["FFY_SIZE"] and got == want, (len(c), got, want))
         bad = r.bad
-    with os88ui.boot("build/os8088-360.img", apps=str(img), **boot) as ui:
+    with boot(card, stem, img) as ui:
         r = Run(ui, card, stem)
         r.launch()
         r.say("another boot: the engine has them again", r.hs() == last, r.hs())
@@ -470,9 +478,10 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("cards", nargs="*")
     ap.add_argument("--k640", action="store_true")
+    ap.add_argument("--esc", action="store_true")
     ap.add_argument("--options", action="store_true", help="the balls, the tilt and the flippers' keys instead")
     ap.add_argument("--window", action="store_true", help="what the window says of the scores, game after game")
     a = ap.parse_args()
     ffe1.build()
-    ok = [(options if a.options else window if a.window else run)(c, "640K" if a.k640 else "EVENTHZN") for c in (a.cards or ["vga", "cga", "herc"])]
+    ok = [(options if a.options else window if a.window else run)(c, "640K" if a.k640 else "ESCAPE" if a.esc else "EVENTHZN") for c in (a.cards or ["vga", "cga", "herc"])]
     sys.exit(0 if all(ok) else 1)

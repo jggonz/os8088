@@ -1762,6 +1762,16 @@ load, and is not wanted while a table fits.
   storage changes, 9.0 s to open against 7.0, a launch 1.3 to 1.8 s
   slower, 2.3 to 3.4 s to come back from a game), EGA looked at, a real
   game over, and best scores across disks.
+- **The tables' page, smartened for the first release (2026-12-24).** The
+  owner asked for something that looks made on purpose and was given three
+  looks, in the package and on the three cards: the old page squared up and
+  framed, a black backbox with speakers, and white cards on a dotted apron.
+  **"Lets go for 3/apron": "the background shading on 3 ties it together
+  well"**; of the backbox, that "the white button box and more compact
+  letters don't work as well". With it, asked for in the same breath: the
+  ground laid once, and the window's pixels kept by the kernel for a raise.
+  FLIPPER-SPEC 57.3 and 57.9 are what it is. No new artwork. The other two
+  are in the history (6da5ce253).
 - **Attract, as the owner asked for it (2026-12-22):** whenever no game is
   being played the view scrolls up at the camera's slowest speed, stops for
   half a second at the top, scrolls down, stops half a second, and repeats.
@@ -1934,9 +1944,9 @@ Earlier:
 
 | | question | how |
 |---|---|---|
-| P1 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | **Yes on MartyPC** (2026-12-22: Event Horizon's art scrolled over its full travel, refresh 68,100 clk), **and on a real PVGA1A** in the owner's 286 (the same day: scrolling worked). 86Box not yet run |
-| P2 | does R5 move the picture on CGA and Hercules, and how does it look? | **Yes on MartyPC, exactly one scan line a frame on both cards** (2026-12-22). A real monitor has not seen it; the probe floppy is for that |
-| P3 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). **No flicker or shimmer on a real PVGA1A** with either writer - but in a 286, which is several times faster than the target, so its writes end sooner |
+| 78,623 | does unchained 320x200x256 with start-address scrolling work, on MartyPC's VGA and on 86Box? | **Yes on MartyPC** (2026-12-22: Event Horizon's art scrolled over its full travel, refresh 68,100 clk), **and on a real PVGA1A** in the owner's 286 (the same day: scrolling worked). 86Box not yet run |
+| 78,823 | does R5 move the picture on CGA and Hercules, and how does it look? | **Yes on MartyPC, exactly one scan line a frame on both cards** (2026-12-22). A real monitor has not seen it; the probe floppy is for that |
+| 78,790 | what does a colour write cost, how many fit in blanking, and is there sparkle? | **114 clk unrolled, 165 looped; about 49 fit a blanking window** (2026-12-22, a floor). **No flicker or shimmer on a real PVGA1A** with either writer - but in a 286, which is several times faster than the target, so its writes end sooner |
 | P4 | what do ball candidates A, B and C cost on each card, and how do they LOOK at speed? | cost by cycle count, look by frame strips |
 | P5 | what does a row stream and a ball box cost from a flat RAM image on CGA and Hercules? | **Rows: 4.2k clk a CGA row pair, 8.3k a Hercules row** (2026-12-22; Bonanza's were 6.9k and 11.2k). The ball's box is not yet measured |
 | P6 | what does the display cost: full repaint, typical scene, which decoder - and, for a glass display, a scene changing under the ball in the flipper zone? | **Measured 2026-12-22** (section 11): a clip frame's decode 3.2k-18k clk, a whole display 48k-174k. A scene changing under the ball is not measured yet; that needs the engine |

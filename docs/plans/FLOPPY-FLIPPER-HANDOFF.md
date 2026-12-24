@@ -195,6 +195,13 @@ On `floppy-flipper`; each has its FLIPPER-SPEC section.
 at 4.77 MHz: the display's lines wait while the view goes after the ball; held by the owner), and
 `flipper-played-herc` in one run of two or three.
 
+**The closing pass** (2026-12-24, on 8e30985ef): every `flipper-*` row, 141 of 146 at the first run; `make
+test-full`, 79 of 79 (5 skipped, no C compiler here). Of the five, `flipper-camera-vga` (its emulator did not
+start) and `flipper-played-vga` (one late image of 359, 33 pixels, at every refresh on a 4.77 MHz VGA, which
+plays at half by itself) passed when run again; the three others are the known red above. The 86Box rows:
+Event Horizon's feel passes, 640K's had one late frame of 144 once and none the next time. Not run:
+`mega-flipper-*` (no Bochs here).
+
 **In other hands:** ESCAPEMENT, by its own session (110 and up).
 
 **The owner's answers of 2026-12-23:** no video game on the display, no demos and no second

@@ -64,7 +64,7 @@ def step(self, k):
 esim.ESim.reset, esim.ESim.step = reset, step
 S, keys, snaps, events, kinds = etrace.record(steps, rate, night, seed, put=put)
 w = len(snaps) // len(keys)
-json.dump([keys, [snaps[i * w:i * w + w] for i in range(len(keys))], events, sorted(set(marks)), sorted(kinds), night, rate, put], sys.stdout)
+json.dump([keys, [snaps[i * w:i * w + w] for i in range(len(keys))], events, sorted(set(marks)), sorted(k for k in kinds if isinstance(k, int)), night, rate, put], sys.stdout)
 '''
 
 
@@ -337,6 +337,8 @@ def late(card, images=768):
                 s = m.status()
                 at = m.lin(s["cs"], s["ip"])
                 if at != end:
+                    if not pal:                    # (the batch's own mark, on a card with no colours to time)
+                        continue
                     t0, spent = (s["cycles"], spent) if at == pal[0] else (0, spent + s["cycles"] - t0)
                     continue
                 st = g.state()

@@ -26,7 +26,7 @@ SAYS = dict(HOOT=("hoot", 2, 5, JOB), RUNS=("up", 6, 9, JOB), MISSED=("again", 5
             BIRD=("catchset", 4, 6, None), SLIP=("slip", 4, 3, None), UP=("climb", 3, 4, None), ROUND=("toowl", 3, 4, None),
             UNDER=("under", 3, 3, None), UNLATCHED=("unlatched", 3, 2, None), MICE=("mice", 3, 2, None), FORWARD=("forward", 3, 4, None),
             SPRING=("caught", 2, 5, None), SAVED=("saved", 5, 5, None), TILTWARN=("warn", 3, 8, None))
-CLEARS = ("LAUNCH", "MIDNIGHT", "RUNS", "MISSED", "SAVED", "TILT", "TURNBACK", "CAUGHT", "GRAB", "GAMEOVER")
+CLEARS = ("LAUNCH", "MIDNIGHT", "RUNS", "MISSED", "SAVED", "TILT", "TURNBACK", "CAUGHT", "GRAB", "GAMEOVER")          # (GRAB, and then what the ball counts for)
 AT_MIDNIGHT = ("mstart", "warn", "saved", "caught")
 STINGS = dict(JOB="sjob", TILT="stilt", LOST="slost", RUNS="sruns", MISSED="smissed")
 
@@ -50,6 +50,7 @@ class Show:
         self.msg = self.shown = None                   # [page, steps left, rank, figures, what follows, steps up]
         self.turn, self.at, self.t = 0, {}, self.S.t
         self.beat, self.last, self.joint, self.prev = False, 0, -1, 0
+        self.wake = 0                                  # the box holds a ball that wakes the music so much longer
         self.fit = 0
         self.ask()
 
@@ -143,7 +144,17 @@ class Show:
         elif n == "LAUNCH" and S.clip == e.CL_STOPPED:
             self.say(*JOB)
         elif n == "JOB" and S.done < 5:
-            self.say("oclock" if need[8] == 1 or not S.done & 1 else "oclock2", 5, 8, {}, JOB)
+            v = dict(POINTS=1000 * (20 if a & e.ASKED else 10) * (2 if S.song else 1))
+            if S.state == e.ST_BOX:                    # (the choice of a song would lie over it)
+                self.wake = S.K["HOLD_WAKE"]
+                self.say("awake", 2.4, 9, v, JOB)
+            else:
+                self.say("oclock" if need[8] == 1 or not S.done & 1 else "oclock2", 5, 9, v, JOB)
+        elif n == "GRAB":
+            self.wake = 0
+            if not S.mid and S.did[2] < need[2]:       # it counts, and does not end the job
+                self.wake = S.K["HOLD_WAKE"]
+                self.say("begun", 2.4, 9, {}, JOB)
         elif n == "LEVER":
             self.say("rail%d" % (a + 1), 4, 4)
         elif n == "TRAP" and a:
@@ -158,6 +169,8 @@ class Show:
             v = dict(SECS=(S.latch_t + 9) // 10)
             if self.msg and self.msg[0].startswith("oclock"):
                 self.msg[4] = ("latched", 4, 7, v, self.msg[4])
+            elif not S.mid and S.did[3] < need[3]:     # (the night wants more than three)
+                self.say("away", 4, 7, {}, ("latched", 4, 7, v, JOB))
             else:
                 self.say("latched", 4, 7, v)
 
@@ -166,7 +179,7 @@ class Show:
         m = self.msg
         if m and m[2] > rank and m[5] < self.rate or self.S.mid and page not in AT_MIDNIGHT:
             return
-        self.msg = [page, half * self.rate // 2, rank, figures or {}, then, 0]
+        self.msg = [page, int(half * self.rate / 2 + .01), rank, figures or {}, then, 0]
         self.turn = 0
 
     # ---------------------------------------------------------------- an image --
@@ -181,7 +194,7 @@ class Show:
             legs = K["UNDER_LEGS"] if S.path else K["LAUNCH_LEGS"]
             gone = sum(g[0] for g in legs[:S.leg]) + legs[S.leg][0] - S.legn
         elif S.state == e.ST_BOX:
-            gone = K["HOLD_BOX"] - S.timer
+            gone = K["HOLD_BOX"] + self.wake - S.timer
         elif S.state == e.ST_FREEZE:
             gone = {e.CL_MIDNIGHT: K["HOLD_MIDNIGHT"], e.CL_RUNS: K["HOLD_RUNS"], e.CL_MISSED: K["HOLD_MISSED"]}[c] - S.timer
         elif S.state == e.ST_DRAINED:
@@ -189,6 +202,8 @@ class Show:
         else:
             gone = self.since("TURNBACK" if S.state == e.ST_BACK else "GAMEOVER")
         f = gone * 12 // self.rate
+        if S.state == e.ST_CARRY and f >= 8 and self.msg and self.msg[0].startswith("oclock"):
+            return None                                # (the mouse the run took was the last she wanted: said before the ball is out)
         if S.state == e.ST_BACK:
             return e.CLIP_NAMES[c], f % n
         if f >= n and S.state in (e.ST_BOX, e.ST_OVER):
@@ -213,7 +228,10 @@ class Show:
         page = self.which()
         self.shown = None if clip else page if page is self.msg else None
         page = page[0] if isinstance(page, list) else page
-        return dict(page="job%d" % (min(4, S.ask) + 1) if page == "job" else page, clip=clip)
+        if page == "job":                              # (she asks for what must wait only when nothing else is left: why, then)
+            i = min(4, S.ask)
+            page = "begun" if i == 2 and S.song else "away" if i == 3 and not S.drops else "job%d" % (i + 1)
+        return dict(page=page, clip=clip)
 
     def which(self):
         """A page's name, or the message that is up."""
@@ -224,7 +242,7 @@ class Show:
         if S.tilted:
             return "tilted"
         if S.state == e.ST_BOX:
-            return "song%d" % (S.pick + 1)
+            return m if m and m[0] in ("awake", "begun") else "song%d" % (S.pick + 1)
         if S.state == e.ST_CATCH:
             return "caught" if S.well == 1 else "turnback"
         if S.state == e.ST_WAIT:
@@ -245,7 +263,7 @@ class Show:
     def value(self, page, name):
         """What {NAME} is on a page now: a number (with commas, for the long ones) or a word."""
         S, m = self.S, self.msg
-        need, i = S.K["NIGHTS"][S.row], min(4, S.ask)
+        need, i = S.K["NIGHTS"][S.row], dict(begun=2, away=3).get(page, min(4, S.ask))
         if m and page == m[0] and name in m[3]:
             v = m[3][name]
             return "{:,}".format(v) if name == "POINTS" else v

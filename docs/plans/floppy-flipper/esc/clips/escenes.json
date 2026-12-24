@@ -170,16 +170,15 @@
     {"op": "text", "font": "3x5", "x": 32, "y": 9, "s": "THINKS", "level": 3},
     {"op": "text", "font": "3x5", "x": 32, "y": 16, "s": "AGAIN", "level": 3}
    ]},
-  {"name": "song1", "group": "the music box", "display": "either", "when": "GRAB, as the `lid` clip ends, and PICK(0)", "until": "SONG", "example": {}, "note": "`lid`'s last picture with the words in the lid and one button lit; the barrel goes on turning at the blink.",
+  {"name": "song1", "group": "the music box", "display": "either", "when": "GRAB, as the `lid` clip ends, and PICK(0)", "until": "SONG", "example": {}, "note": "`lid`'s last picture without the lid's top edge, the words in it and one button lit; the barrel goes on turning at the blink. On the VGA and the CGA the view stands so that the music box is seen and of the display only rows 0 to 11 (../ROUND7.md, 7): what must be read is there, on `awake` and `begun` too.",
    "elements": [
-    {"op": "box", "x": 0, "y": 0, "w": 64, "h": 1, "level": 2},
-    {"op": "box", "x": 0, "y": 1, "w": 1, "h": 13, "level": 2},
-    {"op": "box", "x": 63, "y": 1, "w": 1, "h": 13, "level": 2},
+    {"op": "box", "x": 0, "y": 0, "w": 1, "h": 14, "level": 2},
+    {"op": "box", "x": 63, "y": 0, "w": 1, "h": 14, "level": 2},
     {"op": "box", "x": 0, "y": 14, "w": 64, "h": 1, "level": 3},
-    {"op": "text", "font": "3x5", "x": null, "y": 2, "s": "GRANDFATHER'S", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 8, "s": "CLOCK", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": 4, "y": 8, "s": "<", "level": 2, "blink": "on"},
-    {"op": "text", "font": "3x5", "x": 57, "y": 8, "s": ">", "level": 2, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 0, "s": "GRANDFATHER'S", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "CLOCK", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 4, "y": 6, "s": "<", "level": 2, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": 57, "y": 6, "s": ">", "level": 2, "blink": "on"},
     {"op": "sprite", "name": "barrel1", "x": 0, "y": 15, "blink": "on"},
     {"op": "sprite", "name": "barrel0", "x": 0, "y": 15, "blink": "off"},
     {"op": "sprite", "name": "b0lit", "x": 40, "y": 15},
@@ -188,14 +187,13 @@
    ]},
   {"name": "song2", "group": "the music box", "display": "either", "when": "GRAB, as the `lid` clip ends, and PICK(1)", "until": "SONG", "example": {}, "note": "",
    "elements": [
-    {"op": "box", "x": 0, "y": 0, "w": 64, "h": 1, "level": 2},
-    {"op": "box", "x": 0, "y": 1, "w": 1, "h": 13, "level": 2},
-    {"op": "box", "x": 63, "y": 1, "w": 1, "h": 13, "level": 2},
+    {"op": "box", "x": 0, "y": 0, "w": 1, "h": 14, "level": 2},
+    {"op": "box", "x": 63, "y": 0, "w": 1, "h": 14, "level": 2},
     {"op": "box", "x": 0, "y": 14, "w": 64, "h": 1, "level": 3},
-    {"op": "text", "font": "3x5", "x": null, "y": 2, "s": "MOUNTAIN", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": null, "y": 8, "s": "KING", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": 4, "y": 8, "s": "<", "level": 2, "blink": "on"},
-    {"op": "text", "font": "3x5", "x": 57, "y": 8, "s": ">", "level": 2, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 0, "s": "MOUNTAIN", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "KING", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 4, "y": 6, "s": "<", "level": 2, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": 57, "y": 6, "s": ">", "level": 2, "blink": "on"},
     {"op": "sprite", "name": "barrel1", "x": 0, "y": 15, "blink": "on"},
     {"op": "sprite", "name": "barrel0", "x": 0, "y": 15, "blink": "off"},
     {"op": "sprite", "name": "b0", "x": 40, "y": 15},
@@ -204,13 +202,12 @@
    ]},
   {"name": "song3", "group": "the music box", "display": "either", "when": "GRAB, as the `lid` clip ends, and PICK(2)", "until": "SONG", "example": {}, "note": "",
    "elements": [
-    {"op": "box", "x": 0, "y": 0, "w": 64, "h": 1, "level": 2},
-    {"op": "box", "x": 0, "y": 1, "w": 1, "h": 13, "level": 2},
-    {"op": "box", "x": 63, "y": 1, "w": 1, "h": 13, "level": 2},
+    {"op": "box", "x": 0, "y": 0, "w": 1, "h": 14, "level": 2},
+    {"op": "box", "x": 63, "y": 0, "w": 1, "h": 14, "level": 2},
     {"op": "box", "x": 0, "y": 14, "w": 64, "h": 1, "level": 3},
-    {"op": "text", "font": "3x5", "x": null, "y": 5, "s": "GREENSLEEVES", "level": 3, "align": "center"},
-    {"op": "text", "font": "3x5", "x": 4, "y": 8, "s": "<", "level": 2, "blink": "on"},
-    {"op": "text", "font": "3x5", "x": 57, "y": 8, "s": ">", "level": 2, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": null, "y": 3, "s": "GREENSLEEVES", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": 4, "y": 3, "s": "<", "level": 2, "blink": "on"},
+    {"op": "text", "font": "3x5", "x": 57, "y": 3, "s": ">", "level": 2, "blink": "on"},
     {"op": "sprite", "name": "barrel1", "x": 0, "y": 15, "blink": "on"},
     {"op": "sprite", "name": "barrel0", "x": 0, "y": 15, "blink": "off"},
     {"op": "sprite", "name": "b0", "x": 40, "y": 15},
@@ -437,6 +434,27 @@
    "elements": [
     {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "PRESS H", "level": 3, "align": "center"},
     {"op": "text", "font": "3x5", "x": null, "y": 13, "s": "FOR HELP", "level": 2, "align": "center"}
+   ]},
+  {"name": "awake", "group": "a job done", "display": "either", "when": "JOB(2) with the ball in the box: the lid's clip ends, and the box holds it 1.2 s longer (HOLD_WAKE)", "until": "1.2 s, then `song1` to `song3`", "example": {"HOUR": 10, "POINTS": "20,000"}, "note": "In place of `oclock`, which the choice of a song would lie over until the ball is out again. POINTS as on `oclock`.",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 0, "s": "THE MUSIC WAKES", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "{HOUR}:00 +{POINTS}", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 13, "s": "NOW CHOOSE", "level": 2, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 19, "s": "A SONG", "level": 2, "align": "center"}
+   ]},
+  {"name": "begun", "group": "the night's work", "display": "either", "when": "GRAB with a ball that counts and does not end the job (from night 3): where `awake` stands; and for `job3` while she asks for the music and its box is shut", "until": "1.2 s, then `song1` to `song3`", "example": {"DID": 1, "NEED": 2}, "note": "The box is shut while its song plays. DID and NEED are the music's, whatever she asks for by then.",
+   "elements": [
+    {"op": "text", "font": "3x5", "x": null, "y": 0, "s": "THE MUSIC WAKES", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 6, "s": "{DID} OF {NEED}", "level": 3, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 12, "s": "AGAIN AFTER", "level": 2, "align": "center"},
+    {"op": "text", "font": "3x5", "x": null, "y": 18, "s": "THE SONG", "level": 2, "align": "center"}
+   ]},
+  {"name": "away", "group": "the mice", "display": "either", "when": "LATCHED, the third mouse, if the night wants more; and for `job4` while she asks for the mice and they are away", "until": "2 s, then `latched`", "example": {"DID": 3, "NEED": 4}, "note": "DID and NEED are the mice's, whatever she asks for by then.",
+   "elements": [
+    {"op": "sprite", "name": "mouse", "x": 0, "y": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 2, "s": "{DID} OF {NEED}", "level": 3},
+    {"op": "text", "font": "3x5", "x": 20, "y": 9, "s": "THEY COME", "level": 2},
+    {"op": "text", "font": "3x5", "x": 20, "y": 17, "s": "BACK", "level": 2}
    ]}
  ]
 }

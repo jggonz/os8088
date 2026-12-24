@@ -20,7 +20,7 @@ FFQ_%1 equ FFQ_N
     FFQ BIRD_E, BIRD_V, E_WHEEL, WHEEL_MIN, WHEEL_KICK, WHEEL_GRIP, E_BOB, BOB_MIN
     FFQ RAMP_MIN, SIDING_MIN, VANE_MIN, ROUND_MIN, TRAP_VY
     FFQ PULL_MAX, PULL_K, LAUNCH_V, LAUNCH_VY, DRAWER_V, POPUP_V, SPRING_V
-    FFQ CATCH_SAVE, CATCH_BACK, HOLD_BOX, HOLD_MIDNIGHT, HOLD_RUNS, HOLD_MISSED, HOLD_TILT
+    FFQ CATCH_SAVE, CATCH_BACK, HOLD_BOX, HOLD_WAKE, HOLD_MIDNIGHT, HOLD_RUNS, HOLD_MISSED, HOLD_TILT
     FFQ REWIND, JUMP
     FFQ STILL_T, STILL_V, SHAKE_VX, SHAKE_VY
     FFQ SONG_T, BIRD_T, SAVE_MORE, MICE_T, HUNT_T, STROKE_T, HOOT_T, BOARD_T
@@ -134,6 +134,31 @@ FFZC_GAMEOVER equ 10
 FFZ_RING    equ 164             ; places kept, four steps apart
 FFZ_ONRAIL  equ 0C000h
 FFZ_STROKES equ 12
+
+; --- THE SPRITES of a CGA and a Hercules (esc/CARDS.md), behind the four flippers, in this
+; order in the file and here; the VGA has the flippers alone, and colours -------------
+FFZP_GREAT  equ 4               ; (kept with the flippers' poses, on the Hercules)
+FFZP_PEND   equ 5
+FFZP_CUP    equ 6               ; three
+FFZP_FLING  equ 9               ; two
+FFZP_POINTS equ 11
+FFZP_TRAPBOX equ 12
+FFZP_TRAPCLAW equ 13
+FFZP_MOUSE  equ 14              ; three
+FFZP_LATCH  equ 17
+FFZP_BOWL   equ 18
+FFZP_WATCH  equ 19
+FFZP_PLUNGER equ 20
+FFZP_VANE   equ 21
+FFZP_SPIN   equ 22
+FFZP_OWL    equ 23
+FFZP_CUCKOO equ 24
+FFZP_HOUR   equ 25
+FFZP_BARREL equ 26
+FFZP_ARM    equ 27              ; three
+FFZP_LAMP   equ 30              ; the lamps: FFPL_ON's bytes, a bit each - levers, dest,
+FFZ_NBOXL   equ 26              ; wish, songs, back, jobs, keys (its cups are FFZP_CUP)
+FFZP_N      equ FFZP_LAMP + FFZ_NBOXL
 
 ; --- its events, from 40 (esim.py EV; those of the base it raises keep their names:
 ; BUMPER a cup, SLING the owl's head, STANDUP a thing hit, DROP a mouse) ---------------

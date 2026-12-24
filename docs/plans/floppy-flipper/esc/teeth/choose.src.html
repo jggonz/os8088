@@ -11,14 +11,14 @@ canvas{display:block;width:100%;aspect-ratio:4/3;image-rendering:pixelated;touch
 button{font:600 15px/1.2 inherit;font-family:inherit;color:var(--ink);background:var(--key);border:0;border-bottom:3px solid var(--edge);border-radius:6px;min-height:44px;padding:6px 10px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
 button[aria-pressed=true]{background:var(--on);color:var(--onink)}
 button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
-#opts,#rest{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0 0}
+#opts,#rest{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:12px 0 0}
 #rest{grid-template-columns:repeat(2,1fr)}#rest[hidden]{display:none}#hold,#more{width:100%;margin:8px 0 0}
-#say{min-height:4.6em;margin:12px 0}
+#say{min-height:7.4em;margin:12px 0}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
 .row span{color:var(--dim);flex:0 0 62px}
 .row button{flex:1 1 auto}
 p.note{color:var(--dim);font-size:14px}
-@media(min-width:700px){#rest{grid-template-columns:repeat(4,1fr)}#say{min-height:3em}}
+@media(min-width:700px){#opts,#rest{grid-template-columns:repeat(4,1fr)}#say{min-height:3em}}
 </style></head><body>
 <h1>Escapement: the wheels' teeth</h1>
 <canvas id="c" width="320" height="200" aria-label="The table's screen, its wheels turning"></canvas>
@@ -30,7 +30,7 @@ p.note{color:var(--dim);font-size:14px}
 <div class="row" id="size"><span>Size</span></div>
 <div class="row" id="time"><span>Time</span></div>
 <div class="row" id="look"><span>Look</span></div>
-<p class="note">The screen is the game's own 320 by 200, with its palette running. Drag on it to roll the ball yourself. Keys 1 to 3 pick the teeth.</p>
+<p class="note">The screen is the game's own 320 by 200, with its palette running. Drag on it to roll the ball yourself. Keys 1 to 4 pick the teeth.</p>
 <script>
 const D=/*DATA*/null;
 const $=i=>document.getElementById(i),raw=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -41,8 +41,8 @@ const plates=D.opts.map(o=>{const p=base.slice(),x=raw(o.px),a=new Uint32Array(r
  for(const f of D.flips){const a=raw(f.px);for(let y=0;y<f.h;y++)for(let c=0;c<f.w;c++){const q=a[y*f.w+c];if(q)p[(y+f.y)*W+c+f.x]=q}}
  return p});
 const B=D.ball,bf=raw(B.frames);
-const pal0=raw(D.pal);
-const st={opt:1,hold:false,ball:'none',view:200,look:'work',near:false,back:false};
+const pal0=D.opts.map(o=>raw(o.pal));
+const st={opt:2,hold:false,ball:'none',view:200,look:'work',near:false,back:false};
 /* ---- the ball ---- */
 let v3=[.3,-.26,.918],bx=0,by=0,shown=false,free=true,drag=false,held=0,leg=0,seg=0,along=0,wait=0;
 function roll(dx,dy){const L=Math.hypot(dx,dy);if(L<1e-6)return;const a=L/B.radius,ux=dx/L,uy=dy/L*B.ysign,s=Math.sin(a),c=Math.cos(a),
@@ -60,11 +60,11 @@ function travel(dt){
  while(go>0){const a=pts[seg],b=pts[seg+1];if(!b){leg++;seg=0;along=0;if(P.rail)held=6;else wait=.7;shown=false;return}
   const L=Math.hypot(b[0]-a[0],(b[1]-a[1])*1.2),r=Math.min(go,L-along);along+=r;go-=r;moveTo(a[0]+(b[0]-a[0])*along/L,a[1]+(b[1]-a[1])*along/L);if(along>=L-1e-6){seg++;along=0}}}
 /* ---- the palette ---- */
-const tick={},F=new Map(),dec=s=>F.get(s)||(F.set(s,raw(s)),F.get(s)),luts=[new Uint32Array(256),new Uint32Array(256)];
-function colours(dt){const S=D.scenes[st.look];
- for(const r of D.runs)if(r.kind!=='state'&&!r.on){const q=S.runs[r.name]||r;if(tick[r.name]==null)tick[r.name]=0;if(r.name!=='barrel')tick[r.name]+=(st.back?-1:1)*dt*1000/q.ms}
- for(const z of[0,1]){const rgb=pal0.slice(),put=(at,q)=>rgb.set(q,at*3);if(S.art)put(0,dec(S.art));if(z)put(48,dec(S.low));
-  for(const r of D.runs){if(r.zone&&r.zone!==['top','low'][z])continue;const q=S.runs[r.name]||r;
+let ticks=0;const tick={},F=new Map(),dec=s=>F.get(s)||(F.set(s,raw(s)),F.get(s)),luts=[new Uint32Array(256),new Uint32Array(256)];
+function colours(dt){const S=D.scenes[st.look],O=st.hold?0:st.opt,T=D.opts[O],R=D.runs.map(r=>T.runs[r.name]||r),of=r=>T.sc[st.look][r.name]||S.runs[r.name]||r;ticks+=(st.back?-1:1)*dt*1000;tick.train=ticks/of(R.find(r=>r.name==='train')).ms;
+ for(const r of R)if(r.kind!=='state'&&!r.on){if(r.name==='train')continue;const q=of(r);if(tick[r.name]==null)tick[r.name]=0;if(r.name!=='barrel')tick[r.name]+=(st.back?-1:1)*dt*1000/q.ms}
+ for(const z of[0,1]){const rgb=pal0[O].slice(),put=(at,q)=>rgb.set(q,at*3);if(S.art)put(0,dec(S.art));if(z)put(48,dec(S.low));
+  for(const r of R){if(r.zone&&r.zone!==['top','low'][z])continue;const q=of(r);
    if(r.on){const A=dec(r.on),Z=dec(r.off);for(let k=0;k<r.n;k++)put(r.start+k,((r.name==='wish'?k===1:(r.name==='levers'||r.name==='dest')&&k===0)?A:Z).subarray(k*3,k*3+3));continue}
    const n=q.f.length,k=r.kind==='state'?D.pose[r.name]||0:((Math.floor(tick[r.name])%n)+n)%n;put(r.start,dec(q.f[Math.min(k,n-1)]))}
   for(let n=0;n<256;n++)luts[z][n]=0xff000000|rgb[n*3+2]<<16|rgb[n*3+1]<<8|rgb[n*3]}
@@ -95,7 +95,7 @@ row('time','back',[[false,'Forward'],[true,'Running back']]);
 row('look','look',Object.entries(D.scenes).map(([k,s])=>[k,s.label]));
 const h=$('hold');for(const e of['pointerdown'])h.addEventListener(e,()=>st.hold=true);for(const e of['pointerup','pointercancel','pointerleave','blur'])h.addEventListener(e,()=>st.hold=false);
 h.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter')st.hold=true});h.addEventListener('keyup',()=>st.hold=false);h.addEventListener('contextmenu',e=>e.preventDefault());
-addEventListener('keydown',e=>{const k='123'.indexOf(e.key);if(k>=0&&e.key){st.opt=k;mark()}});
+addEventListener('keydown',e=>{const k='1234'.indexOf(e.key);if(k>=0&&e.key){st.opt=k;mark()}});
 function at(e){const r=cv.getBoundingClientRect();let x=(e.clientX-r.left)/r.width*320,y=(e.clientY-r.top)/r.height*200;if(st.near){const[a,b]=near();x=a+x/2;y=b+y/2}return[x,y+st.view]}
 cv.addEventListener('pointerdown',e=>{drag=true;cv.setPointerCapture(e.pointerId);[bx,by]=at(e);shown=true;free=true;held=0});
 cv.addEventListener('pointermove',e=>{if(drag)moveTo(...at(e))});

@@ -168,6 +168,24 @@ ffg_cost:
     mov bx, ax
     ret
 .n1:
+%ifdef FFG_BIGPIC               ; (A TABLE WHOSE PICTURES ARE LARGE, up to 24 rows of 8 bytes:
+    cmp bl, 4                   ; 14 counts a byte. The table's 672 are 12 rows of 4)
+    jne .n2
+    mov al, [si + 4]
+    mul byte [si + 5]
+    mov bl, 14
+    mul bl
+    mov bx, ax
+    ret
+.n2:
+    cmp bl, 2                   ; (large letters: 3,924 at worst, on a Hercules)
+    jne .n3
+    cmp byte [ffg_st], FFG_LIVE
+    je .n3
+    mov bx, 4200
+    ret
+.n3:
+%endif
     mov bl, [.t - 1 + bx]
     mov cl, 5
     cmp byte [ffg_st], FFG_LIVE ; (a figure on a page that stands: what differs)

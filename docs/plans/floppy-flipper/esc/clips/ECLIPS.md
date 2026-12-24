@@ -1,6 +1,6 @@
 # ESCAPEMENT: the display's clips and pages
 
-Ten clips for the table's 64 x 24 display and 50 pages of words and pictures, all
+Ten clips for the table's 64 x 24 display and 53 pages of words and pictures, all
 from `eclips.py` in this directory (run it with no arguments; it rewrites every file
 here, this one included). The clips are section 6 of `../DESIGN.md`; the medium, the
 format and the rules of cost are `../../clips/CLIPS.md`'s and are not repeated.
@@ -13,8 +13,8 @@ display of the table's shape, each between the pages it stands between, and all 
 - **Packed** is `tools/ffdmd.py`'s own stream, and **units** its worst frame after the
   first: span bytes and eight a row, which is what the guest pays to write one.
 - **The bar.** Event Horizon: 200 frames, 26,372 bytes, worst units 575. 640K: 200
-  frames, 21,433 bytes, worst units 538. These: 203 frames, 24,258 bytes, worst
-  units 524. The aim was 21KB and they are over it: a wheel changes most of its teeth
+  frames, 21,433 bytes, worst units 538. These: 203 frames, 24,610 bytes, worst
+  units 531. The aim was 21KB and they are over it: a wheel changes most of its teeth
   each time it turns, and this table is wheels. They turn on every second frame for that
   reason, which is also how a clock goes. The first thing to cut is the bells in `runs`,
   seven frames and about 1,900 bytes.
@@ -28,7 +28,7 @@ display of the table's shape, each between the pages it stands between, and all 
 | `stopped` | 16 | 1.33 | 1,297 | 4.5% | 15.6% | 10.7 | 304 |
 | `wound` | 16 | 1.33 | 2,009 | 8.8% | 12.8% | 19.1 | 272 |
 | `run` | 14 | 1.17 | 2,397 | 19.1% | 28.5% | 14.2 | 378 |
-| `lid` | 10 | 0.83 | 1,601 | 19.0% | 49.2% | 15.3 | 431 |
+| `lid` | 10 | 0.83 | 1,953 | 18.9% | 65.0% | 17.0 | 531 |
 | `back` | 11 | 0.92 | 1,216 | 6.1% | 6.9% | 16.4 | 237 |
 | `midnight` | 36 | 3.00 | 3,185 | 5.5% | 23.6% | 8.8 | 492 |
 | `runs` | 42 | 3.50 | 4,995 | 8.7% | 48.2% | 11.3 | 524 |
@@ -36,7 +36,7 @@ display of the table's shape, each between the pages it stands between, and all 
 | `tilt` | 20 | 1.67 | 3,424 | 11.8% | 25.7% | 16.7 | 493 |
 | `gameover` | 22 | 1.83 | 2,977 | 10.8% | 25.4% | 16.3 | 390 |
 
-All ten: 203 frames, 16.9 seconds, **24,258 bytes packed** as one blob. The
+All ten: 203 frames, 16.9 seconds, **24,610 bytes packed** as one blob. The
 lengths are section 6's.
 
 
@@ -77,12 +77,12 @@ lengths are section 6's.
 
 **Played when:** GRAB: the ball is in the music box.
 
-**Shows:** The box is shut. The ball drops in and it jumps; a line of light runs round the lid. The lid goes up, the light falls into the works, and there is the barrel, its pins going round under the comb. Three notes come off it. The lid's inside is left clear, for the song's name, and the three buttons stand beside the barrel: this is the page the song is chosen on.
+**Shows:** The box is shut. The ball drops into the mouth in its lid, and the lid jumps; a line of light runs along it. The lid goes up, and in it there is a sun, and the light of it; three notes come up out of the works. The sun goes in, and the lid's inside is clear, for the song's name, and below it the barrel turns and the three buttons stand: this is the page the song is chosen on.
 
-- 10 frames at 12 a second, 0.83 seconds; 1,601 bytes packed; 2,628 dots written after frame 0
-- changed dots a frame: mean 292, worst 755 (frame 3); frame 0 lights 750, the last holds 602
+- 10 frames at 12 a second, 0.83 seconds; 1,953 bytes packed; 2,607 dots written after frame 0
+- changed dots a frame: mean 290, worst 998 (frame 3); frame 0 lights 1049, the last holds 602
 
-**How it reads:** A box, a lid, a sun painted in it as on the table, a barrel with pins that turn, notes. Its last frame is the song's page to the dot, which the script checks: only the words and the lit button come. Weakest: the works are seen through the box's front as the light falls, which is not how a box is made. One bit: the barrel's ground and the buttons that are not lit are fine dots, and the pins stand out of them.
+**How it reads:** Made for its top half, which is all of it that the VGA shows: the ball comes down into the mouth, the lid jumps and rings, and then a sun comes up in it, with the notes going up past it. Whole, on the Hercules, it is a chest with a lock, and then the works and the three buttons under the open lid. Its last frame is the song's page to the dot, which the script checks: the lid's top edge goes, and the words and the lit button come. Weakest: the lid turns from a front into an inside between two frames. One bit: the chest is all fine dots under a bold edge, and the sun and the notes are solid.
 
 ## Time turns back (`back`)
 
@@ -155,7 +155,7 @@ lengths are section 6's.
 `escenes.json` has them as data, in the form of `../../k640/clips/kscenes.json`;
 `escenes.png` is every page with example figures, `mono-escenes.png` the same on a
 one-bit card, `page-*.gif` the ones that move. `eclips.py` packs them with
-`tools/ffpages.py` as it stands (**4,707 bytes**; nothing is asked of `ffpages.inc`
+`tools/ffpages.py` as it stands (**4,873 bytes**; nothing is asked of `ffpages.inc`
 that it has not) and holds that file's own decoder to these pictures, both halves of the
 blink and three sets of figures.
 
@@ -165,7 +165,7 @@ column says which one the player is likely to be looking at.
 **What is said, and when**, is the played table's (`../../clockwork/tower/ttables.js`,
 `play.src.html`), said shorter where a picture says the rest. Every line ESCAPEMENT says there has its page.
 
-**Order.** A clip first, then its page. `hoot` and `oclock` give way to the `job` page of
+**Order.** A clip first, then its page; but a job done is seen within a second of it (../ROUND7.md, 6). `hoot` and `oclock` give way to the `job` page of
 what she asks next, and that to `stand`. While nothing is said `stand` is up, and `job` and
 `work` take a turn of 2 seconds in every 8, by turns; while a song plays, `playing` takes
 turns with `stand`. From MIDNIGHT until RUNS or MISSED only `strike` is up: a lever, a
@@ -227,6 +227,9 @@ and what the clock still needs on `ticks`.
 | `atitle` | ESCAPEMENT / FLOPPY FLIPPER | either | attract, by turns with `open1` to `open3` | 3 s |
 | `atplay` | WIND IT UP / ANY FLIPPER KEY | either | attract, by turns | 3 s |
 | `athelp` | PRESS H / FOR HELP | either | attract, by turns | 3 s |
+| `awake` | THE MUSIC WAKES / {HOUR}:00 +{POINTS} / NOW CHOOSE / A SONG | either | JOB(2) with the ball in the box: the lid's clip ends, and the box holds it 1.2 s longer (HOLD_WAKE) | 1.2 s, then `song1` to `song3` |
+| `begun` | THE MUSIC WAKES / {DID} OF {NEED} / AGAIN AFTER / THE SONG | either | GRAB with a ball that counts and does not end the job (from night 3): where `awake` stands; and for `job3` while she asks for the music and its box is shut | 1.2 s, then `song1` to `song3` |
+| `away` | {DID} OF {NEED} / THEY COME / BACK | either | LATCHED, the third mouse, if the night wants more; and for `job4` while she asks for the mice and they are away | 2 s, then `latched` |
 
 Notes on some of them:
 
@@ -237,9 +240,12 @@ Notes on some of them:
 - `work`: The five lamps of the floor, in their order. J0 to J4 are 1 when that job is done; BACK is the turn backs held.
 - `oclock`: POINTS is what the job has just paid: 20,000 if it was the one she asked for (JOB's argument has 8 in it), else 10,000; twice that in a song.
 - `oclock2`: From night 3, every other job. POINTS as on `oclock`.
-- `song1`: `lid`'s last picture with the words in the lid and one button lit; the barrel goes on turning at the blink.
+- `song1`: `lid`'s last picture without the lid's top edge, the words in it and one button lit; the barrel goes on turning at the blink. On the VGA and the CGA the view stands so that the music box is seen and of the display only rows 0 to 11 (../ROUND7.md, 7): what must be read is there, on `awake` and `begun` too.
 - `rail1`: The three lamps of the instrument beside the lower display.
 - `mousep`: LEFT is how many are still up on the board.
 - `mstart`: What gives a stroke is lit, and nothing else is (../ROUND7.md).
 - `strike`: Twelve cells, a stroke each. TIME is what is left of the seconds, of 60: they are 45 on night 1 and fewer after.
 - `over`: Where the tower was left.
+- `awake`: In place of `oclock`, which the choice of a song would lie over until the ball is out again. POINTS as on `oclock`.
+- `begun`: The box is shut while its song plays. DID and NEED are the music's, whatever she asks for by then.
+- `away`: DID and NEED are the mice's, whatever she asks for by then.

@@ -17,14 +17,7 @@ FFKA_WAIT   equ 16              ; images from the key to the game, at least
 
 ; ffka_begin - FFTH_ABEGIN: MONO
 ffka_begin:
-    push word [ffs_score]       ; (the last game's stays: the window says it, LAST,
-    push word [ffs_score + 2]   ; when the table is left from here)
-    call ffka_new
-    pop word [ffs_score + 2]
-    pop word [ffs_score]
-    mov byte [ffka_on], 1
-    mov byte [ffka_end], 1      ; (the end it may stand on is no leg's yet)
-    xor al, al
+    FSW_BEGIN ffka_new, ffka_on, ffka_end
 ; ffka_look - leg AL: the state it is. ES = DS after. Clobbers AX, BX, CX, DI
 ffka_look:
     mov [ffka_leg], al
@@ -56,16 +49,7 @@ ffka_new:
 ; ffka_target - FFTH_ATARGET: a game was asked for. AX = the line it begins at.
 ; Keeps BX
 ffka_target:
-    cmp byte [ffka_on], 0
-    je .at
-    mov byte [ffka_on], 0
-    push bx
-    call ffka_new
-    pop bx
-    mov byte [ffa_wait], FFKA_WAIT
-.at:
-    mov ax, [ffo + FFO_WAIT + 5] ; (y, whole units)
-    ret
+    FSW_TARGET ffka_new, ffka_on, FFKA_WAIT
 
 ; ffka_lamp - FFTH_ALAMP: lamp BX (FFKL_*; from FFKA_CHIP a chip) lit or dark, AL
 ffka_lamp:
@@ -96,34 +80,10 @@ ffka_lamp:
 ; ffka_image - ffe_props's, in attract: the clock, and the next leg's look when the view
 ; has come to an end. Clobbers all but DS; ES = DS
 ffka_image:
-    mov ax, [ffa_at]            ; (once a frame, and not in a pause)
-    cmp ax, [ffka_at]
-    je .r
-    mov [ffka_at], ax
-    mov ax, [ffq + FFQ_STEPS]
-    add [ffs_t], ax
+    FSW_CLOCK ffka_at, .r
     cmp byte [ffka_on], 0
     je .r
-    mov bx, [ffe_l + FFL_DESC]
-    mov ax, [ffe_cam]
-    xor cx, cx
-    cmp ax, [bx + FFP_TOP]
-    je .e
-    cmp ax, [bx + FFP_MAXLINE]
-    jne .n
-.e:
-    inc cx
-.n:
-    mov al, cl
-    xchg al, [ffka_end]
-    cmp al, cl
-    jae .r                      ; (it stood there, or it is on its way)
-    mov al, [ffka_leg]
-    inc ax
-    cmp al, FFKA_LEGS
-    jb ffka_look
-    xor al, al
-    jmp ffka_look
+    FSW_LEG ffka_end, ffka_leg, FFKA_LEGS, ffka_look, .r
 .r:
     ret
 

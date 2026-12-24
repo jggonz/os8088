@@ -718,12 +718,23 @@
   }
 
   function next_job(S, i) {
-    var N = S.K.NIGHTS[S.row], n;
+    var N = S.K.NIGHTS[S.row], n, left = 5;
     for (n = 0; n < 5; n++) {
       i = i < 4 ? i + 1 : 0;
-      if (S.did[i] < N[i]) return i;
+      if (S.did[i] < N[i]) {
+        left = i;
+        if (i === MUSIC) {
+          if (S.song === 0 && S.state !== ST_BOX) return i;
+        } else if (i !== MICE || S.drops) {
+          return i;
+        }
+      }
     }
-    return 5;
+    return left;
+  }
+
+  function pass_over(S, i) {
+    if (S.mid === 0 && S.ask === i) S.ask = next_job(S, i);
   }
 
   function stroke(S) {
@@ -778,6 +789,7 @@
     pts(S, 1000);
     job(S, MICE);
     if (S.drops === 0) {
+      if (S.did[MICE] < K.NIGHTS[S.row][MICE]) pass_over(S, MICE);
       pts(S, 5000);
       S.latch_t = K.NIGHTS[S.row][N_LATCH];
       S.gate = 0;
@@ -799,14 +811,19 @@
   }
 
   function grab(S) {
-    var K = S.K;
+    var K = S.K, n;
     S.pick = S.pick < 2 ? S.pick + 1 : 0;
     S.vx = S.vy = 0;
     S.state = ST_BOX;
     S.timer = K.HOLD_BOX;
     S.clip = CL_LID;
     S.emit(EV.GRAB);
+    n = S.did[MUSIC];
     job(S, MUSIC);
+    if (S.did[MUSIC] > n && S.mid === 0) {
+      S.timer += K.HOLD_WAKE;
+      if (S.did[MUSIC] < K.NIGHTS[S.row][MUSIC]) pass_over(S, MUSIC);
+    }
   }
 
   function ball_search(S) {

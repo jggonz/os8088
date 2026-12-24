@@ -10,7 +10,7 @@
 now and then, a new game begun once one is over. The second and third begin every game on a LATER NIGHT , where
 the signals slip and the swing is short: a script seldom comes there by itself. Every step's whole snapshot and its events
 are compared. A fourth, of 1,000 steps, begins with a ball lodged between a cup and the board, for the push that frees it
-(LODGED). The recorder REFUSES traces that do not between them cross every event there is.
+(LODGED). The recorder REFUSES traces that do not between them cross every event there is, and both ways the owl passes over a job that cannot be gone on with.
 """
 import json
 import os
@@ -24,8 +24,9 @@ import esim  # noqa: E402
 import ffsim  # noqa: E402
 
 PATH = os.path.join(tempfile.gettempdir(), "escapement-etrace.json")
-RUNS = ((60000, 140, 1, 1), (20000, 120, 3, 1), (20000, 100, 5, 107))      # steps, rate, the night a game begins on, seed
+RUNS = ((60000, 140, 1, 68), (20000, 120, 3, 10), (20000, 100, 5, 61))      # steps, rate, the night a game begins on, seed
 LODGED = (141, 171)
+PASSED = ("(she asks past the music)", "(she asks past the mice)")
 
 
 def begin(S, night, put=None):
@@ -51,8 +52,12 @@ def record(steps, rate, night, seed, keep=True, put=None):
             k |= (esim.K_NL, esim.K_NR, esim.K_NU)[(r >> 20) % 3]
         elif (n // 60) % 300 == 299 and n % 10 < 5:       # and once in a while somebody loses their temper
             k |= esim.K_NL if n % 20 < 10 else esim.K_NR
+        ask, night_ = S.ask, S.night
         S.step(k)
-        kinds |= {e >> 8 for e in S.ev}
+        ev = {e >> 8 for e in S.ev}
+        kinds |= ev
+        if S.ask != ask and S.night == night_ and not ev & {esim.EV_JOB, esim.EV_HEAD, esim.EV_MISSED}:
+            kinds.add(PASSED[0] if esim.EV_GRAB in ev else PASSED[1])     # she asks past the music, or the mice (ROUND7.md, 6.1)
         if S.still == S.K["STILL_T"] - 1:
             kinds.add(0)                                  # (0: the push)
         if keep:
@@ -63,7 +68,7 @@ def record(steps, rate, night, seed, keep=True, put=None):
 
 
 def missing(kinds):
-    return [n for c, n in esim.EV_NAMES.items() if c not in kinds]
+    return [n for c, n in esim.EV_NAMES.items() if c not in kinds] + [k for k in PASSED if k not in kinds]
 
 
 def find(job):
@@ -86,7 +91,7 @@ def main():
         seen |= kinds
         assert len(S.snapshot()) == len(esim.FIELDS)
         out["traces"].append(dict(rate=rate, night=night, put=put, K=S.K, keys=keys, snaps=snaps, events=events))
-        print("%d steps at %d a second, games from night %d: %d events of %d kinds" % (steps, rate, night, sum(map(len, events)), len(kinds)))
+        print("%d steps at %d a second, games from night %d: %d events of %d kinds" % (steps, rate, night, sum(map(len, events)), sum(k in esim.EV_NAMES for k in kinds)))
     if 0 not in seen:
         print("FAILED: the lodged ball was not lodged")
         return 1

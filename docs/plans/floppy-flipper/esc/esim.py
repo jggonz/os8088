@@ -130,6 +130,7 @@ def build_constants(rate=140, table=None):
         PULL_MAX=pull, PULL_K=int(round(54 * 256.0 / rate * 256 / pull)), LAUNCH_V=ups(26), LAUNCH_VY=ups(180),
         DRAWER_V=ups(230), POPUP_V=ups(20), SPRING_V=ups(520),
         CATCH_SAVE=int(round(0.55 * rate)), CATCH_BACK=int(round(0.9 * rate)), HOLD_BOX=int(round(2.4 * rate)),
+        HOLD_WAKE=int(round(1.2 * rate)),     # and this much longer if that went towards the job: the display has it to say first
         SERVE_T=int(round(0.7 * rate)),
         HOLD_MIDNIGHT=clip(CL_MIDNIGHT), HOLD_RUNS=clip(CL_RUNS), HOLD_MISSED=clip(CL_MISSED), HOLD_TILT=clip(CL_TILT),
         REWIND=-(-BACK_FRAMES * rate // 48), JUMP=4 * K["VMAX"],
@@ -869,13 +870,27 @@ def nightfall(S):
 
 
 def next_job(S, i):
-    """The next job after i that is still to be done, round the five; i itself if there is no other; 5 for none."""
+    """The next job after i that is still to be done, round the five, and that CAN be gone on with now: not the music while
+    the box is shut (a ball in it, or its song playing), not the mice while they are away. If none can be, the last that
+    is open, which is i itself if that is; 5 for none."""
     N = S.K["NIGHTS"][S.row]
+    left = 5
     for n in range(5):
         i = i + 1 if i < 4 else 0
         if S.did[i] < N[i]:
-            return i
-    return 5
+            left = i
+            if i == MUSIC:
+                if S.song == 0 and S.state != ST_BOX:
+                    return i
+            elif i != MICE or S.drops:
+                return i
+    return left
+
+
+def pass_over(S, i):
+    """Job i is not done and cannot be gone on with from now: she asks for another, if that is what she asked for."""
+    if S.mid == 0 and S.ask == i:
+        S.ask = next_job(S, i)
 
 
 def stroke(S):
@@ -937,6 +952,8 @@ def mouse(S, k):
     pts(S, 1000)
     job(S, MICE)
     if S.drops == 0:
+        if S.did[MICE] < K["NIGHTS"][S.row][MICE]:
+            pass_over(S, MICE)
         pts(S, 5000)
         S.latch_t = K["NIGHTS"][S.row][N_LATCH]
         S.gate = 0
@@ -969,7 +986,12 @@ def grab(S):
     S.timer = K["HOLD_BOX"]
     S.clip = CL_LID
     S.emit(EV_GRAB)
+    n = S.did[MUSIC]
     job(S, MUSIC)
+    if S.did[MUSIC] > n and S.mid == 0:                  # it counted (the night's fifth job is MIDNIGHT's to say)
+        S.timer += K["HOLD_WAKE"]
+        if S.did[MUSIC] < K["NIGHTS"][S.row][MUSIC]:
+            pass_over(S, MUSIC)
 
 
 def ball_search(S):
