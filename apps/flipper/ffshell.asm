@@ -94,7 +94,9 @@ L_OY        equ 36              ; the options' first row
 L_OP        equ 38              ; ...and rows a row
 L_KEYY      equ 40              ; the game's keys, two lines under the
                                 ; options (0: there is no room for them)
-L_SIZE      equ 42
+L_OG        equ 42              ; rows between a group of the options and the boxes under
+                                ; it, which are no part of it
+L_SIZE      equ 44
 
 %macro FFW_IN 0
     FF_VERB_IN
@@ -551,8 +553,7 @@ ffw_place:
     call ffw_crect
     mov bx, ffw_cmus
     mov dx, 4
-    mov cx, 1
-    call ffw_crect
+    call ffw_cbox
     mov bx, ffw_rdl
     mov ax, FFW_C2
     mov dx, 1
@@ -561,11 +562,10 @@ ffw_place:
     mov bx, ffw_cball           ; (under the group, however many rows it is)
     mov dx, [ffw_rdl + OS88UI_RD_N]
     inc dx
-    mov cx, 1
-    call ffw_crect
+    call ffw_cbox
     mov bx, ffw_cfine
     inc dx
-    call ffw_crect
+    call ffw_cbox
     mov bx, ffw_rtilt           ; what a game is made with: the tilt, the balls, the
     mov ax, FFW_C3              ; flippers' keys
     mov dx, 1
@@ -573,12 +573,10 @@ ffw_place:
     call ffw_crect
     mov bx, ffw_cball5
     mov dx, 4
-    mov cx, 1
-    call ffw_crect
+    call ffw_cbox
     mov bx, ffw_ckeys
     inc dx
-    call ffw_crect
-    ret
+    jmp ffw_cbox
 .rect:                          ; AX = a button's x, CX = its width -> [DI]
     add ax, [ffw_ox]
     mov [di], ax
@@ -592,6 +590,15 @@ ffw_place:
     dec ax
     mov [di + 6], ax
     add di, 8
+    ret
+
+; ffw_cbox - a box's rect, at column AX and row DX: under the gap. Clobbers CX
+ffw_cbox:
+    mov cx, 1
+    call ffw_crect
+    mov cx, [si + L_OG]
+    add [bx + 2], cx
+    add [bx + 6], cx
     ret
 
 ; ffw_crect - BX = a control's record: its rect at column AX, row DX, CX rows
@@ -2045,14 +2052,14 @@ ffw_ltall:                      ; a 480-line desktop: a square pixel
     dw 62, 76, 12
     dw 144, 4, 3
     dw 228, 20, 256
-    dw 66, 16, 184
+    dw 66, 16, 184, 8
 ffw_lmid:                       ; 350 lines, and the Hercules's 348
     dw FFSH_HM, 36, 4, 3, 0101h
     dw 40, 156, 160, 184
     dw 40, 52, 10
     dw 106, 3, 2
     dw 168, 16, 188
-    dw 42, 13, 138
+    dw 42, 13, 146, 7
 ffw_lshort:                     ; 200 lines: a pixel 2.4 tall. A dot is two
     dw FFSH_HS, 18, 2, 2, 0100h ; rows and both lit: one lit row in two was
                                 ; a logo of dashes, too faint to read
@@ -2060,7 +2067,7 @@ ffw_lshort:                     ; 200 lines: a pixel 2.4 tall. A dot is two
     dw 0, 21, 9
     dw 68, 2, 2
     dw 109, 13, 124
-    dw 20, 13, 0
+    dw 20, 13, 0, 6
 %if ($ - ffw_ltall) != 3 * L_SIZE
  %error "a layout is not L_SIZE"
 %endif
