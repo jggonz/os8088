@@ -479,6 +479,10 @@ ffzw_pageq:
 .m1:
     call ffzw_page              ; -> AL
     mov [ffzw_pg], al
+    cmp byte [ffe_clip], 0FFh   ; (behind a clip it is not up yet, and its time not begun)
+    je .m2
+    mov byte [ffzw_up], 0
+.m2:
     mov ah, 6
     stc
     ret
