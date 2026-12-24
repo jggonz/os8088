@@ -7182,7 +7182,7 @@ so its play is left as it was. For the owner, if the look is wanted there.
 ### 101.6 The normals at every refresh
 
 The faces' normals (37) are made in the wait that samples the Shifts (92.3), which is half refresh's alone.
-**At every refresh on a VGA they were never made**, and every strike of the game paid the long way. `ffe_ahead` makes
+**At every refresh on a VGA they were never made**, and every strike of the game paid the long way. `ffe_nwait` makes
 them now in what an image has left before its present, at every refresh, on any card.
 
 ### 101.7 The checks, and what it takes

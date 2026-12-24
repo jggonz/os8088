@@ -438,7 +438,7 @@ ffe_v_frame:
 .w:
     mov [ffe_cliw], al
     test byte [ffe_set], FFS_RATE2 | FFS_PATH
-    jnz .w2                     ; (half refresh, the game: the Shifts sampled
+    jnz .wevery                 ; (half refresh, the game: the Shifts sampled
     cmp byte [ffe_wcn], 0       ; in the wait - unless the wheel has spent it,
     jne .w2                     ; or the displays have (they sample as they
     cmp byte [ffe_dlw], 0       ; go), or ffe_passed's count says there is
@@ -449,6 +449,9 @@ ffe_v_frame:
     mov ax, [ffe_k + FFK_REFP]  ; (after the first rise: a refresh has gone)
 .w1:
     call ffe_kwait
+    jmp short .w2
+.wevery:
+    call ffe_nwait
 .w2:
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
     jz .w3
@@ -1568,7 +1571,7 @@ ffe_dlate:
 FFE_AHMARG  equ 2400            ; counts kept before the sync: a timer tick in it too
 ffe_ahead:
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
-    jnz .fill
+    jnz .r
 .l:
     mov ax, FFE_AHMARG
     xchg ax, [ffe_dlmarg]
@@ -1585,24 +1588,10 @@ ffe_ahead:
     jmp short .l
 .e:
     test byte [ffe_dlw], 2
-    jz .fill
+    jz .r
     call ffe_wnow
     jc .r
     jmp ffe_kwait
-    ; AT EVERY REFRESH no wait samples the Shifts, and the wait that does is where the
-    ; faces' normals are made (92.3): they are made here (FLIPPER-SPEC 101.6)
-.fill:
-    test byte [ffe_set], FFS_RATE2
-    jz .r
-.n:
-    mov ax, [ffp_nfi]
-    cmp ax, [ffe_nfl2]
-    jae .r
-    call ffe_dtime
-    or ax, ax
-    jz .r
-    call ffp_nfill
-    jmp short .n
 .r:
     ret
 
@@ -1971,6 +1960,21 @@ ffe_kwait:
     jbe .r                      ; (at it, or past: no more)
     cmp dx, FFE_KGUARD
     ja .l
+    ret
+
+; ffe_nwait - AT EVERY REFRESH no wait samples the Shifts, and the one that does is
+; where the faces' normals are made (92.3): they are made here, in what the image has
+; left (FLIPPER-SPEC 101.6). All there: two compares. Clobbers all but DS, ES
+ffe_nwait:
+    mov ax, [ffp_nfi]
+    cmp ax, [ffe_nfl2]
+    jae .r
+    call ffe_dtime
+    or ax, ax
+    jz .r
+    call ffp_nfill
+    jmp short ffe_nwait
+.r:
     ret
 
 ; ffe_ksamp - the spine's key sampler (FFL_KCB): the Shifts held NOW are
