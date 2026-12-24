@@ -97,7 +97,7 @@ class Game:
         m = self.m
         marks = {self.at(k): k for k in ("..@ff_t_read0", "..@ff_t_read1",
                                          "..@ff_t_decomp0", "..@ff_t_decomp1")}
-        ends = {self.at("..@ff_t_loaded"): "loaded", self.at("ff_unload"): "unload"}
+        ends = {self.at("..@ff_t_loaded"): "loaded", self.at("..@ff_t_over"): "over"}
         t0 = m.status()["cycles"]
         with M.bp_trace(m, *marks, *ends, log=list(marks), cap=4000) as tr:
             m.key("Enter")

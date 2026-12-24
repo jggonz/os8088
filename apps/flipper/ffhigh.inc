@@ -19,7 +19,7 @@ KS_BACK     equ 0Eh
 FFN_SMALLC  equ 5000            ; PIT counts the small top line takes, over FFE_DLINEC
 
 ; ffn_init - FFE_INIT's, the constants in: the options (FFL_SET's high byte), and the
-; best score the table has. Clobbers AX, BX
+; best score a player has made (none is 0: a table brings none of its own). Clobbers AX, BX
 ffn_init:
     mov byte [ffn_on], 0        ; (behind the three, which are the spine's to write)
     mov ax, [ffe_hs]
@@ -43,19 +43,6 @@ ffn_init:
     add ax, [ffq + FFQ_TILT_MAX]
 .t:
     mov [ffq + FFQ_TILT_MAX], ax
-.r:
-    ret
-
-; ffn_seed - ...the table's own start behind it: a best score it came with is the
-; first of the three, with no name. Clobbers AX, BX
-ffn_seed:
-    mov ax, [ffe_hs]
-    or ax, [ffe_hs + 2]
-    jnz .r
-    mov ax, [ffe_hi]
-    mov [ffe_hs], ax
-    mov ax, [ffe_hi + 2]
-    mov [ffe_hs + 2], ax
 .r:
     ret
 

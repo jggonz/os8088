@@ -175,15 +175,18 @@ def card_store(card):
     key = ("store", card)
     if key not in _P:
         bits, out, beside, at, seen = 2 if card == "cga" else 1, bytearray(), bytearray(), {}, {}
+        boxes = _P["boxes", card] = ([], [])          # (those pictures as boxes, for the file: FLIPPER-SPEC 102.3)
         for i, f in enumerate(sprites(card)):
             b = b"".join(F.pack_rows(p, bits) for p in f["data"])
             if i < kept_beside(card):
                 at[i] = 80 * (LINES // 4) + len(beside)
                 beside += b
+                boxes[1].append((f["w"], f["h"], len(f["data"])))
                 continue
             if b not in seen:
                 seen[b] = len(out)
                 out += b
+                boxes[0].append((f["w"], f["h"], len(f["data"])))
             at[i] = seen[b]
         _P[key] = bytes(out), at, bytes(beside)
     return _P[key]
@@ -209,6 +212,16 @@ def flip_store(card):
 
 def flip_store6():
     return card_store("herc")[2]
+
+
+def pose_boxes(card):
+    card_store(card)
+    return _P["boxes", card][0]
+
+
+def pose_boxes6():
+    card_store("herc")
+    return _P["boxes", "herc"][1]
 
 
 def reached():
@@ -680,7 +693,7 @@ def describe():
           simmods=simmods, sim=sim, model_check=model_check, konst_chunk=konst_chunk, props_chunk=props_chunk, coll_chunks=coll_chunks, art=art,
           sprites=sprites, vga_side_rows=vga_side_rows, flip_store=flip_store, flip_chunk=flip_chunk, cover_bits=cover_bits, card_desc=card_desc, ZONES=A["FFCV_ZONES"],
           text_chunk=text_chunk, shots=shots, **SHOW.use(A),
-          ball_chunk=ball_chunk, ball_pixels=ball_pixels, ball_palette=ball_palette, second_ball=second_ball, flip_store6=flip_store6,
+          ball_chunk=ball_chunk, ball_pixels=ball_pixels, ball_palette=ball_palette, second_ball=second_ball, flip_store6=flip_store6, pose_boxes=pose_boxes, pose_boxes6=pose_boxes6,
           _ball=lambda: (None, _Poles()), POLE0=tuple(ball_()["start"]))
     return F
 

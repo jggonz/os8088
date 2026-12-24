@@ -25,7 +25,6 @@ for (const c of code.slice(0, -1)) vm.runInThisContext(c);          // (all but 
   const Bot = g.bot.constructor, out = [], frames = [], at = new Map();
   g.bot = new Bot(g.S, q.seed);
   const pack = () => {
-    if (g.page === "high" && g.high !== 640000) g.dots.fill(0, 19 * 64);       // (KCLIPS.md: that line is the table's own best's)
     const b = Buffer.alloc(384);
     for (let i = 0; i < 1536; i++) b[i >> 2] |= (g.dots[i] & 3) << (6 - 2 * (i & 3));
     const h = b.toString("hex");

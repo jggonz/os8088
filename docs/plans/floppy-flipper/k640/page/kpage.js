@@ -142,7 +142,7 @@
       g.pages = {}; for (const p of D.pages.pages) g.pages[p.name] = p;
       g.sprites = D.pages.sprites;
       g.sound = () => {};
-      g.high = 640000; g.onHigh = null; g.pick = "duo";
+      g.high = 0; g.onHigh = null; g.pick = "duo";
       g.buf = new Uint8Array(W * H); g.pal = new Float32Array(768); g.lut = new Uint32Array(256); g.dots = new Uint8Array(1536);
       g.seen = {clips: {}, pages: {}, looks: {}, events: {}};
       g.reset(140, true);
@@ -352,7 +352,7 @@
       if (!P) throw Error("no page " + name);
       this.shown = p; this.page = name; this.seen.pages[name] = 1;
       const v = this.values(name, m), lit = Math.floor(this.now / 0.164) & 1;
-      for (const e of P.elements) if (e.blink !== (lit ? "off" : "on") && !(name === "bug" && e.y === 17 && !v.LIT)) this.element(d, e, v, lit);
+      for (const e of P.elements) if (e.blink !== (lit ? "off" : "on") && !(name === "bug" && e.y === 17 && !v.LIT) && !(name === "high" && e.y === 19 && this.high < 640000)) this.element(d, e, v, lit);
     }
     element(d, e, v, lit) {
       const L = e.level === undefined ? 3 : e.level, put = (x, y, c) => { if (x >= 0 && x < 64 && y >= 0 && y < 24) d[y * 64 + x] = c; };
