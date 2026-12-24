@@ -88,7 +88,7 @@ class Picture(ffe1.Picture):
 
     def __init__(self, card):
         super().__init__(card)
-        self.told, self.sets, self.slow = {}, {}, 9
+        self.told, self.sets, self.slow, self.end, self.bank = {}, {}, 9, 0, -99
 
     def colours(self, show):
         """What the 256 entries are at each end, told `show`; and the runs that turn by the clock, any frame of
@@ -148,6 +148,8 @@ class Picture(ffe1.Picture):
         """The colours the module has been told by now."""
         if self.card == "vga":
             self.told[st["show"]] = max(st["frames"], self.told.get(st["show"], 0))
+            if st["left"] or st["cur"] != self.end:
+                self.end, self.bank = st["cur"], st["frames"]
 
     def judge(self, obs, st):
         """(pixels that are not what they should be, how many of them are the other end's colour, {run: frame}). The
@@ -161,7 +163,10 @@ class Picture(ffe1.Picture):
         exp, top = self.expect(st), st["cam"]
         self.note(st)
         # (a change goes over in some seven windows: until then the old colour is as good)
-        self.told = {k: v for k, v in self.told.items() if abs(st["frames"] - v) < self.slow}
+        # (...and later where the view crosses the gap in it: an end's bank goes before all that both ends have, so a new
+        # look's last runs stand in the old look's colours, whole and right, some ten images - FLIPPER-SPEC 111.2, 82)
+        slow = self.slow + (8 if abs(st["frames"] - self.bank) < self.slow + 8 else 0)
+        self.told = {k: v for k, v in self.told.items() if abs(st["frames"] - v) < slow}
         obs = obs[:200, :320]
         o = np.stack([(obs >> 18) & 63, (obs >> 10) & 63, (obs >> 2) & 63], -1).astype(np.uint8)
         line = top + np.arange(200)[:, None] + np.zeros((1, 320), int)
