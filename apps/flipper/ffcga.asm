@@ -24,7 +24,6 @@ FV_RL       equ 2               ; lines a row
 FV_LSH      equ 1
 FV_ROWS     equ 96              ; rows shown (of the mode's 100)
 FV_R7       equ 110             ; ...and the sync's row, moved up to centre them
-FV_TLINES   equ 600             ; the table's lines on this card
 FV_CRTC     equ 3D4h
 FV_B0       equ 42              ; scan lines from the sync's start to the view's first
 FV_SCAN     equ 262             ; scan lines a refresh

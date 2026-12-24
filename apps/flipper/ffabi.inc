@@ -848,6 +848,28 @@ FFBK_PAL    equ 10              ; word: the VGA: 0, or THE PALETTE BY STATE's
                                 ; ffvpal.inc). The CGA: 0, or offset here of a
                                 ; pair of bytes a look - 3D8h, 3D9h
 FFBK_SIZE   equ 12
+; THE SPLIT PALETTE (FLIPPER-SPEC 111; ffvsplit.inc): another kind of block at
+; FFBK_PAL, told by its first word. Entries 48 to 63 and 192 to 255 are one end of
+; the table's in the lines above FFZ_TOP1, the other's from FFZ_LOW0 on
+FFZ_TOP1    equ 200
+FFZ_LOW0    equ 424
+FFZ_LOW     equ 1               ; an end...
+FFZ_TOP     equ 2               ; ...and the other; 0 is both
+FFZB_ZERO   equ 0               ; word 0
+FFZB_LOW    equ 2               ; words, places in the block's segment: THE BANK of
+FFZB_TOP    equ 4               ; each end, 80 colours as the DAC takes them (48 up,
+                                ; then 192 up), as it first stands
+FFZB_NRUN   equ 6               ; byte: the runs that turn (FFZ_MAXRUN at most)
+FFZB_RUNS   equ 8               ; ...then they, FFZU_SIZE bytes each
+FFZ_MAXRUN  equ 16
+FFZU_AT     equ 0               ; bytes: its first entry, its colours (24 at most),
+FFZU_N      equ 1
+FFZU_END    equ 2               ; ...whose it is: FFZ_LOW, FFZ_TOP or 0
+FFZU_FR     equ 3               ; ...its frames
+FFZU_SRC    equ 4               ; word: the first frame's colours...
+FFZU_STEP   equ 6               ; ...bytes: from a frame's to the next's, and
+FFZU_TICKS  equ 7               ; the refreshes one stands
+FFZU_SIZE   equ 8
 FFVP_LOOK   equ 80h             ; FFV_PAL with AL this, before the sync: ES:SI =
                                 ; FFPL_*, what the state wants of the colours
 FFPL_LOOK   equ 0               ; byte: 0 to 3 VIDEO's four, 4 Turbo, 5 BOOT, 6 to
@@ -1117,6 +1139,7 @@ FFSB_RATE   equ 34              ; byte: the ball's rate for this launch, FFS_RAT
                                 ; 0, and byte: FFYO_QUICK or 0 - the SHELL's, as it
                                 ; answers FFSA_PLAY
 FFSB_CFG    equ 36              ; the settings file's image (FFY_*)
+FFW_OWNKB   equ 28              ; what this part takes, which a launch gives back (KB)
 FFSM_CHANGE equ 1               ; ...change the disk, press again
 FFSM_GAME   equ 2               ; ...the game's own is wanted first
 FFSM_NODISK equ 3               ; ...none that can be read

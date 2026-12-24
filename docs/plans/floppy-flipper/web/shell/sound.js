@@ -1,7 +1,7 @@
 /* THE SOUND of every table: the game's own sequencer over a table's own bank and songs, an OPL2 and a square wave.
  *
- *   Seq    tools/ffmusic.py's Seq, ported, and with a bank of version 3 (640K's) kmusic.py's KSeq: the fittings and
- *          the hang. `webcheck.js sound` plays the same calls through both and compares every register and every tone.
+ *   Seq    tools/ffmusic.py's Seq, ported; a song with an order table a fitting (ESCAPEMENT's, 640K's); and with a bank
+ *          of version 3 (640K's) kmusic.py's KSeq: the fittings' instruments and the hang. `webcheck.js sound` plays the same calls through both and compares every register and every tone.
  *   Chip   what the AdLib is sent: what changed, eight registers a frame.
  *   Opl2   the chip: nine two-operator voices from its log-sine and exponent tables, its envelope rates and its
  *          49,716 Hz. No vibrato, tremolo or rhythm mode: no bank uses one.
@@ -98,7 +98,7 @@ function FlipSoundLib() {
       if (!l.on && l.note) { l.on = 1; l.retrig = 1; this.forced = true; l.pitch = l.note << 8; this.dirty |= 1; }
     }
     loadPattern() {
-      const s = this.s, f = this.fitn = this.fit, fitted = this.fits && this.flags & 4;       // the SOUND card is read here, at a bar line
+      const s = this.s, f = this.fitn = this.fit, fitted = this.flags & 4;       // which dress is read here, at a bar line (640K: which SOUND card)
       const o = this.ooff + 4 * this.ord + (fitted ? 4 * f * this.olen : 0), mask = this.fits ? this.p[16 + 4 * f + 3] : 15;
       for (let c = 0; c < 4; c++) {
         const ph = s[o + c];
@@ -191,13 +191,13 @@ function FlipSoundLib() {
       }
     }
     rand() { const b = this.lfsr & 1; this.lfsr >>= 1; if (b) this.lfsr ^= 0xB400; return this.lfsr & 255; }
-    trigger(n) {
+    trigger(n, strength = 0) {
       const p = this.p;
       n = p[u16(p, 12) + 2 * n + (this.spk ? 1 : 0)];
       if (this.paused || n === 0xFF) return false;
-      const rec = u16(p, u16(p, 10) + 2 * n), f = this.fx, p0 = p[rec + 1];
+      const rec = u16(p, u16(p, 10) + 2 * n), f = this.fx, p0 = p[rec + 1], sens = p[rec + 2], tr = sens >= 16 ? 0 : Math.min(7, strength >> sens);
       if (f.ptr && f.prio > p0) return false;
-      f.ptr = rec + 3; f.left = 0; f.prio = p0; f.inst = p[rec]; f.trans = 0; f.boost = 0; f.out = 0;
+      f.ptr = rec + 3; f.left = 0; f.prio = p0; f.inst = p[rec]; f.trans = tr; f.boost = tr >> 1; f.out = 0;
       return true;
     }
     fxTick() {
@@ -209,8 +209,8 @@ function FlipSoundLib() {
         if (t === 0) { f.ptr = 0; f.out = 0; return; }
         const note = p[f.ptr + 1];
         f.left = t;
-        if (note & 0x7F) { f.pitch = (note & 0x7F) << 8; if (!(note & 0x80)) f.retrig = 1; }
-        f.slide = s8(p[f.ptr + 2]) * 16; f.svol = Math.min(15, p[f.ptr + 3]); f.vol = f.svol << 4; f.decay = p[f.ptr + 4]; f.jit = p[f.ptr + 5];
+        if (note & 0x7F) { f.pitch = (note & 0x7F) + f.trans << 8; if (!(note & 0x80)) f.retrig = 1; }
+        f.slide = s8(p[f.ptr + 2]) * 16; f.svol = Math.min(15, p[f.ptr + 3] + f.boost); f.vol = f.svol << 4; f.decay = p[f.ptr + 4]; f.jit = p[f.ptr + 5];
         f.rest = !(note & 0x7F); f.segn = (f.segn + 1) & 255; f.ptr += 6;
       }
       if (f.rest || f.vol < 16) f.out = 0;
@@ -393,10 +393,10 @@ function FlipSoundLib() {
     }
     op(m) {
       const q = this.q, s = this.songs, k = m[0];
-      if (k === "fx") q.trigger(m[1]);
+      if (k === "fx") q.trigger(m[1], m[2]);
       else if (k === "fxlate") this.late = m[1];               // a part's notes: when what earned it has been heard
-      else if (k === "song") { q.hung = 0; q.song(s[m[1]] || null); }
-      else if (k === "cut") q.cut(s[m[1]], m[2]);
+      else if (k === "song") { q.hung = 0; if (m[2] !== undefined) q.fit = m[2]; q.song(s[m[1]] || null); }     // (no name: silence)
+      else if (k === "cut") { if (m[3] !== undefined) q.fit = m[3]; q.cut(s[m[1]], m[2]); }       // its fitting comes with it: a bar between the two would be read out of a table that is not there
       else if (k === "back") q.back(m[1]);
       else if (k === "sting") q.sting(s[m[1]]);
       else if (k === "fit") q.fit = m[1];

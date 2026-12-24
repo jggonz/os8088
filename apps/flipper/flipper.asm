@@ -1257,16 +1257,18 @@ ff_band:
     inc byte [ff_nband]
     mov ax, [ff_ent + FFD_A]    ; THE PLAYER WATCHES IT COME (FLIPPER-SPEC 20):
     add ax, [ff_ent + FFD_B]    ; each band of the table shown as it lands,
-    cmp ax, 600                 ; its last line at the glass's foot - the
-    ja .no                      ; fourth leaves the view the game starts on
+    mov es, [ff_eds]            ; its last line at the glass's foot - the
+    mov bx, [ff_ehead]          ; fourth, which ends at the table's height,
+    cmp ax, [es:bx + FFT_H]     ; leaves the view the game starts on
+    ja .no
     sub ax, 200
     jnc .peek
     xor ax, ax
 .peek:
     FF_VCALL FFV_PEEK
+.no:
     push ds
     pop es
-.no:
     clc
     ret
 
@@ -2682,6 +2684,7 @@ FFVAR ff_oclu, 2                ; the game's own file: its first cluster
 FFVAR ff_osize, 4               ; ...and size
 FFVAR ff_cfgsum, 2              ; the settings' file as last read or written
 FFVAR ff_tdir, 2                ; the listed tables' folder
+FFVAR ff_lnch, 1                ; ff_launch is on: what is free is not all there will be
 FFVAR ff_moved, 1               ; a press was made: every use of the drive asks
 FFVAR ff_doubt, 1               ; one of its reads met another disk (ff_still)
 FFVAR ff_bg, 1                  ; ff_ontimer is reading: every read is added up

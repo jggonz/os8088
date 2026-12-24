@@ -36,11 +36,12 @@
     }
   }
 
-  /* THE CAMERA the owner chose, DEAD ZONE (../sim/CAMERA.md), its lines a frame at 35 a second turned into lines a sixtieth,
+  /* `new Camera(h)` for a table h lines high, if that is not H.
+   * THE CAMERA the owner chose, DEAD ZONE (../sim/CAMERA.md), its lines a frame at 35 a second turned into lines a sixtieth,
    * and CLIPS-RULE.md's framing of a display. `at` is the view's top line. */
-  const F = 35 / 60, FOOT = H - VIEW, CHASE = 24, ART = 6, KEEP = 28, SHOW = 8;
+  const F = 35 / 60, CHASE = 24, ART = 6, KEEP = 28, SHOW = 8;
   class Camera {
-    constructor() { this.at = FOOT; this.dir = 0; this.n = 0; this.moved = -99; this.owed = 0; }
+    constructor(h = H) { this.foot = h - VIEW; this.at = this.foot; this.dir = 0; this.n = 0; this.moved = -99; this.owed = 0; }
     tick(dt, move) {                               // `move` is called once a sixtieth, whatever the screen's rate
       this.owed += Math.abs(dt - 1 / 60) < 0.002 ? 1 : dt * 60;
       let c = Math.floor(this.owed + 0.001);
@@ -53,7 +54,7 @@
       if (!w || this.waits(w)) return;
       this.at += w * Math.min(Math.abs(d), CHASE * F); this.dir = w; this.moved = this.n;
     }
-    held(l) { const on = l - this.at; this.to(Math.max(0, Math.min(FOOT, on < 50 ? l - 50 : on > 150 ? l - 150 : this.at))); }     // no ball in play: the line it is on, or will be
+    held(l) { const on = l - this.at; this.to(Math.max(0, Math.min(this.foot, on < 50 ? l - 50 : on > 150 ? l - 150 : this.at))); }     // no ball in play: the line it is on, or will be
     follow(l, vl) {                                // a ball in play on line `l`, going `vl` lines a frame of the game
       const at = this.at, on = l - at, av = Math.abs(vl), d = on < 50 ? on - 50 : on > 150 ? on - 150 : 0, a = Math.abs(d);
       let step = 0, must = on < 10 || on >= VIEW - 10;
@@ -68,9 +69,9 @@
       if (must) step = (on < 10 ? -16 : 16) * F;
       if (vl < -16 && on < 24) { step = -CHASE * F; must = true; } else if (vl > 16 && on >= VIEW - 24) { step = CHASE * F; must = true; }
       if (step && !(must && (step < 0 ? vl < -4 : vl > 4)) && this.waits(Math.sign(step))) step = 0;
-      const c = Math.max(0, Math.min(FOOT, at + step));
+      const c = Math.max(0, Math.min(this.foot, at + step));
       if (c !== at) { this.dir = Math.sign(c - at); this.moved = this.n; }
-      this.at = l < c - 40 || l >= c + VIEW + 40 ? Math.max(0, Math.min(FOOT, l - 100)) : c;
+      this.at = l < c - 40 || l >= c + VIEW + 40 ? Math.max(0, Math.min(this.foot, l - 100)) : c;
     }
     /* where the view goes so that a display ([x0, y0, x1, y1] each) is whole in it beside one of the lines the ball is, or
      * will be, on. -1: they cannot share a view */
@@ -79,7 +80,7 @@
       if (displays.some(d => at <= d[1] - ART && at + VIEW >= d[3] + ART) && places.some(p => p >= at + SHOW && p < at + VIEW - SHOW)) return at;
       let best = -1, bd = 1e9;
       for (const d of displays) for (const p of places) {
-        const lo = Math.max(0, d[3] + ART - VIEW, p - VIEW + KEEP + 1), hi = Math.min(FOOT, d[1] - ART, p - KEEP), t = at < lo ? lo : at > hi ? hi : at;
+        const lo = Math.max(0, d[3] + ART - VIEW, p - VIEW + KEEP + 1), hi = Math.min(this.foot, d[1] - ART, p - KEEP), t = at < lo ? lo : at > hi ? hi : at;
         if (lo <= hi && Math.abs(t - at) < bd) { bd = Math.abs(t - at); best = t; }
       }
       return best;
@@ -94,6 +95,30 @@
     box(x, y, w, h, v) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) this.put(i, j, v); }
     pic(rows, x, y) { rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] !== ".") this.put(x + i, y + j, +r[i]); }); }
     text(font, s, x, y, v) { for (const ch of s) { const g = (font[ch] || font[" "]).split("/"); g.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === "1") this.put(x + i, y + j, v); }); x += g[0].length + 1; } }
+    /* a page of words as a table's clips' tool writes them (../esc/clips/ECLIPS.md): `fonts` and `sprites` by their names, `v`
+     * the figures, `lit` the lamps' half of a blink. It returns the words too wide for the display, if any */
+    page(P, fonts, sprites, v, lit) {
+      const wide = [], frame = (x, y, w, h, c) => { this.box(x, y, w, 1, c); this.box(x, y + h - 1, w, 1, c); this.box(x, y, 1, h, c); this.box(x + w - 1, y, 1, h, c); };
+      this.clear();
+      for (const e of P.elements) {
+        if (e.blink === (lit ? "off" : "on")) continue;
+        const L = e.level === undefined ? 3 : e.level;
+        if (e.op === "text") {
+          const s = e.s.replace(/{(\w+)}/g, (q, k) => { if (v[k] === undefined) throw Error("the page " + P.name + " has no figure " + k); return v[k]; }), w = (e.font === "3x5" ? 4 : 6) * s.length - 1;
+          if (w > 64) wide.push(s);
+          this.text(fonts[e.font], s, e.align === "right" ? 63 - w : e.align === "center" ? Math.max(0, 64 - w >> 3) * 4 : e.x, e.y, L);
+        } else if (e.op === "box") { if (e.upto === undefined || e.step <= v[e.upto]) this.box(e.x, e.y, e.w, e.h, L); }
+        else if (e.op === "frame") frame(e.x, e.y, e.w, e.h, L);
+        else if (e.op === "sprite") this.pic(sprites[e.name], e.x, e.y);
+        else if (e.op === "bar") {
+          const [on, off] = e.seg || [e.w, 0];
+          let n = Math.round(e.w * Math.min(1, v[e.value] / e.max));
+          if (off) n = Math.round(n / (on + off)) * (on + off);
+          for (let i = 0; i < e.w; i++) if (i % (on + off) < on) this.box(e.x + i, e.y, 1, e.h, i < n ? L : e.ground);
+        } else throw Error("a page's element " + e.op);
+      }
+      return wide;
+    }
     on(buf, boxes, first) {                        // onto the table's picture: a dot is 2 x 2 pixels, a level five shades
       for (const b of boxes) for (let y = 0; y < 48; y++) { const r = (y >> 1) * 64, o = (b[1] + y) * W + b[0]; for (let x = 0; x < 128; x++) buf[o + x] = first + 5 * this.d[r + (x >> 1)]; }
     }

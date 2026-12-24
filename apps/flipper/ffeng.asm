@@ -3508,11 +3508,11 @@ ffp_ftab:   dw ffo + FFO_FLIP, ffo + FFO_FLIP + FFF_SIZE, ffo + FFO_FLIP + 2 * F
             dw ffo + FFO_FLIP + 3 * FFF_SIZE
 ffp_r160:                       ; row x 160, the collision map's row address
 %assign ffp_i_ 0
-%rep 300
+%rep FFE_MAXROW
     dw ffp_i_ * 160
 %assign ffp_i_ ffp_i_ + 1
 %endrep
-ffp_rowf:   times 300 db 0      ; rows the gate's patch (1), the bank (2) are on
+ffp_rowf:   times FFE_MAXROW db 0      ; rows the gate's patch (1), the bank (2) are on
 ffp_rowt:   times 2048 db 0     ; the row of a place (ffp_setup)
 ffp_half:   db 0
 ffp_mat:    db 0
