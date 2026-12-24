@@ -219,3 +219,12 @@ the down, up, then back up is jerky."
   ball is first seen a few images later.
 - A freeze over the box is as section 7 has it: `left` is the freeze's `timer` and `fz_t`.
 - The clip `lid`: 10 frames as before, 1,953 bytes packed (1,601), worst units 531 (431); all ten clips 24,610 bytes.
+
+### 7.2 In the engine (esc-show 30e7d26f8)
+
+- **The Hercules has a line of its own after all:** card line 412. 7 and 7.1 have it at 271 "as it is", with the box in view: that
+  was the planning picture's view of 348 lines. The engine's is 312, and it stood at card line 456, the barrel above it and the
+  song's lamps cut. By the same rule it now shows the barrel, the lamps and the display's first 12 rows.
+- The CGA stays at 272: the ball's middle comes into the view 5 images (0.17 s) after it is thrown out.
+- **Midnight's countdown stands while a song is chosen** (the owner asked): every clock of the table runs only with the ball loose
+  or on the rail. The model run: 45.0 s going in, 45.0 s coming out, with 5.4 s held between; 20.0 and 20.0 for a second visit.
