@@ -364,7 +364,11 @@ ffl_turn:
 .bad:
     stc
 .out:
-    mov sp, bp
+    pop cx                      ; (the five words, and CF as it is: each pop by
+    pop cx                      ; itself, as tools/stkbalance.py reads them)
+    pop cx
+    pop cx
+    pop cx
     pop bp
     ret
 
