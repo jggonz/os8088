@@ -37,7 +37,7 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
       poke: (g, k) => { if (!g.S.fin) k === 6 ? g.lock(3) : k === 7 ? g.lock(1) : g.mode(1 + k % 5); }},
     "640k": {names: () => K640.EV_NAMES, bot: (g, s) => new K640Page.Auto(g.S, s), want: g => g.S.state === K640.ST_OVER || g.show || g.coming ? "kattract" : ["turnkey", "kdebug", "kmemtest", "kbench", "krecalc", "ksaver", "kboot"][g.S.mode], sent: g => g.S.state !== K640.ST_WAIT,
       lose: g => { const S = g.S, R = S.T.regions.DRAIN; S.save_t = S.state = S.level = S.vx = S.vy = S.extra = S.mode = S.kb = 0; for (let y = 599; y > 500 && S.region(S.x, S.y) !== R; y--) for (let x = 100; x < 220; x++) if (S.region(x << 8, y * 307) === R) { S.x = x << 8; S.y = y * 307; break; } },
-      poke: (g, k) => { if (k === 1) for (let i = 0; i < 5; i++) g.setCard(i, 2); g.program(1 + k % 5); }},
+      poke: (g, k) => { if (k === 1) for (let i = 0; i < 5; i++) g.setCard(i, 2); if (k === 9) { g.S.ball = g.S.balls; own("640k").lose(g); } else g.program(1 + k % 5); }},      // (the tenth ends the game: seven minutes do not)
     escapement: {names: () => ESCAPE.EV_NAMES, bot: (g, s) => new Escapement.Robot(g.S, s), want: g => g.want(), sent: g => g.S.state !== ESCAPE.ST_WAIT,
       lose: g => { g.S.save_t = g.S.back = 0; g.S.loose(160 * 256, 625 * 307, 0, 300); },
       poke: (g, k) => { if (!g.S.mid) [() => g.job(2), () => g.intoBox(), () => g.toMidnight(), () => g.turnBack()][k % 4](); }}})[id]; };
@@ -67,6 +67,12 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
     else {
       ok(read(path.join(SITE, id + ".js")).includes(read(path.join(PLAN, "k640/ksim.js"))), "k640/ksim.js is in the file, its own bytes");
       for (const f of ["kpage.js", "kprops.js", "kpropsin.py"]) if (read(path.join(__dirname, "tables/640k", f)) !== read(path.join(PLAN, "k640/page", f))) console.log("  note  k640/page/" + f + " has changed since it was copied to tables/640k");
+    }
+    if (id === "escapement") {                    // the bars the wheels march to are the song's: a bar begins with its drum's i or k
+      const say = JSON.parse(read(path.join(__dirname, "tables/escapement/table.js")).match(/BARS = (\[\[[^;]*\]\]);/)[1]), bars = [...read(path.join(PLAN, "esc/music/king.bmu")).matchAll(/^drum +T\d = (.*?) *\|/gm)].map((m, p) => {
+        const L = []; for (const [, n, d] of m[1].matchAll(/([a-zA-Z]):(\d+)/g)) /[ik]/.test(n) ? L.push(+d) : L[L.length - 1] += +d;
+        return p ? L : L.slice(1); });              // (its first is the lead-in)
+      ok(JSON.stringify(say) === JSON.stringify(bars), "Mountain King's bars are king.bmu's: " + bars.map(b => b.length).join());
     }
     for (const a of T.runs) {
       const r = await p.evaluate(a => {
@@ -403,6 +409,16 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
     ok(r.join() === 'song,0,["song",null],1,true,1,true,playing', "the music box: silent while it is asked, a flipper turns to the next song, and the song begins in its full dress: " + r.join());
     r = await p.evaluate(() => { const g = flip.game, S = g.S, out = []; play(); g.S.loose(30 * 256, 300 * 307, 0, -600); go(2, () => g.S.state === 2); go(.6); out.push(g.page, g.ballSeen(), g.top()); go(2, () => g.S.state === 0); const l = FlipKit.line(g.S.y) - g.top(); out.push(l > 8 && l < 192); go(.2); out.push(g.page, g.S.drops); return out; });
     ok(r.join() === "clip run,false,2,true,mousep,6", "the mouse run: its clip, the ball out of sight, the view already where it comes up, and a mouse the fewer: " + r.join());
+    r = await p.evaluate(() => {                   // the wheels and Mountain King (esc/ROUND7.md, 10): by the song's seconds, then by what the sound tells
+      const g = flip.game, out = [], T = n => g.phase[n], teeth = () => [T("train") / 5, T("works") / 4, T("clockrim") / 8, T("floor") / 4]; play(); const S = g.S, was = g.heard; g.heard = undefined; S.song = 2; S.song_t = S.K.SONG_T;
+      let at = 0, back = 0, last = null; const idle = s => { for (let e = at + s; at < e; at += 1 / 60) { S.song_t = Math.max(0, S.K.SONG_T - Math.floor(at * 10)); S.song = S.song_t ? 2 : 0; g.idle(1 / 60); if (last !== null && T("train") < last) back++; last = T("train"); } };
+      const pace = s => { idle(.05); const a = teeth(); idle(s); return teeth().map((t, i) => ((t - a[i]) / s).toFixed(1)).join("/"); };
+      idle(1); out.push(pace(2)); idle(10); out.push(pace(2)); idle(11.5); out.push(pace(2)); idle(2); out.push(pace(1), back);
+      const hear = (...w) => { g.hears(w.length ? w : null, performance.now()); g.idle(1 / 60); return T("train"); }, near = (a, b) => Math.abs(a - b) < .6; g.beaten_ = null;
+      out.push(near(hear("king", 1, 0, 40), 3), near(hear("king", 1, 1, 0), 43), near(hear("king", 1, 6, 0), 393));
+      const free = f => { const a = T("train"); f(); return near(T("train") - a, 1000 / 60 / 112); }; out.push(free(() => hear()), free(() => hear("king", 0, 3, 100)), free(() => hear("clock", 1, 3, 100))); g.heard = was; return out;
+    });
+    ok(r.join() === "2.2/2.2/2.2/2.2,3.1/3.1/3.1/3.1,4.1/4.1/4.1/4.1,1.8/3.0/1.8/2.3,0,true,true,true,true,true,true", "Mountain King: every wheel a tooth a beat, faster and faster, never back, and as before when it is over, quiet, under a sting or another song: " + r.join());
     // the ball goes under the rail, the owl's head and the cuckoo's roof when it is on the floor, and over them when it rides
     r = await p.evaluate(() => {
       const g = flip.game, out = []; play();
@@ -425,6 +441,17 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
     ok(r.join() === "warn,tilted,1,clip tilt,hold,2,clip wound", "a warning, a tilt, its clip when the ball is lost, and the next ball's own clip: " + r.join());
     r = await p.evaluate(() => { const g = flip.game, out = []; for (const best of [0, 1e7]) { play(); g.best = best; g.S.score = 5000; g.S.ball = 3; g.S.save_t = g.S.back = 0; told = []; g.S.loose(160 * 256, 625 * 307, 0, 300); go(2, () => g.ended()); go(.5); out.push(g.page, told.filter(m => /cut|sting/.test(m[0])).map(m => m[1]).pop() + "/" + told.filter(m => m[0] === "sting").map(m => m[1]).pop()); go(2); out.push(g.page); go(5); out.push(g.page); } return out; });
     ok(r.join() === "clip gameover,eattract/sbest,newhigh,over,clip gameover,eattract/sover,over,high", "the end of a game, with a best score and without one: " + r.join());
+    // the plunger: at rest it is the picture; pulled, the cup and the ball on it go down together, two lines a sixth; let go, it jumps past its rest and the view waits for that
+    r = await p.evaluate(() => {
+      const g = flip.game, T = 1 / 35, D = g.D.plunger, out = [], rows = (f, x0, x1) => { let a = 999, b = 0; for (let y = 560; y < 640; y++) for (let x = x0; x < x1; x++) if (f(g.buf[y * 320 + x], y * 320 + x)) { a = Math.min(a, y); b = y; } return a; };
+      const ball = () => rows(c => c >= 64 && c < 80, 292, 320), run = keys => { g.run(T, keys); g.render(); return g.plunger(); };
+      flip.start(false); g.show = g.coming = null; g.reset(false); g.cam.at = g.foot(); g.step(0); g.render(); const at = ball(), p0 = D.poses[0]; let same = true;
+      for (let y = 0; y < p0.h; y++) for (let x = 0; x < p0.w; x++) if (p0.data[y * p0.w + x] !== g.plate[(p0.y + y) * 320 + p0.x + x]) same = false;
+      out.push(D.poses.length, same);
+      for (const hold of [3, 40]) { let seen = [], dy = [], k = 0; for (let i = 0; i < hold; i++) { k = run(4); if (!seen.includes(k)) { seen.push(k); dy.push(ball() - at); } } out.push(seen.join("") + "/" + dy.join(".")); seen = []; const cam = g.top(); let stood = 0; for (let i = 0; i < 9; i++) { seen.push(run(0)); if (g.top() === cam) stood++; } out.push(seen.join(""), stood); g.reset(false); g.cam.at = g.foot(); g.step(0); g.render(); }
+      return out;
+    });
+    ok(r.join() === "8,true,1/2,700000000,1,123456/2.4.6.8.10.12,771000000,3", "the plunger: the picture at rest; a tap pulls it two lines, a whole pull twelve, the ball on it; let go it jumps, and the view waits for it: " + r.join());
     // ROUND 7: a job done is said when it is done, whatever is up; the box holds the ball that wakes the music for it, and the flippers choose meanwhile
     r = await p.evaluate(() => {
       const g = flip.game, out = [], T = 1 / 60; play(); told = []; g.intoBox(); go(4, () => g.S.state === 6); const S = g.S; go(.1);

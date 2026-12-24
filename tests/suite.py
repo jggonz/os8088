@@ -28230,7 +28230,7 @@ SOAK += (
           "THE SPLIT PALETTE (FLIPPER-SPEC 111): the view sent across lines "
           "200 to 224 at every speed, turned back there, jumped: never one end "
           "in the other's colours. Red with FF_SPLITBREAK=1",
-          (("vga", 275),))
+          (("vga", 555),))
     + _ff("esc-props", ("ffsp.py", "--seed", "3", "--miss", ".05", "--images", "1500", "--glass", "5"), _FF_ESC_TEST,
           "ESCAPEMENT's props, lamps, looks and runs in a replayed game: what "
           "each shows against what the model's state says it should, every "
@@ -28403,6 +28403,12 @@ SOAK += (
           "640K played with real keys, every finished frame against the "
           "picture: every colour of it on the VGA (FLIPPER-SPEC 81, 82)",
           (("vga", 55), ("cga", 38), ("herc", 50)))
+    + _ff("k640-captive", ("ffk2.py", "--captive"), _FF_K640_SHIPPED,
+          "640K's captive ball sent up its shaft at fifteen speeds, every frame "
+          "against the picture: do its steps light beside it and leave no "
+          "row of it behind (FLIPPER-SPEC 81)? Red: kart.py's OPX 263, whose "
+          "lamps' boxes begin a byte into the ball's",
+          (("vga", 46), ("cga", 27), ("herc", 35)))
     + _ff("k640-looks", ("ffk2.py", "--looks"), _FF_K640_SHIPPED,
           "Is every look a VIDEO card, Turbo, BOOT and the saver give 640K the "
           "one its page has (FLIPPER-SPEC 82)? And in SCREEN SAVER, off the "

@@ -80,34 +80,34 @@ counts addresses (four pixels), the running total of what a VGA would keep.
 <!-- table: kprops.py writes it -->
 | prop | what moves it | pictures | box | VGA | CGA | Hercules | VRAM so far | first to go |
 |---|---|---|---|---|---|---|---|---|
-| `flip_left` | fp[0] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 96, 530: 64 x 48 | 7576 | 1616 | 2586 | 1894 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
-| `flip_right` | fp[1] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 160, 530: 64 x 48 | 7576 | 1688 | 2618 | 3788 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
-| `flip_upper` | fp[2] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 72, 184: 72 x 72 | 10360 | 2438 | 3749 | 6378 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
-| `flip_middle` | fp[3] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 248, 359: 64 x 53 | 7780 | 1798 | 2772 | 8323 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
+| `flip_left` | fp[0] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 96, 530: 64 x 48 | 7532 | 1689 | 2660 | 1883 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
+| `flip_right` | fp[1] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 160, 530: 64 x 48 | 7532 | 1718 | 2723 | 3766 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
+| `flip_upper` | fp[2] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 72, 184: 72 x 72 | 10360 | 2456 | 3799 | 6356 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
+| `flip_middle` | fp[3] / swing, the nearest of 6 (p0 is at rest) | none p0 p1 p2 p3 p4 p5 | 248, 359: 64 x 53 | 7780 | 1805 | 2799 | 8301 | p2, p4: with p0 p1 p3 p5 a stroke still reads |
 | `chip` | drops, bit i | in gone | 12, 274: 16 x 8, at 21 places | palette | 108 | 162 |  |  |
 | `chip7` | drops, bit 7 | in gone | 136, 274: 24 x 8 | palette | 60 | 90 |  |  |
 | `chip15` | drops, bit 15 | in gone | 136, 290: 24 x 8 | palette | 60 | 90 |  |  |
 | `chip23` | drops, bit 23 | in gone | 136, 306: 24 x 8 | palette | 60 | 90 |  |  |
 | `bug` | bug_i, bug_on, bug_t; EV BUG | e0 e1 ne0 ne1 se0 se1 s0 s1 squash puff fixed hole | loose, up to 32 x 21 | 5488 | 2744 | 4480 | RAM | ne0 ne1 (one place uses them: se does); hole; puff |
-| `door` | gate; it opens on the first CARD(3) | open shut up1 up2 up3 | 32, 366: 16 x 68 | 1088 | 272 | 424 | 8595 | up1 up3 |
-| `switch` | kickback; EV SWITCH throws it, EV SWITCHLIT or a new ball puts it back | on mid slam off | 8, 519: 32 x 18 | 1728 | 432 | 672 | 9027 | mid |
-| `sling` | EV SLING | rest kick back | 56, 477: 40 x 42 | 3744 | 912 | 1647 | 9963 | back |
-| `cap0` | EV CAP(0) | rest up down | 208, 131: 32 x 20 | 1200 | 285 | 435 | 10263 | down |
-| `cap1` | EV CAP(1) | rest up down | 240, 173: 32 x 20 | 1200 | 285 | 435 | 10563 | down |
-| `cap2` | EV CAP(2) | rest up down | 192, 185: 24 x 20 | 1440 | 342 | 522 | 10923 | down |
+| `door` | gate; it opens on the first CARD(3) | open shut up1 up2 up3 | 32, 366: 16 x 68 | 1088 | 272 | 424 | 8573 | up1 up3 |
+| `switch` | kickback; EV SWITCH throws it, EV SWITCHLIT or a new ball puts it back | on mid slam off | 8, 519: 32 x 18 | 1728 | 432 | 672 | 9005 | mid |
+| `sling` | EV SLING | rest kick back | 56, 477: 40 x 42 | 3744 | 912 | 1647 | 9941 | back |
+| `cap0` | EV CAP(0) | rest up down | 208, 131: 32 x 20 | 1200 | 285 | 435 | 10241 | down |
+| `cap1` | EV CAP(1) | rest up down | 240, 173: 32 x 20 | 1200 | 285 | 435 | 10541 | down |
+| `cap2` | EV CAP(2) | rest up down | 192, 185: 24 x 20 | 1440 | 342 | 522 | 10901 | down |
 | `level` | cards[i] > level | off on | 12, 84: 24 x 10, at 15 places | palette | 64 | 72 |  |  |
 | `want` | lit = i, blinking; all five in RECALC | off on | 12, 98: 24 x 28, at 5 places | palette | 264 | 336 |  |  |
 | `parts` | parts > i | off on | 16, 137: 16 x 9, at 9 places | palette | 56 | 88 |  |  |
-| `op0` | pch over its fifth, or the last PC(k) >= 0 for 2 s; HALT blinks 4 | off on | 240, 295: 24 x 11 | palette | 90 | 140 |  |  |
-| `op1` | pch over its fifth, or the last PC(k) >= 1 for 2 s; HALT blinks 4 | off on | 240, 284: 24 x 10 | palette | 90 | 140 |  |  |
-| `op2` | pch over its fifth, or the last PC(k) >= 2 for 2 s; HALT blinks 4 | off on | 240, 273: 24 x 10 | palette | 90 | 140 |  |  |
-| `op3` | pch over its fifth, or the last PC(k) >= 3 for 2 s; HALT blinks 4 | off on | 240, 261: 24 x 10 | palette | 90 | 130 |  |  |
-| `op4` | pch over its fifth, or the last PC(k) >= 4 for 2 s; HALT blinks 4 | off on | 240, 250: 24 x 10 | palette | 90 | 140 |  |  |
-| `disk` | state DRIVE, timer | none in1 in2 seat | 8, 391: 40 x 25 | 3456 | 792 | 1260 | 11787 | in1 |
-| `head` | state DRIVE, timer | t0 t1 t2 t3 | 8, 416: 32 x 15 | 1440 | 280 | 420 | 12147 | t2 |
-| `speaker` | EV SPEAKER (never before a SOUND card) | rest out inn | 96, 339: 24 x 22 | 1440 | 360 | 540 | 12507 | inn |
-| `anykey` | state WAIT; EV LAUNCH | up lit down | 104, 578: 112 x 21 | 2080 | 1040 | 1612 | 13027 |  |
-| `turbo` | turbo | out in | 224, 549: 56 x 16 | 1440 | 360 | 552 | 13387 |  |
+| `op0` | pch over its fifth, or the last PC(k) >= 0 for 2 s; HALT blinks 4 | off on | 256, 295: 16 x 11 | palette | 72 | 112 |  |  |
+| `op1` | pch over its fifth, or the last PC(k) >= 1 for 2 s; HALT blinks 4 | off on | 256, 284: 16 x 10 | palette | 72 | 112 |  |  |
+| `op2` | pch over its fifth, or the last PC(k) >= 2 for 2 s; HALT blinks 4 | off on | 256, 273: 16 x 10 | palette | 72 | 112 |  |  |
+| `op3` | pch over its fifth, or the last PC(k) >= 3 for 2 s; HALT blinks 4 | off on | 256, 261: 16 x 10 | palette | 72 | 104 |  |  |
+| `op4` | pch over its fifth, or the last PC(k) >= 4 for 2 s; HALT blinks 4 | off on | 256, 250: 16 x 10 | palette | 72 | 112 |  |  |
+| `disk` | state DRIVE, timer | none in1 in2 seat | 8, 391: 40 x 25 | 3456 | 792 | 1260 | 11765 | in1 |
+| `head` | state DRIVE, timer | t0 t1 t2 t3 | 8, 416: 32 x 15 | 1440 | 280 | 420 | 12125 | t2 |
+| `speaker` | EV SPEAKER (never before a SOUND card) | rest out inn | 88, 346: 32 x 20 | 1152 | 288 | 450 | 12413 | inn |
+| `anykey` | state WAIT; EV LAUNCH | up lit down | 104, 578: 112 x 21 | 2080 | 1040 | 1612 | 12933 |  |
+| `turbo` | turbo | out in | 224, 549: 56 x 16 | 1440 | 360 | 552 | 13293 |  |
 | `card` | EV CARD(i), over slot i | video sound memory disk turbo | loose, up to 24 x 16 | 1920 | 960 | 1560 | RAM |  |
 | `chip_out` | EV CHIP(i); and back when `drops` fills | up tilt bits | loose, up to 24 x 15 | 912 | 912 | 1488 | RAM | bits |
 | `prog` | progs, bit i; blinking while mode = i + 1 | off on | 44, 383: 8 x 7, at 5 places | palette | 20 | 16 |  |  |
@@ -116,13 +116,13 @@ counts addresses (four pixels), the running total of what a VGA would keep.
 | `part` | EV PART(n), over the tape's place n - 1 | part spark | loose, up to 16 x 12 | 384 | 192 | 320 | RAM | spark |
 | `drive_in` | as `drive` | off on | 8, 351: 24 x 13 | palette | 64 | 48 |  |  |
 | `fan` | always; it blows from the start | f0 f1 f2 | 272, 110: 40 x 60 | palette | 882 | 1365 |  | all: it stands still |
-| `extra` | xlit | off on | 216, 235: 24 x 9 | palette | 48 | 20 |  |  |
-| `heat` | heat x 7 / HEAT_MAX > i; the top one blinks | off on | 276, 317: 12 x 9, at 7 places | palette | 32 | 48 |  | on a Hercules short of room: the display has the bar too |
+| `extra` | xlit | off on | 224, 235: 24 x 9 | palette | 48 | 20 |  |  |
+| `heat` | heat x 7 / HEAT_MAX > i; the top one blinks | off on | 284, 317: 12 x 9, at 7 places | palette | 32 | 48 |  | on a Hercules short of room: the display has the bar too |
 | `save` | save_t | off on | 112, 576: 96 x 1 | palette | 48 | 48 |  |  |
-| `key_h` | state WAIT, 6 s of nobody | up down | 80, 589: 16 x 10 | 108 | 27 | 42 | 13414 |  |
-| `key_a` | state WAIT, 6 s of nobody | up down | 16, 589: 16 x 10 | 108 | 27 | 42 | 13441 |  |
+| `key_h` | state WAIT, 6 s of nobody | up down | 80, 589: 16 x 10 | 108 | 27 | 42 | 13320 |  |
+| `key_a` | state WAIT, 6 s of nobody | up down | 16, 589: 16 x 10 | 108 | 27 | 42 | 13347 |  |
 | `sign` | cards[2] = 3, or found = 24 | off on | 16, 236: 56 x 16 | palette | 336 | 480 |  | first of all |
-| **all** | | | | **62468** | **20564** | **32157** | **13441** | |
+| **all** | | | | **62092** | **20530** | **32185** | **13347** | |
 <!-- end of the table -->
 
 **Where they fit.** VGA: 147 lines of store and the 64 addresses beside the compose

@@ -5185,7 +5185,9 @@ goes the way every sprite's does. `FFV_POSE` with AH = `FFV_LOOSE` asks for one.
   ball's, both read from it, has the thing laid over. Put into the picture and
   taken out again, as first built, the captive ball's flight was 45k clocks an
   image on the Hercules; it is about 20k.
-- A box that changes pose under a thing has it made again (`ffv_lmeets`).
+- A box that changes pose under a thing has it made again (`ffv_lmeets`). **On the CGA and the Hercules that forgets
+  the place a thing moved from in the same image**, and rows of it stay. The captive ball moves as its steps light,
+  so its five bytes keep clear of their boxes: `kprops.py` refuses a table where they do not, and `ffk2.py --captive` flies it.
 
 **Room.** VGA: 147 lines of store, and 64 addresses by 72 lines beside the compose
 buffer, where the cells and five boxes are (`tools/ffk640.py` places and checks
@@ -7557,6 +7559,10 @@ was in, none of the art for 16. So **while ten groups or more wait, and until fe
 (`FFV_ZMANY`, `FFV_ZFEW`, `[ffv_zgo]`; a table with ends only): six images. The ball's box is then behind the beam in the first of an
 image's two refreshes, right in the second, as 52 has it for a flipper's. `ffs1.py vga` and `ffsp.py vga --glass 5` were red without.
 
+With fewer than ten waiting the ball's box is first as before. How long a group then waits, in 13,771 images of three
+games, 1,616 of them with the ball in the view's top 36 lines: 6 images at most in the two played, 11 (0.31 s) once in the
+rows' own. So there is no rule for a single group that waits; a ball that stayed there longer would make them wait longer.
+
 ## 112. ESCAPEMENT's file
 
 `tools/ffesc.py`, on `tools/ffk640.py`'s terms (71): `ESCAPE.FFT`, `make flipperdisk`'s
@@ -7845,13 +7851,16 @@ and the game's clock in the mean and at worst:
 
 | half refresh | VGA | CGA | Hercules | 86Box, XT, OTI-067 |
 |---|---|---|---|---|
-| ESCAPEMENT, `ffs2.py --late` | 2 | 5 | 5 | 3 |
-| ...by `--frames`, as 114.7 counts | - | 4 | 1 | - |
+| ESCAPEMENT, `ffs2.py --late` | 2 | 3 to 4 | 9 | 2 |
+| ...by `--frames`, as 114.7 counts | 1 | 3 | 10 | - |
+| ...with no page held back (`FV_DHOLD` 0) | - | 3 | 4; 5 | - |
 | 640K, by `--frames` | 8 | 1 | 0 to 2 | - |
-| a flip, `fffeel.py --table esc` | 1; 1.00, 1.00 | 7; 0.99, 0.85 | 8; 0.99, 0.97 | 0; 1.00, 1.00 |
+| a flip, `fffeel.py --table esc` | 1; 1.00, 1.00 | 14; 0.97, 0.81 | 6; 0.99, 0.90 | 0; 1.00, 1.00 |
+| ...with no page held back | - | 6; 0.98, 0.85 | - | - |
 
-**Over the bar on the CGA alone**, and not by the show itself: with the words dark and the sound shut the count is
-the same within two. The show takes 17k clocks an image of the frame's 159k there, the song 5k, and what is over is an image
+**Over the bar on the CGA and the Hercules.** A page held back (115.6) is paid in one image, and where that has a flipper or
+new rows too it is late: the Hercules's five more in the game, the CGA's eight more in the flips. What is left on the CGA is
+not the show's: with the words dark and the sound shut its count was the same within two. The show takes 17k clocks an image of the frame's 159k there, the song 5k, and what is over is an image
 with a flipper, rows and boxes at once. As first joined it was 8 and 21. Four things were changed:
 
 - **What a picture costs is told by its size** (`FFG_BIGPIC`: 14 counts a byte). The table of costs had 640K's 12 rows of 4
@@ -7862,8 +7871,8 @@ with a flipper, rows and boxes at once. As first joined it was 8 and 21. Four th
   keeps the whole reserve.
 - **A box waits for a view that moves three lines**, six images at most (114.7).
 
-`ffs3.py`'s own game, whose keys and stages meet nearly everything the table can say, 7,351, 6,301 and 5,251 images: late 44, 69
-and 67; the words over half a second behind in 4, 1 and 12 images.
+`ffs3.py`'s own game, whose keys and stages meet nearly everything the table can say, 7,771, 6,661 and 5,551 images: late 47, 49
+and 43; the words over half a second behind in 1, 0 and 17 images.
 
 | what it adds | bytes in the file | in memory |
 |---|---|---|
@@ -7878,9 +7887,8 @@ Hercules 458 / 379 (429.5 less the shell's part, which goes there if it must).
 Of `ffe_tab`'s 34,816 bytes, where a table's code goes with its head, some 3,300 are left on the VGA, as
 many on the others.
 
-ESCAPE.FFT is 367,616 bytes, 359 clusters of the 354 a 360KB disk has, and 439 with the package: **it needs
-closer packing before `escape-360.img` can be built.** Until then `flipperdisk`, and the rows, make a 720KB
-disk, `escape-t720.img`.
+ESCAPE.FFT is 322,560 bytes, 397 clusters with the package, and a 360KB disk has 354: **`escape-360.img` cannot be built.**
+`flipperdisk`, and the rows, make a 720KB disk, `escape-t720.img`. (It was 367,616 before the chunks were turned.)
 
 **The Hercules's cover, whole.** The clips lie behind the picture's second claim there, so the first is 656
 lines and the cover's map, in the 64,000 bytes that a chunk and its read may be: 1,048 too many as 114.5 had it. Two lines of

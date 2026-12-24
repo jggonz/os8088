@@ -35,7 +35,6 @@ on the right wall (right key), `upper` at the end of the memory board's roof
 | wind | a force in a box | the fan pushes a ball in x 176-276, y 104-232 to the left; harder in Turbo |
 | capacitors | 3 bumpers | kick |
 | chips 0-23 | 24 walls that go away | touched, a chip is knocked out. Every 8th knocked out earns a part. All 24: `640K OK`, and they come back |
-| the package's leg | a solid corner | the processor's lower left corner is drawn out into the channel, so that a ball from the bus does not fall dead centre |
 | pc | a captive ball | in the processor's shaft, one dimension: struck from below it rises under gravity and falls back. Its highest point is one of five steps: NOP ADD MUL JMP HLT |
 | speaker | a floor kicker | under the memory's right half. Flat until a SOUND card is fitted; then a ball rolling over it is thrown, mostly back up at the chips |
 | drive | a door, a scoop and a loading tray | the front is shut until a DISK card is fitted; the top is always open, and a tray under the left of the memory rolls what falls off the chips into it. It holds the ball for its clip, starts a program if it is lit, and sends the ball up `load` to the bus |
@@ -46,9 +45,15 @@ on the right wall (right key), `upper` at the end of the memory board's roof
 | slide, inlane, outlane, sling | as drawn | the right side has no outlane |
 
 **Accepted by the owner (2026-12-23):** no one-way wires on this table. The
-straight drop is turned aside by the processor's own leg, and the drive loads
-from the top off its tray: "Solid version is good, let's keep it." The wires,
-and diodes drawn in their place, were the alternatives.
+drive loads from the top off its tray, and the straight drop was turned aside by
+the processor's own corner, drawn out: "Solid version is good, let's keep it."
+The wires, and diodes drawn in their place, were the alternatives.
+
+**Changed by the owner (2026-12-24), having played it:** balls sent up came back
+off that corner and went between the flippers. The bottom flippers are 8 nearer
+each other (Event Horizon's gap), the processor stands 9 to the right and the
+corner is gone, the tray and the speaker are smaller. "With the 19px gap, I can
+save *almost* any ball, which feels fair." [TUNING.md](TUNING.md).
 
 ## 3. Cards
 
