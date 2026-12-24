@@ -19,16 +19,16 @@ button:hover:not(:disabled){border-color:var(--gold)}button:disabled{color:#7470
 <label>Volume <input id="vol" type="range" min="0" max="100" value="80"></label><div id="now" aria-live="polite">Nothing is playing.</div></div>
 <p>"Ring the twelve" strikes them at a player's uneven pace, 39 seconds in all, over whatever plays; after the last the tower runs, as it does when midnight is won.</p>
 <h2>The options</h2><div class="cards" id="opts"></div>
-<h2>As it is now</h2><div class="cards" id="old"></div>
+<h2>As it was, and the other two</h2><div class="cards" id="old"></div>
 </main>
 <script>
 /*DATA*/
 const T={chase:['The chase',"The tune at twice its pace, and a second comb running after it one beat behind. On the speaker the tune chases itself down an octave."],
 crash:['The crash',"Grieg's own ending: the whole orchestra hits, stops, and there is nothing but the clock. The gaps close until there are none, then one empty bar."],
-giant:['The giant',"Half as fast and very heavy: low brass walks the tune while the comb goes as fast as it can above him."],
+giant:['The giant: chosen, and in the game',"Half as fast and very heavy: low brass walks the tune while the comb goes as fast as it can above him."],
 mill:['The mill',"One high note hammered without a rest, the tune between its strokes. The bass walks away from home, then takes the tune itself."],
 limp:['The limp',"Seven in a bar, not eight, and faster than all the others: every phrase comes a beat's half too soon, and so does the tick."],
-now:['Mountain King today',"The tune in even eighths over the common bass and drum."],clock:["Grandfather's Clock","Midnight after the Clock. No option changes it."],green:['Greensleeves',"Midnight after Greensleeves. No option changes it."]};
+now:['Mountain King before',"The tune in even eighths over the common bass and drum."],clock:["Grandfather's Clock","Midnight after the Clock. No option changes it."],green:['Greensleeves',"Midnight after Greensleeves. No option changes it."]};
 const $=i=>document.getElementById(i),buf={};let ac,out,duck,arm='fm',cur=null,job=0,hits=[],timer=0,n=0;
 function ctx(){if(!ac){ac=new AudioContext();out=ac.createGain();out.connect(ac.destination);duck=ac.createGain();duck.connect(out);vol()}ac.resume()}
 const vol=()=>{if(out)out.gain.value=($('vol').value/100)**2*1.3};

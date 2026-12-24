@@ -3,12 +3,20 @@
 
 Everything is ../emusic.py's and tools/ffmusic.py's; nothing outside this folder is written.
 An option is a `.part`: phrases (named k..) and 16 `order` rows that take the MIDDLE place in
-../midnight.bmu, whose own king phrases go. What comes of it, midnight-NAME.bmu, is complete
+base.bmu, whose own king phrases go. What comes of it, midnight-NAME.bmu, is complete
 and can stand where ../midnight.bmu stands; the other two dresses are held to it note for note.
 `limp.bmu` is a song of its own: it has another bar. bank-add.bmb goes at the end of ../bank.bmb.
 
-TO TAKE ONE: midnight-NAME.bmu becomes ../midnight.bmu, and the instruments of bank-add.bmb that it
-names (`check` lists them) go at the end of ../bank.bmb. Nothing in the engine changes. For `limp`:
+THE GIANT WAS CHOSEN (the owner, 2026-12-24: "it works well on both AdLib and PC speaker once it gets
+going") and is in ../midnight.bmu note for note as they heard him. The others are kept in reserve;
+base.bmu is `midnight` as it was when they were made, and all of them are made from it.
+
+THE ONE THING TO COME BACK TO, IF THEY ASK, is the way in from the clip's bells: "the transition from
+midnight bells is slightly weak compared to some of the others but I don't think I want to change it
+because it breaks the good looping point it has". The round and its loop point are to stay.
+
+TO TAKE ANOTHER: midnight-NAME.bmu becomes ../midnight.bmu, and the instruments of bank-add.bmb that it
+names (`check` lists them) go at the end of ../bank.bmb, for `giant`'s. Nothing in the engine changes. For `limp`:
 limp.bmu goes last in ../emusic.py's SONGS, `midnight`'s middle order row says the Clock's again, and
 ffescs.inc's `.mid` asks for that song, fitting 0, when the song last chosen was the King.
 
@@ -33,7 +41,6 @@ import emusic as E                                                      # noqa: 
 M = E.M
 PARTS = ["chase", "crash", "giant", "mill"]
 OPTS = PARTS + ["limp"]
-ROOM, NOW = 13056, 12488                    # ffescshow.py: behind the map; the game's rider today (FLIPPER-SPEC 115.2)
 NFIT = 3
 
 
@@ -42,7 +49,7 @@ def read(p):
 
 
 def build():
-    src = read(os.path.join(UP, "midnight.bmu")).split("\n")
+    src = read(os.path.join(HERE, "base.bmu")).split("\n")
     for nm in PARTS:
         part = read(os.path.join(HERE, nm + ".part")).split("\n")
         title = part[0].split(" ", 1)[1]
@@ -75,12 +82,17 @@ def build():
         assert names
 
 
+def bank_base():
+    """../bank.bmb without what was taken from here (its last lines, from the heading on)"""
+    return read(os.path.join(UP, "bank.bmb")).split("; --- MIDNIGHT'S KING (")[0].rstrip() + "\n"
+
+
 def bank_for(songs_text):
     """../bank.bmb and, of bank-add.bmb, the instruments the song names"""
     add = re.split(r"(?=^inst )", read(os.path.join(HERE, "bank-add.bmb")), flags=re.M)
     want = [a for a in add[1:] if re.search(r"(@|voice \w+ )%s\b" % a.split()[1], songs_text)]
     f = tempfile.NamedTemporaryFile("w", suffix="-bank.bmb", delete=False)
-    f.write(read(os.path.join(UP, "bank.bmb")) + "\n" + "\n".join(want))
+    f.write(bank_base() + "\n" + "\n".join(want))
     f.close()
     try:
         return M.parse_bank(f.name), [a.split()[1] for a in want]
@@ -104,10 +116,10 @@ def pieces():
         bank, new = bank_for(read(os.path.join(HERE, f + ".bmu")))
         s = song(f, bank)
         out[nm] = s, E.build_song(s, bank), M.build_snd(bank), 0 if nm == "limp" else 1, bank, new
-    bank, songs, snd, parts = E.load()
-    s = next(x for x in songs if x.id == "midnight")
+    bank, _ = bank_for("")
+    s = song("base", bank)
     for f, nm in ((1, "now"), (0, "clock"), (2, "green")):
-        out[nm] = s, parts["midnight"], snd, f, bank, []
+        out[nm] = s, E.build_song(s, bank), M.build_snd(bank), f, bank, []
     return out
 
 
@@ -135,15 +147,15 @@ def check():
     P = pieces()
     bad = []
     base = P["now"]
-    _, songs, snd0, parts0 = E.load()
-    pad = E.build_song
-    old_mid, old_snd = len(pad(base[0], base[4])), len(snd0)
+    snd0 = base[2]
+    up = lambda x: (x + 15) // 16 * 16
     # (a song of its own leaves the king's own phrases in `midnight` for nobody: its middle table then
     # says the Clock's again)
     b = E.copy.copy(base[0])
     b.orders = [b.orders[0], b.orders[0], b.orders[2]]
-    bare = (len(pad(b, base[4])) + 15) // 16 * 16
-    print("SIZE and COST. memory: what the block behind the collision map grows by, of the %d bytes it has left" % (ROOM - NOW))
+    bare = up(len(E.build_song(b, base[4])))
+    others = E.block(E.load()) - up(len(E.load()[2])) - up(len(E.load()[3]["midnight"]))
+    print("SIZE and COST. the block: all the table's music with this one in it, of the %d bytes it may be" % E.ROOM)
     for nm in OPTS + ["now", "clock", "green"]:
         s, part, snd, f, bank, new = P[nm]
         ticks = M.song_ticks(part)
@@ -185,16 +197,15 @@ def check():
                         / (secs * M.PIT_HZ / M.FPS_PERIOD[35]))
         if lost > 12 or late.get(0, 0) > 2 or max(late.values()) > 9:
             bad.append("%s: %d key(s) lost, late by voice %s" % (nm, lost, late))
-        up = lambda x: (x + 15) // 16 * 16
-        grow = up(len(snd)) - up(old_snd) + (up(len(part)) + bare - up(old_mid) if nm == "limp" else up(len(pad(s, bank))) - up(old_mid))
+        grow = others + up(len(snd)) + (up(len(part)) + bare if nm == "limp" else up(len(part)))
         fa = run(part, snd, f, "fm", secs)[0]
         sa = run(part, snd, f, "spk", secs)[0]
         y = M.render_fm(fa, secs)[0]
         seg = M.spk_segments(sa, secs)
         g = M.measure(M.render_fm(fa, secs, {0})[0], M.RATE, M.fm_segments(fa, secs, 0), minlen=.07)
         lv = {k: L.db(M.render_fm(fa, secs, c)[0]) for k, c in (("tune", {0}), ("bass", {1}), ("chord", {2, 3, 4}), ("drum", {5}), ("tick", {6}))}
-        print("  %-6s %5d bytes, loop %.1f s | grows %5d%s | clocks a frame %d / %d | late %s, lost %d | %.1f LUFS, %s | tune on pitch %d/%d | speaker %.1f tones a second, %d%% | %s" % (
-            nm, len(part), M.song_ticks(part, True) / M.TICK_HZ, grow, "" if grow <= ROOM - NOW else " NO ROOM", *cost,
+        print("  %-6s %5d bytes, loop %.1f s | block %5d%s | clocks a frame %d / %d | late %s, lost %d | %.1f LUFS, %s | tune on pitch %d/%d | speaker %.1f tones a second, %d%% | %s" % (
+            nm, len(part), M.song_ticks(part, True) / M.TICK_HZ, grow, "" if grow <= E.ROOM else " NO ROOM", *cost,
             "".join(str(late.get(i, ".")) for i in range(6)), lost, L.lufs(y),
             " ".join("%s %+.0f" % (k, x - lv["tune"]) for k, x in lv.items() if k != "tune"), sum(abs(x[3]) < 8 for x in g), len(g),
             len(seg) / secs, 100 * sum(b - a for a, b, _ in seg) / secs, " ".join(new)))
@@ -206,6 +217,16 @@ def check():
             if n % 12 in (3, 5, 6, 8, 10, 0, 1):
                 clash[a:b] = n % 12 not in (6, 0) or clash[a:b]
         print("         a note foreign to E minor sounds %d%% of the time" % (100 * clash.mean()))
+    # what was taken: ../midnight.bmu and ../bank.bmb play `giant`, and pack to its very bytes
+    bank, songs, snd, parts = E.load()
+    for f, nm in ((1, "giant"), (0, "clock"), (2, "green")):
+        for arm in ("spk", "fm"):
+            for fps in (35, 30, 25):
+                if run(parts["midnight"], snd, f, arm, 50, fps)[0] != run(P[nm][1], P[nm][2], P[nm][3], arm, 50, fps)[0]:
+                    bad.append("../midnight.bmu's dress %d is not %s (%s)" % (f, nm, arm))
+    mid = next(s for s in songs if s.id == "midnight")
+    if E.plain(mid, bank) != E.plain(P["giant"][0], P["giant"][4]):
+        bad.append("../midnight.bmu does not pack to midnight-giant.bmu's bytes")
     print("kingmid check: %d finding(s)" % len(bad))
     for x in bad:
         print("  " + x)

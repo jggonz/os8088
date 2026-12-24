@@ -7,9 +7,9 @@
 ;
 ; THREE DRESSES, not fittings: `fittings 3`, and [fs_fit] = THE SONG LAST CHOSEN (0
 ; Grandfather's Clock, 1 the Mountain King, 2 Greensleeves): that tune, in this key and at
-; this pace, over one bass, one set of chords and one drum. In the first the old man's
-; clock is in the minor; in the last the six is beaten out as eight, 3 + 3 + 2.
-; Eight bars and eight again, with more round them.
+; this pace. The Clock's, in the minor, and Greensleeves', its six beaten out as eight, 3 + 3 + 2,
+; share one bass, one set of chords and one drum: eight bars and eight again, with more round
+; them. The King's has its own: THE GIANT (kingmid/, where it was one of five).
 song midnight "Midnight"
 fittings 3
 groove 5
@@ -38,15 +38,37 @@ lead a4 = @box1m o5 q2 v15 e2 @box v13 q1 l16 e d e f+ g8 b8 |
 lead a5 = o5 q2 v15 b4 v13 g8 f+8 v15 e4 v13 d8 e8 |
 lead a6 = o5 q2 v15 f+8 v13 e8 d8 c8 v15 <b4 v13 >e8 g8 |
 lead a8 = @box5M o5 q2 v15 f+2 @box v13 q1 l16 f+ e f+ g a g f+ d |
-; --- the king's hall
-lead k1 = o4 q2 l8 v15 e v13 f+ g a v15 b v13 g b4 |
-lead k2 = o4 q2 l8 v15 b- v13 f+ b-4 v15 a v13 f a4 |
-lead k3 = o4 q2 l8 v15 e v13 f+ g a v15 b v13 g b >e |
-lead k4 = o5 q2 l8 v15 d v13 <b g b >v15 d v13 q1 l16 d <b >d8 <b8 |
-lead k5 = o5 q2 l8 v15 e v13 f+ g a v15 b v13 g b4 |
-lead k6 = o5 q2 l8 v15 b- v13 f+ b-4 v15 a v13 f a4 |
-lead k7 = o5 q2 l8 v15 e v13 f+ g a v15 b v13 g b >e |
-lead k8 = o6 q2 l8 v15 d v13 <b g b >@box5M v15 d2 |
+; --- the king's hall: THE GIANT
+; Half time: the theme takes eight bars, a note a beat, in low brass, walking; the bass gallops
+; under it, one great drum on one and one on three. And over it, as fast as the piece can
+; go, the comb: a figure of four 16ths that turns with each step he takes. First from E below
+; the stave; then an octave up, with the comb broken three and three across the bar, and he falls down the stair.
+lead h1 = @giant o3 q2 l4 v15 e f+ g a |
+lead h2 = @giant o3 q2 v15 b4 g4 b2 |
+lead h3 = @giant o3 q2 v15 b-4 f+4 b-2 |
+lead h4 = @giant o3 q2 v15 a4 f4 a2 |
+lead h5 = @giant o3 q2 l4 v15 b g b >e |
+lead h6 = @giant o4 q2 l4 v15 d <b g b |
+lead h7 = @giant o4 q2 v15 d2. <b4 |
+lead h8 = @giant o4 q2 l4 v15 e f+ g a |
+lead h9 = @giant o4 q2 v15 b4 g4 b2 |
+lead h10 = @giant o4 q2 v15 b-4 f+4 b-2 |
+lead h11 = @giant o4 q2 v15 a4 f4 a2 |
+lead h12 = @giant o4 q2 l4 v15 b g b >e |
+lead h13 = @giant o5 q2 l4 v15 d <b g b |
+lead h14 = @giant o5 q2 l8 v15 d <b g f+ e d <b g |
+bass GE = o2 q1 v12 l8 e e e e16 e16 e e e e16 e16 |
+bass GF = o2 q1 v12 l8 f+ f+ f+ f+16 f+16 f+ f+ f+ f+16 f+16 |
+bass GN = o2 q1 v12 l8 f f f f16 f16 f f f f16 f16 |
+bass GG = o2 q1 v12 l8 g g g g16 g16 g g g g16 g16 |
+bass GB = o1 q1 v12 l8 b b b b16 b16 b b b b16 b16 |
+chord rE = o5 q1 l16 v13 e b g b e b g b e b g b e b g b |
+chord rF = o5 q1 l16 v13 f+ b- >e <b- f+ b- >e <b- f+ b- >e <b- f+ b- >e <b- |
+chord rN = o5 q1 l16 v13 f a >c <a f a >c <a f a >c <a f a >c <a |
+chord rG = o5 q1 l16 v13 d b g b d b g b d b g b d b g b |
+chord rX = o5 q1 l16 v13 e g b e g b >e <b e g b e g b >e <b |
+chord rY = o5 q1 l16 v13 f+ b- >e <f+ b- >e <b- >e <f+ b- >e <f+ b- >e <b- >e |
+drum dG = l8 v14 k I i I t I n I |
 ; --- my lady's sleeves
 lead g1 = o5 q2 v15 g4 v13 a8 v15 b4 v13 >c8 <v15 b4 |
 lead g2 = o5 q2 v15 a4 v13 f+8 v15 d4 v13 e8 v15 f+4 |
@@ -54,12 +76,11 @@ lead g3 = o5 q2 v15 g4 v13 e8 v15 e4 v13 d8 v15 e4 |
 lead g4 = o5 q2 v15 f+4 v13 d8 v15 <b4 v13 q1 l16 b >c d8 e8 |
 lead g7 = o5 q2 v15 g4 v13 f+8 v15 e4 v13 d8 v15 c8 d8 |
 lead g8 = @box1m o5 q2 v15 e2 @box v13 q1 l16 e f+ g a b a g d |
-; --- under all three
+; --- under the other two
 bass E = o2 q2 v13 l8 e e >e <e e >e <e >e |
 bass D = o2 q2 v13 l8 d d >d <d d >d <d >d |
 bass C = o2 q2 v13 l8 c c >c <c c >c <c >c |
 bass B = o1 q2 v13 l8 b b >b <b b >b <b >b |
-bass G = o2 q2 v13 l8 g g >g <g g >g <d g |
 bass ED = o2 q2 v13 l8 e e >e <e d >d <d >d |
 bass DB = o2 q2 v13 l8 d d >d <d <b >b >d <d |
 bass EC = o2 q2 v13 l8 e e >e <e c >c <d >d |
@@ -68,26 +89,25 @@ chord cM = o4 q3 v12 [eg]4. [eg]4. [eg]4 |
 chord cD = o4 q3 v12 [df+a]4. [df+a]4. [df+a]4 |
 chord cC = o4 q3 v12 [eg>c]4. [eg>c]4. [eg>c]4 |
 chord cB = o3 q3 v12 [b>df+]4. [b>df+]4. [b>df+]4 |
-chord cG = o4 q3 v12 [dgb]4. [dgb]4. [dgb]4 |
 drum dD = v12 k8 v10 I8 v13 i8 v10 I8 v12 k8 v10 I8 v13 n8 v10 I8 |
 drum dX = l16 v14 k8 v11 I I v14 i8 v11 I I v14 k8 v11 I k v14 n8 v11 I I |
 drum dF = l16 v14 k8 v11 I I v14 i8 v11 I I v13 k K v14 t t k K t t |
 order I bI - dI / I bI - dI / I bI - dI
 order J bJ - dJ / J bJ - dJ / J bJ - dJ
-order a1 E - dD / k1 E - dD / g1 E - dD
-order a2 E - dD / k2 E - dD / g2 D - dD
-order a3 ED - dD / k3 E - dD / g3 C - dD
-order a4 E - dD / k4 G - dD / g4 B - dD
-order a5 E - dD / k5 E - dD / g1 E - dD
-order a6 DB - dD / k6 E - dD / g2 D - dD
-order a5 E - dD / k7 E - dD / g7 EC - dD
-order a8 B - dF  / k8 G - dF  / g8 E - dF
-order a1 E cE dX  / k1 E cE dX  / g1 E cE dX
-order a2 E cM dX  / k2 E - dX   / g2 D cD dX
-order a3 ED cE dX / k3 E cE dX  / g3 C cC dX
-order a4 E cE dF  / k4 G cG dF  / g4 B cB dF
-order a5 E cE dX  / k5 E cE dX  / g1 E cE dX
-order a6 DB cD dX / k6 E - dX   / g2 D cD dX
-order a5 E cE dX  / k7 E cE dX  / g7 EC cE dX
-order a8 B cB dF  / k8 G cG dF  / g8 E cE dF
+order a1 E - dD / h1 GE rE dG / g1 E - dD
+order a2 E - dD / h2 GE rE dG / g2 D - dD
+order a3 ED - dD / h3 GF rF dG / g3 C - dD
+order a4 E - dD / h4 GN rN dG / g4 B - dD
+order a5 E - dD / h1 GE rE dG / g1 E - dD
+order a6 DB - dD / h5 GE rE dG / g2 D - dD
+order a5 E - dD / h6 GG rG dG / g7 EC - dD
+order a8 B - dF  / h7 GG rG dF / g8 E - dF
+order a1 E cE dX  / h8 GE rX dG / g1 E cE dX
+order a2 E cM dX  / h9 GG rX dG / g2 D cD dX
+order a3 ED cE dX / h10 GF rY dG / g3 C cC dX
+order a4 E cE dF  / h11 GN rN dG / g4 B cB dF
+order a5 E cE dX  / h8 GE rX dG / g1 E cE dX
+order a6 DB cD dX / h12 GG rX dG / g2 D cD dX
+order a5 E cE dX  / h13 GG rG dG / g7 EC cE dX
+order a8 B cB dF  / h14 GB rG dF / g8 E cE dF
 loop 2

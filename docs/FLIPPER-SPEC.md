@@ -8131,8 +8131,9 @@ One thing is the page's and looks odd: `+ TURN BACK` is said when three are held
 
 ### 115.2 The sound
 
-The bank, 15 songs and stings, 80 effects are `esc/music`'s, packed by its own `emusic.py`: 12,488
-bytes behind the collision map, whose chunk is 63,688 bytes of the 64,256 it may be.
+The bank, 15 songs and stings, 80 effects are `esc/music`'s, packed by its own `emusic.py`: 12,776
+bytes behind the collision map, whose chunk is 63,976 bytes of the 64,000 it may be (a ring card's
+staging buffer is the chunk and 1,535 more, in 16 bits).
 
 - **THE FITTING CANNOT BE WRONG.** A fitted song's order tables lie one behind another and
   the sequencer takes table `[fs_fit]`, unchecked: 2 to a song that has two would play what

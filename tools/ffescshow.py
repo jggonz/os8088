@@ -160,8 +160,8 @@ def sound():
         rider += bytes(-len(rider) % 16)
         where.append(((base + len(rider)) // 16, (len(blob) + 15) // 16))
         rider += blob
-    if base + len(rider) > 0xFB00:                 # (fftable.grouped: a chunk and its read in a segment)
-        raise SystemExit("ffescshow: the music is %d bytes; there is room for %d behind the map" % (len(rider), 0xFB00 - base))
+    if base + len(rider) > 64000:                  # (the staging buffer of a CGA and a Hercules, fftable.stage: less than a segment)
+        raise SystemExit("ffescshow: the music is %d bytes; there is room for %d behind the map" % (len(rider), 64000 - base))
     last, fxn = a["FFEV_LAST"], list(bank.sfx)
     evm, sfx, own = bytearray(b"\xff\xff" * (last + 1)), bytearray(b"\xff\x00" * (last + 1)), {}
     here = {"stop", "song", "under", "cut", "-"}   # (ffescs.inc ffzs_event does these)
