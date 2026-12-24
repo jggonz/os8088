@@ -28382,7 +28382,8 @@ SOAK += (
           (("vga", 141), ("cga", 100), ("herc", 101)))
     + _ff("cover", ("ffocc.py", "--check"), _FF_TEST,
           "A ball on the floor is drawn under the ramp's rails and a ball on "
-          "the ramp is whole (FLIPPER-SPEC 60)",
+          "the ramp is whole (FLIPPER-SPEC 60); and one that moves six addresses "
+          "is whole where its old box and its new meet (105.4)",
           (("vga", 48), ("cga", 37), ("herc", 43)))
     + _ff("attract", ("ffe10.py",), _FF_SHIPPED,
           "Attract mode against sim/ATTRACT.md, image by image: the pan, the "
