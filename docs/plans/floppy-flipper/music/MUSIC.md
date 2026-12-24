@@ -258,7 +258,8 @@ recorded stretch, twice the autoplayer's rate of events.
 
 | file | what it is |
 |---|---|
-| `apps/flipper/music/eh3.bmu` | Gravity Well, the table's music (`eh1`, `eh2`, `eh4`: the candidates not chosen) |
+| `apps/flipper/music/eh3.bmu` | Gravity Well, the table's music |
+| `docs/plans/floppy-flipper/music/unused/` | `eh1`, `eh2`, `eh4`: the candidates not chosen. The owner had them taken off the disk (2026-12-24); `python3 tools/ffmusic.py wav --only <file> --arm fm -o <dir>` plays one |
 | `apps/flipper/music/mdilate.bmu` `mgravity` `mlights` `mhawking` `mspag` `msingul` | the cut-ins |
 | `apps/flipper/music/sstart.bmu` `send` `sjackpot` `slock` `sdrain` `sover`, `attract.bmu` | the stings, and the attract loop |
 | `apps/flipper/music/bank.bmb` | the instruments and the 41 effects |
@@ -308,15 +309,15 @@ seconds of the repeat, fading out.
 
 | | song | AdLib | PC speaker |
 |---|---|---|---|
-| 1 | **Event Horizon** | [eh1-adlib.mp3](eh1-adlib.mp3) | [eh1-speaker.mp3](eh1-speaker.mp3) |
-| 2 | **Slingshot** | [eh2-adlib.mp3](eh2-adlib.mp3) | [eh2-speaker.mp3](eh2-speaker.mp3) |
-| 3 | **Gravity Well** | [eh3-adlib.mp3](eh3-adlib.mp3) | [eh3-speaker.mp3](eh3-speaker.mp3) |
-| 4 | **Survey Station** | [eh4-adlib.mp3](eh4-adlib.mp3) | [eh4-speaker.mp3](eh4-speaker.mp3) |
+| 1 | **Event Horizon** | `eh1-adlib.mp3` | `eh1-speaker.mp3` |
+| 2 | **Slingshot** | `eh2-adlib.mp3` | `eh2-speaker.mp3` |
+| 3 | **Gravity Well** | `eh3-adlib.mp3` | `eh3-speaker.mp3` |
+| 4 | **Survey Station** | `eh4-adlib.mp3` | `eh4-speaker.mp3` |
 
 Two more, for one decision (see *Timing*): Gravity Well with the sound module
 called at every refresh instead of once a frame:
-[eh3-adlib-70hz.mp3](eh3-adlib-70hz.mp3),
-[eh3-speaker-70hz.mp3](eh3-speaker-70hz.mp3).
+`eh3-adlib-70hz.mp3`,
+`eh3-speaker-70hz.mp3`.
 
 The speaker samples are the emulator's raw square wave, centred and halved in
 level, with nothing standing in for a cone: a real 5150's speaker is duller

@@ -168,23 +168,20 @@ A song is one part, at offset 0 of a segment. `FS_SONG_<ID>` is its number and `
 
 | no. | id | what | bytes | length |
 |---|---|---|---|---|
-| 0 | `eh1` | (a candidate not chosen) | 1389 | a loop of 56.2 s |
-| 1 | `eh2` | (a candidate not chosen) | 1045 | a loop of 57.4 s |
-| 2 | `eh3` | **the table's music** (Gravity Well) | 1567 | a loop of 46.9 s |
-| 3 | `eh4` | (a candidate not chosen) | 1286 | a loop of 51.6 s |
-| 4 | `mdilate` | mode 1, Time Dilation | 271 | a loop of 11.7 s |
-| 5 | `mgravity` | mode 2, Gravity Shift | 359 | a loop of 11.7 s |
-| 6 | `mlights` | mode 3, Lights Out | 257 | a loop of 11.7 s |
-| 7 | `mhawking` | mode 4, Hawking Radiation | 653 | a loop of 11.7 s |
-| 8 | `mspag` | mode 5, Spaghettification | 588 | a loop of 11.7 s |
-| 9 | `msingul` | the Singularity | 774 | a loop of 23.4 s |
-| 10 | `sstart` | sting: a mode starts | 222 | 2.9 s, once |
-| 11 | `send` | sting: a mode ends | 167 | 2.9 s, once |
-| 12 | `sjackpot` | sting: jackpot | 199 | 2.9 s, once |
-| 13 | `slock` | sting: a probe locked | 156 | 2.9 s, once |
-| 14 | `sdrain` | sting: ball lost | 139 | 2.9 s, once |
-| 15 | `sover` | sting: game over | 141 | 4.4 s, once |
-| 16 | `attract` | the attract loop | 434 | a loop of 11.7 s |
+| 0 | `eh3` | **the table's music** (Gravity Well) | 1567 | a loop of 46.9 s |
+| 1 | `mdilate` | mode 1, Time Dilation | 271 | a loop of 11.7 s |
+| 2 | `mgravity` | mode 2, Gravity Shift | 359 | a loop of 11.7 s |
+| 3 | `mlights` | mode 3, Lights Out | 257 | a loop of 11.7 s |
+| 4 | `mhawking` | mode 4, Hawking Radiation | 653 | a loop of 11.7 s |
+| 5 | `mspag` | mode 5, Spaghettification | 588 | a loop of 11.7 s |
+| 6 | `msingul` | the Singularity | 774 | a loop of 23.4 s |
+| 7 | `sstart` | sting: a mode starts | 222 | 2.9 s, once |
+| 8 | `send` | sting: a mode ends | 167 | 2.9 s, once |
+| 9 | `sjackpot` | sting: jackpot | 199 | 2.9 s, once |
+| 10 | `slock` | sting: a probe locked | 156 | 2.9 s, once |
+| 11 | `sdrain` | sting: ball lost | 139 | 2.9 s, once |
+| 12 | `sover` | sting: game over | 141 | 4.4 s, once |
+| 13 | `attract` | the attract loop | 434 | a loop of 11.7 s |
 
 The modes' songs are in the modes' order, so mode M (1..5) is song `FS_SONG_MDILATE + M - 1`. What the game carries: the bank (`EHSND.BIN`, 2187 bytes: the instruments and all 41 effects), Gravity Well, the six cut-ins, the six stings and the attract loop: **8114 bytes** in all, before compression. The three candidates not chosen stay in the manifest (a song's number is its place) and need not be shipped.
 

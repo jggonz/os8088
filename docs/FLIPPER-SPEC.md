@@ -7388,11 +7388,17 @@ kernel then looked the file up by its name again, the root directory's first sec
 |---|---|---|
 | `FFC_TRIG`'s sines are one quarter's mirrored: 257 of the 1,024 stored | 1.5KB | 45 bytes of the spine, some 10 ms |
 | the window's VGA picture by columns | 1.1KB | the shell's buffer has no room to turn it in |
-| Event Horizon's songs eh1, eh2 and eh4, which nothing asks for | 2.2KB (that file), 3.7KB of memory | the music agent's candidates go |
 | `FFC_PATH`, the scripted path | 0.3KB | the T key and `ffe1.py` use it |
 | 640K's 12,000 bytes of regions are there twice (the VGA's, the CGA's) | 0.7KB | one copy for all is unpacked by the Hercules for nothing, 0.13 s |
 | a search four times as deep in `os88lz.py` | 0.6KB | 45 s of every build |
 | the package LZB again (93.3) | 7 to 9KB of `FLIPPER.O88` | 1 s of a launch at once: by the owner's measure, not worth it (117 has 5KB of it for nothing) |
+
+### 102.7 The songs nothing asked for (2026-12-24)
+
+`eh1`, `eh2` and `eh4`, the candidates for the table's music that were not chosen, are out of the manifest by the
+owner's word: 2,048 bytes of `EVENTHZN.FFT`, 3.7KB of the block its songs ride in. The numbers of the songs that
+stay moved down; everything finds a song by its name. Their sources are in
+`docs/plans/floppy-flipper/music/unused/`.
 
 ## 103. Turbo's flips (2026-12-24)
 
