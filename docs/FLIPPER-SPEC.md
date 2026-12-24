@@ -7434,7 +7434,19 @@ images. Nobody would have missed either, but the page is the owner's. `ffkw_say`
 doing: the same game without its clock had both.
 
 `ffk2.py --displays` holds the message's clock to the page's in every image, to the step. Before: 1,644 images of
-the CGA's game off, and 452 of the Hercules's; now none, but for a step in Turbo, whose fifths the two round apart.
+the CGA's game off, and 452 of the Hercules's; now none.
+
+**The image Turbo begins or ends in.** Four of Turbo's five steps are counted, and the clock runs at an image's end or in
+the next one's look. It scaled the steps by whether there was Turbo THEN: the four of the image Turbo began in lost
+a step or not by the remainder that was kept, so the same game was a step apart from the page in one run and not in another.
+`[ffkw_tb]` now has the Turbo the image began with, and the steps are scaled by that. With it out the
+VGA's game is a step off in 103 and 104 images of two runs.
+
+The check itself was red with the game right, in every run of the VGA's in one place and one of three of the CGA's. It reads the guest before the image's end, where an
+image without a look is not counted yet: it allowed that image's steps, and not the odd step on top. It now
+takes off what is still owed and allows nothing. Its stage puts Turbo on between two images, which play never does: it counts
+the image that has ended first. And its look at the CGA's glass went by the colours of the last image it had JUDGED, not of
+the image before: the one or two wrong of 330 that it had in every run were that, and are none.
 
 ### 105.2 A spot on the bus's page
 

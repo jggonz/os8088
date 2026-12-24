@@ -379,6 +379,7 @@ ffe_props:
 ffk_real:
     cmp word [ffs_turbo], 0
     je .r
+.t:                             ; (they were Turbo's, whatever it is now: ffkw_pageq)
     shl ax, 1
     shl ax, 1
     add ax, [bx]

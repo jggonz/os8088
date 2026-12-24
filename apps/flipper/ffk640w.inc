@@ -402,8 +402,13 @@ ffkw_pageq:
     mov ax, cx
     xchg cx, [ffkw_t]
     sub ax, cx
+    mov bx, [ffs_turbo]         ; (the steps are of the Turbo there was as the image
+    xchg bx, [ffkw_tb]          ; began: scaled by what it is at the end, the image it
+    or bx, bx                   ; comes in or goes out in lost a step or won one, and
+    jz .rl                      ; a message with one left stands an image more)
     mov bx, ffk_rem + 2
-    call ffk_real
+    call ffk_real.t
+.rl:
     FSW_BLINK ffkw_blt          ; CX = the steps since the last image's
     ; the message that was up has so much less left
     cmp byte [ffkw_up], 0
@@ -922,6 +927,7 @@ ffkw_nq:    db 0
 ffkw_up:    db 0                ; the page is the message's
 ffkw_t:     dw 0                ; the model's clock, an image ago
 ffkw_blt:   dw 0
+ffkw_tb:    dw 0                ; [ffs_turbo], an image ago
 ffkw_turn:  dw 0                ; the turns' clock, 12 s round
 ffkw_ovt:   dw 0                ; the game's end's
 ffkw_score0: dw 0, 0            ; the score, the ball's KB and the ball as the last step
