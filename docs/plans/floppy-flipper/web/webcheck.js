@@ -589,6 +589,15 @@ const python = (f, ...a) => { const o = path.join(tmp, f + path.basename(a[0]) +
         await to(q, id);
         await q.locator("#auto").click(); await wait(q, 1500); s = await state(q);
         ok(s.robot && !s.show && s.t > 100, `${id}: the robot plays: ${s.t} steps`);
+        if (await q.evaluate(() => !!flip.game.enter)) {                            // ATTRACT, from a game that is on and stands still
+          const best = await q.evaluate(i => { flip.start(false); flip.tick(1 / 60); const g = flip.game, n = flip.best(i) + 5000; g.S.score = n; return n; }, id);
+          await q.locator("#pause").click(); await wait(q, 100); await q.locator("#attract").click(); await wait(q, 700);
+          const r = await q.evaluate(i => ({show: !!flip.game.show, robot: flip.game.robot, best: flip.best(i), on: document.getElementById("attract").getAttribute("aria-pressed")}), id), p = await state(q);
+          ok(r.show && r.robot && r.on === "true" && !p.paused && r.best === best, `${id}: Attract goes to the show from a game that is paused, and its score is kept: ${JSON.stringify(r)}`);
+          await q.keyboard.press("KeyX"); await wait(q, 300); s = await state(q);
+          ok(!s.robot && !s.show, `${id}: ...and a key plays`);
+          await q.locator("#auto").click(); await wait(q, 300);
+        } else ok(await q.locator("#attract").isHidden(), `${id}: no show yet, and no button for one`);
         await q.evaluate(() => scrollTo(0, 0)); const box = await q.locator("#view").boundingBox();
         ok(box.y >= 0 && box.y + box.height <= o.viewport.height, `its picture is ${Math.round(box.width)} by ${Math.round(box.height)}, all of it on the first screen`);
         if (size === "phone") {

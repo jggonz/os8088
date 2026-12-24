@@ -76,7 +76,7 @@ It calls `Flip.table(id, {...})` once with:
 | `busy()` | true while a clip is up: a name is not asked for until it is over |
 | `sound(...)` | set by the page. The game calls it with one of the messages below |
 | `tune()` | the messages that bring a sound just turned on to where the game is |
-| `enter()`, `show`, `showFor` | the show between games, if the table has one. `show` is truthy while it runs; the robot plays after `showFor` seconds of it (26 if it does not say) |
+| `enter()`, `show`, `showFor` | the show between games, if the table has one (and then the page's **Attract** button, which goes to it from anywhere). `show` is truthy while it runs; the robot plays after `showFor` seconds of it (26 if it does not say) |
 | `openHelp(keys)`, `closeHelp()`, `turnHelp(by)`, `help`, `paintTube(out)` | the help pages, if it has them; `paintTube` fills 320 x 200 and answers true while one is up. `keys` is `[[what, which keys], ...]`: draw those and nothing else about keys |
 
 The bits: 1 and 2 the flippers, 4 the table's own key, 8, 16 and 32 a nudge left, right and up.
