@@ -204,7 +204,7 @@ source, so they hold none.
 
 ### 6.1 Shape
 
-*(Section 93.2: a card's chunks are packed in GROUPS, one read each; only a group begins near a 1,024-byte boundary.)*
+*(Section 93.2: a card's chunks are packed in GROUPS, one read each. Section 102: nothing lies between them, the head's chunks are packed with the code, and some chunks are stored by columns.)*
 
 A **head** - header, directory and the small chunks - then each card's large
 chunks, contiguous, each starting on a 1,024-byte boundary and lying in the
@@ -5422,8 +5422,8 @@ Ported from the page the owner has played (`k640/page/kpage.js`: `say`, `tickPag
 objective and the status page by turns, four seconds and two; Turbo's page by turns
 with both; the bus's page with the ball on it; the bonus counting; at the game's end
 the score, the new best if it is one, the best. The clock is the model's steps, so a
-pause stops it. Turbo does not hurry it: four of its five steps are counted. The best
-score a table came with is 640,000.
+pause stops it. Turbo does not hurry it: four of its five steps are counted. No best
+score comes with the table (95.3).
 
 - **The clips are asked for by `ffs_clip`**, which says which clip a hold is for
   (`k640/MODEL.md` 3): a clip begins with its hold and ends with it, and a lost
@@ -6425,8 +6425,10 @@ words are looked at, both of `[ffn_on]`.
 letters. The spine writes them before `FFE_INIT` and reads them after the game
 (`FFE_HSP`, a word more in the engine's header; `[ffn_on]` is the byte behind them). So
 the engine knows the third best, and the spine need not know there was an entry.
-`[ffe_hi]`, the best score a table shows, starts as the first of them; a table that
-brings a best score of its own (640K: 640,000) has it put there, with no name.
+`[ffe_hi]`, the best score a table shows, starts as the first of them; no table
+brings one of its own. (640K did, 640,000: the window said NO SCORE YET until a game was
+over and BEST 640,000 after it, which the owner took for a fault, on 2026-12-24. Its page of
+the best says 640K IS ENOUGH from 640,000 up instead, and is not shown while there is no score.)
 
 **When a game ends** its score is held to the three. A better one goes in at its place
 AT ONCE, with the last name given (or A), so that a player who leaves in the middle of
@@ -6923,6 +6925,238 @@ arrows flip": 0 of 160 lost on either table on the VGA, the CGA and the Hercules
 (640K); 10 holds of each are let go in the first frame that begins after the key came up, as before; the
 vector is what it was after leaving.
 
+## 101. The ball at every refresh by itself, and the view by lines there (2026-12-23)
+
+The owner: "On 286+, or when the speed test shows us we could afford it on an 8088/8086, turn on
+'ball every refresh' - so the default setting for that should be auto", and "if the machine can
+afford it ... can we do cga/herc smooth scrolling on fast frames as well as slow moving ones?"
+
+### 101.1 The machines, measured
+
+`tests/flipper/ffrate.py`, a bench and no row: MartyPC, and 86Box machines it makes in a
+directory of its own (any CPU, clock and card). The bar is the flip's (99): the ball laid on a
+flipper, its key put down, six frames of two refreshes each, a frame late when it is over by half
+a refresh; eight places along each flipper. **640K in its dearest dress**: every card fitted, Turbo
+on. Then the replayed games (50), 756 frames. The fine scroll on; the sound as a machine
+with no card has it.
+
+**86Box against MartyPC** at 4.77 MHz, before the merge with 99: at every refresh 68 of 144 late in Event
+Horizon's flips on the CGA against 73, and on the OTI-037C 75 against 75 and 186 of 192 against 189. The
+window's test runs 8% quicker there (4,469 counts, 4,866): 86Box charges less for code full of
+memory. What is near a line is told with that in mind.
+
+@@TABLE@@
+
+**So "basically anything faster can" is right of a 286, and of an 8088 from 8 MHz with a CGA or a Hercules.
+It is not right of a 7.16 MHz 8088, by a little, nor of any 8088, 8086 or V20 under about
+10 MHz with a VGA**: there a refresh is a sixth shorter than the CGA's and the ball's box goes
+over the slot byte by byte. A V20 is worth an eighth, not the third its multiplies promise.
+Event Horizon alone holds on every one of these faster machines but for a frame or five in 144.
+
+**The bar taken**: at most one frame in fifty of a flip, on either table. An 8 MHz 8088 with a CGA has
+2 of 150, a 10 MHz one with the VGA 3 of 192, each in the dearest dress alone; the next machine down has 4% or
+more. At half refresh every machine faster than 4.77 MHz has none.
+
+### 101.2 The test
+
+`ffw_speed`, in the window's part (`ffshell.asm`), so that nothing of it is in memory in a game: sixteen
+rounds of a signed multiply, bytes put together, a jump and a call, timed on the PIT (`os88pit.inc`), the
+least of eight runs. A run is 4 ms on a 4.77 MHz 8088, all of it 35. It is run once a loading of that part,
+when the options are opened or Play is pressed. ONE multiply a round: the old test was mostly
+multiplies, and called a V20 at 8 MHz as quick as an 8088 at 10, which the game does not find.
+
+| counts, on 86Box (on a real machine some 8% more) | 4.77 MHz | 7.16 | 8 | 10 |
+|---|---|---|---|---|
+| 8088 | 4,469 (MartyPC: 4,866) | 2,944 | 2,594 | 2,062 |
+| V20 | 3,941 | 2,557 | 2,278 | 1,806 |
+| 8086; V30 | | | 2,462; 1,593 | |
+
+**The line** (`ffw_fastn`, one a card): 2,900 on the CGA and the Hercules, 2,260 on the VGA. **A 286 and
+up is not timed**: yes. The card itself is not timed. The slowest looked at, an IBM VGA's eight-bit
+timing, on the slowest 286: @@SLOWVGA@@
+
+### 101.3 The setting
+
+`FFY_SET` keeps the player's word: `FFS_RATE2` yes, `FFYO_HALF` no, neither: the machine's. An older
+file reads as it did: the tick was a yes, and no tick was "by the speed test".
+
+- **The box shows what will happen on this machine**, whoever chose it (`ffw_ball`).
+- A click is the player's yes or no; **a click back to what the machine would choose is the machine's
+  again**, and nothing is kept. So a disk carried to another machine keeps a choice that
+  meant something, and no other.
+- Another control's click leaves the kept word as it is, a yes on a machine that would say yes too.
+- Play: the window answers with the rate (`FFSB_RATE`), and the engine is told it in `FFL_SET` as ever.
+- Keys 1 and 2 in a game are as they were, and are not kept.
+
+A greyed Fine scroll box (a VGA) no longer takes the setting off the record.
+
+### 101.4 The view by lines
+
+At every refresh the view moved every refresh already, but in whole rows: its slowest speeds were
+2 lines a refresh on the CGA and 4 on the Hercules, twice what they are at half refresh, and attract's
+pan moved a row in one refresh and stood in the next. With the fine scroll on, `FFP_CAM3`:
+
+| lines a refresh | the four speeds | top, up and down | a place is brought to |
+|---|---|---|---|
+| CGA, fine off / on | 2, 2, 4, 8 / **1, 2, 4, 8** | 8, 12 / the same | 2 / **1** |
+| Hercules | 4, 4, 8, 16 / **2, 4, 8, 14** | 16 / **14** | 4 / **2** |
+
+The rule (49, `sim/CAMERA.md`) is as it was; `FFPC_ROW` is what its steps 3 and 9 round to. The start address
+and R5 land together in `FFV_FLIP`, as ever, and the modules take any line (65). The ball in view:
+120,000 images of the model's autoplay, never out of it on the CGA; on the Hercules 21 images, one ball let go by
+the finale (94), where the rows' speeds have 18.
+
+- A view between two rows is this setting's alone: a key that ends it (1, S) puts the view on its row.
+- Attract's pan is half a row in each of a frame's two images, the same speed.
+- With the fine scroll off, and on the VGA in play, nothing is other than it was.
+
+### 101.5 Half refresh with time to spare
+
+The Hercules's chase, 28 lines, was not halved (67.2): a 4.77 MHz machine has not the time. A machine whose
+test is 3,500 counts or fewer and which plays at half refresh all the same is told (`FFYO_QUICK`), and there every
+step may be halved; the clock still says when (`ffe_half`). A 7.16 MHz 8088 with a Hercules: 0 of 156 and 0 of
+756 late with it. **Since the ring's rows are written ahead (90) even 4.77 MHz halves 100 of 120 steps
+with it, for 53 without**, and no frame of Event Horizon late for it; 640K's flips have 20 of 156 late for 15,
+so its play is left as it was. For the owner, if the look is wanted there.
+
+### 101.6 The normals at every refresh
+
+The faces' normals (37) are made in the wait that samples the Shifts (92.3), which is half refresh's alone.
+**At every refresh on a VGA they were never made**, and every strike of the game paid the long way. `ffe_nwait` makes
+them now in what an image has left before its present, at every refresh, on any card.
+
+### 101.7 The checks, and what it takes
+
+- `ffauto.py` (`flipper-auto-rate-*`): the window's test, the box for a count at the line and one past it, a
+  286, the record's three words with the machine's two and what a click and a click back make of each,
+  the file, and the rate and half-steps of the game that begins.
+- `ffe12.py --every` (`flipper-every-refresh-*`; 640K: `ffk2.py --halves-every`): every finished frame at
+  every refresh against the table, and every image's line against `ffcam.py`. Broken on purpose: R5 left
+  alone, 485 of 496 images wrong on the CGA and 379 on the Hercules; the slowest speed a row again, seen by the steps.
+- `ffe12.py --quick` (`flipper-chase-halved-herc`).
+
+@@SIZES@@
+
+**Not run**: any real machine; an EGA (it has no fine scroll and the CGA's line); kern_mega, where a 286 is not
+timed and the rest is data.
+
+## 102. The disk: a table's file made smaller (2026-12-23)
+
+The 360KB floppies stood at 350 and 351 clusters of 354 (102.5 has them now). The bytes in memory at the first frame
+are what they were on every card; only how the file holds them has changed. `FF_ABI` is 16: a
+package from before does not list a file of this shape, nor this one a file from before.
+
+### 102.1 The head is packed with the code
+
+The header and the directory alone stand as they are. **The head's small chunks and the table's
+code are one LZ4 stream**, `FFC_CODE`, straight behind the directory: unpacked it is the code
+(`FFD_A` bytes, even), then every inline chunk as the head has it. An inline entry's offset and
+`FFT_HEADLEN` still speak of the head as it is IN MEMORY - header, directory, chunks - so nothing
+that reads a head there has changed: `ff_table` puts the chunks behind the directory and
+`ffl_v_head` packs what this card reads as before. `FFT_SUM` covers the header and the directory;
+the chunks are covered by the stream's own sum.
+
+### 102.2 Groups touch
+
+A group (93.2) was known by the gap before it: a kilobyte or so each, and up to six clusters more to
+begin some on a cylinder. **`FFDF_GROUP` in a directory entry says a group begins there**, and nothing
+lies between two groups. A group begins inside a cluster, so that cluster is read twice when one card
+reads both. The help pages and the window's pictures lie between the cards' runs, where they put the
+most groups on a cylinder's beginning (`tools/fftable.py laid` tries every order); each may begin
+inside a cluster too, and `ff_rdchunk` and `ff_shpic` step over what lies before it.
+
+### 102.3 Turned chunks
+
+A picture, a pose or a ball's frames pack an eighth to a third smaller by COLUMNS than by rows. A chunk
+whose `FFD_FLAGS` has bits 3 to 7 begins with a LIST, of as many bytes as those bits are worth
+(`flags & 0F8h`; `FFD_ULEN` is without it), four bytes a record: byte W, byte N, word H. N boxes, each W
+bytes by H rows, stand there a column after a column; W = 0 is H bytes as they are, and a record of
+zeros is nothing. `ffl_v_turn` puts them back: the chunk is unpacked at the staging buffer's front and
+written from there to where it lives, 21 clocks a byte, 12 for what is not turned. It writes no byte
+past `FFD_ULEN`.
+
+The ring cards' pictures are always turned (80 bytes by a band's lines, the cover behind them as it
+is). **The rest only where it is worth its time**: `tools/fftable.py grouped` weighs what a turned
+chunk costs a launch (`turn_secs`) against the bytes and the reading it saves, at 20KB for a second
+(the owner, 2026-12-23), with every order of the file. As it falls now:
+
+| | turned | not worth it |
+|---|---|---|
+| every table | the ring cards' pictures; the VGA's roll frames, ONE box of 168 x 128: a pixel's place after another and not a frame after another | the CGA's raw ball frames |
+| Event Horizon | the CGA's poses | the Hercules's ball and poses: with them its own chunks are one read more |
+| 640K | the Hercules's ball and its flippers (behind the regions grid) | both cards' poses |
+| ESCAPEMENT | the Hercules's ball and poses | the CGA's poses |
+
+What packs worse by columns, and is not offered: the VGA's bands and poses, the collision maps, the
+ball's shapes and the flippers' lists.
+
+### 102.4 Where a group is read
+
+**On a CGA and a Hercules the staging buffer is the FIRST MAP'S claim**, not the picture's: the map
+is the last chunk read and is unpacked in its place, and what is turned needs a place it does not live
+in. So each of the two reads its own chunks first, and then what every card reads, which ends in the
+map. The raw ball frames wait where the picture will be, the Hercules's where its second band will. No claim more, and none bigger but the first map's by a kilobyte. The VGA has its own buffer still, and reads its balls after what every card reads.
+
+**A launch that finds its memory in pieces begins again, once** (`ff_launch`). `ff_memory` counts what
+is free, not how it lies: on a 640KB Hercules machine with both tables on a disk, Event Horizon after
+640K was refused with "Needs 358K of free memory: has 403K", its last claim of 62.5KB having no hole over
+54. Everything is given back, the window's part and the video module with it, and the load runs once
+more, 9 s longer. That launch does not come to it: the picture's claim keeps the kilobyte of slack it had, which
+keeps it out of the hole the last claim wants. `flipper-turns-herc` is the row; with the slack
+taken out it takes 22.9 s for 13.1.
+
+### 102.5 Measured
+
+Guest seconds, MartyPC, a 360KB floppy, Enter to the first frame, by `tests/flipper/ffload.py`; one run
+each (two of one build differ by up to 0.2, and by the place of the file's runs on the disk's cylinders, which moves
+with every byte of its code, up to 0.5), the VGA's unpacking and turning floors. "Ready" is 24 s after the window came up.
+
+| before (842937af5) / now | at once | ready | int 13h calls, ready |
+|---|---|---|---|
+| Event Horizon, VGA | 21.8 / 20.9 | 16.0 / 15.9 | 21 / 21 |
+| CGA | 14.7 / 14.3 | 9.2 / 9.1 | 13 / 13 |
+| Hercules | 17.4 / 16.8 | 11.6 / 11.3 | 16 / 15 |
+| 640K, VGA | 22.9 / 22.9 | 16.9 / 17.3 | 22 / 23 |
+| CGA | 13.6 / 12.7 | 7.7 / 7.7 | 11 / 11 |
+| Hercules | 15.9 / 15.5 | 9.5 / 9.5 | 13 / 11 |
+| ESCAPEMENT, VGA | 20.4 / 20.4 | 15.7 / 16.1 | 20 / 22 |
+| CGA | 11.7 / 9.4 | 6.7 / 5.7 | 10 / 8 |
+| Hercules | 13.9 / 12.3 | 8.8 / 7.8 | 14 / 9 |
+
+| clusters of 354 on the 360KB disk | Event Horizon | 640K | ESCAPEMENT |
+|---|---|---|---|
+| before this section | 350 | 351 | |
+| the head packed with the code (102.1) | 341 | 343 | |
+| groups touch (102.2) | 332 | 332 | |
+| turned chunks (102.3) | 317 | 315 | |
+| 842937af5 without this section / with it | 351 / **319** | 352 / **317** | 346 / **309** |
+
+ESCAPEMENT's file goes through all of it with nothing said in `tools/ffesc.py`. A table whose `flip_store` has more in it than
+its sprites' boxes says which boxes they are (`pose_boxes`, as 640K does); wrong ones only pack worse. The
+game wants one cluster free, for `FLIPPER.CFG`.
+
+`ffl_turn` alone: a CGA's picture 0.27 s, a Hercules's 0.44, 640K's two VGA balls 0.41.
+
+**Every byte a launch loads is what it was**: `ffload.py --save` on the build before and `--against` on this
+one, three tables on three cards, 206,626 to 487,358 bytes each - the head's chunks, the code as linked, the maps, the sound,
+the clips, the balls as shifted, the poses, the picture, the VGA's four planes. They are compared at
+`ff_main.start`: from `FFE_INIT` on attract runs by the clock, and one build differs from itself.
+
+**A read that does not follow the last MOVES the cursor** (SPEC.md 18.4.8.2) where it was zeroed: the
+kernel then looked the file up by its name again, the root directory's first sector, 0.3 s a time.
+
+### 102.6 Offered, and not built
+
+| | off each file | costs |
+|---|---|---|
+| `FFC_TRIG`'s sines are one quarter's mirrored: 257 of the 1,024 stored | 1.5KB | 45 bytes of the spine, some 10 ms |
+| the window's VGA picture by columns | 1.1KB | the shell's buffer has no room to turn it in |
+| Event Horizon's songs eh1, eh2 and eh4, which nothing asks for | 2.2KB (that file), 3.7KB of memory | the music agent's candidates go |
+| `FFC_PATH`, the scripted path | 0.3KB | the T key and `ffe1.py` use it |
+| 640K's 12,000 bytes of regions are there twice (the VGA's, the CGA's) | 0.7KB | one copy for all is unpacked by the Hercules for nothing, 0.13 s |
+| a search four times as deep in `os88lz.py` | 0.6KB | 45 s of every build |
+| the package LZB again (93.3) | 7 to 9KB of `FLIPPER.O88` | 1 s of a launch at once: by the owner's measure, not worth it |
+
 ## 103. Turbo's flips (2026-12-24)
 
 A strike's step is 16k to 20k clocks and Turbo wants five a frame: 80k and more, where an image that
@@ -7125,118 +7359,3 @@ the answer, not what an image costs.
 
 Memory a launch claims at its most, KB, all of it / as `NEEDKB` counts it (93.6): VGA 295 / 216,
 CGA 317.5 / 238, Hercules 371.5 / 321.
-
-## 101. The ball at every refresh by itself, and the view by lines there (2026-12-23)
-
-The owner: "On 286+, or when the speed test shows us we could afford it on an 8088/8086, turn on
-'ball every refresh' - so the default setting for that should be auto", and "if the machine can
-afford it ... can we do cga/herc smooth scrolling on fast frames as well as slow moving ones?"
-
-### 101.1 The machines, measured
-
-`tests/flipper/ffrate.py`, a bench and no row: MartyPC, and 86Box machines it makes in a
-directory of its own (any CPU, clock and card). The bar is the flip's (99): the ball laid on a
-flipper, its key put down, six frames of two refreshes each, a frame late when it is over by half
-a refresh; eight places along each flipper. **640K in its dearest dress**: every card fitted, Turbo
-on. Then the replayed games (50), 756 frames. The fine scroll on; the sound as a machine
-with no card has it.
-
-**86Box against MartyPC** at 4.77 MHz, before the merge with 99: at every refresh 68 of 144 late in Event
-Horizon's flips on the CGA against 73, and on the OTI-037C 75 against 75 and 186 of 192 against 189. The
-window's test runs 8% quicker there (4,469 counts, 4,866): 86Box charges less for code full of
-memory. What is near a line is told with that in mind.
-
-@@TABLE@@
-
-**So "basically anything faster can" is right of a 286, and of an 8088 from 8 MHz with a CGA or a Hercules.
-It is not right of a 7.16 MHz 8088, by a little, nor of any 8088, 8086 or V20 under about
-10 MHz with a VGA**: there a refresh is a sixth shorter than the CGA's and the ball's box goes
-over the slot byte by byte. A V20 is worth an eighth, not the third its multiplies promise.
-Event Horizon alone holds on every one of these faster machines but for a frame or five in 144.
-
-**The bar taken**: at most one frame in fifty of a flip, on either table. An 8 MHz 8088 with a CGA has
-2 of 150, a 10 MHz one with the VGA 3 of 192, each in the dearest dress alone; the next machine down has 4% or
-more. At half refresh every machine faster than 4.77 MHz has none.
-
-### 101.2 The test
-
-`ffw_speed`, in the window's part (`ffshell.asm`), so that nothing of it is in memory in a game: sixteen
-rounds of a signed multiply, bytes put together, a jump and a call, timed on the PIT (`os88pit.inc`), the
-least of eight runs. A run is 4 ms on a 4.77 MHz 8088, all of it 35. It is run once a loading of that part,
-when the options are opened or Play is pressed. ONE multiply a round: the old test was mostly
-multiplies, and called a V20 at 8 MHz as quick as an 8088 at 10, which the game does not find.
-
-| counts, on 86Box (on a real machine some 8% more) | 4.77 MHz | 7.16 | 8 | 10 |
-|---|---|---|---|---|
-| 8088 | 4,469 (MartyPC: 4,866) | 2,944 | 2,594 | 2,062 |
-| V20 | 3,941 | 2,557 | 2,278 | 1,806 |
-| 8086; V30 | | | 2,462; 1,593 | |
-
-**The line** (`ffw_fastn`, one a card): 2,900 on the CGA and the Hercules, 2,260 on the VGA. **A 286 and
-up is not timed**: yes. The card itself is not timed. The slowest looked at, an IBM VGA's eight-bit
-timing, on the slowest 286: @@SLOWVGA@@
-
-### 101.3 The setting
-
-`FFY_SET` keeps the player's word: `FFS_RATE2` yes, `FFYO_HALF` no, neither: the machine's. An older
-file reads as it did: the tick was a yes, and no tick was "by the speed test".
-
-- **The box shows what will happen on this machine**, whoever chose it (`ffw_ball`).
-- A click is the player's yes or no; **a click back to what the machine would choose is the machine's
-  again**, and nothing is kept. So a disk carried to another machine keeps a choice that
-  meant something, and no other.
-- Another control's click leaves the kept word as it is, a yes on a machine that would say yes too.
-- Play: the window answers with the rate (`FFSB_RATE`), and the engine is told it in `FFL_SET` as ever.
-- Keys 1 and 2 in a game are as they were, and are not kept.
-
-A greyed Fine scroll box (a VGA) no longer takes the setting off the record.
-
-### 101.4 The view by lines
-
-At every refresh the view moved every refresh already, but in whole rows: its slowest speeds were
-2 lines a refresh on the CGA and 4 on the Hercules, twice what they are at half refresh, and attract's
-pan moved a row in one refresh and stood in the next. With the fine scroll on, `FFP_CAM3`:
-
-| lines a refresh | the four speeds | top, up and down | a place is brought to |
-|---|---|---|---|
-| CGA, fine off / on | 2, 2, 4, 8 / **1, 2, 4, 8** | 8, 12 / the same | 2 / **1** |
-| Hercules | 4, 4, 8, 16 / **2, 4, 8, 14** | 16 / **14** | 4 / **2** |
-
-The rule (49, `sim/CAMERA.md`) is as it was; `FFPC_ROW` is what its steps 3 and 9 round to. The start address
-and R5 land together in `FFV_FLIP`, as ever, and the modules take any line (65). The ball in view:
-120,000 images of the model's autoplay, never out of it on the CGA; on the Hercules 21 images, one ball let go by
-the finale (94), where the rows' speeds have 18.
-
-- A view between two rows is this setting's alone: a key that ends it (1, S) puts the view on its row.
-- Attract's pan is half a row in each of a frame's two images, the same speed.
-- With the fine scroll off, and on the VGA in play, nothing is other than it was.
-
-### 101.5 Half refresh with time to spare
-
-The Hercules's chase, 28 lines, was not halved (67.2): a 4.77 MHz machine has not the time. A machine whose
-test is 3,500 counts or fewer and which plays at half refresh all the same is told (`FFYO_QUICK`), and there every
-step may be halved; the clock still says when (`ffe_half`). A 7.16 MHz 8088 with a Hercules: 0 of 156 and 0 of
-756 late with it. **Since the ring's rows are written ahead (90) even 4.77 MHz halves 100 of 120 steps
-with it, for 53 without**, and no frame of Event Horizon late for it; 640K's flips have 20 of 156 late for 15,
-so its play is left as it was. For the owner, if the look is wanted there.
-
-### 101.6 The normals at every refresh
-
-The faces' normals (37) are made in the wait that samples the Shifts (92.3), which is half refresh's alone.
-**At every refresh on a VGA they were never made**, and every strike of the game paid the long way. `ffe_nwait` makes
-them now in what an image has left before its present, at every refresh, on any card.
-
-### 101.7 The checks, and what it takes
-
-- `ffauto.py` (`flipper-auto-rate-*`): the window's test, the box for a count at the line and one past it, a
-  286, the record's three words with the machine's two and what a click and a click back make of each,
-  the file, and the rate and half-steps of the game that begins.
-- `ffe12.py --every` (`flipper-every-refresh-*`; 640K: `ffk2.py --halves-every`): every finished frame at
-  every refresh against the table, and every image's line against `ffcam.py`. Broken on purpose: R5 left
-  alone, 485 of 496 images wrong on the CGA and 379 on the Hercules; the slowest speed a row again, seen by the steps.
-- `ffe12.py --quick` (`flipper-chase-halved-herc`).
-
-@@SIZES@@
-
-**Not run**: any real machine; an EGA (it has no fine scroll and the CGA's line); kern_mega, where a 286 is not
-timed and the rest is data.
