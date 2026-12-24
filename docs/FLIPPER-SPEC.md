@@ -7534,67 +7534,6 @@ as long as it stood there. `ffv_leave` now asks for the display's rows too; one 
 `ffe9.py --half` stages it (the view a row up and back while a page is kept back): 24 of 32 looks
 wrong on the Hercules and 16 on the CGA before, on this section's build and, on the Hercules, on the tip without it; none now.
 
-### 105.4 The ball's two boxes, when they meet (the CGA and the Hercules)
-
-640K's played game had one wrong image of 1,199 in about one run in four: two of the ball's pixels
-gone. `FFV_BALLC` makes one box of the ball's old place and its new one when they meet, unless the
-box round both is no buffer's: 12 bytes by 24 rows. Then it makes two and wrote the upper one first,
-as it does for two that are apart. A blur frame that has gone six addresses left from an odd one
-shares a word with its old place and the union is 14 bytes. The old place's box, written second, put
-the table back over what the ball has in that word.
-
-When they meet the old one is written first, whichever is the upper; the test for a box near the
-view's top looks at the higher of the two. 16 bytes a module. `ffocc.py --check` (`flipper-cover-cga`,
-`-herc`) gives every blur frame such a step: with the old order 26 of 27 images are wrong on the CGA
-and 33 of 35 on the Hercules, with the new none.
-
-### 105.5 A chase has the time (the Hercules)
-
-`flipper-displays-herc` was red after the pause: ten images with line A of the upper display wrong as
-the view came to it, eight to nine further before all was written. Every part of every image of
-that game was timed (1,847 images; the base of this work, one run). An image in which the view moves two
-rows or more (456 of them) has **73k clocks** left before its sync in the median, less the late pass's
-margin, and 58k at the lower quarter. Section 55's chase had none: section 90 has made the rows cheap
-since. What was left went to rows ahead (90.1), 16k to 59k clocks an image, while the line stood.
-
-Two causes, and both are rules that had outlived their reason or never had one:
-
-- **`FFV_DLATE` wrote nothing of the display shown when the view moved two rows or more**, whatever the
-  time. It does now, on the Hercules. A line goes when what is left covers it at the module's price,
-  292 clocks a unit (`ffv_dbud`), which has the glass's part in it: 35k clocks for a line of words that
-  takes about 15k in the picture and 11k on the glass, in the next image. So the price is the reserve and
-  there is no other. Nothing is forced.
-- **The display out of view was written a dot row at a time.** The words changed as the view set off, one
-  row of line A was written, and three images later that line came into view half made. What the check
-  called wrong was the mixture: the old line, whole, is let stand a second. Now a line there is begun
-  only when all of it fits (`fd_write2` with `FD_WHOLE2`), at half the price, as none of it goes to
-  a glass. Section 48's rule now holds for a line that comes into view.
-
-A look at rows of which nothing fits was 5k clocks a display and was taken in every such image. What
-the least of them needs is kept, and with less than that and no new row there is no look.
-
-**The CGA keeps the old rules**: its row holds, and `--half` below finds nothing there.
-
-**The check**: `ffe9.py --half` (`flipper-lines-arrive-herc`). A game paused as the ball goes up the lane, and
-resumed, twenty times, with time for the displays in one image of the way alone, more or less of it.
-Whatever a line in view says, it must be the line of one canvas the model has held. Without the second mend
-2 or 3 images are mixtures, in each of three runs; with it none.
-
-### 105.6 What is owed is paid top down (the CGA and the Hercules)
-
-`flipper-played-herc` was red in five runs of ten, always at EVERY refresh and in an image that ran late; at
-half refresh, which a 4.77 MHz machine plays by itself (101), it had no wrong image. After the sync the
-sprites went first, in the beam's order (90.6), then the display's rows, and the ball after both unless
-ALL of it began below the ball (52). In the image that was timed a display above two flippers was paid
-40k clocks after the sync, and the beam had passed it.
-
-`ffv_posew` now takes everything in one order. The display's rows go before the first sprite that begins
-below them. The ball's boxes go as soon as all that is left begins below them, which is section 52's
-rule asked before each sprite and not once.
-
-**The VGA pays as 52 had it**: its sprites, and the ball before them only if it is wholly above them all
-(`ffvga.asm`, `FFV_BALLW`). Its display's rows go down before the sync and are not in it. Not changed.
-
 ## 106. 640K's drive: a disk read with the door shut (2026-12-24)
 
 **What was wrong.** A pose is its box's whole rectangle. The disk's box went to x 44 and the door has 37 to 42, which
