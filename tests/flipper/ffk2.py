@@ -270,7 +270,7 @@ def frames(card):
     ffe2.frames(card)
 
 
-def halves(card, images=256):
+def halves(card, images=256, every=False):
     """THE SCROLL IN HALF-STEPS on this table (FLIPPER-SPEC 67): ffe12.py's look
     at the finished frame of every refresh, over this table's own game - with the
     loose things and the second box of the ball over them."""
@@ -309,7 +309,7 @@ def halves(card, images=256):
             return 0
         return w
     ffe2.boot, ffe2.normals, ffe1.Game, ffe1.Picture, ffe12.Glass.wrong = boot, normals, HGame, HPicture, wrong
-    ok = ffe12.run(card, images, 0, attract=False)
+    ok = (ffe12.every if every else ffe12.run)(card, images, 0, attract=False)      # (every: FLIPPER-SPEC 101.4)
     print("     a loose thing that moved, its lines behind the beam for a refresh: %d image(s)" % len(late))
     return ok and len(late) <= 4
 
@@ -1264,6 +1264,7 @@ if __name__ == "__main__":
     ap.add_argument("--steps", type=int, default=0)
     ap.add_argument("--cost", action="store_true")
     ap.add_argument("--halves", action="store_true", help="the scroll in half-steps, every refresh's frame (cga, herc)")
+    ap.add_argument("--halves-every", action="store_true", help="...and the view by lines at every refresh (FLIPPER-SPEC 101.4)")
     ap.add_argument("--pages", action="store_true", help="the help pages against their reference")
     ap.add_argument("--played", type=int, nargs="?", const=600, default=0, metavar="IMAGES",
                     help="the shipped engine (build/), played: each frame against the picture")
@@ -1283,6 +1284,9 @@ if __name__ == "__main__":
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         sys.exit(0 if all([looks(c) if a.looks else staged(c) if a.chips else played(c, a.played, seed=a.hand) for c in a.cards]) else 1)
     build()
+    if a.halves_every:
+        ffe1.OUT.mkdir(parents=True, exist_ok=True)
+        sys.exit(0 if all([halves(c, every=True) for c in a.cards]) else 1)
     if a.halves or a.pages:
         ffe1.OUT.mkdir(parents=True, exist_ok=True)
         sys.exit(0 if all([(halves if a.halves else pages)(c) for c in a.cards]) else 1)

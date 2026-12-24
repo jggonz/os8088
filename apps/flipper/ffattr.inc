@@ -281,8 +281,8 @@ ffa_image:
     ret
 .on:
     mov byte [ffe_hide], 1
-    cmp byte [ffe_field], 0     ; (once a FRAME, whatever the ball's rate)
-    jne .done
+    cmp byte [ffe_field], 0     ; (once a FRAME, whatever the ball's rate...
+    jne .second
     test byte [ffe_set], FFS_STILL
     jnz .done
     inc word [ffa_at]
@@ -298,6 +298,15 @@ ffa_image:
 .done:
     stc
     ret
+.second:                        ; ...but the view, by half as much an image, where every
+    cmp word [ffa_hold], 0      ; refresh has a line of its own: FLIPPER-SPEC 101.4)
+    jne .done
+    mov al, [ffe_set]
+    and al, FFS_STILL | FFS_RATE2 | FFS_FINE
+    cmp al, FFS_RATE2 | FFS_FINE
+    jne .done
+    call ffa_cam
+    jmp short .done
 
 ; -----------------------------------------------------------------------------
 ; ffa_cam - THE VIEW, one image (ATTRACT.md step 3). Leaving for a game: THE
@@ -307,10 +316,19 @@ ffa_image:
 ; begins. Else a rest counts down; else one step of the card's first speed
 ; (one scroll row an image on every card: FLIPPER-SPEC 65),
 ; and at an end the view stands on it, turns and rests half a second. There
-; is no easing: every step is one row. Clobbers AX, BX, CX, DX, DI
+; is no easing: every step is one row. (At every refresh with the fine scroll,
+; half a row, and half the speed, on each of a frame's two.) Clobbers AX, BX,
+; CX, DX, SI, DI
 ; -----------------------------------------------------------------------------
 ffa_cam:
     mov bx, [ffe_l + FFL_DESC]
+    lea si, [bx + FFP_CAM1]
+    mov al, [ffe_set]
+    and al, FFS_RATE2 | FFS_FINE
+    cmp al, FFS_RATE2 | FFS_FINE
+    jne .sp
+    lea si, [bx + FFP_CAM3]
+.sp:
     cmp byte [ffa_leave], 0
     jne .leave
     cmp word [ffa_hold], 0
@@ -318,7 +336,7 @@ ffa_cam:
     dec word [ffa_hold]
     ret
 .mv:
-    mov ax, [bx + FFP_CAM1 + FFPC_S]
+    mov ax, [si + FFPC_S]
     cmp byte [ffa_dir], 0
     jg .dn
     neg ax
@@ -346,10 +364,10 @@ ffa_cam:
     mov cx, ax
     sub cx, [ffe_cam]
     jz ffa_begin
-    mov ax, [bx + FFP_CAM1 + FFPC_DN]
+    mov ax, [si + FFPC_DN]
     jns .l1                     ; (SUB's flags: MOV keeps them)
     neg cx
-    mov ax, [bx + FFP_CAM1 + FFPC_UP]
+    mov ax, [si + FFPC_UP]
     cmp ax, cx
     jbe .l0
     mov ax, cx
@@ -392,8 +410,8 @@ ffa_begin:
     ret
 
 ; ffa_target - AX = where the view goes to show the plunger: the camera's
-; rule 3 for its rest line (ffe_zone). BX = the card's FFC_DESC, kept.
-; Clobbers CX, DX, DI
+; rule 3 for its rest line (ffe_zone). BX = the card's FFC_DESC, SI = the
+; speeds, both kept. Clobbers CX, DX, DI
 ffa_target:
     call [ffth + FFTH_ATARGET]
     call ffe_yline

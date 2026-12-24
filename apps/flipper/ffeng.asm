@@ -91,8 +91,12 @@ ffe_v_init:
     mov cx, FFK_SIZE / 2
     rep movsw
     pop ds
-    mov al, [ffe_l + FFL_SET]
+    mov ax, [ffe_l + FFL_SET]
     mov [ffe_set], al
+    test ah, FFYO_QUICK         ; a machine with time to spare at half refresh halves
+    jz .slow                    ; the chase too (FLIPPER-SPEC 101.5)
+    mov word [ffe_k + FFK_HMAX], 7FFFh
+.slow:
     xor ax, ax
     mov di, ffe_z0              ; every counter and the camera's state
     mov cx, (ffe_z1 - ffe_z0) / 2
@@ -209,7 +213,6 @@ ffe_v_init:
     call [ffth + FFTH_INIT]     ; ...and what the table makes of them
     call ffp_setup
     call ffp_reset
-    call ffe_speed              ; (the ball's rate, by this machine's speed)
     mov si, [ffe_l + FFL_PATH]  ; the path: its pole, its first segment
     mov ax, [si + FFA_POLE]
     mov [ffe_px], ax
@@ -259,12 +262,13 @@ ffe_v_frame:
     pop es
 ..@ffe_t_keys:
 %ifdef FF_TEST
-    cmp byte [ffe_tgo], 0       ; the test build: a batch of the model's steps
-    je .notest                  ; from the host's inputs, and nothing drawn...
-    cmp byte [ffe_tgo], 3       ; (...or a replay through the real frame,
-    je .notest                  ; which holds still at its script's end)
-    cmp byte [ffe_tgo], 4
-    je .thold
+    mov al, [ffe_tgo]           ; the test build: a batch of the model's steps
+    or al, al                   ; from the host's inputs, and nothing drawn...
+    jz .notest
+    cmp al, 3                   ; (...or a replay through the real frame,
+    je .notest                  ; which holds still at its script's end. READ ONCE:
+    cmp al, 4                   ; the host writes it whenever it likes, and a 3 that
+    je .thold                   ; came between two looks was a batch over the log's end)
     call ffe_tbatch
 .thold:
     ; (A HOLD KEEPS THE FRAME'S CLOCK: it waits a rise and makes that the
@@ -434,7 +438,7 @@ ffe_v_frame:
 .w:
     mov [ffe_cliw], al
     test byte [ffe_set], FFS_RATE2 | FFS_PATH
-    jnz .w2                     ; (half refresh, the game: the Shifts sampled
+    jnz .wevery                 ; (half refresh, the game: the Shifts sampled
     cmp byte [ffe_wcn], 0       ; in the wait - unless the wheel has spent it,
     jne .w2                     ; or the displays have (they sample as they
     cmp byte [ffe_dlw], 0       ; go), or ffe_passed's count says there is
@@ -445,6 +449,9 @@ ffe_v_frame:
     mov ax, [ffe_k + FFK_REFP]  ; (after the first rise: a refresh has gone)
 .w1:
     call ffe_kwait
+    jmp short .w2
+.wevery:
+    call ffe_nwait
 .w2:
     test byte [ffe_k + FFK_FLAGS], FFKF_PRE
     jz .w3
@@ -1691,62 +1698,6 @@ ffe_fmt:
     xor ch, ch
     ret
 
-; -----------------------------------------------------------------------------
-; ffe_speed - THE START-UP SPEED TEST (FLIPPER-SPEC 17). A fixed piece of the
-; strike's own arithmetic - a direction, its normal, two signed multiplies
-; and a rounding, 64 times - timed on the PIT, the least of three runs (a
-; tick's interrupt lengthens one). [ffe_cal] is that time in PIT counts. The
-; ball goes to EVERY REFRESH only on a machine that does it in FFE_FAST
-; counts or fewer; keys 1 and 2 still choose either. Clobbers everything
-; but DS
-; -----------------------------------------------------------------------------
-FFE_FAST    equ 11300           ; 1.8 x a 4.77 MHz 8088 (20,357): FLIPPER-SPEC 17
-ffe_speed:
-    mov word [ffe_cal], 0FFFFh
-    mov byte [ffe_caln], 3
-.run:
-    call ffe_clk
-    mov si, [ffe_pitl]
-    mov di, [ffe_subs]
-    mov cx, 64
-.w:
-    push cx
-    push si
-    push di
-    mov ax, cx
-    mov dx, 37
-    sub dx, cx
-    call ffp_dir64
-    call ffp_norm
-    mov ax, [ffp_nx]
-    imul word [ffp_nx]
-    mov bx, ax
-    mov cx, dx
-    mov ax, [ffp_ny]
-    imul word [ffp_ny]
-    add ax, bx
-    adc dx, cx
-    call ffp_r14
-    pop di
-    pop si
-    pop cx
-    loop .w
-    call ffe_clk
-    cmp di, [ffe_subs]
-    jne .next                   ; (a tick went by: not this run)
-    sub si, [ffe_pitl]          ; (the count runs DOWN)
-    cmp si, [ffe_cal]
-    jae .next
-    mov [ffe_cal], si
-.next:
-    dec byte [ffe_caln]
-    jnz .run
-    cmp word [ffe_cal], FFE_FAST
-    ja .r
-    or byte [ffe_set], FFS_RATE2
-.r:
-    ret
-
 ; ffe_vout - spin until the card is NOT in its vertical retrace (bounded, as
 ; ffe_vr). After the first rise of a half-refresh frame the card is still in
 ; that retrace, and a start address written there would show a refresh before
@@ -2011,6 +1962,21 @@ ffe_kwait:
     ja .l
     ret
 
+; ffe_nwait - AT EVERY REFRESH no wait samples the Shifts, and the one that does is
+; where the faces' normals are made (92.3): they are made here, in what the image has
+; left (FLIPPER-SPEC 101.6). All there: two compares. Clobbers all but DS, ES
+ffe_nwait:
+    mov ax, [ffp_nfi]
+    cmp ax, [ffe_nfl2]
+    jae .r
+    call ffe_dtime
+    or ax, ax
+    jz .r
+    call ffp_nfill
+    jmp short ffe_nwait
+.r:
+    ret
+
 ; ffe_ksamp - the spine's key sampler (FFL_KCB): the Shifts held NOW are
 ; remembered for the next frame's keys. Keeps every register
 ffe_ksamp:
@@ -2110,6 +2076,15 @@ ffe_keys:
     xor ah, FFS_PATH
 .k7:
     mov [ffe_set], ah
+    mov cl, ah                  ; (a view between two rows is every refresh's with the
+    not cl                      ; fine scroll, and no other setting's: FLIPPER-SPEC 101.4)
+    test cl, FFS_RATE2 | FFS_FINE
+    jz .kr
+    mov bx, [ffe_l + FFL_DESC]
+    mov cx, [bx + FFP_ROWL]
+    neg cx
+    and [ffe_cam], cx
+.kr:
     test al, 16                 ; P: THE PAUSE (FLIPPER-SPEC 21). No step is
     jz .none                    ; taken while FFS_STILL stands, so the model's
     mov al, FFX_PAUSE           ; clock - and every clock read off it: the
@@ -3017,15 +2992,16 @@ ffe_yline:
     mov ax, cx
     ret
 
-; ffe_zone - DI = a line, BX = the card's FFC_DESC: AX = the line the view
+; ffe_zone - DI = a line, BX = the card's FFC_DESC, SI = the speeds in force
+; (FFPC_*): AX = the line the view
 ; goes to for it by the camera's rule 3 - the nearest that has DI in the zone,
-; brought to a whole row and kept inside top..bottom; the view's own line
+; brought to a whole row (FFPC_ROW) and kept inside top..bottom; the view's own line
 ; when DI is in the zone already. (ffe_camera's, and attract's leave for the
 ; plunger: ffattr.inc.) Clobbers CX
 ffe_zone:
     mov ax, di
     sub ax, [ffe_cam]           ; AX = where the line is in the view
-    mov cx, [bx + FFP_ROWL]
+    mov cx, [si + FFPC_ROW]
     dec cx
     cmp ax, [bx + FFP_ZT]
     jge .h1
@@ -3099,6 +3075,9 @@ ffe_camera:
     test byte [ffe_set], FFS_RATE2
     jz .r1
     lea si, [bx + FFP_CAM2]
+    test byte [ffe_set], FFS_FINE ; (...and with the fine scroll by lines, not rows:
+    jz .r1                      ; FLIPPER-SPEC 101.4)
+    lea si, [bx + FFP_CAM3]
 .r1:
     cmp word [ffe_since], 0FFFFh ; images since the camera last moved
     je .s1
@@ -3455,9 +3434,7 @@ ffe_ksame:  db 0                ; ...and this one's is the same
 ffe_kin:    db 0                ; the model's input off it
 ffe_evf:    db 0                ; a step had an event since the display last looked
 ffe_kprev2: db 0
-ffe_caln:   db 0
     align 2, db 0
-ffe_cal:    dw 0                ; the speed test's time, PIT counts (ffe_speed)
     align 2, db 0
 ffe_sfx:    dw 00FFh            ; the frame's effect (low) and priority
 ffe_mus:    dw 0FFFFh           ; ...and its music: a sting (low), a cut
