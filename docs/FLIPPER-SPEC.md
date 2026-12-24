@@ -6958,8 +6958,15 @@ ball's shapes and the flippers' lists.
 **On a CGA and a Hercules the staging buffer is the FIRST MAP'S claim**, not the picture's: the map
 is the last chunk read and is unpacked in its place, and what is turned needs a place it does not live
 in. So each of the two reads its own chunks first, and then what every card reads, which ends in the
-map. The raw ball frames wait where the picture will be, the Hercules's where its second band will. No claim more, and none bigger but the first map's by the kilobyte of slack the
-picture's gave up. The VGA has its own buffer still, and reads its balls after what every card reads.
+map. The raw ball frames wait where the picture will be, the Hercules's where its second band will. No claim more, and none bigger but the first map's by a kilobyte. The VGA has its own buffer still, and reads its balls after what every card reads.
+
+**A launch that finds its memory in pieces begins again, once** (`ff_launch`). `ff_memory` counts what
+is free, not how it lies: on a 640KB Hercules machine with both tables on a disk, Event Horizon after
+640K was refused with "Needs 358K of free memory: has 403K", its last claim of 62.5KB having no hole over
+54. Everything is given back, the window's part and the video module with it, and the load runs once
+more, 9 s longer. That launch does not come to it: the picture's claim keeps the kilobyte of slack it had, which
+keeps it out of the hole the last claim wants. `flipper-turns-herc` is the row; with the slack
+taken out it takes 22.9 s for 13.1.
 
 ### 102.5 Measured
 

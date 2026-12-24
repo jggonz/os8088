@@ -395,6 +395,13 @@ ff_launch:
 ..@ff_t_load0:
     call ff_pstart              ; "Loading", and the bar's ground
     call ff_load
+    jnc .up
+    cmp byte [ff_err], FFERR_MEM ; there is enough, by ff_memory, and it lies in pieces:
+    stc                         ; everything given back, the video module too, and once
+    jne .up                     ; more
+    call ff_unload
+    call ff_load
+.up:
     mov byte [ff_pon], 0
     jc .back
     mov ax, ff_main
@@ -405,6 +412,7 @@ ff_launch:
     jnc .back
     mov byte [ff_err], FFERR_MODE
 .back:
+..@ff_t_over:                   ; (a second try unloads as well: this is the end)
     call ff_unload
 .say:
     mov bl, [ff_err]
@@ -734,9 +742,10 @@ ff_claimall:
     je .scr
     mov ax, FFC_ART
     call ff_ulen
-    call ff_claimb
-    jc .r0
-    mov [ff_link + FFL_IMG0], dx
+    add ax, 1024                ; (NOT WANTED BY THE PICTURE: Event Horizon's on a Hercules
+    call ff_claimb              ; is 46.8KB, and the hole the desktop's cache leaves in a
+    jc .r0                      ; launch after 640K's is 47: in it, it had the last claim,
+    mov [ff_link + FFL_IMG0], dx ; 62.5, go without, and the launch began again)
     mov ax, FFC_COLL
     call ff_ulen
     add ax, 1024 + 511          ; (the chunk and a read's last cluster, whole
