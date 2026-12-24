@@ -82,7 +82,7 @@ lengths are section 6's.
 - 10 frames at 12 a second, 0.83 seconds; 1,601 bytes packed; 2,628 dots written after frame 0
 - changed dots a frame: mean 292, worst 755 (frame 3); frame 0 lights 750, the last holds 602
 
-**How it reads:** A box, a lid, a sun painted in it as on the table, a barrel with pins that turn, notes. Its last frame is the song's page to the dot, which the script checks: only the words and the lit button come. Weakest: the works are seen through the box's front as the light falls, which is not how a box is made. One bit: the barrel's ground and the buttons that are not lit are fine dots, and the pins stand out of them.
+**How it reads:** A box, a lid, a sun painted in it as on the table, a barrel with pins that turn, notes. Its last frame is the song's page to the dot, which the script checks: the lid's top edge goes, and the words and the lit button come. Weakest: the works are seen through the box's front as the light falls, which is not how a box is made. One bit: the barrel's ground and the buttons that are not lit are fine dots, and the pins stand out of them.
 
 ## Time turns back (`back`)
 
@@ -155,7 +155,7 @@ lengths are section 6's.
 `escenes.json` has them as data, in the form of `../../k640/clips/kscenes.json`;
 `escenes.png` is every page with example figures, `mono-escenes.png` the same on a
 one-bit card, `page-*.gif` the ones that move. `eclips.py` packs them with
-`tools/ffpages.py` as it stands (**4,878 bytes**; nothing is asked of `ffpages.inc`
+`tools/ffpages.py` as it stands (**4,873 bytes**; nothing is asked of `ffpages.inc`
 that it has not) and holds that file's own decoder to these pictures, both halves of the
 blink and three sets of figures.
 
@@ -227,7 +227,7 @@ and what the clock still needs on `ticks`.
 | `atitle` | ESCAPEMENT / FLOPPY FLIPPER | either | attract, by turns with `open1` to `open3` | 3 s |
 | `atplay` | WIND IT UP / ANY FLIPPER KEY | either | attract, by turns | 3 s |
 | `athelp` | PRESS H / FOR HELP | either | attract, by turns | 3 s |
-| `awake` | THE MUSIC / WAKES / {HOUR} O'CLOCK / {POINTS} | either | JOB(2) with the ball in the box: the lid's clip ends, and the box holds it 1.2 s longer (HOLD_WAKE) | 1.2 s, then `song1` to `song3` |
+| `awake` | THE MUSIC WAKES / {HOUR}:00 +{POINTS} / NOW CHOOSE / A SONG | either | JOB(2) with the ball in the box: the lid's clip ends, and the box holds it 1.2 s longer (HOLD_WAKE) | 1.2 s, then `song1` to `song3` |
 | `begun` | THE MUSIC WAKES / {DID} OF {NEED} / AGAIN AFTER / THE SONG | either | GRAB with a ball that counts and does not end the job (from night 3): where `awake` stands; and for `job3` while she asks for the music and its box is shut | 1.2 s, then `song1` to `song3` |
 | `away` | {DID} OF {NEED} / THEY COME / BACK | either | LATCHED, the third mouse, if the night wants more; and for `job4` while she asks for the mice and they are away | 2 s, then `latched` |
 
@@ -240,7 +240,7 @@ Notes on some of them:
 - `work`: The five lamps of the floor, in their order. J0 to J4 are 1 when that job is done; BACK is the turn backs held.
 - `oclock`: POINTS is what the job has just paid: 20,000 if it was the one she asked for (JOB's argument has 8 in it), else 10,000; twice that in a song.
 - `oclock2`: From night 3, every other job. POINTS as on `oclock`.
-- `song1`: `lid`'s last picture with the words in the lid and one button lit; the barrel goes on turning at the blink.
+- `song1`: `lid`'s last picture without the lid's top edge, the words in it and one button lit; the barrel goes on turning at the blink. On the VGA and the CGA the view stands so that the music box is seen and of the display only rows 0 to 11 (../ROUND7.md, 7): what must be read is there, on `awake` and `begun` too.
 - `rail1`: The three lamps of the instrument beside the lower display.
 - `mousep`: LEFT is how many are still up on the board.
 - `mstart`: What gives a stroke is lit, and nothing else is (../ROUND7.md).
