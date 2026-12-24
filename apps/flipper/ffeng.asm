@@ -3435,9 +3435,6 @@ ffe_kin:    db 0                ; the model's input off it
 ffe_evf:    db 0                ; a step had an event since the display last looked
 ffe_kprev2: db 0
     align 2, db 0
-%ifdef FF_TEST
-ffe_cal:    dw 0                ; (a word nobody has: tests/flipper/ffe16.py's)
-%endif
     align 2, db 0
 ffe_sfx:    dw 00FFh            ; the frame's effect (low) and priority
 ffe_mus:    dw 0FFFFh           ; ...and its music: a sting (low), a cut

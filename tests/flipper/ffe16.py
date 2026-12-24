@@ -32,8 +32,8 @@ def main():
         g.start()
         m = g.m
         g.setting("Digit1", ffe1.T.A["FFS_RATE2"], False)
-        own, rose, spin = g.eat("ffe_vrown"), g.eat("ffe_vr.rose"), g.e["ffe_cal"]
-        m.write(g.eat("ffe_cal"), b"\xEB\xFE")     # (a word of the launch's: jmp $)
+        own, rose, spin = g.eat("ffe_vrown"), g.eat("ffe_vr.rose"), g.e["ffe_wT"]
+        m.write(g.eat("ffe_wT"), b"\xEB\xFE")     # (a word of the launch's: jmp $)
         m.bp_exec(own, rose)
 
         def go():
