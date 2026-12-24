@@ -228,3 +228,23 @@ the down, up, then back up is jerky."
 - The CGA stays at 272: the ball's middle comes into the view 5 images (0.17 s) after it is thrown out.
 - **Midnight's countdown stands while a song is chosen** (the owner asked): every clock of the table runs only with the ball loose
   or on the rail. The model run: 45.0 s going in, 45.0 s coming out, with 5.4 s held between; 20.0 and 20.0 for a second visit.
+
+## 8. The teeth, and a wheel ends only at a thing (the owner, 2026-12-24)
+
+"Glide can be the final choice for the teeth." The switch, the still teeth and their picture are gone; esc/teeth/ is the record.
+
+"Some of the clock wheels are partially covered, which is just fine - but the art covering them needs a bit of work, since it
+mostly just looks like 'shadow, but it completely disappears because of the shadow' or 'cut off wheel' right now."
+
+- **The rule:** a wheel ends only at a THING one can see: a cap, a rail, a plate, the floor's edge, another wheel. A shadow
+  darkens it and never hides it: `relight()` in escapement.py holds every shadow on a wheel to 45% of the wheel's own light
+  (`DIM`), and every tooth that nothing lies over is on the run. On the floor's iron a shadow may be as black as it was.
+- The small wheels of twelve teeth turn too now: their teeth were painted and stood. No new colours: they are on `train`.
+- **By the clock a thing was wanting:** the wheel left of the pendulum stopped at the bare dark the bob swings in. The
+  pendulum's case has two legs now, from its cock down to the rail, and the wheel goes behind one. On the CGA and the Hercules too, where
+  the same wheel was cut away; it was the only one on those cards.
+- **The check**, `whole()`, is in the picture's own build and stops it: tooth by tooth, every pixel of the 16 wheels of `train`
+  and `works` is on its run or under something, and no rim is darker than a shadow may make it. On the picture before, it names
+  65 teeth of 14 wheels, the owner's two places among them.
+- Pictures: esc/teeth/out/whole-vga.png, whole-cards.png. No wall, prop, box, run or start changed; of the colours only
+  `trapclaw`'s and `clockrim`'s, which have wheels under them.

@@ -3,8 +3,9 @@
 
     python3 docs/plans/floppy-flipper/esc/teeth/teeth.py [KEY ...]      # out/plates/KEY.json
 
-GLIDE was chosen to be played and is in the table: TEETH in escapement.py, which has the reckoning. Here `o` is the table with its
-teeth still, `glide` the table, and `brisk` the same with a shorter step; the rest are what was tried before it.
+A RECORD. The owner chose GLIDE (2026-12-24): escapement.py's ticker() and teeth(), which have it to stay. choose.html is the page it
+was chosen on. The still teeth, and the switch this file built from, went with the choice: to run it, take escapement.py as it was
+in d9f116f4b.
 
 THE RECKONING. The big wheels are on `train`: four colours, 560 ms a tick. An arm's place is one of the four, and every wheel
 with arms has four teeth to an arm (dress()), so a tick is a quarter of the arms' spacing: ONE WHOLE TOOTH. Their teeth stand
@@ -228,6 +229,8 @@ def build(key):
 
 
 def main(keys):
+    if not hasattr(M, "TEETH"):
+        sys.exit("a record: the switch it needs is in d9f116f4b's escapement.py")
     os.makedirs(OUT, exist_ok=True)
     for k in keys:
         if k in ("o", "glide", "brisk"):
