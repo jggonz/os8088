@@ -7453,7 +7453,7 @@ rule asked where it can first be true and not at the start alone. It costs a com
 
 Red since, at every refresh: 4 runs of 32 (three builds), and one of the four was 105.7's. The other three have
 a flipper at the view's top, 8 to 24 lines down, or a lamp, in an image of three or four refreshes, which is paid first
-as it is and still behind the beam. At half refresh none of 32 had a wrong image. The CGA: none of 12 at either rate.
+as it is and still behind the beam. At half refresh none of 32 had a wrong image. The CGA: none of 8 at either rate.
 
 **The VGA pays as 52 had it**: its sprites, and the ball before them only if it is wholly above them all
 (`ffvga.asm`, `FFV_BALLW`). Its display's rows go down before the sync and are not in it. Not changed.
