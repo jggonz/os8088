@@ -6557,11 +6557,12 @@ What it takes from here and is held to (`web/webcheck.js`): the models, step for
 the Python (12, 73); the sequencer, register for register against `tools/ffmusic.py` and
 `kmusic.py` (14, 88); which song a state wants (28); the display's words, out of
 `tools/fftable.py`'s OBJECTIVES and MESSAGES (29); the clips and the camera that frames them
-(30, 43, 49); the skill shot's page (61); the show and the help pages (64, 66); the finale (94)
-when the model has it.
+(30, 43, 49); the skill shot's page (61); the show and the help pages (64, 66), and 640K's, with
+its look a leg and a page (64.7, 98.2); the finale (94) when the model has it.
 
 Where it differs: it draws at the screen's rate; "Arrows flip" is its first set of keys, and the
-game's are the second; the help's first page names the page's own keys; a game starts by any key.
+game's are the second; the help's first page names the page's own keys; a game starts by any key;
+it keeps one best score a table, with no initials, so attract has no page of the three (95.3).
 
 ## 97. What the checks reach, and states staged (2026-12-23)
 
