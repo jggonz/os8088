@@ -248,9 +248,9 @@ Built and run for A2+B+C:
 
 - The assembly and the model agree at every step: 60,000 on the VGA, 20,000 each
   on the CGA and the Hercules.
-- Looked at on all three, top to bottom:
+- Looked at on all three, top to bottom. Before and after, off the engine: VGA, CGA, Hercules.
 
-![the engine on the three cards](tuning/engine.png)
+![the engine on the three cards, before and after](tuning/engine.png)
 
 - D is a wall, a picture and the bar's poses, so it would need no code either.
 
