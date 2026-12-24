@@ -196,8 +196,8 @@ On `floppy-flipper`; each has its FLIPPER-SPEC section.
 - **The Hercules's display delay** (105) is mended: a chase writes the display it shows, no line comes into view
   half made, the ball's old box goes before its new one, and what is owed after the sync is paid top down.
 
-**Red, and known:** `flipper-k640-displays-vga`: one message (`sound3`) stands an image longer than the
-page's, and the row's new clock allows none. `flipper-played-herc` can go red at every refresh, rarely (4 of 32).
+**Red, and known:** none that stays. `flipper-played-herc` can go red at every refresh, rarely (4 runs of 32),
+which a 4.77 MHz machine does not play by itself.
 
 **The closing pass** (2026-12-24, on 8e30985ef): every `flipper-*` row, 141 of 146 at the first run; `make
 test-full`, 79 of 79 (5 skipped, no C compiler here). Of the five, `flipper-camera-vga` (its emulator did not
