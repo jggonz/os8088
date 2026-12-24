@@ -469,9 +469,8 @@ def show(card, secs):
     print("     the sound: %d frames not the rule's, %d with a joint of the rail beside another sound%s; %d effects of %d heard, and %s" % (
         len(hbad), near, " (the rule's, the guest's): %s" % hbad[:8] if hbad else "", len(fx_met), len(fxn), mus_met))
     print("     never heard: %s" % ", ".join(sorted(set(fxn) - set(fx_met))))
-    v = card == "vga"
     return (not off and not hbad and len(cbad) <= 3 and not glass[1] and glass[0] > 60
-            and len(late) <= (n // 12 if v else n // 100) and len(clips) == len(SH.CLIPS) and len(pages) >= 40)
+            and len(late) <= n // 150 and never <= 2 and len(clips) == len(SH.CLIPS) and len(pages) >= 40)
 
 
 def look(pic, g, m, card, st, now):

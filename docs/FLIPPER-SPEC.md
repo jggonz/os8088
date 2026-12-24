@@ -6949,11 +6949,14 @@ view shows both; from line 200 to 224 it shows neither.
 
 ### 111.1 The block
 
-A second kind of block at `FFBK_PAL` (82), told by a first word of 0; 640K's is as it was.
-Its layout is `ffvsplit.inc`'s head. It carries, for each end, a BANK: the 16 art colours
-and the 64 moving ones as they first stand, 240 bytes one after another; and the runs that
-turn, each with its end (0 both), its frames, its time. A run is written whole in one window,
-so it is 24 colours at most.
+A second kind of block, told by `FFBK_PAL` = 0FFFFh; 640K's is as it was. It lies at the front of
+the VGA's second ball's segment (`FFL_BALL1`): this table has one ball, and its colours are 33KB.
+`ffabi.inc FFZB_*` is its layout, `ffvsplit.inc`'s head how it is used.
+
+**Every entry is in a GROUP**, 24 colours at most, written whole in one window: the art's five,
+the ball's, eight of lamps, nine runs that turn by the clock, fifteen the table's code says the
+frame of. A group's record says whose it is - an end's or both's - and where its colours stand
+now. The block has a source and a time for each group in each of the five LOOKS.
 
 ### 111.2 The crossing
 
@@ -6982,12 +6985,11 @@ at both ball rates: none of the other end's. A turn or a jump holds the view 1 o
 from end to end EVERY image it stands for 15. With the rule taken out (`FF_SPLITBREAK=1`) 34 of
 its 35 runs are red: the one that is not turns back up before it has left the gap.
 
-**Only the runs of the end in view turn.** A bank begins its runs at their first frame: nobody
-saw where they stopped. What the game's STATE sets (the hands, the cuckoo, the mice: `kind`
-"state" and "lamp" in `out/escapement.json`) will be written into its end's bank as it
-changes, so that the bank is always what that end is to look like; they stand at their first
-frame for now. The five looks (`scenes`) are five such blocks' worth of frames, 30KB, and
-want a chunk of their own (`FFL_BALL1`'s claim, which this table does not use).
+**A bank is put together when it is wanted**, from its groups as they stand then: the state's
+frames, the lamps, the look. A group that changes joins the queue if it is both ends' or the bank of its
+end is in; another end's is only kept. While a bank is still going in, the queue waits - so a view thrown from end to end every image, which
+none is, keeps what both ends have waiting too - and what
+changed since is written over it, not under. **Only the runs of the end in view turn.**
 
 ## 112. ESCAPEMENT's file
 
@@ -7066,6 +7068,76 @@ the answer, not what an image costs.
 
 Memory a launch claims at its most, KB, all of it / as `NEEDKB` counts it (93.6): VGA 295 / 216,
 CGA 317.5 / 238, Hercules 371.5 / 321.
+
+## 114. What moves and lights on ESCAPEMENT
+
+`ffescv.inc`, once an image; the web page's rules (`web/tables/escapement/table.js` `pose()`,
+`lamps()`, `look()`), and the small cards' poses `esc/CARDS.md`'s.
+
+### 114.1 One answer for three cards
+
+- **The timers**: an event starts one (`ffz_event`), the steps left of what it lights - a cup, a
+  key, a mouse's leap, a lever and its rodding, her hoot, a job, the vane, the spinner, the spring,
+  a wheel, the ring of light when the clock strikes. Not a time compared with now: a word of steps
+  comes round every 7.8 minutes.
+- **The rounds** go by the steps alone: the blink, the jobs' at midnight, the keys' light going round,
+  the mice's noses, her eyes, the watch's hand.
+- From these and the model's words, `ffz_frames` makes the frame of each of fifteen things and
+  `ffz_lamps` a bit for each of 29 lamps. **The VGA is told both as they are.** A CGA and a Hercules have
+  a box for each, told to the wheel (19) when it is to show another picture.
+
+A freeze stops what turns; the lamps go on. A finished game asks for nothing.
+
+### 114.2 The VGA: colours
+
+No thing on it has a pose but the flippers. **The looks**, first that holds: time runs back; the game over (the
+workshop); midnight, whatever song is on; Mountain King; Greensleeves; the workshop. While time runs
+back what turns turns the other way (`FFPL_BACK`). Midnight's wheels are no faster: the art says so.
+What strikes the ball lights it: its flare, once in 0.34 s at most. A change of look goes over in
+some seven windows, as 640K's cards do (82).
+
+### 114.3 The small cards: boxes
+
+52 props and lamps behind the four flippers, `ffesca.inc FFZP_*`'s order. The CGA's 38,170 bytes are a claim
+of their own; the Hercules's 33,792 are behind the blur frames, and `great` is kept with the flippers
+behind the regions grid (`FFBK_SEG` = 2: so many less one props there with them). All of them move: nothing had to stand
+still for room. A CGA's look is its pair of registers. A long image leaves the boxes to the next.
+
+### 114.4 The view, when no ball is loose
+
+The engine's camera had one rule for it: no ball in play, so the nearest line that puts it in the zone.
+**`[ffe_camh]` is a table's own word**, a near pointer FFTH_INIT may fill, asked in no state but `FFST_PLAY`;
+a table that says nothing is as it was. `ffz_view`:
+
+| the ball | the view |
+|---|---|
+| rides, or goes back | follows it as a loose one, at its own speed |
+| in the cup | its line |
+| in the shaft, lost, the game over | stands on the lower display, its name over it: line 426 |
+| carried | where it will come out: so a launch is seen from the clock |
+| in the box, or the table stopped | the nearest display, whole, while there is time to be back |
+
+The CGA's and the Hercules's last line is where the lower display is whole at the view's top (434, 672): at the
+table's foot a CGA's 192 lines would cut half the score off.
+
+### 114.5 The cover
+
+A loose ball is drawn under the rail, her head and the cuckoo's roof (60). It is 448 rows, and as two zones
+36,288 bytes; the VGA's module keeps 13,824. **No row was given up.** The cover is thin strips with nothing between
+them, so it is kept in eleven zones where they fit (`FFCV_ZONES`), chosen for the fewest bytes: VGA 13,327, CGA
+10,957, Hercules 15,361 (17,071 with the rail's last bend: 115.5). What no floor ball can reach is left out (`tools/ffesc.py reached()`: 1,800 of the
+VGA's 13,400 pixels). A file of one or two zones is byte for byte what it was.
+
+**A box is tested against what a zone holds.** Two zones of one table had one span; eleven do not, and a ball
+in a zone's lines but far beside it read the line above's. The picture check found it, as a few pixels of the
+ball gone.
+
+### 114.6 The checks
+
+`tests/flipper/ffsp.py`: a game replayed an image at a time. What each thing should show is worked out in
+Python from the model's own fields and events, and held to the guest's words in every image; the glass is
+judged against those, on the VGA every colour of it, and it says how many images a box in view was behind.
+A time may be out by an image's steps, a round by its rounding.
 
 ## 115. ESCAPEMENT's show: words, clips, music, sounds, attract
 

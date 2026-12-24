@@ -110,6 +110,7 @@ class Show:
                 self.fail(i, "%s: attract's clock is %d (running %d), the rule's %d" % (name, self.word("ffa_at"), self.byte("ffe_attr"), R.a))
                 break
             s = g.state()
+            self.pic.note(s)
             cam = self.word("ffe_cam")
             if cam != R.cam:
                 self.fail(i, "the view is at line %d, the rule's %d" % (cam, R.cam))

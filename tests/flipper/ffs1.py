@@ -92,7 +92,7 @@ class Picture(ffe1.Picture):
 
     def __init__(self, card):
         super().__init__(card)
-        self.told, self.sets = [], {}
+        self.told, self.sets, self.slow = {}, {}, 9
 
     def colours(self, show):
         """What the 256 entries are at each end, told `show`; and the runs that turn by the clock, any frame of
@@ -148,6 +148,11 @@ class Picture(ffe1.Picture):
         self.mood = min(range(len(self.MOODS)), key=lambda k: int((read(k)[::4, ::4] == 9).sum()))
         return read(self.mood)
 
+    def note(self, st):
+        """The colours the module has been told by now."""
+        if self.card == "vga":
+            self.told[st["show"]] = max(st["frames"], self.told.get(st["show"], 0))
+
     def judge(self, obs, st):
         """(pixels that are not what they should be, how many of them are the other end's colour, {run: frame}). The
         displays' dots are the game's to write (tests/flipper/ffs3.py judges them): not here."""
@@ -158,16 +163,15 @@ class Picture(ffe1.Picture):
             self.where = str(self.bbox(obs, e)) if w else ""
             return w, 0, {}
         exp, top = self.expect(st), st["cam"]
-        if not self.told or self.told[-1][0] != st["show"]:
-            self.told.append((st["show"], st["frames"]))
+        self.note(st)
         # (a change goes over in some seven windows: until then the old colour is as good)
-        self.told = [v for k, v in enumerate(self.told) if k == len(self.told) - 1 or st["frames"] - self.told[k + 1][1] < 9]
+        self.told = {k: v for k, v in self.told.items() if abs(st["frames"] - v) < self.slow}
         obs = obs[:200, :320]
         o = np.stack([(obs >> 18) & 63, (obs >> 10) & 63, (obs >> 2) & 63], -1).astype(np.uint8)
         line = top + np.arange(200)[:, None] + np.zeros((1, 320), int)
         low = line >= 424
         good, foreign = np.zeros(exp.shape, bool), np.zeros(exp.shape, bool)
-        for show, _ in reversed(self.told):
+        for show in self.told:
             ends, turn = self.colours(show)
             want = np.where(low[..., None], ends["low"][exp], ends["top"][exp])
             other = np.where(low[..., None], ends["top"][exp], ends["low"][exp])
@@ -190,6 +194,23 @@ class Picture(ffe1.Picture):
             xs.min(), xs.max(), ys.min(), ys.max(), sorted(set(exp[bad].tolist()))[:12])
         zoned = (exp >= 192) | ((exp >= 48) & (exp < 64))
         return int(bad.sum()), int((bad & zoned & foreign).sum()), {}
+
+    def either(self, obs, st, older):
+        """The emulator's finished frame is this image's or the last one's; and on a CGA and a Hercules a box that has
+        just changed went before the beam or after it: it is whole in the one pose or the other. -> (wrong, the other end's)."""
+        both = [v for v in (older, st) if v]
+        w, q, _ = min((self.judge(obs, v) for v in both), key=lambda v: v[0])
+        if not w or self.card == "vga" or len(both) < 2:
+            return w, q
+        for v in both:
+            v = dict(v, pose=list(v["pose"]))
+            for k in [k for k in range(len(v["pose"])) if older["pose"][k] != st["pose"][k]]:
+                keep, was = v["pose"][k], self.judge(obs, v)[0]
+                v["pose"][k] = older["pose"][k] + st["pose"][k] - keep
+                if self.judge(obs, v)[0] >= was:
+                    v["pose"][k] = keep
+            w = min(w, self.judge(obs, v)[0])
+        return w, q
 
 
 def boxes(pic, obs, older, st):
@@ -229,19 +250,16 @@ def follow(g, pic, n, act=None, shots=None):
         at_end = m.lin(s["cs"], s["ip"]) == end
         if g.card == "herc" and pic.yoff is None:
             pic.wrong(obs, pic.expect(st))
-        w, q, at = pic.judge(obs, st)
+        now = g.state()                            # (what has been told since: the colours in the middle of an image, a box
+        pic.note(now)                              # that went in the spare time)
+        w, q, _ = pic.judge(obs, st)
         where = pic.where
-        if w:                                      # (the emulator's frame may end just after the stop)
-            now = g.state()
-            if older:
-                w, q, at = min((w, q, at), pic.judge(obs, older), key=lambda v: v[0])
-            if g.card != "vga":
-                for a, b in ((older, now), (older, st), (st, now)):
-                    if w and a:
-                        w = min(w, boxes(pic, obs, a, b))
-            elif w and now["show"] != st["show"]:  # (a colour told since is on the glass already)
-                pic.told.append((now["show"], now["frames"]))
-                w, q, at = min((w, q, at), pic.judge(obs, st), key=lambda v: v[0])
+        if w:
+            w, q = min(pic.either(obs, st, older), pic.either(obs, dict(st, pose=now["pose"]), st))
+        if w and g.card != "vga":                  # (...or a box as the beam went by it)
+            for a, b in ((older, now), (older, st), (st, now)):
+                if w and a:
+                    w = min(w, boxes(pic, obs, a, b))
         seen += 1
         if shots:
             M.write_png_rgb(str(ffe1.OUT / ("s1-%s-%02d%s-%d.png" % (shots, i, "b" if at_end else "a", st["cam"]))), *m.fbuf())
@@ -318,8 +336,10 @@ def cross(card, rate2=False):
         put = lambda v: m.write(cam, struct.pack("<H", v))           # noqa: E731
 
         def drive(name, lines):
-            """An image a line. The camera is stopped where it has just decided."""
+            """An image a line. The camera is stopped where it has just decided. (FF_ONLY=jump: those runs alone)"""
             nonlocal ok
+            if os.environ.get("FF_ONLY", "") not in name:
+                return
             m.pause()
             pose, end, mid = g.eat("..@ffe_t_pose"), g.eat("..@ffe_t_end"), g.eat("..@ffe_t_mrise")
             st = older = None
@@ -339,9 +359,8 @@ def cross(card, rate2=False):
                     continue
                 obs = pic.observed(m)
                 if st and i > 3:
-                    w, q, _ = pic.judge(obs, st)
-                    if w and older:
-                        w, q, _ = min((w, q, 0), pic.judge(obs, older), key=lambda v: v[0])
+                    pic.note(g.state())
+                    w, q = pic.either(obs, st, older)
                     seen += 1
                     if w:
                         wrong += 1
@@ -349,7 +368,8 @@ def cross(card, rate2=False):
                         shots += 1
                         if shots <= 2:
                             M.write_png_rgb(str(ffe1.OUT / ("s1-cross-%s-%d.png" % (name.split()[0], shots))), *m.fbuf())
-                            print("     wrong (%s): %d pixels, %d the other end's; %s" % ("end" if at == end else "mid", w, q, st))
+                            print("     wrong (%s): %d pixels, %d the other end's; %s; view %d, shown %s" % (
+                                "end" if at == end else "mid", w, q, pic.where, st["cam"], st.get("show")))
                 if at == end:
                     older, st = st, g.state()
                     if st["ask"] != st["cam"]:
@@ -374,6 +394,7 @@ def cross(card, rate2=False):
         drive("turn-down in the gap, back down", [185, 200, 212, 199, 180, 180])
         drive("jump-up, in one image", [440, 440, 100, 100])
         drive("jump-down, in one image", [0, 0, 440, 440])
+        pic.slow = 30                              # (a bank an image goes in before all that both ends have)
         drive("shake, an end and the other", [100, 300] * 8)
         m.key("Escape"); m.advance(frames=30)
     return ok

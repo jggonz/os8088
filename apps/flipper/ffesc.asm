@@ -13,7 +13,7 @@ FFT_NTSZ    equ 8 * 4 * 163     ; the faces' normals: four swings of 162
 %define FFT_Z0 ffx_z0
 %define FFT_Z1 ffx_z1
 %define FFT_HOOKS ffz_init, ffz_none, ffz_reset, ffp_step, ffz_cell, ffz_dropq, ffz_dropdn, \
-    ffz_new, ffe_props, ffe_ride, ffz_where, ffz_ev, ffzs_flip, ffzs_sfx, ffe_held, \
+    ffz_newgame, ffe_props, ffe_ride, ffz_where, ffz_ev, ffzs_flip, ffzs_sfx, ffe_held, \
     ffz_zero, ffz_zero, ffz_zero, ffzw_pageq, ffzw_draw, ffzw_clipq, ffz_zero, ffz_clippl, \
     ffzs_sound, ffzq_begin, ffzq_lamp, ffzq_target, ffzw_clips, 0, ffzw_ask
 %include "ffthead.inc"
@@ -32,7 +32,7 @@ ffz_init:
     call ffz_vinit
     jmp ffzw_new
 
-ffz_new:                        ; a new game: the props', the displays'
+ffz_newgame:                        ; a new game: the props', the displays'
     call ffz_vnew
     jmp ffzw_new
 

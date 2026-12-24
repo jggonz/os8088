@@ -224,6 +224,8 @@ ffv_zruns:
 ffv_zset:
     mov al, [es:si + FFPL_NEW]
     mov [ffv_zw + FFPL_NEW], al
+    test al, FFPL_SAME
+    jnz .hit
     mov [ffv_peng], es
     mov di, ffv_zw + FFPL_FR    ; THE STATES' FRAMES
     push ds
@@ -301,6 +303,8 @@ ffv_zset:
 .wake:
     mov ax, [es:si + FFPL_WAKE]
     mov [ffv_zw + FFPL_WAKE], ax
+    call ffv_zwake
+.hit:
     mov al, [es:si + FFPL_HIT]  ; THE BALL struck: its flare, from its first frame
     cmp al, [ffv_zw + FFPL_HIT]
     je .nh
@@ -310,7 +314,6 @@ ffv_zset:
     mov ax, [ffv_now]
     mov [ffv_pbn], ax
 .nh:
-    call ffv_zwake
     test byte [ffv_zw + FFPL_NEW], FFPL_BUSY
     jnz .r
     call ffv_zball
