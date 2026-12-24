@@ -6955,14 +6955,17 @@ Guest seconds, MartyPC, a 360KB floppy, Enter to the first frame, by `tests/flip
 each (two of one build differ by up to 0.2), the VGA's unpacking and turning floors. "Ready" is 24 s
 after the window came up.
 
-| before / now | at once | ready | int 13h calls, ready |
+| before (d686ee587) / now | at once | ready | int 13h calls, ready |
 |---|---|---|---|
-| Event Horizon, VGA | 21.2 / 20.6 | 16.0 / 15.8 | 21 / 21 |
-| CGA | 15.0 / 13.7 | 9.2 / 9.1 | 13 / 13 |
-| Hercules | 17.3 / 16.8 | 11.7 / 11.4 | 16 / 15 |
-| 640K, VGA | 22.9 / 23.0 | 17.0 / 17.5 | 22 / 23 |
-| CGA | 13.7 / 13.0 | 7.8 / 8.1 | 11 / 12 |
-| Hercules | 15.6 / 15.4 | 9.6 / 9.9 | 13 / 12 |
+| Event Horizon, VGA | 21.7 / 20.4 | 15.9 / 15.7 | 21 / 20 |
+| CGA | 15.0 / 13.3 | 9.1 / 9.2 | 13 / 13 |
+| Hercules | 17.2 / 16.5 | 11.6 / 11.3 | 16 / 15 |
+| 640K, VGA | 22.7 / 22.4 | 16.9 / 17.0 | 22 / 23 |
+| CGA | 13.1 / 12.6 | 7.8 / 7.6 | 11 / 11 |
+| Hercules | 15.3 / 14.9 | 9.6 / 9.5 | 13 / 11 |
+
+Where a file's runs fall on the disk's cylinders is worth 0.3 to 0.5 s of a ready launch, and moves with every
+byte of its code: 640K's three were 17.5, 8.1 and 9.9 an hour before, with the same chunks.
 
 | clusters of 354 on the 360KB disk | Event Horizon | 640K |
 |---|---|---|
@@ -6970,6 +6973,9 @@ after the window came up.
 | the head packed with the code (102.1) | 341 | 343 |
 | groups touch (102.2) | 332 | 332 |
 | turned chunks (102.3) | **317** | **315** |
+| ...with d686ee587 merged, whose package is a cluster longer | **318** | **316** |
+
+The game wants one cluster free, for `FLIPPER.CFG`.
 
 `ffl_turn` alone: a CGA's picture 0.27 s, a Hercules's 0.44, 640K's two VGA balls 0.41.
 
