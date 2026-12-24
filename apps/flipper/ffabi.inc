@@ -1186,13 +1186,10 @@ FFSB_MAXTAB equ 8
 FFSB_MSG    equ 30              ; byte: the status line's sentence, the shell's own
                                 ; (FFSM_*; 0 none)
 FFSB_AWAY   equ 31              ; byte: 1 the disk in the drive is not the game's
-FFSB_NEED   equ 32              ; word: KB a press of "Reload tables" wants there to
-                                ; be, 0: nothing (the button is never greyed)
-FFSB_RATE   equ 34              ; byte: the ball's rate for this launch, FFS_RATE2 or
+FFSB_RATE   equ 32              ; byte: the ball's rate for this launch, FFS_RATE2 or
                                 ; 0, and byte: FFYO_QUICK or 0 - the SHELL's, as it
                                 ; answers FFSA_PLAY
-FFSB_CFG    equ 36              ; the settings file's image (FFY_*)
-FFW_OWNKB   equ 28              ; what this part takes, which a launch gives back (KB)
+FFSB_CFG    equ 34              ; the settings file's image (FFY_*)
 FFSM_CHANGE equ 1               ; ...change the disk, press again
 FFSM_GAME   equ 2               ; ...the game's own is wanted first
 FFSM_NODISK equ 3               ; ...none that can be read
