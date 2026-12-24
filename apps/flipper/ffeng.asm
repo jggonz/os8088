@@ -262,12 +262,13 @@ ffe_v_frame:
     pop es
 ..@ffe_t_keys:
 %ifdef FF_TEST
-    cmp byte [ffe_tgo], 0       ; the test build: a batch of the model's steps
-    je .notest                  ; from the host's inputs, and nothing drawn...
-    cmp byte [ffe_tgo], 3       ; (...or a replay through the real frame,
-    je .notest                  ; which holds still at its script's end)
-    cmp byte [ffe_tgo], 4
-    je .thold
+    mov al, [ffe_tgo]           ; the test build: a batch of the model's steps
+    or al, al                   ; from the host's inputs, and nothing drawn...
+    jz .notest
+    cmp al, 3                   ; (...or a replay through the real frame,
+    je .notest                  ; which holds still at its script's end. READ ONCE:
+    cmp al, 4                   ; the host writes it whenever it likes, and a 3 that
+    je .thold                   ; came between two looks was a batch over the log's end)
     call ffe_tbatch
 .thold:
     ; (A HOLD KEEPS THE FRAME'S CLOCK: it waits a rise and makes that the

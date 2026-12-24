@@ -202,6 +202,10 @@ class Bench:
             print("     %04x:%04x frames %d tgo %d; the engine %s, the module %s, the spine %s" % (
                 r["cs"], r["ip"], g.word(g.eat("ffe_frames")), m.read(g.eat("ffe_tgo"), 1)[0],
                 near(g.e, ip - g.ebase), near(g.v, ip - g.vbase), near(g.s, ip - g.base)))
+        r = m.regs()
+        print("     registers", {k: "%04x" % v for k, v in r.items() if isinstance(v, int) and k != "ok"}, "the bases %05x %05x %05x" % (g.ebase, g.vbase, g.base))
+        print("     the stack", m.read(r["ss"] * 16 + r["sp"], 192).hex(" ", 2))
+        print("     the vectors", m.read(0, 0x130).hex(" ", 4))
         try:
             print("     faults:", m.faults()[-5:])
         except Exception as e:                      # noqa: BLE001
@@ -209,11 +213,26 @@ class Bench:
         g.shot("ffrate-stuck.png")
         raise AssertionError(what)
 
+    def clear(self):
+        """The machine held where [ffe_tgo] may be written: NOT between the engine's three
+        compares of it. A 3 written after the second is taken for a batch by the third, and
+        a batch of 64 steps logs 14KB into a log of 5KB: the engine is written over, and
+        the CPU ends in the vectors (seen twice in some 110 runs before this was here)"""
+        g, m = self.g, self.m
+        top = g.eat("..@ffe_t_keys")
+        for _ in range(50):
+            m.pause()
+            r = m.regs()
+            if not 0 <= r["cs"] * 16 + r["ip"] - top < 48:
+                return
+            m.advance(cycles=300)
+        raise AssertionError("the guest never leaves the frame's top")
+
     def batch(self, keys, go):
         """Stage's, by the engine's own word: 86Box's least step is 1 ms, longer
         than the batch the breakpoint was to be armed in"""
         g, m = self.g, self.m
-        m.pause(); m.bp_exec()
+        m.bp_exec(); self.clear()
         m.write(g.eat("ffe_tin"), bytes(keys) or b"\0")
         self.st.poke("ffe_tn", len(keys))
         m.write(g.eat("ffe_tgo"), bytes([go]))
@@ -236,7 +255,7 @@ class Bench:
         """The script through the real frame, not stopped. -> [each frame's period,
         in refreshes]: the word of the camera's log that held a clip's line"""
         g, m = self.g, self.m
-        m.pause()
+        self.clear()
         m.write(g.eat("ffe_tin"), bytes(keys))
         self.st.poke("ffe_tn", len(keys)); self.st.poke("ffe_ti", 0)
         m.write(g.eat("ffe_tgo"), b"\3")
